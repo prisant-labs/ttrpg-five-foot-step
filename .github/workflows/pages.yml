@@ -4,15 +4,11 @@
 #   /prototypes/style-lab/   Style Lab
 #   /prototypes/spike3d/     3D Spike
 #
-# PREPARED, NOT ENABLED. A Pages site is public even when the repo is private.
-# To go live:
-#   1. Settle the launch gates in AGENTS.md ("Open launch gates").
-#   2. Settings > Pages > Source: GitHub Actions.
-#   3. Run this workflow from the Actions tab ("Run workflow").
-#   4. Optional: to publish on every merge, add under `on:`
-#        push:
-#          branches: [main]
-#      Do not add it before step 2, or every merge to main will fail this job.
+# LIVE at https://projects.prisantlabs.com/ttrpg-five-foot-step/ since 2026-12-07 (public; the repo stays private).
+# Runs only by hand: Actions tab > Publish site > Run workflow, or
+# `gh workflow run pages.yml`. To publish on every merge, add under `on:`
+#   push:
+#     branches: [main]
 name: Publish site
 
 on:

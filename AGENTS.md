@@ -51,7 +51,7 @@ docs/                    SCHEMA.md, ROADMAP.md, HISTORY.md, BACKLOG.md, TRANSITI
 
 ## Rules that must hold
 
-1. **No copyrighted or official D&D material.** No official art, names, logos, monsters by trademarked name or stat blocks. All art is generated in code.
+1. **No copyrighted or official D&D material.** No official art, logos, stat blocks or text. All art is generated in code. Creature names from the D&D System Reference Document or common folklore are fine as map labels; the owner accepted the current names on 2026-12-07. Do not add names the System Reference Document leaves out, such as beholder or mind flayer.
 2. **Saves stay loadable.** The format is schema v2 (`docs/SCHEMA.md`). Adding a floor, object, setting or prebuilt is a new id and needs no version bump. Changing the shape of saved data needs a `SCHEMA_VERSION` bump, one new `MIGRATIONS` entry, an update to `canonical()` and `gridwalk-core.d.ts`, and a migration test. Never edit an old migration.
 3. **Generators are deterministic.** Same setting, seed and options must give a byte-identical map. Use only the seeded stream (`g.r()`, `g.int`, `g.pick`); never `Math.random`, `Date` or `Math.sin`-style hashing. Do not change how an existing generator consumes random numbers unless asked: old seeds should keep their maps.
 4. **Walls live on cell edges** (`n` and `w` sides only), doors are edges, and floor next to empty space counts as a wall. Read "Rules that are easy to get wrong" in `docs/SCHEMA.md` before touching geometry.
@@ -76,5 +76,5 @@ The table in `docs/ROADMAP.md` ("Adding content") lists exactly which tables to 
 - **Do not add a formatter or linter that rewrites `legacy/`.** The phase 1 editor is built by concatenation, and its output is checked byte for byte in review.
 - **Work on a branch and open a pull request.** This repo is not on the solo-repo merge list, so merges need the owner's yes.
 - **Record user-visible changes** under `## [Unreleased]` in `CHANGELOG.md`.
-- **The GitHub Pages site is prepared but not enabled.** `npm run build:site` assembles `_site/`, and `.github/workflows/pages.yml` publishes it only when started by hand. A Pages site is public even though the repo is private, so do not enable Pages, change repo visibility or add a push trigger without the owner's yes. The layout is in the README under "Website".
-- **Open launch gates** (decide before any public site): the license, and about 20 monster names in `legacy/01-model.js` and `legacy/06-generators.js` that are distinctive to one published game and conflict with rule 1 above.
+- **The GitHub Pages site is live** at https://projects.prisantlabs.com/ttrpg-five-foot-step/ (public, although the repo is private). `npm run build:site` assembles `_site/`, and `.github/workflows/pages.yml` publishes it only when started by hand. Do not add a push trigger or change repo visibility without the owner's yes. The layout is in the README under "Website".
+- **License: not chosen.** The site is public but the code is not. Choose a license before making the repo public.

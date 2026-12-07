@@ -2,7 +2,7 @@
 
 A battle map editor with a first-person walkthrough, for tabletop game masters. You draw a map on a grid in any of 33 settings, drop in prebuilt rooms, or generate a layout from a seed. Then you walk through it at eye level.
 
-> **Status: private, pre-release.** The project was built under the working name Gridwalk, which survives in internal file names and storage keys. Nothing has been play-tested at a real table yet. The website is prepared but not published (see [Website](#website)).
+> **Status: private, pre-release.** The project was built under the working name Gridwalk, which survives in internal file names and storage keys. Nothing has been play-tested at a real table yet. The site is live at https://projects.prisantlabs.com/ttrpg-five-foot-step/ (see [Website](#website)).
 
 All art is generated in code. The editor makes no network requests and needs no install: it is one HTML file.
 
@@ -53,17 +53,11 @@ To preview the site locally, serve `_site/` with any static server. For example,
 
 ### Publishing
 
-The workflow [.github/workflows/pages.yml](.github/workflows/pages.yml) runs the unit tests, runs `npm run build:site` and deploys `_site/` to GitHub Pages. It runs only when started by hand from the Actions tab, and GitHub Pages is not turned on for this repo yet.
+The site is live at **https://projects.prisantlabs.com/ttrpg-five-foot-step/**. It was first published on 2026-12-07. The site is public even though the repo is private.
 
-A GitHub Pages site is public even when the repo is private. Before publishing, settle the open launch gates listed in [AGENTS.md](AGENTS.md): the license and about 20 creature names in the generators that are distinctive to one published game.
+The workflow [.github/workflows/pages.yml](.github/workflows/pages.yml) runs the unit tests, runs `npm run build:site` and deploys `_site/` to GitHub Pages. It runs only when started by hand: in the **Actions** tab, open **Publish site** and choose **Run workflow**, or run `gh workflow run pages.yml`. A merge to `main` does not update the site until the workflow runs.
 
-To publish:
-
-1. In the repo settings, open **Pages** and set **Source** to **GitHub Actions**.
-2. In the **Actions** tab, open **Publish site** and choose **Run workflow**.
-3. To publish on every merge to `main` instead, add a `push` trigger. The comment at the top of `pages.yml` shows the lines to add.
-
-The site would then appear at the prisant-labs organization's Pages address under `/ttrpg-five-foot-step/`.
+To publish on every merge instead, add a `push` trigger. The comment at the top of `pages.yml` shows the lines to add.
 
 ## How the pieces fit
 
