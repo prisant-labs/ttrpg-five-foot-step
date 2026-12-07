@@ -1,0 +1,28 @@
+# Prototypes
+
+Two experiments kept for reference. Neither is part of the product, and neither is covered by `npm run check`.
+
+## style-lab/
+
+`index.html`, self-contained. One 18 by 12 sample map drawn six ways (Tactical Night, Painted Realism, Module Blue, Arcane Blueprint, 16-bit Tiles, Clay Diorama), each with matching UI colours. Painted Realism was carried into the editor as the Painted style. The others are still there to borrow from.
+
+Open the file in a browser. No server needed.
+
+## spike3d/
+
+A three.js viewer for Five Foot Step save files: orbit overview, cutaway of the chosen level, levels laid side by side, and a walk mode with hinged doors and travel between levels on stairs and ladders. It proved that the save format drives real 3D without changes. The phase 2 React Three Fiber view in `src/render3d/` is a port of its approach.
+
+Differences from the editor's first-person view:
+
+| | Editor (raycaster) | Spike (three.js) |
+|---|---|---|
+| Rendering | Software, on the CPU | GPU |
+| Objects | Flat sprites that face you | Solid shapes with shadows |
+| Levels | One at a time | All at once, stacked or side by side |
+| Editing | Full editor around it | None |
+| Object coverage | All 148 types | Models for the first 43; the rest are plain blocks |
+| Dependencies | None | three.js r128 from a CDN |
+
+To run it, serve this folder over HTTP (it fetches the maps), for example `npx serve prototypes/spike3d` from the repo root, and open the printed address. It needs internet access once to load three.js.
+
+To run its browser test: `npm install` in the repo root, then in this folder `npm install` (fetches an offline copy of three r128) and `node test/run.cjs`. Screenshots go to `test/out/`.

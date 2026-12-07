@@ -1,0 +1,42 @@
+{
+  "name": "five-foot-step",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "sync-core": "node scripts/sync-core.mjs",
+    "build-legacy": "sh scripts/build-legacy.sh",
+    "e2e": "npm run build-legacy && node e2e/editor-regression.cjs && node e2e/editor-painted-doors.cjs && node e2e/editor-prebuilts-firstperson.cjs && node e2e/editor-contact-sheets.cjs",
+    "e2e:app": "npm run build && node e2e/app-smoke.cjs",
+    "check": "npm run typecheck && npm test && npm run build && npm run build-legacy",
+    "build:site": "npm run build && npm run build-legacy && node scripts/build-site.mjs"
+  },
+  "dependencies": {
+    "@react-three/fiber": "^9.8.2",
+    "pixi.js": "^8.23.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "three": "^0.187.0",
+    "zustand": "^5.1.0"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@types/three": "^0.187.0",
+    "@vitejs/plugin-react": "^6.3.0",
+    "playwright": "^1.65.1",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.0",
+    "vitest": "^5.1.2"
+  },
+  "engines": {
+    "node": ">=20.19"
+  },
+  "description": "Battle map editor with a first-person walkthrough, for tabletop game masters"
+}

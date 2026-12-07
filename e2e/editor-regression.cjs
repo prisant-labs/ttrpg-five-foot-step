@@ -1,0 +1,168 @@
+// Browser check of the phase 1 editor. Run `npm run build-legacy` first (npm run e2e does). Prints results and writes screenshots to e2e/out/.
+// Set CHROME_PATH to use an installed Chrome; otherwise Playwright's own Chromium is used (npx playwright install chromium).
+require('fs').mkdirSync('e2e/out', { recursive: true });
+const { chromium } = require('playwright');
+const fs = require('fs'), path = require('path');
+const only = process.argv[2] || 'all';
+(async () => {
+  const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || undefined, args: ['--no-sandbox'] });
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, acceptDownloads: true });
+  const page = await ctx.newPage();
+  const errors = [];
+  page.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warning') errors.push(m.type() + ': ' + m.text()); });
+  page.on('pageerror', (e) => errors.push('pageerror: ' + e.message + ' ' + (e.stack || '').split('\n').slice(1, 3).join(' | ')));
+  await page.goto('file://' + path.resolve('dist-legacy/gridwalk.html'));
+  await page.waitForTimeout(500);
+  const log = (k, v) => console.log(k + ': ' + (typeof v === 'string' ? v : JSON.stringify(v)));
+  const G = (fn, arg) => page.evaluate(fn, arg);
+  await page.screenshot({ path: 'e2e/out/a1-picker.png' });
+  await page.click('text=Create map'); await page.waitForTimeout(200);
+  const box = await page.locator('#cv').boundingBox();
+  const cell = async (x, y) => { const v = await G(() => Gridwalk.Editor.state.view); return { x: box.x + v.ox + x * v.zoom, y: box.y + v.oy + y * v.zoom }; };
+  const drag = async (a, b, opts = {}) => { const p = await cell(...a), q = await cell(...b); await page.mouse.move(p.x, p.y); if (opts.key) await page.keyboard.down(opts.key); await page.mouse.down(); await page.mouse.move((p.x + q.x) / 2, (p.y + q.y) / 2, { steps: 5 }); await page.mouse.move(q.x, q.y, { steps: 5 }); await page.mouse.up(); if (opts.key) await page.keyboard.up(opts.key); };
+  const click = async (x, y, opts = {}) => { const p = await cell(x, y); await page.mouse.move(p.x, p.y); if (opts.key) await page.keyboard.down(opts.key); await page.mouse.down(); await page.mouse.up(); if (opts.key) await page.keyboard.up(opts.key); };
+  const stats = () => G(() => { const L = Gridwalk.Editor.level(); let n = 0; for (const r of L.cells) for (const c of r) if (c) n++; return { floor: n, edges: L.edges.length, objects: L.objects.length, undo: Gridwalk.History.sizes().undo, levels: Gridwalk.Editor.state.map.levels.length }; });
+  const objs = () => G(() => Gridwalk.Editor.level().objects.map((o) => [o.typeId, o.x, o.y, o.rotation, o.w, o.h]));
+
+  // ---------- M1 + polish: tools
+  await page.keyboard.press('m'); await drag([2.5, 2.5], [8.5, 6.5]);
+  await page.keyboard.press('b'); await drag([9.5, 4.5], [12.5, 4.5]);
+  await page.keyboard.press('w'); await drag([9.4, 4.02], [12.6, 4.1]);
+  await page.keyboard.press('d'); await click(9.03, 4.5);
+  await page.keyboard.press('o'); await click(3.9, 3.5);
+  await page.click('.cat-item[data-type-id="barrel"] >> nth=0'); await click(5.5, 5.5); await click(7.5, 5.5);
+  await page.click('.cat-item[data-type-id="torch"] >> nth=0'); await click(2.5, 2.5);
+  log('built', await stats());
+  // marquee select 2 barrels, move together, copy/paste, undo
+  await page.keyboard.press('v');
+  await drag([4.6, 4.6], [8.4, 6.4]);
+  log('marquee', await G(() => Gridwalk.Editor.state.selection));
+  await drag([5.5, 5.5], [5.5, 4.5]);
+  log('moved-group', await objs());
+  await page.keyboard.press('Control+c');
+  await page.mouse.move((await cell(4.5, 6.5)).x, (await cell(4.5, 6.5)).y);
+  await page.keyboard.press('Control+v'); await page.waitForTimeout(150);
+  log('pasted', await objs());
+  await page.keyboard.press('Control+z'); log('undo-paste', (await objs()).length);
+  // single select: resize handle and rotate handle on the table
+  await click(3.5, 3.5);
+  const hd = async () => G(() => { const st = Gridwalk.Editor.state, o = Gridwalk.Model.findObject(Gridwalk.Editor.level(), st.selection.ids[0]), v = st.view, e = Gridwalk.Model.effSize(o); return { rx: v.ox + (o.x + e[0]) * v.zoom + 4, ry: v.oy + (o.y + e[1]) * v.zoom + 4, tx: v.ox + (o.x + e[0] / 2) * v.zoom, ty: v.oy + o.y * v.zoom - 24 }; });
+  let H = await hd();
+  await page.mouse.move(box.x + H.rx, box.y + H.ry); await page.mouse.down(); const q = await cell(6.5, 4.5); await page.mouse.move(q.x, q.y, { steps: 6 }); await page.mouse.up();
+  log('resized', (await objs())[0]);
+  H = await hd();
+  await page.mouse.move(box.x + H.tx, box.y + H.ty); await page.mouse.down(); await page.mouse.move(box.x + H.tx + 120, box.y + H.ty + 40, { steps: 6 }); await page.mouse.up();
+  log('rotated', (await objs())[0]);
+  await page.keyboard.press('Control+z'); await page.keyboard.press('Control+z');
+  log('after-2-undo', (await objs())[0]);
+  await page.keyboard.press('Escape');
+  await page.mouse.move((await cell(9.03, 4.5)).x - 30, (await cell(9.03, 4.5)).y);
+  await page.keyboard.press('d'); await page.mouse.move((await cell(11.5, 5.02)).x, (await cell(11.5, 5.02)).y); await page.waitForTimeout(100);
+  await page.screenshot({ path: 'e2e/out/a2-edit.png', clip: { x: 276, y: 44, width: 620, height: 360 } });
+
+  // ---------- M2: levels and linking
+  await page.keyboard.press('v');
+  await page.click('.tab.add'); await page.waitForTimeout(100);
+  log('level-added', await G(() => ({ n: Gridwalk.Editor.state.map.levels.length, idx: Gridwalk.Editor.state.levelIndex, name: Gridwalk.Editor.level().name, elev: Gridwalk.Editor.level().elevation })));
+  await page.keyboard.press('m'); await drag([2.5, 2.5], [8.5, 6.5]);
+  await page.click('.tab >> nth=0'); await page.waitForTimeout(100);
+  await page.click('.cat-item[data-type-id="stairs_down"] >> nth=0'); await click(7.5, 3.5);
+  await page.keyboard.press('v'); await click(7.5, 3.5);
+  await page.selectOption('#prop-link-object', '+new'); await page.waitForTimeout(100);
+  log('linked', await G(() => { const m = Gridwalk.Editor.state.map, a = m.levels[0].objects.find((o) => o.typeId === 'stairs_down'), b = m.levels[1].objects.find((o) => o.typeId === 'stairs_up'); return { a: a && a.props, b: b && [b.x, b.y, b.props.linkedObjectId === a.id, b.props.linkedLevelId === m.levels[0].id] }; }));
+  await page.click('text=Go to the other end'); await page.waitForTimeout(100);
+  log('goto', await G(() => [Gridwalk.Editor.state.levelIndex, Gridwalk.Editor.state.selection]));
+  await page.keyboard.press('Delete');
+  log('partner-unlinked', await G(() => Gridwalk.Editor.state.map.levels[0].objects.find((o) => o.typeId === 'stairs_down').props.linkedObjectId));
+  await page.keyboard.press('Control+z');
+  log('relinked-by-undo', await G(() => !!Gridwalk.Editor.state.map.levels[0].objects.find((o) => o.typeId === 'stairs_down').props.linkedObjectId));
+  await page.keyboard.press('Escape');
+  await page.click('text=Duplicate'); await page.waitForTimeout(80);
+  await page.click('text=Move left'); await page.waitForTimeout(80);
+  log('dup+move', await G(() => Gridwalk.Editor.state.map.levels.map((l) => l.name + '@' + l.elevation) + ' idx ' + Gridwalk.Editor.state.levelIndex));
+  await page.fill('#prop-level-w', '20'); await page.keyboard.press('Enter'); await page.waitForTimeout(100);
+  log('resized-level', await G(() => [Gridwalk.Editor.level().width, Gridwalk.Editor.level().cells[0].length, Gridwalk.Editor.level().height]));
+  await page.locator('#prop-level-w').blur();
+  await page.click('text=Delete level'); await page.waitForTimeout(80);
+  log('deleted', await G(() => Gridwalk.Editor.state.map.levels.map((l) => l.name)));
+  await page.click('.tab >> nth=0'); await page.waitForTimeout(150);
+  await page.screenshot({ path: 'e2e/out/a3-ghost.png', clip: { x: 276, y: 44, width: 620, height: 360 } });
+  const full = await G(() => Gridwalk.IO.toJSON(Gridwalk.Editor.state.map)), n = (await stats()).undo;
+  for (let i = 0; i < n; i++) await page.keyboard.press('Control+z');
+  log('all-undone', await stats());
+  for (let i = 0; i < n; i++) await page.keyboard.press('Control+y');
+  log('redo-identical', (await G(() => Gridwalk.IO.toJSON(Gridwalk.Editor.state.map))) === full);
+  const [dl] = await Promise.all([page.waitForEvent('download'), page.click('#btnSave')]);
+  const file = path.resolve('e2e/out/' + dl.suggestedFilename()); await dl.saveAs(file);
+  await page.click('#btnNew'); await page.click('text=Create map');
+  await page.setInputFiles('#fileInput', file); await page.waitForTimeout(300);
+  log('file-roundtrip-identical', (await G(() => Gridwalk.IO.toJSON(Gridwalk.Editor.state.map))) === full);
+
+  // ---------- self-check (includes generators + samples)
+  log('selfcheck', (await G(() => Gridwalk.IO.selfCheck())).map((r) => (r.ok ? 'ok ' : 'FAIL ') + r.name + (r.detail ? ' -> ' + r.detail : '')));
+
+  // ---------- samples: screenshots in both styles, JSON files out
+  for (const id of ['dungeon', 'ship', 'village']) {
+    const json = await G((i) => { const m = Gridwalk.Generators.sample(i); Gridwalk.Editor.setMap(m); return JSON.stringify(Gridwalk.Model.serialize(m)); }, id);
+    fs.writeFileSync('e2e/out/sample-' + id + '.json', json);
+    await page.waitForTimeout(250);
+    await page.screenshot({ path: 'e2e/out/b-' + id + '-tactical.png' });
+  }
+  await page.selectOption('#selStyle', 'parchment'); await page.waitForTimeout(300);
+  await page.screenshot({ path: 'e2e/out/b-village-parchment.png' });
+  await G(() => Gridwalk.Editor.setMap(Gridwalk.Generators.sample('dungeon'))); await page.waitForTimeout(300);
+  await page.screenshot({ path: 'e2e/out/b-dungeon-parchment.png' });
+  await page.mouse.move(box.x + 400, box.y + 300); await page.mouse.wheel(0, -700); await page.waitForTimeout(700);
+  await page.screenshot({ path: 'e2e/out/b-dungeon-parchment-zoom.png' });
+  await page.selectOption('#selStyle', 'tactical'); await page.waitForTimeout(400);
+  await page.screenshot({ path: 'e2e/out/b-dungeon-tactical-zoom.png' });
+  await page.keyboard.press('0'); await page.waitForTimeout(200);
+  // other settings
+  for (const s of ['dwarven', 'elven', 'city', 'town']) { await G((sid) => Gridwalk.Editor.setMap(Gridwalk.Generators.newMap(sid, 'shot-1', { levels: 1 })), s); await page.waitForTimeout(250); await page.screenshot({ path: 'e2e/out/c-' + s + '.png', clip: { x: 276, y: 44, width: 896, height: 830 } }); }
+
+  // ---------- export PNG
+  await G(() => Gridwalk.Editor.setMap(Gridwalk.Generators.sample('dungeon')));
+  await page.click('#btnExport'); await page.selectOption('#exp-ppc', '32'); await page.selectOption('#exp-style', 'parchment');
+  const [dl2] = await Promise.all([page.waitForEvent('download'), page.click('.modal .btn.primary')]);
+  const png = path.resolve('e2e/out/export.png'); await dl2.saveAs(png);
+  log('export', [dl2.suggestedFilename(), fs.statSync(png).size]);
+
+  // ---------- M3 first person
+  await page.keyboard.press('Tab'); await page.waitForTimeout(900);
+  log('fp', await G(() => Object.assign({ mode: Gridwalk.Editor.state.mode }, Gridwalk.Raycaster.debug())));
+  await page.screenshot({ path: 'e2e/out/d1-fp-start.png' });
+  const p0 = await G(() => Gridwalk.Raycaster.debug());
+  await page.keyboard.down('w'); await page.waitForTimeout(700); await page.keyboard.up('w');
+  await page.keyboard.down('ArrowRight'); await page.waitForTimeout(400); await page.keyboard.up('ArrowRight');
+  await page.keyboard.down('w'); await page.waitForTimeout(900); await page.keyboard.up('w');
+  const p1 = await G(() => Gridwalk.Raycaster.debug());
+  log('walked', [p0.x.toFixed(2), p0.y.toFixed(2), '->', p1.x.toFixed(2), p1.y.toFixed(2), 'fps', Math.round(p1.fps), p1.W + 'x' + p1.H]);
+  await page.screenshot({ path: 'e2e/out/d2-fp-walk.png' });
+  // collision: every position reached must be standable; walk into walls for a while in several directions
+  for (const a of [0, 1.57, 3.14, 4.71]) { await G((ang) => Gridwalk.Raycaster.poke({ a: ang }), a); await page.keyboard.down('w'); await page.waitForTimeout(500); await page.keyboard.up('w'); }
+  log('still-standable', await G(() => { const d = Gridwalk.Raycaster.debug(); return Gridwalk.Raycaster.canStand(d.x, d.y); }));
+  // teleport onto a linked connector and use it
+  log('use-connector', await G(() => { const m = Gridwalk.Editor.state.map, d = Gridwalk.Raycaster.debug(), L = m.levels[d.level], c = L.objects.find((o) => o.props.linkedObjectId); Gridwalk.Raycaster.poke({ x: c.x + 0.5, y: c.y + 0.5 }); Gridwalk.Raycaster.use(); const d2 = Gridwalk.Raycaster.debug(); return [c.typeId, 'level', d.level, '->', d2.level, d2.x, d2.y]; }));
+  await page.waitForTimeout(600);
+  await page.screenshot({ path: 'e2e/out/d3-fp-level2.png' });
+  log('render-ms', await G(() => { let t = 0; for (let i = 0; i < 40; i++) t += Gridwalk.Raycaster.renderOnce(); const d = Gridwalk.Raycaster.debug(); return [(t / 40).toFixed(2), d.W + 'x' + d.H]; }));
+  await page.keyboard.press('Escape'); await page.waitForTimeout(300);
+  log('back-in-editor', await G(() => [Gridwalk.Editor.state.mode, Gridwalk.Editor.state.levelIndex, Gridwalk.Raycaster.isActive()]));
+  // ship + village first person shots
+  for (const id of ['ship', 'village']) { await G((i) => Gridwalk.Editor.setMap(Gridwalk.Generators.sample(i)), id); await page.waitForTimeout(200); await page.keyboard.press('Tab'); await page.waitForTimeout(700); await page.keyboard.down('w'); await page.waitForTimeout(500); await page.keyboard.up('w'); await page.screenshot({ path: 'e2e/out/d4-fp-' + id + '.png' }); log('fp-' + id, await G(() => Gridwalk.Raycaster.debug())); await page.keyboard.press('Tab'); await page.waitForTimeout(200); }
+
+  // ---------- perf of the cached 2D layer
+  log('perf2d', await G(() => {
+    const { Editor, Render2D, Generators } = Gridwalk; const m = Generators.sample('dungeon'); Editor.setMap(m);
+    const cv = document.getElementById('cv'), c = cv.getContext('2d'), cache = Render2D.createCache();
+    const scene = (sid) => ({ map: m, level: m.levels[0], pxPerCell: 28, originX: 40, originY: 20, dpr: 1, styleId: sid, showGrid: true, showLight: true, overlay: {} });
+    const time = (fn, n) => { const t = performance.now(); for (let i = 0; i < n; i++) fn(); c.getImageData(0, 0, 1, 1); return +((performance.now() - t) / n).toFixed(2); };
+    const out = {};
+    for (const sid of ['tactical', 'parchment']) { const s = scene(sid); out[sid + '-full'] = time(() => cache.present(c, cv.width, cv.height, s, 'all', false), 8); out[sid + '-hover'] = time(() => { cache.present(c, cv.width, cv.height, s, null, false); Render2D.drawOverlay(c, cv.width, cv.height, s); }, 40); out[sid + '-edit'] = time(() => cache.present(c, cv.width, cv.height, s, { x0: 5, y0: 5, x1: 5, y1: 5 }, false), 8); }
+    out.objects = m.levels.map((l) => l.objects.length);
+    return out;
+  }));
+  log('console-errors', errors);
+  await browser.close();
+  if (errors.some((e) => !e.startsWith('warning'))) process.exitCode = 1; // warnings are printed, only errors fail the run
+})().catch((e) => { console.error('TEST FAILED', e); process.exit(1); });

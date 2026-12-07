@@ -1,0 +1,54 @@
+# Publishes the GitHub Pages site assembled by `npm run build:site`:
+#   /                        phase 1 editor
+#   /next/                   phase 2 app
+#   /prototypes/style-lab/   Style Lab
+#   /prototypes/spike3d/     3D Spike
+#
+# PREPARED, NOT ENABLED. A Pages site is public even when the repo is private.
+# To go live:
+#   1. Settle the launch gates in AGENTS.md ("Open launch gates").
+#   2. Settings > Pages > Source: GitHub Actions.
+#   3. Run this workflow from the Actions tab ("Run workflow").
+#   4. Optional: to publish on every merge, add under `on:`
+#        push:
+#          branches: [main]
+#      Do not add it before step 2, or every merge to main will fail this job.
+name: Publish site
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm run build:site
+      - uses: actions/configure-pages@v6
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: _site
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5

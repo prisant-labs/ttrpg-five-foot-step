@@ -1,0 +1,17 @@
+# Changelog
+
+All notable changes to this project are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Version numbers will follow [Semantic Versioning](https://semver.org/) once there is a first release.
+
+## [Unreleased]
+
+### Added
+
+- The handoff from the claude.ai build chat (29 November to 3 December 2026): the phase 1 single-file editor, the phase 2 Vite and React foundation, the Style Lab and 3D Spike prototypes, 15 sample maps, unit tests, browser tests and docs.
+- Repo scaffolding: `AGENTS.md` with `CLAUDE.md` importing it, `.gitattributes`, `.editorconfig`, this changelog, and issue and pull request templates.
+- `npm run build:site`, which assembles the GitHub Pages site into `_site/`. The phase 1 editor is at the site root and the phase 2 app is at `/next/`.
+
+### Changed
+
+- The Pages workflow now calls `npm run build:site` instead of assembling the site inline, and puts the phase 1 editor at the root instead of the phase 2 app.
+- The CI job is named `build-and-test`.
+- The product is renamed from the working name Gridwalk to Five Foot Step in page titles, app headers, the prototypes, the docs and the npm package name. Internal storage keys, the default seed and file names keep the old name, so existing saves and seeds still work.

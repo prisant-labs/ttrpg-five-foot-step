@@ -1,0 +1,90 @@
+// Typed facade over the generated core. This file IS hand-written: it is the schema v2 contract.
+export interface Cell { terrainId: string; passable: boolean; difficult: boolean; note: string }
+export type EdgeSide = "n" | "w";
+export type EdgeType = "wall" | "door" | "window" | "secret";
+export type DoorState = "closed" | "open" | "locked";
+/** Edge "n" of cell (x,y) lies between (x,y-1) and (x,y); "w" lies between (x-1,y) and (x,y). */
+export interface Edge { x: number; y: number; side: EdgeSide; type: EdgeType; state: DoorState | null; variant: string | null }
+export interface ObjectProps { locked: boolean; trapDC: number | null; label: string; linkedLevelId: string | null; linkedObjectId: string | null; [extra: string]: unknown }
+/** x,y = top-left cell of the occupied area; w,h are unrotated; 90/270 swaps them. */
+export interface MapObject { id: string; typeId: string; x: number; y: number; rotation: number; w: number; h: number; props: ObjectProps }
+export interface Lighting { ambient: number | null; fogColor: string | null; fogDensity: number | null; openSky: boolean | null }
+export interface Level { id: string; name: string; elevation: number; width: number; height: number; cells: (Cell | null)[][]; edges: Edge[]; objects: MapObject[]; lighting: Lighting }
+export interface GridMap { schemaVersion: number; id: string; name: string; settingId: string; gridFeetPerCell: number; seed: string | null; levels: Level[] }
+export interface Terrain { terrainId: string; name: string; passable: boolean; difficult: boolean; color: string; pattern: string; blend: number }
+export interface Setting { settingId: string; name: string; blurb: string; group: string; kin: string[]; defaultTerrain: string; firstLevelName: string; floorPalette: string[]; wallPalette: { wall: string; door: string };
+  canvas: { outside: string; empty: string; grid: string }; parchment: { paper: string; ink: string }; objectPalette: string[]; lighting: { ambient: number; fogColor: string; fogDensity: number };
+  textures3d: Record<"wall" | "floor" | "ceiling", { gen: string; colors: string[] }> & { sky?: string[] }; generator: { algo: string; params: Record<string, unknown> } }
+export interface CatalogEntry { typeId: string; category: string; name: string; footprint: [number, number]; blocksMovement: boolean; blocksSight: boolean; icon2d: string;
+  sprite3d: { kind: "billboard" | "floor" | "edge" | "none"; gen: string; height: number }; settings: string[]; placement?: "edge"; edge?: { type: EdgeType; variant: string | null; state: DoorState | null };
+  connector?: boolean; light?: { radius: number; color: string } }
+export type Op =
+  | { t: "cell"; L: string; x: number; y: number; a: Cell | null; b: Cell | null }
+  | { t: "edge"; L: string; x: number; y: number; side: EdgeSide; a: Edge | null; b: Edge | null }
+  | { t: "obj"; L: string; id: string; idx: number | null; a: MapObject | null; b: MapObject | null }
+  | { t: "prop"; L: string | null; key: string; a: unknown; b: unknown }
+  | { t: "level"; id: string; idx: number | null; a: Level | null; b: Level | null }
+  | { t: "order"; a: string[]; b: string[] }
+  | { t: "levels"; a: Level[]; b: Level[] };
+export interface HistoryApi { onApply: ((op: Op) => void) | null; begin(label?: string): void; exec(map: GridMap, op: Op): void; record(op: Op, label?: string): void; commit(): void; cancel(map: GridMap): void;
+  undo(map: GridMap): string | null; redo(map: GridMap): string | null; clear(): void; canUndo(): boolean; canRedo(): boolean; sizes(): { undo: number; redo: number }; inTransaction(): boolean }
+export type Density = "sparse" | "normal" | "busy";
+export type HazardLevel = "none" | "normal" | "many";
+/** density and hazards are laid over the finished layout; left at "normal" they change nothing, so old seeds keep their maps. */
+export interface GenOptions { levels?: number; width?: number; height?: number; allConnectors?: boolean; density?: Density; hazards?: HazardLevel }
+/** A prebuilt room or scene, built and turned. cells hold a terrain id, or null for "leave this cell alone". An edge of type "none" clears that edge. */
+export interface Prebuilt { id: string; name: string; w: number; h: number; cells: (string | null)[][]; edges: (Omit<Edge, "type"> & { type: EdgeType | "none" })[]; objects: MapObject[] }
+export interface PrebuiltDef { id: string; name: string; group: string; w: number; h: number; ops: string }
+export declare const SCHEMA_VERSION: number, GRID_FEET: number, DEFAULT_SIZE: number, MAX_SIZE: number;
+export declare const TERRAINS: Terrain[], TERRAIN_BY_ID: Record<string, Terrain>, SETTINGS: Setting[], SETTING_BY_ID: Record<string, Setting>, SETTING_GROUPS: string[];
+export declare const Library: {
+  PREFABS: PrebuiltDef[]; GROUPS: string[]; BY_ID: Record<string, PrebuiltDef>;
+  /** rot = quarter turns clockwise; ground = the terrain used where a recipe says "@". */
+  get(id: string, rot?: number, ground?: string): Prebuilt | null;
+  toLevel(pf: Prebuilt): Level;
+  validate(): string[];
+};
+export declare const CATALOG: CatalogEntry[], CATALOG_BY_ID: Record<string, CatalogEntry>, CATEGORIES: { id: string; name: string }[], COUNTERPART: Record<string, string>;
+export declare function getSetting(id: string): Setting;
+export declare function catalogFor(settingId: string, showAll?: boolean): CatalogEntry[];
+export declare function makeCell(terrainId: string, note?: string): Cell;
+export declare function makeLevel(o?: { name?: string; elevation?: number; width?: number; height?: number }): Level;
+export declare function makeMap(o?: { name?: string; settingId?: string; width?: number; height?: number; seed?: string }): GridMap;
+export declare function makeObject(typeId: string, x: number, y: number, rotation?: number): MapObject;
+export declare function makeEdge(x: number, y: number, side: EdgeSide, type: EdgeType, state?: DoorState | null, variant?: string | null): Edge;
+export declare function inBounds(level: Level, x: number, y: number): boolean;
+export declare function getCell(level: Level, x: number, y: number): Cell | null;
+export declare function getEdge(level: Level, x: number, y: number, side: EdgeSide): Edge | null;
+export declare function setEdge(level: Level, x: number, y: number, side: EdgeSide, edge: Partial<Edge> | null): Edge | null;
+export declare function edgeValid(level: Level, x: number, y: number, side: EdgeSide): boolean;
+export declare function edgeKey(x: number, y: number, side: EdgeSide): string;
+export declare function nearestEdge(level: Level, wx: number, wy: number): (Pick<Edge, "x" | "y" | "side"> & { dist: number }) | null;
+export declare function effSize(o: Pick<MapObject, "w" | "h" | "rotation">): [number, number];
+export declare function objectAt(level: Level, cx: number, cy: number): MapObject | null;
+export declare function objectLayer(o: MapObject): 0 | 1 | 2;
+export declare function findObject(level: Level, id: string): MapObject | null;
+export declare function clampObject(level: Level, o: MapObject): MapObject;
+export declare function feetBetween(map: GridMap, ax: number, ay: number, bx: number, by: number): number;
+export declare function canonical(m: unknown, warnings?: string[]): GridMap;
+export declare function serialize(map: GridMap): GridMap;
+export declare function migrate(raw: unknown, warnings?: string[]): GridMap;
+export declare function roundTripOk(map: GridMap): boolean;
+export declare function edgeBlocksSight(e: Edge | null): boolean;
+export declare function edgeBlocksMove(e: Edge | null): boolean;
+export declare function castRay(level: Level, ox: number, oy: number, dx: number, dy: number, maxDist: number): number;
+export declare function levelBelow(map: GridMap, level: Level): Level | null;
+export declare function locateObject(map: GridMap, id: string): { level: Level; object: MapObject } | null;
+export declare function isConnector(o: MapObject | null): boolean;
+export declare function clamp(v: number, lo: number, hi: number): number;
+export declare function clone<T>(v: T): T;
+export declare function uid(prefix: string): string;
+export declare function createHistory(): HistoryApi;
+export declare const Generators: {
+  run(settingId: string, seed: string | number, opts?: GenOptions): { seed: string; levels: Level[] } | null;
+  newMap(settingId: string, seed: string | number, opts?: GenOptions, name?: string): GridMap;
+  sample(id: string): GridMap;
+  SAMPLES: { id: string; name: string; blurb: string; settingId: string; seed: string; opts: GenOptions }[];
+  levelChoices(settingId: string): number[];
+  defaultLevels(settingId: string): number;
+  wallOffEmpty(level: Level): void;
+};

@@ -1,0 +1,605 @@
+/* ======================================================================
+   SECTION: RAYCASTER (first person)
+   A software grid raycaster in the Wolfenstein tradition, with one change
+   that matters for this data model: walls are thin planes on cell EDGES,
+   not solid cells. Each ray steps cell to cell and tests the edge it
+   crosses, so thin walls, doors, windows and portcullises all render and
+   collide where the 2D editor shows them. Floor and ceiling are cast per
+   pixel; objects are billboards (standing) or floor decals (flat).
+   Everything is drawn into one pixel buffer; textures are generated in code.
+   ====================================================================== */
+const Raycaster = (() => {
+  const T = 64, WALL_H = 1.5, EYE = 0.92, FOV = 72 * Math.PI / 180, RADIUS = 0.22, LR = 2, RES = [220, 300, 380, 460];
+  // edge codes: what a ray or the player meets on a cell edge
+  const E_WALL = 1, E_WINDOW = 2, E_WOOD = 3, E_IRON = 4, E_DOUBLE = 5, E_PORT = 6, E_SECRET = 7, E_OPEN = 8, E_LOCKED = 10;
+  const OPAQUE = [0, 1, 0, 1, 1, 1, 0, 1, 0, 0, 1], BLOCKS = [0, 1, 1, 1, 1, 1, 1, 1, 0, 0, 1], IS_DOOR = [0, 0, 0, 1, 1, 1, 0, 0, 0, 0, 0];
+  let active = false, map = null, levelIndex = 0, lv = null, texSets = new Map();
+  let wrap = null, cv = null, ctx = null, hudTop = null, hudPrompt = null, mini = null, miniBase = null;
+  let W = 0, H = 0, img = null, pix = null, depth = null, focal = 1, resIdx = 2;
+  const P = { x: 0, y: 0, a: 0, pitch: 0, vx: 0, vy: 0 };
+  const keys = {};
+  let locked = false, passDoors = false, raf = 0, last = 0, fps = 60, slowFrames = 0, fastFrames = 0, dragLook = null, fade = 0, alertUntil = 0, lastHazard = null, note = "", noteUntil = 0, hudAlert = null;
+  const mixc = (a, b, t) => Render2D.mix(a, b, t);
+  function prng(seed) { let s = (seed | 0) || 1; return () => { s ^= s << 13; s ^= s >>> 17; s ^= s << 5; return ((s >>> 0) % 1000003) / 1000003; }; }
+
+  /* ---------------- procedural textures ---------------- */
+  function texFrom(draw, amt, seed) {
+    const c0 = document.createElement("canvas"); c0.width = c0.height = T;
+    const c = c0.getContext("2d", { willReadFrequently: true });
+    draw(c);
+    const d = c.getImageData(0, 0, T, T), p = d.data, r = prng(seed || 5);
+    if (amt) for (let i = 0; i < p.length; i += 4) { if (!p[i + 3]) continue; const n = (r() - 0.5) * amt; p[i] += n; p[i + 1] += n; p[i + 2] += n; }
+    return new Uint32Array(d.data.buffer.slice(0));
+  }
+  const GEN = {
+    blocks(c, a, b, r, o) {
+      const rows = o.rows || 4, cols = o.cols || 2, bh = T / rows, bw = T / cols;
+      c.fillStyle = b; c.fillRect(0, 0, T, T);
+      for (let y = 0; y < rows; y++) for (let x = -1; x < cols; x++) {
+        const off = (y % 2) * (o.offset == null ? bw / 2 : o.offset);
+        c.fillStyle = mixc(a, b, r() * 0.4); c.fillRect(x * bw + off + 1, y * bh + 1, bw - 2, bh - 2);
+        c.fillStyle = "rgba(255,255,255,.09)"; c.fillRect(x * bw + off + 1, y * bh + 1, bw - 2, 2);
+        c.fillStyle = "rgba(0,0,0,.12)"; c.fillRect(x * bw + off + 1, y * bh + bh - 3, bw - 2, 2);
+      }
+      if (o.moss) for (let i = 0; i < 50; i++) { c.fillStyle = "rgba(70,120,60," + (0.2 + r() * 0.4) + ")"; c.fillRect(r() * T, T - r() * r() * T, 3 + r() * 5, 2 + r() * 4); }
+      if (o.band) { c.fillStyle = "rgba(0,0,0,.25)"; c.fillRect(0, 26, T, 2); c.fillRect(0, 36, T, 2); c.fillStyle = "rgba(255,255,255,.08)"; for (let x = 4; x < T; x += 12) c.fillRect(x, 29, 6, 6); }
+    },
+    planks(c, a, b, r, o) {
+      const n = o.n || 4, pw = T / n;
+      for (let i = 0; i < n; i++) { c.fillStyle = mixc(a, b, r() * 0.45); if (o.h) c.fillRect(0, i * pw, T, pw); else c.fillRect(i * pw, 0, pw, T); c.fillStyle = "rgba(0,0,0,.35)"; if (o.h) c.fillRect(0, i * pw, T, 1); else c.fillRect(i * pw, 0, 1, T); }
+      c.fillStyle = "rgba(0,0,0,.3)"; for (let i = 0; i < n; i++) { const j = (r() * T) | 0; if (o.h) c.fillRect(j, i * pw, 1, pw); else c.fillRect(i * pw, j, pw, 1); }
+      if (o.beams) { c.fillStyle = b; c.fillRect(0, 0, T, 7); c.fillRect(0, 30, T, 7); }
+    },
+    timber(c, a, b) {
+      c.fillStyle = a; c.fillRect(0, 0, T, T); c.fillStyle = b;
+      c.fillRect(0, 0, T, 5); c.fillRect(0, T - 6, T, 6); c.fillRect(0, 0, 5, T); c.fillRect(T - 5, 0, 5, T); c.fillRect(29, 0, 6, T);
+      c.strokeStyle = b; c.lineWidth = 5; c.beginPath(); c.moveTo(5, T - 6); c.lineTo(29, 6); c.moveTo(T - 5, T - 6); c.lineTo(35, 6); c.stroke();
+    },
+    noise(c, a, b, r, o) {
+      c.fillStyle = a; c.fillRect(0, 0, T, T);
+      for (let i = 0; i < (o.n || 80); i++) { c.fillStyle = mixc(a, b, r()); c.globalAlpha = 0.55; const s = 1 + r() * (o.s || 5); c.fillRect(r() * T, r() * T, s, s); }
+      c.globalAlpha = 1;
+    },
+    cobble(c, a, b, r) {
+      c.fillStyle = b; c.fillRect(0, 0, T, T);
+      for (let y = 0; y < 5; y++) for (let x = 0; x < 5; x++) { c.fillStyle = mixc(a, b, r() * 0.45); c.beginPath(); c.ellipse(x * 13 + 6 + r() * 3, y * 13 + 6 + r() * 3, 5 + r() * 1.5, 4.6 + r() * 1.5, r() * 3, 0, 7); c.fill(); }
+    },
+    trunks(c, a, b, r) { // a wall of forest: dark leaves with trunks in front
+      c.fillStyle = mixc(a, "#000000", 0.35); c.fillRect(0, 0, T, T);
+      for (let i = 0; i < 90; i++) { c.fillStyle = mixc(a, r() < 0.5 ? "#000000" : "#9fd08c", r() * 0.4); c.globalAlpha = 0.7; const s = 3 + r() * 7; c.fillRect(r() * T, r() * T * 0.8, s, s); }
+      c.globalAlpha = 1;
+      for (let x = 2; x < T; x += 12 + ((r() * 8) | 0)) { const w = 4 + ((r() * 5) | 0); c.fillStyle = b; c.fillRect(x, 0, w, T); c.fillStyle = "rgba(255,255,255,.1)"; c.fillRect(x, 0, 1, T); c.fillStyle = "rgba(0,0,0,.25)"; c.fillRect(x + w - 1, 0, 1, T); }
+      c.fillStyle = mixc(a, "#000000", 0.5); c.fillRect(0, T - 6, T, 6);
+    },
+    strata(c, a, b, r, o) { // layered rock
+      const n = o.n || 7; let y = 0;
+      for (let i = 0; i < n + 2 && y < T; i++) { const h = T / n * (0.6 + r() * 0.8); c.fillStyle = mixc(a, b, r()); c.fillRect(0, y, T, h + 1); c.fillStyle = "rgba(0,0,0,.2)"; c.fillRect(0, y, T, 1); y += h; }
+      for (let i = 0; i < (o.rough ? 60 : 24); i++) { c.fillStyle = r() < 0.5 ? "rgba(0,0,0,.18)" : "rgba(255,255,255,.08)"; const s = 2 + r() * 6; c.fillRect(r() * T, r() * T, s, s * 0.6); }
+      c.strokeStyle = "rgba(0,0,0,.3)"; c.lineWidth = 1; for (let i = 0; i < 4; i++) { let x = r() * T, yy = 0; c.beginPath(); c.moveTo(x, yy); while (yy < T) { x += (r() - 0.5) * 10; yy += 6 + r() * 10; c.lineTo(x, yy); } c.stroke(); }
+    },
+    water(c, a, b, r) {
+      c.fillStyle = a; c.fillRect(0, 0, T, T); c.strokeStyle = b; c.lineWidth = 1.5; c.globalAlpha = 0.6;
+      for (let i = 0; i < 9; i++) { const x = r() * T, y = r() * T; c.beginPath(); c.moveTo(x, y); c.quadraticCurveTo(x + 6, y - 4, x + 12, y); c.quadraticCurveTo(x + 18, y + 4, x + 24, y); c.stroke(); }
+      c.globalAlpha = 1;
+    },
+  };
+  const GEN_OF = { // setting.textures3d gen names -> generator and options
+    stone_block: ["blocks", { rows: 4, cols: 2 }], brick: ["blocks", { rows: 8, cols: 4 }], carved_stone: ["blocks", { rows: 2, cols: 1, band: 1 }], overgrown_stone: ["blocks", { rows: 4, cols: 2, moss: 1 }],
+    timber_frame: ["timber", {}], planks_v: ["planks", {}], planks_h: ["planks", { h: 1 }], beams: ["planks", { h: 1, beams: 1 }], flagstone: ["blocks", { rows: 2, cols: 2, offset: 0 }],
+    rough: ["noise", { n: 110, s: 6 }], packed_dirt: ["noise", { n: 90, s: 4 }], forest_floor: ["noise", { n: 150, s: 3 }], canopy: ["noise", { n: 170, s: 7 }], cobble: ["cobble", {}], sky: ["noise", {}],
+    thicket: ["trunks", {}], cliff: ["strata", {}], sandstone: ["strata", { n: 5 }], ice_wall: ["blocks", { rows: 3, cols: 2 }], cave_rock: ["strata", { n: 9, rough: 1 }], marble_wall: ["blocks", { rows: 2, cols: 1, band: 1 }],
+  };
+  const FLOOR_OF = { stone: ["blocks", { rows: 2, cols: 2, offset: 0 }], cobblestone: ["cobble", {}], dirt: ["noise", { n: 90, s: 4 }], grass: ["noise", { n: 170, s: 3 }], wood_planks: ["planks", { h: 1 }], water: ["water", {}], mud: ["noise", { n: 60, s: 8 }], rubble: ["noise", { n: 45, s: 10 }],
+    sand: ["noise", { n: 120, s: 3 }], snow: ["noise", { n: 60, s: 5 }], ice: ["water", {}], marble: ["blocks", { rows: 1, cols: 1, offset: 0 }], tile: ["blocks", { rows: 4, cols: 4, offset: 0 }], carpet: ["noise", { n: 200, s: 2 }],
+    brick: ["blocks", { rows: 8, cols: 4 }], gravel: ["cobble", {}], moss: ["noise", { n: 170, s: 3 }], swamp: ["water", {}], shallows: ["water", {}], basalt: ["blocks", { rows: 2, cols: 2, offset: 0 }], ash: ["noise", { n: 100, s: 4 }],
+    farmland: ["planks", { h: 1, n: 5 }], cave: ["noise", { n: 110, s: 6 }], leaves: ["noise", { n: 190, s: 4 }], straw: ["noise", { n: 200, s: 3 }] };
+  function genTex(spec, colors, seed) {
+    const [kind, o] = GEN_OF[spec] || ["noise", {}], r = prng(seed);
+    return (c) => GEN[kind](c, colors[0], colors[1], r, o);
+  }
+  /** All textures for one setting: index 0 wall, 1 ceiling, 2.. doors and windows, then one floor per terrain. */
+  function textureSet(setting) {
+    let s = texSets.get(setting.settingId);
+    if (s) return s;
+    const t3 = setting.textures3d, wallDraw = genTex(t3.wall.gen, t3.wall.colors, 11), doorC = setting.wallPalette.door, doorD = mixc(doorC, "#000000", 0.45);
+    const woodDoor = (c) => { GEN.planks(c, mixc(doorC, "#ffffff", 0.12), doorD, prng(3), { n: 4 }); c.fillStyle = "#2b2d33"; c.fillRect(0, 8, T, 4); c.fillRect(0, 50, T, 4); c.fillRect(0, 0, 2, T); c.fillRect(T - 2, 0, 2, T); c.fillStyle = "#c9a23a"; c.fillRect(50, 30, 5, 6); };
+    const list = [], add = (draw, amt, seed) => list.push(texFrom(draw, amt, seed)) - 1;
+    s = { list, edge: [], floor: {}, sky: t3.ceiling.gen === "sky" ? t3.ceiling.colors : null };
+    s.edge[E_WALL] = add(wallDraw, 14, 1);
+    s.ceil = add(t3.ceiling.gen === "sky" ? genTex("beams", [mixc(t3.wall.colors[1], "#ffffff", 0.15), t3.wall.colors[1]], 17) : genTex(t3.ceiling.gen, t3.ceiling.colors, 17), 12, 2);
+    s.edge[E_WINDOW] = add((c) => { wallDraw(c); c.fillStyle = "#3a2c1c"; c.fillRect(13, 14, 38, 34); c.clearRect(16, 17, 32, 28); c.fillRect(31, 17, 2, 28); c.fillRect(16, 30, 32, 2); }, 10, 3);
+    s.edge[E_WOOD] = add(woodDoor, 10, 4);
+    s.edge[E_IRON] = add((c) => { c.fillStyle = "#6f7680"; c.fillRect(0, 0, T, T); c.fillStyle = "#4c525b"; c.fillRect(0, 0, T, 3); c.fillRect(0, 30, T, 3); c.fillRect(0, T - 3, T, 3); c.fillStyle = "#2f3339"; for (let y = 8; y < T; y += 16) for (let x = 6; x < T; x += 13) c.fillRect(x, y, 3, 3); c.fillStyle = "#c9a23a"; c.fillRect(50, 34, 5, 7); }, 12, 5);
+    s.edge[E_DOUBLE] = add((c) => { woodDoor(c); c.fillStyle = "#17181c"; c.fillRect(31, 0, 2, T); c.fillStyle = "#c9a23a"; c.fillRect(24, 30, 4, 6); c.fillRect(36, 30, 4, 6); }, 10, 6);
+    s.edge[E_PORT] = add((c) => { c.fillStyle = "#3d4148"; for (let x = 4; x < T; x += 12) c.fillRect(x, 0, 4, T); for (let y = 6; y < T; y += 18) c.fillRect(0, y, T, 3); c.fillStyle = "#6d737c"; for (let x = 4; x < T; x += 12) c.fillRect(x, 0, 1, T); }, 8, 7);
+    s.edge[E_SECRET] = add((c) => { wallDraw(c); c.strokeStyle = "rgba(0,0,0,.28)"; c.lineWidth = 1; c.strokeRect(12.5, 6.5, 40, 57); }, 14, 1);
+    s.edge[E_LOCKED] = add((c) => { woodDoor(c); c.fillStyle = "#2b2d33"; c.fillRect(22, 24, 20, 18); c.fillStyle = "#c9a23a"; c.fillRect(27, 28, 10, 10); c.fillStyle = "#17181c"; c.fillRect(31, 31, 2, 5); }, 10, 8);
+    for (const t of TERRAINS) {
+      const [kind, o] = FLOOR_OF[t.terrainId] || ["noise", {}], r = prng(t.terrainId.length * 7 + 3);
+      const a = t.color, b = kind === "water" ? mixc(a, "#ffffff", 0.55) : mixc(a, "#000000", 0.4);
+      s.floor[t.terrainId] = add((c) => GEN[kind](c, a, b, r, o), 12, 20 + list.length);
+    }
+    texSets.set(setting.settingId, s);
+    return s;
+  }
+
+  /* ---------------- billboard sprites (front views, 64 x 64, ground at the bottom) ---------------- */
+  const K = { wood: "#a9773f", woodD: "#6b4622", woodL: "#cb9d5f", stone: "#9ea3aa", stoneD: "#6d727a", iron: "#474c55", ironL: "#868d97", gold: "#e6b53c", red: "#a8424a", cloth: "#ece5d3", green: "#3f8f4d", greenD: "#2f7a3d", fire: "#ff8a2a", fireL: "#ffe07a" };
+  const box = (c, x, y, w, h, k) => { c.fillStyle = k; c.fillRect(x, y, w, h); c.fillStyle = "rgba(255,255,255,.16)"; c.fillRect(x, y, w, Math.min(2, h)); c.fillStyle = "rgba(0,0,0,.22)"; c.fillRect(x + w - 2, y, 2, h); c.fillRect(x, y + h - 1, w, 1); };
+  const orb = (c, x, y, r, k) => { c.fillStyle = k; c.beginPath(); c.arc(x, y, r, 0, 7); c.fill(); };
+  const fire = (c, x, y, s) => { c.fillStyle = K.fire; c.beginPath(); c.moveTo(x - s, y); c.quadraticCurveTo(x - s * 1.2, y - s * 1.2, x, y - s * 2.4); c.quadraticCurveTo(x + s * 1.2, y - s * 1.2, x + s, y); c.fill(); c.fillStyle = K.fireL; c.beginPath(); c.moveTo(x - s * 0.5, y); c.quadraticCurveTo(x - s * 0.6, y - s * 0.7, x, y - s * 1.4); c.quadraticCurveTo(x + s * 0.6, y - s * 0.7, x + s * 0.5, y); c.fill(); };
+  Object.assign(K, { sand: "#c9c2b2", clay: "#b0683c", hay: "#d4b85a", dark: "#34363d" });
+  const pg = (c, k, p) => { c.fillStyle = k; c.beginPath(); c.moveTo(p[0], p[1]); for (let i = 2; i < p.length; i += 2) c.lineTo(p[i], p[i + 1]); c.closePath(); c.fill(); };
+  const ln = (c, k, w, p) => { c.strokeStyle = k; c.lineWidth = w; c.beginPath(); c.moveTo(p[0], p[1]); for (let i = 2; i < p.length; i += 2) c.lineTo(p[i], p[i + 1]); c.stroke(); };
+  const SPRITES = {
+    table(c) { box(c, 4, 6, 56, 12, K.wood); box(c, 8, 18, 6, 46, K.woodD); box(c, 50, 18, 6, 46, K.woodD); },
+    chair(c) { box(c, 18, 2, 28, 34, K.woodD); box(c, 16, 34, 32, 8, K.wood); box(c, 17, 42, 5, 22, K.woodD); box(c, 42, 42, 5, 22, K.woodD); },
+    bench(c) { box(c, 2, 20, 60, 12, K.wood); box(c, 6, 32, 6, 32, K.woodD); box(c, 52, 32, 6, 32, K.woodD); },
+    bed(c) { box(c, 2, 4, 10, 60, K.woodD); box(c, 10, 30, 52, 22, K.red); box(c, 12, 22, 18, 10, K.cloth); box(c, 56, 40, 6, 24, K.woodD); box(c, 10, 52, 50, 6, K.woodD); },
+    chest(c) { box(c, 6, 20, 52, 44, K.wood); box(c, 6, 20, 52, 14, K.woodL); c.fillStyle = K.iron; c.fillRect(14, 20, 5, 44); c.fillRect(45, 20, 5, 44); box(c, 28, 30, 8, 10, K.gold); },
+    barrel(c) { box(c, 12, 4, 40, 60, K.wood); c.fillStyle = K.woodD; for (let x = 20; x < 50; x += 8) c.fillRect(x, 4, 1, 60); c.fillStyle = K.iron; c.fillRect(11, 14, 42, 4); c.fillRect(11, 48, 42, 4); },
+    crate(c) { box(c, 6, 8, 52, 56, K.woodL); c.strokeStyle = K.woodD; c.lineWidth = 4; c.strokeRect(8, 10, 48, 52); c.beginPath(); c.moveTo(8, 10); c.lineTo(56, 62); c.moveTo(56, 10); c.lineTo(8, 62); c.stroke(); },
+    bookshelf(c) { box(c, 2, 0, 60, 64, K.woodD); const ks = [K.red, "#3f6fa8", K.green, K.gold, "#7b4fa0"]; let i = 0; for (let y = 4; y < 60; y += 15) { c.fillStyle = "#2a1a0c"; c.fillRect(5, y, 54, 12); for (let x = 6; x < 56; x += 5) { c.fillStyle = ks[i++ % 5]; c.fillRect(x, y + 2 + (i % 3), 4, 10 - (i % 3)); } } },
+    altar(c) { box(c, 4, 22, 56, 42, K.stone); box(c, 0, 16, 64, 8, K.stoneD); c.fillStyle = K.red; c.fillRect(22, 16, 20, 34); box(c, 30, 4, 4, 12, K.cloth); fire(c, 32, 5, 2.4); },
+    throne(c) { box(c, 14, 0, 36, 44, K.gold); box(c, 19, 5, 26, 30, K.red); box(c, 10, 36, 44, 10, K.red); box(c, 8, 28, 8, 36, K.gold); box(c, 48, 28, 8, 36, K.gold); },
+    counter(c) { box(c, 0, 10, 64, 54, K.wood); box(c, 0, 4, 64, 8, K.woodL); c.fillStyle = K.woodD; for (let x = 15; x < 64; x += 16) c.fillRect(x, 12, 1, 52); },
+    market_stall(c) { box(c, 4, 18, 4, 46, K.woodD); box(c, 56, 18, 4, 46, K.woodD); for (let x = 0; x < 64; x += 8) { c.fillStyle = (x / 8) % 2 ? K.cloth : K.red; c.fillRect(x, 0, 8, 18); } c.fillStyle = "rgba(0,0,0,.2)"; c.fillRect(0, 15, 64, 3); box(c, 4, 40, 56, 24, K.wood); },
+    anvil(c) { c.fillStyle = K.iron; c.fillRect(6, 14, 52, 14); c.fillRect(20, 28, 24, 16); c.fillRect(12, 44, 40, 20); c.fillStyle = K.ironL; c.fillRect(6, 14, 52, 3); },
+    forge(c) { box(c, 2, 8, 60, 56, K.stoneD); box(c, 10, 0, 44, 10, K.stone); c.fillStyle = "#1c100a"; c.fillRect(16, 26, 32, 30); fire(c, 32, 56, 9); },
+    tree(c) { box(c, 27, 34, 10, 30, K.woodD); orb(c, 20, 26, 16, K.greenD); orb(c, 44, 26, 15, K.green); orb(c, 32, 14, 16, "#57ab63"); },
+    rocks(c) { c.fillStyle = K.stoneD; c.beginPath(); c.moveTo(4, 64); c.lineTo(14, 26); c.lineTo(34, 18); c.lineTo(46, 64); c.fill(); c.fillStyle = K.stone; c.beginPath(); c.moveTo(30, 64); c.lineTo(42, 34); c.lineTo(56, 40); c.lineTo(62, 64); c.fill(); },
+    torch(c) { box(c, 29, 26, 6, 38, K.woodD); fire(c, 32, 28, 8); },
+    brazier(c) { box(c, 29, 30, 6, 34, K.iron); box(c, 22, 60, 20, 4, K.iron); c.fillStyle = K.iron; c.beginPath(); c.moveTo(12, 18); c.lineTo(52, 18); c.lineTo(42, 32); c.lineTo(22, 32); c.fill(); fire(c, 32, 19, 9); },
+    campfire(c) { c.strokeStyle = K.woodD; c.lineWidth = 7; c.beginPath(); c.moveTo(8, 62); c.lineTo(56, 44); c.moveTo(56, 62); c.lineTo(8, 44); c.stroke(); fire(c, 32, 52, 12); },
+    lantern(c) { box(c, 30, 26, 4, 38, K.iron); box(c, 22, 60, 20, 4, K.iron); box(c, 22, 4, 20, 22, K.fireL); c.strokeStyle = K.iron; c.lineWidth = 2; c.strokeRect(22, 4, 20, 22); c.beginPath(); c.moveTo(32, 4); c.lineTo(32, 26); c.stroke(); },
+    mast(c) { box(c, 25, 0, 14, 64, K.wood); c.fillStyle = K.iron; c.fillRect(24, 14, 16, 3); c.fillRect(24, 46, 16, 3); },
+    wheel(c) { box(c, 29, 34, 6, 30, K.woodD); c.strokeStyle = K.wood; c.lineWidth = 5; c.beginPath(); c.arc(32, 24, 18, 0, 7); c.stroke(); c.lineWidth = 2.5; c.strokeStyle = K.woodD; for (let i = 0; i < 8; i++) { c.beginPath(); c.moveTo(32, 24); c.lineTo(32 + Math.cos(i * 0.785) * 23, 24 + Math.sin(i * 0.785) * 23); c.stroke(); } orb(c, 32, 24, 4, K.gold); },
+    cannon(c) { box(c, 6, 22, 52, 16, K.iron); box(c, 2, 20, 8, 20, "#25282e"); box(c, 16, 36, 34, 14, K.wood); orb(c, 20, 54, 10, K.woodD); orb(c, 46, 54, 10, K.woodD); },
+    rigging(c) { c.strokeStyle = "#d2c193"; c.lineWidth = 1.5; for (let i = 0; i <= 64; i += 8) { c.beginPath(); c.moveTo(i, 0); c.lineTo(32 + (i - 32) * 1.6, 64); c.moveTo(0, i); c.lineTo(64, i); c.stroke(); } },
+    stairs_up(c) { for (let i = 0; i < 6; i++) box(c, i * 10, 54 - i * 10, 64 - i * 10, 10, mixc("#b3ac9c", "#f1ebdb", i / 5)); },
+    ladder(c) { box(c, 16, 0, 6, 64, K.woodD); box(c, 42, 0, 6, 64, K.woodD); for (let y = 6; y < 64; y += 11) box(c, 20, y, 24, 4, K.wood); },
+    portal(c) { for (let i = 0; i < 5; i++) { c.strokeStyle = ["#5a2fa8", "#8b55d6", "#b58cff", "#e0d0ff", "#f4eaff"][i]; c.lineWidth = 5 - i * 0.6; c.beginPath(); c.ellipse(32, 34, 22 - i * 4.5, 30 - i * 6, 0, 0, 7); c.stroke(); } },
+    poison_gas(c) { c.globalAlpha = 0.5; orb(c, 20, 44, 16, "#7cc45a"); orb(c, 42, 38, 18, "#a0d977"); orb(c, 30, 22, 14, "#63ad47"); c.globalAlpha = 1; },
+    note_pin(c) { c.fillStyle = "#f2c94c"; c.beginPath(); c.moveTo(22, 26); c.lineTo(42, 26); c.lineTo(32, 56); c.fill(); orb(c, 32, 22, 14, "#f2c94c"); orb(c, 32, 22, 5, "#17181c"); },
+    monster_spawn(c) { c.fillStyle = "#c0392b"; c.beginPath(); c.moveTo(12, 6); c.lineTo(26, 18); c.lineTo(14, 28); c.moveTo(52, 6); c.lineTo(38, 18); c.lineTo(50, 28); c.fill(); orb(c, 32, 32, 19, "#c0392b"); orb(c, 25, 29, 4, "#f6f2e8"); orb(c, 39, 29, 4, "#f6f2e8"); },
+    treasure(c) { c.fillStyle = "#f2c94c"; c.beginPath(); c.moveTo(20, 14); c.lineTo(44, 14); c.lineTo(56, 28); c.lineTo(32, 58); c.lineTo(8, 28); c.fill(); c.fillStyle = "rgba(255,255,255,.4)"; c.beginPath(); c.moveTo(20, 14); c.lineTo(32, 28); c.lineTo(8, 28); c.fill(); },
+    round_table(c) { box(c, 2, 6, 60, 10, K.wood); box(c, 26, 16, 12, 40, K.woodD); box(c, 14, 56, 36, 8, K.woodD); },
+    stool(c) { box(c, 12, 6, 40, 14, K.wood); box(c, 16, 20, 6, 44, K.woodD); box(c, 42, 20, 6, 44, K.woodD); },
+    desk(c) { box(c, 2, 8, 60, 10, K.wood); box(c, 4, 18, 18, 46, K.woodD); box(c, 54, 18, 6, 46, K.woodD); box(c, 30, 1, 14, 7, K.cloth); },
+    wardrobe(c) { box(c, 4, 0, 56, 64, K.woodD); c.fillStyle = "#2a1a0c"; c.fillRect(31, 4, 2, 56); box(c, 24, 30, 4, 8, K.gold); box(c, 36, 30, 4, 8, K.gold); },
+    cupboard(c) { box(c, 6, 0, 52, 64, K.wood); const ks = ["#6fa8e0", "#d06f6f", "#8fd08a", K.gold]; let i = 0; for (let y = 6; y < 60; y += 20) { c.fillStyle = "#2a1a0c"; c.fillRect(10, y, 44, 14); for (let x = 16; x < 50; x += 11) orb(c, x, y + 9, 4, ks[i++ % 4]); } },
+    fireplace(c) { box(c, 0, 0, 64, 64, K.stone); box(c, 0, 0, 64, 10, K.stoneD); c.fillStyle = "#1c100a"; c.fillRect(14, 24, 36, 40); fire(c, 32, 62, 11); },
+    cauldron(c) { orb(c, 32, 40, 22, K.iron); box(c, 10, 20, 44, 6, "#25282e"); c.fillStyle = "#5fae5a"; c.fillRect(14, 22, 36, 3); box(c, 14, 58, 6, 6, K.iron); box(c, 44, 58, 6, 6, K.iron); },
+    keg_rack(c) { box(c, 0, 48, 64, 16, K.woodD); for (const x of [17, 47]) { orb(c, x, 28, 16, K.wood); c.strokeStyle = K.woodD; c.lineWidth = 2; c.beginPath(); c.arc(x, 28, 10, 0, 7); c.stroke(); orb(c, x, 36, 3, K.ironL); } },
+    weapon_rack(c) { box(c, 4, 10, 4, 54, K.woodD); box(c, 56, 10, 4, 54, K.woodD); for (const x of [16, 27, 38, 49]) { box(c, x, 0, 3, 46, K.ironL); box(c, x - 3, 44, 9, 3, K.gold); } box(c, 2, 12, 60, 5, K.woodD); box(c, 2, 50, 60, 6, K.woodD); },
+    armor_stand(c) { box(c, 30, 36, 4, 28, K.woodD); box(c, 20, 60, 24, 4, K.woodD); box(c, 16, 16, 32, 26, K.ironL); box(c, 8, 16, 10, 12, K.ironL); box(c, 46, 16, 10, 12, K.ironL); orb(c, 32, 9, 8, K.iron); },
+    workbench(c) { box(c, 0, 10, 64, 10, K.wood); box(c, 4, 20, 6, 44, K.woodD); box(c, 54, 20, 6, 44, K.woodD); box(c, 10, 40, 44, 4, K.woodD); box(c, 14, 4, 14, 6, K.ironL); box(c, 40, 2, 4, 8, K.woodD); },
+    bunk_bed(c) { box(c, 2, 0, 6, 64, K.woodD); box(c, 56, 0, 6, 64, K.woodD); box(c, 8, 12, 48, 10, "#5a7fa8"); box(c, 8, 42, 48, 10, "#5a7fa8"); box(c, 8, 22, 48, 4, K.woodD); box(c, 8, 52, 48, 4, K.woodD); box(c, 10, 6, 14, 7, K.cloth); box(c, 10, 36, 14, 7, K.cloth); },
+    sacks(c) { orb(c, 20, 46, 17, K.sand); orb(c, 44, 48, 16, K.sand); orb(c, 32, 26, 15, K.sand); box(c, 29, 8, 6, 6, K.woodD); },
+    urn(c) { box(c, 24, 58, 16, 6, K.clay); orb(c, 32, 40, 18, K.clay); box(c, 24, 12, 16, 12, K.clay); box(c, 20, 8, 24, 5, "#7a4020"); },
+    coffin(c) { box(c, 2, 30, 60, 34, K.woodD); box(c, 2, 26, 60, 6, K.wood); c.fillStyle = K.woodL; c.fillRect(30, 36, 4, 20); c.fillRect(24, 42, 16, 4); },
+    sarcophagus(c) { box(c, 2, 24, 60, 40, K.stone); box(c, 0, 16, 64, 10, K.stoneD); box(c, 12, 8, 40, 8, K.sand); },
+    lectern(c) { box(c, 28, 26, 8, 38, K.woodD); box(c, 18, 60, 28, 4, K.woodD); pg(c, K.wood, [12, 26, 52, 14, 52, 22, 12, 34]); pg(c, K.cloth, [18, 20, 46, 11, 46, 16, 18, 25]); },
+    alchemy_table(c) { box(c, 0, 26, 64, 8, K.wood); box(c, 4, 34, 6, 30, K.woodD); box(c, 54, 34, 6, 30, K.woodD); for (const [x, r, k] of [[14, 8, "#6fd08a"], [34, 6, "#d06fb8"], [52, 9, "#6fa8e0"]]) { box(c, x - 2, 26 - r * 2 - 8, 4, 10, "#cfe8f2"); orb(c, x, 26 - r, r, k); } },
+    cage(c) { box(c, 4, 2, 56, 6, K.iron); box(c, 4, 58, 56, 6, K.iron); for (let x = 6; x < 58; x += 9) box(c, x, 8, 3, 50, K.ironL); },
+    pedestal(c) { box(c, 14, 54, 36, 10, K.stoneD); box(c, 20, 14, 24, 40, K.stone); box(c, 14, 6, 36, 10, K.stone); },
+    lever(c) { box(c, 18, 48, 28, 16, K.iron); ln(c, K.woodD, 5, [32, 50, 46, 14]); orb(c, 46, 12, 7, K.red); },
+    treasure_pile(c) { pg(c, K.gold, [2, 64, 32, 14, 62, 64]); for (const [x, y] of [[26, 34], [38, 44], [20, 54], [46, 56], [32, 24]]) orb(c, x, y, 3, "#ffe391"); orb(c, 24, 46, 4, "#d9435a"); orb(c, 42, 36, 3, "#6fa8e0"); },
+    banner(c) { box(c, 30, 0, 4, 64, K.woodD); pg(c, K.red, [34, 4, 60, 4, 60, 44, 47, 36, 34, 44]); orb(c, 47, 18, 5, K.gold); },
+    well(c) { box(c, 8, 36, 48, 28, K.stone); box(c, 6, 32, 52, 6, K.stoneD); box(c, 10, 4, 4, 30, K.woodD); box(c, 50, 4, 4, 30, K.woodD); box(c, 6, 0, 52, 6, K.wood); c.fillStyle = "#d2c193"; c.fillRect(31, 6, 2, 20); box(c, 27, 24, 10, 8, K.woodD); },
+    fountain(c) { box(c, 0, 44, 64, 20, K.stone); box(c, 0, 40, 64, 6, K.stoneD); c.fillStyle = "#8fc8ea"; c.fillRect(4, 41, 56, 3); box(c, 27, 14, 10, 28, K.stone); box(c, 18, 10, 28, 6, K.stoneD); c.strokeStyle = "#bfe4f7"; c.lineWidth = 2; c.beginPath(); c.moveTo(30, 10); c.quadraticCurveTo(16, 6, 12, 40); c.moveTo(34, 10); c.quadraticCurveTo(48, 6, 52, 40); c.stroke(); },
+    statue(c) { box(c, 14, 50, 36, 14, K.stoneD); box(c, 24, 22, 16, 28, K.stone); box(c, 16, 24, 8, 18, K.stone); box(c, 40, 24, 8, 18, K.stone); orb(c, 32, 14, 8, K.stone); },
+    pillar(c) { box(c, 14, 0, 36, 64, K.stone); box(c, 8, 0, 48, 7, K.stoneD); box(c, 8, 57, 48, 7, K.stoneD); c.fillStyle = "rgba(0,0,0,.14)"; for (let x = 20; x < 46; x += 8) c.fillRect(x, 7, 2, 50); },
+    obelisk(c) { pg(c, K.stone, [18, 64, 24, 10, 32, 0, 42, 12, 48, 64]); pg(c, K.stoneD, [32, 0, 42, 12, 48, 64, 34, 64]); c.fillStyle = "rgba(0,0,0,.3)"; c.fillRect(24, 24, 7, 2); c.fillRect(24, 34, 7, 2); c.fillRect(26, 44, 2, 8); },
+    gravestone(c) { c.fillStyle = K.stone; c.fillRect(14, 24, 36, 40); c.beginPath(); c.arc(32, 24, 18, Math.PI, 0); c.fill(); c.fillStyle = K.stoneD; c.fillRect(30, 18, 4, 24); c.fillRect(22, 26, 20, 4); c.fillRect(46, 24, 4, 40); },
+    fence(c) { for (const x of [4, 29, 54]) box(c, x, 6, 6, 58, K.woodD); box(c, 0, 18, 64, 6, K.wood); box(c, 0, 40, 64, 6, K.wood); },
+    hedge(c) { c.fillStyle = K.greenD; c.fillRect(0, 14, 64, 50); for (let i = 0; i < 5; i++) orb(c, 6 + i * 13, 14, 9, i % 2 ? K.green : "#57ab63"); c.fillStyle = "rgba(255,255,255,.1)"; for (let i = 0; i < 20; i++) c.fillRect((i * 37) % 60, 20 + (i * 23) % 40, 3, 3); },
+    palisade(c) { for (let x = 0; x < 64; x += 13) { box(c, x, 8, 12, 56, K.woodD); pg(c, K.woodD, [x, 8, x + 6, 0, x + 12, 8]); } c.fillStyle = K.iron; c.fillRect(0, 28, 64, 3); },
+    signpost(c) { box(c, 29, 10, 6, 54, K.woodD); pg(c, K.wood, [12, 6, 50, 6, 60, 14, 50, 22, 12, 22]); },
+    tent(c) { pg(c, K.sand, [0, 64, 32, 2, 64, 64]); pg(c, "#9c9585", [32, 2, 64, 64, 40, 64]); pg(c, "#3a2c1c", [24, 64, 32, 30, 40, 64]); },
+    cart(c) { box(c, 4, 18, 56, 22, K.wood); c.fillStyle = K.woodD; for (let x = 4; x < 60; x += 11) c.fillRect(x, 18, 2, 22); orb(c, 16, 50, 13, K.woodD); orb(c, 48, 50, 13, K.woodD); orb(c, 16, 50, 4, K.ironL); orb(c, 48, 50, 4, K.ironL); },
+    hay_bale(c) { box(c, 2, 14, 60, 50, K.hay); c.fillStyle = "#8a6c24"; c.fillRect(18, 14, 3, 50); c.fillRect(43, 14, 3, 50); },
+    trough(c) { box(c, 2, 30, 60, 24, K.woodD); c.fillStyle = "#5d9ad0"; c.fillRect(6, 30, 52, 5); box(c, 6, 54, 6, 10, K.woodD); box(c, 52, 54, 6, 10, K.woodD); },
+    scarecrow(c) { box(c, 30, 14, 4, 50, K.woodD); box(c, 6, 24, 52, 4, K.woodD); box(c, 20, 22, 24, 22, K.red); orb(c, 32, 13, 8, K.hay); pg(c, "#8a6c24", [20, 8, 44, 8, 32, 0]); },
+    hitching_post(c) { box(c, 8, 20, 6, 44, K.woodD); box(c, 50, 20, 6, 44, K.woodD); box(c, 4, 22, 56, 6, K.wood); },
+    archery_target(c) { ln(c, K.woodD, 4, [14, 64, 26, 30]); ln(c, K.woodD, 4, [50, 64, 38, 30]); orb(c, 32, 26, 24, K.cloth); orb(c, 32, 26, 17, K.red); orb(c, 32, 26, 10, K.cloth); orb(c, 32, 26, 4, K.gold); },
+    training_dummy(c) { box(c, 29, 30, 6, 34, K.woodD); box(c, 22, 60, 20, 4, K.woodD); box(c, 6, 24, 52, 6, K.wood); box(c, 20, 18, 24, 26, K.hay); orb(c, 32, 10, 9, K.hay); orb(c, 32, 30, 4, K.red); },
+    ballista(c) { box(c, 8, 40, 48, 8, K.wood); orb(c, 16, 54, 10, K.woodD); orb(c, 48, 54, 10, K.woodD); c.strokeStyle = K.woodD; c.lineWidth = 5; c.beginPath(); c.moveTo(6, 10); c.quadraticCurveTo(32, 34, 58, 10); c.stroke(); box(c, 30, 8, 4, 34, K.ironL); },
+    mine_cart(c) { for (const [x, r, k] of [[22, 7, K.stoneD], [36, 9, K.stone], [46, 6, K.stoneD]]) orb(c, x, 16, r, k); orb(c, 34, 10, 2, K.gold); pg(c, K.iron, [4, 18, 60, 18, 52, 50, 12, 50]); c.fillStyle = K.ironL; c.fillRect(4, 18, 56, 4); orb(c, 18, 56, 8, "#25282e"); orb(c, 46, 56, 8, "#25282e"); },
+    ore_pile(c) { pg(c, K.dark, [2, 64, 18, 30, 34, 22, 50, 36, 62, 64]); pg(c, "#5a5d66", [18, 30, 34, 22, 30, 44]); orb(c, 24, 50, 3, K.gold); orb(c, 40, 42, 3, K.gold); orb(c, 48, 56, 2.5, K.gold); },
+    totem(c) { box(c, 22, 0, 20, 64, K.woodD); box(c, 6, 14, 52, 8, K.wood); for (const y of [8, 44]) { orb(c, 27, y, 3, K.cloth); orb(c, 37, y, 3, K.cloth); } c.fillStyle = K.red; c.fillRect(26, 30, 12, 4); },
+    shrine(c) { box(c, 20, 36, 24, 28, K.stone); box(c, 14, 12, 36, 24, K.stoneD); pg(c, K.stone, [10, 14, 32, 0, 54, 14]); c.fillStyle = "#1c100a"; c.fillRect(24, 18, 16, 16); fire(c, 32, 33, 4); },
+    basin(c) { box(c, 26, 34, 12, 24, K.stone); box(c, 18, 58, 28, 6, K.stoneD); pg(c, K.stone, [6, 16, 58, 16, 48, 34, 16, 34]); c.fillStyle = "#8fc8ea"; c.fillRect(8, 16, 48, 4); },
+    pine_tree(c) { box(c, 28, 48, 8, 16, K.woodD); pg(c, "#1f5c2c", [6, 52, 32, 20, 58, 52]); pg(c, "#2a7038", [12, 36, 32, 8, 52, 36]); pg(c, "#36864a", [18, 20, 32, 0, 46, 20]); },
+    dead_tree(c) { ln(c, K.woodD, 8, [32, 64, 32, 30]); ln(c, K.woodD, 5, [32, 36, 12, 12]); ln(c, K.woodD, 5, [32, 30, 52, 8]); ln(c, K.woodD, 3, [20, 22, 8, 24]); ln(c, K.woodD, 3, [44, 18, 58, 22]); ln(c, K.woodD, 3, [32, 30, 30, 4]); },
+    palm_tree(c) { c.strokeStyle = K.woodD; c.lineWidth = 7; c.beginPath(); c.moveTo(28, 64); c.quadraticCurveTo(26, 40, 34, 22); c.stroke(); c.strokeStyle = K.green; c.lineWidth = 6; c.lineCap = "round"; for (const [ax, ay, bx, by] of [[16, 6, 4, 26], [52, 8, 62, 30], [18, 20, 10, 44], [50, 22, 58, 46], [34, 8, 34, 2]]) { c.beginPath(); c.moveTo(34, 22); c.quadraticCurveTo(ax, ay, bx, by); c.stroke(); } c.lineCap = "butt"; },
+    bush(c) { orb(c, 18, 48, 16, K.greenD); orb(c, 44, 46, 18, K.green); orb(c, 32, 34, 16, "#57ab63"); },
+    stump(c) { box(c, 14, 24, 36, 40, K.woodD); box(c, 12, 20, 40, 8, K.woodL); },
+    log(c) { box(c, 2, 30, 60, 34, K.woodD); orb(c, 12, 47, 15, K.woodL); orb(c, 12, 47, 7, K.wood); },
+    boulder(c) { pg(c, K.stoneD, [0, 64, 6, 24, 26, 4, 50, 10, 64, 40, 64, 64]); pg(c, K.stone, [6, 24, 26, 4, 50, 10, 36, 34, 14, 38]); },
+    stalagmite(c) { pg(c, K.stoneD, [10, 64, 30, 4, 50, 64]); pg(c, K.stone, [10, 64, 30, 4, 28, 64]); pg(c, K.stoneD, [40, 64, 52, 34, 62, 64]); },
+    crystal(c) { pg(c, "#7fd6ff", [22, 64, 16, 26, 28, 4, 40, 26, 36, 64]); pg(c, "#c5f0ff", [16, 26, 28, 4, 28, 64, 22, 64]); pg(c, "#5fb4e0", [38, 64, 42, 36, 52, 24, 58, 40, 54, 64]); pg(c, "#9fe0ff", [4, 64, 6, 44, 14, 36, 18, 64]); },
+    mushrooms(c) { box(c, 20, 30, 8, 34, K.cloth); c.fillStyle = K.red; c.beginPath(); c.arc(24, 30, 20, Math.PI, 0); c.fill(); orb(c, 16, 22, 3, K.cloth); orb(c, 28, 16, 3, K.cloth); orb(c, 35, 25, 2, K.cloth); box(c, 46, 44, 6, 20, K.cloth); c.fillStyle = "#8b55d6"; c.beginPath(); c.arc(49, 44, 12, Math.PI, 0); c.fill(); },
+    reeds(c) { let i = 0; for (const x of [10, 20, 30, 40, 52]) { const tx = x + (i % 2 ? 4 : -4), ty = 14 + (i++ % 3) * 6; ln(c, K.green, 2.5, [x, 64, tx, ty]); box(c, tx - 2, ty - 8, 5, 12, "#7a4f1c"); } },
+    cactus(c) { box(c, 24, 6, 16, 58, K.green); box(c, 6, 24, 10, 22, K.green); box(c, 6, 40, 22, 8, K.green); box(c, 48, 14, 10, 22, K.green); box(c, 38, 30, 20, 8, K.green); orb(c, 32, 6, 4, "#f5a6c8"); },
+    ice_block(c) { pg(c, "#b5def0", [6, 64, 4, 20, 22, 6, 52, 10, 60, 30, 58, 64]); pg(c, "#eaf7ff", [4, 20, 22, 6, 52, 10, 30, 26]); ln(c, "#ffffff", 1.5, [30, 26, 32, 64]); },
+    nest(c) { c.fillStyle = "#7a4f1c"; c.beginPath(); c.ellipse(32, 54, 28, 10, 0, 0, 7); c.fill(); c.fillStyle = "#b07a34"; c.beginPath(); c.ellipse(32, 50, 22, 6, 0, 0, 7); c.fill(); orb(c, 24, 46, 6, K.cloth); orb(c, 34, 44, 6, K.cloth); orb(c, 42, 47, 5, K.cloth); },
+    fire(c) { fire(c, 16, 64, 8); fire(c, 48, 64, 9); fire(c, 32, 64, 16); },
+    geyser(c) { c.fillStyle = K.stoneD; c.beginPath(); c.ellipse(32, 60, 26, 5, 0, 0, 7); c.fill(); c.globalAlpha = 0.75; c.fillStyle = "#eaf6ff"; c.fillRect(26, 12, 12, 48); orb(c, 22, 12, 10, "#ffffff"); orb(c, 42, 10, 11, "#ffffff"); orb(c, 32, 6, 8, "#ffffff"); c.globalAlpha = 1; },
+    candles(c) { box(c, 14, 54, 36, 10, K.iron); for (const [x, hh] of [[18, 24], [30, 34], [42, 20]]) { box(c, x, 54 - hh, 6, hh, K.cloth); fire(c, x + 3, 54 - hh, 3); } },
+    street_lamp(c) { box(c, 29, 14, 6, 50, K.iron); box(c, 22, 60, 20, 4, K.iron); box(c, 20, 0, 24, 16, K.fireL); c.strokeStyle = K.iron; c.lineWidth = 2; c.strokeRect(21, 1, 22, 14); },
+    bonfire(c) { ln(c, K.woodD, 8, [4, 64, 44, 40]); ln(c, K.woodD, 8, [60, 64, 20, 40]); ln(c, K.woodD, 8, [32, 64, 32, 38]); fire(c, 18, 60, 9); fire(c, 46, 60, 9); fire(c, 32, 58, 18); },
+    rowboat(c) { pg(c, K.wood, [0, 26, 64, 26, 54, 60, 10, 60]); c.fillStyle = K.woodL; c.fillRect(0, 26, 64, 5); c.fillStyle = K.woodD; c.fillRect(8, 42, 48, 2); },
+    anchor(c) { c.strokeStyle = K.iron; c.lineWidth = 4; c.beginPath(); c.arc(32, 8, 6, 0, 7); c.stroke(); c.lineWidth = 6; c.beginPath(); c.moveTo(32, 14); c.lineTo(32, 58); c.moveTo(20, 24); c.lineTo(44, 24); c.stroke(); c.beginPath(); c.arc(32, 38, 22, 0.35, Math.PI - 0.35); c.stroke(); },
+    capstan(c) { box(c, 22, 20, 20, 44, K.wood); box(c, 16, 56, 32, 8, K.woodD); box(c, 0, 24, 64, 6, K.woodD); box(c, 18, 14, 28, 8, K.woodD); },
+    spiral_stairs(c) { for (let i = 0; i < 7; i++) box(c, i % 2 ? 4 : 34, 56 - i * 9, 26, 6, mixc("#9ea3aa", "#e6e2d6", i / 6)); box(c, 28, 0, 8, 64, K.stoneD); },
+    rope(c) { c.strokeStyle = "#d4b85a"; c.lineWidth = 5; c.beginPath(); c.moveTo(32, 0); c.quadraticCurveTo(36, 28, 32, 54); c.stroke(); orb(c, 33, 20, 5, "#a08530"); orb(c, 33, 40, 5, "#a08530"); c.lineWidth = 4; c.beginPath(); c.ellipse(32, 58, 14, 4, 0, 0, 7); c.stroke(); },
+    npc(c) { orb(c, 32, 32, 24, "#3f86c6"); orb(c, 32, 24, 8, K.cloth); pg(c, K.cloth, [18, 48, 22, 34, 42, 34, 46, 48]); },
+    boss(c) { orb(c, 32, 32, 26, "#5a1620"); pg(c, "#f2c94c", [16, 44, 14, 20, 24, 32, 32, 14, 40, 32, 50, 20, 48, 44]); },
+    objective(c) { orb(c, 32, 32, 26, "#2b2d38"); const p = []; for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, r = i % 2 ? 8 : 20; p.push(32 + Math.cos(a) * r, 32 + Math.sin(a) * r); } pg(c, "#f2c94c", p); },
+    unknown(c) { box(c, 14, 14, 36, 36, "#c44fb5"); },
+  };
+  const FULLBRIGHT = { torch: 1, brazier: 1, campfire: 1, lantern: 1, portal: 1, forge: 1, note_pin: 1, monster_spawn: 1, treasure: 1, fire: 1, candles: 1, street_lamp: 1, bonfire: 1, crystal: 1, mushrooms: 1, fireplace: 1, shrine: 1, npc: 1, boss: 1, objective: 1 };
+  const FLOAT = { note_pin: 0.5, monster_spawn: 0.45, treasure: 0.45, npc: 0.45, boss: 0.45, objective: 0.45 };
+  const spriteTex = new Map();
+  function spriteFor(typeId) {
+    let t = spriteTex.get(typeId);
+    if (!t) { t = texFrom(SPRITES[typeId] || SPRITES.unknown, 8, typeId.length * 13); spriteTex.set(typeId, t); }
+    return t;
+  }
+
+  /* ---------------- level preparation ---------------- */
+  function edgeCode(e) {
+    if (e.type === "wall") return E_WALL;
+    if (e.type === "secret") return E_SECRET;
+    if (e.type === "window") return E_WINDOW;
+    if (e.state === "open") return E_OPEN;
+    if (e.variant === "portcullis") return E_PORT;
+    if (e.state === "locked") return E_LOCKED;
+    return e.variant === "iron" ? E_IRON : e.variant === "double" ? E_DOUBLE : E_WOOD;
+  }
+  function prepare(L) {
+    const setting = getSetting(map.settingId), w = L.width, h = L.height, ts = textureSet(setting);
+    const v = { L, w, h, set: ts, tex: ts.list.slice(), floor: new Int16Array(w * h).fill(-1), solid: new Uint8Array(w * h), eN: new Uint8Array(w * (h + 1)), eW: new Uint8Array((w + 1) * h),
+      light: new Float32Array(w * LR * h * LR), sprites: [], conn: new Map(), hazard: new Map(),
+      sky: (L.lighting.openSky != null ? L.lighting.openSky : !!ts.sky) ? (ts.sky || setting.textures3d.sky || ["#86aed4", "#d3e2ee"]) : null,
+      amb: L.lighting.ambient != null ? L.lighting.ambient : setting.lighting.ambient,
+      fog: Render2D.rgbOf(L.lighting.fogColor || setting.lighting.fogColor), dens: L.lighting.fogDensity != null ? L.lighting.fogDensity : setting.lighting.fogDensity };
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const c = L.cells[y][x]; if (c) v.floor[y * w + x] = ts.floor[c.terrainId] != null ? ts.floor[c.terrainId] : ts.floor.stone; }
+    for (const e of L.edges) { if (e.side === "n") v.eN[e.y * w + e.x] = edgeCode(e); else v.eW[e.y * (w + 1) + e.x] = edgeCode(e); }
+    const isFloor = (x, y) => x >= 0 && y >= 0 && x < w && y < h && v.floor[y * w + x] >= 0;
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { // floor that meets empty space gets an implicit wall
+      if (!isFloor(x, y)) continue;
+      if (!isFloor(x, y - 1) && !v.eN[y * w + x]) v.eN[y * w + x] = E_WALL;
+      if (!isFloor(x, y + 1) && !v.eN[(y + 1) * w + x]) v.eN[(y + 1) * w + x] = E_WALL;
+      if (!isFloor(x - 1, y) && !v.eW[y * (w + 1) + x]) v.eW[y * (w + 1) + x] = E_WALL;
+      if (!isFloor(x + 1, y) && !v.eW[y * (w + 1) + x + 1]) v.eW[y * (w + 1) + x + 1] = E_WALL;
+    }
+    const dc = document.createElement("canvas"); dc.width = dc.height = T; const dctx = dc.getContext("2d", { willReadFrequently: true });
+    for (const o of L.objects) {
+      const en = CATALOG_BY_ID[o.typeId], [ew, eh] = effSize(o), kind = en ? en.sprite3d.kind : "billboard";
+      for (let y = o.y; y < o.y + eh; y++) for (let x = o.x; x < o.x + ew; x++) {
+        if (!isFloor(x, y)) continue;
+        const i = y * w + x;
+        if (en && en.blocksMovement) v.solid[i] = 1;
+        if (en && en.connector) v.conn.set(i, o);
+        if (en && en.category === "hazard") v.hazard.set(i, o);
+        if (kind === "floor") { // stamp the 2D icon onto this cell's floor texture
+          const base = new ImageData(new Uint8ClampedArray(v.tex[v.floor[i]].buffer.slice(0)), T, T);
+          dctx.setTransform(1, 0, 0, 1, 0, 0); dctx.putImageData(base, 0, 0); dctx.setTransform(T, 0, 0, T, -x * T, -y * T);
+          Render2D.stamp(dctx, o);
+          v.tex.push(new Uint32Array(dctx.getImageData(0, 0, T, T).data.buffer.slice(0))); v.floor[i] = v.tex.length - 1;
+        }
+      }
+      if (kind === "billboard") {
+        const hgt = ((en && en.sprite3d.height) || 0.5) * WALL_H, wd = Math.max(0.45, Math.min(2.4, (ew + eh) / 2 * 0.92));
+        v.sprites.push({ x: o.x + ew / 2, y: o.y + eh / 2, tex: spriteFor(SPRITES[o.typeId] ? o.typeId : "unknown"), w: Math.min(wd, hgt * 1.6 + 0.4), h: FLOAT[o.typeId] ? 0.4 : hgt, lift: FLOAT[o.typeId] || 0, bright: !!FULLBRIGHT[o.typeId], d: 0 });
+      }
+      const li = en && en.light;
+      if (li) { // bake this light into the sub-cell light map, blocked by walls
+        const lx = o.x + ew / 2 + 0.013, ly = o.y + eh / 2 + 0.017, r = li.radius, lw = w * LR;
+        for (let sy = Math.max(0, Math.floor((ly - r) * LR)); sy < Math.min(h * LR, Math.ceil((ly + r) * LR)); sy++) for (let sx = Math.max(0, Math.floor((lx - r) * LR)); sx < Math.min(lw, Math.ceil((lx + r) * LR)); sx++) {
+          const px = (sx + 0.5) / LR, py = (sy + 0.5) / LR, dx = px - lx, dy = py - ly, d = Math.hypot(dx, dy);
+          if (d >= r || !isFloor(px | 0, py | 0)) continue;
+          if (d > 0.3 && castRay(L, lx, ly, dx / d, dy / d, d) < d - 0.36) continue;
+          v.light[sy * lw + sx] += Math.pow(1 - d / r, 1.4) * 0.85;
+        }
+      }
+    }
+    return v;
+  }
+
+  /* ---------------- movement ---------------- */
+  const standable = (x, y) => x >= 0 && y >= 0 && x < lv.w && y < lv.h && lv.floor[y * lv.w + x] >= 0 && !lv.solid[y * lv.w + x];
+  const blocks = (code) => BLOCKS[code] && !(passDoors && IS_DOOR[code]);
+  function canStand(x, y) {
+    const cx = Math.floor(x), cy = Math.floor(y), w = lv.w;
+    if (!standable(cx, cy)) return false;
+    const fx = x - cx, fy = y - cy, r = RADIUS;
+    const L = fx < r, Rr = fx > 1 - r, U = fy < r, D = fy > 1 - r;
+    if (L && (blocks(lv.eW[cy * (w + 1) + cx]) || !standable(cx - 1, cy))) return false;
+    if (Rr && (blocks(lv.eW[cy * (w + 1) + cx + 1]) || !standable(cx + 1, cy))) return false;
+    if (U && (blocks(lv.eN[cy * w + cx]) || !standable(cx, cy - 1))) return false;
+    if (D && (blocks(lv.eN[(cy + 1) * w + cx]) || !standable(cx, cy + 1))) return false;
+    // wall ends at the four corners of the cell
+    const corner = (sx, sy, dx, dy) => {
+      const nx = cx + sx, ny = cy + sy, vx = sx < 0 ? cx : cx + 1, vy = sy < 0 ? cy : cy + 1;
+      const a = nx >= 0 && nx <= w - 1 && ny >= 0 && ny < lv.h ? lv.eW[ny * (w + 1) + vx] : 1, b = ny >= 0 && ny <= lv.h - 1 && nx >= 0 && nx < w ? lv.eN[vy * w + nx] : 1;
+      return (blocks(a) || blocks(b) || !standable(nx, ny)) && Math.hypot(dx, dy) < r;
+    };
+    if (L && U && corner(-1, -1, fx, fy)) return false;
+    if (Rr && U && corner(1, -1, 1 - fx, fy)) return false;
+    if (L && D && corner(-1, 1, fx, 1 - fy)) return false;
+    if (Rr && D && corner(1, 1, 1 - fx, 1 - fy)) return false;
+    return true;
+  }
+  function update(dt) {
+    const turn = (keys.ArrowRight || keys.e_turn ? 1 : 0) - (keys.ArrowLeft || keys.q_turn ? 1 : 0);
+    P.a += turn * 2.4 * dt;
+    const f = (keys.w || keys.ArrowUp ? 1 : 0) - (keys.s || keys.ArrowDown ? 1 : 0), s = (keys.d ? 1 : 0) - (keys.a ? 1 : 0);
+    const speed = keys.Shift ? 5.6 : 3.3, ca = Math.cos(P.a), sa = Math.sin(P.a);
+    let tx = (ca * f - sa * s), ty = (sa * f + ca * s); const m = Math.hypot(tx, ty);
+    if (m > 0) { tx = tx / m * speed; ty = ty / m * speed; }
+    const k = 1 - Math.exp(-dt * 14); // ease in and out so starts and stops feel smooth
+    P.vx += (tx - P.vx) * k; P.vy += (ty - P.vy) * k;
+    const steps = Math.max(1, Math.ceil(Math.hypot(P.vx, P.vy) * dt / 0.1));
+    for (let i = 0; i < steps; i++) { // small steps, each axis on its own, so the player slides along walls
+      const nx = P.x + P.vx * dt / steps, ny = P.y + P.vy * dt / steps;
+      if (canStand(nx, P.y)) P.x = nx; else P.vx = 0;
+      if (canStand(P.x, ny)) P.y = ny; else P.vy = 0;
+    }
+    if (fade > 0) fade = Math.max(0, fade - dt * 2.5);
+  }
+
+  /* ---------------- rendering ---------------- */
+  function setResolution() {
+    const r = wrap.getBoundingClientRect(), aspect = clamp(r.width / Math.max(1, r.height), 0.5, 2.6);
+    H = RES[resIdx]; W = Math.round(H * aspect / 2) * 2;
+    cv.width = W; cv.height = H;
+    img = ctx.createImageData(W, H); pix = new Uint32Array(img.data.buffer); depth = new Float32Array(W * H);
+    focal = (W / 2) / Math.tan(FOV / 2);
+  }
+  function render() {
+    const { w, h, floor, tex, light, eN, eW } = lv, lw = w * LR;
+    const dirX = Math.cos(P.a), dirY = Math.sin(P.a), rgtX = -dirY, rgtY = dirX;
+    const horizon = Math.round(H / 2 + P.pitch), amb = lv.amb * 0.85, dens = lv.dens * 0.75;
+    const fr = lv.fog[0], fg = lv.fog[1], fb = lv.fog[2];
+    depth.fill(Infinity);
+    const ceil = tex[lv.set.ceil], sky = lv.sky ? [Render2D.rgbOf(lv.sky[0]), Render2D.rgbOf(lv.sky[1])] : null;
+    // floor and ceiling, one screen row at a time
+    for (let y = 0; y < H; y++) {
+      const isFloor = y > horizon, p = isFloor ? y - horizon : horizon - y, row = y * W;
+      if (!isFloor && sky) { const t = clamp(y / Math.max(1, horizon), 0, 1), c = 0xff000000 | ((sky[0][2] + (sky[1][2] - sky[0][2]) * t) << 16) | ((sky[0][1] + (sky[1][1] - sky[0][1]) * t) << 8) | (sky[0][0] + (sky[1][0] - sky[0][0]) * t); pix.fill(c, row, row + W); continue; }
+      if (p < 1) { pix.fill(0xff000000 | (fb << 16) | (fg << 8) | fr, row, row + W); continue; }
+      const dist = (isFloor ? EYE : WALL_H - EYE) * focal / p, fogK = 1 - Math.exp(-dens * dist), inv = 1 - fogK, torch = 0.75 / (1 + dist * dist * 0.22);
+      const ar = fr * fogK, ag = fg * fogK, ab = fb * fogK;
+      let fx = P.x + dist * (dirX + rgtX * (0.5 - W / 2) / focal), fy = P.y + dist * (dirY + rgtY * (0.5 - W / 2) / focal);
+      const sxp = dist * rgtX / focal, syp = dist * rgtY / focal;
+      for (let x = 0; x < W; x++, fx += sxp, fy += syp) {
+        const cx = fx | 0, cy = fy | 0;
+        let ti = -1;
+        if (fx >= 0 && fy >= 0 && cx < w && cy < h) ti = floor[cy * w + cx];
+        if (ti < 0) { pix[row + x] = 0xff000000 | (ab << 16) | (ag << 8) | ar; continue; }
+        const t = isFloor ? tex[ti] : ceil, c = t[(((fy - cy) * T) | 0) * T + (((fx - cx) * T) | 0)];
+        let m = amb + torch + light[((fy * LR) | 0) * lw + ((fx * LR) | 0)]; if (m > 1.15) m = 1.15;
+        m = (m * inv * 256) | 0;
+        let r = (((c & 255) * m) >> 8) + ar, g = ((((c >> 8) & 255) * m) >> 8) + ag, b = ((((c >> 16) & 255) * m) >> 8) + ab;
+        if (r > 255) r = 255; if (g > 255) g = 255; if (b > 255) b = 255;
+        pix[row + x] = 0xff000000 | (b << 16) | (g << 8) | r;
+      }
+    }
+    // walls: one ray per column; see-through edges are remembered and drawn back to front
+    const hitT = [0, 0, 0, 0, 0], hitU = [0, 0, 0, 0, 0], hitC = [0, 0, 0, 0, 0], hitS = [0, 0, 0, 0, 0];
+    for (let x = 0; x < W; x++) {
+      const camX = (x + 0.5 - W / 2) / focal, rdx = dirX + rgtX * camX, rdy = dirY + rgtY * camX;
+      let cx = Math.floor(P.x), cy = Math.floor(P.y), n = 0;
+      const stX = rdx > 0 ? 1 : -1, stY = rdy > 0 ? 1 : -1, dX = rdx !== 0 ? Math.abs(1 / rdx) : 1e30, dY = rdy !== 0 ? Math.abs(1 / rdy) : 1e30;
+      let tX = rdx !== 0 ? (rdx > 0 ? cx + 1 - P.x : P.x - cx) * dX : 1e30, tY = rdy !== 0 ? (rdy > 0 ? cy + 1 - P.y : P.y - cy) * dY : 1e30;
+      for (let i = 0; i < 96; i++) {
+        let code, t, u, side;
+        if (tX < tY) { t = tX; side = 0; code = eW[cy * (w + 1) + (stX > 0 ? cx + 1 : cx)]; u = P.y + t * rdy; cx += stX; tX += dX; } else { t = tY; side = 1; code = eN[(stY > 0 ? cy + 1 : cy) * w + cx]; u = P.x + t * rdx; cy += stY; tY += dY; }
+        if (code && code !== E_OPEN && code !== 9) { if (n < 5) { hitT[n] = t; hitU[n] = u - Math.floor(u); hitC[n] = code; hitS[n] = side; n++; } if (OPAQUE[code] || n >= 5) break; }
+        if (cx < 0 || cy < 0 || cx >= w || cy >= h) break;
+      }
+      for (let k = n - 1; k >= 0; k--) {
+        const t = Math.max(0.02, hitT[k]), tx = tex[lv.set.edge[hitC[k]]], u = (hitU[k] * T) | 0;
+        const top = horizon - (WALL_H - EYE) * focal / t, bot = horizon + EYE * focal / t, y0 = Math.max(0, Math.ceil(top)), y1 = Math.min(H - 1, Math.floor(bot));
+        const lx = P.x + rdx * (t - 0.04), ly = P.y + rdy * (t - 0.04);
+        let m = amb + 0.75 / (1 + t * t * 0.22) + (lx >= 0 && ly >= 0 && lx < w && ly < h ? light[((ly * LR) | 0) * lw + ((lx * LR) | 0)] : 0);
+        if (m > 1.15) m = 1.15; if (hitS[k]) m *= 0.84;
+        const fogK = 1 - Math.exp(-dens * t), ar = fr * fogK, ag = fg * fogK, ab = fb * fogK; m = (m * (1 - fogK) * 256) | 0;
+        const stepV = T / (bot - top); let v = (y0 - top) * stepV;
+        for (let y = y0, idx = y0 * W + x; y <= y1; y++, idx += W, v += stepV) {
+          const c = tx[(Math.min(T - 1, v | 0)) * T + u];
+          if (c >>> 24 < 128) continue;
+          let r = (((c & 255) * m) >> 8) + ar, g = ((((c >> 8) & 255) * m) >> 8) + ag, b = ((((c >> 16) & 255) * m) >> 8) + ab;
+          if (r > 255) r = 255; if (g > 255) g = 255; if (b > 255) b = 255;
+          pix[idx] = 0xff000000 | (b << 16) | (g << 8) | r; depth[idx] = t;
+        }
+      }
+    }
+    // billboards, far to near, tested against the wall depth per pixel
+    const det = 1 / (rgtX * dirY - dirX * rgtY);
+    for (const s of lv.sprites) { const dx = s.x - P.x, dy = s.y - P.y; s.d = det * (-rgtY * dx + rgtX * dy); s.sx = det * (dirY * dx - dirX * dy); }
+    lv.sprites.sort((a, b) => b.d - a.d);
+    for (const s of lv.sprites) {
+      if (s.d < 0.15) continue;
+      const scr = W / 2 + s.sx / s.d * focal, sw = s.w * focal / s.d, sh = s.h * focal / s.d, base = horizon + (EYE - s.lift * WALL_H) * focal / s.d, top = base - sh;
+      const x0 = Math.max(0, Math.ceil(scr - sw / 2)), x1 = Math.min(W - 1, Math.floor(scr + sw / 2)), y0 = Math.max(0, Math.ceil(top)), y1 = Math.min(H - 1, Math.floor(base));
+      if (x0 > x1 || y0 > y1) continue;
+      let m = s.bright ? 1 : amb + 0.75 / (1 + s.d * s.d * 0.22) + (light[((s.y * LR) | 0) * lw + ((s.x * LR) | 0)] || 0); if (m > 1.15) m = 1.15;
+      const fogK = 1 - Math.exp(-dens * s.d), ar = fr * fogK, ag = fg * fogK, ab = fb * fogK; m = (m * (1 - fogK) * 256) | 0;
+      for (let x = x0; x <= x1; x++) {
+        const u = Math.min(T - 1, ((x - (scr - sw / 2)) / sw * T) | 0);
+        for (let y = y0, idx = y0 * W + x; y <= y1; y++, idx += W) {
+          if (depth[idx] < s.d) continue;
+          const c = s.tex[Math.min(T - 1, ((y - top) / sh * T) | 0) * T + u];
+          if (c >>> 24 < 128) continue;
+          let r = (((c & 255) * m) >> 8) + ar, g = ((((c >> 8) & 255) * m) >> 8) + ag, b = ((((c >> 16) & 255) * m) >> 8) + ab;
+          if (r > 255) r = 255; if (g > 255) g = 255; if (b > 255) b = 255;
+          pix[idx] = 0xff000000 | (b << 16) | (g << 8) | r;
+        }
+      }
+    }
+    if (fade > 0) { const k = (256 * (1 - fade)) | 0; for (let i = 0; i < pix.length; i++) { const c = pix[i]; pix[i] = 0xff000000 | ((((c >> 16) & 255) * k >> 8) << 16) | ((((c >> 8) & 255) * k >> 8) << 8) | ((c & 255) * k >> 8); } }
+    ctx.putImageData(img, 0, 0);
+  }
+  function drawMinimap() {
+    const c = mini.getContext("2d"), S = mini.width, k = S / Math.max(lv.w, lv.h);
+    c.clearRect(0, 0, S, S);
+    if (miniBase) c.drawImage(miniBase, 0, 0, miniBase.width, miniBase.height, 0, 0, lv.w * k, lv.h * k);
+    const px = P.x * k, py = P.y * k;
+    c.fillStyle = "rgba(67,217,232,.25)"; c.beginPath(); c.moveTo(px, py); c.arc(px, py, 26, P.a - FOV / 2, P.a + FOV / 2); c.closePath(); c.fill();
+    c.fillStyle = "#43d9e8"; c.strokeStyle = "#06222a"; c.lineWidth = 1.5; c.beginPath();
+    c.moveTo(px + Math.cos(P.a) * 7, py + Math.sin(P.a) * 7); c.lineTo(px + Math.cos(P.a + 2.5) * 5, py + Math.sin(P.a + 2.5) * 5); c.lineTo(px + Math.cos(P.a - 2.5) * 5, py + Math.sin(P.a - 2.5) * 5); c.closePath(); c.fill(); c.stroke();
+  }
+  /** The connector under the player, if any. */
+  /** The door on the first edge the player is facing, within arm's reach. */
+  function doorAhead() {
+    const dx = Math.cos(P.a), dy = Math.sin(P.a), L = lv.L;
+    let cx = Math.floor(P.x), cy = Math.floor(P.y);
+    const sx = dx > 0 ? 1 : -1, sy = dy > 0 ? 1 : -1, tdx = dx ? Math.abs(1 / dx) : 1e9, tdy = dy ? Math.abs(1 / dy) : 1e9;
+    let tx = dx ? (dx > 0 ? cx + 1 - P.x : P.x - cx) * tdx : 1e9, ty = dy ? (dy > 0 ? cy + 1 - P.y : P.y - cy) * tdy : 1e9;
+    for (let i = 0; i < 3; i++) {
+      const vert = tx < ty, t = vert ? tx : ty;
+      if (t > 1.35) return null;
+      const e = vert ? getEdge(L, sx > 0 ? cx + 1 : cx, cy, "w") : getEdge(L, cx, sy > 0 ? cy + 1 : cy, "n");
+      if (e) return e.type === "door" ? { e, dist: t } : null;
+      if (vert) { cx += sx; tx += tdx; } else { cy += sy; ty += tdy; }
+      if (!getCell(L, cx, cy)) return null;
+    }
+    return null;
+  }
+  const doorName = (e) => (e.variant === "portcullis" ? "portcullis" : e.variant + " door");
+  function say(text) { note = text; noteUntil = performance.now() + 1800; }
+  /** Open or close the door ahead. It is a real map edit: it goes through History, so Undo in the editor reverses it. */
+  function useDoor(hit) {
+    const e = hit.e;
+    if (e.state === "locked") { say("Locked " + doorName(e) + ". Unlock it in the editor."); return; }
+    if (e.state === "open" && hit.dist < RADIUS + 0.12) { say("Step clear of the doorway to close it."); return; }
+    const next = makeEdge(e.x, e.y, e.side, "door", e.state === "open" ? "closed" : "open", e.variant);
+    History.exec(map, { t: "edge", L: lv.L.id, x: e.x, y: e.y, side: e.side, a: Object.assign({}, e), b: next });
+    IO.noteChange();
+    lv = prepare(lv.L); // edges, light through the doorway and the minimap all follow the new state
+    try { miniBase = Render2D.renderToCanvas(map, lv.L, Math.max(3, Math.round(160 / Math.max(lv.w, lv.h))), { labels: false, showLight: false }); } catch (err) { /* minimap is optional */ }
+  }
+  function interact() { const d = doorAhead(); if (d) useDoor(d); else useConnector(); }
+  /** Stepping onto a hazard announces it once, with its trap DC if it has one. */
+  function checkHazard() {
+    const o = lv.hazard.get(Math.floor(P.y) * lv.w + Math.floor(P.x)) || null;
+    if (o && o !== lastHazard) {
+      const en = CATALOG_BY_ID[o.typeId];
+      hudAlert.textContent = (o.props.label || en.name) + (o.props.trapDC != null ? "  \u00b7  DC " + o.props.trapDC : "") + "  \u00b7  hazard";
+      hudAlert.hidden = false; alertUntil = performance.now() + 2600; fade = Math.max(fade, 0.35);
+    }
+    lastHazard = o;
+    if (!hudAlert.hidden && performance.now() > alertUntil) hudAlert.hidden = true;
+  }
+  function connectorHere() { return lv.conn.get(Math.floor(P.y) * lv.w + Math.floor(P.x)) || null; }
+  function updateHud() {
+    const L = lv.L, o = connectorHere();
+    hudTop.textContent = L.name + "  ·  " + Math.floor(P.x) + ", " + Math.floor(P.y) + "  ·  " + Math.round(fps) + " fps" + (passDoors ? "  ·  walking through doors" : "");
+    let msg = "";
+    const d = doorAhead();
+    if (performance.now() < noteUntil) msg = note;
+    else if (d) msg = d.e.state === "locked" ? "Locked " + doorName(d.e) : "E  " + (d.e.state === "open" ? "Close " : "Open ") + doorName(d.e);
+    else if (o) {
+      const name = (CATALOG_BY_ID[o.typeId] || { name: "Connector" }).name, loc = o.props.linkedObjectId ? locateObject(map, o.props.linkedObjectId) : null;
+      msg = loc ? "E  " + name + " to " + loc.level.name : name + ": not linked to another level yet";
+    }
+    checkHazard();
+    hudPrompt.textContent = msg; hudPrompt.hidden = !msg;
+  }
+  function useConnector() {
+    const o = connectorHere(), loc = o && o.props.linkedObjectId ? locateObject(map, o.props.linkedObjectId) : null;
+    if (!loc) return;
+    const [ew, eh] = effSize(loc.object);
+    loadLevel(map.levels.indexOf(loc.level));
+    P.x = loc.object.x + ew / 2; P.y = loc.object.y + eh / 2;
+    if (!canStand(P.x, P.y)) { P.x = loc.object.x + 0.5; P.y = loc.object.y + 0.5; }
+    P.vx = P.vy = 0; fade = 1;
+  }
+  function loadLevel(i) {
+    levelIndex = i; lv = prepare(map.levels[i]);
+    try { miniBase = Render2D.renderToCanvas(map, map.levels[i], Math.max(3, Math.round(160 / Math.max(lv.w, lv.h))), { labels: false, showLight: false }); } catch (e) { miniBase = null; }
+  }
+  function frame(now) {
+    if (!active) return;
+    raf = requestAnimationFrame(frame);
+    const dt = Math.min(0.05, Math.max(0.001, (now - last) / 1000)); last = now;
+    update(dt);
+    const t0 = performance.now();
+    render();
+    const cost = performance.now() - t0;
+    fps += (1 / dt - fps) * 0.08;
+    // keep the frame rate up: drop or raise the internal resolution when the renderer is clearly slow or fast
+    if (cost > 13) { slowFrames++; fastFrames = 0; } else if (cost < 5) { fastFrames++; slowFrames = 0; } else { slowFrames = 0; fastFrames = 0; }
+    if (slowFrames > 25 && resIdx > 0) { resIdx--; slowFrames = 0; setResolution(); } else if (fastFrames > 240 && resIdx < RES.length - 1) { resIdx++; fastFrames = 0; setResolution(); }
+    drawMinimap(); updateHud();
+  }
+
+  /* ---------------- input and lifecycle ---------------- */
+  function onKey(ev, down) {
+    if (!active) return;
+    const k = ev.key.length === 1 ? ev.key.toLowerCase() : ev.key;
+    if (ev.ctrlKey || ev.metaKey) return;
+    ev.stopPropagation(); // the editor's shortcuts must not fire while walking
+    if (down && (k === "Escape" || k === "Tab")) { ev.preventDefault(); exit(); return; }
+    if (down && k === "e" && !ev.repeat) interact();
+    if (down && k === "f" && !ev.repeat) passDoors = !passDoors;
+    if (k === "q") keys.q_turn = down; else keys[k] = down;
+    if (["w", "a", "s", "d", "q", "e", "f", " ", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Shift"].includes(k)) ev.preventDefault();
+  }
+  const kd = (ev) => onKey(ev, true), ku = (ev) => onKey(ev, false);
+  function onMouseMove(ev) {
+    if (!active) return;
+    let dx = 0, dy = 0;
+    if (locked) { dx = ev.movementX || 0; dy = ev.movementY || 0; } else if (dragLook) { dx = ev.clientX - dragLook.x; dy = ev.clientY - dragLook.y; dragLook = { x: ev.clientX, y: ev.clientY }; } else return;
+    P.a += dx * 0.0026; P.pitch = clamp(P.pitch - dy * 0.35 * (H / 320), -H * 0.38, H * 0.38);
+  }
+  function onLockChange() {
+    const now = document.pointerLockElement === cv;
+    if (locked && !now && active) { locked = false; exit(); return; } // the browser uses Esc to release the pointer: treat it as "back to the editor"
+    locked = now;
+  }
+  function requestLock() { try { const p = cv.requestPointerLock(); if (p && p.catch) p.catch(() => {}); } catch (e) { /* drag to look still works */ } }
+  function build() {
+    const stage = document.getElementById("stage");
+    wrap = document.createElement("div"); wrap.id = "fpWrap"; wrap.hidden = true;
+    wrap.innerHTML = '<canvas id="fp" aria-label="First person view"></canvas><div id="fpTop"></div><canvas id="fpMini" width="170" height="170" aria-label="Minimap"></canvas><div id="fpCross"></div><div id="fpAlert" hidden></div><div id="fpPrompt" hidden></div><div id="fpHelp">WASD move · mouse look · Shift run · E use stairs · F walk through doors · Esc back to editor</div>';
+    stage.append(wrap);
+    cv = wrap.querySelector("#fp"); ctx = cv.getContext("2d"); hudTop = wrap.querySelector("#fpTop"); hudPrompt = wrap.querySelector("#fpPrompt"); hudAlert = wrap.querySelector("#fpAlert"); mini = wrap.querySelector("#fpMini");
+    cv.addEventListener("mousedown", (ev) => { if (!locked) { requestLock(); dragLook = { x: ev.clientX, y: ev.clientY }; } });
+    window.addEventListener("mouseup", () => { dragLook = null; });
+    window.addEventListener("mousemove", onMouseMove);
+    document.addEventListener("pointerlockchange", onLockChange);
+    window.addEventListener("resize", () => { if (active) setResolution(); });
+  }
+  function enter(m, index, start) {
+    try {
+      if (!wrap) build();
+      map = m; texSets = new Map(); // textures follow the map's current setting
+      loadLevel(index);
+      P.x = start.x; P.y = start.y; P.a = start.angle || 0; P.pitch = 0; P.vx = P.vy = 0; fade = 0.6;
+      for (const k of Object.keys(keys)) keys[k] = false;
+      wrap.hidden = false; active = true;
+      setResolution();
+      window.addEventListener("keydown", kd, true); window.addEventListener("keyup", ku, true);
+      requestLock();
+      last = performance.now(); raf = requestAnimationFrame(frame);
+      return true;
+    } catch (e) { active = false; if (wrap) wrap.hidden = true; if (window.console) console.error(e); return false; }
+  }
+  function exit() {
+    if (!active) return;
+    active = false; cancelAnimationFrame(raf);
+    window.removeEventListener("keydown", kd, true); window.removeEventListener("keyup", ku, true);
+    if (document.pointerLockElement === cv) { locked = false; try { document.exitPointerLock(); } catch (e) { /* ignore */ } }
+    locked = false; wrap.hidden = true;
+    Editor.leaveFirstPerson({ levelIndex, x: P.x, y: P.y });
+  }
+
+  /** A sprite as a canvas, for the catalog and for tests. */
+  function spriteCanvas(typeId) { const cv = document.createElement("canvas"); cv.width = cv.height = T; cv.getContext("2d").putImageData(new ImageData(new Uint8ClampedArray(spriteFor(SPRITES[typeId] ? typeId : "unknown").buffer.slice(0)), T, T), 0, 0); return cv; }
+  return { enter, exit, spriteCanvas, hasSprite: (typeId) => !!SPRITES[typeId], isActive: () => active, debug: () => ({ W, H, fps, x: P.x, y: P.y, a: P.a, level: levelIndex, sprites: lv ? lv.sprites.length : 0, locked }), poke: (o) => Object.assign(P, o), canStand: (x, y) => canStand(x, y), renderOnce: () => { const t = performance.now(); render(); return performance.now() - t; }, use: () => useConnector(), interact: () => interact(), doorAhead: () => { const d = doorAhead(); return d ? Object.assign({ dist: d.dist }, d.e) : null; }, hud: () => ({ prompt: hudPrompt.hidden ? "" : hudPrompt.textContent, alert: hudAlert.hidden ? "" : hudAlert.textContent }) };
+})();

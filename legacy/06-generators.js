@@ -1,0 +1,778 @@
+/* ======================================================================
+   SECTION: GENERATORS
+   Seeded starter layouts. A setting names its algorithm and parameters in
+   setting.generator, so a new setting reuses an algorithm with a data entry.
+   Every random choice, and every id, comes from one seeded stream: the same
+   seed and setting always produce byte-identical levels. Output is ordinary
+   map data built with the model helpers, so it stays fully editable.
+   ====================================================================== */
+const Generators = (() => {
+  function hashStr(s) { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return h >>> 0; }
+  function stream(seedStr) {
+    let a = hashStr(seedStr), n = 0;
+    const r = () => { a |= 0; a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+    const tag = hashStr(seedStr).toString(36);
+    const g = { r, int: (lo, hi) => lo + Math.floor(r() * (hi - lo + 1)), pick: (arr) => arr[Math.floor(r() * arr.length)], chance: (p) => r() < p, id: (p) => p + "_" + tag + "_" + (n++).toString(36),
+      shuffle(arr) { const o = arr.slice(); for (let i = o.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [o[i], o[j]] = [o[j], o[i]]; } return o; } };
+    return g;
+  }
+  const WALL = { type: "wall" }, DOOR = (variant, state) => ({ type: "door", variant: variant || "wood", state: state || "closed" });
+
+  /** Small drawing kit over one level. Tracks which cells hold an object so decor does not pile up. */
+  function builder(g, name, elevation, w, h) {
+    const L = makeLevel({ name, elevation, width: w, height: h }); L.id = g.id("lvl");
+    const occ = new Set(), key = (x, y) => x + "," + y;
+    const b = {
+      L, w, h,
+      floor: (x, y) => !!getCell(L, x, y),
+      terrain: (x, y) => (getCell(L, x, y) || {}).terrainId,
+      set(x, y, t) { if (inBounds(L, x, y)) L.cells[y][x] = makeCell(t); },
+      clear(x, y) { if (inBounds(L, x, y)) L.cells[y][x] = null; },
+      fill(x0, y0, x1, y1, t) { for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) b.set(x, y, t); },
+      free(x, y, ww, hh) { for (let j = y; j < y + (hh || 1); j++) for (let i = x; i < x + (ww || 1); i++) if (!b.floor(i, j) || occ.has(key(i, j))) return false; return true; },
+      reserve(x, y) { occ.add(key(x, y)); },
+      reserved: (x, y) => occ.has(key(x, y)),
+      /** Lay a prebuilt with its top-left cell at (x0, y0). Returns its area, or null when it does not fit. */
+      stamp(id, x0, y0, rot, ground) {
+        const pf = Library.get(id, rot, ground);
+        if (!pf || x0 < 0 || y0 < 0 || x0 + pf.w > w || y0 + pf.h > h) return null;
+        for (let y = 0; y < pf.h; y++) for (let x = 0; x < pf.w; x++) if (occ.has(key(x0 + x, y0 + y))) return null;
+        for (let y = 0; y < pf.h; y++) for (let x = 0; x < pf.w; x++) if (pf.cells[y][x]) b.set(x0 + x, y0 + y, pf.cells[y][x]);
+        for (const e of pf.edges) b.edge(x0 + e.x, y0 + e.y, e.side, e.type === "none" ? null : e);
+        for (const q of pf.objects) b.put(q.typeId, q.x + x0, q.y + y0, q.rotation, clone(q.props), true);
+        for (let y = 0; y < pf.h; y++) for (let x = 0; x < pf.w; x++) occ.add(key(x0 + x, y0 + y));
+        return { id, x0, y0, x1: x0 + pf.w - 1, y1: y0 + pf.h - 1 };
+      },
+      put(typeId, x, y, rot, props, force) {
+        const o = makeObject(typeId, x, y, rot || 0); o.id = g.id("obj");
+        const [ew, eh] = effSize(o);
+        if (!force && (x < 0 || y < 0 || x + ew > w || y + eh > h || !b.free(x, y, ew, eh))) return null;
+        clampObject(L, o); Object.assign(o.props, props || {}); L.objects.push(o);
+        for (let j = o.y; j < o.y + eh; j++) for (let i = o.x; i < o.x + ew; i++) occ.add(key(i, j));
+        return o;
+      },
+      edge(x, y, side, def) { if (edgeValid(L, x, y, side)) setEdge(L, x, y, side, def); },
+      hasEdge: (x, y, side) => !!getEdge(L, x, y, side),
+      /** Edge on one side of a cell: "n","s","w","e". */
+      sideEdge(x, y, s, def) { if (s === "n") b.edge(x, y, "n", def); else if (s === "s") b.edge(x, y + 1, "n", def); else if (s === "w") b.edge(x, y, "w", def); else b.edge(x + 1, y, "w", def); },
+      rectWalls(x0, y0, x1, y1, def) { for (let x = x0; x <= x1; x++) { b.edge(x, y0, "n", def || WALL); b.edge(x, y1 + 1, "n", def || WALL); } for (let y = y0; y <= y1; y++) { b.edge(x0, y, "w", def || WALL); b.edge(x1 + 1, y, "w", def || WALL); } },
+      /** Wall every edge between floor and empty space. */
+      wallOffEmpty() { wallOffEmpty(L); },
+      cells(pred) { const out = []; for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (b.free(x, y) && (!pred || pred(x, y))) out.push([x, y]); return out; },
+      /** Drop up to n objects on random free cells that satisfy pred. */
+      scatter(typeId, n, pred, props) { const cs = g.shuffle(b.cells(pred)); let k = 0; for (const [x, y] of cs) { if (k >= n) break; if (b.put(typeId, x, y, g.int(0, 3) * 90, typeof props === "function" ? props() : props)) k++; } return k; },
+    };
+    return b;
+  }
+  function wallOffEmpty(level) {
+    for (let y = 0; y < level.height; y++) for (let x = 0; x < level.width; x++) {
+      if (!level.cells[y][x]) continue;
+      if (!getCell(level, x, y - 1) && !getEdge(level, x, y, "n")) setEdge(level, x, y, "n", WALL);
+      if (!getCell(level, x, y + 1) && !getEdge(level, x, y + 1, "n")) setEdge(level, x, y + 1, "n", WALL);
+      if (!getCell(level, x - 1, y) && !getEdge(level, x, y, "w")) setEdge(level, x, y, "w", WALL);
+      if (!getCell(level, x + 1, y) && !getEdge(level, x + 1, y, "w")) setEdge(level, x + 1, y, "w", WALL);
+    }
+  }
+  function linkPair(A, a, B, b) { a.props.linkedLevelId = B.L.id; a.props.linkedObjectId = b.id; b.props.linkedLevelId = A.L.id; b.props.linkedObjectId = a.id; }
+  /** Place a linked connector pair, preferring the same cell on both levels. Returns true when placed. */
+  function connect(g, upper, lower, topType, bottomType, pred) {
+    const fh = (t) => CATALOG_BY_ID[t].footprint;
+    const ok = (b, t, x, y) => b.free(x, y, fh(t)[0], fh(t)[1]) && (!pred || pred(b, x, y));
+    const cs = g.shuffle(upper.cells((x, y) => ok(upper, topType, x, y)));
+    let spot = cs.find(([x, y]) => ok(lower, bottomType, x, y)), spot2 = spot;
+    if (!spot) { spot = cs[0]; spot2 = g.shuffle(lower.cells((x, y) => ok(lower, bottomType, x, y)))[0]; }
+    if (!spot || !spot2) return false;
+    const a = upper.put(topType, spot[0], spot[1], 0), bb = lower.put(bottomType, spot2[0], spot2[1], 0);
+    if (!a || !bb) return false;
+    linkPair(upper, a, lower, bb);
+    return true;
+  }
+  const PAIRS = [["stairs_down", "stairs_up"], ["trapdoor", "ladder"], ["hatch", "ladder"], ["portal", "portal"], ["ladder", "ladder"], ["spiral_stairs", "spiral_stairs"], ["rope", "rope"]];
+  /** Make sure a map uses every connector type at least once (used by the sample maps). */
+  function ensureAllConnectors(g, bs) {
+    const have = new Set(); for (const b of bs) for (const o of b.L.objects) if (o.props.linkedObjectId) have.add(o.typeId);
+    let i = 0;
+    for (const [top, bottom] of PAIRS) {
+      if (have.has(top) && have.has(bottom)) continue;
+      const u = i % (bs.length - 1), lo = top === "portal" ? bs.length - 1 : u + 1; i++;
+      if (connect(g, bs[top === "portal" ? 0 : u], bs[lo], top, bottom)) { have.add(top); have.add(bottom); }
+    }
+  }
+  const dcOf = (g) => () => ({ trapDC: g.int(11, 16) });
+
+  /* ---------------- room themes shared by the built settings ---------------- */
+  const ROOMS = {
+    great_hall(b, r, here, g) { for (let y = r.y0 + 1; y <= r.y1; y++) b.set(r.cx, y, "carpet"); b.put("throne", r.cx, r.y0, 180); b.put("banner", r.x0, r.y0); b.put("banner", r.x1, r.y0); for (const [x, y] of [[r.x0 + 1, r.cy - 1], [r.x1 - 1, r.cy - 1], [r.x0 + 1, r.cy + 1], [r.x1 - 1, r.cy + 1]]) b.put("pillar", x, y); b.scatter("brazier", 2, here); b.scatter("npc", 1, here, { label: g.pick(["The lord", "Steward", "Castellan"]) }); b.scatter("monster_spawn", 1, here, { label: "Household guard" }); },
+    barracks(b, r, here, g) { b.scatter("bunk_bed", g.int(2, 4), here); b.scatter("chest", 2, here); b.scatter("weapon_rack", 1, here); b.scatter("table", 1, here); b.scatter("stool", 2, here); b.scatter("monster_spawn", 1, here, { label: g.pick(["Off-duty guards", "Sergeant", "Recruits"]) }); },
+    armory(b, r, here) { b.scatter("weapon_rack", 3, here); b.scatter("armor_stand", 3, here); b.scatter("crate", 2, here); b.scatter("training_dummy", 1, here); },
+    kitchen(b, r, here, g) { b.put("fireplace", r.x0, r.y0); b.scatter("cauldron", 1, here); b.scatter("table", 1, here); b.scatter("sacks", 2, here); b.scatter("barrel", 2, here); b.scatter("cupboard", 1, here); b.scatter("npc", 1, here, { label: g.pick(["Cook", "Scullion", "Kitchen boy"]) }); },
+    bedchamber(b, r, here) { b.put("round_rug", r.cx - 1, r.cy - 1); b.scatter("bed", 1, here); b.scatter("wardrobe", 1, here); b.scatter("chest", 1, here); b.scatter("desk", 1, here); b.scatter("candles", 1, here); },
+    chapel(b, r, here) { b.put("altar", r.cx - 1, r.y0); b.scatter("bench", 4, here); b.scatter("candles", 2, here); b.scatter("statue", 1, here); b.scatter("basin", 1, here); },
+    library(b, r, here) { b.scatter("bookshelf", 4, here); b.scatter("desk", 1, here); b.scatter("lectern", 1, here); b.scatter("stool", 1, here); b.scatter("candles", 1, here); },
+    nave(b, r, here, g) { for (let y = r.y0 + 1; y <= r.y1; y++) b.set(r.cx, y, "carpet"); b.put("altar", r.cx - 1, r.y0); for (const [x, y] of [[r.x0 + 1, r.cy - 1], [r.x1 - 1, r.cy - 1], [r.x0 + 1, r.cy + 1], [r.x1 - 1, r.cy + 1]]) b.put("pillar", x, y); b.scatter("bench", 6, (x, y) => here(x, y) && x !== r.cx); b.scatter("statue", 2, here); b.scatter("basin", 1, here); b.scatter("candles", 2, here); b.scatter("npc", 1, here, { label: g.pick(["High priest", "Acolyte", "Pilgrim"]) }); },
+    cloister(b, r, here) { for (let y = r.cy - 1; y <= r.cy + 1; y++) for (let x = r.cx - 1; x <= r.cx + 1; x++) if (here(x, y)) b.set(x, y, "grass"); b.put("fountain", r.cx - 1, r.cy - 1) || b.put("basin", r.cx, r.cy); b.scatter("hedge", 2, here); b.scatter("bench", 2, here); b.scatter("flowers", 3, here); },
+    cell(b, r, here) { b.scatter("bed", 1, here); b.scatter("desk", 1, here); b.scatter("chest", 1, here); b.scatter("candles", 1, here); },
+    reliquary(b, r, here, g) { b.scatter("pedestal", 3, here); b.scatter("treasure_pile", 1, here); b.scatter("chest", 1, here, { locked: true }); b.scatter("glyph", 1, here, { trapDC: g.int(13, 17) }); b.scatter("candles", 2, here); b.scatter("treasure", 1, here, { label: "Relic" }); },
+    cistern(b, r, here, g) { for (let y = r.cy - 2; y <= r.cy + 2; y++) for (let x = r.cx - 2; x <= r.cx + 2; x++) if (here(x, y) && b.free(x, y)) b.set(x, y, Math.max(Math.abs(x - r.cx), Math.abs(y - r.cy)) > 1 ? "shallows" : "water"); b.scatter("rocks", 1, here); b.scatter("monster_spawn", 1, here, { label: g.pick(["Otyugh", "Grey ooze", "Giant crocodile"]) }); },
+    junction(b, r, here) { for (let y = r.y0; y <= r.y1; y++) if (b.free(r.cx, y)) b.set(r.cx, y, "water"); for (let x = r.x0; x <= r.x1; x++) if (b.free(x, r.cy)) b.set(x, r.cy, "water"); b.scatter("cobweb", 2, here); b.scatter("bones", 2, here); },
+    nest(b, r, here, g) { b.scatter("nest", 2, here); b.scatter("bones", 3, here); b.scatter("cobweb", 2, here); b.scatter("web", 2, here, { trapDC: g.int(11, 14) }); b.scatter("monster_spawn", 1, here, { label: g.pick(["Giant rats", "Rat swarm", "Carrion crawler", "Wererats"]) }); },
+    tombs(b, r, here, g) { b.scatter("sarcophagus", g.int(2, 4), here); b.scatter("urn", 3, here); b.scatter("candles", 2, here); b.scatter("cobweb", 2, here); b.scatter("monster_spawn", 1, here, { label: g.pick(["Skeletons", "Mummy", "Wight", "Shadows"]) }); },
+    ossuary(b, r, here) { b.scatter("bones", 6, here); b.scatter("urn", 3, here); b.scatter("coffin", 3, here); b.scatter("cobweb", 3, here); },
+    embalming(b, r, here) { b.scatter("table", 1, here); b.scatter("alchemy_table", 1, here); b.scatter("cauldron", 1, here); b.scatter("urn", 4, here); b.scatter("coffin", 2, here); },
+    taproom(b, r, here, g) { b.put("counter", r.x0, r.y0); b.scatter("keg_rack", 1, here); b.scatter("fireplace", 1, here); b.scatter("round_table", 2, here); b.scatter("stool", 6, here); b.scatter("candles", 1, here); b.scatter("npc", 1, here, { label: "Barkeep" }); b.scatter("monster_spawn", 1, here, { label: g.pick(["Rowdy patrons", "Off-duty soldiers", "A hooded stranger"]) }); },
+    parlor(b, r, here) { b.put("round_rug", r.cx - 1, r.cy - 1); b.scatter("round_table", 1, here); b.scatter("chair", 3, here); b.scatter("fireplace", 1, here); b.scatter("bookshelf", 1, here); b.scatter("candles", 1, here); },
+  };
+  /** A rough round patch of one terrain with a rim of another. */
+  function pool(b, g, cx, cy, r, core, rim, ok) {
+    for (let y = cy - r - 1; y <= cy + r + 1; y++) for (let x = cx - r - 1; x <= cx + r + 1; x++) {
+      if (!b.free(x, y) || (ok && !ok(x, y))) continue;
+      const d = Math.hypot(x - cx, y - cy) + g.r() * 0.8;
+      if (d <= r - 1) b.set(x, y, core); else if (d <= r) b.set(x, y, rim);
+    }
+  }
+  const CAVE_DECOR = {
+    cavern(b, g, cave) {
+      for (const [x, y] of g.shuffle(b.cells(cave)).slice(0, 3)) pool(b, g, x, y, g.int(2, 3), "water", "shallows", cave);
+      const dry = (x, y) => cave(x, y) && b.terrain(x, y) !== "water";
+      b.scatter("stalagmite", 14, dry); b.scatter("rocks", 6, dry); b.scatter("boulder", 2, dry); b.scatter("mushrooms", 6, dry); b.scatter("crystal", 4, dry); b.scatter("torch", 3, dry); b.scatter("campfire", 1, dry);
+      b.scatter("bones", 3, dry); b.scatter("cobweb", 3, dry); b.scatter("nest", 1, dry); b.scatter("treasure", 1, dry);
+      b.scatter("falling_rocks", 2, dry, dcOf(g)); b.scatter("web", 2, dry, dcOf(g)); b.scatter("pit", 1, dry, dcOf(g));
+      b.scatter("monster_spawn", 3, dry, () => ({ label: g.pick(["Bats", "Cave fisher", "Troglodytes", "Darkmantles", "Cave bear"]) })); b.scatter("note_pin", 1, dry, { label: g.pick(["Dripping echo", "Old campfire", "Scratched arrows"]) });
+    },
+    icecave(b, g, cave) {
+      for (const [x, y] of g.shuffle(b.cells(cave)).slice(0, 4)) pool(b, g, x, y, g.int(2, 4), "ice", "ice", cave);
+      const ice = (x, y) => cave(x, y) && b.terrain(x, y) === "ice";
+      b.scatter("ice_block", 8, cave); b.scatter("stalagmite", 8, cave); b.scatter("crystal", 5, cave); b.scatter("campfire", 1, cave); b.scatter("bones", 2, cave); b.scatter("treasure", 1, cave);
+      b.scatter("thin_ice", 3, ice, dcOf(g)); b.scatter("chasm", 1, cave, dcOf(g));
+      b.scatter("monster_spawn", 3, cave, () => ({ label: g.pick(["Ice mephits", "Yeti", "Winter wolves", "Frozen dead"]) })); b.scatter("note_pin", 1, cave, { label: g.pick(["Shape in the ice", "Frozen waterfall", "Blue glow"]) });
+    },
+    grotto(b, g, cave) {
+      for (const [x, y] of g.shuffle(b.cells(cave)).slice(0, 3)) pool(b, g, x, y, g.int(2, 3), "water", "shallows", cave);
+      const dry = (x, y) => cave(x, y) && b.terrain(x, y) !== "water" && b.terrain(x, y) !== "shallows";
+      b.scatter("mushrooms", 22, dry); b.scatter("reeds", 6, (x, y) => b.terrain(x, y) === "shallows"); b.scatter("lily_pads", 4, (x, y) => b.terrain(x, y) === "water"); b.scatter("crystal", 3, dry); b.scatter("stalagmite", 6, dry); b.scatter("bones", 2, dry); b.scatter("treasure", 1, dry);
+      b.scatter("web", 2, dry, dcOf(g)); b.scatter("poison_gas", 1, dry, () => ({ trapDC: g.int(11, 15), label: "Spore cloud" }));
+      b.scatter("monster_spawn", 3, dry, () => ({ label: g.pick(["Myconids", "Violet fungus", "Giant toad", "Shriekers"]) })); b.scatter("note_pin", 1, dry, { label: g.pick(["Humming spores", "Glowing pool", "Rotting log"]) });
+    },
+    mine(b, g, cave) {
+      const y = clamp(g.int(Math.floor(b.h * 0.35), Math.floor(b.h * 0.65)), 2, b.h - 3);
+      for (let x = 2; x < b.w - 2; x++) { if (!b.floor(x, y)) b.set(x, y, "cave"); if (!b.floor(x, y + 1)) b.set(x, y + 1, "cave"); } // the main gallery, with a rail line
+      for (let x = 2; x + 1 < b.w - 2; x += 2) b.put("rail_track", x, y, 90);
+      const dry = (x, yy) => cave(x, yy) && yy !== y;
+      b.scatter("mine_cart", 3, (x, yy) => yy === y + 1 && b.floor(x, yy)); b.scatter("ore_pile", 8, dry); b.scatter("crate", 3, dry); b.scatter("barrel", 2, dry); b.scatter("lantern", 6, dry); b.scatter("rocks", 5, dry); b.scatter("treasure", 1, dry);
+      b.scatter("falling_rocks", 3, dry, dcOf(g)); b.scatter("pit", 1, dry, dcOf(g));
+      b.scatter("monster_spawn", 3, dry, () => ({ label: g.pick(["Kobolds", "Rust monster", "Giant spiders", "Lost miners"]) })); b.scatter("note_pin", 1, dry, { label: g.pick(["Collapsed shaft", "Rich vein", "Abandoned tools"]) });
+    },
+  };
+
+  /* ---------------- wilderness: ground, water, a road, sites, then flora ---------------- */
+  /** Smooth value noise from integer hashing only, so every browser gives the same numbers. */
+  function noise2(g) {
+    const s = g.int(1, 99999);
+    const v = (x, y, k) => { let n = Math.imul(x, 374761393) ^ Math.imul(y, 668265263) ^ Math.imul(s + k * 7919, 2246822519); n = Math.imul(n ^ (n >>> 13), 1274126177); return ((n ^ (n >>> 16)) >>> 0) / 4294967296; };
+    return (x, y, k) => { const xi = Math.floor(x), yi = Math.floor(y), fx = x - xi, fy = y - yi, u = fx * fx * (3 - 2 * fx), t = fy * fy * (3 - 2 * fy); return (v(xi, yi, k) * (1 - u) + v(xi + 1, yi, k) * u) * (1 - t) + (v(xi, yi + 1, k) * (1 - u) + v(xi + 1, yi + 1, k) * u) * t; };
+  }
+  const WET = { water: 1, shallows: 1 };
+  function algoWilds(g, setting, p, o) {
+    const w = o.width || DEFAULT_SIZE, h = o.height || DEFAULT_SIZE, b = builder(g, setting.firstLevelName, 0, w, h), nz = noise2(g), base = p.base, K = (x, y) => x + "," + y;
+    b.L.lighting.openSky = true;
+    const wet = (x, y) => !!WET[b.terrain(x, y)], dry = (x, y) => b.floor(x, y) && !wet(x, y), path = new Set(), lava = [];
+    // 1. ground in noisy bands
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { let t = base; (p.patches || []).forEach(([id, sc, th], i) => { if (nz(x / sc, y / sc, i + 1) > th) t = id; }); b.set(x, y, t); }
+    // 2. a ragged edge and outcrops; empty space reads as cliff, thicket or rock
+    if (p.rim || p.voids) for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const edge = Math.min(x, y, w - 1 - x, h - 1 - y);
+      if ((p.rim && edge < p.rim * (0.4 + nz(x / 4, y / 4, 20) * 1.2)) || (p.voids && edge > 0 && nz(x / 6, y / 6, 21) > 0.78 - p.voids * 0.6)) b.clear(x, y);
+    }
+    // 3. water
+    let riverVertical = null, shoreSide = null;
+    if (p.water === "river" || p.water === "stream") {
+      const stream = p.water === "stream", rw = stream ? 1 : p.riverWidth || 2, vert = riverVertical = g.chance(0.5), span = vert ? w : h, len = vert ? h : w;
+      let c = g.int(Math.floor(span * 0.3), Math.floor(span * 0.65));
+      for (let i = 0; i < len; i++) {
+        if (i % 2 === 0) c = clamp(c + g.int(-1, 1), 3, span - 4 - rw);
+        for (let k = (rw >= 3 ? -1 : 0); k < rw + (rw >= 3 ? 1 : 0); k++) { const x = vert ? c + k : i, y = vert ? i : c + k; b.set(x, y, stream || k < 0 || k >= rw ? "shallows" : "water"); }
+      }
+    } else if (p.water === "pools" || p.water === "lava") {
+      const [core, rim] = p.poolTerrain || ["water", "shallows"];
+      for (let i = 0; i < (p.nPools || 3); i++) {
+        const cx = g.int(4, w - 5), cy = g.int(4, h - 5), r = g.int(2, p.poolSize || 3);
+        if (p.water === "lava") { for (let y = cy - r; y <= cy + r; y++) for (let x = cx - r; x <= cx + r; x++) if (b.floor(x, y) && Math.hypot(x - cx, y - cy) + g.r() * 0.9 <= r - 0.6) lava.push([x, y]); }
+        else pool(b, g, cx, cy, r, core, rim);
+      }
+    } else if (p.water === "shore") {
+      shoreSide = g.pick(["s", "e", "n", "w"]);
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+        const d = shoreSide === "s" ? h - 1 - y : shoreSide === "n" ? y : shoreSide === "e" ? w - 1 - x : x, wob = nz((shoreSide === "s" || shoreSide === "n" ? x : y) / 5, 0.5, 30) * 3.5;
+        if (d < 3 + wob) b.set(x, y, "water"); else if (d < 5 + wob) b.set(x, y, "shallows"); else if (d < 8.5 + wob) b.set(x, y, "sand");
+      }
+    } else if (p.water === "island") {
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+        const d = Math.hypot((x - (w - 1) / 2) / (w / 2), (y - (h - 1) / 2) / (h / 2)) + (nz(x / 5, y / 5, 30) - 0.5) * 0.36;
+        if (d > 0.9) b.set(x, y, "water"); else if (d > 0.8) b.set(x, y, "shallows"); else if (d > 0.66) b.set(x, y, "sand");
+      }
+    }
+    // 4. a road from edge to edge, bridging any river it meets
+    let start = null;
+    if (p.road) {
+      const horiz = riverVertical !== false, span = horiz ? h : w, len = horiz ? w : h, rw = p.roadWidth || 2;
+      let c = g.int(Math.floor(span * 0.38), Math.floor(span * 0.6));
+      for (let i = 0; i < len; i++) {
+        if (i > 2 && i % 4 === 0) c = clamp(c + g.int(-1, 1), 3, span - 4 - rw);
+        for (let k = 0; k < rw; k++) { const x = horiz ? i : c + k, y = horiz ? c + k : i; b.set(x, y, wet(x, y) ? "wood_planks" : p.road); path.add(K(x, y)); }
+        if (i === 1) start = horiz ? [i, c] : [c, i];
+        if (i === (len >> 1)) path.mid = horiz ? [i, c] : [c, i];
+      }
+      path.horiz = horiz; path.rw = rw;
+    }
+    // 5. sites: prebuilts dropped on clear ground
+    const sites = [], order = g.shuffle(p.sites || []);
+    for (let tries = 0, si = 0; tries < 240 && sites.length < (p.nSites || 0); tries++) {
+      const id = order[si % order.length], dock = id === "dock";
+      const rot = dock && shoreSide ? { s: 0, w: 1, n: 2, e: 3 }[shoreSide] : g.int(0, 3), pf = Library.get(id, rot, base);
+      if (pf.w + 4 > w || pf.h + 4 > h) { si++; continue; }
+      const x0 = g.int(2, w - pf.w - 2), y0 = g.int(2, h - pf.h - 2);
+      if (sites.some((q) => x0 <= q.x1 + 2 && x0 + pf.w - 1 >= q.x0 - 2 && y0 <= q.y1 + 2 && y0 + pf.h - 1 >= q.y0 - 2)) continue;
+      let wetN = 0, bad = false;
+      for (let y = y0 - 1; y <= y0 + pf.h && !bad; y++) for (let x = x0 - 1; x <= x0 + pf.w; x++) { if (path.has(K(x, y))) { bad = true; break; } if (wet(x, y)) wetN++; }
+      const area = (pf.w + 2) * (pf.h + 2);
+      if (bad || (dock ? wetN < area * 0.35 || wetN > area * 0.85 : wetN > 0)) { if (dock && tries % 12 === 11) si++; continue; }
+      for (let y = y0 - 1; y <= y0 + pf.h; y++) for (let x = x0 - 1; x <= x0 + pf.w; x++) if (inBounds(b.L, x, y) && !b.floor(x, y)) b.set(x, y, base);
+      const placed = b.stamp(id, x0, y0, rot, base);
+      if (placed) { sites.push(placed); si++; }
+    }
+    // 6. trails join the sites to each other and to the way in
+    const walk = (ax, ay, bx, by) => {
+      let x = ax, y = ay; const stepTo = () => { if (!inBounds(b.L, x, y) || b.reserved(x, y)) return; if (!b.floor(x, y)) b.set(x, y, p.trail || base); else if (b.terrain(x, y) === "water") b.set(x, y, "wood_planks"); else if (!wet(x, y) && p.trail) b.set(x, y, p.trail); path.add(K(x, y)); };
+      const xFirst = g.chance(0.5), goX = () => { while (x !== bx) { x += Math.sign(bx - x); stepTo(); } }, goY = () => { while (y !== by) { y += Math.sign(by - y); stepTo(); } };
+      stepTo(); if (xFirst) { goX(); goY(); } else { goY(); goX(); }
+    };
+    const gate = (q) => { const cx = (q.x0 + q.x1) >> 1, cy = (q.y0 + q.y1) >> 1; return [[cx, q.y1 + 1], [cx, q.y0 - 1], [q.x0 - 1, cy], [q.x1 + 1, cy]].filter(([x, y]) => inBounds(b.L, x, y)); };
+    if (!start) { const ys = []; for (let y = 3; y < h - 3; y++) if (dry(1, y) || !b.floor(1, y)) ys.push(y); const y = ys.length ? g.pick(ys) : h >> 1; start = [1, y]; if (!b.floor(1, y)) b.set(1, y, base); if (!b.floor(0, y)) b.set(0, y, base); }
+    let from = start;
+    if (!sites.length) walk(start[0], start[1], w >> 1, h >> 1);
+    for (const q of sites) { const gs = gate(q), to = gs.reduce((best, c) => (Math.abs(c[0] - from[0]) + Math.abs(c[1] - from[1]) < Math.abs(best[0] - from[0]) + Math.abs(best[1] - from[1]) ? c : best), gs[0]); walk(from[0], from[1], to[0], to[1]); from = to; }
+    // 7. drop whatever cannot be reached from the way in
+    const seen = new Set(), st = [start];
+    while (st.length) { const [x, y] = st.pop(), k = K(x, y); if (seen.has(k) || !b.floor(x, y)) continue; seen.add(k); st.push([x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]); }
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (b.floor(x, y) && !seen.has(K(x, y)) && !b.reserved(x, y)) b.clear(x, y);
+    b.put("player_start", start[0], start[1], 90, null, true); b.reserve(start[0], start[1]);
+    // 8. extras that belong to one kind of place
+    if (p.stockade) { b.rectWalls(1, 1, w - 2, h - 2); b.edge(1, start[1], "w", DOOR("double", "open")); b.reserve(1, start[1]); }
+    if (p.ambush && path.mid) {
+      const [mx, my] = path.mid, hz = path.horiz, rw = path.rw;
+      b.put("log", hz ? mx : my, hz ? my : mx, hz ? 90 : 0); if (rw > 2) b.put("rocks", hz ? mx : my + 2, hz ? my + 2 : mx);
+      b.put("cart", hz ? mx + 3 : my, hz ? my : mx + 3, hz ? 90 : 0);
+      b.put("bear_trap", hz ? mx - 3 : my + 1, hz ? my + 1 : mx - 3, 0, { trapDC: g.int(12, 15) });
+      b.put("monster_spawn", hz ? mx - 1 : my - 2, hz ? my - 2 : mx - 1, 0, { label: "Archers in the trees" }, true); b.put("monster_spawn", hz ? mx + 1 : my + rw + 1, hz ? my + rw + 1 : mx + 1, 0, { label: "Bandits" }, true);
+    }
+    for (const [x, y] of lava) if (!path.has(K(x, y))) b.put("lava", x, y);
+    // 9. flora grows in drifts, never on a path
+    const flora = p.flora || [];
+    if (flora.length) for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      if (!dry(x, y) || !b.free(x, y) || path.has(K(x, y))) continue;
+      const n = nz(x / 7, y / 7, 40), f = n > 0.6 ? 1 : n > 0.45 ? 0.45 : 0.08; let roll = g.r();
+      for (const [typeId, dens] of flora) { if (roll < dens * f) { b.put(typeId, x, y, g.int(0, 3) * 90); break; } roll -= dens * f; }
+    }
+    // 10. scatter, hazards, encounters
+    const near = (x, y, fn) => fn(x + 1, y) || fn(x - 1, y) || fn(x, y + 1) || fn(x, y - 1), onPath = (x, y) => path.has(K(x, y));
+    const where = { water: wet, shore: (x, y) => b.terrain(x, y) === "shallows" || (dry(x, y) && near(x, y, wet)), sand: (x, y) => b.terrain(x, y) === "sand", ice: (x, y) => b.terrain(x, y) === "ice", road: (x, y) => dry(x, y) && !onPath(x, y) && near(x, y, onPath) };
+    const open = (x, y) => dry(x, y) && !onPath(x, y), scale = (w * h) / 900;
+    for (const [typeId, n, at] of p.scatter || []) b.scatter(typeId, Math.max(1, Math.round(n * scale)), where[at] || open);
+    for (const [typeId, n, at] of p.hazards || []) b.scatter(typeId, Math.max(1, Math.round(n * scale)), where[at] || dry, dcOf(g));
+    b.scatter("monster_spawn", 3, open, () => ({ label: g.pick(p.spawns || ["Wolves"]) })); b.scatter("note_pin", 2, open, () => ({ label: g.pick(p.notes || ["Tracks"]) })); b.scatter("treasure", 1, open);
+    const bs = [b];
+    if ((o.levels || 1) >= 2) { // caves under the map, entered near the cave mouth when there is one
+      const cave = caveLevel(g, { fill: 0.45, steps: 4, halls: 0, floors: ["cave", "gravel", "rubble"], chasm: false, decor: "cavern" }, "Caves below", -15, w, h, false);
+      const m = sites.find((q) => q.id === "cave_mouth");
+      (m && connect(g, b, cave, "stairs_down", "stairs_up", (bb, x, y) => bb !== b || (x >= m.x0 - 2 && x <= m.x1 + 2 && y >= m.y0 - 2 && y <= m.y1 + 2))) || connect(g, b, cave, "stairs_down", "stairs_up", (bb, x, y) => bb !== b || open(x, y));
+      connect(g, b, cave, "rope", "rope", (bb, x, y) => bb !== b || open(x, y));
+      bs.push(cave);
+    }
+    return bs;
+  }
+
+  /* ---------------- wizard's tower: round floors on a spiral stair ---------------- */
+  function algoTower(g, setting, p, o) {
+    const n = clamp(o.levels || 3, 1, 5), w = o.width || DEFAULT_SIZE, h = o.height || DEFAULT_SIZE, R = clamp(p.radius || 7, 4, Math.floor(Math.min(w, h) / 2) - 3), cx = w >> 1, cy = h >> 1, bs = [];
+    const inside = (x, y) => Math.hypot(x - cx, y - cy) <= R + 0.3, names = ["Ground floor", "Library", "Laboratory", "Bedchamber", "Observatory"], floors = ["tile", "wood_planks", "tile", "carpet", "marble"];
+    for (let i = 0; i < n; i++) {
+      const top = n > 1 && i === n - 1, b = builder(g, top ? "Observatory" : names[i], i * 10, w, h);
+      if (i === 0) { b.fill(0, 0, w - 1, h - 1, "grass"); b.L.lighting.openSky = true; }
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (inside(x, y)) b.set(x, y, floors[top ? 4 : i]);
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (inside(x, y)) for (const [s, nx, ny] of [["n", x, y - 1], ["s", x, y + 1], ["w", x - 1, y], ["e", x + 1, y]]) {
+        if (inside(nx, ny)) continue;
+        if (i === 0) b.sideEdge(x, y, s, WALL); else if ((x === cx && (s === "n" || s === "s")) || (y === cy && (s === "w" || s === "e"))) b.sideEdge(x, y, s, { type: "window" });
+      }
+      const off = g.pick([-3, 3]), at = g.pick([-2, 2]); // one inner wall with a door, turned a quarter each floor
+      if (i % 2) { for (let y = cy - R; y <= cy + R; y++) if (inside(cx + off, y) && inside(cx + off - 1, y)) b.edge(cx + off, y, "w", y === cy + at ? DOOR("wood") : WALL); b.reserve(cx + off, cy + at); b.reserve(cx + off - 1, cy + at); }
+      else { for (let x = cx - R; x <= cx + R; x++) if (inside(x, cy + off) && inside(x, cy + off - 1)) b.edge(x, cy + off, "n", x === cx + at ? DOOR("wood") : WALL); b.reserve(cx + at, cy + off); b.reserve(cx + at, cy + off - 1); }
+      b.reserve(cx, cy); b.reserve(cx - 1, cy); b.reserve(cx + 1, cy); b.reserve(cx, cy + 1); b.reserve(cx - 1, cy + 1);
+      bs.push(b);
+    }
+    const g0 = bs[0], yard = (x, y) => !inside(x, y) && g0.terrain(x, y) === "grass";
+    g0.sideEdge(cx, cy + R, "s", DOOR("double")); g0.reserve(cx, cy + R);
+    for (let y = cy + R + 1; y < h; y++) { g0.set(cx, y, "dirt"); g0.reserve(cx, y); }
+    g0.put("player_start", cx, Math.min(h - 1, cy + R + 3), 0, null, true);
+    g0.scatter("tree", Math.round(w * h * 0.03), yard); g0.scatter("bush", 6, yard); g0.scatter("flowers", 6, yard); g0.scatter("rocks", 3, yard); g0.put("street_lamp", cx + 1, Math.min(h - 1, cy + R + 2)); g0.scatter("note_pin", 1, yard, { label: g.pick(["Scorched grass", "Strange lights at night", "A raven watches"]) });
+    for (let i = 0; i + 1 < n; i++) { const sx = i % 2 ? cx - 1 : cx, a = bs[i].put("spiral_stairs", sx, cy, 0, null, true), c2 = bs[i + 1].put("spiral_stairs", sx, cy, 0, null, true); linkPair(bs[i], a, bs[i + 1], c2); }
+    const dress = [
+      (b, r) => { b.scatter("statue", 2, r); b.scatter("bench", 2, r); b.scatter("armor_stand", 2, r); b.scatter("candles", 2, r); b.scatter("npc", 1, r, { label: g.pick(["Apprentice", "Golem doorman", "Talking raven"]) }); },
+      (b, r) => { b.scatter("bookshelf", 6, r); b.scatter("desk", 1, r); b.scatter("lectern", 1, r); b.scatter("stool", 2, r); b.scatter("candles", 2, r); b.scatter("round_rug", 1, r); },
+      (b, r) => { b.scatter("alchemy_table", 2, r); b.scatter("cauldron", 1, r); b.scatter("cupboard", 2, r); b.scatter("workbench", 1, r); b.scatter("cage", 1, r); b.scatter("crystal", 2, r); b.scatter("acid_pool", 1, r, dcOf(g)); b.scatter("monster_spawn", 1, r, { label: g.pick(["Homunculus", "Escaped experiment", "Animated broom"]) }); },
+      (b, r) => { b.scatter("bed", 1, r); b.scatter("wardrobe", 1, r); b.scatter("desk", 1, r); b.scatter("rug", 1, r); b.scatter("chest", 1, r, { locked: true, trapDC: g.int(13, 17) }); b.scatter("candles", 2, r); b.scatter("treasure", 1, r); },
+      (b, r) => { b.scatter("ritual_circle", 1, r); b.scatter("crystal", 3, r); b.scatter("pedestal", 2, r); b.scatter("glyph", 2, r, dcOf(g)); b.scatter("candles", 3, r); b.scatter("boss", 1, r, { label: "The wizard" }); },
+    ];
+    bs.forEach((b, i) => dress[n > 1 && i === n - 1 ? 4 : Math.min(i, 3)](b, (x, y) => inside(x, y)));
+    if (n > 1) connect(g, bs[n - 1], bs[0], "portal", "portal", (bb, x, y) => inside(x, y));
+    return bs.reverse();
+  }
+
+  /* ---------------- arena: a sand pit ringed by stands ---------------- */
+  function algoArena(g, setting, p, o) {
+    const w = o.width || DEFAULT_SIZE, h = o.height || DEFAULT_SIZE, b = builder(g, "Arena floor", 0, w, h), cx = (w - 1) / 2, cy = (h - 1) / 2, rx = Math.max(4, w / 2 - 5.5), ry = Math.max(4, h / 2 - 5.5);
+    b.L.lighting.openSky = true;
+    const pit = (x, y) => Math.hypot((x - cx) / rx, (y - cy) / ry) <= 1, stand = (x, y) => inBounds(b.L, x, y) && !pit(x, y) && Math.hypot((x - cx) / (rx + 3.3), (y - cy) / (ry + 3.3)) <= 1;
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { if (pit(x, y)) b.set(x, y, "sand"); else if (stand(x, y)) b.set(x, y, "stone"); }
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (pit(x, y)) for (const [s, nx, ny] of [["n", x, y - 1], ["s", x, y + 1], ["w", x - 1, y], ["e", x + 1, y]]) if (!pit(nx, ny)) b.sideEdge(x, y, s, WALL);
+    const mx = Math.round(cx), my = Math.round(cy); let xl = mx, xr = mx, yt = my, yb = my;
+    while (pit(xl - 1, my)) xl--; while (pit(xr + 1, my)) xr++; while (pit(mx, yt - 1)) yt--; while (pit(mx, yb + 1)) yb++;
+    b.sideEdge(xl, my, "w", DOOR("portcullis")); b.sideEdge(xr, my, "e", DOOR("portcullis")); b.sideEdge(mx, yt, "n", DOOR("portcullis")); b.sideEdge(mx, yb, "s", DOOR("portcullis", "open"));
+    for (const [x, y] of [[xl, my], [xr, my], [mx, yt], [mx, yb], [xl - 1, my], [xr + 1, my], [mx, yt - 1], [mx, yb + 1]]) b.reserve(x, y);
+    b.put("player_start", mx, yb + 1, 0, null, true);
+    b.put("cage", xl - 2, my); b.put("monster_spawn", xl - 1, my, 0, { label: g.pick(["Lions", "Dire wolves", "Giant scorpion"]) }, true);
+    b.put("cage", xr + 2, my); b.put("monster_spawn", xr + 1, my, 0, { label: g.pick(["Ogre", "Minotaur", "Owlbear"]) }, true);
+    b.put("monster_spawn", mx, yt - 1, 0, { label: g.pick(["Gladiators", "The champion's retinue"]) }, true);
+    for (const [dx, dy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) b.put("pillar", Math.round(cx + dx * rx * 0.45), Math.round(cy + dy * ry * 0.45));
+    b.put("objective", mx, my, 0, { label: "Champion's prize" }); b.put("boss", mx, my - 2, 0, { label: "The champion" });
+    b.scatter("weapon_rack", 2, pit); b.scatter("bloodstain", 5, pit); b.scatter("bones", 3, pit); b.scatter("spike_trap", 2, pit, dcOf(g)); b.scatter("fire", 2, pit, dcOf(g));
+    b.put("throne", mx, Math.max(0, yt - 3), 0) && b.put("npc", mx + 1, Math.max(0, yt - 3), 0, { label: "Arena master" });
+    b.scatter("bench", Math.round((w + h) * 0.3), stand); b.scatter("banner", 8, stand); b.scatter("brazier", 6, stand); b.scatter("monster_spawn", 1, stand, { label: "The crowd" });
+    const bs = [b];
+    if ((o.levels || 1) >= 2) {
+      const under = bspLevel(g, { minRoom: 3, maxRoom: 6, corridor: 1, themes: ["cell", "store", "armory", "nest", "barracks", "empty"], endTheme: "guard" }, "Undercroft", -10, w, h, false);
+      connect(g, b, under, "trapdoor", "ladder", (bb, x, y) => bb !== b || pit(x, y)); connect(g, b, under, "stairs_down", "stairs_up", (bb, x, y) => bb !== b || stand(x, y));
+      bs.push(under);
+    }
+    return bs;
+  }
+
+  /** Optional knobs laid over any generator. The defaults change nothing, so an old seed still gives its old map. */
+  function applyOptions(g, setting, bs, o) {
+    const dens = o.density || "normal", haz = o.hazards || "normal";
+    if (dens === "normal" && haz === "normal") return;
+    const cat = (q) => CATALOG_BY_ID[q.typeId] || {};
+    for (const b of bs) {
+      const L = b.L;
+      if (dens === "sparse") L.objects = L.objects.filter((q) => { const en = cat(q); return en.connector || en.light || en.category === "hazard" || en.category === "marker" || g.chance(0.45); });
+      if (haz === "none") L.objects = L.objects.filter((q) => cat(q).category !== "hazard");
+      if (dens === "busy") {
+        const picks = setting.objectPalette.filter((id) => { const en = CATALOG_BY_ID[id]; return en && !en.connector && !en.light && en.category !== "marker" && en.category !== "hazard" && en.placement !== "edge"; });
+        if (picks.length) for (let i = 0, n = Math.round(L.width * L.height / 55); i < n; i++) b.scatter(g.pick(picks), 1);
+      }
+      if (haz === "many") {
+        const types = [...new Set(L.objects.filter((q) => cat(q).category === "hazard").map((q) => q.typeId))];
+        if (!types.length) types.push("pit", "spike_trap");
+        for (let i = 0, n = Math.max(3, Math.round(L.width * L.height / 110)); i < n; i++) b.scatter(g.pick(types), 1, null, dcOf(g));
+      }
+    }
+  }
+
+  /* ---------------- dungeon: BSP rooms and corridors ---------------- */
+  function bspLevel(g, p, name, elevation, w, h, first) {
+    const b = builder(g, name, elevation, w, h), region = [], rooms = [], doors = new Map();
+    for (let y = 0; y < h; y++) region.push(new Array(w).fill(0));
+    const split = (r, depth) => {
+      const canH = r.h >= p.minRoom * 2 + 5, canV = r.w >= p.minRoom * 2 + 5;
+      if (depth >= 4 || (!canH && !canV) || (depth > 1 && g.chance(0.12))) {
+        const rw = g.int(p.minRoom, Math.min(p.maxRoom, r.w - 2)), rh = g.int(p.minRoom, Math.min(p.maxRoom, r.h - 2));
+        const room = { x0: r.x + 1 + g.int(0, r.w - 2 - rw), y0: r.y + 1 + g.int(0, r.h - 2 - rh), id: rooms.length + 2 };
+        room.x1 = room.x0 + rw - 1; room.y1 = room.y0 + rh - 1; room.cx = (room.x0 + room.x1) >> 1; room.cy = (room.y0 + room.y1) >> 1;
+        rooms.push(room); r.rooms = [room]; return r;
+      }
+      const horiz = canH && (!canV || (r.h > r.w ? true : r.w > r.h ? false : g.chance(0.5)));
+      if (horiz) { const k = g.int(p.minRoom + 2, r.h - p.minRoom - 3); r.a = split({ x: r.x, y: r.y, w: r.w, h: k }, depth + 1); r.b = split({ x: r.x, y: r.y + k, w: r.w, h: r.h - k }, depth + 1); }
+      else { const k = g.int(p.minRoom + 2, r.w - p.minRoom - 3); r.a = split({ x: r.x, y: r.y, w: k, h: r.h }, depth + 1); r.b = split({ x: r.x + k, y: r.y, w: r.w - k, h: r.h }, depth + 1); }
+      r.rooms = r.a.rooms.concat(r.b.rooms); return r;
+    };
+    const root = split({ x: 0, y: 0, w, h }, 0);
+    for (const r of rooms) for (let y = r.y0; y <= r.y1; y++) for (let x = r.x0; x <= r.x1; x++) { b.set(x, y, p.floor || "stone"); region[y][x] = r.id; }
+    const step = (x, y, nx, ny) => { // carve one corridor step; a change of region along the path becomes a doorway
+      const from = region[y][x];
+      if (!region[ny][nx]) { region[ny][nx] = 1; b.set(nx, ny, p.hall || "cobblestone"); }
+      const to = region[ny][nx];
+      if (from !== to) doors.set(nx !== x ? edgeKey(Math.max(x, nx), y, "w") : edgeKey(x, Math.max(y, ny), "n"), 1);
+    };
+    const tunnel = (A, B) => {
+      let x = A.cx, y = A.cy; const xFirst = g.chance(0.5);
+      const goX = () => { while (x !== B.cx) { const nx = x + Math.sign(B.cx - x); step(x, y, nx, y); x = nx; } }, goY = () => { while (y !== B.cy) { const ny = y + Math.sign(B.cy - y); step(x, y, x, ny); y = ny; } };
+      if (xFirst) { goX(); goY(); } else { goY(); goX(); }
+    };
+    const join = (n) => { if (!n.a) return; join(n.a); join(n.b); let best = null; for (const A of n.a.rooms) for (const B of n.b.rooms) { const d = Math.abs(A.cx - B.cx) + Math.abs(A.cy - B.cy); if (!best || d < best.d) best = { A, B, d }; } tunnel(best.A, best.B); };
+    join(root);
+    if (rooms.length > 3) tunnel(rooms[0], rooms[rooms.length - 1]); // one loop so the layout is not a pure tree
+    b.wallOffEmpty();
+    const kinds = () => { const k = g.r(); if (p.plainDoors) return k < 0.8 ? DOOR("wood") : k < 0.92 ? DOOR("wood", "locked") : DOOR("double"); return k < 0.62 ? DOOR("wood") : k < 0.74 ? DOOR("iron") : k < 0.84 ? DOOR("wood", "locked") : k < 0.9 ? DOOR("double") : k < 0.95 ? DOOR("portcullis") : { type: "secret" }; };
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { // walls between different regions, doors where a corridor crossed
+      const a = region[y][x];
+      if (!a) continue;
+      if (x + 1 < w && region[y][x + 1] && region[y][x + 1] !== a) b.edge(x + 1, y, "w", doors.has(edgeKey(x + 1, y, "w")) ? kinds() : WALL);
+      if (y + 1 < h && region[y + 1][x] && region[y + 1][x] !== a) b.edge(x, y + 1, "n", doors.has(edgeKey(x, y + 1, "n")) ? kinds() : WALL);
+    }
+    // keep doorways clear, then dress the rooms
+    for (const k of doors.keys()) { const [x, y, s] = k.split(","); b.reserve(+x, +y); b.reserve(s === "w" ? +x - 1 : +x, s === "n" ? +y - 1 : +y); }
+    const inRoom = (r) => (x, y) => x >= r.x0 && x <= r.x1 && y >= r.y0 && y <= r.y1, corridor = (x, y) => region[y][x] === 1;
+    const order = rooms.slice().sort((A, B) => (A.cx + A.cy) - (B.cx + B.cy)), start = order[0], end = order[order.length - 1];
+    if (first) b.put("player_start", start.cx, start.cy, 90);
+    rooms.forEach((r) => {
+      if (g.chance(0.8)) b.put("torch", r.x0, r.y0); if (g.chance(0.5)) b.put("torch", r.x1, r.y1);
+      const theme = r === start ? (p.startTheme || "entry") : r === end ? (p.endTheme || "vault") : g.pick(p.themes || ["guard", "store", "crypt", "pool", "den", "shrine", "empty"]);
+      const here = inRoom(r);
+      if (theme === "guard") { b.put("table", r.cx - 1, r.cy); b.put("chair", r.cx - 1, r.cy - 1); b.put("chair", r.cx, r.cy + 1, 180); b.scatter("bed", 2, here); b.scatter("monster_spawn", 1, here, { label: g.pick(["2 guards", "Sentry", "Patrol"]) }); }
+      else if (theme === "store") { b.scatter("barrel", g.int(2, 4), here); b.scatter("crate", g.int(2, 4), here); if (g.chance(0.5)) b.scatter("chest", 1, here, { locked: true }); }
+      else if (theme === "crypt") { b.put("altar", r.cx - 1, r.cy); b.scatter("brazier", 2, here); b.scatter("spike_trap", 1, here, dcOf(g)); b.scatter("monster_spawn", 1, here, { label: g.pick(["Skeletons", "Wight", "Ghouls"]) }); }
+      else if (theme === "pool") { for (let y = r.cy - 1; y <= r.cy + 1; y++) for (let x = r.cx - 1; x <= r.cx + 1; x++) if (here(x, y)) b.set(x, y, "water"); b.put("deep_water", r.cx, r.cy); b.scatter("rocks", 2, here); }
+      else if (theme === "den") { for (let i = 0; i < 6; i++) { const x = g.int(r.x0, r.x1), y = g.int(r.y0, r.y1); b.set(x, y, g.pick(["rubble", "dirt", "mud"])); } b.scatter("campfire", 1, here); b.scatter("monster_spawn", 1, here, { label: g.pick(["Goblins", "Ooze", "Giant rats", "Bandits"]) }); }
+      else if (theme === "shrine") { b.put("altar", r.cx - 1, r.y0); b.scatter("bookshelf", 1, here); b.scatter("bench", 2, here); }
+      else if (theme === "vault") { b.put("chest", r.cx, r.cy, 0, { locked: true, trapDC: g.int(13, 17), label: "Hoard" }); b.put("treasure", r.cx + 1, r.cy); b.scatter("brazier", 2, here); b.put("throne", r.cx, r.y0, 180); }
+      else if (ROOMS[theme]) ROOMS[theme](b, r, here, g);
+    });
+    if (p.safe) { b.scatter("candles", 3, corridor); b.scatter("note_pin", 1, corridor, { label: g.pick(["Muffled voices", "Draught under a door", "Worn floorboards"]) }); return b; }
+    b.scatter("pressure_plate", 2, corridor, () => ({ trapDC: g.int(11, 16), label: g.pick(["Dart trap", "Alarm", "Falling net"]) }));
+    b.scatter("pit", 1, corridor, dcOf(g)); b.scatter("collapsing_floor", 1, corridor, dcOf(g)); if (g.chance(0.5)) b.scatter("poison_gas", 1, corridor, dcOf(g));
+    b.scatter("note_pin", 1, corridor, { label: g.pick(["Dripping water", "Scratches", "Old bloodstain", "Cold draft"]) });
+    return b;
+  }
+  function algoBsp(g, setting, p, o) {
+    const n = clamp(o.levels || 1, 1, 4), bs = [];
+    for (let i = 0; i < n; i++) bs.push(bspLevel(g, p, (p.names && p.names[i]) || "Level " + (i + 1), -10 * i, o.width || DEFAULT_SIZE, o.height || DEFAULT_SIZE, i === 0));
+    for (let i = 0; i + 1 < n; i++) { connect(g, bs[i], bs[i + 1], "stairs_down", "stairs_up"); connect(g, bs[i], bs[i + 1], i % 2 ? "hatch" : "trapdoor", "ladder"); }
+    if (n === 1) bs[0].scatter("stairs_down", 1);
+    return bs;
+  }
+
+  /* ---------------- dwarven: cellular caves with carved halls ---------------- */
+  function caveLevel(g, p, name, elevation, w, h, first) {
+    const b = builder(g, name, elevation, w, h);
+    let grid = []; for (let y = 0; y < h; y++) { const row = []; for (let x = 0; x < w; x++) row.push(x < 1 || y < 1 || x >= w - 1 || y >= h - 1 || g.chance(p.fill) ? 1 : 0); grid.push(row); }
+    for (let s = 0; s < p.steps; s++) {
+      grid = grid.map((row, y) => row.map((_, x) => { let n = 0; for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) if (dx || dy) n += (grid[y + dy] && grid[y + dy][x + dx] !== undefined ? grid[y + dy][x + dx] : 1); return n >= 5 ? 1 : 0; }));
+    }
+    const halls = [];
+    for (let i = 0; i < p.halls; i++) { // carved rectangular halls
+      const hw = g.int(6, 9), hh = g.int(5, 7), x0 = g.int(2, w - hw - 2), y0 = g.int(2, h - hh - 2);
+      if (halls.some((q) => x0 <= q.x1 + 2 && x0 + hw >= q.x0 - 2 && y0 <= q.y1 + 2 && y0 + hh >= q.y0 - 2)) continue;
+      halls.push({ x0, y0, x1: x0 + hw - 1, y1: y0 + hh - 1 });
+    }
+    const fl = p.floors || ["stone", "rubble", "dirt"];
+    const inHall = (x, y) => halls.find((q) => x >= q.x0 && x <= q.x1 && y >= q.y0 && y <= q.y1);
+    for (const q of halls) for (let y = q.y0; y <= q.y1; y++) for (let x = q.x0; x <= q.x1; x++) grid[y][x] = 0;
+    // a chasm cuts across the caves; one bridge crosses it
+    const vertical = g.chance(0.5), chasm = new Set(); let c = g.int(8, (vertical ? w : h) - 9);
+    for (let i = 0; i < (vertical ? h : w); i++) { c = clamp(c + g.int(-1, 1), 3, (vertical ? w : h) - 5); for (let k = 0; k < 2; k++) { const x = vertical ? c + k : i, y = vertical ? i : c + k; if (!inHall(x, y)) chasm.add(x + "," + y); } }
+    if (p.chasm === false) chasm.clear();
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (!grid[y][x] && !chasm.has(x + "," + y)) b.set(x, y, inHall(x, y) ? "cobblestone" : g.chance(0.1) ? fl[1] : g.chance(0.06) ? fl[2] : fl[0]);
+    const mid = g.int(6, (vertical ? h : w) - 7); let bridge = null;
+    for (const k of chasm) { const [x, y] = k.split(",").map(Number); if ((vertical ? y : x) === mid) { b.set(x, y, "wood_planks"); bridge = [x, y]; } }
+    if (bridge) for (let d = -3; d <= 4; d++) { const x = vertical ? bridge[0] + d : bridge[0], y = vertical ? bridge[1] : bridge[1] + d; if (inBounds(b.L, x, y) && !b.floor(x, y)) b.set(x, y, "stone"); }
+    // keep only what can be reached from the first hall (or the biggest cave)
+    const seen = new Set(), flood = (sx, sy) => { const out = [], st = [[sx, sy]]; while (st.length) { const [x, y] = st.pop(), k = x + "," + y; if (seen.has(k) || !b.floor(x, y)) continue; seen.add(k); out.push([x, y]); st.push([x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]); } return out; };
+    let best = [];
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (b.floor(x, y) && !seen.has(x + "," + y)) { const reg = flood(x, y); if (reg.length > best.length) best = reg; }
+    const keep = new Set(best.map(([x, y]) => x + "," + y));
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (b.floor(x, y) && !keep.has(x + "," + y)) b.clear(x, y);
+    const live = halls.filter((q) => b.floor(q.x0 + 1, q.y0 + 1));
+    for (const q of live) { // hall walls, with a doorway wherever the cave floor touches a side
+      const sides = [];
+      for (let x = q.x0; x <= q.x1; x++) { sides.push([x, q.y0, "n", b.floor(x, q.y0 - 1)], [x, q.y1, "s", b.floor(x, q.y1 + 1)]); }
+      for (let y = q.y0; y <= q.y1; y++) { sides.push([q.x0, y, "w", b.floor(q.x0 - 1, y)], [q.x1, y, "e", b.floor(q.x1 + 1, y)]); }
+      for (const [x, y, s] of sides) b.sideEdge(x, y, s, WALL);
+      const open = g.shuffle(sides.filter((s) => s[3])).slice(0, 2);
+      for (const [x, y, s] of open) { b.sideEdge(x, y, s, DOOR(g.pick(["iron", "double", "iron"]), "closed")); b.reserve(x, y); }
+      const here = (x, y) => x >= q.x0 && x <= q.x1 && y >= q.y0 && y <= q.y1;
+      b.put("brazier", q.x0, q.y0); b.put("brazier", q.x1, q.y1);
+      const kind = q === live[0] ? (p.firstHall || "throne") : g.pick(["forge", "store", "hall"]);
+      if (kind === "forge") { b.put("forge", q.x0 + 2, q.y0 + 1); b.put("anvil", q.x0 + 4, q.y0 + 2); b.scatter("barrel", 2, here); b.scatter("crate", 2, here); }
+      else if (kind === "store") { b.scatter("crate", 4, here); b.scatter("barrel", 3, here); b.scatter("chest", 1, here, { locked: true }); }
+      else if (kind === "throne") { b.put("throne", (q.x0 + q.x1) >> 1, q.y0, 180); b.put("table", ((q.x0 + q.x1) >> 1) - 1, q.y1 - 1); b.scatter("bench", 2, here); if (first) b.put("player_start", (q.x0 + q.x1) >> 1, q.y1); }
+      else { b.put("table", q.x0 + 2, q.y0 + 2); b.scatter("bench", 2, here); b.scatter("bookshelf", 1, here); }
+    }
+    const cave = (x, y) => !inHall(x, y) && b.terrain(x, y) !== "wood_planks";
+    if (first && !b.L.objects.some((o) => o.typeId === "player_start")) b.scatter("player_start", 1, cave);
+    for (const k of chasm) { const [x, y] = k.split(",").map(Number); const ex = vertical ? x - 1 : x, ey = vertical ? y : y - 1; if (g.chance(0.3) && b.free(ex, ey) && cave(ex, ey) && !b.floor(x, y)) b.put("cliff_edge", ex, ey, vertical ? 90 : 0, null, false); }
+    if (p.decor) { CAVE_DECOR[p.decor](b, g, cave); return b; }
+    const lavaAt = g.shuffle(b.cells(cave))[0];
+    if (lavaAt) for (let i = 0; i < 5; i++) b.put("lava", lavaAt[0] + g.int(-1, 1), lavaAt[1] + g.int(-1, 1));
+    b.scatter("rocks", 9, cave); b.scatter("torch", 5, cave); b.scatter("monster_spawn", 3, cave, () => ({ label: g.pick(["Kobolds", "Cave bear", "Duergar", "Rust monster"]) }));
+    b.scatter("pit", 1, cave, dcOf(g)); b.scatter("treasure", 1, cave); b.scatter("note_pin", 1, cave, { label: g.pick(["Old mine cart", "Glittering vein", "Bones"]) });
+    return b;
+  }
+  function algoCaves(g, setting, p, o) {
+    const n = clamp(o.levels || 1, 1, 3), names = p.names || ["Great hall", "Mines", "Deep roads"], bs = [];
+    for (let i = 0; i < n; i++) bs.push(caveLevel(g, p, names[i], -15 * i, o.width || DEFAULT_SIZE, o.height || DEFAULT_SIZE, i === 0));
+    for (let i = 0; i + 1 < n; i++) { connect(g, bs[i], bs[i + 1], "stairs_down", "stairs_up"); connect(g, bs[i], bs[i + 1], "ladder", "ladder"); }
+    if (n === 1) bs[0].scatter("ladder", 1);
+    return bs;
+  }
+
+  /* ---------------- buildings (town, village, city) ---------------- */
+  function building(g, b, r, face, kind, floor, doorAt) {
+    b.fill(r.x0, r.y0, r.x1, r.y1, floor || "wood_planks"); b.rectWalls(r.x0, r.y0, r.x1, r.y1);
+    const along = face === "n" || face === "s", dPos = along ? g.int(r.x0 + 1, r.x1 - 1) : g.int(r.y0 + 1, r.y1 - 1);
+    const dx = doorAt ? doorAt[0] : along ? dPos : face === "w" ? r.x0 : r.x1, dy = doorAt ? doorAt[1] : along ? (face === "n" ? r.y0 : r.y1) : dPos;
+    b.sideEdge(dx, dy, face, DOOR(kind === "tavern" ? "double" : "wood", kind === "house" && g.chance(0.25) ? "locked" : "closed")); b.reserve(dx, dy);
+    for (const s of ["n", "s", "w", "e"]) { // a window or two on the other walls
+      if (s === face) continue;
+      const horiz = s === "n" || s === "s", lo = horiz ? r.x0 + 1 : r.y0 + 1, hi = horiz ? r.x1 - 1 : r.y1 - 1;
+      if (hi >= lo && g.chance(0.75)) { const k = g.int(lo, hi); b.sideEdge(horiz ? k : s === "w" ? r.x0 : r.x1, horiz ? (s === "n" ? r.y0 : r.y1) : k, s, { type: "window" }); }
+    }
+    const here = (x, y) => x >= r.x0 && x <= r.x1 && y >= r.y0 && y <= r.y1;
+    if (kind === "tavern") { b.put("counter", r.x0, r.y0); b.scatter("table", 3, here); b.scatter("chair", 5, here); b.scatter("barrel", 2, here); b.scatter("lantern", 1, here); }
+    else if (kind === "smithy") { b.put("forge", r.x0, r.y0); b.scatter("anvil", 1, here); b.scatter("barrel", 1, here); b.scatter("crate", 2, here); }
+    else if (kind === "shop") { b.put("counter", r.x0, r.y0 + 1); b.scatter("crate", 3, here); b.scatter("barrel", 2, here); b.scatter("bookshelf", 1, here); b.scatter("chest", 1, here, { locked: true }); }
+    else if (kind === "temple") { b.put("altar", ((r.x0 + r.x1) >> 1) - 1, r.y0); b.scatter("bench", 4, here); b.scatter("brazier", 2, here); }
+    else { b.scatter("bed", g.int(1, 2), here); b.scatter("table", 1, here); b.scatter("chair", 2, here); b.scatter("chest", 1, here); if (g.chance(0.5)) b.scatter("bookshelf", 1, here); }
+    return Object.assign({ face, kind, door: [dx, dy] }, r);
+  }
+  /** Cellars under, and upper floors over, some of the buildings of a street level. */
+  function stackLevels(g, street, builds, n, w, h) {
+    const bs = [street];
+    if (n >= 2) {
+      const cellar = builder(g, "Cellars", -10, w, h); cellar.L.lighting.openSky = false;
+      const some = builds.filter((q, i) => i % 2 === 0 || q.kind === "tavern").slice(0, 7);
+      for (const q of some) {
+        cellar.fill(q.x0, q.y0, q.x1, q.y1, "stone"); cellar.rectWalls(q.x0, q.y0, q.x1, q.y1);
+        const here = (x, y) => x >= q.x0 && x <= q.x1 && y >= q.y0 && y <= q.y1;
+        cellar.scatter("barrel", g.int(2, 4), here); cellar.scatter("crate", g.int(1, 3), here); if (g.chance(0.4)) cellar.scatter("chest", 1, here, { locked: true });
+        cellar.scatter("lantern", 1, here);
+        connect(g, street, cellar, g.chance(0.5) ? "stairs_down" : "trapdoor", "stairs_up", (bb, x, y) => here(x, y) && here(x, y + 1));
+      }
+      for (let i = 0; i + 1 < some.length; i += 2) { // a smugglers' tunnel joins neighbouring cellars
+        const A = some[i], B = some[i + 1]; let x = (A.x0 + A.x1) >> 1, y = (A.y0 + A.y1) >> 1; const tx = (B.x0 + B.x1) >> 1, ty = (B.y0 + B.y1) >> 1;
+        while (x !== tx) { x += Math.sign(tx - x); if (!cellar.floor(x, y)) cellar.set(x, y, "dirt"); } while (y !== ty) { y += Math.sign(ty - y); if (!cellar.floor(x, y)) cellar.set(x, y, "dirt"); }
+      }
+      for (const q of some) for (let y = q.y0; y <= q.y1; y++) for (let x = q.x0; x <= q.x1; x++) { // doors where a tunnel breaks into a cellar wall
+        for (const [s, nx, ny] of [["n", x, y - 1], ["s", x, y + 1], ["w", x - 1, y], ["e", x + 1, y]]) if (cellar.terrain(nx, ny) === "dirt") cellar.sideEdge(x, y, s, { type: "secret" });
+      }
+      cellar.wallOffEmpty(); if (some.length) bs.push(cellar);
+    }
+    if (n >= 3) {
+      const up = builder(g, "Upper floors", 10, w, h), some = builds.filter((q) => q.x1 - q.x0 >= 3 && q.y1 - q.y0 >= 3).slice(0, 8);
+      for (const q of some) {
+        up.fill(q.x0, q.y0, q.x1, q.y1, "wood_planks"); up.rectWalls(q.x0, q.y0, q.x1, q.y1);
+        up.sideEdge(q.x0 + 1, q.y0, "n", { type: "window" }); up.sideEdge(q.x1 - 1, q.y1, "s", { type: "window" });
+        const here = (x, y) => x >= q.x0 && x <= q.x1 && y >= q.y0 && y <= q.y1;
+        up.scatter("bed", g.int(1, 3), here); up.scatter("chest", 1, here); up.scatter("table", 1, here); up.scatter("chair", 1, here); up.scatter("lantern", 1, here);
+        connect(g, up, street, "stairs_down", "stairs_up", (bb, x, y) => here(x, y) && here(x, y + 1));
+      }
+      if (some.length) bs.unshift(up);
+    }
+    return bs;
+  }
+
+  /* ---------------- town and merchant village: roads and lots ---------------- */
+  function algoRoads(g, setting, p, o) {
+    const w = o.width || DEFAULT_SIZE, h = o.height || DEFAULT_SIZE, b = builder(g, setting.firstLevelName, 0, w, h), road = p.square ? "cobblestone" : "dirt", rw = p.roadWidth, builds = [];
+    b.fill(0, 0, w - 1, h - 1, "grass");
+    const ry = g.int(Math.floor(h * 0.4), Math.floor(h * 0.55)), rx = g.int(Math.floor(w * 0.4), Math.floor(w * 0.55)), isRoad = (x, y) => b.terrain(x, y) === road || b.terrain(x, y) === "cobblestone";
+    let jog = 0; for (let x = 0; x < w; x++) { if (x > 3 && x % 9 === 0) jog = clamp(jog + g.int(-1, 1), -1, 1); for (let k = 0; k < rw; k++) b.set(x, ry + jog + k, road); if (x % 9 === 0) for (let k = -1; k <= rw; k++) b.set(x, ry + jog + k, road); }
+    for (let y = 0; y < h; y++) for (let k = 0; k < rw; k++) b.set(rx + k, y, road);
+    const lane = g.int(4, rx - 6); for (let y = 0; y < ry; y++) b.set(lane, y, "dirt");
+    if (p.square) { const s = 4; b.fill(rx - s, ry - s, rx + rw + s - 1, ry + rw + s - 1, "cobblestone"); }
+    const clearFor = (r) => { for (let y = r.y0 - 1; y <= r.y1 + 1; y++) for (let x = r.x0 - 1; x <= r.x1 + 1; x++) if (!inBounds(b.L, x, y) || b.terrain(x, y) !== "grass" || !b.free(x, y)) return false; return true; };
+    const kinds = g.shuffle(["tavern", "smithy", "shop", "shop", "temple", "house", "house", "house", "house", "house", "house", "house"]); let ki = 0;
+    // lots: fit buildings wherever a rectangle of grass sits one step back from a road, door toward the road
+    const want = Math.round(5 + p.density * 9);
+    for (let tries = 0; tries < 500 && builds.length < want; tries++) {
+      const bw = g.int(p.lotMin, p.lotMax), bh = g.int(4, 6), lx = g.int(1, w - bw - 1), ly = g.int(1, h - bh - 1), r = { x0: lx, y0: ly, x1: lx + bw - 1, y1: ly + bh - 1 };
+      if (!clearFor(r)) continue;
+      const fronts = [];
+      for (let x = r.x0 + 1; x <= r.x1 - 1; x++) { if (isRoad(x, r.y0 - 2)) fronts.push(["n", x, r.y0, x, r.y0 - 1]); if (isRoad(x, r.y1 + 2)) fronts.push(["s", x, r.y1, x, r.y1 + 1]); }
+      for (let y = r.y0 + 1; y <= r.y1 - 1; y++) { if (isRoad(r.x0 - 2, y)) fronts.push(["w", r.x0, y, r.x0 - 1, y]); if (isRoad(r.x1 + 2, y)) fronts.push(["e", r.x1, y, r.x1 + 1, y]); }
+      if (!fronts.length) continue;
+      const [face, dx, dy, px, py] = g.pick(fronts);
+      builds.push(building(g, b, r, face, kinds[ki++ % kinds.length], null, [dx, dy]));
+      b.set(px, py, "dirt"); b.reserve(px, py);
+    }
+    const grass = (x, y) => b.terrain(x, y) === "grass", onRoad = (x, y) => isRoad(x, y);
+    if (p.square) { // the market
+      const sq = (x, y) => Math.abs(x - rx) <= 5 && Math.abs(y - ry) <= 5 && b.terrain(x, y) === "cobblestone" && !(x >= rx && x < rx + rw) && !(y >= ry - 1 && y < ry + rw + 1);
+      for (let i = 0; i < 6; i++) { const c = g.shuffle(b.cells((x, y) => sq(x, y) && sq(x + 1, y + 1) && b.free(x, y, 2, 2)))[0]; if (c) b.put("market_stall", c[0], c[1], g.int(0, 3) * 90); }
+      b.scatter("crate", 4, sq); b.scatter("barrel", 3, sq); b.scatter("bench", 2, sq); b.scatter("note_pin", 1, sq, { label: "Market day" }); b.scatter("monster_spawn", 1, sq, { label: "Pickpocket" });
+    }
+    b.put("player_start", 1, ry, 90) || b.scatter("player_start", 1, onRoad);
+    b.scatter("tree", Math.round(w * h * 0.035), grass); b.scatter("rocks", 4, grass); b.scatter("lantern", 5, onRoad); b.scatter("campfire", 1, grass);
+    const pond = g.shuffle(b.cells(grass))[0]; if (pond) for (let y = pond[1]; y < pond[1] + 3; y++) for (let x = pond[0]; x < pond[0] + 4; x++) if (b.free(x, y) && grass(x, y)) b.set(x, y, "water");
+    b.scatter("note_pin", 1, onRoad, { label: g.pick(["Notice board", "Well", "Stocks"]) });
+    return stackLevels(g, b, builds, clamp(o.levels || 1, 1, 3), w, h);
+  }
+
+  /* ---------------- city: districts and a street grid ---------------- */
+  function algoCity(g, setting, p, o) {
+    const w = o.width || DEFAULT_SIZE, h = o.height || DEFAULT_SIZE, b = builder(g, setting.firstLevelName, 0, w, h), builds = [];
+    b.fill(0, 0, w - 1, h - 1, "cobblestone");
+    const cuts = (len) => { const out = []; let at = g.int(1, 2); while (at < len - p.blockMin) { const size = g.int(p.blockMin, p.blockMax), st = out.length % 2 ? p.street : g.chance(0.4) ? p.avenue : p.street; if (at + size > len - 1) break; out.push([at, at + size - 1]); at += size + st; } return out; };
+    const xs = cuts(w), ys = cuts(h), plaza = [g.int(0, xs.length - 1), g.int(0, ys.length - 1)], kinds = g.shuffle(["tavern", "shop", "shop", "temple", "smithy", "house", "house", "house", "shop", "house", "house", "tavern", "house", "house"]); let ki = 0;
+    xs.forEach(([x0, x1], i) => ys.forEach(([y0, y1], j) => {
+      if (i === plaza[0] && j === plaza[1]) { // the open square
+        const cx = (x0 + x1) >> 1, cy = (y0 + y1) >> 1;
+        b.fill(cx - 1, cy - 1, cx, cy, "water"); b.put("deep_water", cx - 1, cy - 1, 0, null, true).w = 2; b.L.objects[b.L.objects.length - 1].h = 2;
+        const sq = (x, y) => x >= x0 && x <= x1 && y >= y0 && y <= y1;
+        for (let k = 0; k < 3; k++) { const c = g.shuffle(b.cells((x, y) => sq(x, y) && sq(x + 1, y + 1) && b.free(x, y, 2, 2)))[0]; if (c) b.put("market_stall", c[0], c[1]); }
+        b.scatter("bench", 3, sq); b.scatter("lantern", 2, sq); b.put("player_start", x0, cy, 90) || b.scatter("player_start", 1, sq);
+        return;
+      }
+      // split the block into two to four buildings that share walls
+      const wide = x1 - x0 >= y1 - y0, parts = [];
+      const cutAt = wide ? g.int(x0 + 2, x1 - 3) : g.int(y0 + 2, y1 - 3);
+      if (wide) parts.push({ x0, y0, x1: cutAt, y1 }, { x0: cutAt + 1, y0, x1, y1 }); else parts.push({ x0, y0, x1, y1: cutAt }, { x0, y0: cutAt + 1, x1, y1 });
+      const fin = [];
+      for (const q of parts) { const long = wide ? q.y1 - q.y0 : q.x1 - q.x0; if (long >= 6 && g.chance(0.6)) { const m = wide ? g.int(q.y0 + 2, q.y1 - 3) : g.int(q.x0 + 2, q.x1 - 3); if (wide) fin.push({ x0: q.x0, y0: q.y0, x1: q.x1, y1: m }, { x0: q.x0, y0: m + 1, x1: q.x1, y1: q.y1 }); else fin.push({ x0: q.x0, y0: q.y0, x1: m, y1: q.y1 }, { x0: m + 1, y0: q.y0, x1: q.x1, y1: q.y1 }); } else fin.push(q); }
+      for (const q of fin) { // the door faces whichever block edge this building touches
+        const faces = []; if (q.y0 === y0) faces.push("n"); if (q.y1 === y1) faces.push("s"); if (q.x0 === x0) faces.push("w"); if (q.x1 === x1) faces.push("e");
+        const usable = faces.filter((f) => (f === "n" || f === "s" ? q.x1 - q.x0 >= 2 : q.y1 - q.y0 >= 2));
+        if (!usable.length) { b.fill(q.x0, q.y0, q.x1, q.y1, "stone"); b.rectWalls(q.x0, q.y0, q.x1, q.y1); continue; }
+        builds.push(building(g, b, q, g.pick(usable), kinds[ki++ % kinds.length], g.chance(0.5) ? "stone" : "wood_planks"));
+      }
+    }));
+    const street = (x, y) => b.terrain(x, y) === "cobblestone" && !b.hasEdge(x, y, "n") && !b.hasEdge(x, y, "w");
+    if (!b.L.objects.some((q) => q.typeId === "player_start")) b.scatter("player_start", 1, street);
+    b.scatter("lantern", 8, street); b.scatter("barrel", 4, street); b.scatter("crate", 4, street); b.scatter("tree", 5, street);
+    b.scatter("monster_spawn", 2, street, () => ({ label: g.pick(["City watch", "Cutpurse", "Stray dogs"]) })); b.scatter("note_pin", 2, street, () => ({ label: g.pick(["Sewer grate", "Guild sign", "Fountain coins"]) }));
+    return stackLevels(g, b, builds, clamp(o.levels || 1, 1, 3), w, h);
+  }
+
+  /* ---------------- elven: noise clearings and winding paths ---------------- */
+  function algoForest(g, setting, p, o) {
+    const w = o.width || DEFAULT_SIZE, h = o.height || DEFAULT_SIZE, b = builder(g, setting.firstLevelName, 0, w, h), sc = p.scale;
+    const lat = []; for (let j = 0; j <= Math.ceil(h / sc) + 1; j++) { const row = []; for (let i = 0; i <= Math.ceil(w / sc) + 1; i++) row.push(g.r()); lat.push(row); }
+    const sm = (t) => t * t * (3 - 2 * t), noise = (x, y) => { const fx = x / sc, fy = y / sc, i = Math.floor(fx), j = Math.floor(fy), u = sm(fx - i), v = sm(fy - j); return (lat[j][i] * (1 - u) + lat[j][i + 1] * u) * (1 - v) + (lat[j + 1][i] * (1 - u) + lat[j + 1][i + 1] * u) * v; };
+    b.fill(0, 0, w - 1, h - 1, "grass");
+    let rxv = g.int(Math.floor(w * 0.55), Math.floor(w * 0.75)); const river = [];
+    for (let y = 0; y < h; y++) { rxv = clamp(rxv + g.int(-1, 1), 3, w - 5); river.push(rxv); b.set(rxv, y, "water"); b.set(rxv + 1, y, "water"); if (g.chance(0.35)) b.set(rxv - 1, y, "mud"); }
+    const glades = []; for (let i = 0; i < 40 && glades.length < 4; i++) { const x = g.int(3, w - 4), y = g.int(3, h - 4); if (noise(x, y) < p.threshold && b.terrain(x, y) === "grass" && !glades.some((q) => Math.abs(q[0] - x) + Math.abs(q[1] - y) < 9)) glades.push([x, y]); }
+    while (glades.length < 3) glades.push([g.int(3, w - 4), g.int(3, h - 4)]);
+    const path = (A, B) => { let [x, y] = A; for (let i = 0; i < 200 && (x !== B[0] || y !== B[1]); i++) { const wander = g.chance(0.3); if ((wander ? g.chance(0.5) : Math.abs(B[0] - x) > Math.abs(B[1] - y)) && x !== B[0]) x += wander && g.chance(0.3) ? g.int(-1, 1) : Math.sign(B[0] - x); else if (y !== B[1]) y += Math.sign(B[1] - y); else x += Math.sign(B[0] - x); x = clamp(x, 1, w - 2); y = clamp(y, 1, h - 2); b.set(x, y, b.terrain(x, y) === "water" ? "wood_planks" : "dirt"); } };
+    for (let i = 0; i < Math.max(p.paths, glades.length - 1); i++) path(glades[i % glades.length], glades[(i + 1) % glades.length]);
+    path(glades[0], [0, glades[0][1]]);
+    // ruins: a broken stone room with gaps in its walls
+    const ru = { x0: clamp(glades[1][0] - 3, 1, w - 8), y0: clamp(glades[1][1] - 2, 1, h - 7) }; ru.x1 = ru.x0 + 5; ru.y1 = ru.y0 + 4;
+    for (let y = ru.y0; y <= ru.y1; y++) for (let x = ru.x0; x <= ru.x1; x++) if (b.terrain(x, y) !== "water") b.set(x, y, g.chance(0.2) ? "rubble" : "cobblestone");
+    for (let x = ru.x0; x <= ru.x1; x++) { if (g.chance(0.6)) b.edge(x, ru.y0, "n", WALL); if (g.chance(0.6)) b.edge(x, ru.y1 + 1, "n", WALL); }
+    for (let y = ru.y0; y <= ru.y1; y++) { if (g.chance(0.6)) b.edge(ru.x0, y, "w", WALL); if (g.chance(0.6)) b.edge(ru.x1 + 1, y, "w", g.chance(0.2) ? { type: "window" } : WALL); }
+    b.put("altar", ru.x0 + 2, ru.y0 + 1); b.put("portal", ru.x0 + 1, ru.y1 - 1); b.put("treasure", ru.x1 - 1, ru.y0 + 1);
+    // a platform in the trees
+    const pf = { x0: clamp(glades[2][0] - 1, 1, w - 6), y0: clamp(glades[2][1] - 1, 1, h - 6) };
+    for (let y = pf.y0; y < pf.y0 + 4; y++) for (let x = pf.x0; x < pf.x0 + 4; x++) if (b.terrain(x, y) !== "water") b.set(x, y, "wood_planks");
+    b.put("ladder", pf.x0 + 1, pf.y0 + 1); b.put("lantern", pf.x0, pf.y0); b.put("bench", pf.x0 + 1, pf.y0 + 3);
+    b.put("campfire", glades[0][0], glades[0][1]); b.put("player_start", glades[0][0] - 1, glades[0][1], 90) || b.scatter("player_start", 1, (x, y) => b.terrain(x, y) === "dirt");
+    b.put("bench", glades[0][0] + 1, glades[0][1] + 1); b.put("lantern", glades[0][0], glades[0][1] - 2);
+    const wild = (x, y) => b.terrain(x, y) === "grass";
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const n = noise(x, y); if (wild(x, y) && b.free(x, y) && !glades.some((q) => Math.abs(q[0] - x) < 3 && Math.abs(q[1] - y) < 3) && g.chance(n > p.threshold + 0.12 ? 0.5 : n > p.threshold ? 0.16 : 0.02)) b.put("tree", x, y, g.int(0, 3) * 90); }
+    b.scatter("rocks", 8, wild); b.scatter("monster_spawn", 3, wild, () => ({ label: g.pick(["Dryad", "Wolves", "Giant spider", "Owlbear"]) })); b.scatter("note_pin", 2, wild, () => ({ label: g.pick(["Fairy ring", "Standing stone", "Old shrine"]) }));
+    for (const y of [g.int(2, h - 3)]) b.put("deep_water", river[y], y, 0, null, true);
+    const bs = [b];
+    if ((o.levels || 1) >= 2) { // canopy walkways above the forest floor
+      const up = builder(g, "Canopy", 15, w, h), spots = [[pf.x0, pf.y0], [clamp(glades[0][0] + 3, 1, w - 6), clamp(glades[0][1] - 5, 1, h - 6)], [clamp(glades[1][0] - 5, 1, w - 6), clamp(glades[1][1] + 4, 1, h - 6)]];
+      for (const [x0, y0] of spots) { up.fill(x0, y0, x0 + 3, y0 + 3, "wood_planks"); up.put("lantern", x0, y0); }
+      for (let i = 0; i + 1 < spots.length; i++) { let [x, y] = [spots[i][0] + 1, spots[i][1] + 1]; const [tx, ty] = [spots[i + 1][0] + 1, spots[i + 1][1] + 1]; while (x !== tx) { x += Math.sign(tx - x); if (!up.floor(x, y)) up.set(x, y, "wood_planks"); } while (y !== ty) { y += Math.sign(ty - y); if (!up.floor(x, y)) up.set(x, y, "wood_planks"); } }
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (up.floor(x, y)) for (const [s, nx, ny] of [["n", x, y - 1], ["s", x, y + 1], ["w", x - 1, y], ["e", x + 1, y]]) if (!up.floor(nx, ny)) up.sideEdge(x, y, s, { type: "window" }); // rope rails you can see through
+      const lad = b.L.objects.find((q) => q.typeId === "ladder"), top = up.put("trapdoor", lad.x, lad.y);
+      if (top) linkPair(up, top, b, lad);
+      up.scatter("chest", 1); up.scatter("bench", 2); up.scatter("bed", 2);
+      bs.unshift(up);
+    }
+    return bs;
+  }
+
+  /* ---------------- ship: a hull template per deck ---------------- */
+  function algoShip(g, setting, p, o) {
+    const w = 30, h = 15, len = clamp(g.int(p.length - 3, p.length), 18, 27), beam = g.chance(0.5) ? p.beam : p.beam - 2, x0 = Math.floor((w - len) / 2), cy = 7, names = p.decks;
+    const half = (i, inset) => { const full = (beam - 1) / 2 - inset, bow = len - 1 - i; return Math.max(0, i < 2 ? full - 1 : bow < 5 ? Math.round(full * (bow + 1) / 6) : full); };
+    const hull = (b, inset, floor) => { const cells = []; for (let i = inset; i < len - inset * 2; i++) { const hw = half(i, inset); for (let y = cy - hw; y <= cy + hw; y++) { b.set(x0 + i, y, floor); cells.push([x0 + i, y]); } } return cells; };
+    const inHull = (b) => (x, y) => b.terrain(x, y) === "wood_planks";
+    // main deck: open to the sky, a see-through rail all round, sea beyond
+    const A = builder(g, names[0], 0, w, h); A.fill(0, 0, w - 1, h - 1, "water"); A.L.lighting.openSky = true;
+    const deck = hull(A, 0, "wood_planks"), isDeck = inHull(A);
+    for (const [x, y] of deck) for (const [s, nx, ny] of [["n", x, y - 1], ["s", x, y + 1], ["w", x - 1, y], ["e", x + 1, y]]) if (!isDeck(nx, ny)) A.sideEdge(x, y, s, { type: "window" });
+    const gx = x0 + Math.floor(len * 0.45), gyTop = cy - half(gx - x0, 0);
+    A.edge(gx, gyTop, "n", null); A.put("gangplank", gx, gyTop - 3, 0, null, true);
+    const cab = { x0: x0 + 1, x1: x0 + 4, y0: cy - half(2, 0) + 1, y1: cy + half(2, 0) - 1 }; // captain's cabin at the stern
+    A.rectWalls(cab.x0, cab.y0, cab.x1, cab.y1); A.edge(cab.x1 + 1, cy, "w", DOOR("wood", "closed")); A.edge(cab.x0, cy, "w", { type: "window" });
+    A.put("bed", cab.x0, cab.y0); A.put("table", cab.x0 + 1, cab.y1); A.put("chest", cab.x1, cab.y0, 0, { locked: true, label: "Captain's chest" }); A.put("lantern", cab.x1, cab.y1);
+    A.put("wheel", cab.x1 + 2, cy); A.reserve(cab.x1 + 1, cy);
+    const masts = [x0 + Math.floor(len * 0.36), x0 + Math.floor(len * 0.62)]; for (const mx of masts) { A.put("mast", mx, cy); A.put("rigging", mx - 1, cy + 1); }
+    for (let i = 7; i < len - 6; i += 3) { const x = x0 + i, hw = half(i, 0); if (x === gx) continue; A.put("cannon", x, cy - hw, 0); A.put("cannon", x, cy + hw - 1, 180); }
+    A.put("player_start", gx, gyTop, 180, null, true);
+    A.scatter("barrel", 3, isDeck); A.scatter("crate", 2, isDeck); A.scatter("lantern", 2, isDeck);
+    // below deck: crew quarters, galley, gun ports
+    const B = builder(g, names[1], -10, w, h), low = hull(B, 0, "wood_planks"), isLow = inHull(B); B.wallOffEmpty();
+    const bulk = x0 + Math.floor(len * 0.3); for (const [x, y] of low) if (x === bulk) B.edge(x, y, "w", y === cy ? DOOR("wood", "closed") : WALL);
+    const bulk2 = x0 + Math.floor(len * 0.68); for (const [x, y] of low) if (x === bulk2) B.edge(x, y, "w", y === cy ? DOOR("wood", "open") : WALL);
+    B.reserve(bulk, cy); B.reserve(bulk - 1, cy); B.reserve(bulk2, cy); B.reserve(bulk2 - 1, cy);
+    const aft = (x, y) => isLow(x, y) && x < bulk, midS = (x, y) => isLow(x, y) && x >= bulk && x < bulk2, fore = (x, y) => isLow(x, y) && x >= bulk2;
+    B.scatter("bed", 4, aft); B.scatter("chest", 2, aft); B.scatter("table", 2, midS); B.scatter("bench", 3, midS); B.scatter("barrel", 2, midS); B.scatter("lantern", 2, midS);
+    for (let i = Math.floor(len * 0.36); i < Math.floor(len * 0.64); i += 3) { const x = x0 + i, hw = half(i, 0); if (B.put("cannon", x, cy - hw, 0)) B.edge(x, cy - hw, "n", { type: "window" }); if (B.put("cannon", x, cy + hw - 1, 180)) B.edge(x, cy + hw + 1, "n", { type: "window" }); }
+    B.scatter("counter", 1, fore); B.scatter("barrel", 3, fore); B.scatter("crate", 2, fore); B.scatter("monster_spawn", 1, midS, { label: g.pick(["Crew", "Stowaway", "Bosun"]) });
+    // hold: cargo, bilge water, the brig
+    const C = builder(g, names[2], -20, w, h), bot = hull(C, 1, "wood_planks"), isHold = inHull(C); C.wallOffEmpty();
+    for (const [x, y] of bot) if (g.chance(0.08)) C.set(x, y, "water");
+    const brig = { x0: x0 + len - 9, x1: x0 + len - 7, y0: cy - 1, y1: cy + 1 }; C.rectWalls(brig.x0, brig.y0, brig.x1, brig.y1); C.edge(brig.x0, cy, "w", DOOR("portcullis", "closed")); C.reserve(brig.x0 - 1, cy);
+    C.put("monster_spawn", brig.x0 + 1, cy, 0, { label: "Prisoner" });
+    const cargo = (x, y) => C.terrain(x, y) === "wood_planks" && !(x >= brig.x0 - 1 && x <= brig.x1 && y >= brig.y0 && y <= brig.y1);
+    // decks are joined by stairs aft, a hatch amidships and a trapdoor forward
+    const midShip = (b, x, y) => Math.abs(x - (x0 + len / 2)) < 4 && Math.abs(y - cy) <= 1, aftShip = (b, x, y) => x > cab.x1 + 2 && x < x0 + len * 0.36 && Math.abs(y - cy) <= 2, foreShip = (b, x, y) => x > x0 + len * 0.66 && x < x0 + len - 5 && Math.abs(y - cy) <= 1;
+    connect(g, A, B, "stairs_down", "stairs_up", aftShip); connect(g, A, B, "hatch", "ladder", midShip);
+    connect(g, B, C, "stairs_down", "stairs_up", foreShip) || connect(g, B, C, "stairs_down", "stairs_up"); connect(g, B, C, "trapdoor", "ladder", midShip) || connect(g, B, C, "trapdoor", "ladder");
+    C.scatter("crate", g.int(7, 10), cargo); C.scatter("barrel", g.int(6, 9), cargo); C.scatter("chest", 2, cargo, { locked: true }); C.scatter("lantern", 2, cargo); C.scatter("treasure", 1, cargo); C.scatter("note_pin", 1, cargo, { label: g.pick(["Rats", "Leak", "Contraband"]) });
+    void isHold;
+    return [A, B, C];
+  }
+
+  const ALGOS = { bsp_rooms: algoBsp, cellular_caves: algoCaves, roads_and_lots: algoRoads, districts_grid: algoCity, noise_clearings: algoForest, hull_template: algoShip, wilds: algoWilds, tower: algoTower, arena: algoArena };
+  /** Build levels for a setting from a seed. Returns { seed, levels } with deterministic ids, or null. */
+  function build(settingId, seed, opts) {
+    const setting = getSetting(settingId), algo = ALGOS[setting.generator && setting.generator.algo];
+    if (!algo) return null;
+    seed = String(seed == null || seed === "" ? "gridwalk" : seed);
+    const g = stream(setting.settingId + "|" + seed + "|" + ((opts && opts.levels) || 1));
+    const bs = algo(g, setting, setting.generator.params || {}, opts || {});
+    applyOptions(g, setting, bs, opts || {});
+    if (opts && opts.allConnectors && bs.length > 1) ensureAllConnectors(g, bs);
+    return { g, seed, bs };
+  }
+  function run(settingId, seed, opts) {
+    const made = build(settingId, seed, opts);
+    if (!made) return null;
+    const map = canonical({ id: "tmp", name: "tmp", settingId: getSetting(settingId).settingId, seed: made.seed, levels: made.bs.map((b) => b.L) });
+    return { seed: made.seed, levels: map.levels };
+  }
+  /** A whole new map from a generator. */
+  function newMap(settingId, seed, opts, name) {
+    const made = build(settingId, seed, opts), setting = getSetting(settingId);
+    return canonical({ id: made.g.id("map"), name: name || setting.name + " " + made.seed, settingId: setting.settingId, seed: made.seed, levels: made.bs.map((b) => b.L) });
+  }
+  const SAMPLES = [
+    { id: "dungeon", name: "The Sunken Keep", blurb: "Dungeon, 3 levels", settingId: "dungeon", seed: "sunken-keep", opts: { levels: 3, allConnectors: true } },
+    { id: "ship", name: "The Gilded Gull", blurb: "Ship, 3 decks", settingId: "ship", seed: "gilded-gull", opts: { levels: 3, allConnectors: true } },
+    { id: "village", name: "Millbrook Market", blurb: "Merchant village, 3 levels", settingId: "village", seed: "millbrook", opts: { levels: 3, allConnectors: true } },
+    { id: "forest", name: "Thornwood Hollow", blurb: "Deep forest with caves below", settingId: "forest", seed: "thornwood", opts: { levels: 2 } },
+    { id: "tower", name: "The Leaning Spire", blurb: "Wizard's tower, 4 floors", settingId: "tower", seed: "leaning-spire", opts: { levels: 4 } },
+    { id: "castle", name: "Greywatch Keep", blurb: "Castle keep, 2 floors", settingId: "castle", seed: "greywatch", opts: { levels: 2 } },
+    { id: "crypt", name: "The Hollow Tombs", blurb: "Crypt and catacombs, 2 levels", settingId: "crypt", seed: "hollow-tombs", opts: { levels: 2 } },
+    { id: "swamp", name: "Blackmire", blurb: "Swamp with boardwalks", settingId: "swamp", seed: "blackmire", opts: { levels: 1 } },
+    { id: "desert", name: "The Sunken Oasis", blurb: "Desert with ruins", settingId: "desert", seed: "sunken-oasis", opts: { levels: 1 } },
+    { id: "tundra", name: "Frostfang Reach", blurb: "Frozen tundra", settingId: "tundra", seed: "frostfang", opts: { levels: 1 } },
+    { id: "coast", name: "Saltwind Cove", blurb: "Coast with a pier", settingId: "coast", seed: "saltwind", opts: { levels: 1 } },
+    { id: "road", name: "Ambush on the King's Road", blurb: "Forest road ambush", settingId: "road", seed: "kings-road", opts: { levels: 1 } },
+    { id: "arena", name: "The Red Sands", blurb: "Arena with undercroft", settingId: "arena", seed: "red-sands", opts: { levels: 2 } },
+    { id: "volcanic", name: "Emberfall Caldera", blurb: "Volcanic waste", settingId: "volcanic", seed: "emberfall", opts: { levels: 1 } },
+    { id: "graveyard", name: "St. Orrin's Rest", blurb: "Graveyard at night", settingId: "graveyard", seed: "st-orrin", opts: { levels: 1 } },
+  ];
+  function sample(id) { const s = SAMPLES.find((q) => q.id === id) || SAMPLES[0]; return newMap(s.settingId, s.seed, s.opts, s.name); }
+  /** How many levels a setting's generator can make. */
+  const levelChoices = (settingId) => ({ bsp_rooms: [1, 2, 3], cellular_caves: [1, 2, 3], roads_and_lots: [1, 2, 3], districts_grid: [1, 2, 3], noise_clearings: [1, 2], hull_template: [3], wilds: [1, 2], tower: [1, 2, 3, 4, 5], arena: [1, 2] }[getSetting(settingId).generator.algo] || [1]);
+  /** The level count a setting's generator makes when nobody asks for one. */
+  const defaultLevels = (settingId) => ({ hull_template: 3, tower: 3 }[getSetting(settingId).generator.algo] || 1);
+
+  return { run, newMap, sample, SAMPLES, wallOffEmpty, levelChoices, defaultLevels, hashStr };
+})();

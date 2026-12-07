@@ -1,0 +1,121 @@
+import { describe, expect, it } from "vitest";
+import { readFileSync, readdirSync } from "node:fs";
+import { CATALOG, CATALOG_BY_ID, COUNTERPART, Generators, Library, SCHEMA_VERSION, SETTINGS, TERRAINS, TERRAIN_BY_ID, buildNav, canStand, createHistory, getCell, getEdge, getSetting, locateObject, makeCell, makeEdge, makeMap, migrate, roundTripOk, serialize, type GridMap } from "../src/core";
+import { buildLevel } from "../src/render3d/buildLevel";
+
+const json = (m: GridMap) => JSON.stringify(serialize(m));
+
+describe("schema", () => {
+  it("is at version 2", () => expect(SCHEMA_VERSION).toBe(2));
+  it("round trips a new map", () => expect(roundTripOk(makeMap({ name: "T", settingId: "dungeon", width: 12, height: 9 }))).toBe(true));
+  it("save, load, save gives identical text for every sample", () => {
+    for (const s of Generators.SAMPLES) { const a = json(Generators.sample(s.id)); expect(json(migrate(JSON.parse(a)))).toBe(a); }
+  });
+  it("migrates an unversioned and a v1 save up to the current version", () => {
+    const v2 = serialize(Generators.newMap("dungeon", "mig", { levels: 1 })) as unknown as Record<string, unknown> & { levels: Record<string, unknown>[] };
+    const v1 = JSON.parse(JSON.stringify(v2)); v1.schemaVersion = 1; delete v1.seed; for (const l of v1.levels) delete l.lighting.openSky;
+    const warnings: string[] = [], up = migrate(v1, warnings);
+    expect(up.schemaVersion).toBe(SCHEMA_VERSION); expect(up).toHaveProperty("seed"); expect(up.levels[0].lighting).toHaveProperty("openSky");
+    const v0 = JSON.parse(JSON.stringify(v1)); delete v0.schemaVersion;
+    expect(migrate(v0).schemaVersion).toBe(SCHEMA_VERSION);
+  });
+  it("reads the sample files shipped in public/maps", () => {
+    const dir = new URL("../public/maps/", import.meta.url), files = readdirSync(dir).filter((f) => f.endsWith(".json"));
+    expect(files.length).toBe(Generators.SAMPLES.length);
+    for (const f of files) { const m = migrate(JSON.parse(readFileSync(new URL(f, dir), "utf8"))); expect(m.levels.length).toBeGreaterThan(0); expect(roundTripOk(m)).toBe(true); }
+  });
+});
+
+describe("generators", () => {
+  it("same seed and setting always give the same map, for all settings", () => {
+    expect(SETTINGS.length).toBe(33);
+    for (const s of SETTINGS) {
+      const n = Generators.levelChoices(s.settingId).at(-1) ?? 1;
+      expect(json(Generators.newMap(s.settingId, "seed-1", { levels: n }))).toBe(json(Generators.newMap(s.settingId, "seed-1", { levels: n })));
+      expect(json(Generators.newMap(s.settingId, "seed-1", { levels: n }))).not.toBe(json(Generators.newMap(s.settingId, "seed-2", { levels: n })));
+    }
+  });
+  it("every setting generates at three sizes with one player start and every object on the floor", () => {
+    for (const s of SETTINGS) for (const size of [20, 30, 44]) {
+      const m = Generators.newMap(s.settingId, "sz", { levels: Generators.defaultLevels(s.settingId), width: size, height: size });
+      expect(m.levels.reduce((n, L) => n + L.objects.filter((o) => o.typeId === "player_start").length, 0), s.settingId + " " + size).toBe(1);
+      for (const L of m.levels) for (const o of L.objects) { expect(CATALOG_BY_ID[o.typeId], o.typeId).toBeTruthy(); if (o.typeId !== "gangplank") expect(L.cells[o.y]?.[o.x], s.settingId + " " + o.typeId + " on floor").toBeTruthy(); }
+    }
+  });
+  it("density and hazard options are deterministic, and the defaults change nothing", () => {
+    const plain = json(Generators.newMap("forest", "opt", { levels: 1 }));
+    expect(json(Generators.newMap("forest", "opt", { levels: 1, density: "normal", hazards: "normal" }))).toBe(plain);
+    const busy = Generators.newMap("forest", "opt", { levels: 1, density: "busy" }), sparse = Generators.newMap("forest", "opt", { levels: 1, density: "sparse", hazards: "none" });
+    expect(json(busy)).toBe(json(Generators.newMap("forest", "opt", { levels: 1, density: "busy" })));
+    expect(busy.levels[0].objects.length).toBeGreaterThan(sparse.levels[0].objects.length);
+    expect(sparse.levels[0].objects.some((o) => CATALOG_BY_ID[o.typeId].category === "hazard")).toBe(false);
+  });
+  it("samples link every connector both ways; the first three cover every connector type", () => {
+    const seen = new Set<string>(), all = CATALOG.filter((c) => c.connector).map((c) => c.typeId);
+    for (const s of Generators.SAMPLES) {
+      const m = Generators.sample(s.id);
+      for (const L of m.levels) for (const o of L.objects) {
+        if (!COUNTERPART[o.typeId]) continue;
+        if (s.opts.allConnectors) seen.add(o.typeId);
+        const other = o.props.linkedObjectId ? locateObject(m, o.props.linkedObjectId) : null;
+        expect(other, s.id + " " + o.typeId + " is linked").not.toBeNull();
+        expect(other!.object.props.linkedObjectId).toBe(o.id);
+      }
+    }
+    for (const t of all) expect(seen.has(t), t + " appears in a sample").toBe(true);
+  });
+});
+
+describe("content", () => {
+  it("has the expected vocabulary", () => { expect(TERRAINS.length).toBe(25); expect(CATALOG.length).toBe(148); expect(Library.PREFABS.length).toBe(48); });
+  it("every setting names known floors and objects", () => {
+    for (const s of SETTINGS) { for (const t of [s.defaultTerrain, ...s.floorPalette]) expect(TERRAIN_BY_ID[t], s.settingId + " " + t).toBeTruthy(); for (const o of s.objectPalette) expect(CATALOG_BY_ID[o], s.settingId + " " + o).toBeTruthy(); }
+  });
+  it("every prebuilt builds cleanly, and four quarter turns bring it back", () => {
+    expect(Library.validate()).toEqual([]);
+    for (const d of Library.PREFABS) {
+      const a = Library.get(d.id, 0, "grass")!, b = Library.get(d.id, 1, "grass")!, c = Library.get(d.id, 4, "grass")!;
+      expect([b.w, b.h]).toEqual([a.h, a.w]); expect(c).toBe(a);
+      expect(b.cells.flat().filter(Boolean).length).toBe(a.cells.flat().filter(Boolean).length); expect(b.objects.length).toBe(a.objects.length); expect(b.edges.length).toBe(a.edges.length);
+      const L = Library.toLevel(b); for (const o of L.objects) expect(L.cells[o.y]?.[o.x], d.id + " turned: " + o.typeId).toBeTruthy();
+    }
+  });
+});
+
+describe("history", () => {
+  it("undo and redo restore the exact map", () => {
+    const m = Generators.newMap("dungeon", "hist", { levels: 1 }), h = createHistory(), L = m.levels[0], before = json(m);
+    h.begin("stroke");
+    for (let x = 0; x < 4; x++) { const c = getCell(L, x, 0); h.exec(m, { t: "cell", L: L.id, x, y: 0, a: c, b: makeCell("water") }); }
+    h.commit();
+    const e = getEdge(L, 3, 3, "n"); h.exec(m, { t: "edge", L: L.id, x: 3, y: 3, side: "n", a: e, b: makeEdge(3, 3, "n", "door", "closed", "iron") });
+    const after = json(m);
+    expect(after).not.toBe(before); expect(h.sizes().undo).toBe(2);
+    h.undo(m); h.undo(m); expect(json(m)).toBe(before);
+    h.redo(m); h.redo(m); expect(json(m)).toBe(after);
+  });
+});
+
+describe("navigation and 3D build", () => {
+  const m = Generators.sample("dungeon");
+  it("lets the player stand at the start and never inside empty space", () => {
+    const L = m.levels.find((l) => l.objects.some((o) => o.typeId === "player_start"))!, s = L.objects.find((o) => o.typeId === "player_start")!, nav = buildNav(L);
+    expect(canStand(nav, s.x + 0.5, s.y + 0.5)).toBe(true);
+    for (let y = 0; y < L.height; y++) for (let x = 0; x < L.width; x++) if (!L.cells[y][x]) expect(canStand(nav, x + 0.5, y + 0.5)).toBe(false);
+  });
+  it("a closed door blocks and an open door lets you through", () => {
+    const L = m.levels[0], d = L.edges.find((e) => e.type === "door" && e.side === "n" && e.state === "closed" && L.cells[e.y]?.[e.x] && L.cells[e.y - 1]?.[e.x])!;
+    expect(d).toBeTruthy();
+    expect(canStand(buildNav(L), d.x + 0.5, d.y + 0.1)).toBe(false);
+    d.state = "open"; expect(canStand(buildNav(L), d.x + 0.5, d.y + 0.1)).toBe(true); d.state = "closed";
+  });
+  it("builds floors, walls, doors and lights for every level of every sample", () => {
+    for (const s of Generators.SAMPLES) { const map = Generators.sample(s.id); for (const L of map.levels) {
+      const mesh = buildLevel(L, getSetting(map.settingId)), cells = L.cells.flat().filter(Boolean).length;
+      expect(mesh.floors.reduce((n, f) => n + f.positions.length / 18, 0)).toBe(cells);
+      expect(mesh.walls.length).toBeGreaterThan(0);
+      expect(mesh.doors.length).toBe(L.edges.filter((e) => e.type === "door").length);
+      for (const b of [...mesh.walls, ...mesh.doors, ...mesh.props]) expect(Number.isFinite(b.x + b.y + b.z + b.sx + b.sy + b.sz)).toBe(true);
+    } }
+  });
+});
