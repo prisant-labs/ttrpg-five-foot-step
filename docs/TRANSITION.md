@@ -1,5 +1,7 @@
 # Moving Gridwalk to Claude Code and GitHub
 
+> **Historical.** Gridwalk was the working name; the product is now Five Foot Step, in the repo `prisant-labs/ttrpg-five-foot-step`. The setup steps below (unzip, `git init`, `gh repo create gridwalk`) are already done. The rest of this file still describes the project accurately.
+
 Written November 30, 2026. This is the handoff from the Claude chat where Gridwalk was built to a normal repository you work on with Claude Code.
 
 ## The short version

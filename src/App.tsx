@@ -27,7 +27,7 @@ export function App() {
   return (
     <div className="app">
       <header>
-        <strong>Gridwalk</strong>
+        <strong>Five Foot Step</strong>
         <span className="name">{s.map.name} · {setting.name}</span>
         <div className="seg">
           <button className={s.view === "2d" ? "on" : ""} onClick={() => s.setView("2d")}>2D edit</button>

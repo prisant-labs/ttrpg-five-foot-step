@@ -1,6 +1,6 @@
-# Gridwalk map schema, version 2
+# Five Foot Step map schema, version 2
 
-This is the save format for Gridwalk battle maps. It is plain JSON, has no renderer in it, and is the contract between the 2D editor, the first-person view, the 3D view and any future engine (three.js, Unreal, a VTT export).
+This is the save format for Five Foot Step battle maps. It is plain JSON, has no renderer in it, and is the contract between the 2D editor, the first-person view, the 3D view and any future engine (three.js, Unreal, a VTT export).
 
 The TypeScript version of this contract is `src/core/gridwalk-core.d.ts` in the phase 2 repo. The code that enforces it is `canonical()` and `migrate()` in `legacy/01-model.js`.
 

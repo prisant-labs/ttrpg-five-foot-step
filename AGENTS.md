@@ -1,6 +1,6 @@
-# Gridwalk
+# Five Foot Step
 
-This file is the canonical agent instructions for the repo. `CLAUDE.md` only imports it. "Gridwalk" is the working name used in the code; the repo is `ttrpg-five-foot-step`, and the final product name is not decided yet.
+This file is the canonical agent instructions for the repo. `CLAUDE.md` only imports it. The product is Five Foot Step (repo `ttrpg-five-foot-step`). It was built under the working name Gridwalk, and some internal names keep it on purpose: the `gridwalk.*` localStorage keys (renaming them would orphan saved maps), the default generator seed `"gridwalk"` (renaming it would change every default map), the `window.Gridwalk` and `window.__gridwalk3d` test hooks, and the file names `gridwalk-core.js` and `dist-legacy/gridwalk.html`. Use Five Foot Step in anything a person reads.
 
 Battle map editor with a first-person walkthrough, for a tabletop game master. The owner is a D&D DM, not a full-time engineer: explain trade-offs plainly and keep changes small and verifiable.
 
@@ -77,4 +77,4 @@ The table in `docs/ROADMAP.md` ("Adding content") lists exactly which tables to 
 - **Work on a branch and open a pull request.** This repo is not on the solo-repo merge list, so merges need the owner's yes.
 - **Record user-visible changes** under `## [Unreleased]` in `CHANGELOG.md`.
 - **The GitHub Pages site is prepared but not enabled.** `npm run build:site` assembles `_site/`, and `.github/workflows/pages.yml` publishes it only when started by hand. A Pages site is public even though the repo is private, so do not enable Pages, change repo visibility or add a push trigger without the owner's yes. The layout is in the README under "Website".
-- **Open launch gates** (decide before any public site): the product name, the license, and about 20 monster names in `legacy/01-model.js` and `legacy/06-generators.js` that are distinctive to one published game and conflict with rule 1 above.
+- **Open launch gates** (decide before any public site): the license, and about 20 monster names in `legacy/01-model.js` and `legacy/06-generators.js` that are distinctive to one published game and conflict with rule 1 above.

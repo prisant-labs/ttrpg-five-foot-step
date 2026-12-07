@@ -1,8 +1,8 @@
-# Gridwalk
+# Five Foot Step
 
 A battle map editor with a first-person walkthrough, for tabletop game masters. You draw a map on a grid in any of 33 settings, drop in prebuilt rooms, or generate a layout from a seed. Then you walk through it at eye level.
 
-> **Status: private, pre-release.** "Gridwalk" is the working name; the repo is `ttrpg-five-foot-step`, and the final name is not decided. Nothing has been play-tested at a real table yet. The website is prepared but not published (see [Website](#website)).
+> **Status: private, pre-release.** The project was built under the working name Gridwalk, which survives in internal file names and storage keys. Nothing has been play-tested at a real table yet. The website is prepared but not published (see [Website](#website)).
 
 All art is generated in code. The editor makes no network requests and needs no install: it is one HTML file.
 
@@ -55,7 +55,7 @@ To preview the site locally, serve `_site/` with any static server. For example,
 
 The workflow [.github/workflows/pages.yml](.github/workflows/pages.yml) runs the unit tests, runs `npm run build:site` and deploys `_site/` to GitHub Pages. It runs only when started by hand from the Actions tab, and GitHub Pages is not turned on for this repo yet.
 
-A GitHub Pages site is public even when the repo is private. Before publishing, settle the open launch gates listed in [AGENTS.md](AGENTS.md): the product name, the license, and about 20 creature names in the generators that are distinctive to one published game.
+A GitHub Pages site is public even when the repo is private. Before publishing, settle the open launch gates listed in [AGENTS.md](AGENTS.md): the license and about 20 creature names in the generators that are distinctive to one published game.
 
 To publish:
 

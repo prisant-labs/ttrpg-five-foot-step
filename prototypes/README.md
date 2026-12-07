@@ -10,7 +10,7 @@ Open the file in a browser. No server needed.
 
 ## spike3d/
 
-A three.js viewer for Gridwalk save files: orbit overview, cutaway of the chosen level, levels laid side by side, and a walk mode with hinged doors and travel between levels on stairs and ladders. It proved that the save format drives real 3D without changes. The phase 2 React Three Fiber view in `src/render3d/` is a port of its approach.
+A three.js viewer for Five Foot Step save files: orbit overview, cutaway of the chosen level, levels laid side by side, and a walk mode with hinged doors and travel between levels on stairs and ladders. It proved that the save format drives real 3D without changes. The phase 2 React Three Fiber view in `src/render3d/` is a port of its approach.
 
 Differences from the editor's first-person view:
 

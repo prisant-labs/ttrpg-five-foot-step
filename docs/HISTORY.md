@@ -1,4 +1,6 @@
-# How Gridwalk got here
+# How Five Foot Step got here
+
+> The project was built under the working name Gridwalk, which this history uses throughout. The final name is Five Foot Step.
 
 A record of what was built in the original Claude chat (late November 2026) and the reasoning behind choices that are not obvious from the code.
 

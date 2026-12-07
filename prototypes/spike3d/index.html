@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Gridwalk 3D Spike</title>
+<title>Five Foot Step 3D Spike</title>
 <style>
 :root {
   /* Layout: the 3D view fills the page; a thin strip of controls floats over it. */
@@ -39,7 +39,7 @@ button, select { font: inherit; color: inherit; }
 <body>
 <canvas id="gl" aria-label="3D view of the map"></canvas>
 <div id="bar">
-  <h1>Gridwalk 3D</h1>
+  <h1>Five Foot Step 3D</h1>
   <div class="seg" role="group" aria-label="View"><button id="bOver" class="on" type="button">Overview</button><button id="bWalk" type="button">Walk</button></div>
   <select id="selMap" aria-label="Map"><option value="sunken-keep">The Sunken Keep</option><option value="gilded-gull">The Gilded Gull</option><option value="millbrook-market">Millbrook Market</option><option value="thornwood-hollow">Thornwood Hollow (forest)</option><option value="leaning-spire">The Leaning Spire (tower)</option><option value="greywatch-keep">Greywatch Keep (castle)</option><option value="st-orrins-rest">St. Orrin's Rest (graveyard)</option></select>
   <div class="seg" id="levels" role="group" aria-label="Level"></div>
@@ -59,7 +59,7 @@ button, select { font: inherit; color: inherit; }
 (() => {
 "use strict";
 /* ======================================================================
-   Gridwalk 3D spike. Reads the editor's map JSON (schema v2) unchanged and
+   Five Foot Step 3D spike. Reads the editor's map JSON (schema v2) unchanged and
    builds real geometry from it: a floor quad per cell, a thin wall box per
    edge, hinged doors, props from primitives, levels stacked at their true
    elevation. The point is to prove the data model before the phase 2 port.
@@ -239,7 +239,7 @@ function loadMap(map) {
   state.level = Math.max(0, map.levels.findIndex((L) => L.objects.some((o) => o.typeId === "player_start")));
   const L = map.levels[state.level]; state.target.set(L.width / 2, 0, L.height / 2); state.dist = Math.max(L.width, L.height) * 1.15;
   $("levels").replaceChildren(...map.levels.map((lv, i) => { const b = document.createElement("button"); b.type = "button"; b.textContent = lv.name; b.onclick = () => { state.level = i; if (state.mode === "walk") spawn(); layout(); }; return b; }));
-  $("card").hidden = true; document.title = map.name + " · Gridwalk 3D";
+  $("card").hidden = true; document.title = map.name + " · Five Foot Step 3D";
   setMode("over");
 }
 
@@ -402,11 +402,11 @@ document.addEventListener("click", (ev) => { const b = ev.target.closest && ev.t
 
 /* ---------------- loading ---------------- */
 function accept(data, source) {
-  if (!data || !Array.isArray(data.levels) || !data.levels.length || !Array.isArray(data.levels[0].cells)) { need("That file is not a Gridwalk map", "Expected the JSON the editor saves: an object with a levels array. " + (source || "")); return; }
+  if (!data || !Array.isArray(data.levels) || !data.levels.length || !Array.isArray(data.levels[0].cells)) { need("That file is not a Five Foot Step map", "Expected the JSON the editor saves: an object with a levels array. " + (source || "")); return; }
   try { loadMap(data); } catch (e) { need("Could not build that map", e.message); }
 }
 function need(title, text) { $("card").hidden = false; $("cardTitle").textContent = title; $("cardText").textContent = text; }
-function loadSample(id) { fetch("maps/" + id + ".json").then((r) => { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); }).then((d) => accept(d)).catch(() => need("Load a map", "The built-in samples could not be fetched here. Save a map from the Gridwalk editor and load the JSON file.")); }
+function loadSample(id) { fetch("maps/" + id + ".json").then((r) => { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); }).then((d) => accept(d)).catch(() => need("Load a map", "The built-in samples could not be fetched here. Save a map from the Five Foot Step editor and load the JSON file.")); }
 $("selMap").onchange = (ev) => { loadSample(ev.target.value); ev.target.blur(); };
 $("bLoad").onclick = $("cardBtn").onclick = () => { $("file").value = ""; $("file").click(); };
 $("file").onchange = () => { const f = $("file").files[0]; if (!f) return; f.text().then((t) => { let d = null; try { d = JSON.parse(t); } catch (e) { d = null; } accept(d, f.name); }); };
