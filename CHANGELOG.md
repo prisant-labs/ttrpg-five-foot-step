@@ -6,7 +6,7 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ### Added
 
-- A **3D** button in the editor's top bar. On the website it opens the current map and level in the 3D Spike in a new tab.
+- A **3D** button in the editor's top bar. On the website it shows the current map and level in the 3D Spike inside the editor, with Refresh, Open in new tab ↗ and Back to 2D buttons. Esc goes back to 2D.
 - The handoff from the claude.ai build chat (29 November to 3 December 2026): the phase 1 single-file editor, the phase 2 Vite and React foundation, the Style Lab and 3D Spike prototypes, 15 sample maps, unit tests, browser tests and docs.
 - Repo scaffolding: `AGENTS.md` with `CLAUDE.md` importing it, `.gitattributes`, `.editorconfig`, this changelog, and issue and pull request templates.
 - The GitHub Pages site, live at https://projects.prisantlabs.com/ttrpg-five-foot-step/.

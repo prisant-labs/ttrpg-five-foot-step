@@ -88,7 +88,7 @@ AGENTS.md          Instructions for coding agents (CLAUDE.md imports it)
 
 **Phase 1 editor:** V select, B brush, M room, W wall, D door, O object, P prebuilt, R rotate, Tab first person, and ? for the full list. In first person, use WASD to move, the mouse to look, and E for doors and stairs.
 
-**3D view:** on the website, the editor's **3D** button opens the current map and level in the 3D Spike in a new tab: an orbit overview, a cutaway, all levels stacked or side by side, and a walk mode. The Spike has models for 43 of the 148 object types; the rest show as plain blocks. Press 3D again after editing to refresh it. The button needs the website, because the editor hands the map over through the site's browser storage; from a local `gridwalk.html` file, save the map and load it in the Spike instead.
+**3D view:** on the website, the editor's **3D** button shows the current map and level in the 3D Spike, inside the editor where the 2D map was: an orbit overview, a cutaway, all levels stacked or side by side, and a walk mode. A bar at the bottom right has **Refresh** (pick up edits made since), **Open in new tab ↗** (the same view in its own browser tab) and **Back to 2D**; Esc also goes back. The Spike has models for 43 of the 148 object types; the rest show as plain blocks. The button needs the website, because the editor hands the map over through the site's browser storage; from a local `gridwalk.html` file, save the map and load it in the Spike instead.
 
 **Phase 2 app:** dragging paints with the chosen tool. Shift+drag or right-drag pans, and the wheel zooms. Ctrl+Z undoes and Ctrl+Shift+Z redoes. In the 3D walk, click to capture the mouse, then use WASD to move, Shift to run and E for doors.
 
