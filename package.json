@@ -13,7 +13,8 @@
     "build-legacy": "sh scripts/build-legacy.sh",
     "e2e": "npm run build-legacy && node e2e/editor-regression.cjs && node e2e/editor-painted-doors.cjs && node e2e/editor-prebuilts-firstperson.cjs && node e2e/editor-contact-sheets.cjs",
     "e2e:app": "npm run build && node e2e/app-smoke.cjs",
-    "check": "npm run typecheck && npm test && npm run build && npm run build-legacy"
+    "check": "npm run typecheck && npm test && npm run build && npm run build-legacy",
+    "build:site": "npm run build && npm run build-legacy && node scripts/build-site.mjs"
   },
   "dependencies": {
     "@react-three/fiber": "^9.8.2",

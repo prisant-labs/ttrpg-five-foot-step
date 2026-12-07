@@ -1,7 +1,18 @@
-# Publishes the phase 2 app at the site root, the phase 1 editor at /editor/
-# and the prototypes under /prototypes/. Started by hand from the Actions tab.
-# First turn on Pages: Settings, Pages, Source: GitHub Actions.
-# Not yet run on GitHub: see docs/TRANSITION.md.
+# Publishes the GitHub Pages site assembled by `npm run build:site`:
+#   /                        phase 1 editor
+#   /next/                   phase 2 app
+#   /prototypes/style-lab/   Style Lab
+#   /prototypes/spike3d/     3D Spike
+#
+# PREPARED, NOT ENABLED. A Pages site is public even when the repo is private.
+# To go live:
+#   1. Settle the launch gates in AGENTS.md ("Open launch gates").
+#   2. Settings > Pages > Source: GitHub Actions.
+#   3. Run this workflow from the Actions tab ("Run workflow").
+#   4. Optional: to publish on every merge, add under `on:`
+#        push:
+#          branches: [main]
+#      Do not add it before step 2, or every merge to main will fail this job.
 name: Publish site
 
 on:
@@ -26,17 +37,8 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
       - run: npm ci
-      - run: npm run build
-      - run: npm run build-legacy
-      - name: Assemble the site
-        run: |
-          mkdir -p _site/editor _site/prototypes
-          cp -r dist/. _site/
-          cp dist-legacy/gridwalk.html _site/editor/index.html
-          cp -r prototypes/style-lab _site/prototypes/style-lab
-          mkdir -p _site/prototypes/spike3d
-          cp prototypes/spike3d/index.html _site/prototypes/spike3d/
-          cp -r prototypes/spike3d/maps _site/prototypes/spike3d/maps
+      - run: npm test
+      - run: npm run build:site
       - uses: actions/configure-pages@v6
       - uses: actions/upload-pages-artifact@v5
         with:
