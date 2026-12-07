@@ -196,8 +196,8 @@ const SETTING_GROUPS = ["Underground", "Buildings", "Settlements", "Wilderness",
     defaultTerrain: "moss", firstLevelName: "Grotto", floorPalette: ["moss", "cave", "mud", "water", "shallows", "gravel"],
     wallPalette: { wall: "#1d2a22", door: "#7a5a34" }, canvas: { outside: "#08100c", empty: "#122019", grid: "rgba(6,20,12,.32)" }, parchment: { paper: "#dfe3c8", ink: "#27332a" },
     objectPalette: ["mushrooms", "crystal", "stalagmite", "reeds", "lily_pads", "web", "bones", "rope", "player_start"],
-    lighting: { ambient: 0.32, fogColor: "#0c1a14", fogDensity: 0.11 },
-    textures3d: { wall: { gen: "overgrown_stone", colors: ["#5f6f5c", "#2f4a34"] }, floor: { gen: "rough", colors: ["#4e6a44", "#2f4a30"] }, ceiling: { gen: "rough", colors: ["#26342a", "#141d17"] } },
+    lighting: { ambient: 0.26, fogColor: "#08191c", fogDensity: 0.1, tint: [0.82, 1, 1.08] }, // dark and cool, so the glowing fungus stands out
+    textures3d: { wall: { gen: "fungal", colors: ["#4c5a50", "#212a26"] }, floor: { gen: "rough", colors: ["#4e6a44", "#2f4a30"] }, ceiling: { gen: "spores", colors: ["#262e2a", "#121815"] } },
     generator: { algo: "cellular_caves", params: { fill: 0.42, steps: 4, halls: 0, floors: ["moss", "cave", "mud"], chasm: false, decor: "grotto", names: ["Grotto", "Spore caves", "The mycelium"] } } });
   add("mine", "Mine", "Tunnels, rail tracks, ore and props.", "Underground", "dwarven", {
     defaultTerrain: "cave", firstLevelName: "Upper workings", floorPalette: ["cave", "gravel", "rubble", "dirt", "wood_planks", "water"],

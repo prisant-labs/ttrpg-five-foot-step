@@ -14,6 +14,7 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ### Changed
 
+- Fungal grotto looks distinct in first person: a dark, cool teal atmosphere, glowing shelf fungus on the walls and glowing spores on the ceiling. Wall and ceiling textures can now carry a glow layer that stays bright in the dark; textures without one render exactly as before.
 - Dwarven landscape looks distinct in first person: warmer and brighter lamplit light, carved walls with a rune band and bronze inlay, and a ribbed vaulted ceiling. Before, it looked almost the same as Dungeon. Settings can now carry an optional light `tint`; settings without one render exactly as before.
 - The top bar no longer squeezes its button groups until they overlap. The level tabs give way first and scroll, and the "battle map editor" subtitle hides below 1600 px.
 - The setting picker uses a landscape layout on desktop: the settings fill the left and the map options stay in view on the right. On narrow or portrait windows it falls back to one column.
