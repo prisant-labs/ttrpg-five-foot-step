@@ -23,13 +23,21 @@ const Raycaster = (() => {
   function prng(seed) { let s = (seed | 0) || 1; return () => { s ^= s << 13; s ^= s >>> 17; s ^= s << 5; return ((s >>> 0) % 1000003) / 1000003; }; }
 
   /* ---------------- procedural textures ---------------- */
-  function texFrom(draw, amt, seed) {
+  function texFrom(draw, amt, seed, glow) {
     const c0 = document.createElement("canvas"); c0.width = c0.height = T;
     const c = c0.getContext("2d", { willReadFrequently: true });
     draw(c);
     const d = c.getImageData(0, 0, T, T), p = d.data, r = prng(seed || 5);
     if (amt) for (let i = 0; i < p.length; i += 4) { if (!p[i + 3]) continue; const n = (r() - 0.5) * amt; p[i] += n; p[i + 1] += n; p[i + 2] += n; }
-    return new Uint32Array(d.data.buffer.slice(0));
+    if (glow) { // glowing texels: painted on their own layer, stored with alpha 200
+      const g0 = document.createElement("canvas"); g0.width = g0.height = T;
+      const gc = g0.getContext("2d", { willReadFrequently: true }); glow(gc);
+      const q = gc.getImageData(0, 0, T, T).data;
+      for (let i = 0; i < p.length; i += 4) if (q[i + 3] >= 128 && p[i + 3] >= 128) { p[i] = q[i]; p[i + 1] = q[i + 1]; p[i + 2] = q[i + 2]; p[i + 3] = 200; }
+    }
+    const out = new Uint32Array(d.data.buffer.slice(0));
+    if (glow) out.glow = true;
+    return out;
   }
   const GEN = {
     blocks(c, a, b, r, o) {
@@ -66,6 +74,14 @@ const Raycaster = (() => {
       c.fillStyle = b; c.fillRect(0, 0, T, 7); c.fillRect(0, 0, 7, T);
       c.fillStyle = "rgba(255,255,255,.1)"; c.fillRect(0, 7, T, 1); c.fillRect(7, 0, 1, T);
       c.fillStyle = "rgba(0,0,0,.35)"; c.fillRect(0, 6, T, 1); c.fillRect(6, 0, 1, T);
+    },
+    fungal(c, a, b, r) { // damp cave rock with moss runs
+      GEN.strata(c, a, b, r, { n: 7, rough: 1 });
+      for (let i = 0; i < 70; i++) { c.fillStyle = "rgba(60,110,70," + (0.18 + r() * 0.35) + ")"; c.fillRect(r() * T, T - r() * r() * T, 2 + r() * 6, 2 + r() * 4); }
+    },
+    spores(c, a, b, r) { // low cave roof, dark and damp
+      GEN.noise(c, a, b, r, { n: 130, s: 6 });
+      for (let i = 0; i < 30; i++) { c.fillStyle = "rgba(50,90,60," + (0.15 + r() * 0.3) + ")"; c.fillRect(r() * T, r() * T, 2 + r() * 5, 2 + r() * 5); }
     },
     planks(c, a, b, r, o) {
       const n = o.n || 4, pw = T / n;
@@ -110,12 +126,29 @@ const Raycaster = (() => {
     stone_block: ["blocks", { rows: 4, cols: 2 }], brick: ["blocks", { rows: 8, cols: 4 }], carved_stone: ["blocks", { rows: 2, cols: 1, band: 1 }], overgrown_stone: ["blocks", { rows: 4, cols: 2, moss: 1 }],
     timber_frame: ["timber", {}], planks_v: ["planks", {}], planks_h: ["planks", { h: 1 }], beams: ["planks", { h: 1, beams: 1 }], flagstone: ["blocks", { rows: 2, cols: 2, offset: 0 }],
     rough: ["noise", { n: 110, s: 6 }], packed_dirt: ["noise", { n: 90, s: 4 }], forest_floor: ["noise", { n: 150, s: 3 }], canopy: ["noise", { n: 170, s: 7 }], cobble: ["cobble", {}], sky: ["noise", {}],
-    thicket: ["trunks", {}], cliff: ["strata", {}], sandstone: ["strata", { n: 5 }], ice_wall: ["blocks", { rows: 3, cols: 2 }], cave_rock: ["strata", { n: 9, rough: 1 }], dwarven_hall: ["hall", {}], vaulted: ["vaulted", {}], marble_wall: ["blocks", { rows: 2, cols: 1, band: 1 }],
+    thicket: ["trunks", {}], cliff: ["strata", {}], sandstone: ["strata", { n: 5 }], ice_wall: ["blocks", { rows: 3, cols: 2 }], cave_rock: ["strata", { n: 9, rough: 1 }], fungal: ["fungal", {}], spores: ["spores", {}], dwarven_hall: ["hall", {}], vaulted: ["vaulted", {}], marble_wall: ["blocks", { rows: 2, cols: 1, band: 1 }],
   };
   const FLOOR_OF = { stone: ["blocks", { rows: 2, cols: 2, offset: 0 }], cobblestone: ["cobble", {}], dirt: ["noise", { n: 90, s: 4 }], grass: ["noise", { n: 170, s: 3 }], wood_planks: ["planks", { h: 1 }], water: ["water", {}], mud: ["noise", { n: 60, s: 8 }], rubble: ["noise", { n: 45, s: 10 }],
     sand: ["noise", { n: 120, s: 3 }], snow: ["noise", { n: 60, s: 5 }], ice: ["water", {}], marble: ["blocks", { rows: 1, cols: 1, offset: 0 }], tile: ["blocks", { rows: 4, cols: 4, offset: 0 }], carpet: ["noise", { n: 200, s: 2 }],
     brick: ["blocks", { rows: 8, cols: 4 }], gravel: ["cobble", {}], moss: ["noise", { n: 170, s: 3 }], swamp: ["water", {}], shallows: ["water", {}], basalt: ["blocks", { rows: 2, cols: 2, offset: 0 }], ash: ["noise", { n: 100, s: 4 }],
     farmland: ["planks", { h: 1, n: 5 }], cave: ["noise", { n: 110, s: 6 }], leaves: ["noise", { n: 190, s: 4 }], straw: ["noise", { n: 200, s: 3 }] };
+  const GLOW = { // glow layers drawn over some wall and ceiling textures
+    fungal(c, r) { // clusters of shelf fungus: a bright cap edge over a softer body
+      for (let k = 0; k < 4; k++) {
+        const x0 = 6 + r() * 50, y0 = 12 + r() * 44, hue = r() < 0.7 ? ["#7ff2cf", "#3fae95"] : ["#c3a2ff", "#7c5fc4"];
+        for (let i = 0; i < 2 + ((r() * 3) | 0); i++) {
+          const x = x0 + (r() - 0.5) * 12, y = y0 + i * 4 + r() * 2, w = 3 + r() * 4;
+          c.fillStyle = hue[1]; c.fillRect(x - w, y, w * 2, 2);
+          c.fillStyle = hue[0]; c.fillRect(x - w + 1, y - 1, w * 2 - 2, 1);
+        }
+      }
+      for (let i = 0; i < 10; i++) { c.fillStyle = r() < 0.75 ? "#8ff7d8" : "#d2b8ff"; c.fillRect(r() * T, r() * T, 1, 1); }
+    },
+    spores(c, r) { // glowing spore specks and a few hanging threads
+      for (let i = 0; i < 22; i++) { c.fillStyle = r() < 0.75 ? "#8ff7d8" : "#c9adff"; const s = r() < 0.2 ? 2 : 1; c.fillRect(r() * T, r() * T, s, s); }
+    },
+  };
+  const glowOf = (spec, seed) => { if (!GLOW[spec]) return null; const r = prng(seed + 101); return (c) => GLOW[spec](c, r); };
   function genTex(spec, colors, seed) {
     const [kind, o] = GEN_OF[spec] || ["noise", {}], r = prng(seed);
     return (c) => GEN[kind](c, colors[0], colors[1], r, o);
@@ -126,16 +159,17 @@ const Raycaster = (() => {
     if (s) return s;
     const t3 = setting.textures3d, wallDraw = genTex(t3.wall.gen, t3.wall.colors, 11), doorC = setting.wallPalette.door, doorD = mixc(doorC, "#000000", 0.45);
     const woodDoor = (c) => { GEN.planks(c, mixc(doorC, "#ffffff", 0.12), doorD, prng(3), { n: 4 }); c.fillStyle = "#2b2d33"; c.fillRect(0, 8, T, 4); c.fillRect(0, 50, T, 4); c.fillRect(0, 0, 2, T); c.fillRect(T - 2, 0, 2, T); c.fillStyle = "#c9a23a"; c.fillRect(50, 30, 5, 6); };
-    const list = [], add = (draw, amt, seed) => list.push(texFrom(draw, amt, seed)) - 1;
+    const list = [], add = (draw, amt, seed, glow) => list.push(texFrom(draw, amt, seed, glow)) - 1;
     s = { list, edge: [], floor: {}, sky: t3.ceiling.gen === "sky" ? t3.ceiling.colors : null };
-    s.edge[E_WALL] = add(wallDraw, 14, 1);
-    s.ceil = add(t3.ceiling.gen === "sky" ? genTex("beams", [mixc(t3.wall.colors[1], "#ffffff", 0.15), t3.wall.colors[1]], 17) : genTex(t3.ceiling.gen, t3.ceiling.colors, 17), 12, 2);
+    const wallGlow = glowOf(t3.wall.gen, 11);
+    s.edge[E_WALL] = add(wallDraw, 14, 1, wallGlow);
+    s.ceil = add(t3.ceiling.gen === "sky" ? genTex("beams", [mixc(t3.wall.colors[1], "#ffffff", 0.15), t3.wall.colors[1]], 17) : genTex(t3.ceiling.gen, t3.ceiling.colors, 17), 12, 2, t3.ceiling.gen === "sky" ? null : glowOf(t3.ceiling.gen, 17));
     s.edge[E_WINDOW] = add((c) => { wallDraw(c); c.fillStyle = "#3a2c1c"; c.fillRect(13, 14, 38, 34); c.clearRect(16, 17, 32, 28); c.fillRect(31, 17, 2, 28); c.fillRect(16, 30, 32, 2); }, 10, 3);
     s.edge[E_WOOD] = add(woodDoor, 10, 4);
     s.edge[E_IRON] = add((c) => { c.fillStyle = "#6f7680"; c.fillRect(0, 0, T, T); c.fillStyle = "#4c525b"; c.fillRect(0, 0, T, 3); c.fillRect(0, 30, T, 3); c.fillRect(0, T - 3, T, 3); c.fillStyle = "#2f3339"; for (let y = 8; y < T; y += 16) for (let x = 6; x < T; x += 13) c.fillRect(x, y, 3, 3); c.fillStyle = "#c9a23a"; c.fillRect(50, 34, 5, 7); }, 12, 5);
     s.edge[E_DOUBLE] = add((c) => { woodDoor(c); c.fillStyle = "#17181c"; c.fillRect(31, 0, 2, T); c.fillStyle = "#c9a23a"; c.fillRect(24, 30, 4, 6); c.fillRect(36, 30, 4, 6); }, 10, 6);
     s.edge[E_PORT] = add((c) => { c.fillStyle = "#3d4148"; for (let x = 4; x < T; x += 12) c.fillRect(x, 0, 4, T); for (let y = 6; y < T; y += 18) c.fillRect(0, y, T, 3); c.fillStyle = "#6d737c"; for (let x = 4; x < T; x += 12) c.fillRect(x, 0, 1, T); }, 8, 7);
-    s.edge[E_SECRET] = add((c) => { wallDraw(c); c.strokeStyle = "rgba(0,0,0,.28)"; c.lineWidth = 1; c.strokeRect(12.5, 6.5, 40, 57); }, 14, 1);
+    s.edge[E_SECRET] = add((c) => { wallDraw(c); c.strokeStyle = "rgba(0,0,0,.28)"; c.lineWidth = 1; c.strokeRect(12.5, 6.5, 40, 57); }, 14, 1, wallGlow);
     s.edge[E_LOCKED] = add((c) => { woodDoor(c); c.fillStyle = "#2b2d33"; c.fillRect(22, 24, 20, 18); c.fillStyle = "#c9a23a"; c.fillRect(27, 28, 10, 10); c.fillStyle = "#17181c"; c.fillRect(31, 31, 2, 5); }, 10, 8);
     for (const t of TERRAINS) {
       const [kind, o] = FLOOR_OF[t.terrainId] || ["noise", {}], r = prng(t.terrainId.length * 7 + 3);
@@ -405,7 +439,8 @@ const Raycaster = (() => {
         if (ti < 0) { pix[row + x] = 0xff000000 | (ab << 16) | (ag << 8) | ar; continue; }
         const t = isFloor ? tex[ti] : ceil, c = t[(((fy - cy) * T) | 0) * T + (((fx - cx) * T) | 0)];
         let m = amb + torch + light[((fy * LR) | 0) * lw + ((fx * LR) | 0)]; if (m > 1.15) m = 1.15;
-        m = m * inv * 256; const mr = (m * tr) | 0, mg = (m * tg) | 0, mb = (m * tb) | 0;
+        m = m * inv * 256; let mr = (m * tr) | 0, mg = (m * tg) | 0, mb = (m * tb) | 0;
+        if (t.glow && c >>> 24 === 200) mr = mg = mb = (inv * 256) | 0;
         let r = (((c & 255) * mr) >> 8) + ar, g = ((((c >> 8) & 255) * mg) >> 8) + ag, b = ((((c >> 16) & 255) * mb) >> 8) + ab;
         if (r > 255) r = 255; if (g > 255) g = 255; if (b > 255) b = 255;
         pix[row + x] = 0xff000000 | (b << 16) | (g << 8) | r;
@@ -430,12 +465,13 @@ const Raycaster = (() => {
         const lx = P.x + rdx * (t - 0.04), ly = P.y + rdy * (t - 0.04);
         let m = amb + 0.75 / (1 + t * t * 0.22) + (lx >= 0 && ly >= 0 && lx < w && ly < h ? light[((ly * LR) | 0) * lw + ((lx * LR) | 0)] : 0);
         if (m > 1.15) m = 1.15; if (hitS[k]) m *= 0.84;
-        const fogK = 1 - Math.exp(-dens * t), ar = fr * fogK, ag = fg * fogK, ab = fb * fogK; m = m * (1 - fogK) * 256; const mr = (m * tr) | 0, mg = (m * tg) | 0, mb = (m * tb) | 0;
+        const fogK = 1 - Math.exp(-dens * t), ar = fr * fogK, ag = fg * fogK, ab = fb * fogK; m = m * (1 - fogK) * 256; const mr = (m * tr) | 0, mg = (m * tg) | 0, mb = (m * tb) | 0, me = ((1 - fogK) * 256) | 0;
         const stepV = T / (bot - top); let v = (y0 - top) * stepV;
         for (let y = y0, idx = y0 * W + x; y <= y1; y++, idx += W, v += stepV) {
           const c = tx[(Math.min(T - 1, v | 0)) * T + u];
           if (c >>> 24 < 128) continue;
-          let r = (((c & 255) * mr) >> 8) + ar, g = ((((c >> 8) & 255) * mg) >> 8) + ag, b = ((((c >> 16) & 255) * mb) >> 8) + ab;
+          const gl = tx.glow && c >>> 24 === 200;
+          let r = (((c & 255) * (gl ? me : mr)) >> 8) + ar, g = ((((c >> 8) & 255) * (gl ? me : mg)) >> 8) + ag, b = ((((c >> 16) & 255) * (gl ? me : mb)) >> 8) + ab;
           if (r > 255) r = 255; if (g > 255) g = 255; if (b > 255) b = 255;
           pix[idx] = 0xff000000 | (b << 16) | (g << 8) | r; depth[idx] = t;
         }
