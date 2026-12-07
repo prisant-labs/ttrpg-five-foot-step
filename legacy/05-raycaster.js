@@ -83,6 +83,35 @@ const Raycaster = (() => {
       GEN.noise(c, a, b, r, { n: 130, s: 6 });
       for (let i = 0; i < 30; i++) { c.fillStyle = "rgba(50,90,60," + (0.15 + r() * 0.3) + ")"; c.fillRect(r() * T, r() * T, 2 + r() * 5, 2 + r() * 5); }
     },
+    flowstone(c, a, b, r) { // limestone curtains that taper and wander down the wall, over darker rock
+      c.fillStyle = mixc(b, "#000000", 0.25); c.fillRect(0, 0, T, T);
+      for (let i = 0; i < 70; i++) { c.fillStyle = mixc(b, a, r() * 0.35); const sz = 2 + r() * 5; c.fillRect(r() * T, T * 0.45 + r() * T * 0.55, sz, sz * 0.7); }
+      const drape = (x0, w0, len, col) => { // one curtain, drawn in short steps so it narrows and drifts
+        let x = x0;
+        for (let y = 0; y < len; y += 3) {
+          const k = y / len, w = Math.max(1.5, w0 * (1 - 0.65 * k * k));
+          x += (r() - 0.5) * 1.2;
+          for (const dx of [0, -T]) { // drawn twice so the texture tiles from cell to cell
+            c.fillStyle = col; c.fillRect(x + dx + (w0 - w) / 2, y, w, 3);
+            c.fillStyle = "rgba(255,250,235,.1)"; c.fillRect(x + dx + (w0 - w) / 2, y, 1, 3);
+            c.fillStyle = "rgba(0,0,0,.2)"; c.fillRect(x + dx + (w0 + w) / 2 - 1, y, 1, 3);
+          }
+        }
+      };
+      for (let x = 0; x < T;) { const w = 4 + ((r() * 7) | 0); drape(x, w, T * (0.4 + r() * 0.55), mixc(a, b, 0.1 + r() * 0.5)); x += w - 1 + ((r() * 3) | 0); }
+      for (let i = 0; i < 4; i++) drape(r() * T, 3 + ((r() * 3) | 0), T * (0.2 + r() * 0.3), mixc(a, "#ffffff", 0.06 + r() * 0.08));
+      c.fillStyle = mixc(a, b, 0.2); c.fillRect(0, 0, T, 4); c.fillStyle = "rgba(0,0,0,.25)"; c.fillRect(0, 4, T, 1); // the ledge the curtains hang from
+      for (let i = 0; i < 10; i++) { c.fillStyle = "rgba(255,244,220," + (0.2 + r() * 0.25) + ")"; c.fillRect(r() * T, r() * T, 1, 1); }
+    },
+    stalactites(c, a, b, r) { // cave roof from below: rough rock with the rounded bases of stalactites
+      GEN.noise(c, a, b, r, { n: 120, s: 6 });
+      for (let i = 0; i < 9; i++) {
+        const rr = 1.5 + r() * r() * 5, x = rr + 2 + r() * (T - 2 * rr - 4), y = rr + 2 + r() * (T - 2 * rr - 4);
+        c.fillStyle = "rgba(0,0,0,.35)"; c.beginPath(); c.arc(x + 1, y + 1, rr + 1, 0, 7); c.fill();
+        c.fillStyle = mixc(a, b, 0.25); c.beginPath(); c.arc(x, y, rr, 0, 7); c.fill();
+        c.fillStyle = mixc(a, "#ffffff", 0.1); c.beginPath(); c.arc(x - rr * 0.25, y - rr * 0.25, rr * 0.4, 0, 7); c.fill();
+      }
+    },
     planks(c, a, b, r, o) {
       const n = o.n || 4, pw = T / n;
       for (let i = 0; i < n; i++) { c.fillStyle = mixc(a, b, r() * 0.45); if (o.h) c.fillRect(0, i * pw, T, pw); else c.fillRect(i * pw, 0, pw, T); c.fillStyle = "rgba(0,0,0,.35)"; if (o.h) c.fillRect(0, i * pw, T, 1); else c.fillRect(i * pw, 0, 1, T); }
@@ -126,7 +155,7 @@ const Raycaster = (() => {
     stone_block: ["blocks", { rows: 4, cols: 2 }], brick: ["blocks", { rows: 8, cols: 4 }], carved_stone: ["blocks", { rows: 2, cols: 1, band: 1 }], overgrown_stone: ["blocks", { rows: 4, cols: 2, moss: 1 }],
     timber_frame: ["timber", {}], planks_v: ["planks", {}], planks_h: ["planks", { h: 1 }], beams: ["planks", { h: 1, beams: 1 }], flagstone: ["blocks", { rows: 2, cols: 2, offset: 0 }],
     rough: ["noise", { n: 110, s: 6 }], packed_dirt: ["noise", { n: 90, s: 4 }], forest_floor: ["noise", { n: 150, s: 3 }], canopy: ["noise", { n: 170, s: 7 }], cobble: ["cobble", {}], sky: ["noise", {}],
-    thicket: ["trunks", {}], cliff: ["strata", {}], sandstone: ["strata", { n: 5 }], ice_wall: ["blocks", { rows: 3, cols: 2 }], cave_rock: ["strata", { n: 9, rough: 1 }], fungal: ["fungal", {}], spores: ["spores", {}], dwarven_hall: ["hall", {}], vaulted: ["vaulted", {}], marble_wall: ["blocks", { rows: 2, cols: 1, band: 1 }],
+    thicket: ["trunks", {}], cliff: ["strata", {}], sandstone: ["strata", { n: 5 }], ice_wall: ["blocks", { rows: 3, cols: 2 }], cave_rock: ["strata", { n: 9, rough: 1 }], fungal: ["fungal", {}], spores: ["spores", {}], flowstone: ["flowstone", {}], stalactites: ["stalactites", {}], dwarven_hall: ["hall", {}], vaulted: ["vaulted", {}], marble_wall: ["blocks", { rows: 2, cols: 1, band: 1 }],
   };
   const FLOOR_OF = { stone: ["blocks", { rows: 2, cols: 2, offset: 0 }], cobblestone: ["cobble", {}], dirt: ["noise", { n: 90, s: 4 }], grass: ["noise", { n: 170, s: 3 }], wood_planks: ["planks", { h: 1 }], water: ["water", {}], mud: ["noise", { n: 60, s: 8 }], rubble: ["noise", { n: 45, s: 10 }],
     sand: ["noise", { n: 120, s: 3 }], snow: ["noise", { n: 60, s: 5 }], ice: ["water", {}], marble: ["blocks", { rows: 1, cols: 1, offset: 0 }], tile: ["blocks", { rows: 4, cols: 4, offset: 0 }], carpet: ["noise", { n: 200, s: 2 }],
