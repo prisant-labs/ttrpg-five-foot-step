@@ -44,6 +44,29 @@ const Raycaster = (() => {
       if (o.moss) for (let i = 0; i < 50; i++) { c.fillStyle = "rgba(70,120,60," + (0.2 + r() * 0.4) + ")"; c.fillRect(r() * T, T - r() * r() * T, 3 + r() * 5, 2 + r() * 4); }
       if (o.band) { c.fillStyle = "rgba(0,0,0,.25)"; c.fillRect(0, 26, T, 2); c.fillRect(0, 36, T, 2); c.fillStyle = "rgba(255,255,255,.08)"; for (let x = 4; x < T; x += 12) c.fillRect(x, 29, 6, 6); }
     },
+    hall(c, a, b, r, o) { // carved hall: tall dressed blocks, a carved rune band, bronze inlay lines
+      GEN.blocks(c, a, b, r, { rows: 3, cols: 1 });
+      c.fillStyle = "rgba(0,0,0,.4)"; c.fillRect(0, 21, T, 22);
+      c.fillStyle = mixc(a, "#ffffff", 0.06); c.fillRect(0, 23, T, 18);
+      c.fillStyle = o.inlay || "#b8863b"; c.fillRect(0, 22, T, 1); c.fillRect(0, 41, T, 1);
+      c.fillStyle = "rgba(255,220,150,.25)"; c.fillRect(0, 21, T, 1);
+      c.strokeStyle = "rgba(22,15,9,.8)"; c.lineWidth = 2; c.lineCap = "square";
+      for (let x = 3; x < T; x += 15) { // one angular rune per slot, picked from the seeded stream
+        const k = (r() * 4) | 0; c.beginPath();
+        c.moveTo(x + 5, 26); c.lineTo(x + 5, 38);
+        if (k === 0) { c.moveTo(x + 5, 27); c.lineTo(x + 10, 31); c.lineTo(x + 5, 35); }
+        else if (k === 1) { c.moveTo(x, 27); c.lineTo(x + 10, 37); c.moveTo(x + 10, 27); c.lineTo(x, 37); }
+        else if (k === 2) { c.moveTo(x + 5, 27); c.lineTo(x + 10, 30); c.moveTo(x + 5, 31); c.lineTo(x, 34); }
+        else { c.moveTo(x + 1, 27); c.lineTo(x + 9, 27); c.moveTo(x + 1, 37); c.lineTo(x + 9, 37); }
+        c.stroke();
+      }
+    },
+    vaulted(c, a, b, r) { // ribbed stone vault seen from below
+      GEN.blocks(c, a, b, r, { rows: 2, cols: 2, offset: 0 });
+      c.fillStyle = b; c.fillRect(0, 0, T, 7); c.fillRect(0, 0, 7, T);
+      c.fillStyle = "rgba(255,255,255,.1)"; c.fillRect(0, 7, T, 1); c.fillRect(7, 0, 1, T);
+      c.fillStyle = "rgba(0,0,0,.35)"; c.fillRect(0, 6, T, 1); c.fillRect(6, 0, 1, T);
+    },
     planks(c, a, b, r, o) {
       const n = o.n || 4, pw = T / n;
       for (let i = 0; i < n; i++) { c.fillStyle = mixc(a, b, r() * 0.45); if (o.h) c.fillRect(0, i * pw, T, pw); else c.fillRect(i * pw, 0, pw, T); c.fillStyle = "rgba(0,0,0,.35)"; if (o.h) c.fillRect(0, i * pw, T, 1); else c.fillRect(i * pw, 0, 1, T); }
@@ -87,7 +110,7 @@ const Raycaster = (() => {
     stone_block: ["blocks", { rows: 4, cols: 2 }], brick: ["blocks", { rows: 8, cols: 4 }], carved_stone: ["blocks", { rows: 2, cols: 1, band: 1 }], overgrown_stone: ["blocks", { rows: 4, cols: 2, moss: 1 }],
     timber_frame: ["timber", {}], planks_v: ["planks", {}], planks_h: ["planks", { h: 1 }], beams: ["planks", { h: 1, beams: 1 }], flagstone: ["blocks", { rows: 2, cols: 2, offset: 0 }],
     rough: ["noise", { n: 110, s: 6 }], packed_dirt: ["noise", { n: 90, s: 4 }], forest_floor: ["noise", { n: 150, s: 3 }], canopy: ["noise", { n: 170, s: 7 }], cobble: ["cobble", {}], sky: ["noise", {}],
-    thicket: ["trunks", {}], cliff: ["strata", {}], sandstone: ["strata", { n: 5 }], ice_wall: ["blocks", { rows: 3, cols: 2 }], cave_rock: ["strata", { n: 9, rough: 1 }], marble_wall: ["blocks", { rows: 2, cols: 1, band: 1 }],
+    thicket: ["trunks", {}], cliff: ["strata", {}], sandstone: ["strata", { n: 5 }], ice_wall: ["blocks", { rows: 3, cols: 2 }], cave_rock: ["strata", { n: 9, rough: 1 }], dwarven_hall: ["hall", {}], vaulted: ["vaulted", {}], marble_wall: ["blocks", { rows: 2, cols: 1, band: 1 }],
   };
   const FLOOR_OF = { stone: ["blocks", { rows: 2, cols: 2, offset: 0 }], cobblestone: ["cobble", {}], dirt: ["noise", { n: 90, s: 4 }], grass: ["noise", { n: 170, s: 3 }], wood_planks: ["planks", { h: 1 }], water: ["water", {}], mud: ["noise", { n: 60, s: 8 }], rubble: ["noise", { n: 45, s: 10 }],
     sand: ["noise", { n: 120, s: 3 }], snow: ["noise", { n: 60, s: 5 }], ice: ["water", {}], marble: ["blocks", { rows: 1, cols: 1, offset: 0 }], tile: ["blocks", { rows: 4, cols: 4, offset: 0 }], carpet: ["noise", { n: 200, s: 2 }],
@@ -263,7 +286,7 @@ const Raycaster = (() => {
     const v = { L, w, h, set: ts, tex: ts.list.slice(), floor: new Int16Array(w * h).fill(-1), solid: new Uint8Array(w * h), eN: new Uint8Array(w * (h + 1)), eW: new Uint8Array((w + 1) * h),
       light: new Float32Array(w * LR * h * LR), sprites: [], conn: new Map(), hazard: new Map(),
       sky: (L.lighting.openSky != null ? L.lighting.openSky : !!ts.sky) ? (ts.sky || setting.textures3d.sky || ["#86aed4", "#d3e2ee"]) : null,
-      amb: L.lighting.ambient != null ? L.lighting.ambient : setting.lighting.ambient,
+      amb: L.lighting.ambient != null ? L.lighting.ambient : setting.lighting.ambient, tint: setting.lighting.tint || [1, 1, 1],
       fog: Render2D.rgbOf(L.lighting.fogColor || setting.lighting.fogColor), dens: L.lighting.fogDensity != null ? L.lighting.fogDensity : setting.lighting.fogDensity };
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const c = L.cells[y][x]; if (c) v.floor[y * w + x] = ts.floor[c.terrainId] != null ? ts.floor[c.terrainId] : ts.floor.stone; }
     for (const e of L.edges) { if (e.side === "n") v.eN[e.y * w + e.x] = edgeCode(e); else v.eW[e.y * (w + 1) + e.x] = edgeCode(e); }
@@ -363,7 +386,7 @@ const Raycaster = (() => {
     const { w, h, floor, tex, light, eN, eW } = lv, lw = w * LR;
     const dirX = Math.cos(P.a), dirY = Math.sin(P.a), rgtX = -dirY, rgtY = dirX;
     const horizon = Math.round(H / 2 + P.pitch), amb = lv.amb * 0.85, dens = lv.dens * 0.75;
-    const fr = lv.fog[0], fg = lv.fog[1], fb = lv.fog[2];
+    const fr = lv.fog[0], fg = lv.fog[1], fb = lv.fog[2], tr = lv.tint[0], tg = lv.tint[1], tb = lv.tint[2];
     depth.fill(Infinity);
     const ceil = tex[lv.set.ceil], sky = lv.sky ? [Render2D.rgbOf(lv.sky[0]), Render2D.rgbOf(lv.sky[1])] : null;
     // floor and ceiling, one screen row at a time
@@ -382,8 +405,8 @@ const Raycaster = (() => {
         if (ti < 0) { pix[row + x] = 0xff000000 | (ab << 16) | (ag << 8) | ar; continue; }
         const t = isFloor ? tex[ti] : ceil, c = t[(((fy - cy) * T) | 0) * T + (((fx - cx) * T) | 0)];
         let m = amb + torch + light[((fy * LR) | 0) * lw + ((fx * LR) | 0)]; if (m > 1.15) m = 1.15;
-        m = (m * inv * 256) | 0;
-        let r = (((c & 255) * m) >> 8) + ar, g = ((((c >> 8) & 255) * m) >> 8) + ag, b = ((((c >> 16) & 255) * m) >> 8) + ab;
+        m = m * inv * 256; const mr = (m * tr) | 0, mg = (m * tg) | 0, mb = (m * tb) | 0;
+        let r = (((c & 255) * mr) >> 8) + ar, g = ((((c >> 8) & 255) * mg) >> 8) + ag, b = ((((c >> 16) & 255) * mb) >> 8) + ab;
         if (r > 255) r = 255; if (g > 255) g = 255; if (b > 255) b = 255;
         pix[row + x] = 0xff000000 | (b << 16) | (g << 8) | r;
       }
@@ -407,12 +430,12 @@ const Raycaster = (() => {
         const lx = P.x + rdx * (t - 0.04), ly = P.y + rdy * (t - 0.04);
         let m = amb + 0.75 / (1 + t * t * 0.22) + (lx >= 0 && ly >= 0 && lx < w && ly < h ? light[((ly * LR) | 0) * lw + ((lx * LR) | 0)] : 0);
         if (m > 1.15) m = 1.15; if (hitS[k]) m *= 0.84;
-        const fogK = 1 - Math.exp(-dens * t), ar = fr * fogK, ag = fg * fogK, ab = fb * fogK; m = (m * (1 - fogK) * 256) | 0;
+        const fogK = 1 - Math.exp(-dens * t), ar = fr * fogK, ag = fg * fogK, ab = fb * fogK; m = m * (1 - fogK) * 256; const mr = (m * tr) | 0, mg = (m * tg) | 0, mb = (m * tb) | 0;
         const stepV = T / (bot - top); let v = (y0 - top) * stepV;
         for (let y = y0, idx = y0 * W + x; y <= y1; y++, idx += W, v += stepV) {
           const c = tx[(Math.min(T - 1, v | 0)) * T + u];
           if (c >>> 24 < 128) continue;
-          let r = (((c & 255) * m) >> 8) + ar, g = ((((c >> 8) & 255) * m) >> 8) + ag, b = ((((c >> 16) & 255) * m) >> 8) + ab;
+          let r = (((c & 255) * mr) >> 8) + ar, g = ((((c >> 8) & 255) * mg) >> 8) + ag, b = ((((c >> 16) & 255) * mb) >> 8) + ab;
           if (r > 255) r = 255; if (g > 255) g = 255; if (b > 255) b = 255;
           pix[idx] = 0xff000000 | (b << 16) | (g << 8) | r; depth[idx] = t;
         }
@@ -428,14 +451,14 @@ const Raycaster = (() => {
       const x0 = Math.max(0, Math.ceil(scr - sw / 2)), x1 = Math.min(W - 1, Math.floor(scr + sw / 2)), y0 = Math.max(0, Math.ceil(top)), y1 = Math.min(H - 1, Math.floor(base));
       if (x0 > x1 || y0 > y1) continue;
       let m = s.bright ? 1 : amb + 0.75 / (1 + s.d * s.d * 0.22) + (light[((s.y * LR) | 0) * lw + ((s.x * LR) | 0)] || 0); if (m > 1.15) m = 1.15;
-      const fogK = 1 - Math.exp(-dens * s.d), ar = fr * fogK, ag = fg * fogK, ab = fb * fogK; m = (m * (1 - fogK) * 256) | 0;
+      const fogK = 1 - Math.exp(-dens * s.d), ar = fr * fogK, ag = fg * fogK, ab = fb * fogK; m = m * (1 - fogK) * 256; const mr = (m * tr) | 0, mg = (m * tg) | 0, mb = (m * tb) | 0;
       for (let x = x0; x <= x1; x++) {
         const u = Math.min(T - 1, ((x - (scr - sw / 2)) / sw * T) | 0);
         for (let y = y0, idx = y0 * W + x; y <= y1; y++, idx += W) {
           if (depth[idx] < s.d) continue;
           const c = s.tex[Math.min(T - 1, ((y - top) / sh * T) | 0) * T + u];
           if (c >>> 24 < 128) continue;
-          let r = (((c & 255) * m) >> 8) + ar, g = ((((c >> 8) & 255) * m) >> 8) + ag, b = ((((c >> 16) & 255) * m) >> 8) + ab;
+          let r = (((c & 255) * mr) >> 8) + ar, g = ((((c >> 8) & 255) * mg) >> 8) + ag, b = ((((c >> 16) & 255) * mb) >> 8) + ab;
           if (r > 255) r = 255; if (g > 255) g = 255; if (b > 255) b = 255;
           pix[idx] = 0xff000000 | (b << 16) | (g << 8) | r;
         }
