@@ -6,6 +6,7 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ### Added
 
+- A **3D** button in the editor's top bar. On the website it opens the current map and level in the 3D Spike in a new tab.
 - The handoff from the claude.ai build chat (29 November to 3 December 2026): the phase 1 single-file editor, the phase 2 Vite and React foundation, the Style Lab and 3D Spike prototypes, 15 sample maps, unit tests, browser tests and docs.
 - Repo scaffolding: `AGENTS.md` with `CLAUDE.md` importing it, `.gitattributes`, `.editorconfig`, this changelog, and issue and pull request templates.
 - The GitHub Pages site, live at https://projects.prisantlabs.com/ttrpg-five-foot-step/.
@@ -13,6 +14,7 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ### Changed
 
+- The top bar no longer squeezes its button groups until they overlap. The level tabs give way first and scroll, and the "battle map editor" subtitle hides below 1600 px.
 - The setting picker uses a landscape layout on desktop: the settings fill the left and the map options stay in view on the right. On narrow or portrait windows it falls back to one column.
 - A new map starts with a generated starter layout by default, so double-clicking a setting shows that setting instead of an empty grid. The editor remembers if you switch to blank maps.
 - The Pages workflow now calls `npm run build:site` instead of assembling the site inline, and puts the phase 1 editor at the root instead of the phase 2 app.

@@ -407,13 +407,24 @@ function accept(data, source) {
 }
 function need(title, text) { $("card").hidden = false; $("cardTitle").textContent = title; $("cardText").textContent = text; }
 function loadSample(id) { fetch("maps/" + id + ".json").then((r) => { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); }).then((d) => accept(d)).catch(() => need("Load a map", "The built-in samples could not be fetched here. Save a map from the Five Foot Step editor and load the JSON file.")); }
-$("selMap").onchange = (ev) => { loadSample(ev.target.value); ev.target.blur(); };
+$("selMap").onchange = (ev) => { if (ev.target.value) loadSample(ev.target.value); ev.target.blur(); };
 $("bLoad").onclick = $("cardBtn").onclick = () => { $("file").value = ""; $("file").click(); };
 $("file").onchange = () => { const f = $("file").files[0]; if (!f) return; f.text().then((t) => { let d = null; try { d = JSON.parse(t); } catch (e) { d = null; } accept(d, f.name); }); };
 window.addEventListener("dragover", (ev) => ev.preventDefault());
 window.addEventListener("drop", (ev) => { ev.preventDefault(); const f = ev.dataTransfer && ev.dataTransfer.files[0]; if (f) f.text().then((t) => { let d = null; try { d = JSON.parse(t); } catch (e) { d = null; } accept(d, f.name); }); });
 window.Spike = { state, setMode, interact, get world() { return world; }, canStand: (x, z) => canStand(world.levels[state.level].nav, x, z), doorAhead: () => { const d = doorAhead(); return d ? { state: d.d.e.state, variant: d.d.e.variant, dist: d.dist } : null; }, info: () => ({ fps, calls: renderer.info.render.calls, tris: renderer.info.render.triangles, level: state.level, mode: state.mode, x: state.P.x, z: state.P.z, y: state.P.y }) };
-loadSample("sunken-keep");
+function fromEditor() {
+  if (!/[?&]from=editor(&|$)/.test(location.search)) return false;
+  let handoff = null; try { handoff = JSON.parse(localStorage.getItem("gridwalk.handoff3d")); } catch (e) { handoff = null; }
+  if (!handoff || !handoff.json) { need("No map from the editor", "Press 3D in the editor to open its map here, or load a saved map file."); return true; }
+  let data = null; try { data = JSON.parse(handoff.json); } catch (e) { data = null; }
+  if (!$("selMap").querySelector('option[value=""]')) $("selMap").prepend(new Option("From the editor", ""));
+  $("selMap").value = "";
+  accept(data, "(from the editor)");
+  if (world && Number.isInteger(handoff.level) && handoff.level >= 0 && handoff.level < world.levels.length) { state.level = handoff.level; layout(); }
+  return true;
+}
+if (!fromEditor()) loadSample("sunken-keep");
 requestAnimationFrame(frame);
 })();
 </script>
