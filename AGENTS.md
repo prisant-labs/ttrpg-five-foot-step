@@ -46,7 +46,7 @@ src/store.ts             zustand store; every edit goes through the op history
 src/render2d/            PixiJS view        src/render3d/   React Three Fiber view
 tests/                   vitest             e2e/            Playwright scripts
 prototypes/              Style Lab and the three.js 3D spike (reference only)
-docs/                    SCHEMA.md, ROADMAP.md, HISTORY.md, BACKLOG.md, TRANSITION.md
+docs/                    SCHEMA.md, ROADMAP.md, HISTORY.md, BACKLOG.md, TRANSITION.md, research/ (dated reports)
 ```
 
 ## Rules that must hold

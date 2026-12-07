@@ -80,7 +80,7 @@ e2e/               Playwright scripts for both apps
 public/maps/       The 15 sample maps as JSON
 prototypes/        style-lab/ and spike3d/
 scripts/           sync-core, build-legacy, build-site, create-issues
-docs/              TRANSITION, ROADMAP, SCHEMA, HISTORY, BACKLOG
+docs/              TRANSITION, ROADMAP, SCHEMA, HISTORY, BACKLOG, research/
 AGENTS.md          Instructions for coding agents (CLAUDE.md imports it)
 ```
 

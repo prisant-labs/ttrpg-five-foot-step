@@ -67,6 +67,8 @@ Not ported yet (the phase 1 file remains the tool to use at the table):
 
 ## Suggested order of work
 
+A scored list of 30 further ideas, with experiments and a "do not build" list, is in [research/2026-12-roadmap-research.md](research/2026-12-roadmap-research.md). It is not merged into this list or the backlog yet.
+
 1. **Try the content at the table.** Nothing here has been used by a person yet. Which settings and prebuilts earn their place, and which objects are missing, is the most useful thing to learn next.
 2. **Your own prebuilts.** Save a selection as a prebuilt, keep a personal library, export and import it. This needs region select in the editor first.
 3. **Port the 2D renderer to Pixi.** Move `legacy/04-render2d.js` onto Pixi: terrain textures as tiling sprites, icons as cached textures, light polygons as masks. This is the largest single piece and the one that makes phase 2 usable.
