@@ -13,7 +13,7 @@ export interface Level { id: string; name: string; elevation: number; width: num
 export interface GridMap { schemaVersion: number; id: string; name: string; settingId: string; gridFeetPerCell: number; seed: string | null; levels: Level[] }
 export interface Terrain { terrainId: string; name: string; passable: boolean; difficult: boolean; color: string; pattern: string; blend: number }
 export interface Setting { settingId: string; name: string; blurb: string; group: string; kin: string[]; defaultTerrain: string; firstLevelName: string; floorPalette: string[]; wallPalette: { wall: string; door: string };
-  canvas: { outside: string; empty: string; grid: string }; parchment: { paper: string; ink: string }; objectPalette: string[]; lighting: { ambient: number; fogColor: string; fogDensity: number };
+  canvas: { outside: string; empty: string; grid: string }; parchment: { paper: string; ink: string }; objectPalette: string[]; lighting: { ambient: number; fogColor: string; fogDensity: number; tint?: [number, number, number] };
   textures3d: Record<"wall" | "floor" | "ceiling", { gen: string; colors: string[] }> & { sky?: string[] }; generator: { algo: string; params: Record<string, unknown> } }
 export interface CatalogEntry { typeId: string; category: string; name: string; footprint: [number, number]; blocksMovement: boolean; blocksSight: boolean; icon2d: string;
   sprite3d: { kind: "billboard" | "floor" | "edge" | "none"; gen: string; height: number }; settings: string[]; placement?: "edge"; edge?: { type: EdgeType; variant: string | null; state: DoorState | null };

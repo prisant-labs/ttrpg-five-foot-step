@@ -77,7 +77,7 @@ stone, cobblestone, dirt, grass, wood_planks, water (difficult), mud (difficult)
 
 ### Settings (33)
 
-Each setting carries floors, wall and door colours, a parchment palette, lighting, first-person textures, an object shortlist and a generator. A new setting starts from an existing one (its `kin`) and overrides what differs. `group` sorts the New map dialog.
+Each setting carries floors, wall and door colours, a parchment palette, lighting, first-person textures, an object shortlist and a generator. A new setting starts from an existing one (its `kin`) and overrides what differs. `group` sorts the New map dialog. A setting's `lighting` may also carry `tint`, three multipliers for red, green and blue light in first person (Dwarven landscape uses `[1.12, 0.96, 0.76]` for lamplit halls); without it, light is neutral. Setting data is not saved in maps, so none of this changes the save format.
 
 | settingId | Name | Generator | Levels it can make |
 |---|---|---|---|

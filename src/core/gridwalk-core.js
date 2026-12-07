@@ -140,11 +140,12 @@ const SETTINGS = [
     canvas: { outside: "#0c0b0b", empty: "#171513", grid: "rgba(10,8,6,.36)" },
     parchment: { paper: "#ddd0b6", ink: "#2e241c" },
     objectPalette: ["forge", "anvil", "brazier", "lava", "cliff_edge", "rocks", "throne", "ladder", "player_start"],
-    lighting: { ambient: 0.3, fogColor: "#0b0806", fogDensity: 0.12 },
+    // tint multiplies red, green and blue light in first person: lamplit halls read warm
+    lighting: { ambient: 0.42, fogColor: "#24160a", fogDensity: 0.085, tint: [1.12, 0.96, 0.76] },
     textures3d: {
-      wall: { gen: "carved_stone", colors: ["#6b6259", "#3b342e"] },
+      wall: { gen: "dwarven_hall", colors: ["#7d6b58", "#3d3127"] },
       floor: { gen: "flagstone", colors: ["#5d564e", "#3a352f"] },
-      ceiling: { gen: "rough", colors: ["#2f2a26", "#1c1917"] },
+      ceiling: { gen: "vaulted", colors: ["#56493c", "#2a221b"] },
     },
     generator: { algo: "cellular_caves", params: { fill: 0.45, steps: 4, halls: 3 } },
   },
