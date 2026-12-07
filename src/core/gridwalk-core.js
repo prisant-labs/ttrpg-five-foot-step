@@ -182,8 +182,8 @@ const SETTING_GROUPS = ["Underground", "Buildings", "Settlements", "Wilderness",
   add("cavern", "Natural caverns", "Winding caves, pools, stalagmites.", "Underground", "dwarven", {
     defaultTerrain: "cave", firstLevelName: "Upper caves", floorPalette: ["cave", "gravel", "rubble", "water", "shallows", "moss", "mud"],
     wallPalette: { wall: "#221f1c", door: "#7a5a34" }, objectPalette: ["stalagmite", "boulder", "rocks", "mushrooms", "crystal", "bones", "campfire", "rope", "player_start"],
-    lighting: { ambient: 0.28, fogColor: "#060607", fogDensity: 0.13 },
-    textures3d: { wall: { gen: "cave_rock", colors: ["#6a625a", "#39332e"] }, floor: { gen: "rough", colors: ["#5d564e", "#3a352f"] }, ceiling: { gen: "rough", colors: ["#2f2a26", "#1c1917"] } },
+    lighting: { ambient: 0.32, fogColor: "#0b0907", fogDensity: 0.12, tint: [1.04, 1, 0.92] }, // lantern light on pale limestone, black beyond it
+    textures3d: { wall: { gen: "flowstone", colors: ["#8f826e", "#3a332c"] }, floor: { gen: "rough", colors: ["#5d564e", "#3a352f"] }, ceiling: { gen: "stalactites", colors: ["#4a423a", "#211d19"] } },
     generator: { algo: "cellular_caves", params: { fill: 0.44, steps: 4, halls: 0, floors: ["cave", "gravel", "rubble"], chasm: true, decor: "cavern", names: ["Upper caves", "Deep caves", "The underlake"] } } });
   add("icecave", "Ice caverns", "Frozen tunnels, slick floors, blue light.", "Underground", "dwarven", {
     defaultTerrain: "snow", firstLevelName: "Ice caves", floorPalette: ["snow", "ice", "cave", "gravel", "water", "shallows"],
