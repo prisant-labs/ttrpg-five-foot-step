@@ -23,6 +23,8 @@ Differences from the editor's first-person view:
 | Object coverage | All 148 types | Models for the first 43; the rest are plain blocks |
 | Dependencies | None | three.js r128 from a CDN |
 
+On the website, the editor's **3D** button opens the current map here: the editor stores the map under the `gridwalk.handoff3d` localStorage key and opens `?from=editor`, and this page reads that key instead of loading a sample.
+
 To run it, serve this folder over HTTP (it fetches the maps), for example `npx serve prototypes/spike3d` from the repo root, and open the printed address. It needs internet access once to load three.js.
 
 To run its browser test: `npm install` in the repo root, then in this folder `npm install` (fetches an offline copy of three r128) and `node test/run.cjs`. Screenshots go to `test/out/`.

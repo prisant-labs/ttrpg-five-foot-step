@@ -41,7 +41,11 @@ button { cursor: pointer; }
 .brand { font: 600 18px/1 var(--font-display); letter-spacing: .01em; color: var(--text); display: flex; align-items: baseline; gap: 8px; }
 .brand span { font: 11px/1 var(--font-body); color: var(--muted); letter-spacing: .08em; text-transform: uppercase; }
 .grow { flex: 1 1 auto; }
-#tabs { display: flex; gap: 2px; align-items: flex-end; margin-left: 6px; }
+#tabs { display: flex; gap: 2px; align-items: flex-end; margin-left: 6px; flex: 0 1 auto; min-width: 90px; overflow-x: auto; scrollbar-width: none; }
+/* Groups with overflow: hidden (.seg) would otherwise shrink under their buttons and overlap; only the level tabs give way, then the bar scrolls. */
+#topbar > *:not(#tabs):not(.grow) { flex-shrink: 0; }
+#tabs .tab { flex-shrink: 0; }
+@media (max-width: 1600px) { .brand span { display: none; } }
 .tab { background: transparent; border: 1px solid transparent; border-bottom: 2px solid transparent; padding: 5px 10px; border-radius: 4px 4px 0 0; color: var(--muted); }
 .tab.on { color: var(--text); border-bottom-color: var(--brass); background: var(--raised); }
 .tab small { color: var(--muted); margin-left: 6px; font-family: var(--font-mono); font-size: 11px; }
@@ -246,6 +250,7 @@ kbd { font: 10px/1 var(--font-mono); color: var(--muted); }
     <div class="seg" role="group" aria-label="View">
       <button id="btnView2d" class="on" type="button" title="2D editor">2D</button>
       <button id="btnViewFp" type="button" title="Walk the level in first person (Tab)">First person</button>
+      <button id="btnView3d" type="button" title="Open this map in the 3D viewer in a new tab">3D</button>
     </div>
     <div class="seg" role="group" aria-label="Show">
       <button id="tgGrid" type="button" title="Show the grid (G)">Grid</button>
