@@ -1,0 +1,8 @@
+{
+  "name": "gridwalk-spike3d",
+  "private": true,
+  "description": "Offline copy of three r128 for the spike's browser test. The page itself loads three from a CDN.",
+  "dependencies": {
+    "three": "0.128.0"
+  }
+}

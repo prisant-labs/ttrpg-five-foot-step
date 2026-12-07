@@ -1,0 +1,563 @@
+/* ======================================================================
+   SECTION: UI
+   DOM panels around the canvas: top bar, tool palette, object catalog,
+   properties panel, status readout, modals, messages and keyboard
+   shortcuts. The UI reads Editor.state and calls Editor commands; it never
+   edits the map directly.
+   ====================================================================== */
+const UI = (() => {
+  const $ = (id) => document.getElementById(id);
+  function h(tag, attrs, ...kids) {
+    const el = document.createElement(tag);
+    for (const [k, v] of Object.entries(attrs || {})) {
+      if (v == null || v === false) continue;
+      if (k === "class") el.className = v;
+      else if (k === "text") el.textContent = v;
+      else if (k.startsWith("on")) el.addEventListener(k.slice(2), v);
+      else if (k in el && k !== "list") el[k] = v;
+      else el.setAttribute(k, v === true ? "" : v);
+    }
+    for (const kid of kids.flat(3)) if (kid != null && kid !== false) el.append(kid.nodeType ? kid : document.createTextNode(String(kid)));
+    return el;
+  }
+  const S = () => Editor.state;
+  const TOOL_ICONS = {
+    select: "M3 2l9.5 5-4 1.5L7 13z", brush: "M10.5 2.5l3 3-6.5 6.5-3.5.5.5-3.5z", room: "M3 3h10v10H9.5M6.5 13H3V3",
+    wall: "M2 4h12v8H2zM2 8h12M8 4v4M5 8v4M11 8v4", door: "M4 14V2h8v12M2 14h12M9.6 8.2v.6", object: "M3 5l5-3 5 3v6l-5 3-5-3zM3 5l5 3 5-3M8 8v6",
+    prefab: "M2 7.5l6-4.5 6 4.5V14H2zM6.5 14v-3.5h3V14M2 3h3M3.5 1.5v3",
+  };
+  let libTab = "objects";
+  const genPrefs = { density: "normal", hazards: "normal" };
+  let catalogKey = "", propsKey = "", binders = [], modalCleanup = null, saveStatus = { text: "", warn: false }, flash = null, flashTimer = null, linkLevelChoice = null;
+  const collapsed = new Set();
+  const store = { get(k) { try { return JSON.parse(localStorage.getItem("gridwalk." + k)); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem("gridwalk." + k, JSON.stringify(v)); } catch (e) { /* optional */ } } };
+
+  /* ---------------- top bar ---------------- */
+  function renderTabs() {
+    const st = S(), nav = $("tabs");
+    nav.replaceChildren(
+      ...st.map.levels.map((L, i) => h("button", {
+        class: "tab" + (i === st.levelIndex ? " on" : ""), type: "button", title: L.name + ". Double-click to rename.", onclick: () => Editor.setLevel(i),
+        ondblclick: () => { Editor.select(null); renderProps(true); const f = $("prop-level-name"); if (f) { f.focus(); f.select(); } },
+      }, L.name, h("small", { text: (L.elevation >= 0 ? "+" : "") + L.elevation + " ft" }))),
+      h("button", { class: "tab add", type: "button", title: "Add a level below the others", onclick: () => { Editor.addLevel(); toast("Added " + Editor.level().name + ". Set its elevation in the panel on the right."); } }, "+ Level"),
+    );
+  }
+  function renderTopbar() {
+    const st = S();
+    $("selSetting").value = st.map.settingId; $("selStyle").value = st.styleId;
+    $("btnUndo").disabled = !History.canUndo(); $("btnRedo").disabled = !History.canRedo();
+    $("btnView2d").classList.toggle("on", st.mode === "2d"); $("btnViewFp").classList.toggle("on", st.mode === "fp");
+    for (const [id, key] of [["tgGrid", "showGrid"], ["tgLight", "showLight"], ["tgGhost", "showGhost"]]) { $(id).classList.toggle("on", !!st[key]); $(id).setAttribute("aria-pressed", st[key] ? "true" : "false"); }
+    renderTabs();
+  }
+
+  /* ---------------- tools ---------------- */
+  function renderTools() {
+    const st = S();
+    $("tools").replaceChildren(...TOOLS.map((t) => {
+      const b = h("button", { class: "tool" + (st.tool === t.id ? " on" : ""), type: "button", title: t.name + " (" + t.key + "): " + t.hint, onclick: () => Editor.setTool(t.id) });
+      b.innerHTML = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" stroke-linecap="round"><path d="' + TOOL_ICONS[t.id] + '"/></svg>';
+      b.append(h("span", { text: t.name }), h("kbd", { text: t.key }));
+      return b;
+    }));
+  }
+  function seg(options, current, onPick) {
+    return h("div", { class: "seg", role: "group" }, options.map(([value, label, title]) => h("button", { type: "button", class: value === current ? "on" : "", title, onclick: () => onPick(value) }, label)));
+  }
+  function renderToolOptions() {
+    const st = S(), box = $("toolOptions"), setting = getSetting(st.map.settingId), kids = [];
+    if (st.tool === "brush" || st.tool === "room") {
+      const ordered = [...setting.floorPalette.map((id) => TERRAIN_BY_ID[id]).filter(Boolean), ...TERRAINS.filter((t) => !setting.floorPalette.includes(t.terrainId))];
+      const sw = (id, name, color, title) => {
+        const b = h("button", { type: "button", class: "swatch" + (st.terrainId === id ? " on" : ""), title, onclick: () => Editor.setOption("terrainId", id) }, h("i", { class: id === VOID_BRUSH ? "void" : "" }), h("span", { text: name }));
+        if (color) b.firstChild.style.background = color;
+        return b;
+      };
+      kids.push(h("div", { class: "swatches" }, st.tool === "brush" ? sw(VOID_BRUSH, "Erase", null, "Erase floor (X)") : null, ordered.map((t) => sw(t.terrainId, t.name, t.color, t.name + (t.difficult ? " (difficult terrain)" : "")))));
+      if (st.tool === "brush") kids.push(h("div", { class: "opt-row" }, h("span", { class: "opt-label", text: "Size" }), seg([[1, "1"], [2, "2"], [3, "3"]], st.brushSize, (v) => Editor.setOption("brushSize", v))));
+    } else if (st.tool === "wall") {
+      kids.push(seg([["wall", "Wall"], ["window", "Window"], ["secret", "Secret"], ["erase", "Erase"]], st.wallType, (v) => Editor.setOption("wallType", v)));
+    } else if (st.tool === "door") {
+      kids.push(h("div", { class: "swatches" }, CATALOG.filter((e) => e.placement === "edge").map((e) => h("button", { type: "button", class: "swatch" + (st.doorTypeId === e.typeId ? " on" : ""), onclick: () => Editor.pickCatalog(e.typeId) }, h("span", { text: e.name })))));
+    } else if (st.tool === "object") {
+      const e = CATALOG_BY_ID[st.objectTypeId];
+      kids.push(h("div", { class: "opt-row" }, h("span", { class: "opt-label", text: (e ? e.name : "Nothing") + ", " + st.placeRotation + "°" }), h("button", { class: "btn small", type: "button", onclick: () => Editor.rotate(), text: "Rotate (R)" })));
+    } else if (st.tool === "prefab") {
+      const pf = Library.get(st.prefabId, st.prefabRot, "stone");
+      kids.push(h("div", { class: "opt-row" }, h("span", { class: "opt-label", text: (pf ? pf.name + ", " + pf.w + " x " + pf.h + " cells" : "Nothing") }), h("button", { class: "btn small", type: "button", onclick: () => Editor.rotate(), text: "Turn (R)" })));
+      if (libTab !== "prefabs") kids.push(h("div", { class: "opt-row" }, btn("Browse prebuilts", () => { libTab = "prefabs"; renderCatalog(true); }, "small")));
+    }
+    const tool = TOOLS.find((t) => t.id === st.tool);
+    kids.push(h("p", { class: "hint", text: tool.hint }));
+    box.replaceChildren(...kids.filter(Boolean));
+    renderStatus();
+  }
+
+  /* ---------------- object catalog ---------------- */
+  function catalogItem(e, settingId) {
+    const cv = h("canvas", { width: 120, height: 120 });
+    Render2D.thumb(cv, e, settingId);
+    const b = h("button", { type: "button", class: "cat-item", title: e.name + " (" + e.footprint.join(" x ") + (e.blocksMovement ? ", blocks movement" : "") + (e.light ? ", gives light" : "") + ")", onclick: () => Editor.pickCatalog(e.typeId) }, cv, h("span", { text: e.name }));
+    b.dataset.typeId = e.typeId;
+    return b;
+  }
+  function prefabItem(def, map) {
+    const pf = Library.get(def.id, 0, getSetting(map.settingId).defaultTerrain), lv = Library.toLevel(pf), px = Math.max(8, Math.min(22, Math.floor(200 / Math.max(pf.w, pf.h * 1.4))));
+    const img = Render2D.renderToCanvas({ settingId: map.settingId, gridFeetPerCell: GRID_FEET, levels: [lv] }, lv, px, { styleId: "tactical", labels: false, showLight: false, showGrid: false });
+    const b = h("button", { type: "button", class: "cat-item pre", title: def.name + " (" + def.w + " x " + def.h + " cells). Click, then click the map to stamp it.", onclick: () => Editor.pickPrefab(def.id) }, img, h("span", { text: def.name }), h("small", { text: def.w + " x " + def.h }));
+    b.dataset.prefabId = def.id;
+    return b;
+  }
+  function renderCatalog(force) {
+    const st = S(), q = $("catalogSearch").value.trim().toLowerCase();
+    const key = [libTab, st.map.settingId, st.showAllSettings, q, st.recent.join(","), [...collapsed].join(",")].join("|");
+    if (!force && key === catalogKey) { highlightCatalog(); return; }
+    catalogKey = key;
+    const tabs = seg([["objects", "Objects"], ["prefabs", "Prebuilts"]], libTab, (v) => { libTab = v; renderCatalog(true); });
+    tabs.classList.add("lib-tabs");
+    $("catalogSearch").placeholder = libTab === "prefabs" ? "Find a prebuilt" : "Find an object";
+    if (libTab === "prefabs") {
+      const kidsP = [tabs], found = Library.PREFABS.filter((d) => !q || d.name.toLowerCase().includes(q) || d.group.toLowerCase().includes(q));
+      for (const gname of Library.GROUPS) {
+        const items = found.filter((d) => d.group === gname), id = "pre:" + gname, open = q || !collapsed.has(id);
+        if (!items.length) continue;
+        kidsP.push(h("button", { type: "button", class: "cat-head" + (open ? " open" : ""), "aria-expanded": open ? "true" : "false", onclick: () => { if (collapsed.has(id)) collapsed.delete(id); else collapsed.add(id); store.set("collapsed", [...collapsed]); renderCatalog(); } }, h("span", { text: gname }), h("small", { text: String(items.length) })));
+        if (open) kidsP.push(h("div", { class: "cat-grid pre" }, items.map((d) => prefabItem(d, st.map))));
+      }
+      if (!found.length) kidsP.push(h("p", { class: "hint", text: 'No prebuilt matches "' + q + '".' }));
+      $("catalog").replaceChildren(...kidsP);
+      $("catalogCount").textContent = found.length + " of " + Library.PREFABS.length;
+      highlightCatalog();
+      return;
+    }
+    const setting = getSetting(st.map.settingId);
+    const offered = catalogFor(setting.settingId, st.showAllSettings).filter((e) => !q || e.name.toLowerCase().includes(q) || e.category.includes(q));
+    const kids = [tabs];
+    const group = (id, title, items) => {
+      if (!items.length) return;
+      const open = q || !collapsed.has(id);
+      kids.push(h("button", { type: "button", class: "cat-head" + (open ? " open" : ""), "aria-expanded": open ? "true" : "false", onclick: () => { if (collapsed.has(id)) collapsed.delete(id); else collapsed.add(id); store.set("collapsed", [...collapsed]); renderCatalog(); } }, h("span", { text: title }), h("small", { text: String(items.length) })));
+      if (open) kids.push(h("div", { class: "cat-grid" }, items.map((e) => catalogItem(e, setting.settingId))));
+    };
+    if (!q) {
+      group("recent", "Recent", st.recent.map((id) => CATALOG_BY_ID[id]).filter(Boolean));
+      group("picks", setting.name + " picks", setting.objectPalette.map((id) => CATALOG_BY_ID[id]).filter(Boolean));
+    }
+    for (const cat of CATEGORIES) group(cat.id, cat.name, offered.filter((e) => e.category === cat.id));
+    if (!offered.length) kids.push(h("p", { class: "hint", text: 'No object matches "' + q + '". Tick All to search every setting.' }));
+    $("catalog").replaceChildren(...kids);
+    $("catalogCount").textContent = offered.length + " of " + CATALOG.length;
+    highlightCatalog();
+  }
+  function highlightCatalog() {
+    const st = S(), active = st.tool === "door" ? st.doorTypeId : st.tool === "object" ? st.objectTypeId : null;
+    for (const b of $("catalog").querySelectorAll(".cat-item")) b.classList.toggle("on", b.dataset.prefabId ? st.tool === "prefab" && b.dataset.prefabId === st.prefabId : b.dataset.typeId === active);
+  }
+
+  /* ---------------- properties panel ---------------- */
+  function row(label, control, id) { return h("div", { class: "field" }, id ? h("label", { for: id, text: label }) : h("span", { class: "flabel", text: label }), control); }
+  function bind(input, get, prop) { binders.push(() => { if (document.activeElement !== input) { const v = get(); input[prop || "value"] = prop === "checked" ? !!v : (v == null ? "" : v); } }); }
+  function fText(id, label, get, set, placeholder) {
+    const input = h("input", { id, type: "text", value: get() || "", autocomplete: "off", placeholder });
+    input.addEventListener("change", () => set(input.value));
+    bind(input, get); return row(label, input, id);
+  }
+  function numInput(id, get, set, o) {
+    o = o || {};
+    const v0 = get(), input = h("input", { id, type: "number", value: v0 == null ? "" : v0, min: o.min, max: o.max, step: o.step || 1, placeholder: o.placeholder });
+    input.addEventListener("change", () => {
+      if (input.value === "") { if (o.nullable) set(null); else input.value = get(); return; }
+      let v = Number(input.value);
+      if (!Number.isFinite(v)) { input.value = get(); return; }
+      v = Math.round(v); if (o.min != null) v = Math.max(o.min, v); if (o.max != null) v = Math.min(o.max, v);
+      set(v);
+    });
+    bind(input, get); return input;
+  }
+  const fNum = (id, label, get, set, o) => row(label, numInput(id, get, set, o), id);
+  function fPair(label, a, b) { return h("div", { class: "field" }, h("span", { class: "flabel", text: label }), h("div", { class: "pair" }, h("label", { for: a.id }, a.dataset.tag, a), h("label", { for: b.id }, b.dataset.tag, b))); }
+  function fCheck(id, label, get, set) { const input = h("input", { id, type: "checkbox", checked: !!get() }); input.addEventListener("change", () => set(input.checked)); bind(input, get, "checked"); return row(label, h("div", {}, input), id); }
+  function fSelect(id, label, options, get, set) {
+    const input = h("select", { id }, options.map(([v, t]) => h("option", { value: v, text: t })));
+    input.value = get(); input.addEventListener("change", () => set(input.value));
+    bind(input, get); return row(label, input, id);
+  }
+  function fArea(id, label, get, set) { const input = h("textarea", { id, value: get() || "" }); input.addEventListener("change", () => set(input.value)); bind(input, get); return row(label, input, id); }
+  function fOut(label, get) { const out = h("output", { text: get() }); binders.push(() => { out.textContent = get(); }); return row(label, out); }
+  const tagged = (input, tag) => { input.dataset.tag = tag; return input; };
+  const titleCase = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+  const btn = (text, onclick, cls, title) => h("button", { class: "btn" + (cls ? " " + cls : ""), type: "button", onclick, text, title });
+
+  function selectionKey() {
+    const st = S(), s = st.selection, L = Editor.level();
+    if (!s) return "map:" + st.map.id + ":" + L.id + ":" + st.map.levels.length + ":" + st.levelIndex + ":" + st.map.settingId + ":" + L.width + "x" + L.height;
+    if (s.kind === "object") {
+      if (s.ids.length > 1) return "objects:" + s.ids.length;
+      const o = findObject(L, s.ids[0]);
+      return "object:" + s.ids[0] + ":" + (o ? o.typeId + ":" + o.props.linkedObjectId + ":" + linkLevelChoice + ":" + st.map.levels.length : "");
+    }
+    if (s.kind === "edge") { const e = getEdge(L, s.x, s.y, s.side); return "edge:" + edgeKey(s.x, s.y, s.side) + ":" + (e ? e.type : ""); }
+    return "cell:" + s.x + "," + s.y + ":" + (getCell(L, s.x, s.y) ? 1 : 0);
+  }
+  /** Link controls for a connector: pick the other level, then a connector there (or make a new one). */
+  function linkControls(o) {
+    const st = S(), L = Editor.level(), others = st.map.levels.filter((x) => x !== L);
+    if (!others.length) return [h("p", { class: "hint", text: "Add a second level to link this " + CATALOG_BY_ID[o.typeId].name.toLowerCase() + "." }), h("div", { class: "btn-row" }, btn("Add a level", () => Editor.addLevel()))];
+    const linkedLoc = o.props.linkedObjectId ? locateObject(st.map, o.props.linkedObjectId) : null;
+    const target = linkedLoc ? linkedLoc.level : others.find((x) => x.id === linkLevelChoice) || levelBelow(st.map, L) || others[0];
+    const lvSel = h("select", { id: "prop-link-level" }, others.map((x) => h("option", { value: x.id, text: x.name })));
+    lvSel.value = target.id; lvSel.addEventListener("change", () => { linkLevelChoice = lvSel.value; if (linkedLoc) Editor.unlinkObject(o.id); renderProps(true); });
+    const want = COUNTERPART[o.typeId] || o.typeId;
+    const cands = target.objects.filter(isConnector).sort((a, b) => (a.typeId === want ? 0 : 1) - (b.typeId === want ? 0 : 1));
+    const obSel = h("select", { id: "prop-link-object" },
+      h("option", { value: "", text: "Not linked" }),
+      cands.map((c) => h("option", { value: c.id, text: CATALOG_BY_ID[c.typeId].name + " at " + c.x + ", " + c.y + (c.props.linkedObjectId && c.props.linkedObjectId !== o.id ? " (relinks)" : "") })),
+      h("option", { value: "+new", text: "+ New " + CATALOG_BY_ID[want].name.toLowerCase() + " at the same spot" }));
+    obSel.value = linkedLoc ? linkedLoc.object.id : "";
+    obSel.addEventListener("change", () => {
+      if (obSel.value === "+new") { Editor.createCounterpart(o.id, target.id); toast("Linked both ways to a new " + CATALOG_BY_ID[want].name.toLowerCase() + " on " + target.name + "."); }
+      else if (!obSel.value) Editor.unlinkObject(o.id); else { Editor.linkObjects(o.id, obSel.value); toast("Linked both ways."); }
+    });
+    return [row("To level", lvSel, "prop-link-level"), row("Connector", obSel, "prop-link-object"),
+      linkedLoc ? h("div", { class: "btn-row" }, btn("Go to the other end", () => Editor.gotoObject(linkedLoc.object.id))) : h("p", { class: "hint", text: "Pick the other end. Travel works both ways once linked." })];
+  }
+  function renderProps(force) {
+    const key = selectionKey();
+    if (!force && key === propsKey) { binders.forEach((fn) => fn()); return; }
+    propsKey = key; binders = [];
+    const st = S(), s = st.selection, L = Editor.level(), map = st.map, feet = map.gridFeetPerCell;
+    let body;
+    if (s && s.kind === "object" && s.ids.length > 1) {
+      body = h("section", {}, h("h2", {}, "Selection"),
+        h("div", { class: "prop-head" }, h("div", {}, h("strong", { text: s.ids.length + " objects" }), h("small", { text: "Drag to move them together. Ctrl+C copies, Ctrl+V pastes at the pointer." }))),
+        h("div", { class: "btn-row" }, btn("Rotate (R)", () => Editor.rotate()), btn("Duplicate", () => Editor.duplicateSelection()), btn("Delete", () => Editor.deleteSelection(), "danger")));
+    } else if (s && s.kind === "object") {
+      const id = s.ids[0], get = () => findObject(Editor.level(), id) || {}, props = () => get().props || {};
+      const o = get(), e = CATALOG_BY_ID[o.typeId];
+      const cv = h("canvas", { width: 96, height: 96 });
+      if (e) Render2D.thumb(cv, e, map.settingId);
+      const up = (fn) => Editor.updateObject(id, fn);
+      body = h("section", {},
+        h("h2", {}, "Object"),
+        h("div", { class: "prop-head" }, cv, h("div", {}, h("strong", { text: e ? e.name : "Unknown: " + o.typeId }), h("small", { text: e ? titleCase(e.category) + ", " + e.footprint.join(" x ") + " cells" : "Not in this build's catalog" }))),
+        fText("prop-label", "Label", () => props().label, (v) => up((x) => { x.props.label = v.trim(); })),
+        fPair("Position", tagged(numInput("prop-x", () => get().x, (v) => up((x) => { x.x = v; }), { min: 0, max: L.width - 1 }), "X"), tagged(numInput("prop-y", () => get().y, (v) => up((x) => { x.y = v; }), { min: 0, max: L.height - 1 }), "Y")),
+        fPair("Size", tagged(numInput("prop-w", () => get().w, (v) => up((x) => { x.w = v; }), { min: 1, max: 20 }), "W"), tagged(numInput("prop-h", () => get().h, (v) => up((x) => { x.h = v; }), { min: 1, max: 20 }), "H")),
+        fSelect("prop-rotation", "Rotation", [[0, "0°"], [90, "90°"], [180, "180°"], [270, "270°"]], () => String(get().rotation || 0), (v) => up((x) => { x.rotation = Number(v); })),
+        fCheck("prop-locked", "Locked", () => props().locked, (v) => up((x) => { x.props.locked = v; })),
+        fNum("prop-trapdc", "Trap DC", () => props().trapDC, (v) => up((x) => { x.props.trapDC = v; }), { min: 1, max: 40, nullable: true, placeholder: "none" }),
+        fOut("Blocks", () => (e ? [e.blocksMovement ? "movement" : null, e.blocksSight ? "sight" : null].filter(Boolean).join(" + ") || "nothing" : "unknown")),
+        e && e.connector ? [h("h3", { text: "Link to another level" }), linkControls(o)] : null,
+        h("div", { class: "btn-row" }, btn("Rotate (R)", () => Editor.rotate()), btn("Duplicate", () => Editor.duplicateSelection()), btn("Delete", () => Editor.deleteSelection(), "danger")));
+    } else if (s && s.kind === "edge") {
+      const get = () => getEdge(Editor.level(), s.x, s.y, s.side) || {}, up = (fn) => Editor.updateEdge(s.x, s.y, s.side, fn), isDoor = get().type === "door";
+      body = h("section", {},
+        h("h2", {}, "Edge"),
+        h("div", { class: "prop-head" }, h("div", {}, h("strong", { text: titleCase(get().type || "edge") }), h("small", { text: (s.side === "n" ? "North" : "West") + " side of cell " + s.x + ", " + s.y }))),
+        fSelect("prop-edge-type", "Type", EDGE_TYPES.map((t) => [t, titleCase(t)]), () => get().type, (v) => up((x) => { x.type = v; })),
+        isDoor ? fSelect("prop-edge-variant", "Door", DOOR_VARIANTS.map((t) => [t, titleCase(t)]), () => get().variant, (v) => up((x) => { x.variant = v; })) : null,
+        isDoor ? fSelect("prop-edge-state", "State", DOOR_STATES.map((t) => [t, titleCase(t)]), () => get().state, (v) => up((x) => { x.state = v; })) : null,
+        h("div", { class: "btn-row" }, btn("Delete", () => Editor.deleteSelection(), "danger")));
+    } else if (s && s.kind === "cell") {
+      const get = () => getCell(Editor.level(), s.x, s.y), up = (fn) => Editor.updateCell(s.x, s.y, fn), cell = get();
+      body = h("section", {},
+        h("h2", {}, "Cell"),
+        h("div", { class: "prop-head" }, h("div", {}, h("strong", { text: "Cell " + s.x + ", " + s.y }), h("small", { text: s.x * feet + " ft east, " + s.y * feet + " ft south of the corner" }))),
+        cell ? [
+          fSelect("prop-terrain", "Terrain", TERRAINS.map((t) => [t.terrainId, t.name]), () => (get() || {}).terrainId, (v) => up((c) => { const t = TERRAIN_BY_ID[v]; c.terrainId = v; c.passable = t.passable; c.difficult = t.difficult; })),
+          fCheck("prop-passable", "Passable", () => (get() || {}).passable, (v) => up((c) => { c.passable = v; })),
+          fCheck("prop-difficult", "Difficult", () => (get() || {}).difficult, (v) => up((c) => { c.difficult = v; })),
+          fArea("prop-note", "DM note", () => (get() || {}).note, (v) => up((c) => { c.note = v.trim(); })),
+          h("div", { class: "btn-row" }, btn("Walk from here", () => goFirstPerson({ x: s.x, y: s.y }), "", "Start first person on this cell"), btn("Erase floor", () => Editor.deleteSelection(), "danger")),
+        ] : h("p", { class: "hint", text: "Empty cell. Paint floor here with the Brush (B) or the Room tool (M)." }));
+    } else {
+      const lid = L.id, lvl = () => Editor.level(), choices = Generators.levelChoices(map.settingId);
+      const count = () => { let n = 0; for (const r of lvl().cells) for (const c of r) if (c) n++; return n; };
+      const seedIn = h("input", { id: "gen-seed", type: "text", value: map.seed || "", placeholder: "any word or number", autocomplete: "off" });
+      const lvIn = h("select", { id: "gen-levels" }, choices.map((n) => h("option", { value: n, text: n + (n === 1 ? " level" : " levels") })));
+      if (choices.includes(map.levels.length)) lvIn.value = String(map.levels.length);
+      const densIn = h("select", { id: "gen-density" }, [["sparse", "Sparse"], ["normal", "Normal"], ["busy", "Busy"]].map(([v, t]) => h("option", { value: v, text: t }))), hazIn = h("select", { id: "gen-hazards" }, [["none", "None"], ["normal", "Some"], ["many", "Many"]].map(([v, t]) => h("option", { value: v, text: t })));
+      densIn.value = genPrefs.density; hazIn.value = genPrefs.hazards;
+      densIn.onchange = () => { genPrefs.density = densIn.value; }; hazIn.onchange = () => { genPrefs.hazards = hazIn.value; };
+      const doGen = () => { const seed = seedIn.value.trim() || String(Math.floor(Math.random() * 1e6)); if (Editor.generate(seed, { levels: Number(lvIn.value), width: lvl().width, height: lvl().height, density: densIn.value, hazards: hazIn.value })) { IO.noteChange(); toast("Generated a " + getSetting(S().map.settingId).name.toLowerCase() + " layout from seed “" + seed + "”. Undo brings your map back."); } };
+      body = h("section", {},
+        h("h2", {}, "Map"),
+        fText("prop-map-name", "Name", () => S().map.name, (v) => Editor.setProp(null, "name", v.trim() || "Untitled map")),
+        fOut("Grid", () => S().map.gridFeetPerCell + " ft per cell"),
+        h("h3", { text: "Starter layout for " + getSetting(map.settingId).name }),
+        row("Seed", seedIn, "gen-seed"), row("Levels", lvIn, "gen-levels"), row("Objects", densIn, "gen-density"), row("Hazards", hazIn, "gen-hazards"),
+        h("div", { class: "btn-row" }, btn("Generate starter layout", doGen, "primary", "Replaces every level. The same seed and setting always give the same map."), btn("New seed", () => { seedIn.value = String(Math.floor(Math.random() * 1e6)); doGen(); })),
+        h("h3", { text: "Level " + (st.levelIndex + 1) + " of " + map.levels.length }),
+        fText("prop-level-name", "Name", () => lvl().name, (v) => Editor.setProp(lid, "name", v.trim() || "Level")),
+        fNum("prop-level-elev", "Elevation ft", () => lvl().elevation, (v) => Editor.setProp(lid, "elevation", v), { step: 5 }),
+        fPair("Size (cells)", tagged(numInput("prop-level-w", () => lvl().width, (v) => Editor.resizeLevel(v, lvl().height), { min: 1, max: MAX_SIZE }), "W"), tagged(numInput("prop-level-h", () => lvl().height, (v) => Editor.resizeLevel(lvl().width, v), { min: 1, max: MAX_SIZE }), "H")),
+        fSelect("prop-level-sky", "Overhead", [["", "Setting default"], ["open", "Open sky"], ["closed", "Ceiling"]], () => (lvl().lighting.openSky == null ? "" : lvl().lighting.openSky ? "open" : "closed"), (v) => Editor.setProp(lid, "lighting.openSky", v === "" ? null : v === "open")),
+        fOut("Contents", () => count() + " floor, " + lvl().edges.length + " edges, " + lvl().objects.length + " objects"),
+        h("div", { class: "btn-row" },
+          btn("Duplicate", () => Editor.duplicateLevel()), btn("Move left", () => Editor.moveLevel(-1)), btn("Move right", () => Editor.moveLevel(1)),
+          btn("Delete level", () => { const name = lvl().name; if (Editor.deleteLevel()) toast("Deleted " + name + ". Undo brings it back."); else toast("A map needs at least one level."); }, "danger")),
+        h("div", { class: "btn-row" }, btn("Fill empty cells with " + TERRAIN_BY_ID[getSetting(map.settingId).defaultTerrain].name.toLowerCase(), () => Editor.fillEmptyCells()), btn("Walk this level (Tab)", () => goFirstPerson())),
+        h("p", { class: "hint", style: "margin-top:12px", text: "The faint blue shapes on empty cells are the level below. Select an object, wall or cell (V) to edit it here." }));
+    }
+    $("props").replaceChildren(body);
+  }
+
+  /* ---------------- status readout and messages ---------------- */
+  function renderStatus() {
+    const st = S();
+    if (!st.map) return;
+    const hv = st.hover, d = st.drag, feet = st.map.gridFeetPerCell;
+    let text = "Move over the map to read coordinates";
+    if (d && d.type === "rect") { const w = Math.abs(d.x1 - d.x0) + 1, hh = Math.abs(d.y1 - d.y0) + 1; text = "Area " + w + " x " + hh + " cells (" + w * feet + " x " + hh * feet + " ft)"; }
+    else if (d && d.type === "wall") text = "Wall run " + d.edges.length * feet + " ft";
+    else if (hv && hv.inside) { text = "Cell " + hv.cx + ", " + hv.cy + " · " + hv.cx * feet + " ft, " + hv.cy * feet + " ft"; if (st.anchor) text += " · " + feetBetween(st.map, st.anchor.x, st.anchor.y, hv.cx, hv.cy) + " ft from last click"; }
+    $("stHover").textContent = text;
+    const tool = TOOLS.find((t) => t.id === st.tool);
+    $("stTool").textContent = flash || (tool.name + ": " + tool.hint); $("stTool").classList.toggle("flash", !!flash);
+    $("stZoom").textContent = Math.round(st.view.zoom) + " px/cell";
+    const hs = History.sizes();
+    $("stSave").textContent = saveStatus.text + (hs.undo ? " · " + hs.undo + " undo" : ""); $("stSave").classList.toggle("warn", saveStatus.warn);
+  }
+  function setSaveStatus(text, warn) { saveStatus = { text, warn: !!warn }; renderStatus(); }
+  /** Short messages go to the status bar, off the map. Errors get one dismissible banner. */
+  function toast(message, kind) {
+    if (kind === "error") {
+      const el = h("button", { class: "toast error", type: "button", title: "Dismiss", text: message, onclick: () => el.remove() });
+      $("toasts").replaceChildren(el); setTimeout(() => el.remove(), 9000); return;
+    }
+    flash = message; clearTimeout(flashTimer); flashTimer = setTimeout(() => { flash = null; renderStatus(); }, 4200); renderStatus();
+  }
+
+  /* ---------------- modals ---------------- */
+  function openModal(content, onClose) {
+    closeModal();
+    const root = $("modalRoot"), box = h("div", { class: "modal", role: "dialog", "aria-modal": "true" }, content);
+    root.replaceChildren(box); root.hidden = false;
+    root.onpointerdown = (ev) => { if (ev.target === root) closeModal(); };
+    modalCleanup = onClose || (() => {});
+    const first = box.querySelector("[data-autofocus]") || box.querySelector("button, input");
+    if (first) { try { first.focus({ preventScroll: true }); } catch (e) { first.focus(); } }
+    box.scrollTop = 0;
+  }
+  function closeModal() {
+    const root = $("modalRoot");
+    if (root.hidden) return false;
+    root.hidden = true; root.replaceChildren();
+    const fn = modalCleanup; modalCleanup = null; if (fn) fn();
+    return true;
+  }
+  const modalOpen = () => !$("modalRoot").hidden;
+  function settingPreview(canvas, setting, styleId) {
+    const map = makeMap({ settingId: setting.settingId, width: 8, height: 4 }), L = map.levels[0];
+    for (let y = 1; y <= 2; y++) for (let x = 1; x <= 6; x++) L.cells[y][x] = makeCell(x >= 5 && setting.floorPalette[1] ? setting.floorPalette[1] : setting.defaultTerrain);
+    Generators.wallOffEmpty(L);
+    setEdge(L, 1, 2, "w", { type: "door", variant: "wood", state: "closed" });
+    const picks = setting.objectPalette.filter((id) => CATALOG_BY_ID[id] && id !== "player_start");
+    [[2, 1], [4, 2], [5, 1]].forEach(([x, y], i) => { if (picks[i]) L.objects.push(clampObject(L, makeObject(picks[i], x, y, 0))); });
+    Render2D.draw(canvas.getContext("2d"), canvas.width, canvas.height, { map, level: L, pxPerCell: canvas.width / 8, originX: 0, originY: 0, dpr: 2, styleId: styleId || "tactical", showGrid: true, overlay: {} });
+  }
+  function openNewMap(firstRun) {
+    let chosen = firstRun ? "dungeon" : S().map.settingId;
+    const name = h("input", { id: "new-name", type: "text", value: "", placeholder: "Untitled map", autocomplete: "off" });
+    const width = h("input", { id: "new-width", type: "number", min: 5, max: 100, value: DEFAULT_SIZE }), height = h("input", { id: "new-height", type: "number", min: 5, max: 100, value: DEFAULT_SIZE });
+    const gen = h("input", { id: "new-gen", type: "checkbox" }), seed = h("input", { id: "new-seed", type: "text", placeholder: "seed (optional)", autocomplete: "off" });
+    const density = h("select", { id: "new-density" }, [["sparse", "Sparse"], ["normal", "Normal objects"], ["busy", "Busy"]].map(([v, t]) => h("option", { value: v, text: t }))), hazards = h("select", { id: "new-hazards" }, [["none", "No hazards"], ["normal", "Some hazards"], ["many", "Many hazards"]].map(([v, t]) => h("option", { value: v, text: t })));
+    density.value = "normal"; hazards.value = "normal";
+    const cards = SETTINGS.map((s) => {
+      const cv = h("canvas", { width: 320, height: 160 });
+      settingPreview(cv, s, S().styleId);
+      const b = h("button", { type: "button", class: "setting-card" + (s.settingId === chosen ? " on" : ""), onclick: () => { chosen = s.settingId; cards.forEach((c) => c.classList.toggle("on", c === b)); } }, cv, h("strong", { text: s.name }), h("small", { text: s.blurb }));
+      b.ondblclick = create;
+      return b;
+    });
+    function create() {
+      const w = clamp(Math.round(Number(width.value) || DEFAULT_SIZE), 5, 100), hh = clamp(Math.round(Number(height.value) || DEFAULT_SIZE), 5, 100), nm = name.value.trim() || "Untitled map";
+      if (gen.checked) {
+        const sd = seed.value.trim() || String(Math.floor(Math.random() * 1e6)), choices = Generators.levelChoices(chosen);
+        void choices;
+        Editor.setMap(Generators.newMap(chosen, sd, { levels: Generators.defaultLevels(chosen), width: w, height: hh, density: density.value, hazards: hazards.value }, nm));
+        toast("Generated a " + getSetting(chosen).name.toLowerCase() + " starter layout from seed “" + sd + "”. Everything is editable.");
+      } else {
+        Editor.setMap(makeMap({ name: nm, settingId: chosen, width: w, height: hh }));
+        toast("New " + getSetting(chosen).name.toLowerCase() + " map, " + w + " x " + hh + " cells. Try the Room tool (M) to start.");
+      }
+      IO.markClean("New map"); closeModal();
+    }
+    const auto = IO.peekAutosave();
+    openModal([
+      h("h1", { text: firstRun ? "Pick a setting" : "New map" }),
+      h("p", { text: firstRun ? "Each setting brings its own floors, walls, objects and first-person look. Start blank at 5 ft per cell, or let a seed lay out a starter map." : "This replaces the map you have open. Save it first if you want to keep it." }),
+      h("div", { class: "name-row" }, h("label", { class: "wide", for: "new-name" }, "Map name", name), h("label", { for: "new-width" }, "Width (cells)", width), h("label", { for: "new-height" }, "Height (cells)", height)),
+      SETTING_GROUPS.map((gname) => { const mine = cards.filter((c, i) => SETTINGS[i].group === gname); return mine.length ? [h("h2", { class: "set-group", text: gname }), h("div", { class: "settings" }, mine)] : null; }),
+      h("div", { class: "name-row", style: "margin:14px 0 0" }, h("label", { class: "check", for: "new-gen" }, gen, "Generate a starter layout"), h("label", { class: "wide", for: "new-seed" }, seed), h("label", { for: "new-density" }, density), h("label", { for: "new-hazards" }, hazards)),
+      h("div", { class: "foot" },
+        h("div", { class: "left" },
+          auto ? btn("Continue “" + auto.name + "”", () => { closeModal(); IO.restoreAutosave(); }) : null,
+          (() => { const pick = h("select", { id: "new-sample", "aria-label": "Open a sample map" }, [h("option", { value: "", text: "Open a sample map…" })].concat(Generators.SAMPLES.map((sm) => h("option", { value: sm.id, text: sm.name + " (" + sm.blurb + ")" }))));
+            pick.onchange = () => { const sm = Generators.SAMPLES.find((x) => x.id === pick.value); if (!sm) return; Editor.setMap(Generators.sample(sm.id)); IO.markClean("Sample map"); closeModal(); toast(sm.name + ": " + sm.blurb + ". Press Tab to walk it."); };
+            return pick; })(),
+          btn("Load a file", () => { closeModal(); IO.pickFile(); })),
+        h("button", { class: "btn primary", type: "button", text: "Create map", "data-autofocus": true, onclick: create })),
+    ]);
+  }
+  const SHORTCUTS = [
+    ["Select", "V"], ["Brush (paint floor)", "B"], ["Room (floor + walls)", "M"], ["Wall", "W"], ["Door", "D"], ["Object", "O"], ["Prebuilt room or scene", "P"],
+    ["Rotate", "R"], ["Delete selection", "Delete"], ["Copy, cut, paste objects", "Ctrl+C, X, V"], ["Duplicate", "Ctrl+D"], ["Select all objects", "Ctrl+A"], ["Add to selection", "Shift+click"],
+    ["Nudge selection / pan", "Arrow keys"], ["Undo", "Ctrl+Z"], ["Redo", "Ctrl+Y"], ["Save JSON", "Ctrl+S"], ["Load JSON", "Ctrl+O"],
+    ["Erase with any tool", "Alt+drag"], ["Fill rectangle (Brush)", "Shift+drag"], ["Erase brush", "X"], ["Brush size", "[ and ]"],
+    ["Pan", "Space+drag, right drag"], ["Zoom", "Wheel, + and -"], ["Fit map to window", "0"], ["Grid, light, level below", "G, L, H"],
+    ["First person / back to 2D", "Tab"], ["In first person: move, run", "WASD, Shift"], ["In first person: open a door, use stairs", "E"], ["In first person: walk through doors", "F"],
+    ["Cancel, deselect, leave first person", "Esc"], ["This cheat sheet", "?"],
+  ];
+  function openHelp() {
+    const results = h("ul", { class: "checks" });
+    openModal([
+      h("h1", { text: "Keyboard shortcuts" }),
+      h("p", { text: "Shortcuts work while the pointer is on the map. They pause while you type in a field." }),
+      h("dl", { class: "keys" }, SHORTCUTS.map(([what, keys]) => h("div", {}, h("dt", { text: what }), h("dd", { text: keys })))),
+      results,
+      h("div", { class: "foot" },
+        h("div", { class: "left" }, btn("Run self-check", () => results.replaceChildren(...IO.selfCheck().map((r) => h("li", { class: r.ok ? "ok" : "bad", text: r.name + (r.detail ? ": " + r.detail : "") }))), "", "Round-trip, undo/redo, generator and catalog checks")),
+        h("button", { class: "btn primary", type: "button", text: "Close", "data-autofocus": true, onclick: closeModal })),
+    ]);
+  }
+  function openExport() {
+    const st = S(), L = Editor.level();
+    const ppc = h("select", { id: "exp-ppc" }, [[32, "32 px per cell"], [50, "50 px per cell"], [70, "70 px per cell (common VTT size)"], [100, "100 px per cell"], [140, "140 px per cell"]].map(([v, t]) => h("option", { value: v, text: t })));
+    ppc.value = "70";
+    const style = h("select", { id: "exp-style" }, Object.entries(Render2D.STYLES).map(([id, s]) => h("option", { value: id, text: s.name })));
+    style.value = st.styleId;
+    const grid = h("input", { id: "exp-grid", type: "checkbox", checked: st.showGrid }), labels = h("input", { id: "exp-labels", type: "checkbox", checked: true }), out = h("p", { id: "exp-size" });
+    const size = () => { const m = Render2D.STYLES[style.value].sketch ? 2 : 0, p = Number(ppc.value); out.textContent = "Image size: " + (L.width + m) * p + " x " + (L.height + m) * p + " px for " + L.name + "."; };
+    ppc.onchange = size; style.onchange = size; size();
+    openModal([
+      h("h1", { text: "Export PNG" }), h("p", { text: "Exports the level you are looking at. One cell is 5 ft, so pick the pixels per cell your table or virtual tabletop expects." }),
+      h("div", { class: "name-row" }, h("label", { for: "exp-ppc" }, "Scale", ppc), h("label", { for: "exp-style" }, "Style", style), h("label", { class: "check", for: "exp-grid" }, grid, "Grid"), h("label", { class: "check", for: "exp-labels" }, labels, "Labels")),
+      out,
+      h("div", { class: "foot" }, btn("Cancel", closeModal), h("button", { class: "btn primary", type: "button", text: "Export PNG", "data-autofocus": true, onclick: () => { IO.exportPng({ pxPerCell: Number(ppc.value), styleId: style.value, showGrid: grid.checked, labels: labels.checked }); closeModal(); } })),
+    ]);
+  }
+  /** Fallback when the browser will not download: show the JSON to copy. */
+  function openTextDump(title, message, text) {
+    const area = h("textarea", { class: "dump", id: "dump-text", readOnly: true, value: text, "aria-label": "Map JSON" });
+    openModal([
+      h("h1", { text: title }), h("p", { text: message }), area,
+      h("div", { class: "foot" }, btn("Close", closeModal),
+        h("button", { class: "btn primary", type: "button", text: "Copy JSON", "data-autofocus": true, onclick: async () => { try { await navigator.clipboard.writeText(text); toast("Copied. Paste it into a .json file."); } catch (e) { area.focus(); area.select(); toast("Selected for you: press Ctrl+C to copy."); } } })),
+    ]);
+  }
+  function openImage(title, message, url) {
+    openModal([h("h1", { text: title }), h("p", { text: message }), h("img", { src: url, alt: "Exported map", style: "max-width:100%;border:1px solid var(--line)" }), h("div", { class: "foot" }, h("button", { class: "btn primary", type: "button", text: "Close", "data-autofocus": true, onclick: closeModal }))]);
+  }
+  function confirmBox(title, message, yes, onYes) {
+    openModal([h("h1", { text: title }), h("p", { text: message }), h("div", { class: "foot" }, btn("Cancel", closeModal), h("button", { class: "btn primary", type: "button", text: yes, "data-autofocus": true, onclick: () => { closeModal(); onYes(); } }))]);
+  }
+
+  /* ---------------- first person ---------------- */
+  function goFirstPerson(cell) {
+    const st = S();
+    if (st.mode === "fp") { Raycaster.exit(); return; }
+    const err = Editor.enterFirstPerson(cell);
+    if (err) toast(err, "error");
+  }
+
+  /* ---------------- keyboard ---------------- */
+  let pasteTimer = null;
+  function onKeyDown(ev) {
+    const st = S(), t = ev.target, k = ev.key, lk = k.length === 1 ? k.toLowerCase() : k;
+    if (st.mode === "fp") return; // the raycaster owns the keyboard while walking
+    const typing = t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.isContentEditable);
+    if (modalOpen()) { if (k === "Escape") { closeModal(); ev.preventDefault(); } return; }
+    if (ev.ctrlKey || ev.metaKey) {
+      if (lk === "s") { ev.preventDefault(); IO.save(); return; }
+      if (lk === "o") { ev.preventDefault(); IO.pickFile(); return; }
+      if (typing) return; // leave native undo and copy alone inside fields
+      if (lk === "z") { ev.preventDefault(); if (ev.shiftKey) Editor.redo(); else Editor.undo(); } else if (lk === "y") { ev.preventDefault(); Editor.redo(); } else if (lk === "d") { ev.preventDefault(); Editor.duplicateSelection(); }
+      else if (lk === "a") { ev.preventDefault(); Editor.selectAll(); }
+      else if (lk === "c" || lk === "x") {
+        const json = Editor.copySelection();
+        if (json) { ev.preventDefault(); try { const p = navigator.clipboard.writeText(json); if (p && p.catch) p.catch(() => {}); } catch (e) { /* in-app clipboard still works */ } const n = Editor.selIds().length; if (lk === "x") Editor.deleteSelection(); toast((lk === "x" ? "Cut " : "Copied ") + n + (n === 1 ? " object" : " objects") + ". Ctrl+V pastes at the pointer."); }
+      } else if (lk === "v") { clearTimeout(pasteTimer); pasteTimer = setTimeout(() => { if (Editor.paste()) toast("Pasted."); }, 60); } // the paste event normally gets there first
+      return;
+    }
+    if (typing) { if (k === "Escape") t.blur(); return; }
+    if (k === "Alt") { st.altDown = true; Editor.invalidate(); ev.preventDefault(); return; }
+    const tool = TOOLS.find((x) => x.key.toLowerCase() === lk);
+    if (tool) { Editor.setTool(tool.id); ev.preventDefault(); return; }
+    switch (lk) {
+      case "r": Editor.rotate(); break;
+      case "Delete": case "Backspace": Editor.deleteSelection(); break;
+      case "Escape": Editor.escape(); break;
+      case "Tab": goFirstPerson(); break;
+      case "?": openHelp(); break;
+      case " ": st.spaceDown = true; Editor.updateCursor(); break;
+      case "0": Editor.fitView(); break;
+      case "+": case "=": Editor.zoomBy(1.3); break;
+      case "-": case "_": Editor.zoomBy(1 / 1.3); break;
+      case "g": Editor.setOption("showGrid", !st.showGrid); break;
+      case "l": Editor.setOption("showLight", !st.showLight); break;
+      case "h": Editor.setOption("showGhost", !st.showGhost); break;
+      case "x": if (st.tool !== "brush") Editor.setTool("brush"); Editor.setOption("terrainId", st.terrainId === VOID_BRUSH ? getSetting(st.map.settingId).defaultTerrain : VOID_BRUSH); break;
+      case "[": Editor.setOption("brushSize", Math.max(1, st.brushSize - 1)); break;
+      case "]": Editor.setOption("brushSize", Math.min(3, st.brushSize + 1)); break;
+      case "ArrowLeft": Editor.nudge(-1, 0); break;
+      case "ArrowRight": Editor.nudge(1, 0); break;
+      case "ArrowUp": Editor.nudge(0, -1); break;
+      case "ArrowDown": Editor.nudge(0, 1); break;
+      default: return;
+    }
+    ev.preventDefault();
+  }
+  function onKeyUp(ev) {
+    const st = S();
+    if (ev.key === " ") { st.spaceDown = false; Editor.updateCursor(); }
+    if (ev.key === "Alt") { st.altDown = false; Editor.invalidate(); ev.preventDefault(); }
+  }
+  /** Paste: objects copied here (or in another tab), else a whole map as JSON, which asks first. */
+  function onPaste(ev) {
+    const t = ev.target, st = S();
+    if (st.mode === "fp" || modalOpen() || (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA"))) return;
+    clearTimeout(pasteTimer);
+    const text = ev.clipboardData ? ev.clipboardData.getData("text") : "";
+    let data = null; if (text && text.trim().startsWith("{")) { try { data = JSON.parse(text); } catch (e) { data = null; } }
+    if (data && data.gridwalkClipboard) { ev.preventDefault(); if (Editor.paste(data)) toast("Pasted."); }
+    else if (st.clipboard) { ev.preventDefault(); if (Editor.paste()) toast("Pasted."); }
+    else if (data && (Array.isArray(data.levels) || data.level)) { ev.preventDefault(); confirmBox("Load the pasted map?", "The clipboard holds a map called “" + String(data.name || "Untitled") + "”. Loading it replaces the map you have open.", "Load it", () => IO.loadText(text, "the pasted JSON")); }
+  }
+
+  /* ---------------- init ---------------- */
+  function refreshAll() { propsKey = ""; linkLevelChoice = null; renderTopbar(); renderTools(); renderToolOptions(); renderCatalog(); renderProps(true); renderStatus(); }
+  function init() {
+    (store.get("collapsed") || []).forEach((id) => collapsed.add(id));
+    $("selSetting").append(...SETTING_GROUPS.map((gname) => h("optgroup", { label: gname }, SETTINGS.filter((s) => s.group === gname).map((s) => h("option", { value: s.settingId, text: s.name })))));
+    $("selSetting").addEventListener("change", (ev) => Editor.setSetting(ev.target.value));
+    $("selStyle").append(...Object.entries(Render2D.STYLES).map(([id, s]) => h("option", { value: id, text: s.name })));
+    $("selStyle").addEventListener("change", (ev) => { Editor.setOption("styleId", ev.target.value); store.set("style", ev.target.value); });
+    const savedStyle = store.get("style"); if (savedStyle && Render2D.STYLES[savedStyle]) S().styleId = savedStyle;
+    $("btnUndo").onclick = () => Editor.undo(); $("btnRedo").onclick = () => Editor.redo();
+    $("btnNew").onclick = () => openNewMap(false); $("btnLoad").onclick = () => IO.pickFile(); $("btnSave").onclick = () => IO.save(); $("btnExport").onclick = openExport;
+    $("btnHelp").onclick = openHelp;
+    $("btnViewFp").onclick = () => goFirstPerson(); $("btnView2d").onclick = () => { if (S().mode === "fp") Raycaster.exit(); };
+    $("tgGrid").onclick = () => Editor.setOption("showGrid", !S().showGrid); $("tgLight").onclick = () => Editor.setOption("showLight", !S().showLight); $("tgGhost").onclick = () => Editor.setOption("showGhost", !S().showGhost);
+    $("btnLeft").onclick = () => { $("app").classList.toggle("hide-left"); Editor.resize(); };
+    $("btnRight").onclick = () => { $("app").classList.toggle("hide-right"); Editor.resize(); };
+    $("catalogSearch").addEventListener("input", () => renderCatalog());
+    $("chkAllSettings").addEventListener("change", (ev) => { S().showAllSettings = ev.target.checked; renderCatalog(); });
+    if (window.matchMedia && window.matchMedia("(max-width: 860px)").matches) $("app").classList.add("hide-left", "hide-right");
+
+    Bus.on("map", refreshAll);
+    Bus.on("change", () => { renderTopbar(); renderCatalog(); renderProps(); renderStatus(); });
+    Bus.on("selection", () => { linkLevelChoice = null; renderProps(); });
+    Bus.on("tool", () => { renderTopbar(); renderTools(); renderToolOptions(); renderCatalog(); });
+    Bus.on("hover", renderStatus); Bus.on("view", renderStatus);
+    Bus.on("mode", () => { $("app").classList.toggle("walking", S().mode === "fp"); renderTopbar(); });
+
+    window.addEventListener("keydown", onKeyDown); window.addEventListener("keyup", onKeyUp); window.addEventListener("paste", onPaste);
+    window.addEventListener("blur", () => { const st = S(); st.spaceDown = false; st.altDown = false; });
+    // Keep single-key shortcuts working after a toolbar click: hand focus back to the page.
+    document.addEventListener("click", (ev) => { const b = ev.target.closest && ev.target.closest("button"); if (b && !b.closest("#modalRoot")) b.blur(); });
+  }
+
+  return { init, toast, openNewMap, openHelp, openTextDump, openImage, closeModal, setSaveStatus, refreshAll, goFirstPerson };
+})();

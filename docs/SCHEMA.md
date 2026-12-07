@@ -1,0 +1,209 @@
+# Gridwalk map schema, version 2
+
+This is the save format for Gridwalk battle maps. It is plain JSON, has no renderer in it, and is the contract between the 2D editor, the first-person view, the 3D view and any future engine (three.js, Unreal, a VTT export).
+
+The TypeScript version of this contract is `src/core/gridwalk-core.d.ts` in the phase 2 repo. The code that enforces it is `canonical()` and `migrate()` in `legacy/01-model.js`.
+
+The content expansion of November 30, 2026 (more floors, objects, settings and prebuilts) added vocabulary only. The schema is still version 2 and older saves load unchanged.
+
+## Shape
+
+```
+Map {
+  schemaVersion: 2
+  id: string
+  name: string
+  settingId: string            // see Settings
+  gridFeetPerCell: 5
+  seed: string | null          // the seed that generated it, null for hand-built maps (new in v2)
+  levels: Level[]              // order = display order
+}
+
+Level {
+  id, name: string
+  elevation: number            // floor number; higher is further up. Used to find the level below.
+  width, height: number        // in cells, 1 to 200 (default 30)
+  cells: (Cell | null)[][]     // cells[y][x]; null = empty space (solid rock, open air, sea)
+  edges: Edge[]                // sparse; only edges that hold something
+  objects: MapObject[]         // order = draw order
+  lighting: {
+    ambient: number | null     // 0 to 1; null = use the setting's default
+    fogColor: string | null
+    fogDensity: number | null
+    openSky: boolean | null    // true = no ceiling in first person and 3D (new in v2)
+  }
+}
+
+Cell { terrainId: string, passable: boolean, difficult: boolean, note: string }
+
+Edge {
+  x, y: number
+  side: "n" | "w"
+  type: "wall" | "door" | "window" | "secret"
+  state: "closed" | "open" | "locked" | null     // doors only
+  variant: "wood" | "iron" | "double" | "portcullis" | null   // doors only
+}
+
+MapObject {
+  id, typeId: string           // typeId is a catalog entry
+  x, y: number                 // top-left cell of the area it covers
+  rotation: 0 | 90 | 180 | 270
+  w, h: number                 // unrotated size in cells; 90 and 270 swap them
+  props: {
+    locked: boolean
+    trapDC: number | null
+    label: string
+    linkedLevelId: string | null     // connectors: where this leads
+    linkedObjectId: string | null    // connectors: the object at the other end
+  }
+}
+```
+
+## Rules that are easy to get wrong
+
+1. **Walls live on edges, not in cells.** Edge `n` of cell (x, y) is the line between (x, y-1) and (x, y). Edge `w` is the line between (x-1, y) and (x, y). So `y` may equal `height` (the bottom border) and `x` may equal `width` (the right border). There is no `s` or `e` side: the south edge of a cell is the north edge of the cell below it.
+2. **Doors are edges.** The catalog has door entries (door_wood, door_iron and so on) but they are stamps: placing one writes an edge. No door ever appears in `objects`.
+3. **Floor next to empty space counts as a wall** for sight, movement and 3D, whether or not an edge was drawn there. In the wilderness settings this is what makes a cliff, a thicket or the edge of the map.
+4. **Connectors link both ways.** A stair's `linkedObjectId` points at its partner and the partner points back. Allowed pairs: stairs_up with stairs_down, ladder with ladder, trapdoor with ladder, hatch with ladder, portal with portal, spiral_stairs with spiral_stairs, rope with rope.
+5. **Saved shape is canonical.** `serialize()` writes keys in a fixed order and sorts edges by y, then x, then side. Save, load, save gives byte-identical text. Tests depend on this.
+6. **Unknown ids are kept, not dropped.** An unknown terrain or object type survives a load so a newer save is not damaged by an older build; renderers draw a placeholder.
+7. **Prebuilts are not stored.** Stamping a prebuilt writes ordinary cells, edges and objects. Nothing in a save says "this was a tavern prebuilt".
+
+## Vocabulary
+
+### Floors (25)
+
+stone, cobblestone, dirt, grass, wood_planks, water (difficult), mud (difficult), rubble (difficult), sand, snow, ice (difficult), marble, tile, carpet, brick, gravel, moss, swamp (difficult), shallows, basalt, ash, farmland, cave, leaves, straw.
+
+### Settings (33)
+
+Each setting carries floors, wall and door colours, a parchment palette, lighting, first-person textures, an object shortlist and a generator. A new setting starts from an existing one (its `kin`) and overrides what differs. `group` sorts the New map dialog.
+
+| settingId | Name | Generator | Levels it can make |
+|---|---|---|---|
+| **Underground** | | | |
+| dungeon | Dungeon | bsp_rooms | 1, 2, 3 |
+| dwarven | Dwarven landscape | cellular_caves | 1, 2, 3 |
+| cavern | Natural caverns | cellular_caves | 1, 2, 3 |
+| icecave | Ice caverns | cellular_caves | 1, 2, 3 |
+| grotto | Fungal grotto | cellular_caves | 1, 2, 3 |
+| mine | Mine | cellular_caves | 1, 2, 3 |
+| sewer | Sewers | bsp_rooms | 1, 2, 3 |
+| crypt | Crypt and catacombs | bsp_rooms | 1, 2, 3 |
+| **Buildings** | | | |
+| castle | Castle keep | bsp_rooms | 1, 2, 3 |
+| temple | Temple | bsp_rooms | 1, 2, 3 |
+| tavern | Tavern and inn | bsp_rooms | 1, 2, 3 |
+| tower | Wizard's tower | tower | 1 to 5 |
+| arena | Arena | arena | 1, 2 |
+| **Settlements** | | | |
+| town | Common town | roads_and_lots | 1, 2, 3 |
+| village | Merchant village | roads_and_lots | 1, 2, 3 |
+| city | City | districts_grid | 1, 2, 3 |
+| **Wilderness** | | | |
+| elven | Elven landscape | noise_clearings | 1, 2 |
+| forest | Deep forest | wilds | 1, 2 |
+| jungle | Jungle | wilds | 1, 2 |
+| swamp | Swamp | wilds | 1, 2 |
+| desert | Desert | wilds | 1, 2 |
+| tundra | Frozen tundra | wilds | 1, 2 |
+| mountain | Mountain pass | wilds | 1, 2 |
+| volcanic | Volcanic waste | wilds | 1, 2 |
+| farmland | Farmland | wilds | 1, 2 |
+| graveyard | Graveyard | wilds | 1, 2 |
+| road | King's road | wilds | 1, 2 |
+| river | River crossing | wilds | 1, 2 |
+| ruins | Ancient ruins | wilds | 1, 2 |
+| warcamp | War camp | wilds | 1, 2 |
+| **Sea and shore** | | | |
+| ship | Ship | hull_template | 3 |
+| coast | Coast | wilds | 1, 2 |
+| island | Lonely island | wilds | 1, 2 |
+
+### Catalog (148 entries; a star marks a light source)
+
+- Doors (edge stamps): door_wood, door_iron, door_double, door_portcullis, door_secret, door_locked
+- Hazards: pit, spike_trap, pressure_plate, lava*, poison_gas, collapsing_floor, deep_water, chasm, web, bear_trap, fire*, arrow_trap, acid_pool, quicksand, thin_ice, glyph*, geyser, falling_rocks, brambles
+- Furniture: table, chair, bench, bed, chest, barrel, crate, bookshelf, altar, throne, counter, market_stall, anvil, forge*, round_table, stool, desk, wardrobe, cupboard, fireplace*, cauldron, keg_rack, weapon_rack, armor_stand, workbench, bunk_bed, bedroll, sacks, urn, coffin, sarcophagus, lectern, alchemy_table, cage, pedestal, lever, shackles, treasure_pile
+- Decor: rug, round_rug, banner, ritual_circle, bloodstain, bones, cobweb, flowers, lily_pads, rail_track, tracks
+- Structures: well, fountain, statue, pillar, obelisk, gravestone, fence, hedge, palisade, bridge, signpost, tent, cart, hay_bale, trough, scarecrow, hitching_post, archery_target, training_dummy, ballista, mine_cart, ore_pile, totem, shrine*, basin
+- Nature: tree, rocks, cliff_edge, pine_tree, dead_tree, palm_tree, bush, stump, log, boulder, stalagmite, crystal*, mushrooms*, reeds, cactus, ice_block, nest
+- Light: torch*, brazier*, campfire*, lantern*, candles*, street_lamp*, bonfire*, chandelier*
+- Ships and shore: mast, wheel, cannon, rigging, gangplank, hatch, rowboat, anchor, capstan, fishing_net
+- Connectors: stairs_up, stairs_down, ladder, trapdoor, portal*, spiral_stairs, rope (hatch also connects)
+- Markers: npc, boss, objective, note_pin, monster_spawn, treasure, player_start
+
+Each catalog entry also carries `footprint`, `blocksMovement`, `blocksSight`, `icon2d`, `sprite3d { kind: billboard | floor | edge | none, gen, height }`, the settings it belongs to, and optionally `light { radius, color }`.
+
+### Prebuilts (48)
+
+A prebuilt is a short recipe in `legacy/01b-library.js`, built into ordinary map data when stamped. The generators place the same prebuilts as sites.
+
+- Rooms: Bedroom, Tavern common room, Kitchen, Library, Smithy, Shrine, Throne room, Barracks, Storeroom, Guard post, Wizard's study, Alchemist's lab
+- Dungeon: Cell block, Treasure vault, Crypt chamber, Trapped corridor, Ritual chamber, Sewer junction, Chasm crossing, Dragon's hoard, Mausoleum
+- Buildings: Cottage, Shop, Stable, Barn, Chapel, Watchtower, Ruined house, Command tent
+- Outdoors: Campsite, Stone circle, Graveyard plot, Market row, Well square, Fenced field, Fountain plaza, Walled garden, Drill yard, Road ambush, Ruined temple
+- Nature: Cave mouth, Oasis, Pond, Lava vent, Frozen pond, Mine entrance, Fairy ring, Pier
+
+Recipe steps, separated by `;`, with x and y counted from the top-left of the prebuilt:
+
+```
+F x0 y0 x1 y1 terrain          fill floor ("@" = the map's own ground)
+W x0 y0 x1 y1                  walls round a rectangle
+L x y side len [type]          a run of wall (or window, secret) along one side
+D x y side [variant] [state]   door on one side of a cell
+N x y side                     window
+S x y side                     secret door
+X x y side                     gap: remove whatever is on that edge
+typeId x y [rot] [words]       an object; words: "locked", "dc14", anything else is its label
+```
+
+Example, the 4 by 4 storeroom:
+
+```
+F 0 0 3 3 stone; W 0 0 3 3; D 1 3 s; crate 0 0; crate 1 0; crate 0 1; barrel 3 0; barrel 3 1; sacks 0 2; sacks 3 3
+```
+
+A prebuilt must not hold a connector (it would be left unlinked) and every object must sit on floor the recipe lays. `Library.validate()` checks both.
+
+## Generator options
+
+`Generators.newMap(settingId, seed, options)` takes:
+
+| Option | Values | Effect |
+|---|---|---|
+| levels | see the table above | How many levels to make |
+| width, height | cells | Size of each level (the ship ignores it) |
+| density | sparse, normal, busy | Thins out or adds to the dressing after the layout is made |
+| hazards | none, normal, many | Removes or adds hazards after the layout is made |
+| allConnectors | true | Sample maps only: make sure every connector type appears |
+
+Same setting, seed and options always give the same map. `density` and `hazards` are applied on top of the finished layout, so at "normal" they change nothing and a seed made before they existed still gives its old map.
+
+## Versions and migration
+
+| Version | Change |
+|---|---|
+| 0 (unversioned) | Pre-release drafts: a single `level`, doors with a boolean `open` |
+| 1 | `levels[]`, door `state` and `variant`, `gridFeetPerCell` |
+| 2 | `map.seed`, `level.lighting.openSky` |
+
+`migrate(raw, warnings?)` upgrades any older save one step at a time through `MIGRATIONS[n]` (n to n + 1), then runs `canonical()`. It throws a readable error for a file that is not a map or that comes from a newer schema.
+
+**To change the schema:** bump `SCHEMA_VERSION`, add one `MIGRATIONS[old]` entry, never edit an old entry, add the field to `canonical()` and to `gridwalk-core.d.ts`, and add a migration test.
+
+**Adding content does not change the schema.** A new floor, object, setting or prebuilt is a new id. See "Adding content" in the roadmap.
+
+## Edit operations
+
+Every edit is a small before/after patch, so undo, redo and (later) multiplayer sync all use the same log. `L` is a level id, `a` is before, `b` is after, null means absent.
+
+```
+{ t: "cell",   L, x, y, a, b }
+{ t: "edge",   L, x, y, side, a, b }
+{ t: "obj",    L, id, idx, a, b }       // add: a = null; delete: b = null
+{ t: "prop",   L | null, key, a, b }    // L = null targets the map; key may be dotted
+{ t: "level",  id, idx, a, b }          // add, delete or replace a level
+{ t: "order",  a: [ids], b: [ids] }     // reorder levels
+{ t: "levels", a: [levels], b: [levels] }   // replace every level (generators)
+```

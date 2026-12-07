@@ -1,0 +1,141 @@
+# Moving Gridwalk to Claude Code and GitHub
+
+Written November 30, 2026. This is the handoff from the Claude chat where Gridwalk was built to a normal repository you work on with Claude Code.
+
+## The short version
+
+1. Unzip. You get one folder, `gridwalk/`, that is ready to be a git repository.
+2. `npm install`, then `npm run check`. It should end with 16 tests passing and two builds.
+3. `git init`, commit, `gh repo create`.
+4. Run `claude` in the folder. It reads `CLAUDE.md` and knows the project.
+
+Everything below is detail for those four steps.
+
+## What is in the folder
+
+| Path | What it is |
+|---|---|
+| `CLAUDE.md` | What Claude Code reads at the start of every session: the two apps, commands, rules, where things live |
+| `README.md` | The same ground for a human reader |
+| `legacy/` | The phase 1 editor, in nine source sections. This is the finished tool |
+| `src/`, `tests/`, `public/` | The phase 2 app (Vite, React, TypeScript, PixiJS, React Three Fiber), its tests and the 15 sample maps |
+| `e2e/` | Browser test scripts for both apps |
+| `prototypes/` | The Style Lab and the three.js 3D Spike, kept as reference |
+| `scripts/` | Build helpers and `create-issues.sh` |
+| `docs/SCHEMA.md` | The save format and the full vocabulary |
+| `docs/ROADMAP.md` | Status, what is ported, suggested order of work, how to add content |
+| `docs/HISTORY.md` | What was decided in the chat and why |
+| `docs/BACKLOG.md` | The next pieces of work, sized |
+| `.github/` | CI, an optional browser-test workflow, an optional GitHub Pages deploy, Dependabot |
+
+## What you need installed
+
+- **Node 22** (the repo was built and tested on 22; `.nvmrc` says so). Node 20.19 or later should also work but was not tested.
+- **git** and the **GitHub CLI** (`gh`), signed in with `gh auth login`.
+- **Claude Code.** Install steps are in the [Claude Code quickstart](https://code.claude.com/docs/en/quickstart). If you use the Claude desktop app, Claude Code is in its Code tab.
+
+## Step 1: check that it runs
+
+```
+cd gridwalk
+npm install
+npm run check
+```
+
+`npm run check` runs the type-check, 16 unit tests, the phase 2 build and the phase 1 build. Then try both apps:
+
+```
+npm run dev              # phase 2 app; open the URL it prints
+npm run build-legacy     # writes dist-legacy/gridwalk.html
+```
+
+Open `dist-legacy/gridwalk.html` in a desktop browser. That file is the editor you already know.
+
+Optional, for the browser tests:
+
+```
+npx playwright install chromium
+npm run e2e              # phase 1 editor: regression, styles, prebuilts, first person, contact sheets
+npm run e2e:app          # phase 2 app smoke test
+```
+
+They write screenshots to `e2e/out/`. If you would rather use the Chrome you already have, set `CHROME_PATH` to its location instead of installing Chromium.
+
+## Step 2: make it a GitHub repo
+
+```
+git init -b main
+git add .
+git commit -m "Gridwalk: phase 1 editor, phase 2 foundation, docs"
+gh repo create gridwalk --private --source=. --remote=origin --push
+```
+
+That creates a private repo under your own account. To put it under an organization, use `gh repo create YOUR-ORG/gridwalk ...` instead.
+
+Things to decide at this point:
+
+- **License.** None is included, on purpose. With no license the code is all rights reserved, which is fine for a private repo. Pick one before making it public.
+- **Public or private.** Nothing in the repo is secret. There are no keys, tokens or personal data in it.
+
+## Step 3: optional GitHub setup
+
+- **Issues.** `sh scripts/create-issues.sh` turns `docs/BACKLOG.md` into GitHub issues with labels. Run it once, after the repo exists.
+- **CI.** `.github/workflows/ci.yml` runs on every push and pull request with no setup: it checks the generated core is in sync, then runs `npm run check`.
+- **Browser tests in CI.** `.github/workflows/e2e.yml` runs only when you start it by hand from the Actions tab.
+- **A public URL for the editor.** `.github/workflows/pages.yml` publishes the phase 2 app at the site root, the phase 1 editor at `/editor/`, and the prototypes under `/prototypes/`. Turn it on in the repo's Settings, Pages, Source: GitHub Actions, then run the workflow by hand. As far as I know, Pages on a private repo needs a paid GitHub plan.
+- **Dependabot** is configured to propose updates for npm packages and GitHub Actions weekly. Delete `.github/dependabot.yml` if you do not want the pull requests.
+
+## Step 4: your first Claude Code session
+
+```
+cd gridwalk
+claude
+```
+
+Claude Code loads `CLAUDE.md` on its own. Good first prompts, in order of how much they change:
+
+1. *"Read CLAUDE.md and docs/ROADMAP.md, run npm run check, and tell me the state of the project in ten lines."* This confirms it has the picture before it touches anything.
+2. *"Add a new object: a rowboat oar rack, 2x1, blocks movement. Follow the Adding content table, then show me the contact sheets."* A small, complete loop through model, icon, sprite, tests and screenshots.
+3. *"Add a prebuilt: a 6x6 apothecary shop. Validate it and show me the prefab sheet."*
+4. *"Start backlog item 1."* Once you trust the loop.
+
+Habits that will save you trouble:
+
+- Ask it to run `npm run check` before every commit, and `npm run e2e` when a change is visual.
+- Ask to see screenshots. The contact sheets in `e2e/out/` show every icon, sprite, prebuilt and setting at once.
+- Work on a branch and open a pull request for anything larger than a content tweak, so CI runs before it lands on `main`.
+- When it edits `legacy/01-model.js`, `01b-library.js`, `02-history.js` or `06-generators.js`, it must run `npm run sync-core`. CI catches it if it forgets.
+
+Background on how Claude Code uses the file: [How Claude remembers your project](https://code.claude.com/docs/en/memory).
+
+## What does not come with you
+
+- **The chat itself.** The reasoning behind each decision is summarized in `docs/HISTORY.md`. The conversation is not in the repo.
+- **The published artifacts** (Map Editor, Style Lab, 3D Spike). They stay where they are as snapshots from November 30, 2026 and will not update when the repo changes. The repo can rebuild all three: `npm run build-legacy` for the editor, and the two prototypes are plain HTML in `prototypes/`.
+- **The "DnD / Map builder" project docs.** They hold a copy of the phase 1 source, the schema reference and the roadmap as of today. From now on the repo is the source of truth. To avoid two copies drifting apart, either delete the source files from the project or treat them as an archive.
+
+## What is and is not verified
+
+Verified by script on November 30, 2026, from a clean copy of this folder:
+
+- `npm ci`, the type-check, 16 unit tests, both builds
+- The phase 1 build is byte-identical to the editor published as an artifact
+- All browser test scripts pass under headless Chrome with software rendering
+- 738 generated maps across all 33 settings, three sizes and every level count: no crashes, repeatable from their seeds, one player start, every object on floor
+
+Not verified:
+
+- **Nothing has been tried by a person** with a real mouse, keyboard and GPU. That is the single most useful thing you can do next.
+- The GitHub workflows have never run on GitHub. They are written to current action versions but untested. Expect to fix a detail on the first run, most likely in `pages.yml` or `e2e.yml`.
+- `scripts/create-issues.sh` has not been run against a real repo.
+- Firefox and Safari.
+- Whether the generated maps are fun to play on. They are valid; nobody has judged them.
+
+## Decisions waiting on you
+
+These came up in the chat and were never settled. They shape what gets built next.
+
+1. **Default look:** Painted or Tactical? Painted was Claude's pick from the Style Lab, not yours.
+2. **Who sees first person:** the DM only, or players on a second screen? The second needs a player view that hides secrets, traps and notes.
+3. **Scope:** a map maker that exports to a virtual tabletop, or a tool that grows tokens and fog of war itself?
+4. **Phase 2 or not yet:** the phase 1 file already does the job. The port buys maintainability and real 3D, at a cost of weeks. It is reasonable to keep adding to phase 1 for a while and port later.

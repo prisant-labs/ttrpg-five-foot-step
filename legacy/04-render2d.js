@@ -1,0 +1,1123 @@
+/* ======================================================================
+   SECTION: RENDER2D
+   Draws a level to a 2D canvas from the model plus a view. Style is a view
+   setting and is never stored in cells:
+     tactical  - flat colours, crisp grid, shaded icons, shadows, light pools
+     parchment - paper texture, wobbly ink, cross-hatching outside the walls,
+                 muted washes; the same icons drawn with a sketching pen
+   All art is generated in code. The static part of a level is rendered once
+   into an offscreen cache (createCache) and only the overlay is redrawn on
+   hover, so richer drawing does not cost frame time.
+   ====================================================================== */
+const Render2D = (() => {
+  const TAU = Math.PI * 2, WALL_T = 0.16, SIGNAL = "#43d9e8", ERASE = "#ff6b57", LIGHT_REACH = 13;
+  const DARK_INK = "#15161a";
+  // Pen state for the shape helpers below. Set by usePen() before any drawing.
+  let INK = DARK_INK, DETAIL = true, SKETCH = false, PAINT = false, PAPER = [233, 223, 198], SEED = 0;
+
+  /* ---- colour helpers ---- */
+  const rgbOf = (hex) => [parseInt(hex.slice(1, 3), 16), parseInt(hex.slice(3, 5), 16), parseInt(hex.slice(5, 7), 16)];
+  const hexOf = (r, g, b) => "#" + [r, g, b].map((v) => clamp(Math.round(v), 0, 255).toString(16).padStart(2, "0")).join("");
+  const mix = (a, b, t) => { const p = rgbOf(a), q = rgbOf(b); return hexOf(p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t, p[2] + (q[2] - p[2]) * t); };
+  const rgba = (hex, a) => { const p = rgbOf(hex); return "rgba(" + p[0] + "," + p[1] + "," + p[2] + "," + a + ")"; };
+  const tones = (hex) => [mix(hex, "#ffffff", 0.3), hex, mix(hex, "#000000", 0.35)];
+  const muted = new Map();
+  /** In parchment mode every solid colour is pulled toward grey and toward the paper. */
+  function col(v) {
+    if (!SKETCH || typeof v !== "string" || v[0] !== "#" || v.length !== 7 || v === INK) return v;
+    const key = v + PAPER[0];
+    let m = muted.get(key);
+    if (!m) {
+      const [r, g, b] = rgbOf(v), grey = 0.3 * r + 0.59 * g + 0.11 * b, d = 0.42, p = 0.3;
+      m = hexOf((r + (grey - r) * d) * (1 - p) + PAPER[0] * p, (g + (grey - g) * d) * (1 - p) + PAPER[1] * p, (b + (grey - b) * d) * (1 - p) + PAPER[2] * p);
+      muted.set(key, m);
+    }
+    return m;
+  }
+  const MAT = { // [light, base, shade], lit from the top left
+    wood: ["#d6aa6e", "#a9773f", "#74491f"], woodDk: ["#93673a", "#6b4622", "#452b12"], stone: ["#c6cacf", "#9ea3aa", "#6d727a"],
+    sand: ["#e6dfce", "#c9c2b2", "#9c9585"], metal: ["#c0c6ce", "#868d97", "#4c525b"], iron: ["#727983", "#474c55", "#25282e"],
+    gold: ["#ffe391", "#e6b53c", "#a97a16"], red: ["#d9737a", "#a8424a", "#6f232b"], cloth: ["#fffaf0", "#ece5d3", "#c4baa2"],
+    green: ["#77c283", "#3f8f4d", "#205c2c"], greenDk: ["#4f9a5c", "#2f7a3d", "#184a24"], greenLt: ["#96d49d", "#57ab63", "#2f7a3d"],
+    glow: ["#fff6c9", "#ffd75e", "#e0a52e"],
+  };
+
+  const STYLES = {
+    tactical: {
+      name: "Tactical", sketch: false,
+      palette(s) {
+        return { outside: s.canvas.outside, empty: s.canvas.empty, grid: s.canvas.grid, gridEmpty: "rgba(255,255,255,.05)", wall: s.wallPalette.wall,
+          wallHalo: "rgba(255,255,255,.3)", door: s.wallPalette.door, border: "rgba(255,255,255,.22)", ink: DARK_INK, paper: "#e9dfc6" };
+      },
+    },
+    parchment: {
+      name: "Parchment", sketch: true,
+      palette(s) {
+        const p = s.parchment || { paper: "#e9dfc6", ink: "#33291f" };
+        return { outside: p.paper, empty: p.paper, grid: rgba(p.ink, 0.22), wall: p.ink, door: mix(p.paper, "#ffffff", 0.5), border: p.ink, ink: p.ink, paper: p.paper };
+      },
+    },
+  };
+  // Painted: generated textures, blurred shadows and darkness that light sources cut through.
+  STYLES.painted = {
+    name: "Painted", sketch: false, paint: true,
+    palette(s) { return { outside: "#0b0b0e", empty: "#17181d", grid: "rgba(10,8,6,.24)", gridEmpty: "rgba(255,255,255,.03)", wall: "#9a968c", wallHalo: "rgba(0,0,0,0)", door: s.wallPalette.door, border: "rgba(255,255,255,.14)", ink: "#1c120a", paper: "#e9dfc6" }; },
+  };
+  const styleOf = (id) => STYLES[id] || STYLES.tactical;
+  function usePen(style, pal) { SKETCH = !!style.sketch; PAINT = !!style.paint; INK = SKETCH ? pal.ink : PAINT ? "#1c120a" : DARK_INK; PAPER = rgbOf(pal.paper); }
+
+  /* ---- shape helpers (cell units). In parchment mode paths wobble and outlines are stroked twice. ---- */
+  function hash(x, y, s) {
+    let n = Math.imul(x | 0, 374761393) ^ Math.imul(y | 0, 668265263) ^ Math.imul((s | 0) + 1, 982451653);
+    n = Math.imul(n ^ (n >>> 13), 1274126177);
+    return ((n ^ (n >>> 16)) >>> 0) / 4294967295;
+  }
+  const jit = (a, b, s) => (hash(Math.round(a * 61) + SEED, Math.round(b * 53), s) - 0.5) * 0.05;
+  function pathPts(c, pts, close, s) {
+    const n = pts.length / 2;
+    c.beginPath();
+    if (!SKETCH) { c.moveTo(pts[0], pts[1]); for (let i = 1; i < n; i++) c.lineTo(pts[i * 2], pts[i * 2 + 1]); if (close) c.closePath(); return; }
+    const k0 = s * 7;
+    c.moveTo(pts[0] + jit(pts[0], pts[1], k0), pts[1] + jit(pts[1], pts[0], k0 + 1));
+    for (let i = 0, m = close ? n : n - 1; i < m; i++) {
+      const ax = pts[i * 2], ay = pts[i * 2 + 1], bx = pts[((i + 1) % n) * 2], by = pts[((i + 1) % n) * 2 + 1];
+      const k = Math.max(1, Math.round(Math.hypot(bx - ax, by - ay) / 0.45));
+      for (let j = 1; j <= k; j++) { const x = ax + (bx - ax) * j / k, y = ay + (by - ay) * j / k; c.lineTo(x + jit(x, y, k0), y + jit(y, x, k0 + 1)); }
+    }
+    if (close) c.closePath();
+  }
+  function roundPath(c, x, y, w, h, r) {
+    r = Math.max(0, Math.min(r, w / 2, h / 2));
+    c.beginPath();
+    c.moveTo(x + r, y); c.lineTo(x + w - r, y); c.arcTo(x + w, y, x + w, y + r, r);
+    c.lineTo(x + w, y + h - r); c.arcTo(x + w, y + h, x + w - r, y + h, r);
+    c.lineTo(x + r, y + h); c.arcTo(x, y + h, x, y + h - r, r);
+    c.lineTo(x, y + r); c.arcTo(x, y, x + r, y, r); c.closePath();
+  }
+  function shape(c, build, fill, stroke) {
+    build(0);
+    if (fill) { c.fillStyle = col(fill); c.fill(); }
+    if (stroke) {
+      c.strokeStyle = col(stroke); c.stroke();
+      if (SKETCH && DETAIL) { const a = c.globalAlpha; build(1); c.globalAlpha = a * 0.45; c.stroke(); c.globalAlpha = a; }
+    }
+  }
+  function rect(c, x, y, w, h, fill, stroke, r) {
+    if (w <= 0 || h <= 0) return;
+    shape(c, (s) => { if (SKETCH) pathPts(c, [x, y, x + w, y, x + w, y + h, x, y + h], true, s); else if (r) roundPath(c, x, y, w, h, r); else { c.beginPath(); c.rect(x, y, w, h); } }, fill, stroke);
+  }
+  function circ(c, x, y, r, fill, stroke) {
+    r = Math.max(0.001, r);
+    shape(c, (s) => {
+      c.beginPath();
+      if (SKETCH) { const e = jit(r, x, s + 2) * 1.6; c.ellipse(x + jit(x, y, s) * 0.5, y + jit(y, x, s + 1) * 0.5, r * (1 + e), r * (1 - e), jit(x, r, s + 3) * 30, 0, TAU); } else c.arc(x, y, r, 0, TAU);
+    }, fill, stroke);
+  }
+  const line = (c, pts, stroke) => shape(c, (s) => pathPts(c, pts, false, s), null, stroke);
+  const poly = (c, pts, fill, stroke) => shape(c, (s) => pathPts(c, pts, true, s), fill, stroke);
+  function wave(c, x, y, len, stroke) {
+    const n = Math.max(1, Math.round(len / 0.3)), step = len / n;
+    c.beginPath(); c.moveTo(x, y);
+    for (let i = 0; i < n; i++) c.quadraticCurveTo(x + step * (i + 0.5), y + (i % 2 ? 0.08 : -0.08), x + step * (i + 1), y);
+    c.strokeStyle = col(stroke); c.stroke();
+  }
+  /** A solid body in a material: base tone, lit top-left edge, shaded bottom-right edge, ink outline. */
+  function block(c, x, y, w, h, m, r) {
+    if (w <= 0 || h <= 0) return;
+    r = r == null ? 0.05 : r;
+    if (SKETCH) {
+      rect(c, x, y, w, h, m[1], INK);
+      if (DETAIL && w > 0.3 && h > 0.25) { const lw = c.lineWidth; c.lineWidth = lw * 0.5; for (let i = 1; i <= 3; i++) line(c, [x + w - 0.04 - i * 0.06, y + h - 0.03, x + w - 0.03, y + h - 0.04 - i * 0.06], INK); c.lineWidth = lw; }
+      return;
+    }
+    if (PAINT) { const g = c.createLinearGradient(x, y, x + w, y + h), lw = c.lineWidth; g.addColorStop(0, m[0]); g.addColorStop(0.55, m[1]); g.addColorStop(1, m[2]); roundPath(c, x, y, w, h, r); c.fillStyle = g; c.fill(); c.strokeStyle = "rgba(24,14,6,.75)"; c.lineWidth = lw * 0.75; c.stroke(); c.lineWidth = lw; return; }
+    roundPath(c, x, y, w, h, r); c.fillStyle = m[1]; c.fill();
+    if (DETAIL) {
+      const s = Math.min(0.07, w * 0.3, h * 0.3), t = Math.min(0.04, w * 0.2, h * 0.2);
+      c.save(); c.clip();
+      c.fillStyle = m[2]; c.fillRect(x, y + h - s, w, s); c.fillRect(x + w - s, y, s, h);
+      c.fillStyle = m[0]; c.fillRect(x, y, w - s, t); c.fillRect(x, y, t, h - s);
+      c.restore();
+    }
+    roundPath(c, x, y, w, h, r); c.strokeStyle = INK; c.stroke();
+  }
+  /** A round body in a material, shaded the same way. */
+  function disc(c, x, y, r, m) {
+    if (SKETCH) {
+      circ(c, x, y, r, m[1], INK);
+      if (DETAIL && r > 0.15) { const lw = c.lineWidth; c.lineWidth = lw * 0.5; c.beginPath(); c.arc(x, y, r * 0.72, 0.15, 1.3); c.strokeStyle = INK; c.stroke(); c.lineWidth = lw; }
+      return;
+    }
+    if (PAINT) { const g = c.createRadialGradient(x - r * 0.35, y - r * 0.35, r * 0.1, x, y, r), lw = c.lineWidth; g.addColorStop(0, m[0]); g.addColorStop(0.6, m[1]); g.addColorStop(1, m[2]); c.beginPath(); c.arc(x, y, r, 0, TAU); c.fillStyle = g; c.fill(); c.strokeStyle = "rgba(24,14,6,.75)"; c.lineWidth = lw * 0.75; c.stroke(); c.lineWidth = lw; return; }
+    c.beginPath(); c.arc(x, y, r, 0, TAU); c.fillStyle = DETAIL ? m[2] : m[1]; c.fill();
+    if (DETAIL) {
+      c.save(); c.clip();
+      c.beginPath(); c.arc(x - r * 0.16, y - r * 0.16, r * 0.94, 0, TAU); c.fillStyle = m[1]; c.fill();
+      c.globalAlpha *= 0.55; c.beginPath(); c.arc(x - r * 0.36, y - r * 0.36, r * 0.4, 0, TAU); c.fillStyle = m[0]; c.fill();
+      c.restore();
+    }
+    c.beginPath(); c.arc(x, y, r, 0, TAU); c.strokeStyle = INK; c.stroke();
+  }
+  /** A thick outlined stroke (logs, rails, yards). */
+  function bar(c, x1, y1, x2, y2, wd, m) {
+    const lw = c.lineWidth;
+    c.lineCap = "round";
+    c.lineWidth = wd + lw * 1.6; line(c, [x1, y1, x2, y2], INK);
+    c.lineWidth = wd; c.beginPath(); c.moveTo(x1, y1); c.lineTo(x2, y2); c.strokeStyle = col(m[1]); c.stroke();
+    if (DETAIL && !SKETCH) { c.lineWidth = wd * 0.3; c.beginPath(); c.moveTo(x1 - wd * 0.2, y1 - wd * 0.2); c.lineTo(x2 - wd * 0.2, y2 - wd * 0.2); c.strokeStyle = m[0]; c.stroke(); }
+    c.lineWidth = lw;
+  }
+  function ring(c, x, y, r, wd, m) {
+    const lw = c.lineWidth;
+    c.lineWidth = wd + lw * 1.6; circ(c, x, y, r, null, INK);
+    c.lineWidth = wd; c.beginPath(); c.arc(x, y, r, 0, TAU); c.strokeStyle = col(m[1]); c.stroke();
+    if (DETAIL && !SKETCH) { c.lineWidth = wd * 0.35; c.beginPath(); c.arc(x, y, r, Math.PI, Math.PI * 1.5); c.strokeStyle = m[0]; c.stroke(); }
+    c.lineWidth = lw;
+  }
+  const thin = (c, k, fn) => { const lw = c.lineWidth; c.lineWidth = lw * (k || 0.55); fn(); c.lineWidth = lw; };
+  function flame(c, x, y, r) {
+    const tear = (px, py, pr) => { c.beginPath(); c.arc(px, py, pr, -Math.PI * 0.2, Math.PI * 1.2); c.lineTo(px, py - pr * 1.7); c.closePath(); };
+    tear(x, y, r); c.fillStyle = col("#ff8a2a"); c.fill(); c.strokeStyle = INK; c.stroke();
+    tear(x, y + r * 0.25, r * 0.5); c.fillStyle = col("#ffe07a"); c.fill();
+  }
+  function fireDisc(c, x, y, r) {
+    if (SKETCH) { circ(c, x, y, r, "#f0a040", INK); circ(c, x, y, r * 0.5, "#ffe07a"); return; }
+    const g = c.createRadialGradient(x, y, 0, x, y, r);
+    g.addColorStop(0, "#fff3b0"); g.addColorStop(0.45, "#ffc24a"); g.addColorStop(0.8, "#ff7a1e"); g.addColorStop(1, "#c93a12");
+    c.beginPath(); c.arc(x, y, r, 0, TAU); c.fillStyle = g; c.fill();
+  }
+  function stairs(c, w, h, up) {
+    const n = Math.max(3, Math.round(h * 4)), x = 0.1, y = 0.06, ww = w - 0.2, hh = h - 0.12;
+    for (let i = 0; i < n; i++) { // far end of "up" is the lightest step; far end of "down" sinks into the dark
+      const t = i / (n - 1);
+      rect(c, x, y + hh * i / n, ww, hh / n + 0.005, up ? mix("#f1ebdb", "#b3ac9c", t) : mix("#b9b3a6", "#3c3d42", t));
+    }
+    thin(c, 0.6, () => { for (let i = 1; i < n; i++) line(c, [x, y + hh * i / n, x + ww, y + hh * i / n], INK); });
+    rect(c, x, y, ww, hh, null, INK, 0.03);
+    const ax = w / 2, colr = up ? "#167a3c" : "#b3371f", y0 = up ? h * 0.76 : h * 0.24, y1 = up ? h * 0.3 : h * 0.7, s = up ? 1 : -1, lw = c.lineWidth;
+    c.lineWidth = 0.09; line(c, [ax, y0, ax, y1], colr); c.lineWidth = lw;
+    poly(c, [ax - 0.17, y1 + 0.06 * s, ax, y1 - 0.14 * s, ax + 0.17, y1 + 0.06 * s], colr);
+  }
+
+  /* ---- vector icons: fn(ctx, w, h) draws inside a w x h footprint. One grammar: one outline
+     weight, three tones per material, light from the top left. Fine marks only when DETAIL. ---- */
+  Object.assign(MAT, { ice: ["#eaf7ff", "#b5def0", "#7fb3cf"], purple: ["#c9a3ff", "#8b55d6", "#5a2fa8"], bone: ["#f6f1e2", "#ddd5bf", "#a9a08a"], hay: ["#f0dc8a", "#d4b85a", "#a08530"],
+    dark: ["#5a5d66", "#34363d", "#1b1c21"], leaf: ["#d9a55a", "#b07a34", "#7a4f1c"], clay: ["#d99a6a", "#b0683c", "#7a4020"] });
+  /** Points of an n-pointed star (or a 2n-gon when r1 is close to r2) round (cx, cy). */
+  function starPts(cx, cy, n, r1, r2, a0) { const p = []; for (let i = 0; i < n * 2; i++) { const a = (a0 || 0) + i * Math.PI / n, r = i % 2 ? r2 : r1; p.push(cx + Math.cos(a) * r, cy + Math.sin(a) * r); } return p; }
+  function spokes(c, cx, cy, n, r0, r1, k, a0) { for (let i = 0; i < n; i++) { const a = (a0 || 0) + i * TAU / n; line(c, [cx + Math.cos(a) * r0, cy + Math.sin(a) * r0, cx + Math.cos(a) * r1, cy + Math.sin(a) * r1], k); } }
+  const badge = (c, w, h, k) => circ(c, w / 2, h / 2, 0.36, k, INK);
+  const ICONS = {
+    pit(c, w, h) {
+      block(c, 0.06, 0.06, w - 0.12, h - 0.12, MAT.stone, 0.12);
+      rect(c, 0.17, 0.17, w - 0.34, h - 0.34, "#07070a", INK, 0.08);
+      if (DETAIL && !SKETCH) { rect(c, w - 0.25, 0.2, 0.06, h - 0.4, "#2f3038"); rect(c, 0.2, h - 0.25, w - 0.4, 0.06, "#2f3038"); }
+    },
+    spike_trap(c, w, h) {
+      block(c, 0.07, 0.07, w - 0.14, h - 0.14, MAT.sand, 0.05);
+      thin(c, 0.6, () => { for (let y = 0.3; y < h - 0.15; y += 0.4) for (let x = 0.3; x < w - 0.15; x += 0.4) {
+        poly(c, [x - 0.1, y + 0.1, x + 0.1, y + 0.1, x, y - 0.15], MAT.iron[1]);
+        if (DETAIL) poly(c, [x - 0.1, y + 0.1, x, y + 0.1, x, y - 0.15], MAT.metal[0]);
+        poly(c, [x - 0.1, y + 0.1, x + 0.1, y + 0.1, x, y - 0.15], null, INK);
+      } });
+    },
+    pressure_plate(c, w, h) { block(c, 0.08, 0.08, w - 0.16, h - 0.16, MAT.sand, 0.04); thin(c, 0.6, () => { block(c, 0.21, 0.21, w - 0.42, h - 0.42, MAT.stone, 0.03); circ(c, w / 2, h / 2, 0.05, MAT.iron[1], INK); }); },
+    lava(c, w, h) {
+      const m = Math.min(w, h);
+      rect(c, 0.04, 0.04, w - 0.08, h - 0.08, "#c93a12", "#5e1706", 0.2);
+      circ(c, w * 0.34, h * 0.38, 0.13 * m, "#ff9a3c"); circ(c, w * 0.66, h * 0.62, 0.1 * m, "#ffd75e");
+      if (DETAIL) { circ(c, w * 0.62, h * 0.27, 0.06 * m, "#ffb347"); circ(c, w * 0.3, h * 0.7, 0.05 * m, "#ffd75e"); circ(c, w * 0.34, h * 0.38, 0.06 * m, "#ffe9a0"); }
+    },
+    poison_gas(c, w, h) {
+      const m = Math.min(w, h), a = c.globalAlpha;
+      c.globalAlpha = a * 0.62;
+      circ(c, w * 0.36, h * 0.46, 0.27 * m, "#7cc45a"); circ(c, w * 0.64, h * 0.4, 0.23 * m, "#a0d977"); circ(c, w * 0.52, h * 0.66, 0.24 * m, "#63ad47");
+      c.globalAlpha = a;
+      if (DETAIL) { circ(c, w * 0.4, h * 0.42, 0.035 * m, "#2c5a23"); circ(c, w * 0.6, h * 0.56, 0.03 * m, "#2c5a23"); circ(c, w * 0.52, h * 0.3, 0.025 * m, "#2c5a23"); }
+    },
+    collapsing_floor(c, w, h) {
+      c.setLineDash([0.09, 0.07]); rect(c, 0.08, 0.08, w - 0.16, h - 0.16, "rgba(40,30,20,.2)", INK, 0.04); c.setLineDash([]);
+      line(c, [w * 0.2, h * 0.25, w * 0.45, h * 0.42, w * 0.38, h * 0.6, w * 0.62, h * 0.78], INK);
+      if (DETAIL) { line(c, [w * 0.45, h * 0.42, w * 0.74, h * 0.3], INK); line(c, [w * 0.38, h * 0.6, w * 0.2, h * 0.72], INK); }
+    },
+    deep_water(c, w, h) {
+      rect(c, 0.03, 0.03, w - 0.06, h - 0.06, "#1f4f8a", "#12305a", 0.2);
+      if (DETAIL) rect(c, 0.2, 0.2, w - 0.4, h - 0.4, "#173f72", null, 0.15);
+      thin(c, 0.8, () => { for (let y = 0.32; y < h - 0.1; y += 0.36) wave(c, 0.18, y, w - 0.36, "#8fc0ee"); });
+    },
+    table(c, w, h) {
+      block(c, 0.07, 0.09, w - 0.14, h - 0.18, MAT.wood, 0.06);
+      if (DETAIL) thin(c, 0.45, () => { const s = (h - 0.18) / 3; for (let i = 1; i < 3; i++) line(c, [0.14, 0.09 + s * i, w - 0.15, 0.09 + s * i], MAT.wood[2]); });
+    },
+    chair(c, w, h) { block(c, 0.22, 0.3, w - 0.44, h - 0.5, MAT.wood, 0.05); block(c, 0.19, 0.14, w - 0.38, 0.17, MAT.woodDk, 0.04); },
+    bench(c, w, h) { block(c, 0.05, h / 2 - 0.17, w - 0.1, 0.34, MAT.wood, 0.05); if (DETAIL) thin(c, 0.45, () => line(c, [0.12, h / 2, w - 0.13, h / 2], MAT.wood[2])); },
+    bed(c, w, h) {
+      block(c, 0.09, 0.05, w - 0.18, h - 0.1, MAT.woodDk, 0.06);
+      rect(c, 0.14, 0.1, w - 0.28, h - 0.2, MAT.cloth[1], null, 0.04);
+      block(c, 0.14, 0.5, w - 0.28, h - 0.6, MAT.red, 0.04);
+      thin(c, 0.7, () => block(c, 0.23, 0.15, w - 0.46, 0.25, MAT.cloth, 0.07));
+    },
+    chest(c, w, h) {
+      block(c, 0.13, 0.2, w - 0.26, h - 0.4, MAT.wood, 0.05);
+      if (DETAIL) { rect(c, 0.23, 0.225, 0.07, h - 0.45, MAT.iron[1]); rect(c, w - 0.3, 0.225, 0.07, h - 0.45, MAT.iron[1]); thin(c, 0.5, () => line(c, [0.15, h / 2 - 0.03, w - 0.15, h / 2 - 0.03], MAT.wood[2])); }
+      thin(c, 0.6, () => block(c, w / 2 - 0.07, h / 2 - 0.11, 0.14, 0.17, MAT.gold, 0.02));
+    },
+    barrel(c, w, h) {
+      const r = Math.min(w, h) / 2 - 0.14;
+      disc(c, w / 2, h / 2, r, MAT.wood);
+      if (DETAIL) thin(c, 0.6, () => { circ(c, w / 2, h / 2, r * 0.66, null, MAT.wood[2]); circ(c, w / 2 + r * 0.25, h / 2 - r * 0.1, 0.035, MAT.woodDk[2]); });
+    },
+    crate(c, w, h) {
+      block(c, 0.13, 0.13, w - 0.26, h - 0.26, MAT.wood, 0.03);
+      if (DETAIL) { thin(c, 0.8, () => { line(c, [0.2, 0.2, w - 0.2, h - 0.2], MAT.wood[2]); line(c, [w - 0.2, 0.2, 0.2, h - 0.2], MAT.wood[2]); rect(c, 0.2, 0.2, w - 0.4, h - 0.4, null, MAT.wood[2]); }); }
+    },
+    bookshelf(c, w, h) {
+      block(c, 0.05, 0.19, w - 0.1, h - 0.38, MAT.woodDk, 0.03);
+      const cols = ["#a8424a", "#3f6fa8", "#3f8f4d", "#d7a544", "#7b4fa0"], step = DETAIL ? 0.13 : 0.3, bw = DETAIL ? 0.1 : 0.24; let i = 0;
+      for (let x = 0.12; x < w - 0.12 - bw * 0.6; x += step) rect(c, x, 0.27, Math.min(bw, w - 0.11 - x), h - 0.54, cols[i++ % cols.length]);
+    },
+    altar(c, w, h) { block(c, 0.07, 0.13, w - 0.14, h - 0.26, MAT.stone, 0.04); rect(c, w * 0.33, 0.155, w * 0.34, h - 0.31, MAT.red[1]); thin(c, 0.7, () => disc(c, w / 2, h / 2, 0.1, MAT.gold)); },
+    throne(c, w, h) {
+      block(c, 0.19, 0.3, w - 0.38, h - 0.44, MAT.red, 0.05); block(c, 0.13, 0.09, w - 0.26, 0.23, MAT.gold, 0.05);
+      thin(c, 0.8, () => { block(c, 0.09, 0.33, 0.13, h - 0.5, MAT.gold, 0.03); block(c, w - 0.22, 0.33, 0.13, h - 0.5, MAT.gold, 0.03); });
+    },
+    counter(c, w, h) { block(c, 0.04, h / 2 - 0.24, w - 0.08, 0.48, MAT.wood, 0.04); if (DETAIL) thin(c, 0.5, () => line(c, [0.1, h / 2 - 0.1, w - 0.12, h / 2 - 0.1], MAT.wood[0])); },
+    market_stall(c, w, h) {
+      rect(c, 0.08, 0.08, w - 0.16, h - 0.16, MAT.cloth[1], null, 0.05);
+      for (let x = 0.08; x < w - 0.1; x += 0.36) rect(c, x, 0.08, Math.min(0.18, w - 0.08 - x), h - 0.44, MAT.red[1]);
+      if (DETAIL && !SKETCH) rect(c, 0.08, h - 0.46, w - 0.16, 0.1, "rgba(0,0,0,.18)");
+      rect(c, 0.08, 0.08, w - 0.16, h - 0.16, null, INK, 0.05);
+      block(c, 0.08, h - 0.36, w - 0.16, 0.28, MAT.wood, 0.03);
+    },
+    anvil(c, w, h) {
+      const cx = w / 2, cy = h / 2, p = [cx - 0.3, cy - 0.16, cx + 0.18, cy - 0.16, cx + 0.38, cy, cx + 0.18, cy + 0.16, cx - 0.3, cy + 0.16];
+      poly(c, p, MAT.iron[1]); if (DETAIL) rect(c, cx - 0.24, cy - 0.1, 0.34, 0.12, MAT.metal[1]); poly(c, p, null, INK);
+    },
+    forge(c, w, h) {
+      const m = Math.min(w, h);
+      block(c, 0.07, 0.07, w - 0.14, h - 0.14, MAT.stone, 0.06); rect(c, 0.23, 0.23, w - 0.46, h - 0.46, "#24140d", INK, 0.05); fireDisc(c, w / 2, h / 2, 0.2 * m);
+    },
+    tree(c, w, h) {
+      const m = Math.min(w, h), cx = w / 2, cy = h / 2;
+      disc(c, cx - 0.15 * m, cy + 0.12 * m, 0.34 * m, MAT.greenDk); disc(c, cx + 0.17 * m, cy + 0.08 * m, 0.32 * m, MAT.green);
+      disc(c, cx, cy - 0.17 * m, 0.33 * m, MAT.greenLt); if (DETAIL) circ(c, cx, cy, 0.06 * m, MAT.woodDk[2]);
+    },
+    rocks(c, w, h) {
+      const a = [w * 0.14, h * 0.62, w * 0.28, h * 0.3, w * 0.52, h * 0.24, w * 0.62, h * 0.55, w * 0.42, h * 0.74], b = [w * 0.55, h * 0.7, w * 0.66, h * 0.46, w * 0.86, h * 0.52, w * 0.88, h * 0.76, w * 0.68, h * 0.84];
+      poly(c, a, MAT.stone[1]); if (DETAIL && !SKETCH) { poly(c, [w * 0.14, h * 0.62, w * 0.28, h * 0.3, w * 0.52, h * 0.24, w * 0.36, h * 0.5], MAT.stone[0]); poly(c, [w * 0.62, h * 0.55, w * 0.42, h * 0.74, w * 0.36, h * 0.5], MAT.stone[2]); }
+      poly(c, a, null, INK); poly(c, b, MAT.stone[0], INK);
+    },
+    cliff_edge(c, w, h) {
+      rect(c, 0.02, h * 0.35, w - 0.04, h * 0.5, "rgba(0,0,0,.28)");
+      thin(c, 0.75, () => { for (let x = 0.12; x < w - 0.03; x += 0.18) line(c, [x, h * 0.35, x - 0.06, h * 0.35 + 0.3], INK); });
+      thin(c, 1.8, () => line(c, [0.02, h * 0.35, w - 0.02, h * 0.35], INK));
+    },
+    torch(c, w, h) { bar(c, w / 2, h / 2 + 0.04, w / 2, h / 2 + 0.3, 0.07, MAT.woodDk); flame(c, w / 2, h / 2 - 0.04, 0.16); },
+    brazier(c, w, h) { disc(c, w / 2, h / 2, 0.31, MAT.iron); fireDisc(c, w / 2, h / 2, 0.2); },
+    campfire(c, w, h) {
+      const cx = w / 2, cy = h / 2;
+      if (DETAIL) thin(c, 0.6, () => { for (let i = 0; i < 7; i++) { const a = i * TAU / 7 + 0.3; circ(c, cx + Math.cos(a) * 0.36, cy + Math.sin(a) * 0.36, 0.055, MAT.stone[1], INK); } });
+      bar(c, cx - 0.24, cy + 0.18, cx + 0.24, cy - 0.18, 0.09, MAT.woodDk); bar(c, cx - 0.24, cy - 0.18, cx + 0.24, cy + 0.18, 0.09, MAT.woodDk);
+      flame(c, cx, cy + 0.03, 0.15);
+    },
+    lantern(c, w, h) {
+      const cx = w / 2, cy = h / 2;
+      thin(c, 0.8, () => { c.beginPath(); c.arc(cx, cy - 0.16, 0.09, Math.PI, 0); c.strokeStyle = INK; c.stroke(); });
+      block(c, cx - 0.14, cy - 0.14, 0.28, 0.32, MAT.glow, 0.04); rect(c, cx - 0.1, cy - 0.2, 0.2, 0.07, MAT.iron[1], INK);
+      if (DETAIL) thin(c, 0.6, () => { line(c, [cx, cy - 0.13, cx, cy + 0.17], INK); line(c, [cx - 0.13, cy + 0.02, cx + 0.13, cy + 0.02], INK); });
+    },
+    mast(c, w, h) { const m = Math.min(w, h), cx = w / 2, cy = h / 2; bar(c, 0.07, cy, w - 0.07, cy, 0.08, MAT.woodDk); disc(c, cx, cy, 0.3 * m, MAT.wood); disc(c, cx, cy, 0.14 * m, MAT.woodDk); },
+    wheel(c, w, h) {
+      const m = Math.min(w, h), cx = w / 2, cy = h / 2, r = 0.29 * m;
+      thin(c, 0.9, () => { for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4; line(c, [cx, cy, cx + Math.cos(a) * (r + 0.11), cy + Math.sin(a) * (r + 0.11)], MAT.woodDk[2]); } });
+      ring(c, cx, cy, r, 0.075, MAT.wood); thin(c, 0.7, () => disc(c, cx, cy, 0.08, MAT.gold));
+    },
+    cannon(c, w, h) {
+      const cx = w / 2, p = [cx - 0.14, h - 0.3, cx - 0.09, 0.16, cx + 0.09, 0.16, cx + 0.14, h - 0.3];
+      thin(c, 0.8, () => { block(c, cx - 0.32, h - 0.64, 0.12, 0.38, MAT.woodDk, 0.03); block(c, cx + 0.2, h - 0.64, 0.12, 0.38, MAT.woodDk, 0.03); });
+      block(c, cx - 0.2, h - 0.72, 0.4, 0.54, MAT.wood, 0.04);
+      poly(c, p, MAT.iron[1]); if (DETAIL && !SKETCH) poly(c, [cx - 0.14, h - 0.3, cx - 0.09, 0.16, cx - 0.03, 0.16, cx - 0.06, h - 0.3], MAT.iron[0]); poly(c, p, null, INK);
+      thin(c, 0.8, () => rect(c, cx - 0.12, 0.1, 0.24, 0.1, MAT.iron[2], INK, 0.02));
+    },
+    rigging(c, w, h) {
+      thin(c, 0.7, () => { for (let x = 0.2; x < w - 0.1; x += 0.27) line(c, [x, 0.08, x, h - 0.08], "#d2c193"); for (let y = 0.2; y < h - 0.1; y += 0.27) line(c, [0.08, y, w - 0.08, y], "#d2c193"); });
+      thin(c, 1.3, () => rect(c, 0.08, 0.08, w - 0.16, h - 0.16, null, "#8f7a4a", 0.04));
+    },
+    gangplank(c, w, h) { block(c, 0.17, 0.03, w - 0.34, h - 0.06, MAT.wood, 0.03); thin(c, 0.8, () => { for (let y = 0.25; y < h - 0.1; y += 0.3) line(c, [0.2, y, w - 0.2, y], MAT.woodDk[1]); }); },
+    hatch(c, w, h) {
+      block(c, 0.09, 0.09, w - 0.18, h - 0.18, MAT.woodDk, 0.04);
+      const st = DETAIL ? 0.16 : 0.3;
+      for (let x = 0.26; x < w - 0.15; x += st) line(c, [x, 0.15, x, h - 0.15], MAT.wood[0]);
+      for (let y = 0.26; y < h - 0.15; y += st) line(c, [0.15, y, w - 0.15, y], MAT.wood[0]);
+    },
+    stairs_up(c, w, h) { stairs(c, w, h, true); },
+    stairs_down(c, w, h) { stairs(c, w, h, false); },
+    ladder(c, w, h) {
+      for (let y = 0.22; y < h - 0.12; y += 0.19) bar(c, w * 0.3, y, w * 0.7, y, 0.045, MAT.wood);
+      bar(c, w * 0.3, 0.09, w * 0.3, h - 0.09, 0.06, MAT.woodDk); bar(c, w * 0.7, 0.09, w * 0.7, h - 0.09, 0.06, MAT.woodDk);
+    },
+    trapdoor(c, w, h) {
+      block(c, 0.11, 0.11, w - 0.22, h - 0.22, MAT.wood, 0.03);
+      if (DETAIL) thin(c, 0.5, () => line(c, [w / 2, 0.14, w / 2, h - 0.15], MAT.wood[2]));
+      thin(c, 0.7, () => { block(c, 0.2, 0.06, 0.15, 0.1, MAT.iron, 0.02); block(c, w - 0.35, 0.06, 0.15, 0.1, MAT.iron, 0.02); });
+      ring(c, w / 2, h * 0.67, 0.075, 0.03, MAT.iron);
+    },
+    portal(c, w, h) {
+      const m = Math.min(w, h), cx = w / 2, cy = h / 2, a = c.globalAlpha, lw = c.lineWidth;
+      c.globalAlpha = a * 0.4; circ(c, cx, cy, 0.45 * m, "#8b55d6"); c.globalAlpha = a;
+      c.lineWidth = 0.07; circ(c, cx, cy, 0.36 * m, null, "#b58cff");
+      c.lineWidth = 0.04; circ(c, cx, cy, 0.23 * m, null, "#e0d0ff"); circ(c, cx, cy, 0.09 * m, "#f4eaff"); c.lineWidth = lw;
+    },
+    note_pin(c, w, h) { const cx = w / 2, cy = h / 2; poly(c, [cx - 0.15, cy - 0.02, cx + 0.15, cy - 0.02, cx, cy + 0.36], "#f2c94c", INK); circ(c, cx, cy - 0.1, 0.21, "#f2c94c", INK); circ(c, cx, cy - 0.1, 0.07, INK); },
+    monster_spawn(c, w, h) {
+      const cx = w / 2, cy = h / 2;
+      poly(c, [cx - 0.32, cy - 0.36, cx - 0.1, cy - 0.2, cx - 0.27, cy - 0.04], "#c0392b", INK); poly(c, [cx + 0.32, cy - 0.36, cx + 0.1, cy - 0.2, cx + 0.27, cy - 0.04], "#c0392b", INK);
+      circ(c, cx, cy + 0.03, 0.28, "#c0392b", INK); circ(c, cx - 0.1, cy - 0.02, 0.055, "#f6f2e8"); circ(c, cx + 0.1, cy - 0.02, 0.055, "#f6f2e8");
+      if (DETAIL) thin(c, 0.8, () => line(c, [cx - 0.13, cy + 0.15, cx - 0.045, cy + 0.11, cx + 0.045, cy + 0.15, cx + 0.13, cy + 0.11], "#f6f2e8"));
+    },
+    treasure(c, w, h) {
+      const cx = w / 2, cy = h / 2;
+      poly(c, [cx - 0.16, cy - 0.28, cx + 0.16, cy - 0.28, cx + 0.32, cy - 0.08, cx, cy + 0.32, cx - 0.32, cy - 0.08], "#f2c94c", INK);
+      if (DETAIL) thin(c, 0.6, () => { line(c, [cx - 0.32, cy - 0.08, cx + 0.32, cy - 0.08], INK); line(c, [cx - 0.16, cy - 0.28, cx, cy + 0.32, cx + 0.16, cy - 0.28], INK); });
+    },
+    player_start(c, w, h) { const cx = w / 2, cy = h / 2; circ(c, cx, cy, 0.37, "#1f9d55", INK); poly(c, [cx, cy - 0.25, cx + 0.19, cy + 0.17, cx, cy + 0.07, cx - 0.19, cy + 0.17], "#f6f2e8", INK); },
+    round_table(c, w, h) { const m = Math.min(w, h); disc(c, w / 2, h / 2, m / 2 - 0.16, MAT.wood); if (DETAIL) thin(c, 0.5, () => circ(c, w / 2, h / 2, m / 2 - 0.36, null, MAT.wood[2])); },
+    stool(c, w, h) { disc(c, w / 2, h / 2, 0.21, MAT.wood); },
+    desk(c, w, h) { block(c, 0.06, 0.14, w - 0.12, h - 0.28, MAT.woodDk); rect(c, w * 0.18, 0.28, 0.36, h - 0.56, "#f3ecd6", INK); circ(c, w - 0.34, h / 2 - 0.06, 0.07, "#2a2a33", INK); if (DETAIL) thin(c, 0.5, () => { line(c, [w * 0.18 + 0.07, 0.4, w * 0.18 + 0.29, 0.4], INK); line(c, [w * 0.18 + 0.07, 0.5, w * 0.18 + 0.25, 0.5], INK); }); },
+    wardrobe(c, w, h) { block(c, 0.05, 0.16, w - 0.1, h - 0.32, MAT.woodDk); thin(c, 0.6, () => line(c, [w / 2, 0.16, w / 2, h - 0.16], INK)); circ(c, w / 2 - 0.1, h - 0.27, 0.035, MAT.gold[1]); circ(c, w / 2 + 0.1, h - 0.27, 0.035, MAT.gold[1]); },
+    cupboard(c, w, h) { block(c, 0.1, 0.12, w - 0.2, h - 0.24, MAT.wood); thin(c, 0.6, () => line(c, [0.1, h / 2, w - 0.1, h / 2], INK)); circ(c, 0.32, 0.31, 0.07, "#6fa8e0", INK); circ(c, 0.56, 0.31, 0.07, "#d06f6f", INK); circ(c, 0.44, 0.69, 0.08, "#8fd08a", INK); circ(c, 0.7, 0.69, 0.06, "#e6b53c", INK); },
+    fireplace(c, w, h) { block(c, 0.04, 0.05, w - 0.08, h - 0.32, MAT.stone); rect(c, 0.32, 0.18, w - 0.64, h - 0.45, "#2a1a12", INK); fireDisc(c, w / 2, h * 0.4, 0.17); rect(c, 0.2, h - 0.3, w - 0.4, 0.14, MAT.stone[2], INK, 0.03); },
+    cauldron(c, w, h) { disc(c, w / 2, h / 2, 0.33, MAT.iron); circ(c, w / 2, h / 2, 0.23, "#5fae5a", INK); circ(c, w / 2 - 0.08, h / 2 - 0.05, 0.05, "#a8e08f"); circ(c, w / 2 + 0.09, h / 2 + 0.06, 0.035, "#a8e08f"); },
+    keg_rack(c, w, h) { block(c, 0.04, h / 2 + 0.1, w - 0.08, 0.2, MAT.woodDk); for (let i = 0; i < Math.round(w); i++) { const x = 0.5 + i; disc(c, x, h / 2 - 0.04, 0.3, MAT.wood); thin(c, 0.6, () => circ(c, x, h / 2 - 0.04, 0.19, null, INK)); circ(c, x, h / 2 + 0.08, 0.05, MAT.metal[1], INK); } },
+    weapon_rack(c, w, h) { block(c, 0.05, h / 2 - 0.1, w - 0.1, 0.2, MAT.woodDk); for (let i = 0; i < 4; i++) { const x = 0.3 + i * (w - 0.6) / 3; bar(c, x, 0.12, x, h - 0.2, 0.045, MAT.metal); line(c, [x - 0.08, h - 0.3, x + 0.08, h - 0.3], INK); circ(c, x, h - 0.16, 0.04, MAT.gold[1], INK); } },
+    armor_stand(c, w, h) { block(c, w / 2 - 0.32, h / 2 - 0.09, 0.64, 0.2, MAT.metal, 0.09); disc(c, w / 2, h / 2 + 0.02, 0.2, MAT.metal); circ(c, w / 2, h / 2 - 0.04, 0.1, MAT.iron[1], INK); },
+    workbench(c, w, h) { block(c, 0.05, 0.12, w - 0.1, h - 0.24, MAT.wood); bar(c, 0.32, 0.36, 0.62, 0.62, 0.05, MAT.woodDk); block(c, 0.52, 0.52, 0.22, 0.14, MAT.metal, 0.02); bar(c, w - 0.8, 0.34, w - 0.3, 0.34, 0.04, MAT.metal); circ(c, w - 0.45, 0.62, 0.07, MAT.iron[1], INK); },
+    bunk_bed(c, w, h) { block(c, 0.08, 0.04, w - 0.16, h - 0.08, MAT.woodDk); rect(c, 0.16, 0.12, w - 0.32, 0.3, MAT.cloth[1], INK, 0.05); rect(c, 0.16, 0.5, w - 0.32, h - 0.64, "#5a7fa8", INK, 0.04); thin(c, 0.7, () => { for (let y = 0.7; y < h - 0.2; y += 0.22) line(c, [w - 0.16, y, w - 0.04, y], INK); }); },
+    bedroll(c, w, h) { rect(c, 0.2, 0.12, w - 0.4, h - 0.24, "#8a6f4a", INK, 0.14); rect(c, 0.2, 0.12, w - 0.4, 0.34, MAT.cloth[1], INK, 0.12); thin(c, 0.6, () => line(c, [0.2, h - 0.4, w - 0.2, h - 0.4], INK)); },
+    sacks(c, w, h) { disc(c, 0.36, 0.4, 0.22, MAT.sand); disc(c, 0.65, 0.5, 0.2, MAT.sand); disc(c, 0.45, 0.68, 0.19, MAT.sand); thin(c, 0.6, () => { line(c, [0.3, 0.36, 0.42, 0.44], INK); line(c, [0.6, 0.46, 0.7, 0.54], INK); }); },
+    urn(c, w, h) { disc(c, w / 2, h / 2, 0.27, MAT.clay); circ(c, w / 2, h / 2, 0.13, "#2a1a12", INK); },
+    coffin(c, w, h) { const p = [w * 0.32, 0.06, w * 0.68, 0.06, w * 0.84, h * 0.28, w * 0.68, h - 0.06, w * 0.32, h - 0.06, w * 0.16, h * 0.28]; poly(c, p, MAT.woodDk[1], INK); if (DETAIL) thin(c, 0.7, () => { line(c, [w / 2, h * 0.2, w / 2, h * 0.62], MAT.woodDk[0]); line(c, [w * 0.36, h * 0.32, w * 0.64, h * 0.32], MAT.woodDk[0]); }); },
+    sarcophagus(c, w, h) { block(c, 0.12, 0.05, w - 0.24, h - 0.1, MAT.stone); block(c, 0.22, 0.16, w - 0.44, h - 0.32, MAT.sand, 0.12); circ(c, w / 2, 0.36, 0.11, MAT.sand[0], INK); },
+    lectern(c, w, h) { block(c, 0.2, 0.26, w - 0.4, h - 0.44, MAT.woodDk); rect(c, 0.24, 0.3, w - 0.48, 0.32, "#f3ecd6", INK); thin(c, 0.6, () => line(c, [w / 2, 0.3, w / 2, 0.62], INK)); },
+    alchemy_table(c, w, h) { block(c, 0.05, 0.14, w - 0.1, h - 0.28, MAT.woodDk); circ(c, 0.38, 0.5, 0.12, "#6fd08a", INK); circ(c, 0.74, 0.42, 0.09, "#d06fb8", INK); circ(c, w - 0.72, 0.56, 0.11, "#6fa8e0", INK); rect(c, w - 0.5, 0.3, 0.26, 0.34, "#f3ecd6", INK); },
+    cage(c, w, h) { rect(c, 0.12, 0.12, w - 0.24, h - 0.24, "rgba(0,0,0,.3)", INK, 0.04); for (let i = 0; i < 4; i++) { const x = 0.24 + i * (w - 0.48) / 3; line(c, [x, 0.12, x, h - 0.12], MAT.metal[1]); } line(c, [0.12, h / 2, w - 0.12, h / 2], MAT.metal[1]); rect(c, 0.12, 0.12, w - 0.24, h - 0.24, null, INK, 0.04); },
+    pedestal(c, w, h) { block(c, 0.2, 0.2, w - 0.4, h - 0.4, MAT.stone); block(c, 0.3, 0.3, w - 0.6, h - 0.6, MAT.sand); },
+    lever(c, w, h) { block(c, 0.3, 0.38, 0.4, 0.26, MAT.iron); bar(c, 0.5, 0.5, 0.72, 0.28, 0.07, MAT.woodDk); circ(c, 0.72, 0.28, 0.08, MAT.red[1], INK); },
+    shackles(c, w, h) { thin(c, 1.2, () => { line(c, [0.5, 0.08, 0.5, 0.42, 0.36, 0.52], MAT.iron[1]); line(c, [0.5, 0.42, 0.64, 0.52], MAT.iron[1]); }); ring(c, 0.33, 0.62, 0.1, 0.05, MAT.iron); ring(c, 0.67, 0.62, 0.1, 0.05, MAT.iron); },
+    treasure_pile(c, w, h) { disc(c, w / 2, h / 2 + 0.04, 0.32, MAT.gold); circ(c, 0.36, 0.44, 0.06, MAT.gold[0], INK); circ(c, 0.6, 0.62, 0.06, MAT.gold[0], INK); circ(c, 0.62, 0.4, 0.05, MAT.gold[0], INK); poly(c, [0.44, 0.52, 0.52, 0.44, 0.6, 0.52, 0.52, 0.62], "#d9435a", INK); },
+    rug(c, w, h) { rect(c, 0.12, 0.12, w - 0.24, h - 0.24, MAT.red[1], INK, 0.04); thin(c, 0.9, () => rect(c, 0.24, 0.24, w - 0.48, h - 0.48, null, MAT.gold[1])); poly(c, [w / 2, h / 2 - 0.34, w / 2 + 0.26, h / 2, w / 2, h / 2 + 0.34, w / 2 - 0.26, h / 2], MAT.gold[1]); },
+    round_rug(c, w, h) { const m = Math.min(w, h); circ(c, w / 2, h / 2, m / 2 - 0.12, "#4f6fa0", INK); thin(c, 0.9, () => circ(c, w / 2, h / 2, m / 2 - 0.28, null, MAT.gold[1])); circ(c, w / 2, h / 2, 0.2, MAT.red[1]); },
+    banner(c, w, h) { bar(c, 0.18, 0.3, 0.82, 0.3, 0.06, MAT.woodDk); poly(c, [0.26, 0.3, 0.74, 0.3, 0.74, 0.8, 0.5, 0.66, 0.26, 0.8], MAT.red[1], INK); circ(c, 0.5, 0.46, 0.08, MAT.gold[1]); },
+    ritual_circle(c, w, h) { const m = Math.min(w, h), cx = w / 2, cy = h / 2, k = "#b05cff"; circ(c, cx, cy, m / 2 - 0.1, "rgba(150,80,255,.14)", k); circ(c, cx, cy, m / 2 - 0.22, null, k); thin(c, 0.8, () => poly(c, starPts(cx, cy, 5, m / 2 - 0.22, (m / 2 - 0.22) * 0.38, -Math.PI / 2), null, k)); circ(c, cx, cy, 0.06, "#e6ccff"); },
+    bloodstain(c, w, h) { const k = "#7a1420"; circ(c, 0.5, 0.52, 0.2, k); circ(c, 0.32, 0.4, 0.1, k); circ(c, 0.68, 0.64, 0.09, k); circ(c, 0.7, 0.34, 0.05, k); circ(c, 0.28, 0.7, 0.04, k); },
+    bones(c, w, h) { bar(c, 0.24, 0.3, 0.7, 0.6, 0.05, MAT.bone); bar(c, 0.28, 0.66, 0.66, 0.32, 0.05, MAT.bone); disc(c, 0.52, 0.74, 0.11, MAT.bone); circ(c, 0.48, 0.73, 0.025, INK); circ(c, 0.56, 0.73, 0.025, INK); },
+    cobweb(c, w, h) { const k = "#dfe2ea"; thin(c, 0.6, () => { for (let i = 0; i <= 4; i++) { const a = i * Math.PI / 8; line(c, [0.08, 0.08, 0.08 + Math.cos(a) * 0.84, 0.08 + Math.sin(a) * 0.84], k); } for (const r of [0.28, 0.52, 0.76]) { const p = []; for (let i = 0; i <= 4; i++) { const a = i * Math.PI / 8; p.push(0.08 + Math.cos(a) * r, 0.08 + Math.sin(a) * r); } line(c, p, k); } }); },
+    flowers(c, w, h) { const ks = ["#e86a8a", "#f2c94c", "#b98cf0", "#f6f2e8", "#e86a8a"], ps = [0.26, 0.3, 0.66, 0.24, 0.46, 0.52, 0.24, 0.72, 0.72, 0.68]; for (let i = 0; i < 5; i++) { circ(c, ps[i * 2] + 0.04, ps[i * 2 + 1] + 0.05, 0.05, MAT.green[1]); circ(c, ps[i * 2], ps[i * 2 + 1], 0.07, ks[i], INK); circ(c, ps[i * 2], ps[i * 2 + 1], 0.022, "#7a4f1c"); } },
+    lily_pads(c, w, h) { for (const [x, y, r] of [[0.34, 0.36, 0.2], [0.66, 0.58, 0.17], [0.36, 0.72, 0.12]]) { circ(c, x, y, r, MAT.green[1], INK); thin(c, 0.6, () => line(c, [x, y, x + r, y - r * 0.3], INK)); } circ(c, 0.68, 0.3, 0.07, "#f5b6d0", INK); },
+    rail_track(c, w, h) { for (let y = 0.1; y < h; y += 0.3) rect(c, 0.16, y, w - 0.32, 0.1, MAT.woodDk[1], INK); bar(c, 0.32, 0.02, 0.32, h - 0.02, 0.05, MAT.iron); bar(c, w - 0.32, 0.02, w - 0.32, h - 0.02, 0.05, MAT.iron); },
+    tracks(c, w, h) { c.save(); c.globalAlpha *= 0.6; for (let i = 0; i < 4; i++) { const y = 0.25 + i * (h - 0.5) / 3, x = i % 2 ? 0.62 : 0.38; c.beginPath(); c.ellipse(x, y, 0.07, 0.12, 0, 0, TAU); c.fillStyle = col("#3a2c1c"); c.fill(); } c.restore(); },
+    well(c, w, h) { disc(c, w / 2, h / 2, 0.38, MAT.stone); circ(c, w / 2, h / 2, 0.22, "#2c5a80", INK); bar(c, 0.12, h / 2, w - 0.12, h / 2, 0.05, MAT.woodDk); },
+    fountain(c, w, h) { const m = Math.min(w, h); disc(c, w / 2, h / 2, m / 2 - 0.1, MAT.stone); circ(c, w / 2, h / 2, m / 2 - 0.28, "#6fb4e0", INK); if (DETAIL) thin(c, 0.6, () => circ(c, w / 2, h / 2, m / 2 - 0.5, null, "#d8f0ff")); disc(c, w / 2, h / 2, 0.2, MAT.stone); circ(c, w / 2, h / 2, 0.08, "#d8f0ff", INK); },
+    statue(c, w, h) { block(c, 0.16, 0.16, w - 0.32, h - 0.32, MAT.stone, 0.04); disc(c, w / 2, h / 2 + 0.03, 0.2, MAT.sand); circ(c, w / 2, h / 2 - 0.03, 0.09, MAT.sand[0], INK); },
+    pillar(c, w, h) { block(c, 0.12, 0.12, w - 0.24, h - 0.24, MAT.stone, 0.04); disc(c, w / 2, h / 2, 0.28, MAT.stone); },
+    obelisk(c, w, h) { const p = [w * 0.5, h * 0.1, w * 0.84, h * 0.46, w * 0.62, h * 0.9, w * 0.3, h * 0.84, w * 0.16, h * 0.42]; poly(c, p, MAT.stone[1]); if (DETAIL && !SKETCH) poly(c, [w * 0.5, h * 0.1, w * 0.5, h * 0.5, w * 0.16, h * 0.42], MAT.stone[0]); poly(c, p, null, INK); thin(c, 0.6, () => { line(c, [w * 0.44, h * 0.56, w * 0.58, h * 0.56], INK); line(c, [w * 0.5, h * 0.5, w * 0.5, h * 0.68], INK); }); },
+    gravestone(c, w, h) { rect(c, 0.3, 0.52, w - 0.6, h - 0.6, "#6a5a44", null, 0.1); block(c, 0.26, 0.12, w - 0.52, 0.5, MAT.stone, 0.2); thin(c, 0.8, () => { line(c, [w / 2, 0.22, w / 2, 0.48], MAT.stone[2]); line(c, [w / 2 - 0.1, 0.31, w / 2 + 0.1, 0.31], MAT.stone[2]); }); },
+    fence(c, w, h) { bar(c, 0.08, h / 2 - 0.05, w - 0.08, h / 2 - 0.05, 0.05, MAT.wood); bar(c, 0.08, h / 2 + 0.07, w - 0.08, h / 2 + 0.07, 0.05, MAT.wood); const n = Math.max(1, Math.round(w * 1.5)); for (let i = 0; i <= n; i++) { const x = 0.12 + i * (w - 0.24) / n; block(c, x - 0.06, h / 2 - 0.13, 0.12, 0.28, MAT.woodDk, 0.03); } },
+    hedge(c, w, h) { block(c, 0.04, 0.2, w - 0.08, h - 0.4, MAT.greenDk, 0.2); let i = 0; for (let x = 0.3; x < w - 0.1; x += 0.36) circ(c, x, h / 2 + (i++ % 2 ? 0.06 : -0.06), 0.13, MAT.green[1]); },
+    palisade(c, w, h) { const n = Math.round(w * 3); for (let i = 0; i < n; i++) disc(c, (i + 0.5) * w / n, h / 2, w / n / 2 + 0.01, MAT.woodDk); },
+    bridge(c, w, h) { block(c, 0.08, 0.02, w - 0.16, h - 0.04, MAT.wood, 0.02); thin(c, 0.6, () => { for (let y = 0.22; y < h - 0.05; y += 0.2) line(c, [0.1, y, w - 0.1, y], INK); }); bar(c, 0.1, 0.05, 0.1, h - 0.05, 0.06, MAT.woodDk); bar(c, w - 0.1, 0.05, w - 0.1, h - 0.05, 0.06, MAT.woodDk); },
+    signpost(c, w, h) { poly(c, [0.4, 0.36, 0.76, 0.36, 0.88, 0.48, 0.76, 0.6, 0.4, 0.6], MAT.wood[1], INK); disc(c, 0.4, 0.48, 0.1, MAT.woodDk); },
+    tent(c, w, h) { const a = [0.1, 0.12, w - 0.1, 0.12, w - 0.1, h - 0.12, 0.1, h - 0.12]; poly(c, a, MAT.sand[1]); if (!SKETCH) poly(c, [w / 2, 0.12, w - 0.1, 0.12, w - 0.1, h - 0.12, w / 2, h - 0.12], MAT.sand[2]); poly(c, a, null, INK); line(c, [w / 2, 0.12, w / 2, h - 0.12], INK); poly(c, [w / 2 - 0.2, h - 0.12, w / 2, h - 0.5, w / 2 + 0.2, h - 0.12], "#3a2c1c", INK); },
+    cart(c, w, h) { bar(c, w / 2 - 0.3, 0.7, w / 2 - 0.3, 0.08, 0.06, MAT.woodDk); bar(c, w / 2 + 0.3, 0.7, w / 2 + 0.3, 0.08, 0.06, MAT.woodDk); for (const x of [0.14, w - 0.34]) for (const y of [0.9, h - 0.8]) block(c, x, y, 0.2, 0.56, MAT.woodDk, 0.07); block(c, 0.32, 0.6, w - 0.64, h - 0.76, MAT.wood); thin(c, 0.6, () => { for (let x = 0.6; x < w - 0.4; x += 0.28) line(c, [x, 0.6, x, h - 0.16], INK); }); },
+    hay_bale(c, w, h) { block(c, 0.12, 0.2, w - 0.24, h - 0.4, MAT.hay, 0.08); thin(c, 0.8, () => { line(c, [0.36, 0.2, 0.36, h - 0.2], MAT.hay[2]); line(c, [0.64, 0.2, 0.64, h - 0.2], MAT.hay[2]); }); },
+    trough(c, w, h) { block(c, 0.06, 0.26, w - 0.12, h - 0.52, MAT.woodDk); rect(c, 0.15, 0.35, w - 0.3, h - 0.7, "#5d9ad0", INK); },
+    scarecrow(c, w, h) { bar(c, 0.12, 0.5, 0.88, 0.5, 0.08, MAT.woodDk); block(c, 0.34, 0.38, 0.32, 0.26, MAT.red, 0.05); disc(c, 0.5, 0.5, 0.17, MAT.hay); circ(c, 0.5, 0.5, 0.08, MAT.hay[2], INK); },
+    hitching_post(c, w, h) { bar(c, 0.2, h / 2, w - 0.2, h / 2, 0.07, MAT.wood); disc(c, 0.2, h / 2, 0.11, MAT.woodDk); disc(c, w - 0.2, h / 2, 0.11, MAT.woodDk); },
+    archery_target(c, w, h) { bar(c, 0.24, 0.84, 0.76, 0.84, 0.05, MAT.woodDk); circ(c, 0.5, 0.48, 0.32, "#f3ecd6", INK); circ(c, 0.5, 0.48, 0.22, MAT.red[1], INK); circ(c, 0.5, 0.48, 0.12, "#f3ecd6", INK); circ(c, 0.5, 0.48, 0.05, MAT.gold[1], INK); },
+    training_dummy(c, w, h) { bar(c, 0.16, 0.5, 0.84, 0.5, 0.09, MAT.wood); disc(c, 0.5, 0.5, 0.2, MAT.hay); circ(c, 0.5, 0.5, 0.07, MAT.red[1], INK); },
+    ballista(c, w, h) { block(c, w / 2 - 0.2, 0.4, 0.4, h - 0.6, MAT.wood); thin(c, 0.7, () => line(c, [0.2, 0.66, w / 2, h - 0.36, w - 0.2, 0.66], "#d2c193")); bar(c, 0.2, 0.66, w / 2, 0.5, 0.09, MAT.woodDk); bar(c, w - 0.2, 0.66, w / 2, 0.5, 0.09, MAT.woodDk); bar(c, w / 2, 0.14, w / 2, h - 0.4, 0.05, MAT.metal); poly(c, [w / 2 - 0.1, 0.26, w / 2, 0.06, w / 2 + 0.1, 0.26], MAT.metal[1], INK); },
+    mine_cart(c, w, h) { block(c, 0.16, 0.14, w - 0.32, h - 0.28, MAT.iron); rect(c, 0.25, 0.23, w - 0.5, h - 0.46, "#6b5a48", INK); circ(c, 0.42, 0.42, 0.07, MAT.stone[1], INK); circ(c, 0.6, 0.56, 0.08, MAT.stone[1], INK); circ(c, 0.56, 0.36, 0.04, MAT.gold[1]); },
+    ore_pile(c, w, h) { poly(c, [0.16, 0.7, 0.3, 0.36, 0.52, 0.26, 0.66, 0.56, 0.46, 0.8], MAT.dark[1], INK); poly(c, [0.5, 0.78, 0.62, 0.48, 0.84, 0.54, 0.86, 0.78, 0.66, 0.86], MAT.dark[0], INK); circ(c, 0.36, 0.5, 0.045, MAT.gold[1]); circ(c, 0.5, 0.4, 0.035, MAT.gold[0]); circ(c, 0.72, 0.64, 0.045, MAT.gold[1]); },
+    totem(c, w, h) { block(c, 0.1, 0.4, 0.8, 0.2, MAT.wood, 0.05); disc(c, 0.5, 0.5, 0.26, MAT.woodDk); circ(c, 0.41, 0.46, 0.055, "#f6f2e8", INK); circ(c, 0.59, 0.46, 0.055, "#f6f2e8", INK); thin(c, 0.9, () => line(c, [0.4, 0.62, 0.6, 0.62], MAT.red[0])); },
+    shrine(c, w, h) { block(c, 0.2, 0.2, 0.6, 0.6, MAT.stone, 0.06); poly(c, [0.5, 0.26, 0.74, 0.5, 0.5, 0.74, 0.26, 0.5], MAT.sand[1], INK); fireDisc(c, 0.5, 0.5, 0.09); },
+    basin(c, w, h) { disc(c, w / 2, h / 2, 0.32, MAT.stone); circ(c, w / 2, h / 2, 0.21, "#8fc8ea", INK); },
+    pine_tree(c, w, h) { const m = Math.min(w, h), cx = w / 2, cy = h / 2; poly(c, starPts(cx, cy, 8, 0.47 * m, 0.3 * m, 0.2), MAT.greenDk[2], INK); poly(c, starPts(cx, cy, 8, 0.32 * m, 0.18 * m, 0.6), MAT.greenDk[1]); poly(c, starPts(cx, cy, 6, 0.17 * m, 0.09 * m, 0.1), MAT.greenDk[0]); },
+    dead_tree(c, w, h) { const cx = w / 2, cy = h / 2; for (const [a, r] of [[0.3, 0.42], [1.5, 0.34], [2.6, 0.44], [3.9, 0.36], [5.1, 0.42]]) { bar(c, cx, cy, cx + Math.cos(a) * r, cy + Math.sin(a) * r, 0.045, MAT.woodDk); bar(c, cx + Math.cos(a) * r * 0.6, cy + Math.sin(a) * r * 0.6, cx + Math.cos(a + 0.5) * r * 0.95, cy + Math.sin(a + 0.5) * r * 0.95, 0.03, MAT.woodDk); } disc(c, cx, cy, 0.11, MAT.woodDk); },
+    palm_tree(c, w, h) { const cx = w / 2, cy = h / 2; for (let i = 0; i < 7; i++) { const a = i * TAU / 7 + 0.3, r = 0.46, q = 0.24; poly(c, [cx, cy, cx + Math.cos(a - 0.32) * q, cy + Math.sin(a - 0.32) * q, cx + Math.cos(a) * r, cy + Math.sin(a) * r, cx + Math.cos(a + 0.32) * q, cy + Math.sin(a + 0.32) * q], i % 2 ? MAT.green[1] : MAT.greenLt[1], INK); } disc(c, cx, cy, 0.08, MAT.woodDk); },
+    bush(c, w, h) { disc(c, 0.4, 0.44, 0.22, MAT.green); disc(c, 0.63, 0.54, 0.2, MAT.greenLt); disc(c, 0.46, 0.67, 0.16, MAT.greenDk); },
+    stump(c, w, h) { disc(c, w / 2, h / 2, 0.27, MAT.wood); thin(c, 0.6, () => { circ(c, w / 2, h / 2, 0.17, null, MAT.wood[2]); circ(c, w / 2, h / 2, 0.08, null, MAT.wood[2]); }); },
+    log(c, w, h) { bar(c, 0.22, h / 2, w - 0.22, h / 2, 0.3, MAT.woodDk); circ(c, 0.2, h / 2, 0.13, MAT.wood[0], INK); thin(c, 0.6, () => circ(c, 0.2, h / 2, 0.06, null, MAT.wood[2])); },
+    boulder(c, w, h) { const p = [w * 0.1, h * 0.56, w * 0.2, h * 0.22, w * 0.5, h * 0.08, w * 0.82, h * 0.2, w * 0.92, h * 0.58, w * 0.72, h * 0.9, w * 0.3, h * 0.88]; poly(c, p, MAT.stone[1]); if (DETAIL && !SKETCH) { poly(c, [w * 0.2, h * 0.22, w * 0.5, h * 0.08, w * 0.82, h * 0.2, w * 0.56, h * 0.42, w * 0.34, h * 0.4], MAT.stone[0]); poly(c, [w * 0.92, h * 0.58, w * 0.72, h * 0.9, w * 0.3, h * 0.88, w * 0.5, h * 0.66], MAT.stone[2]); } poly(c, p, null, INK); thin(c, 0.6, () => line(c, [w * 0.34, h * 0.4, w * 0.5, h * 0.66, w * 0.92, h * 0.58], INK)); },
+    stalagmite(c, w, h) { disc(c, w / 2, h / 2, 0.32, MAT.stone); disc(c, w / 2 - 0.03, h / 2 - 0.03, 0.19, MAT.stone); circ(c, w / 2 - 0.05, h / 2 - 0.05, 0.07, MAT.stone[0], INK); },
+    crystal(c, w, h) { poly(c, [0.3, 0.3, 0.48, 0.14, 0.56, 0.5, 0.4, 0.66], MAT.ice[1], INK); poly(c, [0.56, 0.34, 0.8, 0.3, 0.74, 0.62, 0.56, 0.7], MAT.ice[2], INK); poly(c, [0.26, 0.62, 0.46, 0.56, 0.5, 0.82, 0.3, 0.86], MAT.ice[0], INK); thin(c, 0.6, () => { line(c, [0.4, 0.3, 0.46, 0.5], "#ffffff"); line(c, [0.66, 0.4, 0.66, 0.56], "#ffffff"); }); },
+    mushrooms(c, w, h) { disc(c, 0.4, 0.42, 0.22, MAT.red); circ(c, 0.34, 0.36, 0.045, "#f6f2e8"); circ(c, 0.48, 0.46, 0.035, "#f6f2e8"); circ(c, 0.4, 0.52, 0.03, "#f6f2e8"); disc(c, 0.67, 0.6, 0.15, MAT.red); circ(c, 0.66, 0.58, 0.035, "#f6f2e8"); disc(c, 0.4, 0.76, 0.1, MAT.purple); },
+    reeds(c, w, h) { for (const [x, y, d] of [[0.3, 0.6, -0.05], [0.42, 0.7, 0.03], [0.55, 0.58, -0.02], [0.66, 0.72, 0.06], [0.74, 0.56, 0.02], [0.36, 0.4, 0.04]]) { line(c, [x, y, x + d, y - 0.3], MAT.green[2]); circ(c, x + d, y - 0.3, 0.035, MAT.leaf[2]); } },
+    cactus(c, w, h) { disc(c, 0.28, 0.42, 0.12, MAT.green); disc(c, 0.73, 0.58, 0.12, MAT.green); disc(c, 0.5, 0.5, 0.21, MAT.green); thin(c, 0.5, () => spokes(c, 0.5, 0.5, 8, 0.08, 0.17, MAT.green[2], 0.2)); circ(c, 0.5, 0.5, 0.05, "#f5a6c8", INK); },
+    ice_block(c, w, h) { poly(c, starPts(w / 2, h / 2, 3, 0.4, 0.36, 0.5), MAT.ice[1], INK); thin(c, 0.6, () => { line(c, [0.3, 0.36, 0.52, 0.5, 0.7, 0.36], "#ffffff"); line(c, [0.52, 0.5, 0.5, 0.78], MAT.ice[2]); }); },
+    nest(c, w, h) { ring(c, w / 2, h / 2, 0.27, 0.13, MAT.leaf); circ(c, 0.43, 0.48, 0.07, MAT.bone[0], INK); circ(c, 0.57, 0.47, 0.07, MAT.bone[0], INK); circ(c, 0.5, 0.58, 0.07, MAT.bone[0], INK); },
+    chasm(c, w, h) { const p = [w * 0.42, 0.02, w * 0.72, h * 0.14, w * 0.6, h * 0.32, w * 0.84, h * 0.52, w * 0.62, h * 0.74, w * 0.66, h - 0.02, w * 0.36, h * 0.86, w * 0.22, h * 0.6, w * 0.4, h * 0.42, w * 0.2, h * 0.2]; poly(c, p, "#0c0c10", INK); thin(c, 0.6, () => line(c, [w * 0.46, h * 0.1, w * 0.5, h * 0.3, w * 0.58, h * 0.5, w * 0.48, h * 0.76], "#3a3c44")); },
+    web(c, w, h) { const k = "#eef0f5", cx = w / 2, cy = h / 2; thin(c, 0.6, () => { spokes(c, cx, cy, 8, 0, 0.46, k, 0.2); for (const r of [0.16, 0.3, 0.42]) poly(c, starPts(cx, cy, 8, r, r * 0.88, 0.2), null, k); }); circ(c, cx + 0.08, cy - 0.06, 0.05, "#2a2a33", INK); },
+    bear_trap(c, w, h) { ring(c, 0.5, 0.5, 0.28, 0.05, MAT.iron); thin(c, 0.8, () => spokes(c, 0.5, 0.5, 12, 0.18, 0.26, MAT.metal[0], 0.1)); circ(c, 0.5, 0.5, 0.1, MAT.metal[1], INK); },
+    fire(c, w, h) { fireDisc(c, w / 2, h / 2, 0.36); flame(c, w / 2, h / 2 + 0.06, 0.16); },
+    arrow_trap(c, w, h) { block(c, 0.06, 0.3, 0.2, 0.4, MAT.stone); for (const y of [0.38, 0.5, 0.62]) { line(c, [0.3, y, 0.84, y], MAT.woodDk[1]); poly(c, [0.82, y - 0.05, 0.94, y, 0.82, y + 0.05], MAT.metal[1], INK); circ(c, 0.16, y, 0.025, INK); } },
+    acid_pool(c, w, h) { const k = "#9bd13a"; circ(c, 0.48, 0.52, 0.32, k, INK); circ(c, 0.7, 0.4, 0.16, k, INK); circ(c, 0.48, 0.52, 0.3, k); circ(c, 0.4, 0.46, 0.06, "#d9f58a", INK); circ(c, 0.58, 0.62, 0.04, "#d9f58a", INK); circ(c, 0.7, 0.4, 0.04, "#d9f58a"); },
+    quicksand(c, w, h) { circ(c, 0.5, 0.5, 0.42, "#b99f66", "#7a6436"); thin(c, 0.7, () => { c.beginPath(); for (let a = 0; a < 15; a += 0.25) { const r = 0.02 + a * 0.024; c.lineTo(0.5 + Math.cos(a) * r, 0.5 + Math.sin(a) * r); } c.strokeStyle = col("#7a6436"); c.stroke(); }); },
+    thin_ice(c, w, h) { rect(c, 0.06, 0.06, w - 0.12, h - 0.12, "rgba(214,239,250,.75)", "#5f9cc0", 0.1); thin(c, 0.7, () => { line(c, [0.5, 0.5, 0.2, 0.3, 0.12, 0.14], "#3f7ca0"); line(c, [0.5, 0.5, 0.78, 0.36, 0.9, 0.4], "#3f7ca0"); line(c, [0.5, 0.5, 0.56, 0.8, 0.44, 0.92], "#3f7ca0"); line(c, [0.2, 0.3, 0.14, 0.5], "#3f7ca0"); }); },
+    glyph(c, w, h) { const k = "#ff5fd0"; circ(c, 0.5, 0.5, 0.38, "rgba(255,95,208,.16)", k); thin(c, 0.9, () => { poly(c, starPts(0.5, 0.5, 3, 0.3, 0.3, -Math.PI / 2), null, k); line(c, [0.5, 0.3, 0.5, 0.7], k); line(c, [0.38, 0.44, 0.62, 0.44], k); }); },
+    geyser(c, w, h) { disc(c, 0.5, 0.5, 0.32, MAT.stone); circ(c, 0.5, 0.5, 0.17, "#dff3ff", INK); c.save(); c.globalAlpha *= 0.7; circ(c, 0.36, 0.3, 0.1, "#ffffff"); circ(c, 0.62, 0.24, 0.08, "#ffffff"); circ(c, 0.7, 0.44, 0.06, "#ffffff"); c.restore(); },
+    falling_rocks(c, w, h) { c.save(); c.setLineDash([0.1, 0.07]); circ(c, 0.5, 0.5, 0.4, "rgba(179,55,31,.12)", "#b3371f"); c.restore(); poly(c, [0.3, 0.56, 0.4, 0.34, 0.56, 0.4, 0.5, 0.62], MAT.stone[1], INK); poly(c, [0.54, 0.7, 0.62, 0.52, 0.76, 0.6, 0.7, 0.74], MAT.stone[0], INK); },
+    brambles(c, w, h) { const k = MAT.greenDk[2]; for (const p of [[0.1, 0.3, 0.4, 0.2, 0.6, 0.5, 0.9, 0.36], [0.14, 0.7, 0.36, 0.5, 0.64, 0.78, 0.88, 0.64], [0.3, 0.1, 0.44, 0.4, 0.3, 0.66, 0.5, 0.9], [0.72, 0.12, 0.6, 0.36, 0.76, 0.6, 0.66, 0.88]]) line(c, p, k); thin(c, 0.7, () => { for (const [x, y] of [[0.4, 0.2], [0.6, 0.5], [0.36, 0.5], [0.64, 0.78], [0.44, 0.4], [0.76, 0.6]]) line(c, [x - 0.05, y - 0.05, x + 0.05, y + 0.05], k); }); circ(c, 0.5, 0.56, 0.035, "#b03a5a"); circ(c, 0.26, 0.4, 0.03, "#b03a5a"); },
+    candles(c, w, h) { block(c, 0.28, 0.3, 0.44, 0.4, MAT.iron, 0.12); for (const [x, y] of [[0.38, 0.42], [0.62, 0.42], [0.5, 0.6]]) { circ(c, x, y, 0.07, "#f3ecd6", INK); fireDisc(c, x, y, 0.04); } },
+    street_lamp(c, w, h) { thin(c, 1.3, () => { line(c, [0.24, 0.5, 0.76, 0.5], INK); line(c, [0.5, 0.24, 0.5, 0.76], INK); }); disc(c, 0.5, 0.5, 0.17, MAT.iron); fireDisc(c, 0.5, 0.5, 0.1); },
+    bonfire(c, w, h) { const cx = w / 2, cy = h / 2; for (let i = 0; i < 6; i++) { const a = i * TAU / 6 + 0.3; bar(c, cx + Math.cos(a) * 0.2, cy + Math.sin(a) * 0.2, cx + Math.cos(a) * 0.8, cy + Math.sin(a) * 0.8, 0.12, MAT.woodDk); } fireDisc(c, cx, cy, 0.52); flame(c, cx, cy + 0.08, 0.24); },
+    chandelier(c, w, h) { const cx = w / 2, cy = h / 2; thin(c, 0.8, () => spokes(c, cx, cy, 4, 0, 0.5, MAT.gold[2], 0.785)); ring(c, cx, cy, 0.5, 0.06, MAT.gold); for (let i = 0; i < 6; i++) { const a = i * TAU / 6; fireDisc(c, cx + Math.cos(a) * 0.5, cy + Math.sin(a) * 0.5, 0.07); } circ(c, cx, cy, 0.08, MAT.gold[1], INK); },
+    rowboat(c, w, h) { const p = [w * 0.5, 0.05, w * 0.84, h * 0.22, w * 0.82, h * 0.86, w * 0.5, h - 0.05, w * 0.18, h * 0.86, w * 0.16, h * 0.22]; poly(c, p, MAT.wood[1], INK); poly(c, [w * 0.5, 0.24, w * 0.7, h * 0.26, w * 0.69, h * 0.82, w * 0.5, h - 0.2, w * 0.31, h * 0.82, w * 0.3, h * 0.26], MAT.woodDk[1], INK); rect(c, w * 0.22, h * 0.4, w * 0.56, 0.12, MAT.wood[0], INK); rect(c, w * 0.22, h * 0.62, w * 0.56, 0.12, MAT.wood[0], INK); },
+    anchor(c, w, h) { ring(c, 0.5, 0.2, 0.08, 0.04, MAT.iron); bar(c, 0.5, 0.28, 0.5, 0.82, 0.06, MAT.iron); bar(c, 0.32, 0.4, 0.68, 0.4, 0.05, MAT.iron); thin(c, 1.6, () => line(c, [0.2, 0.58, 0.28, 0.76, 0.5, 0.84, 0.72, 0.76, 0.8, 0.58], MAT.iron[1])); },
+    capstan(c, w, h) { thin(c, 1.6, () => spokes(c, 0.5, 0.5, 6, 0.1, 0.44, MAT.wood[1], 0.2)); disc(c, 0.5, 0.5, 0.26, MAT.wood); disc(c, 0.5, 0.5, 0.11, MAT.woodDk); },
+    fishing_net(c, w, h) { const k = "#cdbb8a"; c.save(); c.beginPath(); c.rect(0.1, 0.1, w - 0.2, h - 0.2); c.clip(); thin(c, 0.6, () => { for (let i = -h; i < w + h; i += 0.26) { line(c, [i, 0, i + h, h], k); line(c, [i, h, i + h, 0], k); } }); c.restore(); for (const [x, y] of [[0.14, 0.14], [w - 0.14, 0.14], [0.14, h - 0.14], [w - 0.14, h - 0.14]]) circ(c, x, y, 0.07, MAT.clay[1], INK); },
+    spiral_stairs(c, w, h) { disc(c, w / 2, h / 2, 0.44, MAT.stone); thin(c, 0.6, () => spokes(c, w / 2, h / 2, 10, 0.1, 0.44, INK, 0)); circ(c, w / 2, h / 2, 0.1, "#3c3d42", INK); thin(c, 1.5, () => { c.beginPath(); c.arc(w / 2, h / 2, 0.27, -2.4, 0.6); c.strokeStyle = col("#167a3c"); c.stroke(); }); poly(c, [w / 2 + 0.31, h / 2 + 0.1, w / 2 + 0.2, h / 2 + 0.24, w / 2 + 0.14, h / 2 + 0.08], "#167a3c"); },
+    rope(c, w, h) { ring(c, 0.5, 0.54, 0.25, 0.08, MAT.hay); ring(c, 0.5, 0.54, 0.12, 0.06, MAT.hay); disc(c, 0.5, 0.2, 0.09, MAT.iron); thin(c, 1.2, () => line(c, [0.5, 0.26, 0.56, 0.34], MAT.hay[2])); },
+    npc(c, w, h) { badge(c, w, h, "#3f86c6"); circ(c, w / 2, h / 2 - 0.1, 0.1, "#f6f2e8"); poly(c, [w / 2 - 0.19, h / 2 + 0.24, w / 2 - 0.12, h / 2 + 0.04, w / 2 + 0.12, h / 2 + 0.04, w / 2 + 0.19, h / 2 + 0.24], "#f6f2e8"); },
+    boss(c, w, h) { badge(c, w, h, "#5a1620"); poly(c, [w / 2 - 0.22, h / 2 + 0.16, w / 2 - 0.24, h / 2 - 0.16, w / 2 - 0.1, h / 2, w / 2, h / 2 - 0.22, w / 2 + 0.1, h / 2, w / 2 + 0.24, h / 2 - 0.16, w / 2 + 0.22, h / 2 + 0.16], "#f2c94c", INK); },
+    objective(c, w, h) { badge(c, w, h, "#2b2d38"); poly(c, starPts(w / 2, h / 2, 5, 0.27, 0.12, -Math.PI / 2), "#f2c94c", INK); },
+    unknown(c, w, h) {
+      const cx = w / 2, cy = h / 2, lw = c.lineWidth;
+      rect(c, 0.1, 0.1, w - 0.2, h - 0.2, "#c44fb5", INK, 0.05);
+      c.lineWidth = 0.07; c.beginPath(); c.arc(cx, cy - 0.1, 0.13, Math.PI, Math.PI * 0.5); c.lineTo(cx, cy + 0.1); c.strokeStyle = "#f6f2e8"; c.stroke(); c.lineWidth = lw;
+      circ(c, cx, cy + 0.24, 0.045, "#f6f2e8");
+    },
+  };
+  // Cast-shadow footprints for standing objects: [insetX, insetY] box, [insetX, -thickness] centred band, or a number = disc inset.
+  const SHADOWS = { table: [0.07, 0.09], chair: [0.2, 0.14], bench: [0.05, -0.34], bed: [0.09, 0.05], chest: [0.13, 0.2], barrel: 0.14, crate: [0.13, 0.13], bookshelf: [0.05, 0.19],
+    altar: [0.07, 0.13], throne: [0.1, 0.09], counter: [0.04, -0.48], market_stall: [0.08, 0.08], anvil: [0.2, 0.33], forge: [0.07, 0.07], tree: 0.04, rocks: [0.15, 0.25],
+    brazier: 0.19, lantern: [0.34, 0.32], mast: 0.2, wheel: 0.16, cannon: [0.2, 0.1], stairs_up: [0.1, 0.06] };
+
+  /** Shadow footprint for an object: the table above, or a sensible default for anything that stands up and blocks the way. */
+  function shadowOf(o) {
+    const e = CATALOG_BY_ID[o.typeId];
+    if (!e) return null;
+    if (SHADOWS[o.typeId] != null) return SHADOWS[o.typeId];
+    if (!e.blocksMovement || e.sprite3d.kind !== "billboard") return null;
+    return o.w === 1 && o.h === 1 ? 0.17 : [0.12, 0.12];
+  }
+
+  /* ---- terrain ---- */
+  const PATTERNS = {
+    flag() { /* flat on purpose */ },
+    cobble(c, x, y, k) { for (let i = 0; i < 3; i++) { c.beginPath(); c.arc(x + 0.2 + hash(x, y, i) * 0.6, y + 0.2 + hash(x, y, i + 7) * 0.6, 0.1, 0, TAU); c.strokeStyle = k; c.stroke(); } },
+    speck(c, x, y, k) { c.fillStyle = k; for (let i = 0; i < 3; i++) { c.beginPath(); c.arc(x + 0.15 + hash(x, y, i) * 0.7, y + 0.15 + hash(x, y, i + 5) * 0.7, 0.03, 0, TAU); c.fill(); } },
+    tuft(c, x, y, k) { for (let i = 0; i < 2; i++) { const px = x + 0.2 + hash(x, y, i) * 0.6, py = y + 0.3 + hash(x, y, i + 3) * 0.5; c.beginPath(); c.moveTo(px - 0.06, py - 0.1); c.lineTo(px, py); c.lineTo(px + 0.06, py - 0.1); c.strokeStyle = k; c.stroke(); } },
+    plank(c, x, y, k) {
+      const j1 = x + 0.2 + hash(x, y, 1) * 0.6, j2 = x + 0.2 + hash(x, y, 2) * 0.6;
+      c.beginPath(); c.moveTo(x, y + 0.5); c.lineTo(x + 1, y + 0.5); c.moveTo(j1, y); c.lineTo(j1, y + 0.5); c.moveTo(j2, y + 0.5); c.lineTo(j2, y + 1); c.strokeStyle = k; c.stroke();
+    },
+    wave(c, x, y, k, k2) { wave(c, x + 0.15, y + 0.36, 0.5, k2); wave(c, x + 0.4, y + 0.68, 0.45, k2); },
+    blob(c, x, y, k) { c.fillStyle = k; c.beginPath(); c.arc(x + 0.3 + hash(x, y, 1) * 0.2, y + 0.35, 0.11, 0, TAU); c.fill(); c.beginPath(); c.arc(x + 0.62, y + 0.6 + hash(x, y, 2) * 0.15, 0.08, 0, TAU); c.fill(); },
+    crack(c, x, y, k) { const a = hash(x, y, 1) * 0.2, b = hash(x, y, 2) * 0.2; c.beginPath(); c.moveTo(x + 0.14 + a, y + 0.2); c.lineTo(x + 0.44, y + 0.42 + b); c.lineTo(x + 0.38 + a, y + 0.76); c.moveTo(x + 0.44, y + 0.42 + b); c.lineTo(x + 0.82, y + 0.5 + a); c.strokeStyle = k; c.stroke(); },
+    vein(c, x, y, k, k2) { c.beginPath(); if (x % 2 === 0) { c.moveTo(x, y); c.lineTo(x, y + 1); } if (y % 2 === 0) { c.moveTo(x, y); c.lineTo(x + 1, y); } c.strokeStyle = k; c.stroke(); c.beginPath(); c.moveTo(x + 0.1, y + 0.3 + hash(x, y, 1) * 0.4); c.quadraticCurveTo(x + 0.5, y + hash(x, y, 2), x + 0.9, y + 0.3 + hash(x, y, 3) * 0.4); c.strokeStyle = k2; c.stroke(); },
+    check(c, x, y, k) { c.fillStyle = k; c.fillRect(x, y, 0.5, 0.5); c.fillRect(x + 0.5, y + 0.5, 0.5, 0.5); },
+    weave(c, x, y, k, k2) { c.beginPath(); c.moveTo(x + 0.5, y + 0.28); c.lineTo(x + 0.72, y + 0.5); c.lineTo(x + 0.5, y + 0.72); c.lineTo(x + 0.28, y + 0.5); c.closePath(); c.strokeStyle = k2; c.stroke(); },
+    brick(c, x, y, k) { c.beginPath(); c.moveTo(x, y + 0.5); c.lineTo(x + 1, y + 0.5); c.moveTo(x, y); c.lineTo(x + 1, y); c.moveTo(x + 0.5, y); c.lineTo(x + 0.5, y + 0.5); c.moveTo(x, y + 0.5); c.lineTo(x, y + 1); c.strokeStyle = k; c.stroke(); },
+    gravel(c, x, y, k, k2) { for (let i = 0; i < 6; i++) { c.fillStyle = i % 2 ? k2 : k; c.beginPath(); c.arc(x + 0.12 + hash(x, y, i) * 0.76, y + 0.12 + hash(x, y, i + 11) * 0.76, 0.035 + hash(x, y, i + 5) * 0.02, 0, TAU); c.fill(); } },
+    reed(c, x, y, k) { c.beginPath(); for (let i = 0; i < 3; i++) { const px = x + 0.2 + hash(x, y, i) * 0.6, py = y + 0.4 + hash(x, y, i + 4) * 0.45; c.moveTo(px, py); c.lineTo(px + 0.03, py - 0.2); } c.strokeStyle = k; c.stroke(); c.fillStyle = k; c.beginPath(); c.arc(x + 0.3 + hash(x, y, 8) * 0.4, y + 0.3, 0.06, 0, TAU); c.fill(); },
+    furrow(c, x, y, k) { c.beginPath(); for (const d of [0.2, 0.5, 0.8]) { c.moveTo(x, y + d); c.lineTo(x + 1, y + d); } c.strokeStyle = k; c.stroke(); },
+    leaf(c, x, y, k, k2) { for (let i = 0; i < 3; i++) { c.beginPath(); c.ellipse(x + 0.2 + hash(x, y, i) * 0.6, y + 0.2 + hash(x, y, i + 6) * 0.6, 0.08, 0.04, hash(x, y, i + 3) * 3, 0, TAU); c.fillStyle = i % 2 ? k2 : k; c.fill(); } },
+    straw(c, x, y, k, k2) { for (let i = 0; i < 4; i++) { const px = x + 0.15 + hash(x, y, i) * 0.7, py = y + 0.15 + hash(x, y, i + 4) * 0.7, a = hash(x, y, i + 8) * 3; c.beginPath(); c.moveTo(px, py); c.lineTo(px + Math.cos(a) * 0.16, py + Math.sin(a) * 0.16); c.strokeStyle = i % 2 ? k2 : k; c.stroke(); } },
+    rubble(c, x, y, k, k2) {
+      for (let i = 0; i < 4; i++) {
+        const px = x + 0.18 + hash(x, y, i) * 0.64, py = y + 0.18 + hash(x, y, i + 9) * 0.64, s = 0.07 + hash(x, y, i + 4) * 0.05;
+        c.beginPath(); c.moveTo(px - s, py + s * 0.8); c.lineTo(px, py - s); c.lineTo(px + s, py + s * 0.6); c.closePath(); c.fillStyle = i % 2 ? k2 : k; c.fill();
+      }
+    },
+  };
+  const terrainColor = (id) => (TERRAIN_BY_ID[id] ? TERRAIN_BY_ID[id].color : "#b04fb0");
+  const WASH = { stone: 0.08, cobblestone: 0.2, wood_planks: 0.4, marble: 0.06, tile: 0.3, snow: 0.05, ice: 0.3, cave: 0.25, gravel: 0.2 }; // how strongly a terrain tints the paper in parchment
+  /** Apply fn inside the frame of one side of a cell edge: local x runs along the edge, local +y points into the cell. */
+  function sideFrame(c, x, y, side, flip, fn) { c.save(); c.translate(x, y); if (side === "w") c.rotate(Math.PI / 2); if (flip) c.scale(1, -1); fn(); c.restore(); }
+
+  /* ---- edges ---- */
+  function edgeFrame(c, e) { c.translate(e.x, e.y); if (e.side === "w") c.rotate(Math.PI / 2); }
+  function drawEdge(c, e, pal) {
+    c.save(); edgeFrame(c, e);
+    SEED = e.x * 31 + e.y * 17 + (e.side === "w" ? 7 : 0);
+    const T = WALL_T, lw0 = DETAIL ? 0.03 : 0.05;
+    const seg = (a, b) => { if (!SKETCH) { c.fillStyle = pal.wall; c.fillRect(a, -T / 2, b - a, T); } };
+    const ridge = (a, b) => { if (!SKETCH && DETAIL) { c.fillStyle = "rgba(255,255,255,.11)"; c.fillRect(a, -T * 0.17, b - a, T * 0.34); } };
+    c.lineWidth = lw0; c.lineJoin = "round";
+    if (e.type === "wall") { seg(-T / 2, 1 + T / 2); ridge(-T / 2, 1 + T / 2); } else if (e.type === "secret") {
+      seg(-T / 2, 1 + T / 2); ridge(-T / 2, 1 + T / 2);
+      circ(c, 0.5, 0, 0.15, SKETCH ? pal.door : "#7b3fa0", SKETCH ? INK : "#f6f2e8");
+      c.save(); c.translate(0.5, 0); if (e.side === "w") c.rotate(-Math.PI / 2);
+      c.lineWidth = 0.035; line(c, [0.055, -0.07, -0.055, -0.07, -0.055, 0, 0.055, 0, 0.055, 0.07, -0.055, 0.07], SKETCH ? INK : "#f6f2e8"); c.restore();
+    } else if (e.type === "window") {
+      seg(-T / 2, 0.2); seg(0.8, 1 + T / 2); ridge(-T / 2, 0.2); ridge(0.8, 1 + T / 2);
+      rect(c, 0.2, -T * 0.32, 0.6, T * 0.64, SKETCH ? pal.door : "#bfe3f7", INK); line(c, [0.5, -T * 0.32, 0.5, T * 0.32], INK);
+    } else if (e.type === "door") {
+      seg(-T / 2, 0.12); seg(0.88, 1 + T / 2); ridge(-T / 2, 0.12); ridge(0.88, 1 + T / 2);
+      const v = e.variant || "wood", open = e.state === "open";
+      const m = SKETCH ? [pal.door, pal.door, pal.door] : v === "iron" ? MAT.metal : tones(pal.door);
+      c.lineWidth = DETAIL ? 0.035 : 0.05;
+      if (v === "portcullis") {
+        thin(c, 0.7, () => { c.setLineDash([0.04, 0.04]); line(c, [0.12, 0, 0.88, 0], SKETCH ? INK : "#f6f2e8"); c.setLineDash([]); });
+        for (const x of open ? [0.16, 0.84] : [0.2, 0.35, 0.5, 0.65, 0.8]) rect(c, x - 0.05, -0.05, 0.1, 0.1, SKETCH ? INK : "#3d4148", SKETCH ? null : "#f6f2e8");
+      } else if (open) {
+        c.save(); c.lineWidth = 0.02; c.setLineDash([0.05, 0.05]); c.strokeStyle = SKETCH ? INK : "rgba(255,255,255,.55)";
+        if (v === "double") { c.beginPath(); c.arc(0.12, 0, 0.38, 0, Math.PI / 2); c.stroke(); c.beginPath(); c.arc(0.88, 0, 0.38, Math.PI / 2, Math.PI); c.stroke(); } else { c.beginPath(); c.arc(0.12, 0, 0.76, 0, Math.PI / 2); c.stroke(); }
+        c.restore();
+        if (v === "double") { block(c, 0.07, 0, 0.1, 0.38, m, 0.02); block(c, 0.83, 0, 0.1, 0.38, m, 0.02); } else block(c, 0.07, 0, 0.1, 0.76, m, 0.02);
+      } else {
+        block(c, 0.12, -0.11, 0.76, 0.22, m, 0.03);
+        if (v === "double") line(c, [0.5, -0.11, 0.5, 0.11], INK);
+        if (v === "iron" && DETAIL) for (const x of [0.25, 0.5, 0.75]) circ(c, x, 0, 0.03, MAT.iron[2]);
+      }
+      if (e.state === "locked") { c.lineWidth = 0.03; circ(c, 0.5, 0, 0.09, MAT.gold[1], INK); rect(c, 0.48, -0.02, 0.04, 0.07, INK); }
+    }
+    c.restore();
+  }
+  function strokeEdges(c, edges, color, width) {
+    c.strokeStyle = color; c.lineWidth = width; c.lineCap = "round";
+    c.beginPath();
+    for (const e of edges) { c.moveTo(e.x, e.y); if (e.side === "n") c.lineTo(e.x + 1, e.y); else c.lineTo(e.x, e.y + 1); }
+    c.stroke(); c.lineCap = "butt";
+  }
+  /** Parchment walls: one wobbly ink path. Vertices share their jitter so runs join up. */
+  function inkWalls(c, segs, width, seed) {
+    const J = (x, y, k) => (hash(x * 3 + 11, y * 3 + 5, seed + k) - 0.5) * 0.07;
+    c.beginPath();
+    for (const e of segs) {
+      const dx = e.side === "n" ? 1 : 0, dy = 1 - dx;
+      c.moveTo(e.x + J(e.x, e.y, 0), e.y + J(e.y, e.x, 1));
+      for (let i = 1; i <= 3; i++) {
+        const t = i / 3, x = e.x + dx * t, y = e.y + dy * t;
+        if (i === 3) c.lineTo(x + J(x, y, 0), y + J(y, x, 1)); else c.lineTo(x + dy * (hash(e.x * 5 + i, e.y * 7, seed + (dx ? 2 : 3)) - 0.5) * 0.07, y + dx * (hash(e.x * 5 + i, e.y * 7, seed + (dx ? 2 : 3)) - 0.5) * 0.07);
+      }
+    }
+    c.lineWidth = width; c.lineCap = "round"; c.lineJoin = "round"; c.stroke(); c.lineCap = "butt";
+  }
+
+  /* ---- objects ---- */
+  function objectFrame(c, o) { const [ew, eh] = effSize(o); c.translate(o.x + ew / 2, o.y + eh / 2); c.rotate((o.rotation || 0) * Math.PI / 180); c.translate(-o.w / 2, -o.h / 2); }
+  function drawObject(c, o, alpha) {
+    const entry = CATALOG_BY_ID[o.typeId];
+    c.save(); objectFrame(c, o);
+    SEED = o.x * 13 + o.y * 29 + 3;
+    c.lineWidth = DETAIL ? 0.045 : 0.075; c.lineJoin = "round"; c.lineCap = "round"; c.globalAlpha = alpha == null ? 1 : alpha;
+    (ICONS[entry ? entry.icon2d : "unknown"] || ICONS.unknown)(c, o.w, o.h);
+    c.restore();
+  }
+  function drawShadow(c, o) {
+    const entry = CATALOG_BY_ID[o.typeId], sh = shadowOf(o);
+    if (sh == null) return;
+    const off = 0.045 + 0.1 * ((entry.sprite3d && entry.sprite3d.height) || 0.4);
+    for (const k of [0.6, 1]) {
+      c.save(); c.translate(off * k * 0.85, off * k); objectFrame(c, o); c.beginPath();
+      if (typeof sh === "number") c.arc(o.w / 2, o.h / 2, Math.min(o.w, o.h) / 2 - sh, 0, TAU);
+      else if (sh[1] < 0) c.rect(sh[0], o.h / 2 + sh[1] / 2, o.w - sh[0] * 2, -sh[1]);
+      else c.rect(sh[0], sh[1], o.w - sh[0] * 2, o.h - sh[1] * 2);
+      c.fillStyle = "rgba(0,0,0,.15)"; c.fill(); c.restore();
+    }
+  }
+
+  /* ---- light ---- */
+  function lightPolygon(level, x, y, r) {
+    if (!getCell(level, Math.floor(x), Math.floor(y))) return null;
+    const pts = [], N = 180;
+    for (let i = 0; i < N; i++) { const a = i / N * TAU + 0.0123, dx = Math.cos(a), dy = Math.sin(a), d = castRay(level, x, y, dx, dy, r); pts.push(x + dx * d, y + dy * d); }
+    return pts;
+  }
+  const lightCentre = (o) => { const [ew, eh] = effSize(o); return [o.x + ew / 2 + 0.013, o.y + eh / 2 + 0.017]; };
+
+  /* ---- paper texture for parchment (a seamless tile, built once per paper colour) ---- */
+  const papers = new Map();
+  function paperTile(hex) {
+    let t = papers.get(hex);
+    if (t) return t;
+    const S = 256; t = document.createElement("canvas"); t.width = t.height = S;
+    const c = t.getContext("2d"), [pr, pg, pb] = rgbOf(hex);
+    c.fillStyle = hex; c.fillRect(0, 0, S, S);
+    let seed = 7; const rnd = () => { seed = (Math.imul(seed, 1664525) + 1013904223) | 0; return (seed >>> 0) / 4294967296; };
+    const wrap = (fn) => { for (const ox of [-S, 0, S]) for (const oy of [-S, 0, S]) { c.save(); c.translate(ox, oy); fn(); c.restore(); } };
+    for (let i = 0; i < 26; i++) { // soft stains
+      const x = rnd() * S, y = rnd() * S, r = 20 + rnd() * 60, dark = rnd() < 0.6, a = 0.03 + rnd() * 0.05;
+      wrap(() => { const g = c.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, dark ? "rgba(120,90,50," + a + ")" : "rgba(255,250,235," + a * 1.4 + ")"); g.addColorStop(1, "rgba(0,0,0,0)"); c.fillStyle = g; c.fillRect(x - r, y - r, r * 2, r * 2); });
+    }
+    c.lineWidth = 0.6;
+    for (let i = 0; i < 260; i++) { // fibres
+      const x = rnd() * S, y = rnd() * S, a = rnd() * Math.PI, l = 3 + rnd() * 9, al = 0.05 + rnd() * 0.09, light = rnd() < 0.4;
+      wrap(() => { c.strokeStyle = light ? "rgba(255,252,240," + al + ")" : "rgba(90,70,40," + al + ")"; c.beginPath(); c.moveTo(x, y); c.lineTo(x + Math.cos(a) * l, y + Math.sin(a) * l); c.stroke(); });
+    }
+    const img = c.getImageData(0, 0, S, S), d = img.data; // grain
+    for (let i = 0; i < d.length; i += 4) { const n = (rnd() - 0.5) * 14; d[i] = clamp(d[i] + n, 0, 255); d[i + 1] = clamp(d[i + 1] + n, 0, 255); d[i + 2] = clamp(d[i + 2] + n * 0.9, 0, 255); }
+    c.putImageData(img, 0, 0);
+    papers.set(hex, t); void pr; void pg; void pb;
+    return t;
+  }
+  /** Fill the whole canvas behind the level. Parchment paper pans with the map. */
+  function drawBackground(c, W, H, scene) {
+    const setting = getSetting(scene.map.settingId), style = styleOf(scene.styleId), pal = style.palette(setting);
+    c.setTransform(1, 0, 0, 1, 0, 0); c.globalAlpha = 1; c.globalCompositeOperation = "source-over";
+    if (!style.sketch) { c.fillStyle = pal.outside; c.fillRect(0, 0, W, H); return; }
+    const ox = ((Math.round(scene.originX) % 256) + 256) % 256, oy = ((Math.round(scene.originY) % 256) + 256) % 256;
+    c.save(); c.translate(ox - 256, oy - 256); c.fillStyle = c.createPattern(paperTile(pal.paper), "repeat"); c.fillRect(0, 0, W + 512, H + 512); c.restore();
+  }
+
+  /* ---- generated textures for the Painted style: a 256 px tile covers 4 cells and wraps seamlessly ---- */
+  function vnoise(x, y, per, s) { const xi = Math.floor(x), yi = Math.floor(y), fx = x - xi, fy = y - yi, u = fx * fx * (3 - 2 * fx), v = fy * fy * (3 - 2 * fy), w = (a, b) => hash(((a % per) + per) % per, ((b % per) + per) % per, s); return (w(xi, yi) * (1 - u) + w(xi + 1, yi) * u) * (1 - v) + (w(xi, yi + 1) * (1 - u) + w(xi + 1, yi + 1) * u) * v; }
+  function fbm(u, v, s, sx, sy) { let a = 0, amp = 0.5, f = 4; for (let k = 0; k < 4; k++) { a += vnoise(u * f * (sx || 1), v * f * (sy || 1), f * Math.max(sx || 1, sy || 1), s + k) * amp; amp *= 0.5; f *= 2; } return a / 0.9375; }
+  const TEXNAME = { stone: "stone", cobblestone: "cobble", dirt: "dirt", grass: "grass", wood_planks: "wood", water: "water", mud: "mud", rubble: "rubble", shallows: "shallows", swamp: "swamp",
+    sand: "sand", snow: "snow", ice: "ice", marble: "marble", tile: "tile", carpet: "carpet", brick: "brick", gravel: "gravel", moss: "moss", basalt: "basalt", ash: "ash", farmland: "farmland", cave: "cave", leaves: "leaves", straw: "straw" }, paintTex = {};
+  // Simple painted floors: [base colour, noise strength, kind of marks]
+  const PSPEC = { sand: ["#d6c08a", 0.22, "dots"], snow: ["#e6edf3", 0.12, "dots"], ice: ["#b5d9ea", 0.2, "cracks"], marble: ["#d6d2ca", 0.14, "veins"], tile: ["#b7a288", 0.2, "check"], carpet: ["#96383d", 0.26, "weave"],
+    brick: ["#a06450", 0.26, "brick"], gravel: ["#a39d92", 0.3, "pebbles"], moss: ["#6c8c4e", 0.5, "blades"], basalt: ["#4d4a50", 0.4, "cracks"], ash: ["#8b8682", 0.3, "dots"], farmland: ["#86603c", 0.3, "furrow"],
+    cave: ["#7b746c", 0.44, "pebbles"], leaves: ["#8a6a3a", 0.3, "leaf"], straw: ["#c9ab54", 0.3, "straw"] };
+  function paintTexture(name) {
+    if (paintTex[name]) return paintTex[name];
+    const S = 256, cv = document.createElement("canvas"); cv.width = cv.height = S; const c = cv.getContext("2d", { willReadFrequently: true });
+    let seed = name.length * 7 + 3; const rnd = () => { seed = (Math.imul(seed, 1664525) + 1013904223) | 0; return (seed >>> 0) / 4294967296; };
+    const wrap = (fn) => { for (const ox of [-S, 0, S]) for (const oy of [-S, 0, S]) { c.save(); c.translate(ox, oy); fn(); c.restore(); } };
+    let amt = 0.3, sx = 1, sy = 1;
+    if (name === "stone") {
+      c.fillStyle = "#4b4e55"; c.fillRect(0, 0, S, S);
+      for (let y = 0; y < 4; y++) for (let x = 0; x < 4; x++) {
+        const k = mix("#8b9098", "#a3a59f", rnd()), halves = rnd() < 0.3, vert = rnd() < 0.5;
+        const slab = (px, py, w, h) => { c.fillStyle = mix(k, "#000000", rnd() * 0.12); c.fillRect(px + 1.5, py + 1.5, w - 3, h - 3); c.fillStyle = "rgba(255,255,255,.1)"; c.fillRect(px + 1.5, py + 1.5, w - 3, 1.5); c.fillStyle = "rgba(0,0,0,.16)"; c.fillRect(px + 1.5, py + h - 3, w - 3, 1.5); };
+        if (!halves) slab(x * 64, y * 64, 64, 64); else if (vert) { slab(x * 64, y * 64, 32, 64); slab(x * 64 + 32, y * 64, 32, 64); } else { slab(x * 64, y * 64, 64, 32); slab(x * 64, y * 64 + 32, 64, 32); }
+      }
+      c.strokeStyle = "rgba(20,20,26,.4)"; c.lineWidth = 1;
+      for (let i = 0; i < 7; i++) { let x = rnd() * S, y = rnd() * S; c.beginPath(); c.moveTo(x, y); for (let k = 0; k < 5; k++) { x += (rnd() - 0.5) * 22; y += (rnd() - 0.5) * 22; c.lineTo(x, y); } c.stroke(); }
+    } else if (name === "wood") {
+      for (let i = 0; i < 16; i++) { c.fillStyle = mix("#a9773f", "#7f5529", rnd()); c.fillRect(0, i * 16, S, 16); c.fillStyle = "rgba(30,16,6,.55)"; c.fillRect(0, i * 16, S, 1.2); c.fillStyle = "rgba(255,225,170,.1)"; c.fillRect(0, i * 16 + 1.2, S, 1); for (let j = 0; j < 2; j++) { const x = rnd() * S; c.fillStyle = "rgba(30,16,6,.5)"; c.fillRect(x, i * 16, 1.2, 16); c.fillStyle = "rgba(20,12,6,.7)"; c.fillRect(x + 3, i * 16 + 4, 1.5, 1.5); c.fillRect(x + 3, i * 16 + 11, 1.5, 1.5); } }
+      amt = 0.34; sx = 0.5; sy = 6;
+    } else if (name === "cobble") {
+      c.fillStyle = "#3f3b36"; c.fillRect(0, 0, S, S);
+      for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) { const px = x * 16 + 8 + (rnd() - 0.5) * 6, py = y * 16 + 8 + (rnd() - 0.5) * 6, rx = 6 + rnd() * 2.2, ry = 5.4 + rnd() * 2, a = rnd() * 3, k = mix("#8d877c", "#a9a294", rnd()); wrap(() => { const g = c.createRadialGradient(px - 2, py - 2, 1, px, py, rx + 1); g.addColorStop(0, mix(k, "#ffffff", 0.18)); g.addColorStop(1, mix(k, "#000000", 0.25)); c.fillStyle = g; c.beginPath(); c.ellipse(px, py, rx, ry, a, 0, TAU); c.fill(); }); }
+      amt = 0.22;
+    } else if (name === "dirt" || name === "rubble" || name === "mud") {
+      c.fillStyle = name === "mud" ? "#57432f" : "#7d6146"; c.fillRect(0, 0, S, S);
+      for (let i = 0; i < 90; i++) { const x = rnd() * S, y = rnd() * S, r = 0.8 + rnd() * 1.6; c.fillStyle = rnd() < 0.5 ? "rgba(40,26,14,.5)" : "rgba(190,165,130,.45)"; c.beginPath(); c.arc(x, y, r, 0, TAU); c.fill(); }
+      if (name === "rubble") for (let i = 0; i < 80; i++) { const x = rnd() * S, y = rnd() * S, q = 3 + rnd() * 7, k = mix("#8b8d90", "#b3b1aa", rnd()); wrap(() => { c.fillStyle = "rgba(0,0,0,.35)"; c.beginPath(); c.moveTo(x - q + 1.5, y + q * 0.7 + 1.5); c.lineTo(x + 1.5, y - q + 1.5); c.lineTo(x + q + 1.5, y + q * 0.5 + 1.5); c.fill(); c.fillStyle = k; c.beginPath(); c.moveTo(x - q, y + q * 0.7); c.lineTo(x, y - q); c.lineTo(x + q, y + q * 0.5); c.closePath(); c.fill(); }); }
+      if (name === "mud") for (let i = 0; i < 26; i++) { const x = rnd() * S, y = rnd() * S, rx = 6 + rnd() * 14; wrap(() => { c.fillStyle = "rgba(25,16,8,.4)"; c.beginPath(); c.ellipse(x, y, rx, rx * 0.6, rnd() * 3, 0, TAU); c.fill(); c.fillStyle = "rgba(210,190,160,.16)"; c.beginPath(); c.ellipse(x - rx * 0.2, y - rx * 0.15, rx * 0.4, rx * 0.16, 0, 0, TAU); c.fill(); }); }
+      amt = 0.42;
+    } else if (name === "grass") {
+      c.fillStyle = "#587f41"; c.fillRect(0, 0, S, S); c.lineWidth = 1; c.lineCap = "round";
+      for (let i = 0; i < 900; i++) { const x = rnd() * S, y = rnd() * S, l = 2 + rnd() * 4; c.strokeStyle = rnd() < 0.5 ? "rgba(150,200,110,.5)" : "rgba(30,60,22,.5)"; c.beginPath(); c.moveTo(x, y); c.lineTo(x + (rnd() - 0.5) * 2.5, y - l); c.stroke(); }
+      amt = 0.5;
+    } else if (name === "water" || name === "shallows" || name === "swamp") {
+      const img = c.createImageData(S, S), d = img.data, q = { water: [22, 78, 118, 1], shallows: [74, 142, 168, 1.1], swamp: [44, 62, 40, 0.3] }[name];
+      for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) { const n = fbm(x / S, y / S, 5), m = fbm(x / S, y / S, 31), ca = Math.pow(1 - Math.min(1, Math.abs(n - 0.5) * 9), 3) * 0.55 * q[3], i = (y * S + x) * 4; d[i] = q[0] + m * 40 + ca * 150; d[i + 1] = q[1] + m * 60 + ca * 150; d[i + 2] = q[2] + m * 60 + ca * 120; d[i + 3] = 255; }
+      c.putImageData(img, 0, 0); amt = 0;
+    } else if (PSPEC[name]) {
+      const [base, a, kind] = PSPEC[name], dk = mix(base, "#000000", 0.4), lt = mix(base, "#ffffff", 0.35);
+      c.fillStyle = base; c.fillRect(0, 0, S, S); amt = a; c.lineCap = "round";
+      if (kind === "dots") for (let i = 0; i < 160; i++) { c.fillStyle = rnd() < 0.5 ? rgba(dk, 0.35) : rgba(lt, 0.5); c.beginPath(); c.arc(rnd() * S, rnd() * S, 0.6 + rnd() * 1.3, 0, TAU); c.fill(); }
+      else if (kind === "pebbles") for (let i = 0; i < 260; i++) { const x = rnd() * S, y = rnd() * S, r = 1.2 + rnd() * 2.6, k = mix(dk, lt, rnd()); wrap(() => { c.fillStyle = rgba("#000000", 0.25); c.beginPath(); c.ellipse(x + 0.8, y + 0.8, r, r * 0.8, 0, 0, TAU); c.fill(); c.fillStyle = k; c.beginPath(); c.ellipse(x, y, r, r * 0.8, rnd() * 3, 0, TAU); c.fill(); }); }
+      else if (kind === "cracks") { c.lineWidth = 1; for (let i = 0; i < 16; i++) { let x = rnd() * S, y = rnd() * S; c.strokeStyle = i % 3 ? rgba(dk, 0.6) : rgba(lt, 0.7); c.beginPath(); c.moveTo(x, y); for (let k = 0; k < 6; k++) { x += (rnd() - 0.5) * 34; y += (rnd() - 0.5) * 34; c.lineTo(x, y); } c.stroke(); } }
+      else if (kind === "veins") { c.strokeStyle = rgba(dk, 0.5); c.lineWidth = 1.5; for (const v of [0, 128]) { c.beginPath(); c.moveTo(v + 0.5, 0); c.lineTo(v + 0.5, S); c.moveTo(0, v + 0.5); c.lineTo(S, v + 0.5); c.stroke(); } c.lineWidth = 1; for (let i = 0; i < 12; i++) { let x = rnd() * S, y = rnd() * S; c.strokeStyle = rgba(i % 2 ? "#8a8fa0" : "#ffffff", 0.55); c.beginPath(); c.moveTo(x, y); for (let k = 0; k < 5; k++) { x += 10 + rnd() * 20; y += (rnd() - 0.5) * 26; c.lineTo(x, y); } c.stroke(); } }
+      else if (kind === "check") { for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) { c.fillStyle = (x + y) % 2 ? mix(base, "#3a2a1c", 0.45) : mix(base, "#ffffff", 0.2 + rnd() * 0.1); c.fillRect(x * 32 + 1, y * 32 + 1, 30, 30); } c.fillStyle = rgba("#000000", 0.35); for (let i = 0; i < 8; i++) { c.fillRect(i * 32, 0, 1, S); c.fillRect(0, i * 32, S, 1); } }
+      else if (kind === "weave") { c.strokeStyle = rgba("#e6b53c", 0.35); c.lineWidth = 1.2; for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) { const px = x * 32 + 16, py = y * 32 + 16; c.beginPath(); c.moveTo(px, py - 9); c.lineTo(px + 9, py); c.lineTo(px, py + 9); c.lineTo(px - 9, py); c.closePath(); c.stroke(); } c.fillStyle = rgba("#000000", 0.12); for (let y = 0; y < S; y += 3) c.fillRect(0, y, S, 1); }
+      else if (kind === "brick") { c.fillStyle = mix(base, "#000000", 0.5); c.fillRect(0, 0, S, S); for (let y = 0; y < 16; y++) for (let x = -1; x < 8; x++) { c.fillStyle = mix(base, rnd() < 0.5 ? "#000000" : "#ffffff", rnd() * 0.18); c.fillRect(x * 32 + (y % 2) * 16 + 1, y * 16 + 1, 30, 14); } }
+      else if (kind === "blades") { c.lineWidth = 1; for (let i = 0; i < 700; i++) { const x = rnd() * S, y = rnd() * S; c.strokeStyle = rnd() < 0.5 ? rgba(lt, 0.45) : rgba(dk, 0.45); c.beginPath(); c.moveTo(x, y); c.lineTo(x + (rnd() - 0.5) * 3, y - 2 - rnd() * 3); c.stroke(); } }
+      else if (kind === "furrow") { for (let y = 0; y < S; y += 16) { c.fillStyle = rgba(dk, 0.55); c.fillRect(0, y, S, 5); c.fillStyle = rgba(lt, 0.25); c.fillRect(0, y + 8, S, 3); } for (let i = 0; i < 90; i++) { c.fillStyle = rgba(dk, 0.5); c.fillRect(rnd() * S, rnd() * S, 2, 1.5); } }
+      else if (kind === "leaf") { const ks = ["#c9872e", "#a35a22", "#d9b24a", "#7a4a1e", "#b8442a"]; for (let i = 0; i < 520; i++) { const x = rnd() * S, y = rnd() * S, a = rnd() * 3, k = ks[(rnd() * 5) | 0]; wrap(() => { c.fillStyle = k; c.beginPath(); c.ellipse(x, y, 4.5, 2.2, a, 0, TAU); c.fill(); }); } }
+      else if (kind === "straw") { c.lineWidth = 1.2; for (let i = 0; i < 800; i++) { const x = rnd() * S, y = rnd() * S, a = rnd() * 3.14, l = 4 + rnd() * 7; c.strokeStyle = rnd() < 0.5 ? rgba("#f2de8c", 0.7) : rgba("#8a6c24", 0.6); c.beginPath(); c.moveTo(x, y); c.lineTo(x + Math.cos(a) * l, y + Math.sin(a) * l); c.stroke(); } }
+    } else if (name === "rock") { c.fillStyle = "#17181d"; c.fillRect(0, 0, S, S); amt = 0.7; sy = 2; }
+    else { c.fillStyle = "#aaa69c"; c.fillRect(0, 0, S, S); c.fillStyle = "rgba(0,0,0,.2)"; for (let i = 0; i < 16; i++) { c.fillRect(0, i * 16, S, 1); for (let j = 0; j < 8; j++) c.fillRect(((j * 32) + (i % 2) * 16) % S, i * 16, 1, 16); } amt = 0.26; }
+    if (amt) { const img = c.getImageData(0, 0, S, S), d = img.data; for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) { const k = 1 + (fbm(x / S, y / S, seed & 255, sx, sy) - 0.5) * amt * 2 + (hash(x, y, 9) - 0.5) * 0.06, i = (y * S + x) * 4; d[i] *= k; d[i + 1] *= k; d[i + 2] *= k; } c.putImageData(img, 0, 0); }
+    return (paintTex[name] = cv);
+  }
+  function paintPattern(c, name) { const p = c.createPattern(paintTexture(name), "repeat"); p.setTransform(new DOMMatrix([4 / 256, 0, 0, 4 / 256, 0, 0])); return p; }
+
+  /* ---- the static level: everything except the background and the overlay ---- */
+  function renderLevel(c, scene, clip) {
+    const { map, level, pxPerCell: z, originX: ox, originY: oy } = scene, dpr = scene.dpr || 1;
+    const setting = getSetting(map.settingId), style = styleOf(scene.styleId), pal = style.palette(setting), sk = !!style.sketch, pt = !!style.paint, WT = pt ? 0.2 : WALL_T;
+    usePen(style, pal); DETAIL = z >= 18 * dpr;
+    const sx = (x) => Math.round(ox + x * z), sy = (y) => Math.round(oy + y * z);
+    const world = () => c.setTransform(z, 0, 0, z, ox, oy), device = () => c.setTransform(1, 0, 0, 1, 0, 0);
+    const x0 = clamp(Math.floor((clip.x - ox) / z), 0, level.width), x1 = clamp(Math.ceil((clip.x + clip.w - ox) / z), 0, level.width);
+    const y0 = clamp(Math.floor((clip.y - oy) / z), 0, level.height), y1 = clamp(Math.ceil((clip.y + clip.h - oy) / z), 0, level.height);
+    const near = (ax0, ay0, ax1, ay1, pad) => ax1 + pad >= x0 && ax0 - pad <= x1 && ay1 + pad >= y0 && ay0 - pad <= y1;
+    const cellAt = (x, y) => (x >= 0 && y >= 0 && x < level.width && y < level.height ? level.cells[y][x] : null);
+    const px1 = dpr / z;
+    device(); c.globalAlpha = 1; c.globalCompositeOperation = "source-over"; c.setLineDash([]);
+    if (pt) { world(); c.fillStyle = paintPattern(c, "rock"); c.fillRect(0, 0, level.width, level.height); device(); }
+    else if (!sk) { c.fillStyle = pal.empty; c.fillRect(sx(0), sy(0), sx(level.width) - sx(0), sy(level.height) - sy(0)); }
+
+    // ghost of the level below, visible wherever this level has no floor
+    const below = scene.below;
+    if (below) {
+      world();
+      const tint = sk ? "rgba(60,80,120," : "rgba(130,175,255,";
+      c.fillStyle = tint + (sk ? 0.1 : 0.09) + ")"; c.beginPath();
+      for (let y = y0; y < Math.min(y1, below.height); y++) for (let x = x0; x < Math.min(x1, below.width); x++) if (below.cells[y][x] && !level.cells[y][x]) c.rect(x, y, 1, 1);
+      c.fill();
+      strokeEdges(c, below.edges.filter((e) => near(e.x, e.y, e.x + 1, e.y + 1, 1)), tint + "0.42)", Math.max(0.035, 1.2 * px1));
+      const pd = DETAIL; DETAIL = false;
+      for (const o of below.objects) if (isConnector(o) && !cellAt(o.x, o.y)) drawObject(c, o, 0.4);
+      DETAIL = pd;
+    }
+
+    // 1. floor fills in device pixels (no seams)
+    if (pt) { // one textured fill per terrain
+      world(); const byT = {};
+      for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) { const cl = level.cells[y][x]; if (cl) (byT[cl.terrainId] = byT[cl.terrainId] || []).push(x, y); }
+      for (const t of Object.keys(byT)) { c.beginPath(); for (let i = 0; i < byT[t].length; i += 2) c.rect(byT[t][i] - 0.004, byT[t][i + 1] - 0.004, 1.008, 1.008); c.fillStyle = TEXNAME[t] ? paintPattern(c, TEXNAME[t]) : terrainColor(t); c.fill(); }
+    }
+    device();
+    for (let y = y0; y < (pt ? y0 : y1); y++) {
+      const row = level.cells[y], py = sy(y), ph = sy(y + 1) - py;
+      for (let x = x0; x < x1; x++) {
+        const cell = row[x];
+        if (!cell) continue;
+        const px = sx(x), pw = sx(x + 1) - px;
+        if (sk) { c.fillStyle = "rgba(255,251,238,.5)"; c.fillRect(px, py, pw, ph); c.fillStyle = rgba(col(terrainColor(cell.terrainId)), WASH[cell.terrainId] == null ? 0.5 : WASH[cell.terrainId]); c.fillRect(px, py, pw, ph); } else { c.fillStyle = terrainColor(cell.terrainId); c.fillRect(px, py, pw, ph); }
+      }
+    }
+    world();
+    // 2. soft terrains bleed over their neighbours
+    if (z >= 8 * dpr && !pt) {
+      const grads = {};
+      const bleed = (x, y, side, flip, b, hx, hy) => {
+        const hex = col(terrainColor(b.terrainId)), a = sk ? 0.4 : 0.85;
+        const g = grads[hex] || (grads[hex] = (() => { const gr = c.createLinearGradient(0, 0, 0, 0.3); gr.addColorStop(0, rgba(hex, a)); gr.addColorStop(1, rgba(hex, 0)); return gr; })());
+        sideFrame(c, x, y, side, flip, () => {
+          c.beginPath(); c.rect(0, 0, 1, 0.5); c.clip();
+          c.fillStyle = g; c.fillRect(0, 0, 1, 0.3);
+          c.fillStyle = rgba(hex, a);
+          for (let i = 0; i < 3; i++) { c.beginPath(); c.arc(0.12 + hash(hx, hy, i + 70) * 0.76, 0, 0.07 + hash(hx, hy, i + 80) * 0.1, 0, TAU); c.fill(); }
+        });
+      };
+      for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
+        const a = level.cells[y][x];
+        if (!a) continue;
+        const ra = (TERRAIN_BY_ID[a.terrainId] || {}).blend || 0;
+        const test = (nx, ny, ex, ey, side, flip, k) => {
+          const b = cellAt(nx, ny), rb = b ? (TERRAIN_BY_ID[b.terrainId] || {}).blend || 0 : 0;
+          if (b && rb > ra && b.terrainId !== a.terrainId && !getEdge(level, ex, ey, side)) bleed(ex, ey, side, flip, b, x * 4 + k, y);
+        };
+        test(x, y - 1, x, y, "n", false, 0); test(x, y + 1, x, y + 1, "n", true, 1); test(x - 1, y, x, y, "w", true, 2); test(x + 1, y, x + 1, y, "w", false, 3);
+      }
+    }
+    // 3. terrain marks and cell flags
+    if (z >= 14 * dpr) {
+      c.lineCap = "round";
+      const k = sk ? rgba(pal.ink, 0.35) : "rgba(0,0,0,.2)", k2 = sk ? rgba(pal.ink, 0.3) : "rgba(255,255,255,.2)", kt = sk ? rgba(pal.ink, 0.4) : "rgba(20,60,20,.4)";
+      for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
+        const cell = level.cells[y][x];
+        if (!cell) continue;
+        const t = TERRAIN_BY_ID[cell.terrainId];
+        c.lineWidth = 0.03;
+        if (!pt && t && PATTERNS[t.pattern]) PATTERNS[t.pattern](c, x, y, t.pattern === "tuft" ? kt : k, k2);
+        if (!cell.passable) { c.lineWidth = 0.04; c.strokeStyle = sk ? rgba(pal.ink, 0.6) : "rgba(0,0,0,.5)"; c.beginPath(); c.moveTo(x + 0.15, y + 0.85); c.lineTo(x + 0.85, y + 0.15); c.moveTo(x + 0.15, y + 0.15); c.lineTo(x + 0.85, y + 0.85); c.stroke(); }
+        else if (cell.difficult) { c.fillStyle = sk ? rgba(pal.ink, 0.6) : "rgba(15,16,20,.6)"; c.beginPath(); c.moveTo(x + 0.74, y + 0.24); c.lineTo(x + 0.92, y + 0.24); c.lineTo(x + 0.83, y + 0.08); c.closePath(); c.fill(); }
+        if (cell.note) { c.lineWidth = 0.025; c.beginPath(); c.arc(x + 0.14, y + 0.14, 0.07, 0, TAU); c.fillStyle = "#ffd166"; c.fill(); c.strokeStyle = pal.ink; c.stroke(); }
+      }
+      c.lineCap = "butt";
+    }
+    const edgesNear = level.edges.filter((e) => near(e.x, e.y, e.x + 1, e.y + 1, 1));
+    // 4. tactical depth: darker floor along wall bases and at drops into empty space
+    if (!sk) {
+      const g = c.createLinearGradient(0, 0, 0, 0.3); g.addColorStop(0, "rgba(0,0,0," + (pt ? 0.5 : 0.3) + ")"); g.addColorStop(1, "rgba(0,0,0,0)");
+      const strip = (x, y, side, flip) => sideFrame(c, x, y, side, flip, () => { c.fillStyle = g; c.fillRect(0, 0, 1, 0.3); });
+      for (const e of edgesNear) {
+        if (e.type === "door" && e.state === "open") continue;
+        if (e.side === "n") { if (cellAt(e.x, e.y)) strip(e.x, e.y, "n", false); if (cellAt(e.x, e.y - 1)) strip(e.x, e.y, "n", true); } else { if (cellAt(e.x - 1, e.y)) strip(e.x, e.y, "w", false); if (cellAt(e.x, e.y)) strip(e.x, e.y, "w", true); }
+      }
+      for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
+        if (!level.cells[y][x]) continue;
+        if (!cellAt(x, y - 1) && !getEdge(level, x, y, "n")) strip(x, y, "n", false);
+        if (!cellAt(x, y + 1) && !getEdge(level, x, y + 1, "n")) strip(x, y + 1, "n", true);
+        if (!cellAt(x - 1, y) && !getEdge(level, x, y, "w")) strip(x, y, "w", true);
+        if (!cellAt(x + 1, y) && !getEdge(level, x + 1, y, "w")) strip(x + 1, y, "w", false);
+      }
+    }
+    // 5. grid
+    if (scene.showGrid !== false && z >= 5) {
+      if (sk) { // dashed pencil lines on floor only
+        c.lineWidth = Math.max(0.012, px1); c.strokeStyle = pal.grid; c.setLineDash([0.08, 0.1]); c.beginPath();
+        for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) { if (!level.cells[y][x]) continue; if (cellAt(x + 1, y)) { c.moveTo(x + 1, y); c.lineTo(x + 1, y + 1); } if (cellAt(x, y + 1)) { c.moveTo(x, y + 1); c.lineTo(x + 1, y + 1); } }
+        c.stroke(); c.setLineDash([]);
+      } else {
+        device();
+        const lw = Math.max(1, Math.round(dpr)), half = (lw % 2) / 2;
+        c.lineWidth = lw; c.strokeStyle = pal.gridEmpty; c.beginPath();
+        for (let x = x0; x <= x1; x++) { c.moveTo(sx(x) + half, sy(y0)); c.lineTo(sx(x) + half, sy(y1)); }
+        for (let y = y0; y <= y1; y++) { c.moveTo(sx(x0), sy(y) + half); c.lineTo(sx(x1), sy(y) + half); }
+        c.stroke();
+        c.strokeStyle = pal.grid; c.beginPath();
+        for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
+          if (!level.cells[y][x]) continue;
+          const px = sx(x) + half, py = sy(y) + half, qx = sx(x + 1) + half, qy = sy(y + 1) + half;
+          c.moveTo(px, py); c.lineTo(qx, py); c.lineTo(qx, qy);
+          if (x === 0 || !level.cells[y][x - 1]) { c.moveTo(px, py); c.lineTo(px, qy); }
+          if (y === level.height - 1 || !level.cells[y + 1][x]) { c.moveTo(px, qy); c.lineTo(qx, qy); }
+        }
+        c.stroke();
+        world();
+      }
+    }
+    // 6. parchment: cross-hatching in the empty cells that touch floor
+    if (sk && z >= 7 * dpr) {
+      const cellsH = [];
+      for (let y = y0 - 1; y <= y1; y++) for (let x = x0 - 1; x <= x1; x++) {
+        if (cellAt(x, y)) continue;
+        let touch = false;
+        for (let dy = -1; dy <= 1 && !touch; dy++) for (let dx = -1; dx <= 1; dx++) if (cellAt(x + dx, y + dy)) { touch = true; break; }
+        if (touch) cellsH.push(x, y);
+      }
+      if (cellsH.length) {
+        c.save(); c.beginPath(); for (let i = 0; i < cellsH.length; i += 2) c.rect(cellsH[i], cellsH[i + 1], 1, 1); c.clip();
+        c.beginPath();
+        for (let i = 0; i < cellsH.length; i += 2) {
+          const x = cellsH[i], y = cellsH[i + 1];
+          for (let gI = 0; gI < 3; gI++) {
+            const a = Math.floor(hash(x, y, gI + 11) * 7) / 7 * Math.PI + 0.25, cx = x + 0.15 + hash(x, y, gI + 21) * 0.7, cy = y + 0.15 + hash(x, y, gI + 31) * 0.7;
+            const dx = Math.cos(a), dy = Math.sin(a), n = 4 + Math.floor(hash(x, y, gI + 41) * 3), len = 0.2 + hash(x, y, gI + 51) * 0.16;
+            for (let j = 0; j < n; j++) {
+              const o = (j - (n - 1) / 2) * 0.1, w1 = (hash(x * 7 + j, y, gI + 61) - 0.5) * 0.1, w2 = (hash(x * 7 + j, y, gI + 71) - 0.5) * 0.05, pxx = cx - dy * o, pyy = cy + dx * o;
+              c.moveTo(pxx - dx * (len + w1) - dy * w2, pyy - dy * (len + w1) + dx * w2); c.lineTo(pxx + dx * (len - w1) + dy * w2, pyy + dy * (len - w1) - dx * w2);
+            }
+          }
+        }
+        c.strokeStyle = rgba(pal.ink, 0.72); c.lineWidth = Math.max(0.028, px1); c.lineCap = "round"; c.stroke(); c.lineCap = "butt"; c.restore();
+      }
+    }
+    // 7. wall shadows on the floor (tactical)
+    if (pt) { // soft, blurred wall shadows
+      c.save(); c.shadowColor = "rgba(0,0,0,.7)"; c.shadowBlur = z * 0.34; c.shadowOffsetX = z * 0.09; c.shadowOffsetY = z * 0.12; c.fillStyle = "#111"; c.beginPath();
+      for (const e of edgesNear) { if (e.type === "door" && e.state === "open") continue; if (e.side === "n") c.rect(e.x - WT / 2, e.y - WT / 2, 1 + WT, WT); else c.rect(e.x - WT / 2, e.y - WT / 2, WT, 1 + WT); }
+      c.fill(); c.restore();
+    } else if (!sk) {
+      c.fillStyle = "rgba(0,0,0,.22)"; c.beginPath();
+      for (const e of edgesNear) { if (e.type === "door" && e.state === "open") continue; if (e.side === "n") c.rect(e.x - WALL_T / 2 + 0.06, e.y - WALL_T / 2 + 0.07, 1 + WALL_T, WALL_T); else c.rect(e.x - WALL_T / 2 + 0.06, e.y - WALL_T / 2 + 0.07, WALL_T, 1 + WALL_T); }
+      c.fill();
+    }
+    // 8. objects on the floor, then light, then standing objects with their shadows
+    const ov = scene.overlay || {}, byLayer = [[], [], []];
+    for (const o of level.objects) { const [ew, eh] = effSize(o); if (near(o.x, o.y, o.x + ew, o.y + eh, 1)) byLayer[objectLayer(o)].push(o); }
+    for (const o of byLayer[0]) drawObject(c, o, 1);
+    if (scene.showLight !== false) {
+      const amb = level.lighting.ambient != null ? level.lighting.ambient : setting.lighting.ambient, dark = sk || pt ? 0 : clamp((0.75 - amb) * 0.45, 0, 0.22);
+      if (dark > 0.01) { c.fillStyle = "rgba(4,6,14," + dark + ")"; c.beginPath(); for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) if (level.cells[y][x]) c.rect(x, y, 1, 1); c.fill(); }
+      for (const o of level.objects) {
+        const li = (CATALOG_BY_ID[o.typeId] || {}).light;
+        if (!li) continue;
+        const [lx, ly] = lightCentre(o);
+        if (!near(lx - li.radius, ly - li.radius, lx + li.radius, ly + li.radius, 0)) continue;
+        const pts = lightPolygon(level, lx, ly, li.radius);
+        if (!pts) continue;
+        c.save(); c.beginPath(); c.moveTo(pts[0], pts[1]); for (let i = 2; i < pts.length; i += 2) c.lineTo(pts[i], pts[i + 1]); c.closePath(); c.clip();
+        const g = c.createRadialGradient(lx, ly, 0, lx, ly, li.radius), k = sk ? 0.3 : pt ? 0.2 : 0.34;
+        g.addColorStop(0, rgba(li.color, k)); g.addColorStop(0.5, rgba(li.color, k * 0.42)); g.addColorStop(1, rgba(li.color, 0));
+        if (!sk) c.globalCompositeOperation = "lighter";
+        c.fillStyle = g; c.fillRect(lx - li.radius, ly - li.radius, li.radius * 2, li.radius * 2); c.restore();
+      }
+    }
+    if (pt) { for (const o of byLayer[1]) { if (shadowOf(o) == null) continue; const [ew, eh] = effSize(o); c.save(); c.shadowColor = "rgba(0,0,0,.6)"; c.shadowBlur = z * 0.2; c.shadowOffsetX = z * 0.06; c.shadowOffsetY = z * 0.09; c.fillStyle = "rgba(0,0,0,.4)"; roundPath(c, o.x + 0.16, o.y + 0.16, ew - 0.32, eh - 0.32, 0.1); c.fill(); c.restore(); } }
+    else if (!sk) for (const o of byLayer[1]) drawShadow(c, o);
+    for (const o of byLayer[1]) drawObject(c, o, 1);
+    // 9. walls and doors
+    if (sk) {
+      const segs = edgesNear.slice(), thinSegs = [];
+      for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
+        if (!level.cells[y][x]) continue;
+        if (!cellAt(x, y - 1) && !getEdge(level, x, y, "n")) thinSegs.push({ x, y, side: "n" });
+        if (!cellAt(x, y + 1) && !getEdge(level, x, y + 1, "n")) thinSegs.push({ x, y: y + 1, side: "n" });
+        if (!cellAt(x - 1, y) && !getEdge(level, x, y, "w")) thinSegs.push({ x, y, side: "w" });
+        if (!cellAt(x + 1, y) && !getEdge(level, x + 1, y, "w")) thinSegs.push({ x: x + 1, y, side: "w" });
+      }
+      c.strokeStyle = pal.ink;
+      inkWalls(c, thinSegs, Math.max(0.045, 1.2 * px1), 5);
+      inkWalls(c, segs, Math.max(0.11, 2 * px1), 1);
+      c.globalAlpha = 0.45; inkWalls(c, segs, Math.max(0.04, px1), 9); c.globalAlpha = 1;
+    } else if (pt) { // textured wall tops with a dark outline and a lit top-left lip
+      const ws = edgesNear.filter((e) => e.type === "wall" || e.type === "secret"), rects = (T, dx, dy) => { c.beginPath(); for (const e of ws) { if (e.side === "n") c.rect(e.x - T / 2 + dx, e.y - T / 2 + dy, 1 + T, T); else c.rect(e.x - T / 2 + dx, e.y - T / 2 + dy, T, 1 + T); } };
+      c.strokeStyle = "rgba(15,12,10,.9)"; c.lineWidth = 0.035; rects(WT, 0, 0); c.stroke(); c.fillStyle = paintPattern(c, "walltop"); rects(WT - 0.035, 0, 0); c.fill();
+      c.save(); rects(WT, 0, 0); c.clip(); c.fillStyle = "rgba(0,0,0,.22)"; rects(WT, 0, 0); c.fill(); c.fillStyle = paintPattern(c, "walltop"); rects(WT, -0.035, -0.04); c.fill(); c.restore();
+    } else {
+      const hpx = 1.5 * px1, hw = WALL_T + hpx * 2, hl = 1 + WALL_T + hpx * 2, ho = WALL_T / 2 + hpx;
+      c.fillStyle = pal.wallHalo; c.beginPath();
+      for (const e of edgesNear) { if (e.side === "n") c.rect(e.x - ho, e.y - ho, hl, hw); else c.rect(e.x - ho, e.y - ho, hw, hl); }
+      c.fill();
+      for (const e of edgesNear) if (e.type === "wall") drawEdge(c, e, pal);
+    }
+    for (const e of edgesNear) if (e.type !== "wall") drawEdge(c, e, pal);
+    if (pt && scene.showLight !== false) { // darkness over everything but the markers; each light cuts a hole as far as walls let it
+      const amb = level.lighting.ambient != null ? level.lighting.ambient : setting.lighting.ambient, pdark = clamp((0.8 - amb) * 1.25, 0, 0.62); // kept short of black so the DM can still read unlit rooms
+      if (pdark > 0.05) {
+        const m = document.createElement("canvas"); m.width = Math.max(1, Math.ceil(clip.w)); m.height = Math.max(1, Math.ceil(clip.h));
+        const mc = m.getContext("2d"); mc.setTransform(z, 0, 0, z, ox - clip.x, oy - clip.y);
+        mc.fillStyle = "rgba(5,7,18," + pdark + ")"; mc.fillRect(0, 0, level.width, level.height); mc.globalCompositeOperation = "destination-out";
+        for (const o of level.objects) {
+          const li = (CATALOG_BY_ID[o.typeId] || {}).light; if (!li) continue;
+          const [lx, ly] = lightCentre(o); if (!near(lx - li.radius, ly - li.radius, lx + li.radius, ly + li.radius, 0)) continue;
+          const pts = lightPolygon(level, lx, ly, li.radius); if (!pts) continue;
+          mc.save(); mc.beginPath(); mc.moveTo(pts[0], pts[1]); for (let i = 2; i < pts.length; i += 2) mc.lineTo(pts[i], pts[i + 1]); mc.closePath(); mc.clip();
+          const g = mc.createRadialGradient(lx, ly, 0, lx, ly, li.radius); g.addColorStop(0, "rgba(0,0,0,1)"); g.addColorStop(0.55, "rgba(0,0,0,.72)"); g.addColorStop(1, "rgba(0,0,0,0)");
+          mc.fillStyle = g; mc.fillRect(lx - li.radius, ly - li.radius, li.radius * 2, li.radius * 2); mc.restore();
+        }
+        device(); c.drawImage(m, Math.floor(clip.x), Math.floor(clip.y)); world();
+      }
+    }
+    for (const o of byLayer[2]) drawObject(c, o, 1);
+    void ov;
+    // 10. level frame
+    if (sk) { c.strokeStyle = pal.ink; SEED = 99; const f = (m, wd) => { c.lineWidth = Math.max(wd, px1); pathPts(c, [-m, -m, level.width + m, -m, level.width + m, level.height + m, -m, level.height + m], true, 3); c.stroke(); }; f(0.18, 0.05); f(0.3, 0.02); }
+    else { device(); c.lineWidth = Math.max(1, Math.round(dpr)); c.strokeStyle = pal.border; c.strokeRect(sx(0) - 0.5, sy(0) - 0.5, sx(level.width) - sx(0) + 1, sy(level.height) - sy(0) + 1); }
+    device();
+  }
+
+  /* ---- overlay: selection, hover, previews, handles, labels. Redrawn every frame. ---- */
+  function drawOverlay(c, W, H, scene) {
+    const { map, level, pxPerCell: z, originX: ox, originY: oy } = scene, dpr = scene.dpr || 1, ov = scene.overlay || {};
+    const setting = getSetting(map.settingId), style = styleOf(scene.styleId), pal = style.palette(setting), sk = !!style.sketch;
+    usePen(style, pal); DETAIL = z >= 18 * dpr;
+    const sig = sk ? "#0a7f96" : SIGNAL, px1 = dpr / z;
+    c.setTransform(z, 0, 0, z, ox, oy); c.globalAlpha = 1; c.globalCompositeOperation = "source-over"; c.setLineDash([]);
+    if (ov.rect) {
+      const r = ov.rect, k = r.erase ? ERASE : sig;
+      c.globalAlpha = 0.18; c.fillStyle = k; c.fillRect(r.x0, r.y0, r.x1 - r.x0 + 1, r.y1 - r.y0 + 1); c.globalAlpha = 1;
+      c.lineWidth = 2 * px1; c.strokeStyle = k; c.strokeRect(r.x0, r.y0, r.x1 - r.x0 + 1, r.y1 - r.y0 + 1);
+    }
+    if (ov.marquee) {
+      const m = ov.marquee; c.globalAlpha = 0.12; c.fillStyle = sig; c.fillRect(m.x0, m.y0, m.x1 - m.x0, m.y1 - m.y0); c.globalAlpha = 1;
+      c.lineWidth = px1; c.setLineDash([4 * px1, 3 * px1]); c.strokeStyle = sig; c.strokeRect(m.x0, m.y0, m.x1 - m.x0, m.y1 - m.y0); c.setLineDash([]);
+    }
+    if (ov.brush) { const b = ov.brush; c.lineWidth = 2 * px1; c.strokeStyle = b.erase ? ERASE : sig; c.strokeRect(b.x, b.y, b.n, b.n); }
+    if (ov.edgeGhosts) { c.globalAlpha = 0.85; for (const e of ov.edgeGhosts) drawEdge(c, e, pal); if (sk) { c.strokeStyle = pal.ink; inkWalls(c, ov.edgeGhosts, 0.11, 1); } c.globalAlpha = 1; }
+    if (ov.edges && ov.edges.length) strokeEdges(c, ov.edges, ov.erase ? ERASE : sig, ov.edgeGhosts ? Math.max(0.03, 1.5 * px1) : Math.max(0.1, 4 * px1));
+    if (ov.eraseObject) { const o = findObject(level, ov.eraseObject); if (o) { const [ew, eh] = effSize(o); c.globalAlpha = 0.3; c.fillStyle = ERASE; c.fillRect(o.x, o.y, ew, eh); c.globalAlpha = 1; } }
+    if (ov.prefab) { // a prebuilt about to be stamped
+      const q = ov.prefab, m = q.margin;
+      c.globalAlpha = 0.8; c.drawImage(q.img, q.x - m, q.y - m, q.w + m * 2, q.h + m * 2); c.globalAlpha = 1;
+      c.lineWidth = 1.5 * px1; c.setLineDash([5 * px1, 4 * px1]); c.strokeStyle = sig; c.strokeRect(q.x, q.y, q.w, q.h); c.setLineDash([]);
+    }
+    if (ov.ghost) {
+      const g = ov.ghost, [ew, eh] = effSize(g);
+      drawObject(c, g, 0.75);
+      c.lineWidth = 1.5 * px1; c.setLineDash([5 * px1, 4 * px1]); c.strokeStyle = sig; c.strokeRect(g.x, g.y, ew, eh); c.setLineDash([]);
+    }
+    if (ov.anchor) { c.lineWidth = 1.5 * px1; c.beginPath(); c.arc(ov.anchor.x + 0.5, ov.anchor.y + 0.5, 0.12, 0, TAU); c.strokeStyle = rgba(sig, 0.75); c.stroke(); }
+    const hv = ov.hoverTarget;
+    if (hv) {
+      c.strokeStyle = rgba(sig, 0.7); c.lineWidth = 1.5 * px1;
+      if (hv.kind === "object") { const o = findObject(level, hv.id); if (o) { const [ew, eh] = effSize(o); c.strokeRect(o.x, o.y, ew, eh); } } else if (hv.kind === "edge") strokeEdges(c, [hv], rgba(sig, 0.6), Math.max(0.1, 4 * px1));
+    }
+    const sel = ov.selection;
+    if (sel) {
+      c.strokeStyle = sig; c.lineWidth = 2 * px1;
+      if (sel.kind === "object") {
+        for (const id of sel.ids) { const o = findObject(level, id); if (!o) continue; const [ew, eh] = effSize(o), m = 3 * px1; c.setLineDash([6 * px1, 4 * px1]); c.strokeRect(o.x - m, o.y - m, ew + m * 2, eh + m * 2); c.setLineDash([]); }
+      } else if (sel.kind === "edge") strokeEdges(c, [sel], sig, Math.max(0.12, 5 * px1));
+      else if (sel.kind === "cell") c.strokeRect(sel.x + px1, sel.y + px1, 1 - 2 * px1, 1 - 2 * px1);
+    }
+    if (ov.linkLine) { const l = ov.linkLine; c.lineWidth = 2 * px1; c.setLineDash([3 * px1, 3 * px1]); c.strokeStyle = "#b58cff"; c.beginPath(); c.arc(l.x, l.y, 0.6, 0, TAU); c.stroke(); c.setLineDash([]); }
+
+    c.setTransform(1, 0, 0, 1, 0, 0);
+    if (ov.handles) { // resize and rotate grips for a single selected object, in device pixels
+      const hd = ov.handles, s = 4.5 * dpr;
+      c.lineWidth = 1.5 * dpr; c.strokeStyle = sig; c.beginPath(); c.moveTo(hd.stem.x, hd.stem.y); c.lineTo(hd.rotate.x, hd.rotate.y); c.stroke();
+      c.fillStyle = "#0f1518"; c.beginPath(); c.arc(hd.rotate.x, hd.rotate.y, s * 1.15, 0, TAU); c.fill(); c.stroke();
+      c.fillRect(hd.resize.x - s, hd.resize.y - s, s * 2, s * 2); c.strokeRect(hd.resize.x - s, hd.resize.y - s, s * 2, s * 2);
+    }
+    // labels: try below, above, right, left; take the first spot that covers no other label or object
+    if (z >= 16 * dpr) {
+      const fs = clamp(z * 0.26, 10 * dpr, 15 * dpr), pad = 3 * dpr, placed = [];
+      c.font = (sk ? "italic 600 " : "600 ") + fs + "px " + (sk ? "'Iowan Old Style', Palatino, Georgia, serif" : "system-ui, -apple-system, 'Segoe UI', sans-serif");
+      c.textAlign = "center"; c.textBaseline = "middle";
+      const boxes = level.objects.map((o) => { const [ew, eh] = effSize(o); return { id: o.id, x: ox + o.x * z, y: oy + o.y * z, w: ew * z, h: eh * z }; });
+      const hits = (b, list, skip) => { let n = 0; for (const q of list) if (q.id !== skip && b.x < q.x + q.w && b.x + b.w > q.x && b.y < q.y + q.h && b.y + b.h > q.y) n++; return n; };
+      const labelled = level.objects.filter((o) => o.props && o.props.label).sort((a, b) => a.y - b.y || a.x - b.x);
+      for (const o of labelled) {
+        const me = boxes.find((b) => b.id === o.id), tw = c.measureText(o.props.label).width + pad * 2, th = fs + pad * 1.4, g = 2 * dpr;
+        if (me.x + me.w < 0 || me.y + me.h < 0 || me.x > W || me.y > H) continue;
+        const cands = [{ x: me.x + me.w / 2 - tw / 2, y: me.y + me.h + g }, { x: me.x + me.w / 2 - tw / 2, y: me.y - th - g }, { x: me.x + me.w + g, y: me.y + me.h / 2 - th / 2 }, { x: me.x - tw - g, y: me.y + me.h / 2 - th / 2 }];
+        let best = null, bestScore = 1e9;
+        for (const cd of cands) { const b = { x: cd.x, y: cd.y, w: tw, h: th }, score = hits(b, placed) * 10 + hits(b, boxes, o.id); if (score < bestScore) { best = b; bestScore = score; } if (!score) break; }
+        placed.push(best);
+        if (sk) { c.lineWidth = 3 * dpr; c.lineJoin = "round"; c.strokeStyle = rgba(pal.paper, 0.85); c.strokeText(o.props.label, best.x + tw / 2, best.y + th / 2); c.fillStyle = pal.ink; }
+        else { c.fillStyle = "rgba(10,13,16,.78)"; roundPath(c, best.x, best.y, tw, th, 4 * dpr); c.fill(); c.fillStyle = "#fff8e6"; }
+        c.fillText(o.props.label, best.x + tw / 2, best.y + th / 2 + dpr * 0.5);
+      }
+    }
+  }
+
+  /** Direct, uncached draw of a whole scene (previews, export, tests). */
+  function draw(c, W, H, scene) { drawBackground(c, W, H, scene); renderLevel(c, scene, { x: 0, y: 0, w: W, h: H }); drawOverlay(c, W, H, scene); }
+
+  /** Offscreen cache of the static level. Level-sized while it fits; otherwise viewport-sized.
+      dirty: null, "all", or a cell rectangle {x0,y0,x1,y1} to repaint. */
+  function createCache() {
+    const MAX = 3072, M = 1;
+    let cv = null, cc = null, info = null;
+    const ensure = (w, h) => { if (!cv) { cv = document.createElement("canvas"); cc = cv.getContext("2d"); } if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; return true; } return false; };
+    function present(c, W, H, scene, dirty, zooming) {
+      const { level, map, pxPerCell: z } = scene;
+      drawBackground(c, W, H, scene);
+      const base = [map.id, level.id, level.width, level.height, scene.styleId, scene.showGrid, scene.showLight, map.settingId, scene.below ? scene.below.id : "-", scene.dpr].join("|");
+      const blit = (s) => {
+        const dx = scene.originX - M * z, dy = scene.originY - M * z;
+        if (s === 1) c.drawImage(cv, Math.round(dx), Math.round(dy)); else { c.imageSmoothingEnabled = true; c.drawImage(cv, dx, dy, cv.width * s, cv.height * s); }
+      };
+      if (zooming && !dirty && info && info.mode === "level" && info.base === base) { blit(z / info.z); return; }
+      const fits = (Math.max(level.width, level.height) + 2 * M) * z <= MAX;
+      if (fits) {
+        const sc2 = Object.assign({}, scene, { originX: Math.round(M * z), originY: Math.round(M * z) });
+        const fresh = !info || info.mode !== "level" || info.base !== base || info.z !== z;
+        const resized = ensure(Math.ceil((level.width + 2 * M) * z), Math.ceil((level.height + 2 * M) * z));
+        if (fresh || resized || dirty === "all") { cc.setTransform(1, 0, 0, 1, 0, 0); cc.clearRect(0, 0, cv.width, cv.height); renderLevel(cc, sc2, { x: 0, y: 0, w: cv.width, h: cv.height }); }
+        else if (dirty) {
+          const x = Math.floor(sc2.originX + (dirty.x0 - LIGHT_REACH) * z), y = Math.floor(sc2.originY + (dirty.y0 - LIGHT_REACH) * z);
+          const w = Math.ceil((dirty.x1 - dirty.x0 + 1 + LIGHT_REACH * 2) * z), h = Math.ceil((dirty.y1 - dirty.y0 + 1 + LIGHT_REACH * 2) * z);
+          cc.save(); cc.setTransform(1, 0, 0, 1, 0, 0); cc.beginPath(); cc.rect(x, y, w, h); cc.clip(); cc.clearRect(x, y, w, h);
+          renderLevel(cc, sc2, { x, y, w, h }); cc.restore();
+        }
+        info = { mode: "level", base, z };
+        const sx0 = scene.originX - sc2.originX, sy0 = scene.originY - sc2.originY;
+        c.drawImage(cv, Math.round(sx0), Math.round(sy0));
+      } else { // zoomed in past the cache budget: only a few cells are visible, render the viewport
+        const key = base + "|" + z + "|" + scene.originX + "|" + scene.originY;
+        const resized = ensure(W, H);
+        if (resized || dirty || !info || info.mode !== "view" || info.key !== key) { cc.setTransform(1, 0, 0, 1, 0, 0); cc.clearRect(0, 0, W, H); renderLevel(cc, scene, { x: 0, y: 0, w: W, h: H }); }
+        info = { mode: "view", key, base, z };
+        c.drawImage(cv, 0, 0);
+      }
+    }
+    return { present, reset() { info = null; } };
+  }
+
+  /** Render one level to a new canvas at a chosen scale (PNG export, minimap). */
+  function renderToCanvas(map, level, pxPerCell, opts) {
+    opts = opts || {};
+    const style = styleOf(opts.styleId), m = style.sketch ? 1 : 0, cv = document.createElement("canvas");
+    cv.width = Math.round((level.width + m * 2) * pxPerCell); cv.height = Math.round((level.height + m * 2) * pxPerCell);
+    const scene = { map, level, pxPerCell, originX: m * pxPerCell, originY: m * pxPerCell, dpr: opts.dpr || 1, styleId: opts.styleId || "tactical", showGrid: opts.showGrid !== false, showLight: opts.showLight !== false, overlay: {} };
+    const c = cv.getContext("2d");
+    drawBackground(c, cv.width, cv.height, scene); renderLevel(c, scene, { x: 0, y: 0, w: cv.width, h: cv.height });
+    if (opts.labels !== false) drawOverlay(c, cv.width, cv.height, scene);
+    return cv;
+  }
+
+  /** Draw one catalog entry into a small canvas for the palette (always tactical). */
+  function thumb(canvas, entry, settingId) {
+    const size = canvas.width, c = canvas.getContext("2d");
+    if (!c) return;
+    const pal = STYLES.tactical.palette(getSetting(settingId));
+    usePen(STYLES.tactical, pal); DETAIL = true;
+    c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, size, size);
+    if (entry.placement === "edge") {
+      const s = size * 0.8; c.setTransform(s, 0, 0, s, size * 0.1, size * 0.5);
+      c.fillStyle = "rgba(255,255,255,.08)"; c.fillRect(0, -0.5, 1, 1);
+      drawEdge(c, Object.assign({ x: 0, y: 0, side: "n" }, entry.edge), pal);
+      return;
+    }
+    const [w, h] = entry.footprint, s = size / (Math.max(w, h) + 0.25);
+    c.setTransform(s, 0, 0, s, (size - w * s) / 2, (size - h * s) / 2);
+    const o = { typeId: entry.typeId, x: 0, y: 0, w, h, rotation: 0 };
+    drawShadow(c, o); drawObject(c, o, 1);
+  }
+  /** Draw an object top-down into any context (the raycaster uses it for floor decals). */
+  function stamp(c, o) { usePen(STYLES.tactical, STYLES.tactical.palette(SETTINGS[0])); DETAIL = true; drawObject(c, o, 1); }
+
+  return { draw, drawBackground, renderLevel, drawOverlay, createCache, renderToCanvas, thumb, stamp, STYLES, ICONS, terrainColor, hash, mix, rgbOf };
+})();

@@ -1,0 +1,96 @@
+# Gridwalk: status and roadmap
+
+Last updated: November 30, 2026 (after the content expansion)
+
+Gridwalk is a desktop web tool for a D&D dungeon master: draw a battle map on a grid in many settings, then walk it in first person. All art is generated in code. No official D&D art, names or logos are used.
+
+## What exists
+
+| Piece | What it is | State |
+|---|---|---|
+| Gridwalk Map Editor | Phase 1. One self-contained HTML file: 2D editor, first-person raycaster, generators, prebuilt library, save and load | Feature complete for milestones M1 to M5, plus the Painted style, door and hazard interaction, and the content expansion |
+| Gridwalk Style Lab | Prototype comparing six looks for the editor | Done; Painted Realism was taken into the editor |
+| Gridwalk 3D Spike | three.js viewer for the same save files: overview, cutaway, walk, doors, stairs between levels | Spike. Knows the new floors; new object types show as plain blocks |
+| Phase 2 app (`src/`) | Vite, React, TypeScript, PixiJS for 2D, React Three Fiber for 3D | Foundation. Installs, builds, 16 tests pass. Not at feature parity with phase 1 |
+
+## Content, in numbers
+
+| | Before | Now |
+|---|---|---|
+| Floor types | 8 | 25 |
+| Objects in the catalog | 49 | 148 |
+| Settings | 7 | 33 |
+| Generator algorithms | 6 | 9 |
+| Prebuilt rooms and scenes | 0 | 48 |
+| Sample maps | 3 | 15 |
+
+## Phase 1 editor: what it does
+
+- Tools: select, floor brush, room, wall, door, object, prebuilt. Multi-select, copy and paste, resize, rotate, undo and redo
+- Library panel with two tabs: Objects (search, categories, recents, per-setting picks) and Prebuilts (48 rooms and scenes with previews)
+- 33 settings in five groups, 25 floors, 148 catalog entries, multi-level maps with linked stairs, ladders, ropes, trapdoors, hatches and portals
+- 3 render styles: Tactical, Parchment (hand-drawn ink), Painted (generated textures, soft shadows, darkness that light sources cut through)
+- First person: thin walls on cell edges, doors, windows, floor and ceiling, billboards, lighting, fog, minimap. E opens and closes doors and uses stairs. Standing on a hazard shows its name and DC
+- Generators: one per setting, seeded; same seed, setting and options always give the same map. Options: levels, size, object density, hazards
+- Save and load JSON (schema v2 with migration), PNG export, autosave
+
+## Adding content
+
+All of these are data entries; none changes the save format.
+
+| To add | Where | Also needed |
+|---|---|---|
+| A floor type | `TERRAINS` in `01-model.js` | A pattern name in `PATTERNS` and a line in `PSPEC` or `TEXNAME` (`04-render2d.js`); a line in `FLOOR_OF` (`05-raycaster.js`) |
+| An object | `CATALOG` in `01-model.js` | An icon in `ICONS` (`04-render2d.js`); a sprite in `SPRITES` (`05-raycaster.js`) unless it lies flat |
+| A prebuilt | `PREFABS` in `01b-library.js` | Nothing. The self-check validates it |
+| A wilderness setting | `add(...)` with `wild({...})` in `01-model.js` | Nothing. Pick ground, patches, water, sites, flora, scatter, hazards |
+| A built or cave setting | `add(...)` with `bsp_rooms` or `cellular_caves` | Room themes from `ROOMS`, or a dressing from `CAVE_DECOR`, in `06-generators.js` |
+
+The self-check in the editor (and `npm test` in the repo) fails if an object lacks an icon or a first-person form, if a setting names an unknown floor or object, or if a prebuilt is malformed.
+
+## Phase 2 repo: what is ported and what is not
+
+Ported and tested:
+- The whole data core (model, prebuilt library, history, generators, migration) as one generated ES module with a hand-written TypeScript contract
+- Grid collision as strict TypeScript (`src/core/nav.ts`)
+- A PixiJS 2D view with floor, erase, wall, door and window tools, pan, zoom, undo and redo
+- A React Three Fiber 3D view with overview and walk modes and working doors
+- Open and save JSON, the 15 samples, all 33 generators
+
+Not ported yet (the phase 1 file remains the tool to use at the table):
+- Object placement, selection, move, resize, rotate, copy and paste
+- The prebuilt tool (the library data is there; the stamp tool is not)
+- Level add, delete, resize; connector linking UI; stairs travel in 3D
+- The icon set, lighting, and the Parchment and Painted styles in 2D
+- Textures, sprites and hazards in 3D
+- PNG export, autosave
+
+## Suggested order of work
+
+1. **Try the content at the table.** Nothing here has been used by a person yet. Which settings and prebuilts earn their place, and which objects are missing, is the most useful thing to learn next.
+2. **Your own prebuilts.** Save a selection as a prebuilt, keep a personal library, export and import it. This needs region select in the editor first.
+3. **Port the 2D renderer to Pixi.** Move `legacy/04-render2d.js` onto Pixi: terrain textures as tiling sprites, icons as cached textures, light polygons as masks. This is the largest single piece and the one that makes phase 2 usable.
+4. **Port the editor tools.** `legacy/03-editor.js` is already DOM-light; its selection, clipboard, prebuilt and level operations can become store actions that emit the same ops.
+5. **Convert the core to TypeScript file by file**, starting with `01-model.js`. The tests hold the behaviour still while you do it. Delete `scripts/sync-core.mjs` when the last file is converted.
+6. **Bring the 3D view up to the spike, then past it:** stairs travel, cutaway of upper levels, a model per catalog type, generated textures.
+
+## Ideas held back from this pass
+
+- **Low barriers as a wall type** (fences, railings, hedges you can see over but not cross). Today these are objects. Doing it properly is a new edge type, which means schema v3 and a migration.
+- **Object variants** (colour and material choices per object). Needs a `props.variant` field: small schema change, large art cost.
+- **Biome blends** (forest into swamp on one map). The wilderness generator takes one parameter set per map today.
+
+## Open decisions for Jonathan
+
+- Is Painted the right default look, or should Tactical stay the default? (Painted was my pick from the Style Lab; nobody has confirmed it.)
+- Is first person at the table meant for the DM only, or shown to players on a second screen? This decides whether a "player view" that hides secrets and notes is needed.
+- Does the tool need tokens and fog of war (drifting toward a virtual tabletop), or does it stay a map maker that exports to one?
+- Unreal Engine remains a curiosity track, not a plan. The schema is engine-neutral, so an importer could be written later without changing saves.
+
+## Known gaps in testing
+
+- Nothing has been tried by a person with a real mouse and GPU. All testing so far is scripted headless Chrome with software rendering.
+- The new icons, sprites and prebuilts were checked by eye on contact sheets, not one by one in play.
+- The new generators were run 738 times across every setting, three sizes and every level count for crashes, determinism, a single player start and objects on floor. Whether each map plays well was not judged.
+- Firefox and Safari are untested.
+- Save, export and mouse capture inside the Claude artifact frame are untested; a downloaded copy of the HTML file is the safer way to use the editor.

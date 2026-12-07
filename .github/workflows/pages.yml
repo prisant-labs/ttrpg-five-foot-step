@@ -1,0 +1,52 @@
+# Publishes the phase 2 app at the site root, the phase 1 editor at /editor/
+# and the prototypes under /prototypes/. Started by hand from the Actions tab.
+# First turn on Pages: Settings, Pages, Source: GitHub Actions.
+# Not yet run on GitHub: see docs/TRANSITION.md.
+name: Publish site
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: npm run build-legacy
+      - name: Assemble the site
+        run: |
+          mkdir -p _site/editor _site/prototypes
+          cp -r dist/. _site/
+          cp dist-legacy/gridwalk.html _site/editor/index.html
+          cp -r prototypes/style-lab _site/prototypes/style-lab
+          mkdir -p _site/prototypes/spike3d
+          cp prototypes/spike3d/index.html _site/prototypes/spike3d/
+          cp -r prototypes/spike3d/maps _site/prototypes/spike3d/maps
+      - uses: actions/configure-pages@v6
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: _site
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5

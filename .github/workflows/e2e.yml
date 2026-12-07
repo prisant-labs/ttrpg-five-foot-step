@@ -1,0 +1,25 @@
+# Browser tests for both apps. Started by hand from the Actions tab.
+# Not yet run on GitHub: see docs/TRANSITION.md.
+name: Browser tests
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  e2e:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - name: Phase 1 editor
+        run: npm run e2e
+      - name: Phase 2 app
+        run: npm run e2e:app

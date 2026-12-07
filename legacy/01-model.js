@@ -1,0 +1,904 @@
+/* ======================================================================
+   SECTION: MODEL
+   Renderer-independent data. Nothing in this section touches the DOM or a
+   canvas, so it ports straight to TypeScript in phase 2.
+     - schema constants, terrain table, setting theme packs, object catalog
+     - pure helpers (cells, edges, objects, distance)
+     - canonical() / serialize() / migrate()
+   ====================================================================== */
+
+const SCHEMA_VERSION = 2; // v2 adds map.seed (generator seed or null) and level.lighting.openSky (true, false, or null = setting default)
+const GRID_FEET = 5;
+const DEFAULT_SIZE = 30;
+const MAX_SIZE = 200;
+const VOID_BRUSH = "__void__"; // editor-only brush id, never written to a save
+
+/* ---- Terrain table (cell.terrainId points here) ---------------------- */
+const TERRAINS = [
+  { terrainId: "stone",       name: "Stone",       passable: true, difficult: false, color: "#8f949d", pattern: "flag", blend: 0 },
+  { terrainId: "cobblestone", name: "Cobblestone", passable: true, difficult: false, color: "#a69f92", pattern: "cobble", blend: 0 },
+  { terrainId: "dirt",        name: "Dirt",        passable: true, difficult: false, color: "#977650", pattern: "speck", blend: 2 },
+  { terrainId: "grass",       name: "Grass",       passable: true, difficult: false, color: "#74a25a", pattern: "tuft", blend: 4 },
+  { terrainId: "wood_planks", name: "Wood planks", passable: true, difficult: false, color: "#bd9159", pattern: "plank", blend: 0 },
+  { terrainId: "water",       name: "Water",       passable: true, difficult: true,  color: "#5d9ad0", pattern: "wave", blend: 5 },
+  { terrainId: "mud",         name: "Mud",         passable: true, difficult: true,  color: "#725a45", pattern: "blob", blend: 3 },
+  { terrainId: "rubble",      name: "Rubble",      passable: true, difficult: true,  color: "#807b73", pattern: "rubble", blend: 1 },
+  { terrainId: "sand",        name: "Sand",        passable: true, difficult: false, color: "#d9c58f", pattern: "speck", blend: 3 },
+  { terrainId: "snow",        name: "Snow",        passable: true, difficult: false, color: "#e4ebf2", pattern: "speck", blend: 6 },
+  { terrainId: "ice",         name: "Ice",         passable: true, difficult: true,  color: "#b5d9ea", pattern: "crack", blend: 1 },
+  { terrainId: "marble",      name: "Marble",      passable: true, difficult: false, color: "#d6d2ca", pattern: "vein", blend: 0 },
+  { terrainId: "tile",        name: "Tile",        passable: true, difficult: false, color: "#b7a288", pattern: "check", blend: 0 },
+  { terrainId: "carpet",      name: "Carpet",      passable: true, difficult: false, color: "#96383d", pattern: "weave", blend: 0 },
+  { terrainId: "brick",       name: "Brick",       passable: true, difficult: false, color: "#a06450", pattern: "brick", blend: 0 },
+  { terrainId: "gravel",      name: "Gravel",      passable: true, difficult: false, color: "#a39d92", pattern: "gravel", blend: 2 },
+  { terrainId: "moss",        name: "Moss",        passable: true, difficult: false, color: "#6c8c4e", pattern: "tuft", blend: 4 },
+  { terrainId: "swamp",       name: "Swamp",       passable: true, difficult: true,  color: "#5b7150", pattern: "reed", blend: 5 },
+  { terrainId: "shallows",    name: "Shallows",    passable: true, difficult: false, color: "#8cc2da", pattern: "wave", blend: 5 },
+  { terrainId: "basalt",      name: "Basalt",      passable: true, difficult: false, color: "#4d4a50", pattern: "crack", blend: 1 },
+  { terrainId: "ash",         name: "Ash",         passable: true, difficult: false, color: "#8b8682", pattern: "speck", blend: 2 },
+  { terrainId: "farmland",    name: "Farmland",    passable: true, difficult: false, color: "#86603c", pattern: "furrow", blend: 3 },
+  { terrainId: "cave",        name: "Cave floor",  passable: true, difficult: false, color: "#7b746c", pattern: "gravel", blend: 1 },
+  { terrainId: "leaves",      name: "Leaf litter", passable: true, difficult: false, color: "#a5743a", pattern: "leaf", blend: 4 },
+  { terrainId: "straw",       name: "Straw",       passable: true, difficult: false, color: "#d1b558", pattern: "straw", blend: 2 },
+];
+/* blend: soft terrains with a higher rank bleed over their neighbours in the 2D view; 0 = hard edge. */
+const TERRAIN_BY_ID = Object.fromEntries(TERRAINS.map((t) => [t.terrainId, t]));
+
+/* ---- Setting theme packs ---------------------------------------------
+   A setting is one data entry. Adding a setting means adding an entry
+   here; no other code changes. M1 uses: name, blurb, defaultTerrain,
+   firstLevelName, floorPalette, wallPalette, canvas, objectPalette.
+   lighting / textures3d / generator are read by M3 to M5.              */
+const SETTINGS = [
+  {
+    settingId: "dungeon", name: "Dungeon", blurb: "Stone halls, cells and crypts.",
+    defaultTerrain: "stone", firstLevelName: "Level 1",
+    floorPalette: ["stone", "cobblestone", "dirt", "rubble", "water", "mud"],
+    wallPalette: { wall: "#1b1c22", door: "#9a6a35" },
+    canvas: { outside: "#0d0e12", empty: "#181a20", grid: "rgba(8,10,16,.34)" },
+    parchment: { paper: "#e6dbc1", ink: "#33291f" },
+    objectPalette: ["torch", "brazier", "chest", "barrel", "pit", "spike_trap", "stairs_down", "player_start"],
+    lighting: { ambient: 0.35, fogColor: "#07080b", fogDensity: 0.14 },
+    textures3d: {
+      wall: { gen: "stone_block", colors: ["#6d7078", "#3d3f46"] },
+      floor: { gen: "flagstone", colors: ["#5c5f66", "#3a3c42"] },
+      ceiling: { gen: "rough", colors: ["#3a3b40", "#25262a"] },
+    },
+    generator: { algo: "bsp_rooms", params: { minRoom: 4, maxRoom: 9, corridor: 1 } },
+  },
+  {
+    settingId: "ship", name: "Ship", blurb: "Main deck, below deck and hold.",
+    defaultTerrain: "wood_planks", firstLevelName: "Main deck",
+    floorPalette: ["wood_planks", "water"],
+    wallPalette: { wall: "#3a2413", door: "#7d5226" },
+    canvas: { outside: "#0c1a24", empty: "#16303f", grid: "rgba(20,12,4,.32)" },
+    parchment: { paper: "#dfe0cf", ink: "#27313a" },
+    objectPalette: ["mast", "wheel", "cannon", "rigging", "gangplank", "hatch", "barrel", "crate", "lantern", "player_start"],
+    lighting: { ambient: 0.7, fogColor: "#8fb2c9", fogDensity: 0.05 },
+    textures3d: {
+      wall: { gen: "planks_v", colors: ["#7a5530", "#4b3119"] },
+      floor: { gen: "planks_h", colors: ["#8a6238", "#5a3c1e"] },
+      ceiling: { gen: "beams", colors: ["#5b3d20", "#33210f"] },
+    },
+    generator: { algo: "hull_template", params: { decks: ["Main deck", "Below deck", "Hold"], length: 26, beam: 9 } },
+  },
+  {
+    settingId: "town", name: "Common town", blurb: "Homes, taverns, lanes and yards.",
+    defaultTerrain: "dirt", firstLevelName: "Street level",
+    floorPalette: ["dirt", "cobblestone", "grass", "wood_planks", "stone", "mud", "water"],
+    wallPalette: { wall: "#33271d", door: "#8c5d2c" },
+    canvas: { outside: "#11150f", empty: "#1c2319", grid: "rgba(14,12,6,.3)" },
+    parchment: { paper: "#e9dcbc", ink: "#3a2c1c" },
+    objectPalette: ["table", "chair", "bed", "barrel", "counter", "tree", "campfire", "lantern", "player_start"],
+    lighting: { ambient: 0.8, fogColor: "#b8c4c9", fogDensity: 0.04 },
+    textures3d: {
+      wall: { gen: "timber_frame", colors: ["#c9b99a", "#5a4126"] },
+      floor: { gen: "packed_dirt", colors: ["#7c6142", "#5d4830"] },
+      ceiling: { gen: "sky", colors: ["#8db4d8", "#cfe0ee"] },
+    },
+    generator: { algo: "roads_and_lots", params: { roadWidth: 2, lotMin: 5, lotMax: 9, density: 0.6 } },
+  },
+  {
+    settingId: "village", name: "Merchant village", blurb: "Market square, stalls and shops.",
+    defaultTerrain: "cobblestone", firstLevelName: "Market level",
+    floorPalette: ["cobblestone", "dirt", "grass", "wood_planks", "stone", "mud", "water"],
+    wallPalette: { wall: "#3a2a1c", door: "#96622c" },
+    canvas: { outside: "#14130f", empty: "#22201a", grid: "rgba(14,12,6,.3)" },
+    parchment: { paper: "#ecdfc0", ink: "#3d2b18" },
+    objectPalette: ["market_stall", "counter", "crate", "barrel", "table", "bench", "anvil", "lantern", "player_start"],
+    lighting: { ambient: 0.85, fogColor: "#c9c2b0", fogDensity: 0.03 },
+    textures3d: {
+      wall: { gen: "timber_frame", colors: ["#d6c59f", "#6a4a28"] },
+      floor: { gen: "cobble", colors: ["#8d867a", "#5f5a51"] },
+      ceiling: { gen: "sky", colors: ["#9cc0df", "#dbe7f1"] },
+    },
+    generator: { algo: "roads_and_lots", params: { roadWidth: 3, lotMin: 4, lotMax: 7, density: 0.75, square: true } },
+  },
+  {
+    settingId: "city", name: "City", blurb: "Districts, walls and street grids.",
+    defaultTerrain: "cobblestone", firstLevelName: "Street level",
+    floorPalette: ["cobblestone", "stone", "wood_planks", "dirt", "grass", "water", "rubble"],
+    wallPalette: { wall: "#24252b", door: "#7f552a" },
+    canvas: { outside: "#0f1014", empty: "#1b1c22", grid: "rgba(8,10,16,.32)" },
+    parchment: { paper: "#e2d8c2", ink: "#2f2a26" },
+    objectPalette: ["market_stall", "counter", "bookshelf", "throne", "altar", "brazier", "lantern", "stairs_up", "player_start"],
+    lighting: { ambient: 0.75, fogColor: "#a9aeb8", fogDensity: 0.05 },
+    textures3d: {
+      wall: { gen: "brick", colors: ["#8a5a48", "#4d3a34"] },
+      floor: { gen: "cobble", colors: ["#7f7b74", "#55524d"] },
+      ceiling: { gen: "sky", colors: ["#87a6c4", "#c7d3df"] },
+    },
+    generator: { algo: "districts_grid", params: { blockMin: 6, blockMax: 10, avenue: 3, street: 2 } },
+  },
+  {
+    settingId: "dwarven", name: "Dwarven landscape", blurb: "Carved halls, mines, forges, chasms.",
+    defaultTerrain: "stone", firstLevelName: "Great hall",
+    floorPalette: ["stone", "rubble", "dirt", "cobblestone", "water", "mud"],
+    wallPalette: { wall: "#26201c", door: "#6d7178" },
+    canvas: { outside: "#0c0b0b", empty: "#171513", grid: "rgba(10,8,6,.36)" },
+    parchment: { paper: "#ddd0b6", ink: "#2e241c" },
+    objectPalette: ["forge", "anvil", "brazier", "lava", "cliff_edge", "rocks", "throne", "ladder", "player_start"],
+    lighting: { ambient: 0.3, fogColor: "#0b0806", fogDensity: 0.12 },
+    textures3d: {
+      wall: { gen: "carved_stone", colors: ["#6b6259", "#3b342e"] },
+      floor: { gen: "flagstone", colors: ["#5d564e", "#3a352f"] },
+      ceiling: { gen: "rough", colors: ["#2f2a26", "#1c1917"] },
+    },
+    generator: { algo: "cellular_caves", params: { fill: 0.45, steps: 4, halls: 3 } },
+  },
+  {
+    settingId: "elven", name: "Elven landscape", blurb: "Glades, tree platforms, rivers, ruins.",
+    defaultTerrain: "grass", firstLevelName: "Forest floor",
+    floorPalette: ["grass", "dirt", "water", "wood_planks", "stone", "mud", "rubble"],
+    wallPalette: { wall: "#33402c", door: "#a98a55" },
+    canvas: { outside: "#0b1610", empty: "#15251b", grid: "rgba(6,16,8,.3)" },
+    parchment: { paper: "#e3e2c4", ink: "#2a3324" },
+    objectPalette: ["tree", "rocks", "cliff_edge", "altar", "lantern", "campfire", "ladder", "portal", "player_start"],
+    lighting: { ambient: 0.7, fogColor: "#b7d3bd", fogDensity: 0.06 },
+    textures3d: {
+      wall: { gen: "overgrown_stone", colors: ["#7c8a72", "#3f5a3a"] },
+      floor: { gen: "forest_floor", colors: ["#5f8a4a", "#3f6634"] },
+      ceiling: { gen: "canopy", colors: ["#3f7a45", "#9fd08c"] },
+    },
+    generator: { algo: "noise_clearings", params: { scale: 7, threshold: 0.48, paths: 3 } },
+  },
+];
+/* ---- More settings ------------------------------------------------------
+   Each one starts from an existing pack (its "kin") and overrides what differs,
+   so a new landscape is mostly a data entry. `group` sorts the New map dialog. */
+const SETTING_GROUPS = ["Underground", "Buildings", "Settlements", "Wilderness", "Sea and shore"];
+{
+  const GROUP0 = { dungeon: "Underground", ship: "Sea and shore", town: "Settlements", village: "Settlements", city: "Settlements", dwarven: "Underground", elven: "Wilderness" };
+  for (const s of SETTINGS) { s.group = GROUP0[s.settingId]; s.kin = []; }
+  const base = (id) => JSON.parse(JSON.stringify(SETTINGS.find((s) => s.settingId === id)));
+  const add = (id, name, blurb, group, from, o) => { const b = base(from); SETTINGS.push(Object.assign(b, { settingId: id, name, blurb, group, kin: [from].concat(o.kin || []) }, o, { kin: [from].concat(o.kin || []) })); };
+  const sky = (a, b) => ({ gen: "sky", colors: [a, b] });
+  const wild = (p) => ({ algo: "wilds", params: p });
+
+  // Underground
+  add("cavern", "Natural caverns", "Winding caves, pools, stalagmites.", "Underground", "dwarven", {
+    defaultTerrain: "cave", firstLevelName: "Upper caves", floorPalette: ["cave", "gravel", "rubble", "water", "shallows", "moss", "mud"],
+    wallPalette: { wall: "#221f1c", door: "#7a5a34" }, objectPalette: ["stalagmite", "boulder", "rocks", "mushrooms", "crystal", "bones", "campfire", "rope", "player_start"],
+    lighting: { ambient: 0.28, fogColor: "#060607", fogDensity: 0.13 },
+    textures3d: { wall: { gen: "cave_rock", colors: ["#6a625a", "#39332e"] }, floor: { gen: "rough", colors: ["#5d564e", "#3a352f"] }, ceiling: { gen: "rough", colors: ["#2f2a26", "#1c1917"] } },
+    generator: { algo: "cellular_caves", params: { fill: 0.44, steps: 4, halls: 0, floors: ["cave", "gravel", "rubble"], chasm: true, decor: "cavern", names: ["Upper caves", "Deep caves", "The underlake"] } } });
+  add("icecave", "Ice caverns", "Frozen tunnels, slick floors, blue light.", "Underground", "dwarven", {
+    defaultTerrain: "snow", firstLevelName: "Ice caves", floorPalette: ["snow", "ice", "cave", "gravel", "water", "shallows"],
+    wallPalette: { wall: "#2c4656", door: "#6d7178" }, canvas: { outside: "#0a1218", empty: "#13212b", grid: "rgba(10,30,45,.3)" }, parchment: { paper: "#e3e9ea", ink: "#26323a" },
+    objectPalette: ["ice_block", "stalagmite", "crystal", "thin_ice", "bones", "campfire", "rope", "player_start"],
+    lighting: { ambient: 0.5, fogColor: "#b9d3e2", fogDensity: 0.07 },
+    textures3d: { wall: { gen: "ice_wall", colors: ["#b9dcec", "#6d9cb8"] }, floor: { gen: "rough", colors: ["#d5e6ef", "#9dbccd"] }, ceiling: { gen: "rough", colors: ["#9cc0d4", "#5f8ba6"] } },
+    generator: { algo: "cellular_caves", params: { fill: 0.43, steps: 4, halls: 0, floors: ["snow", "ice", "cave"], chasm: true, decor: "icecave", names: ["Ice caves", "The glacier's heart", "Frozen deep"] } } });
+  add("grotto", "Fungal grotto", "Glowing mushrooms, moss and still pools.", "Underground", "dwarven", {
+    defaultTerrain: "moss", firstLevelName: "Grotto", floorPalette: ["moss", "cave", "mud", "water", "shallows", "gravel"],
+    wallPalette: { wall: "#1d2a22", door: "#7a5a34" }, canvas: { outside: "#08100c", empty: "#122019", grid: "rgba(6,20,12,.32)" }, parchment: { paper: "#dfe3c8", ink: "#27332a" },
+    objectPalette: ["mushrooms", "crystal", "stalagmite", "reeds", "lily_pads", "web", "bones", "rope", "player_start"],
+    lighting: { ambient: 0.32, fogColor: "#0c1a14", fogDensity: 0.11 },
+    textures3d: { wall: { gen: "overgrown_stone", colors: ["#5f6f5c", "#2f4a34"] }, floor: { gen: "rough", colors: ["#4e6a44", "#2f4a30"] }, ceiling: { gen: "rough", colors: ["#26342a", "#141d17"] } },
+    generator: { algo: "cellular_caves", params: { fill: 0.42, steps: 4, halls: 0, floors: ["moss", "cave", "mud"], chasm: false, decor: "grotto", names: ["Grotto", "Spore caves", "The mycelium"] } } });
+  add("mine", "Mine", "Tunnels, rail tracks, ore and props.", "Underground", "dwarven", {
+    defaultTerrain: "cave", firstLevelName: "Upper workings", floorPalette: ["cave", "gravel", "rubble", "dirt", "wood_planks", "water"],
+    objectPalette: ["rail_track", "mine_cart", "ore_pile", "lantern", "crate", "barrel", "ladder", "falling_rocks", "player_start"],
+    textures3d: { wall: { gen: "cave_rock", colors: ["#70614f", "#3d3329"] }, floor: { gen: "packed_dirt", colors: ["#6a5a48", "#44392d"] }, ceiling: { gen: "beams", colors: ["#4a3a26", "#241a10"] } },
+    generator: { algo: "cellular_caves", params: { fill: 0.47, steps: 4, halls: 1, floors: ["cave", "rubble", "gravel"], chasm: true, decor: "mine", names: ["Upper workings", "Lower galleries", "The flooded level"] } } });
+  add("sewer", "Sewers", "Brick tunnels, channels and cisterns.", "Underground", "dungeon", {
+    defaultTerrain: "brick", firstLevelName: "Sewer level", floorPalette: ["brick", "cobblestone", "stone", "water", "shallows", "mud", "rubble"],
+    wallPalette: { wall: "#1f1a18", door: "#6d7178" }, objectPalette: ["cobweb", "bones", "nest", "barrel", "crate", "lantern", "ladder", "poison_gas", "player_start"],
+    lighting: { ambient: 0.3, fogColor: "#0a0c08", fogDensity: 0.15 },
+    textures3d: { wall: { gen: "brick", colors: ["#6f5446", "#3a2c26"] }, floor: { gen: "cobble", colors: ["#6b635a", "#3f3a35"] }, ceiling: { gen: "brick", colors: ["#54413a", "#2a201c"] } },
+    generator: { algo: "bsp_rooms", params: { minRoom: 4, maxRoom: 7, corridor: 1, floor: "brick", hall: "shallows", themes: ["cistern", "junction", "den", "store", "nest", "empty"], names: ["Sewer level", "Undercity", "The deep drains"] } } });
+  add("crypt", "Crypt and catacombs", "Tombs, ossuaries and restless dead.", "Underground", "dungeon", {
+    defaultTerrain: "stone", firstLevelName: "Crypt", floorPalette: ["stone", "marble", "cobblestone", "dirt", "rubble", "water"],
+    objectPalette: ["sarcophagus", "coffin", "urn", "bones", "cobweb", "candles", "statue", "glyph", "player_start"],
+    lighting: { ambient: 0.26, fogColor: "#06070a", fogDensity: 0.16 },
+    generator: { algo: "bsp_rooms", params: { minRoom: 4, maxRoom: 8, corridor: 1, themes: ["tombs", "ossuary", "crypt", "shrine", "embalming", "tombs", "empty"], names: ["Crypt", "Catacombs", "The sealed vault"] } } });
+
+  // Buildings
+  add("castle", "Castle keep", "Great hall, barracks, armory, towers.", "Buildings", "dungeon", {
+    kin: ["city"], defaultTerrain: "stone", firstLevelName: "Ground floor", floorPalette: ["stone", "carpet", "wood_planks", "marble", "cobblestone", "straw", "tile"],
+    wallPalette: { wall: "#26272d", door: "#8a5c2c" }, objectPalette: ["throne", "banner", "weapon_rack", "armor_stand", "round_table", "bunk_bed", "fireplace", "pillar", "player_start"],
+    lighting: { ambient: 0.5, fogColor: "#15161a", fogDensity: 0.08 },
+    textures3d: { wall: { gen: "stone_block", colors: ["#8a8c92", "#55575e"] }, floor: { gen: "flagstone", colors: ["#6c6f76", "#44464c"] }, ceiling: { gen: "beams", colors: ["#5b4630", "#2c2116"] } },
+    generator: { algo: "bsp_rooms", params: { minRoom: 5, maxRoom: 10, corridor: 1, hall: "stone", themes: ["barracks", "armory", "kitchen", "bedchamber", "chapel", "library", "store", "guard"], endTheme: "great_hall", safe: true, plainDoors: true, names: ["Ground floor", "Upper floor", "Battlements"] } } });
+  add("temple", "Temple", "Nave, shrines, cloister and cells.", "Buildings", "dungeon", {
+    kin: ["city"], defaultTerrain: "marble", firstLevelName: "Sanctuary", floorPalette: ["marble", "tile", "carpet", "stone", "grass", "water", "wood_planks"],
+    wallPalette: { wall: "#35312c", door: "#9a6f34" }, canvas: { outside: "#12110f", empty: "#1f1d1a", grid: "rgba(20,16,10,.3)" },
+    objectPalette: ["altar", "pillar", "statue", "basin", "candles", "bench", "lectern", "fountain", "player_start"],
+    lighting: { ambient: 0.6, fogColor: "#2a251d", fogDensity: 0.06 },
+    textures3d: { wall: { gen: "marble_wall", colors: ["#cfc9bd", "#8e877a"] }, floor: { gen: "flagstone", colors: ["#b9b3a7", "#7f796d"] }, ceiling: { gen: "carved_stone", colors: ["#a59f92", "#6a6458"] } },
+    generator: { algo: "bsp_rooms", params: { minRoom: 5, maxRoom: 10, corridor: 1, floor: "marble", hall: "tile", themes: ["shrine", "library", "cloister", "cell", "cell", "reliquary", "chapel"], endTheme: "nave", safe: true, plainDoors: true, names: ["Sanctuary", "Undercroft", "Reliquary vault"] } } });
+  add("tavern", "Tavern and inn", "Taproom, kitchen, rooms to let.", "Buildings", "town", {
+    defaultTerrain: "wood_planks", firstLevelName: "Ground floor", floorPalette: ["wood_planks", "stone", "carpet", "straw", "tile", "dirt", "cobblestone"],
+    objectPalette: ["counter", "keg_rack", "round_table", "stool", "fireplace", "bed", "candles", "barrel", "player_start"],
+    lighting: { ambient: 0.6, fogColor: "#1c140c", fogDensity: 0.07 },
+    textures3d: { wall: { gen: "timber_frame", colors: ["#c9b99a", "#5a4126"] }, floor: { gen: "planks_h", colors: ["#8a6238", "#5a3c1e"] }, ceiling: { gen: "beams", colors: ["#5b3d20", "#33210f"] } },
+    generator: { algo: "bsp_rooms", params: { minRoom: 4, maxRoom: 8, corridor: 1, floor: "wood_planks", hall: "wood_planks", themes: ["kitchen", "bedchamber", "bedchamber", "store", "parlor", "bedchamber"], startTheme: "taproom", endTheme: "parlor", safe: true, plainDoors: true, names: ["Ground floor", "Cellar", "Smugglers' tunnel"] } } });
+  add("tower", "Wizard's tower", "Round floors stacked on a spiral stair.", "Buildings", "dungeon", {
+    kin: ["elven"], defaultTerrain: "tile", firstLevelName: "Ground floor", floorPalette: ["tile", "wood_planks", "marble", "carpet", "stone", "grass", "dirt"],
+    wallPalette: { wall: "#2a2632", door: "#7d5a8c" }, canvas: { outside: "#0e0c14", empty: "#1a1724", grid: "rgba(14,10,24,.32)" }, parchment: { paper: "#e4dccb", ink: "#2d2638" },
+    objectPalette: ["spiral_stairs", "bookshelf", "alchemy_table", "ritual_circle", "crystal", "lectern", "candles", "portal", "player_start"],
+    lighting: { ambient: 0.55, fogColor: "#1a1626", fogDensity: 0.06 },
+    textures3d: { wall: { gen: "stone_block", colors: ["#857f95", "#4a4458"] }, floor: { gen: "flagstone", colors: ["#7b6f63", "#4d443c"] }, ceiling: { gen: "beams", colors: ["#4a3a4a", "#261c28"] }, sky: ["#6f7fc0", "#c9c2e6"] },
+    generator: { algo: "tower", params: { radius: 7 } } });
+  add("arena", "Arena", "Sand pit, gates, stands and undercroft.", "Buildings", "city", {
+    defaultTerrain: "sand", firstLevelName: "Arena floor", floorPalette: ["sand", "stone", "dirt", "cobblestone", "straw", "wood_planks", "brick"],
+    objectPalette: ["pillar", "weapon_rack", "cage", "banner", "brazier", "bloodstain", "spike_trap", "training_dummy", "player_start"],
+    textures3d: { wall: { gen: "sandstone", colors: ["#c9ab78", "#8a6f48"] }, floor: { gen: "packed_dirt", colors: ["#c9b27e", "#9a8458"] }, ceiling: sky("#86aed8", "#d8e6f2") },
+    generator: { algo: "arena", params: {} } });
+
+  // Wilderness
+  const forestTex = { wall: { gen: "thicket", colors: ["#33502c", "#4a3320"] }, floor: { gen: "forest_floor", colors: ["#5f8a4a", "#3f6634"] }, ceiling: { gen: "canopy", colors: ["#3f7a45", "#9fd08c"] } };
+  add("forest", "Deep forest", "Old trees, clearings, trails and a stream.", "Wilderness", "elven", {
+    defaultTerrain: "grass", firstLevelName: "Forest floor", floorPalette: ["grass", "leaves", "moss", "dirt", "mud", "water", "shallows"],
+    objectPalette: ["tree", "pine_tree", "bush", "stump", "log", "mushrooms", "campfire", "tent", "player_start"], textures3d: forestTex,
+    generator: wild({ base: "grass", patches: [["leaves", 5, 0.56], ["moss", 4, 0.68], ["dirt", 6, 0.74]], rim: 2.5, water: "stream", trail: "dirt",
+      sites: ["campsite", "stone_circle", "ruined_house", "cave_mouth", "mushroom_ring", "pond"], nSites: 4,
+      flora: [["tree", 0.5], ["pine_tree", 0.18], ["bush", 0.12]], scatter: [["stump", 5], ["log", 4], ["rocks", 5], ["mushrooms", 5], ["flowers", 8]],
+      hazards: [["bear_trap", 2], ["brambles", 3], ["web", 1]], spawns: ["Wolves", "Bandits", "Owlbear", "Giant spiders", "Dire boar"], notes: ["Claw marks", "Old snare", "Hollow tree", "Hunter's blind"] }) });
+  add("jungle", "Jungle", "Dense growth, a wide river, lost stones.", "Wilderness", "elven", {
+    defaultTerrain: "grass", firstLevelName: "Jungle floor", floorPalette: ["grass", "moss", "mud", "leaves", "water", "shallows", "stone"],
+    canvas: { outside: "#07140c", empty: "#102016", grid: "rgba(4,18,8,.3)" }, lighting: { ambient: 0.6, fogColor: "#9fc9a4", fogDensity: 0.08 },
+    objectPalette: ["palm_tree", "tree", "bush", "reeds", "totem", "boulder", "quicksand", "rope", "player_start"], textures3d: forestTex,
+    generator: wild({ base: "grass", patches: [["moss", 4, 0.5], ["mud", 5, 0.66], ["leaves", 5, 0.72]], rim: 3, water: "river", riverWidth: 2, trail: "dirt",
+      sites: ["ruin_temple", "stone_circle", "campsite", "pond", "cave_mouth"], nSites: 4,
+      flora: [["palm_tree", 0.4], ["tree", 0.35], ["bush", 0.3]], scatter: [["totem", 2], ["boulder", 2], ["flowers", 10], ["log", 3], ["reeds", 8, "shore"]],
+      hazards: [["quicksand", 2], ["brambles", 4], ["web", 2]], spawns: ["Panther", "Giant snake", "Hunters", "Great apes", "Carnivorous plant"], notes: ["Carved idol", "Vine bridge", "Strange drums"] }) });
+  add("swamp", "Swamp", "Black pools, boardwalks and dead trees.", "Wilderness", "elven", {
+    defaultTerrain: "mud", firstLevelName: "Marsh", floorPalette: ["grass", "mud", "swamp", "moss", "water", "shallows", "wood_planks"],
+    wallPalette: { wall: "#2b3324", door: "#7a6a45" }, canvas: { outside: "#0b100b", empty: "#161d15", grid: "rgba(8,14,6,.32)" }, parchment: { paper: "#dcdcc0", ink: "#2c3226" },
+    objectPalette: ["dead_tree", "reeds", "lily_pads", "log", "mushrooms", "quicksand", "poison_gas", "rowboat", "player_start"],
+    lighting: { ambient: 0.5, fogColor: "#7d8f72", fogDensity: 0.11 },
+    textures3d: { wall: { gen: "thicket", colors: ["#3a4a30", "#3a2e22"] }, floor: { gen: "packed_dirt", colors: ["#5a5a40", "#3a3a2a"] }, ceiling: sky("#8a9a86", "#c2ccb8") },
+    generator: wild({ base: "grass", patches: [["mud", 4, 0.48], ["swamp", 5, 0.6], ["moss", 4, 0.72]], rim: 2, water: "pools", nPools: 7, trail: "wood_planks",
+      sites: ["cottage", "stone_circle", "campsite", "dock", "mushroom_ring"], nSites: 3,
+      flora: [["dead_tree", 0.22], ["tree", 0.12], ["bush", 0.15]], scatter: [["reeds", 16, "shore"], ["lily_pads", 10, "water"], ["log", 5], ["stump", 4], ["mushrooms", 6], ["bones", 3]],
+      hazards: [["quicksand", 3], ["poison_gas", 2], ["web", 1]], spawns: ["Lizardfolk", "Giant toads", "Will-o'-wisp", "Marsh hag", "Crocodile"], notes: ["Sunken cart", "Bubbling mud", "Hanging charms"] }) });
+  add("desert", "Desert", "Dunes, mesas, an oasis and buried ruins.", "Wilderness", "elven", {
+    defaultTerrain: "sand", firstLevelName: "Desert", floorPalette: ["sand", "gravel", "dirt", "stone", "rubble", "shallows", "water"],
+    wallPalette: { wall: "#5a4326", door: "#9a7440" }, canvas: { outside: "#1a140c", empty: "#2a2014", grid: "rgba(40,26,8,.26)" }, parchment: { paper: "#efe2bd", ink: "#4a361c" },
+    objectPalette: ["cactus", "palm_tree", "boulder", "bones", "obelisk", "tent", "quicksand", "well", "player_start"],
+    lighting: { ambient: 0.95, fogColor: "#e6d3a4", fogDensity: 0.04 },
+    textures3d: { wall: { gen: "sandstone", colors: ["#cfa970", "#8f6c40"] }, floor: { gen: "packed_dirt", colors: ["#d6c08a", "#a8905c"] }, ceiling: sky("#7fb2e0", "#eadfc0") },
+    generator: wild({ base: "sand", patches: [["gravel", 6, 0.66], ["dirt", 5, 0.76]], voids: 0.14, rim: 2, water: null, trail: "gravel",
+      sites: ["oasis", "ruin_temple", "campsite", "stone_circle", "well_square"], nSites: 4,
+      flora: [["cactus", 0.05], ["rocks", 0.04]], scatter: [["boulder", 3], ["bones", 5], ["dead_tree", 3], ["obelisk", 2]],
+      hazards: [["quicksand", 3], ["pit", 1]], spawns: ["Gnolls", "Giant scorpion", "Mummy", "Nomads", "Dust mephits"], notes: ["Half-buried statue", "Mirage", "Dry well", "Caravan tracks"] }) });
+  add("tundra", "Frozen tundra", "Snowfields, a frozen lake, bitter wind.", "Wilderness", "elven", {
+    defaultTerrain: "snow", firstLevelName: "Tundra", floorPalette: ["snow", "ice", "gravel", "cave", "water", "shallows", "dirt"],
+    wallPalette: { wall: "#34505f", door: "#8a6a45" }, canvas: { outside: "#0c141a", empty: "#182630", grid: "rgba(20,40,60,.22)" }, parchment: { paper: "#e8ecea", ink: "#2a343c" },
+    objectPalette: ["pine_tree", "ice_block", "boulder", "thin_ice", "tent", "campfire", "bones", "log", "player_start"],
+    lighting: { ambient: 0.9, fogColor: "#dfe9f0", fogDensity: 0.07 },
+    textures3d: { wall: { gen: "ice_wall", colors: ["#cfe4ee", "#86aec4"] }, floor: { gen: "rough", colors: ["#e4ecf2", "#b9c9d4"] }, ceiling: sky("#a9c4da", "#eef3f6") },
+    generator: wild({ base: "snow", patches: [["ice", 5, 0.68], ["gravel", 5, 0.76]], voids: 0.08, rim: 2, water: "pools", nPools: 2, poolTerrain: ["ice", "snow"], poolSize: 4, trail: "gravel",
+      sites: ["campsite", "cave_mouth", "stone_circle", "cottage", "frozen_pond"], nSites: 4,
+      flora: [["pine_tree", 0.25], ["dead_tree", 0.04], ["rocks", 0.04]], scatter: [["ice_block", 6], ["boulder", 3], ["log", 2], ["bones", 3]],
+      hazards: [["thin_ice", 4, "ice"], ["chasm", 2], ["bear_trap", 1]], spawns: ["Winter wolves", "Yeti", "Ice trolls", "Frost giant scouts", "Mammoth"], notes: ["Frozen traveller", "Wind-carved arch", "Snow cairn"] }) });
+  add("mountain", "Mountain pass", "Cliffs, a torrent, a narrow trail.", "Wilderness", "elven", {
+    defaultTerrain: "gravel", firstLevelName: "The pass", floorPalette: ["gravel", "stone", "snow", "grass", "dirt", "water", "shallows"],
+    wallPalette: { wall: "#3b3a38", door: "#8a6a45" }, canvas: { outside: "#0f1012", empty: "#1c1d20", grid: "rgba(10,10,14,.3)" }, parchment: { paper: "#e2ddcf", ink: "#33302b" },
+    objectPalette: ["boulder", "pine_tree", "rocks", "cliff_edge", "falling_rocks", "chasm", "campfire", "rope", "player_start"],
+    lighting: { ambient: 0.8, fogColor: "#c5ccd4", fogDensity: 0.06 },
+    textures3d: { wall: { gen: "cliff", colors: ["#8a8782", "#55524d"] }, floor: { gen: "rough", colors: ["#8d877e", "#5f5a53"] }, ceiling: sky("#8fb0d0", "#dfe7ee") },
+    generator: wild({ base: "gravel", patches: [["stone", 5, 0.6], ["snow", 5, 0.7], ["grass", 6, 0.74]], voids: 0.3, rim: 2.5, water: "river", riverWidth: 1, trail: "dirt", road: "dirt", roadWidth: 2,
+      sites: ["cave_mouth", "campsite", "watchtower", "stone_circle", "mine_entrance"], nSites: 3,
+      flora: [["pine_tree", 0.12], ["rocks", 0.07], ["bush", 0.04]], scatter: [["boulder", 6], ["dead_tree", 3], ["nest", 1]],
+      hazards: [["falling_rocks", 4], ["chasm", 2]], spawns: ["Griffon", "Orc raiders", "Stone giant", "Harpies", "Wyvern"], notes: ["Rockslide", "Toll marker", "Eagle's nest"] }) });
+  add("volcanic", "Volcanic waste", "Black rock, ash, vents and lava.", "Wilderness", "dwarven", {
+    kin: ["elven"], defaultTerrain: "basalt", firstLevelName: "The caldera", floorPalette: ["basalt", "ash", "rubble", "cave", "gravel", "stone"],
+    wallPalette: { wall: "#1a1516", door: "#6d7178" }, canvas: { outside: "#100909", empty: "#1c1112", grid: "rgba(0,0,0,.3)" }, parchment: { paper: "#e0d4c2", ink: "#3a2420" },
+    objectPalette: ["lava", "fire", "geyser", "boulder", "rocks", "stalagmite", "bones", "crystal", "player_start"],
+    lighting: { ambient: 0.5, fogColor: "#3a1a12", fogDensity: 0.09 },
+    textures3d: { wall: { gen: "cliff", colors: ["#4a4046", "#221c1f"] }, floor: { gen: "rough", colors: ["#4d4a50", "#2c2a2e"] }, ceiling: sky("#6a3a2a", "#d08a50") },
+    generator: wild({ base: "basalt", patches: [["ash", 5, 0.54], ["rubble", 4, 0.72]], voids: 0.18, rim: 2.5, water: "lava", nPools: 5, trail: "ash",
+      sites: ["lava_vent", "ruin_temple", "stone_circle", "cave_mouth", "campsite"], nSites: 3,
+      flora: [["dead_tree", 0.03], ["rocks", 0.07], ["stalagmite", 0.03]], scatter: [["boulder", 5], ["bones", 4], ["crystal", 3]],
+      hazards: [["fire", 4], ["geyser", 3], ["falling_rocks", 2], ["chasm", 2]], spawns: ["Fire elemental", "Salamanders", "Magma mephits", "Azer smiths", "Hell hounds"], notes: ["Obsidian shards", "Sulphur vent", "Melted armor"] }) });
+  add("farmland", "Farmland", "Fields, a barn, hedgerows and a lane.", "Wilderness", "town", {
+    kin: ["elven"], defaultTerrain: "grass", firstLevelName: "The farm", floorPalette: ["grass", "farmland", "dirt", "straw", "wood_planks", "mud", "water"],
+    objectPalette: ["hay_bale", "scarecrow", "fence", "cart", "trough", "sacks", "hedge", "well", "player_start"],
+    textures3d: { wall: { gen: "timber_frame", colors: ["#c9b99a", "#5a4126"] }, floor: { gen: "forest_floor", colors: ["#6f9a52", "#4a7038"] }, ceiling: sky("#8db4d8", "#cfe0ee") },
+    generator: wild({ base: "grass", patches: [["dirt", 6, 0.74]], rim: 0, water: "stream", road: "dirt", roadWidth: 2, trail: "dirt",
+      sites: ["farm_field", "barn", "cottage", "farm_field", "stable", "garden", "pond"], nSites: 6,
+      flora: [["tree", 0.06], ["bush", 0.05]], scatter: [["hay_bale", 6], ["fence", 6], ["cart", 1], ["trough", 1], ["flowers", 8], ["sacks", 2], ["signpost", 1, "road"]],
+      hazards: [], spawns: ["Farmhands", "Wolves", "Goblin raiders", "Ankheg", "Scarecrow that moves"], notes: ["Trampled crops", "Missing livestock", "Fresh burrow"] }) });
+  add("graveyard", "Graveyard", "Headstones, a chapel, mist and dead trees.", "Wilderness", "town", {
+    kin: ["elven", "dungeon"], defaultTerrain: "grass", firstLevelName: "Graveyard", floorPalette: ["grass", "gravel", "dirt", "leaves", "stone", "marble", "mud"],
+    wallPalette: { wall: "#26282a", door: "#6d7178" }, canvas: { outside: "#0b0d0d", empty: "#151919", grid: "rgba(6,10,10,.34)" }, parchment: { paper: "#dcdccc", ink: "#2a2c2a" },
+    objectPalette: ["gravestone", "statue", "dead_tree", "coffin", "sarcophagus", "candles", "fence", "bones", "player_start"],
+    lighting: { ambient: 0.42, fogColor: "#59635f", fogDensity: 0.13 },
+    textures3d: { wall: { gen: "stone_block", colors: ["#7c7f80", "#484b4c"] }, floor: { gen: "forest_floor", colors: ["#4f6a48", "#34482f"] }, ceiling: sky("#3a4654", "#8c98a0") },
+    generator: wild({ base: "grass", patches: [["dirt", 5, 0.66], ["leaves", 5, 0.75]], rim: 1.5, water: null, trail: "gravel",
+      sites: ["graveyard_plot", "chapel", "mausoleum", "graveyard_plot", "ruined_house", "stone_circle"], nSites: 5,
+      flora: [["dead_tree", 0.1], ["tree", 0.05], ["bush", 0.05]], scatter: [["gravestone", 20], ["statue", 3], ["bones", 4], ["candles", 4], ["obelisk", 2], ["fence", 6], ["flowers", 5]],
+      hazards: [["pit", 3], ["brambles", 2]], spawns: ["Zombies", "Ghouls", "Grave robbers", "Ghost", "Skeletons"], notes: ["Fresh grave", "Open coffin", "Weeping statue"] }) });
+  add("road", "King's road", "A forest road made for an ambush.", "Wilderness", "elven", {
+    defaultTerrain: "grass", firstLevelName: "The road", floorPalette: ["grass", "dirt", "cobblestone", "leaves", "mud", "gravel", "water"],
+    objectPalette: ["tree", "bush", "log", "cart", "signpost", "stump", "campfire", "bear_trap", "player_start"], textures3d: forestTex,
+    generator: wild({ base: "grass", patches: [["leaves", 5, 0.6], ["dirt", 6, 0.74]], rim: 2, water: null, road: "dirt", roadWidth: 3, ambush: true, trail: "dirt",
+      sites: ["campsite", "ruined_house", "well_square", "watchtower"], nSites: 2,
+      flora: [["tree", 0.38], ["bush", 0.16], ["pine_tree", 0.08]], scatter: [["log", 4], ["stump", 4], ["rocks", 5], ["signpost", 2, "road"]],
+      hazards: [["bear_trap", 2], ["pit", 1]], spawns: ["Bandits", "Highwaymen", "Goblins", "Road patrol", "Bandit captain"], notes: ["Wheel ruts", "Cut ropes", "Milestone"] }) });
+  add("river", "River crossing", "A wide river, one bridge and a ford.", "Wilderness", "elven", {
+    defaultTerrain: "grass", firstLevelName: "The crossing", floorPalette: ["grass", "dirt", "water", "shallows", "sand", "wood_planks", "gravel"],
+    objectPalette: ["bridge", "reeds", "lily_pads", "rowboat", "rocks", "tree", "fishing_net", "deep_water", "player_start"], textures3d: forestTex,
+    generator: wild({ base: "grass", patches: [["dirt", 6, 0.72], ["sand", 5, 0.78]], rim: 1.5, water: "river", riverWidth: 4, road: "dirt", roadWidth: 2, trail: "dirt",
+      sites: ["campsite", "watchtower", "cottage", "dock"], nSites: 3,
+      flora: [["tree", 0.25], ["bush", 0.15]], scatter: [["rocks", 6], ["reeds", 12, "shore"], ["lily_pads", 6, "water"], ["log", 3], ["rowboat", 1, "shore"], ["deep_water", 3, "water"]],
+      hazards: [["bear_trap", 1]], spawns: ["Troll under the bridge", "Toll collectors", "Lizardfolk", "River spirit", "Giant frogs"], notes: ["Frayed rope", "Flood mark", "Ferry bell"] }) });
+  add("ruins", "Ancient ruins", "Broken temples swallowed by green.", "Wilderness", "elven", {
+    kin: ["dungeon"], defaultTerrain: "grass", firstLevelName: "The ruins", floorPalette: ["grass", "stone", "rubble", "moss", "marble", "dirt", "water"],
+    objectPalette: ["pillar", "statue", "obelisk", "boulder", "altar", "tree", "collapsing_floor", "glyph", "player_start"],
+    textures3d: { wall: { gen: "overgrown_stone", colors: ["#7c8a72", "#3f5a3a"] }, floor: { gen: "forest_floor", colors: ["#5f8a4a", "#3f6634"] }, ceiling: sky("#8db4d8", "#d5e4ee") },
+    generator: wild({ base: "grass", patches: [["stone", 4, 0.56], ["rubble", 4, 0.68], ["moss", 4, 0.74]], rim: 2, water: null, trail: "stone",
+      sites: ["ruin_temple", "ruined_house", "stone_circle", "fountain_plaza", "ruin_temple", "well_square"], nSites: 5,
+      flora: [["tree", 0.15], ["bush", 0.15], ["dead_tree", 0.03]], scatter: [["pillar", 10], ["statue", 4], ["boulder", 3], ["obelisk", 3], ["flowers", 6]],
+      hazards: [["collapsing_floor", 3], ["pit", 2], ["glyph", 2], ["web", 2]], spawns: ["Cultists", "Gargoyles", "Giant spiders", "Wraith", "Rival delvers"], notes: ["Worn inscription", "Toppled idol", "Hidden stair"] }) });
+  add("warcamp", "War camp", "Tents, palisade, drill yard and command.", "Wilderness", "town", {
+    defaultTerrain: "dirt", firstLevelName: "The camp", floorPalette: ["dirt", "grass", "mud", "straw", "wood_planks", "gravel", "stone"],
+    objectPalette: ["tent", "palisade", "weapon_rack", "banner", "campfire", "training_dummy", "archery_target", "cart", "player_start"],
+    textures3d: { wall: { gen: "planks_v", colors: ["#7a5c38", "#46311a"] }, floor: { gen: "packed_dirt", colors: ["#7c6142", "#5d4830"] }, ceiling: sky("#8db4d8", "#cfe0ee") },
+    generator: wild({ base: "dirt", patches: [["grass", 6, 0.5], ["mud", 4, 0.72]], rim: 0, water: null, trail: "dirt", stockade: true,
+      sites: ["war_tent", "campsite", "stable", "drill_yard", "campsite", "watchtower", "smithy"], nSites: 6,
+      flora: [], scatter: [["tent", 5], ["weapon_rack", 4], ["barrel", 4], ["crate", 4], ["campfire", 2], ["banner", 6], ["cart", 2], ["hitching_post", 2], ["sacks", 3]],
+      hazards: [], spawns: ["Sentries", "Soldiers at rest", "The captain", "War dogs", "Quartermaster"], notes: ["Battle plans", "Supply wagons", "Prisoner pen"] }) });
+
+  // Sea and shore
+  add("coast", "Coast", "Beach, surf, a pier and fishing huts.", "Sea and shore", "elven", {
+    kin: ["ship"], defaultTerrain: "sand", firstLevelName: "The shore", floorPalette: ["sand", "grass", "shallows", "water", "wood_planks", "gravel", "dirt"],
+    wallPalette: { wall: "#3a3328", door: "#8a6a45" }, canvas: { outside: "#0c1a24", empty: "#16303f", grid: "rgba(20,12,4,.26)" }, parchment: { paper: "#e9e3c8", ink: "#2f3a40" },
+    objectPalette: ["rowboat", "fishing_net", "anchor", "palm_tree", "rocks", "crate", "barrel", "reeds", "player_start"],
+    lighting: { ambient: 0.9, fogColor: "#bcd6e4", fogDensity: 0.04 },
+    textures3d: { wall: { gen: "cliff", colors: ["#a39a84", "#6a6252"] }, floor: { gen: "packed_dirt", colors: ["#d6c08a", "#a8905c"] }, ceiling: sky("#7fb6e0", "#dceaf2") },
+    generator: wild({ base: "grass", patches: [["sand", 6, 0.68]], rim: 0, water: "shore", trail: "dirt",
+      sites: ["dock", "campsite", "cottage", "cave_mouth", "market_row"], nSites: 4,
+      flora: [["palm_tree", 0.1], ["tree", 0.14], ["bush", 0.1]], scatter: [["rowboat", 2, "sand"], ["fishing_net", 3, "sand"], ["rocks", 8, "shore"], ["crate", 2], ["barrel", 2], ["anchor", 1, "sand"], ["log", 4, "sand"], ["boulder", 2]],
+      hazards: [["quicksand", 1, "sand"], ["deep_water", 2, "water"]], spawns: ["Smugglers", "Giant crabs", "Sea raiders", "Pirates", "Merfolk envoy"], notes: ["Wreckage", "Tide pool", "Signal fire"] }) });
+  add("island", "Lonely island", "Sand, palms, a wreck and buried gold.", "Sea and shore", "elven", {
+    kin: ["ship"], defaultTerrain: "sand", firstLevelName: "The island", floorPalette: ["sand", "grass", "shallows", "water", "wood_planks", "gravel", "dirt"],
+    wallPalette: { wall: "#3a3328", door: "#8a6a45" }, canvas: { outside: "#0c1a24", empty: "#16303f", grid: "rgba(20,12,4,.26)" }, parchment: { paper: "#e9e3c8", ink: "#2f3a40" },
+    objectPalette: ["palm_tree", "rowboat", "treasure_pile", "boulder", "bones", "campfire", "crate", "anchor", "player_start"],
+    lighting: { ambient: 0.95, fogColor: "#bcd6e4", fogDensity: 0.03 },
+    textures3d: { wall: { gen: "cliff", colors: ["#a39a84", "#6a6252"] }, floor: { gen: "packed_dirt", colors: ["#d6c08a", "#a8905c"] }, ceiling: sky("#7fb6e0", "#dceaf2") },
+    generator: wild({ base: "grass", patches: [["sand", 5, 0.62]], rim: 0, water: "island", trail: "sand",
+      sites: ["campsite", "ruin_temple", "stone_circle", "dock", "cave_mouth"], nSites: 3,
+      flora: [["palm_tree", 0.3], ["bush", 0.14]], scatter: [["boulder", 3], ["rocks", 6, "shore"], ["bones", 2], ["rowboat", 1, "sand"], ["crate", 2, "sand"], ["log", 3, "sand"], ["treasure_pile", 1], ["anchor", 1, "sand"]],
+      hazards: [["quicksand", 1, "sand"], ["deep_water", 2, "water"]], spawns: ["Castaways", "Giant crabs", "Pirates", "Harpies", "Something in the surf"], notes: ["X marks the spot", "Message in a bottle", "Ship's figurehead"] }) });
+}
+const SETTING_BY_ID = Object.fromEntries(SETTINGS.map((s) => [s.settingId, s]));
+const getSetting = (id) => SETTING_BY_ID[id] || SETTINGS[0];
+
+/* ---- Object catalog ---------------------------------------------------
+   CatalogEntry: { typeId, category, name, footprint:[w,h], blocksMovement,
+     blocksSight, icon2d, sprite3d:{kind,gen,height}, settings[],
+     placement?:"edge", edge?:{type,variant,state}, connector?:true }
+   icon2d is a key into Render2D icons. sprite3d is consumed by M3.
+   settings: ["*"] means every setting.                                   */
+const ALL = ["*"];
+const INDOOR = ["dungeon", "town", "village", "city", "dwarven", "elven"];
+const SETTLED = ["town", "village", "city"];
+const bb = (height) => ({ kind: "billboard", height });
+const flat = () => ({ kind: "floor", height: 0 });
+function entry(typeId, category, name, w, h, blocksMovement, blocksSight, sprite, settings, extra) {
+  return Object.assign({
+    typeId, category, name, footprint: [w, h], blocksMovement, blocksSight,
+    icon2d: typeId, sprite3d: Object.assign({ gen: typeId }, sprite), settings: settings || ALL,
+  }, extra || {});
+}
+const door = (typeId, name, type, variant, state) =>
+  entry(typeId, "door", name, 1, 1, state !== "open", type !== "window", { kind: "edge", height: 1 }, ALL,
+    { placement: "edge", edge: { type, variant, state } });
+
+const CATALOG = [
+  // Doors: stamps that write an edge, they are never stored as objects.
+  door("door_wood", "Wood door", "door", "wood", "closed"),
+  door("door_iron", "Iron door", "door", "iron", "closed"),
+  door("door_double", "Double door", "door", "double", "closed"),
+  door("door_portcullis", "Portcullis", "door", "portcullis", "closed"),
+  door("door_secret", "Secret door", "secret", null, null),
+  door("door_locked", "Locked door", "door", "wood", "locked"),
+  // Hazards
+  entry("pit", "hazard", "Pit", 1, 1, false, false, flat()),
+  entry("spike_trap", "hazard", "Spike trap", 1, 1, false, false, flat()),
+  entry("pressure_plate", "hazard", "Pressure plate", 1, 1, false, false, flat()),
+  entry("lava", "hazard", "Lava", 1, 1, false, false, flat(), ALL, { light: { radius: 2, color: "#ff5a1e" } }),
+  entry("poison_gas", "hazard", "Poison gas", 1, 1, false, false, bb(0.9)),
+  entry("collapsing_floor", "hazard", "Collapsing floor", 1, 1, false, false, flat()),
+  entry("deep_water", "hazard", "Deep water", 1, 1, false, false, flat()),
+  // Furniture
+  entry("table", "furniture", "Table", 2, 1, true, false, bb(0.4)),
+  entry("chair", "furniture", "Chair", 1, 1, false, false, bb(0.45)),
+  entry("bench", "furniture", "Bench", 2, 1, false, false, bb(0.3)),
+  entry("bed", "furniture", "Bed", 1, 2, true, false, bb(0.35)),
+  entry("chest", "furniture", "Chest", 1, 1, true, false, bb(0.35)),
+  entry("barrel", "furniture", "Barrel", 1, 1, true, false, bb(0.5)),
+  entry("crate", "furniture", "Crate", 1, 1, true, false, bb(0.5)),
+  entry("bookshelf", "furniture", "Bookshelf", 2, 1, true, true, bb(0.95), INDOOR),
+  entry("altar", "furniture", "Altar", 2, 1, true, false, bb(0.5), ["dungeon", "town", "city", "dwarven", "elven"]),
+  entry("throne", "furniture", "Throne", 1, 1, true, false, bb(0.85), ["dungeon", "city", "dwarven", "elven"]),
+  entry("counter", "furniture", "Counter", 3, 1, true, false, bb(0.45), SETTLED),
+  entry("market_stall", "furniture", "Market stall", 2, 2, true, true, bb(0.9), SETTLED),
+  entry("anvil", "furniture", "Anvil", 1, 1, true, false, bb(0.4), ["town", "village", "city", "dwarven"]),
+  entry("forge", "furniture", "Forge", 2, 2, true, false, bb(0.7), ["town", "village", "city", "dwarven"], { light: { radius: 3, color: "#ff8a3a" } }),
+  // Terrain features (objects; cell terrain is the TERRAINS table)
+  entry("tree", "terrain", "Tree", 1, 1, true, true, bb(1.0), ["town", "village", "city", "elven"]),
+  entry("rocks", "terrain", "Rocks", 1, 1, true, false, bb(0.45), ["dungeon", "town", "village", "dwarven", "elven"]),
+  entry("cliff_edge", "terrain", "Cliff edge", 2, 1, true, false, flat(), ["town", "dwarven", "elven"]),
+  // Light
+  entry("torch", "light", "Torch", 1, 1, false, false, bb(0.7), ALL, { light: { radius: 4, color: "#ffb45a" } }),
+  entry("brazier", "light", "Brazier", 1, 1, true, false, bb(0.55), ALL, { light: { radius: 4, color: "#ffb45a" } }),
+  entry("campfire", "light", "Campfire", 1, 1, false, false, bb(0.4), ["dungeon", "town", "village", "dwarven", "elven"], { light: { radius: 4, color: "#ffa64d" } }),
+  entry("lantern", "light", "Lantern", 1, 1, false, false, bb(0.6), ALL, { light: { radius: 6, color: "#ffd98a" } }),
+  // Ship
+  entry("mast", "ship", "Mast", 1, 1, true, true, bb(1.0), ["ship"]),
+  entry("wheel", "ship", "Ship's wheel", 1, 1, true, false, bb(0.6), ["ship"]),
+  entry("cannon", "ship", "Cannon", 1, 2, true, false, bb(0.4), ["ship"]),
+  entry("rigging", "ship", "Rigging", 2, 2, false, false, bb(1.0), ["ship"]),
+  entry("gangplank", "ship", "Gangplank", 1, 3, false, false, flat(), ["ship"]),
+  entry("hatch", "ship", "Hatch", 1, 1, false, false, flat(), ["ship"], { connector: true }),
+  // Connectors (linking between levels is wired up in M2)
+  entry("stairs_up", "connector", "Stairs up", 1, 2, false, false, bb(0.5), ALL, { connector: true }),
+  entry("stairs_down", "connector", "Stairs down", 1, 2, false, false, flat(), ALL, { connector: true }),
+  entry("ladder", "connector", "Ladder", 1, 1, false, false, bb(1.0), ALL, { connector: true }),
+  entry("trapdoor", "connector", "Trapdoor", 1, 1, false, false, flat(), ALL, { connector: true }),
+  entry("portal", "connector", "Portal", 1, 1, false, false, bb(0.95), ALL, { connector: true, light: { radius: 2, color: "#a070ff" } }),
+  // ---- Expansion: more furniture
+  entry("round_table", "furniture", "Round table", 2, 2, true, false, bb(0.4), INDOOR),
+  entry("stool", "furniture", "Stool", 1, 1, false, false, bb(0.28)),
+  entry("desk", "furniture", "Desk", 2, 1, true, false, bb(0.45), INDOOR),
+  entry("wardrobe", "furniture", "Wardrobe", 2, 1, true, true, bb(0.95), INDOOR),
+  entry("cupboard", "furniture", "Cupboard", 1, 1, true, false, bb(0.85), INDOOR),
+  entry("fireplace", "furniture", "Fireplace", 2, 1, true, false, bb(0.85), INDOOR, { light: { radius: 4, color: "#ff9a4a" } }),
+  entry("cauldron", "furniture", "Cauldron", 1, 1, true, false, bb(0.45)),
+  entry("keg_rack", "furniture", "Keg rack", 2, 1, true, false, bb(0.6), INDOOR),
+  entry("weapon_rack", "furniture", "Weapon rack", 2, 1, true, false, bb(0.7)),
+  entry("armor_stand", "furniture", "Armor stand", 1, 1, true, false, bb(0.85)),
+  entry("workbench", "furniture", "Workbench", 2, 1, true, false, bb(0.45)),
+  entry("bunk_bed", "furniture", "Bunk bed", 1, 2, true, false, bb(0.8), INDOOR),
+  entry("bedroll", "furniture", "Bedroll", 1, 2, false, false, flat()),
+  entry("sacks", "furniture", "Sacks", 1, 1, true, false, bb(0.4)),
+  entry("urn", "furniture", "Urn", 1, 1, true, false, bb(0.5)),
+  entry("coffin", "furniture", "Coffin", 1, 2, true, false, bb(0.3), ["dungeon", "town", "city"]),
+  entry("sarcophagus", "furniture", "Sarcophagus", 1, 2, true, false, bb(0.45), ["dungeon", "city", "dwarven", "elven"]),
+  entry("lectern", "furniture", "Lectern", 1, 1, true, false, bb(0.6), INDOOR),
+  entry("alchemy_table", "furniture", "Alchemy table", 2, 1, true, false, bb(0.6), INDOOR),
+  entry("cage", "furniture", "Cage", 1, 1, true, false, bb(0.85)),
+  entry("pedestal", "furniture", "Pedestal", 1, 1, true, false, bb(0.5)),
+  entry("lever", "furniture", "Lever", 1, 1, false, false, bb(0.45)),
+  entry("shackles", "furniture", "Shackles", 1, 1, false, false, flat(), ["dungeon", "city", "dwarven", "ship"]),
+  entry("treasure_pile", "furniture", "Treasure pile", 1, 1, false, false, bb(0.3)),
+  // Decor: flat things underfoot and on walls
+  entry("rug", "decor", "Rug", 2, 3, false, false, flat(), INDOOR),
+  entry("round_rug", "decor", "Round rug", 2, 2, false, false, flat(), INDOOR),
+  entry("banner", "decor", "Banner", 1, 1, false, false, bb(1.0)),
+  entry("ritual_circle", "decor", "Ritual circle", 2, 2, false, false, flat()),
+  entry("bloodstain", "decor", "Bloodstain", 1, 1, false, false, flat()),
+  entry("bones", "decor", "Bones", 1, 1, false, false, flat()),
+  entry("cobweb", "decor", "Cobweb", 1, 1, false, false, flat()),
+  entry("flowers", "decor", "Flowers", 1, 1, false, false, flat()),
+  entry("lily_pads", "decor", "Lily pads", 1, 1, false, false, flat()),
+  entry("rail_track", "decor", "Rail track", 1, 2, false, false, flat(), ["dwarven", "dungeon", "town"]),
+  entry("tracks", "decor", "Footprints", 1, 2, false, false, flat()),
+  // Structures
+  entry("well", "structure", "Well", 1, 1, true, false, bb(0.5)),
+  entry("fountain", "structure", "Fountain", 2, 2, true, false, bb(0.6)),
+  entry("statue", "structure", "Statue", 1, 1, true, false, bb(1.0)),
+  entry("pillar", "structure", "Pillar", 1, 1, true, true, bb(1.0)),
+  entry("obelisk", "structure", "Standing stone", 1, 1, true, false, bb(1.0)),
+  entry("gravestone", "structure", "Gravestone", 1, 1, true, false, bb(0.45)),
+  entry("fence", "structure", "Fence", 2, 1, true, false, bb(0.4)),
+  entry("hedge", "structure", "Hedge", 2, 1, true, false, bb(0.55)),
+  entry("palisade", "structure", "Palisade", 2, 1, true, true, bb(1.0)),
+  entry("bridge", "structure", "Plank bridge", 1, 3, false, false, flat()),
+  entry("signpost", "structure", "Signpost", 1, 1, false, false, bb(0.75)),
+  entry("tent", "structure", "Tent", 2, 2, true, true, bb(0.8)),
+  entry("cart", "structure", "Cart", 2, 3, true, false, bb(0.55)),
+  entry("hay_bale", "structure", "Hay bale", 1, 1, true, false, bb(0.45)),
+  entry("trough", "structure", "Trough", 2, 1, true, false, bb(0.3)),
+  entry("scarecrow", "structure", "Scarecrow", 1, 1, true, false, bb(0.9)),
+  entry("hitching_post", "structure", "Hitching post", 2, 1, true, false, bb(0.4)),
+  entry("archery_target", "structure", "Archery target", 1, 1, true, false, bb(0.7)),
+  entry("training_dummy", "structure", "Training dummy", 1, 1, true, false, bb(0.8)),
+  entry("ballista", "structure", "Ballista", 2, 2, true, false, bb(0.55)),
+  entry("mine_cart", "structure", "Mine cart", 1, 1, true, false, bb(0.45), ["dwarven", "dungeon", "town"]),
+  entry("ore_pile", "structure", "Ore pile", 1, 1, true, false, bb(0.35), ["dwarven", "dungeon", "town"]),
+  entry("totem", "structure", "Totem", 1, 1, true, false, bb(1.0)),
+  entry("shrine", "structure", "Wayside shrine", 1, 1, true, false, bb(0.7), ALL, { light: { radius: 2, color: "#ffd98a" } }),
+  entry("basin", "structure", "Basin", 1, 1, true, false, bb(0.45)),
+  // More nature
+  entry("pine_tree", "terrain", "Pine tree", 1, 1, true, true, bb(1.0)),
+  entry("dead_tree", "terrain", "Dead tree", 1, 1, true, false, bb(1.0)),
+  entry("palm_tree", "terrain", "Palm tree", 1, 1, true, false, bb(1.0)),
+  entry("bush", "terrain", "Bush", 1, 1, false, false, bb(0.4)),
+  entry("stump", "terrain", "Stump", 1, 1, true, false, bb(0.25)),
+  entry("log", "terrain", "Fallen log", 2, 1, true, false, bb(0.25)),
+  entry("boulder", "terrain", "Boulder", 2, 2, true, true, bb(0.9)),
+  entry("stalagmite", "terrain", "Stalagmite", 1, 1, true, false, bb(0.8)),
+  entry("crystal", "terrain", "Crystal", 1, 1, true, false, bb(0.7), ALL, { light: { radius: 3, color: "#7fd6ff" } }),
+  entry("mushrooms", "terrain", "Giant mushrooms", 1, 1, false, false, bb(0.5), ALL, { light: { radius: 2, color: "#8fe8b0" } }),
+  entry("reeds", "terrain", "Reeds", 1, 1, false, false, bb(0.5)),
+  entry("cactus", "terrain", "Cactus", 1, 1, true, false, bb(0.75)),
+  entry("ice_block", "terrain", "Ice block", 1, 1, true, false, bb(0.8)),
+  entry("nest", "terrain", "Nest", 1, 1, false, false, bb(0.2)),
+  // More hazards
+  entry("chasm", "hazard", "Chasm", 1, 2, false, false, flat()),
+  entry("web", "hazard", "Spider web", 1, 1, false, false, flat()),
+  entry("bear_trap", "hazard", "Bear trap", 1, 1, false, false, flat()),
+  entry("fire", "hazard", "Fire", 1, 1, false, false, bb(0.6), ALL, { light: { radius: 3, color: "#ff8a3a" } }),
+  entry("arrow_trap", "hazard", "Arrow trap", 1, 1, false, false, flat()),
+  entry("acid_pool", "hazard", "Acid pool", 1, 1, false, false, flat()),
+  entry("quicksand", "hazard", "Quicksand", 1, 1, false, false, flat()),
+  entry("thin_ice", "hazard", "Thin ice", 1, 1, false, false, flat()),
+  entry("glyph", "hazard", "Warding glyph", 1, 1, false, false, flat(), ALL, { light: { radius: 1.5, color: "#ff5fd0" } }),
+  entry("geyser", "hazard", "Geyser", 1, 1, false, false, bb(0.7)),
+  entry("falling_rocks", "hazard", "Falling rocks", 1, 1, false, false, flat()),
+  entry("brambles", "hazard", "Brambles", 1, 1, false, false, flat()),
+  // More light
+  entry("candles", "light", "Candles", 1, 1, false, false, bb(0.55), ALL, { light: { radius: 3, color: "#ffd98a" } }),
+  entry("street_lamp", "light", "Lamp post", 1, 1, true, false, bb(1.0), ALL, { light: { radius: 6, color: "#ffd98a" } }),
+  entry("bonfire", "light", "Bonfire", 2, 2, true, false, bb(0.7), ALL, { light: { radius: 7, color: "#ff9a3a" } }),
+  entry("chandelier", "light", "Chandelier", 2, 2, false, false, { kind: "none", height: 0 }, INDOOR, { light: { radius: 6, color: "#ffd98a" } }),
+  // More for ships and shores
+  entry("rowboat", "ship", "Rowboat", 1, 3, true, false, bb(0.3), ALL),
+  entry("anchor", "ship", "Anchor", 1, 1, true, false, bb(0.6), ALL),
+  entry("capstan", "ship", "Capstan", 1, 1, true, false, bb(0.5), ["ship"]),
+  entry("fishing_net", "ship", "Fishing net", 2, 2, false, false, flat(), ALL),
+  // More connectors
+  entry("spiral_stairs", "connector", "Spiral stairs", 1, 1, false, false, bb(1.0), ALL, { connector: true }),
+  entry("rope", "connector", "Climbing rope", 1, 1, false, false, bb(1.0), ALL, { connector: true }),
+  // Markers
+  entry("npc", "marker", "NPC", 1, 1, false, false, bb(0.3)),
+  entry("boss", "marker", "Boss", 1, 1, false, false, bb(0.3)),
+  entry("objective", "marker", "Objective", 1, 1, false, false, bb(0.3)),
+  entry("note_pin", "marker", "Note pin", 1, 1, false, false, bb(0.3)),
+  entry("monster_spawn", "marker", "Monster spawn", 1, 1, false, false, bb(0.3)),
+  entry("treasure", "marker", "Treasure", 1, 1, false, false, bb(0.3)),
+  entry("player_start", "marker", "Player start", 1, 1, false, false, { kind: "none", height: 0 }),
+];
+const CATALOG_BY_ID = Object.fromEntries(CATALOG.map((e) => [e.typeId, e]));
+const CATEGORIES = [
+  { id: "door", name: "Doors" }, { id: "hazard", name: "Hazards" }, { id: "furniture", name: "Furniture" },
+  { id: "decor", name: "Decor" }, { id: "structure", name: "Structures" },
+  { id: "terrain", name: "Nature" }, { id: "light", name: "Light" }, { id: "ship", name: "Ships and shore" },
+  { id: "connector", name: "Connectors" }, { id: "marker", name: "Markers" },
+];
+/** What a connector usually pairs with on the other level. */
+const COUNTERPART = { stairs_up: "stairs_down", stairs_down: "stairs_up", ladder: "ladder", trapdoor: "ladder", hatch: "ladder", portal: "portal", spiral_stairs: "spiral_stairs", rope: "rope" };
+const isConnector = (o) => !!(o && CATALOG_BY_ID[o.typeId] && CATALOG_BY_ID[o.typeId].connector);
+const DOOR_VARIANTS = ["wood", "iron", "double", "portcullis"];
+const DOOR_STATES = ["closed", "open", "locked"];
+const EDGE_TYPES = ["wall", "door", "window", "secret"];
+
+/** Catalog entries offered for a setting: entry.settings match, or listed in the setting's objectPalette. */
+function catalogFor(settingId, showAll) {
+  const s = getSetting(settingId);
+  const ids = [s.settingId].concat(s.kin || []);
+  return CATALOG.filter((e) => showAll || e.settings.includes("*") || ids.some((id) => e.settings.includes(id)) || s.objectPalette.includes(e.typeId));
+}
+
+/* ---- Small utilities -------------------------------------------------- */
+const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+const clone = (v) => (v == null ? v : JSON.parse(JSON.stringify(v)));
+function uid(prefix) {
+  let r = "";
+  try {
+    const a = new Uint32Array(2); crypto.getRandomValues(a);
+    r = a[0].toString(36) + a[1].toString(36);
+  } catch (e) { r = Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2); }
+  return prefix + "_" + r.slice(0, 10);
+}
+
+/* ---- Factories -------------------------------------------------------- */
+function makeCell(terrainId, note) {
+  const t = TERRAIN_BY_ID[terrainId] || { passable: true, difficult: false };
+  return { terrainId, passable: t.passable, difficult: t.difficult, note: note || "" };
+}
+function makeLevel(o) {
+  o = o || {};
+  const width = o.width || DEFAULT_SIZE, height = o.height || DEFAULT_SIZE;
+  const cells = [];
+  for (let y = 0; y < height; y++) cells.push(new Array(width).fill(null));
+  return {
+    id: uid("lvl"), name: o.name || "Level 1", elevation: o.elevation || 0, width, height,
+    cells, edges: [], objects: [],
+    lighting: { ambient: null, fogColor: null, fogDensity: null, openSky: null },
+  };
+}
+function makeMap(o) {
+  o = o || {};
+  const s = getSetting(o.settingId);
+  return {
+    schemaVersion: SCHEMA_VERSION, id: uid("map"), name: o.name || "Untitled map",
+    settingId: s.settingId, gridFeetPerCell: GRID_FEET, seed: o.seed || null,
+    levels: [makeLevel({ name: s.firstLevelName, width: o.width, height: o.height })],
+  };
+}
+function makeObject(typeId, x, y, rotation) {
+  const e = CATALOG_BY_ID[typeId];
+  return {
+    id: uid("obj"), typeId, x, y, rotation: rotation || 0,
+    w: e ? e.footprint[0] : 1, h: e ? e.footprint[1] : 1,
+    props: { locked: false, trapDC: null, label: "", linkedLevelId: null, linkedObjectId: null },
+  };
+}
+
+/* ---- Cells ------------------------------------------------------------ */
+const inBounds = (level, x, y) => x >= 0 && y >= 0 && x < level.width && y < level.height;
+const getCell = (level, x, y) => (inBounds(level, x, y) ? level.cells[y][x] : null);
+const cellsEqual = (a, b) => (!a && !b) || (!!a && !!b && a.terrainId === b.terrainId &&
+  a.passable === b.passable && a.difficult === b.difficult && a.note === b.note);
+
+/* ---- Edges ------------------------------------------------------------
+   Edge "n" of cell (x,y) is the line between (x,y-1) and (x,y).
+   Edge "w" of cell (x,y) is the line between (x-1,y) and (x,y).
+   y may equal level.height (for "n") and x may equal level.width (for "w")
+   so the far borders are addressable. level.edges is the saved, sparse list;
+   a per-level lookup index is kept beside it for speed.                    */
+const edgeKey = (x, y, side) => x + "," + y + "," + side;
+const edgeValid = (level, x, y, side) => (side === "n"
+  ? x >= 0 && x < level.width && y >= 0 && y <= level.height
+  : side === "w" && x >= 0 && x <= level.width && y >= 0 && y < level.height);
+const edgeIndexes = new WeakMap();
+function edgeIndex(level) {
+  let m = edgeIndexes.get(level);
+  if (!m) {
+    m = new Map();
+    for (const e of level.edges) m.set(edgeKey(e.x, e.y, e.side), e);
+    edgeIndexes.set(level, m);
+  }
+  return m;
+}
+const getEdge = (level, x, y, side) => edgeIndex(level).get(edgeKey(x, y, side)) || null;
+/** Set or clear (edge = null) one edge. Returns the previous edge or null. */
+function setEdge(level, x, y, side, edge) {
+  const m = edgeIndex(level), k = edgeKey(x, y, side), prev = m.get(k) || null;
+  if (prev) level.edges.splice(level.edges.indexOf(prev), 1);
+  if (edge && edge.type !== "none") {
+    const e = makeEdge(x, y, side, edge.type, edge.state, edge.variant);
+    level.edges.push(e); m.set(k, e);
+  } else m.delete(k);
+  return prev;
+}
+function makeEdge(x, y, side, type, state, variant) {
+  const isDoor = type === "door";
+  return {
+    x, y, side, type,
+    state: isDoor ? (DOOR_STATES.includes(state) ? state : "closed") : null,
+    variant: isDoor ? (variant || "wood") : null,
+  };
+}
+const edgesEqual = (a, b) => (!a && !b) || (!!a && !!b && a.type === b.type && a.state === b.state && a.variant === b.variant);
+/** Edge closest to a world point (cell units), or null outside the level. */
+function nearestEdge(level, wx, wy) {
+  const cx = Math.floor(wx), cy = Math.floor(wy);
+  if (cx < -1 || cy < -1 || cx > level.width || cy > level.height) return null;
+  const fx = wx - cx, fy = wy - cy;
+  const cands = [
+    { x: cx, y: cy, side: "n", dist: fy }, { x: cx, y: cy + 1, side: "n", dist: 1 - fy },
+    { x: cx, y: cy, side: "w", dist: fx }, { x: cx + 1, y: cy, side: "w", dist: 1 - fx },
+  ].filter((c) => edgeValid(level, c.x, c.y, c.side)).sort((a, b) => a.dist - b.dist);
+  return cands[0] || null;
+}
+
+/* ---- Sight and movement across edges (shared by 2D lighting and the raycaster) ---- */
+const edgeBlocksSight = (e) => !!e && (e.type === "wall" || e.type === "secret" || (e.type === "door" && e.state !== "open" && e.variant !== "portcullis"));
+const edgeBlocksMove = (e) => !!e && (e.type !== "door" || e.state !== "open");
+/** Walk a ray (dx,dy normalised) through the grid; returns how far it gets before a sight-blocking edge or empty space. */
+function castRay(level, ox, oy, dx, dy, maxDist) {
+  let cx = Math.floor(ox), cy = Math.floor(oy);
+  if (!getCell(level, cx, cy)) return 0;
+  const sx = dx > 0 ? 1 : -1, sy = dy > 0 ? 1 : -1;
+  const tdx = dx !== 0 ? Math.abs(1 / dx) : Infinity, tdy = dy !== 0 ? Math.abs(1 / dy) : Infinity;
+  let tx = dx !== 0 ? (dx > 0 ? cx + 1 - ox : ox - cx) * tdx : Infinity;
+  let ty = dy !== 0 ? (dy > 0 ? cy + 1 - oy : oy - cy) * tdy : Infinity;
+  for (let i = 0; i < 80; i++) {
+    if (tx < ty) {
+      if (tx >= maxDist) return maxDist;
+      if (edgeBlocksSight(getEdge(level, sx > 0 ? cx + 1 : cx, cy, "w")) || !getCell(level, cx + sx, cy)) return tx;
+      cx += sx; tx += tdx;
+    } else {
+      if (ty >= maxDist) return maxDist;
+      if (edgeBlocksSight(getEdge(level, cx, sy > 0 ? cy + 1 : cy, "n")) || !getCell(level, cx, cy + sy)) return ty;
+      cy += sy; ty += tdy;
+    }
+  }
+  return maxDist;
+}
+/** The level directly below: highest elevation that is lower than this one. */
+function levelBelow(map, level) {
+  let best = null;
+  for (const L of map.levels) if (L !== level && L.elevation < level.elevation && (!best || L.elevation > best.elevation)) best = L;
+  return best;
+}
+/** Find an object anywhere in the map. */
+function locateObject(map, id) {
+  for (const L of map.levels) { const o = L.objects.find((x) => x.id === id); if (o) return { level: L, object: o }; }
+  return null;
+}
+
+/* ---- Objects ---------------------------------------------------------- */
+/** Occupied size in cells after rotation (w,h are stored unrotated). */
+const effSize = (o) => ((o.rotation % 180) !== 0 ? [o.h, o.w] : [o.w, o.h]);
+const objectLayer = (o) => {
+  const e = CATALOG_BY_ID[o.typeId];
+  return !e ? 1 : e.category === "hazard" ? 0 : e.category === "marker" ? 2 : 1;
+};
+const findObject = (level, id) => level.objects.find((o) => o.id === id) || null;
+/** Topmost object covering a cell (highest layer, then latest in array). */
+function objectAt(level, cx, cy) {
+  let best = null, bestRank = -1;
+  level.objects.forEach((o, i) => {
+    const [w, h] = effSize(o);
+    if (cx >= o.x && cy >= o.y && cx < o.x + w && cy < o.y + h) {
+      const rank = objectLayer(o) * 1e6 + i;
+      if (rank > bestRank) { best = o; bestRank = rank; }
+    }
+  });
+  return best;
+}
+function clampObject(level, o) {
+  const [w, h] = effSize(o);
+  o.x = clamp(o.x, 0, Math.max(0, level.width - w));
+  o.y = clamp(o.y, 0, Math.max(0, level.height - h));
+  return o;
+}
+
+/* ---- Distance (simple 5 ft per step, diagonals count as one step) ------ */
+const feetBetween = (map, ax, ay, bx, by) => Math.max(Math.abs(ax - bx), Math.abs(ay - by)) * (map.gridFeetPerCell || GRID_FEET);
+
+/* ---- canonical(): one function defines the saved shape -----------------
+   Used by serialize() (in-memory map to plain JSON) and by migrate() (after
+   version upgrades). It fills defaults, drops invalid entries and fixes key
+   order, so save -> load -> save is byte-identical.                        */
+function canonical(m, warnings) {
+  const warn = (msg) => { if (warnings) warnings.push(msg); };
+  const str = (v, d) => (typeof v === "string" ? v : d);
+  const int = (v, d) => (Number.isFinite(+v) && v !== null && v !== "" ? Math.round(+v) : d);
+  const numOrNull = (v) => (v === null || v === undefined || v === "" || !Number.isFinite(+v) ? null : +v);
+  if (m.settingId && !SETTING_BY_ID[m.settingId]) warn('Unknown setting "' + m.settingId + '", using Dungeon.');
+  const out = {
+    schemaVersion: SCHEMA_VERSION,
+    id: str(m.id, "") || uid("map"),
+    name: str(m.name, "") || "Untitled map",
+    settingId: SETTING_BY_ID[m.settingId] ? m.settingId : SETTINGS[0].settingId,
+    gridFeetPerCell: Number.isFinite(+m.gridFeetPerCell) && +m.gridFeetPerCell > 0 ? +m.gridFeetPerCell : GRID_FEET,
+    seed: typeof m.seed === "string" && m.seed ? m.seed : null,
+    levels: [],
+  };
+  const seenIds = new Set();
+  const freshId = (id, prefix) => {
+    let v = str(id, "");
+    if (!v || seenIds.has(v)) v = uid(prefix);
+    seenIds.add(v); return v;
+  };
+  const levels = Array.isArray(m.levels) && m.levels.length ? m.levels : [makeLevel({ name: getSetting(out.settingId).firstLevelName })];
+  for (const L of levels) {
+    const width = clamp(int(L.width, DEFAULT_SIZE), 1, MAX_SIZE), height = clamp(int(L.height, DEFAULT_SIZE), 1, MAX_SIZE);
+    const level = {
+      id: freshId(L.id, "lvl"), name: str(L.name, "") || "Level", elevation: Number.isFinite(+L.elevation) ? +L.elevation : 0,
+      width, height, cells: [], edges: [], objects: [],
+      lighting: {
+        ambient: numOrNull(L.lighting && L.lighting.ambient),
+        fogColor: L.lighting && typeof L.lighting.fogColor === "string" ? L.lighting.fogColor : null,
+        fogDensity: numOrNull(L.lighting && L.lighting.fogDensity),
+        openSky: L.lighting && typeof L.lighting.openSky === "boolean" ? L.lighting.openSky : null,
+      },
+    };
+    for (let y = 0; y < height; y++) {
+      const src = Array.isArray(L.cells) && Array.isArray(L.cells[y]) ? L.cells[y] : [];
+      const row = [];
+      for (let x = 0; x < width; x++) {
+        const c = src[x];
+        if (!c || typeof c !== "object" || typeof c.terrainId !== "string") { row.push(null); continue; }
+        const t = TERRAIN_BY_ID[c.terrainId] || { passable: true, difficult: false };
+        row.push({
+          terrainId: c.terrainId,
+          passable: typeof c.passable === "boolean" ? c.passable : t.passable,
+          difficult: typeof c.difficult === "boolean" ? c.difficult : t.difficult,
+          note: str(c.note, ""),
+        });
+      }
+      level.cells.push(row);
+    }
+    const edgeSeen = new Map();
+    for (const e of Array.isArray(L.edges) ? L.edges : []) {
+      if (!e || !EDGE_TYPES.includes(e.type)) continue; // "none" and unknown types are simply absent
+      const x = int(e.x, -1), y = int(e.y, -1);
+      if (!edgeValid(level, x, y, e.side)) { warn("Dropped an edge outside the level."); continue; }
+      edgeSeen.set(edgeKey(x, y, e.side), makeEdge(x, y, e.side, e.type, e.state, str(e.variant, null)));
+    }
+    level.edges = [...edgeSeen.values()].sort((a, b) => a.y - b.y || a.x - b.x || (a.side < b.side ? -1 : a.side > b.side ? 1 : 0));
+    for (const o of Array.isArray(L.objects) ? L.objects : []) {
+      if (!o || typeof o.typeId !== "string") continue;
+      const ce = CATALOG_BY_ID[o.typeId];
+      if (!ce) warn('Unknown object type "' + o.typeId + '" kept as a placeholder.');
+      const p = o.props && typeof o.props === "object" ? o.props : {};
+      const obj = {
+        id: freshId(o.id, "obj"), typeId: o.typeId,
+        x: int(o.x, 0), y: int(o.y, 0),
+        rotation: ((Math.round(int(o.rotation, 0) / 90) * 90) % 360 + 360) % 360,
+        w: clamp(int(o.w, ce ? ce.footprint[0] : 1), 1, 20), h: clamp(int(o.h, ce ? ce.footprint[1] : 1), 1, 20),
+        props: Object.assign({ // known keys first, then any extra keys kept for forward compatibility
+          locked: !!p.locked, trapDC: numOrNull(p.trapDC), label: str(p.label, ""),
+          linkedLevelId: str(p.linkedLevelId, null), linkedObjectId: str(p.linkedObjectId, null),
+        }, Object.fromEntries(Object.entries(p).filter(([k]) => !["locked", "trapDC", "label", "linkedLevelId", "linkedObjectId"].includes(k)))),
+      };
+      level.objects.push(clampObject(level, obj));
+    }
+    out.levels.push(level);
+  }
+  return out;
+}
+
+/** In-memory map -> plain canonical object ready for JSON.stringify. */
+const serialize = (map) => canonical(map);
+
+/* ---- migrate(): keeps older saves loading ------------------------------
+   MIGRATIONS[n] upgrades a raw save from schema n to n + 1. Add one entry
+   per schema bump; never edit an old one.                                 */
+const MIGRATIONS = {
+  // v0 = unversioned pre-release drafts: a single `level`, doors with a boolean `open`.
+  0: (m) => {
+    if (!Array.isArray(m.levels) && m.level) { m.levels = [m.level]; delete m.level; }
+    for (const L of m.levels || []) {
+      for (const e of L.edges || []) {
+        if (e && e.type === "door" && e.state == null) e.state = e.open ? "open" : "closed";
+        if (e) delete e.open;
+      }
+    }
+    if (m.gridFeetPerCell == null) m.gridFeetPerCell = GRID_FEET;
+    return m;
+  },
+  // v1 -> v2: maps remember the seed of their generated layout (hand-built maps have none),
+  // and each level can say whether it is open to the sky in first person.
+  1: (m) => {
+    if (m.seed === undefined) m.seed = null;
+    for (const L of m.levels || []) { L.lighting = L.lighting || {}; if (L.lighting.openSky === undefined) L.lighting.openSky = null; }
+    return m;
+  },
+};
+function migrate(raw, warnings) {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) throw new Error("This file is not a map: expected a JSON object.");
+  let m = clone(raw);
+  let v = Number.isInteger(m.schemaVersion) ? m.schemaVersion : 0;
+  if (v > SCHEMA_VERSION) throw new Error("This map uses schema v" + v + ", but this build only understands up to v" + SCHEMA_VERSION + ". Open it in a newer build.");
+  if (v === 0 && !m.levels && !m.level) throw new Error("This file is not a map: it has no levels.");
+  while (v < SCHEMA_VERSION) {
+    m = MIGRATIONS[v](m); v += 1; m.schemaVersion = v;
+    if (warnings) warnings.push("Upgraded save from schema v" + (v - 1) + " to v" + v + ".");
+  }
+  return canonical(m, warnings);
+}
+
+/** Round-trip check: serialize -> JSON -> migrate -> serialize must be identical. */
+function roundTripOk(map) {
+  const a = JSON.stringify(serialize(map));
+  const b = JSON.stringify(serialize(migrate(JSON.parse(a))));
+  return a === b;
+}
+
+const Model = {
+  SCHEMA_VERSION, GRID_FEET, TERRAINS, TERRAIN_BY_ID, SETTINGS, SETTING_BY_ID, CATALOG, CATALOG_BY_ID, CATEGORIES,
+  getSetting, catalogFor, makeCell, makeLevel, makeMap, makeObject, inBounds, getCell, getEdge, setEdge,
+  nearestEdge, edgeValid, effSize, objectAt, findObject, clampObject, feetBetween, canonical, serialize, migrate, roundTripOk,
+  edgeBlocksSight, edgeBlocksMove, castRay, levelBelow, locateObject, isConnector, COUNTERPART,
+};

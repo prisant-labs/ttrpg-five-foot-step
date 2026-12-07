@@ -1,0 +1,67 @@
+# Gridwalk
+
+Battle map editor with a first-person walkthrough, for a tabletop game master. The owner is a D&D DM, not a full-time engineer: explain trade-offs plainly and keep changes small and verifiable.
+
+## Two apps in one repo
+
+- **Phase 1 editor** (`legacy/`): the finished tool. Nine plain-JS sections joined into one self-contained HTML file with no dependencies. This is what gets used at the table. Do not add a build step, a framework or an external request to it.
+- **Phase 2 app** (`src/`): Vite, React, TypeScript, PixiJS (2D), React Three Fiber (3D). A working foundation, far from parity. See `docs/ROADMAP.md` for what is and is not ported.
+
+Both share one data core. `src/core/gridwalk-core.js` is GENERATED from `legacy/01-model.js`, `01b-library.js`, `02-history.js` and `06-generators.js`. Never edit it by hand: edit the legacy file, then run `npm run sync-core`. CI fails if it is out of sync.
+
+## Commands
+
+```
+npm install
+npm run dev            # phase 2 app
+npm test               # vitest: schema, migration, generators, prebuilts, history, collision
+npm run typecheck
+npm run build          # phase 2 production build into dist/
+npm run build-legacy   # phase 1 editor into dist-legacy/gridwalk.html
+npm run sync-core      # regenerate src/core/gridwalk-core.js after editing legacy core files
+npm run check          # typecheck + test + build + build-legacy. Run before every commit.
+npm run e2e            # browser checks of the phase 1 editor (needs Chromium, see below)
+npm run e2e:app        # browser smoke test of the phase 2 app
+```
+
+Browser tests use Playwright. Either `npx playwright install chromium` once, or set `CHROME_PATH` to an installed Chrome. They print results and write screenshots to `e2e/out/`; look at the screenshots when a change is visual.
+
+## Where things live
+
+```
+legacy/01-model.js       schema, floors (TERRAINS), settings (SETTINGS), objects (CATALOG), migrate()
+legacy/01b-library.js    prebuilt rooms and scenes (PREFABS) and their recipe language
+legacy/02-history.js     undo and redo as before/after ops
+legacy/03-editor.js      tools, selection, clipboard, levels, prebuilt stamping
+legacy/04-render2d.js    Canvas 2D: icons (ICONS), floor patterns, Tactical / Parchment / Painted styles
+legacy/05-raycaster.js   first person: textures, sprites (SPRITES), doors, hazards
+legacy/06-generators.js  seeded map generators and sample maps
+legacy/07-ui.js          panels, dialogs, shortcuts
+legacy/08-io.js          save, load, export, autosave, the in-app self-check
+src/core/                generated core + hand-written types (gridwalk-core.d.ts) + nav.ts
+src/store.ts             zustand store; every edit goes through the op history
+src/render2d/            PixiJS view        src/render3d/   React Three Fiber view
+tests/                   vitest             e2e/            Playwright scripts
+prototypes/              Style Lab and the three.js 3D spike (reference only)
+docs/                    SCHEMA.md, ROADMAP.md, HISTORY.md, BACKLOG.md, TRANSITION.md
+```
+
+## Rules that must hold
+
+1. **No copyrighted or official D&D material.** No official art, names, logos, monsters by trademarked name or stat blocks. All art is generated in code.
+2. **Saves stay loadable.** The format is schema v2 (`docs/SCHEMA.md`). Adding a floor, object, setting or prebuilt is a new id and needs no version bump. Changing the shape of saved data needs a `SCHEMA_VERSION` bump, one new `MIGRATIONS` entry, an update to `canonical()` and `gridwalk-core.d.ts`, and a migration test. Never edit an old migration.
+3. **Generators are deterministic.** Same setting, seed and options must give a byte-identical map. Use only the seeded stream (`g.r()`, `g.int`, `g.pick`); never `Math.random`, `Date` or `Math.sin`-style hashing. Do not change how an existing generator consumes random numbers unless asked: old seeds should keep their maps.
+4. **Walls live on cell edges** (`n` and `w` sides only), doors are edges, and floor next to empty space counts as a wall. Read "Rules that are easy to get wrong" in `docs/SCHEMA.md` before touching geometry.
+5. **Every edit is an op** through the history, so undo, redo and both renderers stay in step. Do not mutate the map directly from UI code.
+6. **Every object needs both forms:** a 2D icon in `ICONS` and, unless it lies flat, a first-person sprite in `SPRITES`. The self-check and `npm test` fail otherwise.
+
+## Adding content
+
+The table in `docs/ROADMAP.md` ("Adding content") lists exactly which tables to touch for a floor, object, prebuilt or setting. After adding: `npm run sync-core && npm run check`, then `npm run e2e` and look at `e2e/out/x-icons-*.png`, `x-sprites.png`, `x-prefabs.png` and `x-settings-*.png`.
+
+## Working agreements
+
+- Before calling something done: `npm run check` passes, and for anything visible you have looked at a screenshot.
+- Say what you verified and what you did not. Nothing in this project has yet been tried by a person with a real mouse and GPU; do not claim otherwise.
+- Prefer porting behaviour from `legacy/` over inventing new behaviour in `src/`. The phase 1 file is the reference.
+- Keep `docs/ROADMAP.md` and `docs/SCHEMA.md` current when status or vocabulary changes.
