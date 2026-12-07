@@ -330,9 +330,9 @@ const UI = (() => {
   }
 
   /* ---------------- modals ---------------- */
-  function openModal(content, onClose) {
+  function openModal(content, onClose, extraClass) {
     closeModal();
-    const root = $("modalRoot"), box = h("div", { class: "modal", role: "dialog", "aria-modal": "true" }, content);
+    const root = $("modalRoot"), box = h("div", { class: "modal" + (extraClass ? " " + extraClass : ""), role: "dialog", "aria-modal": "true" }, content);
     root.replaceChildren(box); root.hidden = false;
     root.onpointerdown = (ev) => { if (ev.target === root) closeModal(); };
     modalCleanup = onClose || (() => {});
@@ -361,45 +361,63 @@ const UI = (() => {
     let chosen = firstRun ? "dungeon" : S().map.settingId;
     const name = h("input", { id: "new-name", type: "text", value: "", placeholder: "Untitled map", autocomplete: "off" });
     const width = h("input", { id: "new-width", type: "number", min: 5, max: 100, value: DEFAULT_SIZE }), height = h("input", { id: "new-height", type: "number", min: 5, max: 100, value: DEFAULT_SIZE });
-    const gen = h("input", { id: "new-gen", type: "checkbox" }), seed = h("input", { id: "new-seed", type: "text", placeholder: "seed (optional)", autocomplete: "off" });
+    const gen = h("input", { id: "new-gen", type: "checkbox" }), seed = h("input", { id: "new-seed", type: "text", placeholder: "Seed (optional)", autocomplete: "off" });
     const density = h("select", { id: "new-density" }, [["sparse", "Sparse"], ["normal", "Normal objects"], ["busy", "Busy"]].map(([v, t]) => h("option", { value: v, text: t }))), hazards = h("select", { id: "new-hazards" }, [["none", "No hazards"], ["normal", "Some hazards"], ["many", "Many hazards"]].map(([v, t]) => h("option", { value: v, text: t })));
     density.value = "normal"; hazards.value = "normal";
+    // A starter layout is the default, so picking a setting shows that setting. The last choice is remembered.
+    gen.checked = store.get("newMapStarter") !== false;
+    const genOpts = h("div", { class: "picker-gen" }, h("label", { for: "new-seed" }, "Seed", seed), h("label", { for: "new-density" }, "Objects", density), h("label", { for: "new-hazards" }, "Hazards", hazards));
+    const chosenName = h("strong", { class: "picker-chosen-name" }), chosenBlurb = h("small", { class: "picker-chosen-blurb" });
+    function syncSide() {
+      const st = getSetting(chosen);
+      chosenName.textContent = st.name; chosenBlurb.textContent = st.blurb;
+      genOpts.classList.toggle("off", !gen.checked);
+      [seed, density, hazards].forEach((el) => { el.disabled = !gen.checked; });
+    }
+    gen.onchange = () => { store.set("newMapStarter", gen.checked); syncSide(); };
     const cards = SETTINGS.map((s) => {
       const cv = h("canvas", { width: 320, height: 160 });
       settingPreview(cv, s, S().styleId);
-      const b = h("button", { type: "button", class: "setting-card" + (s.settingId === chosen ? " on" : ""), onclick: () => { chosen = s.settingId; cards.forEach((c) => c.classList.toggle("on", c === b)); } }, cv, h("strong", { text: s.name }), h("small", { text: s.blurb }));
-      b.ondblclick = create;
+      const b = h("button", { type: "button", class: "setting-card" + (s.settingId === chosen ? " on" : ""), title: "Double-click to create", onclick: () => { chosen = s.settingId; cards.forEach((c) => c.classList.toggle("on", c === b)); syncSide(); } }, cv, h("strong", { text: s.name }), h("small", { text: s.blurb }));
+      b.ondblclick = () => { chosen = s.settingId; create(); };
       return b;
     });
     function create() {
       const w = clamp(Math.round(Number(width.value) || DEFAULT_SIZE), 5, 100), hh = clamp(Math.round(Number(height.value) || DEFAULT_SIZE), 5, 100), nm = name.value.trim() || "Untitled map";
       if (gen.checked) {
-        const sd = seed.value.trim() || String(Math.floor(Math.random() * 1e6)), choices = Generators.levelChoices(chosen);
-        void choices;
+        const sd = seed.value.trim() || String(Math.floor(Math.random() * 1e6));
         Editor.setMap(Generators.newMap(chosen, sd, { levels: Generators.defaultLevels(chosen), width: w, height: hh, density: density.value, hazards: hazards.value }, nm));
         toast("Generated a " + getSetting(chosen).name.toLowerCase() + " starter layout from seed “" + sd + "”. Everything is editable.");
       } else {
         Editor.setMap(makeMap({ name: nm, settingId: chosen, width: w, height: hh }));
-        toast("New " + getSetting(chosen).name.toLowerCase() + " map, " + w + " x " + hh + " cells. Try the Room tool (M) to start.");
+        toast("New blank " + getSetting(chosen).name.toLowerCase() + " map, " + w + " x " + hh + " cells. Try the Room tool (M) to start.");
       }
       IO.markClean("New map"); closeModal();
     }
     const auto = IO.peekAutosave();
+    const sample = h("select", { id: "new-sample", "aria-label": "Open a sample map" }, [h("option", { value: "", text: "Open a sample map…" })].concat(Generators.SAMPLES.map((sm) => h("option", { value: sm.id, text: sm.name + " (" + sm.blurb + ")" }))));
+    sample.onchange = () => { const sm = Generators.SAMPLES.find((x) => x.id === sample.value); if (!sm) return; Editor.setMap(Generators.sample(sm.id)); IO.markClean("Sample map"); closeModal(); toast(sm.name + ": " + sm.blurb + ". Press Tab to walk it."); };
+    syncSide();
     openModal([
-      h("h1", { text: firstRun ? "Pick a setting" : "New map" }),
-      h("p", { text: firstRun ? "Each setting brings its own floors, walls, objects and first-person look. Start blank at 5 ft per cell, or let a seed lay out a starter map." : "This replaces the map you have open. Save it first if you want to keep it." }),
-      h("div", { class: "name-row" }, h("label", { class: "wide", for: "new-name" }, "Map name", name), h("label", { for: "new-width" }, "Width (cells)", width), h("label", { for: "new-height" }, "Height (cells)", height)),
-      SETTING_GROUPS.map((gname) => { const mine = cards.filter((c, i) => SETTINGS[i].group === gname); return mine.length ? [h("h2", { class: "set-group", text: gname }), h("div", { class: "settings" }, mine)] : null; }),
-      h("div", { class: "name-row", style: "margin:14px 0 0" }, h("label", { class: "check", for: "new-gen" }, gen, "Generate a starter layout"), h("label", { class: "wide", for: "new-seed" }, seed), h("label", { for: "new-density" }, density), h("label", { for: "new-hazards" }, hazards)),
-      h("div", { class: "foot" },
-        h("div", { class: "left" },
-          auto ? btn("Continue “" + auto.name + "”", () => { closeModal(); IO.restoreAutosave(); }) : null,
-          (() => { const pick = h("select", { id: "new-sample", "aria-label": "Open a sample map" }, [h("option", { value: "", text: "Open a sample map…" })].concat(Generators.SAMPLES.map((sm) => h("option", { value: sm.id, text: sm.name + " (" + sm.blurb + ")" }))));
-            pick.onchange = () => { const sm = Generators.SAMPLES.find((x) => x.id === pick.value); if (!sm) return; Editor.setMap(Generators.sample(sm.id)); IO.markClean("Sample map"); closeModal(); toast(sm.name + ": " + sm.blurb + ". Press Tab to walk it."); };
-            return pick; })(),
-          btn("Load a file", () => { closeModal(); IO.pickFile(); })),
-        h("button", { class: "btn primary", type: "button", text: "Create map", "data-autofocus": true, onclick: create })),
-    ]);
+      h("div", { class: "picker-head" },
+        h("h1", { text: firstRun ? "Pick a setting" : "New map" }),
+        h("p", { text: firstRun ? "Each setting brings its own floors, walls, objects and first-person look. Double-click a setting to start, or choose one and adjust the options on the right." : "This replaces the map you have open. Save it first if you want to keep it." })),
+      h("div", { class: "picker-body" },
+        h("div", { class: "picker-settings" },
+          SETTING_GROUPS.map((gname) => { const mine = cards.filter((c, i) => SETTINGS[i].group === gname); return mine.length ? [h("h2", { class: "set-group", text: gname }), h("div", { class: "settings" }, mine)] : null; })),
+        h("aside", { class: "picker-side" },
+          h("div", { class: "picker-chosen" }, h("span", { class: "set-group", text: "Setting" }), chosenName, chosenBlurb),
+          h("label", { for: "new-name" }, "Map name", name),
+          h("div", { class: "picker-size" }, h("label", { for: "new-width" }, "Width (cells)", width), h("label", { for: "new-height" }, "Height (cells)", height)),
+          h("label", { class: "check", for: "new-gen" }, gen, "Generate a starter layout"),
+          genOpts,
+          h("button", { class: "btn primary picker-create", type: "button", text: "Create map", "data-autofocus": true, onclick: create }),
+          h("div", { class: "picker-other" },
+            h("span", { class: "set-group", text: "Or open" }),
+            auto ? btn("Continue “" + auto.name + "”", () => { closeModal(); IO.restoreAutosave(); }) : null,
+            sample,
+            btn("Load a file", () => { closeModal(); IO.pickFile(); })))),
+    ], null, "picker");
   }
   const SHORTCUTS = [
     ["Select", "V"], ["Brush (paint floor)", "B"], ["Room (floor + walls)", "M"], ["Wall", "W"], ["Door", "D"], ["Object", "O"], ["Prebuilt room or scene", "P"],

@@ -16,7 +16,7 @@ const only = process.argv[2] || 'all';
   const log = (k, v) => console.log(k + ': ' + (typeof v === 'string' ? v : JSON.stringify(v)));
   const G = (fn, arg) => page.evaluate(fn, arg);
   await page.screenshot({ path: 'e2e/out/a1-picker.png' });
-  await page.click('text=Create map'); await page.waitForTimeout(200);
+  await page.uncheck('#new-gen'); await page.click('text=Create map'); await page.waitForTimeout(200);
   const box = await page.locator('#cv').boundingBox();
   const cell = async (x, y) => { const v = await G(() => Gridwalk.Editor.state.view); return { x: box.x + v.ox + x * v.zoom, y: box.y + v.oy + y * v.zoom }; };
   const drag = async (a, b, opts = {}) => { const p = await cell(...a), q = await cell(...b); await page.mouse.move(p.x, p.y); if (opts.key) await page.keyboard.down(opts.key); await page.mouse.down(); await page.mouse.move((p.x + q.x) / 2, (p.y + q.y) / 2, { steps: 5 }); await page.mouse.move(q.x, q.y, { steps: 5 }); await page.mouse.up(); if (opts.key) await page.keyboard.up(opts.key); };

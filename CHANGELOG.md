@@ -13,6 +13,8 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ### Changed
 
+- The setting picker uses a landscape layout on desktop: the settings fill the left and the map options stay in view on the right. On narrow or portrait windows it falls back to one column.
+- A new map starts with a generated starter layout by default, so double-clicking a setting shows that setting instead of an empty grid. The editor remembers if you switch to blank maps.
 - The Pages workflow now calls `npm run build:site` instead of assembling the site inline, and puts the phase 1 editor at the root instead of the phase 2 app.
 - The CI job is named `build-and-test`.
 - The product is renamed from the working name Gridwalk to Five Foot Step in page titles, app headers, the prototypes, the docs and the npm package name. Internal storage keys, the default seed and file names keep the old name, so existing saves and seeds still work.
