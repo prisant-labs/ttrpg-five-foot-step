@@ -55,7 +55,7 @@ To preview the site locally, serve `_site/` with any static server. For example,
 
 The workflow [.github/workflows/pages.yml](.github/workflows/pages.yml) runs the unit tests, runs `npm run build:site` and deploys `_site/` to GitHub Pages. It runs only when started by hand from the Actions tab, and GitHub Pages is not turned on for this repo yet.
 
-A GitHub Pages site is public even when the repo is private. Before publishing, settle the open launch gates listed in [AGENTS.md](AGENTS.md): the product name, the license, and a set of creature names in the generators that belong to one published game.
+A GitHub Pages site is public even when the repo is private. Before publishing, settle the open launch gates listed in [AGENTS.md](AGENTS.md): the product name, the license, and about 20 creature names in the generators that are distinctive to one published game.
 
 To publish:
 

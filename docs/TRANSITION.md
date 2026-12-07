@@ -82,7 +82,7 @@ Things to decide at this point:
 - **Issues.** `sh scripts/create-issues.sh` turns `docs/BACKLOG.md` into GitHub issues with labels. Run it once, after the repo exists.
 - **CI.** `.github/workflows/ci.yml` runs on every push and pull request with no setup: it checks the generated core is in sync, then runs `npm run check`.
 - **Browser tests in CI.** `.github/workflows/e2e.yml` runs only when you start it by hand from the Actions tab.
-- **A public URL for the editor.** `.github/workflows/pages.yml` publishes the phase 2 app at the site root, the phase 1 editor at `/editor/`, and the prototypes under `/prototypes/`. Turn it on in the repo's Settings, Pages, Source: GitHub Actions, then run the workflow by hand. As far as I know, Pages on a private repo needs a paid GitHub plan.
+- **A public URL for the editor.** `.github/workflows/pages.yml` publishes the site that `npm run build:site` assembles: the phase 1 editor at the site root, the phase 2 app at `/next/`, and the prototypes under `/prototypes/`. (Changed on 2026-12-06 from the handoff layout, which put phase 2 at the root and the editor at `/editor/`.) Turn it on in the repo's Settings, Pages, Source: GitHub Actions, then run the workflow by hand. As far as I know, Pages on a private repo needs a paid GitHub plan.
 - **Dependabot** is configured to propose updates for npm packages and GitHub Actions weekly. Delete `.github/dependabot.yml` if you do not want the pull requests.
 
 ## Step 4: your first Claude Code session
