@@ -47,7 +47,8 @@ const UI = (() => {
     const st = S();
     $("selSetting").value = st.map.settingId; $("selStyle").value = st.styleId;
     $("btnUndo").disabled = !History.canUndo(); $("btnRedo").disabled = !History.canRedo();
-    $("btnView2d").classList.toggle("on", st.mode === "2d"); $("btnViewFp").classList.toggle("on", st.mode === "fp");
+    if (view3d && view3d.map !== st.map) { view3d.box.remove(); view3d = null; }
+    $("btnView2d").classList.toggle("on", st.mode === "2d" && !view3d); $("btnViewFp").classList.toggle("on", st.mode === "fp"); $("btnView3d").classList.toggle("on", !!view3d);
     for (const [id, key] of [["tgGrid", "showGrid"], ["tgLight", "showLight"], ["tgGhost", "showGhost"]]) { $(id).classList.toggle("on", !!st[key]); $(id).setAttribute("aria-pressed", st[key] ? "true" : "false"); }
     renderTabs();
   }
@@ -473,18 +474,44 @@ const UI = (() => {
   }
 
   /* ---------------- first person ---------------- */
-  const HANDOFF_3D_KEY = "gridwalk.handoff3d";
-  function open3d() {
-    if (location.protocol === "file:") { toast("The 3D view opens on the website, where the viewer sits next to the editor. Save this map, then load it in the 3D view there."); return; }
+  /* 3D view: the three.js viewer (prototypes/spike3d) shown inside the map area, or in its own tab.
+     The map goes over through localStorage, which both pages share because they are on the same site.
+     The viewer is a separate page, so this file still loads no library and makes no requests itself. */
+  const HANDOFF_3D_KEY = "gridwalk.handoff3d", VIEWER_3D = "prototypes/spike3d/";
+  let view3d = null;
+  function handoff3d() {
+    if (location.protocol === "file:") { toast("The 3D view works on the website, where the viewer sits next to the editor. Save this map, then load it in the 3D view there."); return false; }
     const st = S();
-    try { localStorage.setItem(HANDOFF_3D_KEY, JSON.stringify({ at: Date.now(), level: st.levelIndex, json: IO.toJSON(st.map) })); }
-    catch (e) { toast("This map is too large to hand over directly. Save it, then use Load map JSON in the 3D view."); return; }
-    const win = window.open("prototypes/spike3d/?from=editor", "fivefootstep3d");
-    if (!win) toast("The browser blocked the new tab. Allow pop-ups for this site and press 3D again.");
+    try { localStorage.setItem(HANDOFF_3D_KEY, JSON.stringify({ at: Date.now(), level: st.levelIndex, json: IO.toJSON(st.map) })); return true; }
+    catch (e) { toast("This map is too large to hand over directly. Save it, then use Load map JSON in the 3D view."); return false; }
   }
+  function open3d() { // also refreshes the view when it is already open
+    if (S().mode === "fp") Raycaster.exit();
+    if (!handoff3d()) return;
+    const src = VIEWER_3D + "?from=editor&embed=1&t=" + Date.now();
+    if (view3d) { view3d.frame.src = src; toast("3D view refreshed from the map."); return; }
+    const frame = h("iframe", { class: "view3d-frame", title: "3D view of this map", src });
+    const box = h("div", { class: "view3d" }, frame, h("div", { class: "view3d-bar" },
+      h("span", { text: "3D view of this map. Edits show after Refresh." }),
+      btn("Refresh", open3d, null, "Show your latest edits in 3D (3D button)"),
+      btn("Open in new tab ↗", open3dTab, null, "Open the 3D view in its own browser tab"),
+      btn("Back to 2D", close3d, "primary", "Back to the 2D editor (Esc)")));
+    view3d = { box, frame, map: S().map };
+    $("stage").append(box);
+    renderTopbar();
+    setTimeout(() => { try { frame.focus(); } catch (e) { /* optional */ } }, 50);
+  }
+  function close3d() { if (!view3d) return; view3d.box.remove(); view3d = null; renderTopbar(); }
+  function open3dTab() {
+    if (!handoff3d()) return;
+    const win = window.open(VIEWER_3D + "?from=editor", "fivefootstep3d");
+    if (!win) toast("The browser blocked the new tab. Allow pop-ups for this site and try again.");
+  }
+  window.addEventListener("message", (ev) => { if (ev.origin === location.origin && ev.data && ev.data.type === "ffs-close-3d") close3d(); });
   function goFirstPerson(cell) {
     const st = S();
     if (st.mode === "fp") { Raycaster.exit(); return; }
+    close3d();
     const err = Editor.enterFirstPerson(cell);
     if (err) toast(err, "error");
   }
@@ -515,7 +542,7 @@ const UI = (() => {
     switch (lk) {
       case "r": Editor.rotate(); break;
       case "Delete": case "Backspace": Editor.deleteSelection(); break;
-      case "Escape": Editor.escape(); break;
+      case "Escape": if (view3d) close3d(); else Editor.escape(); break;
       case "Tab": goFirstPerson(); break;
       case "?": openHelp(); break;
       case " ": st.spaceDown = true; Editor.updateCursor(); break;
@@ -565,7 +592,7 @@ const UI = (() => {
     $("btnUndo").onclick = () => Editor.undo(); $("btnRedo").onclick = () => Editor.redo();
     $("btnNew").onclick = () => openNewMap(false); $("btnLoad").onclick = () => IO.pickFile(); $("btnSave").onclick = () => IO.save(); $("btnExport").onclick = openExport;
     $("btnHelp").onclick = openHelp;
-    $("btnViewFp").onclick = () => goFirstPerson(); $("btnView3d").onclick = open3d; $("btnView2d").onclick = () => { if (S().mode === "fp") Raycaster.exit(); };
+    $("btnViewFp").onclick = () => goFirstPerson(); $("btnView3d").onclick = open3d; $("btnView2d").onclick = () => { close3d(); if (S().mode === "fp") Raycaster.exit(); };
     $("tgGrid").onclick = () => Editor.setOption("showGrid", !S().showGrid); $("tgLight").onclick = () => Editor.setOption("showLight", !S().showLight); $("tgGhost").onclick = () => Editor.setOption("showGhost", !S().showGhost);
     $("btnLeft").onclick = () => { $("app").classList.toggle("hide-left"); Editor.resize(); };
     $("btnRight").onclick = () => { $("app").classList.toggle("hide-right"); Editor.resize(); };

@@ -143,6 +143,10 @@ kbd { font: 10px/1 var(--font-mono); color: var(--muted); }
 
 /* ---- stage and status ---- */
 #stage { grid-area: stage; position: relative; min-width: 0; min-height: 0; background: var(--ink); }
+.view3d { position: absolute; inset: 0; z-index: 4; background: var(--ink); }
+.view3d-frame { display: block; width: 100%; height: 100%; border: 0; }
+.view3d-bar { position: absolute; right: 12px; bottom: 12px; display: flex; gap: 8px; align-items: center; padding: 6px 6px 6px 12px; background: rgba(14,16,19,.9); border: 1px solid var(--line); border-radius: 6px; box-shadow: 0 6px 20px rgba(0,0,0,.5); white-space: nowrap; }
+.view3d-bar span { color: var(--muted); font-size: 12px; }
 #cv { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: crosshair; }
 #stage.dropping::after { content: "Drop a map file to load it"; position: absolute; inset: 12px; border: 2px dashed var(--signal); border-radius: 8px;
   display: grid; place-items: center; background: rgba(16,21,24,.8); font: 600 20px var(--font-display); pointer-events: none; }
@@ -250,7 +254,7 @@ kbd { font: 10px/1 var(--font-mono); color: var(--muted); }
     <div class="seg" role="group" aria-label="View">
       <button id="btnView2d" class="on" type="button" title="2D editor">2D</button>
       <button id="btnViewFp" type="button" title="Walk the level in first person (Tab)">First person</button>
-      <button id="btnView3d" type="button" title="Open this map in the 3D viewer in a new tab">3D</button>
+      <button id="btnView3d" type="button" title="3D view of the whole map: overview, cutaway and walk">3D</button>
     </div>
     <div class="seg" role="group" aria-label="Show">
       <button id="tgGrid" type="button" title="Show the grid (G)">Grid</button>
