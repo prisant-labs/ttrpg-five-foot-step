@@ -1,0 +1,11 @@
+node_modules
+dist
+dist-legacy
+e2e/out
+prototypes/spike3d/test/out
+*.log
+.DS_Store
+_site
+
+# Local-only working notes, audits, planning material and session logs
+_local/
