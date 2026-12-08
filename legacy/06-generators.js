@@ -774,5 +774,88 @@ const Generators = (() => {
   /** The level count a setting's generator makes when nobody asks for one. */
   const defaultLevels = (settingId) => ({ hull_template: 3, tower: 3 }[getSetting(settingId).generator.algo] || 1);
 
-  return { run, newMap, sample, SAMPLES, wallOffEmpty, levelChoices, defaultLevels, hashStr };
+  /* ---------------- share links ----------------
+     A link carries the setting, the seed and the generator options, never the map. Opening it regenerates the map, so a link
+     is only honest while the generators give the same output for the same inputs. */
+  /** Bump this whenever an intended change alters what an existing seed generates (the same change that needs `npm run fingerprints:update`).
+      A link made under an older number still opens, with a warning that the map may differ. */
+  const GENERATOR_VERSION = 1;
+  const LINK_KEYS = ["v", "s", "seed", "w", "h", "l", "d", "z"], LINK_DENSITIES = ["sparse", "normal", "busy"], LINK_HAZARDS = ["none", "normal", "many"];
+  const LINK_MIN_SIZE = 5, LINK_MAX_SIZE = 100, LINK_MAX_SEED = 64;
+  const isWholeNumber = (v) => typeof v === "number" ? Number.isInteger(v) : /^\d+$/.test(String(v));
+  /** The one rule for what a link may carry. Returns null when the params are fine, or a plain-language reason. */
+  function linkProblem(p) {
+    if (!p || typeof p !== "object") return "no settings in the link";
+    if (typeof p.settingId !== "string" || !SETTINGS.some((s) => s.settingId === p.settingId)) return "unknown setting";
+    if (typeof p.seed !== "string" || p.seed === "") return "empty seed";
+    if (p.seed.length > LINK_MAX_SEED) return "seed longer than " + LINK_MAX_SEED + " characters";
+    for (const [key, name] of [["width", "width"], ["height", "height"]]) if (!isWholeNumber(p[key]) || +p[key] < LINK_MIN_SIZE || +p[key] > LINK_MAX_SIZE) return name + " must be a whole number from " + LINK_MIN_SIZE + " to " + LINK_MAX_SIZE;
+    if (!isWholeNumber(p.levels) || !levelChoices(p.settingId).includes(+p.levels)) return "level count not available for this setting";
+    if (!LINK_DENSITIES.includes(p.density)) return "unknown object density";
+    if (!LINK_HAZARDS.includes(p.hazards)) return "unknown hazard level";
+    return null;
+  }
+  /** Link params -> the text after the "#". Returns null when the params could not be decoded again, so no path can emit a bad link. */
+  function encodeLink(p) {
+    if (linkProblem(p)) return null;
+    try {
+      const vals = { v: GENERATOR_VERSION, s: p.settingId, seed: p.seed, w: +p.width, h: +p.height, l: +p.levels, d: p.density, z: p.hazards };
+      return LINK_KEYS.map((k) => k + "=" + encodeURIComponent(String(vals[k]))).join("&");
+    } catch (e) { return null; } // a lone surrogate in the seed cannot be encoded
+  }
+  /** Link text (with or without the "#") -> { ok: true, params, versionMatches } or { ok: false, reason }. The text comes from whoever wrote the link, so it is only ever read as data. */
+  function decodeLink(text) {
+    const bad = (reason) => ({ ok: false, reason });
+    let raw = String(text == null ? "" : text);
+    if (raw[0] === "#") raw = raw.slice(1);
+    if (!raw) return bad("the link is empty");
+    const got = {};
+    for (const part of raw.split("&")) {
+      const eq = part.indexOf("=");
+      if (eq < 1) return bad("this is not a Five Foot Step share link");
+      const key = part.slice(0, eq);
+      if (!LINK_KEYS.includes(key)) continue; // unknown keys from a newer version are ignored
+      if (Object.prototype.hasOwnProperty.call(got, key)) return bad("the link repeats “" + key + "”");
+      try { got[key] = decodeURIComponent(part.slice(eq + 1)); } catch (e) { return bad("the link is damaged (bad percent code in “" + key + "”)"); }
+    }
+    for (const k of LINK_KEYS) if (!Object.prototype.hasOwnProperty.call(got, k)) return bad("the link is missing “" + k + "”");
+    const params = { settingId: got.s, seed: got.seed, width: /^\d+$/.test(got.w) ? +got.w : NaN, height: /^\d+$/.test(got.h) ? +got.h : NaN, levels: /^\d+$/.test(got.l) ? +got.l : NaN, density: got.d, hazards: got.z };
+    const why = linkProblem(params);
+    if (why) return bad(why);
+    return { ok: true, params, versionMatches: got.v === String(GENERATOR_VERSION) };
+  }
+  /** The map a link stands for. */
+  function mapFromLink(p) {
+    return newMap(p.settingId, p.seed, { levels: p.levels, width: p.width, height: p.height, density: p.density, hazards: p.hazards });
+  }
+  /** What a map is compared on: everything except its id and name, which differ by design (a renamed map, or a generated layer laid over an older map). */
+  const shapeOf = (map) => { const c = canonical(map); c.id = ""; c.name = ""; return JSON.stringify(c); };
+  /** True when these params regenerate exactly this map. */
+  function linkReproduces(p, map) {
+    if (linkProblem(p) || !map || map.settingId !== p.settingId || map.seed !== p.seed) return false;
+    try { return shapeOf(mapFromLink(p)) === shapeOf(map); } catch (e) { return false; }
+  }
+  /** The floor plan of a map: sizes, floors and edges, with no objects. Density and hazards only add or remove objects, so a different plan rules out every option pair at once. */
+  const planOf = (map) => JSON.stringify(canonical(map).levels.map((L) => [L.width, L.height, L.cells, L.edges]));
+  /** Params that regenerate this exact map, or null. Tries the size of level 1, each level count the setting offers (the map's own count first, because a small map can come out
+      with fewer levels than were asked for) and the nine density and hazard pairs. Pure: it uses only the seeded stream, never Math.random or the clock. */
+  function recoverLink(map) {
+    if (!map || typeof map.seed !== "string" || !map.seed || !Array.isArray(map.levels) || !map.levels.length || !map.levels[0]) return null;
+    const L = map.levels[0], base = { settingId: map.settingId, seed: map.seed, width: L.width, height: L.height, density: "normal", hazards: "normal" };
+    if (!SETTINGS.some((q) => q.settingId === map.settingId) || linkProblem(Object.assign({}, base, { levels: levelChoices(map.settingId)[0] }))) return null; // out of range: no link could carry it
+    const plan = planOf(map), counts = [map.levels.length].concat(levelChoices(map.settingId).filter((n) => n !== map.levels.length));
+    for (const levels of counts) {
+      const flat = Object.assign({}, base, { levels });
+      if (linkProblem(flat)) continue;
+      let plain; try { plain = mapFromLink(flat); } catch (e) { continue; }
+      if (planOf(plain) !== plan) continue;
+      for (const density of ["normal", "sparse", "busy"]) for (const hazards of ["normal", "none", "many"]) {
+        const p = Object.assign({}, flat, { density, hazards });
+        if (linkReproduces(p, map)) return p;
+      }
+    }
+    return null;
+  }
+
+  return { run, newMap, sample, SAMPLES, wallOffEmpty, levelChoices, defaultLevels, hashStr, GENERATOR_VERSION, linkProblem, encodeLink, decodeLink, mapFromLink, recoverLink, linkReproduces };
 })();
