@@ -732,7 +732,7 @@ function hash01(i, seed) {
   h = Math.imul(h ^ (h >>> 15), 0x85ebca6b); h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35); h ^= h >>> 16;
   return (h >>> 0) / 4294967296;
 }
-const FLICKER_OCTAVES = [[2.3, 0.5, 0x1b873593], [5.1, 0.3, 0x2c1b3c6d], [9.7, 0.2, 0x297a2d39]]; // [steps per second, weight, seed]; weights sum to 1
+const FLICKER_OCTAVES = [[3.0, 0.5, 0x1b873593], [6.5, 0.3, 0x2c1b3c6d], [11.0, 0.2, 0x297a2d39]]; // [steps per second, weight, seed]; weights sum to 1
 /**
  * A smooth, deterministic flicker for a fire-like light. Returns a brightness multiplier in [1 - amount, 1 + amount] for time t in seconds.
  * Three octaves of value noise, each interpolated with a smoothstep between hashed lattice points. `phase` is any integer; lights with

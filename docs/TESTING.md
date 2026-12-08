@@ -56,6 +56,8 @@ Each layer catches a different kind of mistake. They are listed from fastest and
 
 `tests/fingerprints.test.ts` holds the 17th test. The next section explains it.
 
+`tests/flicker.test.ts` tests `flicker`, the smooth deterministic flicker function that makes fire-like lights flicker in first person. It has 6 tests: the result stays inside `[1 - amount, 1 + amount]` across many times, phases and amounts; an amount of 0 gives exactly 1; the value changes by under 30 percent of the amount between frames 1/60 s apart, so there is no popping; it moves enough over ten seconds to be seen; the same inputs give the same value; and different phases differ at the same time.
+
 The `content` block pins exact counts. When you add a floor, object or prebuilt on purpose, this block fails until you change the number in the test. The failure is correct: it makes you notice a change to the vocabulary.
 
 ### Generator fingerprints
@@ -110,14 +112,14 @@ The browser scripts drive a real Chromium through Playwright. Phase 1 is opened 
 | Script | Run by | What it exercises | Fails the run on |
 |---|---|---|---|
 | [e2e/editor-regression.cjs](../e2e/editor-regression.cjs) | `npm run e2e` | The largest script. It drives the editor with the real mouse and keyboard: room, brush, wall, door and object tools, marquee select, move, copy and paste, resize and rotate handles, levels, stair linking, undo and redo all the way down and back, file save and reload, the self-check, sample maps in the Tactical and Parchment styles, export to PNG, first-person walking and collision, using a stair, and timings of the 2D cache. | A console error or page error (console warnings are printed but do not fail), a failed self-check, or an exception. A click or fill on a control that no longer exists times out, which counts as an exception. |
-| [e2e/editor-painted-doors.cjs](../e2e/editor-painted-doors.cjs) | `npm run e2e` | The Painted style, zoom, the light toggle, then first person: opening a door with the interact key and checking the map changed, a locked door, a hazard alert, and undo of the door. | A console error or page error, or an exception. It prints failed self-checks but does not fail the run on them. |
+| [e2e/editor-painted-doors.cjs](../e2e/editor-painted-doors.cjs) | `npm run e2e` | The Painted style, zoom, the light toggle, then first person: opening a door with the interact key and checking the map changed, a locked door, a hazard alert, and undo of the door. Then a second page with a fake clock checks torch flicker and door animation (see [Time-based animation in browser tests](#time-based-animation-in-browser-tests)): the light beside a torch changes over one second, a door shows progress strictly between 0 and 1 at about 100 ms and no animation after 300 ms, closing animates too, and the Help panel's Reduce motion box stops both. It writes `e2e/out/q5-door-mid.png` (a half-open door) and `e2e/out/q5-help-reduce-motion.png`. | A console error or page error on either page, a failed Q5 check, or an exception. It prints failed self-checks from the first page but does not fail the run on them. |
 | [e2e/editor-prebuilts-firstperson.cjs](../e2e/editor-prebuilts-firstperson.cjs) | `npm run e2e` | The setting picker, creating a Deep forest map from a seed, stamping a prebuilt (Tavern common room), undo and redo of the stamp, a round trip, the generator panel controls, and first person in eight settings (forest, tundra, tower, graveyard, volcanic, coast, castle, icecave). | A console error or page error, or an exception. It does not run the self-check. |
 | [e2e/editor-contact-sheets.cjs](../e2e/editor-contact-sheets.cjs) | `npm run e2e` | Draws contact sheets in the page and saves them as PNG files: icons in three styles, first-person sprites, every prebuilt, and settings in two styles. Then runs the self-check. | A console error or page error, a failed self-check, or an exception. |
 | [e2e/app-smoke.cjs](../e2e/app-smoke.cjs) | `npm run e2e:app` | The phase 2 app: paint, wall, undo, open samples, switch to 3D, walk forward with the keyboard, open a door, and return to 2D. It prints whether the canvases exist, whether the player moved, and whether undo is enabled after a door opens, but it does not compare those values with anything. | A console error or page error, or an exception (including a button that cannot be found). It does not run a self-check. |
 
 `npm run e2e` first runs `npm run build-legacy`, then chains the four phase 1 scripts with `&&`. If one fails, the later ones do not run. In CI the phase 2 step runs even when the phase 1 step fails, so one run reports both.
 
-The scripts reach into the page through test hooks: `window.Gridwalk` for phase 1 and `window.__gridwalk3d` for phase 2. They also call helper methods on `Gridwalk.Raycaster` such as `poke` (set the player position) and `debug` (read it). Those names are kept on purpose, as AGENTS.md explains.
+The scripts reach into the page through test hooks: `window.Gridwalk` for phase 1 and `window.__gridwalk3d` for phase 2. They also call helper methods on `Gridwalk.Raycaster` such as `poke` (set the player position) and `debug` (read it). Those names are kept on purpose, as AGENTS.md explains. Three more hooks serve the motion checks. `setReduceMotion(bool)` is what the Help panel calls. `lightAt(x, y)` returns the light sample at a map position as of the last drawn frame. `doorAnims()` returns the door animations still running, each with a `progress` from 0 to 1.
 
 ### Continuous integration
 
@@ -271,7 +273,11 @@ Phase 2 code in TypeScript, such as `src/core/nav.ts` and `src/render3d/buildLev
 
 The current scripts wait with real time (`waitForTimeout`) and hold keys for fixed milliseconds, so frames and positions vary a little between machines. For new animation tests, use Playwright's clock. Call `page.clock.install()` before the page loads its code, then advance time with `page.clock.runFor(ms)`. Frames then advance by exactly the amount you ask for, and the result repeats.
 
-No current script uses `page.clock`, so this advice has not yet been tried against this codebase.
+`e2e/editor-painted-doors.cjs` is the first script to use `page.clock`, for the torch flicker and door animation checks. What it showed about this codebase:
+
+- Time keeps running normally after `install()`. To freeze it, call `page.clock.pauseAt(date)` with a date in the future of the page's clock, then move it only with `runFor(ms)`. The script freezes just before each timed check and calls `resume()` before it clicks the Help panel, so the UI steps behave as usual.
+- The clock belongs to the browser context, not to one page. The script therefore opens a second page for the timed checks, after the first page's steps have finished with real time. Anything that must keep real time has to run before `install()`.
+- The raycaster's `requestAnimationFrame` loop and `performance.now()` both follow the fake clock, so `runFor(100)` advances flicker and door animation by exactly 100 ms.
 
 ### Add a self-check entry for invariants a save could break
 

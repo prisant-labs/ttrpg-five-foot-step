@@ -13,7 +13,14 @@ const Raycaster = (() => {
   // edge codes: what a ray or the player meets on a cell edge
   const E_WALL = 1, E_WINDOW = 2, E_WOOD = 3, E_IRON = 4, E_DOUBLE = 5, E_PORT = 6, E_SECRET = 7, E_OPEN = 8, E_LOCKED = 10;
   const OPAQUE = [0, 1, 0, 1, 1, 1, 0, 1, 0, 0, 1], BLOCKS = [0, 1, 1, 1, 1, 1, 1, 1, 0, 0, 1], IS_DOOR = [0, 0, 0, 1, 1, 1, 0, 0, 0, 0, 0];
+  // Fire-like lights flicker; the amount is the brightness swing either side of normal. Render-only, never saved. Unlisted lights hold steady.
+  const FIRE = 0.18, FLICKER = { torch: FIRE, brazier: FIRE, campfire: FIRE, fireplace: FIRE, bonfire: FIRE, fire: FIRE, candles: FIRE, chandelier: FIRE, forge: FIRE, lava: 0.06 };
+  const DOOR_MS = 250; // how long a door takes to slide or rise
   let active = false, map = null, levelIndex = 0, lv = null, texSets = new Map();
+  // Motion state lives out here, not in lv, so the prepare() rebuild after a door toggle does not drop it.
+  let reduceMotion = false, tNow = 0; // tNow: the time of the current frame in ms (the rAF timestamp); flicker and door animation both read it
+  const anims = [], animN = new Map(), animW = new Map(); // door animations; animN and animW index the ones on the level being drawn by edge number
+  let aU = 0, aV = 0; // out-values of animHit()
   let wrap = null, cv = null, ctx = null, hudTop = null, hudPrompt = null, mini = null, miniBase = null;
   let W = 0, H = 0, img = null, pix = null, depth = null, focal = 1, resIdx = 2;
   const P = { x: 0, y: 0, a: 0, pitch: 0, vx: 0, vy: 0 };
@@ -347,7 +354,7 @@ const Raycaster = (() => {
   function prepare(L) {
     const setting = getSetting(map.settingId), w = L.width, h = L.height, ts = textureSet(setting);
     const v = { L, w, h, set: ts, tex: ts.list.slice(), floor: new Int16Array(w * h).fill(-1), solid: new Uint8Array(w * h), eN: new Uint8Array(w * (h + 1)), eW: new Uint8Array((w + 1) * h),
-      light: new Float32Array(w * LR * h * LR), sprites: [], conn: new Map(), hazard: new Map(),
+      light: new Float32Array(w * LR * h * LR), base: new Float32Array(w * LR * h * LR), flick: [], isStatic: false, sprites: [], conn: new Map(), hazard: new Map(),
       sky: (L.lighting.openSky != null ? L.lighting.openSky : !!ts.sky) ? (ts.sky || setting.textures3d.sky || ["#86aed4", "#d3e2ee"]) : null,
       amb: L.lighting.ambient != null ? L.lighting.ambient : setting.lighting.ambient, tint: setting.lighting.tint || [1, 1, 1],
       fog: Render2D.rgbOf(L.lighting.fogColor || setting.lighting.fogColor), dens: L.lighting.fogDensity != null ? L.lighting.fogDensity : setting.lighting.fogDensity };
@@ -384,15 +391,63 @@ const Raycaster = (() => {
       const li = en && en.light;
       if (li) { // bake this light into the sub-cell light map, blocked by walls
         const lx = o.x + ew / 2 + 0.013, ly = o.y + eh / 2 + 0.017, r = li.radius, lw = w * LR;
+        const amt = FLICKER[o.typeId] || 0, fi = amt ? [] : null, fv = amt ? [] : null; // a flickering light keeps its own samples instead of going into the base
         for (let sy = Math.max(0, Math.floor((ly - r) * LR)); sy < Math.min(h * LR, Math.ceil((ly + r) * LR)); sy++) for (let sx = Math.max(0, Math.floor((lx - r) * LR)); sx < Math.min(lw, Math.ceil((lx + r) * LR)); sx++) {
           const px = (sx + 0.5) / LR, py = (sy + 0.5) / LR, dx = px - lx, dy = py - ly, d = Math.hypot(dx, dy);
           if (d >= r || !isFloor(px | 0, py | 0)) continue;
           if (d > 0.3 && castRay(L, lx, ly, dx / d, dy / d, d) < d - 0.36) continue;
-          v.light[sy * lw + sx] += Math.pow(1 - d / r, 1.4) * 0.85;
+          const val = Math.pow(1 - d / r, 1.4) * 0.85;
+          if (fi) { fi.push(sy * lw + sx); fv.push(val); } else v.base[sy * lw + sx] += val;
         }
+        if (fi && fi.length) v.flick.push({ amount: amt, phase: Math.imul(o.x + 1, 73856093) ^ Math.imul(o.y + 1, 19349663), idx: Int32Array.from(fi), val: Float32Array.from(fv) });
       }
     }
+    applyLight(v);
     return v;
+  }
+  /** Rebuild the light the renderer reads: the steady base plus each flickering light times its flicker at the current frame time. Cheap enough to run every frame. */
+  function applyLight(v) {
+    if (reduceMotion) { if (v.isStatic) return; v.isStatic = true; } else v.isStatic = false;
+    const L = v.light, t = tNow / 1000;
+    L.set(v.base);
+    for (const f of v.flick) {
+      const m = reduceMotion ? 1 : flicker(t, f.phase, f.amount), idx = f.idx, val = f.val;
+      for (let i = 0; i < idx.length; i++) L[idx[i]] += val[i] * m;
+    }
+  }
+
+  /* ---------------- door animation ---------------- */
+  // The edit and the collision change at once (History op). This only changes how the door is drawn for DOOR_MS: a wood, iron or locked door
+  // slides toward the end of its edge, a double door parts in the middle, a portcullis rises. A ray through the open part passes.
+  const easeDoor = (p) => p * p * (3 - 2 * p);
+  const animKey = (levelId, e) => levelId + ":" + e.x + "," + e.y + e.side;
+  const animP = (a, now) => clamp((now - a.t0) / DOOR_MS, 0, 1);
+  const animOpen = (a, now) => a.from + (a.to - a.from) * easeDoor(animP(a, now)); // how open the door looks: 0 closed, 1 open
+  function startDoorAnim(levelId, e, opening) {
+    if (reduceMotion) return;
+    const key = animKey(levelId, e), old = anims.findIndex((a) => a.key === key), now = performance.now();
+    const from = old >= 0 ? animOpen(anims[old], now) : opening ? 0 : 1; // flipping a door mid-motion starts from where it looks to be
+    if (old >= 0) anims.splice(old, 1);
+    anims.push({ key, level: levelId, x: e.x, y: e.y, side: e.side, opening, from, to: opening ? 1 : 0, t0: now, code: edgeCode({ type: "door", state: "closed", variant: e.variant }), o: from });
+  }
+  /** Before drawing: drop finished animations and index the live ones on this level by edge number. */
+  function prepareAnims() {
+    animN.clear(); animW.clear();
+    for (let i = anims.length - 1; i >= 0; i--) if (animP(anims[i], tNow) >= 1) anims.splice(i, 1);
+    for (const a of anims) {
+      if (a.level !== lv.L.id) continue;
+      a.o = animOpen(a, tNow);
+      if (a.side === "n") animN.set(a.y * lv.w + a.x, a); else animW.set(a.y * (lv.w + 1) + a.x, a);
+    }
+    return animN.size + animW.size;
+  }
+  /** What a ray meets on an animating door at fraction s along the edge: the door's edge code if the panel is there, 0 if the ray passes. Sets aU (texture column) and aV (texture rows to shift down). */
+  function animHit(a, s) {
+    const o = a.o; aU = s; aV = 0;
+    if (a.code === E_PORT) { aV = o * T; return o >= 1 ? 0 : a.code; } // the panel rises: its texture and its lower edge move up together
+    if (a.code === E_DOUBLE) { const half = 0.5 * o; if (s + half < 0.5) { aU = s + half; return a.code; } if (s - half >= 0.5) { aU = s - half; return a.code; } return 0; } // two halves part from the middle
+    if (s < o) return 0; // one panel slides toward the far end; the texture moves with it
+    aU = s - o; return a.code;
   }
 
   /* ---------------- movement ---------------- */
@@ -447,6 +502,7 @@ const Raycaster = (() => {
   }
   function render() {
     const { w, h, floor, tex, light, eN, eW } = lv, lw = w * LR;
+    applyLight(lv); const nAnim = prepareAnims();
     const dirX = Math.cos(P.a), dirY = Math.sin(P.a), rgtX = -dirY, rgtY = dirX;
     const horizon = Math.round(H / 2 + P.pitch), amb = lv.amb * 0.85, dens = lv.dens * 0.75;
     const fr = lv.fog[0], fg = lv.fog[1], fb = lv.fog[2], tr = lv.tint[0], tg = lv.tint[1], tb = lv.tint[2];
@@ -476,16 +532,18 @@ const Raycaster = (() => {
       }
     }
     // walls: one ray per column; see-through edges are remembered and drawn back to front
-    const hitT = [0, 0, 0, 0, 0], hitU = [0, 0, 0, 0, 0], hitC = [0, 0, 0, 0, 0], hitS = [0, 0, 0, 0, 0];
+    const hitT = [0, 0, 0, 0, 0], hitU = [0, 0, 0, 0, 0], hitC = [0, 0, 0, 0, 0], hitS = [0, 0, 0, 0, 0], hitV = [0, 0, 0, 0, 0];
     for (let x = 0; x < W; x++) {
       const camX = (x + 0.5 - W / 2) / focal, rdx = dirX + rgtX * camX, rdy = dirY + rgtY * camX;
       let cx = Math.floor(P.x), cy = Math.floor(P.y), n = 0;
       const stX = rdx > 0 ? 1 : -1, stY = rdy > 0 ? 1 : -1, dX = rdx !== 0 ? Math.abs(1 / rdx) : 1e30, dY = rdy !== 0 ? Math.abs(1 / rdy) : 1e30;
       let tX = rdx !== 0 ? (rdx > 0 ? cx + 1 - P.x : P.x - cx) * dX : 1e30, tY = rdy !== 0 ? (rdy > 0 ? cy + 1 - P.y : P.y - cy) * dY : 1e30;
       for (let i = 0; i < 96; i++) {
-        let code, t, u, side;
-        if (tX < tY) { t = tX; side = 0; code = eW[cy * (w + 1) + (stX > 0 ? cx + 1 : cx)]; u = P.y + t * rdy; cx += stX; tX += dX; } else { t = tY; side = 1; code = eN[(stY > 0 ? cy + 1 : cy) * w + cx]; u = P.x + t * rdx; cy += stY; tY += dY; }
-        if (code && code !== E_OPEN && code !== 9) { if (n < 5) { hitT[n] = t; hitU[n] = u - Math.floor(u); hitC[n] = code; hitS[n] = side; n++; } if (OPAQUE[code] || n >= 5) break; }
+        let code, t, u, side, ei, av = 0;
+        if (tX < tY) { t = tX; side = 0; ei = cy * (w + 1) + (stX > 0 ? cx + 1 : cx); code = eW[ei]; u = P.y + t * rdy; cx += stX; tX += dX; } else { t = tY; side = 1; ei = (stY > 0 ? cy + 1 : cy) * w + cx; code = eN[ei]; u = P.x + t * rdx; cy += stY; tY += dY; }
+        let hu = u - Math.floor(u);
+        if (nAnim) { const a = (side ? animN : animW).get(ei); if (a) { code = animHit(a, hu); hu = aU; av = aV; } } // an animating door overrides what the edge says
+        if (code && code !== E_OPEN && code !== 9) { if (n < 5) { hitT[n] = t; hitU[n] = hu; hitV[n] = av; hitC[n] = code; hitS[n] = side; n++; } if (OPAQUE[code] || n >= 5) break; }
         if (cx < 0 || cy < 0 || cx >= w || cy >= h) break;
       }
       for (let k = n - 1; k >= 0; k--) {
@@ -495,9 +553,10 @@ const Raycaster = (() => {
         let m = amb + 0.75 / (1 + t * t * 0.22) + (lx >= 0 && ly >= 0 && lx < w && ly < h ? light[((ly * LR) | 0) * lw + ((lx * LR) | 0)] : 0);
         if (m > 1.15) m = 1.15; if (hitS[k]) m *= 0.84;
         const fogK = 1 - Math.exp(-dens * t), ar = fr * fogK, ag = fg * fogK, ab = fb * fogK; m = m * (1 - fogK) * 256; const mr = (m * tr) | 0, mg = (m * tg) | 0, mb = (m * tb) | 0, me = ((1 - fogK) * 256) | 0;
-        const stepV = T / (bot - top); let v = (y0 - top) * stepV;
+        const stepV = T / (bot - top), vOff = hitV[k]; let v = (y0 - top) * stepV;
         for (let y = y0, idx = y0 * W + x; y <= y1; y++, idx += W, v += stepV) {
-          const c = tx[(Math.min(T - 1, v | 0)) * T + u];
+          let vi = (v + vOff) | 0; if (vi >= T) { if (vOff > 0) break; vi = T - 1; } // a rising portcullis has nothing below its lifted edge
+          const c = tx[vi * T + u];
           if (c >>> 24 < 128) continue;
           const gl = tx.glow && c >>> 24 === 200;
           let r = (((c & 255) * (gl ? me : mr)) >> 8) + ar, g = ((((c >> 8) & 255) * (gl ? me : mg)) >> 8) + ag, b = ((((c >> 16) & 255) * (gl ? me : mb)) >> 8) + ab;
@@ -565,9 +624,10 @@ const Raycaster = (() => {
     const e = hit.e;
     if (e.state === "locked") { say("Locked " + doorName(e) + ". Unlock it in the editor."); return; }
     if (e.state === "open" && hit.dist < RADIUS + 0.12) { say("Step clear of the doorway to close it."); return; }
-    const next = makeEdge(e.x, e.y, e.side, "door", e.state === "open" ? "closed" : "open", e.variant);
+    const opening = e.state !== "open", next = makeEdge(e.x, e.y, e.side, "door", opening ? "open" : "closed", e.variant);
     History.exec(map, { t: "edge", L: lv.L.id, x: e.x, y: e.y, side: e.side, a: Object.assign({}, e), b: next });
     IO.noteChange();
+    startDoorAnim(lv.L.id, e, opening);
     lv = prepare(lv.L); // edges, light through the doorway and the minimap all follow the new state
     try { miniBase = Render2D.renderToCanvas(map, lv.L, Math.max(3, Math.round(160 / Math.max(lv.w, lv.h))), { labels: false, showLight: false }); } catch (err) { /* minimap is optional */ }
   }
@@ -614,7 +674,7 @@ const Raycaster = (() => {
   function frame(now) {
     if (!active) return;
     raf = requestAnimationFrame(frame);
-    const dt = Math.min(0.05, Math.max(0.001, (now - last) / 1000)); last = now;
+    const dt = Math.min(0.05, Math.max(0.001, (now - last) / 1000)); last = now; tNow = now;
     update(dt);
     const t0 = performance.now();
     render();
@@ -667,6 +727,7 @@ const Raycaster = (() => {
     try {
       if (!wrap) build();
       map = m; texSets = new Map(); // textures follow the map's current setting
+      tNow = performance.now(); anims.length = 0;
       loadLevel(index);
       P.x = start.x; P.y = start.y; P.a = start.angle || 0; P.pitch = 0; P.vx = P.vy = 0; fade = 0.6;
       for (const k of Object.keys(keys)) keys[k] = false;
@@ -689,5 +750,11 @@ const Raycaster = (() => {
 
   /** A sprite as a canvas, for the catalog and for tests. */
   function spriteCanvas(typeId) { const cv = document.createElement("canvas"); cv.width = cv.height = T; cv.getContext("2d").putImageData(new ImageData(new Uint8ClampedArray(spriteFor(SPRITES[typeId] ? typeId : "unknown").buffer.slice(0)), T, T), 0, 0); return cv; }
-  return { enter, exit, spriteCanvas, hasSprite: (typeId) => !!SPRITES[typeId], isActive: () => active, debug: () => ({ W, H, fps, x: P.x, y: P.y, a: P.a, level: levelIndex, sprites: lv ? lv.sprites.length : 0, locked }), poke: (o) => Object.assign(P, o), canStand: (x, y) => canStand(x, y), renderOnce: () => { const t = performance.now(); render(); return performance.now() - t; }, use: () => useConnector(), interact: () => interact(), doorAhead: () => { const d = doorAhead(); return d ? Object.assign({ dist: d.dist }, d.e) : null; }, hud: () => ({ prompt: hudPrompt.hidden ? "" : hudPrompt.textContent, alert: hudAlert.hidden ? "" : hudAlert.textContent }) };
+  /** Reduce motion on: flicker holds at its mean and doors snap. The UI calls this at start-up and when the setting changes. */
+  function setReduceMotion(on) { reduceMotion = !!on; if (reduceMotion) anims.length = 0; if (lv) { lv.isStatic = false; applyLight(lv); } }
+  /** Test hook: the light sample at a map position as of the last drawn frame. */
+  function lightAt(x, y) { if (!lv || x < 0 || y < 0 || x >= lv.w || y >= lv.h) return 0; return lv.light[((y * LR) | 0) * lv.w * LR + ((x * LR) | 0)]; }
+  /** Test hook: the door animations still running, with progress from 0 to 1. */
+  function doorAnims() { const now = performance.now(); return anims.filter((a) => animP(a, now) < 1).map((a) => ({ key: a.key, opening: a.opening, progress: +animP(a, now).toFixed(3) })); }
+  return { enter, exit, setReduceMotion, lightAt, doorAnims, spriteCanvas, hasSprite: (typeId) => !!SPRITES[typeId], isActive: () => active, debug: () => ({ W, H, fps, x: P.x, y: P.y, a: P.a, level: levelIndex, sprites: lv ? lv.sprites.length : 0, locked }), poke: (o) => Object.assign(P, o), canStand: (x, y) => canStand(x, y), renderOnce: () => { const t = performance.now(); tNow = t; render(); return performance.now() - t; }, use: () => useConnector(), interact: () => interact(), doorAhead: () => { const d = doorAhead(); return d ? Object.assign({ dist: d.dist }, d.e) : null; }, hud: () => ({ prompt: hudPrompt.hidden ? "" : hudPrompt.textContent, alert: hudAlert.hidden ? "" : hudAlert.textContent }) };
 })();

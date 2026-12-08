@@ -30,7 +30,7 @@ Five Foot Step is a desktop web tool for a D&D dungeon master: draw a battle map
 - Library panel with two tabs: Objects (search, categories, recents, per-setting picks) and Prebuilts (48 rooms and scenes with previews)
 - 33 settings in five groups, 25 floors, 148 catalog entries, multi-level maps with linked stairs, ladders, ropes, trapdoors, hatches and portals
 - 3 render styles: Tactical, Parchment (hand-drawn ink), Painted (generated textures, soft shadows, darkness that light sources cut through)
-- First person: thin walls on cell edges, doors, windows, floor and ceiling, billboards, lighting, fog, minimap. E opens and closes doors and uses stairs. Standing on a hazard shows its name and DC
+- First person: thin walls on cell edges, doors, windows, floor and ceiling, billboards, lighting, fog, minimap. E opens and closes doors and uses stairs. Fire-like lights flicker and doors slide or rise over a quarter of a second (a Reduce motion setting in the Help panel turns both off; doors do not yet swing on a hinge). Standing on a hazard shows its name and DC
 - Generators: one per setting, seeded; same seed, setting and options always give the same map. Options: levels, size, object density, hazards
 - Save and load JSON (schema v2 with migration), PNG export, autosave
 

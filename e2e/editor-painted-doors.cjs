@@ -5,7 +5,8 @@ const { chromium } = require('playwright');
 const path = require('path');
 (async () => {
   const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || undefined, channel: process.env.CHROME_PATH ? undefined : 'chromium', args: ['--no-sandbox'] });
-  const page = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage();
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'no-preference' });
+  const page = await ctx.newPage();
   const errors = [];
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text().slice(0, 300)); });
   page.on('pageerror', (e) => errors.push('pageerror: ' + e.message + ' ' + (e.stack || '').split('\n').slice(1, 3).join('|')));
@@ -40,6 +41,86 @@ const path = require('path');
   await page.keyboard.press('Control+z');
   log('after-undo', await G(() => Gridwalk.History.sizes()));
   log('selfcheck', (await G(() => Gridwalk.IO.selfCheck())).filter((r) => !r.ok));
+  // ---- Q5: torch flicker and door animation. A SECOND page in the same context with a controlled clock (the first page above keeps real time). ----
+  // Time runs normally after page.clock.install(); pauseAt() freezes it, and then only runFor() moves it, so the checks below are repeatable.
+  // This is the first script to use page.clock. The clock is per context, so nothing above this line may run after install().
+  const page2 = await ctx.newPage();
+  page2.on('console', (m) => { if (m.type() === 'error') errors.push('page2: ' + m.text().slice(0, 300)); });
+  page2.on('pageerror', (e) => errors.push('page2 pageerror: ' + e.message));
+  await page2.clock.install();
+  await page2.goto('file://' + path.resolve('dist-legacy/gridwalk.html')); await page2.waitForTimeout(400);
+  const G2 = (fn, a) => page2.evaluate(fn, a);
+  let clockAt = Date.now();
+  const freeze = () => page2.clock.pauseAt(new Date((clockAt += 120000)));
+  const check = (name, ok, detail) => { log('q5 ' + name, { ok, detail }); if (!ok) { errors.push('q5 check failed: ' + name + ' ' + JSON.stringify(detail)); } };
+  // Samples the light next to a torch every 100 ms for one second of fake time.
+  const sampleLight = async () => { const spot = await G2(() => { const { Editor, Raycaster, Model } = Gridwalk, L = Editor.state.map.levels[Raycaster.debug().level], o = L.objects.find((q) => q.typeId === 'torch'); return o ? { x: o.x + 0.8, y: o.y + 0.5 } : null; }); if (!spot) return null; const v = []; for (let i = 0; i <= 10; i++) { v.push(await G2((q) => Gridwalk.Raycaster.lightAt(q.x, q.y), spot)); await page2.clock.runFor(100); } return v; };
+  const closedDoor = () => G2(() => { const { Editor, Raycaster, Model } = Gridwalk, L = Editor.state.map.levels[Raycaster.debug().level]; const e = L.edges.find((q) => q.type === 'door' && q.state === 'closed' && q.variant !== 'portcullis' && q.side === 'n' && L.cells[q.y] && L.cells[q.y][q.x]); if (!e) return null; Raycaster.poke({ x: e.x + 0.5, y: e.y + 0.55, a: -Math.PI / 2, vx: 0, vy: 0 }); return { x: e.x, y: e.y, side: e.side, variant: e.variant, ahead: !!Raycaster.doorAhead() }; });
+  const doorState = (e) => G2((q) => { const { Editor, Raycaster, Model } = Gridwalk; return Model.getEdge(Editor.state.map.levels[Raycaster.debug().level], q.x, q.y, q.side).state; }, e);
+  await page2.click('text=Create map');
+  await G2(() => Gridwalk.Editor.setMap(Gridwalk.Generators.sample('dungeon')));
+  await page2.selectOption('#selStyle', 'tactical');
+  await page2.keyboard.press('Tab'); await page2.waitForTimeout(700);
+  check('first person on', await G2(() => Gridwalk.Raycaster.isActive()), null);
+  await freeze();
+  // flicker on (default: the headless browser's system setting is "no preference")
+  const lit = await sampleLight();
+  check('torch found', !!lit, null);
+  const litRange = Math.max(...lit) - Math.min(...lit);
+  check('light beside a torch changes over 1 s', litRange > 0.02, { range: +litRange.toFixed(3), samples: lit.map((x) => +x.toFixed(3)) });
+  // door animation: progress strictly between 0 and 1 at about 100 ms, and gone by 300 ms
+  const door = await closedDoor();
+  check('door ahead', !!door && door.ahead, door);
+  await G2(() => Gridwalk.Raycaster.interact());
+  await G2((q) => Gridwalk.Raycaster.poke({ y: q.y + 1.25 }), door); // step back so the whole door is in view for the screenshot
+  check('door state changes at once', (await doorState(door)) === 'open', null);
+  const a0 = await G2(() => Gridwalk.Raycaster.doorAnims());
+  await page2.clock.runFor(100);
+  const a100 = await G2(() => Gridwalk.Raycaster.doorAnims());
+  check('door animating at about 100 ms', a100.length === 1 && a100[0].progress > 0 && a100[0].progress < 1 && a100[0].opening === true, { at0: a0, at100: a100 });
+  await page2.clock.runFor(25);
+  await page2.screenshot({ path: 'e2e/out/q5-door-mid.png' });
+  log('q5 door-mid', await G2(() => Gridwalk.Raycaster.doorAnims()));
+  await page2.clock.runFor(175);
+  check('no animation after 300 ms', (await G2(() => Gridwalk.Raycaster.doorAnims())).length === 0, null);
+  // closing animates too (the same door, still ahead of the player)
+  await G2(() => Gridwalk.Raycaster.interact());
+  const aClose = await G2(() => Gridwalk.Raycaster.doorAnims());
+  await page2.clock.runFor(100);
+  const aClose100 = await G2(() => Gridwalk.Raycaster.doorAnims());
+  check('closing animates', (await doorState(door)) === 'closed' && aClose100.some((a) => a.opening === false && a.progress > 0 && a.progress < 1), { aClose, aClose100 });
+  await page2.clock.runFor(300);
+  // turn Reduce motion on from the Help panel, the way a person would
+  await page2.keyboard.press('Escape'); await page2.waitForTimeout(100);
+  await page2.clock.resume();
+  await page2.click('#btnHelp');
+  check('reduce motion box starts unticked', !(await page2.isChecked('#help-reduce-motion')), null);
+  log('q5 help note', await page2.textContent('#help-reduce-motion-note'));
+  await page2.check('#help-reduce-motion');
+  check('reduce motion stored as on', (await G2(() => localStorage.getItem('gridwalk.reduceMotion'))) === '"on"', await G2(() => localStorage.getItem('gridwalk.reduceMotion')));
+  await page2.screenshot({ path: 'e2e/out/q5-help-reduce-motion.png' });
+  await page2.click('#modalRoot button:has-text("Close")');
+  await page2.keyboard.press('Tab'); await page2.waitForTimeout(700);
+  await freeze();
+  const still = await sampleLight();
+  check('light holds steady with reduce motion on', Math.max(...still) - Math.min(...still) === 0, { samples: still.map((x) => +x.toFixed(3)) });
+  const door3 = await closedDoor();
+  check('door ahead (reduce motion)', !!door3 && door3.ahead, door3);
+  await G2(() => Gridwalk.Raycaster.interact());
+  await page2.clock.runFor(100);
+  check('no door animation starts with reduce motion on', (await doorState(door3)) === 'open' && (await G2(() => Gridwalk.Raycaster.doorAnims())).length === 0, null);
+  // back to following the system setting: the system says reduce, so the light holds steady without any stored choice
+  await page2.keyboard.press('Escape'); await page2.waitForTimeout(100);
+  await page2.clock.resume();
+  await page2.click('#btnHelp');
+  await page2.click('#help-reduce-motion-follow');
+  check('follow system clears the stored choice', (await G2(() => localStorage.getItem('gridwalk.reduceMotion'))) === null && !(await page2.isChecked('#help-reduce-motion')), null);
+  await page2.click('#modalRoot button:has-text("Close")');
+  await page2.emulateMedia({ reducedMotion: 'reduce' }); await page2.waitForTimeout(200);
+  await page2.keyboard.press('Tab'); await page2.waitForTimeout(700);
+  await freeze();
+  const sys = await sampleLight();
+  check('light holds steady when the system asks for reduced motion', Math.max(...sys) - Math.min(...sys) === 0, { samples: sys.map((x) => +x.toFixed(3)) });
   log('errors', errors);
   await browser.close();
   if (errors.length) process.exitCode = 1;

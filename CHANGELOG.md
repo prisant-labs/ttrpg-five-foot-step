@@ -6,6 +6,9 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ### Added
 
+- First person feels alive. Fire-like lights (torch, brazier, campfire, fireplace, bonfire, fire, candles, chandelier, forge) flicker smoothly, lava flickers gently, and the other lights hold steady. Doors now take a quarter of a second to open and close: a wood or iron door slides along its edge, a double door parts from the middle, and a portcullis rises. The door still opens or closes at once for movement and for Undo, and only the drawing is animated. The doors slide or rise rather than swing on a hinge, because a true swing needs a rotated wall segment in the ray loop. That is a possible follow-up.
+- A **Reduce motion** checkbox in the Help panel (the `?` button) turns off flicker and door animation. It follows your system setting until you tick or untick it, and a "Follow system setting" button returns to that. The choice is saved on this device under `gridwalk.reduceMotion`.
+- `Model.flicker(t, phase, amount)` in the shared core: a smooth, deterministic flicker multiplier (no random source and no clock). Test hooks `Gridwalk.Raycaster.setReduceMotion`, `lightAt` and `doorAnims`, and a browser check that is the first to use Playwright's fake clock.
 - A **3D** button in the editor's top bar. On the website it shows the current map and level in the 3D Spike inside the editor, with Refresh, Open in new tab ↗ and Back to 2D buttons. Esc goes back to 2D.
 - The handoff from the claude.ai build chat (29 November to 3 December 2026): the phase 1 single-file editor, the phase 2 Vite and React foundation, the Style Lab and 3D Spike prototypes, 15 sample maps, unit tests, browser tests and docs.
 - Repo scaffolding: `AGENTS.md` with `CLAUDE.md` importing it, `.gitattributes`, `.editorconfig`, this changelog, and issue and pull request templates.

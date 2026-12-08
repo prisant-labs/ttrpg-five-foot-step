@@ -30,7 +30,11 @@ const UI = (() => {
   const genPrefs = { density: "normal", hazards: "normal" };
   let catalogKey = "", propsKey = "", binders = [], modalCleanup = null, saveStatus = { text: "", warn: false }, flash = null, flashTimer = null, linkLevelChoice = null;
   const collapsed = new Set();
-  const store = { get(k) { try { return JSON.parse(localStorage.getItem("gridwalk." + k)); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem("gridwalk." + k, JSON.stringify(v)); } catch (e) { /* optional */ } } };
+  const store = { get(k) { try { return JSON.parse(localStorage.getItem("gridwalk." + k)); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem("gridwalk." + k, JSON.stringify(v)); } catch (e) { /* optional */ } }, del(k) { try { localStorage.removeItem("gridwalk." + k); } catch (e) { /* optional */ } } };
+  // Reduce motion: "on" or "off" in storage once the player chooses; absent means follow the system setting.
+  const systemReducesMotion = () => { try { return window.matchMedia("(prefers-reduced-motion: reduce)").matches; } catch (e) { return false; } };
+  const ownReduceMotion = () => { const v = store.get("reduceMotion"); return v === "on" || v === "off" ? v : null; };
+  const reduceMotionOn = () => { const v = ownReduceMotion(); return v ? v === "on" : systemReducesMotion(); };
 
   /* ---------------- top bar ---------------- */
   function renderTabs() {
@@ -431,10 +435,22 @@ const UI = (() => {
   ];
   function openHelp() {
     const results = h("ul", { class: "checks" });
+    const rm = h("input", { id: "help-reduce-motion", type: "checkbox", checked: reduceMotionOn() }), rmNote = h("p", { class: "hint", id: "help-reduce-motion-note" });
+    const rmFollow = h("button", { class: "btn", type: "button", id: "help-reduce-motion-follow", text: "Follow system setting" });
+    const rmSync = () => {
+      const own = ownReduceMotion();
+      rmNote.textContent = (own ? "Set here. " : "Following your system setting. ") + "Your system setting is currently: reduce motion " + (systemReducesMotion() ? "on" : "off") + ".";
+      rmFollow.hidden = !own;
+    };
+    rm.onchange = () => { store.set("reduceMotion", rm.checked ? "on" : "off"); Raycaster.setReduceMotion(rm.checked); rmSync(); };
+    rmFollow.onclick = () => { store.del("reduceMotion"); rm.checked = reduceMotionOn(); Raycaster.setReduceMotion(rm.checked); rmSync(); };
+    rmSync();
     openModal([
       h("h1", { text: "Keyboard shortcuts" }),
       h("p", { text: "Shortcuts work while the pointer is on the map. They pause while you type in a field." }),
       h("dl", { class: "keys" }, SHORTCUTS.map(([what, keys]) => h("div", {}, h("dt", { text: what }), h("dd", { text: keys })))),
+      h("div", { style: "display:flex;gap:12px;flex-wrap:wrap;align-items:center;margin:14px 0 6px" }, h("label", { class: "check", for: "help-reduce-motion", style: "color:var(--text);font-size:13px" }, rm, "Reduce motion (torch flicker and door animation)"), rmFollow),
+      rmNote,
       results,
       h("div", { class: "foot" },
         h("div", { class: "left" }, btn("Run self-check", () => results.replaceChildren(...IO.selfCheck().map((r) => h("li", { class: r.ok ? "ok" : "bad", text: r.name + (r.detail ? ": " + r.detail : "") }))), "", "Round-trip, undo/redo, generator and catalog checks")),
@@ -584,6 +600,8 @@ const UI = (() => {
   function refreshAll() { propsKey = ""; linkLevelChoice = null; renderTopbar(); renderTools(); renderToolOptions(); renderCatalog(); renderProps(true); renderStatus(); }
   function init() {
     (store.get("collapsed") || []).forEach((id) => collapsed.add(id));
+    Raycaster.setReduceMotion(reduceMotionOn());
+    try { const mq = window.matchMedia("(prefers-reduced-motion: reduce)"); mq.addEventListener("change", () => { if (!ownReduceMotion()) Raycaster.setReduceMotion(systemReducesMotion()); }); } catch (e) { /* older browsers: the value read at start-up stands */ }
     $("selSetting").append(...SETTING_GROUPS.map((gname) => h("optgroup", { label: gname }, SETTINGS.filter((s) => s.group === gname).map((s) => h("option", { value: s.settingId, text: s.name })))));
     $("selSetting").addEventListener("change", (ev) => Editor.setSetting(ev.target.value));
     $("selStyle").append(...Object.entries(Render2D.STYLES).map(([id, s]) => h("option", { value: id, text: s.name })));
