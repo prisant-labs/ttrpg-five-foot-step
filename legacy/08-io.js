@@ -39,12 +39,13 @@ const IO = (() => {
       return true;
     } catch (e) { return false; }
   }
-  /** PNG of the current level at a chosen number of pixels per cell. */
+  /** PNG of the current level at a chosen number of pixels per cell. With o.player the image is a player copy:
+      playerView drops secret doors, hidden traps, DM markers, labels and notes before anything is drawn. */
   function exportPng(o) {
-    const st = Editor.state, L = Editor.level();
+    const st = Editor.state, L = Editor.level(), player = !!o.player;
     let cv;
-    try { cv = Render2D.renderToCanvas(st.map, L, o.pxPerCell, { styleId: o.styleId, showGrid: o.showGrid, showLight: st.showLight, labels: o.labels, dpr: Math.max(1, o.pxPerCell / 40) }); } catch (e) { UI.toast("Could not render the image: " + e.message, "error"); return; }
-    const name = fileName(st.map).replace(".battlemap.json", "") + "-" + (L.name.toLowerCase().replace(/[^a-z0-9]+/g, "-") || "level") + "-" + o.pxPerCell + "px.png";
+    try { cv = Render2D.renderToCanvas(st.map, player ? playerView(L) : L, o.pxPerCell, { styleId: o.styleId, showGrid: o.showGrid, showLight: st.showLight, labels: player ? false : o.labels, dpr: Math.max(1, o.pxPerCell / 40) }); } catch (e) { UI.toast("Could not render the image: " + e.message, "error"); return; }
+    const name = fileName(st.map).replace(".battlemap.json", "") + "-" + (L.name.toLowerCase().replace(/[^a-z0-9]+/g, "-") || "level") + (player ? "-player" : "") + "-" + o.pxPerCell + "px.png";
     cv.toBlob(async (blob) => {
       if (!blob) { UI.toast("This browser could not encode an image that large. Try a smaller scale.", "error"); return; }
       const ok = await saveBlob(blob, name);
@@ -53,6 +54,8 @@ const IO = (() => {
       else UI.openImage("Save your map image", "Downloads are not available in this view. Right-click or long-press the image to save it as " + name + ".", cv.toDataURL("image/png"));
     }, "image/png");
   }
+  /** Write any edit still waiting on the autosave timer now, so the next map to arrive cannot take its place. Writes nothing when there are no unsaved edits, unless force is true: a clean map (just created, loaded or opened) was never written, so a caller about to replace it forces the write to keep it. */
+  function flushAutosave(force) { clearTimeout(timer); timer = null; if (dirty || force) autosave(); }
   function markDirty() {
     dirty = true; UI.setSaveStatus("Unsaved changes", true);
     clearTimeout(timer); timer = setTimeout(autosave, 900);
@@ -168,6 +171,31 @@ const IO = (() => {
       const m = migrate(old);
       return (m.schemaVersion === SCHEMA_VERSION && m.levels.length === 1 && m.levels[0].edges[0].state === "open" && m.levels[0].cells[0][0].passable === true) || "unexpected migration result";
     });
+    check("A player copy hides every secret door, hazard, marker and note", () => {
+      const L = makeLevel({ width: 6, height: 4 });
+      for (let y = 0; y < 4; y++) for (let x = 0; x < 6; x++) L.cells[y][x] = makeCell("stone", x === 0 && y === 0 ? "DM note" : "");
+      setEdge(L, 2, 0, "n", { type: "secret" });
+      const lbl = makeObject("chest", 1, 1); lbl.props.label = "Hoard";
+      L.objects.push(lbl, makeObject("pit", 2, 1), makeObject("monster_spawn", 3, 1), makeObject("note_pin", 4, 1), makeObject("lava", 5, 1), makeObject("boss", 4, 2));
+      const before = JSON.stringify(L), P = playerView(L), types = P.objects.map((o) => o.typeId).sort().join(",");
+      if (JSON.stringify(L) !== before) return "playerView changed the level it was given";
+      if (P.edges.some((e) => e.type === "secret") || !getEdge(P, 2, 0, "n") || getEdge(P, 2, 0, "n").type !== "wall") return "the secret door was not turned into a wall";
+      if (types !== "chest,lava") return "expected chest and lava to remain, got " + types;
+      if (P.objects.some((o) => o.props.label)) return "a label survived";
+      if (P.cells.some((row) => row.some((c) => c && c.note))) return "a cell note survived";
+        return true;
+      });
+    check("A share link reproduces its map", () => {
+      for (const [id, o] of [["dungeon", { levels: 1, width: 30, height: 30, density: "normal", hazards: "normal" }], ["ship", { levels: 3, width: 30, height: 15, density: "normal", hazards: "normal" }], ["tower", { levels: 3, width: 24, height: 24, density: "busy", hazards: "none" }], ["village", { levels: 2, width: 40, height: 28, density: "sparse", hazards: "many" }]]) {
+        const p = Object.assign({ settingId: id, seed: "check link" }, o), text = Generators.encodeLink(p), dec = text && Generators.decodeLink("#" + text);
+        if (!dec || !dec.ok || !dec.versionMatches) return id + ": the link did not decode";
+        const again = Generators.mapFromLink(dec.params), direct = Generators.newMap(id, "check link", o);
+        if (JSON.stringify(serialize(again)) !== JSON.stringify(serialize(direct))) return id + ": the link opened a different map";
+        const found = Generators.recoverLink(direct);
+        if (!found || !Generators.linkReproduces(found, direct)) return id + ": no link could be recovered from the map";
+      }
+      return true;
+    });
     check("Undo then redo restores the same map", () => {
       const scratch = migrate(serialize(map)), L = scratch.levels[0], before = JSON.stringify(serialize(scratch)), H = createHistory(); // private history, the real one is untouched
       const ops = [
@@ -201,25 +229,59 @@ const IO = (() => {
     probeHost();
   }
 
-  return { init, save, exportPng, noteChange: () => markDirty(), pickFile, loadText, loadFile, markClean, peekAutosave, restoreAutosave, selfCheck, toJSON, fileName, isDirty: () => dirty };
+  return { init, save, exportPng, noteChange: () => markDirty(), pickFile, loadText, loadFile, markClean, flushAutosave, peekAutosave, restoreAutosave, selfCheck, toJSON, fileName, isDirty: () => dirty };
 })();
 
 /* ======================================================================
    BOOT
    ====================================================================== */
+/** Take the hash off the address bar so a reload does not regenerate the shared map over later edits. replaceState does not fire hashchange. */
+function clearLinkHash() {
+  try { history.replaceState(null, "", location.pathname + location.search); } catch (e) { try { if (location.hash) location.hash = ""; } catch (e2) { /* a locked-down host: leave it */ } }
+}
+/** Open the map a decoded share link stands for. The link text came from a stranger, so nothing from it is ever read as HTML: names and seeds only reach textContent. */
+function openSharedLink(res, keepOpenMap) {
+  IO.flushAutosave(keepOpenMap); // flush first, so hadAutosave is true when this very call just wrote one
+  const hadAutosave = !!IO.peekAutosave();
+  Editor.setMap(Generators.mapFromLink(res.params));
+  UI.rememberGen(res.params);
+  IO.markClean("Opened from a shared link");
+  UI.toast("Opened the shared map “" + Editor.state.map.name + "”. Press Tab to walk it." + (hadAutosave ? " Your previous map is still available: choose New, then Continue." : ""));
+  if (!res.versionMatches) UI.toast("This link was made with an older version of the generator, so the map may differ from what the sender saw.", "warn");
+}
+/** A link pasted into a tab that is already open arrives as a hash change, not a page load. */
+function onLinkHashChange() {
+  const raw = location.hash;
+  if (!raw || raw === "#") return;
+  const res = Generators.decodeLink(raw);
+  clearLinkHash();
+  if (!res.ok) { UI.toast("Could not open that link: " + res.reason + ".", "error"); return; }
+  // A map that was just created, loaded or restored is clean, so it was never autosaved. Write it now (the untouched start-up map is the one exception: it is blank, and writing it would replace a real earlier autosave).
+  UI.confirmBox("Open the shared map?", "It replaces the map you have open. Your current map stays in the autosave until you edit the new one.", "Open it", () => openSharedLink(res, !(Editor.state.map === startupMap && !IO.isDirty())));
+}
+let startupMap = null; // the blank map start() makes when nothing else was opened or restored
 function start(saved) {
   UI.init();
   Editor.init(document.getElementById("cv"));
   IO.init();
+  let opened = false, badLink = null;
+  if (location.hash && location.hash !== "#") {
+    const res = Generators.decodeLink(location.hash);
+    clearLinkHash();
+    if (res.ok) { openSharedLink(res); opened = true; } else badLink = res.reason;
+  }
   let restored = false;
-  if (saved && saved.map) { // a republish while the page was open: carry the working map across
+  if (!opened && saved && saved.map) { // a republish while the page was open: carry the working map across
     try { Editor.setMap(migrate(saved.map)); IO.markClean("Restored"); restored = true; } catch (e) { restored = false; }
   }
-  if (!restored) {
+  if (!opened && !restored) {
     Editor.setMap(makeMap({ settingId: "dungeon" }));
+    startupMap = Editor.state.map;
     IO.markClean("New map");
     UI.openNewMap(true);
   }
+  if (badLink) UI.toast("Could not open that link: " + badLink + ". Starting a new map instead.", "error");
+  window.addEventListener("hashchange", onLinkHashChange);
   const hot = window.claude && window.claude.hot;
   if (hot && typeof hot.snapshot === "function") { try { hot.snapshot(() => ({ map: serialize(Editor.state.map) })); } catch (e) { /* optional */ } }
 }

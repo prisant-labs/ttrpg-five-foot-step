@@ -17,7 +17,9 @@ export interface Setting { settingId: string; name: string; blurb: string; group
   textures3d: Record<"wall" | "floor" | "ceiling", { gen: string; colors: string[] }> & { sky?: string[] }; generator: { algo: string; params: Record<string, unknown> } }
 export interface CatalogEntry { typeId: string; category: string; name: string; footprint: [number, number]; blocksMovement: boolean; blocksSight: boolean; icon2d: string;
   sprite3d: { kind: "billboard" | "floor" | "edge" | "none"; gen: string; height: number }; settings: string[]; placement?: "edge"; edge?: { type: EdgeType; variant: string | null; state: DoorState | null };
-  connector?: boolean; light?: { radius: number; color: string } }
+  connector?: boolean; light?: { radius: number; color: string };
+  /** Concealed trap or DM marker: a player copy leaves it out. Catalog vocabulary only, never saved. */
+  dmOnly?: boolean }
 export type Op =
   | { t: "cell"; L: string; x: number; y: number; a: Cell | null; b: Cell | null }
   | { t: "edge"; L: string; x: number; y: number; side: EdgeSide; a: Edge | null; b: Edge | null }
@@ -69,6 +71,8 @@ export declare function canonical(m: unknown, warnings?: string[]): GridMap;
 export declare function serialize(map: GridMap): GridMap;
 export declare function migrate(raw: unknown, warnings?: string[]): GridMap;
 export declare function roundTripOk(map: GridMap): boolean;
+/** A copy of the level that is safe to show players: no dmOnly objects, labels or notes, secret doors as walls. Never mutates its input. */
+export declare function playerView(level: Level): Level;
 export declare function edgeBlocksSight(e: Edge | null): boolean;
 export declare function edgeBlocksMove(e: Edge | null): boolean;
 export declare function castRay(level: Level, ox: number, oy: number, dx: number, dy: number, maxDist: number): number;
@@ -81,6 +85,9 @@ export declare function clamp(v: number, lo: number, hi: number): number;
 export declare function clone<T>(v: T): T;
 export declare function uid(prefix: string): string;
 export declare function createHistory(): HistoryApi;
+/** Everything a share link carries: the setting, the seed and the generator options. Width and height are the size of level 1, from 5 to 100. */
+export interface LinkParams { settingId: string; seed: string; width: number; height: number; levels: number; density: Density; hazards: HazardLevel }
+export type LinkDecoded = { ok: true; params: LinkParams; versionMatches: boolean } | { ok: false; reason: string };
 export declare const Generators: {
   run(settingId: string, seed: string | number, opts?: GenOptions): { seed: string; levels: Level[] } | null;
   newMap(settingId: string, seed: string | number, opts?: GenOptions, name?: string): GridMap;
@@ -89,4 +96,18 @@ export declare const Generators: {
   levelChoices(settingId: string): number[];
   defaultLevels(settingId: string): number;
   wallOffEmpty(level: Level): void;
+  /** Bumped when an intended change alters what an existing seed generates. A link made under another number still opens, with a warning. */
+  GENERATOR_VERSION: number;
+  /** A plain-language reason these params cannot go in a link, or null when they can. */
+  linkProblem(params: Partial<LinkParams> | null | undefined): string | null;
+  /** The text after the "#" for these params, or null when they are not valid for a link. Every non-null result decodes. */
+  encodeLink(params: LinkParams): string | null;
+  /** Reads link text, with or without the leading "#". The text is untrusted: only ever show it as text. */
+  decodeLink(text: string): LinkDecoded;
+  /** The map a decoded link stands for. */
+  mapFromLink(params: LinkParams): GridMap;
+  /** Params that regenerate exactly this map (ignoring only its id and name), or null when none do. */
+  recoverLink(map: GridMap): LinkParams | null;
+  /** True when these params regenerate exactly this map (ignoring only its id and name). */
+  linkReproduces(params: LinkParams, map: GridMap): boolean;
 };

@@ -58,6 +58,19 @@ Each layer catches a different kind of mistake. They are listed from fastest and
 
 `tests/flicker.test.ts` tests `flicker`, the smooth deterministic flicker function that makes fire-like lights flicker in first person. It has 6 tests: the result stays inside `[1 - amount, 1 + amount]` across many times, phases and amounts; an amount of 0 gives exactly 1; the value changes by under 30 percent of the amount between frames 1/60 s apart, so there is no popping; it moves enough over ten seconds to be seen; the same inputs give the same value; and different phases differ at the same time.
 
+`tests/player-copy.test.ts` covers the Player copy export. It checks the `dmOnly` catalog flags (exactly the concealed traps and DM markers, and no visible hazard), then runs `playerView` over every sample map and a generated `hazards: "many"` map for every setting. In each one the player view has no `dmOnly` object, no secret edge, no label and no cell note, and it keeps every other object (player objects equal original objects minus `dmOnly` objects, including lava and chasm). It also checks that secret doors become plain walls on the same edge, that locked doors stay, that the input level is byte-identical afterwards, and that a player view round trips through `serialize`. The counts in the first paragraph of this section (2 files, 17 tests) were written before this file existed. With it, `npm test` runs 3 files and 29 tests, and the counts are corrected after merge.
+
+`tests/share-link.test.ts` covers the seed share link, a separate file added after the counts above were written. It checks the core functions in `legacy/06-generators.js`:
+
+- `encodeLink` and `decodeLink` round trip for every setting and every level count the setting offers. Every rejection case fails with a reason: an unknown setting (including names such as `constructor`), an empty seed, a seed over 64 characters, a size outside 5 to 100 or not a whole number, a level count the setting does not offer, an unknown density or hazard value, missing or repeated keys, and a damaged percent code.
+- `encodeLink` returns null for any parameters `decodeLink` would reject, so no code path can write a link that fails to open.
+- `versionMatches` is false when the link was made under another `GENERATOR_VERSION`.
+- `mapFromLink` gives the same map as `newMap` with the same inputs.
+- `recoverLink` finds the options that regenerate a generated map exactly (ship, a multi-level setting, a small village that comes out with fewer levels than asked for), ignoring only the map `id` and `name`. It returns null after a one-cell edit, for a hand-drawn map, for a level wider than 100 cells, and for a sample made with connector linking. It never calls `Math.random` or `Date.now`.
+- A seed that contains markup such as `<img src=x onerror=alert(1)>` survives as plain text.
+
+The browser half of the same feature lives in `e2e/editor-prebuilts-firstperson.cjs` (see the script table below). It opens links on a `file:` page, so the Share dialog points at the public site there; the script takes only the part after `#` and opens it on the local build.
+
 The `content` block pins exact counts. When you add a floor, object or prebuilt on purpose, this block fails until you change the number in the test. The failure is correct: it makes you notice a change to the vocabulary.
 
 ### Generator fingerprints
@@ -87,7 +100,7 @@ How a failure reads: Vitest prints a text diff of the data file. Lines that star
 
 ### In-app self-check
 
-The self-check is a list of nine acceptance checks that run inside the phase 1 editor page. The function is `selfCheck()` in [legacy/08-io.js](../legacy/08-io.js). A person can run it from the Help panel (the `?` button) with **Run self-check**. Scripts call it as `Gridwalk.IO.selfCheck()`. Each check returns `{ name, ok, detail }`.
+The self-check is a list of eleven acceptance checks that run inside the phase 1 editor page. The function is `selfCheck()` in [legacy/08-io.js](../legacy/08-io.js). A person can run it from the Help panel (the `?` button) with **Run self-check**. Scripts call it as `Gridwalk.IO.selfCheck()`. Each check returns `{ name, ok, detail }`.
 
 | # | Check |
 |---|---|
@@ -99,9 +112,11 @@ The self-check is a list of nine acceptance checks that run inside the phase 1 e
 | 6 | Every prebuilt builds cleanly. |
 | 7 | Every setting names known terrain and objects. |
 | 8 | An unversioned (v0) save migrates to the current version. |
-| 9 | Undo then redo restores the same map, using a private history that leaves the real one untouched. |
+| 9 | A player copy hides every secret door, hazard, marker and note. It builds a small level with a secret door, a trap, two DM markers, a label, a cell note and a lava tile, runs `playerView`, and checks that only the visible objects remain and the original is unchanged. |
+| 10 | A share link reproduces its map: for a few settings, encode, decode, regenerate and compare, and check that `recoverLink` finds the link again. |
+| 11 | Undo then redo restores the same map, using a private history that leaves the real one untouched. |
 
-The self-check exists for the cases the Vitest suite cannot reach. Checks 1, 4 and 9 start from the map that is open in the page, so they run inside the real editor. Check 5 needs the editor's `ICONS` and `SPRITES` tables, which live in browser-only files (`04-render2d.js` and `05-raycaster.js`). That is why AGENTS.md rule 6 says the self-check fails when an object lacks a 2D icon or a first-person form.
+The self-check exists for the cases the Vitest suite cannot reach. Checks 1, 4 and 11 start from the map that is open in the page, so they run inside the real editor. Check 5 needs the editor's `ICONS` and `SPRITES` tables, which live in browser-only files (`04-render2d.js` and `05-raycaster.js`). That is why AGENTS.md rule 6 says the self-check fails when an object lacks a 2D icon or a first-person form.
 
 The phase 2 app has no self-check. The self-check is a phase 1 feature.
 
@@ -113,8 +128,8 @@ The browser scripts drive a real Chromium through Playwright. Phase 1 is opened 
 |---|---|---|---|
 | [e2e/editor-regression.cjs](../e2e/editor-regression.cjs) | `npm run e2e` | The largest script. It drives the editor with the real mouse and keyboard: room, brush, wall, door and object tools, marquee select, move, copy and paste, resize and rotate handles, levels, stair linking, undo and redo all the way down and back, file save and reload, the self-check, sample maps in the Tactical and Parchment styles, export to PNG, first-person walking and collision, using a stair, and timings of the 2D cache. | A console error or page error (console warnings are printed but do not fail), a failed self-check, or an exception. A click or fill on a control that no longer exists times out, which counts as an exception. |
 | [e2e/editor-painted-doors.cjs](../e2e/editor-painted-doors.cjs) | `npm run e2e` | The Painted style, zoom, the light toggle, then first person: opening a door with the interact key and checking the map changed, a locked door, a hazard alert, and undo of the door. Then a second page with a fake clock checks torch flicker and door animation (see [Time-based animation in browser tests](#time-based-animation-in-browser-tests)): the light beside a torch changes over one second, a door shows progress strictly between 0 and 1 at about 100 ms and no animation after 300 ms, closing animates too, and the Help panel's Reduce motion box stops both. It writes `e2e/out/q5-door-mid.png` (a half-open door) and `e2e/out/q5-help-reduce-motion.png`. | A console error or page error on either page, a failed Q5 check, or an exception. It prints failed self-checks from the first page but does not fail the run on them. |
-| [e2e/editor-prebuilts-firstperson.cjs](../e2e/editor-prebuilts-firstperson.cjs) | `npm run e2e` | The setting picker, creating a Deep forest map from a seed, stamping a prebuilt (Tavern common room), undo and redo of the stamp, a round trip, the generator panel controls, and first person in eight settings (forest, tundra, tower, graveyard, volcanic, coast, castle, icecave). | A console error or page error, or an exception. It does not run the self-check. |
-| [e2e/editor-contact-sheets.cjs](../e2e/editor-contact-sheets.cjs) | `npm run e2e` | Draws contact sheets in the page and saves them as PNG files: icons in three styles, first-person sprites, every prebuilt, and settings in two styles. Then runs the self-check. | A console error or page error, a failed self-check, or an exception. |
+| [e2e/editor-prebuilts-firstperson.cjs](../e2e/editor-prebuilts-firstperson.cjs) | `npm run e2e` | The setting picker, creating a Deep forest map from a seed, stamping a prebuilt (Tavern common room), undo and redo of the stamp, a round trip, the generator panel controls, and first person in eight settings (forest, tundra, tower, graveyard, volcanic, coast, castle, icecave). Then the share-link checks (`PASS` and `FAIL` lines): a link opened at load, the Share dialog in its exact, edited and hand-drawn cases, links from the generator panel and the new-map dialog opened in fresh pages and compared, a link pasted into an open tab (asks first, Cancel and accept), a markup seed that must inject nothing, invalid and older-version links, the autosave left alone, and the self-check. | A console error or page error, an exception, or any share-link `FAIL`. The run exits with an error status when a share-link check fails. |
+| [e2e/editor-contact-sheets.cjs](../e2e/editor-contact-sheets.cjs) | `npm run e2e` | Draws contact sheets in the page and saves them as PNG files: icons in three styles, first-person sprites, every prebuilt, and settings in two styles. Then renders the dungeon sample as the DM sees it and as a player copy, and exports through the real dialog with and without Player copy. Then runs the self-check. | A console error or page error, a failed self-check, or an exception. It also has a few real assertions for the player copy: hidden items left in the player view, a wrong download name, or a Labels checkbox that does not disable. |
 | [e2e/app-smoke.cjs](../e2e/app-smoke.cjs) | `npm run e2e:app` | The phase 2 app: paint, wall, undo, open samples, switch to 3D, walk forward with the keyboard, open a door, and return to 2D. It prints whether the canvases exist, whether the player moved, and whether undo is enabled after a door opens, but it does not compare those values with anything. | A console error or page error, or an exception (including a button that cannot be found). It does not run a self-check. |
 
 `npm run e2e` first runs `npm run build-legacy`, then chains the four phase 1 scripts with `&&`. If one fails, the later ones do not run. In CI the phase 2 step runs even when the phase 1 step fails, so one run reports both.
@@ -147,7 +162,7 @@ In CI, a green CI workflow also proves the generated core matches `legacy/`.
 A green browser run (`npm run e2e` and `npm run e2e:app`) proves only this:
 
 - Nothing threw an exception, and no console error or page error appeared during the scripted steps.
-- The in-app self-check passed, in the two scripts that enforce it (regression and contact sheets).
+- The in-app self-check passed, in the three scripts that enforce it (regression, contact sheets, and the share-link block of the prebuilts script).
 - The screenshots were produced.
 - Every control the scripts click still exists, because a click on a missing control times out and fails the run.
 
@@ -190,9 +205,10 @@ An update is not legitimate when an unrelated change shifted the random stream. 
 
    This runs `vitest run tests/fingerprints.test.ts -u`, which rewrites `tests/fingerprints/generators.json` from the current code.
 4. Review the diff (next section).
-5. Add a line under `## [Unreleased]` in [CHANGELOG.md](../CHANGELOG.md) that says old seeds changed, and for which settings. For example: "The dungeon generator now places doors differently, so existing dungeon seeds give different maps."
-6. Commit the data file in the same commit as the generator change.
-7. Run `npm run check`.
+5. Bump `GENERATOR_VERSION` in `legacy/06-generators.js` (and run `npm run sync-core` again). Share links record it, and a link made under an older number opens with a warning that the map may differ. Skip this step only when no existing seed gives a different map.
+6. Add a line under `## [Unreleased]` in [CHANGELOG.md](../CHANGELOG.md) that says old seeds changed, and for which settings. For example: "The dungeon generator now places doors differently, so existing dungeon seeds give different maps."
+7. Commit the data file in the same commit as the generator change.
+8. Run `npm run check`.
 
 The data file is committed on purpose. If it is missing, a local run writes a new one and passes, because Vitest writes new snapshots when it is not in CI. In CI, Vitest does not write snapshots, and a missing file fails the run. So never delete the file to clear a failure.
 
@@ -234,6 +250,8 @@ Every browser script writes into `e2e/out/`, which is gitignored. The folder is 
 | `p1-dungeon.png` to `p5-fp-door.png` | The Painted style, zoomed, with lights off, and a first-person door. | painted doors |
 | `q5-door-mid.png`, `q5-help-reduce-motion.png` | A wood door about half slid open, with the corridor visible through the open half, and the Help panel with the Reduce motion box ticked. | painted doors |
 | `y2-prebuilts.png`, `y3-ghost.png`, `y4-stamped.png` | The prebuilt tab, the placement ghost, and the stamped result. | prebuilts |
+| `q4-dm-copy.png`, `q4-player-copy.png` | The dungeon sample's busiest level as the DM sees it, and as a player copy. Compare them: the player copy has no secret-door discs, traps, spawn markers or labels. | contact sheets |
+| `q4-dialog-dm.png`, `q4-dialog-player.png` | The two PNG files the real Export dialog downloaded without and with Player copy. | contact sheets |
 | `app-a-2d.png` to `app-g-3d-door-open.png` | The phase 2 app: 2D, edit, samples, 3D overview, walk, and an opened door. | app smoke |
 
 The contact sheets for icons, sprites and settings skip the oldest entries on purpose, starting at fixed offsets in the code: the icon sheet skips the first 37 non-edge objects, the sprite sheet skips the first 34 billboard sprites, and the settings sheets skip the first 7 settings. They are built to show recent additions. They do not show the whole catalog. If you change an older icon, look at it another way, for example by opening the editor.
@@ -345,10 +363,11 @@ Node 22 is what `.nvmrc` pins, and CI uses it. The package accepts Node 20.19 or
 ## Known gaps
 
 - Nothing has been tried by a person with a real mouse and a real GPU.
-- Browser tests assert crashes, console errors and (in two scripts) the self-check. They do not compare screenshots or check the printed values. The one exception is the Q5 motion block in `editor-painted-doors.cjs`, which fails the run when a flicker or door-animation check is false.
+- Browser tests assert crashes, console errors and (in three scripts) the self-check. They do not compare screenshots or check the printed values, except the share-link block of the prebuilts script, which prints `PASS` or `FAIL` for each of its own checks and fails the run on any `FAIL`. The Q5 motion block in `editor-painted-doors.cjs` also fails the run when a flicker or door-animation check is false.
 - Firefox and Safari are untested.
 - The contact sheets show only the later part of the catalog and the later settings, because of fixed offsets in the script.
-- Two phase 1 scripts do not fail on a failed self-check or do not run it at all (painted doors and prebuilts), and the phase 2 smoke test has no self-check.
+- One phase 1 script does not fail on a failed self-check (painted doors), and the phase 2 smoke test has no self-check. The prebuilts script runs the self-check only inside its share-link block.
+- The share-link browser checks run in Chrome on a `file:` page. They have not been run on the live site, where the Share dialog points at the page itself rather than at the public site.
 - First-person walking tests depend on real elapsed time and are not repeatable to the pixel. The exception is the torch flicker and door animation checks in `editor-painted-doors.cjs`, which use a fake clock. They check a wood door on a north edge only, and have not run on Linux CI yet.
 - The 2D and 3D phase 2 views have a smoke test, but no tests of tool behavior beyond that.
 - Save, export and mouse capture inside the Claude artifact frame are untested.
