@@ -232,6 +232,7 @@ Every browser script writes into `e2e/out/`, which is gitignored. The folder is 
 | `d1-fp-start.png`, `d2-fp-walk.png`, `d3-fp-level2.png`, `d4-fp-ship.png`, `d4-fp-village.png` | First person at the start, after walking, on a second level, and on two other samples. | regression |
 | `b-dungeon-tactical.png`, `b-dungeon-parchment.png`, `b-village-tactical.png`, `b-village-parchment.png`, `b-ship-tactical.png` | Sample maps in the Tactical and Parchment styles. | regression |
 | `p1-dungeon.png` to `p5-fp-door.png` | The Painted style, zoomed, with lights off, and a first-person door. | painted doors |
+| `q5-door-mid.png`, `q5-help-reduce-motion.png` | A wood door about half slid open, with the corridor visible through the open half, and the Help panel with the Reduce motion box ticked. | painted doors |
 | `y2-prebuilts.png`, `y3-ghost.png`, `y4-stamped.png` | The prebuilt tab, the placement ghost, and the stamped result. | prebuilts |
 | `app-a-2d.png` to `app-g-3d-door-open.png` | The phase 2 app: 2D, edit, samples, 3D overview, walk, and an opened door. | app smoke |
 
@@ -344,11 +345,11 @@ Node 22 is what `.nvmrc` pins, and CI uses it. The package accepts Node 20.19 or
 ## Known gaps
 
 - Nothing has been tried by a person with a real mouse and a real GPU.
-- Browser tests assert crashes, console errors and (in two scripts) the self-check. They do not compare screenshots or check the printed values.
+- Browser tests assert crashes, console errors and (in two scripts) the self-check. They do not compare screenshots or check the printed values. The one exception is the Q5 motion block in `editor-painted-doors.cjs`, which fails the run when a flicker or door-animation check is false.
 - Firefox and Safari are untested.
 - The contact sheets show only the later part of the catalog and the later settings, because of fixed offsets in the script.
 - Two phase 1 scripts do not fail on a failed self-check or do not run it at all (painted doors and prebuilts), and the phase 2 smoke test has no self-check.
-- First-person walking tests depend on real elapsed time and are not repeatable to the pixel.
+- First-person walking tests depend on real elapsed time and are not repeatable to the pixel. The exception is the torch flicker and door animation checks in `editor-painted-doors.cjs`, which use a fake clock. They check a wood door on a north edge only, and have not run on Linux CI yet.
 - The 2D and 3D phase 2 views have a smoke test, but no tests of tool behavior beyond that.
 - Save, export and mouse capture inside the Claude artifact frame are untested.
 - Whether generated maps are fun to play has not been judged. The build chat reports a sweep of 738 maps over every setting, size and level count, but this repo holds no script for it. The fingerprint matrix pins 105 maps.
