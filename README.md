@@ -22,7 +22,7 @@ You need Node 22 (`.nvmrc`) and npm.
 
 ```
 npm ci
-npm run check          # type-check, 17 unit tests, both builds
+npm run check          # type-check, 63 unit tests, both builds
 npm run build-legacy   # phase 1 editor into dist-legacy/gridwalk.html; open it in a desktop browser
 npm run dev            # phase 2 app; open the URL it prints
 npm run build:site     # the whole website into _site/

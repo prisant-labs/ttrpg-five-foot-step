@@ -76,6 +76,8 @@ export declare function playerView(level: Level): Level;
 export declare function edgeBlocksSight(e: Edge | null): boolean;
 export declare function edgeBlocksMove(e: Edge | null): boolean;
 export declare function castRay(level: Level, ox: number, oy: number, dx: number, dy: number, maxDist: number): number;
+/** A smooth, deterministic flicker multiplier in [1 - amount, 1 + amount] for time t in seconds. Exactly 1 when amount is 0. Different integer phases flicker out of step. */
+export declare function flicker(t: number, phase: number, amount: number): number;
 export declare function levelBelow(map: GridMap, level: Level): Level | null;
 export declare function locateObject(map: GridMap, id: string): { level: Level; object: MapObject } | null;
 export declare function isConnector(o: MapObject | null): boolean;

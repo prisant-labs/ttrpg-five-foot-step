@@ -11,7 +11,7 @@ Five Foot Step is a desktop web tool for a D&D dungeon master: draw a battle map
 | Five Foot Step Map Editor | Phase 1. One self-contained HTML file: 2D editor, first-person raycaster, generators, prebuilt library, save and load | Feature complete for milestones M1 to M5, plus the Painted style, door and hazard interaction, and the content expansion |
 | Five Foot Step Style Lab | Prototype comparing six looks for the editor | Done; Painted Realism was taken into the editor |
 | Five Foot Step 3D Spike | three.js viewer for the same save files: overview, cutaway, walk, doors, stairs between levels | Spike. Knows the new floors; new object types show as plain blocks |
-| Phase 2 app (`src/`) | Vite, React, TypeScript, PixiJS for 2D, React Three Fiber for 3D | Foundation. Installs, builds, 17 tests pass. Not at feature parity with phase 1 |
+| Phase 2 app (`src/`) | Vite, React, TypeScript, PixiJS for 2D, React Three Fiber for 3D | Foundation. Installs, builds, 63 tests pass. Not at feature parity with phase 1 |
 
 ## Content, in numbers
 
@@ -30,7 +30,7 @@ Five Foot Step is a desktop web tool for a D&D dungeon master: draw a battle map
 - Library panel with two tabs: Objects (search, categories, recents, per-setting picks) and Prebuilts (48 rooms and scenes with previews)
 - 33 settings in five groups, 25 floors, 148 catalog entries, multi-level maps with linked stairs, ladders, ropes, trapdoors, hatches and portals
 - 3 render styles: Tactical, Parchment (hand-drawn ink), Painted (generated textures, soft shadows, darkness that light sources cut through)
-- First person: thin walls on cell edges, doors, windows, floor and ceiling, billboards, lighting, fog, minimap. E opens and closes doors and uses stairs. Standing on a hazard shows its name and DC
+- First person: thin walls on cell edges, doors, windows, floor and ceiling, billboards, lighting, fog, minimap. E opens and closes doors and uses stairs. Fire-like lights flicker and doors slide or rise over a quarter of a second (a Reduce motion setting in the Help panel turns both off; doors do not yet swing on a hinge). Standing on a hazard shows its name and DC
 - Generators: one per setting, seeded; same seed, setting and options always give the same map. Options: levels, size, object density, hazards
 - Save and load JSON (schema v2 with migration), PNG export, autosave
 - Share link: a Share button makes a link that regenerates a generated map from its setting, seed and options (`GENERATOR_VERSION`, `encodeLink`, `decodeLink`, `recoverLink` in the core). The phase 2 app gets the functions through `npm run sync-core` and has no Share button yet
