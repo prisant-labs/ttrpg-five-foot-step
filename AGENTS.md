@@ -47,7 +47,7 @@ src/store.ts             zustand store; every edit goes through the op history
 src/render2d/            PixiJS view        src/render3d/   React Three Fiber view
 tests/                   vitest             e2e/            Playwright scripts
 prototypes/              Style Lab and the three.js 3D spike (reference only)
-docs/                    SCHEMA.md, ROADMAP.md, TESTING.md, HISTORY.md, BACKLOG.md, TRANSITION.md, research/ (dated reports)
+docs/                    SCHEMA.md, ROADMAP.md, TESTING.md, RELEASING.md, HISTORY.md, BACKLOG.md, TRANSITION.md, research/ (dated reports)
 ```
 
 ## Rules that must hold
@@ -76,6 +76,6 @@ The table in `docs/ROADMAP.md` ("Adding content") lists exactly which tables to 
 - **Line endings are LF** (`.gitattributes`). The generated-core drift check compares bytes, so do not let an editor rewrite line endings.
 - **Do not add a formatter or linter that rewrites `legacy/`.** The phase 1 editor is built by concatenation, and its output is checked byte for byte in review.
 - **Work on a branch and open a pull request.** The owner added this repo to the solo-repo merge list on 2026-12-06, so merges go through the solo-repo merge check (`rules/solo-repo-merges.md` in the owner's global config). Adding a push trigger to `pages.yml` or making the repo public still needs the owner's yes.
-- **Record user-visible changes** under `## [Unreleased]` in `CHANGELOG.md`.
+- **Record user-visible changes** under `## [Unreleased]` in `CHANGELOG.md`, in plain words for the DM. Developer-only details go under `### For developers`. Versions, tags, releases and site publishing follow [docs/RELEASING.md](docs/RELEASING.md); a tag, a GitHub release or a site publish needs the owner's yes.
 - **The GitHub Pages site is live** at https://projects.prisantlabs.com/ttrpg-five-foot-step/ (public, although the repo is private). `npm run build:site` assembles `_site/`, and `.github/workflows/pages.yml` publishes it only when started by hand. Do not add a push trigger or change repo visibility without the owner's yes. The layout is in the README under "Website".
 - **License: not chosen.** The site is public but the code is not. Choose a license before making the repo public.
