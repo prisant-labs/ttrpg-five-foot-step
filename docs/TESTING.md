@@ -119,7 +119,7 @@ The browser scripts drive a real Chromium through Playwright. Phase 1 is opened 
 
 `npm run e2e` first runs `npm run build-legacy`, then chains the four phase 1 scripts with `&&`. If one fails, the later ones do not run. In CI the phase 2 step runs even when the phase 1 step fails, so one run reports both.
 
-The scripts reach into the page through test hooks: `window.Gridwalk` for phase 1 and `window.__gridwalk3d` for phase 2. They also call helper methods on `Gridwalk.Raycaster` such as `poke` (set the player position) and `debug` (read it). Those names are kept on purpose, as AGENTS.md explains. Three more hooks serve the motion checks. `setReduceMotion(bool)` is what the Help panel calls. `lightAt(x, y)` returns the light sample at a map position as of the last drawn frame. `doorAnims()` returns the door animations still running, each with a `progress` from 0 to 1.
+The scripts reach into the page through test hooks: `window.Gridwalk` for phase 1 and `window.__gridwalk3d` for phase 2. They also call helper methods on `Gridwalk.Raycaster` such as `poke` (set the player position) and `debug` (read it). Those names are kept on purpose, as AGENTS.md explains. Three more hooks serve the motion checks. `setReduceMotion(bool)` is what the Help panel calls. `lightAt(x, y)` returns the light sample at a map position, as last computed (each drawn frame recomputes it, and turning reduced motion on or off recomputes it at once). `doorAnims()` returns the door animations still running, each with a `progress` from 0 to 1.
 
 ### Continuous integration
 

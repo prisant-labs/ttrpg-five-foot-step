@@ -423,6 +423,8 @@ const Raycaster = (() => {
   const animKey = (levelId, e) => levelId + ":" + e.x + "," + e.y + e.side;
   const animP = (a, now) => clamp((now - a.t0) / DOOR_MS, 0, 1);
   const animOpen = (a, now) => a.from + (a.to - a.from) * easeDoor(animP(a, now)); // how open the door looks: 0 closed, 1 open
+  // Time bases: frames read tNow (the rAF timestamp) and this reads performance.now() (the same clock). A toggle between frames can get a t0 a hair
+  // later than the next frame's tNow, so that frame may show progress 0 (animP clamps it); the difference is under one frame and invisible.
   function startDoorAnim(levelId, e, opening) {
     if (reduceMotion) return;
     const key = animKey(levelId, e), old = anims.findIndex((a) => a.key === key), now = performance.now();
@@ -752,7 +754,7 @@ const Raycaster = (() => {
   function spriteCanvas(typeId) { const cv = document.createElement("canvas"); cv.width = cv.height = T; cv.getContext("2d").putImageData(new ImageData(new Uint8ClampedArray(spriteFor(SPRITES[typeId] ? typeId : "unknown").buffer.slice(0)), T, T), 0, 0); return cv; }
   /** Reduce motion on: flicker holds at its mean and doors snap. The UI calls this at start-up and when the setting changes. */
   function setReduceMotion(on) { reduceMotion = !!on; if (reduceMotion) anims.length = 0; if (lv) { lv.isStatic = false; applyLight(lv); } }
-  /** Test hook: the light sample at a map position as of the last drawn frame. */
+  /** Test hook: the light sample at a map position, as last computed (each drawn frame recomputes it, and turning reduced motion on or off recomputes it at once). */
   function lightAt(x, y) { if (!lv || x < 0 || y < 0 || x >= lv.w || y >= lv.h) return 0; return lv.light[((y * LR) | 0) * lv.w * LR + ((x * LR) | 0)]; }
   /** Test hook: the door animations still running, with progress from 0 to 1. */
   function doorAnims() { const now = performance.now(); return anims.filter((a) => animP(a, now) < 1).map((a) => ({ key: a.key, opening: a.opening, progress: +animP(a, now).toFixed(3) })); }
