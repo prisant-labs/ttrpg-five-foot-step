@@ -157,7 +157,7 @@ In CI, a green CI workflow also proves the generated core matches `legacy/`.
 A green browser run (`npm run e2e` and `npm run e2e:app`) proves only this:
 
 - Nothing threw an exception, and no console error or page error appeared during the scripted steps.
-- The in-app self-check passed, in the two scripts that enforce it (regression and contact sheets).
+- The in-app self-check passed, in the three scripts that enforce it (regression, contact sheets, and the share-link block of the prebuilts script).
 - The screenshots were produced.
 - Every control the scripts click still exists, because a click on a missing control times out and fails the run.
 
@@ -351,7 +351,7 @@ Node 22 is what `.nvmrc` pins, and CI uses it. The package accepts Node 20.19 or
 ## Known gaps
 
 - Nothing has been tried by a person with a real mouse and a real GPU.
-- Browser tests assert crashes, console errors and (in two scripts) the self-check. They do not compare screenshots or check the printed values.
+- Browser tests assert crashes, console errors and (in three scripts) the self-check. They do not compare screenshots or check the printed values, except the share-link block of the prebuilts script, which prints `PASS` or `FAIL` for each of its own checks and fails the run on any `FAIL`.
 - Firefox and Safari are untested.
 - The contact sheets show only the later part of the catalog and the later settings, because of fixed offsets in the script.
 - One phase 1 script does not fail on a failed self-check (painted doors), and the phase 2 smoke test has no self-check. The prebuilts script runs the self-check only inside its share-link block.

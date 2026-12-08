@@ -74,6 +74,7 @@ const path = require('path');
   const LINK1 = 'v=1&s=crypt&seed=old%20keep&w=28&h=24&l=2&d=busy&z=many';
   const p1 = await open(LINK1);
   check('link: map equals the regenerated map', (await shapeIn(p1)) === (await shapeOfLink(p1, LINK1)));
+  check('link: Gridwalk.IO.toJSON of the open map equals the core regeneration, id and name included', await p1.evaluate((h) => Gridwalk.IO.toJSON(Gridwalk.Editor.state.map) === Gridwalk.IO.toJSON(Gridwalk.Generators.mapFromLink(Gridwalk.Generators.decodeLink('#' + h).params)), LINK1));
   check('link: the map is the crypt, two levels, seed "old keep"', JSON.stringify(await p1.evaluate(() => { const m = Gridwalk.Editor.state.map; return [m.settingId, m.levels.length, m.seed, m.levels[0].width, m.levels[0].height]; })) === JSON.stringify(['crypt', 2, 'old keep', 28, 24]));
   check('link: the setting picker did not open', !(await pickerOpen(p1)));
   check('link: the hash was cleared', (await p1.evaluate(() => location.hash)) === '');
@@ -84,6 +85,8 @@ const path = require('path');
   check('share: says it opens the public site', /public Five Foot Step site/.test(s1.text), s1.text);
   check('share: says anyone gets this exact map', /Anyone who opens this link gets this exact map\./.test(s1.text), s1.text);
   await p1.screenshot({ path: 'e2e/out/q1-share-dialog.png' });
+  await p1.click('#share-copy'); await p1.waitForTimeout(250);
+  check('share: Copy link answers with a toast (copied, or selected for Ctrl+C when the clipboard is blocked)', /Link copied|Selected for you/.test(await p1.locator('#stTool').innerText()), await p1.locator('#stTool').innerText());
   await closeModal(p1);
   // edit one cell, then share again: the Edited case keeps a link to the original layout
   await p1.evaluate(() => { const L = Gridwalk.Editor.level(); for (let y = 0; y < L.height; y++) for (let x = 0; x < L.width; x++) if (L.cells[y][x]) { Gridwalk.Editor.updateCell(x, y, (c) => { c.note = 'edited by the test'; }); return; } });
@@ -184,9 +187,24 @@ const path = require('path');
   const p6b = await open();
   await p6b.evaluate((h) => { location.hash = h; }, LINK6); await p6b.waitForTimeout(400);
   const ask6 = await modalText(p6b);
-  await p6b.click('#modalRoot .foot button:has-text("Open it")').catch(() => {}); await p6b.waitForTimeout(400);
-  check('markup seed: a pasted link injects nothing either', (await p6b.evaluate(() => document.querySelectorAll('img[src="x"], [onerror]').length)) === 0 && p6b.dialogs.length === 0 && /Open the shared map/.test(ask6 || 'Open the shared map'), { dialogs: p6b.dialogs });
+  check('markup seed: a pasted link raised the confirm', /Open the shared map\?/.test(ask6), ask6);
+  await p6b.click('#modalRoot .foot button:has-text("Open it")'); await p6b.waitForTimeout(400);
+  check('markup seed: accepting the pasted link opened the map with the seed as text', (await p6b.evaluate(() => Gridwalk.Editor.state.map.seed)) === XSS);
+  check('markup seed: a pasted link injects nothing either', (await p6b.evaluate(() => document.querySelectorAll('img[src="x"], [onerror]').length)) === 0 && p6b.dialogs.length === 0, { dialogs: p6b.dialogs });
   await p6b.ctx.close();
+
+  // 6c. served over https (a routed stand-in host, never the real site): the link points at the page itself, with no public-site note
+  {
+    const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } }), pg = await ctx.newPage();
+    pg.on('pageerror', (e) => errors.push('[q1] pageerror: ' + e.message));
+    await ctx.route('https://ffs.test/**', (r) => r.fulfill({ path: path.resolve('dist-legacy/gridwalk.html'), contentType: 'text/html' }));
+    await pg.goto('https://ffs.test/editor/#' + LINK1); await pg.waitForTimeout(500);
+    check('https: the link opened and the hash was cleared', (await pg.evaluate(() => location.hash)) === '' && (await pg.evaluate(() => Gridwalk.Editor.state.map.seed)) === 'old keep' && !(await pickerOpen(pg)));
+    const sh = await openShare(pg);
+    check('https: the Share link points at the page itself', sh.kase === 'exact' && sh.link === 'https://ffs.test/editor/#' + LINK1, sh.link);
+    check('https: no public-site note', !/public Five Foot Step site/.test(sh.text), sh.text);
+    await ctx.close();
+  }
 
   // 7. an invalid link toasts the reason, clears the hash and still starts normally
   for (const [hash, want] of [['v=1&s=nope&seed=x&w=30&h=30&l=1&d=normal&z=normal', /unknown setting/], ['garbage', /not a Five Foot Step share link/], ['v=1&s=dungeon&seed=x&w=500&h=30&l=1&d=normal&z=normal', /width/]]) {
