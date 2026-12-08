@@ -298,6 +298,8 @@ npx playwright install chromium
 
 The first command installs dependencies. The second downloads Playwright's own Chromium. You can skip the download and reuse a Chrome you already have by setting `CHROME_PATH` to its executable, because every script passes `process.env.CHROME_PATH` to Playwright.
 
+Without `CHROME_PATH`, the scripts launch Playwright's full Chromium (`channel: 'chromium'`, Chromium's new headless mode), not the smaller headless shell that Playwright uses by default. On Linux the headless shell hangs at the first screenshot taken in first person and grows to about 8 GB of memory. On a GitHub runner that froze the whole machine before any log was saved. This was reproduced on 2026-12-08 in Playwright's own Linux image with 2 CPUs: the headless shell hung, and full Chromium passed all four phase 1 scripts in under a minute. Do not switch back to the headless shell, and do not install with `--only-shell`.
+
 On Windows, in Git Bash:
 
 ```
@@ -326,6 +328,7 @@ Node 22 is what `.nvmrc` pins, and CI uses it. The package accepts Node 20.19 or
 | `core.test.ts` fails in the `content` block with a wrong count | You added or removed a floor, object or prebuilt. The test pins 25 floors, 148 objects and 48 prebuilts. | Check that the change was intended, then update the numbers in `has the expected vocabulary`. If you added a setting, the `generators` block also asserts 33 settings. |
 | The fingerprint test fails and you did not change a generator | Something shifted the random stream or the saved shape. | Do not run the update command. Run `git diff` after a trial update only to read it, as described in [Fingerprints in depth](#fingerprints-in-depth). Find the shared cause, fix the code, and restore the data file with `git restore tests/fingerprints/generators.json`. |
 | The fingerprint test fails only on your machine, not in CI (or the reverse) | A different Node version, or generator code whose result depends on the platform, such as `localeCompare` or `Intl`. Line endings are not the cause: Vitest ignores CRLF versus LF when it compares the file. | Use the Node version in `.nvmrc`. Then compare the keys that differ and look for platform-dependent code in those generators. |
+| A browser run hangs in first person, or a CI runner stops responding with no log | The scripts were launched with Playwright's headless shell instead of full Chromium. | Keep `channel: 'chromium'` in every `chromium.launch` call, and install with `npx playwright install chromium` (CI uses `--no-shell`). See [Setup](#setup). |
 | A browser script says it cannot find a browser | Playwright's Chromium is not installed, and `CHROME_PATH` is not set. | Run `npx playwright install chromium`, or set `CHROME_PATH`. |
 | `npm run e2e:app` fails to start the server | Port 4173 is in use. The script asks for exactly that port and does not pick another. | Close whatever holds the port, then run again. |
 | A script cannot open `dist-legacy/gridwalk.html` | The phase 1 build did not run, or you ran from a different folder. | Run from the repo root. `npm run e2e` builds first. If you run a script directly, run `npm run build-legacy` before it. |

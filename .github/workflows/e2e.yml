@@ -27,7 +27,8 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
       - run: npm ci
-      - run: npx playwright install --with-deps chromium
+      # Full Chromium only: the scripts launch channel "chromium" because the headless shell hangs in first person.
+      - run: npx playwright install --with-deps --no-shell chromium
       - name: Phase 1 editor
         timeout-minutes: 10
         run: npm run e2e
