@@ -21,8 +21,8 @@ jobs:
     # Locally the whole suite takes about a minute; a hang should fail fast with its log, not hold a runner.
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v6
-      - uses: actions/setup-node@v6
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
           cache: npm
