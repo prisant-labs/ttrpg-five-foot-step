@@ -33,6 +33,7 @@ Five Foot Step is a desktop web tool for a D&D dungeon master: draw a battle map
 - First person: thin walls on cell edges, doors, windows, floor and ceiling, billboards, lighting, fog, minimap. E opens and closes doors and uses stairs. Standing on a hazard shows its name and DC
 - Generators: one per setting, seeded; same seed, setting and options always give the same map. Options: levels, size, object density, hazards
 - Save and load JSON (schema v2 with migration), PNG export, autosave
+- Share link: a Share button makes a link that regenerates a generated map from its setting, seed and options (`GENERATOR_VERSION`, `encodeLink`, `decodeLink`, `recoverLink` in the core). The phase 2 app gets the functions through `npm run sync-core` and has no Share button yet
 
 ## Adding content
 

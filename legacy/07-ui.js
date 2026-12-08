@@ -28,6 +28,9 @@ const UI = (() => {
   };
   let libTab = "objects";
   const genPrefs = { density: "normal", hazards: "normal" };
+  /** The share-link parameters of the last generation, tied to the map object it made. Any other way of getting a map (a file, a sample, a blank map) leaves it pointing at an older map object, so it stops counting. */
+  let lastGen = null;
+  function rememberGen(params) { lastGen = params ? { map: S().map, params: Object.assign({}, params) } : null; }
   let catalogKey = "", propsKey = "", binders = [], modalCleanup = null, saveStatus = { text: "", warn: false }, flash = null, flashTimer = null, linkLevelChoice = null;
   const collapsed = new Set();
   const store = { get(k) { try { return JSON.parse(localStorage.getItem("gridwalk." + k)); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem("gridwalk." + k, JSON.stringify(v)); } catch (e) { /* optional */ } } };
@@ -281,7 +284,7 @@ const UI = (() => {
       const densIn = h("select", { id: "gen-density" }, [["sparse", "Sparse"], ["normal", "Normal"], ["busy", "Busy"]].map(([v, t]) => h("option", { value: v, text: t }))), hazIn = h("select", { id: "gen-hazards" }, [["none", "None"], ["normal", "Some"], ["many", "Many"]].map(([v, t]) => h("option", { value: v, text: t })));
       densIn.value = genPrefs.density; hazIn.value = genPrefs.hazards;
       densIn.onchange = () => { genPrefs.density = densIn.value; }; hazIn.onchange = () => { genPrefs.hazards = hazIn.value; };
-      const doGen = () => { const seed = seedIn.value.trim() || String(Math.floor(Math.random() * 1e6)); if (Editor.generate(seed, { levels: Number(lvIn.value), width: lvl().width, height: lvl().height, density: densIn.value, hazards: hazIn.value })) { IO.noteChange(); toast("Generated a " + getSetting(S().map.settingId).name.toLowerCase() + " layout from seed “" + seed + "”. Undo brings your map back."); } };
+      const doGen = () => { const seed = seedIn.value.trim() || String(Math.floor(Math.random() * 1e6)), opts = { levels: Number(lvIn.value), width: lvl().width, height: lvl().height, density: densIn.value, hazards: hazIn.value }; if (Editor.generate(seed, opts)) { rememberGen(Object.assign({ settingId: S().map.settingId, seed }, opts)); IO.noteChange(); toast("Generated a " + getSetting(S().map.settingId).name.toLowerCase() + " layout from seed “" + seed + "”. Undo brings your map back."); } };
       body = h("section", {},
         h("h2", {}, "Map"),
         fText("prop-map-name", "Name", () => S().map.name, (v) => Editor.setProp(null, "name", v.trim() || "Untitled map")),
@@ -323,8 +326,8 @@ const UI = (() => {
   function setSaveStatus(text, warn) { saveStatus = { text, warn: !!warn }; renderStatus(); }
   /** Short messages go to the status bar, off the map. Errors get one dismissible banner. */
   function toast(message, kind) {
-    if (kind === "error") {
-      const el = h("button", { class: "toast error", type: "button", title: "Dismiss", text: message, onclick: () => el.remove() });
+    if (kind === "error" || kind === "warn") { // a banner that stays until dismissed or nine seconds pass
+      const el = h("button", { class: "toast " + kind, type: "button", title: "Dismiss", text: message, onclick: () => el.remove() });
       $("toasts").replaceChildren(el); setTimeout(() => el.remove(), 9000); return;
     }
     flash = message; clearTimeout(flashTimer); flashTimer = setTimeout(() => { flash = null; renderStatus(); }, 4200); renderStatus();
@@ -387,7 +390,9 @@ const UI = (() => {
       const w = clamp(Math.round(Number(width.value) || DEFAULT_SIZE), 5, 100), hh = clamp(Math.round(Number(height.value) || DEFAULT_SIZE), 5, 100), nm = name.value.trim() || "Untitled map";
       if (gen.checked) {
         const sd = seed.value.trim() || String(Math.floor(Math.random() * 1e6));
-        Editor.setMap(Generators.newMap(chosen, sd, { levels: Generators.defaultLevels(chosen), width: w, height: hh, density: density.value, hazards: hazards.value }, nm));
+        const opts = { levels: Generators.defaultLevels(chosen), width: w, height: hh, density: density.value, hazards: hazards.value };
+        Editor.setMap(Generators.newMap(chosen, sd, opts, nm));
+        rememberGen(Object.assign({ settingId: chosen, seed: sd }, opts));
         toast("Generated a " + getSetting(chosen).name.toLowerCase() + " starter layout from seed “" + sd + "”. Everything is editable.");
       } else {
         Editor.setMap(makeMap({ name: nm, settingId: chosen, width: w, height: hh }));
@@ -467,6 +472,43 @@ const UI = (() => {
       h("div", { class: "foot" }, btn("Close", closeModal),
         h("button", { class: "btn primary", type: "button", text: "Copy JSON", "data-autofocus": true, onclick: async () => { try { await navigator.clipboard.writeText(text); toast("Copied. Paste it into a .json file."); } catch (e) { area.focus(); area.select(); toast("Selected for you: press Ctrl+C to copy."); } } })),
     ]);
+  }
+  /** Work out what the Share dialog can honestly offer for the open map. */
+  function shareCase() {
+    const map = S().map;
+    if (!map.seed) return { kind: "hand" };
+    const mem = lastGen && lastGen.map === map && lastGen.params.settingId === map.settingId && lastGen.params.seed === map.seed ? lastGen.params : null;
+    let params = null, exact = false;
+    if (mem && Generators.linkReproduces(mem, map)) { params = mem; exact = true; }
+    else { params = Generators.recoverLink(map); exact = !!params; }
+    if (!params && mem) params = mem;
+    const hash = params ? Generators.encodeLink(params) : null;
+    if (hash && exact) return { kind: "exact", hash };
+    if (hash) return { kind: "edited", hash };
+    return { kind: "edited", hash: null, reason: mem && Generators.linkProblem(mem) };
+  }
+  /** Where a link should point: this page when it is served from the web, else the public site. */
+  function shareBase() {
+    const site = "https://projects.prisantlabs.com/ttrpg-five-foot-step/";
+    if (window.claude || !/^https?:$/.test(location.protocol)) return { url: site, publicSite: true };
+    return { url: location.origin + location.pathname, publicSite: false };
+  }
+  function openShare() {
+    const sc = shareCase(), base = shareBase(), link = sc.hash ? base.url + "#" + sc.hash : "";
+    const field = h("textarea", { class: "share-link", id: "share-link", readOnly: true, value: link, "aria-label": "Share link" });
+    const copy = async () => { try { await navigator.clipboard.writeText(link); toast("Link copied."); } catch (e) { field.focus(); field.select(); toast("Selected for you: press Ctrl+C to copy."); } };
+    const lines = [];
+    if (sc.kind === "hand") lines.push("This map was drawn by hand, so there is no seed to put in a link. Save the file and send it.");
+    else if (sc.kind === "exact") lines.push("Anyone who opens this link gets this exact map.");
+    else if (sc.hash) lines.push("You have edited this map since it was generated. The link opens the original layout without your edits. To share your edits, save the file and send it.");
+    else lines.push("No link can reproduce this map exactly" + (sc.reason ? " (" + sc.reason + ")" : "") + ". To share it, save the file and send it.");
+    if (sc.hash && base.publicSite) lines.push("This link opens the public Five Foot Step site, not the copy of the editor you are using now.");
+    openModal([
+      h("h1", { text: "Share this map" }),
+      h("div", { id: "share-body", "data-case": sc.kind, "data-has-link": sc.hash ? "yes" : "no" }, lines.map((t) => h("p", { text: t })), sc.hash ? field : null),
+      h("div", { class: "foot" }, btn("Close", closeModal), sc.hash ? h("button", { class: "btn primary", type: "button", text: "Copy link", id: "share-copy", "data-autofocus": true, onclick: copy }) : btn("Save file", () => { closeModal(); IO.save(); }, "primary")),
+    ]);
+    if (sc.hash) field.select();
   }
   function openImage(title, message, url) {
     openModal([h("h1", { text: title }), h("p", { text: message }), h("img", { src: url, alt: "Exported map", style: "max-width:100%;border:1px solid var(--line)" }), h("div", { class: "foot" }, h("button", { class: "btn primary", type: "button", text: "Close", "data-autofocus": true, onclick: closeModal }))]);
@@ -592,7 +634,7 @@ const UI = (() => {
     $("selStyle").addEventListener("change", (ev) => { Editor.setOption("styleId", ev.target.value); store.set("style", ev.target.value); });
     const savedStyle = store.get("style"); if (savedStyle && Render2D.STYLES[savedStyle]) S().styleId = savedStyle;
     $("btnUndo").onclick = () => Editor.undo(); $("btnRedo").onclick = () => Editor.redo();
-    $("btnNew").onclick = () => openNewMap(false); $("btnLoad").onclick = () => IO.pickFile(); $("btnSave").onclick = () => IO.save(); $("btnExport").onclick = openExport;
+    $("btnNew").onclick = () => openNewMap(false); $("btnLoad").onclick = () => IO.pickFile(); $("btnSave").onclick = () => IO.save(); $("btnExport").onclick = openExport; $("btnShare").onclick = openShare;
     $("btnHelp").onclick = openHelp;
     $("btnViewFp").onclick = () => goFirstPerson(); $("btnView3d").onclick = open3d; $("btnView2d").onclick = () => { close3d(); if (S().mode === "fp") Raycaster.exit(); };
     $("tgGrid").onclick = () => Editor.setOption("showGrid", !S().showGrid); $("tgLight").onclick = () => Editor.setOption("showLight", !S().showLight); $("tgGhost").onclick = () => Editor.setOption("showGhost", !S().showGhost);
@@ -615,5 +657,5 @@ const UI = (() => {
     document.addEventListener("click", (ev) => { const b = ev.target.closest && ev.target.closest("button"); if (b && !b.closest("#modalRoot")) b.blur(); });
   }
 
-  return { init, toast, openNewMap, openHelp, openTextDump, openImage, closeModal, setSaveStatus, refreshAll, goFirstPerson };
+  return { init, toast, openNewMap, openHelp, openTextDump, openImage, openShare, confirmBox, closeModal, setSaveStatus, refreshAll, goFirstPerson, rememberGen };
 })();

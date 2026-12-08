@@ -1,0 +1,187 @@
+import { describe, expect, it } from "vitest";
+import { Generators, SETTINGS, canonical, makeMap, serialize, type GridMap, type LinkParams } from "../src/core";
+
+const G = Generators;
+/** A map as the compare rule sees it: everything except id and name. */
+const shape = (m: GridMap) => { const c = canonical(m); c.id = ""; c.name = ""; return JSON.stringify(c); };
+const params = (settingId: string, over: Partial<LinkParams> = {}): LinkParams => ({ settingId, seed: "old keep", width: 30, height: 30, levels: G.defaultLevels(settingId), density: "normal", hazards: "normal", ...over });
+const ok = (text: string) => { const r = G.decodeLink(text); if (!r.ok) throw new Error("expected a valid link: " + r.reason); return r; };
+const reason = (text: string) => { const r = G.decodeLink(text); if (r.ok) throw new Error("expected a rejected link"); return r.reason; };
+const good = G.encodeLink(params("dungeon")) as string;
+/** Swap one key's value in an otherwise valid link. */
+const withKey = (key: string, value: string) => good.split("&").map((p) => (p.startsWith(key + "=") ? key + "=" + value : p)).join("&");
+const without = (key: string) => good.split("&").filter((p) => !p.startsWith(key + "=")).join("&");
+
+describe("share link: encode and decode", () => {
+  it("has a generator version of 1", () => expect(G.GENERATOR_VERSION).toBe(1));
+  it("writes the keys in a fixed order with the seed percent-encoded", () => {
+    expect(G.encodeLink(params("dungeon", { levels: 1 }))).toBe("v=1&s=dungeon&seed=old%20keep&w=30&h=30&l=1&d=normal&z=normal");
+  });
+  it("round trips every setting at every level count it offers", () => {
+    for (const s of SETTINGS) for (const levels of G.levelChoices(s.settingId)) {
+      const p = params(s.settingId, { levels, width: 44, height: 21, density: "busy", hazards: "many" }), text = G.encodeLink(p);
+      expect(text, s.settingId).toBeTruthy();
+      const r = ok(text as string);
+      expect(r.params, s.settingId).toEqual(p);
+      expect(r.versionMatches).toBe(true);
+    }
+  });
+  it("round trips awkward seeds and accepts a leading #", () => {
+    for (const seed of ["a b&c=d#e", "100% sure", "ünï cödé 🎲", "+plus+", "x".repeat(64), "  padded  ", "<img src=x onerror=alert(1)>"]) {
+      const text = G.encodeLink(params("crypt", { seed })) as string;
+      expect(ok(text).params.seed).toBe(seed);
+      expect(ok("#" + text).params.seed).toBe(seed);
+    }
+  });
+  it("reports versionMatches false for another generator version", () => {
+    const r = ok(withKey("v", "0")); expect(r.versionMatches).toBe(false); expect(r.params.settingId).toBe("dungeon");
+    expect(ok(withKey("v", "2")).versionMatches).toBe(false);
+    expect(ok(withKey("v", "banana")).versionMatches).toBe(false);
+  });
+  it("rejects an unknown setting, including names that exist on every object", () => {
+    for (const s of ["nope", "", "constructor", "__proto__", "toString", "Dungeon"]) expect(reason(withKey("s", s)), s).toMatch(/setting/);
+  });
+  it("rejects an empty seed and a seed over 64 characters", () => {
+    expect(reason(withKey("seed", ""))).toMatch(/seed/);
+    expect(reason(withKey("seed", "x".repeat(65)))).toMatch(/seed/);
+    expect(G.encodeLink(params("dungeon", { seed: "x".repeat(65) }))).toBeNull();
+  });
+  it("rejects a width or height outside 5 to 100, or not a whole number", () => {
+    for (const key of ["w", "h"]) for (const v of ["4", "101", "0", "-5", "30.5", "3e1", "%2030", "abc", "", "1000000"]) expect(reason(withKey(key, v)), key + "=" + v).toMatch(/whole number from 5 to 100/);
+    expect(ok(withKey("w", "5")).params.width).toBe(5); expect(ok(withKey("h", "100")).params.height).toBe(100);
+  });
+  it("rejects a level count the setting does not offer", () => {
+    expect(reason(withKey("l", "4"))).toMatch(/level/);        // dungeon offers 1 to 3
+    expect(reason(withKey("l", "0"))).toMatch(/level/);
+    expect(reason(withKey("l", "1.5"))).toMatch(/level/);
+    const ship = (l: string) => withKey("l", l).replace("s=dungeon", "s=ship");
+    expect(reason(ship("1"))).toMatch(/level/);                // a ship is always three decks
+    expect(ok(ship("3")).params.levels).toBe(3);
+  });
+  it("rejects a density or hazard value outside its set", () => {
+    expect(reason(withKey("d", "dense"))).toMatch(/density/);
+    expect(reason(withKey("d", "constructor"))).toMatch(/density/);
+    expect(reason(withKey("z", "some"))).toMatch(/hazard/);
+  });
+  it("rejects missing keys, repeated keys, an empty link and plain nonsense", () => {
+    for (const k of ["v", "s", "seed", "w", "h", "l", "d", "z"]) expect(reason(without(k)), k).toMatch(new RegExp("missing .*" + k));
+    expect(reason(good + "&w=31")).toMatch(/repeats/);
+    expect(reason("")).toMatch(/empty/);
+    expect(reason("#")).toMatch(/empty/);
+    for (const junk of ["garbage", "#top", "=", "&&&", "a=b"]) expect(G.decodeLink(junk).ok, junk).toBe(false);
+  });
+  it("rejects a bad percent code instead of throwing", () => {
+    expect(reason(withKey("seed", "%E0%A4%A"))).toMatch(/damaged/);
+    expect(() => G.decodeLink("%")).not.toThrow();
+  });
+  it("ignores keys it does not know, so a newer link still opens", () => {
+    expect(ok(good + "&future=1").params.settingId).toBe("dungeon");
+  });
+  it("never produces a link that fails to decode: out-of-range params give null", () => {
+    expect(G.encodeLink(params("dungeon", { width: 101 }))).toBeNull();
+    expect(G.encodeLink(params("dungeon", { width: 3 }))).toBeNull();
+    expect(G.encodeLink(params("dungeon", { height: 30.5 }))).toBeNull();
+    expect(G.encodeLink(params("dungeon", { levels: 7 }))).toBeNull();
+    expect(G.encodeLink(params("dungeon", { seed: "" }))).toBeNull();
+    expect(G.encodeLink(params("nope"))).toBeNull();
+    expect(G.encodeLink(params("dungeon", { seed: "bad \ud800 surrogate" }))).toBeNull(); // encodeURIComponent would throw
+    expect(G.encodeLink(params("dungeon", { density: "x" as never }))).toBeNull();
+  });
+  it("keeps markup in the seed as plain text through decode and into the map", () => {
+    const seed = "<img src=x onerror=alert(1)>", r = ok(G.encodeLink(params("dungeon", { seed })) as string), m = G.mapFromLink(r.params);
+    expect(m.seed).toBe(seed); expect(m.name).toContain(seed);   // the name is data; the page must show it only as text
+    expect(m.levels.length).toBeGreaterThan(0);
+  });
+});
+
+describe("share link: mapFromLink", () => {
+  it("equals newMap with the same inputs", () => {
+    for (const s of SETTINGS) {
+      const p = params(s.settingId, { seed: "from link", width: 26, height: 22, density: "sparse", hazards: "many" });
+      expect(JSON.stringify(serialize(G.mapFromLink(p))), s.settingId).toBe(JSON.stringify(serialize(G.newMap(s.settingId, "from link", { levels: p.levels, width: 26, height: 22, density: "sparse", hazards: "many" }))));
+    }
+  });
+  it("does not need the sender's name or id to match", () => {
+    const p = params("forest", { levels: 2 }), a = G.mapFromLink(p), renamed = JSON.parse(JSON.stringify(a));
+    renamed.name = "My campaign map"; renamed.id = "map_other";
+    expect(G.linkReproduces(p, renamed)).toBe(true);
+  });
+});
+
+describe("share link: recoverLink", () => {
+  const cases: [string, Partial<LinkParams>][] = [
+    ["dungeon", {}],
+    ["dungeon", { levels: 3, width: 40, height: 25, density: "busy", hazards: "many" }],
+    ["dungeon", { density: "sparse", hazards: "none", seed: "other seed" }],
+    ["ship", {}],
+    ["tower", { levels: 5, width: 20, height: 20 }],
+    ["tower", { levels: 4, density: "busy" }],
+    ["forest", { levels: 2, hazards: "many" }],
+    ["village", { levels: 2, width: 20, height: 20 }], // a small village comes out with one level although two were asked for
+    ["arena", { levels: 2, density: "sparse" }],
+    ["crypt", { levels: 2, width: 36, height: 28 }],
+    ["swamp", { hazards: "none" }],
+  ];
+  it("finds params that regenerate the map, across settings and options", () => {
+    for (const [id, over] of cases) {
+      const p = params(id, over), made = G.mapFromLink(p), found = G.recoverLink(made);
+      expect(found, id + " " + JSON.stringify(over)).not.toBeNull();
+      expect(G.linkReproduces(found as LinkParams, made), id).toBe(true);
+      expect(shape(G.mapFromLink(found as LinkParams)), id).toBe(shape(made));
+      expect(G.decodeLink("#" + G.encodeLink(found as LinkParams)).ok, id).toBe(true);
+    }
+  });
+  it("finds the setting, seed, size and level count exactly", () => {
+    const found = G.recoverLink(G.mapFromLink(params("cavern", { levels: 2, width: 33, height: 27, seed: "deep one" }))) as LinkParams;
+    expect(found).toMatchObject({ settingId: "cavern", seed: "deep one", width: 33, height: 27, levels: 2 });
+  });
+  it("still finds the params after a save and load, a rename, and a new id", () => {
+    const p = params("dungeon", { levels: 2, density: "busy" }), made = JSON.parse(JSON.stringify(serialize(G.mapFromLink(p))));
+    made.name = "Renamed"; made.id = "map_elsewhere";
+    expect(G.recoverLink(made)).toEqual(p);
+  });
+  it("returns null after a one-cell edit", () => {
+    const m = G.mapFromLink(params("dungeon")), L = m.levels[0];
+    let done = false;
+    for (let y = 0; y < L.height && !done; y++) for (let x = 0; x < L.width && !done; x++) if (L.cells[y][x]) { L.cells[y][x] = { ...L.cells[y][x]!, note: "edited" }; done = true; }
+    expect(done).toBe(true);
+    expect(G.recoverLink(m)).toBeNull();
+  });
+  it("returns null after moving one object, and after deleting one", () => {
+    const moved = G.mapFromLink(params("dungeon", { seed: "moved" })); moved.levels[0].objects[0].x += 0.0; moved.levels[0].objects[0].rotation = (moved.levels[0].objects[0].rotation + 90) % 360;
+    expect(G.recoverLink(moved)).toBeNull();
+    const fewer = G.mapFromLink(params("dungeon", { seed: "fewer" })); fewer.levels[0].objects.pop();
+    expect(G.recoverLink(fewer)).toBeNull();
+  });
+  it("returns null for a hand-drawn map, which has no seed", () => {
+    expect(G.recoverLink(makeMap({ settingId: "dungeon", width: 12, height: 9 }))).toBeNull();
+    const seedless = G.mapFromLink(params("dungeon")); seedless.seed = null;
+    expect(G.recoverLink(seedless)).toBeNull();
+  });
+  it("returns null for a seed with the wrong setting, or a setting that no longer exists", () => {
+    const m = G.mapFromLink(params("dungeon")); m.settingId = "crypt";
+    expect(G.recoverLink(m)).toBeNull();
+    m.settingId = "not-a-setting"; expect(G.recoverLink(m)).toBeNull();
+  });
+  it("returns null, not a link that cannot decode, when a level is wider than 100", () => {
+    const m = G.mapFromLink(params("dungeon", { levels: 1, width: 100, height: 30 })), L = m.levels[0];
+    L.width = 120; for (const row of L.cells) while (row.length < 120) row.push(null);
+    expect(G.recoverLink(m)).toBeNull();
+    const tall = G.mapFromLink(params("dungeon", { levels: 1 })); tall.levels[0].height = 4; tall.levels[0].cells.length = 4;
+    expect(G.recoverLink(tall)).toBeNull(); // below 5 cells
+  });
+  it("returns null for a seed over 64 characters", () => {
+    const m = G.newMap("dungeon", "s".repeat(70), { levels: 1 });
+    expect(G.recoverLink(m)).toBeNull();
+  });
+  it("returns null for a sample that was made with connector linking, which a link cannot carry", () => {
+    expect(G.recoverLink(G.sample("dungeon"))).toBeNull();
+  });
+  it("is pure: it leaves Math.random and the clock alone and gives the same answer twice", () => {
+    const m = G.mapFromLink(params("tower", { levels: 3 })), realRandom = Math.random, realNow = Date.now;
+    let touched = 0;
+    Math.random = () => { touched++; return 0.5; }; Date.now = () => { touched++; return 0; };
+    try { expect(G.recoverLink(m)).toEqual(G.recoverLink(m)); } finally { Math.random = realRandom; Date.now = realNow; }
+    expect(touched).toBe(0);
+  });
+});
