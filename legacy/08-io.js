@@ -53,8 +53,8 @@ const IO = (() => {
       else UI.openImage("Save your map image", "Downloads are not available in this view. Right-click or long-press the image to save it as " + name + ".", cv.toDataURL("image/png"));
     }, "image/png");
   }
-  /** Write any edit still waiting on the autosave timer now, so the next map to arrive cannot take its place. Writes nothing when there are no unsaved edits. */
-  function flushAutosave() { clearTimeout(timer); timer = null; if (dirty) autosave(); }
+  /** Write any edit still waiting on the autosave timer now, so the next map to arrive cannot take its place. Writes nothing when there are no unsaved edits, unless force is true: a clean map (just created, loaded or opened) was never written, so a caller about to replace it forces the write to keep it. */
+  function flushAutosave(force) { clearTimeout(timer); timer = null; if (dirty || force) autosave(); }
   function markDirty() {
     dirty = true; UI.setSaveStatus("Unsaved changes", true);
     clearTimeout(timer); timer = setTimeout(autosave, 900);
@@ -225,9 +225,9 @@ function clearLinkHash() {
   try { history.replaceState(null, "", location.pathname + location.search); } catch (e) { try { if (location.hash) location.hash = ""; } catch (e2) { /* a locked-down host: leave it */ } }
 }
 /** Open the map a decoded share link stands for. The link text came from a stranger, so nothing from it is ever read as HTML: names and seeds only reach textContent. */
-function openSharedLink(res) {
+function openSharedLink(res, keepOpenMap) {
+  IO.flushAutosave(keepOpenMap); // flush first, so hadAutosave is true when this very call just wrote one
   const hadAutosave = !!IO.peekAutosave();
-  IO.flushAutosave();
   Editor.setMap(Generators.mapFromLink(res.params));
   UI.rememberGen(res.params);
   IO.markClean("Opened from a shared link");
@@ -241,8 +241,10 @@ function onLinkHashChange() {
   const res = Generators.decodeLink(raw);
   clearLinkHash();
   if (!res.ok) { UI.toast("Could not open that link: " + res.reason + ".", "error"); return; }
-  UI.confirmBox("Open the shared map?", "It replaces the map you have open. Your current map stays in the autosave until you edit the new one.", "Open it", () => openSharedLink(res));
+  // A map that was just created, loaded or restored is clean, so it was never autosaved. Write it now (the untouched start-up map is the one exception: it is blank, and writing it would replace a real earlier autosave).
+  UI.confirmBox("Open the shared map?", "It replaces the map you have open. Your current map stays in the autosave until you edit the new one.", "Open it", () => openSharedLink(res, !(Editor.state.map === startupMap && !IO.isDirty())));
 }
+let startupMap = null; // the blank map start() makes when nothing else was opened or restored
 function start(saved) {
   UI.init();
   Editor.init(document.getElementById("cv"));
@@ -259,6 +261,7 @@ function start(saved) {
   }
   if (!opened && !restored) {
     Editor.setMap(makeMap({ settingId: "dungeon" }));
+    startupMap = Editor.state.map;
     IO.markClean("New map");
     UI.openNewMap(true);
   }

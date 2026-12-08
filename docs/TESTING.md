@@ -108,10 +108,10 @@ The self-check is a list of ten acceptance checks that run inside the phase 1 ed
 | 6 | Every prebuilt builds cleanly. |
 | 7 | Every setting names known terrain and objects. |
 | 8 | An unversioned (v0) save migrates to the current version. |
-| 9 | Undo then redo restores the same map, using a private history that leaves the real one untouched. |
-| 10 | A share link reproduces its map: for a few settings, encode, decode, regenerate and compare, and check that `recoverLink` finds the link again. |
+| 9 | A share link reproduces its map: for a few settings, encode, decode, regenerate and compare, and check that `recoverLink` finds the link again. |
+| 10 | Undo then redo restores the same map, using a private history that leaves the real one untouched. |
 
-The self-check exists for the cases the Vitest suite cannot reach. Checks 1, 4 and 9 start from the map that is open in the page, so they run inside the real editor. Check 5 needs the editor's `ICONS` and `SPRITES` tables, which live in browser-only files (`04-render2d.js` and `05-raycaster.js`). That is why AGENTS.md rule 6 says the self-check fails when an object lacks a 2D icon or a first-person form.
+The self-check exists for the cases the Vitest suite cannot reach. Checks 1, 4 and 10 start from the map that is open in the page, so they run inside the real editor. Check 5 needs the editor's `ICONS` and `SPRITES` tables, which live in browser-only files (`04-render2d.js` and `05-raycaster.js`). That is why AGENTS.md rule 6 says the self-check fails when an object lacks a 2D icon or a first-person form.
 
 The phase 2 app has no self-check. The self-check is a phase 1 feature.
 

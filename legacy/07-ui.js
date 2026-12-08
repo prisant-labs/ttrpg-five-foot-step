@@ -499,7 +499,7 @@ const UI = (() => {
     if (sc.kind === "hand") lines.push("This map was drawn by hand, so there is no seed to put in a link. Save the file and send it.");
     else if (sc.kind === "exact") lines.push("Anyone who opens this link gets this exact map.");
     else if (sc.hash) lines.push("You have edited this map since it was generated. The link opens the original layout without your edits. To share your edits, save the file and send it.");
-    else lines.push("No link can reproduce this map exactly" + (sc.reason ? " (" + sc.reason + ")" : ", most likely because it was edited, or was made with options a link cannot carry") + ". To share it, save the file and send it.");
+    else lines.push("No link can reproduce this map exactly" + (sc.reason ? " (" + sc.reason + ")" : "") + ". To share it, save the file and send it.");
     if (sc.hash && base.publicSite) lines.push("This link opens the public Five Foot Step site, not the copy of the editor you are using now.");
     openModal([
       h("h1", { text: "Share this map" }),

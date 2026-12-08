@@ -58,7 +58,9 @@ const path = require('path');
     pg.on('dialog', (d) => { dialogs.push(d.message()); d.dismiss(); });
     pg.dialogs = dialogs; pg.ctx = ctx;
     if (setup) await setup(pg);
-    await pg.goto(FILE + (hash == null ? '' : '#' + hash)); // null: no hash at all; '': a bare '#' await pg.waitForTimeout(500);
+    // hash null: no hash at all; hash '': a bare '#'
+    await pg.goto(FILE + (hash == null ? '' : '#' + hash));
+    await pg.waitForTimeout(500);
     return pg;
   };
   // the map as the link rule compares it: everything except id and name
@@ -149,7 +151,8 @@ const path = require('path');
   const LINK5 = 'v=1&s=tavern&seed=pasted&w=24&h=20&l=1&d=normal&z=normal';
   const p5 = await open();
   await p5.click('.setting-card:has-text("Dungeon")'); await p5.click('text=Create map'); await p5.waitForTimeout(400);
-  const before5 = await shapeIn(p5);
+  const before5 = await shapeIn(p5), id5 = await p5.evaluate(() => Gridwalk.Editor.state.map.id), auto5 = () => p5.evaluate(() => { const r = localStorage.getItem('gridwalk.autosave.v1'); return r ? JSON.parse(r).id : null; });
+  check('paste: the freshly created map is clean and was never autosaved', (await auto5()) === null && !(await p5.evaluate(() => Gridwalk.IO.isDirty())));
   await p5.evaluate((h) => { location.hash = h; }, LINK5); await p5.waitForTimeout(400);
   const ask = await modalText(p5);
   check('paste: asks before replacing the open map', /Open the shared map\?/.test(ask) && /replaces the map you have open/.test(ask), ask);
@@ -160,6 +163,7 @@ const path = require('path');
   await p5.evaluate((h) => { location.hash = h; }, LINK5); await p5.waitForTimeout(400);
   await p5.click('#modalRoot .foot button:has-text("Open it")'); await p5.waitForTimeout(400);
   check('paste: accepting opens the linked map', (await shapeIn(p5)) === (await shapeOfLink(p5, LINK5)));
+  check('paste: accepting writes the replaced clean map to the autosave, as the confirm promises', (await auto5()) === id5, { id5, saved: await auto5() });
   check('paste: the hash is cleared after accepting', (await p5.evaluate(() => location.hash)) === '');
   const s5 = await openShare(p5);
   check('paste: the opened map shares as exact', s5.kase === 'exact' && hashOf(s5.link) === LINK5, s5);
@@ -167,6 +171,12 @@ const path = require('path');
   await p5.evaluate(() => { location.hash = 'v=1&s=nope&seed=x&w=30&h=30&l=1&d=normal&z=normal'; }); await p5.waitForTimeout(300);
   check('paste: a bad link on an open page toasts an error and changes nothing', /unknown setting/.test(await p5.locator('.toast.error').innerText()) && (await shapeIn(p5)) === (await shapeOfLink(p5, LINK5)));
   await p5.ctx.close();
+  // 5b. pasting into the untouched start-up page must not write the blank start-up map over anything
+  const p5b = await open();
+  await p5b.evaluate((h) => { location.hash = h; }, LINK5); await p5b.waitForTimeout(400);
+  await p5b.click('#modalRoot .foot button:has-text("Open it")'); await p5b.waitForTimeout(400);
+  check('paste: on the untouched start-up page the blank map is not written to the autosave', (await p5b.evaluate(() => localStorage.getItem('gridwalk.autosave.v1'))) === null && (await shapeIn(p5b)) === (await shapeOfLink(p5b, LINK5)));
+  await p5b.ctx.close();
 
   // 6. markup in the seed stays text
   const XSS = '<img src=x onerror=alert(1)>', LINK6 = 'v=1&s=tavern&seed=' + encodeURIComponent(XSS) + '&w=24&h=20&l=1&d=normal&z=normal';
