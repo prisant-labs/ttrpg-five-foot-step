@@ -4,6 +4,11 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ## [Unreleased]
 
+### Changed
+
+- The setting picker shows bigger previews, about five settings to a row on a wide screen instead of eight. The same picker opens from **New**.
+- Object and prebuilt previews in the library are a little larger and sharper, and the selected object's preview in the properties panel is half again as big.
+
 ### For developers
 
 - `npm run e2e` now compares 14 stable screenshots with reference images in `e2e/reference/`, using `pixelmatch`. The comparison runs on Linux only, so in practice in CI. Refresh the references from a CI run with `npm run screenshots:accept -- <folder>`.
