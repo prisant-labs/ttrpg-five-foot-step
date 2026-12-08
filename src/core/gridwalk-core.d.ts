@@ -17,7 +17,9 @@ export interface Setting { settingId: string; name: string; blurb: string; group
   textures3d: Record<"wall" | "floor" | "ceiling", { gen: string; colors: string[] }> & { sky?: string[] }; generator: { algo: string; params: Record<string, unknown> } }
 export interface CatalogEntry { typeId: string; category: string; name: string; footprint: [number, number]; blocksMovement: boolean; blocksSight: boolean; icon2d: string;
   sprite3d: { kind: "billboard" | "floor" | "edge" | "none"; gen: string; height: number }; settings: string[]; placement?: "edge"; edge?: { type: EdgeType; variant: string | null; state: DoorState | null };
-  connector?: boolean; light?: { radius: number; color: string } }
+  connector?: boolean; light?: { radius: number; color: string };
+  /** Concealed trap or DM marker: a player copy leaves it out. Catalog vocabulary only, never saved. */
+  dmOnly?: boolean }
 export type Op =
   | { t: "cell"; L: string; x: number; y: number; a: Cell | null; b: Cell | null }
   | { t: "edge"; L: string; x: number; y: number; side: EdgeSide; a: Edge | null; b: Edge | null }
@@ -69,6 +71,8 @@ export declare function canonical(m: unknown, warnings?: string[]): GridMap;
 export declare function serialize(map: GridMap): GridMap;
 export declare function migrate(raw: unknown, warnings?: string[]): GridMap;
 export declare function roundTripOk(map: GridMap): boolean;
+/** A copy of the level that is safe to show players: no dmOnly objects, labels or notes, secret doors as walls. Never mutates its input. */
+export declare function playerView(level: Level): Level;
 export declare function edgeBlocksSight(e: Edge | null): boolean;
 export declare function edgeBlocksMove(e: Edge | null): boolean;
 export declare function castRay(level: Level, ox: number, oy: number, dx: number, dy: number, maxDist: number): number;

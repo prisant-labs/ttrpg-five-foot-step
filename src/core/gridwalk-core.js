@@ -393,7 +393,10 @@ const getSetting = (id) => SETTING_BY_ID[id] || SETTINGS[0];
 /* ---- Object catalog ---------------------------------------------------
    CatalogEntry: { typeId, category, name, footprint:[w,h], blocksMovement,
      blocksSight, icon2d, sprite3d:{kind,gen,height}, settings[],
-     placement?:"edge", edge?:{type,variant,state}, connector?:true }
+     placement?:"edge", edge?:{type,variant,state}, connector?:true,
+     dmOnly?:true }
+   dmOnly marks a concealed trap or a DM marker that a player copy leaves out
+   (see playerView). It is catalog vocabulary only and is never saved.
    icon2d is a key into Render2D icons. sprite3d is consumed by M3.
    settings: ["*"] means every setting.                                   */
 const ALL = ["*"];
@@ -420,12 +423,12 @@ const CATALOG = [
   door("door_secret", "Secret door", "secret", null, null),
   door("door_locked", "Locked door", "door", "wood", "locked"),
   // Hazards
-  entry("pit", "hazard", "Pit", 1, 1, false, false, flat()),
-  entry("spike_trap", "hazard", "Spike trap", 1, 1, false, false, flat()),
-  entry("pressure_plate", "hazard", "Pressure plate", 1, 1, false, false, flat()),
+  entry("pit", "hazard", "Pit", 1, 1, false, false, flat(), ALL, { dmOnly: true }),
+  entry("spike_trap", "hazard", "Spike trap", 1, 1, false, false, flat(), ALL, { dmOnly: true }),
+  entry("pressure_plate", "hazard", "Pressure plate", 1, 1, false, false, flat(), ALL, { dmOnly: true }),
   entry("lava", "hazard", "Lava", 1, 1, false, false, flat(), ALL, { light: { radius: 2, color: "#ff5a1e" } }),
-  entry("poison_gas", "hazard", "Poison gas", 1, 1, false, false, bb(0.9)),
-  entry("collapsing_floor", "hazard", "Collapsing floor", 1, 1, false, false, flat()),
+  entry("poison_gas", "hazard", "Poison gas", 1, 1, false, false, bb(0.9), ALL, { dmOnly: true }),
+  entry("collapsing_floor", "hazard", "Collapsing floor", 1, 1, false, false, flat(), ALL, { dmOnly: true }),
   entry("deep_water", "hazard", "Deep water", 1, 1, false, false, flat()),
   // Furniture
   entry("table", "furniture", "Table", 2, 1, true, false, bb(0.4)),
@@ -545,15 +548,15 @@ const CATALOG = [
   // More hazards
   entry("chasm", "hazard", "Chasm", 1, 2, false, false, flat()),
   entry("web", "hazard", "Spider web", 1, 1, false, false, flat()),
-  entry("bear_trap", "hazard", "Bear trap", 1, 1, false, false, flat()),
+  entry("bear_trap", "hazard", "Bear trap", 1, 1, false, false, flat(), ALL, { dmOnly: true }),
   entry("fire", "hazard", "Fire", 1, 1, false, false, bb(0.6), ALL, { light: { radius: 3, color: "#ff8a3a" } }),
-  entry("arrow_trap", "hazard", "Arrow trap", 1, 1, false, false, flat()),
+  entry("arrow_trap", "hazard", "Arrow trap", 1, 1, false, false, flat(), ALL, { dmOnly: true }),
   entry("acid_pool", "hazard", "Acid pool", 1, 1, false, false, flat()),
-  entry("quicksand", "hazard", "Quicksand", 1, 1, false, false, flat()),
+  entry("quicksand", "hazard", "Quicksand", 1, 1, false, false, flat(), ALL, { dmOnly: true }),
   entry("thin_ice", "hazard", "Thin ice", 1, 1, false, false, flat()),
-  entry("glyph", "hazard", "Warding glyph", 1, 1, false, false, flat(), ALL, { light: { radius: 1.5, color: "#ff5fd0" } }),
+  entry("glyph", "hazard", "Warding glyph", 1, 1, false, false, flat(), ALL, { dmOnly: true, light: { radius: 1.5, color: "#ff5fd0" } }),
   entry("geyser", "hazard", "Geyser", 1, 1, false, false, bb(0.7)),
-  entry("falling_rocks", "hazard", "Falling rocks", 1, 1, false, false, flat()),
+  entry("falling_rocks", "hazard", "Falling rocks", 1, 1, false, false, flat(), ALL, { dmOnly: true }),
   entry("brambles", "hazard", "Brambles", 1, 1, false, false, flat()),
   // More light
   entry("candles", "light", "Candles", 1, 1, false, false, bb(0.55), ALL, { light: { radius: 3, color: "#ffd98a" } }),
@@ -570,10 +573,10 @@ const CATALOG = [
   entry("rope", "connector", "Climbing rope", 1, 1, false, false, bb(1.0), ALL, { connector: true }),
   // Markers
   entry("npc", "marker", "NPC", 1, 1, false, false, bb(0.3)),
-  entry("boss", "marker", "Boss", 1, 1, false, false, bb(0.3)),
+  entry("boss", "marker", "Boss", 1, 1, false, false, bb(0.3), ALL, { dmOnly: true }),
   entry("objective", "marker", "Objective", 1, 1, false, false, bb(0.3)),
-  entry("note_pin", "marker", "Note pin", 1, 1, false, false, bb(0.3)),
-  entry("monster_spawn", "marker", "Monster spawn", 1, 1, false, false, bb(0.3)),
+  entry("note_pin", "marker", "Note pin", 1, 1, false, false, bb(0.3), ALL, { dmOnly: true }),
+  entry("monster_spawn", "marker", "Monster spawn", 1, 1, false, false, bb(0.3), ALL, { dmOnly: true }),
   entry("treasure", "marker", "Treasure", 1, 1, false, false, bb(0.3)),
   entry("player_start", "marker", "Player start", 1, 1, false, false, { kind: "none", height: 0 }),
 ];
@@ -892,6 +895,20 @@ function migrate(raw, warnings) {
   return canonical(m, warnings);
 }
 
+/** A copy of a level that is safe to show players: no concealed traps or DM markers (catalog dmOnly),
+    no DM labels or cell notes, and secret doors drawn as plain wall. Never changes the level it is given. */
+function playerView(level) {
+  const objects = [];
+  for (const o of level.objects) {
+    const ce = CATALOG_BY_ID[o.typeId];
+    if (ce && ce.dmOnly) continue;
+    objects.push(Object.assign({}, o, { props: Object.assign({}, o.props, { label: "" }) }));
+  }
+  const edges = level.edges.map((e) => (e.type === "secret" ? makeEdge(e.x, e.y, e.side, "wall") : Object.assign({}, e)));
+  const cells = level.cells.map((row) => row.map((c) => (c ? Object.assign({}, c, { note: "" }) : c)));
+  return Object.assign({}, level, { cells, edges, objects });
+}
+
 /** Round-trip check: serialize -> JSON -> migrate -> serialize must be identical. */
 function roundTripOk(map) {
   const a = JSON.stringify(serialize(map));
@@ -903,7 +920,7 @@ const Model = {
   SCHEMA_VERSION, GRID_FEET, TERRAINS, TERRAIN_BY_ID, SETTINGS, SETTING_BY_ID, CATALOG, CATALOG_BY_ID, CATEGORIES,
   getSetting, catalogFor, makeCell, makeLevel, makeMap, makeObject, inBounds, getCell, getEdge, setEdge,
   nearestEdge, edgeValid, effSize, objectAt, findObject, clampObject, feetBetween, canonical, serialize, migrate, roundTripOk,
-  edgeBlocksSight, edgeBlocksMove, castRay, levelBelow, locateObject, isConnector, COUNTERPART,
+  edgeBlocksSight, edgeBlocksMove, castRay, levelBelow, locateObject, isConnector, COUNTERPART, playerView,
 };
 
 /* ======================================================================
@@ -2024,4 +2041,4 @@ const Generators = (() => {
   return { run, newMap, sample, SAMPLES, wallOffEmpty, levelChoices, defaultLevels, hashStr, GENERATOR_VERSION, linkProblem, encodeLink, decodeLink, mapFromLink, recoverLink, linkReproduces };
 })();
 
-export { SCHEMA_VERSION, GRID_FEET, DEFAULT_SIZE, MAX_SIZE, TERRAINS, TERRAIN_BY_ID, SETTINGS, SETTING_BY_ID, SETTING_GROUPS, Library, CATALOG, CATALOG_BY_ID, CATEGORIES, COUNTERPART, getSetting, catalogFor, makeCell, makeLevel, makeMap, makeObject, makeEdge, inBounds, getCell, getEdge, setEdge, edgeValid, edgeKey, nearestEdge, effSize, objectAt, objectLayer, findObject, clampObject, feetBetween, canonical, serialize, migrate, roundTripOk, edgeBlocksSight, edgeBlocksMove, castRay, levelBelow, locateObject, isConnector, clamp, clone, uid, createHistory, Generators };
+export { SCHEMA_VERSION, GRID_FEET, DEFAULT_SIZE, MAX_SIZE, TERRAINS, TERRAIN_BY_ID, SETTINGS, SETTING_BY_ID, SETTING_GROUPS, Library, CATALOG, CATALOG_BY_ID, CATEGORIES, COUNTERPART, getSetting, catalogFor, makeCell, makeLevel, makeMap, makeObject, makeEdge, inBounds, getCell, getEdge, setEdge, edgeValid, edgeKey, nearestEdge, effSize, objectAt, objectLayer, findObject, clampObject, feetBetween, canonical, serialize, migrate, roundTripOk, edgeBlocksSight, edgeBlocksMove, castRay, levelBelow, locateObject, isConnector, clamp, clone, uid, createHistory, Generators, playerView };

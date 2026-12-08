@@ -452,14 +452,16 @@ const UI = (() => {
     ppc.value = "70";
     const style = h("select", { id: "exp-style" }, Object.entries(Render2D.STYLES).map(([id, s]) => h("option", { value: id, text: s.name })));
     style.value = st.styleId;
-    const grid = h("input", { id: "exp-grid", type: "checkbox", checked: st.showGrid }), labels = h("input", { id: "exp-labels", type: "checkbox", checked: true }), out = h("p", { id: "exp-size" });
+    const grid = h("input", { id: "exp-grid", type: "checkbox", checked: st.showGrid }), labels = h("input", { id: "exp-labels", type: "checkbox", checked: true }), player = h("input", { id: "exp-player", type: "checkbox", checked: false }), out = h("p", { id: "exp-size" });
+    player.onchange = () => { labels.disabled = player.checked; };
     const size = () => { const m = Render2D.STYLES[style.value].sketch ? 2 : 0, p = Number(ppc.value); out.textContent = "Image size: " + (L.width + m) * p + " x " + (L.height + m) * p + " px for " + L.name + "."; };
     ppc.onchange = size; style.onchange = size; size();
     openModal([
       h("h1", { text: "Export PNG" }), h("p", { text: "Exports the level you are looking at. One cell is 5 ft, so pick the pixels per cell your table or virtual tabletop expects." }),
-      h("div", { class: "name-row" }, h("label", { for: "exp-ppc" }, "Scale", ppc), h("label", { for: "exp-style" }, "Style", style), h("label", { class: "check", for: "exp-grid" }, grid, "Grid"), h("label", { class: "check", for: "exp-labels" }, labels, "Labels")),
+      h("div", { class: "name-row" }, h("label", { for: "exp-ppc" }, "Scale", ppc), h("label", { for: "exp-style" }, "Style", style), h("label", { class: "check", for: "exp-grid" }, grid, "Grid"), h("label", { class: "check", for: "exp-labels" }, labels, "Labels"), h("label", { class: "check", for: "exp-player" }, player, "Player copy")),
+      h("p", { class: "hint", text: "Hides secret doors, hidden traps, DM markers, labels and notes." }),
       out,
-      h("div", { class: "foot" }, btn("Cancel", closeModal), h("button", { class: "btn primary", type: "button", text: "Export PNG", "data-autofocus": true, onclick: () => { IO.exportPng({ pxPerCell: Number(ppc.value), styleId: style.value, showGrid: grid.checked, labels: labels.checked }); closeModal(); } })),
+      h("div", { class: "foot" }, btn("Cancel", closeModal), h("button", { class: "btn primary", type: "button", text: "Export PNG", "data-autofocus": true, onclick: () => { IO.exportPng({ pxPerCell: Number(ppc.value), styleId: style.value, showGrid: grid.checked, labels: labels.checked, player: player.checked }); closeModal(); } })),
     ]);
   }
   /** Fallback when the browser will not download: show the JSON to copy. */

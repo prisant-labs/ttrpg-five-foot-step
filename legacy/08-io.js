@@ -39,12 +39,13 @@ const IO = (() => {
       return true;
     } catch (e) { return false; }
   }
-  /** PNG of the current level at a chosen number of pixels per cell. */
+  /** PNG of the current level at a chosen number of pixels per cell. With o.player the image is a player copy:
+      playerView drops secret doors, hidden traps, DM markers, labels and notes before anything is drawn. */
   function exportPng(o) {
-    const st = Editor.state, L = Editor.level();
+    const st = Editor.state, L = Editor.level(), player = !!o.player;
     let cv;
-    try { cv = Render2D.renderToCanvas(st.map, L, o.pxPerCell, { styleId: o.styleId, showGrid: o.showGrid, showLight: st.showLight, labels: o.labels, dpr: Math.max(1, o.pxPerCell / 40) }); } catch (e) { UI.toast("Could not render the image: " + e.message, "error"); return; }
-    const name = fileName(st.map).replace(".battlemap.json", "") + "-" + (L.name.toLowerCase().replace(/[^a-z0-9]+/g, "-") || "level") + "-" + o.pxPerCell + "px.png";
+    try { cv = Render2D.renderToCanvas(st.map, player ? playerView(L) : L, o.pxPerCell, { styleId: o.styleId, showGrid: o.showGrid, showLight: st.showLight, labels: player ? false : o.labels, dpr: Math.max(1, o.pxPerCell / 40) }); } catch (e) { UI.toast("Could not render the image: " + e.message, "error"); return; }
+    const name = fileName(st.map).replace(".battlemap.json", "") + "-" + (L.name.toLowerCase().replace(/[^a-z0-9]+/g, "-") || "level") + (player ? "-player" : "") + "-" + o.pxPerCell + "px.png";
     cv.toBlob(async (blob) => {
       if (!blob) { UI.toast("This browser could not encode an image that large. Try a smaller scale.", "error"); return; }
       const ok = await saveBlob(blob, name);
@@ -170,6 +171,20 @@ const IO = (() => {
       const m = migrate(old);
       return (m.schemaVersion === SCHEMA_VERSION && m.levels.length === 1 && m.levels[0].edges[0].state === "open" && m.levels[0].cells[0][0].passable === true) || "unexpected migration result";
     });
+    check("A player copy hides every secret door, hazard, marker and note", () => {
+      const L = makeLevel({ width: 6, height: 4 });
+      for (let y = 0; y < 4; y++) for (let x = 0; x < 6; x++) L.cells[y][x] = makeCell("stone", x === 0 && y === 0 ? "DM note" : "");
+      setEdge(L, 2, 0, "n", { type: "secret" });
+      const lbl = makeObject("chest", 1, 1); lbl.props.label = "Hoard";
+      L.objects.push(lbl, makeObject("pit", 2, 1), makeObject("monster_spawn", 3, 1), makeObject("note_pin", 4, 1), makeObject("lava", 5, 1), makeObject("boss", 4, 2));
+      const before = JSON.stringify(L), P = playerView(L), types = P.objects.map((o) => o.typeId).sort().join(",");
+      if (JSON.stringify(L) !== before) return "playerView changed the level it was given";
+      if (P.edges.some((e) => e.type === "secret") || !getEdge(P, 2, 0, "n") || getEdge(P, 2, 0, "n").type !== "wall") return "the secret door was not turned into a wall";
+      if (types !== "chest,lava") return "expected chest and lava to remain, got " + types;
+      if (P.objects.some((o) => o.props.label)) return "a label survived";
+      if (P.cells.some((row) => row.some((c) => c && c.note))) return "a cell note survived";
+        return true;
+      });
     check("A share link reproduces its map", () => {
       for (const [id, o] of [["dungeon", { levels: 1, width: 30, height: 30, density: "normal", hazards: "normal" }], ["ship", { levels: 3, width: 30, height: 15, density: "normal", hazards: "normal" }], ["tower", { levels: 3, width: 24, height: 24, density: "busy", hazards: "none" }], ["village", { levels: 2, width: 40, height: 28, density: "sparse", hazards: "many" }]]) {
         const p = Object.assign({ settingId: id, seed: "check link" }, o), text = Generators.encodeLink(p), dec = text && Generators.decodeLink("#" + text);
