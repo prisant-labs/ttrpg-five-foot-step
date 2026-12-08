@@ -66,4 +66,14 @@ jobs:
             else
               echo "- none"
             fi
+            echo
+            if ls e2e/out/diff/*.png >/dev/null 2>&1; then
+              echo "### Screenshots that differ from their reference images"
+              echo
+              echo "Each is in the artifact's diff/ folder, with changed pixels in red. If every change was meant, refresh the references as the top of e2e/compare-screenshots.mjs explains."
+              echo
+              for f in e2e/out/diff/*.png; do echo "- $(basename "$f")"; done
+            else
+              echo "No screenshot differs from its reference image (or the comparison did not run)."
+            fi
           } >> "$GITHUB_STEP_SUMMARY"

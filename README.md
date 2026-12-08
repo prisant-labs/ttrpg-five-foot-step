@@ -36,7 +36,7 @@ npm run e2e                         # phase 1 editor
 npm run e2e:app                     # phase 2 app
 ```
 
-They print results and write screenshots to `e2e/out/`, including contact sheets of every prebuilt and of the newer icons, sprites and settings. A green browser run proves that nothing crashed. A person still has to look at the screenshots. [docs/TESTING.md](docs/TESTING.md) explains what to run when, what each test proves, and how to download the screenshots from a pull request.
+They print results and write screenshots to `e2e/out/`, including contact sheets of every prebuilt and of the newer icons, sprites and settings. A green browser run proves that nothing crashed. On Linux, including CI, it also compares 14 stable screenshots with reference images in `e2e/reference/`. A person still has to look at the rest. [docs/TESTING.md](docs/TESTING.md) explains what to run when, what each test proves, and how to download the screenshots from a pull request.
 
 ## Website
 
@@ -75,8 +75,8 @@ src/core/          The shared data core (generated) and its TypeScript contract
 src/store.ts       One zustand store; every edit goes through the op history
 src/render2d/      PixiJS editor view
 src/render3d/      React Three Fiber view
-tests/             Vitest unit tests and pinned generator fingerprints
-e2e/               Playwright scripts for both apps
+tests/             Vitest unit tests, pinned generator fingerprints, the map sweep and the share-link fuzzer
+e2e/               Playwright scripts for both apps, and reference/ screenshots
 public/maps/       The 15 sample maps as JSON
 prototypes/        style-lab/ and spike3d/
 scripts/           sync-core, build-legacy, build-site, create-issues
@@ -98,7 +98,7 @@ AGENTS.md          Instructions for coding agents (CLAUDE.md imports it)
 |---|---|
 | [docs/TRANSITION.md](docs/TRANSITION.md) | Where the project stands and what to do first. Start here. |
 | [docs/ROADMAP.md](docs/ROADMAP.md) | What phase 2 has ported, and how to add content |
-| [docs/TESTING.md](docs/TESTING.md) | What to run when, what each test layer proves, how to update the generator fingerprints, and how to read screenshots |
+| [docs/TESTING.md](docs/TESTING.md) | What to run when, what each test layer proves, how to update the generator fingerprints and the map sweep's known failures, and how to compare and refresh screenshots |
 | [docs/SCHEMA.md](docs/SCHEMA.md) | The save format and the geometry rules that are easy to get wrong |
 | [docs/BACKLOG.md](docs/BACKLOG.md) | The open work items |
 | [docs/HISTORY.md](docs/HISTORY.md) | How the project was built, milestone by milestone |

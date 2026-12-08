@@ -789,6 +789,8 @@ const Generators = (() => {
     if (typeof p.settingId !== "string" || !SETTINGS.some((s) => s.settingId === p.settingId)) return "unknown setting";
     if (typeof p.seed !== "string" || p.seed === "") return "empty seed";
     if (p.seed.length > LINK_MAX_SEED) return "seed longer than " + LINK_MAX_SEED + " characters";
+    // Half of a surrogate pair cannot be percent-encoded, so encodeLink could never write such a seed back out. Found by tests/share-link-fuzz.test.ts.
+    if (/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?:^|[^\uD800-\uDBFF])[\uDC00-\uDFFF]/.test(p.seed)) return "seed contains a broken character";
     for (const [key, name] of [["width", "width"], ["height", "height"]]) if (!isWholeNumber(p[key]) || +p[key] < LINK_MIN_SIZE || +p[key] > LINK_MAX_SIZE) return name + " must be a whole number from " + LINK_MIN_SIZE + " to " + LINK_MAX_SIZE;
     if (!isWholeNumber(p.levels) || !levelChoices(p.settingId).includes(+p.levels)) return "level count not available for this setting";
     if (!LINK_DENSITIES.includes(p.density)) return "unknown object density";

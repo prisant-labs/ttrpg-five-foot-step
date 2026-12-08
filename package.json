@@ -11,11 +11,13 @@
     "typecheck": "tsc --noEmit",
     "sync-core": "node scripts/sync-core.mjs",
     "build-legacy": "sh scripts/build-legacy.sh",
-    "e2e": "npm run build-legacy && node e2e/editor-regression.cjs && node e2e/editor-painted-doors.cjs && node e2e/editor-prebuilts-firstperson.cjs && node e2e/editor-contact-sheets.cjs",
+    "e2e": "npm run build-legacy && node e2e/editor-regression.cjs && node e2e/editor-painted-doors.cjs && node e2e/editor-prebuilts-firstperson.cjs && node e2e/editor-contact-sheets.cjs && node e2e/compare-screenshots.mjs",
     "e2e:app": "npm run build && node e2e/app-smoke.cjs",
+    "screenshots:accept": "node e2e/compare-screenshots.mjs --accept",
     "check": "npm run typecheck && npm test && npm run build && npm run build-legacy",
     "build:site": "npm run build && npm run build-legacy && node scripts/build-site.mjs",
-    "fingerprints:update": "vitest run tests/fingerprints.test.ts -u"
+    "fingerprints:update": "vitest run tests/fingerprints.test.ts -u",
+    "sweep:update": "vitest run tests/map-sweep.test.ts -u"
   },
   "dependencies": {
     "@react-three/fiber": "^9.8.2",
@@ -31,7 +33,10 @@
     "@types/react-dom": "^19.3.0",
     "@types/three": "^0.187.0",
     "@vitejs/plugin-react": "^6.3.1",
+    "fast-check": "^4.11.0",
+    "pixelmatch": "^8.0.0",
     "playwright": "^1.65.2",
+    "pngjs": "^7.0.0",
     "typescript": "^7.0.2",
     "vite": "^8.4.1",
     "vitest": "^5.1.2"
