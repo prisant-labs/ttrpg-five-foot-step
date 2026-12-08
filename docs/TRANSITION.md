@@ -76,7 +76,7 @@ That creates a private repo under your own account. To put it under an organizat
 
 Things to decide at this point:
 
-- **License.** None is included, on purpose. With no license the code is all rights reserved, which is fine for a private repo. Pick one before making it public.
+- **License.** None was included in the handoff, on purpose. (Settled on 2026-12-07: the owner chose AGPL-3.0. See `LICENSE` and the README.)
 - **Public or private.** Nothing in the repo is secret. There are no keys, tokens or personal data in it.
 
 ## Step 3: optional GitHub setup
