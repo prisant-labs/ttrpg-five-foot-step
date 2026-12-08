@@ -1,8 +1,20 @@
 # Releasing Five Foot Step
 
-This document says how Five Foot Step gets a version number, how the changelog is written, and how a release is cut and published. It applies to the whole repository. The release notes are written mainly for the phase 1 editor, because that is the tool used at the table.
+Five Foot Step is a battle map editor with a first-person walkthrough, for a tabletop game master. This document says how it gets a version number, how the changelog is written, and how a release is cut and published. It is for the owner and for agents working in this repository. It applies to the whole repository. The release notes are written mainly for the phase 1 editor, because that is the tool used at the table.
 
-A release creates a git tag and a GitHub release and republishes the public site. Each of those steps needs the owner's yes. Running `/plab-ship --release` counts as that yes for one run. Agents prepare everything up to that point and then stop.
+A release creates a git tag and a GitHub release and republishes the public site. Each of those steps needs the owner's yes. Running `/plab-ship --release` counts as that yes for one run. Preparing a release (steps 1 to 3 below) needs no yes, so agents may prepare one and then stop.
+
+## When not to cut a release
+
+- **`[Unreleased]` is empty.** There is nothing to release.
+- **`npm run check` or CI fails on `main`.** Fix that first, in its own pull request.
+- **Another pull request is about to merge.** Merge it first, or wait. Steps 4 to 7 must run in one sitting with no other merge in between, so that the tag, the GitHub release and the live site all show the same commit.
+- **You only want the site to pick up a documentation change.** Wait for the next release, because the site shows released versions only.
+
+## What you need
+
+- `git`, Node and npm (the version in `.nvmrc`), and `awk`. Git Bash on Windows has `awk`.
+- The GitHub CLI, `gh`, signed in with write access to the repository.
 
 ## Three version numbers, three jobs
 
@@ -75,31 +87,66 @@ The bottom of CHANGELOG.md keeps one comparison link for each version, in the Ke
 
 ## Cutting a release
 
-An agent prepares steps 1 to 3. Steps 4 to 7 need the owner's yes, which `/plab-ship --release` gives for one run.
+Steps 1 to 3 prepare the release, and anyone may do them. Steps 4 to 7 need the owner's yes, which `/plab-ship --release` gives for one run. Run steps 4 to 7 in one sitting, with no other merge in between.
 
-1. **Branch.** Create `release/vX.Y.Z` from an up-to-date `main`.
+1. **Branch.** Start from an up-to-date `main`:
+
+   ```
+   git switch main
+   git pull --ff-only
+   git switch -c release/vX.Y.Z
+   ```
+
 2. **Prepare the files.**
    - Move the `[Unreleased]` entries into `## [X.Y.Z] - <date>`, and leave an empty `## [Unreleased]` above it.
    - Write the summary and the highlights.
    - Update the comparison links at the bottom.
-   - Bump the version with `npm version X.Y.Z --no-git-tag-version`. This updates `package.json` and `package-lock.json` together and creates no tag.
+   - Bump the version with `npm version X.Y.Z --no-git-tag-version`. This updates `package.json` and `package-lock.json` together and creates no tag. Skip it when `package.json` already holds the new version, as it did for 0.1.0.
 3. **Check and open the pull request.**
-   - Run `npm run check`.
+   - Run `npm run check`. It should end with every test passing and both builds written.
    - Open a pull request titled `chore(release): release vX.Y.Z`. That title is how the merge check and `/plab-ship` recognise a release.
-4. **Merge.** The merge check answers `VERDICT: ask JP` for a release pull request. The owner's yes, or `/plab-ship --release`, answers that ask and no other.
-5. **Tag the merge commit.** Run `git tag -a vX.Y.Z -m "Five Foot Step vX.Y.Z" <merge commit>`, then `git push origin vX.Y.Z`. No workflow runs on a tag today.
-6. **Create the GitHub release.** Take its notes from the changelog section:
+4. **Merge.** The merge check answers `VERDICT: ask JP` for a release pull request. The owner's yes, or `/plab-ship --release`, answers that ask and no other. If the date on the version heading is no longer today, correct it on the branch before merging.
+5. **Tag the merge commit.** Find the merge commit, then tag it and push the tag:
 
    ```
-   awk '/^## \[X.Y.Z\]/{f=1;next} /^## \[|^\[[^]]*\]: /{f=0} f' CHANGELOG.md > notes.md
-   gh release create vX.Y.Z --title "Five Foot Step vX.Y.Z" --notes-file notes.md
+   git switch main
+   git pull --ff-only
+   gh pr view <number> --json mergeCommit -q .mergeCommit.oid
+   git tag -a vX.Y.Z -m "Five Foot Step vX.Y.Z" <that commit>
+   git push origin vX.Y.Z
+   ```
+
+   No workflow runs on a tag today.
+6. **Create the GitHub release.** Take its notes from the changelog section. The notes file goes in `_local/`, which git ignores:
+
+   ```
+   awk '/^## \[X.Y.Z\]/{f=1;next} /^## \[|^\[[^]]*\]: /{f=0} f' CHANGELOG.md > _local/notes-vX.Y.Z.md
+   gh release create vX.Y.Z --title "Five Foot Step vX.Y.Z" --notes-file _local/notes-vX.Y.Z.md
    ```
 
 7. **Publish the site.**
-   - Run `gh workflow run pages.yml --ref main` while `main` is still at the new tag. `git describe --tags --exact-match origin/main` should print `vX.Y.Z`.
-   - Confirm that the Publish site run succeeded.
+   - Check that `git describe --tags --exact-match origin/main` prints `vX.Y.Z`. If it prints anything else, something merged after the tag: see "If a step fails".
+   - Run `gh workflow run pages.yml --ref main`.
+   - Follow the run with `gh run list --workflow pages.yml -L 1`, then `gh run watch <run id>`, and confirm that it succeeded.
 
 The GitHub Pages environment accepts deploys from `main` only, so the workflow cannot run from the tag itself. Publishing right after the tag, before anything else merges, makes the live site match the release.
+
+## What a finished release looks like
+
+- `git tag --list "v*"` shows the new tag, and `git describe --tags --exact-match origin/main` prints it.
+- `gh release view vX.Y.Z` shows the release, with the changelog section as its notes.
+- The latest Publish site run succeeded, and https://projects.prisantlabs.com/ttrpg-five-foot-step/ shows the features named in the highlights. The editor does not display its version yet, so check a highlighted feature instead.
+
+## If a step fails
+
+| What failed | What to do |
+|---|---|
+| `npm run check` on the release branch | Fix the cause on the branch, or in its own pull request first. Nothing has been published yet. |
+| The merge check asks about anything besides `release` | Stop. Only the owner can answer that ask, and `/plab-ship --release` does not cover it. |
+| The tag was pushed to the wrong commit | If no GitHub release exists yet, delete the tag on GitHub and locally, with the owner's yes, then tag again. If a release already exists, leave the tag and cut a patch release instead. |
+| `gh release create` | The tag is unaffected. Fix the cause and run the command again. An empty notes file means the `## [X.Y.Z]` heading does not match the command exactly. |
+| The Publish site run | The site stays on its previous version, because the deploy is the last step of the run. Read the failure with `gh run view <run id> --log-failed`, fix it, and run step 7 again while `main` is still at the tag. |
+| Something merged after the tag, before step 7 | Do not publish `main`, because it no longer matches the release. Cut a patch release that includes the new merge, and publish that. |
 
 ## When the site is republished
 
