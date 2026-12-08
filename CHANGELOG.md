@@ -6,6 +6,7 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ### Added
 
+- A **Player copy** option in the Export PNG dialog. It exports a map the DM can hand to players or put on a screen: secret doors are drawn as plain wall, and concealed traps (pit, spike trap, pressure plate, collapsing floor, bear trap, arrow trap, warding glyph, poison gas, falling rocks, quicksand), the monster spawn, boss and note pin markers, object labels and cell notes are left out. Visible hazards such as lava, deep water and a chasm stay, and so do locked doors. The file name gets a `-player` suffix before the size, and the Labels checkbox is disabled while it is ticked. Your map is not changed. Catalog entries can now carry a `dmOnly` flag, which is never saved, so there is no schema change.
 - A **3D** button in the editor's top bar. On the website it shows the current map and level in the 3D Spike inside the editor, with Refresh, Open in new tab ↗ and Back to 2D buttons. Esc goes back to 2D.
 - The handoff from the claude.ai build chat (29 November to 3 December 2026): the phase 1 single-file editor, the phase 2 Vite and React foundation, the Style Lab and 3D Spike prototypes, 15 sample maps, unit tests, browser tests and docs.
 - Repo scaffolding: `AGENTS.md` with `CLAUDE.md` importing it, `.gitattributes`, `.editorconfig`, this changelog, and issue and pull request templates.

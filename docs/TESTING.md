@@ -56,6 +56,8 @@ Each layer catches a different kind of mistake. They are listed from fastest and
 
 `tests/fingerprints.test.ts` holds the 17th test. The next section explains it.
 
+`tests/player-copy.test.ts` covers the Player copy export. It checks the `dmOnly` catalog flags (exactly the concealed traps and DM markers, and no visible hazard), then runs `playerView` over every sample map and a generated `hazards: "many"` map for every setting. In each one the player view has no `dmOnly` object, no secret edge, no label and no cell note, and it keeps every other object (player objects equal original objects minus `dmOnly` objects, including lava and chasm). It also checks that secret doors become plain walls on the same edge, that locked doors stay, that the input level is byte-identical afterwards, and that a player view round trips through `serialize`. The test counts above were written before this file existed and are not updated here.
+
 The `content` block pins exact counts. When you add a floor, object or prebuilt on purpose, this block fails until you change the number in the test. The failure is correct: it makes you notice a change to the vocabulary.
 
 ### Generator fingerprints
@@ -85,7 +87,7 @@ How a failure reads: Vitest prints a text diff of the data file. Lines that star
 
 ### In-app self-check
 
-The self-check is a list of nine acceptance checks that run inside the phase 1 editor page. The function is `selfCheck()` in [legacy/08-io.js](../legacy/08-io.js). A person can run it from the Help panel (the `?` button) with **Run self-check**. Scripts call it as `Gridwalk.IO.selfCheck()`. Each check returns `{ name, ok, detail }`.
+The self-check is a list of ten acceptance checks that run inside the phase 1 editor page. The function is `selfCheck()` in [legacy/08-io.js](../legacy/08-io.js). A person can run it from the Help panel (the `?` button) with **Run self-check**. Scripts call it as `Gridwalk.IO.selfCheck()`. Each check returns `{ name, ok, detail }`.
 
 | # | Check |
 |---|---|
@@ -97,9 +99,10 @@ The self-check is a list of nine acceptance checks that run inside the phase 1 e
 | 6 | Every prebuilt builds cleanly. |
 | 7 | Every setting names known terrain and objects. |
 | 8 | An unversioned (v0) save migrates to the current version. |
-| 9 | Undo then redo restores the same map, using a private history that leaves the real one untouched. |
+| 9 | A player copy hides every secret door, hazard, marker and note. It builds a small level with a secret door, a trap, two DM markers, a label, a cell note and a lava tile, runs `playerView`, and checks that only the visible objects remain and the original is unchanged. |
+| 10 | Undo then redo restores the same map, using a private history that leaves the real one untouched. |
 
-The self-check exists for the cases the Vitest suite cannot reach. Checks 1, 4 and 9 start from the map that is open in the page, so they run inside the real editor. Check 5 needs the editor's `ICONS` and `SPRITES` tables, which live in browser-only files (`04-render2d.js` and `05-raycaster.js`). That is why AGENTS.md rule 6 says the self-check fails when an object lacks a 2D icon or a first-person form.
+The self-check exists for the cases the Vitest suite cannot reach. Checks 1, 4 and 10 start from the map that is open in the page, so they run inside the real editor. Check 5 needs the editor's `ICONS` and `SPRITES` tables, which live in browser-only files (`04-render2d.js` and `05-raycaster.js`). That is why AGENTS.md rule 6 says the self-check fails when an object lacks a 2D icon or a first-person form.
 
 The phase 2 app has no self-check. The self-check is a phase 1 feature.
 
@@ -112,7 +115,7 @@ The browser scripts drive a real Chromium through Playwright. Phase 1 is opened 
 | [e2e/editor-regression.cjs](../e2e/editor-regression.cjs) | `npm run e2e` | The largest script. It drives the editor with the real mouse and keyboard: room, brush, wall, door and object tools, marquee select, move, copy and paste, resize and rotate handles, levels, stair linking, undo and redo all the way down and back, file save and reload, the self-check, sample maps in the Tactical and Parchment styles, export to PNG, first-person walking and collision, using a stair, and timings of the 2D cache. | A console error or page error (console warnings are printed but do not fail), a failed self-check, or an exception. A click or fill on a control that no longer exists times out, which counts as an exception. |
 | [e2e/editor-painted-doors.cjs](../e2e/editor-painted-doors.cjs) | `npm run e2e` | The Painted style, zoom, the light toggle, then first person: opening a door with the interact key and checking the map changed, a locked door, a hazard alert, and undo of the door. | A console error or page error, or an exception. It prints failed self-checks but does not fail the run on them. |
 | [e2e/editor-prebuilts-firstperson.cjs](../e2e/editor-prebuilts-firstperson.cjs) | `npm run e2e` | The setting picker, creating a Deep forest map from a seed, stamping a prebuilt (Tavern common room), undo and redo of the stamp, a round trip, the generator panel controls, and first person in eight settings (forest, tundra, tower, graveyard, volcanic, coast, castle, icecave). | A console error or page error, or an exception. It does not run the self-check. |
-| [e2e/editor-contact-sheets.cjs](../e2e/editor-contact-sheets.cjs) | `npm run e2e` | Draws contact sheets in the page and saves them as PNG files: icons in three styles, first-person sprites, every prebuilt, and settings in two styles. Then runs the self-check. | A console error or page error, a failed self-check, or an exception. |
+| [e2e/editor-contact-sheets.cjs](../e2e/editor-contact-sheets.cjs) | `npm run e2e` | Draws contact sheets in the page and saves them as PNG files: icons in three styles, first-person sprites, every prebuilt, and settings in two styles. Then renders the dungeon sample as the DM sees it and as a player copy, and exports through the real dialog with and without Player copy. Then runs the self-check. | A console error or page error, a failed self-check, or an exception. It also has a few real assertions for the player copy (see below): hidden items left in the player view, a wrong download name, or a Labels checkbox that does not disable. |
 | [e2e/app-smoke.cjs](../e2e/app-smoke.cjs) | `npm run e2e:app` | The phase 2 app: paint, wall, undo, open samples, switch to 3D, walk forward with the keyboard, open a door, and return to 2D. It prints whether the canvases exist, whether the player moved, and whether undo is enabled after a door opens, but it does not compare those values with anything. | A console error or page error, or an exception (including a button that cannot be found). It does not run a self-check. |
 
 `npm run e2e` first runs `npm run build-legacy`, then chains the four phase 1 scripts with `&&`. If one fails, the later ones do not run. In CI the phase 2 step runs even when the phase 1 step fails, so one run reports both.
@@ -231,6 +234,8 @@ Every browser script writes into `e2e/out/`, which is gitignored. The folder is 
 | `b-dungeon-tactical.png`, `b-dungeon-parchment.png`, `b-village-tactical.png`, `b-village-parchment.png`, `b-ship-tactical.png` | Sample maps in the Tactical and Parchment styles. | regression |
 | `p1-dungeon.png` to `p5-fp-door.png` | The Painted style, zoomed, with lights off, and a first-person door. | painted doors |
 | `y2-prebuilts.png`, `y3-ghost.png`, `y4-stamped.png` | The prebuilt tab, the placement ghost, and the stamped result. | prebuilts |
+| `q4-dm-copy.png`, `q4-player-copy.png` | The dungeon sample's busiest level as the DM sees it, and as a player copy. Compare them: the player copy has no secret-door discs, traps, spawn markers or labels. | contact sheets |
+| `q4-dialog-dm.png`, `q4-dialog-player.png` | The two PNG files the real Export dialog downloaded without and with Player copy. | contact sheets |
 | `app-a-2d.png` to `app-g-3d-door-open.png` | The phase 2 app: 2D, edit, samples, 3D overview, walk, and an opened door. | app smoke |
 
 The contact sheets for icons, sprites and settings skip the oldest entries on purpose, starting at fixed offsets in the code: the icon sheet skips the first 37 non-edge objects, the sprite sheet skips the first 34 billboard sprites, and the settings sheets skip the first 7 settings. They are built to show recent additions. They do not show the whole catalog. If you change an older icon, look at it another way, for example by opening the editor.
