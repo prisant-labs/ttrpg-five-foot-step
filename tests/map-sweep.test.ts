@@ -5,7 +5,7 @@ import { CATALOG_BY_ID, Generators, SETTINGS, buildNav, canStand, locateObject, 
  * Map sweep: generate many maps and check the rules every generated map should follow.
  *
  * The fingerprint test pins what a few seeds produce. It cannot tell whether an unpinned seed or size gives a
- * broken map. This sweep generates every setting at every level count it offers, at eight sizes from 5 by 5
+ * broken map. This sweep generates every setting at every level count it offers, at ten sizes from 5 by 5
  * (the smallest the New map dialog allows) to 60 by 60, with three seeds, and checks each map.
  *
  * Some rules fail today. Those failures are listed in tests/sweep/known-failures.txt, one line per broken map.
@@ -19,7 +19,7 @@ import { CATALOG_BY_ID, Generators, SETTINGS, buildNav, canStand, locateObject, 
  */
 
 const SEEDS = ["sweep-a", "sweep-b", "sweep-c"];
-const SIZES: [number, number][] = [[5, 5], [8, 8], [12, 12], [20, 20], [30, 30], [60, 60], [40, 12], [9, 30]];
+const SIZES: [number, number][] = [[5, 5], [6, 6], [7, 7], [8, 8], [12, 12], [20, 20], [30, 30], [60, 60], [40, 12], [9, 30]];
 
 type Case = { key: string; settingId: string; seed: string; opts: GenOptions };
 

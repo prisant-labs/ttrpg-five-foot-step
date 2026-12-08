@@ -9,10 +9,14 @@ All notable changes to this project are recorded here. The format follows [Keep 
 - The setting picker shows bigger previews, about five settings to a row on a wide screen instead of eight. The same picker opens from **New**.
 - Object and prebuilt previews in the library are a little larger and sharper, and the selected object's preview in the properties panel is half again as big.
 
+### Fixed
+
+- Dwarven landscape and Mine maps less than 8 squares tall no longer fail to generate. A very small one now comes out as a small furnished hall. Every map that generated before is unchanged, so old seeds and share links give the same map.
+
 ### For developers
 
 - `npm run e2e` now compares 14 stable screenshots with reference images in `e2e/reference/`, using `pixelmatch`. The comparison runs on Linux only, so in practice in CI. Refresh the references from a CI run with `npm run screenshots:accept -- <folder>`.
-- A new map sweep (`tests/map-sweep.test.ts`) generates 2,034 maps across every setting, level count and eight sizes, and checks the rules a generated map should follow. Today's 132 known problems are tracked in `tests/sweep/known-failures.txt`, and `npm run sweep:update` rewrites that file after a fix. The worst is a crash in the dwarven and mine generators at 5 by 5, which is now backlog row 3.
+- A new map sweep (`tests/map-sweep.test.ts`) generates 2,526 maps across every setting, level count and ten sizes, and checks the rules a generated map should follow. Today's 176 known problems are tracked in `tests/sweep/known-failures.txt`, and `npm run sweep:update` rewrites that file after a fix. The sweep found the dwarven and mine crash fixed above; the rest is backlog row 3.
 - A share-link fuzzer (`tests/share-link-fuzz.test.ts`) throws generated text at the link decoder with `fast-check`. It found one bug, now fixed: the decoder accepted a seed holding half of a surrogate pair, which could never be shared again. A browser address cannot carry that character, so no DM could have hit it.
 - `npm run build-legacy` fails when the single-file editor grows past 750,000 bytes. It is about 510,000 bytes today.
 - New development dependencies: `fast-check`, `pixelmatch` and `pngjs`.

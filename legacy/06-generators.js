@@ -461,6 +461,10 @@ const Generators = (() => {
     for (let i = 0; i < p.halls; i++) { // carved rectangular halls
       const hw = g.int(6, 9), hh = g.int(5, 7), x0 = g.int(2, w - hw - 2), y0 = g.int(2, h - hh - 2);
       if (halls.some((q) => x0 <= q.x1 + 2 && x0 + hw >= q.x0 - 2 && y0 <= q.y1 + 2 && y0 + hh >= q.y0 - 2)) continue;
+      // On a map less than 8 squares tall a hall can run off the top or bottom, which used to crash the carving below. Only
+      // those maps pull the hall back inside the edge and set b.pulledIn. The check comes after every random
+      // draw, so maps that worked keep their layout, including those whose halls run off a side, which is harmless.
+      if (y0 < 0 || y0 + hh > h) { b.pulledIn = true; halls.push({ x0: Math.max(x0, 1), y0: Math.max(y0, 1), x1: Math.min(x0 + hw - 1, w - 2), y1: Math.min(y0 + hh - 1, h - 2) }); continue; }
       halls.push({ x0, y0, x1: x0 + hw - 1, y1: y0 + hh - 1 });
     }
     const fl = p.floors || ["stone", "rubble", "dirt"];
@@ -489,6 +493,7 @@ const Generators = (() => {
       const open = g.shuffle(sides.filter((s) => s[3])).slice(0, 2);
       for (const [x, y, s] of open) { b.sideEdge(x, y, s, DOOR(g.pick(["iron", "double", "iron"]), "closed")); b.reserve(x, y); }
       const here = (x, y) => x >= q.x0 && x <= q.x1 && y >= q.y0 && y <= q.y1;
+      if (first && b.pulledIn && q === live[0] && !b.put("player_start", (q.x0 + q.x1) >> 1, q.y1)) { const c = b.cells(here)[0]; if (c) b.put("player_start", c[0], c[1]); }
       b.put("brazier", q.x0, q.y0); b.put("brazier", q.x1, q.y1);
       const kind = q === live[0] ? (p.firstHall || "throne") : g.pick(["forge", "store", "hall"]);
       if (kind === "forge") { b.put("forge", q.x0 + 2, q.y0 + 1); b.put("anvil", q.x0 + 4, q.y0 + 2); b.scatter("barrel", 2, here); b.scatter("crate", 2, here); }
@@ -509,6 +514,8 @@ const Generators = (() => {
   function algoCaves(g, setting, p, o) {
     const n = clamp(o.levels || 1, 1, 3), names = p.names || ["Great hall", "Mines", "Deep roads"], bs = [];
     for (let i = 0; i < n; i++) bs.push(caveLevel(g, p, names[i], -15 * i, o.width || DEFAULT_SIZE, o.height || DEFAULT_SIZE, i === 0));
+    // Only maps that used to crash: make sure the first level has a start, on any free floor.
+    if (bs.some((b) => b.pulledIn) && !bs[0].L.objects.some((o) => o.typeId === "player_start")) bs[0].scatter("player_start", 1);
     for (let i = 0; i + 1 < n; i++) { connect(g, bs[i], bs[i + 1], "stairs_down", "stairs_up"); connect(g, bs[i], bs[i + 1], "ladder", "ladder"); }
     if (n === 1) bs[0].scatter("ladder", 1);
     return bs;
