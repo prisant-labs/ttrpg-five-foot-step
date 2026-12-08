@@ -102,7 +102,8 @@ AGENTS.md          Instructions for coding agents (CLAUDE.md imports it)
 | [docs/SCHEMA.md](docs/SCHEMA.md) | The save format and the geometry rules that are easy to get wrong |
 | [docs/BACKLOG.md](docs/BACKLOG.md) | The open work items |
 | [docs/HISTORY.md](docs/HISTORY.md) | How the project was built, milestone by milestone |
-| [CHANGELOG.md](CHANGELOG.md) | Notable changes |
+| [CHANGELOG.md](CHANGELOG.md) | Notable changes, by release |
+| [docs/RELEASING.md](docs/RELEASING.md) | How versions are numbered, how the changelog is written, and how a release is cut and published |
 
 ## License
 
