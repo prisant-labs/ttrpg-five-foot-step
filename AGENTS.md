@@ -16,15 +16,17 @@ Both share one data core. `src/core/gridwalk-core.js` is GENERATED from `legacy/
 ```
 npm install
 npm run dev            # phase 2 app
-npm test               # vitest: schema, migration, generators, prebuilts, history, collision, generator fingerprints
+npm test               # vitest: schema, migration, generators, prebuilts, history, collision, generator fingerprints, map sweep, share-link fuzzing
 npm run typecheck
 npm run build          # phase 2 production build into dist/
-npm run build-legacy   # phase 1 editor into dist-legacy/gridwalk.html
+npm run build-legacy   # phase 1 editor into dist-legacy/gridwalk.html; fails over the 750,000-byte size budget
 npm run sync-core      # regenerate src/core/gridwalk-core.js after editing legacy core files
 npm run check          # typecheck + test + build + build-legacy. Run before every commit.
 npm run fingerprints:update  # rewrite tests/fingerprints/generators.json; only after an owner-requested generator change (rule 3), with a CHANGELOG line
+npm run sweep:update   # rewrite tests/sweep/known-failures.txt; only when a known generator bug was fixed, never to hide a new one
 npm run build:site     # assemble the GitHub Pages site into _site/ (runs both builds first)
-npm run e2e            # browser checks of the phase 1 editor (needs Chromium, see below)
+npm run e2e            # browser checks of the phase 1 editor (needs Chromium, see below); on Linux also compares 14 screenshots with e2e/reference/
+npm run screenshots:accept -- <folder>  # refresh e2e/reference/ from a CI run's e2e-screenshots artifact (never from Windows or macOS)
 npm run e2e:app        # browser smoke test of the phase 2 app
 ```
 

@@ -1,0 +1,135 @@
+# Generated maps that break a rule today, one line per problem.
+# Written by tests/map-sweep.test.ts. Update with `npm run sweep:update` only after reading the diff.
+# A new line is a regression. A removed line is a fix.
+cavern | levels 1 | 5x5 | sweep-b | player start: expected 1, got 0
+cavern | levels 2 | 5x5 | sweep-b | player start: expected 1, got 0
+city | levels 2 | 12x12 | sweep-a | level count: asked for 2, got 1
+city | levels 2 | 12x12 | sweep-b | level count: asked for 2, got 1
+city | levels 2 | 12x12 | sweep-c | level count: asked for 2, got 1
+city | levels 2 | 5x5 | sweep-a | level count: asked for 2, got 1
+city | levels 2 | 5x5 | sweep-b | level count: asked for 2, got 1
+city | levels 2 | 5x5 | sweep-c | level count: asked for 2, got 1
+city | levels 2 | 8x8 | sweep-a | level count: asked for 2, got 1
+city | levels 2 | 8x8 | sweep-b | level count: asked for 2, got 1
+city | levels 2 | 8x8 | sweep-c | level count: asked for 2, got 1
+city | levels 2 | 9x30 | sweep-b | level count: asked for 2, got 1
+city | levels 2 | 9x30 | sweep-c | level count: asked for 2, got 1
+city | levels 3 | 12x12 | sweep-a | level count: asked for 3, got 1
+city | levels 3 | 12x12 | sweep-b | level count: asked for 3, got 1
+city | levels 3 | 12x12 | sweep-c | level count: asked for 3, got 1
+city | levels 3 | 20x20 | sweep-c | level count: asked for 3, got 1
+city | levels 3 | 40x12 | sweep-a | level count: asked for 3, got 1
+city | levels 3 | 40x12 | sweep-c | level count: asked for 3, got 1
+city | levels 3 | 5x5 | sweep-a | level count: asked for 3, got 1
+city | levels 3 | 5x5 | sweep-b | level count: asked for 3, got 1
+city | levels 3 | 5x5 | sweep-c | level count: asked for 3, got 1
+city | levels 3 | 8x8 | sweep-a | level count: asked for 3, got 1
+city | levels 3 | 8x8 | sweep-b | level count: asked for 3, got 1
+city | levels 3 | 8x8 | sweep-c | level count: asked for 3, got 1
+city | levels 3 | 9x30 | sweep-c | level count: asked for 3, got 1
+dwarven | levels 1 | 5x5 | sweep-a | crashes: TypeError
+dwarven | levels 1 | 5x5 | sweep-b | crashes: TypeError
+dwarven | levels 1 | 5x5 | sweep-c | crashes: TypeError
+dwarven | levels 1 | 8x8 | sweep-a | player start: expected 1, got 0
+dwarven | levels 1 | 8x8 | sweep-b | player start: expected 1, got 0
+dwarven | levels 2 | 5x5 | sweep-a | crashes: TypeError
+dwarven | levels 2 | 5x5 | sweep-b | crashes: TypeError
+dwarven | levels 2 | 5x5 | sweep-c | crashes: TypeError
+dwarven | levels 2 | 8x8 | sweep-a | player start: expected 1, got 0
+dwarven | levels 3 | 5x5 | sweep-a | crashes: TypeError
+dwarven | levels 3 | 5x5 | sweep-b | crashes: TypeError
+dwarven | levels 3 | 5x5 | sweep-c | crashes: TypeError
+dwarven | levels 3 | 8x8 | sweep-a | player start: expected 1, got 0
+elven | levels 1 | 8x8 | sweep-a | player start: expected 1, got 0
+elven | levels 2 | 8x8 | sweep-a | player start: expected 1, got 0
+elven | levels 2 | 8x8 | sweep-b | player start: expected 1, got 0
+grotto | levels 1 | 5x5 | sweep-a | player start: expected 1, got 0
+grotto | levels 1 | 5x5 | sweep-b | player start: expected 1, got 0
+grotto | levels 1 | 5x5 | sweep-c | player start: expected 1, got 0
+grotto | levels 2 | 5x5 | sweep-a | player start: expected 1, got 0
+grotto | levels 2 | 5x5 | sweep-b | player start: expected 1, got 0
+grotto | levels 2 | 5x5 | sweep-c | player start: expected 1, got 0
+grotto | levels 3 | 5x5 | sweep-a | player start: expected 1, got 0
+grotto | levels 3 | 5x5 | sweep-b | player start: expected 1, got 0
+grotto | levels 3 | 5x5 | sweep-c | player start: expected 1, got 0
+icecave | levels 2 | 5x5 | sweep-b | player start: expected 1, got 0
+icecave | levels 3 | 5x5 | sweep-a | player start: expected 1, got 0
+mine | levels 1 | 5x5 | sweep-a | crashes: TypeError
+mine | levels 1 | 5x5 | sweep-b | player start: expected 1, got 0
+mine | levels 1 | 5x5 | sweep-c | crashes: TypeError
+mine | levels 1 | 8x8 | sweep-c | player start: expected 1, got 0
+mine | levels 2 | 5x5 | sweep-a | crashes: TypeError
+mine | levels 2 | 5x5 | sweep-b | crashes: TypeError
+mine | levels 2 | 5x5 | sweep-c | crashes: TypeError
+mine | levels 2 | 8x8 | sweep-b | player start: expected 1, got 0
+mine | levels 3 | 5x5 | sweep-a | crashes: TypeError
+mine | levels 3 | 5x5 | sweep-b | crashes: TypeError
+mine | levels 3 | 5x5 | sweep-c | crashes: TypeError
+road | levels 1 | 12x12 | sweep-c | object off the floor: monster_spawn x1
+road | levels 1 | 40x12 | sweep-b | object off the floor: monster_spawn x1
+road | levels 1 | 5x5 | sweep-a | object off the floor: monster_spawn x1
+road | levels 1 | 5x5 | sweep-b | object off the floor: monster_spawn x2
+road | levels 1 | 5x5 | sweep-c | object off the floor: monster_spawn x2
+road | levels 1 | 8x8 | sweep-a | object off the floor: monster_spawn x2
+road | levels 1 | 8x8 | sweep-b | object off the floor: monster_spawn x2
+road | levels 1 | 8x8 | sweep-c | object off the floor: monster_spawn x2
+road | levels 2 | 12x12 | sweep-a | object off the floor: monster_spawn x1
+road | levels 2 | 5x5 | sweep-a | object off the floor: monster_spawn x2
+road | levels 2 | 5x5 | sweep-b | object off the floor: monster_spawn x1
+road | levels 2 | 5x5 | sweep-c | object off the floor: monster_spawn x1
+road | levels 2 | 8x8 | sweep-a | object off the floor: monster_spawn x2
+road | levels 2 | 8x8 | sweep-b | object off the floor: monster_spawn x2
+road | levels 2 | 8x8 | sweep-c | object off the floor: monster_spawn x2
+town | levels 2 | 12x12 | sweep-a | level count: asked for 2, got 1
+town | levels 2 | 12x12 | sweep-b | level count: asked for 2, got 1
+town | levels 2 | 12x12 | sweep-c | level count: asked for 2, got 1
+town | levels 2 | 40x12 | sweep-a | level count: asked for 2, got 1
+town | levels 2 | 5x5 | sweep-a | level count: asked for 2, got 1
+town | levels 2 | 5x5 | sweep-b | level count: asked for 2, got 1
+town | levels 2 | 5x5 | sweep-c | level count: asked for 2, got 1
+town | levels 2 | 8x8 | sweep-a | level count: asked for 2, got 1
+town | levels 2 | 8x8 | sweep-b | level count: asked for 2, got 1
+town | levels 2 | 8x8 | sweep-c | level count: asked for 2, got 1
+town | levels 2 | 9x30 | sweep-a | level count: asked for 2, got 1
+town | levels 2 | 9x30 | sweep-b | level count: asked for 2, got 1
+town | levels 2 | 9x30 | sweep-c | level count: asked for 2, got 1
+town | levels 3 | 12x12 | sweep-a | level count: asked for 3, got 1
+town | levels 3 | 12x12 | sweep-b | level count: asked for 3, got 1
+town | levels 3 | 12x12 | sweep-c | level count: asked for 3, got 1
+town | levels 3 | 40x12 | sweep-b | level count: asked for 3, got 1
+town | levels 3 | 5x5 | sweep-a | level count: asked for 3, got 1
+town | levels 3 | 5x5 | sweep-b | level count: asked for 3, got 1
+town | levels 3 | 5x5 | sweep-c | level count: asked for 3, got 1
+town | levels 3 | 8x8 | sweep-a | level count: asked for 3, got 1
+town | levels 3 | 8x8 | sweep-b | level count: asked for 3, got 1
+town | levels 3 | 8x8 | sweep-c | level count: asked for 3, got 1
+town | levels 3 | 9x30 | sweep-a | level count: asked for 3, got 1
+town | levels 3 | 9x30 | sweep-b | level count: asked for 3, got 1
+town | levels 3 | 9x30 | sweep-c | level count: asked for 3, got 1
+village | levels 2 | 12x12 | sweep-a | level count: asked for 2, got 1
+village | levels 2 | 12x12 | sweep-b | level count: asked for 2, got 1
+village | levels 2 | 12x12 | sweep-c | level count: asked for 2, got 1
+village | levels 2 | 20x20 | sweep-b | level count: asked for 2, got 1
+village | levels 2 | 40x12 | sweep-a | level count: asked for 2, got 1
+village | levels 2 | 5x5 | sweep-a | level count: asked for 2, got 1
+village | levels 2 | 5x5 | sweep-b | level count: asked for 2, got 1
+village | levels 2 | 5x5 | sweep-c | level count: asked for 2, got 1
+village | levels 2 | 8x8 | sweep-a | level count: asked for 2, got 1
+village | levels 2 | 8x8 | sweep-b | level count: asked for 2, got 1
+village | levels 2 | 8x8 | sweep-c | level count: asked for 2, got 1
+village | levels 2 | 9x30 | sweep-a | level count: asked for 2, got 1
+village | levels 2 | 9x30 | sweep-b | level count: asked for 2, got 1
+village | levels 2 | 9x30 | sweep-c | level count: asked for 2, got 1
+village | levels 3 | 12x12 | sweep-a | level count: asked for 3, got 1
+village | levels 3 | 12x12 | sweep-b | level count: asked for 3, got 1
+village | levels 3 | 12x12 | sweep-c | level count: asked for 3, got 1
+village | levels 3 | 20x20 | sweep-c | level count: asked for 3, got 1
+village | levels 3 | 5x5 | sweep-a | level count: asked for 3, got 1
+village | levels 3 | 5x5 | sweep-b | level count: asked for 3, got 1
+village | levels 3 | 5x5 | sweep-c | level count: asked for 3, got 1
+village | levels 3 | 8x8 | sweep-a | level count: asked for 3, got 1
+village | levels 3 | 8x8 | sweep-b | level count: asked for 3, got 1
+village | levels 3 | 8x8 | sweep-c | level count: asked for 3, got 1
+village | levels 3 | 9x30 | sweep-a | level count: asked for 3, got 1
+village | levels 3 | 9x30 | sweep-b | level count: asked for 3, got 1
+village | levels 3 | 9x30 | sweep-c | level count: asked for 3, got 1

@@ -34,6 +34,10 @@ It runs the type-check, all unit tests (including the generator fingerprints), t
 | You added a setting or a sample map | `npm run fingerprints:update` | The new entries are added to the data file. Only added lines should appear in the diff. |
 | A fingerprint test fails and you did not mean to change a generator | Do not update. Find the cause. | Something shifted the random stream or the saved shape by accident. See [Troubleshooting](#local-setup-and-troubleshooting). |
 | You changed the save format | Bump `SCHEMA_VERSION`, add a migration test, run `npm run check` | See rule 2 in [AGENTS.md](../AGENTS.md) and [SCHEMA.md](SCHEMA.md). Expect every fingerprint to change, because they hash the saved form. |
+| The map sweep fails with a new line in `tests/sweep/known-failures.txt` | Do not update. Find the cause. | A change broke a map that used to be fine. See [Map sweep](#map-sweep). |
+| The map sweep fails with a line missing from `tests/sweep/known-failures.txt` | `npm run sweep:update`, review the diff, commit it | A generator bug was fixed. Updating the file locks the fix in. |
+| The screenshot comparison fails in CI | Look at the `diff/` images in the `e2e-screenshots` artifact | Either a change altered the look by accident, or it was meant and the references need refreshing. See [Comparing screenshots with reference images](#comparing-screenshots-with-reference-images). |
+| `npm run build-legacy` fails with "over its size budget" | Shrink what you added, or raise the limit on purpose | See [Size budget](#size-budget). |
 | You changed a workflow file | Push a branch and open a pull request | A workflow cannot be tested locally. |
 
 ## The layers
@@ -42,7 +46,7 @@ Each layer catches a different kind of mistake. They are listed from fastest and
 
 ### Unit tests (Vitest)
 
-`npm test` runs Vitest over the files in `tests/`. It runs 5 test files and 63 tests in a few seconds. The tests import the shared data core through `src/core`, so they exercise the same code the phase 1 editor runs.
+`npm test` runs Vitest over the files in `tests/`. It runs 7 test files and 102 tests in about ten seconds, most of which the map sweep takes. The counts were taken on 2026-12-08. Per file: `core` 16, `fingerprints` 1, `flicker` 6, `map-sweep` 34, `player-copy` 12, `share-link` 29 and `share-link-fuzz` 4. Some paragraphs below were written when the suite was smaller and give older counts. The tests import the shared data core through `src/core`, so they exercise the same code the phase 1 editor runs.
 
 `tests/core.test.ts` has five `describe` blocks:
 
@@ -71,6 +75,43 @@ Each layer catches a different kind of mistake. They are listed from fastest and
 
 The browser half of the same feature lives in `e2e/editor-prebuilts-firstperson.cjs` (see the script table below). It opens links on a `file:` page, so the Share dialog points at the public site there; the script takes only the part after `#` and opens it on the local build.
 
+`tests/share-link-fuzz.test.ts` throws generated input at the share-link decoder with [fast-check](https://fast-check.dev/), because a link is text written by whoever sent it. Four properties are checked:
+
+- Arbitrary text, including every Unicode code point, lone surrogate halves and the link's own `&`, `=`, `#` and `%` characters, never makes `decodeLink` throw.
+- Link-shaped text (random `key=value` parts, with keys repeated, missing or unknown) never makes it throw.
+- A valid link with one part replaced, dropped, repeated or moved never makes it throw. About 45 percent of these inputs are accepted, so this property is what tests the accepting path.
+- Whatever the decoder accepts passes `linkProblem`, can be written again with `encodeLink`, and decodes to the same parameters. Every valid parameter set round trips, and `encodeLink` returns null exactly when the seed is longer than 64 characters or holds half of a surrogate pair.
+
+Each property runs 500 to 3,000 inputs in well under a second. In CI the seed is fixed (`20261208`), so a CI failure always reproduces. Locally each run uses a new seed, so local runs keep exploring new inputs. A failure prints its seed and the smallest input that fails. To replay it, run `FC_SEED=<seed> npx vitest run tests/share-link-fuzz.test.ts`.
+
+The fuzzer was checked against two deliberate bugs in the decoder, and caught both within a few dozen inputs. On its first local runs it also found a real one. The decoder accepted a seed holding half of a surrogate pair, which `encodeLink` cannot write back out. `linkProblem` now rejects such a seed, and `share-link.test.ts` has an example test for it. A browser address cannot carry that character, so no DM could have hit it from a link.
+
+### Map sweep
+
+`tests/map-sweep.test.ts` generates many maps and checks the rules every generated map should follow. The fingerprint test pins what a few seeds produce. It cannot tell whether an unpinned seed or size gives a broken map.
+
+The sweep generates every setting at every level count it offers. It uses eight sizes from 5 by 5 (the smallest the New map dialog allows) to 60 by 60, including two that are not square, and three seeds. It also generates two density and hazard combinations at the default size. That is 2,034 maps, in one test per setting.
+
+It checks two kinds of rule:
+
+| Kind | Rules | On failure |
+|---|---|---|
+| Rules that hold today | Save and load give the same map. Every level has the same size, and its cell grid matches it. Walls and doors sit on `n` or `w` edges inside the level. Every object is a known type. A connector that has a link points at an object that exists and links back. | A plain test failure, naming the map. |
+| Rules that some maps break today | The generator does not crash. It returns the level count asked for. The map has exactly one player start, and the player can stand there. Every object except a gangplank is on a floor cell. | One line in `tests/sweep/known-failures.txt`. |
+
+An unlinked connector is allowed. A single-level dungeon still draws its stairs down, and the elven setting scatters a portal as decoration.
+
+The known-failure file is compared like the fingerprints, with `toMatchFileSnapshot`, one line per problem. The comparison fails in both directions. A new line means a change broke a map that used to be fine, so find the cause and do not update. A missing line means a bug was fixed, so run `npm run sweep:update`, read the diff, and commit the smaller file. The update rewrites only that file. The hard rules cannot be waved through by an update.
+
+On 2026-12-08 the file held 132 lines in ten settings:
+
+- The dwarven and mine generators crash at 5 by 5. The New map dialog allows that size, so a DM can hit this.
+- Cavern, ice cave, grotto, mine, dwarven and elven maps have no player start at 5 by 5 or 8 by 8.
+- Village, town and city maps return fewer levels than asked for at small sizes.
+- The road setting places monster spawns off the floor, at 12 by 12 and smaller and in the 40 by 12 map. A wider exploratory run with other seeds also found one at 20 by 20.
+
+These are generator bugs, recorded in [BACKLOG.md](BACKLOG.md). Fixing them changes what those seeds generate, so rule 3 in AGENTS.md applies: fix them only when the owner asks.
+
 The `content` block pins exact counts. When you add a floor, object or prebuilt on purpose, this block fails until you change the number in the test. The failure is correct: it makes you notice a change to the vocabulary.
 
 ### Generator fingerprints
@@ -97,6 +138,12 @@ Each entry is a key such as `dungeon | gridwalk | default`. Its value is the fir
 Why a plain "same run twice" determinism test is not enough: `core.test.ts` builds a map twice in one process and compares the two. Both builds use the same changed code, so they agree with each other even when the code now produces a different map than last month. Only a comparison against a stored result from an earlier commit can notice that. Seeds are a permanent promise to anyone who regenerates a map from a remembered seed, so this gap matters.
 
 How a failure reads: Vitest prints a text diff of the data file. Lines that start with `-` are the committed entries, and lines that start with `+` are what the code produces now. Because every entry is one line, the diff names each moved key, for example `- "dungeon | gridwalk | default": {"hash":"9d15dee6caea2bee",...`. [Fingerprints in depth](#fingerprints-in-depth) explains how to read it.
+
+### Size budget
+
+`npm run build-legacy` fails when `dist-legacy/gridwalk.html` is larger than 750,000 bytes. The editor is one file that a DM saves and opens offline, so it must stay small. It was 510,172 bytes at v0.1.0. Every build prints the size and the budget, so growth shows up in each run's log. `npm run check`, `npm run e2e` and the site build all run it.
+
+Raising the limit is a deliberate decision. Change `LIMIT` in [scripts/build-legacy.sh](../scripts/build-legacy.sh), say why in the pull request, and add a line under "For developers" in `CHANGELOG.md`.
 
 ### In-app self-check
 
@@ -132,7 +179,7 @@ The browser scripts drive a real Chromium through Playwright. Phase 1 is opened 
 | [e2e/editor-contact-sheets.cjs](../e2e/editor-contact-sheets.cjs) | `npm run e2e` | Draws contact sheets in the page and saves them as PNG files: icons in three styles, first-person sprites, every prebuilt, and settings in two styles. Then renders the dungeon sample as the DM sees it and as a player copy, and exports through the real dialog with and without Player copy. Then runs the self-check. | A console error or page error, a failed self-check, or an exception. It also has a few real assertions for the player copy: hidden items left in the player view, a wrong download name, or a Labels checkbox that does not disable. |
 | [e2e/app-smoke.cjs](../e2e/app-smoke.cjs) | `npm run e2e:app` | The phase 2 app: paint, wall, undo, open samples, switch to 3D, walk forward with the keyboard, open a door, and return to 2D. It prints whether the canvases exist, whether the player moved, and whether undo is enabled after a door opens, but it does not compare those values with anything. | A console error or page error, or an exception (including a button that cannot be found). It does not run a self-check. |
 
-`npm run e2e` first runs `npm run build-legacy`, then chains the four phase 1 scripts with `&&`. If one fails, the later ones do not run. In CI the phase 2 step runs even when the phase 1 step fails, so one run reports both.
+`npm run e2e` first runs `npm run build-legacy`, then chains the four phase 1 scripts with `&&`, then compares 14 of their screenshots with reference images (see [Comparing screenshots with reference images](#comparing-screenshots-with-reference-images)). If one step fails, the later ones do not run. In CI the phase 2 step runs even when the phase 1 step fails, so one run reports both.
 
 The scripts reach into the page through test hooks: `window.Gridwalk` for phase 1 and `window.__gridwalk3d` for phase 2. They also call helper methods on `Gridwalk.Raycaster` such as `poke` (set the player position) and `debug` (read it). Those names are kept on purpose, as AGENTS.md explains. Three more hooks serve the motion checks. `setReduceMotion(bool)` is what the Help panel calls. `lightAt(x, y)` returns the light sample at a map position, as last computed (each drawn frame recomputes it, and turning reduced motion on or off recomputes it at once). `doorAnims()` returns the door animations still running, each with a `progress` from 0 to 1.
 
@@ -143,7 +190,7 @@ Three workflows live in [.github/workflows/](../.github/workflows/).
 | Workflow | File | Runs when | What it does |
 |---|---|---|---|
 | CI | [ci.yml](../.github/workflows/ci.yml) | Every push to `main` and every pull request | Installs with `npm ci`, regenerates the core with `npm run sync-core` and fails if `src/core/gridwalk-core.js` changed, then runs `npm run check`. The fingerprint test runs inside `npm run check`. |
-| Browser tests | [e2e.yml](../.github/workflows/e2e.yml) | Every pull request that changes more than docs (it ignores `docs/**` and `**/*.md`), and by hand from the Actions tab | Installs Playwright Chromium, runs `npm run e2e` and `npm run e2e:app`, uploads `e2e/out/` as the `e2e-screenshots` artifact for 14 days, and writes a job summary with a download link and the list of PNG files. A newer push to the same pull request cancels an older run. |
+| Browser tests | [e2e.yml](../.github/workflows/e2e.yml) | Every pull request that changes more than docs (it ignores `docs/**` and `**/*.md`), and by hand from the Actions tab | Installs Playwright Chromium, runs `npm run e2e` and `npm run e2e:app`, uploads `e2e/out/` as the `e2e-screenshots` artifact for 14 days, and writes a job summary with a download link, the list of PNG files and the list of screenshots that differ from their reference images. A newer push to the same pull request cancels an older run. |
 | Publish site | [pages.yml](../.github/workflows/pages.yml) | By hand only | Runs `npm test`, then `npm run build:site`, then deploys to GitHub Pages. It does not run the browser tests or the core-sync check. |
 
 The browser workflow does not run on a push to `main`. The pull request run is the gate.
@@ -153,9 +200,10 @@ The browser workflow does not run on a push to `main`. The pull request run is t
 A green `npm run check` proves:
 
 - The TypeScript compiles.
-- All 63 unit tests pass: the schema, migration, generator, content, history, navigation, fingerprint, player copy, share link and flicker assertions listed above.
+- All 102 unit tests pass: the schema, migration, generator, content, history, navigation, fingerprint, map sweep, player copy, share link, share-link fuzzing and flicker assertions listed above.
 - None of the pinned maps changed (the fingerprint file matches). Settings and options outside the matrix are not pinned.
-- Both apps build.
+- No swept map broke a rule it used to keep, and no known failure was fixed without the list being updated.
+- Both apps build, and the single-file editor is inside its size budget.
 
 In CI, a green CI workflow also proves the generated core matches `legacy/`.
 
@@ -165,11 +213,12 @@ A green browser run (`npm run e2e` and `npm run e2e:app`) proves only this:
 - The in-app self-check passed, in the three scripts that enforce it (regression, contact sheets, and the share-link block of the prebuilts script).
 - The screenshots were produced.
 - Every control the scripts click still exists, because a click on a missing control times out and fails the run.
+- On Linux, including CI, 14 chosen screenshots match their reference images. Elsewhere this comparison is skipped.
 
 A green browser run does not prove:
 
 - **That the logged values are right.** The scripts print many values (object counts, positions, frame rates, timings, whether the canvases exist, whether the player moved) with `log(...)`. Nothing compares them with an expected number. The scripts contain no assertions. A wrong count prints and the run stays green.
-- **That the screenshots look right.** No script compares an image with a reference. A broken icon, a blank view or an overlapping panel still produces a green run. A person must open the pictures.
+- **That the screenshots look right.** Only 14 of about 54 screenshots are compared with a reference, and only on Linux. A matching screenshot proves the look did not change since the reference was accepted, not that the reference was right. The other screenshots, including most first-person views, are still checked only by a person opening them.
 - **That the editor feels right with a real mouse.** Nothing in this project has been tried by a person with a real mouse and a real GPU. All browser runs so far used scripted headless Chrome with software rendering.
 - **That it works in Firefox or Safari.** Only Chromium is tested.
 - **That maps are fun.** The generators produce valid maps. Nobody has judged whether they play well.
@@ -257,6 +306,34 @@ Every browser script writes into `e2e/out/`, which is gitignored. The folder is 
 The contact sheets for icons, sprites and settings skip the oldest entries on purpose, starting at fixed offsets in the code: the icon sheet skips the first 37 non-edge objects, the sprite sheet skips the first 34 billboard sprites, and the settings sheets skip the first 7 settings. They are built to show recent additions. They do not show the whole catalog. If you change an older icon, look at it another way, for example by opening the editor.
 
 The scripts also write `export.png` (a PNG export), `sample-*.json` files, and a saved `<map-name>.battlemap.json` file into the same folder. Those are test outputs, not pictures to review.
+
+### Comparing screenshots with reference images
+
+[e2e/compare-screenshots.mjs](../e2e/compare-screenshots.mjs) runs last in `npm run e2e`. It compares 14 screenshots in `e2e/out/` with the committed images in `e2e/reference/`, using [pixelmatch](https://github.com/mapbox/pixelmatch). A pixel counts as different when its colour moves past pixelmatch's threshold of 0.1. A screenshot fails when more than 0.05 percent of its pixels differ, or more than 0.5 percent for the four first-person views. For each failure the script writes an image to `e2e/out/diff/` with the changed pixels in red. The CI job summary lists those files, and they are in the `e2e-screenshots` artifact.
+
+| Compared | Screenshots |
+|---|---|
+| Contact sheets | `x-icons-tactical`, `x-sprites`, `x-prefabs` |
+| Editor views with panels and dialogs | `a1-picker`, `y2-prebuilts`, `y4-stamped`, `q1-share-dialog`, `b-dungeon-tactical` |
+| Maps | `p1-dungeon` (Painted style with lighting), `c-dwarven` (a generated dwarven hall) |
+| First person | `d1-fp-start`, `d3-fp-level2`, `p5-fp-door`, `y-fp-tower` |
+
+The icon and sprite sheets start at fixed offsets (see [The screenshots worth looking at](#the-screenshots-worth-looking-at)), so the first 37 icons and the first 34 sprites are not compared.
+
+**Why only these 14.** Two full local runs on 2026-12-08 were compared screenshot by screenshot. About a dozen screenshots changed between the runs with nothing else changed: zoomed views (scroll timing), walking views (how long a key was held) and first-person views with flickering torches. Comparing those would fail at random, so they are left out. The 14 chosen ones matched exactly, except `d1-fp-start` at 0.005 percent. Each reference adds to the repository, and so does every refresh, so the list is kept short: the 14 images are about 4 MB. All 43 stable screenshots would be 27 MB.
+
+**Why Linux only.** Fonts and anti-aliasing differ between operating systems, so a reference made on one machine fails on another. The references come from the CI runner (`ubuntu-latest`), and the comparison runs only on Linux. On Windows and macOS the script prints that it skipped. `SCREENSHOTS=compare` forces a comparison anywhere, and `SCREENSHOTS=skip` turns it off.
+
+**Refreshing the references.** Do this after an intended visual change, or when a Playwright update brings a new Chromium that draws slightly differently (Dependabot updates Playwright, so expect this now and then):
+
+1. Open the failing **Browser tests** run and download its artifact, for example `gh run download <run id> -n e2e-screenshots -D _local/ci-shots`.
+2. Look at every image in `_local/ci-shots/diff/` and confirm each change is one you meant.
+3. Run `npm run screenshots:accept -- _local/ci-shots`.
+4. Commit `e2e/reference/` with the change that caused it.
+
+The accept command copies only the 14 listed files, and removes a reference that is no longer listed. Run without a folder on Windows or macOS, it refuses, because those screenshots would never match on Linux.
+
+To compare a different screenshot, add it to `SHOTS` in the script. First run the browser suite twice and check that the screenshot comes out the same both times.
 
 ### Download the screenshots from a pull request
 
@@ -359,16 +436,20 @@ Node 22 is what `.nvmrc` pins, and CI uses it. The package accepts Node 20.19 or
 | A script cannot open `dist-legacy/gridwalk.html` | The phase 1 build did not run, or you ran from a different folder. | Run from the repo root. `npm run e2e` builds first. If you run a script directly, run `npm run build-legacy` before it. |
 | An old screenshot looks fine but the code is broken | `e2e/out/` keeps old files. | Delete `e2e/out/` and run again. |
 | `git diff` shows every line of a file as changed | Line endings were rewritten. | Restore LF. The repo forces LF through `.gitattributes`. |
+| Every browser script fails at once with "Executable doesn't exist" | A Playwright update (often a Dependabot pull request) needs a newer Chromium than the one installed. | Run `npx playwright install chromium` again. |
+| Many screenshots differ in CI after a Playwright update | The new Chromium draws text or edges slightly differently. | Look at the `diff/` images. If only anti-aliasing moved, refresh the references as [Comparing screenshots with reference images](#comparing-screenshots-with-reference-images) explains. |
+| The share-link fuzzer fails locally but not in CI | Local runs use a new seed each time, so they can find inputs CI's fixed seed never tries. | Treat it as a real bug. Replay it with the printed seed: `FC_SEED=<seed> npx vitest run tests/share-link-fuzz.test.ts`. |
 
 ## Known gaps
 
 - Nothing has been tried by a person with a real mouse and a real GPU.
-- Browser tests assert crashes, console errors and (in three scripts) the self-check. They do not compare screenshots or check the printed values, except the share-link block of the prebuilts script, which prints `PASS` or `FAIL` for each of its own checks and fails the run on any `FAIL`. The Q5 motion block in `editor-painted-doors.cjs` also fails the run when a flicker or door-animation check is false.
+- Browser tests assert crashes, console errors and (in three scripts) the self-check, and on Linux they compare 14 screenshots with reference images. They do not compare the other screenshots or check the printed values, except the share-link block of the prebuilts script, which prints `PASS` or `FAIL` for each of its own checks and fails the run on any `FAIL`. The Q5 motion block in `editor-painted-doors.cjs` also fails the run when a flicker or door-animation check is false.
 - Firefox and Safari are untested.
-- The contact sheets show only the later part of the catalog and the later settings, because of fixed offsets in the script.
+- The contact sheets show only the later part of the catalog and the later settings, because of fixed offsets in the script. The screenshot comparison inherits this: older icons and sprites are not compared.
 - One phase 1 script does not fail on a failed self-check (painted doors), and the phase 2 smoke test has no self-check. The prebuilts script runs the self-check only inside its share-link block.
 - The share-link browser checks run in Chrome on a `file:` page. They have not been run on the live site, where the Share dialog points at the page itself rather than at the public site.
 - First-person walking tests depend on real elapsed time and are not repeatable to the pixel. The exception is the torch flicker and door animation checks in `editor-painted-doors.cjs`, which use a fake clock. They check a wood door on a north edge only, and have not run on Linux CI yet.
 - The 2D and 3D phase 2 views have a smoke test, but no tests of tool behavior beyond that.
 - Save, export and mouse capture inside the Claude artifact frame are untested.
-- Whether generated maps are fun to play has not been judged. The build chat reports a sweep of 738 maps over every setting, size and level count, but this repo holds no script for it. The fingerprint matrix pins 105 maps.
+- Whether generated maps are fun to play has not been judged. The map sweep checks that 2,034 generated maps keep the basic rules, and records 132 known problems. The fingerprint matrix pins 105 maps.
+- The map sweep does not check that every room is reachable, that stairs on one level land on a floor cell of the other, or that a generated link reproduces its map from a share link at every size.

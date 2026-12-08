@@ -46,6 +46,10 @@ describe("share link: encode and decode", () => {
     expect(reason(withKey("seed", "x".repeat(65)))).toMatch(/seed/);
     expect(G.encodeLink(params("dungeon", { seed: "x".repeat(65) }))).toBeNull();
   });
+  it("rejects a seed holding half of a surrogate pair, which could not be shared again (found by the fuzzer)", () => {
+    for (const s of ["\uD800", "a\uDC00", "\uDC00\uD800", "ok\uD83D"]) { expect(reason(withKey("seed", s)), JSON.stringify(s)).toMatch(/broken character/); expect(G.encodeLink(params("dungeon", { seed: s }))).toBeNull(); }
+    expect(ok(withKey("seed", "🎲")).params.seed).toBe("🎲"); // a whole pair is fine
+  });
   it("rejects a width or height outside 5 to 100, or not a whole number", () => {
     for (const key of ["w", "h"]) for (const v of ["4", "101", "0", "-5", "30.5", "3e1", "%2030", "abc", "", "1000000"]) expect(reason(withKey(key, v)), key + "=" + v).toMatch(/whole number from 5 to 100/);
     expect(ok(withKey("w", "5")).params.width).toBe(5); expect(ok(withKey("h", "100")).params.height).toBe(100);
