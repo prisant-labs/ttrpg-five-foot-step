@@ -17,8 +17,8 @@ import { PNG } from "pngjs";
 import pixelmatch from "pixelmatch";
 
 const OUT = "e2e/out", REF = "e2e/reference", DIFF = "e2e/out/diff";
-const STRICT = 0.0005; // share of pixels allowed to differ: 0.05%. Runs on one machine matched exactly.
-const FIRST_PERSON = 0.005; // 0.5%: first-person views showed up to 0.005% noise between runs. A blank view differs by far more.
+const STRICT = 0.0005; // share of pixels allowed to differ: 0.05%. These views matched exactly in every Linux CI run.
+const FIRST_PERSON = 0.005; // 0.5%: first-person views showed up to 0.006% noise between runs (the fps counter). A blank view differs by about 97%.
 
 // Only screenshots that came out the same on two consecutive runs are listed. Zoomed views, walking views and views with
 // flickering torches change between runs and are left out. Each file adds to the repository, so the list is kept short.
