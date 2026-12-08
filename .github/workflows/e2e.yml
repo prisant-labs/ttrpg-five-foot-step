@@ -18,6 +18,8 @@ permissions:
 jobs:
   e2e:
     runs-on: ubuntu-latest
+    # Locally the whole suite takes about a minute; a hang should fail fast with its log, not hold a runner.
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-node@v6
@@ -27,9 +29,11 @@ jobs:
       - run: npm ci
       - run: npx playwright install --with-deps chromium
       - name: Phase 1 editor
+        timeout-minutes: 10
         run: npm run e2e
       - name: Phase 2 app
         if: success() || failure()
+        timeout-minutes: 5
         run: npm run e2e:app
       - name: Upload screenshots
         id: upload
