@@ -726,6 +726,27 @@ function castRay(level, ox, oy, dx, dy, maxDist) {
   }
   return maxDist;
 }
+/** A hash of two integers to a number in [0, 1). Integer arithmetic only, so it gives the same value on every machine. */
+function hash01(i, seed) {
+  let h = Math.imul(i | 0, 0x27d4eb2d) ^ Math.imul(seed | 0, 0x165667b1);
+  h = Math.imul(h ^ (h >>> 15), 0x85ebca6b); h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35); h ^= h >>> 16;
+  return (h >>> 0) / 4294967296;
+}
+const FLICKER_OCTAVES = [[2.3, 0.5, 0x1b873593], [5.1, 0.3, 0x2c1b3c6d], [9.7, 0.2, 0x297a2d39]]; // [steps per second, weight, seed]; weights sum to 1
+/**
+ * A smooth, deterministic flicker for a fire-like light. Returns a brightness multiplier in [1 - amount, 1 + amount] for time t in seconds.
+ * Three octaves of value noise, each interpolated with a smoothstep between hashed lattice points. `phase` is any integer; lights with
+ * different phases flicker out of step. Amount 0 gives exactly 1. Uses no random source and no clock, so a frame can be reproduced from t alone.
+ */
+function flicker(t, phase, amount) {
+  if (!amount) return 1;
+  let v = 0;
+  for (const [freq, weight, seed] of FLICKER_OCTAVES) {
+    const x = t * freq, i = Math.floor(x), f = x - i, k = f * f * (3 - 2 * f), s = seed ^ (phase | 0);
+    v += weight * ((hash01(i, s) * (1 - k) + hash01(i + 1, s) * k) * 2 - 1);
+  }
+  return 1 + amount * Math.max(-1, Math.min(1, v));
+}
 /** The level directly below: highest elevation that is lower than this one. */
 function levelBelow(map, level) {
   let best = null;
@@ -903,7 +924,7 @@ const Model = {
   SCHEMA_VERSION, GRID_FEET, TERRAINS, TERRAIN_BY_ID, SETTINGS, SETTING_BY_ID, CATALOG, CATALOG_BY_ID, CATEGORIES,
   getSetting, catalogFor, makeCell, makeLevel, makeMap, makeObject, inBounds, getCell, getEdge, setEdge,
   nearestEdge, edgeValid, effSize, objectAt, findObject, clampObject, feetBetween, canonical, serialize, migrate, roundTripOk,
-  edgeBlocksSight, edgeBlocksMove, castRay, levelBelow, locateObject, isConnector, COUNTERPART,
+  edgeBlocksSight, edgeBlocksMove, castRay, flicker, levelBelow, locateObject, isConnector, COUNTERPART,
 };
 
 /* ======================================================================
@@ -1941,4 +1962,4 @@ const Generators = (() => {
   return { run, newMap, sample, SAMPLES, wallOffEmpty, levelChoices, defaultLevels, hashStr };
 })();
 
-export { SCHEMA_VERSION, GRID_FEET, DEFAULT_SIZE, MAX_SIZE, TERRAINS, TERRAIN_BY_ID, SETTINGS, SETTING_BY_ID, SETTING_GROUPS, Library, CATALOG, CATALOG_BY_ID, CATEGORIES, COUNTERPART, getSetting, catalogFor, makeCell, makeLevel, makeMap, makeObject, makeEdge, inBounds, getCell, getEdge, setEdge, edgeValid, edgeKey, nearestEdge, effSize, objectAt, objectLayer, findObject, clampObject, feetBetween, canonical, serialize, migrate, roundTripOk, edgeBlocksSight, edgeBlocksMove, castRay, levelBelow, locateObject, isConnector, clamp, clone, uid, createHistory, Generators };
+export { SCHEMA_VERSION, GRID_FEET, DEFAULT_SIZE, MAX_SIZE, TERRAINS, TERRAIN_BY_ID, SETTINGS, SETTING_BY_ID, SETTING_GROUPS, Library, CATALOG, CATALOG_BY_ID, CATEGORIES, COUNTERPART, getSetting, catalogFor, makeCell, makeLevel, makeMap, makeObject, makeEdge, inBounds, getCell, getEdge, setEdge, edgeValid, edgeKey, nearestEdge, effSize, objectAt, objectLayer, findObject, clampObject, feetBetween, canonical, serialize, migrate, roundTripOk, edgeBlocksSight, edgeBlocksMove, castRay, flicker, levelBelow, locateObject, isConnector, clamp, clone, uid, createHistory, Generators };
