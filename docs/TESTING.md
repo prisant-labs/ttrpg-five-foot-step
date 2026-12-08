@@ -42,7 +42,7 @@ Each layer catches a different kind of mistake. They are listed from fastest and
 
 ### Unit tests (Vitest)
 
-`npm test` runs Vitest over the files in `tests/`. It runs 2 test files and 17 tests in under two seconds. The tests import the shared data core through `src/core`, so they exercise the same code the phase 1 editor runs.
+`npm test` runs Vitest over the files in `tests/`. It runs 5 test files and 63 tests in a few seconds. The tests import the shared data core through `src/core`, so they exercise the same code the phase 1 editor runs.
 
 `tests/core.test.ts` has five `describe` blocks:
 
@@ -153,7 +153,7 @@ The browser workflow does not run on a push to `main`. The pull request run is t
 A green `npm run check` proves:
 
 - The TypeScript compiles.
-- All 17 unit tests pass: the schema, migration, generator, content, history, navigation and fingerprint assertions listed above.
+- All 63 unit tests pass: the schema, migration, generator, content, history, navigation, fingerprint, player copy, share link and flicker assertions listed above.
 - None of the pinned maps changed (the fingerprint file matches). Settings and options outside the matrix are not pinned.
 - Both apps build.
 
