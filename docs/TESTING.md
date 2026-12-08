@@ -1,0 +1,346 @@
+# Testing Five Foot Step
+
+The tests protect three promises. Saved maps stay loadable. Generators stay deterministic, so an old seed keeps giving the same map. The editor does not crash or lose behavior when someone changes the code.
+
+Run one command before every commit:
+
+```
+npm run check
+```
+
+It runs the type-check, all unit tests (including the generator fingerprints), the phase 2 build and the phase 1 build. A green `npm run check` means the code is internally consistent. It does not mean the editor looks right or feels right. Read [What a green run proves, and what it does not](#what-a-green-run-proves-and-what-it-does-not) before you trust any green run.
+
+## Contents
+
+1. [What to run when](#what-to-run-when)
+2. [The layers](#the-layers)
+3. [What a green run proves, and what it does not](#what-a-green-run-proves-and-what-it-does-not)
+4. [Fingerprints in depth](#fingerprints-in-depth)
+5. [Screenshots](#screenshots)
+6. [Writing new tests](#writing-new-tests)
+7. [Local setup and troubleshooting](#local-setup-and-troubleshooting)
+8. [Known gaps](#known-gaps)
+
+## What to run when
+
+| Situation | Command | Why |
+|---|---|---|
+| Any change, before every commit | `npm run check` | Type-check, unit tests, fingerprints and both builds. This is the same gate CI uses. |
+| You edited `legacy/01-model.js`, `01b-library.js`, `02-history.js` or `06-generators.js` | `npm run sync-core`, then `npm run check` | The phase 2 app reads a generated copy of these files. CI fails if the copy is stale. |
+| The change is visible (an icon, a sprite, a look, a panel, a tool) | `npm run e2e`, then open the screenshots in `e2e/out/` | The scripts only prove nothing crashed. A person has to look at the pictures. |
+| You touched the phase 2 app in `src/` | `npm run e2e:app` | A browser smoke test of the 2D view, the 3D view and the walk mode. |
+| You added a floor, object, prebuilt or setting | `npm run sync-core && npm run check`, then `npm run e2e` | The content counts in `tests/core.test.ts` need a new number, and the contact sheets show the new art. See [Adding content](ROADMAP.md). |
+| You changed a generator on purpose, and the owner asked for it | `npm run fingerprints:update`, review the diff, then add a `CHANGELOG.md` line | Old seeds now give different maps. See [Fingerprints in depth](#fingerprints-in-depth). |
+| You added a setting or a sample map | `npm run fingerprints:update` | The new entries are added to the data file. Only added lines should appear in the diff. |
+| A fingerprint test fails and you did not mean to change a generator | Do not update. Find the cause. | Something shifted the random stream or the saved shape by accident. See [Troubleshooting](#local-setup-and-troubleshooting). |
+| You changed the save format | Bump `SCHEMA_VERSION`, add a migration test, run `npm run check` | See rule 2 in [AGENTS.md](../AGENTS.md) and [SCHEMA.md](SCHEMA.md). Expect every fingerprint to change, because they hash the saved form. |
+| You changed a workflow file | Push a branch and open a pull request | A workflow cannot be tested locally. |
+
+## The layers
+
+Each layer catches a different kind of mistake. They are listed from fastest and narrowest to slowest and broadest.
+
+### Unit tests (Vitest)
+
+`npm test` runs Vitest over the files in `tests/`. It runs 2 test files and 17 tests in under two seconds. The tests import the shared data core through `src/core`, so they exercise the same code the phase 1 editor runs.
+
+`tests/core.test.ts` has five `describe` blocks:
+
+| Block | Tests | What it checks |
+|---|---|---|
+| `schema` | 5 | The schema version is 2. A new map round trips. Save, load, save gives identical text for every sample. Unversioned and v1 saves migrate up to the current version. Every file in `public/maps/` loads, and the file count equals the number of samples. |
+| `generators` | 4 | The same seed and setting give the same map for all 33 settings, and a different seed gives a different map. Every setting generates at sizes 20, 30 and 44 with exactly one player start and every object on a floor cell (a gangplank is exempt). Density and hazard options are deterministic, and the default option values change nothing. Samples link every connector both ways, and the first three samples cover every connector type. |
+| `content` | 3 | The vocabulary has exactly 25 floors, 148 objects and 48 prebuilts. Every setting names only known floors and objects. Every prebuilt builds cleanly, four quarter turns bring it back, and a turned prebuilt keeps all its objects on floor cells. |
+| `history` | 1 | Undo and redo restore the exact map, byte for byte, after a brush stroke and a door edit. |
+| `navigation and 3D build` | 3 | The player can stand at the start and never inside empty space. A closed door blocks and an open door lets the player through. The 3D mesh builder produces floors, walls, doors and finite numbers for every level of every sample. |
+
+`tests/fingerprints.test.ts` holds the 17th test. The next section explains it.
+
+The `content` block pins exact counts. When you add a floor, object or prebuilt on purpose, this block fails until you change the number in the test. The failure is correct: it makes you notice a change to the vocabulary.
+
+### Generator fingerprints
+
+The fingerprint test builds 104 maps, hashes each one, and compares the result with a committed file. Any change to what an existing seed produces fails the test.
+
+- **Test:** [tests/fingerprints.test.ts](../tests/fingerprints.test.ts)
+- **Data file:** [tests/fingerprints/generators.json](../tests/fingerprints/generators.json), one entry per line (104 entries today), LF line endings.
+- **How it compares:** the test builds one block of text, one entry per line, and calls Vitest's `toMatchFileSnapshot("./fingerprints/generators.json")`.
+
+The matrix of 104 maps:
+
+| Group | Count | Details |
+|---|---|---|
+| Default options, seed `gridwalk` | 33 | Every setting. `gridwalk` is the app's default seed. |
+| Default options, seed `fingerprint-b` | 33 | Every setting, a second seed. |
+| Non-default size | 6 | 40 by 30 on dungeon, village, forest, cavern, arena and town. |
+| Non-default level count | up to 6 | The largest count `levelChoices` offers, on dungeon, village, forest, cavern, tower and arena. Skipped when it equals the default. |
+| Density and hazard options | 11 | Density sparse and busy, and hazards many, on dungeon, village and forest. Hazards none on dungeon and forest only: a village has no hazards by default, so that entry would repeat the village default. |
+| Shipped samples | 15 | Every entry in `Generators.SAMPLES`. |
+
+Each entry is a key such as `dungeon | gridwalk | default`. Its value is the first 16 hex characters of the SHA-256 hash of `JSON.stringify(serialize(map))`, plus the width, height, level count, floor cell count, edge count and object count. The counts do not add proof. They make a diff readable, because they show whether a change was small or structural.
+
+Why a plain "same run twice" determinism test is not enough: `core.test.ts` builds a map twice in one process and compares the two. Both builds use the same changed code, so they agree with each other even when the code now produces a different map than last month. Only a comparison against a stored result from an earlier commit can notice that. Seeds are a permanent promise to anyone who regenerates a map from a remembered seed, so this gap matters.
+
+How a failure reads: Vitest prints a text diff of the data file. Lines that start with `-` are the committed entries, and lines that start with `+` are what the code produces now. Because every entry is one line, the diff names each moved key, for example `- "dungeon | gridwalk | default": {"hash":"9d15dee6caea2bee",...`. [Fingerprints in depth](#fingerprints-in-depth) explains how to read it.
+
+### In-app self-check
+
+The self-check is a list of nine acceptance checks that run inside the phase 1 editor page. The function is `selfCheck()` in [legacy/08-io.js](../legacy/08-io.js). A person can run it from the Help panel (the `?` button) with **Run self-check**. Scripts call it as `Gridwalk.IO.selfCheck()`. Each check returns `{ name, ok, detail }`.
+
+| # | Check |
+|---|---|
+| 1 | Save then reload gives an identical map. |
+| 2 | Sample maps round trip, link both ways, and the first three use every connector type. |
+| 3 | The same seed and setting give the same map, for all settings (and the seed is not ignored, and a player start exists). |
+| 4 | A schema v1 save migrates to the current version. |
+| 5 | Every catalog type has a 2D icon and a first-person form. |
+| 6 | Every prebuilt builds cleanly. |
+| 7 | Every setting names known terrain and objects. |
+| 8 | An unversioned (v0) save migrates to the current version. |
+| 9 | Undo then redo restores the same map, using a private history that leaves the real one untouched. |
+
+The self-check exists for the cases the Vitest suite cannot reach. Checks 1, 4 and 9 start from the map that is open in the page, so they run inside the real editor. Check 5 needs the editor's `ICONS` and `SPRITES` tables, which live in browser-only files (`04-render2d.js` and `05-raycaster.js`). That is why AGENTS.md rule 6 says the self-check fails when an object lacks a 2D icon or a first-person form.
+
+The phase 2 app has no self-check. The self-check is a phase 1 feature.
+
+### Browser tests (Playwright)
+
+The browser scripts drive a real Chromium through Playwright. Phase 1 is opened from `dist-legacy/gridwalk.html` as a `file://` page. Phase 2 is served from `dist/` by Vite's preview server on port 4173. Run them from the repo root, because the scripts use relative paths.
+
+| Script | Run by | What it exercises | Fails the run on |
+|---|---|---|---|
+| [e2e/editor-regression.cjs](../e2e/editor-regression.cjs) | `npm run e2e` | The largest script. It drives the editor with the real mouse and keyboard: room, brush, wall, door and object tools, marquee select, move, copy and paste, resize and rotate handles, levels, stair linking, undo and redo all the way down and back, file save and reload, the self-check, sample maps in the Tactical and Parchment styles, export to PNG, first-person walking and collision, using a stair, and timings of the 2D cache. | A console error or page error (console warnings are printed but do not fail), a failed self-check, or an exception. A click or fill on a control that no longer exists times out, which counts as an exception. |
+| [e2e/editor-painted-doors.cjs](../e2e/editor-painted-doors.cjs) | `npm run e2e` | The Painted style, zoom, the light toggle, then first person: opening a door with the interact key and checking the map changed, a locked door, a hazard alert, and undo of the door. | A console error or page error, or an exception. It prints failed self-checks but does not fail the run on them. |
+| [e2e/editor-prebuilts-firstperson.cjs](../e2e/editor-prebuilts-firstperson.cjs) | `npm run e2e` | The setting picker, creating a Deep forest map from a seed, stamping a prebuilt (Tavern common room), undo and redo of the stamp, a round trip, the generator panel controls, and first person in eight settings (forest, tundra, tower, graveyard, volcanic, coast, castle, icecave). | A console error or page error, or an exception. It does not run the self-check. |
+| [e2e/editor-contact-sheets.cjs](../e2e/editor-contact-sheets.cjs) | `npm run e2e` | Draws contact sheets in the page and saves them as PNG files: icons in three styles, first-person sprites, every prebuilt, and settings in two styles. Then runs the self-check. | A console error or page error, a failed self-check, or an exception. |
+| [e2e/app-smoke.cjs](../e2e/app-smoke.cjs) | `npm run e2e:app` | The phase 2 app: paint, wall, undo, open samples, switch to 3D, walk forward with the keyboard, open a door, and return to 2D. It prints whether the canvases exist, whether the player moved, and whether undo is enabled after a door opens, but it does not compare those values with anything. | A console error or page error, or an exception (including a button that cannot be found). It does not run a self-check. |
+
+`npm run e2e` first runs `npm run build-legacy`, then chains the four phase 1 scripts with `&&`. If one fails, the later ones do not run. In CI the phase 2 step runs even when the phase 1 step fails, so one run reports both.
+
+The scripts reach into the page through test hooks: `window.Gridwalk` for phase 1 and `window.__gridwalk3d` for phase 2. They also call helper methods on `Gridwalk.Raycaster` such as `poke` (set the player position) and `debug` (read it). Those names are kept on purpose, as AGENTS.md explains.
+
+### Continuous integration
+
+Three workflows live in [.github/workflows/](../.github/workflows/).
+
+| Workflow | File | Runs when | What it does |
+|---|---|---|---|
+| CI | [ci.yml](../.github/workflows/ci.yml) | Every push to `main` and every pull request | Installs with `npm ci`, regenerates the core with `npm run sync-core` and fails if `src/core/gridwalk-core.js` changed, then runs `npm run check`. The fingerprint test runs inside `npm run check`. |
+| Browser tests | [e2e.yml](../.github/workflows/e2e.yml) | Every pull request that changes more than docs (it ignores `docs/**` and `**/*.md`), and by hand from the Actions tab | Installs Playwright Chromium, runs `npm run e2e` and `npm run e2e:app`, uploads `e2e/out/` as the `e2e-screenshots` artifact for 14 days, and writes a job summary with a download link and the list of PNG files. A newer push to the same pull request cancels an older run. |
+| Publish site | [pages.yml](../.github/workflows/pages.yml) | By hand only | Runs `npm test`, then `npm run build:site`, then deploys to GitHub Pages. It does not run the browser tests or the core-sync check. |
+
+The browser workflow does not run on a push to `main`. The pull request run is the gate.
+
+## What a green run proves, and what it does not
+
+A green `npm run check` proves:
+
+- The TypeScript compiles.
+- All 17 unit tests pass: the schema, migration, generator, content, history, navigation and fingerprint assertions listed above.
+- None of the pinned maps changed (the fingerprint file matches). Settings and options outside the matrix are not pinned.
+- Both apps build.
+
+In CI, a green CI workflow also proves the generated core matches `legacy/`.
+
+A green browser run (`npm run e2e` and `npm run e2e:app`) proves only this:
+
+- Nothing threw an exception, and no console error or page error appeared during the scripted steps.
+- The in-app self-check passed, in the two scripts that enforce it (regression and contact sheets).
+- The screenshots were produced.
+- Every control the scripts click still exists, because a click on a missing control times out and fails the run.
+
+A green browser run does not prove:
+
+- **That the logged values are right.** The scripts print many values (object counts, positions, frame rates, timings, whether the canvases exist, whether the player moved) with `log(...)`. Nothing compares them with an expected number. The scripts contain no assertions. A wrong count prints and the run stays green.
+- **That the screenshots look right.** No script compares an image with a reference. A broken icon, a blank view or an overlapping panel still produces a green run. A person must open the pictures.
+- **That the editor feels right with a real mouse.** Nothing in this project has been tried by a person with a real mouse and a real GPU. All browser runs so far used scripted headless Chrome with software rendering.
+- **That it works in Firefox or Safari.** Only Chromium is tested.
+- **That maps are fun.** The generators produce valid maps. Nobody has judged whether they play well.
+- **That the first-person timing is stable.** The walking scripts press keys for a fixed number of real milliseconds, so the final position depends on machine speed.
+
+A green fingerprint run proves that output did not change. It does not prove the output is good.
+
+## Fingerprints in depth
+
+### When an update is legitimate
+
+An update is legitimate when the generator change was intended. [AGENTS.md](../AGENTS.md) rule 3 says not to change how an existing generator consumes random numbers unless the owner asked. So the question to ask before you update is whether the owner asked for this change to old seeds. If yes, update. If no, treat the failure as a bug.
+
+Three kinds of changes are legitimate without a bug:
+
+- **A new setting or sample.** The matrix gains entries, so the file must be regenerated. The diff shows only added lines. No existing line may change.
+- **An owner-requested generator change.** Lines for the affected setting change. Lines for other settings must not.
+- **A save-format change** that has a schema version bump. Every hash changes, because the hash covers the saved form. This is expected and should come with a migration test.
+
+### When an update is not legitimate
+
+An update is not legitimate when an unrelated change shifted the random stream. Typical causes are a new `g.r()` or `g.int()` call placed in the middle of a generator, a helper that now draws one more number, a changed loop order, or a new default property on every cell or object. In that case, fix the code so old seeds keep their maps. Do not regenerate the file to make the failure go away.
+
+### The exact steps
+
+1. Make the intended change in `legacy/06-generators.js` (or the file you meant to change).
+2. Run `npm run sync-core` if you edited a core file.
+3. Run the update command:
+
+   ```
+   npm run fingerprints:update
+   ```
+
+   This runs `vitest run tests/fingerprints.test.ts -u`, which rewrites `tests/fingerprints/generators.json` from the current code.
+4. Review the diff (next section).
+5. Add a line under `## [Unreleased]` in [CHANGELOG.md](../CHANGELOG.md) that says old seeds changed, and for which settings. For example: "The dungeon generator now places doors differently, so existing dungeon seeds give different maps."
+6. Commit the data file in the same commit as the generator change.
+7. Run `npm run check`.
+
+The data file is committed on purpose. If it is missing, a local run writes a new one and passes, because Vitest writes new snapshots when it is not in CI. In CI, Vitest does not write snapshots, and a missing file fails the run. So never delete the file to clear a failure.
+
+### How to review the diff
+
+Run:
+
+```
+git diff tests/fingerprints/generators.json
+```
+
+Then ask these questions, in order.
+
+1. **Are there only added lines?** Then the matrix grew (a new setting or sample). That is normal.
+2. **Are the changed lines only the settings you meant to change?** Each key starts with the setting id, so scan the first word of every changed line. A change to a setting you did not touch means the change leaked.
+3. **Did only the hash change, or did the counts change too?** A changed hash with identical width, height, levels, cells, edges and objects means a subtle change, such as a different position for one object. Changed counts mean a structural change.
+4. **Do many keys across many settings move at once?** That points to something shared: a seeded-stream helper, `serialize`, a default value in `makeCell`, `makeEdge` or `makeObject`, or a catalog default. Find that shared cause before you accept the diff.
+5. **Is every key still unique, and does the file still end with `}`?** The test checks key uniqueness itself.
+
+Regenerating the file twice on one commit gives a byte-identical file. This was checked when the test was written, and again by an independent review. If two regenerations on one commit ever differ, something in the matrix uses a non-seeded source such as `Math.random` or `Date`, and that is a real bug.
+
+## Screenshots
+
+### Where they go
+
+Every browser script writes into `e2e/out/`, which is gitignored. The folder is created on demand. Old files stay until you delete them, so a stale picture from an earlier run can sit next to a fresh one. Check the file time when a picture looks wrong.
+
+### The screenshots worth looking at
+
+| File | What it shows | Script |
+|---|---|---|
+| `x-icons-tactical.png`, `x-icons-parchment.png`, `x-icons-painted.png` | The 2D icons of the later part of the object catalog, in three styles. | contact sheets |
+| `x-sprites.png` | The first-person sprites of the later part of the catalog. | contact sheets |
+| `x-prefabs.png` | Every prebuilt room and scene. | contact sheets |
+| `x-settings-tactical.png`, `x-settings-painted.png` | A generated map for each setting, from the eighth setting onward. | contact sheets |
+| `y-fp-forest.png`, `y-fp-tundra.png`, `y-fp-tower.png`, `y-fp-graveyard.png`, `y-fp-volcanic.png`, `y-fp-coast.png`, `y-fp-castle.png`, `y-fp-icecave.png` | First person in eight settings. | prebuilts |
+| `d1-fp-start.png`, `d2-fp-walk.png`, `d3-fp-level2.png`, `d4-fp-ship.png`, `d4-fp-village.png` | First person at the start, after walking, on a second level, and on two other samples. | regression |
+| `b-dungeon-tactical.png`, `b-dungeon-parchment.png`, `b-village-tactical.png`, `b-village-parchment.png`, `b-ship-tactical.png` | Sample maps in the Tactical and Parchment styles. | regression |
+| `p1-dungeon.png` to `p5-fp-door.png` | The Painted style, zoomed, with lights off, and a first-person door. | painted doors |
+| `y2-prebuilts.png`, `y3-ghost.png`, `y4-stamped.png` | The prebuilt tab, the placement ghost, and the stamped result. | prebuilts |
+| `app-a-2d.png` to `app-g-3d-door-open.png` | The phase 2 app: 2D, edit, samples, 3D overview, walk, and an opened door. | app smoke |
+
+The contact sheets for icons, sprites and settings skip the oldest entries on purpose, starting at fixed offsets in the code: the icon sheet skips the first 37 non-edge objects, the sprite sheet skips the first 34 billboard sprites, and the settings sheets skip the first 7 settings. They are built to show recent additions. They do not show the whole catalog. If you change an older icon, look at it another way, for example by opening the editor.
+
+The scripts also write `export.png` (a PNG export), `sample-*.json` files, and a saved `<map-name>.battlemap.json` file into the same folder. Those are test outputs, not pictures to review.
+
+### Download the screenshots from a pull request
+
+The browser workflow uploads the folder as an artifact, even when a test fails.
+
+1. Open the pull request and click the **Checks** tab.
+2. Click **Browser tests** in the left list, then open the run.
+3. Scroll to the **Artifacts** section at the bottom of the run summary.
+4. Download `e2e-screenshots`. It is a zip of `e2e/out/`. GitHub keeps it for 14 days.
+
+The job summary on the same page has a direct download link and lists the PNG file names, but does not show the images. With the GitHub CLI, `gh run download <run-id> --name e2e-screenshots` downloads the same zip.
+
+I did not exercise this download path on GitHub when writing this page. See [Known gaps](#known-gaps).
+
+## Writing new tests
+
+### Put logic where Vitest can reach it
+
+The phase 1 editor is built from nine files, but only four of them are the shared core:
+
+| Where the logic lives | How to test it |
+|---|---|
+| `legacy/01-model.js`, `01b-library.js`, `02-history.js`, `06-generators.js` | Write a Vitest test. It imports the generated copy through `src/core`, and the phase 2 app gets the logic for free. |
+| `legacy/03-editor.js`, `04-render2d.js`, `05-raycaster.js`, `07-ui.js`, `08-io.js` | Only a browser test can reach it, because these files need the DOM, a canvas or the page. |
+
+So when you write new logic, prefer to put the pure part, such as a calculation, a rule or a data transform, in a core file. Keep the DOM part thin. A test that runs in Vitest in a second is cheaper and less flaky than a browser script.
+
+After you edit a core file, run `npm run sync-core` so the test sees your change. CI fails if you forget.
+
+Phase 2 code in TypeScript, such as `src/core/nav.ts` and `src/render3d/buildLevel.ts`, is tested directly in Vitest. `tests/core.test.ts` already does this for navigation and the 3D mesh builder.
+
+### Time-based animation in browser tests
+
+The current scripts wait with real time (`waitForTimeout`) and hold keys for fixed milliseconds, so frames and positions vary a little between machines. For new animation tests, use Playwright's clock. Call `page.clock.install()` before the page loads its code, then advance time with `page.clock.runFor(ms)`. Frames then advance by exactly the amount you ask for, and the result repeats.
+
+No current script uses `page.clock`, so this advice has not yet been tried against this codebase.
+
+### Add a self-check entry for invariants a save could break
+
+If a rule could be broken by a person's own saved file, and the rule needs the live editor to check, add an entry to `selfCheck()` in `legacy/08-io.js`:
+
+```js
+check("A short sentence naming the rule", () => {
+  // return true when the rule holds, or a string that says what is wrong
+});
+```
+
+The function catches thrown errors and reports them as failures. The regression and contact-sheet scripts already fail the run on any failed check, so you need no extra script change. Keep the check fast, because a person can run it from the Help panel.
+
+If the rule needs no browser, write a Vitest test instead.
+
+## Local setup and troubleshooting
+
+### Setup
+
+```
+npm ci
+npx playwright install chromium
+```
+
+The first command installs dependencies. The second downloads Playwright's own Chromium. You can skip the download and reuse a Chrome you already have by setting `CHROME_PATH` to its executable, because every script passes `process.env.CHROME_PATH` to Playwright.
+
+On Windows, in Git Bash:
+
+```
+export CHROME_PATH="/c/Program Files/Google/Chrome/Application/chrome.exe"
+npm run e2e
+```
+
+In PowerShell:
+
+```
+$env:CHROME_PATH = "C:\Program Files\Google\Chrome\Application\chrome.exe"
+npm run e2e
+```
+
+The path above is a typical install location. Use the path where Chrome is on your machine.
+
+`npm run build-legacy` runs `sh scripts/build-legacy.sh`, so a Unix `sh` must be on your PATH. Git for Windows provides one when you run from Git Bash. Building from plain PowerShell has not been tested.
+
+Node 22 is what `.nvmrc` pins, and CI uses it. The package accepts Node 20.19 or later.
+
+### Problems and fixes
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| CI says `src/core/gridwalk-core.js` differs after `npm run sync-core` | You edited a core `legacy/` file and did not regenerate the copy, or you edited the generated file by hand. | Run `npm run sync-core`, commit the regenerated file, and never edit the generated file by hand. |
+| `core.test.ts` fails in the `content` block with a wrong count | You added or removed a floor, object or prebuilt. The test pins 25 floors, 148 objects and 48 prebuilts. | Check that the change was intended, then update the numbers in `has the expected vocabulary`. If you added a setting, the `generators` block also asserts 33 settings. |
+| The fingerprint test fails and you did not change a generator | Something shifted the random stream or the saved shape. | Do not run the update command. Run `git diff` after a trial update only to read it, as described in [Fingerprints in depth](#fingerprints-in-depth). Find the shared cause, fix the code, and restore the data file with `git restore tests/fingerprints/generators.json`. |
+| The fingerprint test fails only on your machine, not in CI (or the reverse) | A different Node version, or generator code whose result depends on the platform, such as `localeCompare` or `Intl`. Line endings are not the cause: Vitest ignores CRLF versus LF when it compares the file. | Use the Node version in `.nvmrc`. Then compare the keys that differ and look for platform-dependent code in those generators. |
+| A browser script says it cannot find a browser | Playwright's Chromium is not installed, and `CHROME_PATH` is not set. | Run `npx playwright install chromium`, or set `CHROME_PATH`. |
+| `npm run e2e:app` fails to start the server | Port 4173 is in use. The script asks for exactly that port and does not pick another. | Close whatever holds the port, then run again. |
+| A script cannot open `dist-legacy/gridwalk.html` | The phase 1 build did not run, or you ran from a different folder. | Run from the repo root. `npm run e2e` builds first. If you run a script directly, run `npm run build-legacy` before it. |
+| An old screenshot looks fine but the code is broken | `e2e/out/` keeps old files. | Delete `e2e/out/` and run again. |
+| `git diff` shows every line of a file as changed | Line endings were rewritten. | Restore LF. The repo forces LF through `.gitattributes`. |
+
+## Known gaps
+
+- Nothing has been tried by a person with a real mouse and a real GPU.
+- Browser tests assert crashes, console errors and (in two scripts) the self-check. They do not compare screenshots or check the printed values.
+- Firefox and Safari are untested.
+- The contact sheets show only the later part of the catalog and the later settings, because of fixed offsets in the script.
+- Two phase 1 scripts do not fail on a failed self-check or do not run it at all (painted doors and prebuilts), and the phase 2 smoke test has no self-check.
+- First-person walking tests depend on real elapsed time and are not repeatable to the pixel.
+- The 2D and 3D phase 2 views have a smoke test, but no tests of tool behavior beyond that.
+- The new Browser tests workflow trigger and the screenshot upload have not run on GitHub yet, so the artifact steps above are unconfirmed.
+- Save, export and mouse capture inside the Claude artifact frame are untested.
+- Whether generated maps are fun to play has not been judged. The build chat reports a sweep of 738 maps over every setting, size and level count, but this repo holds no script for it. The fingerprint matrix pins 105 maps.

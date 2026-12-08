@@ -99,7 +99,9 @@ const only = process.argv[2] || 'all';
   log('file-roundtrip-identical', (await G(() => Gridwalk.IO.toJSON(Gridwalk.Editor.state.map))) === full);
 
   // ---------- self-check (includes generators + samples)
-  log('selfcheck', (await G(() => Gridwalk.IO.selfCheck())).map((r) => (r.ok ? 'ok ' : 'FAIL ') + r.name + (r.detail ? ' -> ' + r.detail : '')));
+  const checks = await G(() => Gridwalk.IO.selfCheck());
+  log('selfcheck', checks.map((r) => (r.ok ? 'ok ' : 'FAIL ') + r.name + (r.detail ? ' -> ' + r.detail : '')));
+  for (const r of checks) if (!r.ok) { console.error('SELF-CHECK FAILED: ' + r.name + ' -> ' + (r.detail || '(no detail)')); process.exitCode = 1; }
 
   // ---------- samples: screenshots in both styles, JSON files out
   for (const id of ['dungeon', 'ship', 'village']) {

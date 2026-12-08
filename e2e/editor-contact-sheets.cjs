@@ -48,7 +48,9 @@ const path = require('path'), fs = require('fs');
       return cv.toDataURL();
     }, style));
   }
-  log('selfcheck', (await G(() => Gridwalk.IO.selfCheck())).map((r) => (r.ok ? 'ok ' : 'FAIL ') + r.name.slice(0, 70)));
+  const checks = await G(() => Gridwalk.IO.selfCheck());
+  log('selfcheck', checks.map((r) => (r.ok ? 'ok ' : 'FAIL ') + r.name.slice(0, 70)));
+  for (const r of checks) if (!r.ok) { console.error('SELF-CHECK FAILED: ' + r.name + ' -> ' + (r.detail || '(no detail)')); process.exitCode = 1; }
   log('errors', errors);
   await browser.close();
   if (errors.length) process.exitCode = 1;

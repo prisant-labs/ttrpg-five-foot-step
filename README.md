@@ -22,13 +22,13 @@ You need Node 22 (`.nvmrc`) and npm.
 
 ```
 npm ci
-npm run check          # type-check, 16 unit tests, both builds
+npm run check          # type-check, 17 unit tests, both builds
 npm run build-legacy   # phase 1 editor into dist-legacy/gridwalk.html; open it in a desktop browser
 npm run dev            # phase 2 app; open the URL it prints
 npm run build:site     # the whole website into _site/
 ```
 
-Browser tests are optional and use Playwright:
+Browser tests use Playwright. CI runs them on every pull request that changes more than docs, and you can run them yourself:
 
 ```
 npx playwright install chromium     # or set CHROME_PATH to an installed Chrome
@@ -36,7 +36,7 @@ npm run e2e                         # phase 1 editor
 npm run e2e:app                     # phase 2 app
 ```
 
-They print results and write screenshots to `e2e/out/`, including contact sheets of every icon, sprite, prebuilt and setting.
+They print results and write screenshots to `e2e/out/`, including contact sheets of every prebuilt and of the newer icons, sprites and settings. A green browser run proves that nothing crashed. A person still has to look at the screenshots. [docs/TESTING.md](docs/TESTING.md) explains what to run when, what each test proves, and how to download the screenshots from a pull request.
 
 ## Website
 
@@ -75,12 +75,12 @@ src/core/          The shared data core (generated) and its TypeScript contract
 src/store.ts       One zustand store; every edit goes through the op history
 src/render2d/      PixiJS editor view
 src/render3d/      React Three Fiber view
-tests/             Vitest unit tests
+tests/             Vitest unit tests and pinned generator fingerprints
 e2e/               Playwright scripts for both apps
 public/maps/       The 15 sample maps as JSON
 prototypes/        style-lab/ and spike3d/
 scripts/           sync-core, build-legacy, build-site, create-issues
-docs/              TRANSITION, ROADMAP, SCHEMA, HISTORY, BACKLOG, research/
+docs/              TRANSITION, ROADMAP, TESTING, SCHEMA, HISTORY, BACKLOG, research/
 AGENTS.md          Instructions for coding agents (CLAUDE.md imports it)
 ```
 
@@ -98,6 +98,7 @@ AGENTS.md          Instructions for coding agents (CLAUDE.md imports it)
 |---|---|
 | [docs/TRANSITION.md](docs/TRANSITION.md) | Where the project stands and what to do first. Start here. |
 | [docs/ROADMAP.md](docs/ROADMAP.md) | What phase 2 has ported, and how to add content |
+| [docs/TESTING.md](docs/TESTING.md) | What to run when, what each test layer proves, how to update the generator fingerprints, and how to read screenshots |
 | [docs/SCHEMA.md](docs/SCHEMA.md) | The save format and the geometry rules that are easy to get wrong |
 | [docs/BACKLOG.md](docs/BACKLOG.md) | The open work items |
 | [docs/HISTORY.md](docs/HISTORY.md) | How the project was built, milestone by milestone |

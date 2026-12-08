@@ -7,7 +7,7 @@ Written November 30, 2026. This is the handoff from the Claude chat where Gridwa
 ## The short version
 
 1. Unzip. You get one folder, `gridwalk/`, that is ready to be a git repository.
-2. `npm install`, then `npm run check`. It should end with 16 tests passing and two builds.
+2. `npm install`, then `npm run check`. It should end with 17 tests passing and two builds.
 3. `git init`, commit, `gh repo create`.
 4. Run `claude` in the folder. It reads `CLAUDE.md` and knows the project.
 
@@ -28,7 +28,7 @@ Everything below is detail for those four steps.
 | `docs/ROADMAP.md` | Status, what is ported, suggested order of work, how to add content |
 | `docs/HISTORY.md` | What was decided in the chat and why |
 | `docs/BACKLOG.md` | The next pieces of work, sized |
-| `.github/` | CI, an optional browser-test workflow, an optional GitHub Pages deploy, Dependabot |
+| `.github/` | CI, a browser-test workflow, a GitHub Pages deploy, Dependabot |
 
 ## What you need installed
 
@@ -44,7 +44,7 @@ npm install
 npm run check
 ```
 
-`npm run check` runs the type-check, 16 unit tests, the phase 2 build and the phase 1 build. Then try both apps:
+`npm run check` runs the type-check, 17 unit tests, the phase 2 build and the phase 1 build. Then try both apps:
 
 ```
 npm run dev              # phase 2 app; open the URL it prints
@@ -82,8 +82,8 @@ Things to decide at this point:
 ## Step 3: optional GitHub setup
 
 - **Issues.** `sh scripts/create-issues.sh` turns `docs/BACKLOG.md` into GitHub issues with labels. Run it once, after the repo exists.
-- **CI.** `.github/workflows/ci.yml` runs on every push and pull request with no setup: it checks the generated core is in sync, then runs `npm run check`.
-- **Browser tests in CI.** `.github/workflows/e2e.yml` runs only when you start it by hand from the Actions tab.
+- **CI.** `.github/workflows/ci.yml` runs on every push to `main` and every pull request, with no setup: it checks the generated core is in sync, then runs `npm run check`.
+- **Browser tests in CI.** `.github/workflows/e2e.yml` runs on every pull request that changes more than docs, and by hand from the Actions tab. It uploads the screenshots as an `e2e-screenshots` artifact. A green run means nothing crashed; a person still has to look at the pictures (see [TESTING.md](TESTING.md)). <!-- confirm after the first GitHub run -->
 - **A public URL for the editor.** `.github/workflows/pages.yml` publishes the site that `npm run build:site` assembles: the phase 1 editor at the site root, the phase 2 app at `/next/`, and the prototypes under `/prototypes/`. (Changed on 2026-12-06 from the handoff layout, which put phase 2 at the root and the editor at `/editor/`.) Turn it on in the repo's Settings, Pages, Source: GitHub Actions, then run the workflow by hand. As far as I know, Pages on a private repo needs a paid GitHub plan.
 - **Dependabot** is configured to propose updates for npm packages and GitHub Actions weekly. Delete `.github/dependabot.yml` if you do not want the pull requests.
 
@@ -104,7 +104,7 @@ Claude Code loads `CLAUDE.md` on its own. Good first prompts, in order of how mu
 Habits that will save you trouble:
 
 - Ask it to run `npm run check` before every commit, and `npm run e2e` when a change is visual.
-- Ask to see screenshots. The contact sheets in `e2e/out/` show every icon, sprite, prebuilt and setting at once.
+- Ask to see screenshots. The contact sheets in `e2e/out/` show every prebuilt and the newer icons, sprites and settings at once. [docs/TESTING.md](TESTING.md) lists which screenshots to look at.
 - Work on a branch and open a pull request for anything larger than a content tweak, so CI runs before it lands on `main`.
 - When it edits `legacy/01-model.js`, `01b-library.js`, `02-history.js` or `06-generators.js`, it must run `npm run sync-core`. CI catches it if it forgets.
 
@@ -128,7 +128,7 @@ Verified by script on November 30, 2026, from a clean copy of this folder:
 Not verified:
 
 - **Nothing has been tried by a person** with a real mouse, keyboard and GPU. That is the single most useful thing you can do next.
-- The GitHub workflows have never run on GitHub. They are written to current action versions but untested. Expect to fix a detail on the first run, most likely in `pages.yml` or `e2e.yml`.
+- `ci.yml` and `pages.yml` have run on GitHub since 2026-12-07. The browser-test workflow `e2e.yml` gained its pull-request trigger and screenshot upload later, and has not been confirmed on GitHub yet; expect to fix a detail on its first run. <!-- confirm after the first GitHub run -->
 - `scripts/create-issues.sh` has not been run against a real repo.
 - Firefox and Safari.
 - Whether the generated maps are fun to play on. They are valid; nobody has judged them.
