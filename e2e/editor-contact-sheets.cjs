@@ -1,10 +1,10 @@
 // Browser check of the phase 1 editor. Run `npm run build-legacy` first (npm run e2e does). Prints results and writes screenshots to e2e/out/.
-// Set CHROME_PATH to use an installed Chrome; otherwise Playwright's own Chromium is used (npx playwright install chromium).
+// Set CHROME_PATH to use an installed Chrome; otherwise Playwright's full Chromium is used (npx playwright install chromium). Not the headless shell: it hangs and grows to about 8 GB in first person on Linux.
 require('fs').mkdirSync('e2e/out', { recursive: true });
 const { chromium } = require('playwright');
 const path = require('path'), fs = require('fs');
 (async () => {
-  const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || undefined, args: ['--no-sandbox'] });
+  const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || undefined, channel: process.env.CHROME_PATH ? undefined : 'chromium', args: ['--no-sandbox'] });
   const page = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage();
   const errors = [];
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text().slice(0, 300)); });
@@ -48,7 +48,9 @@ const path = require('path'), fs = require('fs');
       return cv.toDataURL();
     }, style));
   }
-  log('selfcheck', (await G(() => Gridwalk.IO.selfCheck())).map((r) => (r.ok ? 'ok ' : 'FAIL ') + r.name.slice(0, 70)));
+  const checks = await G(() => Gridwalk.IO.selfCheck());
+  log('selfcheck', checks.map((r) => (r.ok ? 'ok ' : 'FAIL ') + r.name.slice(0, 70)));
+  for (const r of checks) if (!r.ok) { console.error('SELF-CHECK FAILED: ' + r.name + ' -> ' + (r.detail || '(no detail)')); process.exitCode = 1; }
   log('errors', errors);
   await browser.close();
   if (errors.length) process.exitCode = 1;

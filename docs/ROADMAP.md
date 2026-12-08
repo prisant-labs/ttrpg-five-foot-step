@@ -11,7 +11,7 @@ Five Foot Step is a desktop web tool for a D&D dungeon master: draw a battle map
 | Five Foot Step Map Editor | Phase 1. One self-contained HTML file: 2D editor, first-person raycaster, generators, prebuilt library, save and load | Feature complete for milestones M1 to M5, plus the Painted style, door and hazard interaction, and the content expansion |
 | Five Foot Step Style Lab | Prototype comparing six looks for the editor | Done; Painted Realism was taken into the editor |
 | Five Foot Step 3D Spike | three.js viewer for the same save files: overview, cutaway, walk, doors, stairs between levels | Spike. Knows the new floors; new object types show as plain blocks |
-| Phase 2 app (`src/`) | Vite, React, TypeScript, PixiJS for 2D, React Three Fiber for 3D | Foundation. Installs, builds, 16 tests pass. Not at feature parity with phase 1 |
+| Phase 2 app (`src/`) | Vite, React, TypeScript, PixiJS for 2D, React Three Fiber for 3D | Foundation. Installs, builds, 17 tests pass. Not at feature parity with phase 1 |
 
 ## Content, in numbers
 
@@ -95,4 +95,5 @@ A scored list of 30 further ideas, with experiments and a "do not build" list, i
 - The new icons, sprites and prebuilts were checked by eye on contact sheets, not one by one in play.
 - The new generators were run 738 times across every setting, three sizes and every level count for crashes, determinism, a single player start and objects on floor. Whether each map plays well was not judged.
 - Firefox and Safari are untested.
+- Browser tests assert only that nothing crashed, that the console has no errors and (in two scripts) that the in-app self-check passes. They compare no screenshots and no logged values. See [TESTING.md](TESTING.md).
 - Save, export and mouse capture inside the Claude artifact frame are untested; a downloaded copy of the HTML file is the safer way to use the editor.

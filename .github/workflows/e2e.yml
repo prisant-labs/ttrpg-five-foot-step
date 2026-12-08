@@ -1,9 +1,16 @@
-# Browser tests for both apps. Started by hand from the Actions tab.
-# Not yet run on GitHub: see docs/TRANSITION.md.
+# Browser tests for both apps: run on pull requests that change more than docs, or by hand from the Actions tab.
 name: Browser tests
 
 on:
   workflow_dispatch:
+  pull_request:
+    paths-ignore:
+      - 'docs/**'
+      - '**/*.md'
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
@@ -11,6 +18,8 @@ permissions:
 jobs:
   e2e:
     runs-on: ubuntu-latest
+    # Locally the whole suite takes about a minute; a hang should fail fast with its log, not hold a runner.
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-node@v6
@@ -18,8 +27,43 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
       - run: npm ci
-      - run: npx playwright install --with-deps chromium
+      # Full Chromium only: the scripts launch channel "chromium" because the headless shell hangs in first person.
+      - run: npx playwright install --with-deps --no-shell chromium
       - name: Phase 1 editor
+        timeout-minutes: 10
         run: npm run e2e
       - name: Phase 2 app
+        if: success() || failure()
+        timeout-minutes: 5
         run: npm run e2e:app
+      - name: Upload screenshots
+        id: upload
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: e2e-screenshots
+          path: e2e/out/
+          retention-days: 14
+          if-no-files-found: warn
+      - name: Job summary
+        if: ${{ !cancelled() }}
+        env:
+          ARTIFACT_URL: ${{ steps.upload.outputs.artifact-url }}
+        run: |
+          {
+            echo "## Browser test screenshots"
+            echo
+            if [ -n "$ARTIFACT_URL" ]; then
+              echo "Download the screenshots: [e2e-screenshots]($ARTIFACT_URL) (kept 14 days)."
+            else
+              echo "No screenshot artifact was uploaded on this run. Check the Upload screenshots step."
+            fi
+            echo
+            echo "PNG files produced:"
+            echo
+            if ls e2e/out/*.png >/dev/null 2>&1; then
+              for f in e2e/out/*.png; do echo "- $(basename "$f")"; done
+            else
+              echo "- none"
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
