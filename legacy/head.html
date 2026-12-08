@@ -217,6 +217,8 @@ kbd { font: 10px/1 var(--font-mono); color: var(--muted); }
 #toasts { position: fixed; left: 50%; top: 52px; transform: translateX(-50%); display: grid; gap: 6px; z-index: 30; justify-items: center; }
 .toast { background: var(--raised); border: 1px solid var(--line); border-left: 3px solid var(--brass); border-radius: 4px; padding: 7px 12px; box-shadow: 0 6px 20px rgba(0,0,0,.5); max-width: min(90vw, 560px); }
 .toast.error { border-left-color: var(--danger); color: var(--text); text-align: left; cursor: pointer; font: inherit; }
+.toast.warn { color: var(--text); text-align: left; cursor: pointer; font: inherit; }
+.modal textarea.share-link { width: 100%; height: 72px; font: 11px/1.3 var(--font-mono); overflow-wrap: anywhere; }
 .tab.add { color: var(--muted); }
 .tab.add:hover { color: var(--text); }
 
@@ -270,6 +272,7 @@ kbd { font: 10px/1 var(--font-mono); color: var(--muted); }
       <button id="btnLoad" type="button" title="Load a map from a JSON file (Ctrl+O)">Load</button>
       <button id="btnSave" class="primary" type="button" title="Save the map as a JSON file (Ctrl+S)">Save</button>
       <button id="btnExport" type="button" title="Export this level as a PNG image">Export PNG</button>
+      <button id="btnShare" type="button" title="Get a link that opens this map for someone else">Share</button>
     </div>
     <button id="btnHelp" class="icon-btn" type="button" title="Keyboard shortcuts (?)" aria-label="Keyboard shortcuts">?</button>
     <button id="btnRight" class="icon-btn" type="button" title="Show or hide properties" aria-label="Show or hide the properties panel"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="2" y="3" width="12" height="10" rx="1.5"/><path d="M10 3v10"/></svg></button>

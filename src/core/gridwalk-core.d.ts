@@ -79,6 +79,9 @@ export declare function clamp(v: number, lo: number, hi: number): number;
 export declare function clone<T>(v: T): T;
 export declare function uid(prefix: string): string;
 export declare function createHistory(): HistoryApi;
+/** Everything a share link carries: the setting, the seed and the generator options. Width and height are the size of level 1, from 5 to 100. */
+export interface LinkParams { settingId: string; seed: string; width: number; height: number; levels: number; density: Density; hazards: HazardLevel }
+export type LinkDecoded = { ok: true; params: LinkParams; versionMatches: boolean } | { ok: false; reason: string };
 export declare const Generators: {
   run(settingId: string, seed: string | number, opts?: GenOptions): { seed: string; levels: Level[] } | null;
   newMap(settingId: string, seed: string | number, opts?: GenOptions, name?: string): GridMap;
@@ -87,4 +90,18 @@ export declare const Generators: {
   levelChoices(settingId: string): number[];
   defaultLevels(settingId: string): number;
   wallOffEmpty(level: Level): void;
+  /** Bumped when an intended change alters what an existing seed generates. A link made under another number still opens, with a warning. */
+  GENERATOR_VERSION: number;
+  /** A plain-language reason these params cannot go in a link, or null when they can. */
+  linkProblem(params: Partial<LinkParams> | null | undefined): string | null;
+  /** The text after the "#" for these params, or null when they are not valid for a link. Every non-null result decodes. */
+  encodeLink(params: LinkParams): string | null;
+  /** Reads link text, with or without the leading "#". The text is untrusted: only ever show it as text. */
+  decodeLink(text: string): LinkDecoded;
+  /** The map a decoded link stands for. */
+  mapFromLink(params: LinkParams): GridMap;
+  /** Params that regenerate exactly this map (ignoring only its id and name), or null when none do. */
+  recoverLink(map: GridMap): LinkParams | null;
+  /** True when these params regenerate exactly this map (ignoring only its id and name). */
+  linkReproduces(params: LinkParams, map: GridMap): boolean;
 };
