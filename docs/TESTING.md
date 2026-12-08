@@ -248,7 +248,7 @@ The browser workflow uploads the folder as an artifact, even when a test fails.
 
 The job summary on the same page has a direct download link and lists the PNG file names, but does not show the images. With the GitHub CLI, `gh run download <run-id> --name e2e-screenshots` downloads the same zip.
 
-I did not exercise this download path on GitHub when writing this page. See [Known gaps](#known-gaps).
+The upload was confirmed on GitHub on 2026-12-08: the first passing run on pull request 12 (test harness upgrade) uploaded a 28 MB `e2e-screenshots` artifact.
 
 ## Writing new tests
 
@@ -344,6 +344,5 @@ Node 22 is what `.nvmrc` pins, and CI uses it. The package accepts Node 20.19 or
 - Two phase 1 scripts do not fail on a failed self-check or do not run it at all (painted doors and prebuilts), and the phase 2 smoke test has no self-check.
 - First-person walking tests depend on real elapsed time and are not repeatable to the pixel.
 - The 2D and 3D phase 2 views have a smoke test, but no tests of tool behavior beyond that.
-- The new Browser tests workflow trigger and the screenshot upload have not run on GitHub yet, so the artifact steps above are unconfirmed.
 - Save, export and mouse capture inside the Claude artifact frame are untested.
 - Whether generated maps are fun to play has not been judged. The build chat reports a sweep of 738 maps over every setting, size and level count, but this repo holds no script for it. The fingerprint matrix pins 105 maps.
