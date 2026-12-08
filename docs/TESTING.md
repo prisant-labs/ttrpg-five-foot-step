@@ -90,7 +90,7 @@ The fuzzer was checked against two deliberate bugs in the decoder, and caught bo
 
 `tests/map-sweep.test.ts` generates many maps and checks the rules every generated map should follow. The fingerprint test pins what a few seeds produce. It cannot tell whether an unpinned seed or size gives a broken map.
 
-The sweep generates every setting at every level count it offers. It uses eight sizes from 5 by 5 (the smallest the New map dialog allows) to 60 by 60, including two that are not square, and three seeds. It also generates two density and hazard combinations at the default size. That is 2,034 maps, in one test per setting.
+The sweep generates every setting at every level count it offers. It uses ten sizes from 5 by 5 (the smallest the New map dialog allows) to 60 by 60, including two that are not square, and three seeds. It also generates two density and hazard combinations at the default size. That is 2,526 maps, in one test per setting.
 
 It checks two kinds of rule:
 
@@ -103,14 +103,15 @@ An unlinked connector is allowed. A single-level dungeon still draws its stairs 
 
 The known-failure file is compared like the fingerprints, with `toMatchFileSnapshot`, one line per problem. The comparison fails in both directions. A new line means a change broke a map that used to be fine, so find the cause and do not update. A missing line means a bug was fixed, so run `npm run sweep:update`, read the diff, and commit the smaller file. The update rewrites only that file. The hard rules cannot be waved through by an update.
 
-On 2026-12-08 the file held 132 lines in ten settings:
+On 2026-12-08, after the cave crash fix below, the file held 176 lines in ten settings:
 
-- The dwarven and mine generators crash at 5 by 5. The New map dialog allows that size, so a DM can hit this.
-- Cavern, ice cave, grotto, mine, dwarven and elven maps have no player start at 5 by 5 or 8 by 8.
+- Cavern, ice cave, grotto, mine, dwarven and elven maps have no player start at some sizes from 5 by 5 to 8 by 8.
 - Village, town and city maps return fewer levels than asked for at small sizes.
 - The road setting places monster spawns off the floor, at 12 by 12 and smaller and in the 40 by 12 map. A wider exploratory run with other seeds also found one at 20 by 20.
 
 These are generator bugs, recorded in [BACKLOG.md](BACKLOG.md). Fixing them changes what those seeds generate, so rule 3 in AGENTS.md applies: fix them only when the owner asks.
+
+The first fix landed on 2026-12-08. The dwarven and mine generators crashed on maps less than 8 squares tall, because a hall could run off the top or bottom of the map. The fix changes only maps that crashed: it removed 39 lines from the file and added none, the fingerprints did not change, and a hash of every sweep map was identical before and after except for those 39.
 
 The `content` block pins exact counts. When you add a floor, object or prebuilt on purpose, this block fails until you change the number in the test. The failure is correct: it makes you notice a change to the vocabulary.
 
@@ -451,5 +452,5 @@ Node 22 is what `.nvmrc` pins, and CI uses it. The package accepts Node 20.19 or
 - First-person walking tests depend on real elapsed time and are not repeatable to the pixel. The exception is the torch flicker and door animation checks in `editor-painted-doors.cjs`, which use a fake clock. They check a wood door on a north edge only, and have not run on Linux CI yet.
 - The 2D and 3D phase 2 views have a smoke test, but no tests of tool behavior beyond that.
 - Save, export and mouse capture inside the Claude artifact frame are untested.
-- Whether generated maps are fun to play has not been judged. The map sweep checks that 2,034 generated maps keep the basic rules, and records 132 known problems. The fingerprint matrix pins 105 maps.
+- Whether generated maps are fun to play has not been judged. The map sweep checks that 2,526 generated maps keep the basic rules, and records 176 known problems. The fingerprint matrix pins 105 maps.
 - The map sweep does not check that every room is reachable, that stairs on one level land on a floor cell of the other, or that a generated link reproduces its map from a share link at every size.
