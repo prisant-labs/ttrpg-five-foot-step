@@ -39,29 +39,10 @@ city | levels 3 | 8x8 | sweep-a | level count: asked for 3, got 1
 city | levels 3 | 8x8 | sweep-b | level count: asked for 3, got 1
 city | levels 3 | 8x8 | sweep-c | level count: asked for 3, got 1
 city | levels 3 | 9x30 | sweep-c | level count: asked for 3, got 1
-dwarven | levels 1 | 5x5 | sweep-a | crashes: TypeError
-dwarven | levels 1 | 5x5 | sweep-b | crashes: TypeError
-dwarven | levels 1 | 5x5 | sweep-c | crashes: TypeError
-dwarven | levels 1 | 6x6 | sweep-c | crashes: TypeError
 dwarven | levels 1 | 8x8 | sweep-a | player start: expected 1, got 0
 dwarven | levels 1 | 8x8 | sweep-b | player start: expected 1, got 0
-dwarven | levels 2 | 5x5 | sweep-a | crashes: TypeError
-dwarven | levels 2 | 5x5 | sweep-b | crashes: TypeError
-dwarven | levels 2 | 5x5 | sweep-c | crashes: TypeError
-dwarven | levels 2 | 6x6 | sweep-a | crashes: TypeError
-dwarven | levels 2 | 6x6 | sweep-b | crashes: TypeError
-dwarven | levels 2 | 6x6 | sweep-c | crashes: TypeError
-dwarven | levels 2 | 7x7 | sweep-a | crashes: TypeError
 dwarven | levels 2 | 7x7 | sweep-c | player start: expected 1, got 0
 dwarven | levels 2 | 8x8 | sweep-a | player start: expected 1, got 0
-dwarven | levels 3 | 5x5 | sweep-a | crashes: TypeError
-dwarven | levels 3 | 5x5 | sweep-b | crashes: TypeError
-dwarven | levels 3 | 5x5 | sweep-c | crashes: TypeError
-dwarven | levels 3 | 6x6 | sweep-a | crashes: TypeError
-dwarven | levels 3 | 6x6 | sweep-b | crashes: TypeError
-dwarven | levels 3 | 6x6 | sweep-c | crashes: TypeError
-dwarven | levels 3 | 7x7 | sweep-a | crashes: TypeError
-dwarven | levels 3 | 7x7 | sweep-b | crashes: TypeError
 dwarven | levels 3 | 8x8 | sweep-a | player start: expected 1, got 0
 elven | levels 1 | 8x8 | sweep-a | player start: expected 1, got 0
 elven | levels 2 | 8x8 | sweep-a | player start: expected 1, got 0
@@ -87,31 +68,11 @@ grotto | levels 3 | 6x6 | sweep-a | player start: expected 1, got 0
 grotto | levels 3 | 6x6 | sweep-c | player start: expected 1, got 0
 icecave | levels 2 | 5x5 | sweep-b | player start: expected 1, got 0
 icecave | levels 3 | 5x5 | sweep-a | player start: expected 1, got 0
-mine | levels 1 | 5x5 | sweep-a | crashes: TypeError
 mine | levels 1 | 5x5 | sweep-b | player start: expected 1, got 0
-mine | levels 1 | 5x5 | sweep-c | crashes: TypeError
-mine | levels 1 | 6x6 | sweep-a | crashes: TypeError
-mine | levels 1 | 6x6 | sweep-b | crashes: TypeError
 mine | levels 1 | 6x6 | sweep-c | player start: expected 1, got 0
-mine | levels 1 | 7x7 | sweep-a | crashes: TypeError
-mine | levels 1 | 7x7 | sweep-b | crashes: TypeError
 mine | levels 1 | 8x8 | sweep-c | player start: expected 1, got 0
-mine | levels 2 | 5x5 | sweep-a | crashes: TypeError
-mine | levels 2 | 5x5 | sweep-b | crashes: TypeError
-mine | levels 2 | 5x5 | sweep-c | crashes: TypeError
-mine | levels 2 | 6x6 | sweep-a | crashes: TypeError
-mine | levels 2 | 6x6 | sweep-b | crashes: TypeError
 mine | levels 2 | 6x6 | sweep-c | player start: expected 1, got 0
-mine | levels 2 | 7x7 | sweep-c | crashes: TypeError
 mine | levels 2 | 8x8 | sweep-b | player start: expected 1, got 0
-mine | levels 3 | 5x5 | sweep-a | crashes: TypeError
-mine | levels 3 | 5x5 | sweep-b | crashes: TypeError
-mine | levels 3 | 5x5 | sweep-c | crashes: TypeError
-mine | levels 3 | 6x6 | sweep-a | crashes: TypeError
-mine | levels 3 | 6x6 | sweep-b | crashes: TypeError
-mine | levels 3 | 6x6 | sweep-c | crashes: TypeError
-mine | levels 3 | 7x7 | sweep-a | crashes: TypeError
-mine | levels 3 | 7x7 | sweep-c | crashes: TypeError
 road | levels 1 | 12x12 | sweep-c | object off the floor: monster_spawn x1
 road | levels 1 | 40x12 | sweep-b | object off the floor: monster_spawn x1
 road | levels 1 | 5x5 | sweep-a | object off the floor: monster_spawn x1
