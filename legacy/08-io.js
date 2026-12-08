@@ -53,6 +53,8 @@ const IO = (() => {
       else UI.openImage("Save your map image", "Downloads are not available in this view. Right-click or long-press the image to save it as " + name + ".", cv.toDataURL("image/png"));
     }, "image/png");
   }
+  /** Write any edit still waiting on the autosave timer now, so the next map to arrive cannot take its place. Writes nothing when there are no unsaved edits. */
+  function flushAutosave() { clearTimeout(timer); timer = null; if (dirty) autosave(); }
   function markDirty() {
     dirty = true; UI.setSaveStatus("Unsaved changes", true);
     clearTimeout(timer); timer = setTimeout(autosave, 900);
@@ -168,6 +170,17 @@ const IO = (() => {
       const m = migrate(old);
       return (m.schemaVersion === SCHEMA_VERSION && m.levels.length === 1 && m.levels[0].edges[0].state === "open" && m.levels[0].cells[0][0].passable === true) || "unexpected migration result";
     });
+    check("A share link reproduces its map", () => {
+      for (const [id, o] of [["dungeon", { levels: 1, width: 30, height: 30, density: "normal", hazards: "normal" }], ["ship", { levels: 3, width: 30, height: 15, density: "normal", hazards: "normal" }], ["tower", { levels: 3, width: 24, height: 24, density: "busy", hazards: "none" }], ["village", { levels: 2, width: 40, height: 28, density: "sparse", hazards: "many" }]]) {
+        const p = Object.assign({ settingId: id, seed: "check link" }, o), text = Generators.encodeLink(p), dec = text && Generators.decodeLink("#" + text);
+        if (!dec || !dec.ok || !dec.versionMatches) return id + ": the link did not decode";
+        const again = Generators.mapFromLink(dec.params), direct = Generators.newMap(id, "check link", o);
+        if (JSON.stringify(serialize(again)) !== JSON.stringify(serialize(direct))) return id + ": the link opened a different map";
+        const found = Generators.recoverLink(direct);
+        if (!found || !Generators.linkReproduces(found, direct)) return id + ": no link could be recovered from the map";
+      }
+      return true;
+    });
     check("Undo then redo restores the same map", () => {
       const scratch = migrate(serialize(map)), L = scratch.levels[0], before = JSON.stringify(serialize(scratch)), H = createHistory(); // private history, the real one is untouched
       const ops = [
@@ -201,25 +214,56 @@ const IO = (() => {
     probeHost();
   }
 
-  return { init, save, exportPng, noteChange: () => markDirty(), pickFile, loadText, loadFile, markClean, peekAutosave, restoreAutosave, selfCheck, toJSON, fileName, isDirty: () => dirty };
+  return { init, save, exportPng, noteChange: () => markDirty(), pickFile, loadText, loadFile, markClean, flushAutosave, peekAutosave, restoreAutosave, selfCheck, toJSON, fileName, isDirty: () => dirty };
 })();
 
 /* ======================================================================
    BOOT
    ====================================================================== */
+/** Take the hash off the address bar so a reload does not regenerate the shared map over later edits. replaceState does not fire hashchange. */
+function clearLinkHash() {
+  try { history.replaceState(null, "", location.pathname + location.search); } catch (e) { try { if (location.hash) location.hash = ""; } catch (e2) { /* a locked-down host: leave it */ } }
+}
+/** Open the map a decoded share link stands for. The link text came from a stranger, so nothing from it is ever read as HTML: names and seeds only reach textContent. */
+function openSharedLink(res) {
+  const hadAutosave = !!IO.peekAutosave();
+  IO.flushAutosave();
+  Editor.setMap(Generators.mapFromLink(res.params));
+  UI.rememberGen(res.params);
+  IO.markClean("Opened from a shared link");
+  UI.toast("Opened the shared map “" + Editor.state.map.name + "”. Press Tab to walk it." + (hadAutosave ? " Your previous map is still available: choose New, then Continue." : ""));
+  if (!res.versionMatches) UI.toast("This link was made with an older version of the generator, so the map may differ from what the sender saw.", "warn");
+}
+/** A link pasted into a tab that is already open arrives as a hash change, not a page load. */
+function onLinkHashChange() {
+  const raw = location.hash;
+  if (!raw || raw === "#") return;
+  const res = Generators.decodeLink(raw);
+  clearLinkHash();
+  if (!res.ok) { UI.toast("Could not open that link: " + res.reason + ".", "error"); return; }
+  UI.confirmBox("Open the shared map?", "It replaces the map you have open. Your current map stays in the autosave until you edit the new one.", "Open it", () => openSharedLink(res));
+}
 function start(saved) {
   UI.init();
   Editor.init(document.getElementById("cv"));
   IO.init();
+  let opened = false, badLink = null;
+  if (location.hash && location.hash !== "#") {
+    const res = Generators.decodeLink(location.hash);
+    clearLinkHash();
+    if (res.ok) { openSharedLink(res); opened = true; } else badLink = res.reason;
+  }
   let restored = false;
-  if (saved && saved.map) { // a republish while the page was open: carry the working map across
+  if (!opened && saved && saved.map) { // a republish while the page was open: carry the working map across
     try { Editor.setMap(migrate(saved.map)); IO.markClean("Restored"); restored = true; } catch (e) { restored = false; }
   }
-  if (!restored) {
+  if (!opened && !restored) {
     Editor.setMap(makeMap({ settingId: "dungeon" }));
     IO.markClean("New map");
     UI.openNewMap(true);
   }
+  if (badLink) UI.toast("Could not open that link: " + badLink + ". Starting a new map instead.", "error");
+  window.addEventListener("hashchange", onLinkHashChange);
   const hot = window.claude && window.claude.hot;
   if (hot && typeof hot.snapshot === "function") { try { hot.snapshot(() => ({ map: serialize(Editor.state.map) })); } catch (e) { /* optional */ } }
 }

@@ -2021,7 +2021,7 @@ const Generators = (() => {
     return null;
   }
 
-  return { run, newMap, sample, SAMPLES, wallOffEmpty, levelChoices, defaultLevels, hashStr, GENERATOR_VERSION, encodeLink, decodeLink, mapFromLink, recoverLink, linkReproduces };
+  return { run, newMap, sample, SAMPLES, wallOffEmpty, levelChoices, defaultLevels, hashStr, GENERATOR_VERSION, linkProblem, encodeLink, decodeLink, mapFromLink, recoverLink, linkReproduces };
 })();
 
 export { SCHEMA_VERSION, GRID_FEET, DEFAULT_SIZE, MAX_SIZE, TERRAINS, TERRAIN_BY_ID, SETTINGS, SETTING_BY_ID, SETTING_GROUPS, Library, CATALOG, CATALOG_BY_ID, CATEGORIES, COUNTERPART, getSetting, catalogFor, makeCell, makeLevel, makeMap, makeObject, makeEdge, inBounds, getCell, getEdge, setEdge, edgeValid, edgeKey, nearestEdge, effSize, objectAt, objectLayer, findObject, clampObject, feetBetween, canonical, serialize, migrate, roundTripOk, edgeBlocksSight, edgeBlocksMove, castRay, levelBelow, locateObject, isConnector, clamp, clone, uid, createHistory, Generators };
