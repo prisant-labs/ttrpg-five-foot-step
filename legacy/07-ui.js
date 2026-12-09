@@ -435,7 +435,8 @@ const UI = (() => {
     ["Nudge selection / pan", "Arrow keys"], ["Undo", "Ctrl+Z"], ["Redo", "Ctrl+Y"], ["Save JSON", "Ctrl+S"], ["Load JSON", "Ctrl+O"],
     ["Erase with any tool", "Alt+drag"], ["Fill rectangle (Brush)", "Shift+drag"], ["Erase brush", "X"], ["Brush size", "[ and ]"],
     ["Pan", "Space+drag, right drag"], ["Zoom", "Wheel, + and -"], ["Fit map to window", "0"], ["Grid, light, level below", "G, L, H"],
-    ["First person / back to 2D", "Tab"], ["In first person: move, run", "WASD, Shift"], ["In first person: open a door, use stairs", "E"], ["In first person: walk through doors", "F"],
+    ["First person / back to 2D", "Tab"], ["In first person: move, run", "WASD, Shift"], ["In first person: open a door, use stairs", "E"], ["In first person: walk through doors", "F"], ["In first person: walk through walls", "G"],
+    ["In first person: look with the mouse", "Click the view"], ["In first person: turn mouse look off and on", "M"],
     ["Cancel, deselect, leave first person", "Esc"], ["This cheat sheet", "?"],
   ];
   function openHelp() {
