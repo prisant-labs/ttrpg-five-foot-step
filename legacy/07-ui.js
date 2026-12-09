@@ -104,14 +104,14 @@ const UI = (() => {
 
   /* ---------------- object catalog ---------------- */
   function catalogItem(e, settingId) {
-    const cv = h("canvas", { width: 120, height: 120 });
+    const cv = h("canvas", { width: 156, height: 156 });
     Render2D.thumb(cv, e, settingId);
     const b = h("button", { type: "button", class: "cat-item", title: e.name + " (" + e.footprint.join(" x ") + (e.blocksMovement ? ", blocks movement" : "") + (e.light ? ", gives light" : "") + ")", onclick: () => Editor.pickCatalog(e.typeId) }, cv, h("span", { text: e.name }));
     b.dataset.typeId = e.typeId;
     return b;
   }
   function prefabItem(def, map) {
-    const pf = Library.get(def.id, 0, getSetting(map.settingId).defaultTerrain), lv = Library.toLevel(pf), px = Math.max(8, Math.min(22, Math.floor(200 / Math.max(pf.w, pf.h * 1.4))));
+    const pf = Library.get(def.id, 0, getSetting(map.settingId).defaultTerrain), lv = Library.toLevel(pf), px = Math.max(10, Math.min(30, Math.floor(260 / Math.max(pf.w, pf.h * 1.1))));
     const img = Render2D.renderToCanvas({ settingId: map.settingId, gridFeetPerCell: GRID_FEET, levels: [lv] }, lv, px, { styleId: "tactical", labels: false, showLight: false, showGrid: false });
     const b = h("button", { type: "button", class: "cat-item pre", title: def.name + " (" + def.w + " x " + def.h + " cells). Click, then click the map to stamp it.", onclick: () => Editor.pickPrefab(def.id) }, img, h("span", { text: def.name }), h("small", { text: def.w + " x " + def.h }));
     b.dataset.prefabId = def.id;
@@ -243,7 +243,7 @@ const UI = (() => {
     } else if (s && s.kind === "object") {
       const id = s.ids[0], get = () => findObject(Editor.level(), id) || {}, props = () => get().props || {};
       const o = get(), e = CATALOG_BY_ID[o.typeId];
-      const cv = h("canvas", { width: 96, height: 96 });
+      const cv = h("canvas", { width: 144, height: 144 });
       if (e) Render2D.thumb(cv, e, map.settingId);
       const up = (fn) => Editor.updateObject(id, fn);
       body = h("section", {},
@@ -384,7 +384,7 @@ const UI = (() => {
     }
     gen.onchange = () => { store.set("newMapStarter", gen.checked); syncSide(); };
     const cards = SETTINGS.map((s) => {
-      const cv = h("canvas", { width: 320, height: 160 });
+      const cv = h("canvas", { width: 512, height: 256 });
       settingPreview(cv, s, S().styleId);
       const b = h("button", { type: "button", class: "setting-card" + (s.settingId === chosen ? " on" : ""), title: "Double-click to create", onclick: () => { chosen = s.settingId; cards.forEach((c) => c.classList.toggle("on", c === b)); syncSide(); } }, cv, h("strong", { text: s.name }), h("small", { text: s.blurb }));
       b.ondblclick = () => { chosen = s.settingId; create(); };

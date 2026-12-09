@@ -107,4 +107,10 @@ AGENTS.md          Instructions for coding agents (CLAUDE.md imports it)
 
 ## License
 
-None yet. Until a license is added, all rights are reserved by the owner.
+Copyright (C) 2026 Prisant Labs.
+
+Five Foot Step is free software: you can redistribute it and modify it under the terms of the GNU Affero General Public License, either version 3 or (at your option) any later version. The full text is in [LICENSE](LICENSE).
+
+The AGPL adds one condition to the GPL. If you run a modified version as a service that other people use over a network, you must offer those people its source code.
+
+Five Foot Step is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY, without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the license for details.
