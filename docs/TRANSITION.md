@@ -133,11 +133,18 @@ Not verified:
 - Firefox and Safari.
 - Whether the generated maps are fun to play on. They are valid; nobody has judged them.
 
-## Decisions waiting on you
+## Decisions
 
-These came up in the chat and were never settled. They shape what gets built next.
+These came up in the original chat and shape what gets built next. The owner settled four of them on 2026-12-08. Two are still open.
 
-1. **Default look:** Painted or Tactical? Painted was Claude's pick from the Style Lab, not yours.
-2. **Who sees first person:** the DM only, or players on a second screen? The second needs a player view that hides secrets, traps and notes.
-3. **Scope:** a map maker that exports to a virtual tabletop, or a tool that grows tokens and fog of war itself?
-4. **Phase 2 or not yet:** the phase 1 file already does the job. The port buys maintainability and real 3D, at a cost of weeks. It is reasonable to keep adding to phase 1 for a while and port later.
+### Settled on 2026-12-08
+
+1. **Default look: Tactical.** Tactical is already the default in the code. Painted and Parchment stay available as styles.
+2. **Who sees first person: the DM only.** Players do not see the first-person view, so no player version of it is needed.
+3. **Scope: a map maker, not a virtual tabletop.** The tool will not grow tokens or turn tracking for players. The owner's group uses no virtual tabletop, so export to one is not a priority.
+4. **Ambition: best in class.** The aim is the best tool of its kind, not a quick utility. That favours quality work, such as the test system, over speed.
+
+### Still open
+
+5. **Phase 1 first, or port first (D4).** The phase 1 file already does the job. The port to phase 2 buys maintainability and real 3D, at a cost of weeks. Claude recommends adding the next features to phase 1, and putting their logic in the shared core files so that it ports for free. The quick wins Q1, Q4 and Q5 were built in phase 1 on 2026-12-08.
+6. **How players see the map (D6).** A TV or monitor on the table, a printed map, a wet-erase mat drawn by hand, or a mix. The answer decides which roadmap items come next: a TV favours the calibrated TV mode and a player window, and print favours true-scale printing. See the item list in [research/2026-12-roadmap-research.md](research/2026-12-roadmap-research.md).

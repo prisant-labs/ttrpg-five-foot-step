@@ -39,7 +39,7 @@ A record of what was built in the original Claude chat (late November 2026) and 
 
 **Phase 2 wraps the phase 1 core instead of rewriting it.** The model, history and generators were already free of DOM code, so they are concatenated into one ES module and given hand-written types. This kept behaviour identical on day one. The plan is to convert the files to TypeScript one at a time with the tests as a safety net.
 
-**Painted was Claude's choice, not the owner's.** The owner said "do it all" without picking a style from the Style Lab. Painted was built because it changed the most. This is still an open decision.
+**Painted was Claude's choice, not the owner's.** The owner said "do it all" without picking a style from the Style Lab. Painted was built because it changed the most. On 2026-12-08 the owner chose Tactical as the default look, which the code already used.
 
 **Content is data.** Floors, objects, settings and prebuilts are table entries. A new wilderness setting is about fifteen lines of parameters to one generator. Prebuilts are written in a small recipe language so a room is one readable line.
 
@@ -54,7 +54,7 @@ A record of what was built in the original Claude chat (late November 2026) and 
 - **Fences and railings as a wall type.** They are objects today. Doing it properly needs a new edge type, schema v3 and a migration.
 - **Object colour or material variants.** Needs a new field and a lot of art.
 - **Saving your own prebuilts.** Needs a region-select tool first.
-- **Tokens and fog of war.** That is a different product (a virtual tabletop); see the open decisions in `TRANSITION.md`.
+- **Tokens and fog of war.** That is a different product (a virtual tabletop); the owner decided on 2026-12-08 that it stays a map maker; see the decisions in `TRANSITION.md`.
 - **Unreal Engine.** Discussed as a curiosity. The schema would import cleanly; nothing was built.
 
 ## Known weak spots
