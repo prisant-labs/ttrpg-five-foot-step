@@ -4,6 +4,11 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ## [Unreleased]
 
+### Changed
+
+- The setting picker shows bigger previews, about five settings to a row on a wide screen instead of eight. The same picker opens from **New**.
+- Object and prebuilt previews in the library are a little larger and sharper, and the selected object's preview in the properties panel is half again as big.
+
 ### Fixed
 
 - Dwarven landscape and Mine maps less than 8 squares tall no longer fail to generate. A very small one now comes out as a small furnished hall. Every map that generated before is unchanged, so old seeds and share links give the same map.
