@@ -28,6 +28,9 @@ const path = require('path');
   // first person: open a door with E, check the map changed and undo reverses it; hazard alert
   await page.selectOption('#selStyle', 'tactical');
   await G(() => Gridwalk.Editor.setMap(Gridwalk.Generators.sample('dungeon')));
+  // A status message makes the status bar 2 px taller, and first person sizes its view on entry.
+  // Wait for any message to clear so p5-fp-door.png always renders at the same width.
+  await page.waitForFunction(() => !document.getElementById('stTool').classList.contains('flash'), null, { timeout: 6000 });
   await page.keyboard.press('Tab'); await page.waitForTimeout(700);
   log('door', await G(() => { const { Editor, Raycaster, Model } = Gridwalk, L = Editor.state.map.levels[Raycaster.debug().level]; const e = L.edges.find((q) => q.type === 'door' && q.state === 'closed' && q.variant !== 'portcullis' && q.side === 'n' && L.cells[q.y] && L.cells[q.y][q.x]); Raycaster.poke({ x: e.x + 0.5, y: e.y + 0.55, a: -Math.PI / 2 }); const before = Raycaster.doorAhead(); Raycaster.interact(); const after = Model.getEdge(L, e.x, e.y, e.side).state; const through = Raycaster.canStand(e.x + 0.5, e.y - 0.4) || Raycaster.canStand(e.x + 0.5, e.y + 0.05); return { before: before && before.state, after, through, undo: Gridwalk.History.sizes().undo, key: [e.x, e.y] }; }));
   await page.waitForTimeout(300); log('hud', await G(() => Gridwalk.Raycaster.hud()));
