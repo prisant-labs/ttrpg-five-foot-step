@@ -15,7 +15,8 @@ const path = require('path');
   const G = (fn, a) => page.evaluate(fn, a);
   const check = (name, ok, detail) => { console.log('fp-modes ' + name + ': ' + JSON.stringify({ ok, detail })); if (!ok) errors.push('check failed: ' + name + ' ' + JSON.stringify(detail)); };
   const dbg = () => G(() => Gridwalk.Raycaster.debug());
-  const mouseHintShown = () => G(() => !document.getElementById('fpMouse').hidden);
+  // Waits until fn returns true in the page, or the timeout passes; returns whether it did. The HUD and movement update once per frame, and frames are slow on a CI runner.
+  const until = (fn, a, ms = 5000) => page.waitForFunction(fn, a, { timeout: ms }).then(() => true, () => false);
   await page.click('text=Create map');
   await G(() => Gridwalk.Editor.setMap(Gridwalk.Generators.sample('dungeon')));
   await page.keyboard.press('Tab'); await page.waitForTimeout(700);
@@ -34,8 +35,8 @@ const path = require('path');
   check('empty space blocks before G', !(await G((s) => Gridwalk.Raycaster.canStand(s.x + 1.5, s.y + 0.5), spot)), null);
   await page.keyboard.press('g'); await page.waitForTimeout(100);
   check('G turns walking through walls on', (await dbg()).ghost === true, null);
-  check('the top line says so', /walking through walls/.test(await G(() => document.getElementById('fpTop').textContent)), null);
-  await page.keyboard.down('w'); await page.waitForTimeout(600); await page.keyboard.up('w'); await page.waitForTimeout(150);
+  check('the top line says so', await until(() => /walking through walls/.test(document.getElementById('fpTop').textContent)), null);
+  await page.keyboard.down('w'); await until((s) => Gridwalk.Raycaster.debug().x > s.x + 1.6, spot); await page.keyboard.up('w'); await page.waitForTimeout(150);
   const inside = await dbg();
   check('walked east into the empty space', inside.x > spot.x + 1, { from: spot.x + 0.5, to: +inside.x.toFixed(2) });
   check('a frame draws from inside empty space', await G(() => Number.isFinite(Gridwalk.Raycaster.renderOnce())), null);
@@ -49,19 +50,19 @@ const path = require('path');
   const before = await dbg();
   console.log('fp-modes pointer locked on entry: ' + before.locked);
   if (before.locked) {
-    check('no mouse prompt while mouse look is on', !(await mouseHintShown()), null);
-    await page.keyboard.press('m'); await page.waitForTimeout(250);
+    check('no mouse prompt while mouse look is on', await until(() => document.getElementById('fpMouse').hidden), null);
+    await page.keyboard.press('m'); await until(() => !Gridwalk.Raycaster.debug().locked);
     const off = await dbg();
     check('M frees the mouse and first person stays open', !off.locked && (await G(() => Gridwalk.Raycaster.isActive())), off.locked);
   }
-  check('the mouse prompt shows while mouse look is off', await mouseHintShown(), null);
+  check('the mouse prompt shows while mouse look is off', await until(() => !document.getElementById('fpMouse').hidden), null);
   await page.screenshot({ path: 'e2e/out/fp-mouse-prompt.png' });
-  await page.mouse.click(720, 400); await page.waitForTimeout(250);
+  await page.mouse.click(720, 400); await until(() => Gridwalk.Raycaster.debug().locked, null, 2000);
   const on = await dbg();
   console.log('fp-modes pointer locked after a click: ' + on.locked);
-  if (on.locked) check('clicking the view hides the mouse prompt', !(await mouseHintShown()), null);
-  await page.keyboard.press('Escape'); await page.waitForTimeout(300);
-  check('Esc goes back to the editor', !(await G(() => Gridwalk.Raycaster.isActive())), null);
+  if (on.locked) check('clicking the view hides the mouse prompt', await until(() => document.getElementById('fpMouse').hidden), null);
+  await page.keyboard.press('Escape');
+  check('Esc goes back to the editor', await until(() => !Gridwalk.Raycaster.isActive()), null);
 
   console.log('errors: ' + JSON.stringify(errors));
   await browser.close();
