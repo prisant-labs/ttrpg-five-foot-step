@@ -83,11 +83,16 @@ A scored list of 30 further ideas, with experiments and a "do not build" list, i
 - **Object variants** (colour and material choices per object). Needs a `props.variant` field: small schema change, large art cost.
 - **Biome blends** (forest into swamp on one map). The wilderness generator takes one parameter set per map today.
 
-## Open decisions for Jonathan
+## Decisions
 
-- Is Painted the right default look, or should Tactical stay the default? (Painted was my pick from the Style Lab; nobody has confirmed it.)
-- Is first person at the table meant for the DM only, or shown to players on a second screen? This decides whether a "player view" that hides secrets and notes is needed.
-- Does the tool need tokens and fog of war (drifting toward a virtual tabletop), or does it stay a map maker that exports to one?
+The owner settled these on 2026-12-08. [TRANSITION.md](TRANSITION.md) has the full list, including the two still open.
+
+- **Tactical is the default look.** Painted was Claude's pick from the Style Lab; the owner chose Tactical.
+- **First person is for the DM only.** No player version of the first-person view is needed.
+- **The tool stays a map maker,** not a virtual tabletop. The owner's group uses no virtual tabletop, so export to one is not a priority.
+- **The aim is best in class** for this kind of tool.
+
+Still open: whether new features go into phase 1 before the port, and how players see the map at the table (a TV, a printed map, or a mat).
 - Unreal Engine remains a curiosity track, not a plan. The schema is engine-neutral, so an importer could be written later without changing saves.
 
 ## Known gaps in testing
