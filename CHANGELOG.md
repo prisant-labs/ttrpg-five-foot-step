@@ -15,6 +15,7 @@ All notable changes to this project are recorded here. The format follows [Keep 
 - A share-link fuzzer (`tests/share-link-fuzz.test.ts`) throws generated text at the link decoder with `fast-check`. It found one bug, now fixed: the decoder accepted a seed holding half of a surrogate pair, which could never be shared again. A browser address cannot carry that character, so no DM could have hit it.
 - `npm run build-legacy` fails when the single-file editor grows past 750,000 bytes. It is about 510,000 bytes today.
 - New development dependencies: `fast-check`, `pixelmatch` and `pngjs`.
+- The code is now licensed under the GNU Affero General Public License, version 3 or later (`LICENSE`, and `"license": "AGPL-3.0-or-later"` in `package.json`). v0.1.0 was released before the licence was added, so this is the first licensed release. The repository is still private.
 
 ## [0.1.0] - 2026-12-07
 
