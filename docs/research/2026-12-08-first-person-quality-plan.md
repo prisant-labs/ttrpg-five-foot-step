@@ -1,0 +1,163 @@
+# First-person image quality: a plan for five options
+
+Written 2026-12-08 for the owner, who asked for a plan covering five ways to improve first-person image quality, with a Normal / High detail setting, and whether quality can lower itself gracefully on a weaker computer.
+
+## The short answer
+
+Yes, first person can lower its own quality gracefully, and it already does so in part. Today the view draws at one of four internal heights (220, 300, 380 or 460 rows) and steps down when frames are slow. This plan extends that idea to all five options.
+
+- **Normal** draws exactly what first person draws today, pixel for pixel. Nothing about it changes.
+- **High** lets a fast computer go further: full on-screen resolution, sharper textures, finer lighting and optional smooth scaling.
+- **On a weak computer, High settles where Normal is today.** The worst case for anyone who picks High is the picture they already have.
+
+Options 1 to 4 fit in the phase 1 editor without breaking its rules: no new dependency and no build step, and they add a few kilobytes. Option 5, drawing on the graphics card, is a separate and much larger decision. It is tied to decision D4, which is still open: phase 1 first, or port first.
+
+The recommended order is option 1 with the Detail setting first, then options 3 and 4, then option 5 once D4 is settled.
+
+## What was measured
+
+All numbers come from headless Chromium on the owner's desktop at 1440 by 900. Each figure is the median time to draw one frame, taken over 30 frames after 5 warm-up frames. The "4x" column slows the CPU four times through Chrome's throttling. It stands in for a weak laptop, but it is not one.
+
+| Map | Rows x columns | Textures | Light samples per square | Frame, normal CPU | Frame, CPU slowed 4x |
+|---|---|---|---|---|---|
+| Dungeon sample, 30x30 | 300 x 324 | 64 px | 2 | 1.3 ms | 4.9 ms |
+| Dungeon sample | 460 x 496 (today's top step) | 64 px | 2 | 2.8 ms | 12.5 ms |
+| Dungeon sample | 540 x 584 | 64 px | 2 | 3.5 ms | 16.5 ms |
+| Dungeon sample | 640 x 692 | 64 px | 2 | 5.0 ms | 21.8 ms |
+| Dungeon sample | 720 x 778 | 64 px | 2 | 6.4 ms | 28.2 ms |
+| Dungeon sample | 830 x 896 (full on-screen size) | 64 px | 2 | 9.0 ms | 38.2 ms |
+| Dungeon sample | 460 x 496 | 128 px | 2 | 2.8 ms | 12.7 ms |
+| Dungeon sample | 830 x 896 | 128 px | 2 | 9.1 ms | 42.5 ms |
+| Village sample (98 standing objects) | 460 x 496 | 64 px / 128 px | 2 | 2.1 / 2.2 ms | 10.6 / 10.1 ms |
+| Village sample | 830 x 896 | 64 px / 128 px | 2 | 6.8 / 6.9 ms | 31.6 / 28.0 ms |
+| Generated dungeon, 200x200, 21 lights | 460 x 496 | 64 px | 2 / 4 | 2.7 / 2.8 ms | 11.9 / 12.8 ms |
+
+A frame must take under about 16.7 ms for 60 frames a second. The renderer also needs time to copy the picture to the screen, which these numbers leave out, so a budget of about 10 ms for drawing is safer.
+
+What the numbers say, with confidence:
+
+- **Cost follows pixel count (high confidence).** Twice the pixels cost about twice the time. The renderer does a fixed amount of work per pixel, so this is expected.
+- **Full resolution fits on a fast desktop (high confidence for this machine).** At 9 ms, the owner's desktop can draw first person at full on-screen size. On the slowed CPU, it can afford about 300 to 460 rows, which is where it sits today.
+- **Sharper textures are free per frame (high confidence).** 128 px textures cost the same per frame as 64 px ones. They cost only when entering first person, about 20 ms on the fast CPU and up to 200 ms on the slow one, because each texture is drawn once at the start.
+- **Finer lighting is nearly free (medium confidence).** Four light samples per square instead of two added 0.1 ms on the fast CPU and 0.9 ms on the slow one, on a 200x200 level with 21 lights. A level with hundreds of flickering lights was not tested.
+
+Not measured: real laptops, Retina and 4K screens, Safari, Firefox, iPads, and the cost of scaling the picture up on a real graphics card. Each test used one view of each map.
+
+## The five options
+
+### Option 1: higher internal resolution
+
+**What it changes.** The view is drawn smaller than the screen and stretched to fit. At 1440 by 900 the top step, 460 rows, is stretched about 1.8 times, and that stretch is most of the blockiness. High adds steps at 540, 640, 720 rows and the full on-screen height.
+
+**Cost.** Proportional to pixels, as the table shows. Full on-screen height means CSS pixels, not device pixels. A Retina screen has four device pixels per CSS pixel, and drawing all of them would cost about four times as much for little visible gain.
+
+**Effort.** Small to medium. Most of the effort goes into the graceful-degradation logic described below, not into the steps themselves.
+
+**One flaw in today's logic to fix first.** Today the view moves up a step only after 240 frames that each took under 5 ms. On the owner's desktop, the 640-row step costs 5.0 ms, so the view would stop climbing there even though full resolution costs only 9 ms. The plan replaces that fixed threshold with a prediction (see "Graceful degradation" below).
+
+### Option 2: smooth scaling
+
+**What it changes.** The stretched picture is scaled with hard pixel edges today (CSS `image-rendering: pixelated`), which gives a crisp, retro look. Smooth scaling blends neighbouring pixels instead.
+
+**What it looks like (checked by eye, 380 rows at 1440 by 900).** Smooth scaling softens stair-stepped edges a little. At today's stretch of about 2x, the difference is small. It matters more at low steps, where the stretch is larger, and hardly at all once High reaches full resolution.
+
+**Cost.** None to the renderer. The browser does the scaling.
+
+**Effort.** Small: one CSS value, switched by the Detail setting or by its own choice.
+
+**Recommendation.** Keep crisp pixels for Normal. Offer smooth scaling under High, or as a separate "Smooth pixels" choice. This is a matter of taste, so it is listed as an open question below.
+
+### Option 3: sharper textures (128 px instead of 64 px)
+
+**What it changes.** Walls, floors, doors and object sprites are generated in code as 64 by 64 pixel images. At 128 by 128, edges are cleaner and stone, wood and noise are finer.
+
+**Cost.** Nothing per frame. Up to about 0.2 seconds more when entering first person on a slow computer, and about 4 MB more memory for a typical setting's textures (inferred from the texture count, not measured).
+
+**Effort.** Medium. The drawing code mixes two things under one name, `T`: the texture's size in pixels, and the 64-unit grid the shapes are drawn on. For example, a band is drawn at `fillRect(0, 26, T, 2)`. The size `T` appears about 65 times in the renderer. The work separates the two meanings: shapes keep their 64-unit coordinates, and the drawing context is scaled to the texture's real size. The measurement above used exactly that scaling and gave fully covered 128 px textures.
+
+**A limit to be honest about.** Scaling the existing drawings gives cleaner edges and finer grain, but no new detail. Real extra detail, such as mortar cracks or wood grain lines, needs new drawing code for the 128 px case. That code can run only at High, so Normal stays unchanged.
+
+### Option 4: finer lighting
+
+**What it changes.** Light is stored as two samples per square in each direction. Pools of torchlight therefore show visible steps. Four samples per square make those steps half as large.
+
+**Cost.** Under 1 ms per frame on the slow CPU on a 200x200 level, and a slightly slower rebuild of the light when a door opens or closes.
+
+**Effort.** Small. The value `LR` already controls this everywhere it is used.
+
+**A possible later step.** Blending between neighbouring light samples, instead of reading the nearest one, would smooth the pools further. It costs four reads per pixel instead of one and was not measured.
+
+### Option 5: draw first person on the graphics card
+
+**What it changes.** Today every pixel is computed in JavaScript on the CPU. A graphics card can do the same work for every pixel at once. That gives full resolution even on Retina screens, with proper texture filtering at a distance and room for real effects such as shadows. Two routes exist.
+
+**5a: a WebGL2 version of the same renderer, inside phase 1.** The edge-based ray stepping would move into a shader, with the map's edges, floors and light stored as textures. It keeps phase 1's single file and adds no dependency. The software renderer stays as the fallback when WebGL2 is missing or the graphics card resets.
+- Effort: large, several weeks of work.
+- Size: an estimated 30 to 60 KB, inferred. Phase 1 has about 236 KB left under its 750,000-byte budget.
+- Unverified: how WebGL2 behaves in Safari, on iPads, and after a graphics card reset, as described here. These statements are inferred, not checked.
+
+**5b: the phase 2 3D view (React Three Fiber).** This is a real 3D scene with meshes, lights and shadows, and the long-term route on the roadmap. The phase 2 view has walls, doors and walking today, but no textures, sprites or hazards. Bringing it past phase 1 is backlog row 13 and more.
+- Effort: largest. It depends on D4, the open decision about whether new features go into phase 1 before the port.
+
+**Testing either route.** CI has no graphics card, so it draws WebGL in software (inferred). That can check that the picture is correct, but not that it is fast. Speed can be checked only on real hardware.
+
+**Recommendation.** Do not start option 5 until options 1 to 4 are in use and D4 is decided. If High at full resolution looks good enough, 5a may never be needed.
+
+## What Normal and High set
+
+| Option | Normal | High |
+|---|---|---|
+| 1. Internal resolution | Steps 220, 300, 380, 460 rows; starts at 380. Exactly as today | Adds 540, 640, 720 rows and the full on-screen height in CSS pixels |
+| 2. Scaling | Crisp pixels | Crisp or smooth (owner's choice; see open questions) |
+| 3. Textures | 64 px, drawn exactly as today | 128 px, with the extra detail passes |
+| 4. Lighting | 2 samples per square | 4 samples per square |
+| 5. Graphics card | Not used | Not part of this setting until option 5 is decided |
+
+## Graceful degradation
+
+The design has four layers. Each one makes the picture worse only when the computer cannot keep up.
+
+1. **Measure, do not guess.** On entering first person, the renderer times a few frames at the starting step and jumps to the step that fits the budget. The view already fades in from dark for about a quarter of a second, so most of the measurement happens unseen. The first frames after entering are slow while the browser warms up, so they are thrown away. Hardware hints such as `navigator.deviceMemory` are not used. That property is non-standard, coarse, and available only on secure pages; the editor often runs from a file on disk (checked against MDN). A measurement is more honest than a hint.
+2. **Adjust while walking, with a prediction instead of a fixed threshold.**
+   - **Steps down:** the view drops a step when the typical frame over the last second exceeds the budget.
+   - **Steps up:** the view rises only when the next step's predicted cost, today's cost times the ratio of pixels, fits within three quarters of the budget.
+   - **Waits:** after a drop, it does not rise again for five seconds. Each step change rebuilds buffers and visibly changes the picture, so this stops it flipping back and forth.
+3. **Say so once.** If High has to settle below what the computer was asked for, a note says so once, for example "High detail lowered to 640 rows to keep it smooth". The top line already shows frames per second.
+4. **Fall back when something fails.** If 128 px textures cannot be made, the 64 px ones are used. If the graphics-card route (option 5) loses its context or is missing, the software renderer takes over.
+
+Textures and lighting are not part of the step-down ladder. They cost almost nothing per frame, and changing them mid-walk would rebuild them, which costs more than it saves.
+
+## Where the setting lives
+
+- **In the Help panel,** next to the Reduce motion setting, as "First-person detail: Normal / High".
+- **As a preference, not map data.** It is stored in the browser under the key `gridwalk.fpDetail`, following the editor's other `gridwalk.` keys. It is not saved in map files, so the save format needs no new schema version.
+
+## Testing
+
+- **Normal must stay pixel-identical,** so the 14 reference screenshots stay valid. The Normal code path keeps 64 px textures, two light samples and today's steps.
+- **Screenshots must not depend on machine speed.** A test hook pins the detail level and turns adaptation off, for example `Raycaster.setDetail("high", { adapt: false, rows: 720 })`. Every script that takes a first-person screenshot uses it. Without this, a fast or slow CI runner would change the picture, which is the same kind of flake fixed in PR #23.
+- **New references for High:** two screenshots, the dungeon start and the village, taken from a Linux CI run.
+- **The step logic gets its own test.** It is fed made-up frame costs, so drops, rises and the cool-down can be checked without a real slow computer.
+- **Option 5 would need a person with real hardware** to check speed, because CI cannot.
+
+## Order of work
+
+| Stage | Contains | Size | Changes reference screenshots? |
+|---|---|---|---|
+| 1 | Detail setting, test hook, new step logic, High steps (option 1), smooth scaling choice (option 2) | Small to medium | No; adds two High references |
+| 2 | 128 px textures with extra detail passes (option 3), four light samples (option 4) | Medium | No; updates the two High references |
+| 3 | Graphics-card drawing (option 5), after decision D4 | Large | Yes, for whichever route is chosen |
+
+Each stage is one pull request and can be tried at the table before the next one starts.
+
+## Open questions for the owner
+
+1. **Which detail level should be the default?** High degrades to today's picture on a weak computer, so it is safe as a default. It does change the look on a fast one. The recommendation is High, with the owner checking the look first.
+2. **Crisp or smooth pixels at High?** Crisp keeps the retro character. Smooth hides stair-steps on a computer that cannot reach full resolution.
+3. **Option 5: route 5a, route 5b, or neither for now?** This waits on D4.
+
+## What is not known
+
+- How any of this looks or performs on a real laptop, a Retina or 4K screen, Safari, Firefox or an iPad. Every number here comes from one desktop in headless Chromium.
+- Whether 128 px textures look clearly better before new detail is drawn for them. Scaling the existing drawings only makes edges cleaner and grain finer.
+- The exact memory cost of 128 px textures, and the size of option 5a. Both are estimates.
