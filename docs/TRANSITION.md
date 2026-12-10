@@ -81,7 +81,7 @@ Things to decide at this point:
 
 ## Step 3: optional GitHub setup
 
-- **Issues.** `sh scripts/create-issues.sh` turns `docs/BACKLOG.md` into GitHub issues with labels. Run it once, after the repo exists.
+- **Issues.** Every row of `docs/BACKLOG.md` has a GitHub issue, created on 2026-12-10 with labels for area, size and priority. The backlog file holds the order and the issues hold the detail. `scripts/create-issues.sh` now refuses to run when the repo has issues, so it cannot create duplicates.
 - **CI.** `.github/workflows/ci.yml` runs on every push to `main` and every pull request, with no setup: it checks the generated core is in sync, then runs `npm run check`.
 - **Browser tests in CI.** `.github/workflows/e2e.yml` runs on every pull request that changes more than docs, and by hand from the Actions tab. It uploads the screenshots as an `e2e-screenshots` artifact. A green run means nothing crashed; a person still has to look at the pictures (see [TESTING.md](TESTING.md)). It first passed on GitHub on 2026-12-08, in about two and a half minutes.
 - **A public URL for the editor.** `.github/workflows/pages.yml` publishes the site that `npm run build:site` assembles: the phase 1 editor at the site root, the phase 2 app at `/next/`, and the prototypes under `/prototypes/`. (Changed on 2026-12-06 from the handoff layout, which put phase 2 at the root and the editor at `/editor/`.) Turn it on in the repo's Settings, Pages, Source: GitHub Actions, then run the workflow by hand. As far as I know, Pages on a private repo needs a paid GitHub plan.
@@ -129,13 +129,12 @@ Not verified:
 
 - **Nothing has been tried by a person** with a real mouse, keyboard and GPU. That is the single most useful thing you can do next.
 - `ci.yml` and `pages.yml` have run on GitHub since 2026-12-07. The browser-test workflow `e2e.yml` first passed on GitHub on 2026-12-08, after the scripts were switched from Playwright's headless shell to full Chromium (see [TESTING.md](TESTING.md)).
-- `scripts/create-issues.sh` has not been run against a real repo.
 - Firefox and Safari.
 - Whether the generated maps are fun to play on. They are valid; nobody has judged them.
 
 ## Decisions
 
-These came up in the original chat and shape what gets built next. The owner settled four of them on 2026-12-08 and the last two, D4 and D6, on 2026-12-09. None is open.
+These came up in the original chat and shape what gets built next. The owner settled four of them on 2026-12-08 and the last two, D4 and D6, on 2026-12-09. None of those is open. A new question, whether object art must stay drawn in code, was raised on 2026-12-10; [the object art research report](research/2026-12-10-object-art-options.md) has the options.
 
 ### Settled on 2026-12-08
 

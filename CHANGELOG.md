@@ -8,6 +8,8 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 - Decision D4 is settled: new features go into the phase 1 editor first, with their data logic in the shared core files so the phase 2 port gets it for free. Phase 2 is paused but still built and tested. See [docs/TRANSITION.md](docs/TRANSITION.md); `AGENTS.md` carries the rule for agents.
 - Decision D6 is settled: players see the map mostly on paper, as a print or a hand-drawn mat, and sometimes on a TV. The backlog now puts true-scale printing and a mat reference sheet first, and the calibrated TV mode after them.
+- The backlog gained seven rows from a review of visual features (creature tokens, a printer-friendly map look, room dressing, sharper first-person textures, setting packs, object variants and small polish), and every backlog row now has a GitHub issue with a description, a checklist and pictures. `docs/BACKLOG.md` keeps the order; the issue pictures live in `docs/backlog/img/`.
+- A research report, [docs/research/2026-12-10-object-art-options.md](docs/research/2026-12-10-object-art-options.md), compares keeping all object art drawn in code with bundled or imported art, and lists libraries and techniques that would improve code-drawn objects.
 
 ## [0.2.0] - 2026-12-09
 
