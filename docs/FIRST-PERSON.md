@@ -50,31 +50,40 @@ Light at four samples per square is sampled at slightly different points from li
 
 ## The step controller
 
-With adaptation on, the view moves along its ladder to follow the frame cost. The logic is `createStepper` in `05-raycaster.js`. It is a pure function of the costs it is fed: it has no DOM access and no clock of its own, so a test can drive it with made-up numbers (`Raycaster.stepper`).
+With adaptation on, the view moves along its ladder to follow the frame cost. Each level has its own rule. **Normal** keeps the rule first person always had (`createLegacyStepper`, described at the end of this section), so a given computer settles on the same step as before High existed. **High** uses `createStepper` in `05-raycaster.js`, described here. It is a pure function of the costs it is fed: it has no DOM access and no clock of its own, so a test can drive it with made-up numbers (`Raycaster.stepper`).
 
 A "frame cost" is the time `render()` takes, measured around the call in `frame()`. It includes the copy to the canvas bitmap. It leaves out the browser's own stretching and compositing, which happen later on the graphics card. `renderOnce()` never feeds the controller, so tests that time frames do not move the step.
 
 | Rule | Value | Why it has this value |
 |---|---|---|
-| Budget | 10 ms | A frame must finish in about 16.7 ms for 60 frames a second, and the copy to the screen needs time that the measured costs leave out. The plan chose about 10 ms for drawing. |
+| Budget | 10 ms | The cost entry measurement aims for. A frame must finish in about 16.7 ms for 60 frames a second, and the copy to the screen needs time that the measured costs leave out. The plan chose about 10 ms for drawing. |
 | Window | 30 frames | The controller acts only on a full window, and clears it after every move. At 60 frames a second that is half a second of evidence. The median ignores a stray slow frame, such as one caused by garbage collection. |
-| Drop | One step down when the median cost is over budget | A drop is cheap to undo and keeps walking smooth, so it needs no prediction. |
-| Rise | One step up when `median * (next rows / current rows)^2 <= 0.75 * budget` | Cost follows pixel count, which is rows squared (measured in the plan: 460 rows cost 2.8 ms and 720 rows cost 6.4 ms on the fast CPU, a ratio of 2.3 against the 2.5 that rows squared predicts). Three quarters of the budget leaves headroom for a prediction that is a little low. |
+| Drop | One step down when the median cost is over 13 ms (`DROP`) | 13 ms is the threshold first person has always dropped at. Dropping at the 10 ms budget instead put High one step below the original picture on a CPU slowed four times: 380 rows cost about 8.5 ms there, which the old rule kept. With the same threshold, High never settles below the step Normal's rule would keep. |
+| Rise | One step up when `median * (next rows / current rows)^2 <= 0.75 * budget` | Cost follows pixel count, which is rows squared (measured in the plan: 460 rows cost 2.8 ms and 720 rows cost 6.4 ms on the fast CPU, a ratio of 2.3 against the 2.5 that rows squared predicts). Three quarters of the budget (7.5 ms) leaves headroom for a prediction that is a little low, and stays well clear of the 13 ms drop, so a rise is not undone by the next window. |
 | Cool-down | 5000 ms after the last drop | Each step change rebuilds buffers and visibly changes the picture. Without a wait, a view near its limit would flip between two steps. |
 | Never leave the ladder | Index stays between 0 and the last step | A drop at the first step and a rise at the last step do nothing. |
 
-The old logic used fixed thresholds (drop after 25 frames over 13 ms, rise after 240 frames under 5 ms). The plan found that this would stop climbing at 640 rows on a desktop that could afford full resolution, because the 640-row step already costs 5.0 ms. The prediction replaces that threshold. The old thresholds are removed for both levels, so Normal also uses the new controller. It moves between the same four steps as before and draws each exactly as before.
+**Normal's rule** (`createLegacyStepper`, test hook `Raycaster.legacyStepper`) is the original one, unchanged: one step down after 26 frames in a row over 13 ms, one step up after 241 frames in a row under 5 ms, and any frame in between resets both counts. One instance lives for the whole page, so the step carries over between entries, as it always did, and Normal starts at 380 rows the first time. Normal has no entry measurement.
+
+High needs a different rise rule. The plan found that the fixed "under 5 ms" rule would stop climbing at 640 rows on a desktop that can afford full resolution, because the 640-row step already costs 5.0 ms. The prediction replaces it at High only.
+
+What this gives, measured 2026-12-09 on the owner's desktop in headless Chromium, dungeon sample, 1440 by 900:
+
+| Level | Normal CPU | CPU slowed 4x | Before High existed |
+|---|---|---|---|
+| Normal | 380 rows, then 460 after about 5 s | 380 rows | The same: 460 at normal speed, 380 slowed |
+| High | 828 rows (full height) after entry measurement | 380 rows after entry measurement | Not applicable |
 
 ### Entry measurement
 
-Each time first person is entered with adaptation on, the view measures afresh. The old code carried the last step over between entries. The new code does this:
+Each time first person is entered at High with adaptation on, the view measures afresh:
 
-1. It starts at the level's starting step (380 for Normal, 460 for High).
+1. It starts at 460 rows and holds the view dark (`fade` is set to 1 and does not fall while `entry` is set).
 2. It throws away the first 3 frame costs. The first frames after entering are slow while the browser warms up.
-3. It takes the median of the next 8 costs and jumps straight to the highest step whose predicted cost, `median * (step / current)^2`, is at most `0.75 * budget`. If no step fits, it jumps to the lowest step. The function is `entryRung`.
-4. The step controller takes over from there.
+3. It takes the median of the next 8 costs and jumps straight to the highest step whose predicted cost, `median * (step / current)^2`, is at most the 10 ms budget. If no step fits, it jumps to the lowest step. The function is `entryRung`.
+4. The view fades in from there, and the step controller takes over.
 
-That is 11 frames, about 0.18 s at 60 frames a second. The entry fade takes 0.24 s (`fade` starts at 0.6 and falls by 2.5 a second), so most of the measurement happens while the screen is still dark.
+That is 11 frames, about 0.2 s on a fast computer and about 0.6 s on a CPU slowed four times. Because the view is held dark until it finishes, the jump to the measured step is never seen. A first version let the normal 0.24 s fade run during measurement, and the jump landed just as the fade ended. Normal's entry fade is unchanged: it starts at 0.6 and falls by 2.5 a second.
 
 If a pin gives exact rows together with adaptation on, there is no entry measurement. The view starts at those rows and only the controller moves it.
 
@@ -101,7 +110,8 @@ These are on `window.Gridwalk.Raycaster`.
 |---|---|
 | `setDetail(level, opts)` | `level` is `"normal"` or `"high"` (anything else means High). `opts.rows` pins an exact row count and turns adaptation off unless `opts.adapt` is given. `opts.adapt` defaults to true when there is no pin. It applies at once when first person is active, or at the next `enter()`. The pin lasts for the page session across entries, until `setDetail` is called again. |
 | `setSmooth(on)` | Sets `image-rendering` on `#fp` to `auto` (smooth) or `pixelated` (crisp). |
-| `stepper` | `createStepper({ ladder, index, budget, window, coolDown, riseFactor })` returns `{ push(costMs, nowMs), index, reset(i), setLadder(l, i) }`. `push` returns the new index when it moves, otherwise -1. |
+| `legacyStepper` | `createLegacyStepper({ ladder, index })` returns `{ push(costMs), index }`: Normal's original rule. `push` returns the new index when it moves, otherwise -1. |
+| `stepper` | `createStepper({ ladder, index, budget, dropAt, window, coolDown, riseFactor })` returns `{ push(costMs, nowMs), index, reset(i), setLadder(l, i) }`. `push` returns the new index when it moves, otherwise -1. |
 | `entryRung(ladder, index, cost)` | The pure entry-measurement choice. |
 | `ladderFor(level, viewHeight)` | The ladder for a level and a view height. |
 | `renderOnce()` | Draws one frame and returns its cost. It never feeds the controller. |

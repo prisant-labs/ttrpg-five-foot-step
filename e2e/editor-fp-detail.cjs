@@ -39,8 +39,13 @@ const FILE = 'file://' + path.resolve('dist-legacy/gridwalk.html');
     // a rise needs the next step's predicted cost to fit in 0.75 x budget: 300 -> 380 rows is 1.604 x the pixels, so 4.6 ms fits (7.38) and 4.8 ms does not (7.70)
     s = R.stepper({ ladder: N, index: 1 }); g = feed(s, 4.8, 30, 0); out.noRise = { last: g[29], index: s.index };
     s = R.stepper({ ladder: N, index: 1 }); g = feed(s, 4.6, 30, 0); out.rise = { last: g[29], index: s.index };
-    // a median at budget or under never drops
-    s = R.stepper({ ladder: N, index: 2 }); g = feed(s, 9.9, 90, 0); out.underBudget = { all: g.every((v) => v === -1), index: s.index };
+    // a median at 13 ms or under never drops: High never settles below the step the original rule keeps
+    s = R.stepper({ ladder: N, index: 2 }); g = feed(s, 12.9, 90, 0); out.underBudget = { all: g.every((v) => v === -1), index: s.index };
+    // Normal's original rule: 26 frames in a row over 13 ms drop one step, 241 in a row under 5 ms rise one, anything between resets
+    let L1 = R.legacyStepper({ ladder: N, index: 2 }); g = feed(L1, 14, 26, 0); out.legacyDrop = { before: g.slice(0, 25).every((v) => v === -1), at26: g[25] };
+    L1 = R.legacyStepper({ ladder: N, index: 2 }); g = feed(L1, 4, 241, 0); out.legacyRise = { before: g.slice(0, 240).every((v) => v === -1), at241: g[240] };
+    L1 = R.legacyStepper({ ladder: N, index: 2 }); g = feed(L1, 14, 25, 0).concat(feed(L1, 8, 1, 0), feed(L1, 14, 25, 0)); out.legacyReset = g.every((v) => v === -1);
+    L1 = R.legacyStepper({ ladder: N, index: 2 }); g = feed(L1, 8.5, 600, 0); out.legacyHolds = g.every((v) => v === -1) && L1.index === 2;
     // never below the first step or above the last
     s = R.stepper({ ladder: N, index: 0 }); g = feed(s, 50, 120, 0); out.floor = { all: g.every((v) => v === -1), index: s.index };
     s = R.stepper({ ladder: N, index: 3 }); g = feed(s, 0.5, 120, 0); out.ceiling = { all: g.every((v) => v === -1), index: s.index };
@@ -57,12 +62,16 @@ const FILE = 'file://' + path.resolve('dist-legacy/gridwalk.html');
   check('fast frames rise one step after the cool-down', steps.afterCoolDown.first === 2 && steps.afterCoolDown.moves.length === 1 && steps.afterCoolDown.index === 2, steps.afterCoolDown);
   check('no rise when the next step is predicted not to fit', steps.noRise.last === -1 && steps.noRise.index === 1, steps.noRise);
   check('a rise when the next step is predicted to fit', steps.rise.last === 2 && steps.rise.index === 2, steps.rise);
-  check('frames within budget never drop', steps.underBudget.all && steps.underBudget.index === 2, steps.underBudget);
+  check('frames at 13 ms or under never drop', steps.underBudget.all && steps.underBudget.index === 2, steps.underBudget);
+  check('normal rule: drops on the 26th slow frame', steps.legacyDrop.before && steps.legacyDrop.at26 === 1, steps.legacyDrop);
+  check('normal rule: rises on the 241st fast frame', steps.legacyRise.before && steps.legacyRise.at241 === 3, steps.legacyRise);
+  check('normal rule: a frame between 5 and 13 ms resets the count', steps.legacyReset, steps.legacyReset);
+  check('normal rule: 8.5 ms frames (380 rows on a 4x slower CPU) hold 380 rows', steps.legacyHolds, steps.legacyHolds);
   check('never below the first step', steps.floor.all && steps.floor.index === 0, steps.floor);
   check('never above the last step', steps.ceiling.all && steps.ceiling.index === 3, steps.ceiling);
   check('repeated drops stop at the first step', steps.toFloor === 0, steps.toFloor);
-  // 2.8 ms at 460 rows predicts 6.86 ms at 720 (fits 7.5) and 9.11 ms at 830 (does not); 12.5 ms predicts 5.32 ms at 300 and 8.53 ms at 380
-  check('entry measurement picks the expected step', steps.entry.fast === 6 && steps.entry.slow === 1 && steps.entry.none === 0 && steps.entry.tiny === 7, steps.entry);
+  // aiming for 10 ms: 2.8 ms at 460 rows predicts 9.11 ms at 830 (fits); 12.5 ms predicts 8.53 ms at 380 (fits) and 12.5 at 460 (does not)
+  check('entry measurement picks the expected step', steps.entry.fast === 7 && steps.entry.slow === 2 && steps.entry.none === 0 && steps.entry.tiny === 7, steps.entry);
   const L = steps.ladders;
   check('ladders', L.high830.join() === '220,300,380,460,540,640,720,830' && L.high400.join() === '220,300,380,400' && L.high5000[L.high5000.length - 1] === 1440 && L.high0.join() === '220' && L.normal.join() === '220,300,380,460', L);
 
