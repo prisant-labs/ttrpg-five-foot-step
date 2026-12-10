@@ -72,7 +72,7 @@ The table in `docs/ROADMAP.md` ("Adding content") lists exactly which tables to 
 - Say what you verified and what you did not. Nothing in this project has yet been tried by a person with a real mouse and GPU; do not claim otherwise.
 - Prefer porting behaviour from `legacy/` over inventing new behaviour in `src/`. The phase 1 file is the reference.
 - Keep `docs/ROADMAP.md` and `docs/SCHEMA.md` current when status or vocabulary changes.
-- **First person** (`docs/FIRST-PERSON.md`): every e2e script that screenshots first person pins detail first with `Gridwalk.Raycaster.setDetail('normal', { adapt: false, rows: 380 })`. Normal detail must stay pixel-identical: run `npm run fp-ab` before and after any first-person change. Detail and smooth scaling are browser preferences (`gridwalk.fpDetail`, `gridwalk.fpSmooth`), never map data.
+- **First person** (`docs/FIRST-PERSON.md`): every e2e script that screenshots first person pins detail first with `Gridwalk.Raycaster.setDetail('normal', { adapt: false, rows: 380 })` and waits for `Gridwalk.Raycaster.debug().fade === 0` before the screenshot. Normal detail must stay pixel-identical: run `npm run fp-ab` before and after any first-person change. Detail and smooth scaling are browser preferences (`gridwalk.fpDetail`, `gridwalk.fpSmooth`), never map data. Drawing functions for textures and sprites use the 64-unit design grid `T`, never the buffer size `TS`, so they draw correctly at both sizes.
 
 ## Repo conventions
 

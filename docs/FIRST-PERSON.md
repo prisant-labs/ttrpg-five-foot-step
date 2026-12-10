@@ -27,7 +27,26 @@ FULL is the view's height in CSS pixels, rounded and capped at 1440. High keeps 
 
 `setResolution()` rebuilds the High ladder every time it runs, and it runs on every window resize. If the ladder changes, the view keeps the highest step at or below its current row count.
 
-Textures (64 px) and light samples per square (`LR`, 2) are the same at both levels in stage 1. Stage 2 will change them at High only (see the checklist below).
+## Textures and lighting per level
+
+Textures and lighting belong to the detail level. The step controller never changes them, because rebuilding them costs more than it would save.
+
+| Level | Texture size (`TS`) | Light samples per square in each direction (`LR`) |
+|---|---|---|
+| Normal | 64 px | 2 |
+| High | 128 px | 4 |
+
+The textures are drawn by code. In `05-raycaster.js`, `T` (64) is the design grid that every drawing function uses, and it never changes. `texFrom()` makes a canvas of `TS` pixels and scales its drawing context by `TS / T` before it draws, so a 128 px texture is the same picture with cleaner edges and finer noise. It has no new detail. Floor decals (flat objects stamped onto a cell's floor) are drawn the same way, with one map cell mapped to `TS` pixels.
+
+Each prepared level (`lv`) stores its own `ts` and `lr`. Everything that reads a texture or the light grid takes them from `lv`, so the buffers and the indices cannot disagree. Texture sets are cached per setting and size, and sprites per type and size. `spriteCanvas()`, which feeds the catalog contact sheet, always returns the 64 px sprite.
+
+Entering first person at High takes longer than at Normal, because the 128 px textures are made on entry. Each High frame costs about the same as a Normal frame at the same row count: texture size does not change the work per pixel, and four light samples add at most about 0.5 ms with torch flicker on. The measured frame costs and entry times are in the Progress section of [the quality plan](research/2026-12-08-first-person-quality-plan.md), not on this page.
+
+Changing the detail level while first person is open rebuilds the level being walked (`loadLevel`), and the player stays where they are. Changing only the row count does not rebuild anything.
+
+If the 128 px textures cannot be made (for example, the browser refuses a canvas), the renderer writes one console warning and uses 64 px textures for the rest of the page session. High keeps its four light samples in that case. `debug().texSize` then reports 64.
+
+Light at four samples per square is sampled at slightly different points from light at two, so the values differ a little. At the centre of a torch's own square, `e2e/editor-fp-detail.cjs` expects High to be within 10% of Normal.
 
 ## The step controller
 
@@ -87,7 +106,7 @@ These are on `window.Gridwalk.Raycaster`.
 | `ladderFor(level, viewHeight)` | The ladder for a level and a view height. |
 | `renderOnce()` | Draws one frame and returns its cost. It never feeds the controller. |
 | `poke({ x, y, a, pitch })` | Sets the player position, angle and pitch. |
-| `debug()` | Returns `W`, `H`, `fps`, `x`, `y`, `a`, `level`, `sprites`, `locked`, `ghost`, `passDoors`, and the detail fields `detail`, `adapt`, `smooth`, `ladder`, `rows` (the pin, or 0), `fade` (the entry fade still to run, 0 when the view is fully bright) and `measuring` (true until entry measurement has picked a step). |
+| `debug()` | Returns `W`, `H`, `fps`, `x`, `y`, `a`, `level`, `sprites`, `locked`, `ghost`, `passDoors`, and the detail fields `detail`, `adapt`, `smooth`, `ladder`, `rows` (the pin, or 0), `fade` (the entry fade still to run, 0 when the view is fully bright), `measuring` (true until entry measurement has picked a step), `texSize` (64 or 128) and `lightRes` (2 or 4). While first person is open, the last two describe the level being drawn; otherwise they describe what the next entry will use. |
 
 Every e2e script that takes a first-person screenshot must pin detail before it enters first person:
 
@@ -107,10 +126,10 @@ What it does not prove: other positions or pitches, walking, door animation, tor
 
 ## Checklist for a new detail feature
 
-Stage 2 of the plan adds 128 px textures and four light samples per square at High. Use this list for that work and any later feature.
+Stage 2 of the plan added 128 px textures and four light samples per square at High by following this list. Use it for any later feature.
 
 1. Run `npm run fp-ab` on the untouched branch first. It must print `60 identical, 0 different`.
-2. Make the feature apply only when the detail level is High. Do not change a code path Normal uses. Normal keeps 64 px textures, `LR` of 2 and its four steps.
+2. Make the feature apply only when the detail level is High. Do not change what a code path draws at Normal. Normal keeps 64 px textures, `LR` of 2 and its four steps.
 3. If the feature changes what is drawn per frame, check whether the step controller's cost prediction still holds. The prediction assumes cost follows pixel count.
 4. If a feature costs time only on entry (as 128 px textures do), measure that cost on a slow CPU and decide whether it belongs inside the 0.24 s entry fade.
 5. Read the level through the same names the hook needs: keep `fade`, `RES`, `resIdx`, `setResolution`, `renderOnce`, `poke`, `debug` and the `return { enter, exit,` anchor, or update the hook in `scripts/fp-ab.cjs`.

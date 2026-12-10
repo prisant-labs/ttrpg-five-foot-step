@@ -45,7 +45,7 @@ const path = require('path');
     await page.keyboard.press('Tab'); await page.waitForTimeout(900);
     await G(() => { const d = Gridwalk.Raycaster.debug(); let best = null; for (let a = 0; a < 6.28; a += 0.4) { let n = 0; while (n < 12 && Gridwalk.Raycaster.canStand(d.x + Math.cos(a) * n * 0.5, d.y + Math.sin(a) * n * 0.5)) n++; if (!best || n > best.n) best = { a, n }; } Gridwalk.Raycaster.poke({ a: best.a }); });
     await page.waitForTimeout(700);
-    await page.screenshot({ path: 'e2e/out/y-fp-' + id + '.png' });
+    await page.waitForFunction(() => Gridwalk.Raycaster.debug().fade === 0, null, { timeout: 15000 }); await page.screenshot({ path: 'e2e/out/y-fp-' + id + '.png' });
     log('fp-' + id, await G(() => { const d = Gridwalk.Raycaster.debug(); return [Math.round(d.fps), d.sprites]; }));
     await page.keyboard.press('Escape'); await page.waitForTimeout(250);
   }

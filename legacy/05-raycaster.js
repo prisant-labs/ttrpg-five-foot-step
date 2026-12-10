@@ -9,7 +9,11 @@
    Everything is drawn into one pixel buffer; textures are generated in code.
    ====================================================================== */
 const Raycaster = (() => {
-  const T = 64, WALL_H = 1.5, EYE = 0.92, FOV = 72 * Math.PI / 180, RADIUS = 0.22, LR = 2, RES = [220, 300, 380, 460];
+  // T is the 64-unit design grid every drawing below uses. The pixel size of the texture buffers (TS) and the light samples per square (LR) depend on
+  // the detail level; each prepared level stores both (lv.ts, lv.lr), and everything that samples a texture or the light grid reads them from there.
+  const T = 64, WALL_H = 1.5, EYE = 0.92, FOV = 72 * Math.PI / 180, RADIUS = 0.22, RES = [220, 300, 380, 460];
+  const TEX_SIZE = { normal: 64, high: 128 }, LIGHT_RES = { normal: 2, high: 4 };
+  let hiTexFailed = false; // set once if 128 px textures could not be made; High then uses 64 px textures for the rest of the page session
   // edge codes: what a ray or the player meets on a cell edge
   const E_WALL = 1, E_WINDOW = 2, E_WOOD = 3, E_IRON = 4, E_DOUBLE = 5, E_PORT = 6, E_SECRET = 7, E_OPEN = 8, E_LOCKED = 10;
   const OPAQUE = [0, 1, 0, 1, 1, 1, 0, 1, 0, 0, 1], BLOCKS = [0, 1, 1, 1, 1, 1, 1, 1, 0, 0, 1], IS_DOOR = [0, 0, 0, 1, 1, 1, 0, 0, 0, 0, 0];
@@ -77,16 +81,20 @@ const Raycaster = (() => {
   }
 
   /* ---------------- procedural textures ---------------- */
-  function texFrom(draw, amt, seed, glow) {
-    const c0 = document.createElement("canvas"); c0.width = c0.height = T;
+  /** One texture, size x size pixels (default T). The drawing is made on the 64-unit grid and the context is scaled to the real size,
+      so a 128 px texture is the same picture with cleaner edges and finer noise. */
+  function texFrom(draw, amt, seed, glow, size) {
+    const S = size || T, k = S / T;
+    const c0 = document.createElement("canvas"); c0.width = c0.height = S;
     const c = c0.getContext("2d", { willReadFrequently: true });
+    if (k !== 1) c.scale(k, k);
     draw(c);
-    const d = c.getImageData(0, 0, T, T), p = d.data, r = prng(seed || 5);
+    const d = c.getImageData(0, 0, S, S), p = d.data, r = prng(seed || 5);
     if (amt) for (let i = 0; i < p.length; i += 4) { if (!p[i + 3]) continue; const n = (r() - 0.5) * amt; p[i] += n; p[i + 1] += n; p[i + 2] += n; }
     if (glow) { // glowing texels: painted on their own layer, stored with alpha 200
-      const g0 = document.createElement("canvas"); g0.width = g0.height = T;
-      const gc = g0.getContext("2d", { willReadFrequently: true }); glow(gc);
-      const q = gc.getImageData(0, 0, T, T).data;
+      const g0 = document.createElement("canvas"); g0.width = g0.height = S;
+      const gc = g0.getContext("2d", { willReadFrequently: true }); if (k !== 1) gc.scale(k, k); glow(gc);
+      const q = gc.getImageData(0, 0, S, S).data;
       for (let i = 0; i < p.length; i += 4) if (q[i + 3] >= 128 && p[i + 3] >= 128) { p[i] = q[i]; p[i + 1] = q[i + 1]; p[i + 2] = q[i + 2]; p[i + 3] = 200; }
     }
     const out = new Uint32Array(d.data.buffer.slice(0));
@@ -236,13 +244,15 @@ const Raycaster = (() => {
     const [kind, o] = GEN_OF[spec] || ["noise", {}], r = prng(seed);
     return (c) => GEN[kind](c, colors[0], colors[1], r, o);
   }
-  /** All textures for one setting: index 0 wall, 1 ceiling, 2.. doors and windows, then one floor per terrain. */
-  function textureSet(setting) {
-    let s = texSets.get(setting.settingId);
+  /** All textures for one setting at one pixel size: index 0 wall, 1 ceiling, 2.. doors and windows, then one floor per terrain.
+      Every call builds fresh drawing closures, because several textures share one seeded stream (wall, window, secret door). */
+  function textureSet(setting, size) {
+    const key = setting.settingId + "@" + size;
+    let s = texSets.get(key);
     if (s) return s;
     const t3 = setting.textures3d, wallDraw = genTex(t3.wall.gen, t3.wall.colors, 11), doorC = setting.wallPalette.door, doorD = mixc(doorC, "#000000", 0.45);
     const woodDoor = (c) => { GEN.planks(c, mixc(doorC, "#ffffff", 0.12), doorD, prng(3), { n: 4 }); c.fillStyle = "#2b2d33"; c.fillRect(0, 8, T, 4); c.fillRect(0, 50, T, 4); c.fillRect(0, 0, 2, T); c.fillRect(T - 2, 0, 2, T); c.fillStyle = "#c9a23a"; c.fillRect(50, 30, 5, 6); };
-    const list = [], add = (draw, amt, seed, glow) => list.push(texFrom(draw, amt, seed, glow)) - 1;
+    const list = [], add = (draw, amt, seed, glow) => list.push(texFrom(draw, amt, seed, glow, size)) - 1;
     s = { list, edge: [], floor: {}, sky: t3.ceiling.gen === "sky" ? t3.ceiling.colors : null };
     const wallGlow = glowOf(t3.wall.gen, 11);
     s.edge[E_WALL] = add(wallDraw, 14, 1, wallGlow);
@@ -259,7 +269,7 @@ const Raycaster = (() => {
       const a = t.color, b = kind === "water" ? mixc(a, "#ffffff", 0.55) : mixc(a, "#000000", 0.4);
       s.floor[t.terrainId] = add((c) => GEN[kind](c, a, b, r, o), 12, 20 + list.length);
     }
-    texSets.set(setting.settingId, s);
+    texSets.set(key, s);
     return s;
   }
 
@@ -381,10 +391,11 @@ const Raycaster = (() => {
   };
   const FULLBRIGHT = { torch: 1, brazier: 1, campfire: 1, lantern: 1, portal: 1, forge: 1, note_pin: 1, monster_spawn: 1, treasure: 1, fire: 1, candles: 1, street_lamp: 1, bonfire: 1, crystal: 1, mushrooms: 1, fireplace: 1, shrine: 1, npc: 1, boss: 1, objective: 1 };
   const FLOAT = { note_pin: 0.5, monster_spawn: 0.45, treasure: 0.45, npc: 0.45, boss: 0.45, objective: 0.45 };
-  const spriteTex = new Map();
-  function spriteFor(typeId) {
-    let t = spriteTex.get(typeId);
-    if (!t) { t = texFrom(SPRITES[typeId] || SPRITES.unknown, 8, typeId.length * 13); spriteTex.set(typeId, t); }
+  const spriteTex = new Map(); // keyed by type and pixel size
+  function spriteFor(typeId, size) {
+    const S = size || T, key = typeId + "@" + S;
+    let t = spriteTex.get(key);
+    if (!t) { t = texFrom(SPRITES[typeId] || SPRITES.unknown, 8, typeId.length * 13, null, S); spriteTex.set(key, t); }
     return t;
   }
 
@@ -398,9 +409,23 @@ const Raycaster = (() => {
     if (e.state === "locked") return E_LOCKED;
     return e.variant === "iron" ? E_IRON : e.variant === "double" ? E_DOUBLE : E_WOOD;
   }
+  /** The texture size and light resolution the current detail level asks for. */
+  const texSizeNow = () => (hiTexFailed ? T : TEX_SIZE[detail]);
+  const lightResNow = () => LIGHT_RES[detail];
+  /** Build a level for drawing at the current detail level. If the 128 px textures cannot be made, warn once and use 64 px ones from then on. */
   function prepare(L) {
-    const setting = getSetting(map.settingId), w = L.width, h = L.height, ts = textureSet(setting);
-    const v = { L, w, h, set: ts, tex: ts.list.slice(), floor: new Int16Array(w * h).fill(-1), solid: new Uint8Array(w * h), eN: new Uint8Array(w * (h + 1)), eW: new Uint8Array((w + 1) * h),
+    const TS = texSizeNow(), LR = lightResNow();
+    if (TS === T) return prepareAt(L, T, LR);
+    try { return prepareAt(L, TS, LR); } catch (e) {
+      hiTexFailed = true;
+      if (window.console) console.warn("First person: 128 px textures could not be made, using 64 px textures instead.", e);
+      return prepareAt(L, T, LR);
+    }
+  }
+  /** Build a level with textures of TS pixels and LR light samples per square in each direction. */
+  function prepareAt(L, TS, LR) {
+    const setting = getSetting(map.settingId), w = L.width, h = L.height, ts = textureSet(setting, TS);
+    const v = { L, w, h, ts: TS, lr: LR, set: ts, tex: ts.list.slice(), floor: new Int16Array(w * h).fill(-1), solid: new Uint8Array(w * h), eN: new Uint8Array(w * (h + 1)), eW: new Uint8Array((w + 1) * h),
       light: new Float32Array(w * LR * h * LR), base: new Float32Array(w * LR * h * LR), flick: [], isStatic: false, sprites: [], conn: new Map(), hazard: new Map(),
       sky: (L.lighting.openSky != null ? L.lighting.openSky : !!ts.sky) ? (ts.sky || setting.textures3d.sky || ["#86aed4", "#d3e2ee"]) : null,
       amb: L.lighting.ambient != null ? L.lighting.ambient : setting.lighting.ambient, tint: setting.lighting.tint || [1, 1, 1],
@@ -415,7 +440,7 @@ const Raycaster = (() => {
       if (!isFloor(x - 1, y) && !v.eW[y * (w + 1) + x]) v.eW[y * (w + 1) + x] = E_WALL;
       if (!isFloor(x + 1, y) && !v.eW[y * (w + 1) + x + 1]) v.eW[y * (w + 1) + x + 1] = E_WALL;
     }
-    const dc = document.createElement("canvas"); dc.width = dc.height = T; const dctx = dc.getContext("2d", { willReadFrequently: true });
+    const dc = document.createElement("canvas"); dc.width = dc.height = TS; const dctx = dc.getContext("2d", { willReadFrequently: true });
     for (const o of L.objects) {
       const en = CATALOG_BY_ID[o.typeId], [ew, eh] = effSize(o), kind = en ? en.sprite3d.kind : "billboard";
       for (let y = o.y; y < o.y + eh; y++) for (let x = o.x; x < o.x + ew; x++) {
@@ -425,15 +450,15 @@ const Raycaster = (() => {
         if (en && en.connector) v.conn.set(i, o);
         if (en && en.category === "hazard") v.hazard.set(i, o);
         if (kind === "floor") { // stamp the 2D icon onto this cell's floor texture
-          const base = new ImageData(new Uint8ClampedArray(v.tex[v.floor[i]].buffer.slice(0)), T, T);
-          dctx.setTransform(1, 0, 0, 1, 0, 0); dctx.putImageData(base, 0, 0); dctx.setTransform(T, 0, 0, T, -x * T, -y * T);
+          const base = new ImageData(new Uint8ClampedArray(v.tex[v.floor[i]].buffer.slice(0)), TS, TS);
+          dctx.setTransform(1, 0, 0, 1, 0, 0); dctx.putImageData(base, 0, 0); dctx.setTransform(TS, 0, 0, TS, -x * TS, -y * TS); // one map cell fills the TS x TS texture
           Render2D.stamp(dctx, o);
-          v.tex.push(new Uint32Array(dctx.getImageData(0, 0, T, T).data.buffer.slice(0))); v.floor[i] = v.tex.length - 1;
+          v.tex.push(new Uint32Array(dctx.getImageData(0, 0, TS, TS).data.buffer.slice(0))); v.floor[i] = v.tex.length - 1;
         }
       }
       if (kind === "billboard") {
         const hgt = ((en && en.sprite3d.height) || 0.5) * WALL_H, wd = Math.max(0.45, Math.min(2.4, (ew + eh) / 2 * 0.92));
-        v.sprites.push({ x: o.x + ew / 2, y: o.y + eh / 2, tex: spriteFor(SPRITES[o.typeId] ? o.typeId : "unknown"), w: Math.min(wd, hgt * 1.6 + 0.4), h: FLOAT[o.typeId] ? 0.4 : hgt, lift: FLOAT[o.typeId] || 0, bright: !!FULLBRIGHT[o.typeId], d: 0 });
+        v.sprites.push({ x: o.x + ew / 2, y: o.y + eh / 2, tex: spriteFor(SPRITES[o.typeId] ? o.typeId : "unknown", TS), w: Math.min(wd, hgt * 1.6 + 0.4), h: FLOAT[o.typeId] ? 0.4 : hgt, lift: FLOAT[o.typeId] || 0, bright: !!FULLBRIGHT[o.typeId], d: 0 });
       }
       const li = en && en.light;
       if (li) { // bake this light into the sub-cell light map, blocked by walls
@@ -493,7 +518,7 @@ const Raycaster = (() => {
   /** What a ray meets on an animating door at fraction s along the edge: the door's edge code if the panel is there, 0 if the ray passes. Sets aU (texture column) and aV (texture rows to shift down). */
   function animHit(a, s) {
     const o = a.o; aU = s; aV = 0;
-    if (a.code === E_PORT) { aV = o * T; return o >= 1 ? 0 : a.code; } // the panel rises: its texture and its lower edge move up together
+    if (a.code === E_PORT) { aV = o * lv.ts; return o >= 1 ? 0 : a.code; } // the panel rises: its texture and its lower edge move up together
     if (a.code === E_DOUBLE) { const half = 0.5 * o; if (s + half < 0.5) { aU = s + half; return a.code; } if (s - half >= 0.5) { aU = s - half; return a.code; } return 0; } // two halves part from the middle
     if (s < o) return 0; // one panel slides toward the far end; the texture moves with it
     aU = s - o; return a.code;
@@ -571,7 +596,7 @@ const Raycaster = (() => {
     focal = (W / 2) / Math.tan(FOV / 2);
   }
   function render() {
-    const { w, h, floor, tex, light, eN, eW } = lv, lw = w * LR;
+    const { w, h, floor, tex, light, eN, eW } = lv, TS = lv.ts, LR = lv.lr, lw = w * LR;
     applyLight(lv); const nAnim = prepareAnims();
     const dirX = Math.cos(P.a), dirY = Math.sin(P.a), rgtX = -dirY, rgtY = dirX;
     const horizon = Math.round(H / 2 + P.pitch), amb = lv.amb * 0.85, dens = lv.dens * 0.75;
@@ -592,7 +617,7 @@ const Raycaster = (() => {
         let ti = -1;
         if (fx >= 0 && fy >= 0 && cx < w && cy < h) ti = floor[cy * w + cx];
         if (ti < 0) { pix[row + x] = 0xff000000 | (ab << 16) | (ag << 8) | ar; continue; }
-        const t = isFloor ? tex[ti] : ceil, c = t[(((fy - cy) * T) | 0) * T + (((fx - cx) * T) | 0)];
+        const t = isFloor ? tex[ti] : ceil, c = t[(((fy - cy) * TS) | 0) * TS + (((fx - cx) * TS) | 0)];
         let m = amb + torch + light[((fy * LR) | 0) * lw + ((fx * LR) | 0)]; if (m > 1.15) m = 1.15;
         m = m * inv * 256; let mr = (m * tr) | 0, mg = (m * tg) | 0, mb = (m * tb) | 0;
         if (t.glow && c >>> 24 === 200) mr = mg = mb = (inv * 256) | 0;
@@ -617,16 +642,16 @@ const Raycaster = (() => {
         if (cx < 0 || cy < 0 || cx >= w || cy >= h) break;
       }
       for (let k = n - 1; k >= 0; k--) {
-        const t = Math.max(0.02, hitT[k]), tx = tex[lv.set.edge[hitC[k]]], u = (hitU[k] * T) | 0;
+        const t = Math.max(0.02, hitT[k]), tx = tex[lv.set.edge[hitC[k]]], u = (hitU[k] * TS) | 0;
         const top = horizon - (WALL_H - EYE) * focal / t, bot = horizon + EYE * focal / t, y0 = Math.max(0, Math.ceil(top)), y1 = Math.min(H - 1, Math.floor(bot));
         const lx = P.x + rdx * (t - 0.04), ly = P.y + rdy * (t - 0.04);
         let m = amb + 0.75 / (1 + t * t * 0.22) + (lx >= 0 && ly >= 0 && lx < w && ly < h ? light[((ly * LR) | 0) * lw + ((lx * LR) | 0)] : 0);
         if (m > 1.15) m = 1.15; if (hitS[k]) m *= 0.84;
         const fogK = 1 - Math.exp(-dens * t), ar = fr * fogK, ag = fg * fogK, ab = fb * fogK; m = m * (1 - fogK) * 256; const mr = (m * tr) | 0, mg = (m * tg) | 0, mb = (m * tb) | 0, me = ((1 - fogK) * 256) | 0;
-        const stepV = T / (bot - top), vOff = hitV[k]; let v = (y0 - top) * stepV;
+        const stepV = TS / (bot - top), vOff = hitV[k]; let v = (y0 - top) * stepV;
         for (let y = y0, idx = y0 * W + x; y <= y1; y++, idx += W, v += stepV) {
-          let vi = (v + vOff) | 0; if (vi >= T) { if (vOff > 0) break; vi = T - 1; } // a rising portcullis has nothing below its lifted edge
-          const c = tx[vi * T + u];
+          let vi = (v + vOff) | 0; if (vi >= TS) { if (vOff > 0) break; vi = TS - 1; } // a rising portcullis has nothing below its lifted edge
+          const c = tx[vi * TS + u];
           if (c >>> 24 < 128) continue;
           const gl = tx.glow && c >>> 24 === 200;
           let r = (((c & 255) * (gl ? me : mr)) >> 8) + ar, g = ((((c >> 8) & 255) * (gl ? me : mg)) >> 8) + ag, b = ((((c >> 16) & 255) * (gl ? me : mb)) >> 8) + ab;
@@ -647,10 +672,10 @@ const Raycaster = (() => {
       let m = s.bright ? 1 : amb + 0.75 / (1 + s.d * s.d * 0.22) + (light[((s.y * LR) | 0) * lw + ((s.x * LR) | 0)] || 0); if (m > 1.15) m = 1.15;
       const fogK = 1 - Math.exp(-dens * s.d), ar = fr * fogK, ag = fg * fogK, ab = fb * fogK; m = m * (1 - fogK) * 256; const mr = (m * tr) | 0, mg = (m * tg) | 0, mb = (m * tb) | 0;
       for (let x = x0; x <= x1; x++) {
-        const u = Math.min(T - 1, ((x - (scr - sw / 2)) / sw * T) | 0);
+        const u = Math.min(TS - 1, ((x - (scr - sw / 2)) / sw * TS) | 0);
         for (let y = y0, idx = y0 * W + x; y <= y1; y++, idx += W) {
           if (depth[idx] < s.d) continue;
-          const c = s.tex[Math.min(T - 1, ((y - top) / sh * T) | 0) * T + u];
+          const c = s.tex[Math.min(TS - 1, ((y - top) / sh * TS) | 0) * TS + u];
           if (c >>> 24 < 128) continue;
           let r = (((c & 255) * mr) >> 8) + ar, g = ((((c >> 8) & 255) * mg) >> 8) + ag, b = ((((c >> 16) & 255) * mb) >> 8) + ab;
           if (r > 255) r = 255; if (g > 255) g = 255; if (b > 255) b = 255;
@@ -848,8 +873,8 @@ const Raycaster = (() => {
     Editor.leaveFirstPerson({ levelIndex, x: P.x, y: P.y });
   }
 
-  /** A sprite as a canvas, for the catalog and for tests. */
-  function spriteCanvas(typeId) { const cv = document.createElement("canvas"); cv.width = cv.height = T; cv.getContext("2d").putImageData(new ImageData(new Uint8ClampedArray(spriteFor(SPRITES[typeId] ? typeId : "unknown").buffer.slice(0)), T, T), 0, 0); return cv; }
+  /** A sprite as a canvas, for the catalog and for tests. Always the 64 px version, whatever the detail level. */
+  function spriteCanvas(typeId) { const cv = document.createElement("canvas"); cv.width = cv.height = T; cv.getContext("2d").putImageData(new ImageData(new Uint8ClampedArray(spriteFor(SPRITES[typeId] ? typeId : "unknown", T).buffer.slice(0)), T, T), 0, 0); return cv; }
   /** Reduce motion on: flicker holds at its mean and doors snap. The UI calls this at start-up and when the setting changes. */
   function setReduceMotion(on) { reduceMotion = !!on; if (reduceMotion) anims.length = 0; if (lv) { lv.isStatic = false; applyLight(lv); } }
   /** First-person detail: "normal" (today's four steps) or "high". opts.adapt (default true) lets the step follow the frame cost; opts.rows pins an
@@ -860,16 +885,21 @@ const Raycaster = (() => {
     detail = level === "normal" ? "normal" : "high";
     pinRows = o.rows > 0 ? Math.round(o.rows) : 0;
     adapt = o.adapt != null ? !!o.adapt : !pinRows;
-    if (active) { startSteps(); setResolution(); }
+    if (active) {
+      // Textures and light resolution belong to the detail level, so a level change rebuilds the level being walked. The player stays where they are.
+      if (lv && (lv.ts !== texSizeNow() || lv.lr !== lightResNow())) loadLevel(levelIndex);
+      startSteps(); setResolution();
+    }
   }
   /** Smooth scaling: blend the stretched pixels (image-rendering auto) instead of keeping them crisp (pixelated, the default). */
   function setSmooth(on) { smooth = !!on; applySmooth(); }
   function applySmooth() { if (cv) cv.style.imageRendering = smooth ? "auto" : "pixelated"; }
   /** Test hook: the light sample at a map position, as last computed (each drawn frame recomputes it, and turning reduced motion on or off recomputes it at once). */
-  function lightAt(x, y) { if (!lv || x < 0 || y < 0 || x >= lv.w || y >= lv.h) return 0; return lv.light[((y * LR) | 0) * lv.w * LR + ((x * LR) | 0)]; }
+  function lightAt(x, y) { if (!lv || x < 0 || y < 0 || x >= lv.w || y >= lv.h) return 0; const LR = lv.lr; return lv.light[((y * LR) | 0) * lv.w * LR + ((x * LR) | 0)]; }
   /** Test hook: the door animations still running, with progress from 0 to 1. */
   function doorAnims() { const now = performance.now(); return anims.filter((a) => animP(a, now) < 1).map((a) => ({ key: a.key, opening: a.opening, progress: +animP(a, now).toFixed(3) })); }
   return { enter, exit, setReduceMotion, setDetail, setSmooth, lightAt, doorAnims, spriteCanvas, hasSprite: (typeId) => !!SPRITES[typeId], isActive: () => active,
     stepper: createStepper, entryRung, ladderFor, // pure step logic, for tests
-    debug: () => ({ W, H, fps, x: P.x, y: P.y, a: P.a, level: levelIndex, sprites: lv ? lv.sprites.length : 0, locked, ghost, passDoors, detail, adapt, smooth, ladder: ladder.slice(), rows: pinRows, fade, measuring: !!entry }), poke: (o) => Object.assign(P, o), canStand: (x, y) => canStand(x, y), renderOnce: () => { const t = performance.now(); tNow = t; render(); return performance.now() - t; }, use: () => useConnector(), interact: () => interact(), doorAhead: () => { const d = doorAhead(); return d ? Object.assign({ dist: d.dist }, d.e) : null; }, hud: () => ({ prompt: hudPrompt.hidden ? "" : hudPrompt.textContent, alert: hudAlert.hidden ? "" : hudAlert.textContent }) };
+    debug: () => ({ W, H, fps, x: P.x, y: P.y, a: P.a, level: levelIndex, sprites: lv ? lv.sprites.length : 0, locked, ghost, passDoors, detail, adapt, smooth, ladder: ladder.slice(), rows: pinRows, fade, measuring: !!entry,
+      texSize: active && lv ? lv.ts : texSizeNow(), lightRes: active && lv ? lv.lr : lightResNow() }), poke: (o) => Object.assign(P, o), canStand: (x, y) => canStand(x, y), renderOnce: () => { const t = performance.now(); tNow = t; render(); return performance.now() - t; }, use: () => useConnector(), interact: () => interact(), doorAhead: () => { const d = doorAhead(); return d ? Object.assign({ dist: d.dist }, d.e) : null; }, hud: () => ({ prompt: hudPrompt.hidden ? "" : hudPrompt.textContent, alert: hudAlert.hidden ? "" : hudAlert.textContent }) };
 })();
