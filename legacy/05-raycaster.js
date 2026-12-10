@@ -35,11 +35,15 @@ const Raycaster = (() => {
 
   /* ---------------- detail level and resolution steps ----------------
      The view is drawn at a number of rows from a ladder of steps and stretched to fit the screen. Normal uses RES, the four
-     steps first person has always had, and draws exactly what it always drew at each of them. High adds bigger steps up to
-     the view's height in CSS pixels. With adaptation on, entering first person times a few frames and jumps to the step that
-     fits the frame budget; after that the stepper moves one step at a time. Textures and lighting never change with the step. */
+     steps first person has always had, draws exactly what it always drew at each of them, and moves between them with the
+     original rule (legacyStepper), so a given computer settles on the same step as before High existed. High adds bigger steps
+     up to the view's height in CSS pixels. With adaptation on, entering first person at High times a few frames while the view
+     is dark and jumps to the best step predicted to fit the budget; after that the stepper moves one step at a time. */
   const RES_HIGH = [220, 300, 380, 460, 540, 640, 720], FULL_MAX = 1440, START_ROWS = { normal: 380, high: 460 };
-  const BUDGET = 10, RISE = 0.75; // ms per drawn frame (leaves room to copy the picture to the screen within 16.7 ms), and the share of it a step up must be predicted to fit in
+  // BUDGET: ms per drawn frame that entry measurement aims for (leaves room to copy the picture to the screen within 16.7 ms).
+  // DROP: a step down only when the typical frame is over 13 ms, the threshold first person has always used, so High never settles below
+  // the step the original rule would keep. RISE: a step up must be predicted to fit in this share of the budget, well clear of DROP.
+  const BUDGET = 10, DROP = 13, RISE = 0.75;
   let detail = "high", adapt = true, pinRows = 0, smooth = false, ladder = RES, stepper = null, entry = null, loweredSaid = false;
   const median = (a) => { const s = a.slice().sort((x, y) => x - y), n = s.length; return n % 2 ? s[(n - 1) / 2] : (s[n / 2 - 1] + s[n / 2]) / 2; };
   /** The ladder for a detail level. High: RES_HIGH below the view's height, then the height itself (rounded, at most FULL_MAX, at least the first step). */
@@ -50,18 +54,18 @@ const Raycaster = (() => {
   }
   /** The index of the highest step at or below rows, or 0. */
   const stepAtOrBelow = (lad, rows) => { let i = 0; while (i + 1 < lad.length && lad[i + 1] <= rows) i++; return i; };
-  /** Entry measurement: the highest step whose predicted cost fits in riseFactor * budget, or the lowest step if none does.
+  /** Entry measurement: the highest step whose predicted cost fits in the budget, or the lowest step if none does.
       Cost follows pixel count, so a step's cost is predicted as cost * (its rows / the current rows) squared. */
-  function entryRung(lad, index, cost, budget = BUDGET, riseFactor = RISE) {
+  function entryRung(lad, index, cost, budget = BUDGET) {
     let best = 0;
-    for (let i = 0; i < lad.length; i++) if (cost * (lad[i] / lad[index]) ** 2 <= riseFactor * budget) best = i;
+    for (let i = 0; i < lad.length; i++) if (cost * (lad[i] / lad[index]) ** 2 <= budget) best = i;
     return best;
   }
   /** The step controller, a pure function of the frame costs it is fed (no DOM, no clock of its own), so tests can drive it with made-up costs.
       push(costMs, nowMs) returns the new step index when it moves one step, or -1. It acts only on a full window of costs and clears the window after
-      any move. Down: the median cost is over budget. Up: the next step's predicted cost fits in riseFactor * budget, and coolDown ms have passed since the
+      any move. Down: the median cost is over dropAt. Up: the next step's predicted cost fits in riseFactor * budget, and coolDown ms have passed since the
       last drop, so it does not flip back and forth. */
-  function createStepper({ ladder: lad, index = 0, budget = BUDGET, window: size = 30, coolDown = 5000, riseFactor = RISE }) {
+  function createStepper({ ladder: lad, index = 0, budget = BUDGET, dropAt = DROP, window: size = 30, coolDown = 5000, riseFactor = RISE }) {
     const costs = []; let lastDrop = -Infinity;
     const fit = (i) => Math.max(0, Math.min(lad.length - 1, i | 0));
     const st = {
@@ -70,7 +74,7 @@ const Raycaster = (() => {
         costs.push(cost); if (costs.length > size) costs.shift();
         if (costs.length < size) return -1;
         const m = median(costs), i = st.index;
-        if (m > budget) { if (i === 0) return -1; st.index = i - 1; lastDrop = now; costs.length = 0; return st.index; }
+        if (m > dropAt) { if (i === 0) return -1; st.index = i - 1; lastDrop = now; costs.length = 0; return st.index; }
         if (i < lad.length - 1 && now - lastDrop >= coolDown && m * (lad[i + 1] / lad[i]) ** 2 <= riseFactor * budget) { st.index = i + 1; costs.length = 0; return st.index; }
         return -1;
       },
@@ -79,6 +83,22 @@ const Raycaster = (() => {
     };
     return st;
   }
+  /** Normal's step rule, exactly as first person always had it: down one step after 26 frames in a row over 13 ms, up one step after
+      241 frames in a row under 5 ms. Pure, like createStepper. One instance lives for the page, so the step carries over between entries. */
+  function createLegacyStepper({ ladder: lad = RES, index = 2 } = {}) {
+    let slow = 0, fast = 0;
+    const st = {
+      index: Math.max(0, Math.min(lad.length - 1, index | 0)),
+      push(cost) {
+        if (cost > 13) { slow++; fast = 0; } else if (cost < 5) { fast++; slow = 0; } else { slow = 0; fast = 0; }
+        if (slow > 25 && st.index > 0) { st.index--; slow = 0; return st.index; }
+        if (fast > 240 && st.index < lad.length - 1) { st.index++; fast = 0; return st.index; }
+        return -1;
+      },
+    };
+    return st;
+  }
+  const normalSteps = createLegacyStepper();
 
   /* ---------------- procedural textures ---------------- */
   /** One texture, size x size pixels (default T). The drawing is made on the 64-unit grid and the context is scaled to the real size,
@@ -564,7 +584,7 @@ const Raycaster = (() => {
       if (canStand(nx, P.y)) P.x = nx; else P.vx = 0;
       if (canStand(P.x, ny)) P.y = ny; else P.vy = 0;
     }
-    if (fade > 0) fade = Math.max(0, fade - dt * 2.5);
+    if (fade > 0 && !entry) fade = Math.max(0, fade - dt * 2.5); // held while High measures on entry (entry is only ever set at High)
   }
   /** G: walk through walls, doors and empty space. Turning it off inside a wall moves the player to the nearest open floor, or they would be stuck. */
   function toggleGhost() {
@@ -781,9 +801,10 @@ const Raycaster = (() => {
   }
   /** Keep the frame rate up. Only frames drawn by frame() come here; renderOnce() never does, so tests that time frames do not move the step. */
   function adaptTo(cost, now) {
+    if (detail === "normal") { const n = normalSteps.push(cost); if (n >= 0 && n !== resIdx) { resIdx = n; setResolution(); } return; }
     let next;
     const fromEntry = !!entry;
-    if (entry) { // entry measurement, during the fade-in: skip 3 warm-up frames, take the median of the next 8, jump to the step that fits
+    if (entry) { // entry measurement, while the view is held dark: skip 3 warm-up frames, take the median of the next 8, jump to the step that fits
       if (++entry.seen <= 3) return;
       entry.costs.push(cost);
       if (entry.costs.length < 8) return;
@@ -795,12 +816,20 @@ const Raycaster = (() => {
     // The note follows only a real drop while walking. Entry measurement picks a size during the fade and lowers nothing the DM saw.
     if (detail === "high" && !loweredSaid && dropped) { loweredSaid = true; say("High detail lowered to " + ladder[resIdx] + " rows to keep it smooth"); }
   }
-  /** Pick the starting step for the detail level and start measuring afresh. Needs the view on screen, for its height. */
+  /** Pick the starting step for the detail level. Needs the view on screen, for its height.
+      Normal with adaptation: the step its rule reached earlier in this page, as before High existed (380 rows at first).
+      High with adaptation: start at 460 rows and measure, with the view held dark so the jump to the measured step is not seen. */
   function startSteps() {
     ladder = ladderFor(detail, wrap.getBoundingClientRect().height);
+    if (detail === "normal") {
+      if (pinRows && adapt) normalSteps.index = stepAtOrBelow(ladder, pinRows);
+      resIdx = adapt ? normalSteps.index : stepAtOrBelow(ladder, pinRows || START_ROWS.normal);
+      stepper = null; entry = null; return;
+    }
     resIdx = stepAtOrBelow(ladder, pinRows || START_ROWS[detail]);
     stepper = adapt ? createStepper({ ladder, index: resIdx }) : null;
     entry = adapt && !pinRows ? { seen: 0, costs: [] } : null; // with adapt and rows both given, start at those rows and let the stepper move from there
+    if (entry) fade = 1;
   }
 
   /* ---------------- input and lifecycle ---------------- */
@@ -899,7 +928,7 @@ const Raycaster = (() => {
   /** Test hook: the door animations still running, with progress from 0 to 1. */
   function doorAnims() { const now = performance.now(); return anims.filter((a) => animP(a, now) < 1).map((a) => ({ key: a.key, opening: a.opening, progress: +animP(a, now).toFixed(3) })); }
   return { enter, exit, setReduceMotion, setDetail, setSmooth, lightAt, doorAnims, spriteCanvas, hasSprite: (typeId) => !!SPRITES[typeId], isActive: () => active,
-    stepper: createStepper, entryRung, ladderFor, // pure step logic, for tests
+    stepper: createStepper, legacyStepper: createLegacyStepper, entryRung, ladderFor, // pure step logic, for tests
     debug: () => ({ W, H, fps, x: P.x, y: P.y, a: P.a, level: levelIndex, sprites: lv ? lv.sprites.length : 0, locked, ghost, passDoors, detail, adapt, smooth, ladder: ladder.slice(), rows: pinRows, fade, measuring: !!entry,
       texSize: active && lv ? lv.ts : texSizeNow(), lightRes: active && lv ? lv.lr : lightResNow() }), poke: (o) => Object.assign(P, o), canStand: (x, y) => canStand(x, y), renderOnce: () => { const t = performance.now(); tNow = t; render(); return performance.now() - t; }, use: () => useConnector(), interact: () => interact(), doorAhead: () => { const d = doorAhead(); return d ? Object.assign({ dist: d.dist }, d.e) : null; }, hud: () => ({ prompt: hudPrompt.hidden ? "" : hudPrompt.textContent, alert: hudAlert.hidden ? "" : hudAlert.textContent }) };
 })();

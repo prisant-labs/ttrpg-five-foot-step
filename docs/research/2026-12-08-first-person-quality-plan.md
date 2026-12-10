@@ -30,10 +30,11 @@ The owner chose these on 2026-12-09, or they were decided while building and are
 
 - **High is the default** (owner's choice). A browser with no stored preference gets High.
 - **Smooth scaling is its own checkbox, off by default** (decided while building, open question 2 below). Crisp pixels stay the default look at both levels.
-- **The rise rule keeps a 25% margin.** A step up must be predicted to cost at most 7.5 ms (three quarters of the 10 ms budget). On the owner's desktop this settles High at 720 rows, because full height (830 rows) is predicted at about 9 ms. Raising the factor to 0.9 would reach full height on that machine, at more risk of stepping back down. This is a tuning choice for after the owner has tried it.
+- **Corrected after stage 2 (fix PR):** a check on a CPU slowed four times found that both levels settled at 300 rows, one step below the 380 rows first person kept there before. The first version dropped a step whenever frames passed the 10 ms budget, and its entry measurement aimed for 7.5 ms. Now Normal keeps the original step rule unchanged, High drops only past 13 ms (the original threshold) and its entry measurement aims for the 10 ms budget. Measured afterwards: Normal settles where it did before (460 rows on the owner's desktop, 380 when slowed), and High reaches full height (828 rows) on the desktop and 380 rows when slowed, today's picture.
+- **Rises keep a 25% margin.** While walking, a step up must be predicted to cost at most 7.5 ms, three quarters of the budget, so a rise is not undone by the next window.
 - **The "lowered" note follows only a real drop while walking.** Entry measurement picks a size during the fade-in, before the DM has seen a sharper picture, so it shows no note.
 - **Pitch is rescaled on a step change at High only.** Normal leaves it alone, exactly as before. Both reviewers flagged the first version, which rescaled it at Normal too.
-- **Every entry measures afresh.** Before this change, the step reached in one walk carried over to the next.
+- **Every entry at High measures afresh, with the view held dark.** The first version let the jump land as the fade-in ended. Normal still carries its step over between entries, as before.
 
 ### Stage 2 results
 
