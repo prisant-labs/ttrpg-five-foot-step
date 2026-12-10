@@ -402,6 +402,7 @@ const UI = (() => {
     // hazards and starter lines follow the current choices.
     const hint = (text) => h("small", { class: "picker-hint", text });
     const sizeHint = hint(""), genHint = hint(""), densHint = hint(""), hazHint = hint("");
+    sizeHint.classList.add("keep"); // the size in feet stays on a short window; see head.html
     const genOpts = h("div", { class: "picker-gen" },
       h("label", { for: "new-seed", title: "Any word or number. The same seed, setting, size and options always build the same map. The seed is shown after the map is made, so you can rebuild or share it." }, "Seed", seed, hint("The same seed rebuilds the same map. Leave it blank for a new one.")),
       h("label", { for: "new-density", title: "How much furniture and how many props to place. Doors, stairs and lights are never removed." }, "Objects", density, densHint),

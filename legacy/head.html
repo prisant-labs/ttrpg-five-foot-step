@@ -214,6 +214,10 @@ kbd { font: 10px/1 var(--font-mono); color: var(--muted); }
 .picker-sizebox { display: grid; gap: 4px; }
 .picker-side .picker-hint { color: var(--muted); font-size: 11.5px; line-height: 1.35; text-wrap: pretty; }
 .picker-side .picker-hint b { color: var(--text); font-weight: 600; }
+/* On a short window the hint lines would push Create map and Load a file out of view, so only the
+   one-line size in feet stays; the tooltips still carry the rest. Linux fonts run wider than
+   Windows ones, hence the margin above the ~890 px where the panel first overflows on Windows. */
+@media (max-height: 1000px) { .picker-side .picker-hint:not(.keep) { display: none; } }
 .picker-gen { display: grid; gap: 8px; padding-left: 12px; border-left: 2px solid var(--line); }
 .picker-gen.off { opacity: .45; }
 .picker-create { padding: 10px 14px; font-size: 15px; }
