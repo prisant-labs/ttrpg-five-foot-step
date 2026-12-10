@@ -4,6 +4,20 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-09
+
+This release makes first person sharper and easier to move around in. A new detail setting draws the walkthrough at up to full screen height with finer textures and lighting, and lowers itself on a slower computer, so the worst case is the picture you had before. You can also walk through walls, and the editor shows larger previews.
+
+**Highlights**
+
+- **First-person detail** in the Help panel (the **?** button): **High**, the new default, draws first person sharper, with finer textures and smoother torchlight. **Normal** is the original look.
+- On a slower computer, High lowers itself to keep walking smooth and tells you once. It never drops below the picture first person used to show.
+- **Smooth scaling** softens the blocky pixels in first person, if you prefer that look. It is off by default.
+- Press **G** in first person to walk through walls and reach any part of the level.
+- Press **M** to free the mouse without leaving first person. A prompt now tells you how to look around with the mouse.
+- Bigger previews in the setting picker and the object library.
+- Small Dwarven landscape and Mine maps no longer fail to generate.
+
 ### Added
 
 - First person has a **First-person detail** setting in the Help panel (the **?** button). **High**, the new default, draws first person sharper on a fast computer, up to the full height of the view. On a slower computer it lowers itself to keep walking smooth, and says so once. **Normal** keeps the original look: it uses the same four sizes as before, picks between them the same way, and draws each of them exactly as before. A **Smooth scaling** box under it softens the blocky pixels instead of keeping them sharp and square. Both choices are remembered in this browser, not in the map.
@@ -13,7 +27,7 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ### Changed
 
-- First person now measures how fast your computer draws each time you enter it, and picks its sharpness from that, instead of carrying over the last choice.
+- At **High**, first person measures how fast your computer draws each time you enter it, while the view is still dark, and starts at the sharpness it can keep up. **Normal** picks its sharpness as before.
 - The setting picker shows bigger previews, about five settings to a row on a wide screen instead of eight. The same picker opens from **New**.
 - Object and prebuilt previews in the library are a little larger and sharper, and the selected object's preview in the properties panel is half again as big.
 
@@ -30,9 +44,10 @@ All notable changes to this project are recorded here. The format follows [Keep 
 - `npm run e2e` now compares 16 stable screenshots with reference images in `e2e/reference/`, using `pixelmatch`. The comparison runs on Linux only, so in practice in CI. Refresh the references from a CI run with `npm run screenshots:accept -- <folder>`.
 - A new map sweep (`tests/map-sweep.test.ts`) generates 2,526 maps across every setting, level count and ten sizes, and checks the rules a generated map should follow. Today's 176 known problems are tracked in `tests/sweep/known-failures.txt`, and `npm run sweep:update` rewrites that file after a fix. The sweep found the dwarven and mine crash fixed above; the rest is backlog row 3.
 - A share-link fuzzer (`tests/share-link-fuzz.test.ts`) throws generated text at the link decoder with `fast-check`. It found one bug, now fixed: the decoder accepted a seed holding half of a surrogate pair, which could never be shared again. A browser address cannot carry that character, so no DM could have hit it.
-- `npm run build-legacy` fails when the single-file editor grows past 750,000 bytes. It is about 510,000 bytes today.
+- `npm run build-legacy` fails when the single-file editor grows past 750,000 bytes. It is about 527,000 bytes at v0.2.0.
 - `e2e/editor-fp-modes.cjs` checks walking through walls and the mouse-look prompt, and `npm run e2e` runs it.
 - New development dependencies: `fast-check`, `pixelmatch` and `pngjs`.
+- The README has an "If something goes wrong" table and says how to reach first person from the quick start. The unit-test count in the README, ROADMAP and TRANSITION docs is now 102.
 - The code is now licensed under the GNU Affero General Public License, version 3 or later (`LICENSE`, and `"license": "AGPL-3.0-or-later"` in `package.json`). v0.1.0 was released before the licence was added, so this is the first licensed release. The repository is still private.
 
 ## [0.1.0] - 2026-12-07
@@ -82,5 +97,6 @@ The first numbered release of Five Foot Step. It covers everything built so far:
 - The CI job is named `build-and-test`.
 - [docs/RELEASING.md](docs/RELEASING.md): how versions are numbered, how this changelog is written, and how a release is cut and published.
 
-[Unreleased]: https://github.com/prisant-labs/ttrpg-five-foot-step/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/prisant-labs/ttrpg-five-foot-step/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/prisant-labs/ttrpg-five-foot-step/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/prisant-labs/ttrpg-five-foot-step/releases/tag/v0.1.0
