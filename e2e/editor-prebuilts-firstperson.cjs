@@ -37,6 +37,8 @@ const path = require('path');
   // generate panel options
   await page.keyboard.press('Escape'); await page.keyboard.press('v'); await page.mouse.click(box.x + 6, box.y + 6);
   log('gen-controls', [await page.locator('#gen-density').count(), await page.locator('#gen-hazards').count()]);
+  // First person draws at a row count that depends on machine speed. Pin today's look (Normal, 380 rows, the size every reference screenshot was taken at) so screenshots match on any machine.
+  await G(() => Gridwalk.Raycaster.setDetail('normal', { adapt: false, rows: 380 }));
   // first person in a handful of new settings
   for (const id of ['forest', 'tundra', 'tower', 'graveyard', 'volcanic', 'coast', 'castle', 'icecave']) {
     await G((id) => Gridwalk.Editor.setMap(Gridwalk.Generators.sample(id) && Gridwalk.Generators.SAMPLES.some((s) => s.id === id) ? Gridwalk.Generators.sample(id) : Gridwalk.Generators.newMap(id, 'fp', { levels: 1 })), id);

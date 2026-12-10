@@ -37,6 +37,8 @@ const SHOTS = [
   { file: "d3-fp-level2.png", what: "first person on the dungeon's second level", max: FIRST_PERSON },
   { file: "p5-fp-door.png", what: "first person facing a painted door", max: FIRST_PERSON },
   { file: "y-fp-tower.png", what: "first person in a generated tower", max: FIRST_PERSON },
+  { file: "fp-high-dungeon.png", what: "first person at High detail, 720 rows, at the dungeon start", max: FIRST_PERSON },
+  { file: "fp-high-village.png", what: "first person at High detail, 720 rows, at the village start", max: FIRST_PERSON },
 ];
 
 const args = process.argv.slice(2);

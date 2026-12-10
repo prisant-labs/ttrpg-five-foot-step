@@ -17,6 +17,8 @@ const path = require('path');
   const dbg = () => G(() => Gridwalk.Raycaster.debug());
   // Waits until fn returns true in the page, or the timeout passes; returns whether it did. The HUD and movement update once per frame, and frames are slow on a CI runner.
   const until = (fn, a, ms = 5000) => page.waitForFunction(fn, a, { timeout: ms }).then(() => true, () => false);
+  // First person draws at a row count that depends on machine speed. Pin today's look (Normal, 380 rows, the size every reference screenshot was taken at) so screenshots match on any machine.
+  await G(() => Gridwalk.Raycaster.setDetail('normal', { adapt: false, rows: 380 }));
   await page.click('text=Create map');
   await G(() => Gridwalk.Editor.setMap(Gridwalk.Generators.sample('dungeon')));
   await page.keyboard.press('Tab'); await page.waitForTimeout(700);

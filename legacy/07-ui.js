@@ -38,6 +38,8 @@ const UI = (() => {
   const systemReducesMotion = () => { try { return window.matchMedia("(prefers-reduced-motion: reduce)").matches; } catch (e) { return false; } };
   const ownReduceMotion = () => { const v = store.get("reduceMotion"); return v === "on" || v === "off" ? v : null; };
   const reduceMotionOn = () => { const v = ownReduceMotion(); return v ? v === "on" : systemReducesMotion(); };
+  // First-person detail ("normal" or "high", absent means high) and smooth scaling ("on" or "off", absent means off): browser preferences, never map data.
+  const fpDetailPref = () => (store.get("fpDetail") === "normal" ? "normal" : "high");
 
   /* ---------------- top bar ---------------- */
   function renderTabs() {
@@ -451,12 +453,21 @@ const UI = (() => {
     rm.onchange = () => { store.set("reduceMotion", rm.checked ? "on" : "off"); Raycaster.setReduceMotion(rm.checked); rmSync(); };
     rmFollow.onclick = () => { store.del("reduceMotion"); rm.checked = reduceMotionOn(); Raycaster.setReduceMotion(rm.checked); rmSync(); };
     rmSync();
+    const fpDetail = h("select", { id: "help-fp-detail" }, [["high", "High"], ["normal", "Normal"]].map(([v, t]) => h("option", { value: v, text: t })));
+    fpDetail.value = fpDetailPref();
+    fpDetail.onchange = () => { store.set("fpDetail", fpDetail.value); Raycaster.setDetail(fpDetail.value); };
+    const fpSmooth = h("input", { id: "help-fp-smooth", type: "checkbox", checked: store.get("fpSmooth") === "on" });
+    fpSmooth.onchange = () => { store.set("fpSmooth", fpSmooth.checked ? "on" : "off"); Raycaster.setSmooth(fpSmooth.checked); };
     openModal([
       h("h1", { text: "Keyboard shortcuts" }),
       h("p", { text: "Shortcuts work while the pointer is on the map. They pause while you type in a field." }),
       h("dl", { class: "keys" }, SHORTCUTS.map(([what, keys]) => h("div", {}, h("dt", { text: what }), h("dd", { text: keys })))),
       h("div", { style: "display:flex;gap:12px;flex-wrap:wrap;align-items:center;margin:14px 0 6px" }, h("label", { class: "check", for: "help-reduce-motion", style: "color:var(--text);font-size:13px" }, rm, "Reduce motion (torch flicker and door animation)"), rmFollow),
       rmNote,
+      h("div", { style: "display:flex;gap:8px;align-items:center;margin:14px 0 6px;font-size:13px" }, h("label", { for: "help-fp-detail", style: "color:var(--text)", text: "First-person detail" }), fpDetail),
+      h("p", { class: "hint", text: "High draws first person sharper on a fast computer, and lowers its sharpness on a slow one so walking stays smooth. Normal is the original look." }),
+      h("label", { class: "check", for: "help-fp-smooth", style: "color:var(--text);font-size:13px;margin:14px 0 6px" }, fpSmooth, "Smooth scaling"),
+      h("p", { class: "hint", text: "Softens the blocky look of first person. Off keeps the sharp square pixels." }),
       results,
       h("div", { class: "foot" },
         h("div", { class: "left" }, btn("Run self-check", () => results.replaceChildren(...IO.selfCheck().map((r) => h("li", { class: r.ok ? "ok" : "bad", text: r.name + (r.detail ? ": " + r.detail : "") }))), "", "Round-trip, undo/redo, generator and catalog checks")),
@@ -646,6 +657,7 @@ const UI = (() => {
   function init() {
     (store.get("collapsed") || []).forEach((id) => collapsed.add(id));
     Raycaster.setReduceMotion(reduceMotionOn());
+    Raycaster.setDetail(fpDetailPref()); Raycaster.setSmooth(store.get("fpSmooth") === "on");
     try { const mq = window.matchMedia("(prefers-reduced-motion: reduce)"); mq.addEventListener("change", () => { if (!ownReduceMotion()) Raycaster.setReduceMotion(systemReducesMotion()); }); } catch (e) { /* older browsers: the value read at start-up stands */ }
     $("selSetting").append(...SETTING_GROUPS.map((gname) => h("optgroup", { label: gname }, SETTINGS.filter((s) => s.group === gname).map((s) => h("option", { value: s.settingId, text: s.name })))));
     $("selSetting").addEventListener("change", (ev) => Editor.setSetting(ev.target.value));

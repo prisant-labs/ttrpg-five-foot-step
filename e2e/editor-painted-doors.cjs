@@ -25,6 +25,8 @@ const path = require('path');
   await G(() => Gridwalk.Editor.setMap(Gridwalk.Generators.sample('village'))); await page.waitForTimeout(700);
   await page.screenshot({ path: 'e2e/out/p4-village.png', clip: { x: 276, y: 44, width: 896, height: 830 } });
   log('perf', await G(() => { const { Editor, Render2D, Generators } = Gridwalk; const m = Generators.sample('dungeon'); Editor.setMap(m); const cv = document.getElementById('cv'), c = cv.getContext('2d'), cache = Render2D.createCache(); const s = { map: m, level: m.levels[0], pxPerCell: 28, originX: 40, originY: 20, dpr: 1, styleId: 'painted', showGrid: true, showLight: true, overlay: {} }; const time = (fn, n) => { const t = performance.now(); for (let i = 0; i < n; i++) fn(); c.getImageData(0, 0, 1, 1); return +((performance.now() - t) / n).toFixed(1); }; return { full: time(() => cache.present(c, cv.width, cv.height, s, 'all', false), 5), edit: time(() => cache.present(c, cv.width, cv.height, s, { x0: 5, y0: 5, x1: 5, y1: 5 }, false), 5), hover: time(() => { cache.present(c, cv.width, cv.height, s, null, false); Render2D.drawOverlay(c, cv.width, cv.height, s); }, 30) }; }));
+  // First person draws at a row count that depends on machine speed. Pin today's look (Normal, 380 rows, the size every reference screenshot was taken at) so screenshots match on any machine.
+  await G(() => Gridwalk.Raycaster.setDetail('normal', { adapt: false, rows: 380 }));
   // first person: open a door with E, check the map changed and undo reverses it; hazard alert
   await page.selectOption('#selStyle', 'tactical');
   await G(() => Gridwalk.Editor.setMap(Gridwalk.Generators.sample('dungeon')));
@@ -60,6 +62,8 @@ const path = require('path');
   const sampleLight = async () => { const spot = await G2(() => { const { Editor, Raycaster, Model } = Gridwalk, L = Editor.state.map.levels[Raycaster.debug().level], o = L.objects.find((q) => q.typeId === 'torch'); return o ? { x: o.x + 0.8, y: o.y + 0.5 } : null; }); if (!spot) return null; const v = []; for (let i = 0; i <= 10; i++) { v.push(await G2((q) => Gridwalk.Raycaster.lightAt(q.x, q.y), spot)); await page2.clock.runFor(100); } return v; };
   const closedDoor = () => G2(() => { const { Editor, Raycaster, Model } = Gridwalk, L = Editor.state.map.levels[Raycaster.debug().level]; const e = L.edges.find((q) => q.type === 'door' && q.state === 'closed' && q.variant !== 'portcullis' && q.side === 'n' && L.cells[q.y] && L.cells[q.y][q.x]); if (!e) return null; Raycaster.poke({ x: e.x + 0.5, y: e.y + 0.55, a: -Math.PI / 2, vx: 0, vy: 0 }); return { x: e.x, y: e.y, side: e.side, variant: e.variant, ahead: !!Raycaster.doorAhead() }; });
   const doorState = (e) => G2((q) => { const { Editor, Raycaster, Model } = Gridwalk; return Model.getEdge(Editor.state.map.levels[Raycaster.debug().level], q.x, q.y, q.side).state; }, e);
+  // First person draws at a row count that depends on machine speed. Pin today's look (Normal, 380 rows, the size every reference screenshot was taken at) so screenshots match on any machine.
+  await G2(() => Gridwalk.Raycaster.setDetail('normal', { adapt: false, rows: 380 }));
   await page2.click('text=Create map');
   await G2(() => Gridwalk.Editor.setMap(Gridwalk.Generators.sample('dungeon')));
   await page2.selectOption('#selStyle', 'tactical');

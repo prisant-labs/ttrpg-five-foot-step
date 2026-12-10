@@ -25,9 +25,10 @@ npm run check          # typecheck + test + build + build-legacy. Run before eve
 npm run fingerprints:update  # rewrite tests/fingerprints/generators.json; only after an owner-requested generator change (rule 3), with a CHANGELOG line
 npm run sweep:update   # rewrite tests/sweep/known-failures.txt; only when a known generator bug was fixed, never to hide a new one
 npm run build:site     # assemble the GitHub Pages site into _site/ (runs both builds first)
-npm run e2e            # browser checks of the phase 1 editor (needs Chromium, see below); on Linux also compares 14 screenshots with e2e/reference/
+npm run e2e            # browser checks of the phase 1 editor (needs Chromium, see below); on Linux also compares 16 screenshots with e2e/reference/
 npm run screenshots:accept -- <folder>  # refresh e2e/reference/ from a CI run's e2e-screenshots artifact (never from Windows or macOS)
 npm run e2e:app        # browser smoke test of the phase 2 app
+npm run fp-ab          # builds main and this checkout; Normal first person must draw byte-identical frames (prints 60 identical, 0 different)
 ```
 
 Browser tests use Playwright. Either `npx playwright install chromium` once, or set `CHROME_PATH` to an installed Chrome. They print results and write screenshots to `e2e/out/`; look at the screenshots when a change is visual.
@@ -49,7 +50,7 @@ src/store.ts             zustand store; every edit goes through the op history
 src/render2d/            PixiJS view        src/render3d/   React Three Fiber view
 tests/                   vitest             e2e/            Playwright scripts
 prototypes/              Style Lab and the three.js 3D spike (reference only)
-docs/                    SCHEMA.md, ROADMAP.md, TESTING.md, RELEASING.md, HISTORY.md, BACKLOG.md, TRANSITION.md, research/ (dated reports)
+docs/                    SCHEMA.md, ROADMAP.md, TESTING.md, FIRST-PERSON.md, RELEASING.md, HISTORY.md, BACKLOG.md, TRANSITION.md, research/ (dated reports)
 ```
 
 ## Rules that must hold
@@ -71,6 +72,7 @@ The table in `docs/ROADMAP.md` ("Adding content") lists exactly which tables to 
 - Say what you verified and what you did not. Nothing in this project has yet been tried by a person with a real mouse and GPU; do not claim otherwise.
 - Prefer porting behaviour from `legacy/` over inventing new behaviour in `src/`. The phase 1 file is the reference.
 - Keep `docs/ROADMAP.md` and `docs/SCHEMA.md` current when status or vocabulary changes.
+- **First person** (`docs/FIRST-PERSON.md`): every e2e script that screenshots first person pins detail first with `Gridwalk.Raycaster.setDetail('normal', { adapt: false, rows: 380 })`. Normal detail must stay pixel-identical: run `npm run fp-ab` before and after any first-person change. Detail and smooth scaling are browser preferences (`gridwalk.fpDetail`, `gridwalk.fpSmooth`), never map data.
 
 ## Repo conventions
 

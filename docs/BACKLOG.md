@@ -25,7 +25,7 @@ Row 3 came from the map sweep added on 2026-12-08. It sat high because one of it
 
 These rows left the list because the work shipped.
 
-- **Compare browser screenshots with reference images.** `npm run e2e` compares 14 stable screenshots with `e2e/reference/` on Linux, using `pixelmatch`. See "Comparing screenshots with reference images" in `docs/TESTING.md`.
+- **Compare browser screenshots with reference images.** `npm run e2e` compares 16 stable screenshots with `e2e/reference/` on Linux, using `pixelmatch`. See "Comparing screenshots with reference images" in `docs/TESTING.md`.
 - **Sweep generated maps for invariants, and fuzz the share-link decoder.** `tests/map-sweep.test.ts` checks 2,526 generated maps and tracks today's failures in `tests/sweep/known-failures.txt`. `tests/share-link-fuzz.test.ts` uses `fast-check`, with a fixed seed in CI. The fuzzer found and fixed one decoder bug on its first runs.
 - **Fail the build when the single-file editor grows past a size budget.** `npm run build-legacy` fails above 750,000 bytes.
 - **Player view that hides secrets, traps, notes and markers.** Shipped as the Player copy option in the Export PNG dialog, in v0.1.0.

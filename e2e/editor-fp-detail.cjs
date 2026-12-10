@@ -1,0 +1,141 @@
+// Browser check of the first-person detail setting in the phase 1 editor: the step logic, pinning, the two High screenshots, and the Help panel controls.
+// Run `npm run build-legacy` first (npm run e2e does). Prints results, writes screenshots to e2e/out/, and exits 1 if a check fails.
+// Set CHROME_PATH to use an installed Chrome; otherwise Playwright's full Chromium is used (npx playwright install chromium).
+require('fs').mkdirSync('e2e/out', { recursive: true });
+const { chromium } = require('playwright');
+const path = require('path');
+const FILE = 'file://' + path.resolve('dist-legacy/gridwalk.html');
+(async () => {
+  const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || undefined, channel: process.env.CHROME_PATH ? undefined : 'chromium', args: ['--no-sandbox'] });
+  // Reduced motion holds torch flicker steady, so the two High screenshots do not depend on the moment they are taken.
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
+  const page = await ctx.newPage();
+  const errors = [];
+  page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text().slice(0, 300)); });
+  page.on('pageerror', (e) => errors.push('pageerror: ' + e.message + ' ' + (e.stack || '').split('\n').slice(1, 3).join('|')));
+  await page.goto(FILE); await page.waitForTimeout(400);
+  const G = (fn, a) => page.evaluate(fn, a);
+  const check = (name, ok, detail) => { console.log('fp-detail ' + name + ': ' + JSON.stringify({ ok, detail })); if (!ok) errors.push('check failed: ' + name + ' ' + JSON.stringify(detail)); };
+  const dbg = () => G(() => Gridwalk.Raycaster.debug());
+  // A status message makes the status bar 2 px taller, and first person sizes its view on entry. Wait for it to clear before entering.
+  const calm = () => page.waitForFunction(() => !document.getElementById('stTool').classList.contains('flash'), null, { timeout: 6000 });
+  const enterSample = async (id) => { await G((i) => Gridwalk.Editor.setMap(Gridwalk.Generators.sample(i)), id); await calm(); await page.keyboard.press('Tab'); await page.waitForFunction(() => Gridwalk.Raycaster.isActive() && Gridwalk.Raycaster.debug().fade === 0, null, { timeout: 15000 }); }; // wait for the entry fade, however slow the machine
+  // In first person: look up by `pitch` rows, pin `level` at `rows`, and read back the rows and the pitch, in one synchronous step (poke returns the player).
+  const stepPitch = (level, pitch, rows) => G(([l, p, r]) => { const R = Gridwalk.Raycaster; R.poke({ pitch: p }); R.setDetail(l, { adapt: false, rows: r }); return { H: R.debug().H, pitch: R.poke({}).pitch }; }, [level, pitch, rows]);
+  const leave = async () => { await page.keyboard.press('Escape'); await page.waitForFunction(() => !Gridwalk.Raycaster.isActive(), null, { timeout: 5000 }); await page.waitForTimeout(150); };
+  await page.click('text=Create map');
+
+  // ---- 1. The step logic, fed made-up frame costs. Pure functions: no browser timing involved.
+  const steps = await G(() => {
+    const R = Gridwalk.Raycaster, N = [220, 300, 380, 460], out = {};
+    const feed = (s, cost, n, t0, dt = 16) => { const got = []; for (let i = 0; i < n; i++) got.push(s.push(cost, t0 + i * dt)); return got; };
+    // sustained slow frames drop exactly one step, on the 30th frame, and not before
+    let s = R.stepper({ ladder: N, index: 2 }), g = feed(s, 14, 30, 0);
+    out.dropOnce = { before: g.slice(0, 29).every((v) => v === -1), at30: g[29], index: s.index };
+    // right after a drop, fast frames do not raise it within the 5 s cool-down; after it they do
+    g = feed(s, 2, 60, 1000); out.coolDown = { within: g.every((v) => v === -1), index: s.index };
+    // the window is already full of fast frames, so the first frame after the cool-down rises, and the cleared window then waits again
+    g = feed(s, 2, 30, 6000); out.afterCoolDown = { moves: g.filter((v) => v !== -1), first: g[0], index: s.index };
+    // a rise needs the next step's predicted cost to fit in 0.75 x budget: 300 -> 380 rows is 1.604 x the pixels, so 4.6 ms fits (7.38) and 4.8 ms does not (7.70)
+    s = R.stepper({ ladder: N, index: 1 }); g = feed(s, 4.8, 30, 0); out.noRise = { last: g[29], index: s.index };
+    s = R.stepper({ ladder: N, index: 1 }); g = feed(s, 4.6, 30, 0); out.rise = { last: g[29], index: s.index };
+    // a median at budget or under never drops
+    s = R.stepper({ ladder: N, index: 2 }); g = feed(s, 9.9, 90, 0); out.underBudget = { all: g.every((v) => v === -1), index: s.index };
+    // never below the first step or above the last
+    s = R.stepper({ ladder: N, index: 0 }); g = feed(s, 50, 120, 0); out.floor = { all: g.every((v) => v === -1), index: s.index };
+    s = R.stepper({ ladder: N, index: 3 }); g = feed(s, 0.5, 120, 0); out.ceiling = { all: g.every((v) => v === -1), index: s.index };
+    // stepping down repeatedly reaches the first step and stays there
+    s = R.stepper({ ladder: N, index: 3 }); for (let i = 0; i < 10; i++) feed(s, 30, 30, i * 1000); out.toFloor = s.index;
+    // entry measurement on High's ladder at 830 rows, measured at 460 rows (index 3)
+    const HL = [220, 300, 380, 460, 540, 640, 720, 830];
+    out.entry = { fast: R.entryRung(HL, 3, 2.8), slow: R.entryRung(HL, 3, 12.5), none: R.entryRung(HL, 3, 100), tiny: R.entryRung(HL, 3, 0.5) };
+    out.ladders = { high830: R.ladderFor('high', 830), high400: R.ladderFor('high', 400.4), high5000: R.ladderFor('high', 5000), high0: R.ladderFor('high', 0), normal: R.ladderFor('normal', 830) };
+    return out;
+  });
+  check('slow frames drop one step on the 30th frame', steps.dropOnce.before && steps.dropOnce.at30 === 1 && steps.dropOnce.index === 1, steps.dropOnce);
+  check('no rise within the cool-down after a drop', steps.coolDown.within && steps.coolDown.index === 1, steps.coolDown);
+  check('fast frames rise one step after the cool-down', steps.afterCoolDown.first === 2 && steps.afterCoolDown.moves.length === 1 && steps.afterCoolDown.index === 2, steps.afterCoolDown);
+  check('no rise when the next step is predicted not to fit', steps.noRise.last === -1 && steps.noRise.index === 1, steps.noRise);
+  check('a rise when the next step is predicted to fit', steps.rise.last === 2 && steps.rise.index === 2, steps.rise);
+  check('frames within budget never drop', steps.underBudget.all && steps.underBudget.index === 2, steps.underBudget);
+  check('never below the first step', steps.floor.all && steps.floor.index === 0, steps.floor);
+  check('never above the last step', steps.ceiling.all && steps.ceiling.index === 3, steps.ceiling);
+  check('repeated drops stop at the first step', steps.toFloor === 0, steps.toFloor);
+  // 2.8 ms at 460 rows predicts 6.86 ms at 720 (fits 7.5) and 9.11 ms at 830 (does not); 12.5 ms predicts 5.32 ms at 300 and 8.53 ms at 380
+  check('entry measurement picks the expected step', steps.entry.fast === 6 && steps.entry.slow === 1 && steps.entry.none === 0 && steps.entry.tiny === 7, steps.entry);
+  const L = steps.ladders;
+  check('ladders', L.high830.join() === '220,300,380,460,540,640,720,830' && L.high400.join() === '220,300,380,400' && L.high5000[L.high5000.length - 1] === 1440 && L.high0.join() === '220' && L.normal.join() === '220,300,380,460', L);
+
+  // ---- 2. Normal pinned at 380 rows stays at 380 rows while walking.
+  await G(() => Gridwalk.Raycaster.setDetail('normal', { adapt: false, rows: 380 }));
+  await enterSample('dungeon');
+  const n0 = await dbg();
+  check('normal pinned: 380 rows on entry', n0.H === 380 && n0.detail === 'normal' && n0.adapt === false, { H: n0.H, detail: n0.detail, adapt: n0.adapt });
+  await page.keyboard.down('w'); await page.waitForTimeout(700); await page.keyboard.down('ArrowRight'); await page.waitForTimeout(600); await page.keyboard.up('ArrowRight'); await page.waitForTimeout(700); await page.keyboard.up('w');
+  const n1 = await dbg();
+  check('normal pinned: still 380 rows after 2 s of walking', n1.H === 380 && (n1.x !== n0.x || n1.y !== n0.y), { H: n1.H, moved: [+(n1.x - n0.x).toFixed(2), +(n1.y - n0.y).toFixed(2)] });
+  // Normal leaves the pitch alone when the row count changes, as main always did (scripts/fp-ab.cjs compares the drawn frames too).
+  const np = await stepPitch('normal', 40, 300);
+  check('normal: a step change leaves the pitch alone', np.H === 300 && np.pitch === 40, np);
+  await G(() => Gridwalk.Raycaster.setDetail('normal', { adapt: false, rows: 380 }));
+  await leave();
+
+  // ---- 3. High pinned at 720 rows: the two reference screenshots, taken at each sample's start without walking.
+  await G(() => Gridwalk.Raycaster.setDetail('high', { adapt: false, rows: 720 }));
+  for (const id of ['dungeon', 'village']) {
+    await enterSample(id);
+    const d = await dbg();
+    check('high pinned at 720 rows: ' + id, d.H === 720 && d.detail === 'high' && d.adapt === false, { W: d.W, H: d.H });
+    await page.screenshot({ path: 'e2e/out/fp-high-' + id + '.png' });
+    if (id === 'village') {
+      // High scales the pitch with the row count, so a step change keeps the horizon at the same place on screen: 100 rows of 720 is 75 rows of 540.
+      const hp = await stepPitch('high', 100, 540);
+      check('high: a step change scales the pitch with the rows', hp.H === 540 && Math.abs(hp.pitch - 75) < 1e-9, hp);
+      await G(() => Gridwalk.Raycaster.setDetail('high', { adapt: false, rows: 720 }));
+    }
+    await leave();
+  }
+
+  // ---- 5. High, not pinned: entry lands on a step of the ladder and adaptation is on.
+  await G(() => Gridwalk.Raycaster.setDetail('high'));
+  await enterSample('dungeon');
+  await page.waitForFunction(() => !Gridwalk.Raycaster.debug().measuring, null, { timeout: 15000 });
+  const a = await dbg();
+  check('high adaptive: entry measurement finished', a.measuring === false, { measuring: a.measuring });
+  const viewH = await G(() => Math.round(document.getElementById('fpWrap').getBoundingClientRect().height));
+  check('high adaptive: rows are a step of the ladder', a.ladder.includes(a.H) && a.adapt === true && a.detail === 'high', { H: a.H, ladder: a.ladder, fps: Math.round(a.fps) });
+  check('high adaptive: the top step is the view height', a.ladder[a.ladder.length - 1] === Math.min(1440, viewH), { top: a.ladder[a.ladder.length - 1], viewH });
+  await page.waitForTimeout(1500);
+  const a2 = await dbg();
+  check('high adaptive: still on a step 1.5 s later', a2.ladder.includes(a2.H), { H: a2.H, fps: Math.round(a2.fps) });
+  await leave();
+
+  // ---- 4. The Help panel controls: detail is stored and survives a reload; smooth scaling changes how the view is scaled.
+  await page.click('#btnHelp');
+  check('detail control shows High by default', (await page.inputValue('#help-fp-detail')) === 'high', await page.inputValue('#help-fp-detail'));
+  await page.selectOption('#help-fp-detail', 'normal');
+  const stored = await G(() => localStorage.getItem('gridwalk.fpDetail'));
+  check('choosing Normal stores it', stored === '"normal"', stored);
+  check('choosing Normal applies it', (await dbg()).detail === 'normal', null);
+  await page.click('#modalRoot button:has-text("Close")');
+  await page.reload(); await page.waitForTimeout(400);
+  check('after a reload, detail is Normal', (await dbg()).detail === 'normal', (await dbg()).detail);
+  await page.click('text=Create map');
+  await enterSample('dungeon');
+  const look = () => G(() => getComputedStyle(document.getElementById('fp')).imageRendering);
+  check('crisp pixels by default', (await look()) === 'pixelated', await look());
+  await leave();
+  await page.click('#btnHelp');
+  check('detail control shows Normal after the reload', (await page.inputValue('#help-fp-detail')) === 'normal', null);
+  check('smooth box starts unticked', !(await page.isChecked('#help-fp-smooth')), null);
+  await page.check('#help-fp-smooth');
+  check('ticking smooth scaling blends pixels', (await look()) === 'auto' && (await G(() => localStorage.getItem('gridwalk.fpSmooth'))) === '"on"', await look());
+  await page.screenshot({ path: 'e2e/out/fp-detail-help.png' });
+  await page.uncheck('#help-fp-smooth');
+  check('unticking it keeps pixels crisp', (await look()) === 'pixelated' && (await G(() => localStorage.getItem('gridwalk.fpSmooth'))) === '"off"', await look());
+  await page.click('#modalRoot button:has-text("Close")');
+
+  console.log('errors: ' + JSON.stringify(errors));
+  await browser.close();
+  if (errors.length) process.exitCode = 1;
+})().catch((e) => { console.error('FAILED', e); process.exit(1); });

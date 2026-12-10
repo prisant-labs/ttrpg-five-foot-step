@@ -6,11 +6,13 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ### Added
 
+- First person has a **First-person detail** setting in the Help panel (the **?** button). **High**, the new default, draws first person sharper on a fast computer, up to the full height of the view. On a slower computer it lowers itself to keep walking smooth, and says so once. **Normal** keeps the original look: it uses the same four sizes as before and draws each of them exactly as before. A **Smooth scaling** box under it softens the blocky pixels instead of keeping them sharp and square. Both choices are remembered in this browser, not in the map.
 - First person has a walk-through-walls mode. Press **G** to pass through walls, doors and solid rock, so you can reach any part of the level quickly. Press **G** again to stop; if you are inside a wall, you step back onto the nearest open floor.
 - First person makes the mouse easier to find. When mouse look is off, a prompt under the crosshair says to click the view, or to turn with the arrow keys. **M** turns mouse look off and on without leaving first person, so you can get your cursor back. The help line and the Help panel list both keys.
 
 ### Changed
 
+- First person now measures how fast your computer draws each time you enter it, and picks its sharpness from that, instead of carrying over the last choice.
 - The setting picker shows bigger previews, about five settings to a row on a wide screen instead of eight. The same picker opens from **New**.
 - Object and prebuilt previews in the library are a little larger and sharper, and the selected object's preview in the properties panel is half again as big.
 
@@ -20,7 +22,10 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ### For developers
 
-- `npm run e2e` now compares 14 stable screenshots with reference images in `e2e/reference/`, using `pixelmatch`. The comparison runs on Linux only, so in practice in CI. Refresh the references from a CI run with `npm run screenshots:accept -- <folder>`.
+- First person's resolution steps are chosen by a new step controller (`Raycaster.stepper`), which predicts the next step's cost from its pixel count, waits five seconds after a drop before rising, and is tested with made-up frame costs in the new `e2e/editor-fp-detail.cjs`. `Raycaster.setDetail(level, { adapt, rows })` pins the detail for tests, and every first-person screenshot script now pins Normal at 380 rows. On High only, a step change scales the look pitch with the row count, so the horizon stays put; Normal leaves the pitch alone, as before.
+- `npm run fp-ab` (`scripts/fp-ab.cjs`) builds `main` and this checkout and checks that Normal draws byte-identical first-person frames: it should print `60 identical, 0 different`.
+- Two new compared screenshots, `fp-high-dungeon.png` and `fp-high-village.png`, need their reference images accepted from a Linux CI run.
+- `npm run e2e` now compares 16 stable screenshots with reference images in `e2e/reference/`, using `pixelmatch`. The comparison runs on Linux only, so in practice in CI. Refresh the references from a CI run with `npm run screenshots:accept -- <folder>`.
 - A new map sweep (`tests/map-sweep.test.ts`) generates 2,526 maps across every setting, level count and ten sizes, and checks the rules a generated map should follow. Today's 176 known problems are tracked in `tests/sweep/known-failures.txt`, and `npm run sweep:update` rewrites that file after a fix. The sweep found the dwarven and mine crash fixed above; the rest is backlog row 3.
 - A share-link fuzzer (`tests/share-link-fuzz.test.ts`) throws generated text at the link decoder with `fast-check`. It found one bug, now fixed: the decoder accepted a seed holding half of a surrogate pair, which could never be shared again. A browser address cannot carry that character, so no DM could have hit it.
 - `npm run build-legacy` fails when the single-file editor grows past 750,000 bytes. It is about 510,000 bytes today.
