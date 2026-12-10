@@ -36,7 +36,7 @@ npm run e2e                         # phase 1 editor
 npm run e2e:app                     # phase 2 app
 ```
 
-They print results and write screenshots to `e2e/out/`, including contact sheets of every prebuilt and of the newer icons, sprites and settings. A green browser run proves that nothing crashed. On Linux, including CI, it also compares 14 stable screenshots with reference images in `e2e/reference/`. A person still has to look at the rest. [docs/TESTING.md](docs/TESTING.md) explains what to run when, what each test proves, and how to download the screenshots from a pull request.
+They print results and write screenshots to `e2e/out/`, including contact sheets of every prebuilt and of the newer icons, sprites and settings. A green browser run proves that nothing crashed. On Linux, including CI, it also compares 16 stable screenshots with reference images in `e2e/reference/`. A person still has to look at the rest. [docs/TESTING.md](docs/TESTING.md) explains what to run when, what each test proves, and how to download the screenshots from a pull request.
 
 ## Website
 
@@ -79,14 +79,14 @@ tests/             Vitest unit tests, pinned generator fingerprints, the map swe
 e2e/               Playwright scripts for both apps, and reference/ screenshots
 public/maps/       The 15 sample maps as JSON
 prototypes/        style-lab/ and spike3d/
-scripts/           sync-core, build-legacy, build-site, create-issues
-docs/              TRANSITION, ROADMAP, TESTING, SCHEMA, HISTORY, BACKLOG, research/
+scripts/           sync-core, build-legacy, build-site, create-issues, fp-ab
+docs/              TRANSITION, ROADMAP, TESTING, FIRST-PERSON, SCHEMA, HISTORY, BACKLOG, research/
 AGENTS.md          Instructions for coding agents (CLAUDE.md imports it)
 ```
 
 ## Controls
 
-**Phase 1 editor:** V select, B brush, M room, W wall, D door, O object, P prebuilt, R rotate, Tab first person, and ? for the full list. In first person, use WASD to move, the mouse to look, and E for doors and stairs.
+**Phase 1 editor:** V select, B brush, M room, W wall, D door, O object, P prebuilt, R rotate, Tab first person, and ? for the full list. In first person, use WASD to move, the mouse to look, and E for doors and stairs. The **?** panel has a **First-person detail** setting. **High**, the default, draws first person sharper on a fast computer and lowers itself on a slow one. **Normal** is the original look. A **Smooth scaling** box softens the blocky pixels. Both are remembered in your browser, not in the map. [docs/FIRST-PERSON.md](docs/FIRST-PERSON.md) explains how it works.
 
 **3D view:** on the website, the editor's **3D** button shows the current map and level in the 3D Spike, inside the editor where the 2D map was: an orbit overview, a cutaway, all levels stacked or side by side, and a walk mode. A bar at the bottom right has **Refresh** (pick up edits made since), **Open in new tab ↗** (the same view in its own browser tab) and **Back to 2D**; Esc also goes back. The Spike has models for 43 of the 148 object types; the rest show as plain blocks. The button needs the website, because the editor hands the map over through the site's browser storage; from a local `gridwalk.html` file, save the map and load it in the Spike instead.
 
@@ -99,6 +99,7 @@ AGENTS.md          Instructions for coding agents (CLAUDE.md imports it)
 | [docs/TRANSITION.md](docs/TRANSITION.md) | Where the project stands and what to do first. Start here. |
 | [docs/ROADMAP.md](docs/ROADMAP.md) | What phase 2 has ported, and how to add content |
 | [docs/TESTING.md](docs/TESTING.md) | What to run when, what each test layer proves, how to update the generator fingerprints and the map sweep's known failures, and how to compare and refresh screenshots |
+| [docs/FIRST-PERSON.md](docs/FIRST-PERSON.md) | How first person chooses how sharp to draw: the Normal and High detail levels, the step controller, the test hooks, and how to prove Normal is unchanged |
 | [docs/SCHEMA.md](docs/SCHEMA.md) | The save format and the geometry rules that are easy to get wrong |
 | [docs/BACKLOG.md](docs/BACKLOG.md) | The open work items |
 | [docs/HISTORY.md](docs/HISTORY.md) | How the project was built, milestone by milestone |

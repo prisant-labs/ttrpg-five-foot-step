@@ -1,0 +1,132 @@
+# First-person renderer: the detail system
+
+This page is the reference for how the phase 1 first-person view chooses how sharp to draw. The code is in [legacy/05-raycaster.js](../legacy/05-raycaster.js), the Help panel controls are in [legacy/07-ui.js](../legacy/07-ui.js), and the reasoning behind the design is in [the quality plan](research/2026-12-08-first-person-quality-plan.md). Read this page before you change anything that first person draws.
+
+The short version: first person draws at a chosen number of rows and the browser stretches the picture to fit the screen. **Normal** is the original look and never changes. **High**, the default, adds bigger row counts and lowers itself on a slow computer.
+
+## How a frame is drawn
+
+First person is a software raycaster. Each frame, `render()` fills one `Uint32Array` of pixels (`pix`) that is `W` columns by `H` rows. It paints the ceiling and floor one screen row at a time, casts one ray per column to find walls on cell edges (see-through edges such as doors and windows are drawn back to front), then draws the object sprites from far to near, with lighting and fog applied per pixel. It then copies the pixels to the `#fp` canvas with `putImageData`. The canvas fills the view through CSS, so the browser stretches the small picture to the screen size. The mouse and keyboard, the HUD and the minimap are separate from this and do not depend on the row count.
+
+## Internal resolution and the stretch
+
+`H` is the number of rows and `W` follows from it: `W = Math.round(H * aspect / 2) * 2`, where `aspect` is the view's width over its height, clamped between 0.5 and 2.6. Cost per frame follows the pixel count, so doubling `H` roughly quadruples the time. The picture is stretched by the browser with `image-rendering: pixelated` by default, which keeps hard pixel edges. At 1440 by 900, the old top step of 460 rows is stretched about 1.8 times, and that stretch is most of the blockiness in the old look.
+
+Pitch (looking up and down) is stored in rows. On High only, a step change scales the pitch by the new row count over the old one, so the horizon stays where it was. Normal leaves the pitch alone, exactly as before High existed. `npm run fp-ab` checks this.
+
+## The two detail levels and their ladders
+
+A ladder is the list of row counts a level may use. The view is always at one step of its ladder, except when a test pins an exact row count.
+
+| Level | Ladder (rows) | Starting step | Where the ladder is built |
+|---|---|---|---|
+| Normal | 220, 300, 380, 460 | 380 | `RES` |
+| High | 220, 300, 380, 460, 540, 640, 720, then FULL | 460 | `ladderFor("high", viewHeight)` |
+
+FULL is the view's height in CSS pixels, rounded and capped at 1440. High keeps only the fixed steps below FULL and then adds FULL itself. At 900 pixels high, the ladder ends `720, 900`. A small view can end before 720. The ladder is never shorter than its first step. FULL is in CSS pixels, not device pixels, because a Retina screen has four device pixels per CSS pixel and drawing them all costs about four times as much for little visible gain.
+
+`setResolution()` rebuilds the High ladder every time it runs, and it runs on every window resize. If the ladder changes, the view keeps the highest step at or below its current row count.
+
+Textures (64 px) and light samples per square (`LR`, 2) are the same at both levels in stage 1. Stage 2 will change them at High only (see the checklist below).
+
+## The step controller
+
+With adaptation on, the view moves along its ladder to follow the frame cost. The logic is `createStepper` in `05-raycaster.js`. It is a pure function of the costs it is fed: it has no DOM access and no clock of its own, so a test can drive it with made-up numbers (`Raycaster.stepper`).
+
+A "frame cost" is the time `render()` takes, measured around the call in `frame()`. It includes the copy to the canvas bitmap. It leaves out the browser's own stretching and compositing, which happen later on the graphics card. `renderOnce()` never feeds the controller, so tests that time frames do not move the step.
+
+| Rule | Value | Why it has this value |
+|---|---|---|
+| Budget | 10 ms | A frame must finish in about 16.7 ms for 60 frames a second, and the copy to the screen needs time that the measured costs leave out. The plan chose about 10 ms for drawing. |
+| Window | 30 frames | The controller acts only on a full window, and clears it after every move. At 60 frames a second that is half a second of evidence. The median ignores a stray slow frame, such as one caused by garbage collection. |
+| Drop | One step down when the median cost is over budget | A drop is cheap to undo and keeps walking smooth, so it needs no prediction. |
+| Rise | One step up when `median * (next rows / current rows)^2 <= 0.75 * budget` | Cost follows pixel count, which is rows squared (measured in the plan: 460 rows cost 2.8 ms and 720 rows cost 6.4 ms on the fast CPU, a ratio of 2.3 against the 2.5 that rows squared predicts). Three quarters of the budget leaves headroom for a prediction that is a little low. |
+| Cool-down | 5000 ms after the last drop | Each step change rebuilds buffers and visibly changes the picture. Without a wait, a view near its limit would flip between two steps. |
+| Never leave the ladder | Index stays between 0 and the last step | A drop at the first step and a rise at the last step do nothing. |
+
+The old logic used fixed thresholds (drop after 25 frames over 13 ms, rise after 240 frames under 5 ms). The plan found that this would stop climbing at 640 rows on a desktop that could afford full resolution, because the 640-row step already costs 5.0 ms. The prediction replaces that threshold. The old thresholds are removed for both levels, so Normal also uses the new controller. It moves between the same four steps as before and draws each exactly as before.
+
+### Entry measurement
+
+Each time first person is entered with adaptation on, the view measures afresh. The old code carried the last step over between entries. The new code does this:
+
+1. It starts at the level's starting step (380 for Normal, 460 for High).
+2. It throws away the first 3 frame costs. The first frames after entering are slow while the browser warms up.
+3. It takes the median of the next 8 costs and jumps straight to the highest step whose predicted cost, `median * (step / current)^2`, is at most `0.75 * budget`. If no step fits, it jumps to the lowest step. The function is `entryRung`.
+4. The step controller takes over from there.
+
+That is 11 frames, about 0.18 s at 60 frames a second. The entry fade takes 0.24 s (`fade` starts at 0.6 and falls by 2.5 a second), so most of the measurement happens while the screen is still dark.
+
+If a pin gives exact rows together with adaptation on, there is no entry measurement. The view starts at those rows and only the controller moves it.
+
+### The one-time note
+
+On High with adaptation on, the first time the stepper drops a step while the DM walks, a HUD note says `High detail lowered to N rows to keep it smooth`. It shows once per page session (`loweredSaid`), so a view that keeps stepping does not repeat it. Entry measurement never shows the note: it picks a size during the fade-in, before the DM has seen a sharper picture, so nothing was lowered from the DM's point of view.
+
+## Preferences, not map data
+
+Two browser preferences hold the choices. The editor's `store` helper keeps them next to its other `gridwalk.` keys.
+
+| Key | Values | When unset |
+|---|---|---|
+| `gridwalk.fpDetail` | `"normal"` or `"high"` | High |
+| `gridwalk.fpSmooth` | `"on"` or `"off"` | Off (crisp pixels) |
+
+They are not map data because they describe the computer and the person, not the map. A DM who opens a shared map should get their own screen's setting, and the save format (schema v2) needs no new version. The Help panel writes them. `init()` reads them and calls `Raycaster.setDetail(...)` and `Raycaster.setSmooth(...)`, next to the `setReduceMotion` call. The control ids are `help-fp-detail` (a select) and `help-fp-smooth` (a checkbox). Keep those ids, because the tests use them.
+
+## Test hooks
+
+These are on `window.Gridwalk.Raycaster`.
+
+| Hook | What it does |
+|---|---|
+| `setDetail(level, opts)` | `level` is `"normal"` or `"high"` (anything else means High). `opts.rows` pins an exact row count and turns adaptation off unless `opts.adapt` is given. `opts.adapt` defaults to true when there is no pin. It applies at once when first person is active, or at the next `enter()`. The pin lasts for the page session across entries, until `setDetail` is called again. |
+| `setSmooth(on)` | Sets `image-rendering` on `#fp` to `auto` (smooth) or `pixelated` (crisp). |
+| `stepper` | `createStepper({ ladder, index, budget, window, coolDown, riseFactor })` returns `{ push(costMs, nowMs), index, reset(i), setLadder(l, i) }`. `push` returns the new index when it moves, otherwise -1. |
+| `entryRung(ladder, index, cost)` | The pure entry-measurement choice. |
+| `ladderFor(level, viewHeight)` | The ladder for a level and a view height. |
+| `renderOnce()` | Draws one frame and returns its cost. It never feeds the controller. |
+| `poke({ x, y, a, pitch })` | Sets the player position, angle and pitch. |
+| `debug()` | Returns `W`, `H`, `fps`, `x`, `y`, `a`, `level`, `sprites`, `locked`, `ghost`, `passDoors`, and the detail fields `detail`, `adapt`, `smooth`, `ladder`, `rows` (the pin, or 0), `fade` (the entry fade still to run, 0 when the view is fully bright) and `measuring` (true until entry measurement has picked a step). |
+
+Every e2e script that takes a first-person screenshot must pin detail before it enters first person:
+
+```js
+Gridwalk.Raycaster.setDetail('normal', { adapt: false, rows: 380 }); // screenshots must not depend on machine speed
+```
+
+The reference screenshots were taken at 380 rows. Without the pin, a fast or slow machine would pick a different step and change the picture.
+
+## Proving that Normal is unchanged
+
+`npm run fp-ab` runs [scripts/fp-ab.cjs](../scripts/fp-ab.cjs). It builds the editor from `main` into a temporary folder, builds this checkout, and compares first-person canvas pixels (by hash) for every sample map at each of Normal's four row counts. A correct result is `60 identical, 0 different`. Run it before any first-person change and again after.
+
+What it proves: at those 60 combinations, Normal draws walls, floors, ceilings, sprites, light and fog byte for byte as `main` does, and a step change does not alter the pitch.
+
+What it does not prove: other positions or pitches, walking, door animation, torch flicker, High detail, the HUD and minimap, other window sizes, other browsers, or which step the controller picks. The header of the script lists these limits and explains how it stays repeatable. [TESTING.md](TESTING.md#first-person-ab-check) has the short form.
+
+## Checklist for a new detail feature
+
+Stage 2 of the plan adds 128 px textures and four light samples per square at High. Use this list for that work and any later feature.
+
+1. Run `npm run fp-ab` on the untouched branch first. It must print `60 identical, 0 different`.
+2. Make the feature apply only when the detail level is High. Do not change a code path Normal uses. Normal keeps 64 px textures, `LR` of 2 and its four steps.
+3. If the feature changes what is drawn per frame, check whether the step controller's cost prediction still holds. The prediction assumes cost follows pixel count.
+4. If a feature costs time only on entry (as 128 px textures do), measure that cost on a slow CPU and decide whether it belongs inside the 0.24 s entry fade.
+5. Read the level through the same names the hook needs: keep `fade`, `RES`, `resIdx`, `setResolution`, `renderOnce`, `poke`, `debug` and the `return { enter, exit,` anchor, or update the hook in `scripts/fp-ab.cjs`.
+6. Keep the preference in a browser key (`gridwalk.` prefix), never in the map. If the feature has its own switch, add a Help panel control with a stable id and one plain-words hint.
+7. Update the pinned High screenshots (`fp-high-dungeon.png`, `fp-high-village.png`). Their references come from a Linux CI run through `npm run screenshots:accept -- <folder>`, never from Windows or macOS.
+8. Add a check to `e2e/editor-fp-detail.cjs` for the new behaviour.
+9. Add a line to `CHANGELOG.md` and update this page.
+10. Run `npm run check`, `npm run e2e`, and `npm run fp-ab`, and look at the screenshots.
+
+## What is not verified
+
+Everything here was run in headless Chromium on one Windows desktop. A person with a real mouse and graphics card has not tried it.
+
+- **Real laptops.** The step controller's budget, window and cool-down were chosen from desktop numbers and a 4x CPU slowdown that only stands in for a weak laptop. Whether High settles where the plan expects on real weak hardware is unknown.
+- **Retina and 4K screens.** FULL is in CSS pixels. How a high-density screen looks and performs is untested.
+- **Safari and Firefox.** `image-rendering: pixelated` and the smooth setting were checked only in Chromium.
+- **iPads and touch devices.** First person needs a keyboard and mouse, and nothing was tried on a tablet.
+- **The look of High and of smooth scaling.** The test screenshots prove that High at 720 rows draws and does not change between runs. They do not prove it looks better to a person.
+- **Frame time on slow machines in real use.** The controller's behaviour is tested with made-up costs, not with a genuinely slow computer.

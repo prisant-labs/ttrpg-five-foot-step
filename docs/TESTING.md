@@ -38,6 +38,7 @@ It runs the type-check, all unit tests (including the generator fingerprints), t
 | The map sweep fails with a line missing from `tests/sweep/known-failures.txt` | `npm run sweep:update`, review the diff, commit it | A generator bug was fixed. Updating the file locks the fix in. |
 | The screenshot comparison fails in CI | Look at the `diff/` images in the `e2e-screenshots` artifact | Either a change altered the look by accident, or it was meant and the references need refreshing. See [Comparing screenshots with reference images](#comparing-screenshots-with-reference-images). |
 | `npm run build-legacy` fails with "over its size budget" | Shrink what you added, or raise the limit on purpose | See [Size budget](#size-budget). |
+| You changed `legacy/05-raycaster.js`, or anything first person draws | `npm run fp-ab` | Normal detail must draw exactly what `main` draws. The check builds `main` and this checkout and compares first-person frames byte for byte; it should print `60 identical, 0 different`. See [First-person A/B check](#first-person-ab-check). |
 | You changed a workflow file | Push a branch and open a pull request | A workflow cannot be tested locally. |
 
 ## The layers
@@ -178,11 +179,14 @@ The browser scripts drive a real Chromium through Playwright. Phase 1 is opened 
 | [e2e/editor-painted-doors.cjs](../e2e/editor-painted-doors.cjs) | `npm run e2e` | The Painted style, zoom, the light toggle, then first person: opening a door with the interact key and checking the map changed, a locked door, a hazard alert, and undo of the door. Then a second page with a fake clock checks torch flicker and door animation (see [Time-based animation in browser tests](#time-based-animation-in-browser-tests)): the light beside a torch changes over one second, a door shows progress strictly between 0 and 1 at about 100 ms and no animation after 300 ms, closing animates too, and the Help panel's Reduce motion box stops both. It writes `e2e/out/q5-door-mid.png` (a half-open door) and `e2e/out/q5-help-reduce-motion.png`. | A console error or page error on either page, a failed Q5 check, or an exception. It prints failed self-checks from the first page but does not fail the run on them. |
 | [e2e/editor-prebuilts-firstperson.cjs](../e2e/editor-prebuilts-firstperson.cjs) | `npm run e2e` | The setting picker, creating a Deep forest map from a seed, stamping a prebuilt (Tavern common room), undo and redo of the stamp, a round trip, the generator panel controls, and first person in eight settings (forest, tundra, tower, graveyard, volcanic, coast, castle, icecave). Then the share-link checks (`PASS` and `FAIL` lines): a link opened at load, the Share dialog in its exact, edited and hand-drawn cases, links from the generator panel and the new-map dialog opened in fresh pages and compared, a link pasted into an open tab (asks first, Cancel and accept), a markup seed that must inject nothing, invalid and older-version links, the autosave left alone, and the self-check. | A console error or page error, an exception, or any share-link `FAIL`. The run exits with an error status when a share-link check fails. |
 | [e2e/editor-contact-sheets.cjs](../e2e/editor-contact-sheets.cjs) | `npm run e2e` | Draws contact sheets in the page and saves them as PNG files: icons in three styles, first-person sprites, every prebuilt, and settings in two styles. Then renders the dungeon sample as the DM sees it and as a player copy, and exports through the real dialog with and without Player copy. Then runs the self-check. | A console error or page error, a failed self-check, or an exception. It also has a few real assertions for the player copy: hidden items left in the player view, a wrong download name, or a Labels checkbox that does not disable. |
+| [e2e/editor-fp-detail.cjs](../e2e/editor-fp-detail.cjs) | `npm run e2e` | The first-person detail setting. The step controller is fed made-up frame costs: slow frames drop one step, fast frames rise only when the next step is predicted to fit, nothing rises within five seconds of a drop, the steps never leave the ladder, and the entry measurement picks the expected step. Then Normal pinned at 380 rows stays there while walking, High pinned at 720 rows takes `fp-high-dungeon.png` and `fp-high-village.png`, High without a pin lands on a step of its ladder, and the Help panel's detail control and smooth scaling box are stored, survive a reload and change the view. It writes `e2e/out/fp-detail-help.png`. | A console error or page error, a failed check, or an exception. |
 | [e2e/app-smoke.cjs](../e2e/app-smoke.cjs) | `npm run e2e:app` | The phase 2 app: paint, wall, undo, open samples, switch to 3D, walk forward with the keyboard, open a door, and return to 2D. It prints whether the canvases exist, whether the player moved, and whether undo is enabled after a door opens, but it does not compare those values with anything. | A console error or page error, or an exception (including a button that cannot be found). It does not run a self-check. |
 
-`npm run e2e` first runs `npm run build-legacy`, then chains the four phase 1 scripts with `&&`, then compares 14 of their screenshots with reference images (see [Comparing screenshots with reference images](#comparing-screenshots-with-reference-images)). If one step fails, the later ones do not run. In CI the phase 2 step runs even when the phase 1 step fails, so one run reports both.
+`npm run e2e` first runs `npm run build-legacy`, then chains the six phase 1 scripts with `&&`, then compares 16 of their screenshots with reference images (see [Comparing screenshots with reference images](#comparing-screenshots-with-reference-images)). If one step fails, the later ones do not run. In CI the phase 2 step runs even when the phase 1 step fails, so one run reports both.
 
 The scripts reach into the page through test hooks: `window.Gridwalk` for phase 1 and `window.__gridwalk3d` for phase 2. They also call helper methods on `Gridwalk.Raycaster` such as `poke` (set the player position) and `debug` (read it). Those names are kept on purpose, as AGENTS.md explains. Three more hooks serve the motion checks. `setReduceMotion(bool)` is what the Help panel calls. `lightAt(x, y)` returns the light sample at a map position, as last computed (each drawn frame recomputes it, and turning reduced motion on or off recomputes it at once). `doorAnims()` returns the door animations still running, each with a `progress` from 0 to 1.
+
+First person draws at a number of rows that depends on how fast the machine is, so every script that takes a first-person screenshot pins it first with `Gridwalk.Raycaster.setDetail('normal', { adapt: false, rows: 380 })`. Every reference first-person screenshot was taken at 380 rows. A pin lasts until the page reloads or `setDetail` is called again. `setDetail(level, opts)` is what the Help panel calls (`level` is `'normal'` or `'high'`; `opts.rows` pins a row count and turns adaptation off unless `opts.adapt` is given), and `setSmooth(bool)` switches smooth scaling. `debug()` also reports `detail`, `adapt`, `smooth`, `ladder` (the row counts it can step between) and `rows` (the pin, or 0). The step logic is exposed as pure functions for tests: `stepper(options)`, `entryRung(ladder, index, cost)` and `ladderFor(level, viewHeight)`.
 
 ### Continuous integration
 
@@ -214,12 +218,12 @@ A green browser run (`npm run e2e` and `npm run e2e:app`) proves only this:
 - The in-app self-check passed, in the three scripts that enforce it (regression, contact sheets, and the share-link block of the prebuilts script).
 - The screenshots were produced.
 - Every control the scripts click still exists, because a click on a missing control times out and fails the run.
-- On Linux, including CI, 14 chosen screenshots match their reference images. Elsewhere this comparison is skipped.
+- On Linux, including CI, 16 chosen screenshots match their reference images. Elsewhere this comparison is skipped.
 
 A green browser run does not prove:
 
 - **That the logged values are right.** The scripts print many values (object counts, positions, frame rates, timings, whether the canvases exist, whether the player moved) with `log(...)`. Nothing compares them with an expected number. The scripts contain no assertions. A wrong count prints and the run stays green.
-- **That the screenshots look right.** Only 14 of about 54 screenshots are compared with a reference, and only on Linux. A matching screenshot proves the look did not change since the reference was accepted, not that the reference was right. The other screenshots, including most first-person views, are still checked only by a person opening them.
+- **That the screenshots look right.** Only 16 of about 57 screenshots are compared with a reference, and only on Linux. A matching screenshot proves the look did not change since the reference was accepted, not that the reference was right. The other screenshots, including most first-person views, are still checked only by a person opening them.
 - **That the editor feels right with a real mouse.** Nothing in this project has been tried by a person with a real mouse and a real GPU. All browser runs so far used scripted headless Chrome with software rendering.
 - **That it works in Firefox or Safari.** Only Chromium is tested.
 - **That maps are fun.** The generators produce valid maps. Nobody has judged whether they play well.
@@ -298,6 +302,7 @@ Every browser script writes into `e2e/out/`, which is gitignored. The folder is 
 | `d1-fp-start.png`, `d2-fp-walk.png`, `d3-fp-level2.png`, `d4-fp-ship.png`, `d4-fp-village.png` | First person at the start, after walking, on a second level, and on two other samples. | regression |
 | `b-dungeon-tactical.png`, `b-dungeon-parchment.png`, `b-village-tactical.png`, `b-village-parchment.png`, `b-ship-tactical.png` | Sample maps in the Tactical and Parchment styles. | regression |
 | `p1-dungeon.png` to `p5-fp-door.png` | The Painted style, zoomed, with lights off, and a first-person door. | painted doors |
+| `fp-high-dungeon.png`, `fp-high-village.png`, `fp-detail-help.png` | First person at High detail pinned at 720 rows, at the dungeon start and at the village start, and the Help panel with the First-person detail and Smooth scaling controls. | fp detail |
 | `q5-door-mid.png`, `q5-help-reduce-motion.png` | A wood door about half slid open, with the corridor visible through the open half, and the Help panel with the Reduce motion box ticked. | painted doors |
 | `y2-prebuilts.png`, `y3-ghost.png`, `y4-stamped.png` | The prebuilt tab, the placement ghost, and the stamped result. | prebuilts |
 | `q4-dm-copy.png`, `q4-player-copy.png` | The dungeon sample's busiest level as the DM sees it, and as a player copy. Compare them: the player copy has no secret-door discs, traps, spawn markers or labels. | contact sheets |
@@ -310,18 +315,20 @@ The scripts also write `export.png` (a PNG export), `sample-*.json` files, and a
 
 ### Comparing screenshots with reference images
 
-[e2e/compare-screenshots.mjs](../e2e/compare-screenshots.mjs) runs last in `npm run e2e`. It compares 14 screenshots in `e2e/out/` with the committed images in `e2e/reference/`, using [pixelmatch](https://github.com/mapbox/pixelmatch). A pixel counts as different when its colour moves past pixelmatch's threshold of 0.1. A screenshot fails when more than 0.05 percent of its pixels differ, or more than 0.5 percent for the four first-person views. For each failure the script writes an image to `e2e/out/diff/` with the changed pixels in red. The CI job summary lists those files, and they are in the `e2e-screenshots` artifact.
+[e2e/compare-screenshots.mjs](../e2e/compare-screenshots.mjs) runs last in `npm run e2e`. It compares 16 screenshots in `e2e/out/` with the committed images in `e2e/reference/`, using [pixelmatch](https://github.com/mapbox/pixelmatch). A pixel counts as different when its colour moves past pixelmatch's threshold of 0.1. A screenshot fails when more than 0.05 percent of its pixels differ, or more than 0.5 percent for the six first-person views. For each failure the script writes an image to `e2e/out/diff/` with the changed pixels in red. The CI job summary lists those files, and they are in the `e2e-screenshots` artifact.
 
 | Compared | Screenshots |
 |---|---|
 | Contact sheets | `x-icons-tactical`, `x-sprites`, `x-prefabs` |
 | Editor views with panels and dialogs | `a1-picker`, `y2-prebuilts`, `y4-stamped`, `q1-share-dialog`, `b-dungeon-tactical` |
 | Maps | `p1-dungeon` (Painted style with lighting), `c-dwarven` (a generated dwarven hall) |
-| First person | `d1-fp-start`, `d3-fp-level2`, `p5-fp-door`, `y-fp-tower` |
+| First person | `d1-fp-start`, `d3-fp-level2`, `p5-fp-door`, `y-fp-tower` (Normal, pinned at 380 rows), `fp-high-dungeon`, `fp-high-village` (High, pinned at 720 rows) |
 
 The icon and sprite sheets start at fixed offsets (see [The screenshots worth looking at](#the-screenshots-worth-looking-at)), so the first 37 icons and the first 34 sprites are not compared.
 
-**Why only these 14.** Two full local runs on 2026-12-08 were compared screenshot by screenshot. About a dozen screenshots changed between the runs with nothing else changed: zoomed views (scroll timing), walking views (how long a key was held) and first-person views with flickering torches. Comparing those would fail at random, so they are left out. The 14 chosen ones matched exactly, except `d1-fp-start` at 0.005 percent. The references were then accepted from a CI run on pull request 19 (test quality gates), and two further Linux runs compared against them. In both, the ten flat views matched exactly and the four first-person views differed by at most 0.006 percent, mostly the frames-per-second counter in the corner. Each reference adds to the repository, and so does every refresh, so the list is kept short: the 14 Linux references are 5.2 MB. All 43 locally stable screenshots would be about 27 MB.
+**Why only these.** The first 14 were chosen this way. Two full local runs on 2026-12-08 were compared screenshot by screenshot. About a dozen screenshots changed between the runs with nothing else changed: zoomed views (scroll timing), walking views (how long a key was held) and first-person views with flickering torches. Comparing those would fail at random, so they are left out. The 14 chosen ones matched exactly, except `d1-fp-start` at 0.005 percent. The references were then accepted from a CI run on pull request 19 (test quality gates), and two further Linux runs compared against them. In both, the ten flat views matched exactly and the four first-person views differed by at most 0.006 percent, mostly the frames-per-second counter in the corner. Each reference adds to the repository, and so does every refresh, so the list is kept short: the 14 Linux references are 5.2 MB. All 43 locally stable screenshots would be about 27 MB.
+
+The two High views, `fp-high-dungeon` and `fp-high-village`, were added on 2026-12-09 with the First-person detail setting. They are taken with reduced motion on, so torch flicker does not move them, and at a pinned 720 rows, so machine speed does not change them. Until their references are accepted from a Linux CI run, the comparison reports them as `no reference image yet` and fails on Linux.
 
 **Why Linux only.** Fonts and anti-aliasing differ between operating systems, so a reference made on one machine fails on another. The references come from the CI runner (`ubuntu-latest`), and the comparison runs only on Linux. On Windows and macOS the script prints that it skipped. `SCREENSHOTS=compare` forces a comparison anywhere, and `SCREENSHOTS=skip` turns it off.
 
@@ -332,9 +339,18 @@ The icon and sprite sheets start at fixed offsets (see [The screenshots worth lo
 3. Run `npm run screenshots:accept -- _local/ci-shots`.
 4. Commit `e2e/reference/` with the change that caused it.
 
-The accept command copies only the 14 listed files, and removes a reference that is no longer listed. Run without a folder on Windows or macOS, it refuses, because those screenshots would never match on Linux.
+The accept command copies only the 16 listed files, and removes a reference that is no longer listed. Run without a folder on Windows or macOS, it refuses, because those screenshots would never match on Linux.
 
 To compare a different screenshot, add it to `SHOTS` in the script. First run the browser suite twice and check that the screenshot comes out the same both times.
+
+### First-person A/B check
+
+`npm run fp-ab` runs [scripts/fp-ab.cjs](../scripts/fp-ab.cjs). It proves that Normal detail still draws first person exactly as `main` does. It builds the editor from `main`'s `legacy/` folder into a temporary folder, without touching your checkout, then builds this checkout into `dist-legacy/gridwalk.html`. For every sample map, at each of Normal's four row counts (220, 300, 380 and 460), it draws the start position at three view angles, looking level, and compares the canvas pixels by hash. A fourth frame looks up 30 rows at another Normal row count, steps to the row count under test and draws without resetting the pitch. That frame catches any change to what a step change does to the pitch, which the level frames cannot see. A pass prints `fp-ab: 60 identical, 0 different` (15 samples times 4 row counts). Any difference prints a `DIFF` block and exits 1.
+
+- `node scripts/fp-ab.cjs --ref <branch, tag or commit>` uses another baseline.
+- `node scripts/fp-ab.cjs <baseline.html> <candidate.html>` compares two built files as they are.
+
+It does not cover other pitches, walking, door animation, torch flicker, High detail, the HUD, or other window sizes. The header comment of the script lists these limits and explains the steps that make it repeatable: reduced motion on, the entry fade frozen, and the status bar's message padding removed. It injects a hook before `return { enter, exit,` in `legacy/05-raycaster.js` and uses the names `fade`, `RES`, `resIdx` and `setResolution`. Keep those names, or update the hook.
 
 ### Download the screenshots from a pull request
 
@@ -444,7 +460,7 @@ Node 22 is what `.nvmrc` pins, and CI uses it. The package accepts Node 20.19 or
 ## Known gaps
 
 - Nothing has been tried by a person with a real mouse and a real GPU.
-- Browser tests assert crashes, console errors and (in three scripts) the self-check, and on Linux they compare 14 screenshots with reference images. They do not compare the other screenshots or check the printed values, except the share-link block of the prebuilts script, which prints `PASS` or `FAIL` for each of its own checks and fails the run on any `FAIL`. The Q5 motion block in `editor-painted-doors.cjs` also fails the run when a flicker or door-animation check is false.
+- Browser tests assert crashes, console errors and (in three scripts) the self-check, and on Linux they compare 16 screenshots with reference images. They do not compare the other screenshots or check the printed values, except the share-link block of the prebuilts script, which prints `PASS` or `FAIL` for each of its own checks and fails the run on any `FAIL`. The Q5 motion block in `editor-painted-doors.cjs` also fails the run when a flicker or door-animation check is false.
 - Firefox and Safari are untested.
 - The contact sheets show only the later part of the catalog and the later settings, because of fixed offsets in the script. The screenshot comparison inherits this: older icons and sprites are not compared.
 - One phase 1 script does not fail on a failed self-check (painted doors), and the phase 2 smoke test has no self-check. The prebuilts script runs the self-check only inside its share-link block.

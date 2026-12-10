@@ -14,6 +14,27 @@ Options 1 to 4 fit in the phase 1 editor without breaking its rules: no new depe
 
 The recommended order is option 1 with the Detail setting first, then options 3 and 4, then option 5 once D4 is settled.
 
+## Progress
+
+This section is updated as each stage lands. The design reference for what has been built is [docs/FIRST-PERSON.md](../FIRST-PERSON.md); this plan keeps the reasoning and the measurements behind it.
+
+| Stage | Status | Pull request | Notes |
+|---|---|---|---|
+| 1. Detail setting, High steps, smooth scaling (options 1 and 2) | Built 2026-12-09, in review | Stage 1 PR (feat/fp-detail-stage1) | See "Stage 1 decisions" below |
+| 2. 128 px textures and four light samples per square (options 3 and 4) | Not started | | Scale-only textures first; the new detail art waits for the owner to see High at the table |
+| 3. Graphics-card drawing (option 5) | Waiting on D4 (phase 1 first, or port first) | | Not started until D4 is decided |
+
+### Stage 1 decisions
+
+The owner chose these on 2026-12-09, or they were decided while building and are open to change:
+
+- **High is the default** (owner's choice). A browser with no stored preference gets High.
+- **Smooth scaling is its own checkbox, off by default** (decided while building, open question 2 below). Crisp pixels stay the default look at both levels.
+- **The rise rule keeps a 25% margin.** A step up must be predicted to cost at most 7.5 ms (three quarters of the 10 ms budget). On the owner's desktop this settles High at 720 rows, because full height (830 rows) is predicted at about 9 ms. Raising the factor to 0.9 would reach full height on that machine, at more risk of stepping back down. This is a tuning choice for after the owner has tried it.
+- **The "lowered" note follows only a real drop while walking.** Entry measurement picks a size during the fade-in, before the DM has seen a sharper picture, so it shows no note.
+- **Pitch is rescaled on a step change at High only.** Normal leaves it alone, exactly as before. Both reviewers flagged the first version, which rescaled it at Normal too.
+- **Every entry measures afresh.** Before this change, the step reached in one walk carried over to the next.
+
 ## What was measured
 
 All numbers come from headless Chromium on the owner's desktop at 1440 by 900. Each figure is the median time to draw one frame, taken over 30 frames after 5 warm-up frames. The "4x" column slows the CPU four times through Chrome's throttling. It stands in for a weak laptop, but it is not one.
@@ -152,7 +173,7 @@ Each stage is one pull request and can be tried at the table before the next one
 
 ## Open questions for the owner
 
-1. **Which detail level should be the default?** High degrades to today's picture on a weak computer, so it is safe as a default. It does change the look on a fast one. The recommendation is High, with the owner checking the look first.
+1. **Which detail level should be the default?** Answered 2026-12-09: High.
 2. **Crisp or smooth pixels at High?** Crisp keeps the retro character. Smooth hides stair-steps on a computer that cannot reach full resolution.
 3. **Option 5: route 5a, route 5b, or neither for now?** This waits on D4.
 

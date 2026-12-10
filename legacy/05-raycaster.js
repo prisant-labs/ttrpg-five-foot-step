@@ -22,12 +22,59 @@ const Raycaster = (() => {
   const anims = [], animN = new Map(), animW = new Map(); // door animations; animN and animW index the ones on the level being drawn by edge number
   let aU = 0, aV = 0; // out-values of animHit()
   let wrap = null, cv = null, ctx = null, hudTop = null, hudPrompt = null, mini = null, miniBase = null;
-  let W = 0, H = 0, img = null, pix = null, depth = null, focal = 1, resIdx = 2;
+  let W = 0, H = 0, img = null, pix = null, depth = null, focal = 1, resIdx = 2; // resIdx: the step of the ladder below that the view is drawn at
   const P = { x: 0, y: 0, a: 0, pitch: 0, vx: 0, vy: 0 };
   const keys = {};
-  let locked = false, passDoors = false, ghost = false, releasing = false, hudMouse = null, raf = 0, last = 0, fps = 60, slowFrames = 0, fastFrames = 0, dragLook = null, fade = 0, alertUntil = 0, lastHazard = null, note = "", noteUntil = 0, hudAlert = null;
+  let locked = false, passDoors = false, ghost = false, releasing = false, hudMouse = null, raf = 0, last = 0, fps = 60, dragLook = null, fade = 0, alertUntil = 0, lastHazard = null, note = "", noteUntil = 0, hudAlert = null;
   const mixc = (a, b, t) => Render2D.mix(a, b, t);
   function prng(seed) { let s = (seed | 0) || 1; return () => { s ^= s << 13; s ^= s >>> 17; s ^= s << 5; return ((s >>> 0) % 1000003) / 1000003; }; }
+
+  /* ---------------- detail level and resolution steps ----------------
+     The view is drawn at a number of rows from a ladder of steps and stretched to fit the screen. Normal uses RES, the four
+     steps first person has always had, and draws exactly what it always drew at each of them. High adds bigger steps up to
+     the view's height in CSS pixels. With adaptation on, entering first person times a few frames and jumps to the step that
+     fits the frame budget; after that the stepper moves one step at a time. Textures and lighting never change with the step. */
+  const RES_HIGH = [220, 300, 380, 460, 540, 640, 720], FULL_MAX = 1440, START_ROWS = { normal: 380, high: 460 };
+  const BUDGET = 10, RISE = 0.75; // ms per drawn frame (leaves room to copy the picture to the screen within 16.7 ms), and the share of it a step up must be predicted to fit in
+  let detail = "high", adapt = true, pinRows = 0, smooth = false, ladder = RES, stepper = null, entry = null, loweredSaid = false;
+  const median = (a) => { const s = a.slice().sort((x, y) => x - y), n = s.length; return n % 2 ? s[(n - 1) / 2] : (s[n / 2 - 1] + s[n / 2]) / 2; };
+  /** The ladder for a detail level. High: RES_HIGH below the view's height, then the height itself (rounded, at most FULL_MAX, at least the first step). */
+  function ladderFor(level, viewH) {
+    if (level !== "high") return RES;
+    const full = Math.max(RES[0], Math.min(FULL_MAX, Math.round(viewH) || 0));
+    return RES_HIGH.filter((r) => r < full).concat(full);
+  }
+  /** The index of the highest step at or below rows, or 0. */
+  const stepAtOrBelow = (lad, rows) => { let i = 0; while (i + 1 < lad.length && lad[i + 1] <= rows) i++; return i; };
+  /** Entry measurement: the highest step whose predicted cost fits in riseFactor * budget, or the lowest step if none does.
+      Cost follows pixel count, so a step's cost is predicted as cost * (its rows / the current rows) squared. */
+  function entryRung(lad, index, cost, budget = BUDGET, riseFactor = RISE) {
+    let best = 0;
+    for (let i = 0; i < lad.length; i++) if (cost * (lad[i] / lad[index]) ** 2 <= riseFactor * budget) best = i;
+    return best;
+  }
+  /** The step controller, a pure function of the frame costs it is fed (no DOM, no clock of its own), so tests can drive it with made-up costs.
+      push(costMs, nowMs) returns the new step index when it moves one step, or -1. It acts only on a full window of costs and clears the window after
+      any move. Down: the median cost is over budget. Up: the next step's predicted cost fits in riseFactor * budget, and coolDown ms have passed since the
+      last drop, so it does not flip back and forth. */
+  function createStepper({ ladder: lad, index = 0, budget = BUDGET, window: size = 30, coolDown = 5000, riseFactor = RISE }) {
+    const costs = []; let lastDrop = -Infinity;
+    const fit = (i) => Math.max(0, Math.min(lad.length - 1, i | 0));
+    const st = {
+      index: fit(index),
+      push(cost, now) {
+        costs.push(cost); if (costs.length > size) costs.shift();
+        if (costs.length < size) return -1;
+        const m = median(costs), i = st.index;
+        if (m > budget) { if (i === 0) return -1; st.index = i - 1; lastDrop = now; costs.length = 0; return st.index; }
+        if (i < lad.length - 1 && now - lastDrop >= coolDown && m * (lad[i + 1] / lad[i]) ** 2 <= riseFactor * budget) { st.index = i + 1; costs.length = 0; return st.index; }
+        return -1;
+      },
+      reset(i) { st.index = fit(i); costs.length = 0; },
+      setLadder(next, i) { lad = next; st.reset(i); }, // a window resize changes High's top step; the last drop time is kept
+    };
+    return st;
+  }
 
   /* ---------------- procedural textures ---------------- */
   function texFrom(draw, amt, seed, glow) {
@@ -512,7 +559,13 @@ const Raycaster = (() => {
   /* ---------------- rendering ---------------- */
   function setResolution() {
     const r = wrap.getBoundingClientRect(), aspect = clamp(r.width / Math.max(1, r.height), 0.5, 2.6);
-    H = RES[resIdx]; W = Math.round(H * aspect / 2) * 2;
+    const next = ladderFor(detail, r.height); // High's top step follows the view's height, so a resize can change the ladder
+    if (next.join() !== ladder.join()) { resIdx = stepAtOrBelow(next, ladder[resIdx]); ladder = next; if (stepper) stepper.setLadder(ladder, resIdx); }
+    const oldH = H;
+    H = !adapt && pinRows ? pinRows : ladder[resIdx]; W = Math.round(H * aspect / 2) * 2;
+    // Pitch is kept in rows, so on High a step change scales it with the height; otherwise the view would tilt, and a jump to a much smaller
+    // step could leave the horizon off the screen. Normal leaves the pitch alone, exactly as before High existed (fp-ab checks this).
+    if (detail === "high" && oldH && H !== oldH) P.pitch *= H / oldH;
     cv.width = W; cv.height = H;
     img = ctx.createImageData(W, H); pix = new Uint32Array(img.data.buffer); depth = new Float32Array(W * H);
     focal = (W / 2) / Math.tan(FOV / 2);
@@ -698,10 +751,31 @@ const Raycaster = (() => {
     render();
     const cost = performance.now() - t0;
     fps += (1 / dt - fps) * 0.08;
-    // keep the frame rate up: drop or raise the internal resolution when the renderer is clearly slow or fast
-    if (cost > 13) { slowFrames++; fastFrames = 0; } else if (cost < 5) { fastFrames++; slowFrames = 0; } else { slowFrames = 0; fastFrames = 0; }
-    if (slowFrames > 25 && resIdx > 0) { resIdx--; slowFrames = 0; setResolution(); } else if (fastFrames > 240 && resIdx < RES.length - 1) { resIdx++; fastFrames = 0; setResolution(); }
+    if (adapt) adaptTo(cost, now);
     drawMinimap(); updateHud();
+  }
+  /** Keep the frame rate up. Only frames drawn by frame() come here; renderOnce() never does, so tests that time frames do not move the step. */
+  function adaptTo(cost, now) {
+    let next;
+    const fromEntry = !!entry;
+    if (entry) { // entry measurement, during the fade-in: skip 3 warm-up frames, take the median of the next 8, jump to the step that fits
+      if (++entry.seen <= 3) return;
+      entry.costs.push(cost);
+      if (entry.costs.length < 8) return;
+      next = entryRung(ladder, resIdx, median(entry.costs)); entry = null; stepper.reset(next);
+    } else next = stepper.push(cost, now);
+    if (next < 0) return;
+    const dropped = next < resIdx && !fromEntry;
+    if (next !== resIdx) { resIdx = next; setResolution(); }
+    // The note follows only a real drop while walking. Entry measurement picks a size during the fade and lowers nothing the DM saw.
+    if (detail === "high" && !loweredSaid && dropped) { loweredSaid = true; say("High detail lowered to " + ladder[resIdx] + " rows to keep it smooth"); }
+  }
+  /** Pick the starting step for the detail level and start measuring afresh. Needs the view on screen, for its height. */
+  function startSteps() {
+    ladder = ladderFor(detail, wrap.getBoundingClientRect().height);
+    resIdx = stepAtOrBelow(ladder, pinRows || START_ROWS[detail]);
+    stepper = adapt ? createStepper({ ladder, index: resIdx }) : null;
+    entry = adapt && !pinRows ? { seen: 0, costs: [] } : null; // with adapt and rows both given, start at those rows and let the stepper move from there
   }
 
   /* ---------------- input and lifecycle ---------------- */
@@ -742,7 +816,7 @@ const Raycaster = (() => {
     wrap = document.createElement("div"); wrap.id = "fpWrap"; wrap.hidden = true;
     wrap.innerHTML = '<canvas id="fp" aria-label="First person view"></canvas><div id="fpTop"></div><canvas id="fpMini" width="170" height="170" aria-label="Minimap"></canvas><div id="fpCross"></div><div id="fpAlert" hidden></div><div id="fpPrompt" hidden></div><div id="fpMouse" hidden>Click the view to look around with the mouse<small>or turn with the ← → arrow keys</small></div><div id="fpHelp">WASD move · mouse look (M turns it off and on) · Shift run · E door or stairs · F through doors · G through walls · Esc back to editor</div>';
     stage.append(wrap);
-    cv = wrap.querySelector("#fp"); ctx = cv.getContext("2d"); hudTop = wrap.querySelector("#fpTop"); hudPrompt = wrap.querySelector("#fpPrompt"); hudAlert = wrap.querySelector("#fpAlert"); hudMouse = wrap.querySelector("#fpMouse"); mini = wrap.querySelector("#fpMini");
+    cv = wrap.querySelector("#fp"); applySmooth(); ctx = cv.getContext("2d"); hudTop = wrap.querySelector("#fpTop"); hudPrompt = wrap.querySelector("#fpPrompt"); hudAlert = wrap.querySelector("#fpAlert"); hudMouse = wrap.querySelector("#fpMouse"); mini = wrap.querySelector("#fpMini");
     cv.addEventListener("mousedown", (ev) => { if (!locked) { requestLock(); dragLook = { x: ev.clientX, y: ev.clientY }; } });
     window.addEventListener("mouseup", () => { dragLook = null; });
     window.addEventListener("mousemove", onMouseMove);
@@ -758,7 +832,7 @@ const Raycaster = (() => {
       P.x = start.x; P.y = start.y; P.a = start.angle || 0; P.pitch = 0; P.vx = P.vy = 0; fade = 0.6;
       for (const k of Object.keys(keys)) keys[k] = false;
       wrap.hidden = false; active = true;
-      setResolution();
+      startSteps(); setResolution();
       window.addEventListener("keydown", kd, true); window.addEventListener("keyup", ku, true);
       requestLock();
       last = performance.now(); raf = requestAnimationFrame(frame);
@@ -778,9 +852,24 @@ const Raycaster = (() => {
   function spriteCanvas(typeId) { const cv = document.createElement("canvas"); cv.width = cv.height = T; cv.getContext("2d").putImageData(new ImageData(new Uint8ClampedArray(spriteFor(SPRITES[typeId] ? typeId : "unknown").buffer.slice(0)), T, T), 0, 0); return cv; }
   /** Reduce motion on: flicker holds at its mean and doors snap. The UI calls this at start-up and when the setting changes. */
   function setReduceMotion(on) { reduceMotion = !!on; if (reduceMotion) anims.length = 0; if (lv) { lv.isStatic = false; applyLight(lv); } }
+  /** First-person detail: "normal" (today's four steps) or "high". opts.adapt (default true) lets the step follow the frame cost; opts.rows pins an
+      exact row count and turns adaptation off unless opts.adapt says otherwise. The UI calls this at start-up and when the setting changes; tests pin
+      rows so screenshots do not depend on machine speed. It applies at once in first person, otherwise at the next entry, and lasts until called again. */
+  function setDetail(level, opts) {
+    const o = opts || {};
+    detail = level === "normal" ? "normal" : "high";
+    pinRows = o.rows > 0 ? Math.round(o.rows) : 0;
+    adapt = o.adapt != null ? !!o.adapt : !pinRows;
+    if (active) { startSteps(); setResolution(); }
+  }
+  /** Smooth scaling: blend the stretched pixels (image-rendering auto) instead of keeping them crisp (pixelated, the default). */
+  function setSmooth(on) { smooth = !!on; applySmooth(); }
+  function applySmooth() { if (cv) cv.style.imageRendering = smooth ? "auto" : "pixelated"; }
   /** Test hook: the light sample at a map position, as last computed (each drawn frame recomputes it, and turning reduced motion on or off recomputes it at once). */
   function lightAt(x, y) { if (!lv || x < 0 || y < 0 || x >= lv.w || y >= lv.h) return 0; return lv.light[((y * LR) | 0) * lv.w * LR + ((x * LR) | 0)]; }
   /** Test hook: the door animations still running, with progress from 0 to 1. */
   function doorAnims() { const now = performance.now(); return anims.filter((a) => animP(a, now) < 1).map((a) => ({ key: a.key, opening: a.opening, progress: +animP(a, now).toFixed(3) })); }
-  return { enter, exit, setReduceMotion, lightAt, doorAnims, spriteCanvas, hasSprite: (typeId) => !!SPRITES[typeId], isActive: () => active, debug: () => ({ W, H, fps, x: P.x, y: P.y, a: P.a, level: levelIndex, sprites: lv ? lv.sprites.length : 0, locked, ghost, passDoors }), poke: (o) => Object.assign(P, o), canStand: (x, y) => canStand(x, y), renderOnce: () => { const t = performance.now(); tNow = t; render(); return performance.now() - t; }, use: () => useConnector(), interact: () => interact(), doorAhead: () => { const d = doorAhead(); return d ? Object.assign({ dist: d.dist }, d.e) : null; }, hud: () => ({ prompt: hudPrompt.hidden ? "" : hudPrompt.textContent, alert: hudAlert.hidden ? "" : hudAlert.textContent }) };
+  return { enter, exit, setReduceMotion, setDetail, setSmooth, lightAt, doorAnims, spriteCanvas, hasSprite: (typeId) => !!SPRITES[typeId], isActive: () => active,
+    stepper: createStepper, entryRung, ladderFor, // pure step logic, for tests
+    debug: () => ({ W, H, fps, x: P.x, y: P.y, a: P.a, level: levelIndex, sprites: lv ? lv.sprites.length : 0, locked, ghost, passDoors, detail, adapt, smooth, ladder: ladder.slice(), rows: pinRows, fade, measuring: !!entry }), poke: (o) => Object.assign(P, o), canStand: (x, y) => canStand(x, y), renderOnce: () => { const t = performance.now(); tNow = t; render(); return performance.now() - t; }, use: () => useConnector(), interact: () => interact(), doorAhead: () => { const d = doorAhead(); return d ? Object.assign({ dist: d.dist }, d.e) : null; }, hud: () => ({ prompt: hudPrompt.hidden ? "" : hudPrompt.textContent, alert: hudAlert.hidden ? "" : hudAlert.textContent }) };
 })();
