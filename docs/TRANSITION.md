@@ -7,7 +7,7 @@ Written November 30, 2026. This is the handoff from the Claude chat where Gridwa
 ## The short version
 
 1. Unzip. You get one folder, `gridwalk/`, that is ready to be a git repository.
-2. `npm install`, then `npm run check`. It should end with 63 tests passing and two builds.
+2. `npm install`, then `npm run check`. It should end with 102 tests passing and two builds.
 3. `git init`, commit, `gh repo create`.
 4. Run `claude` in the folder. It reads `CLAUDE.md` and knows the project.
 
@@ -44,7 +44,7 @@ npm install
 npm run check
 ```
 
-`npm run check` runs the type-check, 63 unit tests, the phase 2 build and the phase 1 build. Then try both apps:
+`npm run check` runs the type-check, 102 unit tests, the phase 2 build and the phase 1 build. Then try both apps:
 
 ```
 npm run dev              # phase 2 app; open the URL it prints
