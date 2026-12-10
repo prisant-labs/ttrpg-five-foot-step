@@ -149,7 +149,7 @@ Not measured: real laptops, Retina and 4K screens, Safari, Firefox, iPads, and t
 - Size: an estimated 30 to 60 KB, inferred. Phase 1 has about 236 KB left under its 750,000-byte budget.
 - Unverified: how WebGL2 behaves in Safari, on iPads, and after a graphics card reset, as described here. These statements are inferred, not checked.
 
-**5b: the phase 2 3D view (React Three Fiber).** This is a real 3D scene with meshes, lights and shadows, and the long-term route on the roadmap. The phase 2 view has walls, doors and walking today, but no textures, sprites or hazards. Bringing it past phase 1 is backlog row 13 and more.
+**5b: the phase 2 3D view (React Three Fiber).** This is a real 3D scene with meshes, lights and shadows, and the long-term route on the roadmap. The phase 2 view has walls, doors and walking today, but no textures, sprites or hazards. Bringing it past phase 1 is backlog row 16 and more.
 - Effort: largest. It depends on D4 (phase 1 first, or port first). D4 was settled on 2026-12-09 as phase 1 first, so this route waits until the port restarts.
 
 **Testing either route.** CI has no graphics card, so it draws WebGL in software (inferred). That can check that the picture is correct, but not that it is fast. Speed can be checked only on real hardware.

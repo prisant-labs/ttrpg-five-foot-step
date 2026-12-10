@@ -135,7 +135,7 @@ Not verified:
 
 ## Decisions
 
-These came up in the original chat and shape what gets built next. The owner settled four of them on 2026-12-08 and a fifth, D4, on 2026-12-09. One is still open.
+These came up in the original chat and shape what gets built next. The owner settled four of them on 2026-12-08 and the last two, D4 and D6, on 2026-12-09. None is open.
 
 ### Settled on 2026-12-08
 
@@ -152,6 +152,9 @@ These came up in the original chat and shape what gets built next. The owner set
 
    Consequence for first person: the graphics-card stage of the quality plan, if it is built, takes route 5a (WebGL2 inside phase 1), not route 5b (the phase 2 3D view). See [research/2026-12-08-first-person-quality-plan.md](research/2026-12-08-first-person-quality-plan.md).
 
-### Still open
+6. **How players see the map (D6): a mix, mostly paper.** Players mainly see a printed map or a wet-erase mat that the DM draws by hand. A TV or monitor on the table should also work, but it comes second. The owner chose this on 2026-12-09. It sets the order of the next features in [BACKLOG.md](BACKLOG.md):
+   - First, true-scale printing: one square prints at one inch, tiled across ordinary pages.
+   - Next, a mat reference sheet: the level with lettered columns and numbered rows, for copying onto a mat square by square.
+   - Then the TV work: a calibrated full-screen TV mode, and later a player window with room-by-room fog reveal.
 
-6. **How players see the map (D6).** A TV or monitor on the table, a printed map, a wet-erase mat drawn by hand, or a mix. The answer decides which roadmap items come next: a TV favours the calibrated TV mode and a player window, and print favours true-scale printing. See the item list in [research/2026-12-roadmap-research.md](research/2026-12-roadmap-research.md).
+   Both paper features use the Player copy option, which already hides secrets, traps, notes and markers in the PNG export. The item list behind this is in [research/2026-12-roadmap-research.md](research/2026-12-roadmap-research.md).
