@@ -135,7 +135,7 @@ Not verified:
 
 ## Decisions
 
-These came up in the original chat and shape what gets built next. The owner settled four of them on 2026-12-08. Two are still open.
+These came up in the original chat and shape what gets built next. The owner settled four of them on 2026-12-08 and a fifth, D4, on 2026-12-09. One is still open.
 
 ### Settled on 2026-12-08
 
@@ -144,7 +144,14 @@ These came up in the original chat and shape what gets built next. The owner set
 3. **Scope: a map maker, not a virtual tabletop.** The tool will not grow tokens or turn tracking for players. The owner's group uses no virtual tabletop, so export to one is not a priority.
 4. **Ambition: best in class.** The aim is the best tool of its kind, not a quick utility. That favours quality work, such as the test system, over speed.
 
+### Settled on 2026-12-09
+
+5. **Phase 1 first (D4).** New features go into the phase 1 editor, the single file used at the table, before the port to phase 2 continues. The port to phase 2 buys maintainability and real 3D, but it costs weeks in which the table gets nothing new. The owner accepted Claude's recommendation on 2026-12-09. Two rules come with it:
+   - Put a feature's data logic in the shared core files (`legacy/01-model.js`, `01b-library.js`, `02-history.js`, `06-generators.js`), which generate `src/core/gridwalk-core.js`. Phase 2 then gets that logic for free when the port resumes.
+   - Phase 2 is paused, not abandoned. Its build and tests keep running in CI, so it does not rot. The phase 2 rows in [BACKLOG.md](BACKLOG.md) wait until the owner restarts the port.
+
+   Consequence for first person: the graphics-card stage of the quality plan, if it is built, takes route 5a (WebGL2 inside phase 1), not route 5b (the phase 2 3D view). See [research/2026-12-08-first-person-quality-plan.md](research/2026-12-08-first-person-quality-plan.md).
+
 ### Still open
 
-5. **Phase 1 first, or port first (D4).** The phase 1 file already does the job. The port to phase 2 buys maintainability and real 3D, at a cost of weeks. Claude recommends adding the next features to phase 1, and putting their logic in the shared core files so that it ports for free. The quick wins Q1, Q4 and Q5 were built in phase 1 on 2026-12-08.
 6. **How players see the map (D6).** A TV or monitor on the table, a printed map, a wet-erase mat drawn by hand, or a mix. The answer decides which roadmap items come next: a TV favours the calibrated TV mode and a player window, and print favours true-scale printing. See the item list in [research/2026-12-roadmap-research.md](research/2026-12-roadmap-research.md).

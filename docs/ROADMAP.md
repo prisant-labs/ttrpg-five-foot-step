@@ -85,14 +85,15 @@ A scored list of 30 further ideas, with experiments and a "do not build" list, i
 
 ## Decisions
 
-The owner settled these on 2026-12-08. [TRANSITION.md](TRANSITION.md) has the full list, including the two still open.
+The owner settled the first four on 2026-12-08 and the fifth on 2026-12-09. [TRANSITION.md](TRANSITION.md) has the full list, including the one still open.
 
 - **Tactical is the default look.** Painted was Claude's pick from the Style Lab; the owner chose Tactical.
 - **First person is for the DM only.** No player version of the first-person view is needed.
 - **The tool stays a map maker,** not a virtual tabletop. The owner's group uses no virtual tabletop, so export to one is not a priority.
 - **The aim is best in class** for this kind of tool.
+- **Phase 1 first (D4).** New features go into the phase 1 editor before the port continues, with their data logic in the shared core files so the port gets it for free. Phase 2 is paused: it still builds and is tested in CI, but its backlog rows wait.
 
-Still open: whether new features go into phase 1 before the port, and how players see the map at the table (a TV, a printed map, or a mat).
+Still open: how players see the map at the table (D6): a TV, a printed map, or a mat.
 - Unreal Engine remains a curiosity track, not a plan. The schema is engine-neutral, so an importer could be written later without changing saves.
 
 ## Known gaps in testing
