@@ -80,12 +80,12 @@ A scored list of 30 further ideas, with experiments and a "do not build" list, i
 ## Ideas held back from this pass
 
 - **Low barriers as a wall type** (fences, railings, hedges you can see over but not cross). Today these are objects. Doing it properly is a new edge type, which means schema v3 and a migration.
-- **Object variants** (colour and material choices per object). Needs a `props.variant` field: small schema change, large art cost.
+- **Object variants** (colour and material choices per object). Needs a `props.variant` field: small schema change, large art cost. Now [issue #47 (object variants)](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/47) in the [backlog](BACKLOG.md).
 - **Biome blends** (forest into swamp on one map). The wilderness generator takes one parameter set per map today.
 
 ## Decisions
 
-The owner settled the first four on 2026-12-08 and the last two on 2026-12-09. [TRANSITION.md](TRANSITION.md) has the full list. None is open.
+The owner settled the first four on 2026-12-08 and the last two on 2026-12-09. [TRANSITION.md](TRANSITION.md) has the full list. One new question is open: whether object art must stay drawn in code, raised on 2026-12-10 for creature tokens ([issue #37](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/37)). The [object art research report](research/2026-12-10-object-art-options.md) lays out the options and recommends one.
 
 - **Tactical is the default look.** Painted was Claude's pick from the Style Lab; the owner chose Tactical.
 - **First person is for the DM only.** No player version of the first-person view is needed.
