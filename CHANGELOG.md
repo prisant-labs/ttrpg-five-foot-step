@@ -4,6 +4,10 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ## [Unreleased]
 
+### For developers
+
+- Decision D4 is settled: new features go into the phase 1 editor first, with their data logic in the shared core files so the phase 2 port gets it for free. Phase 2 is paused but still built and tested. See [docs/TRANSITION.md](docs/TRANSITION.md); `AGENTS.md` carries the rule for agents.
+
 ## [0.2.0] - 2026-12-09
 
 This release makes first person sharper and easier to move around in. A new detail setting draws the walkthrough at up to full screen height with finer textures and lighting, and lowers itself on a slower computer, so the worst case is the picture you had before. You can also walk through walls, and the editor shows larger previews.

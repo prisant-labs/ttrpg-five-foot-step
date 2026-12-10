@@ -10,7 +10,7 @@ Yes, first person can lower its own quality gracefully, and it already does so i
 - **High** lets a fast computer go further: full on-screen resolution, sharper textures, finer lighting and optional smooth scaling.
 - **On a weak computer, High settles where Normal is today.** The worst case for anyone who picks High is the picture they already have.
 
-Options 1 to 4 fit in the phase 1 editor without breaking its rules: no new dependency and no build step, and they add a few kilobytes. Option 5, drawing on the graphics card, is a separate and much larger decision. It is tied to decision D4, which is still open: phase 1 first, or port first.
+Options 1 to 4 fit in the phase 1 editor without breaking its rules: no new dependency and no build step, and they add a few kilobytes. Option 5, drawing on the graphics card, is a separate and much larger decision. It was tied to decision D4 (phase 1 first, or port first), which the owner settled on 2026-12-09: phase 1 first. Option 5 would therefore take route 5a.
 
 The recommended order is option 1 with the Detail setting first, then options 3 and 4, then option 5 once D4 is settled.
 
@@ -23,7 +23,7 @@ This section is updated as each stage lands. The design reference for what has b
 | 1. Detail setting, High steps, smooth scaling (options 1 and 2) | Merged 2026-12-09 | [#26](https://github.com/prisant-labs/ttrpg-five-foot-step/pull/26) | See "Stage 1 decisions" below |
 | 2. 128 px textures and four light samples per square (options 3 and 4) | Merged 2026-12-09 | [#27](https://github.com/prisant-labs/ttrpg-five-foot-step/pull/27) | Scale-only textures. The new detail art waits for the owner to see High at the table. See "Stage 2 results" below |
 | Fix: the step each level settles on when the computer is slow | Merged 2026-12-09 | [#28](https://github.com/prisant-labs/ttrpg-five-foot-step/pull/28) | Normal keeps its original rule; High drops only past 13 ms. See the correction under "Stage 1 decisions" |
-| 3. Graphics-card drawing (option 5) | Waiting on D4 (phase 1 first, or port first) | | Not started until D4 is decided |
+| 3. Graphics-card drawing (option 5) | Held for the owner's play-test | | D4 was settled on 2026-12-09 (phase 1 first), so the route is 5a, WebGL2 inside phase 1. It starts only if High at full resolution is not sharp enough on the owner's own computer |
 
 ### Stage 1 decisions
 
@@ -150,11 +150,13 @@ Not measured: real laptops, Retina and 4K screens, Safari, Firefox, iPads, and t
 - Unverified: how WebGL2 behaves in Safari, on iPads, and after a graphics card reset, as described here. These statements are inferred, not checked.
 
 **5b: the phase 2 3D view (React Three Fiber).** This is a real 3D scene with meshes, lights and shadows, and the long-term route on the roadmap. The phase 2 view has walls, doors and walking today, but no textures, sprites or hazards. Bringing it past phase 1 is backlog row 13 and more.
-- Effort: largest. It depends on D4, the open decision about whether new features go into phase 1 before the port.
+- Effort: largest. It depends on D4 (phase 1 first, or port first). D4 was settled on 2026-12-09 as phase 1 first, so this route waits until the port restarts.
 
 **Testing either route.** CI has no graphics card, so it draws WebGL in software (inferred). That can check that the picture is correct, but not that it is fast. Speed can be checked only on real hardware.
 
 **Recommendation.** Do not start option 5 until options 1 to 4 are in use and D4 is decided. If High at full resolution looks good enough, 5a may never be needed.
+
+**Update, 2026-12-09.** Options 1 to 4 shipped in v0.2.0, and D4 was settled as phase 1 first, so the route is 5a. What remains is the owner's look at High on their own computer. If it is sharp enough, option 5 is not built.
 
 ## What Normal and High set
 
@@ -199,7 +201,7 @@ Textures and lighting are not part of the step-down ladder. They cost almost not
 |---|---|---|---|
 | 1 | Detail setting, test hook, new step logic, High steps (option 1), smooth scaling choice (option 2) | Small to medium | No; adds two High references |
 | 2 | 128 px textures with extra detail passes (option 3), four light samples (option 4) | Medium | No; updates the two High references |
-| 3 | Graphics-card drawing (option 5), after decision D4 | Large | Yes, for whichever route is chosen |
+| 3 | Graphics-card drawing (option 5), route 5a now that D4 is settled, and only if High is not enough | Large | Yes |
 
 Each stage is one pull request and can be tried at the table before the next one starts.
 
@@ -207,7 +209,7 @@ Each stage is one pull request and can be tried at the table before the next one
 
 1. **Which detail level should be the default?** Answered 2026-12-09: High.
 2. **Crisp or smooth pixels at High?** Crisp keeps the retro character. Smooth hides stair-steps on a computer that cannot reach full resolution.
-3. **Option 5: route 5a, route 5b, or neither for now?** This waits on D4.
+3. **Option 5: route 5a, or neither for now?** D4 settled on 2026-12-09 as phase 1 first, which rules out route 5b for now. Whether 5a is built waits on the owner seeing High at full resolution.
 
 ## What is not known
 
