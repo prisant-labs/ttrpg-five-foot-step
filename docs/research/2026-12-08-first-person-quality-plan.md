@@ -20,7 +20,7 @@ This section is updated as each stage lands. The design reference for what has b
 
 | Stage | Status | Pull request | Notes |
 |---|---|---|---|
-| 1. Detail setting, High steps, smooth scaling (options 1 and 2) | Built 2026-12-09, in review | Stage 1 PR (feat/fp-detail-stage1) | See "Stage 1 decisions" below |
+| 1. Detail setting, High steps, smooth scaling (options 1 and 2) | Built 2026-12-09, in review | [#26](https://github.com/prisant-labs/ttrpg-five-foot-step/pull/26) | See "Stage 1 decisions" below |
 | 2. 128 px textures and four light samples per square (options 3 and 4) | Not started | | Scale-only textures first; the new detail art waits for the owner to see High at the table |
 | 3. Graphics-card drawing (option 5) | Waiting on D4 (phase 1 first, or port first) | | Not started until D4 is decided |
 
