@@ -1,4 +1,4 @@
-// Browser check of the first-person detail setting in the phase 1 editor: the step logic, pinning, the two High screenshots, and the Help panel controls.
+// Browser check of the first-person detail setting in the phase 1 editor: the step logic, pinning, texture size and light resolution per level, switching level inside first person, the 128 px fallback, the two High screenshots, and the Help panel controls.
 // Run `npm run build-legacy` first (npm run e2e does). Prints results, writes screenshots to e2e/out/, and exits 1 if a check fails.
 // Set CHROME_PATH to use an installed Chrome; otherwise Playwright's full Chromium is used (npx playwright install chromium).
 require('fs').mkdirSync('e2e/out', { recursive: true });
@@ -10,8 +10,8 @@ const FILE = 'file://' + path.resolve('dist-legacy/gridwalk.html');
   // Reduced motion holds torch flicker steady, so the two High screenshots do not depend on the moment they are taken.
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
   const page = await ctx.newPage();
-  const errors = [];
-  page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text().slice(0, 300)); });
+  const errors = [], warnings = [];
+  page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text().slice(0, 300)); if (m.type() === 'warning') warnings.push(m.text().slice(0, 300)); });
   page.on('pageerror', (e) => errors.push('pageerror: ' + e.message + ' ' + (e.stack || '').split('\n').slice(1, 3).join('|')));
   await page.goto(FILE); await page.waitForTimeout(400);
   const G = (fn, a) => page.evaluate(fn, a);
@@ -71,6 +71,7 @@ const FILE = 'file://' + path.resolve('dist-legacy/gridwalk.html');
   await enterSample('dungeon');
   const n0 = await dbg();
   check('normal pinned: 380 rows on entry', n0.H === 380 && n0.detail === 'normal' && n0.adapt === false, { H: n0.H, detail: n0.detail, adapt: n0.adapt });
+  check('normal: 64 px textures and 2 light samples per square', n0.texSize === 64 && n0.lightRes === 2, { texSize: n0.texSize, lightRes: n0.lightRes });
   await page.keyboard.down('w'); await page.waitForTimeout(700); await page.keyboard.down('ArrowRight'); await page.waitForTimeout(600); await page.keyboard.up('ArrowRight'); await page.waitForTimeout(700); await page.keyboard.up('w');
   const n1 = await dbg();
   check('normal pinned: still 380 rows after 2 s of walking', n1.H === 380 && (n1.x !== n0.x || n1.y !== n0.y), { H: n1.H, moved: [+(n1.x - n0.x).toFixed(2), +(n1.y - n0.y).toFixed(2)] });
@@ -86,6 +87,7 @@ const FILE = 'file://' + path.resolve('dist-legacy/gridwalk.html');
     await enterSample(id);
     const d = await dbg();
     check('high pinned at 720 rows: ' + id, d.H === 720 && d.detail === 'high' && d.adapt === false, { W: d.W, H: d.H });
+    check('high: 128 px textures and 4 light samples per square: ' + id, d.texSize === 128 && d.lightRes === 4, { texSize: d.texSize, lightRes: d.lightRes });
     await page.screenshot({ path: 'e2e/out/fp-high-' + id + '.png' });
     if (id === 'village') {
       // High scales the pitch with the row count, so a step change keeps the horizon at the same place on screen: 100 rows of 720 is 75 rows of 540.
@@ -95,6 +97,39 @@ const FILE = 'file://' + path.resolve('dist-legacy/gridwalk.html');
     }
     await leave();
   }
+
+  // ---- 3b. Switching detail while in first person rebuilds the level where the player stands, and High's finer light agrees with Normal's.
+  // One synchronous step, so the animation loop cannot move anything in between. Reduced motion holds the torch flicker steady.
+  await G(() => Gridwalk.Raycaster.setDetail('high', { adapt: false, rows: 720 }));
+  await enterSample('dungeon');
+  const sw = await G(() => {
+    try {
+      const R = Gridwalk.Raycaster, L = Gridwalk.Editor.state.map.levels[R.debug().level], o = L.objects.find((q) => q.typeId === 'torch');
+      if (!o) return { noTorch: true };
+      // the centre of the torch's own cell, then the centres of the four cells beside it
+      const spots = [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]].map(([dx, dy]) => [o.x + dx + 0.5, o.y + dy + 0.5]);
+      const read = () => spots.map(([x, y]) => +R.lightAt(x, y).toFixed(4));
+      const pick = (d) => ({ x: d.x, y: d.y, a: d.a, texSize: d.texSize, lightRes: d.lightRes, H: d.H });
+      const before = pick(R.debug()), high = read();
+      R.setDetail('normal', { adapt: false, rows: 380 }); const normal = read(), n = pick(R.debug()), costN = R.renderOnce();
+      R.setDetail('high', { adapt: false, rows: 720 }); const high2 = read(), h = pick(R.debug()), costH = R.renderOnce();
+      return { torch: [o.x, o.y], before, n, h, high, normal, high2, drew: costN >= 0 && costH >= 0 };
+    } catch (e) { return { threw: String(e && e.stack || e) }; }
+  });
+  check('switching detail in first person does not throw', !sw.threw && !sw.noTorch && sw.drew, sw.threw || (sw.noTorch ? 'no torch on the dungeon start level' : null));
+  if (!sw.threw && !sw.noTorch) {
+    const same = (p, q) => p.x === q.x && p.y === q.y && p.a === q.a;
+    check('switching detail keeps the position', same(sw.before, sw.n) && same(sw.before, sw.h), { before: sw.before, normal: sw.n, high: sw.h });
+    check('switching detail changes textures and light resolution', sw.n.texSize === 64 && sw.n.lightRes === 2 && sw.h.texSize === 128 && sw.h.lightRes === 4 && sw.n.H === 380 && sw.h.H === 720, { normal: sw.n, high: sw.h });
+    // Beside the torch: every cell Normal lights is lit at High too.
+    const lit = [1, 2, 3, 4].filter((i) => sw.normal[i] > 0);
+    check('high: light is non-zero beside a torch', lit.length > 0 && lit.every((i) => sw.high[i] > 0), { torch: sw.torch, normal: sw.normal, high: sw.high });
+    // At the centre of the torch's own cell, High samples (x + 0.625) and Normal (x + 0.75) differ a little in position, so the values differ a little.
+    const own = Math.abs(sw.high[0] - sw.normal[0]) / sw.normal[0];
+    check('high: light at the torch cell centre is within 10% of Normal', sw.normal[0] > 0 && own <= 0.1, { normal: sw.normal[0], high: sw.high[0], diff: +own.toFixed(3), besideRatios: [1, 2, 3, 4].map((i) => (sw.normal[i] ? +(sw.high[i] / sw.normal[i]).toFixed(3) : null)) });
+    check('rebuilding High gives the same light again', JSON.stringify(sw.high) === JSON.stringify(sw.high2), { first: sw.high, again: sw.high2 });
+  }
+  await leave();
 
   // ---- 5. High, not pinned: entry lands on a step of the ladder and adaptation is on.
   await G(() => Gridwalk.Raycaster.setDetail('high'));
@@ -134,6 +169,22 @@ const FILE = 'file://' + path.resolve('dist-legacy/gridwalk.html');
   await page.uncheck('#help-fp-smooth');
   check('unticking it keeps pixels crisp', (await look()) === 'pixelated' && (await G(() => localStorage.getItem('gridwalk.fpSmooth'))) === '"off"', await look());
   await page.click('#modalRoot button:has-text("Close")');
+
+  // ---- 6. Fallback: if 128 px textures cannot be made, High warns once and walks with 64 px textures. Last, because the fallback lasts for the page session.
+  await G(() => {
+    Gridwalk.Raycaster.setDetail('high', { adapt: false, rows: 720 });
+    const orig = HTMLCanvasElement.prototype.getContext;
+    window.__restoreCanvas = () => { HTMLCanvasElement.prototype.getContext = orig; };
+    HTMLCanvasElement.prototype.getContext = function (...a) { if (this.width === 128 && this.height === 128) throw new Error('test: no 128 px canvas'); return orig.apply(this, a); };
+  });
+  const warnedBefore = warnings.length;
+  await enterSample('dungeon');
+  await G(() => window.__restoreCanvas());
+  const fb = await dbg();
+  const fbWarn = warnings.slice(warnedBefore).filter((t) => t.includes('128 px textures'));
+  check('fallback: High walks with 64 px textures when 128 px fail', fb.texSize === 64 && fb.lightRes === 4 && fb.detail === 'high', { texSize: fb.texSize, lightRes: fb.lightRes });
+  check('fallback: one console warning', fbWarn.length === 1, fbWarn);
+  await leave();
 
   console.log('errors: ' + JSON.stringify(errors));
   await browser.close();

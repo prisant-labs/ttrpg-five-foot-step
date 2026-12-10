@@ -20,8 +20,8 @@ This section is updated as each stage lands. The design reference for what has b
 
 | Stage | Status | Pull request | Notes |
 |---|---|---|---|
-| 1. Detail setting, High steps, smooth scaling (options 1 and 2) | Built 2026-12-09, in review | [#26](https://github.com/prisant-labs/ttrpg-five-foot-step/pull/26) | See "Stage 1 decisions" below |
-| 2. 128 px textures and four light samples per square (options 3 and 4) | Not started | | Scale-only textures first; the new detail art waits for the owner to see High at the table |
+| 1. Detail setting, High steps, smooth scaling (options 1 and 2) | Merged 2026-12-09 | [#26](https://github.com/prisant-labs/ttrpg-five-foot-step/pull/26) | See "Stage 1 decisions" below |
+| 2. 128 px textures and four light samples per square (options 3 and 4) | Merged 2026-12-09 | [#27](https://github.com/prisant-labs/ttrpg-five-foot-step/pull/27) | Scale-only textures. The new detail art waits for the owner to see High at the table. See "Stage 2 results" below |
 | 3. Graphics-card drawing (option 5) | Waiting on D4 (phase 1 first, or port first) | | Not started until D4 is decided |
 
 ### Stage 1 decisions
@@ -34,6 +34,36 @@ The owner chose these on 2026-12-09, or they were decided while building and are
 - **The "lowered" note follows only a real drop while walking.** Entry measurement picks a size during the fade-in, before the DM has seen a sharper picture, so it shows no note.
 - **Pitch is rescaled on a step change at High only.** Normal leaves it alone, exactly as before. Both reviewers flagged the first version, which rescaled it at Normal too.
 - **Every entry measures afresh.** Before this change, the step reached in one walk carried over to the next.
+
+### Stage 2 results
+
+High now builds every wall, floor, door and object texture at 128 px and stores four light samples per square in each direction. Normal keeps 64 px and two samples, and `npm run fp-ab` still prints 60 identical, 0 different.
+
+What it costs, measured 2026-12-09 in headless Chromium at 1440 by 900 (median of 30 frames after 5 warm-up frames, rows pinned):
+
+| Measurement | Normal | High |
+|---|---|---|
+| Frame, dungeon sample, 460 rows, flicker on | 2.8 ms | 2.5 ms |
+| Frame, dungeon sample, 460 rows, flicker on, CPU slowed 4x | 10.7 ms | 11.2 ms |
+| Frame, generated dungeon, 460 rows, flicker on, CPU slowed 4x | 11.8 ms | 12.3 ms |
+| Frame, dungeon sample, 830 rows | 9.5 to 10.2 ms | 9.8 to 10.3 ms |
+| Entering first person, first time in a page | 36 to 43 ms | 56 to 84 ms |
+| Entering first person, first time in a page, CPU slowed 4x | 134 to 228 ms | 216 to 384 ms |
+
+What the numbers say:
+
+- **Per frame, High costs the same as Normal (high confidence at normal speed, medium when slowed).** Sharper textures cost nothing per frame, and four light samples with torch flicker on add at most about 0.5 ms on the slowed CPU.
+- **Entering first person takes longer at High.** The textures are built before the first frame, so on a slow computer there is a pause of up to about 0.4 s before the fade-in starts. Earlier entries in the same page reuse the sprites but rebuild the wall and floor textures. If this pause is noticeable at the table, the textures can be kept between entries, which is a small change.
+
+Decided while building:
+
+- **No new texture art.** The 128 px textures are the 64 px drawings drawn at twice the size, so edges are cleaner and noise is finer, but there is no new detail such as mortar cracks. New art needs a person to judge it, so it waits for the owner.
+- **The 2D catalog keeps 64 px sprites.** The object library and its reference screenshot are unchanged.
+- **If 128 px textures cannot be made, High falls back to 64 px** for the rest of the page session and writes one console warning. Lighting stays at four samples.
+- **Changing detail inside first person rebuilds the level** and keeps the player where they stand.
+- **Every reference first-person screenshot now waits for the fade-in to finish.** One local run produced a darker door screenshot, and a slow CI runner could do the same.
+
+Not checked at High: a portcullis opening, stairs between levels, and anything on a real laptop, Retina screen, Safari, Firefox or iPad.
 
 ## What was measured
 
@@ -130,7 +160,7 @@ Not measured: real laptops, Retina and 4K screens, Safari, Firefox, iPads, and t
 |---|---|---|
 | 1. Internal resolution | Steps 220, 300, 380, 460 rows; starts at 380. Exactly as today | Adds 540, 640, 720 rows and the full on-screen height in CSS pixels |
 | 2. Scaling | Crisp pixels | Crisp or smooth (owner's choice; see open questions) |
-| 3. Textures | 64 px, drawn exactly as today | 128 px, with the extra detail passes |
+| 3. Textures | 64 px, drawn exactly as today | 128 px, the same drawings at twice the size (extra detail passes not yet drawn) |
 | 4. Lighting | 2 samples per square | 4 samples per square |
 | 5. Graphics card | Not used | Not part of this setting until option 5 is decided |
 

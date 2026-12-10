@@ -134,6 +134,8 @@ const only = process.argv[2] || 'all';
   // ---------- M3 first person
   await page.keyboard.press('Tab'); await page.waitForTimeout(900);
   log('fp', await G(() => Object.assign({ mode: Gridwalk.Editor.state.mode }, Gridwalk.Raycaster.debug())));
+  // The view fades in on entry and on a level change; a slow machine may still be fading after a fixed wait.
+  await page.waitForFunction(() => Gridwalk.Raycaster.debug().fade === 0, null, { timeout: 15000 }); 
   await page.screenshot({ path: 'e2e/out/d1-fp-start.png' });
   const p0 = await G(() => Gridwalk.Raycaster.debug());
   await page.keyboard.down('w'); await page.waitForTimeout(700); await page.keyboard.up('w');
@@ -148,6 +150,8 @@ const only = process.argv[2] || 'all';
   // teleport onto a linked connector and use it
   log('use-connector', await G(() => { const m = Gridwalk.Editor.state.map, d = Gridwalk.Raycaster.debug(), L = m.levels[d.level], c = L.objects.find((o) => o.props.linkedObjectId); Gridwalk.Raycaster.poke({ x: c.x + 0.5, y: c.y + 0.5 }); Gridwalk.Raycaster.use(); const d2 = Gridwalk.Raycaster.debug(); return [c.typeId, 'level', d.level, '->', d2.level, d2.x, d2.y]; }));
   await page.waitForTimeout(600);
+  // The view fades in on entry and on a level change; a slow machine may still be fading after a fixed wait.
+  await page.waitForFunction(() => Gridwalk.Raycaster.debug().fade === 0, null, { timeout: 15000 }); 
   await page.screenshot({ path: 'e2e/out/d3-fp-level2.png' });
   log('render-ms', await G(() => { let t = 0; for (let i = 0; i < 40; i++) t += Gridwalk.Raycaster.renderOnce(); const d = Gridwalk.Raycaster.debug(); return [(t / 40).toFixed(2), d.W + 'x' + d.H]; }));
   await page.keyboard.press('Escape'); await page.waitForTimeout(300);
