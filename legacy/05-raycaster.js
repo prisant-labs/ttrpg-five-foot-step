@@ -25,7 +25,7 @@ const Raycaster = (() => {
   let W = 0, H = 0, img = null, pix = null, depth = null, focal = 1, resIdx = 2;
   const P = { x: 0, y: 0, a: 0, pitch: 0, vx: 0, vy: 0 };
   const keys = {};
-  let locked = false, passDoors = false, raf = 0, last = 0, fps = 60, slowFrames = 0, fastFrames = 0, dragLook = null, fade = 0, alertUntil = 0, lastHazard = null, note = "", noteUntil = 0, hudAlert = null;
+  let locked = false, passDoors = false, ghost = false, releasing = false, hudMouse = null, raf = 0, last = 0, fps = 60, slowFrames = 0, fastFrames = 0, dragLook = null, fade = 0, alertUntil = 0, lastHazard = null, note = "", noteUntil = 0, hudAlert = null;
   const mixc = (a, b, t) => Render2D.mix(a, b, t);
   function prng(seed) { let s = (seed | 0) || 1; return () => { s ^= s << 13; s ^= s >>> 17; s ^= s << 5; return ((s >>> 0) % 1000003) / 1000003; }; }
 
@@ -456,6 +456,7 @@ const Raycaster = (() => {
   const standable = (x, y) => x >= 0 && y >= 0 && x < lv.w && y < lv.h && lv.floor[y * lv.w + x] >= 0 && !lv.solid[y * lv.w + x];
   const blocks = (code) => BLOCKS[code] && !(passDoors && IS_DOOR[code]);
   function canStand(x, y) {
+    if (ghost) return x >= 0.05 && y >= 0.05 && x <= lv.w - 0.05 && y <= lv.h - 0.05; // walking through walls: anywhere inside the level, empty space included
     const cx = Math.floor(x), cy = Math.floor(y), w = lv.w;
     if (!standable(cx, cy)) return false;
     const fx = x - cx, fy = y - cy, r = RADIUS;
@@ -492,6 +493,20 @@ const Raycaster = (() => {
       if (canStand(P.x, ny)) P.y = ny; else P.vy = 0;
     }
     if (fade > 0) fade = Math.max(0, fade - dt * 2.5);
+  }
+  /** G: walk through walls, doors and empty space. Turning it off inside a wall moves the player to the nearest open floor, or they would be stuck. */
+  function toggleGhost() {
+    if (!ghost) { ghost = true; say("Walking through walls. Press G to stop."); return; }
+    ghost = false;
+    if (canStand(P.x, P.y)) { say("Walls block you again."); return; }
+    let best = null, bd = Infinity;
+    for (let y = 0; y < lv.h; y++) for (let x = 0; x < lv.w; x++) {
+      const d = (x + 0.5 - P.x) ** 2 + (y + 0.5 - P.y) ** 2;
+      if (d < bd && canStand(x + 0.5, y + 0.5)) { bd = d; best = { x: x + 0.5, y: y + 0.5 }; }
+    }
+    if (!best) { ghost = true; say("No open floor on this level to step back onto."); return; }
+    P.x = best.x; P.y = best.y; P.vx = P.vy = 0;
+    say("Walls block you again. You stepped back onto open floor.");
   }
 
   /* ---------------- rendering ---------------- */
@@ -648,7 +663,7 @@ const Raycaster = (() => {
   function connectorHere() { return lv.conn.get(Math.floor(P.y) * lv.w + Math.floor(P.x)) || null; }
   function updateHud() {
     const L = lv.L, o = connectorHere();
-    hudTop.textContent = L.name + "  ·  " + Math.floor(P.x) + ", " + Math.floor(P.y) + "  ·  " + Math.round(fps) + " fps" + (passDoors ? "  ·  walking through doors" : "");
+    hudTop.textContent = L.name + "  ·  " + Math.floor(P.x) + ", " + Math.floor(P.y) + "  ·  " + Math.round(fps) + " fps" + (ghost ? "  ·  walking through walls" : passDoors ? "  ·  walking through doors" : "");
     let msg = "";
     const d = doorAhead();
     if (performance.now() < noteUntil) msg = note;
@@ -659,6 +674,7 @@ const Raycaster = (() => {
     }
     checkHazard();
     hudPrompt.textContent = msg; hudPrompt.hidden = !msg;
+    hudMouse.hidden = locked || !!dragLook; // follows the pointer lock itself, not a timer
   }
   function useConnector() {
     const o = connectorHere(), loc = o && o.props.linkedObjectId ? locateObject(map, o.props.linkedObjectId) : null;
@@ -697,8 +713,10 @@ const Raycaster = (() => {
     if (down && (k === "Escape" || k === "Tab")) { ev.preventDefault(); exit(); return; }
     if (down && k === "e" && !ev.repeat) interact();
     if (down && k === "f" && !ev.repeat) passDoors = !passDoors;
+    if (down && k === "g" && !ev.repeat) toggleGhost();
+    if (down && k === "m" && !ev.repeat) toggleMouse();
     if (k === "q") keys.q_turn = down; else keys[k] = down;
-    if (["w", "a", "s", "d", "q", "e", "f", " ", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Shift"].includes(k)) ev.preventDefault();
+    if (["w", "a", "s", "d", "q", "e", "f", "g", "m", " ", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Shift"].includes(k)) ev.preventDefault();
   }
   const kd = (ev) => onKey(ev, true), ku = (ev) => onKey(ev, false);
   function onMouseMove(ev) {
@@ -708,17 +726,23 @@ const Raycaster = (() => {
     P.a += dx * 0.0026; P.pitch = clamp(P.pitch - dy * 0.35 * (H / 320), -H * 0.38, H * 0.38);
   }
   function onLockChange() {
-    const now = document.pointerLockElement === cv;
-    if (locked && !now && active) { locked = false; exit(); return; } // the browser uses Esc to release the pointer: treat it as "back to the editor"
+    const now = document.pointerLockElement === cv, freed = releasing; releasing = false;
+    if (locked && !now && active && !freed) { locked = false; exit(); return; } // the browser uses Esc to release the pointer: treat it as "back to the editor"
     locked = now;
+  }
+  /** M: turn mouse look off (the cursor comes back and first person stays open) or on again. */
+  function toggleMouse() {
+    if (!locked) { requestLock(); return; }
+    releasing = true;
+    try { document.exitPointerLock(); } catch (e) { releasing = false; }
   }
   function requestLock() { try { const p = cv.requestPointerLock(); if (p && p.catch) p.catch(() => {}); } catch (e) { /* drag to look still works */ } }
   function build() {
     const stage = document.getElementById("stage");
     wrap = document.createElement("div"); wrap.id = "fpWrap"; wrap.hidden = true;
-    wrap.innerHTML = '<canvas id="fp" aria-label="First person view"></canvas><div id="fpTop"></div><canvas id="fpMini" width="170" height="170" aria-label="Minimap"></canvas><div id="fpCross"></div><div id="fpAlert" hidden></div><div id="fpPrompt" hidden></div><div id="fpHelp">WASD move · mouse look · Shift run · E use stairs · F walk through doors · Esc back to editor</div>';
+    wrap.innerHTML = '<canvas id="fp" aria-label="First person view"></canvas><div id="fpTop"></div><canvas id="fpMini" width="170" height="170" aria-label="Minimap"></canvas><div id="fpCross"></div><div id="fpAlert" hidden></div><div id="fpPrompt" hidden></div><div id="fpMouse" hidden>Click the view to look around with the mouse<small>or turn with the ← → arrow keys</small></div><div id="fpHelp">WASD move · mouse look (M turns it off and on) · Shift run · E door or stairs · F through doors · G through walls · Esc back to editor</div>';
     stage.append(wrap);
-    cv = wrap.querySelector("#fp"); ctx = cv.getContext("2d"); hudTop = wrap.querySelector("#fpTop"); hudPrompt = wrap.querySelector("#fpPrompt"); hudAlert = wrap.querySelector("#fpAlert"); mini = wrap.querySelector("#fpMini");
+    cv = wrap.querySelector("#fp"); ctx = cv.getContext("2d"); hudTop = wrap.querySelector("#fpTop"); hudPrompt = wrap.querySelector("#fpPrompt"); hudAlert = wrap.querySelector("#fpAlert"); hudMouse = wrap.querySelector("#fpMouse"); mini = wrap.querySelector("#fpMini");
     cv.addEventListener("mousedown", (ev) => { if (!locked) { requestLock(); dragLook = { x: ev.clientX, y: ev.clientY }; } });
     window.addEventListener("mouseup", () => { dragLook = null; });
     window.addEventListener("mousemove", onMouseMove);
@@ -758,5 +782,5 @@ const Raycaster = (() => {
   function lightAt(x, y) { if (!lv || x < 0 || y < 0 || x >= lv.w || y >= lv.h) return 0; return lv.light[((y * LR) | 0) * lv.w * LR + ((x * LR) | 0)]; }
   /** Test hook: the door animations still running, with progress from 0 to 1. */
   function doorAnims() { const now = performance.now(); return anims.filter((a) => animP(a, now) < 1).map((a) => ({ key: a.key, opening: a.opening, progress: +animP(a, now).toFixed(3) })); }
-  return { enter, exit, setReduceMotion, lightAt, doorAnims, spriteCanvas, hasSprite: (typeId) => !!SPRITES[typeId], isActive: () => active, debug: () => ({ W, H, fps, x: P.x, y: P.y, a: P.a, level: levelIndex, sprites: lv ? lv.sprites.length : 0, locked }), poke: (o) => Object.assign(P, o), canStand: (x, y) => canStand(x, y), renderOnce: () => { const t = performance.now(); tNow = t; render(); return performance.now() - t; }, use: () => useConnector(), interact: () => interact(), doorAhead: () => { const d = doorAhead(); return d ? Object.assign({ dist: d.dist }, d.e) : null; }, hud: () => ({ prompt: hudPrompt.hidden ? "" : hudPrompt.textContent, alert: hudAlert.hidden ? "" : hudAlert.textContent }) };
+  return { enter, exit, setReduceMotion, lightAt, doorAnims, spriteCanvas, hasSprite: (typeId) => !!SPRITES[typeId], isActive: () => active, debug: () => ({ W, H, fps, x: P.x, y: P.y, a: P.a, level: levelIndex, sprites: lv ? lv.sprites.length : 0, locked, ghost, passDoors }), poke: (o) => Object.assign(P, o), canStand: (x, y) => canStand(x, y), renderOnce: () => { const t = performance.now(); tNow = t; render(); return performance.now() - t; }, use: () => useConnector(), interact: () => interact(), doorAhead: () => { const d = doorAhead(); return d ? Object.assign({ dist: d.dist }, d.e) : null; }, hud: () => ({ prompt: hudPrompt.hidden ? "" : hudPrompt.textContent, alert: hudAlert.hidden ? "" : hudAlert.textContent }) };
 })();
