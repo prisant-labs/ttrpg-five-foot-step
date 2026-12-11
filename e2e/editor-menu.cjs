@@ -1134,7 +1134,9 @@ const server = http.createServer((req, res) => {
   await page.screenshot({ path: 'e2e/out/menu-walk-bar-drag.png', clip: { x: stage6.x, y: stage6.y, width: stage6.w, height: 300 } });
 
   // M in Hold and drag says where Mouse lock is, and does not capture the pointer.
-  await page.keyboard.press('m'); await page.waitForTimeout(150);
+  // The prompt is drawn on the next first-person frame, which can take longer than a fixed wait on a loaded machine.
+  await page.keyboard.press('m');
+  await page.waitForFunction(() => /Mouse lock is in the bar/.test(Gridwalk.Raycaster.hud().prompt), null, { timeout: 1500 }).catch(() => {});
   check('M in Hold and drag says where Mouse lock is, and does not lock', /Mouse lock is in the bar/.test((await G(() => Gridwalk.Raycaster.hud())).prompt) && !(await G(() => !!document.pointerLockElement)));
 
   // ---- 6c. ? opens the cheat sheet while walking; Esc closes it and stays in Walk.
