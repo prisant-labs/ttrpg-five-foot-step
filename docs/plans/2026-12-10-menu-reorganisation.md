@@ -1,0 +1,101 @@
+# Plan: reorganise the editor's menus ("Options on the map")
+
+Written 2026-12-10, after three rounds of prototypes with the owner. The owner chose round 3, option 2, "Options on the map". This plan says what to build in the phase 1 editor, in what order, and how to check it. The backlog row and issue are listed in [the plans index](README.md).
+
+## What the owner chose
+
+The idea fits in one sentence. The top bar holds only what belongs to the whole map, so it never changes when you switch views. A bar along the top of the map holds everything about the view you are in.
+
+![Map view: the bar on the map, with the Display panel open](img/menu-map-display.jpg)
+
+The prototype is in `_local/designs/2026-12-10-menu-reorg/round-3.html`, with its source in `source/` beside it. The `_local` folder is gitignored, so it exists only on the owner's machine. The pictures in this folder are the record that travels with the repo.
+
+### The top bar, left to right
+
+1. The tool panel button and the brand, as today.
+2. **The map chip**, in two parts. The left part shows a small picture of the setting and the map's name; it opens a menu with Rename map and Change setting. The right part reads "Dungeon ▾". It opens the setting picker (below).
+3. **The view switcher**: Map, Bird's-eye and Walk, each with an icon. These replace "2D", "3D" and "First person". Bird's-eye is the 3D view; Walk is first person.
+4. Undo and Redo as icon buttons.
+5. **File ▾**, a menu with New map, Open, Picture of this level (PNG) and Player copy (PNG). It replaces the New, Load and Export PNG buttons.
+6. **Save**, with a dot when there are unsaved changes. Share, as an icon.
+7. **A gear button** that opens Preferences: first-person detail, smooth scaling and reduce motion. These move out of the Help dialog. They stay browser preferences (`gridwalk.fpDetail`, `gridwalk.fpSmooth`), never map data.
+8. Help (`?`), as today.
+
+The Setting and Style lists, the Grid, Light and Below buttons, and the level tabs all leave the top bar.
+
+### The bar on the map
+
+The bar is an overlay along the top of the map area. Its contents depend on the view.
+
+| View | Left side | Right side |
+|---|---|---|
+| Map | The tool's name and icon, then its keys as key-caps, such as "Drag paint floor", "Shift+drag fill a rectangle" | The tool's current choice (floor, wall type, door, object, prebuilt), then the **Display** button |
+| Bird's-eye | "Bird's-eye" and its keys: drag to turn, right-drag to pan, wheel to zoom | Levels: Stacked or Side by side; Refresh; New tab |
+| Walk | "Walk" and its keys: WASD move, E door or stairs, Esc back to the map, ? more keys | Mouse: **Hold and drag** or **Mouse lock** |
+
+The keys text comes from each tool's `hint` in `TOOLS` (`legacy/03-editor.js`). The hint under the tool cards goes away.
+
+**Display** opens a panel under the button's right edge, with two groups of thumbnails. **Show** holds Grid, Light and Below, each with a check mark when on. **Style** holds Tactical, Parchment and Painted, and the unselected ones are faded. The panel stays open while you toggle, and Esc closes it. Below is greyed out on the lowest level, and its tooltip says why. The G, L and H keys keep working.
+
+![Walk view: the bar holds the keys and the mouse mode](img/menu-walk-bar.jpg)
+
+### The levels list
+
+The level tabs become a list in the top-left corner of the map, under the bar. Each level takes one line, with its elevation on the right, and "+ Add level" sits at the bottom. The list shows in all three views. Right-clicking a level opens Rename, Move up, Move down, Duplicate and Delete. These are today's level buttons in the right panel, which go away. All of them already exist as history ops in `legacy/03-editor.js`.
+
+### The left panel
+
+- **Nine tools in a 3 × 3 grid**: Select, Measure, Erase, Brush, Room, Wall, Door, Object and Prebuilt. Measure and Erase come from their own plans, so this slice lands after them.
+- **The library follows the tool.** The Object tool shows the object list; the Prebuilt tool shows the prebuilt list. Other tools show their choices (floors, wall types, doors). The Objects / Prebuilts switch goes away.
+- **The "All" box goes away.** The object list always shows every object, in three groups: "Picks for [setting]" (the setting's `objectPalette`), "Everything else", and "Usually in other settings". Each list keeps a search box that filters as you type.
+- In Bird's-eye and Walk, the tools are dimmed, with a note: pick a tool to go back to the map with it, or press Esc.
+
+![The object library under the Object tool](img/menu-object-library.jpg)
+
+### The setting picker
+
+"Dungeon ▾" opens a panel that says, in one line, that the setting covers the whole map and every level. It lists what the setting changes, and that changing it keeps everything drawn. Below that come all 33 settings in their groups, each with a thumbnail. Clicking one calls `Editor.setSetting`, which is already one undoable step. The right panel keeps a setting row that opens the same picker.
+
+![The setting picker under the map chip](img/menu-setting-picker.jpg)
+
+## What must not change
+
+- **Saved maps.** Nothing here touches saved data, so `SCHEMA_VERSION` stays as it is. The setting stays a whole-map property.
+- **The core library function.** `catalogFor` in `legacy/01-model.js` stays. The library code in `legacy/07-ui.js` stops passing `showAllSettings`, and builds the three groups itself. Check the object reset at `legacy/03-editor.js:186-187`: with no "All" box, it should keep the chosen object even when the setting changes.
+- **First person.** The Walk bar sits outside the first-person canvas. Run `npm run fp-ab` before and after the Walk slice anyway; it must print 60 identical frames.
+- **The size budget.** Draw every thumbnail at runtime with `Render2D.draw` on a small canvas, as `settingPreview` in `legacy/07-ui.js` already does. Never embed pictures. The built file is about 527 KB, against a budget of 750,000 bytes.
+- **No external requests and no build step** in `legacy/` (AGENTS.md).
+
+## Build it in slices
+
+Each slice is its own pull request, merged through the solo-repo merge check before the next one starts. Every slice changes what the editor looks like, so every slice also refreshes the reference screenshots (see "Checking each slice").
+
+| # | Slice | Main files | Notes |
+|---|---|---|---|
+| 1 | Top bar: map chip, view switcher with icons, File menu, Save dot, gear and Preferences | `head.html`, `07-ui.js` | Keep the element ids that the e2e scripts use, or update the scripts in the same PR. Today they use `selStyle`, `btnExport` and `btnNew`. Put `btnNew` and `btnExport` on the File menu's items |
+| 2 | Setting picker under the chip, and the right panel's setting row | `07-ui.js`, `head.html` | Reuse the setting picker's cards and `settingPreview`. Removes the `selSetting` list |
+| 3 | The bar on the map in Map view: tool keys, the tool's choice, Display and its panel | `07-ui.js`, `head.html` | Removes the Style list and the Grid, Light and Below buttons from the top bar. Draw the six Display thumbnails once and cache them, redrawing when the setting changes |
+| 4 | The levels list on the map, with its right-click menu | `07-ui.js`, `head.html` | Removes the level tabs and the right panel's level buttons |
+| 5 | Nine-tool grid, and the library that follows the tool | `03-editor.js` (`TOOLS`), `07-ui.js` | Needs Measure and Erase merged first. Removes the switch and the "All" box |
+| 6 | The Walk bar: keys and mouse mode | `07-ui.js`, `05-raycaster.js` only if the mouse mode needs a new hook | Run `npm run fp-ab` before and after |
+| 7 | The Bird's-eye bar | `07-ui.js`, `prototypes/spike3d/` | The 3D view is an iframe of `prototypes/spike3d/` with its own controls inside. The bar must drive that page, for example through `postMessage`. That page ships with the public site, so do this slice last. If it grows, split it into its own backlog row and release the rest without it |
+
+## Checking each slice
+
+1. `npm run check` passes: typecheck, tests, both builds, and the size budget.
+2. `npm run e2e` passes, and you have looked at the screenshots in `e2e/out/` for every view the slice touches.
+3. **Reference screenshots.** Most of the 16 references in `e2e/reference/` capture the whole page, so most slices change them. Push the branch and let CI run. Download its `e2e-screenshots` artifact, then run `npm run screenshots:accept -- <folder>`, look at the new images, commit and push again. Never take references from Windows or macOS (`docs/TESTING.md`).
+4. Add an e2e check for each new control, with real clicks: the chip opens the setting picker, Display toggles Grid, the levels list switches levels, and the library follows the tool.
+5. Record the change under `## [Unreleased]` in `CHANGELOG.md`, in plain words for the DM.
+
+## Done looks like
+
+- The top bar is the same in Map, Bird's-eye and Walk.
+- Every control that was in the old top bar has one home, and its keyboard shortcut still works.
+- No feature was lost. Every button in the old editor maps to a place in the new one, and the e2e scripts prove the main ones.
+- `docs/ROADMAP.md` and the README describe the new layout. The README's screenshots are refreshed if they show the old top bar.
+
+## Open questions for the owner
+
+- **Map size in the map chip's menu.** The prototype showed it, but the editor has no resize operation today. The plan leaves it out.
+- **Bird's-eye bar (slice 7).** If driving the 3D page proves larger than a slice, should it wait for a later release?

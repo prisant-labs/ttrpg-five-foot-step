@@ -2,7 +2,7 @@
 
 Date: 2026-12-10. Status: research for an open decision, not yet decided by the owner.
 
-The question comes from creature tokens ([issue #37](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/37), backlog row 8). Rule 1 in `AGENTS.md` says all art is generated in code. Creatures would be the most art-heavy addition yet, so the owner asked three things:
+The question comes from creature tokens ([issue #37](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/37), backlog row 9). Rule 1 in `AGENTS.md` says all art is generated in code. Creatures would be the most art-heavy addition yet, so the owner asked three things:
 
 1. What are the pros and cons of not requiring objects to be drawn in code?
 2. What are the options for objects that are not drawn in code?
