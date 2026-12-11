@@ -18,7 +18,8 @@ button, select { font: inherit; color: inherit; }
 :focus-visible { outline: 2px solid #43d9e8; outline-offset: 1px; }
 [hidden] { display: none !important; }
 #gl { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
-body.embed #bar h1, body.embed #selMap, body.embed #bLoad { display: none; }
+/* Inside the editor (?embed=1) the editor's own bar on the map holds the level layout, and its levels list picks the level. */
+body.embed #bar { display: none; }
 #bar { position: absolute; left: 0; right: 0; top: 0; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding: 8px 10px; background: linear-gradient(rgba(13,17,20,.9), rgba(13,17,20,0)); }
 #bar h1 { font: 600 18px/1 var(--display); margin: 0 6px 0 0; }
 .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 5px; overflow: hidden; background: var(--panel); }
@@ -66,6 +67,25 @@ body.embed #bar h1, body.embed #selMap, body.embed #bLoad { display: none; }
    elevation. The point is to prove the data model before the phase 2 port.
    ====================================================================== */
 const $ = (id) => document.getElementById(id);
+// The editor that frames this page drives it with two messages: { type: "gridwalk:levels", layout: "stacked" | "side" } and
+// { type: "gridwalk:level", id } (the level's id in the map this page was handed; an old { level } index still works). Only the parent frame, on this same site, counts. The listener comes before the three.js
+// check, so the choice is kept before the view is ready; <body data-levels> shows it (the editor's browser test reads it).
+let sideBySide = /[?&]levels=side(&|$)/.test(location.search), onLevels = null, onLevel = null;
+const showLevels = () => { document.body.dataset.levels = sideBySide ? "side" : "stacked"; if (onLevels) onLevels(); };
+// The level ids of the map the editor handed over (read now, before a later hand-over can replace it), so an id means the same level here.
+const snapIds = (() => { try { return /[?&]from=editor(&|$)/.test(location.search) ? JSON.parse(JSON.parse(localStorage.getItem("gridwalk.handoff3d")).json).levels.map((l) => l.id) : []; } catch (e) { return []; } })();
+window.addEventListener("message", (ev) => {
+  const d = ev.data;
+  if (ev.origin !== location.origin || window.parent === window || ev.source !== window.parent || !d || typeof d !== "object") return;
+  if (d.type === "gridwalk:levels" && (d.layout === "stacked" || d.layout === "side")) { sideBySide = d.layout === "side"; showLevels(); }
+  else if (d.type === "gridwalk:level") { // by id: the editor's list may have moved on since this page took its snapshot
+    const i = typeof d.id === "string" ? snapIds.indexOf(d.id) : d.level;
+    if (Number.isInteger(i) && i >= 0) { document.body.dataset.level = typeof d.id === "string" ? d.id : ""; if (onLevel) onLevel(i); } // <body data-level> shows the id chosen
+  }
+});
+showLevels();
+const embedded = /[?&]embed=1(&|$)/.test(location.search);
+if (embedded) document.body.classList.add("embed");
 if (typeof THREE === "undefined") { $("card").hidden = false; $("cardTitle").textContent = "three.js did not load"; $("cardText").textContent = "This page needs the three.js library from cdnjs. Check the connection and reload."; $("cardBtn").hidden = true; return; }
 const WALL_H = 1.8, T = 0.12, EYE = 1.12, RADIUS = 0.22, FT = 1 / 5, TAU = Math.PI * 2;
 const SETTINGS = { // the look each setting brings; ids match the editor's setting packs
@@ -239,13 +259,13 @@ function loadMap(map) {
   world = { map, set, root, levels };
   state.level = Math.max(0, map.levels.findIndex((L) => L.objects.some((o) => o.typeId === "player_start")));
   const L = map.levels[state.level]; state.target.set(L.width / 2, 0, L.height / 2); state.dist = Math.max(L.width, L.height) * 1.15;
-  $("levels").replaceChildren(...map.levels.map((lv, i) => { const b = document.createElement("button"); b.type = "button"; b.textContent = lv.name; b.onclick = () => { state.level = i; if (state.mode === "walk") spawn(); layout(); }; return b; }));
+  $("levels").replaceChildren(...map.levels.map((lv, i) => { const b = document.createElement("button"); b.type = "button"; b.textContent = lv.name; b.onclick = () => onLevel(i); return b; }));
   $("card").hidden = true; document.title = map.name + " · Five Foot Step 3D";
   setMode("over");
 }
 
 /* ---------------- state, modes, lighting ---------------- */
-const state = { mode: "over", level: 0, explode: 1, yaw: -0.7, pitch: 0.9, dist: 34, target: new THREE.Vector3(), P: { x: 0, z: 0, a: 0, pitch: 0, vx: 0, vz: 0, y: 0 }, travel: null, locked: false, keys: {}, lastHazard: null, alertUntil: 0, note: "", noteUntil: 0 };
+const state = { mode: "over", level: 0, explode: sideBySide ? 3 : 1, yaw: -0.7, pitch: 0.9, dist: 34, target: new THREE.Vector3(), P: { x: 0, z: 0, a: 0, pitch: 0, vx: 0, vz: 0, y: 0 }, travel: null, locked: false, keys: {}, lastHazard: null, alertUntil: 0, note: "", noteUntil: 0 };
 function layout() {
   const walk = state.mode === "walk", set = world.set;
   const spread = !walk && state.explode > 1, widest = Math.max(...world.levels.map((q) => q.L.width));
@@ -398,7 +418,10 @@ function key(ev, down) {
 window.addEventListener("keydown", (ev) => key(ev, true)); window.addEventListener("keyup", (ev) => key(ev, false));
 window.addEventListener("blur", () => { state.keys = {}; });
 $("bOver").onclick = () => setMode("over"); $("bWalk").onclick = () => setMode("walk");
-$("bExplode").onclick = () => { state.explode = state.explode > 1 ? 1 : 3; $("bExplode").textContent = state.explode > 1 ? "Stack" : "Explode"; layout(); };
+onLevels = () => { state.explode = sideBySide ? 3 : 1; $("bExplode").textContent = sideBySide ? "Stack" : "Explode"; if (world) layout(); };
+onLevel = (i) => { if (!world || i < 0 || i >= world.levels.length) return; state.level = i; if (state.mode === "walk") spawn(); layout(); };
+onLevels();
+$("bExplode").onclick = () => { sideBySide = !sideBySide; showLevels(); };
 document.addEventListener("click", (ev) => { const b = ev.target.closest && ev.target.closest("button, select"); if (b && b.tagName === "BUTTON") b.blur(); });
 
 /* ---------------- loading ---------------- */
@@ -414,9 +437,8 @@ $("file").onchange = () => { const f = $("file").files[0]; if (!f) return; f.tex
 window.addEventListener("dragover", (ev) => ev.preventDefault());
 window.addEventListener("drop", (ev) => { ev.preventDefault(); const f = ev.dataTransfer && ev.dataTransfer.files[0]; if (f) f.text().then((t) => { let d = null; try { d = JSON.parse(t); } catch (e) { d = null; } accept(d, f.name); }); });
 window.Spike = { state, setMode, interact, get world() { return world; }, canStand: (x, z) => canStand(world.levels[state.level].nav, x, z), doorAhead: () => { const d = doorAhead(); return d ? { state: d.d.e.state, variant: d.d.e.variant, dist: d.dist } : null; }, info: () => ({ fps, calls: renderer.info.render.calls, tris: renderer.info.render.triangles, level: state.level, mode: state.mode, x: state.P.x, z: state.P.z, y: state.P.y }) };
-// Inside the editor (?embed=1): hide the map picker, and let Esc in the overview hand control back.
-if (/[?&]embed=1(&|$)/.test(location.search)) {
-  document.body.classList.add("embed");
+// Inside the editor (?embed=1): let Esc in the overview hand control back. (The bar is hidden near the top, before the three.js check.)
+if (embedded) {
   window.addEventListener("keydown", (ev) => { if (ev.key === "Escape" && state.mode !== "walk" && window.parent !== window) window.parent.postMessage({ type: "ffs-close-3d" }, location.origin); });
 }
 function fromEditor() {

@@ -82,6 +82,19 @@ Each slice is its own pull request, merged through the solo-repo merge check bef
 
 ### Progress
 
+- **Slice 7 (the Bird's-eye bar) is built, so every slice is built.** It stayed one slice: the 3D page already had both layouts behind its Explode button, so driving it took 24 added and 7 removed lines in `prototypes/spike3d/index.html`, with no change to how the page loads or draws the map. In Bird's-eye, `#mapBar` shows "Bird's-eye" and the keys Drag turn, Right+drag pan and Wheel zoom, as in the prototype. On the right are Levels (`#mbLevels3d`: Stacked or Side by side), Refresh and New tab ↗. The layout is the browser preference `gridwalk.levels3d`. The bar talks to the framed page through `postMessage`, to the editor's own origin only: `{ type: "gridwalk:levels", layout: "stacked" | "side" }` and `{ type: "gridwalk:level", level }`. The page accepts a message only from its parent frame on the same origin. It starts from `&levels=side` in its address, which New tab also uses. It differs from the plan in four ways:
+  - **The 3D page's own bar is hidden inside the editor**, as in the round-3 prototype, because the bar on the map sits where it was. That bar held Overview and Walk, a button per level, and Explode. Explode is now Levels in the bar. **The levels list now picks the level the 3D view shows** (`gridwalk:level`); before, a click on it changed only the editor's level. The 3D page's own walk mode is reachable only by a click on the 3D picture and then Tab, which the page's bottom line says; after a click on the bar the keyboard is in the editor, where Tab starts the editor's Walk. New tab shows the page with its own bar, as before.
+  - **The old bar at the bottom right is gone.** Its Back to the map is the Map button and Esc, and its caption, "Edits show after Refresh", is in Refresh's tooltip.
+  - **The 3D page's message listener and its `embed` class come before its three.js check**, so they work even when three.js does not load. That also lets `e2e/editor-menu.cjs` test the real page, with three.js answered by an empty script. Sections 1 to 6 still use the stub page.
+  - **Messages are re-sent when the frame loads**, because a message sent while Refresh reloads the page would be lost.
+  Checked with the real three.js r128 (not in CI: `npm install` in `prototypes/spike3d`, then the editor framing it): Stacked and Side by side lay the levels out as the Explode button did, a click on Level 2 shows the Level 2 cutaway, a drag turns the view, and Refresh keeps the layout and level, with no console errors.
+  Notes:
+  - **The reference screenshots** do not show Bird's-eye, so slice 7 changes none of them.
+  - **At 1200 x 760 the Bird's-eye bar had 70 px to spare on Windows**, so expect about 10 px on Linux; `e2e/editor-menu.cjs` prints the number (`slack`). At that width the bar already uses the short labels "Stack" and "Side", and hides the word "Levels" and the name "Bird's-eye".
+  - **The 3D view shows the map as it was when it opened.** Moving, adding or deleting a level in Bird's-eye can leave the levels list and the 3D view out of step until Refresh, as before. A level the 3D view does not have is ignored.
+  - **Taking the stairs in the 3D page's own walk mode does not move the levels list's mark.** The page does not tell the editor.
+  - Side by side frames the whole row from far away, so on a map with three large levels the first level can sit at the bottom-left edge of the view. That framing is the 3D page's own, and it is unchanged.
+
 - **Slice 6 (the Walk bar) is built.** In Walk, `#mapBar` shows "Walk" and the keys WASD move, E door or stairs, Esc back to the map and ? more keys, and on the right `#mbMouse`: Hold and drag or Mouse lock. Display is hidden in Walk. `npm run fp-ab` printed 60 identical frames before and after. It differs from the prototype in four ways:
   - **Hold and drag is the default** (the owner's decision of 2026-12-11, to try it; the slice first shipped with Mouse lock as the default, because it is how first person had always worked). A saved choice still wins. Mouse lock does not capture the pointer when you click it in the bar, only at the next click on the view, so the bar stays clickable.
   - **? did nothing while walking**, so the capture listener in `init()` now opens the keyboard shortcuts for it, after freeing the pointer.
@@ -155,4 +168,4 @@ Each slice is its own pull request, merged through the solo-repo merge check bef
 ## Open questions for the owner
 
 - **Map size in the map chip's menu.** The prototype showed it, but the editor has no resize operation today. The plan leaves it out.
-- **Bird's-eye bar (slice 7).** If driving the 3D page proves larger than a slice, should it wait for a later release?
+- **Bird's-eye bar (slice 7).** Answered by the build: driving the 3D page fitted in one slice (see Progress), so it does not need to wait for a later release.
