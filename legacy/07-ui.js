@@ -79,7 +79,10 @@ const UI = (() => {
     menu.style.left = Math.max(8, Math.min(r.right + 6, window.innerWidth - w - 8)) + "px";
     menu.style.top = Math.max(8, Math.min(r.top, window.innerHeight - hh - 8)) + "px";
     row.setAttribute("aria-expanded", "true");
-    menuEl = menu; menuAnchor = row;
+    menuEl = menu; menuAnchor = row; menuOpener = row.tabIndex >= 0 ? row : null;
+    // As in toggleMenu: focus goes into the menu, so its keys reach it instead of the editor or the walker
+    const first = menu.querySelector('.mi:not([aria-disabled="true"])');
+    if (first) first.focus({ preventScroll: true });
   }
   function openRenameLevel() {
     const L = Editor.level(), id = L.id;
@@ -337,7 +340,7 @@ const UI = (() => {
       Space keep their native meaning. Returns true when it used the key. */
   const MENU_KEYS = new Set(["Tab", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Home", "End", "Enter", " ", "Delete", "Backspace"]);
   function menuKeys(ev) {
-    const k = ev.key, items = [...menuEl.querySelectorAll("button:not([disabled])")], i = items.indexOf(document.activeElement);
+    const k = ev.key, items = [...menuEl.querySelectorAll("button:not([disabled]):not([aria-disabled=\"true\"])")], i = items.indexOf(document.activeElement);
     if (!items.length || !["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Home", "End"].includes(k)) return false;
     let j = i < 0 ? 0 : i;
     if (k === "Home") j = 0;

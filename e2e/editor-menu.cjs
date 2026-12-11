@@ -731,6 +731,14 @@ const server = http.createServer((req, res) => {
   check('a one-level map lists one line, marked as current, with its elevation', rows.length === 1 && rows[0].on && /^[+-]?\d+ ft$/.test(rows[0].elev), rows);
   await rightClickLevel(0);
   check('right-click opens the level menu', await menuOpen());
+  const lvFocus = () => G(() => { const a = document.activeElement; return a ? (a.dataset.act || (a.classList.contains('lv') ? 'row' : a.tagName)) : null; });
+  const firstItem = await lvFocus();
+  check('the level menu takes focus on its first item', firstItem === 'rename', firstItem);
+  await page.keyboard.press('ArrowDown'); await page.waitForTimeout(50);
+  check('ArrowDown moves within the level menu, past disabled items', (await lvFocus()) === 'dup' && (await menuOpen()), await lvFocus());
+  await page.keyboard.press('Escape'); await page.waitForTimeout(50);
+  check('Esc closes the level menu and gives focus back to its line', !(await menuOpen()) && (await lvFocus()) === 'row', await lvFocus());
+  await rightClickLevel(0);
   check('Delete level is disabled for the only level, and says why', (await itemDisabled('del')) && /at least one level/.test(await menuItem('del').getAttribute('title')));
   check('Move up and Move down are disabled for the only level', (await itemDisabled('up')) && (await itemDisabled('down')));
   const stepsOnlyLevel = await steps();
