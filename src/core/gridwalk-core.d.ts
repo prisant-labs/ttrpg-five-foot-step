@@ -73,6 +73,16 @@ export declare function measureSquares(x0: number, y0: number, x1: number, y1: n
 export declare function measureFeet(squares: number, feetPerCell?: number): number;
 /** The cells within `r` squares of (cx, cy), kept inside a width x height map. */
 export declare function radiusCells(cx: number, cy: number, r: number, width: number, height: number, rule?: string): { x: number; y: number }[];
+/** The Erase tool's choices: everything, floor only, walls and doors, objects only. */
+export type EraseMode = "all" | "floor" | "walls" | "objects";
+export declare const ERASE_MODES: EraseMode[];
+/** What an erase removes. Only things that exist are listed; the level itself is never changed. */
+export interface EraseTargets { cells: { x: number; y: number }[]; edges: { x: number; y: number; side: EdgeSide }[]; objects: string[] }
+/** What erasing a rectangle of cells removes under one mode. Corners may come in any order and are kept inside the level. */
+export declare function eraseTargets(level: Level, rect: { x0: number; y0: number; x1: number; y1: number }, mode: EraseMode): EraseTargets;
+/** What one Erase click at a pointer position (cell units) removes: an object, else a nearby edge, else the floor. */
+export declare function eraseTargetAt(level: Level, hit: { wx: number; wy: number }): EraseTargets;
+export declare function eraseIsEmpty(t: EraseTargets | null | undefined): boolean;
 export declare function canonical(m: unknown, warnings?: string[]): GridMap;
 export declare function serialize(map: GridMap): GridMap;
 export declare function migrate(raw: unknown, warnings?: string[]): GridMap;

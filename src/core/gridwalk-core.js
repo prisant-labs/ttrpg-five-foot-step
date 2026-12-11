@@ -822,6 +822,69 @@ function radiusCells(cx, cy, r, width, height, rule) {
   return out;
 }
 
+/* ---- Erase tool: what an erase removes ------------------------------------
+   Pure functions: they list what to remove and never change the level. The
+   editor applies the list through History, so one erase is one undo step.
+   Modes, for a rectangle of cells:
+     all      cells, objects whose anchor (top-left) cell is inside, and edges
+              left with no floor on either side
+     floor    cells, and edges left with no floor on either side
+     walls    every edge inside the rectangle or on its border
+     objects  objects whose anchor cell is inside
+   "Edges inside or on the border" are the n edges at x0..x1, y0..y1+1 and the
+   w edges at x0..x1+1, y0..y1: every edge that touches a cell of the rectangle.
+   An edge with floor on one side stays when floor is erased, because it is
+   still that floor's wall. One with empty space on both sides is removed, so
+   no wall floats in empty space.                                            */
+const ERASE_MODES = ["all", "floor", "walls", "objects"];
+const ERASE_EDGE_REACH = 0.2; // a click this close to an edge (in cells) picks the edge
+const eraseNothing = () => ({ cells: [], edges: [], objects: [] });
+/** What an erase of a rectangle of cells removes: { cells: [{x,y}], edges: [{x,y,side}], objects: [ids] }. Only things that exist are listed. */
+function eraseTargets(level, rect, mode) {
+  const out = eraseNothing();
+  if (!level || !rect) return out;
+  if (!ERASE_MODES.includes(mode)) mode = "all";
+  const x0 = Math.max(0, Math.min(rect.x0, rect.x1)), x1 = Math.min(level.width - 1, Math.max(rect.x0, rect.x1));
+  const y0 = Math.max(0, Math.min(rect.y0, rect.y1)), y1 = Math.min(level.height - 1, Math.max(rect.y0, rect.y1));
+  if (!(x0 <= x1 && y0 <= y1)) return out;
+  const inRect = (x, y) => x >= x0 && x <= x1 && y >= y0 && y <= y1;
+  const takeCells = mode === "all" || mode === "floor";
+  if (takeCells) for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) if (level.cells[y][x]) out.cells.push({ x, y });
+  if (mode !== "objects") {
+    const floorAfter = (x, y) => !!getCell(level, x, y) && !(takeCells && inRect(x, y));
+    const touches = (e) => (e.side === "n" ? e.x >= x0 && e.x <= x1 && e.y >= y0 && e.y <= y1 + 1 : e.x >= x0 && e.x <= x1 + 1 && e.y >= y0 && e.y <= y1);
+    for (const e of level.edges) {
+      if (!touches(e)) continue;
+      if (mode === "walls") { out.edges.push({ x: e.x, y: e.y, side: e.side }); continue; }
+      const [ax, ay] = e.side === "n" ? [e.x, e.y - 1] : [e.x - 1, e.y]; // the cell on the other side from (e.x, e.y)
+      if (!floorAfter(ax, ay) && !floorAfter(e.x, e.y)) out.edges.push({ x: e.x, y: e.y, side: e.side });
+    }
+    out.edges.sort((a, b) => a.y - b.y || a.x - b.x || (a.side < b.side ? -1 : a.side > b.side ? 1 : 0));
+  }
+  if (mode === "all" || mode === "objects") for (const o of level.objects) if (inRect(o.x, o.y)) out.objects.push(o.id);
+  return out;
+}
+/**
+ * What one click of the Erase tool removes: the topmost thing under the pointer. hit = { wx, wy } is the pointer in cell units
+ * (3.5, 3.5 is the middle of cell 3, 3). An object comes first, then the closest wall, door, window or secret door within
+ * ERASE_EDGE_REACH of the pointer, then the floor. Removing a floor cell follows the "floor" rule, so a wall that would be
+ * left in empty space goes with it.
+ */
+function eraseTargetAt(level, hit) {
+  if (!level || !hit || !Number.isFinite(hit.wx) || !Number.isFinite(hit.wy)) return eraseNothing();
+  const x = Math.floor(hit.wx), y = Math.floor(hit.wy), fx = hit.wx - x, fy = hit.wy - y;
+  const o = inBounds(level, x, y) ? objectAt(level, x, y) : null;
+  if (o) return { cells: [], edges: [], objects: [o.id] };
+  const near = [
+    { x, y, side: "n", dist: fy }, { x, y: y + 1, side: "n", dist: 1 - fy },
+    { x, y, side: "w", dist: fx }, { x: x + 1, y, side: "w", dist: 1 - fx },
+  ].filter((c) => c.dist <= ERASE_EDGE_REACH && edgeValid(level, c.x, c.y, c.side) && getEdge(level, c.x, c.y, c.side)).sort((a, b) => a.dist - b.dist);
+  if (near.length) return { cells: [], edges: [{ x: near[0].x, y: near[0].y, side: near[0].side }], objects: [] };
+  if (getCell(level, x, y)) return eraseTargets(level, { x0: x, y0: y, x1: x, y1: y }, "floor");
+  return eraseNothing();
+}
+const eraseIsEmpty = (t) => !t || (!t.cells.length && !t.edges.length && !t.objects.length);
+
 /* ---- canonical(): one function defines the saved shape -----------------
    Used by serialize() (in-memory map to plain JSON) and by migrate() (after
    version upgrades). It fills defaults, drops invalid entries and fixes key
@@ -970,7 +1033,7 @@ function roundTripOk(map) {
 const Model = {
   SCHEMA_VERSION, GRID_FEET, TERRAINS, TERRAIN_BY_ID, SETTINGS, SETTING_BY_ID, CATALOG, CATALOG_BY_ID, CATEGORIES,
   getSetting, catalogFor, makeCell, makeLevel, makeMap, makeObject, inBounds, getCell, getEdge, setEdge,
-  nearestEdge, edgeValid, effSize, objectAt, findObject, clampObject, feetBetween, measureSquares, measureFeet, radiusCells, canonical, serialize, migrate, roundTripOk,
+  nearestEdge, edgeValid, effSize, objectAt, findObject, clampObject, feetBetween, measureSquares, measureFeet, radiusCells, ERASE_MODES, eraseTargets, eraseTargetAt, eraseIsEmpty, canonical, serialize, migrate, roundTripOk,
   edgeBlocksSight, edgeBlocksMove, castRay, flicker, levelBelow, locateObject, isConnector, COUNTERPART, playerView,
 };
 
@@ -2101,4 +2164,4 @@ const Generators = (() => {
   return { run, newMap, sample, SAMPLES, wallOffEmpty, levelChoices, defaultLevels, hashStr, GENERATOR_VERSION, linkProblem, encodeLink, decodeLink, mapFromLink, recoverLink, linkReproduces };
 })();
 
-export { SCHEMA_VERSION, GRID_FEET, DEFAULT_SIZE, MAX_SIZE, TERRAINS, TERRAIN_BY_ID, SETTINGS, SETTING_BY_ID, SETTING_GROUPS, Library, CATALOG, CATALOG_BY_ID, CATEGORIES, COUNTERPART, getSetting, catalogFor, makeCell, makeLevel, makeMap, makeObject, makeEdge, inBounds, getCell, getEdge, setEdge, edgeValid, edgeKey, nearestEdge, effSize, objectAt, objectLayer, findObject, clampObject, feetBetween, measureSquares, measureFeet, radiusCells, canonical, serialize, migrate, roundTripOk, edgeBlocksSight, edgeBlocksMove, castRay, flicker, levelBelow, locateObject, isConnector, clamp, clone, uid, createHistory, Generators, playerView };
+export { SCHEMA_VERSION, GRID_FEET, DEFAULT_SIZE, MAX_SIZE, TERRAINS, TERRAIN_BY_ID, SETTINGS, SETTING_BY_ID, SETTING_GROUPS, Library, CATALOG, CATALOG_BY_ID, CATEGORIES, COUNTERPART, getSetting, catalogFor, makeCell, makeLevel, makeMap, makeObject, makeEdge, inBounds, getCell, getEdge, setEdge, edgeValid, edgeKey, nearestEdge, effSize, objectAt, objectLayer, findObject, clampObject, feetBetween, measureSquares, measureFeet, radiusCells, ERASE_MODES, eraseTargets, eraseTargetAt, eraseIsEmpty, canonical, serialize, migrate, roundTripOk, edgeBlocksSight, edgeBlocksMove, castRay, flicker, levelBelow, locateObject, isConnector, clamp, clone, uid, createHistory, Generators, playerView };
