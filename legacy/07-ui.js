@@ -115,11 +115,11 @@ const UI = (() => {
   function openRename() {
     const input = h("input", { id: "rename-map", type: "text", value: S().map.name || "", placeholder: "Untitled map", autocomplete: "off", "data-autofocus": true });
     const done = () => { closeModal(); Editor.setProp(null, "name", input.value.trim() || "Untitled map"); };
-    input.addEventListener("keydown", (ev) => { if (ev.key === "Enter") { ev.preventDefault(); done(); } });
     openModal([
       h("h1", { text: "Rename map" }),
       h("p", { text: "Saving uses the name as the file name. Undo (Ctrl+Z) brings the old name back." }),
-      h("div", { class: "name-row" }, h("label", { class: "wide", for: "rename-map" }, "Map name", input)),
+      // A form, so Enter renames by the browser's own submit. While walking, key events stop before they reach the field.
+      h("form", { class: "name-row", onsubmit: (ev) => { ev.preventDefault(); done(); } }, h("label", { class: "wide", for: "rename-map" }, "Map name", input)),
       h("div", { class: "foot" }, btn("Cancel", closeModal), h("button", { class: "btn primary", type: "button", id: "rename-map-ok", text: "Rename", onclick: done })),
     ]);
     input.select();
@@ -880,7 +880,8 @@ const UI = (() => {
       if (S().mode === "fp" && modalOpen()) ev.stopImmediatePropagation();
     }, true);
     window.addEventListener("keydown", onKeyDown); window.addEventListener("keyup", onKeyUp); window.addEventListener("paste", onPaste);
-    window.addEventListener("blur", () => { const st = S(); st.spaceDown = false; st.altDown = false; });
+    // Blur also covers a click into the Bird's-eye frame, which the page's own pointerdown listener never sees.
+    window.addEventListener("blur", () => { const st = S(); st.spaceDown = false; st.altDown = false; closeMenu(); });
     // Keep single-key shortcuts working after a toolbar click: hand focus back to the page.
     document.addEventListener("click", (ev) => { const b = ev.target.closest && ev.target.closest("button"); if (b && !b.closest("#modalRoot")) b.blur(); });
   }

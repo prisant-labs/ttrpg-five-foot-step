@@ -172,6 +172,9 @@ const server = http.createServer((req, res) => {
   const mb = sameBar(barMap, barBird, mask);
   check("top bar is pixel-identical in Map and Bird's-eye, outside the view switcher", mb.same, mb.why);
   check("every top bar control is in the same place in Map and Bird's-eye", JSON.stringify(barMap.rects) === JSON.stringify(barBird.rects), barBird.rects.filter((r, i) => r !== barMap.rects[i]).concat(barMap.rects.filter((r, i) => r !== barBird.rects[i])));
+  await page.click('#btnFile');
+  const st = await page.locator('#stage').boundingBox(); await page.mouse.click(st.x + st.width / 2, st.y + st.height / 3); await page.waitForTimeout(150);
+  check("a click into the Bird's-eye view closes an open menu", !(await visible('#fileMenu')));
   await page.click('#btnView2d'); await page.waitForTimeout(150);
   check("Map leaves Bird's-eye", (await page.locator('.view3d').count()) === 0 && JSON.stringify(await onView()) === '["btnView2d"]', await onView());
   await page.click('#btnView3d'); await page.waitForSelector('.view3d iframe');
@@ -276,6 +279,11 @@ const server = http.createServer((req, res) => {
   check('typing in a dialog while walking reaches the field', (await page.inputValue('#rename-map')) === 'wasd hall', await page.inputValue('#rename-map'));
   await page.waitForTimeout(200);
   check('and does not move the walker', JSON.stringify(await G(() => { const p = Gridwalk.Raycaster.poke({}); return [p.x, p.y, p.a]; })) === JSON.stringify(at));
+  await page.keyboard.press('Enter'); await page.waitForTimeout(100);
+  check('Enter renames the map while walking, and Walk stays open', (await mapName()) === 'wasd hall' && (await modalTitle()) === null && (await mode()) === 'fp', await mapName());
+  await page.click('#btnUndo'); await page.waitForTimeout(100);
+  check('Undo in the top bar restores the name while walking', (await mapName()) !== 'wasd hall' && (await mode()) === 'fp', await mapName());
+  await page.click('#btnMapMenu'); await page.click('#btnRename'); await page.waitForTimeout(100);
   await page.keyboard.press('Escape');
   check('Esc closes the dialog and stays in Walk', (await modalTitle()) === null && (await mode()) === 'fp');
   await page.click('#btnFile'); await page.keyboard.press('Escape');
@@ -284,7 +292,8 @@ const server = http.createServer((req, res) => {
   check('then Esc leaves Walk as before', (await mode()) === '2d');
 
   // ---- 1k. Nothing overflows or wraps at 1280 and 1440 pixels wide, even with a long map name.
-  const fits = (sel) => G((s) => { const el = document.querySelector(s), kids = [...el.children].filter((c) => c.offsetParent !== null), tops = new Set(kids.map((c) => Math.round(c.getBoundingClientRect().top + c.getBoundingClientRect().height / 2))); return { overflow: el.scrollWidth - el.clientWidth, rows: tops.size, height: Math.round(el.getBoundingClientRect().height) }; }, sel);
+  // slack: the width left in the two spacers around the view switcher, the room before anything would scroll
+  const fits = (sel) => G((s) => { const el = document.querySelector(s), kids = [...el.children].filter((c) => c.offsetParent !== null), tops = new Set(kids.map((c) => Math.round(c.getBoundingClientRect().top + c.getBoundingClientRect().height / 2))); return { overflow: el.scrollWidth - el.clientWidth, rows: tops.size, height: Math.round(el.getBoundingClientRect().height), slack: Math.round([...el.querySelectorAll(':scope > .grow')].reduce((a, g) => a + g.getBoundingClientRect().width, 0)) }; }, sel);
   for (const [w, hgt] of [[1280, 800], [1440, 900]]) {
     await page.setViewportSize({ width: w, height: hgt }); await page.waitForTimeout(200);
     for (const name of ['Goblin Warren', 'The Very Long Name Of A Dungeon Under The Old Abbey Ruins']) {
@@ -294,6 +303,12 @@ const server = http.createServer((req, res) => {
       const clipped = await G(() => document.getElementById('mapChipName').scrollWidth > document.getElementById('mapChipName').clientWidth);
       if (name.length > 40) check(w + ' px: a long map name ends in an ellipsis instead of pushing the bar', clipped);
     }
+    // the worst case: a long map name and the setting with the longest name
+    const longest = await G(() => Gridwalk.Model.SETTINGS.slice().sort((a, b) => b.name.length - a.name.length)[0].settingId);
+    await G((id) => Gridwalk.Editor.setSetting(id), longest); await page.waitForTimeout(100);
+    const tw = await fits('#topbar');
+    check(w + ' px, long name and the longest setting name (' + longest + '): top bar fits on one row', tw.overflow <= 0 && tw.rows === 1 && tw.height === 43, tw);
+    await G(() => Gridwalk.Editor.undo()); await page.waitForTimeout(100);
     await grabBar('#topbar', 'menu-topbar-' + w + '.png');
     await page.click('#btnFile'); await page.waitForTimeout(100);
     const fm = await page.locator('#fileMenu').boundingBox();
