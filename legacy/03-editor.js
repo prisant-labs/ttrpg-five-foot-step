@@ -21,6 +21,7 @@ const TOOLS = [
   { id: "object", name: "Object", key: "O", hint: "Click to place. R rotates before placing. Alt+click removes." },
   { id: "prefab", name: "Prebuilt", key: "P", hint: "Click to stamp a ready-made room or scene. R turns it. Everything it lays down stays editable." },
   { id: "measure", name: "Measure", key: "T", hint: "Drag to measure a distance. Shift+drag measures a radius. Esc clears." },
+  { id: "erase", name: "Erase", key: "X", hint: "Click to remove one thing. Drag to erase an area." },
 ];
 
 const Editor = (() => {
@@ -28,6 +29,7 @@ const Editor = (() => {
     map: null, levelIndex: 0, levelId: null, mode: "2d",
     tool: "brush", terrainId: "stone", brushSize: 1, wallType: "wall",
     doorTypeId: "door_wood", objectTypeId: "table", placeRotation: 0, prefabId: "campsite", prefabRot: 0,
+    eraseMode: "all",  // the Erase tool's drag: "all" | "floor" | "walls" | "objects" (see eraseTargets in the model)
     selection: null,   // {kind:"object",ids:[]} | {kind:"edge",x,y,side} | {kind:"cell",x,y}
     hover: null, hoverTarget: null, anchor: null, drag: null,
     measure: null,     // {levelId,x0,y0,x1,y1,radius}: the Measure tool's line. Editor state only: never saved, never in History, never exported.
@@ -102,6 +104,7 @@ const Editor = (() => {
     if (d && d.type === "rect") ov.rect = { x0: Math.min(d.x0, d.x1), y0: Math.min(d.y0, d.y1), x1: Math.max(d.x0, d.x1), y1: Math.max(d.y0, d.y1), erase: d.erase };
     else if (d && d.type === "marquee") { if (d.moved) ov.marquee = { x0: Math.min(d.x0, d.x1), y0: Math.min(d.y0, d.y1), x1: Math.max(d.x0, d.x1), y1: Math.max(d.y0, d.y1) }; }
     else if (d && d.type === "wall") { ov.edges = d.edges; ov.erase = d.erase; if (!d.erase) ov.edgeGhosts = d.edges.map((e) => makeEdge(e.x, e.y, e.side, state.wallType)); }
+    else if (d && d.type === "erase") { ov.eraseTargets = eraseDragTargets(L, d); if (d.moved) ov.eraseTargets.rect = eraseRect(d); }
     else if (h && !d) {
       const alt = state.altDown;
       if (state.tool === "brush" && h.inside) {
@@ -116,7 +119,8 @@ const Editor = (() => {
         }
       } else if (state.tool === "object" && h.inside) {
         if (alt) { const o = objectAt(L, h.cx, h.cy); if (o) ov.eraseObject = o.id; } else ov.ghost = ghostPlacement();
-      } else if (state.tool === "prefab" && h.inside) ov.prefab = prefabGhost();  else if (state.tool === "select" && state.hoverTarget && state.hoverTarget.kind !== "cell" && state.hoverTarget.kind !== "handle") ov.hoverTarget = state.hoverTarget;
+      } else if (state.tool === "prefab" && h.inside) ov.prefab = prefabGhost();
+      else if (state.tool === "erase") ov.eraseTargets = eraseTargetAt(L, { wx: h.wx, wy: h.wy });  else if (state.tool === "select" && state.hoverTarget && state.hoverTarget.kind !== "cell" && state.hoverTarget.kind !== "handle") ov.hoverTarget = state.hoverTarget;
     }
     const round = state.zooming ? (v) => v : Math.round;
     return {
@@ -301,6 +305,19 @@ const Editor = (() => {
     for (let x = x0; x <= x1; x++) { if (!getEdge(L, x, y0, "n")) putEdge(x, y0, "n", wall); if (!getEdge(L, x, y1 + 1, "n")) putEdge(x, y1 + 1, "n", wall); }
     for (let y = y0; y <= y1; y++) { if (!getEdge(L, x0, y, "w")) putEdge(x0, y, "w", wall); if (!getEdge(L, x1 + 1, y, "w")) putEdge(x1 + 1, y, "w", wall); }
   }
+  /** Remove what an eraseTargets / eraseTargetAt list names, as one undo step. Objects first (removeObject unlinks a connector's partner), then edges, then floor. */
+  function applyErase(t) {
+    if (eraseIsEmpty(t)) return false;
+    inTx("Erase", () => {
+      for (const id of t.objects) removeObject(id);
+      for (const e of t.edges) putEdge(e.x, e.y, e.side, null);
+      for (const c of t.cells) paintCell(c.x, c.y, true);
+    });
+    return true;
+  }
+  const eraseRect = (d) => ({ x0: Math.min(d.x0, d.x1), y0: Math.min(d.y0, d.y1), x1: Math.max(d.x0, d.x1), y1: Math.max(d.y0, d.y1) });
+  /** A press that never left its cell is a click: the topmost thing under the pointer. Otherwise the rectangle, under the chosen mode. */
+  const eraseDragTargets = (L, d) => (d.moved ? eraseTargets(L, eraseRect(d), state.eraseMode) : eraseTargetAt(L, d.hit));
   function fillEmptyCells() {
     const L = level(), terrainId = getSetting(state.map.settingId).defaultTerrain;
     History.begin("Fill empty cells");
@@ -690,6 +707,11 @@ const Editor = (() => {
         state.drag = { type: "measure" };
         break;
       }
+      case "erase": { // nothing changes until the button goes up, so Esc mid-drag leaves the map alone
+        const x = clamp(h.cx, 0, L.width - 1), y = clamp(h.cy, 0, L.height - 1);
+        state.drag = { type: "erase", x0: x, y0: y, x1: x, y1: y, hit: { wx: h.wx, wy: h.wy }, moved: false };
+        break;
+      }
       case "select": {
         const hit = hitTest(h), ids = selIds();
         if (hit && hit.kind === "handle") {
@@ -731,6 +753,7 @@ const Editor = (() => {
       if (d.type === "paint") {
         if (h.cx !== d.lastX || h.cy !== d.lastY) { stampLine(d.lastX, d.lastY, h.cx, h.cy, d.erase); d.lastX = h.cx; d.lastY = h.cy; changed(); }
       } else if (d.type === "rect") { d.x1 = clamp(h.cx, 0, L.width - 1); d.y1 = clamp(h.cy, 0, L.height - 1); }
+      else if (d.type === "erase") { d.x1 = clamp(h.cx, 0, L.width - 1); d.y1 = clamp(h.cy, 0, L.height - 1); if (d.x1 !== d.x0 || d.y1 !== d.y0) d.moved = true; }
       else if (d.type === "measure") { const m = state.measure; if (m) { m.x1 = clamp(h.cx, 0, L.width - 1); m.y1 = clamp(h.cy, 0, L.height - 1); m.radius = ev.shiftKey; } }
       else if (d.type === "wall") d.edges = wallRun(L, d, h.wx, h.wy);
       else if (d.type === "marquee") { d.x1 = h.wx; d.y1 = h.wy; if (Math.hypot(d.x1 - d.x0, d.y1 - d.y0) > 0.25) d.moved = true; }
@@ -764,6 +787,7 @@ const Editor = (() => {
     if (!d || !L) return;
     state.drag = null;
     if (d.type === "measure") { const m = state.measure; if (m && m.x0 === m.x1 && m.y0 === m.y1) state.measure = null; } // a plain click measures nothing: clear it
+    else if (d.type === "erase") { if (applyErase(eraseDragTargets(L, d))) changed(); }
     else if (d.type === "paint") { History.commit(); changed(); } else if (d.type === "rect") {
       const x0 = Math.min(d.x0, d.x1), y0 = Math.min(d.y0, d.y1), x1 = Math.max(d.x0, d.x1), y1 = Math.max(d.y0, d.y1);
       if (d.mode === "room") { History.begin("Build room"); buildRoom(x0, y0, x1, y1); } else fillRect(x0, y0, x1, y1, d.erase);

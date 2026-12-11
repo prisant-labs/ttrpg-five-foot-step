@@ -26,6 +26,7 @@ const UI = (() => {
     wall: "M2 4h12v8H2zM2 8h12M8 4v4M5 8v4M11 8v4", door: "M4 14V2h8v12M2 14h12M9.6 8.2v.6", object: "M3 5l5-3 5 3v6l-5 3-5-3zM3 5l5 3 5-3M8 8v6",
     prefab: "M2 7.5l6-4.5 6 4.5V14H2zM6.5 14v-3.5h3V14M2 3h3M3.5 1.5v3",
     measure: "M2 11.5l9.5-9.5 2.5 2.5L4.5 14zM5 9l1.5 1.5M7 7l1.5 1.5M9 5l1.5 1.5",
+    erase: "M9.5 2.5l4 4-6.5 6.5H4.5l-2-2zM6 6l4 4M7 13h7",
   };
   let libTab = "objects";
   const genPrefs = { density: "normal", hazards: "normal" };
@@ -85,10 +86,18 @@ const UI = (() => {
         if (color) b.firstChild.style.background = color;
         return b;
       };
-      kids.push(h("div", { class: "swatches" }, st.tool === "brush" ? sw(VOID_BRUSH, "Erase", null, "Erase floor (X)") : null, ordered.map((t) => sw(t.terrainId, t.name, t.color, t.name + (t.difficult ? " (difficult terrain)" : "")))));
+      kids.push(h("div", { class: "swatches" }, st.tool === "brush" ? sw(VOID_BRUSH, "Erase", null, "Erase floor. The Erase tool (X) set to Floor only does the same over an area") : null, ordered.map((t) => sw(t.terrainId, t.name, t.color, t.name + (t.difficult ? " (difficult terrain)" : "")))));
       if (st.tool === "brush") kids.push(h("div", { class: "opt-row" }, h("span", { class: "opt-label", text: "Size" }), seg([[1, "1"], [2, "2"], [3, "3"]], st.brushSize, (v) => Editor.setOption("brushSize", v))));
     } else if (st.tool === "wall") {
       kids.push(seg([["wall", "Wall"], ["window", "Window"], ["secret", "Secret"], ["erase", "Erase"]], st.wallType, (v) => Editor.setOption("wallType", v)));
+    } else if (st.tool === "erase") {
+      kids.push(h("div", { class: "opt-row" }, h("span", { class: "opt-label", text: "A drag removes" })));
+      kids.push(seg([
+        ["all", "Everything", "Floor, objects, and any wall or door left with no floor beside it"],
+        ["floor", "Floor only", "Floor, and any wall or door left with no floor beside it. Objects stay"],
+        ["walls", "Walls and doors", "Every wall, door, window and secret door in the area and on its edge. Floor and objects stay"],
+        ["objects", "Objects only", "Objects whose top-left square is in the area. Floor, walls and doors stay"],
+      ], st.eraseMode, (v) => Editor.setOption("eraseMode", v)));
     } else if (st.tool === "door") {
       kids.push(h("div", { class: "swatches" }, CATALOG.filter((e) => e.placement === "edge").map((e) => h("button", { type: "button", class: "swatch" + (st.doorTypeId === e.typeId ? " on" : ""), onclick: () => Editor.pickCatalog(e.typeId) }, h("span", { text: e.name })))));
     } else if (st.tool === "object") {
@@ -320,7 +329,7 @@ const UI = (() => {
     if (!st.map) return;
     const hv = st.hover, d = st.drag, feet = st.map.gridFeetPerCell;
     let text = "Move over the map to read coordinates";
-    if (d && d.type === "rect") { const w = Math.abs(d.x1 - d.x0) + 1, hh = Math.abs(d.y1 - d.y0) + 1; text = "Area " + w + " x " + hh + " cells (" + w * feet + " x " + hh * feet + " ft)"; }
+    if (d && (d.type === "rect" || (d.type === "erase" && d.moved))) { const w = Math.abs(d.x1 - d.x0) + 1, hh = Math.abs(d.y1 - d.y0) + 1; text = "Area " + w + " x " + hh + " cells (" + w * feet + " x " + hh * feet + " ft)"; }
     else if (d && d.type === "wall") text = "Wall run " + d.edges.length * feet + " ft";
     else if (hv && hv.inside) { text = "Cell " + hv.cx + ", " + hv.cy + " · " + hv.cx * feet + " ft, " + hv.cy * feet + " ft"; if (st.anchor) text += " · " + feetBetween(st.map, st.anchor.x, st.anchor.y, hv.cx, hv.cy) + " ft from last click"; }
     $("stHover").textContent = text;
@@ -525,10 +534,10 @@ const UI = (() => {
     spy();
   }
   const SHORTCUTS = [
-    ["Select", "V"], ["Brush (paint floor)", "B"], ["Room (floor + walls)", "M"], ["Wall", "W"], ["Door", "D"], ["Object", "O"], ["Prebuilt room or scene", "P"], ["Measure a distance (Shift+drag for a radius)", "T"],
+    ["Select", "V"], ["Brush (paint floor)", "B"], ["Room (floor + walls)", "M"], ["Wall", "W"], ["Door", "D"], ["Object", "O"], ["Prebuilt room or scene", "P"], ["Measure a distance (Shift+drag for a radius)", "T"], ["Erase: click one thing, drag an area", "X"],
     ["Rotate", "R"], ["Delete selection", "Delete"], ["Copy, cut, paste objects", "Ctrl+C, X, V"], ["Duplicate", "Ctrl+D"], ["Select all objects", "Ctrl+A"], ["Add to selection", "Shift+click"],
     ["Nudge selection / pan", "Arrow keys"], ["Undo", "Ctrl+Z"], ["Redo", "Ctrl+Y"], ["Save JSON", "Ctrl+S"], ["Load JSON", "Ctrl+O"],
-    ["Erase with any tool", "Alt+drag"], ["Fill rectangle (Brush)", "Shift+drag"], ["Erase brush", "X"], ["Brush size", "[ and ]"],
+    ["Erase with any tool", "Alt+drag"], ["Fill rectangle (Brush)", "Shift+drag"], ["Erase floor only (was the Erase brush)", "X, then Floor only"], ["Brush size", "[ and ]"],
     ["Pan", "Space+drag, right drag"], ["Zoom", "Wheel, + and -"], ["Fit map to window", "0"], ["Grid, light, level below", "G, L, H"],
     ["First person / back to 2D", "Tab"], ["In first person: move, run", "WASD, Shift"], ["In first person: open a door, use stairs", "E"], ["In first person: walk through doors", "F"], ["In first person: walk through walls", "G"],
     ["In first person: look with the mouse", "Click the view"], ["In first person: turn mouse look off and on", "M"],
@@ -717,7 +726,6 @@ const UI = (() => {
       case "g": Editor.setOption("showGrid", !st.showGrid); break;
       case "l": Editor.setOption("showLight", !st.showLight); break;
       case "h": Editor.setOption("showGhost", !st.showGhost); break;
-      case "x": if (st.tool !== "brush") Editor.setTool("brush"); Editor.setOption("terrainId", st.terrainId === VOID_BRUSH ? getSetting(st.map.settingId).defaultTerrain : VOID_BRUSH); break;
       case "[": Editor.setOption("brushSize", Math.max(1, st.brushSize - 1)); break;
       case "]": Editor.setOption("brushSize", Math.min(3, st.brushSize + 1)); break;
       case "ArrowLeft": Editor.nudge(-1, 0); break;
