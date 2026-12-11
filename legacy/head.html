@@ -226,6 +226,7 @@ kbd { font: 10px/1 var(--font-mono); color: var(--muted); }
 /* Bird's-eye (slice 7): the same bar over the 3D view (.view3d is z-index 4), with the level layout, Refresh and New tab on the right. */
 #app.birdseye .mapbar { z-index: 5; }
 .mb-choice .btn { padding: 2px 8px; font-size: 12px; flex: none; }
+.mb-choice .btn.needs { border-color: var(--brass); color: var(--brass); } /* Refresh, when the levels changed since the 3D page took its snapshot */
 #mbMouse .lk svg { width: 12px; height: 12px; }
 /* Room runs short on a small window with both panels open (1280 px and less). Drop the pictures on Display and the choice's
    label word, and shorten Erase's choices. Below that (1200 px) drop the tool's name, as its card in the tool panel is lit, and

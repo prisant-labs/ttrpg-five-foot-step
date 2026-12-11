@@ -1409,8 +1409,8 @@ const server = http.createServer((req, res) => {
   // ---- 7c. The levels list picks the level the 3D page shows.
   await frame3d().evaluate(() => { window.__got = []; addEventListener('message', (e) => window.__got.push(e.data)); });
   await page.locator('#lvRows .lv').nth(1).click(); await page.waitForTimeout(150);
-  const got7 = await frame3d().evaluate(() => window.__got);
-  check("in Bird's-eye a click on Level 2 tells the 3D page to show Level 2", got7.some((d) => d && d.type === 'gridwalk:level' && d.level === 1) && (await G(() => Gridwalk.Editor.state.levelIndex)) === 1 && (await page.locator('.view3d').count()) === 1, got7);
+  const got7 = await frame3d().evaluate(() => window.__got), ids7 = await G(() => Gridwalk.Editor.state.map.levels.map((l) => l.id));
+  check("in Bird's-eye a click on Level 2 tells the 3D page to show Level 2", got7.some((d) => d && d.type === 'gridwalk:level' && d.id === ids7[1]) && (await G(() => Gridwalk.Editor.state.levelIndex)) === 1 && (await page.locator('.view3d').count()) === 1, got7);
 
   // ---- 7d. Refresh hands the latest map over again and reloads the page, which keeps Side by side.
   const src0 = await page.locator('.view3d iframe').getAttribute('src');
@@ -1459,6 +1459,50 @@ const server = http.createServer((req, res) => {
   await page.keyboard.press('Escape'); await page.waitForTimeout(150);
   bb = await birdBar();
   check('Esc returns to Map, and the bar shows the tool and Display again', (await page.locator('.view3d').count()) === 0 && bb.tool !== "Bird's-eye" && bb.display, bb);
+
+  // ---- 7j. The list picks the level by its id, not its position: the page holds the map as it was at Refresh, so a level moved,
+  // added or deleted since then must not make the page show a different level than the list. Refresh is manual; it says when it is needed.
+  await G(() => { Gridwalk.Editor.setMap(Gridwalk.Generators.sample('dungeon')); while (Gridwalk.Editor.state.map.levels.length < 3) Gridwalk.Editor.addLevel(); Gridwalk.Editor.setLevel(1); });
+  await page.waitForTimeout(150);
+  const ids7j = await G(() => Gridwalk.Editor.state.map.levels.map((l) => l.id)); // A, B, C: the snapshot order
+  await open7();
+  const pageLevel = () => G(() => { const f = document.querySelector('.view3d iframe'); return f && f.contentDocument.body ? (f.contentDocument.body.dataset.level || '') : null; });
+  const refresh7 = () => G(() => { const b = document.getElementById('btnRefresh3d'); return { stale: b.dataset.stale, text: b.textContent, title: b.title }; });
+  await page.waitForFunction((id) => { const f = document.querySelector('.view3d iframe'); return f && f.contentDocument.body && f.contentDocument.body.dataset.level === id; }, ids7j[1], { timeout: 15000 });
+  check("the page is told the current level's id when it loads", (await pageLevel()) === ids7j[1], await pageLevel());
+  check('Refresh shows nothing needed while the levels match the page', (await refresh7()).stale === '0' && (await refresh7()).text === 'Refresh', await refresh7());
+  await frame3d().evaluate(() => { window.__got = []; addEventListener('message', (e) => window.__got.push(e.data)); });
+  await G(() => Gridwalk.Editor.moveLevel(1)); await page.waitForTimeout(150); // B moves below C: the list is now A, C, B; the page still has A, B, C
+  const live7 = await G(() => Gridwalk.Editor.state.map.levels.map((l) => l.id));
+  check('moving a level in Bird\'s-eye makes Refresh say it is needed', live7.join() === [ids7j[0], ids7j[2], ids7j[1]].join() && (await refresh7()).stale === '1' && /Refresh needed/.test((await refresh7()).title) && (await refresh7()).text === 'Refresh \u2022', { live7, r: await refresh7() });
+  await page.locator('#lvRows .lv').nth(1).click(); await page.waitForTimeout(150); // the list's second line is now C; position 1 in the page's snapshot is B
+  check("a click on the moved list's second line (Level 3) shows Level 3 in the page, not the level at that position in its snapshot", (await pageLevel()) === ids7j[2] && (await G(() => Gridwalk.Editor.state.levelId)) === ids7j[2], { page: await pageLevel(), want: ids7j[2] });
+  await page.locator('#lvRows .lv').nth(2).click(); await page.waitForTimeout(150);
+  check('a click on the moved level (now third in the list) shows that level in the page', (await pageLevel()) === ids7j[1], await pageLevel());
+  const got7j = await frame3d().evaluate(() => window.__got.filter((d) => d && d.type === 'gridwalk:level'));
+  check('the editor sent level ids (strings), not positions', got7j.length >= 2 && got7j.every((d) => typeof d.id === 'string' && d.level === undefined) && got7j.some((d) => d.id === ids7j[2]) && got7j.some((d) => d.id === ids7j[1]), got7j);
+  // The page ignores a level message that is not valid, or that comes from anywhere but its parent frame.
+  await G(() => { const w = document.querySelector('.view3d iframe').contentWindow; w.postMessage({ type: 'gridwalk:level', id: 42 }, location.origin); w.postMessage({ type: 'gridwalk:level', id: 'lvl_no_such_level' }, location.origin); }); await page.waitForTimeout(100);
+  check('the page ignores a level id that is not a string or not in its map', (await pageLevel()) === ids7j[1], await pageLevel());
+  await frame3d().evaluate((id) => window.postMessage({ type: 'gridwalk:level', id }, location.origin), ids7j[0]); await page.waitForTimeout(100);
+  check('the page ignores a level message that does not come from the editor that framed it', (await pageLevel()) === ids7j[1], await pageLevel());
+  // Refresh hands the page the list as it is now, and the marker clears.
+  const srcJ = await page.locator('.view3d iframe').getAttribute('src');
+  await page.click('#btnRefresh3d');
+  await page.waitForFunction((s) => document.querySelector('.view3d iframe').getAttribute('src') !== s, srcJ, { timeout: 15000 });
+  await page.waitForFunction((id) => { const f = document.querySelector('.view3d iframe'); return f && f.contentDocument.body && f.contentDocument.body.dataset.level === id; }, ids7j[1], { timeout: 15000 });
+  check('after Refresh the marker clears, and the page shows the list\'s current level', (await refresh7()).stale === '0' && (await refresh7()).text === 'Refresh', await refresh7());
+  // A level added in Bird's-eye is not in the page: Refresh says so, and the page keeps showing the level it has.
+  await G(() => Gridwalk.Editor.addLevel()); await page.waitForTimeout(150);
+  const newId = await G(() => Gridwalk.Editor.state.levelId);
+  check('adding a level in Bird\'s-eye makes Refresh say it is needed, and the page keeps its level', (await refresh7()).stale === '1' && newId !== ids7j[1] && (await pageLevel()) === ids7j[1], { r: await refresh7(), page: await pageLevel() });
+  await page.screenshot({ path: 'e2e/out/menu-birdseye-refresh-needed.png', clip: { x: stage7.x, y: stage7.y, width: stage7.width, height: 120 } });
+  const srcK = await page.locator('.view3d iframe').getAttribute('src');
+  await page.click('#btnRefresh3d');
+  await page.waitForFunction((s) => document.querySelector('.view3d iframe').getAttribute('src') !== s, srcK, { timeout: 15000 });
+  await page.waitForFunction((id) => { const f = document.querySelector('.view3d iframe'); return f && f.contentDocument.body && f.contentDocument.body.dataset.level === id; }, newId, { timeout: 15000 });
+  check('after Refresh the new level is in the page and is the one shown, and the marker clears', (await refresh7()).stale === '0', await refresh7());
+  await page.click('#btnView2d'); await page.waitForTimeout(150);
   await ctx.unroute('https://cdnjs.cloudflare.com/**');
   viewer3d = STUB_3D;
   await G(() => localStorage.removeItem('gridwalk.levels3d'));

@@ -280,8 +280,10 @@ const UI = (() => {
   }
   function renderBirdBar() {
     const st = S();
-    if (view3d.level !== st.levelIndex) { view3d.level = st.levelIndex; send3d({ type: "gridwalk:level", level: st.levelIndex }); } // the levels list picks the 3D level
-    const key = "bird|" + levels3dPref();
+    // The levels list picks the 3D level, by id: the page holds the map as it was at Refresh, and the list may have moved on since.
+    if (view3d.levelId !== st.levelId) { view3d.levelId = st.levelId; if (view3d.ids.includes(st.levelId)) send3d({ type: "gridwalk:level", id: st.levelId }); }
+    const stale = st.map.levels.map((l) => l.id).join() !== view3d.ids.join(); // a level was added, deleted or moved since the page took its snapshot
+    const key = "bird|" + levels3dPref() + "|" + stale;
     if (key === mapBarKey) return;
     mapBarKey = key;
     $("mapBar").setAttribute("aria-label", "Bird's-eye keys and levels");
@@ -294,7 +296,8 @@ const UI = (() => {
     const g = seg(LEVEL_LAYOUTS.map(([v, full, short, tip]) => [v, [h("span", { class: "full", text: full }), h("span", { class: "short", text: short })], tip]), levels3dPref(), setLevels3d);
     g.id = "mbLevels3d"; g.setAttribute("aria-label", "Levels");
     [...g.children].forEach((b, n) => { b.dataset.levels = LEVEL_LAYOUTS[n][0]; b.setAttribute("aria-pressed", b.classList.contains("on") ? "true" : "false"); });
-    const refresh = btn("Refresh", open3d, null, "Refresh: show your latest edits in 3D. The view shows the map as it was when it opened, so edits show after Refresh (or a click on Bird's-eye).");
+    const refresh = btn(stale ? "Refresh •" : "Refresh", open3d, null, stale ? "Refresh needed: the levels changed (added, deleted or moved) since this view was made, so it may show a different level than the list. Refresh shows your latest edits." : "Refresh: show your latest edits in 3D. The view shows the map as it was when it opened, so edits show after Refresh (or a click on Bird's-eye).");
+    refresh.classList.toggle("needs", stale); refresh.dataset.stale = stale ? "1" : "0";
     const tab = btn("New tab ↗", open3dTab, null, "Open the bird's-eye view in its own browser tab, for a second screen.");
     refresh.id = "btnRefresh3d"; tab.id = "btnTab3d";
     $("mbChoice").replaceChildren(h("span", { class: "lbl", text: "Levels" }), g, refresh, tab);
@@ -1133,6 +1136,7 @@ const UI = (() => {
      The viewer is a separate page, so this file still loads no library and makes no requests itself. */
   const HANDOFF_3D_KEY = "gridwalk.handoff3d", VIEWER_3D = "prototypes/spike3d/";
   let view3d = null;
+  const levelIds = () => S().map.levels.map((l) => l.id);
   function handoff3d() {
     if (location.protocol === "file:") { toast("The 3D view works on the website, where the viewer sits next to the editor. Save this map, then load it in the 3D view there."); return false; }
     const st = S();
@@ -1145,14 +1149,14 @@ const UI = (() => {
     if (S().mode === "fp") Raycaster.exit();
     if (!handoff3d()) return;
     const src = viewerUrl(true);
-    if (view3d) { view3d.frame.src = src; view3d.level = S().levelIndex; toast("3D view refreshed from the map."); return; }
+    if (view3d) { view3d.frame.src = src; view3d.levelId = S().levelId; view3d.ids = levelIds(); renderMapBar(); toast("3D view refreshed from the map."); return; }
     // The bar on the map holds what the old bar at the bottom of this view did: Refresh and New tab (renderBirdBar), and the
     // Map button and Esc go back to the map. The page itself draws no bar here (?embed=1).
     const frame = h("iframe", { class: "view3d-frame", title: "3D view of this map", src });
     const box = h("div", { class: "view3d" }, frame);
-    view3d = { box, frame, map: S().map, level: S().levelIndex };
+    view3d = { box, frame, map: S().map, levelId: S().levelId, ids: levelIds() }; // ids: the levels the page was handed, in order
     // A message sent while the page reloads (Refresh) is lost, so say the layout and level again once it has loaded.
-    frame.addEventListener("load", () => { if (view3d && view3d.frame === frame) { send3d({ type: "gridwalk:levels", layout: levels3dPref() }); send3d({ type: "gridwalk:level", level: S().levelIndex }); } });
+    frame.addEventListener("load", () => { if (view3d && view3d.frame === frame) { send3d({ type: "gridwalk:levels", layout: levels3dPref() }); if (view3d.ids.includes(S().levelId)) send3d({ type: "gridwalk:level", id: S().levelId }); } });
     $("stage").append(box);
     renderTopbar();
     setTimeout(() => { try { frame.focus(); } catch (e) { /* optional */ } }, 50);

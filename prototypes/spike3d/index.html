@@ -68,15 +68,20 @@ body.embed #bar { display: none; }
    ====================================================================== */
 const $ = (id) => document.getElementById(id);
 // The editor that frames this page drives it with two messages: { type: "gridwalk:levels", layout: "stacked" | "side" } and
-// { type: "gridwalk:level", level }. Only the parent frame, on this same site, counts. The listener comes before the three.js
+// { type: "gridwalk:level", id } (the level's id in the map this page was handed; an old { level } index still works). Only the parent frame, on this same site, counts. The listener comes before the three.js
 // check, so the choice is kept before the view is ready; <body data-levels> shows it (the editor's browser test reads it).
 let sideBySide = /[?&]levels=side(&|$)/.test(location.search), onLevels = null, onLevel = null;
 const showLevels = () => { document.body.dataset.levels = sideBySide ? "side" : "stacked"; if (onLevels) onLevels(); };
+// The level ids of the map the editor handed over (read now, before a later hand-over can replace it), so an id means the same level here.
+const snapIds = (() => { try { return /[?&]from=editor(&|$)/.test(location.search) ? JSON.parse(JSON.parse(localStorage.getItem("gridwalk.handoff3d")).json).levels.map((l) => l.id) : []; } catch (e) { return []; } })();
 window.addEventListener("message", (ev) => {
   const d = ev.data;
   if (ev.origin !== location.origin || window.parent === window || ev.source !== window.parent || !d || typeof d !== "object") return;
   if (d.type === "gridwalk:levels" && (d.layout === "stacked" || d.layout === "side")) { sideBySide = d.layout === "side"; showLevels(); }
-  else if (d.type === "gridwalk:level" && Number.isInteger(d.level) && onLevel) onLevel(d.level);
+  else if (d.type === "gridwalk:level") { // by id: the editor's list may have moved on since this page took its snapshot
+    const i = typeof d.id === "string" ? snapIds.indexOf(d.id) : d.level;
+    if (Number.isInteger(i) && i >= 0) { document.body.dataset.level = typeof d.id === "string" ? d.id : ""; if (onLevel) onLevel(i); } // <body data-level> shows the id chosen
+  }
 });
 showLevels();
 const embedded = /[?&]embed=1(&|$)/.test(location.search);
