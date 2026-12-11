@@ -1,0 +1,640 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="doc-kind" content="decision-walkthrough">
+<title>Five Foot Step - learning 3D objects</title>
+<style>
+  :root {
+    --bg: #12151a; --panel: #1b2027; --panel2: #232a33; --ink: #e8e4da; --dim: #a9a395; --line: #333c48;
+    --accent: #d9a441; --good: #7fb46a; --warn: #d9775a; --link: #8fb8e0;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.55 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  header { padding: 32px 40px 8px; max-width: 1280px; margin: 0 auto; }
+  h1 { font-size: 30px; margin: 0 0 6px; }
+  h2 { font-size: 23px; margin: 48px 0 8px; padding-top: 8px; border-top: 1px solid var(--line); }
+  h3 { font-size: 18px; margin: 24px 0 6px; }
+  p { margin: 8px 0; max-width: 860px; }
+  .sub { color: var(--dim); }
+  main { max-width: 1280px; margin: 0 auto; padding: 0 40px 80px; }
+  nav.toc { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0 0; }
+  nav.toc a { color: var(--ink); text-decoration: none; background: var(--panel2); border: 1px solid var(--line); border-radius: 999px; padding: 4px 12px; font-size: 14px; }
+  nav.toc a:hover { border-color: var(--accent); }
+  a { color: var(--link); }
+  code { background: var(--panel2); padding: 1px 5px; border-radius: 4px; font-size: 14px; }
+  .note { background: var(--panel); border-left: 3px solid var(--accent); padding: 10px 14px; margin: 12px 0; max-width: 900px; }
+  .note.warn { border-left-color: var(--warn); }
+  .grid { display: grid; gap: 14px; }
+  .g3 { grid-template-columns: repeat(3, 1fr); }
+  .g4 { grid-template-columns: repeat(4, 1fr); }
+  .g2 { grid-template-columns: repeat(2, 1fr); }
+  @media (max-width: 1000px) { .g3, .g4 { grid-template-columns: repeat(2, 1fr); } }
+  @media (max-width: 640px) { .g2, .g3, .g4 { grid-template-columns: 1fr; } header, main { padding-left: 16px; padding-right: 16px; } }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; display: flex; flex-direction: column; }
+  .card .hd { padding: 10px 12px 4px; font-weight: 600; }
+  .card .hd small { display: block; font-weight: 400; color: var(--dim); font-size: 13px; }
+  .card .ft { padding: 6px 12px 10px; color: var(--dim); font-size: 13px; }
+  .view { width: 100%; aspect-ratio: 4 / 3; display: block; background: #0d1014; cursor: grab; }
+  .view.wide { aspect-ratio: 16 / 10; }
+  .view.px { image-rendering: pixelated; }
+  .controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 10px 0; }
+  button, .chip { background: var(--panel2); color: var(--ink); border: 1px solid var(--line); border-radius: 8px; padding: 6px 12px; font: inherit; font-size: 14px; cursor: pointer; }
+  button:hover { border-color: var(--accent); }
+  button.on { background: #3a3220; border-color: var(--accent); color: #ffe2a6; }
+  label.sl { display: inline-flex; gap: 8px; align-items: center; font-size: 14px; color: var(--dim); }
+  input[type=range] { width: 160px; accent-color: var(--accent); }
+  .tag { display: inline-block; font-size: 12px; padding: 1px 8px; border-radius: 999px; border: 1px solid var(--line); color: var(--dim); margin-right: 4px; }
+  .tag.sim { border-color: var(--warn); color: #f0b09c; }
+  .tag.real { border-color: var(--good); color: #b9e0a8; }
+  table { border-collapse: collapse; width: 100%; font-size: 14px; margin: 10px 0; }
+  th, td { border-bottom: 1px solid var(--line); padding: 8px 10px; text-align: left; vertical-align: top; }
+  th { color: var(--dim); font-weight: 600; }
+  .strip { display: flex; gap: 4px; padding: 6px 12px 0; flex-wrap: wrap; }
+  .strip canvas { width: 44px; height: 44px; background: #0d1014; border: 1px solid var(--line); border-radius: 4px; image-rendering: pixelated; }
+  .strip canvas.cur { border-color: var(--accent); }
+  .pkg { padding: 12px 14px; }
+  .pkg h4 { margin: 0 0 4px; font-size: 16px; }
+  .pkg p { font-size: 14px; margin: 4px 0; }
+  .pkg .meta { font-size: 12px; color: var(--dim); }
+  svg.diagram { width: 100%; height: auto; background: #0d1014; display: block; }
+  #fail { display: none; background: #3b1f1a; border: 1px solid var(--warn); padding: 14px; border-radius: 8px; margin: 16px 0; }
+  .two { display: grid; grid-template-columns: 300px 1fr; gap: 14px; }
+  @media (max-width: 900px) { .two { grid-template-columns: 1fr; } }
+  canvas.prof { width: 100%; aspect-ratio: 1 / 1; background: #0d1014; display: block; border-radius: 10px; border: 1px solid var(--line); }
+  .shot { width: 100%; display: block; image-rendering: pixelated; }
+  .rec { border: 1px solid var(--accent); }
+  .rec .hd::after { content: "Recommended"; float: right; font-size: 12px; color: #ffe2a6; background: #3a3220; border-radius: 999px; padding: 1px 8px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>How objects could look more three-dimensional</h1>
+  <p class="sub">A learning page for Five Foot Step, made on 2026-12-10. Every 3D picture on this page is live: drag to turn it, and scroll to zoom. The pictures use three.js <span id="ver">r128</span>, the same version the 3D Spike uses today.</p>
+  <nav class="toc">
+    <a href="#words">1. Five words to know</a>
+    <a href="#compare">2. Code-built versus model files</a>
+    <a href="#shapes">3. How code builds a shape</a>
+    <a href="#finish">4. Light and finish</a>
+    <a href="#walk">5. The walkthrough</a>
+    <a href="#tools">6. Packages and tools</a>
+    <a href="#decide">7. What to decide</a>
+  </nav>
+  <div id="fail"><b>three.js did not load.</b> This page loads three.js from cdnjs and jsDelivr. Check the internet connection and reload.</div>
+</header>
+<main>
+
+<h2 id="words">1. Five words to know</h2>
+<table>
+  <tr><th style="width:170px">Word</th><th>What it means here</th></tr>
+  <tr><td><b>Mesh</b></td><td>A 3D object made of many small flat triangles. Everything in the bird's-eye 3D view is a mesh. More triangles give smoother curves but cost more drawing time.</td></tr>
+  <tr><td><b>Primitive</b></td><td>A ready-made basic shape that three.js can build from a few numbers: a box, a cylinder, a cone, a sphere. The 3D Spike builds its models from primitives today.</td></tr>
+  <tr><td><b>Code-built model</b></td><td>A model that a few dozen lines of JavaScript build from primitives and shape tools, as a recipe. Nothing is downloaded. Rule 1 (all art made in code) holds.</td></tr>
+  <tr><td><b>Model file (glTF)</b></td><td>A model made by an artist in a program such as Blender and saved as a file. glTF is the standard file format for the web (<code>.gltf</code> or <code>.glb</code>). It holds the triangles, the colours and the textures. Using one breaks rule 1 unless the owner changes the rule.</td></tr>
+  <tr><td><b>Billboard</b></td><td>A flat picture standing upright in a 3D scene that always turns to face you, like a cardboard cut-out on a turntable. The walkthrough draws every object this way today.</td></tr>
+</table>
+
+<h2 id="compare">2. Code-built models versus model files</h2>
+<p>Pick an object. The three panels show the same object at three levels of effort. They share one camera, so dragging one turns all three.</p>
+<div class="controls" id="objPick"></div>
+<div class="grid g3">
+  <div class="card"><div class="hd">Plain block <small>The fallback that 99 of the 142 object types show in the 3D Spike today (these four already have models; this shows the fallback style)</small></div><canvas class="view" id="cmpA"></canvas><div class="ft" id="cmpAft"></div></div>
+  <div class="card"><div class="hd">Basic primitives <small>The style of the Spike's 42 existing models: a few boxes, cylinders and cones</small></div><canvas class="view" id="cmpB"></canvas><div class="ft" id="cmpBft"></div></div>
+  <div class="card rec"><div class="hd">Better in code <small>The proposal: shape tools, textures drawn in code, better light</small></div><canvas class="view" id="cmpC"></canvas><div class="ft" id="cmpCft"></div></div>
+</div>
+<p class="sub">The counts under each panel are measured live. "Code" is the length of the JavaScript function that builds the object. The middle panel is a stand-in for the Spike's current models, not a copy of them. The code counts leave out the shared helpers that draw the wood and iron textures (about 2 KB, written once for every object).</p>
+
+<h3>And a model file made by an artist</h3>
+<p>This panel loads real glTF files from the internet when you press a button. Nothing is stored in the project. The file sizes are shown first, because some are large.</p>
+<div class="grid g2">
+  <div class="card"><div class="hd">Model file (glTF) <small id="gltfSub">Press a button below to load one</small></div><canvas class="view" id="cmpG"></canvas><div class="ft" id="cmpGft">Nothing loaded yet.</div></div>
+  <div class="card"><div class="hd">How they compare</div>
+    <div style="padding: 4px 12px 12px">
+      <div class="controls" id="gltfBtns"></div>
+      <table>
+        <tr><th></th><th>Code-built</th><th>Model file</th></tr>
+        <tr><td>Size per object</td><td>About 1 to 3 KB of code</td><td>40 to 80 KB for low-poly game models (the KayKit barrel and chest), up to megabytes for realistic ones (the Lantern is 9.6 MB)</td></tr>
+        <tr><td>Looks</td><td>Clean, chunky, consistent</td><td>Can be far richer: an artist shapes every curve</td></tr>
+        <tr><td>Changing colour or size</td><td>Change a number</td><td>Re-tint in code, or edit in Blender</td></tr>
+        <tr><td>License</td><td>Ours, AGPL, no risk</td><td>Each file needs a compatible license and a record</td></tr>
+        <tr><td>Rule 1 (art made in code)</td><td>Holds</td><td>Needs the owner to change the rule</td></tr>
+        <tr><td>Who can make one</td><td>An agent, unattended, in about an hour</td><td>An artist, or a search through free packs</td></tr>
+      </table>
+    </div>
+  </div>
+</div>
+
+<h2 id="shapes">3. How code builds a shape</h2>
+<p>Three tools do most of the work. Each one turns a few numbers or a flat drawing into a solid. Choose a tool, move the sliders, and switch on the wireframe to see the triangles.</p>
+<div class="controls" id="shapePick"></div>
+<div class="two">
+  <div>
+    <canvas class="prof" id="shapeProfile" width="300" height="300"></canvas>
+    <p class="sub" id="shapeExplain"></p>
+  </div>
+  <div class="card"><canvas class="view wide" id="shapeView"></canvas>
+    <div class="ft"><div class="controls" id="shapeCtl" style="margin:0"></div><span id="shapeStats"></span></div>
+  </div>
+</div>
+<h3>A fourth tool: cutting and joining shapes (CSG)</h3>
+<p>CSG means "constructive solid geometry": you build a shape by adding, subtracting and overlapping simpler solids. A doorway is a wall minus an arch. A well is a cylinder minus a smaller cylinder. The <code>three-bvh-csg</code> package does this, but it needs a newer three.js than the Spike's r128, so this diagram stands in for a live demo.</p>
+<svg class="diagram" viewBox="0 0 900 190" role="img" aria-label="A box minus an arch gives a doorway">
+  <g font-family="system-ui" font-size="15" fill="#e8e4da" text-anchor="middle">
+    <rect x="60" y="40" width="160" height="110" fill="#6f6a60" stroke="#a9a395"/>
+    <text x="140" y="175">Wall (a box)</text>
+    <text x="270" y="100" font-size="34">-</text>
+    <path d="M330 150 V85 A40 40 0 0 1 410 85 V150 Z" fill="#8fb8e0" stroke="#cfe0ee"/>
+    <text x="370" y="175">Arch (a shape)</text>
+    <text x="470" y="100" font-size="34">=</text>
+    <path d="M530 40 H690 V150 H650 V85 A40 40 0 0 0 570 85 V150 H530 Z" fill="#6f6a60" stroke="#a9a395"/>
+    <text x="610" y="175">Doorway</text>
+    <text x="800" y="80" font-size="13" fill="#a9a395">Also: well = cylinder</text>
+    <text x="800" y="100" font-size="13" fill="#a9a395">minus a smaller one;</text>
+    <text x="800" y="120" font-size="13" fill="#a9a395">window = wall minus box</text>
+  </g>
+</svg>
+
+<h2 id="finish">4. Light and finish</h2>
+<p>Much of what makes a model look "real" is not its shape but how light falls on it. These switches are all code techniques that work in three.js r128. Try turning them all off, then on one at a time.</p>
+<div class="controls" id="finishCtl"></div>
+<div class="grid g2">
+  <div class="card"><canvas class="view wide" id="finishView"></canvas></div>
+  <div class="card"><div class="hd">What each switch does</div>
+    <table id="finishTable" style="margin:0 0 6px"></table>
+  </div>
+</div>
+
+<h2 id="walk">5. The walkthrough: four ways to draw an object</h2>
+<p>The walkthrough is a raycaster, the technique of early-1990s games such as Wolfenstein 3D. It casts one ray per column of the screen to find the walls. It has no 3D models, so objects are flat billboards. Walk around the object below to see how each approach behaves. A chest shows the difference better than a barrel, because a barrel looks the same from every side.</p>
+<div class="controls" id="walkCtl"></div>
+<div class="grid g4">
+  <div class="card"><div class="hd">A. Billboard <small>What the walkthrough does today</small></div><canvas class="view px" id="walkA"></canvas><div class="ft"><span class="tag sim">simulation</span>One picture of the front. It turns to face you, so you never see the side or back.</div></div>
+  <div class="card"><div class="hd">B. Directional sprites <small>Doom's approach: 8 pictures</small></div><canvas class="view px" id="walkB"></canvas><div class="strip" id="walkStrip"></div><div class="ft"><span class="tag sim">simulation</span>The picture taken nearest your angle is shown. It snaps between the 8 views.</div></div>
+  <div class="card"><div class="hd">C. Models inside the raycaster <small>Real 3D objects, drawn at walkthrough sharpness</small></div><canvas class="view px" id="walkC"></canvas><div class="ft"><span class="tag sim">simulation</span>A true model, kept at the walkthrough's chunky resolution and simple light.</div></div>
+  <div class="card"><div class="hd">D. A full 3D engine <small>three.js or the phase 2 app</small></div><canvas class="view" id="walkD"></canvas><div class="ft"><span class="tag sim">simulation</span>Full sharpness, shadows and smooth light. The single-file editor cannot hold an engine this size.</div></div>
+</div>
+<div class="note warn">All four panels are drawn with three.js on this page to show how each approach behaves. None of them is the real walkthrough code. Panel A matches today's behaviour (an upright picture that turns to face you). The picture below is the real walkthrough, for comparison.</div>
+<div class="grid g2">
+  <div class="card"><div class="hd">The real walkthrough today <span class="tag real">real</span><small>High detail, Merchant village. The street lamp in front and the trees, stalls and crates behind it are all flat billboards.</small></div><img class="shot" src="../../../e2e/reference/fp-high-village.png" alt="The real first-person view in a village: a street lamp, trees and market stalls drawn as flat pictures"></div>
+  <div class="card"><div class="hd">Today's billboard art <span class="tag real">real</span><small>Part of the sprite sheet the walkthrough draws from. Each object has exactly one front picture, drawn in code.</small></div><img class="shot" src="../../../e2e/reference/x-sprites.png" alt="A grid of front-view object pictures used by the walkthrough"></div>
+</div>
+<p class="sub">Both pictures are the project's own reference screenshots (<code>e2e/reference/fp-high-village.png</code> and <code>x-sprites.png</code>), shown here from that folder, so they stay current when the references are refreshed. The pictures appear when this page is opened from a clone of the repository.</p>
+<table>
+  <tr><th>Approach</th><th>What you gain</th><th>What it costs</th><th>Fits the single-file editor?</th></tr>
+  <tr><td>A. Billboard (today)</td><td>Cheap and fast. One picture per object.</td><td>Objects look flat from the side, and turn as you walk round them.</td><td>Yes. It is what ships.</td></tr>
+  <tr><td>B. Directional sprites</td><td>Objects show their sides and back. The look stays pixel-art.</td><td>8 pictures per object instead of 1. Stored as pictures, as on this page, they would take about 34 KB per object (measured), so about 3.6 MB for 106 standing objects. Two ways avoid that: draw all 8 views in code by hand (roughly 8 times today's 20 KB of sprite code), or draw them when the editor starts, from the code-built model recipes, with a small built-in triangle drawer.</td><td>Not as stored pictures: five times the whole budget. Yes if drawn in code, at start-up or by hand.</td></tr>
+  <tr><td>C. Models in the raycaster</td><td>Real solid objects that you can walk round smoothly.</td><td>The raycaster needs a small triangle drawer that respects its depth buffer. The <code>npm run fp-ab</code> check must stay pixel-identical at Normal detail.</td><td>Probably, without a library. It is real engineering work.</td></tr>
+  <tr><td>D. Full 3D engine</td><td>Everything: shadows, smooth light, any model.</td><td>three.js alone is about 600 KB minified at r128 and about 800 KB at the latest release, most or all of the editor's 750 KB budget.</td><td>No. It belongs in the phase 2 app, which decision D4 has paused.</td></tr>
+</table>
+
+<h2 id="tools">6. Packages and tools that would help</h2>
+<p>Each card says what the package or tool is, what it would let the project do, and whether it works with the 3D Spike as it is today (three.js r128, loaded without a build step). The full notes, with sources, are in <a href="packages-and-tools.md">packages-and-tools.md</a> next to this page.</p>
+<div class="grid g3" id="pkgGrid"></div>
+
+<h2 id="decide">7. What to decide</h2>
+<p>Two decisions come out of this page. Neither is urgent; the first one unlocks backlog row 21 (a model for every object type in the 3D Spike).</p>
+<h3>Decision 1: how should the bird's-eye 3D view get better objects?</h3>
+<div class="grid g3">
+  <div class="card rec"><div class="hd">A. Better models in code</div><div class="ft" style="color:var(--ink)">Shape tools, drawn textures, contact shadows and a shared kit of parts. Rule 1 holds, there is no license work, and an agent can build models unattended. A detailed build plan is drafted and moves to <code>docs/plans/</code> once the owner approves it.</div></div>
+  <div class="card"><div class="hd">B. Free model files (glTF)</div><div class="ft" style="color:var(--ink)">Load CC0 low-poly packs for the Spike only. Richer looks for less work per object, but rule 1 changes, every file needs a license record, and packs from different artists may clash in style.</div></div>
+  <div class="card"><div class="hd">C. Both, in order</div><div class="ft" style="color:var(--ink)">Build A first, which lifts all 142 types. Later, allow a "bring your own model" import, so the DM supplies files and the project ships none.</div></div>
+</div>
+<h3>Decision 2: should the walkthrough's objects become three-dimensional?</h3>
+<div class="grid g3">
+  <div class="card"><div class="hd">Keep billboards</div><div class="ft" style="color:var(--ink)">Spend the effort on sharper art instead, as backlog row 14 (sharper first-person textures, #45) does for walls and floors. The cheapest choice.</div></div>
+  <div class="card rec"><div class="hd">Directional sprites, drawn at start-up from the model recipes</div><div class="ft" style="color:var(--ink)">If the Spike's new models are written as small recipes (parts, profiles, outlines), the editor can carry the same recipes and draw 8 views of each object when it starts, with a small built-in triangle drawer. Rule 1 holds and the size stays small. Storing the views as pictures instead would need about 3.6 MB, five times the editor's budget (measured on this page). Confidence: medium-low until a time-boxed trial proves the drawer.</div></div>
+  <div class="card"><div class="hd">Models inside the raycaster</div><div class="ft" style="color:var(--ink)">The same recipes and triangle drawer, used every frame instead of once at start-up. The best result inside the single file, and the largest risk to speed and to the pixel-identical check. Try it only after the start-up sprites work.</div></div>
+</div>
+<p class="sub">These recommendations are judgements, with medium confidence. The research report (<a href="../../research/2026-12-10-3d-objects.md">docs/research/2026-12-10-3d-objects.md</a>) gives the reasons and says what was verified.</p>
+</main>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/geometries/RoundedBoxGeometry.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
+<script>
+(function () {
+"use strict";
+if (typeof THREE === "undefined") { document.getElementById("fail").style.display = "block"; return; }
+document.getElementById("ver").textContent = "r" + THREE.REVISION;
+const $ = (id) => document.getElementById(id);
+
+/* ---------- seeded random and canvas textures ---------- */
+function rng(seed) { let a = seed >>> 0; return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+function tex(w, h, draw, repeat) {
+  const c = document.createElement("canvas"); c.width = w; c.height = h; draw(c.getContext("2d"), w, h);
+  const t = new THREE.CanvasTexture(c); t.encoding = THREE.sRGBEncoding; t.anisotropy = 4;
+  if (repeat) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(repeat[0], repeat[1]); }
+  return t;
+}
+const TEX = {};
+function woodStaves() { // vertical staves for a barrel: u goes around, v goes up
+  return TEX.staves || (TEX.staves = tex(512, 256, (g, w, h) => {
+    const r = rng(7), n = 16, sw = w / n;
+    for (let i = 0; i < n; i++) {
+      const base = 90 + r() * 30; g.fillStyle = `rgb(${base + 40},${base * 0.62 + 10},${base * 0.35})`; g.fillRect(i * sw, 0, sw, h);
+      for (let k = 0; k < 9; k++) { g.strokeStyle = `rgba(60,30,10,${0.15 + r() * 0.2})`; g.lineWidth = 1 + r() * 1.5; const x = i * sw + r() * sw; g.beginPath(); g.moveTo(x, 0); g.bezierCurveTo(x + r() * 6 - 3, h * 0.3, x + r() * 6 - 3, h * 0.7, x + r() * 4 - 2, h); g.stroke(); }
+      g.fillStyle = "rgba(30,15,5,0.85)"; g.fillRect(i * sw, 0, 2, h);
+    }
+  }));
+}
+function woodPlanks(dir) { // horizontal planks for chests and table tops
+  const key = "planks" + dir;
+  return TEX[key] || (TEX[key] = tex(256, 256, (g, w, h) => {
+    const r = rng(11), n = 5, ph = h / n;
+    for (let i = 0; i < n; i++) {
+      const b = 95 + r() * 25; g.fillStyle = `rgb(${b + 45},${b * 0.66 + 12},${b * 0.38})`; g.fillRect(0, i * ph, w, ph);
+      for (let k = 0; k < 12; k++) { g.strokeStyle = `rgba(55,28,8,${0.12 + r() * 0.2})`; g.lineWidth = 1; const y = i * ph + r() * ph; g.beginPath(); g.moveTo(0, y); g.bezierCurveTo(w * 0.3, y + r() * 6 - 3, w * 0.7, y + r() * 6 - 3, w, y + r() * 4 - 2); g.stroke(); }
+      g.fillStyle = "rgba(30,15,5,0.9)"; g.fillRect(0, i * ph, w, 2);
+    }
+  }));
+}
+function metalTex() {
+  return TEX.metal || (TEX.metal = tex(128, 128, (g, w, h) => {
+    const r = rng(3); g.fillStyle = "#4a4a4e"; g.fillRect(0, 0, w, h);
+    for (let i = 0; i < 900; i++) { const v = 50 + r() * 50; g.fillStyle = `rgba(${v},${v},${v + 6},0.5)`; g.fillRect(r() * w, r() * h, 2, 2); }
+  }));
+}
+function stoneWall() {
+  return TEX.stone || (TEX.stone = tex(256, 256, (g, w, h) => {
+    const r = rng(19); g.fillStyle = "#3d4a38"; g.fillRect(0, 0, w, h);
+    const rows = 4, bh = h / rows;
+    for (let y = 0; y < rows; y++) { const off = (y % 2) * 32; for (let x = -1; x < 4; x++) { const v = 100 + r() * 30; g.fillStyle = `rgb(${v * 0.85},${v},${v * 0.8})`; g.fillRect(x * 64 + off + 2, y * bh + 2, 60, bh - 4); for (let k = 0; k < 6; k++) { g.fillStyle = `rgba(60,90,50,${r() * 0.35})`; g.fillRect(x * 64 + off + r() * 56, y * bh + r() * (bh - 8), 6 + r() * 8, 4 + r() * 6); } } }
+  }, [2, 1]));
+}
+function grassFloor() {
+  return TEX.grass || (TEX.grass = tex(256, 256, (g, w, h) => {
+    const r = rng(23); g.fillStyle = "#6f9f58"; g.fillRect(0, 0, w, h);
+    for (let i = 0; i < 1400; i++) { g.fillStyle = `rgba(${40 + r() * 40},${80 + r() * 40},${30 + r() * 20},0.45)`; g.fillRect(r() * w, r() * h, 2 + r() * 4, 2 + r() * 3); }
+  }, [3, 3]));
+}
+function shadowBlob() {
+  return TEX.blob || (TEX.blob = (() => { const c = document.createElement("canvas"); c.width = c.height = 128; const g = c.getContext("2d"); const gr = g.createRadialGradient(64, 64, 4, 64, 64, 62); gr.addColorStop(0, "rgba(0,0,0,0.75)"); gr.addColorStop(1, "rgba(0,0,0,0)"); g.fillStyle = gr; g.fillRect(0, 0, 128, 128); return new THREE.CanvasTexture(c); })());
+}
+
+/* ---------- materials ---------- */
+const M = {
+  wood: () => new THREE.MeshStandardMaterial({ map: woodPlanks(0), roughness: 0.85 }),
+  staves: () => new THREE.MeshStandardMaterial({ map: woodStaves(), roughness: 0.85 }),
+  metal: () => new THREE.MeshStandardMaterial({ map: metalTex(), roughness: 0.45, metalness: 0.7 }),
+  gold: () => new THREE.MeshStandardMaterial({ color: 0xc9a040, roughness: 0.35, metalness: 0.9 }),
+  flat: (c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.9 }),
+};
+function mesh(geo, mat) { const m = new THREE.Mesh(geo, mat); m.castShadow = true; m.receiveShadow = true; return m; }
+
+/* ---------- the four objects, at three levels of effort ---------- */
+// Unit: one map square is 1.0 wide. Objects stand on y = 0.
+const PLAIN = {
+  barrel: function plainBarrel() { const g = new THREE.Group(); g.add(mesh(new THREE.BoxGeometry(0.7, 0.8, 0.7), M.flat(0x8a6a48))).position.y = 0.4; return g; },
+  chest: function plainChest() { const g = new THREE.Group(); g.add(mesh(new THREE.BoxGeometry(0.9, 0.7, 0.6), M.flat(0x8a6a48))).position.y = 0.35; return g; },
+  lantern: function plainLantern() { const g = new THREE.Group(); g.add(mesh(new THREE.BoxGeometry(0.4, 0.6, 0.4), M.flat(0x8a6a48))).position.y = 0.3; return g; },
+  table: function plainTable() { const g = new THREE.Group(); g.add(mesh(new THREE.BoxGeometry(1.2, 0.75, 0.7), M.flat(0x8a6a48))).position.y = 0.375; return g; },
+};
+const BASIC = {
+  barrel: function basicBarrel() { const g = new THREE.Group(); const b = mesh(new THREE.CylinderGeometry(0.33, 0.33, 0.8, 12), M.flat(0x8a5a32)); b.position.y = 0.4; g.add(b); for (const y of [0.15, 0.65]) { const h = mesh(new THREE.CylinderGeometry(0.345, 0.345, 0.05, 12), M.flat(0x333333)); h.position.y = y; g.add(h); } return g; },
+  chest: function basicChest() { const g = new THREE.Group(); const b = mesh(new THREE.BoxGeometry(0.9, 0.45, 0.55), M.flat(0x8a5a32)); b.position.y = 0.225; g.add(b); const l = mesh(new THREE.BoxGeometry(0.92, 0.18, 0.57), M.flat(0x6e4626)); l.position.y = 0.54; g.add(l); return g; },
+  lantern: function basicLantern() { const g = new THREE.Group(); const b = mesh(new THREE.BoxGeometry(0.3, 0.05, 0.3), M.flat(0x333333)); b.position.y = 0.025; g.add(b); const s = mesh(new THREE.SphereGeometry(0.12, 10, 8), new THREE.MeshStandardMaterial({ color: 0xffcc66, emissive: 0xffaa33, emissiveIntensity: 0.8 })); s.position.y = 0.2; g.add(s); const t = mesh(new THREE.ConeGeometry(0.2, 0.15, 4), M.flat(0x333333)); t.position.y = 0.42; t.rotation.y = Math.PI / 4; g.add(t); return g; },
+  table: function basicTable() { const g = new THREE.Group(); const t = mesh(new THREE.BoxGeometry(1.2, 0.08, 0.7), M.flat(0x8a5a32)); t.position.y = 0.71; g.add(t); for (const [x, z] of [[-0.52, -0.28], [0.52, -0.28], [-0.52, 0.28], [0.52, 0.28]]) { const l = mesh(new THREE.BoxGeometry(0.08, 0.67, 0.08), M.flat(0x6e4626)); l.position.set(x, 0.335, z); g.add(l); } return g; },
+};
+const BETTER = {
+  barrel: function betterBarrel() {
+    const g = new THREE.Group(), h = 0.82, R = (y) => 0.29 + 0.06 * Math.sin(Math.PI * y / h);
+    const pts = []; for (let i = 0; i <= 16; i++) { const y = h * i / 16; pts.push(new THREE.Vector2(R(y), y)); }
+    g.add(mesh(new THREE.LatheGeometry(pts, 32), M.staves()));                    // bulging body, turned like on a lathe
+    const lid = mesh(new THREE.CircleGeometry(R(h) - 0.012, 32), M.wood()); lid.rotation.x = -Math.PI / 2; lid.position.y = h - 0.02; g.add(lid);
+    for (const f of [0.1, 0.3, 0.7, 0.9]) {                                          // iron hoops hug the curve
+      const hoop = mesh(new THREE.TorusGeometry(R(h * f) + 0.004, 0.014, 6, 40), M.metal()); hoop.rotation.x = Math.PI / 2; hoop.position.y = h * f; g.add(hoop);
+    }
+    return g;
+  },
+  chest: function betterChest() {
+    const g = new THREE.Group(), W = 0.9, D = 0.56, H = 0.42;
+    const base = mesh(new THREE.RoundedBoxGeometry(W, H, D, 3, 0.025), M.wood()); base.position.y = H / 2; g.add(base);
+    const lid = mesh(new THREE.CylinderGeometry(D / 2, D / 2, W, 20, 1, false, 0, Math.PI), M.wood()); // half a cylinder: the curved lid
+    lid.rotation.z = Math.PI / 2; lid.position.y = H; g.add(lid);
+    for (const x of [-0.3, 0.3]) {                                                   // iron straps over base and lid
+      const s1 = mesh(new THREE.BoxGeometry(0.06, H + 0.01, D + 0.02), M.metal()); s1.position.set(x, H / 2, 0); g.add(s1);
+      const s2 = mesh(new THREE.TorusGeometry(D / 2 + 0.006, 0.012, 4, 20, Math.PI), M.metal()); s2.rotation.y = Math.PI / 2; s2.position.set(x, H, 0); s2.scale.z = 2.5; g.add(s2);
+    }
+    const lock = mesh(new THREE.BoxGeometry(0.1, 0.12, 0.03), M.gold()); lock.position.set(0, H - 0.03, D / 2 + 0.012); g.add(lock);
+    const hole = mesh(new THREE.BoxGeometry(0.02, 0.04, 0.01), M.flat(0x111111)); hole.position.set(0, H - 0.04, D / 2 + 0.03); g.add(hole);
+    return g;
+  },
+  lantern: function betterLantern() {
+    const g = new THREE.Group(), iron = M.metal();
+    const foot = [[0.0, 0], [0.16, 0], [0.17, 0.02], [0.12, 0.05], [0.11, 0.07], [0.0, 0.07]].map(([x, y]) => new THREE.Vector2(x, y));
+    g.add(mesh(new THREE.LatheGeometry(foot, 4, Math.PI / 4), iron));                // square foot: a lathe with 4 sides
+    for (const [x, z] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) { const p = mesh(new THREE.BoxGeometry(0.02, 0.3, 0.02), iron); p.position.set(x * 0.08, 0.22, z * 0.08); g.add(p); }
+    const glass = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.28, 0.15), new THREE.MeshStandardMaterial({ color: 0xfff1c8, transparent: true, opacity: 0.25, roughness: 0.1 })); glass.position.y = 0.22; g.add(glass);
+    const flame = new THREE.Mesh(new THREE.SphereGeometry(0.035, 12, 10), new THREE.MeshBasicMaterial({ color: 0xffd27a })); flame.scale.y = 1.8; flame.position.y = 0.2; g.add(flame);
+    const light = new THREE.PointLight(0xffb05a, 1.2, 2.2, 2); light.position.y = 0.22; g.add(light);
+    const roof = mesh(new THREE.ConeGeometry(0.15, 0.13, 4), iron); roof.rotation.y = Math.PI / 4; roof.position.y = 0.43; g.add(roof);
+    const ring = mesh(new THREE.TorusGeometry(0.045, 0.01, 6, 20), iron); ring.position.y = 0.53; g.add(ring);
+    return g;
+  },
+  table: function betterTable() {
+    const g = new THREE.Group(), wood = M.wood();
+    const top = mesh(new THREE.RoundedBoxGeometry(1.2, 0.07, 0.72, 3, 0.02), wood); top.position.y = 0.715; g.add(top);
+    const prof = [[0, 0], [0.04, 0], [0.045, 0.06], [0.03, 0.1], [0.045, 0.2], [0.025, 0.3], [0.035, 0.45], [0.03, 0.6], [0.045, 0.62], [0.045, 0.68], [0, 0.68]];
+    const legGeo = new THREE.LatheGeometry(prof.map(([x, y]) => new THREE.Vector2(x, y)), 14); // turned legs
+    for (const [x, z] of [[-0.52, -0.28], [0.52, -0.28], [-0.52, 0.28], [0.52, 0.28]]) { const l = mesh(legGeo, wood); l.position.set(x, 0, z); g.add(l); }
+    for (const z of [-0.28, 0.28]) { const s = mesh(new THREE.BoxGeometry(1.0, 0.04, 0.03), wood); s.position.set(0, 0.16, z); g.add(s); }
+    const s = mesh(new THREE.BoxGeometry(0.03, 0.04, 0.52), wood); s.position.set(0, 0.16, 0); g.add(s);
+    const mug = mesh(new THREE.CylinderGeometry(0.04, 0.035, 0.09, 12), M.metal()); mug.position.set(0.25, 0.795, 0.1); g.add(mug);
+    return g;
+  },
+};
+
+function tris(obj) { let n = 0; obj.traverse((o) => { if (o.isMesh) { const gm = o.geometry; n += (gm.index ? gm.index.count : gm.attributes.position.count) / 3; } }); return Math.round(n); }
+
+/* ---------- a small viewer: one renderer, one scene, one camera ---------- */
+const viewers = [];
+function makeViewer(canvas, opts = {}) {
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: !opts.lowRes, alpha: false, preserveDrawingBuffer: !!opts.keep });
+  renderer.outputEncoding = THREE.sRGBEncoding; renderer.shadowMap.enabled = opts.shadows !== false; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.setClearColor(opts.clear != null ? opts.clear : 0x0d1014);
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(opts.fov || 35, 4 / 3, 0.02, 60);
+  camera.position.set(1.7, 1.25, 2.1);
+  const v = { canvas, renderer, scene, camera, dirty: true, visible: true, lowRes: opts.lowRes || 0, onFrame: null };
+  if (opts.orbit !== false) {
+    v.controls = new THREE.OrbitControls(camera, canvas); v.controls.target.set(0, 0.35, 0); v.controls.enableDamping = true; v.controls.minDistance = 0.6; v.controls.maxDistance = 8;
+    v.controls.addEventListener("change", () => { v.dirty = true; if (v.onOrbit) v.onOrbit(); });
+    v.controls.update();
+  }
+  if (opts.stage !== false) addStage(v, opts);
+  const io = new IntersectionObserver((e) => { v.visible = e[0].isIntersecting; v.dirty = true; }); io.observe(canvas);
+  viewers.push(v); return v;
+}
+function addStage(v, opts) {
+  const s = v.scene;
+  v.hemi = new THREE.HemisphereLight(0xdfe8f5, 0x3a3326, 0.65); s.add(v.hemi);
+  v.sun = new THREE.DirectionalLight(0xfff2dd, 1.1); v.sun.position.set(2.5, 4, 2); v.sun.castShadow = true;
+  v.sun.shadow.mapSize.set(1024, 1024); v.sun.shadow.camera.left = v.sun.shadow.camera.bottom = -2; v.sun.shadow.camera.right = v.sun.shadow.camera.top = 2; v.sun.shadow.radius = 4; v.sun.shadow.bias = -0.0005;
+  s.add(v.sun);
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(6, 6), new THREE.MeshStandardMaterial({ color: 0x2a2f36, roughness: 1 }));
+  floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; s.add(floor); v.floor = floor;
+  const grid = new THREE.GridHelper(6, 6, 0x4a5563, 0x39424e); grid.position.y = 0.001; s.add(grid);
+}
+function resize(v) {
+  const w = v.canvas.clientWidth, h = v.canvas.clientHeight; if (!w || !h) return;
+  const scale = v.lowRes ? v.lowRes / w : Math.min(window.devicePixelRatio || 1, 2);
+  const W = Math.max(1, Math.round(w * scale)), H = Math.max(1, Math.round(h * scale));
+  if (v.canvas.width !== W || v.canvas.height !== H) { v.renderer.setSize(W, H, false); v.camera.aspect = w / h; v.camera.updateProjectionMatrix(); v.dirty = true; }
+}
+function loop() {
+  for (const v of viewers) {
+    if (!v.visible) continue;
+    resize(v);
+    if (v.controls) v.controls.update();
+    if (v.onFrame) v.onFrame();
+    if (v.dirty || v.always) { v.renderer.render(v.scene, v.camera); v.dirty = false; }
+  }
+  requestAnimationFrame(loop);
+}
+function setObject(v, obj) { if (v.obj) v.scene.remove(v.obj); v.obj = obj; if (obj) v.scene.add(obj); v.dirty = true; }
+
+/* ---------- section 2: comparison ---------- */
+const cmp = [makeViewer($("cmpA")), makeViewer($("cmpB")), makeViewer($("cmpC"))];
+const cmpG = makeViewer($("cmpG"));
+let syncing = false;
+for (const v of cmp) v.onOrbit = () => { if (syncing) return; syncing = true; for (const o of cmp) if (o !== v) { o.camera.position.copy(v.camera.position); o.controls.target.copy(v.controls.target); o.controls.update(); o.dirty = true; } syncing = false; };
+const NAMES = { barrel: "Barrel", chest: "Chest", lantern: "Lantern", table: "Table" };
+let curObj = "chest";
+function showCompare(k) {
+  curObj = k;
+  [[cmp[0], PLAIN, "cmpAft"], [cmp[1], BASIC, "cmpBft"], [cmp[2], BETTER, "cmpCft"]].forEach(([v, set, ft]) => {
+    const o = set[k](); setObject(v, o);
+    $(ft).textContent = `${tris(o).toLocaleString()} triangles · ${set[k].toString().length.toLocaleString()} bytes of code`;
+  });
+  for (const b of $("objPick").children) b.classList.toggle("on", b.dataset.k === k);
+}
+for (const k of Object.keys(NAMES)) { const b = document.createElement("button"); b.textContent = NAMES[k]; b.dataset.k = k; b.onclick = () => showCompare(k); $("objPick").appendChild(b); }
+showCompare("chest");
+
+/* glTF loading, behind buttons */
+const KAY = "https://cdn.jsdelivr.net/gh/KayKit-Game-Assets/KayKit-Dungeon-Remastered-1.0@b0ca9bd96a8072ab36a3a5464f00ed1e06a16d07/addons/kaykit_dungeon_remastered/Assets/gltf/";
+const GLTFS = [
+  { label: "Chest (KayKit Dungeon, CC0)", size: "81 KB", url: KAY + "chest.glb", credit: "KayKit Dungeon Remastered by Kay Lousberg, CC0. A low-poly game model: compare it with the code-built chest above.", fit: 0.9 },
+  { label: "Barrel (KayKit Dungeon, CC0)", size: "44 KB", url: KAY + "barrel_large.gltf.glb", credit: "KayKit Dungeon Remastered by Kay Lousberg, CC0. A low-poly game model.", fit: 0.85 },
+  { label: "Lantern (Khronos sample, CC0)", size: "9.6 MB", url: "https://cdn.jsdelivr.net/gh/KhronosGroup/glTF-Sample-Assets@main/Models/Lantern/glTF-Binary/Lantern.glb", credit: "Old wooden street light. © 2017 Microsoft, CC0 1.0. A realistic model with photo-like textures.", fit: 1.4 },
+];
+function loadGltf(src, btn) {
+  if (!THREE.GLTFLoader) { $("cmpGft").textContent = "The glTF loader did not load."; return; }
+  $("cmpGft").textContent = `Loading ${src.size}…`; btn.disabled = true;
+  const t0 = performance.now();
+  new THREE.GLTFLoader().load(src.url, (gl) => {
+    const root = gl.scene; const box = new THREE.Box3().setFromObject(root); const size = box.getSize(new THREE.Vector3());
+    const s = (src.fit || 1) / Math.max(size.x, size.y, size.z); root.scale.setScalar(s);
+    const b2 = new THREE.Box3().setFromObject(root); root.position.y -= b2.min.y; const c = b2.getCenter(new THREE.Vector3()); root.position.x -= c.x; root.position.z -= c.z;
+    root.traverse((o) => { if (o.isMesh) { o.castShadow = o.receiveShadow = true; } });
+    const g = new THREE.Group(); g.add(root); setObject(cmpG, g);
+    cmpG.controls.target.set(0, (src.fit || 1) * 0.45, 0); cmpG.camera.position.set(1.6, 1.3, 2.2); cmpG.controls.update();
+    $("gltfSub").textContent = src.label;
+    $("cmpGft").textContent = `${tris(g).toLocaleString()} triangles · ${src.size} file · loaded in ${((performance.now() - t0) / 1000).toFixed(1)} s. ${src.credit}`;
+    btn.disabled = false;
+  }, undefined, (err) => { $("cmpGft").textContent = "Could not load the file: " + (err && err.message || err); btn.disabled = false; });
+}
+for (const src of GLTFS) { const b = document.createElement("button"); b.textContent = `Load ${src.label} - ${src.size}`; b.onclick = () => loadGltf(src, b); $("gltfBtns").appendChild(b); }
+
+/* ---------- section 3: shape tools ---------- */
+const sv = makeViewer($("shapeView"));
+sv.camera.position.set(1.4, 1.1, 1.8);
+const shapeState = { tool: "lathe", bulge: 0.06, seg: 24, depth: 0.12, bevel: true, radius: 0.06, wire: false };
+const SHAPES = {
+  lathe: { name: "Lathe (turn a profile)", explain: "Draw half of the outline (left). The lathe spins it around the centre line, like wood on a lathe. Barrels, urns, columns, bottles, goblets and table legs all come from this one tool. Fewer segments give a faceted, low-poly look." },
+  extrude: { name: "Extrude (give an outline depth)", explain: "Draw a flat outline (left), then push it out to a thickness, like a cookie cutter through clay. A bevel rounds the edges. Tombstones, doors, signs, shields and table tops come from this tool." },
+  rbox: { name: "Rounded box", explain: "A box with softened edges and corners. At radius 0 it is the plain block the Spike uses for 99 object types today. A small radius alone makes crates, chests and beds look made rather than placeholder." },
+};
+function latheProfile() { const h = 0.82, pts = []; for (let i = 0; i <= 16; i++) { const y = h * i / 16; pts.push([0.29 + shapeState.bulge * Math.sin(Math.PI * y / h), y]); } return pts; }
+function stoneOutline() { const s = new THREE.Shape(); s.moveTo(-0.28, 0); s.lineTo(0.28, 0); s.lineTo(0.28, 0.5); s.absarc(0, 0.5, 0.28, 0, Math.PI, false); s.lineTo(-0.28, 0); return s; }
+function buildShape() {
+  const st = shapeState, g = new THREE.Group(); let geo, mat;
+  if (st.tool === "lathe") { geo = new THREE.LatheGeometry(latheProfile().map(([x, y]) => new THREE.Vector2(x, y)), st.seg); mat = M.staves(); }
+  else if (st.tool === "extrude") { geo = new THREE.ExtrudeGeometry(stoneOutline(), { depth: st.depth, bevelEnabled: st.bevel, bevelThickness: 0.025, bevelSize: 0.02, bevelSegments: 3, curveSegments: Math.max(3, Math.round(st.seg / 2)) }); geo.translate(0, 0, -st.depth / 2); mat = new THREE.MeshStandardMaterial({ color: 0x8d8a83, roughness: 0.95 }); }
+  else { geo = st.radius > 0 ? new THREE.RoundedBoxGeometry(0.8, 0.5, 0.55, Math.max(1, Math.round(st.seg / 8)), st.radius) : new THREE.BoxGeometry(0.8, 0.5, 0.55); geo.translate(0, 0.25, 0); mat = M.wood(); }
+  const m = mesh(geo, mat); g.add(m);
+  if (st.wire) { const w = new THREE.LineSegments(new THREE.WireframeGeometry(geo), new THREE.LineBasicMaterial({ color: 0xffd27a, transparent: true, opacity: 0.55 })); g.add(w); }
+  setObject(sv, g);
+  $("shapeStats").textContent = ` ${tris(g).toLocaleString()} triangles`;
+  drawProfile();
+}
+function drawProfile() {
+  const c = $("shapeProfile"), g = c.getContext("2d"), W = c.width, H = c.height, st = shapeState;
+  g.fillStyle = "#0d1014"; g.fillRect(0, 0, W, H); g.font = "13px system-ui"; g.fillStyle = "#a9a395";
+  if (st.tool === "lathe") {
+    const sx = (x) => W / 2 + x * 300, sy = (y) => H - 30 - y * 290;
+    g.strokeStyle = "#555"; g.setLineDash([4, 4]); g.beginPath(); g.moveTo(W / 2, 10); g.lineTo(W / 2, H - 10); g.stroke(); g.setLineDash([]);
+    g.fillText("centre line", W / 2 + 6, 22);
+    const pts = latheProfile();
+    g.strokeStyle = "rgba(255,210,122,0.25)"; g.beginPath(); pts.forEach(([x, y], i) => i ? g.lineTo(sx(-x), sy(y)) : g.moveTo(sx(-x), sy(y))); g.stroke();
+    g.strokeStyle = "#ffd27a"; g.lineWidth = 3; g.beginPath(); pts.forEach(([x, y], i) => i ? g.lineTo(sx(x), sy(y)) : g.moveTo(sx(x), sy(y))); g.stroke(); g.lineWidth = 1;
+    g.fillStyle = "#ffd27a"; for (const [x, y] of pts) { g.beginPath(); g.arc(sx(x), sy(y), 3, 0, 7); g.fill(); }
+    g.fillStyle = "#ffd27a"; g.fillText("the profile you draw", 12, H - 10);
+    g.fillStyle = "#a9a395"; g.fillText("(faint: its mirror image)", 12, H - 26);
+    // turning arrow
+    g.strokeStyle = "#8fb8e0"; g.beginPath(); g.ellipse(W / 2, 48, 60, 12, 0, 0.2, Math.PI * 1.8); g.stroke(); g.fillStyle = "#8fb8e0"; g.fillText("spun round", 12, 52);
+  } else if (st.tool === "extrude") {
+    const sx = (x) => W / 2 + x * 330, sy = (y) => H - 50 - y * 260;
+    g.fillStyle = "rgba(141,138,131,0.35)"; g.strokeStyle = "#ffd27a"; g.lineWidth = 3; g.beginPath();
+    g.moveTo(sx(-0.28), sy(0)); g.lineTo(sx(0.28), sy(0)); g.lineTo(sx(0.28), sy(0.5)); g.arc(sx(0), sy(0.5), 0.28 * 330, 0, Math.PI, true); g.closePath(); g.fill(); g.stroke(); g.lineWidth = 1;
+    g.fillStyle = "#a9a395"; g.fillText("the outline you draw (a tombstone)", 20, H - 16);
+    g.strokeStyle = "#8fb8e0"; g.beginPath(); g.moveTo(sx(0.3) + 10, sy(0.25)); g.lineTo(sx(0.3) + 10 + st.depth * 300, sy(0.25) - st.depth * 200); g.stroke(); g.fillStyle = "#8fb8e0"; g.fillText("pushed out by the depth", 12, 22);
+  } else {
+    const r = st.radius * 400; g.strokeStyle = "#ffd27a"; g.lineWidth = 3; g.beginPath(); g.roundRect ? g.roundRect(50, 90, 200, 125, r) : g.rect(50, 90, 200, 125); g.stroke(); g.lineWidth = 1;
+    g.fillStyle = "#a9a395"; g.fillText(`corner radius ${st.radius.toFixed(2)}`, 50, 240); g.fillText(st.radius === 0 ? "radius 0: today's plain block" : "edges softened", 50, 258);
+  }
+}
+function shapeControls() {
+  const ctl = $("shapeCtl"); ctl.innerHTML = ""; const st = shapeState;
+  const slider = (label, key, min, max, step, fmt) => { const l = document.createElement("label"); l.className = "sl"; l.textContent = label; const i = document.createElement("input"); i.type = "range"; i.min = min; i.max = max; i.step = step; i.value = st[key]; const o = document.createElement("span"); o.textContent = fmt(st[key]); i.oninput = () => { st[key] = +i.value; o.textContent = fmt(st[key]); buildShape(); }; l.append(i, o); ctl.appendChild(l); };
+  const toggle = (label, key) => { const b = document.createElement("button"); b.textContent = label; b.classList.toggle("on", st[key]); b.onclick = () => { st[key] = !st[key]; b.classList.toggle("on", st[key]); buildShape(); }; ctl.appendChild(b); };
+  if (st.tool === "lathe") { slider("Bulge", "bulge", 0, 0.14, 0.01, (v) => v.toFixed(2)); slider("Segments around", "seg", 3, 48, 1, (v) => v); }
+  if (st.tool === "extrude") { slider("Depth", "depth", 0.03, 0.3, 0.01, (v) => v.toFixed(2)); slider("Curve segments", "seg", 4, 48, 1, (v) => v); toggle("Bevel", "bevel"); }
+  if (st.tool === "rbox") { slider("Corner radius", "radius", 0, 0.12, 0.01, (v) => v.toFixed(2)); slider("Smoothness", "seg", 8, 48, 8, (v) => Math.round(v / 8)); }
+  toggle("Wireframe", "wire");
+  $("shapeExplain").textContent = SHAPES[st.tool].explain;
+}
+for (const k of Object.keys(SHAPES)) { const b = document.createElement("button"); b.textContent = SHAPES[k].name; b.dataset.k = k; b.onclick = () => { shapeState.tool = k; for (const x of $("shapePick").children) x.classList.toggle("on", x.dataset.k === k); shapeControls(); buildShape(); }; $("shapePick").appendChild(b); }
+$("shapePick").children[0].classList.add("on"); shapeControls(); buildShape();
+
+/* ---------- section 4: light and finish ---------- */
+const fv = makeViewer($("finishView"));
+const fin = { texture: true, shadows: true, contact: true, smooth: true, toon: false, outline: false };
+const FIN = [
+  ["texture", "Drawn textures", "Wood grain and iron speckle are drawn by code onto small canvases and wrapped onto the shapes. Off: flat colour."],
+  ["shadows", "Cast shadows", "The light casts real shadows, so the chest sits on the floor instead of floating. Costs some drawing time per light."],
+  ["contact", "Contact shadow", "A soft dark patch drawn under the object. A cheap trick that fakes the darkening where things touch the ground (ambient occlusion)."],
+  ["smooth", "Smooth shading", "Light blends across neighbouring triangles. Off: each triangle is lit on its own, a faceted low-poly look."],
+  ["toon", "Toon light", "Light falls in a few hard bands, like a cartoon. Suits a board-game look and hides low detail."],
+  ["outline", "Ink outline", "A dark outline drawn round the object, by drawing a slightly larger copy inside-out behind it. Matches the 2D map's inked look."],
+];
+function buildFinish() {
+  const g = new THREE.Group(); const chest = BETTER.chest(); const barrel = BETTER.barrel(); barrel.position.set(-0.85, 0, -0.2); chest.position.set(0.25, 0, 0.1); g.add(chest, barrel);
+  const toonGrad = (() => { const d = new Uint8Array([70, 70, 70, 255, 150, 150, 150, 255, 255, 255, 255, 255]); const t = new THREE.DataTexture(d, 3, 1, THREE.RGBAFormat); t.minFilter = t.magFilter = THREE.NearestFilter; t.needsUpdate = true; return t; })();
+  const outlines = [];
+  g.traverse((o) => {
+    if (!o.isMesh || o.material.transparent || o.material.isMeshBasicMaterial) return;
+    const old = o.material; let m;
+    const map = fin.texture ? old.map : null, color = fin.texture ? old.color : new THREE.Color(old.map ? 0x9a6a40 : old.color.getHex());
+    if (fin.toon) m = new THREE.MeshToonMaterial({ map, color, gradientMap: toonGrad });
+    else m = new THREE.MeshStandardMaterial({ map, color, roughness: old.roughness, metalness: old.metalness });
+    m.flatShading = !fin.smooth; o.material = m; o.castShadow = fin.shadows;
+    if (fin.outline) outlines.push(o);
+  });
+  for (const o of outlines) { const s = new THREE.Mesh(o.geometry, new THREE.MeshBasicMaterial({ color: 0x15110c, side: THREE.BackSide })); s.scale.setScalar(1.04); s.position.copy(o.position); s.rotation.copy(o.rotation); o.parent.add(s); }
+  if (fin.contact) for (const [x, z, r] of [[0.25, 0.1, 1.25], [-0.85, -0.2, 0.95]]) { const b = new THREE.Mesh(new THREE.PlaneGeometry(r, r * 0.8), new THREE.MeshBasicMaterial({ map: shadowBlob(), transparent: true, depthWrite: false })); b.rotation.x = -Math.PI / 2; b.position.set(x, 0.003, z); g.add(b); }
+  fv.renderer.shadowMap.enabled = fin.shadows; fv.floor.material.needsUpdate = true; g.traverse((o) => { if (o.material) o.material.needsUpdate = true; });
+  setObject(fv, g);
+}
+fv.camera.position.set(1.6, 1.4, 2.4); fv.controls.target.set(-0.2, 0.3, 0); fv.controls.update();
+for (const [k, label, what] of FIN) {
+  const b = document.createElement("button"); b.textContent = label; b.classList.toggle("on", fin[k]); b.onclick = () => { fin[k] = !fin[k]; b.classList.toggle("on", fin[k]); buildFinish(); }; $("finishCtl").appendChild(b);
+  const tr = document.createElement("tr"); tr.innerHTML = `<td style="width:140px"><b>${label}</b></td><td>${what}</td>`; $("finishTable").appendChild(tr);
+}
+{ const b = document.createElement("button"); b.textContent = "All off"; b.onclick = () => { for (const [k] of FIN) fin[k] = false; [...$("finishCtl").children].forEach((x) => x.classList.remove("on")); buildFinish(); }; $("finishCtl").appendChild(b); }
+buildFinish();
+
+/* ---------- section 5: walkthrough approaches ---------- */
+function walkRoom(v) {
+  const s = v.scene;
+  s.add(new THREE.HemisphereLight(0xe8f0e0, 0x404830, 0.7));
+  const sun = new THREE.DirectionalLight(0xfff4e0, 0.6); sun.position.set(2, 4, 1.5); s.add(sun); v.sun = sun;
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(6, 6), new THREE.MeshLambertMaterial({ map: grassFloor() })); floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; s.add(floor);
+  const wallMat = new THREE.MeshLambertMaterial({ map: stoneWall() });
+  for (const [x, z, ry] of [[0, -3, 0], [0, 3, Math.PI], [-3, 0, Math.PI / 2], [3, 0, -Math.PI / 2]]) { const w = new THREE.Mesh(new THREE.PlaneGeometry(6, 1.6), wallMat); w.position.set(x, 0.8, z); w.rotation.y = ry; s.add(w); }
+  s.fog = new THREE.Fog(0x0d1014, 3, 9);
+}
+const walkKinds = ["A", "B", "C", "D"];
+const walk = {};
+for (const k of walkKinds) {
+  const v = makeViewer($("walk" + k), { orbit: false, stage: false, lowRes: k === "D" ? 0 : 220, fov: 66, shadows: k === "D", clear: 0x0d1014 });
+  walkRoom(v); walk[k] = v; v.camera.position.set(0, 0.5, 2);
+}
+const walkState = { angle: 0.35, play: true, obj: "chest" };
+const SPRITE_N = 8, spriteCache = {};
+const shooter = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true }); shooter.setSize(128, 128); shooter.outputEncoding = THREE.sRGBEncoding;
+function shootViews(key) { // photograph the code-built model from 8 angles, as a sprite artist would draw them
+  if (spriteCache[key]) return spriteCache[key];
+  const scene = new THREE.Scene(); scene.add(new THREE.HemisphereLight(0xe8f0e0, 0x404830, 0.8)); const d = new THREE.DirectionalLight(0xffffff, 0.7); d.position.set(1, 2, 1.5); scene.add(d);
+  const obj = BETTER[key](); scene.add(obj);
+  const box = new THREE.Box3().setFromObject(obj), size = box.getSize(new THREE.Vector3()), r = Math.max(size.x, size.z, size.y) * 0.62;
+  const cam = new THREE.OrthographicCamera(-r, r, 2 * r - 0.02, -0.02, 0.01, 20);
+  const views = [];
+  for (let i = 0; i < SPRITE_N; i++) {
+    const a = i / SPRITE_N * Math.PI * 2; cam.position.set(Math.sin(a) * 5, 0, Math.cos(a) * 5); cam.lookAt(0, 0, 0); // level view: frame covers y = -0.02 .. 2r
+    shooter.render(scene, cam);
+    const c = document.createElement("canvas"); c.width = c.height = 64; const g = c.getContext("2d"); g.imageSmoothingEnabled = true; g.drawImage(shooter.domElement, 0, 0, 64, 64);
+    const t = new THREE.CanvasTexture(c); t.magFilter = THREE.NearestFilter; t.minFilter = THREE.NearestFilter; t.encoding = THREE.sRGBEncoding;
+    views.push({ canvas: c, tex: t });
+  }
+  return (spriteCache[key] = { views, w: 2 * r, h: 2 * r });
+}
+function buildWalk() {
+  const key = walkState.obj, sp = shootViews(key);
+  for (const k of walkKinds) {
+    const v = walk[k]; if (v.obj) v.scene.remove(v.obj);
+    let o;
+    if (k === "A" || k === "B") {
+      o = new THREE.Mesh(new THREE.PlaneGeometry(sp.w, sp.h), new THREE.MeshBasicMaterial({ map: sp.views[0].tex, transparent: true, alphaTest: 0.5 }));
+      o.geometry.translate(0, sp.h / 2 - 0.02, 0); o.userData.billboard = true;
+    } else {
+      o = BETTER[key](); if (k === "C") o.traverse((m) => { if (m.isMesh && !m.material.isMeshBasicMaterial) { const mm = new THREE.MeshLambertMaterial({ map: m.material.map, color: m.material.color, transparent: m.material.transparent, opacity: m.material.opacity }); m.material = mm; } if (m.isPointLight) m.intensity = 0.6; });
+      if (k === "D") { v.renderer.shadowMap.enabled = true; v.sun.castShadow = true; v.sun.shadow.mapSize.set(1024, 1024); v.sun.shadow.camera.left = v.sun.shadow.camera.bottom = -2; v.sun.shadow.camera.right = v.sun.shadow.camera.top = 2; o.traverse((m) => { if (m.isMesh) m.castShadow = true; }); }
+    }
+    v.obj = o; v.scene.add(o); v.dirty = true;
+  }
+  const strip = $("walkStrip"); strip.innerHTML = ""; sp.views.forEach((vw, i) => { const c = document.createElement("canvas"); c.width = c.height = 64; c.getContext("2d").drawImage(vw.canvas, 0, 0); c.title = `View ${i + 1}: ${Math.round(i * 45)}°`; strip.appendChild(c); });
+}
+function placeWalkCamera() {
+  const a = walkState.angle * Math.PI * 2, R = 1.3, sp = spriteCache[walkState.obj];
+  let idx = Math.round(((a % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2) / (Math.PI * 2) * SPRITE_N) % SPRITE_N;
+  for (const k of walkKinds) {
+    const v = walk[k]; v.camera.position.set(Math.sin(a) * R, 0.5, Math.cos(a) * R); v.camera.lookAt(0, 0.32, 0);
+    if (v.obj && v.obj.userData.billboard) {
+      v.obj.rotation.y = Math.atan2(v.camera.position.x, v.camera.position.z); // upright, turns to face the player
+      v.obj.material.map = k === "B" ? sp.views[idx].tex : sp.views[0].tex; v.obj.material.needsUpdate = true;
+    }
+    v.dirty = true;
+  }
+  [...$("walkStrip").children].forEach((c, i) => c.classList.toggle("cur", i === idx));
+}
+{
+  const ctl = $("walkCtl");
+  const play = document.createElement("button"); play.textContent = "Pause the walk"; play.classList.add("on"); play.onclick = () => { walkState.play = !walkState.play; play.textContent = walkState.play ? "Pause the walk" : "Walk around"; play.classList.toggle("on", walkState.play); }; ctl.appendChild(play);
+  const l = document.createElement("label"); l.className = "sl"; l.textContent = "Where you stand"; const i = document.createElement("input"); i.type = "range"; i.min = 0; i.max = 1; i.step = 0.005; i.value = walkState.angle; i.oninput = () => { walkState.angle = +i.value; walkState.play = false; play.textContent = "Walk around"; play.classList.remove("on"); placeWalkCamera(); }; l.appendChild(i); ctl.appendChild(l); walkState.slider = i;
+  for (const k of ["chest", "barrel", "table", "lantern"]) { const b = document.createElement("button"); b.textContent = NAMES[k]; b.dataset.k = k; b.classList.toggle("on", k === walkState.obj); b.onclick = () => { walkState.obj = k; [...ctl.querySelectorAll("button[data-k]")].forEach((x) => x.classList.toggle("on", x.dataset.k === k)); buildWalk(); placeWalkCamera(); }; ctl.appendChild(b); }
+}
+buildWalk(); placeWalkCamera();
+let lastT = performance.now();
+walk.A.onFrame = () => { const t = performance.now(), dt = (t - lastT) / 1000; lastT = t; if (walkState.play && (walk.A.visible || walk.D.visible)) { walkState.angle = (walkState.angle + dt * 0.045) % 1; walkState.slider.value = walkState.angle; placeWalkCamera(); } };
+walk.A.always = true;
+
+/* real walkthrough screenshot, if one was captured next to this page */
+if (window.REAL_SHOT) $("realShot").innerHTML = `<div class="card"><div class="hd">The real walkthrough today <span class="tag real">real</span><small>${window.REAL_SHOT.caption}</small></div><img class="shot" src="${window.REAL_SHOT.src}" alt="${window.REAL_SHOT.caption}"></div>`;
+
+/* ---------- section 6: packages ---------- */
+const OK = '<span class="tag real">works with the Spike today</span>', P2 = '<span class="tag">phase 2 only</span>', TOOL = '<span class="tag">tool you run, never shipped</span>', TECH = '<span class="tag real">technique, no install</span>';
+const PKGS = [
+  { name: "three.js shape tools", what: "Lathe, extrude, tube, rounded box, instancing and geometry merging. They are already inside three.js r128 or its own add-on scripts.", enables: "Every model in sections 2 to 4 of this page. Merging and instancing keep 142 detailed object types fast.", meta: OK + " r128 now; latest r187. MIT." },
+  { name: "GLTFLoader", what: "The three.js add-on that reads glTF model files (.gltf and .glb).", enables: "Showing artist-made models, like the KayKit chest above. It is how the model-file panel works.", meta: OK + " r128 add-on script. MIT." },
+  { name: "Drawn canvas textures", what: "Code draws wood grain, stone or iron onto a small canvas, which is wrapped onto a shape.", enables: "Rich surfaces with no image files. The Spike already does this for floors and walls; the walkthrough does it for everything.", meta: TECH },
+  { name: "Contact shadow and ink outline", what: "A soft dark patch under each object, and a dark inside-out copy that shows as an outline.", enables: "Objects that sit on the ground, and a look that matches the 2D map's ink. Section 4 shows both.", meta: TECH + " works in r128." },
+  { name: "three-bvh-csg", what: "Cuts and joins solid shapes: a wall minus an arch makes a doorway.", enables: "Real doorways, wells with holes, windows and battlements.", meta: P2 + " needs three.js r179 or later. Experimental. MIT." },
+  { name: "React Three Fiber and drei", what: "Write a 3D scene as React components (R3F), plus a toolbox of ready-made parts (drei).", enables: "One-line model loading, cheap soft shadows, outlines and instancing in the phase 2 app.", meta: P2 + " already used there. MIT." },
+  { name: "postprocessing and N8AO", what: "Screen effects, including high-quality ambient occlusion: soft darkening where things meet.", enables: "The heavy, grounded look of modern games.", meta: P2 + " needs a modern three.js. Zlib and ISC." },
+  { name: "glTF Transform", what: "A command-line tool that shrinks, checks and edits model files.", enables: "Turning a 9.6 MB model into a few hundred KB, and validating imported files.", meta: TOOL + " MIT." },
+  { name: "Blender", what: "The free, full 3D modelling and texturing program.", enables: "Making or fixing any model file. It exports glTF out of the box.", meta: TOOL + " GPL program; your models are yours." },
+  { name: "Blockbench and MagicaVoxel", what: "Simple editors for low-poly pixel-art models (Blockbench) and voxel models (MagicaVoxel).", enables: "A chunky retro look that suits the walkthrough and directional sprites.", meta: TOOL + " Blockbench GPL-3.0; MagicaVoxel free to use." },
+  { name: "KayKit and Kenney model packs", what: "Free CC0 low-poly model collections: KayKit Dungeon (200+ props) and Kenney's fantasy, graveyard, furniture and castle kits.", enables: "Hundreds of ready models, if the owner changes rule 1. Quaternius is no longer CC0 and cannot be bundled.", meta: '<span class="tag">needs a rule 1 change</span> CC0.' },
+  { name: "Directional sprites", what: "Doom's technique: each object has pictures from 8 angles, and the nearest is shown.", enables: "Walkthrough objects that show their sides. Stored as pictures they would not fit (about 3.6 MB); drawn by code at start-up from the model recipes, they would.", meta: TECH + " fits the single-file editor only if code draws the views." },
+];
+for (const p of PKGS) { const d = document.createElement("div"); d.className = "card pkg"; d.innerHTML = `<h4>${p.name}</h4><p><b>What it is.</b> ${p.what}</p><p><b>What it lets us do.</b> ${p.enables}</p><p class="meta">${p.meta}</p>`; $("pkgGrid").appendChild(d); }
+
+requestAnimationFrame(loop);
+window.__learn3d = { viewers, walkState, showCompare, shootViews, BETTER };
+})();
+</script>
+</body>
+</html>
