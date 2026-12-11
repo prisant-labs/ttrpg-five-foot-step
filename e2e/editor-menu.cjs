@@ -944,12 +944,18 @@ const server = http.createServer((req, res) => {
   check('Prebuilt shows the prebuilt list', shows.prefab.lib === 'Prebuilts' && shows.prefab.pre === (await G(() => Gridwalk.Library.PREFABS.length)), shows.prefab);
   check('the search box says what it finds', (await page.getAttribute('#catalogSearch', 'placeholder')) === 'Find a prebuilt' && (await page.getAttribute('#catalogSearch', 'aria-label')) === 'Find a prebuilt');
   await page.locator('#left').screenshot({ path: 'e2e/out/menu-left-prebuilt.png' });
+  await page.locator('#catalogSearch').click(); await page.keyboard.type('tavern'); await page.waitForTimeout(200);
+  const preFound = await G(() => [...document.querySelectorAll('#catalog .cat-item.pre > span')].map((s) => s.textContent));
+  const preWant = await G(() => Gridwalk.Library.PREFABS.filter((d) => d.name.toLowerCase().includes('tavern') || d.group.toLowerCase().includes('tavern')).map((d) => d.name));
+  check('typing "tavern" filters the prebuilt list as you type', preFound.length >= 1 && JSON.stringify(preFound.slice().sort()) === JSON.stringify(preWant.slice().sort()) && (await page.locator('#catalogCount').innerText()) === preWant.length + ' of 48', { preFound, count: await page.locator('#catalogCount').innerText() });
+  await page.keyboard.press('Escape'); // leaves the field; the search stays until the list changes
   for (const [id, file] of [['brush', 'brush'], ['erase', 'erase']]) { await card(id).click(); await parkMouse(); await page.locator('#left').screenshot({ path: 'e2e/out/menu-left-' + file + '.png' }); }
 
   // ---- 5c. The object list: three groups that together hold every object once, the setting's name in the first.
   await card('object').click(); await page.waitForTimeout(150);
-  check('the search box finds objects again', (await page.getAttribute('#catalogSearch', 'placeholder')) === 'Find an object');
+  check('the search box finds objects again, and the prebuilt search was cleared', (await page.getAttribute('#catalogSearch', 'placeholder')) === 'Find an object' && (await page.inputValue('#catalogSearch')) === '');
   await openAllGroups();
+  await page.locator('#catalog .lib-group[data-group="picks"] .cat-item[data-type-id="torch"]').click(); await page.waitForTimeout(100); // so Recent holds at least this pick
   const settingName = await G(() => Gridwalk.Model.getSetting(Gridwalk.Editor.state.map.settingId).name);
   let hs = await heads();
   check('the object list has three groups: "Picks for Dungeon", "Everything else", "Usually in other settings"', JSON.stringify(hs.filter((x) => x.g !== 'recent').map((x) => x.title)) === JSON.stringify(['Picks for ' + settingName, 'Everything else', 'Usually in other settings']) && settingName === 'Dungeon', hs);
@@ -1034,6 +1040,11 @@ const server = http.createServer((req, res) => {
   await card('prefab').click(); await page.waitForTimeout(200);
   const backFromBird = { view3d: await page.locator('.view3d').count(), tool: await toolNow(), lib: await libShown(), title: await libTitle(), away: (await away()).cls };
   check("clicking Prebuilt in Bird's-eye goes back to Map with the Prebuilt tool and its list", backFromBird.view3d === 0 && backFromBird.tool === 'prefab' && backFromBird.lib && backFromBird.title === 'Prebuilts' && !backFromBird.away, backFromBird);
+  // A tool key does the same in Bird's-eye, once the page has the keyboard (the 3D frame takes it when the view opens).
+  await page.click('#btnView3d'); await page.waitForSelector('.view3d iframe'); await page.waitForTimeout(200);
+  await page.locator('#toolSection h2').click(); await page.keyboard.press('w'); await page.waitForTimeout(200);
+  check("in Bird's-eye, after a click on the page, a tool key goes back to Map with that tool", (await page.locator('.view3d').count()) === 0 && (await toolNow()) === 'wall', { view3d: await page.locator('.view3d').count(), tool: await toolNow() });
+  await card('prefab').click();
   // Clicking the tool you already have also goes back.
   await enterWalk();
   await card('prefab').click(); await page.waitForFunction(() => !Gridwalk.Raycaster.isActive(), null, { timeout: 15000 }); await page.waitForTimeout(150);
