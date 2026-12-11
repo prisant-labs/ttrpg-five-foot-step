@@ -41,8 +41,9 @@ const UI = (() => {
   const reduceMotionOn = () => { const v = ownReduceMotion(); return v ? v === "on" : systemReducesMotion(); };
   // First-person detail ("normal" or "high", absent means high) and smooth scaling ("on" or "off", absent means off): browser preferences, never map data.
   const fpDetailPref = () => (store.get("fpDetail") === "normal" ? "normal" : "high");
-  // Mouse look in Walk: "lock" (the default, as before) or "drag". Chosen in the Walk bar; a browser preference, never map data.
-  const fpMousePref = () => (store.get("fpMouse") === "drag" ? "drag" : "lock");
+  // Mouse look in Walk: "drag" (the default since 2026-12-11, the owner's choice to try) or "lock". Chosen in the Walk bar; a browser
+  // preference, never map data. A saved choice wins over the default.
+  const fpMousePref = () => (store.get("fpMouse") === "lock" ? "lock" : "drag");
 
   /* ---------------- top bar ---------------- */
   /** The levels list on the map: one line per level, its elevation on the right. It runs with renderTopbar on every edit,
@@ -240,7 +241,7 @@ const UI = (() => {
   ];
   /** The mouse mode is a preference of this browser (gridwalk.fpMouse), not map data, so it is no undo step. */
   function setMouseMode(m) {
-    const v = m === "drag" ? "drag" : "lock";
+    const v = m === "lock" ? "lock" : "drag";
     store.set("fpMouse", v); Raycaster.setMouseMode(v);
     renderMapBar();
   }

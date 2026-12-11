@@ -33,9 +33,9 @@ const Raycaster = (() => {
   const P = { x: 0, y: 0, a: 0, pitch: 0, vx: 0, vy: 0 };
   const keys = {};
   let locked = false, passDoors = false, ghost = false, releasing = false, hudMouse = null, raf = 0, last = 0, fps = 60, dragLook = null, fade = 0, alertUntil = 0, lastHazard = null, note = "", noteUntil = 0, hudAlert = null;
-  // Mouse look: "lock" (the pointer is captured, today's default) or "drag" (hold a button on the view and drag; no capture). A browser
+  // Mouse look: "drag" (hold a button on the view and drag; no capture; the default since 2026-12-11) or "lock" (the pointer is captured). A browser
   // preference (gridwalk.fpMouse) that the Walk bar sets, never map data. looked: a drag has turned the view since this walk began.
-  let mouseMode = "lock", looked = false, hudHelp = null;
+  let mouseMode = "drag", looked = false, hudHelp = null;
   const mixc = (a, b, t) => Render2D.mix(a, b, t);
   function prng(seed) { let s = (seed | 0) || 1; return () => { s ^= s << 13; s ^= s >>> 17; s ^= s << 5; return ((s >>> 0) % 1000003) / 1000003; }; }
 
@@ -921,7 +921,7 @@ const Raycaster = (() => {
   }
   /** The mouse mode, from the Walk bar or the saved preference. It takes effect at once; Mouse lock captures the pointer at the next click on the view. */
   function setMouseMode(m) {
-    mouseMode = m === "drag" ? "drag" : "lock";
+    mouseMode = m === "lock" ? "lock" : "drag";
     applyMouseText();
     if (mouseMode === "drag") releaseMouse();
   }
