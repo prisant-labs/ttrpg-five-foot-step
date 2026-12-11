@@ -157,16 +157,20 @@ const Editor = (() => {
     needsFit = false; zoomAnim = null;
     // top: room for the bar on the map (setInsetTop), so a fitted map starts below it, with room above the top row for an
     // object's rotate handle (24 px up, 9 px to click). With no inset this is the old centring.
-    const L = level(), pad = 28, top = insetTop ? Math.max(pad, insetTop + 34) : pad;
-    const z = clamp(Math.min((cssW - pad * 2) / L.width, (cssH - top - pad) / L.height), ZOOM_MIN, ZOOM_MAX);
+    // left: room for the levels list (setInsetLeft), the same way.
+    const L = level(), pad = 28, top = insetTop ? Math.max(pad, insetTop + 34) : pad, left = insetLeft ? Math.max(pad, insetLeft + 12) : pad;
+    const z = clamp(Math.min((cssW - left - pad) / L.width, (cssH - top - pad) / L.height), ZOOM_MIN, ZOOM_MAX);
     state.view.zoom = z;
-    state.view.ox = Math.round((cssW - L.width * z) / 2);
+    state.view.ox = left + Math.round((cssW - left - pad - L.width * z) / 2);
     state.view.oy = top + Math.round((cssH - top - pad - L.height * z) / 2);
     invalidate(); Bus.emit("view");
   }
   /** The UI's bar on the map covers this many CSS pixels at the top of the canvas. Fitting the map and the Measure label keep clear of it. */
   let insetTop = 0;
   function setInsetTop(px) { insetTop = Math.max(0, Math.round(px) || 0); invalidate(); }
+  /** The levels list covers this many CSS pixels at the left of the canvas, under the bar. A fitted map starts to its right. */
+  let insetLeft = 0;
+  function setInsetLeft(px) { insetLeft = Math.max(0, Math.round(px) || 0); invalidate(); }
   function centerOn(x, y) { state.view.ox = cssW / 2 - x * state.view.zoom; state.view.oy = cssH / 2 - y * state.view.zoom; invalidate(); }
   function markZooming() {
     state.zooming = true; clearTimeout(settleTimer);
@@ -515,6 +519,7 @@ const Editor = (() => {
   function redo() { cancelDrag(); if (History.redo(state.map) !== null) syncAfterHistory(); }
   function syncAfterHistory() {
     if (!TERRAIN_BY_ID[state.terrainId] && state.terrainId !== VOID_BRUSH) state.terrainId = getSetting(state.map.settingId).defaultTerrain;
+    fixLevelIndex(); // first: the "tool" listeners redraw the bar, which reads the current level, and an undone Add level may have removed it
     dirtyAll(); Bus.emit("tool"); changed(); Bus.emit("map");
   }
   function cancelDrag() {
@@ -855,7 +860,7 @@ const Editor = (() => {
   }
 
   return {
-    state, level, levelById, selIds, init, invalidate, changed, resize, fitView, setInsetTop, centerOn, zoomBy, setMap, setSetting, setLevel,
+    state, level, levelById, selIds, init, invalidate, changed, resize, fitView, setInsetTop, setInsetLeft, centerOn, zoomBy, setMap, setSetting, setLevel,
     setTool, setOption, pickCatalog, pickPrefab, stampPrefab, select, rotate, deleteSelection, duplicateSelection, copySelection, paste, selectAll, nudge, undo, redo, escape,
     updateObject, updateCell, updateEdge, setProp, fillEmptyCells, updateCursor, putEdge, addObject, removeObject,
     addLevel, duplicateLevel, deleteLevel, moveLevel, resizeLevel, linkObjects, unlinkObject, createCounterpart, gotoObject, generate,

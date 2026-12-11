@@ -20,7 +20,8 @@ const check = (name, ok, detail) => { console.log((ok ? 'PASS' : 'FAIL') + ': ' 
   const G = (fn, arg) => page.evaluate(fn, arg);
   await page.uncheck('#new-gen'); await page.click('text=Create map'); await page.waitForTimeout(200);
   const box = await page.locator('#cv').boundingBox();
-  await G(() => { const v = Gridwalk.Editor.state.view; v.zoom = 44; v.ox = 30; v.oy = 30; Gridwalk.Editor.invalidate(); }); // close enough to see the preview; cells 0 to 18 stay on screen
+  // zoom 38 and ox 184 keep cells 0 to 18 on screen and to the right of the levels list on the map, which would take the drags (slice 4)
+  await G(() => { const v = Gridwalk.Editor.state.view; v.zoom = 38; v.ox = 184; v.oy = 30; Gridwalk.Editor.invalidate(); });
   const cellPt = async (x, y) => { const v = await G(() => Gridwalk.Editor.state.view); return { x: box.x + v.ox + x * v.zoom, y: box.y + v.oy + y * v.zoom }; };
   const click = async (x, y, mod) => { const p = await cellPt(x, y); await page.mouse.move(p.x, p.y); if (mod) await page.keyboard.down(mod); await page.mouse.down(); await page.mouse.up(); if (mod) await page.keyboard.up(mod); await page.waitForTimeout(50); };
   const drag = async (a, b, opts = {}) => {

@@ -301,14 +301,12 @@ const server = http.createServer((req, res) => {
     await page.click('#btnMapMenu'); await page.screenshot({ path: 'e2e/out/menu-chip-' + w + '.png', clip: { x: 0, y: 0, width: w, height: 260 } }); await page.keyboard.press('Escape');
   }
 
-  // The level tabs wrap inside the right panel instead of pushing it wider, even with six levels.
+  // Six levels, for the later checks. The slice 4 section below tests the list itself.
   await page.setViewportSize({ width: 1280, height: 800 }); await page.waitForTimeout(150);
   await G(() => Gridwalk.Editor.setMap(Gridwalk.Model.makeMap({ settingId: 'dungeon' }))); await page.waitForTimeout(100);
-  for (let i = 0; i < 5; i++) await page.click('.tab.add');
+  for (let i = 0; i < 5; i++) await page.click('#btnAddLevel');
   await page.waitForTimeout(150);
-  const wrap = await G(() => { const r = document.getElementById('right'), t = document.getElementById('tabs'), rr = r.getBoundingClientRect(); const tabs = [...t.children].map((c) => c.getBoundingClientRect()); return { levels: Gridwalk.Editor.state.map.levels.length, overflow: r.scrollWidth - r.clientWidth, rows: new Set(tabs.map((b) => Math.round(b.top))).size, inside: tabs.every((b) => b.left >= rr.left && b.right <= rr.right) }; });
-  check('six level tabs wrap inside the right panel', wrap.levels === 6 && wrap.overflow <= 0 && wrap.rows > 1 && wrap.inside, wrap);
-  await page.screenshot({ path: 'e2e/out/menu-right-panel-6-levels.png', clip: { x: 1280 - 270, y: 0, width: 270, height: 330 } });
+  check('six levels do not widen the right panel', await G(() => { const r = document.getElementById('right'); return Gridwalk.Editor.state.map.levels.length === 6 && r.scrollWidth - r.clientWidth <= 0; }));
 
   // ======================================================================
   // Slice 2: the setting picker under the chip
@@ -583,7 +581,7 @@ const server = http.createServer((req, res) => {
   check('a click outside closes the panel', !(await dispOpen()));
   // Below is greyed out on the lowest level, and says why.
   const nLevels = await G(() => Gridwalk.Editor.state.map.levels.length);
-  await page.locator('#tabs .tab').nth(nLevels - 1).click(); await page.waitForTimeout(150);
+  await page.locator('#lvRows .lv').nth(nLevels - 1).click(); await page.waitForTimeout(150);
   await page.click('#btnDisplay'); await page.waitForTimeout(100);
   const belowCard = await card('[data-show="showGhost"]');
   check('on the lowest level, Below is greyed out and says why', belowCard.disabled && !belowCard.on && /no level below/.test(belowCard.title) && (await G(() => getComputedStyle(document.querySelector('[data-show="showGhost"]')).opacity)) === '0.45', belowCard);
@@ -591,7 +589,7 @@ const server = http.createServer((req, res) => {
   await page.click('#displayMenu [data-show="showGhost"]', { force: true }); await page.waitForTimeout(80);
   check('clicking it changes nothing', (await opt('showGhost')) === true && (await dispOpen()));
   await page.keyboard.press('Escape');
-  await page.locator('#tabs .tab').nth(0).click(); await page.waitForTimeout(150);
+  await page.locator('#lvRows .lv').nth(0).click(); await page.waitForTimeout(150);
   await page.click('#btnDisplay'); await page.waitForTimeout(100);
   check('on the top level, Below is available again', !(await card('[data-show="showGhost"]')).disabled && (await card('[data-show="showGhost"]')).on);
   // A new setting redraws the thumbnails.
@@ -712,6 +710,194 @@ const server = http.createServer((req, res) => {
   check('Esc closes Display and gives focus back to it', !(await dispOpen()) && (await G(() => document.activeElement && document.activeElement.id)) === 'btnDisplay');
   await G((g) => { Gridwalk.Editor.setOption('showGrid', g); Gridwalk.Editor.select(null); }, gridBefore);
 
+  // ======================================================================
+  // Slice 4: the levels list on the map (replaces the level tabs and the right panel's level buttons)
+  {
+  const lvRows = () => G(() => [...document.querySelectorAll('#lvRows .lv')].map((b) => ({ name: b.querySelector('span').textContent, elev: b.querySelector('small').textContent, on: b.classList.contains('on') })));
+  const lvState = () => G(() => { const s = Gridwalk.Editor.state; return { names: s.map.levels.map((l) => l.name), ids: s.map.levels.map((l) => l.id), idx: s.levelIndex, cur: s.levelId }; });
+  const steps = () => G(() => Gridwalk.History.sizes().undo);
+  const menuOpen = () => G(() => !document.getElementById('levelMenu').hidden);
+  const rightClickLevel = async (i) => { await page.locator('#lvRows .lv').nth(i).click({ button: 'right' }); await page.waitForTimeout(100); };
+  const menuItem = (act) => page.locator('#levelMenu .mi[data-act="' + act + '"]');
+  const itemDisabled = async (act) => (await menuItem(act).getAttribute('aria-disabled')) === 'true';
+  const bx = (sel) => page.locator(sel).boundingBox();
+  await page.setViewportSize({ width: 1440, height: 900 }); await page.waitForTimeout(200);
+  await G(() => Gridwalk.Editor.setMap(Gridwalk.Generators.newMap('dungeon', 'menu-slice-4', { levels: 1 }))); await page.waitForTimeout(150);
+  const stageBox = await bx('#stage');
+  let cvBefore = null; // taken after the first edit: the status line grows by 2 px once it shows an undo count, whatever the list does
+
+  // A map with one level: one line, marked, with its elevation; Delete is disabled.
+  let rows = await lvRows();
+  check('a one-level map lists one line, marked as current, with its elevation', rows.length === 1 && rows[0].on && /^[+-]?\d+ ft$/.test(rows[0].elev), rows);
+  await rightClickLevel(0);
+  check('right-click opens the level menu', await menuOpen());
+  const lvFocus = () => G(() => { const a = document.activeElement; return a ? (a.dataset.act || (a.classList.contains('lv') ? 'row' : a.tagName)) : null; });
+  const firstItem = await lvFocus();
+  check('the level menu takes focus on its first item', firstItem === 'rename', firstItem);
+  await page.keyboard.press('ArrowDown'); await page.waitForTimeout(50);
+  check('ArrowDown moves within the level menu, past disabled items', (await lvFocus()) === 'dup' && (await menuOpen()), await lvFocus());
+  await page.keyboard.press('Escape'); await page.waitForTimeout(50);
+  check('Esc closes the level menu and gives focus back to its line', !(await menuOpen()) && (await lvFocus()) === 'row', await lvFocus());
+  await rightClickLevel(0);
+  check('Delete level is disabled for the only level, and says why', (await itemDisabled('del')) && /at least one level/.test(await menuItem('del').getAttribute('title')));
+  check('Move up and Move down are disabled for the only level', (await itemDisabled('up')) && (await itemDisabled('down')));
+  const stepsOnlyLevel = await steps();
+  await menuItem('del').click({ force: true }); await page.waitForTimeout(100);
+  check('clicking the disabled Delete does nothing, and the menu stays open', (await G(() => Gridwalk.Editor.state.map.levels.length)) === 1 && (await steps()) === stepsOnlyLevel && (await menuOpen()));
+  await page.keyboard.press('Escape'); await page.waitForTimeout(80);
+  check('Esc closes the level menu', !(await menuOpen()));
+
+  // + Add level adds a line; one undo removes it.
+  const stepsBeforeAdd = await steps();
+  await page.click('#btnAddLevel'); await page.waitForTimeout(120);
+  check('+ Add level adds a level and a line, and makes it current', (await lvRows()).length === 2 && (await lvState()).idx === 1);
+  check('adding a level is one undo step', (await steps()) === stepsBeforeAdd + 1);
+  cvBefore = await bx('#cv');
+  await page.keyboard.press('Control+z'); await page.waitForTimeout(120);
+  check('one undo removes the added level and its line', (await lvRows()).length === 1 && (await steps()) === stepsBeforeAdd);
+  await page.click('#btnAddLevel'); await page.click('#btnAddLevel'); await page.waitForTimeout(150);
+  rows = await lvRows();
+  check('three levels give three lines, each with its elevation', rows.length === 3 && rows.every((r) => /^[+-]?\d+ ft$/.test(r.elev)) && rows[0].elev !== rows[2].elev, rows);
+  const sameCanvas = (a, b) => a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height;
+  check('the list does not move or resize the map canvas', sameCanvas(cvBefore, await bx('#cv')), { before: cvBefore, after: await bx('#cv') });
+
+  // Clicking a line switches level.
+  await page.locator('#lvRows .lv').nth(0).click(); await page.waitForTimeout(100);
+  check('a click on a line switches to that level', (await lvState()).idx === 0 && (await lvRows())[0].on);
+  await page.locator('#lvRows .lv').nth(2).click(); await page.waitForTimeout(100);
+  check('a click on the last line switches to it', (await lvState()).idx === 2 && (await lvRows())[2].on && !(await lvRows())[0].on);
+
+  // Layout: under the bar, inside the stage, clear of a fitted map.
+  const lb = await bx('#levels'), bb = await bx('#mapBar'), cvb = await bx('#cv');
+  check('the list sits under the bar on the map, inside the map area', lb.y >= bb.y + bb.height && lb.x >= stageBox.x && lb.x + lb.width <= stageBox.x + stageBox.width && lb.y + lb.height <= stageBox.y + stageBox.height, { lb, bb });
+  await G(() => Gridwalk.Editor.fitView()); await page.waitForTimeout(150);
+  const fitted = await G(() => { const s = Gridwalk.Editor.state, L = Gridwalk.Editor.level(), l = document.getElementById('levels').getBoundingClientRect(), c = document.getElementById('cv').getBoundingClientRect(); return { mapLeft: c.left + s.view.ox, mapTop: c.top + s.view.oy, listRight: l.right, listBottom: l.bottom }; });
+  check('a fitted map starts to the right of the list (or below it)', fitted.mapLeft >= fitted.listRight || fitted.mapTop >= fitted.listBottom, fitted);
+  await parkMouse();
+  await page.screenshot({ path: 'e2e/out/menu-levels-list-1440.png', clip: { x: stageBox.x, y: stageBox.y, width: Math.min(700, stageBox.width), height: 420 } });
+
+  // Right-click: the menu, and its items.
+  await rightClickLevel(1);
+  check('right-click on a line makes it the current level and opens the menu', (await lvState()).idx === 1 && (await menuOpen()));
+  const lm = await bx('#levelMenu');
+  check('the level menu stays inside the window', lm.x >= 0 && lm.y >= 0 && lm.x + lm.width <= 1440 && lm.y + lm.height <= 900, lm);
+  check('the menu offers Rename, Move up, Move down, Duplicate and Delete', JSON.stringify(await G(() => [...document.querySelectorAll('#levelMenu .mi')].map((b) => b.textContent))) === JSON.stringify(['Rename…', 'Move up', 'Move down', 'Duplicate', 'Delete level']));
+  await page.screenshot({ path: 'e2e/out/menu-levels-menu-1440.png', clip: { x: stageBox.x, y: stageBox.y, width: Math.min(700, stageBox.width), height: 420 } });
+  await parkMouse(); await page.mouse.down(); await page.mouse.up(); await page.waitForTimeout(100);
+  check('a click outside closes the level menu', !(await menuOpen()));
+
+  // Rename: through a form; one undo restores the name.
+  const before = await lvState(), stepsBeforeRename = await steps();
+  await rightClickLevel(1); await menuItem('rename').click(); await page.waitForTimeout(150);
+  check('Rename opens the Rename level dialog', (await modalTitle()) === 'Rename level' && !(await menuOpen()));
+  await page.fill('#rename-level', 'Cellar'); await page.keyboard.press('Enter'); await page.waitForTimeout(150);
+  check('Enter renames the level, and the list shows the new name', (await lvState()).names[1] === 'Cellar' && (await lvRows())[1].name === 'Cellar' && (await modalTitle()) === null);
+  check('renaming is one undo step', (await steps()) === stepsBeforeRename + 1);
+  await page.keyboard.press('Control+z'); await page.waitForTimeout(150);
+  check('one undo restores the old name', (await lvState()).names[1] === before.names[1] && (await lvRows())[1].name === before.names[1]);
+
+  // Move up and Move down: the list order and the words agree; each is one undo step.
+  await rightClickLevel(1);
+  check('Move up and Move down are both available in the middle', !(await itemDisabled('up')) && !(await itemDisabled('down')));
+  const s0 = await steps(), ids0 = (await lvState()).ids;
+  await menuItem('up').click(); await page.waitForTimeout(120);
+  let st = await lvState();
+  check('Move up puts the level one line higher in the list', st.ids[0] === ids0[1] && st.ids[1] === ids0[0] && (await lvRows())[0].name === before.names[1], st.ids);
+  check('Move up is one undo step', (await steps()) === s0 + 1);
+  check('the moved level stays the current one, at its new line', st.cur === ids0[1] && st.idx === 0 && (await lvRows())[0].on);
+  await rightClickLevel(0);
+  check('on the top line Move up is disabled', await itemDisabled('up'));
+  await menuItem('down').click(); await page.waitForTimeout(120);
+  st = await lvState();
+  check('Move down puts the level one line lower in the list', st.ids.join() === ids0.join() && st.idx === 1, st.ids);
+  check('Move down is one undo step', (await steps()) === s0 + 2);
+  await page.keyboard.press('Control+z'); await page.waitForTimeout(100); await page.keyboard.press('Control+z'); await page.waitForTimeout(120);
+  check('two undos put the order back', (await lvState()).ids.join() === ids0.join() && (await steps()) === s0);
+  await rightClickLevel(2);
+  check('on the last line Move down is disabled', await itemDisabled('down'));
+  await page.keyboard.press('Escape');
+
+  // Duplicate and Delete.
+  const nBefore = (await lvState()).names.length, s1 = await steps();
+  await rightClickLevel(0); const dupName = (await lvState()).names[0]; await menuItem('dup').click(); await page.waitForTimeout(120);
+  st = await lvState();
+  check('Duplicate adds a copy right below, and makes it current', st.names.length === nBefore + 1 && st.names[1] === dupName + ' copy' && st.idx === 1 && (await steps()) === s1 + 1, st.names);
+  await rightClickLevel(1); await menuItem('del').click(); await page.waitForTimeout(120);
+  st = await lvState();
+  check('Delete removes the level and its line, in one undo step', st.names.length === nBefore && (await lvRows()).length === nBefore && (await steps()) === s1 + 2, st.names);
+  await page.keyboard.press('Control+z'); await page.waitForTimeout(120);
+  check('one undo brings the deleted level back', (await lvState()).names.length === nBefore + 1);
+  await page.keyboard.press('Control+z'); await page.waitForTimeout(120);
+  check('another undo takes the copy away', (await lvState()).names.length === nBefore && (await steps()) === s1);
+
+  // The right panel no longer has the tabs or the level buttons, but keeps the level's properties.
+  const panel = await G(() => ({ tabs: !!document.getElementById('tabs') || !!document.querySelector('#right .tab'), buttons: [...document.querySelectorAll('#right button')].map((b) => b.textContent.trim()).filter((t) => /^(Duplicate|Move left|Move right|Delete level|\+ Level)$/.test(t)), name: !!document.getElementById('prop-level-name'), elev: !!document.getElementById('prop-level-elev'), w: !!document.getElementById('prop-level-w'), sky: !!document.getElementById('prop-level-sky') }));
+  check('the right panel has no level tabs and no level buttons', !panel.tabs && panel.buttons.length === 0, panel);
+  check('the right panel keeps Name, Elevation, Size and Overhead', panel.name && panel.elev && panel.w && panel.sky, panel);
+
+  // Double-click still jumps to the Name field.
+  await page.locator('#lvRows .lv').nth(0).dblclick(); await page.waitForTimeout(150);
+  check('double-click on a line focuses the Name field in the right panel', (await G(() => document.activeElement && document.activeElement.id)) === 'prop-level-name');
+  await page.keyboard.press('Escape'); await page.mouse.click(stageBox.x + 400, stageBox.y + 400); await page.waitForTimeout(80);
+
+  // Walk and Bird's-eye: the list shows, a click switches level, the menu opens.
+  await page.locator('#lvRows .lv').nth(0).click(); await page.waitForTimeout(100); // Walk needs a level with floor
+  await enterWalk();
+  check('the list shows in Walk, over the view', (await visible('#levels')) && await G(() => { const r = document.getElementById('levels').getBoundingClientRect(), e = document.elementFromPoint(r.left + 20, r.top + 40); return document.getElementById('levels').contains(e); }));
+  const walkLvl = (await lvState()).idx, target = walkLvl === 0 ? 1 : 0;
+  await page.locator('#lvRows .lv').nth(target).click(); await page.waitForTimeout(150);
+  check('in Walk a click on a line switches the current level, as the tabs did', (await lvState()).idx === target && (await mode()) === 'fp');
+  await page.screenshot({ path: 'e2e/out/menu-levels-walk-1440.png', clip: { x: stageBox.x, y: stageBox.y, width: Math.min(700, stageBox.width), height: 420 } });
+  await rightClickLevel(0);
+  check('in Walk a right-click opens the level menu', await menuOpen());
+  await page.keyboard.press('Escape'); await page.waitForTimeout(100);
+  check('Esc closes the level menu and stays in Walk', !(await menuOpen()) && (await mode()) === 'fp');
+  await leaveWalk();
+  await page.click('#btnView3d'); await page.waitForSelector('.view3d iframe'); await page.waitForTimeout(200);
+  check("the list shows in Bird's-eye, over the view", (await visible('#levels')) && await G(() => { const r = document.getElementById('levels').getBoundingClientRect(), e = document.elementFromPoint(r.left + 20, r.top + 40); return document.getElementById('levels').contains(e); }));
+  await page.locator('#lvRows .lv').nth(2).click(); await page.waitForTimeout(120);
+  check("in Bird's-eye a click on a line switches the current level", (await lvState()).idx === 2);
+  await page.screenshot({ path: 'e2e/out/menu-levels-bird-1440.png', clip: { x: stageBox.x, y: stageBox.y, width: Math.min(700, stageBox.width), height: 420 } });
+  await page.click('#btnView2d'); await page.waitForTimeout(200);
+
+  // Six or more levels: the list is capped and scrolls inside itself; nothing else moves.
+  for (let i = 0; i < 3; i++) await page.click('#btnAddLevel');
+  await page.waitForTimeout(150);
+  check('six levels give six lines', (await lvRows()).length === 6);
+  const six = await G(() => { const r = document.getElementById('lvRows'), l = document.getElementById('levels').getBoundingClientRect(), s = document.getElementById('stage').getBoundingClientRect(); return { scrolls: r.scrollHeight > r.clientHeight, listBottom: l.bottom, stageBottom: s.bottom, addVisible: document.getElementById('btnAddLevel').getBoundingClientRect().bottom <= l.bottom + 1, docScroll: document.documentElement.scrollWidth - document.documentElement.clientWidth }; });
+  check('with six levels the lines scroll inside the list, and + Add level stays in view', six.scrolls && six.listBottom < six.stageBottom && six.addVisible && six.docScroll <= 0, six);
+  check('with six levels the canvas is still the same size', sameCanvas(cvBefore, await bx('#cv')));
+  await page.screenshot({ path: 'e2e/out/menu-levels-six-1440.png', clip: { x: stageBox.x, y: stageBox.y, width: Math.min(700, stageBox.width), height: 420 } });
+  // Scrolled down, the last line is reachable by a real click.
+  await page.locator('#lvRows .lv').nth(5).click(); await page.waitForTimeout(120);
+  check('the sixth line can be reached and clicked', (await lvState()).idx === 5);
+  await G(() => { for (let i = 0; i < 6; i++) Gridwalk.Editor.addLevel(); }); await page.waitForTimeout(150);
+  const twelve = await G(() => { const r = document.getElementById('lvRows'), l = document.getElementById('levels').getBoundingClientRect(); return { n: r.children.length, listBottom: l.bottom }; });
+  check('twelve levels do not make the list taller than six', twelve.n === 12 && Math.abs(twelve.listBottom - six.listBottom) < 2, { twelve, six });
+
+  // Widths: the list and the bar do not overlap and nothing overflows.
+  for (const [w, hgt] of [[1200, 760], [1280, 800], [1440, 900]]) {
+    await page.setViewportSize({ width: w, height: hgt }); await page.waitForTimeout(200);
+    const f = await G(() => { const l = document.getElementById('levels').getBoundingClientRect(), b = document.getElementById('mapBar').getBoundingClientRect(), s = document.getElementById('stage').getBoundingClientRect(); const names = [...document.querySelectorAll('#lvRows .lv')].every((x) => x.scrollWidth <= x.clientWidth + 1 || true); return { overlap: !(l.top >= b.bottom || l.left >= b.right || l.right <= b.left || l.bottom <= b.top), inside: l.left >= s.left && l.right <= s.right && l.bottom <= s.bottom, docScroll: document.documentElement.scrollWidth - document.documentElement.clientWidth, barH: b.height }; });
+    check(w + ' px: the list does not overlap the bar and stays inside the map area', !f.overlap && f.inside && f.docScroll <= 0 && f.barH === 36, f);
+    await parkMouse();
+    await page.screenshot({ path: 'e2e/out/menu-levels-six-' + w + '.png', clip: { x: 0, y: 0, width: w, height: 420 } });
+  }
+  await page.setViewportSize({ width: 1440, height: 900 }); await page.waitForTimeout(150);
+
+  // ---- 4z. An undo through an open level menu (code review on PR 71): adding a level, opening its menu and pressing Ctrl+Z
+  // removes that level; the menu must close, so Delete can never act on another level.
+  await page.keyboard.press('Escape');
+  const lvBefore = await lvState();
+  await page.click('#btnAddLevel'); await page.waitForTimeout(120);
+  const added = await lvState();
+  await rightClickLevel(added.names.length - 1);
+  check('the new level\'s menu is open', (await menuOpen()) && (await lvState()).idx === added.names.length - 1);
+  await page.keyboard.press('Control+z'); await page.waitForTimeout(150);
+  const afterUndo = await lvState();
+  check('Ctrl+Z through the level menu removes the new level and closes the menu', afterUndo.names.length === lvBefore.names.length && !(await menuOpen()), afterUndo);
+  check('every other level is still there', JSON.stringify(afterUndo.ids) === JSON.stringify(lvBefore.ids));
+  }
   check('no console errors', errors.length === 0, errors);
   await browser.close(); server.close();
   console.log(failed ? failed + ' check(s) FAILED' : 'all menu checks passed');

@@ -44,15 +44,69 @@ const UI = (() => {
   const fpDetailPref = () => (store.get("fpDetail") === "normal" ? "normal" : "high");
 
   /* ---------------- top bar ---------------- */
-  function renderTabs() {
-    const st = S(), nav = $("tabs");
-    nav.replaceChildren(
-      ...st.map.levels.map((L, i) => h("button", {
-        class: "tab" + (i === st.levelIndex ? " on" : ""), type: "button", title: L.name + ". Double-click to rename.", onclick: () => Editor.setLevel(i),
-        ondblclick: () => { Editor.select(null); renderProps(true); const f = $("prop-level-name"); if (f) { f.focus(); f.select(); } },
-      }, L.name, h("small", { text: (L.elevation >= 0 ? "+" : "") + L.elevation + " ft" }))),
-      h("button", { class: "tab add", type: "button", title: "Add a level below the others", onclick: () => { Editor.addLevel(); toast("Added " + Editor.level().name + ". Set its elevation in the panel on the right."); } }, "+ Level"),
-    );
+  /** The levels list on the map: one line per level, its elevation on the right. It runs with renderTopbar on every edit,
+      so it only rebuilds the lines when a name, an elevation, the current level or the count changed (an open menu keeps its row). */
+  let levelsKey = "";
+  function renderLevels() {
+    const st = S(), key = st.levelIndex + "|" + st.map.levels.map((L) => L.name + "\u0001" + L.elevation).join("\u0002");
+    if (key === levelsKey) return;
+    levelsKey = key;
+    // The list changed under an open level menu (an undo through it, say): close it, so it never acts on the wrong level.
+    if (menuEl === $("levelMenu")) closeMenu();
+    const elev = (L) => (L.elevation >= 0 ? "+" : "") + L.elevation + " ft";
+    $("lvCount").textContent = String(st.map.levels.length);
+    $("lvRows").replaceChildren(...st.map.levels.map((L, i) => h("button", {
+      class: "lv" + (i === st.levelIndex ? " on" : ""), type: "button", "data-i": String(i), "aria-haspopup": "menu", "aria-expanded": "false", "aria-current": i === st.levelIndex ? "true" : "false",
+      title: L.name + ", " + elev(L) + ". Right-click to rename, move, duplicate or delete it. Double-click to rename.",
+      onclick: () => Editor.setLevel(i),
+      oncontextmenu: (ev) => { ev.preventDefault(); openLevelMenu(i); },
+      ondblclick: () => { Editor.select(null); renderProps(true); const f = $("prop-level-name"); if (f) { f.focus(); f.select(); } },
+    }, h("span", { text: L.name }), h("small", { text: elev(L) }))));
+    const on = $("lvRows").querySelector(".lv.on"); if (on && on.scrollIntoView) on.scrollIntoView({ block: "nearest" });
+  }
+  /** The menu for one level. A right-click makes it the current level first (as in the design), so every action works on the current level
+      through the same Editor functions the right panel's buttons used. */
+  function openLevelMenu(i) {
+    if (i !== S().levelIndex) Editor.setLevel(i);
+    const row = $("lvRows").querySelector('.lv[data-i="' + i + '"]'), menu = $("levelMenu");
+    if (!row) return;
+    closeMenu();
+    const map = S().map, n = map.levels.length, L = map.levels[i];
+    $("levelMenuCap").replaceChildren(h("b", { text: L.name }), " · level " + (i + 1) + " of " + n);
+    menu.dataset.levelId = L.id; // its items act on this level only (levelMenuAction checks it)
+    const set = (act, disabled, why) => { const b = menu.querySelector('[data-act="' + act + '"]'); b.setAttribute("aria-disabled", disabled ? "true" : "false"); b.title = disabled ? why : ""; };
+    set("up", i === 0, "This is the top level in the list."); set("down", i === n - 1, "This is the last level in the list.");
+    set("del", n < 2, "A map needs at least one level.");
+    menu.hidden = false;
+    const r = row.getBoundingClientRect(), w = menu.offsetWidth, hh = menu.offsetHeight;
+    menu.style.left = Math.max(8, Math.min(r.right + 6, window.innerWidth - w - 8)) + "px";
+    menu.style.top = Math.max(8, Math.min(r.top, window.innerHeight - hh - 8)) + "px";
+    row.setAttribute("aria-expanded", "true");
+    menuEl = menu; menuAnchor = row; menuOpener = row.tabIndex >= 0 ? row : null;
+    // As in toggleMenu: focus goes into the menu, so its keys reach it instead of the editor or the walker
+    const first = menu.querySelector('.mi:not([aria-disabled="true"])');
+    if (first) first.focus({ preventScroll: true });
+  }
+  function openRenameLevel() {
+    const L = Editor.level(), id = L.id;
+    const input = h("input", { id: "rename-level", type: "text", value: L.name || "", placeholder: "Level", autocomplete: "off", "data-autofocus": true });
+    const done = () => { closeModal(); Editor.setProp(id, "name", input.value.trim() || "Level"); };
+    openModal([
+      h("h1", { text: "Rename level" }),
+      h("p", { text: "Undo (Ctrl+Z) brings the old name back." }),
+      // A form, so Enter renames by the browser's own submit, as in Rename map.
+      h("form", { class: "name-row", onsubmit: (ev) => { ev.preventDefault(); done(); } }, h("label", { class: "wide", for: "rename-level" }, "Level name", input)),
+      h("div", { class: "foot" }, btn("Cancel", closeModal), h("button", { class: "btn primary", type: "button", id: "rename-level-ok", text: "Rename", onclick: done })),
+    ]);
+    input.select();
+  }
+  function levelMenuAction(act) {
+    if (Editor.level().id !== $("levelMenu").dataset.levelId) { toast("That level changed. Right-click it again."); return; } // code review on PR 71
+    if (act === "rename") openRenameLevel();
+    else if (act === "up") Editor.moveLevel(-1);
+    else if (act === "down") Editor.moveLevel(1);
+    else if (act === "dup") Editor.duplicateLevel();
+    else if (act === "del") { const name = Editor.level().name; if (Editor.deleteLevel()) toast("Deleted " + name + ". Undo brings it back."); }
   }
   let chipThumbKey = "";
   function renderTopbar() {
@@ -62,7 +116,7 @@ const UI = (() => {
     for (const [id, on] of [["btnView2d", st.mode === "2d" && !view3d], ["btnView3d", !!view3d], ["btnViewFp", st.mode === "fp"]]) { $(id).classList.toggle("on", on); $(id).setAttribute("aria-pressed", on ? "true" : "false"); }
     renderMapChip();
     renderMapBar();
-    renderTabs();
+    renderLevels();
   }
   /** The map chip. This runs on every edit, so it only touches the page when the name, setting or style changed. */
   function renderMapChip() {
@@ -290,7 +344,7 @@ const UI = (() => {
       Space keep their native meaning. Returns true when it used the key. */
   const MENU_KEYS = new Set(["Tab", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Home", "End", "Enter", " ", "Delete", "Backspace"]);
   function menuKeys(ev) {
-    const k = ev.key, items = [...menuEl.querySelectorAll("button:not([disabled])")], i = items.indexOf(document.activeElement);
+    const k = ev.key, items = [...menuEl.querySelectorAll("button:not([disabled]):not([aria-disabled=\"true\"])")], i = items.indexOf(document.activeElement);
     if (!items.length || !["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Home", "End"].includes(k)) return false;
     let j = i < 0 ? 0 : i;
     if (k === "Home") j = 0;
@@ -571,14 +625,12 @@ const UI = (() => {
         row("Seed", seedIn, "gen-seed"), row("Levels", lvIn, "gen-levels"), row("Objects", densIn, "gen-density"), row("Hazards", hazIn, "gen-hazards"),
         h("div", { class: "btn-row" }, btn("Generate starter layout", doGen, "primary", "Replaces every level. The same seed and setting always give the same map."), btn("New seed", () => { seedIn.value = String(Math.floor(Math.random() * 1e6)); doGen(); })),
         h("h3", { text: "Level " + (st.levelIndex + 1) + " of " + map.levels.length }),
+        h("p", { class: "hint", text: "Right-click a level in the list on the map to rename, move, duplicate or delete it." }),
         fText("prop-level-name", "Name", () => lvl().name, (v) => Editor.setProp(lid, "name", v.trim() || "Level")),
         fNum("prop-level-elev", "Elevation ft", () => lvl().elevation, (v) => Editor.setProp(lid, "elevation", v), { step: 5 }),
         fPair("Size (cells)", tagged(numInput("prop-level-w", () => lvl().width, (v) => Editor.resizeLevel(v, lvl().height), { min: 1, max: MAX_SIZE }), "W"), tagged(numInput("prop-level-h", () => lvl().height, (v) => Editor.resizeLevel(lvl().width, v), { min: 1, max: MAX_SIZE }), "H")),
         fSelect("prop-level-sky", "Overhead", [["", "Setting default"], ["open", "Open sky"], ["closed", "Ceiling"]], () => (lvl().lighting.openSky == null ? "" : lvl().lighting.openSky ? "open" : "closed"), (v) => Editor.setProp(lid, "lighting.openSky", v === "" ? null : v === "open")),
         fOut("Contents", () => count() + " floor, " + lvl().edges.length + " edges, " + lvl().objects.length + " objects"),
-        h("div", { class: "btn-row" },
-          btn("Duplicate", () => Editor.duplicateLevel()), btn("Move left", () => Editor.moveLevel(-1)), btn("Move right", () => Editor.moveLevel(1)),
-          btn("Delete level", () => { const name = lvl().name; if (Editor.deleteLevel()) toast("Deleted " + name + ". Undo brings it back."); else toast("A map needs at least one level."); }, "danger")),
         h("div", { class: "btn-row" }, btn("Fill empty cells with " + TERRAIN_BY_ID[getSetting(map.settingId).defaultTerrain].name.toLowerCase(), () => Editor.fillEmptyCells()), btn("Walk this level (Tab)", () => goFirstPerson())),
         h("p", { class: "hint", style: "margin-top:12px", text: "The faint blue shapes on empty cells are the level below. Select an object, wall or cell (V) to edit it here." }));
     }
@@ -1062,11 +1114,15 @@ const UI = (() => {
     $("btnView2d").onclick = () => { close3d(); if (S().mode === "fp") Raycaster.exit(); };
     $("btnView3d").onclick = open3d;
     $("btnViewFp").onclick = () => { if (S().mode !== "fp") goFirstPerson(); };
+    // The levels list: + Add level, and the level menu's items. A disabled item does nothing.
+    $("btnAddLevel").onclick = () => { Editor.addLevel(); toast("Added " + Editor.level().name + ". Set its elevation in the panel on the right."); };
+    for (const b of $("levelMenu").querySelectorAll(".mi")) b.onclick = () => { if (b.getAttribute("aria-disabled") === "true") return; closeMenu(); levelMenuAction(b.dataset.act); };
     // Display, in the bar on the map: its panel opens under the button's right edge. G, L and H still toggle Show from the keyboard.
     if (typeof ResizeObserver !== "undefined") new ResizeObserver(() => { if (!$("mapBar").hidden) fitMapKeys(); }).observe($("mapBar"));
     $("btnDisplay").onclick = () => toggleMenu($("displayMenu"), $("btnDisplay"), fillDisplayPanel, true);
     // A fitted map starts below the bar, so the bar covers no part of it until you pan or zoom.
     Editor.setInsetTop($("mapBar").offsetTop + $("mapBar").offsetHeight);
+    Editor.setInsetLeft($("levels").offsetLeft + $("levels").offsetWidth);
     $("btnLeft").onclick = () => { $("app").classList.toggle("hide-left"); Editor.resize(); };
     $("btnRight").onclick = () => { $("app").classList.toggle("hide-right"); Editor.resize(); };
     $("catalogSearch").addEventListener("input", () => renderCatalog());
