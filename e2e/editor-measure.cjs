@@ -109,9 +109,9 @@ const check = (name, ok, detail) => { console.log((ok ? 'PASS' : 'FAIL') + ': ' 
   await page.keyboard.press('b');
   check('changing tool clears the measurement', (await label()) === null);
   await page.keyboard.press('t'); await drag([2.5, 2.5], [6.5, 2.5]);
-  await page.click('.tab.add'); await page.waitForTimeout(150);
+  await page.click('#btnAddLevel'); await page.waitForTimeout(150);
   check('changing level clears the measurement', (await label()) === null);
-  await page.click('.tab >> nth=0'); await page.waitForTimeout(150);
+  await page.click('#lvRows .lv >> nth=0'); await page.waitForTimeout(150);
   check('it did not come back on the first level', (await label()) === null);
   await page.keyboard.press('t'); await page.waitForTimeout(100);
 

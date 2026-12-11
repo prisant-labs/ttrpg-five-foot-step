@@ -64,10 +64,10 @@ const only = process.argv[2] || 'all';
 
   // ---------- M2: levels and linking
   await page.keyboard.press('v');
-  await page.click('.tab.add'); await page.waitForTimeout(100);
+  await page.click('#btnAddLevel'); await page.waitForTimeout(100);
   log('level-added', await G(() => ({ n: Gridwalk.Editor.state.map.levels.length, idx: Gridwalk.Editor.state.levelIndex, name: Gridwalk.Editor.level().name, elev: Gridwalk.Editor.level().elevation })));
   await page.keyboard.press('m'); await drag([2.5, 2.5], [8.5, 6.5]);
-  await page.click('.tab >> nth=0'); await page.waitForTimeout(100);
+  await page.click('#lvRows .lv >> nth=0'); await page.waitForTimeout(100);
   await page.click('.cat-item[data-type-id="stairs_down"] >> nth=0'); await click(7.5, 3.5);
   await page.keyboard.press('v'); await click(7.5, 3.5);
   await page.selectOption('#prop-link-object', '+new'); await page.waitForTimeout(100);
@@ -79,15 +79,17 @@ const only = process.argv[2] || 'all';
   await page.keyboard.press('Control+z');
   log('relinked-by-undo', await G(() => !!Gridwalk.Editor.state.map.levels[0].objects.find((o) => o.typeId === 'stairs_down').props.linkedObjectId));
   await page.keyboard.press('Escape');
-  await page.click('text=Duplicate'); await page.waitForTimeout(80);
-  await page.click('text=Move left'); await page.waitForTimeout(80);
+  // The level menu: right-click the current level in the list on the map.
+  const lvAct = async (act) => { await page.click('#lvRows .lv.on', { button: 'right' }); await page.click('#levelMenu .mi[data-act="' + act + '"]'); await page.waitForTimeout(80); };
+  await lvAct('dup');
+  await lvAct('up');
   log('dup+move', await G(() => Gridwalk.Editor.state.map.levels.map((l) => l.name + '@' + l.elevation) + ' idx ' + Gridwalk.Editor.state.levelIndex));
   await page.fill('#prop-level-w', '20'); await page.keyboard.press('Enter'); await page.waitForTimeout(100);
   log('resized-level', await G(() => [Gridwalk.Editor.level().width, Gridwalk.Editor.level().cells[0].length, Gridwalk.Editor.level().height]));
   await page.locator('#prop-level-w').blur();
-  await page.click('text=Delete level'); await page.waitForTimeout(80);
+  await lvAct('del');
   log('deleted', await G(() => Gridwalk.Editor.state.map.levels.map((l) => l.name)));
-  await page.click('.tab >> nth=0'); await page.waitForTimeout(150);
+  await page.click('#lvRows .lv >> nth=0'); await page.waitForTimeout(150);
   await page.screenshot({ path: 'e2e/out/a3-ghost.png', clip: { x: 276, y: 44, width: 620, height: 360 } });
   const full = await G(() => Gridwalk.IO.toJSON(Gridwalk.Editor.state.map)), n = (await stats()).undo;
   for (let i = 0; i < n; i++) await page.keyboard.press('Control+z');
