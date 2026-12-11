@@ -154,8 +154,8 @@ const FILE = 'file://' + path.resolve('dist-legacy/gridwalk.html');
   check('high adaptive: still on a step 1.5 s later', a2.ladder.includes(a2.H), { H: a2.H, fps: Math.round(a2.fps) });
   await leave();
 
-  // ---- 4. The Help panel controls: detail is stored and survives a reload; smooth scaling changes how the view is scaled.
-  await page.click('#btnHelp');
+  // ---- 4. The Preferences controls (the gear in the top bar): detail is stored and survives a reload; smooth scaling changes how the view is scaled.
+  await page.click('#btnPrefs');
   check('detail control shows High by default', (await page.inputValue('#help-fp-detail')) === 'high', await page.inputValue('#help-fp-detail'));
   await page.selectOption('#help-fp-detail', 'normal');
   const stored = await G(() => localStorage.getItem('gridwalk.fpDetail'));
@@ -169,7 +169,7 @@ const FILE = 'file://' + path.resolve('dist-legacy/gridwalk.html');
   const look = () => G(() => getComputedStyle(document.getElementById('fp')).imageRendering);
   check('crisp pixels by default', (await look()) === 'pixelated', await look());
   await leave();
-  await page.click('#btnHelp');
+  await page.click('#btnPrefs');
   check('detail control shows Normal after the reload', (await page.inputValue('#help-fp-detail')) === 'normal', null);
   check('smooth box starts unticked', !(await page.isChecked('#help-fp-smooth')), null);
   await page.check('#help-fp-smooth');

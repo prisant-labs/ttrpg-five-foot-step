@@ -23,7 +23,7 @@ Differences from the editor's first-person view:
 | Object coverage | All 148 types | Models for the first 43; the rest are plain blocks |
 | Dependencies | None | three.js r128 from a CDN |
 
-On the website, the editor's **3D** button opens the current map here: the editor stores the map under the `gridwalk.handoff3d` localStorage key and opens `?from=editor`, and this page reads that key instead of loading a sample. The editor shows the page in a frame with `&embed=1` added. In that mode the page hides its title and map loader, and Esc (when not walking) sends a `ffs-close-3d` message that tells the editor to go back to 2D. The editor's **Open in new tab ↗** opens the page without `embed=1`.
+On the website, the editor's **Bird's-eye** view button opens the current map here: the editor stores the map under the `gridwalk.handoff3d` localStorage key and opens `?from=editor`, and this page reads that key instead of loading a sample. The editor shows the page in a frame with `&embed=1` added. In that mode the page hides its title and map loader, and Esc (when not walking) sends a `ffs-close-3d` message that tells the editor to go back to 2D. The editor's **Open in new tab ↗** opens the page without `embed=1`.
 
 To run it, serve this folder over HTTP (it fetches the maps), for example `npx serve prototypes/spike3d` from the repo root, and open the printed address. It needs internet access once to load three.js.
 

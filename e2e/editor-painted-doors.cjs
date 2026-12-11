@@ -99,10 +99,10 @@ const path = require('path');
   const aClose100 = await G2(() => Gridwalk.Raycaster.doorAnims());
   check('closing animates', (await doorState(door)) === 'closed' && aClose100.some((a) => a.opening === false && a.progress > 0 && a.progress < 1), { aClose, aClose100 });
   await page2.clock.runFor(300);
-  // turn Reduce motion on from the Help panel, the way a person would
+  // turn Reduce motion on from Preferences (the gear), the way a person would
   await page2.keyboard.press('Escape'); await page2.waitForTimeout(100);
   await page2.clock.resume();
-  await page2.click('#btnHelp');
+  await page2.click('#btnPrefs');
   check('reduce motion box starts unticked', !(await page2.isChecked('#help-reduce-motion')), null);
   log('q5 help note', await page2.textContent('#help-reduce-motion-note'));
   await page2.check('#help-reduce-motion');
@@ -121,7 +121,7 @@ const path = require('path');
   // back to following the system setting: the system says reduce, so the light holds steady without any stored choice
   await page2.keyboard.press('Escape'); await page2.waitForTimeout(100);
   await page2.clock.resume();
-  await page2.click('#btnHelp');
+  await page2.click('#btnPrefs');
   await page2.click('#help-reduce-motion-follow');
   check('follow system clears the stored choice', (await G2(() => localStorage.getItem('gridwalk.reduceMotion'))) === null && !(await page2.isChecked('#help-reduce-motion')), null);
   await page2.click('#modalRoot button:has-text("Close")');

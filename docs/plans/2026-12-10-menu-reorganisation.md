@@ -80,6 +80,17 @@ Each slice is its own pull request, merged through the solo-repo merge check bef
 | 6 | The Walk bar: keys and mouse mode | `07-ui.js`, `05-raycaster.js` only if the mouse mode needs a new hook | Run `npm run fp-ab` before and after |
 | 7 | The Bird's-eye bar | `07-ui.js`, `prototypes/spike3d/` | The 3D view is an iframe of `prototypes/spike3d/` with its own controls inside. The bar must drive that page, for example through `postMessage`. That page ships with the public site, so do this slice last. If it grows, split it into its own backlog row and release the rest without it |
 
+### Progress
+
+- **Slice 1 (the top bar) is built.** It differs from the prototype in three small ways:
+  - Preferences opens as a dialog, not as a drop-down. The dialog reuses the existing controls, a list and two tick boxes, and their ids, so the tests carried over.
+  - The level tabs, the Setting and Style lists, and Grid, Light and Below did not fit beside the new top bar at 1280 pixels wide. They wait in a temporary section at the top of the right panel (`#viewSection` in `legacy/head.html`) until slices 2 to 4 move them. The last of those slices deletes the section. They stay usable while walking, as they were in the top bar.
+  - Until slice 2, "Dungeon ▾" and Change setting… open the Setting list in that section, showing the right panel first if it is hidden. `openSettingPicker()` in `legacy/07-ui.js` is the one function that slice 2 replaces.
+
+  The menus run through `toggleMenu` and `closeMenu`, for later slices to reuse. `e2e/editor-menu.cjs` has one section per slice.
+
+  **A rule for the later slices.** `npm run fp-ab` compares the first-person canvas byte for byte with `main`'s, and that canvas takes its size from the map area. So the top bar's height (43 px), the status bar and the side panels' widths must not change. A second row under the top bar was tried first, and it failed `fp-ab` on all 60 frames. New controls for a view go on the map area as an overlay, or inside a panel.
+
 ## Checking each slice
 
 1. `npm run check` passes: typecheck, tests, both builds, and the size budget.
