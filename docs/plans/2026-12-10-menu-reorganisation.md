@@ -83,7 +83,7 @@ Each slice is its own pull request, merged through the solo-repo merge check bef
 ### Progress
 
 - **Slice 6 (the Walk bar) is built.** In Walk, `#mapBar` shows "Walk" and the keys WASD move, E door or stairs, Esc back to the map and ? more keys, and on the right `#mbMouse`: Hold and drag or Mouse lock. Display is hidden in Walk. `npm run fp-ab` printed 60 identical frames before and after. It differs from the prototype in four ways:
-  - **Mouse lock stays the default**, because it is how first person has always worked; the picture shows Hold and drag lit. Mouse lock does not capture the pointer when you click it in the bar, only at the next click on the view, so the bar stays clickable.
+  - **Hold and drag is the default** (the owner's decision of 2026-12-11, to try it; the slice first shipped with Mouse lock as the default, because it is how first person had always worked). A saved choice still wins. Mouse lock does not capture the pointer when you click it in the bar, only at the next click on the view, so the bar stays clickable.
   - **? did nothing while walking**, so the capture listener in `init()` now opens the keyboard shortcuts for it, after freeing the pointer.
   - **The line at the bottom of the view stays**, shortened to the keys the bar leaves out: Shift run, the arrow keys, F, G and (in Mouse lock) M.
   - **The minimap and the top line moved under the bar.** The minimap starts at 52 px, level with the levels list, and the top line sits under it. The prototype did not show the top line.
