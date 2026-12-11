@@ -49,11 +49,9 @@ button { cursor: pointer; }
 #topbar > #mapChip { flex-shrink: 1; min-width: 0; }
 #topbar #btnMapMenu { flex: 0 1 auto; min-width: 0; }
 #topbar #btnSettingPart { flex-shrink: 0; }
-/* Temporary home (menu plan slice 1) at the top of the right panel: the level tabs, Setting, Style and Grid / Light / Below
-   wait here until slices 2 to 4 give them their homes on the map. Delete the section when it is empty. */
+/* Temporary home (menu plan slice 1) at the top of the right panel: the level tabs and the setting row wait here until
+   slice 4 gives the levels their home on the map. Delete the section when it is empty. */
 #viewSection #tabs { display: flex; flex-wrap: wrap; gap: 2px; margin: 0 0 8px; border-bottom: 1px solid var(--line); }
-#viewSection .field { margin-bottom: 6px; }
-#viewSection .seg button { padding: 3px 9px; font-size: 12px; }
 @media (max-width: 1600px) { .brand span { display: none; } }
 .tab { background: transparent; border: 1px solid transparent; border-bottom: 2px solid transparent; padding: 5px 10px; border-radius: 4px 4px 0 0; color: var(--muted); }
 .tab.on { color: var(--text); border-bottom-color: var(--brass); background: var(--raised); }
@@ -129,6 +127,9 @@ h3 { font: 600 12px/1.2 var(--font-body); color: var(--muted); margin: 12px 0 6p
 kbd { font: 10px/1 var(--font-mono); color: var(--muted); }
 #toolOptions { margin-top: 8px; display: grid; gap: 6px; }
 #toolOptions .hint { font-size: 11px; line-height: 1.3; }
+/* Erase's four choices, two by two, so no label wraps in the narrow panel */
+.seg.two { display: grid; grid-template-columns: 1fr 1fr; gap: 1px; background: var(--line); }
+.seg.two button { border-right: 0 !important; padding: 5px 6px; white-space: nowrap; }
 .opt-label { font-size: 11px; color: var(--muted); }
 .swatches { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; }
 .swatch { display: flex; align-items: center; gap: 6px; padding: 4px 6px; background: var(--raised); border: 1px solid var(--line); border-radius: 4px; text-align: left; min-width: 0; }
@@ -183,6 +184,62 @@ kbd { font: 10px/1 var(--font-mono); color: var(--muted); }
 .view3d-bar { position: absolute; right: 12px; bottom: 12px; display: flex; gap: 8px; align-items: center; padding: 6px 6px 6px 12px; background: rgba(14,16,19,.9); border: 1px solid var(--line); border-radius: 6px; box-shadow: 0 6px 20px rgba(0,0,0,.5); white-space: nowrap; }
 .view3d-bar span { color: var(--muted); font-size: 12px; }
 #cv { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: crosshair; }
+/* The bar on the map (menu plan slice 3): the tool and its keys on the left, the tool's choice and Display on the right.
+   It floats over the canvas, so the canvas keeps its size and place (npm run fp-ab). Clicks pass through it to the map,
+   except on its buttons. It is a size container, so it can drop its extras on a narrow stage instead of overflowing. */
+.mapbar { position: absolute; left: 8px; right: 8px; top: 8px; z-index: 3; height: 36px; container-type: inline-size; pointer-events: none; }
+.mapbar[hidden] { display: none; }
+.mb-row { height: 100%; display: flex; align-items: center; gap: 8px; padding: 0 5px 0 10px; background: rgba(24,32,36,.93); border: 1px solid var(--line); border-radius: 8px;
+  box-shadow: 0 4px 14px rgba(0,0,0,.35); white-space: nowrap; overflow: hidden; }
+.mapbar button { pointer-events: auto; }
+.mb-tool { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; padding-right: 10px; border-right: 1px solid var(--line); flex: none; }
+.mb-keys { display: inline-flex; gap: 10px; align-items: center; color: var(--muted); font-size: 12px; min-width: 0; overflow: hidden; }
+.mb-keys > span { display: inline-flex; gap: 4px; align-items: center; flex: none; }
+.mb-keys kbd { font: 10.5px/1.5 var(--font-mono); background: var(--ink); border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 3px; padding: 0 4px; color: var(--text); }
+.mb-choice { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: 12px; padding-left: 10px; border-left: 1px solid var(--line); flex: none; }
+.mb-choice:empty { display: none; }
+.mb-choice b { color: var(--text); font-weight: 500; max-width: 150px; overflow: hidden; text-overflow: ellipsis; }
+.mb-choice i { width: 12px; height: 12px; border-radius: 2px; border: 1px solid rgba(0,0,0,.5); flex: none; }
+.mb-choice i.void { background: repeating-linear-gradient(45deg, #0f1114 0 3px, #3a4046 3px 5px); }
+.mb-choice canvas { width: 20px; height: 20px; flex: none; }
+.mb-choice svg { width: 14px; height: 14px; }
+.mb-choice .seg button { padding: 2px 8px; font-size: 12px; }
+#btnDisplay { display: inline-flex; align-items: center; gap: 6px; background: var(--raised); border: 1px solid var(--line); border-radius: 5px; padding: 2px 7px 2px 2px; font-size: 12.5px; flex: none; }
+#btnDisplay:hover, #btnDisplay[aria-expanded="true"] { border-color: var(--muted); }
+#btnDisplay canvas { display: block; border-radius: 3px; }
+#btnDisplay .dmain { width: 44px; height: 22px; }
+#btnDisplay .minis { display: inline-flex; gap: 2px; }
+#btnDisplay .minis canvas { width: 20px; height: 16px; }
+#btnDisplay .minis canvas.off { opacity: .3; filter: grayscale(1); }
+.mb-choice .seg .short { display: none; }
+/* Room runs short on a small window with both panels open (1280 px and less). Drop the pictures on Display and the choice's
+   label word, and shorten Erase's choices. Below that (1200 px) drop the tool's name, as its card in the tool panel is lit, and
+   the choice's name where a swatch or picture stands for it (the tooltip still names it).
+   Each tier leaves 40 px spare for the widest tool, because Linux fonts run wider than Windows fonts (e2e/editor-menu.cjs). */
+@container (max-width: 760px) {
+  #btnDisplay .minis, #btnDisplay .dmain, .mb-choice .lbl, .mb-choice .seg .full { display: none; }
+  .mb-choice .seg .short { display: inline; }
+  #btnDisplay { padding-left: 8px; }
+  .mb-keys { gap: 9px; }
+}
+@container (max-width: 680px) { .mb-tool span, .mb-choice i + b, .mb-choice canvas + b, .mb-choice svg + b { display: none; } }
+/* The Display panel under the bar's Display button: Show and Style as one family of thumbnails. It stays open while you toggle. */
+.menu.dispmenu { display: flex; gap: 12px; padding: 8px 10px 10px; min-width: 0; }
+.dispmenu[hidden] { display: none; }
+.dispmenu .grp { display: grid; gap: 5px; align-content: start; }
+.dispmenu .grp + .grp { border-left: 1px solid var(--line); padding-left: 12px; }
+.dispmenu .gl { font-size: 10px; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
+.dispmenu .row { display: flex; gap: 6px; }
+.tcard { position: relative; border: 1px solid var(--line); border-radius: 5px; padding: 2px; background: var(--ink); display: grid; justify-items: center; font-size: 11px; gap: 2px; color: var(--muted); }
+.tcard canvas { width: 58px; height: 29px; border-radius: 3px; display: block; transition: opacity .15s, filter .15s; }
+.tcard:hover:not([aria-disabled="true"]) { border-color: var(--muted); }
+.tcard.style:not(.on) canvas { opacity: .5; filter: grayscale(.45); }
+.tcard.style:not(.on):hover canvas { opacity: .85; filter: none; }
+.tcard.style.on { border-color: var(--brass); color: var(--text); }
+.tcard.show .chk { position: absolute; top: -5px; right: -5px; width: 14px; height: 14px; border-radius: 50%; background: var(--raised); border: 1px solid var(--line); color: var(--brass-ink); font: 700 9px/12px var(--font-body); text-align: center; }
+.tcard.show.on .chk { background: var(--brass); border-color: var(--brass); }
+.tcard.show.on { color: var(--text); border-color: #6b5a33; }
+.tcard.show:not(.on) canvas { opacity: .3; filter: grayscale(1); }
 #stage.dropping::after { content: "Drop a map file to load it"; position: absolute; inset: 12px; border: 2px dashed var(--signal); border-radius: 8px;
   display: grid; place-items: center; background: rgba(16,21,24,.8); font: 600 20px var(--font-display); pointer-events: none; }
 #status { grid-area: status; display: flex; gap: 18px; align-items: center; padding: 4px 10px; background: var(--panel); border-top: 1px solid var(--line);
@@ -363,19 +420,22 @@ kbd { font: 10px/1 var(--font-mono); color: var(--muted); }
       <div id="catalog"></div>
     </section>
   </aside>
-  <main id="stage"><canvas id="cv" aria-label="Map canvas"></canvas></main>
+  <main id="stage"><canvas id="cv" aria-label="Map canvas"></canvas>
+    <!-- The bar on the map (menu plan slice 3). Map view only for now; slices 6 and 7 fill it for Walk and Bird's-eye. -->
+    <div id="mapBar" class="mapbar" role="toolbar" aria-label="Tool and display"><div class="mb-row">
+      <span id="mbTool" class="mb-tool"></span>
+      <span id="mbKeys" class="mb-keys"></span>
+      <span class="grow"></span>
+      <span id="mbChoice" class="mb-choice"></span>
+      <button id="btnDisplay" type="button" aria-haspopup="dialog" aria-expanded="false" title="Display: the map style, and the grid, light and the level below. None of this changes the map itself."><canvas class="dmain" width="88" height="44" aria-hidden="true"></canvas><span class="minis" aria-hidden="true"></span>Display<svg class="i" viewBox="0 0 16 16"><path d="M4 6l4 4 4-4"/></svg></button>
+    </div></div>
+  </main>
   <aside id="right" aria-label="Properties">
-    <!-- Temporary (menu plan slice 1): these left the top bar, and slices 2 to 4 move them onto the map. -->
-    <section id="viewSection" aria-label="Levels and display">
+    <!-- Temporary (menu plan slice 1): the level tabs left the top bar, and slice 4 moves them onto the map. -->
+    <section id="viewSection" aria-label="Levels and setting">
       <h2>Levels</h2>
       <nav id="tabs" aria-label="Levels"></nav>
       <button id="btnSettingRow" class="setrow" type="button" aria-haspopup="dialog" title="Setting for the whole map, every level. Click to change it; nothing you drew is lost."><canvas id="settingRowThumb" width="140" height="70" aria-hidden="true"></canvas><span><b id="settingRowName"></b><small>Setting for all levels, change...</small></span></button>
-      <div class="field"><label for="selStyle">Style</label><select id="selStyle"></select></div>
-      <div class="field"><span class="flabel">Show</span><div class="seg" role="group" aria-label="Show">
-        <button id="tgGrid" type="button" title="Show the grid (G)">Grid</button>
-        <button id="tgLight" type="button" title="Show light from torches and fires (L)">Light</button>
-        <button id="tgGhost" type="button" title="Show the level below as a ghost (H)">Below</button>
-      </div></div>
     </section>
     <div id="props"></div>
   </aside>
@@ -396,6 +456,7 @@ kbd { font: 10px/1 var(--font-mono); color: var(--muted); }
   <button id="btnChangeSetting" class="mi" type="button" role="menuitem">Change setting…<small id="mapMenuSetting"></small></button>
 </div>
 <div id="settingMenu" class="menu setmenu" role="dialog" aria-label="Setting for the whole map" hidden></div>
+<div id="displayMenu" class="menu dispmenu" role="dialog" aria-label="Display" hidden></div>
 <div id="fileMenu" class="menu" role="menu" aria-label="File" hidden>
   <button id="btnNew" class="mi" type="button" role="menuitem" title="Start a new map. It replaces the map you have open.">New map…</button>
   <button id="btnLoad" class="mi" type="button" role="menuitem" title="Open a saved .battlemap.json file">Open…<small>Ctrl+O</small></button>
