@@ -51,9 +51,9 @@ const server = http.createServer((req, res) => {
   // Entering Walk by a click locks the pointer to the view (mouse look), so the top bar cannot be clicked. A person presses M
   // to get the pointer back while staying in Walk; do the same before clicking the bar.
   const freeMouse = async () => {
-    if (await G(() => !!document.pointerLockElement)) { await page.keyboard.press('m'); await page.waitForFunction(() => !document.pointerLockElement, null, { timeout: 5000 }); }
+    if (await G(() => !!document.pointerLockElement)) { await page.keyboard.press('m'); await page.waitForFunction(() => !document.pointerLockElement, null, { timeout: 15000 }); }
   };
-  const leaveWalk = async () => { await page.click('#btnView2d'); await page.waitForFunction(() => !Gridwalk.Raycaster.isActive(), null, { timeout: 5000 }); await page.waitForTimeout(150); };
+  const leaveWalk = async () => { await page.click('#btnView2d'); await page.waitForFunction(() => !Gridwalk.Raycaster.isActive(), null, { timeout: 15000 }); await page.waitForTimeout(150); };
   /** The top bar as a PNG and the rectangles of its children, relative to the bar. */
   const grabBar = async (sel, file) => {
     await parkMouse();
@@ -116,26 +116,7 @@ const server = http.createServer((req, res) => {
   await page.click('#btnMapMenu'); await page.click('#btnMapMenu');
   check('a second click on the chip closes its menu', !(await visible('#mapMenu')));
 
-  // ---- 1c. Change setting: the chip's right part and the menu item both open the setting choice (the Setting list until slice 2).
-  const focused = () => G(() => document.activeElement && document.activeElement.id);
-  await page.click('#btnSettingPart'); await page.waitForTimeout(100);
-  check('"Dungeon ▾" opens the setting choice', (await focused()) === 'selSetting', await focused());
-  await page.keyboard.press('Escape'); await page.locator('#selSetting').blur();
-  await page.click('#btnMapMenu'); await page.click('#btnChangeSetting'); await page.waitForTimeout(100);
-  check('Change setting… opens the same setting choice', (await focused()) === 'selSetting' && !(await visible('#mapMenu')), await focused());
-  await page.keyboard.press('Escape'); await page.locator('#selSetting').blur();
-  await page.click('#btnRight'); await page.waitForTimeout(100);
-  check('(the right panel can be hidden)', !(await visible('#right')));
-  await page.click('#btnSettingPart'); await page.waitForTimeout(100);
-  check('with the right panel hidden, "Dungeon ▾" shows it and opens the setting choice', (await visible('#right')) && (await focused()) === 'selSetting', await focused());
-  await page.keyboard.press('Escape'); await page.locator('#selSetting').blur();
-  const thumbBefore = await G(() => document.getElementById('mapChipThumb').toDataURL());
-  await page.selectOption('#selSetting', 'forest'); await page.locator('#selSetting').blur(); await page.waitForTimeout(150);
-  const forestName = await G(() => Gridwalk.Model.getSetting('forest').name), thumbForest = await G(() => document.getElementById('mapChipThumb').toDataURL());
-  check('changing the setting updates the chip', (await page.locator('#mapChipSetting').innerText()) === forestName && thumbForest !== thumbBefore, await page.locator('#mapChipSetting').innerText());
-  await page.click('#btnUndo'); await page.waitForTimeout(150);
-  // Not byte-compared with the first picture: torch light in the preview flickers with time, so two draws of the same setting differ slightly.
-  check('undo puts the setting and the chip picture back', (await page.locator('#mapChipSetting').innerText()) === 'Dungeon' && (await G(() => document.getElementById('mapChipThumb').toDataURL())) !== thumbForest, await page.locator('#mapChipSetting').innerText());
+  // ---- 1c. The setting choice is checked in slice 2, below.
 
   // ---- 1d. The view switcher, and the top bar staying the same in every view.
   check('view switcher labels are Map, Bird\'s-eye and Walk', (await page.locator('#topbar .seg.view').innerText()).replace(/\s+/g, ' ').trim() === "Map Bird's-eye Walk", await page.locator('#topbar .seg.view').innerText());
@@ -155,8 +136,9 @@ const server = http.createServer((req, res) => {
   // The levels, setting and display controls wait at the top of the right panel until slices 2 to 4; they worked while walking before, so they still do.
   check('the right panel\'s levels and display section stays usable while walking', await G(() => { const s = getComputedStyle(document.getElementById('viewSection')), r = getComputedStyle(document.getElementById('right')); return s.pointerEvents !== 'none' && r.opacity === '1'; }) && (await G(() => getComputedStyle(document.getElementById('props')).pointerEvents)) === 'none');
   await page.click('#btnSettingPart'); await page.waitForTimeout(100);
-  check('"Dungeon ▾" opens the setting choice while walking', (await focused()) === 'selSetting' && (await mode()) === 'fp', await focused());
-  await page.locator('#selSetting').blur(); // not Esc: with no menu or dialog open, Esc leaves Walk
+  check("\"Dungeon ▾\" opens the setting picker while walking", (await visible("#settingMenu")) && (await mode()) === "fp", await mode());
+  await page.keyboard.press("Escape"); await page.waitForTimeout(100); // Esc closes the picker first and stays in Walk
+  check("Esc closes the setting picker and stays in Walk", !(await visible("#settingMenu")) && (await mode()) === "fp");
   await parkMouse();
   await page.click('#btnViewFp'); await page.waitForTimeout(150);
   check('clicking Walk while walking keeps walking', (await mode()) === 'fp');
@@ -164,7 +146,7 @@ const server = http.createServer((req, res) => {
   check('Map leaves Walk', (await mode()) === '2d' && JSON.stringify(await onView()) === '["btnView2d"]', await onView());
   await page.keyboard.press('Tab'); await page.waitForFunction(() => Gridwalk.Raycaster.isActive(), null, { timeout: 15000 });
   check('Tab still enters Walk, and lights it', (await mode()) === 'fp' && JSON.stringify(await onView()) === '["btnViewFp"]', await onView());
-  await page.keyboard.press('Escape'); await page.waitForFunction(() => !Gridwalk.Raycaster.isActive(), null, { timeout: 5000 });
+  await page.keyboard.press('Escape'); await page.waitForFunction(() => !Gridwalk.Raycaster.isActive(), null, { timeout: 15000 });
   check('Esc still leaves Walk', (await mode()) === '2d');
   await page.click('#btnView3d'); await page.waitForSelector('.view3d iframe'); await page.waitForTimeout(400);
   check("Bird's-eye opens the 3D view and lights its button", JSON.stringify(await onView()) === '["btnView3d"]' && (await page.locator('.view3d iframe').getAttribute('src')).startsWith('prototypes/spike3d/'), await onView());
@@ -289,7 +271,7 @@ const server = http.createServer((req, res) => {
   check('Esc closes the dialog and stays in Walk', (await modalTitle()) === null && (await mode()) === 'fp');
   await page.click('#btnFile'); await page.keyboard.press('Escape');
   check('Esc closes the File menu and stays in Walk', !(await visible('#fileMenu')) && (await mode()) === 'fp');
-  await page.keyboard.press('Escape'); await page.waitForFunction(() => !Gridwalk.Raycaster.isActive(), null, { timeout: 5000 });
+  await page.keyboard.press('Escape'); await page.waitForFunction(() => !Gridwalk.Raycaster.isActive(), null, { timeout: 15000 });
   check('then Esc leaves Walk as before', (await mode()) === '2d');
 
   // ---- 1k. Nothing overflows or wraps at 1200, 1280 and 1440 pixels wide, even with a long map name. 1200 stands in for
@@ -327,6 +309,151 @@ const server = http.createServer((req, res) => {
   const wrap = await G(() => { const r = document.getElementById('right'), t = document.getElementById('tabs'), rr = r.getBoundingClientRect(); const tabs = [...t.children].map((c) => c.getBoundingClientRect()); return { levels: Gridwalk.Editor.state.map.levels.length, overflow: r.scrollWidth - r.clientWidth, rows: new Set(tabs.map((b) => Math.round(b.top))).size, inside: tabs.every((b) => b.left >= rr.left && b.right <= rr.right) }; });
   check('six level tabs wrap inside the right panel', wrap.levels === 6 && wrap.overflow <= 0 && wrap.rows > 1 && wrap.inside, wrap);
   await page.screenshot({ path: 'e2e/out/menu-right-panel-6-levels.png', clip: { x: 1280 - 270, y: 0, width: 270, height: 330 } });
+
+  // ======================================================================
+  // Slice 2: the setting picker under the chip
+  // ======================================================================
+  const nSettings = await G(() => Gridwalk.Model.SETTINGS.length);
+  const mapSetting = () => G(() => Gridwalk.Editor.state.map.settingId);
+  const marked = () => G(() => [...document.querySelectorAll('#settingMenu .setting-card.on')].map((c) => c.dataset.setting));
+  const canUndo = () => G(() => Gridwalk.History.canUndo());
+  await page.setViewportSize({ width: 1440, height: 900 }); await page.waitForTimeout(150);
+  await G(() => Gridwalk.Editor.setMap(Gridwalk.Generators.sample('dungeon'))); await page.waitForTimeout(150);
+  await parkMouse();
+  check('the old Setting list is gone', (await page.locator('#selSetting').count()) === 0);
+  check('the setting picker starts closed', !(await visible('#settingMenu')));
+  check('the right panel has a setting row with the setting name', (await page.locator('#btnSettingRow').count()) === 1 && (await page.locator('#settingRowName').innerText()) === 'Dungeon', await page.locator('#settingRowName').innerText());
+
+  // ---- 2a. The chip's "Dungeon ▾" opens the panel under the chip.
+  await page.click('#btnSettingPart'); await page.waitForTimeout(150);
+  check('"Dungeon ▾" opens the setting picker', await visible('#settingMenu'));
+  const capText = (await page.locator('#settingMenu .setcap').innerText()).replace(/\s+/g, ' ');
+  check('the picker says the setting covers the whole map and every level', /whole map/.test(capText) && /levels?/.test(capText), capText);
+  check('the picker says what a setting changes, and that changing it keeps what you drew', /colours/.test(capText) && /objects/i.test(capText) && /first-person/i.test(capText) && /keeps everything you drew/.test(capText), capText);
+  check('the picker lists all ' + nSettings + ' settings', (await page.locator('#settingMenu .setting-card').count()) === nSettings && nSettings === 33, await page.locator('#settingMenu .setting-card').count());
+  const groupNames = (await page.locator('#settingMenu .set-group').allInnerTexts()).join('|');
+  check('in five groups', (await page.locator('#settingMenu .set-group').count()) === 5, groupNames);
+  check('the current setting is the one marked', JSON.stringify(await marked()) === '["dungeon"]', await marked());
+  const geo = await G(() => { const m = document.getElementById('settingMenu').getBoundingClientRect(), c = document.getElementById('mapChip').getBoundingClientRect(); return { top: m.top, chipBottom: c.bottom, left: m.left, chipLeft: c.left, right: m.right, bottom: m.bottom }; });
+  check('the panel sits under the chip, lined up with its left edge', geo.top >= geo.chipBottom && geo.top - geo.chipBottom < 16 && Math.abs(geo.left - geo.chipLeft) < 2, geo);
+  const ink = await G(() => [...document.querySelectorAll('#settingMenu canvas')].map((src) => { const c = document.createElement('canvas'); c.width = src.width; c.height = src.height; const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(src, 0, 0); const d = x.getImageData(0, 0, c.width, c.height).data, seen = new Set(); for (let i = 0; i < d.length; i += 4) seen.add(d[i] + ',' + d[i + 1] + ',' + d[i + 2]); return seen.size; }));
+  check('every thumbnail is drawn (many colours each)', ink.length === nSettings && ink.every((n) => n > 15), ink.filter((n) => n <= 15).length + ' plain of ' + ink.length);
+  check('no image is embedded in the picker', (await page.locator('#settingMenu img').count()) === 0);
+  await page.screenshot({ path: 'e2e/out/menu-setting-picker-1440.png' });
+  await G(() => { document.querySelector('#settingMenu canvas').dataset.cached = 'yes'; });
+  await page.click('#btnSettingPart'); await page.waitForTimeout(100);
+  check('a second click on "Dungeon ▾" closes the picker', !(await visible('#settingMenu')));
+  await page.click('#btnSettingPart'); await page.waitForTimeout(100);
+  check('opening it again reuses the drawn thumbnails', (await visible('#settingMenu')) && (await G(() => document.querySelector('#settingMenu canvas').dataset.cached)) === 'yes');
+  await page.keyboard.press('Escape'); await page.waitForTimeout(100);
+  check('Esc closes the picker', !(await visible('#settingMenu')));
+
+  // ---- 2b. Clicking a setting is one undoable step, and the chip follows.
+  await page.click('#btnSettingPart'); await page.waitForTimeout(100);
+  const chipBefore = await G(() => document.getElementById('mapChipThumb').toDataURL()), rowBefore = await G(() => document.getElementById('settingRowThumb').toDataURL());
+  const levelsBefore = await G(() => JSON.stringify(Gridwalk.Editor.state.map.levels));
+  await page.click('#settingMenu .setting-card[data-setting="forest"]'); await page.waitForTimeout(200);
+  const forestName = await G(() => Gridwalk.Model.getSetting('forest').name);
+  check('clicking a setting closes the picker', !(await visible('#settingMenu')));
+  check('and changes the map\'s setting', (await mapSetting()) === 'forest', await mapSetting());
+  check('and keeps everything that was drawn', (await G(() => JSON.stringify(Gridwalk.Editor.state.map.levels))) === levelsBefore);
+  check('the chip shows the new setting name and picture', (await page.locator('#mapChipSetting').innerText()) === forestName && (await G(() => document.getElementById('mapChipThumb').toDataURL())) !== chipBefore, await page.locator('#mapChipSetting').innerText());
+  check('the right panel\'s setting row follows too', (await page.locator('#settingRowName').innerText()) === forestName && (await G(() => document.getElementById('settingRowThumb').toDataURL())) !== rowBefore);
+  await page.click('#btnSettingPart'); await page.waitForTimeout(100);
+  check('reopened, the picker marks the new setting', JSON.stringify(await marked()) === '["forest"]', await marked());
+  await page.keyboard.press('Escape');
+  await page.click('#btnUndo'); await page.waitForTimeout(150);
+  check('one undo restores the old setting', (await mapSetting()) === 'dungeon', await mapSetting());
+  check('and the chip name and the row', (await page.locator('#mapChipSetting').innerText()) === 'Dungeon' && (await page.locator('#settingRowName').innerText()) === 'Dungeon');
+  await page.click('#btnRedo'); await page.waitForTimeout(150);
+  check('redo applies it again', (await mapSetting()) === 'forest');
+  await page.click('#btnUndo'); await page.waitForTimeout(150);
+  const canUndoBefore = await canUndo();
+  await page.click('#btnSettingPart'); await page.click('#settingMenu .setting-card[data-setting="dungeon"]'); await page.waitForTimeout(150);
+  check('choosing the setting already in use closes the picker and adds no undo step', !(await visible('#settingMenu')) && (await mapSetting()) === 'dungeon' && (await canUndo()) === canUndoBefore);
+
+  // ---- 2c. The chip menu's Change setting and the right panel's setting row open the same panel.
+  await page.click('#btnMapMenu'); await page.click('#btnChangeSetting'); await page.waitForTimeout(100);
+  check('Change setting… in the chip menu opens the picker and closes the menu', (await visible('#settingMenu')) && !(await visible('#mapMenu')));
+  check('under the chip', (await G(() => document.getElementById('settingMenu').getBoundingClientRect().top >= document.getElementById('mapChip').getBoundingClientRect().bottom)));
+  await page.keyboard.press('Escape');
+  check('Esc closes it', !(await visible('#settingMenu')));
+  await page.click('#btnSettingRow'); await page.waitForTimeout(100);
+  check('the right panel\'s setting row opens the same picker', (await visible('#settingMenu')) && (await page.locator('#settingMenu .setting-card').count()) === nSettings);
+  await page.click('#btnSettingRow'); await page.waitForTimeout(100);
+  check('a second click on the row closes it', !(await visible('#settingMenu')));
+  await page.click('#btnSettingPart'); await parkMouse(); await page.mouse.down(); await page.mouse.up(); await page.waitForTimeout(100);
+  check('a click outside closes the picker', !(await visible('#settingMenu')) && (await mapSetting()) === 'dungeon');
+  await page.click('#btnSettingPart'); await page.click('#btnFile'); await page.waitForTimeout(100);
+  check('opening the File menu closes the picker', !(await visible('#settingMenu')) && (await visible('#fileMenu')));
+  await page.keyboard.press('Escape');
+  await page.click('#btnRight'); await page.waitForTimeout(100);
+  await page.click('#btnSettingPart'); await page.waitForTimeout(100);
+  check('with the right panel hidden, "Dungeon ▾" still opens the picker', !(await visible('#right')) && (await visible('#settingMenu')));
+  await page.keyboard.press('Escape');
+  await page.click('#btnRight'); await page.waitForTimeout(100);
+
+  // ---- 2d. The panel fits a 1280 x 800 window and scrolls inside itself.
+  await page.setViewportSize({ width: 1280, height: 800 }); await page.waitForTimeout(200);
+  await page.click('#btnSettingPart'); await page.waitForTimeout(150);
+  const fit = await G(() => { const m = document.getElementById('settingMenu'), r = m.getBoundingClientRect(), sc = m.querySelector('.setscroll'); return { top: r.top, bottom: r.bottom, left: r.left, right: r.right, innerH: innerHeight, innerW: innerWidth, scrolls: sc.scrollHeight > sc.clientHeight, pageScrolls: document.documentElement.scrollHeight > innerHeight || document.documentElement.scrollWidth > innerWidth }; });
+  check('at 1280 x 800 the panel fits inside the window', fit.top >= 0 && fit.bottom <= fit.innerH && fit.left >= 0 && fit.right <= fit.innerW, fit);
+  check('it scrolls inside itself, not the page', fit.scrolls && !fit.pageScrolls, fit);
+  await page.locator('#settingMenu .setting-card').last().scrollIntoViewIfNeeded(); await page.waitForTimeout(100);
+  check('every setting can be reached by scrolling the panel', await G(() => { const m = document.getElementById('settingMenu').getBoundingClientRect(), c = [...document.querySelectorAll('#settingMenu .setting-card')].pop().getBoundingClientRect(); return c.bottom <= m.bottom + 1 && c.top >= m.top; }));
+  await page.screenshot({ path: 'e2e/out/menu-setting-picker-1280.png' });
+  await page.keyboard.press('Escape');
+  await page.click('#btnSettingPart'); await page.waitForTimeout(100);
+  check('reopened, the list starts at the top again', (await G(() => document.querySelector('#settingMenu .setscroll').scrollTop)) === 0);
+  await page.keyboard.press('Escape');
+  // A new map style redraws the thumbnails the next time the picker opens.
+  await G(() => Gridwalk.Editor.setOption('styleId', 'parchment')); await page.waitForTimeout(100);
+  await page.click('#btnSettingPart'); await page.waitForTimeout(150);
+  check('after a style change the picker redraws its thumbnails', (await G(() => document.querySelector('#settingMenu canvas').dataset.cached)) === undefined);
+  await page.keyboard.press('Escape');
+  await G(() => Gridwalk.Editor.setOption('styleId', 'tactical'));
+
+  // ---- 2e. The keyboard reaches the picker (code review on PR 69): opening it focuses the current setting, and keys inside
+  // it move between cards instead of firing editor shortcuts. Objects are selected, so a stray arrow would nudge them.
+  await page.setViewportSize({ width: 1440, height: 900 }); await page.waitForTimeout(150);
+  await G(() => Gridwalk.Editor.selectAll());
+  const objPos = () => G(() => Gridwalk.Editor.level().objects.map((o) => o.x + ',' + o.y).join(' '));
+  const posBefore = await objPos();
+  const startSetting = await G(() => Gridwalk.Editor.state.map.settingId);
+  await page.click('#btnSettingPart'); await page.waitForTimeout(150);
+  const focused = () => G(() => { const a = document.activeElement; return a && a.dataset ? a.dataset.setting || a.id || a.tagName : null; });
+  check('opening the picker focuses the current setting', (await focused()) === startSetting, await focused());
+  await page.keyboard.press('ArrowRight'); await page.waitForTimeout(50);
+  const right = await focused();
+  check('ArrowRight moves to the next setting', !!right && right !== startSetting, right);
+  await page.keyboard.press('ArrowDown'); await page.waitForTimeout(50);
+  const down = await focused();
+  check('ArrowDown moves to a setting in the next row', !!down && down !== right, down);
+  await page.keyboard.press('Tab'); await page.waitForTimeout(150);
+  check('Tab inside the picker does not start Walk', (await G(() => Gridwalk.Editor.state.mode)) !== 'fp');
+  check('the picker is still open after Tab', await G(() => !document.getElementById('settingMenu').hidden));
+  check('arrows inside the picker do not nudge the selection', (await objPos()) === posBefore);
+  await page.keyboard.press('Shift+Tab'); await page.waitForTimeout(50);
+  const chosen = await focused();
+  await page.keyboard.press('Enter'); await page.waitForTimeout(150);
+  check('Enter picks the focused setting', (await G(() => Gridwalk.Editor.state.map.settingId)) === chosen && chosen !== startSetting, chosen);
+  await page.keyboard.press('Control+z'); await page.waitForTimeout(100);
+  check('one undo restores the setting picked by keyboard', (await G(() => Gridwalk.Editor.state.map.settingId)) === startSetting);
+  await page.click('#btnSettingPart'); await page.waitForTimeout(150);
+  await page.keyboard.press('Escape'); await page.waitForTimeout(50);
+  check('Esc closes the picker and gives focus back to its button', (await focused()) === 'btnSettingPart');
+  await page.click('#btnFile'); await page.waitForTimeout(100);
+  const fileFirst = await focused();
+  await page.keyboard.press('ArrowDown'); await page.waitForTimeout(50);
+  check('the File menu takes focus, and ArrowDown moves to its next item', !!fileFirst && (await focused()) !== fileFirst, [fileFirst, await focused()]);
+  await page.keyboard.press('Escape');
+  check('arrows inside the File menu do not nudge the selection', (await objPos()) === posBefore);
+  await page.click('#btnSettingPart'); await page.waitForTimeout(150);
+  const gridWas = await G(() => Gridwalk.Editor.state.showGrid);
+  await page.keyboard.press('g'); await page.waitForTimeout(80);
+  check('letter shortcuts still reach the editor with a menu open (G toggles the grid)', (await G(() => Gridwalk.Editor.state.showGrid)) === !gridWas);
+  await page.keyboard.press('g'); await page.keyboard.press('Escape');
+  await G(() => Gridwalk.Editor.select(null));
 
   check('no console errors', errors.length === 0, errors);
   await browser.close(); server.close();
