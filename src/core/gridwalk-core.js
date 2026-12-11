@@ -792,6 +792,36 @@ function clampObject(level, o) {
 /* ---- Distance (simple 5 ft per step, diagonals count as one step) ------ */
 const feetBetween = (map, ax, ay, bx, by) => Math.max(Math.abs(ax - bx), Math.abs(ay - by)) * (map.gridFeetPerCell || GRID_FEET);
 
+/* ---- Measure tool: distance in squares and feet --------------------------
+   One rule today: every square counts the same, diagonals included (the larger
+   of the two side lengths). The rule name is a parameter so that another rule
+   (alternating 5 and 10 feet, or straight-line distance) can be added here
+   later without touching the editor or the drawing code.                    */
+const MEASURE_RULES = {
+  everySquare: (dx, dy) => Math.max(dx, dy),
+};
+const DEFAULT_MEASURE_RULE = "everySquare";
+/** Squares between two cells (the number of steps from one to the other). */
+function measureSquares(x0, y0, x1, y1, rule) {
+  const f = MEASURE_RULES[rule] || MEASURE_RULES[DEFAULT_MEASURE_RULE];
+  return f(Math.abs(x1 - x0), Math.abs(y1 - y0));
+}
+/** Feet for a number of squares. Pass the map's gridFeetPerCell, or leave it out for 5. */
+function measureFeet(squares, feetPerCell) {
+  return squares * (Number.isFinite(+feetPerCell) && +feetPerCell > 0 ? +feetPerCell : GRID_FEET);
+}
+/** The cells within r squares of (cx, cy), under the same rule, kept inside a width x height map. Rows run top to bottom. */
+function radiusCells(cx, cy, r, width, height, rule) {
+  const out = [];
+  for (let y = cy - r; y <= cy + r; y++) {
+    for (let x = cx - r; x <= cx + r; x++) {
+      if (x < 0 || y < 0 || x >= width || y >= height) continue;
+      if (measureSquares(cx, cy, x, y, rule) <= r) out.push({ x, y });
+    }
+  }
+  return out;
+}
+
 /* ---- canonical(): one function defines the saved shape -----------------
    Used by serialize() (in-memory map to plain JSON) and by migrate() (after
    version upgrades). It fills defaults, drops invalid entries and fixes key
@@ -940,7 +970,7 @@ function roundTripOk(map) {
 const Model = {
   SCHEMA_VERSION, GRID_FEET, TERRAINS, TERRAIN_BY_ID, SETTINGS, SETTING_BY_ID, CATALOG, CATALOG_BY_ID, CATEGORIES,
   getSetting, catalogFor, makeCell, makeLevel, makeMap, makeObject, inBounds, getCell, getEdge, setEdge,
-  nearestEdge, edgeValid, effSize, objectAt, findObject, clampObject, feetBetween, canonical, serialize, migrate, roundTripOk,
+  nearestEdge, edgeValid, effSize, objectAt, findObject, clampObject, feetBetween, measureSquares, measureFeet, radiusCells, canonical, serialize, migrate, roundTripOk,
   edgeBlocksSight, edgeBlocksMove, castRay, flicker, levelBelow, locateObject, isConnector, COUNTERPART, playerView,
 };
 
@@ -2071,4 +2101,4 @@ const Generators = (() => {
   return { run, newMap, sample, SAMPLES, wallOffEmpty, levelChoices, defaultLevels, hashStr, GENERATOR_VERSION, linkProblem, encodeLink, decodeLink, mapFromLink, recoverLink, linkReproduces };
 })();
 
-export { SCHEMA_VERSION, GRID_FEET, DEFAULT_SIZE, MAX_SIZE, TERRAINS, TERRAIN_BY_ID, SETTINGS, SETTING_BY_ID, SETTING_GROUPS, Library, CATALOG, CATALOG_BY_ID, CATEGORIES, COUNTERPART, getSetting, catalogFor, makeCell, makeLevel, makeMap, makeObject, makeEdge, inBounds, getCell, getEdge, setEdge, edgeValid, edgeKey, nearestEdge, effSize, objectAt, objectLayer, findObject, clampObject, feetBetween, canonical, serialize, migrate, roundTripOk, edgeBlocksSight, edgeBlocksMove, castRay, flicker, levelBelow, locateObject, isConnector, clamp, clone, uid, createHistory, Generators, playerView };
+export { SCHEMA_VERSION, GRID_FEET, DEFAULT_SIZE, MAX_SIZE, TERRAINS, TERRAIN_BY_ID, SETTINGS, SETTING_BY_ID, SETTING_GROUPS, Library, CATALOG, CATALOG_BY_ID, CATEGORIES, COUNTERPART, getSetting, catalogFor, makeCell, makeLevel, makeMap, makeObject, makeEdge, inBounds, getCell, getEdge, setEdge, edgeValid, edgeKey, nearestEdge, effSize, objectAt, objectLayer, findObject, clampObject, feetBetween, measureSquares, measureFeet, radiusCells, canonical, serialize, migrate, roundTripOk, edgeBlocksSight, edgeBlocksMove, castRay, flicker, levelBelow, locateObject, isConnector, clamp, clone, uid, createHistory, Generators, playerView };

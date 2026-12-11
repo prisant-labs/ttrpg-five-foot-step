@@ -67,6 +67,12 @@ export declare function objectLayer(o: MapObject): 0 | 1 | 2;
 export declare function findObject(level: Level, id: string): MapObject | null;
 export declare function clampObject(level: Level, o: MapObject): MapObject;
 export declare function feetBetween(map: GridMap, ax: number, ay: number, bx: number, by: number): number;
+/** Squares between two cells. Every square counts the same, diagonals included. `rule` names the counting rule; leave it out for the default. */
+export declare function measureSquares(x0: number, y0: number, x1: number, y1: number, rule?: string): number;
+/** Feet for a number of squares; `feetPerCell` is the map's gridFeetPerCell (5 when left out). */
+export declare function measureFeet(squares: number, feetPerCell?: number): number;
+/** The cells within `r` squares of (cx, cy), kept inside a width x height map. */
+export declare function radiusCells(cx: number, cy: number, r: number, width: number, height: number, rule?: string): { x: number; y: number }[];
 export declare function canonical(m: unknown, warnings?: string[]): GridMap;
 export declare function serialize(map: GridMap): GridMap;
 export declare function migrate(raw: unknown, warnings?: string[]): GridMap;
