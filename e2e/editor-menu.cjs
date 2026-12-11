@@ -1051,6 +1051,14 @@ const server = http.createServer((req, res) => {
   check('clicking the current tool in Walk also goes back to Map', (await mode()) === '2d' && (await toolNow()) === 'prefab');
   await page.keyboard.press('b');
   }
+  // ---- 5z. Opening another map keeps the chosen object (owner, 2026-12-11), as a setting change already did.
+  await G(() => Gridwalk.Editor.setTool('object')); await page.waitForTimeout(80);
+  // an object the village's setting does not offer, so the old code would have switched it
+  await G(() => { const v = Gridwalk.Generators.sample('village').settingId, offered = new Set(Gridwalk.Model.catalogFor(v).map((e) => e.typeId)); Gridwalk.Editor.pickCatalog(Gridwalk.Model.CATALOG.find((c) => c.placement !== 'edge' && !offered.has(c.typeId)).typeId); });
+  const picked = await G(() => Gridwalk.Editor.state.objectTypeId);
+  await G(() => Gridwalk.Editor.setMap(Gridwalk.Generators.sample('village'))); await page.waitForTimeout(250);
+  check('opening another map keeps the chosen object', (await G(() => Gridwalk.Editor.state.objectTypeId)) === picked, [picked, await G(() => Gridwalk.Editor.state.objectTypeId)]);
+
   check('no console errors', errors.length === 0, errors);
   await browser.close(); server.close();
   console.log(failed ? failed + ' check(s) FAILED' : 'all menu checks passed');

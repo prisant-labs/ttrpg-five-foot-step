@@ -204,14 +204,14 @@ const Editor = (() => {
     if (state.mode === "fp") Raycaster.exit();
     state.map = map; state.levelIndex = Math.max(0, map.levels.findIndex((l) => l.objects.some((o) => o.typeId === "player_start"))); state.levelId = map.levels[state.levelIndex].id; state.selection = null; state.drag = null; state.anchor = null; state.hover = null; state.hoverTarget = null; state.measure = null;
     History.clear(); dirtyAll();
-    syncPaletteToSetting();
+    syncPaletteToSetting(true); // the chosen object stays, as on a setting change (owner, 2026-12-11)
     needsFit = true;
     Bus.emit("map");
     fitView();
     invalidate();
   }
-  /** The floor goes to the setting's own. A new map also starts on an object its setting offers; a setting change keeps the chosen
-      object, because the library lists every object in every setting (only an unknown id falls back). */
+  /** The floor goes to the setting's own. The chosen object stays, on a setting change and when a map opens, because the library
+      lists every object in every setting; only an unknown id, or a door id, falls back to one the setting offers. */
   function syncPaletteToSetting(keepObject) {
     const s = getSetting(state.map.settingId);
     state.terrainId = s.defaultTerrain;
