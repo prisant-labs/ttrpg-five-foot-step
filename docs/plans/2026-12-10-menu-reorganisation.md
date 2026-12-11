@@ -89,7 +89,7 @@ Each slice is its own pull request, merged through the solo-repo merge check bef
   - The Show thumbnails are drawn in the style in use, so they look like the map.
 
   Notes for the later slices:
-  - **The bar is click-through** (`pointer-events: none`, buttons `auto`), and `Editor.setInsetTop()` tells the editor its height. `fitView` starts the map below the bar, and the Measure label drops below it. Slice 4's levels list sits under the bar on the map's left; give it the same treatment, or raise the inset, so a fitted map does not start under it.
+  - **The bar is click-through** (`pointer-events: none`), except its buttons and its two ends (`#mbTool`, `#mbChoice`), whose tooltips name what a narrow window hides. `Editor.setInsetTop()` tells the editor its height. `fitView` starts the map below the bar, with room for a top-row object's rotate handle, and the Measure label drops below it. Slice 4's levels list sits under the bar on the map's left; give it the same treatment, or raise the inset, so a fitted map does not start under it.
   - **The Walk and Bird's-eye bars (slices 6 and 7) go in the same `#mapBar`.** `renderMapBar()` hides it outside Map view today; change that test and fill `#mbTool`, `#mbKeys` and `#mbChoice` per view. `keyChip()` draws a `[keys, what]` pair. While walking, keys reach the raycaster first, so the Walk bar must not take focus.
   - **Display is not reachable while walking.** The old Grid, Light and Below buttons in the right panel were. They only change the 2D map, so nothing is lost, but slice 6 may want them in the Walk bar if the owner asks.
   - **The reference screenshots** in `e2e/reference/` show the old right panel and no bar, so they need the usual refresh from a Linux CI run.

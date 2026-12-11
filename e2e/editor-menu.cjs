@@ -629,6 +629,24 @@ const server = http.createServer((req, res) => {
   check('Measure works on the top row, right under the bar', (await G(() => !!Gridwalk.Editor.state.measure)));
   await page.screenshot({ path: 'e2e/out/menu-bar-measure-top.png', clip: { x: cvBox.x, y: cvBox.y, width: Math.min(700, cvBox.width), height: 160 } });
   await page.keyboard.press('Escape');
+  // An object on the top row, after a fit (0): its rotate handle, 24 px above it, stays clear of the bar and can be grabbed.
+  await G(() => { Gridwalk.Editor.addObject(Gridwalk.Model.makeObject('chest', 5, 0, 0)); Gridwalk.Editor.changed(); });
+  await page.keyboard.press('0'); await page.waitForTimeout(200);
+  await page.keyboard.press('v'); const chestAt = await cellAt(5.5, 0.5); await page.mouse.click(chestAt.x, chestAt.y); await page.waitForTimeout(100);
+  check('a click selects the chest on the top row', (await G(() => { const s = Gridwalk.Editor.state.selection, L = Gridwalk.Editor.level(); return !!s && s.kind === 'object' && L.objects.find((o) => o.id === s.ids[0]).typeId; })) === 'chest');
+  const handleY = await G(() => { const v = Gridwalk.Editor.state.view; return v.oy - 24; }); // handles(): the rotate handle sits 24 px above the object's top edge
+  check('after a fit, the rotate handle of a top-row object clears the bar, with room to click it', handleY - 9 >= barBottom, { handleY, barBottom });
+  const rot = { x: chestAt.x, y: cvBox.y + handleY };
+  check('the pointer over that handle reaches the map, not the bar', await G((q) => document.elementFromPoint(q.x, q.y).id === 'cv', rot));
+  await page.mouse.move(chestAt.x, chestAt.y); await page.waitForTimeout(80);
+  await page.screenshot({ path: 'e2e/out/menu-bar-handles-top.png', clip: { x: cvBox.x, y: cvBox.y, width: Math.min(700, cvBox.width), height: 160 } });
+  // An Erase drag that starts on the top row: its red preview shows below the bar.
+  await page.keyboard.press('Escape'); await page.keyboard.press('x');
+  const e0 = await cellAt(2.5, 0.5), e1 = await cellAt(7.5, 3.5);
+  await page.mouse.move(e0.x, e0.y); await page.mouse.down(); await page.mouse.move(e1.x, e1.y, { steps: 5 }); await page.waitForTimeout(100);
+  await page.screenshot({ path: 'e2e/out/menu-bar-erase-top.png', clip: { x: cvBox.x, y: cvBox.y, width: Math.min(700, cvBox.width), height: 200 } });
+  await page.keyboard.press('Escape'); await page.mouse.up(); await page.waitForTimeout(80);
+  await G(() => Gridwalk.Editor.setMap(Gridwalk.Generators.sample('dungeon'))); await page.waitForTimeout(100);
 
   // ---- 3h. The bar fits on one row at 1200, 1280 and 1440 px, for every tool, with the longest names it can show.
   // slack: the width of the bar's spacer. 40 px spare at each width, because Linux fonts run wider than Windows fonts.
@@ -645,6 +663,9 @@ const server = http.createServer((req, res) => {
     }
     check(w + ' px: the bar fits every tool on one row with 40 px to spare', worst.slack >= 40 && worst.height === 36, worst);
     await G(() => Gridwalk.Editor.setTool('brush')); await page.waitForTimeout(60);
+    // The tool's and the choice's names can hide on a narrow window; the two ends of the bar take the pointer, so their tooltips show.
+    const ends = await G(() => ['mbTool', 'mbChoice'].map((id) => { const el = document.getElementById(id), r = el.getBoundingClientRect(); return el.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)) && !!el.title; }));
+    check(w + ' px: the tool and its choice take the pointer and carry a tooltip', ends.every(Boolean), ends);
     await parkMouse();
     await page.screenshot({ path: 'e2e/out/menu-bar-brush-' + w + '.png', clip: { x: 0, y: 0, width: w, height: 160 } });
     await G(() => Gridwalk.Editor.setTool('erase')); await page.waitForTimeout(60);

@@ -191,7 +191,8 @@ kbd { font: 10px/1 var(--font-mono); color: var(--muted); }
 .mapbar[hidden] { display: none; }
 .mb-row { height: 100%; display: flex; align-items: center; gap: 8px; padding: 0 5px 0 10px; background: rgba(24,32,36,.93); border: 1px solid var(--line); border-radius: 8px;
   box-shadow: 0 4px 14px rgba(0,0,0,.35); white-space: nowrap; overflow: hidden; }
-.mapbar button { pointer-events: auto; }
+/* The ends take the pointer, so their tooltips show (the names hide on a narrow window); the keys and the spacer stay click-through. */
+.mapbar button, .mb-tool, .mb-choice { pointer-events: auto; }
 .mb-tool { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; padding-right: 10px; border-right: 1px solid var(--line); flex: none; }
 .mb-keys { display: inline-flex; gap: 10px; align-items: center; color: var(--muted); font-size: 12px; min-width: 0; overflow: hidden; }
 .mb-keys > span { display: inline-flex; gap: 4px; align-items: center; flex: none; }

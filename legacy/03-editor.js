@@ -155,8 +155,9 @@ const Editor = (() => {
   function fitView() {
     if (!state.map || cssW < 50 || cssH < 50) { needsFit = true; return; }
     needsFit = false; zoomAnim = null;
-    // top: room for the bar on the map (setInsetTop), so a fitted map starts below it. With no inset this is the old centring.
-    const L = level(), pad = 28, top = Math.max(pad, insetTop + 10);
+    // top: room for the bar on the map (setInsetTop), so a fitted map starts below it, with room above the top row for an
+    // object's rotate handle (24 px up, 9 px to click). With no inset this is the old centring.
+    const L = level(), pad = 28, top = insetTop ? Math.max(pad, insetTop + 34) : pad;
     const z = clamp(Math.min((cssW - pad * 2) / L.width, (cssH - top - pad) / L.height), ZOOM_MIN, ZOOM_MAX);
     state.view.zoom = z;
     state.view.ox = Math.round((cssW - L.width * z) / 2);
