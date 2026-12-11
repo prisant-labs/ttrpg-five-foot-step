@@ -4,6 +4,21 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-11
+
+This release reorganises the editor around the map and adds two tools. The top bar now holds only what belongs to the whole map, and a bar along the top of the map holds the options of the view you are in. The new Measure tool reads distances in feet, and the new Erase tool removes anything. Saved maps and share links are unaffected: the save format is the same, and every seed gives the same map as in 0.2.0.
+
+**Highlights**
+
+- **Measure tool** (key **T**): drag to read a distance in feet and squares, or Shift+drag for a radius.
+- **Erase tool** (key **X**): a click removes the top thing under the pointer, and a drag clears an area of everything, floor only, walls and doors, or objects only.
+- **A bar along the top of the map** shows the current tool's keys and choices, and Display, the new home of the map style and of Grid, Light and Below. In Walk it shows Walk's keys and the mouse mode; in Bird's-eye it shows the 3D view's keys, Levels, Refresh and New tab.
+- **A simpler top bar** that looks the same in every view, with the map's name and setting, the Map, Bird's-eye and Walk views, File, Save, Undo, Redo and Share. First-person detail and the other browser preferences moved to a new Preferences button.
+- **The levels are a list on the map.** Click a level to edit it, or to walk it while you walk; right-click to rename, move, duplicate or delete it.
+- **Nine tools in a 3 x 3 grid**, with a library under them that follows the tool: objects for the Object tool, prebuilts for the Prebuilt tool.
+- **Look around in Walk by holding the mouse button and dragging.** This is the new default; Mouse lock is one click away in the bar.
+- **A clearer setting picker**, with bigger previews, categories you can jump to, and a Map style switch.
+
 ### Added
 
 - **Measure tool** (key **T**). Drag across the map to read a distance in feet and squares, such as "35 ft · 7 squares". The line runs from the centre of the first square to the centre of the square under the pointer. Hold **Shift** while dragging to measure a radius instead: the squares it covers are outlined, as for a spell's area. The line stays on screen after you let go, so you can turn the screen to the table. **Esc**, a click, the next drag, or changing tool or level clears it. A measurement is never saved, never part of undo, and never in an exported image or the player copy. Diagonals count the same as straight steps: every square is 5 feet.
@@ -25,7 +40,7 @@ All notable changes to this project are recorded here. The format follows [Keep 
   - **On the right, what the tool will put down**: the floor with its colour, the wall type, the door or object with its picture, or the prebuilt. For the Erase tool, the bar holds its four choices (Everything, Floor, Walls and doors, Objects), so you can switch between them without looking away from the map. The left panel still has them, now two by two so no label wraps.
   - **Display**, at the right end of the bar, is the new home of the **map style** and of **Grid, Light and Below**. It opens a small panel with a picture for each. Click Grid, Light or Below to show or hide it; a tick marks the ones that are on, and the panel stays open while you try them. Click Tactical, Parchment or Painted to change the style. The style still belongs to this browser, not to the map, so Undo does not change it back. Below is greyed out on the lowest level, because there is nothing under it to show. Esc or a click elsewhere closes the panel. **G, L and H** still toggle grid, light and the level below.
   - The Style list and the Grid, Light and Below buttons are gone from the right panel.
-  - The bar shows only in the Map view for now; later steps give it the Walk and Bird's-eye controls. It never covers the map when you open it or press 0 to fit: the map starts just below the bar. A distance label from the Measure tool also moves below the bar when there is no room above it. Clicks on the bar's empty middle still reach the map.
+  - In Walk and Bird's-eye the bar shows those views' controls (below). It never covers the map when you open it or press 0 to fit: the map starts just below the bar. A distance label from the Measure tool also moves below the bar when there is no room above it. Clicks on the bar's empty middle still reach the map.
   - On a small window with both side panels open, the bar drops its extras first: the small pictures on Display, then, at 1200 pixels wide, the tool's name and the choice's name where a colour or picture stands for it. Point at the bar to read them.
 - **A levels list on the map** (step 4 of the menu reorganisation). The level tabs and the four level buttons in the right panel are gone. In their place, the top-left corner of the map, under the bar, holds a list with one line per level: its name on the left, its height in feet on the right, and a mark beside the level you are on.
   - **Click a line** to go to that level. The list shows in the Map view, in Bird's-eye and while you walk, where a click works as the tabs did.
@@ -181,6 +196,7 @@ The first numbered release of Five Foot Step. It covers everything built so far:
 - The CI job is named `build-and-test`.
 - [docs/RELEASING.md](docs/RELEASING.md): how versions are numbered, how this changelog is written, and how a release is cut and published.
 
-[Unreleased]: https://github.com/prisant-labs/ttrpg-five-foot-step/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/prisant-labs/ttrpg-five-foot-step/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/prisant-labs/ttrpg-five-foot-step/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/prisant-labs/ttrpg-five-foot-step/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/prisant-labs/ttrpg-five-foot-step/releases/tag/v0.1.0
