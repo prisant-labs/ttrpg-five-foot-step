@@ -57,7 +57,7 @@ const UI = (() => {
   let chipThumbKey = "";
   function renderTopbar() {
     const st = S();
-    $("selSetting").value = st.map.settingId; $("selStyle").value = st.styleId;
+    $("selStyle").value = st.styleId;
     $("btnUndo").disabled = !History.canUndo(); $("btnRedo").disabled = !History.canRedo();
     if (view3d && view3d.map !== st.map) { view3d.box.remove(); view3d = null; }
     for (const [id, on] of [["btnView2d", st.mode === "2d" && !view3d], ["btnView3d", !!view3d], ["btnViewFp", st.mode === "fp"]]) { $(id).classList.toggle("on", on); $(id).setAttribute("aria-pressed", on ? "true" : "false"); }
@@ -73,18 +73,41 @@ const UI = (() => {
     if (key === chipThumbKey) return;
     chipThumbKey = key;
     settingPreview($("mapChipThumb"), setting, st.styleId);
+    settingPreview($("settingRowThumb"), setting, st.styleId);
+    $("settingRowName").textContent = setting.name;
     $("mapChipSetting").textContent = setting.name;
     $("btnSettingPart").title = "Setting: " + setting.name + ". One setting covers the whole map and every level. Click to change it; nothing you drew is lost.";
   }
-  /** Opens the way to change the whole map's setting. Both the map chip's right part and its menu's Change setting call this.
-      For now it opens the Setting list at the top of the right panel, showing the panel first if it is hidden.
-      Slice 2 of the menu plan replaces this one function with the setting picker under the chip. */
+  /** The setting picker under the map chip. The map chip's right part, its menu's Change setting and the right panel's setting row
+      all call this. It is one of the drop-down menus (toggleMenu, closeMenu), so a click outside or Esc closes it. */
+  let settingPanelStyle = null;
   function openSettingPicker() {
+    // toggleMenu closes the panel when it is already open, so the right panel's row works as a toggle too.
+    toggleMenu($("settingMenu"), $("mapChip"), fillSettingPicker);
+    if (menuEl === $("settingMenu")) $("settingMenu").querySelector(".setscroll").scrollTop = 0;
+  }
+  /** Fills the panel. The 33 previews are drawn once per map style and kept in the panel, so opening it again draws nothing;
+      only the current setting's mark and the heading line change each time. */
+  function fillSettingPicker() {
+    const st = S(), menu = $("settingMenu"), cur = getSetting(st.map.settingId), n = st.map.levels.length;
+    if (settingPanelStyle !== st.styleId) {
+      settingPanelStyle = st.styleId;
+      const cards = SETTING_GROUPS.map((g) => h("div", {}, h("div", { class: "set-group", text: g }),
+        h("div", { class: "settings" }, SETTINGS.filter((s) => s.group === g).map((s) => settingCard(s, st.styleId, { compact: true, w: 252, h: 126, title: s.name + ": " + s.blurb, onclick: () => pickSetting(s.settingId) })))));
+      menu.replaceChildren(
+        h("div", { class: "setcap" }, h("div", { id: "setcapLine" }),
+          h("ul", {}, ["Floors and walls: the colours and textures", "The objects the library offers first", "The first-person look: light, fog and sky"].map((t) => h("li", { text: t })), h("li", { class: "keep", text: "Changing it keeps everything you drew, and every object stays in the library." }))),
+        h("div", { class: "setscroll" }, cards));
+    }
+    $("setcapLine").replaceChildren(h("b", { text: cur.name }), " is the setting for the whole map, " + (n === 1 ? "its one level" : "all " + n + " levels") + ". It changes:");
+    menu.querySelectorAll(".setting-card").forEach((c) => { const on = c.dataset.setting === cur.settingId; c.classList.toggle("on", on); c.setAttribute("aria-pressed", on ? "true" : "false"); });
+    // scrollTop is reset by openSettingPicker once the panel is shown; a hidden panel ignores it
+  }
+  function pickSetting(settingId) {
     closeMenu();
-    if ($("app").classList.contains("hide-right")) { $("app").classList.remove("hide-right"); Editor.resize(); }
-    const sel = $("selSetting");
-    sel.focus();
-    try { if (typeof sel.showPicker === "function") sel.showPicker(); } catch (e) { /* the list still has focus: a click or Alt+Down opens it */ }
+    if (settingId === S().map.settingId) return;
+    Editor.setSetting(settingId);
+    toast("The whole map now uses " + getSetting(settingId).name + ". Everything you drew stays. Ctrl+Z undoes it.");
   }
 
   /* Drop-down menus under top bar buttons. One is open at a time; a click outside, Esc, a resize or any dialog closes it. */
@@ -447,6 +470,12 @@ const UI = (() => {
     const z = canvas.width / 7;
     Render2D.draw(canvas.getContext("2d"), canvas.width, canvas.height, { map, level: L, pxPerCell: z, originX: -0.5 * z, originY: -0.75 * z, dpr: 2, styleId: styleId || "tactical", showGrid: true, overlay: {} });
   }
+  /** One setting card: its preview, name and (unless compact) blurb. New map and the setting picker under the chip both build their cards here. */
+  function settingCard(s, styleId, o) {
+    const cv = h("canvas", { width: o.w, height: o.h });
+    settingPreview(cv, s, styleId);
+    return h("button", { type: "button", class: "setting-card" + (o.compact ? " compact" : ""), "data-setting": s.settingId, title: o.title, onclick: o.onclick }, cv, h("strong", { text: s.name }), o.compact ? null : h("small", { text: s.blurb }));
+  }
   /* Picker category colours come from the art (stone, timber, plaster, grass, sea), so brass
      keeps meaning "selected". A group missing here falls back to the muted text colour. */
   const GROUP_COLOURS = { "Underground": "#9a8fb0", "Buildings": "#c48a52", "Settlements": "#c9b27c", "Wilderness": "#74b35c", "Sea and shore": "#4fa3d1" };
@@ -520,9 +549,8 @@ const UI = (() => {
     } }));
     const styleSwitch = h("div", { class: "picker-styles" }, h("span", { class: "set-group", text: "Map style" }), h("div", { class: "seg", role: "group", "aria-label": "Map style for the previews" }, styleButtons));
     const cards = SETTINGS.map((s) => {
-      const cv = h("canvas", { width: 560, height: 280 });
-      settingPreview(cv, s, previewStyle);
-      const b = h("button", { type: "button", class: "setting-card" + (s.settingId === chosen ? " on" : ""), title: "Double-click to create", onclick: () => { chosen = s.settingId; cards.forEach((c) => c.classList.toggle("on", c === b)); syncSide(); } }, cv, h("strong", { text: s.name }), h("small", { text: s.blurb }));
+      const b = settingCard(s, previewStyle, { w: 560, h: 280, title: "Double-click to create", onclick: () => { chosen = s.settingId; cards.forEach((c) => c.classList.toggle("on", c === b)); syncSide(); } });
+      b.classList.toggle("on", s.settingId === chosen);
       b.ondblclick = () => { chosen = s.settingId; create(); };
       return b;
     });
@@ -836,8 +864,6 @@ const UI = (() => {
     Raycaster.setReduceMotion(reduceMotionOn());
     Raycaster.setDetail(fpDetailPref()); Raycaster.setSmooth(store.get("fpSmooth") === "on");
     try { const mq = window.matchMedia("(prefers-reduced-motion: reduce)"); mq.addEventListener("change", () => { if (!ownReduceMotion()) Raycaster.setReduceMotion(systemReducesMotion()); }); } catch (e) { /* older browsers: the value read at start-up stands */ }
-    $("selSetting").append(...SETTING_GROUPS.map((gname) => h("optgroup", { label: gname }, SETTINGS.filter((s) => s.group === gname).map((s) => h("option", { value: s.settingId, text: s.name })))));
-    $("selSetting").addEventListener("change", (ev) => Editor.setSetting(ev.target.value));
     $("selStyle").append(...Object.entries(Render2D.STYLES).map(([id, s]) => h("option", { value: id, text: s.name })));
     $("selStyle").addEventListener("change", (ev) => { Editor.setOption("styleId", ev.target.value); store.set("style", ev.target.value); });
     const savedStyle = store.get("style"); if (savedStyle && Render2D.STYLES[savedStyle]) S().styleId = savedStyle;
@@ -846,13 +872,14 @@ const UI = (() => {
     $("btnHelp").onclick = openHelp; $("btnPrefs").onclick = openPrefs;
     // The map chip: the left part opens its menu, the right part changes the setting.
     $("btnMapMenu").onclick = () => toggleMenu($("mapMenu"), $("btnMapMenu"), fillMapMenu);
-    $("btnSettingPart").onclick = openSettingPicker;
+    $("btnSettingPart").onclick = openSettingPicker; $("btnSettingRow").onclick = openSettingPicker;
     $("btnFile").onclick = () => toggleMenu($("fileMenu"), $("btnFile"));
     const menuItem = (id, fn) => { $(id).onclick = () => { closeMenu(); fn(); }; };
     menuItem("btnRename", openRename); menuItem("btnChangeSetting", openSettingPicker);
     menuItem("btnNew", () => openNewMap(false)); menuItem("btnLoad", () => IO.pickFile());
     menuItem("btnExport", () => openExport(false)); menuItem("btnExportPlayer", () => openExport(true));
-    document.addEventListener("pointerdown", (ev) => { if (menuEl && !menuEl.contains(ev.target) && !menuAnchor.contains(ev.target)) closeMenu(); }, true);
+    // The setting row in the right panel opens and closes the setting picker, so a press on it must not close the picker first.
+    document.addEventListener("pointerdown", (ev) => { if (menuEl && !menuEl.contains(ev.target) && !menuAnchor.contains(ev.target) && !(menuEl === $("settingMenu") && $("btnSettingRow").contains(ev.target))) closeMenu(); }, true);
     window.addEventListener("resize", () => closeMenu());
     // The view switcher. Clicking the view you are in does nothing, except Bird's-eye, where it refreshes the 3D view.
     $("btnView2d").onclick = () => { close3d(); if (S().mode === "fp") Raycaster.exit(); };

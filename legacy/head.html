@@ -215,6 +215,23 @@ kbd { font: 10px/1 var(--font-mono); color: var(--muted); }
 .setting-card small { color: var(--muted); padding: 0 9px; line-height: 1.25; text-wrap: pretty; }
 .setting-card:hover { border-color: var(--muted); }
 .setting-card.on { border-color: var(--brass); box-shadow: 0 0 0 1px var(--brass); }
+/* The setting picker under the map chip: the same cards as New map, drawn small. It scrolls inside itself, so it fits a 1280 x 800 window. */
+.menu.setmenu { width: 580px; max-width: calc(100vw - 16px); max-height: calc(100vh - 62px); display: flex; flex-direction: column; padding: 8px; }
+.setmenu .setcap { color: var(--muted); font-size: 12px; line-height: 1.4; padding: 2px 4px 6px; }
+.setmenu .setcap b { color: var(--text); }
+.setmenu .setcap ul { margin: 4px 0 0; padding-left: 18px; }
+.setmenu .setcap li.keep { list-style: none; margin: 4px 0 0 -18px; }
+.setmenu .setscroll { overflow-y: auto; overscroll-behavior: contain; min-height: 0; padding-right: 4px; scrollbar-width: thin; }
+.setmenu .set-group { font-size: 10px; margin: 8px 4px 4px; }
+.setmenu .settings { grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.setting-card.compact { padding: 3px; gap: 2px; border-radius: 5px; }
+.setting-card.compact canvas { border: 0; border-radius: 3px; }
+.setting-card.compact strong { font: 500 11.5px/1.25 var(--font-body); padding: 0 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.setrow { display: grid; grid-template-columns: 74px 1fr; gap: 8px; align-items: center; background: var(--raised); border: 1px solid var(--line); border-radius: 6px; padding: 4px; margin-bottom: 8px; text-align: left; width: 100%; }
+.setrow:hover { border-color: var(--muted); }
+.setrow canvas { width: 74px; height: 37px; border-radius: 4px; display: block; }
+.setrow b { font: 600 14px/1.1 var(--font-display); display: block; }
+.setrow small { color: var(--muted); font-size: 11.5px; }
 /* setting picker: landscape on desktop, settings scroll on the left, options stay in view on the right */
 .modal.picker { width: min(1480px, 100%); height: min(1120px, 100%); display: grid; grid-template-rows: auto minmax(0, 1fr); overflow: hidden; padding-bottom: 16px; }
 .picker-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 20px; }
@@ -352,7 +369,7 @@ kbd { font: 10px/1 var(--font-mono); color: var(--muted); }
     <section id="viewSection" aria-label="Levels and display">
       <h2>Levels</h2>
       <nav id="tabs" aria-label="Levels"></nav>
-      <div class="field"><label for="selSetting">Setting</label><select id="selSetting"></select></div>
+      <button id="btnSettingRow" class="setrow" type="button" aria-haspopup="dialog" title="Setting for the whole map, every level. Click to change it; nothing you drew is lost."><canvas id="settingRowThumb" width="140" height="70" aria-hidden="true"></canvas><span><b id="settingRowName"></b><small>Setting for all levels, change...</small></span></button>
       <div class="field"><label for="selStyle">Style</label><select id="selStyle"></select></div>
       <div class="field"><span class="flabel">Show</span><div class="seg" role="group" aria-label="Show">
         <button id="tgGrid" type="button" title="Show the grid (G)">Grid</button>
@@ -378,6 +395,7 @@ kbd { font: 10px/1 var(--font-mono); color: var(--muted); }
   <hr>
   <button id="btnChangeSetting" class="mi" type="button" role="menuitem">Change setting…<small id="mapMenuSetting"></small></button>
 </div>
+<div id="settingMenu" class="menu setmenu" role="dialog" aria-label="Setting for the whole map" hidden></div>
 <div id="fileMenu" class="menu" role="menu" aria-label="File" hidden>
   <button id="btnNew" class="mi" type="button" role="menuitem" title="Start a new map. It replaces the map you have open.">New map…</button>
   <button id="btnLoad" class="mi" type="button" role="menuitem" title="Open a saved .battlemap.json file">Open…<small>Ctrl+O</small></button>
