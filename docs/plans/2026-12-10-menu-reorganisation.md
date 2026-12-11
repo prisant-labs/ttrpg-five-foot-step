@@ -82,6 +82,13 @@ Each slice is its own pull request, merged through the solo-repo merge check bef
 
 ### Progress
 
+- **Slice 4 (the levels list) is built.** `#levels` sits in `#stage` at left 8 px, top 52 px (under the bar), z-index 5 so it also shows over Walk and Bird's-eye. It is 168 px wide and its lines scroll after 150 px. The right-click menu is `#levelMenu`, opened by `openLevelMenu()` through `menuEl` and `menuAnchor`; it makes the clicked level current first, as the prototype does, so Rename, Move up, Move down, Duplicate and Delete act on the current level. The list order is the order of `map.levels`: Move up is the old Move left. A level's elevation does not follow its order.
+  Notes for the later slices:
+  - **`#viewSection` is not empty.** It still holds the setting row (`#btnSettingRow`) under a "Setting" heading, so slice 4 did not delete it. The slice that moves the setting row out deletes the section and its CSS.
+  - **`Editor.setInsetLeft()`** tells `fitView` how much room the list needs at the left (list right edge plus 12 px). A map that starts under a taller list needs a new value there. An e2e script that drags on the map at a fixed view must keep its cells clear of the list, as `e2e/editor-erase.cjs` now does (zoom 38, ox 184).
+  - **While walking, a click on a line changes the editor's current level, not the walker's level.** That is what the tabs did, so slice 6 may want the Walk bar to say so or to follow the click.
+  - **Undoing an Add level on that level crashed the bar** (slice 3 reads the current level in `renderMapBar`). `syncAfterHistory()` now fixes the level index before it emits "tool".
+
 - **Slice 3 (the bar on the map, Map view) is built.** `#mapBar` floats over the top of `#stage`, 8 px in from the edges and 36 px tall, and hides whenever the view is not Map (`mode !== "2d"` or the Bird's-eye view is open). It differs from the prototype in four ways:
   - The tool's choice is shown, not a drop-down. You still pick it in the left panel.
   - Erase's choices sit in the bar with no "A drag removes" label, as Everything, Floor, Walls and doors (written "Walls, doors") and Objects. The left panel keeps them too, two by two.
