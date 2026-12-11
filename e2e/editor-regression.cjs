@@ -2,6 +2,8 @@
 // Set CHROME_PATH to use an installed Chrome; otherwise Playwright's full Chromium is used (npx playwright install chromium). Not the headless shell: it hangs and grows to about 8 GB in first person on Linux.
 require('fs').mkdirSync('e2e/out', { recursive: true });
 const { chromium } = require('playwright');
+// The map style is chosen in the Display panel on the map (menu plan slice 3): open it, click the style, close it with Esc.
+const pickStyle = async (p, id) => { await p.click('#btnDisplay'); await p.click('#displayMenu .tcard[data-style="' + id + '"]'); await p.keyboard.press('Escape'); };
 const fs = require('fs'), path = require('path');
 const only = process.argv[2] || 'all';
 (async () => {
@@ -110,13 +112,13 @@ const only = process.argv[2] || 'all';
     await page.waitForTimeout(250);
     await page.screenshot({ path: 'e2e/out/b-' + id + '-tactical.png' });
   }
-  await page.selectOption('#selStyle', 'parchment'); await page.waitForTimeout(300);
+  await pickStyle(page, 'parchment'); await page.waitForTimeout(300);
   await page.screenshot({ path: 'e2e/out/b-village-parchment.png' });
   await G(() => Gridwalk.Editor.setMap(Gridwalk.Generators.sample('dungeon'))); await page.waitForTimeout(300);
   await page.screenshot({ path: 'e2e/out/b-dungeon-parchment.png' });
   await page.mouse.move(box.x + 400, box.y + 300); await page.mouse.wheel(0, -700); await page.waitForTimeout(700);
   await page.screenshot({ path: 'e2e/out/b-dungeon-parchment-zoom.png' });
-  await page.selectOption('#selStyle', 'tactical'); await page.waitForTimeout(400);
+  await pickStyle(page, 'tactical'); await page.waitForTimeout(400);
   await page.screenshot({ path: 'e2e/out/b-dungeon-tactical-zoom.png' });
   await page.keyboard.press('0'); await page.waitForTimeout(200);
   // other settings

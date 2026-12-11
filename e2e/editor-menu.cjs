@@ -455,6 +455,263 @@ const server = http.createServer((req, res) => {
   await page.keyboard.press('g'); await page.keyboard.press('Escape');
   await G(() => Gridwalk.Editor.select(null));
 
+  // ======================================================================
+  // Slice 3: the bar on the map, in Map view
+  // ======================================================================
+  await page.setViewportSize({ width: 1440, height: 900 }); await page.waitForTimeout(200);
+  await G(() => { localStorage.removeItem('gridwalk.style'); Gridwalk.Editor.setOption('styleId', 'tactical'); Gridwalk.Editor.setMap(Gridwalk.Generators.sample('dungeon')); }); await page.waitForTimeout(200);
+  await parkMouse();
+  const tool = () => G(() => Gridwalk.Editor.state.tool);
+  const barKeys = () => G(() => [...document.querySelectorAll('#mbKeys > span')].map((s) => [...s.querySelectorAll('kbd')].map((k) => k.textContent).join('+') + ' ' + s.lastChild.textContent));
+  const barTool = () => G(() => document.querySelector('#mbTool span').textContent);
+  const barChoice = () => G(() => { const b = document.querySelector('#mbChoice b'); return b ? b.textContent : null; });
+  const dispOpen = () => visible('#displayMenu');
+  const card = (sel) => G((s) => { const b = document.querySelector(s); return { on: b.classList.contains('on'), chk: (b.querySelector('.chk') || {}).textContent, disabled: b.getAttribute('aria-disabled') === 'true', title: b.title }; }, sel);
+  const opt = (k) => G((key) => Gridwalk.Editor.state[key], k);
+  const rect = (sel) => G((s) => { const r = document.querySelector(s).getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height, right: r.right, bottom: r.bottom }; }, sel);
+
+  // ---- 3a. The bar is an overlay: the canvas keeps the whole stage, and clicks pass through the bar except on its buttons.
+  check('the old Style list and Grid / Light / Below buttons are gone', (await page.locator('#selStyle, #tgGrid, #tgLight, #tgGhost').count()) === 0);
+  check('the bar shows in Map view', await visible('#mapBar'));
+  const [cvR, stR, barR] = [await rect('#cv'), await rect('#stage'), await rect('#mapBar')];
+  check('the canvas still fills the whole stage', cvR.x === stR.x && cvR.y === stR.y && cvR.w === stR.w && cvR.h === stR.h, { cvR, stR });
+  check('the bar sits inside the stage, along its top', barR.y > stR.y && barR.bottom < stR.y + 60 && barR.x > stR.x && barR.right < stR.right, barR);
+  check('the bar\'s empty middle passes clicks to the map', await G(() => { const r = document.querySelector('#mapBar .grow').getBoundingClientRect(); return document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2).id === 'cv'; }));
+  await page.keyboard.press('0'); await page.waitForTimeout(150);
+  check('a fitted map starts below the bar', await G(() => Gridwalk.Editor.state.view.oy) >= barR.bottom - stR.y, { oy: await G(() => Gridwalk.Editor.state.view.oy), barBottom: barR.bottom - stR.y });
+
+  // ---- 3b. The tool's name, icon and keys, for every tool, by real clicks on the tool cards.
+  for (const name of ['Select', 'Brush', 'Room', 'Wall', 'Door', 'Object', 'Prebuilt', 'Measure', 'Erase']) {
+    await page.locator('#tools .tool', { hasText: name }).click(); await page.waitForTimeout(60);
+    const k = await barKeys(), cardTitle = await page.locator('#tools .tool.on').getAttribute('title');
+    check('bar: ' + name + ' shows its name, icon and key-caps', (await barTool()) === name && (await page.locator('#mbTool svg').count()) === 1 && k.length >= 1 && (await page.locator('#mbKeys kbd').count()) >= k.length, k);
+    check('bar: ' + name + '\'s tooltip still carries the hint', (await page.locator('#mbTool').getAttribute('title')) === cardTitle, cardTitle);
+    check('panel: no hint text under the tool cards for ' + name, (await page.locator('#toolOptions .hint').count()) === 0);
+  }
+  await page.keyboard.press('b'); await page.waitForTimeout(60);
+  check('B: the bar follows the tool, with the Brush\'s keys', (await barTool()) === 'Brush' && JSON.stringify(await barKeys()) === JSON.stringify(['Drag paint', 'Shift+drag rectangle', 'Alt+drag erase']), await barKeys());
+
+  // ---- 3c. The tool's choice: floor, wall type, door, object and prebuilt, picked with real clicks in the left panel.
+  check('Brush: the bar shows the floor', (await barChoice()) === (await G(() => Gridwalk.Model.TERRAIN_BY_ID[Gridwalk.Editor.state.terrainId].name)), await barChoice());
+  const cobble = page.locator('#toolOptions .swatch', { hasText: 'Cobblestone' });
+  await cobble.click(); await page.waitForTimeout(60);
+  check('picking Cobblestone shows it, with its swatch', (await barChoice()) === 'Cobblestone' && (await G(() => getComputedStyle(document.querySelector('#mbChoice i')).backgroundColor)) !== 'rgba(0, 0, 0, 0)', await barChoice());
+  await page.locator('#toolOptions .swatch[title^="Erase floor"]').click(); await page.waitForTimeout(60);
+  check('the Brush\'s Erase swatch shows as "Erase floor"', (await barChoice()) === 'Erase floor' && (await page.locator('#mbChoice i.void').count()) === 1, await barChoice());
+  await page.keyboard.press('w'); await page.locator('#toolOptions .seg button', { hasText: 'Window' }).click(); await page.waitForTimeout(60);
+  check('Wall: the bar shows the wall type', (await barChoice()) === 'Window', await barChoice());
+  await page.locator('#toolOptions .seg button', { hasText: 'Wall' }).first().click();
+  await page.keyboard.press('d'); await page.locator('#toolOptions .swatch', { hasText: 'Iron door' }).click(); await page.waitForTimeout(60);
+  check('Door: the bar shows the door, with its picture', (await barChoice()) === 'Iron door' && (await page.locator('#mbChoice canvas').count()) === 1, await barChoice());
+  await page.locator('#catalog .cat-item[data-type-id="chest"]').first().click(); await page.waitForTimeout(60);
+  check('Object: clicking Chest in the library shows it, with its picture', (await tool()) === 'object' && (await barChoice()) === 'Chest' && (await page.locator('#mbChoice canvas').count()) === 1, await barChoice());
+  await page.keyboard.press('r'); await page.waitForTimeout(60);
+  check('R turns it, and the bar says so', (await barChoice()) === 'Chest, 90°', await barChoice());
+  await page.locator('#catalog .lib-tabs button', { hasText: 'Prebuilts' }).click(); await page.waitForTimeout(150);
+  const pre = page.locator('#catalog .cat-item.pre').nth(1), preName = (await pre.locator('span').innerText()).trim();
+  await pre.click(); await page.waitForTimeout(60);
+  check('Prebuilt: clicking one in the library shows its name', (await tool()) === 'prefab' && (await barChoice()) === preName, (await barChoice()) + ' vs ' + preName);
+  await page.locator('#catalog .lib-tabs button', { hasText: 'Objects' }).click();
+  await page.keyboard.press('v');
+  check('Select has no choice', (await page.locator('#mbChoice > *').count()) === 0);
+  await page.screenshot({ path: 'e2e/out/menu-bar-select-1440.png', clip: { x: stR.x, y: stR.y, width: stR.w, height: 120 } });
+
+  // ---- 3d. Erase: its four choices sit in the bar, and in the left panel two by two with no label wrapped.
+  await page.keyboard.press('x'); await page.waitForTimeout(60);
+  const eraseBtns = page.locator('#mbErase button');
+  check('Erase: the bar holds the four choices', (await eraseBtns.count()) === 4 && JSON.stringify(await eraseBtns.allInnerTexts()) === JSON.stringify(['Everything', 'Floor', 'Walls, doors', 'Objects']), await eraseBtns.allInnerTexts());
+  await eraseBtns.nth(2).click(); await page.waitForTimeout(60);
+  check('clicking "Walls, doors" in the bar sets the Erase drag to walls', (await opt('eraseMode')) === 'walls' && (await page.locator('#mbErase button.on').innerText()) === 'Walls, doors');
+  check('the left panel marks the same choice', (await page.locator('#toolOptions .seg button.on').innerText()) === 'Walls and doors');
+  await eraseBtns.nth(3).click(); await page.waitForTimeout(60);
+  check('clicking "Objects" sets it to objects', (await opt('eraseMode')) === 'objects');
+  await page.locator('#toolOptions .seg button', { hasText: 'Floor only' }).click(); await page.waitForTimeout(60);
+  check('the left panel\'s choice still works, and the bar follows', (await opt('eraseMode')) === 'floor' && (await page.locator('#mbErase button.on').innerText()) === 'Floor');
+  const lay = await G(() => [...document.querySelectorAll('#toolOptions .seg.two button')].map((b) => { const r = b.getBoundingClientRect(), lh = parseFloat(getComputedStyle(b).lineHeight) || 18; return { top: Math.round(r.top), h: Math.round(r.height), lines: Math.round((b.clientHeight - parseFloat(getComputedStyle(b).paddingTop) - parseFloat(getComputedStyle(b).paddingBottom)) / lh), wide: b.scrollWidth <= b.clientWidth }; }));
+  check('the left panel lays the four choices out two by two', lay.length === 4 && new Set(lay.map((b) => b.top)).size === 2, lay);
+  check('no choice label wraps or is cut off', lay.every((b) => b.lines === 1 && b.wide), lay);
+  await page.locator('#toolOptions').screenshot({ path: 'e2e/out/menu-erase-panel.png' });
+  await eraseBtns.nth(0).click();
+  check('clicking "Everything" sets it back', (await opt('eraseMode')) === 'all');
+
+  // ---- 3e. Display opens its panel under the button's right edge, with Show and Style drawn at runtime.
+  await page.keyboard.press('b'); await parkMouse();
+  await page.click('#btnDisplay'); await page.waitForTimeout(150);
+  check('Display opens its panel', await dispOpen());
+  const dg = await G(() => { const m = document.getElementById('displayMenu').getBoundingClientRect(), b = document.getElementById('btnDisplay').getBoundingClientRect(); return { right: m.right, btnRight: b.right, top: m.top, btnBottom: b.bottom }; });
+  check('the panel hangs under the button, lined up with its right edge', Math.abs(dg.right - dg.btnRight) < 2 && dg.top >= dg.btnBottom && dg.top - dg.btnBottom < 16, dg);
+  const cardNames = (sel) => G((s) => [...document.querySelectorAll(s)].map((b) => b.lastChild.textContent), sel); // the name, after the tick and the picture
+  check('Show holds Grid, Light and Below; Style holds Tactical, Parchment and Painted', JSON.stringify(await cardNames('#displayMenu .tcard.show')) === JSON.stringify(['Grid', 'Light', 'Below']) && JSON.stringify(await cardNames('#displayMenu .tcard.style')) === JSON.stringify(['Tactical', 'Parchment', 'Painted']), [await cardNames('#displayMenu .tcard.show'), await cardNames('#displayMenu .tcard.style')]);
+  const dInk = await G(() => [...document.querySelectorAll('#displayMenu canvas, #btnDisplay canvas')].map((src) => { const c = document.createElement('canvas'); c.width = src.width; c.height = src.height; const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(src, 0, 0); const d = x.getImageData(0, 0, c.width, c.height).data, seen = new Set(); for (let i = 0; i < d.length; i += 4) seen.add(d[i] + ',' + d[i + 1] + ',' + d[i + 2]); return seen.size; }));
+  check('the six thumbnails and the button\'s copies are drawn (many colours each)', dInk.length === 10 && dInk.every((n) => n > 12), dInk);
+  check('no image is embedded in the bar or the panel', (await page.locator('#mapBar img, #displayMenu img').count()) === 0);
+  check('Grid, Light and Below start ticked', (await card('[data-show="showGrid"]')).chk === '✓' && (await card('[data-show="showLight"]')).on && (await card('[data-show="showGhost"]')).on);
+  check('Tactical is the style marked; the others are faded', (await card('[data-style="tactical"]')).on && !(await card('[data-style="painted"]')).on && (await G(() => getComputedStyle(document.querySelector('[data-style="painted"] canvas')).opacity)) === '0.5');
+  await page.screenshot({ path: 'e2e/out/menu-bar-display-1440.png' });
+  await G(() => { document.querySelector('#displayMenu [data-style="tactical"] canvas').dataset.cached = 'yes'; });
+  await page.click('#displayMenu [data-show="showGrid"]'); await page.waitForTimeout(100);
+  check('clicking Grid hides the grid and clears its tick', (await opt('showGrid')) === false && !(await card('[data-show="showGrid"]')).on && (await card('[data-show="showGrid"]')).chk === '');
+  check('and the panel stays open', await dispOpen());
+  check('the button\'s small Grid picture fades too', await G(() => document.querySelectorAll('#btnDisplay .minis canvas')[0].classList.contains('off')));
+  await page.click('#displayMenu [data-show="showGrid"]'); await page.waitForTimeout(100);
+  check('clicking Grid again shows it, ticked', (await opt('showGrid')) === true && (await card('[data-show="showGrid"]')).chk === '✓' && (await dispOpen()));
+  // G, L and H toggle from the keyboard, and the open panel follows.
+  await page.keyboard.press('g'); await page.waitForTimeout(80);
+  check('G still toggles the grid, and the panel follows', (await opt('showGrid')) === false && !(await card('[data-show="showGrid"]')).on && (await dispOpen()));
+  await page.keyboard.press('g'); await page.keyboard.press('l'); await page.waitForTimeout(80);
+  check('L still toggles light', (await opt('showLight')) === false && !(await card('[data-show="showLight"]')).on);
+  await page.keyboard.press('l'); await page.keyboard.press('h'); await page.waitForTimeout(80);
+  check('H still toggles the level below', (await opt('showGhost')) === false && !(await card('[data-show="showGhost"]')).on);
+  await page.keyboard.press('h'); await page.waitForTimeout(80);
+  // Style is a preference of this browser, not map data: no undo step, and it survives a reload.
+  await page.keyboard.press('Escape');
+  check('Esc closes the panel and stays in Map view', !(await dispOpen()) && (await mode()) === '2d');
+  // Paint one square of Stone (the Brush was left on its Erase swatch above), so there is an edit for Ctrl+Z to take back.
+  await page.keyboard.press('b'); await page.locator('#toolOptions .swatch').filter({ hasText: /^Stone$/ }).click();
+  const undoSteps = () => G(() => Gridwalk.History.sizes().undo);
+  await paint(); const edited = await G(() => JSON.stringify(Gridwalk.Editor.state.map.levels[0].cells[0][0])), stepsAfterEdit = await undoSteps();
+  await page.click('#btnDisplay'); await page.click('#displayMenu [data-style="painted"]'); await page.waitForTimeout(150);
+  check('clicking Painted changes the style, and the panel stays open', (await opt('styleId')) === 'painted' && (await dispOpen()), await opt('styleId'));
+  check('Painted is marked, Tactical fades', (await card('[data-style="painted"]')).on && !(await card('[data-style="tactical"]')).on);
+  check('the style is kept in this browser', (await G(() => localStorage.getItem('gridwalk.style'))) === '"painted"');
+  check('the style thumbnails are not redrawn on a style change', (await G(() => document.querySelector('#displayMenu [data-style="tactical"] canvas').dataset.cached)) === 'yes');
+  await page.keyboard.press('Control+z'); await page.waitForTimeout(150);
+  check('one undo takes back the edit, not the style', stepsAfterEdit > 0 && (await undoSteps()) === stepsAfterEdit - 1 && (await opt('styleId')) === 'painted' && (await G(() => JSON.stringify(Gridwalk.Editor.state.map.levels[0].cells[0][0]))) !== edited, { stepsAfterEdit, now: await undoSteps(), style: await opt('styleId') });
+  check('the saved map does not carry the style', !(await G(() => /painted/.test(Gridwalk.IO.toJSON(Gridwalk.Editor.state.map)))));
+  await page.screenshot({ path: 'e2e/out/menu-bar-display-painted-1440.png' });
+  await parkMouse(); await page.mouse.down(); await page.mouse.up(); await page.waitForTimeout(100);
+  check('a click outside closes the panel', !(await dispOpen()));
+  // Below is greyed out on the lowest level, and says why.
+  const nLevels = await G(() => Gridwalk.Editor.state.map.levels.length);
+  await page.locator('#tabs .tab').nth(nLevels - 1).click(); await page.waitForTimeout(150);
+  await page.click('#btnDisplay'); await page.waitForTimeout(100);
+  const belowCard = await card('[data-show="showGhost"]');
+  check('on the lowest level, Below is greyed out and says why', belowCard.disabled && !belowCard.on && /no level below/.test(belowCard.title) && (await G(() => getComputedStyle(document.querySelector('[data-show="showGhost"]')).opacity)) === '0.45', belowCard);
+  // force: Playwright will not click an aria-disabled button by default; a person can, and nothing must happen.
+  await page.click('#displayMenu [data-show="showGhost"]', { force: true }); await page.waitForTimeout(80);
+  check('clicking it changes nothing', (await opt('showGhost')) === true && (await dispOpen()));
+  await page.keyboard.press('Escape');
+  await page.locator('#tabs .tab').nth(0).click(); await page.waitForTimeout(150);
+  await page.click('#btnDisplay'); await page.waitForTimeout(100);
+  check('on the top level, Below is available again', !(await card('[data-show="showGhost"]')).disabled && (await card('[data-show="showGhost"]')).on);
+  // A new setting redraws the thumbnails.
+  await page.keyboard.press('Escape');
+  const thumbNow = () => G(() => document.querySelector('#displayMenu [data-style="tactical"] canvas').toDataURL());
+  const dungeonThumb = await thumbNow();
+  await G(() => Gridwalk.Editor.setSetting('forest')); await page.waitForTimeout(150);
+  await page.click('#btnDisplay'); await page.waitForTimeout(100);
+  check('a new setting redraws the thumbnails, in the same canvases', (await G(() => document.querySelector('#displayMenu [data-style="tactical"] canvas').dataset.cached)) === 'yes' && (await thumbNow()) !== dungeonThumb);
+  await page.keyboard.press('Escape');
+  await G(() => Gridwalk.Editor.undo()); await page.waitForTimeout(100);
+  await page.click('#btnDisplay'); await page.click('#displayMenu [data-style="tactical"]'); await page.keyboard.press('Escape');
+
+  // ---- 3f. The bar hides in Walk and Bird's-eye, and an open Display panel closes with it.
+  await page.click('#btnDisplay'); await page.waitForTimeout(80);
+  await page.keyboard.press('Tab'); await page.waitForTimeout(150);
+  check('Tab with the panel open moves within the panel, and does not enter Walk', (await mode()) !== 'fp' && (await dispOpen()) && (await G(() => document.getElementById('displayMenu').contains(document.activeElement))));
+  await G(() => Gridwalk.Raycaster.setDetail('normal', { adapt: false, rows: 380 }));
+  await page.click('#btnViewFp'); await page.waitForFunction(() => Gridwalk.Raycaster.isActive(), null, { timeout: 15000 });
+  await freeMouse();
+  check('Walk with the panel open enters Walk, and closes the panel', (await mode()) === 'fp' && !(await dispOpen()));
+  check('the bar is hidden in Walk', !(await visible('#mapBar')));
+  await page.keyboard.press('Escape'); await page.waitForFunction(() => !Gridwalk.Raycaster.isActive(), null, { timeout: 15000 });
+  check('back in Map view, the bar shows again', await visible('#mapBar'));
+  await page.click('#btnView3d'); await page.waitForSelector('.view3d iframe'); await page.waitForTimeout(200);
+  check("the bar is hidden in Bird's-eye", !(await visible('#mapBar')));
+  await parkMouse(); await page.keyboard.press('Escape'); await page.waitForTimeout(150);
+  check("back from Bird's-eye, the bar shows again", await visible('#mapBar') && (await page.locator('.view3d').count()) === 0);
+
+  // ---- 3g. Nothing near the top of the map is lost under the bar: the Measure label drops below it, handles stay clear.
+  await G(() => Gridwalk.Editor.setMap(Gridwalk.Generators.sample('dungeon'))); await page.waitForTimeout(150);
+  const barBottom = (await rect('#mapBar')).bottom - (await rect('#cv')).y;
+  await G((y) => { const v = Gridwalk.Editor.state.view; v.oy = y; Gridwalk.Editor.invalidate(); }, Math.round(barBottom) + 4); await page.waitForTimeout(100);
+  const cvBox = await page.locator('#cv').boundingBox();
+  const cellAt = async (x, y) => { const v = await G(() => Gridwalk.Editor.state.view); return { x: cvBox.x + v.ox + x * v.zoom, y: cvBox.y + v.oy + y * v.zoom }; };
+  await page.keyboard.press('t');
+  const m0 = await cellAt(3.5, 0.5), m1 = await cellAt(9.5, 0.5);
+  await page.mouse.move(m0.x, m0.y); await page.mouse.down(); await page.mouse.move(m1.x, m1.y, { steps: 4 }); await page.mouse.up(); await page.waitForTimeout(100);
+  check('Measure works on the top row, right under the bar', (await G(() => !!Gridwalk.Editor.state.measure)));
+  await page.screenshot({ path: 'e2e/out/menu-bar-measure-top.png', clip: { x: cvBox.x, y: cvBox.y, width: Math.min(700, cvBox.width), height: 160 } });
+  await page.keyboard.press('Escape');
+  // An object on the top row, after a fit (0): its rotate handle, 24 px above it, stays clear of the bar and can be grabbed.
+  await G(() => { Gridwalk.Editor.addObject(Gridwalk.Model.makeObject('chest', 5, 0, 0)); Gridwalk.Editor.changed(); });
+  await page.keyboard.press('0'); await page.waitForTimeout(200);
+  await page.keyboard.press('v'); const chestAt = await cellAt(5.5, 0.5); await page.mouse.click(chestAt.x, chestAt.y); await page.waitForTimeout(100);
+  check('a click selects the chest on the top row', (await G(() => { const s = Gridwalk.Editor.state.selection, L = Gridwalk.Editor.level(); return !!s && s.kind === 'object' && L.objects.find((o) => o.id === s.ids[0]).typeId; })) === 'chest');
+  const handleY = await G(() => { const v = Gridwalk.Editor.state.view; return v.oy - 24; }); // handles(): the rotate handle sits 24 px above the object's top edge
+  check('after a fit, the rotate handle of a top-row object clears the bar, with room to click it', handleY - 9 >= barBottom, { handleY, barBottom });
+  const rot = { x: chestAt.x, y: cvBox.y + handleY };
+  check('the pointer over that handle reaches the map, not the bar', await G((q) => document.elementFromPoint(q.x, q.y).id === 'cv', rot));
+  await page.mouse.move(chestAt.x, chestAt.y); await page.waitForTimeout(80);
+  await page.screenshot({ path: 'e2e/out/menu-bar-handles-top.png', clip: { x: cvBox.x, y: cvBox.y, width: Math.min(700, cvBox.width), height: 160 } });
+  // An Erase drag that starts on the top row: its red preview shows below the bar.
+  await page.keyboard.press('Escape'); await page.keyboard.press('x');
+  const e0 = await cellAt(2.5, 0.5), e1 = await cellAt(7.5, 3.5);
+  await page.mouse.move(e0.x, e0.y); await page.mouse.down(); await page.mouse.move(e1.x, e1.y, { steps: 5 }); await page.waitForTimeout(100);
+  await page.screenshot({ path: 'e2e/out/menu-bar-erase-top.png', clip: { x: cvBox.x, y: cvBox.y, width: Math.min(700, cvBox.width), height: 200 } });
+  await page.keyboard.press('Escape'); await page.mouse.up(); await page.waitForTimeout(80);
+  await G(() => Gridwalk.Editor.setMap(Gridwalk.Generators.sample('dungeon'))); await page.waitForTimeout(100);
+
+  // ---- 3h. The bar fits on one row at 1200, 1280 and 1440 px, for every tool, with the longest names it can show.
+  // slack: the width of the bar's spacer. On Linux (CI, where the references come from) 8 px spare is enough. On Windows
+  // the check asks for 70 px, because the same row measured about 60 px wider on Linux (PR 70).
+  // hidden: key pairs the bar dropped to fit. None may drop at these widths.
+  await G(() => { const s = Gridwalk.Editor.state; s.terrainId = 'cobblestone'; s.doorTypeId = 'door_double'; s.objectTypeId = 'collapsing_floor'; s.placeRotation = 270; s.wallType = 'secret'; s.eraseMode = 'walls'; });
+  const barFit = () => G(() => { const row = document.querySelector('#mapBar .mb-row'), g = row.querySelector('.grow'), k = document.getElementById('mbKeys'), b = document.getElementById('mapBar').getBoundingClientRect(), d = document.getElementById('btnDisplay').getBoundingClientRect(); return { slack: Math.round(g.getBoundingClientRect().width), overflow: row.scrollWidth - row.clientWidth, keysCut: k.scrollWidth - k.clientWidth, hidden: k.querySelectorAll(':scope > span[hidden]').length, displayInside: d.right <= b.right && d.left >= b.left, height: Math.round(b.height) }; });
+  const SPARE = process.platform === 'linux' ? 8 : 70;
+  for (const [w, hgt] of [[1200, 760], [1280, 800], [1440, 900]]) {
+    await page.setViewportSize({ width: w, height: hgt }); await page.waitForTimeout(200);
+    const worst = { slack: 1e9 };
+    for (const id of ['select', 'brush', 'room', 'wall', 'door', 'object', 'prefab', 'measure', 'erase']) {
+      await G((t) => Gridwalk.Editor.setTool(t), id); await page.waitForTimeout(40);
+      const f = await barFit();
+      if (f.slack < worst.slack) Object.assign(worst, f, { tool: id });
+      if (!(f.overflow <= 0 && f.keysCut <= 0 && f.hidden === 0 && f.displayInside)) check(w + ' px, ' + id + ': the bar overflows, cuts or drops its keys', false, f);
+    }
+    check(w + ' px: the bar fits every tool on one row with ' + SPARE + ' px to spare', worst.slack >= SPARE && worst.height === 36, worst);
+    await G(() => Gridwalk.Editor.setTool('brush')); await page.waitForTimeout(60);
+    // The tool's and the choice's names can hide on a narrow window; the two ends of the bar take the pointer, so their tooltips show.
+    const ends = await G(() => ['mbTool', 'mbChoice'].map((id) => { const el = document.getElementById(id), r = el.getBoundingClientRect(); return el.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)) && !!el.title; }));
+    check(w + ' px: the tool and its choice take the pointer and carry a tooltip', ends.every(Boolean), ends);
+    await parkMouse();
+    await page.screenshot({ path: 'e2e/out/menu-bar-brush-' + w + '.png', clip: { x: 0, y: 0, width: w, height: 160 } });
+    await G(() => Gridwalk.Editor.setTool('erase')); await page.waitForTimeout(60);
+    await page.screenshot({ path: 'e2e/out/menu-bar-erase-' + w + '.png', clip: { x: 0, y: 0, width: w, height: 160 } });
+    await page.click('#btnDisplay'); await page.waitForTimeout(150);
+    const dm = await rect('#displayMenu');
+    check(w + ' px: the Display panel stays inside the window', dm.x >= 0 && dm.right <= w, dm);
+    await page.screenshot({ path: 'e2e/out/menu-bar-display-' + w + '.png', clip: { x: 0, y: 0, width: w, height: 260 } });
+    await page.keyboard.press('Escape');
+  }
+  // ---- 3i. Narrower than the bar was designed for, the keys drop whole pairs from the end and never cut one in half.
+  await page.setViewportSize({ width: 1000, height: 700 }); await page.waitForTimeout(200);
+  const narrow = [];
+  for (const id of ['select', 'brush', 'wall', 'object', 'erase']) {
+    await G((t) => Gridwalk.Editor.setTool(t), id); await page.waitForTimeout(40);
+    const f = await barFit(); narrow.push(id + ' ' + f.hidden);
+    if (!(f.keysCut <= 0 && f.overflow <= 0)) check('1000 px, ' + id + ': a key pair is cut in half', false, f);
+  }
+  check('at 1000 px the bar drops whole key pairs and cuts none', true, narrow.join(', '));
+  await page.setViewportSize({ width: 1440, height: 900 }); await page.waitForTimeout(150);
+  check('back at 1440 px, every Select key pair shows again', await G(() => { Gridwalk.Editor.setTool('select'); return document.querySelectorAll('#mbKeys > span[hidden]').length === 0; }));
+  // ---- 3j. Display by keyboard (PR 70 review): a card picked with Enter keeps focus in the panel, so Tab moves on to the
+  // next card instead of starting Walk, and Esc gives focus back to Display.
+  await G(() => { Gridwalk.Editor.setTool('select'); Gridwalk.Editor.selectAll(); });
+  const dPos = await G(() => Gridwalk.Editor.level().objects.map((o) => o.x + ',' + o.y).join(' '));
+  const gridBefore = await opt('showGrid');
+  await page.click('#btnDisplay'); await page.waitForTimeout(120);
+  const inPanel = () => G(() => document.getElementById('displayMenu').contains(document.activeElement));
+  check('Display takes focus when it opens', await inPanel());
+  await page.keyboard.press('Enter'); await page.waitForTimeout(100);
+  check('Enter on the first card (Grid) toggles it, and focus stays in the panel', (await opt('showGrid')) === !gridBefore && (await inPanel()) && (await dispOpen()));
+  await page.keyboard.press('Tab'); await page.waitForTimeout(150);
+  check('then Tab moves to the next card, not into Walk', (await mode()) !== 'fp' && (await inPanel()));
+  await page.keyboard.press('ArrowRight'); await page.keyboard.press('ArrowDown'); await page.waitForTimeout(60);
+  check('arrows inside Display do not nudge the selection', (await G(() => Gridwalk.Editor.level().objects.map((o) => o.x + ',' + o.y).join(' '))) === dPos);
+  await page.keyboard.press('Escape'); await page.waitForTimeout(60);
+  check('Esc closes Display and gives focus back to it', !(await dispOpen()) && (await G(() => document.activeElement && document.activeElement.id)) === 'btnDisplay');
+  await G((g) => { Gridwalk.Editor.setOption('showGrid', g); Gridwalk.Editor.select(null); }, gridBefore);
+
   check('no console errors', errors.length === 0, errors);
   await browser.close(); server.close();
   console.log(failed ? failed + ' check(s) FAILED' : 'all menu checks passed');

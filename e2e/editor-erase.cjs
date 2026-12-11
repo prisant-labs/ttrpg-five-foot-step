@@ -3,6 +3,8 @@
 // Set CHROME_PATH to use an installed Chrome; otherwise Playwright's full Chromium is used.
 require('fs').mkdirSync('e2e/out', { recursive: true });
 const { chromium } = require('playwright');
+// The map style is chosen in the Display panel on the map (menu plan slice 3): open it, click the style, close it with Esc.
+const pickStyle = async (p, id) => { await p.click('#btnDisplay'); await p.click('#displayMenu .tcard[data-style="' + id + '"]'); await p.keyboard.press('Escape'); };
 const path = require('path');
 let failed = 0;
 const check = (name, ok, detail) => { console.log((ok ? 'PASS' : 'FAIL') + ': ' + name + (detail !== undefined && !ok ? ' (' + (typeof detail === 'string' ? detail : JSON.stringify(detail)) + ')' : '')); if (!ok) failed++; };
@@ -163,8 +165,8 @@ const check = (name, ok, detail) => { console.log((ok ? 'PASS' : 'FAIL') + ': ' 
 
   // The preview in the other map styles.
   for (const style of ['parchment', 'painted']) {
-    await page.selectOption('#selStyle', style); await page.waitForTimeout(300);
-    await page.locator('#selStyle').blur(); await page.keyboard.press('x');
+    await pickStyle(page, style); await page.waitForTimeout(300);
+    await page.keyboard.press('x');
     check(style + ': X selects Erase', (await tool()) === 'erase');
     await drag([1.5, 1.5], [4.5, 4.5], { hold: true });
     await page.screenshot({ path: 'e2e/out/erase-preview-all-' + style + '.png', clip: box });

@@ -12,16 +12,27 @@ const Bus = (() => {
   };
 })();
 
+/* hint: one sentence, for tooltips and the status bar. keys: the same, as [keys, what it does] pairs for the bar on the map,
+   which draws each "+"-joined part of the keys as a key-cap. Check a pair against the pointer handlers before adding it. */
 const TOOLS = [
-  { id: "select", name: "Select", key: "V", hint: "Click to select, drag to move, drag empty space to box-select. Shift+click adds. Handles resize and rotate." },
-  { id: "brush", name: "Brush", key: "B", hint: "Drag to paint floor. Shift+drag fills a rectangle. Alt+drag erases." },
-  { id: "room", name: "Room", key: "M", hint: "Drag a rectangle to get floor with walls around it." },
-  { id: "wall", name: "Wall", key: "W", hint: "Click an edge, or drag along a grid line. Alt+drag erases." },
-  { id: "door", name: "Door", key: "D", hint: "Click a cell edge to place the door. Alt+click removes it." },
-  { id: "object", name: "Object", key: "O", hint: "Click to place. R rotates before placing. Alt+click removes." },
-  { id: "prefab", name: "Prebuilt", key: "P", hint: "Click to stamp a ready-made room or scene. R turns it. Everything it lays down stays editable." },
-  { id: "measure", name: "Measure", key: "T", hint: "Drag to measure a distance. Shift+drag measures a radius. Esc clears." },
-  { id: "erase", name: "Erase", key: "X", hint: "Click to remove one thing. Drag to erase an area." },
+  { id: "select", name: "Select", key: "V", hint: "Click to select, drag to move, drag empty space to box-select. Shift+click adds. Handles resize and rotate.",
+    keys: [["Click", "select"], ["Drag", "move"], ["Drag empty", "box-select"], ["Shift+click", "add"]] },
+  { id: "brush", name: "Brush", key: "B", hint: "Drag to paint floor. Shift+drag fills a rectangle. Alt+drag erases.",
+    keys: [["Drag", "paint"], ["Shift+drag", "rectangle"], ["Alt+drag", "erase"]] },
+  { id: "room", name: "Room", key: "M", hint: "Drag a rectangle to get floor with walls around it.",
+    keys: [["Drag", "a rectangle: floor with walls around it"]] },
+  { id: "wall", name: "Wall", key: "W", hint: "Click an edge, or drag along a grid line. Alt+drag erases.",
+    keys: [["Click edge", "add a wall"], ["Drag", "along the grid"], ["Alt+drag", "erase"]] },
+  { id: "door", name: "Door", key: "D", hint: "Click a cell edge to place the door. Alt+click removes it.",
+    keys: [["Click edge", "place"], ["Alt+click", "remove"]] },
+  { id: "object", name: "Object", key: "O", hint: "Click to place. R rotates before placing. Alt+click removes.",
+    keys: [["Click", "place"], ["R", "rotate"], ["Alt+click", "remove"]] },
+  { id: "prefab", name: "Prebuilt", key: "P", hint: "Click to stamp a ready-made room or scene. R turns it. Everything it lays down stays editable.",
+    keys: [["Click", "stamp"], ["R", "turn"]] },
+  { id: "measure", name: "Measure", key: "T", hint: "Drag to measure a distance. Shift+drag measures a radius. Esc clears.",
+    keys: [["Drag", "a distance"], ["Shift+drag", "a radius"], ["Esc", "clear"]] },
+  { id: "erase", name: "Erase", key: "X", hint: "Click to remove one thing. Drag to erase an area.",
+    keys: [["Click", "one thing"], ["Drag", "an area"]] },
 ];
 
 const Editor = (() => {
@@ -126,6 +137,7 @@ const Editor = (() => {
     return {
       map: state.map, level: L, pxPerCell: state.view.zoom * dpr, originX: round(state.view.ox * dpr), originY: round(state.view.oy * dpr),
       dpr, styleId: state.styleId, showGrid: state.showGrid, showLight: state.showLight, below: state.showGhost ? levelBelow(state.map, L) : null, overlay: ov,
+      safeTop: Math.round(insetTop * dpr), // device pixels under the bar on the map; overlay labels keep below it
     };
   }
 
@@ -143,13 +155,18 @@ const Editor = (() => {
   function fitView() {
     if (!state.map || cssW < 50 || cssH < 50) { needsFit = true; return; }
     needsFit = false; zoomAnim = null;
-    const L = level(), pad = 28;
-    const z = clamp(Math.min((cssW - pad * 2) / L.width, (cssH - pad * 2) / L.height), ZOOM_MIN, ZOOM_MAX);
+    // top: room for the bar on the map (setInsetTop), so a fitted map starts below it, with room above the top row for an
+    // object's rotate handle (24 px up, 9 px to click). With no inset this is the old centring.
+    const L = level(), pad = 28, top = insetTop ? Math.max(pad, insetTop + 34) : pad;
+    const z = clamp(Math.min((cssW - pad * 2) / L.width, (cssH - top - pad) / L.height), ZOOM_MIN, ZOOM_MAX);
     state.view.zoom = z;
     state.view.ox = Math.round((cssW - L.width * z) / 2);
-    state.view.oy = Math.round((cssH - L.height * z) / 2);
+    state.view.oy = top + Math.round((cssH - top - pad - L.height * z) / 2);
     invalidate(); Bus.emit("view");
   }
+  /** The UI's bar on the map covers this many CSS pixels at the top of the canvas. Fitting the map and the Measure label keep clear of it. */
+  let insetTop = 0;
+  function setInsetTop(px) { insetTop = Math.max(0, Math.round(px) || 0); invalidate(); }
   function centerOn(x, y) { state.view.ox = cssW / 2 - x * state.view.zoom; state.view.oy = cssH / 2 - y * state.view.zoom; invalidate(); }
   function markZooming() {
     state.zooming = true; clearTimeout(settleTimer);
@@ -838,7 +855,7 @@ const Editor = (() => {
   }
 
   return {
-    state, level, levelById, selIds, init, invalidate, changed, resize, fitView, centerOn, zoomBy, setMap, setSetting, setLevel,
+    state, level, levelById, selIds, init, invalidate, changed, resize, fitView, setInsetTop, centerOn, zoomBy, setMap, setSetting, setLevel,
     setTool, setOption, pickCatalog, pickPrefab, stampPrefab, select, rotate, deleteSelection, duplicateSelection, copySelection, paste, selectAll, nudge, undo, redo, escape,
     updateObject, updateCell, updateEdge, setProp, fillEmptyCells, updateCursor, putEdge, addObject, removeObject,
     addLevel, duplicateLevel, deleteLevel, moveLevel, resizeLevel, linkObjects, unlinkObject, createCounterpart, gotoObject, generate,

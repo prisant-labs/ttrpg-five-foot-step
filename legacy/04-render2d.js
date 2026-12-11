@@ -1053,10 +1053,12 @@ const Render2D = (() => {
       c.font = (sk ? "italic 700 " : "700 ") + fs + "px " + (sk ? "'Iowan Old Style', Palatino, Georgia, serif" : "system-ui, -apple-system, 'Segoe UI', sans-serif");
       c.textAlign = "center"; c.textBaseline = "middle";
       const tw = c.measureText(text).width + padX * 2;
-      let bx = ex + off, by = ey - th - off; // up and to the right of the end dot; flip to stay on screen
+      // up and to the right of the end dot; flip to stay on screen, and below the editor's bar on the map (scene.safeTop)
+      const top = (scene.safeTop || 0) + 4 * dpr;
+      let bx = ex + off, by = ey - th - off;
       if (bx + tw > W - 4 * dpr) bx = ex - off - tw;
-      if (by < 4 * dpr) by = ey + off;
-      bx = clamp(bx, 4 * dpr, Math.max(4 * dpr, W - tw - 4 * dpr)); by = clamp(by, 4 * dpr, Math.max(4 * dpr, H - th - 4 * dpr));
+      if (by < top) by = ey + off;
+      bx = clamp(bx, 4 * dpr, Math.max(4 * dpr, W - tw - 4 * dpr)); by = clamp(by, top, Math.max(top, H - th - 4 * dpr));
       roundPath(c, bx, by, tw, th, 5 * dpr);
       c.fillStyle = sk ? rgba(pal.paper, 0.94) : "rgba(10,13,16,.9)"; c.fill();
       c.lineWidth = 1.5 * dpr; c.strokeStyle = sig; c.stroke();
