@@ -21,7 +21,7 @@ const path = require('path');
   await G(() => Gridwalk.Raycaster.setDetail('normal', { adapt: false, rows: 380 }));
   // M and the click-to-look prompt belong to Mouse lock. Hold and drag is the default since 2026-12-11, so choose Mouse lock, as the Walk bar would.
   await G(() => { localStorage.setItem('gridwalk.fpMouse', '"lock"'); Gridwalk.Raycaster.setMouseMode('lock'); });
-  await page.click('text=Create map');
+  await page.click('#new-create');
   await G(() => Gridwalk.Editor.setMap(Gridwalk.Generators.sample('dungeon')));
   await page.keyboard.press('Tab'); await page.waitForTimeout(700);
   check('first person on', await G(() => Gridwalk.Raycaster.isActive()), null);

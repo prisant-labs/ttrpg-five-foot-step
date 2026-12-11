@@ -3,7 +3,7 @@
 require('fs').mkdirSync('e2e/out', { recursive: true });
 const { chromium } = require('playwright');
 // The map style is chosen in the Display panel on the map (menu plan slice 3): open it, click the style, close it with Esc.
-const pickStyle = async (p, id) => { await p.click('#btnDisplay'); await p.click('#displayMenu .tcard[data-style="' + id + '"]'); await p.keyboard.press('Escape'); };
+const pickStyle = async (p, id) => { await p.click('#btnStyle'); await p.click('#styleMenu .style-row[data-style="' + id + '"]'); };
 const fs = require('fs'), path = require('path');
 const only = process.argv[2] || 'all';
 (async () => {
@@ -18,7 +18,7 @@ const only = process.argv[2] || 'all';
   const log = (k, v) => console.log(k + ': ' + (typeof v === 'string' ? v : JSON.stringify(v)));
   const G = (fn, arg) => page.evaluate(fn, arg);
   await page.screenshot({ path: 'e2e/out/a1-picker.png' });
-  await page.uncheck('#new-gen'); await page.click('text=Create map'); await page.waitForTimeout(200);
+  await page.click('#new-blank'); await page.click('#new-create'); await page.waitForTimeout(200);
   const box = await page.locator('#cv').boundingBox();
   const cell = async (x, y) => { const v = await G(() => Gridwalk.Editor.state.view); return { x: box.x + v.ox + x * v.zoom, y: box.y + v.oy + y * v.zoom }; };
   const drag = async (a, b, opts = {}) => { const p = await cell(...a), q = await cell(...b); await page.mouse.move(p.x, p.y); if (opts.key) await page.keyboard.down(opts.key); await page.mouse.down(); await page.mouse.move((p.x + q.x) / 2, (p.y + q.y) / 2, { steps: 5 }); await page.mouse.move(q.x, q.y, { steps: 5 }); await page.mouse.up(); if (opts.key) await page.keyboard.up(opts.key); };
@@ -99,7 +99,7 @@ const only = process.argv[2] || 'all';
   log('redo-identical', (await G(() => Gridwalk.IO.toJSON(Gridwalk.Editor.state.map))) === full);
   const [dl] = await Promise.all([page.waitForEvent('download'), page.click('#btnSave')]);
   const file = path.resolve('e2e/out/' + dl.suggestedFilename()); await dl.saveAs(file);
-  await page.click('#btnFile'); await page.click('#btnNew'); await page.click('text=Create map');
+  await page.click('#btnFile'); await page.click('#btnNew'); await page.click('#new-create');
   await page.setInputFiles('#fileInput', file); await page.waitForTimeout(300);
   log('file-roundtrip-identical', (await G(() => Gridwalk.IO.toJSON(Gridwalk.Editor.state.map))) === full);
 

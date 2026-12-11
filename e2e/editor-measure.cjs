@@ -4,7 +4,7 @@
 require('fs').mkdirSync('e2e/out', { recursive: true });
 const { chromium } = require('playwright');
 // The map style is chosen in the Display panel on the map (menu plan slice 3): open it, click the style, close it with Esc.
-const pickStyle = async (p, id) => { await p.click('#btnDisplay'); await p.click('#displayMenu .tcard[data-style="' + id + '"]'); await p.keyboard.press('Escape'); };
+const pickStyle = async (p, id) => { await p.click('#btnStyle'); await p.click('#styleMenu .style-row[data-style="' + id + '"]'); };
 const fs = require('fs'), path = require('path');
 let failed = 0;
 const check = (name, ok, detail) => { console.log((ok ? 'PASS' : 'FAIL') + ': ' + name + (detail !== undefined ? ' (' + (typeof detail === 'string' ? detail : JSON.stringify(detail)) + ')' : '')); if (!ok) failed++; };
@@ -18,7 +18,7 @@ const check = (name, ok, detail) => { console.log((ok ? 'PASS' : 'FAIL') + ': ' 
   await page.goto('file://' + path.resolve('dist-legacy/gridwalk.html'));
   await page.waitForTimeout(500);
   const G = (fn, arg) => page.evaluate(fn, arg);
-  await page.uncheck('#new-gen'); await page.click('text=Create map'); await page.waitForTimeout(200);
+  await page.click('#new-blank'); await page.click('#new-create'); await page.waitForTimeout(200);
   const box = await page.locator('#cv').boundingBox();
   const cellPt = async (x, y) => { const v = await G(() => Gridwalk.Editor.state.view); return { x: box.x + v.ox + x * v.zoom, y: box.y + v.oy + y * v.zoom }; };
   const drag = async (a, b, opts = {}) => {

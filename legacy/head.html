@@ -40,8 +40,7 @@ button { cursor: pointer; }
    and npm run fp-ab compares that canvas byte for byte with main's. New controls for a view go on the stage, as an overlay. */
 #topbar { grid-area: top; display: flex; align-items: center; gap: 10px; padding: 6px 10px; background: var(--panel);
   border-bottom: 1px solid var(--line); overflow-x: auto; white-space: nowrap; scrollbar-width: thin; }
-.brand { font: 600 18px/1 var(--font-display); letter-spacing: .01em; color: var(--text); display: flex; align-items: baseline; gap: 8px; }
-.brand span { font: 11px/1 var(--font-body); color: var(--muted); letter-spacing: .08em; text-transform: uppercase; }
+.brand { font: 600 18px/1 var(--font-display); letter-spacing: .01em; color: var(--text); }
 .grow { flex: 1 1 auto; }
 /* Groups with overflow: hidden (.seg) would otherwise shrink under their buttons and overlap; the bar scrolls instead. */
 #topbar > *:not(.grow) { flex-shrink: 0; }
@@ -51,7 +50,6 @@ button { cursor: pointer; }
 #topbar #btnSettingPart { flex-shrink: 0; }
 /* Temporary home (menu plan slice 1) at the top of the right panel: the setting row waits here until it gets its own place.
    Delete the section when it is empty. The levels list moved onto the map in slice 4. */
-@media (max-width: 1600px) { .brand span { display: none; } }
 #topbar button, .btn { background: var(--raised); border: 1px solid var(--line); border-radius: 4px; padding: 5px 10px; }
 #topbar button:hover:not([disabled]), .btn:hover:not([disabled]) { border-color: var(--muted); }
 #topbar button[disabled], .btn[disabled], button[aria-disabled="true"] { opacity: .45; cursor: not-allowed; }
@@ -138,6 +136,12 @@ kbd { font: 10px/1 var(--font-mono); color: var(--muted); }
 .cat-tools input[type="search"] { flex: 1 1 0; width: 0; }
 .check { display: inline-flex; align-items: center; gap: 5px; color: var(--muted); font-size: 12px; white-space: nowrap; }
 .cat-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; }
+/* C4: the Wall tool's four cards sit two by two, a little larger than the object cards; the Door tool's are the object cards. */
+.cat-grid.two { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.cat-grid.two .cat-item { padding: 6px 4px 6px; }
+.cat-grid.two .cat-item span { font-size: 12px; }
+.cat-item .card-ico { display: grid; place-items: center; width: 100%; max-width: 78px; aspect-ratio: 1; color: #e0806a; }
+.cat-item .card-ico svg.i { width: 30px; height: 30px; stroke-width: 1.3; }
 .cat-item { display: grid; justify-items: center; gap: 2px; padding: 3px 2px 4px; background: var(--raised); border: 1px solid var(--line); border-radius: 5px; min-width: 0; }
 .cat-item:hover { border-color: var(--muted); }
 .cat-item canvas { width: 100%; max-width: 78px; height: auto; aspect-ratio: 1; }
@@ -145,8 +149,6 @@ kbd { font: 10px/1 var(--font-mono); color: var(--muted); }
 .cat-item.pre canvas { width: auto; height: auto; max-width: 100%; max-height: 120px; aspect-ratio: auto; border-radius: 3px; }
 .cat-item.pre small { font-family: var(--font-mono); font-size: 10px; color: var(--muted); }
 /* The library's groups: a small heading for each kind of object inside Everything else and Usually in other settings */
-.cat-sub { font: 11px/1.2 var(--font-body); color: var(--muted); margin: 6px 2px 3px; }
-.lib-group .cat-sub:first-child { margin-top: 0; }
 #catalogTitle { font: inherit; letter-spacing: inherit; text-transform: inherit; }
 /* Select and Measure have no list: a short note instead */
 .tool-note { color: var(--muted); font-size: 12px; line-height: 1.4; margin: 0; }
@@ -157,11 +159,25 @@ kbd { font: 10px/1 var(--font-mono); color: var(--muted); }
 #app.tools-away .tool:hover, #app.tools-away .tool:focus-visible { opacity: 1; }
 #app.tools-away #toolOptions, #app.tools-away #catalogSection { display: none; }
 .set-group { font: 600 12px/1.2 var(--font-body); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin: 16px 0 8px; }
-.cat-head { display: flex; justify-content: space-between; align-items: center; width: 100%; background: none; border: 0; border-top: 1px solid var(--line); padding: 7px 2px 6px; margin-top: 6px; font: 600 12px/1.2 var(--font-body); color: var(--muted); text-align: left; }
-.cat-head::before { content: ""; width: 0; height: 0; border-left: 5px solid var(--muted); border-top: 4px solid transparent; border-bottom: 4px solid transparent; margin-right: 7px; transition: transform .12s; }
-.cat-head.open::before { transform: rotate(90deg); }
-.cat-head span { flex: 1; } .cat-head small { font-family: var(--font-mono); font-weight: 400; }
-.cat-head:hover { color: var(--text); }
+/* H2: a group heading is a bold filled bar across the panel; a kind inside a group is a folding row that shows its count and,
+   while folded, its first four pictures. No colour bar marks the groups yet; the owner will explore that separately. */
+.cat-head { display: flex; justify-content: space-between; align-items: center; width: calc(100% + 24px); background: var(--raised); border: 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); padding: 8px 12px 8px 12px; margin: 8px -12px 6px; font: 700 13px/1.2 var(--font-body); color: var(--text); text-align: left; }
+.cat-head::before, .sub-head::before { content: ""; width: 0; height: 0; border-left: 5px solid var(--muted); border-top: 4px solid transparent; border-bottom: 4px solid transparent; margin-right: 8px; transition: transform .12s; flex: none; }
+.cat-head.open::before, .sub-head.open::before { transform: rotate(90deg); }
+.cat-head span { flex: 1; } .cat-head small { font: 400 11px/1 var(--font-mono); color: var(--muted); }
+.cat-head:hover { background: #283238; }
+.sub-head { display: flex; align-items: center; gap: 6px; width: 100%; min-height: 34px; background: rgba(255,255,255,.02); border: 1px solid var(--line); border-radius: 5px; padding: 4px 6px 4px 8px; margin: 0 0 4px; font: 600 12px/1.2 var(--font-body); color: var(--text); text-align: left; }
+.sub-head:hover { border-color: var(--muted); }
+.sub-head.open { border-color: transparent; background: none; padding-left: 2px; margin-top: 4px; }
+.sub-head.has-on { border-color: var(--brass); }
+.sub-head b { font-weight: 600; } .sub-head small { font: 400 10.5px/1 var(--font-mono); color: var(--muted); }
+.sub-strip { margin-left: auto; display: inline-flex; gap: 2px; }
+.sub-strip canvas { width: 24px; height: 24px; border-radius: 3px; background: var(--ink); display: block; }
+.sub-head.open .sub-strip { display: none; }
+.lib-all { display: flex; justify-content: flex-end; gap: 12px; margin-top: 5px; }
+.lib-all button { background: none; border: 0; padding: 0; font-size: 11.5px; color: var(--signal); }
+.lib-all button:hover { text-decoration: underline; }
+.lib-all[hidden] { display: none; }
 .cat-grid { margin-bottom: 2px; }
 .opt-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .btn.small { padding: 3px 8px; font-size: 12px; }
@@ -189,7 +205,7 @@ kbd { font: 10px/1 var(--font-mono); color: var(--muted); }
 .view3d { position: absolute; inset: 0; z-index: 4; background: var(--ink); }
 .view3d-frame { display: block; width: 100%; height: 100%; border: 0; }
 #cv { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: crosshair; }
-/* The bar on the map (menu plan slice 3): the tool and its keys on the left, the tool's choice and Display on the right.
+/* The bar on the map (menu plan slice 3): the tool and its keys on the left, the tool's choice, Show and Style on the right.
    It floats over the canvas, so the canvas keeps its size and place (npm run fp-ab). Clicks pass through it to the map,
    except on its buttons. It is a size container, so it can drop its extras on a narrow stage instead of overflowing. */
 .mapbar { position: absolute; left: 8px; right: 8px; top: 8px; z-index: 3; height: 36px; container-type: inline-size; pointer-events: none; }
@@ -211,15 +227,23 @@ kbd { font: 10px/1 var(--font-mono); color: var(--muted); }
 .mb-choice canvas { width: 20px; height: 20px; flex: none; }
 .mb-choice svg { width: 14px; height: 14px; }
 .mb-choice .seg button { padding: 2px 8px; font-size: 12px; }
-#btnDisplay { display: inline-flex; align-items: center; gap: 6px; background: var(--raised); border: 1px solid var(--line); border-radius: 5px; padding: 2px 7px 2px 2px; font-size: 12.5px; flex: none; }
-#btnDisplay:hover, #btnDisplay[aria-expanded="true"] { border-color: var(--muted); }
-#btnDisplay canvas { display: block; border-radius: 3px; }
-#btnDisplay .dmain { width: 44px; height: 22px; }
-#btnDisplay .minis { display: inline-flex; gap: 2px; }
-#btnDisplay .minis canvas { width: 20px; height: 16px; }
-#btnDisplay .minis canvas.off { opacity: .3; filter: grayscale(1); }
+/* Show (D1): Grid, Light and Below as toggle buttons with their icons on the left. A lit button is green. */
+.mb-show { display: inline-flex; align-items: center; gap: 4px; flex: none; padding-left: 8px; border-left: 1px solid var(--line); }
+.mb-tog { display: inline-flex; align-items: center; gap: 5px; background: transparent; border: 1px solid var(--line); border-radius: 5px; padding: 2px 8px 2px 6px; font-size: 12.5px; color: var(--muted); }
+.mb-tog svg.i { width: 14px; height: 14px; }
+.mb-tog:hover:not([aria-disabled="true"]) { border-color: var(--muted); color: var(--text); }
+.mb-tog.on { background: rgba(116,179,92,.15); border-color: #4f7d3d; color: var(--text); }
+.mb-tog.on svg.i { color: #a3d88c; }
+.mb-tog[aria-disabled="true"] { opacity: .45; cursor: default; }
+/* Style (D1): the same picture dropdown as the picker's (A1). */
+.mb-style { display: inline-flex; align-items: center; gap: 6px; background: var(--raised); border: 1px solid var(--line); border-radius: 5px; padding: 2px 6px 2px 2px; font-size: 12.5px; flex: none; }
+.mb-style:hover, .mb-style[aria-expanded="true"] { border-color: var(--muted); }
+.mb-style canvas { width: 44px; height: 22px; border-radius: 3px; display: block; }
+.mb-style svg.i { width: 12px; height: 12px; }
+.menu.stylemenu { width: 300px; display: grid; gap: 4px; padding: 6px; }
+.stylemenu[hidden] { display: none; }
 .mb-choice .seg .short { display: none; }
-#btnDisplay[hidden] { display: none; }
+.mb-show[hidden], .mb-style[hidden] { display: none; }
 /* Walk (menu plan slice 6): the same bar over the first-person view (#fpWrap is z-index 4), with the mouse mode on the right. */
 #app.walking .mapbar { z-index: 5; }
 #mbMouse button { display: inline-flex; align-items: center; gap: 5px; }
@@ -228,34 +252,37 @@ kbd { font: 10px/1 var(--font-mono); color: var(--muted); }
 .mb-choice .btn { padding: 2px 8px; font-size: 12px; flex: none; }
 .mb-choice .btn.needs { border-color: var(--brass); color: var(--brass); } /* Refresh, when the levels changed since the 3D page took its snapshot */
 #mbMouse .lk svg { width: 12px; height: 12px; }
-/* Room runs short on a small window with both panels open (1280 px and less). Drop the pictures on Display and the choice's
-   label word, and shorten Erase's choices. Below that (1200 px) drop the tool's name, as its card in the tool panel is lit, and
-   the choice's name where a swatch or picture stands for it (the tooltip still names it).
-   Each tier leaves room for the widest tool: 8 px on Linux and 70 px on Windows, because Linux fonts ran about 60 px wider on the Brush row (e2e/editor-menu.cjs). */
-@container (max-width: 760px) {
-  #btnDisplay .minis, #btnDisplay .dmain, .mb-choice .lbl, .mb-choice .seg .full { display: none; }
-  .mb-choice .seg .short { display: inline; }
-  #btnDisplay { padding-left: 8px; }
-  .mb-keys { gap: 9px; }
+/* The bar keeps every key pair at 1200, 1280 and 1440 px with both panels open, so Show and Style give way first.
+   Under 1000 px of bar (a window under 1560 px) Show and Style drop their words; the icons and the style's picture stay,
+   lit when on, and their tooltips name them. At 760 px or less (1280 px) the choice's label word goes, Erase's choices
+   shorten, the tool's name goes (its card in the tool panel is lit), the choice's name goes where a swatch or picture stands
+   for it, and the gaps and the style's picture shrink. At 680 px or less (1200 px) the gaps shrink again and Style shows
+   only its picture. Each tier leaves room for the widest tool: 8 px on Linux and 70 px on Windows, because Linux fonts ran
+   about 60 px wider on the Brush row (e2e/editor-menu.cjs). */
+@container (max-width: 999px) {
+  .mb-tog span, .mb-style .nm { display: none; }
+  .mb-tog { padding: 3px 5px; }
 }
-@container (max-width: 680px) { .mb-tool span, .mb-choice i + b, .mb-choice canvas + b, .mb-choice svg + b { display: none; } }
-/* The Display panel under the bar's Display button: Show and Style as one family of thumbnails. It stays open while you toggle. */
-.menu.dispmenu { display: flex; gap: 12px; padding: 8px 10px 10px; min-width: 0; }
-.dispmenu[hidden] { display: none; }
-.dispmenu .grp { display: grid; gap: 5px; align-content: start; }
-.dispmenu .grp + .grp { border-left: 1px solid var(--line); padding-left: 12px; }
-.dispmenu .gl { font-size: 10px; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
-.dispmenu .row { display: flex; gap: 6px; }
-.tcard { position: relative; border: 1px solid var(--line); border-radius: 5px; padding: 2px; background: var(--ink); display: grid; justify-items: center; font-size: 11px; gap: 2px; color: var(--muted); }
-.tcard canvas { width: 58px; height: 29px; border-radius: 3px; display: block; transition: opacity .15s, filter .15s; }
-.tcard:hover:not([aria-disabled="true"]) { border-color: var(--muted); }
-.tcard.style:not(.on) canvas { opacity: .5; filter: grayscale(.45); }
-.tcard.style:not(.on):hover canvas { opacity: .85; filter: none; }
-.tcard.style.on { border-color: var(--brass); color: var(--text); }
-.tcard.show .chk { position: absolute; top: -5px; right: -5px; width: 14px; height: 14px; border-radius: 50%; background: var(--raised); border: 1px solid var(--line); color: var(--brass-ink); font: 700 9px/12px var(--font-body); text-align: center; }
-.tcard.show.on .chk { background: var(--brass); border-color: var(--brass); }
-.tcard.show.on { color: var(--text); border-color: #6b5a33; }
-.tcard.show:not(.on) canvas { opacity: .3; filter: grayscale(1); }
+@container (max-width: 760px) {
+  .mb-choice .lbl, .mb-choice .seg .full, .mb-tool span, .mb-choice i + b, .mb-choice canvas + b, .mb-choice svg + b { display: none; }
+  .mb-choice .seg .short { display: inline; }
+  .mb-keys { gap: 9px; }
+  .mb-row { gap: 6px; }
+  .mb-style { gap: 3px; }
+  .mb-style canvas { width: 32px; height: 16px; }
+  .mb-tog { padding: 3px 4px; }
+  .mb-show { gap: 3px; padding-left: 6px; }
+}
+@container (max-width: 680px) {
+  .mb-row { gap: 4px; padding-left: 6px; }
+  .mb-keys { gap: 7px; }
+  .mb-style svg.i { display: none; }
+  .mb-style { padding: 2px; }
+  .mb-tog { padding: 3px; }
+  .mb-show { gap: 2px; padding-left: 4px; }
+  .mb-tool { padding-right: 6px; }
+  .mb-choice { padding-left: 6px; }
+}
 #stage.dropping::after { content: "Drop a map file to load it"; position: absolute; inset: 12px; border: 2px dashed var(--signal); border-radius: 8px;
   display: grid; place-items: center; background: rgba(16,21,24,.8); font: 600 20px var(--font-display); pointer-events: none; }
 #status { grid-area: status; display: flex; gap: 18px; align-items: center; padding: 4px 10px; background: var(--panel); border-top: 1px solid var(--line);
@@ -306,22 +333,49 @@ kbd { font: 10px/1 var(--font-mono); color: var(--muted); }
 .setrow b { font: 600 14px/1.1 var(--font-display); display: block; }
 .setrow small { color: var(--muted); font-size: 11.5px; }
 /* setting picker: landscape on desktop, settings scroll on the left, options stay in view on the right */
+/* Share (F2): one row per way to share, the chosen row lit; the link and its note show under the rows when Link is chosen. */
+.modal.share { width: min(620px, 100%); }
+.share-ways { display: grid; gap: 6px; margin: 4px 0 10px; }
+.share-way { display: grid; grid-template-columns: auto 1fr; gap: 10px; align-items: start; background: var(--raised); border: 1px solid var(--line); border-radius: 7px; padding: 9px 12px; cursor: pointer; }
+.share-way:hover { border-color: var(--muted); }
+.share-way.on { border-color: var(--brass); background: rgba(212,165,74,.07); }
+.share-way input { margin-top: 3px; }
+.share-way b { font-weight: 600; }
+.share-way small { display: block; color: var(--muted); font-size: 12px; line-height: 1.4; margin-top: 2px; }
+.share-way small.share-size { display: inline; font-size: 12.5px; }
+.share-linkbox[hidden] { display: none; }
 .modal.picker { width: min(1480px, 100%); height: min(1120px, 100%); display: grid; grid-template-rows: auto minmax(0, 1fr); overflow: hidden; padding-bottom: 16px; }
 .picker-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 20px; }
 .picker-head p { max-width: none; margin-bottom: 10px; }
-.picker-styles { display: flex; align-items: center; gap: 10px; flex: none; padding-top: 8px; }
-.picker-styles .set-group { margin: 0; }
+.picker-head p.picker-warn { color: var(--brass); margin-top: -6px; }
+/* The Style dropdown (A1): its label sits outside the button. The picker's own list opens under it; the map bar's uses #styleMenu. */
+.sdd { display: inline-flex; align-items: center; gap: 8px; margin-left: auto; position: relative; }
+.sdd-label { font-size: 10.5px; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
+.sdd-btn { display: inline-flex; align-items: center; gap: 8px; background: var(--raised); border: 1px solid var(--line); border-radius: 6px; padding: 3px 8px 3px 3px; font-size: 13px; }
+.sdd-btn:hover, .sdd-btn[aria-expanded="true"] { border-color: var(--muted); }
+.sdd-btn canvas { width: 48px; height: 24px; border-radius: 3px; display: block; }
+.sdd-btn svg { width: 12px; height: 12px; }
+.sdd-list { position: absolute; right: 0; top: calc(100% + 4px); z-index: 20; width: 300px; display: grid; gap: 4px; padding: 6px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 10px 30px rgba(0,0,0,.5); }
+.sdd-list[hidden] { display: none; }
+.style-row { display: grid; grid-template-columns: 80px 1fr; gap: 10px; align-items: center; text-align: left; background: none; border: 1px solid transparent; border-radius: 6px; padding: 4px; white-space: normal; }
+.style-row:hover { border-color: var(--line); background: var(--raised); }
+.style-row.on { border-color: var(--brass); background: rgba(212,165,74,.08); }
+.style-row canvas { width: 80px; height: 40px; border-radius: 4px; display: block; }
+.style-row b { display: block; font-weight: 600; font-size: 13px; }
+.style-row small { display: block; color: var(--muted); font-size: 11.5px; line-height: 1.3; }
 .picker-body { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 20px; min-height: 0; }
 .picker-main { display: grid; grid-template-rows: auto minmax(0, 1fr); min-height: 0; }
 .picker-settings { overflow-y: auto; min-height: 0; padding-right: 8px; position: relative; }
 .picker .settings { grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 10px; }
 /* category index and panels; --g is the category colour, set inline from GROUP_COLOURS */
-.picker-index { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 8px 10px 0; margin-bottom: 10px; border-bottom: 1px solid var(--line); }
-.picker-index button { display: inline-flex; align-items: center; gap: 7px; background: var(--raised); border: 1px solid var(--line); border-radius: 999px; padding: 5px 12px 5px 10px; font-size: 13px; }
-.picker-index button:hover { border-color: var(--muted); }
-.picker-index button i { width: 9px; height: 9px; border-radius: 50%; background: var(--g); }
-.picker-index button small { color: var(--muted); font-family: var(--font-mono); font-size: 11px; }
-.picker-index button.here { border-color: var(--g); box-shadow: inset 0 0 0 1px var(--g); }
+.picker-index { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 0 8px 10px 0; margin-bottom: 10px; border-bottom: 1px solid var(--line); }
+.picker-index button[data-g] { display: inline-flex; align-items: center; gap: 7px; background: var(--raised); border: 1px solid var(--line); border-radius: 999px; padding: 5px 12px 5px 10px; font-size: 13px; }
+.picker-index button[data-g]:hover { border-color: var(--muted); }
+.picker-index button[data-g] i { width: 9px; height: 9px; border-radius: 50%; background: var(--g); }
+.picker-index button[data-g] small { color: var(--muted); font-family: var(--font-mono); font-size: 11px; }
+.picker-index button[data-g].here { border-color: var(--g); box-shadow: inset 0 0 0 1px var(--g); }
+/* At 1400 px and less the six pills and the Style dropdown only share one line if the pills are a little tighter. */
+@media (max-width: 1400px) { .picker-index { gap: 5px; } .picker-index button[data-g] { padding: 4px 9px 4px 8px; gap: 6px; font-size: 12.5px; } .sdd { gap: 6px; } .sdd-btn canvas { width: 40px; height: 20px; } }
 .set-panel { background: rgba(255,255,255,.018); border: 1px solid var(--line); border-left: 3px solid var(--g); border-radius: 8px; padding: 10px 12px 12px; margin: 0 0 14px; }
 /* overrides the global panel h2 (small, spaced capitals, count pushed right) */
 .set-panel-head { display: flex; justify-content: flex-start; align-items: baseline; gap: 10px; margin: 0 0 10px; font: 600 20px/1.1 var(--font-display); letter-spacing: 0; text-transform: none; color: var(--text); }
@@ -347,7 +401,10 @@ kbd { font: 10px/1 var(--font-mono); color: var(--muted); }
    Windows ones, hence the margin above the ~890 px where the panel first overflows on Windows. */
 @media (max-height: 1000px) { .picker-side .picker-hint:not(.keep) { display: none; } }
 .picker-gen { display: grid; gap: 8px; padding-left: 12px; border-left: 2px solid var(--line); }
-.picker-gen.off { opacity: .45; }
+.picker-gen[hidden], .picker-side label[hidden] { display: none; }
+/* G1: the Blank canvas card, an empty grid with a dashed edge, in its own section above the settings */
+.blank-panel .settings { grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); }
+.setting-card.blank-card canvas { outline: 1px dashed var(--muted); outline-offset: -1px; }
 .picker-create { padding: 10px 14px; font-size: 15px; }
 .picker-other { display: grid; gap: 8px; margin-top: auto; padding-top: 12px; border-top: 1px solid var(--line); }
 @media (max-width: 900px), (orientation: portrait) {
@@ -404,7 +461,6 @@ kbd { font: 10px/1 var(--font-mono); color: var(--muted); }
 @media (max-width: 860px) {
   #left, #right { grid-area: stage; z-index: 5; box-shadow: 0 0 30px rgba(0,0,0,.6); }
   #left { justify-self: start; } #right { justify-self: end; }
-  .brand span { display: none; }
   #status #stTool { display: none; }
 }
 @media (prefers-reduced-motion: no-preference) { .toast { animation: rise .18s ease-out; } }
@@ -415,7 +471,7 @@ kbd { font: 10px/1 var(--font-mono); color: var(--muted); }
 <div id="app">
   <header id="topbar">
     <button id="btnLeft" class="icon-btn" type="button" title="Show or hide tools" aria-label="Show or hide the tool panel"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="2" y="3" width="12" height="10" rx="1.5"/><path d="M6 3v10"/></svg></button>
-    <div class="brand">Five Foot Step <span>battle map editor</span></div>
+    <div class="brand">Five Foot Step</div>
     <div class="mapchip" id="mapChip">
       <button id="btnMapMenu" type="button" aria-haspopup="menu" aria-expanded="false" title="This map: rename it or change its setting"><canvas id="mapChipThumb" width="92" height="46" aria-hidden="true"></canvas><b id="mapChipName"></b></button>
       <button id="btnSettingPart" class="setpart" type="button" title="Setting for the whole map, every level. Click to change it; nothing you drew is lost."><span id="mapChipSetting"></span><svg class="i" viewBox="0 0 16 16"><path d="M4 6l4 4 4-4"/></svg></button>
@@ -449,6 +505,7 @@ kbd { font: 10px/1 var(--font-mono); color: var(--muted); }
       <h2><b id="catalogTitle">Objects</b> <span id="catalogCount"></span></h2>
       <div class="cat-tools">
         <input id="catalogSearch" type="search" placeholder="Find an object" aria-label="Find an object">
+        <div class="lib-all"><button id="libOpenAll" type="button" title="Open every group and kind in this list">Open all</button><button id="libCloseAll" type="button" title="Fold every kind back to one row">Close all</button></div>
       </div>
       <div id="catalog"></div>
     </section>
@@ -460,7 +517,8 @@ kbd { font: 10px/1 var(--font-mono); color: var(--muted); }
       <span id="mbKeys" class="mb-keys"></span>
       <span class="grow"></span>
       <span id="mbChoice" class="mb-choice"></span>
-      <button id="btnDisplay" type="button" aria-haspopup="dialog" aria-expanded="false" title="Display: the map style, and the grid, light and the level below. None of this changes the map itself."><canvas class="dmain" width="88" height="44" aria-hidden="true"></canvas><span class="minis" aria-hidden="true"></span>Display<svg class="i" viewBox="0 0 16 16"><path d="M4 6l4 4 4-4"/></svg></button>
+      <span id="mbShow" class="mb-show" role="group" aria-label="Show"></span>
+      <button id="btnStyle" class="mb-style" type="button" aria-haspopup="listbox" aria-expanded="false"><canvas width="96" height="48" aria-hidden="true"></canvas><span class="nm"></span><svg class="i" viewBox="0 0 16 16"><path d="M4 6l4 4 4-4"/></svg></button>
     </div></div>
     <!-- The levels list (menu plan slice 4): one line per level, in every view. Right-click a level for its menu. -->
     <div id="levels" class="levels" role="group" aria-label="Levels"><div class="fh"><span>Levels</span><span id="lvCount"></span></div><div id="lvRows" class="rows"></div><button id="btnAddLevel" class="add" type="button" title="Add a level below the others">+ Add level</button></div>
@@ -487,7 +545,8 @@ kbd { font: 10px/1 var(--font-mono); color: var(--muted); }
   <div class="cap" id="mapMenuCap"></div>
   <button id="btnRename" class="mi" type="button" role="menuitem">Rename map…</button>
   <hr>
-  <button id="btnChangeSetting" class="mi" type="button" role="menuitem">Change setting…<small id="mapMenuSetting"></small></button>
+  <button id="btnChangeSetting" class="mi" type="button" role="menuitem" title="Give this map another setting. Everything you drew stays.">Change setting…<small id="mapMenuSetting"></small></button>
+  <button id="btnNewFromSetting" class="mi" type="button" role="menuitem" title="Start a new map from a setting. It replaces the map you have open.">New map from a setting…</button>
 </div>
 <div id="levelMenu" class="menu" role="menu" aria-label="This level" hidden>
   <div class="cap" id="levelMenuCap"></div>
@@ -499,9 +558,9 @@ kbd { font: 10px/1 var(--font-mono); color: var(--muted); }
   <button class="mi danger" type="button" role="menuitem" data-act="del">Delete level</button>
 </div>
 <div id="settingMenu" class="menu setmenu" role="dialog" aria-label="Setting for the whole map" hidden></div>
-<div id="displayMenu" class="menu dispmenu" role="dialog" aria-label="Display" hidden></div>
+<div id="styleMenu" class="menu stylemenu" role="listbox" aria-label="Map style" hidden></div>
 <div id="fileMenu" class="menu" role="menu" aria-label="File" hidden>
-  <button id="btnNew" class="mi" type="button" role="menuitem" title="Start a new map. It replaces the map you have open.">New map…</button>
+  <button id="btnNew" class="mi" type="button" role="menuitem" title="Start a new map from a setting. It replaces the map you have open.">Pick a setting…<small>new map</small></button>
   <button id="btnLoad" class="mi" type="button" role="menuitem" title="Open a saved .battlemap.json file">Open…<small>Ctrl+O</small></button>
   <hr>
   <button id="btnExport" class="mi" type="button" role="menuitem" title="Export the level you are looking at as a PNG image">Picture of this level (PNG)…</button>

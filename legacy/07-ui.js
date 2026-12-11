@@ -34,6 +34,8 @@ const UI = (() => {
   function rememberGen(params) { lastGen = params ? { map: S().map, params: Object.assign({}, params) } : null; }
   let catalogKey = "", propsKey = "", binders = [], modalCleanup = null, saveStatus = { text: "", warn: false }, flash = null, flashTimer = null, linkLevelChoice = null;
   const collapsed = new Set();
+  // The library's kinds (Furniture, Doors, ...) and prebuilt groups start folded; the ones opened are kept here (gridwalk.libOpen).
+  const libOpen = new Set();
   const store = { get(k) { try { return JSON.parse(localStorage.getItem("gridwalk." + k)); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem("gridwalk." + k, JSON.stringify(v)); } catch (e) { /* optional */ } }, del(k) { try { localStorage.removeItem("gridwalk." + k); } catch (e) { /* optional */ } } };
   // Reduce motion: "on" or "off" in storage once the player chooses; absent means follow the system setting.
   const systemReducesMotion = () => { try { return window.matchMedia("(prefers-reduced-motion: reduce)").matches; } catch (e) { return false; } };
@@ -189,7 +191,7 @@ const UI = (() => {
   }
 
   /* ---------------- the bar on the map (menu plan slices 3 and 6) ----------------
-     Map view: the tool, its keys as key-caps, the tool's choice, and the Display button.
+     Map view: the tool, its keys as key-caps, the tool's choice, the Show buttons and the Style dropdown.
      Walk: "Walk", its keys, and the mouse mode. Bird's-eye (slice 7): its keys, the level layout, Refresh and New tab. */
   // [value, label in the left panel, label in the bar, the bar's label when the window is narrow, what a drag removes]
   const ERASE_CHOICES = [
@@ -198,11 +200,18 @@ const UI = (() => {
     ["walls", "Walls and doors", "Walls, doors", "Walls", "Every wall, door, window and secret door in the area and on its edge. Floor and objects stay"],
     ["objects", "Objects only", "Objects", "Objects", "Objects whose top-left square is in the area. Floor, walls and doors stay"],
   ];
-  const WALL_TYPES = { wall: "Wall", window: "Window", secret: "Secret", erase: "Erase" }; // the same words as the Wall tool's choices in the left panel
+  const WALL_TYPES = { wall: "Wall", window: "Window", secret: "Secret", erase: "Erase" }; // the same words as the Wall tool's cards in the left panel
+  // The line under the Wall tool's cards. Windows stop walkers but not sight (edgeBlocksSight); player copies draw a secret door as a wall (playerView).
+  const WALL_HINTS = {
+    wall: "A solid wall along the cell edges you drag over.",
+    window: "A wall you can see through, in first person too. Nobody can walk through it.",
+    secret: "A secret door. Player copies show it as a plain wall.",
+    erase: "Removes every wall, window, door and secret door along your drag.",
+  };
   const SHOW_OPTS = [
-    { key: "showGrid", name: "Grid", k: "G", tip: "Draw the 5-foot grid lines." },
-    { key: "showLight", name: "Light", k: "L", tip: "Draw the glow of torches, braziers and fires." },
-    { key: "showGhost", name: "Below", k: "H", tip: "Draw the level below as a faint ghost wherever this level has no floor." },
+    { key: "showGrid", name: "Grid", k: "G", tip: "Draw the 5-foot grid lines.", icon: "M2.5 2.5h11v11h-11zM6.2 2.5v11M9.8 2.5v11M2.5 6.2h11M2.5 9.8h11" },
+    { key: "showLight", name: "Light", k: "L", tip: "Draw the glow of torches, braziers and fires.", icon: "M8 1.8c2.4 2.6 3.8 4.4 3.8 6.9a3.8 3.8 0 0 1-7.6 0c0-1.6.8-2.8 1.6-3.6.2 1.3.8 2.1 1.6 2.4C7.2 5.6 7.4 3.7 8 1.8z" },
+    { key: "showGhost", name: "Below", k: "H", tip: "Draw the level below as a faint ghost wherever this level has no floor.", icon: "M8 2l6 3.3L8 8.6 2 5.3zM2 8.3l6 3.3 6-3.3M2 11.3l6 3.3 6-3.3" },
   ];
   const STYLE_INFO = {
     tactical: "Clean grid, flat colours. Best for the table and for print.",
@@ -251,7 +260,7 @@ const UI = (() => {
     if (key === mapBarKey) return;
     mapBarKey = key;
     $("mapBar").setAttribute("aria-label", "Walk keys and mouse");
-    $("btnDisplay").hidden = true;
+    $("mbShow").hidden = true; $("btnStyle").hidden = true;
     $("mbTool").innerHTML = '<svg class="i" viewBox="0 0 16 16"><path d="' + WALK_ICON + '"/></svg>';
     $("mbTool").append(h("span", { text: "Walk" }));
     $("mbTool").title = "Walk: you walk the current level at eye height. Doors open and stairs take you to their level.";
@@ -287,7 +296,7 @@ const UI = (() => {
     if (key === mapBarKey) return;
     mapBarKey = key;
     $("mapBar").setAttribute("aria-label", "Bird's-eye keys and levels");
-    $("btnDisplay").hidden = true;
+    $("mbShow").hidden = true; $("btnStyle").hidden = true;
     $("mbTool").innerHTML = '<svg class="i" viewBox="0 0 16 16"><path d="' + BIRD_ICON + '"/></svg>';
     $("mbTool").append(h("span", { text: "Bird's-eye" }));
     $("mbTool").title = "Bird's-eye: the whole map in 3D, as it was when the view opened. Refresh shows your latest edits.";
@@ -316,7 +325,7 @@ const UI = (() => {
   function renderMapBar() {
     const st = S(), bar = $("mapBar"), walk = !!st.map && st.mode === "fp", bird = !!st.map && !walk && !!view3d, show = walk || bird || (!!st.map && st.mode === "2d");
     if (bar.hidden === show) bar.hidden = !show;
-    if (!show || walk || bird) { if (menuEl === $("displayMenu")) closeMenu(); }
+    if (!show || walk || bird) { if (menuEl === $("styleMenu")) closeMenu(); }
     if (walk) { renderWalkBar(); return; }
     if (bird) { renderBirdBar(); return; }
     if (!show) return;
@@ -325,7 +334,7 @@ const UI = (() => {
     if (key === mapBarKey) return;
     mapBarKey = key;
     bar.setAttribute("aria-label", "Tool and display");
-    $("btnDisplay").hidden = false;
+    $("mbShow").hidden = false; $("btnStyle").hidden = false;
     const tool = TOOLS.find((t) => t.id === st.tool);
     $("mbTool").innerHTML = toolSvg(tool.id);
     $("mbTool").append(h("span", { text: tool.name }));
@@ -335,74 +344,48 @@ const UI = (() => {
     $("mbChoice").replaceChildren(...(!choice ? [] : choice.node ? [choice.node()]
       : [h("span", { class: "lbl", text: choice.label }), choice.icon ? choice.icon() : null, h("b", { text: choice.name })].filter(Boolean)));
     $("mbChoice").title = choice && !choice.node ? choice.label + ": " + choice.name : "";
-    paintDisplayButton();
-    fitMapKeys(); // last, once the choice and Display have their widths
-    if (menuEl === $("displayMenu")) fillDisplayPanel();
+    paintShowAndStyle();
+    fitMapKeys(); // last, once the choice, Show and Style have their widths
+    if (menuEl === $("styleMenu")) fillStyleMenu();
   }
 
-  /* Display: Show (grid, light, the level below) and Style (Tactical, Parchment, Painted) as thumbnails, drawn at runtime by the
-     real renderer. They are drawn once per setting and style, and kept: the panel's canvases are redrawn in place, never replaced. */
-  const dispThumbs = { setting: null, showKey: null, style: {}, show: {} };
-  /** One of the Show thumbnails: a small room in this setting, drawn with only that one thing turned on. */
-  function showPreview(canvas, setting, styleId, which) {
-    const room = (L, x0, x1, ids) => {
-      for (let y = 1; y <= 3; y++) for (let x = x0; x <= x1; x++) L.cells[y][x] = makeCell(setting.defaultTerrain);
-      Generators.wallOffEmpty(L);
-      ids.forEach(([id, x, y]) => { if (CATALOG_BY_ID[id]) L.objects.push(clampObject(L, makeObject(id, x, y, 0))); });
-    };
-    const picks = setting.objectPalette.filter((id) => CATALOG_BY_ID[id] && id !== "player_start" && !CATALOG_BY_ID[id].light);
-    const map = makeMap({ settingId: setting.settingId, width: 8, height: 5 }), L = map.levels[0];
-    let below = null;
-    if (which === "showGhost") { // a small room here, and a bigger one on the level below that shows through as a ghost
-      room(L, 1, 2, []);
-      below = makeMap({ settingId: setting.settingId, width: 8, height: 5 }).levels[0];
-      room(below, 3, 6, [[picks[0], 4, 2], [picks[1], 5, 1]]);
-    } else room(L, 1, 6, [["torch", 2, 1], [picks[0], 4, 2], [picks[1], 5, 1]]);
-    const z = canvas.width / 7;
-    Render2D.draw(canvas.getContext("2d"), canvas.width, canvas.height, { map, level: L, pxPerCell: z, originX: -0.5 * z, originY: -0.75 * z, dpr: 2, styleId,
-      showGrid: which === "showGrid", showLight: which === "showLight", below, overlay: {} });
+  /* Show and Style on the map bar (D1). The style's picture is drawn by the real renderer in the map's setting, once per
+     setting, and kept: the button's canvas is a copy of it. */
+  const styleThumbs = { setting: null, byStyle: {} };
+  function styleThumb(id) {
+    const setting = getSetting(S().map.settingId);
+    if (styleThumbs.setting !== setting.settingId) { styleThumbs.setting = setting.settingId; styleThumbs.byStyle = {}; }
+    if (!styleThumbs.byStyle[id]) { const cv = h("canvas", { width: 160, height: 80 }); settingPreview(cv, setting, id); styleThumbs.byStyle[id] = cv; }
+    return styleThumbs.byStyle[id];
   }
-  function displayThumbs() {
-    const st = S(), setting = getSetting(st.map.settingId), showKey = setting.settingId + ":" + st.styleId;
-    for (const id of Object.keys(Render2D.STYLES)) if (!dispThumbs.style[id]) dispThumbs.style[id] = h("canvas", { width: 116, height: 58, "aria-hidden": "true" });
-    for (const o of SHOW_OPTS) if (!dispThumbs.show[o.key]) dispThumbs.show[o.key] = h("canvas", { width: 116, height: 58, "aria-hidden": "true" });
-    if (dispThumbs.setting !== setting.settingId) { // the three styles look different in each setting
-      dispThumbs.setting = setting.settingId;
-      for (const id of Object.keys(Render2D.STYLES)) settingPreview(dispThumbs.style[id], setting, id);
-    }
-    if (dispThumbs.showKey !== showKey) { // Show is drawn in the style in use, so it looks like the map
-      dispThumbs.showKey = showKey;
-      for (const o of SHOW_OPTS) showPreview(dispThumbs.show[o.key], setting, st.styleId, o.key);
-    }
-    return dispThumbs;
-  }
-  /** The Display button carries small copies: the style in use, and the three Show pictures, faded when off. */
-  function paintDisplayButton() {
-    const st = S(), t = displayThumbs(), button = $("btnDisplay"), main = button.querySelector(".dmain"), minis = button.querySelector(".minis"), below = hasBelow();
-    const copy = (dst, src) => { const c = dst.getContext("2d"), sw = Math.min(src.width, src.height * dst.width / dst.height), sh = sw * dst.height / dst.width; c.clearRect(0, 0, dst.width, dst.height); c.drawImage(src, (src.width - sw) / 2, (src.height - sh) / 2, sw, sh, 0, 0, dst.width, dst.height); };
-    copy(main, t.style[st.styleId] || t.style.tactical);
-    if (minis.children.length !== SHOW_OPTS.length) minis.replaceChildren(...SHOW_OPTS.map(() => h("canvas", { width: 40, height: 32 })));
-    SHOW_OPTS.forEach((o, i) => { const cv = minis.children[i]; copy(cv, t.show[o.key]); cv.classList.toggle("off", !(st[o.key] && (o.key !== "showGhost" || below))); });
-    const styleName = (Render2D.STYLES[st.styleId] || {}).name || st.styleId, on = SHOW_OPTS.filter((o) => st[o.key] && (o.key !== "showGhost" || below)).map((o) => o.name.toLowerCase());
-    button.title = "Display: " + styleName + " style, showing " + (on.length ? on.join(", ") : "nothing extra") + ". Change the map style, and show or hide the grid, light and the level below. None of this changes the map itself.";
-  }
-  /** Builds the panel the first time, then only moves the marks. The panel stays open while you toggle. */
-  function fillDisplayPanel() {
-    const st = S(), menu = $("displayMenu"), t = displayThumbs(), below = hasBelow();
-    if (!menu.firstChild) menu.replaceChildren(
-      h("div", { class: "grp" }, h("span", { class: "gl", text: "Show" }), h("div", { class: "row", role: "group", "aria-label": "Show" },
-        SHOW_OPTS.map((o) => h("button", { type: "button", class: "tcard show", "data-show": o.key, onclick: () => toggleShow(o.key) }, h("span", { class: "chk", "aria-hidden": "true" }), t.show[o.key], o.name)))),
-      h("div", { class: "grp" }, h("span", { class: "gl", text: "Style" }), h("div", { class: "row", role: "group", "aria-label": "Style" },
-        Object.entries(Render2D.STYLES).map(([id, s]) => h("button", { type: "button", class: "tcard style", "data-style": id, title: "Style: " + s.name + ". " + (STYLE_INFO[id] || "") + " It does not change the map itself.", onclick: () => setStyle(id) }, t.style[id], s.name)))));
-    for (const b of menu.querySelectorAll(".tcard.show")) {
+  /** Builds the three Show buttons the first time, then only moves their marks; paints the Style button's picture and name. */
+  function paintShowAndStyle() {
+    const st = S(), box = $("mbShow"), below = hasBelow();
+    if (!box.firstChild) box.replaceChildren(...SHOW_OPTS.map((o) => {
+      const b = h("button", { type: "button", class: "mb-tog", "data-show": o.key, onclick: () => toggleShow(o.key) }, h("span", { text: o.name }));
+      b.insertAdjacentHTML("afterbegin", '<svg class="i" viewBox="0 0 16 16"><path d="' + o.icon + '"/></svg>');
+      return b;
+    }));
+    for (const b of box.children) {
       const o = SHOW_OPTS.find((q) => q.key === b.dataset.show), off = o.key === "showGhost" && !below, on = !!st[o.key] && !off;
       b.classList.toggle("on", on); b.setAttribute("aria-pressed", on ? "true" : "false");
       if (off) b.setAttribute("aria-disabled", "true"); else b.removeAttribute("aria-disabled");
-      b.querySelector(".chk").textContent = on ? "✓" : "";
       b.title = off ? o.name + " (" + o.k + "): nothing to show. There is no level below this one. Add a level below it to see that level here as a faint ghost."
-        : o.name + " (" + o.k + "): " + o.tip + (on ? " On." : " Off.");
+        : o.name + " (" + o.k + "): " + o.tip + (on ? " On." : " Off.") + " It does not change the map itself.";
     }
-    for (const b of menu.querySelectorAll(".tcard.style")) { const on = b.dataset.style === st.styleId; b.classList.toggle("on", on); b.setAttribute("aria-pressed", on ? "true" : "false"); }
+    const button = $("btnStyle"), cv = button.querySelector("canvas"), src = styleThumb(st.styleId), c = cv.getContext("2d");
+    c.clearRect(0, 0, cv.width, cv.height); c.drawImage(src, 0, 0, cv.width, cv.height);
+    const name = (Render2D.STYLES[st.styleId] || {}).name || st.styleId;
+    button.querySelector(".nm").textContent = name;
+    button.title = "Style: " + name + ". " + (STYLE_INFO[st.styleId] || "") + " Click to choose another. It does not change the map itself.";
+  }
+  /** The Style list under the bar's Style button: each style drawn in this map's setting, with when to pick it. A pick closes it. */
+  /** Fills the Style list. It refills while open (G, L or H redraw the bar), so the row that had focus gets it back. */
+  function fillStyleMenu() {
+    const st = S(), setting = getSetting(st.map.settingId), menu = $("styleMenu");
+    const had = menu.contains(document.activeElement) ? document.activeElement.dataset.style : null;
+    menu.replaceChildren(...Object.keys(Render2D.STYLES).map((id) => styleRow(id, setting, id === st.styleId, (v) => { closeMenu(); setStyle(v); $("btnStyle").focus(); })));
+    if (had) { const row = menu.querySelector('[data-style="' + had + '"]'); if (row) row.focus({ preventScroll: true }); }
   }
   function toggleShow(key) {
     if (key === "showGhost" && !hasBelow()) return;
@@ -439,10 +422,12 @@ const UI = (() => {
     if (first) first.focus({ preventScroll: true });
   }
   /** Keys while focus is inside an open menu: arrows move between its items, Home and End jump to the ends. Tab, Enter and
-      Space keep their native meaning. Returns true when it used the key. */
+      Space keep their native meaning, except that Tab past the last item (or Shift+Tab before the first) wraps around:
+      leaving the menu would drop focus on the page, where the next Tab starts Walk. Returns true when it used the key. */
   const MENU_KEYS = new Set(["Tab", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Home", "End", "Enter", " ", "Delete", "Backspace"]);
   function menuKeys(ev) {
     const k = ev.key, items = [...menuEl.querySelectorAll("button:not([disabled]):not([aria-disabled=\"true\"])")], i = items.indexOf(document.activeElement);
+    if (k === "Tab" && items.length && (ev.shiftKey ? i === 0 : i === items.length - 1)) { items[ev.shiftKey ? items.length - 1 : 0].focus({ preventScroll: true }); return true; }
     if (!items.length || !["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Home", "End"].includes(k)) return false;
     let j = i < 0 ? 0 : i;
     if (k === "Home") j = 0;
@@ -520,14 +505,28 @@ const UI = (() => {
       kids.push(h("div", { class: "swatches" }, st.tool === "brush" ? sw(VOID_BRUSH, "Erase", null, "Erase floor. The Erase tool (X) set to Floor only does the same over an area") : null, ordered.map((t) => sw(t.terrainId, t.name, t.color, t.name + (t.difficult ? " (difficult terrain)" : "")))));
       if (st.tool === "brush") kids.push(h("div", { class: "opt-row" }, h("span", { class: "opt-label", text: "Size" }), seg([[1, "1"], [2, "2"], [3, "3"]], st.brushSize, (v) => Editor.setOption("brushSize", v))));
     } else if (st.tool === "wall") {
-      kids.push(seg([["wall", "Wall"], ["window", "Window"], ["secret", "Secret"], ["erase", "Erase"]], st.wallType, (v) => Editor.setOption("wallType", v)));
+      // Two rows of two cards (C4). The edge pictures are drawn by the same code as the door cards and the library's.
+      kids.push(h("div", { class: "cat-grid two edge-cards", role: "group", "aria-label": "Wall type" }, Object.keys(WALL_TYPES).map((v) => {
+        let pic;
+        if (v === "erase") { pic = h("span", { class: "card-ico", "aria-hidden": "true" }); pic.innerHTML = toolSvg("erase"); }
+        else { pic = h("canvas", { width: 156, height: 156, "aria-hidden": "true" }); Render2D.thumb(pic, { placement: "edge", edge: { type: v } }, st.map.settingId); }
+        const b = h("button", { type: "button", class: "cat-item" + (st.wallType === v ? " on" : ""), "data-wall": v, "aria-pressed": st.wallType === v ? "true" : "false", title: WALL_HINTS[v], onclick: () => Editor.setOption("wallType", v) }, pic, h("span", { text: WALL_TYPES[v] }));
+        return b;
+      })));
+      kids.push(h("p", { class: "tool-note", id: "wallHint", text: WALL_HINTS[st.wallType] || "" }));
     } else if (st.tool === "erase") {
       kids.push(h("div", { class: "opt-row" }, h("span", { class: "opt-label", text: "A drag removes" })));
       const choices = seg(ERASE_CHOICES.map(([v, label, , , title]) => [v, label, title]), st.eraseMode, (v) => Editor.setOption("eraseMode", v));
       choices.classList.add("two");
       kids.push(choices);
     } else if (st.tool === "door") {
-      kids.push(h("div", { class: "swatches" }, CATALOG.filter((e) => e.placement === "edge").map((e) => h("button", { type: "button", class: "swatch" + (st.doorTypeId === e.typeId ? " on" : ""), onclick: () => Editor.pickCatalog(e.typeId) }, h("span", { text: e.name })))));
+      kids.push(h("div", { class: "cat-grid edge-cards", role: "group", "aria-label": "Door" }, CATALOG.filter((e) => e.placement === "edge").map((e) => {
+        // not the library's cached canvas: a canvas sits in one place, and the library would lose its door pictures
+        const b = catalogItem(e, st.map.settingId, false);
+        b.classList.toggle("on", st.doorTypeId === e.typeId); b.setAttribute("aria-pressed", st.doorTypeId === e.typeId ? "true" : "false");
+        b.title = e.name + ". Click a cell edge on the map to place it; click a door to open or close it.";
+        return b;
+      })));
     } else if (st.tool === "object") {
       const e = CATALOG_BY_ID[st.objectTypeId];
       kids.push(h("div", { class: "opt-row" }, h("span", { class: "opt-label", text: (e ? e.name : "Nothing") + ", " + st.placeRotation + "°" }), h("button", { class: "btn small", type: "button", onclick: () => Editor.rotate(), text: "Rotate (R)" })));
@@ -572,14 +571,52 @@ const UI = (() => {
     if (group) b.dataset.group = group;
     return b;
   }
-  /** Objects in CATEGORIES order, each kind under a small heading; kinds the list does not hold are left out. */
-  function byKind(items, settingId) {
+  // The strip pictures are their own small canvases: a canvas can sit in only one place, and the open grids use the big ones.
+  const stripThumbs = { settingId: null, byKey: new Map() };
+  function stripPic(key, draw) {
+    if (!stripThumbs.byKey.has(key)) { const cv = h("canvas", { width: 48, height: 48, "aria-hidden": "true" }); draw(cv); stripThumbs.byKey.set(key, cv); }
+    return stripThumbs.byKey.get(key);
+  }
+  /** One kind as a folding row (H2): its name, its count and, while folded, its first four pictures. Searching opens every row. */
+  function subRow(id, name, count, open, pics, ids) {
+    const b = h("button", { type: "button", class: "sub-head" + (open ? " open" : ""), "data-sub": id, "aria-expanded": open ? "true" : "false",
+      title: (open ? "Fold " : "Open ") + name, onclick: () => { if (libOpen.has(id)) libOpen.delete(id); else libOpen.add(id); store.set("libOpen", [...libOpen]); renderCatalog(); } },
+      h("b", { text: name }), h("small", { text: count }), open ? null : h("span", { class: "sub-strip" }, pics()));
+    b.dataset.ids = ids.join(" ");
+    return b;
+  }
+  /** Objects in CATEGORIES order, each kind a folding row; kinds the list does not hold are left out. */
+  function byKind(items, settingId, gid, q) {
     const out = [], known = new Set(CATEGORIES.map((c) => c.id));
+    if (stripThumbs.settingId !== settingId) { stripThumbs.settingId = settingId; stripThumbs.byKey.clear(); }
     for (const cat of CATEGORIES.concat([{ id: null, name: "Other" }])) {
       const some = items.filter((e) => (cat.id ? e.category === cat.id : !known.has(e.category)));
-      if (some.length) out.push(h("div", { class: "cat-sub", text: cat.name }), h("div", { class: "cat-grid" }, some.map((e) => catalogItem(e, settingId, true))));
+      if (!some.length) continue;
+      const id = gid + ":" + (cat.id || "other"), open = !!q || libOpen.has(id);
+      out.push(subRow(id, cat.name, String(some.length), open, () => some.slice(0, 4).map((e) => stripPic(e.typeId, (cv) => Render2D.thumb(cv, e, settingId))), some.map((e) => e.typeId)));
+      if (open) out.push(h("div", { class: "cat-grid", "data-sub": id }, some.map((e) => catalogItem(e, settingId, true))));
     }
     return out;
+  }
+  /** A small picture of a prebuilt for a folded row's strip. */
+  function prefabPic(def, map) {
+    return stripPic("pre:" + def.id, (cv) => {
+      const pf = Library.get(def.id, 0, getSetting(map.settingId).defaultTerrain), lv = Library.toLevel(pf);
+      const img = Render2D.renderToCanvas({ settingId: map.settingId, gridFeetPerCell: GRID_FEET, levels: [lv] }, lv, 8, { styleId: "tactical", labels: false, showLight: false, showGrid: false });
+      const c = cv.getContext("2d"), s = Math.min(cv.width / img.width, cv.height / img.height);
+      c.drawImage(img, (cv.width - img.width * s) / 2, (cv.height - img.height * s) / 2, img.width * s, img.height * s);
+    });
+  }
+  /** Open all: every group and every kind in this list. Close all: every kind folds back to one row; the groups stay open. */
+  function libOpenAll(open) {
+    const subs = [...$("catalog").querySelectorAll(".sub-head")].map((b) => b.dataset.sub);
+    if (open) { subs.forEach((id) => libOpen.add(id)); [...collapsed].filter((id) => id.startsWith("lib:") || id === "recent").forEach((id) => collapsed.delete(id)); }
+    else subs.forEach((id) => libOpen.delete(id));
+    if (open) { // a folded group hides its kinds, so open the groups first and then their kinds
+      store.set("collapsed", [...collapsed]); renderCatalog();
+      [...$("catalog").querySelectorAll(".sub-head")].forEach((b) => libOpen.add(b.dataset.sub));
+    }
+    store.set("libOpen", [...libOpen]); store.set("collapsed", [...collapsed]); renderCatalog();
   }
   function renderCatalog(force) {
     const st = S(), kind = libKind();
@@ -587,7 +624,8 @@ const UI = (() => {
     if (!kind) return;
     if (kind !== lastLibKind) { lastLibKind = kind; $("catalogSearch").value = ""; force = true; }
     const q = $("catalogSearch").value.trim().toLowerCase();
-    const key = [kind, st.map.settingId, q, st.recent.join(","), [...collapsed].join(",")].join("|");
+    const key = [kind, st.map.settingId, q, st.recent.join(","), [...collapsed].join(","), [...libOpen].join(",")].join("|");
+    $("catalogSection").querySelector(".lib-all").hidden = !!q;
     if (!force && key === catalogKey) { highlightCatalog(); return; }
     catalogKey = key;
     $("catalogTitle").textContent = kind === "prefabs" ? "Prebuilts" : "Objects";
@@ -596,11 +634,12 @@ const UI = (() => {
     const kids = [];
     if (kind === "prefabs") {
       const found = Library.PREFABS.filter((d) => !q || d.name.toLowerCase().includes(q) || d.group.toLowerCase().includes(q));
+      if (stripThumbs.settingId !== st.map.settingId) { stripThumbs.settingId = st.map.settingId; stripThumbs.byKey.clear(); }
       for (const gname of Library.GROUPS) {
-        const items = found.filter((d) => d.group === gname), id = "pre:" + gname, open = !!q || !collapsed.has(id);
+        const items = found.filter((d) => d.group === gname), id = "pre:" + gname, open = !!q || libOpen.has(id);
         if (!items.length) continue;
-        kids.push(libHead(id, gname, String(items.length), open));
-        if (open) kids.push(h("div", { class: "cat-grid pre" }, items.map((d) => prefabItem(d, st.map))));
+        kids.push(subRow(id, gname, String(items.length), open, () => items.slice(0, 4).map((d) => prefabPic(d, st.map)), items.map((d) => d.id)));
+        if (open) kids.push(h("div", { class: "cat-grid pre", "data-sub": id }, items.map((d) => prefabItem(d, st.map))));
       }
       if (!found.length) kids.push(h("p", { class: "hint", text: 'No prebuilt matches "' + q + '".' }));
       $("catalogCount").textContent = q ? found.length + " of " + Library.PREFABS.length : String(Library.PREFABS.length);
@@ -626,7 +665,7 @@ const UI = (() => {
         n += found.length;
         if (q && !found.length) continue;
         kids.push(libHead(id, title, q ? found.length + " of " + items.length : String(items.length), open, gid));
-        if (open) kids.push(h("div", { class: "lib-group", "data-group": gid }, kinds ? byKind(found, setting.settingId) : h("div", { class: "cat-grid" }, found.map((e) => catalogItem(e, setting.settingId, true)))));
+        if (open) kids.push(h("div", { class: "lib-group", "data-group": gid }, kinds ? byKind(found, setting.settingId, gid, q) : h("div", { class: "cat-grid" }, found.map((e) => catalogItem(e, setting.settingId, true)))));
       }
       if (!n) kids.push(h("p", { class: "hint", text: 'No object matches "' + q + '".' }));
       $("catalogCount").textContent = q ? n + " of " + CATALOG.length : String(CATALOG.length);
@@ -638,6 +677,9 @@ const UI = (() => {
   function highlightCatalog() {
     const st = S(), active = st.tool === "door" ? st.doorTypeId : st.tool === "object" ? st.objectTypeId : null;
     for (const b of $("catalog").querySelectorAll(".cat-item")) b.classList.toggle("on", b.dataset.prefabId ? st.tool === "prefab" && b.dataset.prefabId === st.prefabId : b.dataset.typeId === active);
+    // A folded row that holds the chosen object or prebuilt is outlined, so the choice can be found again.
+    const chosen = st.tool === "prefab" ? st.prefabId : active;
+    for (const b of $("catalog").querySelectorAll(".sub-head:not(.open)")) b.classList.toggle("has-on", !!chosen && b.dataset.ids.split(" ").includes(chosen));
   }
 
   /* ---------------- properties panel ---------------- */
@@ -832,13 +874,62 @@ const UI = (() => {
   function closeModal() {
     const root = $("modalRoot");
     if (root.hidden) return false;
-    root.hidden = true; root.replaceChildren();
+    root.hidden = true; root.replaceChildren(); closePopup = null;
     const fn = modalCleanup; modalCleanup = null; if (fn) fn();
     return true;
   }
   const modalOpen = () => !$("modalRoot").hidden;
   /* A 6 x 3 room drawn in a 7 x 3.5-cell window, so the room fills the card and large
      objects stay inside its walls. The canvas is 7 cells wide at a whole number of pixels per cell. */
+  const CHEVRON = '<svg class="i" viewBox="0 0 16 16"><path d="M4 6l4 4 4-4"/></svg>';
+  /** One row of a Style list: the style drawn in this setting, its name, and when to pick it. */
+  function styleRow(id, setting, on, onPick) {
+    const cv = h("canvas", { width: 160, height: 80, "aria-hidden": "true" });
+    settingPreview(cv, setting, id);
+    return h("button", { type: "button", class: "style-row" + (on ? " on" : ""), "data-style": id, role: "option", "aria-selected": on ? "true" : "false", onclick: () => onPick(id) },
+      cv, h("span", {}, h("b", { text: Render2D.STYLES[id].name }), h("small", { text: STYLE_INFO[id] || "" })));
+  }
+  /** The picker's Style dropdown (A1): a "Style" label outside a button that shows the style's picture and name.
+      The list closes on a pick, a click outside it, or Esc (the window's Esc handler asks closePopup first). */
+  let closePopup = null;
+  function styleDropdown(getStyle, getSetting, onPick) {
+    const cv = h("canvas", { width: 96, height: 48, "aria-hidden": "true" }), name = h("span");
+    const list = h("div", { class: "sdd-list", role: "listbox", "aria-label": "Map style" });
+    list.hidden = true;
+    const button = h("button", { type: "button", class: "sdd-btn", id: "new-style", "aria-haspopup": "listbox", "aria-expanded": "false", onclick: () => setOpen(list.hidden) }, cv, name);
+    button.insertAdjacentHTML("beforeend", CHEVRON);
+    const wrap = h("div", { class: "sdd" }, h("span", { class: "sdd-label", text: "Style" }), button, list);
+    const outside = (ev) => { if (!wrap.contains(ev.target)) setOpen(false); };
+    function setOpen(open) {
+      list.hidden = !open; button.setAttribute("aria-expanded", open ? "true" : "false");
+      if (open) {
+        list.replaceChildren(...Object.keys(Render2D.STYLES).map((id) => styleRow(id, getSetting(), id === getStyle(), (v) => { setOpen(false); onPick(v); paint(); button.focus(); })));
+        document.addEventListener("pointerdown", outside, true);
+        closePopup = () => { setOpen(false); button.focus(); };
+        const on = list.querySelector(".on"); if (on) on.focus();
+      } else { document.removeEventListener("pointerdown", outside, true); closePopup = null; }
+    }
+    function paint() {
+      const id = getStyle();
+      settingPreview(cv, getSetting(), id);
+      name.textContent = Render2D.STYLES[id].name;
+      button.title = "Style: " + Render2D.STYLES[id].name + ". " + (STYLE_INFO[id] || "") + " The previews and the new map use it.";
+    }
+    paint();
+    return { el: wrap, paint };
+  }
+  /** The Blank canvas card's picture: an empty grid with a plus in the middle. */
+  function blankPreview(canvas) {
+    const c = canvas.getContext("2d"), w = canvas.width, hh = canvas.height, z = w / 14;
+    c.fillStyle = "#151b1e"; c.fillRect(0, 0, w, hh);
+    c.strokeStyle = "rgba(255,255,255,.09)"; c.lineWidth = 1;
+    for (let x = z; x < w; x += z) { c.beginPath(); c.moveTo(Math.round(x) + 0.5, 0); c.lineTo(Math.round(x) + 0.5, hh); c.stroke(); }
+    for (let y = z; y < hh; y += z) { c.beginPath(); c.moveTo(0, Math.round(y) + 0.5); c.lineTo(w, Math.round(y) + 0.5); c.stroke(); }
+    const cx = w / 2, cy = hh / 2, r = z * 0.9;
+    c.strokeStyle = "#9aa3a8"; c.lineWidth = Math.max(2, w / 200); c.setLineDash([z / 5, z / 6]);
+    c.strokeRect(cx - r, cy - r, 2 * r, 2 * r); c.setLineDash([]);
+    c.beginPath(); c.moveTo(cx - r / 2, cy); c.lineTo(cx + r / 2, cy); c.moveTo(cx, cy - r / 2); c.lineTo(cx, cy + r / 2); c.stroke();
+  }
   function settingPreview(canvas, setting, styleId) {
     const map = makeMap({ settingId: setting.settingId, width: 8, height: 5 }), L = map.levels[0];
     for (let y = 1; y <= 3; y++) for (let x = 1; x <= 6; x++) L.cells[y][x] = makeCell(x >= 5 && setting.floorPalette[1] ? setting.floorPalette[1] : setting.defaultTerrain);
@@ -878,33 +969,43 @@ const UI = (() => {
     let chosen = firstRun ? "dungeon" : S().map.settingId;
     const name = h("input", { id: "new-name", type: "text", value: "", placeholder: "Untitled map", autocomplete: "off" });
     const width = h("input", { id: "new-width", type: "number", min: 5, max: 100, value: DEFAULT_SIZE }), height = h("input", { id: "new-height", type: "number", min: 5, max: 100, value: DEFAULT_SIZE });
-    const gen = h("input", { id: "new-gen", type: "checkbox" }), seed = h("input", { id: "new-seed", type: "text", placeholder: "Seed (optional)", autocomplete: "off" });
+    const seed = h("input", { id: "new-seed", type: "text", placeholder: "Seed (optional)", autocomplete: "off" });
     const density = h("select", { id: "new-density" }, [["sparse", "Sparse"], ["normal", "Normal objects"], ["busy", "Busy"]].map(([v, t]) => h("option", { value: v, text: t }))), hazards = h("select", { id: "new-hazards" }, [["none", "No hazards"], ["normal", "Some hazards"], ["many", "Many hazards"]].map(([v, t]) => h("option", { value: v, text: t })));
     density.value = "normal"; hazards.value = "normal";
-    // A starter layout is the default, so picking a setting shows that setting. The last choice is remembered.
-    gen.checked = store.get("newMapStarter") !== false;
+    // A setting card makes a starter layout; the Blank canvas card makes an empty grid. The last choice is remembered
+    // (gridwalk.newMapStarter: false means blank), so a DM who starts blank finds the Blank canvas card chosen.
+    let blank = store.get("newMapStarter") === false;
+    const settingSel = h("select", { id: "new-setting" }, SETTING_GROUPS.map((g) => h("optgroup", { label: g }, SETTINGS.filter((s) => s.group === g).map((s) => h("option", { value: s.settingId, text: s.name })))));
+    settingSel.value = chosen;
+    settingSel.onchange = () => { chosen = settingSel.value; syncSide(); };
+    const settingLabel = h("label", { for: "new-setting", title: "The setting decides the floors, walls and objects you are offered, and the first-person look. You can change it later." }, "Setting", settingSel);
     // One short line under each option, and a fuller tooltip on its label. The size, objects,
     // hazards and starter lines follow the current choices.
     const hint = (text) => h("small", { class: "picker-hint", text });
     const sizeHint = hint(""), genHint = hint(""), densHint = hint(""), hazHint = hint("");
     sizeHint.classList.add("keep"); // the size in feet stays on a short window; see head.html
-    const genOpts = h("div", { class: "picker-gen" },
+    const genOpts = h("div", { class: "picker-gen" }, genHint,
       h("label", { for: "new-seed", title: "Any word or number. The same seed, setting, size and options always build the same map. The seed is shown after the map is made, so you can rebuild or share it." }, "Seed", seed, hint("The same seed rebuilds the same map. Leave it blank for a new one.")),
       h("label", { for: "new-density", title: "How much furniture and how many props to place. Doors, stairs and lights are never removed." }, "Objects", density, densHint),
       h("label", { for: "new-hazards", title: "Traps and dangerous ground, such as pits, webs or thin ice. Each one gets a DC from 11 to 16." }, "Hazards", hazards, hazHint));
-    const chosenName = h("strong", { class: "picker-chosen-name" }), chosenBlurb = h("small", { class: "picker-chosen-blurb" });
+    const chosenCap = h("span", { class: "set-group" }), chosenName = h("strong", { class: "picker-chosen-name" }), chosenBlurb = h("small", { class: "picker-chosen-blurb" });
+    const createBtn = h("button", { class: "btn primary picker-create", type: "button", id: "new-create", text: "Create map", "data-autofocus": true, onclick: () => create() });
     function syncSide() {
       const st = getSetting(chosen);
-      chosenName.textContent = st.name; chosenBlurb.textContent = st.blurb;
-      genOpts.classList.toggle("off", !gen.checked);
-      [seed, density, hazards].forEach((el) => { el.disabled = !gen.checked; });
+      chosenCap.textContent = blank ? "Blank canvas" : "Setting";
+      chosenName.textContent = blank ? "Empty grid" : st.name;
+      chosenBlurb.textContent = blank ? "Floors, walls and objects come from the setting you choose below." : st.blurb;
+      settingLabel.hidden = !blank; genOpts.hidden = blank;
+      if (settingSel.value !== chosen) settingSel.value = chosen;
+      createBtn.textContent = blank ? "Create blank map" : "Create map";
+      cards.forEach((c, i) => c.classList.toggle("on", !blank && SETTINGS[i].settingId === chosen));
+      blankCard.classList.toggle("on", blank);
+      if (styleDd) styleDd.paint();
       const w = Math.round(Number(width.value)), hh = Math.round(Number(height.value));
       if (w >= 5 && w <= 100 && hh >= 5 && hh <= 100) sizeHint.replaceChildren(h("b", { text: w * GRID_FEET + " × " + hh * GRID_FEET + " ft." }), " Each cell is a " + GRID_FEET + "-foot square.");
       else sizeHint.textContent = "Sizes run from 5 to 100 cells, so this will be adjusted.";
       const floors = Generators.defaultLevels(chosen);
-      genHint.textContent = gen.checked
-        ? "Builds rooms, doors and objects to start from. Everything stays editable." + (floors > 1 ? " " + st.name + " starts with " + ({ 2: "two", 3: "three", 4: "four" }[floors] || floors) + " floors." : "")
-        : "Starts an empty grid. Draw rooms with the Room tool (M).";
+      genHint.textContent = "A starter layout: rooms, doors and objects to start from. Everything stays editable." + (floors > 1 ? " " + st.name + " starts with " + ({ 2: "two", 3: "three", 4: "four" }[floors] || floors) + " floors." : "") + " For an empty grid, choose Blank canvas.";
       densHint.textContent = { sparse: "About half the furniture and props. Doors, stairs, lights and traps all stay.", normal: "The usual furniture and props for this setting.", busy: "The usual furniture and props, plus extra props across each floor." }[density.value];
       const haz = settingHazards(chosen);
       hazHint.textContent = {
@@ -913,29 +1014,30 @@ const UI = (() => {
         many: haz.length ? "Adds more hazards of the kinds this setting uses." : "Adds pits and spike traps.",
       }[hazards.value];
     }
-    gen.onchange = () => { store.set("newMapStarter", gen.checked); syncSide(); };
     [width, height].forEach((el) => el.addEventListener("input", syncSide));
     [density, hazards].forEach((el) => el.addEventListener("change", syncSide));
-    // The previews start in Tactical. The switch in the header redraws them in another style, and the
-    // new map then opens in that style; a map made without touching the switch keeps the current style.
-    let previewStyle = "tactical", styleTouched = false;
-    const STYLE_TIPS = { tactical: "A clean grid with flat colours. Best for play at the table and for printing.", parchment: "Ink on old paper, with a hatched edge. Best for handouts.", painted: "Textured floors and soft shadows. Best for showing a map on a screen." };
-    const styleButtons = Object.keys(Render2D.STYLES).map((id) => h("button", { type: "button", "data-style": id, "aria-pressed": String(id === previewStyle), class: id === previewStyle ? "on" : "", title: (STYLE_TIPS[id] || "") + " The new map opens in the style you pick here.", text: Render2D.STYLES[id].name, onclick: () => {
+    // The previews start in Tactical. The Style dropdown on the category row redraws them in another style, and the
+    // new map then opens in that style; a map made without touching it keeps the current style.
+    let previewStyle = "tactical", styleTouched = false, styleDd = null;
+    const choose = (id) => { if (id === null) blank = true; else { blank = false; chosen = id; } store.set("newMapStarter", !blank); syncSide(); };
+    const cards = SETTINGS.map((s) => {
+      const b = settingCard(s, previewStyle, { w: 560, h: 280, title: "Double-click to create a starter layout", onclick: () => choose(s.settingId) });
+      b.ondblclick = () => { choose(s.settingId); create(); };
+      return b;
+    });
+    const blankCv = h("canvas", { width: 560, height: 280 });
+    blankPreview(blankCv);
+    const blankCard = h("button", { type: "button", class: "setting-card blank-card", id: "new-blank", title: "An empty grid. Double-click to create it in the setting chosen on the right.", onclick: () => choose(null) },
+      blankCv, h("strong", { text: "Blank canvas" }), h("small", { text: "An empty grid. Pick its setting on the right." }));
+    blankCard.ondblclick = () => { choose(null); create(); };
+    styleDd = styleDropdown(() => previewStyle, () => getSetting(chosen), (id) => {
       if (id === previewStyle) return;
       previewStyle = id; styleTouched = true;
-      styleButtons.forEach((b) => { const on = b.dataset.style === id; b.classList.toggle("on", on); b.setAttribute("aria-pressed", String(on)); });
       cards.forEach((c, i) => settingPreview(c.querySelector("canvas"), SETTINGS[i], previewStyle));
-    } }));
-    const styleSwitch = h("div", { class: "picker-styles" }, h("span", { class: "set-group", text: "Map style" }), h("div", { class: "seg", role: "group", "aria-label": "Map style for the previews" }, styleButtons));
-    const cards = SETTINGS.map((s) => {
-      const b = settingCard(s, previewStyle, { w: 560, h: 280, title: "Double-click to create", onclick: () => { chosen = s.settingId; cards.forEach((c) => c.classList.toggle("on", c === b)); syncSide(); } });
-      b.classList.toggle("on", s.settingId === chosen);
-      b.ondblclick = () => { chosen = s.settingId; create(); };
-      return b;
     });
     function create() {
       const w = clamp(Math.round(Number(width.value) || DEFAULT_SIZE), 5, 100), hh = clamp(Math.round(Number(height.value) || DEFAULT_SIZE), 5, 100), nm = name.value.trim() || "Untitled map";
-      if (gen.checked) {
+      if (!blank) {
         const sd = seed.value.trim() || String(Math.floor(Math.random() * 1e6));
         const opts = { levels: Generators.defaultLevels(chosen), width: w, height: hh, density: density.value, hazards: hazards.value };
         Editor.setMap(Generators.newMap(chosen, sd, opts, nm));
@@ -954,20 +1056,21 @@ const UI = (() => {
     // Each category is a panel with a colour tab; the index above the list jumps to one and lights
     // the one in view. The last categories cannot scroll to the top, so a click pins its button
     // until the list is scrolled by hand.
-    const groups = SETTING_GROUPS.map((g) => ({ g, mine: cards.filter((c, i) => SETTINGS[i].group === g) })).filter((x) => x.mine.length);
+    const BLANK = "Blank canvas";
+    const groups = [{ g: BLANK, mine: [blankCard] }].concat(SETTING_GROUPS.map((g) => ({ g, mine: cards.filter((c, i) => SETTINGS[i].group === g) })).filter((x) => x.mine.length));
     const tint = (g) => "--g: " + (GROUP_COLOURS[g] || "var(--muted)");
     const list = h("div", { class: "picker-settings" }, groups.map(({ g, mine }) =>
-      h("section", { class: "set-panel", "data-group": g, style: tint(g) },
-        h("h2", { class: "set-panel-head" }, g, h("small", { text: mine.length + (mine.length === 1 ? " setting" : " settings") })),
+      h("section", { class: "set-panel" + (g === BLANK ? " blank-panel" : ""), "data-group": g, style: tint(g) },
+        h("h2", { class: "set-panel-head" }, g, h("small", { text: g === BLANK ? "an empty grid in any setting" : mine.length + (mine.length === 1 ? " setting" : " settings") })),
         h("div", { class: "settings" }, mine))));
     let pinned = null;
-    const light = (g) => index.querySelectorAll("button").forEach((b) => b.classList.toggle("here", b.dataset.g === g));
+    const light = (g) => index.querySelectorAll("button[data-g]").forEach((b) => b.classList.toggle("here", b.dataset.g === g));
     const index = h("nav", { class: "picker-index", "aria-label": "Jump to a category" }, groups.map(({ g, mine }) =>
       h("button", { type: "button", "data-g": g, style: tint(g), onclick: () => {
         pinned = g; light(g);
         const smooth = !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
         list.scrollTo({ top: list.querySelector('[data-group="' + g + '"]').offsetTop - 2, behavior: smooth ? "smooth" : "auto" });
-      } }, h("i"), g, h("small", { text: String(mine.length) }))));
+      } }, h("i"), g, g === BLANK ? null : h("small", { text: String(mine.length) }))), styleDd.el);
     const spy = () => {
       if (pinned) return;
       let here = groups[0].g;
@@ -981,24 +1084,22 @@ const UI = (() => {
     openModal([
       h("div", { class: "picker-head" },
         h("div", {},
-          h("h1", { text: firstRun ? "Pick a setting" : "New map" }),
-          h("p", { text: firstRun ? "Each setting brings its own floors, walls, objects and first-person look. Double-click a setting to start, or choose one and adjust the options on the right." : "This replaces the map you have open. Save it first if you want to keep it." })),
-        styleSwitch),
+          h("h1", { text: "Pick a setting" }),
+          h("p", { text: "Each setting brings its own floors, walls, objects and first-person look. Double-click a setting to start, or choose one and adjust the options on the right." }),
+          firstRun ? null : h("p", { class: "picker-warn", text: "This replaces the map you have open. Save it first if you want to keep it." }))),
       h("div", { class: "picker-body" },
         h("div", { class: "picker-main" }, index, list),
         h("aside", { class: "picker-side" },
-          h("div", { class: "picker-chosen" }, h("span", { class: "set-group", text: "Setting" }), chosenName, chosenBlurb),
+          h("div", { class: "picker-chosen" }, chosenCap, chosenName, chosenBlurb),
+          settingLabel,
           h("label", { for: "new-name", title: "The map's title. Saving uses it as the file name, for example untitled-map.battlemap.json." }, "Map name", name, hint("Saving uses this as the file name.")),
           h("div", { class: "picker-sizebox" },
             h("div", { class: "picker-size" },
               h("label", { for: "new-width", title: "How many " + GRID_FEET + "-foot cells wide, from 5 to 100." }, "Width (cells)", width),
               h("label", { for: "new-height", title: "How many " + GRID_FEET + "-foot cells tall, from 5 to 100." }, "Height (cells)", height)),
             sizeHint),
-          h("div", { class: "picker-sizebox" },
-            h("label", { class: "check", for: "new-gen", title: "Builds a ready-made layout for this setting. Clear it to start from an empty grid." }, gen, "Generate a starter layout"),
-            genHint),
           genOpts,
-          h("button", { class: "btn primary picker-create", type: "button", text: "Create map", "data-autofocus": true, onclick: create }),
+          createBtn,
           h("div", { class: "picker-other" },
             h("span", { class: "set-group", text: "Or open" }),
             auto ? btn("Continue “" + auto.name + "”", () => { closeModal(); IO.restoreAutosave(); }) : null,
@@ -1115,12 +1216,36 @@ const UI = (() => {
     else if (sc.kind === "exact") lines.push("Anyone who opens this link gets this exact map.");
     else if (sc.hash) lines.push("You have edited this map since it was generated. The link opens the original layout without your edits. To share your edits, save the file and send it.");
     else lines.push("No link can reproduce this map exactly" + (sc.reason ? " (" + sc.reason + ")" : "") + ". To share it, save the file and send it.");
-    if (sc.hash && base.publicSite) lines.push("This link opens the public Five Foot Step site, not the copy of the editor you are using now.");
+    // The ways to share (F2 from the 2026-12-11 design round). The link row appears only when a link can be made today;
+    // a link that carries the whole map is planned separately (docs/BACKLOG.md).
+    const ways = [];
+    if (sc.hash) ways.push({ id: "link", name: sc.kind === "exact" ? "Link" : "Link to the original layout", size: "about " + link.length + " characters",
+      text: sc.kind === "exact" ? "Opens this exact map in Five Foot Step, in any browser. Paste it into a chat or an email." : "Opens the layout as it was generated. Your edits are not included." });
+    ways.push({ id: "file", name: "File (.json)", text: "Saves the whole map, with every level and every edit, as a .battlemap.json file. Send it by email or chat. The other person opens it in Five Foot Step with File, then Open, or by dropping it on the map. It keeps secret doors and DM notes, so send it only to someone who may see them." });
+    ways.push({ id: "image", name: "Image (.png)", text: "A picture of the level you are looking at, for a virtual tabletop, a handout or a chat. It cannot be edited. In the next step, tick Player copy to leave out secret doors, hidden traps, DM markers, labels and notes." });
+    let way = ways[0].id;
+    const go = h("button", { class: "btn primary", type: "button", "data-autofocus": true });
+    const linkBox = h("div", { class: "share-linkbox" }, field, sc.hash && base.publicSite ? h("p", { class: "hint", text: "This link opens the public Five Foot Step site, not the copy of the editor you are using now." }) : null);
+    const rows = ways.map((w) => {
+      const radio = h("input", { type: "radio", name: "share-way", value: w.id, id: "share-" + w.id + "-way", checked: w.id === way });
+      radio.onchange = () => { way = w.id; sync(); };
+      return h("label", { class: "share-way", for: "share-" + w.id + "-way", "data-way": w.id }, radio,
+        h("span", {}, h("b", { text: w.name }), w.size ? h("small", { class: "share-size", text: " (" + w.size + ")" }) : null, h("small", { text: w.text })));
+    });
+    function sync() {
+      rows.forEach((r) => r.classList.toggle("on", r.dataset.way === way));
+      linkBox.hidden = way !== "link";
+      go.id = way === "link" ? "share-copy" : "share-go";
+      go.textContent = { link: "Copy link", file: "Save file", image: "Export picture…" }[way];
+      go.onclick = way === "link" ? copy : way === "file" ? () => { closeModal(); IO.save(); } : () => openExport(false);
+    }
+    sync();
     openModal([
       h("h1", { text: "Share this map" }),
-      h("div", { id: "share-body", "data-case": sc.kind, "data-has-link": sc.hash ? "yes" : "no" }, lines.map((t) => h("p", { text: t })), sc.hash ? field : null),
-      h("div", { class: "foot" }, btn("Close", closeModal), sc.hash ? h("button", { class: "btn primary", type: "button", text: "Copy link", id: "share-copy", "data-autofocus": true, onclick: copy }) : btn("Save file", () => { closeModal(); IO.save(); }, "primary")),
-    ]);
+      h("div", { id: "share-body", "data-case": sc.kind, "data-has-link": sc.hash ? "yes" : "no" }, lines.map((t) => h("p", { text: t })),
+        h("div", { class: "share-ways", role: "radiogroup", "aria-label": "How to share" }, rows), linkBox),
+      h("div", { class: "foot" }, btn("Close", closeModal), go),
+    ], null, "share");
     if (sc.hash) field.select();
   }
   function openImage(title, message, url) {
@@ -1248,10 +1373,11 @@ const UI = (() => {
   function refreshAll() { propsKey = ""; linkLevelChoice = null; renderTopbar(); renderTools(); renderToolOptions(); renderCatalog(); renderProps(true); renderStatus(); }
   function init() {
     (store.get("collapsed") || []).forEach((id) => collapsed.add(id));
+    (store.get("libOpen") || []).forEach((id) => libOpen.add(id));
     Raycaster.setReduceMotion(reduceMotionOn());
     Raycaster.setDetail(fpDetailPref()); Raycaster.setSmooth(store.get("fpSmooth") === "on"); Raycaster.setMouseMode(fpMousePref());
     try { const mq = window.matchMedia("(prefers-reduced-motion: reduce)"); mq.addEventListener("change", () => { if (!ownReduceMotion()) Raycaster.setReduceMotion(systemReducesMotion()); }); } catch (e) { /* older browsers: the value read at start-up stands */ }
-    // The map style is chosen in the Display panel (setStyle) and kept in this browser, not in the map.
+    // The map style is chosen in the bar's Style list (setStyle) and kept in this browser, not in the map.
     const savedStyle = store.get("style"); if (savedStyle && Render2D.STYLES[savedStyle]) S().styleId = savedStyle;
     $("btnUndo").onclick = () => Editor.undo(); $("btnRedo").onclick = () => Editor.redo();
     $("btnSave").onclick = () => IO.save(); $("btnShare").onclick = openShare;
@@ -1261,7 +1387,7 @@ const UI = (() => {
     $("btnSettingPart").onclick = openSettingPicker; $("btnSettingRow").onclick = openSettingPicker;
     $("btnFile").onclick = () => toggleMenu($("fileMenu"), $("btnFile"));
     const menuItem = (id, fn) => { $(id).onclick = () => { closeMenu(); fn(); }; };
-    menuItem("btnRename", openRename); menuItem("btnChangeSetting", openSettingPicker);
+    menuItem("btnRename", openRename); menuItem("btnChangeSetting", openSettingPicker); menuItem("btnNewFromSetting", () => openNewMap(false));
     menuItem("btnNew", () => openNewMap(false)); menuItem("btnLoad", () => IO.pickFile());
     menuItem("btnExport", () => openExport(false)); menuItem("btnExportPlayer", () => openExport(true));
     // The setting row in the right panel opens and closes the setting picker, so a press on it must not close the picker first.
@@ -1279,15 +1405,16 @@ const UI = (() => {
       else toast("Added " + name + ". Set its elevation in the panel on the right.");
     };
     for (const b of $("levelMenu").querySelectorAll(".mi")) b.onclick = () => { if (b.getAttribute("aria-disabled") === "true") return; closeMenu(); levelMenuAction(b.dataset.act); };
-    // Display, in the bar on the map: its panel opens under the button's right edge. G, L and H still toggle Show from the keyboard.
+    // Style, in the bar on the map: its list opens under the button's right edge. G, L and H still toggle Show from the keyboard.
     if (typeof ResizeObserver !== "undefined") new ResizeObserver(() => { if (!$("mapBar").hidden) fitMapKeys(); }).observe($("mapBar"));
-    $("btnDisplay").onclick = () => toggleMenu($("displayMenu"), $("btnDisplay"), fillDisplayPanel, true);
+    $("btnStyle").onclick = () => toggleMenu($("styleMenu"), $("btnStyle"), fillStyleMenu, true);
     // A fitted map starts below the bar, so the bar covers no part of it until you pan or zoom.
     Editor.setInsetTop($("mapBar").offsetTop + $("mapBar").offsetHeight);
     Editor.setInsetLeft($("levels").offsetLeft + $("levels").offsetWidth);
     $("btnLeft").onclick = () => { $("app").classList.toggle("hide-left"); Editor.resize(); };
     $("btnRight").onclick = () => { $("app").classList.toggle("hide-right"); Editor.resize(); };
     $("catalogSearch").addEventListener("input", () => renderCatalog());
+    $("libOpenAll").onclick = () => libOpenAll(true); $("libCloseAll").onclick = () => libOpenAll(false);
     if (window.matchMedia && window.matchMedia("(max-width: 860px)").matches) $("app").classList.add("hide-left", "hide-right");
 
     Bus.on("map", refreshAll);
@@ -1301,6 +1428,7 @@ const UI = (() => {
     // raycaster's own (which it adds on entering first person), so it runs first: Esc closes the menu or dialog instead of
     // leaving Walk, and while a dialog is open its fields get the keys instead of the walker.
     window.addEventListener("keydown", (ev) => {
+      if (ev.key === "Escape" && closePopup) { closePopup(); ev.preventDefault(); ev.stopImmediatePropagation(); return; }
       if (ev.key === "Escape" && (menuEl || modalOpen())) {
         const back = menuEl && menuEl.contains(document.activeElement) ? menuOpener : null; // Esc from inside a menu hands focus back to its button
         if (!closeMenu()) closeModal(); else if (back) back.focus();
@@ -1308,7 +1436,7 @@ const UI = (() => {
       }
       // While focus is inside an open menu, its navigation keys belong to it: Tab must not start Walk, arrows must not nudge
       // the selection or move the walker, and Enter, Space and Delete act on the focused item, not the map. Letter shortcuts
-      // (G, L and H beside an open Display panel) and Ctrl or Cmd shortcuts (save, undo) still reach the editor.
+      // (G, L and H beside an open Style list) and Ctrl or Cmd shortcuts (save, undo) still reach the editor.
       if (menuEl && menuEl.contains(ev.target) && !ev.ctrlKey && !ev.metaKey && MENU_KEYS.has(ev.key)) { if (menuKeys(ev)) ev.preventDefault(); ev.stopImmediatePropagation(); return; }
       if (S().mode === "fp" && modalOpen()) ev.stopImmediatePropagation();
       // ? while walking: the walker ignores it, so open the cheat sheet here (the Walk bar says "? more keys"). Mouse lock gives the pointer back first.
@@ -1318,7 +1446,7 @@ const UI = (() => {
     // Blur also covers a click into the Bird's-eye frame, which the page's own pointerdown listener never sees.
     window.addEventListener("blur", () => { const st = S(); st.spaceDown = false; st.altDown = false; closeMenu(); });
     // Keep single-key shortcuts working after a toolbar click: hand focus back to the page.
-    // Buttons inside an open menu keep focus (PR 70 review): Display stays open after a card, and its keys must stay in it.
+    // Buttons inside an open menu keep focus (PR 70 review): the Style list closes on a pick, and its keys stay in it while open.
     document.addEventListener("click", (ev) => { const b = ev.target.closest && ev.target.closest("button"); if (b && !b.closest("#modalRoot") && !(menuEl && menuEl.contains(b))) b.blur(); });
   }
 

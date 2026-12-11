@@ -80,8 +80,8 @@ const server = http.createServer((req, res) => {
   await page.goto(base);
   await page.waitForTimeout(500);
   // The start-up picker: a generated dungeon with a name.
-  await page.fill('#new-name', 'The Sunken Keep'); await page.check('#new-gen'); await page.fill('#new-seed', 'menu');
-  await page.click('text=Create map'); await page.waitForTimeout(400);
+  await page.fill('#new-name', 'The Sunken Keep'); await page.click('.picker-settings .setting-card[data-setting="' + (await page.inputValue('#new-setting')) + '"]'); await page.fill('#new-seed', 'menu');
+  await page.click('#new-create'); await page.waitForTimeout(400);
   await parkMouse();
 
   // ======================================================================
@@ -187,13 +187,13 @@ const server = http.createServer((req, res) => {
   check('Redo enabled after an undo', (await undoState()) === 'true,false', await undoState());
   await page.click('#btnRedo');
 
-  // ---- 1f. File menu: New map, Open, Picture of this level, Player copy.
+  // ---- 1f. File menu: Pick a setting (new map), Open, Picture of this level, Player copy.
   await page.click('#btnFile');
   check('File opens its menu', await visible('#fileMenu'));
   const items = (await page.locator('#fileMenu .mi').allInnerTexts()).map((t) => t.replace(/\s+/g, ' ').trim());
-  check('File menu items', JSON.stringify(items) === JSON.stringify(['New map…', 'Open… Ctrl+O', 'Picture of this level (PNG)…', 'Player copy (PNG)…']), items);
+  check('File menu items', JSON.stringify(items) === JSON.stringify(['Pick a setting… new map', 'Open… Ctrl+O', 'Picture of this level (PNG)…', 'Player copy (PNG)…']), items);
   await page.click('#btnNew'); await page.waitForTimeout(200);
-  check('New map opens the new-map dialog', (await modalTitle()) === 'New map' && (await page.locator('.setting-card').count()) > 30 && !(await visible('#fileMenu')), await modalTitle());
+  check('Pick a setting opens the picker, which says it replaces the open map (B1)', (await modalTitle()) === 'Pick a setting' && /replaces the map you have open/.test(await page.locator('.picker-warn').innerText()) && (await page.locator('.setting-card').count()) > 30 && !(await visible('#fileMenu')), await modalTitle());
   await page.keyboard.press('Escape');
   check('Esc closes it and keeps the map', (await modalTitle()) === null && (await mapName()) === (await G(() => Gridwalk.Generators.sample('dungeon').name)));
   await page.click('#btnFile');
@@ -467,8 +467,9 @@ const server = http.createServer((req, res) => {
   const barKeys = () => G(() => [...document.querySelectorAll('#mbKeys > span')].map((s) => [...s.querySelectorAll('kbd')].map((k) => k.textContent).join('+') + ' ' + s.lastChild.textContent));
   const barTool = () => G(() => document.querySelector('#mbTool span').textContent);
   const barChoice = () => G(() => { const b = document.querySelector('#mbChoice b'); return b ? b.textContent : null; });
-  const dispOpen = () => visible('#displayMenu');
-  const card = (sel) => G((s) => { const b = document.querySelector(s); return { on: b.classList.contains('on'), chk: (b.querySelector('.chk') || {}).textContent, disabled: b.getAttribute('aria-disabled') === 'true', title: b.title }; }, sel);
+  const dispOpen = () => visible('#styleMenu');
+  const tog = (key) => G((k) => { const b = document.querySelector('#mbShow [data-show="' + k + '"]'); return { on: b.classList.contains('on'), pressed: b.getAttribute('aria-pressed'), disabled: b.getAttribute('aria-disabled') === 'true', title: b.title }; }, key);
+  const inkOf = (sel) => G((q) => [...document.querySelectorAll(q)].map((src) => { const c = document.createElement('canvas'); c.width = src.width; c.height = src.height; const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(src, 0, 0); const d = x.getImageData(0, 0, c.width, c.height).data, seen = new Set(); for (let i = 0; i < d.length; i += 16) seen.add((d[i] >> 4) + ',' + (d[i + 1] >> 4) + ',' + (d[i + 2] >> 4)); return seen.size; }), sel);
   const opt = (k) => G((key) => Gridwalk.Editor.state[key], k);
   const rect = (sel) => G((s) => { const r = document.querySelector(s).getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height, right: r.right, bottom: r.bottom }; }, sel);
 
@@ -500,10 +501,10 @@ const server = http.createServer((req, res) => {
   check('picking Cobblestone shows it, with its swatch', (await barChoice()) === 'Cobblestone' && (await G(() => getComputedStyle(document.querySelector('#mbChoice i')).backgroundColor)) !== 'rgba(0, 0, 0, 0)', await barChoice());
   await page.locator('#toolOptions .swatch[title^="Erase floor"]').click(); await page.waitForTimeout(60);
   check('the Brush\'s Erase swatch shows as "Erase floor"', (await barChoice()) === 'Erase floor' && (await page.locator('#mbChoice i.void').count()) === 1, await barChoice());
-  await page.keyboard.press('w'); await page.locator('#toolOptions .seg button', { hasText: 'Window' }).click(); await page.waitForTimeout(60);
+  await page.keyboard.press('w'); await page.locator('#toolOptions [data-wall="window"]').click(); await page.waitForTimeout(60);
   check('Wall: the bar shows the wall type', (await barChoice()) === 'Window', await barChoice());
-  await page.locator('#toolOptions .seg button', { hasText: 'Wall' }).first().click();
-  await page.keyboard.press('d'); await page.locator('#toolOptions .swatch', { hasText: 'Iron door' }).click(); await page.waitForTimeout(60);
+  await page.locator('#toolOptions [data-wall="wall"]').click();
+  await page.keyboard.press('d'); await page.locator('#toolOptions .cat-item', { hasText: 'Iron door' }).click(); await page.waitForTimeout(60);
   check('Door: the bar shows the door, with its picture', (await barChoice()) === 'Iron door' && (await page.locator('#mbChoice canvas').count()) === 1, await barChoice());
   // Slice 5: the library follows the tool, so the Object tool's card shows the object list and the Prebuilt tool's the prebuilts.
   await page.locator('#tools .tool[data-tool="object"]').click();
@@ -512,6 +513,7 @@ const server = http.createServer((req, res) => {
   await page.keyboard.press('r'); await page.waitForTimeout(60);
   check('R turns it, and the bar says so', (await barChoice()) === 'Chest, 90°', await barChoice());
   await page.locator('#tools .tool[data-tool="prefab"]').click(); await page.waitForTimeout(150);
+  if ((await page.locator('#catalog .cat-item.pre').count()) < 2) { await page.locator('#catalog .sub-head').first().click(); await page.waitForTimeout(150); }
   const pre = page.locator('#catalog .cat-item.pre').nth(1), preName = (await pre.locator('span').innerText()).trim();
   await pre.click(); await page.waitForTimeout(60);
   check('Prebuilt: clicking one in the library shows its name', (await tool()) === 'prefab' && (await barChoice()) === preName, (await barChoice()) + ' vs ' + preName);
@@ -537,90 +539,83 @@ const server = http.createServer((req, res) => {
   await eraseBtns.nth(0).click();
   check('clicking "Everything" sets it back', (await opt('eraseMode')) === 'all');
 
-  // ---- 3e. Display opens its panel under the button's right edge, with Show and Style drawn at runtime.
+  // ---- 3e. Show is three toggle buttons on the bar, each with its icon; Style is a picture dropdown beside them (D1).
   await page.keyboard.press('b'); await parkMouse();
-  await page.click('#btnDisplay'); await page.waitForTimeout(150);
-  check('Display opens its panel', await dispOpen());
-  const dg = await G(() => { const m = document.getElementById('displayMenu').getBoundingClientRect(), b = document.getElementById('btnDisplay').getBoundingClientRect(); return { right: m.right, btnRight: b.right, top: m.top, btnBottom: b.bottom }; });
-  check('the panel hangs under the button, lined up with its right edge', Math.abs(dg.right - dg.btnRight) < 2 && dg.top >= dg.btnBottom && dg.top - dg.btnBottom < 16, dg);
-  const cardNames = (sel) => G((s) => [...document.querySelectorAll(s)].map((b) => b.lastChild.textContent), sel); // the name, after the tick and the picture
-  check('Show holds Grid, Light and Below; Style holds Tactical, Parchment and Painted', JSON.stringify(await cardNames('#displayMenu .tcard.show')) === JSON.stringify(['Grid', 'Light', 'Below']) && JSON.stringify(await cardNames('#displayMenu .tcard.style')) === JSON.stringify(['Tactical', 'Parchment', 'Painted']), [await cardNames('#displayMenu .tcard.show'), await cardNames('#displayMenu .tcard.style')]);
-  const dInk = await G(() => [...document.querySelectorAll('#displayMenu canvas, #btnDisplay canvas')].map((src) => { const c = document.createElement('canvas'); c.width = src.width; c.height = src.height; const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(src, 0, 0); const d = x.getImageData(0, 0, c.width, c.height).data, seen = new Set(); for (let i = 0; i < d.length; i += 4) seen.add(d[i] + ',' + d[i + 1] + ',' + d[i + 2]); return seen.size; }));
-  check('the six thumbnails and the button\'s copies are drawn (many colours each)', dInk.length === 10 && dInk.every((n) => n > 12), dInk);
-  check('no image is embedded in the bar or the panel', (await page.locator('#mapBar img, #displayMenu img').count()) === 0);
-  check('Grid, Light and Below start ticked', (await card('[data-show="showGrid"]')).chk === '✓' && (await card('[data-show="showLight"]')).on && (await card('[data-show="showGhost"]')).on);
-  check('Tactical is the style marked; the others are faded', (await card('[data-style="tactical"]')).on && !(await card('[data-style="painted"]')).on && (await G(() => getComputedStyle(document.querySelector('[data-style="painted"] canvas')).opacity)) === '0.5');
-  await page.screenshot({ path: 'e2e/out/menu-bar-display-1440.png' });
-  await G(() => { document.querySelector('#displayMenu [data-style="tactical"] canvas').dataset.cached = 'yes'; });
-  await page.click('#displayMenu [data-show="showGrid"]'); await page.waitForTimeout(100);
-  check('clicking Grid hides the grid and clears its tick', (await opt('showGrid')) === false && !(await card('[data-show="showGrid"]')).on && (await card('[data-show="showGrid"]')).chk === '');
-  check('and the panel stays open', await dispOpen());
-  check('the button\'s small Grid picture fades too', await G(() => document.querySelectorAll('#btnDisplay .minis canvas')[0].classList.contains('off')));
-  await page.click('#displayMenu [data-show="showGrid"]'); await page.waitForTimeout(100);
-  check('clicking Grid again shows it, ticked', (await opt('showGrid')) === true && (await card('[data-show="showGrid"]')).chk === '✓' && (await dispOpen()));
-  // G, L and H toggle from the keyboard, and the open panel follows.
+  check('the Display button and panel are gone', (await page.locator('#btnDisplay, #displayMenu').count()) === 0);
+  check('Show holds Grid, Light and Below, each with an icon', JSON.stringify(await G(() => [...document.querySelectorAll('#mbShow .mb-tog')].map((b) => b.textContent.trim()))) === JSON.stringify(['Grid', 'Light', 'Below']) && (await page.locator('#mbShow .mb-tog svg').count()) === 3);
+  check('Grid, Light and Below start lit and pressed', (await tog('showGrid')).on && (await tog('showGrid')).pressed === 'true' && (await tog('showLight')).on && (await tog('showGhost')).on);
+  check('the Style button names Tactical and carries its picture', (await page.locator('#btnStyle .nm').innerText()) === 'Tactical' && (await inkOf('#btnStyle canvas'))[0] > 12);
+  await page.click('#mbShow [data-show="showGrid"]'); await page.waitForTimeout(100);
+  check('clicking Grid hides the grid and unlights the button', (await opt('showGrid')) === false && !(await tog('showGrid')).on && (await tog('showGrid')).pressed === 'false');
+  await page.click('#mbShow [data-show="showGrid"]'); await page.waitForTimeout(100);
+  check('clicking Grid again shows it', (await opt('showGrid')) === true && (await tog('showGrid')).on);
+  await parkMouse();
   await page.keyboard.press('g'); await page.waitForTimeout(80);
-  check('G still toggles the grid, and the panel follows', (await opt('showGrid')) === false && !(await card('[data-show="showGrid"]')).on && (await dispOpen()));
+  check('G still toggles the grid, and the button follows', (await opt('showGrid')) === false && !(await tog('showGrid')).on);
   await page.keyboard.press('g'); await page.keyboard.press('l'); await page.waitForTimeout(80);
-  check('L still toggles light', (await opt('showLight')) === false && !(await card('[data-show="showLight"]')).on);
+  check('L still toggles light', (await opt('showLight')) === false && !(await tog('showLight')).on);
   await page.keyboard.press('l'); await page.keyboard.press('h'); await page.waitForTimeout(80);
-  check('H still toggles the level below', (await opt('showGhost')) === false && !(await card('[data-show="showGhost"]')).on);
+  check('H still toggles the level below', (await opt('showGhost')) === false && !(await tog('showGhost')).on);
   await page.keyboard.press('h'); await page.waitForTimeout(80);
-  // Style is a preference of this browser, not map data: no undo step, and it survives a reload.
+  await page.click('#btnStyle'); await page.waitForTimeout(150);
+  check('Style opens its list', await dispOpen());
+  const dg = await G(() => { const m = document.getElementById('styleMenu').getBoundingClientRect(), b = document.getElementById('btnStyle').getBoundingClientRect(); return { right: m.right, btnRight: b.right, top: m.top, btnBottom: b.bottom }; });
+  check('the list hangs under the button, lined up with its right edge', Math.abs(dg.right - dg.btnRight) < 2 && dg.top >= dg.btnBottom && dg.top - dg.btnBottom < 16, dg);
+  check('the list holds Tactical, Parchment and Painted, each with a reason', JSON.stringify(await G(() => [...document.querySelectorAll('#styleMenu .style-row b')].map((b) => b.textContent))) === JSON.stringify(['Tactical', 'Parchment', 'Painted']) && (await page.locator('#styleMenu .style-row small').count()) === 3);
+  const dInk = await inkOf('#styleMenu canvas');
+  check('the three style pictures are drawn (many colours each)', dInk.length === 3 && dInk.every((n) => n > 12), dInk);
+  check('no image is embedded in the bar or the list', (await page.locator('#mapBar img, #styleMenu img').count()) === 0);
+  check('Tactical is the style marked', await G(() => document.querySelector('#styleMenu [data-style="tactical"]').classList.contains('on') && !document.querySelector('#styleMenu [data-style="painted"]').classList.contains('on')));
+  await page.screenshot({ path: 'e2e/out/menu-bar-display-1440.png' });
   await page.keyboard.press('Escape');
-  check('Esc closes the panel and stays in Map view', !(await dispOpen()) && (await mode()) === '2d');
+  check('Esc closes the list and stays in Map view', !(await dispOpen()) && (await mode()) === '2d');
+  // Style is a preference of this browser, not map data: no undo step, and it survives a reload.
   // Paint one square of Stone (the Brush was left on its Erase swatch above), so there is an edit for Ctrl+Z to take back.
   await page.keyboard.press('b'); await page.locator('#toolOptions .swatch').filter({ hasText: /^Stone$/ }).click();
   const undoSteps = () => G(() => Gridwalk.History.sizes().undo);
   await paint(); const edited = await G(() => JSON.stringify(Gridwalk.Editor.state.map.levels[0].cells[0][0])), stepsAfterEdit = await undoSteps();
-  await page.click('#btnDisplay'); await page.click('#displayMenu [data-style="painted"]'); await page.waitForTimeout(150);
-  check('clicking Painted changes the style, and the panel stays open', (await opt('styleId')) === 'painted' && (await dispOpen()), await opt('styleId'));
-  check('Painted is marked, Tactical fades', (await card('[data-style="painted"]')).on && !(await card('[data-style="tactical"]')).on);
+  await page.click('#btnStyle'); await page.click('#styleMenu [data-style="painted"]'); await page.waitForTimeout(150);
+  check('clicking Painted changes the style and closes the list', (await opt('styleId')) === 'painted' && !(await dispOpen()), await opt('styleId'));
+  check('the Style button now names Painted', (await page.locator('#btnStyle .nm').innerText()) === 'Painted');
   check('the style is kept in this browser', (await G(() => localStorage.getItem('gridwalk.style'))) === '"painted"');
-  check('the style thumbnails are not redrawn on a style change', (await G(() => document.querySelector('#displayMenu [data-style="tactical"] canvas').dataset.cached)) === 'yes');
   await page.keyboard.press('Control+z'); await page.waitForTimeout(150);
   check('one undo takes back the edit, not the style', stepsAfterEdit > 0 && (await undoSteps()) === stepsAfterEdit - 1 && (await opt('styleId')) === 'painted' && (await G(() => JSON.stringify(Gridwalk.Editor.state.map.levels[0].cells[0][0]))) !== edited, { stepsAfterEdit, now: await undoSteps(), style: await opt('styleId') });
   check('the saved map does not carry the style', !(await G(() => /painted/.test(Gridwalk.IO.toJSON(Gridwalk.Editor.state.map)))));
   await page.screenshot({ path: 'e2e/out/menu-bar-display-painted-1440.png' });
+  await page.click('#btnStyle'); await page.waitForTimeout(100);
   await parkMouse(); await page.mouse.down(); await page.mouse.up(); await page.waitForTimeout(100);
-  check('a click outside closes the panel', !(await dispOpen()));
+  check('a click outside closes the list', !(await dispOpen()));
   // Below is greyed out on the lowest level, and says why.
   const nLevels = await G(() => Gridwalk.Editor.state.map.levels.length);
   await page.locator('#lvRows .lv').nth(nLevels - 1).click(); await page.waitForTimeout(150);
-  await page.click('#btnDisplay'); await page.waitForTimeout(100);
-  const belowCard = await card('[data-show="showGhost"]');
-  check('on the lowest level, Below is greyed out and says why', belowCard.disabled && !belowCard.on && /no level below/.test(belowCard.title) && (await G(() => getComputedStyle(document.querySelector('[data-show="showGhost"]')).opacity)) === '0.45', belowCard);
+  const belowCard = await tog('showGhost');
+  check('on the lowest level, Below is greyed out and says why', belowCard.disabled && !belowCard.on && /no level below/.test(belowCard.title) && (await G(() => getComputedStyle(document.querySelector('#mbShow [data-show="showGhost"]')).opacity)) === '0.45', belowCard);
   // force: Playwright will not click an aria-disabled button by default; a person can, and nothing must happen.
-  await page.click('#displayMenu [data-show="showGhost"]', { force: true }); await page.waitForTimeout(80);
-  check('clicking it changes nothing', (await opt('showGhost')) === true && (await dispOpen()));
-  await page.keyboard.press('Escape');
+  await page.click('#mbShow [data-show="showGhost"]', { force: true }); await page.waitForTimeout(80);
+  check('clicking it changes nothing', (await opt('showGhost')) === true);
   await page.locator('#lvRows .lv').nth(0).click(); await page.waitForTimeout(150);
-  await page.click('#btnDisplay'); await page.waitForTimeout(100);
-  check('on the top level, Below is available again', !(await card('[data-show="showGhost"]')).disabled && (await card('[data-show="showGhost"]')).on);
-  // A new setting redraws the thumbnails.
-  await page.keyboard.press('Escape');
-  const thumbNow = () => G(() => document.querySelector('#displayMenu [data-style="tactical"] canvas').toDataURL());
+  check('on the top level, Below is available again', !(await tog('showGhost')).disabled && (await tog('showGhost')).on);
+  // A new setting redraws the Style button's picture.
+  const thumbNow = () => G(() => document.querySelector('#btnStyle canvas').toDataURL());
   const dungeonThumb = await thumbNow();
   await G(() => Gridwalk.Editor.setSetting('forest')); await page.waitForTimeout(150);
-  await page.click('#btnDisplay'); await page.waitForTimeout(100);
-  check('a new setting redraws the thumbnails, in the same canvases', (await G(() => document.querySelector('#displayMenu [data-style="tactical"] canvas').dataset.cached)) === 'yes' && (await thumbNow()) !== dungeonThumb);
-  await page.keyboard.press('Escape');
+  check('a new setting redraws the Style picture', (await thumbNow()) !== dungeonThumb);
   await G(() => Gridwalk.Editor.undo()); await page.waitForTimeout(100);
-  await page.click('#btnDisplay'); await page.click('#displayMenu [data-style="tactical"]'); await page.keyboard.press('Escape');
+  await page.click('#btnStyle'); await page.click('#styleMenu [data-style="tactical"]'); await page.waitForTimeout(80);
 
-  // ---- 3f. In Walk the bar shows Walk's keys instead (slice 6, checked below), and Bird's-eye hides it; an open Display panel closes either way.
-  await page.click('#btnDisplay'); await page.waitForTimeout(80);
+  // ---- 3f. In Walk the bar shows Walk's keys instead (slice 6, checked below), and in Bird's-eye its own; an open Style list closes either way.
+  await page.click('#btnStyle'); await page.waitForTimeout(80);
   await page.keyboard.press('Tab'); await page.waitForTimeout(150);
-  check('Tab with the panel open moves within the panel, and does not enter Walk', (await mode()) !== 'fp' && (await dispOpen()) && (await G(() => document.getElementById('displayMenu').contains(document.activeElement))));
+  check('Tab with the list open moves within the list, and does not enter Walk', (await mode()) !== 'fp' && (await dispOpen()) && (await G(() => document.getElementById('styleMenu').contains(document.activeElement))));
   await G(() => Gridwalk.Raycaster.setDetail('normal', { adapt: false, rows: 380 }));
   await page.click('#btnViewFp'); await page.waitForFunction(() => Gridwalk.Raycaster.isActive(), null, { timeout: 15000 });
   await freeMouse();
-  check('Walk with the panel open enters Walk, and closes the panel', (await mode()) === 'fp' && !(await dispOpen()));
-  check('the bar shows in Walk, without Display (slice 6)', (await visible('#mapBar')) && !(await visible('#btnDisplay')));
+  check('Walk with the list open enters Walk, and closes the list', (await mode()) === 'fp' && !(await dispOpen()));
+  check('the bar shows in Walk, without Show or Style (slice 6)', (await visible('#mapBar')) && !(await visible('#mbShow')) && !(await visible('#btnStyle')));
   await page.keyboard.press('Escape'); await page.waitForFunction(() => !Gridwalk.Raycaster.isActive(), null, { timeout: 15000 });
-  check('back in Map view, the bar shows the tool and Display again', (await visible('#mapBar')) && (await visible('#btnDisplay')) && !/Walk/.test(await page.locator('#mbTool').innerText()));
+  check('back in Map view, the bar shows the tool, Show and Style again', (await visible('#mapBar')) && (await visible('#mbShow')) && (await visible('#btnStyle')) && !/Walk/.test(await page.locator('#mbTool').innerText()));
   await page.click('#btnView3d'); await page.waitForSelector('.view3d iframe'); await page.waitForTimeout(200);
-  check("in Bird's-eye the bar shows, without Display (slice 7)", (await visible('#mapBar')) && !(await visible('#btnDisplay')) && /Bird/.test(await page.locator('#mbTool').innerText()));
+  check("in Bird's-eye the bar shows, without Show or Style (slice 7)", (await visible('#mapBar')) && !(await visible('#mbShow')) && !(await visible('#btnStyle')) && /Bird/.test(await page.locator('#mbTool').innerText()));
   await parkMouse(); await page.keyboard.press('Escape'); await page.waitForTimeout(150);
   check("back from Bird's-eye, the bar shows again", await visible('#mapBar') && (await page.locator('.view3d').count()) === 0);
 
@@ -660,7 +655,7 @@ const server = http.createServer((req, res) => {
   // the check asks for 70 px, because the same row measured about 60 px wider on Linux (PR 70).
   // hidden: key pairs the bar dropped to fit. None may drop at these widths.
   await G(() => { const s = Gridwalk.Editor.state; s.terrainId = 'cobblestone'; s.doorTypeId = 'door_double'; s.objectTypeId = 'collapsing_floor'; s.placeRotation = 270; s.wallType = 'secret'; s.eraseMode = 'walls'; });
-  const barFit = () => G(() => { const row = document.querySelector('#mapBar .mb-row'), g = row.querySelector('.grow'), k = document.getElementById('mbKeys'), b = document.getElementById('mapBar').getBoundingClientRect(), d = document.getElementById('btnDisplay').getBoundingClientRect(); return { slack: Math.round(g.getBoundingClientRect().width), overflow: row.scrollWidth - row.clientWidth, keysCut: k.scrollWidth - k.clientWidth, hidden: k.querySelectorAll(':scope > span[hidden]').length, displayInside: d.right <= b.right && d.left >= b.left, height: Math.round(b.height) }; });
+  const barFit = () => G(() => { const row = document.querySelector('#mapBar .mb-row'), g = row.querySelector('.grow'), k = document.getElementById('mbKeys'), b = document.getElementById('mapBar').getBoundingClientRect(), d = document.getElementById('btnStyle').getBoundingClientRect(); return { slack: Math.round(g.getBoundingClientRect().width), overflow: row.scrollWidth - row.clientWidth, keysCut: k.scrollWidth - k.clientWidth, hidden: k.querySelectorAll(':scope > span[hidden]').length, displayInside: d.right <= b.right && d.left >= b.left, height: Math.round(b.height) }; });
   const SPARE = process.platform === 'linux' ? 8 : 70;
   for (const [w, hgt] of [[1200, 760], [1280, 800], [1440, 900]]) {
     await page.setViewportSize({ width: w, height: hgt }); await page.waitForTimeout(200);
@@ -680,9 +675,9 @@ const server = http.createServer((req, res) => {
     await page.screenshot({ path: 'e2e/out/menu-bar-brush-' + w + '.png', clip: { x: 0, y: 0, width: w, height: 160 } });
     await G(() => Gridwalk.Editor.setTool('erase')); await page.waitForTimeout(60);
     await page.screenshot({ path: 'e2e/out/menu-bar-erase-' + w + '.png', clip: { x: 0, y: 0, width: w, height: 160 } });
-    await page.click('#btnDisplay'); await page.waitForTimeout(150);
-    const dm = await rect('#displayMenu');
-    check(w + ' px: the Display panel stays inside the window', dm.x >= 0 && dm.right <= w, dm);
+    await page.click('#btnStyle'); await page.waitForTimeout(150);
+    const dm = await rect('#styleMenu');
+    check(w + ' px: the Style list stays inside the window', dm.x >= 0 && dm.right <= w, dm);
     await page.screenshot({ path: 'e2e/out/menu-bar-display-' + w + '.png', clip: { x: 0, y: 0, width: w, height: 260 } });
     await page.keyboard.press('Escape');
   }
@@ -697,23 +692,33 @@ const server = http.createServer((req, res) => {
   check('at 1000 px the bar drops whole key pairs and cuts none', true, narrow.join(', '));
   await page.setViewportSize({ width: 1440, height: 900 }); await page.waitForTimeout(150);
   check('back at 1440 px, every Select key pair shows again', await G(() => { Gridwalk.Editor.setTool('select'); return document.querySelectorAll('#mbKeys > span[hidden]').length === 0; }));
-  // ---- 3j. Display by keyboard (PR 70 review): a card picked with Enter keeps focus in the panel, so Tab moves on to the
-  // next card instead of starting Walk, and Esc gives focus back to Display.
+  // ---- 3j. Style by keyboard (PR 70 review): the list takes focus, arrows move inside it without nudging the selection,
+  // Tab stays in it instead of starting Walk, Enter picks a style and gives focus back to Style, and Esc does the same.
   await G(() => { Gridwalk.Editor.setTool('select'); Gridwalk.Editor.selectAll(); });
   const dPos = await G(() => Gridwalk.Editor.level().objects.map((o) => o.x + ',' + o.y).join(' '));
-  const gridBefore = await opt('showGrid');
-  await page.click('#btnDisplay'); await page.waitForTimeout(120);
-  const inPanel = () => G(() => document.getElementById('displayMenu').contains(document.activeElement));
-  check('Display takes focus when it opens', await inPanel());
-  await page.keyboard.press('Enter'); await page.waitForTimeout(100);
-  check('Enter on the first card (Grid) toggles it, and focus stays in the panel', (await opt('showGrid')) === !gridBefore && (await inPanel()) && (await dispOpen()));
+  await page.click('#btnStyle'); await page.waitForTimeout(120);
+  const inPanel = () => G(() => document.getElementById('styleMenu').contains(document.activeElement));
+  check('Style takes focus when it opens', await inPanel());
+  await page.keyboard.press('ArrowDown'); await page.keyboard.press('ArrowRight'); await page.waitForTimeout(60);
+  check('arrows inside the Style list do not nudge the selection', (await G(() => Gridwalk.Editor.level().objects.map((o) => o.x + ',' + o.y).join(' '))) === dPos && (await inPanel()));
+  check('the arrows reach the last style, Painted', (await G(() => document.activeElement.dataset.style)) === 'painted');
   await page.keyboard.press('Tab'); await page.waitForTimeout(150);
-  check('then Tab moves to the next card, not into Walk', (await mode()) !== 'fp' && (await inPanel()));
-  await page.keyboard.press('ArrowRight'); await page.keyboard.press('ArrowDown'); await page.waitForTimeout(60);
-  check('arrows inside Display do not nudge the selection', (await G(() => Gridwalk.Editor.level().objects.map((o) => o.x + ',' + o.y).join(' '))) === dPos);
+  check('Tab past the last style wraps to the first, stays in the list and does not start Walk', (await mode()) !== 'fp' && (await inPanel()) && (await dispOpen()) && (await G(() => document.activeElement.dataset.style)) === 'tactical');
+  await page.keyboard.press('Shift+Tab'); await page.waitForTimeout(150);
+  check('Shift+Tab before the first style wraps to the last', (await inPanel()) && (await G(() => document.activeElement.dataset.style)) === 'painted');
+  await page.keyboard.press('g'); await page.waitForTimeout(120);
+  check('G with the list open toggles the grid and keeps focus on the same style (PR 84 review)', (await opt('showGrid')) === false && (await dispOpen()) && (await G(() => document.activeElement.dataset.style)) === 'painted');
+  await page.keyboard.press('ArrowUp'); await page.waitForTimeout(60);
+  check('the arrows still move inside the list after G', (await G(() => document.activeElement.dataset.style)) === 'parchment' && (await G(() => Gridwalk.Editor.level().objects.map((o) => o.x + ',' + o.y).join(' '))) === dPos);
+  await page.keyboard.press('g'); await page.waitForTimeout(80);
   await page.keyboard.press('Escape'); await page.waitForTimeout(60);
-  check('Esc closes Display and gives focus back to it', !(await dispOpen()) && (await G(() => document.activeElement && document.activeElement.id)) === 'btnDisplay');
-  await G((g) => { Gridwalk.Editor.setOption('showGrid', g); Gridwalk.Editor.select(null); }, gridBefore);
+  check('Esc closes the list and gives focus back to Style', !(await dispOpen()) && (await G(() => document.activeElement && document.activeElement.id)) === 'btnStyle');
+  await page.click('#btnStyle'); await page.waitForTimeout(120);
+  await G(() => document.querySelector('#styleMenu [data-style="parchment"]').focus());
+  await page.keyboard.press('Enter'); await page.waitForTimeout(120);
+  check('Enter on a style picks it, closes the list and gives focus back to Style', (await opt('styleId')) === 'parchment' && !(await dispOpen()) && (await G(() => document.activeElement && document.activeElement.id)) === 'btnStyle');
+  await page.click('#btnStyle'); await page.click('#styleMenu [data-style="tactical"]'); await page.waitForTimeout(80);
+  await G(() => Gridwalk.Editor.select(null));
 
   // ======================================================================
   // Slice 4: the levels list on the map (replaces the level tabs and the right panel's level buttons)
@@ -916,7 +921,7 @@ const server = http.createServer((req, res) => {
   const libTitle = () => G(() => document.getElementById('catalogTitle').textContent); // innerText would be upper case (CSS)
   const groupIds = (g) => G((gg) => [...document.querySelectorAll('#catalog .lib-group[data-group="' + gg + '"] .cat-item')].map((b) => b.dataset.typeId), g);
   const heads = () => G(() => [...document.querySelectorAll('#catalog .cat-head[data-group]')].map((b) => ({ g: b.dataset.group, title: b.querySelector('span').textContent, n: b.querySelector('small').textContent, open: b.getAttribute('aria-expanded') === 'true' })));
-  const openAllGroups = async () => { for (const g of ['picks', 'rest', 'other']) { const hd = page.locator('#catalog .cat-head[data-group="' + g + '"]'); if ((await hd.getAttribute('aria-expanded')) !== 'true') { await hd.click(); await page.waitForTimeout(80); } } };
+  const openAllGroups = async () => { for (const g of ['picks', 'rest', 'other']) { const hd = page.locator('#catalog .cat-head[data-group="' + g + '"]'); if ((await hd.getAttribute('aria-expanded')) !== 'true') { await hd.click(); await page.waitForTimeout(80); } } await page.click('#libOpenAll'); await page.waitForTimeout(120); };
 
   // ---- 5a. Nine tools, three by three, in the plan's order, with their keys.
   const grid = await G(() => [...document.querySelectorAll('#tools .tool')].map((b) => { const r = b.getBoundingClientRect(); return { id: b.dataset.tool, name: b.querySelector('span').textContent, key: b.querySelector('kbd').textContent, top: Math.round(r.top), left: Math.round(r.left) }; }));
@@ -935,7 +940,7 @@ const server = http.createServer((req, res) => {
   const shows = {};
   for (const id of ['select', 'measure', 'erase', 'brush', 'room', 'wall', 'door', 'object', 'prefab']) {
     await card(id).click(); await page.waitForTimeout(80);
-    shows[id] = await G(() => { const o = document.getElementById('toolOptions'), lib = document.getElementById('catalogSection'); return { lib: !lib.hidden && lib.offsetParent !== null ? document.getElementById('catalogTitle').textContent : null, swatches: [...o.querySelectorAll('.swatch span')].map((s) => s.textContent), seg: [...o.querySelectorAll('.seg button')].map((b) => b.textContent), note: (o.querySelector('.tool-note') || {}).textContent || '', items: document.querySelectorAll('#catalog .cat-item').length, pre: document.querySelectorAll('#catalog .cat-item.pre').length }; });
+    shows[id] = await G(() => { const o = document.getElementById('toolOptions'), lib = document.getElementById('catalogSection'); return { lib: !lib.hidden && lib.offsetParent !== null ? document.getElementById('catalogTitle').textContent : null, swatches: [...o.querySelectorAll('.swatch span')].map((s) => s.textContent), seg: [...o.querySelectorAll('.seg button')].map((b) => b.textContent), note: (o.querySelector('.tool-note') || {}).textContent || '', items: document.querySelectorAll('#catalog .cat-item').length, pre: document.querySelectorAll('#catalog .cat-item.pre').length, walls: [...o.querySelectorAll('[data-wall] > span:last-child')].map((s) => s.textContent), doors: [...o.querySelectorAll('.edge-cards .cat-item[data-type-id]')].map((b) => b.querySelector('span').textContent), subs: [...document.querySelectorAll('#catalog .sub-head')].map((b) => b.dataset.sub) }; });
   }
   const floors = await G(() => Gridwalk.Model.TERRAINS.length);
   check('Select shows a note about selecting, and no list', shows.select.lib === null && /select/i.test(shows.select.note) && !shows.select.swatches.length, shows.select);
@@ -943,10 +948,36 @@ const server = http.createServer((req, res) => {
   check('Erase shows its four choices, and no list', shows.erase.lib === null && JSON.stringify(shows.erase.seg) === JSON.stringify(['Everything', 'Floor only', 'Walls and doors', 'Objects only']), shows.erase);
   check('Brush shows every floor (and its Erase swatch), and no list', shows.brush.lib === null && shows.brush.swatches.length === floors + 1 && shows.brush.swatches[0] === 'Erase', shows.brush.swatches.length);
   check('Room shows the floors, and no list', shows.room.lib === null && shows.room.swatches.length === floors, shows.room.swatches.length);
-  check('Wall shows its wall types, and no list', shows.wall.lib === null && JSON.stringify(shows.wall.seg) === JSON.stringify(['Wall', 'Window', 'Secret', 'Erase']), shows.wall);
-  check('Door shows the doors, and no list', shows.door.lib === null && shows.door.swatches.length === 6 && shows.door.swatches.includes('Iron door'), shows.door.swatches);
-  check('Object shows the object list', shows.object.lib === 'Objects' && shows.object.items >= 148 && shows.object.pre === 0, shows.object);
-  check('Prebuilt shows the prebuilt list', shows.prefab.lib === 'Prebuilts' && shows.prefab.pre === (await G(() => Gridwalk.Library.PREFABS.length)), shows.prefab);
+  check('Wall shows its four wall types as cards, and no list', shows.wall.lib === null && JSON.stringify(shows.wall.walls) === JSON.stringify(['Wall', 'Window', 'Secret', 'Erase']) && !shows.wall.seg.length, shows.wall);
+  check('Door shows the doors as cards, and no list', shows.door.lib === null && shows.door.doors.length === 6 && shows.door.doors.includes('Iron door') && !shows.door.swatches.length, shows.door.doors);
+  // C4: the wall cards sit two by two, each picture drawn, and the note under them says what the chosen type does.
+  await card('wall').click(); await page.waitForTimeout(80);
+  const wallCards = await G(() => [...document.querySelectorAll('#toolOptions [data-wall]')].map((b) => { const r = b.getBoundingClientRect(); return { v: b.dataset.wall, top: Math.round(r.top), left: Math.round(r.left), on: b.classList.contains('on'), pressed: b.getAttribute('aria-pressed'), pic: !!b.querySelector('canvas, svg') }; }));
+  check('the wall cards sit two by two, each with a picture', new Set(wallCards.map((c) => c.top)).size === 2 && new Set(wallCards.map((c) => c.left)).size === 2 && wallCards.every((c) => c.pic), wallCards);
+  for (const [v, re] of [['window', /see through/], ['secret', /plain wall/], ['erase', /Removes every wall/], ['wall', /solid wall/]]) {
+    await page.locator('#toolOptions [data-wall="' + v + '"]').click(); await page.waitForTimeout(60);
+    const now = await G(() => ({ type: Gridwalk.Editor.state.wallType, on: [...document.querySelectorAll('#toolOptions [data-wall].on')].map((b) => b.dataset.wall), note: document.getElementById('wallHint').textContent }));
+    check('clicking the ' + v + ' card chooses it, marks only it, and the note explains it', now.type === v && now.on.join() === v && re.test(now.note), now);
+  }
+  await page.locator('#left').screenshot({ path: 'e2e/out/menu-left-wall.png' });
+  await card('door').click(); await page.waitForTimeout(80);
+  await page.locator('#left').screenshot({ path: 'e2e/out/menu-left-door.png' });
+  // PR 84 review: the Door cards must not take the library's door pictures. Object, then Door, then Object again.
+  await card('object').click(); await page.click('#libOpenAll'); await page.waitForTimeout(150);
+  await card('door').click(); await page.waitForTimeout(80); await card('object').click(); await page.waitForTimeout(150);
+  const doorPics = await G(() => [...document.querySelectorAll('#catalog .cat-item')].filter((b) => Gridwalk.Model.CATALOG.find((e) => e.typeId === b.dataset.typeId && e.placement === 'edge')).map((b) => !!b.querySelector('canvas')));
+  check('after the Door tool, the library still shows a picture for every door', doorPics.length >= 1 && doorPics.every(Boolean), doorPics);
+  check('Object shows the object list, its kinds folded into rows', shows.object.lib === 'Objects' && shows.object.items >= 1 && shows.object.subs.length >= 5 && shows.object.pre === 0, shows.object);
+  check('Prebuilt shows the prebuilt list', shows.prefab.lib === 'Prebuilts' && shows.prefab.subs.length === (await G(() => Gridwalk.Library.GROUPS.length)), shows.prefab);
+  // H2: every prebuilt group starts as one folded row with its count and up to four small pictures; Open all opens them all.
+  await card('prefab').click(); await page.click('#libCloseAll'); await page.waitForTimeout(150);
+  const preRows = await G(() => [...document.querySelectorAll('#catalog .sub-head')].map((b) => ({ name: b.querySelector('b').textContent, n: +b.querySelector('small').textContent, pics: b.querySelectorAll('.sub-strip canvas').length, open: b.getAttribute('aria-expanded') === 'true' })));
+  check('the prebuilt groups are folded rows, each with its count and up to four pictures', preRows.length === 5 && preRows.every((r) => !r.open && r.n >= 1 && r.pics === Math.min(4, r.n)) && preRows.reduce((t, r) => t + r.n, 0) === (await G(() => Gridwalk.Library.PREFABS.length)), preRows);
+  await page.locator('#left').screenshot({ path: 'e2e/out/menu-left-prebuilt-folded.png' });
+  await page.locator('#catalog .sub-head', { hasText: 'Rooms' }).click(); await page.waitForTimeout(150);
+  check('clicking a row opens that group only', (await page.locator('#catalog .cat-grid.pre').count()) === 1 && (await page.locator('#catalog .sub-head.open').count()) === 1);
+  await page.click('#libOpenAll'); await page.waitForTimeout(150);
+  check('Open all opens every group', (await page.locator('#catalog .cat-item.pre').count()) === (await G(() => Gridwalk.Library.PREFABS.length)));
   check('the search box says what it finds', (await page.getAttribute('#catalogSearch', 'placeholder')) === 'Find a prebuilt' && (await page.getAttribute('#catalogSearch', 'aria-label')) === 'Find a prebuilt');
   await page.locator('#left').screenshot({ path: 'e2e/out/menu-left-prebuilt.png' });
   await page.locator('#catalogSearch').click(); await page.keyboard.type('tavern'); await page.waitForTimeout(200);
@@ -972,7 +1003,7 @@ const server = http.createServer((req, res) => {
   check('"Usually in other settings" holds what catalogFor leaves out for Dungeon', JSON.stringify(gOther.slice().sort()) === JSON.stringify(want.other), gOther);
   check('each group shows its count', hs.find((x) => x.g === 'picks').n === String(gPicks.length) && hs.find((x) => x.g === 'other').n === String(gOther.length));
   check('the header counts every object', (await page.locator('#catalogCount').innerText()) === '148');
-  check('the bigger groups keep the kinds as small headings', (await page.locator('#catalog .lib-group[data-group="rest"] .cat-sub').count()) >= 5 && (await page.locator('#catalog .lib-group[data-group="other"] .cat-sub', { hasText: 'Ships and shore' }).count()) === 1);
+  check('the bigger groups keep the kinds as folding rows', (await page.locator('#catalog .lib-group[data-group="rest"] .sub-head').count()) >= 5 && (await page.locator('#catalog .lib-group[data-group="other"] .sub-head', { hasText: 'Ships and shore' }).count()) === 1);
   check('Recent sits above the groups, outside them', (hs[0] || {}).g === 'recent' && (await page.locator('#catalog .cat-grid[data-group="recent"] .cat-item').count()) >= 1, hs[0]);
   // A heading folds its group away and back.
   await page.locator('#catalog .cat-head[data-group="other"]').click(); await page.waitForTimeout(100);
@@ -1079,7 +1110,7 @@ const server = http.createServer((req, res) => {
     keys: [...document.querySelectorAll('#mbKeys > span')].map((s) => [...s.querySelectorAll('kbd')].map((k) => k.textContent).join('+') + ' ' + s.lastChild.textContent),
     mouse: [...document.querySelectorAll('#mbMouse button')].map((b) => b.dataset.mouse + (b.classList.contains('on') ? '*' : '')),
     pressed: [...document.querySelectorAll('#mbMouse button')].map((b) => b.getAttribute('aria-pressed')),
-    display: document.getElementById('btnDisplay').offsetParent !== null,
+    display: document.getElementById('btnStyle').offsetParent !== null,
   }));
   const boxOf = (sel) => G((s) => { const r = document.querySelector(s).getBoundingClientRect(); return { x: Math.round(r.left), y: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height), bottom: Math.round(r.bottom) }; }, sel);
   const pos = () => G(() => { const d = Gridwalk.Raycaster.debug(); return { x: d.x, y: d.y }; });
@@ -1364,7 +1395,7 @@ const server = http.createServer((req, res) => {
     levels: [...document.querySelectorAll('#mbLevels3d button')].map((b) => b.dataset.levels + (b.classList.contains('on') ? '*' : '')),
     pressed: [...document.querySelectorAll('#mbLevels3d button')].map((b) => b.getAttribute('aria-pressed')),
     refresh: !!document.getElementById('btnRefresh3d'), tab: !!document.getElementById('btnTab3d'),
-    display: document.getElementById('btnDisplay').offsetParent !== null,
+    display: document.getElementById('btnStyle').offsetParent !== null,
     oldBar: document.querySelectorAll('.view3d-bar').length,
   }));
   const frame3d = () => page.frames().find((f) => /prototypes\/spike3d\//.test(f.url()));
