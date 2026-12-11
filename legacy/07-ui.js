@@ -198,7 +198,14 @@ const UI = (() => {
     ["walls", "Walls and doors", "Walls, doors", "Walls", "Every wall, door, window and secret door in the area and on its edge. Floor and objects stay"],
     ["objects", "Objects only", "Objects", "Objects", "Objects whose top-left square is in the area. Floor, walls and doors stay"],
   ];
-  const WALL_TYPES = { wall: "Wall", window: "Window", secret: "Secret", erase: "Erase" }; // the same words as the Wall tool's choices in the left panel
+  const WALL_TYPES = { wall: "Wall", window: "Window", secret: "Secret", erase: "Erase" }; // the same words as the Wall tool's cards in the left panel
+  // The line under the Wall tool's cards. Windows stop walkers but not sight (edgeBlocksSight); player copies draw a secret door as a wall (playerView).
+  const WALL_HINTS = {
+    wall: "A solid wall along the cell edges you drag over.",
+    window: "A wall you can see through, in first person too. Nobody can walk through it.",
+    secret: "A secret door. Player copies show it as a plain wall.",
+    erase: "Removes every wall, window, door and secret door along your drag.",
+  };
   const SHOW_OPTS = [
     { key: "showGrid", name: "Grid", k: "G", tip: "Draw the 5-foot grid lines.", icon: "M2.5 2.5h11v11h-11zM6.2 2.5v11M9.8 2.5v11M2.5 6.2h11M2.5 9.8h11" },
     { key: "showLight", name: "Light", k: "L", tip: "Draw the glow of torches, braziers and fires.", icon: "M8 1.8c2.4 2.6 3.8 4.4 3.8 6.9a3.8 3.8 0 0 1-7.6 0c0-1.6.8-2.8 1.6-3.6.2 1.3.8 2.1 1.6 2.4C7.2 5.6 7.4 3.7 8 1.8z" },
@@ -491,14 +498,27 @@ const UI = (() => {
       kids.push(h("div", { class: "swatches" }, st.tool === "brush" ? sw(VOID_BRUSH, "Erase", null, "Erase floor. The Erase tool (X) set to Floor only does the same over an area") : null, ordered.map((t) => sw(t.terrainId, t.name, t.color, t.name + (t.difficult ? " (difficult terrain)" : "")))));
       if (st.tool === "brush") kids.push(h("div", { class: "opt-row" }, h("span", { class: "opt-label", text: "Size" }), seg([[1, "1"], [2, "2"], [3, "3"]], st.brushSize, (v) => Editor.setOption("brushSize", v))));
     } else if (st.tool === "wall") {
-      kids.push(seg([["wall", "Wall"], ["window", "Window"], ["secret", "Secret"], ["erase", "Erase"]], st.wallType, (v) => Editor.setOption("wallType", v)));
+      // Two rows of two cards (C4). The edge pictures are drawn by the same code as the door cards and the library's.
+      kids.push(h("div", { class: "cat-grid two edge-cards", role: "group", "aria-label": "Wall type" }, Object.keys(WALL_TYPES).map((v) => {
+        let pic;
+        if (v === "erase") { pic = h("span", { class: "card-ico", "aria-hidden": "true" }); pic.innerHTML = toolSvg("erase"); }
+        else { pic = h("canvas", { width: 156, height: 156, "aria-hidden": "true" }); Render2D.thumb(pic, { placement: "edge", edge: { type: v } }, st.map.settingId); }
+        const b = h("button", { type: "button", class: "cat-item" + (st.wallType === v ? " on" : ""), "data-wall": v, "aria-pressed": st.wallType === v ? "true" : "false", title: WALL_HINTS[v], onclick: () => Editor.setOption("wallType", v) }, pic, h("span", { text: WALL_TYPES[v] }));
+        return b;
+      })));
+      kids.push(h("p", { class: "tool-note", id: "wallHint", text: WALL_HINTS[st.wallType] || "" }));
     } else if (st.tool === "erase") {
       kids.push(h("div", { class: "opt-row" }, h("span", { class: "opt-label", text: "A drag removes" })));
       const choices = seg(ERASE_CHOICES.map(([v, label, , , title]) => [v, label, title]), st.eraseMode, (v) => Editor.setOption("eraseMode", v));
       choices.classList.add("two");
       kids.push(choices);
     } else if (st.tool === "door") {
-      kids.push(h("div", { class: "swatches" }, CATALOG.filter((e) => e.placement === "edge").map((e) => h("button", { type: "button", class: "swatch" + (st.doorTypeId === e.typeId ? " on" : ""), onclick: () => Editor.pickCatalog(e.typeId) }, h("span", { text: e.name })))));
+      kids.push(h("div", { class: "cat-grid edge-cards", role: "group", "aria-label": "Door" }, CATALOG.filter((e) => e.placement === "edge").map((e) => {
+        const b = catalogItem(e, st.map.settingId, true);
+        b.classList.toggle("on", st.doorTypeId === e.typeId); b.setAttribute("aria-pressed", st.doorTypeId === e.typeId ? "true" : "false");
+        b.title = e.name + ". Click a cell edge on the map to place it; click a door to open or close it.";
+        return b;
+      })));
     } else if (st.tool === "object") {
       const e = CATALOG_BY_ID[st.objectTypeId];
       kids.push(h("div", { class: "opt-row" }, h("span", { class: "opt-label", text: (e ? e.name : "Nothing") + ", " + st.placeRotation + "°" }), h("button", { class: "btn small", type: "button", onclick: () => Editor.rotate(), text: "Rotate (R)" })));
