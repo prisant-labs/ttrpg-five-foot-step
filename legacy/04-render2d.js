@@ -992,6 +992,16 @@ const Render2D = (() => {
     if (ov.edgeGhosts) { c.globalAlpha = 0.85; for (const e of ov.edgeGhosts) drawEdge(c, e, pal); if (sk) { c.strokeStyle = pal.ink; inkWalls(c, ov.edgeGhosts, 0.11, 1); } c.globalAlpha = 1; }
     if (ov.edges && ov.edges.length) strokeEdges(c, ov.edges, ov.erase ? ERASE : sig, ov.edgeGhosts ? Math.max(0.03, 1.5 * px1) : Math.max(0.1, 4 * px1));
     if (ov.eraseObject) { const o = findObject(level, ov.eraseObject); if (o) { const [ew, eh] = effSize(o); c.globalAlpha = 0.3; c.fillStyle = ERASE; c.fillRect(o.x, o.y, ew, eh); c.globalAlpha = 1; } }
+    if (ov.eraseTargets) { // the Erase tool: what will go is tinted red; the dragged rectangle is only outlined, because in some modes most of it stays
+      const t = ov.eraseTargets;
+      if (t.rect) { const r = t.rect; c.lineWidth = 1.5 * px1; c.setLineDash([5 * px1, 4 * px1]); c.strokeStyle = ERASE; c.strokeRect(r.x0, r.y0, r.x1 - r.x0 + 1, r.y1 - r.y0 + 1); c.setLineDash([]); }
+      c.globalAlpha = 0.3; c.fillStyle = ERASE;
+      for (const q of t.cells) c.fillRect(q.x, q.y, 1, 1);
+      for (const id of t.objects) { const o = findObject(level, id); if (o) { const [ew, eh] = effSize(o); c.fillRect(o.x, o.y, ew, eh); } }
+      c.globalAlpha = 1; c.lineWidth = 2 * px1; c.strokeStyle = ERASE;
+      for (const id of t.objects) { const o = findObject(level, id); if (o) { const [ew, eh] = effSize(o); c.strokeRect(o.x + px1, o.y + px1, ew - 2 * px1, eh - 2 * px1); } }
+      if (t.edges.length) strokeEdges(c, t.edges, ERASE, Math.max(0.1, 4 * px1));
+    }
     if (ov.prefab) { // a prebuilt about to be stamped
       const q = ov.prefab, m = q.margin;
       c.globalAlpha = 0.8; c.drawImage(q.img, q.x - m, q.y - m, q.w + m * 2, q.h + m * 2); c.globalAlpha = 1;
