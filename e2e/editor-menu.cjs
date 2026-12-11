@@ -607,8 +607,12 @@ const server = http.createServer((req, res) => {
 
   // ---- 3f. The bar hides in Walk and Bird's-eye, and an open Display panel closes with it.
   await page.click('#btnDisplay'); await page.waitForTimeout(80);
-  await page.keyboard.press('Tab'); await page.waitForFunction(() => Gridwalk.Raycaster.isActive(), null, { timeout: 15000 });
-  check('Tab with the panel open enters Walk, and closes the panel', (await mode()) === 'fp' && !(await dispOpen()));
+  await page.keyboard.press('Tab'); await page.waitForTimeout(150);
+  check('Tab with the panel open moves within the panel, and does not enter Walk', (await mode()) !== 'fp' && (await dispOpen()) && (await G(() => document.getElementById('displayMenu').contains(document.activeElement))));
+  await G(() => Gridwalk.Raycaster.setDetail('normal', { adapt: false, rows: 380 }));
+  await page.click('#btnViewFp'); await page.waitForFunction(() => Gridwalk.Raycaster.isActive(), null, { timeout: 15000 });
+  await freeMouse();
+  check('Walk with the panel open enters Walk, and closes the panel', (await mode()) === 'fp' && !(await dispOpen()));
   check('the bar is hidden in Walk', !(await visible('#mapBar')));
   await page.keyboard.press('Escape'); await page.waitForFunction(() => !Gridwalk.Raycaster.isActive(), null, { timeout: 15000 });
   check('back in Map view, the bar shows again', await visible('#mapBar'));
