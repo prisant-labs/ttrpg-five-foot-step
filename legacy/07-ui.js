@@ -832,13 +832,62 @@ const UI = (() => {
   function closeModal() {
     const root = $("modalRoot");
     if (root.hidden) return false;
-    root.hidden = true; root.replaceChildren();
+    root.hidden = true; root.replaceChildren(); closePopup = null;
     const fn = modalCleanup; modalCleanup = null; if (fn) fn();
     return true;
   }
   const modalOpen = () => !$("modalRoot").hidden;
   /* A 6 x 3 room drawn in a 7 x 3.5-cell window, so the room fills the card and large
      objects stay inside its walls. The canvas is 7 cells wide at a whole number of pixels per cell. */
+  const CHEVRON = '<svg class="i" viewBox="0 0 16 16"><path d="M4 6l4 4 4-4"/></svg>';
+  /** One row of a Style list: the style drawn in this setting, its name, and when to pick it. */
+  function styleRow(id, setting, on, onPick) {
+    const cv = h("canvas", { width: 160, height: 80, "aria-hidden": "true" });
+    settingPreview(cv, setting, id);
+    return h("button", { type: "button", class: "style-row" + (on ? " on" : ""), "data-style": id, role: "option", "aria-selected": on ? "true" : "false", onclick: () => onPick(id) },
+      cv, h("span", {}, h("b", { text: Render2D.STYLES[id].name }), h("small", { text: STYLE_INFO[id] || "" })));
+  }
+  /** The picker's Style dropdown (A1): a "Style" label outside a button that shows the style's picture and name.
+      The list closes on a pick, a click outside it, or Esc (the window's Esc handler asks closePopup first). */
+  let closePopup = null;
+  function styleDropdown(getStyle, getSetting, onPick) {
+    const cv = h("canvas", { width: 96, height: 48, "aria-hidden": "true" }), name = h("span");
+    const list = h("div", { class: "sdd-list", role: "listbox", "aria-label": "Map style" });
+    list.hidden = true;
+    const button = h("button", { type: "button", class: "sdd-btn", id: "new-style", "aria-haspopup": "listbox", "aria-expanded": "false", onclick: () => setOpen(list.hidden) }, cv, name);
+    button.insertAdjacentHTML("beforeend", CHEVRON);
+    const wrap = h("div", { class: "sdd" }, h("span", { class: "sdd-label", text: "Style" }), button, list);
+    const outside = (ev) => { if (!wrap.contains(ev.target)) setOpen(false); };
+    function setOpen(open) {
+      list.hidden = !open; button.setAttribute("aria-expanded", open ? "true" : "false");
+      if (open) {
+        list.replaceChildren(...Object.keys(Render2D.STYLES).map((id) => styleRow(id, getSetting(), id === getStyle(), (v) => { setOpen(false); onPick(v); paint(); button.focus(); })));
+        document.addEventListener("pointerdown", outside, true);
+        closePopup = () => { setOpen(false); button.focus(); };
+        const on = list.querySelector(".on"); if (on) on.focus();
+      } else { document.removeEventListener("pointerdown", outside, true); closePopup = null; }
+    }
+    function paint() {
+      const id = getStyle();
+      settingPreview(cv, getSetting(), id);
+      name.textContent = Render2D.STYLES[id].name;
+      button.title = "Style: " + Render2D.STYLES[id].name + ". " + (STYLE_INFO[id] || "") + " The previews and the new map use it.";
+    }
+    paint();
+    return { el: wrap, paint };
+  }
+  /** The Blank canvas card's picture: an empty grid with a plus in the middle. */
+  function blankPreview(canvas) {
+    const c = canvas.getContext("2d"), w = canvas.width, hh = canvas.height, z = w / 14;
+    c.fillStyle = "#151b1e"; c.fillRect(0, 0, w, hh);
+    c.strokeStyle = "rgba(255,255,255,.09)"; c.lineWidth = 1;
+    for (let x = z; x < w; x += z) { c.beginPath(); c.moveTo(Math.round(x) + 0.5, 0); c.lineTo(Math.round(x) + 0.5, hh); c.stroke(); }
+    for (let y = z; y < hh; y += z) { c.beginPath(); c.moveTo(0, Math.round(y) + 0.5); c.lineTo(w, Math.round(y) + 0.5); c.stroke(); }
+    const cx = w / 2, cy = hh / 2, r = z * 0.9;
+    c.strokeStyle = "#9aa3a8"; c.lineWidth = Math.max(2, w / 200); c.setLineDash([z / 5, z / 6]);
+    c.strokeRect(cx - r, cy - r, 2 * r, 2 * r); c.setLineDash([]);
+    c.beginPath(); c.moveTo(cx - r / 2, cy); c.lineTo(cx + r / 2, cy); c.moveTo(cx, cy - r / 2); c.lineTo(cx, cy + r / 2); c.stroke();
+  }
   function settingPreview(canvas, setting, styleId) {
     const map = makeMap({ settingId: setting.settingId, width: 8, height: 5 }), L = map.levels[0];
     for (let y = 1; y <= 3; y++) for (let x = 1; x <= 6; x++) L.cells[y][x] = makeCell(x >= 5 && setting.floorPalette[1] ? setting.floorPalette[1] : setting.defaultTerrain);
@@ -878,33 +927,43 @@ const UI = (() => {
     let chosen = firstRun ? "dungeon" : S().map.settingId;
     const name = h("input", { id: "new-name", type: "text", value: "", placeholder: "Untitled map", autocomplete: "off" });
     const width = h("input", { id: "new-width", type: "number", min: 5, max: 100, value: DEFAULT_SIZE }), height = h("input", { id: "new-height", type: "number", min: 5, max: 100, value: DEFAULT_SIZE });
-    const gen = h("input", { id: "new-gen", type: "checkbox" }), seed = h("input", { id: "new-seed", type: "text", placeholder: "Seed (optional)", autocomplete: "off" });
+    const seed = h("input", { id: "new-seed", type: "text", placeholder: "Seed (optional)", autocomplete: "off" });
     const density = h("select", { id: "new-density" }, [["sparse", "Sparse"], ["normal", "Normal objects"], ["busy", "Busy"]].map(([v, t]) => h("option", { value: v, text: t }))), hazards = h("select", { id: "new-hazards" }, [["none", "No hazards"], ["normal", "Some hazards"], ["many", "Many hazards"]].map(([v, t]) => h("option", { value: v, text: t })));
     density.value = "normal"; hazards.value = "normal";
-    // A starter layout is the default, so picking a setting shows that setting. The last choice is remembered.
-    gen.checked = store.get("newMapStarter") !== false;
+    // A setting card makes a starter layout; the Blank canvas card makes an empty grid. The last choice is remembered
+    // (gridwalk.newMapStarter: false means blank), so a DM who starts blank finds the Blank canvas card chosen.
+    let blank = store.get("newMapStarter") === false;
+    const settingSel = h("select", { id: "new-setting" }, SETTING_GROUPS.map((g) => h("optgroup", { label: g }, SETTINGS.filter((s) => s.group === g).map((s) => h("option", { value: s.settingId, text: s.name })))));
+    settingSel.value = chosen;
+    settingSel.onchange = () => { chosen = settingSel.value; syncSide(); };
+    const settingLabel = h("label", { for: "new-setting", title: "The setting decides the floors, walls and objects you are offered, and the first-person look. You can change it later." }, "Setting", settingSel);
     // One short line under each option, and a fuller tooltip on its label. The size, objects,
     // hazards and starter lines follow the current choices.
     const hint = (text) => h("small", { class: "picker-hint", text });
     const sizeHint = hint(""), genHint = hint(""), densHint = hint(""), hazHint = hint("");
     sizeHint.classList.add("keep"); // the size in feet stays on a short window; see head.html
-    const genOpts = h("div", { class: "picker-gen" },
+    const genOpts = h("div", { class: "picker-gen" }, genHint,
       h("label", { for: "new-seed", title: "Any word or number. The same seed, setting, size and options always build the same map. The seed is shown after the map is made, so you can rebuild or share it." }, "Seed", seed, hint("The same seed rebuilds the same map. Leave it blank for a new one.")),
       h("label", { for: "new-density", title: "How much furniture and how many props to place. Doors, stairs and lights are never removed." }, "Objects", density, densHint),
       h("label", { for: "new-hazards", title: "Traps and dangerous ground, such as pits, webs or thin ice. Each one gets a DC from 11 to 16." }, "Hazards", hazards, hazHint));
-    const chosenName = h("strong", { class: "picker-chosen-name" }), chosenBlurb = h("small", { class: "picker-chosen-blurb" });
+    const chosenCap = h("span", { class: "set-group" }), chosenName = h("strong", { class: "picker-chosen-name" }), chosenBlurb = h("small", { class: "picker-chosen-blurb" });
+    const createBtn = h("button", { class: "btn primary picker-create", type: "button", id: "new-create", text: "Create map", "data-autofocus": true, onclick: () => create() });
     function syncSide() {
       const st = getSetting(chosen);
-      chosenName.textContent = st.name; chosenBlurb.textContent = st.blurb;
-      genOpts.classList.toggle("off", !gen.checked);
-      [seed, density, hazards].forEach((el) => { el.disabled = !gen.checked; });
+      chosenCap.textContent = blank ? "Blank canvas" : "Setting";
+      chosenName.textContent = blank ? "Empty grid" : st.name;
+      chosenBlurb.textContent = blank ? "Floors, walls and objects come from the setting you choose below." : st.blurb;
+      settingLabel.hidden = !blank; genOpts.hidden = blank;
+      if (settingSel.value !== chosen) settingSel.value = chosen;
+      createBtn.textContent = blank ? "Create blank map" : "Create map";
+      cards.forEach((c, i) => c.classList.toggle("on", !blank && SETTINGS[i].settingId === chosen));
+      blankCard.classList.toggle("on", blank);
+      if (styleDd) styleDd.paint();
       const w = Math.round(Number(width.value)), hh = Math.round(Number(height.value));
       if (w >= 5 && w <= 100 && hh >= 5 && hh <= 100) sizeHint.replaceChildren(h("b", { text: w * GRID_FEET + " × " + hh * GRID_FEET + " ft." }), " Each cell is a " + GRID_FEET + "-foot square.");
       else sizeHint.textContent = "Sizes run from 5 to 100 cells, so this will be adjusted.";
       const floors = Generators.defaultLevels(chosen);
-      genHint.textContent = gen.checked
-        ? "Builds rooms, doors and objects to start from. Everything stays editable." + (floors > 1 ? " " + st.name + " starts with " + ({ 2: "two", 3: "three", 4: "four" }[floors] || floors) + " floors." : "")
-        : "Starts an empty grid. Draw rooms with the Room tool (M).";
+      genHint.textContent = "A starter layout: rooms, doors and objects to start from. Everything stays editable." + (floors > 1 ? " " + st.name + " starts with " + ({ 2: "two", 3: "three", 4: "four" }[floors] || floors) + " floors." : "") + " For an empty grid, choose Blank canvas.";
       densHint.textContent = { sparse: "About half the furniture and props. Doors, stairs, lights and traps all stay.", normal: "The usual furniture and props for this setting.", busy: "The usual furniture and props, plus extra props across each floor." }[density.value];
       const haz = settingHazards(chosen);
       hazHint.textContent = {
@@ -913,29 +972,30 @@ const UI = (() => {
         many: haz.length ? "Adds more hazards of the kinds this setting uses." : "Adds pits and spike traps.",
       }[hazards.value];
     }
-    gen.onchange = () => { store.set("newMapStarter", gen.checked); syncSide(); };
     [width, height].forEach((el) => el.addEventListener("input", syncSide));
     [density, hazards].forEach((el) => el.addEventListener("change", syncSide));
-    // The previews start in Tactical. The switch in the header redraws them in another style, and the
-    // new map then opens in that style; a map made without touching the switch keeps the current style.
-    let previewStyle = "tactical", styleTouched = false;
-    const STYLE_TIPS = { tactical: "A clean grid with flat colours. Best for play at the table and for printing.", parchment: "Ink on old paper, with a hatched edge. Best for handouts.", painted: "Textured floors and soft shadows. Best for showing a map on a screen." };
-    const styleButtons = Object.keys(Render2D.STYLES).map((id) => h("button", { type: "button", "data-style": id, "aria-pressed": String(id === previewStyle), class: id === previewStyle ? "on" : "", title: (STYLE_TIPS[id] || "") + " The new map opens in the style you pick here.", text: Render2D.STYLES[id].name, onclick: () => {
+    // The previews start in Tactical. The Style dropdown on the category row redraws them in another style, and the
+    // new map then opens in that style; a map made without touching it keeps the current style.
+    let previewStyle = "tactical", styleTouched = false, styleDd = null;
+    const choose = (id) => { if (id === null) blank = true; else { blank = false; chosen = id; } store.set("newMapStarter", !blank); syncSide(); };
+    const cards = SETTINGS.map((s) => {
+      const b = settingCard(s, previewStyle, { w: 560, h: 280, title: "Double-click to create a starter layout", onclick: () => choose(s.settingId) });
+      b.ondblclick = () => { choose(s.settingId); create(); };
+      return b;
+    });
+    const blankCv = h("canvas", { width: 560, height: 280 });
+    blankPreview(blankCv);
+    const blankCard = h("button", { type: "button", class: "setting-card blank-card", id: "new-blank", title: "An empty grid. Double-click to create it in the setting chosen on the right.", onclick: () => choose(null) },
+      blankCv, h("strong", { text: "Blank canvas" }), h("small", { text: "An empty grid. Pick its setting on the right." }));
+    blankCard.ondblclick = () => { choose(null); create(); };
+    styleDd = styleDropdown(() => previewStyle, () => getSetting(chosen), (id) => {
       if (id === previewStyle) return;
       previewStyle = id; styleTouched = true;
-      styleButtons.forEach((b) => { const on = b.dataset.style === id; b.classList.toggle("on", on); b.setAttribute("aria-pressed", String(on)); });
       cards.forEach((c, i) => settingPreview(c.querySelector("canvas"), SETTINGS[i], previewStyle));
-    } }));
-    const styleSwitch = h("div", { class: "picker-styles" }, h("span", { class: "set-group", text: "Map style" }), h("div", { class: "seg", role: "group", "aria-label": "Map style for the previews" }, styleButtons));
-    const cards = SETTINGS.map((s) => {
-      const b = settingCard(s, previewStyle, { w: 560, h: 280, title: "Double-click to create", onclick: () => { chosen = s.settingId; cards.forEach((c) => c.classList.toggle("on", c === b)); syncSide(); } });
-      b.classList.toggle("on", s.settingId === chosen);
-      b.ondblclick = () => { chosen = s.settingId; create(); };
-      return b;
     });
     function create() {
       const w = clamp(Math.round(Number(width.value) || DEFAULT_SIZE), 5, 100), hh = clamp(Math.round(Number(height.value) || DEFAULT_SIZE), 5, 100), nm = name.value.trim() || "Untitled map";
-      if (gen.checked) {
+      if (!blank) {
         const sd = seed.value.trim() || String(Math.floor(Math.random() * 1e6));
         const opts = { levels: Generators.defaultLevels(chosen), width: w, height: hh, density: density.value, hazards: hazards.value };
         Editor.setMap(Generators.newMap(chosen, sd, opts, nm));
@@ -954,20 +1014,21 @@ const UI = (() => {
     // Each category is a panel with a colour tab; the index above the list jumps to one and lights
     // the one in view. The last categories cannot scroll to the top, so a click pins its button
     // until the list is scrolled by hand.
-    const groups = SETTING_GROUPS.map((g) => ({ g, mine: cards.filter((c, i) => SETTINGS[i].group === g) })).filter((x) => x.mine.length);
+    const BLANK = "Blank canvas";
+    const groups = [{ g: BLANK, mine: [blankCard] }].concat(SETTING_GROUPS.map((g) => ({ g, mine: cards.filter((c, i) => SETTINGS[i].group === g) })).filter((x) => x.mine.length));
     const tint = (g) => "--g: " + (GROUP_COLOURS[g] || "var(--muted)");
     const list = h("div", { class: "picker-settings" }, groups.map(({ g, mine }) =>
-      h("section", { class: "set-panel", "data-group": g, style: tint(g) },
-        h("h2", { class: "set-panel-head" }, g, h("small", { text: mine.length + (mine.length === 1 ? " setting" : " settings") })),
+      h("section", { class: "set-panel" + (g === BLANK ? " blank-panel" : ""), "data-group": g, style: tint(g) },
+        h("h2", { class: "set-panel-head" }, g, h("small", { text: g === BLANK ? "an empty grid in any setting" : mine.length + (mine.length === 1 ? " setting" : " settings") })),
         h("div", { class: "settings" }, mine))));
     let pinned = null;
-    const light = (g) => index.querySelectorAll("button").forEach((b) => b.classList.toggle("here", b.dataset.g === g));
+    const light = (g) => index.querySelectorAll("button[data-g]").forEach((b) => b.classList.toggle("here", b.dataset.g === g));
     const index = h("nav", { class: "picker-index", "aria-label": "Jump to a category" }, groups.map(({ g, mine }) =>
       h("button", { type: "button", "data-g": g, style: tint(g), onclick: () => {
         pinned = g; light(g);
         const smooth = !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
         list.scrollTo({ top: list.querySelector('[data-group="' + g + '"]').offsetTop - 2, behavior: smooth ? "smooth" : "auto" });
-      } }, h("i"), g, h("small", { text: String(mine.length) }))));
+      } }, h("i"), g, g === BLANK ? null : h("small", { text: String(mine.length) }))), styleDd.el);
     const spy = () => {
       if (pinned) return;
       let here = groups[0].g;
@@ -981,24 +1042,22 @@ const UI = (() => {
     openModal([
       h("div", { class: "picker-head" },
         h("div", {},
-          h("h1", { text: firstRun ? "Pick a setting" : "New map" }),
-          h("p", { text: firstRun ? "Each setting brings its own floors, walls, objects and first-person look. Double-click a setting to start, or choose one and adjust the options on the right." : "This replaces the map you have open. Save it first if you want to keep it." })),
-        styleSwitch),
+          h("h1", { text: "Pick a setting" }),
+          h("p", { text: "Each setting brings its own floors, walls, objects and first-person look. Double-click a setting to start, or choose one and adjust the options on the right." }),
+          firstRun ? null : h("p", { class: "picker-warn", text: "This replaces the map you have open. Save it first if you want to keep it." }))),
       h("div", { class: "picker-body" },
         h("div", { class: "picker-main" }, index, list),
         h("aside", { class: "picker-side" },
-          h("div", { class: "picker-chosen" }, h("span", { class: "set-group", text: "Setting" }), chosenName, chosenBlurb),
+          h("div", { class: "picker-chosen" }, chosenCap, chosenName, chosenBlurb),
+          settingLabel,
           h("label", { for: "new-name", title: "The map's title. Saving uses it as the file name, for example untitled-map.battlemap.json." }, "Map name", name, hint("Saving uses this as the file name.")),
           h("div", { class: "picker-sizebox" },
             h("div", { class: "picker-size" },
               h("label", { for: "new-width", title: "How many " + GRID_FEET + "-foot cells wide, from 5 to 100." }, "Width (cells)", width),
               h("label", { for: "new-height", title: "How many " + GRID_FEET + "-foot cells tall, from 5 to 100." }, "Height (cells)", height)),
             sizeHint),
-          h("div", { class: "picker-sizebox" },
-            h("label", { class: "check", for: "new-gen", title: "Builds a ready-made layout for this setting. Clear it to start from an empty grid." }, gen, "Generate a starter layout"),
-            genHint),
           genOpts,
-          h("button", { class: "btn primary picker-create", type: "button", text: "Create map", "data-autofocus": true, onclick: create }),
+          createBtn,
           h("div", { class: "picker-other" },
             h("span", { class: "set-group", text: "Or open" }),
             auto ? btn("Continue “" + auto.name + "”", () => { closeModal(); IO.restoreAutosave(); }) : null,
@@ -1261,7 +1320,7 @@ const UI = (() => {
     $("btnSettingPart").onclick = openSettingPicker; $("btnSettingRow").onclick = openSettingPicker;
     $("btnFile").onclick = () => toggleMenu($("fileMenu"), $("btnFile"));
     const menuItem = (id, fn) => { $(id).onclick = () => { closeMenu(); fn(); }; };
-    menuItem("btnRename", openRename); menuItem("btnChangeSetting", openSettingPicker);
+    menuItem("btnRename", openRename); menuItem("btnChangeSetting", openSettingPicker); menuItem("btnNewFromSetting", () => openNewMap(false));
     menuItem("btnNew", () => openNewMap(false)); menuItem("btnLoad", () => IO.pickFile());
     menuItem("btnExport", () => openExport(false)); menuItem("btnExportPlayer", () => openExport(true));
     // The setting row in the right panel opens and closes the setting picker, so a press on it must not close the picker first.
@@ -1301,6 +1360,7 @@ const UI = (() => {
     // raycaster's own (which it adds on entering first person), so it runs first: Esc closes the menu or dialog instead of
     // leaving Walk, and while a dialog is open its fields get the keys instead of the walker.
     window.addEventListener("keydown", (ev) => {
+      if (ev.key === "Escape" && closePopup) { closePopup(); ev.preventDefault(); ev.stopImmediatePropagation(); return; }
       if (ev.key === "Escape" && (menuEl || modalOpen())) {
         const back = menuEl && menuEl.contains(document.activeElement) ? menuOpener : null; // Esc from inside a menu hands focus back to its button
         if (!closeMenu()) closeModal(); else if (back) back.focus();

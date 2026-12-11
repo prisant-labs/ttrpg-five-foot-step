@@ -40,8 +40,7 @@ button { cursor: pointer; }
    and npm run fp-ab compares that canvas byte for byte with main's. New controls for a view go on the stage, as an overlay. */
 #topbar { grid-area: top; display: flex; align-items: center; gap: 10px; padding: 6px 10px; background: var(--panel);
   border-bottom: 1px solid var(--line); overflow-x: auto; white-space: nowrap; scrollbar-width: thin; }
-.brand { font: 600 18px/1 var(--font-display); letter-spacing: .01em; color: var(--text); display: flex; align-items: baseline; gap: 8px; }
-.brand span { font: 11px/1 var(--font-body); color: var(--muted); letter-spacing: .08em; text-transform: uppercase; }
+.brand { font: 600 18px/1 var(--font-display); letter-spacing: .01em; color: var(--text); }
 .grow { flex: 1 1 auto; }
 /* Groups with overflow: hidden (.seg) would otherwise shrink under their buttons and overlap; the bar scrolls instead. */
 #topbar > *:not(.grow) { flex-shrink: 0; }
@@ -51,7 +50,6 @@ button { cursor: pointer; }
 #topbar #btnSettingPart { flex-shrink: 0; }
 /* Temporary home (menu plan slice 1) at the top of the right panel: the setting row waits here until it gets its own place.
    Delete the section when it is empty. The levels list moved onto the map in slice 4. */
-@media (max-width: 1600px) { .brand span { display: none; } }
 #topbar button, .btn { background: var(--raised); border: 1px solid var(--line); border-radius: 4px; padding: 5px 10px; }
 #topbar button:hover:not([disabled]), .btn:hover:not([disabled]) { border-color: var(--muted); }
 #topbar button[disabled], .btn[disabled], button[aria-disabled="true"] { opacity: .45; cursor: not-allowed; }
@@ -309,19 +307,35 @@ kbd { font: 10px/1 var(--font-mono); color: var(--muted); }
 .modal.picker { width: min(1480px, 100%); height: min(1120px, 100%); display: grid; grid-template-rows: auto minmax(0, 1fr); overflow: hidden; padding-bottom: 16px; }
 .picker-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 20px; }
 .picker-head p { max-width: none; margin-bottom: 10px; }
-.picker-styles { display: flex; align-items: center; gap: 10px; flex: none; padding-top: 8px; }
-.picker-styles .set-group { margin: 0; }
+.picker-head p.picker-warn { color: var(--brass); margin-top: -6px; }
+/* The Style dropdown (A1): its label sits outside the button. The picker's own list opens under it; the map bar's uses #styleMenu. */
+.sdd { display: inline-flex; align-items: center; gap: 8px; margin-left: auto; position: relative; }
+.sdd-label { font-size: 10.5px; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
+.sdd-btn { display: inline-flex; align-items: center; gap: 8px; background: var(--raised); border: 1px solid var(--line); border-radius: 6px; padding: 3px 8px 3px 3px; font-size: 13px; }
+.sdd-btn:hover, .sdd-btn[aria-expanded="true"] { border-color: var(--muted); }
+.sdd-btn canvas { width: 48px; height: 24px; border-radius: 3px; display: block; }
+.sdd-btn svg { width: 12px; height: 12px; }
+.sdd-list { position: absolute; right: 0; top: calc(100% + 4px); z-index: 20; width: 300px; display: grid; gap: 4px; padding: 6px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 10px 30px rgba(0,0,0,.5); }
+.sdd-list[hidden] { display: none; }
+.style-row { display: grid; grid-template-columns: 80px 1fr; gap: 10px; align-items: center; text-align: left; background: none; border: 1px solid transparent; border-radius: 6px; padding: 4px; white-space: normal; }
+.style-row:hover { border-color: var(--line); background: var(--raised); }
+.style-row.on { border-color: var(--brass); background: rgba(212,165,74,.08); }
+.style-row canvas { width: 80px; height: 40px; border-radius: 4px; display: block; }
+.style-row b { display: block; font-weight: 600; font-size: 13px; }
+.style-row small { display: block; color: var(--muted); font-size: 11.5px; line-height: 1.3; }
 .picker-body { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 20px; min-height: 0; }
 .picker-main { display: grid; grid-template-rows: auto minmax(0, 1fr); min-height: 0; }
 .picker-settings { overflow-y: auto; min-height: 0; padding-right: 8px; position: relative; }
 .picker .settings { grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 10px; }
 /* category index and panels; --g is the category colour, set inline from GROUP_COLOURS */
-.picker-index { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 8px 10px 0; margin-bottom: 10px; border-bottom: 1px solid var(--line); }
-.picker-index button { display: inline-flex; align-items: center; gap: 7px; background: var(--raised); border: 1px solid var(--line); border-radius: 999px; padding: 5px 12px 5px 10px; font-size: 13px; }
-.picker-index button:hover { border-color: var(--muted); }
-.picker-index button i { width: 9px; height: 9px; border-radius: 50%; background: var(--g); }
-.picker-index button small { color: var(--muted); font-family: var(--font-mono); font-size: 11px; }
-.picker-index button.here { border-color: var(--g); box-shadow: inset 0 0 0 1px var(--g); }
+.picker-index { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 0 8px 10px 0; margin-bottom: 10px; border-bottom: 1px solid var(--line); }
+.picker-index button[data-g] { display: inline-flex; align-items: center; gap: 7px; background: var(--raised); border: 1px solid var(--line); border-radius: 999px; padding: 5px 12px 5px 10px; font-size: 13px; }
+.picker-index button[data-g]:hover { border-color: var(--muted); }
+.picker-index button[data-g] i { width: 9px; height: 9px; border-radius: 50%; background: var(--g); }
+.picker-index button[data-g] small { color: var(--muted); font-family: var(--font-mono); font-size: 11px; }
+.picker-index button[data-g].here { border-color: var(--g); box-shadow: inset 0 0 0 1px var(--g); }
+/* At 1400 px and less the six pills and the Style dropdown only share one line if the pills are a little tighter. */
+@media (max-width: 1400px) { .picker-index { gap: 5px; } .picker-index button[data-g] { padding: 4px 9px 4px 8px; gap: 6px; font-size: 12.5px; } .sdd { gap: 6px; } .sdd-btn canvas { width: 40px; height: 20px; } }
 .set-panel { background: rgba(255,255,255,.018); border: 1px solid var(--line); border-left: 3px solid var(--g); border-radius: 8px; padding: 10px 12px 12px; margin: 0 0 14px; }
 /* overrides the global panel h2 (small, spaced capitals, count pushed right) */
 .set-panel-head { display: flex; justify-content: flex-start; align-items: baseline; gap: 10px; margin: 0 0 10px; font: 600 20px/1.1 var(--font-display); letter-spacing: 0; text-transform: none; color: var(--text); }
@@ -347,7 +361,10 @@ kbd { font: 10px/1 var(--font-mono); color: var(--muted); }
    Windows ones, hence the margin above the ~890 px where the panel first overflows on Windows. */
 @media (max-height: 1000px) { .picker-side .picker-hint:not(.keep) { display: none; } }
 .picker-gen { display: grid; gap: 8px; padding-left: 12px; border-left: 2px solid var(--line); }
-.picker-gen.off { opacity: .45; }
+.picker-gen[hidden], .picker-side label[hidden] { display: none; }
+/* G1: the Blank canvas card, an empty grid with a dashed edge, in its own section above the settings */
+.blank-panel .settings { grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); }
+.setting-card.blank-card canvas { outline: 1px dashed var(--muted); outline-offset: -1px; }
 .picker-create { padding: 10px 14px; font-size: 15px; }
 .picker-other { display: grid; gap: 8px; margin-top: auto; padding-top: 12px; border-top: 1px solid var(--line); }
 @media (max-width: 900px), (orientation: portrait) {
@@ -404,7 +421,6 @@ kbd { font: 10px/1 var(--font-mono); color: var(--muted); }
 @media (max-width: 860px) {
   #left, #right { grid-area: stage; z-index: 5; box-shadow: 0 0 30px rgba(0,0,0,.6); }
   #left { justify-self: start; } #right { justify-self: end; }
-  .brand span { display: none; }
   #status #stTool { display: none; }
 }
 @media (prefers-reduced-motion: no-preference) { .toast { animation: rise .18s ease-out; } }
@@ -415,7 +431,7 @@ kbd { font: 10px/1 var(--font-mono); color: var(--muted); }
 <div id="app">
   <header id="topbar">
     <button id="btnLeft" class="icon-btn" type="button" title="Show or hide tools" aria-label="Show or hide the tool panel"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="2" y="3" width="12" height="10" rx="1.5"/><path d="M6 3v10"/></svg></button>
-    <div class="brand">Five Foot Step <span>battle map editor</span></div>
+    <div class="brand">Five Foot Step</div>
     <div class="mapchip" id="mapChip">
       <button id="btnMapMenu" type="button" aria-haspopup="menu" aria-expanded="false" title="This map: rename it or change its setting"><canvas id="mapChipThumb" width="92" height="46" aria-hidden="true"></canvas><b id="mapChipName"></b></button>
       <button id="btnSettingPart" class="setpart" type="button" title="Setting for the whole map, every level. Click to change it; nothing you drew is lost."><span id="mapChipSetting"></span><svg class="i" viewBox="0 0 16 16"><path d="M4 6l4 4 4-4"/></svg></button>
@@ -487,7 +503,8 @@ kbd { font: 10px/1 var(--font-mono); color: var(--muted); }
   <div class="cap" id="mapMenuCap"></div>
   <button id="btnRename" class="mi" type="button" role="menuitem">Rename map…</button>
   <hr>
-  <button id="btnChangeSetting" class="mi" type="button" role="menuitem">Change setting…<small id="mapMenuSetting"></small></button>
+  <button id="btnChangeSetting" class="mi" type="button" role="menuitem" title="Give this map another setting. Everything you drew stays.">Change setting…<small id="mapMenuSetting"></small></button>
+  <button id="btnNewFromSetting" class="mi" type="button" role="menuitem" title="Start a new map from a setting. It replaces the map you have open.">New map from a setting…</button>
 </div>
 <div id="levelMenu" class="menu" role="menu" aria-label="This level" hidden>
   <div class="cap" id="levelMenuCap"></div>
@@ -501,7 +518,7 @@ kbd { font: 10px/1 var(--font-mono); color: var(--muted); }
 <div id="settingMenu" class="menu setmenu" role="dialog" aria-label="Setting for the whole map" hidden></div>
 <div id="displayMenu" class="menu dispmenu" role="dialog" aria-label="Display" hidden></div>
 <div id="fileMenu" class="menu" role="menu" aria-label="File" hidden>
-  <button id="btnNew" class="mi" type="button" role="menuitem" title="Start a new map. It replaces the map you have open.">New map…</button>
+  <button id="btnNew" class="mi" type="button" role="menuitem" title="Start a new map from a setting. It replaces the map you have open.">Pick a setting…<small>new map</small></button>
   <button id="btnLoad" class="mi" type="button" role="menuitem" title="Open a saved .battlemap.json file">Open…<small>Ctrl+O</small></button>
   <hr>
   <button id="btnExport" class="mi" type="button" role="menuitem" title="Export the level you are looking at as a PNG image">Picture of this level (PNG)…</button>
