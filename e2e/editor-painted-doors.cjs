@@ -3,7 +3,7 @@
 require('fs').mkdirSync('e2e/out', { recursive: true });
 const { chromium } = require('playwright');
 // The map style is chosen in the Display panel on the map (menu plan slice 3): open it, click the style, close it with Esc.
-const pickStyle = async (p, id) => { await p.click('#btnDisplay'); await p.click('#displayMenu .tcard[data-style="' + id + '"]'); await p.keyboard.press('Escape'); };
+const pickStyle = async (p, id) => { await p.click('#btnStyle'); await p.click('#styleMenu .style-row[data-style="' + id + '"]'); };
 const path = require('path');
 (async () => {
   const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || undefined, channel: process.env.CHROME_PATH ? undefined : 'chromium', args: ['--no-sandbox'] });
@@ -14,7 +14,7 @@ const path = require('path');
   page.on('pageerror', (e) => errors.push('pageerror: ' + e.message + ' ' + (e.stack || '').split('\n').slice(1, 3).join('|')));
   await page.goto('file://' + path.resolve('dist-legacy/gridwalk.html')); await page.waitForTimeout(400);
   const G = (fn, a) => page.evaluate(fn, a), log = (k, v) => console.log(k + ': ' + JSON.stringify(v));
-  await page.click('text=Create map');
+  await page.click('#new-create');
   await G(() => Gridwalk.Editor.setMap(Gridwalk.Generators.sample('dungeon')));
   await pickStyle(page, 'painted'); await page.waitForTimeout(700);
   await page.screenshot({ path: 'e2e/out/p1-dungeon.png', clip: { x: 276, y: 44, width: 896, height: 830 } });
@@ -68,7 +68,7 @@ const path = require('path');
   const doorState = (e) => G2((q) => { const { Editor, Raycaster, Model } = Gridwalk; return Model.getEdge(Editor.state.map.levels[Raycaster.debug().level], q.x, q.y, q.side).state; }, e);
   // First person draws at a row count that depends on machine speed. Pin today's look (Normal, 380 rows, the size every reference screenshot was taken at) so screenshots match on any machine.
   await G2(() => Gridwalk.Raycaster.setDetail('normal', { adapt: false, rows: 380 }));
-  await page2.click('text=Create map');
+  await page2.click('#new-create');
   await G2(() => Gridwalk.Editor.setMap(Gridwalk.Generators.sample('dungeon')));
   await pickStyle(page2, 'tactical');
   await page2.keyboard.press('Tab'); await page2.waitForTimeout(700);

@@ -419,10 +419,12 @@ const UI = (() => {
     if (first) first.focus({ preventScroll: true });
   }
   /** Keys while focus is inside an open menu: arrows move between its items, Home and End jump to the ends. Tab, Enter and
-      Space keep their native meaning. Returns true when it used the key. */
+      Space keep their native meaning, except that Tab past the last item (or Shift+Tab before the first) wraps around:
+      leaving the menu would drop focus on the page, where the next Tab starts Walk. Returns true when it used the key. */
   const MENU_KEYS = new Set(["Tab", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Home", "End", "Enter", " ", "Delete", "Backspace"]);
   function menuKeys(ev) {
     const k = ev.key, items = [...menuEl.querySelectorAll("button:not([disabled]):not([aria-disabled=\"true\"])")], i = items.indexOf(document.activeElement);
+    if (k === "Tab" && items.length && (ev.shiftKey ? i === 0 : i === items.length - 1)) { items[ev.shiftKey ? items.length - 1 : 0].focus({ preventScroll: true }); return true; }
     if (!items.length || !["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Home", "End"].includes(k)) return false;
     let j = i < 0 ? 0 : i;
     if (k === "Home") j = 0;

@@ -13,11 +13,12 @@ const path = require('path');
   const G = (fn, a) => page.evaluate(fn, a), log = (k, v) => console.log(k + ': ' + JSON.stringify(v));
   await page.screenshot({ path: 'e2e/out/y1-newmap.png' });
   log('setting-cards', await page.locator('.setting-card').count());
-  await page.click('.setting-card:has-text("Deep forest")'); await page.check('#new-gen'); await page.fill('#new-seed', 'demo'); await page.selectOption('#new-density', 'busy');
-  await page.click('text=Create map'); await page.waitForTimeout(700);
+  await page.click('.setting-card:has-text("Deep forest")'); await page.fill('#new-seed', 'demo'); await page.selectOption('#new-density', 'busy');
+  await page.click('#new-create'); await page.waitForTimeout(700);
   log('map', await G(() => { const m = Gridwalk.Editor.state.map; return [m.settingId, m.levels.length, m.levels[0].objects.length]; }));
   // the Prebuilt tool shows the prebuilts: pick a tavern, stamp it, undo it
   await page.click('#tools .tool[data-tool="prefab"]'); await page.waitForTimeout(500);
+  await page.click('#catalog .sub-head:has-text("Rooms")'); await page.waitForTimeout(200); // the prebuilt groups start folded (H2)
   log('prefab-items', await page.locator('.cat-item.pre').count());
   await page.screenshot({ path: 'e2e/out/y2-prebuilts.png' });
   await page.click('.cat-item.pre:has-text("Tavern common room")');
@@ -110,7 +111,7 @@ const path = require('path');
 
   // 2. a map made by the generator panel, with non-default density, hazards and levels
   const p2 = await open();
-  await p2.click('.setting-card:has-text("Dungeon")'); await p2.click('text=Create map'); await p2.waitForTimeout(400);
+  await p2.click('.setting-card:has-text("Dungeon")'); await p2.click('#new-create'); await p2.waitForTimeout(400);
   await p2.keyboard.press('Escape'); await p2.keyboard.press('v'); { const b = await p2.locator('#cv').boundingBox(); await p2.mouse.click(b.x + 6, b.y + 6); }
   await p2.fill('#gen-seed', 'gen panel test'); await p2.selectOption('#gen-levels', '2'); await p2.selectOption('#gen-density', 'busy'); await p2.selectOption('#gen-hazards', 'many');
   await p2.click('text=Generate starter layout'); await p2.waitForTimeout(500);
@@ -130,9 +131,9 @@ const path = require('path');
 
   // 3. a map made by the new-map dialog
   const p3 = await open();
-  await p3.click('.setting-card:has-text("Deep forest")'); await p3.check('#new-gen'); await p3.fill('#new-seed', 'dialog seed'); await p3.fill('#new-width', '36'); await p3.fill('#new-height', '28');
+  await p3.click('.setting-card:has-text("Deep forest")'); await p3.fill('#new-seed', 'dialog seed'); await p3.fill('#new-width', '36'); await p3.fill('#new-height', '28');
   await p3.selectOption('#new-density', 'sparse'); await p3.selectOption('#new-hazards', 'none'); await p3.fill('#new-name', 'My renamed forest');
-  await p3.click('text=Create map'); await p3.waitForTimeout(500);
+  await p3.click('#new-create'); await p3.waitForTimeout(500);
   const s3 = await openShare(p3);
   check('new-map dialog: share gives the exact case, whatever the map is named', s3.kase === 'exact' && s3.hasLink === 'yes', s3);
   check('new-map dialog: the link carries the dialog options', /s=forest&seed=dialog%20seed&w=36&h=28&l=1&d=sparse&z=none$/.test(s3.link), s3.link);
@@ -144,7 +145,7 @@ const path = require('path');
 
   // 4. a hand-drawn map has no seed and no link
   const p4 = await open();
-  await p4.click('.setting-card:has-text("Tavern")'); await p4.uncheck('#new-gen'); await p4.click('text=Create map'); await p4.waitForTimeout(300);
+  await p4.click('.setting-card:has-text("Tavern")'); await p4.click('#new-blank'); await p4.click('#new-create'); await p4.waitForTimeout(300);
   const s4 = await openShare(p4);
   check('hand-drawn: no link, says to save the file', s4.kase === 'hand' && s4.hasLink === 'no' && s4.link === '' && /hand/.test(s4.text) && /Save the file/i.test(s4.text), s4);
   await p4.ctx.close();
@@ -152,7 +153,7 @@ const path = require('path');
   // 5. same-tab paste: setting the hash on an open page asks first
   const LINK5 = 'v=1&s=tavern&seed=pasted&w=24&h=20&l=1&d=normal&z=normal';
   const p5 = await open();
-  await p5.click('.setting-card:has-text("Dungeon")'); await p5.click('text=Create map'); await p5.waitForTimeout(400);
+  await p5.click('.setting-card:has-text("Dungeon")'); await p5.click('#new-create'); await p5.waitForTimeout(400);
   const before5 = await shapeIn(p5), id5 = await p5.evaluate(() => Gridwalk.Editor.state.map.id), auto5 = () => p5.evaluate(() => { const r = localStorage.getItem('gridwalk.autosave.v1'); return r ? JSON.parse(r).id : null; });
   check('paste: the freshly created map is clean and was never autosaved', (await auto5()) === null && !(await p5.evaluate(() => Gridwalk.IO.isDirty())));
   await p5.evaluate((h) => { location.hash = h; }, LINK5); await p5.waitForTimeout(400);
@@ -242,7 +243,7 @@ const path = require('path');
   {
     const ctx9 = await browser.newContext({ viewport: { width: 1440, height: 900 } }), a = await ctx9.newPage();
     await a.goto(FILE); await a.waitForTimeout(400);
-    await a.click('.setting-card:has-text("Dungeon")'); await a.fill('#new-name', 'Earlier map'); await a.click('text=Create map'); await a.waitForTimeout(300);
+    await a.click('.setting-card:has-text("Dungeon")'); await a.fill('#new-name', 'Earlier map'); await a.click('#new-create'); await a.waitForTimeout(300);
     await a.evaluate(() => { const L = Gridwalk.Editor.level(); for (let y = 0; y < L.height; y++) for (let x = 0; x < L.width; x++) if (L.cells[y][x]) { Gridwalk.Editor.updateCell(x, y, (c) => { c.note = 'keep me'; }); return; } });
     await a.waitForTimeout(1500);
     const saved = await a.evaluate(() => localStorage.getItem('gridwalk.autosave.v1'));

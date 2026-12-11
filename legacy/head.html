@@ -252,17 +252,37 @@ kbd { font: 10px/1 var(--font-mono); color: var(--muted); }
 .mb-choice .btn { padding: 2px 8px; font-size: 12px; flex: none; }
 .mb-choice .btn.needs { border-color: var(--brass); color: var(--brass); } /* Refresh, when the levels changed since the 3D page took its snapshot */
 #mbMouse .lk svg { width: 12px; height: 12px; }
-/* Room runs short on a small window with both panels open (1280 px and less). Drop the words on Show and the style's name
-   (the icons and the style's picture stay, and their tooltips name them), the choice's label word, and shorten Erase's choices. Below that (1200 px) drop the tool's name, as its card in the tool panel is lit, and
-   the choice's name where a swatch or picture stands for it (the tooltip still names it).
-   Each tier leaves room for the widest tool: 8 px on Linux and 70 px on Windows, because Linux fonts ran about 60 px wider on the Brush row (e2e/editor-menu.cjs). */
-@container (max-width: 760px) {
-  .mb-tog span, .mb-style .nm, .mb-choice .lbl, .mb-choice .seg .full { display: none; }
-  .mb-choice .seg .short { display: inline; }
+/* The bar keeps every key pair at 1200, 1280 and 1440 px with both panels open, so Show and Style give way first.
+   Under 1000 px of bar (a window under 1560 px) Show and Style drop their words; the icons and the style's picture stay,
+   lit when on, and their tooltips name them. At 760 px or less (1280 px) the choice's label word goes, Erase's choices
+   shorten, the tool's name goes (its card in the tool panel is lit), the choice's name goes where a swatch or picture stands
+   for it, and the gaps and the style's picture shrink. At 680 px or less (1200 px) the gaps shrink again and Style shows
+   only its picture. Each tier leaves room for the widest tool: 8 px on Linux and 70 px on Windows, because Linux fonts ran
+   about 60 px wider on the Brush row (e2e/editor-menu.cjs). */
+@container (max-width: 999px) {
+  .mb-tog span, .mb-style .nm { display: none; }
   .mb-tog { padding: 3px 5px; }
-  .mb-keys { gap: 9px; }
 }
-@container (max-width: 680px) { .mb-tool span, .mb-choice i + b, .mb-choice canvas + b, .mb-choice svg + b { display: none; } }
+@container (max-width: 760px) {
+  .mb-choice .lbl, .mb-choice .seg .full, .mb-tool span, .mb-choice i + b, .mb-choice canvas + b, .mb-choice svg + b { display: none; }
+  .mb-choice .seg .short { display: inline; }
+  .mb-keys { gap: 9px; }
+  .mb-row { gap: 6px; }
+  .mb-style { gap: 3px; }
+  .mb-style canvas { width: 32px; height: 16px; }
+  .mb-tog { padding: 3px 4px; }
+  .mb-show { gap: 3px; padding-left: 6px; }
+}
+@container (max-width: 680px) {
+  .mb-row { gap: 4px; padding-left: 6px; }
+  .mb-keys { gap: 7px; }
+  .mb-style svg.i { display: none; }
+  .mb-style { padding: 2px; }
+  .mb-tog { padding: 3px; }
+  .mb-show { gap: 2px; padding-left: 4px; }
+  .mb-tool { padding-right: 6px; }
+  .mb-choice { padding-left: 6px; }
+}
 #stage.dropping::after { content: "Drop a map file to load it"; position: absolute; inset: 12px; border: 2px dashed var(--signal); border-radius: 8px;
   display: grid; place-items: center; background: rgba(16,21,24,.8); font: 600 20px var(--font-display); pointer-events: none; }
 #status { grid-area: status; display: flex; gap: 18px; align-items: center; padding: 4px 10px; background: var(--panel); border-top: 1px solid var(--line);

@@ -23,7 +23,7 @@ const FILE = 'file://' + path.resolve('dist-legacy/gridwalk.html');
   // In first person: look up by `pitch` rows, pin `level` at `rows`, and read back the rows and the pitch, in one synchronous step (poke returns the player).
   const stepPitch = (level, pitch, rows) => G(([l, p, r]) => { const R = Gridwalk.Raycaster; R.poke({ pitch: p }); R.setDetail(l, { adapt: false, rows: r }); return { H: R.debug().H, pitch: R.poke({}).pitch }; }, [level, pitch, rows]);
   const leave = async () => { await page.keyboard.press('Escape'); await page.waitForFunction(() => !Gridwalk.Raycaster.isActive(), null, { timeout: 5000 }); await page.waitForTimeout(150); };
-  await page.click('text=Create map');
+  await page.click('#new-create');
 
   // ---- 1. The step logic, fed made-up frame costs. Pure functions: no browser timing involved.
   const steps = await G(() => {
@@ -164,7 +164,7 @@ const FILE = 'file://' + path.resolve('dist-legacy/gridwalk.html');
   await page.click('#modalRoot button:has-text("Close")');
   await page.reload(); await page.waitForTimeout(400);
   check('after a reload, detail is Normal', (await dbg()).detail === 'normal', (await dbg()).detail);
-  await page.click('text=Create map');
+  await page.click('#new-create');
   await enterSample('dungeon');
   const look = () => G(() => getComputedStyle(document.getElementById('fp')).imageRendering);
   check('crisp pixels by default', (await look()) === 'pixelated', await look());
