@@ -20,6 +20,7 @@ const TOOLS = [
   { id: "door", name: "Door", key: "D", hint: "Click a cell edge to place the door. Alt+click removes it." },
   { id: "object", name: "Object", key: "O", hint: "Click to place. R rotates before placing. Alt+click removes." },
   { id: "prefab", name: "Prebuilt", key: "P", hint: "Click to stamp a ready-made room or scene. R turns it. Everything it lays down stays editable." },
+  { id: "measure", name: "Measure", key: "T", hint: "Drag to measure a distance. Shift+drag measures a radius. Esc clears." },
 ];
 
 const Editor = (() => {
@@ -29,6 +30,7 @@ const Editor = (() => {
     doorTypeId: "door_wood", objectTypeId: "table", placeRotation: 0, prefabId: "campsite", prefabRot: 0,
     selection: null,   // {kind:"object",ids:[]} | {kind:"edge",x,y,side} | {kind:"cell",x,y}
     hover: null, hoverTarget: null, anchor: null, drag: null,
+    measure: null,     // {levelId,x0,y0,x1,y1,radius}: the Measure tool's line. Editor state only: never saved, never in History, never exported.
     view: { ox: 40, oy: 40, zoom: 24 }, // CSS px; zoom = px per cell
     styleId: "tactical", showGrid: true, showLight: true, showGhost: true, showAllSettings: false,
     spaceDown: false, altDown: false, zooming: false, clipboard: null, recent: [],
@@ -74,6 +76,7 @@ const Editor = (() => {
     Render2D.drawOverlay(ctx, canvas.width, canvas.height, sc);
   }
   function fixLevelIndex() {
+    if (state.measure && state.measure.levelId !== state.levelId) state.measure = null; // adding, copying or removing a level moves the current level
     const i = state.map.levels.findIndex((l) => l.id === state.levelId);
     if (i >= 0) { if (i !== state.levelIndex) { state.levelIndex = i; dirtyAll(); } return; }
     state.levelIndex = clamp(state.levelIndex, 0, state.map.levels.length - 1);
@@ -93,6 +96,7 @@ const Editor = (() => {
   function scene() {
     const L = level(), h = state.hover, d = state.drag;
     const ov = { selection: state.selection, anchor: state.anchor };
+    if (state.measure && state.measure.levelId === L.id) ov.measure = state.measure;
     const hd = handles();
     if (hd) { const k = (p) => ({ x: p.x * dpr, y: p.y * dpr }); ov.handles = { resize: k(hd.resize), stem: k(hd.stem), rotate: k(hd.rotate) }; }
     if (d && d.type === "rect") ov.rect = { x0: Math.min(d.x0, d.x1), y0: Math.min(d.y0, d.y1), x1: Math.max(d.x0, d.x1), y1: Math.max(d.y0, d.y1), erase: d.erase };
@@ -172,7 +176,7 @@ const Editor = (() => {
   /* ---- map lifecycle ---- */
   function setMap(map) {
     if (state.mode === "fp") Raycaster.exit();
-    state.map = map; state.levelIndex = Math.max(0, map.levels.findIndex((l) => l.objects.some((o) => o.typeId === "player_start"))); state.levelId = map.levels[state.levelIndex].id; state.selection = null; state.drag = null; state.anchor = null; state.hover = null; state.hoverTarget = null;
+    state.map = map; state.levelIndex = Math.max(0, map.levels.findIndex((l) => l.objects.some((o) => o.typeId === "player_start"))); state.levelId = map.levels[state.levelIndex].id; state.selection = null; state.drag = null; state.anchor = null; state.hover = null; state.hoverTarget = null; state.measure = null;
     History.clear(); dirtyAll();
     syncPaletteToSetting();
     needsFit = true;
@@ -196,7 +200,7 @@ const Editor = (() => {
     if (i < 0 || i >= state.map.levels.length) return;
     cancelDrag();
     const same = state.map.levels[i].width === level().width && state.map.levels[i].height === level().height;
-    state.levelIndex = i; state.levelId = level().id; state.selection = null; state.anchor = null; state.hoverTarget = null; dirtyAll();
+    state.levelIndex = i; state.levelId = level().id; state.selection = null; state.anchor = null; state.hoverTarget = null; state.measure = null; dirtyAll();
     Bus.emit("selection"); Bus.emit("map");
     if (!keepView && !same) fitView();
     invalidate();
@@ -412,7 +416,7 @@ const Editor = (() => {
   function setTool(id) {
     if (!TOOLS.some((t) => t.id === id)) return;
     cancelDrag();
-    state.tool = id; state.hoverTarget = null;
+    state.tool = id; state.hoverTarget = null; state.measure = null;
     if (id !== "select" && state.selection) { state.selection = null; Bus.emit("selection"); }
     updateCursor(); invalidate(); Bus.emit("tool");
   }
@@ -487,8 +491,9 @@ const Editor = (() => {
     state.drag = null; updateCursor(); changed();
     return true;
   }
-  /** Esc: cancel a drag first, then clear the selection. Returns true if it did something. */
+  /** Esc: cancel a drag first, then clear a measurement, then clear the selection. Returns true if it did something. */
   function escape() {
+    if (state.measure) { state.drag = null; state.measure = null; updateCursor(); invalidate(); return true; }
     if (cancelDrag()) return true;
     if (state.selection) { select(null); return true; }
     return false;
@@ -679,6 +684,12 @@ const Editor = (() => {
       case "prefab":
         if (h.inside) stampPrefab();
         break;
+      case "measure": {
+        const x = clamp(h.cx, 0, L.width - 1), y = clamp(h.cy, 0, L.height - 1);
+        state.measure = { levelId: L.id, x0: x, y0: y, x1: x, y1: y, radius: ev.shiftKey };
+        state.drag = { type: "measure" };
+        break;
+      }
       case "select": {
         const hit = hitTest(h), ids = selIds();
         if (hit && hit.kind === "handle") {
@@ -720,6 +731,7 @@ const Editor = (() => {
       if (d.type === "paint") {
         if (h.cx !== d.lastX || h.cy !== d.lastY) { stampLine(d.lastX, d.lastY, h.cx, h.cy, d.erase); d.lastX = h.cx; d.lastY = h.cy; changed(); }
       } else if (d.type === "rect") { d.x1 = clamp(h.cx, 0, L.width - 1); d.y1 = clamp(h.cy, 0, L.height - 1); }
+      else if (d.type === "measure") { const m = state.measure; if (m) { m.x1 = clamp(h.cx, 0, L.width - 1); m.y1 = clamp(h.cy, 0, L.height - 1); m.radius = ev.shiftKey; } }
       else if (d.type === "wall") d.edges = wallRun(L, d, h.wx, h.wy);
       else if (d.type === "marquee") { d.x1 = h.wx; d.y1 = h.wy; if (Math.hypot(d.x1 - d.x0, d.y1 - d.y0) > 0.25) d.moved = true; }
       else if (d.type === "move") {
@@ -751,7 +763,8 @@ const Editor = (() => {
     const d = state.drag, L = state.map ? level() : null;
     if (!d || !L) return;
     state.drag = null;
-    if (d.type === "paint") { History.commit(); changed(); } else if (d.type === "rect") {
+    if (d.type === "measure") { const m = state.measure; if (m && m.x0 === m.x1 && m.y0 === m.y1) state.measure = null; } // a plain click measures nothing: clear it
+    else if (d.type === "paint") { History.commit(); changed(); } else if (d.type === "rect") {
       const x0 = Math.min(d.x0, d.x1), y0 = Math.min(d.y0, d.y1), x1 = Math.max(d.x0, d.x1), y1 = Math.max(d.y0, d.y1);
       if (d.mode === "room") { History.begin("Build room"); buildRoom(x0, y0, x1, y1); } else fillRect(x0, y0, x1, y1, d.erase);
       History.commit(); changed();
