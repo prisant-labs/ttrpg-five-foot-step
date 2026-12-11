@@ -1,6 +1,6 @@
 # Plan: reorganise the editor's menus ("Options on the map")
 
-Written 2026-12-10, after three rounds of prototypes with the owner. The owner chose round 3, option 2, "Options on the map". This plan says what to build in the phase 1 editor, in what order, and how to check it. The backlog row and issue are listed in [the plans index](README.md).
+**Status: shipped.** All seven slices merged by 2026-12-11 (PRs #67 and #69 to #74), for release 0.3.0, and issue #61 is closed. Written 2026-12-10, after three rounds of prototypes with the owner. The owner chose round 3, option 2, "Options on the map". This plan says what to build in the phase 1 editor, in what order, and how to check it. The backlog row and issue are listed in [the plans index](README.md).
 
 ## What the owner chose
 
@@ -167,5 +167,5 @@ Each slice is its own pull request, merged through the solo-repo merge check bef
 
 ## Open questions for the owner
 
-- **Map size in the map chip's menu.** The prototype showed it, but the editor has no resize operation today. The plan leaves it out.
+- **Map size in the map chip's menu.** The prototype showed it, but the editor has no resize operation today. The plan leaves it out. **Answered 2026-12-11:** the owner chose to keep map size in the right panel, where the level's Size (cells) fields already are.
 - **Bird's-eye bar (slice 7).** Answered by the build: driving the 3D page fitted in one slice (see Progress), so it does not need to wait for a later release.
