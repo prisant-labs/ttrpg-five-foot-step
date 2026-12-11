@@ -10,6 +10,7 @@ All notable changes to this project are recorded here. The format follows [Keep 
 - Decision D6 is settled: players see the map mostly on paper, as a print or a hand-drawn mat, and sometimes on a TV. The backlog now puts true-scale printing and a mat reference sheet first, and the calibrated TV mode after them.
 - The backlog gained seven rows from a review of visual features (creature tokens, a printer-friendly map look, room dressing, sharper first-person textures, setting packs, object variants and small polish), and every backlog row now has a GitHub issue with a description, a checklist and pictures. `docs/BACKLOG.md` keeps the order; the issue pictures live in `docs/backlog/img/`.
 - A research report, [docs/research/2026-12-10-object-art-options.md](docs/research/2026-12-10-object-art-options.md), compares keeping all object art drawn in code with bundled or imported art, and lists libraries and techniques that would improve code-drawn objects.
+- Two editor tools now head the backlog, at the owner's request: a Measure tool that reads distances in feet ([#58](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/58)) and an Erase tool that removes anything ([#59](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/59)). Every other row moved down two places, and the issues' rank lines and priority labels moved with them.
 
 ## [0.2.0] - 2026-12-09
 
