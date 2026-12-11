@@ -45,6 +45,10 @@ button { cursor: pointer; }
 .grow { flex: 1 1 auto; }
 /* Groups with overflow: hidden (.seg) would otherwise shrink under their buttons and overlap; the bar scrolls instead. */
 #topbar > *:not(.grow) { flex-shrink: 0; }
+/* ...except the map chip: on a narrow window its map name gives up width first and ends in an ellipsis; the setting's name stays whole. */
+#topbar > #mapChip { flex-shrink: 1; min-width: 0; }
+#topbar #btnMapMenu { flex: 0 1 auto; min-width: 0; }
+#topbar #btnSettingPart { flex-shrink: 0; }
 /* Temporary home (menu plan slice 1) at the top of the right panel: the level tabs, Setting, Style and Grid / Light / Below
    wait here until slices 2 to 4 give them their homes on the map. Delete the section when it is empty. */
 #viewSection #tabs { display: flex; flex-wrap: wrap; gap: 2px; margin: 0 0 8px; border-bottom: 1px solid var(--line); }
@@ -67,7 +71,7 @@ svg.i { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-widt
 #topbar .mapchip button { background: transparent; border: 0; border-radius: 0; display: inline-flex; align-items: center; gap: 8px; padding: 2px 9px 2px 2px; }
 #topbar .mapchip button:hover { background: #2a363c; }
 .mapchip canvas { width: 46px; height: 23px; border-radius: 4px; display: block; }
-.mapchip b { font: 600 14px/1.2 var(--font-display); max-width: 170px; overflow: hidden; text-overflow: ellipsis; }
+.mapchip b { font: 600 14px/1.2 var(--font-display); max-width: 170px; min-width: 2em; overflow: hidden; text-overflow: ellipsis; }
 #topbar .mapchip .setpart { border-left: 1px solid var(--line); padding: 2px 8px 2px 9px; color: var(--muted); font-size: 12px; gap: 5px; }
 #topbar .mapchip .setpart:hover { color: var(--text); }
 .setpart span { max-width: 130px; overflow: hidden; text-overflow: ellipsis; }

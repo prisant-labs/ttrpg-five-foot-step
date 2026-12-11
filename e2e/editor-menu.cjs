@@ -67,7 +67,8 @@ const server = http.createServer((req, res) => {
     const A = PNG.sync.read(a.png), B = PNG.sync.read(b.png);
     if (A.width !== B.width || A.height !== B.height) return { same: false, why: 'size ' + A.width + 'x' + A.height + ' vs ' + B.width + 'x' + B.height };
     if (mask) for (const img of [A, B]) for (let y = 0; y < img.height; y++) for (let x = Math.max(0, mask.x0); x < Math.min(img.width, mask.x1); x++) img.data.writeUInt32LE(0, (y * img.width + x) * 4);
-    let diff = 0; for (let i = 0; i < A.data.length; i += 4) if (A.data.readUInt32LE(i) !== B.data.readUInt32LE(i)) diff++;
+    // A pixel counts as different only past 2 levels in a channel: on Linux, anti-aliasing at the bar's edge drifts by 1 between views (CI run 48704492082).
+    let diff = 0; for (let i = 0; i < A.data.length; i += 4) if (Math.max(Math.abs(A.data[i] - B.data[i]), Math.abs(A.data[i + 1] - B.data[i + 1]), Math.abs(A.data[i + 2] - B.data[i + 2])) > 2) diff++;
     return { same: diff === 0, why: diff + ' pixels differ' };
   };
   const switcherMask = async () => G(() => { const bar = document.getElementById('topbar').getBoundingClientRect(), r = document.querySelector('#topbar .seg.view').getBoundingClientRect(); return { x0: Math.floor(r.left - bar.left) - 1, x1: Math.ceil(r.right - bar.left) + 1 }; });
@@ -291,10 +292,11 @@ const server = http.createServer((req, res) => {
   await page.keyboard.press('Escape'); await page.waitForFunction(() => !Gridwalk.Raycaster.isActive(), null, { timeout: 5000 });
   check('then Esc leaves Walk as before', (await mode()) === '2d');
 
-  // ---- 1k. Nothing overflows or wraps at 1280 and 1440 pixels wide, even with a long map name.
+  // ---- 1k. Nothing overflows or wraps at 1200, 1280 and 1440 pixels wide, even with a long map name. 1200 stands in for
+  // Linux at 1280: its fonts run wider, and a long name with "Crypt and catacombs" overflowed there by 12 px (CI run 48704492082).
   // slack: the width left in the two spacers around the view switcher, the room before anything would scroll
   const fits = (sel) => G((s) => { const el = document.querySelector(s), kids = [...el.children].filter((c) => c.offsetParent !== null), tops = new Set(kids.map((c) => Math.round(c.getBoundingClientRect().top + c.getBoundingClientRect().height / 2))); return { overflow: el.scrollWidth - el.clientWidth, rows: tops.size, height: Math.round(el.getBoundingClientRect().height), slack: Math.round([...el.querySelectorAll(':scope > .grow')].reduce((a, g) => a + g.getBoundingClientRect().width, 0)) }; }, sel);
-  for (const [w, hgt] of [[1280, 800], [1440, 900]]) {
+  for (const [w, hgt] of [[1200, 760], [1280, 800], [1440, 900]]) {
     await page.setViewportSize({ width: w, height: hgt }); await page.waitForTimeout(200);
     for (const name of ['Goblin Warren', 'The Very Long Name Of A Dungeon Under The Old Abbey Ruins']) {
       await G((n) => Gridwalk.Editor.setProp(null, 'name', n), name); await page.waitForTimeout(100);
