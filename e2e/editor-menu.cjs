@@ -694,6 +694,23 @@ const server = http.createServer((req, res) => {
   check('at 1000 px the bar drops whole key pairs and cuts none', true, narrow.join(', '));
   await page.setViewportSize({ width: 1440, height: 900 }); await page.waitForTimeout(150);
   check('back at 1440 px, every Select key pair shows again', await G(() => { Gridwalk.Editor.setTool('select'); return document.querySelectorAll('#mbKeys > span[hidden]').length === 0; }));
+  // ---- 3j. Display by keyboard (PR 70 review): a card picked with Enter keeps focus in the panel, so Tab moves on to the
+  // next card instead of starting Walk, and Esc gives focus back to Display.
+  await G(() => { Gridwalk.Editor.setTool('select'); Gridwalk.Editor.selectAll(); });
+  const dPos = await G(() => Gridwalk.Editor.level().objects.map((o) => o.x + ',' + o.y).join(' '));
+  const gridBefore = await opt('showGrid');
+  await page.click('#btnDisplay'); await page.waitForTimeout(120);
+  const inPanel = () => G(() => document.getElementById('displayMenu').contains(document.activeElement));
+  check('Display takes focus when it opens', await inPanel());
+  await page.keyboard.press('Enter'); await page.waitForTimeout(100);
+  check('Enter on the first card (Grid) toggles it, and focus stays in the panel', (await opt('showGrid')) === !gridBefore && (await inPanel()) && (await dispOpen()));
+  await page.keyboard.press('Tab'); await page.waitForTimeout(150);
+  check('then Tab moves to the next card, not into Walk', (await mode()) !== 'fp' && (await inPanel()));
+  await page.keyboard.press('ArrowRight'); await page.keyboard.press('ArrowDown'); await page.waitForTimeout(60);
+  check('arrows inside Display do not nudge the selection', (await G(() => Gridwalk.Editor.level().objects.map((o) => o.x + ',' + o.y).join(' '))) === dPos);
+  await page.keyboard.press('Escape'); await page.waitForTimeout(60);
+  check('Esc closes Display and gives focus back to it', !(await dispOpen()) && (await G(() => document.activeElement && document.activeElement.id)) === 'btnDisplay');
+  await G((g) => { Gridwalk.Editor.setOption('showGrid', g); Gridwalk.Editor.select(null); }, gridBefore);
 
   check('no console errors', errors.length === 0, errors);
   await browser.close(); server.close();

@@ -1099,7 +1099,8 @@ const UI = (() => {
     // Blur also covers a click into the Bird's-eye frame, which the page's own pointerdown listener never sees.
     window.addEventListener("blur", () => { const st = S(); st.spaceDown = false; st.altDown = false; closeMenu(); });
     // Keep single-key shortcuts working after a toolbar click: hand focus back to the page.
-    document.addEventListener("click", (ev) => { const b = ev.target.closest && ev.target.closest("button"); if (b && !b.closest("#modalRoot")) b.blur(); });
+    // Buttons inside an open menu keep focus (PR 70 review): Display stays open after a card, and its keys must stay in it.
+    document.addEventListener("click", (ev) => { const b = ev.target.closest && ev.target.closest("button"); if (b && !b.closest("#modalRoot") && !(menuEl && menuEl.contains(b))) b.blur(); });
   }
 
   return { init, toast, openNewMap, openHelp, openPrefs, openTextDump, openImage, openShare, confirmBox, closeModal, setSaveStatus, refreshAll, goFirstPerson, rememberGen };
