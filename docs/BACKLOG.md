@@ -1,5 +1,7 @@
 # Backlog
 
+Explore the [creative backlog](ideas/backlog.md) for mapmaking, 3D and paper-handout concepts with small experiments a GM can try.
+
 The next pieces of work, in priority order: the row number is the priority. Sizes are rough: S is an hour or two with Claude Code, M is a day, L is several days.
 
 Every row has a GitHub issue with the full description, a checklist of what done looks like, and pictures where they help. This file holds the order and the issues hold the detail. When the order changes, change it here and move the issue's priority label to match: `priority: now` for rows 1 to 5, `priority: next` for rows 6 to 13 and `priority: later` for the rest. When an issue closes, move its row to Done below. A new idea gets a row here and an issue together; `scripts/create-issues.sh` refuses to run again, because it would duplicate the issues.
