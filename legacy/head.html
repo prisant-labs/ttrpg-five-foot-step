@@ -221,6 +221,11 @@ kbd { font: 10px/1 var(--font-mono); color: var(--muted); }
 #btnDisplay .minis canvas { width: 20px; height: 16px; }
 #btnDisplay .minis canvas.off { opacity: .3; filter: grayscale(1); }
 .mb-choice .seg .short { display: none; }
+#btnDisplay[hidden] { display: none; }
+/* Walk (menu plan slice 6): the same bar over the first-person view (#fpWrap is z-index 4), with the mouse mode on the right. */
+#app.walking .mapbar { z-index: 5; }
+#mbMouse button { display: inline-flex; align-items: center; gap: 5px; }
+#mbMouse .lk svg { width: 12px; height: 12px; }
 /* Room runs short on a small window with both panels open (1280 px and less). Drop the pictures on Display and the choice's
    label word, and shorten Erase's choices. Below that (1200 px) drop the tool's name, as its card in the tool panel is lit, and
    the choice's name where a swatch or picture stands for it (the tooltip still names it).
@@ -376,11 +381,13 @@ kbd { font: 10px/1 var(--font-mono); color: var(--muted); }
 .menu .mi[aria-disabled="true"]:hover { background: transparent; }
 .menu .mi.danger { color: var(--danger); }
 
-/* ---- first person ---- */
+/* ---- first person ----
+   The bar on the map covers the top 44 px of the view in Walk, so the minimap starts under it, level with the levels list,
+   and the top line (level, cell, fps) sits under the minimap. They are page elements over the canvas: moving them changes no frame. */
 #fpWrap { position: absolute; inset: 0; background: #000; z-index: 4; }
 #fp { position: absolute; inset: 0; width: 100%; height: 100%; display: block; image-rendering: pixelated; cursor: crosshair; }
-#fpTop { position: absolute; left: 10px; top: 8px; font: 12px/1.3 var(--font-mono); color: #f4efe0; text-shadow: 0 1px 2px #000, 0 0 6px #000; }
-#fpMini { position: absolute; right: 10px; top: 10px; width: 170px; height: 170px; border: 1px solid rgba(255,255,255,.35); border-radius: 4px; background: rgba(10,14,16,.6); }
+#fpTop { position: absolute; right: 10px; top: 232px; text-align: right; font: 12px/1.3 var(--font-mono); color: #f4efe0; text-shadow: 0 1px 2px #000, 0 0 6px #000; }
+#fpMini { position: absolute; right: 10px; top: 52px; width: 170px; height: 170px; border: 1px solid rgba(255,255,255,.35); border-radius: 4px; background: rgba(10,14,16,.6); }
 #fpCross { position: absolute; left: 50%; top: 50%; width: 6px; height: 6px; margin: -3px 0 0 -3px; border-radius: 50%; border: 1px solid rgba(255,255,255,.7); }
 #fpPrompt { position: absolute; left: 50%; bottom: 54px; transform: translateX(-50%); background: rgba(16,21,24,.86); border: 1px solid var(--brass); border-radius: 5px; padding: 7px 14px; font-weight: 600; white-space: nowrap; }
 #fpAlert { position: absolute; left: 50%; top: 22%; transform: translateX(-50%); background: rgba(120,24,16,.9); border: 1px solid #ff9a7a; border-radius: 5px; padding: 8px 16px; font-weight: 700; white-space: nowrap; color: #fff3ea; }
@@ -445,7 +452,7 @@ kbd { font: 10px/1 var(--font-mono); color: var(--muted); }
     </section>
   </aside>
   <main id="stage"><canvas id="cv" aria-label="Map canvas"></canvas>
-    <!-- The bar on the map (menu plan slice 3). Map view only for now; slices 6 and 7 fill it for Walk and Bird's-eye. -->
+    <!-- The bar on the map (menu plan slices 3 and 6): Map view and Walk. Slice 7 fills it for Bird's-eye. -->
     <div id="mapBar" class="mapbar" role="toolbar" aria-label="Tool and display"><div class="mb-row">
       <span id="mbTool" class="mb-tool"></span>
       <span id="mbKeys" class="mb-keys"></span>

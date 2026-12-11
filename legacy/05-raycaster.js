@@ -30,6 +30,9 @@ const Raycaster = (() => {
   const P = { x: 0, y: 0, a: 0, pitch: 0, vx: 0, vy: 0 };
   const keys = {};
   let locked = false, passDoors = false, ghost = false, releasing = false, hudMouse = null, raf = 0, last = 0, fps = 60, dragLook = null, fade = 0, alertUntil = 0, lastHazard = null, note = "", noteUntil = 0, hudAlert = null;
+  // Mouse look: "lock" (the pointer is captured, today's default) or "drag" (hold a button on the view and drag; no capture). A browser
+  // preference (gridwalk.fpMouse) that the Walk bar sets, never map data. looked: a drag has turned the view since this walk began.
+  let mouseMode = "lock", looked = false, hudHelp = null;
   const mixc = (a, b, t) => Render2D.mix(a, b, t);
   function prng(seed) { let s = (seed | 0) || 1; return () => { s ^= s << 13; s ^= s >>> 17; s ^= s << 5; return ((s >>> 0) % 1000003) / 1000003; }; }
 
@@ -772,7 +775,7 @@ const Raycaster = (() => {
     }
     checkHazard();
     hudPrompt.textContent = msg; hudPrompt.hidden = !msg;
-    hudMouse.hidden = locked || !!dragLook; // follows the pointer lock itself, not a timer
+    hudMouse.hidden = locked || !!dragLook || (mouseMode === "drag" && looked); // follows the pointer lock itself, not a timer
   }
   function useConnector() {
     const o = connectorHere(), loc = o && o.props.linkedObjectId ? locateObject(map, o.props.linkedObjectId) : null;
@@ -782,6 +785,17 @@ const Raycaster = (() => {
     P.x = loc.object.x + ew / 2; P.y = loc.object.y + eh / 2;
     if (!canStand(P.x, P.y)) { P.x = loc.object.x + 0.5; P.y = loc.object.y + 0.5; }
     P.vx = P.vy = 0; fade = 1;
+    Editor.setLevel(levelIndex, true); // the levels list on the map shows the level being walked
+  }
+  /** The levels list while walking: walk on level i instead. Stay on the same spot when it has floor there (stairs usually line up),
+      otherwise stand at start, which the editor picks with walkStart() on that level. */
+  function goToLevel(i, start) {
+    if (!active || !map.levels[i]) return false;
+    if (i === levelIndex) return true;
+    loadLevel(i);
+    if (!canStand(P.x, P.y) && start) { P.x = start.x; P.y = start.y; P.a = start.angle || 0; }
+    P.vx = P.vy = 0; lastHazard = null; fade = 1;
+    return true;
   }
   function loadLevel(i) {
     levelIndex = i; lv = prepare(map.levels[i]);
@@ -850,7 +864,7 @@ const Raycaster = (() => {
   function onMouseMove(ev) {
     if (!active) return;
     let dx = 0, dy = 0;
-    if (locked) { dx = ev.movementX || 0; dy = ev.movementY || 0; } else if (dragLook) { dx = ev.clientX - dragLook.x; dy = ev.clientY - dragLook.y; dragLook = { x: ev.clientX, y: ev.clientY }; } else return;
+    if (locked) { dx = ev.movementX || 0; dy = ev.movementY || 0; } else if (dragLook) { dx = ev.clientX - dragLook.x; dy = ev.clientY - dragLook.y; dragLook = { x: ev.clientX, y: ev.clientY }; looked = true; } else return;
     P.a += dx * 0.0026; P.pitch = clamp(P.pitch - dy * 0.35 * (H / 320), -H * 0.38, H * 0.38);
   }
   function onLockChange() {
@@ -858,20 +872,38 @@ const Raycaster = (() => {
     if (locked && !now && active && !freed) { locked = false; exit(); return; } // the browser uses Esc to release the pointer: treat it as "back to the editor"
     locked = now;
   }
-  /** M: turn mouse look off (the cursor comes back and first person stays open) or on again. */
+  /** M: turn mouse look off (the cursor comes back and first person stays open) or on again. Hold and drag never captures the pointer. */
   function toggleMouse() {
+    if (mouseMode === "drag") { say("Hold and drag is on: drag on the view to look. Mouse lock is in the bar above."); return; }
     if (!locked) { requestLock(); return; }
+    releaseMouse();
+  }
+  /** Give the pointer back without leaving first person (M, the ? key, or a switch to Hold and drag). */
+  function releaseMouse() {
+    if (!locked || document.pointerLockElement !== cv) return;
     releasing = true;
     try { document.exitPointerLock(); } catch (e) { releasing = false; }
+  }
+  /** The mouse mode, from the Walk bar or the saved preference. It takes effect at once; Mouse lock captures the pointer at the next click on the view. */
+  function setMouseMode(m) {
+    mouseMode = m === "drag" ? "drag" : "lock";
+    applyMouseText();
+    if (mouseMode === "drag") releaseMouse();
+  }
+  function applyMouseText() {
+    if (!hudMouse) return;
+    hudMouse.innerHTML = (mouseMode === "drag" ? "Hold the mouse button on the view and drag to look around" : "Click the view to look around with the mouse") + "<small>or turn with the \u2190 \u2192 arrow keys</small>";
+    hudHelp.textContent = "Shift run \u00b7 \u2190 \u2192 turn \u00b7 F through doors \u00b7 G through walls" + (mouseMode === "drag" ? "" : " \u00b7 M mouse look off and on");
   }
   function requestLock() { try { const p = cv.requestPointerLock(); if (p && p.catch) p.catch(() => {}); } catch (e) { /* drag to look still works */ } }
   function build() {
     const stage = document.getElementById("stage");
     wrap = document.createElement("div"); wrap.id = "fpWrap"; wrap.hidden = true;
-    wrap.innerHTML = '<canvas id="fp" aria-label="First person view"></canvas><div id="fpTop"></div><canvas id="fpMini" width="170" height="170" aria-label="Minimap"></canvas><div id="fpCross"></div><div id="fpAlert" hidden></div><div id="fpPrompt" hidden></div><div id="fpMouse" hidden>Click the view to look around with the mouse<small>or turn with the ← → arrow keys</small></div><div id="fpHelp">WASD move · mouse look (M turns it off and on) · Shift run · E door or stairs · F through doors · G through walls · Esc back to editor</div>';
+    wrap.innerHTML = '<canvas id="fp" aria-label="First person view"></canvas><div id="fpTop"></div><canvas id="fpMini" width="170" height="170" aria-label="Minimap"></canvas><div id="fpCross"></div><div id="fpAlert" hidden></div><div id="fpPrompt" hidden></div><div id="fpMouse" hidden></div><div id="fpHelp"></div>'; // the bar on the map (07-ui.js) shows WASD, E, Esc and ?; fpHelp has the rest
     stage.append(wrap);
     cv = wrap.querySelector("#fp"); applySmooth(); ctx = cv.getContext("2d"); hudTop = wrap.querySelector("#fpTop"); hudPrompt = wrap.querySelector("#fpPrompt"); hudAlert = wrap.querySelector("#fpAlert"); hudMouse = wrap.querySelector("#fpMouse"); mini = wrap.querySelector("#fpMini");
-    cv.addEventListener("mousedown", (ev) => { if (!locked) { requestLock(); dragLook = { x: ev.clientX, y: ev.clientY }; } });
+    hudHelp = wrap.querySelector("#fpHelp"); applyMouseText();
+    cv.addEventListener("mousedown", (ev) => { if (!locked) { if (mouseMode === "lock") requestLock(); dragLook = { x: ev.clientX, y: ev.clientY }; } });
     window.addEventListener("mouseup", () => { dragLook = null; });
     window.addEventListener("mousemove", onMouseMove);
     document.addEventListener("pointerlockchange", onLockChange);
@@ -883,12 +915,12 @@ const Raycaster = (() => {
       map = m; texSets = new Map(); // textures follow the map's current setting
       tNow = performance.now(); anims.length = 0;
       loadLevel(index);
-      P.x = start.x; P.y = start.y; P.a = start.angle || 0; P.pitch = 0; P.vx = P.vy = 0; fade = 0.6;
+      P.x = start.x; P.y = start.y; P.a = start.angle || 0; P.pitch = 0; P.vx = P.vy = 0; fade = 0.6; looked = false;
       for (const k of Object.keys(keys)) keys[k] = false;
       wrap.hidden = false; active = true;
       startSteps(); setResolution();
       window.addEventListener("keydown", kd, true); window.addEventListener("keyup", ku, true);
-      requestLock();
+      if (mouseMode === "lock") requestLock();
       last = performance.now(); raf = requestAnimationFrame(frame);
       return true;
     } catch (e) { active = false; if (wrap) wrap.hidden = true; if (window.console) console.error(e); return false; }
@@ -928,7 +960,8 @@ const Raycaster = (() => {
   /** Test hook: the door animations still running, with progress from 0 to 1. */
   function doorAnims() { const now = performance.now(); return anims.filter((a) => animP(a, now) < 1).map((a) => ({ key: a.key, opening: a.opening, progress: +animP(a, now).toFixed(3) })); }
   return { enter, exit, setReduceMotion, setDetail, setSmooth, lightAt, doorAnims, spriteCanvas, hasSprite: (typeId) => !!SPRITES[typeId], isActive: () => active,
+    setMouseMode, releaseMouse, goToLevel,
     stepper: createStepper, legacyStepper: createLegacyStepper, entryRung, ladderFor, // pure step logic, for tests
-    debug: () => ({ W, H, fps, x: P.x, y: P.y, a: P.a, level: levelIndex, sprites: lv ? lv.sprites.length : 0, locked, ghost, passDoors, detail, adapt, smooth, ladder: ladder.slice(), rows: pinRows, fade, measuring: !!entry,
+    debug: () => ({ W, H, fps, x: P.x, y: P.y, a: P.a, level: levelIndex, sprites: lv ? lv.sprites.length : 0, locked, mouse: mouseMode, ghost, passDoors, detail, adapt, smooth, ladder: ladder.slice(), rows: pinRows, fade, measuring: !!entry,
       texSize: active && lv ? lv.ts : texSizeNow(), lightRes: active && lv ? lv.lr : lightResNow() }), poke: (o) => Object.assign(P, o), canStand: (x, y) => canStand(x, y), renderOnce: () => { const t = performance.now(); tNow = t; render(); return performance.now() - t; }, use: () => useConnector(), interact: () => interact(), doorAhead: () => { const d = doorAhead(); return d ? Object.assign({ dist: d.dist }, d.e) : null; }, hud: () => ({ prompt: hudPrompt.hidden ? "" : hudPrompt.textContent, alert: hudAlert.hidden ? "" : hudAlert.textContent }) };
 })();

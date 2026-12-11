@@ -41,6 +41,8 @@ const UI = (() => {
   const reduceMotionOn = () => { const v = ownReduceMotion(); return v ? v === "on" : systemReducesMotion(); };
   // First-person detail ("normal" or "high", absent means high) and smooth scaling ("on" or "off", absent means off): browser preferences, never map data.
   const fpDetailPref = () => (store.get("fpDetail") === "normal" ? "normal" : "high");
+  // Mouse look in Walk: "lock" (the default, as before) or "drag". Chosen in the Walk bar; a browser preference, never map data.
+  const fpMousePref = () => (store.get("fpMouse") === "drag" ? "drag" : "lock");
 
   /* ---------------- top bar ---------------- */
   /** The levels list on the map: one line per level, its elevation on the right. It runs with renderTopbar on every edit,
@@ -57,7 +59,7 @@ const UI = (() => {
     $("lvRows").replaceChildren(...st.map.levels.map((L, i) => h("button", {
       class: "lv" + (i === st.levelIndex ? " on" : ""), type: "button", "data-i": String(i), "aria-haspopup": "menu", "aria-expanded": "false", "aria-current": i === st.levelIndex ? "true" : "false",
       title: L.name + ", " + elev(L) + ". Right-click to rename, move, duplicate or delete it. Double-click to rename.",
-      onclick: () => Editor.setLevel(i),
+      onclick: () => pickLevel(i),
       oncontextmenu: (ev) => { ev.preventDefault(); openLevelMenu(i); },
       ondblclick: () => { Editor.select(null); renderProps(true); const f = $("prop-level-name"); if (f) { f.focus(); f.select(); } },
     }, h("span", { text: L.name }), h("small", { text: elev(L) }))));
@@ -66,7 +68,7 @@ const UI = (() => {
   /** The menu for one level. A right-click makes it the current level first (as in the design), so every action works on the current level
       through the same Editor functions the right panel's buttons used. */
   function openLevelMenu(i) {
-    if (i !== S().levelIndex) Editor.setLevel(i);
+    if (i !== S().levelIndex && !pickLevel(i)) return;
     const row = $("lvRows").querySelector('.lv[data-i="' + i + '"]'), menu = $("levelMenu");
     if (!row) return;
     closeMenu();
@@ -85,6 +87,18 @@ const UI = (() => {
     // As in toggleMenu: focus goes into the menu, so its keys reach it instead of the editor or the walker
     const first = menu.querySelector('.mi:not([aria-disabled="true"])');
     if (first) first.focus({ preventScroll: true });
+  }
+  /** A click on a line of the levels list. While walking, the walker goes to that level too, so the list always names the level you
+      see: on the same spot when it has floor there, else where Walk would start on that level. Returns false when it could not go. */
+  function pickLevel(i) {
+    if (S().mode !== "fp") { Editor.setLevel(i); return true; }
+    if (i === Raycaster.debug().level) { if (i !== S().levelIndex) Editor.setLevel(i, true); return true; }
+    const from = S().levelIndex;
+    Editor.setLevel(i, true);
+    const start = Editor.walkStart();
+    if (!start) { Editor.setLevel(from, true); toast(Editor.state.map.levels[i].name + " has no floor to stand on yet. Draw some on the Map view first.", "error"); return false; }
+    Raycaster.goToLevel(i, start);
+    return true;
   }
   function openRenameLevel() {
     const L = Editor.level(), id = L.id;
@@ -167,8 +181,9 @@ const UI = (() => {
     toast("The whole map now uses " + getSetting(settingId).name + ". Everything you drew stays. Ctrl+Z undoes it.");
   }
 
-  /* ---------------- the bar on the map (menu plan slice 3) ----------------
-     Map view only, for now: the tool, its keys as key-caps, the tool's choice, and the Display button. */
+  /* ---------------- the bar on the map (menu plan slices 3 and 6) ----------------
+     Map view: the tool, its keys as key-caps, the tool's choice, and the Display button.
+     Walk: "Walk", its keys, and the mouse mode. Bird's-eye hides the bar until slice 7. */
   // [value, label in the left panel, label in the bar, the bar's label when the window is narrow, what a drag removes]
   const ERASE_CHOICES = [
     ["all", "Everything", "Everything", "All", "Floor, objects, and any wall or door left with no floor beside it"],
@@ -211,6 +226,38 @@ const UI = (() => {
     } };
     return null;
   }
+  // The Walk bar's keys: each one is handled by the walker (05-raycaster.js onKey) or, for ?, by the capture listener in init().
+  const WALK_KEYS = [["WASD", "move"], ["E", "door or stairs"], ["Esc", "back to the map"], ["?", "more keys"]];
+  const WALK_ICON = "M9.5 3.2a1.6 1.6 0 1 0 0-.1M8.6 5.4L6.8 9.6l3 2.2.8 3.2M6.8 9.6L4.6 12l-2.4.8M8.6 5.4L5 6.6 3.6 9M8.6 5.4l2.6 2.8 3 .6"; // as on the Walk button
+  const MOUSE_MODES = [
+    ["drag", "Hold and drag", "Drag", "Hold and drag: hold the mouse button on the view and drag to look around. The pointer stays free, so the bar and the levels list are always one click away."],
+    ["lock", "Mouse lock", "Lock", "Mouse lock: click the view and the mouse turns your head without a button. M frees the mouse again (you need it free to click this bar); Esc goes back to the map."],
+  ];
+  /** The mouse mode is a preference of this browser (gridwalk.fpMouse), not map data, so it is no undo step. */
+  function setMouseMode(m) {
+    const v = m === "drag" ? "drag" : "lock";
+    store.set("fpMouse", v); Raycaster.setMouseMode(v);
+    renderMapBar();
+  }
+  function renderWalkBar() {
+    const key = "walk|" + fpMousePref();
+    if (key === mapBarKey) return;
+    mapBarKey = key;
+    $("mapBar").setAttribute("aria-label", "Walk keys and mouse");
+    $("btnDisplay").hidden = true;
+    $("mbTool").innerHTML = '<svg class="i" viewBox="0 0 16 16"><path d="' + WALK_ICON + '"/></svg>';
+    $("mbTool").append(h("span", { text: "Walk" }));
+    $("mbTool").title = "Walk: you walk the current level at eye height. Doors open and stairs take you to their level.";
+    $("mbKeys").replaceChildren(...WALK_KEYS.map(keyChip));
+    $("mbKeys").title = "WASD or the arrow keys move, Shift runs, the left and right arrows turn. E opens a door or takes the stairs. F walks through doors, G through walls. Esc or Tab goes back to the map. ? lists every key.";
+    const lockIcon = () => { const s = h("span", { class: "lk", "aria-hidden": "true" }); s.innerHTML = '<svg class="i" viewBox="0 0 16 16"><rect x="3.5" y="7" width="9" height="7" rx="1"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2"/></svg>'; return s; };
+    const g = seg(MOUSE_MODES.map(([v, full, short, tip]) => [v, [v === "lock" ? lockIcon() : null, h("span", { class: "full", text: full }), h("span", { class: "short", text: short })], tip]), fpMousePref(), setMouseMode);
+    g.id = "mbMouse"; g.setAttribute("aria-label", "Mouse");
+    [...g.children].forEach((b, n) => { b.dataset.mouse = MOUSE_MODES[n][0]; b.setAttribute("aria-pressed", b.classList.contains("on") ? "true" : "false"); });
+    $("mbChoice").replaceChildren(h("span", { class: "lbl", text: "Mouse" }), g);
+    $("mbChoice").title = "";
+    fitMapKeys();
+  }
   let mapBarKey = "";
   /** On a window too narrow for all of a tool's keys, hide whole [keys, what it does] pairs from the end rather than
       cutting one in half. The bar's tooltip still has the full sentence. Runs after each render and when the bar resizes. */
@@ -221,13 +268,17 @@ const UI = (() => {
   }
   /** Runs with renderTopbar on every edit, so it only touches the page when what it shows changed. */
   function renderMapBar() {
-    const st = S(), bar = $("mapBar"), show = !!st.map && st.mode === "2d" && !view3d;
+    const st = S(), bar = $("mapBar"), walk = !!st.map && st.mode === "fp", show = walk || (!!st.map && st.mode === "2d" && !view3d);
     if (bar.hidden === show) bar.hidden = !show;
-    if (!show) { if (menuEl === $("displayMenu")) closeMenu(); return; }
+    if (!show || walk) { if (menuEl === $("displayMenu")) closeMenu(); }
+    if (walk) { renderWalkBar(); return; }
+    if (!show) return;
     const choice = toolChoice(st), below = hasBelow();
     const key = [st.tool, choice ? choice.key : "", st.map.settingId, st.styleId, st.showGrid, st.showLight, st.showGhost, below].join("|");
     if (key === mapBarKey) return;
     mapBarKey = key;
+    bar.setAttribute("aria-label", "Tool and display");
+    $("btnDisplay").hidden = false;
     const tool = TOOLS.find((t) => t.id === st.tool);
     $("mbTool").innerHTML = toolSvg(tool.id);
     $("mbTool").append(h("span", { text: tool.name }));
@@ -915,8 +966,8 @@ const UI = (() => {
     ["Erase with any tool", "Alt+drag"], ["Fill rectangle (Brush)", "Shift+drag"], ["Erase floor only (was the Erase brush)", "X, then Floor only"], ["Brush size", "[ and ]"],
     ["Pan", "Space+drag, right drag"], ["Zoom", "Wheel, + and -"], ["Fit map to window", "0"], ["Grid, light, level below", "G, L, H"],
     ["Walk view (first person) / back to the map", "Tab"], ["In first person: move, run", "WASD, Shift"], ["In first person: open a door, use stairs", "E"], ["In first person: walk through doors", "F"], ["In first person: walk through walls", "G"],
-    ["In first person: look with the mouse", "Click the view"], ["In first person: turn mouse look off and on", "M"],
-    ["Cancel, deselect, leave first person", "Esc"], ["This cheat sheet", "?"],
+    ["In first person: look with the mouse (the Walk bar picks Hold and drag or Mouse lock)", "Drag on the view, or click it"], ["In first person: turn, move", "Arrow keys"], ["In first person, Mouse lock: free the mouse and take it back", "M"],
+    ["Cancel, deselect, leave first person", "Esc"], ["This cheat sheet, also while walking", "?"],
   ];
   function openHelp() {
     const results = h("ul", { class: "checks" });
@@ -1142,7 +1193,7 @@ const UI = (() => {
   function init() {
     (store.get("collapsed") || []).forEach((id) => collapsed.add(id));
     Raycaster.setReduceMotion(reduceMotionOn());
-    Raycaster.setDetail(fpDetailPref()); Raycaster.setSmooth(store.get("fpSmooth") === "on");
+    Raycaster.setDetail(fpDetailPref()); Raycaster.setSmooth(store.get("fpSmooth") === "on"); Raycaster.setMouseMode(fpMousePref());
     try { const mq = window.matchMedia("(prefers-reduced-motion: reduce)"); mq.addEventListener("change", () => { if (!ownReduceMotion()) Raycaster.setReduceMotion(systemReducesMotion()); }); } catch (e) { /* older browsers: the value read at start-up stands */ }
     // The map style is chosen in the Display panel (setStyle) and kept in this browser, not in the map.
     const savedStyle = store.get("style"); if (savedStyle && Render2D.STYLES[savedStyle]) S().styleId = savedStyle;
@@ -1199,6 +1250,8 @@ const UI = (() => {
       // (G, L and H beside an open Display panel) and Ctrl or Cmd shortcuts (save, undo) still reach the editor.
       if (menuEl && menuEl.contains(ev.target) && !ev.ctrlKey && !ev.metaKey && MENU_KEYS.has(ev.key)) { if (menuKeys(ev)) ev.preventDefault(); ev.stopImmediatePropagation(); return; }
       if (S().mode === "fp" && modalOpen()) ev.stopImmediatePropagation();
+      // ? while walking: the walker ignores it, so open the cheat sheet here (the Walk bar says "? more keys"). Mouse lock gives the pointer back first.
+      else if (S().mode === "fp" && ev.key === "?" && !menuEl && !ev.ctrlKey && !ev.metaKey) { Raycaster.releaseMouse(); openHelp(); ev.preventDefault(); ev.stopImmediatePropagation(); }
     }, true);
     window.addEventListener("keydown", onKeyDown); window.addEventListener("keyup", onKeyUp); window.addEventListener("paste", onPaste);
     // Blur also covers a click into the Bird's-eye frame, which the page's own pointerdown listener never sees.
