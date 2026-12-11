@@ -1216,7 +1216,13 @@ const UI = (() => {
     $("btnView3d").onclick = open3d;
     $("btnViewFp").onclick = () => { if (S().mode !== "fp") goFirstPerson(); };
     // The levels list: + Add level, and the level menu's items. A disabled item does nothing.
-    $("btnAddLevel").onclick = () => { Editor.addLevel(); toast("Added " + Editor.level().name + ". Set its elevation in the panel on the right."); };
+    // While walking, the list keeps naming the walker's level: a new level has no floor to stand on yet.
+    $("btnAddLevel").onclick = () => {
+      Editor.addLevel();
+      const name = Editor.level().name;
+      if (S().mode === "fp") { Editor.setLevel(Raycaster.debug().level, true); toast("Added " + name + ". It has no floor yet: draw some on the Map view, then walk it."); }
+      else toast("Added " + name + ". Set its elevation in the panel on the right.");
+    };
     for (const b of $("levelMenu").querySelectorAll(".mi")) b.onclick = () => { if (b.getAttribute("aria-disabled") === "true") return; closeMenu(); levelMenuAction(b.dataset.act); };
     // Display, in the bar on the map: its panel opens under the button's right edge. G, L and H still toggle Show from the keyboard.
     if (typeof ResizeObserver !== "undefined") new ResizeObserver(() => { if (!$("mapBar").hidden) fitMapKeys(); }).observe($("mapBar"));
