@@ -82,6 +82,18 @@ Each slice is its own pull request, merged through the solo-repo merge check bef
 
 ### Progress
 
+- **Slice 3 (the bar on the map, Map view) is built.** `#mapBar` floats over the top of `#stage`, 8 px in from the edges and 36 px tall, and hides whenever the view is not Map (`mode !== "2d"` or the Bird's-eye view is open). It differs from the prototype in four ways:
+  - The tool's choice is shown, not a drop-down. You still pick it in the left panel.
+  - Erase's choices sit in the bar with no "A drag removes" label, as Everything, Floor, Walls and doors (written "Walls, doors") and Objects. The left panel keeps them too, two by two.
+  - The bar shrinks in two steps on a narrow stage, using CSS container queries on the bar. At 760 px of bar or less (a 1280 px window with both panels open), Display loses its small pictures, the choice loses its label word, and Erase's choices shorten to All, Floor, Walls and Objects. At 680 px or less (1200 px), the tool's name and the choice's name go where an icon stands for them. Every tier keeps 40 px spare for the widest tool.
+  - The Show thumbnails are drawn in the style in use, so they look like the map.
+
+  Notes for the later slices:
+  - **The bar is click-through** (`pointer-events: none`, buttons `auto`), and `Editor.setInsetTop()` tells the editor its height. `fitView` starts the map below the bar, and the Measure label drops below it. Slice 4's levels list sits under the bar on the map's left; give it the same treatment, or raise the inset, so a fitted map does not start under it.
+  - **The Walk and Bird's-eye bars (slices 6 and 7) go in the same `#mapBar`.** `renderMapBar()` hides it outside Map view today; change that test and fill `#mbTool`, `#mbKeys` and `#mbChoice` per view. `keyChip()` draws a `[keys, what]` pair. While walking, keys reach the raycaster first, so the Walk bar must not take focus.
+  - **Display is not reachable while walking.** The old Grid, Light and Below buttons in the right panel were. They only change the 2D map, so nothing is lost, but slice 6 may want them in the Walk bar if the owner asks.
+  - **The reference screenshots** in `e2e/reference/` show the old right panel and no bar, so they need the usual refresh from a Linux CI run.
+
 - **Slice 2 (the setting picker) is built.** "Dungeon ▾" and Change setting… open `#settingMenu` under the chip, through `toggleMenu`. It is 580 px wide, with a heading, the list of what a setting changes, and the 33 settings in five groups; the list scrolls inside the panel, so it fits 1280 × 800. `settingCard()` in `legacy/07-ui.js` builds the cards for this picker and for New map. The previews are drawn once per map style and kept. The right panel's `selSetting` list became a setting row (`#btnSettingRow`) that opens the same picker. One small difference from the prototype: the right panel's row says "Setting for all levels, change..." and does not give the level count. The picker's heading line does.
 
 - **Slice 1 (the top bar) is built.** It differs from the prototype in three small ways:
