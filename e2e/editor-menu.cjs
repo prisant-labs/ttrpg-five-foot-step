@@ -18,10 +18,14 @@ const EDITOR = fs.readFileSync(path.resolve('dist-legacy/gridwalk.html'));
 const STUB_3D = '<!DOCTYPE html><html><head><meta charset="utf-8"><title>3D viewer stub</title></head><body style="margin:0;background:#1c2428;color:#94a2a5;font:14px system-ui;display:grid;place-items:center;height:100vh">Stub for the 3D viewer (e2e/editor-menu.cjs)'
   // like the real viewer (prototypes/spike3d), Esc inside the embedded page asks the editor to close it
   + '<script>addEventListener("keydown", (ev) => { if (ev.key === "Escape") parent.postMessage({ type: "ffs-close-3d" }, location.origin); });</' + 'script></body></html>';
+// Slice 7 swaps in the real viewer page, to check that it takes the bar's messages. Its three.js request is answered with an
+// empty script (see slice 7), so the page shows its "three.js did not load" card, but its message listener still runs.
+const REAL_3D = fs.readFileSync(path.resolve('prototypes/spike3d/index.html'));
+let viewer3d = STUB_3D;
 const server = http.createServer((req, res) => {
   const url = req.url.split('?')[0];
   if (url === '/' || url === '/gridwalk.html') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); res.end(EDITOR); return; }
-  if (url.startsWith('/prototypes/spike3d/')) { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); res.end(STUB_3D); return; }
+  if (url.startsWith('/prototypes/spike3d/')) { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); res.end(viewer3d); return; }
   res.writeHead(204); res.end(); // favicon and anything else: empty, so no 404 reaches the console
 });
 
@@ -616,7 +620,7 @@ const server = http.createServer((req, res) => {
   await page.keyboard.press('Escape'); await page.waitForFunction(() => !Gridwalk.Raycaster.isActive(), null, { timeout: 15000 });
   check('back in Map view, the bar shows the tool and Display again', (await visible('#mapBar')) && (await visible('#btnDisplay')) && !/Walk/.test(await page.locator('#mbTool').innerText()));
   await page.click('#btnView3d'); await page.waitForSelector('.view3d iframe'); await page.waitForTimeout(200);
-  check("the bar is hidden in Bird's-eye", !(await visible('#mapBar')));
+  check("in Bird's-eye the bar shows, without Display (slice 7)", (await visible('#mapBar')) && !(await visible('#btnDisplay')) && /Bird/.test(await page.locator('#mbTool').innerText()));
   await parkMouse(); await page.keyboard.press('Escape'); await page.waitForTimeout(150);
   check("back from Bird's-eye, the bar shows again", await visible('#mapBar') && (await page.locator('.view3d').count()) === 0);
 
@@ -1339,6 +1343,125 @@ const server = http.createServer((req, res) => {
   await page.click('#btnUndo'); await page.waitForTimeout(150);
   const toast8 = await page.locator('#toasts').innerText();
   check('Undo of its only room while walking it ends Walk with a message', (await mode()) === '2d' && /has no floor left to stand on/.test(toast8) && /Redo brings the floor back/.test(toast8), toast8);
+  }
+
+  // ======================================================================
+  // Slice 7: the bar on the map in Bird's-eye. Its keys on the left; Levels (Stacked or Side by side), Refresh and New tab on the
+  // right. The bar drives the real viewer page (prototypes/spike3d) through postMessage. three.js is answered with an empty script,
+  // so the page shows its "three.js did not load" card and draws nothing in 3D, but it still takes the messages: <body data-levels>.
+  // ======================================================================
+  {
+  viewer3d = REAL_3D;
+  await ctx.route('https://cdnjs.cloudflare.com/**', (r) => r.fulfill({ status: 200, contentType: 'text/javascript', body: '/* three.js is not loaded in e2e/editor-menu.cjs */' }));
+  await G(() => localStorage.removeItem('gridwalk.levels3d'));
+  await G(() => Gridwalk.Editor.setMap(Gridwalk.Generators.sample('dungeon'))); await page.waitForTimeout(150);
+  await parkMouse();
+  const birdBar = () => G(() => ({
+    tool: document.getElementById('mbTool').textContent,
+    keys: [...document.querySelectorAll('#mbKeys > span')].map((s) => [...s.querySelectorAll('kbd')].map((k) => k.textContent).join('+') + ' ' + s.lastChild.textContent),
+    levels: [...document.querySelectorAll('#mbLevels3d button')].map((b) => b.dataset.levels + (b.classList.contains('on') ? '*' : '')),
+    pressed: [...document.querySelectorAll('#mbLevels3d button')].map((b) => b.getAttribute('aria-pressed')),
+    refresh: !!document.getElementById('btnRefresh3d'), tab: !!document.getElementById('btnTab3d'),
+    display: document.getElementById('btnDisplay').offsetParent !== null,
+    oldBar: document.querySelectorAll('.view3d-bar').length,
+  }));
+  const frame3d = () => page.frames().find((f) => /prototypes\/spike3d\//.test(f.url()));
+  const pageLevels = () => G(() => { const f = document.querySelector('.view3d iframe'); return f ? f.contentDocument.body.dataset.levels : null; });
+  const open7 = async () => {
+    await page.click('#btnView3d'); await page.waitForSelector('.view3d iframe');
+    await page.waitForFunction(() => { const f = document.querySelector('.view3d iframe'); return !!(f && f.contentDocument && f.contentDocument.readyState === 'complete' && f.contentDocument.body && f.contentDocument.body.dataset.levels); }, null, { timeout: 15000 });
+    await parkMouse();
+  };
+  const stage7 = await page.locator('#stage').boundingBox();
+
+  // ---- 7a. The bar shows in Bird's-eye, over the 3D view, with its keys and its controls. The old bar at the bottom is gone.
+  await open7();
+  let bb = await birdBar();
+  check("the bar shows in Bird's-eye, over the 3D view", (await visible('#mapBar')) && await G(() => { const r = document.getElementById('mbTool').getBoundingClientRect(); return document.getElementById('mapBar').contains(document.elementFromPoint(r.left + 4, r.top + r.height / 2)); }));
+  check("it says Bird's-eye, with its keys: drag turn, right+drag pan, wheel zoom", bb.tool === "Bird's-eye" && JSON.stringify(bb.keys) === JSON.stringify(['Drag turn', 'Right+drag pan', 'Wheel zoom']), bb);
+  check('the right side is Levels (Stacked by default, or Side by side), Refresh and New tab, and Display is not shown', JSON.stringify(bb.levels) === '["stacked*","side"]' && JSON.stringify(bb.pressed) === '["true","false"]' && bb.refresh && bb.tab && !bb.display, bb);
+  check('the old bar at the bottom of the 3D view is gone', bb.oldBar === 0);
+  check('inside the editor the 3D page draws no bar of its own', await G(() => getComputedStyle(document.querySelector('.view3d iframe').contentDocument.getElementById('bar')).display === 'none'));
+  check('the 3D page starts Stacked', (await pageLevels()) === 'stacked');
+  await page.screenshot({ path: 'e2e/out/menu-birdseye-bar-1440.png' });
+  await page.screenshot({ path: 'e2e/out/menu-birdseye-bar-crop.png', clip: { x: stage7.x, y: stage7.y, width: stage7.width, height: 300 } });
+
+  // ---- 7b. Side by side: the bar sends the message and the page follows. A preference of this browser: no undo step, not in the map.
+  const undo7 = await G(() => Gridwalk.History.sizes().undo);
+  await page.click('#mbLevels3d [data-levels="side"]'); await page.waitForTimeout(150);
+  bb = await birdBar();
+  check('clicking Side by side lights it', JSON.stringify(bb.levels) === '["stacked","side*"]' && JSON.stringify(bb.pressed) === '["false","true"]', bb);
+  check('the 3D page gets the message and lays the levels side by side', (await pageLevels()) === 'side', await pageLevels());
+  check('this browser keeps the choice', (await G(() => localStorage.getItem('gridwalk.levels3d'))) === '"side"');
+  check('the choice is no undo step, and the saved map does not carry it', (await G(() => Gridwalk.History.sizes().undo)) === undo7 && !(await G(() => /levels3d/.test(Gridwalk.IO.toJSON(Gridwalk.Editor.state.map)))));
+  check('the click leaves no button with focus, so Esc and the tool keys reach the editor', await G(() => !document.activeElement || document.activeElement === document.body));
+  // The page takes only what the editor that framed it sends, in the agreed shape.
+  await frame3d().evaluate(() => window.postMessage({ type: 'gridwalk:levels', layout: 'stacked' }, location.origin)); await page.waitForTimeout(100);
+  check('the page ignores the same message from anywhere but the editor that framed it', (await pageLevels()) === 'side');
+  await G(() => document.querySelector('.view3d iframe').contentWindow.postMessage({ type: 'gridwalk:levels', layout: 'sideways' }, location.origin)); await page.waitForTimeout(100);
+  check('the page ignores a layout it does not know', (await pageLevels()) === 'side');
+  await page.click('#mbLevels3d [data-levels="stacked"]'); await page.waitForTimeout(150);
+  check('clicking Stacked stacks them again', (await pageLevels()) === 'stacked' && JSON.stringify((await birdBar()).levels) === '["stacked*","side"]');
+  await page.click('#mbLevels3d [data-levels="side"]'); await page.waitForTimeout(150);
+  await parkMouse();
+  await page.screenshot({ path: 'e2e/out/menu-birdseye-side.png', clip: { x: stage7.x, y: stage7.y, width: stage7.width, height: 300 } });
+
+  // ---- 7c. The levels list picks the level the 3D page shows.
+  await frame3d().evaluate(() => { window.__got = []; addEventListener('message', (e) => window.__got.push(e.data)); });
+  await page.locator('#lvRows .lv').nth(1).click(); await page.waitForTimeout(150);
+  const got7 = await frame3d().evaluate(() => window.__got);
+  check("in Bird's-eye a click on Level 2 tells the 3D page to show Level 2", got7.some((d) => d && d.type === 'gridwalk:level' && d.level === 1) && (await G(() => Gridwalk.Editor.state.levelIndex)) === 1 && (await page.locator('.view3d').count()) === 1, got7);
+
+  // ---- 7d. Refresh hands the latest map over again and reloads the page, which keeps Side by side.
+  const src0 = await page.locator('.view3d iframe').getAttribute('src');
+  await G(() => Gridwalk.Editor.setProp(null, 'name', 'Refreshed keep')); await page.waitForTimeout(30);
+  await page.click('#btnRefresh3d');
+  await page.waitForFunction((s) => document.querySelector('.view3d iframe').getAttribute('src') !== s, src0, { timeout: 15000 });
+  await page.waitForFunction(() => { const f = document.querySelector('.view3d iframe'); return !!(f && f.contentDocument && f.contentDocument.readyState === 'complete' && f.contentDocument.body && f.contentDocument.body.dataset.levels); }, null, { timeout: 15000 });
+  const src1 = await page.locator('.view3d iframe').getAttribute('src'), hand = await G(() => JSON.parse(localStorage.getItem('gridwalk.handoff3d')));
+  check('Refresh hands the latest map over, on the current level, and reloads the 3D page', src1 !== src0 && /embed=1/.test(src1) && /levels=side/.test(src1) && JSON.parse(hand.json).name === 'Refreshed keep' && hand.level === 1, { src0, src1, level: hand.level });
+  check('after Refresh the page is still side by side, and the bar is unchanged', (await pageLevels()) === 'side' && JSON.stringify((await birdBar()).levels) === '["stacked","side*"]');
+  check('Refresh leaves no button with focus', await G(() => !document.activeElement || document.activeElement === document.body));
+
+  // ---- 7e. New tab opens the page in its own tab, in the same layout, with its own bar.
+  const [popup] = await Promise.all([ctx.waitForEvent('page'), page.click('#btnTab3d')]);
+  await popup.waitForLoadState('load'); await popup.waitForFunction(() => !!document.body.dataset.levels, null, { timeout: 15000 });
+  const pop = { url: popup.url(), levels: await popup.evaluate(() => document.body.dataset.levels), bar: await popup.evaluate(() => getComputedStyle(document.getElementById('bar')).display) };
+  check('New tab opens the 3D page from the editor, in its own tab, side by side', /prototypes\/spike3d\/\?from=editor/.test(pop.url) && !/embed=1/.test(pop.url) && /levels=side/.test(pop.url) && pop.levels === 'side', pop);
+  check('in its own tab the page keeps its own bar', pop.bar !== 'none', pop);
+  await popup.close();
+  check("Bird's-eye stays open in the editor", (await page.locator('.view3d').count()) === 1);
+
+  // ---- 7f. The Map button returns, and the bar shows the tool again.
+  await page.click('#btnView2d'); await page.waitForTimeout(150);
+  bb = await birdBar();
+  check('the Map button returns to Map, and the bar shows the tool and Display again', (await page.locator('.view3d').count()) === 0 && bb.tool !== "Bird's-eye" && bb.display && (await page.locator('#mbLevels3d').count()) === 0, bb);
+
+  // ---- 7g. The choice survives a reload, and the page starts in it.
+  await page.reload(); await page.waitForTimeout(500);
+  await page.keyboard.press('Escape'); // the start-up picker
+  await G(() => Gridwalk.Editor.setMap(Gridwalk.Generators.sample('dungeon'))); await page.waitForTimeout(150);
+  await open7();
+  check('after a reload, the bar lights Side by side', JSON.stringify((await birdBar()).levels) === '["stacked","side*"]');
+  check('and the 3D page starts side by side, from its address', /levels=side/.test(await page.locator('.view3d iframe').getAttribute('src')) && (await pageLevels()) === 'side');
+
+  // ---- 7h. At 1200 x 760 the Bird's-eye bar fits: the keys, both layouts, Refresh and New tab, with nothing cut.
+  await page.setViewportSize({ width: 1200, height: 760 }); await page.waitForTimeout(250);
+  const fit7 = await G(() => { const row = document.querySelector('#mapBar .mb-row'), k = document.getElementById('mbKeys'), b = document.getElementById('mapBar').getBoundingClientRect(), t = document.getElementById('btnTab3d').getBoundingClientRect(); return { overflow: row.scrollWidth - row.clientWidth, hidden: k.querySelectorAll(':scope > span[hidden]').length, tabInside: t.right <= b.right && t.left >= b.left, slack: Math.round(row.querySelector('.grow').getBoundingClientRect().width), choice: document.getElementById('mbChoice').innerText.replace(/\s+/g, ' ').trim() }; });
+  check("at 1200 px the Bird's-eye bar shows every key, both layouts, Refresh and New tab, inside the bar", fit7.overflow <= 0 && fit7.hidden === 0 && fit7.tabInside, fit7);
+  await parkMouse();
+  await page.screenshot({ path: 'e2e/out/menu-birdseye-bar-1200.png' });
+  await page.setViewportSize({ width: 1440, height: 900 }); await page.waitForTimeout(200);
+
+  // ---- 7i. Esc, with the keyboard in the editor after a click on the bar, returns too. Back to Stacked first.
+  await page.click('#mbLevels3d [data-levels="stacked"]'); await page.waitForTimeout(150);
+  check('Stacked again after the reload', (await pageLevels()) === 'stacked' && (await G(() => localStorage.getItem('gridwalk.levels3d'))) === '"stacked"');
+  await page.keyboard.press('Escape'); await page.waitForTimeout(150);
+  bb = await birdBar();
+  check('Esc returns to Map, and the bar shows the tool and Display again', (await page.locator('.view3d').count()) === 0 && bb.tool !== "Bird's-eye" && bb.display, bb);
+  await ctx.unroute('https://cdnjs.cloudflare.com/**');
+  viewer3d = STUB_3D;
+  await G(() => localStorage.removeItem('gridwalk.levels3d'));
   }
   check('no console errors', errors.length === 0, errors);
   await browser.close(); server.close();
