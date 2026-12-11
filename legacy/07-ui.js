@@ -84,7 +84,11 @@ const UI = (() => {
   function openSettingPicker() {
     // toggleMenu closes the panel when it is already open, so the right panel's row works as a toggle too.
     toggleMenu($("settingMenu"), $("mapChip"), fillSettingPicker);
-    if (menuEl === $("settingMenu")) $("settingMenu").querySelector(".setscroll").scrollTop = 0;
+    if (menuEl === $("settingMenu")) {
+      $("settingMenu").querySelector(".setscroll").scrollTop = 0;
+      const on = $("settingMenu").querySelector(".setting-card.on"); // toggleMenu focused it; show it, as near the top as it can be
+      if (on) on.scrollIntoView({ block: "nearest" });
+    }
   }
   /** Fills the panel. The 33 previews are drawn once per map style and kept in the panel, so opening it again draws nothing;
       only the current setting's mark and the heading line change each time. */
@@ -111,7 +115,7 @@ const UI = (() => {
   }
 
   /* Drop-down menus under top bar buttons. One is open at a time; a click outside, Esc, a resize or any dialog closes it. */
-  let menuEl = null, menuAnchor = null;
+  let menuEl = null, menuAnchor = null, menuOpener = null; // menuOpener: the button that opened it, which gets focus back on Esc
   function closeMenu() {
     if (!menuEl) return false;
     menuEl.hidden = true; menuAnchor.setAttribute("aria-expanded", "false");
@@ -122,13 +126,42 @@ const UI = (() => {
   function toggleMenu(menu, anchor, fill, alignRight) {
     if (menuEl === menu) { closeMenu(); return; }
     closeMenu();
+    const opener = document.activeElement;
     if (fill) fill();
     menu.hidden = false;
     const r = anchor.getBoundingClientRect(), w = menu.offsetWidth;
     menu.style.left = Math.max(8, Math.min(alignRight ? r.right - w : r.left, window.innerWidth - w - 8)) + "px";
     menu.style.top = (r.bottom + 6) + "px";
     anchor.setAttribute("aria-expanded", "true");
-    menuEl = menu; menuAnchor = anchor;
+    menuEl = menu; menuAnchor = anchor; menuOpener = opener && opener.tagName === "BUTTON" ? opener : anchor;
+    // Focus goes into the menu, so its keys reach it (menuKeys) instead of the editor's shortcuts or the walker.
+    const first = menu.querySelector(".setting-card.on") || menu.querySelector("button:not([disabled])");
+    if (first) first.focus({ preventScroll: true });
+  }
+  /** Keys while focus is inside an open menu: arrows move between its items, Home and End jump to the ends. Tab, Enter and
+      Space keep their native meaning. Returns true when it used the key. */
+  function menuKeys(ev) {
+    const k = ev.key, items = [...menuEl.querySelectorAll("button:not([disabled])")], i = items.indexOf(document.activeElement);
+    if (!items.length || !["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Home", "End"].includes(k)) return false;
+    let j = i < 0 ? 0 : i;
+    if (k === "Home") j = 0;
+    else if (k === "End") j = items.length - 1;
+    else if (menuEl === $("settingMenu") && i >= 0 && (k === "ArrowUp" || k === "ArrowDown")) {
+      // the setting cards sit in a grid: go to the nearest card in the next row up or down
+      const r = items[i].getBoundingClientRect(), cx = r.left + r.width / 2, down = k === "ArrowDown";
+      let best = -1, bestD = Infinity;
+      items.forEach((c, n) => {
+        const q = c.getBoundingClientRect(), dy = down ? q.top - r.bottom : r.top - q.bottom;
+        if (dy < -1) return;
+        const d = Math.round(dy / 8) * 100000 + Math.abs(q.left + q.width / 2 - cx);
+        if (d < bestD) { bestD = d; best = n; }
+      });
+      if (best >= 0) j = best;
+    } else if (k === "ArrowUp" || k === "ArrowLeft") j = Math.max(0, i - 1);
+    else j = Math.min(items.length - 1, i + 1);
+    items[j].focus({ preventScroll: true });
+    items[j].scrollIntoView({ block: "nearest" });
+    return true;
   }
   function fillMapMenu() {
     const map = S().map, n = map.levels.length;
@@ -903,7 +936,14 @@ const UI = (() => {
     // raycaster's own (which it adds on entering first person), so it runs first: Esc closes the menu or dialog instead of
     // leaving Walk, and while a dialog is open its fields get the keys instead of the walker.
     window.addEventListener("keydown", (ev) => {
-      if (ev.key === "Escape" && (menuEl || modalOpen())) { if (!closeMenu()) closeModal(); ev.preventDefault(); ev.stopImmediatePropagation(); return; }
+      if (ev.key === "Escape" && (menuEl || modalOpen())) {
+        const back = menuEl && menuEl.contains(document.activeElement) ? menuOpener : null; // Esc from inside a menu hands focus back to its button
+        if (!closeMenu()) closeModal(); else if (back) back.focus();
+        ev.preventDefault(); ev.stopImmediatePropagation(); return;
+      }
+      // While focus is inside an open menu, plain keys belong to it: Tab must not start Walk, and arrows must not nudge the
+      // selection or move the walker. Ctrl and Cmd shortcuts (save, undo) still reach the editor.
+      if (menuEl && menuEl.contains(ev.target) && !ev.ctrlKey && !ev.metaKey) { if (menuKeys(ev)) ev.preventDefault(); ev.stopImmediatePropagation(); return; }
       if (S().mode === "fp" && modalOpen()) ev.stopImmediatePropagation();
     }, true);
     window.addEventListener("keydown", onKeyDown); window.addEventListener("keyup", onKeyUp); window.addEventListener("paste", onPaste);

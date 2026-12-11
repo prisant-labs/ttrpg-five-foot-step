@@ -413,6 +413,43 @@ const server = http.createServer((req, res) => {
   await page.keyboard.press('Escape');
   await G(() => Gridwalk.Editor.setOption('styleId', 'tactical'));
 
+  // ---- 2e. The keyboard reaches the picker (code review on PR 69): opening it focuses the current setting, and keys inside
+  // it move between cards instead of firing editor shortcuts. Objects are selected, so a stray arrow would nudge them.
+  await page.setViewportSize({ width: 1440, height: 900 }); await page.waitForTimeout(150);
+  await G(() => Gridwalk.Editor.selectAll());
+  const objPos = () => G(() => Gridwalk.Editor.level().objects.map((o) => o.x + ',' + o.y).join(' '));
+  const posBefore = await objPos();
+  const startSetting = await G(() => Gridwalk.Editor.state.map.settingId);
+  await page.click('#btnSettingPart'); await page.waitForTimeout(150);
+  const focused = () => G(() => { const a = document.activeElement; return a && a.dataset ? a.dataset.setting || a.id || a.tagName : null; });
+  check('opening the picker focuses the current setting', (await focused()) === startSetting, await focused());
+  await page.keyboard.press('ArrowRight'); await page.waitForTimeout(50);
+  const right = await focused();
+  check('ArrowRight moves to the next setting', !!right && right !== startSetting, right);
+  await page.keyboard.press('ArrowDown'); await page.waitForTimeout(50);
+  const down = await focused();
+  check('ArrowDown moves to a setting in the next row', !!down && down !== right, down);
+  await page.keyboard.press('Tab'); await page.waitForTimeout(150);
+  check('Tab inside the picker does not start Walk', (await G(() => Gridwalk.Editor.state.mode)) !== 'fp');
+  check('the picker is still open after Tab', await G(() => !document.getElementById('settingMenu').hidden));
+  check('arrows inside the picker do not nudge the selection', (await objPos()) === posBefore);
+  await page.keyboard.press('Shift+Tab'); await page.waitForTimeout(50);
+  const chosen = await focused();
+  await page.keyboard.press('Enter'); await page.waitForTimeout(150);
+  check('Enter picks the focused setting', (await G(() => Gridwalk.Editor.state.map.settingId)) === chosen && chosen !== startSetting, chosen);
+  await page.keyboard.press('Control+z'); await page.waitForTimeout(100);
+  check('one undo restores the setting picked by keyboard', (await G(() => Gridwalk.Editor.state.map.settingId)) === startSetting);
+  await page.click('#btnSettingPart'); await page.waitForTimeout(150);
+  await page.keyboard.press('Escape'); await page.waitForTimeout(50);
+  check('Esc closes the picker and gives focus back to its button', (await focused()) === 'btnSettingPart');
+  await page.click('#btnFile'); await page.waitForTimeout(100);
+  const fileFirst = await focused();
+  await page.keyboard.press('ArrowDown'); await page.waitForTimeout(50);
+  check('the File menu takes focus, and ArrowDown moves to its next item', !!fileFirst && (await focused()) !== fileFirst, [fileFirst, await focused()]);
+  await page.keyboard.press('Escape');
+  check('arrows inside the File menu do not nudge the selection', (await objPos()) === posBefore);
+  await G(() => Gridwalk.Editor.select(null));
+
   check('no console errors', errors.length === 0, errors);
   await browser.close(); server.close();
   console.log(failed ? failed + ' check(s) FAILED' : 'all menu checks passed');
