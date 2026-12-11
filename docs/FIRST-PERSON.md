@@ -1,6 +1,6 @@
 # First-person renderer: the detail system
 
-This page is the reference for how the phase 1 first-person view chooses how sharp to draw. The code is in [legacy/05-raycaster.js](../legacy/05-raycaster.js), the Help panel controls are in [legacy/07-ui.js](../legacy/07-ui.js), and the reasoning behind the design is in [the quality plan](research/2026-12-08-first-person-quality-plan.md). Read this page before you change anything that first person draws.
+This page is the reference for how the phase 1 first-person view chooses how sharp to draw. The code is in [legacy/05-raycaster.js](../legacy/05-raycaster.js), the Preferences controls (the gear button in the top bar) are in [legacy/07-ui.js](../legacy/07-ui.js), and the reasoning behind the design is in [the quality plan](research/2026-12-08-first-person-quality-plan.md). Read this page before you change anything that first person draws.
 
 The short version: first person draws at a chosen number of rows and the browser stretches the picture to fit the screen. **Normal** is the original look and never changes. **High**, the default, adds bigger row counts and lowers itself on a slow computer.
 
@@ -100,7 +100,7 @@ Two browser preferences hold the choices. The editor's `store` helper keeps them
 | `gridwalk.fpDetail` | `"normal"` or `"high"` | High |
 | `gridwalk.fpSmooth` | `"on"` or `"off"` | Off (crisp pixels) |
 
-They are not map data because they describe the computer and the person, not the map. A DM who opens a shared map should get their own screen's setting, and the save format (schema v2) needs no new version. The Help panel writes them. `init()` reads them and calls `Raycaster.setDetail(...)` and `Raycaster.setSmooth(...)`, next to the `setReduceMotion` call. The control ids are `help-fp-detail` (a select) and `help-fp-smooth` (a checkbox). Keep those ids, because the tests use them.
+They are not map data because they describe the computer and the person, not the map. A DM who opens a shared map should get their own screen's setting, and the save format (schema v2) needs no new version. The Preferences dialog (`openPrefs()`, opened by the gear button) writes them. `init()` reads them and calls `Raycaster.setDetail(...)` and `Raycaster.setSmooth(...)`, next to the `setReduceMotion` call. The control ids are `help-fp-detail` (a select) and `help-fp-smooth` (a checkbox). Keep those ids, with their old `help-` prefix, because the tests use them.
 
 ## Test hooks
 
@@ -143,7 +143,7 @@ Stage 2 of the plan added 128 px textures and four light samples per square at H
 3. If the feature changes what is drawn per frame, check whether the step controller's cost prediction still holds. The prediction assumes cost follows pixel count.
 4. If a feature costs time only on entry (as 128 px textures do), measure that cost on a slow CPU and decide whether it belongs inside the 0.24 s entry fade.
 5. Read the level through the same names the hook needs: keep `fade`, `RES`, `resIdx`, `setResolution`, `renderOnce`, `poke`, `debug` and the `return { enter, exit,` anchor, or update the hook in `scripts/fp-ab.cjs`.
-6. Keep the preference in a browser key (`gridwalk.` prefix), never in the map. If the feature has its own switch, add a Help panel control with a stable id and one plain-words hint.
+6. Keep the preference in a browser key (`gridwalk.` prefix), never in the map. If the feature has its own switch, add a Preferences control (`openPrefs()` in `legacy/07-ui.js`) with a stable id and one plain-words hint.
 7. Update the pinned High screenshots (`fp-high-dungeon.png`, `fp-high-village.png`). Their references come from a Linux CI run through `npm run screenshots:accept -- <folder>`, never from Windows or macOS.
 8. Add a check to `e2e/editor-fp-detail.cjs` for the new behaviour.
 9. Add a line to `CHANGELOG.md` and update this page.

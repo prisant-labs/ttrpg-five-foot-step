@@ -28,7 +28,7 @@ npm run dev            # phase 2 app; open the URL it prints
 npm run build:site     # the whole website into _site/
 ```
 
-`npm run check` should end with every test passing and the line `dist-legacy/gridwalk.html: ... bytes (budget 750000)`. In the editor, pick a map in the setting picker, then press **Tab** to walk it in first person and **Esc** to come back. The **?** button opens the shortcuts and the **First-person detail** setting described under Controls below.
+`npm run check` should end with every test passing and the line `dist-legacy/gridwalk.html: ... bytes (budget 750000)`. In the editor, pick a map in the setting picker, then press **Tab** to walk it in first person and **Esc** to come back. The **?** button opens the shortcuts. The gear button opens **Preferences**, with the **First-person detail** setting described under Controls below.
 
 Browser tests use Playwright. CI runs them on every pull request that changes more than docs, and you can run them yourself:
 
@@ -88,9 +88,9 @@ AGENTS.md          Instructions for coding agents (CLAUDE.md imports it)
 
 ## Controls
 
-**Phase 1 editor:** V select, B brush, M room, W wall, D door, O object, P prebuilt, R rotate, Tab first person, and ? for the full list. In first person, use WASD to move, the mouse to look, and E for doors and stairs. The **?** panel has a **First-person detail** setting. **High**, the default, draws first person sharper on a fast computer and lowers itself on a slow one. **Normal** is the original look. A **Smooth scaling** box softens the blocky pixels. Both are remembered in your browser, not in the map. [docs/FIRST-PERSON.md](docs/FIRST-PERSON.md) explains how it works.
+**Phase 1 editor:** V select, B brush, M room, W wall, D door, O object, P prebuilt, R rotate, Tab to walk (first person), and ? for the full list. In first person, use WASD to move, the mouse to look, and E for doors and stairs. **Preferences** (the gear button in the top bar) has a **First-person detail** setting. **High**, the default, draws first person sharper on a fast computer and lowers itself on a slow one. **Normal** is the original look. A **Smooth scaling** box softens the blocky pixels. Both are remembered in your browser, not in the map. [docs/FIRST-PERSON.md](docs/FIRST-PERSON.md) explains how it works.
 
-**3D view:** on the website, the editor's **3D** button shows the current map and level in the 3D Spike, inside the editor where the 2D map was: an orbit overview, a cutaway, all levels stacked or side by side, and a walk mode. A bar at the bottom right has **Refresh** (pick up edits made since), **Open in new tab ↗** (the same view in its own browser tab) and **Back to 2D**; Esc also goes back. The Spike has models for 43 of the 148 object types; the rest show as plain blocks. The button needs the website, because the editor hands the map over through the site's browser storage; from a local `gridwalk.html` file, save the map and load it in the Spike instead.
+**3D view:** on the website, the editor's **Bird's-eye** view button shows the current map and level in the 3D Spike, inside the editor where the 2D map was: an orbit overview, a cutaway, all levels stacked or side by side, and a walk mode. A bar at the bottom right has **Refresh** (pick up edits made since), **Open in new tab ↗** (the same view in its own browser tab) and **Back to the map**; Esc also goes back. The Spike has models for 43 of the 148 object types; the rest show as plain blocks. The button needs the website, because the editor hands the map over through the site's browser storage; from a local `gridwalk.html` file, save the map and load it in the Spike instead.
 
 **Phase 2 app:** dragging paints with the chosen tool. Shift+drag or right-drag pans, and the wheel zooms. Ctrl+Z undoes and Ctrl+Shift+Z redoes. In the 3D walk, click to capture the mouse, then use WASD to move, Shift to run and E for doors.
 
@@ -98,7 +98,7 @@ AGENTS.md          Instructions for coding agents (CLAUDE.md imports it)
 
 | What you see | What to do |
 |---|---|
-| First person stutters or feels slow | Open **?** and set **First-person detail** to **Normal**, the original look. High lowers itself on its own, but Normal is the lightest setting |
+| First person stutters or feels slow | Open **Preferences** (the gear button) and set **First-person detail** to **Normal**, the original look. High lowers itself on its own, but Normal is the lightest setting |
 | A note says "High detail lowered to N rows to keep it smooth" | Nothing is wrong: your computer could not keep up at that size, so High drew a little smaller. It shows once per visit |
 | First person looks too soft, or too blocky | Turn **Smooth scaling** off for crisp square pixels, or on to blend them |
 | The mouse does not turn the view | Click the view. **M** turns mouse look off and on; the arrow keys always turn |
