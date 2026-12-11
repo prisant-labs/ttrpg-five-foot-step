@@ -189,7 +189,7 @@ const UI = (() => {
   }
 
   /* ---------------- the bar on the map (menu plan slices 3 and 6) ----------------
-     Map view: the tool, its keys as key-caps, the tool's choice, and the Display button.
+     Map view: the tool, its keys as key-caps, the tool's choice, the Show buttons and the Style dropdown.
      Walk: "Walk", its keys, and the mouse mode. Bird's-eye (slice 7): its keys, the level layout, Refresh and New tab. */
   // [value, label in the left panel, label in the bar, the bar's label when the window is narrow, what a drag removes]
   const ERASE_CHOICES = [
@@ -200,9 +200,9 @@ const UI = (() => {
   ];
   const WALL_TYPES = { wall: "Wall", window: "Window", secret: "Secret", erase: "Erase" }; // the same words as the Wall tool's choices in the left panel
   const SHOW_OPTS = [
-    { key: "showGrid", name: "Grid", k: "G", tip: "Draw the 5-foot grid lines." },
-    { key: "showLight", name: "Light", k: "L", tip: "Draw the glow of torches, braziers and fires." },
-    { key: "showGhost", name: "Below", k: "H", tip: "Draw the level below as a faint ghost wherever this level has no floor." },
+    { key: "showGrid", name: "Grid", k: "G", tip: "Draw the 5-foot grid lines.", icon: "M2.5 2.5h11v11h-11zM6.2 2.5v11M9.8 2.5v11M2.5 6.2h11M2.5 9.8h11" },
+    { key: "showLight", name: "Light", k: "L", tip: "Draw the glow of torches, braziers and fires.", icon: "M8 1.8c2.4 2.6 3.8 4.4 3.8 6.9a3.8 3.8 0 0 1-7.6 0c0-1.6.8-2.8 1.6-3.6.2 1.3.8 2.1 1.6 2.4C7.2 5.6 7.4 3.7 8 1.8z" },
+    { key: "showGhost", name: "Below", k: "H", tip: "Draw the level below as a faint ghost wherever this level has no floor.", icon: "M8 2l6 3.3L8 8.6 2 5.3zM2 8.3l6 3.3 6-3.3M2 11.3l6 3.3 6-3.3" },
   ];
   const STYLE_INFO = {
     tactical: "Clean grid, flat colours. Best for the table and for print.",
@@ -251,7 +251,7 @@ const UI = (() => {
     if (key === mapBarKey) return;
     mapBarKey = key;
     $("mapBar").setAttribute("aria-label", "Walk keys and mouse");
-    $("btnDisplay").hidden = true;
+    $("mbShow").hidden = true; $("btnStyle").hidden = true;
     $("mbTool").innerHTML = '<svg class="i" viewBox="0 0 16 16"><path d="' + WALK_ICON + '"/></svg>';
     $("mbTool").append(h("span", { text: "Walk" }));
     $("mbTool").title = "Walk: you walk the current level at eye height. Doors open and stairs take you to their level.";
@@ -287,7 +287,7 @@ const UI = (() => {
     if (key === mapBarKey) return;
     mapBarKey = key;
     $("mapBar").setAttribute("aria-label", "Bird's-eye keys and levels");
-    $("btnDisplay").hidden = true;
+    $("mbShow").hidden = true; $("btnStyle").hidden = true;
     $("mbTool").innerHTML = '<svg class="i" viewBox="0 0 16 16"><path d="' + BIRD_ICON + '"/></svg>';
     $("mbTool").append(h("span", { text: "Bird's-eye" }));
     $("mbTool").title = "Bird's-eye: the whole map in 3D, as it was when the view opened. Refresh shows your latest edits.";
@@ -316,7 +316,7 @@ const UI = (() => {
   function renderMapBar() {
     const st = S(), bar = $("mapBar"), walk = !!st.map && st.mode === "fp", bird = !!st.map && !walk && !!view3d, show = walk || bird || (!!st.map && st.mode === "2d");
     if (bar.hidden === show) bar.hidden = !show;
-    if (!show || walk || bird) { if (menuEl === $("displayMenu")) closeMenu(); }
+    if (!show || walk || bird) { if (menuEl === $("styleMenu")) closeMenu(); }
     if (walk) { renderWalkBar(); return; }
     if (bird) { renderBirdBar(); return; }
     if (!show) return;
@@ -325,7 +325,7 @@ const UI = (() => {
     if (key === mapBarKey) return;
     mapBarKey = key;
     bar.setAttribute("aria-label", "Tool and display");
-    $("btnDisplay").hidden = false;
+    $("mbShow").hidden = false; $("btnStyle").hidden = false;
     const tool = TOOLS.find((t) => t.id === st.tool);
     $("mbTool").innerHTML = toolSvg(tool.id);
     $("mbTool").append(h("span", { text: tool.name }));
@@ -335,74 +335,45 @@ const UI = (() => {
     $("mbChoice").replaceChildren(...(!choice ? [] : choice.node ? [choice.node()]
       : [h("span", { class: "lbl", text: choice.label }), choice.icon ? choice.icon() : null, h("b", { text: choice.name })].filter(Boolean)));
     $("mbChoice").title = choice && !choice.node ? choice.label + ": " + choice.name : "";
-    paintDisplayButton();
-    fitMapKeys(); // last, once the choice and Display have their widths
-    if (menuEl === $("displayMenu")) fillDisplayPanel();
+    paintShowAndStyle();
+    fitMapKeys(); // last, once the choice, Show and Style have their widths
+    if (menuEl === $("styleMenu")) fillStyleMenu();
   }
 
-  /* Display: Show (grid, light, the level below) and Style (Tactical, Parchment, Painted) as thumbnails, drawn at runtime by the
-     real renderer. They are drawn once per setting and style, and kept: the panel's canvases are redrawn in place, never replaced. */
-  const dispThumbs = { setting: null, showKey: null, style: {}, show: {} };
-  /** One of the Show thumbnails: a small room in this setting, drawn with only that one thing turned on. */
-  function showPreview(canvas, setting, styleId, which) {
-    const room = (L, x0, x1, ids) => {
-      for (let y = 1; y <= 3; y++) for (let x = x0; x <= x1; x++) L.cells[y][x] = makeCell(setting.defaultTerrain);
-      Generators.wallOffEmpty(L);
-      ids.forEach(([id, x, y]) => { if (CATALOG_BY_ID[id]) L.objects.push(clampObject(L, makeObject(id, x, y, 0))); });
-    };
-    const picks = setting.objectPalette.filter((id) => CATALOG_BY_ID[id] && id !== "player_start" && !CATALOG_BY_ID[id].light);
-    const map = makeMap({ settingId: setting.settingId, width: 8, height: 5 }), L = map.levels[0];
-    let below = null;
-    if (which === "showGhost") { // a small room here, and a bigger one on the level below that shows through as a ghost
-      room(L, 1, 2, []);
-      below = makeMap({ settingId: setting.settingId, width: 8, height: 5 }).levels[0];
-      room(below, 3, 6, [[picks[0], 4, 2], [picks[1], 5, 1]]);
-    } else room(L, 1, 6, [["torch", 2, 1], [picks[0], 4, 2], [picks[1], 5, 1]]);
-    const z = canvas.width / 7;
-    Render2D.draw(canvas.getContext("2d"), canvas.width, canvas.height, { map, level: L, pxPerCell: z, originX: -0.5 * z, originY: -0.75 * z, dpr: 2, styleId,
-      showGrid: which === "showGrid", showLight: which === "showLight", below, overlay: {} });
+  /* Show and Style on the map bar (D1). The style's picture is drawn by the real renderer in the map's setting, once per
+     setting, and kept: the button's canvas is a copy of it. */
+  const styleThumbs = { setting: null, byStyle: {} };
+  function styleThumb(id) {
+    const setting = getSetting(S().map.settingId);
+    if (styleThumbs.setting !== setting.settingId) { styleThumbs.setting = setting.settingId; styleThumbs.byStyle = {}; }
+    if (!styleThumbs.byStyle[id]) { const cv = h("canvas", { width: 160, height: 80 }); settingPreview(cv, setting, id); styleThumbs.byStyle[id] = cv; }
+    return styleThumbs.byStyle[id];
   }
-  function displayThumbs() {
-    const st = S(), setting = getSetting(st.map.settingId), showKey = setting.settingId + ":" + st.styleId;
-    for (const id of Object.keys(Render2D.STYLES)) if (!dispThumbs.style[id]) dispThumbs.style[id] = h("canvas", { width: 116, height: 58, "aria-hidden": "true" });
-    for (const o of SHOW_OPTS) if (!dispThumbs.show[o.key]) dispThumbs.show[o.key] = h("canvas", { width: 116, height: 58, "aria-hidden": "true" });
-    if (dispThumbs.setting !== setting.settingId) { // the three styles look different in each setting
-      dispThumbs.setting = setting.settingId;
-      for (const id of Object.keys(Render2D.STYLES)) settingPreview(dispThumbs.style[id], setting, id);
-    }
-    if (dispThumbs.showKey !== showKey) { // Show is drawn in the style in use, so it looks like the map
-      dispThumbs.showKey = showKey;
-      for (const o of SHOW_OPTS) showPreview(dispThumbs.show[o.key], setting, st.styleId, o.key);
-    }
-    return dispThumbs;
-  }
-  /** The Display button carries small copies: the style in use, and the three Show pictures, faded when off. */
-  function paintDisplayButton() {
-    const st = S(), t = displayThumbs(), button = $("btnDisplay"), main = button.querySelector(".dmain"), minis = button.querySelector(".minis"), below = hasBelow();
-    const copy = (dst, src) => { const c = dst.getContext("2d"), sw = Math.min(src.width, src.height * dst.width / dst.height), sh = sw * dst.height / dst.width; c.clearRect(0, 0, dst.width, dst.height); c.drawImage(src, (src.width - sw) / 2, (src.height - sh) / 2, sw, sh, 0, 0, dst.width, dst.height); };
-    copy(main, t.style[st.styleId] || t.style.tactical);
-    if (minis.children.length !== SHOW_OPTS.length) minis.replaceChildren(...SHOW_OPTS.map(() => h("canvas", { width: 40, height: 32 })));
-    SHOW_OPTS.forEach((o, i) => { const cv = minis.children[i]; copy(cv, t.show[o.key]); cv.classList.toggle("off", !(st[o.key] && (o.key !== "showGhost" || below))); });
-    const styleName = (Render2D.STYLES[st.styleId] || {}).name || st.styleId, on = SHOW_OPTS.filter((o) => st[o.key] && (o.key !== "showGhost" || below)).map((o) => o.name.toLowerCase());
-    button.title = "Display: " + styleName + " style, showing " + (on.length ? on.join(", ") : "nothing extra") + ". Change the map style, and show or hide the grid, light and the level below. None of this changes the map itself.";
-  }
-  /** Builds the panel the first time, then only moves the marks. The panel stays open while you toggle. */
-  function fillDisplayPanel() {
-    const st = S(), menu = $("displayMenu"), t = displayThumbs(), below = hasBelow();
-    if (!menu.firstChild) menu.replaceChildren(
-      h("div", { class: "grp" }, h("span", { class: "gl", text: "Show" }), h("div", { class: "row", role: "group", "aria-label": "Show" },
-        SHOW_OPTS.map((o) => h("button", { type: "button", class: "tcard show", "data-show": o.key, onclick: () => toggleShow(o.key) }, h("span", { class: "chk", "aria-hidden": "true" }), t.show[o.key], o.name)))),
-      h("div", { class: "grp" }, h("span", { class: "gl", text: "Style" }), h("div", { class: "row", role: "group", "aria-label": "Style" },
-        Object.entries(Render2D.STYLES).map(([id, s]) => h("button", { type: "button", class: "tcard style", "data-style": id, title: "Style: " + s.name + ". " + (STYLE_INFO[id] || "") + " It does not change the map itself.", onclick: () => setStyle(id) }, t.style[id], s.name)))));
-    for (const b of menu.querySelectorAll(".tcard.show")) {
+  /** Builds the three Show buttons the first time, then only moves their marks; paints the Style button's picture and name. */
+  function paintShowAndStyle() {
+    const st = S(), box = $("mbShow"), below = hasBelow();
+    if (!box.firstChild) box.replaceChildren(...SHOW_OPTS.map((o) => {
+      const b = h("button", { type: "button", class: "mb-tog", "data-show": o.key, onclick: () => toggleShow(o.key) }, h("span", { text: o.name }));
+      b.insertAdjacentHTML("afterbegin", '<svg class="i" viewBox="0 0 16 16"><path d="' + o.icon + '"/></svg>');
+      return b;
+    }));
+    for (const b of box.children) {
       const o = SHOW_OPTS.find((q) => q.key === b.dataset.show), off = o.key === "showGhost" && !below, on = !!st[o.key] && !off;
       b.classList.toggle("on", on); b.setAttribute("aria-pressed", on ? "true" : "false");
       if (off) b.setAttribute("aria-disabled", "true"); else b.removeAttribute("aria-disabled");
-      b.querySelector(".chk").textContent = on ? "✓" : "";
       b.title = off ? o.name + " (" + o.k + "): nothing to show. There is no level below this one. Add a level below it to see that level here as a faint ghost."
-        : o.name + " (" + o.k + "): " + o.tip + (on ? " On." : " Off.");
+        : o.name + " (" + o.k + "): " + o.tip + (on ? " On." : " Off.") + " It does not change the map itself.";
     }
-    for (const b of menu.querySelectorAll(".tcard.style")) { const on = b.dataset.style === st.styleId; b.classList.toggle("on", on); b.setAttribute("aria-pressed", on ? "true" : "false"); }
+    const button = $("btnStyle"), cv = button.querySelector("canvas"), src = styleThumb(st.styleId), c = cv.getContext("2d");
+    c.clearRect(0, 0, cv.width, cv.height); c.drawImage(src, 0, 0, cv.width, cv.height);
+    const name = (Render2D.STYLES[st.styleId] || {}).name || st.styleId;
+    button.querySelector(".nm").textContent = name;
+    button.title = "Style: " + name + ". " + (STYLE_INFO[st.styleId] || "") + " Click to choose another. It does not change the map itself.";
+  }
+  /** The Style list under the bar's Style button: each style drawn in this map's setting, with when to pick it. A pick closes it. */
+  function fillStyleMenu() {
+    const st = S(), setting = getSetting(st.map.settingId);
+    $("styleMenu").replaceChildren(...Object.keys(Render2D.STYLES).map((id) => styleRow(id, setting, id === st.styleId, (v) => { closeMenu(); setStyle(v); $("btnStyle").focus(); })));
   }
   function toggleShow(key) {
     if (key === "showGhost" && !hasBelow()) return;
@@ -1340,7 +1311,7 @@ const UI = (() => {
     for (const b of $("levelMenu").querySelectorAll(".mi")) b.onclick = () => { if (b.getAttribute("aria-disabled") === "true") return; closeMenu(); levelMenuAction(b.dataset.act); };
     // Display, in the bar on the map: its panel opens under the button's right edge. G, L and H still toggle Show from the keyboard.
     if (typeof ResizeObserver !== "undefined") new ResizeObserver(() => { if (!$("mapBar").hidden) fitMapKeys(); }).observe($("mapBar"));
-    $("btnDisplay").onclick = () => toggleMenu($("displayMenu"), $("btnDisplay"), fillDisplayPanel, true);
+    $("btnStyle").onclick = () => toggleMenu($("styleMenu"), $("btnStyle"), fillStyleMenu, true);
     // A fitted map starts below the bar, so the bar covers no part of it until you pan or zoom.
     Editor.setInsetTop($("mapBar").offsetTop + $("mapBar").offsetHeight);
     Editor.setInsetLeft($("levels").offsetLeft + $("levels").offsetWidth);
