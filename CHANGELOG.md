@@ -20,6 +20,7 @@ All notable changes to this project are recorded here. The format follows [Keep 
 - A research report, [docs/research/2026-12-10-object-art-options.md](docs/research/2026-12-10-object-art-options.md), compares keeping all object art drawn in code with bundled or imported art, and lists libraries and techniques that would improve code-drawn objects.
 - Two editor tools now head the backlog, at the owner's request: a Measure tool that reads distances in feet ([#58](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/58)) and an Erase tool that removes anything ([#59](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/59)). Every other row moved down two places, and the issues' rank lines and priority labels moved with them.
 - Build plans for the Measure tool, the Erase tool and a menu reorganisation are in [docs/plans/](docs/plans/README.md), with the order for the next release. The menu reorganisation is backlog row 3 ([#61](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/61)), and every later row moved down one place.
+- Backlog row 28 ([#63](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/63)), added at the owner's request: a per-level switch so floor next to empty space no longer always counts as a wall in first person and the 3D view.
 
 ## [0.2.0] - 2026-12-09
 
