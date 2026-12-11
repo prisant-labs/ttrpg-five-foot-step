@@ -1,5 +1,7 @@
 # Plan: the Erase tool
 
+**Status: shipped on 2026-12-10** (branch `feat/erase-tool`, stacked on `feat/measure-tool`). The table below held as written; see "As built" at the end for the details the plan left open.
+
 Written 2026-12-10. Backlog row 2, [issue #59](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/59). Size M. The owner asked for this tool after trying it in the menu prototype.
 
 ## What it does
@@ -53,6 +55,17 @@ Decision D4 puts data logic in the shared core, so the phase 2 port gets it for 
 3. Take screenshots of the red preview mid-drag and of the result, and look at them.
 4. Run `npm run fp-ab` before and after; first person must not change.
 5. Add lines under `## [Unreleased]` in `CHANGELOG.md`: the new tool, its four choices, and what X does now.
+
+## As built
+
+These details were not fixed by the plan. The tests in `tests/erase.test.ts` and `e2e/editor-erase.cjs` pin them down.
+
+- **Everything and Floor only treat edges the same way.** Under the table, both remove an edge only when no floor is left on either side, so they differ only in objects. One rule in `eraseTargets` serves both.
+- **A click picks an edge only near it.** The pointer must be within a fifth of a square of a wall or door (`ERASE_EDGE_REACH` in `legacy/01-model.js`). Otherwise a click on the floor beside a wall would always take the wall. Near a corner, the closest edge that holds something wins, even when an empty edge is closer.
+- **A click on floor uses the Floor only rule for that one square.** A wall that the click would leave in empty space goes with the floor.
+- **The preview also shows on hover,** before any click, because issue #59 (Erase tool) asks for that. During a drag the rectangle is only outlined, and only what will go is tinted, because in Walls and doors or Objects only most of the area stays.
+- **Nothing changes until the button goes up,** so Esc during a drag erases nothing, and an empty rectangle adds no undo step.
+- **Today's Alt shortcuts still leave walls behind.** Alt+drag with the Brush erases floor but not the walls around it, as before. The plan asked to keep the Alt shortcuts as they are, so only the Erase tool cleans up walls. The Room tool has no Alt erase in the code, although the list near the top of this plan names it.
 
 ## Done looks like
 
