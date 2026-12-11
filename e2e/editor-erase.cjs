@@ -85,6 +85,11 @@ const check = (name, ok, detail) => { console.log((ok ? 'PASS' : 'FAIL') + ': ' 
   await click(7.5, 3.08);
   check('a click on a wall removes that wall only', (await G(() => Gridwalk.Model.getEdge(Gridwalk.Editor.level(), 7, 3, 'n'))) === null && (await G(() => !!Gridwalk.Model.getCell(Gridwalk.Editor.level(), 7, 3))));
   await page.keyboard.press('Control+z');
+  // A click on a wall that wobbles a pixel or two across the line is still a click, not a two-square drag.
+  u0 = await undoCount();
+  { const a = await cellPt(7.5, 3.03); await page.mouse.move(a.x, a.y); await page.mouse.down(); await page.mouse.move(a.x + 1, a.y - 2, { steps: 2 }); await page.mouse.up(); await page.waitForTimeout(50); }
+  check('a click that slips across the wall line removes only the wall', (await G(() => { const M = Gridwalk.Model, L = Gridwalk.Editor.level(); return M.getEdge(L, 7, 3, 'n') === null && !!M.getCell(L, 7, 3) && !!M.getEdge(L, 6, 3, 'n') && !!M.getEdge(L, 8, 3, 'n'); })) && (await undoCount()) === u0 + 1);
+  await page.keyboard.press('Control+z');
   await click(7.5, 6.5);
   check('a click in the middle of a square removes the floor', (await G(() => Gridwalk.Model.getCell(Gridwalk.Editor.level(), 7, 6))) === null);
   await page.keyboard.press('Control+z');

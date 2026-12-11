@@ -316,7 +316,7 @@ const Editor = (() => {
     return true;
   }
   const eraseRect = (d) => ({ x0: Math.min(d.x0, d.x1), y0: Math.min(d.y0, d.y1), x1: Math.max(d.x0, d.x1), y1: Math.max(d.y0, d.y1) });
-  /** A press that never left its cell is a click: the topmost thing under the pointer. Otherwise the rectangle, under the chosen mode. */
+  /** A press that never travelled past the drag threshold is a click: the topmost thing under the pointer. Otherwise the rectangle, under the chosen mode. */
   const eraseDragTargets = (L, d) => (d.moved ? eraseTargets(L, eraseRect(d), state.eraseMode) : eraseTargetAt(L, d.hit));
   function fillEmptyCells() {
     const L = level(), terrainId = getSetting(state.map.settingId).defaultTerrain;
@@ -709,7 +709,7 @@ const Editor = (() => {
       }
       case "erase": { // nothing changes until the button goes up, so Esc mid-drag leaves the map alone
         const x = clamp(h.cx, 0, L.width - 1), y = clamp(h.cy, 0, L.height - 1);
-        state.drag = { type: "erase", x0: x, y0: y, x1: x, y1: y, hit: { wx: h.wx, wy: h.wy }, moved: false };
+        state.drag = { type: "erase", x0: x, y0: y, x1: x, y1: y, hit: { wx: h.wx, wy: h.wy }, px: h.px, py: h.py, moved: false };
         break;
       }
       case "select": {
@@ -753,7 +753,10 @@ const Editor = (() => {
       if (d.type === "paint") {
         if (h.cx !== d.lastX || h.cy !== d.lastY) { stampLine(d.lastX, d.lastY, h.cx, h.cy, d.erase); d.lastX = h.cx; d.lastY = h.cy; changed(); }
       } else if (d.type === "rect") { d.x1 = clamp(h.cx, 0, L.width - 1); d.y1 = clamp(h.cy, 0, L.height - 1); }
-      else if (d.type === "erase") { d.x1 = clamp(h.cx, 0, L.width - 1); d.y1 = clamp(h.cy, 0, L.height - 1); if (d.x1 !== d.x0 || d.y1 !== d.y0) d.moved = true; }
+      else if (d.type === "erase") { // a wobble of a few pixels is still a click, even across a wall line; past that it is a drag
+        d.x1 = clamp(h.cx, 0, L.width - 1); d.y1 = clamp(h.cy, 0, L.height - 1);
+        if (!d.moved && Math.hypot(h.px - d.px, h.py - d.py) > Math.max(6, 0.3 * state.view.zoom)) d.moved = true;
+      }
       else if (d.type === "measure") { const m = state.measure; if (m) { m.x1 = clamp(h.cx, 0, L.width - 1); m.y1 = clamp(h.cy, 0, L.height - 1); m.radius = ev.shiftKey; } }
       else if (d.type === "wall") d.edges = wallRun(L, d, h.wx, h.wy);
       else if (d.type === "marquee") { d.x1 = h.wx; d.y1 = h.wy; if (Math.hypot(d.x1 - d.x0, d.y1 - d.y0) > 0.25) d.moved = true; }
