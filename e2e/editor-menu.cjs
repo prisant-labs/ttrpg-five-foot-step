@@ -501,15 +501,16 @@ const server = http.createServer((req, res) => {
   await page.locator('#toolOptions .seg button', { hasText: 'Wall' }).first().click();
   await page.keyboard.press('d'); await page.locator('#toolOptions .swatch', { hasText: 'Iron door' }).click(); await page.waitForTimeout(60);
   check('Door: the bar shows the door, with its picture', (await barChoice()) === 'Iron door' && (await page.locator('#mbChoice canvas').count()) === 1, await barChoice());
+  // Slice 5: the library follows the tool, so the Object tool's card shows the object list and the Prebuilt tool's the prebuilts.
+  await page.locator('#tools .tool[data-tool="object"]').click();
   await page.locator('#catalog .cat-item[data-type-id="chest"]').first().click(); await page.waitForTimeout(60);
   check('Object: clicking Chest in the library shows it, with its picture', (await tool()) === 'object' && (await barChoice()) === 'Chest' && (await page.locator('#mbChoice canvas').count()) === 1, await barChoice());
   await page.keyboard.press('r'); await page.waitForTimeout(60);
   check('R turns it, and the bar says so', (await barChoice()) === 'Chest, 90°', await barChoice());
-  await page.locator('#catalog .lib-tabs button', { hasText: 'Prebuilts' }).click(); await page.waitForTimeout(150);
+  await page.locator('#tools .tool[data-tool="prefab"]').click(); await page.waitForTimeout(150);
   const pre = page.locator('#catalog .cat-item.pre').nth(1), preName = (await pre.locator('span').innerText()).trim();
   await pre.click(); await page.waitForTimeout(60);
   check('Prebuilt: clicking one in the library shows its name', (await tool()) === 'prefab' && (await barChoice()) === preName, (await barChoice()) + ' vs ' + preName);
-  await page.locator('#catalog .lib-tabs button', { hasText: 'Objects' }).click();
   await page.keyboard.press('v');
   check('Select has no choice', (await page.locator('#mbChoice > *').count()) === 0);
   await page.screenshot({ path: 'e2e/out/menu-bar-select-1440.png', clip: { x: stR.x, y: stR.y, width: stR.w, height: 120 } });
@@ -898,6 +899,166 @@ const server = http.createServer((req, res) => {
   check('Ctrl+Z through the level menu removes the new level and closes the menu', afterUndo.names.length === lvBefore.names.length && !(await menuOpen()), afterUndo);
   check('every other level is still there', JSON.stringify(afterUndo.ids) === JSON.stringify(lvBefore.ids));
   }
+  // ======================================================================
+  // Slice 5: the left panel. Nine tools in a 3 x 3 grid, and a library that follows the tool (no switch, no "All" box).
+  {
+  await page.setViewportSize({ width: 1440, height: 900 }); await page.waitForTimeout(150);
+  await G(() => Gridwalk.Editor.setMap(Gridwalk.Generators.sample('dungeon'))); await page.waitForTimeout(200);
+  await parkMouse();
+  const toolNow = () => G(() => Gridwalk.Editor.state.tool);
+  const card = (id) => page.locator('#tools .tool[data-tool="' + id + '"]');
+  const libShown = () => visible('#catalogSection');
+  const libTitle = () => G(() => document.getElementById('catalogTitle').textContent); // innerText would be upper case (CSS)
+  const groupIds = (g) => G((gg) => [...document.querySelectorAll('#catalog .lib-group[data-group="' + gg + '"] .cat-item')].map((b) => b.dataset.typeId), g);
+  const heads = () => G(() => [...document.querySelectorAll('#catalog .cat-head[data-group]')].map((b) => ({ g: b.dataset.group, title: b.querySelector('span').textContent, n: b.querySelector('small').textContent, open: b.getAttribute('aria-expanded') === 'true' })));
+  const openAllGroups = async () => { for (const g of ['picks', 'rest', 'other']) { const hd = page.locator('#catalog .cat-head[data-group="' + g + '"]'); if ((await hd.getAttribute('aria-expanded')) !== 'true') { await hd.click(); await page.waitForTimeout(80); } } };
+
+  // ---- 5a. Nine tools, three by three, in the plan's order, with their keys.
+  const grid = await G(() => [...document.querySelectorAll('#tools .tool')].map((b) => { const r = b.getBoundingClientRect(); return { id: b.dataset.tool, name: b.querySelector('span').textContent, key: b.querySelector('kbd').textContent, top: Math.round(r.top), left: Math.round(r.left) }; }));
+  const ORDER = [['Select', 'V'], ['Measure', 'T'], ['Erase', 'X'], ['Brush', 'B'], ['Room', 'M'], ['Wall', 'W'], ['Door', 'D'], ['Object', 'O'], ['Prebuilt', 'P']];
+  check('nine tools, in the order Select, Measure, Erase / Brush, Room, Wall / Door, Object, Prebuilt, each with its key', JSON.stringify(grid.map((t) => [t.name, t.key])) === JSON.stringify(ORDER), grid.map((t) => t.name + ' ' + t.key));
+  const rowsAt = [...new Set(grid.map((t) => t.top))], colsAt = [...new Set(grid.map((t) => t.left))];
+  check('the tools sit in a 3 x 3 grid, three to a row in that order', rowsAt.length === 3 && colsAt.length === 3 && grid.every((t, i) => t.top === rowsAt[Math.floor(i / 3)] && t.left === colsAt[i % 3]), { rowsAt, colsAt });
+  const keyed = [];
+  for (const [, k] of ORDER) { await page.keyboard.press(k.toLowerCase()); await page.waitForTimeout(30); keyed.push(await toolNow()); }
+  check('each key still picks its tool', JSON.stringify(keyed) === JSON.stringify(grid.map((t) => t.id)), keyed);
+  check('the left panel keeps its width', (await rect('#left')).w === 276, await rect('#left'));
+
+  // ---- 5b. Each tool shows its own list or choices, by real clicks on the cards.
+  check('there is no Objects / Prebuilts switch and no "All" box', (await page.locator('.lib-tabs, #chkAllSettings, #left input[type="checkbox"]').count()) === 0);
+  check('Editor state no longer carries showAllSettings', await G(() => !('showAllSettings' in Gridwalk.Editor.state)));
+  const shows = {};
+  for (const id of ['select', 'measure', 'erase', 'brush', 'room', 'wall', 'door', 'object', 'prefab']) {
+    await card(id).click(); await page.waitForTimeout(80);
+    shows[id] = await G(() => { const o = document.getElementById('toolOptions'), lib = document.getElementById('catalogSection'); return { lib: !lib.hidden && lib.offsetParent !== null ? document.getElementById('catalogTitle').textContent : null, swatches: [...o.querySelectorAll('.swatch span')].map((s) => s.textContent), seg: [...o.querySelectorAll('.seg button')].map((b) => b.textContent), note: (o.querySelector('.tool-note') || {}).textContent || '', items: document.querySelectorAll('#catalog .cat-item').length, pre: document.querySelectorAll('#catalog .cat-item.pre').length }; });
+  }
+  const floors = await G(() => Gridwalk.Model.TERRAINS.length);
+  check('Select shows a note about selecting, and no list', shows.select.lib === null && /select/i.test(shows.select.note) && !shows.select.swatches.length, shows.select);
+  check('Measure shows a note about measuring, and no list', shows.measure.lib === null && /distance/.test(shows.measure.note), shows.measure);
+  check('Erase shows its four choices, and no list', shows.erase.lib === null && JSON.stringify(shows.erase.seg) === JSON.stringify(['Everything', 'Floor only', 'Walls and doors', 'Objects only']), shows.erase);
+  check('Brush shows every floor (and its Erase swatch), and no list', shows.brush.lib === null && shows.brush.swatches.length === floors + 1 && shows.brush.swatches[0] === 'Erase', shows.brush.swatches.length);
+  check('Room shows the floors, and no list', shows.room.lib === null && shows.room.swatches.length === floors, shows.room.swatches.length);
+  check('Wall shows its wall types, and no list', shows.wall.lib === null && JSON.stringify(shows.wall.seg) === JSON.stringify(['Wall', 'Window', 'Secret', 'Erase']), shows.wall);
+  check('Door shows the doors, and no list', shows.door.lib === null && shows.door.swatches.length === 6 && shows.door.swatches.includes('Iron door'), shows.door.swatches);
+  check('Object shows the object list', shows.object.lib === 'Objects' && shows.object.items >= 148 && shows.object.pre === 0, shows.object);
+  check('Prebuilt shows the prebuilt list', shows.prefab.lib === 'Prebuilts' && shows.prefab.pre === (await G(() => Gridwalk.Library.PREFABS.length)), shows.prefab);
+  check('the search box says what it finds', (await page.getAttribute('#catalogSearch', 'placeholder')) === 'Find a prebuilt' && (await page.getAttribute('#catalogSearch', 'aria-label')) === 'Find a prebuilt');
+  await page.locator('#left').screenshot({ path: 'e2e/out/menu-left-prebuilt.png' });
+  await page.locator('#catalogSearch').click(); await page.keyboard.type('tavern'); await page.waitForTimeout(200);
+  const preFound = await G(() => [...document.querySelectorAll('#catalog .cat-item.pre > span')].map((s) => s.textContent));
+  const preWant = await G(() => Gridwalk.Library.PREFABS.filter((d) => d.name.toLowerCase().includes('tavern') || d.group.toLowerCase().includes('tavern')).map((d) => d.name));
+  check('typing "tavern" filters the prebuilt list as you type', preFound.length >= 1 && JSON.stringify(preFound.slice().sort()) === JSON.stringify(preWant.slice().sort()) && (await page.locator('#catalogCount').innerText()) === preWant.length + ' of 48', { preFound, count: await page.locator('#catalogCount').innerText() });
+  await page.keyboard.press('Escape'); // leaves the field; the search stays until the list changes
+  for (const [id, file] of [['brush', 'brush'], ['erase', 'erase']]) { await card(id).click(); await parkMouse(); await page.locator('#left').screenshot({ path: 'e2e/out/menu-left-' + file + '.png' }); }
+
+  // ---- 5c. The object list: three groups that together hold every object once, the setting's name in the first.
+  await card('object').click(); await page.waitForTimeout(150);
+  check('the search box finds objects again, and the prebuilt search was cleared', (await page.getAttribute('#catalogSearch', 'placeholder')) === 'Find an object' && (await page.inputValue('#catalogSearch')) === '');
+  await openAllGroups();
+  await page.locator('#catalog .lib-group[data-group="picks"] .cat-item[data-type-id="torch"]').click(); await page.waitForTimeout(100); // so Recent holds at least this pick
+  const settingName = await G(() => Gridwalk.Model.getSetting(Gridwalk.Editor.state.map.settingId).name);
+  let hs = await heads();
+  check('the object list has three groups: "Picks for Dungeon", "Everything else", "Usually in other settings"', JSON.stringify(hs.filter((x) => x.g !== 'recent').map((x) => x.title)) === JSON.stringify(['Picks for ' + settingName, 'Everything else', 'Usually in other settings']) && settingName === 'Dungeon', hs);
+  const [gPicks, gRest, gOther] = [await groupIds('picks'), await groupIds('rest'), await groupIds('other')];
+  const all = gPicks.concat(gRest, gOther), cat = await G(() => Gridwalk.Model.CATALOG.map((e) => e.typeId));
+  check('the three groups hold all 148 catalog objects, each exactly once', all.length === 148 && new Set(all).size === 148 && cat.length === 148 && cat.every((id) => all.includes(id)), { picks: gPicks.length, rest: gRest.length, other: gOther.length });
+  const want = await G(() => { const M = Gridwalk.Model, s = M.getSetting('dungeon'), off = new Set(M.catalogFor('dungeon').map((e) => e.typeId)); return { picks: s.objectPalette, other: M.CATALOG.filter((e) => !off.has(e.typeId) && !s.objectPalette.includes(e.typeId)).map((e) => e.typeId).sort() }; });
+  check('"Picks for Dungeon" is the setting\'s own picks, in their order', JSON.stringify(gPicks) === JSON.stringify(want.picks), gPicks);
+  check('"Usually in other settings" holds what catalogFor leaves out for Dungeon', JSON.stringify(gOther.slice().sort()) === JSON.stringify(want.other), gOther);
+  check('each group shows its count', hs.find((x) => x.g === 'picks').n === String(gPicks.length) && hs.find((x) => x.g === 'other').n === String(gOther.length));
+  check('the header counts every object', (await page.locator('#catalogCount').innerText()) === '148');
+  check('the bigger groups keep the kinds as small headings', (await page.locator('#catalog .lib-group[data-group="rest"] .cat-sub').count()) >= 5 && (await page.locator('#catalog .lib-group[data-group="other"] .cat-sub', { hasText: 'Ships and shore' }).count()) === 1);
+  check('Recent sits above the groups, outside them', (hs[0] || {}).g === 'recent' && (await page.locator('#catalog .cat-grid[data-group="recent"] .cat-item').count()) >= 1, hs[0]);
+  // A heading folds its group away and back.
+  await page.locator('#catalog .cat-head[data-group="other"]').click(); await page.waitForTimeout(100);
+  check('clicking "Usually in other settings" folds it away', (await groupIds('other')).length === 0 && !(await heads()).find((x) => x.g === 'other').open);
+  await page.locator('#catalog .cat-head[data-group="other"]').click(); await page.waitForTimeout(100);
+  check('clicking it again opens it', (await groupIds('other')).length === gOther.length);
+  await G(() => { document.getElementById('catalogSection').scrollTop = 0; }); await parkMouse();
+  await page.locator('#left').screenshot({ path: 'e2e/out/menu-left-object.png' });
+
+  // ---- 5d. Typing in the search box filters across all three groups.
+  await page.locator('#catalogSearch').click();
+  await page.keyboard.type('trap'); await page.waitForTimeout(150);
+  const found = { picks: await groupIds('picks'), rest: await groupIds('rest'), other: await groupIds('other') };
+  const expectTrap = await G(() => Gridwalk.Model.CATALOG.filter((e) => e.name.toLowerCase().includes('trap') || e.category.includes('trap')).map((e) => e.typeId).sort());
+  check('typing "trap" filters as you type, across the groups', JSON.stringify(found.picks.concat(found.rest, found.other).sort()) === JSON.stringify(expectTrap) && found.picks.length >= 1 && found.rest.length >= 1, found);
+  hs = await heads();
+  check('while searching, Recent hides and the groups count what matches', !hs.some((x) => x.g === 'recent') && hs.find((x) => x.g === 'picks').n === found.picks.length + ' of ' + gPicks.length, hs);
+  check('a group with no match hides while searching', !hs.some((x) => x.g === 'other'));
+  await page.locator('#left').screenshot({ path: 'e2e/out/menu-left-search.png' });
+  await page.keyboard.type('zzz'); await page.waitForTimeout(120);
+  check('no match says so', /No object matches/.test(await page.locator('#catalog').innerText()));
+  await page.locator('#catalogSearch').fill(''); await page.waitForTimeout(120);
+  check('clearing the search brings every object back', (await groupIds('picks')).length + (await groupIds('rest')).length + (await groupIds('other')).length === 148);
+  await page.keyboard.press('Escape'); // leaves the field
+
+  // ---- 5e. A pick sets the object and the bar on the map; a pick from another setting's group survives a setting change.
+  const target = await G(() => { const M = Gridwalk.Model, ids = [...document.querySelectorAll('#catalog .lib-group[data-group="other"] .cat-item')].map((b) => b.dataset.typeId); for (const id of ids) { const s2 = M.SETTINGS.find((s) => s.settingId !== 'dungeon' && !M.catalogFor(s.settingId).some((e) => e.typeId === id)); if (s2) return { id, name: M.CATALOG_BY_ID[id].name, setting: s2.settingId, settingName: s2.name }; } return null; });
+  check('an object from "Usually in other settings" that a second setting also leaves out', !!target, target);
+  await page.locator('#catalog .lib-group[data-group="other"] .cat-item[data-type-id="' + target.id + '"]').click(); await page.waitForTimeout(100);
+  check('clicking it in the list chooses it', (await G(() => Gridwalk.Editor.state.objectTypeId)) === target.id && (await toolNow()) === 'object');
+  check('the bar on the map shows it', (await barChoice()) === target.name, await barChoice());
+  check('the list marks it', (await page.locator('#catalog .lib-group .cat-item.on').getAttribute('data-type-id')) === target.id);
+  await page.click('#btnSettingPart'); await page.waitForTimeout(150);
+  await page.locator('#settingMenu .setting-card[data-setting="' + target.setting + '"]').click(); await page.waitForTimeout(250);
+  check('the setting changed through the picker', (await G(() => Gridwalk.Editor.state.map.settingId)) === target.setting);
+  check('changing the setting keeps the chosen object', (await G(() => Gridwalk.Editor.state.objectTypeId)) === target.id && (await barChoice()) === target.name, { obj: await G(() => Gridwalk.Editor.state.objectTypeId), bar: await barChoice() });
+  hs = await heads();
+  check('the first group now names the new setting, and the object is still listed', hs.find((x) => x.g === 'picks').title === 'Picks for ' + target.settingName && (await groupIds('other')).includes(target.id), hs.map((x) => x.title));
+  await page.keyboard.press('Control+z'); await page.waitForTimeout(150);
+  check('one undo puts the setting back', (await G(() => Gridwalk.Editor.state.map.settingId)) === 'dungeon');
+  // A door in the list picks the Door tool, as it always did.
+  await page.locator('#catalog .lib-group .cat-item[data-type-id="door_iron"]').click(); await page.waitForTimeout(100);
+  check('a door from the object list picks it with the Door tool', (await toolNow()) === 'door' && (await G(() => Gridwalk.Editor.state.doorTypeId)) === 'door_iron' && !(await libShown()));
+
+  // ---- 5f. A long list of choices scrolls inside the panel: the last floor can be clicked on a small window.
+  await page.setViewportSize({ width: 1200, height: 760 }); await page.waitForTimeout(200);
+  await card('brush').click();
+  const lastFloor = await G(() => { const t = Gridwalk.Model.TERRAINS; return t[t.length - 1]; });
+  await page.locator('#toolOptions .swatch', { hasText: new RegExp('^' + lastFloor.name + '$') }).click(); await page.waitForTimeout(80);
+  check('at 1200 x 760 the last floor (' + lastFloor.name + ') is reachable and picks', (await G(() => Gridwalk.Editor.state.terrainId)) === lastFloor.terrainId);
+  await page.setViewportSize({ width: 1440, height: 900 }); await page.waitForTimeout(200);
+
+  // ---- 5g. Walk and Bird's-eye: the tools dim, with a note; clicking one goes back to Map with that tool.
+  const away = () => G(() => ({ cls: document.getElementById('app').classList.contains('tools-away'), op: getComputedStyle(document.querySelector('#tools .tool:not(:hover)')).opacity, note: document.getElementById('viewNote').offsetParent !== null, opts: document.getElementById('toolOptions').offsetParent !== null, lib: document.getElementById('catalogSection').offsetParent !== null }));
+  check('in Map view the tools are not dimmed and the note is hidden', !(await away()).cls && !(await away()).note);
+  await card('object').click();
+  await enterWalk();
+  let a = await away();
+  check('in Walk the tools are dimmed, with the note, and no choices or library', a.cls && a.op === '0.45' && a.note && !a.opts && !a.lib, a);
+  check('the note says to pick a tool or press Esc', /Pick one to go back to the map with it, or press Esc/.test(await page.locator('#viewNote').innerText()));
+  await parkMouse();
+  await page.locator('#left').screenshot({ path: 'e2e/out/menu-left-walk.png' });
+  await card('wall').click(); await page.waitForFunction(() => !Gridwalk.Raycaster.isActive(), null, { timeout: 15000 }); await page.waitForTimeout(150);
+  a = await away();
+  check('clicking Wall in Walk goes back to Map with the Wall tool', (await mode()) === '2d' && (await toolNow()) === 'wall' && !a.cls && a.opts && (await visible('#mapBar')), { mode: await mode(), tool: await toolNow(), a });
+  await page.click('#btnView3d'); await page.waitForSelector('.view3d iframe'); await page.waitForTimeout(200);
+  a = await away();
+  check("in Bird's-eye the tools are dimmed, with the note", a.cls && a.note && !a.opts && !a.lib, a);
+  await page.locator('#left').screenshot({ path: 'e2e/out/menu-left-bird.png' });
+  await card('prefab').click(); await page.waitForTimeout(200);
+  const backFromBird = { view3d: await page.locator('.view3d').count(), tool: await toolNow(), lib: await libShown(), title: await libTitle(), away: (await away()).cls };
+  check("clicking Prebuilt in Bird's-eye goes back to Map with the Prebuilt tool and its list", backFromBird.view3d === 0 && backFromBird.tool === 'prefab' && backFromBird.lib && backFromBird.title === 'Prebuilts' && !backFromBird.away, backFromBird);
+  // A tool key does the same in Bird's-eye, once the page has the keyboard (the 3D frame takes it when the view opens).
+  await page.click('#btnView3d'); await page.waitForSelector('.view3d iframe'); await page.waitForTimeout(200);
+  await page.locator('#toolSection h2').click(); await page.keyboard.press('w'); await page.waitForTimeout(200);
+  check("in Bird's-eye, after a click on the page, a tool key goes back to Map with that tool", (await page.locator('.view3d').count()) === 0 && (await toolNow()) === 'wall', { view3d: await page.locator('.view3d').count(), tool: await toolNow() });
+  await card('prefab').click();
+  // Clicking the tool you already have also goes back.
+  await enterWalk();
+  await card('prefab').click(); await page.waitForFunction(() => !Gridwalk.Raycaster.isActive(), null, { timeout: 15000 }); await page.waitForTimeout(150);
+  check('clicking the current tool in Walk also goes back to Map', (await mode()) === '2d' && (await toolNow()) === 'prefab');
+  await page.keyboard.press('b');
+  }
+  // ---- 5z. Opening another map keeps the chosen object (owner, 2026-12-11), as a setting change already did.
+  await G(() => Gridwalk.Editor.setTool('object')); await page.waitForTimeout(80);
+  // an object the village's setting does not offer, so the old code would have switched it
+  await G(() => { const v = Gridwalk.Generators.sample('village').settingId, offered = new Set(Gridwalk.Model.catalogFor(v).map((e) => e.typeId)); Gridwalk.Editor.pickCatalog(Gridwalk.Model.CATALOG.find((c) => c.placement !== 'edge' && !offered.has(c.typeId)).typeId); });
+  const picked = await G(() => Gridwalk.Editor.state.objectTypeId);
+  await G(() => Gridwalk.Editor.setMap(Gridwalk.Generators.sample('village'))); await page.waitForTimeout(250);
+  check('opening another map keeps the chosen object', (await G(() => Gridwalk.Editor.state.objectTypeId)) === picked, [picked, await G(() => Gridwalk.Editor.state.objectTypeId)]);
+
   check('no console errors', errors.length === 0, errors);
   await browser.close(); server.close();
   console.log(failed ? failed + ' check(s) FAILED' : 'all menu checks passed');

@@ -102,8 +102,9 @@ select:hover, input:hover, textarea:hover { border-color: var(--muted); }
 /* ---- side panels ---- */
 aside { background: var(--panel); overflow-y: auto; scrollbar-width: thin; }
 #left { grid-area: left; width: 276px; border-right: 1px solid var(--line); display: flex; flex-direction: column; overflow: hidden; }
-#toolSection { flex: none; }
+#toolSection { flex: 0 1 auto; min-height: 0; overflow-y: auto; scrollbar-width: thin; }
 #catalogSection { flex: 1 1 0; min-height: 0; overflow-y: auto; scrollbar-width: thin; }
+#catalogSection[hidden] { display: none; }
 #catalogSection h2, #catalogSection .cat-tools { position: sticky; background: var(--panel); z-index: 2; }
 #catalogSection h2 { top: -10px; margin: -10px -12px 0; padding: 10px 12px 8px; }
 #catalogSection .cat-tools { top: 19px; margin: 0 -12px 2px; padding: 0 12px 6px; }#right { grid-area: right; width: 268px; border-left: 1px solid var(--line); }
@@ -143,7 +144,18 @@ kbd { font: 10px/1 var(--font-mono); color: var(--muted); }
 .cat-grid.pre { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .cat-item.pre canvas { width: auto; height: auto; max-width: 100%; max-height: 120px; aspect-ratio: auto; border-radius: 3px; }
 .cat-item.pre small { font-family: var(--font-mono); font-size: 10px; color: var(--muted); }
-.lib-tabs { margin: 0 0 4px; display: flex; } .lib-tabs button { flex: 1; }
+/* The library's groups: a small heading for each kind of object inside Everything else and Usually in other settings */
+.cat-sub { font: 11px/1.2 var(--font-body); color: var(--muted); margin: 6px 2px 3px; }
+.lib-group .cat-sub:first-child { margin-top: 0; }
+#catalogTitle { font: inherit; letter-spacing: inherit; text-transform: inherit; }
+/* Select and Measure have no list: a short note instead */
+.tool-note { color: var(--muted); font-size: 12px; line-height: 1.4; margin: 0; }
+/* Walk and Bird's-eye: the tools are dimmed but still take a click, which goes back to the map with that tool */
+#viewNote { display: none; margin: 8px 0 0; background: var(--raised); border: 1px solid var(--line); border-radius: 6px; padding: 7px 9px; color: var(--muted); font-size: 12px; line-height: 1.4; }
+#app.tools-away #viewNote { display: block; }
+#app.tools-away .tool { opacity: .45; }
+#app.tools-away .tool:hover, #app.tools-away .tool:focus-visible { opacity: 1; }
+#app.tools-away #toolOptions, #app.tools-away #catalogSection { display: none; }
 .set-group { font: 600 12px/1.2 var(--font-body); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin: 16px 0 8px; }
 .cat-head { display: flex; justify-content: space-between; align-items: center; width: 100%; background: none; border: 0; border-top: 1px solid var(--line); padding: 7px 2px 6px; margin-top: 6px; font: 600 12px/1.2 var(--font-body); color: var(--muted); text-align: left; }
 .cat-head::before { content: ""; width: 0; height: 0; border-left: 5px solid var(--muted); border-top: 4px solid transparent; border-bottom: 4px solid transparent; margin-right: 7px; transition: transform .12s; }
@@ -375,8 +387,9 @@ kbd { font: 10px/1 var(--font-mono); color: var(--muted); }
 #fpMouse { position: absolute; left: 50%; top: calc(50% + 30px); transform: translateX(-50%); background: rgba(16,21,24,.86); border: 1px solid var(--brass); border-radius: 5px; padding: 8px 16px; font-weight: 600; text-align: center; white-space: nowrap; pointer-events: none; }
 #fpMouse small { display: block; margin-top: 2px; font-size: 12px; font-weight: 400; color: #cfc8b6; }
 #fpHelp { position: absolute; left: 0; right: 0; bottom: 8px; text-align: center; font-size: 12px; color: #e8e2d2; text-shadow: 0 1px 2px #000, 0 0 6px #000; pointer-events: none; padding: 0 12px; }
-/* The levels, setting and display controls in the right panel's top section stay usable while walking, as they were in the top bar. */
-#app.walking #left, #app.walking #props, #app.walking #status { opacity: .45; pointer-events: none; }
+/* The levels, setting and display controls in the right panel's top section stay usable while walking, as they were in the top bar.
+   The left panel's tools do too: they dim themselves (#app.tools-away) and a click goes back to the map. */
+#app.walking #props, #app.walking #status { opacity: .45; pointer-events: none; }
 
 /* ---- narrow screens: panels float over the map; the editor itself is desktop-first ---- */
 @media (max-width: 860px) {
@@ -419,13 +432,14 @@ kbd { font: 10px/1 var(--font-mono); color: var(--muted); }
     <section id="toolSection">
       <h2>Tools</h2>
       <div id="tools"></div>
+      <p id="viewNote">The tools draw on the Map view. Pick one to go back to the map with it, or press <kbd>Esc</kbd>.</p>
       <div id="toolOptions"></div>
     </section>
-    <section id="catalogSection">
-      <h2>Library <span id="catalogCount"></span></h2>
+    <!-- The library follows the tool: the Object tool's objects or the Prebuilt tool's prebuilts (renderCatalog); hidden for the other tools. -->
+    <section id="catalogSection" hidden>
+      <h2><b id="catalogTitle">Objects</b> <span id="catalogCount"></span></h2>
       <div class="cat-tools">
         <input id="catalogSearch" type="search" placeholder="Find an object" aria-label="Find an object">
-        <label class="check" for="chkAllSettings" title="Show objects from every setting"><input id="chkAllSettings" type="checkbox"> All</label>
       </div>
       <div id="catalog"></div>
     </section>

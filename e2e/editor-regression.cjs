@@ -68,7 +68,8 @@ const only = process.argv[2] || 'all';
   log('level-added', await G(() => ({ n: Gridwalk.Editor.state.map.levels.length, idx: Gridwalk.Editor.state.levelIndex, name: Gridwalk.Editor.level().name, elev: Gridwalk.Editor.level().elevation })));
   await page.keyboard.press('m'); await drag([2.5, 2.5], [8.5, 6.5]);
   await page.click('#lvRows .lv >> nth=0'); await page.waitForTimeout(100);
-  await page.click('.cat-item[data-type-id="stairs_down"] >> nth=0'); await click(7.5, 3.5);
+  // The library follows the tool: the Object tool's card shows the object list.
+  await page.click('#tools .tool[data-tool="object"]'); await page.click('.cat-item[data-type-id="stairs_down"] >> nth=0'); await click(7.5, 3.5);
   await page.keyboard.press('v'); await click(7.5, 3.5);
   await page.selectOption('#prop-link-object', '+new'); await page.waitForTimeout(100);
   log('linked', await G(() => { const m = Gridwalk.Editor.state.map, a = m.levels[0].objects.find((o) => o.typeId === 'stairs_down'), b = m.levels[1].objects.find((o) => o.typeId === 'stairs_up'); return { a: a && a.props, b: b && [b.x, b.y, b.props.linkedObjectId === a.id, b.props.linkedLevelId === m.levels[0].id] }; }));
