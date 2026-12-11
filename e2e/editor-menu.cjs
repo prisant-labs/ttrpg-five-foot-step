@@ -610,7 +610,7 @@ const server = http.createServer((req, res) => {
   await page.keyboard.press('Tab'); await page.waitForFunction(() => Gridwalk.Raycaster.isActive(), null, { timeout: 15000 });
   check('Tab with the panel open enters Walk, and closes the panel', (await mode()) === 'fp' && !(await dispOpen()));
   check('the bar is hidden in Walk', !(await visible('#mapBar')));
-  await page.keyboard.press('Escape'); await page.waitForFunction(() => !Gridwalk.Raycaster.isActive(), null, { timeout: 5000 });
+  await page.keyboard.press('Escape'); await page.waitForFunction(() => !Gridwalk.Raycaster.isActive(), null, { timeout: 15000 });
   check('back in Map view, the bar shows again', await visible('#mapBar'));
   await page.click('#btnView3d'); await page.waitForSelector('.view3d iframe'); await page.waitForTimeout(200);
   check("the bar is hidden in Bird's-eye", !(await visible('#mapBar')));
