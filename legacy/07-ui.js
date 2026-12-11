@@ -92,7 +92,8 @@ const UI = (() => {
       see: on the same spot when it has floor there, else where Walk would start on that level. Returns false when it could not go. */
   function pickLevel(i) {
     if (S().mode !== "fp") { Editor.setLevel(i); return true; }
-    if (i === Raycaster.debug().level) { if (i !== S().levelIndex) Editor.setLevel(i, true); return true; }
+    const walked = Raycaster.walked(); // by id: an index can point at another level after a move (Editor.syncWalk keeps both in step)
+    if (walked && S().map.levels[i].id === walked.id) { if (i !== S().levelIndex) Editor.setLevel(i, true); return true; }
     const from = S().levelIndex;
     Editor.setLevel(i, true);
     const start = Editor.walkStart();
@@ -119,7 +120,11 @@ const UI = (() => {
     else if (act === "up") Editor.moveLevel(-1);
     else if (act === "down") Editor.moveLevel(1);
     else if (act === "dup") Editor.duplicateLevel();
-    else if (act === "del") { const name = Editor.level().name; if (Editor.deleteLevel()) toast("Deleted " + name + ". Undo brings it back."); }
+    else if (act === "del") {
+      // While walking, the menu acts on the walked level (openLevelMenu walks there first), so Walk ends and Editor.syncWalk says why.
+      const name = Editor.level().name, walking = S().mode === "fp";
+      if (Editor.deleteLevel() && !walking) toast("Deleted " + name + ". Undo brings it back.");
+    }
   }
   let chipThumbKey = "";
   function renderTopbar() {
@@ -1218,9 +1223,8 @@ const UI = (() => {
     // The levels list: + Add level, and the level menu's items. A disabled item does nothing.
     // While walking, the list keeps naming the walker's level: a new level has no floor to stand on yet.
     $("btnAddLevel").onclick = () => {
-      Editor.addLevel();
-      const name = Editor.level().name;
-      if (S().mode === "fp") { Editor.setLevel(Raycaster.debug().level, true); toast("Added " + name + ". It has no floor yet: draw some on the Map view, then walk it."); }
+      const name = Editor.addLevel(); // while walking, Editor.syncWalk keeps the list on the walker's level
+      if (S().mode === "fp") toast("Added " + name + ". It has no floor yet: draw some on the Map view, then walk it.");
       else toast("Added " + name + ". Set its elevation in the panel on the right.");
     };
     for (const b of $("levelMenu").querySelectorAll(".mi")) b.onclick = () => { if (b.getAttribute("aria-disabled") === "true") return; closeMenu(); levelMenuAction(b.dataset.act); };

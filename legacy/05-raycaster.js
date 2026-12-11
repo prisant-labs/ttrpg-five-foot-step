@@ -21,6 +21,9 @@ const Raycaster = (() => {
   const FIRE = 0.18, FLICKER = { torch: FIRE, brazier: FIRE, campfire: FIRE, fireplace: FIRE, bonfire: FIRE, fire: FIRE, candles: FIRE, chandelier: FIRE, forge: FIRE, lava: 0.06 };
   const DOOR_MS = 250; // how long a door takes to slide or rise
   let active = false, map = null, levelIndex = 0, lv = null, texSets = new Map();
+  // The walked level is known by its id. Levels can move in the list or go away (an edit, undo or redo while walking), so levelIndex
+  // is only where that id was last found; reconcile() finds it again after every edit. stale: an edit touched the walked level since it was prepared.
+  let levelId = null, stale = false;
   // Motion state lives out here, not in lv, so the prepare() rebuild after a door toggle does not drop it.
   let reduceMotion = false, tNow = 0; // tNow: the time of the current frame in ms (the rAF timestamp); flicker and door animation both read it
   const anims = [], animN = new Map(), animW = new Map(); // door animations; animN and animW index the ones on the level being drawn by edge number
@@ -594,14 +597,19 @@ const Raycaster = (() => {
     if (!ghost) { ghost = true; say("Walking through walls. Press G to stop."); return; }
     ghost = false;
     if (canStand(P.x, P.y)) { say("Walls block you again."); return; }
+    const best = nearestOpenFloor();
+    if (!best) { ghost = true; say("No open floor on this level to step back onto."); return; }
+    P.x = best.x; P.y = best.y; P.vx = P.vy = 0;
+    say("Walls block you again. You stepped back onto open floor.");
+  }
+  /** The centre of the nearest square the player can stand on, or null if the level has none. */
+  function nearestOpenFloor() {
     let best = null, bd = Infinity;
     for (let y = 0; y < lv.h; y++) for (let x = 0; x < lv.w; x++) {
       const d = (x + 0.5 - P.x) ** 2 + (y + 0.5 - P.y) ** 2;
       if (d < bd && canStand(x + 0.5, y + 0.5)) { bd = d; best = { x: x + 0.5, y: y + 0.5 }; }
     }
-    if (!best) { ghost = true; say("No open floor on this level to step back onto."); return; }
-    P.x = best.x; P.y = best.y; P.vx = P.vy = 0;
-    say("Walls block you again. You stepped back onto open floor.");
+    return best;
   }
 
   /* ---------------- rendering ---------------- */
@@ -740,16 +748,23 @@ const Raycaster = (() => {
   /** Open or close the door ahead. It is a real map edit: it goes through History, so Undo in the editor reverses it. */
   function useDoor(hit) {
     const e = hit.e;
+    if (!levelLive()) return; // never record an edit against a level that is gone or was replaced (interact() reconciles first)
     if (e.state === "locked") { say("Locked " + doorName(e) + ". Unlock it in the editor."); return; }
     if (e.state === "open" && hit.dist < RADIUS + 0.12) { say("Step clear of the doorway to close it."); return; }
     const opening = e.state !== "open", next = makeEdge(e.x, e.y, e.side, "door", opening ? "open" : "closed", e.variant);
     History.exec(map, { t: "edge", L: lv.L.id, x: e.x, y: e.y, side: e.side, a: Object.assign({}, e), b: next });
     IO.noteChange();
     startDoorAnim(lv.L.id, e, opening);
-    lv = prepare(lv.L); // edges, light through the doorway and the minimap all follow the new state
+    lv = prepare(lv.L); stale = false; // edges, light through the doorway and the minimap all follow the new state
     try { miniBase = Render2D.renderToCanvas(map, lv.L, Math.max(3, Math.round(160 / Math.max(lv.w, lv.h))), { labels: false, showLight: false }); } catch (err) { /* minimap is optional */ }
   }
-  function interact() { const d = doorAhead(); if (d) useDoor(d); else useConnector(); }
+  /** E: a door ahead, else the stairs underfoot. If an edit since the last frame left the walker behind, catch up first (the editor may end the walk). */
+  function interact() {
+    if (!levelLive()) { Editor.syncWalk(); if (!active || !levelLive()) return; }
+    const d = doorAhead(); if (d) useDoor(d); else useConnector();
+  }
+  /** The prepared level is the live level object with the walked id, and no edit has touched it since. */
+  const levelLive = () => !!lv && !stale && map.levels[levelIndex] === lv.L && lv.L.id === levelId;
   /** Stepping onto a hazard announces it once, with its trap DC if it has one. */
   function checkHazard() {
     const o = lv.hazard.get(Math.floor(P.y) * lv.w + Math.floor(P.x)) || null;
@@ -798,8 +813,28 @@ const Raycaster = (() => {
     return true;
   }
   function loadLevel(i) {
-    levelIndex = i; lv = prepare(map.levels[i]);
+    levelIndex = i; levelId = map.levels[i].id; stale = false; lv = prepare(map.levels[i]);
     try { miniBase = Render2D.renderToCanvas(map, map.levels[i], Math.max(3, Math.round(160 / Math.max(lv.w, lv.h))), { labels: false, showLight: false }); } catch (e) { miniBase = null; }
+  }
+  /** The editor's History listener passes every applied op here while walking. An op that can change what the walked level looks like
+      or how it collides marks it stale: an op on it, its replacement or removal, a new set of levels, or a map property (the setting). */
+  function noteOp(op) {
+    if (!active) return;
+    if (op.L ? op.L === levelId : op.t === "level" ? op.id === levelId : op.t !== "order") stale = true;
+  }
+  /** After an edit, undo or redo while walking (Editor.syncWalk calls this from changed()): find the walked level again by its id.
+      Returns its index, -1 if it is gone, or -2 if it changed and has no floor left to stand on. A level that only moved in the list
+      keeps its picture. One that changed is prepared again; the player stays put if they can stand there, else steps to the nearest open floor. */
+  function reconcile() {
+    if (!active) return levelIndex;
+    const i = map.levels.findIndex((l) => l.id === levelId);
+    if (i < 0) return -1;
+    levelIndex = i;
+    if (stale || lv.L !== map.levels[i]) {
+      loadLevel(i);
+      if (!canStand(P.x, P.y)) { const s = nearestOpenFloor(); if (!s) return -2; P.x = s.x; P.y = s.y; P.vx = P.vy = 0; lastHazard = null; }
+    }
+    return i;
   }
   function frame(now) {
     if (!active) return;
@@ -931,7 +966,8 @@ const Raycaster = (() => {
     window.removeEventListener("keydown", kd, true); window.removeEventListener("keyup", ku, true);
     if (document.pointerLockElement === cv) { locked = false; try { document.exitPointerLock(); } catch (e) { /* ignore */ } }
     locked = false; wrap.hidden = true;
-    Editor.leaveFirstPerson({ levelIndex, x: P.x, y: P.y });
+    const i = map.levels.findIndex((l) => l.id === levelId); // the walked level may have moved or gone: never hand the editor a stale index
+    Editor.leaveFirstPerson(i >= 0 ? { levelIndex: i, x: P.x, y: P.y } : null);
   }
 
   /** A sprite as a canvas, for the catalog and for tests. Always the 64 px version, whatever the detail level. */
@@ -960,8 +996,8 @@ const Raycaster = (() => {
   /** Test hook: the door animations still running, with progress from 0 to 1. */
   function doorAnims() { const now = performance.now(); return anims.filter((a) => animP(a, now) < 1).map((a) => ({ key: a.key, opening: a.opening, progress: +animP(a, now).toFixed(3) })); }
   return { enter, exit, setReduceMotion, setDetail, setSmooth, lightAt, doorAnims, spriteCanvas, hasSprite: (typeId) => !!SPRITES[typeId], isActive: () => active,
-    setMouseMode, releaseMouse, goToLevel,
+    setMouseMode, releaseMouse, goToLevel, noteOp, reconcile, walked: () => (active && lv ? { id: levelId, name: lv.L.name } : null),
     stepper: createStepper, legacyStepper: createLegacyStepper, entryRung, ladderFor, // pure step logic, for tests
-    debug: () => ({ W, H, fps, x: P.x, y: P.y, a: P.a, level: levelIndex, sprites: lv ? lv.sprites.length : 0, locked, mouse: mouseMode, ghost, passDoors, detail, adapt, smooth, ladder: ladder.slice(), rows: pinRows, fade, measuring: !!entry,
+    debug: () => ({ W, H, fps, x: P.x, y: P.y, a: P.a, level: levelIndex, levelId, stale, sprites: lv ? lv.sprites.length : 0, locked, mouse: mouseMode, ghost, passDoors, detail, adapt, smooth, ladder: ladder.slice(), rows: pinRows, fade, measuring: !!entry,
       texSize: active && lv ? lv.ts : texSizeNow(), lightRes: active && lv ? lv.lr : lightResNow() }), poke: (o) => Object.assign(P, o), canStand: (x, y) => canStand(x, y), renderOnce: () => { const t = performance.now(); tNow = t; render(); return performance.now() - t; }, use: () => useConnector(), interact: () => interact(), doorAhead: () => { const d = doorAhead(); return d ? Object.assign({ dist: d.dist }, d.e) : null; }, hud: () => ({ prompt: hudPrompt.hidden ? "" : hudPrompt.textContent, alert: hudAlert.hidden ? "" : hudAlert.textContent }) };
 })();
