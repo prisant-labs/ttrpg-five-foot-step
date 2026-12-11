@@ -51,6 +51,8 @@ const UI = (() => {
     const st = S(), key = st.levelIndex + "|" + st.map.levels.map((L) => L.name + "\u0001" + L.elevation).join("\u0002");
     if (key === levelsKey) return;
     levelsKey = key;
+    // The list changed under an open level menu (an undo through it, say): close it, so it never acts on the wrong level.
+    if (menuEl === $("levelMenu")) closeMenu();
     const elev = (L) => (L.elevation >= 0 ? "+" : "") + L.elevation + " ft";
     $("lvCount").textContent = String(st.map.levels.length);
     $("lvRows").replaceChildren(...st.map.levels.map((L, i) => h("button", {
@@ -71,6 +73,7 @@ const UI = (() => {
     closeMenu();
     const map = S().map, n = map.levels.length, L = map.levels[i];
     $("levelMenuCap").replaceChildren(h("b", { text: L.name }), " · level " + (i + 1) + " of " + n);
+    menu.dataset.levelId = L.id; // its items act on this level only (levelMenuAction checks it)
     const set = (act, disabled, why) => { const b = menu.querySelector('[data-act="' + act + '"]'); b.setAttribute("aria-disabled", disabled ? "true" : "false"); b.title = disabled ? why : ""; };
     set("up", i === 0, "This is the top level in the list."); set("down", i === n - 1, "This is the last level in the list.");
     set("del", n < 2, "A map needs at least one level.");
@@ -98,6 +101,7 @@ const UI = (() => {
     input.select();
   }
   function levelMenuAction(act) {
+    if (Editor.level().id !== $("levelMenu").dataset.levelId) { toast("That level changed. Right-click it again."); return; } // code review on PR 71
     if (act === "rename") openRenameLevel();
     else if (act === "up") Editor.moveLevel(-1);
     else if (act === "down") Editor.moveLevel(1);

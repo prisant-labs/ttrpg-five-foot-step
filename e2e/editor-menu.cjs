@@ -885,6 +885,18 @@ const server = http.createServer((req, res) => {
   }
   await page.setViewportSize({ width: 1440, height: 900 }); await page.waitForTimeout(150);
 
+  // ---- 4z. An undo through an open level menu (code review on PR 71): adding a level, opening its menu and pressing Ctrl+Z
+  // removes that level; the menu must close, so Delete can never act on another level.
+  await page.keyboard.press('Escape');
+  const lvBefore = await lvState();
+  await page.click('#btnAddLevel'); await page.waitForTimeout(120);
+  const added = await lvState();
+  await rightClickLevel(added.names.length - 1);
+  check('the new level\'s menu is open', (await menuOpen()) && (await lvState()).idx === added.names.length - 1);
+  await page.keyboard.press('Control+z'); await page.waitForTimeout(150);
+  const afterUndo = await lvState();
+  check('Ctrl+Z through the level menu removes the new level and closes the menu', afterUndo.names.length === lvBefore.names.length && !(await menuOpen()), afterUndo);
+  check('every other level is still there', JSON.stringify(afterUndo.ids) === JSON.stringify(lvBefore.ids));
   }
   check('no console errors', errors.length === 0, errors);
   await browser.close(); server.close();
