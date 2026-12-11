@@ -1371,7 +1371,7 @@ const UI = (() => {
     Raycaster.setReduceMotion(reduceMotionOn());
     Raycaster.setDetail(fpDetailPref()); Raycaster.setSmooth(store.get("fpSmooth") === "on"); Raycaster.setMouseMode(fpMousePref());
     try { const mq = window.matchMedia("(prefers-reduced-motion: reduce)"); mq.addEventListener("change", () => { if (!ownReduceMotion()) Raycaster.setReduceMotion(systemReducesMotion()); }); } catch (e) { /* older browsers: the value read at start-up stands */ }
-    // The map style is chosen in the Display panel (setStyle) and kept in this browser, not in the map.
+    // The map style is chosen in the bar's Style list (setStyle) and kept in this browser, not in the map.
     const savedStyle = store.get("style"); if (savedStyle && Render2D.STYLES[savedStyle]) S().styleId = savedStyle;
     $("btnUndo").onclick = () => Editor.undo(); $("btnRedo").onclick = () => Editor.redo();
     $("btnSave").onclick = () => IO.save(); $("btnShare").onclick = openShare;
@@ -1399,7 +1399,7 @@ const UI = (() => {
       else toast("Added " + name + ". Set its elevation in the panel on the right.");
     };
     for (const b of $("levelMenu").querySelectorAll(".mi")) b.onclick = () => { if (b.getAttribute("aria-disabled") === "true") return; closeMenu(); levelMenuAction(b.dataset.act); };
-    // Display, in the bar on the map: its panel opens under the button's right edge. G, L and H still toggle Show from the keyboard.
+    // Style, in the bar on the map: its list opens under the button's right edge. G, L and H still toggle Show from the keyboard.
     if (typeof ResizeObserver !== "undefined") new ResizeObserver(() => { if (!$("mapBar").hidden) fitMapKeys(); }).observe($("mapBar"));
     $("btnStyle").onclick = () => toggleMenu($("styleMenu"), $("btnStyle"), fillStyleMenu, true);
     // A fitted map starts below the bar, so the bar covers no part of it until you pan or zoom.
@@ -1430,7 +1430,7 @@ const UI = (() => {
       }
       // While focus is inside an open menu, its navigation keys belong to it: Tab must not start Walk, arrows must not nudge
       // the selection or move the walker, and Enter, Space and Delete act on the focused item, not the map. Letter shortcuts
-      // (G, L and H beside an open Display panel) and Ctrl or Cmd shortcuts (save, undo) still reach the editor.
+      // (G, L and H beside an open Style list) and Ctrl or Cmd shortcuts (save, undo) still reach the editor.
       if (menuEl && menuEl.contains(ev.target) && !ev.ctrlKey && !ev.metaKey && MENU_KEYS.has(ev.key)) { if (menuKeys(ev)) ev.preventDefault(); ev.stopImmediatePropagation(); return; }
       if (S().mode === "fp" && modalOpen()) ev.stopImmediatePropagation();
       // ? while walking: the walker ignores it, so open the cheat sheet here (the Walk bar says "? more keys"). Mouse lock gives the pointer back first.
@@ -1440,7 +1440,7 @@ const UI = (() => {
     // Blur also covers a click into the Bird's-eye frame, which the page's own pointerdown listener never sees.
     window.addEventListener("blur", () => { const st = S(); st.spaceDown = false; st.altDown = false; closeMenu(); });
     // Keep single-key shortcuts working after a toolbar click: hand focus back to the page.
-    // Buttons inside an open menu keep focus (PR 70 review): Display stays open after a card, and its keys must stay in it.
+    // Buttons inside an open menu keep focus (PR 70 review): the Style list closes on a pick, and its keys stay in it while open.
     document.addEventListener("click", (ev) => { const b = ev.target.closest && ev.target.closest("button"); if (b && !b.closest("#modalRoot") && !(menuEl && menuEl.contains(b))) b.blur(); });
   }
 

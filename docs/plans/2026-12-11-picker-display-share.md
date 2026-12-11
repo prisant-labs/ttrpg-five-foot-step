@@ -24,9 +24,9 @@ The owner chose these in two design rounds on 2026-12-11 (prototype pages in the
 
 ## What is not in this pull request
 
-- **The whole-map link** (the compact format, and "seed plus edits" for an edited generated map). It needs a decoder, a size limit when opening, the plain-data rule for links from strangers, a base-settings search, and fuzz tests. It is its own pull request after this one. Round 2 estimated about 270 characters for a one-room hand-drawn map and about 200 to 450 for an edited generated map; those are estimates until the decoder exists.
-- **H3 in context** (category buttons that filter the library), and **visual differentiation of the library groups**. The owner will explore both later.
-- **Left-dock layouts.** The owner wants them as a separate prototype for a later release, including a hybrid where Select, Measure and Erase sit on the map or in a row above the rail. That prototype lives in `_local/designs/`, not in the repo.
+- **The whole-map link** (the compact format, and "seed plus edits" for an edited generated map). It needs a decoder, a size limit when opening, the plain-data rule for links from strangers, a base-settings search, and fuzz tests. It is its own pull request: [#81 (share any map as a link)](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/81) after this one. Round 2 estimated about 270 characters for a one-room hand-drawn map and about 200 to 450 for an edited generated map; those are estimates until the decoder exists.
+- **H3 in context** (category buttons that filter the library), and **visual differentiation of the library groups**. The owner will explore both later: [#82 (library category filter and groups)](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/82).
+- **Left-dock layouts.** The owner wants them as a separate prototype for a later release, including a hybrid where Select, Measure and Erase sit on the map or in a row above the rail. That prototype lives in `_local/designs/`, not in the repo: [#83 (left-dock layout)](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/83).
 
 ## Checks
 

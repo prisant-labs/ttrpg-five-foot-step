@@ -4,6 +4,27 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ## [Unreleased]
 
+### Added
+
+- **Blank canvas in the setting picker.** The picker now starts with a "Blank canvas" pill and section, above Underground. Choose the Blank canvas card, pick its setting from the list on the right, and press Create blank map. Choosing any setting card gives a starter layout, so the "Generate a starter layout" checkbox is gone. The picker remembers which you made last.
+- **"New map from a setting…"** in the map's menu (click the map's name), beside "Change setting…", so the difference between the two is visible in one place.
+- **Share has a choice of how to share.** The Share dialog lists each way: the link (when the map has one), **File (.json)** and **Image (.png)**. The File row says what the file holds and how the other person opens it (File, then Open, or drop it on the map). The Image row leads to the picture export, where Player copy leaves out secret doors, hidden traps, DM markers, labels and notes.
+
+### Changed
+
+- **Grid, Light and Below are buttons on the bar along the top of the map**, each with its icon, one click each. A lit button is green. The map style is a dropdown beside them, with a small picture of each style and when to use it. The Display button and its panel are gone. On a narrow window the buttons show only their icons; point at one to read its name.
+- **The setting picker's style switch is a dropdown** with pictures, labelled Style, at the right end of the category row.
+- **The setting picker is always called "Pick a setting"**, and File's first item is now "Pick a setting…". When a map is open, the picker says that a new map replaces it.
+- **The Wall tool's choices are picture cards**: Wall, Window, Secret and Erase in two rows of two, with a line under them that says what the chosen one does. The Door tool's doors are picture cards too.
+- **The object and prebuilt libraries fold by kind.** Each kind (Doors, Hazards, Furniture and so on) is one row with its count and its first four pictures; click it to open it. Open all and Close all sit beside the search box, and searching opens everything. The groups (Picks, Everything else, Usually in other settings) have bold headings. A folded row is outlined when it holds the object you have chosen.
+- **The header shows "Five Foot Step" only**, without the "battle map editor" line.
+
+### For developers
+
+- The Display menu (`#btnDisplay`, `#displayMenu`) is replaced by `#mbShow` (three `.mb-tog` buttons, `data-show`) and `#btnStyle` with `#styleMenu` (`.style-row[data-style]`). The picker's Style dropdown is `#new-style`; its Blank canvas card is `#new-blank`, its setting list `#new-setting` and its Create button `#new-create`. `#new-gen` is gone.
+- The library's kinds and prebuilt groups start folded; the opened ones are stored in `gridwalk.libOpen`. `gridwalk.collapsed` keeps its meaning (folded groups). `gridwalk.newMapStarter` keeps its meaning (false: the picker starts on Blank canvas).
+- The Share dialog keeps `#share-body[data-case]`, `data-has-link` and `#share-copy`, and adds one `.share-way[data-way]` row per way to share. The plan is [docs/plans/2026-12-11-picker-display-share.md](docs/plans/2026-12-11-picker-display-share.md).
+
 ## [0.3.0] - 2026-12-11
 
 This release reorganises the editor around the map and adds two tools. The top bar now holds only what belongs to the whole map, and a bar along the top of the map holds the options of the view you are in. The new Measure tool reads distances in feet, and the new Erase tool removes anything. Saved maps and share links are unaffected: the save format is the same, and every seed gives the same map as in 0.2.0.
