@@ -82,10 +82,11 @@ Each slice is its own pull request, merged through the solo-repo merge check bef
 
 ### Progress
 
+- **Slice 2 (the setting picker) is built.** "Dungeon ▾" and Change setting… open `#settingMenu` under the chip, through `toggleMenu`. It is 580 px wide, with a heading, the list of what a setting changes, and the 33 settings in five groups; the list scrolls inside the panel, so it fits 1280 × 800. `settingCard()` in `legacy/07-ui.js` builds the cards for this picker and for New map. The previews are drawn once per map style and kept. The right panel's `selSetting` list became a setting row (`#btnSettingRow`) that opens the same picker. One small difference from the prototype: the right panel's row says "Setting for all levels, change..." and does not give the level count. The picker's heading line does.
+
 - **Slice 1 (the top bar) is built.** It differs from the prototype in three small ways:
   - Preferences opens as a dialog, not as a drop-down. The dialog reuses the existing controls, a list and two tick boxes, and their ids, so the tests carried over.
   - The level tabs, the Setting and Style lists, and Grid, Light and Below did not fit beside the new top bar at 1280 pixels wide. They wait in a temporary section at the top of the right panel (`#viewSection` in `legacy/head.html`) until slices 2 to 4 move them. The last of those slices deletes the section. They stay usable while walking, as they were in the top bar.
-  - Until slice 2, "Dungeon ▾" and Change setting… open the Setting list in that section, showing the right panel first if it is hidden. `openSettingPicker()` in `legacy/07-ui.js` is the one function that slice 2 replaces.
 
   The menus run through `toggleMenu` and `closeMenu`, for later slices to reuse. `e2e/editor-menu.cjs` has one section per slice.
 
