@@ -3,6 +3,8 @@
 // Set CHROME_PATH to use an installed Chrome; otherwise Playwright's full Chromium is used.
 require('fs').mkdirSync('e2e/out', { recursive: true });
 const { chromium } = require('playwright');
+// The map style is chosen in the Display panel on the map (menu plan slice 3): open it, click the style, close it with Esc.
+const pickStyle = async (p, id) => { await p.click('#btnDisplay'); await p.click('#displayMenu .tcard[data-style="' + id + '"]'); await p.keyboard.press('Escape'); };
 const fs = require('fs'), path = require('path');
 let failed = 0;
 const check = (name, ok, detail) => { console.log((ok ? 'PASS' : 'FAIL') + ': ' + name + (detail !== undefined ? ' (' + (typeof detail === 'string' ? detail : JSON.stringify(detail)) + ')' : '')); if (!ok) failed++; };
@@ -124,7 +126,7 @@ const check = (name, ok, detail) => { console.log((ok ? 'PASS' : 'FAIL') + ': ' 
 
   // Screenshots in each style.
   for (const style of ['tactical', 'parchment', 'painted']) {
-    await page.selectOption('#selStyle', style); await page.waitForTimeout(300);
+    await pickStyle(page, style); await page.waitForTimeout(300);
     await page.keyboard.press('t');
     await drag([3.5, 3.5], [9.5, 3.5], { hold: true });
     const dup = await page.mouse.move((await cellPt(9.5, 3.5)).x, (await cellPt(9.5, 3.5)).y);

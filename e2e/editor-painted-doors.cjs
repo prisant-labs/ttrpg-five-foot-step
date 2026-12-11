@@ -2,6 +2,8 @@
 // Set CHROME_PATH to use an installed Chrome; otherwise Playwright's full Chromium is used (npx playwright install chromium). Not the headless shell: it hangs and grows to about 8 GB in first person on Linux.
 require('fs').mkdirSync('e2e/out', { recursive: true });
 const { chromium } = require('playwright');
+// The map style is chosen in the Display panel on the map (menu plan slice 3): open it, click the style, close it with Esc.
+const pickStyle = async (p, id) => { await p.click('#btnDisplay'); await p.click('#displayMenu .tcard[data-style="' + id + '"]'); await p.keyboard.press('Escape'); };
 const path = require('path');
 (async () => {
   const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || undefined, channel: process.env.CHROME_PATH ? undefined : 'chromium', args: ['--no-sandbox'] });
@@ -14,7 +16,7 @@ const path = require('path');
   const G = (fn, a) => page.evaluate(fn, a), log = (k, v) => console.log(k + ': ' + JSON.stringify(v));
   await page.click('text=Create map');
   await G(() => Gridwalk.Editor.setMap(Gridwalk.Generators.sample('dungeon')));
-  await page.selectOption('#selStyle', 'painted'); await page.waitForTimeout(700);
+  await pickStyle(page, 'painted'); await page.waitForTimeout(700);
   await page.screenshot({ path: 'e2e/out/p1-dungeon.png', clip: { x: 276, y: 44, width: 896, height: 830 } });
   const box = await page.locator('#cv').boundingBox();
   await page.mouse.move(box.x + 300, box.y + 250); await page.mouse.wheel(0, -900); await page.waitForTimeout(900);
@@ -28,7 +30,7 @@ const path = require('path');
   // First person draws at a row count that depends on machine speed. Pin today's look (Normal, 380 rows, the size every reference screenshot was taken at) so screenshots match on any machine.
   await G(() => Gridwalk.Raycaster.setDetail('normal', { adapt: false, rows: 380 }));
   // first person: open a door with E, check the map changed and undo reverses it; hazard alert
-  await page.selectOption('#selStyle', 'tactical');
+  await pickStyle(page, 'tactical');
   await G(() => Gridwalk.Editor.setMap(Gridwalk.Generators.sample('dungeon')));
   // A status message makes the status bar 2 px taller, and first person sizes its view on entry.
   // Wait for any message to clear so p5-fp-door.png always renders at the same width.
@@ -68,7 +70,7 @@ const path = require('path');
   await G2(() => Gridwalk.Raycaster.setDetail('normal', { adapt: false, rows: 380 }));
   await page2.click('text=Create map');
   await G2(() => Gridwalk.Editor.setMap(Gridwalk.Generators.sample('dungeon')));
-  await page2.selectOption('#selStyle', 'tactical');
+  await pickStyle(page2, 'tactical');
   await page2.keyboard.press('Tab'); await page2.waitForTimeout(700);
   check('first person on', await G2(() => Gridwalk.Raycaster.isActive()), null);
   await freeze();
