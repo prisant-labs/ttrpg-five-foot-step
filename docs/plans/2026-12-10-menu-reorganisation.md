@@ -82,6 +82,21 @@ Each slice is its own pull request, merged through the solo-repo merge check bef
 
 ### Progress
 
+- **Slice 6 (the Walk bar) is built.** In Walk, `#mapBar` shows "Walk" and the keys WASD move, E door or stairs, Esc back to the map and ? more keys, and on the right `#mbMouse`: Hold and drag or Mouse lock. Display is hidden in Walk. `npm run fp-ab` printed 60 identical frames before and after. It differs from the prototype in four ways:
+  - **Hold and drag is the default** (the owner's decision of 2026-12-11, to try it; the slice first shipped with Mouse lock as the default, because it is how first person had always worked). A saved choice still wins. Mouse lock does not capture the pointer when you click it in the bar, only at the next click on the view, so the bar stays clickable.
+  - **? did nothing while walking**, so the capture listener in `init()` now opens the keyboard shortcuts for it, after freeing the pointer.
+  - **The line at the bottom of the view stays**, shortened to the keys the bar leaves out: Shift run, the arrow keys, F, G and (in Mouse lock) M.
+  - **The minimap and the top line moved under the bar.** The minimap starts at 52 px, level with the levels list, and the top line sits under it. The prototype did not show the top line.
+  The two notes from slices 3 and 4:
+  - **A click on a level line while walking now takes the walker there** (`pickLevel()` and `Raycaster.goToLevel`). It keeps the walker's spot when that level has floor there, and otherwise uses `Editor.walkStart()` on that level. A level with no floor says so and nothing moves. The stairs now set the editor's level too, so the list always marks the level being walked. This was chosen over a tooltip because the old click was silently undone when you left Walk: `leaveFirstPerson` put the editor back on the walker's level. + Add level while walking keeps the list on the walker's level.
+  - **Display is still not reachable while walking.** It changes only the 2D map; G, L and H still work in the Map view. Nothing breaks: entering Walk with the Display panel open closes it.
+  - A right-click on a level with no floor while walking shows the same "no floor" note and opens no menu, because the menu acts on the current level and the walker cannot go there.
+  Notes for slice 7:
+  - **The reference screenshots** that show Walk need the usual refresh from a Linux CI run: the bar is new over the view, and the minimap, the top line and the bottom line moved or changed.
+  - **At 1200 x 760 the Walk bar had 83 px to spare on Windows.** Linux fonts ran about 60 px wider on the Map bar, so expect about 20 px there; `e2e/editor-menu.cjs` prints the number (`slack`).
+  - **The level menu while walking** (Move up, Move down, Duplicate, Delete) still acts on the editor's level list without telling the walker. Move and Delete can leave the walker's level number pointing at another level until you leave Walk. This is as slice 4 left it.
+  - **`renderMapBar()` now has two branches**, Map and Walk (`renderWalkBar()`); Bird's-eye can follow the Walk branch's pattern, with `mapBarKey` starting with its own prefix.
+
 - **Slice 5 (the left panel) is built.** `TOOLS` is in grid order, so `renderTools()` draws the 3 x 3 grid as it is; keys go by `key`, not position. The library follows `Editor.state.tool`: `#catalogSection` shows only for the Object and Prebuilt tools, with `#catalogTitle` saying which. `libTab`, `#chkAllSettings` and `state.showAllSettings` are gone; `showAllSettings` was never in the saved map. The object list builds its three groups from `objectPalette` and `catalogFor()`, with `data-group` `picks`, `rest` and `other`. It differs from the prototype in four ways:
   - Every object shows; there is no "Show all" button. Inside Everything else and Usually in other settings the objects sit under small headings by kind, in `CATEGORIES` order, because 127 objects in one grid are hard to scan.
   - **Recent** stays, as its own strip above the three groups, and hides while you search. A group heading folds its group, as the category headings did, and the fold is kept in `gridwalk.collapsed`.

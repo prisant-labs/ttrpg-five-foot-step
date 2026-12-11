@@ -69,6 +69,7 @@ const Editor = (() => {
   const dirtyAll = () => { dirty = "all"; };
   History.onApply = (op) => {
     if (!state.map) return;
+    if (state.mode === "fp") Raycaster.noteOp(op); // the walker reloads its level if this touched it (syncWalk)
     const cur = state.map.levels[state.levelIndex];
     if (op.t === "cell") { if (cur && op.L === cur.id) dirtyRect(op.x, op.y, op.x, op.y); }
     else if (op.t === "edge") { if (cur && op.L === cur.id) dirtyRect(op.x - 1, op.y - 1, op.x, op.y); }
@@ -92,9 +93,28 @@ const Editor = (() => {
   function fixLevelIndex() {
     if (state.measure && state.measure.levelId !== state.levelId) state.measure = null; // adding, copying or removing a level moves the current level
     const i = state.map.levels.findIndex((l) => l.id === state.levelId);
-    if (i >= 0) { if (i !== state.levelIndex) { state.levelIndex = i; dirtyAll(); } return; }
-    state.levelIndex = clamp(state.levelIndex, 0, state.map.levels.length - 1);
-    state.levelId = level().id; state.selection = null; dirtyAll(); Bus.emit("selection");
+    if (i >= 0) { if (i !== state.levelIndex) { state.levelIndex = i; dirtyAll(); } }
+    else {
+      state.levelIndex = clamp(state.levelIndex, 0, state.map.levels.length - 1);
+      state.levelId = level().id; state.selection = null; dirtyAll(); Bus.emit("selection");
+    }
+    syncWalk();
+  }
+  let historyStep = null; // "undo" or "redo" while one is being applied, for syncWalk's message
+  /** While walking, after any edit, undo or redo (fixLevelIndex runs after each): the walker finds its level again by id
+      (Raycaster.reconcile), and the editor's current level, which the levels list marks, follows the walker. If the walked level is gone,
+      or changed and has no floor left, Walk ends here, before the walker takes any more input, with a message that says why. */
+  function syncWalk() {
+    if (state.mode !== "fp" || !Raycaster.isActive()) return;
+    const was = Raycaster.walked(), i = Raycaster.reconcile();
+    if (i >= 0) {
+      if (i !== state.levelIndex) { state.levelIndex = i; state.levelId = state.map.levels[i].id; state.selection = null; state.anchor = null; state.hoverTarget = null; dirtyAll(); Bus.emit("selection"); }
+      return;
+    }
+    const back = historyStep === "undo" ? "Redo" : "Undo";
+    Raycaster.exit();
+    UI.toast(i === -1 ? was.name + ", the level you were walking, is no longer on the map, so Walk went back to the Map view. " + back + " brings it back."
+      : was.name + " has no floor left to stand on, so Walk went back to the Map view. " + back + " brings the floor back.", "warn");
   }
   /** Call after any map mutation. */
   function changed() { fixLevelIndex(); validateSelection(); invalidate(); Bus.emit("change"); }
@@ -361,12 +381,14 @@ const Editor = (() => {
     const L = level(), lowest = Math.min(...state.map.levels.map((l) => l.elevation));
     const n = makeLevel({ name: "Level " + (state.map.levels.length + 1), elevation: lowest - 10, width: L.width, height: L.height });
     History.exec(state.map, { t: "level", id: n.id, idx: state.map.levels.length, a: null, b: n });
-    state.levelId = n.id; changed(); Bus.emit("map");
+    state.levelId = n.id; changed(); Bus.emit("map"); // while walking, syncWalk keeps the current level on the walker's instead
+    return n.name;
   }
   function duplicateLevel() {
     const L = level(), copy = freshLevelCopy(L, L.name + " copy");
     History.exec(state.map, { t: "level", id: copy.id, idx: state.levelIndex + 1, a: null, b: copy });
     state.levelId = copy.id; changed(); Bus.emit("map");
+    return copy.name;
   }
   function deleteLevel() {
     if (state.map.levels.length < 2) return false;
@@ -520,8 +542,8 @@ const Editor = (() => {
     if (ids.length) { inTx("Nudge", () => ids.forEach((id) => execObjOn(level(), id, (o) => { o.x += dx; o.y += dy; }))); changed(); }
     else { state.view.ox -= dx * state.view.zoom * 2; state.view.oy -= dy * state.view.zoom * 2; invalidate(); }
   }
-  function undo() { cancelDrag(); if (History.undo(state.map) !== null) syncAfterHistory(); }
-  function redo() { cancelDrag(); if (History.redo(state.map) !== null) syncAfterHistory(); }
+  function undo() { cancelDrag(); historyStep = "undo"; try { if (History.undo(state.map) !== null) syncAfterHistory(); } finally { historyStep = null; } }
+  function redo() { cancelDrag(); historyStep = "redo"; try { if (History.redo(state.map) !== null) syncAfterHistory(); } finally { historyStep = null; } }
   function syncAfterHistory() {
     if (!TERRAIN_BY_ID[state.terrainId] && state.terrainId !== VOID_BRUSH) state.terrainId = getSetting(state.map.settingId).defaultTerrain;
     fixLevelIndex(); // first: the "tool" listeners redraw the bar, which reads the current level, and an undone Add level may have removed it
@@ -869,6 +891,6 @@ const Editor = (() => {
     setTool, setOption, pickCatalog, pickPrefab, stampPrefab, select, rotate, deleteSelection, duplicateSelection, copySelection, paste, selectAll, nudge, undo, redo, escape,
     updateObject, updateCell, updateEdge, setProp, fillEmptyCells, updateCursor, putEdge, addObject, removeObject,
     addLevel, duplicateLevel, deleteLevel, moveLevel, resizeLevel, linkObjects, unlinkObject, createCounterpart, gotoObject, generate,
-    enterFirstPerson, leaveFirstPerson, walkStart, dirtyAll: () => { dirtyAll(); invalidate(); },
+    enterFirstPerson, leaveFirstPerson, walkStart, syncWalk, dirtyAll: () => { dirtyAll(); invalidate(); },
   };
 })();

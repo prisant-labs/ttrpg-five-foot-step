@@ -604,7 +604,7 @@ const server = http.createServer((req, res) => {
   await G(() => Gridwalk.Editor.undo()); await page.waitForTimeout(100);
   await page.click('#btnDisplay'); await page.click('#displayMenu [data-style="tactical"]'); await page.keyboard.press('Escape');
 
-  // ---- 3f. The bar hides in Walk and Bird's-eye, and an open Display panel closes with it.
+  // ---- 3f. In Walk the bar shows Walk's keys instead (slice 6, checked below), and Bird's-eye hides it; an open Display panel closes either way.
   await page.click('#btnDisplay'); await page.waitForTimeout(80);
   await page.keyboard.press('Tab'); await page.waitForTimeout(150);
   check('Tab with the panel open moves within the panel, and does not enter Walk', (await mode()) !== 'fp' && (await dispOpen()) && (await G(() => document.getElementById('displayMenu').contains(document.activeElement))));
@@ -612,9 +612,9 @@ const server = http.createServer((req, res) => {
   await page.click('#btnViewFp'); await page.waitForFunction(() => Gridwalk.Raycaster.isActive(), null, { timeout: 15000 });
   await freeMouse();
   check('Walk with the panel open enters Walk, and closes the panel', (await mode()) === 'fp' && !(await dispOpen()));
-  check('the bar is hidden in Walk', !(await visible('#mapBar')));
+  check('the bar shows in Walk, without Display (slice 6)', (await visible('#mapBar')) && !(await visible('#btnDisplay')));
   await page.keyboard.press('Escape'); await page.waitForFunction(() => !Gridwalk.Raycaster.isActive(), null, { timeout: 15000 });
-  check('back in Map view, the bar shows again', await visible('#mapBar'));
+  check('back in Map view, the bar shows the tool and Display again', (await visible('#mapBar')) && (await visible('#btnDisplay')) && !/Walk/.test(await page.locator('#mbTool').innerText()));
   await page.click('#btnView3d'); await page.waitForSelector('.view3d iframe'); await page.waitForTimeout(200);
   check("the bar is hidden in Bird's-eye", !(await visible('#mapBar')));
   await parkMouse(); await page.keyboard.press('Escape'); await page.waitForTimeout(150);
@@ -847,7 +847,8 @@ const server = http.createServer((req, res) => {
   check('the list shows in Walk, over the view', (await visible('#levels')) && await G(() => { const r = document.getElementById('levels').getBoundingClientRect(), e = document.elementFromPoint(r.left + 20, r.top + 40); return document.getElementById('levels').contains(e); }));
   const walkLvl = (await lvState()).idx, target = walkLvl === 0 ? 1 : 0;
   await page.locator('#lvRows .lv').nth(target).click(); await page.waitForTimeout(150);
-  check('in Walk a click on a line switches the current level, as the tabs did', (await lvState()).idx === target && (await mode()) === 'fp');
+  // Since slice 6 the walker follows a click on a line (checked in 6d). These levels have no floor yet, so the walker stays and the editor says why.
+  check('in Walk a click on a level with no floor keeps the walker and the list where they were, and says why', (await lvState()).idx === walkLvl && (await G(() => Gridwalk.Raycaster.debug().level)) === walkLvl && (await mode()) === 'fp' && /no floor to stand on/.test(await page.locator('#toasts').innerText()), await lvState());
   await page.screenshot({ path: 'e2e/out/menu-levels-walk-1440.png', clip: { x: stageBox.x, y: stageBox.y, width: Math.min(700, stageBox.width), height: 420 } });
   await rightClickLevel(0);
   check('in Walk a right-click opens the level menu', await menuOpen());
@@ -1059,6 +1060,286 @@ const server = http.createServer((req, res) => {
   await G(() => Gridwalk.Editor.setMap(Gridwalk.Generators.sample('village'))); await page.waitForTimeout(250);
   check('opening another map keeps the chosen object', (await G(() => Gridwalk.Editor.state.objectTypeId)) === picked, [picked, await G(() => Gridwalk.Editor.state.objectTypeId)]);
 
+
+
+  // ======================================================================
+  // Slice 6: the bar on the map in Walk. Walk's keys on the left, the mouse mode (Hold and drag or Mouse lock) on the right.
+  // ======================================================================
+  {
+  // No mouse mode is saved in this fresh browser profile, so the walker has the default from start-up: Hold and drag (owner, 2026-12-11).
+  check('with no saved mouse mode, the walker starts in Hold and drag', (await G(() => localStorage.getItem('gridwalk.fpMouse'))) === null && (await G(() => Gridwalk.Raycaster.debug().mouse)) === 'drag');
+  await G(() => Gridwalk.Editor.setMap(Gridwalk.Generators.sample('dungeon'))); await page.waitForTimeout(150);
+  await parkMouse();
+  const walkBar = () => G(() => ({
+    tool: document.getElementById('mbTool').textContent,
+    keys: [...document.querySelectorAll('#mbKeys > span')].map((s) => [...s.querySelectorAll('kbd')].map((k) => k.textContent).join('+') + ' ' + s.lastChild.textContent),
+    mouse: [...document.querySelectorAll('#mbMouse button')].map((b) => b.dataset.mouse + (b.classList.contains('on') ? '*' : '')),
+    pressed: [...document.querySelectorAll('#mbMouse button')].map((b) => b.getAttribute('aria-pressed')),
+    display: document.getElementById('btnDisplay').offsetParent !== null,
+  }));
+  const boxOf = (sel) => G((s) => { const r = document.querySelector(s).getBoundingClientRect(); return { x: Math.round(r.left), y: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height), bottom: Math.round(r.bottom) }; }, sel);
+  const pos = () => G(() => { const d = Gridwalk.Raycaster.debug(); return { x: d.x, y: d.y }; });
+  const stage6 = await boxOf('#stage');
+
+  // ---- 6a. The bar shows in Walk, with Walk's keys and the mouse mode, and leaves the view's size alone.
+  await enterWalk();
+  let wb = await walkBar();
+  check('the bar shows in Walk, over the view', (await visible('#mapBar')) && await G(() => { const r = document.getElementById('mbTool').getBoundingClientRect(); return document.getElementById('mapBar').contains(document.elementFromPoint(r.left + 4, r.top + r.height / 2)); }));
+  check('it says Walk, with its keys: WASD move, E door or stairs, Esc back to the map, ? more keys', wb.tool === 'Walk' && JSON.stringify(wb.keys) === JSON.stringify(['WASD move', 'E door or stairs', 'Esc back to the map', '? more keys']), wb);
+  check('the right side is the mouse mode, Hold and drag by default, and Display is not shown', JSON.stringify(wb.mouse) === '["drag*","lock"]' && JSON.stringify(wb.pressed) === '["true","false"]' && !wb.display, wb);
+  check('Walk did not capture the pointer on entry', !(await G(() => !!document.pointerLockElement)) && !(await G(() => Gridwalk.Raycaster.debug().locked)));
+  const fp6 = await boxOf('#fp'), stageW = await boxOf('#stage');
+  check('the first-person canvas still fills the whole map area', fp6.x === stageW.x && fp6.y === stageW.y && fp6.w === stageW.w && fp6.h === stageW.h, { fp6, stageW });
+  const barB = (await boxOf('#mapBar')).bottom, mini = await boxOf('#fpMini'), top = await boxOf('#fpTop');
+  check('the minimap and the top line sit below the bar', mini.y >= barB && top.y >= barB, { barB, mini, top });
+  check('the bar has the height it has in Map view', (await boxOf('#mapBar')).h === 36);
+  await parkMouse();
+  await page.screenshot({ path: 'e2e/out/menu-walk-bar-1440.png' });
+  await page.screenshot({ path: 'e2e/out/menu-walk-bar-crop.png', clip: { x: stage6.x, y: stage6.y, width: stage6.w, height: 300 } });
+
+  // ---- 6b. A click switches the mouse mode. It is a preference of this browser: stored, no undo step, not in the map.
+  const undo0 = await G(() => Gridwalk.History.sizes().undo);
+  await page.click('#mbMouse [data-mouse="lock"]'); await page.waitForTimeout(120);
+  wb = await walkBar();
+  check('clicking Mouse lock lights it', JSON.stringify(wb.mouse) === '["drag","lock*"]' && JSON.stringify(wb.pressed) === '["false","true"]', wb);
+  check('the walker uses it, and this browser keeps it', (await G(() => Gridwalk.Raycaster.debug().mouse)) === 'lock' && (await G(() => localStorage.getItem('gridwalk.fpMouse'))) === '"lock"');
+  check('the prompt in the view says to click it, and the line at the bottom names M', /Click the view/.test(await page.locator('#fpMouse').innerText()) && /\bM\b/.test(await page.locator('#fpHelp').innerText()));
+  await page.click('#mbMouse [data-mouse="drag"]'); await page.waitForTimeout(120);
+  wb = await walkBar();
+  check('clicking Hold and drag lights it again', JSON.stringify(wb.mouse) === '["drag*","lock"]' && JSON.stringify(wb.pressed) === '["true","false"]', wb);
+  check('the walker uses it, and this browser keeps it', (await G(() => Gridwalk.Raycaster.debug().mouse)) === 'drag' && (await G(() => localStorage.getItem('gridwalk.fpMouse'))) === '"drag"');
+  check('the mouse mode is no undo step, and the saved map does not carry it', (await G(() => Gridwalk.History.sizes().undo)) === undo0 && !(await G(() => /fpMouse/.test(Gridwalk.IO.toJSON(Gridwalk.Editor.state.map)))));
+  check('the click leaves no button with focus, so the keys reach the walker', await G(() => !document.activeElement || document.activeElement === document.body));
+  check('the prompt in the view says to hold and drag', /Hold the mouse button/.test(await page.locator('#fpMouse').innerText()));
+  check('the line at the bottom drops M (nothing to free in Hold and drag)', !/\bM\b/.test(await page.locator('#fpHelp').innerText()), await page.locator('#fpHelp').innerText());
+
+  // WASD still walks after the click: hold S, then W (the dungeon sample starts facing a door, so one of them may be blocked).
+  let p0 = await pos();
+  for (const k of ['s', 'w']) { await page.keyboard.down(k); await page.waitForTimeout(450); await page.keyboard.up(k); await page.waitForTimeout(60); }
+  let p1 = await pos();
+  check('after clicking the mouse mode, WASD still moves the walker', Math.hypot(p1.x - p0.x, p1.y - p0.y) > 0.2 || (await G(() => Gridwalk.Raycaster.debug().x)) !== p0.x, { p0, p1 });
+  check('and Walk stays open', (await mode()) === 'fp');
+
+  // Hold and drag: a drag on the view turns it, and the pointer is never captured.
+  const a0 = await G(() => Gridwalk.Raycaster.debug().a);
+  await page.mouse.move(stage6.x + stage6.w / 2, stage6.y + stage6.h / 2 + 120);
+  await page.mouse.down(); await page.mouse.move(stage6.x + stage6.w / 2 + 120, stage6.y + stage6.h / 2 + 120, { steps: 6 }); await page.mouse.up(); await page.waitForTimeout(100);
+  check('in Hold and drag, a drag on the view turns it without capturing the pointer', (await G(() => Gridwalk.Raycaster.debug().a)) !== a0 && !(await G(() => !!document.pointerLockElement)) && (await mode()) === 'fp');
+  check('after a drag, the prompt goes away', await G(() => document.getElementById('fpMouse').hidden));
+  await parkMouse();
+  await page.screenshot({ path: 'e2e/out/menu-walk-bar-drag.png', clip: { x: stage6.x, y: stage6.y, width: stage6.w, height: 300 } });
+
+  // M in Hold and drag says where Mouse lock is, and does not capture the pointer.
+  await page.keyboard.press('m'); await page.waitForTimeout(150);
+  check('M in Hold and drag says where Mouse lock is, and does not lock', /Mouse lock is in the bar/.test((await G(() => Gridwalk.Raycaster.hud())).prompt) && !(await G(() => !!document.pointerLockElement)));
+
+  // ---- 6c. ? opens the cheat sheet while walking; Esc closes it and stays in Walk.
+  await page.keyboard.press('?'); await page.waitForTimeout(150);
+  check('? while walking opens the keyboard shortcuts', (await modalTitle()) === 'Keyboard shortcuts' && (await mode()) === 'fp', await modalTitle());
+  check('the shortcuts name both mouse modes', /Hold and drag or Mouse lock/.test(await page.locator('#modalRoot').innerText()));
+  await page.keyboard.press('Escape'); await page.waitForTimeout(120);
+  check('Esc closes them and stays in Walk', (await modalTitle()) === null && (await mode()) === 'fp');
+
+  // ---- 6d. The levels list while walking: a click takes the walker to that level, and the list follows the walker.
+  const lvNow = () => G(() => ({ editor: Gridwalk.Editor.state.levelIndex, walker: Gridwalk.Raycaster.debug().level, on: [...document.querySelectorAll('#lvRows .lv')].findIndex((b) => b.classList.contains('on')) }));
+  let lv = await lvNow();
+  check('on entry the list marks the level being walked', lv.editor === 0 && lv.walker === 0 && lv.on === 0, lv);
+  await page.locator('#lvRows .lv').nth(1).click(); await page.waitForTimeout(150);
+  lv = await lvNow();
+  check('in Walk a click on Level 2 walks on Level 2, and the list marks it', lv.editor === 1 && lv.walker === 1 && lv.on === 1 && (await mode()) === 'fp', lv);
+  check('the walker stands on floor there', await G(() => { const d = Gridwalk.Raycaster.debug(); return Gridwalk.Raycaster.canStand(d.x, d.y); }));
+  await page.waitForFunction(() => Gridwalk.Raycaster.debug().fade === 0, null, { timeout: 15000 });
+  await parkMouse();
+  await page.screenshot({ path: 'e2e/out/menu-walk-level2.png', clip: { x: stage6.x, y: stage6.y, width: stage6.w, height: 300 } });
+  // + Add level while walking: the new level has no floor, so the list stays on the walker's level.
+  const nLv = await G(() => Gridwalk.Editor.state.map.levels.length);
+  await page.click('#btnAddLevel'); await page.waitForTimeout(150);
+  lv = await lvNow();
+  check('+ Add level while walking adds it and keeps the list on the walker\'s level', (await G(() => Gridwalk.Editor.state.map.levels.length)) === nLv + 1 && lv.editor === 1 && lv.walker === 1 && lv.on === 1, lv);
+  await page.locator('#lvRows .lv').nth(nLv).click(); await page.waitForTimeout(150);
+  lv = await lvNow();
+  check('a click on a level with no floor says so and keeps walking where you were', lv.editor === 1 && lv.walker === 1 && lv.on === 1 && /no floor to stand on/.test(await page.locator('#toasts').innerText()), lv);
+  await page.click('#btnUndo'); await page.waitForTimeout(150); // Ctrl+Z belongs to the walker's keyboard while walking; the top bar's Undo works
+  check('Undo in the top bar takes the new level away, while walking', (await G(() => Gridwalk.Editor.state.map.levels.length)) === nLv && (await mode()) === 'fp');
+  // Stairs: the list follows the walker to the linked level.
+  const stair = await G(() => { const M = Gridwalk.Model, L = Gridwalk.Editor.state.map.levels[Gridwalk.Raycaster.debug().level]; const o = L.objects.find((q) => q.props.linkedObjectId && M.locateObject(Gridwalk.Editor.state.map, q.props.linkedObjectId)); if (!o) return null; const loc = M.locateObject(Gridwalk.Editor.state.map, o.props.linkedObjectId); Gridwalk.Raycaster.poke({ x: o.x + 0.5, y: o.y + 0.5 }); return Gridwalk.Editor.state.map.levels.indexOf(loc.level); });
+  if (stair == null) check('level 2 of the dungeon sample has linked stairs', false);
+  else {
+    await G(() => Gridwalk.Raycaster.use()); await page.waitForTimeout(200); // what E does on the stairs, without depending on which way the walker faces
+    lv = await lvNow();
+    check('using the stairs takes the walker to the linked level, and the list follows', lv.walker === stair && lv.editor === stair && lv.on === stair, { lv, stair });
+  }
+
+  // ---- 6e. Esc returns to Map, on the level walked last, and the bar shows the tool again.
+  const walkedOn = (await lvNow()).walker;
+  await page.keyboard.press('Escape'); await page.waitForFunction(() => !Gridwalk.Raycaster.isActive(), null, { timeout: 15000 }); await page.waitForTimeout(150);
+  wb = await walkBar();
+  check('Esc returns to Map, and the bar shows the tool and Display again', (await mode()) === '2d' && wb.tool !== 'Walk' && wb.display && (await page.locator('#mbMouse').count()) === 0, wb);
+  check('the map shows the level walked last', (await G(() => Gridwalk.Editor.state.levelIndex)) === walkedOn);
+
+  // ---- 6f. A saved choice wins over the default after a reload: Mouse lock, chosen by a click as in 6b, comes back as Mouse lock.
+  // (6b's last click stored Hold and drag; store Mouse lock the way that click would.) Then the default again with nothing saved.
+  await G(() => localStorage.setItem('gridwalk.fpMouse', '"lock"'));
+  await page.reload(); await page.waitForTimeout(500);
+  await page.keyboard.press('Escape'); // the start-up picker
+  await G(() => Gridwalk.Editor.setMap(Gridwalk.Generators.sample('dungeon'))); await page.waitForTimeout(150);
+  check('after a reload, a saved Mouse lock still wins over the default', (await G(() => Gridwalk.Raycaster.debug().mouse)) === 'lock');
+  await G(() => Gridwalk.Raycaster.setDetail('normal', { adapt: false, rows: 380 }));
+  await page.click('#btnViewFp'); await page.waitForFunction(() => Gridwalk.Raycaster.isActive() && Gridwalk.Raycaster.debug().fade === 0, null, { timeout: 15000 });
+  check('and the bar lights Mouse lock', JSON.stringify((await walkBar()).mouse) === '["drag","lock*"]');
+  await freeMouse(); await leaveWalk();
+  await G(() => localStorage.removeItem('gridwalk.fpMouse'));
+  await page.reload(); await page.waitForTimeout(500);
+  await page.keyboard.press('Escape');
+  await G(() => Gridwalk.Editor.setMap(Gridwalk.Generators.sample('dungeon'))); await page.waitForTimeout(150);
+  check('after a reload with nothing saved, the walker starts in Hold and drag', (await G(() => Gridwalk.Raycaster.debug().mouse)) === 'drag');
+  await G(() => Gridwalk.Raycaster.setDetail('normal', { adapt: false, rows: 380 }));
+  await page.click('#btnViewFp'); await page.waitForFunction(() => Gridwalk.Raycaster.isActive() && Gridwalk.Raycaster.debug().fade === 0, null, { timeout: 15000 });
+  check('and Walk does not capture the pointer on entry', !(await G(() => !!document.pointerLockElement)) && !(await G(() => Gridwalk.Raycaster.debug().locked)));
+  check('the bar lights Hold and drag', JSON.stringify((await walkBar()).mouse) === '["drag*","lock"]');
+  // With nothing saved and nothing clicked, a drag on the view turns the walker, and the pointer stays free.
+  const a6 = await G(() => Gridwalk.Raycaster.debug().a);
+  await page.mouse.move(stage6.x + stage6.w / 2, stage6.y + stage6.h / 2 + 120);
+  await page.mouse.down(); await page.mouse.move(stage6.x + stage6.w / 2 - 120, stage6.y + stage6.h / 2 + 120, { steps: 6 }); await page.mouse.up(); await page.waitForTimeout(100);
+  check('with the default mode, a drag on the view turns the walker without capturing the pointer', (await G(() => Gridwalk.Raycaster.debug().a)) !== a6 && !(await G(() => !!document.pointerLockElement)) && (await mode()) === 'fp');
+  // Mouse lock by a click. The pointer is captured at the next click on the view, not by the bar.
+  await page.click('#mbMouse [data-mouse="lock"]'); await page.waitForTimeout(120);
+  check('clicking Mouse lock lights it and stores it', JSON.stringify((await walkBar()).mouse) === '["drag","lock*"]' && (await G(() => localStorage.getItem('gridwalk.fpMouse'))) === '"lock"' && (await G(() => Gridwalk.Raycaster.debug().mouse)) === 'lock');
+  check('the prompt in the view says to click it', /Click the view/.test(await page.locator('#fpMouse').innerText()));
+  check('the click on the bar does not capture the pointer', !(await G(() => !!document.pointerLockElement)));
+  await page.mouse.click(stage6.x + stage6.w / 2, stage6.y + stage6.h / 2 + 120); await page.waitForTimeout(400);
+  const locked6 = await G(() => Gridwalk.Raycaster.debug().locked);
+  console.log('slice 6: pointer locked after a click on the view in Mouse lock: ' + locked6); // headless Chrome may refuse the lock
+  if (locked6) {
+    // ? with the pointer captured: the cheat sheet opens with the pointer free, and Esc closes it without leaving Walk.
+    await page.keyboard.press('?'); await page.waitForTimeout(250);
+    check('? with the pointer captured opens the shortcuts, frees the pointer, and stays in Walk', (await modalTitle()) === 'Keyboard shortcuts' && (await mode()) === 'fp' && !(await G(() => !!document.pointerLockElement)));
+    await page.keyboard.press('Escape'); await page.waitForTimeout(150);
+    check('Esc then closes the shortcuts and stays in Walk', (await modalTitle()) === null && (await mode()) === 'fp');
+    await page.mouse.click(stage6.x + stage6.w / 2, stage6.y + stage6.h / 2 + 120); await page.waitForTimeout(400);
+    await freeMouse(); check('M frees the mouse and Walk stays open', (await mode()) === 'fp' && !(await G(() => !!document.pointerLockElement)));
+  }
+
+  // ---- 6g. At 1200 x 760 the Walk bar fits: the keys and both mouse choices, with nothing cut.
+  await page.setViewportSize({ width: 1200, height: 760 }); await page.waitForTimeout(250);
+  const fit6 = await G(() => { const row = document.querySelector('#mapBar .mb-row'), k = document.getElementById('mbKeys'), b = document.getElementById('mapBar').getBoundingClientRect(), m = document.getElementById('mbMouse').getBoundingClientRect(); return { overflow: row.scrollWidth - row.clientWidth, hidden: k.querySelectorAll(':scope > span[hidden]').length, mouseInside: m.right <= b.right && m.left >= b.left, slack: Math.round(row.querySelector('.grow').getBoundingClientRect().width), mouse: document.getElementById('mbMouse').innerText.replace(/\s+/g, ' ').trim() }; });
+  check('at 1200 px the Walk bar shows every key and both mouse choices, inside the bar', fit6.overflow <= 0 && fit6.hidden === 0 && fit6.mouseInside, fit6);
+  const fp1200 = await boxOf('#fp'), st1200 = await boxOf('#stage');
+  check('at 1200 px the first-person canvas still fills the map area', fp1200.w === st1200.w && fp1200.h === st1200.h, { fp1200, st1200 });
+  await parkMouse();
+  await page.screenshot({ path: 'e2e/out/menu-walk-bar-1200.png' });
+  await page.setViewportSize({ width: 1440, height: 900 }); await page.waitForTimeout(200);
+  await page.keyboard.press('Escape'); await page.waitForFunction(() => !Gridwalk.Raycaster.isActive(), null, { timeout: 15000 });
+  await G(() => { localStorage.removeItem('gridwalk.fpMouse'); Gridwalk.Raycaster.setMouseMode('drag'); }); // back to the default, nothing saved
+
+  // ---- 6h. Level edits, undo and redo while walking. The walker follows its level by id: a moved level keeps being walked, and the
+  // list marks it; a level that goes away ends Walk with a message; an edit never leaves the walker recording ops on a stale level.
+  await G(() => Gridwalk.Editor.setMap(Gridwalk.Generators.sample('dungeon'))); await page.waitForTimeout(150);
+  await enterWalk();
+  const lvIds = () => G(() => { const m = Gridwalk.Editor.state.map, d = Gridwalk.Raycaster.debug(); return { ids: m.levels.map((l) => l.id), walker: d.level, walkerId: d.levelId, editor: Gridwalk.Editor.state.levelIndex, on: [...document.querySelectorAll('#lvRows .lv')].findIndex((b) => b.classList.contains('on')), mode: Gridwalk.Editor.state.mode }; });
+  const agree = (s) => s.mode === 'fp' && s.walker === s.editor && s.on === s.walker && s.ids[s.walker] === s.walkerId;
+  const menuAct = async (row, act) => { await page.locator('#lvRows .lv').nth(row).click({ button: 'right' }); await page.waitForTimeout(120); await page.click('#levelMenu [data-act="' + act + '"]'); await page.waitForTimeout(200); };
+  const undoN = () => G(() => Gridwalk.History.sizes().undo);
+  await page.locator('#lvRows .lv').nth(1).click(); await page.waitForTimeout(150);
+  let s6 = await lvIds();
+  const walkedId = s6.walkerId;
+  check('6h: walking Level 2 to start with', agree(s6) && s6.walker === 1, s6);
+  // Move up: the walked level is now first in the list. The walker keeps walking it, and the list marks its new line.
+  await menuAct(1, 'up');
+  s6 = await lvIds();
+  check('Move up on the walked level: the walker keeps walking it on its new line, and the list marks that line', agree(s6) && s6.walker === 0 && s6.walkerId === walkedId, s6);
+  // A click on the line it left (now the other level) walks there: before, the walker matched by index and stayed put.
+  await page.locator('#lvRows .lv').nth(1).click(); await page.waitForTimeout(150);
+  s6 = await lvIds();
+  check('a click on the line the walked level left walks the level now on it, and the list agrees', agree(s6) && s6.walker === 1 && s6.walkerId === s6.ids[1] && s6.walkerId !== walkedId, s6);
+  // Undo the move (top bar: Ctrl+Z belongs to the walker while walking) and redo it: the walker and the list stay together.
+  await page.click('#btnUndo'); await page.waitForTimeout(150);
+  s6 = await lvIds();
+  check('Undo of the move while walking: walker and list still agree', agree(s6) && s6.walker === 0, s6);
+  await page.click('#btnRedo'); await page.waitForTimeout(150);
+  s6 = await lvIds();
+  check('Redo of the move while walking: walker and list still agree', agree(s6) && s6.walker === 1, s6);
+
+  // E on a door after those level edits: exactly one undo step, and one Undo closes the door in the map and in the walker.
+  const door = await G(() => {
+    const M = Gridwalk.Model, R = Gridwalk.Raycaster, L = Gridwalk.Editor.state.map.levels[R.debug().level];
+    for (const e of L.edges) {
+      if (e.type !== 'door' || e.state !== 'closed' || e.variant === 'portcullis') continue;
+      // stand in the square on either side of the door, facing it
+      const spots = e.side === 'n' ? [[e.x, e.y, -Math.PI / 2], [e.x, e.y - 1, Math.PI / 2]] : [[e.x, e.y, Math.PI], [e.x - 1, e.y, 0]];
+      for (const [x, y, a] of spots) {
+        if (!M.getCell(L, x, y)) continue;
+        R.poke({ x: x + 0.5, y: y + 0.5, a, vx: 0, vy: 0 });
+        if (!R.canStand(x + 0.5, y + 0.5)) continue;
+        const d = R.doorAhead();
+        if (d && d.x === e.x && d.y === e.y && d.side === e.side) return { x: e.x, y: e.y, side: e.side };
+      }
+    }
+    return null;
+  });
+  if (!door) check('the walked level has a closed door to try', false);
+  else {
+    // a point just inside the doorway: the walker can stand there only when the door is open in its own copy of the level
+    const through = await G((e) => (e.side === 'n' ? [e.x + 0.5, e.y + 0.05] : [e.x + 0.05, e.y + 0.5]), door);
+    const doorNow = () => G(([e, p]) => { const L = Gridwalk.Editor.state.map.levels[Gridwalk.Raycaster.debug().level], m = Gridwalk.Model.getEdge(L, e.x, e.y, e.side); return { map: m && m.state, walker: Gridwalk.Raycaster.canStand(p[0], p[1]) }; }, [door, through]);
+    const u0 = await undoN(), d0 = await doorNow();
+    await page.keyboard.press('e'); await page.waitForTimeout(150);
+    const d1 = await doorNow(), u1 = await undoN();
+    check('E opens the door after the level edits: one more undo step, open in the map and passable in the walker', d0.map === 'closed' && !d0.walker && d1.map === 'open' && d1.walker && u1 === u0 + 1, { d0, d1, u0, u1 });
+    await page.click('#btnUndo'); await page.waitForTimeout(150);
+    const d2 = await doorNow();
+    check('one Undo closes it again, in the map and in the walker (it blocks the doorway)', d2.map === 'closed' && !d2.walker && (await undoN()) === u0 && (await mode()) === 'fp', d2);
+  }
+
+  // Delete the walked level from the level menu: Walk ends with a message, and one Ctrl+Z brings the level back with everything on it.
+  s6 = await lvIds();
+  const before6 = await G(() => Gridwalk.IO.toJSON(Gridwalk.Editor.state.map)), count6 = s6.ids.length, gone = s6.walkerId;
+  await menuAct(s6.walker, 'del');
+  check('Delete level on the walked level ends Walk at once', (await mode()) === '2d' && !(await G(() => Gridwalk.Raycaster.isActive())) && (await G(() => Gridwalk.Editor.state.map.levels.length)) === count6 - 1);
+  const toast6 = await page.locator('#toasts').innerText();
+  check('and a message says why', /the level you were walking, is no longer on the map/.test(toast6) && /Undo brings it back/.test(toast6), toast6);
+  await page.mouse.move(10, 10); await page.keyboard.press('Control+z'); await page.waitForTimeout(150);
+  check('one Ctrl+Z brings the level back with all its content, exactly as it was', (await G(() => Gridwalk.IO.toJSON(Gridwalk.Editor.state.map))) === before6 && (await G((id) => Gridwalk.Editor.state.map.levels.some((l) => l.id === id), gone)));
+  await page.screenshot({ path: 'e2e/out/menu-walk-level-gone.png' });
+
+  // A level added while walking (Duplicate, so it has floor), walked onto from the list, then undone: the same ending.
+  await enterWalk();
+  s6 = await lvIds();
+  const count7 = s6.ids.length;
+  await menuAct(s6.walker, 'dup');
+  s6 = await lvIds();
+  check('Duplicate while walking adds the copy and the list stays on the walked level', s6.ids.length === count7 + 1 && agree(s6), s6);
+  const copyRow = s6.walker + 1;
+  await page.locator('#lvRows .lv').nth(copyRow).click(); await page.waitForTimeout(150);
+  s6 = await lvIds();
+  check('a click on the copy walks it', agree(s6) && s6.walker === copyRow, s6);
+  await page.click('#btnUndo'); await page.waitForTimeout(150);
+  const toast7 = await page.locator('#toasts').innerText();
+  check('Undo of the Duplicate while walking the copy ends Walk with a message', (await mode()) === '2d' && (await G(() => Gridwalk.Editor.state.map.levels.length)) === count7 && /no longer on the map/.test(toast7) && /Redo brings it back/.test(toast7), toast7);
+
+  // + Add level with two rooms drawn on it, then Walk in the second. Undo takes that room away while walking: the walker steps to the
+  // nearest floor, in the first room, and keeps walking. A second Undo takes the first room too, so there is nowhere to stand.
+  await page.click('#btnAddLevel'); await page.waitForTimeout(150);
+  const cv6 = await page.locator('#cv').boundingBox();
+  const at6 = async (x, y) => { const v = await G(() => Gridwalk.Editor.state.view); return { x: cv6.x + v.ox + x * v.zoom, y: cv6.y + v.oy + y * v.zoom }; };
+  await page.keyboard.press('m');
+  for (const [a, b] of [[[3.5, 4.5], [7.5, 8.5]], [[12.5, 4.5], [16.5, 8.5]]]) {
+    const r0 = await at6(...a), r1 = await at6(...b);
+    await page.mouse.move(r0.x, r0.y); await page.mouse.down(); await page.mouse.move(r1.x, r1.y, { steps: 8 }); await page.mouse.up(); await page.waitForTimeout(150);
+  }
+  const floor7 = await G(() => { const L = Gridwalk.Editor.level(); return [!!L.cells[6][5], !!L.cells[6][14]]; });
+  check('two rooms drawn on the new level', floor7[0] && floor7[1], floor7);
+  await enterWalk();
+  s6 = await lvIds();
+  check('walking the new level', agree(s6) && s6.walker === s6.ids.length - 1, s6);
+  await G(() => Gridwalk.Raycaster.poke({ x: 14.5, y: 6.5, vx: 0, vy: 0 })); // stand in the second room
+  await page.click('#btnUndo'); await page.waitForTimeout(150);
+  const p7 = await G(() => { const d = Gridwalk.Raycaster.debug(); return { x: d.x, y: d.y, stand: Gridwalk.Raycaster.canStand(d.x, d.y), active: Gridwalk.Raycaster.isActive() }; });
+  check('Undo of the room you stand in: you step to the nearest floor, in the other room, and keep walking', p7.active && p7.stand && p7.x < 8 && (await mode()) === 'fp', p7);
+  await page.click('#btnUndo'); await page.waitForTimeout(150);
+  const toast8 = await page.locator('#toasts').innerText();
+  check('Undo of its only room while walking it ends Walk with a message', (await mode()) === '2d' && /has no floor left to stand on/.test(toast8) && /Redo brings the floor back/.test(toast8), toast8);
+  }
   check('no console errors', errors.length === 0, errors);
   await browser.close(); server.close();
   console.log(failed ? failed + ' check(s) FAILED' : 'all menu checks passed');
