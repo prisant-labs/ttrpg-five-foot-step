@@ -99,8 +99,9 @@ Two browser preferences hold the choices. The editor's `store` helper keeps them
 |---|---|---|
 | `gridwalk.fpDetail` | `"normal"` or `"high"` | High |
 | `gridwalk.fpSmooth` | `"on"` or `"off"` | Off (crisp pixels) |
+| `gridwalk.fpMouse` | `"lock"` or `"drag"` | Mouse lock (as before) |
 
-They are not map data because they describe the computer and the person, not the map. A DM who opens a shared map should get their own screen's setting, and the save format (schema v2) needs no new version. The Preferences dialog (`openPrefs()`, opened by the gear button) writes them. `init()` reads them and calls `Raycaster.setDetail(...)` and `Raycaster.setSmooth(...)`, next to the `setReduceMotion` call. The control ids are `help-fp-detail` (a select) and `help-fp-smooth` (a checkbox). Keep those ids, with their old `help-` prefix, because the tests use them.
+They are not map data because they describe the computer and the person, not the map. A DM who opens a shared map should get their own screen's setting, and the save format (schema v2) needs no new version. The Preferences dialog (`openPrefs()`, opened by the gear button) writes them. `init()` reads them and calls `Raycaster.setDetail(...)` and `Raycaster.setSmooth(...)`, next to the `setReduceMotion` call. The mouse mode is chosen in the Walk bar (`#mbMouse`, `setMouseMode()` in `legacy/07-ui.js`), not in Preferences, and `init()` passes it to `Raycaster.setMouseMode(...)`. The control ids are `help-fp-detail` (a select) and `help-fp-smooth` (a checkbox). Keep those ids, with their old `help-` prefix, because the tests use them.
 
 ## Test hooks
 
@@ -116,7 +117,10 @@ These are on `window.Gridwalk.Raycaster`.
 | `ladderFor(level, viewHeight)` | The ladder for a level and a view height. |
 | `renderOnce()` | Draws one frame and returns its cost. It never feeds the controller. |
 | `poke({ x, y, a, pitch })` | Sets the player position, angle and pitch. |
-| `debug()` | Returns `W`, `H`, `fps`, `x`, `y`, `a`, `level`, `sprites`, `locked`, `ghost`, `passDoors`, and the detail fields `detail`, `adapt`, `smooth`, `ladder`, `rows` (the pin, or 0), `fade` (the entry fade still to run, 0 when the view is fully bright), `measuring` (true until entry measurement has picked a step), `texSize` (64 or 128) and `lightRes` (2 or 4). While first person is open, the last two describe the level being drawn; otherwise they describe what the next entry will use. |
+| `setMouseMode(mode)` | `"lock"` (the default: the pointer is captured on entry and on a click on the view) or `"drag"` (hold a button on the view and drag; never captured). Switching to `"drag"` while captured frees the pointer without leaving first person. |
+| `releaseMouse()` | Frees a captured pointer without leaving first person, as M does. The `?` key uses it before it opens the shortcuts. |
+| `goToLevel(i, start)` | Walks level `i` instead: same spot if it can stand there, else at `start` (from `Editor.walkStart()`). The levels list uses it while walking. |
+| `debug()` | Returns `W`, `H`, `fps`, `x`, `y`, `a`, `level`, `sprites`, `locked`, `mouse` (`"lock"` or `"drag"`), `ghost`, `passDoors`, and the detail fields `detail`, `adapt`, `smooth`, `ladder`, `rows` (the pin, or 0), `fade` (the entry fade still to run, 0 when the view is fully bright), `measuring` (true until entry measurement has picked a step), `texSize` (64 or 128) and `lightRes` (2 or 4). While first person is open, the last two describe the level being drawn; otherwise they describe what the next entry will use. |
 
 Every e2e script that takes a first-person screenshot must pin detail before it enters first person:
 
