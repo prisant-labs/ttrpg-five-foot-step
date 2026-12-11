@@ -34,6 +34,8 @@ const UI = (() => {
   function rememberGen(params) { lastGen = params ? { map: S().map, params: Object.assign({}, params) } : null; }
   let catalogKey = "", propsKey = "", binders = [], modalCleanup = null, saveStatus = { text: "", warn: false }, flash = null, flashTimer = null, linkLevelChoice = null;
   const collapsed = new Set();
+  // The library's kinds (Furniture, Doors, ...) and prebuilt groups start folded; the ones opened are kept here (gridwalk.libOpen).
+  const libOpen = new Set();
   const store = { get(k) { try { return JSON.parse(localStorage.getItem("gridwalk." + k)); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem("gridwalk." + k, JSON.stringify(v)); } catch (e) { /* optional */ } }, del(k) { try { localStorage.removeItem("gridwalk." + k); } catch (e) { /* optional */ } } };
   // Reduce motion: "on" or "off" in storage once the player chooses; absent means follow the system setting.
   const systemReducesMotion = () => { try { return window.matchMedia("(prefers-reduced-motion: reduce)").matches; } catch (e) { return false; } };
@@ -563,14 +565,52 @@ const UI = (() => {
     if (group) b.dataset.group = group;
     return b;
   }
-  /** Objects in CATEGORIES order, each kind under a small heading; kinds the list does not hold are left out. */
-  function byKind(items, settingId) {
+  // The strip pictures are their own small canvases: a canvas can sit in only one place, and the open grids use the big ones.
+  const stripThumbs = { settingId: null, byKey: new Map() };
+  function stripPic(key, draw) {
+    if (!stripThumbs.byKey.has(key)) { const cv = h("canvas", { width: 48, height: 48, "aria-hidden": "true" }); draw(cv); stripThumbs.byKey.set(key, cv); }
+    return stripThumbs.byKey.get(key);
+  }
+  /** One kind as a folding row (H2): its name, its count and, while folded, its first four pictures. Searching opens every row. */
+  function subRow(id, name, count, open, pics, ids) {
+    const b = h("button", { type: "button", class: "sub-head" + (open ? " open" : ""), "data-sub": id, "aria-expanded": open ? "true" : "false",
+      title: (open ? "Fold " : "Open ") + name, onclick: () => { if (libOpen.has(id)) libOpen.delete(id); else libOpen.add(id); store.set("libOpen", [...libOpen]); renderCatalog(); } },
+      h("b", { text: name }), h("small", { text: count }), open ? null : h("span", { class: "sub-strip" }, pics()));
+    b.dataset.ids = ids.join(" ");
+    return b;
+  }
+  /** Objects in CATEGORIES order, each kind a folding row; kinds the list does not hold are left out. */
+  function byKind(items, settingId, gid, q) {
     const out = [], known = new Set(CATEGORIES.map((c) => c.id));
+    if (stripThumbs.settingId !== settingId) { stripThumbs.settingId = settingId; stripThumbs.byKey.clear(); }
     for (const cat of CATEGORIES.concat([{ id: null, name: "Other" }])) {
       const some = items.filter((e) => (cat.id ? e.category === cat.id : !known.has(e.category)));
-      if (some.length) out.push(h("div", { class: "cat-sub", text: cat.name }), h("div", { class: "cat-grid" }, some.map((e) => catalogItem(e, settingId, true))));
+      if (!some.length) continue;
+      const id = gid + ":" + (cat.id || "other"), open = !!q || libOpen.has(id);
+      out.push(subRow(id, cat.name, String(some.length), open, () => some.slice(0, 4).map((e) => stripPic(e.typeId, (cv) => Render2D.thumb(cv, e, settingId))), some.map((e) => e.typeId)));
+      if (open) out.push(h("div", { class: "cat-grid", "data-sub": id }, some.map((e) => catalogItem(e, settingId, true))));
     }
     return out;
+  }
+  /** A small picture of a prebuilt for a folded row's strip. */
+  function prefabPic(def, map) {
+    return stripPic("pre:" + def.id, (cv) => {
+      const pf = Library.get(def.id, 0, getSetting(map.settingId).defaultTerrain), lv = Library.toLevel(pf);
+      const img = Render2D.renderToCanvas({ settingId: map.settingId, gridFeetPerCell: GRID_FEET, levels: [lv] }, lv, 8, { styleId: "tactical", labels: false, showLight: false, showGrid: false });
+      const c = cv.getContext("2d"), s = Math.min(cv.width / img.width, cv.height / img.height);
+      c.drawImage(img, (cv.width - img.width * s) / 2, (cv.height - img.height * s) / 2, img.width * s, img.height * s);
+    });
+  }
+  /** Open all: every group and every kind in this list. Close all: every kind folds back to one row; the groups stay open. */
+  function libOpenAll(open) {
+    const subs = [...$("catalog").querySelectorAll(".sub-head")].map((b) => b.dataset.sub);
+    if (open) { subs.forEach((id) => libOpen.add(id)); [...collapsed].filter((id) => id.startsWith("lib:") || id === "recent").forEach((id) => collapsed.delete(id)); }
+    else subs.forEach((id) => libOpen.delete(id));
+    if (open) { // a folded group hides its kinds, so open the groups first and then their kinds
+      store.set("collapsed", [...collapsed]); renderCatalog();
+      [...$("catalog").querySelectorAll(".sub-head")].forEach((b) => libOpen.add(b.dataset.sub));
+    }
+    store.set("libOpen", [...libOpen]); store.set("collapsed", [...collapsed]); renderCatalog();
   }
   function renderCatalog(force) {
     const st = S(), kind = libKind();
@@ -578,7 +618,8 @@ const UI = (() => {
     if (!kind) return;
     if (kind !== lastLibKind) { lastLibKind = kind; $("catalogSearch").value = ""; force = true; }
     const q = $("catalogSearch").value.trim().toLowerCase();
-    const key = [kind, st.map.settingId, q, st.recent.join(","), [...collapsed].join(",")].join("|");
+    const key = [kind, st.map.settingId, q, st.recent.join(","), [...collapsed].join(","), [...libOpen].join(",")].join("|");
+    $("catalogSection").querySelector(".lib-all").hidden = !!q;
     if (!force && key === catalogKey) { highlightCatalog(); return; }
     catalogKey = key;
     $("catalogTitle").textContent = kind === "prefabs" ? "Prebuilts" : "Objects";
@@ -587,11 +628,12 @@ const UI = (() => {
     const kids = [];
     if (kind === "prefabs") {
       const found = Library.PREFABS.filter((d) => !q || d.name.toLowerCase().includes(q) || d.group.toLowerCase().includes(q));
+      if (stripThumbs.settingId !== st.map.settingId) { stripThumbs.settingId = st.map.settingId; stripThumbs.byKey.clear(); }
       for (const gname of Library.GROUPS) {
-        const items = found.filter((d) => d.group === gname), id = "pre:" + gname, open = !!q || !collapsed.has(id);
+        const items = found.filter((d) => d.group === gname), id = "pre:" + gname, open = !!q || libOpen.has(id);
         if (!items.length) continue;
-        kids.push(libHead(id, gname, String(items.length), open));
-        if (open) kids.push(h("div", { class: "cat-grid pre" }, items.map((d) => prefabItem(d, st.map))));
+        kids.push(subRow(id, gname, String(items.length), open, () => items.slice(0, 4).map((d) => prefabPic(d, st.map)), items.map((d) => d.id)));
+        if (open) kids.push(h("div", { class: "cat-grid pre", "data-sub": id }, items.map((d) => prefabItem(d, st.map))));
       }
       if (!found.length) kids.push(h("p", { class: "hint", text: 'No prebuilt matches "' + q + '".' }));
       $("catalogCount").textContent = q ? found.length + " of " + Library.PREFABS.length : String(Library.PREFABS.length);
@@ -617,7 +659,7 @@ const UI = (() => {
         n += found.length;
         if (q && !found.length) continue;
         kids.push(libHead(id, title, q ? found.length + " of " + items.length : String(items.length), open, gid));
-        if (open) kids.push(h("div", { class: "lib-group", "data-group": gid }, kinds ? byKind(found, setting.settingId) : h("div", { class: "cat-grid" }, found.map((e) => catalogItem(e, setting.settingId, true)))));
+        if (open) kids.push(h("div", { class: "lib-group", "data-group": gid }, kinds ? byKind(found, setting.settingId, gid, q) : h("div", { class: "cat-grid" }, found.map((e) => catalogItem(e, setting.settingId, true)))));
       }
       if (!n) kids.push(h("p", { class: "hint", text: 'No object matches "' + q + '".' }));
       $("catalogCount").textContent = q ? n + " of " + CATALOG.length : String(CATALOG.length);
@@ -629,6 +671,9 @@ const UI = (() => {
   function highlightCatalog() {
     const st = S(), active = st.tool === "door" ? st.doorTypeId : st.tool === "object" ? st.objectTypeId : null;
     for (const b of $("catalog").querySelectorAll(".cat-item")) b.classList.toggle("on", b.dataset.prefabId ? st.tool === "prefab" && b.dataset.prefabId === st.prefabId : b.dataset.typeId === active);
+    // A folded row that holds the chosen object or prebuilt is outlined, so the choice can be found again.
+    const chosen = st.tool === "prefab" ? st.prefabId : active;
+    for (const b of $("catalog").querySelectorAll(".sub-head:not(.open)")) b.classList.toggle("has-on", !!chosen && b.dataset.ids.split(" ").includes(chosen));
   }
 
   /* ---------------- properties panel ---------------- */
@@ -1298,6 +1343,7 @@ const UI = (() => {
   function refreshAll() { propsKey = ""; linkLevelChoice = null; renderTopbar(); renderTools(); renderToolOptions(); renderCatalog(); renderProps(true); renderStatus(); }
   function init() {
     (store.get("collapsed") || []).forEach((id) => collapsed.add(id));
+    (store.get("libOpen") || []).forEach((id) => libOpen.add(id));
     Raycaster.setReduceMotion(reduceMotionOn());
     Raycaster.setDetail(fpDetailPref()); Raycaster.setSmooth(store.get("fpSmooth") === "on"); Raycaster.setMouseMode(fpMousePref());
     try { const mq = window.matchMedia("(prefers-reduced-motion: reduce)"); mq.addEventListener("change", () => { if (!ownReduceMotion()) Raycaster.setReduceMotion(systemReducesMotion()); }); } catch (e) { /* older browsers: the value read at start-up stands */ }
@@ -1338,6 +1384,7 @@ const UI = (() => {
     $("btnLeft").onclick = () => { $("app").classList.toggle("hide-left"); Editor.resize(); };
     $("btnRight").onclick = () => { $("app").classList.toggle("hide-right"); Editor.resize(); };
     $("catalogSearch").addEventListener("input", () => renderCatalog());
+    $("libOpenAll").onclick = () => libOpenAll(true); $("libCloseAll").onclick = () => libOpenAll(false);
     if (window.matchMedia && window.matchMedia("(max-width: 860px)").matches) $("app").classList.add("hide-left", "hide-right");
 
     Bus.on("map", refreshAll);
