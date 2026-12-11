@@ -1187,11 +1187,19 @@ const server = http.createServer((req, res) => {
   await page.mouse.click(stage6.x + stage6.w / 2, stage6.y + stage6.h / 2 + 120); await page.waitForTimeout(400);
   const locked6 = await G(() => Gridwalk.Raycaster.debug().locked);
   console.log('slice 6: pointer locked after a click on the view in Mouse lock: ' + locked6); // headless Chrome may refuse the lock
-  if (locked6) { await freeMouse(); check('M frees the mouse and Walk stays open', (await mode()) === 'fp' && !(await G(() => !!document.pointerLockElement))); }
+  if (locked6) {
+    // ? with the pointer captured: the cheat sheet opens with the pointer free, and Esc closes it without leaving Walk.
+    await page.keyboard.press('?'); await page.waitForTimeout(250);
+    check('? with the pointer captured opens the shortcuts, frees the pointer, and stays in Walk', (await modalTitle()) === 'Keyboard shortcuts' && (await mode()) === 'fp' && !(await G(() => !!document.pointerLockElement)));
+    await page.keyboard.press('Escape'); await page.waitForTimeout(150);
+    check('Esc then closes the shortcuts and stays in Walk', (await modalTitle()) === null && (await mode()) === 'fp');
+    await page.mouse.click(stage6.x + stage6.w / 2, stage6.y + stage6.h / 2 + 120); await page.waitForTimeout(400);
+    await freeMouse(); check('M frees the mouse and Walk stays open', (await mode()) === 'fp' && !(await G(() => !!document.pointerLockElement)));
+  }
 
   // ---- 6g. At 1200 x 760 the Walk bar fits: the keys and both mouse choices, with nothing cut.
   await page.setViewportSize({ width: 1200, height: 760 }); await page.waitForTimeout(250);
-  const fit6 = await G(() => { const row = document.querySelector('#mapBar .mb-row'), k = document.getElementById('mbKeys'), b = document.getElementById('mapBar').getBoundingClientRect(), m = document.getElementById('mbMouse').getBoundingClientRect(); return { overflow: row.scrollWidth - row.clientWidth, hidden: k.querySelectorAll(':scope > span[hidden]').length, mouseInside: m.right <= b.right && m.left >= b.left, mouse: document.getElementById('mbMouse').innerText.replace(/\s+/g, ' ').trim() }; });
+  const fit6 = await G(() => { const row = document.querySelector('#mapBar .mb-row'), k = document.getElementById('mbKeys'), b = document.getElementById('mapBar').getBoundingClientRect(), m = document.getElementById('mbMouse').getBoundingClientRect(); return { overflow: row.scrollWidth - row.clientWidth, hidden: k.querySelectorAll(':scope > span[hidden]').length, mouseInside: m.right <= b.right && m.left >= b.left, slack: Math.round(row.querySelector('.grow').getBoundingClientRect().width), mouse: document.getElementById('mbMouse').innerText.replace(/\s+/g, ' ').trim() }; });
   check('at 1200 px the Walk bar shows every key and both mouse choices, inside the bar', fit6.overflow <= 0 && fit6.hidden === 0 && fit6.mouseInside, fit6);
   const fp1200 = await boxOf('#fp'), st1200 = await boxOf('#stage');
   check('at 1200 px the first-person canvas still fills the map area', fp1200.w === st1200.w && fp1200.h === st1200.h, { fp1200, st1200 });

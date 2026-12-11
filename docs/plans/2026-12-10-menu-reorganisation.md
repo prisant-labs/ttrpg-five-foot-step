@@ -90,7 +90,10 @@ Each slice is its own pull request, merged through the solo-repo merge check bef
   The two notes from slices 3 and 4:
   - **A click on a level line while walking now takes the walker there** (`pickLevel()` and `Raycaster.goToLevel`). It keeps the walker's spot when that level has floor there, and otherwise uses `Editor.walkStart()` on that level. A level with no floor says so and nothing moves. The stairs now set the editor's level too, so the list always marks the level being walked. This was chosen over a tooltip because the old click was silently undone when you left Walk: `leaveFirstPerson` put the editor back on the walker's level. + Add level while walking keeps the list on the walker's level.
   - **Display is still not reachable while walking.** It changes only the 2D map; G, L and H still work in the Map view. Nothing breaks: entering Walk with the Display panel open closes it.
+  - A right-click on a level with no floor while walking shows the same "no floor" note and opens no menu, because the menu acts on the current level and the walker cannot go there.
   Notes for slice 7:
+  - **The reference screenshots** that show Walk need the usual refresh from a Linux CI run: the bar is new over the view, and the minimap, the top line and the bottom line moved or changed.
+  - **At 1200 x 760 the Walk bar had 83 px to spare on Windows.** Linux fonts ran about 60 px wider on the Map bar, so expect about 20 px there; `e2e/editor-menu.cjs` prints the number (`slack`).
   - **The level menu while walking** (Move up, Move down, Duplicate, Delete) still acts on the editor's level list without telling the walker. Move and Delete can leave the walker's level number pointing at another level until you leave Walk. This is as slice 4 left it.
   - **`renderMapBar()` now has two branches**, Map and Walk (`renderWalkBar()`); Bird's-eye can follow the Walk branch's pattern, with `mapBarKey` starting with its own prefix.
 
