@@ -49,14 +49,9 @@ button { cursor: pointer; }
 #topbar > #mapChip { flex-shrink: 1; min-width: 0; }
 #topbar #btnMapMenu { flex: 0 1 auto; min-width: 0; }
 #topbar #btnSettingPart { flex-shrink: 0; }
-/* Temporary home (menu plan slice 1) at the top of the right panel: the level tabs and the setting row wait here until
-   slice 4 gives the levels their home on the map. Delete the section when it is empty. */
-#viewSection #tabs { display: flex; flex-wrap: wrap; gap: 2px; margin: 0 0 8px; border-bottom: 1px solid var(--line); }
+/* Temporary home (menu plan slice 1) at the top of the right panel: the setting row waits here until it gets its own place.
+   Delete the section when it is empty. The levels list moved onto the map in slice 4. */
 @media (max-width: 1600px) { .brand span { display: none; } }
-.tab { background: transparent; border: 1px solid transparent; border-bottom: 2px solid transparent; padding: 5px 10px; border-radius: 4px 4px 0 0; color: var(--muted); }
-.tab.on { color: var(--text); border-bottom-color: var(--brass); background: var(--raised); }
-.tab small { color: var(--muted); margin-left: 6px; font-family: var(--font-mono); font-size: 11px; }
-.tab[disabled] { opacity: .45; cursor: not-allowed; }
 #topbar button, .btn { background: var(--raised); border: 1px solid var(--line); border-radius: 4px; padding: 5px 10px; }
 #topbar button:hover:not([disabled]), .btn:hover:not([disabled]) { border-color: var(--muted); }
 #topbar button[disabled], .btn[disabled], button[aria-disabled="true"] { opacity: .45; cursor: not-allowed; }
@@ -353,8 +348,21 @@ kbd { font: 10px/1 var(--font-mono); color: var(--muted); }
 .toast.error { border-left-color: var(--danger); color: var(--text); text-align: left; cursor: pointer; font: inherit; }
 .toast.warn { color: var(--text); text-align: left; cursor: pointer; font: inherit; }
 .modal textarea.share-link { width: 100%; height: 72px; font: 11px/1.3 var(--font-mono); overflow-wrap: anywhere; }
-.tab.add { color: var(--muted); }
-.tab.add:hover { color: var(--text); }
+
+/* ---- the levels list on the map (menu plan slice 4): under the bar on the map, in every view ---- */
+.levels { position: absolute; left: 8px; top: 52px; z-index: 5; width: 168px; display: flex; flex-direction: column; padding: 6px; background: rgba(24,32,36,.94); border: 1px solid var(--line); border-radius: 8px; }
+.levels .fh { font-size: 10px; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); padding: 1px 4px 4px; display: flex; justify-content: space-between; flex: none; }
+.levels .rows { display: grid; gap: 2px; overflow-y: auto; max-height: 150px; min-height: 0; overscroll-behavior: contain; }
+.levels .lv { background: transparent; border: 0; border-radius: 4px; padding: 5px 7px; display: flex; justify-content: space-between; align-items: baseline; gap: 8px; text-align: left; color: var(--muted); min-width: 0; }
+.levels .lv > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.levels .lv small { font: 10.5px var(--font-mono); color: var(--muted); flex: none; }
+.levels .lv:hover, .levels .lv[aria-expanded="true"] { background: var(--raised); color: var(--text); }
+.levels .lv.on { background: var(--raised); color: var(--text); box-shadow: inset 3px 0 0 var(--brass); }
+.levels .add { background: transparent; border: 0; border-top: 1px solid var(--line); border-radius: 0 0 4px 4px; margin-top: 2px; padding: 5px 7px; text-align: left; color: var(--muted); flex: none; }
+.levels .add:hover { color: var(--text); background: var(--raised); }
+.menu .mi[aria-disabled="true"] { opacity: .45; cursor: not-allowed; }
+.menu .mi[aria-disabled="true"]:hover { background: transparent; }
+.menu .mi.danger { color: var(--danger); }
 
 /* ---- first person ---- */
 #fpWrap { position: absolute; inset: 0; background: #000; z-index: 4; }
@@ -431,12 +439,13 @@ kbd { font: 10px/1 var(--font-mono); color: var(--muted); }
       <span id="mbChoice" class="mb-choice"></span>
       <button id="btnDisplay" type="button" aria-haspopup="dialog" aria-expanded="false" title="Display: the map style, and the grid, light and the level below. None of this changes the map itself."><canvas class="dmain" width="88" height="44" aria-hidden="true"></canvas><span class="minis" aria-hidden="true"></span>Display<svg class="i" viewBox="0 0 16 16"><path d="M4 6l4 4 4-4"/></svg></button>
     </div></div>
+    <!-- The levels list (menu plan slice 4): one line per level, in every view. Right-click a level for its menu. -->
+    <div id="levels" class="levels" role="group" aria-label="Levels"><div class="fh"><span>Levels</span><span id="lvCount"></span></div><div id="lvRows" class="rows"></div><button id="btnAddLevel" class="add" type="button" title="Add a level below the others">+ Add level</button></div>
   </main>
   <aside id="right" aria-label="Properties">
-    <!-- Temporary (menu plan slice 1): the level tabs left the top bar, and slice 4 moves them onto the map. -->
-    <section id="viewSection" aria-label="Levels and setting">
-      <h2>Levels</h2>
-      <nav id="tabs" aria-label="Levels"></nav>
+    <!-- Temporary (menu plan slice 1): the setting row waits here until it gets its own place. -->
+    <section id="viewSection" aria-label="Setting">
+      <h2>Setting</h2>
       <button id="btnSettingRow" class="setrow" type="button" aria-haspopup="dialog" title="Setting for the whole map, every level. Click to change it; nothing you drew is lost."><canvas id="settingRowThumb" width="140" height="70" aria-hidden="true"></canvas><span><b id="settingRowName"></b><small>Setting for all levels, change...</small></span></button>
     </section>
     <div id="props"></div>
@@ -456,6 +465,15 @@ kbd { font: 10px/1 var(--font-mono); color: var(--muted); }
   <button id="btnRename" class="mi" type="button" role="menuitem">Rename map…</button>
   <hr>
   <button id="btnChangeSetting" class="mi" type="button" role="menuitem">Change setting…<small id="mapMenuSetting"></small></button>
+</div>
+<div id="levelMenu" class="menu" role="menu" aria-label="This level" hidden>
+  <div class="cap" id="levelMenuCap"></div>
+  <button class="mi" type="button" role="menuitem" data-act="rename">Rename…</button>
+  <button class="mi" type="button" role="menuitem" data-act="up" title="Move this level up one line in the list">Move up</button>
+  <button class="mi" type="button" role="menuitem" data-act="down" title="Move this level down one line in the list">Move down</button>
+  <button class="mi" type="button" role="menuitem" data-act="dup">Duplicate</button>
+  <hr>
+  <button class="mi danger" type="button" role="menuitem" data-act="del">Delete level</button>
 </div>
 <div id="settingMenu" class="menu setmenu" role="dialog" aria-label="Setting for the whole map" hidden></div>
 <div id="displayMenu" class="menu dispmenu" role="dialog" aria-label="Display" hidden></div>
