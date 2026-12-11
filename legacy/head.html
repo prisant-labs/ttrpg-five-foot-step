@@ -182,7 +182,10 @@ kbd { font: 10px/1 var(--font-mono); color: var(--muted); }
 .setting-card.on { border-color: var(--brass); box-shadow: 0 0 0 1px var(--brass); }
 /* setting picker: landscape on desktop, settings scroll on the left, options stay in view on the right */
 .modal.picker { width: min(1480px, 100%); height: min(1120px, 100%); display: grid; grid-template-rows: auto minmax(0, 1fr); overflow: hidden; padding-bottom: 16px; }
+.picker-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 20px; }
 .picker-head p { max-width: none; margin-bottom: 10px; }
+.picker-styles { display: flex; align-items: center; gap: 10px; flex: none; padding-top: 8px; }
+.picker-styles .set-group { margin: 0; }
 .picker-body { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 20px; min-height: 0; }
 .picker-main { display: grid; grid-template-rows: auto minmax(0, 1fr); min-height: 0; }
 .picker-settings { overflow-y: auto; min-height: 0; padding-right: 8px; position: relative; }

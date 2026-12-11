@@ -10,6 +10,7 @@ All notable changes to this project are recorded here. The format follows [Keep 
 - Setting descriptions in the picker no longer leave a single word alone on the last line, and setting names line up across each row.
 - The picker groups settings into clearly marked categories, each with a colour tab and a count. A row of buttons above the list jumps to a category and lights up the one you are looking at.
 - Every option beside the picker now has a short description under it and a fuller one when you point at it. The size fields show the map's size in feet, for example "150 × 150 ft". The Hazards line names the hazards the chosen setting really places, or says when it places none. On a short screen only the size in feet stays, so the buttons stay in view; point at an option to read its description.
+- A **Map style** switch at the top of the setting picker shows every preview in Tactical, Parchment or Painted. It starts at Tactical each time. If you change it, the new map opens in that style; if you leave it alone, the map keeps the style you were already using.
 
 ### For developers
 

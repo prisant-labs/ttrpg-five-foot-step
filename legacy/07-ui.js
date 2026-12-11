@@ -431,9 +431,20 @@ const UI = (() => {
     gen.onchange = () => { store.set("newMapStarter", gen.checked); syncSide(); };
     [width, height].forEach((el) => el.addEventListener("input", syncSide));
     [density, hazards].forEach((el) => el.addEventListener("change", syncSide));
+    // The previews start in Tactical. The switch in the header redraws them in another style, and the
+    // new map then opens in that style; a map made without touching the switch keeps the current style.
+    let previewStyle = "tactical", styleTouched = false;
+    const STYLE_TIPS = { tactical: "A clean grid with flat colours. Best for play at the table and for printing.", parchment: "Ink on old paper, with a hatched edge. Best for handouts.", painted: "Textured floors and soft shadows. Best for showing a map on a screen." };
+    const styleButtons = Object.keys(Render2D.STYLES).map((id) => h("button", { type: "button", "data-style": id, "aria-pressed": String(id === previewStyle), class: id === previewStyle ? "on" : "", title: (STYLE_TIPS[id] || "") + " The new map opens in the style you pick here.", text: Render2D.STYLES[id].name, onclick: () => {
+      if (id === previewStyle) return;
+      previewStyle = id; styleTouched = true;
+      styleButtons.forEach((b) => { const on = b.dataset.style === id; b.classList.toggle("on", on); b.setAttribute("aria-pressed", String(on)); });
+      cards.forEach((c, i) => settingPreview(c.querySelector("canvas"), SETTINGS[i], previewStyle));
+    } }));
+    const styleSwitch = h("div", { class: "picker-styles" }, h("span", { class: "set-group", text: "Map style" }), h("div", { class: "seg", role: "group", "aria-label": "Map style for the previews" }, styleButtons));
     const cards = SETTINGS.map((s) => {
       const cv = h("canvas", { width: 560, height: 280 });
-      settingPreview(cv, s, S().styleId);
+      settingPreview(cv, s, previewStyle);
       const b = h("button", { type: "button", class: "setting-card" + (s.settingId === chosen ? " on" : ""), title: "Double-click to create", onclick: () => { chosen = s.settingId; cards.forEach((c) => c.classList.toggle("on", c === b)); syncSide(); } }, cv, h("strong", { text: s.name }), h("small", { text: s.blurb }));
       b.ondblclick = () => { chosen = s.settingId; create(); };
       return b;
@@ -450,6 +461,7 @@ const UI = (() => {
         Editor.setMap(makeMap({ name: nm, settingId: chosen, width: w, height: hh }));
         toast("New blank " + getSetting(chosen).name.toLowerCase() + " map, " + w + " x " + hh + " cells. Try the Room tool (M) to start.");
       }
+      if (styleTouched) { Editor.setOption("styleId", previewStyle); store.set("style", previewStyle); }
       IO.markClean("New map"); closeModal();
     }
     const auto = IO.peekAutosave();
@@ -484,8 +496,10 @@ const UI = (() => {
     syncSide();
     openModal([
       h("div", { class: "picker-head" },
-        h("h1", { text: firstRun ? "Pick a setting" : "New map" }),
-        h("p", { text: firstRun ? "Each setting brings its own floors, walls, objects and first-person look. Double-click a setting to start, or choose one and adjust the options on the right." : "This replaces the map you have open. Save it first if you want to keep it." })),
+        h("div", {},
+          h("h1", { text: firstRun ? "Pick a setting" : "New map" }),
+          h("p", { text: firstRun ? "Each setting brings its own floors, walls, objects and first-person look. Double-click a setting to start, or choose one and adjust the options on the right." : "This replaces the map you have open. Save it first if you want to keep it." })),
+        styleSwitch),
       h("div", { class: "picker-body" },
         h("div", { class: "picker-main" }, index, list),
         h("aside", { class: "picker-side" },
