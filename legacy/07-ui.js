@@ -158,6 +158,13 @@ const UI = (() => {
     return null;
   }
   let mapBarKey = "";
+  /** On a window too narrow for all of a tool's keys, hide whole [keys, what it does] pairs from the end rather than
+      cutting one in half. The bar's tooltip still has the full sentence. Runs after each render and when the bar resizes. */
+  function fitMapKeys() {
+    const k = $("mbKeys"), pairs = [...k.children];
+    for (const p of pairs) p.hidden = false;
+    for (let n = pairs.length - 1; n > 0 && k.scrollWidth > k.clientWidth; n--) pairs[n].hidden = true;
+  }
   /** Runs with renderTopbar on every edit, so it only touches the page when what it shows changed. */
   function renderMapBar() {
     const st = S(), bar = $("mapBar"), show = !!st.map && st.mode === "2d" && !view3d;
@@ -177,6 +184,7 @@ const UI = (() => {
       : [h("span", { class: "lbl", text: choice.label }), choice.icon ? choice.icon() : null, h("b", { text: choice.name })].filter(Boolean)));
     $("mbChoice").title = choice && !choice.node ? choice.label + ": " + choice.name : "";
     paintDisplayButton();
+    fitMapKeys(); // last, once the choice and Display have their widths
     if (menuEl === $("displayMenu")) fillDisplayPanel();
   }
 
@@ -1055,6 +1063,7 @@ const UI = (() => {
     $("btnView3d").onclick = open3d;
     $("btnViewFp").onclick = () => { if (S().mode !== "fp") goFirstPerson(); };
     // Display, in the bar on the map: its panel opens under the button's right edge. G, L and H still toggle Show from the keyboard.
+    if (typeof ResizeObserver !== "undefined") new ResizeObserver(() => { if (!$("mapBar").hidden) fitMapKeys(); }).observe($("mapBar"));
     $("btnDisplay").onclick = () => toggleMenu($("displayMenu"), $("btnDisplay"), fillDisplayPanel, true);
     // A fitted map starts below the bar, so the bar covers no part of it until you pan or zoom.
     Editor.setInsetTop($("mapBar").offsetTop + $("mapBar").offsetHeight);

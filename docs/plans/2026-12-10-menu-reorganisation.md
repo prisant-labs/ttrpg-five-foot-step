@@ -29,7 +29,7 @@ The bar is an overlay along the top of the map area. Its contents depend on the 
 
 | View | Left side | Right side |
 |---|---|---|
-| Map | The tool's name and icon, then its keys as key-caps, such as "Drag paint floor", "Shift+drag fill a rectangle" | The tool's current choice (floor, wall type, door, object, prebuilt), then the **Display** button |
+| Map | The tool's name and icon, then its keys as key-caps, such as "Drag paint", "Shift+drag rectangle" | The tool's current choice (floor, wall type, door, object, prebuilt), then the **Display** button |
 | Bird's-eye | "Bird's-eye" and its keys: drag to turn, right-drag to pan, wheel to zoom | Levels: Stacked or Side by side; Refresh; New tab |
 | Walk | "Walk" and its keys: WASD move, E door or stairs, Esc back to the map, ? more keys | Mouse: **Hold and drag** or **Mouse lock** |
 
@@ -85,7 +85,7 @@ Each slice is its own pull request, merged through the solo-repo merge check bef
 - **Slice 3 (the bar on the map, Map view) is built.** `#mapBar` floats over the top of `#stage`, 8 px in from the edges and 36 px tall, and hides whenever the view is not Map (`mode !== "2d"` or the Bird's-eye view is open). It differs from the prototype in four ways:
   - The tool's choice is shown, not a drop-down. You still pick it in the left panel.
   - Erase's choices sit in the bar with no "A drag removes" label, as Everything, Floor, Walls and doors (written "Walls, doors") and Objects. The left panel keeps them too, two by two.
-  - The bar shrinks in two steps on a narrow stage, using CSS container queries on the bar. At 760 px of bar or less (a 1280 px window with both panels open), Display loses its small pictures, the choice loses its label word, and Erase's choices shorten to All, Floor, Walls and Objects. At 680 px or less (1200 px), the tool's name and the choice's name go where an icon stands for them. Every tier keeps 40 px spare for the widest tool.
+  - The bar shrinks in two steps on a narrow stage, using CSS container queries on the bar. At 760 px of bar or less (a 1280 px window with both panels open), Display loses its small pictures, the choice loses its label word, and Erase's choices shorten to All, Floor, Walls and Objects. At 680 px or less (1200 px), the tool's name and the choice's name go where an icon stands for them. Every tier keeps room to spare for the widest tool (8 px on Linux, 70 px on Windows). Narrower still, the keys hide whole pairs from the end.
   - The Show thumbnails are drawn in the style in use, so they look like the map.
 
   Notes for the later slices:
