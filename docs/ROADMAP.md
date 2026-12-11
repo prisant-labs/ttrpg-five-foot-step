@@ -26,7 +26,7 @@ Five Foot Step is a desktop web tool for a D&D dungeon master: draw a battle map
 
 ## Phase 1 editor: what it does
 
-- Tools: select, floor brush, room, wall, door, object, prebuilt. Multi-select, copy and paste, resize, rotate, undo and redo
+- Tools: select, floor brush, room, wall, door, object, prebuilt, measure. Multi-select, copy and paste, resize, rotate, undo and redo
 - Library panel with two tabs: Objects (search, categories, recents, per-setting picks) and Prebuilts (48 rooms and scenes with previews)
 - 33 settings in five groups, 25 floors, 148 catalog entries, multi-level maps with linked stairs, ladders, ropes, trapdoors, hatches and portals
 - 3 render styles: Tactical, Parchment (hand-drawn ink), Painted (generated textures, soft shadows, darkness that light sources cut through)

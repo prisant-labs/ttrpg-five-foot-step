@@ -968,6 +968,11 @@ const Render2D = (() => {
   }
 
   /* ---- overlay: selection, hover, previews, handles, labels. Redrawn every frame. ---- */
+  /** The Measure tool's label, such as "35 ft · 7 squares" (a radius starts with "Radius "). */
+  function measureLabel(map, m) {
+    const sq = measureSquares(m.x0, m.y0, m.x1, m.y1), ft = measureFeet(sq, map.gridFeetPerCell);
+    return (m.radius ? "Radius " : "") + ft + " ft · " + sq + (sq === 1 ? " square" : " squares");
+  }
   function drawOverlay(c, W, H, scene) {
     const { map, level, pxPerCell: z, originX: ox, originY: oy } = scene, dpr = scene.dpr || 1, ov = scene.overlay || {};
     const setting = getSetting(map.settingId), style = styleOf(scene.styleId), pal = style.palette(setting), sk = !!style.sketch;
@@ -1011,6 +1016,18 @@ const Render2D = (() => {
       } else if (sel.kind === "edge") strokeEdges(c, [sel], sig, Math.max(0.12, 5 * px1));
       else if (sel.kind === "cell") c.strokeRect(sel.x + px1, sel.y + px1, 1 - 2 * px1, 1 - 2 * px1);
     }
+    if (ov.measure) { // the Measure tool: a dashed line from cell centre to cell centre, and for a radius the squares it covers
+      const m = ov.measure, ex = m.x1 + 0.5, ey = m.y1 + 0.5;
+      if (m.radius) {
+        const r = measureSquares(m.x0, m.y0, m.x1, m.y1), cells = radiusCells(m.x0, m.y0, r, level.width, level.height);
+        c.globalAlpha = 0.16; c.fillStyle = sig; for (const q of cells) c.fillRect(q.x, q.y, 1, 1);
+        c.globalAlpha = 0.55; c.lineWidth = px1; c.strokeStyle = sig; for (const q of cells) c.strokeRect(q.x, q.y, 1, 1);
+        c.globalAlpha = 1; c.lineWidth = 2 * px1; c.strokeRect(Math.max(0, m.x0 - r), Math.max(0, m.y0 - r), Math.min(level.width, m.x0 + r + 1) - Math.max(0, m.x0 - r), Math.min(level.height, m.y0 + r + 1) - Math.max(0, m.y0 - r));
+      }
+      c.lineWidth = 2.5 * px1; c.lineCap = "round"; c.strokeStyle = "rgba(10,13,16,.45)"; c.setLineDash([]); c.beginPath(); c.moveTo(m.x0 + 0.5, m.y0 + 0.5); c.lineTo(ex, ey); c.stroke(); // a dark edge keeps the line readable on any floor
+      c.lineWidth = 2 * px1; c.strokeStyle = sig; c.setLineDash([7 * px1, 5 * px1]); c.beginPath(); c.moveTo(m.x0 + 0.5, m.y0 + 0.5); c.lineTo(ex, ey); c.stroke(); c.setLineDash([]); c.lineCap = "butt";
+      for (const [dx, dy] of [[m.x0 + 0.5, m.y0 + 0.5], [ex, ey]]) { c.beginPath(); c.arc(dx, dy, 4.5 * px1, 0, TAU); c.fillStyle = sig; c.fill(); c.lineWidth = px1; c.strokeStyle = "rgba(10,13,16,.7)"; c.stroke(); }
+    }
     if (ov.linkLine) { const l = ov.linkLine; c.lineWidth = 2 * px1; c.setLineDash([3 * px1, 3 * px1]); c.strokeStyle = "#b58cff"; c.beginPath(); c.arc(l.x, l.y, 0.6, 0, TAU); c.stroke(); c.setLineDash([]); }
 
     c.setTransform(1, 0, 0, 1, 0, 0);
@@ -1019,6 +1036,21 @@ const Render2D = (() => {
       c.lineWidth = 1.5 * dpr; c.strokeStyle = sig; c.beginPath(); c.moveTo(hd.stem.x, hd.stem.y); c.lineTo(hd.rotate.x, hd.rotate.y); c.stroke();
       c.fillStyle = "#0f1518"; c.beginPath(); c.arc(hd.rotate.x, hd.rotate.y, s * 1.15, 0, TAU); c.fill(); c.stroke();
       c.fillRect(hd.resize.x - s, hd.resize.y - s, s * 2, s * 2); c.strokeRect(hd.resize.x - s, hd.resize.y - s, s * 2, s * 2);
+    }
+    if (ov.measure) { // the distance label, sized in screen pixels so it reads at every zoom
+      const m = ov.measure, text = measureLabel(map, m);
+      const fs = 13 * dpr, padX = 8 * dpr, th = fs + 10 * dpr, ex = ox + (m.x1 + 0.5) * z, ey = oy + (m.y1 + 0.5) * z, off = 12 * dpr;
+      c.font = (sk ? "italic 700 " : "700 ") + fs + "px " + (sk ? "'Iowan Old Style', Palatino, Georgia, serif" : "system-ui, -apple-system, 'Segoe UI', sans-serif");
+      c.textAlign = "center"; c.textBaseline = "middle";
+      const tw = c.measureText(text).width + padX * 2;
+      let bx = ex + off, by = ey - th - off; // up and to the right of the end dot; flip to stay on screen
+      if (bx + tw > W - 4 * dpr) bx = ex - off - tw;
+      if (by < 4 * dpr) by = ey + off;
+      bx = clamp(bx, 4 * dpr, Math.max(4 * dpr, W - tw - 4 * dpr)); by = clamp(by, 4 * dpr, Math.max(4 * dpr, H - th - 4 * dpr));
+      roundPath(c, bx, by, tw, th, 5 * dpr);
+      c.fillStyle = sk ? rgba(pal.paper, 0.94) : "rgba(10,13,16,.9)"; c.fill();
+      c.lineWidth = 1.5 * dpr; c.strokeStyle = sig; c.stroke();
+      c.fillStyle = sk ? pal.ink : "#fff8e6"; c.fillText(text, bx + tw / 2, by + th / 2 + dpr * 0.5);
     }
     // labels: try below, above, right, left; take the first spot that covers no other label or object
     if (z >= 16 * dpr) {
@@ -1119,5 +1151,5 @@ const Render2D = (() => {
   /** Draw an object top-down into any context (the raycaster uses it for floor decals). */
   function stamp(c, o) { usePen(STYLES.tactical, STYLES.tactical.palette(SETTINGS[0])); DETAIL = true; drawObject(c, o, 1); }
 
-  return { draw, drawBackground, renderLevel, drawOverlay, createCache, renderToCanvas, thumb, stamp, STYLES, ICONS, terrainColor, hash, mix, rgbOf };
+  return { draw, drawBackground, renderLevel, drawOverlay, measureLabel, createCache, renderToCanvas, thumb, stamp, STYLES, ICONS, terrainColor, hash, mix, rgbOf };
 })();

@@ -25,6 +25,7 @@ const UI = (() => {
     select: "M3 2l9.5 5-4 1.5L7 13z", brush: "M10.5 2.5l3 3-6.5 6.5-3.5.5.5-3.5z", room: "M3 3h10v10H9.5M6.5 13H3V3",
     wall: "M2 4h12v8H2zM2 8h12M8 4v4M5 8v4M11 8v4", door: "M4 14V2h8v12M2 14h12M9.6 8.2v.6", object: "M3 5l5-3 5 3v6l-5 3-5-3zM3 5l5 3 5-3M8 8v6",
     prefab: "M2 7.5l6-4.5 6 4.5V14H2zM6.5 14v-3.5h3V14M2 3h3M3.5 1.5v3",
+    measure: "M2 11.5l9.5-9.5 2.5 2.5L4.5 14zM5 9l1.5 1.5M7 7l1.5 1.5M9 5l1.5 1.5",
   };
   let libTab = "objects";
   const genPrefs = { density: "normal", hazards: "normal" };
@@ -524,7 +525,7 @@ const UI = (() => {
     spy();
   }
   const SHORTCUTS = [
-    ["Select", "V"], ["Brush (paint floor)", "B"], ["Room (floor + walls)", "M"], ["Wall", "W"], ["Door", "D"], ["Object", "O"], ["Prebuilt room or scene", "P"],
+    ["Select", "V"], ["Brush (paint floor)", "B"], ["Room (floor + walls)", "M"], ["Wall", "W"], ["Door", "D"], ["Object", "O"], ["Prebuilt room or scene", "P"], ["Measure a distance (Shift+drag for a radius)", "T"],
     ["Rotate", "R"], ["Delete selection", "Delete"], ["Copy, cut, paste objects", "Ctrl+C, X, V"], ["Duplicate", "Ctrl+D"], ["Select all objects", "Ctrl+A"], ["Add to selection", "Shift+click"],
     ["Nudge selection / pan", "Arrow keys"], ["Undo", "Ctrl+Z"], ["Redo", "Ctrl+Y"], ["Save JSON", "Ctrl+S"], ["Load JSON", "Ctrl+O"],
     ["Erase with any tool", "Alt+drag"], ["Fill rectangle (Brush)", "Shift+drag"], ["Erase brush", "X"], ["Brush size", "[ and ]"],
