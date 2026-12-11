@@ -313,6 +313,17 @@ kbd { font: 10px/1 var(--font-mono); color: var(--muted); }
 .setrow b { font: 600 14px/1.1 var(--font-display); display: block; }
 .setrow small { color: var(--muted); font-size: 11.5px; }
 /* setting picker: landscape on desktop, settings scroll on the left, options stay in view on the right */
+/* Share (F2): one row per way to share, the chosen row lit; the link and its note show under the rows when Link is chosen. */
+.modal.share { width: min(620px, 100%); }
+.share-ways { display: grid; gap: 6px; margin: 4px 0 10px; }
+.share-way { display: grid; grid-template-columns: auto 1fr; gap: 10px; align-items: start; background: var(--raised); border: 1px solid var(--line); border-radius: 7px; padding: 9px 12px; cursor: pointer; }
+.share-way:hover { border-color: var(--muted); }
+.share-way.on { border-color: var(--brass); background: rgba(212,165,74,.07); }
+.share-way input { margin-top: 3px; }
+.share-way b { font-weight: 600; }
+.share-way small { display: block; color: var(--muted); font-size: 12px; line-height: 1.4; margin-top: 2px; }
+.share-way small.share-size { display: inline; font-size: 12.5px; }
+.share-linkbox[hidden] { display: none; }
 .modal.picker { width: min(1480px, 100%); height: min(1120px, 100%); display: grid; grid-template-rows: auto minmax(0, 1fr); overflow: hidden; padding-bottom: 16px; }
 .picker-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 20px; }
 .picker-head p { max-width: none; margin-bottom: 10px; }

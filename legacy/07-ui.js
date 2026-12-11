@@ -1210,12 +1210,36 @@ const UI = (() => {
     else if (sc.kind === "exact") lines.push("Anyone who opens this link gets this exact map.");
     else if (sc.hash) lines.push("You have edited this map since it was generated. The link opens the original layout without your edits. To share your edits, save the file and send it.");
     else lines.push("No link can reproduce this map exactly" + (sc.reason ? " (" + sc.reason + ")" : "") + ". To share it, save the file and send it.");
-    if (sc.hash && base.publicSite) lines.push("This link opens the public Five Foot Step site, not the copy of the editor you are using now.");
+    // The ways to share (F2 from the 2026-12-11 design round). The link row appears only when a link can be made today;
+    // a link that carries the whole map is planned separately (docs/BACKLOG.md).
+    const ways = [];
+    if (sc.hash) ways.push({ id: "link", name: sc.kind === "exact" ? "Link" : "Link to the original layout", size: "about " + link.length + " characters",
+      text: sc.kind === "exact" ? "Opens this exact map in Five Foot Step, in any browser. Paste it into a chat or an email." : "Opens the layout as it was generated. Your edits are not included." });
+    ways.push({ id: "file", name: "File (.json)", text: "Saves the whole map, with every level and every edit, as a .battlemap.json file. Send it by email or chat. The other person opens it in Five Foot Step with File, then Open, or by dropping it on the map. It keeps secret doors and DM notes, so send it only to someone who may see them." });
+    ways.push({ id: "image", name: "Image (.png)", text: "A picture of the level you are looking at, for a virtual tabletop, a handout or a chat. It cannot be edited. In the next step, tick Player copy to leave out secret doors, hidden traps, DM markers, labels and notes." });
+    let way = ways[0].id;
+    const go = h("button", { class: "btn primary", type: "button", "data-autofocus": true });
+    const linkBox = h("div", { class: "share-linkbox" }, field, sc.hash && base.publicSite ? h("p", { class: "hint", text: "This link opens the public Five Foot Step site, not the copy of the editor you are using now." }) : null);
+    const rows = ways.map((w) => {
+      const radio = h("input", { type: "radio", name: "share-way", value: w.id, id: "share-" + w.id + "-way", checked: w.id === way });
+      radio.onchange = () => { way = w.id; sync(); };
+      return h("label", { class: "share-way", for: "share-" + w.id + "-way", "data-way": w.id }, radio,
+        h("span", {}, h("b", { text: w.name }), w.size ? h("small", { class: "share-size", text: " (" + w.size + ")" }) : null, h("small", { text: w.text })));
+    });
+    function sync() {
+      rows.forEach((r) => r.classList.toggle("on", r.dataset.way === way));
+      linkBox.hidden = way !== "link";
+      go.id = way === "link" ? "share-copy" : "share-go";
+      go.textContent = { link: "Copy link", file: "Save file", image: "Export picture…" }[way];
+      go.onclick = way === "link" ? copy : way === "file" ? () => { closeModal(); IO.save(); } : () => openExport(false);
+    }
+    sync();
     openModal([
       h("h1", { text: "Share this map" }),
-      h("div", { id: "share-body", "data-case": sc.kind, "data-has-link": sc.hash ? "yes" : "no" }, lines.map((t) => h("p", { text: t })), sc.hash ? field : null),
-      h("div", { class: "foot" }, btn("Close", closeModal), sc.hash ? h("button", { class: "btn primary", type: "button", text: "Copy link", id: "share-copy", "data-autofocus": true, onclick: copy }) : btn("Save file", () => { closeModal(); IO.save(); }, "primary")),
-    ]);
+      h("div", { id: "share-body", "data-case": sc.kind, "data-has-link": sc.hash ? "yes" : "no" }, lines.map((t) => h("p", { text: t })),
+        h("div", { class: "share-ways", role: "radiogroup", "aria-label": "How to share" }, rows), linkBox),
+      h("div", { class: "foot" }, btn("Close", closeModal), go),
+    ], null, "share");
     if (sc.hash) field.select();
   }
   function openImage(title, message, url) {
