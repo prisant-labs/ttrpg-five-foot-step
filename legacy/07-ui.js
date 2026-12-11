@@ -163,7 +163,7 @@ const UI = (() => {
   function fitMapKeys() {
     const k = $("mbKeys"), pairs = [...k.children];
     for (const p of pairs) p.hidden = false;
-    for (let n = pairs.length - 1; n > 0 && k.scrollWidth > k.clientWidth; n--) pairs[n].hidden = true;
+    for (let n = pairs.length - 1; n >= 0 && k.scrollWidth > k.clientWidth; n--) pairs[n].hidden = true;
   }
   /** Runs with renderTopbar on every edit, so it only touches the page when what it shows changed. */
   function renderMapBar() {
