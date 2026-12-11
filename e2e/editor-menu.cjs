@@ -1197,6 +1197,11 @@ const server = http.createServer((req, res) => {
   await page.click('#btnViewFp'); await page.waitForFunction(() => Gridwalk.Raycaster.isActive() && Gridwalk.Raycaster.debug().fade === 0, null, { timeout: 15000 });
   check('and Walk does not capture the pointer on entry', !(await G(() => !!document.pointerLockElement)) && !(await G(() => Gridwalk.Raycaster.debug().locked)));
   check('the bar lights Hold and drag', JSON.stringify((await walkBar()).mouse) === '["drag*","lock"]');
+  // With nothing saved and nothing clicked, a drag on the view turns the walker, and the pointer stays free.
+  const a6 = await G(() => Gridwalk.Raycaster.debug().a);
+  await page.mouse.move(stage6.x + stage6.w / 2, stage6.y + stage6.h / 2 + 120);
+  await page.mouse.down(); await page.mouse.move(stage6.x + stage6.w / 2 - 120, stage6.y + stage6.h / 2 + 120, { steps: 6 }); await page.mouse.up(); await page.waitForTimeout(100);
+  check('with the default mode, a drag on the view turns the walker without capturing the pointer', (await G(() => Gridwalk.Raycaster.debug().a)) !== a6 && !(await G(() => !!document.pointerLockElement)) && (await mode()) === 'fp');
   // Mouse lock by a click. The pointer is captured at the next click on the view, not by the bar.
   await page.click('#mbMouse [data-mouse="lock"]'); await page.waitForTimeout(120);
   check('clicking Mouse lock lights it and stores it', JSON.stringify((await walkBar()).mouse) === '["drag","lock*"]' && (await G(() => localStorage.getItem('gridwalk.fpMouse'))) === '"lock"' && (await G(() => Gridwalk.Raycaster.debug().mouse)) === 'lock');
@@ -1312,18 +1317,25 @@ const server = http.createServer((req, res) => {
   const toast7 = await page.locator('#toasts').innerText();
   check('Undo of the Duplicate while walking the copy ends Walk with a message', (await mode()) === '2d' && (await G(() => Gridwalk.Editor.state.map.levels.length)) === count7 && /no longer on the map/.test(toast7) && /Redo brings it back/.test(toast7), toast7);
 
-  // + Add level, a room drawn on it, then Walk on it: Undo takes the room away while walking, so there is nowhere to stand.
+  // + Add level with two rooms drawn on it, then Walk in the second. Undo takes that room away while walking: the walker steps to the
+  // nearest floor, in the first room, and keeps walking. A second Undo takes the first room too, so there is nowhere to stand.
   await page.click('#btnAddLevel'); await page.waitForTimeout(150);
   const cv6 = await page.locator('#cv').boundingBox();
   const at6 = async (x, y) => { const v = await G(() => Gridwalk.Editor.state.view); return { x: cv6.x + v.ox + x * v.zoom, y: cv6.y + v.oy + y * v.zoom }; };
   await page.keyboard.press('m');
-  const r0 = await at6(3.5, 4.5), r1 = await at6(7.5, 8.5);
-  await page.mouse.move(r0.x, r0.y); await page.mouse.down(); await page.mouse.move(r1.x, r1.y, { steps: 8 }); await page.mouse.up(); await page.waitForTimeout(150);
-  const floor7 = await G(() => Gridwalk.Editor.level().cells.flat().filter(Boolean).length);
-  check('a room drawn on the new level', floor7 > 0, floor7);
+  for (const [a, b] of [[[3.5, 4.5], [7.5, 8.5]], [[12.5, 4.5], [16.5, 8.5]]]) {
+    const r0 = await at6(...a), r1 = await at6(...b);
+    await page.mouse.move(r0.x, r0.y); await page.mouse.down(); await page.mouse.move(r1.x, r1.y, { steps: 8 }); await page.mouse.up(); await page.waitForTimeout(150);
+  }
+  const floor7 = await G(() => { const L = Gridwalk.Editor.level(); return [!!L.cells[6][5], !!L.cells[6][14]]; });
+  check('two rooms drawn on the new level', floor7[0] && floor7[1], floor7);
   await enterWalk();
   s6 = await lvIds();
   check('walking the new level', agree(s6) && s6.walker === s6.ids.length - 1, s6);
+  await G(() => Gridwalk.Raycaster.poke({ x: 14.5, y: 6.5, vx: 0, vy: 0 })); // stand in the second room
+  await page.click('#btnUndo'); await page.waitForTimeout(150);
+  const p7 = await G(() => { const d = Gridwalk.Raycaster.debug(); return { x: d.x, y: d.y, stand: Gridwalk.Raycaster.canStand(d.x, d.y), active: Gridwalk.Raycaster.isActive() }; });
+  check('Undo of the room you stand in: you step to the nearest floor, in the other room, and keep walking', p7.active && p7.stand && p7.x < 8 && (await mode()) === 'fp', p7);
   await page.click('#btnUndo'); await page.waitForTimeout(150);
   const toast8 = await page.locator('#toasts').innerText();
   check('Undo of its only room while walking it ends Walk with a message', (await mode()) === '2d' && /has no floor left to stand on/.test(toast8) && /Redo brings the floor back/.test(toast8), toast8);
