@@ -71,7 +71,7 @@ const path = require('path'), fs = require('fs');
   if (!pc.originalUntouched) bad('playerView changed the level');
   await G(() => Gridwalk.Editor.setMap(Gridwalk.Generators.sample('dungeon')));
   const exportName = async (tick) => {
-    await page.click('#btnExport');
+    await page.click('#btnFile'); await page.click('#btnExport');
     if (tick) await page.check('#exp-player');
     const labelsDisabled = await page.$eval('#exp-labels', (el) => el.disabled);
     const [dl] = await Promise.all([page.waitForEvent('download'), page.click('.modal .btn.primary')]);

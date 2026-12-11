@@ -29,7 +29,7 @@ const check = (name, ok, detail) => { console.log((ok ? 'PASS' : 'FAIL') + ': ' 
   const label = () => G(() => { const E = Gridwalk.Editor, m = E.state.measure; return m ? Gridwalk.Render2D.measureLabel(E.state.map, m) : null; });
   const histSize = () => G(() => { const s = Gridwalk.History.sizes(); return s.undo + ':' + s.redo; });
   const exportPng = async (player) => {
-    await page.click('#btnExport'); await page.selectOption('#exp-ppc', '32'); await page.selectOption('#exp-style', 'tactical');
+    await page.click('#btnFile'); await page.click('#btnExport'); await page.selectOption('#exp-ppc', '32'); await page.selectOption('#exp-style', 'tactical');
     if (player) await page.check('#exp-player');
     const [dl] = await Promise.all([page.waitForEvent('download'), page.click('.modal .btn.primary')]);
     const f = path.resolve('e2e/out/measure-export-' + Date.now() + '-' + (player ? 'player' : 'dm') + '.png'); await dl.saveAs(f);

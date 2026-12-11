@@ -94,7 +94,7 @@ const only = process.argv[2] || 'all';
   log('redo-identical', (await G(() => Gridwalk.IO.toJSON(Gridwalk.Editor.state.map))) === full);
   const [dl] = await Promise.all([page.waitForEvent('download'), page.click('#btnSave')]);
   const file = path.resolve('e2e/out/' + dl.suggestedFilename()); await dl.saveAs(file);
-  await page.click('#btnNew'); await page.click('text=Create map');
+  await page.click('#btnFile'); await page.click('#btnNew'); await page.click('text=Create map');
   await page.setInputFiles('#fileInput', file); await page.waitForTimeout(300);
   log('file-roundtrip-identical', (await G(() => Gridwalk.IO.toJSON(Gridwalk.Editor.state.map))) === full);
 
@@ -124,7 +124,7 @@ const only = process.argv[2] || 'all';
 
   // ---------- export PNG
   await G(() => Gridwalk.Editor.setMap(Gridwalk.Generators.sample('dungeon')));
-  await page.click('#btnExport'); await page.selectOption('#exp-ppc', '32'); await page.selectOption('#exp-style', 'parchment');
+  await page.click('#btnFile'); await page.click('#btnExport'); await page.selectOption('#exp-ppc', '32'); await page.selectOption('#exp-style', 'parchment');
   const [dl2] = await Promise.all([page.waitForEvent('download'), page.click('.modal .btn.primary')]);
   const png = path.resolve('e2e/out/export.png'); await dl2.saveAs(png);
   log('export', [dl2.suggestedFilename(), fs.statSync(png).size]);
