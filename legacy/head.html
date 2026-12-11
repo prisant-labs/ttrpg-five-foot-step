@@ -188,8 +188,6 @@ kbd { font: 10px/1 var(--font-mono); color: var(--muted); }
 #stage { grid-area: stage; position: relative; min-width: 0; min-height: 0; background: var(--ink); }
 .view3d { position: absolute; inset: 0; z-index: 4; background: var(--ink); }
 .view3d-frame { display: block; width: 100%; height: 100%; border: 0; }
-.view3d-bar { position: absolute; right: 12px; bottom: 12px; display: flex; gap: 8px; align-items: center; padding: 6px 6px 6px 12px; background: rgba(14,16,19,.9); border: 1px solid var(--line); border-radius: 6px; box-shadow: 0 6px 20px rgba(0,0,0,.5); white-space: nowrap; }
-.view3d-bar span { color: var(--muted); font-size: 12px; }
 #cv { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: crosshair; }
 /* The bar on the map (menu plan slice 3): the tool and its keys on the left, the tool's choice and Display on the right.
    It floats over the canvas, so the canvas keeps its size and place (npm run fp-ab). Clicks pass through it to the map,
@@ -225,6 +223,9 @@ kbd { font: 10px/1 var(--font-mono); color: var(--muted); }
 /* Walk (menu plan slice 6): the same bar over the first-person view (#fpWrap is z-index 4), with the mouse mode on the right. */
 #app.walking .mapbar { z-index: 5; }
 #mbMouse button { display: inline-flex; align-items: center; gap: 5px; }
+/* Bird's-eye (slice 7): the same bar over the 3D view (.view3d is z-index 4), with the level layout, Refresh and New tab on the right. */
+#app.birdseye .mapbar { z-index: 5; }
+.mb-choice .btn { padding: 2px 8px; font-size: 12px; flex: none; }
 #mbMouse .lk svg { width: 12px; height: 12px; }
 /* Room runs short on a small window with both panels open (1280 px and less). Drop the pictures on Display and the choice's
    label word, and shorten Erase's choices. Below that (1200 px) drop the tool's name, as its card in the tool panel is lit, and
@@ -452,7 +453,7 @@ kbd { font: 10px/1 var(--font-mono); color: var(--muted); }
     </section>
   </aside>
   <main id="stage"><canvas id="cv" aria-label="Map canvas"></canvas>
-    <!-- The bar on the map (menu plan slices 3 and 6): Map view and Walk. Slice 7 fills it for Bird's-eye. -->
+    <!-- The bar on the map (menu plan slices 3, 6 and 7): Map view, Walk and Bird's-eye. -->
     <div id="mapBar" class="mapbar" role="toolbar" aria-label="Tool and display"><div class="mb-row">
       <span id="mbTool" class="mb-tool"></span>
       <span id="mbKeys" class="mb-keys"></span>

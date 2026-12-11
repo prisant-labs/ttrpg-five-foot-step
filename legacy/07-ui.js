@@ -44,6 +44,7 @@ const UI = (() => {
   // Mouse look in Walk: "drag" (the default since 2026-12-11, the owner's choice to try) or "lock". Chosen in the Walk bar; a browser
   // preference, never map data. A saved choice wins over the default.
   const fpMousePref = () => (store.get("fpMouse") === "lock" ? "lock" : "drag");
+  const levels3dPref = () => (store.get("levels3d") === "side" ? "side" : "stacked"); // Bird's-eye: levels stacked or side by side
 
   /* ---------------- top bar ---------------- */
   /** The levels list on the map: one line per level, its elevation on the right. It runs with renderTopbar on every edit,
@@ -189,7 +190,7 @@ const UI = (() => {
 
   /* ---------------- the bar on the map (menu plan slices 3 and 6) ----------------
      Map view: the tool, its keys as key-caps, the tool's choice, and the Display button.
-     Walk: "Walk", its keys, and the mouse mode. Bird's-eye hides the bar until slice 7. */
+     Walk: "Walk", its keys, and the mouse mode. Bird's-eye (slice 7): its keys, the level layout, Refresh and New tab. */
   // [value, label in the left panel, label in the bar, the bar's label when the window is narrow, what a drag removes]
   const ERASE_CHOICES = [
     ["all", "Everything", "Everything", "All", "Floor, objects, and any wall or door left with no floor beside it"],
@@ -264,6 +265,42 @@ const UI = (() => {
     $("mbChoice").title = "";
     fitMapKeys();
   }
+  // The Bird's-eye bar's keys, as the viewer (prototypes/spike3d) handles them: a drag orbits, a right-drag pans, the wheel zooms.
+  const BIRD_KEYS = [["Drag", "turn"], ["Right+drag", "pan"], ["Wheel", "zoom"]];
+  const BIRD_ICON = "M8 2l6 3.5L8 9 2 5.5zM2 8.5L8 12l6-3.5M2 11.5L8 15l6-3.5"; // as on the Bird's-eye button
+  const LEVEL_LAYOUTS = [
+    ["stacked", "Stacked", "Stack", "Stacked: the current level with the levels below it, as a cutaway. Pick the level in the levels list."],
+    ["side", "Side by side", "Side", "Side by side: every level laid out in a row."],
+  ];
+  /** The level layout is a preference of this browser (gridwalk.levels3d), not map data, so it is no undo step. */
+  function setLevels3d(v) {
+    const layout = v === "side" ? "side" : "stacked";
+    store.set("levels3d", layout); send3d({ type: "gridwalk:levels", layout });
+    renderMapBar();
+  }
+  function renderBirdBar() {
+    const st = S();
+    if (view3d.level !== st.levelIndex) { view3d.level = st.levelIndex; send3d({ type: "gridwalk:level", level: st.levelIndex }); } // the levels list picks the 3D level
+    const key = "bird|" + levels3dPref();
+    if (key === mapBarKey) return;
+    mapBarKey = key;
+    $("mapBar").setAttribute("aria-label", "Bird's-eye keys and levels");
+    $("btnDisplay").hidden = true;
+    $("mbTool").innerHTML = '<svg class="i" viewBox="0 0 16 16"><path d="' + BIRD_ICON + '"/></svg>';
+    $("mbTool").append(h("span", { text: "Bird's-eye" }));
+    $("mbTool").title = "Bird's-eye: the whole map in 3D, as it was when the view opened. Refresh shows your latest edits.";
+    $("mbKeys").replaceChildren(...BIRD_KEYS.map(keyChip));
+    $("mbKeys").title = "Drag to turn the view, right-drag to pan, and the wheel (or a pinch) to zoom. Tab walks inside the 3D view; Esc or the Map button goes back to the map.";
+    const g = seg(LEVEL_LAYOUTS.map(([v, full, short, tip]) => [v, [h("span", { class: "full", text: full }), h("span", { class: "short", text: short })], tip]), levels3dPref(), setLevels3d);
+    g.id = "mbLevels3d"; g.setAttribute("aria-label", "Levels");
+    [...g.children].forEach((b, n) => { b.dataset.levels = LEVEL_LAYOUTS[n][0]; b.setAttribute("aria-pressed", b.classList.contains("on") ? "true" : "false"); });
+    const refresh = btn("Refresh", open3d, null, "Refresh: show your latest edits in 3D. The view shows the map as it was when it opened, so edits show after Refresh (or a click on Bird's-eye).");
+    const tab = btn("New tab ↗", open3dTab, null, "Open the bird's-eye view in its own browser tab, for a second screen.");
+    refresh.id = "btnRefresh3d"; tab.id = "btnTab3d";
+    $("mbChoice").replaceChildren(h("span", { class: "lbl", text: "Levels" }), g, refresh, tab);
+    $("mbChoice").title = "";
+    fitMapKeys();
+  }
   let mapBarKey = "";
   /** On a window too narrow for all of a tool's keys, hide whole [keys, what it does] pairs from the end rather than
       cutting one in half. The bar's tooltip still has the full sentence. Runs after each render and when the bar resizes. */
@@ -274,10 +311,11 @@ const UI = (() => {
   }
   /** Runs with renderTopbar on every edit, so it only touches the page when what it shows changed. */
   function renderMapBar() {
-    const st = S(), bar = $("mapBar"), walk = !!st.map && st.mode === "fp", show = walk || (!!st.map && st.mode === "2d" && !view3d);
+    const st = S(), bar = $("mapBar"), walk = !!st.map && st.mode === "fp", bird = !!st.map && !walk && !!view3d, show = walk || bird || (!!st.map && st.mode === "2d");
     if (bar.hidden === show) bar.hidden = !show;
-    if (!show || walk) { if (menuEl === $("displayMenu")) closeMenu(); }
+    if (!show || walk || bird) { if (menuEl === $("displayMenu")) closeMenu(); }
     if (walk) { renderWalkBar(); return; }
+    if (bird) { renderBirdBar(); return; }
     if (!show) return;
     const choice = toolChoice(st), below = hasBelow();
     const key = [st.tool, choice ? choice.key : "", st.map.settingId, st.styleId, st.showGrid, st.showLight, st.showGhost, below].join("|");
@@ -462,6 +500,7 @@ const UI = (() => {
   function renderLeftView() {
     const away = S().mode === "fp" || !!view3d;
     if ($("app").classList.contains("tools-away") !== away) $("app").classList.toggle("tools-away", away);
+    if ($("app").classList.contains("birdseye") !== !!view3d) $("app").classList.toggle("birdseye", !!view3d); // lifts the bar on the map over the 3D view
   }
   function seg(options, current, onPick) {
     return h("div", { class: "seg", role: "group" }, options.map(([value, label, title]) => h("button", { type: "button", class: value === current ? "on" : "", title, onclick: () => onPick(value) }, label)));
@@ -1100,18 +1139,20 @@ const UI = (() => {
     try { localStorage.setItem(HANDOFF_3D_KEY, JSON.stringify({ at: Date.now(), level: st.levelIndex, json: IO.toJSON(st.map) })); return true; }
     catch (e) { toast("This map is too large to hand over directly. Save it, then use Load map JSON in the 3D view."); return false; }
   }
+  /** The viewer's address. It starts in the level layout this browser keeps (levels3dPref), so no message is needed on load. */
+  const viewerUrl = (embed) => VIEWER_3D + "?from=editor" + (embed ? "&embed=1&t=" + Date.now() : "") + (levels3dPref() === "side" ? "&levels=side" : "");
   function open3d() { // also refreshes the view when it is already open
     if (S().mode === "fp") Raycaster.exit();
     if (!handoff3d()) return;
-    const src = VIEWER_3D + "?from=editor&embed=1&t=" + Date.now();
-    if (view3d) { view3d.frame.src = src; toast("3D view refreshed from the map."); return; }
+    const src = viewerUrl(true);
+    if (view3d) { view3d.frame.src = src; view3d.level = S().levelIndex; toast("3D view refreshed from the map."); return; }
+    // The bar on the map holds what the old bar at the bottom of this view did: Refresh and New tab (renderBirdBar), and the
+    // Map button and Esc go back to the map. The page itself draws no bar here (?embed=1).
     const frame = h("iframe", { class: "view3d-frame", title: "3D view of this map", src });
-    const box = h("div", { class: "view3d" }, frame, h("div", { class: "view3d-bar" },
-      h("span", { text: "Bird's-eye view of this map. Edits show after Refresh." }),
-      btn("Refresh", open3d, null, "Show your latest edits in 3D (or click Bird's-eye again)"),
-      btn("Open in new tab ↗", open3dTab, null, "Open the bird's-eye view in its own browser tab"),
-      btn("Back to the map", close3d, "primary", "Back to the map view (Esc)")));
-    view3d = { box, frame, map: S().map };
+    const box = h("div", { class: "view3d" }, frame);
+    view3d = { box, frame, map: S().map, level: S().levelIndex };
+    // A message sent while the page reloads (Refresh) is lost, so say the layout and level again once it has loaded.
+    frame.addEventListener("load", () => { if (view3d && view3d.frame === frame) { send3d({ type: "gridwalk:levels", layout: levels3dPref() }); send3d({ type: "gridwalk:level", level: S().levelIndex }); } });
     $("stage").append(box);
     renderTopbar();
     setTimeout(() => { try { frame.focus(); } catch (e) { /* optional */ } }, 50);
@@ -1119,8 +1160,13 @@ const UI = (() => {
   function close3d() { if (!view3d) return; view3d.box.remove(); view3d = null; renderTopbar(); }
   function open3dTab() {
     if (!handoff3d()) return;
-    const win = window.open(VIEWER_3D + "?from=editor", "fivefootstep3d");
+    const win = window.open(viewerUrl(false), "fivefootstep3d");
     if (!win) toast("The browser blocked the new tab. Allow pop-ups for this site and try again.");
+  }
+  /** Tells the viewer in the frame what the bar chose. Only that frame, on this site, gets it; the page checks the sender too. */
+  function send3d(msg) {
+    const win = view3d && view3d.frame.contentWindow;
+    if (win && location.origin !== "null") win.postMessage(msg, location.origin);
   }
   window.addEventListener("message", (ev) => { if (ev.origin === location.origin && ev.data && ev.data.type === "ffs-close-3d") close3d(); });
   function goFirstPerson(cell) {
