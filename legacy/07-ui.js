@@ -28,7 +28,6 @@ const UI = (() => {
     measure: "M2 11.5l9.5-9.5 2.5 2.5L4.5 14zM5 9l1.5 1.5M7 7l1.5 1.5M9 5l1.5 1.5",
     erase: "M9.5 2.5l4 4-6.5 6.5H4.5l-2-2zM6 6l4 4M7 13h7",
   };
-  let libTab = "objects";
   const genPrefs = { density: "normal", hazards: "normal" };
   /** The share-link parameters of the last generation, tied to the map object it made. Any other way of getting a map (a file, a sample, a blank map) leaves it pointing at an older map object, so it stops counting. */
   let lastGen = null;
@@ -117,6 +116,7 @@ const UI = (() => {
     renderMapChip();
     renderMapBar();
     renderLevels();
+    renderLeftView();
   }
   /** The map chip. This runs on every edit, so it only touches the page when the name, setting or style changed. */
   function renderMapChip() {
@@ -385,14 +385,26 @@ const UI = (() => {
   }
 
   /* ---------------- tools ---------------- */
+  /** The nine tools, three by three, in TOOLS order. */
   function renderTools() {
     const st = S();
     $("tools").replaceChildren(...TOOLS.map((t) => {
-      const b = h("button", { class: "tool" + (st.tool === t.id ? " on" : ""), type: "button", title: t.name + " (" + t.key + "): " + t.hint, onclick: () => Editor.setTool(t.id) });
+      const b = h("button", { class: "tool" + (st.tool === t.id ? " on" : ""), type: "button", "data-tool": t.id, title: t.name + " (" + t.key + "): " + t.hint, onclick: () => pickTool(t.id) });
       b.innerHTML = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" stroke-linecap="round"><path d="' + TOOL_ICONS[t.id] + '"/></svg>';
       b.append(h("span", { text: t.name }), h("kbd", { text: t.key }));
       return b;
     }));
+  }
+  /** The tools draw on the Map view, so in Walk or Bird's-eye a tool card first goes back to the map, then picks the tool. */
+  function pickTool(id) {
+    if (view3d) close3d();
+    if (S().mode === "fp") Raycaster.exit();
+    Editor.setTool(id);
+  }
+  /** Walk and Bird's-eye dim the tools, hide their choices and the library, and show a note. renderTopbar runs this on every view change. */
+  function renderLeftView() {
+    const away = S().mode === "fp" || !!view3d;
+    if ($("app").classList.contains("tools-away") !== away) $("app").classList.toggle("tools-away", away);
   }
   function seg(options, current, onPick) {
     return h("div", { class: "seg", role: "group" }, options.map(([value, label, title]) => h("button", { type: "button", class: value === current ? "on" : "", title, onclick: () => onPick(value) }, label)));
@@ -423,18 +435,28 @@ const UI = (() => {
     } else if (st.tool === "prefab") {
       const pf = Library.get(st.prefabId, st.prefabRot, "stone");
       kids.push(h("div", { class: "opt-row" }, h("span", { class: "opt-label", text: (pf ? pf.name + ", " + pf.w + " x " + pf.h + " cells" : "Nothing") }), h("button", { class: "btn small", type: "button", onclick: () => Editor.rotate(), text: "Turn (R)" })));
-      if (libTab !== "prefabs") kids.push(h("div", { class: "opt-row" }, btn("Browse prebuilts", () => { libTab = "prefabs"; renderCatalog(true); }, "small")));
+    } else if (st.tool === "select") {
+      kids.push(h("p", { class: "tool-note", text: "Click something on the map to select it. Its properties show in the panel on the right." }));
+    } else if (st.tool === "measure") {
+      kids.push(h("p", { class: "tool-note", text: "Drag on the map to read a distance, or Shift+drag for a radius. The line stays until you press Esc, so you can show it to the table." }));
     }
     // The tool's keys show in the bar on the map (renderMapBar), so the panel no longer repeats its hint.
+    // The Object and Prebuilt tools' lists are the library below (renderCatalog).
     box.replaceChildren(...kids.filter(Boolean));
     renderStatus();
   }
 
-  /* ---------------- object catalog ---------------- */
-  function catalogItem(e, settingId) {
-    const cv = h("canvas", { width: 156, height: 156 });
-    Render2D.thumb(cv, e, settingId);
-    const b = h("button", { type: "button", class: "cat-item", title: e.name + " (" + e.footprint.join(" x ") + (e.blocksMovement ? ", blocks movement" : "") + (e.light ? ", gives light" : "") + ")", onclick: () => Editor.pickCatalog(e.typeId) }, cv, h("span", { text: e.name }));
+  /* ---------------- the library: it follows the tool ----------------
+     The Object tool shows every object, the Prebuilt tool every prebuilt; the other tools show their choices above instead. */
+  const libKind = () => (S().tool === "object" ? "objects" : S().tool === "prefab" ? "prefabs" : null);
+  let lastLibKind = null;
+  // An object's picture depends only on the object and the setting, so the three groups reuse them while you search or collapse.
+  const thumbs = { settingId: null, byType: new Map() };
+  function catalogItem(e, settingId, reuse) {
+    if (thumbs.settingId !== settingId) { thumbs.settingId = settingId; thumbs.byType.clear(); }
+    let cv = reuse ? thumbs.byType.get(e.typeId) : null;
+    if (!cv) { cv = h("canvas", { width: 156, height: 156 }); Render2D.thumb(cv, e, settingId); if (reuse) thumbs.byType.set(e.typeId, cv); }
+    const b = h("button", { type: "button", class: "cat-item", title: e.name + " (" + e.footprint.join(" x ") + (e.blocksMovement ? ", blocks movement" : "") + (e.light ? ", gives light" : "") + ")" + (e.placement === "edge" ? ". Picks the Door tool" : ""), onclick: () => Editor.pickCatalog(e.typeId) }, cv, h("span", { text: e.name }));
     b.dataset.typeId = e.typeId;
     return b;
   }
@@ -445,46 +467,74 @@ const UI = (() => {
     b.dataset.prefabId = def.id;
     return b;
   }
+  /** A group heading that folds its group away. The folded groups are kept in this browser (gridwalk.collapsed). While searching, every group is open. */
+  function libHead(id, title, count, open, group) {
+    const b = h("button", { type: "button", class: "cat-head" + (open ? " open" : ""), "aria-expanded": open ? "true" : "false", onclick: () => { if (collapsed.has(id)) collapsed.delete(id); else collapsed.add(id); store.set("collapsed", [...collapsed]); renderCatalog(); } }, h("span", { text: title }), h("small", { text: count }));
+    if (group) b.dataset.group = group;
+    return b;
+  }
+  /** Objects in CATEGORIES order, each kind under a small heading; kinds the list does not hold are left out. */
+  function byKind(items, settingId) {
+    const out = [], known = new Set(CATEGORIES.map((c) => c.id));
+    for (const cat of CATEGORIES.concat([{ id: null, name: "Other" }])) {
+      const some = items.filter((e) => (cat.id ? e.category === cat.id : !known.has(e.category)));
+      if (some.length) out.push(h("div", { class: "cat-sub", text: cat.name }), h("div", { class: "cat-grid" }, some.map((e) => catalogItem(e, settingId, true))));
+    }
+    return out;
+  }
   function renderCatalog(force) {
-    const st = S(), q = $("catalogSearch").value.trim().toLowerCase();
-    const key = [libTab, st.map.settingId, st.showAllSettings, q, st.recent.join(","), [...collapsed].join(",")].join("|");
+    const st = S(), kind = libKind();
+    $("catalogSection").hidden = !kind;
+    if (!kind) return;
+    if (kind !== lastLibKind) { lastLibKind = kind; $("catalogSearch").value = ""; force = true; }
+    const q = $("catalogSearch").value.trim().toLowerCase();
+    const key = [kind, st.map.settingId, q, st.recent.join(","), [...collapsed].join(",")].join("|");
     if (!force && key === catalogKey) { highlightCatalog(); return; }
     catalogKey = key;
-    const tabs = seg([["objects", "Objects"], ["prefabs", "Prebuilts"]], libTab, (v) => { libTab = v; renderCatalog(true); });
-    tabs.classList.add("lib-tabs");
-    $("catalogSearch").placeholder = libTab === "prefabs" ? "Find a prebuilt" : "Find an object";
-    if (libTab === "prefabs") {
-      const kidsP = [tabs], found = Library.PREFABS.filter((d) => !q || d.name.toLowerCase().includes(q) || d.group.toLowerCase().includes(q));
+    $("catalogTitle").textContent = kind === "prefabs" ? "Prebuilts" : "Objects";
+    $("catalogSearch").placeholder = "Find " + (kind === "prefabs" ? "a prebuilt" : "an object");
+    $("catalogSearch").setAttribute("aria-label", $("catalogSearch").placeholder);
+    const kids = [];
+    if (kind === "prefabs") {
+      const found = Library.PREFABS.filter((d) => !q || d.name.toLowerCase().includes(q) || d.group.toLowerCase().includes(q));
       for (const gname of Library.GROUPS) {
-        const items = found.filter((d) => d.group === gname), id = "pre:" + gname, open = q || !collapsed.has(id);
+        const items = found.filter((d) => d.group === gname), id = "pre:" + gname, open = !!q || !collapsed.has(id);
         if (!items.length) continue;
-        kidsP.push(h("button", { type: "button", class: "cat-head" + (open ? " open" : ""), "aria-expanded": open ? "true" : "false", onclick: () => { if (collapsed.has(id)) collapsed.delete(id); else collapsed.add(id); store.set("collapsed", [...collapsed]); renderCatalog(); } }, h("span", { text: gname }), h("small", { text: String(items.length) })));
-        if (open) kidsP.push(h("div", { class: "cat-grid pre" }, items.map((d) => prefabItem(d, st.map))));
+        kids.push(libHead(id, gname, String(items.length), open));
+        if (open) kids.push(h("div", { class: "cat-grid pre" }, items.map((d) => prefabItem(d, st.map))));
       }
-      if (!found.length) kidsP.push(h("p", { class: "hint", text: 'No prebuilt matches "' + q + '".' }));
-      $("catalog").replaceChildren(...kidsP);
-      $("catalogCount").textContent = found.length + " of " + Library.PREFABS.length;
-      highlightCatalog();
-      return;
+      if (!found.length) kids.push(h("p", { class: "hint", text: 'No prebuilt matches "' + q + '".' }));
+      $("catalogCount").textContent = q ? found.length + " of " + Library.PREFABS.length : String(Library.PREFABS.length);
+    } else {
+      // Three groups that together hold every object once: the setting's picks (its objectPalette), the rest of what catalogFor
+      // offers this setting, and the objects catalogFor would leave out here. Every object can be placed in every setting.
+      const setting = getSetting(st.map.settingId), match = (e) => !q || e.name.toLowerCase().includes(q) || e.category.includes(q);
+      const picks = setting.objectPalette.map((id) => CATALOG_BY_ID[id]).filter(Boolean), pickIds = new Set(picks.map((e) => e.typeId));
+      const offered = new Set(catalogFor(setting.settingId).map((e) => e.typeId));
+      const groups = [
+        ["picks", "Picks for " + setting.name, picks, false],
+        ["rest", "Everything else", CATALOG.filter((e) => offered.has(e.typeId) && !pickIds.has(e.typeId)), true],
+        ["other", "Usually in other settings", CATALOG.filter((e) => !offered.has(e.typeId) && !pickIds.has(e.typeId)), true],
+      ];
+      if (!q && st.recent.length) {
+        const open = !collapsed.has("recent"), recent = st.recent.map((id) => CATALOG_BY_ID[id]).filter(Boolean);
+        kids.push(libHead("recent", "Recent", String(recent.length), open, "recent"));
+        if (open) kids.push(h("div", { class: "cat-grid", "data-group": "recent" }, recent.map((e) => catalogItem(e, setting.settingId, false))));
+      }
+      let n = 0;
+      for (const [gid, title, items, kinds] of groups) {
+        const found = items.filter(match), id = "lib:" + gid, open = !!q || !collapsed.has(id);
+        n += found.length;
+        if (q && !found.length) continue;
+        kids.push(libHead(id, title, q ? found.length + " of " + items.length : String(items.length), open, gid));
+        if (open) kids.push(h("div", { class: "lib-group", "data-group": gid }, kinds ? byKind(found, setting.settingId) : h("div", { class: "cat-grid" }, found.map((e) => catalogItem(e, setting.settingId, true)))));
+      }
+      if (!n) kids.push(h("p", { class: "hint", text: 'No object matches "' + q + '".' }));
+      $("catalogCount").textContent = q ? n + " of " + CATALOG.length : String(CATALOG.length);
     }
-    const setting = getSetting(st.map.settingId);
-    const offered = catalogFor(setting.settingId, st.showAllSettings).filter((e) => !q || e.name.toLowerCase().includes(q) || e.category.includes(q));
-    const kids = [tabs];
-    const group = (id, title, items) => {
-      if (!items.length) return;
-      const open = q || !collapsed.has(id);
-      kids.push(h("button", { type: "button", class: "cat-head" + (open ? " open" : ""), "aria-expanded": open ? "true" : "false", onclick: () => { if (collapsed.has(id)) collapsed.delete(id); else collapsed.add(id); store.set("collapsed", [...collapsed]); renderCatalog(); } }, h("span", { text: title }), h("small", { text: String(items.length) })));
-      if (open) kids.push(h("div", { class: "cat-grid" }, items.map((e) => catalogItem(e, setting.settingId))));
-    };
-    if (!q) {
-      group("recent", "Recent", st.recent.map((id) => CATALOG_BY_ID[id]).filter(Boolean));
-      group("picks", setting.name + " picks", setting.objectPalette.map((id) => CATALOG_BY_ID[id]).filter(Boolean));
-    }
-    for (const cat of CATEGORIES) group(cat.id, cat.name, offered.filter((e) => e.category === cat.id));
-    if (!offered.length) kids.push(h("p", { class: "hint", text: 'No object matches "' + q + '". Tick All to search every setting.' }));
     $("catalog").replaceChildren(...kids);
-    $("catalogCount").textContent = offered.length + " of " + CATALOG.length;
     highlightCatalog();
+    $("catalogSection").dataset.kind = kind;
   }
   function highlightCatalog() {
     const st = S(), active = st.tool === "door" ? st.doorTypeId : st.tool === "object" ? st.objectTypeId : null;
@@ -859,7 +909,7 @@ const UI = (() => {
     spy();
   }
   const SHORTCUTS = [
-    ["Select", "V"], ["Brush (paint floor)", "B"], ["Room (floor + walls)", "M"], ["Wall", "W"], ["Door", "D"], ["Object", "O"], ["Prebuilt room or scene", "P"], ["Measure a distance (Shift+drag for a radius)", "T"], ["Erase: click one thing, drag an area", "X"],
+    ["Select", "V"], ["Measure a distance (Shift+drag for a radius)", "T"], ["Erase: click one thing, drag an area", "X"], ["Brush (paint floor)", "B"], ["Room (floor + walls)", "M"], ["Wall", "W"], ["Door", "D"], ["Object", "O"], ["Prebuilt room or scene", "P"],
     ["Rotate", "R"], ["Delete selection", "Delete"], ["Copy, cut, paste objects", "Ctrl+C, X, V"], ["Duplicate", "Ctrl+D"], ["Select all objects", "Ctrl+A"], ["Add to selection", "Shift+click"],
     ["Nudge selection / pan", "Arrow keys"], ["Undo", "Ctrl+Z"], ["Redo", "Ctrl+Y"], ["Save JSON", "Ctrl+S"], ["Open a map file", "Ctrl+O"],
     ["Erase with any tool", "Alt+drag"], ["Fill rectangle (Brush)", "Shift+drag"], ["Erase floor only (was the Erase brush)", "X, then Floor only"], ["Brush size", "[ and ]"],
@@ -1046,7 +1096,7 @@ const UI = (() => {
     if (typing) { if (k === "Escape") t.blur(); return; }
     if (k === "Alt") { st.altDown = true; Editor.invalidate(); ev.preventDefault(); return; }
     const tool = TOOLS.find((x) => x.key.toLowerCase() === lk);
-    if (tool) { Editor.setTool(tool.id); ev.preventDefault(); return; }
+    if (tool) { pickTool(tool.id); ev.preventDefault(); return; } // in Bird's-eye a tool key goes back to the map, as a click on its card does
     switch (lk) {
       case "r": Editor.rotate(); break;
       case "Delete": case "Backspace": Editor.deleteSelection(); break;
@@ -1126,7 +1176,6 @@ const UI = (() => {
     $("btnLeft").onclick = () => { $("app").classList.toggle("hide-left"); Editor.resize(); };
     $("btnRight").onclick = () => { $("app").classList.toggle("hide-right"); Editor.resize(); };
     $("catalogSearch").addEventListener("input", () => renderCatalog());
-    $("chkAllSettings").addEventListener("change", (ev) => { S().showAllSettings = ev.target.checked; renderCatalog(); });
     if (window.matchMedia && window.matchMedia("(max-width: 860px)").matches) $("app").classList.add("hide-left", "hide-right");
 
     Bus.on("map", refreshAll);

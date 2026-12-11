@@ -12,11 +12,16 @@ const Bus = (() => {
   };
 })();
 
-/* hint: one sentence, for tooltips and the status bar. keys: the same, as [keys, what it does] pairs for the bar on the map,
+/* The order is the left panel's 3 x 3 grid: Select, Measure, Erase / Brush, Room, Wall / Door, Object, Prebuilt. Shortcuts go by key, not by position.
+   hint: one sentence, for tooltips and the status bar. keys: the same, as [keys, what it does] pairs for the bar on the map,
    which draws each "+"-joined part of the keys as a key-cap. Check a pair against the pointer handlers before adding it. */
 const TOOLS = [
   { id: "select", name: "Select", key: "V", hint: "Click to select, drag to move, drag empty space to box-select. Shift+click adds. Handles resize and rotate.",
     keys: [["Click", "select"], ["Drag", "move"], ["Drag empty", "box-select"], ["Shift+click", "add"]] },
+  { id: "measure", name: "Measure", key: "T", hint: "Drag to measure a distance. Shift+drag measures a radius. Esc clears.",
+    keys: [["Drag", "a distance"], ["Shift+drag", "a radius"], ["Esc", "clear"]] },
+  { id: "erase", name: "Erase", key: "X", hint: "Click to remove one thing. Drag to erase an area.",
+    keys: [["Click", "one thing"], ["Drag", "an area"]] },
   { id: "brush", name: "Brush", key: "B", hint: "Drag to paint floor. Shift+drag fills a rectangle. Alt+drag erases.",
     keys: [["Drag", "paint"], ["Shift+drag", "rectangle"], ["Alt+drag", "erase"]] },
   { id: "room", name: "Room", key: "M", hint: "Drag a rectangle to get floor with walls around it.",
@@ -29,10 +34,6 @@ const TOOLS = [
     keys: [["Click", "place"], ["R", "rotate"], ["Alt+click", "remove"]] },
   { id: "prefab", name: "Prebuilt", key: "P", hint: "Click to stamp a ready-made room or scene. R turns it. Everything it lays down stays editable.",
     keys: [["Click", "stamp"], ["R", "turn"]] },
-  { id: "measure", name: "Measure", key: "T", hint: "Drag to measure a distance. Shift+drag measures a radius. Esc clears.",
-    keys: [["Drag", "a distance"], ["Shift+drag", "a radius"], ["Esc", "clear"]] },
-  { id: "erase", name: "Erase", key: "X", hint: "Click to remove one thing. Drag to erase an area.",
-    keys: [["Click", "one thing"], ["Drag", "an area"]] },
 ];
 
 const Editor = (() => {
@@ -45,7 +46,7 @@ const Editor = (() => {
     hover: null, hoverTarget: null, anchor: null, drag: null,
     measure: null,     // {levelId,x0,y0,x1,y1,radius}: the Measure tool's line. Editor state only: never saved, never in History, never exported.
     view: { ox: 40, oy: 40, zoom: 24 }, // CSS px; zoom = px per cell
-    styleId: "tactical", showGrid: true, showLight: true, showGhost: true, showAllSettings: false,
+    styleId: "tactical", showGrid: true, showLight: true, showGhost: true,
     spaceDown: false, altDown: false, zooming: false, clipboard: null, recent: [],
   };
   const ZOOM_MIN = 5, ZOOM_MAX = 128;
@@ -209,16 +210,20 @@ const Editor = (() => {
     fitView();
     invalidate();
   }
-  function syncPaletteToSetting() {
+  /** The floor goes to the setting's own. A new map also starts on an object its setting offers; a setting change keeps the chosen
+      object, because the library lists every object in every setting (only an unknown id falls back). */
+  function syncPaletteToSetting(keepObject) {
     const s = getSetting(state.map.settingId);
     state.terrainId = s.defaultTerrain;
-    const offered = catalogFor(s.settingId, state.showAllSettings).filter((e) => e.placement !== "edge");
+    const cur = CATALOG_BY_ID[state.objectTypeId];
+    if (keepObject && cur && cur.placement !== "edge") return;
+    const offered = catalogFor(s.settingId).filter((e) => e.placement !== "edge");
     if (!offered.some((e) => e.typeId === state.objectTypeId)) state.objectTypeId = (offered[0] || CATALOG[6]).typeId;
   }
   function setSetting(settingId) {
     if (!SETTING_BY_ID[settingId] || settingId === state.map.settingId) return;
     History.exec(state.map, { t: "prop", L: null, key: "settingId", a: state.map.settingId, b: settingId });
-    syncPaletteToSetting();
+    syncPaletteToSetting(true);
     Bus.emit("tool"); changed();
   }
   function setLevel(i, keepView) {
