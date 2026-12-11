@@ -380,9 +380,12 @@ const UI = (() => {
     button.title = "Style: " + name + ". " + (STYLE_INFO[st.styleId] || "") + " Click to choose another. It does not change the map itself.";
   }
   /** The Style list under the bar's Style button: each style drawn in this map's setting, with when to pick it. A pick closes it. */
+  /** Fills the Style list. It refills while open (G, L or H redraw the bar), so the row that had focus gets it back. */
   function fillStyleMenu() {
-    const st = S(), setting = getSetting(st.map.settingId);
-    $("styleMenu").replaceChildren(...Object.keys(Render2D.STYLES).map((id) => styleRow(id, setting, id === st.styleId, (v) => { closeMenu(); setStyle(v); $("btnStyle").focus(); })));
+    const st = S(), setting = getSetting(st.map.settingId), menu = $("styleMenu");
+    const had = menu.contains(document.activeElement) ? document.activeElement.dataset.style : null;
+    menu.replaceChildren(...Object.keys(Render2D.STYLES).map((id) => styleRow(id, setting, id === st.styleId, (v) => { closeMenu(); setStyle(v); $("btnStyle").focus(); })));
+    if (had) { const row = menu.querySelector('[data-style="' + had + '"]'); if (row) row.focus({ preventScroll: true }); }
   }
   function toggleShow(key) {
     if (key === "showGhost" && !hasBelow()) return;
@@ -518,7 +521,8 @@ const UI = (() => {
       kids.push(choices);
     } else if (st.tool === "door") {
       kids.push(h("div", { class: "cat-grid edge-cards", role: "group", "aria-label": "Door" }, CATALOG.filter((e) => e.placement === "edge").map((e) => {
-        const b = catalogItem(e, st.map.settingId, true);
+        // not the library's cached canvas: a canvas sits in one place, and the library would lose its door pictures
+        const b = catalogItem(e, st.map.settingId, false);
         b.classList.toggle("on", st.doorTypeId === e.typeId); b.setAttribute("aria-pressed", st.doorTypeId === e.typeId ? "true" : "false");
         b.title = e.name + ". Click a cell edge on the map to place it; click a door to open or close it.";
         return b;

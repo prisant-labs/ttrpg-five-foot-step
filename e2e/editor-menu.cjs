@@ -706,6 +706,11 @@ const server = http.createServer((req, res) => {
   check('Tab past the last style wraps to the first, stays in the list and does not start Walk', (await mode()) !== 'fp' && (await inPanel()) && (await dispOpen()) && (await G(() => document.activeElement.dataset.style)) === 'tactical');
   await page.keyboard.press('Shift+Tab'); await page.waitForTimeout(150);
   check('Shift+Tab before the first style wraps to the last', (await inPanel()) && (await G(() => document.activeElement.dataset.style)) === 'painted');
+  await page.keyboard.press('g'); await page.waitForTimeout(120);
+  check('G with the list open toggles the grid and keeps focus on the same style (PR 84 review)', (await opt('showGrid')) === false && (await dispOpen()) && (await G(() => document.activeElement.dataset.style)) === 'painted');
+  await page.keyboard.press('ArrowUp'); await page.waitForTimeout(60);
+  check('the arrows still move inside the list after G', (await G(() => document.activeElement.dataset.style)) === 'parchment' && (await G(() => Gridwalk.Editor.level().objects.map((o) => o.x + ',' + o.y).join(' '))) === dPos);
+  await page.keyboard.press('g'); await page.waitForTimeout(80);
   await page.keyboard.press('Escape'); await page.waitForTimeout(60);
   check('Esc closes the list and gives focus back to Style', !(await dispOpen()) && (await G(() => document.activeElement && document.activeElement.id)) === 'btnStyle');
   await page.click('#btnStyle'); await page.waitForTimeout(120);
@@ -957,6 +962,11 @@ const server = http.createServer((req, res) => {
   await page.locator('#left').screenshot({ path: 'e2e/out/menu-left-wall.png' });
   await card('door').click(); await page.waitForTimeout(80);
   await page.locator('#left').screenshot({ path: 'e2e/out/menu-left-door.png' });
+  // PR 84 review: the Door cards must not take the library's door pictures. Object, then Door, then Object again.
+  await card('object').click(); await page.click('#libOpenAll'); await page.waitForTimeout(150);
+  await card('door').click(); await page.waitForTimeout(80); await card('object').click(); await page.waitForTimeout(150);
+  const doorPics = await G(() => [...document.querySelectorAll('#catalog .cat-item')].filter((b) => Gridwalk.Model.CATALOG.find((e) => e.typeId === b.dataset.typeId && e.placement === 'edge')).map((b) => !!b.querySelector('canvas')));
+  check('after the Door tool, the library still shows a picture for every door', doorPics.length >= 1 && doorPics.every(Boolean), doorPics);
   check('Object shows the object list, its kinds folded into rows', shows.object.lib === 'Objects' && shows.object.items >= 1 && shows.object.subs.length >= 5 && shows.object.pre === 0, shows.object);
   check('Prebuilt shows the prebuilt list', shows.prefab.lib === 'Prebuilts' && shows.prefab.subs.length === (await G(() => Gridwalk.Library.GROUPS.length)), shows.prefab);
   // H2: every prebuilt group starts as one folded row with its count and up to four small pictures; Open all opens them all.
