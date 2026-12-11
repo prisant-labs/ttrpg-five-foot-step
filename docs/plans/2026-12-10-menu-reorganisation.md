@@ -82,6 +82,17 @@ Each slice is its own pull request, merged through the solo-repo merge check bef
 
 ### Progress
 
+- **Slice 5 (the left panel) is built.** `TOOLS` is in grid order, so `renderTools()` draws the 3 x 3 grid as it is; keys go by `key`, not position. The library follows `Editor.state.tool`: `#catalogSection` shows only for the Object and Prebuilt tools, with `#catalogTitle` saying which. `libTab`, `#chkAllSettings` and `state.showAllSettings` are gone; `showAllSettings` was never in the saved map. The object list builds its three groups from `objectPalette` and `catalogFor()`, with `data-group` `picks`, `rest` and `other`. It differs from the prototype in four ways:
+  - Every object shows; there is no "Show all" button. Inside Everything else and Usually in other settings the objects sit under small headings by kind, in `CATEGORIES` order, because 127 objects in one grid are hard to scan.
+  - **Recent** stays, as its own strip above the three groups, and hides while you search. A group heading folds its group, as the category headings did, and the fold is kept in `gridwalk.collapsed`.
+  - The tool cards keep their native tooltips (name, key and hint). The prototype's rich hover card and "new" badges were not built.
+  - Doors are among the 148 objects, so they are listed (under Everything else, Doors). Picking one switches to the Door tool, as before.
+  A setting change now keeps the chosen object (`syncPaletteToSetting(true)` in `setSetting`); a new map still starts on an object its setting offers.
+  In Walk and Bird's-eye, `#app.tools-away` dims the cards and shows `#viewNote`; `pickTool()` leaves the view before `setTool`. A tool key in Bird's-eye does the same, when the page has the keyboard (the 3D frame usually has it). `#app.walking` no longer disables `#left`.
+  Notes for the later slices:
+  - **`#toolSection` now scrolls** (`flex: 0 1 auto`) so the Brush's floors stay reachable on a short window with the library hidden.
+  - **The reference screenshots** that show the left panel need the usual refresh from a Linux CI run; `y2-prebuilts` now shows the Prebuilt tool's list without the switch.
+
 - **Slice 4 (the levels list) is built.** `#levels` sits in `#stage` at left 8 px, top 52 px (under the bar), z-index 5 so it also shows over Walk and Bird's-eye. It is 168 px wide and its lines scroll after 150 px. The right-click menu is `#levelMenu`, opened by `openLevelMenu()` through `menuEl` and `menuAnchor`; it makes the clicked level current first, as the prototype does, so Rename, Move up, Move down, Duplicate and Delete act on the current level. The list order is the order of `map.levels`: Move up is the old Move left. A level's elevation does not follow its order.
   Notes for the later slices:
   - **`#viewSection` is not empty.** It still holds the setting row (`#btnSettingRow`) under a "Setting" heading, so slice 4 did not delete it. The slice that moves the setting row out deletes the section and its CSS.
