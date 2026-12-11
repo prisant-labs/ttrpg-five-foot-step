@@ -448,6 +448,11 @@ const server = http.createServer((req, res) => {
   check('the File menu takes focus, and ArrowDown moves to its next item', !!fileFirst && (await focused()) !== fileFirst, [fileFirst, await focused()]);
   await page.keyboard.press('Escape');
   check('arrows inside the File menu do not nudge the selection', (await objPos()) === posBefore);
+  await page.click('#btnSettingPart'); await page.waitForTimeout(150);
+  const gridWas = await G(() => Gridwalk.Editor.state.showGrid);
+  await page.keyboard.press('g'); await page.waitForTimeout(80);
+  check('letter shortcuts still reach the editor with a menu open (G toggles the grid)', (await G(() => Gridwalk.Editor.state.showGrid)) === !gridWas);
+  await page.keyboard.press('g'); await page.keyboard.press('Escape');
   await G(() => Gridwalk.Editor.select(null));
 
   check('no console errors', errors.length === 0, errors);

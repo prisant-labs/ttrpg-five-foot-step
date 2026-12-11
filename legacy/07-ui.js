@@ -140,6 +140,7 @@ const UI = (() => {
   }
   /** Keys while focus is inside an open menu: arrows move between its items, Home and End jump to the ends. Tab, Enter and
       Space keep their native meaning. Returns true when it used the key. */
+  const MENU_KEYS = new Set(["Tab", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Home", "End", "Enter", " ", "Delete", "Backspace"]);
   function menuKeys(ev) {
     const k = ev.key, items = [...menuEl.querySelectorAll("button:not([disabled])")], i = items.indexOf(document.activeElement);
     if (!items.length || !["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Home", "End"].includes(k)) return false;
@@ -941,9 +942,10 @@ const UI = (() => {
         if (!closeMenu()) closeModal(); else if (back) back.focus();
         ev.preventDefault(); ev.stopImmediatePropagation(); return;
       }
-      // While focus is inside an open menu, plain keys belong to it: Tab must not start Walk, and arrows must not nudge the
-      // selection or move the walker. Ctrl and Cmd shortcuts (save, undo) still reach the editor.
-      if (menuEl && menuEl.contains(ev.target) && !ev.ctrlKey && !ev.metaKey) { if (menuKeys(ev)) ev.preventDefault(); ev.stopImmediatePropagation(); return; }
+      // While focus is inside an open menu, its navigation keys belong to it: Tab must not start Walk, arrows must not nudge
+      // the selection or move the walker, and Enter, Space and Delete act on the focused item, not the map. Letter shortcuts
+      // (G, L and H beside an open Display panel) and Ctrl or Cmd shortcuts (save, undo) still reach the editor.
+      if (menuEl && menuEl.contains(ev.target) && !ev.ctrlKey && !ev.metaKey && MENU_KEYS.has(ev.key)) { if (menuKeys(ev)) ev.preventDefault(); ev.stopImmediatePropagation(); return; }
       if (S().mode === "fp" && modalOpen()) ev.stopImmediatePropagation();
     }, true);
     window.addEventListener("keydown", onKeyDown); window.addEventListener("keyup", onKeyUp); window.addEventListener("paste", onPaste);
