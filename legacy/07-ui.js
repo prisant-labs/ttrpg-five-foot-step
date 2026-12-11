@@ -54,14 +54,75 @@ const UI = (() => {
       h("button", { class: "tab add", type: "button", title: "Add a level below the others", onclick: () => { Editor.addLevel(); toast("Added " + Editor.level().name + ". Set its elevation in the panel on the right."); } }, "+ Level"),
     );
   }
+  let chipThumbKey = "";
   function renderTopbar() {
     const st = S();
     $("selSetting").value = st.map.settingId; $("selStyle").value = st.styleId;
     $("btnUndo").disabled = !History.canUndo(); $("btnRedo").disabled = !History.canRedo();
     if (view3d && view3d.map !== st.map) { view3d.box.remove(); view3d = null; }
-    $("btnView2d").classList.toggle("on", st.mode === "2d" && !view3d); $("btnViewFp").classList.toggle("on", st.mode === "fp"); $("btnView3d").classList.toggle("on", !!view3d);
+    for (const [id, on] of [["btnView2d", st.mode === "2d" && !view3d], ["btnView3d", !!view3d], ["btnViewFp", st.mode === "fp"]]) { $(id).classList.toggle("on", on); $(id).setAttribute("aria-pressed", on ? "true" : "false"); }
     for (const [id, key] of [["tgGrid", "showGrid"], ["tgLight", "showLight"], ["tgGhost", "showGhost"]]) { $(id).classList.toggle("on", !!st[key]); $(id).setAttribute("aria-pressed", st[key] ? "true" : "false"); }
+    renderMapChip();
     renderTabs();
+  }
+  /** The map chip. This runs on every edit, so it only touches the page when the name, setting or style changed. */
+  function renderMapChip() {
+    const st = S(), name = st.map.name || "Untitled map", setting = getSetting(st.map.settingId);
+    if ($("mapChipName").textContent !== name) { $("mapChipName").textContent = name; $("btnMapMenu").title = name + ": rename the map or change its setting"; }
+    const key = setting.settingId + ":" + st.styleId;
+    if (key === chipThumbKey) return;
+    chipThumbKey = key;
+    settingPreview($("mapChipThumb"), setting, st.styleId);
+    $("mapChipSetting").textContent = setting.name;
+    $("btnSettingPart").title = "Setting: " + setting.name + ". One setting covers the whole map and every level. Click to change it; nothing you drew is lost.";
+  }
+  /** Opens the way to change the whole map's setting. Both the map chip's right part and its menu's Change setting call this.
+      For now it opens the Setting list at the top of the right panel, showing the panel first if it is hidden.
+      Slice 2 of the menu plan replaces this one function with the setting picker under the chip. */
+  function openSettingPicker() {
+    closeMenu();
+    if ($("app").classList.contains("hide-right")) { $("app").classList.remove("hide-right"); Editor.resize(); }
+    const sel = $("selSetting");
+    sel.focus();
+    try { if (typeof sel.showPicker === "function") sel.showPicker(); } catch (e) { /* the list still has focus: a click or Alt+Down opens it */ }
+  }
+
+  /* Drop-down menus under top bar buttons. One is open at a time; a click outside, Esc, a resize or any dialog closes it. */
+  let menuEl = null, menuAnchor = null;
+  function closeMenu() {
+    if (!menuEl) return false;
+    menuEl.hidden = true; menuAnchor.setAttribute("aria-expanded", "false");
+    menuEl = null; menuAnchor = null;
+    return true;
+  }
+  /** Open the menu under its button, or close it when it is already open. alignRight lines its right edge up with the button's. */
+  function toggleMenu(menu, anchor, fill, alignRight) {
+    if (menuEl === menu) { closeMenu(); return; }
+    closeMenu();
+    if (fill) fill();
+    menu.hidden = false;
+    const r = anchor.getBoundingClientRect(), w = menu.offsetWidth;
+    menu.style.left = Math.max(8, Math.min(alignRight ? r.right - w : r.left, window.innerWidth - w - 8)) + "px";
+    menu.style.top = (r.bottom + 6) + "px";
+    anchor.setAttribute("aria-expanded", "true");
+    menuEl = menu; menuAnchor = anchor;
+  }
+  function fillMapMenu() {
+    const map = S().map, n = map.levels.length;
+    $("mapMenuCap").replaceChildren(h("b", { text: map.name || "Untitled map" }), " · " + n + (n === 1 ? " level" : " levels"));
+    $("mapMenuSetting").textContent = getSetting(map.settingId).name;
+  }
+  function openRename() {
+    const input = h("input", { id: "rename-map", type: "text", value: S().map.name || "", placeholder: "Untitled map", autocomplete: "off", "data-autofocus": true });
+    const done = () => { closeModal(); Editor.setProp(null, "name", input.value.trim() || "Untitled map"); };
+    input.addEventListener("keydown", (ev) => { if (ev.key === "Enter") { ev.preventDefault(); done(); } });
+    openModal([
+      h("h1", { text: "Rename map" }),
+      h("p", { text: "Saving uses the name as the file name. Undo (Ctrl+Z) brings the old name back." }),
+      h("div", { class: "name-row" }, h("label", { class: "wide", for: "rename-map" }, "Map name", input)),
+      h("div", { class: "foot" }, btn("Cancel", closeModal), h("button", { class: "btn primary", type: "button", id: "rename-map-ok", text: "Rename", onclick: done })),
+    ]);
+    input.select();
   }
 
   /* ---------------- tools ---------------- */
@@ -339,7 +400,13 @@ const UI = (() => {
     const hs = History.sizes();
     $("stSave").textContent = saveStatus.text + (hs.undo ? " · " + hs.undo + " undo" : ""); $("stSave").classList.toggle("warn", saveStatus.warn);
   }
-  function setSaveStatus(text, warn) { saveStatus = { text, warn: !!warn }; renderStatus(); }
+  /** IO calls this each time its unsaved-changes flag changes, after setting the flag, so the Save dot reads IO's own flag. */
+  function setSaveStatus(text, warn) {
+    saveStatus = { text, warn: !!warn }; renderStatus();
+    const dirty = IO.isDirty();
+    $("btnSave").classList.toggle("dirty", dirty);
+    $("btnSave").title = "Save the map as a .battlemap.json file (Ctrl+S). " + (dirty ? "It has unsaved changes." : "No unsaved changes.");
+  }
   /** Short messages go to the status bar, off the map. Errors get one dismissible banner. */
   function toast(message, kind) {
     if (kind === "error" || kind === "warn") { // a banner that stays until dismissed or nine seconds pass
@@ -351,7 +418,7 @@ const UI = (() => {
 
   /* ---------------- modals ---------------- */
   function openModal(content, onClose, extraClass) {
-    closeModal();
+    closeModal(); closeMenu();
     const root = $("modalRoot"), box = h("div", { class: "modal" + (extraClass ? " " + extraClass : ""), role: "dialog", "aria-modal": "true" }, content);
     root.replaceChildren(box); root.hidden = false;
     root.onpointerdown = (ev) => { if (ev.target === root) closeModal(); };
@@ -536,16 +603,29 @@ const UI = (() => {
   const SHORTCUTS = [
     ["Select", "V"], ["Brush (paint floor)", "B"], ["Room (floor + walls)", "M"], ["Wall", "W"], ["Door", "D"], ["Object", "O"], ["Prebuilt room or scene", "P"], ["Measure a distance (Shift+drag for a radius)", "T"], ["Erase: click one thing, drag an area", "X"],
     ["Rotate", "R"], ["Delete selection", "Delete"], ["Copy, cut, paste objects", "Ctrl+C, X, V"], ["Duplicate", "Ctrl+D"], ["Select all objects", "Ctrl+A"], ["Add to selection", "Shift+click"],
-    ["Nudge selection / pan", "Arrow keys"], ["Undo", "Ctrl+Z"], ["Redo", "Ctrl+Y"], ["Save JSON", "Ctrl+S"], ["Load JSON", "Ctrl+O"],
+    ["Nudge selection / pan", "Arrow keys"], ["Undo", "Ctrl+Z"], ["Redo", "Ctrl+Y"], ["Save JSON", "Ctrl+S"], ["Open a map file", "Ctrl+O"],
     ["Erase with any tool", "Alt+drag"], ["Fill rectangle (Brush)", "Shift+drag"], ["Erase floor only (was the Erase brush)", "X, then Floor only"], ["Brush size", "[ and ]"],
     ["Pan", "Space+drag, right drag"], ["Zoom", "Wheel, + and -"], ["Fit map to window", "0"], ["Grid, light, level below", "G, L, H"],
-    ["First person / back to 2D", "Tab"], ["In first person: move, run", "WASD, Shift"], ["In first person: open a door, use stairs", "E"], ["In first person: walk through doors", "F"], ["In first person: walk through walls", "G"],
+    ["Walk view (first person) / back to the map", "Tab"], ["In first person: move, run", "WASD, Shift"], ["In first person: open a door, use stairs", "E"], ["In first person: walk through doors", "F"], ["In first person: walk through walls", "G"],
     ["In first person: look with the mouse", "Click the view"], ["In first person: turn mouse look off and on", "M"],
     ["Cancel, deselect, leave first person", "Esc"], ["This cheat sheet", "?"],
   ];
   function openHelp() {
     const results = h("ul", { class: "checks" });
-    const rm = h("input", { id: "help-reduce-motion", type: "checkbox", checked: reduceMotionOn() }), rmNote = h("p", { class: "hint", id: "help-reduce-motion-note" });
+    openModal([
+      h("h1", { text: "Keyboard shortcuts" }),
+      h("p", { text: "Shortcuts work while the pointer is on the map. They pause while you type in a field." }),
+      h("dl", { class: "keys" }, SHORTCUTS.map(([what, keys]) => h("div", {}, h("dt", { text: what }), h("dd", { text: keys })))),
+      h("p", { class: "hint", style: "margin-top:12px", text: "First-person detail, smooth scaling and reduce motion are under Preferences, the gear button in the top bar." }),
+      results,
+      h("div", { class: "foot" },
+        h("div", { class: "left" }, btn("Run self-check", () => results.replaceChildren(...IO.selfCheck().map((r) => h("li", { class: r.ok ? "ok" : "bad", text: r.name + (r.detail ? ": " + r.detail : "") }))), "", "Round-trip, undo/redo, generator and catalog checks"), btn("Preferences…", openPrefs)),
+        h("button", { class: "btn primary", type: "button", text: "Close", "data-autofocus": true, onclick: closeModal })),
+    ]);
+  }
+  /** Preferences belong to this browser (gridwalk.* keys), never to the map. The control ids keep their old help- prefix because tests use them. */
+  function openPrefs() {
+    const rm = h("input", { id: "help-reduce-motion", type: "checkbox", checked: reduceMotionOn() }), rmNote = h("small", { id: "help-reduce-motion-note" });
     const rmFollow = h("button", { class: "btn", type: "button", id: "help-reduce-motion-follow", text: "Follow system setting" });
     const rmSync = () => {
       const own = ownReduceMotion();
@@ -560,30 +640,26 @@ const UI = (() => {
     fpDetail.onchange = () => { store.set("fpDetail", fpDetail.value); Raycaster.setDetail(fpDetail.value); };
     const fpSmooth = h("input", { id: "help-fp-smooth", type: "checkbox", checked: store.get("fpSmooth") === "on" });
     fpSmooth.onchange = () => { store.set("fpSmooth", fpSmooth.checked ? "on" : "off"); Raycaster.setSmooth(fpSmooth.checked); };
+    const pref = (id, name, hints, ...controls) => h("div", { class: "pref" }, h("span", {}, h("label", { for: id, text: name }), hints), h("div", { class: "ctl" }, controls));
     openModal([
-      h("h1", { text: "Keyboard shortcuts" }),
-      h("p", { text: "Shortcuts work while the pointer is on the map. They pause while you type in a field." }),
-      h("dl", { class: "keys" }, SHORTCUTS.map(([what, keys]) => h("div", {}, h("dt", { text: what }), h("dd", { text: keys })))),
-      h("div", { style: "display:flex;gap:12px;flex-wrap:wrap;align-items:center;margin:14px 0 6px" }, h("label", { class: "check", for: "help-reduce-motion", style: "color:var(--text);font-size:13px" }, rm, "Reduce motion (torch flicker and door animation)"), rmFollow),
-      rmNote,
-      h("div", { style: "display:flex;gap:8px;align-items:center;margin:14px 0 6px;font-size:13px" }, h("label", { for: "help-fp-detail", style: "color:var(--text)", text: "First-person detail" }), fpDetail),
-      h("p", { class: "hint", text: "High draws first person sharper on a fast computer, and lowers its sharpness on a slow one so walking stays smooth. Normal is the original look." }),
-      h("label", { class: "check", for: "help-fp-smooth", style: "color:var(--text);font-size:13px;margin:14px 0 6px" }, fpSmooth, "Smooth scaling"),
-      h("p", { class: "hint", text: "Softens the blocky look of first person. Off keeps the sharp square pixels." }),
-      results,
-      h("div", { class: "foot" },
-        h("div", { class: "left" }, btn("Run self-check", () => results.replaceChildren(...IO.selfCheck().map((r) => h("li", { class: r.ok ? "ok" : "bad", text: r.name + (r.detail ? ": " + r.detail : "") }))), "", "Round-trip, undo/redo, generator and catalog checks")),
-        h("button", { class: "btn primary", type: "button", text: "Close", "data-autofocus": true, onclick: closeModal })),
+      h("h1", { text: "Preferences" }),
+      h("p", { text: "These belong to this browser, not to the map. Saving or sharing a map does not carry them." }),
+      pref("help-fp-detail", "First-person detail", h("small", { text: "High draws first person sharper on a fast computer, and lowers its sharpness on a slow one so walking stays smooth. Normal is the original look." }), fpDetail),
+      pref("help-fp-smooth", "Smooth scaling", h("small", { text: "Softens the blocky look of first person. Off keeps the sharp square pixels." }), fpSmooth),
+      pref("help-reduce-motion", "Reduce motion", [h("small", { text: "Stops torch flicker and door animation." }), rmNote], rmFollow, rm),
+      h("div", { class: "foot" }, h("button", { class: "btn primary", type: "button", text: "Close", "data-autofocus": true, onclick: closeModal })),
     ]);
   }
-  function openExport() {
+  /** The PNG export dialog. File > Player copy opens it with the Player copy box already ticked. */
+  function openExport(asPlayer) {
     const st = S(), L = Editor.level();
     const ppc = h("select", { id: "exp-ppc" }, [[32, "32 px per cell"], [50, "50 px per cell"], [70, "70 px per cell (common VTT size)"], [100, "100 px per cell"], [140, "140 px per cell"]].map(([v, t]) => h("option", { value: v, text: t })));
     ppc.value = "70";
     const style = h("select", { id: "exp-style" }, Object.entries(Render2D.STYLES).map(([id, s]) => h("option", { value: id, text: s.name })));
     style.value = st.styleId;
-    const grid = h("input", { id: "exp-grid", type: "checkbox", checked: st.showGrid }), labels = h("input", { id: "exp-labels", type: "checkbox", checked: true }), player = h("input", { id: "exp-player", type: "checkbox", checked: false }), out = h("p", { id: "exp-size" });
+    const grid = h("input", { id: "exp-grid", type: "checkbox", checked: st.showGrid }), labels = h("input", { id: "exp-labels", type: "checkbox", checked: true }), player = h("input", { id: "exp-player", type: "checkbox", checked: asPlayer === true }), out = h("p", { id: "exp-size" });
     player.onchange = () => { labels.disabled = player.checked; };
+    labels.disabled = player.checked;
     const size = () => { const m = Render2D.STYLES[style.value].sketch ? 2 : 0, p = Number(ppc.value); out.textContent = "Image size: " + (L.width + m) * p + " x " + (L.height + m) * p + " px for " + L.name + "."; };
     ppc.onchange = size; style.onchange = size; size();
     openModal([
@@ -666,10 +742,10 @@ const UI = (() => {
     if (view3d) { view3d.frame.src = src; toast("3D view refreshed from the map."); return; }
     const frame = h("iframe", { class: "view3d-frame", title: "3D view of this map", src });
     const box = h("div", { class: "view3d" }, frame, h("div", { class: "view3d-bar" },
-      h("span", { text: "3D view of this map. Edits show after Refresh." }),
-      btn("Refresh", open3d, null, "Show your latest edits in 3D (3D button)"),
-      btn("Open in new tab ↗", open3dTab, null, "Open the 3D view in its own browser tab"),
-      btn("Back to 2D", close3d, "primary", "Back to the 2D editor (Esc)")));
+      h("span", { text: "Bird's-eye view of this map. Edits show after Refresh." }),
+      btn("Refresh", open3d, null, "Show your latest edits in 3D (or click Bird's-eye again)"),
+      btn("Open in new tab ↗", open3dTab, null, "Open the bird's-eye view in its own browser tab"),
+      btn("Back to the map", close3d, "primary", "Back to the map view (Esc)")));
     view3d = { box, frame, map: S().map };
     $("stage").append(box);
     renderTopbar();
@@ -766,9 +842,22 @@ const UI = (() => {
     $("selStyle").addEventListener("change", (ev) => { Editor.setOption("styleId", ev.target.value); store.set("style", ev.target.value); });
     const savedStyle = store.get("style"); if (savedStyle && Render2D.STYLES[savedStyle]) S().styleId = savedStyle;
     $("btnUndo").onclick = () => Editor.undo(); $("btnRedo").onclick = () => Editor.redo();
-    $("btnNew").onclick = () => openNewMap(false); $("btnLoad").onclick = () => IO.pickFile(); $("btnSave").onclick = () => IO.save(); $("btnExport").onclick = openExport; $("btnShare").onclick = openShare;
-    $("btnHelp").onclick = openHelp;
-    $("btnViewFp").onclick = () => goFirstPerson(); $("btnView3d").onclick = open3d; $("btnView2d").onclick = () => { close3d(); if (S().mode === "fp") Raycaster.exit(); };
+    $("btnSave").onclick = () => IO.save(); $("btnShare").onclick = openShare;
+    $("btnHelp").onclick = openHelp; $("btnPrefs").onclick = openPrefs;
+    // The map chip: the left part opens its menu, the right part changes the setting.
+    $("btnMapMenu").onclick = () => toggleMenu($("mapMenu"), $("btnMapMenu"), fillMapMenu);
+    $("btnSettingPart").onclick = openSettingPicker;
+    $("btnFile").onclick = () => toggleMenu($("fileMenu"), $("btnFile"));
+    const menuItem = (id, fn) => { $(id).onclick = () => { closeMenu(); fn(); }; };
+    menuItem("btnRename", openRename); menuItem("btnChangeSetting", openSettingPicker);
+    menuItem("btnNew", () => openNewMap(false)); menuItem("btnLoad", () => IO.pickFile());
+    menuItem("btnExport", () => openExport(false)); menuItem("btnExportPlayer", () => openExport(true));
+    document.addEventListener("pointerdown", (ev) => { if (menuEl && !menuEl.contains(ev.target) && !menuAnchor.contains(ev.target)) closeMenu(); }, true);
+    window.addEventListener("resize", () => closeMenu());
+    // The view switcher. Clicking the view you are in does nothing, except Bird's-eye, where it refreshes the 3D view.
+    $("btnView2d").onclick = () => { close3d(); if (S().mode === "fp") Raycaster.exit(); };
+    $("btnView3d").onclick = open3d;
+    $("btnViewFp").onclick = () => { if (S().mode !== "fp") goFirstPerson(); };
     $("tgGrid").onclick = () => Editor.setOption("showGrid", !S().showGrid); $("tgLight").onclick = () => Editor.setOption("showLight", !S().showLight); $("tgGhost").onclick = () => Editor.setOption("showGhost", !S().showGhost);
     $("btnLeft").onclick = () => { $("app").classList.toggle("hide-left"); Editor.resize(); };
     $("btnRight").onclick = () => { $("app").classList.toggle("hide-right"); Editor.resize(); };
@@ -783,11 +872,18 @@ const UI = (() => {
     Bus.on("hover", renderStatus); Bus.on("view", renderStatus);
     Bus.on("mode", () => { $("app").classList.toggle("walking", S().mode === "fp"); renderTopbar(); });
 
+    // The top bar works in every view, so a menu or dialog can open while walking. This capture listener is added before the
+    // raycaster's own (which it adds on entering first person), so it runs first: Esc closes the menu or dialog instead of
+    // leaving Walk, and while a dialog is open its fields get the keys instead of the walker.
+    window.addEventListener("keydown", (ev) => {
+      if (ev.key === "Escape" && (menuEl || modalOpen())) { if (!closeMenu()) closeModal(); ev.preventDefault(); ev.stopImmediatePropagation(); return; }
+      if (S().mode === "fp" && modalOpen()) ev.stopImmediatePropagation();
+    }, true);
     window.addEventListener("keydown", onKeyDown); window.addEventListener("keyup", onKeyUp); window.addEventListener("paste", onPaste);
     window.addEventListener("blur", () => { const st = S(); st.spaceDown = false; st.altDown = false; });
     // Keep single-key shortcuts working after a toolbar click: hand focus back to the page.
     document.addEventListener("click", (ev) => { const b = ev.target.closest && ev.target.closest("button"); if (b && !b.closest("#modalRoot")) b.blur(); });
   }
 
-  return { init, toast, openNewMap, openHelp, openTextDump, openImage, openShare, confirmBox, closeModal, setSaveStatus, refreshAll, goFirstPerson, rememberGen };
+  return { init, toast, openNewMap, openHelp, openPrefs, openTextDump, openImage, openShare, confirmBox, closeModal, setSaveStatus, refreshAll, goFirstPerson, rememberGen };
 })();

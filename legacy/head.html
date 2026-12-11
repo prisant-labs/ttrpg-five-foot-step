@@ -35,16 +35,21 @@ button { cursor: pointer; }
 #app { display: grid; height: 100%; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-rows: auto minmax(0, 1fr) auto;
   grid-template-areas: "top top top" "left stage right" "status status status"; }
 
-/* ---- top bar ---- */
+/* ---- top bar: only what belongs to the whole map, so it stays the same in Map, Bird's-eye and Walk ----
+   Keep it 43 px tall (no control taller than the 30 px buttons): the stage's size sets the first-person canvas's size,
+   and npm run fp-ab compares that canvas byte for byte with main's. New controls for a view go on the stage, as an overlay. */
 #topbar { grid-area: top; display: flex; align-items: center; gap: 10px; padding: 6px 10px; background: var(--panel);
   border-bottom: 1px solid var(--line); overflow-x: auto; white-space: nowrap; scrollbar-width: thin; }
 .brand { font: 600 18px/1 var(--font-display); letter-spacing: .01em; color: var(--text); display: flex; align-items: baseline; gap: 8px; }
 .brand span { font: 11px/1 var(--font-body); color: var(--muted); letter-spacing: .08em; text-transform: uppercase; }
 .grow { flex: 1 1 auto; }
-#tabs { display: flex; gap: 2px; align-items: flex-end; margin-left: 6px; flex: 0 1 auto; min-width: 90px; overflow-x: auto; scrollbar-width: none; }
-/* Groups with overflow: hidden (.seg) would otherwise shrink under their buttons and overlap; only the level tabs give way, then the bar scrolls. */
-#topbar > *:not(#tabs):not(.grow) { flex-shrink: 0; }
-#tabs .tab { flex-shrink: 0; }
+/* Groups with overflow: hidden (.seg) would otherwise shrink under their buttons and overlap; the bar scrolls instead. */
+#topbar > *:not(.grow) { flex-shrink: 0; }
+/* Temporary home (menu plan slice 1) at the top of the right panel: the level tabs, Setting, Style and Grid / Light / Below
+   wait here until slices 2 to 4 give them their homes on the map. Delete the section when it is empty. */
+#viewSection #tabs { display: flex; flex-wrap: wrap; gap: 2px; margin: 0 0 8px; border-bottom: 1px solid var(--line); }
+#viewSection .field { margin-bottom: 6px; }
+#viewSection .seg button { padding: 3px 9px; font-size: 12px; }
 @media (max-width: 1600px) { .brand span { display: none; } }
 .tab { background: transparent; border: 1px solid transparent; border-bottom: 2px solid transparent; padding: 5px 10px; border-radius: 4px 4px 0 0; color: var(--muted); }
 .tab.on { color: var(--text); border-bottom-color: var(--brass); background: var(--raised); }
@@ -55,9 +60,39 @@ button { cursor: pointer; }
 #topbar button, .btn { background: var(--raised); border: 1px solid var(--line); border-radius: 4px; padding: 5px 10px; }
 #topbar button:hover:not([disabled]), .btn:hover:not([disabled]) { border-color: var(--muted); }
 #topbar button[disabled], .btn[disabled], button[aria-disabled="true"] { opacity: .45; cursor: not-allowed; }
-#topbar button.tab { background: transparent; border-color: transparent; border-bottom: 2px solid transparent; }
-#topbar button.tab.on { background: var(--raised); border-bottom-color: var(--brass); }
 #topbar button.primary, .btn.primary { background: var(--brass); border-color: var(--brass); color: var(--brass-ink); font-weight: 600; }
+svg.i { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; flex: none; display: block; }
+#topbar .tb { display: inline-flex; align-items: center; gap: 6px; }
+.vsep { width: 1px; align-self: stretch; background: var(--line); margin: 4px 0; }
+/* the map chip: a picture of the setting and the map's name on the left, the setting's name on the right */
+.mapchip { display: inline-flex; align-items: stretch; background: var(--raised); border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+#topbar .mapchip button { background: transparent; border: 0; border-radius: 0; display: inline-flex; align-items: center; gap: 8px; padding: 2px 9px 2px 2px; }
+#topbar .mapchip button:hover { background: #2a363c; }
+.mapchip canvas { width: 46px; height: 23px; border-radius: 4px; display: block; }
+.mapchip b { font: 600 14px/1.2 var(--font-display); max-width: 190px; overflow: hidden; text-overflow: ellipsis; }
+#topbar .mapchip .setpart { border-left: 1px solid var(--line); padding: 2px 8px 2px 9px; color: var(--muted); font-size: 12px; gap: 5px; }
+#topbar .mapchip .setpart:hover { color: var(--text); }
+.setpart span { max-width: 130px; overflow: hidden; text-overflow: ellipsis; }
+.seg.view button { display: inline-flex; align-items: center; gap: 5px; padding: 5px 12px; }
+/* The lit view is bold. A hidden bold copy of each label holds its width, so switching views never moves the bar by a pixel. */
+.seg.view button span { display: inline-grid; }
+.seg.view button span::after { content: attr(data-label); font-weight: 600; height: 0; overflow: hidden; visibility: hidden; }
+#btnSave .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--brass-ink); visibility: hidden; }
+#btnSave.dirty .dot { visibility: visible; }
+/* drop-down menus under top bar buttons (File, the map chip) */
+.menu { position: fixed; z-index: 12; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 14px 40px rgba(0,0,0,.6); padding: 6px; min-width: 220px; }
+.menu .mi { display: flex; align-items: center; gap: 10px; width: 100%; background: transparent; border: 0; border-radius: 5px; padding: 7px 9px; text-align: left; white-space: nowrap; }
+.menu .mi:hover, .menu .mi:focus-visible { background: var(--raised); }
+.menu .mi small { color: var(--muted); margin-left: auto; padding-left: 14px; font-family: var(--font-mono); font-size: 11px; }
+.menu hr { border: 0; border-top: 1px solid var(--line); margin: 5px 2px; }
+.menu .cap { color: var(--muted); font-size: 11.5px; padding: 4px 9px 6px; line-height: 1.35; max-width: 320px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.menu .cap b { color: var(--text); }
+/* Preferences: one row per choice, the explanation under its name and the control on the right */
+.pref { display: flex; justify-content: space-between; align-items: center; gap: 18px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.pref > span { display: grid; gap: 2px; }
+.pref > span label, .pref > span b { color: var(--text); font-weight: 600; }
+.pref small { color: var(--muted); font-size: 12px; line-height: 1.35; max-width: 52ch; }
+.pref .ctl { display: flex; align-items: center; gap: 8px; flex: none; }
 .btn.danger { color: var(--danger); }
 .icon-btn { width: 30px; height: 30px; padding: 0 !important; display: inline-grid; place-items: center; }
 .icon-btn svg { width: 16px; height: 16px; }
@@ -76,8 +111,7 @@ aside { background: var(--panel); overflow-y: auto; scrollbar-width: thin; }
 #catalogSection { flex: 1 1 0; min-height: 0; overflow-y: auto; scrollbar-width: thin; }
 #catalogSection h2, #catalogSection .cat-tools { position: sticky; background: var(--panel); z-index: 2; }
 #catalogSection h2 { top: -10px; margin: -10px -12px 0; padding: 10px 12px 8px; }
-#catalogSection .cat-tools { top: 19px; margin: 0 -12px 2px; padding: 0 12px 6px; }
-#right { grid-area: right; width: 268px; border-left: 1px solid var(--line); }
+#catalogSection .cat-tools { top: 19px; margin: 0 -12px 2px; padding: 0 12px 6px; }#right { grid-area: right; width: 268px; border-left: 1px solid var(--line); }
 #app.hide-left #left, #app.hide-right #right { display: none; }
 aside section { padding: 10px 12px 12px; border-bottom: 1px solid var(--line); }
 h2 { font: 600 11px/1 var(--font-body); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); margin: 0 0 8px; display: flex; justify-content: space-between; align-items: baseline; }
@@ -111,7 +145,6 @@ kbd { font: 10px/1 var(--font-mono); color: var(--muted); }
 .cat-grid.pre { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .cat-item.pre canvas { width: auto; height: auto; max-width: 100%; max-height: 120px; aspect-ratio: auto; border-radius: 3px; }
 .cat-item.pre small { font-family: var(--font-mono); font-size: 10px; color: var(--muted); }
-#selSetting { max-width: 132px; }
 .lib-tabs { margin: 0 0 4px; display: flex; } .lib-tabs button { flex: 1; }
 .set-group { font: 600 12px/1.2 var(--font-body); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin: 16px 0 8px; }
 .cat-head { display: flex; justify-content: space-between; align-items: center; width: 100%; background: none; border: 0; border-top: 1px solid var(--line); padding: 7px 2px 6px; margin-top: 6px; font: 600 12px/1.2 var(--font-body); color: var(--muted); text-align: left; }
@@ -256,7 +289,8 @@ kbd { font: 10px/1 var(--font-mono); color: var(--muted); }
 #fpMouse { position: absolute; left: 50%; top: calc(50% + 30px); transform: translateX(-50%); background: rgba(16,21,24,.86); border: 1px solid var(--brass); border-radius: 5px; padding: 8px 16px; font-weight: 600; text-align: center; white-space: nowrap; pointer-events: none; }
 #fpMouse small { display: block; margin-top: 2px; font-size: 12px; font-weight: 400; color: #cfc8b6; }
 #fpHelp { position: absolute; left: 0; right: 0; bottom: 8px; text-align: center; font-size: 12px; color: #e8e2d2; text-shadow: 0 1px 2px #000, 0 0 6px #000; pointer-events: none; padding: 0 12px; }
-#app.walking aside, #app.walking #status { opacity: .45; pointer-events: none; }
+/* The levels, setting and display controls in the right panel's top section stay usable while walking, as they were in the top bar. */
+#app.walking #left, #app.walking #props, #app.walking #status { opacity: .45; pointer-events: none; }
 
 /* ---- narrow screens: panels float over the map; the editor itself is desktop-first ---- */
 @media (max-width: 860px) {
@@ -274,32 +308,25 @@ kbd { font: 10px/1 var(--font-mono); color: var(--muted); }
   <header id="topbar">
     <button id="btnLeft" class="icon-btn" type="button" title="Show or hide tools" aria-label="Show or hide the tool panel"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="2" y="3" width="12" height="10" rx="1.5"/><path d="M6 3v10"/></svg></button>
     <div class="brand">Five Foot Step <span>battle map editor</span></div>
-    <nav id="tabs" aria-label="Levels"></nav>
+    <div class="mapchip" id="mapChip">
+      <button id="btnMapMenu" type="button" aria-haspopup="menu" aria-expanded="false" title="This map: rename it or change its setting"><canvas id="mapChipThumb" width="92" height="46" aria-hidden="true"></canvas><b id="mapChipName"></b></button>
+      <button id="btnSettingPart" class="setpart" type="button" title="Setting for the whole map, every level. Click to change it; nothing you drew is lost."><span id="mapChipSetting"></span><svg class="i" viewBox="0 0 16 16"><path d="M4 6l4 4 4-4"/></svg></button>
+    </div>
     <div class="grow"></div>
-    <label class="tb-field" for="selSetting">Setting <select id="selSetting"></select></label>
-    <label class="tb-field" for="selStyle">Style <select id="selStyle"></select></label>
-    <div class="seg" role="group" aria-label="View">
-      <button id="btnView2d" class="on" type="button" title="2D editor">2D</button>
-      <button id="btnViewFp" type="button" title="Walk the level in first person (Tab)">First person</button>
-      <button id="btnView3d" type="button" title="3D view of the whole map: overview, cutaway and walk">3D</button>
+    <div class="seg view" role="group" aria-label="View">
+      <button id="btnView2d" class="on" type="button" title="Map view: the 2D map you draw on"><svg class="i" viewBox="0 0 16 16"><path d="M2 4l4-2 4 2 4-2v10l-4 2-4-2-4 2zM6 2v10M10 4v10"/></svg><span data-label="Map">Map</span></button>
+      <button id="btnView3d" type="button" title="Bird's-eye view: look down on the whole map in 3D. Click again to show your latest edits."><svg class="i" viewBox="0 0 16 16"><path d="M8 2l6 3.5L8 9 2 5.5zM2 8.5L8 12l6-3.5M2 11.5L8 15l6-3.5"/></svg><span data-label="Bird's-eye">Bird's-eye</span></button>
+      <button id="btnViewFp" type="button" title="Walk view: walk the current level at eye height (Tab). Esc returns to the map."><svg class="i" viewBox="0 0 16 16"><path d="M9.5 3.2a1.6 1.6 0 1 0 0-.1M8.6 5.4L6.8 9.6l3 2.2.8 3.2M6.8 9.6L4.6 12l-2.4.8M8.6 5.4L5 6.6 3.6 9M8.6 5.4l2.6 2.8 3 .6"/></svg><span data-label="Walk">Walk</span></button>
     </div>
-    <div class="seg" role="group" aria-label="Show">
-      <button id="tgGrid" type="button" title="Show the grid (G)">Grid</button>
-      <button id="tgLight" type="button" title="Show light from torches and fires (L)">Light</button>
-      <button id="tgGhost" type="button" title="Show the level below as a ghost (H)">Below</button>
-    </div>
-    <div class="tb-group">
-      <button id="btnUndo" type="button" title="Undo (Ctrl+Z)">Undo</button>
-      <button id="btnRedo" type="button" title="Redo (Ctrl+Y)">Redo</button>
-    </div>
-    <div class="tb-group">
-      <button id="btnNew" type="button" title="Start a new map">New</button>
-      <button id="btnLoad" type="button" title="Load a map from a JSON file (Ctrl+O)">Load</button>
-      <button id="btnSave" class="primary" type="button" title="Save the map as a JSON file (Ctrl+S)">Save</button>
-      <button id="btnExport" type="button" title="Export this level as a PNG image">Export PNG</button>
-      <button id="btnShare" type="button" title="Get a link that opens this map for someone else">Share</button>
-    </div>
-    <button id="btnHelp" class="icon-btn" type="button" title="Keyboard shortcuts (?)" aria-label="Keyboard shortcuts">?</button>
+    <div class="grow"></div>
+    <button id="btnUndo" class="icon-btn" type="button" title="Undo (Ctrl+Z)" aria-label="Undo"><svg class="i" viewBox="0 0 16 16"><path d="M5 4L2 7l3 3M2 7h7a4 4 0 0 1 0 8H7"/></svg></button>
+    <button id="btnRedo" class="icon-btn" type="button" title="Redo (Ctrl+Y)" aria-label="Redo"><svg class="i" viewBox="0 0 16 16"><path d="M11 4l3 3-3 3M14 7H7a4 4 0 0 0 0 8h2"/></svg></button>
+    <div class="vsep" aria-hidden="true"></div>
+    <button id="btnFile" class="tb" type="button" aria-haspopup="menu" aria-expanded="false" title="New map, open a saved map, or export a picture">File<svg class="i" viewBox="0 0 16 16"><path d="M4 6l4 4 4-4"/></svg></button>
+    <button id="btnSave" class="tb primary" type="button" title="Save the map as a .battlemap.json file (Ctrl+S)"><span class="dot" aria-hidden="true"></span>Save</button>
+    <button id="btnShare" class="icon-btn" type="button" title="Share: get a link that opens this map for someone else" aria-label="Share"><svg class="i" viewBox="0 0 16 16"><path d="M11 5a2 2 0 1 0 0-.1M5 10a2 2 0 1 0 0-.1M11 15a2 2 0 1 0 0-.1M6.8 9l2.6-2.6M6.8 11l2.6 2.6"/></svg></button>
+    <button id="btnPrefs" class="icon-btn" type="button" title="Preferences: first-person detail, smooth scaling and reduce motion. They belong to this browser, not to the map." aria-label="Preferences"><svg class="i" viewBox="0 0 16 16"><path d="M13.06 6.43L15.04 6.5L15.04 9.5L13.06 9.57L12.69 10.47L14.04 11.92L11.92 14.04L10.47 12.69L9.57 13.06L9.5 15.04L6.5 15.04L6.43 13.06L5.53 12.69L4.08 14.04L1.96 11.92L3.31 10.47L2.94 9.57L0.96 9.5L0.96 6.5L2.94 6.43L3.31 5.53L1.96 4.08L4.08 1.96L5.53 3.31L6.43 2.94L6.5 0.96L9.5 0.96L9.57 2.94L10.47 3.31L11.92 1.96L14.04 4.08L12.69 5.53ZM10.3 8a2.3 2.3 0 1 0-4.6 0a2.3 2.3 0 1 0 4.6 0Z"/></svg></button>
+    <button id="btnHelp" class="icon-btn" type="button" title="Keyboard shortcuts and the self-check (?)" aria-label="Help: keyboard shortcuts">?</button>
     <button id="btnRight" class="icon-btn" type="button" title="Show or hide properties" aria-label="Show or hide the properties panel"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="2" y="3" width="12" height="10" rx="1.5"/><path d="M10 3v10"/></svg></button>
   </header>
   <aside id="left" aria-label="Tools and objects">
@@ -318,7 +345,21 @@ kbd { font: 10px/1 var(--font-mono); color: var(--muted); }
     </section>
   </aside>
   <main id="stage"><canvas id="cv" aria-label="Map canvas"></canvas></main>
-  <aside id="right" aria-label="Properties"><div id="props"></div></aside>
+  <aside id="right" aria-label="Properties">
+    <!-- Temporary (menu plan slice 1): these left the top bar, and slices 2 to 4 move them onto the map. -->
+    <section id="viewSection" aria-label="Levels and display">
+      <h2>Levels</h2>
+      <nav id="tabs" aria-label="Levels"></nav>
+      <div class="field"><label for="selSetting">Setting</label><select id="selSetting"></select></div>
+      <div class="field"><label for="selStyle">Style</label><select id="selStyle"></select></div>
+      <div class="field"><span class="flabel">Show</span><div class="seg" role="group" aria-label="Show">
+        <button id="tgGrid" type="button" title="Show the grid (G)">Grid</button>
+        <button id="tgLight" type="button" title="Show light from torches and fires (L)">Light</button>
+        <button id="tgGhost" type="button" title="Show the level below as a ghost (H)">Below</button>
+      </div></div>
+    </section>
+    <div id="props"></div>
+  </aside>
   <footer id="status">
     <span id="stHover">Move over the map to read coordinates</span>
     <span id="stTool"></span>
@@ -329,6 +370,19 @@ kbd { font: 10px/1 var(--font-mono); color: var(--muted); }
 </div>
 <div id="modalRoot" hidden></div>
 <div id="toasts" aria-live="polite"></div>
+<div id="mapMenu" class="menu" role="menu" aria-label="This map" hidden>
+  <div class="cap" id="mapMenuCap"></div>
+  <button id="btnRename" class="mi" type="button" role="menuitem">Rename map…</button>
+  <hr>
+  <button id="btnChangeSetting" class="mi" type="button" role="menuitem">Change setting…<small id="mapMenuSetting"></small></button>
+</div>
+<div id="fileMenu" class="menu" role="menu" aria-label="File" hidden>
+  <button id="btnNew" class="mi" type="button" role="menuitem" title="Start a new map. It replaces the map you have open.">New map…</button>
+  <button id="btnLoad" class="mi" type="button" role="menuitem" title="Open a saved .battlemap.json file">Open…<small>Ctrl+O</small></button>
+  <hr>
+  <button id="btnExport" class="mi" type="button" role="menuitem" title="Export the level you are looking at as a PNG image">Picture of this level (PNG)…</button>
+  <button id="btnExportPlayer" class="mi" type="button" role="menuitem" title="Export a PNG without secret doors, hidden traps, DM markers, labels or notes">Player copy (PNG)…</button>
+</div>
 <input id="fileInput" type="file" accept=".json,application/json" hidden>
 <script>
 (() => {
