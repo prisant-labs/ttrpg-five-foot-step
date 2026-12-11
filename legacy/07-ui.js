@@ -96,7 +96,7 @@ const UI = (() => {
         h("div", { class: "settings" }, SETTINGS.filter((s) => s.group === g).map((s) => settingCard(s, st.styleId, { compact: true, w: 252, h: 126, title: s.name + ": " + s.blurb, onclick: () => pickSetting(s.settingId) })))));
       menu.replaceChildren(
         h("div", { class: "setcap" }, h("div", { id: "setcapLine" }),
-          h("ul", {}, ["Floors and walls: the colours and textures", "The objects the library offers first", "The first-person look: light, fog and sky"].map((t) => h("li", { text: t })), h("li", { class: "keep", text: "Changing it keeps everything you drew, and every object stays in the library." }))),
+          h("ul", {}, ["Floors and walls: the colours and textures", "The objects the library offers first", "The first-person look: light, fog, and the ceiling or sky"].map((t) => h("li", { text: t })), h("li", { class: "keep", text: "Changing it keeps everything you drew, and every object stays in the library." }))),
         h("div", { class: "setscroll" }, cards));
     }
     $("setcapLine").replaceChildren(h("b", { text: cur.name }), " is the setting for the whole map, " + (n === 1 ? "its one level" : "all " + n + " levels") + ". It changes:");

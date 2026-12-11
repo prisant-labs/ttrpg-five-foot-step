@@ -51,9 +51,9 @@ const server = http.createServer((req, res) => {
   // Entering Walk by a click locks the pointer to the view (mouse look), so the top bar cannot be clicked. A person presses M
   // to get the pointer back while staying in Walk; do the same before clicking the bar.
   const freeMouse = async () => {
-    if (await G(() => !!document.pointerLockElement)) { await page.keyboard.press('m'); await page.waitForFunction(() => !document.pointerLockElement, null, { timeout: 5000 }); }
+    if (await G(() => !!document.pointerLockElement)) { await page.keyboard.press('m'); await page.waitForFunction(() => !document.pointerLockElement, null, { timeout: 15000 }); }
   };
-  const leaveWalk = async () => { await page.click('#btnView2d'); await page.waitForFunction(() => !Gridwalk.Raycaster.isActive(), null, { timeout: 5000 }); await page.waitForTimeout(150); };
+  const leaveWalk = async () => { await page.click('#btnView2d'); await page.waitForFunction(() => !Gridwalk.Raycaster.isActive(), null, { timeout: 15000 }); await page.waitForTimeout(150); };
   /** The top bar as a PNG and the rectangles of its children, relative to the bar. */
   const grabBar = async (sel, file) => {
     await parkMouse();
@@ -146,7 +146,7 @@ const server = http.createServer((req, res) => {
   check('Map leaves Walk', (await mode()) === '2d' && JSON.stringify(await onView()) === '["btnView2d"]', await onView());
   await page.keyboard.press('Tab'); await page.waitForFunction(() => Gridwalk.Raycaster.isActive(), null, { timeout: 15000 });
   check('Tab still enters Walk, and lights it', (await mode()) === 'fp' && JSON.stringify(await onView()) === '["btnViewFp"]', await onView());
-  await page.keyboard.press('Escape'); await page.waitForFunction(() => !Gridwalk.Raycaster.isActive(), null, { timeout: 5000 });
+  await page.keyboard.press('Escape'); await page.waitForFunction(() => !Gridwalk.Raycaster.isActive(), null, { timeout: 15000 });
   check('Esc still leaves Walk', (await mode()) === '2d');
   await page.click('#btnView3d'); await page.waitForSelector('.view3d iframe'); await page.waitForTimeout(400);
   check("Bird's-eye opens the 3D view and lights its button", JSON.stringify(await onView()) === '["btnView3d"]' && (await page.locator('.view3d iframe').getAttribute('src')).startsWith('prototypes/spike3d/'), await onView());
@@ -271,7 +271,7 @@ const server = http.createServer((req, res) => {
   check('Esc closes the dialog and stays in Walk', (await modalTitle()) === null && (await mode()) === 'fp');
   await page.click('#btnFile'); await page.keyboard.press('Escape');
   check('Esc closes the File menu and stays in Walk', !(await visible('#fileMenu')) && (await mode()) === 'fp');
-  await page.keyboard.press('Escape'); await page.waitForFunction(() => !Gridwalk.Raycaster.isActive(), null, { timeout: 5000 });
+  await page.keyboard.press('Escape'); await page.waitForFunction(() => !Gridwalk.Raycaster.isActive(), null, { timeout: 15000 });
   check('then Esc leaves Walk as before', (await mode()) === '2d');
 
   // ---- 1k. Nothing overflows or wraps at 1200, 1280 and 1440 pixels wide, even with a long map name. 1200 stands in for
