@@ -16,8 +16,8 @@ const path = require('path');
   await page.click('.setting-card:has-text("Deep forest")'); await page.check('#new-gen'); await page.fill('#new-seed', 'demo'); await page.selectOption('#new-density', 'busy');
   await page.click('text=Create map'); await page.waitForTimeout(700);
   log('map', await G(() => { const m = Gridwalk.Editor.state.map; return [m.settingId, m.levels.length, m.levels[0].objects.length]; }));
-  // prebuilts tab, pick a tavern, stamp it, undo it
-  await page.click('.lib-tabs button:has-text("Prebuilts")'); await page.waitForTimeout(500);
+  // the Prebuilt tool shows the prebuilts: pick a tavern, stamp it, undo it
+  await page.click('#tools .tool[data-tool="prefab"]'); await page.waitForTimeout(500);
   log('prefab-items', await page.locator('.cat-item.pre').count());
   await page.screenshot({ path: 'e2e/out/y2-prebuilts.png' });
   await page.click('.cat-item.pre:has-text("Tavern common room")');
