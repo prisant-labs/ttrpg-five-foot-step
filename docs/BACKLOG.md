@@ -8,7 +8,6 @@ Rows 1 to 3 (the Measure and Erase tools, and the menu reorganisation) were adde
 
 | # | Title | Size | Area | Issue | Why |
 |---|---|---|---|---|---|
-| 1 | Measure tool: distances and radii in feet | S | editor | [#58](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/58) | New on 2026-12-10, at the owner's request after trying it in the menu prototype. Drag to read a distance in feet and squares, Shift+drag for a radius. A DM answers "how far?" all session and counts squares by eye today |
 | 2 | Erase tool: one tool that removes anything | M | editor | [#59](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/59) | New on 2026-12-10, with row 1. Erasing is hidden today behind Alt with each tool and a swatch on the Brush. One visible tool on X removes floor, walls, doors and objects, with a preview of what will go |
 | 3 | Reorganise the editor's menus: options on the map | L | editor | [#61](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/61) | New on 2026-12-10. The owner chose round 3, option 2, of the menu prototype. The top bar keeps only what belongs to the whole map; a bar on the map holds each view's options. Seven slices, planned in [docs/plans/2026-12-10-menu-reorganisation.md](plans/2026-12-10-menu-reorganisation.md). Needs rows 1 and 2 for the nine-tool grid |
 | 4 | Play-test the phase 1 editor and log what is wrong | S | quality | [#32](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/32) | Nothing has been used by a person yet. Everything else should follow from this |
@@ -45,3 +44,4 @@ These rows left the list because the work shipped.
 - **Fail the build when the single-file editor grows past a size budget.** `npm run build-legacy` fails above 750,000 bytes.
 - **Player view that hides secrets, traps, notes and markers.** Shipped as the Player copy option in the Export PNG dialog, in v0.1.0.
 - **Run the three GitHub workflows once and fix what breaks.** All three have run on GitHub. The browser-test job needed full Chromium instead of the headless shell, which `docs/TESTING.md` records.
+- **Measure tool: distances and radii in feet.** Key T in the phase 1 editor. Drag to read a distance in feet and squares, Shift+drag for a radius. Every square counts 5 ft, diagonals included. Issue [#58](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/58); plan in [docs/plans/2026-12-10-measure-tool.md](plans/2026-12-10-measure-tool.md).

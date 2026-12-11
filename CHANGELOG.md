@@ -4,6 +4,10 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ## [Unreleased]
 
+### Added
+
+- **Measure tool** (key **T**). Drag across the map to read a distance in feet and squares, such as "35 ft · 7 squares". The line runs from the centre of the first square to the centre of the square under the pointer. Hold **Shift** while dragging to measure a radius instead: the squares it covers are outlined, as for a spell's area. The line stays on screen after you let go, so you can turn the screen to the table. **Esc**, a click, the next drag, or changing tool or level clears it. A measurement is never saved, never part of undo, and never in an exported image or the player copy. Diagonals count the same as straight steps: every square is 5 feet.
+
 ### Changed
 
 - The setting picker shows bigger previews, four settings to a row on a wide screen instead of five. Each preview now shows a larger room that fills the card, so large objects such as boulders and coffins sit inside its walls.
@@ -13,6 +17,8 @@ All notable changes to this project are recorded here. The format follows [Keep 
 - A **Map style** switch at the top of the setting picker shows every preview in Tactical, Parchment or Painted. It starts at Tactical each time. If you change it, the new map opens in that style; if you leave it alone, the map keeps the style you were already using.
 
 ### For developers
+
+- The Measure tool keeps its line in `Editor.state.measure` (editor state, not a history op) and draws it in `drawOverlay`. The counting lives in the shared core as `measureSquares`, `measureFeet` and `radiusCells`, with a rule name argument so another diagonal rule can be added later. `Render2D.measureLabel` builds the label text. `e2e/editor-measure.cjs` drives it with real mouse input and is part of `npm run e2e`.
 
 - Decision D4 is settled: new features go into the phase 1 editor first, with their data logic in the shared core files so the phase 2 port gets it for free. Phase 2 is paused but still built and tested. See [docs/TRANSITION.md](docs/TRANSITION.md); `AGENTS.md` carries the rule for agents.
 - Decision D6 is settled: players see the map mostly on paper, as a print or a hand-drawn mat, and sometimes on a TV. The backlog now puts true-scale printing and a mat reference sheet first, and the calibrated TV mode after them.
