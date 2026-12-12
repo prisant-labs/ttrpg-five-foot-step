@@ -74,6 +74,7 @@ export const useStore = create<State>((set, get) => {
     toggleDoor(levelId, x, y, side) {
       const L = get().map.levels.find((l) => l.id === levelId), before = L ? getEdge(L, x, y, side) : null;
       if (!L || !before || before.type !== "door") return null;
+      if (before.variant === "archway") return "open"; // an archway has no door to shut
       if (before.state === "locked") return "locked";
       const after = { ...before, state: before.state === "open" ? ("closed" as const) : ("open" as const) };
       exec({ t: "edge", L: L.id, x, y, side, a: clone(before), b: after });

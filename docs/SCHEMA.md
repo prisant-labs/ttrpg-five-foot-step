@@ -40,8 +40,10 @@ Edge {
   x, y: number
   side: "n" | "w"
   type: "wall" | "door" | "window" | "secret"
-  state: "closed" | "open" | "locked" | null     // doors only
-  variant: "wood" | "iron" | "double" | "portcullis" | null   // doors only
+  state: "closed" | "open" | "locked" | null     // doors only; an archway is always "open"
+  variant: null                                  // wall, secret, or the plain window
+         | "wood" | "iron" | "double" | "portcullis" | "barred" | "curtain" | "archway"   // doors (DOOR_VARIANTS)
+         | "slit" | "stained"                    // windows (WINDOW_VARIANTS); a newer build's window value is kept (rule 7)
 }
 
 MapObject {
@@ -67,7 +69,8 @@ MapObject {
 4. **Connectors link both ways.** A stair's `linkedObjectId` points at its partner and the partner points back. Allowed pairs: stairs_up with stairs_down, ladder with ladder, trapdoor with ladder, hatch with ladder, portal with portal, spiral_stairs with spiral_stairs, rope with rope.
 5. **Saved shape is canonical.** `serialize()` writes keys in a fixed order and sorts edges by y, then x, then side. Save, load, save gives byte-identical text. Tests depend on this.
 6. **Unknown ids are kept, not dropped.** An unknown terrain or object type survives a load so a newer save is not damaged by an older build; renderers draw a placeholder.
-7. **Prebuilts are not stored.** Stamping a prebuilt writes ordinary cells, edges and objects. Nothing in a save says "this was a tavern prebuilt".
+7. **The edge `variant` field holds both door and window types.** On a door it is one of `DOOR_VARIANTS`: `barred` (a grille: sight passes, movement does not, like `portcullis`), `curtain` (blocks sight and movement), and `archway` (no door: always passable and see-through, so `makeEdge` forces its state to `open`; a saved archway with state `closed` or `locked` loads as `open`, and the closed or locked state is discarded). On a window it is `null` (the plain window), `slit` (arrow slit) or `stained` (stained glass). Following rule 6, `makeEdge` keeps any other window value (a newer build's window type) and every renderer draws it as a plain window; a door type handed to a window becomes `null`, and a window type handed to a door becomes `wood`. These are new ids in an existing field, so there is no schema bump, and every save an older editor makes from its own content loads as before. Two cases load differently: a hand-edited door with variant `slit` or `stained` loads as a wood door (a window with one of those keeps it), and an archway that an older editor closed or locked loads as open. An older editor that meets a new door variant draws and walks it as a wood door (its variant is kept in the save, and an archway comes back as a door that can be closed). An older editor loads a `slit` or `stained` window as a plain window and loses the type when it saves.
+8. **Prebuilts are not stored.** Stamping a prebuilt writes ordinary cells, edges and objects. Nothing in a save says "this was a tavern prebuilt".
 
 ## Vocabulary
 
@@ -120,9 +123,9 @@ Each setting carries floors, wall and door colours, a parchment palette, lightin
 | coast | Coast | wilds | 1, 2 |
 | island | Lonely island | wilds | 1, 2 |
 
-### Catalog (148 entries; a star marks a light source)
+### Catalog (151 entries; a star marks a light source)
 
-- Doors (edge stamps): door_wood, door_iron, door_double, door_portcullis, door_secret, door_locked
+- Doors (edge stamps): door_wood, door_iron, door_double, door_portcullis, door_secret, door_locked, door_barred, door_curtain, door_archway
 - Hazards: pit, spike_trap, pressure_plate, lava*, poison_gas, collapsing_floor, deep_water, chasm, web, bear_trap, fire*, arrow_trap, acid_pool, quicksand, thin_ice, glyph*, geyser, falling_rocks, brambles
 - Furniture: table, chair, bench, bed, chest, barrel, crate, bookshelf, altar, throne, counter, market_stall, anvil, forge*, round_table, stool, desk, wardrobe, cupboard, fireplace*, cauldron, keg_rack, weapon_rack, armor_stand, workbench, bunk_bed, bedroll, sacks, urn, coffin, sarcophagus, lectern, alchemy_table, cage, pedestal, lever, shackles, treasure_pile
 - Decor: rug, round_rug, banner, ritual_circle, bloodstain, bones, cobweb, flowers, lily_pads, rail_track, tracks

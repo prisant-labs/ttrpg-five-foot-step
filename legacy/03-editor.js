@@ -39,7 +39,7 @@ const TOOLS = [
 const Editor = (() => {
   const state = {
     map: null, levelIndex: 0, levelId: null, mode: "2d",
-    tool: "brush", terrainId: "stone", brushSize: 1, wallType: "wall",
+    tool: "brush", terrainId: "stone", brushSize: 1, wallType: "wall", windowVariant: null, // windowVariant: null (plain), "slit" or "stained"; used when wallType is "window"
     doorTypeId: "door_wood", objectTypeId: "table", placeRotation: 0, prefabId: "campsite", prefabRot: 0,
     eraseMode: "all",  // the Erase tool's drag: "all" | "floor" | "walls" | "objects" (see eraseTargets in the model)
     selection: null,   // {kind:"object",ids:[]} | {kind:"edge",x,y,side} | {kind:"cell",x,y}
@@ -135,7 +135,7 @@ const Editor = (() => {
     if (hd) { const k = (p) => ({ x: p.x * dpr, y: p.y * dpr }); ov.handles = { resize: k(hd.resize), stem: k(hd.stem), rotate: k(hd.rotate) }; }
     if (d && d.type === "rect") ov.rect = { x0: Math.min(d.x0, d.x1), y0: Math.min(d.y0, d.y1), x1: Math.max(d.x0, d.x1), y1: Math.max(d.y0, d.y1), erase: d.erase };
     else if (d && d.type === "marquee") { if (d.moved) ov.marquee = { x0: Math.min(d.x0, d.x1), y0: Math.min(d.y0, d.y1), x1: Math.max(d.x0, d.x1), y1: Math.max(d.y0, d.y1) }; }
-    else if (d && d.type === "wall") { ov.edges = d.edges; ov.erase = d.erase; if (!d.erase) ov.edgeGhosts = d.edges.map((e) => makeEdge(e.x, e.y, e.side, state.wallType)); }
+    else if (d && d.type === "wall") { ov.edges = d.edges; ov.erase = d.erase; if (!d.erase) ov.edgeGhosts = d.edges.map((e) => makeEdge(e.x, e.y, e.side, state.wallType, null, state.windowVariant)); }
     else if (d && d.type === "erase") { ov.eraseTargets = eraseDragTargets(L, d); if (d.moved) ov.eraseTargets.rect = eraseRect(d); }
     else if (h && !d) {
       const alt = state.altDown;
@@ -146,7 +146,7 @@ const Editor = (() => {
       else if ((state.tool === "wall" || state.tool === "door") && h.edge) {
         ov.edges = [h.edge]; ov.erase = alt || (state.tool === "wall" && state.wallType === "erase");
         if (!ov.erase) { // preview the real thing, not just a line
-          const def = state.tool === "door" ? (CATALOG_BY_ID[state.doorTypeId] || CATALOG_BY_ID.door_wood).edge : { type: state.wallType };
+          const def = state.tool === "door" ? (CATALOG_BY_ID[state.doorTypeId] || CATALOG_BY_ID.door_wood).edge : { type: state.wallType, variant: state.windowVariant };
           ov.edgeGhosts = [makeEdge(h.edge.x, h.edge.y, h.edge.side, def.type, def.state, def.variant)];
         }
       } else if (state.tool === "object" && h.inside) {
@@ -846,7 +846,7 @@ const Editor = (() => {
       History.commit(); changed();
     } else if (d.type === "wall") {
       History.begin(d.erase ? "Erase walls" : "Draw walls");
-      const def = d.erase ? null : { type: state.wallType };
+      const def = d.erase ? null : { type: state.wallType, variant: state.windowVariant };
       for (const e of d.edges) putEdge(e.x, e.y, e.side, def);
       History.commit(); changed();
     } else if (d.type === "move" || d.type === "rotate" || d.type === "resize") {

@@ -1,0 +1,142 @@
+// Browser check of the barred, curtain and archway doors and the arrow slit and stained glass windows (issue #48). Run `npm run build-legacy` first (npm run e2e does).
+// Writes e2e/out/x-doors-{tactical,parchment,painted}.png (the 2D look), x-doors-fp-normal.png and x-doors-fp-high.png (first person), and checks sight, movement and the E key.
+// Set CHROME_PATH to use an installed Chrome; otherwise Playwright's full Chromium is used (npx playwright install chromium).
+require('fs').mkdirSync('e2e/out', { recursive: true });
+const E2E = require('./browser.cjs');
+const path = require('path'), fs = require('fs');
+(async () => {
+  const browser = await E2E.launch();
+  const page = await (await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' })).newPage();
+  const errors = [];
+  page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text().slice(0, 300)); });
+  page.on('pageerror', (e) => errors.push('pageerror: ' + e.message + ' ' + (e.stack || '').split('\n').slice(1, 3).join('|')));
+  await page.goto('file://' + path.resolve('dist-legacy/gridwalk.html')); await page.waitForTimeout(400);
+  const G = (fn, a) => page.evaluate(fn, a);
+  let failed = 0;
+  const check = (name, ok, extra) => { console.log((ok ? 'ok   ' : 'FAIL ') + name + (ok ? '' : ' ' + JSON.stringify(extra))); if (!ok) failed++; };
+  const save = (name, url) => fs.writeFileSync('e2e/out/' + name, Buffer.from(url.split(',')[1], 'base64'));
+  await page.click('#new-create');
+
+  // 1. the 2D look of every door and window type, in three styles. Row one is the closed set, row two the other states.
+  const ROW1 = [['door', 'wood', 'closed'], ['door', 'iron', 'closed'], ['door', 'double', 'closed'], ['door', 'portcullis', 'closed'], ['door', 'barred', 'closed'], ['door', 'curtain', 'closed'], ['door', 'archway', 'open'], ['window', null, null], ['window', 'slit', null], ['window', 'stained', null]];
+  const ROW2 = [['door', 'wood', 'open'], ['door', 'iron', 'locked'], ['door', 'double', 'open'], ['door', 'portcullis', 'open'], ['door', 'barred', 'open'], ['door', 'curtain', 'open'], ['door', 'barred', 'locked'], ['door', 'curtain', 'locked']];
+  for (const style of ['tactical', 'parchment', 'painted']) {
+    save('x-doors-' + style + '.png', await G(([style, ROW1, ROW2]) => {
+      const { Model, Render2D } = Gridwalk, W = 11, H = 8, px = 72, map = Model.makeMap({ settingId: 'dungeon', width: W, height: H }), L = map.levels[0];
+      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) L.cells[y][x] = Model.makeCell('stone');
+      L.lighting.ambient = 0.95;
+      for (let x = 0; x < W; x++) { Model.setEdge(L, x, 1, 'n', { type: 'wall' }); Model.setEdge(L, x, 5, 'n', { type: 'wall' }); }
+      ROW1.forEach(([type, variant, state], i) => Model.setEdge(L, i, 1, 'n', { type, variant, state }));
+      ROW2.forEach(([type, variant, state], i) => Model.setEdge(L, i, 5, 'n', { type, variant, state }));
+      const pic = Render2D.renderToCanvas(map, L, px, { styleId: style, showLight: false });
+      const cv = document.createElement('canvas'); cv.width = pic.width; cv.height = pic.height + 0; const c = cv.getContext('2d'); c.drawImage(pic, 0, 0);
+      c.font = '11px sans-serif'; c.fillStyle = '#000'; c.textAlign = 'center';
+      const nm = ([t, v, s]) => (v || 'plain') + (s && s !== 'closed' ? ' ' + s : '');
+      const ox = (pic.width - W * px) / 2, oy = (pic.height - H * px) / 2; // the parchment style draws a margin around the map
+      ROW1.forEach((e, i) => c.fillText(nm(e), ox + (i + 0.5) * px, oy + 1 * px + 26)); ROW2.forEach((e, i) => c.fillText(nm(e), ox + (i + 0.5) * px, oy + 5 * px + 26));
+      return cv.toDataURL();
+    }, [style, ROW1, ROW2]));
+  }
+
+  // 2. first person: a corridor, one edge in the middle, a torch on each side. Stand 1.5 cells from the edge, facing it.
+  const corridor = (spec) => G((spec) => {
+    const { Model, Editor } = Gridwalk, map = Model.makeMap({ settingId: 'dungeon', width: 8, height: 3 }), L = map.levels[0];
+    for (let x = 0; x < 8; x++) L.cells[1][x] = Model.makeCell('stone');
+    for (let x = 0; x < 8; x++) { Model.setEdge(L, x, 1, 'n', { type: 'wall' }); Model.setEdge(L, x, 2, 'n', { type: 'wall' }); }
+    Model.setEdge(L, 0, 1, 'w', { type: 'wall' }); Model.setEdge(L, 8, 1, 'w', { type: 'wall' });
+    Model.setEdge(L, 4, 1, 'w', spec);
+    L.objects.push(Model.makeObject('torch', 2, 1, 0), Model.makeObject('torch', 6, 1, 0));
+    L.lighting.ambient = 0.45;
+    Editor.setMap(map); return null;
+  }, spec);
+  const enter = async () => { await page.keyboard.press('Tab'); await page.waitForFunction(() => Gridwalk.Raycaster.isActive() && Gridwalk.Raycaster.debug().fade === 0, null, { timeout: 15000 }); };
+  const leave = async () => { await page.keyboard.press('Escape'); await page.waitForTimeout(150); };
+  const SPECS = [['wood door', { type: 'door', variant: 'wood', state: 'closed' }], ['iron door', { type: 'door', variant: 'iron', state: 'closed' }], ['double door', { type: 'door', variant: 'double', state: 'closed' }], ['portcullis', { type: 'door', variant: 'portcullis', state: 'closed' }],
+    ['barred door', { type: 'door', variant: 'barred', state: 'closed' }], ['barred, locked', { type: 'door', variant: 'barred', state: 'locked' }], ['curtain', { type: 'door', variant: 'curtain', state: 'closed' }], ['archway', { type: 'door', variant: 'archway', state: 'open' }],
+    ['plain window', { type: 'window' }], ['arrow slit', { type: 'window', variant: 'slit' }], ['stained glass', { type: 'window', variant: 'stained' }]];
+  const shots = { normal: [], high: [] };
+  for (const [name, spec] of SPECS) {
+    await corridor(spec); await enter();
+    await G(() => Gridwalk.Raycaster.poke({ x: 2.5, y: 1.5, a: 0, pitch: 0 }));
+    for (const [lvl, rows] of [['normal', 380], ['high', 720]]) {
+      await G(([l, r]) => Gridwalk.Raycaster.setDetail(l, { adapt: false, rows: r }), [lvl, rows]);
+      await page.waitForFunction(() => Gridwalk.Raycaster.debug().fade === 0, null, { timeout: 15000 });
+      shots[lvl].push([name, await G(() => { Gridwalk.Raycaster.renderOnce(); return document.querySelector('#fpWrap canvas').toDataURL(); })]);
+    }
+    await leave();
+  }
+  for (const lvl of ['normal', 'high']) {
+    save('x-doors-fp-' + lvl + '.png', await G(async (list) => {
+      const imgs = await Promise.all(list.map(([n, u]) => new Promise((ok) => { const i = new Image(); i.onload = () => ok(i); i.src = u; })));
+      const cw = 360, ch = Math.round(cw * imgs[0].height / imgs[0].width), cols = 4, rows = Math.ceil(imgs.length / cols), cv = document.createElement('canvas'); cv.width = cols * cw; cv.height = rows * (ch + 18);
+      const c = cv.getContext('2d'); c.fillStyle = '#16181d'; c.fillRect(0, 0, cv.width, cv.height); c.font = '13px sans-serif'; c.fillStyle = '#fff'; c.imageSmoothingEnabled = false;
+      imgs.forEach((im, i) => { const x = (i % cols) * cw, y = Math.floor(i / cols) * (ch + 18); c.drawImage(im, x, y + 18, cw, ch); c.fillText(list[i][0], x + 6, y + 13); });
+      return cv.toDataURL();
+    }, shots[lvl]));
+  }
+
+  // 3. sight and walking. Walk east along the corridor with W held and see how far you get; cast a ray from the near end.
+  const probe = async (spec, hold) => {
+    await corridor(spec); await enter(); await G(() => { Gridwalk.Raycaster.setDetail('normal', { adapt: false, rows: 380 }); Gridwalk.Raycaster.poke({ x: 2.5, y: 1.5, a: 0, pitch: 0 }); });
+    const ray = await G(() => { const { Model, Editor } = Gridwalk; return Model.castRay(Editor.state.map.levels[0], 2.5, 1.5, 1, 0, 20); });
+    const hud0 = await G(() => { Gridwalk.Raycaster.renderOnce(); return { hud: Gridwalk.Raycaster.hud(), door: Gridwalk.Raycaster.doorAhead() }; });
+    // walk first, with W held, then step back to 3.4 (inside the 1.35 cell reach) to read the prompt and press E
+    await G(() => Gridwalk.Raycaster.poke({ x: 3.5, y: 1.5, a: 0, vx: 0, vy: 0 }));
+    await page.keyboard.down('w'); await page.waitForTimeout(1400); await page.keyboard.up('w');
+    const x = await G(() => Gridwalk.Raycaster.debug().x);
+    await G(() => Gridwalk.Raycaster.poke({ x: 3.4, y: 1.5, a: 0, vx: 0, vy: 0 }));
+    const near = await G(() => { Gridwalk.Raycaster.renderOnce(); return { door: Gridwalk.Raycaster.doorAhead() }; });
+    await page.waitForTimeout(120);
+    const prompt = await G(() => { Gridwalk.Raycaster.renderOnce(); return Gridwalk.Raycaster.hud().prompt; });
+    const before = await G(() => Gridwalk.History.sizes());
+    await page.keyboard.press('e'); await page.waitForTimeout(80);
+    const after = await G(() => Gridwalk.History.sizes()), edge = await G(() => Gridwalk.Model.getEdge(Gridwalk.Editor.state.map.levels[0], 4, 1, 'w'));
+    await leave();
+    return { ray, near, prompt, before, after, edge, x, hud0 };
+  };
+  const arch = await probe({ type: 'door', variant: 'archway', state: 'open' }, true);
+  check('archway: no prompt', arch.prompt === '' && arch.near.door === null, arch);
+  check('archway: E changes nothing', JSON.stringify(arch.before) === JSON.stringify(arch.after) && arch.edge.state === 'open', arch);
+  check('archway: you can walk through', arch.x > 4.3, arch.x);
+  check('archway: the ray goes to the far wall', arch.ray > 5, arch.ray);
+  const bar = await probe({ type: 'door', variant: 'barred', state: 'closed' }, true);
+  check('barred door: the ray passes (light and sight go through)', bar.ray > 5, bar.ray);
+  check('barred door: walking stops at the bars', bar.x < 4.0, bar.x);
+  check('barred door: prompt says Open barred door', /Open barred door/.test(bar.prompt), bar.prompt);
+  check('barred door: E opens it', bar.edge.state === 'open', bar.edge);
+  const barOpenWalk = await probe({ type: 'door', variant: 'barred', state: 'open' }, false);
+  check('barred door, open: you can walk through', barOpenWalk.x > 4.3, barOpenWalk.x);
+  const cur = await probe({ type: 'door', variant: 'curtain', state: 'closed' }, true);
+  check('curtain: blocks the ray', cur.ray < 3, cur.ray);
+  check('curtain: walking stops', cur.x < 4.0, cur.x);
+  check('curtain: prompt says Open curtain', /Open curtain/.test(cur.prompt), cur.prompt);
+  check('curtain: E opens it and the ray then passes', cur.edge.state === 'open', cur.edge);
+  for (const [n, v] of [['arrow slit', 'slit'], ['stained glass', 'stained'], ['plain window', null]]) {
+    const w = await probe({ type: 'window', variant: v }, false);
+    check(n + ': sight passes and walking stops', w.ray > 5 && w.x < 4.0, [w.ray, w.x]);
+  }
+  check('selfcheck', (await G(() => Gridwalk.IO.selfCheck())).every((r) => r.ok), (await G(() => Gridwalk.IO.selfCheck())).filter((r) => !r.ok));
+
+  // 4. the editor: the Wall tool offers the window types, the edge panel offers the door and window types, and an archway has no state to change.
+  await G(() => { Gridwalk.Editor.setMap(Gridwalk.Generators.sample('dungeon')); Gridwalk.Editor.setTool('wall'); Gridwalk.Editor.setOption('wallType', 'window'); });
+  await page.waitForTimeout(200);
+  const cards = await G(() => [...document.querySelectorAll('#toolOptions [data-window]')].map((b) => b.dataset.window + ':' + b.textContent.trim()));
+  check('wall tool lists the window types, plain first', JSON.stringify(cards) === JSON.stringify([':Plain window', 'slit:Arrow slit', 'stained:Stained glass']), cards);
+  await G(() => Gridwalk.Editor.setOption('windowVariant', 'slit')); await page.waitForTimeout(150);
+  const on = await G(() => [...document.querySelectorAll('#toolOptions [data-window].on')].map((b) => b.dataset.window));
+  check('wall tool marks the chosen window type', JSON.stringify(on) === JSON.stringify(['slit']), on);
+  const doorCards = await G(() => { Gridwalk.Editor.setTool('door'); return [...document.querySelectorAll('#toolOptions .cat-item')].map((b) => b.textContent.trim()); });
+  check('door tool lists Barred door, Curtain and Archway', ['Barred door', 'Curtain', 'Archway'].every((n) => doorCards.includes(n)), doorCards);
+  await page.screenshot({ path: 'e2e/out/x-doors-editor.png' });
+  const panel = await G(() => {
+    const { Editor, Model } = Gridwalk, L = Editor.level(); Model.setEdge(L, 1, 1, 'n', { type: 'door', variant: 'archway', state: 'open' }); Model.setEdge(L, 3, 1, 'n', { type: 'window', variant: 'stained' }); Model.setEdge(L, 5, 1, 'n', { type: 'door', variant: 'barred', state: 'closed' });
+    const r = {}; for (const [k, x] of [['arch', 1], ['win', 3], ['bar', 5]]) { Editor.select({ kind: 'edge', x, y: 1, side: 'n' }); r[k] = { state: !!document.getElementById('prop-edge-state'), window: document.getElementById('prop-edge-window') ? document.getElementById('prop-edge-window').value : null, door: document.getElementById('prop-edge-variant') ? document.getElementById('prop-edge-variant').value : null }; }
+    return r;
+  });
+  check('edge panel: archway has no State, a window shows its type, a barred door shows State', !panel.arch.state && panel.arch.door === 'archway' && panel.win.window === 'stained' && panel.bar.state && panel.bar.door === 'barred', panel);
+
+  check('no console errors', errors.length === 0, errors);
+  await browser.close();
+  console.log(failed ? failed + ' check(s) failed' : 'all door and window type checks passed');
+  process.exit(failed ? 1 : 0);
+})();
