@@ -8,6 +8,8 @@ Plans for work that the owner has approved and that is ready to build. A plan sa
 | [The Erase tool](2026-12-10-erase-tool.md) | Done | [#59](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/59) | M |
 | [Reorganise the editor's menus: options on the map](2026-12-10-menu-reorganisation.md) | Done | [#61](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/61) | L |
 | [Picker, map bar, wall cards, library and Share](2026-12-11-picker-display-share.md) | Owner request, 2026-12-11 | none | M |
+| [The rail layout](2026-12-11-rail-layout.md) | Done | [#83](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/83) | L |
+| [Art and content run](2026-12-12-art-content-run.md) | Rows 5 to 7, 10, 11, 14 to 19, 21 and 29 to 37 | [#103](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/103), tracking | One long session |
 
 ## Building the next release
 
