@@ -57,13 +57,13 @@ describe("door and window types", () => {
     expect(getEdge(L, 0, 0, "n")).toEqual({ x: 0, y: 0, side: "n", type: "window", state: null, variant: null });
   });
 
-  it("loads an unknown window variant as a plain window, and keeps an unknown door variant", () => {
+  it("keeps an unknown window variant (drawn as a plain window), and an unknown door variant", () => {
     const raw = JSON.parse(JSON.stringify(serialize(sampleMap())));
     const edges = raw.levels[0].edges as { x: number; variant: string | null }[];
     edges.find((e) => e.x === 5)!.variant = "rose"; // was a slit
     edges.find((e) => e.x === 8)!.variant = "glass"; // a door
     const L = (migrate(raw) as GridMap).levels[0];
-    expect(getEdge(L, 5, 1, "n")?.variant).toBeNull();
+    expect(getEdge(L, 5, 1, "n")?.variant).toBe("rose");
     expect(getEdge(L, 8, 1, "n")?.variant).toBe("glass");
   });
 
@@ -72,6 +72,8 @@ describe("door and window types", () => {
     expect(makeEdge(0, 0, "n", "secret", null, "stained").variant).toBeNull();
     expect(makeEdge(0, 0, "n", "window", null, "barred").variant).toBeNull();
     expect(makeEdge(0, 0, "n", "window").variant).toBeNull();
+    expect(makeEdge(0, 0, "n", "window", null, "iron").variant).toBeNull(); // a door type is not a window type
+    expect(makeEdge(0, 0, "n", "window", null, "rose").variant).toBe("rose"); // a newer build's window type is kept
     expect(makeEdge(0, 0, "n", "door", "closed", "slit").variant).toBe("wood");
   });
 

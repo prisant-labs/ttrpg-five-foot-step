@@ -923,7 +923,7 @@ const UI = (() => {
       body = h("section", {},
         h("h2", {}, "Edge"),
         h("div", { class: "prop-head" }, h("div", {}, h("strong", { text: titleCase(get().type || "edge") }), h("small", { text: (s.side === "n" ? "North" : "West") + " side of cell " + s.x + ", " + s.y }))),
-        fSelect("prop-edge-type", "Type", EDGE_TYPES.map((t) => [t, titleCase(t)]), () => get().type, (v) => up((x) => { x.type = v; })),
+        fSelect("prop-edge-type", "Type", EDGE_TYPES.map((t) => [t, titleCase(t)]), () => get().type, (v) => up((x) => { x.type = v; x.variant = null; })),
         isDoor ? fSelect("prop-edge-variant", "Door", DOOR_VARIANTS.map((t) => [t, titleCase(t)]), () => get().variant, (v) => up((x) => { x.variant = v; })) : null,
         isDoor && get().variant !== "archway" ? fSelect("prop-edge-state", "State", DOOR_STATES.map((t) => [t, titleCase(t)]), () => get().state, (v) => up((x) => { x.state = v; })) : null, // an archway has no door: it is always open
         get().type === "window" ? fSelect("prop-edge-window", "Window", Object.keys(WINDOW_LABELS).map((v) => [v, WINDOW_LABELS[v]]), () => get().variant || "", (v) => up((x) => { x.variant = v || null; })) : null,

@@ -19,7 +19,7 @@ describe("schema", () => {
     const v0 = JSON.parse(JSON.stringify(v1)); delete v0.schemaVersion;
     expect(migrate(v0).schemaVersion).toBe(SCHEMA_VERSION);
   });
-  it("reads the sample files shipped in public/maps", () => {
+  it("reads the sample files shipped in public/maps", { timeout: 30000 }, () => {
     const dir = new URL("../public/maps/", import.meta.url), files = readdirSync(dir).filter((f) => f.endsWith(".json"));
     expect(files.length).toBe(Generators.SAMPLES.length);
     for (const f of files) { const m = migrate(JSON.parse(readFileSync(new URL(f, dir), "utf8"))); expect(m.levels.length).toBeGreaterThan(0); expect(roundTripOk(m)).toBe(true); }

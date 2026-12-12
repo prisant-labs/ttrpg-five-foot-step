@@ -595,7 +595,7 @@ const CATEGORIES = [
 const COUNTERPART = { stairs_up: "stairs_down", stairs_down: "stairs_up", ladder: "ladder", trapdoor: "ladder", hatch: "ladder", portal: "portal", spiral_stairs: "spiral_stairs", rope: "rope" };
 const isConnector = (o) => !!(o && CATALOG_BY_ID[o.typeId] && CATALOG_BY_ID[o.typeId].connector);
 const DOOR_VARIANTS = ["wood", "iron", "double", "portcullis", "barred", "curtain", "archway"];
-/** Window types live in the edge's variant field. null is the plain window; makeEdge turns any other value into null. */
+/** Window types live in the edge's variant field. null is the plain window. makeEdge keeps an unknown window type (a newer build's), so it survives a load and save; it draws as a plain window. */
 const WINDOW_VARIANTS = ["slit", "stained"];
 const DOOR_STATES = ["closed", "open", "locked"];
 const EDGE_TYPES = ["wall", "door", "window", "secret"];
@@ -696,7 +696,7 @@ function makeEdge(x, y, side, type, state, variant) {
     x, y, side, type,
     // An archway has no door to shut, so it is always open. A window type given to a door falls back to a wood door.
     state: isDoor ? (variant === "archway" ? "open" : DOOR_STATES.includes(state) ? state : "closed") : null,
-    variant: isDoor ? (WINDOW_VARIANTS.includes(variant) ? "wood" : variant || "wood") : type === "window" && WINDOW_VARIANTS.includes(variant) ? variant : null,
+    variant: isDoor ? (WINDOW_VARIANTS.includes(variant) ? "wood" : variant || "wood") : type === "window" && typeof variant === "string" && variant && !DOOR_VARIANTS.includes(variant) ? variant : null,
   };
 }
 const edgesEqual = (a, b) => (!a && !b) || (!!a && !!b && a.type === b.type && a.state === b.state && a.variant === b.variant);
