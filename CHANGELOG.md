@@ -4,6 +4,20 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-11
+
+This release gives the editor a new layout. A rail of tools runs down the left edge with one panel beside it, Select, Measure and Erase sit on the map, and a level button on the map switches level. The map gets the whole width that the right-hand panel used to take.
+
+**Highlights**
+
+- **A rail of tools on the left**: Brush, Room, Wall, Door, Objects and Prebuilts, each opening its own panel. Click the lit one again to close the panel and give the map more room.
+- **Levels, Setting and Map in the rail.** Levels opens the list of levels with buttons to rename, move, duplicate or delete one, and its name, elevation and size.
+- **Select, Measure and Erase on the map's top left**, so measuring or selecting no longer loses your place among the floors or objects.
+- **A level button on the map's top right** names the level on screen and switches it, in Map view, Walk and Bird's-eye.
+- **Grid, Light, Below and Style sit in the top bar**, and the tool's keys run along the bottom of the window.
+- **What you select shows its properties at the top of the panel.** The right-hand panel is gone.
+- **Brush size reads in feet** (5 ft², 10 ft², 15 ft²) and comes before the floors.
+
 ### Changed
 
 - **A new layout: a rail of tools on the left, and one panel beside it.** The rail holds Brush, Room, Wall, Door, Objects and Prebuilts. Click one to pick that tool and open its floors, walls, doors or list in the panel; click it again to close the panel and give the map more room. Under the tools, **Levels** opens a panel with the list of levels, buttons to rename, move, duplicate or delete the current one, and its name, elevation and size. **Setting** opens the setting picker, and **Map** holds the map's name and the starter layout. The right-hand panel is gone: what you select shows its properties at the top of the panel.
@@ -255,7 +269,8 @@ The first numbered release of Five Foot Step. It covers everything built so far:
 - The CI job is named `build-and-test`.
 - [docs/RELEASING.md](docs/RELEASING.md): how versions are numbered, how this changelog is written, and how a release is cut and published.
 
-[Unreleased]: https://github.com/prisant-labs/ttrpg-five-foot-step/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/prisant-labs/ttrpg-five-foot-step/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/prisant-labs/ttrpg-five-foot-step/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/prisant-labs/ttrpg-five-foot-step/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/prisant-labs/ttrpg-five-foot-step/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/prisant-labs/ttrpg-five-foot-step/compare/v0.1.0...v0.2.0
