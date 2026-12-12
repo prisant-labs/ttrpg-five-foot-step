@@ -10,7 +10,7 @@
 // Since the rail layout (docs/plans/2026-12-11-rail-layout.md) the bar of slices 3, 6 and 7 is the left part of the line along the
 // bottom, the levels list of slice 4 is in the Levels panel, and the tools of slice 5 are in the rail and on the map's top left.
 require('fs').mkdirSync('e2e/out', { recursive: true });
-const { chromium } = require('playwright');
+const E2E = require('./browser.cjs');
 const { PNG } = require('pngjs');
 const fs = require('fs'), path = require('path'), http = require('http');
 let failed = 0;
@@ -34,11 +34,11 @@ const server = http.createServer((req, res) => {
 (async () => {
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   const base = 'http://127.0.0.1:' + server.address().port + '/gridwalk.html';
-  const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || undefined, channel: process.env.CHROME_PATH ? undefined : 'chromium', args: ['--no-sandbox'] });
+  const browser = await E2E.launch();
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, acceptDownloads: true });
   const page = await ctx.newPage();
   const errors = [];
-  page.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warning') errors.push(m.type() + ': ' + m.text()); });
+  page.on('console', (m) => { if (E2E.ignoreConsole(m)) return; if (m.type() === 'error' || m.type() === 'warning') errors.push(m.type() + ': ' + m.text()); });
   page.on('pageerror', (e) => errors.push('pageerror: ' + e.message));
   const G = (fn, arg) => page.evaluate(fn, arg);
   const visible = (sel) => page.locator(sel).isVisible();
@@ -457,7 +457,9 @@ const server = http.createServer((req, res) => {
   check('one undo restores the setting picked by keyboard', (await G(() => Gridwalk.Editor.state.map.settingId)) === startSetting);
   await page.click('#btnSettingPart'); await page.waitForTimeout(150);
   await page.keyboard.press('Escape'); await page.waitForTimeout(50);
-  check('Esc closes the picker and gives focus back to its button', (await focused()) === 'btnSettingPart');
+  // Safari and WebKit do not focus a button when it is clicked, so the menu remembers no opener button there and focus goes to the map chip.
+  if (E2E.name === 'webkit') E2E.skip('Esc gives focus back to the setting button', 'WebKit does not focus a clicked button; focus goes to ' + (await focused()));
+  else check('Esc closes the picker and gives focus back to its button', (await focused()) === 'btnSettingPart');
   await page.click('#btnFile'); await page.waitForTimeout(100);
   const fileFirst = await focused();
   await page.keyboard.press('ArrowDown'); await page.waitForTimeout(50);

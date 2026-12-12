@@ -1,0 +1,28 @@
+// Runs the whole phase 1 browser suite for one browser, the same way on Windows PowerShell and Linux.
+// Usage: node e2e/run-suite.cjs [chromium|firefox|webkit]   (or set E2E_BROWSER)
+// Builds the editor first, runs each editor-*.cjs script in turn, and keeps going after a failure so one run lists every failing script.
+// The screenshot comparison against e2e/reference/ runs for Chromium only.
+const { spawnSync } = require('child_process');
+const browser = (process.argv[2] || process.env.E2E_BROWSER || 'chromium').toLowerCase();
+if (!['chromium', 'firefox', 'webkit'].includes(browser)) {
+  console.error('Unknown browser "' + browser + '". Use chromium, firefox or webkit.');
+  process.exit(2);
+}
+const env = Object.assign({}, process.env, { E2E_BROWSER: browser });
+const SCRIPTS = ['editor-regression.cjs', 'editor-painted-doors.cjs', 'editor-prebuilts-firstperson.cjs', 'editor-fp-modes.cjs', 'editor-contact-sheets.cjs', 'editor-fp-detail.cjs', 'editor-measure.cjs', 'editor-erase.cjs', 'editor-menu.cjs'];
+function run(cmd, args) {
+  console.log('\n==> ' + [cmd].concat(args).join(' ') + '  [' + browser + ']');
+  return spawnSync(cmd, args, { env, stdio: 'inherit', shell: cmd === 'npm' }).status === 0;
+}
+let ok = run('npm', ['run', 'build-legacy']);
+const failed = [];
+if (ok) {
+  for (const s of SCRIPTS) if (!run(process.execPath, ['e2e/' + s])) failed.push(s);
+  if (browser === 'chromium') {
+    if (!run(process.execPath, ['e2e/compare-screenshots.mjs'])) failed.push('compare-screenshots.mjs');
+  } else {
+    console.log('\nskipped on ' + browser + ': screenshot comparison with e2e/reference (the references are Chromium on Linux)');
+  }
+} else failed.push('build-legacy');
+console.log('\n' + (failed.length ? 'FAILED on ' + browser + ': ' + failed.join(', ') : 'All phase 1 scripts passed on ' + browser + '.'));
+process.exit(failed.length ? 1 : 0);
