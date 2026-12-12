@@ -62,11 +62,11 @@ const check = (name, ok, detail) => { console.log((ok ? 'PASS' : 'FAIL') + ': ' 
   await page.keyboard.press('x');
   check('X selects the Erase tool', (await tool()) === 'erase', await tool());
   check('X no longer switches the Brush to its Erase swatch', (await G(() => Gridwalk.Editor.state.terrainId)) === terrainBefore);
-  check('Erase is in the tool panel with key X', (await page.locator('#tools .tool', { hasText: 'Erase' }).count()) === 1 && (await page.locator('#tools .tool', { hasText: 'Erase' }).locator('kbd').innerText()) === 'X');
+  check('Erase is on the map\'s top left with key X', (await page.locator('#quickTools button', { hasText: 'Erase' }).count()) === 1 && (await page.locator('#quickTools button', { hasText: 'Erase' }).locator('kbd').innerText()) === 'X');
   check('the Erase drag starts on Everything', (await G(() => Gridwalk.Editor.state.eraseMode)) === 'all');
-  const choices = await page.locator('#toolOptions .seg button').allInnerTexts();
+  const choices = await page.locator('#nowOptions .seg button').allInnerTexts();
   check('the tool options show the four choices', same(choices, ['Everything', 'Floor only', 'Walls and doors', 'Objects only']), choices);
-  await page.locator('#toolOptions').screenshot({ path: 'e2e/out/erase-options.png' });
+  await page.locator('#nowSection').screenshot({ path: 'e2e/out/erase-options.png' });
   await page.keyboard.press('?'); const help = await page.locator('.modal dl.keys').innerText(); await page.keyboard.press('Escape');
   check('Help lists X for the Erase tool', /Erase: click one thing, drag an area\s+X/.test(help), help);
   check('Help no longer lists X as the Erase brush', !/Erase brush\s+X/.test(help));
@@ -107,7 +107,7 @@ const check = (name, ok, detail) => { console.log((ok ? 'PASS' : 'FAIL') + ': ' 
   };
   const labels = { all: 'Everything', floor: 'Floor only', walls: 'Walls and doors', objects: 'Objects only' };
   for (const mode of Object.keys(expected)) {
-    await page.locator('#toolOptions .seg button', { hasText: labels[mode] }).click();
+    await page.locator('#nowOptions .seg button', { hasText: labels[mode] }).click();
     check(mode + ': clicking "' + labels[mode] + '" picks it', (await G(() => Gridwalk.Editor.state.eraseMode)) === mode);
     u0 = await undoCount();
     await drag([1.5, 1.5], [4.5, 4.5], { hold: true });
@@ -122,7 +122,7 @@ const check = (name, ok, detail) => { console.log((ok ? 'PASS' : 'FAIL') + ': ' 
     await page.keyboard.press('Control+z');
     check(mode + ': one undo restores the map exactly', (await saved()) === baseline);
   }
-  await page.locator('#toolOptions .seg button', { hasText: 'Everything' }).click();
+  await page.locator('#nowOptions .seg button', { hasText: 'Everything' }).click();
 
   // A drag over empty space records nothing; Esc mid-drag cancels.
   u0 = await undoCount();

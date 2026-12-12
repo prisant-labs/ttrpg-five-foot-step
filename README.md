@@ -103,7 +103,7 @@ AGENTS.md          Instructions for coding agents (CLAUDE.md imports it)
 | First person stutters or feels slow | Open **Preferences** (the gear button) and set **First-person detail** to **Normal**, the original look. High lowers itself on its own, but Normal is the lightest setting |
 | A note says "High detail lowered to N rows to keep it smooth" | Nothing is wrong: your computer could not keep up at that size, so High drew a little smaller. It shows once per visit |
 | First person looks too soft, or too blocky | Turn **Smooth scaling** off for crisp square pixels, or on to blend them |
-| The mouse does not turn the view | Hold the mouse button on the view and drag; that is the default, **Hold and drag**. If you picked **Mouse lock** in the bar on the map, click the view, and **M** turns mouse look off and on. The arrow keys always turn |
+| The mouse does not turn the view | Hold the mouse button on the view and drag; that is the default, **Hold and drag**. If you picked **Mouse lock** in the bar along the bottom, click the view, and **M** turns mouse look off and on. The arrow keys always turn |
 | `npm run check` fails | Read the first failing line. If it says the generated core is out of date, run `npm run sync-core`. If it is over the size budget, see [docs/TESTING.md](docs/TESTING.md) |
 | A browser test fails | [docs/TESTING.md](docs/TESTING.md) says what each test proves and how to read its screenshots |
 

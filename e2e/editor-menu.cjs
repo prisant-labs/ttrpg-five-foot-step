@@ -7,6 +7,8 @@
 // from a CDN, and this script checks the editor's top bar, not the viewer.
 //
 // One section per slice of the menu plan. Later slices add their own sections; keep each one starting from a known state.
+// Since the rail layout (docs/plans/2026-12-11-rail-layout.md) the bar of slices 3, 6 and 7 is the left part of the line along the
+// bottom, the levels list of slice 4 is in the Levels panel, and the tools of slice 5 are in the rail and on the map's top left.
 require('fs').mkdirSync('e2e/out', { recursive: true });
 const { chromium } = require('playwright');
 const { PNG } = require('pngjs');
@@ -75,7 +77,17 @@ const server = http.createServer((req, res) => {
     let diff = 0; for (let i = 0; i < A.data.length; i += 4) if (Math.max(Math.abs(A.data[i] - B.data[i]), Math.abs(A.data[i + 1] - B.data[i + 1]), Math.abs(A.data[i + 2] - B.data[i + 2])) > 2) diff++;
     return { same: diff === 0, why: diff + ' pixels differ' };
   };
-  const switcherMask = async () => G(() => { const bar = document.getElementById('topbar').getBoundingClientRect(), r = document.querySelector('#topbar .seg.view').getBoundingClientRect(); return { x0: Math.floor(r.left - bar.left) - 1, x1: Math.ceil(r.right - bar.left) + 1 }; });
+  // The mask runs from the view switcher to Style: Show and Style are invisible in Walk and Bird's-eye, in place.
+  const switcherMask = async () => G(() => { const bar = document.getElementById('topbar').getBoundingClientRect(), r = document.querySelector('#topbar .seg.view').getBoundingClientRect(), st = document.getElementById('btnStyle').getBoundingClientRect(); return { x0: Math.floor(r.left - bar.left) - 1, x1: Math.ceil(st.right - bar.left) + 1 }; });
+  /** Opens the panel for a rail item ('levels', 'map' or a drawing tool) unless it is already open. A click on the lit item would close it. */
+  const showPanel = async (p) => {
+    const sel = p === 'levels' || p === 'map' ? '#rail-' + p : '#rail .ri[data-tool="' + p + '"]';
+    const open = await G((q) => { const b = document.querySelector(q); return !document.getElementById('app').classList.contains('hide-left') && (b.classList.contains('open') || (b.classList.contains('on') && !document.getElementById('optSection').hidden)); }, sel);
+    if (!open) { await page.click(sel); await page.waitForTimeout(100); }
+  };
+  /** Switches level through the level button on the map and its list. */
+  const pickLevel = async (i) => { await page.click('#btnLevel'); await page.click('#levelPick .mi[data-i="' + i + '"]'); await page.waitForTimeout(120); };
+  const isShown = (sel) => G((q) => { const e = document.querySelector(q); return !!e && e.offsetParent !== null && getComputedStyle(e).visibility !== 'hidden'; }, sel);
 
   await page.goto(base);
   await page.waitForTimeout(500);
@@ -135,10 +147,11 @@ const server = http.createServer((req, res) => {
   const barWalk = await grabBar('#topbar', 'menu-topbar-walk.png');
   await page.screenshot({ path: 'e2e/out/menu-walk-page.png' });
   const mw = sameBar(barMap, barWalk, mask);
-  check('top bar is pixel-identical in Map and Walk, outside the view switcher', mw.same, mw.why + ', switcher columns ' + mask.x0 + '-' + mask.x1 + ' of ' + Math.round(barMap.box.width));
+  check('top bar is pixel-identical in Map and Walk, outside the view switcher, Show and Style', mw.same, mw.why + ', masked columns ' + mask.x0 + '-' + mask.x1 + ' of ' + Math.round(barMap.box.width));
   check('every top bar control is in the same place in Map and Walk', JSON.stringify(barMap.rects) === JSON.stringify(barWalk.rects), barWalk.rects.filter((r, i) => r !== barMap.rects[i]));
-  // The levels, setting and display controls wait at the top of the right panel until slices 2 to 4; they worked while walking before, so they still do.
-  check('the right panel\'s levels and display section stays usable while walking', await G(() => { const s = getComputedStyle(document.getElementById('viewSection')), r = getComputedStyle(document.getElementById('right')); return s.pointerEvents !== 'none' && r.opacity === '1'; }) && (await G(() => getComputedStyle(document.getElementById('props')).pointerEvents)) === 'none');
+  // While walking, the level button, the rail and the Levels panel's list stay usable; the selection's fields are dimmed.
+  check('the level button, the rail and the levels list stay usable while walking', await G(() => ['btnLevel', 'rail', 'levels'].every((id) => getComputedStyle(document.getElementById(id)).pointerEvents !== 'none' && getComputedStyle(document.getElementById(id)).opacity === '1')) && (await G(() => getComputedStyle(document.getElementById('props')).pointerEvents)) === 'none');
+  check('Show and Style keep their place in Walk, invisible', !(await isShown('#mbShow')) && !(await isShown('#btnStyle')));
   await page.click('#btnSettingPart'); await page.waitForTimeout(100);
   check("\"Dungeon ▾\" opens the setting picker while walking", (await visible("#settingMenu")) && (await mode()) === "fp", await mode());
   await page.keyboard.press("Escape"); await page.waitForTimeout(100); // Esc closes the picker first and stays in Walk
@@ -157,7 +170,7 @@ const server = http.createServer((req, res) => {
   const barBird = await grabBar('#topbar', 'menu-topbar-birdseye.png');
   await page.screenshot({ path: 'e2e/out/menu-birdseye-page.png' });
   const mb = sameBar(barMap, barBird, mask);
-  check("top bar is pixel-identical in Map and Bird's-eye, outside the view switcher", mb.same, mb.why);
+  check("top bar is pixel-identical in Map and Bird's-eye, outside the view switcher, Show and Style", mb.same, mb.why);
   check("every top bar control is in the same place in Map and Bird's-eye", JSON.stringify(barMap.rects) === JSON.stringify(barBird.rects), barBird.rects.filter((r, i) => r !== barMap.rects[i]).concat(barMap.rects.filter((r, i) => r !== barBird.rects[i])));
   await page.click('#btnFile');
   const st = await page.locator('#stage').boundingBox(); await page.mouse.click(st.x + st.width / 2, st.y + st.height / 3); await page.waitForTimeout(150);
@@ -308,9 +321,10 @@ const server = http.createServer((req, res) => {
   // Six levels, for the later checks. The slice 4 section below tests the list itself.
   await page.setViewportSize({ width: 1280, height: 800 }); await page.waitForTimeout(150);
   await G(() => Gridwalk.Editor.setMap(Gridwalk.Model.makeMap({ settingId: 'dungeon' }))); await page.waitForTimeout(100);
+  await showPanel('levels');
   for (let i = 0; i < 5; i++) await page.click('#btnAddLevel');
   await page.waitForTimeout(150);
-  check('six levels do not widen the right panel', await G(() => { const r = document.getElementById('right'); return Gridwalk.Editor.state.map.levels.length === 6 && r.scrollWidth - r.clientWidth <= 0; }));
+  check('six levels do not widen the Levels panel', await G(() => { const r = document.getElementById('left'); return Gridwalk.Editor.state.map.levels.length === 6 && r.scrollWidth - r.clientWidth <= 0; }));
 
   // ======================================================================
   // Slice 2: the setting picker under the chip
@@ -324,7 +338,7 @@ const server = http.createServer((req, res) => {
   await parkMouse();
   check('the old Setting list is gone', (await page.locator('#selSetting').count()) === 0);
   check('the setting picker starts closed', !(await visible('#settingMenu')));
-  check('the right panel has a setting row with the setting name', (await page.locator('#btnSettingRow').count()) === 1 && (await page.locator('#settingRowName').innerText()) === 'Dungeon', await page.locator('#settingRowName').innerText());
+  check('the rail has a Setting item that says what it changes', (await page.locator('#rail-setting').count()) === 1 && /Setting for the whole map/.test(await page.locator('#rail-setting').getAttribute('title')), await page.locator('#rail-setting').getAttribute('title'));
 
   // ---- 2a. The chip's "Dungeon ▾" opens the panel under the chip.
   await page.click('#btnSettingPart'); await page.waitForTimeout(150);
@@ -352,7 +366,7 @@ const server = http.createServer((req, res) => {
 
   // ---- 2b. Clicking a setting is one undoable step, and the chip follows.
   await page.click('#btnSettingPart'); await page.waitForTimeout(100);
-  const chipBefore = await G(() => document.getElementById('mapChipThumb').toDataURL()), rowBefore = await G(() => document.getElementById('settingRowThumb').toDataURL());
+  const chipBefore = await G(() => document.getElementById('mapChipThumb').toDataURL());
   const levelsBefore = await G(() => JSON.stringify(Gridwalk.Editor.state.map.levels));
   await page.click('#settingMenu .setting-card[data-setting="forest"]'); await page.waitForTimeout(200);
   const forestName = await G(() => Gridwalk.Model.getSetting('forest').name);
@@ -360,13 +374,12 @@ const server = http.createServer((req, res) => {
   check('and changes the map\'s setting', (await mapSetting()) === 'forest', await mapSetting());
   check('and keeps everything that was drawn', (await G(() => JSON.stringify(Gridwalk.Editor.state.map.levels))) === levelsBefore);
   check('the chip shows the new setting name and picture', (await page.locator('#mapChipSetting').innerText()) === forestName && (await G(() => document.getElementById('mapChipThumb').toDataURL())) !== chipBefore, await page.locator('#mapChipSetting').innerText());
-  check('the right panel\'s setting row follows too', (await page.locator('#settingRowName').innerText()) === forestName && (await G(() => document.getElementById('settingRowThumb').toDataURL())) !== rowBefore);
   await page.click('#btnSettingPart'); await page.waitForTimeout(100);
   check('reopened, the picker marks the new setting', JSON.stringify(await marked()) === '["forest"]', await marked());
   await page.keyboard.press('Escape');
   await page.click('#btnUndo'); await page.waitForTimeout(150);
   check('one undo restores the old setting', (await mapSetting()) === 'dungeon', await mapSetting());
-  check('and the chip name and the row', (await page.locator('#mapChipSetting').innerText()) === 'Dungeon' && (await page.locator('#settingRowName').innerText()) === 'Dungeon');
+  check('and the chip name', (await page.locator('#mapChipSetting').innerText()) === 'Dungeon');
   await page.click('#btnRedo'); await page.waitForTimeout(150);
   check('redo applies it again', (await mapSetting()) === 'forest');
   await page.click('#btnUndo'); await page.waitForTimeout(150);
@@ -374,26 +387,27 @@ const server = http.createServer((req, res) => {
   await page.click('#btnSettingPart'); await page.click('#settingMenu .setting-card[data-setting="dungeon"]'); await page.waitForTimeout(150);
   check('choosing the setting already in use closes the picker and adds no undo step', !(await visible('#settingMenu')) && (await mapSetting()) === 'dungeon' && (await canUndo()) === canUndoBefore);
 
-  // ---- 2c. The chip menu's Change setting and the right panel's setting row open the same panel.
+  // ---- 2c. The chip menu's Change setting and the rail's Setting item open the same panel.
   await page.click('#btnMapMenu'); await page.click('#btnChangeSetting'); await page.waitForTimeout(100);
   check('Change setting… in the chip menu opens the picker and closes the menu', (await visible('#settingMenu')) && !(await visible('#mapMenu')));
   check('under the chip', (await G(() => document.getElementById('settingMenu').getBoundingClientRect().top >= document.getElementById('mapChip').getBoundingClientRect().bottom)));
   await page.keyboard.press('Escape');
   check('Esc closes it', !(await visible('#settingMenu')));
-  await page.click('#btnSettingRow'); await page.waitForTimeout(100);
-  check('the right panel\'s setting row opens the same picker', (await visible('#settingMenu')) && (await page.locator('#settingMenu .setting-card').count()) === nSettings);
-  await page.click('#btnSettingRow'); await page.waitForTimeout(100);
-  check('a second click on the row closes it', !(await visible('#settingMenu')));
+  await page.click('#rail-setting'); await page.waitForTimeout(100);
+  check('the rail\'s Setting item opens the same picker', (await visible('#settingMenu')) && (await page.locator('#settingMenu .setting-card').count()) === nSettings);
+  await page.click('#rail-setting'); await page.waitForTimeout(100);
+  check('a second click on the Setting item closes it', !(await visible('#settingMenu')));
   await page.click('#btnSettingPart'); await parkMouse(); await page.mouse.down(); await page.mouse.up(); await page.waitForTimeout(100);
   check('a click outside closes the picker', !(await visible('#settingMenu')) && (await mapSetting()) === 'dungeon');
   await page.click('#btnSettingPart'); await page.click('#btnFile'); await page.waitForTimeout(100);
   check('opening the File menu closes the picker', !(await visible('#settingMenu')) && (await visible('#fileMenu')));
   await page.keyboard.press('Escape');
-  await page.click('#btnRight'); await page.waitForTimeout(100);
+  await page.click('#btnLeft'); await page.waitForTimeout(100);
   await page.click('#btnSettingPart'); await page.waitForTimeout(100);
-  check('with the right panel hidden, "Dungeon ▾" still opens the picker', !(await visible('#right')) && (await visible('#settingMenu')));
+  check('with the panel hidden, "Dungeon ▾" still opens the picker', !(await visible('#left')) && (await visible('#settingMenu')));
   await page.keyboard.press('Escape');
-  await page.click('#btnRight'); await page.waitForTimeout(100);
+  await page.click('#btnLeft'); await page.waitForTimeout(100);
+  check('the panel button shows the panel again', await visible('#left'));
 
   // ---- 2d. The panel fits a 1280 x 800 window and scrolls inside itself.
   await page.setViewportSize({ width: 1280, height: 800 }); await page.waitForTimeout(200);
@@ -458,7 +472,7 @@ const server = http.createServer((req, res) => {
   await G(() => Gridwalk.Editor.select(null));
 
   // ======================================================================
-  // Slice 3: the bar on the map, in Map view
+  // Slice 3: the bar, in Map view. Since the rail layout it is the left part of the line along the bottom.
   // ======================================================================
   await page.setViewportSize({ width: 1440, height: 900 }); await page.waitForTimeout(200);
   await G(() => { localStorage.removeItem('gridwalk.style'); Gridwalk.Editor.setOption('styleId', 'tactical'); Gridwalk.Editor.setMap(Gridwalk.Generators.sample('dungeon')); }); await page.waitForTimeout(200);
@@ -473,32 +487,38 @@ const server = http.createServer((req, res) => {
   const opt = (k) => G((key) => Gridwalk.Editor.state[key], k);
   const rect = (sel) => G((s) => { const r = document.querySelector(s).getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height, right: r.right, bottom: r.bottom }; }, sel);
 
-  // ---- 3a. The bar is an overlay: the canvas keeps the whole stage, and clicks pass through the bar except on its buttons.
+  // ---- 3a. The bar is in the line along the bottom; Select, Measure and Erase and the level button float on the map; the canvas keeps the stage.
   check('the old Style list and Grid / Light / Below buttons are gone', (await page.locator('#selStyle, #tgGrid, #tgLight, #tgGhost').count()) === 0);
   check('the bar shows in Map view', await visible('#mapBar'));
-  const [cvR, stR, barR] = [await rect('#cv'), await rect('#stage'), await rect('#mapBar')];
+  const [cvR, stR, barR, stsR, qtR, lbR] = [await rect('#cv'), await rect('#stage'), await rect('#mapBar'), await rect('#status'), await rect('#quickTools'), await rect('#btnLevel')];
   check('the canvas still fills the whole stage', cvR.x === stR.x && cvR.y === stR.y && cvR.w === stR.w && cvR.h === stR.h, { cvR, stR });
-  check('the bar sits inside the stage, along its top', barR.y > stR.y && barR.bottom < stR.y + 60 && barR.x > stR.x && barR.right < stR.right, barR);
-  check('the bar\'s empty middle passes clicks to the map', await G(() => { const r = document.querySelector('#mapBar .grow').getBoundingClientRect(); return document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2).id === 'cv'; }));
+  check('the bar sits in the line along the bottom, under the map', barR.y >= stR.bottom - 1 && barR.bottom <= stsR.bottom + 1 && stsR.h === 34, { barR, stsR });
+  check('Select, Measure and Erase sit on the map\'s top left', qtR.x - stR.x < 16 && qtR.y - stR.y < 16 && qtR.right < stR.right, qtR);
+  check('the level button sits on the map\'s top right', stR.right - lbR.right < 16 && lbR.y - stR.y < 16, lbR);
+  check('the rail and the panel sit left of the map', (await rect('#rail')).right <= (await rect('#left')).x + 1 && (await rect('#left')).right <= stR.x + 1);
   await page.keyboard.press('0'); await page.waitForTimeout(150);
-  check('a fitted map starts below the bar', await G(() => Gridwalk.Editor.state.view.oy) >= barR.bottom - stR.y, { oy: await G(() => Gridwalk.Editor.state.view.oy), barBottom: barR.bottom - stR.y });
+  const fit0 = await G(() => ({ ox: Gridwalk.Editor.state.view.ox, oy: Gridwalk.Editor.state.view.oy }));
+  check('a fitted map starts right of the quick tools and below the level button', fit0.ox >= qtR.right - stR.x && fit0.oy >= lbR.bottom - stR.y, { fit0, qt: qtR.right - stR.x, lb: lbR.bottom - stR.y });
 
-  // ---- 3b. The tool's name, icon and keys, for every tool, by real clicks on the tool cards.
-  for (const name of ['Select', 'Brush', 'Room', 'Wall', 'Door', 'Object', 'Prebuilt', 'Measure', 'Erase']) {
-    await page.locator('#tools .tool', { hasText: name }).click(); await page.waitForTimeout(60);
-    const k = await barKeys(), cardTitle = await page.locator('#tools .tool.on').getAttribute('title');
+  // ---- 3b. The tool's name, icon and keys, for every tool, by real clicks on the rail and on the map's top left.
+  for (const [id, name, label] of [['select', 'Select'], ['brush', 'Brush'], ['room', 'Room'], ['wall', 'Wall'], ['door', 'Door'], ['object', 'Object', 'Objects'], ['prefab', 'Prebuilt', 'Prebuilts'], ['measure', 'Measure'], ['erase', 'Erase']]) {
+    const quick = ['select', 'measure', 'erase'].includes(id), btn = page.locator((quick ? '#quickTools button' : '#rail .ri') + '[data-tool="' + id + '"]');
+    await btn.click(); await page.waitForTimeout(60);
+    const k = await barKeys(), hint = (await btn.getAttribute('title')).split('): ')[1];
     check('bar: ' + name + ' shows its name, icon and key-caps', (await barTool()) === name && (await page.locator('#mbTool svg').count()) === 1 && k.length >= 1 && (await page.locator('#mbKeys kbd').count()) >= k.length, k);
-    check('bar: ' + name + '\'s tooltip still carries the hint', (await page.locator('#mbTool').getAttribute('title')) === cardTitle, cardTitle);
+    check('bar: ' + name + '\'s tooltip still carries the hint', (await page.locator('#mbTool').getAttribute('title')).endsWith(hint), hint);
+    check(name + ' is lit where it was clicked, and nowhere else', await G((t) => [...document.querySelectorAll('#rail .ri.on, #quickTools button.on')].map((b) => b.dataset.tool).join() === t, id));
     // 2026-12-11: the owner found the bar's keys easy to miss, so the tool's own section names it and says what to do.
-    const sec = await G(() => ({ title: document.getElementById('optTitle').textContent, svg: !!document.querySelector('#optTitle svg'), how: document.getElementById('optHow').textContent, below: document.getElementById('optSection').getBoundingClientRect().top >= document.getElementById('tools').getBoundingClientRect().bottom }));
-    check('panel: ' + name + '\'s own section is headed with its name and icon, below the tool cards', sec.title === name && sec.svg && sec.below, sec);
+    // A drawing tool's section is the panel's; Select, Measure and Erase get a section at the top of the panel, marked "in use".
+    const sec = await G((q) => { const t = document.getElementById(q ? 'nowTitle' : 'optTitle'); return { title: t.querySelector('span').textContent, svg: !!t.querySelector('svg'), how: document.getElementById(q ? 'nowHow' : 'optHow').textContent, first: [...document.querySelectorAll('#left > section')].find((x) => !x.hidden && x.offsetParent !== null).id }; }, quick);
+    check('panel: ' + name + '\'s own section is headed with its name and icon' + (quick ? ', first in the panel' : ''), sec.title === (label || name) && sec.svg && (!quick || sec.first === 'nowSection'), sec);
     check('panel: ' + name + '\'s section says what to do on the map', /map/.test(sec.how) && sec.how.length > 20, sec.how);
-    check('panel: no hint text under the tool cards for ' + name, (await page.locator('#toolOptions .hint').count()) === 0);
+    check('panel: no hint text under the tool\'s choices for ' + name, (await page.locator('#toolOptions .hint, #nowOptions .hint').count()) === 0);
   }
   await page.keyboard.press('b'); await page.waitForTimeout(60);
   check('B: the bar follows the tool, with the Brush\'s keys', (await barTool()) === 'Brush' && JSON.stringify(await barKeys()) === JSON.stringify(['Drag paint', 'Shift+drag rectangle', 'Alt+drag erase']), await barKeys());
 
-  // ---- 3c. The tool's choice: floor, wall type, door, object and prebuilt, picked with real clicks in the left panel.
+  // ---- 3c. The tool's choice: floor, wall type, door, object and prebuilt, picked with real clicks in the panel.
   check('Brush: the bar shows the floor', (await barChoice()) === (await G(() => Gridwalk.Model.TERRAIN_BY_ID[Gridwalk.Editor.state.terrainId].name)), await barChoice());
   const cobble = page.locator('#toolOptions .swatch', { hasText: 'Cobblestone' });
   await cobble.click(); await page.waitForTimeout(60);
@@ -510,40 +530,40 @@ const server = http.createServer((req, res) => {
   await page.locator('#toolOptions [data-wall="wall"]').click();
   await page.keyboard.press('d'); await page.locator('#toolOptions .cat-item', { hasText: 'Iron door' }).click(); await page.waitForTimeout(60);
   check('Door: the bar shows the door, with its picture', (await barChoice()) === 'Iron door' && (await page.locator('#mbChoice canvas').count()) === 1, await barChoice());
-  // Slice 5: the library follows the tool, so the Object tool's card shows the object list and the Prebuilt tool's the prebuilts.
-  await page.locator('#tools .tool[data-tool="object"]').click();
+  // Slice 5: the library follows the panel, so the rail's Objects item shows the object list and its Prebuilts item the prebuilts.
+  await page.locator('#rail .ri[data-tool="object"]').click();
   await page.locator('#catalog .cat-item[data-type-id="chest"]').first().click(); await page.waitForTimeout(60);
   check('Object: clicking Chest in the library shows it, with its picture', (await tool()) === 'object' && (await barChoice()) === 'Chest' && (await page.locator('#mbChoice canvas').count()) === 1, await barChoice());
   await page.keyboard.press('r'); await page.waitForTimeout(60);
   check('R turns it, and the bar says so', (await barChoice()) === 'Chest, 90°', await barChoice());
-  await page.locator('#tools .tool[data-tool="prefab"]').click(); await page.waitForTimeout(150);
+  await page.locator('#rail .ri[data-tool="prefab"]').click(); await page.waitForTimeout(150);
   if ((await page.locator('#catalog .cat-item.pre').count()) < 2) { await page.locator('#catalog .sub-head').first().click(); await page.waitForTimeout(150); }
   const pre = page.locator('#catalog .cat-item.pre').nth(1), preName = (await pre.locator('span').innerText()).trim();
   await pre.click(); await page.waitForTimeout(60);
   check('Prebuilt: clicking one in the library shows its name', (await tool()) === 'prefab' && (await barChoice()) === preName, (await barChoice()) + ' vs ' + preName);
   await page.keyboard.press('v');
   check('Select has no choice', (await page.locator('#mbChoice > *').count()) === 0);
-  await page.screenshot({ path: 'e2e/out/menu-bar-select-1440.png', clip: { x: stR.x, y: stR.y, width: stR.w, height: 120 } });
+  await page.screenshot({ path: 'e2e/out/menu-bar-select-1440.png', clip: { x: 0, y: stsR.y - 80, width: 1440, height: 80 + stsR.h } });
 
-  // ---- 3d. Erase: its four choices sit in the bar, and in the left panel two by two with no label wrapped.
+  // ---- 3d. Erase: its four choices sit in the bar, and at the top of the panel two by two with no label wrapped.
   await page.keyboard.press('x'); await page.waitForTimeout(60);
   const eraseBtns = page.locator('#mbErase button');
   check('Erase: the bar holds the four choices', (await eraseBtns.count()) === 4 && JSON.stringify(await eraseBtns.allInnerTexts()) === JSON.stringify(['Everything', 'Floor', 'Walls, doors', 'Objects']), await eraseBtns.allInnerTexts());
   await eraseBtns.nth(2).click(); await page.waitForTimeout(60);
   check('clicking "Walls, doors" in the bar sets the Erase drag to walls', (await opt('eraseMode')) === 'walls' && (await page.locator('#mbErase button.on').innerText()) === 'Walls, doors');
-  check('the left panel marks the same choice', (await page.locator('#toolOptions .seg button.on').innerText()) === 'Walls and doors');
+  check('the panel marks the same choice', (await page.locator('#nowOptions .seg button.on').innerText()) === 'Walls and doors');
   await eraseBtns.nth(3).click(); await page.waitForTimeout(60);
   check('clicking "Objects" sets it to objects', (await opt('eraseMode')) === 'objects');
-  await page.locator('#toolOptions .seg button', { hasText: 'Floor only' }).click(); await page.waitForTimeout(60);
-  check('the left panel\'s choice still works, and the bar follows', (await opt('eraseMode')) === 'floor' && (await page.locator('#mbErase button.on').innerText()) === 'Floor');
-  const lay = await G(() => [...document.querySelectorAll('#toolOptions .seg.two button')].map((b) => { const r = b.getBoundingClientRect(), lh = parseFloat(getComputedStyle(b).lineHeight) || 18; return { top: Math.round(r.top), h: Math.round(r.height), lines: Math.round((b.clientHeight - parseFloat(getComputedStyle(b).paddingTop) - parseFloat(getComputedStyle(b).paddingBottom)) / lh), wide: b.scrollWidth <= b.clientWidth }; }));
-  check('the left panel lays the four choices out two by two', lay.length === 4 && new Set(lay.map((b) => b.top)).size === 2, lay);
+  await page.locator('#nowOptions .seg button', { hasText: 'Floor only' }).click(); await page.waitForTimeout(60);
+  check('the panel\'s choice still works, and the bar follows', (await opt('eraseMode')) === 'floor' && (await page.locator('#mbErase button.on').innerText()) === 'Floor');
+  const lay = await G(() => [...document.querySelectorAll('#nowOptions .seg.two button')].map((b) => { const r = b.getBoundingClientRect(), lh = parseFloat(getComputedStyle(b).lineHeight) || 18; return { top: Math.round(r.top), h: Math.round(r.height), lines: Math.round((b.clientHeight - parseFloat(getComputedStyle(b).paddingTop) - parseFloat(getComputedStyle(b).paddingBottom)) / lh), wide: b.scrollWidth <= b.clientWidth }; }));
+  check('the panel lays the four choices out two by two', lay.length === 4 && new Set(lay.map((b) => b.top)).size === 2, lay);
   check('no choice label wraps or is cut off', lay.every((b) => b.lines === 1 && b.wide), lay);
-  await page.locator('#toolOptions').screenshot({ path: 'e2e/out/menu-erase-panel.png' });
+  await page.locator('#nowSection').screenshot({ path: 'e2e/out/menu-erase-panel.png' });
   await eraseBtns.nth(0).click();
   check('clicking "Everything" sets it back', (await opt('eraseMode')) === 'all');
 
-  // ---- 3e. Show is three toggle buttons on the bar, each with its icon; Style is a picture dropdown beside them (D1).
+  // ---- 3e. Show is three toggle buttons in the top bar, each with its icon; Style is a picture dropdown beside them (D1).
   await page.keyboard.press('b'); await parkMouse();
   check('the Display button and panel are gone', (await page.locator('#btnDisplay, #displayMenu').count()) === 0);
   check('Show holds Grid, Light and Below, each with an icon', JSON.stringify(await G(() => [...document.querySelectorAll('#mbShow .mb-tog')].map((b) => b.textContent.trim()))) === JSON.stringify(['Grid', 'Light', 'Below']) && (await page.locator('#mbShow .mb-tog svg').count()) === 3);
@@ -568,7 +588,7 @@ const server = http.createServer((req, res) => {
   check('the list holds Tactical, Parchment and Painted, each with a reason', JSON.stringify(await G(() => [...document.querySelectorAll('#styleMenu .style-row b')].map((b) => b.textContent))) === JSON.stringify(['Tactical', 'Parchment', 'Painted']) && (await page.locator('#styleMenu .style-row small').count()) === 3);
   const dInk = await inkOf('#styleMenu canvas');
   check('the three style pictures are drawn (many colours each)', dInk.length === 3 && dInk.every((n) => n > 12), dInk);
-  check('no image is embedded in the bar or the list', (await page.locator('#mapBar img, #styleMenu img').count()) === 0);
+  check('no image is embedded in the top bar, the bar or the list', (await page.locator('#topbar img, #mapBar img, #styleMenu img').count()) === 0);
   check('Tactical is the style marked', await G(() => document.querySelector('#styleMenu [data-style="tactical"]').classList.contains('on') && !document.querySelector('#styleMenu [data-style="painted"]').classList.contains('on')));
   await page.screenshot({ path: 'e2e/out/menu-bar-display-1440.png' });
   await page.keyboard.press('Escape');
@@ -591,13 +611,13 @@ const server = http.createServer((req, res) => {
   check('a click outside closes the list', !(await dispOpen()));
   // Below is greyed out on the lowest level, and says why.
   const nLevels = await G(() => Gridwalk.Editor.state.map.levels.length);
-  await page.locator('#lvRows .lv').nth(nLevels - 1).click(); await page.waitForTimeout(150);
+  await pickLevel(nLevels - 1);
   const belowCard = await tog('showGhost');
   check('on the lowest level, Below is greyed out and says why', belowCard.disabled && !belowCard.on && /no level below/.test(belowCard.title) && (await G(() => getComputedStyle(document.querySelector('#mbShow [data-show="showGhost"]')).opacity)) === '0.45', belowCard);
   // force: Playwright will not click an aria-disabled button by default; a person can, and nothing must happen.
   await page.click('#mbShow [data-show="showGhost"]', { force: true }); await page.waitForTimeout(80);
   check('clicking it changes nothing', (await opt('showGhost')) === true);
-  await page.locator('#lvRows .lv').nth(0).click(); await page.waitForTimeout(150);
+  await pickLevel(0);
   check('on the top level, Below is available again', !(await tog('showGhost')).disabled && (await tog('showGhost')).on);
   // A new setting redraws the Style button's picture.
   const thumbNow = () => G(() => document.querySelector('#btnStyle canvas').toDataURL());
@@ -615,38 +635,38 @@ const server = http.createServer((req, res) => {
   await page.click('#btnViewFp'); await page.waitForFunction(() => Gridwalk.Raycaster.isActive(), null, { timeout: 15000 });
   await freeMouse();
   check('Walk with the list open enters Walk, and closes the list', (await mode()) === 'fp' && !(await dispOpen()));
-  check('the bar shows in Walk, without Show or Style (slice 6)', (await visible('#mapBar')) && !(await visible('#mbShow')) && !(await visible('#btnStyle')));
+  check('the bar shows in Walk; Show and Style turn invisible (slice 6)', (await visible('#mapBar')) && !(await isShown('#mbShow')) && !(await isShown('#btnStyle')));
   await page.keyboard.press('Escape'); await page.waitForFunction(() => !Gridwalk.Raycaster.isActive(), null, { timeout: 15000 });
-  check('back in Map view, the bar shows the tool, Show and Style again', (await visible('#mapBar')) && (await visible('#mbShow')) && (await visible('#btnStyle')) && !/Walk/.test(await page.locator('#mbTool').innerText()));
+  check('back in Map view, the bar shows the tool, Show and Style again', (await visible('#mapBar')) && (await isShown('#mbShow')) && (await isShown('#btnStyle')) && !/Walk/.test(await page.locator('#mbTool').innerText()));
   await page.click('#btnView3d'); await page.waitForSelector('.view3d iframe'); await page.waitForTimeout(200);
-  check("in Bird's-eye the bar shows, without Show or Style (slice 7)", (await visible('#mapBar')) && !(await visible('#mbShow')) && !(await visible('#btnStyle')) && /Bird/.test(await page.locator('#mbTool').innerText()));
+  check("in Bird's-eye the bar shows; Show and Style turn invisible (slice 7)", (await visible('#mapBar')) && !(await isShown('#mbShow')) && !(await isShown('#btnStyle')) && /Bird/.test(await page.locator('#mbTool').innerText()));
   await parkMouse(); await page.keyboard.press('Escape'); await page.waitForTimeout(150);
   check("back from Bird's-eye, the bar shows again", await visible('#mapBar') && (await page.locator('.view3d').count()) === 0);
 
-  // ---- 3g. Nothing near the top of the map is lost under the bar: the Measure label drops below it, handles stay clear.
+  // ---- 3g. Nothing near the top of the map is lost under the level button: the Measure label drops below it, handles stay clear.
   await G(() => Gridwalk.Editor.setMap(Gridwalk.Generators.sample('dungeon'))); await page.waitForTimeout(150);
-  const barBottom = (await rect('#mapBar')).bottom - (await rect('#cv')).y;
+  const barBottom = (await rect('#btnLevel')).bottom - (await rect('#cv')).y;
   await G((y) => { const v = Gridwalk.Editor.state.view; v.oy = y; Gridwalk.Editor.invalidate(); }, Math.round(barBottom) + 4); await page.waitForTimeout(100);
   const cvBox = await page.locator('#cv').boundingBox();
   const cellAt = async (x, y) => { const v = await G(() => Gridwalk.Editor.state.view); return { x: cvBox.x + v.ox + x * v.zoom, y: cvBox.y + v.oy + y * v.zoom }; };
   await page.keyboard.press('t');
   const m0 = await cellAt(3.5, 0.5), m1 = await cellAt(9.5, 0.5);
   await page.mouse.move(m0.x, m0.y); await page.mouse.down(); await page.mouse.move(m1.x, m1.y, { steps: 4 }); await page.mouse.up(); await page.waitForTimeout(100);
-  check('Measure works on the top row, right under the bar', (await G(() => !!Gridwalk.Editor.state.measure)));
+  check('Measure works on the top row, right under the level button', (await G(() => !!Gridwalk.Editor.state.measure)));
   await page.screenshot({ path: 'e2e/out/menu-bar-measure-top.png', clip: { x: cvBox.x, y: cvBox.y, width: Math.min(700, cvBox.width), height: 160 } });
   await page.keyboard.press('Escape');
-  // An object on the top row, after a fit (0): its rotate handle, 24 px above it, stays clear of the bar and can be grabbed.
+  // An object on the top row, after a fit (0): its rotate handle, 24 px above it, stays clear of the level button and can be grabbed.
   await G(() => { Gridwalk.Editor.addObject(Gridwalk.Model.makeObject('chest', 5, 0, 0)); Gridwalk.Editor.changed(); });
   await page.keyboard.press('0'); await page.waitForTimeout(200);
   await page.keyboard.press('v'); const chestAt = await cellAt(5.5, 0.5); await page.mouse.click(chestAt.x, chestAt.y); await page.waitForTimeout(100);
   check('a click selects the chest on the top row', (await G(() => { const s = Gridwalk.Editor.state.selection, L = Gridwalk.Editor.level(); return !!s && s.kind === 'object' && L.objects.find((o) => o.id === s.ids[0]).typeId; })) === 'chest');
   const handleY = await G(() => { const v = Gridwalk.Editor.state.view; return v.oy - 24; }); // handles(): the rotate handle sits 24 px above the object's top edge
-  check('after a fit, the rotate handle of a top-row object clears the bar, with room to click it', handleY - 9 >= barBottom, { handleY, barBottom });
+  check('after a fit, the rotate handle of a top-row object clears the level button, with room to click it', handleY - 9 >= barBottom, { handleY, barBottom });
   const rot = { x: chestAt.x, y: cvBox.y + handleY };
-  check('the pointer over that handle reaches the map, not the bar', await G((q) => document.elementFromPoint(q.x, q.y).id === 'cv', rot));
+  check('the pointer over that handle reaches the map', await G((q) => document.elementFromPoint(q.x, q.y).id === 'cv', rot));
   await page.mouse.move(chestAt.x, chestAt.y); await page.waitForTimeout(80);
   await page.screenshot({ path: 'e2e/out/menu-bar-handles-top.png', clip: { x: cvBox.x, y: cvBox.y, width: Math.min(700, cvBox.width), height: 160 } });
-  // An Erase drag that starts on the top row: its red preview shows below the bar.
+  // An Erase drag that starts on the top row: its red preview shows.
   await page.keyboard.press('Escape'); await page.keyboard.press('x');
   const e0 = await cellAt(2.5, 0.5), e1 = await cellAt(7.5, 3.5);
   await page.mouse.move(e0.x, e0.y); await page.mouse.down(); await page.mouse.move(e1.x, e1.y, { steps: 5 }); await page.waitForTimeout(100);
@@ -655,11 +675,11 @@ const server = http.createServer((req, res) => {
   await G(() => Gridwalk.Editor.setMap(Gridwalk.Generators.sample('dungeon'))); await page.waitForTimeout(100);
 
   // ---- 3h. The bar fits on one row at 1200, 1280 and 1440 px, for every tool, with the longest names it can show.
-  // slack: the width of the bar's spacer. On Linux (CI, where the references come from) 8 px spare is enough. On Windows
-  // the check asks for 70 px, because the same row measured about 60 px wider on Linux (PR 70).
+  // slack: the width left at the bar's right end, before the readouts. On Linux (CI, where the references come from) 8 px spare is
+  // enough. On Windows the check asks for 70 px, because the same row measured about 60 px wider on Linux (PR 70).
   // hidden: key pairs the bar dropped to fit. None may drop at these widths.
   await G(() => { const s = Gridwalk.Editor.state; s.terrainId = 'cobblestone'; s.doorTypeId = 'door_double'; s.objectTypeId = 'collapsing_floor'; s.placeRotation = 270; s.wallType = 'secret'; s.eraseMode = 'walls'; });
-  const barFit = () => G(() => { const row = document.querySelector('#mapBar .mb-row'), g = row.querySelector('.grow'), k = document.getElementById('mbKeys'), b = document.getElementById('mapBar').getBoundingClientRect(), d = document.getElementById('btnStyle').getBoundingClientRect(); return { slack: Math.round(g.getBoundingClientRect().width), overflow: row.scrollWidth - row.clientWidth, keysCut: k.scrollWidth - k.clientWidth, hidden: k.querySelectorAll(':scope > span[hidden]').length, displayInside: d.right <= b.right && d.left >= b.left, height: Math.round(b.height) }; });
+  const barFit = () => G(() => { const row = document.getElementById('mapBar'), k = document.getElementById('mbKeys'), b = row.getBoundingClientRect(), ends = [...row.children].filter((c) => c.offsetParent !== null).map((c) => c.getBoundingClientRect().right); return { slack: Math.round(b.right - Math.max(...ends)), overflow: row.scrollWidth - row.clientWidth, keysCut: k.scrollWidth - k.clientWidth, hidden: k.querySelectorAll(':scope > span[hidden]').length, height: Math.round(document.getElementById('status').getBoundingClientRect().height) }; });
   const SPARE = process.platform === 'linux' ? 8 : 70;
   for (const [w, hgt] of [[1200, 760], [1280, 800], [1440, 900]]) {
     await page.setViewportSize({ width: w, height: hgt }); await page.waitForTimeout(200);
@@ -668,17 +688,17 @@ const server = http.createServer((req, res) => {
       await G((t) => Gridwalk.Editor.setTool(t), id); await page.waitForTimeout(40);
       const f = await barFit();
       if (f.slack < worst.slack) Object.assign(worst, f, { tool: id });
-      if (!(f.overflow <= 0 && f.keysCut <= 0 && f.hidden === 0 && f.displayInside)) check(w + ' px, ' + id + ': the bar overflows, cuts or drops its keys', false, f);
+      if (!(f.overflow <= 0 && f.keysCut <= 0 && f.hidden === 0)) check(w + ' px, ' + id + ': the bar overflows, cuts or drops its keys', false, f);
     }
-    check(w + ' px: the bar fits every tool on one row with ' + SPARE + ' px to spare', worst.slack >= SPARE && worst.height === 36, worst);
+    check(w + ' px: the bar fits every tool on one row with ' + SPARE + ' px to spare', worst.slack >= SPARE && worst.height === 34, worst);
     await G(() => Gridwalk.Editor.setTool('brush')); await page.waitForTimeout(60);
     // The tool's and the choice's names can hide on a narrow window; the two ends of the bar take the pointer, so their tooltips show.
     const ends = await G(() => ['mbTool', 'mbChoice'].map((id) => { const el = document.getElementById(id), r = el.getBoundingClientRect(); return el.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)) && !!el.title; }));
     check(w + ' px: the tool and its choice take the pointer and carry a tooltip', ends.every(Boolean), ends);
     await parkMouse();
-    await page.screenshot({ path: 'e2e/out/menu-bar-brush-' + w + '.png', clip: { x: 0, y: 0, width: w, height: 160 } });
+    await page.screenshot({ path: 'e2e/out/menu-bar-brush-' + w + '.png', clip: { x: 0, y: hgt - 60, width: w, height: 60 } });
     await G(() => Gridwalk.Editor.setTool('erase')); await page.waitForTimeout(60);
-    await page.screenshot({ path: 'e2e/out/menu-bar-erase-' + w + '.png', clip: { x: 0, y: 0, width: w, height: 160 } });
+    await page.screenshot({ path: 'e2e/out/menu-bar-erase-' + w + '.png', clip: { x: 0, y: hgt - 60, width: w, height: 60 } });
     await page.click('#btnStyle'); await page.waitForTimeout(150);
     const dm = await rect('#styleMenu');
     check(w + ' px: the Style list stays inside the window', dm.x >= 0 && dm.right <= w, dm);
@@ -725,7 +745,7 @@ const server = http.createServer((req, res) => {
   await G(() => Gridwalk.Editor.select(null));
 
   // ======================================================================
-  // Slice 4: the levels list on the map (replaces the level tabs and the right panel's level buttons)
+  // Slice 4: the levels list, in the Levels panel since the rail layout, and the level button on the map's top right
   {
   const lvRows = () => G(() => [...document.querySelectorAll('#lvRows .lv')].map((b) => ({ name: b.querySelector('span').textContent, elev: b.querySelector('small').textContent, on: b.classList.contains('on') })));
   const lvState = () => G(() => { const s = Gridwalk.Editor.state; return { names: s.map.levels.map((l) => l.name), ids: s.map.levels.map((l) => l.id), idx: s.levelIndex, cur: s.levelId }; });
@@ -737,6 +757,8 @@ const server = http.createServer((req, res) => {
   const bx = (sel) => page.locator(sel).boundingBox();
   await page.setViewportSize({ width: 1440, height: 900 }); await page.waitForTimeout(200);
   await G(() => Gridwalk.Editor.setMap(Gridwalk.Generators.newMap('dungeon', 'menu-slice-4', { levels: 1 }))); await page.waitForTimeout(150);
+  await showPanel('levels');
+  check('the rail\'s Levels item opens the Levels panel and is marked open', (await visible('#levelsSection')) && (await page.locator('#rail-levels.open').count()) === 1);
   const stageBox = await bx('#stage');
   let cvBefore = null; // taken after the first edit: the status line grows by 2 px once it shows an undo count, whatever the list does
 
@@ -781,14 +803,25 @@ const server = http.createServer((req, res) => {
   await page.locator('#lvRows .lv').nth(2).click(); await page.waitForTimeout(100);
   check('a click on the last line switches to it', (await lvState()).idx === 2 && (await lvRows())[2].on && !(await lvRows())[0].on);
 
-  // Layout: under the bar, inside the stage, clear of a fitted map.
-  const lb = await bx('#levels'), bb = await bx('#mapBar'), cvb = await bx('#cv');
-  check('the list sits under the bar on the map, inside the map area', lb.y >= bb.y + bb.height && lb.x >= stageBox.x && lb.x + lb.width <= stageBox.x + stageBox.width && lb.y + lb.height <= stageBox.y + stageBox.height, { lb, bb });
+  // The level button on the map names the current level; its list switches level, and its last line opens this panel.
+  const lbtn = await G(() => ({ name: document.getElementById('btnLevelName').textContent, elev: document.getElementById('btnLevelElev').textContent, cur: Gridwalk.Editor.level().name }));
+  check('the level button names the current level and its elevation', lbtn.name === lbtn.cur && /^[+-]?\d+ ft$/.test(lbtn.elev), lbtn);
+  check('the rail\'s Levels item counts the levels: 3/3', (await page.locator('#rail-levels .badge').innerText()) === '3/3', await page.locator('#rail-levels .badge').innerText());
+  await page.click('#btnLevel'); await page.waitForTimeout(100);
+  const pickTexts = await G(() => [...document.querySelectorAll('#levelPick .mi')].map((b) => b.textContent));
+  check('its list holds the three levels with their elevations, then Manage levels', pickTexts.length === 4 && pickTexts[3] === 'Manage levels…' && /ft$/.test(pickTexts[0]), pickTexts);
+  const lpb = await bx('#levelPick'), lbb = await bx('#btnLevel');
+  check('the list hangs under the button, inside the window', lpb.y >= lbb.y + lbb.height && lpb.x + lpb.width <= 1440, { lpb, lbb });
+  await page.screenshot({ path: 'e2e/out/menu-levels-button-1440.png', clip: { x: 1440 - 420, y: stageBox.y, width: 420, height: 260 } });
+  await page.click('#levelPick .mi[data-i="0"]'); await page.waitForTimeout(120);
+  check('a level in that list switches to it and closes the list', (await lvState()).idx === 0 && !(await visible('#levelPick')) && (await G(() => document.getElementById('btnLevelName').textContent)) === (await lvState()).names[0]);
+  check('the rail\'s count follows: 1/3', (await page.locator('#rail-levels .badge').innerText()) === '1/3');
+  await page.locator('#lvRows .lv').nth(2).click(); await page.waitForTimeout(100);
   await G(() => Gridwalk.Editor.fitView()); await page.waitForTimeout(150);
-  const fitted = await G(() => { const s = Gridwalk.Editor.state, L = Gridwalk.Editor.level(), l = document.getElementById('levels').getBoundingClientRect(), c = document.getElementById('cv').getBoundingClientRect(); return { mapLeft: c.left + s.view.ox, mapTop: c.top + s.view.oy, listRight: l.right, listBottom: l.bottom }; });
-  check('a fitted map starts to the right of the list (or below it)', fitted.mapLeft >= fitted.listRight || fitted.mapTop >= fitted.listBottom, fitted);
+  const fitted = await G(() => { const s = Gridwalk.Editor.state, q = document.getElementById('quickTools').getBoundingClientRect(), b = document.getElementById('btnLevel').getBoundingClientRect(), c = document.getElementById('cv').getBoundingClientRect(); return { mapLeft: c.left + s.view.ox, mapTop: c.top + s.view.oy, toolsRight: q.right, buttonBottom: b.bottom }; });
+  check('a fitted map starts right of the quick tools and below the level button', fitted.mapLeft >= fitted.toolsRight && fitted.mapTop >= fitted.buttonBottom, fitted);
   await parkMouse();
-  await page.screenshot({ path: 'e2e/out/menu-levels-list-1440.png', clip: { x: stageBox.x, y: stageBox.y, width: Math.min(700, stageBox.width), height: 420 } });
+  await page.screenshot({ path: 'e2e/out/menu-levels-list-1440.png', clip: { x: 0, y: stageBox.y, width: Math.min(900, stageBox.x + stageBox.width), height: 420 } });
 
   // Right-click: the menu, and its items.
   await rightClickLevel(1);
@@ -796,7 +829,7 @@ const server = http.createServer((req, res) => {
   const lm = await bx('#levelMenu');
   check('the level menu stays inside the window', lm.x >= 0 && lm.y >= 0 && lm.x + lm.width <= 1440 && lm.y + lm.height <= 900, lm);
   check('the menu offers Rename, Move up, Move down, Duplicate and Delete', JSON.stringify(await G(() => [...document.querySelectorAll('#levelMenu .mi')].map((b) => b.textContent))) === JSON.stringify(['Rename…', 'Move up', 'Move down', 'Duplicate', 'Delete level']));
-  await page.screenshot({ path: 'e2e/out/menu-levels-menu-1440.png', clip: { x: stageBox.x, y: stageBox.y, width: Math.min(700, stageBox.width), height: 420 } });
+  await page.screenshot({ path: 'e2e/out/menu-levels-menu-1440.png', clip: { x: 0, y: stageBox.y, width: Math.min(900, stageBox.x + stageBox.width), height: 420 } });
   await parkMouse(); await page.mouse.down(); await page.mouse.up(); await page.waitForTimeout(100);
   check('a click outside closes the level menu', !(await menuOpen()));
 
@@ -844,57 +877,70 @@ const server = http.createServer((req, res) => {
   await page.keyboard.press('Control+z'); await page.waitForTimeout(120);
   check('another undo takes the copy away', (await lvState()).names.length === nBefore && (await steps()) === s1);
 
-  // The right panel no longer has the tabs or the level buttons, but keeps the level's properties.
-  const panel = await G(() => ({ tabs: !!document.getElementById('tabs') || !!document.querySelector('#right .tab'), buttons: [...document.querySelectorAll('#right button')].map((b) => b.textContent.trim()).filter((t) => /^(Duplicate|Move left|Move right|Delete level|\+ Level)$/.test(t)), name: !!document.getElementById('prop-level-name'), elev: !!document.getElementById('prop-level-elev'), w: !!document.getElementById('prop-level-w'), sky: !!document.getElementById('prop-level-sky') }));
-  check('the right panel has no level tabs and no level buttons', !panel.tabs && panel.buttons.length === 0, panel);
-  check('the right panel keeps Name, Elevation, Size and Overhead', panel.name && panel.elev && panel.w && panel.sky, panel);
+  // The Levels panel: the menu's actions as buttons for the current level, then the level's fields.
+  const panel = await G(() => ({ tabs: !!document.getElementById('tabs'), buttons: [...document.querySelectorAll('#levelActs button')].map((b) => b.textContent.trim()), name: !!document.getElementById('prop-level-name'), elev: !!document.getElementById('prop-level-elev'), w: !!document.getElementById('prop-level-w'), sky: !!document.getElementById('prop-level-sky') }));
+  check('the Levels panel has buttons for Rename, Move up, Move down, Duplicate and Delete, and no tabs', !panel.tabs && JSON.stringify(panel.buttons) === JSON.stringify(['Rename…', 'Move up', 'Move down', 'Duplicate', 'Delete']), panel);
+  check('the Levels panel keeps Name, Elevation, Size and Overhead', panel.name && panel.elev && panel.w && panel.sky, panel);
+  await page.locator('#lvRows .lv').nth(0).click(); await page.waitForTimeout(100);
+  check('on the top line the panel\'s Move up is off', (await page.getAttribute('#levelActs [data-act="up"]', 'aria-disabled')) === 'true' && (await page.getAttribute('#levelActs [data-act="down"]', 'aria-disabled')) === null);
+  const sPanel = await steps(), nPanel = (await lvState()).names.length;
+  await page.click('#levelActs [data-act="dup"]'); await page.waitForTimeout(120);
+  check('the panel\'s Duplicate works like the menu\'s: a copy below, one undo step', (await lvState()).names.length === nPanel + 1 && (await lvState()).idx === 1 && (await steps()) === sPanel + 1);
+  await page.keyboard.press('Control+z'); await page.waitForTimeout(120);
+  check('one undo takes the copy away', (await lvState()).names.length === nPanel && (await steps()) === sPanel);
+  await parkMouse();
+  await page.locator('#left').screenshot({ path: 'e2e/out/menu-levels-panel.png' });
 
   // Double-click still jumps to the Name field.
   await page.locator('#lvRows .lv').nth(0).dblclick(); await page.waitForTimeout(150);
-  check('double-click on a line focuses the Name field in the right panel', (await G(() => document.activeElement && document.activeElement.id)) === 'prop-level-name');
+  check('double-click on a line focuses the Name field in the Levels panel', (await G(() => document.activeElement && document.activeElement.id)) === 'prop-level-name');
   await page.keyboard.press('Escape'); await page.mouse.click(stageBox.x + 400, stageBox.y + 400); await page.waitForTimeout(80);
 
   // Walk and Bird's-eye: the list shows, a click switches level, the menu opens.
   await page.locator('#lvRows .lv').nth(0).click(); await page.waitForTimeout(100); // Walk needs a level with floor
   await enterWalk();
-  check('the list shows in Walk, over the view', (await visible('#levels')) && await G(() => { const r = document.getElementById('levels').getBoundingClientRect(), e = document.elementFromPoint(r.left + 20, r.top + 40); return document.getElementById('levels').contains(e); }));
+  check('the list stays in the Levels panel in Walk, and the level button shows over the view', (await visible('#levels')) && await G(() => { const r = document.getElementById('levels').getBoundingClientRect(), e = document.elementFromPoint(r.left + 20, r.top + 10), b = document.getElementById('btnLevel').getBoundingClientRect(); return document.getElementById('levels').contains(e) && document.getElementById('btnLevel').contains(document.elementFromPoint(b.left + 20, b.top + b.height / 2)); }));
   const walkLvl = (await lvState()).idx, target = walkLvl === 0 ? 1 : 0;
   await page.locator('#lvRows .lv').nth(target).click(); await page.waitForTimeout(150);
   // Since slice 6 the walker follows a click on a line (checked in 6d). These levels have no floor yet, so the walker stays and the editor says why.
   check('in Walk a click on a level with no floor keeps the walker and the list where they were, and says why', (await lvState()).idx === walkLvl && (await G(() => Gridwalk.Raycaster.debug().level)) === walkLvl && (await mode()) === 'fp' && /no floor to stand on/.test(await page.locator('#toasts').innerText()), await lvState());
-  await page.screenshot({ path: 'e2e/out/menu-levels-walk-1440.png', clip: { x: stageBox.x, y: stageBox.y, width: Math.min(700, stageBox.width), height: 420 } });
+  await page.screenshot({ path: 'e2e/out/menu-levels-walk-1440.png', clip: { x: 0, y: stageBox.y, width: 1440, height: 420 } });
   await rightClickLevel(0);
   check('in Walk a right-click opens the level menu', await menuOpen());
   await page.keyboard.press('Escape'); await page.waitForTimeout(100);
   check('Esc closes the level menu and stays in Walk', !(await menuOpen()) && (await mode()) === 'fp');
   await leaveWalk();
   await page.click('#btnView3d'); await page.waitForSelector('.view3d iframe'); await page.waitForTimeout(200);
-  check("the list shows in Bird's-eye, over the view", (await visible('#levels')) && await G(() => { const r = document.getElementById('levels').getBoundingClientRect(), e = document.elementFromPoint(r.left + 20, r.top + 40); return document.getElementById('levels').contains(e); }));
+  check("the list stays in Bird's-eye, and the level button shows over the view", (await visible('#levels')) && await G(() => { const r = document.getElementById('levels').getBoundingClientRect(), e = document.elementFromPoint(r.left + 20, r.top + 10), b = document.getElementById('btnLevel').getBoundingClientRect(); return document.getElementById('levels').contains(e) && document.getElementById('btnLevel').contains(document.elementFromPoint(b.left + 20, b.top + b.height / 2)); }));
   await page.locator('#lvRows .lv').nth(2).click(); await page.waitForTimeout(120);
   check("in Bird's-eye a click on a line switches the current level", (await lvState()).idx === 2);
-  await page.screenshot({ path: 'e2e/out/menu-levels-bird-1440.png', clip: { x: stageBox.x, y: stageBox.y, width: Math.min(700, stageBox.width), height: 420 } });
+  await page.screenshot({ path: 'e2e/out/menu-levels-bird-1440.png', clip: { x: 0, y: stageBox.y, width: 1440, height: 420 } });
   await page.click('#btnView2d'); await page.waitForTimeout(200);
 
-  // Six or more levels: the list is capped and scrolls inside itself; nothing else moves.
+  // Six or more levels: the panel grows and scrolls as a whole; the map does not move.
   for (let i = 0; i < 3; i++) await page.click('#btnAddLevel');
   await page.waitForTimeout(150);
   check('six levels give six lines', (await lvRows()).length === 6);
-  const six = await G(() => { const r = document.getElementById('lvRows'), l = document.getElementById('levels').getBoundingClientRect(), s = document.getElementById('stage').getBoundingClientRect(); return { scrolls: r.scrollHeight > r.clientHeight, listBottom: l.bottom, stageBottom: s.bottom, addVisible: document.getElementById('btnAddLevel').getBoundingClientRect().bottom <= l.bottom + 1, docScroll: document.documentElement.scrollWidth - document.documentElement.clientWidth }; });
-  check('with six levels the lines scroll inside the list, and + Add level stays in view', six.scrolls && six.listBottom < six.stageBottom && six.addVisible && six.docScroll <= 0, six);
+  const six = await G(() => ({ docScroll: document.documentElement.scrollWidth - document.documentElement.clientWidth, panelScrollsSideways: document.getElementById('left').scrollWidth - document.getElementById('left').clientWidth }));
+  check('with six levels nothing overflows sideways', six.docScroll <= 0 && six.panelScrollsSideways <= 0, six);
   check('with six levels the canvas is still the same size', sameCanvas(cvBefore, await bx('#cv')));
-  await page.screenshot({ path: 'e2e/out/menu-levels-six-1440.png', clip: { x: stageBox.x, y: stageBox.y, width: Math.min(700, stageBox.width), height: 420 } });
-  // Scrolled down, the last line is reachable by a real click.
+  await page.screenshot({ path: 'e2e/out/menu-levels-six-1440.png', clip: { x: 0, y: stageBox.y, width: Math.min(900, stageBox.x + stageBox.width), height: 420 } });
   await page.locator('#lvRows .lv').nth(5).click(); await page.waitForTimeout(120);
-  check('the sixth line can be reached and clicked', (await lvState()).idx === 5);
+  check('the sixth line can be clicked', (await lvState()).idx === 5);
   await G(() => { for (let i = 0; i < 6; i++) Gridwalk.Editor.addLevel(); }); await page.waitForTimeout(150);
-  const twelve = await G(() => { const r = document.getElementById('lvRows'), l = document.getElementById('levels').getBoundingClientRect(); return { n: r.children.length, listBottom: l.bottom }; });
-  check('twelve levels do not make the list taller than six', twelve.n === 12 && Math.abs(twelve.listBottom - six.listBottom) < 2, { twelve, six });
+  check('twelve levels give twelve lines, and the canvas is still the same size', (await lvRows()).length === 12 && sameCanvas(cvBefore, await bx('#cv')));
+  await page.locator('#lvRows .lv').nth(11).click(); await page.waitForTimeout(120);
+  check('the twelfth line can be reached and clicked', (await lvState()).idx === 11);
+  await page.click('#btnLevel'); await page.waitForTimeout(100);
+  const lp12 = await bx('#levelPick');
+  check('with twelve levels the level button\'s list stays inside the window', lp12.y + lp12.height <= 900 + 1, lp12);
+  await page.keyboard.press('Escape');
 
-  // Widths: the list and the bar do not overlap and nothing overflows.
+  // Widths: the quick tools and the level button do not overlap, and nothing overflows.
   for (const [w, hgt] of [[1200, 760], [1280, 800], [1440, 900]]) {
     await page.setViewportSize({ width: w, height: hgt }); await page.waitForTimeout(200);
-    const f = await G(() => { const l = document.getElementById('levels').getBoundingClientRect(), b = document.getElementById('mapBar').getBoundingClientRect(), s = document.getElementById('stage').getBoundingClientRect(); const names = [...document.querySelectorAll('#lvRows .lv')].every((x) => x.scrollWidth <= x.clientWidth + 1 || true); return { overlap: !(l.top >= b.bottom || l.left >= b.right || l.right <= b.left || l.bottom <= b.top), inside: l.left >= s.left && l.right <= s.right && l.bottom <= s.bottom, docScroll: document.documentElement.scrollWidth - document.documentElement.clientWidth, barH: b.height }; });
-    check(w + ' px: the list does not overlap the bar and stays inside the map area', !f.overlap && f.inside && f.docScroll <= 0 && f.barH === 36, f);
+    const f = await G(() => { const q = document.getElementById('quickTools').getBoundingClientRect(), b = document.getElementById('btnLevel').getBoundingClientRect(), s = document.getElementById('stage').getBoundingClientRect(); return { overlap: !(q.right <= b.left || q.bottom <= b.top), inside: q.left >= s.left && b.right <= s.right && q.bottom <= s.bottom, docScroll: document.documentElement.scrollWidth - document.documentElement.clientWidth, statusH: document.getElementById('status').getBoundingClientRect().height }; });
+    check(w + ' px: the quick tools and the level button stay apart, inside the map area', !f.overlap && f.inside && f.docScroll <= 0 && f.statusH === 34, f);
     await parkMouse();
     await page.screenshot({ path: 'e2e/out/menu-levels-six-' + w + '.png', clip: { x: 0, y: 0, width: w, height: 420 } });
   }
@@ -914,37 +960,60 @@ const server = http.createServer((req, res) => {
   check('every other level is still there', JSON.stringify(afterUndo.ids) === JSON.stringify(lvBefore.ids));
   }
   // ======================================================================
-  // Slice 5: the left panel. Nine tools in a 3 x 3 grid, and a library that follows the tool (no switch, no "All" box).
+  // Slice 5: the tools and the panel. Six drawing tools in the rail, three on the map's top left, and a library that follows the panel.
   {
   await page.setViewportSize({ width: 1440, height: 900 }); await page.waitForTimeout(150);
   await G(() => Gridwalk.Editor.setMap(Gridwalk.Generators.sample('dungeon'))); await page.waitForTimeout(200);
   await parkMouse();
   const toolNow = () => G(() => Gridwalk.Editor.state.tool);
-  const card = (id) => page.locator('#tools .tool[data-tool="' + id + '"]');
+  const QUICK = ['select', 'measure', 'erase'];
+  const toolSel = (id) => (QUICK.includes(id) ? '#quickTools button' : '#rail .ri') + '[data-tool="' + id + '"]';
+  // A click on the rail item of the tool in use, with its panel open, closes the panel (5a checks that). card(id).click() skips that one
+  // click in Map view, so it always leaves the tool picked and its panel open; in Walk and Bird's-eye it always clicks.
+  const card = (id) => ({ click: async () => {
+    const skip = !QUICK.includes(id) && (await G((t) => Gridwalk.Editor.state.mode === '2d' && !document.querySelector('.view3d') && Gridwalk.Editor.state.tool === t && !document.getElementById('app').classList.contains('hide-left') && !document.getElementById('optSection').hidden && document.querySelector('#rail .ri[data-tool="' + t + '"]').classList.contains('on'), id));
+    if (!skip) await page.click(toolSel(id));
+  } });
   const libShown = () => visible('#catalogSection');
   const libTitle = () => G(() => document.getElementById('catalogTitle').textContent); // innerText would be upper case (CSS)
   const groupIds = (g) => G((gg) => [...document.querySelectorAll('#catalog .lib-group[data-group="' + gg + '"] .cat-item')].map((b) => b.dataset.typeId), g);
   const heads = () => G(() => [...document.querySelectorAll('#catalog .cat-head[data-group]')].map((b) => ({ g: b.dataset.group, title: b.querySelector('span').textContent, n: b.querySelector('small').textContent, open: b.getAttribute('aria-expanded') === 'true' })));
   const openAllGroups = async () => { for (const g of ['picks', 'rest', 'other']) { const hd = page.locator('#catalog .cat-head[data-group="' + g + '"]'); if ((await hd.getAttribute('aria-expanded')) !== 'true') { await hd.click(); await page.waitForTimeout(80); } } await page.click('#libOpenAll'); await page.waitForTimeout(120); };
 
-  // ---- 5a. Nine tools, three by three, in the plan's order, with their keys.
-  const grid = await G(() => [...document.querySelectorAll('#tools .tool')].map((b) => { const r = b.getBoundingClientRect(); return { id: b.dataset.tool, name: b.querySelector('span').textContent, key: b.querySelector('kbd').textContent, top: Math.round(r.top), left: Math.round(r.left) }; }));
-  const ORDER = [['Select', 'V'], ['Measure', 'T'], ['Erase', 'X'], ['Brush', 'B'], ['Room', 'M'], ['Wall', 'W'], ['Door', 'D'], ['Object', 'O'], ['Prebuilt', 'P']];
-  check('nine tools, in the order Select, Measure, Erase / Brush, Room, Wall / Door, Object, Prebuilt, each with its key', JSON.stringify(grid.map((t) => [t.name, t.key])) === JSON.stringify(ORDER), grid.map((t) => t.name + ' ' + t.key));
-  const rowsAt = [...new Set(grid.map((t) => t.top))], colsAt = [...new Set(grid.map((t) => t.left))];
-  check('the tools sit in a 3 x 3 grid, three to a row in that order', rowsAt.length === 3 && colsAt.length === 3 && grid.every((t, i) => t.top === rowsAt[Math.floor(i / 3)] && t.left === colsAt[i % 3]), { rowsAt, colsAt });
+  // ---- 5a. The rail: Brush, Room, Wall, Door, Objects, Prebuilts, then Levels, Setting, Map. Select, Measure and Erase on the map.
+  const railItems = await G(() => [...document.querySelectorAll('#rail .ri')].map((b) => { const r = b.getBoundingClientRect(); return { id: b.dataset.tool || b.dataset.panel, name: b.querySelector('span').textContent, key: (b.querySelector('kbd') || {}).textContent || '', top: Math.round(r.top), left: Math.round(r.left) }; }));
+  const RAIL = [['Brush', 'B'], ['Room', 'M'], ['Wall', 'W'], ['Door', 'D'], ['Objects', 'O'], ['Prebuilts', 'P'], ['Levels', ''], ['Setting', ''], ['Map', '']];
+  check('the rail holds Brush, Room, Wall, Door, Objects, Prebuilts, then Levels, Setting and Map, each tool with its key', JSON.stringify(railItems.map((t) => [t.name, t.key])) === JSON.stringify(RAIL), railItems.map((t) => t.name + ' ' + t.key));
+  check('the rail is one column, top to bottom in that order', new Set(railItems.map((t) => t.left)).size === 1 && railItems.every((t, i) => !i || t.top > railItems[i - 1].top), railItems.map((t) => t.top));
+  const quickItems = await G(() => [...document.querySelectorAll('#quickTools button')].map((b) => [b.querySelector('span').textContent, b.querySelector('kbd').textContent]));
+  check('Select, Measure and Erase sit on the map, each with its key', JSON.stringify(quickItems) === JSON.stringify([['Select', 'V'], ['Measure', 'T'], ['Erase', 'X']]), quickItems);
+  const ORDER = [['select', 'V'], ['measure', 'T'], ['erase', 'X'], ['brush', 'B'], ['room', 'M'], ['wall', 'W'], ['door', 'D'], ['object', 'O'], ['prefab', 'P']];
   const keyed = [];
   for (const [, k] of ORDER) { await page.keyboard.press(k.toLowerCase()); await page.waitForTimeout(30); keyed.push(await toolNow()); }
-  check('each key still picks its tool', JSON.stringify(keyed) === JSON.stringify(grid.map((t) => t.id)), keyed);
-  check('the left panel keeps its width', (await rect('#left')).w === 276, await rect('#left'));
+  check('each key still picks its tool', JSON.stringify(keyed) === JSON.stringify(ORDER.map((t) => t[0])), keyed);
+  check('the rail is 74 px wide and the panel keeps its 276 px', (await rect('#rail')).w === 74 && (await rect('#left')).w === 276, [await rect('#rail'), await rect('#left')]);
+  // The lit rail item: a click closes the panel, the next opens it again. A tool key never reopens a closed panel. A quick tool keeps the panel as it was.
+  await page.keyboard.press('w'); await page.waitForTimeout(60);
+  await page.click('#rail .ri[data-tool="wall"]'); await page.waitForTimeout(100);
+  check('a click on the lit rail item closes the panel, and the canvas grows', !(await visible('#left')) && (await G(() => localStorage.getItem('gridwalk.panel'))) === '"closed"');
+  await page.keyboard.press('b'); await page.waitForTimeout(60);
+  check('a tool key picks the tool and leaves the panel closed', (await toolNow()) === 'brush' && !(await visible('#left')));
+  await page.click('#rail .ri[data-tool="brush"]'); await page.waitForTimeout(100);
+  check('a click on the rail item opens the panel again, on that tool', (await visible('#left')) && (await G(() => document.querySelector('#optTitle span').textContent)) === 'Brush' && (await G(() => localStorage.getItem('gridwalk.panel'))) === '"open"');
+  await page.click('#quickTools [data-tool="select"]'); await page.waitForTimeout(60);
+  check('Select keeps the Brush panel open under its own section', (await toolNow()) === 'select' && (await visible('#nowSection')) && (await G(() => document.querySelector('#optTitle span').textContent)) === 'Brush' && (await page.locator('#rail .ri[data-tool="brush"].open').count()) === 1);
+  await page.locator('#toolOptions .swatch', { hasText: /^Dirt$/ }).click(); await page.waitForTimeout(60);
+  check('choosing a floor in the Brush panel while Select is in use picks the Brush too', (await toolNow()) === 'brush' && (await G(() => Gridwalk.Editor.state.terrainId)) === 'dirt' && !(await visible('#nowSection')));
+  await page.locator('#toolOptions .swatch', { hasText: /^Stone$/ }).click();
 
   // ---- 5b. Each tool shows its own list or choices, by real clicks on the cards.
   check('there is no Objects / Prebuilts switch and no "All" box', (await page.locator('.lib-tabs, #chkAllSettings, #left input[type="checkbox"]').count()) === 0);
   check('Editor state no longer carries showAllSettings', await G(() => !('showAllSettings' in Gridwalk.Editor.state)));
   const shows = {};
+  await showPanel('levels'); // so Select, Measure and Erase show only their own section, with no tool's list under it
   for (const id of ['select', 'measure', 'erase', 'brush', 'room', 'wall', 'door', 'object', 'prefab']) {
     await card(id).click(); await page.waitForTimeout(80);
-    shows[id] = await G(() => { const o = document.getElementById('toolOptions'), lib = document.getElementById('catalogSection'); return { lib: !lib.hidden && lib.offsetParent !== null ? document.getElementById('catalogTitle').textContent : null, swatches: [...o.querySelectorAll('.swatch span')].map((s) => s.textContent), seg: [...o.querySelectorAll('.seg button')].map((b) => b.textContent), note: document.getElementById('optHow').textContent, items: document.querySelectorAll('#catalog .cat-item').length, pre: document.querySelectorAll('#catalog .cat-item.pre').length, walls: [...o.querySelectorAll('[data-wall] > span:last-child')].map((s) => s.textContent), doors: [...o.querySelectorAll('.edge-cards .cat-item[data-type-id]')].map((b) => b.querySelector('span').textContent), subs: [...document.querySelectorAll('#catalog .sub-head')].map((b) => b.dataset.sub) }; });
+    shows[id] = await G((q) => { const o = document.getElementById(q ? 'nowOptions' : 'toolOptions'), lib = document.getElementById('catalogSection'); return { lib: !lib.hidden && lib.offsetParent !== null ? document.getElementById('catalogTitle').textContent : null, swatches: [...o.querySelectorAll('.swatch span')].map((s) => s.textContent), seg: [...o.querySelectorAll('.seg button')].map((b) => b.textContent), note: document.getElementById(q ? 'nowHow' : 'optHow').textContent, items: document.querySelectorAll('#catalog .cat-item').length, pre: document.querySelectorAll('#catalog .cat-item.pre').length, walls: [...o.querySelectorAll('[data-wall] > span:last-child')].map((s) => s.textContent), doors: [...o.querySelectorAll('.edge-cards .cat-item[data-type-id]')].map((b) => b.querySelector('span').textContent), subs: [...document.querySelectorAll('#catalog .sub-head')].map((b) => b.dataset.sub) }; }, QUICK.includes(id));
   }
   const floors = await G(() => Gridwalk.Model.TERRAINS.length);
   check('Select shows a note about selecting, and no list', shows.select.lib === null && /select/i.test(shows.select.note) && !shows.select.swatches.length, shows.select);
@@ -1027,7 +1096,7 @@ const server = http.createServer((req, res) => {
   check('clicking "Usually in other settings" folds it away', (await groupIds('other')).length === 0 && !(await heads()).find((x) => x.g === 'other').open);
   await page.locator('#catalog .cat-head[data-group="other"]').click(); await page.waitForTimeout(100);
   check('clicking it again opens it', (await groupIds('other')).length === gOther.length);
-  await G(() => { document.getElementById('catalogSection').scrollTop = 0; }); await parkMouse();
+  await G(() => { document.getElementById('left').scrollTop = 0; }); await parkMouse();
   await page.locator('#left').screenshot({ path: 'e2e/out/menu-left-object.png' });
 
   // ---- 5d. Typing in the search box filters across all three groups.
@@ -1051,7 +1120,7 @@ const server = http.createServer((req, res) => {
   check('an object from "Usually in other settings" that a second setting also leaves out', !!target, target);
   await page.locator('#catalog .lib-group[data-group="other"] .cat-item[data-type-id="' + target.id + '"]').click(); await page.waitForTimeout(100);
   check('clicking it in the list chooses it', (await G(() => Gridwalk.Editor.state.objectTypeId)) === target.id && (await toolNow()) === 'object');
-  check('the bar on the map shows it', (await barChoice()) === target.name, await barChoice());
+  check('the bar shows it', (await barChoice()) === target.name, await barChoice());
   check('the list marks it', (await page.locator('#catalog .lib-group .cat-item.on').getAttribute('data-type-id')) === target.id);
   await page.click('#btnSettingPart'); await page.waitForTimeout(150);
   await page.locator('#settingMenu .setting-card[data-setting="' + target.setting + '"]').click(); await page.waitForTimeout(250);
@@ -1074,13 +1143,13 @@ const server = http.createServer((req, res) => {
   await page.setViewportSize({ width: 1440, height: 900 }); await page.waitForTimeout(200);
 
   // ---- 5g. Walk and Bird's-eye: the tools dim, with a note; clicking one goes back to Map with that tool.
-  const away = () => G(() => ({ cls: document.getElementById('app').classList.contains('tools-away'), op: getComputedStyle(document.querySelector('#tools .tool:not(:hover)')).opacity, note: document.getElementById('viewNote').offsetParent !== null, opts: document.getElementById('toolOptions').offsetParent !== null, lib: document.getElementById('catalogSection').offsetParent !== null }));
-  check('in Map view the tools are not dimmed and the note is hidden', !(await away()).cls && !(await away()).note);
+  const away = () => G(() => ({ cls: document.getElementById('app').classList.contains('tools-away'), op: getComputedStyle(document.querySelector('#rail .ri[data-tool]:not(:hover)')).opacity, quick: document.getElementById('quickTools').offsetParent !== null, note: document.getElementById('viewNote').offsetParent !== null, opts: document.getElementById('toolOptions').offsetParent !== null, lib: document.getElementById('catalogSection').offsetParent !== null }));
+  check('in Map view the tools are not dimmed, the quick tools show and the note is hidden', !(await away()).cls && (await away()).quick && !(await away()).note);
   await card('object').click();
   await enterWalk();
   let a = await away();
-  check('in Walk the tools are dimmed, with the note, and no choices or library', a.cls && a.op === '0.45' && a.note && !a.opts && !a.lib, a);
-  check('the note says to pick a tool or press Esc', /Pick one to go back to the map with it, or press Esc/.test(await page.locator('#viewNote').innerText()));
+  check('in Walk the rail\'s tools are dimmed, with the note, and no choices, library or quick tools', a.cls && a.op === '0.45' && a.note && !a.opts && !a.lib && !a.quick, a);
+  check('the note says to pick a tool in the rail or press Esc', /Pick one in the rail to go back to the map with it, or press Esc/.test(await page.locator('#viewNote').innerText()));
   await parkMouse();
   await page.locator('#left').screenshot({ path: 'e2e/out/menu-left-walk.png' });
   await card('wall').click(); await page.waitForFunction(() => !Gridwalk.Raycaster.isActive(), null, { timeout: 15000 }); await page.waitForTimeout(150);
@@ -1095,7 +1164,7 @@ const server = http.createServer((req, res) => {
   check("clicking Prebuilt in Bird's-eye goes back to Map with the Prebuilt tool and its list", backFromBird.view3d === 0 && backFromBird.tool === 'prefab' && backFromBird.lib && backFromBird.title === 'Prebuilts' && !backFromBird.away, backFromBird);
   // A tool key does the same in Bird's-eye, once the page has the keyboard (the 3D frame takes it when the view opens).
   await page.click('#btnView3d'); await page.waitForSelector('.view3d iframe'); await page.waitForTimeout(200);
-  await page.locator('#toolSection h2').click(); await page.keyboard.press('w'); await page.waitForTimeout(200);
+  await page.locator('#viewNote').click(); await page.keyboard.press('w'); await page.waitForTimeout(200);
   check("in Bird's-eye, after a click on the page, a tool key goes back to Map with that tool", (await page.locator('.view3d').count()) === 0 && (await toolNow()) === 'wall', { view3d: await page.locator('.view3d').count(), tool: await toolNow() });
   await card('prefab').click();
   // Clicking the tool you already have also goes back.
@@ -1115,7 +1184,7 @@ const server = http.createServer((req, res) => {
 
 
   // ======================================================================
-  // Slice 6: the bar on the map in Walk. Walk's keys on the left, the mouse mode (Hold and drag or Mouse lock) on the right.
+  // Slice 6: the bar in Walk. Walk's keys, then the mouse mode (Hold and drag or Mouse lock).
   // ======================================================================
   {
   // No mouse mode is saved in this fresh browser profile, so the walker has the default from start-up: Hold and drag (owner, 2026-12-11).
@@ -1127,27 +1196,28 @@ const server = http.createServer((req, res) => {
     keys: [...document.querySelectorAll('#mbKeys > span')].map((s) => [...s.querySelectorAll('kbd')].map((k) => k.textContent).join('+') + ' ' + s.lastChild.textContent),
     mouse: [...document.querySelectorAll('#mbMouse button')].map((b) => b.dataset.mouse + (b.classList.contains('on') ? '*' : '')),
     pressed: [...document.querySelectorAll('#mbMouse button')].map((b) => b.getAttribute('aria-pressed')),
-    display: document.getElementById('btnStyle').offsetParent !== null,
+    display: getComputedStyle(document.getElementById('btnStyle')).visibility !== 'hidden',
   }));
   const boxOf = (sel) => G((s) => { const r = document.querySelector(s).getBoundingClientRect(); return { x: Math.round(r.left), y: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height), bottom: Math.round(r.bottom) }; }, sel);
   const pos = () => G(() => { const d = Gridwalk.Raycaster.debug(); return { x: d.x, y: d.y }; });
   const stage6 = await boxOf('#stage');
+  await showPanel('levels'); // 6d clicks the levels list
 
   // ---- 6a. The bar shows in Walk, with Walk's keys and the mouse mode, and leaves the view's size alone.
   await enterWalk();
   let wb = await walkBar();
-  check('the bar shows in Walk, over the view', (await visible('#mapBar')) && await G(() => { const r = document.getElementById('mbTool').getBoundingClientRect(); return document.getElementById('mapBar').contains(document.elementFromPoint(r.left + 4, r.top + r.height / 2)); }));
+  check('the bar shows in Walk, along the bottom', (await visible('#mapBar')) && await G(() => { const r = document.getElementById('mbTool').getBoundingClientRect(); return document.getElementById('mapBar').contains(document.elementFromPoint(r.left + 4, r.top + r.height / 2)); }));
   check('it says Walk, with its keys: WASD move, E door or stairs, Esc back to the map, ? more keys', wb.tool === 'Walk' && JSON.stringify(wb.keys) === JSON.stringify(['WASD move', 'E door or stairs', 'Esc back to the map', '? more keys']), wb);
   check('the right side is the mouse mode, Hold and drag by default, and Display is not shown', JSON.stringify(wb.mouse) === '["drag*","lock"]' && JSON.stringify(wb.pressed) === '["true","false"]' && !wb.display, wb);
   check('Walk did not capture the pointer on entry', !(await G(() => !!document.pointerLockElement)) && !(await G(() => Gridwalk.Raycaster.debug().locked)));
   const fp6 = await boxOf('#fp'), stageW = await boxOf('#stage');
   check('the first-person canvas still fills the whole map area', fp6.x === stageW.x && fp6.y === stageW.y && fp6.w === stageW.w && fp6.h === stageW.h, { fp6, stageW });
-  const barB = (await boxOf('#mapBar')).bottom, mini = await boxOf('#fpMini'), top = await boxOf('#fpTop');
-  check('the minimap and the top line sit below the bar', mini.y >= barB && top.y >= barB, { barB, mini, top });
-  check('the bar has the height it has in Map view', (await boxOf('#mapBar')).h === 36);
+  const barB = (await boxOf('#btnLevel')).bottom, mini = await boxOf('#fpMini'), top = await boxOf('#fpTop');
+  check('the minimap and the top line sit below the level button', mini.y >= barB && top.y >= barB, { barB, mini, top });
+  check('the line along the bottom keeps its height in Walk', (await boxOf('#status')).h === 34);
   await parkMouse();
   await page.screenshot({ path: 'e2e/out/menu-walk-bar-1440.png' });
-  await page.screenshot({ path: 'e2e/out/menu-walk-bar-crop.png', clip: { x: stage6.x, y: stage6.y, width: stage6.w, height: 300 } });
+  await page.screenshot({ path: 'e2e/out/menu-walk-bar-crop.png', clip: { x: 0, y: 900 - 120, width: 1440, height: 120 } });
 
   // ---- 6b. A click switches the mouse mode. It is a preference of this browser: stored, no undo step, not in the map.
   const undo0 = await G(() => Gridwalk.History.sizes().undo);
@@ -1276,7 +1346,7 @@ const server = http.createServer((req, res) => {
 
   // ---- 6g. At 1200 x 760 the Walk bar fits: the keys and both mouse choices, with nothing cut.
   await page.setViewportSize({ width: 1200, height: 760 }); await page.waitForTimeout(250);
-  const fit6 = await G(() => { const row = document.querySelector('#mapBar .mb-row'), k = document.getElementById('mbKeys'), b = document.getElementById('mapBar').getBoundingClientRect(), m = document.getElementById('mbMouse').getBoundingClientRect(); return { overflow: row.scrollWidth - row.clientWidth, hidden: k.querySelectorAll(':scope > span[hidden]').length, mouseInside: m.right <= b.right && m.left >= b.left, slack: Math.round(row.querySelector('.grow').getBoundingClientRect().width), mouse: document.getElementById('mbMouse').innerText.replace(/\s+/g, ' ').trim() }; });
+  const fit6 = await G(() => { const row = document.getElementById('mapBar'), k = document.getElementById('mbKeys'), b = row.getBoundingClientRect(), m = document.getElementById('mbMouse').getBoundingClientRect(); return { overflow: row.scrollWidth - row.clientWidth, hidden: k.querySelectorAll(':scope > span[hidden]').length, mouseInside: m.right <= b.right && m.left >= b.left, slack: Math.round(b.right - m.right), mouse: document.getElementById('mbMouse').innerText.replace(/\s+/g, ' ').trim() }; });
   check('at 1200 px the Walk bar shows every key and both mouse choices, inside the bar', fit6.overflow <= 0 && fit6.hidden === 0 && fit6.mouseInside, fit6);
   const fp1200 = await boxOf('#fp'), st1200 = await boxOf('#stage');
   check('at 1200 px the first-person canvas still fills the map area', fp1200.w === st1200.w && fp1200.h === st1200.h, { fp1200, st1200 });
@@ -1289,6 +1359,7 @@ const server = http.createServer((req, res) => {
   // ---- 6h. Level edits, undo and redo while walking. The walker follows its level by id: a moved level keeps being walked, and the
   // list marks it; a level that goes away ends Walk with a message; an edit never leaves the walker recording ops on a stale level.
   await G(() => Gridwalk.Editor.setMap(Gridwalk.Generators.sample('dungeon'))); await page.waitForTimeout(150);
+  await showPanel('levels');
   await enterWalk();
   const lvIds = () => G(() => { const m = Gridwalk.Editor.state.map, d = Gridwalk.Raycaster.debug(); return { ids: m.levels.map((l) => l.id), walker: d.level, walkerId: d.levelId, editor: Gridwalk.Editor.state.levelIndex, on: [...document.querySelectorAll('#lvRows .lv')].findIndex((b) => b.classList.contains('on')), mode: Gridwalk.Editor.state.mode }; });
   const agree = (s) => s.mode === 'fp' && s.walker === s.editor && s.on === s.walker && s.ids[s.walker] === s.walkerId;
@@ -1396,8 +1467,8 @@ const server = http.createServer((req, res) => {
   }
 
   // ======================================================================
-  // Slice 7: the bar on the map in Bird's-eye. Its keys on the left; Levels (Stacked or Side by side), Refresh and New tab on the
-  // right. The bar drives the real viewer page (prototypes/spike3d) through postMessage. three.js is answered with an empty script,
+  // Slice 7: the bar in Bird's-eye. Its keys, then Levels (Stacked or Side by side), Refresh and New tab.
+  // The bar drives the real viewer page (prototypes/spike3d) through postMessage. three.js is answered with an empty script,
   // so the page shows its "three.js did not load" card and draws nothing in 3D, but it still takes the messages: <body data-levels>.
   // ======================================================================
   {
@@ -1412,7 +1483,7 @@ const server = http.createServer((req, res) => {
     levels: [...document.querySelectorAll('#mbLevels3d button')].map((b) => b.dataset.levels + (b.classList.contains('on') ? '*' : '')),
     pressed: [...document.querySelectorAll('#mbLevels3d button')].map((b) => b.getAttribute('aria-pressed')),
     refresh: !!document.getElementById('btnRefresh3d'), tab: !!document.getElementById('btnTab3d'),
-    display: document.getElementById('btnStyle').offsetParent !== null,
+    display: getComputedStyle(document.getElementById('btnStyle')).visibility !== 'hidden',
     oldBar: document.querySelectorAll('.view3d-bar').length,
   }));
   const frame3d = () => page.frames().find((f) => /prototypes\/spike3d\//.test(f.url()));
@@ -1427,14 +1498,14 @@ const server = http.createServer((req, res) => {
   // ---- 7a. The bar shows in Bird's-eye, over the 3D view, with its keys and its controls. The old bar at the bottom is gone.
   await open7();
   let bb = await birdBar();
-  check("the bar shows in Bird's-eye, over the 3D view", (await visible('#mapBar')) && await G(() => { const r = document.getElementById('mbTool').getBoundingClientRect(); return document.getElementById('mapBar').contains(document.elementFromPoint(r.left + 4, r.top + r.height / 2)); }));
+  check("the bar shows in Bird's-eye, along the bottom", (await visible('#mapBar')) && await G(() => { const r = document.getElementById('mbTool').getBoundingClientRect(); return document.getElementById('mapBar').contains(document.elementFromPoint(r.left + 4, r.top + r.height / 2)); }));
   check("it says Bird's-eye, with its keys: drag turn, right+drag pan, wheel zoom", bb.tool === "Bird's-eye" && JSON.stringify(bb.keys) === JSON.stringify(['Drag turn', 'Right+drag pan', 'Wheel zoom']), bb);
   check('the right side is Levels (Stacked by default, or Side by side), Refresh and New tab, and Display is not shown', JSON.stringify(bb.levels) === '["stacked*","side"]' && JSON.stringify(bb.pressed) === '["true","false"]' && bb.refresh && bb.tab && !bb.display, bb);
   check('the old bar at the bottom of the 3D view is gone', bb.oldBar === 0);
   check('inside the editor the 3D page draws no bar of its own', await G(() => getComputedStyle(document.querySelector('.view3d iframe').contentDocument.getElementById('bar')).display === 'none'));
   check('the 3D page starts Stacked', (await pageLevels()) === 'stacked');
   await page.screenshot({ path: 'e2e/out/menu-birdseye-bar-1440.png' });
-  await page.screenshot({ path: 'e2e/out/menu-birdseye-bar-crop.png', clip: { x: stage7.x, y: stage7.y, width: stage7.width, height: 300 } });
+  await page.screenshot({ path: 'e2e/out/menu-birdseye-bar-crop.png', clip: { x: 0, y: 900 - 120, width: 1440, height: 120 } });
 
   // ---- 7b. Side by side: the bar sends the message and the page follows. A preference of this browser: no undo step, not in the map.
   const undo7 = await G(() => Gridwalk.History.sizes().undo);
@@ -1456,11 +1527,11 @@ const server = http.createServer((req, res) => {
   await parkMouse();
   await page.screenshot({ path: 'e2e/out/menu-birdseye-side.png', clip: { x: stage7.x, y: stage7.y, width: stage7.width, height: 300 } });
 
-  // ---- 7c. The levels list picks the level the 3D page shows.
+  // ---- 7c. The level button picks the level the 3D page shows.
   await frame3d().evaluate(() => { window.__got = []; addEventListener('message', (e) => window.__got.push(e.data)); });
-  await page.locator('#lvRows .lv').nth(1).click(); await page.waitForTimeout(150);
+  await pickLevel(1);
   const got7 = await frame3d().evaluate(() => window.__got), ids7 = await G(() => Gridwalk.Editor.state.map.levels.map((l) => l.id));
-  check("in Bird's-eye a click on Level 2 tells the 3D page to show Level 2", got7.some((d) => d && d.type === 'gridwalk:level' && d.id === ids7[1]) && (await G(() => Gridwalk.Editor.state.levelIndex)) === 1 && (await page.locator('.view3d').count()) === 1, got7);
+  check("in Bird's-eye, Level 2 from the level button tells the 3D page to show Level 2", got7.some((d) => d && d.type === 'gridwalk:level' && d.id === ids7[1]) && (await G(() => Gridwalk.Editor.state.levelIndex)) === 1 && (await page.locator('.view3d').count()) === 1, got7);
 
   // ---- 7d. Refresh hands the latest map over again and reloads the page, which keeps Side by side.
   const src0 = await page.locator('.view3d iframe').getAttribute('src');
@@ -1497,7 +1568,7 @@ const server = http.createServer((req, res) => {
 
   // ---- 7h. At 1200 x 760 the Bird's-eye bar fits: the keys, both layouts, Refresh and New tab, with nothing cut.
   await page.setViewportSize({ width: 1200, height: 760 }); await page.waitForTimeout(250);
-  const fit7 = await G(() => { const row = document.querySelector('#mapBar .mb-row'), k = document.getElementById('mbKeys'), b = document.getElementById('mapBar').getBoundingClientRect(), t = document.getElementById('btnTab3d').getBoundingClientRect(); return { overflow: row.scrollWidth - row.clientWidth, hidden: k.querySelectorAll(':scope > span[hidden]').length, tabInside: t.right <= b.right && t.left >= b.left, slack: Math.round(row.querySelector('.grow').getBoundingClientRect().width), choice: document.getElementById('mbChoice').innerText.replace(/\s+/g, ' ').trim() }; });
+  const fit7 = await G(() => { const row = document.getElementById('mapBar'), k = document.getElementById('mbKeys'), b = row.getBoundingClientRect(), t = document.getElementById('btnTab3d').getBoundingClientRect(); return { overflow: row.scrollWidth - row.clientWidth, hidden: k.querySelectorAll(':scope > span[hidden]').length, tabInside: t.right <= b.right && t.left >= b.left, slack: Math.round(b.right - t.right), choice: document.getElementById('mbChoice').innerText.replace(/\s+/g, ' ').trim() }; });
   check("at 1200 px the Bird's-eye bar shows every key, both layouts, Refresh and New tab, inside the bar", fit7.overflow <= 0 && fit7.hidden === 0 && fit7.tabInside, fit7);
   await parkMouse();
   await page.screenshot({ path: 'e2e/out/menu-birdseye-bar-1200.png' });
@@ -1515,6 +1586,7 @@ const server = http.createServer((req, res) => {
   await G(() => { Gridwalk.Editor.setMap(Gridwalk.Generators.sample('dungeon')); while (Gridwalk.Editor.state.map.levels.length < 3) Gridwalk.Editor.addLevel(); Gridwalk.Editor.setLevel(1); });
   await page.waitForTimeout(150);
   const ids7j = await G(() => Gridwalk.Editor.state.map.levels.map((l) => l.id)); // A, B, C: the snapshot order
+  await showPanel('levels');
   await open7();
   const pageLevel = () => G(() => { const f = document.querySelector('.view3d iframe'); return f && f.contentDocument.body ? (f.contentDocument.body.dataset.level || '') : null; });
   const refresh7 = () => G(() => { const b = document.getElementById('btnRefresh3d'); return { stale: b.dataset.stale, text: b.textContent, title: b.title }; });
@@ -1546,7 +1618,7 @@ const server = http.createServer((req, res) => {
   await G(() => Gridwalk.Editor.addLevel()); await page.waitForTimeout(150);
   const newId = await G(() => Gridwalk.Editor.state.levelId);
   check('adding a level in Bird\'s-eye makes Refresh say it is needed, and the page keeps its level', (await refresh7()).stale === '1' && newId !== ids7j[1] && (await pageLevel()) === ids7j[1], { r: await refresh7(), page: await pageLevel() });
-  await page.screenshot({ path: 'e2e/out/menu-birdseye-refresh-needed.png', clip: { x: stage7.x, y: stage7.y, width: stage7.width, height: 120 } });
+  await page.screenshot({ path: 'e2e/out/menu-birdseye-refresh-needed.png', clip: { x: 0, y: 900 - 120, width: 1440, height: 120 } });
   const srcK = await page.locator('.view3d iframe').getAttribute('src');
   await page.click('#btnRefresh3d');
   await page.waitForFunction((s) => document.querySelector('.view3d iframe').getAttribute('src') !== s, srcK, { timeout: 15000 });

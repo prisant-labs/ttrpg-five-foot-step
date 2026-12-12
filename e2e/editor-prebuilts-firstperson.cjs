@@ -16,8 +16,8 @@ const path = require('path');
   await page.click('.setting-card:has-text("Deep forest")'); await page.fill('#new-seed', 'demo'); await page.selectOption('#new-density', 'busy');
   await page.click('#new-create'); await page.waitForTimeout(700);
   log('map', await G(() => { const m = Gridwalk.Editor.state.map; return [m.settingId, m.levels.length, m.levels[0].objects.length]; }));
-  // the Prebuilt tool shows the prebuilts: pick a tavern, stamp it, undo it
-  await page.click('#tools .tool[data-tool="prefab"]'); await page.waitForTimeout(500);
+  // the rail's Prebuilts item shows the prebuilts: pick a tavern, stamp it, undo it
+  await page.click('#rail .ri[data-tool="prefab"]'); await page.waitForTimeout(500);
   await page.click('#catalog .sub-head:has-text("Rooms")'); await page.waitForTimeout(200); // the prebuilt groups start folded (H2)
   log('prefab-items', await page.locator('.cat-item.pre').count());
   await page.screenshot({ path: 'e2e/out/y2-prebuilts.png' });
@@ -35,8 +35,9 @@ const path = require('path');
   await page.keyboard.press('Control+y');
   log('redo-restores', (await G(() => JSON.stringify(Gridwalk.Model.serialize(Gridwalk.Editor.state.map)))) === after);
   log('roundtrip', await G(() => Gridwalk.Model.roundTripOk(Gridwalk.Editor.state.map)));
-  // generate panel options
+  // generate panel options, in the Map panel
   await page.keyboard.press('Escape'); await page.keyboard.press('v'); await page.mouse.click(box.x + 6, box.y + 6);
+  await page.click('#rail-map'); await page.waitForTimeout(100);
   log('gen-controls', [await page.locator('#gen-density').count(), await page.locator('#gen-hazards').count()]);
   // First person draws at a row count that depends on machine speed. Pin today's look (Normal, 380 rows, the size every reference screenshot was taken at) so screenshots match on any machine.
   await G(() => Gridwalk.Raycaster.setDetail('normal', { adapt: false, rows: 380 }));
@@ -113,6 +114,7 @@ const path = require('path');
   const p2 = await open();
   await p2.click('.setting-card:has-text("Dungeon")'); await p2.click('#new-create'); await p2.waitForTimeout(400);
   await p2.keyboard.press('Escape'); await p2.keyboard.press('v'); { const b = await p2.locator('#cv').boundingBox(); await p2.mouse.click(b.x + 6, b.y + 6); }
+  await p2.click('#rail-map'); await p2.waitForTimeout(100);
   await p2.fill('#gen-seed', 'gen panel test'); await p2.selectOption('#gen-levels', '2'); await p2.selectOption('#gen-density', 'busy'); await p2.selectOption('#gen-hazards', 'many');
   await p2.click('text=Generate starter layout'); await p2.waitForTimeout(500);
   const s2 = await openShare(p2);

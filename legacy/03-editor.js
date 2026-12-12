@@ -12,8 +12,8 @@ const Bus = (() => {
   };
 })();
 
-/* The order is the left panel's 3 x 3 grid: Select, Measure, Erase / Brush, Room, Wall / Door, Object, Prebuilt. Shortcuts go by key, not by position.
-   hint: one sentence, for tooltips and the status bar. keys: the same, as [keys, what it does] pairs for the bar on the map,
+/* The order is Select, Measure, Erase (on the map's top left), then Brush, Room, Wall, Door, Object, Prebuilt (the rail). Shortcuts go by key, not by position.
+   hint: one sentence, for tooltips and the status bar. keys: the same, as [keys, what it does] pairs for the line along the bottom,
    which draws each "+"-joined part of the keys as a key-cap. Check a pair against the pointer handlers before adding it. */
 const TOOLS = [
   { id: "select", name: "Select", key: "V", hint: "Click to select, drag to move, drag empty space to box-select. Shift+click adds. Handles resize and rotate.",
@@ -102,7 +102,7 @@ const Editor = (() => {
   }
   let historyStep = null; // "undo" or "redo" while one is being applied, for syncWalk's message
   /** While walking, after any edit, undo or redo (fixLevelIndex runs after each): the walker finds its level again by id
-      (Raycaster.reconcile), and the editor's current level, which the levels list marks, follows the walker. If the walked level is gone,
+      (Raycaster.reconcile), and the editor's current level, which the level button names, follows the walker. If the walked level is gone,
       or changed and has no floor left, Walk ends here, before the walker takes any more input, with a message that says why. */
   function syncWalk() {
     if (state.mode !== "fp" || !Raycaster.isActive()) return;
@@ -158,7 +158,7 @@ const Editor = (() => {
     return {
       map: state.map, level: L, pxPerCell: state.view.zoom * dpr, originX: round(state.view.ox * dpr), originY: round(state.view.oy * dpr),
       dpr, styleId: state.styleId, showGrid: state.showGrid, showLight: state.showLight, below: state.showGhost ? levelBelow(state.map, L) : null, overlay: ov,
-      safeTop: Math.round(insetTop * dpr), // device pixels under the bar on the map; overlay labels keep below it
+      safeTop: Math.round(insetTop * dpr), // device pixels under the level button; overlay labels keep below it
     };
   }
 
@@ -176,9 +176,9 @@ const Editor = (() => {
   function fitView() {
     if (!state.map || cssW < 50 || cssH < 50) { needsFit = true; return; }
     needsFit = false; zoomAnim = null;
-    // top: room for the bar on the map (setInsetTop), so a fitted map starts below it, with room above the top row for an
+    // top: room for the level button (setInsetTop), so a fitted map starts below it, with room above the top row for an
     // object's rotate handle (24 px up, 9 px to click). With no inset this is the old centring.
-    // left: room for the levels list (setInsetLeft), the same way.
+    // left: room for Select, Measure and Erase (setInsetLeft), the same way.
     const L = level(), pad = 28, top = insetTop ? Math.max(pad, insetTop + 34) : pad, left = insetLeft ? Math.max(pad, insetLeft + 12) : pad;
     const z = clamp(Math.min((cssW - left - pad) / L.width, (cssH - top - pad) / L.height), ZOOM_MIN, ZOOM_MAX);
     state.view.zoom = z;
@@ -186,10 +186,10 @@ const Editor = (() => {
     state.view.oy = top + Math.round((cssH - top - pad - L.height * z) / 2);
     invalidate(); Bus.emit("view");
   }
-  /** The UI's bar on the map covers this many CSS pixels at the top of the canvas. Fitting the map and the Measure label keep clear of it. */
+  /** The level button covers this many CSS pixels at the top of the canvas. Fitting the map and the Measure label keep clear of it. */
   let insetTop = 0;
   function setInsetTop(px) { insetTop = Math.max(0, Math.round(px) || 0); invalidate(); }
-  /** The levels list covers this many CSS pixels at the left of the canvas, under the bar. A fitted map starts to its right. */
+  /** Select, Measure and Erase cover this many CSS pixels at the left of the canvas. A fitted map starts to their right. */
   let insetLeft = 0;
   function setInsetLeft(px) { insetLeft = Math.max(0, Math.round(px) || 0); invalidate(); }
   function centerOn(x, y) { state.view.ox = cssW / 2 - x * state.view.zoom; state.view.oy = cssH / 2 - y * state.view.zoom; invalidate(); }

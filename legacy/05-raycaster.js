@@ -800,9 +800,9 @@ const Raycaster = (() => {
     P.x = loc.object.x + ew / 2; P.y = loc.object.y + eh / 2;
     if (!canStand(P.x, P.y)) { P.x = loc.object.x + 0.5; P.y = loc.object.y + 0.5; }
     P.vx = P.vy = 0; fade = 1;
-    Editor.setLevel(levelIndex, true); // the levels list on the map shows the level being walked
+    Editor.setLevel(levelIndex, true); // the level button on the view names the level being walked
   }
-  /** The levels list while walking: walk on level i instead. Stay on the same spot when it has floor there (stairs usually line up),
+  /** The level button or the Levels panel while walking: walk on level i instead. Stay on the same spot when it has floor there (stairs usually line up),
       otherwise stand at start, which the editor picks with walkStart() on that level. */
   function goToLevel(i, start) {
     if (!active || !map.levels[i]) return false;
@@ -909,7 +909,7 @@ const Raycaster = (() => {
   }
   /** M: turn mouse look off (the cursor comes back and first person stays open) or on again. Hold and drag never captures the pointer. */
   function toggleMouse() {
-    if (mouseMode === "drag") { say("Hold and drag is on: drag on the view to look. Mouse lock is in the bar above."); return; }
+    if (mouseMode === "drag") { say("Hold and drag is on: drag on the view to look. Mouse lock is in the bar at the bottom."); return; }
     if (!locked) { requestLock(); return; }
     releaseMouse();
   }
