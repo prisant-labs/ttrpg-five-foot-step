@@ -25,6 +25,8 @@
   color-scheme: dark;
 }
 * { box-sizing: border-box; }
+/* No one-word last lines in running text (browsers without text-wrap: pretty wrap as before). */
+p, .tool-note, .hint { text-wrap: pretty; }
 html, body { height: 100%; margin: 0; }
 body { background: var(--ink); color: var(--text); font: 13px/1.4 var(--font-body); overflow: hidden; -webkit-font-smoothing: antialiased; }
 button, input, select, textarea { font: inherit; color: inherit; }
@@ -441,7 +443,8 @@ kbd { font: 10px/1 var(--font-mono); color: var(--muted); }
 .levels .lv > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .levels .lv small { font: 10.5px var(--font-mono); color: var(--muted); flex: none; }
 .levels .lv:hover, .levels .lv[aria-expanded="true"] { background: var(--raised); color: var(--text); }
-.levels .lv.on { background: var(--raised); color: var(--text); box-shadow: inset 3px 0 0 var(--brass); }
+/* The level shown on the map: a filled row with its name in brass and bold, not a coloured edge. */
+.levels .lv.on { background: #2a3339; color: var(--brass); font-weight: 600; }
 .levels .add { background: transparent; border: 0; border-top: 1px solid var(--line); border-radius: 0 0 4px 4px; margin-top: 2px; padding: 5px 7px; text-align: left; color: var(--muted); flex: none; }
 .levels .add:hover { color: var(--text); background: var(--raised); }
 .menu .mi[aria-disabled="true"] { opacity: .45; cursor: not-allowed; }

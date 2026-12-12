@@ -8,6 +8,8 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 - **The chosen tool has its own section in the left panel.** Below the tool buttons, a darker section names the tool you picked and says in one line what to do with it, for example "Pick a floor, then drag a rectangle on the map." Its choices sit underneath. Before, the floors and other choices ran straight on from the tool buttons, and what to do was only in the bar along the top of the map, which is easy to miss.
 - **Brush size comes first and reads in feet.** The Brush's size choice now sits above the floors, and reads 5 ft², 10 ft² and 15 ft² instead of 1, 2 and 3: a square brush one, two or three cells across. The [ and ] keys still change it.
+- **The chosen level in the Levels list is a filled row with its name in brass**, instead of a brass stripe down its left edge.
+- **Paragraphs no longer end with one word alone on the last line**, in browsers that support it (Chrome and Edge).
 
 ### For developers
 
