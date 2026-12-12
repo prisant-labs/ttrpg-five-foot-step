@@ -14,6 +14,8 @@ All notable changes to this project are recorded here. The format follows [Keep 
 ### For developers
 
 - The tool's options moved out of `#toolSection` into their own `#optSection` (heading `#optTitle`, line `#optHow`, choices `#toolOptions`). This reverses the 0.3.0 choice to keep the how-to line only in the map bar; `e2e/editor-menu.cjs` now checks every tool's heading and line, the size order and labels, and that [ and ] move the mark.
+- **`npm run screenshots:fetch`** downloads a pull request's CI screenshots, saves them in `_local/ci-shots/pr<NN>/`, lists the ones that differ from their reference images, and with `--accept` refreshes only those references. It replaces finding the run and downloading its artifact by hand. `docs/TESTING.md` explains the steps.
+- **`.claude/worktrees/` is ignored by git**, so the agent's temporary checkouts of other branches no longer show as untracked files.
 
 ## [0.4.0] - 2026-12-11
 

@@ -117,11 +117,11 @@ Steps 1 to 3 prepare the release, and anyone may do them. Steps 4 to 7 need the 
    ```
 
    No workflow runs on a tag today.
-6. **Create the GitHub release.** Take its notes from the changelog section. The notes file goes in `_local/`, which git ignores:
+6. **Create the GitHub release.** Take its notes from the changelog section. The notes file goes in `_local/release-notes/`, which git ignores:
 
    ```
-   awk '/^## \[X.Y.Z\]/{f=1;next} /^## \[|^\[[^]]*\]: /{f=0} f' CHANGELOG.md > _local/notes-vX.Y.Z.md
-   gh release create vX.Y.Z --title "Five Foot Step vX.Y.Z" --notes-file _local/notes-vX.Y.Z.md
+   awk '/^## \[X.Y.Z\]/{f=1;next} /^## \[|^\[[^]]*\]: /{f=0} f' CHANGELOG.md > _local/release-notes/notes-vX.Y.Z.md
+   gh release create vX.Y.Z --title "Five Foot Step vX.Y.Z" --notes-file _local/release-notes/notes-vX.Y.Z.md
    ```
 
 7. **Publish the site.**
