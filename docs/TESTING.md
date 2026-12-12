@@ -36,7 +36,7 @@ It runs the type-check, all unit tests (including the generator fingerprints), t
 | You changed the save format | Bump `SCHEMA_VERSION`, add a migration test, run `npm run check` | See rule 2 in [AGENTS.md](../AGENTS.md) and [SCHEMA.md](SCHEMA.md). Expect every fingerprint to change, because they hash the saved form. |
 | The map sweep fails with a new line in `tests/sweep/known-failures.txt` | Do not update. Find the cause. | A change broke a map that used to be fine. See [Map sweep](#map-sweep). |
 | The map sweep fails with a line missing from `tests/sweep/known-failures.txt` | `npm run sweep:update`, review the diff, commit it | A generator bug was fixed. Updating the file locks the fix in. |
-| The screenshot comparison fails in CI | Look at the `diff/` images in the `e2e-screenshots` artifact | Either a change altered the look by accident, or it was meant and the references need refreshing. See [Comparing screenshots with reference images](#comparing-screenshots-with-reference-images). |
+| The screenshot comparison fails in CI | `npm run screenshots:fetch`, look at the diff images it lists, then add `--accept` if every change was meant | Either a change altered the look by accident, or it was meant and the references need refreshing. See [Comparing screenshots with reference images](#comparing-screenshots-with-reference-images). |
 | `npm run build-legacy` fails with "over its size budget" | Shrink what you added, or raise the limit on purpose | See [Size budget](#size-budget). |
 | You changed `legacy/05-raycaster.js`, or anything first person draws | `npm run fp-ab` | Normal detail must draw exactly what `main` draws. The check builds `main` and this checkout and compares first-person frames byte for byte; it should print `60 identical, 0 different`. See [First-person A/B check](#first-person-ab-check). |
 | You changed a workflow file | Push a branch and open a pull request | A workflow cannot be tested locally. |
@@ -338,12 +338,14 @@ The two High views, `fp-high-dungeon` and `fp-high-village`, were added on 2026-
 
 **Refreshing the references.** Do this after an intended visual change, or when a Playwright update brings a new Chromium that draws slightly differently (Dependabot updates Playwright, so expect this now and then):
 
-1. Open the failing **Browser tests** run and download its artifact, for example `gh run download <run id> -n e2e-screenshots -D _local/ci-shots`.
-2. Look at every image in `_local/ci-shots/diff/` and confirm each change is one you meant.
-3. Run `npm run screenshots:accept -- _local/ci-shots`.
+1. Run `npm run screenshots:fetch` on the pull request's branch, or `npm run screenshots:fetch -- <pull request number>`. It finds the newest **Browser tests** run on the pull request's head commit, downloads its artifact to `_local/ci-shots/run-<run id>/` and lists the screenshots that differ, each with its diff image. It refuses a run that is still going or was cancelled. `-- --run <run id>` fetches one run by its id.
+2. Look at every diff image it lists and confirm each change is one you meant.
+3. Run the same command again with `--accept`. It copies only the screenshots that differ into `e2e/reference/`.
 4. Commit `e2e/reference/` with the change that caused it.
 
-The accept command copies only the 16 listed files, and removes a reference that is no longer listed. Run without a folder on Windows or macOS, it refuses, because those screenshots would never match on Linux.
+Copy only the screenshots that differ. On a passing run on 2026-12-11, accepting all 16 rewrote six references that already matched within the limits, which adds to the repository for nothing. After an intended first-person change that still passes, there is no diff image to go by, so use `--accept-all`. It copies all 16, the same as `npm run screenshots:accept -- <folder>`.
+
+The script needs the GitHub CLI (`gh`), signed in. Without it, download the artifact by hand (`gh run download <run id> -n e2e-screenshots -D _local/ci-shots`, or from the run page as [Download the screenshots from a pull request](#download-the-screenshots-from-a-pull-request) explains), look at its `diff/` folder, and run `npm run screenshots:accept -- _local/ci-shots`. That command copies the 16 listed files, and removes a reference that is no longer listed. Run without a folder on Windows or macOS, it refuses, because those screenshots would never match on Linux.
 
 To compare a different screenshot, add it to `SHOTS` in the script. First run the browser suite twice and check that the screenshot comes out the same both times.
 
@@ -365,7 +367,7 @@ The browser workflow uploads the folder as an artifact, even when a test fails.
 3. Scroll to the **Artifacts** section at the bottom of the run summary.
 4. Download `e2e-screenshots`. It is a zip of `e2e/out/`. GitHub keeps it for 14 days.
 
-The job summary on the same page has a direct download link and lists the PNG file names, but does not show the images. With the GitHub CLI, `gh run download <run-id> --name e2e-screenshots` downloads the same zip.
+The job summary on the same page has a direct download link and lists the PNG file names, but does not show the images. With the GitHub CLI, `gh run download <run-id> --name e2e-screenshots` downloads the same zip, and `npm run screenshots:fetch` finds the run and downloads it for you.
 
 The upload was confirmed on GitHub on 2026-12-08: the first passing run on pull request 12 (test harness upgrade) uploaded a 28 MB `e2e-screenshots` artifact.
 

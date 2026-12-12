@@ -16,6 +16,7 @@
     "e2e:app": "npm run build && node e2e/app-smoke.cjs",
     "fp-ab": "node scripts/fp-ab.cjs",
     "screenshots:accept": "node e2e/compare-screenshots.mjs --accept",
+    "screenshots:fetch": "node scripts/fetch-screenshots.mjs",
     "check": "npm run typecheck && npm test && npm run build && npm run build-legacy",
     "build:site": "npm run build && npm run build-legacy && node scripts/build-site.mjs",
     "fingerprints:update": "vitest run tests/fingerprints.test.ts -u",

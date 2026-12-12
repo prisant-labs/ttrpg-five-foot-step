@@ -9,3 +9,6 @@ _site
 
 # Local-only working notes, audits, planning material and session logs
 _local/
+
+# Claude Code worktrees: full checkouts of other branches, made and removed by the agent
+.claude/worktrees/
