@@ -501,6 +501,10 @@ const UI = (() => {
   // lastTool: the tool when the panel last followed it. The editor announces "tool" for options, undo and settings too, not only a new tool.
   let panel = "brush", railKey = "", lastTool = null;
   const panelOpen = () => !$("app").classList.contains("hide-left");
+  const awayView = () => S().mode === "fp" || !!view3d;
+  /** The panel on screen. In Walk and Bird's-eye a drawing tool's choices cannot be used, so its panel shows Levels instead;
+      panel itself keeps the tool, so going back to the Map view brings the tool's panel back. */
+  const shownPanel = () => (awayView() && DRAW_TOOLS.includes(panel) ? "levels" : panel);
   /** Opens or closes the panel. Whether it is open is a preference of this browser (gridwalk.panel), not map data. */
   function setPanelOpen(open, keep) {
     if (panelOpen() === open) return;
@@ -513,19 +517,19 @@ const UI = (() => {
   const railIcon = (d) => '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" stroke-linecap="round"><path d="' + d + '"/></svg>';
   /** The rail. The tool in use is filled in brass; the item whose panel is open has a grey fill. It runs on every edit, so it only rebuilds when that changes. */
   function renderRail() {
-    const st = S(), open = panelOpen(), n = st.map ? st.map.levels.length : 1, key = [st.tool, panel, open, st.levelIndex, n].join("|");
+    const st = S(), open = panelOpen(), n = st.map ? st.map.levels.length : 1, shown = shownPanel(), key = [st.tool, shown, open, st.levelIndex, n].join("|");
     if (key === railKey) return;
     railKey = key;
     const item = (attrs, icon, label, corner) => { const b = h("button", Object.assign({ type: "button", class: "ri" }, attrs)); b.innerHTML = railIcon(icon); b.append(h("span", { text: label })); if (corner) b.append(corner); return b; };
     const kids = [];
     for (const id of DRAW_TOOLS) {
-      const t = TOOLS.find((x) => x.id === id), on = st.tool === id, isOpen = !on && open && panel === id;
+      const t = TOOLS.find((x) => x.id === id), on = st.tool === id, isOpen = !on && open && shown === id;
       kids.push(item({ "data-tool": id, class: "ri" + (on ? " on" : isOpen ? " open" : ""), "aria-pressed": on ? "true" : "false", title: (RAIL_LABEL[id] || t.name) + " (" + t.key + "): " + t.hint }, TOOL_ICONS[id], RAIL_LABEL[id] || t.name, h("kbd", { text: t.key })));
       if (id === "door") kids.push(h("div", { class: "rail-sep", "aria-hidden": "true" }));
     }
     kids.push(h("div", { class: "rail-sep", "aria-hidden": "true" }));
     for (const p of ["levels", "setting", "map"]) {
-      const [label, icon, tip] = PANEL_ITEMS[p], isOpen = p !== "setting" && open && panel === p;
+      const [label, icon, tip] = PANEL_ITEMS[p], isOpen = p !== "setting" && open && shown === p;
       const corner = p === "levels" ? h("span", { class: "badge", text: (st.levelIndex + 1) + "/" + n }) : null;
       kids.push(item({ "data-panel": p, id: "rail-" + p, class: "ri" + (isOpen ? " open" : ""), "aria-expanded": p === "setting" ? "false" : isOpen ? "true" : "false", title: p === "levels" ? tip + ". The map shows level " + (st.levelIndex + 1) + " of " + n + "." : tip }, icon, label, corner));
       if (p === "levels") kids.push(h("div", { class: "rail-sep", "aria-hidden": "true" }));
@@ -534,7 +538,7 @@ const UI = (() => {
   }
   /** A drawing tool's rail item: it picks the tool and opens its panel. On the tool already in use with its panel open, it closes the panel. */
   function railTool(id) {
-    const away = S().mode === "fp" || !!view3d;
+    const away = awayView();
     if (!away && S().tool === id && panel === id && panelOpen()) { setPanelOpen(false); return; }
     panel = id;
     if (S().tool !== id || away) pickTool(id);
@@ -542,7 +546,7 @@ const UI = (() => {
   }
   function railPanel(p) {
     if (p === "setting") { openSettingPicker(); return; }
-    if (panel === p && panelOpen()) setPanelOpen(false); else openPanel(p);
+    if (shownPanel() === p && panelOpen()) setPanelOpen(false); else openPanel(p);
   }
   /** Select, Measure and Erase on the map's top left. */
   function renderQuick() {
@@ -563,8 +567,8 @@ const UI = (() => {
   }
   /** Walk and Bird's-eye dim the tools, hide their choices and the library, and show a note. renderTopbar runs this on every view change. */
   function renderLeftView() {
-    const away = S().mode === "fp" || !!view3d;
-    if ($("app").classList.contains("tools-away") !== away) $("app").classList.toggle("tools-away", away);
+    const away = awayView();
+    if ($("app").classList.contains("tools-away") !== away) { $("app").classList.toggle("tools-away", away); if (S().map) renderProps(); } // a tool's panel shows Levels while away
     if ($("app").classList.contains("birdseye") !== !!view3d) $("app").classList.toggle("birdseye", !!view3d); // marks Bird's-eye on the page; tools-away does the hiding and dimming
   }
   function seg(options, current, onPick) {
@@ -871,7 +875,7 @@ const UI = (() => {
   }
   /** The selection's properties at the top of the panel (#props), and the Map or Levels panel's fields when that panel is open. */
   function renderProps(force) {
-    const st0 = S(), key = selectionKey() + "|" + panel + "|" + (panel === "map" || panel === "levels" ? mapKey(st0, Editor.level()) : "");
+    const st0 = S(), shown = shownPanel(), key = selectionKey() + "|" + shown + "|" + (shown === "map" || shown === "levels" ? mapKey(st0, Editor.level()) : "");
     if (!force && key === propsKey) { binders.forEach((fn) => fn()); return; }
     propsKey = key; binders = [];
     const st = S(), s = st.selection, L = Editor.level(), map = st.map, feet = map.gridFeetPerCell;
@@ -922,9 +926,9 @@ const UI = (() => {
     }
     $("selSection").hidden = !body;
     $("props").replaceChildren(...(body ? [body] : []));
-    $("mapSection").hidden = panel !== "map"; $("levelsSection").hidden = panel !== "levels";
+    $("mapSection").hidden = shown !== "map"; $("levelsSection").hidden = shown !== "levels";
     $("mapProps").replaceChildren(); $("levelProps").replaceChildren();
-    if (panel === "map" || panel === "levels") {
+    if (shown === "map" || shown === "levels") {
       const lid = L.id, lvl = () => Editor.level(), choices = Generators.levelChoices(map.settingId);
       const count = () => { let n = 0; for (const r of lvl().cells) for (const c of r) if (c) n++; return n; };
       const seedIn = h("input", { id: "gen-seed", type: "text", value: map.seed || "", placeholder: "any word or number", autocomplete: "off" });
@@ -934,7 +938,7 @@ const UI = (() => {
       densIn.value = genPrefs.density; hazIn.value = genPrefs.hazards;
       densIn.onchange = () => { genPrefs.density = densIn.value; }; hazIn.onchange = () => { genPrefs.hazards = hazIn.value; };
       const doGen = () => { const seed = seedIn.value.trim() || String(Math.floor(Math.random() * 1e6)), opts = { levels: Number(lvIn.value), width: lvl().width, height: lvl().height, density: densIn.value, hazards: hazIn.value }; if (Editor.generate(seed, opts)) { rememberGen(Object.assign({ settingId: S().map.settingId, seed }, opts)); IO.noteChange(); toast("Generated a " + getSetting(S().map.settingId).name.toLowerCase() + " layout from seed “" + seed + "”. Undo brings your map back."); } };
-      if (panel === "map") $("mapProps").replaceChildren(h("div", {},
+      if (shown === "map") $("mapProps").replaceChildren(h("div", {},
         h("h2", {}, "Map"),
         fText("prop-map-name", "Name", () => S().map.name, (v) => Editor.setProp(null, "name", v.trim() || "Untitled map")),
         fOut("Grid", () => S().map.gridFeetPerCell + " ft per cell"),

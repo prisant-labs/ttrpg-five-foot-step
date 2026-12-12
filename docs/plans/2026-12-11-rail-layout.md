@@ -19,6 +19,7 @@ The owner chose this layout on 2026-12-11, after five prototype rounds of the le
 
 - A tool key (B, M, W, D, O, P) switches the panel to that tool but does not reopen a panel the DM closed. A rail click opens it.
 - Choosing a floor, wall type or door in the panel while Select, Measure or Erase is in use also picks that panel's tool, so the choice is never made for a tool that is not in use.
+- In Walk and Bird's-eye a drawing tool's panel shows the Levels panel instead, because a tool's choices only work on the Map view and the panel would otherwise stand empty. The owner chose this on 2026-12-11 over leaving it empty or closing the panel, which would make the view jump wider on every Tab. The rail marks Levels as open; the tool keeps its brass fill, and the Map view gets its panel back.
 - Whether the panel is open is a browser preference (`gridwalk.panel`), not map data and not an undo step. A window narrower than 860 px always starts with it closed, because the panel would cover the map there.
 - The panel follows the tool only when the tool really changes, or when the DM picks a drawing tool by key or click. The editor also announces "tool" for options, undo, redo and setting changes, and those must not move the panel.
 - While walking, the Levels panel's buttons stay usable, as the right-click level menu always was. The level's fields and the map's fields are dimmed.
