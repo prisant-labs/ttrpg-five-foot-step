@@ -64,12 +64,12 @@ const only = process.argv[2] || 'all';
 
   // ---------- M2: levels and linking
   await page.keyboard.press('v');
-  await page.click('#btnAddLevel'); await page.waitForTimeout(100);
+  await page.click('#rail-levels'); await page.click('#btnAddLevel'); await page.waitForTimeout(100);
   log('level-added', await G(() => ({ n: Gridwalk.Editor.state.map.levels.length, idx: Gridwalk.Editor.state.levelIndex, name: Gridwalk.Editor.level().name, elev: Gridwalk.Editor.level().elevation })));
   await page.keyboard.press('m'); await drag([2.5, 2.5], [8.5, 6.5]);
-  await page.click('#lvRows .lv >> nth=0'); await page.waitForTimeout(100);
-  // The library follows the tool: the Object tool's card shows the object list.
-  await page.click('#tools .tool[data-tool="object"]'); await page.click('.cat-item[data-type-id="stairs_down"] >> nth=0'); await click(7.5, 3.5);
+  await page.click('#btnLevel'); await page.click('#levelPick .mi[data-i="0"]'); await page.waitForTimeout(100);
+  // The library follows the rail: the Objects item shows the object list.
+  await page.click('#rail .ri[data-tool="object"]'); await page.click('.cat-item[data-type-id="stairs_down"] >> nth=0'); await click(7.5, 3.5);
   await page.keyboard.press('v'); await click(7.5, 3.5);
   await page.selectOption('#prop-link-object', '+new'); await page.waitForTimeout(100);
   log('linked', await G(() => { const m = Gridwalk.Editor.state.map, a = m.levels[0].objects.find((o) => o.typeId === 'stairs_down'), b = m.levels[1].objects.find((o) => o.typeId === 'stairs_up'); return { a: a && a.props, b: b && [b.x, b.y, b.props.linkedObjectId === a.id, b.props.linkedLevelId === m.levels[0].id] }; }));
@@ -80,7 +80,9 @@ const only = process.argv[2] || 'all';
   await page.keyboard.press('Control+z');
   log('relinked-by-undo', await G(() => !!Gridwalk.Editor.state.map.levels[0].objects.find((o) => o.typeId === 'stairs_down').props.linkedObjectId));
   await page.keyboard.press('Escape');
-  // The level menu: right-click the current level in the list on the map.
+  // The level menu: right-click the current level in the Levels panel's list. Manage levels in the level button's list opens that panel.
+  await page.click('#btnLevel'); await page.click('#btnManageLevels'); await page.waitForTimeout(100);
+  log('levels-panel', [await page.locator('#levelsSection').isVisible(), await page.locator('#rail-levels.open').count()]);
   const lvAct = async (act) => { await page.click('#lvRows .lv.on', { button: 'right' }); await page.click('#levelMenu .mi[data-act="' + act + '"]'); await page.waitForTimeout(80); };
   await lvAct('dup');
   await lvAct('up');

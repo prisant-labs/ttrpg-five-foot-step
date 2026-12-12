@@ -34,8 +34,9 @@ button { cursor: pointer; }
 :focus-visible { outline: 2px solid var(--signal); outline-offset: 1px; }
 [hidden] { display: none !important; }
 
-#app { display: grid; height: 100%; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-rows: auto minmax(0, 1fr) auto;
-  grid-template-areas: "top top top" "left stage right" "status status status"; }
+/* The rail layout (docs/plans/2026-12-11-rail-layout.md): the rail, the panel it opens, the map, and the line along the bottom. */
+#app { display: grid; height: 100%; grid-template-columns: auto auto minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-areas: "top top top" "rail left stage" "status status status"; }
 
 /* ---- top bar: only what belongs to the whole map, so it stays the same in Map, Bird's-eye and Walk ----
    Keep it 43 px tall (no control taller than the 30 px buttons): the stage's size sets the first-person canvas's size,
@@ -50,8 +51,6 @@ button { cursor: pointer; }
 #topbar > #mapChip { flex-shrink: 1; min-width: 0; }
 #topbar #btnMapMenu { flex: 0 1 auto; min-width: 0; }
 #topbar #btnSettingPart { flex-shrink: 0; }
-/* Temporary home (menu plan slice 1) at the top of the right panel: the setting row waits here until it gets its own place.
-   Delete the section when it is empty. The levels list moved onto the map in slice 4. */
 #topbar button, .btn { background: var(--raised); border: 1px solid var(--line); border-radius: 4px; padding: 5px 10px; }
 #topbar button:hover:not([disabled]), .btn:hover:not([disabled]) { border-color: var(--muted); }
 #topbar button[disabled], .btn[disabled], button[aria-disabled="true"] { opacity: .45; cursor: not-allowed; }
@@ -99,34 +98,47 @@ select:hover, input:hover, textarea:hover { border-color: var(--muted); }
 .seg button:last-child { border-right: 0 !important; }
 .seg button.on { background: var(--brass) !important; color: var(--brass-ink); font-weight: 600; }
 
-/* ---- side panels ---- */
+/* ---- the rail: one item per drawing tool, then Levels, Setting and Map. The item for the tool in use is filled in brass;
+   the item whose panel is open has a grey fill and outline. No item is marked by a stripe down its edge. ---- */
+#rail { grid-area: rail; width: 74px; background: var(--panel); border-right: 1px solid var(--line); display: flex; flex-direction: column; gap: 2px; padding: 6px 5px; overflow-y: auto; scrollbar-width: none; }
+.ri { position: relative; display: grid; justify-items: center; gap: 2px; background: none; border: 1px solid transparent; border-radius: 7px; padding: 6px 2px 5px; font-size: 11px; color: var(--muted); }
+.ri svg { width: 18px; height: 18px; color: var(--text); }
+.ri kbd { position: absolute; top: 2px; right: 4px; font-size: 9px; color: var(--signal); }
+.ri .badge { position: absolute; top: 2px; right: 4px; font: 600 9px/1 var(--font-mono); color: var(--brass); }
+.ri:hover { background: var(--raised); color: var(--text); }
+.ri.open { background: #2a3339; border-color: var(--muted); color: var(--text); }
+.ri.on { background: var(--brass); border-color: var(--brass); color: var(--brass-ink); font-weight: 600; }
+.ri.on svg, .ri.on kbd { color: var(--brass-ink); }
+.rail-sep { height: 1px; background: var(--line); margin: 4px; flex: none; }
+#app.tools-away .ri[data-tool] { opacity: .45; }
+#app.tools-away .ri[data-tool]:hover, #app.tools-away .ri[data-tool]:focus-visible { opacity: 1; }
+
+/* ---- the panel beside the rail ---- */
 aside { background: var(--panel); overflow-y: auto; scrollbar-width: thin; }
-#left { grid-area: left; width: 276px; border-right: 1px solid var(--line); display: flex; flex-direction: column; overflow: hidden; }
-#toolSection { flex: none; }
-/* The tool grid stays put; the chosen tool's section scrolls when its list is long (28 floors on a short window). */
-#optSection { flex: 0 1 auto; min-height: 0; overflow-y: auto; scrollbar-width: thin; background: #13191c; }
-#catalogSection { flex: 1 1 0; min-height: 0; overflow-y: auto; scrollbar-width: thin; }
-#catalogSection[hidden] { display: none; }
+#left { grid-area: left; width: 276px; border-right: 1px solid var(--line); display: flex; flex-direction: column; }
+#left > section { flex: none; }
+#optSection { background: #13191c; }
 #catalogSection h2, #catalogSection .cat-tools { position: sticky; background: var(--panel); z-index: 2; }
 #catalogSection h2 { top: -10px; margin: -10px -12px 0; padding: 10px 12px 8px; }
-#catalogSection .cat-tools { top: 19px; margin: 0 -12px 2px; padding: 0 12px 6px; }#right { grid-area: right; width: 268px; border-left: 1px solid var(--line); }
-#app.hide-left #left, #app.hide-right #right { display: none; }
+#catalogSection .cat-tools { top: 19px; margin: 0 -12px 2px; padding: 0 12px 6px; }
+#app.hide-left #left { display: none; }
+/* Select, Measure or Erase in use: its name and instruction at the top of the panel, above whatever the panel shows. */
+#nowSection { background: #13191c; }
+#selSection { background: #13191c; }
 aside section { padding: 10px 12px 12px; border-bottom: 1px solid var(--line); }
 h2 { font: 600 11px/1 var(--font-body); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); margin: 0 0 8px; display: flex; justify-content: space-between; align-items: baseline; }
 h2 span { font-family: var(--font-mono); letter-spacing: 0; text-transform: none; }
 h3 { font: 600 12px/1.2 var(--font-body); color: var(--muted); margin: 12px 0 6px; }
-#tools { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
-.tool { display: grid; justify-items: center; gap: 3px; padding: 7px 2px 5px; background: var(--raised); border: 1px solid var(--line); border-radius: 5px; position: relative; }
-.tool svg { width: 18px; height: 18px; }
-.tool kbd { position: absolute; top: 2px; right: 4px; }
-.tool:hover { border-color: var(--muted); }
-.tool.on { background: var(--brass); border-color: var(--brass); color: var(--brass-ink); }
-.tool.on kbd { color: var(--brass-ink); opacity: .7; }
 kbd { font: 10px/1 var(--font-mono); color: var(--muted); }
-/* The section's heading names the chosen tool in brass, like its card above, so the two read as one step after the other. */
-#optTitle { justify-content: flex-start; gap: 7px; color: var(--text); font-size: 12px; margin-bottom: 6px; }
-#optTitle svg { width: 15px; height: 15px; flex: none; color: var(--brass); }
-#optTitle span { font: 700 13px/1.2 var(--font-body); letter-spacing: 0; }
+/* A tool section's heading names the tool, with its icon in brass like its lit rail item. */
+#optTitle, #nowTitle { justify-content: flex-start; gap: 7px; color: var(--text); font-size: 12px; margin-bottom: 6px; }
+#optTitle svg, #nowTitle svg { width: 15px; height: 15px; flex: none; color: var(--brass); }
+#optTitle span, #nowTitle span { font: 700 13px/1.2 var(--font-body); letter-spacing: 0; }
+#nowTitle small { font: 400 11px/1 var(--font-body); letter-spacing: 0; text-transform: none; color: var(--brass); }
+#nowOptions:empty { display: none; }
+#nowOptions { margin-top: 8px; }
+/* The Levels panel's list: one line per level, its elevation on the right. Right-click a level for its menu. */
+#levelActs { margin: 8px 0 4px; }
 #optHow { margin: 0 0 10px; font-size: 12.5px; line-height: 1.45; color: var(--text); }
 #toolOptions { display: grid; gap: 6px; }
 #toolOptions .opt-label.above { margin: 4px 0 -2px; }
@@ -162,12 +174,11 @@ kbd { font: 10px/1 var(--font-mono); color: var(--muted); }
 #catalogTitle { font: inherit; letter-spacing: inherit; text-transform: inherit; }
 /* Select and Measure have no list: a short note instead */
 .tool-note { color: var(--muted); font-size: 12px; line-height: 1.4; margin: 0; }
-/* Walk and Bird's-eye: the tools are dimmed but still take a click, which goes back to the map with that tool */
-#viewNote { display: none; margin: 8px 0 0; background: var(--raised); border: 1px solid var(--line); border-radius: 6px; padding: 7px 9px; color: var(--muted); font-size: 12px; line-height: 1.4; }
-#app.tools-away #viewNote { display: block; }
-#app.tools-away .tool { opacity: .45; }
-#app.tools-away .tool:hover, #app.tools-away .tool:focus-visible { opacity: 1; }
-#app.tools-away #optSection, #app.tools-away #catalogSection { display: none; }
+/* Walk and Bird's-eye: the rail's tools are dimmed but still take a click, which goes back to the map with that tool */
+#viewNote { display: none; margin: 0; background: var(--raised); border: 1px solid var(--line); border-radius: 6px; padding: 7px 9px; color: var(--muted); font-size: 12px; line-height: 1.4; }
+#viewSection { display: none; }
+#app.tools-away #viewSection, #app.tools-away #viewNote { display: block; }
+#app.tools-away #optSection, #app.tools-away #catalogSection, #app.tools-away #nowSection, #app.tools-away #quickTools { display: none; }
 .set-group { font: 600 12px/1.2 var(--font-body); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin: 16px 0 8px; }
 /* H2: a group heading is a bold filled bar across the panel; a kind inside a group is a folding row that shows its count and,
    while folded, its first four pictures. No colour bar marks the groups yet; the owner will explore that separately. */
@@ -215,15 +226,26 @@ kbd { font: 10px/1 var(--font-mono); color: var(--muted); }
 .view3d { position: absolute; inset: 0; z-index: 4; background: var(--ink); }
 .view3d-frame { display: block; width: 100%; height: 100%; border: 0; }
 #cv { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: crosshair; }
-/* The bar on the map (menu plan slice 3): the tool and its keys on the left, the tool's choice, Show and Style on the right.
-   It floats over the canvas, so the canvas keeps its size and place (npm run fp-ab). Clicks pass through it to the map,
-   except on its buttons. It is a size container, so it can drop its extras on a narrow stage instead of overflowing. */
-.mapbar { position: absolute; left: 8px; right: 8px; top: 8px; z-index: 3; height: 36px; container-type: inline-size; pointer-events: none; }
-.mapbar[hidden] { display: none; }
-.mb-row { height: 100%; display: flex; align-items: center; gap: 8px; padding: 0 5px 0 10px; background: rgba(24,32,36,.93); border: 1px solid var(--line); border-radius: 8px;
-  box-shadow: 0 4px 14px rgba(0,0,0,.35); white-space: nowrap; overflow: hidden; }
-/* The ends take the pointer, so their tooltips show (the names hide on a narrow window); the keys and the spacer stay click-through. */
-.mapbar button, .mb-tool, .mb-choice { pointer-events: auto; }
+/* Select, Measure and Erase on the map's top left. Picking one leaves the panel as it was. Hidden in Walk and Bird's-eye. */
+#quickTools { position: absolute; left: 8px; top: 8px; z-index: 3; display: grid; gap: 2px; padding: 4px; background: rgba(24,32,36,.96); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 6px 18px rgba(0,0,0,.35); }
+#quickTools button { display: flex; align-items: center; gap: 7px; height: 30px; padding: 0 9px 0 7px; background: none; border: 0; border-radius: 6px; font-size: 12.5px; color: var(--text); }
+#quickTools button kbd { margin-left: auto; padding-left: 10px; color: var(--signal); }
+#quickTools button:hover { background: var(--raised); }
+#quickTools button.on { background: var(--brass); color: var(--brass-ink); font-weight: 600; }
+#quickTools button.on kbd { color: var(--brass-ink); }
+/* The level button on the map's top right names the level on screen; its list switches level. It stays in Walk and Bird's-eye. */
+#btnLevel { position: absolute; right: 8px; top: 8px; z-index: 5; display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 10px; background: rgba(24,32,36,.96); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 6px 18px rgba(0,0,0,.35); font-size: 12.5px; max-width: 260px; }
+#btnLevel:hover, #btnLevel[aria-expanded="true"] { border-color: var(--muted); }
+#btnLevel b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+#btnLevel small { font: 11px var(--font-mono); color: var(--muted); flex: none; }
+#btnLevel svg.i { width: 14px; height: 14px; }
+#levelPick .mi small { margin-left: auto; }
+#levelPick .mi[aria-current="true"] { background: #2a3339; color: var(--brass); font-weight: 600; }
+/* The line along the bottom. Its left part (#mapBar) shows the tool in use and its keys, the tool's choice or Erase's four choices,
+   and in Walk or Bird's-eye that view's keys and controls. It is a size container, so it can drop its extras on a narrow window.
+   Its height is fixed, so switching tools never changes the map's size. */
+.mapbar { flex: 1 1 auto; min-width: 0; height: 100%; display: flex; align-items: center; gap: 8px; container-type: inline-size; overflow: hidden; color: var(--text); }
+.mapbar[hidden] { visibility: hidden; }
 .mb-tool { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; padding-right: 10px; border-right: 1px solid var(--line); flex: none; }
 .mb-keys { display: inline-flex; gap: 10px; align-items: center; color: var(--muted); font-size: 12px; min-width: 0; overflow: hidden; }
 .mb-keys > span { display: inline-flex; gap: 4px; align-items: center; flex: none; }
@@ -237,68 +259,52 @@ kbd { font: 10px/1 var(--font-mono); color: var(--muted); }
 .mb-choice canvas { width: 20px; height: 20px; flex: none; }
 .mb-choice svg { width: 14px; height: 14px; }
 .mb-choice .seg button { padding: 2px 8px; font-size: 12px; }
-/* Show (D1): Grid, Light and Below as toggle buttons with their icons on the left. A lit button is green. */
-.mb-show { display: inline-flex; align-items: center; gap: 4px; flex: none; padding-left: 8px; border-left: 1px solid var(--line); }
-.mb-tog { display: inline-flex; align-items: center; gap: 5px; background: transparent; border: 1px solid var(--line); border-radius: 5px; padding: 2px 8px 2px 6px; font-size: 12.5px; color: var(--muted); }
-.mb-tog svg.i { width: 14px; height: 14px; }
-.mb-tog:hover:not([aria-disabled="true"]) { border-color: var(--muted); color: var(--text); }
-.mb-tog.on { background: rgba(116,179,92,.15); border-color: #4f7d3d; color: var(--text); }
+/* Show (D1): Grid, Light and Below as icon toggles in the top bar, after the view buttons; their tooltips name them. A lit one is green.
+   They and Style turn invisible in Walk and Bird's-eye, where they do nothing. */
+.mb-show { display: inline-flex; align-items: center; gap: 4px; flex: none; }
+#topbar .mb-tog { display: inline-grid; place-items: center; width: 30px; height: 30px; padding: 0; background: var(--raised); border: 1px solid var(--line); border-radius: 5px; color: var(--muted); }
+.mb-tog span { display: none; }
+.mb-tog svg.i { width: 15px; height: 15px; }
+#topbar .mb-tog:hover:not([aria-disabled="true"]) { border-color: var(--muted); color: var(--text); }
+#topbar .mb-tog.on { background: rgba(116,179,92,.15); border-color: #4f7d3d; color: var(--text); }
 .mb-tog.on svg.i { color: #a3d88c; }
 .mb-tog[aria-disabled="true"] { opacity: .45; cursor: default; }
-/* Style (D1): the same picture dropdown as the picker's (A1). */
-.mb-style { display: inline-flex; align-items: center; gap: 6px; background: var(--raised); border: 1px solid var(--line); border-radius: 5px; padding: 2px 6px 2px 2px; font-size: 12.5px; flex: none; }
-.mb-style:hover, .mb-style[aria-expanded="true"] { border-color: var(--muted); }
-.mb-style canvas { width: 44px; height: 22px; border-radius: 3px; display: block; }
+/* Style (D1): the same picture dropdown as the picker's (A1), as a picture and an arrow. */
+#topbar .mb-style { display: inline-flex; align-items: center; gap: 4px; height: 30px; background: var(--raised); border: 1px solid var(--line); border-radius: 5px; padding: 0 5px 0 3px; font-size: 12.5px; flex: none; }
+.mb-style .nm { display: none; }
+#topbar .mb-style:hover, #topbar .mb-style[aria-expanded="true"] { border-color: var(--muted); }
+.mb-style canvas { width: 40px; height: 22px; border-radius: 3px; display: block; }
 .mb-style svg.i { width: 12px; height: 12px; }
+/* In Walk and Bird's-eye they keep their place, invisible, so nothing else in the top bar moves when the view changes. */
+#app.tools-away #mbShow, #app.tools-away #btnStyle, #app.tools-away #showSep { visibility: hidden; }
 .menu.stylemenu { width: 300px; display: grid; gap: 4px; padding: 6px; }
 .stylemenu[hidden] { display: none; }
 .mb-choice .seg .short { display: none; }
-.mb-show[hidden], .mb-style[hidden] { display: none; }
-/* Walk (menu plan slice 6): the same bar over the first-person view (#fpWrap is z-index 4), with the mouse mode on the right. */
-#app.walking .mapbar { z-index: 5; }
+/* Walk (menu plan slice 6): Walk's keys and the mouse mode. Bird's-eye (slice 7): its keys, the level layout, Refresh and New tab. */
 #mbMouse button { display: inline-flex; align-items: center; gap: 5px; }
-/* Bird's-eye (slice 7): the same bar over the 3D view (.view3d is z-index 4), with the level layout, Refresh and New tab on the right. */
-#app.birdseye .mapbar { z-index: 5; }
 .mb-choice .btn { padding: 2px 8px; font-size: 12px; flex: none; }
 .mb-choice .btn.needs { border-color: var(--brass); color: var(--brass); } /* Refresh, when the levels changed since the 3D page took its snapshot */
 #mbMouse .lk svg { width: 12px; height: 12px; }
-/* The bar keeps every key pair at 1200, 1280 and 1440 px with both panels open, so Show and Style give way first.
-   Under 1000 px of bar (a window under 1560 px) Show and Style drop their words; the icons and the style's picture stay,
-   lit when on, and their tooltips name them. At 760 px or less (1280 px) the choice's label word goes, Erase's choices
-   shorten, the tool's name goes (its card in the tool panel is lit), the choice's name goes where a swatch or picture stands
-   for it, and the gaps and the style's picture shrink. At 680 px or less (1200 px) the gaps shrink again and Style shows
-   only its picture. Each tier leaves room for the widest tool: 8 px on Linux and 70 px on Windows, because Linux fonts ran
-   about 60 px wider on the Brush row (e2e/editor-menu.cjs). */
-@container (max-width: 999px) {
-  .mb-tog span, .mb-style .nm { display: none; }
-  .mb-tog { padding: 3px 5px; }
-}
-@container (max-width: 760px) {
-  .mb-choice .lbl, .mb-choice .seg .full, .mb-tool span, .mb-choice i + b, .mb-choice canvas + b, .mb-choice svg + b { display: none; }
+/* On a narrow window the line's left part gives way: under 600 px of it the choice's label word goes and Erase's choices shorten,
+   and under 480 px the tool's name goes too (its rail item is lit). fitMapKeys then drops whole key pairs from the end. */
+@container (max-width: 600px) {
+  .mb-choice .lbl, .mb-choice .seg .full { display: none; }
   .mb-choice .seg .short { display: inline; }
-  .mb-keys { gap: 9px; }
-  .mb-row { gap: 6px; }
-  .mb-style { gap: 3px; }
-  .mb-style canvas { width: 32px; height: 16px; }
-  .mb-tog { padding: 3px 4px; }
-  .mb-show { gap: 3px; padding-left: 6px; }
+  .mb-keys { gap: 8px; }
 }
-@container (max-width: 680px) {
-  .mb-row { gap: 4px; padding-left: 6px; }
-  .mb-keys { gap: 7px; }
-  .mb-style svg.i { display: none; }
-  .mb-style { padding: 2px; }
-  .mb-tog { padding: 3px; }
-  .mb-show { gap: 2px; padding-left: 4px; }
-  .mb-tool { padding-right: 6px; }
-  .mb-choice { padding-left: 6px; }
+@container (max-width: 480px) {
+  .mb-tool span, .mb-choice i + b, .mb-choice canvas + b, .mb-choice svg + b { display: none; }
 }
 #stage.dropping::after { content: "Drop a map file to load it"; position: absolute; inset: 12px; border: 2px dashed var(--signal); border-radius: 8px;
   display: grid; place-items: center; background: rgba(16,21,24,.8); font: 600 20px var(--font-display); pointer-events: none; }
-#status { grid-area: status; display: flex; gap: 18px; align-items: center; padding: 4px 10px; background: var(--panel); border-top: 1px solid var(--line);
+#status { grid-area: status; height: 34px; display: flex; gap: 18px; align-items: center; padding: 0 10px; background: var(--panel); border-top: 1px solid var(--line);
   font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; }
 #stHover { font-family: var(--font-mono); color: var(--text); min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-#stTool { overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 0 1 auto; }
+/* A passing message floats over the readouts on the right, so it never takes width from the tool's keys on the left. */
+#status { position: relative; }
+#stTool { position: absolute; right: 130px; top: 50%; transform: translateY(-50%); max-width: 55%; overflow: hidden; text-overflow: ellipsis; }
+#stTool:empty { display: none; }
+#stTool.flash ~ #stHover, #stTool.flash ~ #stZoom { visibility: hidden; }
 #stTool.flash { color: var(--brass-ink); background: var(--brass); padding: 1px 8px; border-radius: 3px; font-weight: 600; }
 #stZoom, #stSave { font-family: var(--font-mono); flex: none; }
 #stSave.warn { color: var(--brass); }
@@ -435,10 +441,9 @@ kbd { font: 10px/1 var(--font-mono); color: var(--muted); }
 .toast.warn { color: var(--text); text-align: left; cursor: pointer; font: inherit; }
 .modal textarea.share-link { width: 100%; height: 72px; font: 11px/1.3 var(--font-mono); overflow-wrap: anywhere; }
 
-/* ---- the levels list on the map (menu plan slice 4): under the bar on the map, in every view ---- */
-.levels { position: absolute; left: 8px; top: 52px; z-index: 5; width: 168px; display: flex; flex-direction: column; padding: 6px; background: rgba(24,32,36,.94); border: 1px solid var(--line); border-radius: 8px; }
-.levels .fh { font-size: 10px; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); padding: 1px 4px 4px; display: flex; justify-content: space-between; flex: none; }
-.levels .rows { display: grid; gap: 2px; overflow-y: auto; max-height: 150px; min-height: 0; overscroll-behavior: contain; }
+/* ---- the levels list, in the Levels panel ---- */
+.levels { display: flex; flex-direction: column; }
+.levels .rows { display: grid; gap: 2px; }
 .levels .lv { background: transparent; border: 0; border-radius: 4px; padding: 5px 7px; display: flex; justify-content: space-between; align-items: baseline; gap: 8px; text-align: left; color: var(--muted); min-width: 0; }
 .levels .lv > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .levels .lv small { font: 10.5px var(--font-mono); color: var(--muted); flex: none; }
@@ -452,8 +457,8 @@ kbd { font: 10px/1 var(--font-mono); color: var(--muted); }
 .menu .mi.danger { color: var(--danger); }
 
 /* ---- first person ----
-   The bar on the map covers the top 44 px of the view in Walk, so the minimap starts under it, level with the levels list,
-   and the top line (level, cell, fps) sits under the minimap. They are page elements over the canvas: moving them changes no frame. */
+   The level button covers the top right of the view in Walk, so the minimap starts under it, and the top line (level, cell, fps)
+   sits under the minimap. They are page elements over the canvas: moving them changes no frame. */
 #fpWrap { position: absolute; inset: 0; background: #000; z-index: 4; }
 #fp { position: absolute; inset: 0; width: 100%; height: 100%; display: block; image-rendering: pixelated; cursor: crosshair; }
 #fpTop { position: absolute; right: 10px; top: 232px; text-align: right; font: 12px/1.3 var(--font-mono); color: #f4efe0; text-shadow: 0 1px 2px #000, 0 0 6px #000; }
@@ -464,15 +469,14 @@ kbd { font: 10px/1 var(--font-mono); color: var(--muted); }
 #fpMouse { position: absolute; left: 50%; top: calc(50% + 30px); transform: translateX(-50%); background: rgba(16,21,24,.86); border: 1px solid var(--brass); border-radius: 5px; padding: 8px 16px; font-weight: 600; text-align: center; white-space: nowrap; pointer-events: none; }
 #fpMouse small { display: block; margin-top: 2px; font-size: 12px; font-weight: 400; color: #cfc8b6; }
 #fpHelp { position: absolute; left: 0; right: 0; bottom: 8px; text-align: center; font-size: 12px; color: #e8e2d2; text-shadow: 0 1px 2px #000, 0 0 6px #000; pointer-events: none; padding: 0 12px; }
-/* The levels, setting and display controls in the right panel's top section stay usable while walking, as they were in the top bar.
-   The left panel's tools do too: they dim themselves (#app.tools-away) and a click goes back to the map. */
-#app.walking #props, #app.walking #status { opacity: .45; pointer-events: none; }
+/* While walking, the level button, the Levels panel's list and buttons, and the Walk controls in the line along the bottom stay usable.
+   The rail's tools do too: they dim themselves (#app.tools-away) and a click goes back to the map. Fields for the map are dimmed. */
+#app.walking #props, #app.walking #levelProps, #app.walking #mapProps, #app.walking #stHover, #app.walking #stZoom { opacity: .45; pointer-events: none; }
 
 /* ---- narrow screens: panels float over the map; the editor itself is desktop-first ---- */
 @media (max-width: 860px) {
-  #left, #right { grid-area: stage; z-index: 5; box-shadow: 0 0 30px rgba(0,0,0,.6); }
-  #left { justify-self: start; } #right { justify-self: end; }
-  #status #stTool { display: none; }
+  #left { grid-area: stage; justify-self: start; z-index: 6; box-shadow: 0 0 30px rgba(0,0,0,.6); }
+  #status #stHover { display: none; }
 }
 @media (prefers-reduced-motion: no-preference) { .toast { animation: rise .18s ease-out; } }
 @keyframes rise { from { transform: translateY(6px); opacity: .4; } to { transform: none; opacity: 1; } }
@@ -481,7 +485,7 @@ kbd { font: 10px/1 var(--font-mono); color: var(--muted); }
 <body>
 <div id="app">
   <header id="topbar">
-    <button id="btnLeft" class="icon-btn" type="button" title="Show or hide tools" aria-label="Show or hide the tool panel"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="2" y="3" width="12" height="10" rx="1.5"/><path d="M6 3v10"/></svg></button>
+    <button id="btnLeft" class="icon-btn" type="button" title="Show or hide the panel beside the rail" aria-label="Show or hide the panel"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="2" y="3" width="12" height="10" rx="1.5"/><path d="M6 3v10"/></svg></button>
     <div class="brand">Five Foot Step</div>
     <div class="mapchip" id="mapChip">
       <button id="btnMapMenu" type="button" aria-haspopup="menu" aria-expanded="false" title="This map: rename it or change its setting"><canvas id="mapChipThumb" width="92" height="46" aria-hidden="true"></canvas><b id="mapChipName"></b></button>
@@ -493,6 +497,10 @@ kbd { font: 10px/1 var(--font-mono); color: var(--muted); }
       <button id="btnView3d" type="button" title="Bird's-eye view: look down on the whole map in 3D. Click again to show your latest edits."><svg class="i" viewBox="0 0 16 16"><path d="M8 2l6 3.5L8 9 2 5.5zM2 8.5L8 12l6-3.5M2 11.5L8 15l6-3.5"/></svg><span data-label="Bird's-eye">Bird's-eye</span></button>
       <button id="btnViewFp" type="button" title="Walk view: walk the current level at eye height (Tab). Esc returns to the map."><svg class="i" viewBox="0 0 16 16"><path d="M9.5 3.2a1.6 1.6 0 1 0 0-.1M8.6 5.4L6.8 9.6l3 2.2.8 3.2M6.8 9.6L4.6 12l-2.4.8M8.6 5.4L5 6.6 3.6 9M8.6 5.4l2.6 2.8 3 .6"/></svg><span data-label="Walk">Walk</span></button>
     </div>
+    <!-- Show and Style: how the Map view draws. They hide in Walk and Bird's-eye. -->
+    <div id="showSep" class="vsep" aria-hidden="true"></div>
+    <span id="mbShow" class="mb-show" role="group" aria-label="Show"></span>
+    <button id="btnStyle" class="mb-style" type="button" aria-haspopup="listbox" aria-expanded="false"><canvas width="96" height="48" aria-hidden="true"></canvas><span class="nm"></span><svg class="i" viewBox="0 0 16 16"><path d="M4 6l4 4 4-4"/></svg></button>
     <div class="grow"></div>
     <button id="btnUndo" class="icon-btn" type="button" title="Undo (Ctrl+Z)" aria-label="Undo"><svg class="i" viewBox="0 0 16 16"><path d="M5 4L2 7l3 3M2 7h7a4 4 0 0 1 0 8H7"/></svg></button>
     <button id="btnRedo" class="icon-btn" type="button" title="Redo (Ctrl+Y)" aria-label="Redo"><svg class="i" viewBox="0 0 16 16"><path d="M11 4l3 3-3 3M14 7H7a4 4 0 0 0 0 8h2"/></svg></button>
@@ -502,21 +510,26 @@ kbd { font: 10px/1 var(--font-mono); color: var(--muted); }
     <button id="btnShare" class="icon-btn" type="button" title="Share: get a link that opens this map for someone else" aria-label="Share"><svg class="i" viewBox="0 0 16 16"><path d="M11 5a2 2 0 1 0 0-.1M5 10a2 2 0 1 0 0-.1M11 15a2 2 0 1 0 0-.1M6.8 9l2.6-2.6M6.8 11l2.6 2.6"/></svg></button>
     <button id="btnPrefs" class="icon-btn" type="button" title="Preferences: first-person detail, smooth scaling and reduce motion. They belong to this browser, not to the map." aria-label="Preferences"><svg class="i" viewBox="0 0 16 16"><path d="M13.06 6.43L15.04 6.5L15.04 9.5L13.06 9.57L12.69 10.47L14.04 11.92L11.92 14.04L10.47 12.69L9.57 13.06L9.5 15.04L6.5 15.04L6.43 13.06L5.53 12.69L4.08 14.04L1.96 11.92L3.31 10.47L2.94 9.57L0.96 9.5L0.96 6.5L2.94 6.43L3.31 5.53L1.96 4.08L4.08 1.96L5.53 3.31L6.43 2.94L6.5 0.96L9.5 0.96L9.57 2.94L10.47 3.31L11.92 1.96L14.04 4.08L12.69 5.53ZM10.3 8a2.3 2.3 0 1 0-4.6 0a2.3 2.3 0 1 0 4.6 0Z"/></svg></button>
     <button id="btnHelp" class="icon-btn" type="button" title="Keyboard shortcuts and the self-check (?)" aria-label="Help: keyboard shortcuts">?</button>
-    <button id="btnRight" class="icon-btn" type="button" title="Show or hide properties" aria-label="Show or hide the properties panel"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="2" y="3" width="12" height="10" rx="1.5"/><path d="M10 3v10"/></svg></button>
   </header>
-  <aside id="left" aria-label="Tools and objects">
-    <section id="toolSection">
-      <h2>Tools</h2>
-      <div id="tools"></div>
-      <p id="viewNote">The tools draw on the Map view. Pick one to go back to the map with it, or press <kbd>Esc</kbd>.</p>
+  <!-- The rail (renderRail): one item per drawing tool, then Levels, Setting and Map. -->
+  <nav id="rail" aria-label="Tools and panels"></nav>
+  <!-- The panel beside the rail. It shows the selection's properties, the quick tool in use, then what the chosen rail item holds. -->
+  <aside id="left" aria-label="Panel">
+    <section id="viewSection"><p id="viewNote">The tools draw on the Map view. Pick one in the rail to go back to the map with it, or press <kbd>Esc</kbd>.</p></section>
+    <section id="selSection" hidden><div id="props"></div></section>
+    <!-- Select, Measure or Erase in use: its name, one line on what to do, and Erase's choices (renderToolOptions). -->
+    <section id="nowSection" aria-labelledby="nowTitle" hidden>
+      <h2 id="nowTitle"></h2>
+      <p id="nowHow"></p>
+      <div id="nowOptions"></div>
     </section>
-    <!-- The chosen tool's own section: its name, one line on what to do on the map, then its choices (renderToolOptions). -->
-    <section id="optSection" aria-labelledby="optTitle">
+    <!-- A drawing tool's own section: its name, one line on what to do on the map, then its choices (renderToolOptions). -->
+    <section id="optSection" aria-labelledby="optTitle" hidden>
       <h2 id="optTitle"></h2>
       <p id="optHow"></p>
       <div id="toolOptions"></div>
     </section>
-    <!-- The library follows the tool: the Object tool's objects or the Prebuilt tool's prebuilts (renderCatalog); hidden for the other tools. -->
+    <!-- The library follows the panel's tool: the Objects item's objects or the Prebuilts item's prebuilts (renderCatalog). -->
     <section id="catalogSection" hidden>
       <h2><b id="catalogTitle">Objects</b> <span id="catalogCount"></span></h2>
       <div class="cat-tools">
@@ -525,32 +538,35 @@ kbd { font: 10px/1 var(--font-mono); color: var(--muted); }
       </div>
       <div id="catalog"></div>
     </section>
+    <!-- The Levels panel: the list (right-click a level for its menu), buttons for the current level, then its fields (renderProps). -->
+    <section id="levelsSection" aria-label="Levels" hidden>
+      <h2>Levels <span id="lvCount"></span></h2>
+      <div id="levels" class="levels" role="group" aria-label="Levels"><div id="lvRows" class="rows"></div><button id="btnAddLevel" class="add" type="button" title="Add a level below the others">+ Add level</button></div>
+      <div id="levelActs" class="btn-row">
+        <button class="btn small" type="button" data-act="rename">Rename…</button>
+        <button class="btn small" type="button" data-act="up" title="Move this level up one line in the list">Move up</button>
+        <button class="btn small" type="button" data-act="down" title="Move this level down one line in the list">Move down</button>
+        <button class="btn small" type="button" data-act="dup">Duplicate</button>
+        <button class="btn small danger" type="button" data-act="del">Delete</button>
+      </div>
+      <div id="levelProps"></div>
+    </section>
+    <!-- The Map panel: the map's name, grid and the starter layout generator (renderProps). -->
+    <section id="mapSection" aria-label="Map" hidden><div id="mapProps"></div></section>
   </aside>
   <main id="stage"><canvas id="cv" aria-label="Map canvas"></canvas>
-    <!-- The bar on the map (menu plan slices 3, 6 and 7): Map view, Walk and Bird's-eye. -->
-    <div id="mapBar" class="mapbar" role="toolbar" aria-label="Tool and display"><div class="mb-row">
+    <div id="quickTools" role="toolbar" aria-label="Select, Measure and Erase"></div>
+    <button id="btnLevel" type="button" aria-haspopup="menu" aria-expanded="false"><svg class="i" viewBox="0 0 16 16"><path d="M8 2l6 3.3L8 8.6 2 5.3zM2 8.3l6 3.3 6-3.3M2 11.3l6 3.3 6-3.3"/></svg><b id="btnLevelName"></b><small id="btnLevelElev"></small><svg class="i" viewBox="0 0 16 16"><path d="M4 6l4 4 4-4"/></svg></button>
+  </main>
+  <!-- The line along the bottom: the tool or view and its keys and controls on the left (#mapBar), the readouts on the right. -->
+  <footer id="status">
+    <span id="mapBar" class="mapbar" role="toolbar" aria-label="Tool and keys">
       <span id="mbTool" class="mb-tool"></span>
       <span id="mbKeys" class="mb-keys"></span>
-      <span class="grow"></span>
       <span id="mbChoice" class="mb-choice"></span>
-      <span id="mbShow" class="mb-show" role="group" aria-label="Show"></span>
-      <button id="btnStyle" class="mb-style" type="button" aria-haspopup="listbox" aria-expanded="false"><canvas width="96" height="48" aria-hidden="true"></canvas><span class="nm"></span><svg class="i" viewBox="0 0 16 16"><path d="M4 6l4 4 4-4"/></svg></button>
-    </div></div>
-    <!-- The levels list (menu plan slice 4): one line per level, in every view. Right-click a level for its menu. -->
-    <div id="levels" class="levels" role="group" aria-label="Levels"><div class="fh"><span>Levels</span><span id="lvCount"></span></div><div id="lvRows" class="rows"></div><button id="btnAddLevel" class="add" type="button" title="Add a level below the others">+ Add level</button></div>
-  </main>
-  <aside id="right" aria-label="Properties">
-    <!-- Temporary (menu plan slice 1): the setting row waits here until it gets its own place. -->
-    <section id="viewSection" aria-label="Setting">
-      <h2>Setting</h2>
-      <button id="btnSettingRow" class="setrow" type="button" aria-haspopup="dialog" title="Setting for the whole map, every level. Click to change it; nothing you drew is lost."><canvas id="settingRowThumb" width="140" height="70" aria-hidden="true"></canvas><span><b id="settingRowName"></b><small>Setting for all levels, change...</small></span></button>
-    </section>
-    <div id="props"></div>
-  </aside>
-  <footer id="status">
-    <span id="stHover">Move over the map to read coordinates</span>
+    </span>
     <span id="stTool"></span>
-    <span class="grow"></span>
+    <span id="stHover">Move over the map to read coordinates</span>
     <span id="stZoom"></span>
     <span id="stSave"></span>
   </footer>
@@ -574,6 +590,7 @@ kbd { font: 10px/1 var(--font-mono); color: var(--muted); }
   <button class="mi danger" type="button" role="menuitem" data-act="del">Delete level</button>
 </div>
 <div id="settingMenu" class="menu setmenu" role="dialog" aria-label="Setting for the whole map" hidden></div>
+<div id="levelPick" class="menu" role="menu" aria-label="Levels" hidden></div>
 <div id="styleMenu" class="menu stylemenu" role="listbox" aria-label="Map style" hidden></div>
 <div id="fileMenu" class="menu" role="menu" aria-label="File" hidden>
   <button id="btnNew" class="mi" type="button" role="menuitem" title="Start a new map from a setting. It replaces the map you have open.">Pick a setting…<small>new map</small></button>

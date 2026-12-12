@@ -46,7 +46,7 @@ const check = (name, ok, detail) => { console.log((ok ? 'PASS' : 'FAIL') + ': ' 
   // Key T picks the tool, and the tool panel shows it.
   await page.keyboard.press('t');
   check('T picks the Measure tool', (await G(() => Gridwalk.Editor.state.tool)) === 'measure');
-  check('Measure is in the tool panel', (await page.locator('#tools .tool', { hasText: 'Measure' }).count()) === 1);
+  check('Measure is on the map\'s top left', (await page.locator('#quickTools button', { hasText: 'Measure' }).count()) === 1);
   check('Help lists the T shortcut', await (async () => { await page.keyboard.press('?'); const t = await page.locator('.modal dl.keys').innerText(); await page.keyboard.press('Escape'); return /Measure/.test(t); })());
 
   // A 3-square diagonal drag reads 15 ft, 3 squares.
@@ -109,9 +109,9 @@ const check = (name, ok, detail) => { console.log((ok ? 'PASS' : 'FAIL') + ': ' 
   await page.keyboard.press('b');
   check('changing tool clears the measurement', (await label()) === null);
   await page.keyboard.press('t'); await drag([2.5, 2.5], [6.5, 2.5]);
-  await page.click('#btnAddLevel'); await page.waitForTimeout(150);
+  await page.click('#rail-levels'); await page.click('#btnAddLevel'); await page.waitForTimeout(150);
   check('changing level clears the measurement', (await label()) === null);
-  await page.click('#lvRows .lv >> nth=0'); await page.waitForTimeout(150);
+  await page.click('#btnLevel'); await page.click('#levelPick .mi[data-i="0"]'); await page.waitForTimeout(150);
   check('it did not come back on the first level', (await label()) === null);
   await page.keyboard.press('t'); await page.waitForTimeout(100);
 
