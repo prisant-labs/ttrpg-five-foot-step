@@ -1,0 +1,206 @@
+# Art and content run (December 2026)
+
+This is the run order for one long autonomous session. It makes the 3D views look much better, both Bird's-eye and the first-person walkthrough, grows the library with creatures, objects and settings, and fixes the small-map generator bugs. The owner settled its scope on 2026-12-12. Tracking issue: [#103 (art and content run)](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/103), with every effort attached as a sub-issue.
+
+A session that starts from this file needs nothing else from the conversation that planned it. Read `AGENTS.md` first, then this file, then each stage's issues as you reach them.
+
+## Outcome
+
+At the end of the run, every effort below is either merged through the solo-repo merge check or has a written reason why it stopped. A release document, `docs/releases/v0.6.0.md`, explains the value of everything that merged, and the owner is asked once whether to cut the release. A detailed session report explains how the agentic work went. Nothing is tagged, released or published without the owner's yes.
+
+## Ground rules
+
+These hold for every pull request in the run. The decisions are recorded in [TRANSITION.md](../TRANSITION.md) under "Settled on 2026-12-12".
+
+| Rule | What it means in practice |
+|---|---|
+| D11, art drawn in code | No image files, no bundled art packs. Creatures come from a kit of six body shapes (standing humanoid, four-legged beast, snake, winged flyer, blob, dragon), each varied by size, colour and one feature |
+| D12, art may change Normal first person | An art-only pull request (sprites, textures, door and window looks) may end `npm run fp-ab` with frames different. It lists what it redrew and attaches before and after screenshots at Normal and High. Every other first-person change still needs `60 identical, 0 different` |
+| D13, no existing map changes | New objects stay out of existing settings' `objectPalette`, themes and prebuilt recipes, because the generators read them. `tests/fingerprints/generators.json` must not change in any pull request of this run, including the generator fixes in stage 2 |
+| D14, High textures unblocked | Build #45 now; the earlier wait to see High at the table is lifted |
+| D15, size budget stays 750,000 bytes | Every pull request that touches `legacy/` states the editor's size before and after, from `npm run build-legacy` |
+| D16, one taste check | Stage 3 shows the art direction once. The owner looks once. After the owner's answer, art work runs to the end without stopping |
+| AGENTS.md rules 1 to 6 | No official D&D material; saves stay loadable; generators deterministic; walls on edges; every edit an op; every object has an icon and, unless flat, a sprite |
+| Creature names | System Reference Document or common folklore only. Nothing the document leaves out, such as beholder or mind flayer |
+| Owner's design rules | No copy runts (check with `_local/designs/2026-12-11-left-dock-layouts/source/runts.js` and `runt-sweep.cjs`); no left accent stripes for selection |
+| Merges | Every pull request goes through the solo-repo merge check (`rules/solo-repo-merges.md` in the owner's global config) and merges only on `VERDICT: merge` |
+
+Decisions from the 2026-12-12 walk that this run carries out:
+
+- Object `variant` (#47) and creature `side` (#37) are optional properties in `props`, written only when not the default. No `SCHEMA_VERSION` bump: `canonical()` already keeps unknown keys, so existing saves stay byte-identical. Each gets a round-trip test and a line in `docs/SCHEMA.md`.
+- The generator fixes (#38) bump `GENERATOR_VERSION` to 2, with a "Seeds changed" CHANGELOG note.
+- Tab walks only when the map has focus; on a button, Tab moves between buttons (#75).
+- No schema v3 in this run (#55, #63). Personal prebuilts (#43, #44) are not in this run.
+- The hover card (#76) is mocked in the taste round and decided there. The library filter round (#82) is made in this run and shown at the same time.
+- Pull request #80 (3D objects learning guide) merges before stage 6, after a read of its `AGENTS.md` change. Pull request #68 merges as an idea bank at `docs/ideas/creative-ideas.md`, without its edits to `docs/BACKLOG.md`, plus one pointer line in the backlog saying the file holds unranked ideas, not committed work.
+
+## Starting state
+
+Checked on 2026-12-12 at main `63ccfef` (after pull request #94), release v0.5.1. Recheck each number before relying on it.
+
+| Fact | Value |
+|---|---|
+| Editor size | 652,975 of 750,000 bytes, so 97,025 bytes of room |
+| Art code today | `ICONS` about 39 KB for 143 entries; `SPRITES` about 20 KB for 106 entries; about 470 bytes per object for both forms together |
+| Library | 25 floors, 148 objects, 33 settings, 48 prebuilt rooms and scenes |
+| Bird's-eye | `prototypes/spike3d/index.html`, three.js r128 from a public CDN; about 43 of 142 placeable objects have a model, the rest are boxes |
+| Sweep | `tests/sweep/known-failures.txt` lists 176 problems |
+| Tests | `npm run check` passes with 141 tests |
+
+## How the session works
+
+### Models and agents
+
+The main loop is Opus with ultracode: it plans each stage, writes the agent briefs, reviews what comes back, runs the merge check and keeps this plan and #103 current. It does not do bulk drawing itself. Route agents by job, following the owner's model-routing rules:
+
+| Job | Model |
+|---|---|
+| Finding files, counting, checking a reference exists, reading CI logs | Haiku |
+| Implementing from a clear brief, drawing objects and creatures, writing tests and docs, Bird's-eye effects | Sonnet |
+| Generator fixes (determinism), the shading kit design, the creature body-shape kit, the plan-to-3D lift, adversarial review of a finished stage | Opus |
+
+Pass an explicit model on every agent and every workflow `agent()` call. For three or more parallel agents doing similar work, drop one tier (but never below Sonnet for anything that draws). If an agent's output is inadequate, retry once one tier up with the failure described; never rerun the same tier. Keep each workflow under about ten agents, and split a long stage into several workflows with a stated stop condition.
+
+### Lanes, so agents never edit the same files
+
+Three lanes can run at the same time, each in its own git worktree and branch. Inside a lane, pull requests run one after another, because they share files and the reference screenshots.
+
+| Lane | Files | Stages |
+|---|---|---|
+| A, the editor | `legacy/`, `src/core/` (generated), `tests/`, `e2e/` | 2, 4 (except the backlog page), 5, 7 |
+| B, Bird's-eye | `prototypes/spike3d/` | 6 |
+| C, tooling and docs | `.claude/`, `docs/` (except plans), `scripts/` for new tools, `e2e/` browser matrix | 1, the backlog page |
+
+Every lane edits `CHANGELOG.md`. Rebase on main before each merge and keep both sides' entries.
+
+### Every pull request
+
+1. Brief the agent with the issue's checklist, the ground rules above and the files it may touch.
+2. `npm run sync-core` after any core edit, then `npm run check`.
+3. `npm run e2e`, and look at the screenshots the change affects. Contact sheets: `e2e/out/x-icons-*.png`, `x-sprites.png`, `x-prefabs.png`, `x-settings-*.png`.
+4. For a first-person change: `npm run fp-ab`. Art-only changes follow D12; everything else must print `60 identical, 0 different`.
+5. State the editor size before and after (D15). Confirm `tests/fingerprints/generators.json` is unchanged (D13).
+6. Record the user-visible change under `## [Unreleased]` in `CHANGELOG.md`, in plain words for the DM.
+7. Open the pull request; its body ends with the Claude Code attribution line.
+8. When CI's screenshot comparison fails because the art changed, download the Linux screenshots with `npm run screenshots:fetch -- <PR number>`, look at every differing image, and only then accept them with `--accept`. Never accept an image you have not looked at.
+9. Run the merge check; merge only on `VERDICT: merge`, with the printed `--match-head-commit` command and `--merge`. Record the merge commit and the undo point in the session report's ledger, and tick the item in #103.
+
+### When to stop and ask the owner
+
+Stop the affected lane, notify the owner, and carry on with other lanes when:
+
+- the merge check says `ask JP` for anything other than a release;
+- a change would alter an existing generated map outside stage 2, or bump `SCHEMA_VERSION`;
+- a check still fails after one escalation one tier up;
+- the editor's room would fall below the 6,000-byte reserve (see the budget below);
+- a rule in this file and a rule in `AGENTS.md` disagree.
+
+Never force-push, never edit the merge rule or its repository list, never add a push trigger to `pages.yml`, never change repository visibility, never tag or release.
+
+## Stages
+
+### Stage 1. Tooling and tidy (lane C)
+
+- [#42 (documentation map)](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/42): write `.claude/plab-ship.local.md`, mapping which documents serve people, maintainers and agents.
+- [#36 (content skill)](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/36): a project skill that walks an agent through adding a floor, object, prebuilt or setting, from the "Adding content" table in `docs/ROADMAP.md`, including D13. Later stages use it.
+- [#41 (Firefox and WebKit)](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/41): run the phase 1 browser scripts in Firefox and WebKit, locally and in CI. The screenshot comparison stays Chromium-only unless the issue says otherwise.
+- Merge pull request #80 and tidy pull request #68 as the walk decided.
+
+### Stage 2. Generator fixes (lane A, Opus)
+
+[#38 (small-map generator bugs)](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/38). Fix the failures in `tests/sweep/known-failures.txt`: missing player starts at 5 to 8 cells, too few levels in village, town and city at small sizes, road monster spawns off the floor. The proof is strict: every map that works today stays byte-identical. Put new checks after every random draw so the random stream is untouched, gate new behaviour on the broken condition only, commit the sweep baseline before the fix so the diff shows only removed lines, and hash every sweep map before and after. Then bump `GENERATOR_VERSION` to 2 and add the "Seeds changed" note. Ask an Opus reviewer to attack the byte-identical claim before merging.
+
+### Stage 3. Taste round (D16, the owner's one look)
+
+Make one prototype round, `_local/designs/2026-12-12-art-taste/round-1.html`, in the style of the earlier rounds in `_local/designs/`: renderer-drawn pictures, plain-English options, and a way for the owner to mark choices. Put `<meta name="doc-kind" content="decision-walkthrough">` in its head. It shows:
+
+1. The shading kit on about ten objects, before and after, as map icons and as first-person sprites at Normal and High.
+2. One creature from the body-shape kit, for example a goblin or an ogre, with a foe ring and a number badge, in the map and in first person.
+3. Bird's-eye models for the same ten objects, with ambient occlusion and particles on and off.
+4. The hover card for the rail (#76) next to today's tooltip.
+5. The library filter round (#82): the category chips in the Objects and Prebuilts panels, and other ways than coloured bars to tell the groups apart.
+
+Publish the round as a private artifact page so the owner can read it on a phone, send a push notification, and keep working on stage 4 and lane C while waiting. Do not start stages 5, 6 or 7 until the owner answers. If stage 4 runs out before the answer, stop and wait; do not proceed on the recommendation alone.
+
+### Stage 4. Work that does not wait on the taste round (lane A, then lane C)
+
+- [#75 (Tab between buttons)](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/75): Tab walks only when the map has focus. `fp-ab` must print 60 identical.
+- [#102 (generated ambience)](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/102): Web Audio, off by default, a Preferences switch, no files.
+- [#48 (polish)](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/48): soft drop shadows on the 2D map (off or faint in a printer look), new door and window types as new ids in `DOOR_VARIANTS`, hinge doors and water ripple in first person under D12, respecting Reduce motion.
+- [#97 (interactive backlog page)](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/97), lane C: a script that builds the page from `docs/BACKLOG.md` and the issues, published as a private artifact page.
+
+### Stage 5. Walkthrough and map art (lane A)
+
+- [#95 (shading kit)](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/95): the helpers first (Opus designs, Sonnet applies), then every object in batches by category. One pull request for the kit and the first batch, then one per batch or two.
+- [#45 (High textures)](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/45): wall, floor, ceiling and door textures gain High-only detail, drawn on the design grid `T`. Normal stays identical, so `fp-ab` prints 60 identical for this one.
+
+### Stage 6. Bird's-eye (lane B)
+
+All of this is in `prototypes/spike3d/index.html`, which does not count against the editor's budget. Keep three.js r128 unless an upgrade is unavoidable, and explain it in the pull request if so.
+
+- [#50 (a model for every object)](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/50): about 100 objects, built from primitives, in the shading kit's palette. Use the spike inventory from pull request #80.
+- [#98 (lighting and atmosphere)](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/98): ambient occlusion with a toggle, particles, moving water and lava, baked light.
+- [#100 (plan-to-3D lift)](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/100), Opus: the plan rises into 3D, skipped under Reduce motion.
+- [#99 (ink-outline mode)](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/99) and [#101 (photo and diorama mode)](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/101).
+
+### Stage 7. Library (lane A)
+
+- [#37 (creature tokens)](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/37): the body-shape kit (Opus), then many creatures (the owner asked for "lots"; aim for 35 or more), sized Tiny to Gargantuan, with the `side` ring, number badges, the Player copy switch and a printable token sheet. Creatures are new ids in a new category, so no existing map changes.
+- [#46 (objects and prebuilt rooms for existing settings)](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/46): new objects reachable through the library and prebuilts, never added to existing palettes or recipes.
+- [#96 (nine new settings)](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/96), in this order while the budget allows: Dragon's lair, Haunted manor, Pirate cove, Sky island, Giant's hall, Fey glade, Prison, Lighthouse and sea cliffs, Sunken ruins.
+- [#47 (object variants)](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/47): colour sets that recolour existing drawings; last, because it is the lowest value per byte.
+
+### Stage 8. Close
+
+1. Decide #76 and #82 from the owner's taste-round answer; build or close.
+2. Run the adversarial review: an Opus agent reads every merged pull request of the run against this file and the issue checklists and lists gaps. Fix what it finds or record why not.
+3. Write the release document (below) and the session report (below).
+4. Ask the owner once whether to release, with the proposed version and why. Under `docs/RELEASING.md`, a `GENERATOR_VERSION` bump makes this a minor release, so the proposal is v0.6.0.
+5. Refresh `docs/BACKLOG.md` (move finished rows to Done) and run `/plab-wrap-session`.
+
+## Size budget
+
+The editor has 97,025 bytes of room. These are estimates, with low confidence until stage 5 measures the real cost per object. Measure after every pull request and rewrite this table as the numbers come in.
+
+| Effort | Estimate |
+|---|---|
+| #38 generator fixes | 1 to 2 KB |
+| #75 Tab, #102 ambience, #48 polish | 1 KB, 3 to 5 KB, about 5 KB |
+| #95 shading kit across 148 objects | about 25 KB |
+| #45 High textures | about 6 KB |
+| #37 creatures (kit plus 35 or more) | about 22 KB |
+| #46 objects and rooms for existing settings | about 10 KB |
+| #96 new settings | 5 to 8 KB each |
+| #47 variants | about 4 KB |
+
+Everything except the new settings comes to about 80 KB, which leaves room for two or three of the nine. Keep a reserve of 6,000 bytes at the end. When the next setting would break into the reserve, stop adding settings, leave the rest on #96, and say so in the release document. Do not raise the budget, do not shrink other people's code to make room, and do not minify the build; the owner decided to keep 750,000 bytes (D15).
+
+## The release document
+
+Write `docs/releases/v0.6.0.md`, with its pictures in `docs/releases/img/v0.6.0/`, and publish it as a private artifact page as well. It becomes the GitHub release body if the owner says yes. Write it for a DM who was not in the session:
+
+- **What you can do now that you could not before.** One section per area (Bird's-eye, the walkthrough, creatures, settings and objects, maps, the keyboard), each with a before-and-after picture and a sentence on why it matters at the table.
+- **What changed under the hood.** The shading kit, the creature kit, the `side` and `variant` properties, `GENERATOR_VERSION` 2 and which seeds changed, the browser matrix, the content skill.
+- **What did not make it, and why.** For example settings left on #96 for the budget.
+- **What is not verified.** No real mouse, no Safari on a Mac, no iPad, how the art strikes the owner.
+- **What to try first next week.** An ordered play-test checklist for #32.
+
+## The session report
+
+The owner wants a fairly detailed account of the agentic work. Write `_local/runs/2026-12-12-art-content/run-report.md`, generate the usage report with the `session-report` skill, and publish a private artifact page that combines them. Include:
+
+- a one-paragraph summary of what merged, what stopped, and the release ask;
+- a ledger of every pull request: number, title, lane, merge commit, undo point, editor size before and after, and the reference screenshots refreshed;
+- every workflow run: its id, purpose, number of agents by model, token totals, wall time, and the stop condition it hit;
+- every agent that failed or was escalated, with what went wrong and what the retry changed;
+- the share of agent tokens by model, compared with the routing target (frontier share under 25 percent of subagent spend);
+- the owner touchpoints: the taste round, its answer, and any stop;
+- what the verification proved and what it did not;
+- lessons for routing and briefing next time.
+
+## Not known yet
+
+- The real byte cost per redrawn object and per setting.
+- Whether three.js r128's add-ons cover ambient occlusion well enough, or an upgrade is needed.
+- How long the owner takes to answer the taste round, which decides whether stage 4 is enough to fill the wait.
+- How any of the art looks with a real mouse and GPU. The owner play-tests the week after the run.
