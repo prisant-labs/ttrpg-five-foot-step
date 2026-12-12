@@ -165,7 +165,7 @@ The editor had 97,025 bytes of room at the start of the run. The estimates have 
 | Effort | Estimate | Measured |
 |---|---|---|
 | #38 generator fixes | 1 to 2 KB | 4,652 bytes: the repairs carve chambers, build a house for missing levels and move spawns |
-| #75 Tab, #102 ambience, #48 polish | 1 KB, 3 to 5 KB, about 5 KB | |
+| #75 Tab, #102 ambience, #48 polish | 1 KB, 3 to 5 KB, about 5 KB | #75: 3,561 bytes (the map as a Tab stop, its ring, the rail keeping focus, the labels) |
 | #95 shading kit across 148 objects | about 25 KB | |
 | #45 High textures | about 6 KB | |
 | #37 creatures (kit plus 35 or more) | about 22 KB | |
@@ -173,7 +173,7 @@ The editor had 97,025 bytes of room at the start of the run. The estimates have 
 | #96 new settings | 5 to 8 KB each | |
 | #47 variants | about 4 KB | |
 
-Measured so far: the editor is 657,627 bytes after #38, so 92,373 bytes of room are left.
+Measured so far: the editor is 661,188 bytes after #38 and #75, so 88,812 bytes of room are left.
 
 Everything except the new settings comes to about 80 KB, which leaves room for two or three of the nine. Keep a reserve of 6,000 bytes at the end. When the next setting would break into the reserve, stop adding settings, leave the rest on #96, and say so in the release document. Do not raise the budget, do not shrink other people's code to make room, and do not minify the build; the owner decided to keep 750,000 bytes (D15).
 

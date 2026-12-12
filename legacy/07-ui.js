@@ -534,7 +534,11 @@ const UI = (() => {
       kids.push(item({ "data-panel": p, id: "rail-" + p, class: "ri" + (isOpen ? " open" : ""), "aria-expanded": p === "setting" ? "false" : isOpen ? "true" : "false", title: p === "levels" ? tip + ". The map shows level " + (st.levelIndex + 1) + " of " + n + "." : tip }, icon, label, corner));
       if (p === "levels") kids.push(h("div", { class: "rail-sep", "aria-hidden": "true" }));
     }
+    // A rebuild would drop the keyboard onto the page: give it back to the item that had it (Enter on a rail item re-runs this).
+    const had = $("rail").contains(document.activeElement) && document.activeElement.matches(".ri") ? document.activeElement : null;
+    const was = had && (had.dataset.tool ? '[data-tool="' + had.dataset.tool + '"]' : '[data-panel="' + had.dataset.panel + '"]');
     $("rail").replaceChildren(...kids);
+    if (was) { const again = $("rail").querySelector(was); if (again) again.focus({ preventScroll: true }); }
   }
   /** A drawing tool's rail item: it picks the tool and opens its panel. On the tool already in use with its panel open, it closes the panel. */
   function railTool(id) {
@@ -952,8 +956,8 @@ const UI = (() => {
         fNum("prop-level-elev", "Elevation ft", () => lvl().elevation, (v) => Editor.setProp(lid, "elevation", v), { step: 5 }),
         fPair("Size (cells)", tagged(numInput("prop-level-w", () => lvl().width, (v) => Editor.resizeLevel(v, lvl().height), { min: 1, max: MAX_SIZE }), "W"), tagged(numInput("prop-level-h", () => lvl().height, (v) => Editor.resizeLevel(lvl().width, v), { min: 1, max: MAX_SIZE }), "H")),
         fSelect("prop-level-sky", "Overhead", [["", "Setting default"], ["open", "Open sky"], ["closed", "Ceiling"]], () => (lvl().lighting.openSky == null ? "" : lvl().lighting.openSky ? "open" : "closed"), (v) => Editor.setProp(lid, "lighting.openSky", v === "" ? null : v === "open")),
-        fOut("Contents", () => count() + " floor, " + lvl().edges.length + " edges, " + lvl().objects.length + " objects"),
-        h("div", { class: "btn-row" }, btn("Fill empty cells with " + TERRAIN_BY_ID[getSetting(map.settingId).defaultTerrain].name.toLowerCase(), () => Editor.fillEmptyCells()), btn("Walk this level (Tab)", () => goFirstPerson())),
+        fOut("Contents", () => count() + " floor, " + lvl().edges.length + " edges, " + lvl().objects.length + " objects"), // no-break spaces keep each number with its noun when the line wraps
+        h("div", { class: "btn-row" }, btn("Fill empty cells with " + TERRAIN_BY_ID[getSetting(map.settingId).defaultTerrain].name.toLowerCase(), () => Editor.fillEmptyCells()), btn("Walk this level", () => goFirstPerson(), null, "Walk this level at eye height. With the map focused, Tab does the same.")),
         h("p", { class: "hint", style: "margin-top:12px", text: "The faint blue shapes on empty cells are the level below. Below, in the top bar, turns them on and off." })));
     }
   }
@@ -1014,6 +1018,7 @@ const UI = (() => {
     if (root.hidden) return false;
     root.hidden = true; root.replaceChildren(); closePopup = null;
     const fn = modalCleanup; modalCleanup = null; if (fn) fn();
+    if (!document.activeElement || document.activeElement === document.body) focusMap(); // a closed dialog would leave the keyboard on the page body
     return true;
   }
   const modalOpen = () => !$("modalRoot").hidden;
@@ -1190,7 +1195,7 @@ const UI = (() => {
     }
     const auto = IO.peekAutosave();
     const sample = h("select", { id: "new-sample", "aria-label": "Open a sample map" }, [h("option", { value: "", text: "Open a sample map…" })].concat(Generators.SAMPLES.map((sm) => h("option", { value: sm.id, text: sm.name + " (" + sm.blurb + ")" }))));
-    sample.onchange = () => { const sm = Generators.SAMPLES.find((x) => x.id === sample.value); if (!sm) return; Editor.setMap(Generators.sample(sm.id)); IO.markClean("Sample map"); closeModal(); toast(sm.name + ": " + sm.blurb + ". Press Tab to walk it."); };
+    sample.onchange = () => { const sm = Generators.SAMPLES.find((x) => x.id === sample.value); if (!sm) return; Editor.setMap(Generators.sample(sm.id)); IO.markClean("Sample map"); closeModal(); toast(sm.name + ": " + sm.blurb + ". Press Tab on the map to walk it."); };
     // Each category is a panel with a colour tab; the index above the list jumps to one and lights
     // the one in view. The last categories cannot scroll to the top, so a click pins its button
     // until the list is scrolled by hand.
@@ -1252,7 +1257,7 @@ const UI = (() => {
     ["Nudge selection / pan", "Arrow keys"], ["Undo", "Ctrl+Z"], ["Redo", "Ctrl+Y"], ["Save JSON", "Ctrl+S"], ["Open a map file", "Ctrl+O"],
     ["Erase with any tool", "Alt+drag"], ["Fill rectangle (Brush)", "Shift+drag"], ["Erase floor only (was the Erase brush)", "X, then Floor only"], ["Brush size", "[ and ]"],
     ["Pan", "Space+drag, right drag"], ["Zoom", "Wheel, + and -"], ["Fit map to window", "0"], ["Grid, light, level below", "G, L, H"],
-    ["Walk view (first person) / back to the map", "Tab"], ["In first person: move, run", "WASD, Shift"], ["In first person: open a door, use stairs", "E"], ["In first person: walk through doors", "F"], ["In first person: walk through walls", "G"],
+    ["Walk view (first person), when the map has the keyboard (click it first)", "Tab"], ["Back to the map from Walk", "Tab or Esc"], ["Move between buttons and fields", "Tab, Shift+Tab"], ["In first person: move, run", "WASD, Shift"], ["In first person: open a door, use stairs", "E"], ["In first person: walk through doors", "F"], ["In first person: walk through walls", "G"],
     ["In first person: look with the mouse (the Walk bar picks Hold and drag or Mouse lock)", "Drag on the view, or click it"], ["In first person: turn, move", "Arrow keys"], ["In first person, Mouse lock: free the mouse and take it back", "M"],
     ["Cancel, deselect, leave first person", "Esc"], ["This cheat sheet, also while walking", "?"],
   ];
@@ -1424,7 +1429,7 @@ const UI = (() => {
     renderTopbar();
     setTimeout(() => { try { frame.focus(); } catch (e) { /* optional */ } }, 50);
   }
-  function close3d() { if (!view3d) return; view3d.box.remove(); view3d = null; renderTopbar(); }
+  function close3d() { if (!view3d) return; view3d.box.remove(); view3d = null; renderTopbar(); focusMap(); }
   function open3dTab() {
     if (!handoff3d()) return;
     const win = window.open(viewerUrl(false), "fivefootstep3d");
@@ -1436,6 +1441,14 @@ const UI = (() => {
     if (win && location.origin !== "null") win.postMessage(msg, location.origin);
   }
   window.addEventListener("message", (ev) => { if (ev.origin === location.origin && ev.data && ev.data.type === "ffs-close-3d") close3d(); });
+  /** The map holds the keyboard when nothing else needs it: Tab on it starts Walk, and the single-letter shortcuts read from it.
+      A focus the page gives it shows no ring; the ring (stage class kbmap) shows only when Tab reached the map. */
+  let tabNav = false, mapSilent = false, mouseBtn = null;
+  function focusMap() {
+    const cv = $("cv"); if (!cv || S().mode === "fp" || modalOpen()) return;
+    mapSilent = true; try { cv.focus({ preventScroll: true }); } catch (e) { /* optional */ } mapSilent = false;
+    $("stage").classList.remove("kbmap");
+  }
   function goFirstPerson(cell) {
     const st = S();
     if (st.mode === "fp") { Raycaster.exit(); return; }
@@ -1471,7 +1484,7 @@ const UI = (() => {
       case "r": Editor.rotate(); break;
       case "Delete": case "Backspace": Editor.deleteSelection(); break;
       case "Escape": if (view3d) close3d(); else Editor.escape(); break;
-      case "Tab": goFirstPerson(); break;
+      case "Tab": if (t !== $("cv") || ev.shiftKey) return; goFirstPerson(); break; // on a button or field, Tab moves between controls; only the map starts Walk
       case "?": openHelp(); break;
       case " ": st.spaceDown = true; Editor.updateCursor(); break;
       case "0": Editor.fitView(); break;
@@ -1563,7 +1576,7 @@ const UI = (() => {
     if (store.get("panel") === "closed") $("app").classList.add("hide-left");
     else if (window.matchMedia && window.matchMedia("(max-width: 860px)").matches) $("app").classList.add("hide-left"); // a narrow window starts with the map, not remembered
 
-    Bus.on("map", refreshAll);
+    Bus.on("map", () => { refreshAll(); focusMap(); });
     Bus.on("change", () => { renderTopbar(); renderCatalog(); renderProps(); renderStatus(); });
     Bus.on("selection", () => { linkLevelChoice = null; renderProps(); });
     // A tool key or a pick from elsewhere switches the panel to that drawing tool; it does not reopen a panel the DM closed.
@@ -1573,7 +1586,12 @@ const UI = (() => {
       renderTopbar(); renderToolOptions(); renderCatalog(); renderProps();
     });
     Bus.on("hover", renderStatus); Bus.on("view", renderStatus);
-    Bus.on("mode", () => { $("app").classList.toggle("walking", S().mode === "fp"); renderTopbar(); });
+    Bus.on("mode", () => { $("app").classList.toggle("walking", S().mode === "fp"); renderTopbar(); if (S().mode !== "fp") focusMap(); });
+    // Which way the keyboard last reached the map: only Tab shows the map's ring (see focusMap).
+    window.addEventListener("keydown", (ev) => { tabNav = ev.key === "Tab"; if (tabNav) mouseBtn = null; else if (ev.key === " " && ev.target === mouseBtn) ev.preventDefault(); }, true); // Space after a mouse click on a button pans; it does not press the button again
+    window.addEventListener("pointerdown", () => { tabNav = false; $("stage").classList.remove("kbmap"); }, true); // a click on the map that already has the keyboard puts the ring away
+    $("cv").addEventListener("focus", () => $("stage").classList.toggle("kbmap", tabNav && !mapSilent));
+    $("cv").addEventListener("blur", () => $("stage").classList.remove("kbmap"));
 
     // The top bar works in every view, so a menu or dialog can open while walking. This capture listener is added before the
     // raycaster's own (which it adds on entering first person), so it runs first: Esc closes the menu or dialog instead of
@@ -1596,10 +1614,12 @@ const UI = (() => {
     window.addEventListener("keydown", onKeyDown); window.addEventListener("keyup", onKeyUp); window.addEventListener("paste", onPaste);
     // Blur also covers a click into the Bird's-eye frame, which the page's own pointerdown listener never sees.
     window.addEventListener("blur", () => { const st = S(); st.spaceDown = false; st.altDown = false; closeMenu(); });
-    // Keep single-key shortcuts working after a toolbar click: hand focus back to the page.
+    // A click on a button leaves focus there (so Tab and Shift+Tab move on from it, issue 75); single-key shortcuts still work, and Space pans (see mouseBtn).
+    // If the click left nothing focused (the button went away on re-render), the map takes the keyboard.
+    // A press of Enter or Space on a button (detail 0) keeps focus there, so keyboard users stay where they were.
     // Buttons inside an open menu keep focus (PR 70 review): the Style list closes on a pick, and its keys stay in it while open.
-    document.addEventListener("click", (ev) => { const b = ev.target.closest && ev.target.closest("button"); if (b && !b.closest("#modalRoot") && !(menuEl && menuEl.contains(b))) b.blur(); });
+    document.addEventListener("click", (ev) => { const b = ev.target.closest && ev.target.closest("button"); if (b && ev.detail > 0 && !b.closest("#modalRoot") && !(menuEl && menuEl.contains(b))) { mouseBtn = b; setTimeout(() => { const a = document.activeElement; if (!a || a === document.body) focusMap(); }, 0); } }); // a menu or dialog the click opened keeps the keyboard it took
   }
 
-  return { init, toast, openNewMap, openHelp, openPrefs, openTextDump, openImage, openShare, confirmBox, closeModal, setSaveStatus, refreshAll, goFirstPerson, rememberGen };
+  return { init, focusMap, toast, openNewMap, openHelp, openPrefs, openTextDump, openImage, openShare, confirmBox, closeModal, setSaveStatus, refreshAll, goFirstPerson, rememberGen };
 })();

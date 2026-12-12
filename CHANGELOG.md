@@ -4,6 +4,11 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ## [Unreleased]
 
+### Changed
+
+- **Tab now moves between the editor's buttons.** Click the map, then press Tab to walk it, as before. When a button or a field has the keyboard, Tab and Shift+Tab move to the next or the previous one: the top bar first, then the rail, the panel, the tools on the map, and the map last. The map has the keyboard when a map opens and when you come back from Walk, so opening a map and pressing Tab still walks it.
+- **Every button shows a ring when you reach it by keyboard**, and so does the map when Tab brings you to it. A click shows no ring. The help list and the Walk buttons now say how Tab works.
+
 ### Seeds changed
 
 - **Some generated maps now come out differently** in Natural caverns, Ice caverns, Fungal grotto, Mine, Dwarven landscape, Elven landscape, King's road, Common town, Merchant village and City. Only maps that were broken before changed: maps with no player start, with fewer levels than you asked for, with a monster spawn off the floor, or that failed to generate. Most of them are small maps, 20 squares or less on the short side. A wider test of 324,132 maps also found a few broken maps of 21 and 22 squares, and those changed too. Every map that was fine before, at any size, is exactly as it was. A share link made before this version still opens, with the usual warning that the map may differ from what the sender saw. For a map in these settings that was broken before, it will.
