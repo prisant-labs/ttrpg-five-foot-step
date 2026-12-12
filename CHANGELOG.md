@@ -4,6 +4,15 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ## [Unreleased]
 
+### Changed
+
+- **In Walk and Bird's-eye, a tool's panel shows the Levels panel instead.** The floors, walls and lists only work on the Map view, so the panel used to stand empty under its note while you walked. Now it shows the levels, with their buttons and fields, and the rail marks Levels as open. Going back to the Map view brings the tool's panel back. The Levels and Map panels stay as they are.
+- **A level's contents no longer leave one word alone on the last line** of the Levels panel.
+
+### For developers
+
+- `shownPanel()` in `legacy/07-ui.js` answers which panel is on screen: "levels" while away from the Map view with a drawing tool's panel, otherwise `panel`. `panel` itself keeps the tool, so the Map view gets it back. `renderLeftView()` now redraws the panel when the view changes. `e2e/editor-menu.cjs` checks the swap in Walk and Bird's-eye, the way back with Esc, and closing and reopening the panel from the Levels item while walking.
+
 ## [0.5.0] - 2026-12-11
 
 This release gives the editor a new layout. A rail of tools runs down the left edge with one panel beside it, Select, Measure and Erase sit on the map, and a level button on the map switches level. The map gets the whole width that the right-hand panel used to take.

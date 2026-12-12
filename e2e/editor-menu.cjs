@@ -1150,6 +1150,23 @@ const server = http.createServer((req, res) => {
   let a = await away();
   check('in Walk the rail\'s tools are dimmed, with the note, and no choices, library or quick tools', a.cls && a.op === '0.45' && a.note && !a.opts && !a.lib && !a.quick, a);
   check('the note says to pick a tool in the rail or press Esc', /Pick one in the rail to go back to the map with it, or press Esc/.test(await page.locator('#viewNote').innerText()));
+  // A drawing tool's choices cannot be used in Walk, so its panel shows Levels instead; the Map view gets the tool's panel back.
+  const panelNow = () => G(() => ({ closed: document.getElementById('app').classList.contains('hide-left'), levels: !document.getElementById('levelsSection').hidden && document.getElementById('levelsSection').offsetParent !== null,
+    rows: document.querySelectorAll('#lvRows .lv').length, railLevelsOpen: document.getElementById('rail-levels').classList.contains('open'),
+    objOn: document.querySelector('#rail .ri[data-tool="object"]').classList.contains('on'), objOpen: document.querySelector('#rail .ri[data-tool="object"]').classList.contains('open'),
+    lib: document.getElementById('catalogSection').offsetParent !== null, stored: localStorage.getItem('gridwalk.panel') }));
+  let pn = await panelNow();
+  check('in Walk the Objects panel shows the Levels panel instead, the rail marks Levels open and Objects stays the tool in use', !pn.closed && pn.levels && pn.rows >= 1 && pn.railLevelsOpen && pn.objOn && !pn.objOpen && !pn.lib, pn);
+  await page.keyboard.press('Escape'); await page.waitForFunction(() => !Gridwalk.Raycaster.isActive(), null, { timeout: 15000 }); await page.waitForTimeout(150);
+  pn = await panelNow();
+  check('Esc goes back to the Map view with the Objects panel and its list, and Levels hidden again', (await toolNow()) === 'object' && !pn.levels && pn.lib && !pn.railLevelsOpen, pn);
+  await enterWalk();
+  await page.click('#rail-levels'); await page.waitForTimeout(150);
+  pn = await panelNow();
+  check('in Walk a click on the open Levels item closes the panel', pn.closed && pn.stored === '"closed"' && (await mode()) === 'fp', pn);
+  await page.click('#rail-levels'); await page.waitForTimeout(150);
+  pn = await panelNow();
+  check('a second click opens it again on Levels, still in Walk', !pn.closed && pn.levels && pn.railLevelsOpen && pn.stored === '"open"' && (await mode()) === 'fp', pn);
   await parkMouse();
   await page.locator('#left').screenshot({ path: 'e2e/out/menu-left-walk.png' });
   await card('wall').click(); await page.waitForFunction(() => !Gridwalk.Raycaster.isActive(), null, { timeout: 15000 }); await page.waitForTimeout(150);
@@ -1158,6 +1175,8 @@ const server = http.createServer((req, res) => {
   await page.click('#btnView3d'); await page.waitForSelector('.view3d iframe'); await page.waitForTimeout(200);
   a = await away();
   check("in Bird's-eye the tools are dimmed, with the note", a.cls && a.note && !a.opts && !a.lib, a);
+  pn = await panelNow();
+  check("in Bird's-eye the Wall panel shows the Levels panel instead", pn.levels && pn.railLevelsOpen && !pn.closed, pn);
   await page.locator('#left').screenshot({ path: 'e2e/out/menu-left-bird.png' });
   await card('prefab').click(); await page.waitForTimeout(200);
   const backFromBird = { view3d: await page.locator('.view3d').count(), tool: await toolNow(), lib: await libShown(), title: await libTitle(), away: (await away()).cls };
