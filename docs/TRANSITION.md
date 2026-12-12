@@ -134,7 +134,7 @@ Not verified:
 
 ## Decisions
 
-These came up in the original chat and shape what gets built next. The owner settled four of them on 2026-12-08 and the last two, D4 and D6, on 2026-12-09. None of those is open. A new question, whether object art must stay drawn in code, was raised on 2026-12-10; [the object art research report](research/2026-12-10-object-art-options.md) has the options.
+These came up in the original chat and shape what gets built next. The owner settled four of them on 2026-12-08 and the last two, D4 and D6, on 2026-12-09. None of those is open. A new question, whether object art must stay drawn in code, was raised on 2026-12-10; [the object art research report](research/2026-12-10-object-art-options.md) has the options. The owner settled it on 2026-12-12 as D11, together with five rules for the art and content work, D12 to D16.
 
 ### Settled on 2026-12-08
 
@@ -157,3 +157,14 @@ These came up in the original chat and shape what gets built next. The owner set
    - Then the TV work: a calibrated full-screen TV mode, and later a player window with room-by-room fog reveal.
 
    Both paper features use the Player copy option, which already hides secrets, traps, notes and markers in the PNG export. The item list behind this is in [research/2026-12-roadmap-research.md](research/2026-12-roadmap-research.md).
+
+### Settled on 2026-12-12
+
+The owner accepted these six together, to let the art and content work (Bird's-eye models, first-person pictures and textures, creatures, more objects) run without stopping for each pull request. "3D" here means both Bird's-eye and the first-person walkthrough.
+
+11. **Object art stays drawn in code for now (D11).** This is option A of the [object art research report](research/2026-12-10-object-art-options.md). Creatures are built from a small kit of body shapes (standing humanoid, four-legged beast, snake, winged flyer, blob and dragon), each varied by size, colour and one feature. Original hand-drawn path data (option B) and bring-your-own images (option D) stay possible later; neither is started.
+12. **Art pull requests may change Normal first person (D12).** `npm run fp-ab` exists to prove that renderer changes leave Normal untouched, and a new picture for an object or a texture changes Normal by design. A pull request whose only first-person change is art (sprites, textures, or a new door or window look) may therefore end with some frames different, as long as it lists the objects or textures it redrew and attaches before and after screenshots at Normal and High. Every other first-person change still needs `60 identical, 0 different`.
+13. **New content does not change existing maps (D13).** The generators read each setting's `objectPalette` (`legacy/06-generators.js`), so adding an object to an existing setting's list would change maps that people already generate. New objects stay out of existing palettes, themes and prebuilt recipes, and `tests/fingerprints/generators.json` must not change in a content pull request. Changing a generated map still needs the owner's yes under AGENTS.md rule 3.
+14. **The wait on High textures is lifted (D14).** The [first-person quality plan](research/2026-12-08-first-person-quality-plan.md) held the new High texture art until the owner had seen High at the table. The owner lifted that wait, so backlog row 14 (#45) can be built now.
+15. **The size budget stays at 750,000 bytes (D15).** Every art and content pull request reports the editor's size before and after in its description, so the room left is always visible.
+16. **One early taste check, then no stops (D16).** Before art is redrawn across the library, one prototype round shows the shading approach on about ten objects and one creature, at Normal and High, in Bird's-eye and on the 2D map. The owner looks once. After that the art work runs to the end without stopping for each pull request, and the owner reviews it before the release.
