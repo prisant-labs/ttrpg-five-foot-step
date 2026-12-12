@@ -1,4 +1,6 @@
-# Creative backlog for Five Foot Step
+# Creative ideas for Five Foot Step
+
+These are unranked ideas, not committed work. Ranked work lives in [docs/BACKLOG.md](../BACKLOG.md) and in GitHub issues.
 
 A GM should be able to draw a place, explore it, and bring something surprising from it to an in-person game. These ideas explore what becomes possible when a floor plan, a first-person view and a paper handout all describe the same place.
 
