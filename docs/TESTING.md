@@ -218,7 +218,9 @@ Skipped checks:
 | Browser | Check | Why |
 |---|---|---|
 | WebKit | `editor-menu.cjs`: "Esc closes the picker and gives focus back to its button" | Safari and WebKit do not focus a button when it is clicked, so the menu has no opener button to return to and focus ends on the page body. The picker still closes; only the focus assertion is skipped. A keyboard user who opens the picker with Enter or Space is not affected, because that does focus the button. |
-| Firefox, WebKit | The screenshot comparison with `e2e/reference/` | The references are Chromium on Linux. |
+| WebKit | `editor-menu.cjs`: "a mouse click on a button keeps the keyboard on that button", "Tab after a mouse click moves to the next button" and "Shift+Tab after that moves back through the buttons" (Tab order, issue 75) | Safari and WebKit do not focus a button when it is clicked, so after a click the keyboard is on the map, and the next Tab starts Walk. A Safari user who clicks a button and then presses Tab enters Walk instead of moving to the next button; Shift+Tab, or Tab from a button reached by keyboard, behaves as in the other browsers. Firefox on Windows and Linux focuses a clicked button and passes these checks; Firefox on a Mac does not focus a clicked button either, and has not been run here. |
+| Firefox, WebKit | The screenshot comparison with `e2e/reference/` | The references are Chromium on Linux. `e2e/run-suite.cjs` prints `skipped on <browser>: screenshot comparison with e2e/reference (the references are Chromium on Linux)`. |
+| Chromium on Windows and macOS | The screenshot comparison with `e2e/reference/` (`npm run e2e`) | Chromium only compares on Linux. Elsewhere `compare-screenshots.mjs` prints `Screenshot comparison skipped on win32 (the references are from Linux). Set SCREENSHOTS=compare to run it anyway.` (the platform name is `win32` or `darwin`) and the run still passes. |
 
 Not skipped, but treated differently:
 
