@@ -7,7 +7,8 @@ import { Generators, buildNav, canStand, serialize, type GenOptions, type GridMa
  *
  * The map sweep (tests/map-sweep.test.ts) found four kinds of broken small map. The generators now repair a
  * finished map that breaks a rule, after every random draw, so a map that kept the rules is unchanged. Each
- * describe block below asserts one rule on the seeds and sizes that broke it before. The last block pins a few
+ * describe block below asserts one rule on the seeds and sizes that broke it before, and one more block checks a few
+ * larger maps that broke the same rules. The last block pins a few
  * small maps that were fine before, so a repair that starts touching good maps fails here by name.
  */
 
@@ -83,6 +84,23 @@ describe("small maps: an elven forest with its canopy", () => {
       expect(m.levels.map((L) => L.name), `${width}x${height} ${seed}`).toEqual(["Canopy", "Forest floor"]);
       expect(reachable(m).size, `${width}x${height} ${seed}`).toBe(2);
     }
+  });
+});
+
+describe("larger maps that broke are repaired too", () => {
+  // A wider check of 324,132 maps, sizes 5 to 30, found these nine broken maps of 21 and 22 squares on the short side.
+  // On generator version 1 the villages and the city had too few levels, the roads had a monster spawn off the floor, and the elven map crashed.
+  const CASES: [string, number, number, number, string][] = [
+    ["village", 2, 22, 21, "attack-2"], ["village", 2, 21, 21, "attack-3"], ["village", 2, 24, 21, "attack-4"], ["city", 3, 21, 21, "attack-10"],
+    ["road", 2, 26, 21, "attack-6"], ["road", 2, 30, 21, "attack-6"], ["road", 2, 27, 22, "attack-6"], ["road", 1, 27, 22, "attack-7"], ["elven", 2, 27, 22, "attack-2"],
+  ];
+  for (const [setting, levels, width, height, seed] of CASES) it(`${setting} ${levels} ${width}x${height} ${seed}: its levels, one start to stand on, every object on the floor`, () => {
+    const m = map(setting, seed, { levels, width, height }), s = starts(m);
+    expect(m.levels.length).toBe(levels);
+    expect(s.length).toBe(1);
+    expect(canStand(buildNav(s[0].L), s[0].o.x + 0.5, s[0].o.y + 0.5)).toBe(true);
+    for (const L of m.levels) for (const o of L.objects) if (o.typeId !== "gangplank") expect(L.cells[o.y]?.[o.x], `${o.typeId} at ${o.x},${o.y}`).toBeTruthy();
+    expect(reachable(m).size).toBe(levels);
   });
 });
 
