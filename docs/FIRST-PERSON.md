@@ -109,7 +109,7 @@ Walk can play quiet background sound, made in code with the Web Audio API. There
 
 The code is one block in `legacy/05-raycaster.js`. The UI pushes the preference in with `Raycaster.setAmbience(on, volume)` at start-up and when it changes. Nothing is created in Map or Bird's-eye. The `AudioContext` is made the first time Walk starts with the preference on, which is a key press or a click, so browsers accept it. It resumes on entering Walk and suspends (after a short fade) on leaving Walk, when the page is hidden, and when the preference is turned off while walking. The volume applies live.
 
-All four beds come from one noise buffer, made once with a small local seeded generator. It does not use `Math.random`, the map generators' stream or anything the raycaster draws with. Every 250 ms the mix moves toward its targets with `setTargetAtTime`, so nothing clicks:
+All four beds come from one noise buffer, made once with a small local seeded generator. It does not touch the map generators' stream or anything the raycaster draws with. Every 250 ms the mix moves toward its targets with `setTargetAtTime`, so nothing clicks:
 
 | Bed | What it sounds like | When it is on |
 |---|---|---|

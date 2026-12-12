@@ -945,7 +945,7 @@ const Raycaster = (() => {
     window.addEventListener("resize", () => { if (active) setResolution(); });
   }
   /* ---- Sound in Walk: quiet beds made with the Web Audio API. A browser preference (gridwalk.ambience), off by default, never in the map and never part of a drawn frame.
-     Nothing is created until Walk starts with the preference on. The noise comes from a local seeded generator, never Math.random. ---- */
+     Nothing is created until Walk starts with the preference on. The noise comes from a local seeded generator. ---- */
   const AMB_FIRE = new Set(["torch", "brazier", "campfire", "forge", "fireplace", "fire", "bonfire", "lava"]), AMB_WATER = new Set(["water", "shallows"]);
   const AMB_MIX = { drip: 0.5, wind: 0.4, sea: 0.45, fire: 0.6 }, AMB_MASTER = 0.5;
   let ambOn = false, ambVol = 0.5, ambCtx = null, ambNodes = null, ambTimer = 0, ambOff = 0, ambLevel = null, ambFires = [], ambSeed = 0x5eed1234;
