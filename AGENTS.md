@@ -77,7 +77,7 @@ The table in `docs/ROADMAP.md` ("Adding content") lists exactly which tables to 
 
 ## Repo conventions
 
-- **`_local/` is gitignored and never committed.** It holds the original build chat export, the handoff zip, audits and session logs. Session logs go in `_local/_session-logs/`.
+- **`_local/` is gitignored and never committed.** `_local/README.md` maps its folders: session logs in `_local/_session-logs/`, prototype rounds in `_local/designs/`, CI screenshots in `_local/ci-shots/pr<NN>/`, release notes in `_local/release-notes/`, and saved command output in `_local/runs/<date>/`. Write nothing at its top level.
 - **Line endings are LF** (`.gitattributes`). The generated-core drift check compares bytes, so do not let an editor rewrite line endings.
 - **Do not add a formatter or linter that rewrites `legacy/`.** The phase 1 editor is built by concatenation, and its output is checked byte for byte in review.
 - **Work on a branch and open a pull request.** The owner added this repo to the solo-repo merge list on 2026-12-06, so merges go through the solo-repo merge check (`rules/solo-repo-merges.md` in the owner's global config). Adding a push trigger to `pages.yml` or making the repo public still needs the owner's yes.

@@ -338,9 +338,9 @@ The two High views, `fp-high-dungeon` and `fp-high-village`, were added on 2026-
 
 **Refreshing the references.** Do this after an intended visual change, or when a Playwright update brings a new Chromium that draws slightly differently (Dependabot updates Playwright, so expect this now and then):
 
-1. Open the failing **Browser tests** run and download its artifact, for example `gh run download <run id> -n e2e-screenshots -D _local/ci-shots`.
-2. Look at every image in `_local/ci-shots/diff/` and confirm each change is one you meant.
-3. Run `npm run screenshots:accept -- _local/ci-shots`.
+1. Open the failing **Browser tests** run and download its artifact, for example `gh run download <run id> -n e2e-screenshots -D _local/ci-shots/pr<NN>`, one folder per run.
+2. Look at every image in `_local/ci-shots/pr<NN>/diff/` and confirm each change is one you meant.
+3. Run `npm run screenshots:accept -- _local/ci-shots/pr<NN>`.
 4. Commit `e2e/reference/` with the change that caused it.
 
 The accept command copies only the 16 listed files, and removes a reference that is no longer listed. Run without a folder on Windows or macOS, it refuses, because those screenshots would never match on Linux.
