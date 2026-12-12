@@ -944,6 +944,91 @@ const Raycaster = (() => {
     document.addEventListener("pointerlockchange", onLockChange);
     window.addEventListener("resize", () => { if (active) setResolution(); });
   }
+  /* ---- Sound in Walk: quiet beds made with the Web Audio API. A browser preference (gridwalk.ambience), off by default, never in the map and never part of a drawn frame.
+     Nothing is created until Walk starts with the preference on. The noise comes from a local seeded generator. ---- */
+  const AMB_FIRE = new Set(["torch", "brazier", "campfire", "forge", "fireplace", "fire", "bonfire", "lava"]), AMB_WATER = new Set(["water", "shallows"]);
+  const AMB_MIX = { drip: 0.5, wind: 0.4, sea: 0.45, fire: 0.6 }, AMB_MASTER = 0.5;
+  let ambOn = false, ambVol = 0.5, ambCtx = null, ambNodes = null, ambTimer = 0, ambOff = 0, ambLevel = null, ambFires = [], ambSeed = 0x5eed1234;
+  function ambRnd() { ambSeed = (ambSeed + 0x6d2b79f5) | 0; let t = Math.imul(ambSeed ^ (ambSeed >>> 15), 1 | ambSeed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }
+  /** What each bed should be doing, 0 to 1: drips under a ceiling, wind under open sky, the sea near water or on a coast, crackling near fire (nothing beyond 6 cells). Works with sound off. */
+  function ambTargets() {
+    const z = { drip: 0, wind: 0, sea: 0, fire: 0 };
+    if (!active || !lv) return z;
+    const open = !!lv.sky, coast = map.settingId === "coast";
+    if (open) z.wind = 1; else z.drip = 1;
+    if (open || coast) {
+      let dw = 99;
+      for (let y = Math.max(0, Math.floor(P.y) - 5); y <= Math.min(lv.h - 1, Math.floor(P.y) + 5); y++) for (let x = Math.max(0, Math.floor(P.x) - 5); x <= Math.min(lv.w - 1, Math.floor(P.x) + 5); x++) {
+        const c = lv.L.cells[y][x];
+        if (c && AMB_WATER.has(c.terrainId)) dw = Math.min(dw, Math.hypot(x + 0.5 - P.x, y + 0.5 - P.y));
+      }
+      z.sea = Math.max(coast ? 0.5 : 0, dw < 5 ? Math.min(1, (1 - dw / 5) * 1.25) : 0);
+    }
+    if (ambLevel !== lv) { ambLevel = lv; ambFires = lv.L.objects.filter((o) => AMB_FIRE.has(o.typeId)).map((o) => { const [ew, eh] = effSize(o); return { x: o.x + ew / 2, y: o.y + eh / 2 }; }); }
+    let df = 99;
+    for (const f of ambFires) df = Math.min(df, Math.hypot(f.x - P.x, f.y - P.y));
+    z.fire = df < 6 ? 1 - df / 6 : 0;
+    for (const k in z) z[k] = Math.round(z[k] * 1000) / 1000;
+    return z;
+  }
+  function ambBuild() {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return false;
+    const c = new AC(), sr = c.sampleRate, buf = c.createBuffer(1, sr * 2, sr), d = buf.getChannelData(0);
+    ambCtx = c;
+    for (let i = 0; i < d.length; i++) d[i] = ambRnd() * 2 - 1; // one noise buffer, made once; every bed and burst plays a slice of it
+    const master = c.createGain(); master.gain.value = 0; master.connect(c.destination);
+    const g = {}, mk = (k) => { g[k] = c.createGain(); g[k].gain.value = 0; g[k].connect(master); return g[k]; };
+    const loop = (type, freq, q, out) => { const s = c.createBufferSource(), f = c.createBiquadFilter(); s.buffer = buf; s.loop = true; f.type = type; f.frequency.value = freq; f.Q.value = q; s.connect(f); f.connect(out); s.start(0, ambRnd() * 1.5); return f; };
+    const swell = (hz, base, depth, out) => { const sw = c.createGain(), o = c.createOscillator(), og = c.createGain(); sw.gain.value = base; sw.connect(out); o.frequency.value = hz; og.gain.value = depth; o.connect(og); og.connect(sw.gain); o.start(); return sw; };
+    loop("lowpass", 140, 0.7, mk("drip")); // room tone under the drips
+    loop("lowpass", 500, 0.9, swell(0.07, 0.65, 0.35, mk("wind")));
+    loop("lowpass", 900, 0.6, swell(0.11, 0.5, 0.45, mk("sea")));
+    const hiss = c.createGain(); hiss.gain.value = 0.08; hiss.connect(mk("fire")); loop("bandpass", 600, 0.5, hiss);
+    ambNodes = { master, g, buf };
+    return true;
+  }
+  /** One short filtered noise burst: a drip, or a crackle. */
+  function ambBurst(out, when, type, freq, q, dur, peak) {
+    const c = ambCtx, s = c.createBufferSource(), f = c.createBiquadFilter(), e = c.createGain();
+    s.buffer = ambNodes.buf; f.type = type; f.frequency.value = freq; f.Q.value = q;
+    e.gain.setValueAtTime(0, when); e.gain.linearRampToValueAtTime(peak, when + 0.002); e.gain.exponentialRampToValueAtTime(0.0001, when + dur);
+    s.connect(f); f.connect(e); e.connect(out); s.start(when, ambRnd() * 1.5, dur + 0.05); s.stop(when + dur + 0.05);
+  }
+  /** A few times a second, not every frame: move each bed toward its target (smoothed, so nothing clicks) and sprinkle new drips and crackles. */
+  function ambTick() {
+    if (!ambNodes || !active) return;
+    const t = ambTargets(), c = ambCtx, g = ambNodes.g;
+    for (const k in g) g[k].gain.setTargetAtTime(t[k] * AMB_MIX[k], c.currentTime, 0.4);
+    if (c.state !== "running") return;
+    const now = c.currentTime;
+    if (t.drip > 0.05 && ambRnd() < 0.2) ambBurst(g.drip, now + ambRnd() * 0.25, "bandpass", 1500 + ambRnd() * 2500, 8, 0.045, 0.9);
+    if (t.fire > 0.03 && ambRnd() < 0.25 + t.fire * 0.5) for (let n = 1 + (ambRnd() < t.fire * 0.5 ? 1 : 0); n > 0; n--) ambBurst(g.fire, now + ambRnd() * 0.25, "highpass", 1200 + ambRnd() * 2000, 0.7, 0.01 + ambRnd() * 0.03, 0.5 + ambRnd() * 0.5);
+  }
+  /** Start or continue sound. Only when the preference is on, Walk is open and the page is showing. Walk starts from a key press or click, which browsers accept as a gesture. */
+  function ambResume() {
+    if (!ambOn || !active || document.hidden) return;
+    clearTimeout(ambOff);
+    try {
+      if (!ambCtx && !ambBuild()) return;
+      if (ambCtx.state !== "running") { const p = ambCtx.resume(); if (p && p.catch) p.catch(() => {}); }
+      ambNodes.master.gain.setTargetAtTime(ambVol * AMB_MASTER, ambCtx.currentTime, 0.15);
+      ambTick(); clearInterval(ambTimer); ambTimer = setInterval(ambTick, 250);
+    } catch (e) { if (window.console) console.warn("Sound could not start.", e); }
+  }
+  /** Fade out, then suspend, so leaving Walk or hiding the page costs nothing. */
+  function ambQuiet() {
+    clearInterval(ambTimer); ambTimer = 0; clearTimeout(ambOff);
+    if (!ambCtx) return;
+    try { ambNodes.master.gain.setTargetAtTime(0, ambCtx.currentTime, 0.08); ambOff = setTimeout(() => { try { ambCtx.suspend(); } catch (e) { /* ignore */ } }, 350); } catch (e) { /* ignore */ }
+  }
+  /** The UI calls this at start-up and when the preference changes. on: sound in Walk; volume: 0 to 100. */
+  function setAmbience(on, volume) {
+    if (volume != null) ambVol = Math.max(0, Math.min(100, Number(volume) || 0)) / 100;
+    ambOn = !!on;
+    if (active) { if (ambOn) ambResume(); else ambQuiet(); }
+  }
+  document.addEventListener("visibilitychange", () => { if (!active) return; if (document.hidden) ambQuiet(); else ambResume(); });
   function enter(m, index, start) {
     try {
       if (!wrap) build();
@@ -953,6 +1038,7 @@ const Raycaster = (() => {
       P.x = start.x; P.y = start.y; P.a = start.angle || 0; P.pitch = 0; P.vx = P.vy = 0; fade = 0.6; looked = false;
       for (const k of Object.keys(keys)) keys[k] = false;
       wrap.hidden = false; active = true;
+      ambResume();
       startSteps(); setResolution();
       window.addEventListener("keydown", kd, true); window.addEventListener("keyup", ku, true);
       if (mouseMode === "lock") requestLock();
@@ -965,7 +1051,7 @@ const Raycaster = (() => {
     active = false; cancelAnimationFrame(raf);
     window.removeEventListener("keydown", kd, true); window.removeEventListener("keyup", ku, true);
     if (document.pointerLockElement === cv) { locked = false; try { document.exitPointerLock(); } catch (e) { /* ignore */ } }
-    locked = false; wrap.hidden = true;
+    locked = false; wrap.hidden = true; ambQuiet();
     const i = map.levels.findIndex((l) => l.id === levelId); // the walked level may have moved or gone: never hand the editor a stale index
     Editor.leaveFirstPerson(i >= 0 ? { levelIndex: i, x: P.x, y: P.y } : null);
   }
@@ -995,9 +1081,9 @@ const Raycaster = (() => {
   function lightAt(x, y) { if (!lv || x < 0 || y < 0 || x >= lv.w || y >= lv.h) return 0; const LR = lv.lr; return lv.light[((y * LR) | 0) * lv.w * LR + ((x * LR) | 0)]; }
   /** Test hook: the door animations still running, with progress from 0 to 1. */
   function doorAnims() { const now = performance.now(); return anims.filter((a) => animP(a, now) < 1).map((a) => ({ key: a.key, opening: a.opening, progress: +animP(a, now).toFixed(3) })); }
-  return { enter, exit, setReduceMotion, setDetail, setSmooth, lightAt, doorAnims, spriteCanvas, hasSprite: (typeId) => !!SPRITES[typeId], isActive: () => active,
+  return { enter, exit, setReduceMotion, setDetail, setSmooth, setAmbience, lightAt, doorAnims, spriteCanvas, hasSprite: (typeId) => !!SPRITES[typeId], isActive: () => active,
     setMouseMode, releaseMouse, goToLevel, noteOp, reconcile, walked: () => (active && lv ? { id: levelId, name: lv.L.name } : null),
     stepper: createStepper, legacyStepper: createLegacyStepper, entryRung, ladderFor, // pure step logic, for tests
-    debug: () => ({ W, H, fps, x: P.x, y: P.y, a: P.a, level: levelIndex, levelId, stale, sprites: lv ? lv.sprites.length : 0, locked, mouse: mouseMode, ghost, passDoors, detail, adapt, smooth, ladder: ladder.slice(), rows: pinRows, fade, measuring: !!entry,
+    debug: () => ({ W, H, fps, x: P.x, y: P.y, a: P.a, level: levelIndex, levelId, stale, sprites: lv ? lv.sprites.length : 0, locked, mouse: mouseMode, ghost, passDoors, detail, adapt, smooth, ladder: ladder.slice(), rows: pinRows, fade, measuring: !!entry, ambience: { on: ambOn, state: ambCtx ? ambCtx.state : "none", beds: ambTargets() },
       texSize: active && lv ? lv.ts : texSizeNow(), lightRes: active && lv ? lv.lr : lightResNow() }), poke: (o) => Object.assign(P, o), canStand: (x, y) => canStand(x, y), renderOnce: () => { const t = performance.now(); tNow = t; render(); return performance.now() - t; }, use: () => useConnector(), interact: () => interact(), doorAhead: () => { const d = doorAhead(); return d ? Object.assign({ dist: d.dist }, d.e) : null; }, hud: () => ({ prompt: hudPrompt.hidden ? "" : hudPrompt.textContent, alert: hudAlert.hidden ? "" : hudAlert.textContent }) };
 })();

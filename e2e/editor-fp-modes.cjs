@@ -11,6 +11,9 @@ const path = require('path');
   const errors = [];
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text().slice(0, 300)); });
   page.on('pageerror', (e) => errors.push('pageerror: ' + e.message + ' ' + (e.stack || '').split('\n').slice(1, 3).join('|')));
+  // Sound in Walk: count every AudioContext the page makes, and every request it sends.
+  await page.addInitScript(() => { window.__acCount = 0; const A = window.AudioContext; if (A) window.AudioContext = class extends A { constructor(...a) { super(...a); window.__acCount++; } }; });
+  const requests = []; page.on('request', (r) => requests.push(r.url()));
   await page.goto('file://' + path.resolve('dist-legacy/gridwalk.html')); await page.waitForTimeout(400);
   const G = (fn, a) => page.evaluate(fn, a);
   const check = (name, ok, detail) => { console.log('fp-modes ' + name + ': ' + JSON.stringify({ ok, detail })); if (!ok) errors.push('check failed: ' + name + ' ' + JSON.stringify(detail)); };
@@ -25,6 +28,25 @@ const path = require('path');
   await G(() => Gridwalk.Editor.setMap(Gridwalk.Generators.sample('dungeon')));
   await page.keyboard.press('Tab'); await page.waitForTimeout(700);
   check('first person on', await G(() => Gridwalk.Raycaster.isActive()), null);
+  // ---- Sound: off by default, so no AudioContext exists; the readout still shows what it would choose.
+  const amb0 = (await dbg()).ambience;
+  check('sound off by default: readout says so, state none, no AudioContext made', amb0.on === false && amb0.state === 'none' && (await G(() => window.__acCount)) === 0, amb0);
+  check('underground sample picks drips, not wind', amb0.beds.drip === 1 && amb0.beds.wind === 0 && amb0.beds.sea === 0, amb0.beds);
+  const torch = await G(() => { const { Editor, Raycaster } = Gridwalk, L = Editor.state.map.levels[Raycaster.debug().level]; const o = L.objects.find((q) => q.typeId === 'torch' || q.typeId === 'brazier' || q.typeId === 'campfire'); return o ? { x: o.x, y: o.y } : null; });
+  check('found a fire object on the walked level', !!torch, torch);
+  if (torch) {
+    await G((t) => Gridwalk.Raycaster.poke({ x: t.x + 1.5, y: t.y + 0.5 }), torch);
+    const near = (await dbg()).ambience.beds.fire;
+    const away = await G(() => { // a spot at least 6.5 cells from every fire object on the level
+      const { Editor, Raycaster } = Gridwalk, L = Editor.state.map.levels[Raycaster.debug().level], F = L.objects.filter((q) => ['torch', 'brazier', 'campfire', 'forge', 'fireplace', 'fire', 'bonfire', 'lava'].includes(q.typeId));
+      for (let y = 0; y < L.height; y++) for (let x = 0; x < L.width; x++) if (F.every((q) => Math.hypot(q.x + 0.5 - x - 0.5, q.y + 0.5 - y - 0.5) > 7)) return { x: x + 0.5, y: y + 0.5 };
+      return null;
+    });
+    check('found a spot far from every fire', !!away, away);
+    await G((t) => Gridwalk.Raycaster.poke(t), away);
+    const far = (await dbg()).ambience.beds.fire;
+    check('fire is loud one cell away and silent beyond 6 cells', near > 0.7 && far === 0, { near, far });
+  }
 
   // ---- G: walk through walls. Find open floor with empty space (rock) straight to the east.
   const spot = await G(() => {
@@ -67,6 +89,37 @@ const path = require('path');
   if (on.locked) check('clicking the view hides the mouse prompt', await until(() => document.getElementById('fpMouse').hidden), null);
   await page.keyboard.press('Escape');
   check('Esc goes back to the editor', await until(() => !Gridwalk.Raycaster.isActive()), null);
+
+  // ---- Sound: the choice by setting, then the preference with real clicks.
+  const walkMap = async (id) => { await G((i) => Gridwalk.Editor.setMap(Gridwalk.Generators.sample(i)), id); await page.keyboard.press('Tab'); return until(() => Gridwalk.Raycaster.isActive()); };
+  for (const [id, bed, min] of [['desert', 'wind', 1], ['coast', 'sea', 0.5]]) {
+    check('sample ' + id + ' enters first person', await walkMap(id), null);
+    const b = (await dbg()).ambience.beds;
+    check(id + ' picks ' + bed, b[bed] >= min && b.drip === 0, b);
+    await page.keyboard.press('Escape'); await until(() => !Gridwalk.Raycaster.isActive());
+  }
+  check('still no AudioContext after walking three samples', (await G(() => window.__acCount)) === 0, null);
+  await page.click('#btnPrefs');
+  const volOff = await page.isDisabled('#help-ambience-volume');
+  check('Preferences: the volume slider is disabled while the box is off', volOff && !(await page.isChecked('#help-ambience')), null);
+  await page.click('#help-ambience');
+  check('ticking the box enables the slider and stores the preference', !(await page.isDisabled('#help-ambience-volume')) && (await G(() => localStorage.getItem('gridwalk.ambience'))) === '"on"', null);
+  await page.screenshot({ path: 'e2e/out/a3-prefs-ambience.png' });
+  check('ticking the box makes no AudioContext outside Walk', (await G(() => window.__acCount)) === 0, null);
+  await page.click('.modal .foot .btn.primary, [role=dialog] .foot .btn.primary');
+  check('desert enters first person with sound on', await walkMap('desert'), null);
+  const amb1 = (await dbg()).ambience;
+  check('entering Walk made exactly one AudioContext', amb1.on === true && (await G(() => window.__acCount)) === 1 && amb1.state !== 'none', amb1);
+  await page.keyboard.press('Escape'); await until(() => !Gridwalk.Raycaster.isActive());
+  check('leaving Walk suspends it', await until(() => Gridwalk.Raycaster.debug().ambience.state === 'suspended', null, 3000), (await dbg()).ambience);
+  check('walking again reuses the same AudioContext', (await walkMap('coast')) && (await G(() => window.__acCount)) === 1, null);
+  await G(() => Gridwalk.Raycaster.setAmbience(false));
+  check('turning it off while walking suspends it', await until(() => Gridwalk.Raycaster.debug().ambience.state === 'suspended', null, 3000), (await dbg()).ambience);
+  await page.keyboard.press('Escape'); await until(() => !Gridwalk.Raycaster.isActive());
+  const saved = await G(() => JSON.stringify(Gridwalk.Editor.state.map));
+  check('the preference is not in the map', !/ambience/i.test(saved), null);
+  const outside = requests.filter((u) => !/^(file|data|blob):/.test(u));
+  check('no network requests beyond the local file', outside.length === 0, outside.slice(0, 5));
 
   console.log('errors: ' + JSON.stringify(errors));
   await browser.close();

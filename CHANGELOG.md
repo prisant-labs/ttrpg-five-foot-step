@@ -4,6 +4,10 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ## [Unreleased]
 
+### Added
+
+- **Quiet sound while you walk, off by default.** Turn on "Sound in Walk" in Preferences, the gear button, and set the volume. Underground you hear dripping water, under open sky wind, near water the sea, and near a torch or fire a soft crackle. The browser makes the sound itself: there are no sound files and nothing is downloaded. It plays only in Walk, stops when you leave or switch tabs, and belongs to your browser, not to the map.
+
 ### Changed
 
 - **Tab now moves between the editor's buttons.** Click the map, then press Tab to walk it, as before. When a button or a field has the keyboard, Tab and Shift+Tab move to the next or the previous one: the top bar first, then the rail, the panel, the tools on the map, and the map last. The map has the keyboard when a map opens and when you come back from Walk, so opening a map and pressing Tab still walks it.
