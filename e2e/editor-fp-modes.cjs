@@ -80,13 +80,14 @@ const path = require('path');
     await page.keyboard.press('m'); await until(() => !Gridwalk.Raycaster.debug().locked);
     const off = await dbg();
     check('M frees the mouse and first person stays open', !off.locked && (await G(() => Gridwalk.Raycaster.isActive())), off.locked);
-  }
+  } else E2E.skip('no mouse prompt while mouse look is on, and M frees the mouse', 'this browser refused the pointer lock on entry');
   check('the mouse prompt shows while mouse look is off', await until(() => !document.getElementById('fpMouse').hidden), null);
   await page.screenshot({ path: 'e2e/out/fp-mouse-prompt.png' });
   await page.mouse.click(720, 400); await until(() => Gridwalk.Raycaster.debug().locked, null, 2000);
   const on = await dbg();
   console.log('fp-modes pointer locked after a click: ' + on.locked);
   if (on.locked) check('clicking the view hides the mouse prompt', await until(() => document.getElementById('fpMouse').hidden), null);
+  else E2E.skip('clicking the view hides the mouse prompt', 'this browser refused the pointer lock after a click');
   await page.keyboard.press('Escape');
   check('Esc goes back to the editor', await until(() => !Gridwalk.Raycaster.isActive()), null);
 

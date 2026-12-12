@@ -1363,7 +1363,8 @@ const server = http.createServer((req, res) => {
     check('Esc then closes the shortcuts and stays in Walk', (await modalTitle()) === null && (await mode()) === 'fp');
     await page.mouse.click(stage6.x + stage6.w / 2, stage6.y + stage6.h / 2 + 120); await page.waitForTimeout(400);
     await freeMouse(); check('M frees the mouse and Walk stays open', (await mode()) === 'fp' && !(await G(() => !!document.pointerLockElement)));
-  }
+  } else E2E.skip('the three pointer-capture checks (? opens the shortcuts, Esc then closes them, M frees the mouse)', 'this browser refused the pointer lock');
+
 
   // ---- 6g. At 1200 x 760 the Walk bar fits: the keys and both mouse choices, with nothing cut.
   await page.setViewportSize({ width: 1200, height: 760 }); await page.waitForTimeout(250);
@@ -1554,17 +1555,21 @@ const server = http.createServer((req, res) => {
   const got7 = await frame3d().evaluate(() => window.__got), ids7 = await G(() => Gridwalk.Editor.state.map.levels.map((l) => l.id));
   check("in Bird's-eye, Level 2 from the level button tells the 3D page to show Level 2", got7.some((d) => d && d.type === 'gridwalk:level' && d.id === ids7[1]) && (await G(() => Gridwalk.Editor.state.levelIndex)) === 1 && (await page.locator('.view3d').count()) === 1, got7);
 
+  // Refresh replaces the 3D page's document. A wait that reads the frame can pass on the old document while the new one is still
+  // loading (WebKit commits the new address late, most of all on a busy CI runner). So mark the old document first, click Refresh,
+  // and wait until the frame holds a finished document without the mark.
+  const refresh3d = async () => {
+    await G(() => { const f = document.querySelector('.view3d iframe'); if (f && f.contentDocument && f.contentDocument.body) f.contentDocument.body.dataset.e2eOld = '1'; });
+    await page.click('#btnRefresh3d');
+    await page.waitForFunction(() => { const f = document.querySelector('.view3d iframe'), d = f && f.contentDocument; return !!(d && d.readyState === 'complete' && d.body && !d.body.dataset.e2eOld); }, null, { timeout: 15000 });
+  };
+
   // ---- 7d. Refresh hands the latest map over again and reloads the page, which keeps Side by side.
   const src0 = await page.locator('.view3d iframe').getAttribute('src');
   await G(() => Gridwalk.Editor.setProp(null, 'name', 'Refreshed keep')); await page.waitForTimeout(30);
-  await page.click('#btnRefresh3d');
-  await page.waitForFunction((s) => document.querySelector('.view3d iframe').getAttribute('src') !== s, src0, { timeout: 15000 });
-  await page.waitForFunction(() => { const f = document.querySelector('.view3d iframe'); return !!(f && f.contentDocument && f.contentDocument.readyState === 'complete' && f.contentDocument.body && f.contentDocument.body.dataset.levels); }, null, { timeout: 15000 });
+  await refresh3d();
   const src1 = await page.locator('.view3d iframe').getAttribute('src'), hand = await G(() => JSON.parse(localStorage.getItem('gridwalk.handoff3d')));
   check('Refresh hands the latest map over, on the current level, and reloads the 3D page', src1 !== src0 && /embed=1/.test(src1) && /levels=side/.test(src1) && JSON.parse(hand.json).name === 'Refreshed keep' && hand.level === 1, { src0, src1, level: hand.level });
-  // The wait above can pass on the old page while the new one is still loading (WebKit commits the new address a little later),
-  // so give the new page up to 5 s to report its layout. The check below asserts the same thing as before.
-  await page.waitForFunction(() => { const f = document.querySelector('.view3d iframe'); return !!(f && f.contentDocument && f.contentDocument.body && f.contentDocument.body.dataset.levels === 'side'); }, null, { timeout: 5000 }).catch(() => {});
   // The bar is redrawn from the editor's own state, so wait for it as well, then report both values if the check fails.
   await page.waitForFunction(() => [...document.querySelectorAll('#mbLevels3d button')].map((b) => b.dataset.levels + (b.classList.contains('on') ? '*' : '')).join() === 'stacked,side*', null, { timeout: 5000 }).catch(() => {});
   const afterRefresh = { page: await pageLevels(), bar: (await birdBar()).levels };
@@ -1636,21 +1641,15 @@ const server = http.createServer((req, res) => {
   await frame3d().evaluate((id) => window.postMessage({ type: 'gridwalk:level', id }, location.origin), ids7j[0]); await page.waitForTimeout(100);
   check('the page ignores a level message that does not come from the editor that framed it', (await pageLevel()) === ids7j[1], await pageLevel());
   // Refresh hands the page the list as it is now, and the marker clears.
-  const srcJ = await page.locator('.view3d iframe').getAttribute('src');
-  await page.click('#btnRefresh3d');
-  await page.waitForFunction((s) => document.querySelector('.view3d iframe').getAttribute('src') !== s, srcJ, { timeout: 15000 });
+  await refresh3d();
   await page.waitForFunction((id) => { const f = document.querySelector('.view3d iframe'); return f && f.contentDocument.body && f.contentDocument.body.dataset.level === id; }, ids7j[1], { timeout: 15000 });
   check('after Refresh the marker clears, and the page shows the list\'s current level', (await refresh7()).stale === '0' && (await refresh7()).text === 'Refresh', await refresh7());
   // A level added in Bird's-eye is not in the page: Refresh says so, and the page keeps showing the level it has.
   await G(() => Gridwalk.Editor.addLevel()); await page.waitForTimeout(150);
   const newId = await G(() => Gridwalk.Editor.state.levelId);
-  // WebKit can report an empty level for a moment while the page settles, so give it up to 5 s to name its level again.
-  await page.waitForFunction((id) => { const f = document.querySelector('.view3d iframe'); return !!(f && f.contentDocument && f.contentDocument.body && f.contentDocument.body.dataset.level === id); }, ids7j[1], { timeout: 5000 }).catch(() => {});
   check('adding a level in Bird\'s-eye makes Refresh say it is needed, and the page keeps its level', (await refresh7()).stale === '1' && newId !== ids7j[1] && (await pageLevel()) === ids7j[1], { r: await refresh7(), page: await pageLevel() });
   await page.screenshot({ path: 'e2e/out/menu-birdseye-refresh-needed.png', clip: { x: 0, y: 900 - 120, width: 1440, height: 120 } });
-  const srcK = await page.locator('.view3d iframe').getAttribute('src');
-  await page.click('#btnRefresh3d');
-  await page.waitForFunction((s) => document.querySelector('.view3d iframe').getAttribute('src') !== s, srcK, { timeout: 15000 });
+  await refresh3d();
   await page.waitForFunction((id) => { const f = document.querySelector('.view3d iframe'); return f && f.contentDocument.body && f.contentDocument.body.dataset.level === id; }, newId, { timeout: 15000 });
   check('after Refresh the new level is in the page and is the one shown, and the marker clears', (await refresh7()).stale === '0', await refresh7());
   await page.click('#btnView2d'); await page.waitForTimeout(150);
