@@ -12,6 +12,7 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 - **Tab now moves between the editor's buttons.** Click the map, then press Tab to walk it, as before. When a button or a field has the keyboard, Tab and Shift+Tab move to the next or the previous one: the top bar first, then the rail, the panel, the tools on the map, and the map last. The map has the keyboard when a map opens and when you come back from Walk, so opening a map and pressing Tab still walks it.
 - **Every button shows a ring when you reach it by keyboard**, and so does the map when Tab brings you to it. A click shows no ring. The help list and the Walk buttons now say how Tab works.
+- **Shadows on the Tactical map are now soft.** Furniture and other standing objects cast a feathered shadow toward the lower right, a little longer for taller things, and walls shadow the floor beside them the same way. The Parchment look still prints with no shadows, to save ink, and Painted keeps its own.
 
 ### Seeds changed
 

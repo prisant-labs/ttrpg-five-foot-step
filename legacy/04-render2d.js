@@ -605,17 +605,23 @@ const Render2D = (() => {
     (ICONS[entry ? entry.icon2d : "unknown"] || ICONS.unknown)(c, o.w, o.h);
     c.restore();
   }
+  // Soft shadows (tactical): the same shape drawn in a few growing, faint layers, so the edge fades out instead of stopping.
+  // Where the layers overlap the core darkens to about the old hard shadow's strength.
+  const FEATHER = 5;
+  function featherFill(c, alpha, spread, drawPath) {
+    for (let k = 0; k < FEATHER; k++) { c.beginPath(); drawPath(spread * (1 - k / FEATHER)); c.fillStyle = "rgba(0,0,0," + alpha + ")"; c.fill(); }
+  }
   function drawShadow(c, o) {
     const entry = CATALOG_BY_ID[o.typeId], sh = shadowOf(o);
     if (sh == null) return;
-    const off = 0.045 + 0.1 * ((entry.sprite3d && entry.sprite3d.height) || 0.4);
-    for (const k of [0.6, 1]) {
-      c.save(); c.translate(off * k * 0.85, off * k); objectFrame(c, o); c.beginPath();
-      if (typeof sh === "number") c.arc(o.w / 2, o.h / 2, Math.min(o.w, o.h) / 2 - sh, 0, TAU);
-      else if (sh[1] < 0) c.rect(sh[0], o.h / 2 + sh[1] / 2, o.w - sh[0] * 2, -sh[1]);
-      else c.rect(sh[0], sh[1], o.w - sh[0] * 2, o.h - sh[1] * 2);
-      c.fillStyle = "rgba(0,0,0,.15)"; c.fill(); c.restore();
-    }
+    const ht = (entry.sprite3d && entry.sprite3d.height) || 0.4, off = 0.05 + 0.11 * ht, spread = 0.05 + 0.1 * ht;
+    c.save(); c.translate(off * 0.85, off); objectFrame(c, o);
+    featherFill(c, 0.05, spread, (e) => {
+      if (typeof sh === "number") c.arc(o.w / 2, o.h / 2, Math.min(o.w, o.h) / 2 - sh + e, 0, TAU);
+      else if (sh[1] < 0) c.rect(sh[0] - e, o.h / 2 + sh[1] / 2 - e, o.w - sh[0] * 2 + e * 2, -sh[1] + e * 2);
+      else c.rect(sh[0] - e, sh[1] - e, o.w - sh[0] * 2 + e * 2, o.h - sh[1] * 2 + e * 2);
+    });
+    c.restore();
   }
 
   /* ---- light ---- */
@@ -888,9 +894,17 @@ const Render2D = (() => {
       for (const e of edgesNear) { if (e.type === "door" && e.state === "open") continue; if (e.side === "n") c.rect(e.x - WT / 2, e.y - WT / 2, 1 + WT, WT); else c.rect(e.x - WT / 2, e.y - WT / 2, WT, 1 + WT); }
       c.fill(); c.restore();
     } else if (!sk) {
-      c.fillStyle = "rgba(0,0,0,.22)"; c.beginPath();
-      for (const e of edgesNear) { if (e.type === "door" && e.state === "open") continue; if (e.side === "n") c.rect(e.x - WALL_T / 2 + 0.06, e.y - WALL_T / 2 + 0.07, 1 + WALL_T, WALL_T); else c.rect(e.x - WALL_T / 2 + 0.06, e.y - WALL_T / 2 + 0.07, WALL_T, 1 + WALL_T); }
-      c.fill();
+      // Each rectangle edge snaps to a whole device pixel, so no edge is part-covered: part-covered edges came out one level
+      // different from one draw to the next in the PNG export check.
+      const nx = (x) => (Math.round(ox + x * z) - ox) / z, ny = (y) => (Math.round(oy + y * z) - oy) / z;
+      const box = (l, t, w, h) => c.rect(nx(l), ny(t), nx(l + w) - nx(l), ny(t + h) - ny(t));
+      featherFill(c, 0.06, 0.07, (g) => {
+        for (const e of edgesNear) {
+          if (e.type === "door" && e.state === "open") continue;
+          const l = e.x - WALL_T / 2 + 0.07 - g, t = e.y - WALL_T / 2 + 0.08 - g;
+          if (e.side === "n") box(l, t, 1 + WALL_T + g * 2, WALL_T + g * 2); else box(l, t, WALL_T + g * 2, 1 + WALL_T + g * 2);
+        }
+      });
     }
     // 8. objects on the floor, then light, then standing objects with their shadows
     const ov = scene.overlay || {}, byLayer = [[], [], []];
