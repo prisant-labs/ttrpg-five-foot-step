@@ -165,7 +165,7 @@ The editor had 97,025 bytes of room at the start of the run. The estimates have 
 | Effort | Estimate | Measured |
 |---|---|---|
 | #38 generator fixes | 1 to 2 KB | 4,652 bytes: the repairs carve chambers, build a house for missing levels and move spawns |
-| #75 Tab, #102 ambience, #48 polish | 1 KB, 3 to 5 KB, about 5 KB | #75: 3,634 bytes (the map as a Tab stop, its ring, the rail keeping focus, the labels, and a 73-byte wrap fix merged later); #102: 7,986 bytes (four synthesized beds, the mix logic, the Preferences rows, a brass volume slider and the start-up call; over the estimate); #48 shadows: 895 bytes; #48 doors and windows: 9,915 bytes |
+| #75 Tab, #102 ambience, #48 polish | 1 KB, 3 to 5 KB, about 5 KB | #75: 3,634 bytes (the map as a Tab stop, its ring, the rail keeping focus, the labels, and a 73-byte wrap fix merged later); #102: 7,986 bytes (four synthesized beds, the mix logic, the Preferences rows, a brass volume slider and the start-up call; over the estimate); #48 shadows: 895 bytes; #48 doors and windows: 9,915 bytes; #48 hinge doors and ripple: 8,394 bytes |
 | #95 shading kit across 148 objects | about 25 KB | |
 | #45 High textures | about 6 KB | |
 | #37 creatures (kit plus 35 or more) | about 22 KB | |
@@ -173,7 +173,7 @@ The editor had 97,025 bytes of room at the start of the run. The estimates have 
 | #96 new settings | 5 to 8 KB each | |
 | #47 variants | about 4 KB | |
 
-Measured so far: the editor is 680,076 bytes after #38, #75, #102, #48 shadows and #48 doors and windows, so 69,924 bytes of room are left.
+Measured so far: the editor is 688,470 bytes after #38, #75, #102, #48 shadows, #48 doors and windows and #48 hinge doors and ripple, so 61,530 bytes of room are left.
 
 Everything except the new settings comes to about 80 KB, which leaves room for two or three of the nine. Keep a reserve of 6,000 bytes at the end. When the next setting would break into the reserve, stop adding settings, leave the rest on #96, and say so in the release document. Do not raise the budget, do not shrink other people's code to make room, and do not minify the build; the owner decided to keep 750,000 bytes (D15).
 

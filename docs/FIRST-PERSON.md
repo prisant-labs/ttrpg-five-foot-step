@@ -91,6 +91,24 @@ If a pin gives exact rows together with adaptation on, there is no entry measure
 
 On High with adaptation on, the first time the stepper drops a step while the DM walks, a HUD note says `High detail lowered to N rows to keep it smooth`. It shows once per page session (`loweredSaid`), so a view that keeps stepping does not repeat it. Entry measurement never shows the note: it picks a size during the fade-in, before the DM has seen a sharper picture, so nothing was lowered from the DM's point of view.
 
+## Doors that swing, and water that ripples
+
+Two things move in first person, and both stop moving when Reduce motion is on (the Preferences setting, `setReduceMotion`).
+
+**Doors.** A wood, iron, double or barred door (and a locked one, once it has been unlocked and opened) swings on a hinge over `DOOR_MS` (250 ms) instead of sliding. The panel turns 90 degrees about the hinge end, on the same side as the 2D map draws an open door: the hinge is at the start of the edge (the west end of a north edge, the north end of a west edge), and the panel swings to the south of a north edge and to the west of a west edge. A double door is two half-width leaves hinged at both ends. A portcullis still rises, a curtain still draws aside, and an archway has nothing to animate. Closing runs the swing backwards, and flipping a door mid-swing turns it back from where it is.
+
+The panel is not on the edge while it turns. `animHit()` lets rays pass, and `drawLeaves()` draws each panel as a thin textured quad after the sprites. Per screen column it intersects the ray with the panel's segment, takes the texture column from where it hits, and draws the same wall-height strip as the wall pass, with the same light, fog and a side shade that follows the panel's direction (so a panel that lies along the edge matches the wall pass exactly). Each drawn pixel is tested against the depth buffer, and each drawn pixel writes its depth. Sprites now write depth too (they always test it), and because they are drawn far to near, this changes no existing frame. That is what lets a panel nearer than a sprite hide it, and a sprite nearer than the panel hide the panel. A wall nearer than the panel hides it. A barred door keeps its see-through gaps, because transparent texels are skipped.
+
+A fully open swinging door stays visible. `prepareAt()` lists each open wood, iron, double or barred door in `lv.leaves`, and `drawLeaves()` draws it at 90 degrees. As the door opens its hinge slides in by `PULL` (0.05 cell) so a panel lying along a wall never sits exactly on the wall line, where it would flicker against it. At 0 degrees the panel is the whole edge, so the last frame of a closing swing and the first frame of an opening swing match the wall pass. Panels are cheap: a leaf more than 40 cells away is skipped, a leaf behind the viewer or off to the side is clipped to its screen columns before any ray is cast, and a level with no open doors and no swing in progress does nothing.
+
+The panel is only a picture. It never changes collision, sight or light: `canStand`, `Model.castRay` and the baked light all read the map, where an open door is an open gap. The player can still walk through the space the panel occupies (the rest position is flush with a wall in most doorways, so this rarely shows). Reduce motion skips the swing and shows the resting pose at once, or the closed door, as the slide was skipped before.
+
+**Water.** Water, shallows and swamp show a gentle ripple. `rippleFrames()` builds `RIPPLE_N` (6) frames of each of those textures when the texture set is built. Frame 0 is the texture itself, byte for byte. The others shift the rows and columns by a travelling wave, in whole texels and wrapping at the tile edge, so the tile still joins its neighbours and nothing does trigonometry while drawing. `render()` picks a frame from the frame time (`floor(tNow / 190) % 6`, so one loop takes about 1.1 s) and swaps those textures into a copy of the texture list for that frame; frame 0 leaves the list alone. Ice shares the water drawing but is not in `RIPPLE_IDS`, so it never moves. A floor decal stamped on a water square (a flat object) is its own texture and does not ripple. Reduce motion holds frame 0.
+
+At High the frames are 128 px and cost about 64 KB each, three textures with five extra frames each, built once per setting and size.
+
+Screenshots and the ripple: because the ripple follows the clock, any script that takes a first-person screenshot of a view that could hold water pins it with `Gridwalk.Raycaster.pinRipple(0)` next to the detail pin (`pinRipple(null)` follows the clock again). The reference screenshots `d1-fp-start`, `d3-fp-level2`, `p5-fp-door` and `y-fp-tower` are taken by scripts that pin it. The two High references run under Reduce motion, which holds frame 0 anyway. `npm run fp-ab` runs under Reduce motion too, so water is frame 0 there.
+
 ## Preferences, not map data
 
 Two browser preferences hold the choices. The editor's `store` helper keeps them next to its other `gridwalk.` keys.
@@ -127,6 +145,7 @@ These are on `window.Gridwalk.Raycaster`.
 | Hook | What it does |
 |---|---|
 | `setDetail(level, opts)` | `level` is `"normal"` or `"high"` (anything else means High). `opts.rows` pins an exact row count and turns adaptation off unless `opts.adapt` is given. `opts.adapt` defaults to true when there is no pin. It applies at once when first person is active, or at the next `enter()`. The pin lasts for the page session across entries, until `setDetail` is called again. |
+| `pinRipple(n)` | Holds the water ripple on frame `n` (0 to 5; 0 is the plain texture), or follows the frame time again when `n` is null. Reduce motion still wins. See "Doors that swing, and water that ripples". |
 | `setAmbience(on, volume)` | Sound in Walk: `on` is the preference, `volume` is 0 to 100. Applies at once while walking. See "Sound". |
 | `setSmooth(on)` | Sets `image-rendering` on `#fp` to `auto` (smooth) or `pixelated` (crisp). |
 | `legacyStepper` | `createLegacyStepper({ ladder, index })` returns `{ push(costMs), index }`: Normal's original rule. `push` returns the new index when it moves, otherwise -1. |
@@ -156,7 +175,7 @@ The reference screenshots were taken at 380 rows. Without the pin, a fast or slo
 
 What it proves: at those 60 combinations, Normal draws walls, floors, ceilings, sprites, light and fog byte for byte as `main` does, and a step change does not alter the pitch.
 
-What it does not prove: other positions or pitches, walking, door animation, torch flicker, High detail, the HUD and minimap, other window sizes, other browsers, or which step the controller picks. The header of the script lists these limits and explains how it stays repeatable. [TESTING.md](TESTING.md#first-person-ab-check) has the short form.
+What it does not prove: other positions or pitches, walking, door animation (and the resting panel of an open door, which the sample maps do not show at their start views, so the check cannot tell whether it is drawn right; `e2e/editor-fp-motion.cjs` covers it), the water ripple (Reduce motion holds frame 0), torch flicker, High detail, the HUD and minimap, other window sizes, other browsers, or which step the controller picks. The header of the script lists these limits and explains how it stays repeatable. [TESTING.md](TESTING.md#first-person-ab-check) has the short form.
 
 ## Checklist for a new detail feature
 

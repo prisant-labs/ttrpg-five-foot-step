@@ -40,7 +40,7 @@ const path = require('path');
   await page.click('#rail-map'); await page.waitForTimeout(100);
   log('gen-controls', [await page.locator('#gen-density').count(), await page.locator('#gen-hazards').count()]);
   // First person draws at a row count that depends on machine speed. Pin today's look (Normal, 380 rows, the size every reference screenshot was taken at) so screenshots match on any machine.
-  await G(() => Gridwalk.Raycaster.setDetail('normal', { adapt: false, rows: 380 }));
+  await G(() => { Gridwalk.Raycaster.setDetail('normal', { adapt: false, rows: 380 }); Gridwalk.Raycaster.pinRipple(0); }); // pinRipple(0): water holds its plain frame, so a screenshot never depends on the moment it is taken
   // first person in a handful of new settings
   for (const id of ['forest', 'tundra', 'tower', 'graveyard', 'volcanic', 'coast', 'castle', 'icecave']) {
     await G((id) => Gridwalk.Editor.setMap(Gridwalk.Generators.sample(id) && Gridwalk.Generators.SAMPLES.some((s) => s.id === id) ? Gridwalk.Generators.sample(id) : Gridwalk.Generators.newMap(id, 'fp', { levels: 1 })), id);
