@@ -4,6 +4,19 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-11
+
+This release makes the controls you use most easier to find. Starting a blank map, switching the map's look, choosing a wall type and finding an object or prebuilt each take fewer steps, and Share now says plainly how each way of sharing works. Saved maps and share links from 0.3.0 open exactly as before: the save format and the map generators did not change.
+
+**Highlights**
+
+- **Blank canvas** has its own section at the top of the setting picker, and **File, Pick a setting…** or **New map from a setting…** in the map's menu brings the picker back.
+- **Grid, Light and Below are buttons on the bar along the top of the map**, lit green when on, and the map style is a picture dropdown beside them. The Display button is gone.
+- **The Wall tool's types are picture cards**, Wall, Window, Secret and Erase, with a line that says what the chosen one does. Doors are picture cards too.
+- **The object and prebuilt lists fold by kind**, each row with its count and four small pictures, with **Open all** and **Close all** beside the search box.
+- **Share lists each way to share**: the link, the map as a **File (.json)**, or an **Image (.png)** with a Player copy that hides secrets.
+- **The setting picker's style switch is a picture dropdown** on its category row, and the header drops its byline.
+
 ### Added
 
 - **Blank canvas in the setting picker.** The picker now starts with a "Blank canvas" pill and section, above Underground. Choose the Blank canvas card, pick its setting from the list on the right, and press Create blank map. Choosing any setting card gives a starter layout, so the "Generate a starter layout" checkbox is gone. The picker remembers which you made last.
@@ -223,7 +236,8 @@ The first numbered release of Five Foot Step. It covers everything built so far:
 - The CI job is named `build-and-test`.
 - [docs/RELEASING.md](docs/RELEASING.md): how versions are numbered, how this changelog is written, and how a release is cut and published.
 
-[Unreleased]: https://github.com/prisant-labs/ttrpg-five-foot-step/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/prisant-labs/ttrpg-five-foot-step/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/prisant-labs/ttrpg-five-foot-step/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/prisant-labs/ttrpg-five-foot-step/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/prisant-labs/ttrpg-five-foot-step/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/prisant-labs/ttrpg-five-foot-step/releases/tag/v0.1.0
