@@ -77,7 +77,7 @@ const path = require('path');
   const hashOf = (link) => link.slice(link.indexOf('#') + 1);
 
   // 1. a link opened as the page loads: non-default setting and seed, written by hand
-  const LINK1 = 'v=1&s=crypt&seed=old%20keep&w=28&h=24&l=2&d=busy&z=many';
+  const LINK1 = 'v=2&s=crypt&seed=old%20keep&w=28&h=24&l=2&d=busy&z=many';
   const p1 = await open(LINK1);
   check('link: map equals the regenerated map', (await shapeIn(p1)) === (await shapeOfLink(p1, LINK1)));
   check('link: Gridwalk.IO.toJSON of the open map equals the core regeneration, id and name included', await p1.evaluate((h) => Gridwalk.IO.toJSON(Gridwalk.Editor.state.map) === Gridwalk.IO.toJSON(Gridwalk.Generators.mapFromLink(Gridwalk.Generators.decodeLink('#' + h).params)), LINK1));
@@ -153,7 +153,7 @@ const path = require('path');
   await p4.ctx.close();
 
   // 5. same-tab paste: setting the hash on an open page asks first
-  const LINK5 = 'v=1&s=tavern&seed=pasted&w=24&h=20&l=1&d=normal&z=normal';
+  const LINK5 = 'v=2&s=tavern&seed=pasted&w=24&h=20&l=1&d=normal&z=normal';
   const p5 = await open();
   await p5.click('.setting-card:has-text("Dungeon")'); await p5.click('#new-create'); await p5.waitForTimeout(400);
   const before5 = await shapeIn(p5), id5 = await p5.evaluate(() => Gridwalk.Editor.state.map.id), auto5 = () => p5.evaluate(() => { const r = localStorage.getItem('gridwalk.autosave.v1'); return r ? JSON.parse(r).id : null; });
@@ -173,7 +173,7 @@ const path = require('path');
   const s5 = await openShare(p5);
   check('paste: the opened map shares as exact', s5.kase === 'exact' && hashOf(s5.link) === LINK5, s5);
   await closeModal(p5);
-  await p5.evaluate(() => { location.hash = 'v=1&s=nope&seed=x&w=30&h=30&l=1&d=normal&z=normal'; }); await p5.waitForTimeout(300);
+  await p5.evaluate(() => { location.hash = 'v=2&s=nope&seed=x&w=30&h=30&l=1&d=normal&z=normal'; }); await p5.waitForTimeout(300);
   check('paste: a bad link on an open page toasts an error and changes nothing', /unknown setting/.test(await p5.locator('.toast.error').innerText()) && (await shapeIn(p5)) === (await shapeOfLink(p5, LINK5)));
   await p5.ctx.close();
   // 5b. pasting into the untouched start-up page must not write the blank start-up map over anything
@@ -184,7 +184,7 @@ const path = require('path');
   await p5b.ctx.close();
 
   // 6. markup in the seed stays text
-  const XSS = '<img src=x onerror=alert(1)>', LINK6 = 'v=1&s=tavern&seed=' + encodeURIComponent(XSS) + '&w=24&h=20&l=1&d=normal&z=normal';
+  const XSS = '<img src=x onerror=alert(1)>', LINK6 = 'v=2&s=tavern&seed=' + encodeURIComponent(XSS) + '&w=24&h=20&l=1&d=normal&z=normal';
   const p6 = await open(LINK6);
   const inj = () => p6.evaluate(() => ({ imgs: document.querySelectorAll('img[src="x"]').length, handlers: document.querySelectorAll('[onerror]').length, svgs: document.querySelectorAll('svg[onload]').length }));
   check('markup seed: the map opened with the seed as text', (await p6.evaluate(() => Gridwalk.Editor.state.map.seed)) === XSS);
@@ -222,7 +222,7 @@ const path = require('path');
   }
 
   // 7. an invalid link toasts the reason, clears the hash and still starts normally
-  for (const [hash, want] of [['v=1&s=nope&seed=x&w=30&h=30&l=1&d=normal&z=normal', /unknown setting/], ['garbage', /not a Five Foot Step share link/], ['v=1&s=dungeon&seed=x&w=500&h=30&l=1&d=normal&z=normal', /width/]]) {
+  for (const [hash, want] of [['v=2&s=nope&seed=x&w=30&h=30&l=1&d=normal&z=normal', /unknown setting/], ['garbage', /not a Five Foot Step share link/], ['v=2&s=dungeon&seed=x&w=500&h=30&l=1&d=normal&z=normal', /width/]]) {
     const pb = await open(hash);
     const t = await pb.locator('.toast.error').innerText().catch(() => '');
     check('invalid link "' + hash.slice(0, 24) + '": error toast names the reason', want.test(t), t);

@@ -160,18 +160,20 @@ All of this is in `prototypes/spike3d/index.html`, which does not count against 
 
 ## Size budget
 
-The editor has 97,025 bytes of room. These are estimates, with low confidence until stage 5 measures the real cost per object. Measure after every pull request and rewrite this table as the numbers come in.
+The editor had 97,025 bytes of room at the start of the run. The estimates have low confidence until stage 5 measures the real cost per object. Each pull request that touches `legacy/` fills in its measured cost here, and the line under the table gives the room left.
 
-| Effort | Estimate |
-|---|---|
-| #38 generator fixes | 1 to 2 KB |
-| #75 Tab, #102 ambience, #48 polish | 1 KB, 3 to 5 KB, about 5 KB |
-| #95 shading kit across 148 objects | about 25 KB |
-| #45 High textures | about 6 KB |
-| #37 creatures (kit plus 35 or more) | about 22 KB |
-| #46 objects and rooms for existing settings | about 10 KB |
-| #96 new settings | 5 to 8 KB each |
-| #47 variants | about 4 KB |
+| Effort | Estimate | Measured |
+|---|---|---|
+| #38 generator fixes | 1 to 2 KB | 4,652 bytes: the repairs carve chambers, build a house for missing levels and move spawns |
+| #75 Tab, #102 ambience, #48 polish | 1 KB, 3 to 5 KB, about 5 KB | |
+| #95 shading kit across 148 objects | about 25 KB | |
+| #45 High textures | about 6 KB | |
+| #37 creatures (kit plus 35 or more) | about 22 KB | |
+| #46 objects and rooms for existing settings | about 10 KB | |
+| #96 new settings | 5 to 8 KB each | |
+| #47 variants | about 4 KB | |
+
+Measured so far: the editor is 657,627 bytes after #38, so 92,373 bytes of room are left.
 
 Everything except the new settings comes to about 80 KB, which leaves room for two or three of the nine. Keep a reserve of 6,000 bytes at the end. When the next setting would break into the reserve, stop adding settings, leave the rest on #96, and say so in the release document. Do not raise the budget, do not shrink other people's code to make room, and do not minify the build; the owner decided to keep 750,000 bytes (D15).
 
