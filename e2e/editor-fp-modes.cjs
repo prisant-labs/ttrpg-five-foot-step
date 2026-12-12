@@ -109,12 +109,19 @@ const path = require('path');
   await page.click('.modal .foot .btn.primary, [role=dialog] .foot .btn.primary');
   check('desert enters first person with sound on', await walkMap('desert'), null);
   const amb1 = (await dbg()).ambience;
-  check('entering Walk made exactly one AudioContext', amb1.on === true && (await G(() => window.__acCount)) === 1 && amb1.state !== 'none', amb1);
-  await page.keyboard.press('Escape'); await until(() => !Gridwalk.Raycaster.isActive());
-  check('leaving Walk suspends it', await until(() => Gridwalk.Raycaster.debug().ambience.state === 'suspended', null, 3000), (await dbg()).ambience);
-  check('walking again reuses the same AudioContext', (await walkMap('coast')) && (await G(() => window.__acCount)) === 1, null);
-  await G(() => Gridwalk.Raycaster.setAmbience(false));
-  check('turning it off while walking suspends it', await until(() => Gridwalk.Raycaster.debug().ambience.state === 'suspended', null, 3000), (await dbg()).ambience);
+  const webAudio = await G(() => !!(window.AudioContext || window.webkitAudioContext));
+  if (webAudio) {
+    check('entering Walk made exactly one AudioContext', amb1.on === true && (await G(() => window.__acCount)) === 1 && amb1.state !== 'none', amb1);
+    await page.keyboard.press('Escape'); await until(() => !Gridwalk.Raycaster.isActive());
+    check('leaving Walk suspends it', await until(() => Gridwalk.Raycaster.debug().ambience.state === 'suspended', null, 3000), (await dbg()).ambience);
+    check('walking again reuses the same AudioContext', (await walkMap('coast')) && (await G(() => window.__acCount)) === 1, null);
+    await G(() => Gridwalk.Raycaster.setAmbience(false));
+    check('turning it off while walking suspends it', await until(() => Gridwalk.Raycaster.debug().ambience.state === 'suspended', null, 3000), (await dbg()).ambience);
+  } else {
+    // A browser build without Web Audio (Playwright's WebKit on Windows): sound on must fail quietly, and Walk still works.
+    check('with no Web Audio, sound on makes nothing and Walk still works', amb1.on === true && amb1.state === 'none' && (await G(() => window.__acCount)) === 0, amb1);
+    E2E.skip('the four AudioContext checks (made, suspended, reused, turned off)', 'this browser build has no Web Audio');
+  }
   await page.keyboard.press('Escape'); await until(() => !Gridwalk.Raycaster.isActive());
   const saved = await G(() => JSON.stringify(Gridwalk.Editor.state.map));
   check('the preference is not in the map', !/ambience/i.test(saved), null);
