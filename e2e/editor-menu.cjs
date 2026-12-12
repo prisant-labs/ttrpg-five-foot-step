@@ -489,6 +489,10 @@ const server = http.createServer((req, res) => {
     const k = await barKeys(), cardTitle = await page.locator('#tools .tool.on').getAttribute('title');
     check('bar: ' + name + ' shows its name, icon and key-caps', (await barTool()) === name && (await page.locator('#mbTool svg').count()) === 1 && k.length >= 1 && (await page.locator('#mbKeys kbd').count()) >= k.length, k);
     check('bar: ' + name + '\'s tooltip still carries the hint', (await page.locator('#mbTool').getAttribute('title')) === cardTitle, cardTitle);
+    // 2026-12-11: the owner found the bar's keys easy to miss, so the tool's own section names it and says what to do.
+    const sec = await G(() => ({ title: document.getElementById('optTitle').textContent, svg: !!document.querySelector('#optTitle svg'), how: document.getElementById('optHow').textContent, below: document.getElementById('optSection').getBoundingClientRect().top >= document.getElementById('tools').getBoundingClientRect().bottom }));
+    check('panel: ' + name + '\'s own section is headed with its name and icon, below the tool cards', sec.title === name && sec.svg && sec.below, sec);
+    check('panel: ' + name + '\'s section says what to do on the map', /map/.test(sec.how) && sec.how.length > 20, sec.how);
     check('panel: no hint text under the tool cards for ' + name, (await page.locator('#toolOptions .hint').count()) === 0);
   }
   await page.keyboard.press('b'); await page.waitForTimeout(60);
@@ -940,7 +944,7 @@ const server = http.createServer((req, res) => {
   const shows = {};
   for (const id of ['select', 'measure', 'erase', 'brush', 'room', 'wall', 'door', 'object', 'prefab']) {
     await card(id).click(); await page.waitForTimeout(80);
-    shows[id] = await G(() => { const o = document.getElementById('toolOptions'), lib = document.getElementById('catalogSection'); return { lib: !lib.hidden && lib.offsetParent !== null ? document.getElementById('catalogTitle').textContent : null, swatches: [...o.querySelectorAll('.swatch span')].map((s) => s.textContent), seg: [...o.querySelectorAll('.seg button')].map((b) => b.textContent), note: (o.querySelector('.tool-note') || {}).textContent || '', items: document.querySelectorAll('#catalog .cat-item').length, pre: document.querySelectorAll('#catalog .cat-item.pre').length, walls: [...o.querySelectorAll('[data-wall] > span:last-child')].map((s) => s.textContent), doors: [...o.querySelectorAll('.edge-cards .cat-item[data-type-id]')].map((b) => b.querySelector('span').textContent), subs: [...document.querySelectorAll('#catalog .sub-head')].map((b) => b.dataset.sub) }; });
+    shows[id] = await G(() => { const o = document.getElementById('toolOptions'), lib = document.getElementById('catalogSection'); return { lib: !lib.hidden && lib.offsetParent !== null ? document.getElementById('catalogTitle').textContent : null, swatches: [...o.querySelectorAll('.swatch span')].map((s) => s.textContent), seg: [...o.querySelectorAll('.seg button')].map((b) => b.textContent), note: document.getElementById('optHow').textContent, items: document.querySelectorAll('#catalog .cat-item').length, pre: document.querySelectorAll('#catalog .cat-item.pre').length, walls: [...o.querySelectorAll('[data-wall] > span:last-child')].map((s) => s.textContent), doors: [...o.querySelectorAll('.edge-cards .cat-item[data-type-id]')].map((b) => b.querySelector('span').textContent), subs: [...document.querySelectorAll('#catalog .sub-head')].map((b) => b.dataset.sub) }; });
   }
   const floors = await G(() => Gridwalk.Model.TERRAINS.length);
   check('Select shows a note about selecting, and no list', shows.select.lib === null && /select/i.test(shows.select.note) && !shows.select.swatches.length, shows.select);
@@ -948,6 +952,19 @@ const server = http.createServer((req, res) => {
   check('Erase shows its four choices, and no list', shows.erase.lib === null && JSON.stringify(shows.erase.seg) === JSON.stringify(['Everything', 'Floor only', 'Walls and doors', 'Objects only']), shows.erase);
   check('Brush shows every floor (and its Erase swatch), and no list', shows.brush.lib === null && shows.brush.swatches.length === floors + 1 && shows.brush.swatches[0] === 'Erase', shows.brush.swatches.length);
   check('Room shows the floors, and no list', shows.room.lib === null && shows.room.swatches.length === floors, shows.room.swatches.length);
+  // Brush size sits above the floors, in feet (a square of one, two or three 5 ft cells); Room has no size.
+  check('Brush: the size choices read in feet', JSON.stringify(shows.brush.seg) === JSON.stringify(['5 ft²', '10 ft²', '15 ft²']), shows.brush.seg);
+  check('Room: no size choice', !shows.room.seg.length, shows.room.seg);
+  await card('brush').click(); await page.waitForTimeout(60);
+  check('Brush: the size row is above the floors', await G(() => document.getElementById('brushSizeRow').getBoundingClientRect().bottom <= document.querySelector('#toolOptions .swatches').getBoundingClientRect().top));
+  const sizeOn = () => G(() => [Gridwalk.Editor.state.brushSize, document.querySelector('#brushSizeRow .seg button.on').textContent]);
+  await page.locator('#brushSizeRow .seg button', { hasText: '10 ft²' }).click(); await page.waitForTimeout(60);
+  check('Brush: clicking 10 ft² sets a 2-cell brush', JSON.stringify(await sizeOn()) === JSON.stringify([2, '10 ft²']), await sizeOn());
+  await page.mouse.move(5, 5); await page.locator('#cv').hover({ position: { x: 300, y: 300 } });
+  await page.keyboard.press(']'); await page.waitForTimeout(60);
+  check('Brush: ] moves the mark to 15 ft²', JSON.stringify(await sizeOn()) === JSON.stringify([3, '15 ft²']), await sizeOn());
+  await page.keyboard.press('['); await page.keyboard.press('['); await page.waitForTimeout(60);
+  check('Brush: [ moves the mark back to 5 ft²', JSON.stringify(await sizeOn()) === JSON.stringify([1, '5 ft²']), await sizeOn());
   check('Wall shows its four wall types as cards, and no list', shows.wall.lib === null && JSON.stringify(shows.wall.walls) === JSON.stringify(['Wall', 'Window', 'Secret', 'Erase']) && !shows.wall.seg.length, shows.wall);
   check('Door shows the doors as cards, and no list', shows.door.lib === null && shows.door.doors.length === 6 && shows.door.doors.includes('Iron door') && !shows.door.swatches.length, shows.door.doors);
   // C4: the wall cards sit two by two, each picture drawn, and the note under them says what the chosen type does.

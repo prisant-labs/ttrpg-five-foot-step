@@ -493,9 +493,33 @@ const UI = (() => {
   function seg(options, current, onPick) {
     return h("div", { class: "seg", role: "group" }, options.map(([value, label, title]) => h("button", { type: "button", class: value === current ? "on" : "", title, onclick: () => onPick(value) }, label)));
   }
+  /** What to do with each tool, one line in plain words, at the top of the tool's own section. The bar on the map
+      repeats the keys, but a new DM looks at the panel they just clicked, not at the map's top edge. */
+  const TOOL_HOW = {
+    select: "Click something on the map to select it. Its properties show in the panel on the right.",
+    measure: "Drag on the map to read a distance, or Shift+drag for a radius. The line stays until you press Esc, so you can show it to the table.",
+    erase: "Choose what a drag removes, then click one thing or drag over an area on the map.",
+    brush: "Pick a size and a floor, then drag on the map to paint.",
+    room: "Pick a floor, then drag a rectangle on the map. The room gets walls all around.",
+    wall: "Pick a wall type, then click a cell edge or drag along a grid line on the map.",
+    door: "Pick a door, then click a cell edge on the map.",
+    object: "Pick an object from the list below, then click the map to place it.",
+    prefab: "Pick a prebuilt from the list below, then click the map to stamp it.",
+  };
   function renderToolOptions() {
     const st = S(), box = $("toolOptions"), setting = getSetting(st.map.settingId), kids = [];
+    const tool = TOOLS.find((t) => t.id === st.tool);
+    $("optTitle").innerHTML = toolSvg(tool.id);
+    $("optTitle").append(h("span", { text: tool.name }));
+    $("optHow").textContent = TOOL_HOW[tool.id] || tool.hint;
+    if (st.tool === "brush") {
+      // A square brush, one to three cells a side. The feet follow the map's cell size, which is 5 ft unless a loaded file says otherwise.
+      const ft = st.map.gridFeetPerCell || GRID_FEET;
+      kids.push(h("div", { class: "opt-row", id: "brushSizeRow" }, h("span", { class: "opt-label", text: "Brush size" }),
+        seg([1, 2, 3].map((n) => [n, n * ft + " ft²", "A " + n * ft + " ft square: " + (n === 1 ? "one cell" : n + " by " + n + " cells") + ". [ and ] change it"]), st.brushSize, (v) => Editor.setOption("brushSize", v))));
+    }
     if (st.tool === "brush" || st.tool === "room") {
+      kids.push(h("span", { class: "opt-label above", text: "Floor" }));
       const ordered = [...setting.floorPalette.map((id) => TERRAIN_BY_ID[id]).filter(Boolean), ...TERRAINS.filter((t) => !setting.floorPalette.includes(t.terrainId))];
       const sw = (id, name, color, title) => {
         const b = h("button", { type: "button", class: "swatch" + (st.terrainId === id ? " on" : ""), title, onclick: () => Editor.setOption("terrainId", id) }, h("i", { class: id === VOID_BRUSH ? "void" : "" }), h("span", { text: name }));
@@ -503,7 +527,6 @@ const UI = (() => {
         return b;
       };
       kids.push(h("div", { class: "swatches" }, st.tool === "brush" ? sw(VOID_BRUSH, "Erase", null, "Erase floor. The Erase tool (X) set to Floor only does the same over an area") : null, ordered.map((t) => sw(t.terrainId, t.name, t.color, t.name + (t.difficult ? " (difficult terrain)" : "")))));
-      if (st.tool === "brush") kids.push(h("div", { class: "opt-row" }, h("span", { class: "opt-label", text: "Size" }), seg([[1, "1"], [2, "2"], [3, "3"]], st.brushSize, (v) => Editor.setOption("brushSize", v))));
     } else if (st.tool === "wall") {
       // Two rows of two cards (C4). The edge pictures are drawn by the same code as the door cards and the library's.
       kids.push(h("div", { class: "cat-grid two edge-cards", role: "group", "aria-label": "Wall type" }, Object.keys(WALL_TYPES).map((v) => {
@@ -533,12 +556,9 @@ const UI = (() => {
     } else if (st.tool === "prefab") {
       const pf = Library.get(st.prefabId, st.prefabRot, "stone");
       kids.push(h("div", { class: "opt-row" }, h("span", { class: "opt-label", text: (pf ? pf.name + ", " + pf.w + " x " + pf.h + " cells" : "Nothing") }), h("button", { class: "btn small", type: "button", onclick: () => Editor.rotate(), text: "Turn (R)" })));
-    } else if (st.tool === "select") {
-      kids.push(h("p", { class: "tool-note", text: "Click something on the map to select it. Its properties show in the panel on the right." }));
-    } else if (st.tool === "measure") {
-      kids.push(h("p", { class: "tool-note", text: "Drag on the map to read a distance, or Shift+drag for a radius. The line stays until you press Esc, so you can show it to the table." }));
     }
-    // The tool's keys show in the bar on the map (renderMapBar), so the panel no longer repeats its hint.
+    // Select and Measure have no choices: the line at the top of the section says it all.
+    // The keys still show in the bar on the map (renderMapBar); the line above says the one thing to do first.
     // The Object and Prebuilt tools' lists are the library below (renderCatalog).
     box.replaceChildren(...kids.filter(Boolean));
     renderStatus();

@@ -4,8 +4,16 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ## [Unreleased]
 
+### Changed
+
+- **The chosen tool has its own section in the left panel.** Below the tool buttons, a darker section names the tool you picked and says in one line what to do with it, for example "Pick a floor, then drag a rectangle on the map." Its choices sit underneath. Before, the floors and other choices ran straight on from the tool buttons, and what to do was only in the bar along the top of the map, which is easy to miss.
+- **Brush size comes first and reads in feet.** The Brush's size choice now sits above the floors, and reads 5 ft², 10 ft² and 15 ft² instead of 1, 2 and 3: a square brush one, two or three cells across. The [ and ] keys still change it.
+- **The chosen level in the Levels list is a filled row with its name in brass**, instead of a brass stripe down its left edge.
+- **Paragraphs no longer end with one word alone on the last line**, in browsers that support it (Chrome and Edge).
+
 ### For developers
 
+- The tool's options moved out of `#toolSection` into their own `#optSection` (heading `#optTitle`, line `#optHow`, choices `#toolOptions`). This reverses the 0.3.0 choice to keep the how-to line only in the map bar; `e2e/editor-menu.cjs` now checks every tool's heading and line, the size order and labels, and that [ and ] move the mark.
 - **`npm run screenshots:fetch`** downloads a pull request's CI screenshots, saves them in `_local/ci-shots/pr<NN>/`, lists the ones that differ from their reference images, and with `--accept` refreshes only those references. It replaces finding the run and downloading its artifact by hand. `docs/TESTING.md` explains the steps.
 - **`.claude/worktrees/` is ignored by git**, so the agent's temporary checkouts of other branches no longer show as untracked files.
 
