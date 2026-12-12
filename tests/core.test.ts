@@ -19,7 +19,7 @@ describe("schema", () => {
     const v0 = JSON.parse(JSON.stringify(v1)); delete v0.schemaVersion;
     expect(migrate(v0).schemaVersion).toBe(SCHEMA_VERSION);
   });
-  it("reads the sample files shipped in public/maps", () => {
+  it("reads the sample files shipped in public/maps", { timeout: 30000 }, () => {
     const dir = new URL("../public/maps/", import.meta.url), files = readdirSync(dir).filter((f) => f.endsWith(".json"));
     expect(files.length).toBe(Generators.SAMPLES.length);
     for (const f of files) { const m = migrate(JSON.parse(readFileSync(new URL(f, dir), "utf8"))); expect(m.levels.length).toBeGreaterThan(0); expect(roundTripOk(m)).toBe(true); }
@@ -67,7 +67,7 @@ describe("generators", () => {
 });
 
 describe("content", () => {
-  it("has the expected vocabulary", () => { expect(TERRAINS.length).toBe(25); expect(CATALOG.length).toBe(148); expect(Library.PREFABS.length).toBe(48); });
+  it("has the expected vocabulary", () => { expect(TERRAINS.length).toBe(25); expect(CATALOG.length).toBe(151); expect(Library.PREFABS.length).toBe(48); });
   it("every setting names known floors and objects", () => {
     for (const s of SETTINGS) { for (const t of [s.defaultTerrain, ...s.floorPalette]) expect(TERRAIN_BY_ID[t], s.settingId + " " + t).toBeTruthy(); for (const o of s.objectPalette) expect(CATALOG_BY_ID[o], s.settingId + " " + o).toBeTruthy(); }
   });

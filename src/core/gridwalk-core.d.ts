@@ -53,6 +53,10 @@ export declare function makeCell(terrainId: string, note?: string): Cell;
 export declare function makeLevel(o?: { name?: string; elevation?: number; width?: number; height?: number }): Level;
 export declare function makeMap(o?: { name?: string; settingId?: string; width?: number; height?: number; seed?: string }): GridMap;
 export declare function makeObject(typeId: string, x: number, y: number, rotation?: number): MapObject;
+/** Door variants a map may use. Window types live in the same Edge.variant field; null is the plain window. */
+export declare const DOOR_VARIANTS: string[];
+export declare const WINDOW_VARIANTS: string[];
+export declare const DOOR_STATES: DoorState[];
 export declare function makeEdge(x: number, y: number, side: EdgeSide, type: EdgeType, state?: DoorState | null, variant?: string | null): Edge;
 export declare function inBounds(level: Level, x: number, y: number): boolean;
 export declare function getCell(level: Level, x: number, y: number): Cell | null;
