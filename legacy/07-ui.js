@@ -42,6 +42,8 @@ const UI = (() => {
   const ownReduceMotion = () => { const v = store.get("reduceMotion"); return v === "on" || v === "off" ? v : null; };
   const reduceMotionOn = () => { const v = ownReduceMotion(); return v ? v === "on" : systemReducesMotion(); };
   // First-person detail ("normal" or "high", absent means high) and smooth scaling ("on" or "off", absent means off): browser preferences, never map data.
+  // Sound in Walk ("on" or "off", absent means off) and its volume (0 to 100, absent means 50): browser preferences, never map data.
+  const ambienceVolPref = () => { const v = store.get("ambienceVolume"); return typeof v === "number" && v >= 0 && v <= 100 ? Math.round(v) : 50; };
   const fpDetailPref = () => (store.get("fpDetail") === "normal" ? "normal" : "high");
   // Mouse look in Walk: "drag" (the default since 2026-12-11, the owner's choice to try) or "lock". Chosen in the Walk bar; a browser
   // preference, never map data. A saved choice wins over the default.
@@ -1291,12 +1293,17 @@ const UI = (() => {
     fpDetail.onchange = () => { store.set("fpDetail", fpDetail.value); Raycaster.setDetail(fpDetail.value); };
     const fpSmooth = h("input", { id: "help-fp-smooth", type: "checkbox", checked: store.get("fpSmooth") === "on" });
     fpSmooth.onchange = () => { store.set("fpSmooth", fpSmooth.checked ? "on" : "off"); Raycaster.setSmooth(fpSmooth.checked); };
+    const ambBox = h("input", { id: "help-ambience", type: "checkbox", checked: store.get("ambience") === "on" });
+    const ambVol = h("input", { id: "help-ambience-volume", type: "range", min: 0, max: 100, step: 1, value: ambienceVolPref(), "aria-label": "Sound volume", disabled: !ambBox.checked });
+    ambBox.onchange = () => { store.set("ambience", ambBox.checked ? "on" : "off"); ambVol.disabled = !ambBox.checked; Raycaster.setAmbience(ambBox.checked, ambVol.value); };
+    ambVol.oninput = () => { store.set("ambienceVolume", Number(ambVol.value)); Raycaster.setAmbience(ambBox.checked, ambVol.value); };
     const pref = (id, name, hints, ...controls) => h("div", { class: "pref" }, h("span", {}, h("label", { for: id, text: name }), hints), h("div", { class: "ctl" }, controls));
     openModal([
       h("h1", { text: "Preferences" }),
       h("p", { text: "These belong to this browser, not to the map. Saving or sharing a map does not carry them." }),
       pref("help-fp-detail", "First-person detail", h("small", { text: "High draws first person sharper on a fast computer, and lowers its sharpness on a slow one so walking stays smooth. Normal is the original look." }), fpDetail),
       pref("help-fp-smooth", "Smooth scaling", h("small", { text: "Softens the blocky look of first person. Off keeps the sharp square pixels." }), fpSmooth),
+      pref("help-ambience", "Sound in Walk", h("small", { text: "Quiet background sound made by the browser: dripping water underground, wind under open sky, the sea near water, crackling near fire." }), ambVol, ambBox),
       pref("help-reduce-motion", "Reduce motion", [h("small", { text: "Stops torch flicker and door animation." }), rmNote], rmFollow, rm),
       h("div", { class: "foot" }, h("button", { class: "btn primary", type: "button", text: "Close", "data-autofocus": true, onclick: closeModal })),
     ]);
@@ -1526,7 +1533,7 @@ const UI = (() => {
     (store.get("collapsed") || []).forEach((id) => collapsed.add(id));
     (store.get("libOpen") || []).forEach((id) => libOpen.add(id));
     Raycaster.setReduceMotion(reduceMotionOn());
-    Raycaster.setDetail(fpDetailPref()); Raycaster.setSmooth(store.get("fpSmooth") === "on"); Raycaster.setMouseMode(fpMousePref());
+    Raycaster.setDetail(fpDetailPref()); Raycaster.setSmooth(store.get("fpSmooth") === "on"); Raycaster.setMouseMode(fpMousePref()); Raycaster.setAmbience(store.get("ambience") === "on", ambienceVolPref());
     try { const mq = window.matchMedia("(prefers-reduced-motion: reduce)"); mq.addEventListener("change", () => { if (!ownReduceMotion()) Raycaster.setReduceMotion(systemReducesMotion()); }); } catch (e) { /* older browsers: the value read at start-up stands */ }
     // The map style is chosen in the top bar's Style list (setStyle) and kept in this browser, not in the map.
     const savedStyle = store.get("style"); if (savedStyle && Render2D.STYLES[savedStyle]) S().styleId = savedStyle;

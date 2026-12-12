@@ -103,6 +103,23 @@ Two browser preferences hold the choices. The editor's `store` helper keeps them
 
 They are not map data because they describe the computer and the person, not the map. A DM who opens a shared map should get their own screen's setting, and the save format (schema v2) needs no new version. The Preferences dialog (`openPrefs()`, opened by the gear button) writes them. `init()` reads them and calls `Raycaster.setDetail(...)` and `Raycaster.setSmooth(...)`, next to the `setReduceMotion` call. The mouse mode is chosen in the Walk bar (`#mbMouse`, `setMouseMode()` in `legacy/07-ui.js`), not in Preferences, and `init()` passes it to `Raycaster.setMouseMode(...)`. The control ids are `help-fp-detail` (a select) and `help-fp-smooth` (a checkbox). Keep those ids, with their old `help-` prefix, because the tests use them.
 
+## Sound
+
+Walk can play quiet background sound, made in code with the Web Audio API. There are no sound files and no network requests. It is a browser preference and it is off by default: `gridwalk.ambience` (`"on"` or `"off"`) and `gridwalk.ambienceVolume` (0 to 100, 50 when unset). The Preferences dialog has a "Sound in Walk" checkbox and a volume slider that is disabled while the box is off. Like the other preferences, it never goes into map data, saves or share links.
+
+The code is one block in `legacy/05-raycaster.js`. The UI pushes the preference in with `Raycaster.setAmbience(on, volume)` at start-up and when it changes. Nothing is created in Map or Bird's-eye. The `AudioContext` is made the first time Walk starts with the preference on, which is a key press or a click, so browsers accept it. It resumes on entering Walk and suspends (after a short fade) on leaving Walk, when the page is hidden, and when the preference is turned off while walking. The volume applies live.
+
+All four beds come from one noise buffer, made once with a small local seeded generator. It does not use `Math.random`, the map generators' stream or anything the raycaster draws with. Every 250 ms the mix moves toward its targets with `setTargetAtTime`, so nothing clicks:
+
+| Bed | What it sounds like | When it is on |
+|---|---|---|
+| drip | Sparse, randomly timed filtered clicks over a very low room tone | The walked level has no open sky |
+| wind | Low-passed noise with a slow swell | The level has open sky (`lv.sky`, from `lighting.openSky` or the setting) |
+| sea | Slow swells of filtered noise | Open sky or a Coast setting, and Water or Shallows within 5 cells of the viewer (louder the closer); a Coast setting never goes below 0.5 |
+| fire | Sparse crackles | Louder the closer the nearest fire object is, and nothing beyond 6 cells. Fire objects are torch, brazier, campfire, forge, fireplace, fire, bonfire and lava |
+
+`Raycaster.debug().ambience` is `{ on, state, beds: { drip, wind, sea, fire } }`. `state` is the `AudioContext` state, or `"none"` when none was made. `beds` holds the target gains from 0 to 1 and is computed even with sound off, so tests can check the choice without audio. Sound never touches a drawn frame: `npm run fp-ab` still prints 60 identical. The check is in `e2e/editor-fp-modes.cjs`, which wraps `AudioContext` to count constructions.
+
 ## Test hooks
 
 These are on `window.Gridwalk.Raycaster`.
@@ -110,6 +127,7 @@ These are on `window.Gridwalk.Raycaster`.
 | Hook | What it does |
 |---|---|
 | `setDetail(level, opts)` | `level` is `"normal"` or `"high"` (anything else means High). `opts.rows` pins an exact row count and turns adaptation off unless `opts.adapt` is given. `opts.adapt` defaults to true when there is no pin. It applies at once when first person is active, or at the next `enter()`. The pin lasts for the page session across entries, until `setDetail` is called again. |
+| `setAmbience(on, volume)` | Sound in Walk: `on` is the preference, `volume` is 0 to 100. Applies at once while walking. See "Sound". |
 | `setSmooth(on)` | Sets `image-rendering` on `#fp` to `auto` (smooth) or `pixelated` (crisp). |
 | `legacyStepper` | `createLegacyStepper({ ladder, index })` returns `{ push(costMs), index }`: Normal's original rule. `push` returns the new index when it moves, otherwise -1. |
 | `stepper` | `createStepper({ ladder, index, budget, dropAt, window, coolDown, riseFactor })` returns `{ push(costMs, nowMs), index, reset(i), setLadder(l, i) }`. `push` returns the new index when it moves, otherwise -1. |
