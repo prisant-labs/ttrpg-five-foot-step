@@ -27,7 +27,7 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ### For developers
 
-- The phase 1 browser scripts now run in Firefox and WebKit as well as Chromium: set `E2E_BROWSER`, or run `npm run e2e:firefox` or `npm run e2e:webkit`, and the Browser tests workflow runs all three as a matrix (the Chromium job keeps the `e2e-screenshots` artifact and the screenshot comparison). The one skipped check and the visible differences are in `docs/TESTING.md`.
+- The phase 1 browser scripts now run in Firefox and WebKit as well as Chromium: set `E2E_BROWSER`, or run `npm run e2e:firefox` or `npm run e2e:webkit`, and the Browser tests workflow runs all three as a matrix (the Chromium job keeps the `e2e-screenshots` artifact and the screenshot comparison). The checks skipped in Firefox or WebKit, and why, are listed in `docs/TESTING.md`.
 - A project skill, `.claude/skills/add-content/SKILL.md`, walks an agent through adding a floor, an object, a prebuilt or a setting to the editor's library, with the commands, the contact sheets to check and the content rules.
 - A documentation map, `.claude/plab-ship.local.md`, tells the `/plab-ship` skill which files are for people, maintainers and agents, so every ship run files documentation the same way.
 - `GENERATOR_VERSION` is 2. `repair()` in `legacy/06-generators.js` runs after every random draw and changes a finished map only when it breaks a map-sweep rule, so `tests/fingerprints/generators.json` is unchanged and `tests/sweep/known-failures.txt` lost all 176 lines. `tests/small-maps.test.ts` asserts each fixed rule on the sizes and seeds that broke it, including nine broken maps of 21 and 22 squares, and pins ten small maps that were fine before.
