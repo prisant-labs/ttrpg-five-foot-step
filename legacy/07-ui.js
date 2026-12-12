@@ -1443,7 +1443,7 @@ const UI = (() => {
   window.addEventListener("message", (ev) => { if (ev.origin === location.origin && ev.data && ev.data.type === "ffs-close-3d") close3d(); });
   /** The map holds the keyboard when nothing else needs it: Tab on it starts Walk, and the single-letter shortcuts read from it.
       A focus the page gives it shows no ring; the ring (stage class kbmap) shows only when Tab reached the map. */
-  let tabNav = false, mapSilent = false;
+  let tabNav = false, mapSilent = false, mouseBtn = null;
   function focusMap() {
     const cv = $("cv"); if (!cv || S().mode === "fp" || modalOpen()) return;
     mapSilent = true; try { cv.focus({ preventScroll: true }); } catch (e) { /* optional */ } mapSilent = false;
@@ -1588,7 +1588,7 @@ const UI = (() => {
     Bus.on("hover", renderStatus); Bus.on("view", renderStatus);
     Bus.on("mode", () => { $("app").classList.toggle("walking", S().mode === "fp"); renderTopbar(); if (S().mode !== "fp") focusMap(); });
     // Which way the keyboard last reached the map: only Tab shows the map's ring (see focusMap).
-    window.addEventListener("keydown", (ev) => { tabNav = ev.key === "Tab"; }, true);
+    window.addEventListener("keydown", (ev) => { tabNav = ev.key === "Tab"; if (tabNav) mouseBtn = null; else if (ev.key === " " && ev.target === mouseBtn) ev.preventDefault(); }, true); // Space after a mouse click on a button pans; it does not press the button again
     window.addEventListener("pointerdown", () => { tabNav = false; $("stage").classList.remove("kbmap"); }, true); // a click on the map that already has the keyboard puts the ring away
     $("cv").addEventListener("focus", () => $("stage").classList.toggle("kbmap", tabNav && !mapSilent));
     $("cv").addEventListener("blur", () => $("stage").classList.remove("kbmap"));
@@ -1614,10 +1614,11 @@ const UI = (() => {
     window.addEventListener("keydown", onKeyDown); window.addEventListener("keyup", onKeyUp); window.addEventListener("paste", onPaste);
     // Blur also covers a click into the Bird's-eye frame, which the page's own pointerdown listener never sees.
     window.addEventListener("blur", () => { const st = S(); st.spaceDown = false; st.altDown = false; closeMenu(); });
-    // Keep single-key shortcuts and Space-to-pan working after a click on a button: hand the keyboard back to the map (no ring).
+    // A click on a button leaves focus there (so Tab and Shift+Tab move on from it, issue 75); single-key shortcuts still work, and Space pans (see mouseBtn).
+    // If the click left nothing focused (the button went away on re-render), the map takes the keyboard.
     // A press of Enter or Space on a button (detail 0) keeps focus there, so keyboard users stay where they were.
     // Buttons inside an open menu keep focus (PR 70 review): the Style list closes on a pick, and its keys stay in it while open.
-    document.addEventListener("click", (ev) => { const b = ev.target.closest && ev.target.closest("button"); if (b && ev.detail > 0 && !b.closest("#modalRoot") && !(menuEl && menuEl.contains(b))) { b.blur(); const a = document.activeElement; if (!a || a === document.body) focusMap(); } }); // a menu or dialog the click opened keeps the keyboard it took
+    document.addEventListener("click", (ev) => { const b = ev.target.closest && ev.target.closest("button"); if (b && ev.detail > 0 && !b.closest("#modalRoot") && !(menuEl && menuEl.contains(b))) { mouseBtn = b; setTimeout(() => { const a = document.activeElement; if (!a || a === document.body) focusMap(); }, 0); } }); // a menu or dialog the click opened keeps the keyboard it took
   }
 
   return { init, focusMap, toast, openNewMap, openHelp, openPrefs, openTextDump, openImage, openShare, confirmBox, closeModal, setSaveStatus, refreshAll, goFirstPerson, rememberGen };

@@ -1561,7 +1561,7 @@ const server = http.createServer((req, res) => {
   const src1 = await page.locator('.view3d iframe').getAttribute('src'), hand = await G(() => JSON.parse(localStorage.getItem('gridwalk.handoff3d')));
   check('Refresh hands the latest map over, on the current level, and reloads the 3D page', src1 !== src0 && /embed=1/.test(src1) && /levels=side/.test(src1) && JSON.parse(hand.json).name === 'Refreshed keep' && hand.level === 1, { src0, src1, level: hand.level });
   check('after Refresh the page is still side by side, and the bar is unchanged', (await pageLevels()) === 'side' && JSON.stringify((await birdBar()).levels) === '["stacked","side*"]');
-  check('Refresh leaves no button with focus', await G(() => !document.activeElement || document.activeElement === document.body || document.activeElement === document.getElementById('cv')));
+  check('Refresh leaves the keyboard on the Refresh button (a click keeps focus there), with no map ring', await G(() => (!document.activeElement || document.activeElement === document.body || document.activeElement === document.getElementById('cv') || document.activeElement.id === 'btnRefresh3d') && !document.getElementById('stage').classList.contains('kbmap')));
 
   // ---- 7e. New tab opens the page in its own tab, in the same layout, with its own bar.
   const [popup] = await Promise.all([ctx.waitForEvent('page'), page.click('#btnTab3d')]);
@@ -1717,8 +1717,12 @@ const server = http.createServer((req, res) => {
   await page.focus('#rail .ri[data-tool="wall"]'); await page.keyboard.press('Enter'); await page.waitForTimeout(100);
   check('Enter on a rail item picks the tool and keeps the keyboard on that item', (await G(() => Gridwalk.Editor.state.tool)) === 'wall' && (await activeId()) === 'wall', await activeId());
   await page.click('#btnView2d'); await page.waitForTimeout(80);
-  check('a mouse click on a button hands the keyboard back to the map, with no ring', (await mapFocused()) && !(await ringOn()), await activeId());
-  await page.keyboard.press('v');
+  check('a mouse click on a button leaves the keyboard on that button, with no ring anywhere', (await activeId()) === 'btnView2d' && !(await mapFocused()) && !(await ringOn()), await activeId());
+  await page.keyboard.press('Tab'); await page.waitForTimeout(100);
+  check('Tab after a mouse click moves to the next button and does not start Walk', (await activeId()) === 'btnView3d' && (await mode()) === '2d', await activeId());
+  await page.keyboard.press('Shift+Tab'); await page.keyboard.press('Shift+Tab'); await page.waitForTimeout(100);
+  check('Shift+Tab after that moves back through the buttons', (await activeId()) === 'btnSettingPart' && (await mode()) === '2d', await activeId());
+  await page.click('#btnView2d'); await page.keyboard.press('v');
   check('a tool key works from the map', (await G(() => Gridwalk.Editor.state.tool)) === 'select');
 
   // ---- 8e. Menus keep their own Tab: it wraps inside an open menu and never starts Walk.
