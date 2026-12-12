@@ -34,7 +34,7 @@ Five Foot Step is a desktop web tool for a D&D dungeon master: draw a battle map
 - Bird's-eye (on the website only): the current map in the three.js 3D Spike, shown inside the editor. The line along the bottom shows its keys (drag to turn, right-drag to pan, wheel to zoom) and holds Levels: Stacked or Side by side (a browser preference, `gridwalk.levels3d`), Refresh and New tab. The level button picks the level it shows. The bar drives the 3D page with `postMessage` (see `prototypes/README.md`)
 - Generators: one per setting, seeded; same seed, setting and options always give the same map. Options: levels, size, object density, hazards
 - Save and load JSON (schema v2 with migration), PNG export, autosave
-- Map bar display controls: Grid, Light and Below are toggle buttons with icons, and Style is a picture dropdown. Their words show from a bar 1000 px wide; below that, only icons, so every key hint fits at 1200 to 1440 px
+- Display controls in the top bar: Grid, Light and Below are icon buttons that light when on, and Style is a picture dropdown. Their names are in their tooltips. In Walk and Bird's-eye they turn invisible but keep their place
 - New map: the setting picker opens on start, from File (Pick a setting) and from the map's menu (New map from a setting), with a Blank canvas section and a Style dropdown on its category row
 - Share: the Share dialog offers the link (when the map has one), File (.json) and Image (.png). The link regenerates a generated map from its setting, seed and options (`GENERATOR_VERSION`, `encodeLink`, `decodeLink`, `recoverLink` in the core). The phase 2 app gets the functions through `npm run sync-core` and has no Share button yet
 
