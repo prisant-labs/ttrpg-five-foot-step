@@ -10,7 +10,8 @@
 // Add --accept-all to copy all 16 compared screenshots, as `npm run screenshots:accept` does. Use that after an intended
 // first-person change that still passes, because a passing screenshot has no diff image.
 //
-// Look at the diff images it lists before you accept. The download goes to _local/ci-shots/run-<run id>/ (gitignored).
+// Look at the diff images it lists before you accept. The download goes to _local/ci-shots/pr<NN>/ (or run-<run id>/
+// with --run), the folder _local/README.md names for CI screenshots, and replaces an earlier download of the same one.
 // It needs the GitHub CLI (gh), signed in to an account that can read the repository.
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
@@ -22,7 +23,7 @@ const usage = "Usage: npm run screenshots:fetch [-- <pull request number> | -- -
 const args = process.argv.slice(2);
 const flag = (name) => { const i = args.indexOf(name); if (i < 0) return false; args.splice(i, 1); return true; };
 const accept = flag("--accept"), acceptAll = flag("--accept-all");
-let runId = null;
+let runId = null, folder = null;
 const runAt = args.indexOf("--run");
 if (runAt >= 0) { runId = args[runAt + 1]; args.splice(runAt, 2); }
 const pr = args.shift();
@@ -44,6 +45,7 @@ if (!runId) {
   if (!runs.length) stop(`Pull request ${view.number} has no Browser tests run on its head commit ${view.headRefOid.slice(0, 7)}. ` +
     "The workflow skips pull requests that change only docs; start it by hand from the Actions tab if you need one.");
   runId = String(runs[0].databaseId);
+  folder = "pr" + view.number;
   console.log(`Pull request ${view.number}, head ${view.headRefOid.slice(0, 7)}: Browser tests run ${runId}`);
 }
 
@@ -53,7 +55,7 @@ if (run.status !== "completed") stop(`Run ${runId} is still ${run.status}. Wait 
 if (run.conclusion === "cancelled") stop(`Run ${runId} was cancelled, usually by a newer push. Fetch the newer run instead.`);
 console.log(`Run ${runId} on ${run.headSha.slice(0, 7)} finished: ${run.conclusion}`);
 
-const dir = path.join("_local", "ci-shots", "run-" + runId);
+const dir = path.join("_local", "ci-shots", folder || "run-" + runId);
 fs.rmSync(dir, { recursive: true, force: true });
 fs.mkdirSync(dir, { recursive: true });
 gh(["run", "download", runId, "-n", ARTIFACT, "-D", dir]);

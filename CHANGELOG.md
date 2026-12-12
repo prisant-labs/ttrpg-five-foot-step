@@ -6,7 +6,7 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ### For developers
 
-- **`npm run screenshots:fetch`** downloads a pull request's CI screenshots, lists the ones that differ from their reference images, and with `--accept` refreshes only those references. It replaces finding the run and downloading its artifact by hand. `docs/TESTING.md` explains the steps.
+- **`npm run screenshots:fetch`** downloads a pull request's CI screenshots, saves them in `_local/ci-shots/pr<NN>/`, lists the ones that differ from their reference images, and with `--accept` refreshes only those references. It replaces finding the run and downloading its artifact by hand. `docs/TESTING.md` explains the steps.
 - **`.claude/worktrees/` is ignored by git**, so the agent's temporary checkouts of other branches no longer show as untracked files.
 
 ## [0.4.0] - 2026-12-11

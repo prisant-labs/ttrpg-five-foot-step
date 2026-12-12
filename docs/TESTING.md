@@ -338,14 +338,14 @@ The two High views, `fp-high-dungeon` and `fp-high-village`, were added on 2026-
 
 **Refreshing the references.** Do this after an intended visual change, or when a Playwright update brings a new Chromium that draws slightly differently (Dependabot updates Playwright, so expect this now and then):
 
-1. Run `npm run screenshots:fetch` on the pull request's branch, or `npm run screenshots:fetch -- <pull request number>`. It finds the newest **Browser tests** run on the pull request's head commit, downloads its artifact to `_local/ci-shots/run-<run id>/` and lists the screenshots that differ, each with its diff image. It refuses a run that is still going or was cancelled. `-- --run <run id>` fetches one run by its id.
+1. Run `npm run screenshots:fetch` on the pull request's branch, or `npm run screenshots:fetch -- <pull request number>`. It finds the newest **Browser tests** run on the pull request's head commit, downloads its artifact to `_local/ci-shots/pr<NN>/` (or `run-<run id>/` for `--run`), replacing an earlier download of the same pull request, and lists the screenshots that differ, each with its diff image. It refuses a run that is still going or was cancelled. `-- --run <run id>` fetches one run by its id.
 2. Look at every diff image it lists and confirm each change is one you meant.
 3. Run the same command again with `--accept`. It copies only the screenshots that differ into `e2e/reference/`.
 4. Commit `e2e/reference/` with the change that caused it.
 
 Copy only the screenshots that differ. On a passing run on 2026-12-11, accepting all 16 rewrote six references that already matched within the limits, which adds to the repository for nothing. After an intended first-person change that still passes, there is no diff image to go by, so use `--accept-all`. It copies all 16, the same as `npm run screenshots:accept -- <folder>`.
 
-The script needs the GitHub CLI (`gh`), signed in. Without it, download the artifact by hand (`gh run download <run id> -n e2e-screenshots -D _local/ci-shots`, or from the run page as [Download the screenshots from a pull request](#download-the-screenshots-from-a-pull-request) explains), look at its `diff/` folder, and run `npm run screenshots:accept -- _local/ci-shots`. That command copies the 16 listed files, and removes a reference that is no longer listed. Run without a folder on Windows or macOS, it refuses, because those screenshots would never match on Linux.
+The script needs the GitHub CLI (`gh`), signed in. Without it, download the artifact by hand (`gh run download <run id> -n e2e-screenshots -D _local/ci-shots/pr<NN>`, one folder per run, or from the run page as [Download the screenshots from a pull request](#download-the-screenshots-from-a-pull-request) explains), look at its `diff/` folder, and run `npm run screenshots:accept -- _local/ci-shots/pr<NN>`. That command copies the 16 listed files, and removes a reference that is no longer listed. Run without a folder on Windows or macOS, it refuses, because those screenshots would never match on Linux.
 
 To compare a different screenshot, add it to `SHOTS` in the script. First run the browser suite twice and check that the screenshot comes out the same both times.
 
