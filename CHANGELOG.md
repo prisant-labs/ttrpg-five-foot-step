@@ -4,6 +4,11 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ## [Unreleased]
 
+### For developers
+
+- **`npm run screenshots:fetch`** downloads a pull request's CI screenshots, saves them in `_local/ci-shots/pr<NN>/`, lists the ones that differ from their reference images, and with `--accept` refreshes only those references. It replaces finding the run and downloading its artifact by hand. `docs/TESTING.md` explains the steps.
+- **`.claude/worktrees/` is ignored by git**, so the agent's temporary checkouts of other branches no longer show as untracked files.
+
 ## [0.4.0] - 2026-12-11
 
 This release makes the controls you use most easier to find. Starting a blank map, switching the map's look, choosing a wall type and finding an object or prebuilt each take fewer steps, and Share now says plainly how each way of sharing works. Saved maps and share links from 0.3.0 open exactly as before: the save format and the map generators did not change.

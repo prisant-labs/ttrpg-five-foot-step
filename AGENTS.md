@@ -26,7 +26,8 @@ npm run fingerprints:update  # rewrite tests/fingerprints/generators.json; only 
 npm run sweep:update   # rewrite tests/sweep/known-failures.txt; only when a known generator bug was fixed, never to hide a new one
 npm run build:site     # assemble the GitHub Pages site into _site/ (runs both builds first)
 npm run e2e            # browser checks of the phase 1 editor (needs Chromium, see below); on Linux also compares 16 screenshots with e2e/reference/
-npm run screenshots:accept -- <folder>  # refresh e2e/reference/ from a CI run's e2e-screenshots artifact (never from Windows or macOS)
+npm run screenshots:fetch -- <PR number>  # download a PR's CI screenshots and list those that differ; add --accept to refresh just those references
+npm run screenshots:accept -- <folder>  # refresh all 16 references from a downloaded e2e-screenshots artifact (never from Windows or macOS)
 npm run e2e:app        # browser smoke test of the phase 2 app
 npm run fp-ab          # builds main and this checkout; Normal first person must draw byte-identical frames (prints 60 identical, 0 different)
 ```

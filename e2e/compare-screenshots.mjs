@@ -5,11 +5,13 @@
 // unless SCREENSHOTS=compare is set. SCREENSHOTS=skip turns it off everywhere.
 //
 // Refreshing the references (after an intended visual change, or when a Playwright update brings a new Chromium):
-//   1. Open the failing "Browser tests" run on GitHub and download its e2e-screenshots artifact, for example
-//      gh run download <run id> -n e2e-screenshots -D _local/ci-shots/pr<NN>
-//   2. Look at the images in _local/ci-shots/pr<NN>/diff/ and confirm every change is one you meant.
-//   3. npm run screenshots:accept -- _local/ci-shots/pr<NN>
+//   1. npm run screenshots:fetch -- <pull request number>   (scripts/fetch-screenshots.mjs downloads the pull request's
+//      e2e-screenshots artifact to _local/ci-shots/pr<NN>/ and lists the screenshots that differ)
+//   2. Look at each diff image it lists and confirm every change is one you meant.
+//   3. The same command with --accept copies those screenshots into e2e/reference/.
 //   4. Commit e2e/reference/ with the change that caused it.
+// By hand: gh run download <run id> -n e2e-screenshots -D _local/ci-shots/pr<NN>, then
+//   npm run screenshots:accept -- _local/ci-shots/pr<NN>
 // Never accept screenshots taken on Windows or macOS: the script refuses unless they come from a folder you name.
 import fs from "node:fs";
 import path from "node:path";
