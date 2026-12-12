@@ -1565,7 +1565,10 @@ const server = http.createServer((req, res) => {
   // The wait above can pass on the old page while the new one is still loading (WebKit commits the new address a little later),
   // so give the new page up to 5 s to report its layout. The check below asserts the same thing as before.
   await page.waitForFunction(() => { const f = document.querySelector('.view3d iframe'); return !!(f && f.contentDocument && f.contentDocument.body && f.contentDocument.body.dataset.levels === 'side'); }, null, { timeout: 5000 }).catch(() => {});
-  check('after Refresh the page is still side by side, and the bar is unchanged', (await pageLevels()) === 'side' && JSON.stringify((await birdBar()).levels) === '["stacked","side*"]');
+  // The bar is redrawn from the editor's own state, so wait for it as well, then report both values if the check fails.
+  await page.waitForFunction(() => [...document.querySelectorAll('#mbLevels3d button')].map((b) => b.dataset.levels + (b.classList.contains('on') ? '*' : '')).join() === 'stacked,side*', null, { timeout: 5000 }).catch(() => {});
+  const afterRefresh = { page: await pageLevels(), bar: (await birdBar()).levels };
+  check('after Refresh the page is still side by side, and the bar is unchanged', afterRefresh.page === 'side' && JSON.stringify(afterRefresh.bar) === '["stacked","side*"]', afterRefresh);
   check('Refresh leaves the keyboard on the Refresh button (a click keeps focus there), with no map ring', await G(() => (!document.activeElement || document.activeElement === document.body || document.activeElement === document.getElementById('cv') || document.activeElement.id === 'btnRefresh3d') && !document.getElementById('stage').classList.contains('kbmap')));
 
   // ---- 7e. New tab opens the page in its own tab, in the same layout, with its own bar.
