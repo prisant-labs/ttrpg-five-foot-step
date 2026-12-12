@@ -224,11 +224,13 @@ const UI = (() => {
     ["walls", "Walls and doors", "Walls, doors", "Walls", "Every wall, door, window and secret door in the area and on its edge. Floor and objects stay"],
     ["objects", "Objects only", "Objects", "Objects", "Objects whose top-left square is in the area. Floor, walls and doors stay"],
   ];
+  const WINDOW_LABELS = { "": "Plain window", slit: "Arrow slit", stained: "Stained glass" }; // the window types; the key is the edge's variant ("" is null)
+  const WINDOW_NOTES = { "": "A pane of glass in the wall.", slit: "A narrow slit in a thick wall, for arrows.", stained: "Coloured panes held by lead." };
   const WALL_TYPES = { wall: "Wall", window: "Window", secret: "Secret", erase: "Erase" }; // the same words as the Wall tool's cards in the panel
   // The line under the Wall tool's cards. Windows stop walkers but not sight (edgeBlocksSight); player copies draw a secret door as a wall (playerView).
   const WALL_HINTS = {
     wall: "A solid wall along the cell edges you drag over.",
-    window: "A wall you can see through, in first person too. Nobody can walk through it.",
+    window: "A wall you can see through, in first person too. Nobody can walk through it. Pick the kind of window below.",
     secret: "A secret door. Player copies show it as a plain wall.",
     erase: "Removes every wall, window, door and secret door along your drag.",
   };
@@ -254,8 +256,9 @@ const UI = (() => {
       const tr = TERRAIN_BY_ID[st.terrainId];
       return { key: "t:" + st.terrainId, label: "Floor", name: tr ? tr.name : st.terrainId, icon: () => { const i = h("i"); if (tr) i.style.background = tr.color; return i; } };
     }
-    if (t === "wall") return { key: "w:" + st.wallType + ":" + st.map.settingId, label: "Wall", name: WALL_TYPES[st.wallType] || st.wallType,
-      icon: () => (st.wallType === "erase" ? h("i", { class: "void" }) : thumb({ placement: "edge", edge: { type: st.wallType } })) };
+    if (t === "wall") { const wv = st.wallType === "window" ? st.windowVariant || "" : "";
+      return { key: "w:" + st.wallType + ":" + wv + ":" + st.map.settingId, label: "Wall", name: wv ? WINDOW_LABELS[wv] : WALL_TYPES[st.wallType] || st.wallType,
+        icon: () => (st.wallType === "erase" ? h("i", { class: "void" }) : thumb({ placement: "edge", edge: { type: st.wallType, variant: wv || null } })) }; }
     if (t === "door") { const e = CATALOG_BY_ID[st.doorTypeId]; return e ? { key: "d:" + e.typeId + ":" + st.map.settingId, label: "Door", name: e.name, icon: () => thumb(e) } : null; }
     if (t === "object") { const e = CATALOG_BY_ID[st.objectTypeId]; return e ? { key: "o:" + e.typeId + ":" + st.placeRotation + ":" + st.map.settingId, label: "Object", name: e.name + (st.placeRotation ? ", " + st.placeRotation + "°" : ""), icon: () => thumb(e) } : null; }
     if (t === "prefab") { const d = Library.BY_ID[st.prefabId]; return d ? { key: "p:" + d.id, label: "Prebuilt", name: d.name, icon: () => { const s = h("span"); s.innerHTML = toolSvg("prefab"); return s.firstChild; } } : null; }
@@ -648,6 +651,13 @@ const UI = (() => {
         return b;
       })));
       kids.push(h("p", { class: "tool-note", id: "wallHint", text: WALL_HINTS[st.wallType] || "" }));
+      if (st.wallType === "window") { // the window type, "Plain window" first; it is stored in the edge's variant
+        kids.push(h("div", { class: "cat-grid edge-cards", role: "group", "aria-label": "Window type" }, Object.keys(WINDOW_LABELS).map((v) => {
+          const pic = h("canvas", { width: 156, height: 156, "aria-hidden": "true" }); Render2D.thumb(pic, { placement: "edge", edge: { type: "window", variant: v || null } }, st.map.settingId);
+          const on = (st.windowVariant || "") === v;
+          return h("button", { type: "button", class: "cat-item" + (on ? " on" : ""), "data-window": v, "aria-pressed": on ? "true" : "false", title: WINDOW_NOTES[v], onclick: () => choose("windowVariant", v || null) }, pic, h("span", { text: WINDOW_LABELS[v] }));
+        })));
+      }
     } else if (pt === "door") {
       kids.push(h("div", { class: "cat-grid edge-cards", role: "group", "aria-label": "Door" }, CATALOG.filter((e) => e.placement === "edge").map((e) => {
         // not the library's cached canvas: a canvas sits in one place, and the library would lose its door pictures
@@ -915,7 +925,8 @@ const UI = (() => {
         h("div", { class: "prop-head" }, h("div", {}, h("strong", { text: titleCase(get().type || "edge") }), h("small", { text: (s.side === "n" ? "North" : "West") + " side of cell " + s.x + ", " + s.y }))),
         fSelect("prop-edge-type", "Type", EDGE_TYPES.map((t) => [t, titleCase(t)]), () => get().type, (v) => up((x) => { x.type = v; })),
         isDoor ? fSelect("prop-edge-variant", "Door", DOOR_VARIANTS.map((t) => [t, titleCase(t)]), () => get().variant, (v) => up((x) => { x.variant = v; })) : null,
-        isDoor ? fSelect("prop-edge-state", "State", DOOR_STATES.map((t) => [t, titleCase(t)]), () => get().state, (v) => up((x) => { x.state = v; })) : null,
+        isDoor && get().variant !== "archway" ? fSelect("prop-edge-state", "State", DOOR_STATES.map((t) => [t, titleCase(t)]), () => get().state, (v) => up((x) => { x.state = v; })) : null, // an archway has no door: it is always open
+        get().type === "window" ? fSelect("prop-edge-window", "Window", Object.keys(WINDOW_LABELS).map((v) => [v, WINDOW_LABELS[v]]), () => get().variant || "", (v) => up((x) => { x.variant = v || null; })) : null,
         h("div", { class: "btn-row" }, btn("Delete", () => Editor.deleteSelection(), "danger")));
     } else if (s && s.kind === "cell") {
       const get = () => getCell(Editor.level(), s.x, s.y), up = (fn) => Editor.updateCell(s.x, s.y, fn), cell = get();

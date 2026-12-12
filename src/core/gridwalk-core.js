@@ -410,8 +410,9 @@ function entry(typeId, category, name, w, h, blocksMovement, blocksSight, sprite
     icon2d: typeId, sprite3d: Object.assign({ gen: typeId }, sprite), settings: settings || ALL,
   }, extra || {});
 }
+const SEE_THROUGH_DOORS = ["portcullis", "barred", "archway"]; // closed, these still let sight through (edgeBlocksSight)
 const door = (typeId, name, type, variant, state) =>
-  entry(typeId, "door", name, 1, 1, state !== "open", type !== "window", { kind: "edge", height: 1 }, ALL,
+  entry(typeId, "door", name, 1, 1, state !== "open", type !== "window" && !SEE_THROUGH_DOORS.includes(variant), { kind: "edge", height: 1 }, ALL,
     { placement: "edge", edge: { type, variant, state } });
 
 const CATALOG = [
@@ -422,6 +423,9 @@ const CATALOG = [
   door("door_portcullis", "Portcullis", "door", "portcullis", "closed"),
   door("door_secret", "Secret door", "secret", null, null),
   door("door_locked", "Locked door", "door", "wood", "locked"),
+  door("door_barred", "Barred door", "door", "barred", "closed"),
+  door("door_curtain", "Curtain", "door", "curtain", "closed"),
+  door("door_archway", "Archway", "door", "archway", "open"),
   // Hazards
   entry("pit", "hazard", "Pit", 1, 1, false, false, flat(), ALL, { dmOnly: true }),
   entry("spike_trap", "hazard", "Spike trap", 1, 1, false, false, flat(), ALL, { dmOnly: true }),
@@ -590,7 +594,9 @@ const CATEGORIES = [
 /** What a connector usually pairs with on the other level. */
 const COUNTERPART = { stairs_up: "stairs_down", stairs_down: "stairs_up", ladder: "ladder", trapdoor: "ladder", hatch: "ladder", portal: "portal", spiral_stairs: "spiral_stairs", rope: "rope" };
 const isConnector = (o) => !!(o && CATALOG_BY_ID[o.typeId] && CATALOG_BY_ID[o.typeId].connector);
-const DOOR_VARIANTS = ["wood", "iron", "double", "portcullis"];
+const DOOR_VARIANTS = ["wood", "iron", "double", "portcullis", "barred", "curtain", "archway"];
+/** Window types live in the edge's variant field. null is the plain window; makeEdge turns any other value into null. */
+const WINDOW_VARIANTS = ["slit", "stained"];
 const DOOR_STATES = ["closed", "open", "locked"];
 const EDGE_TYPES = ["wall", "door", "window", "secret"];
 
@@ -688,8 +694,9 @@ function makeEdge(x, y, side, type, state, variant) {
   const isDoor = type === "door";
   return {
     x, y, side, type,
-    state: isDoor ? (DOOR_STATES.includes(state) ? state : "closed") : null,
-    variant: isDoor ? (variant || "wood") : null,
+    // An archway has no door to shut, so it is always open. A window type given to a door falls back to a wood door.
+    state: isDoor ? (variant === "archway" ? "open" : DOOR_STATES.includes(state) ? state : "closed") : null,
+    variant: isDoor ? (WINDOW_VARIANTS.includes(variant) ? "wood" : variant || "wood") : type === "window" && WINDOW_VARIANTS.includes(variant) ? variant : null,
   };
 }
 const edgesEqual = (a, b) => (!a && !b) || (!!a && !!b && a.type === b.type && a.state === b.state && a.variant === b.variant);
@@ -706,7 +713,7 @@ function nearestEdge(level, wx, wy) {
 }
 
 /* ---- Sight and movement across edges (shared by 2D lighting and the raycaster) ---- */
-const edgeBlocksSight = (e) => !!e && (e.type === "wall" || e.type === "secret" || (e.type === "door" && e.state !== "open" && e.variant !== "portcullis"));
+const edgeBlocksSight = (e) => !!e && (e.type === "wall" || e.type === "secret" || (e.type === "door" && e.state !== "open" && e.variant !== "portcullis" && e.variant !== "barred"));
 const edgeBlocksMove = (e) => !!e && (e.type !== "door" || e.state !== "open");
 /** Walk a ray (dx,dy normalised) through the grid; returns how far it gets before a sight-blocking edge or empty space. */
 function castRay(level, ox, oy, dx, dy, maxDist) {
@@ -2221,4 +2228,4 @@ const Generators = (() => {
   return { run, newMap, sample, SAMPLES, wallOffEmpty, levelChoices, defaultLevels, hashStr, GENERATOR_VERSION, linkProblem, encodeLink, decodeLink, mapFromLink, recoverLink, linkReproduces };
 })();
 
-export { SCHEMA_VERSION, GRID_FEET, DEFAULT_SIZE, MAX_SIZE, TERRAINS, TERRAIN_BY_ID, SETTINGS, SETTING_BY_ID, SETTING_GROUPS, Library, CATALOG, CATALOG_BY_ID, CATEGORIES, COUNTERPART, getSetting, catalogFor, makeCell, makeLevel, makeMap, makeObject, makeEdge, inBounds, getCell, getEdge, setEdge, edgeValid, edgeKey, nearestEdge, effSize, objectAt, objectLayer, findObject, clampObject, feetBetween, measureSquares, measureFeet, radiusCells, ERASE_MODES, eraseTargets, eraseTargetAt, eraseIsEmpty, canonical, serialize, migrate, roundTripOk, edgeBlocksSight, edgeBlocksMove, castRay, flicker, levelBelow, locateObject, isConnector, clamp, clone, uid, createHistory, Generators, playerView };
+export { SCHEMA_VERSION, GRID_FEET, DEFAULT_SIZE, MAX_SIZE, TERRAINS, TERRAIN_BY_ID, SETTINGS, SETTING_BY_ID, SETTING_GROUPS, Library, CATALOG, CATALOG_BY_ID, CATEGORIES, COUNTERPART, getSetting, catalogFor, makeCell, makeLevel, makeMap, makeObject, makeEdge, DOOR_VARIANTS, WINDOW_VARIANTS, DOOR_STATES, inBounds, getCell, getEdge, setEdge, edgeValid, edgeKey, nearestEdge, effSize, objectAt, objectLayer, findObject, clampObject, feetBetween, measureSquares, measureFeet, radiusCells, ERASE_MODES, eraseTargets, eraseTargetAt, eraseIsEmpty, canonical, serialize, migrate, roundTripOk, edgeBlocksSight, edgeBlocksMove, castRay, flicker, levelBelow, locateObject, isConnector, clamp, clone, uid, createHistory, Generators, playerView };

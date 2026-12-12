@@ -16,7 +16,9 @@ const Raycaster = (() => {
   let hiTexFailed = false; // set once if 128 px textures could not be made; High then uses 64 px textures for the rest of the page session
   // edge codes: what a ray or the player meets on a cell edge
   const E_WALL = 1, E_WINDOW = 2, E_WOOD = 3, E_IRON = 4, E_DOUBLE = 5, E_PORT = 6, E_SECRET = 7, E_OPEN = 8, E_LOCKED = 10;
-  const OPAQUE = [0, 1, 0, 1, 1, 1, 0, 1, 0, 0, 1], BLOCKS = [0, 1, 1, 1, 1, 1, 1, 1, 0, 0, 1], IS_DOOR = [0, 0, 0, 1, 1, 1, 0, 0, 0, 0, 0];
+  const E_BARRED = 11, E_CURTAIN = 12, E_ARCH = 13, E_SLIT = 14, E_STAINED = 15; // added after the first ten so their numbers never moved
+  // indexed by edge code; the last five are barred door, curtain, archway, arrow slit, stained glass
+  const OPAQUE = [0, 1, 0, 1, 1, 1, 0, 1, 0, 0, 1, 0, 1, 0, 0, 0], BLOCKS = [0, 1, 1, 1, 1, 1, 1, 1, 0, 0, 1, 1, 1, 0, 1, 1], IS_DOOR = [0, 0, 0, 1, 1, 1, 0, 0, 0, 0, 0, 1, 1, 0, 0, 0];
   // Fire-like lights flicker; the amount is the brightness swing either side of normal. Render-only, never saved. Unlisted lights hold steady.
   const FIRE = 0.18, FLICKER = { torch: FIRE, brazier: FIRE, campfire: FIRE, fireplace: FIRE, bonfire: FIRE, fire: FIRE, candles: FIRE, chandelier: FIRE, forge: FIRE, lava: 0.06 };
   const DOOR_MS = 250; // how long a door takes to slide or rise
@@ -295,6 +297,41 @@ const Raycaster = (() => {
       const a = t.color, b = kind === "water" ? mixc(a, "#ffffff", 0.55) : mixc(a, "#000000", 0.4);
       s.floor[t.terrainId] = add((c) => GEN[kind](c, a, b, r, o), 12, 20 + list.length);
     }
+    // Added after every texture above on purpose: the floors take their noise seed from list.length, and the wall closure shares one stream.
+    // The new ones draw from their own seeds, so no existing texture changes.
+    const wall2 = genTex(t3.wall.gen, t3.wall.colors, 13);
+    const cut = (c, path) => { c.save(); c.globalCompositeOperation = "destination-out"; c.fillStyle = "#000"; path(c); c.fill(); c.restore(); };
+    s.edge[E_BARRED] = add((c) => { // a grille of iron bars: the gaps between them are see-through
+      c.fillStyle = "#4a4f58"; c.fillRect(0, 0, 3, T); c.fillRect(T - 3, 0, 3, T); for (let x = 7; x < T - 4; x += 8) c.fillRect(x, 0, 3, T);
+      c.fillRect(0, 4, T, 5); c.fillRect(0, 30, T, 4); c.fillRect(0, T - 8, T, 5);
+      c.fillStyle = "#858c97"; for (let x = 7; x < T - 4; x += 8) c.fillRect(x, 0, 1, T); c.fillRect(0, 4, T, 1); c.fillRect(0, 30, T, 1); c.fillRect(0, T - 8, T, 1);
+      c.fillStyle = "#c9a23a"; c.fillRect(50, 36, 5, 6);
+    }, 8, 41);
+    s.edge[E_CURTAIN] = add((c) => { // cloth in deep folds, hung from a brass rod
+      c.fillStyle = "#8a2f3d"; c.fillRect(0, 0, T, T);
+      for (let x = 0; x < T; x++) { c.fillStyle = "rgba(0,0,0," + (0.3 + 0.3 * Math.sin(x * 0.7)).toFixed(3) + ")"; c.fillRect(x, 0, 1, T); }
+      c.fillStyle = "rgba(255,255,255,.1)"; for (let x = 3; x < T; x += 9) c.fillRect(x, 8, 1, T - 14);
+      c.fillStyle = "#5a1b27"; c.fillRect(0, T - 6, T, 6); c.fillStyle = "#c9a23a"; c.fillRect(0, 0, T, 7); c.fillStyle = "#f0d27a"; c.fillRect(0, 1, T, 1); c.fillStyle = "#7f6118"; c.fillRect(0, 6, T, 1);
+    }, 8, 42);
+    s.edge[E_ARCH] = add((c) => { // a stone arch: the opening is clear to the floor
+      wall2(c);
+      const arch = (c2) => { c2.beginPath(); c2.moveTo(11, T); c2.lineTo(11, 26); c2.arc(32, 26, 21, Math.PI, 0); c2.lineTo(53, T); c2.closePath(); };
+      cut(c, arch);
+      c.save(); arch(c); c.strokeStyle = "rgba(0,0,0,.5)"; c.lineWidth = 3; c.stroke(); c.restore();
+      c.save(); c.beginPath(); c.arc(32, 26, 22.5, Math.PI * 1.05, Math.PI * 1.95); c.strokeStyle = "rgba(255,255,255,.18)"; c.lineWidth = 1; c.stroke(); c.restore();
+      c.fillStyle = "rgba(0,0,0,.3)"; c.fillRect(31, 1, 2, 4); // the keystone's joint
+    }, 12, 43);
+    s.edge[E_SLIT] = add((c) => { // a narrow slit: a thin see-through sliver
+      wall2(c);
+      cut(c, (c2) => { c2.beginPath(); c2.rect(29.5, 12, 5, 36); });
+      c.fillStyle = "rgba(0,0,0,.45)"; c.fillRect(28, 12, 1.5, 36); c.fillRect(34.5, 12, 1.5, 36); c.fillStyle = "rgba(255,255,255,.14)"; c.fillRect(28, 11, 8, 1);
+    }, 12, 44);
+    s.edge[E_STAINED] = add((c) => { // coloured panes held by lead lines in a wooden frame
+      wall2(c);
+      c.fillStyle = "#3a2c1c"; c.fillRect(11, 8, 42, 46);
+      const cols = ["#c8453f", "#3f78c4", "#e0b43c", "#3f9a58", "#8c4fb0"];
+      for (let ry = 0; ry < 3; ry++) for (let rx = 0; rx < 3; rx++) { c.fillStyle = cols[(rx * 2 + ry * 3) % 5]; c.fillRect(14 + rx * 13, 11 + ry * 14, 11, 12); c.fillStyle = "rgba(255,255,255,.25)"; c.fillRect(14 + rx * 13, 11 + ry * 14, 11, 1); }
+    }, 8, 45);
     texSets.set(key, s);
     return s;
   }
@@ -429,9 +466,12 @@ const Raycaster = (() => {
   function edgeCode(e) {
     if (e.type === "wall") return E_WALL;
     if (e.type === "secret") return E_SECRET;
-    if (e.type === "window") return E_WINDOW;
+    if (e.type === "window") return e.variant === "slit" ? E_SLIT : e.variant === "stained" ? E_STAINED : E_WINDOW;
+    if (e.variant === "archway") return E_ARCH; // always open, but it has a stone frame to draw
     if (e.state === "open") return E_OPEN;
     if (e.variant === "portcullis") return E_PORT;
+    if (e.variant === "barred") return E_BARRED;
+    if (e.variant === "curtain") return E_CURTAIN;
     if (e.state === "locked") return E_LOCKED;
     return e.variant === "iron" ? E_IRON : e.variant === "double" ? E_DOUBLE : E_WOOD;
   }
@@ -737,13 +777,13 @@ const Raycaster = (() => {
       const vert = tx < ty, t = vert ? tx : ty;
       if (t > 1.35) return null;
       const e = vert ? getEdge(L, sx > 0 ? cx + 1 : cx, cy, "w") : getEdge(L, cx, sy > 0 ? cy + 1 : cy, "n");
-      if (e) return e.type === "door" ? { e, dist: t } : null;
+      if (e && !(e.type === "door" && e.variant === "archway")) return e.type === "door" ? { e, dist: t } : null; // an archway has nothing to open: look past it
       if (vert) { cx += sx; tx += tdx; } else { cy += sy; ty += tdy; }
       if (!getCell(L, cx, cy)) return null;
     }
     return null;
   }
-  const doorName = (e) => (e.variant === "portcullis" ? "portcullis" : e.variant + " door");
+  const doorName = (e) => (e.variant === "portcullis" ? "portcullis" : e.variant === "curtain" ? "curtain" : e.variant + " door");
   function say(text) { note = text; noteUntil = performance.now() + 1800; }
   /** Open or close the door ahead. It is a real map edit: it goes through History, so Undo in the editor reverses it. */
   function useDoor(hit) {

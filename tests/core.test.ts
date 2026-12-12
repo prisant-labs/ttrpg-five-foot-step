@@ -67,7 +67,7 @@ describe("generators", () => {
 });
 
 describe("content", () => {
-  it("has the expected vocabulary", () => { expect(TERRAINS.length).toBe(25); expect(CATALOG.length).toBe(148); expect(Library.PREFABS.length).toBe(48); });
+  it("has the expected vocabulary", () => { expect(TERRAINS.length).toBe(25); expect(CATALOG.length).toBe(151); expect(Library.PREFABS.length).toBe(48); });
   it("every setting names known floors and objects", () => {
     for (const s of SETTINGS) { for (const t of [s.defaultTerrain, ...s.floorPalette]) expect(TERRAIN_BY_ID[t], s.settingId + " " + t).toBeTruthy(); for (const o of s.objectPalette) expect(CATALOG_BY_ID[o], s.settingId + " " + o).toBeTruthy(); }
   });

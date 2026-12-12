@@ -14,7 +14,7 @@ All art is generated in code. The editor makes no network requests and needs no 
 | **Phase 2 app** | `src/` | A working foundation on Vite, React, TypeScript, PixiJS and React Three Fiber. It is not at feature parity with phase 1; [docs/ROADMAP.md](docs/ROADMAP.md) lists what is ported. |
 | **Prototypes** | `prototypes/` | The Style Lab, which compares six visual looks, and the three.js 3D Spike. They are kept for reference only. |
 
-Both apps share one data core and one save format, schema v2 ([docs/SCHEMA.md](docs/SCHEMA.md)). The content library holds 25 floors, 148 objects, 33 settings, 48 prebuilt rooms and scenes, and 15 sample maps.
+Both apps share one data core and one save format, schema v2 ([docs/SCHEMA.md](docs/SCHEMA.md)). The content library holds 25 floors, 151 objects, 33 settings, 48 prebuilt rooms and scenes, and 15 sample maps.
 
 ## Quick start
 

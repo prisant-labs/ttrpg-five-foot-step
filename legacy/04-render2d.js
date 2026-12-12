@@ -536,6 +536,7 @@ const Render2D = (() => {
   function sideFrame(c, x, y, side, flip, fn) { c.save(); c.translate(x, y); if (side === "w") c.rotate(Math.PI / 2); if (flip) c.scale(1, -1); fn(); c.restore(); }
 
   /* ---- edges ---- */
+  const isArch = (e) => e.type === "door" && e.variant === "archway"; // no door and no wall: nothing is inked across it
   function edgeFrame(c, e) { c.translate(e.x, e.y); if (e.side === "w") c.rotate(Math.PI / 2); }
   function drawEdge(c, e, pal) {
     c.save(); edgeFrame(c, e);
@@ -550,14 +551,52 @@ const Render2D = (() => {
       c.save(); c.translate(0.5, 0); if (e.side === "w") c.rotate(-Math.PI / 2);
       c.lineWidth = 0.035; line(c, [0.055, -0.07, -0.055, -0.07, -0.055, 0, 0.055, 0, 0.055, 0.07, -0.055, 0.07], SKETCH ? INK : "#f6f2e8"); c.restore();
     } else if (e.type === "window") {
-      seg(-T / 2, 0.2); seg(0.8, 1 + T / 2); ridge(-T / 2, 0.2); ridge(0.8, 1 + T / 2);
-      rect(c, 0.2, -T * 0.32, 0.6, T * 0.64, SKETCH ? pal.door : "#bfe3f7", INK); line(c, [0.5, -T * 0.32, 0.5, T * 0.32], INK);
+      const wv = e.variant;
+      if (wv === "slit") { // an arrow slit: a narrow gap that splays wider on one face of a thick wall
+        seg(-T / 2, 0.38); seg(0.62, 1 + T / 2); ridge(-T / 2, 0.38); ridge(0.62, 1 + T / 2);
+        poly(c, [0.38, -T / 2, 0.62, -T / 2, 0.52, T / 2, 0.48, T / 2], SKETCH ? pal.door : "#bfe3f7", INK);
+        line(c, [0.5, -T / 2, 0.5, T / 2], INK);
+      } else if (wv === "stained") { // stained glass: coloured panes held by lead lines
+        seg(-T / 2, 0.2); seg(0.8, 1 + T / 2); ridge(-T / 2, 0.2); ridge(0.8, 1 + T / 2);
+        const panes = ["#c8453f", "#3f78c4", "#e0b43c"];
+        for (let i = 0; i < 3; i++) rect(c, 0.2 + i * 0.2, -T * 0.32, 0.2, T * 0.64, SKETCH ? pal.door : panes[i], INK);
+        if (DETAIL) line(c, [0.2, 0, 0.8, 0], INK);
+      } else {
+        seg(-T / 2, 0.2); seg(0.8, 1 + T / 2); ridge(-T / 2, 0.2); ridge(0.8, 1 + T / 2);
+        rect(c, 0.2, -T * 0.32, 0.6, T * 0.64, SKETCH ? pal.door : "#bfe3f7", INK); line(c, [0.5, -T * 0.32, 0.5, T * 0.32], INK);
+      }
     } else if (e.type === "door") {
       seg(-T / 2, 0.12); seg(0.88, 1 + T / 2); ridge(-T / 2, 0.12); ridge(0.88, 1 + T / 2);
       const v = e.variant || "wood", open = e.state === "open";
       const m = SKETCH ? [pal.door, pal.door, pal.door] : v === "iron" ? MAT.metal : tones(pal.door);
       c.lineWidth = DETAIL ? 0.035 : 0.05;
-      if (v === "portcullis") {
+      if (v === "archway") { // no door at all: two stone piers and the arch's ribs seen from above
+        const pm = SKETCH ? [pal.door, pal.door, pal.door] : MAT.stone;
+        block(c, 0.1, -0.1, 0.12, 0.2, pm, 0.02); block(c, 0.78, -0.1, 0.12, 0.2, pm, 0.02);
+        c.save(); c.lineWidth = 0.02; c.setLineDash([0.05, 0.05]); for (const y of [-0.06, 0.06]) line(c, [0.22, y, 0.78, y], SKETCH ? INK : "rgba(255,255,255,.6)"); c.restore();
+      } else if (v === "barred") { // iron bars: a grille of rails and uprights, see-through
+        const bm = SKETCH ? [pal.door, pal.door, pal.door] : MAT.iron;
+        if (open) {
+          c.save(); c.lineWidth = 0.02; c.setLineDash([0.05, 0.05]); c.strokeStyle = SKETCH ? INK : "rgba(255,255,255,.55)"; c.beginPath(); c.arc(0.12, 0, 0.76, 0, Math.PI / 2); c.stroke(); c.restore();
+          block(c, 0.07, 0, 0.06, 0.76, bm, 0.015);
+          for (const y of [0.1, 0.23, 0.36, 0.49, 0.62]) rect(c, 0.1, y, 0.07, 0.04, bm[1], INK);
+        } else {
+          rect(c, 0.12, -0.08, 0.76, 0.16, SKETCH ? null : "rgba(0,0,0,.3)", null);
+          block(c, 0.12, -0.11, 0.76, 0.04, bm, 0.01); block(c, 0.12, 0.07, 0.76, 0.04, bm, 0.01);
+          for (let i = 0; i < 7; i++) rect(c, 0.17 + i * 0.1, -0.07, 0.04, 0.14, bm[1], INK);
+        }
+      } else if (v === "curtain") { // a hanging cloth: wavy folds on a rod; open, it is bunched to one side
+        const cloth = SKETCH ? pal.door : "#8a2f3d", fold = (x0, x1, n, amp, w) => {
+          const step = (x1 - x0) / n, path = () => { c.beginPath(); c.moveTo(x0, 0); for (let i = 0; i < n; i++) c.quadraticCurveTo(x0 + step * (i + 0.5), i % 2 ? amp : -amp, x0 + step * (i + 1), 0); };
+          c.lineCap = "round"; path(); c.lineWidth = w + 0.025; c.strokeStyle = INK; c.stroke();
+          path(); c.lineWidth = w; c.strokeStyle = cloth; c.stroke();
+          if (!SKETCH && DETAIL) { path(); c.lineWidth = w * 0.22; c.strokeStyle = "rgba(255,255,255,.28)"; c.stroke(); }
+          c.lineCap = "butt";
+        };
+        c.save(); c.lineWidth = 0.02; line(c, [0.12, 0, 0.88, 0], INK); c.restore();
+        if (open) fold(0.14, 0.32, 3, 0.07, 0.11); else fold(0.14, 0.86, 6, 0.06, 0.09);
+        circ(c, 0.12, 0, 0.035, SKETCH ? pal.door : MAT.gold[1], INK); circ(c, 0.88, 0, 0.035, SKETCH ? pal.door : MAT.gold[1], INK);
+      } else if (v === "portcullis") {
         thin(c, 0.7, () => { c.setLineDash([0.04, 0.04]); line(c, [0.12, 0, 0.88, 0], SKETCH ? INK : "#f6f2e8"); c.setLineDash([]); });
         for (const x of open ? [0.16, 0.84] : [0.2, 0.35, 0.5, 0.65, 0.8]) rect(c, x - 0.05, -0.05, 0.1, 0.1, SKETCH ? INK : "#3d4148", SKETCH ? null : "#f6f2e8");
       } else if (open) {
@@ -932,7 +971,7 @@ const Render2D = (() => {
     for (const o of byLayer[1]) drawObject(c, o, 1);
     // 9. walls and doors
     if (sk) {
-      const segs = edgesNear.slice(), thinSegs = [];
+      const segs = edgesNear.filter((e) => !isArch(e)), thinSegs = [];
       for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
         if (!level.cells[y][x]) continue;
         if (!cellAt(x, y - 1) && !getEdge(level, x, y, "n")) thinSegs.push({ x, y, side: "n" });
@@ -951,7 +990,7 @@ const Render2D = (() => {
     } else {
       const hpx = 1.5 * px1, hw = WALL_T + hpx * 2, hl = 1 + WALL_T + hpx * 2, ho = WALL_T / 2 + hpx;
       c.fillStyle = pal.wallHalo; c.beginPath();
-      for (const e of edgesNear) { if (e.side === "n") c.rect(e.x - ho, e.y - ho, hl, hw); else c.rect(e.x - ho, e.y - ho, hw, hl); }
+      for (const e of edgesNear) { if (isArch(e)) continue; if (e.side === "n") c.rect(e.x - ho, e.y - ho, hl, hw); else c.rect(e.x - ho, e.y - ho, hw, hl); }
       c.fill();
       for (const e of edgesNear) if (e.type === "wall") drawEdge(c, e, pal);
     }
