@@ -471,7 +471,9 @@ kbd { font: 10px/1 var(--font-mono); color: var(--muted); }
 #fpHelp { position: absolute; left: 0; right: 0; bottom: 8px; text-align: center; font-size: 12px; color: #e8e2d2; text-shadow: 0 1px 2px #000, 0 0 6px #000; pointer-events: none; padding: 0 12px; }
 /* While walking, the level button, the Levels panel's list and buttons, and the Walk controls in the line along the bottom stay usable.
    The rail's tools do too: they dim themselves (#app.tools-away) and a click goes back to the map. Fields for the map are dimmed. */
-#app.walking #props, #app.walking #levelProps, #app.walking #mapProps, #app.walking #stHover, #app.walking #stZoom { opacity: .45; pointer-events: none; }
+#app.walking #props, #app.walking #levelProps, #app.walking #mapProps { opacity: .45; pointer-events: none; }
+/* The coordinates and zoom describe the 2D map, which Walk and Bird's-eye do not show; their width goes to the view's keys. */
+#app.tools-away #stHover, #app.tools-away #stZoom { display: none; }
 
 /* ---- narrow screens: panels float over the map; the editor itself is desktop-first ---- */
 @media (max-width: 860px) {

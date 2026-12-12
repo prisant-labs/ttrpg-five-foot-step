@@ -13,7 +13,7 @@ The owner chose this layout on 2026-12-11, after five prototype rounds of the le
 - **The Setting item** opens the setting picker, the same one as the map chip's setting part.
 - **Properties of a selected thing** appear at the top of the panel. The right panel is gone.
 - **Grid, Light, Below and Style** sit in the top bar, after Map, Bird's-eye and Walk. In Walk and Bird's-eye they turn invisible but keep their place, so nothing else in the top bar moves.
-- **The bar on the map is gone.** Its content moved to the line along the bottom of the window: the tool and its keys, the tool's current choice or Erase's four choices, and in Walk or Bird's-eye that view's keys and controls. The coordinates, zoom and save state stay on the right of that line.
+- **The bar on the map is gone.** Its content moved to the line along the bottom of the window: the tool and its keys, the tool's current choice or Erase's four choices, and in Walk or Bird's-eye that view's keys and controls. The coordinates, zoom and save state stay on the right of that line. In Walk and Bird's-eye the coordinates and zoom hide, because they describe the 2D map, and the view's keys get their width.
 
 ## Decisions taken while building
 
