@@ -6,9 +6,9 @@
 //
 // Refreshing the references (after an intended visual change, or when a Playwright update brings a new Chromium):
 //   1. Open the failing "Browser tests" run on GitHub and download its e2e-screenshots artifact, for example
-//      gh run download <run id> -n e2e-screenshots -D _local/ci-shots
-//   2. Look at the images in _local/ci-shots/diff/ and confirm every change is one you meant.
-//   3. npm run screenshots:accept -- _local/ci-shots
+//      gh run download <run id> -n e2e-screenshots -D _local/ci-shots/pr<NN>
+//   2. Look at the images in _local/ci-shots/pr<NN>/diff/ and confirm every change is one you meant.
+//   3. npm run screenshots:accept -- _local/ci-shots/pr<NN>
 //   4. Commit e2e/reference/ with the change that caused it.
 // Never accept screenshots taken on Windows or macOS: the script refuses unless they come from a folder you name.
 import fs from "node:fs";
