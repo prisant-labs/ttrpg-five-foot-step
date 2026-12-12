@@ -1,6 +1,6 @@
 # First-person renderer: the detail system
 
-This page is the reference for how the phase 1 first-person view chooses how sharp to draw. The code is in [legacy/05-raycaster.js](../legacy/05-raycaster.js), the Help panel controls are in [legacy/07-ui.js](../legacy/07-ui.js), and the reasoning behind the design is in [the quality plan](research/2026-12-08-first-person-quality-plan.md). Read this page before you change anything that first person draws.
+This page is the reference for how the phase 1 first-person view chooses how sharp to draw. The code is in [legacy/05-raycaster.js](../legacy/05-raycaster.js), the Preferences controls (the gear button in the top bar) are in [legacy/07-ui.js](../legacy/07-ui.js), and the reasoning behind the design is in [the quality plan](research/2026-12-08-first-person-quality-plan.md). Read this page before you change anything that first person draws.
 
 The short version: first person draws at a chosen number of rows and the browser stretches the picture to fit the screen. **Normal** is the original look and never changes. **High**, the default, adds bigger row counts and lowers itself on a slow computer.
 
@@ -99,8 +99,9 @@ Two browser preferences hold the choices. The editor's `store` helper keeps them
 |---|---|---|
 | `gridwalk.fpDetail` | `"normal"` or `"high"` | High |
 | `gridwalk.fpSmooth` | `"on"` or `"off"` | Off (crisp pixels) |
+| `gridwalk.fpMouse` | `"lock"` or `"drag"` | Hold and drag (the default since 2026-12-11, the owner's choice to try; before, Mouse lock) |
 
-They are not map data because they describe the computer and the person, not the map. A DM who opens a shared map should get their own screen's setting, and the save format (schema v2) needs no new version. The Help panel writes them. `init()` reads them and calls `Raycaster.setDetail(...)` and `Raycaster.setSmooth(...)`, next to the `setReduceMotion` call. The control ids are `help-fp-detail` (a select) and `help-fp-smooth` (a checkbox). Keep those ids, because the tests use them.
+They are not map data because they describe the computer and the person, not the map. A DM who opens a shared map should get their own screen's setting, and the save format (schema v2) needs no new version. The Preferences dialog (`openPrefs()`, opened by the gear button) writes them. `init()` reads them and calls `Raycaster.setDetail(...)` and `Raycaster.setSmooth(...)`, next to the `setReduceMotion` call. The mouse mode is chosen in the Walk bar (`#mbMouse`, `setMouseMode()` in `legacy/07-ui.js`), not in Preferences, and `init()` passes it to `Raycaster.setMouseMode(...)`. The control ids are `help-fp-detail` (a select) and `help-fp-smooth` (a checkbox). Keep those ids, with their old `help-` prefix, because the tests use them.
 
 ## Test hooks
 
@@ -116,7 +117,12 @@ These are on `window.Gridwalk.Raycaster`.
 | `ladderFor(level, viewHeight)` | The ladder for a level and a view height. |
 | `renderOnce()` | Draws one frame and returns its cost. It never feeds the controller. |
 | `poke({ x, y, a, pitch })` | Sets the player position, angle and pitch. |
-| `debug()` | Returns `W`, `H`, `fps`, `x`, `y`, `a`, `level`, `sprites`, `locked`, `ghost`, `passDoors`, and the detail fields `detail`, `adapt`, `smooth`, `ladder`, `rows` (the pin, or 0), `fade` (the entry fade still to run, 0 when the view is fully bright), `measuring` (true until entry measurement has picked a step), `texSize` (64 or 128) and `lightRes` (2 or 4). While first person is open, the last two describe the level being drawn; otherwise they describe what the next entry will use. |
+| `setMouseMode(mode)` | `"drag"` (the default: hold a button on the view and drag; never captured) or `"lock"` (the pointer is captured on entry and on a click on the view). Anything else means `"drag"`. Switching to `"drag"` while captured frees the pointer without leaving first person. |
+| `releaseMouse()` | Frees a captured pointer without leaving first person, as M does. The `?` key uses it before it opens the shortcuts. |
+| `goToLevel(i, start)` | Walks level `i` instead: same spot if it can stand there, else at `start` (from `Editor.walkStart()`). The level button and the Levels panel use it while walking. |
+| `walked()` | `{ id, name }` of the level being walked, or null outside first person. The walker knows its level by this id, not by its place in the list. |
+| `reconcile()` | Finds the walked level again by id after an edit, undo or redo, and returns its index, -1 if it is gone, or -2 if it changed and has no floor left to stand on. A level that changed (any op on it, its replacement, a new set of levels, or a map property such as the setting, all reported by `noteOp(op)` from the editor's History listener) is prepared again; the player stays put if they can stand there, else moves to the nearest open floor. `Editor.syncWalk()` calls it from `fixLevelIndex()`, so it runs after every edit, undo and redo; on -1 or -2 it ends first person at once and shows a message that says why. |
+| `debug()` | Returns `W`, `H`, `fps`, `x`, `y`, `a`, `level`, `levelId` (the walked level's id), `stale` (an edit touched that level since it was prepared), `sprites`, `locked`, `mouse` (`"lock"` or `"drag"`), `ghost`, `passDoors`, and the detail fields `detail`, `adapt`, `smooth`, `ladder`, `rows` (the pin, or 0), `fade` (the entry fade still to run, 0 when the view is fully bright), `measuring` (true until entry measurement has picked a step), `texSize` (64 or 128) and `lightRes` (2 or 4). While first person is open, the last two describe the level being drawn; otherwise they describe what the next entry will use. |
 
 Every e2e script that takes a first-person screenshot must pin detail before it enters first person:
 
@@ -128,7 +134,7 @@ The reference screenshots were taken at 380 rows. Without the pin, a fast or slo
 
 ## Proving that Normal is unchanged
 
-`npm run fp-ab` runs [scripts/fp-ab.cjs](../scripts/fp-ab.cjs). It builds the editor from `main` into a temporary folder, builds this checkout, and compares first-person canvas pixels (by hash) for every sample map at each of Normal's four row counts. A correct result is `60 identical, 0 different`. Run it before any first-person change and again after.
+`npm run fp-ab` runs [scripts/fp-ab.cjs](../scripts/fp-ab.cjs). It builds the editor from `main` into a temporary folder, builds this checkout, and compares first-person canvas pixels (by hash) for every sample map at each of Normal's four row counts. A correct result is `60 identical, 0 different`. Run it before any first-person change and again after. An art-only pull request, one that only redraws sprites, textures or door and window looks, may end with some frames different under decision D12 in [TRANSITION.md](TRANSITION.md): it lists what it redrew and attaches before and after screenshots at Normal and High.
 
 What it proves: at those 60 combinations, Normal draws walls, floors, ceilings, sprites, light and fog byte for byte as `main` does, and a step change does not alter the pitch.
 
@@ -143,7 +149,7 @@ Stage 2 of the plan added 128 px textures and four light samples per square at H
 3. If the feature changes what is drawn per frame, check whether the step controller's cost prediction still holds. The prediction assumes cost follows pixel count.
 4. If a feature costs time only on entry (as 128 px textures do), measure that cost on a slow CPU and decide whether it belongs inside the 0.24 s entry fade.
 5. Read the level through the same names the hook needs: keep `fade`, `RES`, `resIdx`, `setResolution`, `renderOnce`, `poke`, `debug` and the `return { enter, exit,` anchor, or update the hook in `scripts/fp-ab.cjs`.
-6. Keep the preference in a browser key (`gridwalk.` prefix), never in the map. If the feature has its own switch, add a Help panel control with a stable id and one plain-words hint.
+6. Keep the preference in a browser key (`gridwalk.` prefix), never in the map. If the feature has its own switch, add a Preferences control (`openPrefs()` in `legacy/07-ui.js`) with a stable id and one plain-words hint.
 7. Update the pinned High screenshots (`fp-high-dungeon.png`, `fp-high-village.png`). Their references come from a Linux CI run through `npm run screenshots:accept -- <folder>`, never from Windows or macOS.
 8. Add a check to `e2e/editor-fp-detail.cjs` for the new behaviour.
 9. Add a line to `CHANGELOG.md` and update this page.

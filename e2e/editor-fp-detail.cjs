@@ -23,7 +23,7 @@ const FILE = 'file://' + path.resolve('dist-legacy/gridwalk.html');
   // In first person: look up by `pitch` rows, pin `level` at `rows`, and read back the rows and the pitch, in one synchronous step (poke returns the player).
   const stepPitch = (level, pitch, rows) => G(([l, p, r]) => { const R = Gridwalk.Raycaster; R.poke({ pitch: p }); R.setDetail(l, { adapt: false, rows: r }); return { H: R.debug().H, pitch: R.poke({}).pitch }; }, [level, pitch, rows]);
   const leave = async () => { await page.keyboard.press('Escape'); await page.waitForFunction(() => !Gridwalk.Raycaster.isActive(), null, { timeout: 5000 }); await page.waitForTimeout(150); };
-  await page.click('text=Create map');
+  await page.click('#new-create');
 
   // ---- 1. The step logic, fed made-up frame costs. Pure functions: no browser timing involved.
   const steps = await G(() => {
@@ -154,8 +154,8 @@ const FILE = 'file://' + path.resolve('dist-legacy/gridwalk.html');
   check('high adaptive: still on a step 1.5 s later', a2.ladder.includes(a2.H), { H: a2.H, fps: Math.round(a2.fps) });
   await leave();
 
-  // ---- 4. The Help panel controls: detail is stored and survives a reload; smooth scaling changes how the view is scaled.
-  await page.click('#btnHelp');
+  // ---- 4. The Preferences controls (the gear in the top bar): detail is stored and survives a reload; smooth scaling changes how the view is scaled.
+  await page.click('#btnPrefs');
   check('detail control shows High by default', (await page.inputValue('#help-fp-detail')) === 'high', await page.inputValue('#help-fp-detail'));
   await page.selectOption('#help-fp-detail', 'normal');
   const stored = await G(() => localStorage.getItem('gridwalk.fpDetail'));
@@ -164,12 +164,12 @@ const FILE = 'file://' + path.resolve('dist-legacy/gridwalk.html');
   await page.click('#modalRoot button:has-text("Close")');
   await page.reload(); await page.waitForTimeout(400);
   check('after a reload, detail is Normal', (await dbg()).detail === 'normal', (await dbg()).detail);
-  await page.click('text=Create map');
+  await page.click('#new-create');
   await enterSample('dungeon');
   const look = () => G(() => getComputedStyle(document.getElementById('fp')).imageRendering);
   check('crisp pixels by default', (await look()) === 'pixelated', await look());
   await leave();
-  await page.click('#btnHelp');
+  await page.click('#btnPrefs');
   check('detail control shows Normal after the reload', (await page.inputValue('#help-fp-detail')) === 'normal', null);
   check('smooth box starts unticked', !(await page.isChecked('#help-fp-smooth')), null);
   await page.check('#help-fp-smooth');

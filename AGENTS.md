@@ -26,7 +26,8 @@ npm run fingerprints:update  # rewrite tests/fingerprints/generators.json; only 
 npm run sweep:update   # rewrite tests/sweep/known-failures.txt; only when a known generator bug was fixed, never to hide a new one
 npm run build:site     # assemble the GitHub Pages site into _site/ (runs both builds first)
 npm run e2e            # browser checks of the phase 1 editor (needs Chromium, see below); on Linux also compares 16 screenshots with e2e/reference/
-npm run screenshots:accept -- <folder>  # refresh e2e/reference/ from a CI run's e2e-screenshots artifact (never from Windows or macOS)
+npm run screenshots:fetch -- <PR number>  # download a PR's CI screenshots and list those that differ; add --accept to refresh just those references
+npm run screenshots:accept -- <folder>  # refresh all 16 references from a downloaded e2e-screenshots artifact (never from Windows or macOS)
 npm run e2e:app        # browser smoke test of the phase 2 app
 npm run fp-ab          # builds main and this checkout; Normal first person must draw byte-identical frames (prints 60 identical, 0 different)
 ```
@@ -50,7 +51,7 @@ src/store.ts             zustand store; every edit goes through the op history
 src/render2d/            PixiJS view        src/render3d/   React Three Fiber view
 tests/                   vitest             e2e/            Playwright scripts
 prototypes/              Style Lab and the three.js 3D spike (reference only)
-docs/                    SCHEMA.md, ROADMAP.md, TESTING.md, FIRST-PERSON.md, RELEASING.md, HISTORY.md, BACKLOG.md, TRANSITION.md, research/ (dated reports), plans/ (approved build plans)
+docs/                    SCHEMA.md, ROADMAP.md, TESTING.md, FIRST-PERSON.md, RELEASING.md, HISTORY.md, BACKLOG.md, TRANSITION.md, research/ (dated reports), plans/ (approved build plans), learn/ (living learning guides)
 ```
 
 ## Rules that must hold
@@ -64,6 +65,8 @@ docs/                    SCHEMA.md, ROADMAP.md, TESTING.md, FIRST-PERSON.md, REL
 
 ## Adding content
 
+New objects stay out of existing settings' object palettes, themes and prebuilt recipes, so existing maps do not change (decision D13 in `docs/TRANSITION.md`); `tests/fingerprints/generators.json` must not change in a content pull request. Object art stays drawn in code (D11). Each art or content pull request states the editor's size before and after (D15).
+
 The table in `docs/ROADMAP.md` ("Adding content") lists exactly which tables to touch for a floor, object, prebuilt or setting. After adding: `npm run sync-core && npm run check`, then `npm run e2e` and look at `e2e/out/x-icons-*.png`, `x-sprites.png`, `x-prefabs.png` and `x-settings-*.png`.
 
 ## Working agreements
@@ -73,11 +76,11 @@ The table in `docs/ROADMAP.md` ("Adding content") lists exactly which tables to 
 - Prefer porting behaviour from `legacy/` over inventing new behaviour in `src/`. The phase 1 file is the reference.
 - **New features go into phase 1 first** (decision D4, settled 2026-12-09 in `docs/TRANSITION.md`). Put their data logic in the shared core files (`legacy/01-model.js`, `01b-library.js`, `02-history.js`, `06-generators.js`) and run `npm run sync-core`, so the port gets it for free. UI and drawing code stays in the other `legacy/` files. Phase 2 is paused: keep it building and passing its tests, but do not start phase 2 backlog rows unless the owner asks.
 - Keep `docs/ROADMAP.md` and `docs/SCHEMA.md` current when status or vocabulary changes.
-- **First person** (`docs/FIRST-PERSON.md`): every e2e script that screenshots first person pins detail first with `Gridwalk.Raycaster.setDetail('normal', { adapt: false, rows: 380 })` and waits for `Gridwalk.Raycaster.debug().fade === 0` before the screenshot. Normal detail must stay pixel-identical: run `npm run fp-ab` before and after any first-person change. Detail and smooth scaling are browser preferences (`gridwalk.fpDetail`, `gridwalk.fpSmooth`), never map data. Drawing functions for textures and sprites use the 64-unit design grid `T`, never the buffer size `TS`, so they draw correctly at both sizes.
+- **First person** (`docs/FIRST-PERSON.md`): every e2e script that screenshots first person pins detail first with `Gridwalk.Raycaster.setDetail('normal', { adapt: false, rows: 380 })` and waits for `Gridwalk.Raycaster.debug().fade === 0` before the screenshot. Normal detail must stay pixel-identical: run `npm run fp-ab` before and after any first-person change. The one exception is an art-only pull request (decision D12 in `docs/TRANSITION.md`): it lists what it redrew and attaches before and after screenshots at Normal and High. Detail and smooth scaling are browser preferences (`gridwalk.fpDetail`, `gridwalk.fpSmooth`), never map data. Drawing functions for textures and sprites use the 64-unit design grid `T`, never the buffer size `TS`, so they draw correctly at both sizes.
 
 ## Repo conventions
 
-- **`_local/` is gitignored and never committed.** It holds the original build chat export, the handoff zip, audits and session logs. Session logs go in `_local/_session-logs/`.
+- **`_local/` is gitignored and never committed.** `_local/README.md` maps its folders: session logs in `_local/_session-logs/`, prototype rounds in `_local/designs/`, CI screenshots in `_local/ci-shots/pr<NN>/`, release notes in `_local/release-notes/`, and saved command output in `_local/runs/<date>/`. Write nothing at its top level.
 - **Line endings are LF** (`.gitattributes`). The generated-core drift check compares bytes, so do not let an editor rewrite line endings.
 - **Do not add a formatter or linter that rewrites `legacy/`.** The phase 1 editor is built by concatenation, and its output is checked byte for byte in review.
 - **Work on a branch and open a pull request.** The owner added this repo to the solo-repo merge list on 2026-12-06, so merges go through the solo-repo merge check (`rules/solo-repo-merges.md` in the owner's global config). Adding a push trigger to `pages.yml` or making the repo public still needs the owner's yes.

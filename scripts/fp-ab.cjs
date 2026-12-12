@@ -14,14 +14,16 @@
 // A change that keeps this at 0 different has not changed how Normal draws walls, floors, ceilings, sprites, light or fog at those views.
 //
 // What it does not prove. Other positions, other pitches, walking, door animation, torch flicker (reduce motion holds it steady),
-// the entry fade (frozen at 0, see below), High detail, the HUD and minimap (only the 3D canvas is compared), other window sizes (1440 x 900
-// only), other browsers, or which row count the adaptive stepper picks. A 32-bit hash can in principle call two different frames equal,
+// the entry fade (frozen at 0, see below), High detail, the HUD and minimap (only the 3D canvas is compared), other view sizes (the view is
+// pinned to 1100 x 780 px, see below), other browsers, or which row count the adaptive stepper picks. A 32-bit hash can in principle call two different frames equal,
 // about once in four billion.
 //
 // How it stays repeatable. Each frame is drawn by renderOnce() inside one synchronous evaluate, so the animation loop cannot run in between.
 // Reduce motion is on, so flicker and door animation do not depend on the clock. The entry fade is frozen at 0 just before each frame:
 // without that, an unfinished fade darkens frames by an amount that depends on machine speed. A status-bar message makes the bar 2 px
 // taller while it shows, which narrows the view's aspect and can change its width by 2 columns, so that padding is removed in both copies.
+// The view itself (#fpWrap) is pinned to 1100 x 780 px at the window's top left in both copies. The canvas takes its shape from the view,
+// so without the pin a change to the editor's layout around the view (the 2026-12-11 rail layout, say) would make every frame differ.
 //
 // Both files get a small injected hook before the anchor "return { enter, exit," in legacy/05-raycaster.js. It sets `fade = 0` and, for a
 // baseline that has no setDetail(), pins the row count through `RES`, `resIdx` and `setResolution()`. Keep those names, or update the hook.
@@ -52,7 +54,7 @@ function patched(file) {
   // A status-bar message adds 2 px of padding for about four seconds, which shrinks the view and changes its width at some row counts.
   // Whether a message is showing when a frame is pinned depends on timing, so the padding is removed in both copies.
   if (!s.includes('</head>')) throw new Error('no </head> in ' + file);
-  s = s.replace('</head>', '<style>#stTool.flash { padding-top: 0 !important; padding-bottom: 0 !important; }</style></head>');
+  s = s.replace('</head>', '<style>#stTool.flash { padding-top: 0 !important; padding-bottom: 0 !important; } #fpWrap { position: fixed !important; inset: auto !important; left: 0 !important; top: 0 !important; width: 1100px !important; height: 780px !important; }</style></head>');
   s = s.replace(HOOK_AT, 'return { __abPrep: () => { fade = 0; }, __abRows: (rows) => { if (typeof RES !== "undefined" && RES.indexOf(rows) >= 0) { resIdx = RES.indexOf(rows); setResolution(); return true; } return false; }, enter, exit,');
   const out = path.join(os.tmpdir(), 'fpab-' + crypto.createHash('md5').update(path.resolve(file)).digest('hex').slice(0, 8) + '.html');
   fs.writeFileSync(out, s); temps.push(out);
@@ -63,7 +65,7 @@ async function shoot(file) {
   const page = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage();
   const errs = []; page.on('pageerror', (e) => errs.push(e.message));
   await page.goto('file://' + patched(file)); await page.waitForTimeout(500);
-  await page.uncheck('#new-gen'); await page.click('text=Create map'); await page.waitForTimeout(200);
+  await page.keyboard.press('Escape'); await page.waitForTimeout(200); // close the start-up picker; each sample is loaded below
   const ids = await page.evaluate(() => Gridwalk.Generators.SAMPLES.map((s) => s.id));
   const res = {};
   for (const id of ids) {

@@ -21,7 +21,7 @@ This section is updated as each stage lands. The design reference for what has b
 | Stage | Status | Pull request | Notes |
 |---|---|---|---|
 | 1. Detail setting, High steps, smooth scaling (options 1 and 2) | Merged 2026-12-09 | [#26](https://github.com/prisant-labs/ttrpg-five-foot-step/pull/26) | See "Stage 1 decisions" below |
-| 2. 128 px textures and four light samples per square (options 3 and 4) | Merged 2026-12-09 | [#27](https://github.com/prisant-labs/ttrpg-five-foot-step/pull/27) | Scale-only textures. The new detail art waits for the owner to see High at the table. See "Stage 2 results" below |
+| 2. 128 px textures and four light samples per square (options 3 and 4) | Merged 2026-12-09 | [#27](https://github.com/prisant-labs/ttrpg-five-foot-step/pull/27) | Scale-only textures. The new detail art waited for the owner to see High at the table; the owner lifted that wait on 2026-12-12 (decision D14 in `docs/TRANSITION.md`). See "Stage 2 results" below |
 | Fix: the step each level settles on when the computer is slow | Merged 2026-12-09 | [#28](https://github.com/prisant-labs/ttrpg-five-foot-step/pull/28) | Normal keeps its original rule; High drops only past 13 ms. See the correction under "Stage 1 decisions" |
 | 3. Graphics-card drawing (option 5) | Held for the owner's play-test | | D4 was settled on 2026-12-09 (phase 1 first), so the route is 5a, WebGL2 inside phase 1. It starts only if High at full resolution is not sharp enough on the owner's own computer |
 

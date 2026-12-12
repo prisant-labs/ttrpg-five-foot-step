@@ -12,7 +12,7 @@ const path = require('path'), fs = require('fs');
   await page.goto('file://' + path.resolve('dist-legacy/gridwalk.html')); await page.waitForTimeout(400);
   const G = (fn, a) => page.evaluate(fn, a), log = (k, v) => console.log(k + ': ' + JSON.stringify(v));
   const save = async (name, url) => fs.writeFileSync('e2e/out/' + name, Buffer.from(url.split(',')[1], 'base64'));
-  await page.click('text=Create map');
+  await page.click('#new-create');
   // 1. every new object, in three styles
   for (const style of ['tactical', 'parchment', 'painted']) {
     await save('x-icons-' + style + '.png', await G((style) => {
@@ -71,7 +71,7 @@ const path = require('path'), fs = require('fs');
   if (!pc.originalUntouched) bad('playerView changed the level');
   await G(() => Gridwalk.Editor.setMap(Gridwalk.Generators.sample('dungeon')));
   const exportName = async (tick) => {
-    await page.click('#btnExport');
+    await page.click('#btnFile'); await page.click('#btnExport');
     if (tick) await page.check('#exp-player');
     const labelsDisabled = await page.$eval('#exp-labels', (el) => el.disabled);
     const [dl] = await Promise.all([page.waitForEvent('download'), page.click('.modal .btn.primary')]);

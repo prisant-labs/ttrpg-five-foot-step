@@ -3,6 +3,8 @@
 // Set CHROME_PATH to use an installed Chrome; otherwise Playwright's full Chromium is used.
 require('fs').mkdirSync('e2e/out', { recursive: true });
 const { chromium } = require('playwright');
+// The map style is chosen in the Display panel on the map (menu plan slice 3): open it, click the style, close it with Esc.
+const pickStyle = async (p, id) => { await p.click('#btnStyle'); await p.click('#styleMenu .style-row[data-style="' + id + '"]'); };
 const fs = require('fs'), path = require('path');
 let failed = 0;
 const check = (name, ok, detail) => { console.log((ok ? 'PASS' : 'FAIL') + ': ' + name + (detail !== undefined ? ' (' + (typeof detail === 'string' ? detail : JSON.stringify(detail)) + ')' : '')); if (!ok) failed++; };
@@ -16,7 +18,7 @@ const check = (name, ok, detail) => { console.log((ok ? 'PASS' : 'FAIL') + ': ' 
   await page.goto('file://' + path.resolve('dist-legacy/gridwalk.html'));
   await page.waitForTimeout(500);
   const G = (fn, arg) => page.evaluate(fn, arg);
-  await page.uncheck('#new-gen'); await page.click('text=Create map'); await page.waitForTimeout(200);
+  await page.click('#new-blank'); await page.click('#new-create'); await page.waitForTimeout(200);
   const box = await page.locator('#cv').boundingBox();
   const cellPt = async (x, y) => { const v = await G(() => Gridwalk.Editor.state.view); return { x: box.x + v.ox + x * v.zoom, y: box.y + v.oy + y * v.zoom }; };
   const drag = async (a, b, opts = {}) => {
@@ -29,7 +31,7 @@ const check = (name, ok, detail) => { console.log((ok ? 'PASS' : 'FAIL') + ': ' 
   const label = () => G(() => { const E = Gridwalk.Editor, m = E.state.measure; return m ? Gridwalk.Render2D.measureLabel(E.state.map, m) : null; });
   const histSize = () => G(() => { const s = Gridwalk.History.sizes(); return s.undo + ':' + s.redo; });
   const exportPng = async (player) => {
-    await page.click('#btnExport'); await page.selectOption('#exp-ppc', '32'); await page.selectOption('#exp-style', 'tactical');
+    await page.click('#btnFile'); await page.click('#btnExport'); await page.selectOption('#exp-ppc', '32'); await page.selectOption('#exp-style', 'tactical');
     if (player) await page.check('#exp-player');
     const [dl] = await Promise.all([page.waitForEvent('download'), page.click('.modal .btn.primary')]);
     const f = path.resolve('e2e/out/measure-export-' + Date.now() + '-' + (player ? 'player' : 'dm') + '.png'); await dl.saveAs(f);
@@ -44,7 +46,7 @@ const check = (name, ok, detail) => { console.log((ok ? 'PASS' : 'FAIL') + ': ' 
   // Key T picks the tool, and the tool panel shows it.
   await page.keyboard.press('t');
   check('T picks the Measure tool', (await G(() => Gridwalk.Editor.state.tool)) === 'measure');
-  check('Measure is in the tool panel', (await page.locator('#tools .tool', { hasText: 'Measure' }).count()) === 1);
+  check('Measure is on the map\'s top left', (await page.locator('#quickTools button', { hasText: 'Measure' }).count()) === 1);
   check('Help lists the T shortcut', await (async () => { await page.keyboard.press('?'); const t = await page.locator('.modal dl.keys').innerText(); await page.keyboard.press('Escape'); return /Measure/.test(t); })());
 
   // A 3-square diagonal drag reads 15 ft, 3 squares.
@@ -107,9 +109,9 @@ const check = (name, ok, detail) => { console.log((ok ? 'PASS' : 'FAIL') + ': ' 
   await page.keyboard.press('b');
   check('changing tool clears the measurement', (await label()) === null);
   await page.keyboard.press('t'); await drag([2.5, 2.5], [6.5, 2.5]);
-  await page.click('.tab.add'); await page.waitForTimeout(150);
+  await page.click('#rail-levels'); await page.click('#btnAddLevel'); await page.waitForTimeout(150);
   check('changing level clears the measurement', (await label()) === null);
-  await page.click('.tab >> nth=0'); await page.waitForTimeout(150);
+  await page.click('#btnLevel'); await page.click('#levelPick .mi[data-i="0"]'); await page.waitForTimeout(150);
   check('it did not come back on the first level', (await label()) === null);
   await page.keyboard.press('t'); await page.waitForTimeout(100);
 
@@ -124,7 +126,7 @@ const check = (name, ok, detail) => { console.log((ok ? 'PASS' : 'FAIL') + ': ' 
 
   // Screenshots in each style.
   for (const style of ['tactical', 'parchment', 'painted']) {
-    await page.selectOption('#selStyle', style); await page.waitForTimeout(300);
+    await pickStyle(page, style); await page.waitForTimeout(300);
     await page.keyboard.press('t');
     await drag([3.5, 3.5], [9.5, 3.5], { hold: true });
     const dup = await page.mouse.move((await cellPt(9.5, 3.5)).x, (await cellPt(9.5, 3.5)).y);

@@ -12,16 +12,28 @@ const Bus = (() => {
   };
 })();
 
+/* The order is Select, Measure, Erase (on the map's top left), then Brush, Room, Wall, Door, Object, Prebuilt (the rail). Shortcuts go by key, not by position.
+   hint: one sentence, for tooltips and the status bar. keys: the same, as [keys, what it does] pairs for the line along the bottom,
+   which draws each "+"-joined part of the keys as a key-cap. Check a pair against the pointer handlers before adding it. */
 const TOOLS = [
-  { id: "select", name: "Select", key: "V", hint: "Click to select, drag to move, drag empty space to box-select. Shift+click adds. Handles resize and rotate." },
-  { id: "brush", name: "Brush", key: "B", hint: "Drag to paint floor. Shift+drag fills a rectangle. Alt+drag erases." },
-  { id: "room", name: "Room", key: "M", hint: "Drag a rectangle to get floor with walls around it." },
-  { id: "wall", name: "Wall", key: "W", hint: "Click an edge, or drag along a grid line. Alt+drag erases." },
-  { id: "door", name: "Door", key: "D", hint: "Click a cell edge to place the door. Alt+click removes it." },
-  { id: "object", name: "Object", key: "O", hint: "Click to place. R rotates before placing. Alt+click removes." },
-  { id: "prefab", name: "Prebuilt", key: "P", hint: "Click to stamp a ready-made room or scene. R turns it. Everything it lays down stays editable." },
-  { id: "measure", name: "Measure", key: "T", hint: "Drag to measure a distance. Shift+drag measures a radius. Esc clears." },
-  { id: "erase", name: "Erase", key: "X", hint: "Click to remove one thing. Drag to erase an area." },
+  { id: "select", name: "Select", key: "V", hint: "Click to select, drag to move, drag empty space to box-select. Shift+click adds. Handles resize and rotate.",
+    keys: [["Click", "select"], ["Drag", "move"], ["Drag empty", "box-select"], ["Shift+click", "add"]] },
+  { id: "measure", name: "Measure", key: "T", hint: "Drag to measure a distance. Shift+drag measures a radius. Esc clears.",
+    keys: [["Drag", "a distance"], ["Shift+drag", "a radius"], ["Esc", "clear"]] },
+  { id: "erase", name: "Erase", key: "X", hint: "Click to remove one thing. Drag to erase an area.",
+    keys: [["Click", "one thing"], ["Drag", "an area"]] },
+  { id: "brush", name: "Brush", key: "B", hint: "Drag to paint floor. Shift+drag fills a rectangle. Alt+drag erases.",
+    keys: [["Drag", "paint"], ["Shift+drag", "rectangle"], ["Alt+drag", "erase"]] },
+  { id: "room", name: "Room", key: "M", hint: "Drag a rectangle to get floor with walls around it.",
+    keys: [["Drag", "a rectangle: floor with walls around it"]] },
+  { id: "wall", name: "Wall", key: "W", hint: "Click an edge, or drag along a grid line. Alt+drag erases.",
+    keys: [["Click edge", "add a wall"], ["Drag", "along the grid"], ["Alt+drag", "erase"]] },
+  { id: "door", name: "Door", key: "D", hint: "Click a cell edge to place the door. Alt+click removes it.",
+    keys: [["Click edge", "place"], ["Alt+click", "remove"]] },
+  { id: "object", name: "Object", key: "O", hint: "Click to place. R rotates before placing. Alt+click removes.",
+    keys: [["Click", "place"], ["R", "rotate"], ["Alt+click", "remove"]] },
+  { id: "prefab", name: "Prebuilt", key: "P", hint: "Click to stamp a ready-made room or scene. R turns it. Everything it lays down stays editable.",
+    keys: [["Click", "stamp"], ["R", "turn"]] },
 ];
 
 const Editor = (() => {
@@ -34,7 +46,7 @@ const Editor = (() => {
     hover: null, hoverTarget: null, anchor: null, drag: null,
     measure: null,     // {levelId,x0,y0,x1,y1,radius}: the Measure tool's line. Editor state only: never saved, never in History, never exported.
     view: { ox: 40, oy: 40, zoom: 24 }, // CSS px; zoom = px per cell
-    styleId: "tactical", showGrid: true, showLight: true, showGhost: true, showAllSettings: false,
+    styleId: "tactical", showGrid: true, showLight: true, showGhost: true,
     spaceDown: false, altDown: false, zooming: false, clipboard: null, recent: [],
   };
   const ZOOM_MIN = 5, ZOOM_MAX = 128;
@@ -57,6 +69,7 @@ const Editor = (() => {
   const dirtyAll = () => { dirty = "all"; };
   History.onApply = (op) => {
     if (!state.map) return;
+    if (state.mode === "fp") Raycaster.noteOp(op); // the walker reloads its level if this touched it (syncWalk)
     const cur = state.map.levels[state.levelIndex];
     if (op.t === "cell") { if (cur && op.L === cur.id) dirtyRect(op.x, op.y, op.x, op.y); }
     else if (op.t === "edge") { if (cur && op.L === cur.id) dirtyRect(op.x - 1, op.y - 1, op.x, op.y); }
@@ -80,9 +93,28 @@ const Editor = (() => {
   function fixLevelIndex() {
     if (state.measure && state.measure.levelId !== state.levelId) state.measure = null; // adding, copying or removing a level moves the current level
     const i = state.map.levels.findIndex((l) => l.id === state.levelId);
-    if (i >= 0) { if (i !== state.levelIndex) { state.levelIndex = i; dirtyAll(); } return; }
-    state.levelIndex = clamp(state.levelIndex, 0, state.map.levels.length - 1);
-    state.levelId = level().id; state.selection = null; dirtyAll(); Bus.emit("selection");
+    if (i >= 0) { if (i !== state.levelIndex) { state.levelIndex = i; dirtyAll(); } }
+    else {
+      state.levelIndex = clamp(state.levelIndex, 0, state.map.levels.length - 1);
+      state.levelId = level().id; state.selection = null; dirtyAll(); Bus.emit("selection");
+    }
+    syncWalk();
+  }
+  let historyStep = null; // "undo" or "redo" while one is being applied, for syncWalk's message
+  /** While walking, after any edit, undo or redo (fixLevelIndex runs after each): the walker finds its level again by id
+      (Raycaster.reconcile), and the editor's current level, which the level button names, follows the walker. If the walked level is gone,
+      or changed and has no floor left, Walk ends here, before the walker takes any more input, with a message that says why. */
+  function syncWalk() {
+    if (state.mode !== "fp" || !Raycaster.isActive()) return;
+    const was = Raycaster.walked(), i = Raycaster.reconcile();
+    if (i >= 0) {
+      if (i !== state.levelIndex) { state.levelIndex = i; state.levelId = state.map.levels[i].id; state.selection = null; state.anchor = null; state.hoverTarget = null; dirtyAll(); Bus.emit("selection"); }
+      return;
+    }
+    const back = historyStep === "undo" ? "Redo" : "Undo";
+    Raycaster.exit();
+    UI.toast(i === -1 ? was.name + ", the level you were walking, is no longer on the map, so Walk went back to the Map view. " + back + " brings it back."
+      : was.name + " has no floor left to stand on, so Walk went back to the Map view. " + back + " brings the floor back.", "warn");
   }
   /** Call after any map mutation. */
   function changed() { fixLevelIndex(); validateSelection(); invalidate(); Bus.emit("change"); }
@@ -126,6 +158,7 @@ const Editor = (() => {
     return {
       map: state.map, level: L, pxPerCell: state.view.zoom * dpr, originX: round(state.view.ox * dpr), originY: round(state.view.oy * dpr),
       dpr, styleId: state.styleId, showGrid: state.showGrid, showLight: state.showLight, below: state.showGhost ? levelBelow(state.map, L) : null, overlay: ov,
+      safeTop: Math.round(insetTop * dpr), // device pixels under the level button; overlay labels keep below it
     };
   }
 
@@ -143,13 +176,22 @@ const Editor = (() => {
   function fitView() {
     if (!state.map || cssW < 50 || cssH < 50) { needsFit = true; return; }
     needsFit = false; zoomAnim = null;
-    const L = level(), pad = 28;
-    const z = clamp(Math.min((cssW - pad * 2) / L.width, (cssH - pad * 2) / L.height), ZOOM_MIN, ZOOM_MAX);
+    // top: room for the level button (setInsetTop), so a fitted map starts below it, with room above the top row for an
+    // object's rotate handle (24 px up, 9 px to click). With no inset this is the old centring.
+    // left: room for Select, Measure and Erase (setInsetLeft), the same way.
+    const L = level(), pad = 28, top = insetTop ? Math.max(pad, insetTop + 34) : pad, left = insetLeft ? Math.max(pad, insetLeft + 12) : pad;
+    const z = clamp(Math.min((cssW - left - pad) / L.width, (cssH - top - pad) / L.height), ZOOM_MIN, ZOOM_MAX);
     state.view.zoom = z;
-    state.view.ox = Math.round((cssW - L.width * z) / 2);
-    state.view.oy = Math.round((cssH - L.height * z) / 2);
+    state.view.ox = left + Math.round((cssW - left - pad - L.width * z) / 2);
+    state.view.oy = top + Math.round((cssH - top - pad - L.height * z) / 2);
     invalidate(); Bus.emit("view");
   }
+  /** The level button covers this many CSS pixels at the top of the canvas. Fitting the map and the Measure label keep clear of it. */
+  let insetTop = 0;
+  function setInsetTop(px) { insetTop = Math.max(0, Math.round(px) || 0); invalidate(); }
+  /** Select, Measure and Erase cover this many CSS pixels at the left of the canvas. A fitted map starts to their right. */
+  let insetLeft = 0;
+  function setInsetLeft(px) { insetLeft = Math.max(0, Math.round(px) || 0); invalidate(); }
   function centerOn(x, y) { state.view.ox = cssW / 2 - x * state.view.zoom; state.view.oy = cssH / 2 - y * state.view.zoom; invalidate(); }
   function markZooming() {
     state.zooming = true; clearTimeout(settleTimer);
@@ -182,22 +224,26 @@ const Editor = (() => {
     if (state.mode === "fp") Raycaster.exit();
     state.map = map; state.levelIndex = Math.max(0, map.levels.findIndex((l) => l.objects.some((o) => o.typeId === "player_start"))); state.levelId = map.levels[state.levelIndex].id; state.selection = null; state.drag = null; state.anchor = null; state.hover = null; state.hoverTarget = null; state.measure = null;
     History.clear(); dirtyAll();
-    syncPaletteToSetting();
+    syncPaletteToSetting(true); // the chosen object stays, as on a setting change (owner, 2026-12-11)
     needsFit = true;
     Bus.emit("map");
     fitView();
     invalidate();
   }
-  function syncPaletteToSetting() {
+  /** The floor goes to the setting's own. The chosen object stays, on a setting change and when a map opens, because the library
+      lists every object in every setting; only an unknown id, or a door id, falls back to one the setting offers. */
+  function syncPaletteToSetting(keepObject) {
     const s = getSetting(state.map.settingId);
     state.terrainId = s.defaultTerrain;
-    const offered = catalogFor(s.settingId, state.showAllSettings).filter((e) => e.placement !== "edge");
+    const cur = CATALOG_BY_ID[state.objectTypeId];
+    if (keepObject && cur && cur.placement !== "edge") return;
+    const offered = catalogFor(s.settingId).filter((e) => e.placement !== "edge");
     if (!offered.some((e) => e.typeId === state.objectTypeId)) state.objectTypeId = (offered[0] || CATALOG[6]).typeId;
   }
   function setSetting(settingId) {
     if (!SETTING_BY_ID[settingId] || settingId === state.map.settingId) return;
     History.exec(state.map, { t: "prop", L: null, key: "settingId", a: state.map.settingId, b: settingId });
-    syncPaletteToSetting();
+    syncPaletteToSetting(true);
     Bus.emit("tool"); changed();
   }
   function setLevel(i, keepView) {
@@ -335,12 +381,14 @@ const Editor = (() => {
     const L = level(), lowest = Math.min(...state.map.levels.map((l) => l.elevation));
     const n = makeLevel({ name: "Level " + (state.map.levels.length + 1), elevation: lowest - 10, width: L.width, height: L.height });
     History.exec(state.map, { t: "level", id: n.id, idx: state.map.levels.length, a: null, b: n });
-    state.levelId = n.id; changed(); Bus.emit("map");
+    state.levelId = n.id; changed(); Bus.emit("map"); // while walking, syncWalk keeps the current level on the walker's instead
+    return n.name;
   }
   function duplicateLevel() {
     const L = level(), copy = freshLevelCopy(L, L.name + " copy");
     History.exec(state.map, { t: "level", id: copy.id, idx: state.levelIndex + 1, a: null, b: copy });
     state.levelId = copy.id; changed(); Bus.emit("map");
+    return copy.name;
   }
   function deleteLevel() {
     if (state.map.levels.length < 2) return false;
@@ -494,10 +542,11 @@ const Editor = (() => {
     if (ids.length) { inTx("Nudge", () => ids.forEach((id) => execObjOn(level(), id, (o) => { o.x += dx; o.y += dy; }))); changed(); }
     else { state.view.ox -= dx * state.view.zoom * 2; state.view.oy -= dy * state.view.zoom * 2; invalidate(); }
   }
-  function undo() { cancelDrag(); if (History.undo(state.map) !== null) syncAfterHistory(); }
-  function redo() { cancelDrag(); if (History.redo(state.map) !== null) syncAfterHistory(); }
+  function undo() { cancelDrag(); historyStep = "undo"; try { if (History.undo(state.map) !== null) syncAfterHistory(); } finally { historyStep = null; } }
+  function redo() { cancelDrag(); historyStep = "redo"; try { if (History.redo(state.map) !== null) syncAfterHistory(); } finally { historyStep = null; } }
   function syncAfterHistory() {
     if (!TERRAIN_BY_ID[state.terrainId] && state.terrainId !== VOID_BRUSH) state.terrainId = getSetting(state.map.settingId).defaultTerrain;
+    fixLevelIndex(); // first: the "tool" listeners redraw the bar, which reads the current level, and an undone Add level may have removed it
     dirtyAll(); Bus.emit("tool"); changed(); Bus.emit("map");
   }
   function cancelDrag() {
@@ -838,10 +887,10 @@ const Editor = (() => {
   }
 
   return {
-    state, level, levelById, selIds, init, invalidate, changed, resize, fitView, centerOn, zoomBy, setMap, setSetting, setLevel,
+    state, level, levelById, selIds, init, invalidate, changed, resize, fitView, setInsetTop, setInsetLeft, centerOn, zoomBy, setMap, setSetting, setLevel,
     setTool, setOption, pickCatalog, pickPrefab, stampPrefab, select, rotate, deleteSelection, duplicateSelection, copySelection, paste, selectAll, nudge, undo, redo, escape,
     updateObject, updateCell, updateEdge, setProp, fillEmptyCells, updateCursor, putEdge, addObject, removeObject,
     addLevel, duplicateLevel, deleteLevel, moveLevel, resizeLevel, linkObjects, unlinkObject, createCounterpart, gotoObject, generate,
-    enterFirstPerson, leaveFirstPerson, walkStart, dirtyAll: () => { dirtyAll(); invalidate(); },
+    enterFirstPerson, leaveFirstPerson, walkStart, syncWalk, dirtyAll: () => { dirtyAll(); invalidate(); },
   };
 })();

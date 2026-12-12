@@ -2,6 +2,8 @@
 // Set CHROME_PATH to use an installed Chrome; otherwise Playwright's full Chromium is used (npx playwright install chromium). Not the headless shell: it hangs and grows to about 8 GB in first person on Linux.
 require('fs').mkdirSync('e2e/out', { recursive: true });
 const { chromium } = require('playwright');
+// The map style is chosen in the Display panel on the map (menu plan slice 3): open it, click the style, close it with Esc.
+const pickStyle = async (p, id) => { await p.click('#btnStyle'); await p.click('#styleMenu .style-row[data-style="' + id + '"]'); };
 const path = require('path');
 (async () => {
   const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || undefined, channel: process.env.CHROME_PATH ? undefined : 'chromium', args: ['--no-sandbox'] });
@@ -12,9 +14,9 @@ const path = require('path');
   page.on('pageerror', (e) => errors.push('pageerror: ' + e.message + ' ' + (e.stack || '').split('\n').slice(1, 3).join('|')));
   await page.goto('file://' + path.resolve('dist-legacy/gridwalk.html')); await page.waitForTimeout(400);
   const G = (fn, a) => page.evaluate(fn, a), log = (k, v) => console.log(k + ': ' + JSON.stringify(v));
-  await page.click('text=Create map');
+  await page.click('#new-create');
   await G(() => Gridwalk.Editor.setMap(Gridwalk.Generators.sample('dungeon')));
-  await page.selectOption('#selStyle', 'painted'); await page.waitForTimeout(700);
+  await pickStyle(page, 'painted'); await page.waitForTimeout(700);
   await page.screenshot({ path: 'e2e/out/p1-dungeon.png', clip: { x: 276, y: 44, width: 896, height: 830 } });
   const box = await page.locator('#cv').boundingBox();
   await page.mouse.move(box.x + 300, box.y + 250); await page.mouse.wheel(0, -900); await page.waitForTimeout(900);
@@ -28,7 +30,7 @@ const path = require('path');
   // First person draws at a row count that depends on machine speed. Pin today's look (Normal, 380 rows, the size every reference screenshot was taken at) so screenshots match on any machine.
   await G(() => Gridwalk.Raycaster.setDetail('normal', { adapt: false, rows: 380 }));
   // first person: open a door with E, check the map changed and undo reverses it; hazard alert
-  await page.selectOption('#selStyle', 'tactical');
+  await pickStyle(page, 'tactical');
   await G(() => Gridwalk.Editor.setMap(Gridwalk.Generators.sample('dungeon')));
   // A status message makes the status bar 2 px taller, and first person sizes its view on entry.
   // Wait for any message to clear so p5-fp-door.png always renders at the same width.
@@ -66,9 +68,9 @@ const path = require('path');
   const doorState = (e) => G2((q) => { const { Editor, Raycaster, Model } = Gridwalk; return Model.getEdge(Editor.state.map.levels[Raycaster.debug().level], q.x, q.y, q.side).state; }, e);
   // First person draws at a row count that depends on machine speed. Pin today's look (Normal, 380 rows, the size every reference screenshot was taken at) so screenshots match on any machine.
   await G2(() => Gridwalk.Raycaster.setDetail('normal', { adapt: false, rows: 380 }));
-  await page2.click('text=Create map');
+  await page2.click('#new-create');
   await G2(() => Gridwalk.Editor.setMap(Gridwalk.Generators.sample('dungeon')));
-  await page2.selectOption('#selStyle', 'tactical');
+  await pickStyle(page2, 'tactical');
   await page2.keyboard.press('Tab'); await page2.waitForTimeout(700);
   check('first person on', await G2(() => Gridwalk.Raycaster.isActive()), null);
   await freeze();
@@ -99,10 +101,10 @@ const path = require('path');
   const aClose100 = await G2(() => Gridwalk.Raycaster.doorAnims());
   check('closing animates', (await doorState(door)) === 'closed' && aClose100.some((a) => a.opening === false && a.progress > 0 && a.progress < 1), { aClose, aClose100 });
   await page2.clock.runFor(300);
-  // turn Reduce motion on from the Help panel, the way a person would
+  // turn Reduce motion on from Preferences (the gear), the way a person would
   await page2.keyboard.press('Escape'); await page2.waitForTimeout(100);
   await page2.clock.resume();
-  await page2.click('#btnHelp');
+  await page2.click('#btnPrefs');
   check('reduce motion box starts unticked', !(await page2.isChecked('#help-reduce-motion')), null);
   log('q5 help note', await page2.textContent('#help-reduce-motion-note'));
   await page2.check('#help-reduce-motion');
@@ -121,7 +123,7 @@ const path = require('path');
   // back to following the system setting: the system says reduce, so the light holds steady without any stored choice
   await page2.keyboard.press('Escape'); await page2.waitForTimeout(100);
   await page2.clock.resume();
-  await page2.click('#btnHelp');
+  await page2.click('#btnPrefs');
   await page2.click('#help-reduce-motion-follow');
   check('follow system clears the stored choice', (await G2(() => localStorage.getItem('gridwalk.reduceMotion'))) === null && !(await page2.isChecked('#help-reduce-motion')), null);
   await page2.click('#modalRoot button:has-text("Close")');

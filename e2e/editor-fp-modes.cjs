@@ -19,7 +19,9 @@ const path = require('path');
   const until = (fn, a, ms = 5000) => page.waitForFunction(fn, a, { timeout: ms }).then(() => true, () => false);
   // First person draws at a row count that depends on machine speed. Pin today's look (Normal, 380 rows, the size every reference screenshot was taken at) so screenshots match on any machine.
   await G(() => Gridwalk.Raycaster.setDetail('normal', { adapt: false, rows: 380 }));
-  await page.click('text=Create map');
+  // M and the click-to-look prompt belong to Mouse lock. Hold and drag is the default since 2026-12-11, so choose Mouse lock, as the Walk bar would.
+  await G(() => { localStorage.setItem('gridwalk.fpMouse', '"lock"'); Gridwalk.Raycaster.setMouseMode('lock'); });
+  await page.click('#new-create');
   await G(() => Gridwalk.Editor.setMap(Gridwalk.Generators.sample('dungeon')));
   await page.keyboard.press('Tab'); await page.waitForTimeout(700);
   check('first person on', await G(() => Gridwalk.Raycaster.isActive()), null);

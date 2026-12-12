@@ -81,7 +81,7 @@ const IO = (() => {
     let verified = false;
     try { verified = JSON.stringify(serialize(migrate(JSON.parse(json)))) === json; } catch (e) { verified = false; }
     const done = () => { markClean(verified ? "Saved, round trip verified" : "Saved"); UI.toast("Saved " + name + (verified ? ". Round-trip check passed." : ".")); autosave(); };
-    const dump = (why) => UI.openTextDump("Copy your map", why + " Copy the JSON below and keep it in a file named " + name + ". To bring it back, use Load with that file, or copy the JSON and press Ctrl+V on the map.", json);
+    const dump = (why) => UI.openTextDump("Copy your map", why + " Copy the JSON below and keep it in a file named " + name + ". To bring it back, use File, then Open with that file, or copy the JSON and press Ctrl+V on the map.", json);
     if (!verified) UI.toast("Round-trip check failed. The file is still written; please report this.", "error");
     probeHost();
     if (hosted) {
@@ -246,7 +246,7 @@ function openSharedLink(res, keepOpenMap) {
   Editor.setMap(Generators.mapFromLink(res.params));
   UI.rememberGen(res.params);
   IO.markClean("Opened from a shared link");
-  UI.toast("Opened the shared map “" + Editor.state.map.name + "”. Press Tab to walk it." + (hadAutosave ? " Your previous map is still available: choose New, then Continue." : ""));
+  UI.toast("Opened the shared map “" + Editor.state.map.name + "”. Press Tab to walk it." + (hadAutosave ? " Your previous map is still available: choose File, then New map, then Continue." : ""));
   if (!res.versionMatches) UI.toast("This link was made with an older version of the generator, so the map may differ from what the sender saw.", "warn");
 }
 /** A link pasted into a tab that is already open arrives as a hash change, not a page load. */

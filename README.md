@@ -22,13 +22,13 @@ You need Node 22 (`.nvmrc`) and npm.
 
 ```
 npm ci
-npm run check          # type-check, 102 unit tests, both builds
+npm run check          # type-check, 141 unit tests, both builds
 npm run build-legacy   # phase 1 editor into dist-legacy/gridwalk.html; open it in a desktop browser
 npm run dev            # phase 2 app; open the URL it prints
 npm run build:site     # the whole website into _site/
 ```
 
-`npm run check` should end with every test passing and the line `dist-legacy/gridwalk.html: ... bytes (budget 750000)`. In the editor, pick a map in the setting picker, then press **Tab** to walk it in first person and **Esc** to come back. The **?** button opens the shortcuts and the **First-person detail** setting described under Controls below.
+`npm run check` should end with every test passing and the line `dist-legacy/gridwalk.html: ... bytes (budget 750000)`. In the editor, the setting picker opens first: click a setting card and **Create map** for a generated starter layout, or the **Blank canvas** card (a section of its own, not one of the 33 settings) for an empty grid. Then press **Tab** to walk it in first person and **Esc** to come back. The **?** button opens the shortcuts. The gear button opens **Preferences**, with the **First-person detail** setting described under Controls below.
 
 Browser tests use Playwright. CI runs them on every pull request that changes more than docs, and you can run them yourself:
 
@@ -88,9 +88,11 @@ AGENTS.md          Instructions for coding agents (CLAUDE.md imports it)
 
 ## Controls
 
-**Phase 1 editor:** V select, B brush, M room, W wall, D door, O object, P prebuilt, R rotate, Tab first person, and ? for the full list. In first person, use WASD to move, the mouse to look, and E for doors and stairs. The **?** panel has a **First-person detail** setting. **High**, the default, draws first person sharper on a fast computer and lowers itself on a slow one. **Normal** is the original look. A **Smooth scaling** box softens the blocky pixels. Both are remembered in your browser, not in the map. [docs/FIRST-PERSON.md](docs/FIRST-PERSON.md) explains how it works.
+**Phase 1 editor:** V select, T measure, X erase, B brush, M room, W wall, D door, O object, P prebuilt, R rotate, Tab to walk (first person), and ? for the full list. The line along the bottom of the window shows the current tool's keys and choices. In first person, use WASD to move and E for doors and stairs. To look around, hold the mouse button on the view and drag, or pick **Mouse lock** in the bar along the bottom to look by moving the mouse.
 
-**3D view:** on the website, the editor's **3D** button shows the current map and level in the 3D Spike, inside the editor where the 2D map was: an orbit overview, a cutaway, all levels stacked or side by side, and a walk mode. A bar at the bottom right has **Refresh** (pick up edits made since), **Open in new tab ↗** (the same view in its own browser tab) and **Back to 2D**; Esc also goes back. The Spike has models for 43 of the 148 object types; the rest show as plain blocks. The button needs the website, because the editor hands the map over through the site's browser storage; from a local `gridwalk.html` file, save the map and load it in the Spike instead.
+**Where things are:** the top bar holds the map's name and setting, the **Map**, **Bird's-eye** and **Walk** views, **File** (Pick a setting for a new map, Open, and the PNG pictures), **Save**, Undo, Redo, **Share** (a link when the map has one, the map as a File (.json), or an Image (.png), with a Player copy that hides secrets), **Preferences** (the gear) and Help (**?**). In the Map view it also holds the **Grid**, **Light** and **Below** buttons and the **Style** dropdown. A rail down the left edge holds the drawing tools, **Brush**, **Room**, **Wall**, **Door**, **Objects** and **Prebuilts**: click one to pick it and open its floors, walls, doors or list in the panel beside the rail, and click it again to close the panel. Under them, **Levels** opens the list of levels with buttons to rename, move, duplicate or delete one (a right-click on a level does the same), **Setting** opens the setting picker, and **Map** holds the map's name and the starter layout. What you select shows its properties at the top of the panel, and in Walk and Bird's-eye a tool's panel shows the levels instead. **Select**, **Measure** and **Erase** sit on the map's top left, and the level button on its top right names the level on screen and switches it. The line along the bottom of the window shows the current tool's keys and choices. **Measure** (T) reads a distance in feet as you drag, and a radius with Shift+drag. **Erase** (X) removes the top thing under a click, and a drag erases an area of Everything, Floor only, Walls and doors, or Objects only. The **Object** and **Prebuilt** lists fold by kind: click a row to open it, or **Open all** beside the search box. The **Wall** tool's types (Wall, Window, Secret, Erase) and the **Door** tool's doors are picture cards. **Preferences** (the gear button in the top bar) has a **First-person detail** setting. **High**, the default, draws first person sharper on a fast computer and lowers itself on a slow one. **Normal** is the original look. A **Smooth scaling** box softens the blocky pixels. Both are remembered in your browser, not in the map. [docs/FIRST-PERSON.md](docs/FIRST-PERSON.md) explains how it works.
+
+**3D view:** on the website, the editor's **Bird's-eye** view button shows the current map and level in the 3D Spike, inside the editor where the 2D map was: an orbit overview, a cutaway, all levels stacked or side by side, and a walk mode (click the 3D picture, then Tab). The line along the bottom of the window shows its keys (drag to turn, right-drag to pan, wheel to zoom) and holds **Levels: Stacked or Side by side** (kept in this browser), **Refresh** (pick up edits made since) and **New tab ↗** (the same view in its own browser tab). The level button on the map's top right picks the level the cutaway shows. The Map button or Esc goes back. The Spike has models for 43 of the 148 object types; the rest show as plain blocks. The button needs the website, because the editor hands the map over through the site's browser storage; from a local `gridwalk.html` file, save the map and load it in the Spike instead.
 
 **Phase 2 app:** dragging paints with the chosen tool. Shift+drag or right-drag pans, and the wheel zooms. Ctrl+Z undoes and Ctrl+Shift+Z redoes. In the 3D walk, click to capture the mouse, then use WASD to move, Shift to run and E for doors.
 
@@ -98,10 +100,11 @@ AGENTS.md          Instructions for coding agents (CLAUDE.md imports it)
 
 | What you see | What to do |
 |---|---|
-| First person stutters or feels slow | Open **?** and set **First-person detail** to **Normal**, the original look. High lowers itself on its own, but Normal is the lightest setting |
+| First person stutters or feels slow | Open **Preferences** (the gear button) and set **First-person detail** to **Normal**, the original look. High lowers itself on its own, but Normal is the lightest setting |
 | A note says "High detail lowered to N rows to keep it smooth" | Nothing is wrong: your computer could not keep up at that size, so High drew a little smaller. It shows once per visit |
 | First person looks too soft, or too blocky | Turn **Smooth scaling** off for crisp square pixels, or on to blend them |
-| The mouse does not turn the view | Click the view. **M** turns mouse look off and on; the arrow keys always turn |
+| The panel beside the rail is missing | Click any item in the rail, or the panel button at the far left of the top bar. A click on the lit rail item closes the panel on purpose, and a window narrower than 860 px starts with the panel closed, because it would cover the map. |
+| The mouse does not turn the view | Hold the mouse button on the view and drag; that is the default, **Hold and drag**. If you picked **Mouse lock** in the bar along the bottom, click the view, and **M** turns mouse look off and on. The arrow keys always turn |
 | `npm run check` fails | Read the first failing line. If it says the generated core is out of date, run `npm run sync-core`. If it is over the size budget, see [docs/TESTING.md](docs/TESTING.md) |
 | A browser test fails | [docs/TESTING.md](docs/TESTING.md) says what each test proves and how to read its screenshots |
 

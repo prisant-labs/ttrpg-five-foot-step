@@ -3,6 +3,8 @@
 // Set CHROME_PATH to use an installed Chrome; otherwise Playwright's full Chromium is used.
 require('fs').mkdirSync('e2e/out', { recursive: true });
 const { chromium } = require('playwright');
+// The map style is chosen in the Display panel on the map (menu plan slice 3): open it, click the style, close it with Esc.
+const pickStyle = async (p, id) => { await p.click('#btnStyle'); await p.click('#styleMenu .style-row[data-style="' + id + '"]'); };
 const path = require('path');
 let failed = 0;
 const check = (name, ok, detail) => { console.log((ok ? 'PASS' : 'FAIL') + ': ' + name + (detail !== undefined && !ok ? ' (' + (typeof detail === 'string' ? detail : JSON.stringify(detail)) + ')' : '')); if (!ok) failed++; };
@@ -16,9 +18,10 @@ const check = (name, ok, detail) => { console.log((ok ? 'PASS' : 'FAIL') + ': ' 
   await page.goto('file://' + path.resolve('dist-legacy/gridwalk.html'));
   await page.waitForTimeout(500);
   const G = (fn, arg) => page.evaluate(fn, arg);
-  await page.uncheck('#new-gen'); await page.click('text=Create map'); await page.waitForTimeout(200);
+  await page.click('#new-blank'); await page.click('#new-create'); await page.waitForTimeout(200);
   const box = await page.locator('#cv').boundingBox();
-  await G(() => { const v = Gridwalk.Editor.state.view; v.zoom = 44; v.ox = 30; v.oy = 30; Gridwalk.Editor.invalidate(); }); // close enough to see the preview; cells 0 to 18 stay on screen
+  // zoom 38 and ox 184 keep cells 0 to 18 on screen and to the right of the levels list on the map, which would take the drags (slice 4)
+  await G(() => { const v = Gridwalk.Editor.state.view; v.zoom = 38; v.ox = 184; v.oy = 30; Gridwalk.Editor.invalidate(); });
   const cellPt = async (x, y) => { const v = await G(() => Gridwalk.Editor.state.view); return { x: box.x + v.ox + x * v.zoom, y: box.y + v.oy + y * v.zoom }; };
   const click = async (x, y, mod) => { const p = await cellPt(x, y); await page.mouse.move(p.x, p.y); if (mod) await page.keyboard.down(mod); await page.mouse.down(); await page.mouse.up(); if (mod) await page.keyboard.up(mod); await page.waitForTimeout(50); };
   const drag = async (a, b, opts = {}) => {
@@ -59,11 +62,11 @@ const check = (name, ok, detail) => { console.log((ok ? 'PASS' : 'FAIL') + ': ' 
   await page.keyboard.press('x');
   check('X selects the Erase tool', (await tool()) === 'erase', await tool());
   check('X no longer switches the Brush to its Erase swatch', (await G(() => Gridwalk.Editor.state.terrainId)) === terrainBefore);
-  check('Erase is in the tool panel with key X', (await page.locator('#tools .tool', { hasText: 'Erase' }).count()) === 1 && (await page.locator('#tools .tool', { hasText: 'Erase' }).locator('kbd').innerText()) === 'X');
+  check('Erase is on the map\'s top left with key X', (await page.locator('#quickTools button', { hasText: 'Erase' }).count()) === 1 && (await page.locator('#quickTools button', { hasText: 'Erase' }).locator('kbd').innerText()) === 'X');
   check('the Erase drag starts on Everything', (await G(() => Gridwalk.Editor.state.eraseMode)) === 'all');
-  const choices = await page.locator('#toolOptions .seg button').allInnerTexts();
+  const choices = await page.locator('#nowOptions .seg button').allInnerTexts();
   check('the tool options show the four choices', same(choices, ['Everything', 'Floor only', 'Walls and doors', 'Objects only']), choices);
-  await page.locator('#toolOptions').screenshot({ path: 'e2e/out/erase-options.png' });
+  await page.locator('#nowSection').screenshot({ path: 'e2e/out/erase-options.png' });
   await page.keyboard.press('?'); const help = await page.locator('.modal dl.keys').innerText(); await page.keyboard.press('Escape');
   check('Help lists X for the Erase tool', /Erase: click one thing, drag an area\s+X/.test(help), help);
   check('Help no longer lists X as the Erase brush', !/Erase brush\s+X/.test(help));
@@ -104,7 +107,7 @@ const check = (name, ok, detail) => { console.log((ok ? 'PASS' : 'FAIL') + ': ' 
   };
   const labels = { all: 'Everything', floor: 'Floor only', walls: 'Walls and doors', objects: 'Objects only' };
   for (const mode of Object.keys(expected)) {
-    await page.locator('#toolOptions .seg button', { hasText: labels[mode] }).click();
+    await page.locator('#nowOptions .seg button', { hasText: labels[mode] }).click();
     check(mode + ': clicking "' + labels[mode] + '" picks it', (await G(() => Gridwalk.Editor.state.eraseMode)) === mode);
     u0 = await undoCount();
     await drag([1.5, 1.5], [4.5, 4.5], { hold: true });
@@ -119,7 +122,7 @@ const check = (name, ok, detail) => { console.log((ok ? 'PASS' : 'FAIL') + ': ' 
     await page.keyboard.press('Control+z');
     check(mode + ': one undo restores the map exactly', (await saved()) === baseline);
   }
-  await page.locator('#toolOptions .seg button', { hasText: 'Everything' }).click();
+  await page.locator('#nowOptions .seg button', { hasText: 'Everything' }).click();
 
   // A drag over empty space records nothing; Esc mid-drag cancels.
   u0 = await undoCount();
@@ -163,8 +166,8 @@ const check = (name, ok, detail) => { console.log((ok ? 'PASS' : 'FAIL') + ': ' 
 
   // The preview in the other map styles.
   for (const style of ['parchment', 'painted']) {
-    await page.selectOption('#selStyle', style); await page.waitForTimeout(300);
-    await page.locator('#selStyle').blur(); await page.keyboard.press('x');
+    await pickStyle(page, style); await page.waitForTimeout(300);
+    await page.keyboard.press('x');
     check(style + ': X selects Erase', (await tool()) === 'erase');
     await drag([1.5, 1.5], [4.5, 4.5], { hold: true });
     await page.screenshot({ path: 'e2e/out/erase-preview-all-' + style + '.png', clip: box });

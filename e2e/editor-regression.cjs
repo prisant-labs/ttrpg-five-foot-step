@@ -2,6 +2,8 @@
 // Set CHROME_PATH to use an installed Chrome; otherwise Playwright's full Chromium is used (npx playwright install chromium). Not the headless shell: it hangs and grows to about 8 GB in first person on Linux.
 require('fs').mkdirSync('e2e/out', { recursive: true });
 const { chromium } = require('playwright');
+// The map style is chosen in the Display panel on the map (menu plan slice 3): open it, click the style, close it with Esc.
+const pickStyle = async (p, id) => { await p.click('#btnStyle'); await p.click('#styleMenu .style-row[data-style="' + id + '"]'); };
 const fs = require('fs'), path = require('path');
 const only = process.argv[2] || 'all';
 (async () => {
@@ -16,7 +18,7 @@ const only = process.argv[2] || 'all';
   const log = (k, v) => console.log(k + ': ' + (typeof v === 'string' ? v : JSON.stringify(v)));
   const G = (fn, arg) => page.evaluate(fn, arg);
   await page.screenshot({ path: 'e2e/out/a1-picker.png' });
-  await page.uncheck('#new-gen'); await page.click('text=Create map'); await page.waitForTimeout(200);
+  await page.click('#new-blank'); await page.click('#new-create'); await page.waitForTimeout(200);
   const box = await page.locator('#cv').boundingBox();
   const cell = async (x, y) => { const v = await G(() => Gridwalk.Editor.state.view); return { x: box.x + v.ox + x * v.zoom, y: box.y + v.oy + y * v.zoom }; };
   const drag = async (a, b, opts = {}) => { const p = await cell(...a), q = await cell(...b); await page.mouse.move(p.x, p.y); if (opts.key) await page.keyboard.down(opts.key); await page.mouse.down(); await page.mouse.move((p.x + q.x) / 2, (p.y + q.y) / 2, { steps: 5 }); await page.mouse.move(q.x, q.y, { steps: 5 }); await page.mouse.up(); if (opts.key) await page.keyboard.up(opts.key); };
@@ -62,11 +64,12 @@ const only = process.argv[2] || 'all';
 
   // ---------- M2: levels and linking
   await page.keyboard.press('v');
-  await page.click('.tab.add'); await page.waitForTimeout(100);
+  await page.click('#rail-levels'); await page.click('#btnAddLevel'); await page.waitForTimeout(100);
   log('level-added', await G(() => ({ n: Gridwalk.Editor.state.map.levels.length, idx: Gridwalk.Editor.state.levelIndex, name: Gridwalk.Editor.level().name, elev: Gridwalk.Editor.level().elevation })));
   await page.keyboard.press('m'); await drag([2.5, 2.5], [8.5, 6.5]);
-  await page.click('.tab >> nth=0'); await page.waitForTimeout(100);
-  await page.click('.cat-item[data-type-id="stairs_down"] >> nth=0'); await click(7.5, 3.5);
+  await page.click('#btnLevel'); await page.click('#levelPick .mi[data-i="0"]'); await page.waitForTimeout(100);
+  // The library follows the rail: the Objects item shows the object list.
+  await page.click('#rail .ri[data-tool="object"]'); await page.click('.cat-item[data-type-id="stairs_down"] >> nth=0'); await click(7.5, 3.5);
   await page.keyboard.press('v'); await click(7.5, 3.5);
   await page.selectOption('#prop-link-object', '+new'); await page.waitForTimeout(100);
   log('linked', await G(() => { const m = Gridwalk.Editor.state.map, a = m.levels[0].objects.find((o) => o.typeId === 'stairs_down'), b = m.levels[1].objects.find((o) => o.typeId === 'stairs_up'); return { a: a && a.props, b: b && [b.x, b.y, b.props.linkedObjectId === a.id, b.props.linkedLevelId === m.levels[0].id] }; }));
@@ -77,15 +80,19 @@ const only = process.argv[2] || 'all';
   await page.keyboard.press('Control+z');
   log('relinked-by-undo', await G(() => !!Gridwalk.Editor.state.map.levels[0].objects.find((o) => o.typeId === 'stairs_down').props.linkedObjectId));
   await page.keyboard.press('Escape');
-  await page.click('text=Duplicate'); await page.waitForTimeout(80);
-  await page.click('text=Move left'); await page.waitForTimeout(80);
+  // The level menu: right-click the current level in the Levels panel's list. Manage levels in the level button's list opens that panel.
+  await page.click('#btnLevel'); await page.click('#btnManageLevels'); await page.waitForTimeout(100);
+  log('levels-panel', [await page.locator('#levelsSection').isVisible(), await page.locator('#rail-levels.open').count()]);
+  const lvAct = async (act) => { await page.click('#lvRows .lv.on', { button: 'right' }); await page.click('#levelMenu .mi[data-act="' + act + '"]'); await page.waitForTimeout(80); };
+  await lvAct('dup');
+  await lvAct('up');
   log('dup+move', await G(() => Gridwalk.Editor.state.map.levels.map((l) => l.name + '@' + l.elevation) + ' idx ' + Gridwalk.Editor.state.levelIndex));
   await page.fill('#prop-level-w', '20'); await page.keyboard.press('Enter'); await page.waitForTimeout(100);
   log('resized-level', await G(() => [Gridwalk.Editor.level().width, Gridwalk.Editor.level().cells[0].length, Gridwalk.Editor.level().height]));
   await page.locator('#prop-level-w').blur();
-  await page.click('text=Delete level'); await page.waitForTimeout(80);
+  await lvAct('del');
   log('deleted', await G(() => Gridwalk.Editor.state.map.levels.map((l) => l.name)));
-  await page.click('.tab >> nth=0'); await page.waitForTimeout(150);
+  await page.click('#lvRows .lv >> nth=0'); await page.waitForTimeout(150);
   await page.screenshot({ path: 'e2e/out/a3-ghost.png', clip: { x: 276, y: 44, width: 620, height: 360 } });
   const full = await G(() => Gridwalk.IO.toJSON(Gridwalk.Editor.state.map)), n = (await stats()).undo;
   for (let i = 0; i < n; i++) await page.keyboard.press('Control+z');
@@ -94,7 +101,7 @@ const only = process.argv[2] || 'all';
   log('redo-identical', (await G(() => Gridwalk.IO.toJSON(Gridwalk.Editor.state.map))) === full);
   const [dl] = await Promise.all([page.waitForEvent('download'), page.click('#btnSave')]);
   const file = path.resolve('e2e/out/' + dl.suggestedFilename()); await dl.saveAs(file);
-  await page.click('#btnNew'); await page.click('text=Create map');
+  await page.click('#btnFile'); await page.click('#btnNew'); await page.click('#new-create');
   await page.setInputFiles('#fileInput', file); await page.waitForTimeout(300);
   log('file-roundtrip-identical', (await G(() => Gridwalk.IO.toJSON(Gridwalk.Editor.state.map))) === full);
 
@@ -110,13 +117,13 @@ const only = process.argv[2] || 'all';
     await page.waitForTimeout(250);
     await page.screenshot({ path: 'e2e/out/b-' + id + '-tactical.png' });
   }
-  await page.selectOption('#selStyle', 'parchment'); await page.waitForTimeout(300);
+  await pickStyle(page, 'parchment'); await page.waitForTimeout(300);
   await page.screenshot({ path: 'e2e/out/b-village-parchment.png' });
   await G(() => Gridwalk.Editor.setMap(Gridwalk.Generators.sample('dungeon'))); await page.waitForTimeout(300);
   await page.screenshot({ path: 'e2e/out/b-dungeon-parchment.png' });
   await page.mouse.move(box.x + 400, box.y + 300); await page.mouse.wheel(0, -700); await page.waitForTimeout(700);
   await page.screenshot({ path: 'e2e/out/b-dungeon-parchment-zoom.png' });
-  await page.selectOption('#selStyle', 'tactical'); await page.waitForTimeout(400);
+  await pickStyle(page, 'tactical'); await page.waitForTimeout(400);
   await page.screenshot({ path: 'e2e/out/b-dungeon-tactical-zoom.png' });
   await page.keyboard.press('0'); await page.waitForTimeout(200);
   // other settings
@@ -124,7 +131,7 @@ const only = process.argv[2] || 'all';
 
   // ---------- export PNG
   await G(() => Gridwalk.Editor.setMap(Gridwalk.Generators.sample('dungeon')));
-  await page.click('#btnExport'); await page.selectOption('#exp-ppc', '32'); await page.selectOption('#exp-style', 'parchment');
+  await page.click('#btnFile'); await page.click('#btnExport'); await page.selectOption('#exp-ppc', '32'); await page.selectOption('#exp-style', 'parchment');
   const [dl2] = await Promise.all([page.waitForEvent('download'), page.click('.modal .btn.primary')]);
   const png = path.resolve('e2e/out/export.png'); await dl2.saveAs(png);
   log('export', [dl2.suggestedFilename(), fs.statSync(png).size]);
