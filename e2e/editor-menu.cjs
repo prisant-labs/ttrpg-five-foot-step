@@ -1510,6 +1510,9 @@ const server = http.createServer((req, res) => {
   }));
   const frame3d = () => page.frames().find((f) => /prototypes\/spike3d\//.test(f.url()));
   const pageLevels = () => G(() => { const f = document.querySelector('.view3d iframe'); return f ? f.contentDocument.body.dataset.levels : null; });
+  // The page hears the editor's messages a moment later, and WebKit on a busy CI runner can take longer than a fixed wait. So a check that
+  // expects a change first waits up to 5 s for it; a check that expects nothing to change keeps its short fixed wait.
+  const until3d = (key, want) => page.waitForFunction(([k, w]) => { const f = document.querySelector('.view3d iframe'), b = f && f.contentDocument && f.contentDocument.body; return !!(b && b.dataset[k] === w); }, [key, want], { timeout: 5000 }).catch(() => {});
   const open7 = async () => {
     await page.click('#btnView3d'); await page.waitForSelector('.view3d iframe');
     await page.waitForFunction(() => { const f = document.querySelector('.view3d iframe'); return !!(f && f.contentDocument && f.contentDocument.readyState === 'complete' && f.contentDocument.body && f.contentDocument.body.dataset.levels); }, null, { timeout: 15000 });
@@ -1534,6 +1537,7 @@ const server = http.createServer((req, res) => {
   await page.click('#mbLevels3d [data-levels="side"]'); await page.waitForTimeout(150);
   bb = await birdBar();
   check('clicking Side by side lights it', JSON.stringify(bb.levels) === '["stacked","side*"]' && JSON.stringify(bb.pressed) === '["false","true"]', bb);
+  await until3d('levels', 'side');
   check('the 3D page gets the message and lays the levels side by side', (await pageLevels()) === 'side', await pageLevels());
   check('this browser keeps the choice', (await G(() => localStorage.getItem('gridwalk.levels3d'))) === '"side"');
   check('the choice is no undo step, and the saved map does not carry it', (await G(() => Gridwalk.History.sizes().undo)) === undo7 && !(await G(() => /levels3d/.test(Gridwalk.IO.toJSON(Gridwalk.Editor.state.map)))));
@@ -1544,6 +1548,7 @@ const server = http.createServer((req, res) => {
   await G(() => document.querySelector('.view3d iframe').contentWindow.postMessage({ type: 'gridwalk:levels', layout: 'sideways' }, location.origin)); await page.waitForTimeout(100);
   check('the page ignores a layout it does not know', (await pageLevels()) === 'side');
   await page.click('#mbLevels3d [data-levels="stacked"]'); await page.waitForTimeout(150);
+  await until3d('levels', 'stacked');
   check('clicking Stacked stacks them again', (await pageLevels()) === 'stacked' && JSON.stringify((await birdBar()).levels) === '["stacked*","side"]');
   await page.click('#mbLevels3d [data-levels="side"]'); await page.waitForTimeout(150);
   await parkMouse();
@@ -1552,6 +1557,7 @@ const server = http.createServer((req, res) => {
   // ---- 7c. The level button picks the level the 3D page shows.
   await frame3d().evaluate(() => { window.__got = []; addEventListener('message', (e) => window.__got.push(e.data)); });
   await pickLevel(1);
+  await frame3d().waitForFunction(() => window.__got.some((d) => d && d.type === 'gridwalk:level'), null, { timeout: 5000 }).catch(() => {});
   const got7 = await frame3d().evaluate(() => window.__got), ids7 = await G(() => Gridwalk.Editor.state.map.levels.map((l) => l.id));
   check("in Bird's-eye, Level 2 from the level button tells the 3D page to show Level 2", got7.some((d) => d && d.type === 'gridwalk:level' && d.id === ids7[1]) && (await G(() => Gridwalk.Editor.state.levelIndex)) === 1 && (await page.locator('.view3d').count()) === 1, got7);
 
@@ -1596,6 +1602,7 @@ const server = http.createServer((req, res) => {
   await G(() => Gridwalk.Editor.setMap(Gridwalk.Generators.sample('dungeon'))); await page.waitForTimeout(150);
   await open7();
   check('after a reload, the bar lights Side by side', JSON.stringify((await birdBar()).levels) === '["stacked","side*"]');
+  await until3d('levels', 'side');
   check('and the 3D page starts side by side, from its address', /levels=side/.test(await page.locator('.view3d iframe').getAttribute('src')) && (await pageLevels()) === 'side');
 
   // ---- 7h. At 1200 x 760 the Bird's-eye bar fits: the keys, both layouts, Refresh and New tab, with nothing cut.
@@ -1608,6 +1615,7 @@ const server = http.createServer((req, res) => {
 
   // ---- 7i. Esc, with the keyboard in the editor after a click on the bar, returns too. Back to Stacked first.
   await page.click('#mbLevels3d [data-levels="stacked"]'); await page.waitForTimeout(150);
+  await until3d('levels', 'stacked');
   check('Stacked again after the reload', (await pageLevels()) === 'stacked' && (await G(() => localStorage.getItem('gridwalk.levels3d'))) === '"stacked"');
   await page.keyboard.press('Escape'); await page.waitForTimeout(150);
   bb = await birdBar();
@@ -1630,8 +1638,10 @@ const server = http.createServer((req, res) => {
   const live7 = await G(() => Gridwalk.Editor.state.map.levels.map((l) => l.id));
   check('moving a level in Bird\'s-eye makes Refresh say it is needed', live7.join() === [ids7j[0], ids7j[2], ids7j[1]].join() && (await refresh7()).stale === '1' && /Refresh needed/.test((await refresh7()).title) && (await refresh7()).text === 'Refresh \u2022', { live7, r: await refresh7() });
   await page.locator('#lvRows .lv').nth(1).click(); await page.waitForTimeout(150); // the list's second line is now C; position 1 in the page's snapshot is B
+  await until3d('level', ids7j[2]);
   check("a click on the moved list's second line (Level 3) shows Level 3 in the page, not the level at that position in its snapshot", (await pageLevel()) === ids7j[2] && (await G(() => Gridwalk.Editor.state.levelId)) === ids7j[2], { page: await pageLevel(), want: ids7j[2] });
   await page.locator('#lvRows .lv').nth(2).click(); await page.waitForTimeout(150);
+  await until3d('level', ids7j[1]);
   check('a click on the moved level (now third in the list) shows that level in the page', (await pageLevel()) === ids7j[1], await pageLevel());
   const got7j = await frame3d().evaluate(() => window.__got.filter((d) => d && d.type === 'gridwalk:level'));
   check('the editor sent level ids (strings), not positions', got7j.length >= 2 && got7j.every((d) => typeof d.id === 'string' && d.level === undefined) && got7j.some((d) => d.id === ids7j[2]) && got7j.some((d) => d.id === ids7j[1]), got7j);
