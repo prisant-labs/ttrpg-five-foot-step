@@ -4,10 +4,22 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ## [Unreleased]
 
+### Seeds changed
+
+- **Some small generated maps now come out differently** in Natural caverns, Ice caverns, Fungal grotto, Mine, Dwarven landscape, Elven landscape, King's road, Common town, Merchant village and City. Only maps that were broken before changed: maps with no player start, with fewer levels than you asked for, with a monster spawn off the floor, or that failed to generate. In a test of 20,834 maps, every map that changed was 20 squares or less on its short side. Every other map, at every size, is exactly as it was. A share link made before this version still opens, with the usual warning that the map may differ from what the sender saw. For a small map in these settings that was broken before, it will.
+
+### Fixed
+
+- **Small generated maps always get a player start.** A cave of 10 squares or less could come out as solid rock, or with no free square for the start. Now a cave with no room gets a small chamber carved in its middle, with the start in it, and stairs or a ladder down when the level below has room for them. Other maps put the start on the free square nearest the middle, on dry ground when there is some.
+- **Villages, towns and cities get the number of levels you ask for.** On a map too small for buildings, the cellar and the upper floor used to go missing. Now the map gets one small house, with the cellar under it and the upper floor over it, joined to the street by stairs or a ladder.
+- **Monster spawns on the King's road ambush stand on the floor.** On small road maps the archers or the bandits could be placed off the edge of the ground. They now stand on the nearest open square.
+- **An Elven landscape with its canopy no longer fails to generate** on some small or narrow maps, such as 9 by 9. The canopy is joined to the forest floor by a trapdoor and a ladder.
+
 ### For developers
 
 - A project skill, `.claude/skills/add-content/SKILL.md`, walks an agent through adding a floor, an object, a prebuilt or a setting to the editor's library, with the commands, the contact sheets to check and the content rules.
 - A documentation map, `.claude/plab-ship.local.md`, tells the `/plab-ship` skill which files are for people, maintainers and agents, so every ship run files documentation the same way.
+- `GENERATOR_VERSION` is 2. `repair()` in `legacy/06-generators.js` runs after every random draw and changes a finished map only when it breaks a map-sweep rule, so `tests/fingerprints/generators.json` is unchanged and `tests/sweep/known-failures.txt` lost all 176 lines. `tests/small-maps.test.ts` asserts each fixed rule on the sizes and seeds that broke it, and pins ten small maps that were fine before.
 
 ## [0.5.1] - 2026-12-11
 

@@ -1326,6 +1326,7 @@ const Generators = (() => {
       fill(x0, y0, x1, y1, t) { for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) b.set(x, y, t); },
       free(x, y, ww, hh) { for (let j = y; j < y + (hh || 1); j++) for (let i = x; i < x + (ww || 1); i++) if (!b.floor(i, j) || occ.has(key(i, j))) return false; return true; },
       reserve(x, y) { occ.add(key(x, y)); },
+      release(x, y) { occ.delete(key(x, y)); },
       reserved: (x, y) => occ.has(key(x, y)),
       /** Lay a prebuilt with its top-left cell at (x0, y0). Returns its area, or null when it does not fit. */
       stamp(id, x0, y0, rot, ground) {
@@ -1832,13 +1833,14 @@ const Generators = (() => {
     else if (kind === "smithy") { b.put("forge", r.x0, r.y0); b.scatter("anvil", 1, here); b.scatter("barrel", 1, here); b.scatter("crate", 2, here); }
     else if (kind === "shop") { b.put("counter", r.x0, r.y0 + 1); b.scatter("crate", 3, here); b.scatter("barrel", 2, here); b.scatter("bookshelf", 1, here); b.scatter("chest", 1, here, { locked: true }); }
     else if (kind === "temple") { b.put("altar", ((r.x0 + r.x1) >> 1) - 1, r.y0); b.scatter("bench", 4, here); b.scatter("brazier", 2, here); }
-    else { b.scatter("bed", g.int(1, 2), here); b.scatter("table", 1, here); b.scatter("chair", 2, here); b.scatter("chest", 1, here); if (g.chance(0.5)) b.scatter("bookshelf", 1, here); }
-    return Object.assign({ face, kind, door: [dx, dy] }, r);
+    else if (kind === "house") { b.scatter("bed", g.int(1, 2), here); b.scatter("table", 1, here); b.scatter("chair", 2, here); b.scatter("chest", 1, here); if (g.chance(0.5)) b.scatter("bookshelf", 1, here); }
+    return Object.assign({ face, kind, door: [dx, dy], here }, r);
   }
   /** Cellars under, and upper floors over, some of the buildings of a street level. */
-  function stackLevels(g, street, builds, n, w, h) {
+  function stackLevels(g, street, builds, n, w, h, noCellar) {
     const bs = [street];
-    if (n >= 2) {
+    bs.stack = { street, w, h };
+    if (n >= 2 && !noCellar) {
       const cellar = builder(g, "Cellars", -10, w, h); cellar.L.lighting.openSky = false;
       const some = builds.filter((q, i) => i % 2 === 0 || q.kind === "tavern").slice(0, 7);
       for (const q of some) {
@@ -1978,8 +1980,8 @@ const Generators = (() => {
       for (const [x0, y0] of spots) { up.fill(x0, y0, x0 + 3, y0 + 3, "wood_planks"); up.put("lantern", x0, y0); }
       for (let i = 0; i + 1 < spots.length; i++) { let [x, y] = [spots[i][0] + 1, spots[i][1] + 1]; const [tx, ty] = [spots[i + 1][0] + 1, spots[i + 1][1] + 1]; while (x !== tx) { x += Math.sign(tx - x); if (!up.floor(x, y)) up.set(x, y, "wood_planks"); } while (y !== ty) { y += Math.sign(ty - y); if (!up.floor(x, y)) up.set(x, y, "wood_planks"); } }
       for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (up.floor(x, y)) for (const [s, nx, ny] of [["n", x, y - 1], ["s", x, y + 1], ["w", x - 1, y], ["e", x + 1, y]]) if (!up.floor(nx, ny)) up.sideEdge(x, y, s, { type: "window" }); // rope rails you can see through
-      const lad = b.L.objects.find((q) => q.typeId === "ladder"), top = up.put("trapdoor", lad.x, lad.y);
-      if (top) linkPair(up, top, b, lad);
+      const lad = b.L.objects.find((q) => q.typeId === "ladder"), top = lad && up.put("trapdoor", lad.x, lad.y);
+      if (top) linkPair(up, top, b, lad); else if (!lad) connect(g, up, b, "trapdoor", "ladder"); // no room for the ladder: this used to crash
       up.scatter("chest", 1); up.scatter("bench", 2); up.scatter("bed", 2);
       bs.unshift(up);
     }
@@ -2030,6 +2032,60 @@ const Generators = (() => {
     return [A, B, C];
   }
 
+  /* ---------------- repairs for maps too small for their generator ----------------
+     They run after every random draw, and each acts only when the finished map breaks a rule, so a map that keeps the rules is unchanged. */
+  /** The cell nearest (x0, y0) that passes ok, in a fixed order, or null. */
+  function near(b, x0, y0, ok) {
+    for (let d = 0; d < b.w + b.h; d++) for (let y = y0 - d; y <= y0 + d; y++) for (let x = x0 - d; x <= x0 + d; x++) if (Math.max(Math.abs(x - x0), Math.abs(y - y0)) === d && inBounds(b.L, x, y) && ok(x, y)) return [x, y];
+    return null;
+  }
+  /** A 4 by 4 house on the clearest wall-free patch of a street level, for levels to stack on. */
+  function house(g, b) {
+    const s = b.L.objects.find((q) => q.typeId === "player_start"); let best = null;
+    for (let y0 = 0; y0 + 4 <= b.h; y0++) for (let x0 = 0; x0 + 4 <= b.w; x0++) {
+      let cost = s && s.x >= x0 && s.x < x0 + 4 && s.y >= y0 && s.y < y0 + 4 ? 50 : 0;
+      for (let y = y0; y <= y0 + 4; y++) for (let x = x0; x <= x0 + 4; x++) {
+        if ((x < x0 + 4 && b.hasEdge(x, y, "n")) || (y < y0 + 4 && b.hasEdge(x, y, "w")) || (x < x0 + 4 && y < y0 + 4 && !b.floor(x, y))) cost = 1e9;
+        else if (x < x0 + 4 && y < y0 + 4 && b.reserved(x, y)) cost++;
+      }
+      if (cost < 1e9 && (!best || cost < best.cost)) best = { cost, x0, y0 };
+    }
+    if (!best) return null;
+    const { x0, y0 } = best, r = { x0, y0, x1: x0 + 3, y1: y0 + 3 }, dx = x0 + 1.5 - (b.w - 1) / 2, dy = y0 + 1.5 - (b.h - 1) / 2;
+    b.L.objects = b.L.objects.filter((q) => {
+      const [ew, eh] = effSize(q);
+      if (q === s || q.x > r.x1 || q.x + ew <= x0 || q.y > r.y1 || q.y + eh <= y0) return true;
+      for (let y = q.y; y < q.y + eh; y++) for (let x = q.x; x < q.x + ew; x++) b.release(x, y);
+      return false;
+    });
+    return building(g, b, r, Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? "w" : "e") : dy > 0 ? "n" : "s", "bare");
+  }
+  function repair(g, p, o, bs) {
+    // a settlement with no building to stack its cellar or upper floor on gets one house for them
+    const st = bs.stack, n = st ? clamp(o.levels || 1, 1, 3) : 0, low = n >= 2 && !bs.some((b) => b.L.elevation < 0), high = n >= 3 && !bs.some((b) => b.L.elevation > 0), q = (low || high) && house(g, st.street);
+    if (q) { // the stairs go in first, then the furniture
+      const more = stackLevels(g, st.street, [q], high ? 3 : 2, st.w, st.h, !low), s = st.street, tie = (a, c) => a.L.objects.some((t) => t.props.linkedLevelId === c.L.id) || connect(g, a, c, "trapdoor", "ladder", (bb, x, y) => q.here(x, y));
+      if (low) { bs.push(more[more.length - 1]); tie(s, bs[bs.length - 1]); }
+      if (high) { bs.unshift(more[0]); tie(bs[0], s); }
+      s.scatter("bed", 1, q.here); s.scatter("table", 1, q.here); s.scatter("chair", 2, q.here); s.scatter("chest", 1, q.here);
+    }
+    // no player start: the free cell nearest the middle of the ground level, dry if there is one; a level with no room for it gets a chamber carved
+    if (!bs.some((b) => b.L.objects.some((q) => q.typeId === "player_start"))) {
+      const b = bs.find((q) => q.L.elevation === 0) || bs[0], cx = b.w >> 1, cy = b.h >> 1, rx = (b.w - 2) / 2, ry = (b.h - 2) / 2;
+      let c = near(b, cx, cy, (x, y) => b.free(x, y) && !TERRAIN_BY_ID[b.terrain(x, y)].difficult) || near(b, cx, cy, b.free), dug = !c;
+      if (dug) for (let y = 1; y < b.h - 1; y++) for (let x = 1; x < b.w - 1; x++) if (!b.floor(x, y) && Math.hypot((x - (b.w - 1) / 2) / rx, (y - (b.h - 1) / 2) / ry) <= 1) b.set(x, y, (p.floors || ["stone"])[0]);
+      c = c || near(b, cx, cy, b.free);
+      if (c) { b.put("player_start", c[0], c[1]); const below = bs[bs.indexOf(b) + 1]; if (dug && below) connect(g, b, below, "stairs_down", "stairs_up") || connect(g, b, below, "ladder", "ladder"); }
+    }
+    // an object left off the floor moves to the nearest free cell, or goes
+    for (const b of bs) if (b.L.objects.some((q) => q.typeId !== "gangplank" && !b.floor(q.x, q.y))) b.L.objects = b.L.objects.filter((q) => {
+      if (q.typeId === "gangplank" || b.floor(q.x, q.y)) return true;
+      const [ew, eh] = effSize(q), c = near(b, q.x, q.y, (x, y) => b.free(x, y, ew, eh));
+      if (c) { q.x = c[0]; q.y = c[1]; for (let y = q.y; y < q.y + eh; y++) for (let x = q.x; x < q.x + ew; x++) b.reserve(x, y); }
+      return !!c;
+    });
+  }
+
   const ALGOS = { bsp_rooms: algoBsp, cellular_caves: algoCaves, roads_and_lots: algoRoads, districts_grid: algoCity, noise_clearings: algoForest, hull_template: algoShip, wilds: algoWilds, tower: algoTower, arena: algoArena };
   /** Build levels for a setting from a seed. Returns { seed, levels } with deterministic ids, or null. */
   function build(settingId, seed, opts) {
@@ -2040,6 +2096,7 @@ const Generators = (() => {
     const bs = algo(g, setting, setting.generator.params || {}, opts || {});
     applyOptions(g, setting, bs, opts || {});
     if (opts && opts.allConnectors && bs.length > 1) ensureAllConnectors(g, bs);
+    repair(g, setting.generator.params || {}, opts || {}, bs);
     return { g, seed, bs };
   }
   function run(settingId, seed, opts) {
@@ -2080,8 +2137,8 @@ const Generators = (() => {
      A link carries the setting, the seed and the generator options, never the map. Opening it regenerates the map, so a link
      is only honest while the generators give the same output for the same inputs. */
   /** Bump this whenever an intended change alters what an existing seed generates (the same change that needs `npm run fingerprints:update`).
-      A link made under an older number still opens, with a warning that the map may differ. */
-  const GENERATOR_VERSION = 1;
+      A link made under an older number still opens, with a warning that the map may differ. 2: small maps that broke a rule are repaired (issue #38). */
+  const GENERATOR_VERSION = 2;
   const LINK_KEYS = ["v", "s", "seed", "w", "h", "l", "d", "z"], LINK_DENSITIES = ["sparse", "normal", "busy"], LINK_HAZARDS = ["none", "normal", "many"];
   const LINK_MIN_SIZE = 5, LINK_MAX_SIZE = 100, LINK_MAX_SEED = 64;
   const isWholeNumber = (v) => typeof v === "number" ? Number.isInteger(v) : /^\d+$/.test(String(v));
@@ -2141,8 +2198,8 @@ const Generators = (() => {
   }
   /** The floor plan of a map: sizes, floors and edges, with no objects. Density and hazards only add or remove objects, so a different plan rules out every option pair at once. */
   const planOf = (map) => JSON.stringify(canonical(map).levels.map((L) => [L.width, L.height, L.cells, L.edges]));
-  /** Params that regenerate this exact map, or null. Tries the size of level 1, each level count the setting offers (the map's own count first, because a small map can come out
-      with fewer levels than were asked for) and the nine density and hazard pairs. Pure: it uses only the seeded stream, never Math.random or the clock. */
+  /** Params that regenerate this exact map, or null. Tries the size of level 1, each level count the setting offers (the map's own count first, the likeliest)
+      and the nine density and hazard pairs. Pure: it uses only the seeded stream, never Math.random or the clock. */
   function recoverLink(map) {
     if (!map || typeof map.seed !== "string" || !map.seed || !Array.isArray(map.levels) || !map.levels.length || !map.levels[0]) return null;
     const L = map.levels[0], base = { settingId: map.settingId, seed: map.seed, width: L.width, height: L.height, density: "normal", hazards: "normal" };

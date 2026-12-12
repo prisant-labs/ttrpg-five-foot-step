@@ -71,7 +71,7 @@ Each layer catches a different kind of mistake. They are listed from fastest and
 - `encodeLink` returns null for any parameters `decodeLink` would reject, so no code path can write a link that fails to open.
 - `versionMatches` is false when the link was made under another `GENERATOR_VERSION`.
 - `mapFromLink` gives the same map as `newMap` with the same inputs.
-- `recoverLink` finds the options that regenerate a generated map exactly (ship, a multi-level setting, a small village that comes out with fewer levels than asked for), ignoring only the map `id` and `name`. It returns null after a one-cell edit, for a hand-drawn map, for a level wider than 100 cells, and for a sample made with connector linking. It never calls `Math.random` or `Date.now`.
+- `recoverLink` finds the options that regenerate a generated map exactly (ship, a multi-level setting, a small village whose cellar the small-map repairs add), ignoring only the map `id` and `name`. It returns null after a one-cell edit, for a hand-drawn map, for a level wider than 100 cells, and for a sample made with connector linking. It never calls `Math.random` or `Date.now`.
 - A seed that contains markup such as `<img src=x onerror=alert(1)>` survives as plain text.
 
 The browser half of the same feature lives in `e2e/editor-prebuilts-firstperson.cjs` (see the script table below). It opens links on a `file:` page, so the Share dialog points at the public site there; the script takes only the part after `#` and opens it on the local build.
@@ -98,7 +98,7 @@ It checks two kinds of rule:
 | Kind | Rules | On failure |
 |---|---|---|
 | Rules that hold today | Save and load give the same map. Every level has the same size, and its cell grid matches it. Walls and doors sit on `n` or `w` edges inside the level. Every object is a known type. A connector that has a link points at an object that exists and links back. | A plain test failure, naming the map. |
-| Rules that some maps break today | The generator does not crash. It returns the level count asked for. The map has exactly one player start, and the player can stand there. Every object except a gangplank is on a floor cell. | One line in `tests/sweep/known-failures.txt`. |
+| Rules tracked in the known-failure file | The generator does not crash. It returns the level count asked for. The map has exactly one player start, and the player can stand there. Every object except a gangplank is on a floor cell. | One line in `tests/sweep/known-failures.txt`. |
 
 An unlinked connector is allowed. A single-level dungeon still draws its stairs down, and the elven setting scatters a portal as decoration.
 
@@ -110,9 +110,11 @@ On 2026-12-08, after the cave crash fix below, the file held 176 lines in ten se
 - Village, town and city maps return fewer levels than asked for at small sizes.
 - The road setting places monster spawns off the floor, at 12 by 12 and smaller and in the 40 by 12 map. A wider exploratory run with other seeds also found one at 20 by 20.
 
-These are generator bugs, recorded in [BACKLOG.md](BACKLOG.md). Fixing them changes what those seeds generate, so rule 3 in AGENTS.md applies: fix them only when the owner asks.
+These were generator bugs. Fixing them changed what those seeds generate, so rule 3 in AGENTS.md applied. The owner approved the fix in the [art and content run plan](plans/2026-12-12-art-content-run.md).
 
 The first fix landed on 2026-12-08. The dwarven and mine generators crashed on maps less than 8 squares tall, because a hall could run off the top or bottom of the map. The fix changes only maps that crashed: it removed 39 lines from the file and added none, the fingerprints did not change, and a hash of every sweep map was identical before and after except for those 39.
+
+The remaining 176 lines were fixed on 2026-12-12 ([#38](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/38), `GENERATOR_VERSION` 2), and the file now holds only its header. The generators repair a finished map that breaks a rule. The repairs run after every random draw, and each one acts only when the map breaks its rule, so a map that kept the rules is unchanged. A cave level with no room for a player start gets a chamber carved in its middle, with the start in it. A settlement too small for a building gets one house, with the missing cellar or upper floor stacked on it. An object off the floor moves to the nearest free cell. The proof: the fingerprints did not change, the update removed 176 lines and added none, and a hash of 20,834 maps (every sweep and fingerprint map, every setting at every width and height from 5 to 16, and the density and hazard options) was identical before and after for all 18,499 maps that kept the rules. `tests/small-maps.test.ts` asserts each rule on the sizes and seeds that broke it, and pins ten small maps that were fine before.
 
 The `content` block pins exact counts. When you add a floor, object or prebuilt on purpose, this block fails until you change the number in the test. The failure is correct: it makes you notice a change to the vocabulary.
 
@@ -475,5 +477,5 @@ Node 22 is what `.nvmrc` pins, and CI uses it. The package accepts Node 20.19 or
 - First-person walking tests depend on real elapsed time and are not repeatable to the pixel. The exception is the torch flicker and door animation checks in `editor-painted-doors.cjs`, which use a fake clock. They check a wood door on a north edge only, and have not run on Linux CI yet.
 - The 2D and 3D phase 2 views have a smoke test, but no tests of tool behavior beyond that.
 - Save, export and mouse capture inside the Claude artifact frame are untested.
-- Whether generated maps are fun to play has not been judged. The map sweep checks that 2,526 generated maps keep the basic rules, and records 176 known problems. The fingerprint matrix pins 105 maps.
+- Whether generated maps are fun to play has not been judged. The map sweep checks that 2,526 generated maps keep the basic rules, and records no known problems since 2026-12-12. The fingerprint matrix pins 105 maps.
 - The map sweep does not check that every room is reachable, that stairs on one level land on a floor cell of the other, or that a generated link reproduces its map from a share link at every size.

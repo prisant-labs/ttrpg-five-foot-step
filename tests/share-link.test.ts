@@ -13,9 +13,9 @@ const withKey = (key: string, value: string) => good.split("&").map((p) => (p.st
 const without = (key: string) => good.split("&").filter((p) => !p.startsWith(key + "=")).join("&");
 
 describe("share link: encode and decode", () => {
-  it("has a generator version of 1", () => expect(G.GENERATOR_VERSION).toBe(1));
+  it("has a generator version of 2", () => expect(G.GENERATOR_VERSION).toBe(2));
   it("writes the keys in a fixed order with the seed percent-encoded", () => {
-    expect(G.encodeLink(params("dungeon", { levels: 1 }))).toBe("v=1&s=dungeon&seed=old%20keep&w=30&h=30&l=1&d=normal&z=normal");
+    expect(G.encodeLink(params("dungeon", { levels: 1 }))).toBe("v=2&s=dungeon&seed=old%20keep&w=30&h=30&l=1&d=normal&z=normal");
   });
   it("round trips every setting at every level count it offers", () => {
     for (const s of SETTINGS) for (const levels of G.levelChoices(s.settingId)) {
@@ -35,7 +35,8 @@ describe("share link: encode and decode", () => {
   });
   it("reports versionMatches false for another generator version", () => {
     const r = ok(withKey("v", "0")); expect(r.versionMatches).toBe(false); expect(r.params.settingId).toBe("dungeon");
-    expect(ok(withKey("v", "2")).versionMatches).toBe(false);
+    expect(ok(withKey("v", "1")).versionMatches).toBe(false); // a link made before the small-map repairs (issue #38)
+    expect(ok(withKey("v", "3")).versionMatches).toBe(false);
     expect(ok(withKey("v", "banana")).versionMatches).toBe(false);
   });
   it("rejects an unknown setting, including names that exist on every object", () => {
@@ -121,7 +122,7 @@ describe("share link: recoverLink", () => {
     ["tower", { levels: 5, width: 20, height: 20 }],
     ["tower", { levels: 4, density: "busy" }],
     ["forest", { levels: 2, hazards: "many" }],
-    ["village", { levels: 2, width: 20, height: 20 }], // a small village comes out with one level although two were asked for
+    ["village", { levels: 2, width: 20, height: 20 }], // a small village whose cellar the small-map repairs add (generator version 2)
     ["arena", { levels: 2, density: "sparse" }],
     ["crypt", { levels: 2, width: 36, height: 28 }],
     ["swamp", { hazards: "none" }],
