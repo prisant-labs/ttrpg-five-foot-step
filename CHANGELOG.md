@@ -4,6 +4,15 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ## [Unreleased]
 
+## [0.5.1] - 2026-12-11
+
+A small follow-up to the new layout. While you walk or look from Bird's-eye, the panel beside the rail shows your levels instead of standing empty.
+
+**Highlights**
+
+- **In Walk and Bird's-eye, a tool's panel shows the Levels panel**, with the list of levels, their buttons and the current level's fields. Esc brings the tool's panel back.
+- **A level's contents wrap evenly** in the Levels panel, with no word alone on the last line.
+
 ### Changed
 
 - **In Walk and Bird's-eye, a tool's panel shows the Levels panel instead.** The floors, walls and lists only work on the Map view, so the panel used to stand empty under its note while you walked. Now it shows the levels, with their buttons and fields, and the rail marks Levels as open. Going back to the Map view brings the tool's panel back. The Levels and Map panels stay as they are.
@@ -278,7 +287,8 @@ The first numbered release of Five Foot Step. It covers everything built so far:
 - The CI job is named `build-and-test`.
 - [docs/RELEASING.md](docs/RELEASING.md): how versions are numbered, how this changelog is written, and how a release is cut and published.
 
-[Unreleased]: https://github.com/prisant-labs/ttrpg-five-foot-step/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/prisant-labs/ttrpg-five-foot-step/compare/v0.5.1...HEAD
+[0.5.1]: https://github.com/prisant-labs/ttrpg-five-foot-step/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/prisant-labs/ttrpg-five-foot-step/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/prisant-labs/ttrpg-five-foot-step/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/prisant-labs/ttrpg-five-foot-step/compare/v0.2.0...v0.3.0
