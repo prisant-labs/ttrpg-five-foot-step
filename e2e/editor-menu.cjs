@@ -1250,7 +1250,7 @@ const server = http.createServer((req, res) => {
   check('clicking Hold and drag lights it again', JSON.stringify(wb.mouse) === '["drag*","lock"]' && JSON.stringify(wb.pressed) === '["true","false"]', wb);
   check('the walker uses it, and this browser keeps it', (await G(() => Gridwalk.Raycaster.debug().mouse)) === 'drag' && (await G(() => localStorage.getItem('gridwalk.fpMouse'))) === '"drag"');
   check('the mouse mode is no undo step, and the saved map does not carry it', (await G(() => Gridwalk.History.sizes().undo)) === undo0 && !(await G(() => /fpMouse/.test(Gridwalk.IO.toJSON(Gridwalk.Editor.state.map)))));
-  check('the click leaves no button with focus, so the keys reach the walker', await G(() => !document.activeElement || document.activeElement === document.body));
+  check('the click leaves no button with focus, so the keys reach the walker', await G(() => !document.activeElement || document.activeElement === document.body || document.activeElement === document.getElementById('cv')));
   check('the prompt in the view says to hold and drag', /Hold the mouse button/.test(await page.locator('#fpMouse').innerText()));
   check('the line at the bottom drops M (nothing to free in Hold and drag)', !/\bM\b/.test(await page.locator('#fpHelp').innerText()), await page.locator('#fpHelp').innerText());
 
@@ -1534,7 +1534,7 @@ const server = http.createServer((req, res) => {
   check('the 3D page gets the message and lays the levels side by side', (await pageLevels()) === 'side', await pageLevels());
   check('this browser keeps the choice', (await G(() => localStorage.getItem('gridwalk.levels3d'))) === '"side"');
   check('the choice is no undo step, and the saved map does not carry it', (await G(() => Gridwalk.History.sizes().undo)) === undo7 && !(await G(() => /levels3d/.test(Gridwalk.IO.toJSON(Gridwalk.Editor.state.map)))));
-  check('the click leaves no button with focus, so Esc and the tool keys reach the editor', await G(() => !document.activeElement || document.activeElement === document.body));
+  check('the click leaves no button with focus, so Esc and the tool keys reach the editor', await G(() => !document.activeElement || document.activeElement === document.body || document.activeElement === document.getElementById('cv')));
   // The page takes only what the editor that framed it sends, in the agreed shape.
   await frame3d().evaluate(() => window.postMessage({ type: 'gridwalk:levels', layout: 'stacked' }, location.origin)); await page.waitForTimeout(100);
   check('the page ignores the same message from anywhere but the editor that framed it', (await pageLevels()) === 'side');
@@ -1561,7 +1561,7 @@ const server = http.createServer((req, res) => {
   const src1 = await page.locator('.view3d iframe').getAttribute('src'), hand = await G(() => JSON.parse(localStorage.getItem('gridwalk.handoff3d')));
   check('Refresh hands the latest map over, on the current level, and reloads the 3D page', src1 !== src0 && /embed=1/.test(src1) && /levels=side/.test(src1) && JSON.parse(hand.json).name === 'Refreshed keep' && hand.level === 1, { src0, src1, level: hand.level });
   check('after Refresh the page is still side by side, and the bar is unchanged', (await pageLevels()) === 'side' && JSON.stringify((await birdBar()).levels) === '["stacked","side*"]');
-  check('Refresh leaves no button with focus', await G(() => !document.activeElement || document.activeElement === document.body));
+  check('Refresh leaves no button with focus', await G(() => !document.activeElement || document.activeElement === document.body || document.activeElement === document.getElementById('cv')));
 
   // ---- 7e. New tab opens the page in its own tab, in the same layout, with its own bar.
   const [popup] = await Promise.all([ctx.waitForEvent('page'), page.click('#btnTab3d')]);
@@ -1647,6 +1647,103 @@ const server = http.createServer((req, res) => {
   await ctx.unroute('https://cdnjs.cloudflare.com/**');
   viewer3d = STUB_3D;
   await G(() => localStorage.removeItem('gridwalk.levels3d'));
+  }
+
+  // ======================================================================
+  // Slice 8: Tab and Shift+Tab move between the controls; Tab starts Walk only from the map (issue 75).
+  // Real key presses throughout. The map's ring (class kbmap on #stage) shows only when Tab reached the map.
+  // ======================================================================
+  {
+  await G(() => Gridwalk.Editor.setMap(Gridwalk.Generators.sample('dungeon'))); await page.waitForTimeout(250);
+  await G(() => { Gridwalk.Raycaster.setDetail('normal', { adapt: false, rows: 380 }); });
+  const activeId = () => G(() => { const e = document.activeElement; return !e ? null : e.id || (e.dataset && (e.dataset.tool || e.dataset.panel)) || e.tagName.toLowerCase() + '.' + e.className; });
+  const region = () => G(() => { const e = document.activeElement; const r = e && e.closest('#topbar, #rail, #left, #status, #stage'); return r ? r.id : null; });
+  const ringOn = () => G(() => document.getElementById('stage').classList.contains('kbmap'));
+  const ringBox = async () => { const b = await page.locator('#stage').boundingBox(); return b; };
+  const mapFocused = () => G(() => document.activeElement === document.getElementById('cv'));
+  const settleWalk = async () => { await page.waitForFunction(() => Gridwalk.Raycaster.isActive() && Gridwalk.Raycaster.debug().fade === 0, null, { timeout: 15000 }); };
+  const settleMap = async () => { await page.waitForFunction(() => !Gridwalk.Raycaster.isActive(), null, { timeout: 15000 }); await page.waitForTimeout(120); };
+
+  // ---- 8a. After a map opens the map has the keyboard, with no ring; Tab starts Walk, Esc comes back to the map with no ring.
+  check('after a sample opens the map has the keyboard', await mapFocused(), await activeId());
+  check('the map shows no ring when the page gave it the keyboard', !(await ringOn()));
+  await parkMouse();
+  await page.screenshot({ path: 'e2e/out/tab-focus-map-none.png', clip: await ringBox() });
+  await page.keyboard.press('Tab'); await settleWalk();
+  check('Tab with the map focused starts Walk', (await mode()) === 'fp', await mode());
+  await page.keyboard.press('Escape'); await settleMap();
+  check('Esc returns to the map with the keyboard on the map', (await mode()) === '2d' && (await mapFocused()), await activeId());
+  check('the map shows no ring after Esc from Walk', !(await ringOn()));
+  await page.keyboard.press('Tab'); await settleWalk();
+  await page.keyboard.press('Tab'); await settleMap();
+  check('Tab in Walk returns to the map, with no ring', (await mode()) === '2d' && (await mapFocused()) && !(await ringOn()));
+
+  // ---- 8b. A click on the map gives it the keyboard with no ring; Tab then walks; Esc comes back with no ring.
+  await page.click('#btnPrefs'); await page.waitForTimeout(100); await page.keyboard.press('Escape'); await page.waitForTimeout(100);
+  const box = await ringBox();
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2); await page.waitForTimeout(100);
+  await page.keyboard.press('Escape'); // deselect whatever the click did
+  check('a click on the map gives it the keyboard and shows no ring', (await mapFocused()) && !(await ringOn()));
+  await page.keyboard.press('Tab'); await settleWalk();
+  check('click the map, press Tab: Walk starts', (await mode()) === 'fp', await mode());
+  await page.keyboard.press('Escape'); await settleMap();
+  check('Esc: the map has the keyboard and shows no ring after the mouse click', (await mapFocused()) && !(await ringOn()));
+
+  // ---- 8c. From the first control, Tab walks the page in order and never starts Walk; Shift+Tab walks it back.
+  await page.focus('#btnLeft');
+  const seq = [await activeId()], regions = [await region()];
+  for (let i = 0; i < 120 && !(await mapFocused()); i++) { await page.keyboard.press('Tab'); seq.push(await activeId()); regions.push(await region()); }
+  fs.writeFileSync('e2e/out/tab-order.txt', seq.map((id, i) => regions[i] + '\t' + id).join('\n'));
+  check('Tab through every control never started Walk', (await mode()) === '2d', await mode());
+  const top = ['btnLeft', 'btnMapMenu', 'btnSettingPart', 'btnView2d', 'btnView3d', 'btnViewFp'];
+  check('the top bar comes first, in reading order', JSON.stringify(seq.slice(0, 6)) === JSON.stringify(top), seq.slice(0, 8));
+  check('the top bar ends with File, Save, Share, Preferences, Help (Undo and Redo are skipped while disabled)', JSON.stringify(seq.filter((id, i) => regions[i] === 'topbar').slice(-5)) === JSON.stringify(['btnFile', 'btnSave', 'btnShare', 'btnPrefs', 'btnHelp']), seq.filter((id, i) => regions[i] === 'topbar'));
+  const order = ['topbar', 'rail', 'left', 'status', 'stage'], idx = regions.map((r) => order.indexOf(r));
+  check('the order is top bar, rail, panel, controls on the map, then the map', idx.every((v, i) => v >= 0 && (i === 0 || v >= idx[i - 1])) && regions[regions.length - 1] === 'stage', regions.join(' '));
+  check('the rail, the panel and the map overlay each hold a stop', ['topbar', 'rail', 'left', 'stage'].every((r) => regions.includes(r)), regions.filter((r, i) => regions.indexOf(r) === i));
+  check('Tab reached the map as the last stop, with a ring', (await mapFocused()) && (await ringOn()));
+  await parkMouse();
+  await page.screenshot({ path: 'e2e/out/tab-focus-map-tactical.png', clip: await ringBox() });
+  await page.keyboard.press('Shift+Tab');
+  check('Shift+Tab leaves the map for the control before it and drops the ring', !(await mapFocused()) && !(await ringOn()) && (await activeId()) === seq[seq.length - 2], await activeId());
+  const back = [await activeId()];
+  for (let i = 0; i < 120 && back[back.length - 1] !== 'btnLeft'; i++) { await page.keyboard.press('Shift+Tab'); back.push(await activeId()); }
+  check('Shift+Tab walks back to the first control through the same stops', JSON.stringify(back.slice().reverse()) === JSON.stringify(seq.slice(0, seq.length - 1)), back.length + ' vs ' + (seq.length - 1));
+  check('Shift+Tab never started Walk', (await mode()) === '2d');
+
+  // ---- 8d. Single-letter shortcuts work from the map and from a focused button; Enter on a rail item keeps the keyboard there.
+  await page.focus('#btnHelp'); await page.keyboard.press('b');
+  check('a tool key works while a button has the keyboard', (await G(() => Gridwalk.Editor.state.tool)) === 'brush', await G(() => Gridwalk.Editor.state.tool));
+  await page.focus('#rail .ri[data-tool="wall"]'); await page.keyboard.press('Enter'); await page.waitForTimeout(100);
+  check('Enter on a rail item picks the tool and keeps the keyboard on that item', (await G(() => Gridwalk.Editor.state.tool)) === 'wall' && (await activeId()) === 'wall', await activeId());
+  await page.click('#btnView2d'); await page.waitForTimeout(80);
+  check('a mouse click on a button hands the keyboard back to the map, with no ring', (await mapFocused()) && !(await ringOn()), await activeId());
+  await page.keyboard.press('v');
+  check('a tool key works from the map', (await G(() => Gridwalk.Editor.state.tool)) === 'select');
+
+  // ---- 8e. Menus keep their own Tab: it wraps inside an open menu and never starts Walk.
+  await page.focus('#btnFile'); await page.keyboard.press('Enter'); await page.waitForTimeout(120);
+  for (let i = 0; i < 6; i++) await page.keyboard.press('Tab');
+  check('Tab inside an open menu stays in it and never starts Walk', (await mode()) === '2d' && (await G(() => !!document.activeElement.closest('#fileMenu'))), await activeId());
+  await page.keyboard.press('Escape'); await page.waitForTimeout(80);
+
+  // ---- 8f. The ring on a tool button and on the map, in each of the three looks. Looked at by eye: e2e/out/tab-focus-*.png.
+  const looks = await G(() => Object.keys(Gridwalk.Render2D.STYLES));
+  check('there are three map looks', looks.length === 3, looks);
+  for (const look of looks) {
+    await G((l) => { Gridwalk.Editor.state.styleId = l; Gridwalk.Editor.invalidate(); }, look); await page.waitForTimeout(250);
+    await page.focus('#btnLeft'); await page.keyboard.press('Tab');
+    await page.focus('#rail .ri[data-tool="brush"]'); await page.keyboard.press('Shift'); await page.keyboard.press('Shift+Tab'); await page.keyboard.press('Tab'); // keyboard in use: the ring shows
+    check('the ring shows on a tool button reached by keyboard (' + look + ')', await G(() => { const e = document.activeElement; return e.matches(':focus-visible') && getComputedStyle(e).outlineStyle !== 'none' && parseFloat(getComputedStyle(e).outlineWidth) >= 2; }), await activeId());
+    await parkMouse(); await page.keyboard.press('Shift'); // parkMouse moves the pointer only; focus stays
+    await page.screenshot({ path: 'e2e/out/tab-focus-tool-' + look + '.png', clip: { x: 0, y: 40, width: 360, height: 420 } });
+    await page.focus('#btnLevel'); await page.keyboard.press('Tab');
+    check('the map ring shows when Tab reaches the map (' + look + ')', (await mapFocused()) && (await ringOn()));
+    await page.screenshot({ path: 'e2e/out/tab-focus-map-' + look + '.png', clip: await ringBox() });
+  }
+  await G(() => { Gridwalk.Editor.state.styleId = 'tactical'; Gridwalk.Editor.invalidate(); }); await page.waitForTimeout(150);
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2); await page.keyboard.press('Escape');
+  check('a click on the map clears the ring', !(await ringOn()));
   }
   check('no console errors', errors.length === 0, errors);
   await browser.close(); server.close();

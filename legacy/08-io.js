@@ -246,7 +246,7 @@ function openSharedLink(res, keepOpenMap) {
   Editor.setMap(Generators.mapFromLink(res.params));
   UI.rememberGen(res.params);
   IO.markClean("Opened from a shared link");
-  UI.toast("Opened the shared map “" + Editor.state.map.name + "”. Press Tab to walk it." + (hadAutosave ? " Your previous map is still available: choose File, then New map, then Continue." : ""));
+  UI.toast("Opened the shared map “" + Editor.state.map.name + "”. Press Tab on the map to walk it." + (hadAutosave ? " Your previous map is still available: choose File, then New map, then Continue." : ""));
   if (!res.versionMatches) UI.toast("This link was made with an older version of the generator, so the map may differ from what the sender saw.", "warn");
 }
 /** A link pasted into a tab that is already open arrives as a hash change, not a page load. */
@@ -281,6 +281,7 @@ function start(saved) {
     UI.openNewMap(true);
   }
   if (badLink) UI.toast("Could not open that link: " + badLink + ". Starting a new map instead.", "error");
+  UI.focusMap(); // does nothing while the new-map dialog is open; closing it hands the keyboard to the map
   window.addEventListener("hashchange", onLinkHashChange);
   const hot = window.claude && window.claude.hot;
   if (hot && typeof hot.snapshot === "function") { try { hot.snapshot(() => ({ map: serialize(Editor.state.map) })); } catch (e) { /* optional */ } }
