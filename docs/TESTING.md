@@ -224,6 +224,8 @@ Not skipped, but treated differently:
 
 - Firefox prints a browser warning, "Layout was forced before the page was fully loaded", for the Bird's-eye 3D page. `E2E.ignoreConsole` in `e2e/browser.cjs` drops that one message on Firefox so the "no console errors" checks stay meaningful. Every other console warning or error still fails them.
 - `editor-measure.cjs` waits 150 ms after a measurement is drawn or cleared before it takes a screenshot. WebKit returned the previous frame without the wait. The wait is on for every browser.
+- In WebKit only, `e2e/browser.cjs` makes `page.click`, `dblclick`, `hover`, `check` and `uncheck` skip Playwright's "stable" wait (`force: true`). In headless WebKit on Windows the animation frames that wait needs sometimes never arrived, and a click on a visible button timed out after 30 s, in a different script on each full run. The click still scrolls the element into view and hits its centre. Chromium and Firefox keep the full wait.
+- `editor-menu.cjs` waits up to 5 s for the 3D page to report its layout and level after Refresh and after adding a level, and gives the file chooser 15 s instead of 3 s to open. WebKit sometimes still showed the old page for a moment. The checks assert the same thing in every browser.
 
 Visible differences in screenshots (looked at, none a defect): Firefox and WebKit draw number boxes without spinner arrows, draw the "Overhead" drop-down with their own arrow, and wrap some panel text one word differently. Frame rates in first person differ (Firefox showed 60 fps where WebKit showed 33 on the same machine), which is why every first-person screenshot pins detail first.
 

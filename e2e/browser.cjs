@@ -12,7 +12,31 @@ function launch() {
     // Full Chromium (channel "chromium"), because the headless shell hangs in first person.
     return pw.chromium.launch({ executablePath: process.env.CHROME_PATH || undefined, channel: process.env.CHROME_PATH ? undefined : 'chromium', args: ['--no-sandbox'] });
   }
-  return pw[NAME].launch();
+  const launching = pw[NAME].launch();
+  return NAME === 'webkit' ? launching.then(patchWebkit) : launching;
+}
+
+// Playwright's click waits for a button to hold still across two animation frames. In headless WebKit on Windows those frames
+// sometimes never arrive, and a click on a plainly visible button times out after 30 s, in a different script each run. In WebKit
+// only, the page-level pointer actions skip that wait (force: true). They still scroll the element into view and click its centre.
+// Chromium and Firefox keep Playwright's full wait.
+const FORCED = ['click', 'dblclick', 'hover', 'check', 'uncheck'];
+function patchPage(page) {
+  for (const m of FORCED) {
+    const orig = page[m].bind(page);
+    page[m] = (selector, options) => orig(selector, { force: true, ...options });
+  }
+  return page;
+}
+function patchWebkit(browser) {
+  const newContext = browser.newContext.bind(browser);
+  browser.newContext = async (...a) => {
+    const ctx = await newContext(...a);
+    const newPage = ctx.newPage.bind(ctx);
+    ctx.newPage = async (...b) => patchPage(await newPage(...b));
+    return ctx;
+  };
+  return browser;
 }
 
 // Print a skip line in the shape docs/TESTING.md lists, e.g. skip('clipboard', 'no permission grant').

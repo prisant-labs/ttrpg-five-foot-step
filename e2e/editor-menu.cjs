@@ -210,9 +210,9 @@ const server = http.createServer((req, res) => {
   await page.keyboard.press('Escape');
   check('Esc closes it and keeps the map', (await modalTitle()) === null && (await mapName()) === (await G(() => Gridwalk.Generators.sample('dungeon').name)));
   await page.click('#btnFile');
-  const [chooser] = await Promise.all([page.waitForEvent('filechooser', { timeout: 3000 }), page.click('#btnLoad')]);
+  const [chooser] = await Promise.all([page.waitForEvent('filechooser', { timeout: 15000 }), page.click('#btnLoad')]);
   check('Open asks for a file', !!chooser && !(await visible('#fileMenu')));
-  const [chooser2] = await Promise.all([page.waitForEvent('filechooser', { timeout: 3000 }), page.keyboard.press('Control+o')]);
+  const [chooser2] = await Promise.all([page.waitForEvent('filechooser', { timeout: 15000 }), page.keyboard.press('Control+o')]);
   check('Ctrl+O still asks for a file', !!chooser2);
   await page.click('#btnFile'); await page.click('#btnExport'); await page.waitForTimeout(100);
   check('Picture of this level opens the export dialog, not as a player copy', (await modalTitle()) === 'Export PNG' && !(await page.isChecked('#exp-player')) && !(await page.isDisabled('#exp-labels')));
@@ -1562,6 +1562,9 @@ const server = http.createServer((req, res) => {
   await page.waitForFunction(() => { const f = document.querySelector('.view3d iframe'); return !!(f && f.contentDocument && f.contentDocument.readyState === 'complete' && f.contentDocument.body && f.contentDocument.body.dataset.levels); }, null, { timeout: 15000 });
   const src1 = await page.locator('.view3d iframe').getAttribute('src'), hand = await G(() => JSON.parse(localStorage.getItem('gridwalk.handoff3d')));
   check('Refresh hands the latest map over, on the current level, and reloads the 3D page', src1 !== src0 && /embed=1/.test(src1) && /levels=side/.test(src1) && JSON.parse(hand.json).name === 'Refreshed keep' && hand.level === 1, { src0, src1, level: hand.level });
+  // The wait above can pass on the old page while the new one is still loading (WebKit commits the new address a little later),
+  // so give the new page up to 5 s to report its layout. The check below asserts the same thing as before.
+  await page.waitForFunction(() => { const f = document.querySelector('.view3d iframe'); return !!(f && f.contentDocument && f.contentDocument.body && f.contentDocument.body.dataset.levels === 'side'); }, null, { timeout: 5000 }).catch(() => {});
   check('after Refresh the page is still side by side, and the bar is unchanged', (await pageLevels()) === 'side' && JSON.stringify((await birdBar()).levels) === '["stacked","side*"]');
   check('Refresh leaves the keyboard on the Refresh button (a click keeps focus there), with no map ring', await G(() => (!document.activeElement || document.activeElement === document.body || document.activeElement === document.getElementById('cv') || document.activeElement.id === 'btnRefresh3d') && !document.getElementById('stage').classList.contains('kbmap')));
 
@@ -1638,6 +1641,8 @@ const server = http.createServer((req, res) => {
   // A level added in Bird's-eye is not in the page: Refresh says so, and the page keeps showing the level it has.
   await G(() => Gridwalk.Editor.addLevel()); await page.waitForTimeout(150);
   const newId = await G(() => Gridwalk.Editor.state.levelId);
+  // WebKit can report an empty level for a moment while the page settles, so give it up to 5 s to name its level again.
+  await page.waitForFunction((id) => { const f = document.querySelector('.view3d iframe'); return !!(f && f.contentDocument && f.contentDocument.body && f.contentDocument.body.dataset.level === id); }, ids7j[1], { timeout: 5000 }).catch(() => {});
   check('adding a level in Bird\'s-eye makes Refresh say it is needed, and the page keeps its level', (await refresh7()).stale === '1' && newId !== ids7j[1] && (await pageLevel()) === ids7j[1], { r: await refresh7(), page: await pageLevel() });
   await page.screenshot({ path: 'e2e/out/menu-birdseye-refresh-needed.png', clip: { x: 0, y: 900 - 120, width: 1440, height: 120 } });
   const srcK = await page.locator('.view3d iframe').getAttribute('src');
