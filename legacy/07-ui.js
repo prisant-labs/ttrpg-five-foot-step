@@ -956,7 +956,7 @@ const UI = (() => {
         fNum("prop-level-elev", "Elevation ft", () => lvl().elevation, (v) => Editor.setProp(lid, "elevation", v), { step: 5 }),
         fPair("Size (cells)", tagged(numInput("prop-level-w", () => lvl().width, (v) => Editor.resizeLevel(v, lvl().height), { min: 1, max: MAX_SIZE }), "W"), tagged(numInput("prop-level-h", () => lvl().height, (v) => Editor.resizeLevel(lvl().width, v), { min: 1, max: MAX_SIZE }), "H")),
         fSelect("prop-level-sky", "Overhead", [["", "Setting default"], ["open", "Open sky"], ["closed", "Ceiling"]], () => (lvl().lighting.openSky == null ? "" : lvl().lighting.openSky ? "open" : "closed"), (v) => Editor.setProp(lid, "lighting.openSky", v === "" ? null : v === "open")),
-        fOut("Contents", () => count() + " floor, " + lvl().edges.length + " edges, " + lvl().objects.length + " objects"),
+        fOut("Contents", () => count() + " floor, " + lvl().edges.length + " edges, " + lvl().objects.length + " objects"), // no-break spaces keep each number with its noun when the line wraps
         h("div", { class: "btn-row" }, btn("Fill empty cells with " + TERRAIN_BY_ID[getSetting(map.settingId).defaultTerrain].name.toLowerCase(), () => Editor.fillEmptyCells()), btn("Walk this level", () => goFirstPerson(), null, "Walk this level at eye height. With the map focused, Tab does the same.")),
         h("p", { class: "hint", style: "margin-top:12px", text: "The faint blue shapes on empty cells are the level below. Below, in the top bar, turns them on and off." })));
     }
