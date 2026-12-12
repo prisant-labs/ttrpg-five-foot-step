@@ -134,7 +134,7 @@ The reference screenshots were taken at 380 rows. Without the pin, a fast or slo
 
 ## Proving that Normal is unchanged
 
-`npm run fp-ab` runs [scripts/fp-ab.cjs](../scripts/fp-ab.cjs). It builds the editor from `main` into a temporary folder, builds this checkout, and compares first-person canvas pixels (by hash) for every sample map at each of Normal's four row counts. A correct result is `60 identical, 0 different`. Run it before any first-person change and again after.
+`npm run fp-ab` runs [scripts/fp-ab.cjs](../scripts/fp-ab.cjs). It builds the editor from `main` into a temporary folder, builds this checkout, and compares first-person canvas pixels (by hash) for every sample map at each of Normal's four row counts. A correct result is `60 identical, 0 different`. Run it before any first-person change and again after. An art-only pull request, one that only redraws sprites, textures or door and window looks, may end with some frames different under decision D12 in [TRANSITION.md](TRANSITION.md): it lists what it redrew and attaches before and after screenshots at Normal and High.
 
 What it proves: at those 60 combinations, Normal draws walls, floors, ceilings, sprites, light and fog byte for byte as `main` does, and a step change does not alter the pitch.
 
