@@ -326,15 +326,11 @@ const Raycaster = (() => {
       cut(c, (c2) => { c2.beginPath(); c2.rect(29.5, 12, 5, 36); });
       c.fillStyle = "rgba(0,0,0,.45)"; c.fillRect(28, 12, 1.5, 36); c.fillRect(34.5, 12, 1.5, 36); c.fillStyle = "rgba(255,255,255,.14)"; c.fillRect(28, 11, 8, 1);
     }, 12, 44);
-    s.edge[E_STAINED] = add((c) => { // coloured panes held by lead lines in a wooden frame; each pane is a fine screen of colour and clear, so the corridor shows through
+    s.edge[E_STAINED] = add((c) => { // coloured panes held by lead lines in a wooden frame; the glass is translucent, so it is drawn solid (light still passes, as for a plain window)
       wall2(c);
       c.fillStyle = "#3a2c1c"; c.fillRect(11, 8, 42, 46);
       const cols = ["#c8453f", "#3f78c4", "#e0b43c", "#3f9a58", "#8c4fb0"];
-      for (let ry = 0; ry < 3; ry++) for (let rx = 0; rx < 3; rx++) {
-        const px = 14 + rx * 13, py = 11 + ry * 14;
-        c.fillStyle = cols[(rx * 2 + ry * 3) % 5]; c.fillRect(px, py, 11, 12);
-        for (let yy = 0; yy < 12; yy++) for (let xx = (yy + 1) % 2; xx < 11; xx += 2) c.clearRect(px + xx, py + yy, 1, 1);
-      }
+      for (let ry = 0; ry < 3; ry++) for (let rx = 0; rx < 3; rx++) { c.fillStyle = cols[(rx * 2 + ry * 3) % 5]; c.fillRect(14 + rx * 13, 11 + ry * 14, 11, 12); c.fillStyle = "rgba(255,255,255,.25)"; c.fillRect(14 + rx * 13, 11 + ry * 14, 11, 1); }
     }, 8, 45);
     texSets.set(key, s);
     return s;
