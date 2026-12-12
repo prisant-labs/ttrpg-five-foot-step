@@ -4,6 +4,11 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ## [Unreleased]
 
+### For developers
+
+- A project skill, `.claude/skills/add-content/SKILL.md`, walks an agent through adding a floor, an object, a prebuilt or a setting to the editor's library, with the commands, the contact sheets to check and the content rules.
+- A documentation map, `.claude/plab-ship.local.md`, tells the `/plab-ship` skill which files are for people, maintainers and agents, so every ship run files documentation the same way.
+
 ## [0.5.1] - 2026-12-11
 
 A small follow-up to the new layout. While you walk or look from Bird's-eye, the panel beside the rail shows your levels instead of standing empty.
