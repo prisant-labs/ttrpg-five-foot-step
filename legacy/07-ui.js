@@ -964,10 +964,19 @@ const UI = (() => {
     else if (d && d.type === "wall") text = "Wall run " + d.edges.length * feet + " ft";
     else if (hv && hv.inside) { text = "Cell " + hv.cx + ", " + hv.cy + " · " + hv.cx * feet + " ft, " + hv.cy * feet + " ft"; if (st.anchor) text += " · " + feetBetween(st.map, st.anchor.x, st.anchor.y, hv.cx, hv.cy) + " ft from last click"; }
     $("stHover").textContent = text;
-    $("stTool").textContent = flash || ""; $("stTool").classList.toggle("flash", !!flash);
+    $("stTool").textContent = flash || ""; $("stTool").title = flash || ""; $("stTool").classList.toggle("flash", !!flash);
     $("stZoom").textContent = Math.round(st.view.zoom) + " px/cell";
     const hs = History.sizes();
     $("stSave").textContent = saveStatus.text + (hs.undo ? " · " + hs.undo + " undo" : ""); $("stSave").classList.toggle("warn", saveStatus.warn);
+    if (flash) fitFlash();
+  }
+  /** A passing message floats in the gap between the tool's keys and the save state, so it never covers either. */
+  function fitFlash() {
+    const m = $("stTool"), line = $("status").getBoundingClientRect(), save = $("stSave").getBoundingClientRect();
+    let keysEnd = line.left;
+    for (const el of $("mapBar").children) { const r = el.getBoundingClientRect(); if (r.width) keysEnd = Math.max(keysEnd, r.right); }
+    m.style.right = Math.round(line.right - save.left + 18) + "px";
+    m.style.maxWidth = Math.max(0, Math.round(save.left - 18 - keysEnd - 18)) + "px";
   }
   /** IO calls this each time its unsaved-changes flag changes, after setting the flag, so the Save dot reads IO's own flag. */
   function setSaveStatus(text, warn) {

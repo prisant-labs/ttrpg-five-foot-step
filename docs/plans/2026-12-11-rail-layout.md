@@ -22,7 +22,7 @@ The owner chose this layout on 2026-12-11, after five prototype rounds of the le
 - Whether the panel is open is a browser preference (`gridwalk.panel`), not map data and not an undo step. A window narrower than 860 px always starts with it closed, because the panel would cover the map there.
 - The panel follows the tool only when the tool really changes, or when the DM picks a drawing tool by key or click. The editor also announces "tool" for options, undo, redo and setting changes, and those must not move the panel.
 - While walking, the Levels panel's buttons stay usable, as the right-click level menu always was. The level's fields and the map's fields are dimmed.
-- A passing message in the bottom line floats over the coordinates and zoom, which hide while it shows. Before, it took width from the tool's keys and made Erase's choices switch to their short labels.
+- A passing message in the bottom line floats in the gap between the tool's keys and the save state, over the coordinates and zoom, which hide while it shows. Before, it took width from the tool's keys and made Erase's choices switch to their short labels.
 
 ## What changed for developers
 

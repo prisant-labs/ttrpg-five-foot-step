@@ -302,7 +302,7 @@ kbd { font: 10px/1 var(--font-mono); color: var(--muted); }
 #stHover { font-family: var(--font-mono); color: var(--text); min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 /* A passing message floats over the readouts on the right, so it never takes width from the tool's keys on the left. */
 #status { position: relative; }
-#stTool { position: absolute; right: 130px; top: 50%; transform: translateY(-50%); max-width: 55%; overflow: hidden; text-overflow: ellipsis; }
+#stTool { position: absolute; right: 130px; top: 50%; transform: translateY(-50%); max-width: 55%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } /* fitFlash sets right and max-width */
 #stTool:empty { display: none; }
 #stTool.flash ~ #stHover, #stTool.flash ~ #stZoom { visibility: hidden; }
 #stTool.flash { color: var(--brass-ink); background: var(--brass); padding: 1px 8px; border-radius: 3px; font-weight: 600; }
