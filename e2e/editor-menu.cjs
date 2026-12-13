@@ -212,8 +212,12 @@ const server = http.createServer((req, res) => {
   await page.click('#btnFile');
   const [chooser] = await Promise.all([page.waitForEvent('filechooser', { timeout: 15000 }), page.click('#btnLoad')]);
   check('Open asks for a file', !!chooser && !(await visible('#fileMenu')));
+  // Answer each chooser with no file, as a person cancelling would (the editor ignores an empty choice). Firefox on CI once refused
+  // the second chooser while the first was left unanswered.
+  await chooser.setFiles([]);
   const [chooser2] = await Promise.all([page.waitForEvent('filechooser', { timeout: 15000 }), page.keyboard.press('Control+o')]);
   check('Ctrl+O still asks for a file', !!chooser2);
+  await chooser2.setFiles([]);
   await page.click('#btnFile'); await page.click('#btnExport'); await page.waitForTimeout(100);
   check('Picture of this level opens the export dialog, not as a player copy', (await modalTitle()) === 'Export PNG' && !(await page.isChecked('#exp-player')) && !(await page.isDisabled('#exp-labels')));
   await page.click('#modalRoot .foot button:has-text("Cancel")');
