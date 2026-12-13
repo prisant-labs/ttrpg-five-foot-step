@@ -122,6 +122,19 @@ Make one prototype round, `_local/designs/2026-12-12-art-taste/round-1.html`, in
 
 Publish the round as a private artifact page so the owner can read it on a phone, send a push notification, and keep working on stage 4 and lane C while waiting. Do not start stages 5, 6 or 7 until the owner answers. If stage 4 runs out before the answer, stop and wait; do not proceed on the recommendation alone.
 
+**The owner's answer, 2026-12-12.** The owner answered all five questions the same day:
+
+| Question | Answer | What gets built |
+|---|---|---|
+| 1. Shading kit | Look A | All 148 objects get today's outlines plus a soft lamp from the top left. At High, sprites draw at twice the size. Look B and the look switch are not ported. |
+| 2. Creatures | Yes, picture A | The body-shape kit, with each creature drawn from the head to the waist inside its foe, ally or neutral ring, and a number badge. |
+| 3. Bird's-eye | New models, soft shadows on, particles on | The recommended option, with embers and dust held still under Reduce motion. |
+| 4. Hover card (#76) | Card A | An arrowed card beside the rail tool, with the key, the hint and each modifier key. |
+| 5a. Category chips (#82) | No chips | The owner found the chips and the folding rows redundant: the rows work without the chips. The folding rows stay as they are. |
+| 5b. Group headings (#82) | Small drawn shapes | A small shape before each group name. The small preview thumbnails at the right end of every folding row, in Objects and in Prebuilts, are removed. |
+
+The prototypes are on the branches `taste/art-kit`, `taste/creature` and `taste/birdseye`, which start from an older main. Each stage ports only the chosen option onto a fresh branch from main and does not rebase those branches.
+
 ### Stage 4. Work that does not wait on the taste round (lane A, then lane C)
 
 - [#75 (Tab between buttons)](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/75): Tab walks only when the map has focus. `fp-ab` must print 60 identical.
@@ -172,10 +185,11 @@ The editor had 97,025 bytes of room at the start of the run. The estimates have 
 | #46 objects and rooms for existing settings | about 10 KB | |
 | #96 new settings | 5 to 8 KB each | |
 | #47 variants | about 4 KB | |
+| #76 hover card A, #82 drawn shapes without thumbnails | about 3 KB together | |
 
 Measured so far: the editor is 689,883 bytes after #38, #75, #102, #48 shadows, #48 doors and windows and #48 hinge doors and ripple, so 60,117 bytes of room are left.
 
-Everything except the new settings comes to about 80 KB, which leaves room for two or three of the nine. Keep a reserve of 6,000 bytes at the end. When the next setting would break into the reserve, stop adding settings, leave the rest on #96, and say so in the release document. Do not raise the budget, do not shrink other people's code to make room, and do not minify the build; the owner decided to keep 750,000 bytes (D15).
+Re-forecast on 2026-12-12, after the taste answer. 54,117 bytes are left above the reserve. From the taste round's measurements, the remaining work comes to about 49.5 KB: #95 about 14.5 KB, #45 about 6 KB, #37 about 12 KB, #46 about 10 KB, #47 about 4 KB, and #76 with #82 about 3 KB. That leaves about 4.6 KB, and each new setting costs 5 to 8 KB, so no new setting is expected to fit. Every stage 4 item cost two to four times its estimate, so confidence is low. The forecast is redone after the shading kit's first batch measures the real cost per object. If it then breaks the reserve, the owner is told before batch 2. Keep a reserve of 6,000 bytes at the end. When the next setting would break into the reserve, stop adding settings, leave the rest on #96, and say so in the release document. Do not raise the budget, do not shrink other people's code to make room, and do not minify the build; the owner decided to keep 750,000 bytes (D15).
 
 ## The release document
 
