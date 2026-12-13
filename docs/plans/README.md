@@ -1,6 +1,6 @@
 # Build plans
 
-Plans for work that the owner has approved and that is ready to build. A plan says what to build, where the code goes, how to check it, and what done looks like. The backlog in [docs/BACKLOG.md](../BACKLOG.md) holds the order; each plan's issue holds the checklist. When a plan's work ships, keep the plan here as a record and mark it shipped at the top.
+Plans for work that the owner has approved and that is ready to build. A plan marked **proposed** is written but waits for the owner's yes; nothing in it is scheduled. A plan says what to build, where the code goes, how to check it, and what done looks like. The backlog in [docs/BACKLOG.md](../BACKLOG.md) holds the order; each plan's issue holds the checklist. When a plan's work ships, keep the plan here as a record and mark it shipped at the top.
 
 | Plan | Backlog row | Issue | Size |
 |---|---|---|---|
@@ -10,6 +10,7 @@ Plans for work that the owner has approved and that is ready to build. A plan sa
 | [Picker, map bar, wall cards, library and Share](2026-12-11-picker-display-share.md) | Owner request, 2026-12-11 | none | M |
 | [The rail layout](2026-12-11-rail-layout.md) | Done | [#83](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/83) | L |
 | [Art and content run](2026-12-12-art-content-run.md) | Rows 5 to 7, 10, 11, 14 to 19, 21 and 29 to 37 | [#103](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/103), tracking | One long session |
+| [Rotate badge on a just-placed object](2026-12-12-rotate-badge.md) | Proposed, not approved | none | S |
 
 ## Building the next release
 
