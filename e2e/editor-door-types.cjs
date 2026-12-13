@@ -2,10 +2,10 @@
 // Writes e2e/out/x-doors-{tactical,parchment,painted}.png (the 2D look), x-doors-fp-normal.png and x-doors-fp-high.png (first person), and checks sight, movement and the E key.
 // Set CHROME_PATH to use an installed Chrome; otherwise Playwright's full Chromium is used (npx playwright install chromium).
 require('fs').mkdirSync('e2e/out', { recursive: true });
-const { chromium } = require('playwright');
+const E2E = require('./browser.cjs');
 const path = require('path'), fs = require('fs');
 (async () => {
-  const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || undefined, channel: process.env.CHROME_PATH ? undefined : 'chromium', args: ['--no-sandbox'] });
+  const browser = await E2E.launch();
   const page = await (await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' })).newPage();
   const errors = [];
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text().slice(0, 300)); });

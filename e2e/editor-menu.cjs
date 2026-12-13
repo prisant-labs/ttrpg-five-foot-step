@@ -10,7 +10,7 @@
 // Since the rail layout (docs/plans/2026-12-11-rail-layout.md) the bar of slices 3, 6 and 7 is the left part of the line along the
 // bottom, the levels list of slice 4 is in the Levels panel, and the tools of slice 5 are in the rail and on the map's top left.
 require('fs').mkdirSync('e2e/out', { recursive: true });
-const { chromium } = require('playwright');
+const E2E = require('./browser.cjs');
 const { PNG } = require('pngjs');
 const fs = require('fs'), path = require('path'), http = require('http');
 let failed = 0;
@@ -34,11 +34,11 @@ const server = http.createServer((req, res) => {
 (async () => {
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   const base = 'http://127.0.0.1:' + server.address().port + '/gridwalk.html';
-  const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || undefined, channel: process.env.CHROME_PATH ? undefined : 'chromium', args: ['--no-sandbox'] });
+  const browser = await E2E.launch();
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, acceptDownloads: true });
   const page = await ctx.newPage();
   const errors = [];
-  page.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warning') errors.push(m.type() + ': ' + m.text()); });
+  page.on('console', (m) => { if (E2E.ignoreConsole(m)) return; if (m.type() === 'error' || m.type() === 'warning') errors.push(m.type() + ': ' + m.text()); });
   page.on('pageerror', (e) => errors.push('pageerror: ' + e.message));
   const G = (fn, arg) => page.evaluate(fn, arg);
   const visible = (sel) => page.locator(sel).isVisible();
@@ -210,10 +210,14 @@ const server = http.createServer((req, res) => {
   await page.keyboard.press('Escape');
   check('Esc closes it and keeps the map', (await modalTitle()) === null && (await mapName()) === (await G(() => Gridwalk.Generators.sample('dungeon').name)));
   await page.click('#btnFile');
-  const [chooser] = await Promise.all([page.waitForEvent('filechooser', { timeout: 3000 }), page.click('#btnLoad')]);
+  const [chooser] = await Promise.all([page.waitForEvent('filechooser', { timeout: 15000 }), page.click('#btnLoad')]);
   check('Open asks for a file', !!chooser && !(await visible('#fileMenu')));
-  const [chooser2] = await Promise.all([page.waitForEvent('filechooser', { timeout: 3000 }), page.keyboard.press('Control+o')]);
+  // Answer each chooser with no file, as a person cancelling would (the editor ignores an empty choice). Firefox on CI once refused
+  // the second chooser while the first was left unanswered.
+  await chooser.setFiles([]);
+  const [chooser2] = await Promise.all([page.waitForEvent('filechooser', { timeout: 15000 }), page.keyboard.press('Control+o')]);
   check('Ctrl+O still asks for a file', !!chooser2);
+  await chooser2.setFiles([]);
   await page.click('#btnFile'); await page.click('#btnExport'); await page.waitForTimeout(100);
   check('Picture of this level opens the export dialog, not as a player copy', (await modalTitle()) === 'Export PNG' && !(await page.isChecked('#exp-player')) && !(await page.isDisabled('#exp-labels')));
   await page.click('#modalRoot .foot button:has-text("Cancel")');
@@ -457,7 +461,9 @@ const server = http.createServer((req, res) => {
   check('one undo restores the setting picked by keyboard', (await G(() => Gridwalk.Editor.state.map.settingId)) === startSetting);
   await page.click('#btnSettingPart'); await page.waitForTimeout(150);
   await page.keyboard.press('Escape'); await page.waitForTimeout(50);
-  check('Esc closes the picker and gives focus back to its button', (await focused()) === 'btnSettingPart');
+  // Safari and WebKit do not focus a button when it is clicked, so the menu remembers no opener button there and focus goes to the map chip.
+  if (E2E.name === 'webkit') E2E.skip('Esc gives focus back to the setting button', 'WebKit does not focus a clicked button; focus goes to ' + (await focused()));
+  else check('Esc closes the picker and gives focus back to its button', (await focused()) === 'btnSettingPart');
   await page.click('#btnFile'); await page.waitForTimeout(100);
   const fileFirst = await focused();
   await page.keyboard.press('ArrowDown'); await page.waitForTimeout(50);
@@ -1361,7 +1367,8 @@ const server = http.createServer((req, res) => {
     check('Esc then closes the shortcuts and stays in Walk', (await modalTitle()) === null && (await mode()) === 'fp');
     await page.mouse.click(stage6.x + stage6.w / 2, stage6.y + stage6.h / 2 + 120); await page.waitForTimeout(400);
     await freeMouse(); check('M frees the mouse and Walk stays open', (await mode()) === 'fp' && !(await G(() => !!document.pointerLockElement)));
-  }
+  } else E2E.skip('the three pointer-capture checks (? opens the shortcuts, Esc then closes them, M frees the mouse)', 'this browser refused the pointer lock');
+
 
   // ---- 6g. At 1200 x 760 the Walk bar fits: the keys and both mouse choices, with nothing cut.
   await page.setViewportSize({ width: 1200, height: 760 }); await page.waitForTimeout(250);
@@ -1507,6 +1514,9 @@ const server = http.createServer((req, res) => {
   }));
   const frame3d = () => page.frames().find((f) => /prototypes\/spike3d\//.test(f.url()));
   const pageLevels = () => G(() => { const f = document.querySelector('.view3d iframe'); return f ? f.contentDocument.body.dataset.levels : null; });
+  // The page hears the editor's messages a moment later, and WebKit on a busy CI runner can take longer than a fixed wait. So a check that
+  // expects a change first waits up to 5 s for it; a check that expects nothing to change keeps its short fixed wait.
+  const until3d = (key, want) => page.waitForFunction(([k, w]) => { const f = document.querySelector('.view3d iframe'), b = f && f.contentDocument && f.contentDocument.body; return !!(b && b.dataset[k] === w); }, [key, want], { timeout: 5000 }).catch(() => {});
   const open7 = async () => {
     await page.click('#btnView3d'); await page.waitForSelector('.view3d iframe');
     await page.waitForFunction(() => { const f = document.querySelector('.view3d iframe'); return !!(f && f.contentDocument && f.contentDocument.readyState === 'complete' && f.contentDocument.body && f.contentDocument.body.dataset.levels); }, null, { timeout: 15000 });
@@ -1531,6 +1541,7 @@ const server = http.createServer((req, res) => {
   await page.click('#mbLevels3d [data-levels="side"]'); await page.waitForTimeout(150);
   bb = await birdBar();
   check('clicking Side by side lights it', JSON.stringify(bb.levels) === '["stacked","side*"]' && JSON.stringify(bb.pressed) === '["false","true"]', bb);
+  await until3d('levels', 'side');
   check('the 3D page gets the message and lays the levels side by side', (await pageLevels()) === 'side', await pageLevels());
   check('this browser keeps the choice', (await G(() => localStorage.getItem('gridwalk.levels3d'))) === '"side"');
   check('the choice is no undo step, and the saved map does not carry it', (await G(() => Gridwalk.History.sizes().undo)) === undo7 && !(await G(() => /levels3d/.test(Gridwalk.IO.toJSON(Gridwalk.Editor.state.map)))));
@@ -1541,6 +1552,7 @@ const server = http.createServer((req, res) => {
   await G(() => document.querySelector('.view3d iframe').contentWindow.postMessage({ type: 'gridwalk:levels', layout: 'sideways' }, location.origin)); await page.waitForTimeout(100);
   check('the page ignores a layout it does not know', (await pageLevels()) === 'side');
   await page.click('#mbLevels3d [data-levels="stacked"]'); await page.waitForTimeout(150);
+  await until3d('levels', 'stacked');
   check('clicking Stacked stacks them again', (await pageLevels()) === 'stacked' && JSON.stringify((await birdBar()).levels) === '["stacked*","side"]');
   await page.click('#mbLevels3d [data-levels="side"]'); await page.waitForTimeout(150);
   await parkMouse();
@@ -1549,18 +1561,29 @@ const server = http.createServer((req, res) => {
   // ---- 7c. The level button picks the level the 3D page shows.
   await frame3d().evaluate(() => { window.__got = []; addEventListener('message', (e) => window.__got.push(e.data)); });
   await pickLevel(1);
+  await frame3d().waitForFunction(() => window.__got.some((d) => d && d.type === 'gridwalk:level'), null, { timeout: 5000 }).catch(() => {});
   const got7 = await frame3d().evaluate(() => window.__got), ids7 = await G(() => Gridwalk.Editor.state.map.levels.map((l) => l.id));
   check("in Bird's-eye, Level 2 from the level button tells the 3D page to show Level 2", got7.some((d) => d && d.type === 'gridwalk:level' && d.id === ids7[1]) && (await G(() => Gridwalk.Editor.state.levelIndex)) === 1 && (await page.locator('.view3d').count()) === 1, got7);
+
+  // Refresh replaces the 3D page's document. A wait that reads the frame can pass on the old document while the new one is still
+  // loading (WebKit commits the new address late, most of all on a busy CI runner). So mark the old document first, click Refresh,
+  // and wait until the frame holds a finished document without the mark.
+  const refresh3d = async () => {
+    await G(() => { const f = document.querySelector('.view3d iframe'); if (f && f.contentDocument && f.contentDocument.body) f.contentDocument.body.dataset.e2eOld = '1'; });
+    await page.click('#btnRefresh3d');
+    await page.waitForFunction(() => { const f = document.querySelector('.view3d iframe'), d = f && f.contentDocument; return !!(d && d.readyState === 'complete' && d.body && !d.body.dataset.e2eOld); }, null, { timeout: 15000 });
+  };
 
   // ---- 7d. Refresh hands the latest map over again and reloads the page, which keeps Side by side.
   const src0 = await page.locator('.view3d iframe').getAttribute('src');
   await G(() => Gridwalk.Editor.setProp(null, 'name', 'Refreshed keep')); await page.waitForTimeout(30);
-  await page.click('#btnRefresh3d');
-  await page.waitForFunction((s) => document.querySelector('.view3d iframe').getAttribute('src') !== s, src0, { timeout: 15000 });
-  await page.waitForFunction(() => { const f = document.querySelector('.view3d iframe'); return !!(f && f.contentDocument && f.contentDocument.readyState === 'complete' && f.contentDocument.body && f.contentDocument.body.dataset.levels); }, null, { timeout: 15000 });
+  await refresh3d();
   const src1 = await page.locator('.view3d iframe').getAttribute('src'), hand = await G(() => JSON.parse(localStorage.getItem('gridwalk.handoff3d')));
   check('Refresh hands the latest map over, on the current level, and reloads the 3D page', src1 !== src0 && /embed=1/.test(src1) && /levels=side/.test(src1) && JSON.parse(hand.json).name === 'Refreshed keep' && hand.level === 1, { src0, src1, level: hand.level });
-  check('after Refresh the page is still side by side, and the bar is unchanged', (await pageLevels()) === 'side' && JSON.stringify((await birdBar()).levels) === '["stacked","side*"]');
+  // The bar is redrawn from the editor's own state, so wait for it as well, then report both values if the check fails.
+  await page.waitForFunction(() => [...document.querySelectorAll('#mbLevels3d button')].map((b) => b.dataset.levels + (b.classList.contains('on') ? '*' : '')).join() === 'stacked,side*', null, { timeout: 5000 }).catch(() => {});
+  const afterRefresh = { page: await pageLevels(), bar: (await birdBar()).levels };
+  check('after Refresh the page is still side by side, and the bar is unchanged', afterRefresh.page === 'side' && JSON.stringify(afterRefresh.bar) === '["stacked","side*"]', afterRefresh);
   check('Refresh leaves the keyboard on the Refresh button (a click keeps focus there), with no map ring', await G(() => (!document.activeElement || document.activeElement === document.body || document.activeElement === document.getElementById('cv') || document.activeElement.id === 'btnRefresh3d') && !document.getElementById('stage').classList.contains('kbmap')));
 
   // ---- 7e. New tab opens the page in its own tab, in the same layout, with its own bar.
@@ -1583,6 +1606,7 @@ const server = http.createServer((req, res) => {
   await G(() => Gridwalk.Editor.setMap(Gridwalk.Generators.sample('dungeon'))); await page.waitForTimeout(150);
   await open7();
   check('after a reload, the bar lights Side by side', JSON.stringify((await birdBar()).levels) === '["stacked","side*"]');
+  await until3d('levels', 'side');
   check('and the 3D page starts side by side, from its address', /levels=side/.test(await page.locator('.view3d iframe').getAttribute('src')) && (await pageLevels()) === 'side');
 
   // ---- 7h. At 1200 x 760 the Bird's-eye bar fits: the keys, both layouts, Refresh and New tab, with nothing cut.
@@ -1595,6 +1619,7 @@ const server = http.createServer((req, res) => {
 
   // ---- 7i. Esc, with the keyboard in the editor after a click on the bar, returns too. Back to Stacked first.
   await page.click('#mbLevels3d [data-levels="stacked"]'); await page.waitForTimeout(150);
+  await until3d('levels', 'stacked');
   check('Stacked again after the reload', (await pageLevels()) === 'stacked' && (await G(() => localStorage.getItem('gridwalk.levels3d'))) === '"stacked"');
   await page.keyboard.press('Escape'); await page.waitForTimeout(150);
   bb = await birdBar();
@@ -1617,8 +1642,10 @@ const server = http.createServer((req, res) => {
   const live7 = await G(() => Gridwalk.Editor.state.map.levels.map((l) => l.id));
   check('moving a level in Bird\'s-eye makes Refresh say it is needed', live7.join() === [ids7j[0], ids7j[2], ids7j[1]].join() && (await refresh7()).stale === '1' && /Refresh needed/.test((await refresh7()).title) && (await refresh7()).text === 'Refresh \u2022', { live7, r: await refresh7() });
   await page.locator('#lvRows .lv').nth(1).click(); await page.waitForTimeout(150); // the list's second line is now C; position 1 in the page's snapshot is B
+  await until3d('level', ids7j[2]);
   check("a click on the moved list's second line (Level 3) shows Level 3 in the page, not the level at that position in its snapshot", (await pageLevel()) === ids7j[2] && (await G(() => Gridwalk.Editor.state.levelId)) === ids7j[2], { page: await pageLevel(), want: ids7j[2] });
   await page.locator('#lvRows .lv').nth(2).click(); await page.waitForTimeout(150);
+  await until3d('level', ids7j[1]);
   check('a click on the moved level (now third in the list) shows that level in the page', (await pageLevel()) === ids7j[1], await pageLevel());
   const got7j = await frame3d().evaluate(() => window.__got.filter((d) => d && d.type === 'gridwalk:level'));
   check('the editor sent level ids (strings), not positions', got7j.length >= 2 && got7j.every((d) => typeof d.id === 'string' && d.level === undefined) && got7j.some((d) => d.id === ids7j[2]) && got7j.some((d) => d.id === ids7j[1]), got7j);
@@ -1628,9 +1655,7 @@ const server = http.createServer((req, res) => {
   await frame3d().evaluate((id) => window.postMessage({ type: 'gridwalk:level', id }, location.origin), ids7j[0]); await page.waitForTimeout(100);
   check('the page ignores a level message that does not come from the editor that framed it', (await pageLevel()) === ids7j[1], await pageLevel());
   // Refresh hands the page the list as it is now, and the marker clears.
-  const srcJ = await page.locator('.view3d iframe').getAttribute('src');
-  await page.click('#btnRefresh3d');
-  await page.waitForFunction((s) => document.querySelector('.view3d iframe').getAttribute('src') !== s, srcJ, { timeout: 15000 });
+  await refresh3d();
   await page.waitForFunction((id) => { const f = document.querySelector('.view3d iframe'); return f && f.contentDocument.body && f.contentDocument.body.dataset.level === id; }, ids7j[1], { timeout: 15000 });
   check('after Refresh the marker clears, and the page shows the list\'s current level', (await refresh7()).stale === '0' && (await refresh7()).text === 'Refresh', await refresh7());
   // A level added in Bird's-eye is not in the page: Refresh says so, and the page keeps showing the level it has.
@@ -1638,9 +1663,7 @@ const server = http.createServer((req, res) => {
   const newId = await G(() => Gridwalk.Editor.state.levelId);
   check('adding a level in Bird\'s-eye makes Refresh say it is needed, and the page keeps its level', (await refresh7()).stale === '1' && newId !== ids7j[1] && (await pageLevel()) === ids7j[1], { r: await refresh7(), page: await pageLevel() });
   await page.screenshot({ path: 'e2e/out/menu-birdseye-refresh-needed.png', clip: { x: 0, y: 900 - 120, width: 1440, height: 120 } });
-  const srcK = await page.locator('.view3d iframe').getAttribute('src');
-  await page.click('#btnRefresh3d');
-  await page.waitForFunction((s) => document.querySelector('.view3d iframe').getAttribute('src') !== s, srcK, { timeout: 15000 });
+  await refresh3d();
   await page.waitForFunction((id) => { const f = document.querySelector('.view3d iframe'); return f && f.contentDocument.body && f.contentDocument.body.dataset.level === id; }, newId, { timeout: 15000 });
   check('after Refresh the new level is in the page and is the one shown, and the marker clears', (await refresh7()).stale === '0', await refresh7());
   await page.click('#btnView2d'); await page.waitForTimeout(150);
@@ -1717,11 +1740,18 @@ const server = http.createServer((req, res) => {
   await page.focus('#rail .ri[data-tool="wall"]'); await page.keyboard.press('Enter'); await page.waitForTimeout(100);
   check('Enter on a rail item picks the tool and keeps the keyboard on that item', (await G(() => Gridwalk.Editor.state.tool)) === 'wall' && (await activeId()) === 'wall', await activeId());
   await page.click('#btnView2d'); await page.waitForTimeout(80);
-  check('a mouse click on a button leaves the keyboard on that button, with no ring anywhere', (await activeId()) === 'btnView2d' && !(await mapFocused()) && !(await ringOn()), await activeId());
-  await page.keyboard.press('Tab'); await page.waitForTimeout(100);
-  check('Tab after a mouse click moves to the next button and does not start Walk', (await activeId()) === 'btnView3d' && (await mode()) === '2d', await activeId());
-  await page.keyboard.press('Shift+Tab'); await page.keyboard.press('Shift+Tab'); await page.waitForTimeout(100);
-  check('Shift+Tab after that moves back through the buttons', (await activeId()) === 'btnSettingPart' && (await mode()) === '2d', await activeId());
+  if (E2E.name === 'webkit') {
+    // Safari and WebKit do not focus a button when it is clicked, so the editor hands the keyboard to the map and the next Tab starts Walk.
+    E2E.skip('a mouse click on a button keeps the keyboard on that button', 'WebKit does not focus a clicked button; the keyboard goes to ' + (await activeId()));
+    E2E.skip('Tab after a mouse click moves to the next button', 'the keyboard is on the map after a click, so Tab starts Walk');
+    E2E.skip('Shift+Tab after that moves back through the buttons', 'it follows the Tab check above');
+  } else {
+    check('a mouse click on a button leaves the keyboard on that button, with no ring anywhere', (await activeId()) === 'btnView2d' && !(await mapFocused()) && !(await ringOn()), await activeId());
+    await page.keyboard.press('Tab'); await page.waitForTimeout(100);
+    check('Tab after a mouse click moves to the next button and does not start Walk', (await activeId()) === 'btnView3d' && (await mode()) === '2d', await activeId());
+    await page.keyboard.press('Shift+Tab'); await page.keyboard.press('Shift+Tab'); await page.waitForTimeout(100);
+    check('Shift+Tab after that moves back through the buttons', (await activeId()) === 'btnSettingPart' && (await mode()) === '2d', await activeId());
+  }
   await page.click('#btnView2d'); await page.keyboard.press('v');
   check('a tool key works from the map', (await G(() => Gridwalk.Editor.state.tool)) === 'select');
 

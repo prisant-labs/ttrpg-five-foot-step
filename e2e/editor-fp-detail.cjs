@@ -2,11 +2,11 @@
 // Run `npm run build-legacy` first (npm run e2e does). Prints results, writes screenshots to e2e/out/, and exits 1 if a check fails.
 // Set CHROME_PATH to use an installed Chrome; otherwise Playwright's full Chromium is used (npx playwright install chromium).
 require('fs').mkdirSync('e2e/out', { recursive: true });
-const { chromium } = require('playwright');
+const E2E = require('./browser.cjs');
 const path = require('path');
 const FILE = 'file://' + path.resolve('dist-legacy/gridwalk.html');
 (async () => {
-  const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || undefined, channel: process.env.CHROME_PATH ? undefined : 'chromium', args: ['--no-sandbox'] });
+  const browser = await E2E.launch();
   // Reduced motion holds torch flicker steady, so the two High screenshots do not depend on the moment they are taken.
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
   const page = await ctx.newPage();

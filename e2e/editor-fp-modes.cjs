@@ -2,10 +2,10 @@
 // Run `npm run build-legacy` first (npm run e2e does). Prints results, writes screenshots to e2e/out/, and exits 1 if a check fails.
 // Set CHROME_PATH to use an installed Chrome; otherwise Playwright's full Chromium is used (npx playwright install chromium).
 require('fs').mkdirSync('e2e/out', { recursive: true });
-const { chromium } = require('playwright');
+const E2E = require('./browser.cjs');
 const path = require('path');
 (async () => {
-  const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || undefined, channel: process.env.CHROME_PATH ? undefined : 'chromium', args: ['--no-sandbox'] });
+  const browser = await E2E.launch();
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'no-preference' });
   const page = await ctx.newPage();
   const errors = [];
@@ -80,13 +80,14 @@ const path = require('path');
     await page.keyboard.press('m'); await until(() => !Gridwalk.Raycaster.debug().locked);
     const off = await dbg();
     check('M frees the mouse and first person stays open', !off.locked && (await G(() => Gridwalk.Raycaster.isActive())), off.locked);
-  }
+  } else E2E.skip('no mouse prompt while mouse look is on, and M frees the mouse', 'this browser refused the pointer lock on entry');
   check('the mouse prompt shows while mouse look is off', await until(() => !document.getElementById('fpMouse').hidden), null);
   await page.screenshot({ path: 'e2e/out/fp-mouse-prompt.png' });
   await page.mouse.click(720, 400); await until(() => Gridwalk.Raycaster.debug().locked, null, 2000);
   const on = await dbg();
   console.log('fp-modes pointer locked after a click: ' + on.locked);
   if (on.locked) check('clicking the view hides the mouse prompt', await until(() => document.getElementById('fpMouse').hidden), null);
+  else E2E.skip('clicking the view hides the mouse prompt', 'this browser refused the pointer lock after a click');
   await page.keyboard.press('Escape');
   check('Esc goes back to the editor', await until(() => !Gridwalk.Raycaster.isActive()), null);
 
@@ -109,12 +110,19 @@ const path = require('path');
   await page.click('.modal .foot .btn.primary, [role=dialog] .foot .btn.primary');
   check('desert enters first person with sound on', await walkMap('desert'), null);
   const amb1 = (await dbg()).ambience;
-  check('entering Walk made exactly one AudioContext', amb1.on === true && (await G(() => window.__acCount)) === 1 && amb1.state !== 'none', amb1);
-  await page.keyboard.press('Escape'); await until(() => !Gridwalk.Raycaster.isActive());
-  check('leaving Walk suspends it', await until(() => Gridwalk.Raycaster.debug().ambience.state === 'suspended', null, 3000), (await dbg()).ambience);
-  check('walking again reuses the same AudioContext', (await walkMap('coast')) && (await G(() => window.__acCount)) === 1, null);
-  await G(() => Gridwalk.Raycaster.setAmbience(false));
-  check('turning it off while walking suspends it', await until(() => Gridwalk.Raycaster.debug().ambience.state === 'suspended', null, 3000), (await dbg()).ambience);
+  const webAudio = await G(() => !!(window.AudioContext || window.webkitAudioContext));
+  if (webAudio) {
+    check('entering Walk made exactly one AudioContext', amb1.on === true && (await G(() => window.__acCount)) === 1 && amb1.state !== 'none', amb1);
+    await page.keyboard.press('Escape'); await until(() => !Gridwalk.Raycaster.isActive());
+    check('leaving Walk suspends it', await until(() => Gridwalk.Raycaster.debug().ambience.state === 'suspended', null, 3000), (await dbg()).ambience);
+    check('walking again reuses the same AudioContext', (await walkMap('coast')) && (await G(() => window.__acCount)) === 1, null);
+    await G(() => Gridwalk.Raycaster.setAmbience(false));
+    check('turning it off while walking suspends it', await until(() => Gridwalk.Raycaster.debug().ambience.state === 'suspended', null, 3000), (await dbg()).ambience);
+  } else {
+    // A browser build without Web Audio (Playwright's WebKit on Windows): sound on must fail quietly, and Walk still works.
+    check('with no Web Audio, sound on makes nothing and Walk still works', amb1.on === true && amb1.state === 'none' && (await G(() => window.__acCount)) === 0, amb1);
+    E2E.skip('the four AudioContext checks (made, suspended, reused, turned off)', 'this browser build has no Web Audio');
+  }
   await page.keyboard.press('Escape'); await until(() => !Gridwalk.Raycaster.isActive());
   const saved = await G(() => JSON.stringify(Gridwalk.Editor.state.map));
   check('the preference is not in the map', !/ambience/i.test(saved), null);
