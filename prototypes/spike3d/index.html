@@ -147,6 +147,22 @@ GEO.arrow = (() => { const sh = new THREE.Shape(); [[-0.5, -0.5], [0.25, -0.5], 
 GEO.prism = (() => { const sh = new THREE.Shape(); [[-0.5, 0], [0.5, 0], [0, 1]].forEach((p, i) => (i ? sh.lineTo(p[0], p[1]) : sh.moveTo(p[0], p[1]))); return new THREE.ExtrudeGeometry(sh, { depth: 1, bevelEnabled: false }).translate(0, 0, -0.5); })(); // triangle one wide and one tall, one thick, base on y = 0: tent ends
 /* Coffin: the icon's six-sided outline (narrow head, wide shoulders a little way down, tapering to the feet) as a prism one unit tall, one wide and one long, head toward -z. Body and lid share it. */
 GEO.coffin = (() => { const sh = new THREE.Shape(); [[-0.18, 0.5], [0.18, 0.5], [0.34, 0.22], [0.18, -0.5], [-0.18, -0.5], [-0.34, 0.22]].forEach((p, i) => (i ? sh.lineTo(p[0], p[1]) : sh.moveTo(p[0], p[1]))); return new THREE.ExtrudeGeometry(sh, { depth: 1, bevelEnabled: false }).rotateX(-Math.PI / 2); })();
+/* Nature models, batch M3: forest, swamp, jungle and cave maps place these by the hundred, so their geometries are the cheapest that still read. */
+/** A closed cone of radius 1 and height 1 (base at y = -0.5, tip at +0.5) with n sides and as few triangles as it can have: n for the sides and n - 2 for the base.
+ *  three.js's own ConeGeometry keeps a degenerate triangle per side, so it costs 3n. */
+function pointed(n) {
+  const pos = [], nor = [], ring = (i) => [Math.cos(i / n * TAU), -0.5, Math.sin(i / n * TAU)];
+  const tri = (a, b, c, na, nb, nc, want) => { const u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], v = [c[0] - a[0], c[1] - a[1], c[2] - a[2]], f = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]]; if (f[0] * want[0] + f[1] * want[1] + f[2] * want[2] < 0) { [b, c, nb, nc] = [c, b, nc, nb]; } pos.push(...a, ...b, ...c); nor.push(...na, ...nb, ...nc); };
+  const side = (i) => { const m = (i + 0.5) / n * TAU, nm = [Math.cos(m) / Math.SQRT2, Math.SQRT1_2, Math.sin(m) / Math.SQRT2]; return nm; };
+  for (let i = 0; i < n; i++) { const a = ring(i), b = ring(i + 1), nm = side(i), na = [Math.cos(i / n * TAU) / Math.SQRT2, Math.SQRT1_2, Math.sin(i / n * TAU) / Math.SQRT2], nb = [Math.cos((i + 1) / n * TAU) / Math.SQRT2, Math.SQRT1_2, Math.sin((i + 1) / n * TAU) / Math.SQRT2]; tri([0, 0.5, 0], a, b, nm, na, nb, nm); }
+  for (let i = 1; i < n - 1; i++) tri(ring(0), ring(i), ring(i + 1), [0, -1, 0], [0, -1, 0], [0, -1, 0], [0, -1, 0]);
+  const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute("normal", new THREE.Float32BufferAttribute(nor, 3)); return g;
+}
+GEO.lowcone = pointed(7); // 12 triangles: pine tiers, trunks, stalagmites (kit spike)
+GEO.pyr = pointed(4); // 6 triangles: a four-sided spike for thin parts (kit spike with { thin: true })
+GEO.disc = new THREE.CircleGeometry(1, 8); // 8 triangles, one-sided, faces +z: the cut end of a log, the top of a stump
+GEO.dome = new THREE.SphereGeometry(1, 7, 2, 0, Math.PI * 2, 0, Math.PI / 2); // 21 triangles: a faceted half ball for mushroom caps and the top of a cactus
+GEO.leaf = (() => { const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute([0, 0, 0, 0.4, 0, -0.5, 0.4, 0, 0.5, 1, 0, 0], 3)); g.setIndex([0, 2, 1, 1, 2, 3]); g.computeVertexNormals(); return g; })(); // two triangles: a flat kite one long (+x) and one wide, widest at 0.4, for palm fronds; use it with { ds: true }
 const lathes = new Map(), lumps = new Map();
 function lathe(pts) { const key = JSON.stringify(pts); let g = lathes.get(key); if (!g) { g = new THREE.LatheGeometry(pts.map((p) => new THREE.Vector2(p[0], p[1])), 18); lathes.set(key, g); } return g; }
 /** A rock-like icosahedron whose corners are pushed in and out by a smooth function of position, so every seed gives a different but repeatable lump. */
@@ -200,6 +216,7 @@ function kit(g) {
     gem: (x, y, z, r, col) => { const m = add(GEO.gem, mat(col, { emissive: 0.5 }), x, y, z, r, r * 1.3, r, false); m.userData.spin = true; return m; },
     mesh: (geo, col, x, y, z, sx, sy, sz, o) => add(geo, mat(col, o), x, y, z, sx, sy, sz, !(o && (o.flat || o.opacity || o.small))),
     rod: (x1, y1, z1, x2, y2, z2, r, col, o) => { const dx = x2 - x1, dy = y2 - y1, dz = z2 - z1, len = Math.hypot(dx, dy, dz), m = add(o && o.low ? GEO.lowcyl : GEO.cyl, mat(col, o), (x1 + x2) / 2, (y1 + y2) / 2, (z1 + z2) / 2, r, len, r, !(o && o.small)); m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(dx / len, dy / len, dz / len)); return m; },
+    spike: (x1, y1, z1, x2, y2, z2, r, col, o) => { const dx = x2 - x1, dy = y2 - y1, dz = z2 - z1, len = Math.hypot(dx, dy, dz), m = add(o && o.thin ? GEO.pyr : GEO.lowcone, mat(col, o), (x1 + x2) / 2, (y1 + y2) / 2, (z1 + z2) / 2, r, len, r, !(o && o.small)); m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(dx / len, dy / len, dz / len)); return m; }, // a low-poly cone from a base point of radius r to its tip ({ thin: true } picks the four-sided one)
     lathe: (x, y, z, pts, col, o) => add(lathe(pts), mat(col, o), x, y, z, 1, 1, 1),
     flame: (x, y, z, s) => { const a = add(GEO.cone, mat(0xff8a2a, { emissive: 1.4 }), x, y + s * 0.9, z, s * 0.55, s * 1.8, s * 0.55, false), b = add(GEO.ball, mat(0xffe07a, { emissive: 1.6 }), x, y + s * 0.45, z, s * 0.42, s * 0.42, s * 0.42, false); for (const m of [a, b]) flameSink.push({ m, s0: m.scale.clone(), seed: flameSink.length * 1.9 + x * 7 }); },
   };
@@ -543,6 +560,112 @@ const PROPS = {
     { const rim = k.mesh(GEO.hoop, C.woodD, c[0] + n[0] * 0.03, c[1] + n[1] * 0.03, c[2] + n[2] * 0.03, 0.375, 0.5, 0.375, { small: true }); rim.rotation.x = ax; }
     for (const x of [0.3, 0.7]) k.rod(x, 0.82, 0.46, x + (x - 0.5) * 0.7, 0, 0.82, 0.03, C.woodD, { low: true, small: true });
     k.rod(0.5, 0.7, 0.4, 0.5, 0, 0.1, 0.03, C.woodD, { low: true, small: true });
+  },
+  /* Nature and yard, batch M3. Colours come from each object's 2D icon and first-person sprite. Forest, swamp, jungle and cave maps hold pines, dead trees, palms, bushes,
+     mushrooms, stalagmites and reeds by the hundred, so those models use the low-poly geometries (lowcone, dome, leaf, rock) and few parts, and details cast no sun shadow ({ small: true }). */
+  training_dummy(k) {
+    const HAY = 0xd4b85a;
+    k.box(0.25, 0, 0.36, 0.5, 0.05, 0.28, C.woodD); k.cyl(0.5, 0.05, 0.5, 0.045, 0.95, C.woodD, { low: true });
+    k.box(0.1, 0.78, 0.46, 0.8, 0.07, 0.08, C.wood);
+    k.cyl(0.5, 0.42, 0.5, 0.19, 0.5, HAY, { low: true }); k.ball(0.5, 1.12, 0.5, 0.115, HAY, { low: true });
+    k.box(0.45, 0.6, 0.675, 0.1, 0.1, 0.03, C.red, { small: true });
+  },
+  ballista(k, w, h) {
+    const cx = w / 2, zw = h * 0.6, WH = { low: true, small: true };
+    k.box(cx - 0.12, 0.34, 0.36, 0.24, 0.13, h - 0.6, C.wood);
+    k.rod(cx - 0.4, 0.3, zw, cx + 0.4, 0.3, zw, 0.035, C.iron, WH);
+    for (const s of [-1, 1]) { const m = k.cyl(cx + s * 0.4, 0.3 - 0.04, zw, 0.3, 0.08, C.woodD, WH); m.rotation.z = Math.PI / 2; }
+    for (const s of [-1, 1]) { k.rod(cx, 0.62, 0.5, cx + s * (cx - 0.2), 0.7, 0.72, 0.05, C.woodD, { low: true }); k.rod(cx + s * (cx - 0.2), 0.7, 0.72, cx, 0.52, h - 0.4, 0.012, C.rope, WH); }
+    k.rod(cx, 0.52, 0.2, cx, 0.52, h - 0.4, 0.03, C.metal, WH); k.spike(cx, 0.52, 0.3, cx, 0.52, 0.04, 0.065, C.metal, { small: true });
+  },
+  mine_cart(k) {
+    const W = { low: true, small: true };
+    k.box(0.16, 0.14, 0.14, 0.68, 0.3, 0.72, C.iron); k.box(0.13, 0.42, 0.11, 0.74, 0.05, 0.78, 0x727983, { small: true });
+    k.mesh(GEO.lowball, 0x6b5a48, 0.5, 0.45, 0.5, 0.29, 0.1, 0.31, { small: true }); k.mesh(GEO.lowball, RAMP.stone[2], 0.42, 0.52, 0.44, 0.1, 0.09, 0.1, { small: true });
+    k.mesh(GEO.gem, C.gold, 0.58, 0.54, 0.36, 0.045, 0.055, 0.045, { small: true, r: 0.3, m: 0.35 });
+    for (const x of [0.12, 0.88]) for (const z of [0.3, 0.7]) { const m = k.cyl(x, 0.1 - 0.03, z, 0.1, 0.06, 0x25282e, W); m.rotation.z = Math.PI / 2; }
+  },
+  ore_pile(k) {
+    k.mesh(lumpy(31, 1), 0x34363d, 0.44, 0.19, 0.52, 0.4, 0.3, 0.34, { facet: true }); k.mesh(lumpy(37, 1), 0x5a5d66, 0.68, 0.13, 0.64, 0.24, 0.17, 0.22, { facet: true, small: true });
+    for (const [x, y, z, r] of [[0.34, 0.38, 0.44, 0.065], [0.52, 0.34, 0.34, 0.05], [0.7, 0.28, 0.74, 0.065]]) k.mesh(GEO.gem, C.gold, x, y, z, r, r * 1.2, r, { small: true, r: 0.3, m: 0.35 });
+  },
+  totem(k) {
+    k.cyl(0.5, 0, 0.5, 0.2, 1.55, C.woodD); k.box(0.08, 1.02, 0.42, 0.84, 0.1, 0.16, C.wood); k.box(0.3, 1.55, 0.3, 0.4, 0.06, 0.4, C.wood, { small: true });
+    for (const y of [1.3, 0.5]) for (const x of [0.41, 0.59]) k.ball(x, y, 0.69, 0.05, C.cloth, { low: true, small: true });
+    k.box(0.43, 0.76, 0.68, 0.14, 0.05, 0.03, C.red, { small: true });
+  },
+  shrine(k) {
+    const S = RAMP.stone;
+    k.box(0.25, 0, 0.25, 0.5, 0.42, 0.5, S[2]); k.box(0.17, 0.42, 0.2, 0.66, 0.4, 0.6, S[3]);
+    k.mesh(GEO.prism, S[2], 0.5, 0.82, 0.5, 0.82, 0.3, 0.64, { small: true });
+    k.box(0.36, 0.5, 0.8, 0.28, 0.26, 0.015, 0x1c100a, { small: true }); k.flame(0.5, 0.52, 0.83, 0.07);
+  },
+  basin(k) {
+    const S = RAMP.stone;
+    k.cyl(0.5, 0, 0.5, 0.32, 0.05, S[3], { low: true }); k.cyl(0.5, 0.05, 0.5, 0.11, 0.3, S[2], { low: true });
+    k.lathe(0.5, 0.35, 0.5, [[0, 0], [0.1, 0], [0.26, 0.07], [0.33, 0.14], [0.36, 0.2], [0.31, 0.2], [0.25, 0.12], [0, 0.1]], S[2], { ds: true });
+    k.cyl(0.5, 0.45, 0.5, 0.27, 0.012, 0x8fc8ea, { r: 0.1, m: 0.2, low: true, small: true });
+  },
+  pine_tree(k) {
+    k.spike(0.5, 0, 0.5, 0.5, 0.55, 0.5, 0.08, C.woodD, { thin: true });
+    k.spike(0.5, 0.25, 0.5, 0.5, 0.9, 0.5, 0.46, 0x1f5c2c); k.spike(0.5, 0.62, 0.5, 0.5, 1.28, 0.5, 0.34, 0x2a7038, { small: true }); k.spike(0.5, 1.0, 0.5, 0.5, 1.7, 0.5, 0.22, 0x36864a, { small: true });
+  },
+  dead_tree(k) {
+    k.spike(0.5, 0, 0.5, 0.5, 1.65, 0.5, 0.1, C.woodD);
+    const T = { thin: true }; k.spike(0.5, 0.7, 0.5, 0.2, 1.3, 0.38, 0.045, C.woodD, T); k.spike(0.5, 0.95, 0.5, 0.82, 1.45, 0.6, 0.04, C.woodD, T);
+    k.spike(0.5, 0.5, 0.5, 0.76, 0.95, 0.34, 0.035, C.woodD, T); k.spike(0.5, 1.15, 0.5, 0.36, 1.6, 0.62, 0.03, C.woodD, T);
+  },
+  palm_tree(k) {
+    k.spike(0.45, 0, 0.5, 0.55, 1.55, 0.5, 0.09, C.woodD);
+    for (let i = 0; i < 5; i++) { const f = k.mesh(GEO.leaf, i % 2 ? C.green : C.greenL, 0.55, 1.5, 0.5, 0.62, 1, 0.36, { ds: true, small: true }); f.rotation.order = "YZX"; f.rotation.set(0, i * TAU / 5 + 0.3, -0.4 - 0.25 * (i % 2)); }
+  },
+  bush(k) {
+    const F = { facet: true, small: true };
+    k.mesh(GEO.rock, C.greenD, 0.36, 0.2, 0.46, 0.27, 0.2, 0.25, F); k.mesh(GEO.rock, C.greenD, 0.63, 0.22, 0.56, 0.25, 0.22, 0.24, F); k.mesh(GEO.rock, C.greenL, 0.48, 0.34, 0.38, 0.2, 0.17, 0.2, F);
+  },
+  stump(k) {
+    k.cyl(0.5, 0, 0.5, 0.31, 0.12, C.woodD, { low: true }); k.cyl(0.5, 0.12, 0.5, 0.25, 0.22, C.woodD, { low: true });
+    for (const [y, r, col] of [[0.342, 0.25, C.woodL], [0.346, 0.12, C.wood]]) { const d = k.mesh(GEO.disc, col, 0.5, y, 0.5, r, r, r, { small: true }); d.rotation.x = -Math.PI / 2; }
+  },
+  log(k, w, h) {
+    const L = w - 0.4, cx = w / 2, cz = h / 2, R = 0.22, cap = (x, r, col, dir) => { const m = k.mesh(GEO.disc, col, x, R, cz, r, r, r, { small: true }); m.rotation.y = dir * Math.PI / 2; };
+    const b = k.cyl(cx, R - L / 2, cz, R, L, C.woodD, { low: true }); b.rotation.z = Math.PI / 2;
+    cap(0.2 - 0.004, R - 0.02, C.woodL, -1); cap(0.2 - 0.008, 0.1, C.wood, -1); cap(w - 0.2 + 0.004, R - 0.02, C.wood, 1);
+    k.spike(cx + 0.2, R + 0.1, cz + 0.12, cx + 0.3, R + 0.34, cz + 0.2, 0.05, C.woodD, { small: true, thin: true });
+  },
+  stalagmite(k) {
+    const S = RAMP.stone, F = { facet: true };
+    k.spike(0.45, 0, 0.5, 0.45, 1.25, 0.5, 0.3, S[2], F); k.spike(0.74, 0, 0.6, 0.74, 0.7, 0.6, 0.17, S[3], { facet: true, small: true, thin: true }); k.spike(0.24, 0, 0.34, 0.24, 0.45, 0.34, 0.12, S[3], { facet: true, small: true, thin: true });
+  },
+  crystal(k) {
+    const G = { emissive: 0.3, r: 0.25, m: 0.2, small: true };
+    for (const [x, y, z, sx, sy, lean, col] of [[0.45, 0.55, 0.48, 0.2, 0.62, 0.08, 0x7fd6ff], [0.7, 0.38, 0.58, 0.15, 0.4, -0.28, 0x5fb4e0], [0.24, 0.28, 0.62, 0.12, 0.3, 0.32, 0x9fe0ff], [0.56, 0.16, 0.76, 0.09, 0.17, -0.1, 0x9fe0ff]]) { const m = k.mesh(GEO.gem, col, x, y, z, sx, sy, sx, G); m.rotation.z = lean; }
+  },
+  mushrooms(k) {
+    const RED = 0xa8424a, cap = (x, y, z, r, col) => k.mesh(GEO.dome, col, x, y, z, r, r * 0.75, r, { small: true, emissive: 0.15 }), dot = (x, y, z) => k.mesh(GEO.gem, 0xf6f2e8, x, y, z, 0.035, 0.03, 0.035, { small: true });
+    for (const [x, z, hh, r, col, stem] of [[0.38, 0.42, 0.32, 0.26, RED, 1], [0.68, 0.6, 0.12, 0.17, RED, 0], [0.4, 0.76, 0.16, 0.11, 0x8b55d6, 1]]) { if (stem) k.spike(x, 0, z, x, hh + 0.02, z, r * 0.25, C.cloth, { small: true, thin: true }); cap(x, hh, z, r, col); }
+    dot(0.3, 0.43, 0.38); dot(0.46, 0.4, 0.5);
+  },
+  reeds(k) {
+    const B = { small: true, thin: true };
+    for (const [x, z, tx, tz, top] of [[0.2, 0.55, 0.16, 0.5, 0.78], [0.38, 0.68, 0.42, 0.64, 0.9], [0.58, 0.5, 0.56, 0.46, 0.66], [0.78, 0.66, 0.84, 0.62, 0.8]]) k.spike(x, 0, z, tx, top, tz, 0.035, C.green, B);
+    for (const [x, y, z] of [[0.16, 0.62, 0.5], [0.42, 0.74, 0.64], [0.84, 0.64, 0.62]]) k.spike(x, y, z, x, y + 0.22, z, 0.055, 0x7a4f1c, B);
+  },
+  cactus(k) {
+    const G = C.green, L = { low: true };
+    k.cyl(0.5, 0, 0.5, 0.17, 1.0, G, L); k.mesh(GEO.dome, G, 0.5, 1.0, 0.5, 0.17, 0.17, 0.17);
+    k.rod(0.5, 0.56, 0.5, 0.26, 0.56, 0.5, 0.075, G, L); k.cyl(0.26, 0.56 - 0.075, 0.5, 0.075, 0.5, G, L);
+    k.rod(0.5, 0.4, 0.5, 0.75, 0.4, 0.5, 0.07, G, L); k.cyl(0.75, 0.4 - 0.07, 0.5, 0.07, 0.4, G, L);
+    k.mesh(GEO.gem, 0xf5a6c8, 0.5, 1.2, 0.5, 0.06, 0.07, 0.06, { small: true });
+  },
+  ice_block(k) {
+    const I = { r: 0.15, m: 0.1 }, b = k.mesh(GEO.box, 0xb5def0, 0.5, 0.42, 0.5, 0.64, 0.84, 0.6, I); b.rotation.y = 0.45;
+    const t = k.mesh(GEO.box, 0xeaf7ff, 0.5, 0.85, 0.5, 0.5, 0.05, 0.46, { r: 0.15, m: 0.1, small: true }); t.rotation.y = 0.45;
+    k.mesh(GEO.rock, 0xc0e6f6, 0.8, 0.2, 0.68, 0.19, 0.24, 0.17, { r: 0.15, m: 0.1, facet: true, small: true });
+  },
+  nest(k) {
+    k.cyl(0.5, 0, 0.5, 0.3, 0.05, 0x7a4f1c, { low: true, small: true }); k.mesh(GEO.band, 0xb07a34, 0.5, 0.08, 0.5, 0.27, 0.27, 0.27, { small: true });
+    for (const [x, z] of [[0.43, 0.46], [0.58, 0.45], [0.5, 0.58]]) k.mesh(GEO.lowball, C.cloth, x, 0.12, z, 0.07, 0.09, 0.07, { small: true });
   },
   chair(k) { k.box(0.26, 0.26, 0.3, 0.48, 0.05, 0.44, C.wood); k.box(0.26, 0.31, 0.26, 0.48, 0.45, 0.06, C.woodD); for (const [x, z] of [[0.27, 0.31], [0.67, 0.31], [0.27, 0.68], [0.67, 0.68]]) k.box(x, 0, z, 0.05, 0.26, 0.05, C.woodD); },
   bench(k, w, h) { k.box(0.06, 0.24, h / 2 - 0.17, w - 0.12, 0.06, 0.34, C.wood); k.box(0.14, 0, h / 2 - 0.13, 0.07, 0.24, 0.26, C.woodD); k.box(w - 0.21, 0, h / 2 - 0.13, 0.07, 0.24, 0.26, C.woodD); },
