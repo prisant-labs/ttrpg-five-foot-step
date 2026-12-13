@@ -693,34 +693,45 @@ const Render2D = (() => {
 
   /* ---- objects ---- */
   function objectFrame(c, o) { const [ew, eh] = effSize(o); c.translate(o.x + ew / 2, o.y + eh / 2); c.rotate((o.rotation || 0) * Math.PI / 180); c.translate(-o.w / 2, -o.h / 2); }
-  /* The kit's redrawn objects cost several clipped strokes each, so they are drawn once per look and reused. A cached copy is the object's own pixels (drawn at the same scale and turn, with its
-     origin on a whole device pixel), blitted back at a whole pixel; the object always sits on a whole pixel, cached or not, so the two give the same picture. A copy is built the second time a
-     look is wanted, so a zoom that changes the scale every frame draws directly. In Parchment the pen wobble depends on where an object stands; here it takes one of eight settings, so a look is shared by the objects that share one. */
+  /* The kit's redrawn objects cost several clipped strokes each, so each look is drawn once into a small canvas and reused. Every draw of a look goes through that copy, the first one too:
+     the browser rounds anti-aliased edges and dithers gradients by where a shape lands in its canvas, so a copy built in its own canvas is not the same pixels as the object drawn straight onto the map
+     (a grey level or two in Tactical and Painted, more in Parchment, where whole edge pixels flip). One look then has one set of pixels, wherever it stands and however often it is drawn.
+     The copy is the object's own pixels (drawn at the same scale and turn, its origin on a whole device pixel) and is blitted at a whole pixel. In Parchment the pen wobble depends on where
+     an object stands; here it takes one of eight settings, so a look is shared by the objects that share one. A turn that is not a quarter turn, or a copy too big to keep, is drawn straight onto the map. */
   const KIT_ICONS = new Set(["barrel", "chest", "statue", "table", "bookshelf", "brazier", "altar", "tree", "boulder", "well",
-    "chair", "bench", "bed", "bunk_bed", "round_table", "stool", "desk", "workbench", "lectern", "alchemy_table", "counter", "throne", "wardrobe", "cupboard", "keg_rack", "weapon_rack", "armor_stand", "market_stall", "coffin", "crate", "sacks", "urn", "cauldron", "treasure_pile", "hay_bale", "trough", "basin", "mine_cart", "ore_pile", "pillar", "obelisk", "gravestone", "fountain", "pedestal", "sarcophagus", "totem", "stalagmite", "rocks", "ice_block", "shrine", "fireplace", "forge"]), kitCache = new Map(); let kitPx = 0;
+    "chair", "bench", "bed", "bunk_bed", "round_table", "stool", "desk", "workbench", "lectern", "alchemy_table", "counter", "throne", "wardrobe", "cupboard", "keg_rack", "weapon_rack", "armor_stand", "market_stall", "coffin", "crate", "sacks", "urn", "cauldron", "treasure_pile", "hay_bale", "trough", "basin", "mine_cart", "ore_pile", "pillar", "obelisk", "gravestone", "fountain", "pedestal", "sarcophagus", "totem", "stalagmite", "rocks", "ice_block", "shrine", "fireplace", "forge"]);
+  let kitCache = new Map(), kitPx = 0, kitOff = false;
+  const KIT_PAD = 0.25; // cells of margin (and 2 more pixels) around the object's box in its copy. Measured: no kit icon draws more than 0.03 of a cell or 1 pixel past its box, in any style or turn
+  /** Test hooks: icons (the kit's object ids), stats (entries, pixels), clear, and off (true: build a fresh copy for every draw and keep none). */
+  const kitCacheTools = { icons: () => [...KIT_ICONS], stats: () => ({ entries: kitCache.size, pixels: kitPx }), clear() { kitCache = new Map(); kitPx = 0; }, off(v) { kitOff = !!v; } };
+  function kitCopy(icon, w, h, a, b, cc, d, lw) {
+    let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+    for (const x of [-KIT_PAD, w + KIT_PAD]) for (const y of [-KIT_PAD, h + KIT_PAD]) { const X = a * x + cc * y, Y = b * x + d * y; x0 = Math.min(x0, X); x1 = Math.max(x1, X); y0 = Math.min(y0, Y); y1 = Math.max(y1, Y); }
+    x0 -= 2; y0 -= 2; x1 += 2; y1 += 2;
+    const tx = -Math.floor(x0), ty = -Math.floor(y0), W = Math.ceil(x1) + tx + 1, H = Math.ceil(y1) + ty + 1;
+    if (W * H > 160000) return null;
+    const cv = document.createElement("canvas"); cv.width = W; cv.height = H;
+    const g = cv.getContext("2d"); g.setTransform(a, b, cc, d, tx, ty);
+    g.lineWidth = lw; g.lineJoin = "round"; g.lineCap = "round"; // what drawObject sets before it calls an icon
+    icon(g, w, h);
+    return { cv, tx, ty };
+  }
   function drawKitIcon(c, icon, name, o) {
     const M = c.getTransform(), a = M.a, b = M.b, cc = M.c, d = M.d, rel = 1e-6 * (Math.abs(a) + Math.abs(b) + Math.abs(cc) + Math.abs(d));
     if (!((Math.abs(b) < rel && Math.abs(cc) < rel) || (Math.abs(a) < rel && Math.abs(d) < rel))) { icon(c, o.w, o.h); return; }
     const e = Math.round(M.e), f = Math.round(M.f), w = o.w, h = o.h;
-    c.setTransform(a, b, cc, d, e, f);
     if (SKETCH) SEED = Math.floor(Math.abs(SEED)) % 8;
     const key = [name, SKETCH ? 1 : PAINT ? 2 : 0, INK, PAPER[0], PAPER[1], PAPER[2], DETAIL ? 1 : 0, w, h, o.rotation || 0, Math.round(a * 1e3), Math.round(b * 1e3), Math.round(cc * 1e3), Math.round(d * 1e3), SKETCH ? SEED : 0].join("|");
-    const ent = kitCache.get(key);
-    if (ent && ent.cv) { c.save(); c.setTransform(1, 0, 0, 1, 0, 0); c.globalAlpha = 1; c.drawImage(ent.cv, e - ent.tx, f - ent.ty); c.restore(); return; }
-    if (!ent) { if (kitCache.size > 600) { kitCache.clear(); kitPx = 0; } kitCache.set(key, { cv: null }); icon(c, w, h); return; }
-    const pad = 0.2, xs = [-pad, w + pad], ys = [-pad, h + pad];
-    let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
-    for (const x of xs) for (const y of ys) { const X = a * x + cc * y, Y = b * x + d * y; x0 = Math.min(x0, X); x1 = Math.max(x1, X); y0 = Math.min(y0, Y); y1 = Math.max(y1, Y); }
-    const tx = -Math.floor(x0), ty = -Math.floor(y0), W = Math.ceil(x1) + tx + 1, H = Math.ceil(y1) + ty + 1;
-    if (W * H > 160000) { icon(c, w, h); return; }
-    if (kitPx + W * H > 4e6) { kitCache.clear(); kitPx = 0; kitCache.set(key, ent); } // cap: about 16 MB
-    kitPx += W * H;
-    const cv = document.createElement("canvas"); cv.width = W; cv.height = H;
-    const g = cv.getContext("2d"); g.setTransform(a, b, cc, d, tx, ty);
-    g.lineWidth = c.lineWidth; g.lineJoin = "round"; g.lineCap = "round";
-    icon(g, w, h);
-    ent.cv = cv; ent.tx = tx; ent.ty = ty;
-    c.save(); c.setTransform(1, 0, 0, 1, 0, 0); c.globalAlpha = 1; c.drawImage(cv, e - tx, f - ty); c.restore();
+    let ent = kitOff ? undefined : kitCache.get(key);
+    if (!ent) {
+      ent = kitCopy(icon, w, h, a, b, cc, d, c.lineWidth) || { cv: null };
+      if (!kitOff) {
+        if (kitCache.size > 600 || kitPx + (ent.cv ? ent.cv.width * ent.cv.height : 0) > 4e6) { kitCache.clear(); kitPx = 0; } // cap: about 16 MB
+        kitCache.set(key, ent); if (ent.cv) kitPx += ent.cv.width * ent.cv.height;
+      }
+    }
+    if (!ent.cv) { c.setTransform(a, b, cc, d, e, f); icon(c, w, h); return; }
+    c.save(); c.setTransform(1, 0, 0, 1, 0, 0); c.globalAlpha = 1; c.drawImage(ent.cv, e - ent.tx, f - ent.ty); c.restore();
   }
   function drawObject(c, o, alpha) {
     const entry = CATALOG_BY_ID[o.typeId], a = (o.rotation || 0) * Math.PI / 180, name = entry ? entry.icon2d : "unknown";
@@ -1305,5 +1316,5 @@ const Render2D = (() => {
   function stamp(c, o) { usePen(STYLES.tactical, STYLES.tactical.palette(SETTINGS[0])); DETAIL = true; drawObject(c, o, 1); }
 
   return { draw, drawBackground, renderLevel, drawOverlay, measureLabel, createCache, renderToCanvas, thumb, stamp, STYLES, ICONS, terrainColor, hash, mix, rgbOf,
-    kit: { ramp, band, bands, bbox, body, ground } };
+    kit: { ramp, band, bands, bbox, body, ground, cache: kitCacheTools } };
 })();
