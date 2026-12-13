@@ -28,6 +28,7 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ### For developers
 
+- `npm run backlog:page` builds an interactive backlog page into `_local/backlog/index.html` from `docs/BACKLOG.md`, the GitHub issues and the art and content run's tracking issue. `tests/backlog-page.test.ts` covers its readers and its escaping.
 - The phase 1 browser scripts now run in Firefox and WebKit as well as Chromium: set `E2E_BROWSER`, or run `npm run e2e:firefox` or `npm run e2e:webkit`, and the Browser tests workflow runs all three as a matrix (the Chromium job keeps the `e2e-screenshots` artifact and the screenshot comparison). The checks skipped in Firefox or WebKit, and why, are listed in `docs/TESTING.md`.
 - A project skill, `.claude/skills/add-content/SKILL.md`, walks an agent through adding a floor, an object, a prebuilt or a setting to the editor's library, with the commands, the contact sheets to check and the content rules.
 - A documentation map, `.claude/plab-ship.local.md`, tells the `/plab-ship` skill which files are for people, maintainers and agents, so every ship run files documentation the same way.
