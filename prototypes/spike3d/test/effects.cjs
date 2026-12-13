@@ -1,0 +1,68 @@
+// Browser check of the soft shadows and particles switches, the way the editor shows them (?embed=1, no bar).
+// From this folder: npm install, then node test/effects.cjs [--frames]. Playwright's own Chromium with SwiftShader. Exits 1 on a failed check.
+// With --frames it also prints frame times (average of requestAnimationFrame gaps after a warm-up) for the showcase map and the largest sample map.
+const { chromium } = require('playwright');
+const fs = require('fs'), path = require('path'), http = require('http');
+const root = __dirname.replace(/[\\/]test$/, '');
+const types = { json: 'application/json', js: 'text/javascript', html: 'text/html' };
+const srv = http.createServer((req, res) => { const f = req.url.split('?')[0] === '/' ? path.join(root, 'index.html') : path.join(root, decodeURIComponent(req.url.split('?')[0])); fs.readFile(f, (e, d) => { if (e) { res.writeHead(404); res.end(); } else { res.writeHead(200, { 'content-type': types[f.split('.').pop()] || 'text/plain' }); res.end(d); } }); }).listen(8126);
+let failed = 0; const check = (name, ok) => { console.log((ok ? 'PASS ' : 'FAIL ') + name); if (!ok) failed++; };
+(async () => {
+  const browser = await chromium.launch({ args: ['--no-sandbox', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--enable-webgl'] });
+  const errors = [];
+  const open = async (url, opts) => {
+    const ctx = await browser.newContext(Object.assign({ viewport: { width: 1280, height: 760 } }, opts || {})), page = await ctx.newPage();
+    page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text().slice(0, 200)); });
+    page.on('pageerror', (e) => errors.push('pageerror: ' + e.message));
+    await page.route('https://cdnjs.cloudflare.com/**', (r) => r.fulfill({ path: path.join(root, 'node_modules/three/build/three.min.js'), contentType: 'text/javascript' }));
+    await page.goto('http://localhost:8126' + url); await page.waitForTimeout(1200);
+    return page;
+  };
+  const fx = (page) => page.evaluate(() => ({ s: Spike.fx.shadows, p: Spike.fx.particles, r: Spike.fx.reduced }));
+  const load = async (page, map) => { await page.setInputFiles('#file', path.join(root, 'maps', map + '.json')); await page.waitForTimeout(1500); };
+  // 1. Inside the editor the bar is hidden, so the keys have to work, and the choice has to survive a reload.
+  let page = await open('/?embed=1'); await load(page, 'taste-showcase');
+  check('the bar is hidden in the embedded page', await page.evaluate(() => getComputedStyle(document.getElementById('bar')).display === 'none'));
+  let s = await fx(page); check('shadows and particles start on', s.s && s.p);
+  await page.keyboard.press('o'); s = await fx(page); check('key O turns soft shadows off', !s.s && s.p);
+  await page.keyboard.press('p'); s = await fx(page); check('key P turns particles off', !s.s && !s.p);
+  check('the choice is saved under gridwalk.b3d.*', await page.evaluate(() => localStorage.getItem('gridwalk.b3d.shadows') === '0' && localStorage.getItem('gridwalk.b3d.particles') === '0'));
+  const hidden = await page.evaluate(() => { const lv = Spike.world.levels[0]; return { ao: lv.ao.visible, parts: lv.parts.group.visible }; });
+  check('the scene follows the switches', !hidden.ao && !hidden.parts);
+  await page.reload(); await page.waitForTimeout(1200); s = await fx(page); check('a reload remembers both choices', !s.s && !s.p);
+  await page.keyboard.press('o'); s = await fx(page); check('key O turns soft shadows back on', s.s && !s.p);
+  await page.evaluate(() => Spike.setMode('walk')); await page.waitForTimeout(500); await page.keyboard.press('p'); s = await fx(page); check('the keys also work while walking', s.s && s.p);
+  check('the help line names the keys', /O soft shadows/.test(await page.textContent('#help')));
+  await page.context().close();
+  // 2. Storage blocked: the switches still work for the visit.
+  page = await open('/'); await page.evaluate(() => { Storage.prototype.setItem = () => { throw new Error('blocked'); }; }); await load(page, 'taste-showcase');
+  await page.keyboard.press('o'); check('a blocked localStorage does not stop the switch', !(await fx(page)).s);
+  await page.context().close();
+  // 3. Reduce motion: the editor's own setting wins over the system setting, in both directions.
+  page = await open('/?embed=1', { reducedMotion: 'no-preference' }); await page.evaluate(() => localStorage.setItem('gridwalk.reduceMotion', JSON.stringify('on'))); await page.reload(); await page.waitForTimeout(1000);
+  check('the editor setting "on" holds the particles still', (await fx(page)).r === true);
+  await page.evaluate(() => { localStorage.setItem('gridwalk.reduceMotion', JSON.stringify('off')); window.dispatchEvent(new StorageEvent('storage', { key: 'gridwalk.reduceMotion' })); });
+  check('the editor setting "off" lets them move', (await fx(page)).r === false);
+  await page.context().close();
+  page = await open('/', { reducedMotion: 'reduce' }); check('with no editor setting the system setting is followed', (await fx(page)).r === true);
+  await page.context().close();
+  check('no console errors', errors.length === 0); if (errors.length) console.log(errors);
+  if (process.argv.includes('--frames')) {
+    // Average frame time over 3 seconds after a 2 second warm-up. Headless SwiftShader is software rendering: only the ratios mean anything.
+    const info = {};
+    for (const m of fs.readdirSync(path.join(root, 'maps')).filter((f) => /\.json$/.test(f) && !/slots/.test(f)).map((f) => f.replace('.json', ''))) { const j = JSON.parse(fs.readFileSync(path.join(root, 'maps', m + '.json'), 'utf8')); info[m] = { cells: j.levels.reduce((a, l) => a + l.width * l.height, 0), objects: j.levels.reduce((a, l) => a + l.objects.length, 0) }; }
+    console.log('MAPS ' + JSON.stringify(info));
+    const samples = Object.keys(info).filter((m) => !/showcase|every-object/.test(m)).sort((a, b) => info[b].cells - info[a].cells), big = samples[0], busy = samples.slice().sort((a, b) => info[b].objects - info[a].objects)[0]; // the most cells, and the most objects
+    page = await open('/?embed=1', { reducedMotion: 'no-preference' });
+    for (const m of [...new Set(['taste-showcase', big, busy])]) {
+      await load(page, m);
+      for (const [sh, pa] of [[1, 1], [0, 1], [1, 0], [0, 0]]) {
+        await page.evaluate(([a, b]) => { Spike.fx.setShadows(!!a); Spike.fx.setParticles(!!b); }, [sh, pa]);
+        const ms = await page.evaluate(() => new Promise((res) => { const gaps = []; let last = performance.now(), t0 = last; const tick = (n) => { gaps.push(n - last); last = n; if (n - t0 < 5000) requestAnimationFrame(tick); else { const g = gaps.filter((x, i) => n - t0 > 0 && i > gaps.length * 0.4); res(g.reduce((a, b) => a + b, 0) / g.length); } }; requestAnimationFrame(tick); }));
+        console.log('FRAME ' + m + ' shadows=' + sh + ' particles=' + pa + ' ' + ms.toFixed(1) + ' ms');
+      }
+    }
+    await page.context().close();
+  }
+  await browser.close(); srv.close(); process.exit(failed ? 1 : 0);
+})().catch((e) => { console.error('FAILED', e); srv.close(); process.exit(1); });
