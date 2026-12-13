@@ -118,7 +118,7 @@ const NAMES = { stairs_up: "Stairs up", stairs_down: "Stairs down", ladder: "Lad
    draw in the order of their heights, so a part a DM expects on top goes higher. The depth buffer tells two surfaces apart only when they are about 0.0014 apart at the overview's
    usual distance (34), so every batch M5 entry sits at least 0.002 from every other entry; a new flat part takes a free value that keeps that gap. The older values (everything
    that is not marked M5) are what the models drew at before the table existed: do not change them, or every map that holds one draws differently. Several names share a value because
-   their parts belong to different objects, and one object's own parts never overlap. The soft shadow decals and the chandelier's ring use a polygon offset instead, so they draw over any of these. */
+   their parts belong to different objects, and one object's own parts never overlap. The soft shadow decals and the chandelier's ring use a polygon offset instead, so they draw over any of these. The two rugs also take one (units -1 and -2 with no slope term, the `po` option of `mat()`): at 0.002 and 0.006 above the floor they are closer than the depth buffer can tell apart once the camera is more than about 34 units away, and a polygon offset keeps its size in depth steps at any distance. Every other flat part sits 0.01 or more above the floor and needs none. */
 const LAYER = {
   rug: 0.002,         // M5 rug (2 by 3): red border, gold line, red field and gold diamond share this height, because their outlines never overlap. Lowest, so everything stacks on it
   hangRing: 0.004,    // chandelier: the translucent ring on the floor under it
@@ -346,7 +346,7 @@ function motionReduced() { let own = null; try { own = JSON.parse(localStorage.g
 FX.reduced = motionReduced();
 let flameSink = [];
 const mats = new Map();
-function mat(color, o) { o = o || {}; const k = color + "|" + (o.emissive || 0) + "|" + (o.opacity || 1) + "|" + (o.r != null ? o.r : "") + "|" + (o.m || 0) + "|" + (o.facet ? 1 : 0) + "|" + (o.ds ? 1 : 0); let m = mats.get(k); if (!m) { m = new THREE.MeshStandardMaterial({ color: new THREE.Color(color).convertSRGBToLinear(), roughness: o.r != null ? o.r : 0.85, metalness: o.m != null ? o.m : 0.02, flatShading: !!o.facet, side: o.ds ? THREE.DoubleSide : THREE.FrontSide, emissive: o.emissive ? new THREE.Color(color).convertSRGBToLinear() : 0x000000, emissiveIntensity: o.emissive || 0, transparent: !!o.opacity, opacity: o.opacity || 1 }); mats.set(k, m); } return m; }
+function mat(color, o) { o = o || {}; const k = color + "|" + (o.emissive || 0) + "|" + (o.opacity || 1) + "|" + (o.r != null ? o.r : "") + "|" + (o.m || 0) + "|" + (o.facet ? 1 : 0) + "|" + (o.ds ? 1 : 0) + (o.po ? "|po" + o.po : ""); let m = mats.get(k); if (!m) { m = new THREE.MeshStandardMaterial({ color: new THREE.Color(color).convertSRGBToLinear(), roughness: o.r != null ? o.r : 0.85, metalness: o.m != null ? o.m : 0.02, flatShading: !!o.facet, side: o.ds ? THREE.DoubleSide : THREE.FrontSide, emissive: o.emissive ? new THREE.Color(color).convertSRGBToLinear() : 0x000000, emissiveIntensity: o.emissive || 0, transparent: !!o.opacity, opacity: o.opacity || 1, polygonOffset: !!o.po, polygonOffsetFactor: 0, polygonOffsetUnits: -(o.po || 0) }); mats.set(k, m); } return m; }
 function rgb(h) { return [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)]; }
 function mix(a, b, t) { const p = rgb(a), q = rgb(b); return "rgb(" + p.map((v, i) => Math.round(v + (q[i] - v) * t)).join(",") + ")"; }
 function prng(seed) { let s = seed | 0 || 1; return () => { s ^= s << 13; s ^= s >>> 17; s ^= s << 5; return ((s >>> 0) % 1000003) / 1000003; }; }
@@ -934,8 +934,8 @@ const PROPS = {
     for (const y of [0.55, 1.0]) k.mesh(GEO.gem, 0xa08530, 0.5, y, 0.5, 0.075, 0.085, 0.075, { small: true });
     k.cyl(0.5, 1.5, 0.5, 0.1, 0.06, C.iron, { low: true, small: true });
   },
-  rug(k, w, h) { for (const [g, col] of rugPanels(w, h)) k.mesh(g, col, 0, LAYER.rug, 0, 1, 1, 1, { flat: true, r: 0.95 }); },
-  round_rug(k, w, h) { for (const [g, col] of rugPanels(w, h, true)) k.mesh(g, col, 0, LAYER.roundRug, 0, 1, 1, 1, { flat: true, r: 0.95 }); },
+  rug(k, w, h) { for (const [g, col] of rugPanels(w, h)) k.mesh(g, col, 0, LAYER.rug, 0, 1, 1, 1, { flat: true, r: 0.95, po: 1 }); },
+  round_rug(k, w, h) { for (const [g, col] of rugPanels(w, h, true)) k.mesh(g, col, 0, LAYER.roundRug, 0, 1, 1, 1, { flat: true, r: 0.95, po: 2 }); },
   banner(k) { // on its pole: a foot, a pole, a crossbar, and the cloth hung from the bar and swung a little out so the overview sees its face
     k.box(0.37, 0, 0.37, 0.26, 0.05, 0.26, C.woodD, { small: true }); k.box(0.475, 0.05, 0.475, 0.05, 1.4, 0.05, C.woodD); k.box(0.2, 1.42, 0.47, 0.6, 0.05, 0.06, C.woodD, { small: true });
     k.mesh(GEO.pennant, C.red, 0.5, 1.42, 0.5, 1, 1, 0.025, { ds: true, small: true }).rotation.x = -0.2;
