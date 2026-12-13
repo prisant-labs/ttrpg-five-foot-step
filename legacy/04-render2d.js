@@ -305,13 +305,13 @@ const Render2D = (() => {
       kBlock(c, 0.07, 0.09, w - 0.14, h - 0.18, MAT.wood, 0.06);
       if (DETAIL) thin(c, 0.45, () => { const s = (h - 0.18) / 3; for (let i = 1; i < 3; i++) line(c, [0.14, 0.09 + s * i, w - 0.15, 0.09 + s * i], MAT.wood[2]); });
     },
-    chair(c, w, h) { block(c, 0.22, 0.3, w - 0.44, h - 0.5, MAT.wood, 0.05); block(c, 0.19, 0.14, w - 0.38, 0.17, MAT.woodDk, 0.04); },
-    bench(c, w, h) { block(c, 0.05, h / 2 - 0.17, w - 0.1, 0.34, MAT.wood, 0.05); if (DETAIL) thin(c, 0.45, () => line(c, [0.12, h / 2, w - 0.13, h / 2], MAT.wood[2])); },
+    chair(c, w, h) { kBlock(c, 0.22, 0.3, w - 0.44, h - 0.5, MAT.wood, 0.05); kBlock(c, 0.19, 0.14, w - 0.38, 0.17, MAT.woodDk, 0.04); },
+    bench(c, w, h) { kBlock(c, 0.05, h / 2 - 0.17, w - 0.1, 0.34, MAT.wood, 0.05); if (DETAIL) thin(c, 0.45, () => line(c, [0.12, h / 2, w - 0.13, h / 2], MAT.wood[2])); },
     bed(c, w, h) {
-      block(c, 0.09, 0.05, w - 0.18, h - 0.1, MAT.woodDk, 0.06);
+      kBlock(c, 0.09, 0.05, w - 0.18, h - 0.1, MAT.woodDk, 0.06);
       rect(c, 0.14, 0.1, w - 0.28, h - 0.2, MAT.cloth[1], null, 0.04);
-      block(c, 0.14, 0.5, w - 0.28, h - 0.6, MAT.red, 0.04);
-      thin(c, 0.7, () => block(c, 0.23, 0.15, w - 0.46, 0.25, MAT.cloth, 0.07));
+      kBlock(c, 0.14, 0.5, w - 0.28, h - 0.6, MAT.red, 0.04);
+      thin(c, 0.7, () => kBlock(c, 0.23, 0.15, w - 0.46, 0.25, MAT.cloth, 0.07));
     },
     chest(c, w, h) {
       kBlock(c, 0.13, 0.2, w - 0.26, h - 0.4, MAT.wood, 0.05);
@@ -324,7 +324,7 @@ const Render2D = (() => {
       if (DETAIL) thin(c, 0.6, () => { kDisc(c, w / 2, h / 2, r * 0.66, MAT.wood, 4 | 16); circ(c, w / 2, h / 2, r * 0.66, null, MAT.wood[2]); circ(c, w / 2 + r * 0.25, h / 2 - r * 0.1, 0.035, MAT.woodDk[2]); });
     },
     crate(c, w, h) {
-      block(c, 0.13, 0.13, w - 0.26, h - 0.26, MAT.wood, 0.03);
+      kBlock(c, 0.13, 0.13, w - 0.26, h - 0.26, MAT.wood, 0.03);
       if (DETAIL) { thin(c, 0.8, () => { line(c, [0.2, 0.2, w - 0.2, h - 0.2], MAT.wood[2]); line(c, [w - 0.2, 0.2, 0.2, h - 0.2], MAT.wood[2]); rect(c, 0.2, 0.2, w - 0.4, h - 0.4, null, MAT.wood[2]); }); }
     },
     bookshelf(c, w, h) {
@@ -334,16 +334,16 @@ const Render2D = (() => {
     },
     altar(c, w, h) { kBlock(c, 0.07, 0.13, w - 0.14, h - 0.26, MAT.stone, 0.04); kBlock(c, w * 0.33, 0.155, w * 0.34, h - 0.31, MAT.red, 0, 16); thin(c, 0.7, () => kDisc(c, w / 2, h / 2, 0.1, MAT.gold, 9)); },
     throne(c, w, h) {
-      block(c, 0.19, 0.3, w - 0.38, h - 0.44, MAT.red, 0.05); block(c, 0.13, 0.09, w - 0.26, 0.23, MAT.gold, 0.05);
-      thin(c, 0.8, () => { block(c, 0.09, 0.33, 0.13, h - 0.5, MAT.gold, 0.03); block(c, w - 0.22, 0.33, 0.13, h - 0.5, MAT.gold, 0.03); });
+      kBlock(c, 0.19, 0.3, w - 0.38, h - 0.44, MAT.red, 0.05); kBlock(c, 0.13, 0.09, w - 0.26, 0.23, MAT.gold, 0.05);
+      thin(c, 0.8, () => { kBlock(c, 0.09, 0.33, 0.13, h - 0.5, MAT.gold, 0.03); kBlock(c, w - 0.22, 0.33, 0.13, h - 0.5, MAT.gold, 0.03); });
     },
-    counter(c, w, h) { block(c, 0.04, h / 2 - 0.24, w - 0.08, 0.48, MAT.wood, 0.04); if (DETAIL) thin(c, 0.5, () => line(c, [0.1, h / 2 - 0.1, w - 0.12, h / 2 - 0.1], MAT.wood[0])); },
+    counter(c, w, h) { kBlock(c, 0.04, h / 2 - 0.24, w - 0.08, 0.48, MAT.wood, 0.04); if (DETAIL) thin(c, 0.5, () => line(c, [0.1, h / 2 - 0.1, w - 0.12, h / 2 - 0.1], MAT.wood[0])); },
     market_stall(c, w, h) {
       rect(c, 0.08, 0.08, w - 0.16, h - 0.16, MAT.cloth[1], null, 0.05);
       for (let x = 0.08; x < w - 0.1; x += 0.36) rect(c, x, 0.08, Math.min(0.18, w - 0.08 - x), h - 0.44, MAT.red[1]);
       if (DETAIL && !SKETCH) rect(c, 0.08, h - 0.46, w - 0.16, 0.1, "rgba(0,0,0,.18)");
       rect(c, 0.08, 0.08, w - 0.16, h - 0.16, null, INK, 0.05);
-      block(c, 0.08, h - 0.36, w - 0.16, 0.28, MAT.wood, 0.03);
+      kBlock(c, 0.08, h - 0.36, w - 0.16, 0.28, MAT.wood, 0.03);
     },
     anvil(c, w, h) {
       const cx = w / 2, cy = h / 2, p = [cx - 0.3, cy - 0.16, cx + 0.18, cy - 0.16, cx + 0.38, cy, cx + 0.18, cy + 0.16, cx - 0.3, cy + 0.16];
@@ -351,7 +351,7 @@ const Render2D = (() => {
     },
     forge(c, w, h) {
       const m = Math.min(w, h);
-      block(c, 0.07, 0.07, w - 0.14, h - 0.14, MAT.stone, 0.06); rect(c, 0.23, 0.23, w - 0.46, h - 0.46, "#24140d", INK, 0.05); fireDisc(c, w / 2, h / 2, 0.2 * m);
+      kBlock(c, 0.07, 0.07, w - 0.14, h - 0.14, MAT.stone, 0.06); rect(c, 0.23, 0.23, w - 0.46, h - 0.46, "#24140d", INK, 0.05); fireDisc(c, w / 2, h / 2, 0.2 * m);
     },
     tree(c, w, h) {
       const m = Math.min(w, h), cx = w / 2, cy = h / 2;
@@ -360,8 +360,9 @@ const Render2D = (() => {
     },
     rocks(c, w, h) {
       const a = [w * 0.14, h * 0.62, w * 0.28, h * 0.3, w * 0.52, h * 0.24, w * 0.62, h * 0.55, w * 0.42, h * 0.74], b = [w * 0.55, h * 0.7, w * 0.66, h * 0.46, w * 0.86, h * 0.52, w * 0.88, h * 0.76, w * 0.68, h * 0.84];
-      poly(c, a, MAT.stone[1]); if (DETAIL && !SKETCH) { poly(c, [w * 0.14, h * 0.62, w * 0.28, h * 0.3, w * 0.52, h * 0.24, w * 0.36, h * 0.5], MAT.stone[0]); poly(c, [w * 0.62, h * 0.55, w * 0.42, h * 0.74, w * 0.36, h * 0.5], MAT.stone[2]); }
-      poly(c, a, null, INK); poly(c, b, MAT.stone[0], INK);
+      if (SKETCH) poly(c, a, MAT.stone[1]); else { const bb = bbox(a); lightFill(c, (s) => pathPts(c, a, true, s), 0, bb[0], bb[1], bb[2], bb[3], MAT.stone[1], LX, LY); }
+      if (DETAIL && !SKETCH) { c.save(); pathPts(c, a, true, 0); c.clip(); kPoly(c, [w * 0.14, h * 0.62, w * 0.28, h * 0.3, w * 0.52, h * 0.24, w * 0.36, h * 0.5], [0, MAT.stone[-0.5 * LX - 0.85 * LY < 0 ? 0 : 2]], 16); kPoly(c, [w * 0.62, h * 0.55, w * 0.42, h * 0.74, w * 0.36, h * 0.5], [0, MAT.stone[0.4 * LX + 0.9 * LY < 0 ? 0 : 2]], 16); c.restore(); }
+      poly(c, a, null, INK); kPoly(c, b, [0, MAT.stone[0]]);
     },
     cliff_edge(c, w, h) {
       rect(c, 0.02, h * 0.35, w - 0.04, h * 0.5, "rgba(0,0,0,.28)");
@@ -437,30 +438,30 @@ const Render2D = (() => {
       if (DETAIL) thin(c, 0.6, () => { line(c, [cx - 0.32, cy - 0.08, cx + 0.32, cy - 0.08], INK); line(c, [cx - 0.16, cy - 0.28, cx, cy + 0.32, cx + 0.16, cy - 0.28], INK); });
     },
     player_start(c, w, h) { const cx = w / 2, cy = h / 2; circ(c, cx, cy, 0.37, "#1f9d55", INK); poly(c, [cx, cy - 0.25, cx + 0.19, cy + 0.17, cx, cy + 0.07, cx - 0.19, cy + 0.17], "#f6f2e8", INK); },
-    round_table(c, w, h) { const m = Math.min(w, h); disc(c, w / 2, h / 2, m / 2 - 0.16, MAT.wood); if (DETAIL) thin(c, 0.5, () => circ(c, w / 2, h / 2, m / 2 - 0.36, null, MAT.wood[2])); },
-    stool(c, w, h) { disc(c, w / 2, h / 2, 0.21, MAT.wood); },
-    desk(c, w, h) { block(c, 0.06, 0.14, w - 0.12, h - 0.28, MAT.woodDk); rect(c, w * 0.18, 0.28, 0.36, h - 0.56, "#f3ecd6", INK); circ(c, w - 0.34, h / 2 - 0.06, 0.07, "#2a2a33", INK); if (DETAIL) thin(c, 0.5, () => { line(c, [w * 0.18 + 0.07, 0.4, w * 0.18 + 0.29, 0.4], INK); line(c, [w * 0.18 + 0.07, 0.5, w * 0.18 + 0.25, 0.5], INK); }); },
-    wardrobe(c, w, h) { block(c, 0.05, 0.16, w - 0.1, h - 0.32, MAT.woodDk); thin(c, 0.6, () => line(c, [w / 2, 0.16, w / 2, h - 0.16], INK)); circ(c, w / 2 - 0.1, h - 0.27, 0.035, MAT.gold[1]); circ(c, w / 2 + 0.1, h - 0.27, 0.035, MAT.gold[1]); },
-    cupboard(c, w, h) { block(c, 0.1, 0.12, w - 0.2, h - 0.24, MAT.wood); thin(c, 0.6, () => line(c, [0.1, h / 2, w - 0.1, h / 2], INK)); circ(c, 0.32, 0.31, 0.07, "#6fa8e0", INK); circ(c, 0.56, 0.31, 0.07, "#d06f6f", INK); circ(c, 0.44, 0.69, 0.08, "#8fd08a", INK); circ(c, 0.7, 0.69, 0.06, "#e6b53c", INK); },
-    fireplace(c, w, h) { block(c, 0.04, 0.05, w - 0.08, h - 0.32, MAT.stone); rect(c, 0.32, 0.18, w - 0.64, h - 0.45, "#2a1a12", INK); fireDisc(c, w / 2, h * 0.4, 0.17); rect(c, 0.2, h - 0.3, w - 0.4, 0.14, MAT.stone[2], INK, 0.03); },
-    cauldron(c, w, h) { disc(c, w / 2, h / 2, 0.33, MAT.iron); circ(c, w / 2, h / 2, 0.23, "#5fae5a", INK); circ(c, w / 2 - 0.08, h / 2 - 0.05, 0.05, "#a8e08f"); circ(c, w / 2 + 0.09, h / 2 + 0.06, 0.035, "#a8e08f"); },
-    keg_rack(c, w, h) { block(c, 0.04, h / 2 + 0.1, w - 0.08, 0.2, MAT.woodDk); for (let i = 0; i < Math.round(w); i++) { const x = 0.5 + i; disc(c, x, h / 2 - 0.04, 0.3, MAT.wood); thin(c, 0.6, () => circ(c, x, h / 2 - 0.04, 0.19, null, INK)); circ(c, x, h / 2 + 0.08, 0.05, MAT.metal[1], INK); } },
-    weapon_rack(c, w, h) { block(c, 0.05, h / 2 - 0.1, w - 0.1, 0.2, MAT.woodDk); for (let i = 0; i < 4; i++) { const x = 0.3 + i * (w - 0.6) / 3; bar(c, x, 0.12, x, h - 0.2, 0.045, MAT.metal); line(c, [x - 0.08, h - 0.3, x + 0.08, h - 0.3], INK); circ(c, x, h - 0.16, 0.04, MAT.gold[1], INK); } },
-    armor_stand(c, w, h) { block(c, w / 2 - 0.32, h / 2 - 0.09, 0.64, 0.2, MAT.metal, 0.09); disc(c, w / 2, h / 2 + 0.02, 0.2, MAT.metal); circ(c, w / 2, h / 2 - 0.04, 0.1, MAT.iron[1], INK); },
-    workbench(c, w, h) { block(c, 0.05, 0.12, w - 0.1, h - 0.24, MAT.wood); bar(c, 0.32, 0.36, 0.62, 0.62, 0.05, MAT.woodDk); block(c, 0.52, 0.52, 0.22, 0.14, MAT.metal, 0.02); bar(c, w - 0.8, 0.34, w - 0.3, 0.34, 0.04, MAT.metal); circ(c, w - 0.45, 0.62, 0.07, MAT.iron[1], INK); },
-    bunk_bed(c, w, h) { block(c, 0.08, 0.04, w - 0.16, h - 0.08, MAT.woodDk); rect(c, 0.16, 0.12, w - 0.32, 0.3, MAT.cloth[1], INK, 0.05); rect(c, 0.16, 0.5, w - 0.32, h - 0.64, "#5a7fa8", INK, 0.04); thin(c, 0.7, () => { for (let y = 0.7; y < h - 0.2; y += 0.22) line(c, [w - 0.16, y, w - 0.04, y], INK); }); },
+    round_table(c, w, h) { const m = Math.min(w, h); kDisc(c, w / 2, h / 2, m / 2 - 0.16, MAT.wood, 0); if (DETAIL) thin(c, 0.5, () => circ(c, w / 2, h / 2, m / 2 - 0.36, null, MAT.wood[2])); },
+    stool(c, w, h) { kDisc(c, w / 2, h / 2, 0.21, MAT.wood, 0); },
+    desk(c, w, h) { kBlock(c, 0.06, 0.14, w - 0.12, h - 0.28, MAT.woodDk); rect(c, w * 0.18, 0.28, 0.36, h - 0.56, "#f3ecd6", INK); circ(c, w - 0.34, h / 2 - 0.06, 0.07, "#2a2a33", INK); if (DETAIL) thin(c, 0.5, () => { line(c, [w * 0.18 + 0.07, 0.4, w * 0.18 + 0.29, 0.4], INK); line(c, [w * 0.18 + 0.07, 0.5, w * 0.18 + 0.25, 0.5], INK); }); },
+    wardrobe(c, w, h) { kBlock(c, 0.05, 0.16, w - 0.1, h - 0.32, MAT.woodDk); thin(c, 0.6, () => line(c, [w / 2, 0.16, w / 2, h - 0.16], INK)); circ(c, w / 2 - 0.1, h - 0.27, 0.035, MAT.gold[1]); circ(c, w / 2 + 0.1, h - 0.27, 0.035, MAT.gold[1]); },
+    cupboard(c, w, h) { kBlock(c, 0.1, 0.12, w - 0.2, h - 0.24, MAT.wood); thin(c, 0.6, () => line(c, [0.1, h / 2, w - 0.1, h / 2], INK)); circ(c, 0.32, 0.31, 0.07, "#6fa8e0", INK); circ(c, 0.56, 0.31, 0.07, "#d06f6f", INK); circ(c, 0.44, 0.69, 0.08, "#8fd08a", INK); circ(c, 0.7, 0.69, 0.06, "#e6b53c", INK); },
+    fireplace(c, w, h) { kBlock(c, 0.04, 0.05, w - 0.08, h - 0.32, MAT.stone); rect(c, 0.32, 0.18, w - 0.64, h - 0.45, "#2a1a12", INK); fireDisc(c, w / 2, h * 0.4, 0.17); rect(c, 0.2, h - 0.3, w - 0.4, 0.14, MAT.stone[2], INK, 0.03); },
+    cauldron(c, w, h) { kDisc(c, w / 2, h / 2, 0.33, MAT.iron); kDisc(c, w / 2, h / 2, 0.23, [0, "#5fae5a"], 5 | 32); circ(c, w / 2 - 0.08, h / 2 - 0.05, 0.05, "#a8e08f"); circ(c, w / 2 + 0.09, h / 2 + 0.06, 0.035, "#a8e08f"); },
+    keg_rack(c, w, h) { kBlock(c, 0.04, h / 2 + 0.1, w - 0.08, 0.2, MAT.woodDk); for (let i = 0; i < Math.round(w); i++) { const x = 0.5 + i; kDisc(c, x, h / 2 - 0.04, 0.3, MAT.wood); thin(c, 0.6, () => circ(c, x, h / 2 - 0.04, 0.19, null, INK)); circ(c, x, h / 2 + 0.08, 0.05, MAT.metal[1], INK); } },
+    weapon_rack(c, w, h) { kBlock(c, 0.05, h / 2 - 0.1, w - 0.1, 0.2, MAT.woodDk); for (let i = 0; i < 4; i++) { const x = 0.3 + i * (w - 0.6) / 3; bar(c, x, 0.12, x, h - 0.2, 0.045, MAT.metal); line(c, [x - 0.08, h - 0.3, x + 0.08, h - 0.3], INK); circ(c, x, h - 0.16, 0.04, MAT.gold[1], INK); } },
+    armor_stand(c, w, h) { kBlock(c, w / 2 - 0.32, h / 2 - 0.09, 0.64, 0.2, MAT.metal, 0.09); kDisc(c, w / 2, h / 2 + 0.02, 0.2, MAT.metal); circ(c, w / 2, h / 2 - 0.04, 0.1, MAT.iron[1], INK); },
+    workbench(c, w, h) { kBlock(c, 0.05, 0.12, w - 0.1, h - 0.24, MAT.wood); bar(c, 0.32, 0.36, 0.62, 0.62, 0.05, MAT.woodDk); kBlock(c, 0.52, 0.52, 0.22, 0.14, MAT.metal, 0.02); bar(c, w - 0.8, 0.34, w - 0.3, 0.34, 0.04, MAT.metal); circ(c, w - 0.45, 0.62, 0.07, MAT.iron[1], INK); },
+    bunk_bed(c, w, h) { kBlock(c, 0.08, 0.04, w - 0.16, h - 0.08, MAT.woodDk); rect(c, 0.16, 0.12, w - 0.32, 0.3, MAT.cloth[1], INK, 0.05); rect(c, 0.16, 0.5, w - 0.32, h - 0.64, "#5a7fa8", INK, 0.04); thin(c, 0.7, () => { for (let y = 0.7; y < h - 0.2; y += 0.22) line(c, [w - 0.16, y, w - 0.04, y], INK); }); },
     bedroll(c, w, h) { rect(c, 0.2, 0.12, w - 0.4, h - 0.24, "#8a6f4a", INK, 0.14); rect(c, 0.2, 0.12, w - 0.4, 0.34, MAT.cloth[1], INK, 0.12); thin(c, 0.6, () => line(c, [0.2, h - 0.4, w - 0.2, h - 0.4], INK)); },
-    sacks(c, w, h) { disc(c, 0.36, 0.4, 0.22, MAT.sand); disc(c, 0.65, 0.5, 0.2, MAT.sand); disc(c, 0.45, 0.68, 0.19, MAT.sand); thin(c, 0.6, () => { line(c, [0.3, 0.36, 0.42, 0.44], INK); line(c, [0.6, 0.46, 0.7, 0.54], INK); }); },
-    urn(c, w, h) { disc(c, w / 2, h / 2, 0.27, MAT.clay); circ(c, w / 2, h / 2, 0.13, "#2a1a12", INK); },
-    coffin(c, w, h) { const p = [w * 0.32, 0.06, w * 0.68, 0.06, w * 0.84, h * 0.28, w * 0.68, h - 0.06, w * 0.32, h - 0.06, w * 0.16, h * 0.28]; poly(c, p, MAT.woodDk[1], INK); if (DETAIL) thin(c, 0.7, () => { line(c, [w / 2, h * 0.2, w / 2, h * 0.62], MAT.woodDk[0]); line(c, [w * 0.36, h * 0.32, w * 0.64, h * 0.32], MAT.woodDk[0]); }); },
-    sarcophagus(c, w, h) { block(c, 0.12, 0.05, w - 0.24, h - 0.1, MAT.stone); block(c, 0.22, 0.16, w - 0.44, h - 0.32, MAT.sand, 0.12); circ(c, w / 2, 0.36, 0.11, MAT.sand[0], INK); },
-    lectern(c, w, h) { block(c, 0.2, 0.26, w - 0.4, h - 0.44, MAT.woodDk); rect(c, 0.24, 0.3, w - 0.48, 0.32, "#f3ecd6", INK); thin(c, 0.6, () => line(c, [w / 2, 0.3, w / 2, 0.62], INK)); },
-    alchemy_table(c, w, h) { block(c, 0.05, 0.14, w - 0.1, h - 0.28, MAT.woodDk); circ(c, 0.38, 0.5, 0.12, "#6fd08a", INK); circ(c, 0.74, 0.42, 0.09, "#d06fb8", INK); circ(c, w - 0.72, 0.56, 0.11, "#6fa8e0", INK); rect(c, w - 0.5, 0.3, 0.26, 0.34, "#f3ecd6", INK); },
+    sacks(c, w, h) { kDisc(c, 0.36, 0.4, 0.22, MAT.sand); kDisc(c, 0.65, 0.5, 0.2, MAT.sand); kDisc(c, 0.45, 0.68, 0.19, MAT.sand); thin(c, 0.6, () => { line(c, [0.3, 0.36, 0.42, 0.44], INK); line(c, [0.6, 0.46, 0.7, 0.54], INK); }); },
+    urn(c, w, h) { kDisc(c, w / 2, h / 2, 0.27, MAT.clay); circ(c, w / 2, h / 2, 0.13, "#2a1a12", INK); },
+    coffin(c, w, h) { const p = [w * 0.32, 0.06, w * 0.68, 0.06, w * 0.84, h * 0.28, w * 0.68, h - 0.06, w * 0.32, h - 0.06, w * 0.16, h * 0.28]; kPoly(c, p, MAT.woodDk); if (DETAIL) thin(c, 0.7, () => { line(c, [w / 2, h * 0.2, w / 2, h * 0.62], MAT.woodDk[0]); line(c, [w * 0.36, h * 0.32, w * 0.64, h * 0.32], MAT.woodDk[0]); }); },
+    sarcophagus(c, w, h) { kBlock(c, 0.12, 0.05, w - 0.24, h - 0.1, MAT.stone); kBlock(c, 0.22, 0.16, w - 0.44, h - 0.32, MAT.sand, 0.12, 2 | 8); circ(c, w / 2, 0.36, 0.11, MAT.sand[0], INK); },
+    lectern(c, w, h) { kBlock(c, 0.2, 0.26, w - 0.4, h - 0.44, MAT.woodDk); rect(c, 0.24, 0.3, w - 0.48, 0.32, "#f3ecd6", INK); thin(c, 0.6, () => line(c, [w / 2, 0.3, w / 2, 0.62], INK)); },
+    alchemy_table(c, w, h) { kBlock(c, 0.05, 0.14, w - 0.1, h - 0.28, MAT.woodDk); circ(c, 0.38, 0.5, 0.12, "#6fd08a", INK); circ(c, 0.74, 0.42, 0.09, "#d06fb8", INK); circ(c, w - 0.72, 0.56, 0.11, "#6fa8e0", INK); rect(c, w - 0.5, 0.3, 0.26, 0.34, "#f3ecd6", INK); },
     cage(c, w, h) { rect(c, 0.12, 0.12, w - 0.24, h - 0.24, "rgba(0,0,0,.3)", INK, 0.04); for (let i = 0; i < 4; i++) { const x = 0.24 + i * (w - 0.48) / 3; line(c, [x, 0.12, x, h - 0.12], MAT.metal[1]); } line(c, [0.12, h / 2, w - 0.12, h / 2], MAT.metal[1]); rect(c, 0.12, 0.12, w - 0.24, h - 0.24, null, INK, 0.04); },
-    pedestal(c, w, h) { block(c, 0.2, 0.2, w - 0.4, h - 0.4, MAT.stone); block(c, 0.3, 0.3, w - 0.6, h - 0.6, MAT.sand); },
+    pedestal(c, w, h) { kBlock(c, 0.2, 0.2, w - 0.4, h - 0.4, MAT.stone); kBlock(c, 0.3, 0.3, w - 0.6, h - 0.6, MAT.sand, 0.05, 8); },
     lever(c, w, h) { block(c, 0.3, 0.38, 0.4, 0.26, MAT.iron); bar(c, 0.5, 0.5, 0.72, 0.28, 0.07, MAT.woodDk); circ(c, 0.72, 0.28, 0.08, MAT.red[1], INK); },
     shackles(c, w, h) { thin(c, 1.2, () => { line(c, [0.5, 0.08, 0.5, 0.42, 0.36, 0.52], MAT.iron[1]); line(c, [0.5, 0.42, 0.64, 0.52], MAT.iron[1]); }); ring(c, 0.33, 0.62, 0.1, 0.05, MAT.iron); ring(c, 0.67, 0.62, 0.1, 0.05, MAT.iron); },
-    treasure_pile(c, w, h) { disc(c, w / 2, h / 2 + 0.04, 0.32, MAT.gold); circ(c, 0.36, 0.44, 0.06, MAT.gold[0], INK); circ(c, 0.6, 0.62, 0.06, MAT.gold[0], INK); circ(c, 0.62, 0.4, 0.05, MAT.gold[0], INK); poly(c, [0.44, 0.52, 0.52, 0.44, 0.6, 0.52, 0.52, 0.62], "#d9435a", INK); },
+    treasure_pile(c, w, h) { kDisc(c, w / 2, h / 2 + 0.04, 0.32, MAT.gold); circ(c, 0.36, 0.44, 0.06, MAT.gold[0], INK); circ(c, 0.6, 0.62, 0.06, MAT.gold[0], INK); circ(c, 0.62, 0.4, 0.05, MAT.gold[0], INK); poly(c, [0.44, 0.52, 0.52, 0.44, 0.6, 0.52, 0.52, 0.62], "#d9435a", INK); },
     rug(c, w, h) { rect(c, 0.12, 0.12, w - 0.24, h - 0.24, MAT.red[1], INK, 0.04); thin(c, 0.9, () => rect(c, 0.24, 0.24, w - 0.48, h - 0.48, null, MAT.gold[1])); poly(c, [w / 2, h / 2 - 0.34, w / 2 + 0.26, h / 2, w / 2, h / 2 + 0.34, w / 2 - 0.26, h / 2], MAT.gold[1]); },
     round_rug(c, w, h) { const m = Math.min(w, h); circ(c, w / 2, h / 2, m / 2 - 0.12, "#4f6fa0", INK); thin(c, 0.9, () => circ(c, w / 2, h / 2, m / 2 - 0.28, null, MAT.gold[1])); circ(c, w / 2, h / 2, 0.2, MAT.red[1]); },
     banner(c, w, h) { bar(c, 0.18, 0.3, 0.82, 0.3, 0.06, MAT.woodDk); poly(c, [0.26, 0.3, 0.74, 0.3, 0.74, 0.8, 0.5, 0.66, 0.26, 0.8], MAT.red[1], INK); circ(c, 0.5, 0.46, 0.08, MAT.gold[1]); },
@@ -473,11 +474,11 @@ const Render2D = (() => {
     rail_track(c, w, h) { for (let y = 0.1; y < h; y += 0.3) rect(c, 0.16, y, w - 0.32, 0.1, MAT.woodDk[1], INK); bar(c, 0.32, 0.02, 0.32, h - 0.02, 0.05, MAT.iron); bar(c, w - 0.32, 0.02, w - 0.32, h - 0.02, 0.05, MAT.iron); },
     tracks(c, w, h) { c.save(); c.globalAlpha *= 0.6; for (let i = 0; i < 4; i++) { const y = 0.25 + i * (h - 0.5) / 3, x = i % 2 ? 0.62 : 0.38; c.beginPath(); c.ellipse(x, y, 0.07, 0.12, 0, 0, TAU); c.fillStyle = col("#3a2c1c"); c.fill(); } c.restore(); },
     well(c, w, h) { kDisc(c, w / 2, h / 2, 0.38, MAT.stone); kDisc(c, w / 2, h / 2, 0.22, [0, "#2c5a80"], 5 | 32); bar(c, 0.12, h / 2, w - 0.12, h / 2, 0.05, MAT.woodDk); },
-    fountain(c, w, h) { const m = Math.min(w, h); disc(c, w / 2, h / 2, m / 2 - 0.1, MAT.stone); circ(c, w / 2, h / 2, m / 2 - 0.28, "#6fb4e0", INK); if (DETAIL) thin(c, 0.6, () => circ(c, w / 2, h / 2, m / 2 - 0.5, null, "#d8f0ff")); disc(c, w / 2, h / 2, 0.2, MAT.stone); circ(c, w / 2, h / 2, 0.08, "#d8f0ff", INK); },
+    fountain(c, w, h) { const m = Math.min(w, h); kDisc(c, w / 2, h / 2, m / 2 - 0.1, MAT.stone); kDisc(c, w / 2, h / 2, m / 2 - 0.28, [0, "#6fb4e0"], 5 | 32); if (DETAIL) thin(c, 0.6, () => circ(c, w / 2, h / 2, m / 2 - 0.5, null, "#d8f0ff")); kDisc(c, w / 2, h / 2, 0.2, MAT.stone); circ(c, w / 2, h / 2, 0.08, "#d8f0ff", INK); },
     statue(c, w, h) { kBlock(c, 0.16, 0.16, w - 0.32, h - 0.32, MAT.stone, 0.04); kDisc(c, w / 2, h / 2 + 0.03, 0.2, MAT.sand, 9); kDisc(c, w / 2, h / 2 - 0.03, 0.09, [0, MAT.sand[0]], 9 | 32); },
-    pillar(c, w, h) { block(c, 0.12, 0.12, w - 0.24, h - 0.24, MAT.stone, 0.04); disc(c, w / 2, h / 2, 0.28, MAT.stone); },
-    obelisk(c, w, h) { const p = [w * 0.5, h * 0.1, w * 0.84, h * 0.46, w * 0.62, h * 0.9, w * 0.3, h * 0.84, w * 0.16, h * 0.42]; poly(c, p, MAT.stone[1]); if (DETAIL && !SKETCH) poly(c, [w * 0.5, h * 0.1, w * 0.5, h * 0.5, w * 0.16, h * 0.42], MAT.stone[0]); poly(c, p, null, INK); thin(c, 0.6, () => { line(c, [w * 0.44, h * 0.56, w * 0.58, h * 0.56], INK); line(c, [w * 0.5, h * 0.5, w * 0.5, h * 0.68], INK); }); },
-    gravestone(c, w, h) { rect(c, 0.3, 0.52, w - 0.6, h - 0.6, "#6a5a44", null, 0.1); block(c, 0.26, 0.12, w - 0.52, 0.5, MAT.stone, 0.2); thin(c, 0.8, () => { line(c, [w / 2, 0.22, w / 2, 0.48], MAT.stone[2]); line(c, [w / 2 - 0.1, 0.31, w / 2 + 0.1, 0.31], MAT.stone[2]); }); },
+    pillar(c, w, h) { kBlock(c, 0.12, 0.12, w - 0.24, h - 0.24, MAT.stone, 0.04); kDisc(c, w / 2, h / 2, 0.28, MAT.stone); },
+    obelisk(c, w, h) { const p = [w * 0.5, h * 0.1, w * 0.84, h * 0.46, w * 0.62, h * 0.9, w * 0.3, h * 0.84, w * 0.16, h * 0.42]; if (SKETCH) poly(c, p, MAT.stone[1]); else { const bb = bbox(p); lightFill(c, (s) => pathPts(c, p, true, s), 0, bb[0], bb[1], bb[2], bb[3], MAT.stone[1], LX, LY); } if (DETAIL && !SKETCH) { c.save(); pathPts(c, p, true, 0); c.clip(); kPoly(c, [w * 0.5, h * 0.1, w * 0.5, h * 0.5, w * 0.16, h * 0.42], [0, MAT.stone[-0.6 * LX - 0.4 * LY < 0 ? 0 : 2]], 16); c.restore(); } poly(c, p, null, INK); thin(c, 0.6, () => { line(c, [w * 0.44, h * 0.56, w * 0.58, h * 0.56], INK); line(c, [w * 0.5, h * 0.5, w * 0.5, h * 0.68], INK); }); },
+    gravestone(c, w, h) { rect(c, 0.3, 0.52, w - 0.6, h - 0.6, "#6a5a44", null, 0.1); kBlock(c, 0.26, 0.12, w - 0.52, 0.5, MAT.stone, 0.2); thin(c, 0.8, () => { line(c, [w / 2, 0.22, w / 2, 0.48], MAT.stone[2]); line(c, [w / 2 - 0.1, 0.31, w / 2 + 0.1, 0.31], MAT.stone[2]); }); },
     fence(c, w, h) { bar(c, 0.08, h / 2 - 0.05, w - 0.08, h / 2 - 0.05, 0.05, MAT.wood); bar(c, 0.08, h / 2 + 0.07, w - 0.08, h / 2 + 0.07, 0.05, MAT.wood); const n = Math.max(1, Math.round(w * 1.5)); for (let i = 0; i <= n; i++) { const x = 0.12 + i * (w - 0.24) / n; block(c, x - 0.06, h / 2 - 0.13, 0.12, 0.28, MAT.woodDk, 0.03); } },
     hedge(c, w, h) { block(c, 0.04, 0.2, w - 0.08, h - 0.4, MAT.greenDk, 0.2); let i = 0; for (let x = 0.3; x < w - 0.1; x += 0.36) circ(c, x, h / 2 + (i++ % 2 ? 0.06 : -0.06), 0.13, MAT.green[1]); },
     palisade(c, w, h) { const n = Math.round(w * 3); for (let i = 0; i < n; i++) disc(c, (i + 0.5) * w / n, h / 2, w / n / 2 + 0.01, MAT.woodDk); },
@@ -485,18 +486,18 @@ const Render2D = (() => {
     signpost(c, w, h) { poly(c, [0.4, 0.36, 0.76, 0.36, 0.88, 0.48, 0.76, 0.6, 0.4, 0.6], MAT.wood[1], INK); disc(c, 0.4, 0.48, 0.1, MAT.woodDk); },
     tent(c, w, h) { const a = [0.1, 0.12, w - 0.1, 0.12, w - 0.1, h - 0.12, 0.1, h - 0.12]; poly(c, a, MAT.sand[1]); if (!SKETCH) poly(c, [w / 2, 0.12, w - 0.1, 0.12, w - 0.1, h - 0.12, w / 2, h - 0.12], MAT.sand[2]); poly(c, a, null, INK); line(c, [w / 2, 0.12, w / 2, h - 0.12], INK); poly(c, [w / 2 - 0.2, h - 0.12, w / 2, h - 0.5, w / 2 + 0.2, h - 0.12], "#3a2c1c", INK); },
     cart(c, w, h) { bar(c, w / 2 - 0.3, 0.7, w / 2 - 0.3, 0.08, 0.06, MAT.woodDk); bar(c, w / 2 + 0.3, 0.7, w / 2 + 0.3, 0.08, 0.06, MAT.woodDk); for (const x of [0.14, w - 0.34]) for (const y of [0.9, h - 0.8]) block(c, x, y, 0.2, 0.56, MAT.woodDk, 0.07); block(c, 0.32, 0.6, w - 0.64, h - 0.76, MAT.wood); thin(c, 0.6, () => { for (let x = 0.6; x < w - 0.4; x += 0.28) line(c, [x, 0.6, x, h - 0.16], INK); }); },
-    hay_bale(c, w, h) { block(c, 0.12, 0.2, w - 0.24, h - 0.4, MAT.hay, 0.08); thin(c, 0.8, () => { line(c, [0.36, 0.2, 0.36, h - 0.2], MAT.hay[2]); line(c, [0.64, 0.2, 0.64, h - 0.2], MAT.hay[2]); }); },
-    trough(c, w, h) { block(c, 0.06, 0.26, w - 0.12, h - 0.52, MAT.woodDk); rect(c, 0.15, 0.35, w - 0.3, h - 0.7, "#5d9ad0", INK); },
+    hay_bale(c, w, h) { kBlock(c, 0.12, 0.2, w - 0.24, h - 0.4, MAT.hay, 0.08, 2); thin(c, 0.8, () => { line(c, [0.36, 0.2, 0.36, h - 0.2], MAT.hay[2]); line(c, [0.64, 0.2, 0.64, h - 0.2], MAT.hay[2]); }); },
+    trough(c, w, h) { kBlock(c, 0.06, 0.26, w - 0.12, h - 0.52, MAT.woodDk); kBlock(c, 0.15, 0.35, w - 0.3, h - 0.7, [0, "#5d9ad0"], 0, 4 | 32); },
     scarecrow(c, w, h) { bar(c, 0.12, 0.5, 0.88, 0.5, 0.08, MAT.woodDk); block(c, 0.34, 0.38, 0.32, 0.26, MAT.red, 0.05); disc(c, 0.5, 0.5, 0.17, MAT.hay); circ(c, 0.5, 0.5, 0.08, MAT.hay[2], INK); },
     hitching_post(c, w, h) { bar(c, 0.2, h / 2, w - 0.2, h / 2, 0.07, MAT.wood); disc(c, 0.2, h / 2, 0.11, MAT.woodDk); disc(c, w - 0.2, h / 2, 0.11, MAT.woodDk); },
     archery_target(c, w, h) { bar(c, 0.24, 0.84, 0.76, 0.84, 0.05, MAT.woodDk); circ(c, 0.5, 0.48, 0.32, "#f3ecd6", INK); circ(c, 0.5, 0.48, 0.22, MAT.red[1], INK); circ(c, 0.5, 0.48, 0.12, "#f3ecd6", INK); circ(c, 0.5, 0.48, 0.05, MAT.gold[1], INK); },
     training_dummy(c, w, h) { bar(c, 0.16, 0.5, 0.84, 0.5, 0.09, MAT.wood); disc(c, 0.5, 0.5, 0.2, MAT.hay); circ(c, 0.5, 0.5, 0.07, MAT.red[1], INK); },
     ballista(c, w, h) { block(c, w / 2 - 0.2, 0.4, 0.4, h - 0.6, MAT.wood); thin(c, 0.7, () => line(c, [0.2, 0.66, w / 2, h - 0.36, w - 0.2, 0.66], "#d2c193")); bar(c, 0.2, 0.66, w / 2, 0.5, 0.09, MAT.woodDk); bar(c, w - 0.2, 0.66, w / 2, 0.5, 0.09, MAT.woodDk); bar(c, w / 2, 0.14, w / 2, h - 0.4, 0.05, MAT.metal); poly(c, [w / 2 - 0.1, 0.26, w / 2, 0.06, w / 2 + 0.1, 0.26], MAT.metal[1], INK); },
-    mine_cart(c, w, h) { block(c, 0.16, 0.14, w - 0.32, h - 0.28, MAT.iron); rect(c, 0.25, 0.23, w - 0.5, h - 0.46, "#6b5a48", INK); circ(c, 0.42, 0.42, 0.07, MAT.stone[1], INK); circ(c, 0.6, 0.56, 0.08, MAT.stone[1], INK); circ(c, 0.56, 0.36, 0.04, MAT.gold[1]); },
-    ore_pile(c, w, h) { poly(c, [0.16, 0.7, 0.3, 0.36, 0.52, 0.26, 0.66, 0.56, 0.46, 0.8], MAT.dark[1], INK); poly(c, [0.5, 0.78, 0.62, 0.48, 0.84, 0.54, 0.86, 0.78, 0.66, 0.86], MAT.dark[0], INK); circ(c, 0.36, 0.5, 0.045, MAT.gold[1]); circ(c, 0.5, 0.4, 0.035, MAT.gold[0]); circ(c, 0.72, 0.64, 0.045, MAT.gold[1]); },
-    totem(c, w, h) { block(c, 0.1, 0.4, 0.8, 0.2, MAT.wood, 0.05); disc(c, 0.5, 0.5, 0.26, MAT.woodDk); circ(c, 0.41, 0.46, 0.055, "#f6f2e8", INK); circ(c, 0.59, 0.46, 0.055, "#f6f2e8", INK); thin(c, 0.9, () => line(c, [0.4, 0.62, 0.6, 0.62], MAT.red[0])); },
-    shrine(c, w, h) { block(c, 0.2, 0.2, 0.6, 0.6, MAT.stone, 0.06); poly(c, [0.5, 0.26, 0.74, 0.5, 0.5, 0.74, 0.26, 0.5], MAT.sand[1], INK); fireDisc(c, 0.5, 0.5, 0.09); },
-    basin(c, w, h) { disc(c, w / 2, h / 2, 0.32, MAT.stone); circ(c, w / 2, h / 2, 0.21, "#8fc8ea", INK); },
+    mine_cart(c, w, h) { kBlock(c, 0.16, 0.14, w - 0.32, h - 0.28, MAT.iron); kBlock(c, 0.25, 0.23, w - 0.5, h - 0.46, [0, "#6b5a48"], 0, 4 | 32); circ(c, 0.42, 0.42, 0.07, MAT.stone[1], INK); circ(c, 0.6, 0.56, 0.08, MAT.stone[1], INK); circ(c, 0.56, 0.36, 0.04, MAT.gold[1]); },
+    ore_pile(c, w, h) { kPoly(c, [0.16, 0.7, 0.3, 0.36, 0.52, 0.26, 0.66, 0.56, 0.46, 0.8], MAT.dark); kPoly(c, [0.5, 0.78, 0.62, 0.48, 0.84, 0.54, 0.86, 0.78, 0.66, 0.86], [0, MAT.dark[0]]); circ(c, 0.36, 0.5, 0.045, MAT.gold[1]); circ(c, 0.5, 0.4, 0.035, MAT.gold[0]); circ(c, 0.72, 0.64, 0.045, MAT.gold[1]); },
+    totem(c, w, h) { kBlock(c, 0.1, 0.4, 0.8, 0.2, MAT.wood, 0.05); kDisc(c, 0.5, 0.5, 0.26, MAT.woodDk); circ(c, 0.41, 0.46, 0.055, "#f6f2e8", INK); circ(c, 0.59, 0.46, 0.055, "#f6f2e8", INK); thin(c, 0.9, () => line(c, [0.4, 0.62, 0.6, 0.62], MAT.red[0])); },
+    shrine(c, w, h) { kBlock(c, 0.2, 0.2, 0.6, 0.6, MAT.stone, 0.06); kPoly(c, [0.5, 0.26, 0.74, 0.5, 0.5, 0.74, 0.26, 0.5], MAT.sand); fireDisc(c, 0.5, 0.5, 0.09); },
+    basin(c, w, h) { kDisc(c, w / 2, h / 2, 0.32, MAT.stone); kDisc(c, w / 2, h / 2, 0.21, [0, "#8fc8ea"], 5 | 32); },
     pine_tree(c, w, h) { const m = Math.min(w, h), cx = w / 2, cy = h / 2; poly(c, starPts(cx, cy, 8, 0.47 * m, 0.3 * m, 0.2), MAT.greenDk[2], INK); poly(c, starPts(cx, cy, 8, 0.32 * m, 0.18 * m, 0.6), MAT.greenDk[1]); poly(c, starPts(cx, cy, 6, 0.17 * m, 0.09 * m, 0.1), MAT.greenDk[0]); },
     dead_tree(c, w, h) { const cx = w / 2, cy = h / 2; for (const [a, r] of [[0.3, 0.42], [1.5, 0.34], [2.6, 0.44], [3.9, 0.36], [5.1, 0.42]]) { bar(c, cx, cy, cx + Math.cos(a) * r, cy + Math.sin(a) * r, 0.045, MAT.woodDk); bar(c, cx + Math.cos(a) * r * 0.6, cy + Math.sin(a) * r * 0.6, cx + Math.cos(a + 0.5) * r * 0.95, cy + Math.sin(a + 0.5) * r * 0.95, 0.03, MAT.woodDk); } disc(c, cx, cy, 0.11, MAT.woodDk); },
     palm_tree(c, w, h) { const cx = w / 2, cy = h / 2; for (let i = 0; i < 7; i++) { const a = i * TAU / 7 + 0.3, r = 0.46, q = 0.24; poly(c, [cx, cy, cx + Math.cos(a - 0.32) * q, cy + Math.sin(a - 0.32) * q, cx + Math.cos(a) * r, cy + Math.sin(a) * r, cx + Math.cos(a + 0.32) * q, cy + Math.sin(a + 0.32) * q], i % 2 ? MAT.green[1] : MAT.greenLt[1], INK); } disc(c, cx, cy, 0.08, MAT.woodDk); },
@@ -504,12 +505,12 @@ const Render2D = (() => {
     stump(c, w, h) { disc(c, w / 2, h / 2, 0.27, MAT.wood); thin(c, 0.6, () => { circ(c, w / 2, h / 2, 0.17, null, MAT.wood[2]); circ(c, w / 2, h / 2, 0.08, null, MAT.wood[2]); }); },
     log(c, w, h) { bar(c, 0.22, h / 2, w - 0.22, h / 2, 0.3, MAT.woodDk); circ(c, 0.2, h / 2, 0.13, MAT.wood[0], INK); thin(c, 0.6, () => circ(c, 0.2, h / 2, 0.06, null, MAT.wood[2])); },
     boulder(c, w, h) { const p = [w * 0.1, h * 0.56, w * 0.2, h * 0.22, w * 0.5, h * 0.08, w * 0.82, h * 0.2, w * 0.92, h * 0.58, w * 0.72, h * 0.9, w * 0.3, h * 0.88]; if (SKETCH) poly(c, p, MAT.stone[1]); else { const bb = bbox(p); lightFill(c, (s) => pathPts(c, p, true, s), 0, bb[0], bb[1], bb[2], bb[3], MAT.stone[1], LX, LY); } if (DETAIL && !SKETCH) { c.save(); pathPts(c, p, true, 0); c.clip(); kPoly(c, [w * 0.2, h * 0.22, w * 0.5, h * 0.08, w * 0.82, h * 0.2, w * 0.56, h * 0.42, w * 0.34, h * 0.4], [0, MAT.stone[LY > 0 ? 0 : 2]]); kPoly(c, [w * 0.92, h * 0.58, w * 0.72, h * 0.9, w * 0.3, h * 0.88, w * 0.5, h * 0.66], [0, MAT.stone[0.4 * LX + 0.92 * LY < 0 ? 0 : 2]]); c.restore(); } poly(c, p, null, INK); thin(c, 0.6, () => line(c, [w * 0.34, h * 0.4, w * 0.5, h * 0.66, w * 0.92, h * 0.58], INK)); },
-    stalagmite(c, w, h) { disc(c, w / 2, h / 2, 0.32, MAT.stone); disc(c, w / 2 - 0.03, h / 2 - 0.03, 0.19, MAT.stone); circ(c, w / 2 - 0.05, h / 2 - 0.05, 0.07, MAT.stone[0], INK); },
+    stalagmite(c, w, h) { kDisc(c, w / 2, h / 2, 0.32, MAT.stone); kDisc(c, w / 2 - 0.03, h / 2 - 0.03, 0.19, MAT.stone, 9); circ(c, w / 2 - 0.05, h / 2 - 0.05, 0.07, MAT.stone[0], INK); },
     crystal(c, w, h) { poly(c, [0.3, 0.3, 0.48, 0.14, 0.56, 0.5, 0.4, 0.66], MAT.ice[1], INK); poly(c, [0.56, 0.34, 0.8, 0.3, 0.74, 0.62, 0.56, 0.7], MAT.ice[2], INK); poly(c, [0.26, 0.62, 0.46, 0.56, 0.5, 0.82, 0.3, 0.86], MAT.ice[0], INK); thin(c, 0.6, () => { line(c, [0.4, 0.3, 0.46, 0.5], "#ffffff"); line(c, [0.66, 0.4, 0.66, 0.56], "#ffffff"); }); },
     mushrooms(c, w, h) { disc(c, 0.4, 0.42, 0.22, MAT.red); circ(c, 0.34, 0.36, 0.045, "#f6f2e8"); circ(c, 0.48, 0.46, 0.035, "#f6f2e8"); circ(c, 0.4, 0.52, 0.03, "#f6f2e8"); disc(c, 0.67, 0.6, 0.15, MAT.red); circ(c, 0.66, 0.58, 0.035, "#f6f2e8"); disc(c, 0.4, 0.76, 0.1, MAT.purple); },
     reeds(c, w, h) { for (const [x, y, d] of [[0.3, 0.6, -0.05], [0.42, 0.7, 0.03], [0.55, 0.58, -0.02], [0.66, 0.72, 0.06], [0.74, 0.56, 0.02], [0.36, 0.4, 0.04]]) { line(c, [x, y, x + d, y - 0.3], MAT.green[2]); circ(c, x + d, y - 0.3, 0.035, MAT.leaf[2]); } },
     cactus(c, w, h) { disc(c, 0.28, 0.42, 0.12, MAT.green); disc(c, 0.73, 0.58, 0.12, MAT.green); disc(c, 0.5, 0.5, 0.21, MAT.green); thin(c, 0.5, () => spokes(c, 0.5, 0.5, 8, 0.08, 0.17, MAT.green[2], 0.2)); circ(c, 0.5, 0.5, 0.05, "#f5a6c8", INK); },
-    ice_block(c, w, h) { poly(c, starPts(w / 2, h / 2, 3, 0.4, 0.36, 0.5), MAT.ice[1], INK); thin(c, 0.6, () => { line(c, [0.3, 0.36, 0.52, 0.5, 0.7, 0.36], "#ffffff"); line(c, [0.52, 0.5, 0.5, 0.78], MAT.ice[2]); }); },
+    ice_block(c, w, h) { kPoly(c, starPts(w / 2, h / 2, 3, 0.4, 0.36, 0.5), MAT.ice); thin(c, 0.6, () => { line(c, [0.3, 0.36, 0.52, 0.5, 0.7, 0.36], "#ffffff"); line(c, [0.52, 0.5, 0.5, 0.78], MAT.ice[2]); }); },
     nest(c, w, h) { ring(c, w / 2, h / 2, 0.27, 0.13, MAT.leaf); circ(c, 0.43, 0.48, 0.07, MAT.bone[0], INK); circ(c, 0.57, 0.47, 0.07, MAT.bone[0], INK); circ(c, 0.5, 0.58, 0.07, MAT.bone[0], INK); },
     chasm(c, w, h) { const p = [w * 0.42, 0.02, w * 0.72, h * 0.14, w * 0.6, h * 0.32, w * 0.84, h * 0.52, w * 0.62, h * 0.74, w * 0.66, h - 0.02, w * 0.36, h * 0.86, w * 0.22, h * 0.6, w * 0.4, h * 0.42, w * 0.2, h * 0.2]; poly(c, p, "#0c0c10", INK); thin(c, 0.6, () => line(c, [w * 0.46, h * 0.1, w * 0.5, h * 0.3, w * 0.58, h * 0.5, w * 0.48, h * 0.76], "#3a3c44")); },
     web(c, w, h) { const k = "#eef0f5", cx = w / 2, cy = h / 2; thin(c, 0.6, () => { spokes(c, cx, cy, 8, 0, 0.46, k, 0.2); for (const r of [0.16, 0.3, 0.42]) poly(c, starPts(cx, cy, 8, r, r * 0.88, 0.2), null, k); }); circ(c, cx + 0.08, cy - 0.06, 0.05, "#2a2a33", INK); },
@@ -695,7 +696,8 @@ const Render2D = (() => {
   /* The kit's redrawn objects cost several clipped strokes each, so they are drawn once per look and reused. A cached copy is the object's own pixels (drawn at the same scale and turn, with its
      origin on a whole device pixel), blitted back at a whole pixel; the object always sits on a whole pixel, cached or not, so the two give the same picture. A copy is built the second time a
      look is wanted, so a zoom that changes the scale every frame draws directly. In Parchment the pen wobble depends on where an object stands; here it takes one of eight settings, so a look is shared by the objects that share one. */
-  const KIT_ICONS = new Set(["barrel", "chest", "statue", "table", "bookshelf", "brazier", "altar", "tree", "boulder", "well"]), kitCache = new Map(); let kitPx = 0;
+  const KIT_ICONS = new Set(["barrel", "chest", "statue", "table", "bookshelf", "brazier", "altar", "tree", "boulder", "well",
+    "chair", "bench", "bed", "bunk_bed", "round_table", "stool", "desk", "workbench", "lectern", "alchemy_table", "counter", "throne", "wardrobe", "cupboard", "keg_rack", "weapon_rack", "armor_stand", "market_stall", "coffin", "crate", "sacks", "urn", "cauldron", "treasure_pile", "hay_bale", "trough", "basin", "mine_cart", "ore_pile", "pillar", "obelisk", "gravestone", "fountain", "pedestal", "sarcophagus", "totem", "stalagmite", "rocks", "ice_block", "shrine", "fireplace", "forge"]), kitCache = new Map(); let kitPx = 0;
   function drawKitIcon(c, icon, name, o) {
     const M = c.getTransform(), a = M.a, b = M.b, cc = M.c, d = M.d, rel = 1e-6 * (Math.abs(a) + Math.abs(b) + Math.abs(cc) + Math.abs(d));
     if (!((Math.abs(b) < rel && Math.abs(cc) < rel) || (Math.abs(a) < rel && Math.abs(d) < rel))) { icon(c, o.w, o.h); return; }
