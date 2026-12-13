@@ -6,17 +6,17 @@
 // turning leaf, that Reduce motion snaps a door open or shut and holds the ripple still, and that nothing logs an error.
 // Detail is pinned as AGENTS.md asks, the clock is paused (page.clock), and the ripple is held with Raycaster.pinRipple, so every picture is repeatable.
 // Environment, for the before pictures taken from an older build: FP_MOTION_HTML (the editor file), FP_MOTION_PREFIX (output path prefix) and FP_MOTION_PICS_ONLY=1 (skip the checks).
-// Set CHROME_PATH to use an installed Chrome; otherwise Playwright's full Chromium is used (npx playwright install chromium).
+// Set E2E_BROWSER to firefox or webkit to run it there (e2e/browser.cjs). For Chromium, set CHROME_PATH to use an installed Chrome; otherwise Playwright's full Chromium is used (npx playwright install chromium).
 require('fs').mkdirSync('e2e/out', { recursive: true });
-const { chromium } = require('playwright');
+const E2E = require('./browser.cjs');
 const path = require('path'), fs = require('fs');
 const HTML = path.resolve(process.env.FP_MOTION_HTML || 'dist-legacy/gridwalk.html'), PREFIX = process.env.FP_MOTION_PREFIX || 'e2e/out/x-', PICS_ONLY = process.env.FP_MOTION_PICS_ONLY === '1';
 (async () => {
-  const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || undefined, channel: process.env.CHROME_PATH ? undefined : 'chromium', args: ['--no-sandbox'] });
+  const browser = await E2E.launch();
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'no-preference' });
   const page = await ctx.newPage();
   const errors = [];
-  page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text().slice(0, 300)); });
+  page.on('console', (m) => { if (E2E.ignoreConsole(m)) return; if (m.type() === 'error') errors.push(m.text().slice(0, 300)); });
   page.on('pageerror', (e) => errors.push('pageerror: ' + e.message + ' ' + (e.stack || '').split('\n').slice(1, 3).join('|')));
   await page.clock.install();
   await page.goto('file://' + HTML); await page.waitForTimeout(400);
