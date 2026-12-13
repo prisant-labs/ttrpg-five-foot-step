@@ -369,25 +369,35 @@ const Raycaster = (() => {
   Object.assign(K, { sand: "#c9c2b2", clay: "#b0683c", hay: "#d4b85a", dark: "#34363d" });
   const pg = (c, k, p) => { c.fillStyle = k; c.beginPath(); c.moveTo(p[0], p[1]); for (let i = 2; i < p.length; i += 2) c.lineTo(p[i], p[i + 1]); c.closePath(); c.fill(); };
   const ln = (c, k, w, p) => { c.strokeStyle = k; c.lineWidth = w; c.beginPath(); c.moveTo(p[0], p[1]); for (let i = 2; i < p.length; i += 2) c.lineTo(p[i], p[i + 1]); c.stroke(); };
+  /* Shading kit (#95) for sprites: the map icons' ramps (Render2D.kit), with light from above and a little left. Draw on the 64-unit grid T: at High,
+     texFrom scales the context, so the same calls draw twice the size. Same arguments as box, orb and pg; f is the form (0 flat, 1 ball, 2 curved face).
+     kCyl is an upright cylinder, lit from the left; call kGround last for anything that stands on the floor. */
+  const KIT = Render2D.kit, kb = (c, f, x, y, w, h, k, b, lx, ly) => KIT.body(c, b, f, x, y, w, h, k, lx || 0.4, ly || 0.92, T, 1.1);
+  const kRect = (c, x, y, w, h) => () => { c.beginPath(); c.rect(x, y, w, h); };
+  const kBox = (c, x, y, w, h, k, f) => kb(c, f || 0, x, y, w, h, k, kRect(c, x, y, w, h));
+  const kCyl = (c, x, y, w, h, k) => kb(c, 2, x, y, w, h, k, kRect(c, x, y, w, h), 0.97, 0.24);
+  const kOrb = (c, x, y, r, k) => kb(c, 1, x - r, y - r, r * 2, r * 2, k, () => { c.beginPath(); c.arc(x, y, r, 0, 7); });
+  const kPg = (c, k, p, f) => { const [x, y, w, h] = KIT.bbox(p); kb(c, f || 0, x, y, w, h, k, () => { c.beginPath(); c.moveTo(p[0], p[1]); for (let i = 2; i < p.length; i += 2) c.lineTo(p[i], p[i + 1]); c.closePath(); }); };
+  const kGround = (c) => KIT.ground(c, T);
   const SPRITES = {
-    table(c) { box(c, 4, 6, 56, 12, K.wood); box(c, 8, 18, 6, 46, K.woodD); box(c, 50, 18, 6, 46, K.woodD); },
+    table(c) { kBox(c, 4, 6, 56, 12, K.wood); kBox(c, 8, 18, 6, 46, K.woodD); kBox(c, 50, 18, 6, 46, K.woodD); kGround(c); },
     chair(c) { box(c, 18, 2, 28, 34, K.woodD); box(c, 16, 34, 32, 8, K.wood); box(c, 17, 42, 5, 22, K.woodD); box(c, 42, 42, 5, 22, K.woodD); },
     bench(c) { box(c, 2, 20, 60, 12, K.wood); box(c, 6, 32, 6, 32, K.woodD); box(c, 52, 32, 6, 32, K.woodD); },
     bed(c) { box(c, 2, 4, 10, 60, K.woodD); box(c, 10, 30, 52, 22, K.red); box(c, 12, 22, 18, 10, K.cloth); box(c, 56, 40, 6, 24, K.woodD); box(c, 10, 52, 50, 6, K.woodD); },
-    chest(c) { box(c, 6, 20, 52, 44, K.wood); box(c, 6, 20, 52, 14, K.woodL); c.fillStyle = K.iron; c.fillRect(14, 20, 5, 44); c.fillRect(45, 20, 5, 44); box(c, 28, 30, 8, 10, K.gold); },
-    barrel(c) { box(c, 12, 4, 40, 60, K.wood); c.fillStyle = K.woodD; for (let x = 20; x < 50; x += 8) c.fillRect(x, 4, 1, 60); c.fillStyle = K.iron; c.fillRect(11, 14, 42, 4); c.fillRect(11, 48, 42, 4); },
+    chest(c) { kBox(c, 6, 20, 52, 44, K.wood); kBox(c, 6, 20, 52, 14, K.woodL, 2); kBox(c, 14, 20, 5, 44, K.iron); kBox(c, 45, 20, 5, 44, K.iron); kBox(c, 28, 30, 8, 10, K.gold); kGround(c); },
+    barrel(c) { kCyl(c, 12, 4, 40, 60, K.wood); c.fillStyle = "rgba(40,24,10,.4)"; for (let x = 20; x < 50; x += 8) c.fillRect(x, 4, 1, 60); kCyl(c, 11, 14, 42, 4, K.iron); kCyl(c, 11, 48, 42, 4, K.iron); kGround(c); },
     crate(c) { box(c, 6, 8, 52, 56, K.woodL); c.strokeStyle = K.woodD; c.lineWidth = 4; c.strokeRect(8, 10, 48, 52); c.beginPath(); c.moveTo(8, 10); c.lineTo(56, 62); c.moveTo(56, 10); c.lineTo(8, 62); c.stroke(); },
-    bookshelf(c) { box(c, 2, 0, 60, 64, K.woodD); const ks = [K.red, "#3f6fa8", K.green, K.gold, "#7b4fa0"]; let i = 0; for (let y = 4; y < 60; y += 15) { c.fillStyle = "#2a1a0c"; c.fillRect(5, y, 54, 12); for (let x = 6; x < 56; x += 5) { c.fillStyle = ks[i++ % 5]; c.fillRect(x, y + 2 + (i % 3), 4, 10 - (i % 3)); } } },
-    altar(c) { box(c, 4, 22, 56, 42, K.stone); box(c, 0, 16, 64, 8, K.stoneD); c.fillStyle = K.red; c.fillRect(22, 16, 20, 34); box(c, 30, 4, 4, 12, K.cloth); fire(c, 32, 5, 2.4); },
+    bookshelf(c) { kBox(c, 2, 0, 60, 64, K.woodD); const ks = [K.red, "#3f6fa8", K.green, K.gold, "#7b4fa0"]; let i = 0; for (let y = 4; y < 60; y += 15) { c.fillStyle = "#2a1a0c"; c.fillRect(5, y, 54, 12); for (let x = 6; x < 56; x += 5) { c.fillStyle = ks[i++ % 5]; c.fillRect(x, y + 2 + (i % 3), 4, 10 - (i % 3)); } } kGround(c); },
+    altar(c) { kBox(c, 4, 22, 56, 42, K.stone); kBox(c, 0, 16, 64, 8, K.stoneD); kBox(c, 22, 16, 20, 34, K.red); kCyl(c, 30, 4, 4, 12, K.cloth); fire(c, 32, 5, 2.4); kGround(c); },
     throne(c) { box(c, 14, 0, 36, 44, K.gold); box(c, 19, 5, 26, 30, K.red); box(c, 10, 36, 44, 10, K.red); box(c, 8, 28, 8, 36, K.gold); box(c, 48, 28, 8, 36, K.gold); },
     counter(c) { box(c, 0, 10, 64, 54, K.wood); box(c, 0, 4, 64, 8, K.woodL); c.fillStyle = K.woodD; for (let x = 15; x < 64; x += 16) c.fillRect(x, 12, 1, 52); },
     market_stall(c) { box(c, 4, 18, 4, 46, K.woodD); box(c, 56, 18, 4, 46, K.woodD); for (let x = 0; x < 64; x += 8) { c.fillStyle = (x / 8) % 2 ? K.cloth : K.red; c.fillRect(x, 0, 8, 18); } c.fillStyle = "rgba(0,0,0,.2)"; c.fillRect(0, 15, 64, 3); box(c, 4, 40, 56, 24, K.wood); },
     anvil(c) { c.fillStyle = K.iron; c.fillRect(6, 14, 52, 14); c.fillRect(20, 28, 24, 16); c.fillRect(12, 44, 40, 20); c.fillStyle = K.ironL; c.fillRect(6, 14, 52, 3); },
     forge(c) { box(c, 2, 8, 60, 56, K.stoneD); box(c, 10, 0, 44, 10, K.stone); c.fillStyle = "#1c100a"; c.fillRect(16, 26, 32, 30); fire(c, 32, 56, 9); },
-    tree(c) { box(c, 27, 34, 10, 30, K.woodD); orb(c, 20, 26, 16, K.greenD); orb(c, 44, 26, 15, K.green); orb(c, 32, 14, 16, "#57ab63"); },
+    tree(c) { kCyl(c, 27, 34, 10, 30, K.woodD); kOrb(c, 20, 26, 16, K.greenD); kOrb(c, 44, 26, 15, K.green); kOrb(c, 32, 14, 16, "#57ab63"); kGround(c); },
     rocks(c) { c.fillStyle = K.stoneD; c.beginPath(); c.moveTo(4, 64); c.lineTo(14, 26); c.lineTo(34, 18); c.lineTo(46, 64); c.fill(); c.fillStyle = K.stone; c.beginPath(); c.moveTo(30, 64); c.lineTo(42, 34); c.lineTo(56, 40); c.lineTo(62, 64); c.fill(); },
     torch(c) { box(c, 29, 26, 6, 38, K.woodD); fire(c, 32, 28, 8); },
-    brazier(c) { box(c, 29, 30, 6, 34, K.iron); box(c, 22, 60, 20, 4, K.iron); c.fillStyle = K.iron; c.beginPath(); c.moveTo(12, 18); c.lineTo(52, 18); c.lineTo(42, 32); c.lineTo(22, 32); c.fill(); fire(c, 32, 19, 9); },
+    brazier(c) { kCyl(c, 29, 30, 6, 34, K.iron); kBox(c, 22, 60, 20, 4, K.iron); kPg(c, K.iron, [12, 18, 52, 18, 42, 32, 22, 32], 2); fire(c, 32, 19, 9); kGround(c); },
     campfire(c) { c.strokeStyle = K.woodD; c.lineWidth = 7; c.beginPath(); c.moveTo(8, 62); c.lineTo(56, 44); c.moveTo(56, 62); c.lineTo(8, 44); c.stroke(); fire(c, 32, 52, 12); },
     lantern(c) { box(c, 30, 26, 4, 38, K.iron); box(c, 22, 60, 20, 4, K.iron); box(c, 22, 4, 20, 22, K.fireL); c.strokeStyle = K.iron; c.lineWidth = 2; c.strokeRect(22, 4, 20, 22); c.beginPath(); c.moveTo(32, 4); c.lineTo(32, 26); c.stroke(); },
     mast(c) { box(c, 25, 0, 14, 64, K.wood); c.fillStyle = K.iron; c.fillRect(24, 14, 16, 3); c.fillRect(24, 46, 16, 3); },
@@ -424,9 +434,9 @@ const Raycaster = (() => {
     lever(c) { box(c, 18, 48, 28, 16, K.iron); ln(c, K.woodD, 5, [32, 50, 46, 14]); orb(c, 46, 12, 7, K.red); },
     treasure_pile(c) { pg(c, K.gold, [2, 64, 32, 14, 62, 64]); for (const [x, y] of [[26, 34], [38, 44], [20, 54], [46, 56], [32, 24]]) orb(c, x, y, 3, "#ffe391"); orb(c, 24, 46, 4, "#d9435a"); orb(c, 42, 36, 3, "#6fa8e0"); },
     banner(c) { box(c, 30, 0, 4, 64, K.woodD); pg(c, K.red, [34, 4, 60, 4, 60, 44, 47, 36, 34, 44]); orb(c, 47, 18, 5, K.gold); },
-    well(c) { box(c, 8, 36, 48, 28, K.stone); box(c, 6, 32, 52, 6, K.stoneD); box(c, 10, 4, 4, 30, K.woodD); box(c, 50, 4, 4, 30, K.woodD); box(c, 6, 0, 52, 6, K.wood); c.fillStyle = "#d2c193"; c.fillRect(31, 6, 2, 20); box(c, 27, 24, 10, 8, K.woodD); },
+    well(c) { kCyl(c, 8, 36, 48, 28, K.stone); kBox(c, 6, 32, 52, 6, K.stoneD); kCyl(c, 10, 4, 4, 30, K.woodD); kCyl(c, 50, 4, 4, 30, K.woodD); kBox(c, 6, 0, 52, 6, K.wood, 2); c.fillStyle = "#d2c193"; c.fillRect(31, 6, 2, 20); kBox(c, 27, 24, 10, 8, K.woodD); kGround(c); },
     fountain(c) { box(c, 0, 44, 64, 20, K.stone); box(c, 0, 40, 64, 6, K.stoneD); c.fillStyle = "#8fc8ea"; c.fillRect(4, 41, 56, 3); box(c, 27, 14, 10, 28, K.stone); box(c, 18, 10, 28, 6, K.stoneD); c.strokeStyle = "#bfe4f7"; c.lineWidth = 2; c.beginPath(); c.moveTo(30, 10); c.quadraticCurveTo(16, 6, 12, 40); c.moveTo(34, 10); c.quadraticCurveTo(48, 6, 52, 40); c.stroke(); },
-    statue(c) { box(c, 14, 50, 36, 14, K.stoneD); box(c, 24, 22, 16, 28, K.stone); box(c, 16, 24, 8, 18, K.stone); box(c, 40, 24, 8, 18, K.stone); orb(c, 32, 14, 8, K.stone); },
+    statue(c) { kBox(c, 14, 50, 36, 14, K.stoneD); kCyl(c, 24, 22, 16, 28, K.stone); kCyl(c, 16, 24, 8, 18, K.stone); kCyl(c, 40, 24, 8, 18, K.stone); kOrb(c, 32, 14, 8, K.stone); kGround(c); },
     pillar(c) { box(c, 14, 0, 36, 64, K.stone); box(c, 8, 0, 48, 7, K.stoneD); box(c, 8, 57, 48, 7, K.stoneD); c.fillStyle = "rgba(0,0,0,.14)"; for (let x = 20; x < 46; x += 8) c.fillRect(x, 7, 2, 50); },
     obelisk(c) { pg(c, K.stone, [18, 64, 24, 10, 32, 0, 42, 12, 48, 64]); pg(c, K.stoneD, [32, 0, 42, 12, 48, 64, 34, 64]); c.fillStyle = "rgba(0,0,0,.3)"; c.fillRect(24, 24, 7, 2); c.fillRect(24, 34, 7, 2); c.fillRect(26, 44, 2, 8); },
     gravestone(c) { c.fillStyle = K.stone; c.fillRect(14, 24, 36, 40); c.beginPath(); c.arc(32, 24, 18, Math.PI, 0); c.fill(); c.fillStyle = K.stoneD; c.fillRect(30, 18, 4, 24); c.fillRect(22, 26, 20, 4); c.fillRect(46, 24, 4, 40); },
@@ -454,7 +464,7 @@ const Raycaster = (() => {
     bush(c) { orb(c, 18, 48, 16, K.greenD); orb(c, 44, 46, 18, K.green); orb(c, 32, 34, 16, "#57ab63"); },
     stump(c) { box(c, 14, 24, 36, 40, K.woodD); box(c, 12, 20, 40, 8, K.woodL); },
     log(c) { box(c, 2, 30, 60, 34, K.woodD); orb(c, 12, 47, 15, K.woodL); orb(c, 12, 47, 7, K.wood); },
-    boulder(c) { pg(c, K.stoneD, [0, 64, 6, 24, 26, 4, 50, 10, 64, 40, 64, 64]); pg(c, K.stone, [6, 24, 26, 4, 50, 10, 36, 34, 14, 38]); },
+    boulder(c) { kPg(c, K.stoneD, [0, 64, 6, 24, 26, 4, 50, 10, 64, 40, 64, 64]); kPg(c, K.stone, [6, 24, 26, 4, 50, 10, 36, 34, 14, 38]); kGround(c); },
     stalagmite(c) { pg(c, K.stoneD, [10, 64, 30, 4, 50, 64]); pg(c, K.stone, [10, 64, 30, 4, 28, 64]); pg(c, K.stoneD, [40, 64, 52, 34, 62, 64]); },
     crystal(c) { pg(c, "#7fd6ff", [22, 64, 16, 26, 28, 4, 40, 26, 36, 64]); pg(c, "#c5f0ff", [16, 26, 28, 4, 28, 64, 22, 64]); pg(c, "#5fb4e0", [38, 64, 42, 36, 52, 24, 58, 40, 54, 64]); pg(c, "#9fe0ff", [4, 64, 6, 44, 14, 36, 18, 64]); },
     mushrooms(c) { box(c, 20, 30, 8, 34, K.cloth); c.fillStyle = K.red; c.beginPath(); c.arc(24, 30, 20, Math.PI, 0); c.fill(); orb(c, 16, 22, 3, K.cloth); orb(c, 28, 16, 3, K.cloth); orb(c, 35, 25, 2, K.cloth); box(c, 46, 44, 6, 20, K.cloth); c.fillStyle = "#8b55d6"; c.beginPath(); c.arc(49, 44, 12, Math.PI, 0); c.fill(); },
@@ -1188,8 +1198,8 @@ const Raycaster = (() => {
     Editor.leaveFirstPerson(i >= 0 ? { levelIndex: i, x: P.x, y: P.y } : null);
   }
 
-  /** A sprite as a canvas, for the catalog and for tests. Always the 64 px version, whatever the detail level. */
-  function spriteCanvas(typeId) { const cv = document.createElement("canvas"); cv.width = cv.height = T; cv.getContext("2d").putImageData(new ImageData(new Uint8ClampedArray(spriteFor(SPRITES[typeId] ? typeId : "unknown", T).buffer.slice(0)), T, T), 0, 0); return cv; }
+  /** A sprite as a canvas, for the catalog and for tests: 64 px (Normal) unless size asks for 128 (High), whatever the detail level. */
+  function spriteCanvas(typeId, size) { const S = size || T, cv = document.createElement("canvas"); cv.width = cv.height = S; cv.getContext("2d").putImageData(new ImageData(new Uint8ClampedArray(spriteFor(SPRITES[typeId] ? typeId : "unknown", S).buffer.slice(0)), S, S), 0, 0); return cv; }
   /** Reduce motion on: flicker holds at its mean and doors snap. The UI calls this at start-up and when the setting changes. */
   function setReduceMotion(on) { reduceMotion = !!on; if (reduceMotion) anims.length = 0; if (lv) { lv.isStatic = false; applyLight(lv); } }
   /** First-person detail: "normal" (today's four steps) or "high". opts.adapt (default true) lets the step follow the frame cost; opts.rows pins an

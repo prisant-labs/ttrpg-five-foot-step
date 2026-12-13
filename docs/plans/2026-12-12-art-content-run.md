@@ -179,7 +179,7 @@ The editor had 97,025 bytes of room at the start of the run. The estimates have 
 |---|---|---|
 | #38 generator fixes | 1 to 2 KB | 4,652 bytes: the repairs carve chambers, build a house for missing levels and move spawns |
 | #75 Tab, #102 ambience, #48 polish | 1 KB, 3 to 5 KB, about 5 KB | #75: 3,634 bytes (the map as a Tab stop, its ring, the rail keeping focus, the labels, and a 73-byte wrap fix merged later); #102: 7,986 bytes (four synthesized beds, the mix logic, the Preferences rows, a brass volume slider and the start-up call; over the estimate); #48 shadows: 895 bytes; #48 doors and windows: 9,915 bytes; #48 hinge doors and ripple: 9,807 bytes (the swing away from the player with its dither fade, the leaf pass that runs only while a door swings, and the ripple frames) |
-| #95 shading kit across 148 objects | about 25 KB | |
+| #95 shading kit across 148 objects | about 25 KB | Kit plus the first ten objects: 6,893 bytes. The helpers cost 6,555 (the colour ramp, the shading bands, the map and sprite helpers, the light turned with each object, and the 128 px option on `spriteCanvas`); the ten redrawn objects cost 338, or 33.8 each |
 | #45 High textures | about 6 KB | |
 | #37 creatures (kit plus 35 or more) | about 22 KB | |
 | #46 objects and rooms for existing settings | about 10 KB | |
@@ -187,7 +187,7 @@ The editor had 97,025 bytes of room at the start of the run. The estimates have 
 | #47 variants | about 4 KB | |
 | #76 hover card A, #82 drawn shapes without thumbnails | about 3 KB together | |
 
-Measured so far: the editor is 689,883 bytes after #38, #75, #102, #48 shadows, #48 doors and windows and #48 hinge doors and ripple, so 60,117 bytes of room are left.
+Measured so far: the editor is 696,776 bytes after #38, #75, #102, #48 shadows, #48 doors and windows, #48 hinge doors and ripple, and #95's kit with its first ten objects, so 53,224 bytes of room are left.
 
 Re-forecast on 2026-12-12, after the taste answer. 54,117 bytes are left above the reserve. From the taste round's measurements, the remaining work comes to about 49.5 KB: #95 about 14.5 KB, #45 about 6 KB, #37 about 12 KB, #46 about 10 KB, #47 about 4 KB, and #76 with #82 about 3 KB. That leaves about 4.6 KB, and each new setting costs 5 to 8 KB, so no new setting is expected to fit. Every stage 4 item cost two to four times its estimate, so confidence is low. The forecast is redone after the shading kit's first batch measures the real cost per object. If it then breaks the reserve, the owner is told before batch 2. Keep a reserve of 6,000 bytes at the end. When the next setting would break into the reserve, stop adding settings, leave the rest on #96, and say so in the release document. Do not raise the budget, do not shrink other people's code to make room, and do not minify the build; the owner decided to keep 750,000 bytes (D15).
 
