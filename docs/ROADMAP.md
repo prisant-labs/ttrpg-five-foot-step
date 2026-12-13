@@ -46,9 +46,11 @@ All of these are data entries; none changes the save format.
 |---|---|---|
 | A floor type | `TERRAINS` in `01-model.js` | A pattern name in `PATTERNS` and a line in `PSPEC` or `TEXNAME` (`04-render2d.js`); a line in `FLOOR_OF` (`05-raycaster.js`) |
 | An object | `CATALOG` in `01-model.js` | An icon in `ICONS` (`04-render2d.js`); a sprite in `SPRITES` (`05-raycaster.js`) unless it lies flat |
-| A prebuilt | `PREFABS` in `01b-library.js` | Nothing. The self-check validates it |
-| A wilderness setting | `add(...)` with `wild({...})` in `01-model.js` | Nothing. Pick ground, patches, water, sites, flora, scatter, hazards |
+| A prebuilt | `PREFABS` in `01b-library.js` | No other table. The self-check validates it |
+| A wilderness setting | `add(...)` with `wild({...})` in `01-model.js` | No other table. Pick ground, patches, water, sites, flora, scatter, hazards |
 | A built or cave setting | `add(...)` with `bsp_rooms` or `cellular_caves` | Room themes from `ROOMS`, or a dressing from `CAVE_DECOR`, in `06-generators.js` |
+
+Every kind also raises its count in `tests/core.test.ts`. A new setting adds its own lines to `tests/fingerprints/generators.json` through `npm run fingerprints:update`, and no existing line may change. The `add-content` skill (`.claude/skills/add-content/SKILL.md`) has the full steps, including how to draw an object with the shading kit.
 
 The self-check in the editor (and `npm test` in the repo) fails if an object lacks an icon or a first-person form, if a setting names an unknown floor or object, or if a prebuilt is malformed.
 

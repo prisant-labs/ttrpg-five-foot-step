@@ -1,6 +1,6 @@
 ---
 name: add-content
-description: Use when adding a floor, an object, a prebuilt room or scene, or a setting to the Five Foot Step phase 1 editor's library. Lists the exact tables to touch, the commands to run, the contact sheets to look at, and the content rules.
+description: Use when adding a floor, object, prebuilt room or scene, or setting to the Five Foot Step phase 1 editor. Lists the tables to touch, how to draw art with the shading kit, the checks to run and the content rules.
 ---
 
 # Adding content to the phase 1 editor
@@ -9,60 +9,115 @@ All content is a data entry in `legacy/`. None of it changes the save format, so
 
 ## Rules that apply to every kind
 
-1. No official or copyrighted D&D material: no official art, logos, stat blocks or text. Creature names must come from the System Reference Document or common folklore. Never use names it leaves out, such as beholder or mind flayer.
+1. AGENTS.md rule 1: no official or copyrighted D&D material, so no official art, logos, stat blocks or text. Creature names come from the System Reference Document or common folklore only. Never use a name the document leaves out, such as beholder or mind flayer.
 2. Add new ids. Never rename or change an existing id, because saved maps refer to them.
-3. D11: all art is drawn in code. No image files, no bundled art packs. Texture and sprite drawing functions use the 64-unit design grid `T`, never the buffer size `TS`, so they draw correctly at both detail sizes.
-4. D13: new content must not change existing maps. Do not add a new object to any existing setting's `objectPalette`, to any existing room theme in `ROOMS`, to `CAVE_DECOR`, or to any existing prebuilt recipe. `tests/fingerprints/generators.json` must not change in a content pull request. If it changes, you touched a generator by accident.
+3. D11: all art is drawn in code. Add no image files, no bundled art packs and no external requests. Texture and sprite drawing functions use the 64-unit design grid `T`, never the buffer size `TS`.
+4. D13: new content must not change existing maps. Do not add a new object to any existing setting's `objectPalette`, to any existing room theme in `ROOMS`, to `CAVE_DECOR`, or to any existing prebuilt recipe. A floor, object or prebuilt leaves `tests/fingerprints/generators.json` unchanged; if it changes, you touched a generator by accident. A new setting only adds lines to it (see "A setting").
 5. Every object needs a 2D icon in `ICONS` and, unless it lies flat, a first-person sprite in `SPRITES`. The in-app self-check and `npm test` fail otherwise.
-6. Do not use `Math.random`, `Date` or `Math.sin`-style hashing in anything a generator calls.
-7. Do not touch `legacy/05-raycaster.js` drawing code beyond adding a `SPRITES` or `FLOOR_OF` entry unless you also follow the first-person rule in `AGENTS.md` (run `npm run fp-ab` before and after; Normal detail must stay pixel-identical, apart from an art-only pull request as described in D12).
+6. Use no `Math.random`, `Date` or `Math.sin`-style hashing in anything a generator calls or an icon draws.
+7. `tests/core.test.ts` pins the content counts: `TERRAINS.length`, `CATALOG.length` and `Library.PREFABS.length` on one line, `SETTINGS.length` on another. Raise the count you changed, or `npm test` fails.
+8. Change `legacy/05-raycaster.js` beyond a new `SPRITES` or `FLOOR_OF` entry only under the first-person rule in `AGENTS.md`.
 
 ## A floor
 
 1. Add an entry to `TERRAINS` in `legacy/01-model.js`. Copy the shape of a neighbour: `terrainId`, `name`, `passable`, `difficult`, `color`, `pattern`, `blend`.
 2. In `legacy/04-render2d.js`, give the 2D view a pattern: either use an existing name from `PATTERNS`, or add a line in `PSPEC` (or `TEXNAME` when the floor reuses a named texture).
 3. In `legacy/05-raycaster.js`, add a line for the floor in `FLOOR_OF` so first person has a floor texture.
-4. A floor is only offered in a setting when that setting's `floorPalette` lists it. D13 says do not add it to an existing setting. A new setting may list it.
+4. A floor is offered in a setting only when that setting's `floorPalette` lists it. D13 says do not add it to an existing setting. A new setting may list it.
 
 ## An object
 
-1. Add an entry to `CATALOG` in `legacy/01-model.js`, using the `entry(typeId, category, name, w, h, blocksMovement, blocksSight, sprite, settings, extra)` helper. The category must be one of the ids in `CATEGORIES`. Leaving `settings` unset means the object is offered in every setting's picker, which is allowed. Putting it in an existing setting's `objectPalette` is not (D13).
-2. Draw the map icon in `ICONS` in `legacy/04-render2d.js`, keyed by the same `typeId`. It must look right in the Tactical, Parchment and Painted styles.
-3. Draw the first-person sprite in `SPRITES` in `legacy/05-raycaster.js`, keyed by the same `typeId` (the `sprite3d.gen` name). Skip this only when the object lies flat, such as a rug or a floor hazard.
-4. A new category also needs an entry in `CATEGORIES`.
+1. Add an entry to `CATALOG` in `legacy/01-model.js` with `entry(typeId, category, name, w, h, blocksMovement, blocksSight, sprite, settings, extra)`. `sprite` is `bb(height)` for an object that stands up, or `flat()` for one that lies on the floor (a decal). The category must be an id in `CATEGORIES`; a new category also needs an entry there. Leaving `settings` unset offers the object in every setting's picker, which is allowed. Adding it to an existing setting's `objectPalette` is not (D13).
+2. Draw the map icon in `ICONS` in `legacy/04-render2d.js`, keyed by the `typeId`. It must look right in the Tactical, Parchment and Painted styles. Use the shading kit (next section) unless the object is a decal.
+3. Draw the first-person sprite in `SPRITES` in `legacy/05-raycaster.js`, keyed by the `typeId` (the `sprite3d.gen` name), with the kit's sprite helpers. A `flat()` object gets no sprite: first person stamps its map icon on the floor with `Render2D.stamp`.
+4. Optional: a Bird's-eye model (last section). Without one, Bird's-eye draws the object as a plain box or a flat plate.
+
+## Drawing an object with the shading kit (Look A, chosen by the owner on 2026-12-12)
+
+The kit lights every part from one soft lamp: from the top left on the map, and from above and a little left in first person (`kCyl` from the left). Each part gets a light fill from a five-tone ramp, a soft shadow edge away from the lamp, a rim toward it and an outline. Icons and sprites share the ramp rule through `Render2D.kit`. Draw each part as a plain silhouette and let the light round it.
+
+| Where | Helpers | Arguments |
+|---|---|---|
+| Map icon, `ICONS` in `04-render2d.js` | `kBlock(c, x, y, w, h, m, r, f)`, `kDisc(c, x, y, r, m, f)`, `kPoly(c, p, m, f)` | Drop-ins for `block`, `disc` and `poly`, with the same coordinates in cells. `m` is a `MAT` entry such as `MAT.wood`, or a one-off pair such as the basin water's `[0, "#8fc8ea"]`; only `m[1]`, the base, is read. `r` is the corner radius (default 0.05). |
+| Sprite, `SPRITES` in `05-raycaster.js` | `kBox(c, x, y, w, h, k, f)`, `kCyl(c, x, y, w, h, k)`, `kOrb(c, x, y, r, k, f)`, `kPg(c, k, p, f)`, then `kGround(c)` last | Drop-ins for `box`, `orb` and `pg`, on the 64-unit grid `T`. `k` is a base colour, normally from the sprite table `K` (`K.wood`, `K.woodD`, `K.stone`, `K.iron`, `K.gold`, `K.red`, `K.cloth`, `K.clay`). `kGround(c)` darkens the bottom so a standing object meets the floor; leave it out for a hanging or floating one. |
+
+| Form `f` | Shading | Use it for |
+|---|---|---|
+| 0 | flat face | box fronts; a table or stool top seen from above |
+| 1 | ball | the default for `kDisc` and `kOrb`. Pass 0 for a flat round top: the #123 review caught the stool and round table drawn as domes |
+| 2 | curved across the short side | a rounded lid (the chest, coffin and sarcophagus sprites), the hay bale |
+| 3 | upright cylinder | set by `kCyl`; `kOrb(c, x, y, r, k, 3)` for a round pot |
+| add 4 | sunk: the light reverses | the inside of a barrel or a basin |
+| add 8, 16, 32 | map only: a contact shadow on the part beneath; no outline; the plain ink outline in Painted | `kPoly` always adds 32 |
+
+- **Ramps.** `ramp(k)` in `04-render2d.js`, which a sprite calls as `KIT.ramp(k)`, returns `[highlight, lit, base, shade, deep]` from one base colour. Choose the base and let the kit derive the rest. When a part needs the lit tone itself, take it from the ramp, as the basin sprite does with `KIT.ramp(K.stone)[1]`.
+- **Light.** `drawObject` turns `LX` and `LY` with the object, so the lamp stays top left on screen at every rotation. Never hard-code a light direction. A faceted shape picks each facet's tone from the light, as `boulder` does with `MAT.stone[LY > 0 ? 0 : 2]`.
+- **What stays plain.** Fire, glow and dark openings are never shaded. Keep `fire`, `fireDisc`, `flame`, `circ`, `line` and `rect` for them and for seams, straps and ropes. A `FULLBRIGHT` sprite shades only its solid parts.
+- **Detail.** Put fine marks inside `if (DETAIL)` and thin their lines with `thin(c, k, fn)`.
+- **Variation.** For irregular detail use `hash(x, y, s)` with fixed arguments. A kit icon must not vary with the object's position or `SEED`: the cache key leaves position out.
+- **Redrawing an existing sprite.** Keep its average brightness within 8 grey levels of the old one at 64 and 128 px. "Shaded sprites" in `docs/FIRST-PERSON.md` lists the sprites that needed a gentler form, a colour outside `K` or no `kGround` to hold that; add yours.
+
+Worked example, the chest (`legacy/04-render2d.js`, then `legacy/05-raycaster.js`). It shows a body, two straps with no outline (16), a lid curved across its short side (2) and a latch with a contact shadow (8):
+
+```js
+chest(c, w, h) {
+  kBlock(c, 0.13, 0.2, w - 0.26, h - 0.4, MAT.wood, 0.05);
+  if (DETAIL) thin(c, 0.5, () => { kBlock(c, 0.23, 0.225, 0.07, h - 0.45, MAT.iron, 0, 16); kBlock(c, w - 0.3, 0.225, 0.07, h - 0.45, MAT.iron, 0, 16); line(c, [0.15, h / 2 - 0.03, w - 0.15, h / 2 - 0.03], MAT.wood[2]); });
+  thin(c, 0.6, () => kBlock(c, w / 2 - 0.07, h / 2 - 0.11, 0.14, 0.17, MAT.gold, 0.02, 8));
+},
+chest(c) { kBox(c, 6, 20, 52, 44, K.wood); kBox(c, 6, 20, 52, 14, K.woodL, 2); kBox(c, 14, 20, 5, 44, K.iron); kBox(c, 45, 20, 5, 44, K.iron); kBox(c, 28, 30, 8, 10, K.gold); kGround(c); },
+```
+
+- **Add the icon's id to `KIT_ICONS`**, the `new Set([...])` just above `KIT_PAD` in `04-render2d.js`. The id is the entry's `icon2d`, which is the `typeId` unless the entry says otherwise. `drawKitIcon` then draws each look (style, size, turn, zoom) once into a small canvas and reuses it, so a crowded map stays fast and a look is always the same pixels (#131). An icon outside the set still draws correctly, straight onto the map, but more slowly.
+- **Stay inside the box.** The cached copy has a margin of `KIT_PAD` (0.2 cell) plus 2 pixels round the object's box. Today's icons reach at most 0.05 cell plus 2 pixels past it. Ink past the margin is cropped, and `e2e/editor-kit-cache.cjs` fails.
+- **Decals stay flat.** An entry whose sprite is `flat()` (35 today, such as the rug, bloodstain, pit, web, glyph and bedroll) has no height to light. Draw it with `rect`, `poly`, `line` and `circ`, and keep it out of `KIT_ICONS`.
 
 ## A prebuilt room or scene
 
 1. Add a `P(id, name, group, w, h, ops)` line to `PREFABS` in `legacy/01b-library.js`. The group must be in the `GROUPS` list there.
 2. The `ops` string uses the recipe language described at the top of that file: `F` for floor, `W` for walls round a rectangle, `L` for a run of wall, `D` for doors, `N` for windows, `S` for secret doors, then `typeId x y [rot] [words]` for objects. Every `typeId` must already exist in `CATALOG`.
-3. Nothing else is needed. The self-check validates the recipe.
+3. Raise `Library.PREFABS.length` in `tests/core.test.ts` (rule 7). Nothing else is needed: the self-check validates the recipe.
 
 ## A setting
 
-1. Settings are data entries in `legacy/01-model.js`. Core settings sit in the `SETTINGS` array. Most newer ones are made with `add(id, name, blurb, group, from, overrides)` in the block after `SETTING_GROUPS`, which copies an existing setting (its kin) and overrides what differs.
+1. Settings are data entries in `legacy/01-model.js`. Core settings sit in the `SETTINGS` array. Most newer ones are made with `add(id, name, blurb, group, from, o)` in the block after `SETTING_GROUPS`, which copies the setting `from` (its kin) and applies the overrides in `o`.
 2. Choose a `group` from `SETTING_GROUPS`. Fill in `defaultTerrain`, `floorPalette`, `wallPalette`, `canvas`, `objectPalette`, lighting and the 3D textures.
 3. The `generator` field decides how maps are made. For a wilderness, use `wild({...})` (ground, patches, water, sites, flora, scatter, hazards). For a built or cave setting, use `bsp_rooms` or `cellular_caves`, with room themes from `ROOMS` or a dressing from `CAVE_DECOR` in `legacy/06-generators.js`.
 4. A new setting's own `objectPalette` may list new objects. That is how new objects reach maps without changing old ones.
-5. Do not change how an existing generator uses random numbers. Rule 3 in `AGENTS.md` applies.
+5. A new setting is pinned like every other: run `npm run fingerprints:update` and check that the diff of `tests/fingerprints/generators.json` only adds lines. No existing line may change. The map sweep also covers it: it must add no line to `tests/sweep/known-failures.txt`.
+6. Do not change how an existing generator uses random numbers. Rule 3 in `AGENTS.md` applies.
 
-## Commands, in order
+## Checks, in order
 
-Run these from the repository root.
+Run these from the repository root. Measure first: `npm run build-legacy` prints the size of `dist-legacy/gridwalk.html` and fails over 1,500,000 bytes (D15). Note the size, make the edits, then:
 
-1. Measure the size first: `npm run build-legacy`. Note the byte count of `dist-legacy/gridwalk.html`. The budget is 1,500,000 bytes (D15, raised on 2026-12-12).
-2. Make the edits.
-3. `npm run sync-core` whenever you edited `01-model.js`, `01b-library.js`, `02-history.js` or `06-generators.js`.
-4. `npm run check`. This runs the type check, all tests, both builds and the size budget. It must pass before every commit.
-5. `npm run e2e`. It needs Chromium (`npx playwright install chromium`) or the `CHROME_PATH` variable.
-6. Open the contact sheets in `e2e/out/` and look at them: `x-icons-*.png` (one per style), `x-sprites.png`, `x-prefabs.png` and `x-settings-*.png`. Green tests do not prove the art looks right. Say in your report which images you looked at.
-7. Run `npm run build-legacy` again and note the new size.
+| Command | When | What it proves | What it does not prove |
+|---|---|---|---|
+| `npm run sync-core && npm run check` | Every change, before every commit. `sync-core` matters after edits to `01-model.js`, `01b-library.js`, `02-history.js` or `06-generators.js` | The type check, every unit test (content counts, the self-check rules, generator fingerprints, map sweep), both builds and the size limit pass: the data is valid, every object has both forms, old maps are unchanged and the editor fits | That the art looks right |
+| `npm run e2e` | Anything visible. It needs Playwright's Chromium (`npx playwright install chromium`) or `CHROME_PATH`; never start Microsoft Edge | Nothing throws in a browser; it writes the contact sheets, runs the kit cache check and, on Linux only, compares 16 screenshots with `e2e/reference/` | The look. The compare is skipped on Windows and macOS |
+| Open `e2e/out/x-icons-tactical.png`, `x-icons-parchment.png`, `x-icons-painted.png`, `x-sprites.png`, `x-prefabs.png` and `x-settings-*.png` | Anything visible | Only your own eyes check the art. Name the sheets you opened in your report | The sheets skip the oldest entries (the first 37 icons, 34 sprites and 7 settings). A new entry at the end of its table shows; an older one you redraw may not, so look at it in the editor |
+| `node e2e/editor-kit-cache.cjs` | An icon in `KIT_ICONS`. `npm run e2e` runs it too; alone, run `npm run build-legacy` first | Every `KIT_ICONS` id draws the same pixels from the cache as with the cache bypassed (3 styles, 2 zooms, 4 turns), no copy is cropped, and the cache stays within 600 looks and 4,000,000 pixels | Chromium only; Firefox and WebKit skip it |
+| `node scripts/fp-ab.cjs` (`npm run fp-ab`) | Any change to what first person draws | It builds main and this checkout and compares 60 Normal frames. A renderer change must print `60 identical, 0 different`. Under D12, an art-only pull request may end with some frames different, as long as it lists the objects it redrew and attaches before and after screenshots at Normal and High | High detail, walking and doors |
+| `npm run screenshots:fetch -- <PR number>` | After CI's browser tests ran on the pull request | It downloads CI's Linux screenshots to `_local/ci-shots/pr<NN>/` and lists those that differ, each with a diff image. Look at every one, then run the same command with `--accept`. Never accept screenshots from Windows or macOS | |
+
+**The lesson from #123: look at the sheets yourself.** CI compares only `x-icons-tactical`, `x-sprites` and `x-prefabs` among the contact sheets; the Parchment and Painted icon sheets are never compared. The compare uses pixelmatch, which detects and ignores anti-aliased pixels (`includeAA` is false by default). A change made only of thin ink lines is mostly anti-aliased pixels, so it can pass CI unnoticed.
 
 ## Before the pull request
 
-- Put the editor size before and after in the pull request description, in bytes, with the room left under 1,500,000 (D15). A pull request that adds more than 25 KB to the editor says why in its description.
-- Confirm that `tests/fingerprints/generators.json` is unchanged (D13).
+- Run `npm run build-legacy` again. Put the editor size before and after in the description, in bytes, with the room left under 1,500,000 (D15). A pull request that adds more than 25 KB (25,600 bytes) says why. For scale, #123 redrew 42 objects with the kit for 1,609 bytes, about 38 per object.
+- Confirm that `tests/fingerprints/generators.json` is unchanged, or for a new setting that its diff only adds lines (D13).
 - Add a line under `## [Unreleased]` in `CHANGELOG.md`, in plain words for the DM, under `### Added`. Developer-only detail goes under `### For developers`.
 - Work on a branch and open a pull request. Do not tag, release or publish the site.
 - Say what you verified and what you did not. Nobody has yet tried the editor with a real mouse and GPU.
 
-Sources: the "Adding content" table in `docs/ROADMAP.md`, `AGENTS.md`, `docs/SCHEMA.md`, `docs/TESTING.md`, and "Settled on 2026-12-12" in `docs/TRANSITION.md`.
+## Optional: a Bird's-eye model
+
+The Bird's-eye viewer, `prototypes/spike3d/index.html`, draws an object that has no model as a plain box or a flat plate, so a model is never required. The viewer is outside the editor and its size limit.
+
+1. Add `typeId(k, w, h) { ... }` to `PROPS`. `k` comes from `kit(g)`: `k.box(x, y, z, sx, sy, sz, col, o)`, `k.cyl(x, y, z, r, h, col, o)`, `k.ball(x, y, z, r, col, o)`, `k.rod` and `k.spike` (from one point to another), `k.cone`, `k.lathe(x, y, z, pts, col, o)`, `k.mesh(geo, col, x, y, z, sx, sy, sz, o)` and `k.flame(x, y, z, s)`. Units are cells, y is up and the front is +z. Take colours from the object's icon and sprite, through `C` and `RAMP`. Reuse a shape from `GEO` or `lathe(pts, n)` before you build new geometry.
+2. Options in `o`, read by `kit(g)` and `mat(color, o)`: `{ small: true }` casts no sun shadow, which halves a detail's draw calls, so use it on every small detail. `{ low: true }` picks cheaper geometry for `cyl`, `ball` and `rod`. `{ thin: true }` makes a spike four-sided. `{ flat: true }` turns off the shadow of a `box` or `mesh` that lies flat. `{ seg: n }` turns a lathe with n sides instead of 18. `{ ds: true }` draws both faces. An `emissive` number, as in `{ emissive: 0.5 }`, makes a part glow.
+3. Flat parts: main has no `LAYER` table. The comment on `web(k)` in `PROPS` lists the heights of the flat layers (the chandelier's floor ring 0.004, deep water's top 0.016, quicksand 0.02, glyph 0.022, lava and cracks 0.024, the web 0.026) and says new flat parts should pick a height from that list. Two flat parts at one height in the same cell flicker, as the web on deep water did until #130.
+4. Draw calls: in `prototypes/spike3d/`, run `npm install`, then `node test/effects.cjs`. Its batching guard fails when the every-object map, which holds one of each object, draws in more than `BATCHED_CALLS * 1.25` calls. A part with an odd colour or shape cannot share a draw call. When a model adds calls, set `BATCHED_CALLS` to the new measured count and add a comment line above it saying why.
+5. Speed: the rule of the model batches (#125 to #130) is that a real map's overview frame may be at most 10 percent slower than main and 20 percent slower than `cb852c1` (main before the first model batch). Those pull requests measured interleaved A/B ratios in headless Chromium on SwiftShader, three runs per map; no committed script runs that comparison or enforces the rule. `node test/effects.cjs --frames` prints one checkout's frame times for the showcase and the largest and busiest sample maps, so run it on both checkouts and compare the ratios. Software rendering gives ratios, not real speeds.
+
+Sources: the "Adding content" table in `docs/ROADMAP.md`, `AGENTS.md`, `docs/SCHEMA.md`, `docs/TESTING.md`, "Shaded sprites" in `docs/FIRST-PERSON.md`, "Settled on 2026-12-12" in `docs/TRANSITION.md` and `docs/plans/2026-12-12-art-content-run.md`.
