@@ -52,11 +52,12 @@ let failed = 0; const check = (name, ok) => { console.log((ok ? 'PASS ' : 'FAIL 
   // The twenty furniture models of batch M1 (2026-12-13) raised it to 283: the map holds one of each object, so the odd colours and shapes in a model (jars, flasks, hoops) cannot share a draw with a neighbour, and each model adds a few single parts. On the sample maps, where pieces repeat, the same models added fewer calls per piece (greywatch-keep 448 to 565 with 49 pieces, leaning-spire 134 to 140 with 13).
   // The twenty structure models of batch M2 (2026-12-13) raised it again to 351: fence, hedge, palisade, bridge, tent and the rest add single parts too. On the sample maps: st-orrins-rest 179 to 223 with 58 pieces, thornwood-hollow 237 to 251, greywatch-keep 565 to 573.
   // The twenty nature and yard models of batch M3 (2026-12-13) raised it to 410: each tree, bush, crystal and mushroom needs a few differently coloured parts, so a map that repeats them adds a few draws per 12-cell tile (thornwood-hollow 251 to 360 with 114 pieces, st-orrins-rest 223 to 247, greywatch-keep 573 to 590, leaning-spire 140 to 144).
-  // The twenty light, shore and hazard models of batch M4 (2026-12-13) raised it to 468: candles, a lamp post, a bonfire, a chandelier, a rowboat, an anchor, a net and twelve hazards each add a few single parts (st-orrins-rest 247 to 262 with 11 pieces, thornwood-hollow 360 to 378, greywatch-keep 590 to 613 with 15, leaning-spire 144 to 150).
-  // The chandelier's shadow ring (a translucent part, drawn in the overview only) made it 469.
+  // Slimming the urn, cauldron, alchemy table and sarcophagus for crowded crypts (2026-12-13) lowered it to 408: the cauldron lost its rim hoop and the sarcophagus its hands strip, and the urn kept three parts with far fewer triangles (gen-crypt 236 to 232 calls, sample-crypt 543 to 533).
+  // The twenty light, shore and hazard models of batch M4 (2026-12-13) raised it from 408 to 466: candles, a lamp post, a bonfire, a chandelier, a rowboat, an anchor, a net and twelve hazards each add a few single parts (st-orrins-rest 247 to 262 with 11 pieces, thornwood-hollow 360 to 378, greywatch-keep 587 to 610 with 15, leaning-spire 144 to 150).
+  // The chandelier's shadow ring (a translucent part, drawn in the overview only) made it 467.
   // The limit is that count plus 25 percent. A later batch of models that forgets to batch its parts fails here.
   require('child_process').execFileSync(process.execPath, [path.join(__dirname, 'make-every-object.cjs')], { stdio: 'ignore' });
-  const BATCHED_CALLS = 469, LIMIT = Math.floor(BATCHED_CALLS * 1.25);
+  const BATCHED_CALLS = 467, LIMIT = Math.floor(BATCHED_CALLS * 1.25);
   page = await open('/?embed=1', { reducedMotion: 'no-preference' });
   await page.setInputFiles('#file', path.join(root, 'test', 'out', 'every-object.json')); await page.waitForTimeout(2500);
   const calls = await page.evaluate(() => Spike.info().calls);
