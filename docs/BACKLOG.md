@@ -2,6 +2,8 @@
 
 The next pieces of work, in priority order: the row number is the priority. Sizes are rough: S is an hour or two with Claude Code, M is a day, L is several days.
 
+Running `npm run backlog:page` builds an interactive page of this list from this file and the GitHub issues, with filters and the art and content run's progress.
+
 Unranked ideas live in [ideas/creative-ideas.md](ideas/creative-ideas.md). They are not committed work; an idea becomes work only when it gets a row here and an issue.
 
 Every row has a GitHub issue with the full description, a checklist of what done looks like, and pictures where they help. This file holds the order and the issues hold the detail. When the order changes, change it here and move the issue's priority label to match: `priority: now` for rows 1 to 5, `priority: next` for rows 6 to 13 and `priority: later` for the rest. When an issue closes, move its row to Done below. A new idea gets a row here and an issue together; `scripts/create-issues.sh` refuses to run again, because it would duplicate the issues.
