@@ -37,6 +37,14 @@ const server = http.createServer((req, res) => {
   const browser = await E2E.launch();
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, acceptDownloads: true });
   const page = await ctx.newPage();
+  // Records every call that opens the editor's file input, so Firefox can fall back to proof of activation (see askForFile).
+  await page.addInitScript(() => {
+    window.__fileInputOpens = 0;
+    for (const m of ['click', 'showPicker']) {
+      const orig = HTMLInputElement.prototype[m];
+      HTMLInputElement.prototype[m] = function () { if (this.type === 'file' && this.id === 'fileInput') window.__fileInputOpens++; return orig.apply(this, arguments); };
+    }
+  });
   const errors = [];
   page.on('console', (m) => { if (E2E.ignoreConsole(m)) return; if (m.type() === 'error' || m.type() === 'warning') errors.push(m.type() + ': ' + m.text()); });
   page.on('pageerror', (e) => errors.push('pageerror: ' + e.message));
@@ -219,14 +227,27 @@ const server = http.createServer((req, res) => {
   await page.keyboard.press('Escape');
   check('Esc closes it and keeps the map', (await modalTitle()) === null && (await mapName()) === (await G(() => Gridwalk.Generators.sample('dungeon').name)));
   await page.click('#btnFile');
-  const [chooser] = await Promise.all([page.waitForEvent('filechooser', { timeout: 15000 }), page.click('#btnLoad')]);
-  check('Open asks for a file', !!chooser && !(await visible('#fileMenu')));
-  // Answer each chooser with no file, as a person cancelling would (the editor ignores an empty choice). Firefox on CI once refused
-  // the second chooser while the first was left unanswered.
-  await chooser.setFiles([]);
-  const [chooser2] = await Promise.all([page.waitForEvent('filechooser', { timeout: 15000 }), page.keyboard.press('Control+o')]);
-  check('Ctrl+O still asks for a file', !!chooser2);
-  await chooser2.setFiles([]);
+  // Ask for the file input with a trigger. The wait starts before the trigger. If no native chooser arrives within 5 s the trigger runs
+  // once more, then waits the full 15 s. The editor opens the input in the same event, so a missing chooser is a browser refusal (seen on
+  // Firefox on CI right after an earlier chooser was answered). Only Firefox may then fall back to proof that the editor opened its
+  // file input; Chromium and WebKit must produce the native chooser.
+  const askForFile = async (trigger) => {
+    const opens0 = await G(() => window.__fileInputOpens);
+    for (const timeout of [5000, 15000]) {
+      const got = await Promise.all([page.waitForEvent('filechooser', { timeout }).catch(() => null), trigger()]);
+      if (got[0]) return { chooser: got[0] };
+    }
+    const opened = (await G(() => window.__fileInputOpens)) - opens0;
+    if (E2E.name === 'firefox' && opened > 0) { console.log('NOTE: Firefox sent no filechooser event; the editor opened its file input ' + opened + ' time(s)'); return { chooser: null, activated: true }; }
+    return { chooser: null, activated: false };
+  };
+  const open1 = await askForFile(async () => { if (!(await visible('#fileMenu'))) await page.click('#btnFile'); await page.click('#btnLoad'); });
+  check('Open asks for a file', (!!open1.chooser || open1.activated) && !(await visible('#fileMenu')));
+  // Answer each chooser with no file, as a person cancelling would (the editor ignores an empty choice).
+  if (open1.chooser) await open1.chooser.setFiles([]);
+  const open2 = await askForFile(() => page.keyboard.press('Control+o'));
+  check('Ctrl+O still asks for a file', !!open2.chooser || open2.activated);
+  if (open2.chooser) await open2.chooser.setFiles([]);
   await page.click('#btnFile'); await page.click('#btnExport'); await page.waitForTimeout(100);
   check('Picture of this level opens the export dialog, not as a player copy', (await modalTitle()) === 'Export PNG' && !(await page.isChecked('#exp-player')) && !(await page.isDisabled('#exp-labels')));
   await page.click('#modalRoot .foot button:has-text("Cancel")');
