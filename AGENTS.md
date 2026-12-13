@@ -19,7 +19,7 @@ npm run dev            # phase 2 app
 npm test               # vitest: schema, migration, generators, prebuilts, history, collision, generator fingerprints, map sweep, share-link fuzzing
 npm run typecheck
 npm run build          # phase 2 production build into dist/
-npm run build-legacy   # phase 1 editor into dist-legacy/gridwalk.html; fails over the 750,000-byte size budget
+npm run build-legacy   # phase 1 editor into dist-legacy/gridwalk.html; fails over the 1,500,000-byte size budget
 npm run sync-core      # regenerate src/core/gridwalk-core.js after editing legacy core files
 npm run check          # typecheck + test + build + build-legacy. Run before every commit.
 npm run fingerprints:update  # rewrite tests/fingerprints/generators.json; only after an owner-requested generator change (rule 3), with a CHANGELOG line
@@ -65,7 +65,7 @@ docs/                    SCHEMA.md, ROADMAP.md, TESTING.md, FIRST-PERSON.md, REL
 
 ## Adding content
 
-New objects stay out of existing settings' object palettes, themes and prebuilt recipes, so existing maps do not change (decision D13 in `docs/TRANSITION.md`); `tests/fingerprints/generators.json` must not change in a content pull request. Object art stays drawn in code (D11). Each art or content pull request states the editor's size before and after (D15).
+New objects stay out of existing settings' object palettes, themes and prebuilt recipes, so existing maps do not change (decision D13 in `docs/TRANSITION.md`); `tests/fingerprints/generators.json` must not change in a content pull request. Object art stays drawn in code (D11). Each art or content pull request states the editor's size before and after (D15). A pull request that adds more than 25 KB to the editor says why in its description.
 
 The table in `docs/ROADMAP.md` ("Adding content") lists exactly which tables to touch for a floor, object, prebuilt or setting. After adding: `npm run sync-core && npm run check`, then `npm run e2e` and look at `e2e/out/x-icons-*.png`, `x-sprites.png`, `x-prefabs.png` and `x-settings-*.png`.
 

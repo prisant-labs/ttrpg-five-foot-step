@@ -18,7 +18,7 @@ These hold for every pull request in the run. The decisions are recorded in [TRA
 | D12, art may change Normal first person | An art-only pull request (sprites, textures, door and window looks) may end `npm run fp-ab` with frames different. It lists what it redrew and attaches before and after screenshots at Normal and High. Every other first-person change still needs `60 identical, 0 different` |
 | D13, no existing map changes | New objects stay out of existing settings' `objectPalette`, themes and prebuilt recipes, because the generators read them. `tests/fingerprints/generators.json` must not change in any pull request of this run, including the generator fixes in stage 2 |
 | D14, High textures unblocked | Build #45 now; the earlier wait to see High at the table is lifted |
-| D15, size budget stays 750,000 bytes | Every pull request that touches `legacy/` states the editor's size before and after, from `npm run build-legacy` |
+| D15, size budget is 1,500,000 bytes (raised by the owner on 2026-12-12, from 750,000) | Every pull request that touches `legacy/` states the editor's size before and after, from `npm run build-legacy`. A pull request that adds more than 25 KB says why in its description |
 | D16, one taste check | Stage 3 shows the art direction once. The owner looks once. After the owner's answer, art work runs to the end without stopping |
 | AGENTS.md rules 1 to 6 | No official D&D material; saves stay loadable; generators deterministic; walls on edges; every edit an op; every object has an icon and, unless flat, a sprite |
 | Creature names | System Reference Document or common folklore only. Nothing the document leaves out, such as beholder or mind flayer |
@@ -79,7 +79,7 @@ Every lane edits `CHANGELOG.md`. Rebase on main before each merge and keep both 
 2. `npm run sync-core` after any core edit, then `npm run check`.
 3. `npm run e2e`, and look at the screenshots the change affects. Contact sheets: `e2e/out/x-icons-*.png`, `x-sprites.png`, `x-prefabs.png`, `x-settings-*.png`.
 4. For a first-person change: `npm run fp-ab`. Art-only changes follow D12; everything else must print `60 identical, 0 different`.
-5. State the editor size before and after (D15). Confirm `tests/fingerprints/generators.json` is unchanged (D13).
+5. State the editor size before and after (D15). If the change adds more than 25 KB (25,600 bytes), say why in the description. Confirm `tests/fingerprints/generators.json` is unchanged (D13).
 6. Record the user-visible change under `## [Unreleased]` in `CHANGELOG.md`, in plain words for the DM.
 7. Open the pull request; its body ends with the Claude Code attribution line.
 8. When CI's screenshot comparison fails because the art changed, download the Linux screenshots with `npm run screenshots:fetch -- <PR number>`, look at every differing image, and only then accept them with `--accept`. Never accept an image you have not looked at.
@@ -173,7 +173,9 @@ All of this is in `prototypes/spike3d/index.html`, which does not count against 
 
 ## Size budget
 
-The editor had 97,025 bytes of room at the start of the run. The estimates have low confidence until stage 5 measures the real cost per object. Each pull request that touches `legacy/` fills in its measured cost here, and the line under the table gives the room left.
+**Update on 2026-12-12.** The owner raised the limit from 750,000 to 1,500,000 bytes. The editor is 700,950 bytes, so about 799,050 bytes of room are left. The 6,000-byte reserve rule still stands but is far away. Therefore #96 (nine new settings) returns to stage 7 under this plan's own rule that settings are built while the budget allows. The earlier re-forecast, which cut #47 (object variants) first, no longer applies. The measured rows and the re-forecast below stay as history. A pull request that adds more than 25 KB says why in its description.
+
+The editor had 97,025 bytes of room at the start of the run, under the old 750,000-byte limit. The estimates have low confidence until stage 5 measures the real cost per object. Each pull request that touches `legacy/` fills in its measured cost here, and the line under the table gives the room left.
 
 | Effort | Estimate | Measured |
 |---|---|---|
@@ -189,7 +191,7 @@ The editor had 97,025 bytes of room at the start of the run. The estimates have 
 
 Measured so far: the editor is 700,950 bytes after #38, #75, #102, #48 shadows, #48 doors and windows, #48 hinge doors and ripple, and #95's kit with its first ten objects, so 49,050 bytes of room are left.
 
-Re-forecast on 2026-12-12, after the shading kit's first batch measured. 43,050 bytes are left above the reserve. The kit and the ten redrawn objects cost about 11 KB against the 6.2 KB the taste round measured, mainly from the review fixes and the icon cache. The remaining 141 objects are 78 kit redraws, 35 flat decals and 28 left alone, at about 40 to 60 bytes per redraw, so the rest of #95 is about 6 KB. With #45 about 6 KB, #37 about 12 KB, #46 about 10 KB, #47 about 4 KB, and #76 with #82 about 3 KB, the remaining work is about 41 KB against about 43 KB above the reserve. That leaves only about 2 KB of margin, and each new setting costs 5 to 8 KB, so no new setting is expected to fit. If a later measurement breaks the reserve, #47 (variants) is cut or shrunk first. Every stage 4 item cost two to four times its estimate, so confidence is low. The owner is told before the next batch if the reserve breaks. Keep a reserve of 6,000 bytes at the end. When the next setting would break into the reserve, stop adding settings, leave the rest on #96, and say so in the release document. Do not raise the budget, do not shrink other people's code to make room, and do not minify the build; the owner decided to keep 750,000 bytes (D15).
+Re-forecast on 2026-12-12, after the shading kit's first batch measured. 43,050 bytes are left above the reserve. The kit and the ten redrawn objects cost about 11 KB against the 6.2 KB the taste round measured, mainly from the review fixes and the icon cache. The remaining 141 objects are 78 kit redraws, 35 flat decals and 28 left alone, at about 40 to 60 bytes per redraw, so the rest of #95 is about 6 KB. With #45 about 6 KB, #37 about 12 KB, #46 about 10 KB, #47 about 4 KB, and #76 with #82 about 3 KB, the remaining work is about 41 KB against about 43 KB above the reserve. That leaves only about 2 KB of margin, and each new setting costs 5 to 8 KB, so no new setting is expected to fit. If a later measurement breaks the reserve, #47 (variants) is cut or shrunk first. (Superseded on 2026-12-12 by the raised limit: see the update above.) Every stage 4 item cost two to four times its estimate, so confidence is low. The owner is told before the next batch if the reserve breaks. Keep a reserve of 6,000 bytes at the end. When the next setting would break into the reserve, stop adding settings, leave the rest on #96, and say so in the release document. Do not raise the budget, do not shrink other people's code to make room, and do not minify the build; the owner decided to keep 750,000 bytes (D15). (Superseded on 2026-12-12: the owner raised the limit to 1,500,000 bytes. The other rules in this sentence still hold.)
 
 ## The release document
 
