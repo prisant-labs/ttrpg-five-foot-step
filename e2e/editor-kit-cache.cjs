@@ -25,6 +25,7 @@ const check = (name, ok, detail) => { console.log((ok ? 'PASS' : 'FAIL') + ': ' 
     const { Model, Render2D } = Gridwalk, cache = Render2D.kit.cache, ids = cache.icons(), bad = [];
     const same = (a, b) => { for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false; return true; };
     let draws = 0;
+    cache.probe(true); // also count copies with ink on their outer pixel ring: the reference shares the copy's margin, so a crop would not show as a difference
     const draw = (style, px, id, rot) => {
       const map = Model.makeMap({ settingId: 'town', width: 9, height: 9 }), L = map.levels[0];
       for (let y = 0; y < 9; y++) for (let x = 0; x < 9; x++) L.cells[y][x] = Model.makeCell('stone');
@@ -38,9 +39,11 @@ const check = (name, ok, detail) => { console.log((ok ? 'PASS' : 'FAIL') + ': ' 
       const miss = d.map((x, k) => same(x, ref) ? '' : String(k + 1)).join('');
       if (miss) bad.push(style + '@' + px + ' r' + rot + ' ' + id + ' draws ' + miss);
     }
-    return { n: ids.length, draws, bad };
+    return { n: ids.length, draws, bad, edge: cache.edgeHits() };
   });
   check('all ' + r.n + ' kit objects draw the same pixels from the cache as with it bypassed (3 styles, 2 zooms, 4 turns, 3 draws each; ' + r.draws + ' draws)', r.bad.length === 0, r.bad.slice(0, 8).concat([r.bad.length + ' differ']));
+
+  check('no copy has ink on its outer pixel ring, so the margin crops nothing', r.edge === 0, r.edge + ' copies');
 
   // 2. Whole sample maps: drawn three times in a row on one page, the pixels repeat.
   const m = await page.evaluate(() => {

@@ -700,25 +700,31 @@ const Render2D = (() => {
      an object stands; here it takes one of eight settings, so a look is shared by the objects that share one. A turn that is not a quarter turn, or a copy too big to keep, is drawn straight onto the map. */
   const KIT_ICONS = new Set(["barrel", "chest", "statue", "table", "bookshelf", "brazier", "altar", "tree", "boulder", "well",
     "chair", "bench", "bed", "bunk_bed", "round_table", "stool", "desk", "workbench", "lectern", "alchemy_table", "counter", "throne", "wardrobe", "cupboard", "keg_rack", "weapon_rack", "armor_stand", "market_stall", "coffin", "crate", "sacks", "urn", "cauldron", "treasure_pile", "hay_bale", "trough", "basin", "mine_cart", "ore_pile", "pillar", "obelisk", "gravestone", "fountain", "pedestal", "sarcophagus", "totem", "stalagmite", "rocks", "ice_block", "shrine", "fireplace", "forge"]);
-  let kitCache = new Map(), kitPx = 0, kitOff = false;
-  const KIT_PAD = 0.25; // cells of margin (and 2 more pixels) around the object's box in its copy. Measured: no kit icon draws more than 0.03 of a cell or 1 pixel past its box, in any style or turn
-  /** Test hooks: icons (the kit's object ids), stats (entries, pixels), clear, and off (true: build a fresh copy for every draw and keep none). */
-  const kitCacheTools = { icons: () => [...KIT_ICONS], stats: () => ({ entries: kitCache.size, pixels: kitPx }), clear() { kitCache = new Map(); kitPx = 0; }, off(v) { kitOff = !!v; } };
+  let kitCache = new Map(), kitPx = 0, kitOff = false, kitDirect = false, kitProbe = false, kitEdge = 0;
+  const KIT_PAD = 0.2; // cells of margin (and 2 more pixels) around the object's box in its copy. Measured: no kit icon draws more than 0.09 of a cell past its box (2 pixels at small zooms), in any style or turn
+  /** Test hooks: icons (the kit's object ids), stats (entries, pixels), clear, and off (true: build a fresh copy for every draw and keep none; probe(true) counts the copies built since then that have ink in their outermost pixel ring, which means the margin may have cropped the object; edgeHits() reads the count). */
+  const kitCacheTools = { icons: () => [...KIT_ICONS], stats: () => ({ entries: kitCache.size, pixels: kitPx }), clear() { kitCache = new Map(); kitPx = 0; }, off(v) { kitOff = !!v; }, probe(v) { kitProbe = !!v; kitEdge = 0; }, edgeHits: () => kitEdge };
   function kitCopy(icon, w, h, a, b, cc, d, lw) {
+    const pad = KIT_PAD, px = 2;
     let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
-    for (const x of [-KIT_PAD, w + KIT_PAD]) for (const y of [-KIT_PAD, h + KIT_PAD]) { const X = a * x + cc * y, Y = b * x + d * y; x0 = Math.min(x0, X); x1 = Math.max(x1, X); y0 = Math.min(y0, Y); y1 = Math.max(y1, Y); }
-    x0 -= 2; y0 -= 2; x1 += 2; y1 += 2;
+    for (const x of [-pad, w + pad]) for (const y of [-pad, h + pad]) { const X = a * x + cc * y, Y = b * x + d * y; x0 = Math.min(x0, X); x1 = Math.max(x1, X); y0 = Math.min(y0, Y); y1 = Math.max(y1, Y); }
+    x0 -= px; y0 -= px; x1 += px; y1 += px;
     const tx = -Math.floor(x0), ty = -Math.floor(y0), W = Math.ceil(x1) + tx + 1, H = Math.ceil(y1) + ty + 1;
     if (W * H > 160000) return null;
     const cv = document.createElement("canvas"); cv.width = W; cv.height = H;
     const g = cv.getContext("2d"); g.setTransform(a, b, cc, d, tx, ty);
     g.lineWidth = lw; g.lineJoin = "round"; g.lineCap = "round"; // what drawObject sets before it calls an icon
     icon(g, w, h);
+    if (kitProbe) { // test hook: a copy whose outer pixel ring holds ink may have been cropped
+      const e = g.getImageData(0, 0, W, H).data;
+      for (let i = 0; i < W; i++) for (const j of [0, H - 1]) if (e[(j * W + i) * 4 + 3]) { kitEdge++; i = W; break; }
+      for (let j = 1; j < H - 1; j++) for (const i of [0, W - 1]) if (e[(j * W + i) * 4 + 3]) { kitEdge++; j = H; break; }
+    }
     return { cv, tx, ty };
   }
   function drawKitIcon(c, icon, name, o) {
     const M = c.getTransform(), a = M.a, b = M.b, cc = M.c, d = M.d, rel = 1e-6 * (Math.abs(a) + Math.abs(b) + Math.abs(cc) + Math.abs(d));
-    if (!((Math.abs(b) < rel && Math.abs(cc) < rel) || (Math.abs(a) < rel && Math.abs(d) < rel))) { icon(c, o.w, o.h); return; }
+    if (kitDirect || !((Math.abs(b) < rel && Math.abs(cc) < rel) || (Math.abs(a) < rel && Math.abs(d) < rel))) { icon(c, o.w, o.h); return; }
     const e = Math.round(M.e), f = Math.round(M.f), w = o.w, h = o.h;
     if (SKETCH) SEED = Math.floor(Math.abs(SEED)) % 8;
     const key = [name, SKETCH ? 1 : PAINT ? 2 : 0, INK, PAPER[0], PAPER[1], PAPER[2], DETAIL ? 1 : 0, w, h, o.rotation || 0, Math.round(a * 1e3), Math.round(b * 1e3), Math.round(cc * 1e3), Math.round(d * 1e3), SKETCH ? SEED : 0].join("|");
@@ -1310,7 +1316,8 @@ const Render2D = (() => {
     const [w, h] = entry.footprint, s = size / (Math.max(w, h) + 0.25);
     c.setTransform(s, 0, 0, s, (size - w * s) / 2, (size - h * s) / 2);
     const o = { typeId: entry.typeId, x: 0, y: 0, w, h, rotation: 0 };
-    drawShadow(c, o); drawObject(c, o, 1);
+    kitDirect = true; // palette thumbnails are drawn once at their own sizes, so they must not fill the map's cache
+    try { drawShadow(c, o); drawObject(c, o, 1); } finally { kitDirect = false; }
   }
   /** Draw an object top-down into any context (the raycaster uses it for floor decals). */
   function stamp(c, o) { usePen(STYLES.tactical, STYLES.tactical.palette(SETTINGS[0])); DETAIL = true; drawObject(c, o, 1); }
