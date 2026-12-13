@@ -44,7 +44,7 @@ body.embed #bar { display: none; }
 <div id="bar">
   <h1>Five Foot Step 3D</h1>
   <div class="seg" role="group" aria-label="View"><button id="bOver" class="on" type="button">Overview</button><button id="bWalk" type="button">Walk</button></div>
-  <select id="selMap" aria-label="Map"><option value="sunken-keep">The Sunken Keep</option><option value="taste-showcase">Showcase (ten new models)</option><option value="gilded-gull">The Gilded Gull</option><option value="millbrook-market">Millbrook Market</option><option value="thornwood-hollow">Thornwood Hollow (forest)</option><option value="leaning-spire">The Leaning Spire (tower)</option><option value="greywatch-keep">Greywatch Keep (castle)</option><option value="st-orrins-rest">St. Orrin's Rest (graveyard)</option></select>
+  <select id="selMap" aria-label="Map"><option value="sunken-keep">The Sunken Keep</option><option value="taste-showcase">Object showcase</option><option value="gilded-gull">The Gilded Gull</option><option value="millbrook-market">Millbrook Market</option><option value="thornwood-hollow">Thornwood Hollow (forest)</option><option value="leaning-spire">The Leaning Spire (tower)</option><option value="greywatch-keep">Greywatch Keep (castle)</option><option value="st-orrins-rest">St. Orrin's Rest (graveyard)</option></select>
   <div class="seg" id="levels" role="group" aria-label="Level"></div>
   <span class="grow"></span>
   <button class="btn" id="bAO" type="button" aria-pressed="true" title="Soft shadows under objects and along the foot of walls (key O)">Soft shadows</button>
@@ -418,6 +418,37 @@ function syncFX() {
 if (motionQuery) { const fn = () => { FX.reduced = motionReduced(); if (world) for (const lv of world.levels) if (lv.parts) lv.parts.at = null; syncFX(); }; if (motionQuery.addEventListener) motionQuery.addEventListener("change", fn); else if (motionQuery.addListener) motionQuery.addListener(fn); }
 window.addEventListener("storage", (ev) => { if (ev.key === "gridwalk.reduceMotion" || ev.key === null) { FX.reduced = motionReduced(); if (world) for (const lv of world.levels) if (lv.parts) lv.parts.at = null; syncFX(); } }); // the editor changed the setting while this page was open
 
+/** Draw-call batching: every primitive of every prop is its own Mesh, so draw calls grew with the number of parts. This folds the static ones into
+ *  InstancedMeshes, one per (geometry, material, castShadow, receiveShadow, TILE-cell square), each instance carrying the mesh's transform relative to the level group.
+ *  The tiles keep frustum culling useful: an InstancedMesh is culled as a whole, so one mesh spread over the level would always be drawn, in every camera and in
+ *  every light's shadow pass. Left alone: flames (animated), spinning gems, anything see-through (instancing would change its draw order), and parts whose
+ *  transform flips handedness. Geometries and materials stay shared and are never disposed here. Doors, lights, particles and the soft-shadow decals are not props. */
+const TILE = 12;
+function batchProps(g, props, flames) {
+  g.updateMatrixWorld(true); // the level group has no parent yet, so matrixWorld is relative to it
+  const skip = new Set(flames.map((f) => f.m)), groups = new Map(), P = new THREE.Vector3();
+  for (const root of props) root.traverse((o) => {
+    if (!o.isMesh || skip.has(o) || o.userData.spin) return;
+    const m = o.material; if (!m || Array.isArray(m) || m.transparent || m.opacity < 1 || o.matrixWorld.determinant() <= 0) return;
+    P.setFromMatrixPosition(o.matrixWorld);
+    const key = o.geometry.uuid + "|" + m.uuid + "|" + (o.castShadow ? 1 : 0) + "|" + (o.receiveShadow ? 1 : 0) + "|" + Math.floor(P.x / TILE) + "|" + Math.floor(P.z / TILE);
+    let e = groups.get(key); if (!e) groups.set(key, e = { geo: o.geometry, m, cast: o.castShadow, recv: o.receiveShadow, list: [] });
+    e.list.push(o);
+  });
+  for (const e of groups.values()) {
+    if (e.list.length < 2) continue; // a part used once gains nothing from instancing
+    const base = e.geo; if (!base.boundingSphere) base.computeBoundingSphere();
+    // a geometry that shares the same buffers but carries a bounding sphere around its own tile, which is what culling reads (r128 ignores instance positions)
+    const geo = new THREE.BufferGeometry(); geo.index = base.index; for (const k in base.attributes) geo.setAttribute(k, base.attributes[k]); base.groups.forEach((x) => geo.addGroup(x.start, x.count, x.materialIndex));
+    const box = new THREE.Box3(), c = new THREE.Vector3(), spheres = [];
+    const im = new THREE.InstancedMesh(geo, e.m, e.list.length);
+    e.list.forEach((o, i) => { im.setMatrixAt(i, o.matrixWorld); c.copy(base.boundingSphere.center).applyMatrix4(o.matrixWorld); const r = base.boundingSphere.radius * o.matrixWorld.getMaxScaleOnAxis(); spheres.push([c.x, c.y, c.z, r]); box.expandByPoint(P.set(c.x - r, c.y - r, c.z - r)); box.expandByPoint(P.set(c.x + r, c.y + r, c.z + r)); if (o.parent) o.parent.remove(o); });
+    box.getCenter(c); let rad = 0; for (const s of spheres) rad = Math.max(rad, Math.hypot(s[0] - c.x, s[1] - c.y, s[2] - c.z) + s[3]);
+    geo.boundingSphere = new THREE.Sphere(c.clone(), rad);
+    im.castShadow = e.cast; im.receiveShadow = e.recv;
+    g.add(im);
+  }
+}
 function buildLevel(map, L, set) {
   const flames = []; flameSink = flames;
   const g = new THREE.Group(), w = L.width, h = L.height, nav = { w, h, floor: new Uint8Array(w * h), solid: new Uint8Array(w * h), bn: new Uint8Array(w * (h + 1)), bw: new Uint8Array((w + 1) * h), conn: new Map(), hazard: new Map() };
@@ -456,15 +487,16 @@ function buildLevel(map, L, set) {
   const inst = (list, m, cast) => { if (!list.length) return; const im = new THREE.InstancedMesh(GEO.box, m, list.length), o3 = new THREE.Object3D(); list.forEach((s, i) => { o3.position.set(s[0], s[1], s[2]); o3.scale.set(s[3], s[4], s[5]); o3.updateMatrix(); im.setMatrixAt(i, o3.matrix); }); im.castShadow = cast; im.receiveShadow = true; g.add(im); };
   inst(segs, wallMat, true); inst(glass, mat(0xbfe3f7, { opacity: 0.28 }), false);
   // props
-  const lights = [], emit = [];
+  const lights = [], emit = [], props = [];
   for (const o of L.objects) {
     const [ew, eh] = effSize(o), outer = new THREE.Group(), inner = new THREE.Group();
-    outer.position.set(o.x + ew / 2, 0, o.y + eh / 2); outer.rotation.y = -o.rotation * Math.PI / 180; inner.position.set(-o.w / 2, 0, -o.h / 2); outer.add(inner); g.add(outer);
+    outer.position.set(o.x + ew / 2, 0, o.y + eh / 2); outer.rotation.y = -o.rotation * Math.PI / 180; inner.position.set(-o.w / 2, 0, -o.h / 2); outer.add(inner); g.add(outer); props.push(outer);
     (PROPS[o.typeId] || ((k, w, h) => { const t = TALL[o.typeId]; if (t) k.box(0.14, 0, 0.14, w - 0.28, Math.max(0.15, t * 1.5), h - 0.28, HAZARDS.has(o.typeId) ? (HAZ_TINT[o.typeId] || 0xc4503c) : 0xb09c80); else k.box(0.08, 0, 0.08, w - 0.16, 0.03, h - 0.16, HAZARDS.has(o.typeId) ? (HAZ_TINT[o.typeId] || 0xc4503c) : 0xa89f8c); }))(kit(inner), o.w, o.h);
     for (let y = o.y; y < o.y + eh; y++) for (let x = o.x; x < o.x + ew; x++) { if (!cellOf(L, x, y)) continue; const i = y * w + x; if (BLOCKS.has(o.typeId)) nav.solid[i] = 1; if (CONNECTORS.has(o.typeId)) nav.conn.set(i, o); if (HAZARDS.has(o.typeId)) nav.hazard.set(i, o); }
     const li = LIGHTS[o.typeId]; if (li) lights.push({ x: o.x + ew / 2, y: li[2], z: o.y + eh / 2, r: li[0], color: li[1], seed: lights.length * 1.7 });
     const em = EMBERS[o.typeId]; if (em) emit.push({ x: o.x + ew / 2, y: em[0], z: o.y + eh / 2, n: em[1] });
   }
+  batchProps(g, props, flames);
   const ao = buildAO(L, edges); g.add(ao);
   const parts = buildParticles(emit, lights); if (parts) g.add(parts.group);
   return { L, group: g, ceiling, nav, doors, lights, open, baseY: L.elevation * FT, flames, ao, parts };
