@@ -164,7 +164,7 @@ const only = process.argv[2] || 'all';
   await page.keyboard.press('Escape'); await page.waitForTimeout(300);
   log('back-in-editor', await G(() => [Gridwalk.Editor.state.mode, Gridwalk.Editor.state.levelIndex, Gridwalk.Raycaster.isActive()]));
   // ship + village first person shots
-  for (const id of ['ship', 'village']) { await G((i) => Gridwalk.Editor.setMap(Gridwalk.Generators.sample(i)), id); await page.waitForTimeout(200); await page.keyboard.press('Tab'); await page.waitForTimeout(700); await page.keyboard.down('w'); await page.waitForTimeout(500); await page.keyboard.up('w'); await page.screenshot({ path: 'e2e/out/d4-fp-' + id + '.png' }); log('fp-' + id, await G(() => Gridwalk.Raycaster.debug())); await page.keyboard.press('Tab'); await page.waitForTimeout(200); }
+  for (const id of ['ship', 'village']) { await G((i) => Gridwalk.Editor.setMap(Gridwalk.Generators.sample(i)), id); await page.waitForTimeout(200); await page.keyboard.press('Tab'); await page.waitForTimeout(700); await page.keyboard.down('w'); await page.waitForTimeout(500); await page.keyboard.up('w'); await page.waitForFunction(() => Gridwalk.Raycaster.isActive() && Gridwalk.Raycaster.debug().fade === 0, null, { timeout: 15000 }); await page.screenshot({ path: 'e2e/out/d4-fp-' + id + '.png' }); log('fp-' + id, await G(() => Gridwalk.Raycaster.debug())); await page.keyboard.press('Tab'); await page.waitForTimeout(200); }
 
   // ---------- perf of the cached 2D layer
   log('perf2d', await G(() => {

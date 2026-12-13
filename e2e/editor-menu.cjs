@@ -59,6 +59,12 @@ const server = http.createServer((req, res) => {
   const freeMouse = async () => {
     if (await G(() => !!document.pointerLockElement)) { await page.keyboard.press('m'); await page.waitForFunction(() => !document.pointerLockElement, null, { timeout: 15000 }); }
   };
+  // Bird's-eye waits: focus moves into the 3D frame on a 50 ms timer, and Esc in the frame closes the view by postMessage.
+  const frameFocused = () => page.waitForFunction(() => { const f = document.querySelector('.view3d iframe'); return !!f && document.activeElement === f; }, null, { timeout: 5000 }).catch(() => {});
+  const birdClosed = () => page.waitForFunction(() => !document.querySelector('.view3d'), null, { timeout: 5000 }).catch(() => {});
+  // The bar's ResizeObserver runs in the rendering step after a resize, so two frames pass before its layout can be read.
+  const afterResize = () => page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+  const clearToasts = () => G(() => document.getElementById('toasts').replaceChildren());
   const leaveWalk = async () => { await page.click('#btnView2d'); await page.waitForFunction(() => !Gridwalk.Raycaster.isActive(), null, { timeout: 15000 }); await page.waitForTimeout(150); };
   /** The top bar as a PNG and the rectangles of its children, relative to the bar. */
   const grabBar = async (sel, file) => {
@@ -172,8 +178,10 @@ const server = http.createServer((req, res) => {
   const mb = sameBar(barMap, barBird, mask);
   check("top bar is pixel-identical in Map and Bird's-eye, outside the view switcher, Show and Style", mb.same, mb.why);
   check("every top bar control is in the same place in Map and Bird's-eye", JSON.stringify(barMap.rects) === JSON.stringify(barBird.rects), barBird.rects.filter((r, i) => r !== barMap.rects[i]).concat(barMap.rects.filter((r, i) => r !== barBird.rects[i])));
+  await frameFocused();
   await page.click('#btnFile');
-  const st = await page.locator('#stage').boundingBox(); await page.mouse.click(st.x + st.width / 2, st.y + st.height / 3); await page.waitForTimeout(150);
+  const st = await page.locator('#stage').boundingBox(); await page.mouse.click(st.x + st.width / 2, st.y + st.height / 3);
+  await page.locator('#fileMenu').waitFor({ state: 'hidden', timeout: 5000 }).catch(() => {});
   check("a click into the Bird's-eye view closes an open menu", !(await visible('#fileMenu')));
   await page.click('#btnView2d'); await page.waitForTimeout(150);
   check("Map leaves Bird's-eye", (await page.locator('.view3d').count()) === 0 && JSON.stringify(await onView()) === '["btnView2d"]', await onView());
@@ -183,7 +191,7 @@ const server = http.createServer((req, res) => {
   check("Walk from Bird's-eye closes the 3D view", (await page.locator('.view3d').count()) === 0 && JSON.stringify(await onView()) === '["btnViewFp"]', await onView());
   await leaveWalk();
   await page.click('#btnView3d'); await page.waitForSelector('.view3d iframe'); await parkMouse();
-  await page.keyboard.press('Escape'); await page.waitForTimeout(150);
+  await page.keyboard.press('Escape'); await birdClosed();
   check("Esc still leaves Bird's-eye", (await page.locator('.view3d').count()) === 0 && JSON.stringify(await onView()) === '["btnView2d"]');
 
   // ---- 1e. Undo and Redo are icon buttons, enabled and disabled as before.
@@ -644,9 +652,9 @@ const server = http.createServer((req, res) => {
   check('the bar shows in Walk; Show and Style turn invisible (slice 6)', (await visible('#mapBar')) && !(await isShown('#mbShow')) && !(await isShown('#btnStyle')));
   await page.keyboard.press('Escape'); await page.waitForFunction(() => !Gridwalk.Raycaster.isActive(), null, { timeout: 15000 });
   check('back in Map view, the bar shows the tool, Show and Style again', (await visible('#mapBar')) && (await isShown('#mbShow')) && (await isShown('#btnStyle')) && !/Walk/.test(await page.locator('#mbTool').innerText()));
-  await page.click('#btnView3d'); await page.waitForSelector('.view3d iframe'); await page.waitForTimeout(200);
+  await page.click('#btnView3d'); await page.waitForSelector('.view3d iframe'); await frameFocused();
   check("in Bird's-eye the bar shows; Show and Style turn invisible (slice 7)", (await visible('#mapBar')) && !(await isShown('#mbShow')) && !(await isShown('#btnStyle')) && /Bird/.test(await page.locator('#mbTool').innerText()));
-  await parkMouse(); await page.keyboard.press('Escape'); await page.waitForTimeout(150);
+  await parkMouse(); await page.keyboard.press('Escape'); await birdClosed();
   check("back from Bird's-eye, the bar shows again", await visible('#mapBar') && (await page.locator('.view3d').count()) === 0);
 
   // ---- 3g. Nothing near the top of the map is lost under the level button: the Measure label drops below it, handles stay clear.
@@ -907,6 +915,7 @@ const server = http.createServer((req, res) => {
   await enterWalk();
   check('the list stays in the Levels panel in Walk, and the level button shows over the view', (await visible('#levels')) && await G(() => { const r = document.getElementById('levels').getBoundingClientRect(), e = document.elementFromPoint(r.left + 20, r.top + 10), b = document.getElementById('btnLevel').getBoundingClientRect(); return document.getElementById('levels').contains(e) && document.getElementById('btnLevel').contains(document.elementFromPoint(b.left + 20, b.top + b.height / 2)); }));
   const walkLvl = (await lvState()).idx, target = walkLvl === 0 ? 1 : 0;
+  await clearToasts(); // an older toast with the same words must not satisfy the check
   await page.locator('#lvRows .lv').nth(target).click(); await page.waitForTimeout(150);
   // Since slice 6 the walker follows a click on a line (checked in 6d). These levels have no floor yet, so the walker stays and the editor says why.
   check('in Walk a click on a level with no floor keeps the walker and the list where they were, and says why', (await lvState()).idx === walkLvl && (await G(() => Gridwalk.Raycaster.debug().level)) === walkLvl && (await mode()) === 'fp' && /no floor to stand on/.test(await page.locator('#toasts').innerText()), await lvState());
@@ -1188,8 +1197,8 @@ const server = http.createServer((req, res) => {
   const backFromBird = { view3d: await page.locator('.view3d').count(), tool: await toolNow(), lib: await libShown(), title: await libTitle(), away: (await away()).cls };
   check("clicking Prebuilt in Bird's-eye goes back to Map with the Prebuilt tool and its list", backFromBird.view3d === 0 && backFromBird.tool === 'prefab' && backFromBird.lib && backFromBird.title === 'Prebuilts' && !backFromBird.away, backFromBird);
   // A tool key does the same in Bird's-eye, once the page has the keyboard (the 3D frame takes it when the view opens).
-  await page.click('#btnView3d'); await page.waitForSelector('.view3d iframe'); await page.waitForTimeout(200);
-  await page.locator('#viewNote').click(); await page.keyboard.press('w'); await page.waitForTimeout(200);
+  await page.click('#btnView3d'); await page.waitForSelector('.view3d iframe'); await frameFocused();
+  await page.locator('#viewNote').click(); await page.keyboard.press('w'); await birdClosed();
   check("in Bird's-eye, after a click on the page, a tool key goes back to Map with that tool", (await page.locator('.view3d').count()) === 0 && (await toolNow()) === 'wall', { view3d: await page.locator('.view3d').count(), tool: await toolNow() });
   await card('prefab').click();
   // Clicking the tool you already have also goes back.
@@ -1262,7 +1271,13 @@ const server = http.createServer((req, res) => {
 
   // WASD still walks after the click: hold S, then W (the dungeon sample starts facing a door, so one of them may be blocked).
   let p0 = await pos();
-  for (const k of ['s', 'w']) { await page.keyboard.down(k); await page.waitForTimeout(450); await page.keyboard.up(k); await page.waitForTimeout(60); }
+  // Each key is held until the walker has moved (movement advances per rendered frame), or 5 s pass; a blocked direction just times out.
+  for (const k of ['s', 'w']) {
+    const q = await pos();
+    await page.keyboard.down(k);
+    await page.waitForFunction(([x, y]) => { const d = Gridwalk.Raycaster.debug(); return Math.hypot(d.x - x, d.y - y) > 0.2; }, [q.x, q.y], { timeout: 5000 }).catch(() => {});
+    await page.keyboard.up(k); await page.waitForTimeout(60);
+  }
   let p1 = await pos();
   check('after clicking the mouse mode, WASD still moves the walker', Math.hypot(p1.x - p0.x, p1.y - p0.y) > 0.2 || (await G(() => Gridwalk.Raycaster.debug().x)) !== p0.x, { p0, p1 });
   check('and Walk stays open', (await mode()) === 'fp');
@@ -1272,6 +1287,7 @@ const server = http.createServer((req, res) => {
   await page.mouse.move(stage6.x + stage6.w / 2, stage6.y + stage6.h / 2 + 120);
   await page.mouse.down(); await page.mouse.move(stage6.x + stage6.w / 2 + 120, stage6.y + stage6.h / 2 + 120, { steps: 6 }); await page.mouse.up(); await page.waitForTimeout(100);
   check('in Hold and drag, a drag on the view turns it without capturing the pointer', (await G(() => Gridwalk.Raycaster.debug().a)) !== a0 && !(await G(() => !!document.pointerLockElement)) && (await mode()) === 'fp');
+  await page.waitForFunction(() => document.getElementById('fpMouse').hidden, null, { timeout: 5000 }).catch(() => {}); // the prompt hides at the end of the next frame
   check('after a drag, the prompt goes away', await G(() => document.getElementById('fpMouse').hidden));
   await parkMouse();
   await page.screenshot({ path: 'e2e/out/menu-walk-bar-drag.png', clip: { x: stage6.x, y: stage6.y, width: stage6.w, height: 300 } });
@@ -1305,6 +1321,7 @@ const server = http.createServer((req, res) => {
   await page.click('#btnAddLevel'); await page.waitForTimeout(150);
   lv = await lvNow();
   check('+ Add level while walking adds it and keeps the list on the walker\'s level', (await G(() => Gridwalk.Editor.state.map.levels.length)) === nLv + 1 && lv.editor === 1 && lv.walker === 1 && lv.on === 1, lv);
+  await clearToasts(); // an older toast with the same words must not satisfy the check
   await page.locator('#lvRows .lv').nth(nLv).click(); await page.waitForTimeout(150);
   lv = await lvNow();
   check('a click on a level with no floor says so and keeps walking where you were', lv.editor === 1 && lv.walker === 1 && lv.on === 1 && /no floor to stand on/.test(await page.locator('#toasts').innerText()), lv);
@@ -1356,22 +1373,25 @@ const server = http.createServer((req, res) => {
   check('clicking Mouse lock lights it and stores it', JSON.stringify((await walkBar()).mouse) === '["drag","lock*"]' && (await G(() => localStorage.getItem('gridwalk.fpMouse'))) === '"lock"' && (await G(() => Gridwalk.Raycaster.debug().mouse)) === 'lock');
   check('the prompt in the view says to click it', /Click the view/.test(await page.locator('#fpMouse').innerText()));
   check('the click on the bar does not capture the pointer', !(await G(() => !!document.pointerLockElement)));
-  await page.mouse.click(stage6.x + stage6.w / 2, stage6.y + stage6.h / 2 + 120); await page.waitForTimeout(400);
+  await page.mouse.click(stage6.x + stage6.w / 2, stage6.y + stage6.h / 2 + 120);
+  await page.waitForFunction(() => Gridwalk.Raycaster.debug().locked, null, { timeout: 3000 }).catch(() => {}); // the lock arrives asynchronously, or is refused
   const locked6 = await G(() => Gridwalk.Raycaster.debug().locked);
   console.log('slice 6: pointer locked after a click on the view in Mouse lock: ' + locked6); // headless Chrome may refuse the lock
   if (locked6) {
     // ? with the pointer captured: the cheat sheet opens with the pointer free, and Esc closes it without leaving Walk.
-    await page.keyboard.press('?'); await page.waitForTimeout(250);
+    await page.keyboard.press('?');
+    await page.waitForFunction(() => !document.pointerLockElement, null, { timeout: 5000 }).catch(() => {});
     check('? with the pointer captured opens the shortcuts, frees the pointer, and stays in Walk', (await modalTitle()) === 'Keyboard shortcuts' && (await mode()) === 'fp' && !(await G(() => !!document.pointerLockElement)));
     await page.keyboard.press('Escape'); await page.waitForTimeout(150);
     check('Esc then closes the shortcuts and stays in Walk', (await modalTitle()) === null && (await mode()) === 'fp');
-    await page.mouse.click(stage6.x + stage6.w / 2, stage6.y + stage6.h / 2 + 120); await page.waitForTimeout(400);
+    await page.mouse.click(stage6.x + stage6.w / 2, stage6.y + stage6.h / 2 + 120);
+    await page.waitForFunction(() => Gridwalk.Raycaster.debug().locked, null, { timeout: 3000 }).catch(() => {}); // freeMouse() does nothing until the lock has arrived
     await freeMouse(); check('M frees the mouse and Walk stays open', (await mode()) === 'fp' && !(await G(() => !!document.pointerLockElement)));
   } else E2E.skip('the three pointer-capture checks (? opens the shortcuts, Esc then closes them, M frees the mouse)', 'this browser refused the pointer lock');
 
 
   // ---- 6g. At 1200 x 760 the Walk bar fits: the keys and both mouse choices, with nothing cut.
-  await page.setViewportSize({ width: 1200, height: 760 }); await page.waitForTimeout(250);
+  await page.setViewportSize({ width: 1200, height: 760 }); await afterResize();
   const fit6 = await G(() => { const row = document.getElementById('mapBar'), k = document.getElementById('mbKeys'), b = row.getBoundingClientRect(), m = document.getElementById('mbMouse').getBoundingClientRect(); return { overflow: row.scrollWidth - row.clientWidth, hidden: k.querySelectorAll(':scope > span[hidden]').length, mouseInside: m.right <= b.right && m.left >= b.left, slack: Math.round(b.right - m.right), mouse: document.getElementById('mbMouse').innerText.replace(/\s+/g, ' ').trim() }; });
   check('at 1200 px the Walk bar shows every key and both mouse choices, inside the bar', fit6.overflow <= 0 && fit6.hidden === 0 && fit6.mouseInside, fit6);
   const fp1200 = await boxOf('#fp'), st1200 = await boxOf('#stage');
@@ -1610,7 +1630,7 @@ const server = http.createServer((req, res) => {
   check('and the 3D page starts side by side, from its address', /levels=side/.test(await page.locator('.view3d iframe').getAttribute('src')) && (await pageLevels()) === 'side');
 
   // ---- 7h. At 1200 x 760 the Bird's-eye bar fits: the keys, both layouts, Refresh and New tab, with nothing cut.
-  await page.setViewportSize({ width: 1200, height: 760 }); await page.waitForTimeout(250);
+  await page.setViewportSize({ width: 1200, height: 760 }); await afterResize();
   const fit7 = await G(() => { const row = document.getElementById('mapBar'), k = document.getElementById('mbKeys'), b = row.getBoundingClientRect(), t = document.getElementById('btnTab3d').getBoundingClientRect(); return { overflow: row.scrollWidth - row.clientWidth, hidden: k.querySelectorAll(':scope > span[hidden]').length, tabInside: t.right <= b.right && t.left >= b.left, slack: Math.round(b.right - t.right), choice: document.getElementById('mbChoice').innerText.replace(/\s+/g, ' ').trim() }; });
   check("at 1200 px the Bird's-eye bar shows every key, both layouts, Refresh and New tab, inside the bar", fit7.overflow <= 0 && fit7.hidden === 0 && fit7.tabInside, fit7);
   await parkMouse();
@@ -1621,7 +1641,7 @@ const server = http.createServer((req, res) => {
   await page.click('#mbLevels3d [data-levels="stacked"]'); await page.waitForTimeout(150);
   await until3d('levels', 'stacked');
   check('Stacked again after the reload', (await pageLevels()) === 'stacked' && (await G(() => localStorage.getItem('gridwalk.levels3d'))) === '"stacked"');
-  await page.keyboard.press('Escape'); await page.waitForTimeout(150);
+  await page.keyboard.press('Escape'); await birdClosed();
   bb = await birdBar();
   check('Esc returns to Map, and the bar shows the tool and Display again', (await page.locator('.view3d').count()) === 0 && bb.tool !== "Bird's-eye" && bb.display, bb);
 

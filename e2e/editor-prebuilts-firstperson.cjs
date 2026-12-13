@@ -91,7 +91,8 @@ const path = require('path');
   check('share: says it opens the public site', /public Five Foot Step site/.test(s1.text), s1.text);
   check('share: says anyone gets this exact map', /Anyone who opens this link gets this exact map\./.test(s1.text), s1.text);
   await p1.screenshot({ path: 'e2e/out/q1-share-dialog.png' });
-  await p1.click('#share-copy'); await p1.waitForTimeout(250);
+  await p1.click('#share-copy');
+  await p1.waitForFunction(() => /Link copied|Selected for you/.test(document.getElementById('stTool').textContent), null, { timeout: 5000 }).catch(() => {}); // the toast comes after the clipboard answers
   check('share: Copy link answers with a toast (copied, or selected for Ctrl+C when the clipboard is blocked)', /Link copied|Selected for you/.test(await p1.locator('#stTool').innerText()), await p1.locator('#stTool').innerText());
   await closeModal(p1);
   // edit one cell, then share again: the Edited case keeps a link to the original layout
@@ -158,12 +159,14 @@ const path = require('path');
   await p5.click('.setting-card:has-text("Dungeon")'); await p5.click('#new-create'); await p5.waitForTimeout(400);
   const before5 = await shapeIn(p5), id5 = await p5.evaluate(() => Gridwalk.Editor.state.map.id), auto5 = () => p5.evaluate(() => { const r = localStorage.getItem('gridwalk.autosave.v1'); return r ? JSON.parse(r).id : null; });
   check('paste: the freshly created map is clean and was never autosaved', (await auto5()) === null && !(await p5.evaluate(() => Gridwalk.IO.isDirty())));
-  await p5.evaluate((h) => { location.hash = h; }, LINK5); await p5.waitForTimeout(400);
+  await p5.evaluate((h) => { location.hash = h; }, LINK5);
+  await p5.waitForFunction(() => !document.getElementById('modalRoot').hidden && /Open the shared map\?/.test(document.getElementById('modalRoot').innerText), null, { timeout: 5000 }).catch(() => {});
   const ask = await modalText(p5);
   check('paste: asks before replacing the open map', /Open the shared map\?/.test(ask) && /replaces the map you have open/.test(ask), ask);
   check('paste: the open map is untouched while asking', (await shapeIn(p5)) === before5);
   check('paste: the hash is already cleared', (await p5.evaluate(() => location.hash)) === '');
-  await p5.click('#modalRoot .foot button:has-text("Cancel")'); await p5.waitForTimeout(200);
+  await p5.click('#modalRoot .foot button:has-text("Cancel")');
+  await p5.waitForFunction(() => document.getElementById('modalRoot').hidden, null, { timeout: 5000 }).catch(() => {});
   check('paste: Cancel keeps the open map and clears the hash', (await shapeIn(p5)) === before5 && (await p5.evaluate(() => location.hash)) === '' && !(await modalText(p5)));
   await p5.evaluate((h) => { location.hash = h; }, LINK5); await p5.waitForTimeout(400);
   await p5.click('#modalRoot .foot button:has-text("Open it")'); await p5.waitForTimeout(400);
@@ -200,7 +203,8 @@ const path = require('path');
   await p6.ctx.close();
   // the same through a hash change on an open page
   const p6b = await open();
-  await p6b.evaluate((h) => { location.hash = h; }, LINK6); await p6b.waitForTimeout(400);
+  await p6b.evaluate((h) => { location.hash = h; }, LINK6);
+  await p6b.waitForFunction(() => !document.getElementById('modalRoot').hidden && /Open the shared map\?/.test(document.getElementById('modalRoot').innerText), null, { timeout: 5000 }).catch(() => {});
   const ask6 = await modalText(p6b);
   check('markup seed: a pasted link raised the confirm', /Open the shared map\?/.test(ask6), ask6);
   await p6b.click('#modalRoot .foot button:has-text("Open it")'); await p6b.waitForTimeout(400);
@@ -247,7 +251,7 @@ const path = require('path');
     await a.goto(FILE); await a.waitForTimeout(400);
     await a.click('.setting-card:has-text("Dungeon")'); await a.fill('#new-name', 'Earlier map'); await a.click('#new-create'); await a.waitForTimeout(300);
     await a.evaluate(() => { const L = Gridwalk.Editor.level(); for (let y = 0; y < L.height; y++) for (let x = 0; x < L.width; x++) if (L.cells[y][x]) { Gridwalk.Editor.updateCell(x, y, (c) => { c.note = 'keep me'; }); return; } });
-    await a.waitForTimeout(1500);
+    await a.waitForFunction(() => /keep me/.test(localStorage.getItem('gridwalk.autosave.v1') || ''), null, { timeout: 8000 }).catch(() => {}); // autosave runs on a 900 ms debounce
     const saved = await a.evaluate(() => localStorage.getItem('gridwalk.autosave.v1'));
     check('autosave: the earlier map was autosaved', !!saved && /keep me/.test(saved));
     const b = await ctx9.newPage(); b.on('pageerror', (e) => errors.push('[q1] pageerror: ' + e.message));

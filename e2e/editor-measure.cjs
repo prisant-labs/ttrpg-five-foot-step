@@ -76,27 +76,31 @@ const check = (name, ok, detail) => { console.log((ok ? 'PASS' : 'FAIL') + ': ' 
   await page.keyboard.press('0'); await page.waitForTimeout(250);
 
   // Export with a measurement on screen, then without: the files must be identical.
+  // The canvas repaints in requestAnimationFrame, and headless WebKit can withhold frames: take each shot once it differs from the one before the action.
+  const shotUntilDiffers = async (base) => { let s = await page.screenshot({ clip: box }); const t0 = Date.now(); while (s.equals(base) && Date.now() - t0 < 5000) { await page.waitForTimeout(100); s = await page.screenshot({ clip: box }); } return s; };
+  const preDrag = await page.screenshot({ clip: box });
   await drag([2.5, 2.5], [8.5, 6.5]);
-  await page.waitForTimeout(150);
-  const onScreen = await page.screenshot({ clip: box });
+  const onScreen = await shotUntilDiffers(preDrag);
   const dmWith = await exportPng(false), playerWith = await exportPng(true);
-  await page.keyboard.press('Escape'); await page.waitForTimeout(150); // let the canvas repaint before the screenshot (WebKit shows the old frame without it)
+  await page.keyboard.press('Escape'); // the canvas repaints on a later frame (WebKit shows the old frame at first), so the shot waits for a change
   check('Esc clears the measurement', (await G(() => Gridwalk.Editor.state.measure)) === null);
-  const offScreen = await page.screenshot({ clip: box });
+  const offScreen = await shotUntilDiffers(onScreen);
   check('the screen differs with a measurement drawn (so the export check can catch a leak)', !onScreen.equals(offScreen));
   const dmWithout = await exportPng(false), playerWithout = await exportPng(true);
   check('exported PNG has no measurement', dmWith.equals(dmWithout), [dmWith.length, dmWithout.length]);
   check('player copy has no measurement', playerWith.equals(playerWithout), [playerWith.length, playerWithout.length]);
 
   // Shift+drag draws a radius outline.
+  const preRadius = await page.screenshot({ clip: box });
   await drag([7.5, 5.5], [10.5, 5.5], { key: 'Shift' });
   const m2 = await G(() => Gridwalk.Editor.state.measure);
   check('Shift+drag measures a radius', m2 && m2.radius === true && (await label()) === 'Radius 15 ft · 3 squares', await label());
-  await page.mouse.move(box.x + 5, box.y + 5); await page.waitForTimeout(100);
+  await page.mouse.move(box.x + 5, box.y + 5);
+  await shotUntilDiffers(preRadius);
   await page.screenshot({ path: 'e2e/out/measure-radius-tactical.png', clip: box });
   const radiusShot = await page.screenshot({ clip: box });
-  await page.keyboard.press('Escape'); await page.waitForTimeout(150);
-  const afterEsc = await page.screenshot({ clip: box });
+  await page.keyboard.press('Escape');
+  const afterEsc = await shotUntilDiffers(radiusShot);
   check('Esc clears the radius outline', (await G(() => Gridwalk.Editor.state.measure)) === null && !radiusShot.equals(afterEsc));
 
   // The next drag replaces the old measurement; a plain click clears it.
