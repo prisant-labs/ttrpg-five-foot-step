@@ -1267,8 +1267,6 @@ const Render2D = (() => {
   /** Direct, uncached draw of a whole scene (previews, export, tests). */
   function draw(c, W, H, scene) { drawBackground(c, W, H, scene); renderLevel(c, scene, { x: 0, y: 0, w: W, h: H }); drawOverlay(c, W, H, scene); }
 
-  /** Offscreen cache of the static level. Level-sized while it fits; otherwise viewport-sized.
-      dirty: null, "all", or a cell rectangle {x0,y0,x1,y1} to repaint. */
   /** The floor types of a level in the order a whole-level draw fills them in Painted (first seen in reading order). */
   function terrainOrder(level) {
     const seen = [];
@@ -1276,6 +1274,8 @@ const Render2D = (() => {
     return seen.join(",");
   }
 
+  /** Offscreen cache of the static level. Level-sized while it fits; otherwise viewport-sized.
+      dirty: null, "all", or a cell rectangle {x0,y0,x1,y1} to repaint. */
   function createCache() {
     const MAX = 3072, M = 1;
     let cv = null, cc = null, info = null;
