@@ -76,13 +76,18 @@ const path = require('path'), fs = require('fs');
   }
 
   // 3. sight and walking. Walk east along the corridor with W held and see how far you get; cast a ray from the near end.
-  const probe = async (spec, hold) => {
+  const probe = async (spec, through) => {
     await corridor(spec); await enter(); await G(() => { Gridwalk.Raycaster.setDetail('normal', { adapt: false, rows: 380 }); Gridwalk.Raycaster.poke({ x: 2.5, y: 1.5, a: 0, pitch: 0 }); });
     const ray = await G(() => { const { Model, Editor } = Gridwalk; return Model.castRay(Editor.state.map.levels[0], 2.5, 1.5, 1, 0, 20); });
     const hud0 = await G(() => { Gridwalk.Raycaster.renderOnce(); return { hud: Gridwalk.Raycaster.hud(), door: Gridwalk.Raycaster.doorAhead() }; });
     // walk first, with W held, then step back to 3.4 (inside the 1.35 cell reach) to read the prompt and press E
     await G(() => Gridwalk.Raycaster.poke({ x: 3.5, y: 1.5, a: 0, vx: 0, vy: 0 }));
-    await page.keyboard.down('w'); await page.waitForTimeout(1400); await page.keyboard.up('w');
+    await page.keyboard.down('w');
+    // Movement advances per rendered frame, so hold W until the walker has got going (past 4.3 where it can walk through, past 3.6 where a
+    // door or window stops it, which is already beside the bars), then keep the old fixed hold for the stop cases: they assert that nothing moved on.
+    await page.waitForFunction((past) => Gridwalk.Raycaster.debug().x > past, through ? 4.3 : 3.6, { timeout: 8000 }).catch(() => {});
+    if (!through) await page.waitForTimeout(1400);
+    await page.keyboard.up('w');
     const x = await G(() => Gridwalk.Raycaster.debug().x);
     await G(() => Gridwalk.Raycaster.poke({ x: 3.4, y: 1.5, a: 0, vx: 0, vy: 0 }));
     const near = await G(() => { Gridwalk.Raycaster.renderOnce(); return { door: Gridwalk.Raycaster.doorAhead() }; });
@@ -99,14 +104,14 @@ const path = require('path'), fs = require('fs');
   check('archway: E changes nothing', JSON.stringify(arch.before) === JSON.stringify(arch.after) && arch.edge.state === 'open', arch);
   check('archway: you can walk through', arch.x > 4.3, arch.x);
   check('archway: the ray goes to the far wall', arch.ray > 5, arch.ray);
-  const bar = await probe({ type: 'door', variant: 'barred', state: 'closed' }, true);
+  const bar = await probe({ type: 'door', variant: 'barred', state: 'closed' }, false);
   check('barred door: the ray passes (light and sight go through)', bar.ray > 5, bar.ray);
   check('barred door: walking stops at the bars', bar.x < 4.0, bar.x);
   check('barred door: prompt says Open barred door', /Open barred door/.test(bar.prompt), bar.prompt);
   check('barred door: E opens it', bar.edge.state === 'open', bar.edge);
-  const barOpenWalk = await probe({ type: 'door', variant: 'barred', state: 'open' }, false);
+  const barOpenWalk = await probe({ type: 'door', variant: 'barred', state: 'open' }, true);
   check('barred door, open: you can walk through', barOpenWalk.x > 4.3, barOpenWalk.x);
-  const cur = await probe({ type: 'door', variant: 'curtain', state: 'closed' }, true);
+  const cur = await probe({ type: 'door', variant: 'curtain', state: 'closed' }, false);
   check('curtain: blocks the ray', cur.ray < 3, cur.ray);
   check('curtain: walking stops', cur.x < 4.0, cur.x);
   check('curtain: prompt says Open curtain', /Open curtain/.test(cur.prompt), cur.prompt);

@@ -127,7 +127,8 @@ const path = require('path');
   await page2.click('#help-reduce-motion-follow');
   check('follow system clears the stored choice', (await G2(() => localStorage.getItem('gridwalk.reduceMotion'))) === null && !(await page2.isChecked('#help-reduce-motion')), null);
   await page2.click('#modalRoot button:has-text("Close")');
-  await page2.emulateMedia({ reducedMotion: 'reduce' }); await page2.waitForTimeout(200);
+  await page2.emulateMedia({ reducedMotion: 'reduce' });
+  await page2.waitForFunction(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches, null, { timeout: 5000 }).catch(() => {}); // the app hears it through a 'change' event
   await G2(() => Gridwalk.UI.focusMap()); await page2.keyboard.press('Tab'); await page2.waitForTimeout(700);
   await freeze();
   const sys = await sampleLight();

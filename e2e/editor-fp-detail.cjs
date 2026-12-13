@@ -81,7 +81,10 @@ const FILE = 'file://' + path.resolve('dist-legacy/gridwalk.html');
   const n0 = await dbg();
   check('normal pinned: 380 rows on entry', n0.H === 380 && n0.detail === 'normal' && n0.adapt === false, { H: n0.H, detail: n0.detail, adapt: n0.adapt });
   check('normal: 64 px textures and 2 light samples per square', n0.texSize === 64 && n0.lightRes === 2, { texSize: n0.texSize, lightRes: n0.lightRes });
-  await page.keyboard.down('w'); await page.waitForTimeout(700); await page.keyboard.down('ArrowRight'); await page.waitForTimeout(600); await page.keyboard.up('ArrowRight'); await page.waitForTimeout(700); await page.keyboard.up('w');
+  await page.keyboard.down('w');
+  // the walker only moves in a rendered frame: hold until it has moved, then keep the fixed holds that make up the 2 s
+  await page.waitForFunction(([x, y]) => { const d = Gridwalk.Raycaster.debug(); return d.x !== x || d.y !== y; }, [n0.x, n0.y], { timeout: 5000 }).catch(() => {});
+  await page.waitForTimeout(700); await page.keyboard.down('ArrowRight'); await page.waitForTimeout(600); await page.keyboard.up('ArrowRight'); await page.waitForTimeout(700); await page.keyboard.up('w');
   const n1 = await dbg();
   check('normal pinned: still 380 rows after 2 s of walking', n1.H === 380 && (n1.x !== n0.x || n1.y !== n0.y), { H: n1.H, moved: [+(n1.x - n0.x).toFixed(2), +(n1.y - n0.y).toFixed(2)] });
   // Normal leaves the pitch alone when the row count changes, as main always did (scripts/fp-ab.cjs compares the drawn frames too).

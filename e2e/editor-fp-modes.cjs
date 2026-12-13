@@ -66,6 +66,7 @@ const path = require('path');
   const inside = await dbg();
   check('walked east into the empty space', inside.x > spot.x + 1, { from: spot.x + 0.5, to: +inside.x.toFixed(2) });
   check('a frame draws from inside empty space', await G(() => Number.isFinite(Gridwalk.Raycaster.renderOnce())), null);
+  await until(() => Gridwalk.Raycaster.debug().fade === 0, null, 15000); // AGENTS.md: no first-person screenshot mid-fade
   await page.screenshot({ path: 'e2e/out/fp-ghost-inside.png' });
   check('the level edge still stops you', !(await G(() => Gridwalk.Raycaster.canStand(-0.5, 2))), null);
   await page.keyboard.press('g'); await page.waitForTimeout(100);
@@ -73,6 +74,7 @@ const path = require('path');
   check('G again turns it off and steps back onto open floor', back.ghost === false && (await G((d) => Gridwalk.Raycaster.canStand(d.x, d.y), back)), { x: back.x, y: back.y });
 
   // ---- M: mouse look off and on, with the prompt following the pointer lock.
+  await until(() => Gridwalk.Raycaster.debug().locked, null, 2000); // the lock is granted asynchronously; a browser that refuses it just runs out the 2 s and takes the skip branch
   const before = await dbg();
   console.log('fp-modes pointer locked on entry: ' + before.locked);
   if (before.locked) {
@@ -82,6 +84,7 @@ const path = require('path');
     check('M frees the mouse and first person stays open', !off.locked && (await G(() => Gridwalk.Raycaster.isActive())), off.locked);
   } else E2E.skip('no mouse prompt while mouse look is on, and M frees the mouse', 'this browser refused the pointer lock on entry');
   check('the mouse prompt shows while mouse look is off', await until(() => !document.getElementById('fpMouse').hidden), null);
+  await until(() => Gridwalk.Raycaster.debug().fade === 0, null, 15000); // AGENTS.md: no first-person screenshot mid-fade
   await page.screenshot({ path: 'e2e/out/fp-mouse-prompt.png' });
   await page.mouse.click(720, 400); await until(() => Gridwalk.Raycaster.debug().locked, null, 2000);
   const on = await dbg();
