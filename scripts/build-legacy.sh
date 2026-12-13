@@ -6,9 +6,10 @@ mkdir -p dist-legacy
 cat legacy/head.html legacy/01-model.js legacy/01b-library.js legacy/02-history.js legacy/03-editor.js legacy/04-render2d.js legacy/05-raycaster.js legacy/06-generators.js legacy/07-ui.js legacy/08-io.js > dist-legacy/gridwalk.html
 
 # Size budget. The editor is one file that a DM saves and opens offline, so it must stay small.
-# It was 510,172 bytes at v0.1.0. Raising the limit is a deliberate decision: change it here,
-# say why in the pull request, and add a "For developers" line to CHANGELOG.md.
-LIMIT=750000
+# It was 510,172 bytes at v0.1.0. The limit was 750,000 bytes until 2026-12-12, when the owner
+# raised it to 1,500,000 after measuring load time. Raising the limit is a deliberate decision:
+# change it here, say why in the pull request, and add a "For developers" line to CHANGELOG.md.
+LIMIT=1500000
 SIZE=$(wc -c < dist-legacy/gridwalk.html | tr -d ' ')
 echo "dist-legacy/gridwalk.html: $SIZE bytes (budget $LIMIT)"
 if [ "$SIZE" -gt "$LIMIT" ]; then

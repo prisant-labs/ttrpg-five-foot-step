@@ -28,7 +28,7 @@ npm run dev            # phase 2 app; open the URL it prints
 npm run build:site     # the whole website into _site/
 ```
 
-`npm run check` should end with every test passing and the line `dist-legacy/gridwalk.html: ... bytes (budget 750000)`. In the editor, the setting picker opens first: click a setting card and **Create map** for a generated starter layout, or the **Blank canvas** card (a section of its own, not one of the 33 settings) for an empty grid. Then press **Tab** to walk it in first person and **Esc** to come back. The **?** button opens the shortcuts. The gear button opens **Preferences**, with the **First-person detail** setting described under Controls below.
+`npm run check` should end with every test passing and the line `dist-legacy/gridwalk.html: ... bytes (budget 1500000)`. In the editor, the setting picker opens first: click a setting card and **Create map** for a generated starter layout, or the **Blank canvas** card (a section of its own, not one of the 33 settings) for an empty grid. Then press **Tab** to walk it in first person and **Esc** to come back. The **?** button opens the shortcuts. The gear button opens **Preferences**, with the **First-person detail** setting described under Controls below.
 
 Browser tests use Playwright. CI runs them on every pull request that changes more than docs, and you can run them yourself:
 

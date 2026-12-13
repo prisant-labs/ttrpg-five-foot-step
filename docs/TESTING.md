@@ -147,7 +147,7 @@ How a failure reads: Vitest prints a text diff of the data file. Lines that star
 
 ### Size budget
 
-`npm run build-legacy` fails when `dist-legacy/gridwalk.html` is larger than 750,000 bytes. The editor is one file that a DM saves and opens offline, so it must stay small. It was 510,172 bytes at v0.1.0. Every build prints the size and the budget, so growth shows up in each run's log. `npm run check`, `npm run e2e` and the site build all run it.
+`npm run build-legacy` fails when `dist-legacy/gridwalk.html` is larger than 1,500,000 bytes. The limit was 750,000 bytes until 2026-12-12, when the owner raised it after measuring load time. The editor is one file that a DM saves and opens offline, so it must not grow by accident. The limit is a tripwire for mistakes such as an embedded picture or a pasted library. It was 510,172 bytes at v0.1.0. Every build prints the size and the budget, so growth shows up in each run's log. Every art or content pull request states the size before and after, and a pull request that adds more than 25 KB (25,600 bytes) to the editor says why in its description. `npm run check`, `npm run e2e` and the site build all run it.
 
 Raising the limit is a deliberate decision. Change `LIMIT` in [scripts/build-legacy.sh](../scripts/build-legacy.sh), say why in the pull request, and add a line under "For developers" in `CHANGELOG.md`.
 

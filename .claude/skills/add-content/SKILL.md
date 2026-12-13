@@ -49,7 +49,7 @@ All content is a data entry in `legacy/`. None of it changes the save format, so
 
 Run these from the repository root.
 
-1. Measure the size first: `npm run build-legacy`. Note the byte count of `dist-legacy/gridwalk.html`. The budget is 750,000 bytes (D15).
+1. Measure the size first: `npm run build-legacy`. Note the byte count of `dist-legacy/gridwalk.html`. The budget is 1,500,000 bytes (D15, raised on 2026-12-12).
 2. Make the edits.
 3. `npm run sync-core` whenever you edited `01-model.js`, `01b-library.js`, `02-history.js` or `06-generators.js`.
 4. `npm run check`. This runs the type check, all tests, both builds and the size budget. It must pass before every commit.
@@ -59,7 +59,7 @@ Run these from the repository root.
 
 ## Before the pull request
 
-- Put the editor size before and after in the pull request description, in bytes, with the room left under 750,000 (D15).
+- Put the editor size before and after in the pull request description, in bytes, with the room left under 1,500,000 (D15). A pull request that adds more than 25 KB to the editor says why in its description.
 - Confirm that `tests/fingerprints/generators.json` is unchanged (D13).
 - Add a line under `## [Unreleased]` in `CHANGELOG.md`, in plain words for the DM, under `### Added`. Developer-only detail goes under `### For developers`.
 - Work on a branch and open a pull request. Do not tag, release or publish the site.
