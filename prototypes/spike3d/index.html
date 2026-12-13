@@ -44,7 +44,7 @@ body.embed #bar { display: none; }
 <div id="bar">
   <h1>Five Foot Step 3D</h1>
   <div class="seg" role="group" aria-label="View"><button id="bOver" class="on" type="button">Overview</button><button id="bWalk" type="button">Walk</button></div>
-  <select id="selMap" aria-label="Map"><option value="sunken-keep">The Sunken Keep</option><option value="taste-showcase">Showcase (ten new models)</option><option value="gilded-gull">The Gilded Gull</option><option value="millbrook-market">Millbrook Market</option><option value="thornwood-hollow">Thornwood Hollow (forest)</option><option value="leaning-spire">The Leaning Spire (tower)</option><option value="greywatch-keep">Greywatch Keep (castle)</option><option value="st-orrins-rest">St. Orrin's Rest (graveyard)</option></select>
+  <select id="selMap" aria-label="Map"><option value="sunken-keep">The Sunken Keep</option><option value="taste-showcase">Object showcase</option><option value="gilded-gull">The Gilded Gull</option><option value="millbrook-market">Millbrook Market</option><option value="thornwood-hollow">Thornwood Hollow (forest)</option><option value="leaning-spire">The Leaning Spire (tower)</option><option value="greywatch-keep">Greywatch Keep (castle)</option><option value="st-orrins-rest">St. Orrin's Rest (graveyard)</option></select>
   <div class="seg" id="levels" role="group" aria-label="Level"></div>
   <span class="grow"></span>
   <button class="btn" id="bAO" type="button" aria-pressed="true" title="Soft shadows under objects and along the foot of walls (key O)">Soft shadows</button>
@@ -121,7 +121,22 @@ const hemi = new THREE.HemisphereLight(0xffffff, 0x444444, 0.4), sun = new THREE
 const fill = new THREE.DirectionalLight(0x8fa8d8, 0.22); scene.add(fill, fill.target);
 sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); scene.add(hemi, sun, sun.target);
 const POOL = [0, 1, 2, 3, 4, 5].map((i) => { const l = new THREE.PointLight(0xffb45a, 0, 7, 1.6); l.castShadow = i < 2; l.shadow.mapSize.set(512, 512); l.shadow.bias = -0.004; scene.add(l); return l; });
+const REACH = 1.5; // a pooled light reaches this many times its object's light radius (PointLight.distance, which is also its shadow camera's far plane)
 const hand = new THREE.PointLight(0xffd9a8, 0, 6, 1.8); scene.add(hand);
+/* Point-light shadows see the parts one by one. A shadow-casting point light renders six cube faces, and r128 culls each caster against each face as a whole.
+   A batched tile is one caster, so a torch drew every part of a tile in every face that the tile touched: over ten times the triangles of unbatched parts on the forest map.
+   The parts near a light (see batchProps) therefore stay in the scene, hidden. For the point lights' passes they are shown and the tiles stop casting; for the
+   sun's pass and the camera it is the other way round. The sun's pass runs first and the point lights' second, inside the one shadowMap.render call.
+   Only the current level's lights are pooled, so only its parts switch. Another level shows only while travelling between levels, and its tiles cast whole. */
+let pointPass = false;
+function pointCasters(on) { if (pointPass === on || !world) return; pointPass = on; const lv = world.levels[state.level]; for (const m of lv.near) m.visible = on; for (const m of lv.tiles) m.castShadow = !on; }
+{ const sm = renderer.shadowMap, draw = sm.render;
+  sm.render = function (lights, sc, cam) {
+    const pts = lights.filter((l) => l.isPointLight && (l.shadow.autoUpdate || l.shadow.needsUpdate)); // idle lights skip their pass anyway (updateLights)
+    if (!pts.length) return draw.call(this, lights, sc, cam);
+    draw.call(this, lights.filter((l) => !l.isPointLight), sc, cam);
+    pointCasters(true); try { draw.call(this, pts, sc, cam); } finally { pointCasters(false); }
+  }; }
 const GEO = { box: new THREE.BoxGeometry(1, 1, 1), cyl: new THREE.CylinderGeometry(1, 1, 1, 14), cone: new THREE.ConeGeometry(1, 1, 10), ball: new THREE.SphereGeometry(1, 14, 10), rock: new THREE.IcosahedronGeometry(1, 0), ring: new THREE.TorusGeometry(1, 0.12, 8, 24), gem: new THREE.OctahedronGeometry(1, 0) };
 GEO.hoop = new THREE.TorusGeometry(1, 0.06, 6, 24).rotateX(Math.PI / 2); // thin flat band for barrel hoops and rims
 GEO.halfX = new THREE.CylinderGeometry(1, 1, 1, 16, 1, false, 0, Math.PI).rotateZ(Math.PI / 2); // half cylinder lying along x, dome up: chest lids
@@ -418,6 +433,43 @@ function syncFX() {
 if (motionQuery) { const fn = () => { FX.reduced = motionReduced(); if (world) for (const lv of world.levels) if (lv.parts) lv.parts.at = null; syncFX(); }; if (motionQuery.addEventListener) motionQuery.addEventListener("change", fn); else if (motionQuery.addListener) motionQuery.addListener(fn); }
 window.addEventListener("storage", (ev) => { if (ev.key === "gridwalk.reduceMotion" || ev.key === null) { FX.reduced = motionReduced(); if (world) for (const lv of world.levels) if (lv.parts) lv.parts.at = null; syncFX(); } }); // the editor changed the setting while this page was open
 
+/** Draw-call batching: every primitive of every prop is its own Mesh, so draw calls grew with the number of parts. This folds the static ones into
+ *  InstancedMeshes, one per (geometry, material, castShadow, receiveShadow, TILE-cell square), each instance carrying the mesh's transform relative to the level group.
+ *  Each one gets a bounding sphere around its own tile and has frustum culling turned back on: r128's InstancedMesh switches culling off, because it cannot see
+ *  where its instances are. An InstancedMesh is culled as a whole, so the tiles keep culling useful for the camera and the sun. Point lights need finer culling,
+ *  so a part near a light also keeps its own Mesh, hidden, for their shadow passes (pointCasters). Left alone: flames (animated), spinning gems, anything
+ *  see-through (instancing would change its draw order), and parts whose transform flips handedness. Geometries and materials stay shared and are never disposed
+ *  here. Doors, lights, particles and the soft-shadow decals are not props. Returns the hidden near parts and the batched meshes that cast shadows. */
+const TILE = 12;
+function batchProps(g, props, flames, lights) {
+  g.updateMatrixWorld(true); // the level group has no parent yet, so matrixWorld is relative to it
+  const skip = new Set(flames.map((f) => f.m)), groups = new Map(), P = new THREE.Vector3(), near = [], tiles = [];
+  // a light's shadow cube has half-size REACH * r, so its corners lie sqrt(3) times as far out; a part whose sphere stays outside that never reaches its shadow
+  const nearLight = (c, r) => lights.some((l) => Math.hypot(c.x - l.x, c.y - l.y, c.z - l.z) < l.r * REACH * Math.sqrt(3) + r);
+  for (const root of props) root.traverse((o) => {
+    if (!o.isMesh || skip.has(o) || o.userData.spin) return;
+    const m = o.material; if (!m || Array.isArray(m) || m.transparent || m.opacity < 1 || o.matrixWorld.determinant() <= 0) return;
+    P.setFromMatrixPosition(o.matrixWorld);
+    const key = o.geometry.uuid + "|" + m.uuid + "|" + (o.castShadow ? 1 : 0) + "|" + (o.receiveShadow ? 1 : 0) + "|" + Math.floor(P.x / TILE) + "|" + Math.floor(P.z / TILE);
+    let e = groups.get(key); if (!e) groups.set(key, e = { geo: o.geometry, m, cast: o.castShadow, recv: o.receiveShadow, list: [] });
+    e.list.push(o);
+  });
+  for (const e of groups.values()) {
+    if (e.list.length < 2) continue; // a part used once gains nothing from instancing
+    const base = e.geo; if (!base.boundingSphere) base.computeBoundingSphere();
+    // a geometry that shares the same buffers but carries a bounding sphere around its own tile, which is what culling reads (r128 ignores instance positions)
+    const geo = new THREE.BufferGeometry(); geo.index = base.index; for (const k in base.attributes) geo.setAttribute(k, base.attributes[k]); base.groups.forEach((x) => geo.addGroup(x.start, x.count, x.materialIndex));
+    const box = new THREE.Box3(), c = new THREE.Vector3(), spheres = [];
+    const im = new THREE.InstancedMesh(geo, e.m, e.list.length);
+    e.list.forEach((o, i) => { im.setMatrixAt(i, o.matrixWorld); c.copy(base.boundingSphere.center).applyMatrix4(o.matrixWorld); const r = base.boundingSphere.radius * o.matrixWorld.getMaxScaleOnAxis(); spheres.push([c.x, c.y, c.z, r]); box.expandByPoint(P.set(c.x - r, c.y - r, c.z - r)); box.expandByPoint(P.set(c.x + r, c.y + r, c.z + r));
+      if (e.cast && nearLight(c, r)) { o.visible = false; near.push(o); } else if (o.parent) o.parent.remove(o); });
+    box.getCenter(c); let rad = 0; for (const s of spheres) rad = Math.max(rad, Math.hypot(s[0] - c.x, s[1] - c.y, s[2] - c.z) + s[3]);
+    geo.boundingSphere = new THREE.Sphere(c.clone(), rad);
+    im.castShadow = e.cast; im.receiveShadow = e.recv; im.frustumCulled = true; if (e.cast) tiles.push(im);
+    g.add(im);
+  }
+  return { near, tiles };
+}
 function buildLevel(map, L, set) {
   const flames = []; flameSink = flames;
   const g = new THREE.Group(), w = L.width, h = L.height, nav = { w, h, floor: new Uint8Array(w * h), solid: new Uint8Array(w * h), bn: new Uint8Array(w * (h + 1)), bw: new Uint8Array((w + 1) * h), conn: new Map(), hazard: new Map() };
@@ -456,18 +508,19 @@ function buildLevel(map, L, set) {
   const inst = (list, m, cast) => { if (!list.length) return; const im = new THREE.InstancedMesh(GEO.box, m, list.length), o3 = new THREE.Object3D(); list.forEach((s, i) => { o3.position.set(s[0], s[1], s[2]); o3.scale.set(s[3], s[4], s[5]); o3.updateMatrix(); im.setMatrixAt(i, o3.matrix); }); im.castShadow = cast; im.receiveShadow = true; g.add(im); };
   inst(segs, wallMat, true); inst(glass, mat(0xbfe3f7, { opacity: 0.28 }), false);
   // props
-  const lights = [], emit = [];
+  const lights = [], emit = [], props = [];
   for (const o of L.objects) {
     const [ew, eh] = effSize(o), outer = new THREE.Group(), inner = new THREE.Group();
-    outer.position.set(o.x + ew / 2, 0, o.y + eh / 2); outer.rotation.y = -o.rotation * Math.PI / 180; inner.position.set(-o.w / 2, 0, -o.h / 2); outer.add(inner); g.add(outer);
+    outer.position.set(o.x + ew / 2, 0, o.y + eh / 2); outer.rotation.y = -o.rotation * Math.PI / 180; inner.position.set(-o.w / 2, 0, -o.h / 2); outer.add(inner); g.add(outer); props.push(outer);
     (PROPS[o.typeId] || ((k, w, h) => { const t = TALL[o.typeId]; if (t) k.box(0.14, 0, 0.14, w - 0.28, Math.max(0.15, t * 1.5), h - 0.28, HAZARDS.has(o.typeId) ? (HAZ_TINT[o.typeId] || 0xc4503c) : 0xb09c80); else k.box(0.08, 0, 0.08, w - 0.16, 0.03, h - 0.16, HAZARDS.has(o.typeId) ? (HAZ_TINT[o.typeId] || 0xc4503c) : 0xa89f8c); }))(kit(inner), o.w, o.h);
     for (let y = o.y; y < o.y + eh; y++) for (let x = o.x; x < o.x + ew; x++) { if (!cellOf(L, x, y)) continue; const i = y * w + x; if (BLOCKS.has(o.typeId)) nav.solid[i] = 1; if (CONNECTORS.has(o.typeId)) nav.conn.set(i, o); if (HAZARDS.has(o.typeId)) nav.hazard.set(i, o); }
     const li = LIGHTS[o.typeId]; if (li) lights.push({ x: o.x + ew / 2, y: li[2], z: o.y + eh / 2, r: li[0], color: li[1], seed: lights.length * 1.7 });
     const em = EMBERS[o.typeId]; if (em) emit.push({ x: o.x + ew / 2, y: em[0], z: o.y + eh / 2, n: em[1] });
   }
+  const { near, tiles } = batchProps(g, props, flames, lights);
   const ao = buildAO(L, edges); g.add(ao);
   const parts = buildParticles(emit, lights); if (parts) g.add(parts.group);
-  return { L, group: g, ceiling, nav, doors, lights, open, baseY: L.elevation * FT, flames, ao, parts };
+  return { L, group: g, ceiling, nav, doors, lights, open, baseY: L.elevation * FT, flames, ao, parts, near, tiles };
 }
 function loadMap(map) {
   if (world) { scene.remove(world.root); }
@@ -520,7 +573,8 @@ function updateLights(t) {
   const walk = state.mode === "walk", lv = world.levels[state.level], P = state.P;
   const ref = walk ? [P.x, P.z] : [state.target.x, state.target.z];
   const near = walk ? lv.lights.map((l) => ({ l, d: Math.hypot(l.x - ref[0], l.z - ref[1]) })).sort((a, b) => a.d - b.d).slice(0, POOL.length) : [];
-  POOL.forEach((pl, i) => { const n = near[i]; if (!n) { pl.intensity = 0; return; } const l = n.l; pl.position.set(l.x, lv.group.position.y + l.y, l.z); pl.color.setHex(l.color); pl.distance = l.r * 1.5; pl.intensity = 1.25 * (0.9 + 0.1 * Math.sin(t * 11 + l.seed) * Math.sin(t * 7.3 + l.seed * 2)) * Math.max(0, 1 - n.d / 22); });
+  // A light at intensity 0 adds nothing to the picture, so it skips its shadow pass (six cube faces for these): in the overview all of them are off.
+  POOL.forEach((pl, i) => { const n = near[i]; if (!n) { pl.intensity = 0; pl.shadow.autoUpdate = false; return; } const l = n.l; pl.position.set(l.x, lv.group.position.y + l.y, l.z); pl.color.setHex(l.color); pl.distance = l.r * REACH; pl.intensity = 1.25 * (0.9 + 0.1 * Math.sin(t * 11 + l.seed) * Math.sin(t * 7.3 + l.seed * 2)) * Math.max(0, 1 - n.d / 22); pl.shadow.autoUpdate = pl.intensity > 0; });
   hand.intensity = walk && !lv.open ? 0.55 : 0; hand.position.copy(camera.position);
 }
 
@@ -664,7 +718,7 @@ $("bLoad").onclick = $("cardBtn").onclick = () => { $("file").value = ""; $("fil
 $("file").onchange = () => { const f = $("file").files[0]; if (!f) return; f.text().then((t) => { let d = null; try { d = JSON.parse(t); } catch (e) { d = null; } accept(d, f.name); }); };
 window.addEventListener("dragover", (ev) => ev.preventDefault());
 window.addEventListener("drop", (ev) => { ev.preventDefault(); const f = ev.dataTransfer && ev.dataTransfer.files[0]; if (f) f.text().then((t) => { let d = null; try { d = JSON.parse(t); } catch (e) { d = null; } accept(d, f.name); }); });
-window.Spike = { state, setMode, interact, get world() { return world; }, canStand: (x, z) => canStand(world.levels[state.level].nav, x, z), doorAhead: () => { const d = doorAhead(); return d ? { state: d.d.e.state, variant: d.d.e.variant, dist: d.dist } : null; }, info: () => ({ fps, calls: renderer.info.render.calls, tris: renderer.info.render.triangles, level: state.level, mode: state.mode, x: state.P.x, z: state.P.z, y: state.P.y }) };
+window.Spike = { state, setMode, interact, get world() { return world; }, canStand: (x, z) => canStand(world.levels[state.level].nav, x, z), doorAhead: () => { const d = doorAhead(); return d ? { state: d.d.e.state, variant: d.d.e.variant, dist: d.dist } : null; }, info: () => ({ fps, calls: renderer.info.render.calls, tris: renderer.info.render.triangles, level: state.level, mode: state.mode, x: state.P.x, z: state.P.z, y: state.P.y, pointShadows: POOL.filter((l) => l.castShadow && l.shadow.autoUpdate).length }) };
 // Test hooks for the screenshot script: switch effects and read particle state without clicking.
 window.Spike.fx = { get shadows() { return FX.ao; }, get particles() { return FX.particles; }, get reduced() { return FX.reduced; }, setShadows: (on) => setFX("ao", on), setParticles: (on) => setFX("particles", on), setReduced: (on) => { FX.reduced = !!on; if (world) for (const lv of world.levels) if (lv.parts) lv.parts.at = null; syncFX(); },
   sample: () => { const lv = world.levels[state.level]; if (!lv.parts) return null; const p = lv.parts.group.children[0].geometry.attributes.position; return [p.getX(0), p.getY(0), p.getZ(0)]; } };
