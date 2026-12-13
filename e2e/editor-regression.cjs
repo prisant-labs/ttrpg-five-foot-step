@@ -137,7 +137,7 @@ const only = process.argv[2] || 'all';
   log('export', [dl2.suggestedFilename(), fs.statSync(png).size]);
 
   // First person draws at a row count that depends on machine speed. Pin today's look (Normal, 380 rows, the size every reference screenshot was taken at) so screenshots match on any machine.
-  await G(() => Gridwalk.Raycaster.setDetail('normal', { adapt: false, rows: 380 }));
+  await G(() => { Gridwalk.Raycaster.setDetail('normal', { adapt: false, rows: 380 }); Gridwalk.Raycaster.pinClock(0); }); // pinClock(0): torch flicker and the water ripple hold their first moment (the plain water texture), so a screenshot never depends on when it is taken
   // ---------- M3 first person
   await page.keyboard.press('Tab'); await page.waitForTimeout(900);
   log('fp', await G(() => Object.assign({ mode: Gridwalk.Editor.state.mode }, Gridwalk.Raycaster.debug())));
