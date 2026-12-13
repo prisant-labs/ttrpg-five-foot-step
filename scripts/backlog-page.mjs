@@ -45,6 +45,21 @@ export function parseBacklog(markdown) {
   return rows;
 }
 
+/** Reads the bullets under "## Done" in docs/BACKLOG.md: the work that shipped. */
+export function parseDone(markdown) {
+  const lines = markdown.split(/\r?\n/);
+  const start = lines.findIndex((l) => /^##\s+Done\s*$/.test(l));
+  if (start < 0) return [];
+  const out = [];
+  for (let i = start + 1; i < lines.length && !/^##\s/.test(lines[i]); i++) {
+    const m = /^-\s+\*\*(.+?)\*\*\s*(.*)$/.exec(lines[i]);
+    if (!m) continue;
+    const issue = /\[#(\d+)\]\(/.exec(m[2]);
+    out.push({ title: plain(m[1]).replace(/\.$/, ""), text: plain(m[2]), issue: issue ? Number(issue[1]) : null });
+  }
+  return out;
+}
+
 /** Reads the checklist in the tracking issue's body. Returns one object per checklist line. */
 export function parseTracking(body) {
   const items = [];
@@ -124,6 +139,7 @@ export function buildPage(data) {
   const rowsClosed = rows.filter((r) => r.state === "closed").length;
   const rowsOpen = rows.length - rowsClosed;
   const areas = [...new Set(rows.map((r) => r.area))].sort((a, b) => a.localeCompare(b));
+  const done = data.done || [];
   const trackNo = data.tracking?.number ?? TRACKING_ISSUE;
   const built = stamp(new Date(data.builtAt));
   const source = data.branch && data.branch !== "main" ? `branch ${data.branch}` : "main";
@@ -132,15 +148,17 @@ export function buildPage(data) {
     ? `The art and content run has finished ${itemsDone} of its ${items.length} items.`
     : "The backlog has no tracked run items.";
 
-  const tiles = items.map((it) => {
+  const tiles = items.map((it, n) => {
     const nums = it.refs.length ? it.refs : (it.mentions || []).slice(0, 2);
-    const label = nums.length ? nums.map((n) => `#${n}`).join(" ") : `Stage ${it.stageNo || "?"}`;
-    const inner = `<span class="ref">${escapeHtml(label)}</span><span class="nm">${escapeHtml(tail(shortName(it.name)))}</span><span class="st">${it.done ? "Done" : "Open"}</span>`;
-    const cls = `tile ${it.done ? "done" : "todo"}`;
+    // A ticked-off item shows Done. An open item whose own issue is already closed says so, because the
+    // checklist on the tracking issue has not been ticked yet.
+    const staleTick = !it.done && nums.length > 0 && nums.every((x) => issues.get(x) && String(issues.get(x).state).toUpperCase() === "CLOSED");
+    const refs = nums.length
+      ? nums.map((x) => `<a class="r" href="${REPO_URL}/issues/${x}">#${x}</a>`).join(" ")
+      : `<span class="r">Item ${n + 1}</span>`;
+    const status = it.done ? "Done" : staleTick ? "Issue closed, not ticked" : "Open";
     const title = escapeHtml(`${it.stage}: ${it.name}`);
-    return it.issue
-      ? `<li><a class="${cls}" href="${REPO_URL}/issues/${it.issue}" title="${title}">${inner}</a></li>`
-      : `<li><span class="${cls}" title="${title}">${inner}</span></li>`;
+    return `<li class="tile ${it.done ? "done" : "todo"}" title="${title}"><span class="ref">${refs}</span><span class="nm">${escapeHtml(tail(shortName(it.name)))}</span><span class="st">${status}</span></li>`;
   });
   // One group per stage, so the strip reads in the run's order.
   const stages = [];
@@ -210,16 +228,22 @@ h2 { font-size: 1.2rem; font-weight: 600; margin-bottom: 8px; }
 .stage { margin: 0 0 14px; }
 .stage h3 { font-size: .95rem; font-weight: 600; color: var(--muted); margin-bottom: 6px; font-family: var(--font-body); }
 .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 8px; margin: 0; padding: 0; list-style: none; }
-.tile { display: grid; gap: 2px; width: 100%; height: 100%; min-height: 44px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 6px; text-decoration: none; font-weight: 400; color: var(--text); }
-.tile .ref { font-weight: 700; font-variant-numeric: tabular-nums; }
+.tile { display: grid; gap: 2px; align-content: start; min-height: 44px; padding: 0 10px 8px; border: 1px solid var(--line); border-radius: 6px; font-weight: 400; color: var(--text); }
+.tile .ref { font-weight: 700; font-variant-numeric: tabular-nums; display: flex; flex-wrap: wrap; }
 .tile .nm { font-size: .8125rem; line-height: 1.3; text-wrap: balance; }
 .tile .st { font-size: .75rem; }
 .tile.todo { background: var(--panel); }
 .tile.todo .ref { color: var(--brass-text); }
+.tile.todo .st { text-wrap: balance; }
 .tile.todo .st { color: var(--muted); }
 .tile.done { background: var(--brass); border-color: var(--brass); color: var(--brass-ink); }
 .tile.done .st { font-weight: 700; }
-a.tile:hover { border-color: var(--muted); }
+.tile .r { display: inline-flex; align-items: center; min-height: 44px; margin-right: 8px; }
+.tile.done a.r { color: var(--brass-ink); }
+details { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 0 14px; }
+summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; font-weight: 600; }
+.shipped { margin: 0; padding: 0 0 12px 20px; }
+.shipped li { margin: 0 0 8px; }
 .filters { display: flex; flex-wrap: wrap; gap: 12px 16px; align-items: end; margin: 28px 0 12px; padding: 12px; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; }
 .field { display: grid; gap: 4px; }
 .field > label, .field > .lab { font-size: .875rem; color: var(--muted); }
@@ -274,7 +298,7 @@ tr.closed td.status { color: var(--brass-text); font-weight: 700; }
 </header>
 <section class="strip" aria-labelledby="run-h">
 <h2 id="run-h">The run, item by item</h2>
-<p class="lede">Each tile is one item on the tracking issue, #${trackNo}. A filled tile is ticked, and a tile with an issue number links to it.</p>
+<p class="lede">Each tile is one item on the tracking issue, #${trackNo}. A filled tile is ticked, and each issue number links to its issue. A tile that says the issue is closed but not ticked means the checklist has not caught up.</p>
 <div id="strip" style="margin-top:14px">
 ${stages.map((s) => `<div class="stage"><h3>${escapeHtml(s.name)}</h3><ul class="tiles">${s.tiles.join("")}</ul></div>`).join("\n")}
 </div>
@@ -301,6 +325,13 @@ ${body}
 </tbody>
 </table>
 </section>
+${done.length ? `<section aria-labelledby="done-h">
+<h2 id="done-h" style="margin-top:28px">Shipped, off the list</h2>
+<details id="done-box"><summary>Show the ${done.length} shipped items</summary>
+<ul class="shipped">
+${done.map((d) => `<li><strong>${escapeHtml(d.title)}.</strong> ${escapeHtml(tail(d.text))}${d.issue ? ` <a href="${REPO_URL}/issues/${d.issue}">#${d.issue}</a>` : ""}</li>`).join("")}
+</ul></details>
+</section>` : ""}
 <p class="foot" id="built">Built ${escapeHtml(built)} from ${escapeHtml(source)} at commit ${escapeHtml(data.commit)}. Run npm run backlog:page again to refresh this page.</p>
 </div>
 <script type="application/json" id="data">${jsonForScript(clientData)}</script>
@@ -359,10 +390,11 @@ export function main() {
   const rows = parseBacklog(readFileSync(resolve(ROOT, "docs/BACKLOG.md"), "utf8"));
   const issues = JSON.parse(issuesFile ? readFileSync(issuesFile, "utf8")
     : gh(["issue", "list", "-R", REPO, "--state", "all", "--limit", "400", "--json", "number,title,state,closedAt,url"]));
+  const shipped = parseDone(readFileSync(resolve(ROOT, "docs/BACKLOG.md"), "utf8"));
   const trackingIssue = JSON.parse(trackingFile ? readFileSync(trackingFile, "utf8")
     : gh(["issue", "view", String(TRACKING_ISSUE), "-R", REPO, "--json", "number,title,state,body"]));
   const tracking = { number: trackingIssue.number, title: trackingIssue.title, state: trackingIssue.state, items: parseTracking(trackingIssue.body) };
-  const data = { rows, tracking, issues, builtAt: new Date().toISOString(), commit: git(["rev-parse", "--short", "HEAD"]) || "unknown", branch: git(["rev-parse", "--abbrev-ref", "HEAD"]) };
+  const data = { rows, done: shipped, tracking, issues, builtAt: new Date().toISOString(), commit: git(["rev-parse", "--short", "HEAD"]) || "unknown", branch: git(["rev-parse", "--abbrev-ref", "HEAD"]) };
   mkdirSync(dirname(out), { recursive: true });
   writeFileSync(out, buildPage(data));
   const closed = new Set(issues.filter((i) => String(i.state).toUpperCase() === "CLOSED").map((i) => i.number));

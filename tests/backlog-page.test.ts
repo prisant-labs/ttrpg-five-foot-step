@@ -1,6 +1,15 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { buildPage, parseBacklog, parseTracking } from "../scripts/backlog-page.mjs";
+// The script is plain JavaScript with no type file, so the three functions are typed here.
+// @ts-ignore
+import * as page from "../scripts/backlog-page.mjs";
+
+type Row = { rank: number; title: string; size: string; area: string; issue: number; why: string };
+type Item = { done: boolean; issue: number | null; refs: number[]; name: string; stage: string; stageNo: number };
+const parseBacklog = page.parseBacklog as (md: string) => Row[];
+const parseTracking = page.parseTracking as (body: string) => Item[];
+const parseDone = page.parseDone as (md: string) => { title: string; text: string; issue: number | null }[];
+const buildPage = page.buildPage as (data: unknown) => string;
 
 /**
  * The backlog page (issue #97) is built by scripts/backlog-page.mjs from docs/BACKLOG.md, the issues and the
@@ -25,6 +34,17 @@ describe("parseBacklog", () => {
       expect(r.area.length).toBeGreaterThan(0);
     }
     expect(new Set(rows.map((r) => r.issue)).size).toBe(rows.length);
+  });
+});
+
+describe("parseDone", () => {
+  it("returns every bullet under Done, with its issue number when it has one", () => {
+    const done = parseDone(backlog);
+    const bullets = backlog.slice(backlog.indexOf("## Done")).split("\n").filter((l) => l.startsWith("- **"));
+    expect(done.length).toBe(bullets.length);
+    expect(done.length).toBeGreaterThan(5);
+    expect(done[0].title).toContain("Editor layout with a left dock");
+    expect(done[0].issue).toBe(83);
   });
 });
 
