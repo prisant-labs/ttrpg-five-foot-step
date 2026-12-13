@@ -370,12 +370,12 @@ const Raycaster = (() => {
   const pg = (c, k, p) => { c.fillStyle = k; c.beginPath(); c.moveTo(p[0], p[1]); for (let i = 2; i < p.length; i += 2) c.lineTo(p[i], p[i + 1]); c.closePath(); c.fill(); };
   const ln = (c, k, w, p) => { c.strokeStyle = k; c.lineWidth = w; c.beginPath(); c.moveTo(p[0], p[1]); for (let i = 2; i < p.length; i += 2) c.lineTo(p[i], p[i + 1]); c.stroke(); };
   /* Shading kit (#95) for sprites: the map icons' ramps (Render2D.kit), with light from above and a little left. Draw on the 64-unit grid T: at High,
-     texFrom scales the context, so the same calls draw twice the size. Same arguments as box, orb and pg; f is the form (0 flat, 1 ball, 2 curved face).
+     texFrom scales the context, so the same calls draw twice the size. Same arguments as box, orb and pg; f is the form (0 flat, 1 ball, 2 curved face; add 4 for a sunk part, lit from the other side).
      kCyl is an upright cylinder, lit from the left; call kGround last for anything that stands on the floor. */
-  const KIT = Render2D.kit, kb = (c, f, x, y, w, h, k, b, lx, ly) => KIT.body(c, b, f, x, y, w, h, k, lx || 0.4, ly || 0.92, T, 1.1);
+  const KIT = Render2D.kit, kb = (c, f, x, y, w, h, k, b, lx, ly) => KIT.body(c, b, f, x, y, w, h, k, lx || 0.4, ly || 0.92, T, 1.1, true);
   const kRect = (c, x, y, w, h) => () => { c.beginPath(); c.rect(x, y, w, h); };
   const kBox = (c, x, y, w, h, k, f) => kb(c, f || 0, x, y, w, h, k, kRect(c, x, y, w, h));
-  const kCyl = (c, x, y, w, h, k) => kb(c, 2, x, y, w, h, k, kRect(c, x, y, w, h), 0.97, 0.24);
+  const kCyl = (c, x, y, w, h, k) => kb(c, 3, x, y, w, h, k, kRect(c, x, y, w, h), 0.97, 0.24);
   const kOrb = (c, x, y, r, k) => kb(c, 1, x - r, y - r, r * 2, r * 2, k, () => { c.beginPath(); c.arc(x, y, r, 0, 7); });
   const kPg = (c, k, p, f) => { const [x, y, w, h] = KIT.bbox(p); kb(c, f || 0, x, y, w, h, k, () => { c.beginPath(); c.moveTo(p[0], p[1]); for (let i = 2; i < p.length; i += 2) c.lineTo(p[i], p[i + 1]); c.closePath(); }); };
   const kGround = (c) => KIT.ground(c, T);

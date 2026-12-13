@@ -179,25 +179,36 @@ const Render2D = (() => {
   /** Five tones from one base colour: [highlight, lit, base, shade, deep]. Warm light, cool shadow; each step is darker in grey too. */
   function ramp(k) { let r = ramps.get(k); if (!r) ramps.set(k, r = [mix(k, "#fff8e8", 0.6), mix(k, "#fff3d6", 0.3), k, mix(k, "#1d2238", 0.34), mix(k, "#121320", 0.58)]); return r; }
   let LX = 0.707, LY = 0.707; // the direction the map light travels; drawObject turns it into the object's own frame
-  /** A band inside the shape build() makes: the shape moved by (dx, dy), stroked w wide, clipped to the original. Moved by its own width, it lies only on the edges facing away from the move.
-      Source-atop keeps the alpha the fill left, so a sprite's edge pixels (and its silhouette) do not change. */
-  function band(c, build, dx, dy, w, k) { c.save(); build(0); c.clip(); c.globalCompositeOperation = "source-atop"; c.translate(dx, dy); build(0); c.lineWidth = w; c.strokeStyle = k; c.stroke(); c.restore(); }
+  /** Bands inside the shape build() makes: for each [dx, dy, w, colour], the shape moved by (dx, dy), stroked w wide, clipped to the original. Moved by its own width, a band lies only on the edges facing away from the move.
+      Source-atop (atop, for sprites) keeps the alpha the fill left, so a sprite's edge pixels and silhouette do not change; the map is opaque underneath, so it skips that. One clip serves all the bands. */
+  function bands(c, build, list, atop) {
+    c.save(); build(0); c.clip(); if (atop) c.globalCompositeOperation = "source-atop";
+    let px = 0, py = 0;
+    for (const [dx, dy, w, k] of list) { c.translate(dx - px, dy - py); px = dx; py = dy; build(0); c.lineWidth = w; c.strokeStyle = k; c.stroke(); }
+    c.restore();
+  }
+  const band = (c, build, dx, dy, w, k, atop) => bands(c, build, [[dx, dy, w, k]], atop);
   function bbox(p) { let x = 1e9, y = 1e9, X = -1e9, Y = -1e9; for (let i = 0; i < p.length; i += 2) { x = Math.min(x, p[i]); X = Math.max(X, p[i]); y = Math.min(y, p[i + 1]); Y = Math.max(Y, p[i + 1]); } return [x, y, X - x, Y - y]; }
-  /** Fill with light along (lx, ly). Stops per form f: 0 flat, 1 ball, 2 curved across its short side. */
+  /** Fill with light along (lx, ly). Form f (the low two bits): 0 flat, 1 ball, 2 curved across its short side, 3 an upright cylinder (always across its width, however squat).
+      Add 4 for a sunk part: the light is reversed. Any other bit is ignored here, so no flag can index past the tables. */
   function lightFill(c, build, f, x, y, w, h, k, lx, ly) {
+    if (f & 4) { lx = -lx; ly = -ly; }
+    f &= 3;
     const R = ramp(k), cx = x + w / 2, cy = y + h / 2, r = Math.min(w, h) / 2, s = (Math.abs(lx) * w + Math.abs(ly) * h) / 2, sx = lx < 0 ? -w / 2 : w / 2, sy = ly < 0 ? -h / 2 : h / 2;
-    const st = [[0, R[1], 0.5, k, 1, R[3]], [0, R[0], 0.4, R[1], 0.8, k, 1, R[3]], [0, k, 0.3, R[1], 0.62, k, 1, R[3]]][f];
-    const g = f === 1 ? c.createRadialGradient(cx - lx * r * 0.45, cy - ly * r * 0.45, r * 0.05, cx, cy, r) : f === 2 ? (w < h ? c.createLinearGradient(cx - sx, 0, cx + sx, 0) : c.createLinearGradient(0, cy - sy, 0, cy + sy)) : c.createLinearGradient(cx - lx * s, cy - ly * s, cx + lx * s, cy + ly * s);
+    const st = [[0, R[1], 0.5, k, 1, R[3]], [0, R[0], 0.4, R[1], 0.8, k, 1, R[3]], [0, k, 0.3, R[1], 0.62, k, 1, R[3]]][f === 3 ? 2 : f];
+    const g = f === 1 ? c.createRadialGradient(cx - lx * r * 0.45, cy - ly * r * 0.45, r * 0.05, cx, cy, r) : f > 1 ? (f === 3 || w < h ? c.createLinearGradient(cx - sx, 0, cx + sx, 0) : c.createLinearGradient(0, cy - sy, 0, cy + sy)) : c.createLinearGradient(cx - lx * s, cy - ly * s, cx + lx * s, cy + ly * s);
     for (let i = 0; i < st.length; i += 2) g.addColorStop(st[i], st[i + 1]);
     build(0); c.fillStyle = g; c.fill();
   }
   /** One shaded body: light fill, a soft shadow edge away from the light, a rim toward it, then an inner outline ow wide (0: none). u is 1 on the map, T on a sprite. */
-  function body(c, build, f, x, y, w, h, k, lx, ly, u, ow) {
+  function body(c, build, f, x, y, w, h, k, lx, ly, u, ow, atop) {
+    if (f & 4) { lx = -lx; ly = -ly; }
+    f &= 3;
     const R = ramp(k), m = Math.min(w, h), d = Math.min(u * 0.05, m * 0.18), e = Math.min(u * 0.03, m * 0.12);
     lightFill(c, build, f, x, y, w, h, k, lx, ly);
-    band(c, build, -lx * d, -ly * d, d, rgba(R[4], 0.3));
-    band(c, build, lx * e, ly * e, e, rgba(R[0], 0.6));
-    if (ow) band(c, build, 0, 0, ow * 2, R[3]);
+    const list = [[-lx * d, -ly * d, d, rgba(R[4], 0.3)], [lx * e, ly * e, e, rgba(R[0], 0.6)]];
+    if (ow) list.push([0, 0, ow * 2, R[3]]);
+    bands(c, build, list, atop);
   }
   /** Sprite ground contact: darken the bottom of what is drawn so far (source-atop keeps the silhouette). Call it last. */
   function ground(c, u) {
@@ -205,19 +216,21 @@ const Render2D = (() => {
     g.addColorStop(0, "rgba(14,12,22,0)"); g.addColorStop(1, "rgba(14,12,22,.4)");
     c.save(); c.globalCompositeOperation = "source-atop"; c.fillStyle = g; c.fillRect(0, 0, u, u); c.restore();
   }
-  /** A kit body on the map; m is a MAT entry (only m[1], the base, is read). f: 0 flat, 1 ball, 2 curved; add 4 for a sunk shape (light reversed: a lid, a hollow),
-      8 for a contact shadow on the part beneath. Tactical and Painted shade it; Parchment keeps its muted flat wash with an ink wash on the shadow side. */
+  /** A kit body on the map; m is a MAT entry (only m[1], the base, is read). f: 0 flat, 1 ball, 2 curved, 3 upright cylinder; add 4 for a sunk shape (light reversed: a lid, a hollow),
+      8 for a contact shadow on the part beneath, 16 for no ink outline (a part that had none before), 32 for the plain ink outline in Painted (what circ, rect and poly drew;
+      without it Painted draws block and disc's softer one). Tactical and Painted shade it; Parchment keeps its muted flat wash with an ink wash on the shadow side. */
   function kShape(c, build, x, y, w, h, m, f) {
     const k = m[1], s = f & 4 ? -1 : 1, lx = LX * s, ly = LY * s;
     if (f & 8 && DETAIL && !SKETCH) { c.save(); c.translate(LX * 0.04, LY * 0.04); build(0); c.fillStyle = "rgba(0,0,0,.3)"; c.fill(); c.restore(); }
     if (SKETCH) { build(0); c.fillStyle = col(k); c.fill(); if (DETAIL) band(c, build, -lx * 0.07, -ly * 0.07, 0.07, rgba(INK, 0.2)); }
     else if (DETAIL) body(c, build, f & 3, x, y, w, h, k, lx, ly, 1, 0); else lightFill(c, build, f & 3, x, y, w, h, k, lx, ly);
-    shape(c, build, null, INK);
+    if (f & 16) return;
+    if (PAINT && !(f & 32)) { const lw = c.lineWidth; c.lineWidth = lw * 0.75; shape(c, build, null, "rgba(24,14,6,.75)"); c.lineWidth = lw; } else shape(c, build, null, INK);
   }
   // The kit's block, disc and poly. Like block and circ, they skip an empty box and keep a radius above 0 (a negative one would throw).
   const kBlock = (c, x, y, w, h, m, r, f) => { if (w > 0 && h > 0) kShape(c, (s) => rectPath(c, x, y, w, h, r == null ? 0.05 : r, s), x, y, w, h, m, f || 0); };
   const kDisc = (c, x, y, r, m, f) => { r = Math.max(0.001, r); kShape(c, (s) => circPath(c, x, y, r, s), x - r, y - r, r * 2, r * 2, m, f == null ? 1 : f); };
-  const kPoly = (c, p, m, f) => { const [x, y, w, h] = bbox(p); kShape(c, (s) => pathPts(c, p, true, s), x, y, w, h, m, f || 0); };
+  const kPoly = (c, p, m, f) => { const [x, y, w, h] = bbox(p); kShape(c, (s) => pathPts(c, p, true, s), x, y, w, h, m, (f || 0) | 32); };
   function flame(c, x, y, r) {
     const tear = (px, py, pr) => { c.beginPath(); c.arc(px, py, pr, -Math.PI * 0.2, Math.PI * 1.2); c.lineTo(px, py - pr * 1.7); c.closePath(); };
     tear(x, y, r); c.fillStyle = col("#ff8a2a"); c.fill(); c.strokeStyle = INK; c.stroke();
@@ -302,13 +315,13 @@ const Render2D = (() => {
     },
     chest(c, w, h) {
       kBlock(c, 0.13, 0.2, w - 0.26, h - 0.4, MAT.wood, 0.05);
-      if (DETAIL) thin(c, 0.5, () => { kBlock(c, 0.23, 0.225, 0.07, h - 0.45, MAT.iron, 0); kBlock(c, w - 0.3, 0.225, 0.07, h - 0.45, MAT.iron, 0); line(c, [0.15, h / 2 - 0.03, w - 0.15, h / 2 - 0.03], MAT.wood[2]); });
+      if (DETAIL) thin(c, 0.5, () => { kBlock(c, 0.23, 0.225, 0.07, h - 0.45, MAT.iron, 0, 16); kBlock(c, w - 0.3, 0.225, 0.07, h - 0.45, MAT.iron, 0, 16); line(c, [0.15, h / 2 - 0.03, w - 0.15, h / 2 - 0.03], MAT.wood[2]); });
       thin(c, 0.6, () => kBlock(c, w / 2 - 0.07, h / 2 - 0.11, 0.14, 0.17, MAT.gold, 0.02, 8));
     },
     barrel(c, w, h) {
       const r = Math.min(w, h) / 2 - 0.14;
       kDisc(c, w / 2, h / 2, r, MAT.wood);
-      if (DETAIL) thin(c, 0.6, () => { kDisc(c, w / 2, h / 2, r * 0.66, MAT.wood, 4); circ(c, w / 2 + r * 0.25, h / 2 - r * 0.1, 0.035, MAT.woodDk[2]); });
+      if (DETAIL) thin(c, 0.6, () => { kDisc(c, w / 2, h / 2, r * 0.66, MAT.wood, 4 | 16); circ(c, w / 2, h / 2, r * 0.66, null, MAT.wood[2]); circ(c, w / 2 + r * 0.25, h / 2 - r * 0.1, 0.035, MAT.woodDk[2]); });
     },
     crate(c, w, h) {
       block(c, 0.13, 0.13, w - 0.26, h - 0.26, MAT.wood, 0.03);
@@ -319,7 +332,7 @@ const Render2D = (() => {
       const cols = ["#a8424a", "#3f6fa8", "#3f8f4d", "#d7a544", "#7b4fa0"], step = DETAIL ? 0.13 : 0.3, bw = DETAIL ? 0.1 : 0.24; let i = 0;
       for (let x = 0.12; x < w - 0.12 - bw * 0.6; x += step) rect(c, x, 0.27, Math.min(bw, w - 0.11 - x), h - 0.54, cols[i++ % cols.length]);
     },
-    altar(c, w, h) { kBlock(c, 0.07, 0.13, w - 0.14, h - 0.26, MAT.stone, 0.04); kBlock(c, w * 0.33, 0.155, w * 0.34, h - 0.31, MAT.red, 0); thin(c, 0.7, () => kDisc(c, w / 2, h / 2, 0.1, MAT.gold, 9)); },
+    altar(c, w, h) { kBlock(c, 0.07, 0.13, w - 0.14, h - 0.26, MAT.stone, 0.04); kBlock(c, w * 0.33, 0.155, w * 0.34, h - 0.31, MAT.red, 0, 16); thin(c, 0.7, () => kDisc(c, w / 2, h / 2, 0.1, MAT.gold, 9)); },
     throne(c, w, h) {
       block(c, 0.19, 0.3, w - 0.38, h - 0.44, MAT.red, 0.05); block(c, 0.13, 0.09, w - 0.26, 0.23, MAT.gold, 0.05);
       thin(c, 0.8, () => { block(c, 0.09, 0.33, 0.13, h - 0.5, MAT.gold, 0.03); block(c, w - 0.22, 0.33, 0.13, h - 0.5, MAT.gold, 0.03); });
@@ -459,9 +472,9 @@ const Render2D = (() => {
     lily_pads(c, w, h) { for (const [x, y, r] of [[0.34, 0.36, 0.2], [0.66, 0.58, 0.17], [0.36, 0.72, 0.12]]) { circ(c, x, y, r, MAT.green[1], INK); thin(c, 0.6, () => line(c, [x, y, x + r, y - r * 0.3], INK)); } circ(c, 0.68, 0.3, 0.07, "#f5b6d0", INK); },
     rail_track(c, w, h) { for (let y = 0.1; y < h; y += 0.3) rect(c, 0.16, y, w - 0.32, 0.1, MAT.woodDk[1], INK); bar(c, 0.32, 0.02, 0.32, h - 0.02, 0.05, MAT.iron); bar(c, w - 0.32, 0.02, w - 0.32, h - 0.02, 0.05, MAT.iron); },
     tracks(c, w, h) { c.save(); c.globalAlpha *= 0.6; for (let i = 0; i < 4; i++) { const y = 0.25 + i * (h - 0.5) / 3, x = i % 2 ? 0.62 : 0.38; c.beginPath(); c.ellipse(x, y, 0.07, 0.12, 0, 0, TAU); c.fillStyle = col("#3a2c1c"); c.fill(); } c.restore(); },
-    well(c, w, h) { kDisc(c, w / 2, h / 2, 0.38, MAT.stone); kDisc(c, w / 2, h / 2, 0.22, [0, "#2c5a80"], 5); bar(c, 0.12, h / 2, w - 0.12, h / 2, 0.05, MAT.woodDk); },
+    well(c, w, h) { kDisc(c, w / 2, h / 2, 0.38, MAT.stone); kDisc(c, w / 2, h / 2, 0.22, [0, "#2c5a80"], 5 | 32); bar(c, 0.12, h / 2, w - 0.12, h / 2, 0.05, MAT.woodDk); },
     fountain(c, w, h) { const m = Math.min(w, h); disc(c, w / 2, h / 2, m / 2 - 0.1, MAT.stone); circ(c, w / 2, h / 2, m / 2 - 0.28, "#6fb4e0", INK); if (DETAIL) thin(c, 0.6, () => circ(c, w / 2, h / 2, m / 2 - 0.5, null, "#d8f0ff")); disc(c, w / 2, h / 2, 0.2, MAT.stone); circ(c, w / 2, h / 2, 0.08, "#d8f0ff", INK); },
-    statue(c, w, h) { kBlock(c, 0.16, 0.16, w - 0.32, h - 0.32, MAT.stone, 0.04); kDisc(c, w / 2, h / 2 + 0.03, 0.2, MAT.sand, 9); kDisc(c, w / 2, h / 2 - 0.03, 0.09, MAT.sand, 9); },
+    statue(c, w, h) { kBlock(c, 0.16, 0.16, w - 0.32, h - 0.32, MAT.stone, 0.04); kDisc(c, w / 2, h / 2 + 0.03, 0.2, MAT.sand, 9); kDisc(c, w / 2, h / 2 - 0.03, 0.09, [0, MAT.sand[0]], 9 | 32); },
     pillar(c, w, h) { block(c, 0.12, 0.12, w - 0.24, h - 0.24, MAT.stone, 0.04); disc(c, w / 2, h / 2, 0.28, MAT.stone); },
     obelisk(c, w, h) { const p = [w * 0.5, h * 0.1, w * 0.84, h * 0.46, w * 0.62, h * 0.9, w * 0.3, h * 0.84, w * 0.16, h * 0.42]; poly(c, p, MAT.stone[1]); if (DETAIL && !SKETCH) poly(c, [w * 0.5, h * 0.1, w * 0.5, h * 0.5, w * 0.16, h * 0.42], MAT.stone[0]); poly(c, p, null, INK); thin(c, 0.6, () => { line(c, [w * 0.44, h * 0.56, w * 0.58, h * 0.56], INK); line(c, [w * 0.5, h * 0.5, w * 0.5, h * 0.68], INK); }); },
     gravestone(c, w, h) { rect(c, 0.3, 0.52, w - 0.6, h - 0.6, "#6a5a44", null, 0.1); block(c, 0.26, 0.12, w - 0.52, 0.5, MAT.stone, 0.2); thin(c, 0.8, () => { line(c, [w / 2, 0.22, w / 2, 0.48], MAT.stone[2]); line(c, [w / 2 - 0.1, 0.31, w / 2 + 0.1, 0.31], MAT.stone[2]); }); },
@@ -679,13 +692,40 @@ const Render2D = (() => {
 
   /* ---- objects ---- */
   function objectFrame(c, o) { const [ew, eh] = effSize(o); c.translate(o.x + ew / 2, o.y + eh / 2); c.rotate((o.rotation || 0) * Math.PI / 180); c.translate(-o.w / 2, -o.h / 2); }
+  /* The kit's redrawn objects cost several clipped strokes each, so they are drawn once per look and reused. A cached copy is the object's own pixels (drawn at the same scale and turn, with its
+     origin on a whole device pixel), blitted back at a whole pixel; the object always sits on a whole pixel, cached or not, so the two give the same picture. A copy is built the second time a
+     look is wanted, so a zoom that changes the scale every frame draws directly. In Parchment the pen wobble depends on where an object stands; here it takes one of eight settings, so a look is shared by the objects that share one. */
+  const KIT_ICONS = new Set(["barrel", "chest", "statue", "table", "bookshelf", "brazier", "altar", "tree", "boulder", "well"]), kitCache = new Map();
+  function drawKitIcon(c, icon, name, o) {
+    const M = c.getTransform(), a = M.a, b = M.b, cc = M.c, d = M.d, rel = 1e-6 * (Math.abs(a) + Math.abs(b) + Math.abs(cc) + Math.abs(d));
+    if (!((Math.abs(b) < rel && Math.abs(cc) < rel) || (Math.abs(a) < rel && Math.abs(d) < rel))) { icon(c, o.w, o.h); return; }
+    const e = Math.round(M.e), f = Math.round(M.f), w = o.w, h = o.h;
+    c.setTransform(a, b, cc, d, e, f);
+    if (SKETCH) SEED = Math.floor(Math.abs(SEED)) % 8;
+    const key = [name, SKETCH ? 1 : PAINT ? 2 : 0, INK, PAPER[0], PAPER[1], PAPER[2], DETAIL ? 1 : 0, w, h, o.rotation || 0, Math.round(a * 1e3), Math.round(b * 1e3), Math.round(cc * 1e3), Math.round(d * 1e3), SKETCH ? SEED : 0].join("|");
+    const ent = kitCache.get(key);
+    if (ent && ent.cv) { c.save(); c.setTransform(1, 0, 0, 1, 0, 0); c.globalAlpha = 1; c.drawImage(ent.cv, e - ent.tx, f - ent.ty); c.restore(); return; }
+    if (!ent) { if (kitCache.size > 600) kitCache.clear(); kitCache.set(key, { cv: null }); icon(c, w, h); return; }
+    const pad = 0.2, xs = [-pad, w + pad], ys = [-pad, h + pad];
+    let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+    for (const x of xs) for (const y of ys) { const X = a * x + cc * y, Y = b * x + d * y; x0 = Math.min(x0, X); x1 = Math.max(x1, X); y0 = Math.min(y0, Y); y1 = Math.max(y1, Y); }
+    const tx = -Math.floor(x0), ty = -Math.floor(y0), W = Math.ceil(x1) + tx + 1, H = Math.ceil(y1) + ty + 1;
+    if (W * H > 160000) { icon(c, w, h); return; }
+    const cv = document.createElement("canvas"); cv.width = W; cv.height = H;
+    const g = cv.getContext("2d"); g.setTransform(a, b, cc, d, tx, ty);
+    g.lineWidth = c.lineWidth; g.lineJoin = "round"; g.lineCap = "round";
+    icon(g, w, h);
+    ent.cv = cv; ent.tx = tx; ent.ty = ty;
+    c.save(); c.setTransform(1, 0, 0, 1, 0, 0); c.globalAlpha = 1; c.drawImage(cv, e - tx, f - ty); c.restore();
+  }
   function drawObject(c, o, alpha) {
-    const entry = CATALOG_BY_ID[o.typeId], a = (o.rotation || 0) * Math.PI / 180;
+    const entry = CATALOG_BY_ID[o.typeId], a = (o.rotation || 0) * Math.PI / 180, name = entry ? entry.icon2d : "unknown";
     LX = 0.707 * (Math.cos(a) + Math.sin(a)); LY = 0.707 * (Math.cos(a) - Math.sin(a)); // the kit's light stays top left on screen when the object turns
     c.save(); objectFrame(c, o);
     SEED = o.x * 13 + o.y * 29 + 3;
     c.lineWidth = DETAIL ? 0.045 : 0.075; c.lineJoin = "round"; c.lineCap = "round"; c.globalAlpha = alpha == null ? 1 : alpha;
-    (ICONS[entry ? entry.icon2d : "unknown"] || ICONS.unknown)(c, o.w, o.h);
+    const icon = ICONS[name] || ICONS.unknown;
+    if (KIT_ICONS.has(name) && ICONS[name] && (alpha == null || alpha === 1) && c.getTransform) drawKitIcon(c, icon, name, o); else icon(c, o.w, o.h);
     c.restore();
   }
   // Soft shadows (tactical): the same shape drawn in a few growing, faint layers, so the edge fades out instead of stopping.
@@ -1261,5 +1301,5 @@ const Render2D = (() => {
   function stamp(c, o) { usePen(STYLES.tactical, STYLES.tactical.palette(SETTINGS[0])); DETAIL = true; drawObject(c, o, 1); }
 
   return { draw, drawBackground, renderLevel, drawOverlay, measureLabel, createCache, renderToCanvas, thumb, stamp, STYLES, ICONS, terrainColor, hash, mix, rgbOf,
-    kit: { ramp, band, bbox, body, ground } };
+    kit: { ramp, band, bands, bbox, body, ground } };
 })();
