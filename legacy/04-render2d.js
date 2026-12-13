@@ -900,8 +900,9 @@ const Render2D = (() => {
     usePen(style, pal); DETAIL = z >= 18 * dpr;
     const sx = (x) => Math.round(ox + x * z), sy = (y) => Math.round(oy + y * z);
     const world = () => c.setTransform(z, 0, 0, z, ox, oy), device = () => c.setTransform(1, 0, 0, 1, 0, 0);
-    const x0 = clamp(Math.floor((clip.x - ox) / z), 0, level.width), x1 = clamp(Math.ceil((clip.x + clip.w - ox) / z), 0, level.width);
-    const y0 = clamp(Math.floor((clip.y - oy) / z), 0, level.height), y1 = clamp(Math.ceil((clip.y + clip.h - oy) / z), 0, level.height);
+    const pad = clip.pad || 0; // cells drawn beyond the clip (a repaint): what a neighbouring cell draws or shares across the clip's edge, such as a grid line, must be drawn again
+    const x0 = clamp(Math.floor((clip.x - ox) / z) - pad, 0, level.width), x1 = clamp(Math.ceil((clip.x + clip.w - ox) / z) + pad, 0, level.width);
+    const y0 = clamp(Math.floor((clip.y - oy) / z) - pad, 0, level.height), y1 = clamp(Math.ceil((clip.y + clip.h - oy) / z) + pad, 0, level.height);
     const near = (ax0, ay0, ax1, ay1, pad) => ax1 + pad >= x0 && ax0 - pad <= x1 && ay1 + pad >= y0 && ay0 - pad <= y1;
     const cellAt = (x, y) => (x >= 0 && y >= 0 && x < level.width && y < level.height ? level.cells[y][x] : null);
     const px1 = dpr / z;
@@ -926,8 +927,11 @@ const Render2D = (() => {
     // 1. floor fills in device pixels (no seams)
     if (pt) { // one textured fill per terrain
       world(); const byT = {};
+      if (x0 > 0 || y0 > 0 || x1 < level.width || y1 < level.height) { // a repaint: fill the terrains in the order a whole-level draw does (their edges overlap by a hair, so the order shows)
+        for (let y = 0; y < level.height; y++) for (let x = 0; x < level.width; x++) { const cl = level.cells[y][x]; if (cl && !byT[cl.terrainId]) byT[cl.terrainId] = []; }
+      }
       for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) { const cl = level.cells[y][x]; if (cl) (byT[cl.terrainId] = byT[cl.terrainId] || []).push(x, y); }
-      for (const t of Object.keys(byT)) { c.beginPath(); for (let i = 0; i < byT[t].length; i += 2) c.rect(byT[t][i] - 0.004, byT[t][i + 1] - 0.004, 1.008, 1.008); c.fillStyle = TEXNAME[t] ? paintPattern(c, TEXNAME[t]) : terrainColor(t); c.fill(); }
+      for (const t of Object.keys(byT)) { if (!byT[t].length) continue; c.beginPath(); for (let i = 0; i < byT[t].length; i += 2) c.rect(byT[t][i] - 0.004, byT[t][i + 1] - 0.004, 1.008, 1.008); c.fillStyle = TEXNAME[t] ? paintPattern(c, TEXNAME[t]) : terrainColor(t); c.fill(); }
     }
     device();
     for (let y = y0; y < (pt ? y0 : y1); y++) {
@@ -1263,6 +1267,19 @@ const Render2D = (() => {
   /** Direct, uncached draw of a whole scene (previews, export, tests). */
   function draw(c, W, H, scene) { drawBackground(c, W, H, scene); renderLevel(c, scene, { x: 0, y: 0, w: W, h: H }); drawOverlay(c, W, H, scene); }
 
+  /** The floor types of a level in the order a whole-level draw fills them in Painted (first seen in reading order). */
+  function terrainOrder(level) {
+    const seen = [];
+    for (let y = 0; y < level.height; y++) for (let x = 0; x < level.width; x++) { const cl = level.cells[y][x]; if (cl && seen.indexOf(cl.terrainId) < 0) seen.push(cl.terrainId); }
+    return seen.join(",");
+  }
+  /** Whether two such orders put the floor types they share in a different order. A type only one of them has was painted or painted over entirely
+      by the edits being repainted, so all its cells lie inside the repaint; only the shared types' order shows outside it. */
+  function reordered(a, b) {
+    const A = a ? a.split(",") : [], B = b ? b.split(",") : [];
+    return A.filter((t) => B.includes(t)).join() !== B.filter((t) => A.includes(t)).join();
+  }
+
   /** Offscreen cache of the static level. Level-sized while it fits; otherwise viewport-sized.
       dirty: null, "all", or a cell rectangle {x0,y0,x1,y1} to repaint. */
   function createCache() {
@@ -1281,16 +1298,17 @@ const Render2D = (() => {
       const fits = (Math.max(level.width, level.height) + 2 * M) * z <= MAX;
       if (fits) {
         const sc2 = Object.assign({}, scene, { originX: Math.round(M * z), originY: Math.round(M * z) });
-        const fresh = !info || info.mode !== "level" || info.base !== base || info.z !== z;
+        const order = styleOf(scene.styleId).paint ? terrainOrder(level) : ""; // the fills of two floor types overlap by a hair, so a new order of the types already there needs the whole level drawn again
+        const fresh = !info || info.mode !== "level" || info.base !== base || info.z !== z || reordered(info.order, order);
         const resized = ensure(Math.ceil((level.width + 2 * M) * z), Math.ceil((level.height + 2 * M) * z));
         if (fresh || resized || dirty === "all") { cc.setTransform(1, 0, 0, 1, 0, 0); cc.clearRect(0, 0, cv.width, cv.height); renderLevel(cc, sc2, { x: 0, y: 0, w: cv.width, h: cv.height }); }
-        else if (dirty) {
+        else if (dirty) { // the browser draws a stroke that crosses the clip a shade differently from the same stroke unclipped, so a repaint keeps faint scattered pixels (issue 127)
           const x = Math.floor(sc2.originX + (dirty.x0 - LIGHT_REACH) * z), y = Math.floor(sc2.originY + (dirty.y0 - LIGHT_REACH) * z);
           const w = Math.ceil((dirty.x1 - dirty.x0 + 1 + LIGHT_REACH * 2) * z), h = Math.ceil((dirty.y1 - dirty.y0 + 1 + LIGHT_REACH * 2) * z);
           cc.save(); cc.setTransform(1, 0, 0, 1, 0, 0); cc.beginPath(); cc.rect(x, y, w, h); cc.clip(); cc.clearRect(x, y, w, h);
-          renderLevel(cc, sc2, { x, y, w, h }); cc.restore();
+          renderLevel(cc, sc2, { x, y, w, h, pad: 1 }); cc.restore();
         }
-        info = { mode: "level", base, z };
+        info = { mode: "level", base, z, order };
         const sx0 = scene.originX - sc2.originX, sy0 = scene.originY - sc2.originY;
         c.drawImage(cv, Math.round(sx0), Math.round(sy0));
       } else { // zoomed in past the cache budget: only a few cells are visible, render the viewport
