@@ -164,7 +164,8 @@ GEO.disc = new THREE.CircleGeometry(1, 8); // 8 triangles, one-sided, faces +z: 
 GEO.dome = new THREE.SphereGeometry(1, 7, 2, 0, Math.PI * 2, 0, Math.PI / 2); // 21 triangles: a faceted half ball for mushroom caps and the top of a cactus
 GEO.leaf = (() => { const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute([0, 0, 0, 0.4, 0, -0.5, 0.4, 0, 0.5, 1, 0, 0], 3)); g.setIndex([0, 2, 1, 1, 2, 3]); g.computeVertexNormals(); return g; })(); // two triangles: a flat kite one long (+x) and one wide, widest at 0.4, for palm fronds; use it with { ds: true }
 const lathes = new Map(), lumps = new Map();
-function lathe(pts) { const key = JSON.stringify(pts); let g = lathes.get(key); if (!g) { g = new THREE.LatheGeometry(pts.map((p) => new THREE.Vector2(p[0], p[1])), 18); lathes.set(key, g); } return g; }
+/** A profile turned around the y axis, with 18 sides unless n says fewer (a model that a map repeats by the dozen, such as the urn, uses 8 or 10). */
+function lathe(pts, n) { const key = JSON.stringify(pts) + (n ? "|" + n : ""); let g = lathes.get(key); if (!g) { g = new THREE.LatheGeometry(pts.map((p) => new THREE.Vector2(p[0], p[1])), n || 18); lathes.set(key, g); } return g; }
 /** A rock-like icosahedron whose corners are pushed in and out by a smooth function of position, so every seed gives a different but repeatable lump. */
 function lumpy(seed, detail) {
   const key = seed + "|" + detail; let g = lumps.get(key); if (g) return g;
@@ -217,7 +218,7 @@ function kit(g) {
     mesh: (geo, col, x, y, z, sx, sy, sz, o) => add(geo, mat(col, o), x, y, z, sx, sy, sz, !(o && (o.flat || o.opacity || o.small))),
     rod: (x1, y1, z1, x2, y2, z2, r, col, o) => { const dx = x2 - x1, dy = y2 - y1, dz = z2 - z1, len = Math.hypot(dx, dy, dz), m = add(o && o.low ? GEO.lowcyl : GEO.cyl, mat(col, o), (x1 + x2) / 2, (y1 + y2) / 2, (z1 + z2) / 2, r, len, r, !(o && o.small)); m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(dx / len, dy / len, dz / len)); return m; },
     spike: (x1, y1, z1, x2, y2, z2, r, col, o) => { const dx = x2 - x1, dy = y2 - y1, dz = z2 - z1, len = Math.hypot(dx, dy, dz), m = add(o && o.thin ? GEO.pyr : GEO.lowcone, mat(col, o), (x1 + x2) / 2, (y1 + y2) / 2, (z1 + z2) / 2, r, len, r, !(o && o.small)); m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(dx / len, dy / len, dz / len)); return m; }, // a low-poly cone from a base point of radius r to its tip ({ thin: true } picks the four-sided one)
-    lathe: (x, y, z, pts, col, o) => add(lathe(pts), mat(col, o), x, y, z, 1, 1, 1),
+    lathe: (x, y, z, pts, col, o) => add(lathe(pts, o && o.seg), mat(col, o), x, y, z, 1, 1, 1), // { seg: n } turns it with n sides instead of 18
     flame: (x, y, z, s) => { const a = add(GEO.cone, mat(0xff8a2a, { emissive: 1.4 }), x, y + s * 0.9, z, s * 0.55, s * 1.8, s * 0.55, false), b = add(GEO.ball, mat(0xffe07a, { emissive: 1.6 }), x, y + s * 0.45, z, s * 0.42, s * 0.42, s * 0.42, false); for (const m of [a, b]) flameSink.push({ m, s0: m.scale.clone(), seed: flameSink.length * 1.9 + x * 7 }); },
   };
   return k;
@@ -363,11 +364,11 @@ const PROPS = {
     k.rod(cx - 0.42, 0.09, h / 2 - 0.1, cx + 0.42, 0.09, h / 2 - 0.06, 0.05, C.woodD, { low: true, small: true });
     k.mesh(GEO.lowball, 0xd9481a, cx, 0.05, h / 2, 0.34, 0.07, 0.22, { emissive: 0.9, flat: true }); k.flame(cx, 0.08, h / 2, 0.17);
   },
-  cauldron(k) {
-    k.lathe(0.5, 0.1, 0.5, [[0, 0], [0.15, 0], [0.26, 0.08], [0.33, 0.2], [0.34, 0.3], [0.35, 0.36], [0.3, 0.36], [0.3, 0.3]], C.iron, { ds: true });
-    k.cyl(0.5, 0.38, 0.5, 0.3, 0.01, 0x5fae5a, { emissive: 0.35, low: true, small: true }); k.mesh(GEO.lowhoop, C.metal, 0.5, 0.455, 0.5, 0.33, 0.33, 0.33, { small: true });
-    for (const a of [0.5, 2.6, 4.7]) k.rod(0.5 + Math.sin(a) * 0.2, 0.14, 0.5 + Math.cos(a) * 0.2, 0.5 + Math.sin(a) * 0.27, 0, 0.5 + Math.cos(a) * 0.27, 0.035, C.iron, { low: true, small: true });
-    k.ball(0.42, 0.395, 0.46, 0.04, 0xa8e08f, { emissive: 0.5, low: true, small: true }); k.ball(0.6, 0.395, 0.56, 0.03, 0xa8e08f, { emissive: 0.5, low: true, small: true });
+  cauldron(k) { // slimmed 2026-12-13 for crowded crypts: a closed ten-sided pot (the brew sits on its lid), spike legs and half-ball bubbles, about 210 triangles instead of 650
+    k.lathe(0.5, 0.1, 0.5, [[0, 0], [0.15, 0], [0.27, 0.08], [0.335, 0.2], [0.35, 0.36], [0.3, 0.36], [0.3, 0.28], [0, 0.28]], C.iron, { seg: 10 });
+    { const d = k.mesh(GEO.disc, 0x5fae5a, 0.5, 0.385, 0.5, 0.29, 0.29, 0.29, { emissive: 0.35, small: true }); d.rotation.x = -Math.PI / 2; }
+    for (const a of [0.5, 2.6, 4.7]) k.spike(0.5 + Math.sin(a) * 0.2, 0.14, 0.5 + Math.cos(a) * 0.2, 0.5 + Math.sin(a) * 0.27, 0, 0.5 + Math.cos(a) * 0.27, 0.04, C.iron, { thin: true, small: true });
+    k.mesh(GEO.dome, 0xa8e08f, 0.42, 0.385, 0.46, 0.04, 0.04, 0.04, { emissive: 0.5, small: true }); k.mesh(GEO.dome, 0xa8e08f, 0.6, 0.385, 0.56, 0.03, 0.03, 0.03, { emissive: 0.5, small: true });
   },
   keg_rack(k, w) {
     const n = Math.max(1, Math.round(w));
@@ -405,9 +406,10 @@ const PROPS = {
   sacks(k) {
     for (const [x, y, z, rx, ry, rz] of [[0.33, 0.21, 0.4, 0.24, 0.21, 0.2], [0.68, 0.2, 0.5, 0.2, 0.19, 0.19], [0.48, 0.46, 0.36, 0.19, 0.17, 0.17]]) { k.mesh(GEO.lowball, C.sand, x, y, z, rx, ry, rz); k.cyl(x, y + ry - 0.03, z, 0.035, 0.06, C.woodD, { low: true, small: true }); }
   },
-  urn(k) {
-    k.lathe(0.5, 0, 0.5, [[0, 0], [0.13, 0], [0.14, 0.05], [0.23, 0.15], [0.29, 0.3], [0.26, 0.44], [0.17, 0.55], [0.13, 0.61], [0.15, 0.65], [0.2, 0.68], [0.17, 0.69], [0.12, 0.64]], 0xb0683c, { ds: true });
-    k.mesh(GEO.lowhoop, 0x7a4020, 0.5, 0.3, 0.5, 0.294, 0.35, 0.294, { small: true }); k.mesh(GEO.lowhoop, 0x7a4020, 0.5, 0.685, 0.5, 0.19, 0.19, 0.19, { small: true }); k.cyl(0.5, 0.6, 0.5, 0.115, 0.01, 0x2a1a12, { small: true });
+  urn(k) { // slimmed 2026-12-13: crypts hold urns by the dozen, so this is an eight-sided closed pot with one band and a dark mouth, about 140 triangles instead of 680
+    k.lathe(0.5, 0, 0.5, [[0.13, 0], [0.24, 0.14], [0.29, 0.3], [0.21, 0.49], [0.13, 0.6], [0.2, 0.68], [0, 0.68]], 0xb0683c, { seg: 8 });
+    k.cyl(0.5, 0.275, 0.5, 0.3, 0.05, 0x7a4020, { low: true, small: true });
+    { const d = k.mesh(GEO.disc, 0x2a1a12, 0.5, 0.683, 0.5, 0.13, 0.13, 0.13, { small: true }); d.rotation.x = -Math.PI / 2; }
   },
   coffin(k, w, h) {
     k.mesh(GEO.coffin, C.woodD, w / 2, 0, h / 2, w, 0.26, h - 0.12); k.mesh(GEO.coffin, C.wood, w / 2, 0.26, h / 2, w * 0.92, 0.06, h - 0.2);
@@ -416,7 +418,7 @@ const PROPS = {
   sarcophagus(k, w, h) {
     const S = RAMP.stone;
     k.box(0.1, 0, 0.06, w - 0.2, 0.34, h - 0.12, S[2]); k.box(0.06, 0.34, 0.03, w - 0.12, 0.1, h - 0.06, S[3]);
-    k.box(0.22, 0.44, 0.2, w - 0.44, 0.07, h - 0.4, C.sand, { small: true }); k.ball(w / 2, 0.52, 0.34, 0.11, 0xe6dfce, { low: true, small: true }); k.box(0.3, 0.51, 0.62, w - 0.6, 0.03, 0.12, 0xe6dfce, { small: true });
+    k.box(0.22, 0.44, 0.2, w - 0.44, 0.07, h - 0.4, C.sand, { small: true }); k.mesh(GEO.dome, 0xe6dfce, w / 2, 0.51, 0.34, 0.11, 0.12, 0.11, { small: true }); // the effigy: a slab and a head (slimmed 2026-12-13: the head is a half ball and the hands strip is gone, one draw fewer)
   },
   lectern(k) {
     k.box(0.28, 0, 0.28, 0.44, 0.06, 0.44, C.woodD); k.box(0.44, 0.06, 0.44, 0.12, 0.62, 0.12, C.woodD);
@@ -424,10 +426,10 @@ const PROPS = {
     tilt(0.8, 0.5, 0.6, 0.05, 0.5, C.wood); tilt(0.834, 0.514, 0.46, 0.02, 0.34, C.cloth, { small: true }); tilt(0.731, 0.742, 0.6, 0.05, 0.025, C.woodD, { small: true });
   },
   alchemy_table(k, w, h) {
-    const flask = [[0, 0], [0.06, 0], [0.1, 0.04], [0.11, 0.1], [0.08, 0.16], [0.04, 0.21], [0.04, 0.3], [0.055, 0.31], [0.04, 0.31]];
+    const flask = lathe([[0.06, 0], [0.105, 0.05], [0.1, 0.12], [0.045, 0.2], [0.04, 0.3], [0, 0.31]], 8); // slimmed 2026-12-13: eight sides and a closed top, 80 triangles a flask instead of 288
     k.box(0.04, 0.46, 0.14, w - 0.08, 0.06, h - 0.28, C.wood);
     for (const x of [0.12, w - 0.2]) k.box(x, 0, 0.2, 0.08, 0.46, h - 0.4, C.woodD);
-    for (const [x, z, s, col] of [[0.38, 0.5, 1, 0x6fd08a], [0.74, 0.42, 0.75, 0xd06fb8], [w - 0.72, 0.56, 0.95, 0x6fa8e0]]) k.mesh(lathe(flask), col, x, 0.52, z, s, s, s, { emissive: 0.35, ds: true, small: true });
+    for (const [x, z, s, col] of [[0.38, 0.5, 1, 0x6fd08a], [0.74, 0.42, 0.75, 0xd06fb8], [w - 0.72, 0.56, 0.95, 0x6fa8e0]]) k.mesh(flask, col, x, 0.52, z, s, s, s, { emissive: 0.35, small: true });
     k.box(w - 0.52, 0.52, 0.3, 0.28, 0.006, 0.36, C.cloth, { flat: true });
   },
   cage(k) {
