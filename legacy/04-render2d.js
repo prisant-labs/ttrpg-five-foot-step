@@ -694,13 +694,14 @@ const Render2D = (() => {
   /* ---- objects ---- */
   function objectFrame(c, o) { const [ew, eh] = effSize(o); c.translate(o.x + ew / 2, o.y + eh / 2); c.rotate((o.rotation || 0) * Math.PI / 180); c.translate(-o.w / 2, -o.h / 2); }
   /* The kit's redrawn objects cost several clipped strokes each, so each look is drawn once into a small canvas and reused. Every draw of a look goes through that copy, the first one too:
-     the browser rounds anti-aliased edges and dithers gradients by where a shape lands in its canvas, so a copy built in its own canvas is not the same pixels as the object drawn straight onto the map
-     (a grey level or two in Tactical and Painted, more in Parchment, where whole edge pixels flip). One look then has one set of pixels, wherever it stands and however often it is drawn.
+     a look drawn into its own clear canvas and then blitted is not exactly the pixels of the same look drawn straight onto the map, because the browser blends each stroke with what is
+     already under it and dithers gradients by position. Most pixels that differ do so by a grey level or two, and a few by far more. One look then has one set of pixels, wherever it
+     stands and however often it is drawn.
      The copy is the object's own pixels (drawn at the same scale and turn, its origin on a whole device pixel) and is blitted at a whole pixel. In Parchment the pen wobble depends on where
      an object stands; here it takes one of eight settings, so a look is shared by the objects that share one. A turn that is not a quarter turn, or a look whose copy would be over KIT_BIG
      pixels, is drawn straight onto the map. Which of the two a look gets depends only on the look, never on what the cache holds.
      The cache keeps at most KIT_CAP pixels of copies and KIT_MAX looks. Each renderLevel call is one pass. A look drawn in this pass is never dropped, and neither is one drawn in the pass
-     before when that pass had the same style, scale and setting (the frame before in a pan, not a zoom). When a new copy does not fit, the oldest of the other looks are dropped to make
+     before when that pass had the same style, scale, device pixel ratio and setting (the frame before in a pan, not a zoom). When a new copy does not fit, the oldest of the other looks are dropped to make
      room; if that is not enough, the copy serves its one draw and is not kept. So a pan zoomed far in, whose screen holds more looks than fit, keeps the ones that fit and builds the
      others each frame, once for every object that shows one, instead of emptying the cache and building every look again. */
   const KIT_ICONS = new Set(["barrel", "chest", "statue", "table", "bookshelf", "brazier", "altar", "tree", "boulder", "well",

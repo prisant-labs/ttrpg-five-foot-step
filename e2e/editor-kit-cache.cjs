@@ -10,7 +10,7 @@
 // frame are counted with Render2D.kit.cache.stats().built), and the same pan drawn twice must give the same pixels.
 const E2E = require('./browser.cjs');
 const path = require('path');
-const PAN_MAX = 6; // check 4: the most copies a pan frame after the first may build (the fix builds 2 or 3; main built 8 to 23)
+const PAN_MAX = 6; // check 4: the most copies a pan frame after the first may build (the fix builds 2 or 3; main built 9 to 23 a frame after its first)
 let failed = 0;
 const check = (name, ok, detail) => { console.log((ok ? 'PASS' : 'FAIL') + ': ' + name + (detail !== undefined && !ok ? ' (' + (typeof detail === 'string' ? detail : JSON.stringify(detail)) + ')' : '')); if (!ok) failed++; };
 (async () => {
