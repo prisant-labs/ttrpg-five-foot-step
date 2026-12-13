@@ -218,6 +218,10 @@ GEO.arc = new THREE.TorusGeometry(1, 0.12, 4, 8, Math.PI).rotateZ(Math.PI); // t
 GEO.teeth = ringOf(GEO.pyr, 10, 0.3, 0.12, 0.06); // ten small spikes round a circle: the bear trap's jaws
 GEO.stones = ringOf(GEO.rock, 8, 0.2, 0.14, 0.07); // eight stones round a circle: the bonfire's ring
 GEO.wicks = ringOf(GEO.pyr, 6, 0.1, 0.13, 0.065); // six flame tips round a circle: the chandelier's candles
+GEO.hangRing = new THREE.RingGeometry(0.42, 0.58, 24).rotateX(-Math.PI / 2); // a flat ring facing up, 48 triangles: the shadow ring under a chandelier
+// The chandelier's hoop casts no shadow (see PROPS.chandelier), so a translucent ring on the floor under it shows from the overview that it hangs. Black at 0.3, like the soft contact shadows,
+// so it darkens any floor; it casts nothing and is never batched (it is transparent). layout() shows it only in the overview: walking, the chandelier's own light sits at the hoop and lights the floor under it.
+const HANG_CUE = new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.3, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
 GEO.web = strips((() => { const L = [], P = (a, r) => [0.5 + Math.cos(a) * r, 0.5 + Math.sin(a) * r]; for (let i = 0; i < 8; i++) L.push([P(i * TAU / 8 + 0.2, 0.02), P(i * TAU / 8 + 0.2, 0.46)]); for (const r of [0.16, 0.3, 0.42]) { const ring = []; for (let i = 0; i <= 8; i++) ring.push(P(i * TAU / 8 + 0.2, r)); L.push(ring); } return L; })(), 0.035); // eight spokes and three rings: 64 triangles
 GEO.net = strips((() => { const L = [], a = 0.12, b = 1.88; for (let c = -1.76; c <= 1.77; c += 0.3) { let x0 = Math.max(a, a + c), x1 = Math.min(b, b + c); if (x1 > x0) L.push([[x0, x0 - c], [x1, x1 - c]]); const e = c + 2; x0 = Math.max(a, e - b); x1 = Math.min(b, e - a); if (x1 > x0) L.push([[x0, e - x0], [x1, e - x1]]); } return L; })(), 0.035); // diagonal cords both ways across the 2 by 2 net
 GEO.netEdge = strips([[[0.12, 0.12], [1.88, 0.12], [1.88, 1.88], [0.12, 1.88], [0.12, 0.12]]], 0.06); // the rope round its edge
@@ -757,6 +761,7 @@ const PROPS = {
     for (const a of [0.785, -0.785]) k.rod(cx + Math.cos(a) * 0.5, Y, cz + Math.sin(a) * 0.5, cx - Math.cos(a) * 0.5, Y, cz - Math.sin(a) * 0.5, 0.014, C.gold, SM);
     k.mesh(GEO.wicks, 0xffc24a, cx, Y + 0.03, cz, 0.5, 1, 0.5, { emissive: 1.4, small: true });
     k.flame(cx, Y + 0.02, cz, 0.06);
+    k.mesh(GEO.hangRing, 0x000000, cx, 0.004, cz, 1, 1, 1, { flat: true }).material = HANG_CUE; // the hoop's shadow, straight below; without it the overview shows a ring lying on the floor
   },
   rowboat(k) { // one by three, the icon's outline: planks round a dark floor, two thwarts and an oar
     k.mesh(GEO.rowhull, C.wood, 0, 0, 0, 1, 0.3, 1); k.mesh(GEO.rowfloor, C.woodD, 0, 0.04, 0, 1, 0.1, 1);
@@ -780,7 +785,7 @@ const PROPS = {
   chasm(k) { // a dark pit inside a stone lip, one by two; a pit has no height, so the lip stands round it
     k.mesh(GEO.chasmLip, C.stoneD, 0, 0, 0, 1, 0.09, 1); k.mesh(GEO.chasmPit, 0x16151c, 0, 0, 0, 1, 0.012, 1, { flat: true }); k.mesh(GEO.chasmDeep, 0x040406, 0, 0, 0, 1, 0.02, 1, { flat: true });
   },
-  web(k) { // strands lie just above the floor, at 0.026 so they clear every other flat layer (deep water top 0.016, quicksand 0.02, glyph 0.022, lava and cracks 0.024); new flat parts should pick a height from that list; the spider sits off centre as in the icon
+  web(k) { // strands lie just above the floor, at 0.026 so they clear every other flat layer (the chandelier's floor ring 0.004, deep water top 0.016, quicksand 0.02, glyph 0.022, lava and cracks 0.024); new flat parts should pick a height from that list; the spider sits off centre as in the icon
     k.mesh(GEO.web, HAZ_TINT.web, 0, 0.026, 0, 1, 1, 1, { ds: true, flat: true }); k.ball(0.58, 0.05, 0.44, 0.05, 0x2a2a33, { low: true, small: true });
   },
   bear_trap(k) { // plate, a ring of jaws with teeth, the pan in the middle
@@ -1066,6 +1071,7 @@ function layout() {
   const spread = !walk && state.explode > 1, widest = Math.max(...world.levels.map((q) => q.L.width));
   // overview: stacked shows the chosen level and everything under it (a cutaway); exploded lays the levels out in a descending row
   world.levels.forEach((lv, i) => { lv.group.position.set(spread ? i * (widest + 3) : 0, lv.baseY * (spread ? 2 : 1), 0); lv.group.visible = walk ? i === state.level : spread || i >= state.level; if (lv.ceiling) lv.ceiling.visible = walk; });
+  HANG_CUE.visible = !walk; // the shadow ring under a chandelier belongs to the overview only
   const cur = world.levels[state.level], sky = cur.open && (set.sky || "#86aed4");
   scene.background = new THREE.Color(walk ? (sky || set.fog) : "#0d1114");
   scene.fog = walk ? new THREE.FogExp2(new THREE.Color(sky ? set.fog : set.fog).getHex(), set.dens) : null;
