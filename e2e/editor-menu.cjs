@@ -4,7 +4,7 @@
 //
 // The page is served over a local http server, because the Bird's-eye view hands the map over through localStorage and
 // refuses to open from a file:// page. The 3D viewer itself is replaced by a stub page: the real one loads three.js
-// from a CDN, and this script checks the editor's top bar, not the viewer.
+// from vendor/three.min.js, and this script checks the editor's top bar, not the viewer.
 //
 // One section per slice of the menu plan. Later slices add their own sections; keep each one starting from a known state.
 // Since the rail layout (docs/plans/2026-12-11-rail-layout.md) the bar of slices 3, 6 and 7 is the left part of the line along the
@@ -1557,7 +1557,7 @@ const server = http.createServer((req, res) => {
   // ======================================================================
   {
   viewer3d = REAL_3D;
-  await ctx.route('https://cdnjs.cloudflare.com/**', (r) => r.fulfill({ status: 200, contentType: 'text/javascript', body: '/* three.js is not loaded in e2e/editor-menu.cjs */' }));
+  await ctx.route('**/prototypes/spike3d/vendor/three.min.js', (r) => r.fulfill({ status: 200, contentType: 'text/javascript', body: '/* three.js is not loaded in e2e/editor-menu.cjs */' }));
   await G(() => localStorage.removeItem('gridwalk.levels3d'));
   await G(() => Gridwalk.Editor.setMap(Gridwalk.Generators.sample('dungeon'))); await page.waitForTimeout(150);
   await parkMouse();
@@ -1725,7 +1725,7 @@ const server = http.createServer((req, res) => {
   await page.waitForFunction((id) => { const f = document.querySelector('.view3d iframe'); return f && f.contentDocument.body && f.contentDocument.body.dataset.level === id; }, newId, { timeout: 15000 });
   check('after Refresh the new level is in the page and is the one shown, and the marker clears', (await refresh7()).stale === '0', await refresh7());
   await page.click('#btnView2d'); await page.waitForTimeout(150);
-  await ctx.unroute('https://cdnjs.cloudflare.com/**');
+  await ctx.unroute('**/prototypes/spike3d/vendor/three.min.js');
   viewer3d = STUB_3D;
   await G(() => localStorage.removeItem('gridwalk.levels3d'));
   }

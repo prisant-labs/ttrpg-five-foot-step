@@ -1,7 +1,8 @@
-// Browser check of the 3D spike. From this folder: npm install (fetches three r128 for offline use), then node test/run.cjs.
+// Browser check of the 3D spike. From this folder: node test/run.cjs. The page loads three.js from vendor/, and the test fails on any request to another host.
 // Playwright is resolved from the repo root, so run npm install there first.
 const { chromium } = require('playwright');
 const fs = require('fs'), path = require('path'), http = require('http');
+const { guard, assertNone } = require('./no-external.cjs');
 const root = __dirname.replace(/[\\/]test$/, '');
 fs.mkdirSync(path.join(root, 'test', 'out'), { recursive: true });
 const srv = http.createServer((req, res) => { const f = path.join(root, decodeURIComponent(req.url.split('?')[0] === '/' ? '/index.html' : req.url.split('?')[0])); fs.readFile(f, (e, d) => { if (e) { res.writeHead(404); res.end(); } else { res.writeHead(200, { 'content-type': f.endsWith('.json') ? 'application/json' : f.endsWith('.js') ? 'text/javascript' : 'text/html' }); res.end(d); } }); }).listen(8123);
@@ -11,7 +12,7 @@ const srv = http.createServer((req, res) => { const f = path.join(root, decodeUR
   const errors = [];
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text().slice(0, 200)); });
   page.on('pageerror', (e) => errors.push('pageerror: ' + e.message + ' ' + (e.stack || '').split('\n').slice(1, 3).join('|')));
-  await page.route('https://cdnjs.cloudflare.com/**', (r) => r.fulfill({ path: path.join(root, 'node_modules/three/build/three.min.js'), contentType: 'text/javascript' }));
+  await guard(page);
   await page.goto('http://localhost:8123/'); await page.waitForTimeout(2500);
   const G = (fn, a) => page.evaluate(fn, a), log = (k, v) => console.log(k + ': ' + JSON.stringify(v));
   log('over', await G(() => Spike.info()));
@@ -40,5 +41,6 @@ const srv = http.createServer((req, res) => { const f = path.join(root, decodeUR
   await page.selectOption('#selMap', 'gilded-gull'); await page.waitForTimeout(2000); await page.click('#bExplode'); await page.waitForTimeout(600); await page.screenshot({ path: root + '/test/out/8-ship.png' });
   log('ship', await G(() => Spike.info()));
   log('errors', errors);
+  assertNone();
   await browser.close(); srv.close();
 })().catch((e) => { console.error('FAILED', e); srv.close(); process.exit(1); });

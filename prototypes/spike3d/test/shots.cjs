@@ -3,6 +3,7 @@
 // Every shot uses Reduce motion so the particles and flames hold one pose and the pictures repeat exactly.
 const { chromium } = require('playwright');
 const fs = require('fs'), path = require('path'), http = require('http'), { execSync } = require('child_process');
+const { guard, assertNone } = require('./no-external.cjs');
 const root = __dirname.replace(/[\\/]test$/, '');
 const outDir = process.argv[2] || path.join(root, 'test', 'out', 'shots');
 fs.mkdirSync(outDir, { recursive: true }); fs.mkdirSync(path.join(root, 'test', 'out'), { recursive: true });
@@ -28,7 +29,7 @@ const CLOSE = [
     const ctx = await browser.newContext({ viewport: { width: 1280, height: 760 }, reducedMotion: 'reduce' }), page = await ctx.newPage();
     page.on('console', (m) => { if (m.type() === 'error') errors.push(url + ' ' + m.text().slice(0, 200)); });
     page.on('pageerror', (e) => errors.push(url + ' pageerror: ' + e.message));
-    await page.route('https://cdnjs.cloudflare.com/**', (r) => r.fulfill({ path: path.join(root, 'node_modules/three/build/three.min.js'), contentType: 'text/javascript' }));
+    await guard(page);
     await page.goto('http://localhost:8124' + url + (fx ? '?shadows=' + fx.shadows + '&particles=' + fx.particles : '')); await page.waitForTimeout(1200);
     await page.setInputFiles('#file', path.join(root, 'maps', 'taste-showcase.json')); await page.waitForTimeout(1500);
     await page.evaluate(() => { document.getElementById('bar').style.display = 'none'; document.getElementById('info').style.display = 'none'; document.getElementById('help').style.display = 'none'; });
@@ -56,5 +57,6 @@ const CLOSE = [
   await page.evaluate(() => Spike.fx.setReduced(true)); await page.waitForTimeout(300); const c1 = await page.evaluate(() => Spike.fx.sample()); await page.waitForTimeout(700); const c2 = await page.evaluate(() => Spike.fx.sample());
   console.log('particles hold still under Reduce motion:', JSON.stringify(c1) === JSON.stringify(c2));
   console.log('errors', JSON.stringify(errors));
+  assertNone();
   await browser.close(); srv.close();
 })().catch((e) => { console.error('FAILED', e); srv.close(); process.exit(1); });

@@ -59,7 +59,7 @@ body.embed #bar { display: none; }
 <div id="help"></div>
 <div id="card" hidden><h2 id="cardTitle"></h2><p id="cardText"></p><button class="btn" id="cardBtn" type="button">Load map JSON</button></div>
 <input id="file" type="file" accept=".json,application/json" hidden>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="vendor/three.min.js"></script>
 <script>
 (() => {
 "use strict";
@@ -89,7 +89,7 @@ window.addEventListener("message", (ev) => {
 showLevels();
 const embedded = /[?&]embed=1(&|$)/.test(location.search);
 if (embedded) document.body.classList.add("embed");
-if (typeof THREE === "undefined") { $("card").hidden = false; $("cardTitle").textContent = "three.js did not load"; $("cardText").textContent = "This page needs the three.js library from cdnjs. Check the connection and reload."; $("cardBtn").hidden = true; return; }
+if (typeof THREE === "undefined") { $("card").hidden = false; $("cardTitle").textContent = "three.js did not load"; $("cardText").textContent = "This page needs the three.js library from vendor/three.min.js, which is served beside this page. Reload, or check that the vendor folder was published."; $("cardBtn").hidden = true; return; }
 const WALL_H = 1.8, T = 0.12, EYE = 1.12, RADIUS = 0.22, FT = 1 / 5, TAU = Math.PI * 2;
 const SETTINGS = { // the look each setting brings; ids match the editor's setting packs
   dungeon: { wall: ["#6d7078", "#3d3f46"], door: "#9a6a35", sky: null, fog: "#07080b", dens: 0.09, amb: 0.32 },
