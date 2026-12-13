@@ -32,6 +32,7 @@ const HTML = path.resolve(process.env.FP_MOTION_HTML || 'dist-legacy/gridwalk.ht
     for (let y = 1; y <= 3; y++) { Model.setEdge(L, 0, y, 'w', { type: 'wall' }); Model.setEdge(L, 8, y, 'w', { type: 'wall' }); }
     if (o.spec) { Model.setEdge(L, 4, 1, 'w', { type: 'wall' }); Model.setEdge(L, 4, 3, 'w', { type: 'wall' }); if (o.spec.type) Model.setEdge(L, 4, 2, 'w', o.spec); } // a spec of {} leaves the doorway empty
     L.objects.push(Model.makeObject('lantern', 2, 1, 0), Model.makeObject('lantern', 6, 3, 0));
+    if (o.stack) L.objects.push(Model.makeObject('barrel', 1, 2, 0), Model.makeObject('crate', 1, 2, 0)); // two billboards on one square
     L.lighting.ambient = 0.5;
     Editor.setMap(map); return null;
   }, o);
@@ -142,6 +143,26 @@ const HTML = path.resolve(process.env.FP_MOTION_HTML || 'dist-legacy/gridwalk.ht
     check('ice does not ripple', i0 === i3, [i0, i3]);
     const frames = await G(() => { const R = Gridwalk.Raycaster; R.pinRipple(null); return typeof R.pinRipple; });
     check('pinRipple is a function', frames === 'function', frames);
+  }
+  // ---------- 7. standing on the swing side: opening a door toward the viewer fades the panel out instead of filling the view and then vanishing in one frame.
+  {
+    await scene({ spec: DOORS[0][1] }); await enter(); await detail('normal'); await freeze();
+    const SIDE = { x: 3.45, y: 2.5, a: 0 };
+    const count = () => G(() => { Gridwalk.Raycaster.renderOnce(); const c = document.querySelector('#fpWrap canvas'), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let n = 0; const r = window.__rest; for (let i = 0; i < d.length; i += 4) if (d[i] !== r[i] || d[i + 1] !== r[i + 1] || d[i + 2] !== r[i + 2]) n++; return n; });
+    await pose(SIDE); await G(() => Gridwalk.Raycaster.interact()); await page.clock.runFor(400); await pose(SIDE);
+    await G(() => { Gridwalk.Raycaster.renderOnce(); const c = document.querySelector('#fpWrap canvas'); window.__rest = c.getContext('2d').getImageData(0, 0, c.width, c.height).data.slice(); });
+    await G(() => Gridwalk.Raycaster.interact()); await page.clock.runFor(400); // closed again
+    await G(() => Gridwalk.Raycaster.interact()); // open once more, from the swing side
+    const counts = []; for (let i = 0; i < 16; i++) { await pose(SIDE); counts.push(await count()); await page.clock.runFor(17); }
+    let worst = 0; for (let i = 1; i < counts.length; i++) worst = Math.max(worst, (counts[i - 1] - counts[i]) / Math.max(1, counts[0]));
+    check('opening toward the viewer: the panel fades, it does not vanish in one frame', counts[0] > 0 && counts[counts.length - 1] === 0 && worst < 0.5, { counts, worst });
+    await page.clock.resume(); await leave();
+  }
+  // ---------- 8. two billboards on one square: a door open somewhere else (out of view) changes no pixel of a frame that has none of it in view.
+  {
+    const frames = async (spec) => { await scene({ spec, stack: true }); await enter(); await detail('normal'); await G(() => Gridwalk.Raycaster.setReduceMotion(true)); const out = []; for (let k = 0; k < 6; k++) { await pose({ x: 2.9, y: 2.5, a: Math.PI + (k - 3) * 0.013 }); out.push((await grab()).hash); } await G(() => Gridwalk.Raycaster.setReduceMotion(false)); await leave(); return out.join(); };
+    const none = await frames({}), withDoor = await frames({ type: 'door', variant: 'wood', state: 'open' });
+    check('two billboards on one square draw the same with an open door behind the viewer', none === withDoor, [none, withDoor]);
   }
   check('no console errors', errors.length === 0, errors);
   await browser.close();
