@@ -1,6 +1,7 @@
 // Browser check of the soft shadows and particles switches, the way the editor shows them (?embed=1, no bar).
 // From this folder: npm install, then node test/effects.cjs [--frames]. Playwright's own Chromium with SwiftShader. Exits 1 on a failed check.
 // Section 4 is the batching guard: the every-object map must draw in few calls (parts of repeated models are instanced), flames must still flicker, and the level switch must still show the right level.
+// It also guards the shadow cost of batching: the batched tiles are frustum culled, torch lights that are off skip their shadow pass, and torch shadows are drawn part by part.
 // With --frames it also prints frame times (average of requestAnimationFrame gaps after a warm-up) for the showcase map and the largest sample map.
 const { chromium } = require('playwright');
 const fs = require('fs'), path = require('path'), http = require('http');
@@ -47,7 +48,8 @@ let failed = 0; const check = (name, ok) => { console.log((ok ? 'PASS ' : 'FAIL 
   await page.context().close();
   page = await open('/', { reducedMotion: 'reduce' }); check('with no editor setting the system setting is followed', (await fx(page)).r === true);
   await page.context().close();
-  // 4. Batching guard. Without batching the every-object map drew 452 calls in the overview; with it, 214. A later batch of models that forgets to batch its parts fails here.
+  // 4. Batching guard. Without batching the every-object map drew 452 calls in the overview; with it, 214 (measured again after the shadow fix, 2026-12-12).
+  // The limit is that count plus 25 percent. A later batch of models that forgets to batch its parts fails here.
   require('child_process').execFileSync(process.execPath, [path.join(__dirname, 'make-every-object.cjs')], { stdio: 'ignore' });
   const BATCHED_CALLS = 214, LIMIT = Math.round(BATCHED_CALLS * 1.25);
   page = await open('/?embed=1', { reducedMotion: 'no-preference' });
@@ -64,6 +66,16 @@ let failed = 0; const check = (name, ok) => { console.log((ok ? 'PASS ' : 'FAIL 
     await page.evaluate(() => Spike.fx.setReduced(false));
   }
   check('flames are still separate meshes and still flicker', flick && flick.n > 0 && flick.attached && flick.moved);
+  { // shadow cost: r128 switches culling off on every InstancedMesh, so the tiles must turn it back on; lights at intensity 0 must skip their six-face shadow;
+    // near a fire the torch shadows come from the parts one by one, which stay hidden from the camera. Without these, batching made frames 13 to 50 percent slower
+    // than before it in headless SwiftShader (forest and tower sample maps, 2026-12-12).
+    const sh = await page.evaluate(() => { const lv = Spike.world.levels[0]; return { tiles: lv.tiles.length, culled: lv.tiles.every((m) => m.frustumCulled), near: lv.near.length, hidden: lv.near.every((m) => !m.visible), on: Spike.info().pointShadows }; });
+    check('the batched tiles are culled by the camera and the sun', sh.tiles > 0 && sh.culled);
+    check('the overview renders no torch shadows, because their lights are off', sh.on === 0);
+    await page.evaluate(() => Spike.setMode('walk')); await page.waitForTimeout(600);
+    const w = await page.evaluate(() => ({ on: Spike.info().pointShadows, hidden: Spike.world.levels[0].near.every((m) => !m.visible) }));
+    check('walking near a fire renders torch shadows from the parts near it, kept hidden from the camera', sh.near > 0 && sh.hidden && w.on > 0 && w.hidden);
+  }
   await page.context().close();
   page = await open('/'); await load(page, 'greywatch-keep');
   const levelsNow = () => page.evaluate(() => ({ vis: Spike.world.levels.map((l) => l.group.visible), at: Spike.state.level, inst: Spike.world.levels.map((l) => l.group.children.filter((c) => c.isInstancedMesh).length) }));
