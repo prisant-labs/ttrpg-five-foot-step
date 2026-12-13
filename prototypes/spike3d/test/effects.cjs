@@ -52,7 +52,7 @@ let failed = 0; const check = (name, ok) => { console.log((ok ? 'PASS ' : 'FAIL 
   // The twenty furniture models of batch M1 (2026-12-13) raised it to 283: the map holds one of each object, so the odd colours and shapes in a model (jars, flasks, hoops) cannot share a draw with a neighbour, and each model adds a few single parts. On the sample maps, where pieces repeat, the same models added fewer calls per piece (greywatch-keep 448 to 565 with 49 pieces, leaning-spire 134 to 140 with 13).
   // The limit is that count plus 25 percent. A later batch of models that forgets to batch its parts fails here.
   require('child_process').execFileSync(process.execPath, [path.join(__dirname, 'make-every-object.cjs')], { stdio: 'ignore' });
-  const BATCHED_CALLS = 283, LIMIT = Math.round(BATCHED_CALLS * 1.25);
+  const BATCHED_CALLS = 283, LIMIT = Math.floor(BATCHED_CALLS * 1.25);
   page = await open('/?embed=1', { reducedMotion: 'no-preference' });
   await page.setInputFiles('#file', path.join(root, 'test', 'out', 'every-object.json')); await page.waitForTimeout(2500);
   const calls = await page.evaluate(() => Spike.info().calls);
