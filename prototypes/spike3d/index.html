@@ -1331,9 +1331,9 @@ function hud(now) {
 }
 
 /* ---------------- frame loop ---------------- */
-/** The camera's near plane. In the walk view it stays at 0.05, and so it does in the overview of a map that holds none of the STACKING pieces: that keeps every older map drawing exactly as before. In the overview of a map that does, nothing can come nearer the camera than its height above the tallest thing on the map, so the near plane can sit at half that.
+/** The camera's near plane. In the walk view it stays at 0.05, and so it does in the overview of a map that holds none of the STACKING pieces: that keeps every older map drawing exactly as before. In the overview of a map that does, nothing on the map stands far above the highest visible level, so the near plane sits at half the camera's height above that level, less a 5-unit margin for what stands on it, kept between 0.05 and 40.
     A depth-buffer step is about d*d/(near*2^24) world units at distance d, so a near plane of 25 instead of 0.05 makes flat layers 0.002 apart resolve at every zoom (a step is 0.006 at distance 70 with 0.05).
-    Measured in the escalation round of batch M5 (pitch 0.5 to 0.9): about 5.7 to 14.5 at distance 34, 9.5 to 22.5 at 50, 14 to 32.5 at 70 and 21 to 40 at 100 and 120. A low view (pitch 0.12) gets 0.05 to 4.7,
+    Measured in the escalation round of batch M5 (pitch 0.5 to 1.5): about 5.7 to 14.5 at distance 34, 9.5 to 22.5 at 50, 14 to 32.5 at 70 and 21 to 40 at 100 and 120. A low view (pitch 0.12) gets 0.05 to 4.7,
     and the stacking checks still lose nothing there.
     Turning this on for every map (no STACKING test) was tried and measured. It changes 100 to 10,500 pixels per overview picture of older maps. Nearly all of them are wall faces that overlap where two wall
     segments meet: those faces are exactly coplanar, so no near plane draws them right, and they already flicker on main at every small zoom step. Moving them fixes nothing and would make
