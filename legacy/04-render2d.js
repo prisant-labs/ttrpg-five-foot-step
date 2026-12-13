@@ -438,8 +438,8 @@ const Render2D = (() => {
       if (DETAIL) thin(c, 0.6, () => { line(c, [cx - 0.32, cy - 0.08, cx + 0.32, cy - 0.08], INK); line(c, [cx - 0.16, cy - 0.28, cx, cy + 0.32, cx + 0.16, cy - 0.28], INK); });
     },
     player_start(c, w, h) { const cx = w / 2, cy = h / 2; circ(c, cx, cy, 0.37, "#1f9d55", INK); poly(c, [cx, cy - 0.25, cx + 0.19, cy + 0.17, cx, cy + 0.07, cx - 0.19, cy + 0.17], "#f6f2e8", INK); },
-    round_table(c, w, h) { const m = Math.min(w, h); kDisc(c, w / 2, h / 2, m / 2 - 0.16, MAT.wood); if (DETAIL) thin(c, 0.5, () => circ(c, w / 2, h / 2, m / 2 - 0.36, null, MAT.wood[2])); },
-    stool(c, w, h) { kDisc(c, w / 2, h / 2, 0.21, MAT.wood); },
+    round_table(c, w, h) { const m = Math.min(w, h); kDisc(c, w / 2, h / 2, m / 2 - 0.16, MAT.wood, 0); if (DETAIL) thin(c, 0.5, () => circ(c, w / 2, h / 2, m / 2 - 0.36, null, MAT.wood[2])); },
+    stool(c, w, h) { kDisc(c, w / 2, h / 2, 0.21, MAT.wood, 0); },
     desk(c, w, h) { kBlock(c, 0.06, 0.14, w - 0.12, h - 0.28, MAT.woodDk); rect(c, w * 0.18, 0.28, 0.36, h - 0.56, "#f3ecd6", INK); circ(c, w - 0.34, h / 2 - 0.06, 0.07, "#2a2a33", INK); if (DETAIL) thin(c, 0.5, () => { line(c, [w * 0.18 + 0.07, 0.4, w * 0.18 + 0.29, 0.4], INK); line(c, [w * 0.18 + 0.07, 0.5, w * 0.18 + 0.25, 0.5], INK); }); },
     wardrobe(c, w, h) { kBlock(c, 0.05, 0.16, w - 0.1, h - 0.32, MAT.woodDk); thin(c, 0.6, () => line(c, [w / 2, 0.16, w / 2, h - 0.16], INK)); circ(c, w / 2 - 0.1, h - 0.27, 0.035, MAT.gold[1]); circ(c, w / 2 + 0.1, h - 0.27, 0.035, MAT.gold[1]); },
     cupboard(c, w, h) { kBlock(c, 0.1, 0.12, w - 0.2, h - 0.24, MAT.wood); thin(c, 0.6, () => line(c, [0.1, h / 2, w - 0.1, h / 2], INK)); circ(c, 0.32, 0.31, 0.07, "#6fa8e0", INK); circ(c, 0.56, 0.31, 0.07, "#d06f6f", INK); circ(c, 0.44, 0.69, 0.08, "#8fd08a", INK); circ(c, 0.7, 0.69, 0.06, "#e6b53c", INK); },
