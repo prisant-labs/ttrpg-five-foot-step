@@ -71,7 +71,7 @@
 <body>
 <header>
   <h1>How objects could look more three-dimensional</h1>
-  <p class="sub">A learning page for Five Foot Step, made on 2026-12-10. Every 3D picture on this page is live: drag to turn it, and scroll to zoom. The pictures use three.js <span id="ver">r128</span>, the same version the 3D Spike uses today.</p>
+  <p class="sub">A learning page for Five Foot Step, made on 2026-12-10. Every 3D picture on this page is live: drag to turn it, and scroll to zoom. On a touch screen, one finger scrolls the page as usual; use two fingers to turn a picture, and pinch to zoom. The pictures use three.js <span id="ver">r128</span>, the same version the 3D Spike uses today.</p>
   <nav class="toc">
     <a href="#words">1. Five words to know</a>
     <a href="#compare">2. Code-built versus model files</a>
@@ -348,18 +348,39 @@ const BETTER = {
 
 function tris(obj) { let n = 0; obj.traverse((o) => { if (o.isMesh) { const gm = o.geometry; n += (gm.index ? gm.index.count : gm.attributes.position.count) / 3; } }); return Math.round(n); }
 
-/* ---------- a small viewer: one renderer, one scene, one camera ---------- */
+/* ---------- a small viewer: one scene and one camera, drawn by a shared renderer ----------
+   Browsers limit the WebGL contexts a page may hold at once: 8 in Chromium on Android, 16 on desktop
+   and in WebKit. Past the limit the oldest context is lost. So the page owns two renderers in all:
+   GL draws the ordinary panels and the sprite photographs, and GL_PX, without antialiasing, draws the
+   pixelated walkthrough panels. Each panel is a plain 2D canvas: the renderer draws the panel's scene
+   at the panel's size, and the picture is copied into the panel. */
 const viewers = [];
+function makeRenderer(antialias, alpha) {
+  const r = new THREE.WebGLRenderer({ antialias, alpha });
+  r.outputEncoding = THREE.sRGBEncoding; r.shadowMap.type = THREE.PCFSoftShadowMap;
+  r.domElement.addEventListener("webglcontextrestored", () => { for (const v of viewers) v.dirty = true; });
+  return r;
+}
+const GL = makeRenderer(true, true), GL_PX = makeRenderer(false, false);
+function oneFingerScrolls(canvas) {
+  // On a touch screen, one finger scrolls the page; two fingers turn the view and a pinch zooms.
+  // OrbitControls r128 blocks scrolling on every touch, so one-finger touches are stopped here,
+  // before its own listeners on the same canvas run.
+  canvas.style.touchAction = "pan-y";
+  const pass = (e) => { if (e.touches.length < 2) e.stopImmediatePropagation(); };
+  canvas.addEventListener("touchstart", pass, { capture: true, passive: true });
+  canvas.addEventListener("touchmove", pass, { capture: true, passive: true });
+}
 function makeViewer(canvas, opts = {}) {
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: !opts.lowRes, alpha: false, preserveDrawingBuffer: !!opts.keep });
-  renderer.outputEncoding = THREE.sRGBEncoding; renderer.shadowMap.enabled = opts.shadows !== false; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-  renderer.setClearColor(opts.clear != null ? opts.clear : 0x0d1014);
+  const renderer = opts.lowRes ? GL_PX : GL;
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(opts.fov || 35, 4 / 3, 0.02, 60);
   camera.position.set(1.7, 1.25, 2.1);
-  const v = { canvas, renderer, scene, camera, dirty: true, visible: true, lowRes: opts.lowRes || 0, onFrame: null };
+  const v = { canvas, ctx: canvas.getContext("2d"), renderer, scene, camera, dirty: true, visible: true, lowRes: opts.lowRes || 0, onFrame: null, clear: opts.clear != null ? opts.clear : 0x0d1014, shadows: opts.shadows !== false };
   if (opts.orbit !== false) {
+    oneFingerScrolls(canvas);
     v.controls = new THREE.OrbitControls(camera, canvas); v.controls.target.set(0, 0.35, 0); v.controls.enableDamping = true; v.controls.minDistance = 0.6; v.controls.maxDistance = 8;
+    v.controls.touches.TWO = THREE.TOUCH.DOLLY_ROTATE;
     v.controls.addEventListener("change", () => { v.dirty = true; if (v.onOrbit) v.onOrbit(); });
     v.controls.update();
   }
@@ -381,17 +402,30 @@ function resize(v) {
   const w = v.canvas.clientWidth, h = v.canvas.clientHeight; if (!w || !h) return;
   const scale = v.lowRes ? v.lowRes / w : Math.min(window.devicePixelRatio || 1, 2);
   const W = Math.max(1, Math.round(w * scale)), H = Math.max(1, Math.round(h * scale));
-  if (v.canvas.width !== W || v.canvas.height !== H) { v.renderer.setSize(W, H, false); v.camera.aspect = w / h; v.camera.updateProjectionMatrix(); v.dirty = true; }
+  if (v.canvas.width !== W || v.canvas.height !== H) { v.canvas.width = W; v.canvas.height = H; v.camera.aspect = w / h; v.camera.updateProjectionMatrix(); v.dirty = true; }
+}
+const SIZE = new THREE.Vector2();
+function draw(v) {
+  const r = v.renderer, W = v.canvas.width, H = v.canvas.height;
+  if (r.getContext().isContextLost()) return; // keep the last picture until the context comes back
+  r.getSize(SIZE); if (SIZE.x !== W || SIZE.y !== H) r.setSize(W, H, false);
+  r.setClearColor(v.clear, 1); r.shadowMap.enabled = v.shadows;
+  r.render(v.scene, v.camera);
+  v.ctx.drawImage(r.domElement, 0, 0);
 }
 function loop() {
+  requestAnimationFrame(loop); // asked for first, so an error in one panel cannot stop the others
   for (const v of viewers) {
     if (!v.visible) continue;
-    resize(v);
-    if (v.controls) v.controls.update();
-    if (v.onFrame) v.onFrame();
-    if (v.dirty || v.always) { v.renderer.render(v.scene, v.camera); v.dirty = false; }
+    try {
+      resize(v);
+      if (v.controls) v.controls.update();
+      if (v.onFrame) v.onFrame();
+      if (v.dirty || v.always) { draw(v); v.dirty = false; }
+    } catch (e) {
+      if (!v.failed) { v.failed = true; console.error("A 3D panel could not draw:", v.canvas.id, e); }
+    }
   }
-  requestAnimationFrame(loop);
 }
 function setObject(v, obj) { if (v.obj) v.scene.remove(v.obj); v.obj = obj; if (obj) v.scene.add(obj); v.dirty = true; }
 
@@ -525,7 +559,7 @@ function buildFinish() {
   });
   for (const o of outlines) { const s = new THREE.Mesh(o.geometry, new THREE.MeshBasicMaterial({ color: 0x15110c, side: THREE.BackSide })); s.scale.setScalar(1.04); s.position.copy(o.position); s.rotation.copy(o.rotation); o.parent.add(s); }
   if (fin.contact) for (const [x, z, r] of [[0.25, 0.1, 1.25], [-0.85, -0.2, 0.95]]) { const b = new THREE.Mesh(new THREE.PlaneGeometry(r, r * 0.8), new THREE.MeshBasicMaterial({ map: shadowBlob(), transparent: true, depthWrite: false })); b.rotation.x = -Math.PI / 2; b.position.set(x, 0.003, z); g.add(b); }
-  fv.renderer.shadowMap.enabled = fin.shadows; fv.floor.material.needsUpdate = true; g.traverse((o) => { if (o.material) o.material.needsUpdate = true; });
+  fv.shadows = fin.shadows; fv.floor.material.needsUpdate = true; g.traverse((o) => { if (o.material) o.material.needsUpdate = true; });
   setObject(fv, g);
 }
 fv.camera.position.set(1.6, 1.4, 2.4); fv.controls.target.set(-0.2, 0.3, 0); fv.controls.update();
@@ -554,9 +588,9 @@ for (const k of walkKinds) {
 }
 const walkState = { angle: 0.35, play: true, obj: "chest" };
 const SPRITE_N = 8, spriteCache = {};
-const shooter = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true }); shooter.setSize(128, 128); shooter.outputEncoding = THREE.sRGBEncoding;
 function shootViews(key) { // photograph the code-built model from 8 angles, as a sprite artist would draw them
   if (spriteCache[key]) return spriteCache[key];
+  const shooter = GL; shooter.setSize(128, 128, false); shooter.setClearColor(0x000000, 0); shooter.shadowMap.enabled = false; // transparent background
   const scene = new THREE.Scene(); scene.add(new THREE.HemisphereLight(0xe8f0e0, 0x404830, 0.8)); const d = new THREE.DirectionalLight(0xffffff, 0.7); d.position.set(1, 2, 1.5); scene.add(d);
   const obj = BETTER[key](); scene.add(obj);
   const box = new THREE.Box3().setFromObject(obj), size = box.getSize(new THREE.Vector3()), r = Math.max(size.x, size.z, size.y) * 0.62;
@@ -581,7 +615,7 @@ function buildWalk() {
       o.geometry.translate(0, sp.h / 2 - 0.02, 0); o.userData.billboard = true;
     } else {
       o = BETTER[key](); if (k === "C") o.traverse((m) => { if (m.isMesh && !m.material.isMeshBasicMaterial) { const mm = new THREE.MeshLambertMaterial({ map: m.material.map, color: m.material.color, transparent: m.material.transparent, opacity: m.material.opacity }); m.material = mm; } if (m.isPointLight) m.intensity = 0.6; });
-      if (k === "D") { v.renderer.shadowMap.enabled = true; v.sun.castShadow = true; v.sun.shadow.mapSize.set(1024, 1024); v.sun.shadow.camera.left = v.sun.shadow.camera.bottom = -2; v.sun.shadow.camera.right = v.sun.shadow.camera.top = 2; o.traverse((m) => { if (m.isMesh) m.castShadow = true; }); }
+      if (k === "D") { v.shadows = true; v.sun.castShadow = true; v.sun.shadow.mapSize.set(1024, 1024); v.sun.shadow.camera.left = v.sun.shadow.camera.bottom = -2; v.sun.shadow.camera.right = v.sun.shadow.camera.top = 2; o.traverse((m) => { if (m.isMesh) m.castShadow = true; }); }
     }
     v.obj = o; v.scene.add(o); v.dirty = true;
   }
@@ -633,7 +667,7 @@ const PKGS = [
 for (const p of PKGS) { const d = document.createElement("div"); d.className = "card pkg"; d.innerHTML = `<h4>${p.name}</h4><p><b>What it is.</b> ${p.what}</p><p><b>What it lets us do.</b> ${p.enables}</p><p class="meta">${p.meta}</p>`; $("pkgGrid").appendChild(d); }
 
 requestAnimationFrame(loop);
-window.__learn3d = { viewers, walkState, showCompare, shootViews, BETTER };
+window.__learn3d = { viewers, renderers: [GL, GL_PX], walkState, showCompare, shootViews, BETTER };
 })();
 </script>
 </body>
