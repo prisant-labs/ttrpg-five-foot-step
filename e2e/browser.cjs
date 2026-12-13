@@ -7,10 +7,10 @@ if (!['chromium', 'firefox', 'webkit'].includes(NAME)) {
   throw new Error('E2E_BROWSER must be chromium, firefox or webkit, got "' + NAME + '"');
 }
 
-function launch() {
+function launch(extraArgs) {
   if (NAME === 'chromium') {
     // Full Chromium (channel "chromium"), because the headless shell hangs in first person.
-    return pw.chromium.launch({ executablePath: process.env.CHROME_PATH || undefined, channel: process.env.CHROME_PATH ? undefined : 'chromium', args: ['--no-sandbox'] });
+    return pw.chromium.launch({ executablePath: process.env.CHROME_PATH || undefined, channel: process.env.CHROME_PATH ? undefined : 'chromium', args: ['--no-sandbox'].concat(extraArgs || []) });
   }
   const launching = pw[NAME].launch();
   return NAME === 'webkit' ? launching.then(patchWebkit) : launching;
