@@ -381,6 +381,7 @@ function makeViewer(canvas, opts = {}) {
     oneFingerScrolls(canvas);
     v.controls = new THREE.OrbitControls(camera, canvas); v.controls.target.set(0, 0.35, 0); v.controls.enableDamping = true; v.controls.minDistance = 0.6; v.controls.maxDistance = 8;
     v.controls.touches.TWO = THREE.TOUCH.DOLLY_ROTATE;
+    v.controls.maxPolarAngle = Math.PI / 2; // tilt down only as far as a level view, so the camera never goes under the floor
     v.controls.addEventListener("change", () => { v.dirty = true; if (v.onOrbit) v.onOrbit(); });
     v.controls.update();
   }
