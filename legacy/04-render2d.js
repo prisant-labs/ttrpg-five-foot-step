@@ -695,7 +695,7 @@ const Render2D = (() => {
   /* The kit's redrawn objects cost several clipped strokes each, so they are drawn once per look and reused. A cached copy is the object's own pixels (drawn at the same scale and turn, with its
      origin on a whole device pixel), blitted back at a whole pixel; the object always sits on a whole pixel, cached or not, so the two give the same picture. A copy is built the second time a
      look is wanted, so a zoom that changes the scale every frame draws directly. In Parchment the pen wobble depends on where an object stands; here it takes one of eight settings, so a look is shared by the objects that share one. */
-  const KIT_ICONS = new Set(["barrel", "chest", "statue", "table", "bookshelf", "brazier", "altar", "tree", "boulder", "well"]), kitCache = new Map();
+  const KIT_ICONS = new Set(["barrel", "chest", "statue", "table", "bookshelf", "brazier", "altar", "tree", "boulder", "well"]), kitCache = new Map(); let kitPx = 0;
   function drawKitIcon(c, icon, name, o) {
     const M = c.getTransform(), a = M.a, b = M.b, cc = M.c, d = M.d, rel = 1e-6 * (Math.abs(a) + Math.abs(b) + Math.abs(cc) + Math.abs(d));
     if (!((Math.abs(b) < rel && Math.abs(cc) < rel) || (Math.abs(a) < rel && Math.abs(d) < rel))) { icon(c, o.w, o.h); return; }
@@ -705,12 +705,14 @@ const Render2D = (() => {
     const key = [name, SKETCH ? 1 : PAINT ? 2 : 0, INK, PAPER[0], PAPER[1], PAPER[2], DETAIL ? 1 : 0, w, h, o.rotation || 0, Math.round(a * 1e3), Math.round(b * 1e3), Math.round(cc * 1e3), Math.round(d * 1e3), SKETCH ? SEED : 0].join("|");
     const ent = kitCache.get(key);
     if (ent && ent.cv) { c.save(); c.setTransform(1, 0, 0, 1, 0, 0); c.globalAlpha = 1; c.drawImage(ent.cv, e - ent.tx, f - ent.ty); c.restore(); return; }
-    if (!ent) { if (kitCache.size > 600) kitCache.clear(); kitCache.set(key, { cv: null }); icon(c, w, h); return; }
+    if (!ent) { if (kitCache.size > 600) { kitCache.clear(); kitPx = 0; } kitCache.set(key, { cv: null }); icon(c, w, h); return; }
     const pad = 0.2, xs = [-pad, w + pad], ys = [-pad, h + pad];
     let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
     for (const x of xs) for (const y of ys) { const X = a * x + cc * y, Y = b * x + d * y; x0 = Math.min(x0, X); x1 = Math.max(x1, X); y0 = Math.min(y0, Y); y1 = Math.max(y1, Y); }
     const tx = -Math.floor(x0), ty = -Math.floor(y0), W = Math.ceil(x1) + tx + 1, H = Math.ceil(y1) + ty + 1;
     if (W * H > 160000) { icon(c, w, h); return; }
+    if (kitPx + W * H > 4e6) { kitCache.clear(); kitPx = 0; kitCache.set(key, ent); } // cap: about 16 MB
+    kitPx += W * H;
     const cv = document.createElement("canvas"); cv.width = W; cv.height = H;
     const g = cv.getContext("2d"); g.setTransform(a, b, cc, d, tx, ty);
     g.lineWidth = c.lineWidth; g.lineJoin = "round"; g.lineCap = "round";
