@@ -1,7 +1,9 @@
 // Browser check of the first-person motion: doors that swing on a hinge and water that ripples (issue #48). Run `npm run build-legacy` first (npm run e2e does).
-// Writes e2e/out/x-hinge-normal.png, x-hinge-high.png (a wood door, a double door and a barred door at 0, 25, 50, 75 and 100 percent open, seen from in front and from an angle)
-// and x-ripple-normal.png, x-ripple-high.png (deep water and shallows at three moments, then the same with Reduce motion on). It also checks that an open door changes neither
-// movement, sight nor light, that Reduce motion gives the resting pose at once and a still ripple, and that nothing logs an error.
+// Writes e2e/out/x-hinge-normal.png, x-hinge-high.png (a wood door, a double door and a barred door opened from the west and from the east, seen from where the opener
+// stands, at 0, 25, 50, 75, 90 and 100 percent open) and x-ripple-normal.png, x-ripple-high.png (deep water and shallows at three moments, then the same with Reduce
+// motion on). It checks that an open door changes neither movement, sight nor light and draws nothing, that a door opened with E ends exactly as one loaded open, that
+// a leaf turns away from whoever opens or closes it on both kinds of edge, that it thins out at the end of opening instead of vanishing, that billboards sort against a
+// turning leaf, that Reduce motion snaps a door open or shut and holds the ripple still, and that nothing logs an error.
 // Detail is pinned as AGENTS.md asks, the clock is paused (page.clock), and the ripple is held with Raycaster.pinRipple, so every picture is repeatable.
 // Environment, for the before pictures taken from an older build: FP_MOTION_HTML (the editor file), FP_MOTION_PREFIX (output path prefix) and FP_MOTION_PICS_ONLY=1 (skip the checks).
 // Set CHROME_PATH to use an installed Chrome; otherwise Playwright's full Chromium is used (npx playwright install chromium).
@@ -24,15 +26,27 @@ const HTML = path.resolve(process.env.FP_MOTION_HTML || 'dist-legacy/gridwalk.ht
   const save = (name, url) => fs.writeFileSync(PREFIX + name, Buffer.from(url.split(',')[1], 'base64'));
   await page.click('#new-create');
 
-  // A room 8 cells wide and 3 high, a wall across the middle at x = 4 with one doorway at y = 2 (spec), a steady lantern each side (a torch's flicker would change frames with the clock). mode: 'door' or 'water' (left half water, right half shallows).
+  // Two rooms side by side with a doorway between them, and a steady lantern in each (a torch's flicker would change frames with the clock).
+  // axis 'w' (the default): a room 8 cells wide and 3 high, a wall across x = 4 with the doorway at (4, 2) on a west edge.
+  // axis 'n': a room 3 wide and 8 high, a wall across y = 4 with the doorway at (2, 4) on a north edge.
+  // spec is the edge in the doorway ({} leaves it empty). floor: [west half, east half] for the ripple pictures. objs: [type, x, y] objects to add. stack: two billboards on one square.
   const scene = (o) => G((o) => {
-    const { Model, Editor } = Gridwalk, map = Model.makeMap({ settingId: 'dungeon', width: 9, height: 5 }), L = map.levels[0];
-    for (let y = 1; y <= 3; y++) for (let x = 0; x < 8; x++) L.cells[y][x] = Model.makeCell(o.floor ? (x < 4 ? o.floor[0] : o.floor[1]) : 'stone');
-    for (let x = 0; x < 8; x++) { Model.setEdge(L, x, 1, 'n', { type: 'wall' }); Model.setEdge(L, x, 4, 'n', { type: 'wall' }); }
-    for (let y = 1; y <= 3; y++) { Model.setEdge(L, 0, y, 'w', { type: 'wall' }); Model.setEdge(L, 8, y, 'w', { type: 'wall' }); }
-    if (o.spec) { Model.setEdge(L, 4, 1, 'w', { type: 'wall' }); Model.setEdge(L, 4, 3, 'w', { type: 'wall' }); if (o.spec.type) Model.setEdge(L, 4, 2, 'w', o.spec); } // a spec of {} leaves the doorway empty
-    L.objects.push(Model.makeObject('lantern', 2, 1, 0), Model.makeObject('lantern', 6, 3, 0));
-    if (o.stack) L.objects.push(Model.makeObject('barrel', 1, 2, 0), Model.makeObject('crate', 1, 2, 0)); // two billboards on one square
+    const { Model, Editor } = Gridwalk, n = o.axis === 'n', map = Model.makeMap({ settingId: 'dungeon', width: n ? 5 : 9, height: n ? 9 : 5 }), L = map.levels[0];
+    if (n) {
+      for (let y = 0; y < 8; y++) for (let x = 1; x <= 3; x++) L.cells[y][x] = Model.makeCell('stone');
+      for (let y = 0; y < 8; y++) { Model.setEdge(L, 1, y, 'w', { type: 'wall' }); Model.setEdge(L, 4, y, 'w', { type: 'wall' }); }
+      for (let x = 1; x <= 3; x++) { Model.setEdge(L, x, 0, 'n', { type: 'wall' }); Model.setEdge(L, x, 8, 'n', { type: 'wall' }); }
+      Model.setEdge(L, 1, 4, 'n', { type: 'wall' }); Model.setEdge(L, 3, 4, 'n', { type: 'wall' }); if (o.spec && o.spec.type) Model.setEdge(L, 2, 4, 'n', o.spec);
+      L.objects.push(Model.makeObject('lantern', 1, 1, 0), Model.makeObject('lantern', 3, 6, 0));
+    } else {
+      for (let y = 1; y <= 3; y++) for (let x = 0; x < 8; x++) L.cells[y][x] = Model.makeCell(o.floor ? (x < 4 ? o.floor[0] : o.floor[1]) : 'stone');
+      for (let x = 0; x < 8; x++) { Model.setEdge(L, x, 1, 'n', { type: 'wall' }); Model.setEdge(L, x, 4, 'n', { type: 'wall' }); }
+      for (let y = 1; y <= 3; y++) { Model.setEdge(L, 0, y, 'w', { type: 'wall' }); Model.setEdge(L, 8, y, 'w', { type: 'wall' }); }
+      if (o.spec) { Model.setEdge(L, 4, 1, 'w', { type: 'wall' }); Model.setEdge(L, 4, 3, 'w', { type: 'wall' }); if (o.spec.type) Model.setEdge(L, 4, 2, 'w', o.spec); }
+      L.objects.push(Model.makeObject('lantern', 2, 1, 0), Model.makeObject('lantern', 6, 3, 0));
+      if (o.stack) L.objects.push(Model.makeObject('barrel', 1, 2, 0), Model.makeObject('crate', 1, 2, 0)); // two billboards on one square
+      for (const [t, x, y] of o.objs || []) L.objects.push(Model.makeObject(t, x, y, 0));
+    }
     L.lighting.ambient = 0.5;
     Editor.setMap(map); return null;
   }, o);
@@ -42,6 +56,13 @@ const HTML = path.resolve(process.env.FP_MOTION_HTML || 'dist-legacy/gridwalk.ht
   const pose = (p) => G((p) => Gridwalk.Raycaster.poke(Object.assign({ vx: 0, vy: 0, pitch: 0 }, p)), p);
   // One frame as a data URL and a hash of it; the picture is drawn synchronously, so the frame loop cannot move anything in between.
   const grab = () => G(() => { Gridwalk.Raycaster.renderOnce(); const u = document.querySelector('#fpWrap canvas').toDataURL(); let h = 2166136261; for (let i = 0; i < u.length; i++) h = Math.imul(h ^ u.charCodeAt(i), 16777619); return { url: u, hash: h >>> 0 }; });
+  // One frame from a pose, kept in the page by name (for the pixel comparisons below), with what the leaf pass drew: { hash, area, px, near, running }.
+  const keep = (name, p) => G(([name, p]) => {
+    const R = Gridwalk.Raycaster; R.poke(Object.assign({ vx: 0, vy: 0, pitch: 0 }, p)); const running = R.doorAnims().length > 0; R.renderOnce();
+    const c = document.querySelector('#fpWrap canvas'), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; (window.__K = window.__K || {})[name] = d.slice();
+    let h = 2166136261; for (let i = 0; i < d.length; i++) h = Math.imul(h ^ d[i], 16777619);
+    const lv = R.debug().leaves; return { hash: h >>> 0, area: c.width * c.height, px: lv.px, near: lv.near, running };
+  }, [name, p]);
   let clockAt = Date.now();
   const freeze = () => page.clock.pauseAt(new Date((clockAt += 120000)));
   const sheet = (items, cols, cw) => G(async ([items, cols, cw]) => {
@@ -52,25 +73,26 @@ const HTML = path.resolve(process.env.FP_MOTION_HTML || 'dist-legacy/gridwalk.ht
     return cv.toDataURL();
   }, [items, cols, cw]);
 
-  // ---------- 1. hinge pictures. Time 0, 82, 125, 169 and 255 ms is 0, 25, 50, 75 and 100 percent open (the swing is eased, so the percent is of the angle, not the time).
-  const STEPS = [[0, 0], [82, 25], [43, 50], [44, 75], [86, 100]];
-  const VIEWS = [['front', { x: 1.5, y: 2.5, a: 0 }], ['angle', { x: 2.2, y: 1.5, a: 0.5 }]], NEAR = { x: 3.2, y: 2.5, a: 0 };
+  // ---------- 1. hinge pictures, taken from where the opener stands (1.1 cells from the doorway, looking at it at an angle), from the west and from the east.
+  // Time 0, 82, 125, 168, 201 and 260 ms is 0, 25, 50, 75, 90 and 100 percent open (the swing is eased, so the percent is of the angle, not the time; at 100 the swing is over).
+  const STEPS = [[0, 0], [82, 25], [43, 50], [43, 75], [33, 90], [59, 100]];
+  const OPENERS = [['from the west', { x: 3.0, y: 2.0, a: 0.45 }], ['from the east', { x: 5.0, y: 2.0, a: Math.PI - 0.45 }]];
   const DOORS = [['wood door', { type: 'door', variant: 'wood', state: 'closed' }], ['double door', { type: 'door', variant: 'double', state: 'closed' }], ['barred door', { type: 'door', variant: 'barred', state: 'closed' }]];
   const shots = { normal: [], high: [] };
   for (const [name, spec] of DOORS) {
     await scene({ spec }); await enter();
     for (const lvl of ['normal', 'high']) {
       await detail(lvl); await freeze();
-      for (const [vn, vp] of VIEWS) {
-        await pose(NEAR); await G(() => Gridwalk.Raycaster.interact());
-        for (const [dt, pct] of STEPS) { await page.clock.runFor(dt); await pose(vp); shots[lvl].push([name + ', ' + vn + ', ' + pct + '%', (await grab()).url]); }
-        await pose(NEAR); await G(() => Gridwalk.Raycaster.interact()); await page.clock.runFor(400); // close it again for the next view
+      for (const [on, op] of OPENERS) {
+        await pose(op); await G(() => Gridwalk.Raycaster.interact());
+        for (const [dt, pct] of STEPS) { await page.clock.runFor(dt); await pose(op); shots[lvl].push([name + ', opened ' + on + ', ' + pct + '%', (await grab()).url]); }
+        await pose(op); await G(() => Gridwalk.Raycaster.interact()); await page.clock.runFor(400); // close it again for the next opener
       }
       await page.clock.resume();
     }
     await leave();
   }
-  for (const lvl of ['normal', 'high']) save('hinge-' + lvl + '.png', await sheet(shots[lvl], 5, 288));
+  for (const lvl of ['normal', 'high']) save('hinge-' + lvl + '.png', await sheet(shots[lvl], 6, 288));
 
   // ---------- 2. ripple pictures: deep water on the left, shallows on the right, looking east and down. Frames 0, 2 and 4 stand for three moments; the second row has Reduce motion on.
   const ripple = { normal: [], high: [] };
@@ -92,47 +114,130 @@ const HTML = path.resolve(process.env.FP_MOTION_HTML || 'dist-legacy/gridwalk.ht
   for (const lvl of ['normal', 'high']) save('ripple-' + lvl + '.png', await sheet(ripple[lvl], 3, 460));
 
   if (!PICS_ONLY) {
-    // ---------- 3. an open door changes neither movement, sight nor light. Compare each open door with the same doorway left empty.
+    const NEAR = { x: 3.2, y: 2.5, a: 0 }, VIEWS = [{ x: 1.5, y: 2.5, a: 0 }, { x: 2.2, y: 1.5, a: 0.5 }, { x: 6.5, y: 2.2, a: Math.PI + 0.2 }];
+    // ---------- 3. an open door changes neither movement, sight nor light, and draws nothing: each open door against the same doorway left empty.
     const probe = () => G(() => {
       const { Raycaster, Model, Editor } = Gridwalk, L = Editor.state.map.levels[0], stand = [], light = [], rays = [];
       for (let y = 1.0; y <= 3.95; y += 0.1) for (let x = 2.0; x <= 6.95; x += 0.1) { stand.push(Raycaster.canStand(x, y) ? 1 : 0); light.push(+Raycaster.lightAt(x, y).toFixed(4)); }
       for (let a = -0.6; a <= 0.6; a += 0.05) rays.push(+Model.castRay(L, 2.5, 2.5, Math.cos(a), Math.sin(a), 30).toFixed(4));
       return { stand: stand.join(''), light: light.join(','), rays: rays.join(',') };
     });
-    await scene({ spec: {} }); await enter(); await detail('normal'); const empty = await probe(); await leave();
+    const views = async () => { const out = []; for (const v of VIEWS) { await pose(v); out.push((await grab()).hash); } return out.join(); };
+    await scene({ spec: {} }); await enter(); await detail('normal'); const empty = await probe(), emptyViews = await views(); await leave();
+    const loadedOpen = {};
     for (const [name, spec] of DOORS) {
       await scene({ spec: Object.assign({}, spec, { state: 'open' }) }); await enter(); await detail('normal');
-      const open = await probe(), openFrame = (await pose({ x: 1.5, y: 2.5, a: 0 }), await grab());
+      const open = await probe(); loadedOpen[name] = await views();
       await leave();
       check(name + ', open: movement, sight and light match an empty doorway', open.stand === empty.stand && open.light === empty.light && open.rays === empty.rays, { stand: open.stand === empty.stand, light: open.light === empty.light, rays: open.rays === empty.rays });
-      await scene({ spec: {} }); await enter(); await detail('normal'); await pose({ x: 1.5, y: 2.5, a: 0 }); const emptyFrame = await grab(); await leave();
-      check(name + ', open: the resting panel shows', openFrame.hash !== emptyFrame.hash, null);
+      check(name + ', open: nothing is drawn, the frames match an empty doorway', loadedOpen[name] === emptyViews, [loadedOpen[name], emptyViews]);
+    }
+    // ---------- 4. a door opened with E ends exactly as a door loaded open (and so as main draws an open door): same pixels from three views, once the swing is over.
+    for (const [name, spec] of DOORS) {
+      await scene({ spec }); await enter(); await detail('normal'); await freeze();
+      await pose(NEAR); await G(() => Gridwalk.Raycaster.interact()); await page.clock.runFor(300);
+      const left = await G(() => Gridwalk.Raycaster.doorAnims().length), after = await views();
+      check(name + ', opened with E: once the swing is over, the frames equal the door loaded open', left === 0 && after === loadedOpen[name], { left, after, loaded: loadedOpen[name] });
+      await page.clock.resume(); await leave();
     }
     await scene({ spec: DOORS[0][1] }); await enter(); await detail('normal');
     const closed = await probe();
     check('wood door, closed: it still blocks walking and sight', closed.stand !== empty.stand && Math.min(...closed.rays.split(',').map(Number).slice(10, 15)) < 3, null);
-    // ---------- 4. the swing: frames differ along the way, and the end of the swing is the resting pose; closing comes back to the closed frame.
-    await pose({ x: 1.5, y: 2.5, a: 0 }); const closedFrame = await grab();
+    // ---------- 5. the swing: the first frame is the closed door, the middle differs, the end is the open frame; closing comes back to the closed frame.
+    await pose(VIEWS[0]); const closedFrame = await grab();
     await freeze();
-    await pose(NEAR); await G(() => Gridwalk.Raycaster.interact()); await pose({ x: 1.5, y: 2.5, a: 0 });
+    await pose(NEAR); await G(() => Gridwalk.Raycaster.interact()); await pose(VIEWS[0]);
     const f0 = await grab(); await page.clock.runFor(125); const f50 = await grab(); await page.clock.runFor(200); const f100 = await grab();
-    check('swing: closed frame, half-open frame and resting frame all differ', new Set([closedFrame.hash, f50.hash, f100.hash]).size === 3, [closedFrame.hash, f50.hash, f100.hash]);
+    check('swing: closed frame, half-open frame and open frame all differ', new Set([closedFrame.hash, f50.hash, f100.hash]).size === 3, [closedFrame.hash, f50.hash, f100.hash]);
     check('swing: the first frame is the closed door', f0.hash === closedFrame.hash, [f0.hash, closedFrame.hash]);
-    await pose(NEAR); await G(() => Gridwalk.Raycaster.interact()); await page.clock.runFor(400); await pose({ x: 1.5, y: 2.5, a: 0 });
+    check('swing: the last frame is the open doorway', f100.hash === +loadedOpen['wood door'].split(',')[0], [f100.hash, loadedOpen['wood door']]);
+    await pose(NEAR); await G(() => Gridwalk.Raycaster.interact()); await page.clock.runFor(400); await pose(VIEWS[0]);
     const back = await grab();
     check('swing: closing ends on the closed frame', back.hash === closedFrame.hash, [back.hash, closedFrame.hash]);
-    // ---------- 5. Reduce motion: the resting pose at once, no animation.
-    await page.clock.resume();
+    await page.clock.resume(); await leave();
+    // ---------- 6. the leaf turns away from whoever opens or closes it. A wood door on a west and on a north edge, opened from one side and closed from the other, at 0.4
+    // and 0.7 cells, facing it. Every 10 ms through each swing: no leaf pixel is nearer than the door line (the leaf stays on the far side), the side the animation reports
+    // is the far one, and the picture never jumps. While the leaf turns, its share of the view changes by less than JUMP between samples; where a swing ends, fewer than
+    // JUMP of the pixels change by more than 24 levels in a channel (the wall pass takes over from an almost shut leaf, or an open leaf has thinned out to nothing).
+    // The opening swing also has to thin out: the last frame with any leaf shows less than 3 percent of the view.
+    const JUMP = 0.2, LINE = { w: [[4, 2], [4, 3]], n: [[2, 4], [3, 4]] };
+    const at = { w: (s, d) => (s < 0 ? { x: 4 - d, y: 2.5, a: 0 } : { x: 4 + d, y: 2.5, a: Math.PI }), n: (s, d) => (s < 0 ? { x: 2.5, y: 4 - d, a: Math.PI / 2 } : { x: 2.5, y: 4 + d, a: -Math.PI / 2 }) };
+    const sideName = (axis, s) => (axis === 'w' ? (s < 0 ? 'west' : 'east') : (s < 0 ? 'north' : 'south'));
+    const bigChange = (a, b) => G(([a, b]) => { const A = window.__K[a], B = window.__K[b]; let n = 0; for (let i = 0; i < A.length; i += 4) if (Math.max(Math.abs(A[i] - B[i]), Math.abs(A[i + 1] - B[i + 1]), Math.abs(A[i + 2] - B[i + 2])) > 24) n++; return n / (A.length / 4); }, [a, b]);
+    const swing = async (axis, p) => {
+      const lineD = Math.min(...LINE[axis].map(([x, y]) => (x - p.x) * Math.cos(p.a) + (y - p.y) * Math.sin(p.a)));
+      await pose(p); await G(() => Gridwalk.Raycaster.interact());
+      const away = (await G(() => Gridwalk.Raycaster.doorAnims()))[0], s = [];
+      for (let t = 0; t <= 270; t += 10) { s.push(await keep('s' + (t / 10), p)); await page.clock.runFor(10); }
+      let near = Infinity, jump = 0;
+      for (let i = 0; i < s.length; i++) {
+        near = Math.min(near, s[i].near);
+        if (i && s[i - 1].running && s[i].running) jump = Math.max(jump, Math.abs(s[i].px - s[i - 1].px) / s[i].area);
+        if (i && s[i - 1].running && !s[i].running) jump = Math.max(jump, await bigChange('s' + (i - 1), 's' + i));
+      }
+      const lastLeaf = s.filter((f) => f.px > 0).pop();
+      return { away: away ? away.away : null, near: +near.toFixed(4), lineD: +lineD.toFixed(4), jump: +jump.toFixed(4), first: s[0], end: s[s.length - 1], lastLeafShare: lastLeaf ? +(lastLeaf.px / lastLeaf.area).toFixed(4) : null };
+    };
+    let worstJump = 0;
+    for (const axis of ['w', 'n']) {
+      await scene({ axis, spec: DOORS[0][1] }); await enter(); await detail('normal');
+      for (const d of [0.4, 0.7]) for (const s of [-1, 1]) {
+        await freeze();
+        const po = at[axis](s, d), pc = at[axis](-s, d), closedHere = await keep('closed', po);
+        const o = await swing(axis, po), c = await swing(axis, pc), back = await keep('back', po);
+        const tag = axis + ' edge, ' + d + ' cells: ';
+        check(tag + 'opened from the ' + sideName(axis, s) + ', the leaf turns to the ' + sideName(axis, -s) + ' and never nearer than the door line', o.away === -s && o.near >= o.lineD - 1e-4, o);
+        check(tag + 'closed from the ' + sideName(axis, -s) + ', the leaf turns to the ' + sideName(axis, s) + ' and never nearer than the door line', c.away === s && c.near >= c.lineD - 1e-4, c);
+        check(tag + 'opening starts on the closed frame and ends with no leaf drawn', o.first.hash === closedHere.hash && o.end.px === 0 && !o.end.running, { first: o.first.hash, closed: closedHere.hash, end: o.end });
+        check(tag + 'opening thins out: the last frame with a leaf shows under 3% of the view', o.lastLeafShare != null && o.lastLeafShare < 0.03, o.lastLeafShare);
+        check(tag + 'closing starts with no leaf drawn and ends on the closed frame', c.first.px === 0 && back.hash === closedHere.hash, { first: c.first, back: back.hash, closed: closedHere.hash });
+        check(tag + 'no jump between 10 ms samples over ' + JUMP * 100 + '% of the view', o.jump < JUMP && c.jump < JUMP, [o.jump, c.jump]);
+        worstJump = Math.max(worstJump, o.jump, c.jump);
+        await page.clock.resume();
+      }
+      await leave();
+    }
+    console.log('fp-motion largest jump between 10 ms samples: ' + (100 * worstJump).toFixed(1) + '% of the view');
+    // ---------- 7. billboards sort against a turning leaf. Stopped 110 ms into opening (about 37 degrees), seen from 1.8 cells west of the doorway: a barrel between
+    // the viewer and the door is drawn whole over the leaf; a barrel beyond the doorway is hidden where the wood leaf is, and shows through the barred door's gaps.
+    {
+      const V = { x: 2.2, y: 2.5, a: 0 };
+      const shoot = async (spec, objs, tag) => {
+        await scene({ spec, objs }); await enter(); await detail('normal'); await freeze();
+        await pose(NEAR); await G(() => Gridwalk.Raycaster.interact()); await page.clock.runFor(110); const mid = await keep(tag + 'mid', V);
+        await page.clock.runFor(300); await keep(tag + 'open', V); await page.clock.resume(); await leave(); return mid;
+      };
+      // counts in the page: L, the leaf's pixels (mid against open, no barrel), and its outline (in each column, every row from the leaf's top pixel to its bottom one,
+      // so a barred leaf's gaps are inside it); B, what the barrel changes mid-swing; Bo, what it changes once the door is open
+      const sets = (a, b) => G(([a, b]) => {
+        const K = window.__K, W = document.querySelector('#fpWrap canvas').width, diff = (x, y) => { const X = K[x], Y = K[y], m = new Uint8Array(X.length / 4); for (let i = 0; i < m.length; i++) m[i] = X[4 * i] !== Y[4 * i] || X[4 * i + 1] !== Y[4 * i + 1] || X[4 * i + 2] !== Y[4 * i + 2] ? 1 : 0; return m; };
+        const L = diff(a + 'mid', a + 'open'), B = diff(b + 'mid', a + 'mid'), Bo = diff(b + 'open', a + 'open'), H = L.length / W, O = new Uint8Array(L.length);
+        for (let x = 0; x < W; x++) { let y0 = -1, y1 = -1; for (let y = 0; y < H; y++) if (L[y * W + x]) { if (y0 < 0) y0 = y; y1 = y; } if (y0 >= 0) for (let y = y0; y <= y1; y++) O[y * W + x] = 1; }
+        let l = 0, b1 = 0, bo = 0, bl = 0, bol = 0, both = 0, extra = 0;
+        for (let i = 0; i < L.length; i++) { l += L[i]; b1 += B[i]; bo += Bo[i]; bl += B[i] & O[i]; bol += Bo[i] & O[i]; both += B[i] & Bo[i]; extra += B[i] & (1 - Bo[i]); }
+        return { leaf: l, barrel: b1, barrelOpen: bo, barrelInLeaf: bl, barrelOpenInLeaf: bol, both, extra, area: L.length };
+      }, [a, b]);
+      for (const [name, spec] of [DOORS[0], DOORS[2]]) {
+        const k = name.split(' ')[0];
+        await shoot(spec, [], k); await shoot(spec, [['barrel', 5, 2]], k + 'far'); await shoot(spec, [['barrel', 3, 2]], k + 'near');
+        const far = await sets(k, k + 'far'), near = await sets(k, k + 'near');
+        if (name === 'wood door') check('wood door mid-swing: a barrel beyond the doorway is hidden where the leaf is', far.leaf > 0.02 * far.area && far.barrelOpenInLeaf > 0 && far.barrelInLeaf === 0, far);
+        else check('barred door mid-swing: a barrel beyond the doorway shows through the gaps, and the bars hide part of it', far.barrelOpenInLeaf > 0 && far.barrelInLeaf > 0 && far.barrelInLeaf < far.barrelOpenInLeaf, far);
+        check(name + ' mid-swing: a barrel in front of the leaf is drawn whole over it', near.barrelOpenInLeaf > 0 && near.extra === 0 && near.both >= 0.99 * near.barrelOpen, near);
+      }
+    }
+    // ---------- 8. Reduce motion: no swing at all; E shows the open doorway at once, and E again the closed door, exactly as main does.
+    await scene({ spec: DOORS[0][1] }); await enter(); await detail('normal');
     await G(() => Gridwalk.Raycaster.setReduceMotion(true)); await freeze();
-    await pose(NEAR); await G(() => Gridwalk.Raycaster.interact()); await pose({ x: 1.5, y: 2.5, a: 0 });
+    await pose(NEAR); await G(() => Gridwalk.Raycaster.interact()); await pose(VIEWS[0]);
     const r0 = await grab(), anims = await G(() => Gridwalk.Raycaster.doorAnims());
     check('Reduce motion: no door animation runs', anims.length === 0, anims);
-    check('Reduce motion: the open door shows its resting pose at once', r0.hash === f100.hash, [r0.hash, f100.hash]);
-    await pose(NEAR); await G(() => Gridwalk.Raycaster.interact()); await pose({ x: 1.5, y: 2.5, a: 0 });
+    check('Reduce motion: the open doorway shows at once', r0.hash === +loadedOpen['wood door'].split(',')[0], [r0.hash, loadedOpen['wood door']]);
+    await pose(NEAR); await G(() => Gridwalk.Raycaster.interact()); await pose(VIEWS[0]);
     const r1 = await grab();
     check('Reduce motion: closing shows the closed door at once', r1.hash === closedFrame.hash, [r1.hash, closedFrame.hash]);
     await page.clock.resume(); await G(() => Gridwalk.Raycaster.setReduceMotion(false)); await leave();
-    // ---------- 6. ripple: moves with motion on, holds frame 0 (the plain texture) with Reduce motion on, and ice never moves.
+    // ---------- 9. ripple: moves with motion on, holds frame 0 (the plain texture) with Reduce motion on, and ice never moves.
     const ripHash = async (floor, pin, reduce) => { await scene({ floor: [floor, floor], spec: {} }); await enter(); await detail('normal'); const out = await G(([pin, reduce]) => { const R = Gridwalk.Raycaster; R.setReduceMotion(reduce); R.pinRipple(pin); R.poke({ x: 3.5, y: 2.5, a: 0, pitch: -110, vx: 0, vy: 0 }); R.renderOnce(); const u = document.querySelector('#fpWrap canvas').toDataURL(); let h = 2166136261; for (let i = 0; i < u.length; i++) h = Math.imul(h ^ u.charCodeAt(i), 16777619); R.setReduceMotion(false); return h >>> 0; }, [pin, reduce]); await leave(); return out; };
     for (const f of ['water', 'shallows', 'swamp']) {
       const a = await ripHash(f, 0, false), b = await ripHash(f, 3, false), c = await ripHash(f, 3, true);
@@ -143,25 +248,9 @@ const HTML = path.resolve(process.env.FP_MOTION_HTML || 'dist-legacy/gridwalk.ht
     check('ice does not ripple', i0 === i3, [i0, i3]);
     const frames = await G(() => { const R = Gridwalk.Raycaster; R.pinRipple(null); return typeof R.pinRipple; });
     check('pinRipple is a function', frames === 'function', frames);
-  }
-  // ---------- 7. standing on the swing side: opening a door toward the viewer fades the panel out instead of filling the view and then vanishing in one frame.
-  {
-    await scene({ spec: DOORS[0][1] }); await enter(); await detail('normal'); await freeze();
-    const SIDE = { x: 3.45, y: 2.5, a: 0 };
-    const count = () => G(() => { Gridwalk.Raycaster.renderOnce(); const c = document.querySelector('#fpWrap canvas'), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let n = 0; const r = window.__rest; for (let i = 0; i < d.length; i += 4) if (d[i] !== r[i] || d[i + 1] !== r[i + 1] || d[i + 2] !== r[i + 2]) n++; return n; });
-    await pose(SIDE); await G(() => Gridwalk.Raycaster.interact()); await page.clock.runFor(400); await pose(SIDE);
-    await G(() => { Gridwalk.Raycaster.renderOnce(); const c = document.querySelector('#fpWrap canvas'); window.__rest = c.getContext('2d').getImageData(0, 0, c.width, c.height).data.slice(); });
-    await G(() => Gridwalk.Raycaster.interact()); await page.clock.runFor(400); // closed again
-    await G(() => Gridwalk.Raycaster.interact()); // open once more, from the swing side
-    const counts = []; for (let i = 0; i < 16; i++) { await pose(SIDE); counts.push(await count()); await page.clock.runFor(17); }
-    let worst = 0; for (let i = 1; i < counts.length; i++) worst = Math.max(worst, (counts[i - 1] - counts[i]) / Math.max(1, counts[0]));
-    check('opening toward the viewer: the panel fades, it does not vanish in one frame', counts[0] > 0 && counts[counts.length - 1] === 0 && worst < 0.5, { counts, worst });
-    await page.clock.resume(); await leave();
-  }
-  // ---------- 8. two billboards on one square: a door open somewhere else (out of view) changes no pixel of a frame that has none of it in view.
-  {
-    const frames = async (spec) => { await scene({ spec, stack: true }); await enter(); await detail('normal'); await G(() => Gridwalk.Raycaster.setReduceMotion(true)); const out = []; for (let k = 0; k < 6; k++) { await pose({ x: 2.9, y: 2.5, a: Math.PI + (k - 3) * 0.013 }); out.push((await grab()).hash); } await G(() => Gridwalk.Raycaster.setReduceMotion(false)); await leave(); return out.join(); };
-    const none = await frames({}), withDoor = await frames({ type: 'door', variant: 'wood', state: 'open' });
+    // ---------- 10. two billboards on one square: an open door behind the viewer changes no pixel.
+    const pair = async (spec) => { await scene({ spec, stack: true }); await enter(); await detail('normal'); await G(() => Gridwalk.Raycaster.setReduceMotion(true)); const out = []; for (let k = 0; k < 6; k++) { await pose({ x: 2.9, y: 2.5, a: Math.PI + (k - 3) * 0.013 }); out.push((await grab()).hash); } await G(() => Gridwalk.Raycaster.setReduceMotion(false)); await leave(); return out.join(); };
+    const none = await pair({}), withDoor = await pair({ type: 'door', variant: 'wood', state: 'open' });
     check('two billboards on one square draw the same with an open door behind the viewer', none === withDoor, [none, withDoor]);
   }
   check('no console errors', errors.length === 0, errors);

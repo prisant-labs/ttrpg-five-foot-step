@@ -22,9 +22,10 @@ const Raycaster = (() => {
   // Fire-like lights flicker; the amount is the brightness swing either side of normal. Render-only, never saved. Unlisted lights hold steady.
   const FIRE = 0.18, FLICKER = { torch: FIRE, brazier: FIRE, campfire: FIRE, fireplace: FIRE, bonfire: FIRE, fire: FIRE, candles: FIRE, chandelier: FIRE, forge: FIRE, lava: 0.06 };
   const DOOR_MS = 250; // how long a door takes to swing, slide or rise
-  // A wood, iron, double or barred door swings on a hinge. Its panel is drawn as a thin textured quad after the sprites (see drawLeaves), at the same hinge end
-  // and on the same side as the 2D map draws an open door. SWING is indexed by edge code. PULL is how far a fully open leaf rests in from the wall line it lies along.
-  const SWING = [0, 0, 0, 1, 1, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0], PULL = 0.05;
+  // A wood, iron, double or barred door swings on a hinge while it opens or closes (see drawLeaves), away from the player, hinged at the end where the 2D map draws
+  // the hinge. Once open it is not drawn, as before. SWING is indexed by edge code. PULL: the hinge slides this far in as the leaf turns, so a leaf near 90 degrees
+  // never lies exactly on a wall line beside the doorway. FADE: the last part of the turn, as a share of 90 degrees, over which the leaf dithers away.
+  const SWING = [0, 0, 0, 1, 1, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0], PULL = 0.05, FADE = 0.3;
   // Water, shallows and swamp ripple: RIPPLE_N prebuilt frames of each texture (frame 0 is the plain texture), one chosen by the frame time. Ice does not ripple.
   const RIPPLE_N = 6, RIPPLE_MS = 190, RIPPLE_IDS = ["water", "shallows", "swamp"];
   let active = false, map = null, levelIndex = 0, lv = null, texSets = new Map();
@@ -35,9 +36,10 @@ const Raycaster = (() => {
   let reduceMotion = false, tNow = 0; // tNow: the time of the current frame in ms (the rAF timestamp); flicker and door animation both read it
   const anims = [], animN = new Map(), animW = new Map(); // door animations; animN and animW index the ones on the level being drawn by edge number
   let aU = 0, aV = 0; // out-values of animHit()
-  let ripplePin = -1, clockPin = -1; // test hooks: a ripple frame to hold (0 is the plain texture) or -1; a time in ms to hold the flicker and ripple clock at, or -1 // test hook: a ripple frame to hold (0 is the plain texture), or -1 to follow the clock
+  let ripplePin = -1, clockPin = -1; // test hooks: a ripple frame to hold (0 is the plain texture) or -1; a time in ms to hold the flicker and ripple clock at, or -1
+  let leafPx = 0, leafNear = Infinity; // what the door leaves drew in the last frame: pixels, and the nearest depth among them (read through debug())
   let wrap = null, cv = null, ctx = null, hudTop = null, hudPrompt = null, mini = null, miniBase = null;
-  let W = 0, H = 0, img = null, pix = null, depth = null, sdepth = null, focal = 1, resIdx = 2; // resIdx: the step of the ladder below that the view is drawn at
+  let W = 0, H = 0, img = null, pix = null, depth = null, focal = 1, resIdx = 2; // resIdx: the step of the ladder below that the view is drawn at
   const P = { x: 0, y: 0, a: 0, pitch: 0, vx: 0, vy: 0 };
   const keys = {};
   let locked = false, passDoors = false, ghost = false, releasing = false, hudMouse = null, raf = 0, last = 0, fps = 60, dragLook = null, fade = 0, alertUntil = 0, lastHazard = null, note = "", noteUntil = 0, hudAlert = null;
@@ -521,14 +523,6 @@ const Raycaster = (() => {
       fog: Render2D.rgbOf(L.lighting.fogColor || setting.lighting.fogColor), dens: L.lighting.fogDensity != null ? L.lighting.fogDensity : setting.lighting.fogDensity };
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const c = L.cells[y][x]; if (c) v.floor[y * w + x] = ts.floor[c.terrainId] != null ? ts.floor[c.terrainId] : ts.floor.stone; }
     for (const e of L.edges) { if (e.side === "n") v.eN[e.y * w + e.x] = edgeCode(e); else v.eW[e.y * (w + 1) + e.x] = edgeCode(e); }
-    v.leaves = []; // open swinging doors: they stay in view at rest as a panel turned 90 degrees (the edge itself is E_OPEN, so rays pass)
-    for (const e of L.edges) if (e.type === "door" && e.state === "open") { const code = edgeCode({ type: "door", state: "closed", variant: e.variant }); if (SWING[code]) v.leaves.push({ x: e.x, y: e.y, side: e.side, code }); }
-    // An open door rests along the line of a neighbouring edge (the side of its doorway). If that edge is itself an open doorway, the resting panel would look like a shut door
-    // across it, so such a door is not drawn at rest.
-    const openEdge = (arr, i) => arr[i] === E_OPEN || arr[i] === E_ARCH;
-    v.leaves = v.leaves.filter((l) => l.side === "n"
-      ? !(openEdge(v.eW, l.y * (w + 1) + l.x) || (l.code === E_DOUBLE && openEdge(v.eW, l.y * (w + 1) + l.x + 1)))
-      : !(l.x > 0 && (openEdge(v.eN, l.y * w + l.x - 1) || (l.code === E_DOUBLE && l.y + 1 < h && openEdge(v.eN, (l.y + 1) * w + l.x - 1)))));
     v.rip = []; for (const [idx, frames] of ts.ripple) if (v.floor.includes(idx)) v.rip.push({ idx, frames });
     const isFloor = (x, y) => x >= 0 && y >= 0 && x < w && y < h && v.floor[y * w + x] >= 0;
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { // floor that meets empty space gets an implicit wall
@@ -588,7 +582,7 @@ const Raycaster = (() => {
 
   /* ---------------- door animation ---------------- */
   // The edit and the collision change at once (History op). This only changes how the door is drawn for DOOR_MS: a wood, iron, double or barred door swings on its
-  // hinge (drawLeaves), a curtain draws aside, a portcullis rises. A ray through the open part passes.
+  // hinge away from the player (drawLeaves), a curtain draws aside, a portcullis rises. A ray through the open part passes.
   const easeDoor = (p) => p * p * (3 - 2 * p);
   const animKey = (levelId, e) => levelId + ":" + e.x + "," + e.y + e.side;
   const animP = (a, now) => clamp((now - a.t0) / DOOR_MS, 0, 1);
@@ -599,8 +593,11 @@ const Raycaster = (() => {
     if (reduceMotion) return;
     const key = animKey(levelId, e), old = anims.findIndex((a) => a.key === key), now = performance.now();
     const from = old >= 0 ? animOpen(anims[old], now) : opening ? 0 : 1; // flipping a door mid-motion starts from where it looks to be
+    // away: the side a swinging leaf turns to, +1 south of a north edge or east of a west edge, -1 the other way. It is the side the player is not on, chosen now and
+    // kept for this swing; a door flipped mid-swing keeps the side it was already on.
+    const away = old >= 0 ? anims[old].away : (e.side === "n" ? P.y < e.y : P.x < e.x) ? 1 : -1;
     if (old >= 0) anims.splice(old, 1);
-    anims.push({ key, level: levelId, x: e.x, y: e.y, side: e.side, opening, from, to: opening ? 1 : 0, t0: now, code: edgeCode({ type: "door", state: "closed", variant: e.variant }), o: from });
+    anims.push({ key, level: levelId, x: e.x, y: e.y, side: e.side, opening, from, to: opening ? 1 : 0, t0: now, code: edgeCode({ type: "door", state: "closed", variant: e.variant }), o: from, away });
   }
   /** Before drawing: drop finished animations and index the live ones on this level by edge number. */
   function prepareAnims() {
@@ -616,10 +613,9 @@ const Raycaster = (() => {
   /** What a ray meets on an animating door at fraction s along the edge: the door's edge code if the panel is there, 0 if the ray passes. Sets aU (texture column) and aV (texture rows to shift down). */
   function animHit(a, s) {
     const o = a.o; aU = s; aV = 0;
-    if (SWING[a.code]) return 0; // a swinging door is not on the edge while it turns: its panel is drawn by drawLeaves
+    if (SWING[a.code]) return 0; // a swinging door is not on the edge while it turns: drawLeaves draws its leaves
     if (a.code === E_PORT) { aV = o * lv.ts; return o >= 1 ? 0 : a.code; } // the panel rises: its texture and its lower edge move up together
-    if (a.code === E_DOUBLE) { const half = 0.5 * o; if (s + half < 0.5) { aU = s + half; return a.code; } if (s - half >= 0.5) { aU = s - half; return a.code; } return 0; } // two halves part from the middle
-    if (s < o) return 0; // one panel slides toward the far end; the texture moves with it
+    if (s < o) return 0; // a curtain slides toward the far end; the texture moves with it
     aU = s - o; return a.code;
   }
 
@@ -696,7 +692,7 @@ const Raycaster = (() => {
     // step could leave the horizon off the screen. Normal leaves the pitch alone, exactly as before High existed (fp-ab checks this).
     if (detail === "high" && oldH && H !== oldH) P.pitch *= H / oldH;
     cv.width = W; cv.height = H;
-    img = ctx.createImageData(W, H); pix = new Uint32Array(img.data.buffer); depth = new Float32Array(W * H); sdepth = new Float32Array(W * H);
+    img = ctx.createImageData(W, H); pix = new Uint32Array(img.data.buffer); depth = new Float32Array(W * H);
     focal = (W / 2) / Math.tan(FOV / 2);
   }
   function render() {
@@ -705,9 +701,7 @@ const Raycaster = (() => {
     const dirX = Math.cos(P.a), dirY = Math.sin(P.a), rgtX = -dirY, rgtY = dirX;
     const horizon = Math.round(H / 2 + P.pitch), amb = lv.amb * 0.85, dens = lv.dens * 0.75;
     const fr = lv.fog[0], fg = lv.fog[1], fb = lv.fog[2], tr = lv.tint[0], tg = lv.tint[1], tb = lv.tint[2];
-    depth.fill(Infinity);
-    const sd = lv.leaves.length || animN.size || animW.size ? sdepth : null; // the depth of drawn sprites, kept apart from the walls' so the sprite pass tests exactly what it always did; only the door panels read it
-    if (sd) sd.fill(Infinity);
+    depth.fill(Infinity); leafPx = 0; leafNear = Infinity;
     let ftex = tex; // the floor textures for this frame: water-like floors take their ripple frame (frame 0 is the plain texture, so the array is left alone then)
     if (lv.rip.length) { const rf = rippleNow(); if (rf) { ftex = tex.slice(); for (const r of lv.rip) ftex[r.idx] = r.frames[rf]; } }
     const ceil = tex[lv.set.ceil], sky = lv.sky ? [Render2D.rgbOf(lv.sky[0]), Render2D.rgbOf(lv.sky[1])] : null;
@@ -768,7 +762,8 @@ const Raycaster = (() => {
         }
       }
     }
-    // billboards, far to near, tested against the wall depth per pixel
+    if (nAnim) drawLeaves(dirX, dirY, rgtX, rgtY, horizon, amb, dens); // swinging door leaves, which write the depth the billboards test
+    // billboards, far to near, tested against the wall depth per pixel (which a swinging leaf also writes)
     const det = 1 / (rgtX * dirY - dirX * rgtY);
     for (const s of lv.sprites) { const dx = s.x - P.x, dy = s.y - P.y; s.d = det * (-rgtY * dx + rgtX * dy); s.sx = det * (dirY * dx - dirX * dy); }
     lv.sprites.sort((a, b) => b.d - a.d);
@@ -787,37 +782,42 @@ const Raycaster = (() => {
           if (c >>> 24 < 128) continue;
           let r = (((c & 255) * mr) >> 8) + ar, g = ((((c >> 8) & 255) * mg) >> 8) + ag, b = ((((c >> 16) & 255) * mb) >> 8) + ab;
           if (r > 255) r = 255; if (g > 255) g = 255; if (b > 255) b = 255;
-          pix[idx] = 0xff000000 | (b << 16) | (g << 8) | r; if (sd) sd[idx] = s.d; // door panels (drawn next) sort against the sprites through this
+          pix[idx] = 0xff000000 | (b << 16) | (g << 8) | r;
         }
       }
     }
-    if (sd) drawLeaves(dirX, dirY, rgtX, rgtY, horizon, amb, dens);
     if (fade > 0) { const k = (256 * (1 - fade)) | 0; for (let i = 0; i < pix.length; i++) { const c = pix[i]; pix[i] = 0xff000000 | ((((c >> 16) & 255) * k >> 8) << 16) | ((((c >> 8) & 255) * k >> 8) << 8) | ((c & 255) * k >> 8); } }
     ctx.putImageData(img, 0, 0);
   }
   /** The frame time picks the ripple frame; Reduce motion holds frame 0, which is the plain texture. */
-  const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map((n) => (n + 0.5) / 16), LEAF_NEAR = 0.35, LEAF_FAR = 0.75; // dither thresholds; a panel is fully see-through nearer than LEAF_NEAR cells and solid beyond LEAF_FAR
   const rippleNow = () => (reduceMotion ? 0 : ripplePin >= 0 ? ripplePin : Math.floor((clockPin >= 0 ? clockPin : tNow) / RIPPLE_MS) % RIPPLE_N);
-  /** Add the panel or panels of one swinging door, open by o (0 closed, 1 open), as segments in the world. A single door hinges at the start of its edge and a double
-      door at both ends; the panel swings to the same side as the 2D map draws it (local y: south for a north edge, west for a west edge). The hinge slides in by
-      up to PULL as the door opens, so a door lying open never sits exactly on the wall line it lies along. At o = 0 the panel is the whole edge, as the wall pass draws it. */
-  function leafSegs(out, x, y, side, code, o) {
-    const th = o * Math.PI / 2, c = Math.cos(th), sn = Math.sin(th), h = PULL * sn, dbl = code === E_DOUBLE, Lf = dbl ? 0.5 - h : 1 - h;
-    const wx = (sl, dl) => (side === "n" ? x + sl : x - dl), wy = (sl, dl) => (side === "n" ? y + dl : y + sl);
-    const add = (hs, dir, u0, u1) => { const ax = wx(hs, 0), ay = wy(hs, 0), bx = wx(hs + dir * Lf * c, Lf * sn), by = wy(hs + dir * Lf * c, Lf * sn); out.push({ ax, ay, bx, by, u0, u1, code, k: Math.abs(by - ay) / (Math.hypot(bx - ax, by - ay) || 1) }); };
+  const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map((n) => (n + 0.5) / 16); // 4 by 4 ordered dither thresholds, for a leaf fading out or in
+  /** Add the leaf or leaves of one swinging door as segments in the world. a.o is how open it looks (0 closed, 1 open) and a.away the side it turns to. A single
+      door hinges at the start of its edge (the west end of a north edge, the north end of a west edge, where the 2D map draws the hinge) and a double door at both
+      ends. The hinge slides in by up to PULL as the door opens. At o = 0 a leaf is the whole edge, as the wall pass draws it. Each segment carries its opacity:
+      solid until the last FADE of the turn, then down to nothing at 90 degrees, so a door that finishes opening dithers away and one that starts closing dithers in. */
+  function leafSegs(out, a) {
+    const x = a.x, y = a.y, n = a.side === "n", o = a.o, code = a.code, th = o * Math.PI / 2, c = Math.cos(th), s = Math.sin(th), h = PULL * s, sn = a.away * s;
+    const dbl = code === E_DOUBLE, Lf = dbl ? 0.5 - h : 1 - h, fa = Math.min(1, (1 - o) / FADE);
+    if (fa <= 0) return;
+    const add = (hs, dir, u0, u1) => { // hs: the hinge's place along the edge; along is the edge's own axis, across the other one
+      const al = hs + dir * Lf * c, ax = n ? x + hs : x, ay = n ? y : y + hs, bx = n ? x + al : x + Lf * sn, by = n ? y + Lf * sn : y + al;
+      out.push({ ax, ay, bx, by, u0, u1, code, fa, k: Math.abs(by - ay) / (Math.hypot(bx - ax, by - ay) || 1) });
+    };
     add(h, 1, 0, dbl ? 0.5 : 1);
     if (dbl) add(1 - h, -1, 1, 0.5);
   }
-  /** Draw the door panels: the open ones at rest (90 degrees) and the ones turning now. Each is a thin textured quad, tested per pixel against the depth of the walls
-      and of the sprites already drawn, so it hides what is behind it and is hidden by what is in front. It never touches collision, sight or light. */
+  /** Draw the leaves of the doors swinging now, after the walls and before the billboards. Only a door that is animating has leaves; an open door is not drawn.
+      Each leaf is a thin textured quad: per screen column the ray meets its segment, and the strip is drawn as the wall pass draws an edge, with the same light and fog
+      and a side shade that follows the leaf's direction. A pixel is drawn only where no wall is nearer, and it writes its depth, so the billboards that follow sort
+      against the leaf exactly as they sort against walls. Transparent texels (a barred door's gaps) and dithered-out pixels are skipped. It never touches collision, sight or light. */
   function drawLeaves(dirX, dirY, rgtX, rgtY, horizon, amb, dens) {
     const segs = [], w = lv.w, TS = lv.ts, LR = lv.lr, lw = w * LR, light = lv.light, tex = lv.tex;
-    for (const l of lv.leaves) { if (((l.side === "n" ? animN : animW).get(l.side === "n" ? l.y * w + l.x : l.y * (w + 1) + l.x))) continue; if (Math.abs(l.x + 0.5 - P.x) < 40 && Math.abs(l.y + 0.5 - P.y) < 40) leafSegs(segs, l.x, l.y, l.side, l.code, 1); }
-    for (const m of [animN, animW]) for (const a of m.values()) if (SWING[a.code]) leafSegs(segs, a.x, a.y, a.side, a.code, a.o);
+    for (const m of [animN, animW]) for (const a of m.values()) if (SWING[a.code]) leafSegs(segs, a);
     if (!segs.length) return;
-    const fr = lv.fog[0], fg = lv.fog[1], fb = lv.fog[2], tr = lv.tint[0], tg = lv.tint[1], tb = lv.tint[2], NEAR = 0.1;
+    const fr = lv.fog[0], fg = lv.fog[1], fb = lv.fog[2], tr = lv.tint[0], tg = lv.tint[1], tb = lv.tint[2], NEAR = 0.02;
     for (const sg of segs) {
-      const dxA = sg.ax - P.x, dyA = sg.ay - P.y, dxB = sg.bx - P.x, dyB = sg.by - P.y;
+      const dxA = sg.ax - P.x, dyA = sg.ay - P.y, dxB = sg.bx - P.x, dyB = sg.by - P.y, fa = sg.fa;
       let dA = dxA * dirX + dyA * dirY, lA = dxA * rgtX + dyA * rgtY, dB = dxB * dirX + dyB * dirY, lB = dxB * rgtX + dyB * rgtY;
       if (dA < NEAR && dB < NEAR) continue; // behind the viewer
       if (dA < NEAR) { const k = (NEAR - dA) / (dB - dA); lA += (lB - lA) * k; dA = NEAR; } else if (dB < NEAR) { const k = (NEAR - dB) / (dA - dB); lB += (lA - lB) * k; dB = NEAR; }
@@ -828,24 +828,24 @@ const Raycaster = (() => {
         const camX = (x + 0.5 - W / 2) / focal, rdx = dirX + rgtX * camX, rdy = dirY + rgtY * camX, den = rdx * ey - rdy * ex;
         if (den > -1e-9 && den < 1e-9) continue;
         const t = (wx * ey - wy * ex) / den, u = (wx * rdy - wy * rdx) / den;
-        if (t < LEAF_NEAR || u < 0 || u >= 1) continue;
-        const fa = t >= LEAF_FAR ? 1 : (t - LEAF_NEAR) / (LEAF_FAR - LEAF_NEAR); // a panel close to the eye thins out in a dither, so one swinging through the viewer or brushed past does not blank the view
+        if (t < NEAR || u < 0 || u >= 1) continue;
         const ui = Math.min(TS - 1, Math.max(0, ((sg.u0 + (sg.u1 - sg.u0) * u) * TS) | 0));
         const top = horizon - (WALL_H - EYE) * focal / t, bot = horizon + EYE * focal / t, y0 = Math.max(0, Math.ceil(top)), y1 = Math.min(H - 1, Math.floor(bot));
         const lx = P.x + rdx * (t - 0.04), ly = P.y + rdy * (t - 0.04);
         let m = amb + 0.75 / (1 + t * t * 0.22) + (lx >= 0 && ly >= 0 && lx < w && ly < lv.h ? light[((ly * LR) | 0) * lw + ((lx * LR) | 0)] : 0);
         if (m > 1.15) m = 1.15; m *= shade;
         const fogK = 1 - Math.exp(-dens * t), ar = fr * fogK, ag = fg * fogK, ab = fb * fogK; m = m * (1 - fogK) * 256; const mr = (m * tr) | 0, mg = (m * tg) | 0, mb = (m * tb) | 0;
-        const stepV = TS / (bot - top); let v = (y0 - top) * stepV;
+        const stepV = TS / (bot - top); let v = (y0 - top) * stepV, drew = 0;
         for (let y = y0, idx = y0 * W + x; y <= y1; y++, idx += W, v += stepV) {
           if (fa < 1 && fa <= BAYER[(x & 3) | ((y & 3) << 2)]) continue;
-          if (depth[idx] < t || sdepth[idx] < t) continue;
+          if (depth[idx] < t) continue;
           const c = tx[Math.min(TS - 1, v | 0) * TS + ui];
           if (c >>> 24 < 128) continue;
           let r = (((c & 255) * mr) >> 8) + ar, g = ((((c >> 8) & 255) * mg) >> 8) + ag, b = ((((c >> 16) & 255) * mb) >> 8) + ab;
           if (r > 255) r = 255; if (g > 255) g = 255; if (b > 255) b = 255;
-          pix[idx] = 0xff000000 | (b << 16) | (g << 8) | r; depth[idx] = t;
+          pix[idx] = 0xff000000 | (b << 16) | (g << 8) | r; depth[idx] = t; drew++;
         }
+        if (drew) { leafPx += drew; if (t < leafNear) leafNear = t; }
       }
     }
   }
@@ -1215,11 +1215,11 @@ const Raycaster = (() => {
   function pinRipple(n) { ripplePin = n == null ? -1 : Math.max(0, Math.min(RIPPLE_N - 1, n | 0)); }
   /** Test hook: hold the clock that torch flicker and the ripple read at one time in ms (door animations keep the real clock), or pass null to follow the frame time again. Screenshots that must match between runs pin it. */
   function pinClock(ms) { clockPin = ms == null ? -1 : Math.max(0, +ms || 0); if (lv) lv.isStatic = false; }
-  /** Test hook: the door animations still running, with progress from 0 to 1. */
-  function doorAnims() { const now = performance.now(); return anims.filter((a) => animP(a, now) < 1).map((a) => ({ key: a.key, opening: a.opening, progress: +animP(a, now).toFixed(3) })); }
+  /** Test hook: the door animations still running, with progress from 0 to 1 and, for a swinging door, the side its leaf turns to (away: +1 south or east, -1 north or west). */
+  function doorAnims() { const now = performance.now(); return anims.filter((a) => animP(a, now) < 1).map((a) => ({ key: a.key, opening: a.opening, progress: +animP(a, now).toFixed(3), away: a.away })); }
   return { enter, exit, setReduceMotion, setDetail, setSmooth, setAmbience, lightAt, doorAnims, pinRipple, pinClock, spriteCanvas, hasSprite: (typeId) => !!SPRITES[typeId], isActive: () => active,
     setMouseMode, releaseMouse, goToLevel, noteOp, reconcile, walked: () => (active && lv ? { id: levelId, name: lv.L.name } : null),
     stepper: createStepper, legacyStepper: createLegacyStepper, entryRung, ladderFor, // pure step logic, for tests
     debug: () => ({ W, H, fps, x: P.x, y: P.y, a: P.a, level: levelIndex, levelId, stale, sprites: lv ? lv.sprites.length : 0, locked, mouse: mouseMode, ghost, passDoors, detail, adapt, smooth, ladder: ladder.slice(), rows: pinRows, fade, measuring: !!entry, ambience: { on: ambOn, state: ambCtx ? ambCtx.state : "none", beds: ambTargets() },
-      texSize: active && lv ? lv.ts : texSizeNow(), lightRes: active && lv ? lv.lr : lightResNow() }), poke: (o) => Object.assign(P, o), canStand: (x, y) => canStand(x, y), renderOnce: () => { const t = performance.now(); tNow = t; render(); return performance.now() - t; }, use: () => useConnector(), interact: () => interact(), doorAhead: () => { const d = doorAhead(); return d ? Object.assign({ dist: d.dist }, d.e) : null; }, hud: () => ({ prompt: hudPrompt.hidden ? "" : hudPrompt.textContent, alert: hudAlert.hidden ? "" : hudAlert.textContent }) };
+      texSize: active && lv ? lv.ts : texSizeNow(), lightRes: active && lv ? lv.lr : lightResNow(), leaves: { px: leafPx, near: leafNear } }), poke: (o) => Object.assign(P, o), canStand: (x, y) => canStand(x, y), renderOnce: () => { const t = performance.now(); tNow = t; render(); return performance.now() - t; }, use: () => useConnector(), interact: () => interact(), doorAhead: () => { const d = doorAhead(); return d ? Object.assign({ dist: d.dist }, d.e) : null; }, hud: () => ({ prompt: hudPrompt.hidden ? "" : hudPrompt.textContent, alert: hudAlert.hidden ? "" : hudAlert.textContent }) };
 })();
