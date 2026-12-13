@@ -1273,6 +1273,12 @@ const Render2D = (() => {
     for (let y = 0; y < level.height; y++) for (let x = 0; x < level.width; x++) { const cl = level.cells[y][x]; if (cl && seen.indexOf(cl.terrainId) < 0) seen.push(cl.terrainId); }
     return seen.join(",");
   }
+  /** Whether two such orders put the floor types they share in a different order. A type only one of them has was painted or painted over entirely
+      by the edits being repainted, so all its cells lie inside the repaint; only the shared types' order shows outside it. */
+  function reordered(a, b) {
+    const A = a ? a.split(",") : [], B = b ? b.split(",") : [];
+    return A.filter((t) => B.includes(t)).join() !== B.filter((t) => A.includes(t)).join();
+  }
 
   /** Offscreen cache of the static level. Level-sized while it fits; otherwise viewport-sized.
       dirty: null, "all", or a cell rectangle {x0,y0,x1,y1} to repaint. */
@@ -1292,11 +1298,11 @@ const Render2D = (() => {
       const fits = (Math.max(level.width, level.height) + 2 * M) * z <= MAX;
       if (fits) {
         const sc2 = Object.assign({}, scene, { originX: Math.round(M * z), originY: Math.round(M * z) });
-        const order = styleOf(scene.styleId).paint ? terrainOrder(level) : ""; // the fills of two floor types overlap by a hair, so a new order needs the whole level drawn again
-        const fresh = !info || info.mode !== "level" || info.base !== base || info.z !== z || info.order !== order;
+        const order = styleOf(scene.styleId).paint ? terrainOrder(level) : ""; // the fills of two floor types overlap by a hair, so a new order of the types already there needs the whole level drawn again
+        const fresh = !info || info.mode !== "level" || info.base !== base || info.z !== z || reordered(info.order, order);
         const resized = ensure(Math.ceil((level.width + 2 * M) * z), Math.ceil((level.height + 2 * M) * z));
         if (fresh || resized || dirty === "all") { cc.setTransform(1, 0, 0, 1, 0, 0); cc.clearRect(0, 0, cv.width, cv.height); renderLevel(cc, sc2, { x: 0, y: 0, w: cv.width, h: cv.height }); }
-        else if (dirty) {
+        else if (dirty) { // the browser draws a stroke that crosses the clip a shade differently from the same stroke unclipped, so a repaint keeps faint scattered pixels (issue 127)
           const x = Math.floor(sc2.originX + (dirty.x0 - LIGHT_REACH) * z), y = Math.floor(sc2.originY + (dirty.y0 - LIGHT_REACH) * z);
           const w = Math.ceil((dirty.x1 - dirty.x0 + 1 + LIGHT_REACH * 2) * z), h = Math.ceil((dirty.y1 - dirty.y0 + 1 + LIGHT_REACH * 2) * z);
           cc.save(); cc.setTransform(1, 0, 0, 1, 0, 0); cc.beginPath(); cc.rect(x, y, w, h); cc.clip(); cc.clearRect(x, y, w, h);

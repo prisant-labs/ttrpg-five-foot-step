@@ -1,26 +1,32 @@
 // Browser check of the 2D partial repaint in the phase 1 editor: after an edit, the map the editor keeps has no seam where the repaint ended (issue 127).
-// Run `npm run build-legacy` first (npm run e2e does). Prints PASS/FAIL lines, exits non-zero on any failure.
+// Run `npm run build-legacy` first (npm run e2e does). Prints PASS/FAIL lines, exits non-zero on any failure. REPAINT_SEAM_HTML points it at another build.
 // Chromium only, with a software canvas (--disable-gpu --disable-accelerated-2d-canvas), as e2e/editor-kit-cache.cjs: a GPU canvas may draw the
 // same shape differently from one frame to the next, which would fake a repaint problem. Firefox and WebKit are skipped.
 //
 // The editor keeps the level drawn on an offscreen canvas and, after an edit, repaints only a rectangle around it (Render2D.createCache().present
-// with a dirty cell rectangle, padded by LIGHT_REACH inside). The repaint cannot match a whole-level draw pixel for pixel, and no repaint can: the
-// browser rasterises the same stroke with a different anti-aliasing method depending on the rest of the path it is drawn with (measured on a plain
-// test of 400 inked segments: the 67 segments around a window, drawn with no clip at all, differ from the whole drawing by 122 values up to 51 deep
-// inside the window; with a rectangle clip, 336 values). So a repaint leaves scattered pixels that differ faintly from a fresh draw. What a DM
-// sees as a defect is a line: the repaint's edge cuts off something a neighbouring cell draws across it (the grid line two cells share, the hair of
-// floor a neighbour overlaps), and a whole column or row of pixels then differs, by a lot (issue 127: 608 pixels in one column, up to 54 grey levels).
+// with a dirty cell rectangle, padded by LIGHT_REACH inside), under a clip of that rectangle. No clipped repaint matches a whole-level draw pixel for
+// pixel: the browser draws a stroke that crosses the clip a shade differently from the same stroke unclipped, along its whole length inside the
+// clip (one straight 1.6 px stroke: 1,630 pixels up to 43 grey levels apart; the same stroke under a clip that contains it, or a filled rectangle: 0).
+// Measured on the sample maps: a repaint with no edit at all differs from a fresh draw, and so does a repaint that issues every draw call of the whole
+// level under the clip, by as much as the real repaint (680 of the 840 edits below, up to 57 levels, in Parchment on the level frame and the wall
+// ink). A larger margin of redrawn cells does not change it (1, 2, 4 and 13 cells: the same 975 pixels at 16 levels or more).
+// What a DM sees as a defect is a line: the repaint's edge cuts off something a neighbouring cell draws across it (the grid line two cells share,
+// the hair of floor a neighbour overlaps), and a whole column or row of pixels then differs, by a lot (issue 127: 608 pixels in one column).
 // So this check compares the kept map to a fresh draw and measures, over every row and column, the longest unbroken run of pixels that differ
-// by RUN_LEVEL grey levels or more. Measured over the 840 edits below: main 736 (Tactical, 32 px), 243 (Tactical, 13.5), 161 and 40 (Parchment),
-// 573 and 239 (Painted); this fix 2, 2, 15, 6, 0 and 0. A seam that differs by less than RUN_LEVEL levels is not seen, and none was found.
+// by RUN_LEVEL grey levels or more, and allows at most RUN_MAX for each style and zoom. Measured over the 840 edits below on a software canvas
+// (Chromium 2026-12, Windows): main 736, 243, 161, 40, 573 and 239 (Tactical, Parchment, Painted at 32 and 13.5 px); this fix 0, 2, 15, 6, 0 and 0.
+// RUN_MAX is twice the fix's run, and at least 8 pixels.
 // For every sample map, every level, Tactical, Parchment and Painted, at 32 and 13.5 pixels a cell, it makes edits the way the editor does (moves
 // an object, paints a floor, each with the dirty rectangle the editor marks), each from a freshly drawn level, starting with the objects and cells
 // nearest the top left, where a repaint rectangle's edge falls on the level's own edge.
+// In Painted the floor types are filled in order of first appearance and overlap by a hair, so a paint that changes the order of the types a level
+// already has redraws the whole level; that repaint must match a fresh draw exactly.
 const E2E = require('./browser.cjs');
 const path = require('path');
 const SEAM_MAX = 16; // pixels: the issue repro's edge column may keep a stray pixel or two of scatter (1 after the fix); the seam was 608
 const RUN_LEVEL = 16; // grey levels: a pixel counts as differing at this much or more in any channel
-const RUN_MAX = 28; // pixels: the longest run of such pixels allowed along a row or column (the scatter after the fix: 15; the seam on main: 40 to 736)
+// pixels: the longest run of such pixels allowed along a row or column, per style and zoom (the fix: 0, 2, 15, 6, 0, 0; main: 736, 243, 161, 40, 573, 239)
+const RUN_MAX = { 'tactical@32': 8, 'tactical@13.5': 8, 'parchment@32': 30, 'parchment@13.5': 12, 'painted@32': 8, 'painted@13.5': 8 };
 let failed = 0;
 const check = (name, ok, detail) => { console.log((ok ? 'PASS' : 'FAIL') + ': ' + name + (detail !== undefined && !ok ? ' (' + (typeof detail === 'string' ? detail : JSON.stringify(detail)) + ')' : '')); if (!ok) failed++; };
 (async () => {
@@ -30,12 +36,13 @@ const check = (name, ok, detail) => { console.log((ok ? 'PASS' : 'FAIL') + ': ' 
   const errors = [];
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text().slice(0, 300)); });
   page.on('pageerror', (e) => errors.push('pageerror: ' + e.message));
-  await page.goto('file://' + path.resolve('dist-legacy/gridwalk.html')); await page.waitForTimeout(400);
+  await page.goto('file://' + path.resolve(process.env.REPAINT_SEAM_HTML || 'dist-legacy/gridwalk.html')); await page.waitForTimeout(400);
   await page.click('#new-create');
 
   const r = await page.evaluate(([RUN_MAX, RUN_LEVEL]) => {
     const { Model, Render2D, Generators } = Gridwalk, ORIGIN = 50, bad = []; // the level sits at a whole-pixel offset inside the view
-    let edits = 0, exact = 0, longest = { run: 0, what: '' }, differing = 0;
+    let edits = 0, exact = 0, differing = 0, orderEdits = 0;
+    const longest = {}, orderBad = [];
     const data = (cv, W, H) => cv.getContext('2d').getImageData(0, 0, W, H).data;
     // Longest unbroken run of differing pixels along a row or a column, and the number of differing pixels.
     const runs = (a, b, W, H, level) => {
@@ -62,6 +69,7 @@ const check = (name, ok, detail) => { console.log((ok ? 'PASS' : 'FAIL') + ': ' 
       done.undo();
       return { a: data(k, W, H), b: data(f, W, H), W, H, dirty: done.dirty };
     };
+    const typeOrder = (L) => { const o = []; for (const row of L.cells) for (const c of row) if (c && !o.includes(c.terrainId)) o.push(c.terrainId); return o; };
     for (const s of Generators.SAMPLES) {
       const map = Generators.sample(s.id);
       map.levels.forEach((L, li) => {
@@ -79,11 +87,24 @@ const check = (name, ok, detail) => { console.log((ok ? 'PASS' : 'FAIL') + ': ' 
           return { dirty: { x0: x, y0: y, x1: x, y1: y }, undo: () => { L.cells[y][x] = prev; } };
         }]);
         for (const style of ['tactical', 'parchment', 'painted']) for (const z of [32, 13.5]) for (const [what, edit] of plan) {
-          const c = kept(map, L, li, style, z, edit), d = runs(c.a, c.b, c.W, c.H, RUN_LEVEL);
+          const c = kept(map, L, li, style, z, edit), d = runs(c.a, c.b, c.W, c.H, RUN_LEVEL), key = style + '@' + z;
           differing += d.any; if (!d.any) exact++; edits++;
-          const label = s.id + ' L' + (li + 1) + ' ' + style + '@' + z + ' ' + what;
-          if (d.run > longest.run) longest = { run: d.run, what: label + ' (' + d.at + ')' };
-          if (d.run > RUN_MAX) bad.push(label + ': a run of ' + d.run + ' pixels at ' + d.at);
+          const label = s.id + ' L' + (li + 1) + ' ' + key + ' ' + what;
+          if (!longest[key] || d.run > longest[key].run) longest[key] = { run: d.run, what: label + (d.at ? ' (' + d.at + ')' : '') };
+          if (d.run > RUN_MAX[key]) bad.push(label + ': a run of ' + d.run + ' pixels at ' + d.at + ' (at most ' + RUN_MAX[key] + ')');
+        }
+        // Painted: the first floor cell painted the level's second floor type. Where that changes the order of the types the level keeps, the
+        // repaint is a whole-level draw and must match a fresh draw exactly.
+        const before = typeOrder(L);
+        if (floors.length && before.length > 1) {
+          const [x, y] = floors[0], prev = L.cells[y][x];
+          L.cells[y][x] = Model.makeCell(before[1]); const after = typeOrder(L); L.cells[y][x] = prev;
+          const shared = (p, q) => p.filter((t) => q.includes(t)).join();
+          if (shared(before, after) !== shared(after, before)) for (const z of [32, 13.5]) {
+            const c = kept(map, L, li, 'painted', z, () => { L.cells[y][x] = Model.makeCell(before[1]); return { dirty: { x0: x, y0: y, x1: x, y1: y }, undo: () => { L.cells[y][x] = prev; } }; });
+            const d = runs(c.a, c.b, c.W, c.H, 1); orderEdits++;
+            if (d.any) orderBad.push(s.id + ' L' + (li + 1) + ' painted@' + z + ' paint ' + x + ',' + y + ' ' + before[1] + ': ' + d.any + ' pixels differ');
+          }
         }
       });
     }
@@ -96,10 +117,12 @@ const check = (name, ok, detail) => { console.log((ok ? 'PASS' : 'FAIL') + ': ' 
       let n = 0; for (let y = 0; y < c.H; y++) if (d.diff[y * c.W + col]) n++;
       seam = { col, n };
     }
-    return { edits, exact, longest, differing, bad, seam };
+    return { edits, exact, longest, differing, bad, seam, orderEdits, orderBad };
   }, [RUN_MAX, RUN_LEVEL]);
-  check('no repaint leaves a line: the longest run of pixels differing by ' + RUN_LEVEL + ' levels or more is at most ' + RUN_MAX + ' in every sample map, three styles, two zooms (' + r.edits + ' edits; longest ' + r.longest.run + ', ' + r.longest.what + ')', r.bad.length === 0, r.bad.slice(0, 8).concat([r.bad.length + ' over']));
+  check('no repaint leaves a line: in every sample map, three styles and two zooms (' + r.edits + ' edits), the longest run of pixels differing by ' + RUN_LEVEL + ' levels or more stays within ' + JSON.stringify(RUN_MAX) + '; longest ' + Object.entries(r.longest).map(([k, v]) => k + ' ' + v.run).join(', '), r.bad.length === 0, r.bad.slice(0, 8).concat([r.bad.length + ' over']));
+  for (const [k, v] of Object.entries(r.longest)) console.log('  longest run ' + k + ': ' + v.run + ', ' + v.what);
   check('the issue repro (village level 2, Tactical, 32 px a cell, move the counter): the column at the repaint\'s left edge differs from a fresh draw in at most ' + SEAM_MAX + ' pixels', r.seam && r.seam.n <= SEAM_MAX, r.seam);
+  check('Painted: a paint that changes the order of the floor types already on the level matches a fresh draw exactly (' + r.orderEdits + ' edits)', r.orderEdits > 0 && r.orderBad.length === 0, r.orderBad.slice(0, 8).concat([r.orderBad.length + ' differ']));
   console.log(r.exact + ' of ' + r.edits + ' edits match a fresh draw exactly; the other edits leave ' + r.differing + ' pixels differing at all, as scatter (not asserted)');
   check('no console errors', errors.length === 0, errors);
   await browser.close();
