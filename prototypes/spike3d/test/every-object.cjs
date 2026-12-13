@@ -4,6 +4,7 @@
 // Every shot uses Reduce motion, so flames and particles hold one pose and the pictures repeat. Playwright's own Chromium with SwiftShader, never Edge.
 const { chromium } = require('playwright');
 const fs = require('fs'), path = require('path'), http = require('http');
+const { guard, assertNone } = require('./no-external.cjs');
 const root = __dirname.replace(/[\\/]test$/, '');
 const outDir = path.resolve(process.argv[2] || path.join(root, 'test', 'out', 'every'));
 const pageFile = process.argv[3] ? path.resolve(process.argv[3]) : path.join(root, 'index.html');
@@ -19,7 +20,7 @@ const srv = http.createServer((req, res) => {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 760 }, reducedMotion: 'reduce' }), page = await ctx.newPage(), errors = [];
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text().slice(0, 200)); });
   page.on('pageerror', (e) => errors.push('pageerror: ' + e.message));
-  await page.route('https://cdnjs.cloudflare.com/**', (r) => r.fulfill({ path: path.join(root, 'node_modules/three/build/three.min.js'), contentType: 'text/javascript' }));
+  await guard(page);
   await page.goto('http://localhost:8125/__page.html'); await page.waitForTimeout(1000);
   await page.setInputFiles('#file', path.join(root, 'test', 'out', 'every-object.json')); await page.waitForTimeout(2500);
   await page.evaluate(() => { for (const id of ['bar', 'info', 'help']) document.getElementById(id).style.display = 'none'; });
@@ -29,5 +30,6 @@ const srv = http.createServer((req, res) => {
     await page.screenshot({ path: path.join(outDir, id + '.png'), clip: { x: 460, y: 245, width: 360, height: 270 } });
   }
   console.log('photographed', Object.keys(slots).length, 'to', outDir, 'errors', JSON.stringify(errors));
+  assertNone();
   await browser.close(); srv.close();
 })().catch((e) => { console.error('FAILED', e); srv.close(); process.exit(1); });

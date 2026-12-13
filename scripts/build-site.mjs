@@ -34,6 +34,7 @@ copy("dist", "next");
 copy("prototypes/style-lab/index.html", "prototypes/style-lab/index.html");
 copy("prototypes/spike3d/index.html", "prototypes/spike3d/index.html");
 copy("prototypes/spike3d/maps", "prototypes/spike3d/maps");
+copy("prototypes/spike3d/vendor", "prototypes/spike3d/vendor");
 
 function list(dir, prefix = "") {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
