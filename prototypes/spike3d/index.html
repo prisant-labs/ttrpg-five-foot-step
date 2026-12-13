@@ -104,14 +104,14 @@ const TERRAIN = {"stone": "#8f949d", "cobblestone": "#a69f92", "dirt": "#977650"
 const C = { wood: 0xa9773f, woodD: 0x6b4622, woodL: 0xcb9d5f, stone: 0x9ea3aa, stoneD: 0x6d727a, iron: 0x474c55, metal: 0x868d97, gold: 0xe6b53c, red: 0xa8424a, cloth: 0xece5d3, green: 0x3f8f4d, greenD: 0x2f7a3d, greenL: 0x57ab63, sand: 0xc9c2b2, dark: 0x0b0b0e, rope: 0xd2c193, bookBlue: 0x3f6fa8, bookGold: 0xd7a544, bookPurple: 0x7b4fa0, shelfBack: 0x2a1a0c };
 // Tone ramps from the shading kit (_local/designs/2026-12-12-art-taste/source/palette.json): highlight, lit, base, shade, deep.
 const RAMP = { wood: [0xddc4a4, 0xc39c6c, 0xa9773f, 0x795a3d, 0x513d2d], stone: [0xd8d6cf, 0xbbbbb7, 0x9ea3aa, 0x727783, 0x4d4f5a], gold: [0xf5dda3, 0xeec86a, 0xe6b53c, 0xa2833b, 0x6b572c] };
-const LIGHTS = { torch: [4, 0xffb45a, 1.1], brazier: [4, 0xffb45a, 0.8], campfire: [4, 0xffa64d, 0.4], lantern: [6, 0xffd98a, 1.2], forge: [3, 0xff8a3a, 0.7], lava: [2, 0xff5a1e, 0.2], portal: [2, 0xa070ff, 0.9], fireplace: [4, 0xff9a4a, 0.45], shrine: [2, 0xffd98a, 0.8999999999999999], crystal: [3, 0x7fd6ff, 0.8999999999999999], mushrooms: [2, 0x8fe8b0, 0.7], fire: [3, 0xff8a3a, 0.8], glyph: [1.5, 0xff5fd0, 0.5], candles: [3, 0xffd98a, 0.75], street_lamp: [6, 0xffd98a, 1.2], bonfire: [7, 0xff9a3a, 0.8999999999999999], chandelier: [6, 0xffd98a, 0.5] };
+const LIGHTS = { torch: [4, 0xffb45a, 1.1], brazier: [4, 0xffb45a, 0.8], campfire: [4, 0xffa64d, 0.4], lantern: [6, 0xffd98a, 1.2], forge: [3, 0xff8a3a, 0.7], lava: [2, 0xff5a1e, 0.2], portal: [2, 0xa070ff, 0.9], fireplace: [4, 0xff9a4a, 0.45], shrine: [2, 0xffd98a, 0.8999999999999999], crystal: [3, 0x7fd6ff, 0.8999999999999999], mushrooms: [2, 0x8fe8b0, 0.7], fire: [3, 0xff8a3a, 0.8], glyph: [1.5, 0xff5fd0, 0.5], candles: [3, 0xffd98a, 0.75], street_lamp: [6, 0xffd98a, 1.2], bonfire: [7, 0xff9a3a, 0.8999999999999999], chandelier: [6, 0xffd98a, 1.45] };
 const BLOCKS = new Set(["table", "bed", "chest", "barrel", "crate", "bookshelf", "altar", "throne", "counter", "market_stall", "anvil", "forge", "tree", "rocks", "cliff_edge", "brazier", "mast", "wheel", "cannon", "round_table", "desk", "wardrobe", "cupboard", "fireplace", "cauldron", "keg_rack", "weapon_rack", "armor_stand", "workbench", "bunk_bed", "sacks", "urn", "coffin", "sarcophagus", "lectern", "alchemy_table", "cage", "pedestal", "well", "fountain", "statue", "pillar", "obelisk", "gravestone", "fence", "hedge", "palisade", "tent", "cart", "hay_bale", "trough", "scarecrow", "hitching_post", "archery_target", "training_dummy", "ballista", "mine_cart", "ore_pile", "totem", "shrine", "basin", "pine_tree", "dead_tree", "palm_tree", "stump", "log", "boulder", "stalagmite", "crystal", "cactus", "ice_block", "street_lamp", "bonfire", "rowboat", "anchor", "capstan"]);
 const CONNECTORS = new Set(["hatch", "stairs_up", "stairs_down", "ladder", "trapdoor", "portal", "spiral_stairs", "rope"]);
 const HAZARDS = new Set(["pit", "spike_trap", "pressure_plate", "lava", "poison_gas", "collapsing_floor", "deep_water", "chasm", "web", "bear_trap", "fire", "arrow_trap", "acid_pool", "quicksand", "thin_ice", "glyph", "geyser", "falling_rocks", "brambles"]);
-// Stand-in colours for hazards that have no model yet, so they read as different things (chosen as the colour appears on screen; the viewer converts them from sRGB).
+// The main colour of each hazard (chosen as the colour appears on screen; the viewer converts them from sRGB). Every hazard has a model now, and most models take their main colour from here (the chasm, fire, arrow trap and glyph model use their own shades to match their 2D icons and lights), so a hazard still reads as its own thing at a glance; the stand-in box that used these colours is only a safety net.
 const HAZ_TINT = { chasm: 0x4b4660, web: 0xe9e6dc, bear_trap: 0x8f969f, fire: 0xf28a2e, arrow_trap: 0xb98a5e, acid_pool: 0x9fe048, glyph: 0x9b80ff, falling_rocks: 0xa39c91, brambles: 0x4f7d3c, quicksand: 0xdcbc6a, thin_ice: 0xc4e8f6, geyser: 0x86c8ea };
 const TALL = {"poison_gas": 0.9, "table": 0.4, "chair": 0.45, "bench": 0.3, "bed": 0.35, "chest": 0.35, "barrel": 0.5, "crate": 0.5, "bookshelf": 0.95, "altar": 0.5, "throne": 0.85, "counter": 0.45, "market_stall": 0.9, "anvil": 0.4, "forge": 0.7, "tree": 1, "rocks": 0.45, "torch": 0.7, "brazier": 0.55, "campfire": 0.4, "lantern": 0.6, "mast": 1, "wheel": 0.6, "cannon": 0.4, "rigging": 1, "stairs_up": 0.5, "ladder": 1, "portal": 0.95, "round_table": 0.4, "stool": 0.28, "desk": 0.45, "wardrobe": 0.95, "cupboard": 0.85, "fireplace": 0.85, "cauldron": 0.45, "keg_rack": 0.6, "weapon_rack": 0.7, "armor_stand": 0.85, "workbench": 0.45, "bunk_bed": 0.8, "sacks": 0.4, "urn": 0.5, "coffin": 0.3, "sarcophagus": 0.45, "lectern": 0.6, "alchemy_table": 0.6, "cage": 0.85, "pedestal": 0.5, "lever": 0.45, "treasure_pile": 0.3, "banner": 1, "well": 0.5, "fountain": 0.6, "statue": 1, "pillar": 1, "obelisk": 1, "gravestone": 0.45, "fence": 0.4, "hedge": 0.55, "palisade": 1, "signpost": 0.75, "tent": 0.8, "cart": 0.55, "hay_bale": 0.45, "trough": 0.3, "scarecrow": 0.9, "hitching_post": 0.4, "archery_target": 0.7, "training_dummy": 0.8, "ballista": 0.55, "mine_cart": 0.45, "ore_pile": 0.35, "totem": 1, "shrine": 0.7, "basin": 0.45, "pine_tree": 1, "dead_tree": 1, "palm_tree": 1, "bush": 0.4, "stump": 0.25, "log": 0.25, "boulder": 0.9, "stalagmite": 0.8, "crystal": 0.7, "mushrooms": 0.5, "reeds": 0.5, "cactus": 0.75, "ice_block": 0.8, "nest": 0.2, "fire": 0.6, "geyser": 0.7, "candles": 0.55, "street_lamp": 1, "bonfire": 0.7, "rowboat": 0.3, "anchor": 0.6, "capstan": 0.5, "spiral_stairs": 1, "rope": 1, "npc": 0.3, "boss": 0.3, "objective": 0.3, "note_pin": 0.3, "monster_spawn": 0.3, "treasure": 0.3}; // height of every standing object type, for types this spike has no model for
-const NAMES = { stairs_up: "Stairs up", stairs_down: "Stairs down", ladder: "Ladder", trapdoor: "Trapdoor", hatch: "Hatch", portal: "Portal", pit: "Pit", spike_trap: "Spike trap", pressure_plate: "Pressure plate", lava: "Lava", poison_gas: "Poison gas", collapsing_floor: "Collapsing floor", deep_water: "Deep water" };
+const NAMES = { stairs_up: "Stairs up", stairs_down: "Stairs down", ladder: "Ladder", trapdoor: "Trapdoor", hatch: "Hatch", portal: "Portal", pit: "Pit", spike_trap: "Spike trap", pressure_plate: "Pressure plate", lava: "Lava", poison_gas: "Poison gas", collapsing_floor: "Collapsing floor", deep_water: "Deep water", chasm: "Chasm", web: "Spider web", bear_trap: "Bear trap", fire: "Fire", arrow_trap: "Arrow trap", acid_pool: "Acid pool", quicksand: "Quicksand", thin_ice: "Thin ice", glyph: "Warding glyph", geyser: "Geyser", falling_rocks: "Falling rocks", brambles: "Brambles" };
 
 /* ---------------- renderer and shared assets ---------------- */
 const canvas = $("gl"), renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
@@ -163,6 +163,73 @@ GEO.pyr = pointed(4); // 6 triangles: a four-sided spike for thin parts (kit spi
 GEO.disc = new THREE.CircleGeometry(1, 8); // 8 triangles, one-sided, faces +z: the cut end of a log, the top of a stump
 GEO.dome = new THREE.SphereGeometry(1, 7, 2, 0, Math.PI * 2, 0, Math.PI / 2); // 21 triangles: a faceted half ball for mushroom caps and the top of a cactus
 GEO.leaf = (() => { const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute([0, 0, 0, 0.4, 0, -0.5, 0.4, 0, 0.5, 1, 0, 0], 3)); g.setIndex([0, 2, 1, 1, 2, 3]); g.computeVertexNormals(); return g; })(); // two triangles: a flat kite one long (+x) and one wide, widest at 0.4, for palm fronds; use it with { ds: true }
+/* Lights, shore pieces and hazards, batch M4. Hazards are flat and many (thin ice, webs, brambles), so these geometries are the cheapest that still read. */
+/** A flat outline (points [x, z] in cell units) extruded one unit up, so a part scales it to its height. A second outline cuts a hole through it. */
+function prism(pts, hole) {
+  const sh = new THREE.Shape(pts.map((p) => new THREE.Vector2(p[0], -p[1])));
+  if (hole) sh.holes.push(new THREE.Path(hole.map((p) => new THREE.Vector2(p[0], -p[1]))));
+  return new THREE.ExtrudeGeometry(sh, { depth: 1, bevelEnabled: false }).rotateX(-Math.PI / 2);
+}
+/** Flat ribbons of width wd along polylines of [x, z] points, lying at y = 0 and facing up: web strands, net cords, cracks, runes. Use with { ds: true, flat: true }. */
+function strips(lines, wd) {
+  const pos = [], nor = [];
+  for (const l of lines) for (let i = 0; i + 1 < l.length; i++) {
+    const dx = l[i + 1][0] - l[i][0], dz = l[i + 1][1] - l[i][1], n = Math.hypot(dx, dz) || 1, ox = -dz / n * wd / 2, oz = dx / n * wd / 2;
+    const a = [l[i][0] + ox, 0, l[i][1] + oz], b = [l[i][0] - ox, 0, l[i][1] - oz], c = [l[i + 1][0] - ox, 0, l[i + 1][1] - oz], d = [l[i + 1][0] + ox, 0, l[i + 1][1] + oz];
+    for (const p of [a, d, c, a, c, b]) { pos.push(p[0], 0, p[2]); nor.push(0, 1, 0); }
+  }
+  const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute("normal", new THREE.Float32BufferAttribute(nor, 3)); return g;
+}
+/** n copies of a geometry around a circle of radius 1 (scaled by the part's own scale), each squashed to width sx and height sy with its middle at yc: one part for a ring of teeth, stones or flames. */
+function ringOf(geo, n, sx, sy, yc) {
+  const src = (geo.index ? geo.toNonIndexed() : geo).attributes.position, pos = []; // indexed shapes (box, cyl, ball, cone) are expanded first, or the triangles come out wrong
+  for (let i = 0; i < n; i++) { const a = i / n * TAU + 0.2, cx = Math.cos(a), cz = Math.sin(a); for (let v = 0; v < src.count; v++) pos.push(cx + src.getX(v) * sx, yc + src.getY(v) * sy, cz + src.getZ(v) * sx); }
+  const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.computeVertexNormals(); return g;
+}
+/** Three-sided canes (radius r) along 3D polylines, with a thorn at the middle of every segment: the bramble tangle in one part. Use with { ds: true }. */
+function canes(paths, r) {
+  const pos = [], sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], unit = (a) => { const n = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / n, a[1] / n, a[2] / n]; };
+  let s = 0;
+  for (const p of paths) for (let i = 0; i + 1 < p.length; i++, s++) {
+    const a = p[i], b = p[i + 1], d = unit(sub(b, a)), u = unit(cross(d, Math.abs(d[1]) > 0.9 ? [1, 0, 0] : [0, 1, 0])), v = unit(cross(d, u));
+    const ring = (c) => [0, 1, 2].map((q) => { const t = q / 3 * TAU; return [c[0] + (u[0] * Math.cos(t) + v[0] * Math.sin(t)) * r, c[1] + (u[1] * Math.cos(t) + v[1] * Math.sin(t)) * r, c[2] + (u[2] * Math.cos(t) + v[2] * Math.sin(t)) * r]; });
+    const ra = ring(a), rb = ring(b);
+    for (let q = 0; q < 3; q++) { const q2 = (q + 1) % 3; pos.push(...ra[q], ...rb[q], ...rb[q2], ...ra[q], ...rb[q2], ...ra[q2]); }
+    const m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2], dir = s % 2 ? u : [-u[0], -u[1], -u[2]], tip = [m[0] + dir[0] * 0.07, m[1] + dir[1] * 0.07 + 0.03, m[2] + dir[2] * 0.07];
+    const base = [[m[0] - d[0] * 0.025, m[1] - d[1] * 0.025, m[2] - d[2] * 0.025], [m[0] + d[0] * 0.025 + v[0] * 0.02, m[1] + d[1] * 0.025 + v[1] * 0.02, m[2] + d[2] * 0.025 + v[2] * 0.02], [m[0] + d[0] * 0.025 - v[0] * 0.02, m[1] + d[1] * 0.025 - v[1] * 0.02, m[2] + d[2] * 0.025 - v[2] * 0.02]];
+    for (let q = 0; q < 3; q++) pos.push(...base[q], ...base[(q + 1) % 3], ...tip);
+  }
+  const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.computeVertexNormals(); return g;
+}
+/* Rowboat (one cell wide, three long, the icon's outline): the hull is a ring of planks around a hole, the floor fills the hole. */
+const ROW_OUT = [[0.5, 0.05], [0.84, 0.66], [0.82, 2.58], [0.5, 2.95], [0.18, 2.58], [0.16, 0.66]], ROW_IN = [[0.5, 0.3], [0.72, 0.8], [0.7, 2.5], [0.5, 2.7], [0.3, 2.5], [0.28, 0.8]];
+GEO.rowhull = prism(ROW_OUT, ROW_IN); GEO.rowfloor = prism(ROW_IN);
+/* Chasm (one cell wide, two long, the icon's ragged outline): a stone lip around a dark pit. The lip is kept inside the two cells, so two chasms end to end meet without a lip across the join. */
+const CHASM = [[0.42, 0.02], [0.72, 0.28], [0.6, 0.64], [0.84, 1.04], [0.62, 1.48], [0.66, 1.98], [0.36, 1.72], [0.22, 1.2], [0.4, 0.84], [0.2, 0.4]];
+const fromMid = (pts, sx, sz) => { const cx = pts.reduce((a, p) => a + p[0], 0) / pts.length, cz = pts.reduce((a, p) => a + p[1], 0) / pts.length; return pts.map((p) => [cx + (p[0] - cx) * sx, cz + (p[1] - cz) * sz]); };
+const grow = (pts, d) => { // the outline pushed outward by d along its corner normals, kept inside the two cells (z from 0 to 2)
+  let area = 0; pts.forEach((p, i) => { const q = pts[(i + 1) % pts.length]; area += p[0] * q[1] - q[0] * p[1]; });
+  const sgn = area > 0 ? 1 : -1, nrm = (u, v) => { const dx = v[0] - u[0], dz = v[1] - u[1], l = Math.hypot(dx, dz) || 1; return [dz / l * sgn, -dx / l * sgn]; };
+  return pts.map((p, i) => { const n1 = nrm(pts[(i + pts.length - 1) % pts.length], p), n2 = nrm(p, pts[(i + 1) % pts.length]); let mx = n1[0] + n2[0], mz = n1[1] + n2[1]; const ml = Math.hypot(mx, mz) || 1; mx /= ml; mz /= ml; const k = d / Math.max(0.7, n1[0] * mx + n1[1] * mz); return [p[0] + mx * k, Math.min(2, Math.max(0, p[1] + mz * k))]; });
+};
+GEO.chasmLip = prism(grow(CHASM, 0.14), CHASM); GEO.chasmPit = prism(CHASM); GEO.chasmDeep = prism(fromMid(CHASM, 0.62, 0.9));
+GEO.link = new THREE.TorusGeometry(1, 0.15, 4, 10); // a vertical ring in the xy plane, 80 triangles: the anchor's ring
+GEO.arc = new THREE.TorusGeometry(1, 0.12, 4, 8, Math.PI).rotateZ(Math.PI); // the lower half of a ring in the xy plane, 64 triangles: the anchor's arms
+GEO.teeth = ringOf(GEO.pyr, 10, 0.3, 0.12, 0.06); // ten small spikes round a circle: the bear trap's jaws
+GEO.stones = ringOf(GEO.rock, 8, 0.2, 0.14, 0.07); // eight stones round a circle: the bonfire's ring
+GEO.wicks = ringOf(GEO.pyr, 6, 0.1, 0.13, 0.065); // six flame tips round a circle: the chandelier's candles
+GEO.hangRing = new THREE.RingGeometry(0.42, 0.58, 24).rotateX(-Math.PI / 2); // a flat ring facing up, 48 triangles: the shadow ring under a chandelier
+// The chandelier's hoop casts no shadow (see PROPS.chandelier), so a translucent ring on the floor under it shows from the overview that it hangs. Black at 0.3, like the soft contact shadows,
+// so it darkens any floor; it casts nothing and is never batched (it is transparent). layout() shows it only in the overview: walking, the chandelier's own light sits at the hoop and lights the floor under it.
+const HANG_CUE = new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.3, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+GEO.web = strips((() => { const L = [], P = (a, r) => [0.5 + Math.cos(a) * r, 0.5 + Math.sin(a) * r]; for (let i = 0; i < 8; i++) L.push([P(i * TAU / 8 + 0.2, 0.02), P(i * TAU / 8 + 0.2, 0.46)]); for (const r of [0.16, 0.3, 0.42]) { const ring = []; for (let i = 0; i <= 8; i++) ring.push(P(i * TAU / 8 + 0.2, r)); L.push(ring); } return L; })(), 0.035); // eight spokes and three rings: 64 triangles
+GEO.net = strips((() => { const L = [], a = 0.12, b = 1.88; for (let c = -1.76; c <= 1.77; c += 0.3) { let x0 = Math.max(a, a + c), x1 = Math.min(b, b + c); if (x1 > x0) L.push([[x0, x0 - c], [x1, x1 - c]]); const e = c + 2; x0 = Math.max(a, e - b); x1 = Math.min(b, e - a); if (x1 > x0) L.push([[x0, e - x0], [x1, e - x1]]); } return L; })(), 0.035); // diagonal cords both ways across the 2 by 2 net
+GEO.netEdge = strips([[[0.12, 0.12], [1.88, 0.12], [1.88, 1.88], [0.12, 1.88], [0.12, 0.12]]], 0.06); // the rope round its edge
+GEO.swirl = strips([(() => { const L = []; for (let a = 0; a < 15; a += 0.5) L.push([0.5 + Math.cos(a) * (0.02 + a * 0.024), 0.5 + Math.sin(a) * (0.02 + a * 0.024)]); return L; })()], 0.03); // the icon's spiral, 29 segments
+GEO.cracks = strips([[[0.5, 0.5], [0.2, 0.3], [0.12, 0.14]], [[0.5, 0.5], [0.78, 0.36], [0.9, 0.4]], [[0.5, 0.5], [0.56, 0.8], [0.44, 0.92]], [[0.2, 0.3], [0.14, 0.5]]], 0.03);
+GEO.rune = strips([[[0.5, 0.2], [0.76, 0.65], [0.24, 0.65], [0.5, 0.2]], [[0.5, 0.3], [0.5, 0.7]], [[0.38, 0.44], [0.62, 0.44]]], 0.035);
+GEO.dashes = strips((() => { const L = []; for (let i = 0; i < 12; i++) { const a = i * TAU / 12, seg = []; for (let j = 0; j <= 2; j++) { const t = a + j * 0.2; seg.push([0.5 + Math.cos(t) * 0.4, 0.5 + Math.sin(t) * 0.4]); } L.push(seg); } return L; })(), 0.04); // a dashed ring
+GEO.canes = canes([[[0.12, 0.02, 0.3], [0.28, 0.26, 0.26], [0.5, 0.3, 0.42], [0.62, 0.05, 0.5]], [[0.14, 0.02, 0.7], [0.3, 0.2, 0.56], [0.55, 0.32, 0.62], [0.86, 0.03, 0.64]], [[0.3, 0.02, 0.12], [0.44, 0.28, 0.36], [0.34, 0.24, 0.62], [0.5, 0.03, 0.88]], [[0.72, 0.02, 0.14], [0.62, 0.26, 0.38], [0.72, 0.3, 0.6], [0.64, 0.03, 0.86]], [[0.88, 0.03, 0.34], [0.7, 0.22, 0.46], [0.46, 0.34, 0.5], [0.36, 0.04, 0.46]]], 0.018);
 const lathes = new Map(), lumps = new Map();
 /** A profile turned around the y axis, with 18 sides unless n says fewer (a model that a map repeats by the dozen, such as the urn, uses 8 or 10). */
 function lathe(pts, n) { const key = JSON.stringify(pts) + (n ? "|" + n : ""); let g = lathes.get(key); if (!g) { g = new THREE.LatheGeometry(pts.map((p) => new THREE.Vector2(p[0], p[1])), n || 18); lathes.set(key, g); } return g; }
@@ -219,6 +286,7 @@ function kit(g) {
     rod: (x1, y1, z1, x2, y2, z2, r, col, o) => { const dx = x2 - x1, dy = y2 - y1, dz = z2 - z1, len = Math.hypot(dx, dy, dz), m = add(o && o.low ? GEO.lowcyl : GEO.cyl, mat(col, o), (x1 + x2) / 2, (y1 + y2) / 2, (z1 + z2) / 2, r, len, r, !(o && o.small)); m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(dx / len, dy / len, dz / len)); return m; },
     spike: (x1, y1, z1, x2, y2, z2, r, col, o) => { const dx = x2 - x1, dy = y2 - y1, dz = z2 - z1, len = Math.hypot(dx, dy, dz), m = add(o && o.thin ? GEO.pyr : GEO.lowcone, mat(col, o), (x1 + x2) / 2, (y1 + y2) / 2, (z1 + z2) / 2, r, len, r, !(o && o.small)); m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(dx / len, dy / len, dz / len)); return m; }, // a low-poly cone from a base point of radius r to its tip ({ thin: true } picks the four-sided one)
     lathe: (x, y, z, pts, col, o) => add(lathe(pts, o && o.seg), mat(col, o), x, y, z, 1, 1, 1), // { seg: n } turns it with n sides instead of 18
+    // Two flame idioms: k.flame is the animated one (flickers with its light, listed in flameSink for later #98 effects); the candle and chandelier tips are static emissive spikes (GEO.wicks), a deliberate draw-call trade because they batch. Hook any new flame effect to both.
     flame: (x, y, z, s) => { const a = add(GEO.cone, mat(0xff8a2a, { emissive: 1.4 }), x, y + s * 0.9, z, s * 0.55, s * 1.8, s * 0.55, false), b = add(GEO.ball, mat(0xffe07a, { emissive: 1.6 }), x, y + s * 0.45, z, s * 0.42, s * 0.42, s * 0.42, false); for (const m of [a, b]) flameSink.push({ m, s0: m.scale.clone(), seed: flameSink.length * 1.9 + x * 7 }); },
   };
   return k;
@@ -669,6 +737,96 @@ const PROPS = {
     k.cyl(0.5, 0, 0.5, 0.3, 0.05, 0x7a4f1c, { low: true, small: true }); k.mesh(GEO.band, 0xb07a34, 0.5, 0.08, 0.5, 0.27, 0.27, 0.27, { small: true });
     for (const [x, z] of [[0.43, 0.46], [0.58, 0.45], [0.5, 0.58]]) k.mesh(GEO.lowball, C.cloth, x, 0.12, z, 0.07, 0.09, 0.07, { small: true });
   },
+  /* Lights, shore pieces and hazards, batch M4. Each flame, wick or glow sits where the object's pooled light already is (LIGHTS), at the footprint centre.
+     Hazards lie low enough to see over and gain no collision (BLOCKS is untouched). Colours come from each object's 2D icon, sprite and (for hazards) HAZ_TINT. */
+  candles(k) { // the light is 0.75 up; the tallest wick is at about that height. Candles come by the dozen, so the wicks are static glowing tips.
+    k.box(0.28, 0, 0.3, 0.44, 0.1, 0.4, C.iron);
+    for (const [x, z, hh] of [[0.38, 0.42, 0.4], [0.62, 0.42, 0.33], [0.5, 0.6, 0.56]]) { k.box(x - 0.045, 0.1, z - 0.045, 0.09, hh, 0.09, C.cloth); k.spike(x, 0.1 + hh, z, x, 0.1 + hh + 0.1, z, 0.04, 0xffc24a, { thin: true, small: true, emissive: 1.4 }); }
+  },
+  street_lamp(k) { // the glass is centred on the light, 1.2 up
+    k.cyl(0.5, 0, 0.5, 0.17, 0.07, C.iron, { low: true }); k.cyl(0.5, 0.07, 0.5, 0.04, 0.95, C.iron, { low: true });
+    k.box(0.22, 0.9, 0.485, 0.56, 0.03, 0.03, C.iron); k.box(0.485, 0.9, 0.22, 0.03, 0.03, 0.56, C.iron);
+    k.box(0.4, 1.02, 0.4, 0.2, 0.04, 0.2, C.iron); k.box(0.38, 1.06, 0.38, 0.24, 0.28, 0.24, 0xffe07a, { emissive: 1.3, small: true });
+    k.box(0.36, 1.34, 0.36, 0.28, 0.04, 0.28, C.iron); k.spike(0.5, 1.38, 0.5, 0.5, 1.56, 0.5, 0.2, C.iron);
+  },
+  bonfire(k, w, h) { // logs leaning in on a ring of stones; the flames start 0.1 up and the light is 0.9 up
+    const cx = w / 2, cz = h / 2;
+    k.mesh(GEO.stones, C.stoneD, cx, 0, cz, 0.95, 1, 0.95);
+    k.cyl(cx, 0, cz, 0.62, 0.07, 0xd9481a, { emissive: 0.9, small: true });
+    for (let i = 0; i < 5; i++) { const a = i * TAU / 5 + 0.3, s = Math.sin(a), c = Math.cos(a); k.rod(cx + s * 0.8, 0.1, cz + c * 0.8, cx + s * 0.12, 0.5, cz + c * 0.12, 0.075, C.woodD, { low: true }); }
+    k.flame(cx, 0.1, cz, 0.3); k.flame(cx + 0.24, 0.1, cz - 0.12, 0.16);
+  },
+  chandelier(k, w, h) { // hangs from the wall height on a chain; the ring is level with the light
+    const cx = w / 2, cz = h / 2, Y = 1.45, SM = { low: true, small: true };
+    k.rod(cx, Y, cz, cx, WALL_H, cz, 0.012, C.iron, SM);
+    k.mesh(GEO.lowhoop, C.gold, cx, Y, cz, 0.5, 0.8, 0.5, { small: true }); // small: no shadow, because a hoop of radius 0.5 around the light sits on the point-light shadow camera's near plane (0.5) and clips dark patches onto the walls
+    for (const a of [0.785, -0.785]) k.rod(cx + Math.cos(a) * 0.5, Y, cz + Math.sin(a) * 0.5, cx - Math.cos(a) * 0.5, Y, cz - Math.sin(a) * 0.5, 0.014, C.gold, SM);
+    k.mesh(GEO.wicks, 0xffc24a, cx, Y + 0.03, cz, 0.5, 1, 0.5, { emissive: 1.4, small: true });
+    k.flame(cx, Y + 0.02, cz, 0.06);
+    k.mesh(GEO.hangRing, 0x000000, cx, 0.004, cz, 1, 1, 1, { flat: true }).material = HANG_CUE; // the hoop's shadow, straight below; without it the overview shows a ring lying on the floor
+  },
+  rowboat(k) { // one by three, the icon's outline: planks round a dark floor, two thwarts and an oar
+    k.mesh(GEO.rowhull, C.wood, 0, 0, 0, 1, 0.3, 1); k.mesh(GEO.rowfloor, C.woodD, 0, 0.04, 0, 1, 0.1, 1);
+    for (const z of [1.15, 1.85]) k.box(0.26, 0.2, z, 0.48, 0.05, 0.14, C.woodL);
+    k.rod(0.38, 0.265, 0.7, 0.6, 0.255, 2.3, 0.02, C.woodL, { low: true, small: true });
+    const b = k.box(0.54, 0.235, 2.25, 0.12, 0.025, 0.3, C.woodL, { small: true }); b.rotation.y = -0.1;
+  },
+  anchor(k) { // stands upright, as in the sprite: ring, shank, stock, curved arms with a fluke at each tip
+    k.mesh(GEO.link, C.metal, 0.5, 0.82, 0.5, 0.09, 0.09, 0.09, { small: true }); k.cyl(0.5, 0.04, 0.5, 0.035, 0.7, C.metal, { low: true });
+    k.rod(0.28, 0.62, 0.5, 0.72, 0.62, 0.5, 0.03, C.metal, { low: true }); k.mesh(GEO.arc, C.metal, 0.5, 0.36, 0.5, 0.3, 0.3, 0.3, { small: true });
+    for (const s of [-1, 1]) k.spike(0.5 + s * 0.3, 0.34, 0.5, 0.5 + s * 0.36, 0.52, 0.5, 0.06, C.metal, { thin: true, small: true });
+  },
+  capstan(k) { // a wooden drum on a plate with three bars through it (six spokes from above)
+    k.cyl(0.5, 0, 0.5, 0.3, 0.06, C.woodD, { low: true }); k.cyl(0.5, 0.06, 0.5, 0.17, 0.4, C.wood); k.cyl(0.5, 0.46, 0.5, 0.21, 0.06, C.woodD, { low: true });
+    for (const a of [0, 1.047, 2.094]) { const sx = Math.cos(a) * 0.44, sz = Math.sin(a) * 0.44; k.rod(0.5 - sx, 0.38, 0.5 - sz, 0.5 + sx, 0.38, 0.5 + sz, 0.028, C.woodL, { low: true, small: true }); }
+  },
+  fishing_net(k) { // cords spread over the floor inside a rope, a clay float at each corner
+    k.mesh(GEO.net, 0xcdbb8a, 0, 0.012, 0, 1, 1, 1, { ds: true, flat: true }); k.mesh(GEO.netEdge, C.rope, 0, 0.018, 0, 1, 1, 1, { ds: true, flat: true });
+    for (const [x, z] of [[0.14, 0.14], [1.86, 0.14], [0.14, 1.86], [1.86, 1.86]]) k.cyl(x, 0.012, z, 0.075, 0.07, 0xb0683c, { low: true, small: true });
+  },
+  chasm(k) { // a dark pit inside a stone lip, one by two; a pit has no height, so the lip stands round it
+    k.mesh(GEO.chasmLip, C.stoneD, 0, 0, 0, 1, 0.09, 1); k.mesh(GEO.chasmPit, 0x16151c, 0, 0, 0, 1, 0.012, 1, { flat: true }); k.mesh(GEO.chasmDeep, 0x040406, 0, 0, 0, 1, 0.02, 1, { flat: true });
+  },
+  web(k) { // strands lie just above the floor, at 0.026 so they clear every other flat layer (the chandelier's floor ring 0.004, deep water top 0.016, quicksand 0.02, glyph 0.022, lava and cracks 0.024); new flat parts should pick a height from that list; the spider sits off centre as in the icon
+    k.mesh(GEO.web, HAZ_TINT.web, 0, 0.026, 0, 1, 1, 1, { ds: true, flat: true }); k.ball(0.58, 0.05, 0.44, 0.05, 0x2a2a33, { low: true, small: true });
+  },
+  bear_trap(k) { // plate, a ring of jaws with teeth, the pan in the middle
+    k.cyl(0.5, 0, 0.5, 0.3, 0.025, C.iron, { low: true }); k.mesh(GEO.lowhoop, C.iron, 0.5, 0.04, 0.5, 0.27, 0.5, 0.27); k.mesh(GEO.teeth, HAZ_TINT.bear_trap, 0.5, 0.04, 0.5, 0.22, 1, 0.22, { small: true }); k.cyl(0.5, 0.025, 0.5, 0.09, 0.03, C.metal, { low: true, small: true });
+  },
+  fire(k) { // an ember bed with two flames; the light is 0.8 up
+    k.cyl(0.5, 0, 0.5, 0.32, 0.04, 0xd9481a, { emissive: 0.9, small: true }); k.rock(0.3, 0.05, 0.62, 0.07, 0x2a1f1a); k.rock(0.7, 0.05, 0.4, 0.06, 0x2a1f1a);
+    k.flame(0.5, 0.04, 0.5, 0.3); k.flame(0.34, 0.04, 0.6, 0.17);
+  },
+  arrow_trap(k) { // a stone block with a dark slot, and three arrows that have landed in front of it
+    k.box(0.05, 0, 0.26, 0.22, 0.24, 0.48, RAMP.stone[2]); k.box(0.268, 0.07, 0.32, 0.012, 0.1, 0.36, 0x1c100a, { small: true });
+    for (const z of [0.38, 0.5, 0.62]) { k.rod(0.32, 0.05, z, 0.8, 0.05, z, 0.014, C.woodD, { low: true, small: true }); k.spike(0.96, 0.05, z, 0.8, 0.05, z, 0.035, C.metal, { thin: true, small: true }); }
+  },
+  acid_pool(k) { // a bright pool and a second lobe in a scorched ring, with two bubbles
+    k.cyl(0.5, 0, 0.5, 0.4, 0.01, 0x4a5a25, { small: true }); k.cyl(0.48, 0.01, 0.52, 0.33, 0.016, HAZ_TINT.acid_pool, { emissive: 0.35, small: true }); k.cyl(0.7, 0.01, 0.4, 0.16, 0.016, HAZ_TINT.acid_pool, { emissive: 0.35, small: true });
+    k.ball(0.4, 0.03, 0.46, 0.05, 0xd9f58a, { low: true, emissive: 0.5, small: true }); k.ball(0.58, 0.03, 0.62, 0.035, 0xd9f58a, { low: true, emissive: 0.5, small: true });
+  },
+  quicksand(k) { // pale sand ringed in darker, with the icon's spiral on it
+    k.cyl(0.5, 0, 0.5, 0.43, 0.008, 0x7a6436, { small: true }); k.cyl(0.5, 0.008, 0.5, 0.4, 0.008, HAZ_TINT.quicksand, { small: true }); k.mesh(GEO.swirl, 0x7a6436, 0, 0.02, 0, 1, 1, 1, { ds: true, flat: true });
+  },
+  thin_ice(k) { // a pale slab in a darker frame, cracked from the middle
+    k.box(0.06, 0, 0.06, 0.88, 0.012, 0.88, 0x5f9cc0, { flat: true }); k.box(0.1, 0.012, 0.1, 0.8, 0.01, 0.8, HAZ_TINT.thin_ice, { flat: true, emissive: 0.2 }); k.mesh(GEO.cracks, 0x3f7ca0, 0, 0.024, 0, 1, 1, 1, { ds: true, flat: true });
+  },
+  glyph(k) { // a lit ring, a dark violet disc, the rune, and a small gem hovering where the light sits
+    k.cyl(0.5, 0, 0.5, 0.38, 0.01, 0x3a1238, { small: true }); k.mesh(GEO.lowhoop, 0xff5fd0, 0.5, 0.012, 0.5, 0.38, 0.8, 0.38, { emissive: 1, small: true }); k.mesh(GEO.rune, 0xff5fd0, 0, 0.022, 0, 1, 1, 1, { ds: true, flat: true, emissive: 1 });
+    k.gem(0.5, 0.36, 0.5, 0.07, 0xff5fd0);
+  },
+  geyser(k) { // a stone vent with a pale pool, a column and three steam puffs, all opaque
+    k.cyl(0.5, 0, 0.5, 0.34, 0.08, RAMP.stone[3], { low: true }); k.cyl(0.5, 0.08, 0.5, 0.18, 0.012, 0xdff3ff, { emissive: 0.4, low: true, small: true }); k.cyl(0.5, 0.09, 0.5, 0.07, 0.45, HAZ_TINT.geyser, { emissive: 0.3, low: true, small: true });
+    for (const [x, y, z, r] of [[0.5, 0.58, 0.5, 0.19], [0.38, 0.74, 0.56, 0.15], [0.62, 0.82, 0.42, 0.16]]) k.mesh(GEO.rock, 0xf0f8ff, x, y, z, r, r, r, { emissive: 0.15, small: true });
+  },
+  falling_rocks(k) { // a dashed red ring marks the danger zone; three rocks lie in it
+    k.mesh(GEO.dashes, 0xb3371f, 0, 0.008, 0, 1, 1, 1, { ds: true, flat: true });
+    for (const [x, z, r, c] of [[0.4, 0.55, 0.19, HAZ_TINT.falling_rocks], [0.64, 0.66, 0.14, RAMP.stone[2]], [0.56, 0.34, 0.1, RAMP.stone[3]]]) k.rock(x, r * 0.5, z, r, c);
+  },
+  brambles(k) { // a low mound with thorny canes over it and two berries
+    k.mesh(lumpy(33, 0), HAZ_TINT.brambles, 0.5, 0.07, 0.5, 0.4, 0.12, 0.38, { facet: true }); k.mesh(GEO.canes, 0x2a4a22, 0, 0, 0, 1, 1, 1, { ds: true });
+    k.mesh(GEO.rock, 0xb03a5a, 0.5, 0.17, 0.56, 0.035, 0.035, 0.035, { small: true }); k.mesh(GEO.rock, 0xb03a5a, 0.26, 0.15, 0.4, 0.03, 0.03, 0.03, { small: true });
+  },
   chair(k) { k.box(0.26, 0.26, 0.3, 0.48, 0.05, 0.44, C.wood); k.box(0.26, 0.31, 0.26, 0.48, 0.45, 0.06, C.woodD); for (const [x, z] of [[0.27, 0.31], [0.67, 0.31], [0.27, 0.68], [0.67, 0.68]]) k.box(x, 0, z, 0.05, 0.26, 0.05, C.woodD); },
   bench(k, w, h) { k.box(0.06, 0.24, h / 2 - 0.17, w - 0.12, 0.06, 0.34, C.wood); k.box(0.14, 0, h / 2 - 0.13, 0.07, 0.24, 0.26, C.woodD); k.box(w - 0.21, 0, h / 2 - 0.13, 0.07, 0.24, 0.26, C.woodD); },
   bed(k, w, h) { k.box(0.1, 0, 0.06, w - 0.2, 0.25, h - 0.12, C.woodD); k.box(0.14, 0.25, 0.5, w - 0.28, 0.08, h - 0.62, C.red); k.box(0.22, 0.25, 0.14, w - 0.44, 0.12, 0.28, C.cloth); k.box(0.1, 0, 0.06, w - 0.2, 0.55, 0.06, C.woodD); },
@@ -759,7 +917,7 @@ function dotTexture() {
   g.addColorStop(0, "rgba(255,255,255,1)"); g.addColorStop(0.35, "rgba(255,255,255,.55)"); g.addColorStop(1, "rgba(255,255,255,0)"); c.fillStyle = g; c.fillRect(0, 0, 32, 32);
   dotTex = new THREE.CanvasTexture(cv); return dotTex;
 }
-const EMBERS = { brazier: [0.66, 22], campfire: [0.24, 16], torch: [1.1, 8], forge: [0.7, 12], fire: [0.2, 14], fireplace: [0.3, 8] }; // typeId: [flame height, ember count]
+const EMBERS = { brazier: [0.66, 22], campfire: [0.24, 16], torch: [1.1, 8], forge: [0.7, 12], fire: [0.2, 14], fireplace: [0.3, 8], bonfire: [0.6, 24] }; // typeId: [flame height, ember count]
 /** Embers rise from fires and fade; dust motes hang in the light around every light source. Frozen in place under Reduce motion. */
 function buildParticles(emit, lights) {
   if (!emit.length && !lights.length) return null;
@@ -915,6 +1073,7 @@ function layout() {
   const spread = !walk && state.explode > 1, widest = Math.max(...world.levels.map((q) => q.L.width));
   // overview: stacked shows the chosen level and everything under it (a cutaway); exploded lays the levels out in a descending row
   world.levels.forEach((lv, i) => { lv.group.position.set(spread ? i * (widest + 3) : 0, lv.baseY * (spread ? 2 : 1), 0); lv.group.visible = walk ? i === state.level : spread || i >= state.level; if (lv.ceiling) lv.ceiling.visible = walk; });
+  HANG_CUE.visible = !walk; // the shadow ring under a chandelier belongs to the overview only
   const cur = world.levels[state.level], sky = cur.open && (set.sky || "#86aed4");
   scene.background = new THREE.Color(walk ? (sky || set.fog) : "#0d1114");
   scene.fog = walk ? new THREE.FogExp2(new THREE.Color(sky ? set.fog : set.fog).getHex(), set.dens) : null;
