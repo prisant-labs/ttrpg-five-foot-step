@@ -113,6 +113,46 @@ const HAZ_TINT = { chasm: 0x4b4660, web: 0xe9e6dc, bear_trap: 0x8f969f, fire: 0x
 const TALL = {"poison_gas": 0.9, "table": 0.4, "chair": 0.45, "bench": 0.3, "bed": 0.35, "chest": 0.35, "barrel": 0.5, "crate": 0.5, "bookshelf": 0.95, "altar": 0.5, "throne": 0.85, "counter": 0.45, "market_stall": 0.9, "anvil": 0.4, "forge": 0.7, "tree": 1, "rocks": 0.45, "torch": 0.7, "brazier": 0.55, "campfire": 0.4, "lantern": 0.6, "mast": 1, "wheel": 0.6, "cannon": 0.4, "rigging": 1, "stairs_up": 0.5, "ladder": 1, "portal": 0.95, "round_table": 0.4, "stool": 0.28, "desk": 0.45, "wardrobe": 0.95, "cupboard": 0.85, "fireplace": 0.85, "cauldron": 0.45, "keg_rack": 0.6, "weapon_rack": 0.7, "armor_stand": 0.85, "workbench": 0.45, "bunk_bed": 0.8, "sacks": 0.4, "urn": 0.5, "coffin": 0.3, "sarcophagus": 0.45, "lectern": 0.6, "alchemy_table": 0.6, "cage": 0.85, "pedestal": 0.5, "lever": 0.45, "treasure_pile": 0.3, "banner": 1, "well": 0.5, "fountain": 0.6, "statue": 1, "pillar": 1, "obelisk": 1, "gravestone": 0.45, "fence": 0.4, "hedge": 0.55, "palisade": 1, "signpost": 0.75, "tent": 0.8, "cart": 0.55, "hay_bale": 0.45, "trough": 0.3, "scarecrow": 0.9, "hitching_post": 0.4, "archery_target": 0.7, "training_dummy": 0.8, "ballista": 0.55, "mine_cart": 0.45, "ore_pile": 0.35, "totem": 1, "shrine": 0.7, "basin": 0.45, "pine_tree": 1, "dead_tree": 1, "palm_tree": 1, "bush": 0.4, "stump": 0.25, "log": 0.25, "boulder": 0.9, "stalagmite": 0.8, "crystal": 0.7, "mushrooms": 0.5, "reeds": 0.5, "cactus": 0.75, "ice_block": 0.8, "nest": 0.2, "fire": 0.6, "geyser": 0.7, "candles": 0.55, "street_lamp": 1, "bonfire": 0.7, "rowboat": 0.3, "anchor": 0.6, "capstan": 0.5, "spiral_stairs": 1, "rope": 1, "npc": 0.3, "boss": 0.3, "objective": 0.3, "note_pin": 0.3, "monster_spawn": 0.3, "treasure": 0.3}; // height of every standing object type, for types this spike has no model for
 const NAMES = { stairs_up: "Stairs up", stairs_down: "Stairs down", ladder: "Ladder", trapdoor: "Trapdoor", hatch: "Hatch", portal: "Portal", pit: "Pit", spike_trap: "Spike trap", pressure_plate: "Pressure plate", lava: "Lava", poison_gas: "Poison gas", collapsing_floor: "Collapsing floor", deep_water: "Deep water", chasm: "Chasm", web: "Spider web", bear_trap: "Bear trap", fire: "Fire", arrow_trap: "Arrow trap", acid_pool: "Acid pool", quicksand: "Quicksand", thin_ice: "Thin ice", glyph: "Warding glyph", geyser: "Geyser", falling_rocks: "Falling rocks", brambles: "Brambles" };
 
+/* Heights of the flat parts that lie on the floor, in cell units above it (floor cells are at 0 and water terrain sits at -0.04). Every flat part reads its height from this table.
+   Before it existed each model picked its own, and one pair (a web and a deep-water top) flickered against each other in the batch M4 review. Two flat surfaces in the same cell
+   draw in the order of their heights, so a part a DM expects on top goes higher. A new flat part takes a free value at least 0.002 from every other entry. That gap holds at every zoom
+   because the overview of a map that holds any of the stacking pieces moves the camera's near plane out (see fitNear and STACKING): a depth-buffer step is about distance squared over (near times 2^24), which is 0.006 at distance 70 with a near
+   plane of 0.05 but about 0.00001 with the near plane of 14 to 32 that such an overview uses there. A map with none of them keeps the near plane of 0.05, so it draws as it always did. Without that, a 0.002 gap held only up to a distance of about 34 and decals stacked on each other lost pixels
+   at the default zoom of a large map. The walk camera keeps its near plane of 0.05 and is never more than a few cells from what it looks at. The older values (everything that is not marked
+   M5) are what the models drew at before the table existed: do not change them, or every map that holds one draws differently. Several names share a value because their parts belong to
+   different objects, and one object's own parts never overlap. The soft shadow decals and the chandelier's ring use a polygon offset instead of a height. The offset is scaled with the near
+   plane (see offsetMat), so it reaches exactly as far in depth as on a map without stacking pieces; it does not promise to beat every flat part at every zoom. Checked in batch M5's
+   escalation round: the ring shows on a rug and on a round rug at distances 8, 23, 70 and 120. */
+const LAYER = {
+  rug: 0.002,         // M5 rug (2 by 3): red border, gold line, red field and gold diamond share this height, because their outlines never overlap. Lowest, so everything stacks on it
+  hangRing: 0.004,    // chandelier: the translucent ring on the floor under it
+  roundRug: 0.006,    // M5 round rug: above the rug, so a round rug laid on a rug shows
+  dashes: 0.008,      // falling rocks: the dashed ring
+  quickRim: 0.008,    // quicksand: top of the dark rim
+  acidRim: 0.01, glyphDisc: 0.01, collapse: 0.01, // acid pool rim, glyph disc, collapsing floor slab
+  pit: 0.012, chasmPit: 0.012, netCords: 0.012, iceFrame: 0.012, glyphRing: 0.012, // pit slab, chasm pit, net cords, thin ice frame, centre of the glyph's lit ring (a torus)
+  stairDark: 0.014, collapseCracks: 0.014, // the dark well of the stairs down, the cracks in a collapsing floor
+  deepWater: 0.016, quickTop: 0.016, // deep water top, quicksand's pale top
+  netEdge: 0.018,     // fishing net: the rope round its edge
+  chasmDeep: 0.02, quickSwirl: 0.02, // chasm: the darkest part of the pit, quicksand's spiral
+  glyphRune: 0.022, iceSlab: 0.022, spikeTrap: 0.022, // glyph rune, thin ice top, spike trap plate
+  lava: 0.024, iceCracks: 0.024, stairSteps: 0.024, // lava top, the cracks in thin ice, the lit treads of the stairs down
+  web: 0.026, acidPool: 0.026, // spider web strands, acid pool's bright top
+  railTie: 0.028,     // M5 rail track: top of the sleepers (the rails stand on them)
+  ritual: 0.03,       // M5 ritual circle: the rings, the star and the centre dot
+  plate: 0.032,       // pressure plate: top of its base (the raised inner plate is LAYER.plateInner)
+  tracks: 0.034,      // M5 footprints
+  blood: 0.036,       // M5 bloodstain
+  cobweb: 0.038,      // M5 cobweb strands
+  lilyPad: 0.04,      // M5 lily pads and their blossom (over water terrain and over a deep water top)
+  plateInner: 0.042,  // pressure plate: the raised inner plate
+  hatch: 0.045,       // hatch and trapdoor: top of the board
+  bones: 0.048,       // M5 bones: where the lowest of the bones rests. They are lying shafts and a skull, not flat, and they sit above every decal so bones in blood or a web show whole
+  hatchPlanks: 0.065, // hatch: the planks on its board
+  marker: 0.072,      // M5 npc, boss and objective: the flat ring each stands in. Above every decal and a hatch's planks, so a marker on a bloodstain or a hatch still shows
+};
+const lift = (top, base) => Math.round((top - base) * 1e6) / 1e6; // the height of a slab that starts at base and ends at top, rounded so it is the number that was written before the table existed
+
 /* ---------------- renderer and shared assets ---------------- */
 const canvas = $("gl"), renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
 renderer.outputEncoding = THREE.sRGBEncoding; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -221,7 +261,13 @@ GEO.wicks = ringOf(GEO.pyr, 6, 0.1, 0.13, 0.065); // six flame tips round a circ
 GEO.hangRing = new THREE.RingGeometry(0.42, 0.58, 24).rotateX(-Math.PI / 2); // a flat ring facing up, 48 triangles: the shadow ring under a chandelier
 // The chandelier's hoop casts no shadow (see PROPS.chandelier), so a translucent ring on the floor under it shows from the overview that it hangs. Black at 0.3, like the soft contact shadows,
 // so it darkens any floor; it casts nothing and is never batched (it is transparent). layout() shows it only in the overview: walking, the chandelier's own light sits at the hoop and lights the floor under it.
-const HANG_CUE = new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.3, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+/* Polygon offsets are counted in depth-buffer steps, and the size of a step in world units grows with the square of the distance and shrinks with the near plane. The overview pushes the near plane out (see
+   fitNear), which makes a step far smaller, so the offsets below are multiplied by the same factor to pull the same distance in world units as before. */
+let depthScale = 1;
+const OFFSET_MATS = [];
+function offsetMat(m) { OFFSET_MATS.push([m, m.polygonOffsetUnits]); m.polygonOffsetUnits *= depthScale; return m; }
+function setDepthScale(k) { depthScale = k; for (const [m, u] of OFFSET_MATS) m.polygonOffsetUnits = u * k; }
+const HANG_CUE = offsetMat(new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.3, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
 GEO.web = strips((() => { const L = [], P = (a, r) => [0.5 + Math.cos(a) * r, 0.5 + Math.sin(a) * r]; for (let i = 0; i < 8; i++) L.push([P(i * TAU / 8 + 0.2, 0.02), P(i * TAU / 8 + 0.2, 0.46)]); for (const r of [0.16, 0.3, 0.42]) { const ring = []; for (let i = 0; i <= 8; i++) ring.push(P(i * TAU / 8 + 0.2, r)); L.push(ring); } return L; })(), 0.035); // eight spokes and three rings: 64 triangles
 GEO.net = strips((() => { const L = [], a = 0.12, b = 1.88; for (let c = -1.76; c <= 1.77; c += 0.3) { let x0 = Math.max(a, a + c), x1 = Math.min(b, b + c); if (x1 > x0) L.push([[x0, x0 - c], [x1, x1 - c]]); const e = c + 2; x0 = Math.max(a, e - b); x1 = Math.min(b, e - a); if (x1 > x0) L.push([[x0, e - x0], [x1, e - x1]]); } return L; })(), 0.035); // diagonal cords both ways across the 2 by 2 net
 GEO.netEdge = strips([[[0.12, 0.12], [1.88, 0.12], [1.88, 1.88], [0.12, 1.88], [0.12, 0.12]]], 0.06); // the rope round its edge
@@ -230,6 +276,71 @@ GEO.cracks = strips([[[0.5, 0.5], [0.2, 0.3], [0.12, 0.14]], [[0.5, 0.5], [0.78,
 GEO.rune = strips([[[0.5, 0.2], [0.76, 0.65], [0.24, 0.65], [0.5, 0.2]], [[0.5, 0.3], [0.5, 0.7]], [[0.38, 0.44], [0.62, 0.44]]], 0.035);
 GEO.dashes = strips((() => { const L = []; for (let i = 0; i < 12; i++) { const a = i * TAU / 12, seg = []; for (let j = 0; j <= 2; j++) { const t = a + j * 0.2; seg.push([0.5 + Math.cos(t) * 0.4, 0.5 + Math.sin(t) * 0.4]); } L.push(seg); } return L; })(), 0.04); // a dashed ring
 GEO.canes = canes([[[0.12, 0.02, 0.3], [0.28, 0.26, 0.26], [0.5, 0.3, 0.42], [0.62, 0.05, 0.5]], [[0.14, 0.02, 0.7], [0.3, 0.2, 0.56], [0.55, 0.32, 0.62], [0.86, 0.03, 0.64]], [[0.3, 0.02, 0.12], [0.44, 0.28, 0.36], [0.34, 0.24, 0.62], [0.5, 0.03, 0.88]], [[0.72, 0.02, 0.14], [0.62, 0.26, 0.38], [0.72, 0.3, 0.6], [0.64, 0.03, 0.86]], [[0.88, 0.03, 0.34], [0.7, 0.22, 0.46], [0.46, 0.34, 0.5], [0.36, 0.04, 0.46]]], 0.018);
+/* Rugs, decals and markers, batch M5. Flat decals take their heights from LAYER; most of these repeat across a map (bones, flowers, webs, lily pads, footprints), so each is a few dozen triangles. */
+/** Several copies of geometries merged into one: each entry is [geometry, x, y, z, sx, sy, sz, turn about y]. The result is not indexed, so its faces are flat shaded. */
+function compose(list) {
+  const pos = [], m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), v = new THREE.Vector3(), p = new THREE.Vector3(), s = new THREE.Vector3();
+  for (const [geo, x, y, z, sx, sy, sz, ry] of list) {
+    const src = (geo.index ? geo.toNonIndexed() : geo).attributes.position; m.compose(p.set(x, y, z), q.setFromEuler(e.set(0, ry || 0, 0)), s.set(sx, sy, sz));
+    for (let i = 0; i < src.count; i++) { v.fromBufferAttribute(src, i).applyMatrix4(m); pos.push(v.x, v.y, v.z); }
+  }
+  const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.computeVertexNormals(); return g;
+}
+/** A flat filled outline (points [x, z] in cell units, optionally with a hole) at y = 0 facing up: one panel of a rug. A part sets its height with its y (see LAYER). */
+function flatShape(pts, hole) {
+  const sh = new THREE.Shape(pts.map((p) => new THREE.Vector2(p[0], -p[1])));
+  if (hole) sh.holes.push(new THREE.Path(hole.map((p) => new THREE.Vector2(p[0], -p[1]))));
+  return new THREE.ShapeGeometry(sh).rotateX(-Math.PI / 2);
+}
+const rectPts = (x0, z0, x1, z1) => [[x0, z0], [x1, z0], [x1, z1], [x0, z1]];
+const circPts = (cx, cz, r, n) => Array.from({ length: n }, (_, i) => [cx + Math.cos(i / n * TAU) * r, cz + Math.sin(i / n * TAU) * r]);
+/** Lumpy flat discs [x, z, r] lying at y = 0 and facing up: a stain in one part. */
+function blobs(list, n) {
+  const pos = [], nor = [];
+  list.forEach(([cx, cz, r], k) => {
+    const P = (i) => { const a = i / n * TAU, rr = r * (1 + 0.16 * Math.sin(a * 3 + k * 2.1) + 0.08 * Math.sin(a * 5 + k)); return [cx + Math.cos(a) * rr, cz + Math.sin(a) * rr]; };
+    for (let i = 0; i < n; i++) { const a = P(i), b = P(i + 1); pos.push(cx, 0, cz, b[0], 0, b[1], a[0], 0, a[1]); nor.push(0, 1, 0, 0, 1, 0, 0, 1, 0); }
+  });
+  const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute("normal", new THREE.Float32BufferAttribute(nor, 3)); return g;
+}
+const rugs = new Map();
+/** The four panels of a rug, as [geometry, colour]: border, gold line, field with a diamond cut out, gold diamond (the icon's). Their outlines never overlap, so all four lie at one height. */
+function rugPanels(w, h, round) {
+  const key = w + "x" + h + (round ? "r" : ""); let r = rugs.get(key); if (r) return r;
+  if (round) { const m = Math.min(w, h), cx = w / 2, cz = h / 2, c = (rad) => circPts(cx, cz, rad, 20); r = [[flatShape(c(m / 2 - 0.12), c(m / 2 - 0.24)), 0x3f5f92], [flatShape(c(m / 2 - 0.24), c(m / 2 - 0.31)), C.gold], [flatShape(c(m / 2 - 0.31), c(0.2)), 0x4f6fa0], [flatShape(c(0.2)), C.red]]; }
+  else { const dia = [[w / 2, h / 2 - h * 0.16], [w / 2 + w * 0.16, h / 2], [w / 2, h / 2 + h * 0.16], [w / 2 - w * 0.16, h / 2]], q = (d) => rectPts(d, d, w - d, h - d); r = [[flatShape(q(0.12), q(0.22)), 0x7f2f37], [flatShape(q(0.22), q(0.27)), C.gold], [flatShape(q(0.27), dia), C.red], [flatShape(dia), C.gold]]; }
+  rugs.set(key, r); return r;
+}
+{ // the ritual circle (2 by 2): a heavy outer ring, a lighter inner ring, the five-pointed star between its points, and a dot in the middle
+  const ring = (r, n) => { const l = []; for (let i = 0; i <= n; i++) l.push([1 + Math.cos(i / n * TAU) * r, 1 + Math.sin(i / n * TAU) * r]); return l; };
+  const st2 = []; for (let i = 0; i < 5; i++) { const a = -Math.PI / 2 + (i * 2 % 5) / 5 * TAU, b = -Math.PI / 2 + ((i + 1) * 2 % 5) / 5 * TAU; st2.push([[1 + Math.cos(a) * 0.78, 1 + Math.sin(a) * 0.78], [1 + Math.cos(b) * 0.78, 1 + Math.sin(b) * 0.78]]); }
+  GEO.ritualOuter = strips([ring(0.9, 28)], 0.09); GEO.ritualInner = strips([ring(0.78, 28), ...st2], 0.05);
+  GEO.ritualDot = new THREE.CircleGeometry(0.07, 8).rotateX(-Math.PI / 2).translate(1, 0, 1);
+}
+GEO.blood = blobs([[0.5, 0.52, 0.23], [0.31, 0.4, 0.12], [0.68, 0.64, 0.11], [0.71, 0.33, 0.06], [0.27, 0.71, 0.05]], 8); // the icon's five splashes: 40 triangles
+GEO.cobweb = strips((() => { const L = [], P = (a, r) => [0.08 + Math.cos(a) * r, 0.08 + Math.sin(a) * r]; for (let i = 0; i <= 4; i++) L.push([P(i * Math.PI / 8, 0), P(i * Math.PI / 8, 0.84)]); for (const r of [0.28, 0.52, 0.76]) { const a = []; for (let i = 0; i <= 4; i++) a.push(P(i * Math.PI / 8, r)); L.push(a); } return L; })(), 0.03); // a web in the corner: five threads and three arcs, 34 triangles
+GEO.pad = flatShape([[0, 0], ...Array.from({ length: 10 }, (_, i) => { const a = 0.25 + i / 9 * (TAU - 0.5); return [Math.cos(a), Math.sin(a)]; })]); // a lily pad of radius 1 with a notch
+GEO.pads = compose([[GEO.pad, 0.34, 0, 0.36, 0.2, 1, 0.2, 0.4], [GEO.pad, 0.66, 0, 0.58, 0.17, 1, 0.17, 2.2], [GEO.pad, 0.36, 0, 0.72, 0.12, 1, 0.12, 4.1]]); // the icon's three pads
+const printCache = new Map();
+function printsFor(n) { let g = printCache.get(n); if (!g) { const d = new THREE.CircleGeometry(1, 8).rotateX(-Math.PI / 2); g = compose(Array.from({ length: n }, (_, i) => [d, i % 2 ? 0.62 : 0.38, 0, 0.25 + i * 0.5, 0.085, 1, 0.14, 0])); printCache.set(n, g); } return g; }
+GEO.prints = printsFor(4); // four prints, alternating left and right, 0.5 apart: two placed end to end carry on at the same pace
+{ // flowers: five stems with leaves, and the blooms by colour so each colour is one part
+  const F = [[0.26, 0.3, 0.19, 0xe86a8a], [0.66, 0.24, 0.16, 0xf2c94c], [0.46, 0.52, 0.22, 0xb98cf0], [0.24, 0.72, 0.17, 0xf6f2e8], [0.72, 0.68, 0.15, 0xe86a8a]], stem = [], bloom = new Map();
+  F.forEach(([x, z, hh, col], i) => { stem.push([GEO.pyr, x, hh / 2, z, 0.014, hh, 0.014, 0], [GEO.leaf, x, 0.04, z, 0.1, 1, 0.1, i * 1.7]); if (!bloom.has(col)) bloom.set(col, []); bloom.get(col).push([GEO.gem, x, hh, z, 0.075, 0.045, 0.075, i]); });
+  GEO.stems = compose(stem); GEO.blooms = [...bloom].map(([col, l]) => [compose(l), col]);
+}
+const bones = new Map();
+/** One bone: a six-sided shaft along x with a knob at each end, len long. */
+function boneGeo(len) { let g = bones.get(len); if (!g) { g = compose([[new THREE.CylinderGeometry(0.034, 0.034, len, 6, 1, true).rotateZ(Math.PI / 2), 0, 0, 0, 1, 1, 1, 0], [GEO.gem, -len / 2, 0, 0, 0.06, 0.055, 0.06, 0], [GEO.gem, len / 2, 0, 0, 0.06, 0.055, 0.06, 0]]); bones.set(len, g); } return g; }
+GEO.eyes = compose([[GEO.gem, -0.04, 0, 0, 0.026, 0.016, 0.03, 0], [GEO.gem, 0.04, 0, 0, 0.026, 0.016, 0.03, 0]]); // a skull's two dark sockets
+GEO.coil = new THREE.TorusGeometry(1, 0.22, 3, 8).rotateX(Math.PI / 2); // a flat ring of rope with a three-sided cross-section, 48 triangles
+GEO.ropeCoil = compose([[GEO.coil, 0.5, 0.057, 0.5, 0.26, 0.26, 0.26, 0], [GEO.coil, 0.5, 0.031, 0.5, 0.14, 0.14, 0.14, 0]]); // the icon's two turns, one inside the other
+GEO.wedge = prism([[0.06, 0], [0.46, -0.19], [0.46, 0.19]]); // one tread of the spiral stairs: a wedge from the post out to the cell edge, one unit tall
+GEO.spiralA = compose([0, 2, 4, 6].map((i) => [GEO.wedge, 0.5, 0, 0.5, 1, (i + 1) * 0.16, 1, -i * TAU / 8])); GEO.spiralB = compose([1, 3, 5, 7].map((i) => [GEO.wedge, 0.5, 0, 0.5, 1, (i + 1) * 0.16, 1, -i * TAU / 8])); // eight treads in two tones, each stacked from the floor
+GEO.pennant = (() => { const sh = new THREE.Shape(); [[-0.25, 0], [0.25, 0], [0.25, -0.72], [0, -0.56], [-0.25, -0.72]].forEach((p, i) => (i ? sh.lineTo(p[0], p[1]) : sh.moveTo(p[0], p[1]))); return new THREE.ExtrudeGeometry(sh, { depth: 1, bevelEnabled: false }).translate(0, 0, -0.5); })(); // the banner's cloth, hung from its top edge, with the icon's notch: one wide, 0.72 long, one thick
+GEO.markNpc = flatShape(circPts(0.5, 0.5, 0.42, 20), circPts(0.5, 0.5, 0.32, 20)); GEO.markBoss = flatShape(circPts(0.5, 0.5, 0.45, 20), circPts(0.5, 0.5, 0.35, 20)); GEO.markGoal = flatShape(circPts(0.5, 0.5, 0.2, 14), circPts(0.5, 0.5, 0.16, 14)); // the three markers' rings: 0.1, 0.1 and 0.04 wide
+GEO.star = prism(Array.from({ length: 10 }, (_, i) => { const a = -Math.PI / 2 + i * Math.PI / 5, r = i % 2 ? 0.12 : 0.27; return [Math.cos(a) * r, Math.sin(a) * r]; })); // the objective's gold star, one tall
+GEO.crown = ringOf(GEO.pyr, 5, 0.32, 1, 0.5); // five points round a circle of radius 1, one tall: the boss's crown
 const lathes = new Map(), lumps = new Map();
 /** A profile turned around the y axis, with 18 sides unless n says fewer (a model that a map repeats by the dozen, such as the urn, uses 8 or 10). */
 function lathe(pts, n) { const key = JSON.stringify(pts) + (n ? "|" + n : ""); let g = lathes.get(key); if (!g) { g = new THREE.LatheGeometry(pts.map((p) => new THREE.Vector2(p[0], p[1])), n || 18); lathes.set(key, g); } return g; }
@@ -763,7 +874,7 @@ const PROPS = {
     for (const a of [0.785, -0.785]) k.rod(cx + Math.cos(a) * 0.5, Y, cz + Math.sin(a) * 0.5, cx - Math.cos(a) * 0.5, Y, cz - Math.sin(a) * 0.5, 0.014, C.gold, SM);
     k.mesh(GEO.wicks, 0xffc24a, cx, Y + 0.03, cz, 0.5, 1, 0.5, { emissive: 1.4, small: true });
     k.flame(cx, Y + 0.02, cz, 0.06);
-    k.mesh(GEO.hangRing, 0x000000, cx, 0.004, cz, 1, 1, 1, { flat: true }).material = HANG_CUE; // the hoop's shadow, straight below; without it the overview shows a ring lying on the floor
+    k.mesh(GEO.hangRing, 0x000000, cx, LAYER.hangRing, cz, 1, 1, 1, { flat: true }).material = HANG_CUE; // the hoop's shadow, straight below; without it the overview shows a ring lying on the floor
   },
   rowboat(k) { // one by three, the icon's outline: planks round a dark floor, two thwarts and an oar
     k.mesh(GEO.rowhull, C.wood, 0, 0, 0, 1, 0.3, 1); k.mesh(GEO.rowfloor, C.woodD, 0, 0.04, 0, 1, 0.1, 1);
@@ -781,14 +892,14 @@ const PROPS = {
     for (const a of [0, 1.047, 2.094]) { const sx = Math.cos(a) * 0.44, sz = Math.sin(a) * 0.44; k.rod(0.5 - sx, 0.38, 0.5 - sz, 0.5 + sx, 0.38, 0.5 + sz, 0.028, C.woodL, { low: true, small: true }); }
   },
   fishing_net(k) { // cords spread over the floor inside a rope, a clay float at each corner
-    k.mesh(GEO.net, 0xcdbb8a, 0, 0.012, 0, 1, 1, 1, { ds: true, flat: true }); k.mesh(GEO.netEdge, C.rope, 0, 0.018, 0, 1, 1, 1, { ds: true, flat: true });
-    for (const [x, z] of [[0.14, 0.14], [1.86, 0.14], [0.14, 1.86], [1.86, 1.86]]) k.cyl(x, 0.012, z, 0.075, 0.07, 0xb0683c, { low: true, small: true });
+    k.mesh(GEO.net, 0xcdbb8a, 0, LAYER.netCords, 0, 1, 1, 1, { ds: true, flat: true }); k.mesh(GEO.netEdge, C.rope, 0, LAYER.netEdge, 0, 1, 1, 1, { ds: true, flat: true });
+    for (const [x, z] of [[0.14, 0.14], [1.86, 0.14], [0.14, 1.86], [1.86, 1.86]]) k.cyl(x, LAYER.netCords, z, 0.075, 0.07, 0xb0683c, { low: true, small: true });
   },
   chasm(k) { // a dark pit inside a stone lip, one by two; a pit has no height, so the lip stands round it
-    k.mesh(GEO.chasmLip, C.stoneD, 0, 0, 0, 1, 0.09, 1); k.mesh(GEO.chasmPit, 0x16151c, 0, 0, 0, 1, 0.012, 1, { flat: true }); k.mesh(GEO.chasmDeep, 0x040406, 0, 0, 0, 1, 0.02, 1, { flat: true });
+    k.mesh(GEO.chasmLip, C.stoneD, 0, 0, 0, 1, 0.09, 1); k.mesh(GEO.chasmPit, 0x16151c, 0, 0, 0, 1, LAYER.chasmPit, 1, { flat: true }); k.mesh(GEO.chasmDeep, 0x040406, 0, 0, 0, 1, LAYER.chasmDeep, 1, { flat: true });
   },
-  web(k) { // strands lie just above the floor, at 0.026 so they clear every other flat layer (the chandelier's floor ring 0.004, deep water top 0.016, quicksand 0.02, glyph 0.022, lava and cracks 0.024); new flat parts should pick a height from that list; the spider sits off centre as in the icon
-    k.mesh(GEO.web, HAZ_TINT.web, 0, 0.026, 0, 1, 1, 1, { ds: true, flat: true }); k.ball(0.58, 0.05, 0.44, 0.05, 0x2a2a33, { low: true, small: true });
+  web(k) { // strands lie just above the floor, at LAYER.web so they clear every other flat layer; the spider sits off centre as in the icon
+    k.mesh(GEO.web, HAZ_TINT.web, 0, LAYER.web, 0, 1, 1, 1, { ds: true, flat: true }); k.ball(0.58, 0.05, 0.44, 0.05, 0x2a2a33, { low: true, small: true });
   },
   bear_trap(k) { // plate, a ring of jaws with teeth, the pan in the middle
     k.cyl(0.5, 0, 0.5, 0.3, 0.025, C.iron, { low: true }); k.mesh(GEO.lowhoop, C.iron, 0.5, 0.04, 0.5, 0.27, 0.5, 0.27); k.mesh(GEO.teeth, HAZ_TINT.bear_trap, 0.5, 0.04, 0.5, 0.22, 1, 0.22, { small: true }); k.cyl(0.5, 0.025, 0.5, 0.09, 0.03, C.metal, { low: true, small: true });
@@ -802,17 +913,17 @@ const PROPS = {
     for (const z of [0.38, 0.5, 0.62]) { k.rod(0.32, 0.05, z, 0.8, 0.05, z, 0.014, C.woodD, { low: true, small: true }); k.spike(0.96, 0.05, z, 0.8, 0.05, z, 0.035, C.metal, { thin: true, small: true }); }
   },
   acid_pool(k) { // a bright pool and a second lobe in a scorched ring, with two bubbles
-    k.cyl(0.5, 0, 0.5, 0.4, 0.01, 0x4a5a25, { small: true }); k.cyl(0.48, 0.01, 0.52, 0.33, 0.016, HAZ_TINT.acid_pool, { emissive: 0.35, small: true }); k.cyl(0.7, 0.01, 0.4, 0.16, 0.016, HAZ_TINT.acid_pool, { emissive: 0.35, small: true });
+    k.cyl(0.5, 0, 0.5, 0.4, LAYER.acidRim, 0x4a5a25, { small: true }); k.cyl(0.48, LAYER.acidRim, 0.52, 0.33, lift(LAYER.acidPool, LAYER.acidRim), HAZ_TINT.acid_pool, { emissive: 0.35, small: true }); k.cyl(0.7, LAYER.acidRim, 0.4, 0.16, lift(LAYER.acidPool, LAYER.acidRim), HAZ_TINT.acid_pool, { emissive: 0.35, small: true });
     k.ball(0.4, 0.03, 0.46, 0.05, 0xd9f58a, { low: true, emissive: 0.5, small: true }); k.ball(0.58, 0.03, 0.62, 0.035, 0xd9f58a, { low: true, emissive: 0.5, small: true });
   },
   quicksand(k) { // pale sand ringed in darker, with the icon's spiral on it
-    k.cyl(0.5, 0, 0.5, 0.43, 0.008, 0x7a6436, { small: true }); k.cyl(0.5, 0.008, 0.5, 0.4, 0.008, HAZ_TINT.quicksand, { small: true }); k.mesh(GEO.swirl, 0x7a6436, 0, 0.02, 0, 1, 1, 1, { ds: true, flat: true });
+    k.cyl(0.5, 0, 0.5, 0.43, LAYER.quickRim, 0x7a6436, { small: true }); k.cyl(0.5, LAYER.quickRim, 0.5, 0.4, lift(LAYER.quickTop, LAYER.quickRim), HAZ_TINT.quicksand, { small: true }); k.mesh(GEO.swirl, 0x7a6436, 0, LAYER.quickSwirl, 0, 1, 1, 1, { ds: true, flat: true });
   },
   thin_ice(k) { // a pale slab in a darker frame, cracked from the middle
-    k.box(0.06, 0, 0.06, 0.88, 0.012, 0.88, 0x5f9cc0, { flat: true }); k.box(0.1, 0.012, 0.1, 0.8, 0.01, 0.8, HAZ_TINT.thin_ice, { flat: true, emissive: 0.2 }); k.mesh(GEO.cracks, 0x3f7ca0, 0, 0.024, 0, 1, 1, 1, { ds: true, flat: true });
+    k.box(0.06, 0, 0.06, 0.88, LAYER.iceFrame, 0.88, 0x5f9cc0, { flat: true }); k.box(0.1, LAYER.iceFrame, 0.1, 0.8, lift(LAYER.iceSlab, LAYER.iceFrame), 0.8, HAZ_TINT.thin_ice, { flat: true, emissive: 0.2 }); k.mesh(GEO.cracks, 0x3f7ca0, 0, LAYER.iceCracks, 0, 1, 1, 1, { ds: true, flat: true });
   },
   glyph(k) { // a lit ring, a dark violet disc, the rune, and a small gem hovering where the light sits
-    k.cyl(0.5, 0, 0.5, 0.38, 0.01, 0x3a1238, { small: true }); k.mesh(GEO.lowhoop, 0xff5fd0, 0.5, 0.012, 0.5, 0.38, 0.8, 0.38, { emissive: 1, small: true }); k.mesh(GEO.rune, 0xff5fd0, 0, 0.022, 0, 1, 1, 1, { ds: true, flat: true, emissive: 1 });
+    k.cyl(0.5, 0, 0.5, 0.38, LAYER.glyphDisc, 0x3a1238, { small: true }); k.mesh(GEO.lowhoop, 0xff5fd0, 0.5, LAYER.glyphRing, 0.5, 0.38, 0.8, 0.38, { emissive: 1, small: true }); k.mesh(GEO.rune, 0xff5fd0, 0, LAYER.glyphRune, 0, 1, 1, 1, { ds: true, flat: true, emissive: 1 });
     k.gem(0.5, 0.36, 0.5, 0.07, 0xff5fd0);
   },
   geyser(k) { // a stone vent with a pale pool, a column and three steam puffs, all opaque
@@ -820,12 +931,59 @@ const PROPS = {
     for (const [x, y, z, r] of [[0.5, 0.58, 0.5, 0.19], [0.38, 0.74, 0.56, 0.15], [0.62, 0.82, 0.42, 0.16]]) k.mesh(GEO.rock, 0xf0f8ff, x, y, z, r, r, r, { emissive: 0.15, small: true });
   },
   falling_rocks(k) { // a dashed red ring marks the danger zone; three rocks lie in it
-    k.mesh(GEO.dashes, 0xb3371f, 0, 0.008, 0, 1, 1, 1, { ds: true, flat: true });
+    k.mesh(GEO.dashes, 0xb3371f, 0, LAYER.dashes, 0, 1, 1, 1, { ds: true, flat: true });
     for (const [x, z, r, c] of [[0.4, 0.55, 0.19, HAZ_TINT.falling_rocks], [0.64, 0.66, 0.14, RAMP.stone[2]], [0.56, 0.34, 0.1, RAMP.stone[3]]]) k.rock(x, r * 0.5, z, r, c);
   },
   brambles(k) { // a low mound with thorny canes over it and two berries
     k.mesh(lumpy(33, 0), HAZ_TINT.brambles, 0.5, 0.07, 0.5, 0.4, 0.12, 0.38, { facet: true }); k.mesh(GEO.canes, 0x2a4a22, 0, 0, 0, 1, 1, 1, { ds: true });
     k.mesh(GEO.rock, 0xb03a5a, 0.5, 0.17, 0.56, 0.035, 0.035, 0.035, { small: true }); k.mesh(GEO.rock, 0xb03a5a, 0.26, 0.15, 0.4, 0.03, 0.03, 0.03, { small: true });
+  },
+  /* Rugs, decals and markers, batch M5. Flat decals lie at the heights in LAYER and take their colours from each object's 2D icon; the markers keep the icon's colours and symbols.
+     Nothing here gains collision (BLOCKS is untouched), and nothing is taller than 1.6 (the wall height is 1.8). */
+  spiral_stairs(k) { // eight wedge treads climb round a post, stacked from the floor: from above a pinwheel of light and dark stone, the highest tread beside the lowest. Inside its cell, 1.55 tall
+    k.mesh(GEO.spiralA, RAMP.stone[2], 0, 0, 0, 1, 1, 1); k.mesh(GEO.spiralB, RAMP.stone[3], 0, 0, 0, 1, 1, 1); k.cyl(0.5, 0, 0.5, 0.07, 1.55, C.stoneD, { low: true });
+  },
+  rope(k) { // a rope hangs from an iron hook at 1.55 and ends in two coils on the floor, with two knots, as in the icon
+    k.mesh(GEO.ropeCoil, 0xd4b85a, 0, 0, 0, 1, 1, 1, { small: true }); k.cyl(0.5, 0.05, 0.5, 0.04, 1.45, 0xd4b85a, { low: true, small: true });
+    for (const y of [0.55, 1.0]) k.mesh(GEO.gem, 0xa08530, 0.5, y, 0.5, 0.075, 0.085, 0.075, { small: true });
+    k.cyl(0.5, 1.5, 0.5, 0.1, 0.06, C.iron, { low: true, small: true });
+  },
+  rug(k, w, h) { for (const [g, col] of rugPanels(w, h)) k.mesh(g, col, 0, LAYER.rug, 0, 1, 1, 1, { flat: true, r: 0.95 }); },
+  round_rug(k, w, h) { for (const [g, col] of rugPanels(w, h, true)) k.mesh(g, col, 0, LAYER.roundRug, 0, 1, 1, 1, { flat: true, r: 0.95 }); },
+  banner(k) { // on its pole: a foot, a pole, a crossbar, and the cloth hung from the bar and swung a little out so the overview sees its face
+    k.box(0.37, 0, 0.37, 0.26, 0.05, 0.26, C.woodD, { small: true }); k.box(0.475, 0.05, 0.475, 0.05, 1.4, 0.05, C.woodD); k.box(0.2, 1.42, 0.47, 0.6, 0.05, 0.06, C.woodD, { small: true });
+    k.mesh(GEO.pennant, C.red, 0.5, 1.42, 0.5, 1, 1, 0.025, { ds: true, small: true }).rotation.x = -0.2;
+    k.mesh(GEO.gem, C.gold, 0.5, 1.126, 0.576, 0.07, 0.07, 0.025, { small: true }).rotation.x = -0.2;
+  },
+  ritual_circle(k, w, h) { // rings, a five-pointed star and a dot, all lit violet, as in the icon; centred in its footprint and scaled to its shorter side, as the 2D icon is (the model is drawn for 2 by 2)
+    const o = { ds: true, flat: true, emissive: 0.5 }, s = Math.min(w, h) / 2, x = w / 2 - s, z = h / 2 - s;
+    k.mesh(GEO.ritualOuter, 0xb05cff, x, LAYER.ritual, z, s, 1, s, o); k.mesh(GEO.ritualInner, 0xb05cff, x, LAYER.ritual, z, s, 1, s, o); k.mesh(GEO.ritualDot, 0xe6ccff, x, LAYER.ritual, z, s, 1, s, { flat: true, emissive: 0.6 });
+  },
+  bloodstain(k) { k.mesh(GEO.blood, 0x7a1420, 0, LAYER.blood, 0, 1, 1, 1, { flat: true, r: 0.7 }); },
+  bones(k) { // two crossed bones and a skull lying face up, as in the icon; they rest at LAYER.bones, above any stain or web under them
+    const B = 0xddd5bf, y = LAYER.bones;
+    k.mesh(boneGeo(0.55), B, 0.47, y + 0.036, 0.45, 1, 1, 1, { small: true }).rotation.y = -0.58; k.mesh(boneGeo(0.52), B, 0.47, y + 0.08, 0.49, 1, 1, 1, { small: true }).rotation.y = 0.73;
+    k.mesh(GEO.rock, B, 0.52, y + 0.09, 0.74, 0.13, 0.09, 0.135, { small: true }); k.mesh(GEO.eyes, 0x1b1b1f, 0.52, y + 0.165, 0.73, 1, 1, 1, { small: true });
+  },
+  cobweb(k) { k.mesh(GEO.cobweb, 0xdfe2ea, 0, LAYER.cobweb, 0, 1, 1, 1, { ds: true, flat: true }); }, // a web in the corner, as in the icon
+  flowers(k) { // five flowers: pink, yellow, purple, white and pink, each on a stem with a leaf
+    k.mesh(GEO.stems, C.greenD, 0, 0, 0, 1, 1, 1, { ds: true, small: true }); for (const [g, col] of GEO.blooms) k.mesh(g, col, 0, 0, 0, 1, 1, 1, { small: true });
+  },
+  lily_pads(k) { k.mesh(GEO.pads, C.green, 0, LAYER.lilyPad, 0, 1, 1, 1, { flat: true }); k.mesh(GEO.gem, 0xf5b6d0, 0.68, LAYER.lilyPad + 0.03, 0.3, 0.06, 0.045, 0.06, { small: true }); }, // three pads and a pink blossom
+  rail_track(k, w, h) { // sleepers about every 0.4, spaced evenly over the length (exactly 0.4 for the 1 by 2 piece), and two rails the whole length, so two pieces end to end carry on at the same pace
+    for (let i = 0, n = Math.max(1, Math.round(h / 0.4)); i < n; i++) k.box(0.16, 0, (i + 0.5) * h / n - 0.05, w - 0.32, LAYER.railTie, 0.1, C.woodD, { small: true });
+    for (const x of [0.295, w - 0.345]) k.box(x, 0, 0, 0.05, LAYER.railTie + 0.04, h, C.iron, { small: true });
+  },
+  tracks(k, w, h) { k.mesh(printsFor(Math.max(1, Math.round(h * 2))), 0x4a3a2c, (w - 1) / 2, LAYER.tracks, 0, 1, 1, 1, { flat: true }); }, // prints left and right, 0.5 apart down the whole footprint (four for 1 by 2), so two pieces end to end carry on at the same pace
+  npc(k) { // a blue ring on the floor with a white pawn in it: the ring marks the spot and leaves what is under it showing. Ring and pawn were made bigger in batch M5's escalation round, so more of them shows over a wall at the default overview
+    k.mesh(GEO.markNpc, 0x3f86c6, 0, LAYER.marker, 0, 1, 1, 1, { flat: true, emissive: 0.2 }); k.cone(0.5, LAYER.marker, 0.5, 0.15, 0.5, 0xf6f2e8, { small: true }); k.mesh(GEO.rock, 0xf6f2e8, 0.5, 0.62, 0.5, 0.12, 0.12, 0.12, { small: true });
+  },
+  boss(k) { // bigger and taller than an npc: a wide gold ring, a dark red pillar and a lit gold crown
+    k.mesh(GEO.markBoss, 0xf2c94c, 0, LAYER.marker, 0, 1, 1, 1, { flat: true, emissive: 0.3 }); k.cyl(0.5, LAYER.marker, 0.5, 0.13, 0.5, 0x7b1d2c, { low: true, small: true });
+    k.cyl(0.5, 0.58, 0.5, 0.18, 0.05, 0xf2c94c, { low: true, small: true, emissive: 0.35 }); k.mesh(GEO.crown, 0xf2c94c, 0.5, 0.63, 0.5, 0.18, 0.2, 0.18, { small: true, emissive: 0.35 });
+  },
+  objective(k) { // the icon's gold star standing above a dark post, with a thin gold ring round its foot
+    k.mesh(GEO.markGoal, 0xf2c94c, 0, LAYER.marker, 0, 1, 1, 1, { flat: true, emissive: 0.3 }); k.cyl(0.5, LAYER.marker, 0.5, 0.03, 0.4, 0x2b2d38, { low: true, small: true }); k.mesh(GEO.star, 0xf2c94c, 0.5, 0.46, 0.5, 1, 0.05, 1, { small: true, emissive: 0.3 });
   },
   chair(k) { k.box(0.26, 0.26, 0.3, 0.48, 0.05, 0.44, C.wood); k.box(0.26, 0.31, 0.26, 0.48, 0.45, 0.06, C.woodD); for (const [x, z] of [[0.27, 0.31], [0.67, 0.31], [0.27, 0.68], [0.67, 0.68]]) k.box(x, 0, z, 0.05, 0.26, 0.05, C.woodD); },
   bench(k, w, h) { k.box(0.06, 0.24, h / 2 - 0.17, w - 0.12, 0.06, 0.34, C.wood); k.box(0.14, 0, h / 2 - 0.13, 0.07, 0.24, 0.26, C.woodD); k.box(w - 0.21, 0, h / 2 - 0.13, 0.07, 0.24, 0.26, C.woodD); },
@@ -846,19 +1004,19 @@ const PROPS = {
   cannon(k, w, h) { k.box(0.2, 0, h - 0.85, 0.6, 0.24, 0.7, C.wood); k.box(0.36, 0.24, 0.12, 0.28, 0.26, h - 0.4, C.iron); k.cyl(0.18, 0.02, h - 0.5, 0.05, 0.3, C.woodD); k.cyl(0.82, 0.02, h - 0.5, 0.05, 0.3, C.woodD); },
   rigging(k, w, h) { for (let i = 0; i <= 3; i++) k.box(0.1 + i * (w - 0.2) / 3 - 0.01, 0, h / 2 - 0.01, 0.02, 2.6, 0.02, C.rope, { flat: true }); for (let j = 1; j < 6; j++) k.box(0.1, j * 0.42, h / 2 - 0.01, w - 0.2, 0.02, 0.02, C.rope, { flat: true }); },
   gangplank(k, w, h) { k.box(0.18, 0.02, 0.03, w - 0.36, 0.05, h - 0.06, C.woodL); },
-  hatch(k, w, h) { k.box(0.1, 0.005, 0.1, w - 0.2, 0.04, h - 0.2, C.woodD, { flat: true }); for (let i = 0; i < 4; i++) k.box(0.18 + i * 0.18, 0.045, 0.14, 0.05, 0.02, h - 0.28, C.woodL, { flat: true }); },
+  hatch(k, w, h) { k.box(0.1, 0.005, 0.1, w - 0.2, lift(LAYER.hatch, 0.005), h - 0.2, C.woodD, { flat: true }); for (let i = 0; i < 4; i++) k.box(0.18 + i * 0.18, LAYER.hatch, 0.14, 0.05, lift(LAYER.hatchPlanks, LAYER.hatch), h - 0.28, C.woodL, { flat: true }); },
   stairs_up(k, w, h) { const n = 6, d = (h - 0.12) / n; for (let i = 0; i < n; i++) k.box(0.1, 0, 0.06 + d * (n - 1 - i), w - 0.2, (i + 1) * WALL_H / n, d, C.sand); },
-  stairs_down(k, w, h) { const n = 6, d = (h - 0.12) / n; k.box(0.1, 0.004, 0.06, w - 0.2, 0.01, h - 0.12, C.dark, { flat: true }); for (let i = 0; i < n; i++) k.box(0.1, 0.012, 0.06 + d * i + d * 0.42, w - 0.2, 0.012, d * 0.16, 0x9a958a - i * 0x151515, { flat: true }); k.box(0.06, 0, 0.02, 0.05, 0.18, h - 0.04, C.stoneD); k.box(w - 0.11, 0, 0.02, 0.05, 0.18, h - 0.04, C.stoneD); },
+  stairs_down(k, w, h) { const n = 6, d = (h - 0.12) / n; k.box(0.1, 0.004, 0.06, w - 0.2, lift(LAYER.stairDark, 0.004), h - 0.12, C.dark, { flat: true }); for (let i = 0; i < n; i++) k.box(0.1, 0.012, 0.06 + d * i + d * 0.42, w - 0.2, lift(LAYER.stairSteps, 0.012), d * 0.16, 0x9a958a - i * 0x151515, { flat: true }); k.box(0.06, 0, 0.02, 0.05, 0.18, h - 0.04, C.stoneD); k.box(w - 0.11, 0, 0.02, 0.05, 0.18, h - 0.04, C.stoneD); },
   ladder(k) { k.cyl(0.32, 0, 0.5, 0.03, WALL_H, C.woodD); k.cyl(0.68, 0, 0.5, 0.03, WALL_H, C.woodD); for (let y = 0.2; y < WALL_H; y += 0.26) k.box(0.32, y, 0.48, 0.36, 0.035, 0.04, C.wood); },
-  trapdoor(k) { k.box(0.12, 0.005, 0.12, 0.76, 0.04, 0.76, C.wood, { flat: true }); k.ring(0.5, 0.06, 0.66, 0.07, C.iron, null, true); },
+  trapdoor(k) { k.box(0.12, 0.005, 0.12, 0.76, lift(LAYER.hatch, 0.005), 0.76, C.wood, { flat: true }); k.ring(0.5, 0.06, 0.66, 0.07, C.iron, null, true); },
   portal(k) { k.ring(0.5, 0.95, 0.5, 0.52, 0x8b55d6, { emissive: 1.2 }); k.ring(0.5, 0.95, 0.5, 0.36, 0xb58cff, { emissive: 1.4 }); k.ball(0.5, 0.95, 0.5, 0.22, 0xe0d0ff, { emissive: 1, opacity: 0.6 }); },
-  pit(k) { k.box(0.08, 0.004, 0.08, 0.84, 0.008, 0.84, 0x2c2a33, { flat: true }); k.box(0.04, 0, 0.04, 0.92, 0.03, 0.06, C.stoneD); k.box(0.04, 0, 0.9, 0.92, 0.03, 0.06, C.stoneD); },
-  spike_trap(k) { k.box(0.08, 0.002, 0.08, 0.84, 0.02, 0.84, C.sand, { flat: true }); for (const [x, z] of [[0.3, 0.3], [0.7, 0.3], [0.3, 0.7], [0.7, 0.7]]) k.cone(x, 0.02, z, 0.07, 0.3, C.metal); },
-  pressure_plate(k) { k.box(0.12, 0.002, 0.12, 0.76, 0.03, 0.76, C.sand, { flat: true }); k.box(0.24, 0.03, 0.24, 0.52, 0.012, 0.52, C.stone, { flat: true }); },
-  lava(k, w, h) { k.box(0.04, 0.004, 0.04, w - 0.08, 0.02, h - 0.08, 0xd9481a, { emissive: 1.3, flat: true }); },
+  pit(k) { k.box(0.08, 0.004, 0.08, 0.84, lift(LAYER.pit, 0.004), 0.84, 0x2c2a33, { flat: true }); k.box(0.04, 0, 0.04, 0.92, 0.03, 0.06, C.stoneD); k.box(0.04, 0, 0.9, 0.92, 0.03, 0.06, C.stoneD); },
+  spike_trap(k) { k.box(0.08, 0.002, 0.08, 0.84, lift(LAYER.spikeTrap, 0.002), 0.84, C.sand, { flat: true }); for (const [x, z] of [[0.3, 0.3], [0.7, 0.3], [0.3, 0.7], [0.7, 0.7]]) k.cone(x, 0.02, z, 0.07, 0.3, C.metal); },
+  pressure_plate(k) { k.box(0.12, 0.002, 0.12, 0.76, lift(LAYER.plate, 0.002), 0.76, C.sand, { flat: true }); k.box(0.24, 0.03, 0.24, 0.52, lift(LAYER.plateInner, 0.03), 0.52, C.stone, { flat: true }); },
+  lava(k, w, h) { k.box(0.04, 0.004, 0.04, w - 0.08, lift(LAYER.lava, 0.004), h - 0.08, 0xd9481a, { emissive: 1.3, flat: true }); },
   poison_gas(k) { k.ball(0.36, 0.5, 0.46, 0.34, 0x7cc45a, { opacity: 0.45 }); k.ball(0.64, 0.7, 0.4, 0.3, 0xa0d977, { opacity: 0.4 }); k.ball(0.52, 0.4, 0.66, 0.3, 0x63ad47, { opacity: 0.45 }); },
-  collapsing_floor(k) { k.box(0.08, 0.004, 0.08, 0.84, 0.006, 0.84, 0x7d6548, { flat: true }); k.box(0.2, 0.01, 0.46, 0.6, 0.004, 0.03, C.dark, { flat: true }); k.box(0.46, 0.01, 0.24, 0.03, 0.004, 0.5, C.dark, { flat: true }); },
-  deep_water(k, w, h) { k.box(0.03, 0.004, 0.03, w - 0.06, 0.012, h - 0.06, 0x3b7ab8, { opacity: 0.85, flat: true }); },
+  collapsing_floor(k) { k.box(0.08, 0.004, 0.08, 0.84, lift(LAYER.collapse, 0.004), 0.84, 0x7d6548, { flat: true }); k.box(0.2, LAYER.collapse, 0.46, 0.6, lift(LAYER.collapseCracks, LAYER.collapse), 0.03, C.dark, { flat: true }); k.box(0.46, LAYER.collapse, 0.24, 0.03, lift(LAYER.collapseCracks, LAYER.collapse), 0.5, C.dark, { flat: true }); },
+  deep_water(k, w, h) { k.box(0.03, 0.004, 0.03, w - 0.06, lift(LAYER.deepWater, 0.004), h - 0.06, 0x3b7ab8, { opacity: 0.85, flat: true }); },
   note_pin(k) { k.gem(0.5, 1.0, 0.5, 0.13, 0xf2c94c); },
   monster_spawn(k) { k.gem(0.5, 1.0, 0.5, 0.16, 0xc0392b); },
   treasure(k) { k.gem(0.5, 0.7, 0.5, 0.15, 0xffd75e); },
@@ -883,7 +1041,7 @@ function aoTextures() {
   for (let y = 0; y < 64; y++) for (let x = 0; x < 64; x++) { const dx = (x + 0.5) / 32 - 1, dy = (y + 0.5) / 32 - 1, n = Math.pow(Math.pow(Math.abs(dx), 4) + Math.pow(Math.abs(dy), 4), 0.25), t = Math.min(1, Math.max(0, (n - 0.3) / 0.7)); id.data[(y * 64 + x) * 4 + 3] = Math.round(255 * 0.6 * (1 - t * t * (3 - 2 * t))); }
   c.putImageData(id, 0, 0);
   const mk = (cv) => { const t = new THREE.CanvasTexture(cv); t.encoding = THREE.sRGBEncoding; return t; };
-  const mm = (t) => new THREE.MeshBasicMaterial({ map: t, color: 0x000000, transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+  const mm = (t) => offsetMat(new THREE.MeshBasicMaterial({ map: t, color: 0x000000, transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
   aoTex = { edge: mm(mk(edge)), blob: mm(mk(blob)) };
   return aoTex;
 }
@@ -1173,6 +1331,21 @@ function hud(now) {
 }
 
 /* ---------------- frame loop ---------------- */
+/** The camera's near plane. In the walk view it stays at 0.05, and so it does in the overview of a map that holds none of the STACKING pieces: that keeps every older map drawing exactly as before. In the overview of a map that does, nothing on the map stands far above the highest visible level, so the near plane sits at half the camera's height above that level, less a 5-unit margin for what stands on it, kept between 0.05 and 40.
+    A depth-buffer step is about d*d/(near*2^24) world units at distance d, so a near plane of 25 instead of 0.05 makes flat layers 0.002 apart resolve at every zoom (a step is 0.006 at distance 70 with 0.05).
+    Measured in the escalation round of batch M5 (pitch 0.5 to 1.5): about 5.7 to 14.5 at distance 34, 9.5 to 22.5 at 50, 14 to 32.5 at 70 and 21 to 40 at 100 and 120. A low view (pitch 0.12) gets 0.05 to 4.7,
+    and the stacking checks still lose nothing there.
+    Turning this on for every map (no STACKING test) was tried and measured. It changes 100 to 10,500 pixels per overview picture of older maps. Nearly all of them are wall faces that overlap where two wall
+    segments meet: those faces are exactly coplanar, so no near plane draws them right, and they already flicker on main at every small zoom step. Moving them fixes nothing and would make
+    older maps differ from main, so the test stays. */
+const STACKING = new Set(["rug", "round_rug", "ritual_circle", "bloodstain", "cobweb", "lily_pads", "tracks", "rail_track", "bones"]); // the flat M5 pieces that lie on or under other flat parts
+function fitNear() {
+  let near = 0.05;
+  if (state.mode !== "walk") { let top = -Infinity, fine = false; for (const lv of world.levels) if (lv.group.visible) { top = Math.max(top, lv.group.position.y); if (lv.fine === undefined) lv.fine = lv.L.objects.some((o) => STACKING.has(o.typeId)); fine = fine || lv.fine; } if (fine) near = Math.min(40, Math.max(0.05, 0.5 * (camera.position.y - top - 5))); }
+  near = Math.round(near * 20) / 20; // 0.05 steps: the matrix is rebuilt only when the camera has moved a little
+  if (near === camera.near) return;
+  camera.near = near; camera.updateProjectionMatrix(); setDepthScale(near / 0.05);
+}
 let last = performance.now(), fps = 60, frames = 0;
 function frame(now) {
   requestAnimationFrame(frame);
@@ -1189,6 +1362,7 @@ function frame(now) {
     const gp = world.levels[state.level].group.position, row = state.explode > 1, last = world.levels[world.levels.length - 1].group.position, dist = state.dist * (row ? 1.75 : 1);
     const tx = state.target.x + (row ? last.x / 2 : gp.x), tz = state.target.z, cy = row ? last.y / 2 : gp.y;
     camera.position.set(tx + dist * Math.cos(state.pitch) * Math.cos(state.yaw), cy + dist * Math.sin(state.pitch), tz + dist * Math.cos(state.pitch) * Math.sin(state.yaw)); camera.lookAt(tx, cy, tz); }
+  fitNear();
   if (state.mode !== "walk") aimSun();
   updateLights(now / 1000); updateFX(now / 1000); hud(now);
   renderer.render(scene, camera);
