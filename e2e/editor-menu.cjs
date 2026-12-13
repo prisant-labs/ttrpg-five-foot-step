@@ -63,7 +63,8 @@ const server = http.createServer((req, res) => {
   const frameFocused = () => page.waitForFunction(() => { const f = document.querySelector('.view3d iframe'); return !!f && document.activeElement === f; }, null, { timeout: 5000 }).catch(() => {});
   const birdClosed = () => page.waitForFunction(() => !document.querySelector('.view3d'), null, { timeout: 5000 }).catch(() => {});
   // The bar's ResizeObserver runs in the rendering step after a resize, so two frames pass before its layout can be read.
-  const afterResize = () => page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+  // Two animation frames let the ResizeObserver refit the bar. Headless WebKit can withhold frames, so give up after 1 s and let the check report.
+  const afterResize = () => page.evaluate(() => new Promise((r) => { requestAnimationFrame(() => requestAnimationFrame(r)); setTimeout(r, 1000); }));
   const clearToasts = () => G(() => document.getElementById('toasts').replaceChildren());
   const leaveWalk = async () => { await page.click('#btnView2d'); await page.waitForFunction(() => !Gridwalk.Raycaster.isActive(), null, { timeout: 15000 }); await page.waitForTimeout(150); };
   /** The top bar as a PNG and the rectangles of its children, relative to the bar. */
