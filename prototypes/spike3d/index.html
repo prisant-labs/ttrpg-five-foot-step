@@ -117,11 +117,12 @@ const NAMES = { stairs_up: "Stairs up", stairs_down: "Stairs down", ladder: "Lad
    Before it existed each model picked its own, and one pair (a web and a deep-water top) flickered against each other in the batch M4 review. Two flat surfaces in the same cell
    draw in the order of their heights, so a part a DM expects on top goes higher. A new flat part takes a free value at least 0.002 from every other entry. That gap holds at every zoom
    because the overview of a map that holds any of the stacking pieces moves the camera's near plane out (see fitNear and STACKING): a depth-buffer step is about distance squared over (near times 2^24), which is 0.006 at distance 70 with a near
-   plane of 0.05 but about 0.00001 with the near plane of 36 such an overview uses there. A map with none of them keeps the near plane of 0.05, so it draws as it always did. Without that, a 0.002 gap held only up to a distance of about 34 and decals stacked on each other lost pixels
+   plane of 0.05 but about 0.00001 with the near plane of 14 to 32 that such an overview uses there. A map with none of them keeps the near plane of 0.05, so it draws as it always did. Without that, a 0.002 gap held only up to a distance of about 34 and decals stacked on each other lost pixels
    at the default zoom of a large map. The walk camera keeps its near plane of 0.05 and is never more than a few cells from what it looks at. The older values (everything that is not marked
    M5) are what the models drew at before the table existed: do not change them, or every map that holds one draws differently. Several names share a value because their parts belong to
-   different objects, and one object's own parts never overlap. The soft shadow decals and the chandelier's ring use a polygon offset instead, so they draw over any of these; their offset
-   is scaled with the near plane (see offsetMat) so it reaches as far as before. */
+   different objects, and one object's own parts never overlap. The soft shadow decals and the chandelier's ring use a polygon offset instead of a height. The offset is scaled with the near
+   plane (see offsetMat), so it reaches exactly as far in depth as on a map without stacking pieces; it does not promise to beat every flat part at every zoom. Checked in batch M5's
+   escalation round: the ring shows on a rug and on a round rug at distances 8, 23, 70 and 120. */
 const LAYER = {
   rug: 0.002,         // M5 rug (2 by 3): red border, gold line, red field and gold diamond share this height, because their outlines never overlap. Lowest, so everything stacks on it
   hangRing: 0.004,    // chandelier: the translucent ring on the floor under it
@@ -337,7 +338,7 @@ GEO.ropeCoil = compose([[GEO.coil, 0.5, 0.057, 0.5, 0.26, 0.26, 0.26, 0], [GEO.c
 GEO.wedge = prism([[0.06, 0], [0.46, -0.19], [0.46, 0.19]]); // one tread of the spiral stairs: a wedge from the post out to the cell edge, one unit tall
 GEO.spiralA = compose([0, 2, 4, 6].map((i) => [GEO.wedge, 0.5, 0, 0.5, 1, (i + 1) * 0.16, 1, -i * TAU / 8])); GEO.spiralB = compose([1, 3, 5, 7].map((i) => [GEO.wedge, 0.5, 0, 0.5, 1, (i + 1) * 0.16, 1, -i * TAU / 8])); // eight treads in two tones, each stacked from the floor
 GEO.pennant = (() => { const sh = new THREE.Shape(); [[-0.25, 0], [0.25, 0], [0.25, -0.72], [0, -0.56], [-0.25, -0.72]].forEach((p, i) => (i ? sh.lineTo(p[0], p[1]) : sh.moveTo(p[0], p[1]))); return new THREE.ExtrudeGeometry(sh, { depth: 1, bevelEnabled: false }).translate(0, 0, -0.5); })(); // the banner's cloth, hung from its top edge, with the icon's notch: one wide, 0.72 long, one thick
-GEO.markNpc = flatShape(circPts(0.5, 0.5, 0.3, 16), circPts(0.5, 0.5, 0.22, 16)); GEO.markBoss = flatShape(circPts(0.5, 0.5, 0.45, 20), circPts(0.5, 0.5, 0.35, 20)); GEO.markGoal = flatShape(circPts(0.5, 0.5, 0.2, 14), circPts(0.5, 0.5, 0.16, 14)); // the three markers' rings: 0.08, 0.1 and 0.04 wide
+GEO.markNpc = flatShape(circPts(0.5, 0.5, 0.42, 20), circPts(0.5, 0.5, 0.32, 20)); GEO.markBoss = flatShape(circPts(0.5, 0.5, 0.45, 20), circPts(0.5, 0.5, 0.35, 20)); GEO.markGoal = flatShape(circPts(0.5, 0.5, 0.2, 14), circPts(0.5, 0.5, 0.16, 14)); // the three markers' rings: 0.1, 0.1 and 0.04 wide
 GEO.star = prism(Array.from({ length: 10 }, (_, i) => { const a = -Math.PI / 2 + i * Math.PI / 5, r = i % 2 ? 0.12 : 0.27; return [Math.cos(a) * r, Math.sin(a) * r]; })); // the objective's gold star, one tall
 GEO.crown = ringOf(GEO.pyr, 5, 0.32, 1, 0.5); // five points round a circle of radius 1, one tall: the boss's crown
 const lathes = new Map(), lumps = new Map();
@@ -974,8 +975,8 @@ const PROPS = {
     for (const x of [0.295, w - 0.345]) k.box(x, 0, 0, 0.05, LAYER.railTie + 0.04, h, C.iron, { small: true });
   },
   tracks(k, w, h) { k.mesh(printsFor(Math.max(1, Math.round(h * 2))), 0x4a3a2c, (w - 1) / 2, LAYER.tracks, 0, 1, 1, 1, { flat: true }); }, // prints left and right, 0.5 apart down the whole footprint (four for 1 by 2), so two pieces end to end carry on at the same pace
-  npc(k) { // a blue ring on the floor with a white pawn in it: the ring marks the spot and leaves what is under it showing
-    k.mesh(GEO.markNpc, 0x3f86c6, 0, LAYER.marker, 0, 1, 1, 1, { flat: true, emissive: 0.2 }); k.cone(0.5, LAYER.marker, 0.5, 0.12, 0.34, 0xf6f2e8, { small: true }); k.mesh(GEO.rock, 0xf6f2e8, 0.5, 0.46, 0.5, 0.09, 0.09, 0.09, { small: true });
+  npc(k) { // a blue ring on the floor with a white pawn in it: the ring marks the spot and leaves what is under it showing. Ring and pawn were made bigger in batch M5's escalation round, so more of them shows over a wall at the default overview
+    k.mesh(GEO.markNpc, 0x3f86c6, 0, LAYER.marker, 0, 1, 1, 1, { flat: true, emissive: 0.2 }); k.cone(0.5, LAYER.marker, 0.5, 0.15, 0.5, 0xf6f2e8, { small: true }); k.mesh(GEO.rock, 0xf6f2e8, 0.5, 0.62, 0.5, 0.12, 0.12, 0.12, { small: true });
   },
   boss(k) { // bigger and taller than an npc: a wide gold ring, a dark red pillar and a lit gold crown
     k.mesh(GEO.markBoss, 0xf2c94c, 0, LAYER.marker, 0, 1, 1, 1, { flat: true, emissive: 0.3 }); k.cyl(0.5, LAYER.marker, 0.5, 0.13, 0.5, 0x7b1d2c, { low: true, small: true });
@@ -1331,7 +1332,12 @@ function hud(now) {
 
 /* ---------------- frame loop ---------------- */
 /** The camera's near plane. In the walk view it stays at 0.05, and so it does in the overview of a map that holds none of the STACKING pieces: that keeps every older map drawing exactly as before. In the overview of a map that does, nothing can come nearer the camera than its height above the tallest thing on the map, so the near plane can sit at half that.
-    A depth-buffer step is about d*d/(near*2^24) world units at distance d, so a near plane of 30 instead of 0.05 makes flat layers 0.002 apart resolve at every zoom (a step is 0.006 at distance 70 with 0.05). */
+    A depth-buffer step is about d*d/(near*2^24) world units at distance d, so a near plane of 25 instead of 0.05 makes flat layers 0.002 apart resolve at every zoom (a step is 0.006 at distance 70 with 0.05).
+    Measured in the escalation round of batch M5 (pitch 0.5 to 0.9): about 5.7 to 14.5 at distance 34, 9.5 to 22.5 at 50, 14 to 32.5 at 70 and 21 to 40 at 100 and 120. A low view (pitch 0.12) gets 0.05 to 4.7,
+    and the stacking checks still lose nothing there.
+    Turning this on for every map (no STACKING test) was tried and measured. It changes 100 to 10,500 pixels per overview picture of older maps. Nearly all of them are wall faces that overlap where two wall
+    segments meet: those faces are exactly coplanar, so no near plane draws them right, and they already flicker on main at every small zoom step. Moving them fixes nothing and would make
+    older maps differ from main, so the test stays. */
 const STACKING = new Set(["rug", "round_rug", "ritual_circle", "bloodstain", "cobweb", "lily_pads", "tracks", "rail_track", "bones"]); // the flat M5 pieces that lie on or under other flat parts
 function fitNear() {
   let near = 0.05;
