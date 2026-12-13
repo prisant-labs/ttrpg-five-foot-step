@@ -55,9 +55,10 @@ let failed = 0; const check = (name, ok) => { console.log((ok ? 'PASS ' : 'FAIL 
   // Slimming the urn, cauldron, alchemy table and sarcophagus for crowded crypts (2026-12-13) lowered it to 408: the cauldron lost its rim hoop and the sarcophagus its hands strip, and the urn kept three parts with far fewer triangles (gen-crypt 236 to 232 calls, sample-crypt 543 to 533).
   // The twenty light, shore and hazard models of batch M4 (2026-12-13) raised it from 408 to 466: candles, a lamp post, a bonfire, a chandelier, a rowboat, an anchor, a net and twelve hazards each add a few single parts (st-orrins-rest 247 to 262 with 11 pieces, thornwood-hollow 360 to 378, greywatch-keep 587 to 610 with 15, leaning-spire 144 to 150).
   // The chandelier's shadow ring (a translucent part, drawn in the overview only) made it 467.
+  // The sixteen rug, decal and marker models of batch M5 (2026-12-13) raised it from 467 to 506: the spiral stairs, rope, rugs, banner, ritual circle, bloodstain, bones, cobweb, flowers, lily pads, rail track, tracks and three markers add 2 to 3 single parts each (sample-arena 358 to 398 with 34 pieces, thornwood-hollow 378 to 427, st-orrins-rest 262 to 295).
   // The limit is that count plus 25 percent. A later batch of models that forgets to batch its parts fails here.
   require('child_process').execFileSync(process.execPath, [path.join(__dirname, 'make-every-object.cjs')], { stdio: 'ignore' });
-  const BATCHED_CALLS = 467, LIMIT = Math.floor(BATCHED_CALLS * 1.25);
+  const BATCHED_CALLS = 506, LIMIT = Math.floor(BATCHED_CALLS * 1.25);
   page = await open('/?embed=1', { reducedMotion: 'no-preference' });
   await page.setInputFiles('#file', path.join(root, 'test', 'out', 'every-object.json')); await page.waitForTimeout(2500);
   const calls = await page.evaluate(() => Spike.info().calls);
