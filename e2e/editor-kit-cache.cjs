@@ -6,8 +6,11 @@
 // Render2D.kit.cache.off(true) is the bypass. Before the cache drew every draw through a copy, it meant "draw the object straight onto the map";
 // now it means "build a fresh copy for this draw and keep none". Either way it is what one draw of a look gives with no cache in play, so a
 // cached draw (the first request of a look, the second and the third) has to match it exactly.
+// The last check pans zoomed far in, where the screen holds more looks than the cache keeps: the cache must keep what fits (copies built a
+// frame are counted with Render2D.kit.cache.stats().built), and the same pan drawn twice must give the same pixels.
 const E2E = require('./browser.cjs');
 const path = require('path');
+const PAN_MAX = 6; // check 4: the most copies a pan frame after the first may build (the fix builds 2 or 3; main built 8 to 23)
 let failed = 0;
 const check = (name, ok, detail) => { console.log((ok ? 'PASS' : 'FAIL') + ': ' + name + (detail !== undefined && !ok ? ' (' + (typeof detail === 'string' ? detail : JSON.stringify(detail)) + ')' : '')); if (!ok) failed++; };
 (async () => {
@@ -65,8 +68,32 @@ const check = (name, ok, detail) => { console.log((ok ? 'PASS' : 'FAIL') + ': ' 
 
   // 3. The caps hold after all that.
   const st = await page.evaluate(() => Gridwalk.Render2D.kit.cache.stats());
-  check('the cache stays within 601 entries and 4,000,000 pixels', st.entries <= 601 && st.pixels <= 4e6, st);
+  check('the cache stays within 600 entries and 4,000,000 pixels', st.entries <= 600 && st.pixels <= 4e6, st);
   console.log('cache after the sample maps: ' + JSON.stringify(st));
+
+  // 4. Zoomed far in, a pan whose screen holds more looks than the cache keeps: forest sample level 1 in Parchment, 256 device px a cell,
+  // a 2880x1800 canvas at device pixel ratio 2 (the view is redrawn every frame). The cache must keep what fits instead of emptying itself
+  // and building every look again each frame, and the same pan drawn a second time must give the same pixels.
+  const p = await page.evaluate(() => {
+    const { Generators, Render2D } = Gridwalk, K = Render2D.kit.cache, map = Generators.sample('forest'), L = map.levels[0];
+    const cv = document.createElement('canvas'); cv.width = 2880; cv.height = 1800; const c = cv.getContext('2d');
+    const hash = () => { const d = new Uint32Array(c.getImageData(0, 0, 2880, 1800).data.buffer); let h = 2166136261 >>> 0; for (let i = 0; i < d.length; i++) h = Math.imul(h ^ d[i], 16777619) >>> 0; return h; };
+    K.clear(); const built = [], hs = [[], []];
+    for (const pass of [0, 1]) {
+      const cache = Render2D.createCache();
+      for (let f = 0; f < 12; f++) {
+        const b0 = K.stats().built;
+        cache.present(c, 2880, 1800, { map, level: L, pxPerCell: 256, originX: -256 * 6 - f * 41, originY: -256 * 8 - f * 23, dpr: 2, styleId: 'parchment', showGrid: true, showLight: true, below: null, overlay: {} }, null, false);
+        if (pass === 0) built.push(K.stats().built - b0);
+        hs[pass].push(hash());
+      }
+    }
+    return { built, differ: hs[0].filter((h, i) => h !== hs[1][i]).length, stats: K.stats() };
+  });
+  const later = p.built.slice(1);
+  check('a pan zoomed far in builds at most ' + PAN_MAX + ' copies a frame after the first (forest, Parchment, 256 px a cell)', Math.max(...later) <= PAN_MAX, p.built);
+  check('the same pan drawn twice gives the same pixels in all 12 frames', p.differ === 0, p.differ + ' frames differ');
+  console.log('copies built per pan frame: ' + p.built.join(' ') + '; cache after: ' + JSON.stringify(p.stats));
 
   check('no console errors', errors.length === 0, errors);
   await browser.close();

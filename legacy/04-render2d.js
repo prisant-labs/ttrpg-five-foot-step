@@ -697,21 +697,35 @@ const Render2D = (() => {
      the browser rounds anti-aliased edges and dithers gradients by where a shape lands in its canvas, so a copy built in its own canvas is not the same pixels as the object drawn straight onto the map
      (a grey level or two in Tactical and Painted, more in Parchment, where whole edge pixels flip). One look then has one set of pixels, wherever it stands and however often it is drawn.
      The copy is the object's own pixels (drawn at the same scale and turn, its origin on a whole device pixel) and is blitted at a whole pixel. In Parchment the pen wobble depends on where
-     an object stands; here it takes one of eight settings, so a look is shared by the objects that share one. A turn that is not a quarter turn, or a copy too big to keep, is drawn straight onto the map. */
+     an object stands; here it takes one of eight settings, so a look is shared by the objects that share one. A turn that is not a quarter turn, or a look whose copy would be over KIT_BIG
+     pixels, is drawn straight onto the map. Which of the two a look gets depends only on the look, never on what the cache holds.
+     The cache keeps at most KIT_CAP pixels of copies and KIT_MAX looks. Each renderLevel call is one pass. A look drawn in this pass is never dropped, and neither is one drawn in the pass
+     before when that pass had the same style, scale and setting (the frame before in a pan, not a zoom). When a new copy does not fit, the oldest of the other looks are dropped to make
+     room; if that is not enough, the copy serves its one draw and is not kept. So a pan zoomed far in, whose screen holds more looks than fit, keeps the ones that fit and builds the
+     others each frame, once for every object that shows one, instead of emptying the cache and building every look again. */
   const KIT_ICONS = new Set(["barrel", "chest", "statue", "table", "bookshelf", "brazier", "altar", "tree", "boulder", "well",
     "chair", "bench", "bed", "bunk_bed", "round_table", "stool", "desk", "workbench", "lectern", "alchemy_table", "counter", "throne", "wardrobe", "cupboard", "keg_rack", "weapon_rack", "armor_stand", "market_stall", "coffin", "crate", "sacks", "urn", "cauldron", "treasure_pile", "hay_bale", "trough", "basin", "mine_cart", "ore_pile", "pillar", "obelisk", "gravestone", "fountain", "pedestal", "sarcophagus", "totem", "stalagmite", "rocks", "ice_block", "shrine", "fireplace", "forge"]);
-  let kitCache = new Map(), kitPx = 0, kitOff = false, kitDirect = false, kitProbe = false, kitEdge = 0;
-  const KIT_PAD = 0.2; // cells of margin (and 2 more pixels) around the object's box in its copy. Measured: no kit icon draws more than 0.09 of a cell past its box (2 pixels at small zooms), in any style or turn
-  /** Test hooks: icons (the kit's object ids), stats (entries, pixels), clear, and off (true: build a fresh copy for every draw and keep none; probe(true) counts the copies built since then that have ink in their outermost pixel ring, which means the margin may have cropped the object; edgeHits() reads the count). */
-  const kitCacheTools = { icons: () => [...KIT_ICONS], stats: () => ({ entries: kitCache.size, pixels: kitPx }), clear() { kitCache = new Map(); kitPx = 0; }, off(v) { kitOff = !!v; }, probe(v) { kitProbe = !!v; kitEdge = 0; }, edgeHits: () => kitEdge };
+  let kitCache = new Map(), kitPx = 0, kitPass = 0, kitKeep = 0, kitSig = "", kitFull = -1, kitBuilt = 0, kitOff = false, kitDirect = false, kitProbe = false, kitEdge = 0;
+  const KIT_PAD = 0.2; // cells of margin (and 2 more pixels) around the object's box in its copy. Measured for every kit icon, style, quarter turn and Parchment pen setting at 5 to 320 px a cell, at its own size and at 3x3: none draws more than 0.05 cell plus 2 pixels past its box (17 px at 320 px a cell; up to 18 px a cell, at most 2 px)
+  const KIT_CAP = 4e6, KIT_MAX = 600, KIT_BIG = KIT_CAP / 25; // pixels of copies kept (about 16 MB), looks kept, and the largest copy (160,000 pixels, so at least 25 of the largest fit)
+  /** Test hooks: icons (the kit's object ids), stats (entries, pixels, and built: copies drawn since clear, kept or not), clear, and off (true: build a fresh copy for every draw and keep none; probe(true) counts the copies built since then that have ink in their outermost pixel ring, which means the margin may have cropped the object; edgeHits() reads the count). */
+  const kitCacheTools = { icons: () => [...KIT_ICONS], stats: () => ({ entries: kitCache.size, pixels: kitPx, built: kitBuilt }), clear() { kitCache = new Map(); kitPx = 0; kitBuilt = 0; kitFull = -1; }, off(v) { kitOff = !!v; }, probe(v) { kitProbe = !!v; kitEdge = 0; }, edgeHits: () => kitEdge };
+  /** Room to keep one more look of n pixels? When the cache is full, drops the oldest looks drawn before pass kitKeep until it fits. */
+  function kitRoom(n) {
+    const fits = () => kitPx + n <= KIT_CAP && kitCache.size < KIT_MAX;
+    if (fits()) return true;
+    if (kitFull === kitPass) return false; // this pass already found nothing left to drop
+    for (const [k, v] of kitCache) if (v.pass < kitKeep) { kitCache.delete(k); kitPx -= v.n; if (fits()) return true; }
+    kitFull = kitPass; return false;
+  }
   function kitCopy(icon, w, h, a, b, cc, d, lw) {
     const pad = KIT_PAD, px = 2;
     let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
     for (const x of [-pad, w + pad]) for (const y of [-pad, h + pad]) { const X = a * x + cc * y, Y = b * x + d * y; x0 = Math.min(x0, X); x1 = Math.max(x1, X); y0 = Math.min(y0, Y); y1 = Math.max(y1, Y); }
     x0 -= px; y0 -= px; x1 += px; y1 += px;
     const tx = -Math.floor(x0), ty = -Math.floor(y0), W = Math.ceil(x1) + tx + 1, H = Math.ceil(y1) + ty + 1;
-    if (W * H > 160000) return null;
-    const cv = document.createElement("canvas"); cv.width = W; cv.height = H;
+    if (W * H > KIT_BIG) return null;
+    const cv = document.createElement("canvas"); cv.width = W; cv.height = H; kitBuilt++;
     const g = cv.getContext("2d"); g.setTransform(a, b, cc, d, tx, ty);
     g.lineWidth = lw; g.lineJoin = "round"; g.lineCap = "round"; // what drawObject sets before it calls an icon
     icon(g, w, h);
@@ -731,11 +745,10 @@ const Render2D = (() => {
     let ent = kitOff ? undefined : kitCache.get(key);
     if (!ent) {
       ent = kitCopy(icon, w, h, a, b, cc, d, c.lineWidth) || { cv: null };
-      if (!kitOff) {
-        if (kitCache.size > 600 || kitPx + (ent.cv ? ent.cv.width * ent.cv.height : 0) > 4e6) { kitCache.clear(); kitPx = 0; } // cap: about 16 MB
-        kitCache.set(key, ent); if (ent.cv) kitPx += ent.cv.width * ent.cv.height;
-      }
+      ent.n = ent.cv ? ent.cv.width * ent.cv.height : 0;
+      if (!kitOff && kitRoom(ent.n)) { kitCache.set(key, ent); kitPx += ent.n; }
     }
+    ent.pass = kitPass;
     if (!ent.cv) { c.setTransform(a, b, cc, d, e, f); icon(c, w, h); return; }
     c.save(); c.setTransform(1, 0, 0, 1, 0, 0); c.globalAlpha = 1; c.drawImage(ent.cv, e - ent.tx, f - ent.ty); c.restore();
   }
@@ -880,6 +893,8 @@ const Render2D = (() => {
   /* ---- the static level: everything except the background and the overlay ---- */
   function renderLevel(c, scene, clip) {
     const { map, level, pxPerCell: z, originX: ox, originY: oy } = scene, dpr = scene.dpr || 1;
+    const sig = scene.styleId + "|" + z + "|" + dpr + "|" + map.settingId; // one pass of the kit icon cache; the last pass's looks stay safe when this one draws the same way
+    kitPass++; kitKeep = sig === kitSig ? kitPass - 1 : kitPass; kitSig = sig;
     const setting = getSetting(map.settingId), style = styleOf(scene.styleId), pal = style.palette(setting), sk = !!style.sketch, pt = !!style.paint, WT = pt ? 0.2 : WALL_T;
     usePen(style, pal); DETAIL = z >= 18 * dpr;
     const sx = (x) => Math.round(ox + x * z), sy = (y) => Math.round(oy + y * z);
