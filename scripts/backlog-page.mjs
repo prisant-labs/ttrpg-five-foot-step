@@ -6,7 +6,7 @@
 //   --tracking <file.json>  read saved `gh issue view 103 --json number,title,state,body` output
 //   --out <path>            where to write the page (default _local/backlog/index.html)
 //
-// The pure functions parseBacklog, parseTracking and buildPage are exported so tests can import them.
+// The pure functions parseBacklog, parseDone, parseTracking, escapeHtml and buildPage are exported so tests can import them.
 import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
@@ -83,17 +83,22 @@ export function parseTracking(body) {
       for (const r of lead[1].matchAll(/#(\d+)/g)) refs.push(Number(r[1]));
       text = text.slice(lead[1].length).trim();
     }
-    // Drop a trailing parenthetical that names pull requests, such as "(#111)".
-    const name = text.replace(/\s*\([^()]*#\d+[^()]*\)\s*$/, "").trim() || text;
+    // After an item's own issue number, a trailing parenthetical such as "(#111)" names the pull request
+    // that closed it, so it leaves the name. An item with no number of its own keeps every issue it mentions.
+    const name = refs.length ? text.replace(/\s*\([^()]*#\d+[^()]*\)\s*$/, "").trim() || text : text;
     const mentions = [...new Set([...name.matchAll(/#(\d+)/g)].map((x) => Number(x[1])))];
     items.push({ done: m[1].toLowerCase() === "x", issue: refs.length ? refs[0] : null, refs, mentions, name, stage, stageNo });
   }
   return items;
 }
 
-/** Keeps the last two words of running text together, so the last line is never one word alone. */
+/**
+ * Keeps the last two words of running text together, so the last line is never one word alone. A word joiner
+ * (U+2060, invisible) after each hyphen and slash in those two words stops the browser breaking a file path such
+ * as docs/plans/2026-12-10-erase-tool.md inside itself, which would leave the end of the path alone on a line.
+ */
 function tail(s) {
-  return String(s).replace(/\s+(\S+)\s*$/, "\u00a0$1");
+  return String(s).replace(/(\S+)\s+(\S+)\s*$/, (_, a, b) => `${a}\u00a0${b}`.replace(/[-/]/g, "$&\u2060"));
 }
 
 const ESC = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
@@ -108,15 +113,27 @@ function jsonForScript(value) {
     .replace(/\u2028/g, "\\u2028").replace(/\u2029/g, "\\u2029");
 }
 
+/** A tile's short name. A code span that is a file path keeps only its file name, so it fits a tile. */
 function shortName(raw, max = 42) {
-  const name = raw.replace(/`/g, "");
+  const name = raw.replace(/`([^`]*)`/g, (_, code) => code.split("/").pop());
   if (name.length <= max) return name;
   const cut = name.slice(0, max);
-  return cut.slice(0, Math.max(cut.lastIndexOf(" "), 20)).replace(/\s*\([^)]*$/, "").replace(/[,;:\s]+$/, "") + "\u2026";
+  return cut.slice(0, Math.max(cut.lastIndexOf(" "), 20)).replace(/\s*\([^)]*$/, "")
+    // A cut name ends on a word that carries meaning, not on "and the" or "with".
+    .replace(/(?:[,;:\s]+(?:and|or|the|a|an|of|to|for|with|in|on|from|as)\b)+$/i, "").replace(/[,;:\s]+$/, "") + "\u2026";
 }
 
+/** The local calendar date of an ISO time, as YYYY-MM-DD, so it agrees with the local build stamp. */
 function dayOf(iso) {
-  return iso ? String(iso).slice(0, 10) : "";
+  const d = iso ? new Date(iso) : null;
+  if (!d || Number.isNaN(d.getTime())) return "";
+  const two = (n) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`;
+}
+
+/** Escaped text with each issue number such as #83 turned into a link. The look-behind skips &#39; escapes. */
+function linkIssues(text) {
+  return escapeHtml(text).replace(/(?<![&\w])#(\d+)\b/g, (_, n) => `<a href="${REPO_URL}/issues/${n}">#${n}</a>`);
 }
 
 function stamp(date) {
@@ -124,7 +141,7 @@ function stamp(date) {
 }
 
 /**
- * data = { rows, tracking: { number, title, state, items }, issues: [{ number, title, state, closedAt, url }],
+ * data = { rows, done, tracking: { number, title, state, items }, issues: [{ number, title, state, closedAt, url }],
  *          builtAt: ISO string, commit: string, branch: string }
  */
 export function buildPage(data) {
@@ -148,17 +165,19 @@ export function buildPage(data) {
     ? `The art and content run has finished ${itemsDone} of its ${items.length} items.`
     : "The backlog has no tracked run items.";
 
-  const tiles = items.map((it, n) => {
-    const nums = it.refs.length ? it.refs : (it.mentions || []).slice(0, 2);
-    // A ticked-off item shows Done. An open item whose own issue is already closed says so, because the
-    // checklist on the tracking issue has not been ticked yet.
-    const staleTick = !it.done && nums.length > 0 && nums.every((x) => issues.get(x) && String(issues.get(x).state).toUpperCase() === "CLOSED");
+  const tiles = items.map((it) => {
+    // An item with no number of its own links the issues its text mentions, such as the taste round's #76 and #82.
+    const nums = it.refs.length ? it.refs : (it.mentions || []).slice(0, 3);
+    // A ticked-off item shows Done. An open item whose own issues are all closed says so, because the
+    // checklist on the tracking issue has not caught up. Issues an item only mentions do not count.
+    const staleTick = !it.done && it.refs.length > 0 && it.refs.every((x) => issues.get(x) && String(issues.get(x).state).toUpperCase() === "CLOSED");
     const refs = nums.length
       ? nums.map((x) => `<a class="r" href="${REPO_URL}/issues/${x}">#${x}</a>`).join(" ")
-      : `<span class="r">Item ${n + 1}</span>`;
+      : `<span class="r none">No issue</span>`;
     const status = it.done ? "Done" : staleTick ? "Issue closed, not ticked" : "Open";
     const title = escapeHtml(`${it.stage}: ${it.name}`);
-    return `<li class="tile ${it.done ? "done" : "todo"}" title="${title}"><span class="ref">${refs}</span><span class="nm">${escapeHtml(tail(shortName(it.name)))}</span><span class="st">${status}</span></li>`;
+    const cls = it.done ? "done" : staleTick ? "todo stale" : "todo";
+    return `<li class="tile ${cls}" title="${title}"><span class="ref">${refs}</span><span class="nm">${escapeHtml(tail(shortName(it.name)))}</span><span class="st">${status}</span></li>`;
   });
   // One group per stage, so the strip reads in the run's order.
   const stages = [];
@@ -174,8 +193,8 @@ export function buildPage(data) {
 <td data-l="Rank" class="rank">${r.rank}</td>
 <td data-l="Title" class="ttl">${escapeHtml(tail(r.title))}</td>
 <td data-l="Size" class="size">${escapeHtml(r.size)}</td>
-<td data-l="Area">${escapeHtml(r.area)}</td>
-<td data-l="Issue"><a href="${escapeHtml(r.url)}">#${r.issue}</a></td>
+<td data-l="Area" class="area">${escapeHtml(r.area)}</td>
+<td data-l="Issue"><a class="iss" href="${escapeHtml(r.url)}">#${r.issue}</a></td>
 <td data-l="Status" class="status">${status}</td>
 <td data-l="Why" class="why">${escapeHtml(tail(r.why))}</td>
 </tr>`;
@@ -214,7 +233,7 @@ body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.5 var(
 [hidden] { display: none !important; }
 :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 a { color: var(--brass-text); font-weight: 600; text-underline-offset: 3px; }
-p, li, td { text-wrap: pretty; }
+p, li, td { text-wrap: pretty; overflow-wrap: break-word; }
 h1, h2, h3 { text-wrap: balance; font-family: var(--font-display); margin: 0; line-height: 1.2; }
 .wrap { max-width: 1180px; margin: 0 auto; padding: 24px 16px 48px; }
 h1 { font-size: clamp(1.5rem, 4.5vw, 2.1rem); font-weight: 600; }
@@ -238,12 +257,17 @@ h2 { font-size: 1.2rem; font-weight: 600; margin-bottom: 8px; }
 .tile.todo .st { color: var(--muted); }
 .tile.done { background: var(--brass); border-color: var(--brass); color: var(--brass-ink); }
 .tile.done .st { font-weight: 700; }
-.tile .r { display: inline-flex; align-items: center; min-height: 44px; margin-right: 8px; }
+.tile .r { display: inline-flex; align-items: center; min-height: 44px; min-width: 44px; margin-right: 8px; }
 .tile.done a.r { color: var(--brass-ink); }
+.tile .r.none { font-weight: 400; }
+.tile.todo .r.none { color: var(--muted); }
+.tile.stale { border-color: var(--brass-text); box-shadow: 0 0 0 1px var(--brass-text); }
+.tile.stale .st { color: var(--brass-text); font-weight: 700; }
 details { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 0 14px; }
 summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; font-weight: 600; }
 .shipped { margin: 0; padding: 0 0 12px 20px; }
 .shipped li { margin: 0 0 8px; }
+.shipped .tx { color: var(--muted); font-size: .875rem; }
 .filters { display: flex; flex-wrap: wrap; gap: 12px 16px; align-items: end; margin: 28px 0 12px; padding: 12px; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; }
 .field { display: grid; gap: 4px; }
 .field > label, .field > .lab { font-size: .875rem; color: var(--muted); }
@@ -260,24 +284,29 @@ td { padding: 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
 td.rank { font-variant-numeric: tabular-nums; font-weight: 700; width: 3rem; }
 td.ttl { font-weight: 600; min-width: 13rem; text-wrap: balance; }
 td.size { width: 3.5rem; }
-td.why { color: var(--muted); font-size: .9375rem; min-width: 20rem; }
+td.why { color: var(--muted); font-size: .9375rem; min-width: 16rem; }
 td.status { white-space: nowrap; }
+td a.iss { display: inline-flex; align-items: center; min-width: 44px; min-height: 44px; margin: -12px 0; justify-self: start; }
 tr.closed td { background: var(--raised); }
 tr.closed td.status { color: var(--brass-text); font-weight: 700; }
 .foot { margin-top: 28px; color: var(--muted); font-size: .875rem; max-width: 70ch; }
-@media (max-width: 760px) {
+/* The seven-column table needs about 1,000 px, so narrower windows get one card per row. */
+@media (max-width: 1023px) {
   table.stack thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   table.stack, table.stack tbody { display: block; }
   table.stack tr { display: block; margin: 0 0 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); overflow: hidden; }
   table.stack tr.closed { background: var(--raised); }
   table.stack td { display: grid; grid-template-columns: 5.5rem minmax(0, 1fr); gap: 8px; width: auto; min-width: 0; padding: 8px 12px; border-bottom: 1px solid var(--line); background: none !important; }
   table.stack td:last-child { border-bottom: 0; }
-  table.stack td::before { content: attr(data-l); color: var(--muted); font-size: .875rem; }
+  table.stack td::before { content: attr(data-l); color: var(--muted); font-size: .875rem; font-weight: 400; }
   table.stack td.status { white-space: normal; }
   table.stack td.why { font-size: 1rem; }
 }
 @media (max-width: 480px) {
   .tiles { grid-template-columns: 1fr; }
+  /* Room for the long plan paths that end some shipped items, so each stays on one line with the word before it. */
+  details { padding: 0 10px; }
+  .shipped { padding-left: 16px; }
 }
 @media (prefers-reduced-motion: no-preference) {
   .tile, .seg button, select, input { transition: border-color .15s, background-color .15s; }
@@ -290,7 +319,7 @@ tr.closed td.status { color: var(--brass-text); font-weight: 700; }
 <h1 id="finding">${escapeHtml(finding)}</h1>
 <p class="lede">This is the working backlog of Five Foot Step, in priority order. The row number is the priority, and each row links to its issue.</p>
 <ul class="figures" id="figures">
-<li><span class="n">${itemsDone} of ${items.length}</span><span class="l">run items done, from issue #${trackNo}</span></li>
+<li><span class="n">${itemsDone} of ${items.length}</span><span class="l">run items ticked off on issue #${trackNo}</span></li>
 <li><span class="n">${rowsOpen}</span><span class="l">backlog rows still open</span></li>
 <li><span class="n">${rowsClosed}</span><span class="l">backlog rows closed</span></li>
 <li><span class="n">${rows.length}</span><span class="l">backlog rows in total</span></li>
@@ -329,7 +358,7 @@ ${done.length ? `<section aria-labelledby="done-h">
 <h2 id="done-h" style="margin-top:28px">Shipped, off the list</h2>
 <details id="done-box"><summary>Show the ${done.length} shipped items</summary>
 <ul class="shipped">
-${done.map((d) => `<li><strong>${escapeHtml(d.title)}.</strong> ${escapeHtml(tail(d.text))}${d.issue ? ` <a href="${REPO_URL}/issues/${d.issue}">#${d.issue}</a>` : ""}</li>`).join("")}
+${done.map((d) => `<li><strong>${escapeHtml(d.title)}.</strong> <span class="tx">${linkIssues(tail(d.text))}</span></li>`).join("")}
 </ul></details>
 </section>` : ""}
 <p class="foot" id="built">Built ${escapeHtml(built)} from ${escapeHtml(source)} at commit ${escapeHtml(data.commit)}. Run npm run backlog:page again to refresh this page.</p>
