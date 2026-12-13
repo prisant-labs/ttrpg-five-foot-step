@@ -37,6 +37,20 @@ const server = http.createServer((req, res) => {
   const browser = await E2E.launch();
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, acceptDownloads: true });
   const page = await ctx.newPage();
+  // Records every call that opens the editor's file input, so Firefox can fall back to proof of activation (see askForFile).
+  await page.addInitScript(() => {
+    window.__fileInputOpens = 0;
+    for (const m of ['click', 'showPicker']) {
+      const orig = HTMLInputElement.prototype[m];
+      HTMLInputElement.prototype[m] = function () { if (this.type === 'file' && this.id === 'fileInput') window.__fileInputOpens++; return orig.apply(this, arguments); };
+    }
+  });
+  // One file chooser listener stays on for the whole run. Playwright turns its chooser interception on when the first listener is
+  // added and off when the last one goes, without waiting for the browser to apply it. A waitForEvent per check turned it off and on
+  // again between Open and Ctrl+O, which can race the key press. Each chooser is answered with no file as it arrives, as a person
+  // cancelling would (the editor ignores an empty choice), so none is left open, even one that arrives late.
+  const choosers = [];
+  page.on('filechooser', (c) => { choosers.push(c.setFiles([]).catch(() => {})); });
   const errors = [];
   page.on('console', (m) => { if (E2E.ignoreConsole(m)) return; if (m.type() === 'error' || m.type() === 'warning') errors.push(m.type() + ': ' + m.text()); });
   page.on('pageerror', (e) => errors.push('pageerror: ' + e.message));
@@ -219,14 +233,37 @@ const server = http.createServer((req, res) => {
   await page.keyboard.press('Escape');
   check('Esc closes it and keeps the map', (await modalTitle()) === null && (await mapName()) === (await G(() => Gridwalk.Generators.sample('dungeon').name)));
   await page.click('#btnFile');
-  const [chooser] = await Promise.all([page.waitForEvent('filechooser', { timeout: 15000 }), page.click('#btnLoad')]);
-  check('Open asks for a file', !!chooser && !(await visible('#fileMenu')));
-  // Answer each chooser with no file, as a person cancelling would (the editor ignores an empty choice). Firefox on CI once refused
-  // the second chooser while the first was left unanswered.
-  await chooser.setFiles([]);
-  const [chooser2] = await Promise.all([page.waitForEvent('filechooser', { timeout: 15000 }), page.keyboard.press('Control+o')]);
-  check('Ctrl+O still asks for a file', !!chooser2);
-  await chooser2.setFiles([]);
+  // Ask for the file input with a trigger, and wait for a new chooser from the standing listener. If none arrives within 5 s the
+  // trigger runs once more, then waits the full 15 s. The editor opens the input in the same event, so a missing chooser is a browser
+  // refusal (seen on Firefox on CI for Ctrl+O right after the Open chooser was answered). Only Firefox may then fall back to proof that
+  // the editor opened its file input; Chromium and WebKit must produce the native chooser. A NOTE line marks each fallback in the log.
+  const chooserAfter = async (seen, ms) => {
+    const end = Date.now() + ms;
+    while (choosers.length <= seen && Date.now() < end) await new Promise((r) => setTimeout(r, 25));
+    return choosers.length > seen;
+  };
+  const askForFile = async (trigger) => {
+    const seen = choosers.length, opens0 = await G(() => window.__fileInputOpens);
+    let chooser = false, tries = 0;
+    for (const ms of [5000, 15000]) {
+      tries++;
+      await trigger();
+      chooser = await chooserAfter(seen, ms);
+      if (chooser) break;
+    }
+    await Promise.all(choosers); // every chooser so far has had its answer
+    if (chooser) {
+      if (tries > 1) console.log('NOTE: the file chooser arrived only after the trigger was repeated');
+      return { chooser: true, activated: false };
+    }
+    const opened = (await G(() => window.__fileInputOpens)) - opens0;
+    if (E2E.name === 'firefox' && opened > 0) { console.log('NOTE: Firefox sent no filechooser event; the editor opened its file input ' + opened + ' time(s)'); return { chooser: false, activated: true }; }
+    return { chooser: false, activated: false };
+  };
+  const open1 = await askForFile(async () => { if (!(await visible('#fileMenu'))) await page.click('#btnFile'); await page.click('#btnLoad'); });
+  check('Open asks for a file', (open1.chooser || open1.activated) && !(await visible('#fileMenu')));
+  const open2 = await askForFile(() => page.keyboard.press('Control+o'));
+  check('Ctrl+O still asks for a file', open2.chooser || open2.activated);
   await page.click('#btnFile'); await page.click('#btnExport'); await page.waitForTimeout(100);
   check('Picture of this level opens the export dialog, not as a player copy', (await modalTitle()) === 'Export PNG' && !(await page.isChecked('#exp-player')) && !(await page.isDisabled('#exp-labels')));
   await page.click('#modalRoot .foot button:has-text("Cancel")');
