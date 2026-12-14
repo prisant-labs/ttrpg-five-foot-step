@@ -563,3 +563,5 @@ Node 22 is what `.nvmrc` pins, and CI uses it. The package accepts Node 20.19 or
 - Save, export and mouse capture inside the Claude artifact frame are untested.
 - Whether generated maps are fun to play has not been judged. The map sweep checks that 2,526 generated maps keep the basic rules, and records no known problems since 2026-12-12. The fingerprint matrix pins 105 maps.
 - The map sweep does not check that every room is reachable, that stairs on one level land on a floor cell of the other, or that a generated link reproduces its map from a share link at every size.
+
+`prototypes/spike3d/test/effects.cjs` section 9 (creature standees) reads `test/out/creatures.handoff.json`, which `test/make-creatures.cjs` writes by driving the built editor. Run `npm run build-legacy` first. A green run proves the planes, tilts, wall clearance, lift and fallbacks in software rendering. It does not prove how the pictures look on a real GPU.
