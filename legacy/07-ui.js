@@ -1590,6 +1590,7 @@ const UI = (() => {
     }
     if (typing) { if (k === "Escape") t.blur(); return; }
     if (k === "Alt") { st.altDown = true; Editor.invalidate(); ev.preventDefault(); return; }
+    if (view3d && lk === "l") { if (!ev.repeat) send3d({ type: "gridwalk:key", key: "l" }); ev.preventDefault(); return; } // the 3D light pools: the page reads L itself, but after Refresh or the level list the keyboard is on the editor, so pass it on
     const tool = TOOLS.find((x) => x.key.toLowerCase() === lk);
     if (tool) { pickTool(tool.id); ev.preventDefault(); return; } // in Bird's-eye a tool key goes back to the map, as a click on its card does
     switch (lk) {

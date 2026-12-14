@@ -706,7 +706,8 @@ const Render2D = (() => {
   const typeSeed = (id) => { let h = 7; for (let i = 0; i < id.length; i++) h = (h * 31 + id.charCodeAt(i)) | 0; return Math.abs(h); };
   /** A creature on the map. It stands upright whatever its turn (an upside-down portrait reads as a mistake). Its figure is the part worth caching, and is the same for every creature
       of a type, so that is what goes through the kit cache, under a pen seed fixed by the type; the disc, the ring and the badge differ with the side and the label and are drawn straight.
-      A Huge or Gargantuan figure, too big for a copy, is copied at a smaller scale (kitCopy): drawn straight each frame it slowed a pan by several milliseconds. */
+      The copy holds only the disc the figure is clipped to (disc). On a live frame a figure too big for a copy is copied at a smaller scale and blitted up (cap, see kitCopy):
+      drawn straight each frame, a Huge or 4 x 4 figure slowed a pan by several milliseconds. An export and other one-off renders stay sharp (kitSharp). */
   function drawCreature(c, o, e, alpha) {
     const [ew, eh] = effSize(o), side = sideOf(o), R = creatureR(e.creature, ew, eh), pos = SEED;
     LX = LY = 0.707;
@@ -715,7 +716,7 @@ const Render2D = (() => {
     c.save(); c.translate(ew / 2, eh / 2); tokenDisc(c, R, SIDES[side]); c.restore();
     if (c.getTransform) { // a ghost (alpha under 1) blits the same copy
       SEED = typeSeed(e.typeId);
-      try { drawKitIcon(c, (g, w, h) => guardedFigure(g, e, w, h), "cr:" + e.typeId, { w: ew, h: eh, rotation: 0, cap: true, alpha: alpha == null ? 1 : alpha }); } finally { SEED = pos; }
+      try { drawKitIcon(c, (g, w, h) => guardedFigure(g, e, w, h), "cr:" + e.typeId, { w: ew, h: eh, rotation: 0, disc: R, cap: true, alpha: alpha == null ? 1 : alpha }); } finally { SEED = pos; }
     } else guardedFigure(c, e, ew, eh);
     c.translate(ew / 2, eh / 2); tokenRing(c, R, side, o.props && o.props.label);
     c.restore();
@@ -875,7 +876,8 @@ const Render2D = (() => {
      stands and however often it is drawn.
      The copy is the object's own pixels (drawn at the same scale and turn, its origin on a whole device pixel) and is blitted at a whole pixel. In Parchment the pen wobble depends on where
      an object stands; here it takes one of eight settings, so a look is shared by the objects that share one. A turn that is not a quarter turn, or a look whose copy would be over KIT_BIG
-     pixels, is drawn straight onto the map. Which of the two a look gets depends only on the look, never on what the cache holds.
+     pixels, is drawn straight onto the map. The one exception is a creature's figure (kitCopy's cap): over KIT_BIG on a live frame, it is copied at a smaller scale and blitted up,
+     at a fractional position; drawn straight, it is drawn only under KIT_KMIN or in an export. Which path a look gets depends only on the look and the render, never on what the cache holds.
      The cache keeps at most KIT_CAP pixels of copies and KIT_MAX looks. Each renderLevel call is one pass. A look drawn in this pass is never dropped, and neither is one drawn in the pass
      before when that pass had the same style, scale, device pixel ratio and setting (the frame before in a pan, not a zoom). When a new copy does not fit, the oldest of the other looks are dropped to make
      room; if that is not enough, the copy serves its one draw and is not kept. So a pan zoomed far in, whose screen holds more looks than fit, keeps the ones that fit and builds the
@@ -888,7 +890,7 @@ const Render2D = (() => {
   [].forEach((id) => KIT_ICONS.add(id));
   // #46 lane B (objects for existing settings)
   [].forEach((id) => KIT_ICONS.add(id));
-  let kitCache = new Map(), kitPx = 0, kitPass = 0, kitKeep = 0, kitSig = "", kitFull = -1, kitBuilt = 0, kitOff = false, kitDirect = false, kitProbe = false, kitEdge = 0;
+  let kitCache = new Map(), kitPx = 0, kitPass = 0, kitKeep = 0, kitSig = "", kitFull = -1, kitBuilt = 0, kitOff = false, kitDirect = false, kitSharp = false, kitProbe = false, kitEdge = 0;
   const KIT_PAD = 0.2; // cells of margin (and 2 more pixels) around the object's box in its copy. Measured for every kit icon, style, quarter turn and Parchment pen setting at 5 to 320 px a cell, at its own size and at 3x3: none draws more than 0.05 cell plus 2 pixels past its box (17 px at 320 px a cell; up to 18 px a cell, at most 2 px)
   const KIT_CAP = 12e6, KIT_MAX = 600, KIT_BIG = 160000; // pixels of copies kept (at most about 48 MB), looks kept, and the largest copy (so at least 75 of the largest fit). Measured with 88 kit objects (before the reeds, ladder and stairs_up left the set, which can only lower it), a 2880 x 1800 screen at 256 device px a cell over the forest sample in Parchment holds 8.4 million pixels of looks; at 128 px a cell and below, under 4 million
   /** Test hooks: icons (the kit's object ids), stats (entries, pixels, and built: copies drawn since clear, kept or not), clear, and off (true: build a fresh copy for every draw and keep none; probe(true) counts the copies built since then that have ink in their outermost pixel ring, which means the margin may have cropped the object; edgeHits() reads the count). */
@@ -901,18 +903,21 @@ const Render2D = (() => {
     for (const [k, v] of kitCache) if (v.pass < kitKeep) { kitCache.delete(k); kitPx -= v.n; if (fits()) return true; }
     kitFull = kitPass; return false;
   }
-  // A look over KIT_BIG pixels is drawn straight, except a creature's figure (cap): that is copied at a scale of 0.6 to 1 that fits, and blitted up.
-  function kitCopy(icon, w, h, a, b, cc, d, lw, cap) {
-    const pad = KIT_PAD, px = 2;
+  const KIT_KMIN = 0.35; // the smallest scale for a creature's figure; a 4 x 4 token at ZOOM_MAX (128 css px a cell) and device pixel ratio 2 needs 0.39
+  /** A look's copy at the map's scale and turn: the object's box and KIT_PAD, or with disc, the circle of that radius at the box's centre that the look is clipped to.
+      Over KIT_BIG pixels it is null (drawn straight), except with cap (a creature's figure on a live frame): that is copied at the scale k under 1 that fits,
+      and blitted up; under KIT_KMIN it is null too. */
+  function kitCopy(icon, w, h, a, b, cc, d, lw, disc, cap) {
+    const pad = KIT_PAD, px = 2, xs = disc ? [w / 2 - disc, w / 2 + disc] : [-pad, w + pad], ys = disc ? [h / 2 - disc, h / 2 + disc] : [-pad, h + pad];
     let k = 1, tx, ty, W, H;
     for (let pass = 0; ; pass++) {
       let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
-      for (const x of [-pad, w + pad]) for (const y of [-pad, h + pad]) { const X = k * (a * x + cc * y), Y = k * (b * x + d * y); x0 = Math.min(x0, X); x1 = Math.max(x1, X); y0 = Math.min(y0, Y); y1 = Math.max(y1, Y); }
+      for (const x of xs) for (const y of ys) { const X = k * (a * x + cc * y), Y = k * (b * x + d * y); x0 = Math.min(x0, X); x1 = Math.max(x1, X); y0 = Math.min(y0, Y); y1 = Math.max(y1, Y); }
       x0 -= px; y0 -= px; x1 += px; y1 += px;
       tx = -Math.floor(x0); ty = -Math.floor(y0); W = Math.ceil(x1) + tx + 1; H = Math.ceil(y1) + ty + 1;
       if (W * H <= KIT_BIG) break;
       if (!cap || pass) return null;
-      k = Math.sqrt(KIT_BIG / (W * H)) * 0.97; if (k < 0.6) return null;
+      k = Math.sqrt(KIT_BIG / (W * H)) * 0.97; if (k < KIT_KMIN) return null;
     }
     const cv = document.createElement("canvas"); cv.width = W; cv.height = H; kitBuilt++;
     const g = cv.getContext("2d"); g.setTransform(a * k, b * k, cc * k, d * k, tx, ty);
@@ -923,7 +928,13 @@ const Render2D = (() => {
       for (let i = 0; i < W; i++) for (const j of [0, H - 1]) if (e[(j * W + i) * 4 + 3]) { kitEdge++; i = W; break; }
       for (let j = 1; j < H - 1; j++) for (const i of [0, W - 1]) if (e[(j * W + i) * 4 + 3]) { kitEdge++; j = H; break; }
     }
-    return { cv, tx, ty, k };
+    let r = null; // blitted up, the copy's empty edges still cost; keep the box round its ink, and 2 clear pixels, to blit
+    if (k < 1) {
+      const e = g.getImageData(0, 0, W, H).data; let x0 = W, y0 = H, x1 = -1, y1 = -1;
+      for (let j = 0; j < H; j++) for (let i = 0, o = j * W * 4 + 3; i < W; i++, o += 4) if (e[o]) { if (i < x0) x0 = i; if (i > x1) x1 = i; if (j < y0) y0 = j; y1 = j; }
+      r = x1 < 0 ? [0, 0, 0, 0] : [Math.max(0, x0 - 2), Math.max(0, y0 - 2), Math.min(W, x1 + 3), Math.min(H, y1 + 3)];
+    }
+    return { cv, tx, ty, k, r };
   }
   /** Draws a look from the cache (or straight). */
   function drawKitIcon(c, icon, name, o) {
@@ -931,10 +942,11 @@ const Render2D = (() => {
     if (kitDirect || !((Math.abs(b) < rel && Math.abs(cc) < rel) || (Math.abs(a) < rel && Math.abs(d) < rel))) { icon(c, o.w, o.h); return; }
     const e = Math.round(M.e), f = Math.round(M.f), w = o.w, h = o.h;
     if (SKETCH) SEED = Math.floor(Math.abs(SEED)) % 8;
-    const key = [name, SKETCH ? 1 : PAINT ? 2 : 0, INK, PAPER[0], PAPER[1], PAPER[2], DETAIL ? 1 : 0, w, h, o.rotation || 0, Math.round(a * 1e3), Math.round(b * 1e3), Math.round(cc * 1e3), Math.round(d * 1e3), SKETCH ? SEED : 0].join("|");
+    const cap = o.cap && !kitSharp; // an export keeps a creature's figure sharp, under its own key
+    const key = [o.cap && !cap ? name + "!" : name, SKETCH ? 1 : PAINT ? 2 : 0, INK, PAPER[0], PAPER[1], PAPER[2], DETAIL ? 1 : 0, w, h, o.rotation || 0, Math.round(a * 1e3), Math.round(b * 1e3), Math.round(cc * 1e3), Math.round(d * 1e3), SKETCH ? SEED : 0].join("|");
     let ent = kitOff ? undefined : kitCache.get(key);
     if (!ent) {
-      ent = kitCopy(icon, w, h, a, b, cc, d, c.lineWidth, o.cap) || { cv: null };
+      ent = kitCopy(icon, w, h, a, b, cc, d, c.lineWidth, o.disc, cap) || { cv: null };
       ent.n = ent.cv ? ent.cv.width * ent.cv.height : 0;
       if (!kitOff && kitRoom(ent.n)) { kitCache.set(key, ent); kitPx += ent.n; }
     }
@@ -942,7 +954,10 @@ const Render2D = (() => {
     if (!ent.cv) { c.setTransform(a, b, cc, d, e, f); icon(c, w, h); return; }
     const k = ent.k;
     c.save(); c.setTransform(1, 0, 0, 1, 0, 0); c.globalAlpha = o.alpha == null ? 1 : o.alpha;
-    if (k < 1) c.drawImage(ent.cv, e - ent.tx / k, f - ent.ty / k, ent.cv.width / k, ent.cv.height / k); else c.drawImage(ent.cv, e - ent.tx, f - ent.ty);
+    // default smoothing: imageSmoothingQuality "high" tripled the cost of a big blit on a software canvas
+    const r = ent.r;
+    if (k >= 1) c.drawImage(ent.cv, e - ent.tx, f - ent.ty);
+    else if (r[2] > r[0]) c.drawImage(ent.cv, r[0], r[1], r[2] - r[0], r[3] - r[1], e - (ent.tx - r[0]) / k, f - (ent.ty - r[1]) / k, (r[2] - r[0]) / k, (r[3] - r[1]) / k);
     c.restore();
   }
   function drawObject(c, o, alpha) {
@@ -1457,8 +1472,11 @@ const Render2D = (() => {
     }
   }
 
-  /** Direct, uncached draw of a whole scene (previews, export, tests). */
-  function draw(c, W, H, scene) { drawBackground(c, W, H, scene); renderLevel(c, scene, { x: 0, y: 0, w: W, h: H }); drawOverlay(c, W, H, scene); }
+  /** Direct, uncached draw of a whole scene (previews, export, tests). Drawn once, not every frame, so creature figures stay sharp (kitSharp). */
+  function draw(c, W, H, scene) {
+    const was = kitSharp; kitSharp = true;
+    try { drawBackground(c, W, H, scene); renderLevel(c, scene, { x: 0, y: 0, w: W, h: H }); drawOverlay(c, W, H, scene); } finally { kitSharp = was; }
+  }
 
   /** The floor types of a level in the order a whole-level draw fills them in Painted (first seen in reading order). */
   function terrainOrder(level) {
@@ -1515,15 +1533,17 @@ const Render2D = (() => {
     return { present, reset() { info = null; } };
   }
 
-  /** Render one level to a new canvas at a chosen scale (PNG export, minimap). */
+  /** Render one level to a new canvas at a chosen scale (PNG export, minimap). Drawn once, not every frame, so creature figures stay sharp (kitSharp). */
   function renderToCanvas(map, level, pxPerCell, opts) {
     opts = opts || {};
     const style = styleOf(opts.styleId), m = style.sketch ? 1 : 0, cv = document.createElement("canvas");
     cv.width = Math.round((level.width + m * 2) * pxPerCell); cv.height = Math.round((level.height + m * 2) * pxPerCell);
     const scene = { map, level, pxPerCell, originX: m * pxPerCell, originY: m * pxPerCell, dpr: opts.dpr || 1, styleId: opts.styleId || "tactical", showGrid: opts.showGrid !== false, showLight: opts.showLight !== false, overlay: {} };
-    const c = cv.getContext("2d");
-    drawBackground(c, cv.width, cv.height, scene); renderLevel(c, scene, { x: 0, y: 0, w: cv.width, h: cv.height });
-    if (opts.labels !== false) drawOverlay(c, cv.width, cv.height, scene);
+    const c = cv.getContext("2d"), was = kitSharp; kitSharp = true;
+    try {
+      drawBackground(c, cv.width, cv.height, scene); renderLevel(c, scene, { x: 0, y: 0, w: cv.width, h: cv.height });
+      if (opts.labels !== false) drawOverlay(c, cv.width, cv.height, scene);
+    } finally { kitSharp = was; }
     return cv;
   }
 
