@@ -1,6 +1,6 @@
 # Plan: a rotate badge on a just-placed object
 
-**Status: proposed, not approved.** No code has changed, and nothing here is scheduled. The owner decides whether it is built and when.
+**Status: approved on 2026-12-14, option A.** It is scheduled in lane C of the art and content run, after the first pull request of #37 (creature tokens). No code has changed yet.
 
 Written 2026-12-12, at the owner's request during the art and content run ([#103](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/103)). Its code references were checked against main at 9138c71 the same day. Size S. No issue yet.
 
@@ -88,7 +88,7 @@ This goes into phase 1 only (D4, new features go into phase 1 first). I expect n
 
 ## Where it fits
 
-Slot it into the art and content run (#103) as a lane A item after #48 (polish), since it touches the same overlay drawing and is small. It can also wait until after the run. The owner decides, and it is not scheduled.
+The owner approved option A on 2026-12-14 and placed it in lane C of the art and content run (#103), after #37's (creature tokens) first pull request, because that pull request changes the same placement click. A creature gets no badge: a creature token is always drawn upright, so a turn would change nothing on the map.
 
 Proposed `docs/BACKLOG.md` row:
 

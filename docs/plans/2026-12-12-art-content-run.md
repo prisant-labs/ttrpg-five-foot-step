@@ -10,7 +10,7 @@ At the end of the run, every effort below is either merged through the solo-repo
 
 ## Progress
 
-Status on 2026-12-13: the editor is 764,974 bytes, which leaves 735,026 bytes of room under the 1,500,000-byte limit, and 38 pull requests have merged so far in this run. The count starts at [#80 (3D learning guide)](https://github.com/prisant-labs/ttrpg-five-foot-step/pull/80), the first merge after this plan itself merged in [#104 (plan the art and content run)](https://github.com/prisant-labs/ttrpg-five-foot-step/pull/104), and runs to [#141 (Bird's-eye motion)](https://github.com/prisant-labs/ttrpg-five-foot-step/pull/141). Since 2026-12-13 the run follows the owner's three rules in "Problems found along the way" below. Each pull request updates this section (see "Every pull request" below). Sources are the tracking issue [#103 (art and content run)](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/103), each pull request on GitHub, and `CHANGELOG.md`.
+Status on 2026-12-13: the editor is 772,310 bytes, which leaves 727,690 bytes of room under the 1,500,000-byte limit, and 39 pull requests have merged so far in this run. The count starts at [#80 (3D learning guide)](https://github.com/prisant-labs/ttrpg-five-foot-step/pull/80), the first merge after this plan itself merged in [#104 (plan the art and content run)](https://github.com/prisant-labs/ttrpg-five-foot-step/pull/104), and runs to [#142 (hover cards)](https://github.com/prisant-labs/ttrpg-five-foot-step/pull/142). Since 2026-12-13 the run follows the owner's three rules in "Problems found along the way" below. Each pull request updates this section (see "Every pull request" below). Sources are the tracking issue [#103 (art and content run)](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/103), each pull request on GitHub, and `CHANGELOG.md`.
 
 ### Stage 1. Tooling and tidy: done
 
@@ -29,7 +29,7 @@ Status on 2026-12-13: the editor is 764,974 bytes, which leaves 735,026 bytes of
 ### Stage 3. Taste round (D16): done
 
 - Extra, asked for by the owner: [#118 (taste answer and re-forecast)](https://github.com/prisant-labs/ttrpg-five-foot-step/pull/118) records the owner's answers of 2026-12-12 (look A, picture A, models with shadows and particles, card A, no chips, drawn shapes without row thumbnails) and re-forecasts the size budget.
-- [#76 (hover card)](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/76) and [#82 (library filter round)](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/82) stay open until stage 8 records them as decided.
+- [#76 (hover card)](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/76) was built in [#142 (hover cards)](https://github.com/prisant-labs/ttrpg-five-foot-step/pull/142). [#82 (library filter round)](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/82) stays open until its own pull request in stage 7.
 
 ### Stage 4. Work that does not wait on the taste round: done
 
@@ -43,7 +43,7 @@ Status on 2026-12-13: the editor is 764,974 bytes, which leaves 735,026 bytes of
 
 - [#95 (shading kit across all icons and sprites)](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/95), partly done, delivered by [#120 (shading kit)](https://github.com/prisant-labs/ttrpg-five-foot-step/pull/120), [#123 (shading batch 1)](https://github.com/prisant-labs/ttrpg-five-foot-step/pull/123) and [#138 (shading batch 2)](https://github.com/prisant-labs/ttrpg-five-foot-step/pull/138). The kit lights objects from the top left. #120 (shading kit) shaded ten objects, and #123 (shading batch 1) shaded 42 furniture, container and stone objects. The catalog now holds 151 entries, 9 of them door stamps, so 52 are done and 99 remain: 36 redraws, 35 flat decals and 28 left alone. Shading batch 2 then redrew the last 36 (plants, yard, camp, metal, ship, climbing and light objects) in first person and 33 of them on the map, leaving 63 that stay as they are. Its first draw at a new zoom level is about 7 ms slower in Parchment on the forest sample, +13 to +22 percent, which is over the 15 percent speed gate. Under the owner's rules of 2026-12-13 a one-time cost shorter than one frame goes to the backlog, so it is recorded for the stage 8 backlog refresh instead of holding the merge. (The plan's 148 was the count when the run began. [#110 (door and window types)](https://github.com/prisant-labs/ttrpg-five-foot-step/pull/110) added three door stamps since.)
 - Unplanned: [#131 (kit icon cache)](https://github.com/prisant-labs/ttrpg-five-foot-step/pull/131). Shaded objects on the 2D map now draw the same pixels every time.
-- Unplanned: [#133 (repaint seam)](https://github.com/prisant-labs/ttrpg-five-foot-step/pull/133). A repaint after an edit no longer loses a line at its edge. It refers to [#127 (one-pixel seam after a repaint)](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/127) without closing it, because #127 (one-pixel seam after a repaint) asks for an exact-pixel result that is unreachable at an acceptable cost. The owner decides at stage 8.
+- Unplanned: [#133 (repaint seam)](https://github.com/prisant-labs/ttrpg-five-foot-step/pull/133). A repaint after an edit no longer loses a line at its edge. It refers to [#127 (one-pixel seam after a repaint)](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/127) without closing it, because #127 (one-pixel seam after a repaint) asks for an exact-pixel result that is unreachable at an acceptable cost. On 2026-12-14 the owner closed #127 as done by #133. What remains, a short streak in Painted (up to about 15 pixels) that a fresh draw does not show, went to the backlog.
 - Extra, asked for by the owner: [#121 (size limit)](https://github.com/prisant-labs/ttrpg-five-foot-step/pull/121) raised the editor's size limit from 750,000 to 1,500,000 bytes. That put #96 (nine new settings) back in stage 7.
 - [#45 (sharper first-person textures for High)](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/45): done in two parts. Part 1, in [#139 (High textures, part 1)](https://github.com/prisant-labs/ttrpg-five-foot-step/pull/139), gave High-only detail for the block, plank, timber and hall walls, the floors that use blocks or planks, and every door and window texture, with Normal byte for byte unchanged. Part 2, in [#140 (High textures, part 2)](https://github.com/prisant-labs/ttrpg-five-foot-step/pull/140), gave the same High-only detail to the cave, forest, cliff, sandstone, fungal and flowstone walls, the cobblestone, dirt, grass, sand, ice, water and other ground floors, the water ripple frames and every ceiling, and replaced the 64 px check that could not fail with one that compares every setting's 64 px set against a hash list from main. That list holds Chromium on Windows only so far, so CI skips the check until a Linux entry is recorded.
 
@@ -55,15 +55,15 @@ Status on 2026-12-13: the editor is 764,974 bytes, which leaves 735,026 bytes of
 - [#100 (plan-to-3D lift)](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/100), [#99 (ink-outline mode)](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/99) and [#101 (photo and diorama mode)](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/101) have no pull request yet.
 - Unplanned, carried to the backlog: wall segments overlap where they meet, so their faces flicker in the overview on main at every zoom step. M5 measured it and left it alone.
 
-### Stage 7. Library: not started
+### Stage 7. Library: in progress
 
 - [#37 (creature tokens)](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/37), [#46 (objects and rooms for existing settings)](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/46), [#96 (nine new settings)](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/96) and [#47 (object variants)](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/47) have no pull request yet.
-- Next in lane A: [#37 (creature tokens)](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/37).
+- On 2026-12-14 the owner split stage 7 across the lanes, so it finishes sooner. Lane A builds [#37 (creature tokens)](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/37). Lane C builds [#76 (hover cards)](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/76) first. After #37's first pull request merges, lane C builds [#82 (library filter round)](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/82) and the rotate badge, then [#96 (nine new settings)](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/96). Lane B takes [#46 (objects and rooms)](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/46) and [#47 (object variants)](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/47) after its Bird's-eye list.
+- [#76 (hover cards)](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/76) is done in [#142 (hover cards)](https://github.com/prisant-labs/ttrpg-five-foot-step/pull/142). Resting the pointer on a tool in the left rail for 0.4 seconds shows an arrowed card with the tool's name, key, hint and modifier keys. Tab shows it at once. While the panel is closed, the tools keep the plain browser tooltip, because the card would cover the map.
 
 ### Stage 8. Close: not started
 
-- Decide #76 (hover card) and #82 (library filter round) from the taste round.
-- The owner decides whether to close #127 (one-pixel seam after a repaint) as done with #133 (repaint seam).
+- #76 (hover card) and #82 (library filter round) moved into stage 7 on 2026-12-14.
 - Write `docs/releases/v0.6.0.md` and ask the owner about the release.
 - Write the session report of the agentic run.
 
@@ -127,10 +127,12 @@ Three lanes can run at the same time, each in its own git worktree and branch. I
 | Lane | Files | Stages |
 |---|---|---|
 | A, the editor | `legacy/`, `src/core/` (generated), `tests/`, `e2e/` | 2, 4 (except the backlog page), 5, 7 |
-| B, Bird's-eye | `prototypes/spike3d/` | 6 |
-| C, tooling and docs | `.claude/`, `docs/` (except plans), `scripts/` for new tools, `e2e/` browser matrix | 1, the backlog page |
+| B, Bird's-eye | `prototypes/spike3d/` | 6, then #46 and #47 of stage 7 |
+| C, tooling and docs | `.claude/`, `docs/` (except plans), `scripts/` for new tools, `e2e/` browser matrix | 1, the backlog page, then #76, #82, the rotate badge and #96 of stage 7 |
 
 Every lane edits `CHANGELOG.md`. Rebase on main before each merge and keep both sides' entries.
+
+On 2026-12-14 the owner moved part of stage 7 into lanes B and C, which then edit `legacy/`, `tests/` and `e2e/` as lane A does. Each lane merges main before it opens a pull request. When two open pull requests both change the reference screenshots, the second waits one more CI round after the first merges. Only the orchestrator sets the Status line, the merged count, the editor size and the catalog counts in this file, after merging main.
 
 ### Every pull request
 
@@ -227,7 +229,13 @@ All of this is in `prototypes/spike3d/index.html`, which does not count against 
 - [#100 (plan-to-3D lift)](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/100), Opus: the plan rises into 3D, skipped under Reduce motion.
 - [#99 (ink-outline mode)](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/99) and [#101 (photo and diorama mode)](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/101).
 
-### Stage 7. Library (lane A)
+### Stage 7. Library (lanes A, B and C)
+
+Lanes as the owner set them on 2026-12-14: #37 in lane A; #76, #82, the rotate badge and #96 in lane C; #46 and #47 in lane B.
+
+- [#76 (hover cards for the rail's tools)](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/76): card A from the taste round, an arrowed card beside the tool with its name, key, hint and modifier keys. Its text comes from `TOOLS`.
+- [#82 (library filter round)](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/82): small drawn shapes for the library's groups, no filter chips, and the row thumbnails removed. It waits for #37's first pull request, which adds the Creatures group to the same picker.
+- The rotate badge ([plan](2026-12-12-rotate-badge.md)), approved on 2026-12-14: option A, a badge on the object just placed. It waits for #37's first pull request, which changes the same placement click. A creature gets no badge, because a creature token is always drawn upright.
 
 - [#37 (creature tokens)](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/37): the body-shape kit (Opus), then many creatures (the owner asked for "lots"; aim for 35 or more), sized Tiny to Gargantuan, with the `side` ring, number badges, the Player copy switch and a printable token sheet. Creatures are new ids in a new category, so no existing map changes. The approved design is [2026-12-14-creature-tokens.md](2026-12-14-creature-tokens.md): it splits #37 into four pull requests by body shape, and the first carries every piece of shared code, the humanoid shape and 27 humanoids.
 - [#46 (objects and prebuilt rooms for existing settings)](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/46): new objects reachable through the library and prebuilts, never added to existing palettes or recipes.
@@ -236,7 +244,7 @@ All of this is in `prototypes/spike3d/index.html`, which does not count against 
 
 ### Stage 8. Close
 
-1. Decide #76 and #82 from the owner's taste-round answer; build or close.
+1. #76 and #82 moved into stage 7 on 2026-12-14 (above).
 2. Run the adversarial review: an Opus agent reads every merged pull request of the run against this file and the issue checklists and lists gaps. Fix what it finds or record why not.
 3. Write the release document (below) and the session report (below).
 4. Ask the owner once whether to release, with the proposed version and why. Under `docs/RELEASING.md`, a `GENERATOR_VERSION` bump makes this a minor release, so the proposal is v0.6.0.
@@ -255,13 +263,13 @@ The editor had 97,025 bytes of room at the start of the run, under the old 750,0
 | #95 shading kit across 151 catalog entries (148 at the start of the run; #110 (door and window types) added three door stamps) | about 25 KB | Kit plus the first ten objects: about 11,067 bytes after the review fixes and the icon cache (the taste round measured 6,893). Batch 1 (42 furniture, container and stone objects) added 1,609 bytes, about 38 per object, so the editor is 702,559 bytes. #131 (the kit icon cache, which makes shaded objects draw the same pixels every time) then took it from 702,559 to 706,465 bytes (+3,906). Batch 2 (36 objects) took it from 708,337 to 711,189 bytes (+2,852, about 79 per object). The remaining 63 objects, 35 flat decals (the bedroll among them) and 28 left alone (the cage among them), stay as they are |
 | #133 repaint seam (#127, one-pixel seam after a repaint) | not estimated | 1,872 bytes: 706,465 to 708,337 (a repaint draws one extra cell beyond its clip, and Painted fills floor types in whole-level order) |
 | #45 High textures | about 6 KB | Part 1 of 2: 17,375 bytes, 711,189 to 728,564 (four drawing helpers, detail for five wall generators, and for the door and window textures). Part 2: 11,778 bytes, 728,564 to 740,342 (four more helpers and detail for nine more generators, with their floor options). Together 29,153 bytes, well over the 6 KB estimate for the whole issue |
-| #37 creatures (kit plus 35 or more) | about 22 KB | Part 1 of 4 (the shared code and 27 humanoids): 24,632 bytes, 740,342 to 764,974, just under the 25,600-byte line. The design forecast 11 to 20 KB for it and about 30 KB for the whole issue, so the humanoids alone used most of that: the shading-kit helpers cost less than the token, ring and badge code, the cache split, the sprite loop and the Player copy switch together. |
+| #37 creatures (kit plus 35 or more) | about 22 KB | Part 1 of 4 (the shared code and 27 humanoids): 24,632 bytes, 747,678 to 772,310, just under the 25,600-byte line. The design forecast 11 to 20 KB for it and about 30 KB for the whole issue, so the humanoids alone used most of that: the shading-kit helpers cost less than the token, ring and badge code, the cache split, the sprite loop and the Player copy switch together. |
 | #46 objects and rooms for existing settings | about 10 KB | |
 | #96 new settings | 5 to 8 KB each | |
 | #47 variants | about 4 KB | |
-| #76 hover card A, #82 drawn shapes without thumbnails | about 3 KB together | |
+| #76 hover card A, #82 drawn shapes without thumbnails | about 3 KB together | #76: 7,336 bytes in #142, 740,342 to 747,678. It cost more than the estimate because of the behaviour code: the delay, every way the card closes, keyboard focus, touch, and the tooltip kept while the panel is closed. |
 
-Measured so far: the editor is 764,974 bytes after #38 (generator fixes), #75 (Tab), #102 (ambience), #48 (polish: shadows, doors and windows, hinge doors and ripple), #95 (shading kit) with its first ten objects and its batches 1 and 2, #131 (kit icon cache), #133 (repaint seam), #45 (High textures) parts 1 and 2 and #37 (creature tokens) part 1, so 735,026 bytes of room are left under the 1,500,000-byte limit.
+Measured so far: the editor is 772,310 bytes after #38 (generator fixes), #75 (Tab), #102 (ambience), #48 (polish: shadows, doors and windows, hinge doors and ripple), #95 (shading kit) with its first ten objects and its batches 1 and 2, #131 (kit icon cache), #133 (repaint seam), #45 (High textures) parts 1 and 2 and #37 (creature tokens) part 1, so 727,690 bytes of room are left under the 1,500,000-byte limit.
 
 Earlier re-forecast on 2026-12-12 (superseded the same day by the raised limit), after the shading kit's first batch measured. 43,050 bytes are left above the reserve. The kit and the ten redrawn objects cost about 11 KB against the 6.2 KB the taste round measured, mainly from the review fixes and the icon cache. The remaining 141 objects are 78 kit redraws, 35 flat decals and 28 left alone, at about 40 to 60 bytes per redraw, so the rest of #95 is about 6 KB. With #45 about 6 KB, #37 about 12 KB, #46 about 10 KB, #47 about 4 KB, and #76 with #82 about 3 KB, the remaining work is about 41 KB against about 43 KB above the reserve. That leaves only about 2 KB of margin, and each new setting costs 5 to 8 KB, so no new setting is expected to fit. If a later measurement breaks the reserve, #47 (variants) is cut or shrunk first. (Superseded on 2026-12-12 by the raised limit: see the update above.) Every stage 4 item cost two to four times its estimate, so confidence is low. The owner is told before the next batch if the reserve breaks. Keep a reserve of 6,000 bytes at the end. When the next setting would break into the reserve, stop adding settings, leave the rest on #96, and say so in the release document. Do not raise the budget, do not shrink other people's code to make room, and do not minify the build; the owner decided to keep 750,000 bytes (D15). (Superseded on 2026-12-12: the owner raised the limit to 1,500,000 bytes. The other rules in this sentence still hold.)
 

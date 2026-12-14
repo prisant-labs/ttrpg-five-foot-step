@@ -13,6 +13,7 @@ require('fs').mkdirSync('e2e/out', { recursive: true });
 const E2E = require('./browser.cjs');
 const { PNG } = require('pngjs');
 const fs = require('fs'), path = require('path'), http = require('http');
+const TOOLS = (0, eval)(fs.readFileSync('legacy/03-editor.js', 'utf8').match(/const TOOLS = (\[[\s\S]*?\n\]);/)[1]);
 let failed = 0;
 const check = (name, ok, detail) => { console.log((ok ? 'PASS' : 'FAIL') + ': ' + name + (detail !== undefined ? ' (' + (typeof detail === 'string' ? detail : JSON.stringify(detail)) + ')' : '')); if (!ok) failed++; };
 
@@ -556,7 +557,7 @@ const server = http.createServer((req, res) => {
   for (const [id, name, label] of [['select', 'Select'], ['brush', 'Brush'], ['room', 'Room'], ['wall', 'Wall'], ['door', 'Door'], ['object', 'Object', 'Objects'], ['prefab', 'Prebuilt', 'Prebuilts'], ['measure', 'Measure'], ['erase', 'Erase']]) {
     const quick = ['select', 'measure', 'erase'].includes(id), btn = page.locator((quick ? '#quickTools button' : '#rail .ri') + '[data-tool="' + id + '"]');
     await btn.click(); await page.waitForTimeout(60);
-    const k = await barKeys(), hint = (await btn.getAttribute('title')).split('): ')[1];
+    const k = await barKeys(), hint = TOOLS.find((t) => t.id === id).hint; // from the TOOLS table, not read back from the bar (#76: the rail's tools have no title while the panel is open)
     check('bar: ' + name + ' shows its name, icon and key-caps', (await barTool()) === name && (await page.locator('#mbTool svg').count()) === 1 && k.length >= 1 && (await page.locator('#mbKeys kbd').count()) >= k.length, k);
     check('bar: ' + name + '\'s tooltip still carries the hint', (await page.locator('#mbTool').getAttribute('title')).endsWith(hint), hint);
     check(name + ' is lit where it was clicked, and nowhere else', await G((t) => [...document.querySelectorAll('#rail .ri.on, #quickTools button.on')].map((b) => b.dataset.tool).join() === t, id));
