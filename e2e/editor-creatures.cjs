@@ -72,6 +72,9 @@ const save = (name, url) => fs.writeFileSync('e2e/out/' + name, Buffer.from(url.
   // ---- 3. The three rings, and 4. the badge
   const rings = await G(() => {
     const { Model, Render2D } = Gridwalk, z = 100, out = {}, near = (p, c, tol) => Math.abs(p[0] - c[0]) + Math.abs(p[1] - c[1]) + Math.abs(p[2] - c[2]) < tol;
+    // The light line is about 1.8 px wide, so how much of a pixel it covers depends on the browser's anti-aliasing: Chromium and Windows WebKit draw it at nearly full cream
+    // on 97% of the angles, Linux WebKit (CI) on about 89% of them at a tight tolerance. A tolerance of 140 (a pixel at least 60% cream; the side colour is 338 from cream,
+    // a floor 305, red 420) takes either, and still fails when the line is missing.
     const COL = { foe: [200, 55, 45], ally: [47, 127, 208], neutral: [217, 165, 33] }, CREAM = [246, 242, 232];
     for (const side of ['foe', 'ally', 'neutral']) {
       const map = Model.makeMap({ settingId: 'dungeon', width: 5, height: 5 }), L = map.levels[0]; for (let y = 0; y < 5; y++) for (let x = 0; x < 5; x++) L.cells[y][x] = Model.makeCell('stone');
@@ -81,7 +84,7 @@ const save = (name, url) => fs.writeFileSync('e2e/out/' + name, Buffer.from(url.
       const R = 0.43, cx = 2.5 * z, cy = 2.5 * z; let onRing = 0, cream = 0; const hits = [], N = 360;
       for (let k = 0; k < N; k++) { // along the ring: is the side colour, or the light line, found within 2 px of its radius?
         const a = k / N * 2 * Math.PI; let c1 = false, c2 = false;
-        for (let dr = -2; dr <= 2; dr += 0.5) { const p = px(cx + Math.cos(a) * (R * z + dr), cy + Math.sin(a) * (R * z + dr)); if (near(p, COL[side], 60)) c1 = true; if (near(p, CREAM, 40)) c2 = true; }
+        for (let dr = -2; dr <= 2; dr += 0.5) { const p = px(cx + Math.cos(a) * (R * z + dr), cy + Math.sin(a) * (R * z + dr)); if (near(p, COL[side], 60)) c1 = true; if (near(p, CREAM, 140)) c2 = true; }
         hits.push(near(px(cx + Math.cos(a) * R * z, cy + Math.sin(a) * R * z), COL[side], 60));
         if (c1) onRing++; if (c2) cream++;
       }
@@ -271,12 +274,14 @@ const save = (name, url) => fs.writeFileSync('e2e/out/' + name, Buffer.from(url.
       }, [typeId, o]);
       await calm(p); await p.keyboard.press('Tab');
       await p.waitForFunction(() => Gridwalk.Raycaster.isActive() && Gridwalk.Raycaster.debug().fade === 0, null, { timeout: 20000 });
-      const r = await p.evaluate(([n, gap, detail]) => { const R = Gridwalk.Raycaster; R.setDetail(detail, { adapt: false, rows: detail === 'high' ? 720 : 380 }); R.poke({ x: 14 - gap, y: 7.5, a: 0, pitch: 0 }); R.renderOnce(); const cv = document.getElementById('fp'); return { w: cv.width, h: cv.height, url: cv.toDataURL(), data: Array.from(cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data), tex: R.debug().texSize }; }, [o.n || 1, o.gap, o.detail]);
+      // The pixels stay in the page (window.__fpFrames) and are compared there: sending a High frame (about 3 million numbers) out through evaluate took most of this script's time.
+      const r = await p.evaluate(([typeId, n, gap, detail]) => { const R = Gridwalk.Raycaster; R.setDetail(detail, { adapt: false, rows: detail === 'high' ? 720 : 380 }); R.poke({ x: 14 - gap, y: 7.5, a: 0, pitch: 0 }); R.renderOnce(); const cv = document.getElementById('fp'); (window.__fpFrames = window.__fpFrames || {})[typeId ? 'b' : 'a'] = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data; return { w: cv.width, h: cv.height, url: typeId ? cv.toDataURL() : '', tex: R.debug().texSize }; }, [typeId, o.n || 1, o.gap, o.detail]);
       await p.keyboard.press('Escape'); await p.waitForFunction(() => !Gridwalk.Raycaster.isActive(), null, { timeout: 5000 }); await p.waitForTimeout(100);
       return r;
     };
-    const a = await frame(null), b = await frame(o.typeId); let n = 0, x0 = 1e9, x1 = -1, y0 = 1e9, y1 = -1;
-    for (let i = 0; i < a.data.length; i += 4) if (a.data[i] !== b.data[i] || a.data[i + 1] !== b.data[i + 1] || a.data[i + 2] !== b.data[i + 2]) { n++; const q = i / 4, x = q % a.w, y = (q / a.w) | 0; x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+    await frame(null); const b = await frame(o.typeId);
+    const diff = await p.evaluate((W) => { const a = window.__fpFrames.a, c = window.__fpFrames.b; let n = 0, x0 = 1e9, x1 = -1, y0 = 1e9, y1 = -1; for (let i = 0; i < a.length; i += 4) if (a[i] !== c[i] || a[i + 1] !== c[i + 1] || a[i + 2] !== c[i + 2]) { n++; const q = i / 4, x = q % W, y = (q / W) | 0; x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); } window.__fpFrames = {}; return { n, x0, x1, y0, y1 }; }, b.w);
+    const { n, x0, x1, y0, y1 } = diff;
     return { n, x0, x1, y0, y1, w: x1 - x0 + 1, h: y1 - y0 + 1, url: b.url, tex: b.tex, W: b.w, H: b.h };
   };
   const fp = await fpPage();

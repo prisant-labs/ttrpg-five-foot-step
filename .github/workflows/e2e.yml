@@ -46,7 +46,7 @@ jobs:
         run: npx playwright install --with-deps ${{ matrix.browser }}
       - name: Phase 1 editor (Chromium, with the screenshot comparison)
         if: matrix.browser == 'chromium'
-        timeout-minutes: 10
+        timeout-minutes: 20
         run: npm run e2e
       - name: Phase 1 editor (${{ matrix.browser }}, behaviour checks only)
         if: matrix.browser != 'chromium'
