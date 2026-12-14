@@ -672,6 +672,19 @@ const CATALOG = [
   cr("griffon", "Griffon", "L", "flyer", "#b8863c", "#e6dfce", "beak"),
   cr("giant_eagle", "Giant eagle", "L", "flyer", "#6a4a2a", "#e8e4d8", "beak"),
   cr("roc", "Roc", "G", "flyer", "#8a6a4a", "#d8c8a8", "beak"),
+  cr("pseudodragon", "Pseudodragon", "T", "dragon", "#b07a4a", "#d8b080", "crest"),
+  cr("red_dragon_wyrmling", "Red dragon wyrmling", "M", "dragon", "#b23a2a", "#e6a050", "horns"),
+  cr("young_red_dragon", "Young red dragon", "L", "dragon", "#b23a2a", "#e6a050", "horns"),
+  cr("young_bronze_dragon", "Young bronze dragon", "L", "dragon", "#a8783a", "#d0a868", "crest"),
+  cr("wyvern", "Wyvern", "L", "dragon", "#6a5a3a", "#8a7a58", "stinger"),
+  cr("adult_red_dragon", "Adult red dragon", "H", "dragon", "#b23a2a", "#e6a050", "horns"),
+  cr("adult_black_dragon", "Adult black dragon", "H", "dragon", "#3e3e48", "#6a6a5a", "horns"),
+  cr("adult_blue_dragon", "Adult blue dragon", "H", "dragon", "#2f5fa8", "#8ab0d8", "frill"),
+  cr("adult_green_dragon", "Adult green dragon", "H", "dragon", "#3a7a3a", "#a8c878", "horns"),
+  cr("adult_white_dragon", "Adult white dragon", "H", "dragon", "#dfe6ea", "#b8c6cf", "spikes"),
+  cr("adult_gold_dragon", "Adult gold dragon", "H", "dragon", "#d8a83a", "#f0d890", "crest"),
+  cr("adult_silver_dragon", "Adult silver dragon", "H", "dragon", "#c0c6ce", "#e8ecf0", "crest"),
+  cr("ancient_red_dragon", "Ancient red dragon", "G", "dragon", "#b23a2a", "#e6a050", "horns"),
 ];
 const CATALOG_BY_ID = Object.fromEntries(CATALOG.map((e) => [e.typeId, e]));
 const CATEGORIES = [

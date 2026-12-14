@@ -7,19 +7,19 @@ const room = () => { const L = makeLevel({ width: 12, height: 12 }); for (let y 
 const goblin = (L: Level, x: number, label: string) => { const o = makeObject("goblin", x, 0); o.props.label = label; L.objects.push(o); return o; };
 
 describe("creature catalog rows", () => {
-  it("adds the 27 humanoids of pull request 1, the 28 beasts, snakes and blobs of pull request 2 and the flyers of pull request 3 at the end, in a Creatures category, on layer 2", () => {
-    expect(creatures.length).toBe(65);
-    expect(CATALOG.slice(-65).every((e) => e.creature)).toBe(true);
+  it("adds the 27 humanoids of pull request 1, the 28 beasts, snakes and blobs of pull request 2 and the 23 flyers and dragons of pull request 3 at the end, in a Creatures category, on layer 2", () => {
+    expect(creatures.length).toBe(78);
+    expect(CATALOG.slice(-78).every((e) => e.creature)).toBe(true);
     const n = (s: string) => creatures.filter((e) => e.creature!.shape === s).length;
-    expect([n("humanoid"), n("beast"), n("snake"), n("blob"), n("flyer")]).toEqual([27, 17, 5, 6, 10]);
-    for (const e of creatures) { expect(e.category).toBe("creature"); expect(["humanoid", "beast", "snake", "blob", "flyer"]).toContain(e.creature!.shape); expect(objectLayer(makeObject(e.typeId, 0, 0))).toBe(2); }
+    expect([n("humanoid"), n("beast"), n("snake"), n("blob"), n("flyer"), n("dragon")]).toEqual([27, 17, 5, 6, 10, 13]);
+    for (const e of creatures) { expect(e.category).toBe("creature"); expect(["humanoid", "beast", "snake", "blob", "flyer", "dragon"]).toContain(e.creature!.shape); expect(objectLayer(makeObject(e.typeId, 0, 0))).toBe(2); }
   });
   it("sets the footprint by size, and never blocks movement or sight", () => {
     const side = { T: 1, S: 1, M: 1, L: 2, H: 3, G: 4 } as const;
     for (const e of creatures) { expect(e.footprint, e.typeId).toEqual([side[e.creature!.size], side[e.creature!.size]]); expect(e.blocksMovement || e.blocksSight, e.typeId).toBe(false); }
   });
   it("gives each billboard a width that follows its height (its shape\x27s width factor, or the row\x27s own wf, times 1.5), and a flyer a lift", () => {
-    const shapeW = { humanoid: 0.9, beast: 1.6, snake: 1, blob: 1.3, flyer: 1.6 } as const, rowW: Record<string, number> = { ogre: 1, hill_giant: 1, crocodile: 2, gelatinous_cube: 1 };
+    const shapeW = { humanoid: 0.9, beast: 1.6, snake: 1, blob: 1.3, flyer: 1.6, dragon: 1.8 } as const, rowW: Record<string, number> = { ogre: 1, hill_giant: 1, crocodile: 2, gelatinous_cube: 1 };
     for (const e of creatures) { expect(e.sprite3d.kind).toBe("billboard"); expect(e.sprite3d.w!).toBeCloseTo(e.sprite3d.height * 1.5 * (rowW[e.typeId] || shapeW[e.creature!.shape as keyof typeof shapeW]), 6); expect(e.sprite3d.lift).toBe(e.creature!.shape === "flyer" ? 0.25 : 0); }
   });
   it("keeps every creature out of every setting's palette (D13)", () => {
