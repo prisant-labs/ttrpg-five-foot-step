@@ -141,8 +141,9 @@ const Raycaster = (() => {
   }
   /* High-only detail (#45). Every helper below is called only when a drawing function was given a detail stream `h`, which happens at 128 px
      only. All of it draws on the 64-unit grid T in steps of half a unit, which is exactly one pixel at 128 px; no line is thinner than that.
-     Contrast stays low (alpha .3 or less, mostly under .2) because the raycaster has no mipmaps, and 1 px lines with high contrast would
-     sparkle at a distance. Tones are the texture's own colours darkened or lightened, plus the brass and iron the doors already use. */
+     Contrast stays low because the raycaster has no mipmaps, and 1 px lines with high contrast would sparkle at a distance: alpha .3 or less
+     on stone, wood and cloth (mostly under .2), and up to .4 on the metal fittings (brass, iron, bronze), where the mark is only a lighter or
+     darker shade of the same metal. Tones are the texture's own colours darkened or lightened, plus the brass and iron the doors already use. */
   const q2 = (v) => Math.round(v * 2) / 2;
   /** n grain lines of half a unit across and a few units long, inside the rectangle, along its long axis (vert: up and down). */
   const hiLines = (c, h, x, y, w, hh, n, col, vert) => {
@@ -212,13 +213,12 @@ const Raycaster = (() => {
       }
       if (h) { // the band is cut in: a shadow under its top lip, a lit lower lip, bronze that catches light, and a stud every eight units
         c.save();
-        const inl = o.inlay || "#b8863b";
         c.fillStyle = "rgba(0,0,0,.15)"; c.fillRect(0, 23, T, 2);
         c.fillStyle = "rgba(255,230,170,.08)"; c.fillRect(0, 40.5, T, 0.5);
         c.fillStyle = "rgba(255,230,170,.3)"; c.fillRect(0, 22, T, 0.5); c.fillRect(0, 41, T, 0.5);
         c.fillStyle = "rgba(0,0,0,.25)"; c.fillRect(0, 22.5, T, 0.5); c.fillRect(0, 41.5, T, 0.5);
         for (let x = 4; x < T; x += 8) for (const y of [22.5, 41.5]) {
-          c.fillStyle = mixc(inl, "#ffffff", 0.35); c.fillRect(x - 0.5, y - 1, 1.5, 1.5);
+          c.fillStyle = "rgba(255,230,170,.4)"; c.fillRect(x - 0.5, y - 1, 1.5, 1.5);
           c.fillStyle = "rgba(0,0,0,.3)"; c.fillRect(x + 0.5, y, 0.5, 0.5);
         }
         c.restore();
@@ -418,7 +418,7 @@ const Raycaster = (() => {
         c.save();
         hiBevel(c, 0, 8, T, 4, 0.16, 0.28); hiBevel(c, 0, 50, T, 4, 0.16, 0.28);
         for (let x = 4; x < T; x += 8) { hiRivet(c, x, 10); hiRivet(c, x, 52); }
-        hiBevel(c, 50, 30, 5, 6, 0.35, 0.3); c.fillStyle = "rgba(0,0,0,.45)"; c.fillRect(52, 32, 1, 2);
+        hiBevel(c, 50, 30, 5, 6, 0.3, 0.3); c.fillStyle = "rgba(0,0,0,.4)"; c.fillRect(52, 32, 1, 2);
         for (let i = 0; i < 9; i++) { c.fillStyle = "rgba(0,0,0,.1)"; c.fillRect(q2(2 + h() * 58), q2(56 + h() * 7), 1 + ((h() * 3) | 0) * 0.5, 0.5); }
         c.restore();
       }
@@ -448,14 +448,14 @@ const Raycaster = (() => {
         hiLines(c, h, 0, 3, T, 27, 10, "rgba(255,255,255,.05)"); hiLines(c, h, 0, 33, T, 28, 10, "rgba(0,0,0,.06)");
         hiBevel(c, 0, 0, T, 3, 0.2, 0.25); hiBevel(c, 0, 30, T, 3, 0.2, 0.25); hiBevel(c, 0, T - 3, T, 3, 0.2, 0.25);
         for (let y = 8; y < T; y += 16) for (let x = 6; x < T; x += 13) { hiBevel(c, x, y, 3, 3, 0.22, 0); c.fillStyle = "rgba(255,255,255,.25)"; c.fillRect(x + 1, y + 1, 0.5, 0.5); }
-        hiBevel(c, 50, 34, 5, 7, 0.35, 0.3);
+        hiBevel(c, 50, 34, 5, 7, 0.3, 0.3);
         for (let i = 0; i < 8; i++) { c.fillStyle = "rgba(0,0,0,.1)"; c.fillRect(q2(2 + h() * 58), q2(55 + h() * 6), 1 + ((h() * 3) | 0) * 0.5, 0.5); }
         c.restore();
       }
     }, 12, 5);
     s.edge[E_DOUBLE] = add((c, h) => {
       woodDoor(c, h); c.fillStyle = "#17181c"; c.fillRect(31, 0, 2, T); c.fillStyle = "#c9a23a"; c.fillRect(24, 30, 4, 6); c.fillRect(36, 30, 4, 6);
-      if (h) { c.save(); c.fillStyle = "rgba(255,255,255,.1)"; c.fillRect(30.5, 0, 0.5, T); c.fillRect(33, 0, 0.5, T); hiBevel(c, 24, 30, 4, 6, 0.35, 0.3); hiBevel(c, 36, 30, 4, 6, 0.35, 0.3); c.restore(); } // the seam is a shadowed gap between two leaves, and each leaf has a brass pull
+      if (h) { c.save(); c.fillStyle = "rgba(255,255,255,.1)"; c.fillRect(30.5, 0, 0.5, T); c.fillRect(33, 0, 0.5, T); hiBevel(c, 24, 30, 4, 6, 0.3, 0.3); hiBevel(c, 36, 30, 4, 6, 0.3, 0.3); c.restore(); } // the seam is a shadowed gap between two leaves, and each leaf has a brass pull
     }, 10, 6);
     s.edge[E_PORT] = add((c, h) => {
       c.fillStyle = "#3d4148"; for (let x = 4; x < T; x += 12) c.fillRect(x, 0, 4, T); for (let y = 6; y < T; y += 18) c.fillRect(0, y, T, 3); c.fillStyle = "#6d737c"; for (let x = 4; x < T; x += 12) c.fillRect(x, 0, 1, T);
@@ -473,7 +473,7 @@ const Raycaster = (() => {
     }, 14, 1, wallGlow);
     s.edge[E_LOCKED] = add((c, h) => {
       woodDoor(c, h); c.fillStyle = "#2b2d33"; c.fillRect(22, 24, 20, 18); c.fillStyle = "#c9a23a"; c.fillRect(27, 28, 10, 10); c.fillStyle = "#17181c"; c.fillRect(31, 31, 2, 5);
-      if (h) { c.save(); hiBevel(c, 22, 24, 20, 18, 0.16, 0.28); hiBevel(c, 27, 28, 10, 10, 0.35, 0.3); for (const [x, y] of [[24.5, 26.5], [39.5, 26.5], [24.5, 39.5], [39.5, 39.5]]) hiRivet(c, x, y); c.restore(); } // a bevelled plate, a bevelled brass lock, a rivet at each plate corner
+      if (h) { c.save(); hiBevel(c, 22, 24, 20, 18, 0.16, 0.28); hiBevel(c, 27, 28, 10, 10, 0.3, 0.3); for (const [x, y] of [[24.5, 26.5], [39.5, 26.5], [24.5, 39.5], [39.5, 39.5]]) hiRivet(c, x, y); c.restore(); } // a bevelled plate, a bevelled brass lock, a rivet at each plate corner
     }, 10, 8);
     for (const t of TERRAINS) {
       const [kind, o] = FLOOR_OF[t.terrainId] || ["noise", {}], r = prng(t.terrainId.length * 7 + 3);
