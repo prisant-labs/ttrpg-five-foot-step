@@ -698,10 +698,11 @@ const Render2D = (() => {
   /* The snake (front on): three coils, a raised neck and a head. Its shape builds d (sc build scale, hr head radius, hx head x, nm neck width, tg tongue, eye eyes, sn snout, wide a broad head). */
   snake: {
     worm(P, d, front) { // a purple worm: a huge head that is nearly all round maw, ringed with teeth, with no eyes and no tongue
+      // and no lip ring, whose outline beside the head's put the blitted-up token over 3 levels from the export (editor-kit-cache.cjs, 1d)
       if (front === -1) { d.hr *= 1.7; d.nm = 1.9; d.tg = d.eye = d.sn = 0; d.hx = 2; }
       if (front === 1) {
         const x = d.hx, y = d.hy, r = d.hr;
-        P.orb(x, y, r * 0.88, d.g); P.dot(x, y, r * 0.7, "#2a0f20");
+        P.dot(x, y, r * 0.7, "#2a0f20");
         for (let i = 0; i < 8; i++) { const a = i * TAU / 8 + 0.2, s = 0.2, q = r * 0.72; P.pg([x + Math.cos(a - s) * q, y + Math.sin(a - s) * q, x + Math.cos(a + s) * q, y + Math.sin(a + s) * q, x + Math.cos(a) * r * 0.4, y + Math.sin(a) * r * 0.4], "#f1e6d0", 0); }
         P.dot(x, y, r * 0.28, "#12060e");
       }

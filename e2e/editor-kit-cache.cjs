@@ -8,7 +8,7 @@
 // cached draw (the first request of a look, the second and the third) has to match it exactly.
 // Creatures (#37) are cached under "cr:" + typeId, which cache.icons() does not list, so a creature pass checks them the same way: each creature, three
 // styles, at 13.5 px a cell (where the kit draws without its bands), at 34, and a little under and over the size where its copy passes KIT_BIG.
-// renderToCanvas keeps figures sharp (an export), so that pass never meets a figure copied at a smaller scale. Check 1c does: it draws Hill giants on a
+// renderToCanvas keeps figures sharp (an export), so that pass never meets a figure copied at a smaller scale. Checks 1c and 1d do: they draw Hill giants and the Purple worm on a
 // live frame (createCache().present), where a figure over KIT_BIG is copied at a scale k under 1 and blitted up, and compares them with renderToCanvas.
 // The last check pans zoomed far in, where the screen holds more looks than the cache keeps: the cache must keep what fits (copies built a
 // frame are counted with Render2D.kit.cache.stats().built), and the same pan drawn twice must give the same pixels.
