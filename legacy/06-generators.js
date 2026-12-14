@@ -132,6 +132,25 @@ const Generators = (() => {
     }
   }
   const CAVE_DECOR = {
+    lair(b, g, cave, first) {
+      if (first) {
+        const site = g.shuffle(b.cells(cave)).find(([x, y]) => {
+          if (!b.free(x, y, 9, 7)) return false;
+          for (let j = y; j < y + 7; j++) for (let i = x; i < x + 9; i++) if (!cave(i, j)) return false;
+          return true;
+        });
+        if (site) b.stamp("dragon_lair", site[0], site[1]);
+        else b.scatter("treasure_pile", 2, cave);
+      }
+      for (const [x, y] of g.shuffle(b.cells(cave)).slice(0, g.int(1, 2))) {
+        pool(b, g, x, y, 3, "basalt", "ash", cave);
+        b.scatter("lava", 2, (i, j) => Math.hypot(i - x, j - y) <= 2 && b.terrain(i, j) === "basalt");
+      }
+      b.scatter("dragon_eggs", 3, cave); b.scatter("great_skull", 1, cave);
+      b.scatter("coin_scatter", 4, cave); b.scatter("scorch_mark", 2, cave); b.scatter("bones", 3, cave);
+      b.scatter("torch", 3, cave); b.scatter("falling_rocks", 2, cave, dcOf(g)); b.scatter("pit", 1, cave, dcOf(g));
+      for (const label of ["Young red dragon", "Kobold servants", "Dragon cultists"]) b.scatter("monster_spawn", 1, cave, { label });
+    },
     cavern(b, g, cave) {
       for (const [x, y] of g.shuffle(b.cells(cave)).slice(0, 3)) pool(b, g, x, y, g.int(2, 3), "water", "shallows", cave);
       const dry = (x, y) => cave(x, y) && b.terrain(x, y) !== "water";
@@ -505,7 +524,7 @@ const Generators = (() => {
     const cave = (x, y) => !inHall(x, y) && b.terrain(x, y) !== "wood_planks";
     if (first && !b.L.objects.some((o) => o.typeId === "player_start")) b.scatter("player_start", 1, cave);
     for (const k of chasm) { const [x, y] = k.split(",").map(Number); const ex = vertical ? x - 1 : x, ey = vertical ? y : y - 1; if (g.chance(0.3) && b.free(ex, ey) && cave(ex, ey) && !b.floor(x, y)) b.put("cliff_edge", ex, ey, vertical ? 90 : 0, null, false); }
-    if (p.decor) { CAVE_DECOR[p.decor](b, g, cave); return b; }
+    if (p.decor) { CAVE_DECOR[p.decor](b, g, cave, first); return b; }
     const lavaAt = g.shuffle(b.cells(cave))[0];
     if (lavaAt) for (let i = 0; i < 5; i++) b.put("lava", lavaAt[0] + g.int(-1, 1), lavaAt[1] + g.int(-1, 1));
     b.scatter("rocks", 9, cave); b.scatter("torch", 5, cave); b.scatter("monster_spawn", 3, cave, () => ({ label: g.pick(["Kobolds", "Cave bear", "Duergar", "Rust monster"]) }));

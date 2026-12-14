@@ -569,6 +569,42 @@ const Render2D = (() => {
     },
     // Rows go directly above a lane's own end marker.
     // ---- #96 new settings: append above the end marker
+    dragon_eggs(c, w, h) {
+      c.save(); c.scale(w, h);
+      kDisc(c, 0.5, 0.53, 0.44, MAT.woodDk, 4);
+      for (const [x, y] of [[0.36, 0.58], [0.65, 0.4]]) {
+        kDisc(c, x, y, 0.19, [0, "#83bab0"]);
+        if (DETAIL) { circ(c, x - 0.05, y, 0.036, "#315851"); circ(c, x + 0.04, y + 0.06, 0.023, "#315851"); }
+      }
+      c.restore();
+    },
+    great_skull(c, w, h) {
+      c.save(); c.scale(w, h);
+      for (const flip of [false, true]) {
+        c.save(); if (flip) { c.translate(1, 0); c.scale(-1, 1); }
+        kPoly(c, [0.36,0.4, 0.16,0.29, 0.07,0.04, 0.08,0.35, 0.28,0.56], MAT.sand); c.restore();
+      }
+      kPoly(c, [0.2,0.39, 0.5,0.24, 0.8,0.39, 0.73,0.63, 0.61,0.67, 0.57,0.94, 0.42,0.94, 0.35,0.68, 0.24,0.61], MAT.cloth);
+      poly(c, [0.26,0.43, 0.44,0.51, 0.36,0.61], "#3d302b"); poly(c, [0.74,0.43, 0.56,0.51, 0.64,0.61], "#3d302b");
+      c.restore();
+    },
+    coin_scatter(c, w, h) {
+      c.save(); c.scale(w, h);
+      for (const [x,y,r] of [[0.42,0.5,0.23],[0.64,0.55,0.19],[0.38,0.64,0.18],[0.48,0.42,0.18],[0.78,0.29,0.11]]) circ(c, x, y, r, "#f4c956", "#875216");
+      c.restore();
+    },
+    scorch_mark(c, w, h) {
+      c.save(); c.scale(w, h);
+      // A sooty centre and three trailing streaks show where the breath crossed the stone.
+      c.translate(0.51, 0.51); c.rotate(-0.46); c.scale(1, 0.66);
+      const soot = c.createRadialGradient(0.08, 0, 0.04, 0, 0, 0.47);
+      soot.addColorStop(0, "rgba(31,21,19,.88)"); soot.addColorStop(0.58, "rgba(52,36,30,.6)"); soot.addColorStop(1, "rgba(67,46,35,0)");
+      c.fillStyle = soot; c.fillRect(-0.48, -0.48, 0.96, 0.96);
+      for (const [x, y] of [[-0.52,-0.16],[-0.57,0.08],[-0.41,0.25]]) {
+        poly(c, [x,y, 0.07,y - 0.07, 0.19,y, -0.04,y + 0.06], "rgba(48,31,24,.46)");
+      }
+      c.restore();
+    },
     // ---- end #96
     // ---- #46 objects for existing settings: append above the end marker
     // ---- end #46
@@ -1215,7 +1251,7 @@ const Render2D = (() => {
     "pine_tree", "dead_tree", "palm_tree", "bush", "stump", "log", "cactus", "nest", "hedge", "fence", "palisade", "signpost", "tent", "cart", "scarecrow", "hitching_post", "archery_target", "training_dummy", "ballista", "anvil", "lever", "cannon", "capstan", "wheel", "mast", "rowboat", "spiral_stairs", "rope", "lantern", "candles", "street_lamp", "geyser", "banner"]);
   // One line per lane; a lane edits only its own.
   // #96 lane C (nine new settings)
-  [].forEach((id) => KIT_ICONS.add(id));
+  ["dragon_eggs", "great_skull"].forEach((id) => KIT_ICONS.add(id));
   // #46 lane B (objects for existing settings)
   [].forEach((id) => KIT_ICONS.add(id));
   let kitCache = new Map(), kitPx = 0, kitPass = 0, kitKeep = 0, kitSig = "", kitFull = -1, kitBuilt = 0, kitOff = false, kitDirect = false, kitSharp = false, kitProbe = false, kitEdge = 0;
