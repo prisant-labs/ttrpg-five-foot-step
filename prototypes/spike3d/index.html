@@ -1240,8 +1240,8 @@ window.addEventListener("storage", (ev) => { if (ev.key === "gridwalk.reduceMoti
    with its picture, turned about the vertical axis to face the camera, on a base disc in its side colour with a soft contact shadow under it. A flyer
    hovers, because the plane is lifted by its lift. In the overview the plane also leans back about its bottom edge by min(pitch, TILT_CAP), so its face
    points up toward the camera and stays readable from above; walking, it stands upright. The standees of one type are one InstancedMesh with one shared
-   material (one draw call a type, per level); the base discs are ordinary parts, so they batch by colour; the contact shadows of a level are one more
-   InstancedMesh. Without the handoff (Load map JSON, a sample) a creature has no entry here and draws as the flat plate of an unknown object, as before.
+   material (one draw call a type, per level); the base discs are one InstancedMesh for each side colour; the contact shadows of a level are one more
+   InstancedMesh. Beside a wall the plane is moved or narrowed so its picture stays inside the room, and the lean is shortened so it never reaches a wall or a tall prop behind it. Without the handoff (Load map JSON, a sample) a creature has no entry here and draws as the flat plate of an unknown object, as before.
    With the handoff but no usable picture for its type, it draws a disc in its side colour with a grey pawn whose height follows its footprint. */
 const SIDE_COL = { foe: 0xc8372d, ally: 0x2f7fd0, neutral: 0xd9a521 }; // the map's ring colours (SIDES in legacy/04-render2d.js): foe red, ally blue, neutral amber
 const WALL_CELLS = 1.5, TILT_CAP = 1.0, BASE_H = 0.03, BASE_TOP = LAYER.creatureBase + BASE_H, LEAN_MAX = 4;
@@ -1270,6 +1270,14 @@ function loadPictures(cr) {
     img.onload = () => { if (img.naturalWidth > 0) e.img = img; done(); }; img.onerror = done; img.src = e.src;
   })));
 }
+/** The half width of a picture's opaque part (alpha of at least 128, what alphaTest 0.5 keeps), as a fraction of the picture's width, measured from its centre. */
+function inkHalf(img) {
+  const n = img.naturalWidth, h = img.naturalHeight, cv = document.createElement("canvas"); cv.width = n; cv.height = h;
+  const c = cv.getContext("2d"); c.drawImage(img, 0, 0); let d; try { d = c.getImageData(0, 0, n, h).data; } catch (err) { return 0.5; }
+  let lo = n, hi = -1;
+  for (let y = 0; y < h; y++) for (let x = 0; x < n; x++) if (d[(y * n + x) * 4 + 3] >= 128) { if (x < lo) lo = x; if (x > hi) hi = x; }
+  return hi < 0 ? 0.5 : Math.max(n / 2 - lo, hi + 1 - n / 2) / n;
+}
 /** Makes the texture and the one shared material of each type that has a picture, and keeps the set for the maps built next. */
 function setCreatures(cr) {
   if (creatureInfo) for (const e of creatureInfo.values()) { if (e.tex) e.tex.dispose(); if (e.mat) e.mat.dispose(); }
@@ -1277,6 +1285,7 @@ function setCreatures(cr) {
   if (!cr) return;
   for (const e of cr.values()) {
     if (!e.img) continue;
+    e.ink = inkHalf(e.img) * e.w; // how far the drawn figure reaches to either side of the plane's centre, in cells (the plane's transparent margins do not count)
     e.tex = new THREE.Texture(e.img); e.tex.encoding = THREE.sRGBEncoding; e.tex.anisotropy = 4; e.tex.needsUpdate = true;
     e.mat = new THREE.MeshLambertMaterial({ map: e.tex, alphaTest: 0.5, side: THREE.DoubleSide }); // a picture has no shine, and Lambert's shader is much cheaper than Standard's where a plane covers many pixels
   }
@@ -1303,11 +1312,12 @@ function buildStand(g, list) {
   const byType = new Map(), bySide = { foe: [], ally: [], neutral: [] }, sh = new THREE.InstancedMesh(GEO.shadowDisc, contactShadowMat(), list.length), m = new THREE.Matrix4();
   list.forEach((o, i) => {
     const [ew, eh] = effSize(o), x = o.x + ew / 2, z = o.y + eh / 2, info = creatureInfo.get(o.typeId), R = baseRadius(o, info);
-    m.makeScale(R * 1.3, 1, R * 1.3).setPosition(x, LAYER.creatureShadow, z); sh.setMatrixAt(i, m);
+    const sr = Math.min(R * 1.3, Math.min(ew, eh) / 2 + 0.04); // the soft shadow stays inside the footprint (and the wall's face beside it), so it never darkens the floor of the next room
+    m.makeScale(sr, 1, sr).setPosition(x, LAYER.creatureShadow, z); sh.setMatrixAt(i, m);
     bySide[sideOf(o)].push(x, z, R);
     if (!info.mat) return;
     let s = byType.get(o.typeId); if (!s) byType.set(o.typeId, s = { info, xz: [] });
-    s.xz.push(x, z, Math.max(0, Math.min(info.w, ew + 0.1) / 2 - 0.02)); // the centre, and how far to either side of it the plane's top corners are checked against walls (kept inside the creature's own footprint, where the floor is)
+    s.xz.push(x, z, Math.min(ew, eh) / 2); // the centre, and half the footprint (standFrame checks the picture's ink against walls only when it could reach one)
   });
   sh.receiveShadow = false; sh.castShadow = false; sh.renderOrder = 1; g.add(sh);
   const bases = [];
@@ -1325,26 +1335,28 @@ function buildStand(g, list) {
   }
   return { types, shadow: sh, bases };
 }
-/** How far a standee may lean back (the horizontal distance from its centre along (dx, dz), a unit vector pointing away from the camera) before it would reach a
-    wall edge or the edge of the floor: the plane's top moves height * sin(tilt) that way, so past the wall it would sit inside the wall and the depth test would cut it. */
-function leanRoom(nav, x, z, dx, dz) {
-  const w = nav.w; let cx = Math.floor(x), cy = Math.floor(z);
+/** Walks from (x, z) along the unit vector (dx, dz) over the cells, through the wall edges, the edge of the floor and the tall props of nav.
+    With hh = 0 it returns how far a plane's side may reach that way (to a wall's face, in cells, at most LEAN_MAX). With hh > 0, the plane's height, it returns the largest lean in
+    radians (at most pi / 2) of a plane standing at (x, z) with its bottom edge base cells up and leaning away along (dx, dz): its top moves hh * sin(tilt) that way, so past a wall
+    it would sit inside the wall and the depth test would cut it; a prop of height H stops it at atan(distance / H), or at asin(distance / hh) when the prop is as tall as the plane. */
+function marchRoom(nav, x, z, dx, dz, hh, base) {
+  const w = nav.w; let cx = Math.floor(x), cy = Math.floor(z), lim = Math.PI / 2;
+  if (cx < 0 || cy < 0 || cx >= w || cy >= nav.h) return hh ? lim : LEAN_MAX;
   const sx = dx > 0 ? 1 : -1, sy = dz > 0 ? 1 : -1, tdx = dx ? Math.abs(1 / dx) : 1e9, tdz = dz ? Math.abs(1 / dz) : 1e9;
   let tx = dx ? (dx > 0 ? cx + 1 - x : x - cx) * tdx : 1e9, ty = dz ? (dz > 0 ? cy + 1 - z : z - cy) * tdz : 1e9;
   for (let i = 0; i < 8; i++) {
     const vert = tx < ty, t = vert ? tx : ty;
-    if (t >= LEAN_MAX) return LEAN_MAX;
-    if (vert ? nav.bw[cy * (w + 1) + (sx > 0 ? cx + 1 : cx)] : nav.bn[(sy > 0 ? cy + 1 : cy) * w + cx]) return t - T / 2 - 0.04; // the wall's face, and a little to spare
+    if (t >= LEAN_MAX) break;
+    let hit = vert ? nav.bw[cy * (w + 1) + (sx > 0 ? cx + 1 : cx)] : nav.bn[(sy > 0 ? cy + 1 : cy) * w + cx]; // a wall edge
     if (vert) { cx += sx; tx += tdx; } else { cy += sy; ty += tdz; }
-    if (cx < 0 || cy < 0 || cx >= w || cy >= nav.h || !nav.floor[cy * w + cx]) return t - T / 2 - 0.04;
+    if (!hit && (cx < 0 || cy < 0 || cx >= w || cy >= nav.h || !nav.floor[cy * w + cx])) hit = 1; // the edge of the floor counts as a wall
+    if (hit) { const k = (T / 2 + (hh ? 0.04 : 0.03)) / Math.max(0.2, Math.abs(vert ? dx : dz)); return hh ? Math.min(lim, Math.asin(Math.min(1, Math.max(0, t - k) / hh))) : t - k; } // the wall's face, and a little to spare: along a slanting ray the face is nearer than the wall's middle line
+    if (hh) { // a tall prop in the next cell: the plane, rising from its bottom edge at height base, has to stay in front of the prop's face at the prop's height
+      const H = nav.tall[cy * w + cx] - base;
+      if (H > 0.05) { const d = Math.max(0, t - 0.04); if (H >= hh) return Math.min(lim, Math.asin(Math.min(1, d / hh))); lim = Math.min(lim, Math.atan(d / H)); } // a lower prop only stops it where it crosses the prop's height
+    }
   }
-  return LEAN_MAX;
-}
-/** leanRoom for the whole plane: the least of the centre's room and the room of the two top corners, half to either side of the centre across the view (the plane's top edge is
-    as wide as the plane, and seen from a diagonal a corner meets a wall before the centre does). */
-function leanRoomPlane(nav, x, z, half, dx, dz) {
-  const rx = -dz, rz = dx; // across the view: perpendicular to the lean direction
-  return Math.min(leanRoom(nav, x, z, dx, dz), leanRoom(nav, x + rx * half, z + rz * half, dx, dz), leanRoom(nav, x - rx * half, z - rz * half, dx, dz));
+  return hh ? lim : LEAN_MAX;
 }
 const _sm = new THREE.Matrix4(), _sq = new THREE.Quaternion(), _se = new THREE.Euler(), _sp = new THREE.Vector3(), _ss = new THREE.Vector3(), _sf = new THREE.Vector3();
 const standNow = { tilt: 0, yaw: 0 }; // the overview's lean and turn of the last frame (the tests read them)
@@ -1364,10 +1376,19 @@ function standFrame() {
       const info = st.info, f = fitCeiling ? Math.min(1, (WALL_H - 0.05 - BASE_TOP) / (info.h + info.lift)) : 1; // under a ceiling a giant is scaled down evenly to fit, as in first person
       for (let i = 0; i < st.n; i++) {
         const x = st.xz[3 * i], z = st.xz[3 * i + 1];
-        let yaw, tl = tilt;
-        if (walk) yaw = Math.atan2(cp.x - gp.x - x, cp.z - gp.z - z);
-        else { yaw = standNow.yaw; if (tl > 0) tl = Math.min(tl, Math.asin(Math.min(1, Math.max(0, leanRoomPlane(lv.nav, x, z, st.xz[3 * i + 2], -ux, -uz)) / (info.h * f)))); }
-        _se.set(-tl, yaw, 0, "YXZ"); _sq.setFromEuler(_se); _sp.set(x, BASE_TOP + info.lift * f, z); _ss.set(info.w * f, info.h * f, 1);
+        let yaw, tl = tilt, px = x, pz = z, wsc = info.w * f;
+        if (walk) yaw = Math.atan2(cp.x - gp.x - x, cp.z - gp.z - z); else yaw = standNow.yaw;
+        const rx = Math.cos(yaw), rz = -Math.sin(yaw), ink = info.ink * f; // the plane's own x axis across the view, and how far its picture reaches either side of the centre
+        if (ink > st.xz[3 * i + 2] - T / 2 - 0.08) { // a wide picture on a small footprint (a flyer's wings) could reach through a wall beside it: move the plane away from the wall, or narrow it when both sides are tight
+          const rr = marchRoom(lv.nav, x, z, rx, rz, 0, 0), rl = marchRoom(lv.nav, x, z, -rx, -rz, 0, 0), lo = ink - rl, hi = rr - ink; let sh = 0;
+          if (lo <= hi) sh = Math.min(Math.max(0, lo), hi); else { sh = (rr - rl) / 2; wsc *= Math.max(0.2, (rl + rr) / (2 * ink)); }
+          px += rx * sh; pz += rz * sh;
+        }
+        if (!walk && tl > 0) { // the lean is cut short by whatever stands behind the plane: along the centre and along both ends of the picture's ink
+          const half = ink * wsc / (info.w * f), hh = info.h * f, base = info.lift * f;
+          tl = Math.min(tl, marchRoom(lv.nav, px, pz, -ux, -uz, hh, base), marchRoom(lv.nav, px + rx * half, pz + rz * half, -ux, -uz, hh, base), marchRoom(lv.nav, px - rx * half, pz - rz * half, -ux, -uz, hh, base));
+        }
+        _se.set(-tl, yaw, 0, "YXZ"); _sq.setFromEuler(_se); _sp.set(px, BASE_TOP + info.lift * f, pz); _ss.set(wsc, info.h * f, 1);
         st.im.setMatrixAt(i, _sm.compose(_sp, _sq, _ss));
       }
       st.im.instanceMatrix.needsUpdate = true;
@@ -1414,7 +1435,7 @@ function batchProps(g, props, flames, lights) {
 }
 function buildLevel(map, L, set) {
   const flames = []; flameSink = flames;
-  const g = new THREE.Group(), w = L.width, h = L.height, nav = { w, h, floor: new Uint8Array(w * h), solid: new Uint8Array(w * h), bn: new Uint8Array(w * (h + 1)), bw: new Uint8Array((w + 1) * h), conn: new Map(), hazard: new Map() };
+  const g = new THREE.Group(), w = L.width, h = L.height, nav = { w, h, floor: new Uint8Array(w * h), solid: new Uint8Array(w * h), tall: new Float32Array(w * h), bn: new Uint8Array(w * (h + 1)), bw: new Uint8Array((w + 1) * h), conn: new Map(), hazard: new Map() };
   const open = L.lighting && L.lighting.openSky != null ? L.lighting.openSky : !!set.sky;
   // floors: one merged mesh per terrain, uv from world position so textures tile across cells
   const byT = {}, ceilP = [];
@@ -1456,12 +1477,13 @@ function buildLevel(map, L, set) {
     outer.position.set(o.x + ew / 2, 0, o.y + eh / 2); outer.rotation.y = -o.rotation * Math.PI / 180; inner.position.set(-o.w / 2, 0, -o.h / 2); outer.add(inner); g.add(outer); props.push(outer);
     const cInfo = creatureInfo && creatureInfo.get(o.typeId); if (cInfo) crList.push(o);
     (cInfo ? (k) => creatureProp(k, o, cInfo) : PROPS[o.typeId] || ((k, w, h) => { const t = TALL[o.typeId]; if (t) k.box(0.14, 0, 0.14, w - 0.28, Math.max(0.15, t * 1.5), h - 0.28, HAZARDS.has(o.typeId) ? (HAZ_TINT[o.typeId] || 0xc4503c) : 0xb09c80); else k.box(0.08, 0, 0.08, w - 0.16, 0.03, h - 0.16, HAZARDS.has(o.typeId) ? (HAZ_TINT[o.typeId] || 0xc4503c) : 0xa89f8c); }))(kit(inner), o.w, o.h);
-    for (let y = o.y; y < o.y + eh; y++) for (let x = o.x; x < o.x + ew; x++) { if (!cellOf(L, x, y)) continue; const i = y * w + x; if (BLOCKS.has(o.typeId)) nav.solid[i] = 1; if (CONNECTORS.has(o.typeId)) nav.conn.set(i, o); if (HAZARDS.has(o.typeId)) nav.hazard.set(i, o); }
+    const tallH = cInfo || HAZARDS.has(o.typeId) || CONNECTORS.has(o.typeId) || FLOATING.has(o.typeId) ? 0 : (TALL[o.typeId] || 0) * WALL_CELLS; // how high a prop stands, for the creature standees' lean (a standee never leans into a tall prop behind it)
+    for (let y = o.y; y < o.y + eh; y++) for (let x = o.x; x < o.x + ew; x++) { if (!cellOf(L, x, y)) continue; const i = y * w + x; if (tallH >= 0.5 && tallH > nav.tall[i]) nav.tall[i] = tallH; if (BLOCKS.has(o.typeId)) nav.solid[i] = 1; if (CONNECTORS.has(o.typeId)) nav.conn.set(i, o); if (HAZARDS.has(o.typeId)) nav.hazard.set(i, o); }
     const li = LIGHTS[o.typeId]; if (li) lights.push({ x: o.x + ew / 2, y: li[2], z: o.y + eh / 2, r: li[0], color: li[1], seed: lights.length * 1.7 });
     const em = EMBERS[o.typeId]; if (em) emit.push({ x: o.x + ew / 2, y: em[0], z: o.y + eh / 2, n: em[1], smoke: SMOKE[o.typeId] || 0 });
   }
   const { near, tiles } = batchProps(g, props, flames, lights);
-  const stand = buildStand(g, crList); // creature standees (#37): the tiles above are built first, so the batching sees only the base discs
+  const stand = buildStand(g, crList); // creature standees (#37): the tiles above are built first, so the batching sees only the fallback pawns (a type with a picture adds no prop part, and the base discs are not batched)
   const ao = buildAO(L, edges); g.add(ao);
   const bakeT0 = performance.now(), bake = bakeLight(L, edges), floorMats = [];
   for (const c of g.children) if (c.userData.terrain) { floorMats.push(c.material); c.material.userData.bakeGain = BAKE_GAINS[c.userData.terrain] || BAKE_GAIN; if (bake) { const p = c.geometry.attributes.position, uv2 = new Float32Array(p.count * 2); for (let i = 0; i < p.count; i++) { uv2[i * 2] = p.getX(i) / w; uv2[i * 2 + 1] = p.getZ(i) / h; } c.geometry.setAttribute("uv2", new THREE.BufferAttribute(uv2, 2)); } }

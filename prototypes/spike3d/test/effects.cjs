@@ -262,7 +262,7 @@ let failed = 0; const check = (name, ok) => { console.log((ok ? 'PASS ' : 'FAIL 
     const frames = (pg, n) => pg.evaluate((k) => new Promise((r) => { let i = 0; const f = () => (++i >= k ? r() : requestAnimationFrame(f)); requestAnimationFrame(f); }), n || 3);
     const pose = async (pg, p) => { await pg.evaluate((p) => { const S = Spike.state; Spike.setMode('over'); S.target.set(p.t[0], 0, p.t[1]); S.yaw = p.yaw; S.pitch = p.pitch; S.dist = p.dist; }, p); await frames(pg, 3); };
     // every standee of the first level, with its plane's up and facing vectors and its top-centre point, read from its instance matrix
-    const planes = (pg) => pg.evaluate(() => { const m = new THREE.Matrix4(), v = new THREE.Vector3(), out = []; for (const t of Spike.stand.levels()[0].types) for (let i = 0; i < t.n; i++) { t.im.getMatrixAt(i, m); const e = m.elements, sy = Math.hypot(e[4], e[5], e[6]), sx = Math.hypot(e[0], e[1], e[2]); out.push({ x: t.xz[3 * i], z: t.xz[3 * i + 1], right: [e[0] / sx, e[1] / sx, e[2] / sx], up: [e[4] / sy, e[5] / sy, e[6] / sy], nrm: [e[8], e[9], e[10]], base: [e[12], e[13], e[14]], w: sx, h: sy }); } return out; });
+    const planes = (pg) => pg.evaluate(() => { const m = new THREE.Matrix4(), v = new THREE.Vector3(), out = []; for (const t of Spike.stand.levels()[0].types) for (let i = 0; i < t.n; i++) { t.im.getMatrixAt(i, m); const e = m.elements, sy = Math.hypot(e[4], e[5], e[6]), sx = Math.hypot(e[0], e[1], e[2]); out.push({ x: t.xz[3 * i], z: t.xz[3 * i + 1], right: [e[0] / sx, e[1] / sx, e[2] / sx], up: [e[4] / sy, e[5] / sy, e[6] / sy], nrm: [e[8], e[9], e[10]], base: [e[12], e[13], e[14]], w: sx, h: sy, ink: t.info.ink }); } return out; });
     const rise = (pg) => pg.evaluate(() => { const o = []; for (const lv of Spike.world.levels) for (const c of lv.rise.props) o.push(c.scale.y); return { min: Math.min(...o), max: Math.max(...o), n: o.length, stand: Spike.world.levels.flatMap((lv) => (lv.stand ? [lv.stand.shadow, ...lv.stand.bases.map((b) => b.im), ...lv.stand.types.map((t) => t.im)] : [])).map((c) => c.scale.y) }; });
     // a. with the handoff: 14 types, a picture for each, one InstancedMesh and one shared material for each type
     let H = await openHand(JSON.stringify(payload)); await frames(H.pg, 6);
@@ -274,6 +274,9 @@ let failed = 0; const check = (name, ok) => { console.log((ok ? 'PASS ' : 'FAIL 
       const bs = await H.pg.evaluate(() => { const lv = Spike.stand.levels()[0], c = (h) => new THREE.Color(h).convertSRGBToLinear().getHex(); return { sides: lv.bases.map((b) => [b.side, b.im.count, b.im.material.color.getHex() === c({ foe: 0xc8372d, ally: 0x2f7fd0, neutral: 0xd9a521 }[b.side]), b.im.castShadow, b.im.geometry === lv.bases[0].im.geometry]), shadows: lv.shadow.count }; });
       check('the base discs are three draw calls, one for each side colour, and cast no shadow (' + JSON.stringify(bs.sides) + ')', bs.sides.length === 3 && bs.sides.every((s) => s[1] > 0 && s[2] && !s[3] && s[4]) && bs.sides.reduce((a, s) => a + s[1], 0) === 30 && bs.shadows === 30);
     }
+    { // the contact shadow of a big creature stays inside its footprint (a little over: the wall's face), so it never darkens the floor of the next room
+      const sh = await H.pg.evaluate(() => { const lv = Spike.stand.levels()[0], os = Spike.world.map.levels[0].objects, m = new THREE.Matrix4(); return os.map((o, i) => { lv.shadow.getMatrixAt(i, m); return { half: Math.min(o.w, o.h) / 2, r: m.elements[0] }; }); });
+      check('every contact shadow stays inside its footprint plus 0.04 cells (the biggest reaches ' + Math.max(...sh.map((s) => s.r - s.half)).toFixed(3) + ' past it)', sh.length === 30 && sh.every((s) => s.r <= s.half + 0.04 + 1e-6) && sh.some((s) => s.half >= 1.5)); }
     // b. sizes come from the handoff (height and lift in walls, 1.5 cells a wall; w in cells): the kobold hovers, the rat is the smallest, the purple worm the biggest
     const info = await H.pg.evaluate(() => Spike.stand.info()), by = Object.fromEntries(info.map((e) => [e.id, e]));
     check('width, height and lift come from the handoff (kobold lift ' + by.kobold.lift.toFixed(3) + ' cells, rat ' + by.rat.h.toFixed(2) + ' high, purple worm ' + by.purple_worm.h.toFixed(2) + ')', Math.abs(by.kobold.lift - payload.creatures.kobold.lift * 1.5) < 1e-9 && by.kobold.lift > 0 && by.goblin.lift === 0 && Math.abs(by.rat.h - payload.creatures.rat.height * 1.5) < 1e-9 && Math.abs(by.purple_worm.w - payload.creatures.purple_worm.w) < 1e-9 && by.rat.tiny && !by.goblin.tiny && by.rat.h < by.goblin.h && by.goblin.h < by.orc.h && by.orc.h < by.ogre.h && by.ogre.h < by.hill_giant.h && by.hill_giant.w > by.ogre.w && by.ogre.w > by.orc.w);
@@ -292,12 +295,12 @@ let failed = 0; const check = (name, ok) => { console.log((ok ? 'PASS ' : 'FAIL 
       check('pitch ' + pitch + ': no standee reaches into the north wall (' + north.length + ', worst top ' + worst(north, 0.06).toFixed(3) + ' cells clear) or the partition (' + part.length + ', ' + worst(part, 12.06).toFixed(3) + ')', north.length >= 12 && part.length >= 5 && worst(north, 0.06) >= -1e-6 && worst(part, 12.06) >= -1e-6);
       check('pitch ' + pitch + ': a standee in the open still leans the full ' + Math.min(pitch, 1) + ' while the ones at the wall lean less (' + free.toFixed(3) + ' against ' + hug.toFixed(3) + ' at the wall)', Math.abs(free - Math.min(pitch, 1)) < 1e-6 && hug < free);
     }
-    // d2. the same from the diagonals, where a corner of the plane's top edge meets a wall before the centre does: all four top-edge points (centre, both corners) stay inside the room, and on the near side of the partition
+    // d2. the same from the diagonals, where a corner of the plane's top edge meets a wall before the centre does: the top edge's centre and both ends of the picture's ink stay inside the room, and on the near side of the partition
     //     (the room is 30 by 22, walls 0.12 thick, so their faces are at 0.06 and 29.94 across and at 0.06 and 21.94 down; the partition runs along z = 12 from x = 0 to 24)
     for (const yaw of [0.9, 2.2, -0.7, -2.2]) for (const pitch of [1.0, 1.5]) {
       await pose(H.pg, { t: [14, 10], yaw, pitch, dist: 34 }); const ps = await planes(H.pg); let worst = Infinity, at = null;
-      for (const p of ps) for (const c of [-0.5, 0, 0.5]) {
-        const tx = p.base[0] + p.up[0] * p.h + p.right[0] * p.w * c, tz = p.base[2] + p.up[2] * p.h + p.right[2] * p.w * c, south = p.z > 12, over = tx < 24 ? (south ? tz - 12.06 : 11.94 - tz) : Infinity;
+      for (const p of ps) for (const c of [-p.ink, 0, p.ink]) { // the ends of the picture's ink (its transparent margins may reach a wall: they draw nothing)
+        const tx = p.base[0] + p.up[0] * p.h + p.right[0] * c, tz = p.base[2] + p.up[2] * p.h + p.right[2] * c, south = p.z > 12, over = tx < 24 ? (south ? tz - 12.06 : 11.94 - tz) : Infinity;
         const room = Math.min(tx - 0.06, 29.94 - tx, tz - 0.06, 21.94 - tz, over);
         if (room < worst) { worst = room; at = [p.x, p.z, c]; }
       }
@@ -345,6 +348,48 @@ let failed = 0; const check = (name, ok) => { console.log((ok ? 'PASS ' : 'FAIL 
       P = await liftPage(); await P.pg.evaluate(() => window.__step(1 + 76)); r = await rise(P.pg);
       check('after the lift every scale is exactly 1, the standees\' included', !(await P.pg.evaluate(() => Spike.lift.on)) && r.min === 1 && r.max === 1 && r.stand.length === types.length + 4 && r.stand.every((s) => s === 1));
       await P.ctx.close(); }
+    // j. what a standee can run into (the wall room, creatures-wall.handoff.json from make-creatures.cjs): a tall prop behind it, a wall beside it, a picture wider than its footprint, the shadow of a big creature.
+    //    The room is 20 by 12 with its walls' faces at 0.06 and 19.94 across; the camera at yaw pi/2 looks north, so a standee leans back toward -z and sideways is along x.
+    const wallRaw = fs.readFileSync(path.join(__dirname, 'out', 'creatures-wall.handoff.json'), 'utf8'), wallPayload = JSON.parse(wallRaw);
+    const TALLH = { wardrobe: 0.95, bookshelf: 0.95, statue: 1, pillar: 1, tree: 1, barrel: 0.5 }; // TALL in index.html, in walls
+    { const W = await openHand(wallRaw); await frames(W.pg, 6);
+      const props = await W.pg.evaluate((names) => Spike.world.map.levels[0].objects.filter((o) => names.includes(o.typeId)).map((o) => ({ t: o.typeId, x: o.x, y: o.y, w: o.w, h: o.h })), Object.keys(TALLH)), tilt = (p) => Math.acos(Math.min(1, p.up[1]));
+      check('the wall room holds all six tall props, each with an orc in the cell south of it (' + props.map((p) => p.t).join(', ') + ')', props.length === 6);
+      for (const pitch of [0.9, 1.0, 1.5]) {
+        await pose(W.pg, { t: [10, 6], yaw: Math.PI / 2, pitch, dist: 22 }); const ps = await planes(W.pg); let worst = Infinity, at = '', least = Infinity, found = 0;
+        for (const o of props) {
+          const p = ps.find((q) => q.x >= o.x && q.x <= o.x + o.w && Math.abs(q.z - (o.y + o.h + 0.5)) < 1e-6); if (!p) continue; found++;
+          const H = TALLH[o.t] * 1.5, s = Math.min(p.h, (H - p.base[1]) / p.up[1]), clear = p.base[2] + p.up[2] * s - (o.y + o.h); // how far in front of the prop's face the plane is at the prop's height (or at its own top)
+          if (clear < worst) { worst = clear; at = o.t; } least = Math.min(least, tilt(p));
+        }
+        const free = ps.find((q) => Math.abs(q.x - 9.5) < 1e-6 && Math.abs(q.z - 6.5) < 1e-6);
+        check('pitch ' + pitch + ': an orc in front of a wardrobe, bookshelf, statue, pillar, tree or barrel is not cut by it (' + found + ' checked, worst ' + worst.toFixed(3) + ' cells clear at the ' + at + '), and still leans (least ' + least.toFixed(2) + ' rad)', found === 6 && worst >= -1e-6 && least > 0.2);
+        check('pitch ' + pitch + ': an orc in the open of the same room leans the full ' + Math.min(pitch, 1), Math.abs(tilt(free) - Math.min(pitch, 1)) < 1e-6);
+      }
+      // a creature beside a side wall still leans: the lean is only shortened by what is behind it, so with the camera nearly along the wall it is the full lean, and it never jumps as the view turns
+      for (const pitch of [1.0, 1.5]) {
+        let full = true, jump = Infinity, inside = Infinity; const want = Math.min(pitch, 1);
+        for (const side of ['west', 'east']) { let prev = null;
+          for (let k = -10; k <= 10; k++) {
+            const yaw = Math.PI / 2 + k * 0.05; await pose(W.pg, { t: [10, 6], yaw, pitch, dist: 22 }); const ps = await planes(W.pg), p = ps.find((q) => side === 'west' ? q.x === 0.5 && q.z === 6.5 : q.x === 19.5 && q.z === 6.5), t = tilt(p);
+            if (Math.abs(k) <= 3 && t < want - 0.02) full = false; jump = Math.min(jump, t); prev = t;
+            for (const c of [-p.ink, 0, p.ink]) { const tx = p.base[0] + p.up[0] * p.h + p.right[0] * c; inside = Math.min(inside, side === 'west' ? tx - 0.06 : 19.94 - tx); }
+          } }
+        check('pitch ' + pitch + ': an orc beside a side wall leans the full ' + want + ' while the view is within 0.15 of the wall\'s direction, never less than ' + jump.toFixed(3) + ' rad, and stays inside the wall (' + inside.toFixed(3) + ' clear)', full && jump >= 0.3 && inside >= 0.02);
+      }
+      await W.ctx.close(); }
+    { // a picture wider than its footprint (a flyer's wings): every orc here gets a solid picture 1.44 cells wide, so the ink fills the plane; beside a side wall the plane must move or narrow so the picture ends before the wall's face
+      const gp = await browser.newPage(), solid = await gp.evaluate(() => { const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d'); x.fillStyle = '#a33'; x.fillRect(0, 0, 128, 128); return c.toDataURL('image/png'); }); await gp.close();
+      const wide = JSON.parse(wallRaw); wide.creatures.orc = { ...wide.creatures.orc, w: 1.44, picture: solid };
+      const W = await openHand(JSON.stringify(wide)); await frames(W.pg, 6); let inside = Infinity, narrow = 0;
+      for (const yaw of [Math.PI / 2, Math.PI / 2 - 0.3, Math.PI / 2 + 0.3, 0.2, Math.PI]) for (const pitch of [0.9, 1.5]) {
+        await pose(W.pg, { t: [10, 6], yaw, pitch, dist: 22 }); const ps = await planes(W.pg);
+        for (const [x, side] of [[0.5, 'west'], [19.5, 'east']]) { const p = ps.find((q) => q.x === x && q.z === 6.5); if (!p) continue; // the planes' x is the footprint centre; the picture's ends are base + or - right * (w / 2)
+          for (const c of [-0.5, 0.5]) { const tx = p.base[0] + p.right[0] * p.w * c, tz = p.base[2] + p.right[2] * p.w * c; inside = Math.min(inside, side === 'west' ? tx - 0.06 : 19.94 - tx); }
+          narrow = Math.max(narrow, 1 - p.w / 1.44); }
+      }
+      check('a 1.44 wide picture on a one cell footprint beside a side wall stays inside it from five directions (' + inside.toFixed(3) + ' cells clear, narrowed by at most ' + (narrow * 100).toFixed(0) + ' percent)', inside >= -1e-6);
+      await W.ctx.close(); }
   }
   check('no console errors', errors.length === 0); { const { external } = require('./no-external.cjs'); console.log('external requests: ' + external.length); check('no request to another host', external.length === 0); if (external.length) console.log(external); } if (errors.length) console.log(errors);
   if (process.argv.includes('--frames')) {
@@ -378,12 +423,15 @@ let failed = 0; const check = (name, ok) => { console.log((ok ? 'PASS ' : 'FAIL 
         await pg.evaluate(() => { const S = Spike.state; S.target.set(15, 0, 11); S.yaw = -0.7; S.pitch = 0.9; S.dist = 36; window.__step(12); });
         return { ctx, pg };
       };
-      const A = await stepped(pay), B = await stepped(bare), ra = [], rb = [], K = 6;
+      const plates = { at: pay.at, level: pay.level, json: pay.json }, A = await stepped(pay), B = await stepped(bare), C = await stepped(plates), ra = [], rb = [], rc = [], K = 6;
       const tick = (pg) => pg.evaluate((k) => { const t0 = performance.now(); window.__step(k); return (performance.now() - t0) / k; }, K);
-      for (let r = 0; r < 6; r++) { ra.push(await tick(A.pg)); rb.push(await tick(B.pg)); }
+      for (let r = 0; r < 6; r++) { ra.push(await tick(A.pg)); rb.push(await tick(B.pg)); rc.push(await tick(C.pg)); }
       const med = (a) => a.slice().sort((x, y) => x - y)[Math.floor(a.length / 2)], ca = await A.pg.evaluate(() => Spike.info().calls), cb = await B.pg.evaluate(() => Spike.info().calls);
-      console.log('FRAME creatures with handoff ' + med(ra).toFixed(1) + ' ms (' + ra.map((x) => x.toFixed(1)).join(', ') + '), calls ' + ca + '; creatures removed ' + med(rb).toFixed(1) + ' ms (' + rb.map((x) => x.toFixed(1)).join(', ') + '), calls ' + cb + '; ratio ' + (med(ra) / med(rb)).toFixed(3) + '; handoff creatures field ' + JSON.stringify(pay.creatures).length + ' bytes');
-      await A.ctx.close(); await B.ctx.close();
+      console.log('FRAME creatures with handoff ' + med(ra).toFixed(1) + ' ms (' + ra.map((x) => x.toFixed(1)).join(', ') + '), calls ' + ca + '; creatures removed ' + med(rb).toFixed(1) + ' ms (' + rb.map((x) => x.toFixed(1)).join(', ') + '), calls ' + cb + '; ratio ' + (med(ra) / med(rb)).toFixed(3) + '; as plates ' + med(rc).toFixed(1) + ' ms, ratio ' + (med(ra) / med(rc)).toFixed(3) + '; handoff creatures field ' + JSON.stringify(pay.creatures).length + ' bytes');
+      // The gate of row 4: the standees cost no more than 10 percent of the overview frame over what this map drew before the change, its creatures as flat plates (the handoff without its creatures field). Against the creatures removed altogether
+      // (the ratio printed first) the standees cost about 9 to 12 percent, which is a different and harsher baseline: it counts what drawing any creature at all costs.
+      check('the overview frame with standees is at most 10 percent slower than the same map with its creatures as plates (' + (med(ra) / med(rc)).toFixed(3) + ')', med(ra) / med(rc) <= 1.10);
+      await A.ctx.close(); await B.ctx.close(); await C.ctx.close();
     }
   }
   await browser.close(); srv.close(); process.exit(failed ? 1 : 0);
