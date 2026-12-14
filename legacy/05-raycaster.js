@@ -162,8 +162,53 @@ const Raycaster = (() => {
   const hiRivet = (c, x, y) => {
     c.fillStyle = "rgba(0,0,0,.3)"; c.fillRect(x - 0.5, y - 0.5, 1, 1);
   };
+  /* Part 2 (#45) helpers for the cave, forest, cobble, water and ceiling generators. They follow the same rules: a mark is a whole unit wide or broader, alpha is low
+     (0.16 or less, and 0.1 or less on ceilings, which are seen at grazing angles where a thin mark would blink), and a mark takes only black, white or the texture's own colours. */
+  /** n one-unit specks, dark with alpha da and light with alpha la, inside the rectangle. */
+  const hiGrit = (c, h, x, y, w, hh, n, da, la) => {
+    for (let i = 0; i < n; i++) { c.fillStyle = h() < 0.55 ? "rgba(0,0,0," + da + ")" : "rgba(255,255,255," + la + ")"; c.fillRect(q2(x + h() * (w - 1)), q2(y + h() * (hh - 1)), 1, 1); }
+  };
+  /** n soft blots of two to six units, dark or light: broad, so they survive minification. */
+  const hiBlots = (c, h, n, al, big) => {
+    for (let i = 0; i < n; i++) { c.fillStyle = (h() < 0.5 ? "rgba(0,0,0," : "rgba(255,255,255,") + al + ")"; c.beginPath(); c.ellipse(3 + h() * (T - 6), 3 + h() * (T - 6), 1 + h() * (big || 2), 1 + h() * (big || 2) * 0.7, h() * 3, 0, 7); c.fill(); }
+  };
+  /** A dome over the ellipse at cx, cy: lit toward the upper left, shaded toward the edge. */
+  const hiDome = (c, cx, cy, rx, ry, rot, la, da) => {
+    const g = c.createRadialGradient(cx - rx * 0.35, cy - ry * 0.4, 0, cx, cy, Math.max(rx, ry) * 1.15);
+    g.addColorStop(0, "rgba(255,255,255," + la + ")"); g.addColorStop(0.55, "rgba(255,255,255,0)"); g.addColorStop(1, "rgba(0,0,0," + da + ")");
+    c.fillStyle = g; c.beginPath(); c.ellipse(cx, cy, rx, ry, rot, 0, 7); c.fill();
+  };
+  /** A one-unit wavy line from x, y, l long, bulging by bump. */
+  const hiWave = (c, x, y, l, bump, col) => { c.strokeStyle = col; c.lineWidth = 1; c.beginPath(); c.moveTo(x, y); c.quadraticCurveTo(x + l / 2, y - bump, x + l, y); c.stroke(); };
+  /** Detail for GEN.noise, by its option d (grit when there is none). sf: a ceiling, which keeps to a few broad, faint marks. */
+  const HI_NOISE = {
+    grit(c, h, o, sf) {
+      hiGrit(c, h, 0, 0, T, T, sf ? 24 : (o.gn || 70), sf ? 0.06 : 0.1, sf ? 0.04 : 0.07); hiBlots(c, h, sf ? 8 : 6, 0.05);
+      for (let i = sf ? 0 : (o.peb || 0); i > 0; i--) { const pr = (o.pr || 1) + h() * (o.pr || 1) * 0.8; hiDome(c, 3 + h() * (T - 6), 3 + h() * (T - 6), pr + 0.5, pr, h() * 3, 0.1, 0.14); }
+    },
+    blades(c, h) { for (let i = 0; i < 60; i++) { c.fillStyle = h() < 0.5 ? "rgba(0,0,0,.12)" : "rgba(255,255,255,.09)"; c.fillRect(q2(h() * (T - 1)), q2(h() * (T - 5)), 1, 3 + ((h() * 3) | 0)); } hiBlots(c, h, 6, 0.05); },
+    clumps(c, h) { hiBlots(c, h, 26, 0.07, 3); hiGrit(c, h, 0, 0, T, T, 40, 0.08, 0.06); },
+    leaves(c, h) {
+      for (let i = 0; i < 46; i++) {
+        const x = 3 + h() * (T - 6), y = 3 + h() * (T - 6), an = h() * 3, dx = Math.cos(an) * 2, dy = Math.sin(an) * 2;
+        c.fillStyle = h() < 0.5 ? "rgba(0,0,0,.12)" : "rgba(255,255,255,.09)"; c.beginPath(); c.ellipse(x, y, 2.2, 1.1, an, 0, 7); c.fill();
+        c.strokeStyle = "rgba(0,0,0,.1)"; c.lineWidth = 1; c.beginPath(); c.moveTo(x - dx, y - dy); c.lineTo(x + dx, y + dy); c.stroke();
+      }
+    },
+    straw(c, h) {
+      for (let i = 0; i < 40; i++) { const x = 3 + h() * (T - 6), y = 3 + h() * (T - 6), an = h() * 3.14, l = 3 + h() * 3; c.strokeStyle = h() < 0.5 ? "rgba(0,0,0,.11)" : "rgba(255,255,255,.11)"; c.lineWidth = 1; c.beginPath(); c.moveTo(x, y); c.lineTo(x + Math.cos(an) * l, y + Math.sin(an) * l); c.stroke(); }
+      hiGrit(c, h, 0, 0, T, T, 24, 0.07, 0.05);
+    },
+    sand(c, h) { for (let i = 0; i < 7; i++) { const x = 2 + h() * (T - 32), y = 4 + h() * (T - 9), l = 14 + h() * 14, bp = 1.5 + h() * 1.5; hiWave(c, x, y, l, bp, "rgba(0,0,0,.07)"); hiWave(c, x, y + 1, l, bp, "rgba(255,255,255,.08)"); } hiGrit(c, h, 0, 0, T, T, 40, 0.07, 0.06); },
+    snow(c, h) { for (let i = 0; i < 8; i++) { c.fillStyle = "rgba(0,0,0,.05)"; c.beginPath(); c.ellipse(4 + h() * (T - 8), 4 + h() * (T - 8), 4 + h() * 5, 1.5 + h() * 1.5, 0, 0, 7); c.fill(); } hiGrit(c, h, 0, 0, T, T, 34, 0.07, 0.05); },
+    mud(c, h) {
+      for (let i = 0; i < 6; i++) { c.fillStyle = "rgba(255,255,255,.06)"; c.fillRect(q2(h() * (T - 14)), q2(h() * (T - 1)), 8 + h() * 6, 1); }
+      for (let i = 0; i < 8; i++) { c.fillStyle = "rgba(0,0,0,.1)"; c.beginPath(); c.ellipse(3 + h() * (T - 6), 3 + h() * (T - 6), 1.5, 1, h() * 3, 0, 7); c.fill(); }
+      hiGrit(c, h, 0, 0, T, T, 36, 0.09, 0.05);
+    },
+  };
   const GEN = {
-    blocks(c, a, b, r, o, h) {
+    blocks(c, a, b, r, o, h, sf) {
       const rows = o.rows || 4, cols = o.cols || 2, bh = T / rows, bw = T / cols;
       c.fillStyle = b; c.fillRect(0, 0, T, T);
       for (let y = 0; y < rows; y++) for (let x = -1; x < cols; x++) {
@@ -176,6 +221,7 @@ const Raycaster = (() => {
         c.save();
         for (let y = 0; y < rows; y++) for (let x = -1; x < cols; x++) {
           const off = (y % 2) * (o.offset == null ? bw / 2 : o.offset), bx = x * bw + off + 1, by = y * bh + 1, w = bw - 2, hh = bh - 2;
+          if (sf) { c.fillStyle = "rgba(0,0,0,.08)"; c.fillRect(bx - 1, by - 1, w + 2, 1); c.fillRect(bx - 1, by, 1, hh); c.fillStyle = "rgba(255,255,255,.04)"; c.fillRect(bx + 1, by + hh - 1, w - 2, 1); continue; } // a ceiling: one-unit joints and a faint lit edge, none of the half-unit marks
           c.fillStyle = "rgba(0,0,0,.12)"; c.fillRect(bx - 1, by - 1, w + 2, 0.5); c.fillRect(bx - 1, by, 0.5, hh); // the middle of the joint, half a unit
           c.fillStyle = "rgba(255,255,255,.08)"; c.fillRect(bx, by + 2, 0.5, hh - 4);
           c.fillStyle = "rgba(0,0,0,.1)"; c.fillRect(bx + w - 0.5, by + 2, 0.5, hh - 4);
@@ -223,37 +269,44 @@ const Raycaster = (() => {
         c.restore();
       }
     },
-    vaulted(c, a, b, r, o, h) { // ribbed stone vault seen from below
-      GEN.blocks(c, a, b, r, { rows: 2, cols: 2, offset: 0 }, h);
+    vaulted(c, a, b, r, o, h, sf) { // ribbed stone vault seen from below
+      GEN.blocks(c, a, b, r, { rows: 2, cols: 2, offset: 0 }, h, sf);
       c.fillStyle = b; c.fillRect(0, 0, T, 7); c.fillRect(0, 0, 7, T);
       c.fillStyle = "rgba(255,255,255,.1)"; c.fillRect(0, 7, T, 1); c.fillRect(7, 0, 1, T);
       c.fillStyle = "rgba(0,0,0,.35)"; c.fillRect(0, 6, T, 1); c.fillRect(6, 0, 1, T);
-      if (h) { // the ribs are rounded (a lit crown, a shaded underside) and built of wedge stones with a joint between each
+      if (h) { // the ribs are rounded (a lit crown, a shaded underside) and built of wedge stones with a joint between each; a vault is seen at grazing angles, so every mark is a whole unit
         c.save();
-        c.fillStyle = "rgba(255,255,255,.08)"; c.fillRect(0, 3, T, 0.5); c.fillRect(3, 0, 0.5, T);
-        c.fillStyle = "rgba(0,0,0,.12)"; c.fillRect(0, 5.5, T, 0.5); c.fillRect(5.5, 0, 0.5, T);
-        c.fillStyle = "rgba(0,0,0,.2)";
-        for (let x = 3 + h() * 8; x < T; x += 10 + h() * 8) c.fillRect(q2(x), 0, 0.5, 6);
-        for (let y = 10 + h() * 8; y < T; y += 10 + h() * 8) c.fillRect(0, q2(y), 6, 0.5);
+        c.fillStyle = "rgba(255,255,255,.07)"; c.fillRect(0, 3, T, 1); c.fillRect(3, 0, 1, T);
+        c.fillStyle = "rgba(0,0,0,.1)"; c.fillRect(0, 5, T, 1); c.fillRect(5, 0, 1, T);
+        c.fillStyle = "rgba(0,0,0,.14)";
+        for (let x = 3 + h() * 8; x < T; x += 10 + h() * 8) c.fillRect(q2(x), 0, 1, 6);
+        for (let y = 10 + h() * 8; y < T; y += 10 + h() * 8) c.fillRect(0, q2(y), 6, 1);
         c.restore();
       }
     },
-    fungal(c, a, b, r) { // damp cave rock with moss runs
-      GEN.strata(c, a, b, r, { n: 7, rough: 1 });
+    fungal(c, a, b, r, o, h) { // damp cave rock with moss runs
+      GEN.strata(c, a, b, r, { n: 7, rough: 1 }, h);
       for (let i = 0; i < 70; i++) { c.fillStyle = "rgba(60,110,70," + (0.18 + r() * 0.35) + ")"; c.fillRect(r() * T, T - r() * r() * T, 2 + r() * 6, 2 + r() * 4); }
+      if (h) { // moss specks gathered low on the wall, and a few drops of damp
+        c.save();
+        for (let i = 0; i < 40; i++) { c.fillStyle = "rgba(60,110,70,.16)"; c.fillRect(q2(h() * (T - 3)), q2(T - 1 - h() * h() * (T - 1)), 1 + ((h() * 3) | 0), 1); }
+        for (let i = 0; i < 10; i++) { c.fillStyle = "rgba(255,255,255,.1)"; c.fillRect(q2(h() * (T - 1)), q2(h() * (T - 1)), 1, 1); }
+        c.restore();
+      }
     },
-    spores(c, a, b, r) { // low cave roof, dark and damp
+    spores(c, a, b, r, o, h) { // low cave roof, dark and damp
       GEN.noise(c, a, b, r, { n: 130, s: 6 });
       for (let i = 0; i < 30; i++) { c.fillStyle = "rgba(50,90,60," + (0.15 + r() * 0.3) + ")"; c.fillRect(r() * T, r() * T, 2 + r() * 5, 2 + r() * 5); }
+      if (h) { c.save(); HI_NOISE.grit(c, h, {}, true); for (let i = 0; i < 6; i++) { c.fillStyle = "rgba(50,90,60,.08)"; c.beginPath(); c.ellipse(3 + h() * (T - 6), 3 + h() * (T - 6), 2 + h() * 3, 1.5 + h() * 2, h() * 3, 0, 7); c.fill(); } c.restore(); } // a roof: a few faint specks and damp patches
     },
-    flowstone(c, a, b, r) { // limestone curtains that taper and wander down the wall, over darker rock
+    flowstone(c, a, b, r, o, h) { // limestone curtains that taper and wander down the wall, over darker rock
       c.fillStyle = mixc(b, "#000000", 0.25); c.fillRect(0, 0, T, T);
       for (let i = 0; i < 70; i++) { c.fillStyle = mixc(b, a, r() * 0.35); const sz = 2 + r() * 5; c.fillRect(r() * T, T * 0.45 + r() * T * 0.55, sz, sz * 0.7); }
-      const drape = (x0, w0, len, col) => { // one curtain, drawn in short steps so it narrows and drifts
+      const st = [], drape = (x0, w0, len, col) => { // one curtain, drawn in short steps so it narrows and drifts
         let x = x0;
         for (let y = 0; y < len; y += 3) {
           const k = y / len, w = Math.max(1.5, w0 * (1 - 0.65 * k * k));
-          x += (r() - 0.5) * 1.2;
+          x += (r() - 0.5) * 1.2; st.push([x + (w0 - w) / 2, y, w]);
           for (const dx of [0, -T]) { // drawn twice so the texture tiles from cell to cell
             c.fillStyle = col; c.fillRect(x + dx + (w0 - w) / 2, y, w, 3);
             c.fillStyle = "rgba(255,250,235,.1)"; c.fillRect(x + dx + (w0 - w) / 2, y, 1, 3);
@@ -265,17 +318,33 @@ const Raycaster = (() => {
       for (let i = 0; i < 4; i++) drape(r() * T, 3 + ((r() * 3) | 0), T * (0.2 + r() * 0.3), mixc(a, "#ffffff", 0.06 + r() * 0.08));
       c.fillStyle = mixc(a, b, 0.2); c.fillRect(0, 0, T, 4); c.fillStyle = "rgba(0,0,0,.25)"; c.fillRect(0, 4, T, 1); // the ledge the curtains hang from
       for (let i = 0; i < 10; i++) { c.fillStyle = "rgba(255,244,220," + (0.2 + r() * 0.25) + ")"; c.fillRect(r() * T, r() * T, 1, 1); }
+      if (h) { // every curtain is fluted (a lit ridge down its middle and a groove beside it), the ledge has a lit lip, and the rock below is gritty
+        c.save();
+        for (const [x, y, w] of st) for (const dx of [0, -T]) {
+          c.fillStyle = "rgba(255,250,235,.1)"; c.fillRect(q2(x + dx + w / 2 - 0.5), y, 1, 3);
+          if (w > 5) { c.fillStyle = "rgba(0,0,0,.1)"; c.fillRect(q2(x + dx + w * 0.25 - 0.5), y, 1, 3); }
+        }
+        c.fillStyle = "rgba(255,250,235,.08)"; c.fillRect(0, 3, T, 1);
+        hiGrit(c, h, 0, T * 0.45, T, T * 0.55, 26, 0.1, 0.06);
+        c.restore();
+      }
     },
-    stalactites(c, a, b, r) { // cave roof from below: rough rock with the rounded bases of stalactites
+    stalactites(c, a, b, r, o, h) { // cave roof from below: rough rock with the rounded bases of stalactites
       GEN.noise(c, a, b, r, { n: 120, s: 6 });
+      const sc = [];
       for (let i = 0; i < 9; i++) {
-        const rr = 1.5 + r() * r() * 5, x = rr + 2 + r() * (T - 2 * rr - 4), y = rr + 2 + r() * (T - 2 * rr - 4);
+        const rr = 1.5 + r() * r() * 5, x = rr + 2 + r() * (T - 2 * rr - 4), y = rr + 2 + r() * (T - 2 * rr - 4); sc.push([x, y, rr]);
         c.fillStyle = "rgba(0,0,0,.35)"; c.beginPath(); c.arc(x + 1, y + 1, rr + 1, 0, 7); c.fill();
         c.fillStyle = mixc(a, b, 0.25); c.beginPath(); c.arc(x, y, rr, 0, 7); c.fill();
         c.fillStyle = mixc(a, "#ffffff", 0.1); c.beginPath(); c.arc(x - rr * 0.25, y - rr * 0.25, rr * 0.4, 0, 7); c.fill();
       }
+      if (h) { // a roof: each stalactite base is a faint dome with a growth ring, and a few specks of grit
+        c.save(); HI_NOISE.grit(c, h, {}, true);
+        for (const [x, y, rr] of sc) { hiDome(c, x, y, rr, rr, 0, 0.08, 0.1); if (rr > 3) { c.strokeStyle = "rgba(0,0,0,.06)"; c.lineWidth = 1; c.beginPath(); c.arc(x, y, rr * 0.55, 0, 7); c.stroke(); } }
+        c.restore();
+      }
     },
-    planks(c, a, b, r, o, h) {
+    planks(c, a, b, r, o, h, sf) {
       const n = o.n || 4, pw = T / n;
       for (let i = 0; i < n; i++) { c.fillStyle = mixc(a, b, r() * 0.45); if (o.h) c.fillRect(0, i * pw, T, pw); else c.fillRect(i * pw, 0, pw, T); c.fillStyle = "rgba(0,0,0,.35)"; if (o.h) c.fillRect(0, i * pw, T, 1); else c.fillRect(i * pw, 0, 1, T); }
       c.fillStyle = "rgba(0,0,0,.3)"; for (let i = 0; i < n; i++) { const j = (r() * T) | 0; if (o.h) c.fillRect(j, i * pw, 1, pw); else c.fillRect(i * pw, j, pw, 1); }
@@ -295,18 +364,20 @@ const Raycaster = (() => {
           for (let i = 0; i < n; i++) {
             const p0 = i * pw, bx = vert ? p0 : 0, by = vert ? 0 : p0, bw = vert ? pw : T, bh = vert ? T : pw;
             // a lit and a shaded edge at the seam, then wood grain along the board and, now and then, a knot
-            c.fillStyle = "rgba(0,0,0,.1)"; if (vert) c.fillRect(p0 + 1, 0, 1, T); else c.fillRect(0, p0 + 1, T, 1);
-            c.fillStyle = "rgba(255,255,255,.07)"; if (vert) c.fillRect(p0 + 2, 0, 1, T); else c.fillRect(0, p0 + 2, T, 1);
-            hiLines(c, h, bx, by + (vert ? 0 : 2), bw - (vert ? 2 : 0), bh - (vert ? 0 : 3), 4 + ((h() * 3) | 0), "rgba(0,0,0,.12)", vert);
-            hiLines(c, h, bx, by + (vert ? 0 : 2), bw - (vert ? 2 : 0), bh - (vert ? 0 : 3), 2, "rgba(255,255,255,.07)", vert);
-            if (h() < 0.4) {
+            c.fillStyle = sf ? "rgba(0,0,0,.06)" : "rgba(0,0,0,.1)"; if (vert) c.fillRect(p0 + 1, 0, 1, T); else c.fillRect(0, p0 + 1, T, 1);
+            c.fillStyle = sf ? "rgba(255,255,255,.04)" : "rgba(255,255,255,.07)"; if (vert) c.fillRect(p0 + 2, 0, 1, T); else c.fillRect(0, p0 + 2, T, 1);
+            hiLines(c, h, bx, by + (vert ? 0 : 2), bw - (vert ? 2 : 0), bh - (vert ? 0 : 3), sf ? 0 : 4 + ((h() * 3) | 0), "rgba(0,0,0,.12)", vert);
+            hiLines(c, h, bx, by + (vert ? 0 : 2), bw - (vert ? 2 : 0), bh - (vert ? 0 : 3), sf ? 0 : 2, "rgba(255,255,255,.07)", vert);
+            if (!sf && h() < 0.4) { // a ceiling has no knots or nail heads: they would blink at grazing angles
               const kx = vert ? p0 + 3 + h() * (pw - 6) : 8 + h() * (T - 16), ky = vert ? 8 + h() * (T - 16) : p0 + 3 + h() * (pw - 6);
               c.fillStyle = "rgba(0,0,0,.2)"; c.beginPath(); c.ellipse(kx, ky, vert ? 0.9 : 1.5, vert ? 1.5 : 0.9, 0, 0, 7); c.fill();
               c.strokeStyle = "rgba(0,0,0,.1)"; c.lineWidth = 0.5; c.beginPath(); c.ellipse(kx, ky, vert ? 1.7 : 2.8, vert ? 2.8 : 1.7, 0, 0, 7); c.stroke();
             }
-            for (const e of [2.5, T - 2.5]) hiRivet(c, vert ? p0 + pw / 2 : e, vert ? e : p0 + pw / 2); // a nail head at each end of the board
+            if (!sf) for (const e of [2.5, T - 2.5]) hiRivet(c, vert ? p0 + pw / 2 : e, vert ? e : p0 + pw / 2); // a nail head at each end of the board
           }
-          if (o.beams) { hiLines(c, h, 0, 0, T, 7, 3, "rgba(0,0,0,.14)"); hiLines(c, h, 0, 30, T, 7, 3, "rgba(0,0,0,.14)"); hiLines(c, h, 0, 0, T, 7, 1, "rgba(255,255,255,.08)"); hiLines(c, h, 0, 30, T, 7, 1, "rgba(255,255,255,.08)"); }
+          if (o.beams) for (const y0 of [0, 30]) { // the beams are rounded: a lit crown and a shaded underside, in broad two-unit bands
+            c.fillStyle = "rgba(255,255,255,.06)"; c.fillRect(0, y0 + 1, T, 2); c.fillStyle = "rgba(0,0,0,.1)"; c.fillRect(0, y0 + 5, T, 2);
+          }
         }
         c.restore();
       }
@@ -330,32 +401,94 @@ const Raycaster = (() => {
         c.restore();
       }
     },
-    noise(c, a, b, r, o) {
+    noise(c, a, b, r, o, h, sf) {
       c.fillStyle = a; c.fillRect(0, 0, T, T);
       for (let i = 0; i < (o.n || 80); i++) { c.fillStyle = mixc(a, b, r()); c.globalAlpha = 0.55; const s = 1 + r() * (o.s || 5); c.fillRect(r() * T, r() * T, s, s); }
       c.globalAlpha = 1;
+      if (h) { c.save(); HI_NOISE[o.d || "grit"](c, h, o, sf); c.restore(); } // fine grit, or the kind of ground o.d names
     },
-    cobble(c, a, b, r) {
+    cobble(c, a, b, r, o, h) {
       c.fillStyle = b; c.fillRect(0, 0, T, T);
-      for (let y = 0; y < 5; y++) for (let x = 0; x < 5; x++) { c.fillStyle = mixc(a, b, r() * 0.45); c.beginPath(); c.ellipse(x * 13 + 6 + r() * 3, y * 13 + 6 + r() * 3, 5 + r() * 1.5, 4.6 + r() * 1.5, r() * 3, 0, 7); c.fill(); }
+      const st = [];
+      for (let y = 0; y < 5; y++) for (let x = 0; x < 5; x++) {
+        c.fillStyle = mixc(a, b, r() * 0.45); c.beginPath();
+        const cx = x * 13 + 6 + r() * 3, cy = y * 13 + 6 + r() * 3, rx = 5 + r() * 1.5, ry = 4.6 + r() * 1.5, rot = r() * 3;
+        c.ellipse(cx, cy, rx, ry, rot, 0, 7); c.fill(); st.push([cx, cy, rx, ry, rot]);
+      }
+      if (h) { // each stone is a dome with a shadowed joint around it, and grains on top; gravel has smaller shading and more grains
+        c.save();
+        const gv = o.d === "gravel";
+        for (const [cx, cy, rx, ry, rot] of st) {
+          if (!gv) { c.strokeStyle = "rgba(0,0,0,.12)"; c.lineWidth = 1; c.beginPath(); c.ellipse(cx, cy, rx + 0.5, ry + 0.5, rot, 0, 7); c.stroke(); }
+          hiDome(c, cx, cy, rx, ry, rot, gv ? 0.08 : 0.14, gv ? 0.12 : 0.2);
+        }
+        hiGrit(c, h, 0, 0, T, T, gv ? 90 : 36, 0.1, 0.07);
+        c.restore();
+      }
     },
-    trunks(c, a, b, r) { // a wall of forest: dark leaves with trunks in front
+    trunks(c, a, b, r, o, h) { // a wall of forest: dark leaves with trunks in front
       c.fillStyle = mixc(a, "#000000", 0.35); c.fillRect(0, 0, T, T);
       for (let i = 0; i < 90; i++) { c.fillStyle = mixc(a, r() < 0.5 ? "#000000" : "#9fd08c", r() * 0.4); c.globalAlpha = 0.7; const s = 3 + r() * 7; c.fillRect(r() * T, r() * T * 0.8, s, s); }
       c.globalAlpha = 1;
-      for (let x = 2; x < T; x += 12 + ((r() * 8) | 0)) { const w = 4 + ((r() * 5) | 0); c.fillStyle = b; c.fillRect(x, 0, w, T); c.fillStyle = "rgba(255,255,255,.1)"; c.fillRect(x, 0, 1, T); c.fillStyle = "rgba(0,0,0,.25)"; c.fillRect(x + w - 1, 0, 1, T); }
+      const tk = [];
+      for (let x = 2; x < T; x += 12 + ((r() * 8) | 0)) { const w = 4 + ((r() * 5) | 0); c.fillStyle = b; c.fillRect(x, 0, w, T); c.fillStyle = "rgba(255,255,255,.1)"; c.fillRect(x, 0, 1, T); c.fillStyle = "rgba(0,0,0,.25)"; c.fillRect(x + w - 1, 0, 1, T); tk.push([x, w]); }
       c.fillStyle = mixc(a, "#000000", 0.5); c.fillRect(0, T - 6, T, 6);
+      if (h) { // leaf dapples between the trunks, bark grooves and now and then a knot on each trunk, and litter on the ground
+        c.save();
+        const onTrunk = (x) => tk.some(([tx, tw]) => x > tx - 2 && x < tx + tw + 1);
+        for (let i = 0; i < 44; i++) { const x = q2(h() * (T - 3)), y = q2(h() * T * 0.78); c.fillStyle = h() < 0.5 ? "rgba(0,0,0,.1)" : "rgba(159,208,140,.09)"; if (!onTrunk(x)) c.fillRect(x, y, 2, 2); }
+        for (const [x, w] of tk) {
+          for (let i = 1 + ((w / 3) | 0); i > 0; i--) { const len = 8 + h() * 16; c.fillStyle = "rgba(0,0,0,.14)"; c.fillRect(q2(x + 1 + h() * (w - 3)), q2(h() * (T - 6 - len)), 1, len); }
+          if (h() < 0.5) { c.fillStyle = "rgba(0,0,0,.14)"; c.beginPath(); c.ellipse(x + w / 2, 6 + h() * (T - 20), 1, 1.6, 0, 0, 7); c.fill(); }
+        }
+        hiGrit(c, h, 0, T - 6, T, 6, 18, 0.14, 0.1);
+        c.restore();
+      }
     },
-    strata(c, a, b, r, o) { // layered rock
-      const n = o.n || 7; let y = 0;
-      for (let i = 0; i < n + 2 && y < T; i++) { const h = T / n * (0.6 + r() * 0.8); c.fillStyle = mixc(a, b, r()); c.fillRect(0, y, T, h + 1); c.fillStyle = "rgba(0,0,0,.2)"; c.fillRect(0, y, T, 1); y += h; }
+    strata(c, a, b, r, o, h) { // layered rock
+      const n = o.n || 7, lay = [], crk = []; let y = 0;
+      for (let i = 0; i < n + 2 && y < T; i++) { const lh = T / n * (0.6 + r() * 0.8); c.fillStyle = mixc(a, b, r()); c.fillRect(0, y, T, lh + 1); c.fillStyle = "rgba(0,0,0,.2)"; c.fillRect(0, y, T, 1); lay.push([y, lh]); y += lh; }
       for (let i = 0; i < (o.rough ? 60 : 24); i++) { c.fillStyle = r() < 0.5 ? "rgba(0,0,0,.18)" : "rgba(255,255,255,.08)"; const s = 2 + r() * 6; c.fillRect(r() * T, r() * T, s, s * 0.6); }
-      c.strokeStyle = "rgba(0,0,0,.3)"; c.lineWidth = 1; for (let i = 0; i < 4; i++) { let x = r() * T, yy = 0; c.beginPath(); c.moveTo(x, yy); while (yy < T) { x += (r() - 0.5) * 10; yy += 6 + r() * 10; c.lineTo(x, yy); } c.stroke(); }
+      c.strokeStyle = "rgba(0,0,0,.3)"; c.lineWidth = 1; for (let i = 0; i < 4; i++) { let x = r() * T, yy = 0; const pl = [[x, yy]]; c.beginPath(); c.moveTo(x, yy); while (yy < T) { x += (r() - 0.5) * 10; yy += 6 + r() * 10; c.lineTo(x, yy); pl.push([x, yy]); } c.stroke(); crk.push(pl); }
+      if (h) { // a lit lip under each bedding line, faint bedding inside the layers, a lit side on every crack, and pits and grit in the face
+        c.save();
+        for (const [ly, lh] of lay) {
+          c.fillStyle = "rgba(255,255,255,.07)"; c.fillRect(0, ly + 1, T, 1);
+          for (let i = 0; i < 2; i++) { const l = 8 + h() * 14; c.fillStyle = h() < 0.6 ? "rgba(0,0,0,.08)" : "rgba(255,255,255,.07)"; c.fillRect(q2(h() * (T - l)), q2(ly + 2 + h() * Math.max(0, lh - 3)), l, 1); }
+        }
+        c.strokeStyle = "rgba(255,255,255,.08)"; c.lineWidth = 1;
+        for (const pl of crk) { c.beginPath(); pl.forEach(([px, py], j) => (j ? c.lineTo(px + 1, py) : c.moveTo(px + 1, py))); c.stroke(); }
+        for (let i = o.rough ? 16 : 8; i > 0; i--) { const px = 3 + h() * (T - 6), py = 3 + h() * (T - 6); c.fillStyle = "rgba(0,0,0,.12)"; c.beginPath(); c.ellipse(px, py, 1.5, 1, 0, 0, 7); c.fill(); c.fillStyle = "rgba(255,255,255,.08)"; c.fillRect(q2(px - 1), q2(py + 1), 2, 1); }
+        hiGrit(c, h, 0, 0, T, T, o.rough ? 60 : 36, 0.1, 0.07);
+        c.restore();
+      }
     },
-    water(c, a, b, r) {
+    water(c, a, b, r, o, h) {
       c.fillStyle = a; c.fillRect(0, 0, T, T); c.strokeStyle = b; c.lineWidth = 1.5; c.globalAlpha = 0.6;
-      for (let i = 0; i < 9; i++) { const x = r() * T, y = r() * T; c.beginPath(); c.moveTo(x, y); c.quadraticCurveTo(x + 6, y - 4, x + 12, y); c.quadraticCurveTo(x + 18, y + 4, x + 24, y); c.stroke(); }
+      const wv = [];
+      for (let i = 0; i < 9; i++) { const x = r() * T, y = r() * T; wv.push([x, y]); c.beginPath(); c.moveTo(x, y); c.quadraticCurveTo(x + 6, y - 4, x + 12, y); c.quadraticCurveTo(x + 18, y + 4, x + 24, y); c.stroke(); }
       c.globalAlpha = 1;
+      if (h) { // water: a lit crest and a shaded underside on every ripple (the ripple frames carry them along); ice: cracks and frost; swamp: murk and duckweed
+        c.save();
+        if (o.d === "ice") {
+          for (let i = 0; i < 4; i++) {
+            let x = h() * T, y = 0; const pl = [[x, y]]; while (y < T) { x += (h() - 0.5) * 8; y += 5 + h() * 8; pl.push([x, y]); }
+            for (const [col, dx] of [["rgba(0,0,0,.1)", 1], ["rgba(255,255,255,.14)", 0]]) { c.strokeStyle = col; c.lineWidth = 1; c.beginPath(); pl.forEach(([px, py], j) => (j ? c.lineTo(px + dx, py) : c.moveTo(px + dx, py))); c.stroke(); }
+          }
+          hiGrit(c, h, 0, 0, T, T, 30, 0.06, 0.1); hiBlots(c, h, 8, 0.05, 4);
+        } else {
+          for (const [x, y] of wv) for (const [dy, col] of [[-1.5, "rgba(255,255,255,.1)"], [2, "rgba(0,0,0,.1)"]]) {
+            c.strokeStyle = col; c.lineWidth = 1; c.beginPath(); c.moveTo(x, y + dy); c.quadraticCurveTo(x + 6, y - 4 + dy, x + 12, y + dy); c.quadraticCurveTo(x + 18, y + 4 + dy, x + 24, y + dy); c.stroke();
+          }
+          hiBlots(c, h, 6, 0.05, 4);
+          if (o.d === "swamp") {
+            for (let i = 0; i < 10; i++) { c.fillStyle = "rgba(0,0,0,.12)"; c.beginPath(); c.ellipse(3 + h() * (T - 6), 3 + h() * (T - 6), 2 + h() * 2, 1.5 + h(), h() * 3, 0, 7); c.fill(); }
+            for (let i = 0; i < 12; i++) { const x = h() * (T - 4), y = h() * (T - 4); c.fillStyle = "rgba(159,208,140,.12)"; for (let k = 0; k < 3; k++) c.fillRect(q2(x + h() * 3), q2(y + h() * 3), 1, 1); }
+          } else if (o.bed) for (let i = 0; i < 8; i++) hiDome(c, 3 + h() * (T - 6), 3 + h() * (T - 6), 1.8, 1.4, h() * 3, 0.06, 0.1);
+          else hiGrit(c, h, 0, 0, T, T, 14, 0.05, 0.08);
+        }
+        c.restore();
+      }
     },
   };
   const GEN_OF = { // setting.textures3d gen names -> generator and options
@@ -364,10 +497,10 @@ const Raycaster = (() => {
     rough: ["noise", { n: 110, s: 6 }], packed_dirt: ["noise", { n: 90, s: 4 }], forest_floor: ["noise", { n: 150, s: 3 }], canopy: ["noise", { n: 170, s: 7 }], cobble: ["cobble", {}], sky: ["noise", {}],
     thicket: ["trunks", {}], cliff: ["strata", {}], sandstone: ["strata", { n: 5 }], ice_wall: ["blocks", { rows: 3, cols: 2 }], cave_rock: ["strata", { n: 9, rough: 1 }], fungal: ["fungal", {}], spores: ["spores", {}], flowstone: ["flowstone", {}], stalactites: ["stalactites", {}], dwarven_hall: ["hall", {}], vaulted: ["vaulted", {}], marble_wall: ["blocks", { rows: 2, cols: 1, band: 1 }],
   };
-  const FLOOR_OF = { stone: ["blocks", { rows: 2, cols: 2, offset: 0 }], cobblestone: ["cobble", {}], dirt: ["noise", { n: 90, s: 4 }], grass: ["noise", { n: 170, s: 3 }], wood_planks: ["planks", { h: 1 }], water: ["water", {}], mud: ["noise", { n: 60, s: 8 }], rubble: ["noise", { n: 45, s: 10 }],
-    sand: ["noise", { n: 120, s: 3 }], snow: ["noise", { n: 60, s: 5 }], ice: ["water", {}], marble: ["blocks", { rows: 1, cols: 1, offset: 0 }], tile: ["blocks", { rows: 4, cols: 4, offset: 0 }], carpet: ["noise", { n: 200, s: 2 }],
-    brick: ["blocks", { rows: 8, cols: 4 }], gravel: ["cobble", {}], moss: ["noise", { n: 170, s: 3 }], swamp: ["water", {}], shallows: ["water", {}], basalt: ["blocks", { rows: 2, cols: 2, offset: 0 }], ash: ["noise", { n: 100, s: 4 }],
-    farmland: ["planks", { h: 1, n: 5, soil: 1 }], cave: ["noise", { n: 110, s: 6 }], leaves: ["noise", { n: 190, s: 4 }], straw: ["noise", { n: 200, s: 3 }] };
+  const FLOOR_OF = { stone: ["blocks", { rows: 2, cols: 2, offset: 0 }], cobblestone: ["cobble", {}], dirt: ["noise", { n: 90, s: 4, peb: 4 }], grass: ["noise", { n: 170, s: 3, d: "blades" }], wood_planks: ["planks", { h: 1 }], water: ["water", {}], mud: ["noise", { n: 60, s: 8, d: "mud" }], rubble: ["noise", { n: 45, s: 10, peb: 12, pr: 2.5 }],
+    sand: ["noise", { n: 120, s: 3, d: "sand" }], snow: ["noise", { n: 60, s: 5, d: "snow" }], ice: ["water", { d: "ice" }], marble: ["blocks", { rows: 1, cols: 1, offset: 0 }], tile: ["blocks", { rows: 4, cols: 4, offset: 0 }], carpet: ["noise", { n: 200, s: 2, gn: 110 }],
+    brick: ["blocks", { rows: 8, cols: 4 }], gravel: ["cobble", { d: "gravel" }], moss: ["noise", { n: 170, s: 3, d: "clumps" }], swamp: ["water", { d: "swamp" }], shallows: ["water", { bed: 1 }], basalt: ["blocks", { rows: 2, cols: 2, offset: 0 }], ash: ["noise", { n: 100, s: 4, gn: 90 }],
+    farmland: ["planks", { h: 1, n: 5, soil: 1 }], cave: ["noise", { n: 110, s: 6, peb: 6 }], leaves: ["noise", { n: 190, s: 4, d: "leaves" }], straw: ["noise", { n: 200, s: 3, d: "straw" }] };
   const GLOW = { // glow layers drawn over some wall and ceiling textures
     fungal(c, r) { // clusters of shelf fungus: a bright cap edge over a softer body
       for (let k = 0; k < 4; k++) {
@@ -385,9 +518,9 @@ const Raycaster = (() => {
     },
   };
   const glowOf = (spec, seed) => { if (!GLOW[spec]) return null; const r = prng(seed + 101); return (c) => GLOW[spec](c, r); };
-  function genTex(spec, colors, seed, plain) { // plain: never take the High-only detail (ceilings, which #45 part 2 does)
+  function genTex(spec, colors, seed, soft) { // soft: a ceiling, which takes the High-only detail in a broad, faint form (#45 part 2)
     const [kind, o] = GEN_OF[spec] || ["noise", {}], r = prng(seed);
-    return (c, h) => GEN[kind](c, colors[0], colors[1], r, o, plain ? null : h);
+    return (c, h) => GEN[kind](c, colors[0], colors[1], r, o, h, soft);
   }
   /** RIPPLE_N frames of a water texture: frame 0 is the texture itself, the others shift its rows and columns by a wave that moves from frame to frame. The shifts wrap,
       so the tile still joins its neighbours, and they are whole texels, so no per-pixel trigonometry happens while drawing. */
@@ -446,7 +579,7 @@ const Raycaster = (() => {
         c.save();
         hiLines(c, h, 0, 3, T, 27, 10, "rgba(255,255,255,.05)"); hiLines(c, h, 0, 33, T, 28, 10, "rgba(0,0,0,.06)");
         hiBevel(c, 0, 0, T, 3, 0.2, 0.25); hiBevel(c, 0, 30, T, 3, 0.2, 0.25); hiBevel(c, 0, T - 3, T, 3, 0.2, 0.25);
-        for (let y = 8; y < T; y += 16) for (let x = 6; x < T; x += 13) { hiBevel(c, x, y, 3, 3, 0.22, 0); c.fillStyle = "rgba(255,255,255,.25)"; c.fillRect(x + 1, y + 1, 0.5, 0.5); }
+        for (let y = 8; y < T; y += 16) for (let x = 6; x < T; x += 13) { hiBevel(c, x, y, 3, 3, 0.22, 0); c.fillStyle = "rgba(255,255,255,.2)"; c.fillRect(x + 1, y + 1, 1, 1); }
         hiBevel(c, 50, 34, 5, 7, 0.3, 0.3);
         for (let i = 0; i < 8; i++) { c.fillStyle = "rgba(0,0,0,.1)"; c.fillRect(q2(2 + h() * 58), q2(55 + h() * 6), 1 + ((h() * 3) | 0) * 0.5, 0.5); }
         c.restore();
@@ -460,7 +593,7 @@ const Raycaster = (() => {
       c.fillStyle = "#3d4148"; for (let x = 4; x < T; x += 12) c.fillRect(x, 0, 4, T); for (let y = 6; y < T; y += 18) c.fillRect(0, y, T, 3); c.fillStyle = "#6d737c"; for (let x = 4; x < T; x += 12) c.fillRect(x, 0, 1, T);
       if (h) { // High: each bar is rounded (a shaded far edge), the cross bars are bevelled, the crossings are riveted, and the iron is pitted; the gaps stay clear
         c.save();
-        for (let x = 4; x < T; x += 12) { c.fillStyle = "rgba(0,0,0,.3)"; c.fillRect(x + 3.5, 0, 0.5, T); c.fillStyle = "rgba(255,255,255,.1)"; c.fillRect(x + 1.5, 0, 0.5, T); }
+        for (let x = 4; x < T; x += 12) { c.fillStyle = "rgba(0,0,0,.3)"; c.fillRect(x + 3.5, 0, 0.5, T); c.fillStyle = "rgba(255,255,255,.1)"; c.fillRect(x + 1, 0, 1, T); }
         for (let y = 6; y < T; y += 18) { hiBevel(c, 0, y, T, 3, 0.14, 0.28); for (let x = 4; x < T; x += 12) hiRivet(c, x + 2, y + 1.5); }
         for (let i = 0; i < 14; i++) { c.fillStyle = "rgba(0,0,0,.12)"; c.fillRect(q2(4 + ((h() * 5) | 0) * 12 + 0.5 + h() * 2.5), q2(h() * (T - 1)), 0.5, 0.5 + ((h() * 3) | 0) * 0.5); }
         c.restore();
@@ -512,7 +645,7 @@ const Raycaster = (() => {
           c.fillStyle = "rgba(0,0,0,.09)"; c.fillRect(Math.round(2.244 + k * 8.976), 8, 1, T - 14);
         }
         c.fillStyle = "rgba(0,0,0,.18)"; c.fillRect(0, 7, T, 1);
-        for (let x = 6; x < T; x += 12) { c.fillStyle = "rgba(0,0,0,.3)"; c.fillRect(x, 0, 1.5, 7); c.fillStyle = "rgba(255,255,255,.2)"; c.fillRect(x - 0.5, 1.5, 0.5, 4); }
+        for (let x = 6; x < T; x += 12) { c.fillStyle = "rgba(0,0,0,.3)"; c.fillRect(x, 0, 1.5, 7); c.fillStyle = "rgba(255,255,255,.2)"; c.fillRect(x - 1, 2, 1, 4); }
         c.fillStyle = "rgba(255,255,255,.14)"; for (let x = 1; x < T; x += 4) c.fillRect(x, T - 5, 2, 0.5);
         c.restore();
       }
@@ -557,12 +690,12 @@ const Raycaster = (() => {
         c.save();
         const dk = "rgba(0,0,0,.2)";
         hiLines(c, h, 11, 8, 42, 3, 2, dk); hiLines(c, h, 11, 51, 42, 3, 2, dk); hiLines(c, h, 11, 8, 3, 46, 2, dk, true); hiLines(c, h, 51, 8, 2, 46, 1, dk, true);
-        c.fillStyle = "rgba(255,255,255,.12)"; c.fillRect(26, 11, 0.5, 40); c.fillRect(39, 11, 0.5, 40); c.fillRect(14, 24, 37, 0.5); c.fillRect(14, 38, 37, 0.5);
+        c.fillStyle = "rgba(255,255,255,.1)"; c.fillRect(26, 11, 1, 40); c.fillRect(39, 11, 1, 40); c.fillRect(14, 24, 37, 1); c.fillRect(14, 38, 37, 1);
         for (let ry = 0; ry < 3; ry++) for (let rx = 0; rx < 3; rx++) {
           const px = 14 + rx * 13, py = 11 + ry * 14;
           c.fillStyle = "rgba(0,0,0,.2)"; c.fillRect(px, py + 11.5, 11, 0.5); c.fillRect(px + 10.5, py + 1, 0.5, 11);
-          c.strokeStyle = "rgba(255,255,255,.16)"; c.lineWidth = 0.5; c.beginPath(); c.moveTo(px + 2 + h() * 2, py + 8); c.lineTo(px + 6 + h() * 2, py + 3); c.stroke();
-          c.fillStyle = "rgba(255,255,255,.25)"; c.fillRect(q2(px + 2 + h() * 6), q2(py + 4 + h() * 5), 0.5, 0.5);
+          c.strokeStyle = "rgba(255,255,255,.12)"; c.lineWidth = 1; c.beginPath(); c.moveTo(px + 2 + h() * 2, py + 8); c.lineTo(px + 6 + h() * 2, py + 3); c.stroke();
+          c.fillStyle = "rgba(255,255,255,.2)"; c.fillRect(q2(px + 2 + h() * 6), q2(py + 4 + h() * 5), 1, 1);
         }
         c.restore();
       }
