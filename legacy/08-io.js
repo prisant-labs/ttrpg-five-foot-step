@@ -45,7 +45,8 @@ const IO = (() => {
     const st = Editor.state, L = Editor.level(), player = !!o.player, creatures = player && !!o.creatures;
     let cv;
     try { cv = Render2D.renderToCanvas(st.map, player ? playerView(L, { creatures }) : L, o.pxPerCell, { styleId: o.styleId, showGrid: o.showGrid, showLight: st.showLight, labels: player ? creatures : o.labels, dpr: Math.max(1, o.pxPerCell / 40) }); } catch (e) { UI.toast("Could not render the image: " + e.message, "error"); return; }
-    const name = fileName(st.map).replace(".battlemap.json", "") + "-" + (L.name.toLowerCase().replace(/[^a-z0-9]+/g, "-") || "level") + (player ? "-player" : "") + "-" + o.pxPerCell + "px.png";
+    // A Player copy goes to the players, so its file name carries neither the map name nor the level name (either can give the plot away).
+    const lvIdx = Math.max(0, st.map.levels.indexOf(L)), name = player ? "handout-level-" + (lvIdx + 1) + "-player-" + o.pxPerCell + "px.png" : fileName(st.map).replace(".battlemap.json", "") + "-" + (L.name.toLowerCase().replace(/[^a-z0-9]+/g, "-") || "level") + "-" + o.pxPerCell + "px.png";
     cv.toBlob(async (blob) => {
       if (!blob) { UI.toast("This browser could not encode an image that large. Try a smaller scale.", "error"); return; }
       const ok = await saveBlob(blob, name);

@@ -140,7 +140,45 @@ const path = require('path'), fs = require('fs');
   });
   check('edge panel: archway has no State, a window shows its type, a barred door shows State', !panel.arch.state && panel.arch.door === 'archway' && panel.win.window === 'stained' && panel.bar.state && panel.bar.door === 'barred', panel);
 
-  check('no console errors', errors.length === 0, errors);
+  // 5. Bird's-eye Walk (prototypes/spike3d, over http): an archway is an open stone frame. No leaf, no prompt, E changes nothing, and the walker passes.
+  {
+    const http = require('http');
+    const ROOT = process.cwd(), MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.json': 'application/json', '.css': 'text/css' };
+    const server = http.createServer((req, res) => {
+      const f = path.join(ROOT, decodeURIComponent(req.url.split('?')[0]));
+      if (!f.startsWith(ROOT) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) { res.writeHead(404); res.end('no'); return; }
+      res.writeHead(200, { 'content-type': MIME[path.extname(f)] || 'application/octet-stream' }); res.end(fs.readFileSync(f));
+    });
+    await new Promise((r) => server.listen(0, '127.0.0.1', r));
+    const bpage = await (await browser.newContext({ viewport: { width: 1200, height: 800 } })).newPage();
+    const berrors = []; bpage.on('pageerror', (e) => berrors.push(e.message));
+    try {
+      await bpage.goto('http://127.0.0.1:' + server.address().port + '/prototypes/spike3d/index.html');
+      await bpage.waitForFunction(() => window.Spike && window.Spike.world, null, { timeout: 30000 });
+      const m = JSON.parse(fs.readFileSync(path.join(ROOT, 'prototypes/spike3d/maps/st-orrins-rest.json'), 'utf8')), L = m.levels[0];
+      m.levels = [L]; L.width = 6; L.height = 5;
+      L.cells = Array.from({ length: 5 }, () => Array.from({ length: 6 }, () => ({ terrainId: 'stone' })));
+      L.edges = [{ x: 3, y: 2, side: 'w', type: 'door', state: 'open', variant: 'archway' }]; L.objects = [];
+      await bpage.setInputFiles('#file', { name: 'arch.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(m)) });
+      await bpage.waitForFunction(() => window.Spike.world.map.levels.length === 1 && window.Spike.world.map.levels[0].width === 6, null, { timeout: 15000 });
+      await bpage.screenshot({ path: 'e2e/out/x-birdseye-archway-overview.png' });
+      await bpage.keyboard.press('Tab');
+      await bpage.waitForFunction(() => window.Spike.state.mode === 'walk');
+      const setP = (x, z) => bpage.evaluate(([x, z]) => { Object.assign(Spike.state.P, { x, z, a: 0, vx: 0, vz: 0 }); }, [x, z]);
+      await setP(2.45, 2.5); await bpage.waitForTimeout(250);
+      const snap = () => bpage.evaluate(() => ({ ahead: Spike.doorAhead(), can: Spike.canStand(2.99, 2.5), prompt: (document.getElementById('prompt') || {}).textContent || '', doors: Spike.world.levels.reduce((n, lv) => n + lv.doors.size, 0), edge: JSON.stringify(Spike.world.map.levels[0].edges) }));
+      const b0 = await snap();
+      await bpage.screenshot({ path: 'e2e/out/x-birdseye-archway-walk.png' });
+      await bpage.keyboard.press('e'); await bpage.waitForTimeout(900);
+      const b1 = await snap();
+      await setP(2.45, 2.5); await bpage.keyboard.down('w'); await bpage.waitForTimeout(1500); await bpage.keyboard.up('w');
+      const bx = await bpage.evaluate(() => Spike.state.P.x);
+      check("Bird's-eye Walk, archway: no door ahead, no prompt, no leaf in the doors map", b0.ahead === null && b0.prompt.trim() === '' && b0.doors === 0, b0);
+      check("Bird's-eye Walk, archway: E changes nothing and the opening stays passable", JSON.stringify(b0) === JSON.stringify(b1) && b1.can === true, { b0, b1 });
+      check("Bird's-eye Walk, archway: the walker passes through (x ends past 3.5)", bx > 3.5, bx);
+      check("Bird's-eye page had no errors", berrors.length === 0, berrors);
+    } finally { server.close(); }
+  }  check('no console errors', errors.length === 0, errors);
   await browser.close();
   console.log(failed ? failed + ' check(s) failed' : 'all door and window type checks passed');
   process.exit(failed ? 1 : 0);
