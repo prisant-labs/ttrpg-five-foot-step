@@ -1433,6 +1433,16 @@ const Render2D = (() => {
       c.fillStyle = "#0f1518"; c.beginPath(); c.arc(hd.rotate.x, hd.rotate.y, s * 1.15, 0, TAU); c.fill(); c.stroke();
       c.fillRect(hd.resize.x - s, hd.resize.y - s, s * 2, s * 2); c.strokeRect(hd.resize.x - s, hd.resize.y - s, s * 2, s * 2);
     }
+    if (ov.badge) { // the rotate badge on the object just placed: a dark disc and a clockwise arrow in the selection colour, filled when hovered
+      const b = ov.badge, r = b.r, ar = r * 0.5, a0 = -Math.PI * 0.55, a1 = Math.PI * 0.9, ex = b.x + Math.cos(a1) * ar, ey = b.y + Math.sin(a1) * ar;
+      const tx = -Math.sin(a1), ty = Math.cos(a1), nx = Math.cos(a1), ny = Math.sin(a1), hl = r * 0.42, hw = r * 0.32;
+      c.lineWidth = 1.5 * dpr; c.strokeStyle = sig; c.fillStyle = b.hover ? sig : "#0f1518";
+      c.beginPath(); c.arc(b.x, b.y, r, 0, TAU); c.fill(); c.stroke();
+      const ink = b.hover ? "#0f1518" : sig; c.strokeStyle = ink; c.fillStyle = ink; c.lineCap = "round";
+      c.beginPath(); c.arc(b.x, b.y, ar, a0, a1); c.stroke();
+      c.beginPath(); c.moveTo(ex + tx * hl, ey + ty * hl); c.lineTo(ex + nx * hw, ey + ny * hw); c.lineTo(ex - nx * hw, ey - ny * hw); c.closePath(); c.fill();
+      c.lineCap = "butt";
+    }
     if (ov.measure) { // the distance label, sized in screen pixels so it reads at every zoom
       const m = ov.measure, text = measureLabel(map, m);
       const fs = 13 * dpr, padX = 8 * dpr, th = fs + 10 * dpr, ex = ox + (m.x1 + 0.5) * z, ey = oy + (m.y1 + 0.5) * z, off = 12 * dpr;

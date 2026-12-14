@@ -1,6 +1,6 @@
 # Plan: a rotate badge on a just-placed object
 
-**Status: approved on 2026-12-14, option A.** It is scheduled in lane C of the art and content run, after the first pull request of #37 (creature tokens). No code has changed yet.
+**Status: approved on 2026-12-14, option A.** It is scheduled in lane C of the art and content run, after the first pull request of #37 (creature tokens). Built in the branch feat/rotate-badge on 2026-12-14, with the four recommended answers to its open questions.
 
 Written 2026-12-12, at the owner's request during the art and content run ([#103](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/103)). Its code references were checked against main at 9138c71 the same day. Size S. No issue yet.
 

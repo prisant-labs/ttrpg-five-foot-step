@@ -675,7 +675,7 @@ const UI = (() => {
     room: "Pick a floor, then drag a rectangle on the map. The room gets walls all around.",
     wall: "Pick a wall type, then click a cell edge or drag along a grid line on the map.",
     door: "Pick a door, then click a cell edge on the map.",
-    object: "Pick an object from the list below, then click the map to place it.",
+    object: "Pick an object from the list below, then click the map to place it. A small turn arrow appears by the object you just placed. Click it to turn the object a quarter turn, or Shift+click to turn it back.",
     prefab: "Pick a prebuilt from the list below, then click the map to stamp it.",
   };
   /** The panel's tool sections. Select, Measure or Erase in use gets its own section at the top (#nowSection), with Erase's

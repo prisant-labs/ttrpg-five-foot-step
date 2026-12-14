@@ -30,7 +30,7 @@ const TOOLS = [
     keys: [["Click edge", "add a wall"], ["Drag", "along the grid"], ["Alt+drag", "erase"]] },
   { id: "door", name: "Door", key: "D", hint: "Click a cell edge to place the door. Alt+click removes it.",
     keys: [["Click edge", "place"], ["Alt+click", "remove"]] },
-  { id: "object", name: "Object", key: "O", hint: "Click to place. R rotates before placing. Alt+click removes.",
+  { id: "object", name: "Object", key: "O", hint: "Click to place. R rotates before placing, and the badge on the object you just placed turns it. Alt+click removes.",
     keys: [["Click", "place"], ["R", "rotate"], ["Alt+click", "remove"]] },
   { id: "prefab", name: "Prebuilt", key: "P", hint: "Click to stamp a ready-made room or scene. R turns it. Everything it lays down stays editable.",
     keys: [["Click", "stamp"], ["R", "turn"]] },
@@ -42,6 +42,8 @@ const Editor = (() => {
     tool: "brush", terrainId: "stone", brushSize: 1, wallType: "wall", windowVariant: null, // windowVariant: null (plain), "slit" or "stained"; used when wallType is "window"
     doorTypeId: "door_wood", objectTypeId: "table", placeRotation: 0, prefabId: "campsite", prefabRot: 0,
     eraseMode: "all",  // the Erase tool's drag: "all" | "floor" | "walls" | "objects" (see eraseTargets in the model)
+    justPlaced: null,  // {id,levelId,t}: the object the Object tool just placed, which shows the rotate badge. Editor state only: never saved, never in History.
+    badgeHover: false, // the pointer is over the rotate badge
     selection: null,   // {kind:"object",ids:[]} | {kind:"edge",x,y,side} | {kind:"cell",x,y}
     hover: null, hoverTarget: null, anchor: null, drag: null,
     measure: null,     // {levelId,x0,y0,x1,y1,radius}: the Measure tool's line. Editor state only: never saved, never in History, never exported.
@@ -127,10 +129,44 @@ const Editor = (() => {
     const [ew, eh] = effSize(o), v = state.view, x0 = v.ox + o.x * v.zoom, y0 = v.oy + o.y * v.zoom, x1 = x0 + ew * v.zoom, y1 = y0 + eh * v.zoom;
     return { resize: { x: x1 + 4, y: y1 + 4 }, stem: { x: (x0 + x1) / 2, y: y0 - 3 }, rotate: { x: (x0 + x1) / 2, y: y0 - 24 }, o };
   }
+  /* ---- the rotate badge: a small turn-arrow just outside the top-right corner of the object the Object tool just placed ---- */
+  const BADGE_MS = 8000, BADGE_R = 10, BADGE_HIT = 14;
+  let badgeTimer = null;
+  function clearJustPlaced() {
+    if (badgeTimer) { clearTimeout(badgeTimer); badgeTimer = null; }
+    if (!state.justPlaced && !state.badgeHover) return;
+    state.justPlaced = null; state.badgeHover = false;
+    if (canvas) { updateCursor(); invalidate(); }
+  }
+  function setJustPlaced(id) {
+    if (badgeTimer) clearTimeout(badgeTimer);
+    state.justPlaced = { id, levelId: state.levelId, t: Date.now() };
+    badgeTimer = setTimeout(clearJustPlaced, BADGE_MS);
+  }
+  /** Where the badge sits, in CSS pixels, or null when there is none to show. A creature always stands upright, so a turn would draw nothing: it gets no badge. */
+  function badge() {
+    const j = state.justPlaced;
+    if (!j || state.tool !== "object" || state.mode !== "2d" || j.levelId !== state.levelId || Date.now() - j.t > BADGE_MS) return null;
+    const o = findObject(level(), j.id), e = o && CATALOG_BY_ID[o.typeId];
+    if (!o || (e && e.creature)) return null;
+    const [ew] = effSize(o), v = state.view, r = BADGE_R + 2;
+    return { x: clamp(v.ox + (o.x + ew) * v.zoom + 12, r, Math.max(r, cssW - r)), y: clamp(v.oy + o.y * v.zoom - 12, r, Math.max(r, cssH - r)), id: o.id };
+  }
+  const overBadge = (h) => { const b = h && badge(); return !!b && Math.hypot(h.px - b.x, h.py - b.y) <= BADGE_HIT; };
+  /** Turn one object a quarter turn (dir 1 clockwise, -1 the other way) as one undo step. */
+  function rotateObject(id, dir) {
+    const L = level();
+    if (!findObject(L, id)) return false;
+    inTx("Rotate", () => execObjOn(L, id, (o) => { o.rotation = (o.rotation + (dir < 0 ? 270 : 90)) % 360; }));
+    changed();
+    return true;
+  }
   function scene() {
     const L = level(), h = state.hover, d = state.drag;
     const ov = { selection: state.selection, anchor: state.anchor };
     if (state.measure && state.measure.levelId === L.id) ov.measure = state.measure;
+    const bg = badge();
+    if (bg) ov.badge = { x: bg.x * dpr, y: bg.y * dpr, r: BADGE_R * dpr, hover: state.badgeHover };
     const hd = handles();
     if (hd) { const k = (p) => ({ x: p.x * dpr, y: p.y * dpr }); ov.handles = { resize: k(hd.resize), stem: k(hd.stem), rotate: k(hd.rotate) }; }
     if (d && d.type === "rect") ov.rect = { x0: Math.min(d.x0, d.x1), y0: Math.min(d.y0, d.y1), x1: Math.max(d.x0, d.x1), y1: Math.max(d.y0, d.y1), erase: d.erase };
@@ -150,7 +186,7 @@ const Editor = (() => {
           ov.edgeGhosts = [makeEdge(h.edge.x, h.edge.y, h.edge.side, def.type, def.state, def.variant)];
         }
       } else if (state.tool === "object" && h.inside) {
-        if (alt) { const o = objectAt(L, h.cx, h.cy); if (o) ov.eraseObject = o.id; } else ov.ghost = ghostPlacement();
+        if (alt) { const o = objectAt(L, h.cx, h.cy); if (o) ov.eraseObject = o.id; } else if (!state.badgeHover) ov.ghost = ghostPlacement();
       } else if (state.tool === "prefab" && h.inside) ov.prefab = prefabGhost();
       else if (state.tool === "erase") ov.eraseTargets = eraseTargetAt(L, { wx: h.wx, wy: h.wy });  else if (state.tool === "select" && state.hoverTarget && state.hoverTarget.kind !== "cell" && state.hoverTarget.kind !== "handle") ov.hoverTarget = state.hoverTarget;
     }
@@ -222,7 +258,7 @@ const Editor = (() => {
   /* ---- map lifecycle ---- */
   function setMap(map) {
     if (state.mode === "fp") Raycaster.exit();
-    state.map = map; state.levelIndex = Math.max(0, map.levels.findIndex((l) => l.objects.some((o) => o.typeId === "player_start"))); state.levelId = map.levels[state.levelIndex].id; state.selection = null; state.drag = null; state.anchor = null; state.hover = null; state.hoverTarget = null; state.measure = null;
+    state.map = map; state.levelIndex = Math.max(0, map.levels.findIndex((l) => l.objects.some((o) => o.typeId === "player_start"))); state.levelId = map.levels[state.levelIndex].id; state.selection = null; state.drag = null; state.anchor = null; state.hover = null; state.hoverTarget = null; state.measure = null; clearJustPlaced();
     History.clear(); dirtyAll();
     syncPaletteToSetting(true); // the chosen object stays, as on a setting change (owner, 2026-12-11)
     needsFit = true;
@@ -250,7 +286,7 @@ const Editor = (() => {
     if (i < 0 || i >= state.map.levels.length) return;
     cancelDrag();
     const same = state.map.levels[i].width === level().width && state.map.levels[i].height === level().height;
-    state.levelIndex = i; state.levelId = level().id; state.selection = null; state.anchor = null; state.hoverTarget = null; state.measure = null; dirtyAll();
+    state.levelIndex = i; state.levelId = level().id; state.selection = null; state.anchor = null; state.hoverTarget = null; state.measure = null; clearJustPlaced(); dirtyAll();
     Bus.emit("selection"); Bus.emit("map");
     if (!keepView && !same) fitView();
     invalidate();
@@ -481,7 +517,7 @@ const Editor = (() => {
   function setTool(id) {
     if (!TOOLS.some((t) => t.id === id)) return;
     cancelDrag();
-    state.tool = id; state.hoverTarget = null; state.measure = null;
+    state.tool = id; state.hoverTarget = null; state.measure = null; clearJustPlaced();
     if (id !== "select" && state.selection) { state.selection = null; Bus.emit("selection"); }
     updateCursor(); invalidate(); Bus.emit("tool");
   }
@@ -543,8 +579,8 @@ const Editor = (() => {
     if (ids.length) { inTx("Nudge", () => ids.forEach((id) => execObjOn(level(), id, (o) => { o.x += dx; o.y += dy; }))); changed(); }
     else { state.view.ox -= dx * state.view.zoom * 2; state.view.oy -= dy * state.view.zoom * 2; invalidate(); }
   }
-  function undo() { cancelDrag(); historyStep = "undo"; try { if (History.undo(state.map) !== null) syncAfterHistory(); } finally { historyStep = null; } }
-  function redo() { cancelDrag(); historyStep = "redo"; try { if (History.redo(state.map) !== null) syncAfterHistory(); } finally { historyStep = null; } }
+  function undo() { cancelDrag(); clearJustPlaced(); historyStep = "undo"; try { if (History.undo(state.map) !== null) syncAfterHistory(); } finally { historyStep = null; } }
+  function redo() { cancelDrag(); clearJustPlaced(); historyStep = "redo"; try { if (History.redo(state.map) !== null) syncAfterHistory(); } finally { historyStep = null; } }
   function syncAfterHistory() {
     if (!TERRAIN_BY_ID[state.terrainId] && state.terrainId !== VOID_BRUSH) state.terrainId = getSetting(state.map.settingId).defaultTerrain;
     fixLevelIndex(); // first: the "tool" listeners redraw the bar, which reads the current level, and an undone Add level may have removed it
@@ -637,7 +673,7 @@ const Editor = (() => {
     const start = walkStart(cell);
     if (!start) return "Paint some floor first: there is nowhere to stand on this level.";
     if (!Raycaster.enter(state.map, state.levelIndex, start)) return "First person could not start in this browser.";
-    state.mode = "fp"; Bus.emit("mode");
+    state.mode = "fp"; clearJustPlaced(); Bus.emit("mode");
     return null;
   }
   /** Called by the raycaster when the walk ends: show the editor where the player stood. */
@@ -676,6 +712,7 @@ const Editor = (() => {
     const d = state.drag, t = state.hoverTarget;
     let cur = "crosshair";
     if (d && d.type === "pan") cur = "grabbing"; else if (state.spaceDown) cur = "grab";
+    else if (state.tool === "object" && state.badgeHover) cur = "pointer";
     else if (state.tool === "select") cur = d && (d.type === "move" || d.type === "rotate") ? "grabbing" : d && d.type === "resize" ? "nwse-resize" : !t ? "default" : t.kind === "handle" ? (t.which === "resize" ? "nwse-resize" : "grab") : t.kind === "object" ? "move" : t.kind === "edge" ? "pointer" : "default";
     canvas.style.cursor = cur;
   }
@@ -719,6 +756,12 @@ const Editor = (() => {
     }
     if (ev.button !== 0) return;
     const L = level(), h = updateHover(p), erase = ev.altKey;
+    if (state.tool === "object" && overBadge(h)) { // a click on the badge turns the object and never places one; Shift turns it the other way
+      const id = state.justPlaced.id;
+      if (rotateObject(id, ev.shiftKey ? -1 : 1)) setJustPlaced(id);
+      state.badgeHover = true; updateCursor(); invalidate(); Bus.emit("hover"); return;
+    }
+    clearJustPlaced();
     if (h.inside) state.anchor = { x: h.cx, y: h.cy };
     switch (state.tool) {
       case "brush":
@@ -749,6 +792,7 @@ const Editor = (() => {
             const n = makeObject(g.typeId, g.x, g.y, g.rotation);
             if (CATALOG_BY_ID[g.typeId] && CATALOG_BY_ID[g.typeId].creature) n.props.label = creatureLabel(L, g.typeId); // the label is part of the placing op, so one undo removes both
             addObject(n); changed();
+            if (!(CATALOG_BY_ID[g.typeId] && CATALOG_BY_ID[g.typeId].creature)) setJustPlaced(n.id);
           }
         }
         break;
@@ -829,6 +873,9 @@ const Editor = (() => {
         })) Bus.emit("change");
         d.moved = true;
       }
+    } else if (state.tool === "object") {
+      const on = overBadge(h);
+      if (on !== state.badgeHover) { state.badgeHover = on; updateCursor(); }
     } else if (state.tool === "select") {
       const t = hitTest(h), a = state.hoverTarget;
       if (JSON.stringify(t) !== JSON.stringify(a)) { state.hoverTarget = t; updateCursor(); }
@@ -894,7 +941,7 @@ const Editor = (() => {
   return {
     state, level, levelById, selIds, init, invalidate, changed, resize, fitView, setInsetTop, setInsetLeft, centerOn, zoomBy, setMap, setSetting, setLevel,
     setTool, setOption, pickCatalog, pickPrefab, stampPrefab, select, rotate, deleteSelection, duplicateSelection, copySelection, paste, selectAll, nudge, undo, redo, escape,
-    updateObject, updateCell, updateEdge, setProp, fillEmptyCells, updateCursor, putEdge, addObject, removeObject,
+    badge, rotateObject, updateObject, updateCell, updateEdge, setProp, fillEmptyCells, updateCursor, putEdge, addObject, removeObject,
     addLevel, duplicateLevel, deleteLevel, moveLevel, resizeLevel, linkObjects, unlinkObject, createCounterpart, gotoObject, generate,
     enterFirstPerson, leaveFirstPerson, walkStart, syncWalk, dirtyAll: () => { dirtyAll(); invalidate(); },
   };
