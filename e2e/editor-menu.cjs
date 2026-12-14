@@ -404,6 +404,80 @@ const server = http.createServer((req, res) => {
     await page.click('#btnMapMenu'); await page.screenshot({ path: 'e2e/out/menu-chip-' + w + '.png', clip: { x: 0, y: 0, width: w, height: 260 } }); await page.keyboard.press('Escape');
   }
 
+  // ---- 1l. The top bar's view toggles and Style button show their names (docs/plans/2026-12-11-rail-layout.md left them icon-only).
+  // At 1460 px and wider Grid, Light, Below and the style's name show; under 1460 px one @media rule hides them again, so a narrow
+  // window looks as it did. 1460 is where, on Windows, a normal map name (The Sunken Keep) still shows whole and the worst case (the longest setting name and a long map name)
+  // still leaves the map's name 40 px. Linux fonts are wider: there the worst case shrinks the name to its 2em floor (28 px, `.mapchip b` min-width) and The Sunken Keep
+  // ends in an ellipsis at 1460. The owner accepted that on 2026-12-14 (#152, option A), so the cross-platform gate is the 28 px floor and the whole-name check runs on Windows only.
+  // 1440 stays icon-only, so the 18 compared screenshots at 1440 px are unchanged.
+  const NAME_FLOOR = 28, ON_WINDOWS = process.platform === 'win32';
+  const LABEL_BREAKPOINT = 1460;
+  const labelState = () => G(() => {
+    const bar = document.getElementById('topbar'), br = bar.getBoundingClientRect();
+    const kids = [...bar.children].filter((c) => c.offsetParent !== null && getComputedStyle(c).visibility !== 'hidden' && c.getBoundingClientRect().width > 0);
+    const rects = kids.map((c) => { const r = c.getBoundingClientRect(); return { id: c.id || c.className, l: r.left, r: r.right, t: r.top, b: r.bottom }; });
+    let overlap = null;
+    for (let i = 0; i < rects.length; i++) {
+      if (rects[i].l < br.left - 0.5 || rects[i].r > br.right + 0.5 || rects[i].t < br.top - 0.5 || rects[i].b > br.bottom + 0.5) overlap = 'outside the bar: ' + rects[i].id;
+      for (let j = i + 1; j < rects.length; j++) if (rects[i].l < rects[j].r - 0.5 && rects[j].l < rects[i].r - 0.5 && rects[i].t < rects[j].b - 0.5 && rects[j].t < rects[i].b - 0.5) overlap = rects[i].id + ' overlaps ' + rects[j].id;
+    }
+    const lab = (el) => { const s = el.querySelector('span, .nm'); if (!s) return null; const cs = getComputedStyle(s), r = s.getBoundingClientRect(), lh = parseFloat(cs.lineHeight) || parseFloat(cs.fontSize) * 1.3; return { text: s.textContent, shown: cs.display !== 'none' && r.width > 0, oneLine: r.height <= lh * 1.5, clipped: s.scrollWidth > s.clientWidth + 1, inside: r.left >= el.getBoundingClientRect().left && r.right <= el.getBoundingClientRect().right }; };
+    return { overlap, overflow: bar.scrollWidth - bar.clientWidth, rows: new Set(kids.map((c) => Math.round(c.getBoundingClientRect().top + c.getBoundingClientRect().height / 2))).size,
+      toggles: [...document.querySelectorAll('#mbShow .mb-tog')].map((b) => ({ key: b.dataset.show, ...lab(b), pressed: b.getAttribute('aria-pressed'), disabled: b.getAttribute('aria-disabled'), title: b.title, w: Math.round(b.getBoundingClientRect().width), h: Math.round(b.getBoundingClientRect().height) })),
+      style: { ...lab(document.getElementById('btnStyle')), h: Math.round(document.getElementById('btnStyle').getBoundingClientRect().height), title: document.getElementById('btnStyle').title }, nameW: document.getElementById('mapChipName').clientWidth };
+  });
+  await G(() => Gridwalk.Editor.setMap(Gridwalk.Model.makeMap({ settingId: 'dungeon' }))); await page.waitForTimeout(100);
+  const longestSetting = await G(() => Gridwalk.Model.SETTINGS.slice().sort((a, b) => b.name.length - a.name.length)[0].settingId);
+  for (const withBelow of [false, true]) {
+    if (withBelow) { await G(() => { Gridwalk.Editor.addLevel(); Gridwalk.Editor.setLevel(0); }); await page.waitForTimeout(100); } // addLevel adds one below and moves to it; go back up, so there is a level below
+    check('Below is ' + (withBelow ? 'enabled' : 'dimmed') + ' with ' + (withBelow ? 'a level below' : 'no level below'), (await G(() => document.querySelector('#mbShow [data-show="showGhost"]').getAttribute('aria-disabled'))) === (withBelow ? null : 'true'));
+    for (const [w, labelled] of [[1920, true], [LABEL_BREAKPOINT + 20, true], [LABEL_BREAKPOINT, true], [LABEL_BREAKPOINT - 20, false], [1280, false]]) {
+      await page.setViewportSize({ width: w, height: 900 }); await page.waitForTimeout(150);
+      const s = await labelState(), tag = w + ' px, ' + (withBelow ? 'a level below' : 'no level below') + ': ';
+      check(tag + 'Grid, Light and Below ' + (labelled ? 'show their names' : 'hide their names'), JSON.stringify(s.toggles.map((t) => t.shown)) === JSON.stringify([labelled, labelled, labelled]), s.toggles.map((t) => t.shown));
+      check(tag + 'the names are Grid, Light and Below', s.toggles.map((t) => t.text).join(',') === 'Grid,Light,Below', s.toggles.map((t) => t.text));
+      check(tag + 'the Style button ' + (labelled ? 'shows the style name' : 'hides the style name'), s.style.shown === labelled && s.style.text === 'Tactical', s.style);
+      check(tag + 'no top bar child overlaps another or leaves the bar, and the bar does not scroll', s.overlap === null && s.overflow <= 0 && s.rows === 1, s);
+      if (labelled) check(tag + 'labels stay on one line, whole and inside their buttons', s.toggles.every((t) => t.oneLine && !t.clipped && t.inside) && s.style.oneLine && !s.style.clipped && s.style.inside, s);
+      check(tag + 'the buttons keep their 30 px height', s.toggles.every((t) => t.h === 30) && s.style.h === 30, [s.toggles.map((t) => t.h), s.style.h]);
+      if (!labelled) check(tag + 'the toggles are the 30 px squares again', s.toggles.every((t) => t.w === 30), s.toggles.map((t) => t.w));
+      if (w === 1920) check(tag + 'tooltips, aria-pressed and aria-disabled stay', s.toggles.every((t) => /\([GLH]\)/.test(t.title) && (t.pressed === 'true' || t.pressed === 'false')) && s.toggles[2].disabled === (withBelow ? null : 'true'), s.toggles.map((t) => [t.title.slice(0, 12), t.pressed, t.disabled]));
+      if (labelled && withBelow) check(tag + 'Below stays one line with its label when the level below exists', s.toggles[2].shown && s.toggles[2].disabled === null);
+      if (labelled && !withBelow) check(tag + 'Below stays dimmed with its label', s.toggles[2].shown && s.toggles[2].disabled === 'true');
+    }
+  }
+  check('the Show group keeps its label', (await page.locator('#mbShow').getAttribute('aria-label')) === 'Show');
+  // The Style button names the current style after each switch, in the labelled layout.
+  await page.setViewportSize({ width: LABEL_BREAKPOINT, height: 900 }); await page.waitForTimeout(150);
+  for (const [id, nm] of [['parchment', 'Parchment'], ['painted', 'Painted'], ['tactical', 'Tactical']]) {
+    await page.click('#btnStyle'); await page.click('#styleMenu [data-style="' + id + '"]'); await page.waitForTimeout(150);
+    const s = await labelState();
+    check(LABEL_BREAKPOINT + ' px: after switching to ' + nm + ' the Style button reads ' + nm + ', on one line', s.style.text === nm && s.style.shown && s.style.oneLine && !s.style.clipped && s.style.inside && s.overlap === null && s.overflow <= 0, s.style);
+    await grabBar('#topbar', 'menu-topbar-labels-' + id + '.png');
+  }
+  // The worst case at the breakpoint: the longest setting name and a long map name. The name shrinks, and keeps at least its 28 px floor (40 px on Windows).
+  await G((id) => Gridwalk.Editor.setSetting(id), longestSetting);
+  await G((n) => Gridwalk.Editor.setProp(null, 'name', n), 'The Very Long Name Of A Dungeon Under The Old Abbey Ruins'); await page.waitForTimeout(150);
+  const minName = ON_WINDOWS ? 40 : NAME_FLOOR;
+  for (const w of [LABEL_BREAKPOINT, LABEL_BREAKPOINT + 20]) {
+    await page.setViewportSize({ width: w, height: 900 }); await page.waitForTimeout(150);
+    const s = await labelState();
+    check(w + ' px, longest setting name and a long map name: labels show, the bar fits, and the map name keeps at least ' + minName + ' px (it has ' + s.nameW + ')', s.toggles.every((t) => t.shown) && s.overlap === null && s.overflow <= 0 && s.rows === 1 && s.nameW >= minName, { nameW: s.nameW, overlap: s.overlap, overflow: s.overflow });
+  }
+  await G(() => Gridwalk.Editor.undo()); await G(() => Gridwalk.Editor.undo()); await page.waitForTimeout(100);
+  // A normal map name at the breakpoint: whole on Windows (at 1440 px with labels it lost its last half character to an ellipsis); elsewhere it may end in an ellipsis, and keeps its floor.
+  await G(() => Gridwalk.Editor.setProp(null, 'name', 'The Sunken Keep')); await page.setViewportSize({ width: LABEL_BREAKPOINT, height: 900 }); await page.waitForTimeout(150);
+  const sunken = await G(() => { const e = document.getElementById('mapChipName'); return { whole: e.scrollWidth <= e.clientWidth, w: e.clientWidth }; });
+  if (ON_WINDOWS) check(LABEL_BREAKPOINT + ' px: the map name The Sunken Keep shows whole, not cut with an ellipsis', sunken.whole, sunken);
+  else check(LABEL_BREAKPOINT + ' px: the map name The Sunken Keep keeps at least ' + NAME_FLOOR + ' px (' + (sunken.whole ? 'whole' : 'ends in an ellipsis on this platform\'s fonts') + ')', sunken.w >= NAME_FLOOR, sunken);
+  await G(() => Gridwalk.Editor.undo()); await page.waitForTimeout(100);
+  // The key still lights the toggle, with its label.
+  await page.setViewportSize({ width: 1440, height: 900 }); await page.waitForTimeout(150);
+  const gridBefore = await G(() => document.querySelector('#mbShow [data-show="showGrid"]').getAttribute('aria-pressed'));
+  await parkMouse(); await page.locator('#stage').focus().catch(() => {}); await page.keyboard.press('g'); await page.waitForTimeout(100);
+  const gridAfter = await G(() => document.querySelector('#mbShow [data-show="showGrid"]').getAttribute('aria-pressed'));
+  check('the key G still flips the Grid toggle', gridBefore !== gridAfter, [gridBefore, gridAfter]);
+  await page.keyboard.press('g'); await page.waitForTimeout(100);
   // Six levels, for the later checks. The slice 4 section below tests the list itself.
   await page.setViewportSize({ width: 1280, height: 800 }); await page.waitForTimeout(150);
   await G(() => Gridwalk.Editor.setMap(Gridwalk.Model.makeMap({ settingId: 'dungeon' }))); await page.waitForTimeout(100);
