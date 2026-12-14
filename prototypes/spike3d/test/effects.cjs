@@ -100,6 +100,13 @@ let failed = 0; const check = (name, ok) => { console.log((ok ? 'PASS ' : 'FAIL 
     await page.evaluate(() => Spike.setMode('walk')); await page.waitForTimeout(600);
     const w = await page.evaluate(() => ({ on: Spike.info().pointShadows, hidden: Spike.world.levels[0].near.every((m) => !m.visible) }));
     check('walking near a fire renders torch shadows from the parts near it, kept hidden from the camera', sh.near > 0 && sh.hidden && w.on > 0 && w.hidden);
+    // torch light flickers with motion on, and under Reduce motion holds at the flicker's mean, as first person does (2026-12-13; before, it kept flickering)
+    const l1 = await page.evaluate(() => Spike.fx.lights()); await page.waitForTimeout(400); const l2 = await page.evaluate(() => Spike.fx.lights());
+    check('walking, the torch lights flicker with motion on', l1.some((v) => v > 0) && JSON.stringify(l1) !== JSON.stringify(l2));
+    await page.evaluate(() => Spike.fx.setReduced(true)); await page.waitForTimeout(300);
+    const r1 = await page.evaluate(() => Spike.fx.lights()); await page.waitForTimeout(700); const r2 = await page.evaluate(() => Spike.fx.lights());
+    check('walking, the torch lights hold steady under Reduce motion', r1.some((v) => v > 0) && JSON.stringify(r1) === JSON.stringify(r2));
+    await page.evaluate(() => Spike.fx.setReduced(false));
   }
   await page.context().close();
   // walking in a room with a ceiling, smoke fades out just under it: a point sprite has one depth, so the ceiling would cut it along a straight line
@@ -108,6 +115,15 @@ let failed = 0; const check = (name, ok) => { console.log((ok ? 'PASS ' : 'FAIL 
   await page.evaluate(() => Spike.setMode('over')); await page.waitForTimeout(400);
   check('back in the overview the smoke has no ceiling again', await page.evaluate(() => Spike.world.levels[0].parts.ceil.value > 100));
   await page.context().close();
+  { // the three liquid floors that first person ripples (water, shallows, swamp) all use the moving material; other floors stay as they were
+    const cell = (x) => ({ terrainId: x < 2 ? 'water' : x < 4 ? 'shallows' : x < 6 ? 'swamp' : 'stone', passable: true, difficult: false, note: '' });
+    const liq = { schemaVersion: 2, id: 'liquids', name: 'liquids', settingId: 'dungeon', gridFeetPerCell: 5, seed: 'x', levels: [{ id: 'l', name: 'l', elevation: 0, width: 8, height: 4, cells: Array.from({ length: 4 }, () => Array.from({ length: 8 }, (_, x) => cell(x))), edges: [], objects: [], lighting: { ambient: null, fogColor: null, fogDensity: null, openSky: null } }] };
+    fs.mkdirSync(path.join(root, 'test', 'out'), { recursive: true }); fs.writeFileSync(path.join(root, 'test', 'out', 'liquids.json'), JSON.stringify(liq));
+    page = await open('/?embed=1'); await page.setInputFiles('#file', path.join(root, 'test', 'out', 'liquids.json')); await page.waitForTimeout(1500);
+    const fl = await page.evaluate(() => Spike.fx.floors());
+    check('water, shallows and swamp floors move, and stone does not (' + JSON.stringify(fl) + ')', fl.water === 'moving-water' && fl.shallows === 'moving-shallows' && fl.swamp === 'moving-swamp' && fl.stone === 'still');
+    await page.context().close();
+  }
   page = await open('/'); await load(page, 'greywatch-keep');
   const levelsNow = () => page.evaluate(() => ({ vis: Spike.world.levels.map((l) => l.group.visible), at: Spike.state.level, inst: Spike.world.levels.map((l) => l.group.children.filter((c) => c.isInstancedMesh).length) }));
   let lv = await levelsNow(); check('a multi-level map starts on its first level, every level instanced', lv.at === 0 && lv.vis.every(Boolean) && lv.inst.every((n) => n > 0));

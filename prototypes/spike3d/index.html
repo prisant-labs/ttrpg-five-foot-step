@@ -364,21 +364,30 @@ function mat(color, o) { o = o || {}; const k = color + "|" + (o.emissive || 0) 
 
 /* Moving water and lava, #98 part 2. Both are drawn by the fragment shader alone, from the world position of each pixel and one shared clock, so they add no geometry and no
    image file, and every flat layer keeps the height it has in LAYER (the depth rules of batch M5 are untouched). Water: a slow shimmer of light and dark bands with pale glints, on the
-   water terrain and on a deep water top. Lava: dark crust drifting over a glow that brightens and dims, with yellow hot spots; the emissive colour is kept. Under Reduce motion the clock
+   water terrain and on a deep water top; the shallows and swamp terrains move in a fainter and a slower, murkier way (see RIPPLE). Lava: dark crust drifting over a glow that brightens and dims, with yellow hot spots; the emissive colour is kept. Under Reduce motion the clock
    is held at STILL_TIME (see updateFX), so the pattern is painted once and never changes: a frame is then the same every time. */
-const STILL_TIME = 6.5; // the one pose that Reduce motion shows: particles, water and lava all use it
+const STILL_TIME = 6.5; // the one pose that Reduce motion shows: particles, the three liquid floors, deep water and lava all use it
 const MOTION = { time: { value: STILL_TIME } }; // seconds; updateFX moves it every frame unless Reduce motion is on
 const FLOW_VERT = (s) => s.replace("#include <common>", "#include <common>\nvarying vec2 vFlow;").replace("#include <begin_vertex>", "#include <begin_vertex>\n#ifdef USE_INSTANCING\n  vFlow = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).xz;\n#else\n  vFlow = (modelMatrix * vec4(transformed, 1.0)).xz;\n#endif");
 const FLOW_FRAG_HEAD = "uniform float uTime;\nvarying vec2 vFlow;\n";
 const WATER_FRAG = FLOW_FRAG_HEAD + "float waterRipple(vec2 p, float t) {\n  float a = sin(p.x * 3.3 + t * 0.55 + sin(p.y * 2.1 - t * 0.35) * 1.4);\n  float b = sin(p.y * 3.9 - t * 0.48 + sin(p.x * 2.6 + t * 0.3) * 1.2);\n  float c = sin((p.x + p.y) * 5.1 + t * 0.7);\n  return (a * b + 0.35 * c) / 1.35;\n}\n";
 const LAVA_FRAG = FLOW_FRAG_HEAD + "float lavaFlow(vec2 p, float t) {\n  vec2 q = p * 2.2 + vec2(t * 0.10, -t * 0.07);\n  q += 0.6 * vec2(sin(q.y * 1.7 + t * 0.25), sin(q.x * 1.5 - t * 0.2));\n  float a = sin(q.x * 1.9) * sin(q.y * 1.7), b = sin((q.x + q.y) * 1.3 + t * 0.15);\n  return clamp(0.5 + 0.35 * a + 0.25 * b, 0.0, 1.0);\n}\n";
+/* The three liquid floors that first person ripples (RIPPLE_IDS in legacy/05-raycaster.js) all move here too, each in its own way. Shallows run the water's own pattern at the same
+   speed and place, so its bands carry on across a shore line, but fainter and with dimmer glints. Swamp runs it at under half the speed and on wider bands, with faint glints and a slow
+   dark mottling that averages out, so it reads as still, murky water. Each kind is one material per level, as before, so it adds no draw call. */
+const RIPPLE = {
+  water: "  float rp = waterRipple(vFlow, uTime);\n  diffuseColor.rgb *= 1.0 + 0.09 * rp;\n  diffuseColor.rgb += vec3(0.16, 0.22, 0.26) * smoothstep(0.6, 0.95, rp);",
+  shallows: "  float rp = waterRipple(vFlow, uTime);\n  diffuseColor.rgb *= 1.0 + 0.06 * rp;\n  diffuseColor.rgb += vec3(0.09, 0.12, 0.14) * smoothstep(0.65, 0.95, rp);",
+  swamp: "  float rp = waterRipple(vFlow * 0.8, uTime * 0.45);\n  diffuseColor.rgb *= (1.0 + 0.1 * rp) * (1.0 + 0.08 * sin(vFlow.x * 0.9 + uTime * 0.12) * sin(vFlow.y * 1.1 - uTime * 0.1));\n  diffuseColor.rgb += vec3(0.05, 0.07, 0.04) * smoothstep(0.7, 0.98, rp);",
+};
+const RIPPLE_IDS = new Set(Object.keys(RIPPLE)); // the terrain ids whose floor moves, as in first person
 function moving(m, kind) {
-  const water = kind === "water";
+  const water = kind !== "lava"; // water, shallows or swamp
   m.customProgramCacheKey = () => "moving-" + kind;
   m.onBeforeCompile = (sh) => {
     sh.uniforms.uTime = MOTION.time; sh.vertexShader = FLOW_VERT(sh.vertexShader);
     sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\n" + (water ? WATER_FRAG : LAVA_FRAG));
-    if (water) sh.fragmentShader = sh.fragmentShader.replace("#include <map_fragment>", "#include <map_fragment>\n  float rp = waterRipple(vFlow, uTime);\n  diffuseColor.rgb *= 1.0 + 0.09 * rp;\n  diffuseColor.rgb += vec3(0.16, 0.22, 0.26) * smoothstep(0.6, 0.95, rp);");
+    if (water) sh.fragmentShader = sh.fragmentShader.replace("#include <map_fragment>", "#include <map_fragment>\n" + RIPPLE[kind]);
     else sh.fragmentShader = sh.fragmentShader.replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\n  float lf = lavaFlow(vFlow, uTime);\n  diffuseColor.rgb *= mix(0.6, 1.0, lf);\n  totalEmissiveRadiance *= mix(0.7, 1.3, lf) * (1.0 + 0.1 * sin(uTime * 0.9 + vFlow.x * 0.35 + vFlow.y * 0.2));\n  totalEmissiveRadiance += vec3(0.5, 0.25, 0.02) * smoothstep(0.72, 1.0, lf);");
   };
   return m;
@@ -1102,9 +1111,12 @@ const SMOKE = { torch: 8, brazier: 11, campfire: 14, forge: 9, fire: 8, bonfire:
 /** One thin smoke particle sheet: grey puffs that widen and fade as they rise. Each point carries [fade, size factor] in the attribute "puff"; the fade is applied to the sprite's alpha. */
 function smokeMaterial(ceil) {
   const m = new THREE.PointsMaterial({ size: 0.4, map: dotTexture(), color: 0xb4b0aa, transparent: true, depthWrite: false });
-  m.customProgramCacheKey = () => "smoke"; // uCeil: walking, smoke fades out just under the ceiling (one point sprite has one depth, so the ceiling would cut it along a straight line)
+  // uCeil: walking under a ceiling, each puff has faded out before its top edge reaches the ceiling. A point sprite is a flat square at one depth, so the ceiling cuts any part of it
+  // that stands above the ceiling along a straight line. Its top edge is half its world size above its centre: size * puff.y / projectionMatrix[1][1] is the world size of a point
+  // sprite with size attenuation (its pixel size is size * puff.y * scale / depth, and scale is half the screen height). Fading by the centre alone left a faint line.
+  m.customProgramCacheKey = () => "smoke";
   m.onBeforeCompile = (sh) => {
-    sh.uniforms.uCeil = ceil; sh.vertexShader = sh.vertexShader.replace("void main() {", "attribute vec2 puff;\nuniform float uCeil;\nvarying float vFade;\nvoid main() {\n  vFade = puff.x * clamp((uCeil - position.y) / 0.45, 0.0, 1.0);").replace("gl_PointSize = size;", "gl_PointSize = size * puff.y;");
+    sh.uniforms.uCeil = ceil; sh.vertexShader = sh.vertexShader.replace("void main() {", "attribute vec2 puff;\nuniform float uCeil;\nvarying float vFade;\nvoid main() {\n  vFade = puff.x * clamp((uCeil - position.y - 0.5 * size * puff.y / projectionMatrix[1][1]) / 0.3, 0.0, 1.0);").replace("gl_PointSize = size;", "gl_PointSize = size * puff.y;");
     sh.fragmentShader = sh.fragmentShader.replace("void main() {", "varying float vFade;\nvoid main() {").replace("#include <alphatest_fragment>", "diffuseColor.a *= vFade;\n#include <alphatest_fragment>");
   };
   return m;
@@ -1136,7 +1148,7 @@ function buildParticles(emit, lights) {
   grp.visible = FX.particles; api.update(STILL_TIME);
   return api;
 }
-/** Per frame: flames flicker and particles drift, water and lava move, unless Reduce motion is on (then flames hold still, and particles, water and lava freeze at one pose). */
+/** Per frame: flames flicker and particles drift, the liquid floors and lava move, unless Reduce motion is on (then flames hold still, and particles, liquids and lava freeze at one pose). The torch lights' flicker is in updateLights, which holds it at its mean under Reduce motion. */
 function updateFX(t) {
   MOTION.time.value = FX.reduced ? STILL_TIME : t;
   for (const lv of world.levels) {
@@ -1202,7 +1214,7 @@ function buildLevel(map, L, set) {
   const byT = {}, ceilP = [];
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const c = L.cells[y][x]; if (!c) continue; nav.floor[y * w + x] = 1; (byT[c.terrainId] = byT[c.terrainId] || []).push(x, y); ceilP.push(x, y); }
   const quads = (list, yy, up) => { const pos = [], uv = [], nor = []; for (let i = 0; i < list.length; i += 2) { const x = list[i], z = list[i + 1], v = up ? [[x, z], [x, z + 1], [x + 1, z + 1], [x, z], [x + 1, z + 1], [x + 1, z]] : [[x, z], [x + 1, z + 1], [x, z + 1], [x, z], [x + 1, z], [x + 1, z + 1]]; for (const [a, b] of v) { pos.push(a, yy, b); uv.push(a / 2, b / 2); nor.push(0, up ? 1 : -1, 0); } } const geo = new THREE.BufferGeometry(); geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2)); geo.setAttribute("normal", new THREE.Float32BufferAttribute(nor, 3)); return geo; };
-  for (const t of Object.keys(byT)) { const col = TERRAIN[t] || "#b04fb0", water = t === "water"; const m = new THREE.MeshStandardMaterial({ map: tex(FLOOR_KIND[t] || "noise", col, mix(col, "#000000", 0.38)), roughness: water ? 0.25 : 0.95, metalness: water ? 0.2 : 0, side: THREE.DoubleSide }); if (water) moving(m, "water"); const me = new THREE.Mesh(quads(byT[t], water ? -0.04 : 0, true), m); me.receiveShadow = true; g.add(me); }
+  for (const t of Object.keys(byT)) { const col = TERRAIN[t] || "#b04fb0", water = t === "water"; const m = new THREE.MeshStandardMaterial({ map: tex(FLOOR_KIND[t] || "noise", col, mix(col, "#000000", 0.38)), roughness: water ? 0.25 : 0.95, metalness: water ? 0.2 : 0, side: THREE.DoubleSide }); if (RIPPLE_IDS.has(t)) moving(m, t); const me = new THREE.Mesh(quads(byT[t], water ? -0.04 : 0, true), m); me.receiveShadow = true; me.userData.terrain = t; g.add(me); } // water, shallows and swamp move (RIPPLE); only water sits lower
   let ceiling = null;
   if (!open) { ceiling = new THREE.Mesh(quads(ceilP, WALL_H, false), new THREE.MeshStandardMaterial({ map: tex("noise", set.wall[1], "#111111"), roughness: 1 })); ceiling.receiveShadow = true; g.add(ceiling); }
   // edges: explicit ones from the file, plus an implicit wall wherever floor meets empty space
@@ -1299,7 +1311,8 @@ function updateLights(t) {
   const ref = walk ? [P.x, P.z] : [state.target.x, state.target.z];
   const near = walk ? lv.lights.map((l) => ({ l, d: Math.hypot(l.x - ref[0], l.z - ref[1]) })).sort((a, b) => a.d - b.d).slice(0, POOL.length) : [];
   // A light at intensity 0 adds nothing to the picture, so it skips its shadow pass (six cube faces for these): in the overview all of them are off.
-  POOL.forEach((pl, i) => { const n = near[i]; if (!n) { pl.intensity = 0; pl.shadow.autoUpdate = false; return; } const l = n.l; pl.position.set(l.x, lv.group.position.y + l.y, l.z); pl.color.setHex(l.color); pl.distance = l.r * REACH; pl.intensity = 1.25 * (0.9 + 0.1 * Math.sin(t * 11 + l.seed) * Math.sin(t * 7.3 + l.seed * 2)) * Math.max(0, 1 - n.d / 22); pl.shadow.autoUpdate = pl.intensity > 0; });
+  // The flicker swings between 0.8 and 1.0 around its mean of 0.9. Under Reduce motion it holds at that mean, as first person holds its flicker at the mean (setReduceMotion in legacy/05-raycaster.js).
+  POOL.forEach((pl, i) => { const n = near[i]; if (!n) { pl.intensity = 0; pl.shadow.autoUpdate = false; return; } const l = n.l; pl.position.set(l.x, lv.group.position.y + l.y, l.z); pl.color.setHex(l.color); pl.distance = l.r * REACH; pl.intensity = 1.25 * (FX.reduced ? 0.9 : 0.9 + 0.1 * Math.sin(t * 11 + l.seed) * Math.sin(t * 7.3 + l.seed * 2)) * Math.max(0, 1 - n.d / 22); pl.shadow.autoUpdate = pl.intensity > 0; });
   hand.intensity = walk && !lv.open ? 0.55 : 0; hand.position.copy(camera.position);
 }
 
@@ -1463,6 +1476,8 @@ window.Spike = { state, setMode, interact, get world() { return world; }, canSta
 // Test hooks for the screenshot script: switch effects and read particle state without clicking.
 window.Spike.fx = { get shadows() { return FX.ao; }, get particles() { return FX.particles; }, get reduced() { return FX.reduced; }, setShadows: (on) => setFX("ao", on), setParticles: (on) => setFX("particles", on), setReduced: (on) => { FX.reduced = !!on; if (world) for (const lv of world.levels) if (lv.parts) lv.parts.at = null; syncFX(); },
   get clock() { return MOTION.time.value; }, // the time that water, lava and smoke are drawn at: moves every frame, or stays at STILL_TIME under Reduce motion
+  lights: () => POOL.map((l) => l.intensity), // the pooled torch lights' brightness this frame: they flicker with motion on and hold at the mean under Reduce motion
+  floors: () => { const lv = world.levels[state.level]; const o = {}; for (const c of lv.group.children) if (c.userData.terrain) o[c.userData.terrain] = Object.prototype.hasOwnProperty.call(c.material, "customProgramCacheKey") ? c.material.customProgramCacheKey() : "still"; return o; }, // each floor terrain's material: "still" or "moving-<kind>"
   smoke: () => { const lv = world.levels[state.level]; const s = lv.parts && lv.parts.group.children.find((c) => c.geometry.attributes.puff); if (!s) return null; const p = s.geometry.attributes.position; return [p.count, p.getX(0), p.getY(0), p.getZ(0)]; },
   sample: () => { const lv = world.levels[state.level]; if (!lv.parts) return null; const p = lv.parts.group.children[0].geometry.attributes.position; return [p.getX(0), p.getY(0), p.getZ(0)]; } };
 // Inside the editor (?embed=1): let Esc in the overview hand control back. (The bar is hidden near the top, before the three.js check.)
