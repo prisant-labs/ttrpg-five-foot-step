@@ -30,7 +30,7 @@ const TOOLS = [
     keys: [["Click edge", "add a wall"], ["Drag", "along the grid"], ["Alt+drag", "erase"]] },
   { id: "door", name: "Door", key: "D", hint: "Click a cell edge to place the door. Alt+click removes it.",
     keys: [["Click edge", "place"], ["Alt+click", "remove"]] },
-  { id: "object", name: "Object", key: "O", hint: "Click to place. R rotates before placing, and the badge on the object you just placed turns it. Alt+click removes.",
+  { id: "object", name: "Object", key: "O", hint: "Click to place. R rotates before placing, and the turn arrow beside the object you just placed turns it (Shift+click turns it the other way). Alt+click removes.",
     keys: [["Click", "place"], ["R", "rotate"], ["Alt+click", "remove"]] },
   { id: "prefab", name: "Prebuilt", key: "P", hint: "Click to stamp a ready-made room or scene. R turns it. Everything it lays down stays editable.",
     keys: [["Click", "stamp"], ["R", "turn"]] },
@@ -130,7 +130,7 @@ const Editor = (() => {
     return { resize: { x: x1 + 4, y: y1 + 4 }, stem: { x: (x0 + x1) / 2, y: y0 - 3 }, rotate: { x: (x0 + x1) / 2, y: y0 - 24 }, o };
   }
   /* ---- the rotate badge: a small turn-arrow just outside the top-right corner of the object the Object tool just placed ---- */
-  const BADGE_MS = 8000, BADGE_R = 10, BADGE_HIT = 14;
+  const BADGE_MS = 8000, BADGE_R = 10, BADGE_HIT = 10; // the click area is the drawn disc, so it takes no more of the map than it shows
   let badgeTimer = null;
   function clearJustPlaced() {
     if (badgeTimer) { clearTimeout(badgeTimer); badgeTimer = null; }
@@ -149,10 +149,16 @@ const Editor = (() => {
     if (!j || state.tool !== "object" || state.mode !== "2d" || j.levelId !== state.levelId || Date.now() - j.t > BADGE_MS) return null;
     const o = findObject(level(), j.id), e = o && CATALOG_BY_ID[o.typeId];
     if (!o || (e && e.creature)) return null;
-    const [ew] = effSize(o), v = state.view, r = BADGE_R + 2;
-    return { x: clamp(v.ox + (o.x + ew) * v.zoom + 12, r, Math.max(r, cssW - r)), y: clamp(v.oy + o.y * v.zoom - 12, r, Math.max(r, cssH - r)), id: o.id };
+    const [ew, eh] = effSize(o), v = state.view, r = BADGE_R + 2;
+    // the footprint's rectangle on screen: a badge for an object panned out of sight would turn something the DM cannot see
+    const sx = v.ox + o.x * v.zoom, sy = v.oy + o.y * v.zoom;
+    if (sx + ew * v.zoom < 0 || sx > cssW || sy + eh * v.zoom < 0 || sy > cssH) return null;
+    // anchored to the longer side, so a turn (which swaps the sides) never moves the badge
+    const side = Math.max(o.w, o.h);
+    return { x: clamp(v.ox + (o.x + side) * v.zoom + 12, r, Math.max(r, cssW - r)), y: clamp(v.oy + o.y * v.zoom - 12, r, Math.max(r, cssH - r)), id: o.id };
   }
-  const overBadge = (h) => { const b = h && badge(); return !!b && Math.hypot(h.px - b.x, h.py - b.y) <= BADGE_HIT; };
+  // Alt+click removes, so the badge is out of the way while Alt is held
+  const overBadge = (h, alt) => { const b = !alt && h && badge(); return !!b && Math.hypot(h.px - b.x, h.py - b.y) <= BADGE_HIT; };
   /** Turn one object a quarter turn (dir 1 clockwise, -1 the other way) as one undo step. */
   function rotateObject(id, dir) {
     const L = level();
@@ -166,7 +172,7 @@ const Editor = (() => {
     const ov = { selection: state.selection, anchor: state.anchor };
     if (state.measure && state.measure.levelId === L.id) ov.measure = state.measure;
     const bg = badge();
-    if (bg) ov.badge = { x: bg.x * dpr, y: bg.y * dpr, r: BADGE_R * dpr, hover: state.badgeHover };
+    if (bg) ov.badge = { x: bg.x * dpr, y: bg.y * dpr, r: BADGE_R * dpr, hover: state.badgeHover && !state.altDown };
     const hd = handles();
     if (hd) { const k = (p) => ({ x: p.x * dpr, y: p.y * dpr }); ov.handles = { resize: k(hd.resize), stem: k(hd.stem), rotate: k(hd.rotate) }; }
     if (d && d.type === "rect") ov.rect = { x0: Math.min(d.x0, d.x1), y0: Math.min(d.y0, d.y1), x1: Math.max(d.x0, d.x1), y1: Math.max(d.y0, d.y1), erase: d.erase };
@@ -599,6 +605,7 @@ const Editor = (() => {
     if (state.measure) { state.drag = null; state.measure = null; updateCursor(); invalidate(); return true; }
     if (cancelDrag()) return true;
     if (state.selection) { select(null); return true; }
+    if (state.justPlaced) { clearJustPlaced(); updateCursor(); invalidate(); return true; }
     return false;
   }
   function ghostPlacement() {
@@ -712,7 +719,7 @@ const Editor = (() => {
     const d = state.drag, t = state.hoverTarget;
     let cur = "crosshair";
     if (d && d.type === "pan") cur = "grabbing"; else if (state.spaceDown) cur = "grab";
-    else if (state.tool === "object" && state.badgeHover) cur = "pointer";
+    else if (state.tool === "object" && state.badgeHover && !state.altDown) cur = "pointer";
     else if (state.tool === "select") cur = d && (d.type === "move" || d.type === "rotate") ? "grabbing" : d && d.type === "resize" ? "nwse-resize" : !t ? "default" : t.kind === "handle" ? (t.which === "resize" ? "nwse-resize" : "grab") : t.kind === "object" ? "move" : t.kind === "edge" ? "pointer" : "default";
     canvas.style.cursor = cur;
   }
@@ -756,10 +763,10 @@ const Editor = (() => {
     }
     if (ev.button !== 0) return;
     const L = level(), h = updateHover(p), erase = ev.altKey;
-    if (state.tool === "object" && overBadge(h)) { // a click on the badge turns the object and never places one; Shift turns it the other way
+    if (state.tool === "object" && overBadge(h, ev.altKey)) { // a click on the badge turns the object and never places one; Shift turns it the other way
       const id = state.justPlaced.id;
       if (rotateObject(id, ev.shiftKey ? -1 : 1)) setJustPlaced(id);
-      state.badgeHover = true; updateCursor(); invalidate(); Bus.emit("hover"); return;
+      state.badgeHover = overBadge(h, ev.altKey); updateCursor(); invalidate(); Bus.emit("hover"); return;
     }
     clearJustPlaced();
     if (h.inside) state.anchor = { x: h.cx, y: h.cy };
@@ -874,7 +881,7 @@ const Editor = (() => {
         d.moved = true;
       }
     } else if (state.tool === "object") {
-      const on = overBadge(h);
+      const on = overBadge(h, ev.altKey);
       if (on !== state.badgeHover) { state.badgeHover = on; updateCursor(); }
     } else if (state.tool === "select") {
       const t = hitTest(h), a = state.hoverTarget;

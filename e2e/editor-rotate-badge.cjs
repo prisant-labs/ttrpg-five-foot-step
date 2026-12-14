@@ -122,6 +122,35 @@ const check = (name, ok, detail) => { console.log((ok ? 'PASS' : 'FAIL') + ': ' 
   await page.keyboard.press('Control+z'); await page.keyboard.press('Control+z'); await page.keyboard.press('Control+z');
   check('undone to the empty map', (await saved()) === baseline);
 
+  const undoToBaseline = async () => { for (let i = 0; i < 8 && (await saved()) !== baseline; i++) await page.keyboard.press('Control+z'); };
+  // The badge stays where it is after a turn, so a second click at the same spot turns it again and places nothing.
+  await click(5.5, 5.5);
+  { const b1 = await badge(); const pt = { x: box.x + b1.x, y: box.y + b1.y };
+    await page.mouse.move(pt.x, pt.y); await page.mouse.down(); await page.mouse.up(); await page.waitForTimeout(50);
+    const b2 = await badge();
+    check('a turn does not move the badge', Math.abs(b2.x - b1.x) < 0.5 && Math.abs(b2.y - b1.y) < 0.5, [b1, b2]);
+    await page.mouse.down(); await page.mouse.up(); await page.waitForTimeout(50);
+    objs = await objects();
+    check('a second click at the same spot turns it again and places nothing', objs.length === 1 && objs[0].rotation === 180, objs);
+    check('the pointer is still over the badge, so it is lit', await G(() => Gridwalk.Editor.state.badgeHover === true)); }
+  await undoToBaseline();
+  // Alt+click on the badge spot is a removal, not a turn.
+  await click(5.5, 5.5);
+  { const b1 = await badge(); await page.mouse.move(box.x + b1.x, box.y + b1.y); await page.keyboard.down('Alt'); await page.mouse.down(); await page.mouse.up(); await page.keyboard.up('Alt'); await page.waitForTimeout(50);
+    objs = await objects();
+    check('Alt+click on the badge spot does not turn the object', objs.length === 1 && objs[0].rotation === 0, objs); }
+  await undoToBaseline();
+  // Panned out of sight, the badge is gone: it must not turn an object the DM cannot see.
+  await click(5.5, 5.5);
+  await setView(38, 184 - 4000, 30);
+  check('no badge while the object is off screen', (await badge()) === null);
+  await setView(38, 184, 30);
+  check('the badge is back when the object is back in view', (await badge()) !== null);
+  // Esc dismisses the badge.
+  await page.keyboard.press('Escape');
+  check('Esc dismisses the badge', (await badge()) === null);
+  await undoToBaseline();
+
   // When the badge goes away.
   await click(5.5, 5.5);
   check('badge present after placing', (await badge()) !== null);
@@ -226,8 +255,8 @@ const check = (name, ok, detail) => { console.log((ok ? 'PASS' : 'FAIL') + ': ' 
     check('zoom ' + zoom + ': the badge stays still showing after the turn', (await badge()) !== null);
     const nowB = await badge();
     const rot0 = after.rotation, cnt = (await objects()).length;
-    await page.mouse.move(box.x + nowB.x + 13, box.y + nowB.y); await page.mouse.down(); await page.mouse.up(); await page.waitForTimeout(50);
-    check('zoom ' + zoom + ': a click 13 px from its centre still hits', (await objects()).find((x) => x.id === po.id).rotation === (rot0 + 90) % 360 && (await objects()).length === cnt);
+    await page.mouse.move(box.x + nowB.x + 9, box.y + nowB.y); await page.mouse.down(); await page.mouse.up(); await page.waitForTimeout(50);
+    check('zoom ' + zoom + ': a click 9 px from its centre still hits', (await objects()).find((x) => x.id === po.id).rotation === (rot0 + 90) % 360 && (await objects()).length === cnt);
     await page.keyboard.press('Control+z'); await page.keyboard.press('Control+z'); await page.keyboard.press('Control+z');
   }
 
