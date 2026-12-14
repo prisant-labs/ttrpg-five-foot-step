@@ -1571,7 +1571,8 @@ const UI = (() => {
     frame.addEventListener("load", () => { if (view3d && view3d.frame === frame) { send3d({ type: "gridwalk:levels", layout: levels3dPref() }); if (view3d.ids.includes(S().levelId)) send3d({ type: "gridwalk:level", id: S().levelId }); } });
     $("stage").append(box);
     renderTopbar();
-    setTimeout(() => { try { frame.focus(); } catch (e) { /* optional */ } }, 50);
+    // Only while this frame is still the open view: Map within 50 ms would otherwise hand the keyboard to the leaving frame.
+    setTimeout(() => { if (view3d && view3d.frame === frame) try { frame.focus(); } catch (e) { /* optional */ } }, 50);
   }
   /** Back to the map at once. Unless `now` or Reduce motion, the viewer plays its rise backwards for about half a second in a
       frame that ignores the mouse; the first press or key removes it. */
