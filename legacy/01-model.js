@@ -660,6 +660,16 @@ const CATALOG = [
   cr("gray_ooze", "Gray ooze", "M", "blob", "#8a8c90", "#b0b2b6", ""),
   cr("shambling_mound", "Shambling mound", "L", "blob", "#4a6a3a", "#6a8a4a", "vines"),
   cr("mimic", "Mimic", "M", "blob", "#a9773f", "#e8e0cc", "chest"),
+  cr("stirge", "Stirge", "T", "flyer", "#8a3a3a", "#5a2a2a", "nose"),
+  cr("giant_bat", "Giant bat", "L", "flyer", "#4a3a3a", "#5a4048", "bat"),
+  cr("bat", "Bat", "T", "flyer", "#4a3a3a", "#3a2a2e", "bat"),
+  cr("imp", "Imp", "T", "flyer", "#a8332a", "#6a2422", "horns"),
+  cr("fey_sprite", "Sprite", "T", "flyer", "#e0c8a8", "#9ad0e0", "fey"),
+  cr("harpy", "Harpy", "M", "flyer", "#c9a07a", "#8a6a4a", "face"),
+  cr("gargoyle", "Gargoyle", "M", "flyer", "#7a7f86", "#5a5f66", "horns"),
+  cr("griffon", "Griffon", "L", "flyer", "#b8863c", "#e6dfce", "beak"),
+  cr("giant_eagle", "Giant eagle", "L", "flyer", "#6a4a2a", "#e8e4d8", "beak"),
+  cr("roc", "Roc", "G", "flyer", "#8a6a4a", "#d8c8a8", "beak"),
 ];
 const CATALOG_BY_ID = Object.fromEntries(CATALOG.map((e) => [e.typeId, e]));
 const CATEGORIES = [

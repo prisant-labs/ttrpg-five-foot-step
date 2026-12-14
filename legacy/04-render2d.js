@@ -579,6 +579,7 @@ const Render2D = (() => {
      box(x, y, w, h, k, f), cyl(x, y, w, h, k), orb(x, y, r, k), pg(points, k, f), bar(x1, y1, x2, y2, w, k) and dot(x, y, r, k), where k is a hex colour.
      One drawing therefore serves both views. FEATS holds each shape's features; a shape calls its feature three times, with front -1 (before anything is
      drawn; it may reshape d), 0 (after the torso, before the arms and head) and 1 (after everything). -1 is truthy, so `if (!front)` means phase 0 alone. ---- */
+  const hairCap = (P, d, c) => { const r = d.hr, y = d.hy; P.pg([-r * 0.98, y - r * 0.05, -r * 0.8, y - r * 0.8, 0, y - r * 1.1, r * 0.8, y - r * 0.8, r * 0.98, y - r * 0.05, r * 0.7, y - r * 0.42, 0, y - r * 0.52, -r * 0.7, y - r * 0.42], c, 2); }; // hair over the forehead
   const FEATS = { humanoid: {
     ears(P, d, front) { if (!front) for (const s of [-1, 1]) P.pg([s * d.hr * 0.72, d.hy - d.hr * 0.3, s * d.hr * 2.05, d.hy - d.hr * 0.72, s * d.hr * 0.78, d.hy + d.hr * 0.38], d.k, 0); },
     club(P, d, front) { const x = -d.ax; if (!front) P.pg([x - 1.4, d.ay - 5, x + 1.4, d.ay - 4, x - 3, 63.5, x - 14, 60], "#9a6b3c", 2); },
@@ -746,6 +747,73 @@ const Render2D = (() => {
         for (const x of [-21, 15]) { P.box(x, 16, 6, 17, iron, 0); P.box(x, 41, 6, 22, iron, 0); }
       }
     },
+  },
+  /* The flyer (front on, wings raised in a V). Its shape builds d (hr head radius, top the gap above the head, bw body half width, bl body length, wx the wing reach, wy the height of the wing tips,
+     wc wing colour, hc head colour, bk body colour, bc belly colour, lk leg colour, pl how far the wing's trailing edge scallops in, dbl 1 for twice the points on it (a feathered edge),
+     wfn the wings drawn instead, nl 1 for no legs). */
+  flyer: {
+    bat(P, d, front) { // scalloped leathery wings, big ears, two small fangs
+      if (front === -1) { d.pl = 0.34; d.top = 12; }
+      if (!front) for (const s of [-1, 1]) { const r = d.hr, y = d.hy; P.pg([s * r * 0.25, y - r * 0.4, s * r * 0.7, y - r * 2, s * r * 1.25, y - r * 0.2], d.k, 0); P.pg([s * r * 0.5, y - r * 0.5, s * r * 0.7, y - r * 1.5, s * r * 0.95, y - r * 0.4], "#d89aa0", 0); }
+      if (front === 1) for (const s of [-1, 1]) P.pg([s * d.hr * 0.18, d.hy + d.hr * 0.5, s * d.hr * 0.42, d.hy + d.hr * 0.5, s * d.hr * 0.3, d.hy + d.hr * 0.95], "#f6f1e2", 0);
+    },
+    beak(P, d, front) { // feathered wings in the body colour, a pale head and chest, a stern brow and a hooked yellow beak; a tawny body (red channel over 160) is a lion's, with thick paws and a tufted tail
+      if (front === -1) { d.wc = d.k; d.hc = d.g; d.bc = d.g; d.dbl = 1; d.pl = 0.12; d.lk = "#c8a050"; d.nl = d.lion = parseInt(d.k.slice(1, 3), 16) > 160; }
+      if (!front && d.lion) {
+        const y = d.by + d.bl, x = d.bw * 0.55, t = mix(d.k, "#000000", 0.3);
+        P.bar(d.bw * 0.8, y - 5, d.bw * 2, y + 7, 2.2, d.k); P.orb(d.bw * 2.1, y + 8, 3.4, t);
+        for (const s of [-1, 1]) { P.cyl(s * x - 3.2, y - d.bl * 0.5, 6.4, d.bl * 0.5 + 14, d.k); P.orb(s * x, y + 13, 4, d.k); for (const o of [-1.8, 0, 1.8]) P.dot(s * x + o, y + 16.5, 0.9, "#f6f1e2"); }
+      }
+      if (front === 1) {
+        const y = d.hy, r = d.hr;
+        for (const s of [-1, 1]) P.pg([s * r * 0.08, y - r * 0.08, s * r * 0.8, y - r * 0.5, s * r * 0.8, y - r * 0.28, s * r * 0.08, y + r * 0.04], "#3a2a1c", 0);
+        P.pg([-r * 0.5, y - r * 0.12, r * 0.5, y - r * 0.12, r * 0.34, y + r * 0.55, 0, y + r * 1.3, -r * 0.34, y + r * 0.55], "#e0b040", 2);
+        for (const s of [-1, 1]) P.dot(s * r * 0.14, y + r * 0.2, Math.max(0.7, r * 0.07), "#3a2a1c");
+      }
+    },
+    horns(P, d, front) { // small horns, a stern brow, two fangs and a thin tail with a spade tip: the imp and the gargoyle
+      if (front === -1) { d.pl = 0.3; d.top = 11; }
+      if (!front) { const x = d.bw * 0.3, y = d.by + d.bl - 2, ex = x + d.bw * 2.8, ey = y + 2; P.bar(x, y, x + d.bw * 1.6, y + 7, 1.8, d.k); P.bar(x + d.bw * 1.6, y + 7, ex, ey, 1.6, d.k); P.pg([ex - 1.5, ey - 3.5, ex + 4.5, ey + 0.5, ex - 0.5, ey + 3.5], d.k, 0); }
+      if (front === 1) {
+        const y = d.hy, r = d.hr;
+        for (const s of [-1, 1]) {
+          P.pg([s * r * 0.3, y - r * 0.85, s * r * 0.9, y - r * 0.65, s * r * 1.35, y - r * 1.8], "#ddd5bf", 0);
+          P.pg([s * r * 0.1, y - r * 0.1, s * r * 0.75, y - r * 0.52, s * r * 0.75, y - r * 0.3, s * r * 0.1, y], mix(d.k, "#000000", 0.5), 0);
+          P.pg([s * r * 0.2, y + r * 0.52, s * r * 0.45, y + r * 0.52, s * r * 0.32, y + r * 0.95], "#f6f1e2", 0);
+        }
+      }
+    },
+    nose(P, d, front) { // a stirge: a small head on a round dark body, and a long pale needle
+      if (front === -1) { d.pl = 0.3; d.top = 8; d.hr = 8; d.bw = 8; d.bl = 15; }
+      if (front === 1) P.pg([-1.6, d.hy + d.hr * 0.15, 1.6, d.hy + d.hr * 0.15, 0.5, d.hy + d.hr * 3.1, -0.5, d.hy + d.hr * 3.1], "#e8c8c0", 0);
+    },
+    fey(P, d, front) { // a tiny winged person: two pairs of dragonfly wings, a small pale face with pointed ears and a cap of hair, in a tunic
+      if (front === -1) {
+        d.hr = 8; d.bw = 5.5; d.bl = 14; d.top = 9; d.bk = d.g; d.bc = mix(d.g, "#ffffff", 0.3); d.lk = d.k;
+        d.wfn = (P, d) => {
+          const w = mix(d.g, "#ffffff", 0.4), v = mix(d.g, "#000000", 0.35), y = d.by;
+          for (const s of [-1, 1]) {
+            P.pg([s * 3, y + 3, s * 14, d.wy + 5, s * 44, d.wy, s * 47, d.wy + 9, s * 30, y + 5], w, 0); P.bar(s * 4, y + 3, s * 43, d.wy + 4, 1, v);
+            P.pg([s * 3, y + 6, s * 28, y + 5, s * 39, y + 19, s * 28, y + 25, s * 10, y + 15], w, 0); P.bar(s * 4, y + 7, s * 35, y + 19, 1, v);
+          }
+        };
+      }
+      if (!front) for (const s of [-1, 1]) {
+        P.pg([s * d.hr * 0.8, d.hy - d.hr * 0.2, s * d.hr * 1.75, d.hy - d.hr * 0.95, s * d.hr * 0.9, d.hy + d.hr * 0.35], d.k, 0);
+        P.bar(s * d.bw * 0.9, d.by + 4, s * d.bw * 1.9, d.by + d.bl * 0.6, 2.6, d.k); P.orb(s * d.bw * 1.9, d.by + d.bl * 0.6, 1.8, d.k);
+      }
+      if (front === 1) hairCap(P, d, "#c89a5a");
+    },
+    face(P, d, front) { // a woman's head with long hair on a feathered body: feathered wings, a feather skirt, bird legs
+      if (front === -1) { d.wc = d.g; d.dbl = 1; d.pl = 0.12; d.top = 8; d.lk = "#c8a85a"; }
+      const h = mix(d.g, "#000000", 0.25);
+      if (!front) {
+        const r = d.hr, y = d.hy, w = d.bw * 1.15, b = d.by + d.bl;
+        P.orb(0, y + r * 0.2, r * 1.3, h); for (const s of [-1, 1]) P.cyl(s * r * 1.0 - r * 0.27, y, r * 0.55, d.bl * 0.95, h);
+        P.pg([-w, d.by + d.bl * 0.5, w, d.by + d.bl * 0.5, w, b, w * 0.5, b + 5, 0, b, -w * 0.5, b + 5, -w, b], d.g, 2);
+      }
+      if (front === 1) { hairCap(P, d, h); P.box(-d.hr * 0.1, d.hy + d.hr * 0.12, d.hr * 0.2, d.hr * 0.22, mix(d.k, "#000000", 0.15), 0); }
+    },
   } };
   const FIGS = {
     /** Standing humanoid, front on. Tiny and Small are big-headed and short-legged, Medium is plain, Large and bigger are hulking, with a belly. */
@@ -822,12 +890,38 @@ const Render2D = (() => {
       }
       f(P, d, 1);
     },
+    /** A winged flyer, front on, its wings raised in a V: a head, a short body, thin legs, and wings that spread about as wide as the creature is tall. */
+    flyer(P, cr) {
+      const b = clamp("TSMLHG".indexOf(cr.size) - 1, 0, 2), [hr, bw, bl, wx] = [[10, 7, 14, 46], [8, 8, 20, 46], [8, 11, 24, 48]][b], k = cr.skin, g = cr.garb;
+      const f = FEATS.flyer[cr.feat] || (() => {}), d = { b, hr, bw, bl, wx, wy: 3, top: 6, wc: g, hc: k, bk: k, bc: mix(k, "#ffffff", 0.22), lk: mix(k, "#000000", 0.4), pl: 0, dbl: 0, nl: 0, wfn: null, k, g };
+      f(P, d, -1);
+      const hy = (d.hy = d.top + d.hr), by = (d.by = hy + d.hr * 0.55), W = [d.wx * 0.52, d.wy + 8];
+      if (d.wfn) d.wfn(P, d);
+      else {
+        const Q = [[d.wx, d.wy], [d.wx * 0.9, by + 2], [d.wx * 0.66, by + 12], [d.wx * 0.36, by + d.bl * 0.7]], tp = [], rb = mix(d.wc, "#000000", 0.4);
+        Q.forEach((p, i) => { tp.push(p); if (d.dbl && i < 3) tp.push([(p[0] + Q[i + 1][0]) / 2, (p[1] + Q[i + 1][1]) / 2]); });
+        const edge = tp.flatMap((p, i) => { if (!i) return p; const m = [(tp[i - 1][0] + p[0]) / 2, (tp[i - 1][1] + p[1]) / 2]; return [m[0] + (W[0] - m[0]) * d.pl, m[1] + (W[1] - m[1]) * d.pl, ...p]; });
+        for (const s of [-1, 1]) {
+          P.pg([d.bw * 0.7, by + 3, ...W, ...edge, d.bw * 0.6, by + d.bl * 0.8].map((v, i) => (i % 2 ? v : v * s)), d.wc, 2);
+          for (const [x, y] of tp.filter((_, i) => !d.dbl || !(i % 2)).slice(1)) P.bar(W[0] * s, W[1], x * s, y, 1.1, rb);
+          P.bar(d.bw * 0.7 * s, by + 3, W[0] * s, W[1], 2.4, d.k); P.bar(W[0] * s, W[1], d.wx * s, d.wy, 1.8, d.k);
+        }
+      }
+      if (!d.nl) for (const s of [-1, 1]) { const x = s * d.bw * 0.5, y = by + d.bl - 2; P.bar(x, y, x * 1.3, y + 11, 2.2, d.lk); P.pg([x * 1.3 - 3, y + 11, x * 1.3 + 3, y + 11, x * 1.3, y + 15], d.lk, 0); }
+      P.cyl(-d.bw, by, d.bw * 2, d.bl, d.bk); P.cyl(-d.bw * 0.5, by + 3, d.bw, d.bl - 6, d.bc);
+      f(P, d, 0);
+      P.orb(0, hy, d.hr, d.hc);
+      for (const s of [-1, 1]) P.dot(s * d.hr * 0.36, hy + d.hr * 0.08, Math.max(1, d.hr * 0.14), "#1a1418");
+      P.box(-d.hr * 0.28, hy + d.hr * 0.5, d.hr * 0.56, Math.max(1, d.hr * 0.09), "#3a1e1a");
+      f(P, d, 1);
+    },
   };
   /** What the map token shows of each shape: [k, cx, cy]. The disc's centre is drawing point (cx, cy), at k / 64 of the disc radius a unit, so the ring shows a window 128 / k units across. */
   FIGS.humanoid.crop = [2.8, 0, 21];
   FIGS.beast.crop = [2.3, -22, 27];
   FIGS.snake.crop = [2.6, 0, 27];
   FIGS.blob.crop = [1.65, 0, 37];
+  FIGS.flyer.crop = [2.3, 0, 28];
   // A token's ring colour by side, with a line pattern that says it again in Parchment and in a grey print: foe solid, ally doubled, neutral dashed.
   const SIDES = { foe: "#c8372d", ally: "#2f7fd0", neutral: "#d9a521" };
   const sideOf = (o) => { const s = o && o.props && o.props.side; return s === "ally" || s === "neutral" ? s : "foe"; };
