@@ -576,7 +576,7 @@ const Render2D = (() => {
      drawn; it may reshape d), 0 (after the torso, before the arms and head) and 1 (after everything). -1 is truthy, so `if (!front)` means phase 0 alone. ---- */
   const FEATS = { humanoid: {
     ears(P, d, front) { if (!front) for (const s of [-1, 1]) P.pg([s * d.hr * 0.72, d.hy - d.hr * 0.3, s * d.hr * 2.05, d.hy - d.hr * 0.72, s * d.hr * 0.78, d.hy + d.hr * 0.38], d.k, 0); },
-    club(P, d, front) { const x = -d.ax; if (!front) P.pg([x - 1.4 * d.u, d.ay - 5, x + 1.4 * d.u, d.ay - 4, x - 2 * d.u, 63.5, x - 6.5 * d.u, 60], "#9a6b3c", 2); },
+    club(P, d, front) { const x = -d.ax; if (!front) P.pg([x - 1.4, d.ay - 5, x + 1.4, d.ay - 4, x - 3, 63.5, x - 14, 60], "#9a6b3c", 2); },
     horns(P, d, front) { if (front === 1) for (const s of [-1, 1]) P.pg([s * d.hr * 0.3, d.hy - d.hr * 0.9, s * d.hr * 0.85, d.hy - d.hr * 0.7, s * d.hr * 1.45, d.hy - d.hr * 1.9], "#ddd5bf", 0); },
     tusks(P, d, front) { if (front === 1) for (const s of [-1, 1]) P.pg([s * d.hr * 0.3, d.hy + d.hr * 0.58, s * d.hr * 0.6, d.hy + d.hr * 0.58, s * d.hr * 0.5, d.hy + d.hr * 0.12], "#f6f1e2", 0); },
     snout(P, d, front) {

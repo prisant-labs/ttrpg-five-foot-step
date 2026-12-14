@@ -16,8 +16,8 @@ describe("creature catalog rows", () => {
     const side = { T: 1, S: 1, M: 1, L: 2, H: 3, G: 4 } as const;
     for (const e of creatures) { expect(e.footprint, e.typeId).toEqual([side[e.creature!.size], side[e.creature!.size]]); expect(e.blocksMovement || e.blocksSight, e.typeId).toBe(false); }
   });
-  it("gives each billboard a width that follows its height, and no lift for a humanoid", () => {
-    for (const e of creatures) { expect(e.sprite3d.kind).toBe("billboard"); expect(e.sprite3d.w!).toBeCloseTo(e.sprite3d.height * 1.5 * 0.9, 6); expect(e.sprite3d.lift).toBe(0); }
+  it("gives each billboard a width that follows its height, (0.9 of its height in walls times 1.5, or 1.0 where a row passes wf) and no lift for a humanoid", () => {
+    for (const e of creatures) { expect(e.sprite3d.kind).toBe("billboard"); expect(e.sprite3d.w!).toBeCloseTo(e.sprite3d.height * 1.5 * (e.typeId === "ogre" || e.typeId === "hill_giant" ? 1 : 0.9), 6); expect(e.sprite3d.lift).toBe(0); }
   });
   it("keeps every creature out of every setting's palette (D13)", () => {
     for (const s of SETTINGS) for (const id of s.objectPalette) expect(creatures.some((e) => e.typeId === id), s.settingId + " " + id).toBe(false);

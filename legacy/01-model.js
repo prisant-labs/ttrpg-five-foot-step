@@ -603,8 +603,8 @@ const CATALOG = [
   cr("orc", "Orc", "M", "humanoid", "#7d8f6a", "#5a3c2c", "tusks"),
   cr("skeleton", "Skeleton", "M", "humanoid", "#ddd5bf", "#ddd5bf", "bones"),
   cr("guard", "Guard", "M", "humanoid", "#d2a27c", "#7a8590", "spear"),
-  cr("ogre", "Ogre", "L", "humanoid", "#b59a6c", "#5e6a40", "club"),
-  cr("hill_giant", "Hill giant", "H", "humanoid", "#c49a6c", "#7a6a4a", "club"),
+  cr("ogre", "Ogre", "L", "humanoid", "#b59a6c", "#5e6a40", "club", 0, 1), // wf 1: the club reaches x -30 of the +-32 a width factor of 1 allows
+  cr("hill_giant", "Hill giant", "H", "humanoid", "#c49a6c", "#7a6a4a", "club", 0, 1),
   cr("hobgoblin", "Hobgoblin", "M", "humanoid", "#c0643a", "#3e4a5e", "sword"),
   cr("bugbear", "Bugbear", "M", "humanoid", "#9a7040", "#4a3a2a", "club"),
   cr("gnoll", "Gnoll", "M", "humanoid", "#b0905a", "#5a4630", "snout"),
