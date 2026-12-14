@@ -125,6 +125,7 @@ Each setting carries floors, wall and door colours, a parchment palette, lightin
 | ship | Ship | hull_template | 3 |
 | coast | Coast | wilds | 1, 2 |
 | island | Lonely island | wilds | 1, 2 |
+| lair | Dragon's lair | cellular_caves | 1, 2, 3 |
 
 ### Catalog (a star marks a light source)
 
@@ -138,6 +139,7 @@ Each setting carries floors, wall and door colours, a parchment palette, lightin
 - Ships and shore: mast, wheel, cannon, rigging, gangplank, hatch, rowboat, anchor, capstan, fishing_net
 - Connectors: stairs_up, stairs_down, ladder, trapdoor, portal*, spiral_stairs, rope (hatch also connects)
 - Creatures (humanoids, beasts, snakes and blobs so far; later pull requests of #37 add the rest): goblin, kobold, orc, skeleton, guard, ogre, hill_giant, hobgoblin, bugbear, gnoll, lizardfolk, zombie, ghoul, mummy, vampire, bandit, cultist, knight, scout, mage, commoner, veteran, troll, minotaur, stone_giant, frost_giant, fire_giant; then the beasts rat, wolf, brown_bear, giant_spider, dire_wolf, winter_wolf, mastiff, polar_bear, boar, giant_rat, swarm_of_rats, riding_horse, warhorse, lion, tiger, owlbear, crocodile; then the snakes and blobs giant_poisonous_snake, purple_worm, gelatinous_cube, giant_constrictor_snake, guardian_naga, spirit_naga, black_pudding, ochre_jelly, gray_ooze, shambling_mound, mimic. Their catalog entries also carry `creature { shape, size, skin, garb, feat }`, and `sprite3d` carries `w` and `lift`. Those are vocabulary, never saved. Creatures block neither movement nor sight, and they stand in the markers' layer.
+- Dragon's lair: dragon_eggs (nature), great_skull, coin_scatter and scorch_mark (decor)
 - Markers: npc, boss, objective, note_pin, monster_spawn, treasure, player_start
 
 Each catalog entry also carries `footprint`, `blocksMovement`, `blocksSight`, `icon2d`, `sprite3d { kind: billboard | floor | edge | none, gen, height }`, the settings it belongs to, and optionally `light { radius, color }`. A few entries also carry `dmOnly: true`: the concealed traps (pit, spike_trap, pressure_plate, collapsing_floor, bear_trap, arrow_trap, glyph, poison_gas, falling_rocks, quicksand) and the DM markers (monster_spawn, boss, note_pin). `dmOnly` is catalog vocabulary only. It is never written to a save, `canonical()` does not know about it, and adding or moving it needs no schema bump. The Export dialog's Player copy option uses it through `playerView(level)`, which returns a copy of a level without those objects, without labels and cell notes, and with secret doors turned into plain walls.
@@ -147,7 +149,7 @@ Each catalog entry also carries `footprint`, `blocksMovement`, `blocksSight`, `i
 A prebuilt is a short recipe in `legacy/01b-library.js`, built into ordinary map data when stamped. The generators place the same prebuilts as sites.
 
 - Rooms: Bedroom, Tavern common room, Kitchen, Library, Smithy, Shrine, Throne room, Barracks, Storeroom, Guard post, Wizard's study, Alchemist's lab
-- Dungeon: Cell block, Treasure vault, Crypt chamber, Trapped corridor, Ritual chamber, Sewer junction, Chasm crossing, Dragon's hoard, Mausoleum
+- Dungeon: Cell block, Treasure vault, Crypt chamber, Trapped corridor, Ritual chamber, Sewer junction, Chasm crossing, Dragon's hoard, Mausoleum, Hatchery, Bone pit, Sleeping hollow
 - Buildings: Cottage, Shop, Stable, Barn, Chapel, Watchtower, Ruined house, Command tent
 - Outdoors: Campsite, Stone circle, Graveyard plot, Market row, Well square, Fenced field, Fountain plaza, Walled garden, Drill yard, Road ambush, Ruined temple
 - Nature: Cave mouth, Oasis, Pond, Lava vent, Frozen pond, Mine entrance, Fairy ring, Pier

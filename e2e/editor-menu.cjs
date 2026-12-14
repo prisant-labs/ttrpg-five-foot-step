@@ -1123,7 +1123,8 @@ const server = http.createServer((req, res) => {
   await page.locator('#catalogSearch').click(); await page.keyboard.type('tavern'); await page.waitForTimeout(200);
   const preFound = await G(() => [...document.querySelectorAll('#catalog .cat-item.pre > span')].map((s) => s.textContent));
   const preWant = await G(() => Gridwalk.Library.PREFABS.filter((d) => d.name.toLowerCase().includes('tavern') || d.group.toLowerCase().includes('tavern')).map((d) => d.name));
-  check('typing "tavern" filters the prebuilt list as you type', preFound.length >= 1 && JSON.stringify(preFound.slice().sort()) === JSON.stringify(preWant.slice().sort()) && (await page.locator('#catalogCount').innerText()) === preWant.length + ' of 48', { preFound, count: await page.locator('#catalogCount').innerText() });
+  const preTotal = await G(() => Gridwalk.Library.PREFABS.length);
+  check('typing "tavern" filters the prebuilt list as you type', preFound.length >= 1 && JSON.stringify(preFound.slice().sort()) === JSON.stringify(preWant.slice().sort()) && (await page.locator('#catalogCount').innerText()) === preWant.length + ' of ' + preTotal, { preFound, count: await page.locator('#catalogCount').innerText() });
   await page.keyboard.press('Escape'); // leaves the field; the search stays until the list changes
   for (const [id, file] of [['brush', 'brush'], ['erase', 'erase']]) { await card(id).click(); await parkMouse(); await page.locator('#left').screenshot({ path: 'e2e/out/menu-left-' + file + '.png' }); }
 

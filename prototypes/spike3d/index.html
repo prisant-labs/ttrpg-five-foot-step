@@ -100,19 +100,36 @@ const SETTINGS = { // the look each setting brings; ids match the editor's setti
   village: { wall: ["#d6c59f", "#6a4a28"], door: "#96622c", sky: "#9cc0df", fog: "#c9c2b0", dens: 0.01, amb: 0.9 },
   city: { wall: ["#8a5a48", "#4d3a34"], door: "#7f552a", sky: "#87a6c4", fog: "#a9aeb8", dens: 0.014, amb: 0.8 },
   dwarven: { wall: ["#6b6259", "#3b342e"], door: "#6d7178", sky: null, fog: "#0b0806", dens: 0.08, amb: 0.28 },
+  lair: { wall: ["#80645a", "#392927"], door: "#775039", sky: null, fog: "#140806", dens: 0.09, amb: 0.22 },
   elven: { wall: ["#7c8a72", "#3f5a3a"], door: "#a98a55", sky: "#a9d2c0", fog: "#b7d3bd", dens: 0.018, amb: 0.75 },
 };
 const TERRAIN = {"stone": "#8f949d", "cobblestone": "#a69f92", "dirt": "#977650", "grass": "#74a25a", "wood_planks": "#bd9159", "water": "#5d9ad0", "mud": "#725a45", "rubble": "#807b73", "sand": "#d9c58f", "snow": "#e4ebf2", "ice": "#b5d9ea", "marble": "#d6d2ca", "tile": "#b7a288", "carpet": "#96383d", "brick": "#a06450", "gravel": "#a39d92", "moss": "#6c8c4e", "swamp": "#5b7150", "shallows": "#8cc2da", "basalt": "#4d4a50", "ash": "#8b8682", "farmland": "#86603c", "cave": "#7b746c", "leaves": "#a5743a", "straw": "#d1b558"};
+// #96 lane C (nine new settings)
+Object.assign(TERRAIN, {});
+// #46 lane B (objects for existing settings)
+Object.assign(TERRAIN, {});
 const C = { wood: 0xa9773f, woodD: 0x6b4622, woodL: 0xcb9d5f, stone: 0x9ea3aa, stoneD: 0x6d727a, iron: 0x474c55, metal: 0x868d97, gold: 0xe6b53c, red: 0xa8424a, cloth: 0xece5d3, green: 0x3f8f4d, greenD: 0x2f7a3d, greenL: 0x57ab63, sand: 0xc9c2b2, dark: 0x0b0b0e, rope: 0xd2c193, bookBlue: 0x3f6fa8, bookGold: 0xd7a544, bookPurple: 0x7b4fa0, shelfBack: 0x2a1a0c };
 // Tone ramps from the shading kit (_local/designs/2026-12-12-art-taste/source/palette.json): highlight, lit, base, shade, deep.
 const RAMP = { wood: [0xddc4a4, 0xc39c6c, 0xa9773f, 0x795a3d, 0x513d2d], stone: [0xd8d6cf, 0xbbbbb7, 0x9ea3aa, 0x727783, 0x4d4f5a], gold: [0xf5dda3, 0xeec86a, 0xe6b53c, 0xa2833b, 0x6b572c] };
 const LIGHTS = { torch: [4, 0xffb45a, 1.1], brazier: [4, 0xffb45a, 0.8], campfire: [4, 0xffa64d, 0.4], lantern: [6, 0xffd98a, 1.2], forge: [3, 0xff8a3a, 0.7], lava: [2, 0xff5a1e, 0.2], portal: [2, 0xa070ff, 0.9], fireplace: [4, 0xff9a4a, 0.45], shrine: [2, 0xffd98a, 0.8999999999999999], crystal: [3, 0x7fd6ff, 0.8999999999999999], mushrooms: [2, 0x8fe8b0, 0.7], fire: [3, 0xff8a3a, 0.8], glyph: [1.5, 0xff5fd0, 0.5], candles: [3, 0xffd98a, 0.75], street_lamp: [6, 0xffd98a, 1.2], bonfire: [7, 0xff9a3a, 0.8999999999999999], chandelier: [6, 0xffd98a, 1.45] };
+// #96 lane C (nine new settings)
+Object.assign(LIGHTS, {});
+// #46 lane B (objects for existing settings)
+Object.assign(LIGHTS, {});
 const BLOCKS = new Set(["table", "bed", "chest", "barrel", "crate", "bookshelf", "altar", "throne", "counter", "market_stall", "anvil", "forge", "tree", "rocks", "cliff_edge", "brazier", "mast", "wheel", "cannon", "round_table", "desk", "wardrobe", "cupboard", "fireplace", "cauldron", "keg_rack", "weapon_rack", "armor_stand", "workbench", "bunk_bed", "sacks", "urn", "coffin", "sarcophagus", "lectern", "alchemy_table", "cage", "pedestal", "well", "fountain", "statue", "pillar", "obelisk", "gravestone", "fence", "hedge", "palisade", "tent", "cart", "hay_bale", "trough", "scarecrow", "hitching_post", "archery_target", "training_dummy", "ballista", "mine_cart", "ore_pile", "totem", "shrine", "basin", "pine_tree", "dead_tree", "palm_tree", "stump", "log", "boulder", "stalagmite", "crystal", "cactus", "ice_block", "street_lamp", "bonfire", "rowboat", "anchor", "capstan"]);
+// #96 lane C (nine new settings)
+["great_skull"].forEach((id) => BLOCKS.add(id));
+// #46 lane B (objects for existing settings)
+[].forEach((id) => BLOCKS.add(id));
 const CONNECTORS = new Set(["hatch", "stairs_up", "stairs_down", "ladder", "trapdoor", "portal", "spiral_stairs", "rope"]);
 const HAZARDS = new Set(["pit", "spike_trap", "pressure_plate", "lava", "poison_gas", "collapsing_floor", "deep_water", "chasm", "web", "bear_trap", "fire", "arrow_trap", "acid_pool", "quicksand", "thin_ice", "glyph", "geyser", "falling_rocks", "brambles"]);
 // The main colour of each hazard (chosen as the colour appears on screen; the viewer converts them from sRGB). Every hazard has a model now, and most models take their main colour from here (the chasm, fire, arrow trap and glyph model use their own shades to match their 2D icons and lights), so a hazard still reads as its own thing at a glance; the stand-in box that used these colours is only a safety net.
 const HAZ_TINT = { chasm: 0x4b4660, web: 0xe9e6dc, bear_trap: 0x8f969f, fire: 0xf28a2e, arrow_trap: 0xb98a5e, acid_pool: 0x9fe048, glyph: 0x9b80ff, falling_rocks: 0xa39c91, brambles: 0x4f7d3c, quicksand: 0xdcbc6a, thin_ice: 0xc4e8f6, geyser: 0x86c8ea };
 const TALL = {"poison_gas": 0.9, "table": 0.4, "chair": 0.45, "bench": 0.3, "bed": 0.35, "chest": 0.35, "barrel": 0.5, "crate": 0.5, "bookshelf": 0.95, "altar": 0.5, "throne": 0.85, "counter": 0.45, "market_stall": 0.9, "anvil": 0.4, "forge": 0.7, "tree": 1, "rocks": 0.45, "torch": 0.7, "brazier": 0.55, "campfire": 0.4, "lantern": 0.6, "mast": 1, "wheel": 0.6, "cannon": 0.4, "rigging": 1, "stairs_up": 0.5, "ladder": 1, "portal": 0.95, "round_table": 0.4, "stool": 0.28, "desk": 0.45, "wardrobe": 0.95, "cupboard": 0.85, "fireplace": 0.85, "cauldron": 0.45, "keg_rack": 0.6, "weapon_rack": 0.7, "armor_stand": 0.85, "workbench": 0.45, "bunk_bed": 0.8, "sacks": 0.4, "urn": 0.5, "coffin": 0.3, "sarcophagus": 0.45, "lectern": 0.6, "alchemy_table": 0.6, "cage": 0.85, "pedestal": 0.5, "lever": 0.45, "treasure_pile": 0.3, "banner": 1, "well": 0.5, "fountain": 0.6, "statue": 1, "pillar": 1, "obelisk": 1, "gravestone": 0.45, "fence": 0.4, "hedge": 0.55, "palisade": 1, "signpost": 0.75, "tent": 0.8, "cart": 0.55, "hay_bale": 0.45, "trough": 0.3, "scarecrow": 0.9, "hitching_post": 0.4, "archery_target": 0.7, "training_dummy": 0.8, "ballista": 0.55, "mine_cart": 0.45, "ore_pile": 0.35, "totem": 1, "shrine": 0.7, "basin": 0.45, "pine_tree": 1, "dead_tree": 1, "palm_tree": 1, "bush": 0.4, "stump": 0.25, "log": 0.25, "boulder": 0.9, "stalagmite": 0.8, "crystal": 0.7, "mushrooms": 0.5, "reeds": 0.5, "cactus": 0.75, "ice_block": 0.8, "nest": 0.2, "fire": 0.6, "geyser": 0.7, "candles": 0.55, "street_lamp": 1, "bonfire": 0.7, "rowboat": 0.3, "anchor": 0.6, "capstan": 0.5, "spiral_stairs": 1, "rope": 1, "npc": 0.3, "boss": 0.3, "objective": 0.3, "note_pin": 0.3, "monster_spawn": 0.3, "treasure": 0.3}; // height of every standing object type, for types this spike has no model for
+// #96 lane C (nine new settings)
+Object.assign(TALL, { dragon_eggs: 0.25, great_skull: 0.5 });
+// #46 lane B (objects for existing settings)
+Object.assign(TALL, {});
 const NAMES = { stairs_up: "Stairs up", stairs_down: "Stairs down", ladder: "Ladder", trapdoor: "Trapdoor", hatch: "Hatch", portal: "Portal", pit: "Pit", spike_trap: "Spike trap", pressure_plate: "Pressure plate", lava: "Lava", poison_gas: "Poison gas", collapsing_floor: "Collapsing floor", deep_water: "Deep water", chasm: "Chasm", web: "Spider web", bear_trap: "Bear trap", fire: "Fire", arrow_trap: "Arrow trap", acid_pool: "Acid pool", quicksand: "Quicksand", thin_ice: "Thin ice", glyph: "Warding glyph", geyser: "Geyser", falling_rocks: "Falling rocks", brambles: "Brambles" };
 
 /* Heights of the flat parts that lie on the floor, in cell units above it (floor cells are at 0 and water terrain sits at -0.04). Every flat part reads its height from this table.
@@ -1054,6 +1071,23 @@ const PROPS = {
   monster_spawn(k) { k.gem(0.5, 1.0, 0.5, 0.16, 0xc0392b); },
   treasure(k) { k.gem(0.5, 0.7, 0.5, 0.15, 0xffd75e); },
   player_start() {},
+  // ---- #96 new settings: append above the end marker
+  dragon_eggs(k) {
+    k.cyl(0.5, 0, 0.5, 0.42, 0.09, 0x76512f, { low: true });
+    k.mesh(GEO.lowball, 0x83bab0, 0.37, 0.21, 0.55, 0.17, 0.2, 0.17);
+    k.mesh(GEO.lowball, 0x77a99c, 0.66, 0.18, 0.41, 0.15, 0.18, 0.15);
+  },
+  great_skull(k) {
+    k.mesh(GEO.rock, 0xece5d3, 0.99, 0.37, 0.88, 0.58, 0.37, 0.49);
+    k.mesh(GEO.rock, 0xd8cfbb, 1, 0.22, 1.34, 0.26, 0.22, 0.43);
+    for (const side of [-1, 1]) {
+      k.spike(1 + side * 0.42, 0.37, 0.78, 1 + side * 0.87, 0.75, 0.36, 0.17, 0xbca784, { thin: true });
+      k.mesh(GEO.lowball, 0x46392d, 1 + side * 0.38, 0.47, 1.15, 0.14, 0.12, 0.08, { small: true });
+    }
+  },
+  // ---- end #96
+  // ---- #46 objects for existing settings: append above the end marker
+  // ---- end #46
 };
 
 /* ---------------- build a map ---------------- */
@@ -1065,6 +1099,10 @@ const effSize = (o) => (o.rotation % 180 ? [o.h, o.w] : [o.w, o.h]);
    It needs no depth pass, so it works in three.js r128 and in software rendering, and it costs three extra draw calls per level.
    Where two walls meet, their decals overlap and the corner darkens by itself. */
 const FLOATING = new Set(["note_pin", "monster_spawn", "treasure"]); // these markers hover above the floor as gems, so they get no contact shadow
+// #96 lane C (nine new settings)
+[].forEach((id) => FLOATING.add(id));
+// #46 lane B (objects for existing settings)
+[].forEach((id) => FLOATING.add(id));
 let aoTex = null;
 function aoTextures() {
   if (aoTex) return aoTex;
