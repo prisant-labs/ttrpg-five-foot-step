@@ -73,6 +73,9 @@ const Library = (() => {
     P("dock", "Pier", "Nature", 4, 8, "F 0 0 3 7 water; F 1 0 2 5 wood_planks; crate 1 0; rowboat 3 1; rowboat 0 2; lantern 2 5; crate 1 5; fishing_net 2 6"),
     // Rows go directly above a lane's own end marker; none above dock.
     // ---- #96 new settings: append above the end marker
+    P("lair_hatchery", "Hatchery", "Dungeon", 5, 5, "F 0 0 4 4 cave; F 1 1 3 3 ash; dragon_eggs 1 1; nest 3 2; dragon_eggs 2 3; bones 0 4"),
+    P("lair_bone_pit", "Bone pit", "Dungeon", 6, 5, "F 0 0 5 4 cave; F 1 1 4 3 rubble; great_skull 1 1; scorch_mark 4 0; bones 3 3; bones 0 4"),
+    P("lair_hollow", "Sleeping hollow", "Dungeon", 7, 6, "F 0 0 6 5 cave; F 1 1 5 4 basalt; scorch_mark 1 1; treasure_pile 5 2; coin_scatter 4 3; boss 3 2 0 Dragon; coin_scatter 2 4"),
     // ---- end #96
     // ---- #46 objects for existing settings: append above the end marker
     // ---- end #46

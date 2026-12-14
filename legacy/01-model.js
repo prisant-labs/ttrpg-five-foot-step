@@ -386,6 +386,13 @@ const SETTING_GROUPS = ["Underground", "Buildings", "Settlements", "Wilderness",
       flora: [["palm_tree", 0.3], ["bush", 0.14]], scatter: [["boulder", 3], ["rocks", 6, "shore"], ["bones", 2], ["rowboat", 1, "sand"], ["crate", 2, "sand"], ["log", 3, "sand"], ["treasure_pile", 1], ["anchor", 1, "sand"]],
       hazards: [["quicksand", 1, "sand"], ["deep_water", 2, "water"]], spawns: ["Castaways", "Giant crabs", "Pirates", "Harpies", "Something in the surf"], notes: ["X marks the spot", "Message in a bottle", "Ship's figurehead"] }) });
   // #96 appends its add(...) calls here, after island.
+  add("lair", "Dragon's lair", "Follow a trail of gold and scorched bone into the dragon's hollow.", "Underground", "dungeon", {
+    kin: ["cavern", "volcanic"], defaultTerrain: "cave", firstLevelName: "Hoard cavern", floorPalette: ["cave", "basalt", "ash", "rubble", "gravel"],
+    canvas: { outside: "#1d1212", empty: "#2f2020", grid: "rgba(32,14,9,.28)" }, parchment: { paper: "#ead9b9", ink: "#492f2b" },
+    wallPalette: { wall: "#352723", door: "#775039" }, objectPalette: ["dragon_eggs", "great_skull", "treasure_pile", "bones", "lava", "fire", "rocks", "stalagmite", "torch", "chest", "player_start"],
+    lighting: { ambient: 0.22, fogColor: "#140806", fogDensity: 0.09, tint: [1.1, 0.94, 0.86] },
+    textures3d: { wall: { gen: "cave_rock", colors: ["#80645a", "#392927"] }, floor: { gen: "rough", colors: ["#64534c", "#372a29"] }, ceiling: { gen: "stalactites", colors: ["#56413a", "#271b1a"] } },
+    generator: { algo: "cellular_caves", params: { fill: 0.42, steps: 4, halls: 0, floors: ["cave", "basalt", "ash"], chasm: true, decor: "lair", names: ["Hoard cavern", "Lower warrens", "Deep vents"] } } });
 }
 const SETTING_BY_ID = Object.fromEntries(SETTINGS.map((s) => [s.settingId, s]));
 const getSetting = (id) => SETTING_BY_ID[id] || SETTINGS[0];
@@ -601,6 +608,10 @@ const CATALOG = [
   entry("player_start", "marker", "Player start", 1, 1, false, false, { kind: "none", height: 0 }),
   // Rows go directly above a lane's own end marker; none above player_start (docs/ROADMAP.md, Adding content).
   // ---- #96 new settings: append above the end marker
+  entry("dragon_eggs", "terrain", "Dragon eggs", 1, 1, false, false, bb(0.25), ["lair"]),
+  entry("great_skull", "decor", "Great skull", 2, 2, false, false, bb(0.5), ["lair"]),
+  entry("coin_scatter", "decor", "Scattered coins", 1, 1, false, false, flat(), ["lair"]),
+  entry("scorch_mark", "decor", "Scorch mark", 2, 2, false, false, flat(), ["lair"]),
   // ---- end #96
   // ---- #46 objects for existing settings: append above the end marker
   // ---- end #46

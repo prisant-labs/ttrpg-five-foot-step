@@ -831,6 +831,21 @@ const Raycaster = (() => {
     unknown(c) { box(c, 14, 14, 36, 36, "#c44fb5"); },
     // Rows go directly above a lane's own end marker.
     // ---- #96 new settings: append above the end marker
+    dragon_eggs(c) {
+      kPg(c, K.woodD, [3,46, 22,39, 40,40, 61,47, 52,62, 12,62]);
+      for (const [x, y, r] of [[24, 34, 20], [40, 39, 16]]) {
+        c.save(); c.translate(x, y); c.scale(0.34, 1); kOrb(c, 0, 0, r, "#83bab0");
+        pg(c, "#466960", [-6,-8, 1,-6, -3,-1]); pg(c, "#466960", [3,3, 8,4, 6,9]); c.restore();
+      }
+      kGround(c);
+    },
+    great_skull(c) {
+      kPg(c, "#c3ad8c", [22,36, 9,25, 4,3, 4,33, 17,48]);
+      kPg(c, "#c3ad8c", [42,36, 55,25, 60,3, 60,33, 47,48]);
+      kPg(c, K.cloth, [17,29, 27,19, 39,19, 48,30, 46,45, 39,48, 37,62, 26,62, 24,48, 17,43]);
+      pg(c, K.woodD, [19,32, 29,37, 23,45]); pg(c, K.woodD, [45,32, 35,37, 41,45]);
+      pg(c, K.woodD, [32,49, 35,57, 29,57]); kGround(c);
+    },
     // ---- end #96
     // ---- #46 objects for existing settings: append above the end marker
     // ---- end #46

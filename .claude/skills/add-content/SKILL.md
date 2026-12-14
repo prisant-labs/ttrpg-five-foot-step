@@ -97,7 +97,7 @@ A creature is one row at the end of `CATALOG` in `legacy/01-model.js`, written w
 2. Choose a `group` from `SETTING_GROUPS`. Fill in `defaultTerrain`, `floorPalette`, `wallPalette`, `canvas`, `objectPalette`, lighting and the 3D textures.
 3. The `generator` field decides how maps are made. For a wilderness, use `wild({...})` (ground, patches, water, sites, flora, scatter, hazards). For a built or cave setting, use `bsp_rooms` or `cellular_caves`, with room themes from `ROOMS` or a dressing from `CAVE_DECOR` in `legacy/06-generators.js`.
 4. A new setting's own `objectPalette` may list new objects. That is how new objects reach maps without changing old ones.
-5. The frozen fingerprint matrix covers the base settings only, so a new setting adds no line to `tests/fingerprints/generators.json`, and that file must not change. New settings get their own fingerprint test and data file (#96). The map sweep covers a new setting automatically: it must add no line to `tests/sweep/known-failures.txt`.
+5. The frozen fingerprint matrix covers the base settings only, so a new setting adds no line to `tests/fingerprints/generators.json`, and that file must not change. Run `npm run fingerprints-new:update` to add six hashes to `tests/fingerprints/settings-new.json`. Check that its diff contains only additions. The map sweep covers a new setting automatically: it must add no line to `tests/sweep/known-failures.txt`.
 6. Do not change how an existing generator uses random numbers. Rule 3 in `AGENTS.md` applies.
 
 ## Checks, in order
