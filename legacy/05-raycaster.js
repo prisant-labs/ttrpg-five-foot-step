@@ -830,6 +830,28 @@ const Raycaster = (() => {
     objective(c) { orb(c, 32, 32, 26, "#2b2d38"); const p = []; for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, r = i % 2 ? 8 : 20; p.push(32 + Math.cos(a) * r, 32 + Math.sin(a) * r); } pg(c, "#f2c94c", p); },
     unknown(c) { box(c, 14, 14, 36, 36, "#c44fb5"); },
   };
+  /* Creatures (#37): the body shape's drawing from Render2D.kit.FIGS, drawn on the 64-unit grid T like every sprite, so it is correct at 64 and 128 px.
+     The drawing is squeezed across by a = height / width of the billboard (see sprite3d.w), so that stretching the square texture to the billboard gives it back its true
+     proportions; a figure must stay within +-32 / a units of the centre line. A flyer hovers, so it skips the ground contact. */
+  const spritePainter = (c) => ({
+    box: (x, y, w, h, k, f) => kBox(c, x, y, w, h, k, f),
+    cyl: (x, y, w, h, k) => kb(c, 2, x, y, w, h, k, () => KIT.roundPath(c, x, y, w, h, Math.min(w, h) / 2), 0.97, 0.24),
+    orb: (x, y, r, k) => kOrb(c, x, y, r, k),
+    pg: (p, k, f) => kPg(c, k, p, f),
+    bar(x1, y1, x2, y2, w, k) { // a slanted limb or shaft: a round-capped stroke, with a lit edge on the lamp side and a shaded one away from it
+      const dx = x2 - x1, dy = y2 - y1, n = Math.hypot(dx, dy) || 1; let nx = -dy / n, ny = dx / n;
+      if (nx * -0.4 + ny * -0.92 < 0) { nx = -nx; ny = -ny; }
+      const R = KIT.ramp(k), line = (o, lw, s) => { c.strokeStyle = s; c.lineWidth = lw; c.beginPath(); c.moveTo(x1 + nx * o, y1 + ny * o); c.lineTo(x2 + nx * o, y2 + ny * o); c.stroke(); };
+      c.save(); c.lineCap = "round"; line(0, w + 1.6, R[4]); line(0, w, k); line(-w * 0.24, w * 0.34, R[3]); line(w * 0.2, w * 0.3, R[0]); c.restore();
+    },
+    dot: (x, y, r, k) => orb(c, x, y, r, k),
+  });
+  for (const e of CATALOG) if (e.creature) SPRITES[e.typeId] = (c) => {
+    const a = e.sprite3d.height * WALL_H / e.sprite3d.w;
+    c.save(); c.translate(T / 2, 0); c.scale(a, 1);
+    KIT.FIGS[e.creature.shape](spritePainter(c), e.creature);
+    c.restore(); if (e.creature.shape !== "flyer") kGround(c);
+  };
   const FULLBRIGHT = { torch: 1, brazier: 1, campfire: 1, lantern: 1, portal: 1, forge: 1, note_pin: 1, monster_spawn: 1, treasure: 1, fire: 1, candles: 1, street_lamp: 1, bonfire: 1, crystal: 1, mushrooms: 1, fireplace: 1, shrine: 1, npc: 1, boss: 1, objective: 1 };
   const FLOAT = { note_pin: 0.5, monster_spawn: 0.45, treasure: 0.45, npc: 0.45, boss: 0.45, objective: 0.45 };
   const spriteTex = new Map(); // keyed by type and pixel size

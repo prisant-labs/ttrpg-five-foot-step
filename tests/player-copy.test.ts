@@ -118,7 +118,7 @@ describe("playerView", () => {
 
   it("round trips through serialize", () => {
     for (const { name, map } of maps()) {
-      const pm = { ...map, levels: map.levels.map(playerView) } as GridMap;
+      const pm = { ...map, levels: map.levels.map((L) => playerView(L)) } as GridMap;
       expect(roundTripOk(pm), name).toBe(true);
       const a = json(pm);
       expect(json(migrate(JSON.parse(a))), name).toBe(a);

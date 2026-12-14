@@ -5,7 +5,9 @@ export type EdgeType = "wall" | "door" | "window" | "secret";
 export type DoorState = "closed" | "open" | "locked";
 /** Edge "n" of cell (x,y) lies between (x,y-1) and (x,y); "w" lies between (x-1,y) and (x,y). */
 export interface Edge { x: number; y: number; side: EdgeSide; type: EdgeType; state: DoorState | null; variant: string | null }
-export interface ObjectProps { locked: boolean; trapDC: number | null; label: string; linkedLevelId: string | null; linkedObjectId: string | null; [extra: string]: unknown }
+export interface ObjectProps { locked: boolean; trapDC: number | null; label: string; linkedLevelId: string | null; linkedObjectId: string | null;
+  /** Creatures only. Absent means foe; any other stored value is drawn as a foe. */
+  side?: "ally" | "neutral"; [extra: string]: unknown }
 /** x,y = top-left cell of the occupied area; w,h are unrotated; 90/270 swaps them. */
 export interface MapObject { id: string; typeId: string; x: number; y: number; rotation: number; w: number; h: number; props: ObjectProps }
 export interface Lighting { ambient: number | null; fogColor: string | null; fogDensity: number | null; openSky: boolean | null }
@@ -16,10 +18,13 @@ export interface Setting { settingId: string; name: string; blurb: string; group
   canvas: { outside: string; empty: string; grid: string }; parchment: { paper: string; ink: string }; objectPalette: string[]; lighting: { ambient: number; fogColor: string; fogDensity: number; tint?: [number, number, number] };
   textures3d: Record<"wall" | "floor" | "ceiling", { gen: string; colors: string[] }> & { sky?: string[] }; generator: { algo: string; params: Record<string, unknown> } }
 export interface CatalogEntry { typeId: string; category: string; name: string; footprint: [number, number]; blocksMovement: boolean; blocksSight: boolean; icon2d: string;
-  sprite3d: { kind: "billboard" | "floor" | "edge" | "none"; gen: string; height: number }; settings: string[]; placement?: "edge"; edge?: { type: EdgeType; variant: string | null; state: DoorState | null };
+  /** w is a creature billboard's width in cells and lift its hover height in walls; no other entry sets either. */
+  sprite3d: { kind: "billboard" | "floor" | "edge" | "none"; gen: string; height: number; w?: number; lift?: number }; settings: string[]; placement?: "edge"; edge?: { type: EdgeType; variant: string | null; state: DoorState | null };
   connector?: boolean; light?: { radius: number; color: string };
   /** Concealed trap or DM marker: a player copy leaves it out. Catalog vocabulary only, never saved. */
-  dmOnly?: boolean }
+  dmOnly?: boolean;
+  /** A creature token: a body shape drawn in one size (T, S, M, L, H, G), a skin and a garb colour, and one feature. Catalog vocabulary only, never saved. */
+  creature?: { shape: string; size: "T" | "S" | "M" | "L" | "H" | "G"; skin: string; garb: string; feat: string } }
 export type Op =
   | { t: "cell"; L: string; x: number; y: number; a: Cell | null; b: Cell | null }
   | { t: "edge"; L: string; x: number; y: number; side: EdgeSide; a: Edge | null; b: Edge | null }
@@ -91,8 +96,13 @@ export declare function canonical(m: unknown, warnings?: string[]): GridMap;
 export declare function serialize(map: GridMap): GridMap;
 export declare function migrate(raw: unknown, warnings?: string[]): GridMap;
 export declare function roundTripOk(map: GridMap): boolean;
-/** A copy of the level that is safe to show players: no dmOnly objects, labels or notes, secret doors as walls. Never mutates its input. */
-export declare function playerView(level: Level): Level;
+/** A copy of the level that is safe to show players: no dmOnly objects, labels or notes, secret doors as walls. Creatures are left out unless
+    opts.creatures is true; a kept creature keeps an automatic label ("Goblin 3") and a DM-written label is cut to its closing number. Never mutates its input. */
+export declare function playerView(level: Level, opts?: { creatures?: boolean }): Level;
+/** The automatic label for the next creature of a type: its name and one more than the highest closing number among that type on the level (and in `more`). */
+export declare function creatureLabel(level: Level, typeId: string, more?: MapObject[]): string;
+/** True when the label is a creature's automatic form: its catalog name, a space and digits. */
+export declare function isAutoLabel(typeId: string, label: string): boolean;
 export declare function edgeBlocksSight(e: Edge | null): boolean;
 export declare function edgeBlocksMove(e: Edge | null): boolean;
 export declare function castRay(level: Level, ox: number, oy: number, dx: number, dy: number, maxDist: number): number;

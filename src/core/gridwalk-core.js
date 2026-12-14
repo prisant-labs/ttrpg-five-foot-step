@@ -394,9 +394,12 @@ const getSetting = (id) => SETTING_BY_ID[id] || SETTINGS[0];
    CatalogEntry: { typeId, category, name, footprint:[w,h], blocksMovement,
      blocksSight, icon2d, sprite3d:{kind,gen,height}, settings[],
      placement?:"edge", edge?:{type,variant,state}, connector?:true,
-     dmOnly?:true }
+     dmOnly?:true, creature?:{shape,size,skin,garb,feat} }
    dmOnly marks a concealed trap or a DM marker that a player copy leaves out
    (see playerView). It is catalog vocabulary only and is never saved.
+   creature is a token's recipe: a body shape (Render2D.kit.FIGS) in one size,
+   two colours and one feature. A token's side (foe, ally or neutral) is
+   props.side on the object, written only when it is not "foe".
    icon2d is a key into Render2D icons. sprite3d is consumed by M3.
    settings: ["*"] means every setting.                                   */
 const ALL = ["*"];
@@ -410,7 +413,20 @@ function entry(typeId, category, name, w, h, blocksMovement, blocksSight, sprite
     icon2d: typeId, sprite3d: Object.assign({ gen: typeId }, sprite), settings: settings || ALL,
   }, extra || {});
 }
-const SEE_THROUGH_DOORS = ["portcullis", "barred", "archway"]; // closed, these still let sight through (edgeBlocksSight)
+/** Creature size letter: squares a side, and height in walls (the wall is 1). */
+const SIZES = { T: [1, 0.2], S: [1, 0.45], M: [1, 0.75], L: [2, 1], H: [3, 1.3], G: [4, 1.6] };
+/** How tall each body shape stands for its size: a wolf is lower than a man of the same size. */
+const SHAPE_H = { humanoid: 1, beast: 0.6, snake: 0.7, flyer: 0.8, blob: 0.5, dragon: 0.7 };
+/** How wide each shape's drawing is for its height: the first-person billboard is this many times as wide as it is tall. */
+const SHAPE_W = { humanoid: 0.9, beast: 1.7, snake: 1.1, flyer: 1.6, blob: 1.3, dragon: 1.8 };
+/** A creature row. hf and wf replace the shape's height and width factors for one row. 1.5 is the raycaster's WALL_H. */
+const cr = (typeId, name, size, shape, skin, garb, feat, hf, wf) => {
+  const [n, hgt] = SIZES[size], height = hgt * (hf || SHAPE_H[shape]);
+  return entry(typeId, "creature", name, n, n, false, false,
+    { kind: "billboard", height, w: height * 1.5 * (wf || SHAPE_W[shape]), lift: shape === "flyer" ? 0.25 : 0 }, ALL,
+    { creature: { shape, size, skin, garb, feat } });
+};
+const SEE_THROUGH_DOORS =["portcullis", "barred", "archway"]; // closed, these still let sight through (edgeBlocksSight)
 const door = (typeId, name, type, variant, state) =>
   entry(typeId, "door", name, 1, 1, state !== "open", type !== "window" && !SEE_THROUGH_DOORS.includes(variant), { kind: "edge", height: 1 }, ALL,
     { placement: "edge", edge: { type, variant, state } });
@@ -583,13 +599,41 @@ const CATALOG = [
   entry("monster_spawn", "marker", "Monster spawn", 1, 1, false, false, bb(0.3), ALL, { dmOnly: true }),
   entry("treasure", "marker", "Treasure", 1, 1, false, false, bb(0.3)),
   entry("player_start", "marker", "Player start", 1, 1, false, false, { kind: "none", height: 0 }),
+  // Creatures (#37): new ids at the end, so no index above moves
+  cr("goblin", "Goblin", "S", "humanoid", "#86a03c", "#6b4a2c", "ears"),
+  cr("kobold", "Kobold", "S", "humanoid", "#a5553a", "#6b5a3a", "horns"),
+  cr("orc", "Orc", "M", "humanoid", "#7d8f6a", "#5a3c2c", "tusks"),
+  cr("skeleton", "Skeleton", "M", "humanoid", "#ddd5bf", "#ddd5bf", "bones"),
+  cr("guard", "Guard", "M", "humanoid", "#d2a27c", "#7a8590", "spear"),
+  cr("ogre", "Ogre", "L", "humanoid", "#b59a6c", "#5e6a40", "club"),
+  cr("hill_giant", "Hill giant", "H", "humanoid", "#c49a6c", "#7a6a4a", "club"),
+  cr("hobgoblin", "Hobgoblin", "M", "humanoid", "#c0643a", "#3e4a5e", "sword"),
+  cr("bugbear", "Bugbear", "M", "humanoid", "#9a7040", "#4a3a2a", "club"),
+  cr("gnoll", "Gnoll", "M", "humanoid", "#b0905a", "#5a4630", "snout"),
+  cr("lizardfolk", "Lizardfolk", "M", "humanoid", "#5f8a5a", "#6b5a3a", "spear"),
+  cr("zombie", "Zombie", "M", "humanoid", "#8a9a7a", "#5d5246", "reach"),
+  cr("ghoul", "Ghoul", "M", "humanoid", "#a3a58a", "#4a4a44", "claws"),
+  cr("mummy", "Mummy", "M", "humanoid", "#cfc3a0", "#b8ab88", "wraps"),
+  cr("vampire", "Vampire", "M", "humanoid", "#e6ddd0", "#3e2c44", "cape"),
+  cr("bandit", "Bandit", "M", "humanoid", "#c99a74", "#5a4a3a", "hood"),
+  cr("cultist", "Cultist", "M", "humanoid", "#c99a74", "#6a1f2a", "robe"),
+  cr("knight", "Knight", "M", "humanoid", "#d2a27c", "#9aa3ad", "shield"),
+  cr("scout", "Scout", "M", "humanoid", "#c99a74", "#4f6a3a", "bow"),
+  cr("mage", "Mage", "M", "humanoid", "#d8ab82", "#3a4f8a", "staff"),
+  cr("commoner", "Commoner", "M", "humanoid", "#d2a27c", "#8a7a5a", ""),
+  cr("veteran", "Veteran", "M", "humanoid", "#c08a64", "#6a5a4a", "axe"),
+  cr("troll", "Troll", "L", "humanoid", "#5f7f4f", "#4a3d2a", "claws"),
+  cr("minotaur", "Minotaur", "L", "humanoid", "#6a4a32", "#5a3a2a", "horns"),
+  cr("stone_giant", "Stone giant", "H", "humanoid", "#8e9096", "#6d6a64", "rock"),
+  cr("frost_giant", "Frost giant", "H", "humanoid", "#b8cede", "#6a7f96", "axe"),
+  cr("fire_giant", "Fire giant", "H", "humanoid", "#5a4f4c", "#a8423a", "sword"),
 ];
 const CATALOG_BY_ID = Object.fromEntries(CATALOG.map((e) => [e.typeId, e]));
 const CATEGORIES = [
   { id: "door", name: "Doors" }, { id: "hazard", name: "Hazards" }, { id: "furniture", name: "Furniture" },
   { id: "decor", name: "Decor" }, { id: "structure", name: "Structures" },
   { id: "terrain", name: "Nature" }, { id: "light", name: "Light" }, { id: "ship", name: "Ships and shore" },
-  { id: "connector", name: "Connectors" }, { id: "marker", name: "Markers" },
+  { id: "connector", name: "Connectors" }, { id: "creature", name: "Creatures" }, { id: "marker", name: "Markers" },
 ];
 /** What a connector usually pairs with on the other level. */
 const COUNTERPART = { stairs_up: "stairs_down", stairs_down: "stairs_up", ladder: "ladder", trapdoor: "ladder", hatch: "ladder", portal: "portal", spiral_stairs: "spiral_stairs", rope: "rope" };
@@ -774,8 +818,20 @@ function locateObject(map, id) {
 const effSize = (o) => ((o.rotation % 180) !== 0 ? [o.h, o.w] : [o.w, o.h]);
 const objectLayer = (o) => {
   const e = CATALOG_BY_ID[o.typeId];
-  return !e ? 1 : e.category === "hazard" ? 0 : e.category === "marker" ? 2 : 1;
+  return !e ? 1 : e.category === "hazard" ? 0 : e.category === "marker" || e.creature ? 2 : 1;
 };
+/** The automatic label for the next creature of a type: its name and one more than the highest closing number among that type
+    on the level (plus any not yet placed, in `more`). It never fills a gap, so two creatures in one fight never share a number. */
+function creatureLabel(level, typeId, more) {
+  const e = CATALOG_BY_ID[typeId]; let top = 0;
+  for (const o of level.objects.concat(more || [])) {
+    const n = o.typeId === typeId && /(\d+)\s*$/.exec((o.props && o.props.label) || "");
+    if (n) top = Math.max(top, +n[1]);
+  }
+  return e.name + " " + (top + 1);
+}
+/** True when a label is the automatic form for a creature type: its name, a space and digits. */
+const isAutoLabel = (typeId, label) => { const e = CATALOG_BY_ID[typeId]; return !!(e && e.creature && new RegExp("^" + e.name + " \\d+$").test(label || "")); };
 const findObject = (level, id) => level.objects.find((o) => o.id === id) || null;
 /** Topmost object covering a cell (highest layer, then latest in array). */
 function objectAt(level, cx, cy) {
@@ -1017,13 +1073,19 @@ function migrate(raw, warnings) {
 }
 
 /** A copy of a level that is safe to show players: no concealed traps or DM markers (catalog dmOnly),
-    no DM labels or cell notes, and secret doors drawn as plain wall. Never changes the level it is given. */
-function playerView(level) {
-  const objects = [];
+    no DM labels or cell notes, and secret doors drawn as plain wall. Creatures are left out unless opts.creatures is true; a kept
+    creature keeps its automatic label ("Goblin 3"), and a label the DM wrote is cut to its closing number. Never changes the level it is given. */
+function playerView(level, opts) {
+  const objects = [], keep = !!(opts && opts.creatures);
   for (const o of level.objects) {
     const ce = CATALOG_BY_ID[o.typeId];
-    if (ce && ce.dmOnly) continue;
-    objects.push(Object.assign({}, o, { props: Object.assign({}, o.props, { label: "" }) }));
+    if (ce && (ce.dmOnly || (ce.creature && !keep))) continue;
+    let label = "";
+    if (ce && ce.creature) {
+      const s = (o.props && o.props.label) || "", n = /(\d+)\s*$/.exec(s);
+      label = isAutoLabel(o.typeId, s) ? s : n ? n[1] : "";
+    }
+    objects.push(Object.assign({}, o, { props: Object.assign({}, o.props, { label }) }));
   }
   const edges = level.edges.map((e) => (e.type === "secret" ? makeEdge(e.x, e.y, e.side, "wall") : Object.assign({}, e)));
   const cells = level.cells.map((row) => row.map((c) => (c ? Object.assign({}, c, { note: "" }) : c)));
@@ -1041,7 +1103,7 @@ const Model = {
   SCHEMA_VERSION, GRID_FEET, TERRAINS, TERRAIN_BY_ID, SETTINGS, SETTING_BY_ID, CATALOG, CATALOG_BY_ID, CATEGORIES,
   getSetting, catalogFor, makeCell, makeLevel, makeMap, makeObject, inBounds, getCell, getEdge, setEdge,
   nearestEdge, edgeValid, effSize, objectAt, findObject, clampObject, feetBetween, measureSquares, measureFeet, radiusCells, ERASE_MODES, eraseTargets, eraseTargetAt, eraseIsEmpty, canonical, serialize, migrate, roundTripOk,
-  edgeBlocksSight, edgeBlocksMove, castRay, flicker, levelBelow, locateObject, isConnector, COUNTERPART, playerView,
+  edgeBlocksSight, edgeBlocksMove, castRay, flicker, levelBelow, locateObject, isConnector, COUNTERPART, playerView, creatureLabel, isAutoLabel,
 };
 
 /* ======================================================================
@@ -2228,4 +2290,4 @@ const Generators = (() => {
   return { run, newMap, sample, SAMPLES, wallOffEmpty, levelChoices, defaultLevels, hashStr, GENERATOR_VERSION, linkProblem, encodeLink, decodeLink, mapFromLink, recoverLink, linkReproduces };
 })();
 
-export { SCHEMA_VERSION, GRID_FEET, DEFAULT_SIZE, MAX_SIZE, TERRAINS, TERRAIN_BY_ID, SETTINGS, SETTING_BY_ID, SETTING_GROUPS, Library, CATALOG, CATALOG_BY_ID, CATEGORIES, COUNTERPART, getSetting, catalogFor, makeCell, makeLevel, makeMap, makeObject, makeEdge, DOOR_VARIANTS, WINDOW_VARIANTS, DOOR_STATES, inBounds, getCell, getEdge, setEdge, edgeValid, edgeKey, nearestEdge, effSize, objectAt, objectLayer, findObject, clampObject, feetBetween, measureSquares, measureFeet, radiusCells, ERASE_MODES, eraseTargets, eraseTargetAt, eraseIsEmpty, canonical, serialize, migrate, roundTripOk, edgeBlocksSight, edgeBlocksMove, castRay, flicker, levelBelow, locateObject, isConnector, clamp, clone, uid, createHistory, Generators, playerView };
+export { SCHEMA_VERSION, GRID_FEET, DEFAULT_SIZE, MAX_SIZE, TERRAINS, TERRAIN_BY_ID, SETTINGS, SETTING_BY_ID, SETTING_GROUPS, Library, CATALOG, CATALOG_BY_ID, CATEGORIES, COUNTERPART, getSetting, catalogFor, makeCell, makeLevel, makeMap, makeObject, makeEdge, DOOR_VARIANTS, WINDOW_VARIANTS, DOOR_STATES, inBounds, getCell, getEdge, setEdge, edgeValid, edgeKey, nearestEdge, effSize, objectAt, objectLayer, findObject, clampObject, feetBetween, measureSquares, measureFeet, radiusCells, ERASE_MODES, eraseTargets, eraseTargetAt, eraseIsEmpty, canonical, serialize, migrate, roundTripOk, edgeBlocksSight, edgeBlocksMove, castRay, flicker, levelBelow, locateObject, isConnector, clamp, clone, uid, createHistory, Generators, playerView, creatureLabel, isAutoLabel };
