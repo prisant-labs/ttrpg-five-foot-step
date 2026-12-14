@@ -71,10 +71,10 @@ body.embed #bar { display: none; }
    elevation. The point is to prove the data model before the phase 2 port.
    ====================================================================== */
 const $ = (id) => document.getElementById(id);
-// The editor that frames this page drives it with two messages: { type: "gridwalk:levels", layout: "stacked" | "side" } and
-// { type: "gridwalk:level", id } (the level's id in the map this page was handed; an old { level } index still works). Only the parent frame, on this same site, counts. The listener comes before the three.js
+// The editor that frames this page drives it with three messages: { type: "gridwalk:levels", layout: "stacked" | "side" },
+// { type: "gridwalk:level", id } and { type: "gridwalk:key", key: "l" } (the light key; the level's id in the map this page was handed; an old { level } index still works). Only the parent frame, on this same site, counts. The listener comes before the three.js
 // check, so the choice is kept before the view is ready; <body data-levels> shows it (the editor's browser test reads it).
-let sideBySide = /[?&]levels=side(&|$)/.test(location.search), onLevels = null, onLevel = null;
+let sideBySide = /[?&]levels=side(&|$)/.test(location.search), onLevels = null, onLevel = null, onLightKey = null;
 const showLevels = () => { document.body.dataset.levels = sideBySide ? "side" : "stacked"; if (onLevels) onLevels(); };
 // The level ids of the map the editor handed over (read now, before a later hand-over can replace it), so an id means the same level here.
 const snapIds = (() => { try { return /[?&]from=editor(&|$)/.test(location.search) ? JSON.parse(JSON.parse(localStorage.getItem("gridwalk.handoff3d")).json).levels.map((l) => l.id) : []; } catch (e) { return []; } })();
@@ -82,6 +82,7 @@ window.addEventListener("message", (ev) => {
   const d = ev.data;
   if (ev.origin !== location.origin || window.parent === window || ev.source !== window.parent || !d || typeof d !== "object") return;
   if (d.type === "gridwalk:levels" && (d.layout === "stacked" || d.layout === "side")) { sideBySide = d.layout === "side"; showLevels(); }
+  else if (d.type === "gridwalk:key") { if (d.key === "l" && onLightKey) onLightKey(); } // the editor passes L on when its own controls hold the keyboard (after Refresh)
   else if (d.type === "gridwalk:level") { // by id: the editor's list may have moved on since this page took its snapshot
     const i = typeof d.id === "string" ? snapIds.indexOf(d.id) : d.level;
     if (Number.isInteger(i) && i >= 0) { document.body.dataset.level = typeof d.id === "string" ? d.id : ""; if (onLevel) onLevel(i); } // <body data-level> shows the id chosen
@@ -1104,7 +1105,7 @@ function buildAO(L, edges) {
 const BAKE_P = 8, BAKE_GAIN = 7; // texels per cell (a wall face sits half a texel from a cell edge, so bilinear filtering cannot carry light past it); the gain for floors not in the table
 /* The light map's gain per floor, fitted so the pool adds as much brightness as the Tactical map's pool (a 15 by 15 test room per floor); BAKE_GAIN for any other floor. */
 const BAKE_GAINS = { stone: 8, cobblestone: 8.5, dirt: 6.5, grass: 6.5, wood_planks: 12.5, mud: 8.5, rubble: 6.5, tile: 6, gravel: 5, swamp: 8.5, basalt: 11, ash: 6, farmland: 7.5 };
-const seesThrough = (e) => !(e && (e.type === "wall" || e.type === "secret" || (e.type === "door" && e.state !== "open" && e.variant !== "portcullis" && e.variant !== "barred"))); // edgeBlocksSight in legacy/01-model.js
+const seesThrough = (e) => !(e && (e.type === "wall" || e.type === "secret" || (e.type === "door" && e.state !== "open" && e.variant !== "portcullis"))); // edgeBlocksSight in legacy/01-model.js, except that a closed barred door stops light here: this page draws every door but the portcullis as a solid panel, so a pool behind one would look wrong
 /** castRay in legacy/01-model.js, over this page's edge map (which also holds the implicit walls where floor meets empty space; the cell test already stops a ray there). */
 function castLight(L, edges, ox, oy, dx, dy, maxDist) {
   let cx = Math.floor(ox), cy = Math.floor(oy);
@@ -1123,9 +1124,9 @@ function bakeLight(L, edges) {
   const src = L.objects.filter((o) => LIGHTS[o.typeId]);
   if (!src.length) return null;
   const cv = document.createElement("canvas"); cv.width = L.width * BAKE_P; cv.height = L.height * BAKE_P;
-  const tex = new THREE.CanvasTexture(cv); tex.flipY = false; tex.generateMipmaps = false; tex.minFilter = THREE.LinearFilter; tex.encoding = THREE.LinearEncoding;
+  const data = new Uint8Array(cv.width * cv.height * 4), tex = new THREE.DataTexture(data, cv.width, cv.height, THREE.RGBAFormat); tex.generateMipmaps = false; tex.minFilter = tex.magFilter = THREE.LinearFilter; tex.encoding = THREE.LinearEncoding; // the pixels go up as an array, not as the canvas: uploading a canvas stalled the first frame back in the overview by 30 to 80 ms (SwiftShader), reading it back costs 1 to 3 ms
   const bake = { cv, tex, dirty: false, ms: 0, rays: () => src.map((o) => { const [ew, eh] = effSize(o), lx = o.x + ew / 2 + 0.013, ly = o.y + eh / 2 + 0.017; return { id: o.id, x: lx, y: ly, r: LIGHTS[o.typeId][0], d: Array.from({ length: 180 }, (_, i) => { const a = i / 180 * TAU + 0.0123; return castLight(L, edges, lx, ly, Math.cos(a), Math.sin(a), LIGHTS[o.typeId][0]); }) }; }), draw() {
-    const t0 = performance.now(), c = cv.getContext("2d");
+    const t0 = performance.now(), c = cv.getContext("2d", { willReadFrequently: true });
     c.setTransform(1, 0, 0, 1, 0, 0); c.globalCompositeOperation = "source-over"; c.fillStyle = "#000"; c.fillRect(0, 0, cv.width, cv.height); c.setTransform(BAKE_P, 0, 0, BAKE_P, 0, 0);
     for (const o of src) {
       const li = LIGHTS[o.typeId], r = li[0], [ew, eh] = effSize(o), lx = o.x + ew / 2 + 0.013, ly = o.y + eh / 2 + 0.017; // lightCentre
@@ -1137,7 +1138,7 @@ function bakeLight(L, edges) {
       c.globalCompositeOperation = "lighter"; c.fillStyle = g; c.fillRect(lx - r, ly - r, r * 2, r * 2); c.restore();
     }
     { c.globalCompositeOperation = "source-over"; c.fillStyle = "#000"; for (const o of L.objects) if (o.typeId === "lava") { const [ew, eh] = effSize(o); c.fillRect(o.x, o.y, ew, eh); } } // the floor under a lava top shows only in the seams between tops; many overlapping lava lights clip it to white there, so it stays unlit, as on main
-    tex.needsUpdate = true; this.dirty = false; this.ms = performance.now() - t0;
+    data.set(c.getImageData(0, 0, cv.width, cv.height).data); tex.needsUpdate = true; this.dirty = false; this.ms = performance.now() - t0;
   } };
   bake.draw();
   return bake;
@@ -1515,7 +1516,7 @@ $("bOver").onclick = () => setMode("over"); $("bWalk").onclick = () => setMode("
 onLevels = () => { state.explode = sideBySide ? 3 : 1; $("bExplode").textContent = sideBySide ? "Stack" : "Explode"; if (world) layout(); };
 onLevel = (i) => { if (!world || i < 0 || i >= world.levels.length) return; state.level = i; if (state.mode === "walk") spawn(); layout(); };
 onLevels();
-$("bAO").onclick = () => setFX("ao", !FX.ao); $("bFX").onclick = () => setFX("particles", !FX.particles); $("bLT").onclick = () => setFX("light", !FX.light); syncFX();
+$("bAO").onclick = () => setFX("ao", !FX.ao); $("bFX").onclick = () => setFX("particles", !FX.particles); $("bLT").onclick = () => setFX("light", !FX.light); onLightKey = () => setFX("light", !FX.light); syncFX();
 $("bExplode").onclick = () => { sideBySide = !sideBySide; showLevels(); };
 document.addEventListener("click", (ev) => { const b = ev.target.closest && ev.target.closest("button, select"); if (b && b.tagName === "BUTTON") b.blur(); });
 

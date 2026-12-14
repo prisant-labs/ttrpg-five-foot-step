@@ -101,6 +101,8 @@ let failed = 0; const check = (name, ok) => { console.log((ok ? 'PASS ' : 'FAIL 
     const w = await page.evaluate(() => ({ on: Spike.info().pointShadows, hidden: Spike.world.levels[0].near.every((m) => !m.visible) }));
     check('walking near a fire renders torch shadows from the parts near it, kept hidden from the camera', sh.near > 0 && sh.hidden && w.on > 0 && w.hidden);
     // torch light flickers with motion on, and under Reduce motion holds at the flicker's mean, as first person does (2026-12-13; before, it kept flickering)
+    // After Tab into Walk the first frames can stall for 0.5 s or more while SwiftShader compiles shaders (2026-12-14: the clock froze through both samples of this check on 5 of 5 runs), so wait until frames are drawing before the first sample.
+    await page.waitForFunction(() => { window.__nclk = window.__nclk || 0; const c = Spike.fx.clock; if (c !== window.__lastclk) { window.__lastclk = c; window.__nclk++; } return window.__nclk >= 8; }, null, { polling: 50, timeout: 20000 });
     const l1 = await page.evaluate(() => Spike.fx.lights()); await page.waitForTimeout(400); const l2 = await page.evaluate(() => Spike.fx.lights());
     check('walking, the torch lights flicker with motion on', l1.some((v) => v > 0) && JSON.stringify(l1) !== JSON.stringify(l2));
     await page.evaluate(() => Spike.fx.setReduced(true)); await page.waitForTimeout(300);
@@ -163,13 +165,18 @@ let failed = 0; const check = (name, ok) => { console.log((ok ? 'PASS ' : 'FAIL 
     await page.evaluate(() => Spike.setMode('over')); await page.waitForTimeout(500);
     const opened = await px(4, 1); check('a door opened in Walk redraws the pool when the overview returns (beyond the door now ' + opened + ')', opened > 0);
     await page.context().close();
+    // a closed barred door is drawn as a solid panel here, so it stops the pool as a wood door does (the editor's own light passes it)
+    fs.writeFileSync(path.join(root, 'test', 'out', 'barred.json'), JSON.stringify(mk([ob('t1', 'torch', 1, 1)], [{ x: 4, y: 1, side: 'w', type: 'door', state: 'closed', variant: 'barred' }], 12)));
+    page = await open('/?embed=1'); await page.setInputFiles('#file', path.join(root, 'test', 'out', 'barred.json')); await page.waitForTimeout(1500);
+    const bBehind = await px(4, 1), bNear = await px(2, 1); check('a closed barred door stops the pool (beyond the door ' + bBehind + ', beside the torch ' + bNear + ')', bNear > 40 && bBehind === 0);
+    await page.context().close();
     page = await open('/?embed=1'); await page.setInputFiles('#file', path.join(root, 'test', 'out', 'unlit.json')); await page.waitForTimeout(1500);
     check('a level with no light source has no bake, no uv2 and no light map', await page.evaluate(() => { const lv = Spike.world.levels[0]; return lv.bake == null && lv.floorMats.every((m) => !m.lightMap) && lv.group.children.filter((c) => c.userData.terrain).every((c) => !c.geometry.attributes.uv2); }));
     await page.context().close();
     // the port of castRay gives the editor's own ray lengths, on every light of two maps
     for (const [name, file] of [['sunken-keep', path.join(root, 'maps', 'sunken-keep.json')], ['every-object', path.join(root, 'test', 'out', 'every-object.json')]]) {
       page = await open('/?embed=1'); await page.setInputFiles('#file', file); await page.waitForTimeout(2000);
-      const map = M.migrate(JSON.parse(fs.readFileSync(file, 'utf8'))); let n = 0, bad = 0; const dirs = await page.evaluate(() => Array.from({ length: 180 }, (_, j) => { const a = j / 180 * (Math.PI * 2) + 0.0123; return [Math.cos(a), Math.sin(a)]; })); // the page's own cos and sin, so only the ray cast is compared
+      const map = M.migrate(JSON.parse(fs.readFileSync(file, 'utf8'))); for (const lv of map.levels) for (const e of lv.edges) if (e.variant === 'barred') e.variant = 'wood'; /* the viewer draws a barred door as a solid panel, so a closed one stops light here; as a wood door the editor's cast agrees with it, open or closed */ let n = 0, bad = 0; const dirs = await page.evaluate(() => Array.from({ length: 180 }, (_, j) => { const a = j / 180 * (Math.PI * 2) + 0.0123; return [Math.cos(a), Math.sin(a)]; })); // the page's own cos and sin, so only the ray cast is compared
       for (let i = 0; i < map.levels.length; i++) for (const src of (await page.evaluate((k) => Spike.fx.rays(k), i)) || []) for (let j = 0; j < 180; j++) { n++; if (M.castRay(map.levels[i], src.x, src.y, dirs[j][0], dirs[j][1], src.r) !== src.d[j]) bad++; }
       check('the light ray cast matches Model.castRay on ' + name + ' (' + n + ' rays, ' + bad + ' differ)', n > 0 && bad === 0);
       await page.context().close();
