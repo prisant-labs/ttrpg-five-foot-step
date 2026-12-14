@@ -59,7 +59,8 @@ let failed = 0; const check = (name, ok) => { console.log((ok ? 'PASS ' : 'FAIL 
   // The sixteen rug, decal and marker models of batch M5 (2026-12-13) raised it from 467 to 506: the spiral stairs, rope, rugs, banner, ritual circle, bloodstain, bones, cobweb, flowers, lily pads, rail track, tracks and three markers add 2 to 3 single parts each (sample-arena 358 to 398 with 34 pieces, thornwood-hollow 378 to 427, st-orrins-rest 262 to 295).
   // The limit is that count plus 25 percent. A later batch of models that forgets to batch its parts fails here.
   require('child_process').execFileSync(process.execPath, [path.join(__dirname, 'make-every-object.cjs')], { stdio: 'ignore' });
-  const BATCHED_CALLS = 506, LIMIT = Math.floor(BATCHED_CALLS * 1.25);
+  // Moving water and lava, and torch smoke (#98 part 2, 2026-12-13): the smoke is one more draw per level with a fire in it, so the every-object map went from 506 to 507. The water and lava shaders add no calls.
+  const BATCHED_CALLS = 507, LIMIT = Math.floor(BATCHED_CALLS * 1.25);
   page = await open('/?embed=1', { reducedMotion: 'no-preference' });
   await page.setInputFiles('#file', path.join(root, 'test', 'out', 'every-object.json')); await page.waitForTimeout(2500);
   const calls = await page.evaluate(() => Spike.info().calls);
@@ -71,6 +72,16 @@ let failed = 0; const check = (name, ok) => { console.log((ok ? 'PASS ' : 'FAIL 
     check('embers still drift', JSON.stringify(e1) !== JSON.stringify(e2));
     await page.evaluate(() => Spike.fx.setReduced(true)); await page.waitForTimeout(300); const h1 = await page.evaluate(() => Spike.fx.sample()); await page.waitForTimeout(700); const h2 = await page.evaluate(() => Spike.fx.sample());
     check('embers hold still under Reduce motion', JSON.stringify(h1) === JSON.stringify(h2));
+    await page.evaluate(() => Spike.fx.setReduced(false));
+  }
+  { // smoke rises from the same fires; water and lava are drawn at a clock that moves with motion on and stays at one value under Reduce motion
+    const sm = await page.evaluate(() => Spike.fx.smoke()); check('torches, braziers and fires smoke (the showcase map has a brazier)', !!sm && sm[0] > 0);
+    const s1 = await page.evaluate(() => Spike.fx.smoke()); await page.waitForTimeout(700); const s2 = await page.evaluate(() => Spike.fx.smoke());
+    check('smoke drifts with motion on', JSON.stringify(s1) !== JSON.stringify(s2));
+    const c1 = await page.evaluate(() => Spike.fx.clock); await page.waitForTimeout(500); const c2 = await page.evaluate(() => Spike.fx.clock); check('the water and lava clock runs with motion on', c1 !== c2);
+    await page.evaluate(() => Spike.fx.setReduced(true)); await page.waitForTimeout(300);
+    const k1 = await page.evaluate(() => [Spike.fx.clock, Spike.fx.smoke()]); await page.waitForTimeout(700); const k2 = await page.evaluate(() => [Spike.fx.clock, Spike.fx.smoke()]);
+    check('smoke, water and lava hold still under Reduce motion', JSON.stringify(k1) === JSON.stringify(k2) && k1[0] === 6.5);
     await page.evaluate(() => Spike.fx.setReduced(false));
   }
   check('flames are still separate meshes and still flicker', flick && flick.n > 0 && flick.attached && flick.moved);
