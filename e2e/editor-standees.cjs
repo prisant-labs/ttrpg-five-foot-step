@@ -130,16 +130,22 @@ const save = (name, url) => fs.writeFileSync('e2e/out/' + name, Buffer.from(url.
   check('in print media the app is hidden and each page is an image 816 by 1056 CSS pixels (8.5 by 11 in); ' + pr.imgs.length + ' page' + (pr.imgs.length === 1 ? '' : 's') + ' from the dialog\'s ' + nWant, pr.app === 'none' && pr.imgs.length === nWant && pr.imgs.every(([w, h]) => Math.abs(w - 816) <= 1 && Math.abs(h - 1056) <= 1) && pr.natural.every(([w, h]) => w === 2550 && h === 3300), pr);
   const basePx = 300 * (pr.imgs[0][0] / pr.natural[0][0]);
   check('in print media a 1 by 1 standee\'s base is ' + basePx.toFixed(2) + ' CSS pixels wide (96 within one)', Math.abs(basePx - 96) <= 1, basePx);
-  const pdf = await page.pdf({ format: 'Letter', preferCSSPageSize: true, printBackground: true }), count = (pdf.toString('latin1').match(/\/Type\s*\/Page(?![s\w])/g) || []).length;
-  check('page.pdf() on Letter has one PDF page for each sheet (' + count + ' of ' + nWant + ')', count === nWant && nWant > 1, { count, nWant });
-  fs.writeFileSync('e2e/out/x-standees-letter.pdf', pdf);
+  // page.pdf() exists only in headless Chromium, so Firefox and WebKit skip the two PDF page counts and run every other check.
+  if (E2E.isChromium) {
+    const pdf = await page.pdf({ format: 'Letter', preferCSSPageSize: true, printBackground: true }), count = (pdf.toString('latin1').match(/\/Type\s*\/Page(?![s\w])/g) || []).length;
+    check('page.pdf() on Letter has one PDF page for each sheet (' + count + ' of ' + nWant + ')', count === nWant && nWant > 1, { count, nWant });
+    fs.writeFileSync('e2e/out/x-standees-letter.pdf', pdf);
+  } else E2E.skip('the PDF page counts', 'page.pdf() is only supported in headless Chromium');
   await page.emulateMedia({ media: 'screen' });
   await page.reload(); await page.waitForTimeout(300); await page.click('#new-create').catch(() => {});
   await fixture([[ids.human, 4], [ids.beast, 2]]);
   await openDialog(); await page.selectOption('#sb-paper', 'a4'); await page.click('#sb-print'); await page.waitForFunction(() => document.querySelectorAll('#printRoot img').length > 0);
   await page.emulateMedia({ media: 'print' });
-  const a4s = await G(() => [...document.querySelectorAll('#printRoot img')].length), a4 = await page.pdf({ preferCSSPageSize: true, printBackground: true }), a4n = (a4.toString('latin1').match(/\/Type\s*\/Page(?![s\w])/g) || []).length;
-  check('page.pdf() on A4 has one PDF page for each sheet (' + a4n + ' of ' + a4s + ')', a4n === a4s && a4n >= 1, { a4n, a4s });
+  const a4s = await G(() => [...document.querySelectorAll('#printRoot img')].length);
+  if (E2E.isChromium) {
+    const a4 = await page.pdf({ preferCSSPageSize: true, printBackground: true }), a4n = (a4.toString('latin1').match(/\/Type\s*\/Page(?![s\w])/g) || []).length;
+    check('page.pdf() on A4 has one PDF page for each sheet (' + a4n + ' of ' + a4s + ')', a4n === a4s && a4n >= 1, { a4n, a4s });
+  } else check('A4 print shows at least one page image (' + a4s + ')', a4s >= 1, a4s);
   await page.emulateMedia({ media: 'screen' });
   await openDialog();
   const dls = []; page.on('download', (d) => dls.push(d));
