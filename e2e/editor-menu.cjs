@@ -230,6 +230,13 @@ const server = http.createServer((req, res) => {
     check('a key right after Map removes the leaving frame at once', (await outN()) === 0);
     await openBird(); await page.click('#btnView2d'); const stg = await page.locator('#stage').boundingBox(); await page.mouse.click(stg.x + 40, stg.y + stg.height - 40);
     check('a press right after Map removes the leaving frame at once', (await outN()) === 0);
+    // Map within 50 ms of opening, before the frame's focus timer runs: the map keeps the keyboard, so a key still clears the leaving frame.
+    // (The timer used to focus the leaving frame, which made "a key right after Map" fail at random when the click came that fast.)
+    await page.waitForTimeout(650);
+    const quick = await G(() => new Promise((res) => { document.getElementById('btnView3d').click(); setTimeout(() => { document.getElementById('btnView2d').click(); setTimeout(() => res(document.activeElement === document.getElementById('cv')), 120); }, 5); }));
+    await page.keyboard.press('Shift');
+    const quickOut = await outN();
+    check("Map within 50 ms of opening Bird's-eye keeps the keyboard on the map, and a key clears the leaving frame", quick && quickOut === 0, { quick, quickOut });
     await openBird(); await page.click('#btnViewFp'); await page.waitForFunction(() => Gridwalk.Raycaster.isActive(), null, { timeout: 15000 });
     check('Walk from Bird\'s-eye leaves no leaving frame', (await outN()) === 0 && (await page.locator('.view3d').count()) === 0); await leaveWalk();
     await G(() => localStorage.setItem('gridwalk.reduceMotion', JSON.stringify('on')));
@@ -256,7 +263,7 @@ const server = http.createServer((req, res) => {
   await page.click('#btnFile');
   check('File opens its menu', await visible('#fileMenu'));
   const items = (await page.locator('#fileMenu .mi').allInnerTexts()).map((t) => t.replace(/\s+/g, ' ').trim());
-  check('File menu items', JSON.stringify(items) === JSON.stringify(['Pick a setting… new map', 'Open… Ctrl+O', 'Picture of this level (PNG)…', 'Player copy (PNG)…']), items);
+  check('File menu items', JSON.stringify(items) === JSON.stringify(['Pick a setting… new map', 'Open… Ctrl+O', 'Picture of this level (PNG)…', 'Player copy (PNG)…', 'Print creature standees…']), items);
   await page.click('#btnNew'); await page.waitForTimeout(200);
   check('Pick a setting opens the picker, which says it replaces the open map (B1)', (await modalTitle()) === 'Pick a setting' && /replaces the map you have open/.test(await page.locator('.picker-warn').innerText()) && (await page.locator('.setting-card').count()) > 30 && !(await visible('#fileMenu')), await modalTitle());
   await page.keyboard.press('Escape');
