@@ -9,7 +9,7 @@ if (!['chromium', 'firefox', 'webkit'].includes(browser)) {
   process.exit(2);
 }
 const env = Object.assign({}, process.env, { E2E_BROWSER: browser });
-const SCRIPTS = ['editor-regression.cjs', 'editor-painted-doors.cjs', 'editor-door-types.cjs', 'editor-fp-motion.cjs', 'editor-prebuilts-firstperson.cjs', 'editor-fp-modes.cjs', 'editor-contact-sheets.cjs', 'editor-kit-cache.cjs', 'editor-repaint-seam.cjs', 'editor-fp-detail.cjs', 'editor-measure.cjs', 'editor-erase.cjs', 'editor-menu.cjs'];
+const SCRIPTS = ['editor-regression.cjs', 'editor-painted-doors.cjs', 'editor-door-types.cjs', 'editor-fp-motion.cjs', 'editor-prebuilts-firstperson.cjs', 'editor-fp-modes.cjs', 'editor-contact-sheets.cjs', 'editor-kit-cache.cjs', 'editor-repaint-seam.cjs', 'editor-creatures.cjs', 'editor-fp-detail.cjs', 'editor-measure.cjs', 'editor-erase.cjs', 'editor-menu.cjs'];
 function run(cmd, args) {
   console.log('\n==> ' + [cmd].concat(args).join(' ') + '  [' + browser + ']');
   return spawnSync(cmd, args, { env, stdio: 'inherit', shell: cmd === 'npm' }).status === 0;

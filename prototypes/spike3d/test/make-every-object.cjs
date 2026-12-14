@@ -1,6 +1,7 @@
 // Writes test/out/every-object.json (not committed; the site build copies maps/, and this map is large): one of every object in the editor's catalog, each in its own 4 by 4 slot, plus every door stamp.
 // Run from this folder: node test/make-every-object.cjs <catalog.json>. The catalog file is the output of the inventory script
 // (an array of { id, category, w, h }); with no argument the script reads it from legacy/01-model.js directly.
+// Creatures (#37) are left out until the viewer has a creature fixture of its own: their 4 by 4 slots would let Huge and Gargantuan plates overlap.
 // The map follows the editor's schema v2 so the page loads it like any saved map. test/every-object.cjs photographs it.
 const fs = require('fs'), path = require('path'), vm = require('vm');
 function catalog() {
@@ -9,7 +10,7 @@ function catalog() {
   vm.runInContext(fs.readFileSync(path.join(__dirname, '..', '..', '..', 'legacy', '01-model.js'), 'utf8') + '\n;globalThis.__C = CATALOG;', ctx);
   return ctx.globalThis.__C.map((e) => ({ id: e.typeId, category: e.category, w: e.footprint[0], h: e.footprint[1], edge: e.edge || null }));
 }
-const cat = catalog(), things = cat.filter((e) => e.category !== 'door'), doors = cat.filter((e) => e.category === 'door');
+const cat = catalog(), things = cat.filter((e) => e.category !== 'door' && e.category !== 'creature'), doors = cat.filter((e) => e.category === 'door');
 const COLS = 12, SLOT = 4, rows = Math.ceil(things.length / COLS), W = COLS * SLOT, H = (rows + 1) * SLOT;
 const cells = Array.from({ length: H }, () => Array.from({ length: W }, () => ({ terrainId: 'stone', passable: true, difficult: false, note: '' })));
 const objects = [], edges = [], slots = {};

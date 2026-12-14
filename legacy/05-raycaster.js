@@ -924,8 +924,13 @@ const Raycaster = (() => {
         }
       }
       if (kind === "billboard") {
-        const hgt = ((en && en.sprite3d.height) || 0.5) * WALL_H, wd = Math.max(0.45, Math.min(2.4, (ew + eh) / 2 * 0.92));
-        v.sprites.push({ x: o.x + ew / 2, y: o.y + eh / 2, tex: spriteFor(SPRITES[o.typeId] ? o.typeId : "unknown", TS), w: Math.min(wd, hgt * 1.6 + 0.4), h: FLOAT[o.typeId] ? 0.4 : hgt, lift: FLOAT[o.typeId] || 0, bright: !!FULLBRIGHT[o.typeId], d: 0 });
+        const s3 = en && en.sprite3d, hw = (s3 && s3.height) || 0.5, hgt = hw * WALL_H, wd = Math.max(0.45, Math.min(2.4, (ew + eh) / 2 * 0.92));
+        let sw = Math.min(wd, hgt * 1.6 + 0.4), sh = FLOAT[o.typeId] ? 0.4 : hgt, lift = FLOAT[o.typeId] || 0;
+        if (s3 && s3.w) { // a creature (#37): the width follows the drawing, a flyer hovers, and a giant under a ceiling is scaled down evenly to fit it (a wall is 1)
+          sw = s3.w; lift = s3.lift || lift;
+          if (!v.sky && hw + lift > 1) { const f = 1 / (hw + lift); sw *= f; sh *= f; lift *= f; }
+        }
+        v.sprites.push({ x: o.x + ew / 2, y: o.y + eh / 2, tex: spriteFor(SPRITES[o.typeId] ? o.typeId : "unknown", TS), w: sw, h: sh, lift, bright: !!FULLBRIGHT[o.typeId], d: 0 });
       }
       const li = en && en.light;
       if (li) { // bake this light into the sub-cell light map, blocked by walls
@@ -1565,6 +1570,9 @@ const Raycaster = (() => {
 
   /** A sprite as a canvas, for the catalog and for tests: 64 px (Normal) unless size asks for 128 (High), whatever the detail level. */
   function spriteCanvas(typeId, size) { const S = size || T, cv = document.createElement("canvas"); cv.width = cv.height = S; cv.getContext("2d").putImageData(new ImageData(new Uint8ClampedArray(spriteFor(SPRITES[typeId] ? typeId : "unknown", S).buffer.slice(0)), S, S), 0, 0); return cv; }
+  /** A sprite drawn fresh into a context, pw by ph pixels from its top left (the standee sheet, #37). The texture is square and a creature's drawing is squeezed across it
+      (see sprite3d.w), so width and height scale apart: the panel's own shape undoes the squeeze. Nothing is cached. */
+  function drawSprite(c, typeId, pw, ph) { c.save(); c.scale(pw / T, ph / T); (SPRITES[typeId] || SPRITES.unknown)(c, null); c.restore(); }
   /** Reduce motion on: flicker holds at its mean and doors snap. The UI calls this at start-up and when the setting changes. */
   function setReduceMotion(on) { reduceMotion = !!on; if (reduceMotion) anims.length = 0; if (lv) { lv.isStatic = false; applyLight(lv); } }
   /** First-person detail: "normal" (today's four steps) or "high". opts.adapt (default true) lets the step follow the frame cost; opts.rows pins an
@@ -1592,7 +1600,7 @@ const Raycaster = (() => {
   function pinClock(ms) { clockPin = ms == null ? -1 : Math.max(0, +ms || 0); if (lv) lv.isStatic = false; }
   /** Test hook: the door animations still running, with progress from 0 to 1 and, for a swinging door, the side its leaf turns to (away: +1 south or east, -1 north or west). */
   function doorAnims() { const now = performance.now(); return anims.filter((a) => animP(a, now) < 1).map((a) => ({ key: a.key, opening: a.opening, progress: +animP(a, now).toFixed(3), away: a.away })); }
-  return { enter, exit, setReduceMotion, setDetail, setSmooth, setAmbience, lightAt, doorAnims, pinRipple, pinClock, spriteCanvas, hasSprite: (typeId) => !!SPRITES[typeId], isActive: () => active,
+  return { enter, exit, setReduceMotion, setDetail, setSmooth, setAmbience, lightAt, doorAnims, pinRipple, pinClock, spriteCanvas, drawSprite, hasSprite: (typeId) => !!SPRITES[typeId], isActive: () => active,
     setMouseMode, releaseMouse, goToLevel, noteOp, reconcile, walked: () => (active && lv ? { id: levelId, name: lv.L.name } : null),
     stepper: createStepper, legacyStepper: createLegacyStepper, entryRung, ladderFor, // pure step logic, for tests
     debug: () => ({ W, H, fps, x: P.x, y: P.y, a: P.a, level: levelIndex, levelId, stale, sprites: lv ? lv.sprites.length : 0, locked, mouse: mouseMode, ghost, passDoors, detail, adapt, smooth, ladder: ladder.slice(), rows: pinRows, fade, measuring: !!entry, ambience: { on: ambOn, state: ambCtx ? ambCtx.state : "none", beds: ambTargets() },

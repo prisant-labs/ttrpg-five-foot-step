@@ -1426,10 +1426,19 @@ const UI = (() => {
   const HANDOFF_3D_KEY = "gridwalk.handoff3d", VIEWER_3D = "prototypes/spike3d/";
   let view3d = null;
   const levelIds = () => S().map.levels.map((l) => l.id);
+  /** The creature types on a map, for the 3D viewer to stand up as pictures: one entry per type with its 128 px first-person picture and the billboard's w, height and lift. Null when there are none, so a map without creatures hands over what it always did. */
+  function creaturesHandoff(map) {
+    let out = null;
+    for (const L of map.levels) for (const o of L.objects) {
+      const e = CATALOG_BY_ID[o.typeId];
+      if (e && e.creature && !(out && out[o.typeId])) (out || (out = {}))[o.typeId] = { picture: Raycaster.spriteCanvas(o.typeId, 128).toDataURL(), w: e.sprite3d.w, height: e.sprite3d.height, lift: e.sprite3d.lift || 0 };
+    }
+    return out;
+  }
   function handoff3d() {
     if (location.protocol === "file:") { toast("The 3D view works on the website, where the viewer sits next to the editor. Save this map, then load it in the 3D view there."); return false; }
     const st = S();
-    try { localStorage.setItem(HANDOFF_3D_KEY, JSON.stringify({ at: Date.now(), level: st.levelIndex, json: IO.toJSON(st.map) })); return true; }
+    try { const payload = { at: Date.now(), level: st.levelIndex, json: IO.toJSON(st.map) }, cr = creaturesHandoff(st.map); if (cr) payload.creatures = cr; localStorage.setItem(HANDOFF_3D_KEY, JSON.stringify(payload)); return true; }
     catch (e) { toast("This map is too large to hand over directly. Save it, then use Load map JSON in the 3D view."); return false; }
   }
   /** The viewer's address. It starts in the level layout this browser keeps (levels3dPref), so no message is needed on load. */
@@ -1642,5 +1651,5 @@ const UI = (() => {
     document.addEventListener("click", (ev) => { const b = ev.target.closest && ev.target.closest("button"); if (b && ev.detail > 0 && !b.closest("#modalRoot") && !(menuEl && menuEl.contains(b))) { mouseBtn = b; setTimeout(() => { const a = document.activeElement; if (!a || a === document.body) focusMap(); }, 0); } }); // a menu or dialog the click opened keeps the keyboard it took
   }
 
-  return { init, focusMap, toast, openNewMap, openHelp, openPrefs, openTextDump, openImage, openShare, confirmBox, closeModal, setSaveStatus, refreshAll, goFirstPerson, rememberGen };
+  return { init, focusMap, toast, openNewMap, openHelp, openPrefs, openTextDump, openImage, openShare, confirmBox, closeModal, setSaveStatus, refreshAll, goFirstPerson, rememberGen, handoff3d, creaturesHandoff };
 })();

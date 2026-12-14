@@ -6,6 +6,8 @@
 // Render2D.kit.cache.off(true) is the bypass. Before the cache drew every draw through a copy, it meant "draw the object straight onto the map";
 // now it means "build a fresh copy for this draw and keep none". Either way it is what one draw of a look gives with no cache in play, so a
 // cached draw (the first request of a look, the second and the third) has to match it exactly.
+// Creatures (#37) are cached under "cr:" + typeId, which cache.icons() does not list, so a creature pass checks them the same way: each creature, three
+// styles, at 13.5 px a cell (where the kit draws without its bands), at 34, and a little under and over the size where its copy passes KIT_BIG.
 // The last check pans zoomed far in, where the screen holds more looks than the cache keeps: the cache must keep what fits (copies built a
 // frame are counted with Render2D.kit.cache.stats().built), and the same pan drawn twice must give the same pixels.
 const E2E = require('./browser.cjs');
@@ -47,6 +49,38 @@ const check = (name, ok, detail) => { console.log((ok ? 'PASS' : 'FAIL') + ': ' 
   check('all ' + r.n + ' kit objects draw the same pixels from the cache as with it bypassed (3 styles, 2 zooms, 4 turns, 3 draws each; ' + r.draws + ' draws)', r.bad.length === 0, r.bad.slice(0, 8).concat([r.bad.length + ' differ']));
 
   check('no copy has ink on its outer pixel ring, so the margin crops nothing', r.edge === 0, r.edge + ' copies');
+
+  // 1b. Every creature, drawn from the cache and with it bypassed. A token's disc, ring and badge go straight onto the map; only its figure is cached.
+  const c = await page.evaluate(() => {
+    const { Model, Render2D } = Gridwalk, cache = Render2D.kit.cache, bad = [], edgeBad = [], KIT_BIG = 160000, list = Model.CATALOG.filter((e) => e.creature);
+    const same = (a, b) => { for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false; return true; };
+    let draws = 0, edge = 0, zooms = new Set();
+    const draw = (style, px, e, n) => {
+      const size = n + 3, map = Model.makeMap({ settingId: 'dungeon', width: size, height: size }), L = map.levels[0];
+      for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) L.cells[y][x] = Model.makeCell('stone');
+      const o = Model.makeObject(e.typeId, 1, 1); o.w = o.h = n; o.props.label = e.name + ' 7'; o.props.side = 'ally'; L.objects.push(o); L.lighting.ambient = 0.9;
+      const cv = Render2D.renderToCanvas(map, L, px, { styleId: style, showLight: false, labels: false });
+      draws++; return cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data;
+    };
+    cache.probe(true);
+    for (const e of list) {
+      for (const n of [e.footprint[0], 4]) { // the footprint it has, and a resize to Gargantuan (the figure then follows the 4 x 4 footprint and cache path)
+        const big = (Math.sqrt(KIT_BIG) - 5) / (n + 0.4); // device px a cell at which one copy is about KIT_BIG pixels
+        const zs = n === e.footprint[0] ? [13.5, 34, Math.round(big * 0.9), Math.round(big * 1.1)] : [Math.round(big * 0.9), Math.round(big * 1.1)];
+        for (const style of ['tactical', 'parchment', 'painted']) for (const px of zs) {
+          zooms.add(px);
+          cache.clear(); cache.off(true); const ref = draw(style, px, e, n); cache.off(false);
+          cache.clear(); const h0 = cache.edgeHits(); const d = [draw(style, px, e, n), draw(style, px, e, n)]; if (cache.edgeHits() > h0) edgeBad.push(e.typeId + ' ' + style + '@' + px + ' ' + n + 'x' + n);
+          const miss = d.map((x, k) => same(x, ref) ? '' : String(k + 1)).join('');
+          if (miss) bad.push(style + '@' + px + ' ' + n + 'x' + n + ' ' + e.typeId + ' draws ' + miss);
+        }
+      }
+    }
+    cache.probe(false);
+    return { n: list.length, draws, bad, edgeBad, zooms: [...zooms].sort((a, b) => a - b) };
+  });
+  check('all ' + c.n + ' creatures draw the same pixels from the cache as with it bypassed: three styles, at 13.5 and 34 px a cell and a little under and over the size where a copy passes KIT_BIG, at their own size and resized to 4 x 4 (' + c.draws + ' draws; zooms ' + c.zooms.join(', ') + ')', c.bad.length === 0, c.bad.slice(0, 8).concat([c.bad.length + ' differ']));
+  check('no creature copy has ink on its outer pixel ring', c.edgeBad.length === 0, c.edgeBad.slice(0, 8));
 
   // 2. Whole sample maps: drawn three times in a row on one page, the pixels repeat.
   const m = await page.evaluate(() => {
