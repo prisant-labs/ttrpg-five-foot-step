@@ -244,6 +244,7 @@ const UI = (() => {
     tactical: "Clean grid, flat colours. Best for the table and for print.",
     parchment: "Ink on old paper with a hatched edge. Best for handouts.",
     painted: "Textured floors and soft shadows. Best on a screen.",
+    print: "White paper, pale floors and black walls. Light pools are off.",
   };
   const toolSvg = (id) => '<svg class="i" viewBox="0 0 16 16"><path d="' + TOOL_ICONS[id] + '"/></svg>';
   /** "Shift+drag" becomes two key-caps joined by "+", then what it does. */

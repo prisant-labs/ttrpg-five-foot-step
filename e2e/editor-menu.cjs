@@ -673,7 +673,7 @@ const server = http.createServer((req, res) => {
   check('Style opens its list', await dispOpen());
   const dg = await G(() => { const m = document.getElementById('styleMenu').getBoundingClientRect(), b = document.getElementById('btnStyle').getBoundingClientRect(); return { right: m.right, btnRight: b.right, top: m.top, btnBottom: b.bottom }; });
   check('the list hangs under the button, lined up with its right edge', Math.abs(dg.right - dg.btnRight) < 2 && dg.top >= dg.btnBottom && dg.top - dg.btnBottom < 16, dg);
-  check('the list holds Tactical, Parchment and Painted, each with a reason', JSON.stringify(await G(() => [...document.querySelectorAll('#styleMenu .style-row b')].map((b) => b.textContent))) === JSON.stringify(['Tactical', 'Parchment', 'Painted']) && (await page.locator('#styleMenu .style-row small').count()) === 3);
+  check('the list holds Tactical, Parchment, Painted and Print, each with a reason', JSON.stringify(await G(() => [...document.querySelectorAll('#styleMenu .style-row b')].map((b) => b.textContent))) === JSON.stringify(['Tactical', 'Parchment', 'Painted', 'Print']) && (await page.locator('#styleMenu .style-row small').count()) === 4);
   const dInk = await inkOf('#styleMenu canvas');
   check('the three style pictures are drawn (many colours each)', dInk.length === 3 && dInk.every((n) => n > 12), dInk);
   check('no image is embedded in the top bar, the bar or the list', (await page.locator('#topbar img, #mapBar img, #styleMenu img').count()) === 0);
@@ -1863,7 +1863,7 @@ const server = http.createServer((req, res) => {
 
   // ---- 8f. The ring on a tool button and on the map, in each of the three looks. Looked at by eye: e2e/out/tab-focus-*.png.
   const looks = await G(() => Object.keys(Gridwalk.Render2D.STYLES));
-  check('there are three map looks', looks.length === 3, looks);
+  check('there are four map looks', looks.length === 4, looks);
   for (const look of looks) {
     await G((l) => { Gridwalk.Editor.state.styleId = l; Gridwalk.Editor.invalidate(); }, look); await page.waitForTimeout(250);
     await page.focus('#btnLeft'); await page.keyboard.press('Tab');
