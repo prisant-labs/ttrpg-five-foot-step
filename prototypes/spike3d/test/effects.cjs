@@ -59,7 +59,8 @@ let failed = 0; const check = (name, ok) => { console.log((ok ? 'PASS ' : 'FAIL 
   // The sixteen rug, decal and marker models of batch M5 (2026-12-13) raised it from 467 to 506: the spiral stairs, rope, rugs, banner, ritual circle, bloodstain, bones, cobweb, flowers, lily pads, rail track, tracks and three markers add 2 to 3 single parts each (sample-arena 358 to 398 with 34 pieces, thornwood-hollow 378 to 427, st-orrins-rest 262 to 295).
   // The limit is that count plus 25 percent. A later batch of models that forgets to batch its parts fails here.
   require('child_process').execFileSync(process.execPath, [path.join(__dirname, 'make-every-object.cjs')], { stdio: 'ignore' });
-  const BATCHED_CALLS = 506, LIMIT = Math.floor(BATCHED_CALLS * 1.25);
+  // Moving water and lava, and torch smoke (#98 part 2, 2026-12-13): the smoke is one more draw per level with a fire in it, so the every-object map went from 506 to 507. The water and lava shaders add no calls.
+  const BATCHED_CALLS = 507, LIMIT = Math.floor(BATCHED_CALLS * 1.25);
   page = await open('/?embed=1', { reducedMotion: 'no-preference' });
   await page.setInputFiles('#file', path.join(root, 'test', 'out', 'every-object.json')); await page.waitForTimeout(2500);
   const calls = await page.evaluate(() => Spike.info().calls);
@@ -73,6 +74,22 @@ let failed = 0; const check = (name, ok) => { console.log((ok ? 'PASS ' : 'FAIL 
     check('embers hold still under Reduce motion', JSON.stringify(h1) === JSON.stringify(h2));
     await page.evaluate(() => Spike.fx.setReduced(false));
   }
+  { // smoke rises from the same fires; water and lava are drawn at a clock that moves with motion on and stays at one value under Reduce motion
+    const sm = await page.evaluate(() => Spike.fx.smoke()); check('torches, braziers and fires smoke (the showcase map has a brazier)', !!sm && sm[0] > 0);
+    const s1 = await page.evaluate(() => Spike.fx.smoke()); await page.waitForTimeout(700); const s2 = await page.evaluate(() => Spike.fx.smoke());
+    check('smoke drifts with motion on', JSON.stringify(s1) !== JSON.stringify(s2));
+    const c1 = await page.evaluate(() => Spike.fx.clock); await page.waitForTimeout(500); const c2 = await page.evaluate(() => Spike.fx.clock); check('the water and lava clock runs with motion on', c1 !== c2);
+    await page.evaluate(() => Spike.fx.setReduced(true)); await page.waitForTimeout(300);
+    const k1 = await page.evaluate(() => [Spike.fx.clock, Spike.fx.smoke()]); await page.waitForTimeout(700); const k2 = await page.evaluate(() => [Spike.fx.clock, Spike.fx.smoke()]);
+    check('smoke, water and lava hold still under Reduce motion', JSON.stringify(k1) === JSON.stringify(k2) && k1[0] === 6.5);
+    await page.evaluate(() => Spike.fx.setReduced(false));
+    // key P switches the smoke with the embers: the smoke Points are in the group that P hides; walking under a ceiling fades smoke out below it
+    const vis = () => page.evaluate(() => { const lv = Spike.world.levels[0], s = lv.parts.group.children.find((x) => x.geometry.attributes.puff); return { group: lv.parts.group.visible, smoke: !!s && s.visible, ceil: lv.parts.ceil.value, ro: s && s.renderOrder }; });
+    let v = await vis(); check('smoke is drawn after the soft-shadow decals (renderOrder 3)', v.group && v.smoke && v.ro === 3);
+    check('in the overview the smoke has no ceiling', v.ceil > 100);
+    await page.keyboard.press('p'); v = await vis(); check('key P hides the smoke with the embers', !v.group);
+    await page.keyboard.press('p'); v = await vis(); check('key P shows the smoke again', v.group && v.smoke);
+  }
   check('flames are still separate meshes and still flicker', flick && flick.n > 0 && flick.attached && flick.moved);
   { // shadow cost: r128 switches culling off on every InstancedMesh, so the tiles must turn it back on; lights at intensity 0 must skip their six-face shadow;
     // near a fire the torch shadows come from the parts one by one, which stay hidden from the camera. Without these, batching made frames 13 to 50 percent slower
@@ -83,8 +100,30 @@ let failed = 0; const check = (name, ok) => { console.log((ok ? 'PASS ' : 'FAIL 
     await page.evaluate(() => Spike.setMode('walk')); await page.waitForTimeout(600);
     const w = await page.evaluate(() => ({ on: Spike.info().pointShadows, hidden: Spike.world.levels[0].near.every((m) => !m.visible) }));
     check('walking near a fire renders torch shadows from the parts near it, kept hidden from the camera', sh.near > 0 && sh.hidden && w.on > 0 && w.hidden);
+    // torch light flickers with motion on, and under Reduce motion holds at the flicker's mean, as first person does (2026-12-13; before, it kept flickering)
+    const l1 = await page.evaluate(() => Spike.fx.lights()); await page.waitForTimeout(400); const l2 = await page.evaluate(() => Spike.fx.lights());
+    check('walking, the torch lights flicker with motion on', l1.some((v) => v > 0) && JSON.stringify(l1) !== JSON.stringify(l2));
+    await page.evaluate(() => Spike.fx.setReduced(true)); await page.waitForTimeout(300);
+    const r1 = await page.evaluate(() => Spike.fx.lights()); await page.waitForTimeout(700); const r2 = await page.evaluate(() => Spike.fx.lights());
+    check('walking, the torch lights hold steady under Reduce motion', r1.some((v) => v > 0) && JSON.stringify(r1) === JSON.stringify(r2));
+    await page.evaluate(() => Spike.fx.setReduced(false));
   }
   await page.context().close();
+  // walking in a room with a ceiling, smoke fades out just under it: a point sprite has one depth, so the ceiling would cut it along a straight line
+  page = await open('/'); await load(page, 'sunken-keep'); await page.evaluate(() => Spike.setMode('walk')); await page.waitForTimeout(500);
+  { const w = await page.evaluate(() => { const lv = Spike.world.levels[0]; return { ceiling: !!lv.ceiling, ceil: lv.parts && lv.parts.ceil.value }; }); check('walking under a ceiling, the smoke fades out just below it', w.ceiling && w.ceil > 1 && w.ceil < 1.8); }
+  await page.evaluate(() => Spike.setMode('over')); await page.waitForTimeout(400);
+  check('back in the overview the smoke has no ceiling again', await page.evaluate(() => Spike.world.levels[0].parts.ceil.value > 100));
+  await page.context().close();
+  { // the three liquid floors that first person ripples (water, shallows, swamp) all use the moving material; other floors stay as they were
+    const cell = (x) => ({ terrainId: x < 2 ? 'water' : x < 4 ? 'shallows' : x < 6 ? 'swamp' : 'stone', passable: true, difficult: false, note: '' });
+    const liq = { schemaVersion: 2, id: 'liquids', name: 'liquids', settingId: 'dungeon', gridFeetPerCell: 5, seed: 'x', levels: [{ id: 'l', name: 'l', elevation: 0, width: 8, height: 4, cells: Array.from({ length: 4 }, () => Array.from({ length: 8 }, (_, x) => cell(x))), edges: [], objects: [], lighting: { ambient: null, fogColor: null, fogDensity: null, openSky: null } }] };
+    fs.mkdirSync(path.join(root, 'test', 'out'), { recursive: true }); fs.writeFileSync(path.join(root, 'test', 'out', 'liquids.json'), JSON.stringify(liq));
+    page = await open('/?embed=1'); await page.setInputFiles('#file', path.join(root, 'test', 'out', 'liquids.json')); await page.waitForTimeout(1500);
+    const fl = await page.evaluate(() => Spike.fx.floors());
+    check('water, shallows and swamp floors move, and stone does not (' + JSON.stringify(fl) + ')', fl.water === 'moving-water' && fl.shallows === 'moving-shallows' && fl.swamp === 'moving-swamp' && fl.stone === 'still');
+    await page.context().close();
+  }
   page = await open('/'); await load(page, 'greywatch-keep');
   const levelsNow = () => page.evaluate(() => ({ vis: Spike.world.levels.map((l) => l.group.visible), at: Spike.state.level, inst: Spike.world.levels.map((l) => l.group.children.filter((c) => c.isInstancedMesh).length) }));
   let lv = await levelsNow(); check('a multi-level map starts on its first level, every level instanced', lv.at === 0 && lv.vis.every(Boolean) && lv.inst.every((n) => n > 0));
