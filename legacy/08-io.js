@@ -40,11 +40,11 @@ const IO = (() => {
     } catch (e) { return false; }
   }
   /** PNG of the current level at a chosen number of pixels per cell. With o.player the image is a player copy:
-      playerView drops secret doors, hidden traps, DM markers, labels and notes before anything is drawn. */
+      playerView drops secret doors, hidden traps, DM markers, labels, notes and creatures before anything is drawn. With o.creatures the creatures stay, numbered (a creature's automatic label stays whole, so its label box shows too). */
   function exportPng(o) {
-    const st = Editor.state, L = Editor.level(), player = !!o.player;
+    const st = Editor.state, L = Editor.level(), player = !!o.player, creatures = player && !!o.creatures;
     let cv;
-    try { cv = Render2D.renderToCanvas(st.map, player ? playerView(L) : L, o.pxPerCell, { styleId: o.styleId, showGrid: o.showGrid, showLight: st.showLight, labels: player ? false : o.labels, dpr: Math.max(1, o.pxPerCell / 40) }); } catch (e) { UI.toast("Could not render the image: " + e.message, "error"); return; }
+    try { cv = Render2D.renderToCanvas(st.map, player ? playerView(L, { creatures }) : L, o.pxPerCell, { styleId: o.styleId, showGrid: o.showGrid, showLight: st.showLight, labels: player ? creatures : o.labels, dpr: Math.max(1, o.pxPerCell / 40) }); } catch (e) { UI.toast("Could not render the image: " + e.message, "error"); return; }
     const name = fileName(st.map).replace(".battlemap.json", "") + "-" + (L.name.toLowerCase().replace(/[^a-z0-9]+/g, "-") || "level") + (player ? "-player" : "") + "-" + o.pxPerCell + "px.png";
     cv.toBlob(async (blob) => {
       if (!blob) { UI.toast("This browser could not encode an image that large. Try a smaller scale.", "error"); return; }
@@ -156,6 +156,29 @@ const IO = (() => {
       const missing = CATALOG.filter((e) => e.placement !== "edge" && !Render2D.ICONS[e.icon2d]).map((e) => e.typeId);
       for (const e of CATALOG) if (e.placement !== "edge" && !(e.sprite3d.kind === "floor" || e.sprite3d.kind === "none" || (e.sprite3d.kind === "billboard" && Raycaster.hasSprite(e.typeId)))) missing.push(e.typeId + " (no first-person form)");
       return missing.length ? "missing: " + missing.join(", ") : true;
+    });
+    check("Every creature names a real shape and feature, and draws", () => {
+      // A bad row must fail here, not draw as a blank token: figure is the unguarded drawing, and the guard's own count is read too.
+      const K = Render2D.kit, bad = [], before = K.figFails();
+      for (const e of CATALOG) {
+        if (!e.creature) continue;
+        const { shape, feat } = e.creature, n = e.footprint[0];
+        if (!K.FIGS[shape]) { bad.push(e.typeId + ": no shape " + shape); continue; }
+        if (feat && !(K.FEATS[shape] && K.FEATS[shape][feat])) { bad.push(e.typeId + ": no feature " + feat + " on " + shape); continue; }
+        try {
+          const cv = document.createElement("canvas"); cv.width = cv.height = 96; const c = cv.getContext("2d"); c.scale(96 / n, 96 / n);
+          K.figure(c, e.creature, n, n); Render2D.ICONS[e.icon2d](c, n, n);
+          Raycaster.spriteCanvas(e.typeId, 64); Raycaster.spriteCanvas(e.typeId, 128);
+        } catch (x) { bad.push(e.typeId + ": " + x.message); }
+      }
+      if (K.figFails() > before) bad.push((K.figFails() - before) + " figure(s) threw inside the map's guard");
+      return bad.length ? bad.slice(0, 4).join("; ") : true;
+    });
+    check("A player copy hides creatures unless asked, and keeps an automatic label whole", () => {
+      const L = makeLevel({ width: 6, height: 4 }); for (let y = 0; y < 4; y++) for (let x = 0; x < 6; x++) L.cells[y][x] = makeCell("stone");
+      const a = makeObject("goblin", 1, 1), b = makeObject("goblin", 2, 1); a.props.label = "Goblin 3"; b.props.label = "Grik the chief 7"; L.objects.push(a, b, makeObject("chest", 3, 1));
+      const off = playerView(L).objects.map((o) => o.typeId).join(","), on = playerView(L, { creatures: true }).objects.map((o) => o.props.label + "/" + o.typeId).join(",");
+      return (off === "chest" && on === "Goblin 3/goblin,7/goblin,/chest") || "got " + off + " and " + on;
     });
     check("All " + Library.PREFABS.length + " prebuilts build cleanly", () => { const bad = Library.validate(); return bad.length ? bad.slice(0, 4).join("; ") : true; });
     check("Every setting names known terrain and objects", () => {

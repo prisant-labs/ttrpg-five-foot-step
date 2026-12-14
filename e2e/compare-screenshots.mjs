@@ -28,6 +28,8 @@ const SHOTS = [
   { file: "x-icons-tactical.png", what: "object icons from the 38th on, tactical style" },
   { file: "x-sprites.png", what: "first-person sprites from the 35th on" },
   { file: "x-prefabs.png", what: "every prebuilt room" },
+  { file: "x-creatures-tactical.png", what: "the fixed list of humanoid creature tokens, tactical style: foe, ally and neutral" },
+  { file: "x-creature-sprites.png", what: "the same creatures' first-person sprites at 64 and 128 px" },
   { file: "a1-picker.png", what: "the start-up map picker over the editor" },
   { file: "y4-stamped.png", what: "a prebuilt room stamped onto a generated map" },
   { file: "y2-prebuilts.png", what: "the prebuilts panel" },

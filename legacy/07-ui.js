@@ -768,7 +768,7 @@ const UI = (() => {
   // An object's picture depends only on the object and the setting, so the three groups reuse them while you search or collapse.
   const thumbs = { settingId: null, byType: new Map() };
   function catalogItem(e, settingId, reuse) {
-    if (thumbs.settingId !== settingId) { thumbs.settingId = settingId; thumbs.byType.clear(); }
+    if (thumbs.settingId !== settingId) { thumbs.settingId = settingId; for (const id of [...thumbs.byType.keys()]) if (!(CATALOG_BY_ID[id] && CATALOG_BY_ID[id].creature)) thumbs.byType.delete(id); } // a creature's token reads no setting colour, so its picture stays
     let cv = reuse ? thumbs.byType.get(e.typeId) : null;
     if (!cv) { cv = h("canvas", { width: 156, height: 156 }); Render2D.thumb(cv, e, settingId); if (reuse) thumbs.byType.set(e.typeId, cv); }
     const b = h("button", { type: "button", class: "cat-item", title: e.name + " (" + e.footprint.join(" x ") + (e.blocksMovement ? ", blocks movement" : "") + (e.light ? ", gives light" : "") + ")" + (e.placement === "edge" ? ". Picks the Door tool" : ""), onclick: () => Editor.pickCatalog(e.typeId) }, cv, h("span", { text: e.name }));
@@ -995,8 +995,10 @@ const UI = (() => {
         fPair("Position", tagged(numInput("prop-x", () => get().x, (v) => up((x) => { x.x = v; }), { min: 0, max: L.width - 1 }), "X"), tagged(numInput("prop-y", () => get().y, (v) => up((x) => { x.y = v; }), { min: 0, max: L.height - 1 }), "Y")),
         fPair("Size", tagged(numInput("prop-w", () => get().w, (v) => up((x) => { x.w = v; }), { min: 1, max: 20 }), "W"), tagged(numInput("prop-h", () => get().h, (v) => up((x) => { x.h = v; }), { min: 1, max: 20 }), "H")),
         fSelect("prop-rotation", "Rotation", [[0, "0°"], [90, "90°"], [180, "180°"], [270, "270°"]], () => String(get().rotation || 0), (v) => up((x) => { x.rotation = Number(v); })),
-        fCheck("prop-locked", "Locked", () => props().locked, (v) => up((x) => { x.props.locked = v; })),
-        fNum("prop-trapdc", "Trap DC", () => props().trapDC, (v) => up((x) => { x.props.trapDC = v; }), { min: 1, max: 40, nullable: true, placeholder: "none" }),
+        e && e.creature ? fSelect("prop-side", "Side", [["foe", "Foe"], ["ally", "Ally"], ["neutral", "Neutral"]], () => (props().side === "ally" || props().side === "neutral" ? props().side : "foe"),
+          (v) => up((x) => { if (v === "foe") delete x.props.side; else x.props.side = v; })) : null, // written only when it is not the default, so a map of foes saves no side keys
+        e && e.creature ? null : fCheck("prop-locked", "Locked", () => props().locked, (v) => up((x) => { x.props.locked = v; })),
+        e && e.creature ? null : fNum("prop-trapdc", "Trap DC", () => props().trapDC, (v) => up((x) => { x.props.trapDC = v; }), { min: 1, max: 40, nullable: true, placeholder: "none" }),
         fOut("Blocks", () => (e ? [e.blocksMovement ? "movement" : null, e.blocksSight ? "sight" : null].filter(Boolean).join(" + ") || "nothing" : "unknown")),
         e && e.connector ? [h("h3", { text: "Link to another level" }), linkControls(o)] : null,
         h("div", { class: "btn-row" }, btn("Rotate (R)", () => Editor.rotate()), btn("Duplicate", () => Editor.duplicateSelection()), btn("Delete", () => Editor.deleteSelection(), "danger")));
@@ -1409,16 +1411,17 @@ const UI = (() => {
     const style = h("select", { id: "exp-style" }, Object.entries(Render2D.STYLES).map(([id, s]) => h("option", { value: id, text: s.name })));
     style.value = st.styleId;
     const grid = h("input", { id: "exp-grid", type: "checkbox", checked: st.showGrid }), labels = h("input", { id: "exp-labels", type: "checkbox", checked: true }), player = h("input", { id: "exp-player", type: "checkbox", checked: asPlayer === true }), out = h("p", { id: "exp-size" });
-    player.onchange = () => { labels.disabled = player.checked; };
-    labels.disabled = player.checked;
+    const creatures = h("input", { id: "exp-creatures", type: "checkbox", checked: false }); // off unless ticked: a token could give away an ambush
+    player.onchange = () => { labels.disabled = player.checked; creatures.disabled = !player.checked; };
+    labels.disabled = player.checked; creatures.disabled = !player.checked;
     const size = () => { const m = Render2D.STYLES[style.value].sketch ? 2 : 0, p = Number(ppc.value); out.textContent = "Image size: " + (L.width + m) * p + " x " + (L.height + m) * p + " px for " + L.name + "."; };
     ppc.onchange = size; style.onchange = size; size();
     openModal([
       h("h1", { text: "Export PNG" }), h("p", { text: "Exports the level you are looking at. One cell is 5 ft, so pick the pixels per cell your table or virtual tabletop expects." }),
-      h("div", { class: "name-row" }, h("label", { for: "exp-ppc" }, "Scale", ppc), h("label", { for: "exp-style" }, "Style", style), h("label", { class: "check", for: "exp-grid" }, grid, "Grid"), h("label", { class: "check", for: "exp-labels" }, labels, "Labels"), h("label", { class: "check", for: "exp-player" }, player, "Player copy")),
-      h("p", { class: "hint", text: "Hides secret doors, hidden traps, DM markers, labels and notes." }),
+      h("div", { class: "name-row" }, h("label", { for: "exp-ppc" }, "Scale", ppc), h("label", { for: "exp-style" }, "Style", style), h("label", { class: "check", for: "exp-grid" }, grid, "Grid"), h("label", { class: "check", for: "exp-labels" }, labels, "Labels"), h("label", { class: "check", for: "exp-player" }, player, "Player copy"), h("label", { class: "check", for: "exp-creatures" }, creatures, "Creatures")),
+      h("p", { class: "hint", text: "Hides secret doors, hidden traps, DM markers, labels, notes and creatures. Tick Creatures to show them, numbered." }),
       out,
-      h("div", { class: "foot" }, btn("Cancel", closeModal), h("button", { class: "btn primary", type: "button", text: "Export PNG", "data-autofocus": true, onclick: () => { IO.exportPng({ pxPerCell: Number(ppc.value), styleId: style.value, showGrid: grid.checked, labels: labels.checked, player: player.checked }); closeModal(); } })),
+      h("div", { class: "foot" }, btn("Cancel", closeModal), h("button", { class: "btn primary", type: "button", text: "Export PNG", "data-autofocus": true, onclick: () => { IO.exportPng({ pxPerCell: Number(ppc.value), styleId: style.value, showGrid: grid.checked, labels: labels.checked, player: player.checked, creatures: creatures.checked }); closeModal(); } })),
     ]);
   }
   /** Fallback when the browser will not download: show the JSON to copy. */
@@ -1465,7 +1468,7 @@ const UI = (() => {
     if (sc.hash) ways.push({ id: "link", name: sc.kind === "exact" ? "Link" : "Link to the original layout", size: "about " + link.length + " characters",
       text: sc.kind === "exact" ? "Opens this exact map in Five Foot Step, in any browser. Paste it into a chat or an email." : "Opens the layout as it was generated. Your edits are not included." });
     ways.push({ id: "file", name: "File (.json)", text: "Saves the whole map, with every level and every edit, as a .battlemap.json file. Send it by email or chat. The other person opens it in Five Foot Step with File, then Open, or by dropping it on the map. It keeps secret doors and DM notes, so send it only to someone who may see them." });
-    ways.push({ id: "image", name: "Image (.png)", text: "A picture of the level you are looking at, for a virtual tabletop, a handout or a chat. It cannot be edited. In the next step, tick Player copy to leave out secret doors, hidden traps, DM markers, labels and notes." });
+    ways.push({ id: "image", name: "Image (.png)", text: "A picture of the level you are looking at, for a virtual tabletop, a handout or a chat. It cannot be edited. In the next step, tick Player copy to leave out secret doors, hidden traps, DM markers, labels, notes and creatures." });
     let way = ways[0].id;
     const go = h("button", { class: "btn primary", type: "button", "data-autofocus": true });
     const linkBox = h("div", { class: "share-linkbox" }, field, sc.hash && base.publicSite ? h("p", { class: "hint", text: "This link opens the public Five Foot Step site, not the copy of the editor you are using now." }) : null);
@@ -1505,10 +1508,19 @@ const UI = (() => {
   const HANDOFF_3D_KEY = "gridwalk.handoff3d", VIEWER_3D = "prototypes/spike3d/";
   let view3d = null;
   const levelIds = () => S().map.levels.map((l) => l.id);
+  /** The creature types on a map, for the 3D viewer to stand up as pictures: one entry per type with its 128 px first-person picture and the billboard's w, height and lift. Null when there are none, so a map without creatures hands over what it always did. */
+  function creaturesHandoff(map) {
+    let out = null;
+    for (const L of map.levels) for (const o of L.objects) {
+      const e = CATALOG_BY_ID[o.typeId];
+      if (e && e.creature && !(out && out[o.typeId])) (out || (out = {}))[o.typeId] = { picture: Raycaster.spriteCanvas(o.typeId, 128).toDataURL(), w: e.sprite3d.w, height: e.sprite3d.height, lift: e.sprite3d.lift || 0 };
+    }
+    return out;
+  }
   function handoff3d() {
     if (location.protocol === "file:") { toast("The 3D view works on the website, where the viewer sits next to the editor. Save this map, then load it in the 3D view there."); return false; }
     const st = S();
-    try { localStorage.setItem(HANDOFF_3D_KEY, JSON.stringify({ at: Date.now(), level: st.levelIndex, json: IO.toJSON(st.map) })); return true; }
+    try { const payload = { at: Date.now(), level: st.levelIndex, json: IO.toJSON(st.map) }, cr = creaturesHandoff(st.map); if (cr) payload.creatures = cr; localStorage.setItem(HANDOFF_3D_KEY, JSON.stringify(payload)); return true; }
     catch (e) { toast("This map is too large to hand over directly. Save it, then use Load map JSON in the 3D view."); return false; }
   }
   /** The viewer's address. It starts in the level layout this browser keeps (levels3dPref), so no message is needed on load. */
@@ -1723,5 +1735,5 @@ const UI = (() => {
     document.addEventListener("click", (ev) => { const b = ev.target.closest && ev.target.closest("button"); if (b && ev.detail > 0 && !b.closest("#modalRoot") && !(menuEl && menuEl.contains(b))) { mouseBtn = b; setTimeout(() => { const a = document.activeElement; if (!a || a === document.body) focusMap(); }, 0); } }); // a menu or dialog the click opened keeps the keyboard it took
   }
 
-  return { init, focusMap, toast, openNewMap, openHelp, openPrefs, openTextDump, openImage, openShare, confirmBox, closeModal, setSaveStatus, refreshAll, goFirstPerson, rememberGen };
+  return { init, focusMap, toast, openNewMap, openHelp, openPrefs, openTextDump, openImage, openShare, confirmBox, closeModal, setSaveStatus, refreshAll, goFirstPerson, rememberGen, handoff3d, creaturesHandoff };
 })();

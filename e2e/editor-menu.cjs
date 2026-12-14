@@ -1137,12 +1137,12 @@ const server = http.createServer((req, res) => {
   check('the object list has three groups: "Picks for Dungeon", "Everything else", "Usually in other settings"', JSON.stringify(hs.filter((x) => x.g !== 'recent').map((x) => x.title)) === JSON.stringify(['Picks for ' + settingName, 'Everything else', 'Usually in other settings']) && settingName === 'Dungeon', hs);
   const [gPicks, gRest, gOther] = [await groupIds('picks'), await groupIds('rest'), await groupIds('other')];
   const all = gPicks.concat(gRest, gOther), cat = await G(() => Gridwalk.Model.CATALOG.map((e) => e.typeId));
-  check('the three groups hold all 151 catalog objects, each exactly once', all.length === 151 && new Set(all).size === 151 && cat.length === 151 && cat.every((id) => all.includes(id)), { picks: gPicks.length, rest: gRest.length, other: gOther.length });
+  check('the three groups hold all ' + cat.length + ' catalog objects, each exactly once', all.length === cat.length && new Set(all).size === cat.length && cat.every((id) => all.includes(id)), { picks: gPicks.length, rest: gRest.length, other: gOther.length });
   const want = await G(() => { const M = Gridwalk.Model, s = M.getSetting('dungeon'), off = new Set(M.catalogFor('dungeon').map((e) => e.typeId)); return { picks: s.objectPalette, other: M.CATALOG.filter((e) => !off.has(e.typeId) && !s.objectPalette.includes(e.typeId)).map((e) => e.typeId).sort() }; });
   check('"Picks for Dungeon" is the setting\'s own picks, in their order', JSON.stringify(gPicks) === JSON.stringify(want.picks), gPicks);
   check('"Usually in other settings" holds what catalogFor leaves out for Dungeon', JSON.stringify(gOther.slice().sort()) === JSON.stringify(want.other), gOther);
   check('each group shows its count', hs.find((x) => x.g === 'picks').n === String(gPicks.length) && hs.find((x) => x.g === 'other').n === String(gOther.length));
-  check('the header counts every object', (await page.locator('#catalogCount').innerText()) === '151');
+  check('the header counts every object', (await page.locator('#catalogCount').innerText()) === String(cat.length));
   check('the bigger groups keep the kinds as folding rows', (await page.locator('#catalog .lib-group[data-group="rest"] .sub-head').count()) >= 5 && (await page.locator('#catalog .lib-group[data-group="other"] .sub-head', { hasText: 'Ships and shore' }).count()) === 1);
   check('Recent sits above the groups, outside them', (hs[0] || {}).g === 'recent' && (await page.locator('#catalog .cat-grid[data-group="recent"] .cat-item').count()) >= 1, hs[0]);
   // A heading folds its group away and back.
@@ -1166,7 +1166,7 @@ const server = http.createServer((req, res) => {
   await page.keyboard.type('zzz'); await page.waitForTimeout(120);
   check('no match says so', /No object matches/.test(await page.locator('#catalog').innerText()));
   await page.locator('#catalogSearch').fill(''); await page.waitForTimeout(120);
-  check('clearing the search brings every object back', (await groupIds('picks')).length + (await groupIds('rest')).length + (await groupIds('other')).length === 151);
+  check('clearing the search brings every object back', (await groupIds('picks')).length + (await groupIds('rest')).length + (await groupIds('other')).length === cat.length);
   await page.keyboard.press('Escape'); // leaves the field
 
   // ---- 5e. A pick sets the object and the bar on the map; a pick from another setting's group survives a setting change.

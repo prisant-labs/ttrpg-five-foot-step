@@ -830,6 +830,28 @@ const Raycaster = (() => {
     objective(c) { orb(c, 32, 32, 26, "#2b2d38"); const p = []; for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, r = i % 2 ? 8 : 20; p.push(32 + Math.cos(a) * r, 32 + Math.sin(a) * r); } pg(c, "#f2c94c", p); },
     unknown(c) { box(c, 14, 14, 36, 36, "#c44fb5"); },
   };
+  /* Creatures (#37): the body shape's drawing from Render2D.kit.FIGS, drawn on the 64-unit grid T like every sprite, so it is correct at 64 and 128 px.
+     The drawing is squeezed across by a = height / width of the billboard (see sprite3d.w), so that stretching the square texture to the billboard gives it back its true
+     proportions; a figure must stay within +-32 / a units of the centre line. A flyer hovers, so it skips the ground contact. */
+  const spritePainter = (c) => ({
+    box: (x, y, w, h, k, f) => kBox(c, x, y, w, h, k, f),
+    cyl: (x, y, w, h, k) => kb(c, 2, x, y, w, h, k, () => KIT.roundPath(c, x, y, w, h, Math.min(w, h) / 2), 0.97, 0.24),
+    orb: (x, y, r, k) => kOrb(c, x, y, r, k),
+    pg: (p, k, f) => kPg(c, k, p, f),
+    bar(x1, y1, x2, y2, w, k) { // a slanted limb or shaft: a round-capped stroke, with a lit edge on the lamp side and a shaded one away from it
+      const dx = x2 - x1, dy = y2 - y1, n = Math.hypot(dx, dy) || 1; let nx = -dy / n, ny = dx / n;
+      if (nx * -0.4 + ny * -0.92 < 0) { nx = -nx; ny = -ny; }
+      const R = KIT.ramp(k), line = (o, lw, s) => { c.strokeStyle = s; c.lineWidth = lw; c.beginPath(); c.moveTo(x1 + nx * o, y1 + ny * o); c.lineTo(x2 + nx * o, y2 + ny * o); c.stroke(); };
+      c.save(); c.lineCap = "round"; line(0, w + 1.6, R[4]); line(0, w, k); line(-w * 0.24, w * 0.34, R[3]); line(w * 0.2, w * 0.3, R[0]); c.restore();
+    },
+    dot: (x, y, r, k) => orb(c, x, y, r, k),
+  });
+  for (const e of CATALOG) if (e.creature) SPRITES[e.typeId] = (c) => {
+    const a = e.sprite3d.height * WALL_H / e.sprite3d.w;
+    c.save(); c.translate(T / 2, 0); c.scale(a, 1);
+    KIT.FIGS[e.creature.shape](spritePainter(c), e.creature);
+    c.restore(); if (e.creature.shape !== "flyer") kGround(c);
+  };
   const FULLBRIGHT = { torch: 1, brazier: 1, campfire: 1, lantern: 1, portal: 1, forge: 1, note_pin: 1, monster_spawn: 1, treasure: 1, fire: 1, candles: 1, street_lamp: 1, bonfire: 1, crystal: 1, mushrooms: 1, fireplace: 1, shrine: 1, npc: 1, boss: 1, objective: 1 };
   const FLOAT = { note_pin: 0.5, monster_spawn: 0.45, treasure: 0.45, npc: 0.45, boss: 0.45, objective: 0.45 };
   const spriteTex = new Map(); // keyed by type and pixel size
@@ -902,8 +924,13 @@ const Raycaster = (() => {
         }
       }
       if (kind === "billboard") {
-        const hgt = ((en && en.sprite3d.height) || 0.5) * WALL_H, wd = Math.max(0.45, Math.min(2.4, (ew + eh) / 2 * 0.92));
-        v.sprites.push({ x: o.x + ew / 2, y: o.y + eh / 2, tex: spriteFor(SPRITES[o.typeId] ? o.typeId : "unknown", TS), w: Math.min(wd, hgt * 1.6 + 0.4), h: FLOAT[o.typeId] ? 0.4 : hgt, lift: FLOAT[o.typeId] || 0, bright: !!FULLBRIGHT[o.typeId], d: 0 });
+        const s3 = en && en.sprite3d, hw = (s3 && s3.height) || 0.5, hgt = hw * WALL_H, wd = Math.max(0.45, Math.min(2.4, (ew + eh) / 2 * 0.92));
+        let sw = Math.min(wd, hgt * 1.6 + 0.4), sh = FLOAT[o.typeId] ? 0.4 : hgt, lift = FLOAT[o.typeId] || 0;
+        if (s3 && s3.w) { // a creature (#37): the width follows the drawing, a flyer hovers, and a giant under a ceiling is scaled down evenly to fit it (a wall is 1)
+          sw = s3.w; lift = s3.lift || lift;
+          if (!v.sky && hw + lift > 1) { const f = 1 / (hw + lift); sw *= f; sh *= f; lift *= f; }
+        }
+        v.sprites.push({ x: o.x + ew / 2, y: o.y + eh / 2, tex: spriteFor(SPRITES[o.typeId] ? o.typeId : "unknown", TS), w: sw, h: sh, lift, bright: !!FULLBRIGHT[o.typeId], d: 0 });
       }
       const li = en && en.light;
       if (li) { // bake this light into the sub-cell light map, blocked by walls
@@ -1543,6 +1570,9 @@ const Raycaster = (() => {
 
   /** A sprite as a canvas, for the catalog and for tests: 64 px (Normal) unless size asks for 128 (High), whatever the detail level. */
   function spriteCanvas(typeId, size) { const S = size || T, cv = document.createElement("canvas"); cv.width = cv.height = S; cv.getContext("2d").putImageData(new ImageData(new Uint8ClampedArray(spriteFor(SPRITES[typeId] ? typeId : "unknown", S).buffer.slice(0)), S, S), 0, 0); return cv; }
+  /** A sprite drawn fresh into a context, pw by ph pixels from its top left (the standee sheet, #37). The texture is square and a creature's drawing is squeezed across it
+      (see sprite3d.w), so width and height scale apart: the panel's own shape undoes the squeeze. Nothing is cached. */
+  function drawSprite(c, typeId, pw, ph) { c.save(); c.scale(pw / T, ph / T); (SPRITES[typeId] || SPRITES.unknown)(c, null); c.restore(); }
   /** Reduce motion on: flicker holds at its mean and doors snap. The UI calls this at start-up and when the setting changes. */
   function setReduceMotion(on) { reduceMotion = !!on; if (reduceMotion) anims.length = 0; if (lv) { lv.isStatic = false; applyLight(lv); } }
   /** First-person detail: "normal" (today's four steps) or "high". opts.adapt (default true) lets the step follow the frame cost; opts.rows pins an
@@ -1570,7 +1600,7 @@ const Raycaster = (() => {
   function pinClock(ms) { clockPin = ms == null ? -1 : Math.max(0, +ms || 0); if (lv) lv.isStatic = false; }
   /** Test hook: the door animations still running, with progress from 0 to 1 and, for a swinging door, the side its leaf turns to (away: +1 south or east, -1 north or west). */
   function doorAnims() { const now = performance.now(); return anims.filter((a) => animP(a, now) < 1).map((a) => ({ key: a.key, opening: a.opening, progress: +animP(a, now).toFixed(3), away: a.away })); }
-  return { enter, exit, setReduceMotion, setDetail, setSmooth, setAmbience, lightAt, doorAnims, pinRipple, pinClock, spriteCanvas, hasSprite: (typeId) => !!SPRITES[typeId], isActive: () => active,
+  return { enter, exit, setReduceMotion, setDetail, setSmooth, setAmbience, lightAt, doorAnims, pinRipple, pinClock, spriteCanvas, drawSprite, hasSprite: (typeId) => !!SPRITES[typeId], isActive: () => active,
     setMouseMode, releaseMouse, goToLevel, noteOp, reconcile, walked: () => (active && lv ? { id: levelId, name: lv.L.name } : null),
     stepper: createStepper, legacyStepper: createLegacyStepper, entryRung, ladderFor, // pure step logic, for tests
     debug: () => ({ W, H, fps, x: P.x, y: P.y, a: P.a, level: levelIndex, levelId, stale, sprites: lv ? lv.sprites.length : 0, locked, mouse: mouseMode, ghost, passDoors, detail, adapt, smooth, ladder: ladder.slice(), rows: pinRows, fade, measuring: !!entry, ambience: { on: ambOn, state: ambCtx ? ambCtx.state : "none", beds: ambTargets() },

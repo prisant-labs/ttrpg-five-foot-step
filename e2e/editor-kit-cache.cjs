@@ -6,6 +6,10 @@
 // Render2D.kit.cache.off(true) is the bypass. Before the cache drew every draw through a copy, it meant "draw the object straight onto the map";
 // now it means "build a fresh copy for this draw and keep none". Either way it is what one draw of a look gives with no cache in play, so a
 // cached draw (the first request of a look, the second and the third) has to match it exactly.
+// Creatures (#37) are cached under "cr:" + typeId, which cache.icons() does not list, so a creature pass checks them the same way: each creature, three
+// styles, at 13.5 px a cell (where the kit draws without its bands), at 34, and a little under and over the size where its copy passes KIT_BIG.
+// renderToCanvas keeps figures sharp (an export), so that pass never meets a figure copied at a smaller scale. Check 1c does: it draws Hill giants on a
+// live frame (createCache().present), where a figure over KIT_BIG is copied at a scale k under 1 and blitted up, and compares them with renderToCanvas.
 // The last check pans zoomed far in, where the screen holds more looks than the cache keeps: the cache must keep what fits (copies built a
 // frame are counted with Render2D.kit.cache.stats().built), and the same pan drawn twice must give the same pixels.
 const E2E = require('./browser.cjs');
@@ -47,6 +51,69 @@ const check = (name, ok, detail) => { console.log((ok ? 'PASS' : 'FAIL') + ': ' 
   check('all ' + r.n + ' kit objects draw the same pixels from the cache as with it bypassed (3 styles, 2 zooms, 4 turns, 3 draws each; ' + r.draws + ' draws)', r.bad.length === 0, r.bad.slice(0, 8).concat([r.bad.length + ' differ']));
 
   check('no copy has ink on its outer pixel ring, so the margin crops nothing', r.edge === 0, r.edge + ' copies');
+
+  // 1b. Every creature, drawn from the cache and with it bypassed. A token's disc, ring and badge go straight onto the map; only its figure is cached.
+  const c = await page.evaluate(() => {
+    const { Model, Render2D } = Gridwalk, cache = Render2D.kit.cache, bad = [], edgeBad = [], KIT_BIG = 160000, list = Model.CATALOG.filter((e) => e.creature);
+    const same = (a, b) => { for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false; return true; };
+    let draws = 0, edge = 0, zooms = new Set();
+    const draw = (style, px, e, n) => {
+      const size = n + 3, map = Model.makeMap({ settingId: 'dungeon', width: size, height: size }), L = map.levels[0];
+      for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) L.cells[y][x] = Model.makeCell('stone');
+      const o = Model.makeObject(e.typeId, 1, 1); o.w = o.h = n; o.props.label = e.name + ' 7'; o.props.side = 'ally'; L.objects.push(o); L.lighting.ambient = 0.9;
+      const cv = Render2D.renderToCanvas(map, L, px, { styleId: style, showLight: false, labels: false });
+      draws++; return cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data;
+    };
+    cache.probe(true);
+    for (const e of list) {
+      for (const n of [e.footprint[0], 4]) { // the footprint it has, and a resize to Gargantuan (the figure then follows the 4 x 4 footprint and cache path)
+        const big = (Math.sqrt(KIT_BIG) - 6) / (n - 0.14); // device px a cell at which one copy (the figure's disc, 2 * (n / 2 - 0.07) cells, and 3 px each side) is about KIT_BIG pixels
+        const zs = n === e.footprint[0] ? [13.5, 34, Math.round(big * 0.9), Math.round(big * 1.1)] : [Math.round(big * 0.9), Math.round(big * 1.1)];
+        for (const style of ['tactical', 'parchment', 'painted']) for (const px of zs) {
+          zooms.add(px);
+          cache.clear(); cache.off(true); const ref = draw(style, px, e, n); cache.off(false);
+          cache.clear(); const h0 = cache.edgeHits(); const d = [draw(style, px, e, n), draw(style, px, e, n)]; if (cache.edgeHits() > h0) edgeBad.push(e.typeId + ' ' + style + '@' + px + ' ' + n + 'x' + n);
+          const miss = d.map((x, k) => same(x, ref) ? '' : String(k + 1)).join('');
+          if (miss) bad.push(style + '@' + px + ' ' + n + 'x' + n + ' ' + e.typeId + ' draws ' + miss);
+        }
+      }
+    }
+    cache.probe(false);
+    return { n: list.length, draws, bad, edgeBad, zooms: [...zooms].sort((a, b) => a - b) };
+  });
+  check('all ' + c.n + ' creatures draw the same pixels from the cache as with it bypassed: three styles, at 13.5 and 34 px a cell and a little under and over the size where a copy passes KIT_BIG, at their own size and resized to 4 x 4 (' + c.draws + ' draws; zooms ' + c.zooms.join(', ') + ')', c.bad.length === 0, c.bad.slice(0, 8).concat([c.bad.length + ' differ']));
+  check('no creature copy has ink on its outer pixel ring', c.edgeBad.length === 0, c.edgeBad.slice(0, 8));
+
+  // 1c. A live frame against the figure drawn sharp. A Hill giant at 3 x 3 and resized to 4 x 4, three styles, at device px a cell where its copy fits
+  // (k = 1), where it is copied smaller and blitted up (k from 0.95 down to 0.39, the last a 4 x 4 at 128 css px and dpr 2), and where k would fall
+  // under the floor KIT_KMIN, so the figure is drawn straight (400, a little over 128 css px at dpr 3). Measured inside 0.8 of the token's radius: sharpness is the mean
+  // absolute luminance step between neighbouring pixels, the measure of the #143 review. With k = 1 or drawn straight, the live figure must be the
+  // reference's pixels within 1 level on average. Blitted up, it must keep at least 0.6 of the reference's sharpness (the build measured 0.72 to 0.99 for these zooms; over every zoom and style, live figures keep 0.69 to 0.99)
+  // and differ by at most 3 levels on average (it measures up to 2.1), so a figure in the wrong place, or blurred further, fails. Drawn twice with the
+  // cache and once with it bypassed, the live frames must match exactly. And where a full-size copy would pass KIT_BIG, the export must keep no copy
+  // (its figure is drawn straight), which is what catches an export served a smaller copy.
+  const lv = await page.evaluate(() => {
+    const { Model, Render2D } = Gridwalk, K = Render2D.kit.cache, out = [];
+    const lumOf = (cv) => { const d = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data, l = new Float32Array(cv.width * cv.height); for (let i = 0; i < l.length; i++) l[i] = 0.299 * d[4 * i] + 0.587 * d[4 * i + 1] + 0.114 * d[4 * i + 2]; return { l, d, W: cv.width }; };
+    const inDisc = (cx, R, fn) => { for (let y = Math.floor(cx - R); y < cx + R; y++) for (let x = Math.floor(cx - R); x < cx + R; x++) if (Math.hypot(x - cx, y - cx) <= R) fn(x, y); };
+    const sharp = (L, cx, R) => { let g = 0, k = 0; inDisc(cx, R, (x, y) => { const i = y * L.W + x; g += Math.abs(L.l[i + 1] - L.l[i]) + Math.abs(L.l[i + L.W] - L.l[i]); k++; }); return g / k; };
+    const mad = (A, B, cx, R) => { let s = 0, k = 0; inDisc(cx, R, (x, y) => { const i = (y * A.W + x) * 4; s += Math.max(Math.abs(A.d[i] - B.d[i]), Math.abs(A.d[i + 1] - B.d[i + 1]), Math.abs(A.d[i + 2] - B.d[i + 2])); k++; }); return s / k; };
+    for (const n of [3, 4]) for (const px of [100, 140, 192, 256, 400]) for (const style of ['tactical', 'parchment', 'painted']) {
+      const S = n + 2, map = Model.makeMap({ settingId: 'dungeon', width: S, height: S }), L = map.levels[0];
+      for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) L.cells[y][x] = Model.makeCell('stone');
+      const o = Model.makeObject('hill_giant', 1, 1); o.w = o.h = n; o.props.side = 'ally'; L.objects.push(o); L.lighting.ambient = 0.9;
+      const m0 = Render2D.STYLES[style].sketch ? px : 0, cx = m0 + (1 + n / 2) * px, R = 0.8 * (n / 2 - 0.07) * px, dpr = px > 256 ? 3 : 2;
+      K.clear(); const ref = Render2D.renderToCanvas(map, L, px, { styleId: style, dpr, labels: false, showLight: false }), refPixels = K.stats().pixels;
+      const live = () => { const cv = document.createElement('canvas'); cv.width = ref.width; cv.height = ref.height; Render2D.createCache().present(cv.getContext('2d'), cv.width, cv.height, { map, level: L, pxPerCell: px, originX: m0, originY: m0, dpr, styleId: style, showGrid: true, showLight: false, below: null, overlay: {} }, null, false); return lumOf(cv); };
+      K.clear(); const a = live(), b = live(); K.off(true); const z = live(); K.off(false);
+      let same = 0; for (let i = 0; i < a.d.length; i++) if (a.d[i] !== b.d[i] || a.d[i] !== z.d[i]) same++;
+      const A = lumOf(ref), side = Math.ceil((n - 0.14) * px) + 6, k = side * side <= 160000 ? 1 : Math.sqrt(160000 / (side * side)) * 0.97;
+      out.push({ n, px, style, k: +k.toFixed(2), ratio: +(sharp(a, cx, R) / sharp(A, cx, R)).toFixed(3), mad: +mad(A, a, cx, R).toFixed(2), repeatDiffers: same, refPixels });
+    }
+    return out;
+  });
+  const lvBad = lv.filter((r) => r.repeatDiffers || (r.k < 1 && r.refPixels !== 0) || ((r.k === 1 || r.k < 0.35) ? (r.mad > 1 || Math.abs(r.ratio - 1) > 0.02) : (r.ratio < 0.6 || r.mad > 3)));
+  check('a Hill giant on a live frame matches its sharp export drawing (an export keeps no smaller copy): exact where its copy fits or it is drawn straight, and blitted up keeps at least 0.6 of the sharpness and is within 3 levels on average (3 x 3 and 4 x 4, three styles, 100 to 400 device px a cell; worst ratio ' + Math.min(...lv.map((r) => r.ratio)) + ', worst difference ' + Math.max(...lv.map((r) => r.mad)) + ')', lvBad.length === 0 && lv.length === 30, lvBad.slice(0, 8));
 
   // 2. Whole sample maps: drawn three times in a row on one page, the pixels repeat.
   const m = await page.evaluate(() => {

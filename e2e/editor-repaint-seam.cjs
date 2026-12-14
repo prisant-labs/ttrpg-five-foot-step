@@ -8,14 +8,18 @@
 // pixel: the browser draws a stroke that crosses the clip a shade differently from the same stroke unclipped, along its whole length inside the
 // clip (one straight 1.6 px stroke: 1,630 pixels up to 43 grey levels apart; the same stroke under a clip that contains it, or a filled rectangle: 0).
 // Measured on the sample maps: a repaint with no edit at all differs from a fresh draw, and so does a repaint that issues every draw call of the whole
-// level under the clip, by as much as the real repaint (680 of the 840 edits below, up to 57 levels, in Parchment on the level frame and the wall
+// level under the clip, by as much as the real repaint (680 of the 840 edits of the sample maps, up to 57 levels, in Parchment on the level frame and the wall
 // ink). A larger margin of redrawn cells does not change it (1, 2, 4 and 13 cells: the same 975 pixels at 16 levels or more).
 // What a DM sees as a defect is a line: the repaint's edge cuts off something a neighbouring cell draws across it (the grid line two cells share,
 // the hair of floor a neighbour overlaps), and a whole column or row of pixels then differs, by a lot (issue 127: 608 pixels in one column).
 // So this check compares the kept map to a fresh draw and measures, over every row and column, the longest unbroken run of pixels that differ
-// by RUN_LEVEL grey levels or more, and allows at most RUN_MAX for each style and zoom. Measured over the 840 edits below on a software canvas
+// by RUN_LEVEL grey levels or more, and allows at most RUN_MAX for each style and zoom. Measured over the 840 edits of the sample maps on a software canvas
 // (Chromium 2026-12, Windows): main 736, 243, 161, 40, 573 and 239 (Tactical, Parchment, Painted at 32 and 13.5 px); this fix 0, 2, 15, 6, 0 and 0.
-// RUN_MAX is twice the fix's run, and at least 8 pixels.
+// RUN_MAX is twice the fix's run, and at least 8 pixels. With the creature level (30 more edits: 870 in all) the longest runs are 4, 3, 15, 5, 4 and 3 in the same order,
+// and the creature level sets the longest in four of the six categories.
+// Creatures (#37) are drawn by the same repaint: the ring stroke and the cached figure of a token that straddles the edge of a repaint rectangle. The samples hold no
+// creature (the generators never place one), so one more map is built here: a room with tokens of every size standing close together, mixed sides, numbered. It runs
+// under the same RUN_MAX limits.
 // For every sample map, every level, Tactical, Parchment and Painted, at 32 and 13.5 pixels a cell, it makes edits the way the editor does (moves
 // an object, paints a floor, each with the dirty rectangle the editor marks), each from a freshly drawn level, starting with the objects and cells
 // nearest the top left, where a repaint rectangle's edge falls on the level's own edge.
@@ -70,8 +74,17 @@ const check = (name, ok, detail) => { console.log((ok ? 'PASS' : 'FAIL') + ': ' 
       return { a: data(k, W, H), b: data(f, W, H), W, H, dirty: done.dirty };
     };
     const typeOrder = (L) => { const o = []; for (const row of L.cells) for (const c of row) if (c && !o.includes(c.terrainId)) o.push(c.terrainId); return o; };
-    for (const s of Generators.SAMPLES) {
-      const map = Generators.sample(s.id);
+    const creatureMap = () => { // tokens of every size, close enough that a repaint rectangle around one cuts the ring of the next
+      const map = Model.makeMap({ settingId: 'dungeon', width: 24, height: 14, name: 'Creatures' }), L = map.levels[0];
+      for (let y = 0; y < 14; y++) for (let x = 0; x < 24; x++) L.cells[y][x] = Model.makeCell(x > 11 && y > 8 ? 'water' : 'stone');
+      const put = (id, x, y, n, side, num) => { const o = Model.makeObject(id, x, y); o.w = o.h = n; if (side) o.props.side = side; o.props.label = Model.CATALOG_BY_ID[id].name + ' ' + num; L.objects.push(o); };
+      put('goblin', 1, 1, 1, null, 1); put('orc', 2, 1, 1, 'ally', 2); put('guard', 3, 1, 1, 'neutral', 3); put('goblin', 4, 2, 1, null, 12); put('ogre', 6, 1, 2, null, 4); put('troll', 8, 2, 2, 'ally', 5);
+      put('hill_giant', 11, 1, 3, 'neutral', 6); put('stone_giant', 15, 1, 4, null, 7); put('goblin', 1, 4, 1, null, 103); put('mage', 2, 5, 1, 'ally', 9); put('knight', 3, 6, 1, null, 10); put('ogre', 5, 5, 2, 'neutral', 11);
+      put('hill_giant', 8, 6, 3, null, 13); put('kobold', 12, 6, 1, 'ally', 14); put('goblin', 20, 12, 1, null, 15); put('veteran', 13, 9, 1, null, 16); put('hill_giant', 17, 7, 4, 'ally', 17);
+      L.lighting.ambient = 0.9; return map;
+    };
+    const maps = Generators.SAMPLES.map((s) => [s.id, Generators.sample(s.id)]); maps.push(['creatures', creatureMap()]);
+    for (const [sid, map] of maps) {
       map.levels.forEach((L, li) => {
         const objs = L.objects.slice().sort((p, q) => (p.x + p.y) - (q.x + q.y));
         const floors = []; for (let y = 0; y < L.height; y++) for (let x = 0; x < L.width; x++) if (L.cells[y][x]) floors.push([x, y]);
@@ -89,7 +102,7 @@ const check = (name, ok, detail) => { console.log((ok ? 'PASS' : 'FAIL') + ': ' 
         for (const style of ['tactical', 'parchment', 'painted']) for (const z of [32, 13.5]) for (const [what, edit] of plan) {
           const c = kept(map, L, li, style, z, edit), d = runs(c.a, c.b, c.W, c.H, RUN_LEVEL), key = style + '@' + z;
           differing += d.any; if (!d.any) exact++; edits++;
-          const label = s.id + ' L' + (li + 1) + ' ' + key + ' ' + what;
+          const label = sid + ' L' + (li + 1) + ' ' + key + ' ' + what;
           if (!longest[key] || d.run > longest[key].run) longest[key] = { run: d.run, what: label + (d.at ? ' (' + d.at + ')' : '') };
           if (d.run > RUN_MAX[key]) bad.push(label + ': a run of ' + d.run + ' pixels at ' + d.at + ' (at most ' + RUN_MAX[key] + ')');
         }
@@ -103,7 +116,7 @@ const check = (name, ok, detail) => { console.log((ok ? 'PASS' : 'FAIL') + ': ' 
           if (shared(before, after) !== shared(after, before)) for (const z of [32, 13.5]) {
             const c = kept(map, L, li, 'painted', z, () => { L.cells[y][x] = Model.makeCell(before[1]); return { dirty: { x0: x, y0: y, x1: x, y1: y }, undo: () => { L.cells[y][x] = prev; } }; });
             const d = runs(c.a, c.b, c.W, c.H, 1); orderEdits++;
-            if (d.any) orderBad.push(s.id + ' L' + (li + 1) + ' painted@' + z + ' paint ' + x + ',' + y + ' ' + before[1] + ': ' + d.any + ' pixels differ');
+            if (d.any) orderBad.push(sid + ' L' + (li + 1) + ' painted@' + z + ' paint ' + x + ',' + y + ' ' + before[1] + ': ' + d.any + ' pixels differ');
           }
         }
       });

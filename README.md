@@ -14,7 +14,7 @@ All art is generated in code. The editor makes no network requests and needs no 
 | **Phase 2 app** | `src/` | A working foundation on Vite, React, TypeScript, PixiJS and React Three Fiber. It is not at feature parity with phase 1; [docs/ROADMAP.md](docs/ROADMAP.md) lists what is ported. |
 | **Prototypes** | `prototypes/` | The Style Lab, which compares six visual looks, and the three.js 3D Spike. They are kept for reference only. |
 
-Both apps share one data core and one save format, schema v2 ([docs/SCHEMA.md](docs/SCHEMA.md)). The content library holds 25 floors, 151 objects, 33 settings, 48 prebuilt rooms and scenes, and 15 sample maps.
+Both apps share one data core and one save format, schema v2 ([docs/SCHEMA.md](docs/SCHEMA.md)). The content library holds 25 floors, 178 objects (27 of them creature tokens), 33 settings, 48 prebuilt rooms and scenes, and 15 sample maps.
 
 ## Quick start
 
@@ -38,7 +38,7 @@ npm run e2e                         # phase 1 editor
 npm run e2e:app                     # phase 2 app
 ```
 
-They print results and write screenshots to `e2e/out/`, including contact sheets of every prebuilt and of the newer icons, sprites and settings. A green browser run proves that nothing crashed. On Linux, including CI, it also compares 16 stable screenshots with reference images in `e2e/reference/`. A person still has to look at the rest. [docs/TESTING.md](docs/TESTING.md) explains what to run when, what each test proves, and how to download the screenshots from a pull request.
+They print results and write screenshots to `e2e/out/`, including contact sheets of every prebuilt and of the newer icons, sprites and settings. A green browser run proves that nothing crashed. On Linux, including CI, it also compares 18 stable screenshots with reference images in `e2e/reference/`. A person still has to look at the rest. [docs/TESTING.md](docs/TESTING.md) explains what to run when, what each test proves, and how to download the screenshots from a pull request.
 
 ## Website
 

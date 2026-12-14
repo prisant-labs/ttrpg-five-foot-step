@@ -16,7 +16,7 @@ const path = require('path'), fs = require('fs');
   // 1. every new object, in three styles
   for (const style of ['tactical', 'parchment', 'painted']) {
     await save('x-icons-' + style + '.png', await G((style) => {
-      const { Model } = Gridwalk, items = Model.CATALOG.filter((e) => e.placement !== 'edge').slice(43 - 6), cols = 13, map = Model.makeMap({ settingId: 'town', width: cols * 3 + 1, height: Math.ceil(items.length / cols) * 4 + 1 }), L = map.levels[0];
+      const { Model } = Gridwalk, items = Model.CATALOG.filter((e) => e.placement !== 'edge' && !e.creature).slice(43 - 6), cols = 13, map = Model.makeMap({ settingId: 'town', width: cols * 3 + 1, height: Math.ceil(items.length / cols) * 4 + 1 }), L = map.levels[0];
       for (let y = 0; y < L.height; y++) for (let x = 0; x < L.width; x++) L.cells[y][x] = Model.makeCell('stone');
       items.forEach((e, i) => { const o = Model.makeObject(e.typeId, 1 + (i % cols) * 3, 1 + Math.floor(i / cols) * 4, 0); o.props.label = e.typeId.slice(0, 9); L.objects.push(o); });
       L.lighting.ambient = 0.9;
@@ -25,11 +25,39 @@ const path = require('path'), fs = require('fs');
   }
   // 2. sprites
   await save('x-sprites.png', await G(() => {
-    const ids = Gridwalk.Model.CATALOG.filter((e) => e.sprite3d.kind === 'billboard').map((e) => e.typeId).slice(34), cols = 12, cv = document.createElement('canvas'); cv.width = cols * 100; cv.height = Math.ceil(ids.length / cols) * 116;
+    const ids = Gridwalk.Model.CATALOG.filter((e) => e.sprite3d.kind === 'billboard' && !e.creature).map((e) => e.typeId).slice(34), cols = 12, cv = document.createElement('canvas'); cv.width = cols * 100; cv.height = Math.ceil(ids.length / cols) * 116;
     const c = cv.getContext('2d'); c.fillStyle = '#3a3d46'; c.fillRect(0, 0, cv.width, cv.height); c.imageSmoothingEnabled = false; c.font = '11px sans-serif'; c.fillStyle = '#fff';
     ids.forEach((id, i) => { const x = (i % cols) * 100 + 4, y = Math.floor(i / cols) * 116 + 4; c.drawImage(Gridwalk.Raycaster.spriteCanvas(id), x, y, 92, 92); c.fillText(id.slice(0, 15), x, y + 106); });
     return cv.toDataURL();
   }));
+  // 2b. Creatures (#37). The creature sheets are kept out of the two above (a Huge token would overlap its neighbours in the three-cell slots, and every creature added later
+  // would grow them), and get sheets of their own. The two FIXED sheets hold a list written here, so adding creatures never changes them: they are compared with e2e/reference/.
+  // The GROWING sheets show every creature in CATALOG and are not compared: they are for a reviewer's eyes.
+  const FIXED = ['goblin', 'kobold', 'orc', 'skeleton', 'guard', 'ogre', 'hill_giant', 'hobgoblin', 'bugbear', 'gnoll', 'lizardfolk', 'zombie', 'ghoul', 'mummy', 'vampire', 'bandit', 'cultist', 'knight', 'scout', 'mage', 'commoner', 'veteran', 'troll', 'minotaur', 'stone_giant', 'frost_giant', 'fire_giant'];
+  // Each creature stands at true size in its own slot, as foe, ally and neutral, labelled "Name 3" (a one-digit badge on each).
+  const tokens = ({ ids, style, z, cols }) => G(({ ids, style, z, cols }) => {
+    const { Model, Render2D } = Gridwalk, sw = 4, rows = Math.ceil(ids.length / cols), map = Model.makeMap({ settingId: 'dungeon', width: cols * sw * 3 + 1, height: rows * 5 + 1 }), L = map.levels[0];
+    for (let y = 0; y < L.height; y++) for (let x = 0; x < L.width; x++) L.cells[y][x] = Model.makeCell('stone');
+    ids.forEach((id, i) => {
+      const e = Model.CATALOG_BY_ID[id], n = e.footprint[0];
+      ['foe', 'ally', 'neutral'].forEach((side, s) => { const o = Model.makeObject(id, 1 + (i % cols) * sw * 3 + s * sw, 1 + Math.floor(i / cols) * 5); if (side !== 'foe') o.props.side = side; o.props.label = e.name + ' 3'; L.objects.push(o); });
+    });
+    L.lighting.ambient = 0.9;
+    return Render2D.renderToCanvas(map, L, z, { styleId: style, showLight: false }).toDataURL();
+  }, { ids, style, z, cols });
+  const sprites = (ids, cols) => G(({ ids, cols }) => {
+    const cw = 64 + 128 + 20, ch = 150, cv = document.createElement('canvas'); cv.width = cols * cw; cv.height = Math.ceil(ids.length / cols) * ch;
+    const c = cv.getContext('2d'); c.fillStyle = '#3a3d46'; c.fillRect(0, 0, cv.width, cv.height); c.imageSmoothingEnabled = false; c.font = '11px sans-serif'; c.fillStyle = '#fff';
+    ids.forEach((id, i) => { const x = (i % cols) * cw + 4, y = Math.floor(i / cols) * ch + 4; c.drawImage(Gridwalk.Raycaster.spriteCanvas(id, 64), x, y + 64, 64, 64); c.drawImage(Gridwalk.Raycaster.spriteCanvas(id, 128), x + 72, y, 128, 128); c.fillText(id.slice(0, 20), x, y + 142); });
+    return cv.toDataURL();
+  }, { ids, cols });
+  await save('x-creatures-tactical.png', await tokens({ ids: FIXED, style: 'tactical', z: 34, cols: 4 }));
+  await save('x-creature-sprites.png', await sprites(FIXED, 6));
+  const ALL = await G(() => Gridwalk.Model.CATALOG.filter((e) => e.creature).map((e) => e.typeId));
+  for (const style of ['tactical', 'parchment', 'painted']) await save('x-creatures-all-' + style + '.png', await tokens({ ids: ALL, style, z: 34, cols: 4 }));
+  await save('x-creature-sprites-all.png', await sprites(ALL, 6));
+  log('creatures on the sheets', { fixed: FIXED.length, all: ALL.length });
+  if (FIXED.some((id) => !ALL.includes(id))) { console.error('a creature in the fixed list is not in the catalog'); process.exitCode = 1; }
   // 3. prebuilts
   await save('x-prefabs.png', await G(() => {
     const L = window.Library || null; return null;

@@ -568,6 +568,154 @@ const Render2D = (() => {
       circ(c, cx, cy + 0.24, 0.045, "#f6f2e8");
     },
   };
+
+  /* ---- creatures (#37): one drawing per body shape, on the 64-unit sprite grid (x from the centre line, y down, feet at 64).
+     A shape draws only through a painter P, which the map token and the first-person sprite each supply:
+     box(x, y, w, h, k, f), cyl(x, y, w, h, k), orb(x, y, r, k), pg(points, k, f), bar(x1, y1, x2, y2, w, k) and dot(x, y, r, k), where k is a hex colour.
+     One drawing therefore serves both views. FEATS holds each shape's features; a shape calls its feature three times, with front -1 (before anything is
+     drawn; it may reshape d), 0 (after the torso, before the arms and head) and 1 (after everything). -1 is truthy, so `if (!front)` means phase 0 alone. ---- */
+  const FEATS = { humanoid: {
+    ears(P, d, front) { if (!front) for (const s of [-1, 1]) P.pg([s * d.hr * 0.72, d.hy - d.hr * 0.3, s * d.hr * 2.05, d.hy - d.hr * 0.72, s * d.hr * 0.78, d.hy + d.hr * 0.38], d.k, 0); },
+    club(P, d, front) { const x = -d.ax; if (!front) P.pg([x - 1.4, d.ay - 5, x + 1.4, d.ay - 4, x - 3, 63.5, x - 14, 60], "#9a6b3c", 2); },
+    horns(P, d, front) { if (front === 1) for (const s of [-1, 1]) P.pg([s * d.hr * 0.3, d.hy - d.hr * 0.9, s * d.hr * 0.85, d.hy - d.hr * 0.7, s * d.hr * 1.45, d.hy - d.hr * 1.9], "#ddd5bf", 0); },
+    tusks(P, d, front) { if (front === 1) for (const s of [-1, 1]) P.pg([s * d.hr * 0.3, d.hy + d.hr * 0.58, s * d.hr * 0.6, d.hy + d.hr * 0.58, s * d.hr * 0.5, d.hy + d.hr * 0.12], "#f6f1e2", 0); },
+    snout(P, d, front) {
+      if (!front) for (const s of [-1, 1]) P.pg([s * d.hr * 0.4, d.hy - d.hr * 0.5, s * d.hr * 0.68, d.hy - d.hr * 1.55, s * d.hr * 0.98, d.hy - d.hr * 0.25], d.k, 0);
+      if (front === 1) { P.cyl(-d.hr * 0.5, d.hy + d.hr * 0.18, d.hr, d.hr * 0.6, mix(d.k, "#000000", 0.12)); P.dot(0, d.hy + d.hr * 0.3, Math.max(1, d.hr * 0.13), "#1a1418"); }
+    },
+    hood(P, d, front) {
+      if (!front) P.orb(0, d.hy + d.hr * 0.1, d.hr * 1.2, d.g);
+      if (front === 1) P.pg([-d.hr * 0.98, d.hy - d.hr * 0.05, -d.hr * 0.8, d.hy - d.hr * 0.8, 0, d.hy - d.hr * 1.1, d.hr * 0.8, d.hy - d.hr * 0.8, d.hr * 0.98, d.hy - d.hr * 0.05, d.hr * 0.7, d.hy - d.hr * 0.42, 0, d.hy - d.hr * 0.52, -d.hr * 0.7, d.hy - d.hr * 0.42], d.g, 2);
+    },
+    robe(P, d, front) { if (!front) P.pg([-d.ww, d.yh, d.ww, d.yh, d.ww * 1.5, 64, -d.ww * 1.5, 64], d.g, 2); },
+    sword(P, d, front) {
+      const x = -d.ax, u = d.u, top = Math.max(2, d.ay - 30 * u);
+      if (!front) { P.pg([x - 1.3 * u, d.ay - 4, x + 1.3 * u, d.ay - 4, x + 1.1 * u, top + 3, x, top, x - 1.1 * u, top + 3], "#c0c6ce", 0); P.box(x - 4 * u, d.ay - 5, 8 * u, 2.2, "#3a2a1c", 0); }
+    },
+    spear(P, d, front) { const x = -d.ax; if (!front) { P.box(x - 1, 6, 2, 58, "#9a6b3c", 0); P.pg([x - 2.4, 6, x + 2.4, 6, x, 0.5], "#c0c6ce", 0); } },
+    bow(P, d, front) {
+      const x = d.ax, y = d.ay, n = Math.min(20, 62 - y);
+      if (!front) { P.pg([x + 0.5, y - n, x + 4.5, y - n * 0.6, x + 6, y, x + 4.5, y + n * 0.6, x + 0.5, y + n, x + 2.6, y + n * 0.55, x + 3.6, y, x + 2.6, y - n * 0.55], "#8a5a2c", 0); P.box(x + 0.2, y - n, 0.9, n * 2, "#e6dfce", 0); }
+    },
+    shield(P, d, front) { if (front === 1) { const r = 6.5 * d.u, x = d.ax - 1, y = d.ay - 5 * d.u; P.orb(x, y, r, mix(d.g, "#ffffff", 0.18)); P.orb(x, y, r * 0.38, "#c8ced6"); } },
+    staff(P, d, front) { const x = -d.ax; if (!front) { P.box(x - 1.1, 9, 2.2, 55, "#8a5a2c", 0); P.orb(x, 6, 4, "#a8d8f0"); } },
+    claws(P, d, front) { if (front === 1) for (const s of [-1, 1]) for (const o of [-0.5, 0, 0.5]) { const x = s * d.ax + o * d.aw, y = d.ay + d.aw * 0.4; P.pg([x - 0.9, y, x + 0.9, y, x, y + 4.5 * d.u], "#2a2420", 0); } },
+    bones(P, d, front) {
+      if (front === 1) {
+        for (let i = 0; i < 3; i++) P.box(-d.ww * 0.8, d.sy + 5 + i * 4.2, d.ww * 1.6, 1.5, "#3a342a", 0);
+        P.box(-0.8, d.sy + 3, 1.6, d.yh - d.sy - 3, "#3a342a", 0);
+        for (const s of [-1, 1]) P.dot(s * d.hr * 0.36, d.hy + d.hr * 0.08, Math.max(1.6, d.hr * 0.24), "#1a1418");
+      }
+    },
+    cape(P, d, front) { if (front === -1) P.pg([-d.sw * 0.9, d.sy, d.sw * 0.9, d.sy, d.sw * 1.9, 62, -d.sw * 1.9, 62], mix(d.g, "#7a1c2e", 0.5), 2); },
+    wraps(P, d, front) {
+      if (front === 1) {
+        const c = mix(d.g, "#ffffff", 0.4);
+        for (let i = 0; i < 3; i++) { const y = d.sy + 7 + i * 6; P.pg([-d.ww, y + 2, d.ww, y - 2, d.ww, y + 0.4, -d.ww, y + 4.4], c, 0); }
+        for (const [y, w] of [[-0.5, 0.86], [0.78, 0.62]]) P.pg([-d.hr * w, d.hy + d.hr * y + d.hr * 0.12, d.hr * w, d.hy + d.hr * y - d.hr * 0.12, d.hr * w, d.hy + d.hr * y + d.hr * 0.1, -d.hr * w, d.hy + d.hr * y + d.hr * 0.34], c, 0);
+      }
+    },
+    reach(P, d, front) { if (front === 1) for (const s of [-1, 1]) { const x = s * d.sw * 0.62; P.cyl(x - d.aw / 2, d.sy + 4, d.aw, 12, d.k); P.orb(x, d.sy + 4, d.aw * 0.7, d.k); } },
+    axe(P, d, front) {
+      const x = -d.ax, u = d.u, top = Math.max(5, d.ay - 22 * u);
+      if (!front) { P.box(x - 1.1 * u, top - 2, 2.2 * u, d.ay + 8 - top, "#8a5a2c", 0); P.pg([x - 1 * u, top, x - 5.5 * u, top - 1, x - 6 * u, top + 10 * u, x - 1 * u, top + 8 * u], "#aab2bc", 0); }
+    },
+    rock(P, d, front) { // held at the chest in both hands: overhead would draw above the top of the texture
+      if (front === 1) { const y = d.sy + 10, r = 9.5; for (const s of [-1, 1]) P.bar(s * d.sw, d.sy + 3, s * (r - 1), y + 2, d.aw, d.k); P.orb(0, y, r, mix(d.g, "#9a9a9a", 0.4)); P.orb(-2.5, y - 2.5, 2.4, "#6a6a66"); for (const s of [-1, 1]) P.orb(s * (r - 1), y + 2, d.aw * 0.7, d.k); }
+    },
+  } };
+  const FIGS = {
+    /** Standing humanoid, front on. Tiny and Small are big-headed and short-legged, Medium is plain, Large and bigger are hulking, with a belly. */
+    humanoid(P, cr) {
+      const b = clamp("TSMLHG".indexOf(cr.size) - 1, 0, 2), [hr, sw, ww, yh, lw, lx, aw] = [[10, 9.5, 8.5, 47, 5.5, 4.2, 4.6], [7, 10, 8.5, 37, 6, 4.2, 4.6], [6.5, 15, 14, 42, 9, 6.5, 7.5]][b];
+      const hy = 2 + hr + (b > 1 ? 3 : 0), sy = hy + hr * (b > 1 ? 0.45 : 0.8), ax = sw + aw * 0.15, ay = yh + (b > 1 ? 1 : 4), k = cr.skin, g = cr.garb;
+      const f = FEATS.humanoid[cr.feat] || (() => {}), d = { b, hr, hy, sw, sy, ww, yh, ax, ay, aw, lw, lx, k, g, u: aw / 4.6 };
+      f(P, d, -1);
+      for (const s of [-1, 1]) P.cyl(s * d.lx - d.lw / 2, d.yh, d.lw, 64 - d.yh, mix(g, "#000000", 0.3));
+      P.pg([-d.sw * 0.45, d.sy - 2, d.sw * 0.45, d.sy - 2, d.sw, d.sy + 4, d.ww, d.yh + 3, -d.ww, d.yh + 3, -d.sw, d.sy + 4], g, 2);
+      if (b > 1) P.orb(0, d.yh - d.ww * 0.55, d.ww * 0.75, k);
+      P.box(-d.ww - 0.5, d.yh - 1, d.ww * 2 + 1, 3, "#3a2a1c");
+      f(P, d, 0);
+      for (const s of [-1, 1]) { P.cyl(s * d.ax - d.aw / 2, d.sy + 1, d.aw, d.ay - d.sy - 1, k); P.orb(s * d.ax, d.ay, d.aw * 0.62, k); }
+      P.orb(0, d.hy, d.hr, k);
+      for (const s of [-1, 1]) P.dot(s * d.hr * 0.36, d.hy + d.hr * 0.08, Math.max(1, d.hr * 0.13), "#1a1418");
+      P.box(-d.hr * 0.32, d.hy + d.hr * 0.48, d.hr * 0.64, Math.max(1, d.hr * 0.1), "#3a1e1a");
+      f(P, d, 1);
+    },
+  };
+  /** What the map token shows of each shape: [k, cx, cy]. The disc's centre is drawing point (cx, cy), at k / 64 of the disc radius a unit, so the ring shows a window 128 / k units across. */
+  FIGS.humanoid.crop = [2.8, 0, 21];
+  // A token's ring colour by side, with a line pattern that says it again in Parchment and in a grey print: foe solid, ally doubled, neutral dashed.
+  const SIDES = { foe: "#c8372d", ally: "#2f7fd0", neutral: "#d9a521" };
+  const sideOf = (o) => { const s = o && o.props && o.props.side; return s === "ally" || s === "neutral" ? s : "foe"; };
+  const creatureR = (cr, w, h) => (cr.size === "T" ? 0.27 : Math.min(w, h) / 2 - 0.07);
+  /** The map painter: each call draws with the shading kit, in cell units, taking the figure's drawing units through the crop (cx, cy) at scale s. */
+  function mapPainter(c, s, cx, cy) {
+    const X = (x) => (x - cx) * s, Y = (y) => (y - cy) * s;
+    return {
+      box: (x, y, bw, bh, m, f) => kBlock(c, X(x), Y(y), bw * s, bh * s, [0, m], 0.01, f),
+      cyl: (x, y, bw, bh, m) => kBlock(c, X(x), Y(y), bw * s, bh * s, [0, m], Math.min(bw, bh) * s / 2, 2),
+      orb: (x, y, r, m) => kDisc(c, X(x), Y(y), r * s, [0, m]),
+      pg: (q, m, f) => kPoly(c, q.map((v, i) => (i % 2 ? Y(v) : X(v))), [0, m], f),
+      bar: (x1, y1, x2, y2, bw, m) => kBar(c, X(x1), Y(y1), X(x2), Y(y2), bw * s, [ramp(m)[0], m]),
+      dot: (x, y, r, m) => circ(c, X(x), Y(y), r * s, m),
+    };
+  }
+  /** A creature's figure, clipped to its disc and centred in a w x h box, drawn unguarded. Tests and the in-app self-check call it to find a row that throws. */
+  function figure(c, cr, w, h) {
+    const R = creatureR(cr, w, h), fig = FIGS[cr.shape], [k, cx, cy] = fig.crop;
+    c.save(); c.translate(w / 2, h / 2); c.beginPath(); c.arc(0, 0, R, 0, TAU); c.clip();
+    try { thin(c, 0.45, () => fig(mapPainter(c, R * k / 64, cx, cy), cr)); } finally { c.restore(); }
+  }
+  let figFails = 0; const figLogged = new Set();
+  /** The same, in a guard: a figure that throws would stop the whole map repaint, not one token, so it draws nothing, is counted, and is logged once. */
+  function guardedFigure(c, e, w, h) {
+    try { figure(c, e.creature, w, h); } catch (err) { figFails++; if (!figLogged.has(e.typeId)) { figLogged.add(e.typeId); console.error("creature figure failed: " + e.typeId, err); } }
+  }
+  /** The token's disc, with its shadow. (0, 0) is the box's centre. */
+  function tokenDisc(c, R, k) {
+    const wd = Math.max(0.05, R * 0.13);
+    if (!SKETCH) circ(c, 0.03, 0.05, R + wd / 2, "rgba(0,0,0,.35)");
+    circ(c, 0, 0, R, SKETCH ? mix(k, "#ffffff", 0.75) : mix(k, "#15161a", 0.78));
+  }
+  /** The side ring and the badge with the label's closing number (one or two digits; a longer number shows only in the label box). */
+  function tokenRing(c, R, side, label) {
+    const k = SIDES[side], wd = Math.max(0.05, R * 0.13), lw = c.lineWidth, n = /(\d+)\s*$/.exec(label || "");
+    c.lineWidth = wd + lw * 1.6; circ(c, 0, 0, R, null, INK);
+    c.lineWidth = wd; c.beginPath(); c.arc(0, 0, R, 0, TAU); c.strokeStyle = col(k);
+    if (side === "neutral") c.setLineDash([wd * 1.7, wd * 1.2]);
+    c.stroke(); c.setLineDash([]);
+    if (side === "ally") { c.lineWidth = wd * 0.32; c.strokeStyle = "#f6f2e8"; c.stroke(); }
+    const r = clamp(R * 0.36, 0.15, 0.24), b = R * 0.74, m = c.getTransform(), z = Math.hypot(m.a, m.b), fs = n && n[1].length < 3 ? r * z * (n[1].length > 1 ? 1.05 : 1.3) : 0;
+    if (fs >= 6) { // the number is drawn in screen pixels, so it stays sharp; too small to read, the badge is left out
+      c.save(); c.lineWidth = lw; circ(c, b, b, r, "#f6f2e8", INK); c.translate(b, b); c.scale(1 / z, 1 / z); c.font = "700 " + fs.toFixed(1) + "px system-ui, sans-serif"; c.textAlign = "center"; c.textBaseline = "middle"; c.fillStyle = INK; c.fillText(n[1], 0, fs * 0.06); c.restore();
+    }
+    c.lineWidth = lw;
+  }
+  /** A creature's token as a foe with no badge, drawn whole and straight (no cache): what the palette, the inspector and the self-check use. The map goes through drawCreature. */
+  for (const e of CATALOG) if (e.creature) ICONS[e.icon2d] = (c, w, h) => {
+    const R = creatureR(e.creature, w, h);
+    c.save(); c.translate(w / 2, h / 2); LX = LY = 0.707;
+    tokenDisc(c, R, SIDES.foe); c.restore(); guardedFigure(c, e, w, h); c.save(); c.translate(w / 2, h / 2); tokenRing(c, R, "foe", ""); c.restore();
+  };
+  const typeSeed = (id) => { let h = 7; for (let i = 0; i < id.length; i++) h = (h * 31 + id.charCodeAt(i)) | 0; return Math.abs(h); };
+  /** A creature on the map. It stands upright whatever its turn (an upside-down portrait reads as a mistake). Its figure is the part worth caching, and is the same for every creature
+      of a type, so that is what goes through the kit cache, under a pen seed fixed by the type; the disc, the ring and the badge differ with the side and the label and are drawn straight.
+      The copy holds only the disc the figure is clipped to (disc). On a live frame a figure too big for a copy is copied at a smaller scale and blitted up (cap, see kitCopy):
+      drawn straight each frame, a Huge or 4 x 4 figure slowed a pan by several milliseconds. An export and other one-off renders stay sharp (kitSharp). */
+  function drawCreature(c, o, e, alpha) {
+    const [ew, eh] = effSize(o), side = sideOf(o), R = creatureR(e.creature, ew, eh), pos = SEED;
+    LX = LY = 0.707;
+    c.save(); c.translate(o.x, o.y);
+    c.lineWidth = DETAIL ? 0.045 : 0.075; c.lineJoin = "round"; c.lineCap = "round"; c.globalAlpha = alpha == null ? 1 : alpha;
+    c.save(); c.translate(ew / 2, eh / 2); tokenDisc(c, R, SIDES[side]); c.restore();
+    if (c.getTransform) { // a ghost (alpha under 1) blits the same copy
+      SEED = typeSeed(e.typeId);
+      try { drawKitIcon(c, (g, w, h) => guardedFigure(g, e, w, h), "cr:" + e.typeId, { w: ew, h: eh, rotation: 0, disc: R, cap: true, alpha: alpha == null ? 1 : alpha }); } finally { SEED = pos; }
+    } else guardedFigure(c, e, ew, eh);
+    c.translate(ew / 2, eh / 2); tokenRing(c, R, side, o.props && o.props.label);
+    c.restore();
+  }
   // Cast-shadow footprints for standing objects: [insetX, insetY] box, [insetX, -thickness] centred band, or a number = disc inset.
   const SHADOWS = { table: [0.07, 0.09], chair: [0.2, 0.14], bench: [0.05, -0.34], bed: [0.09, 0.05], chest: [0.13, 0.2], barrel: 0.14, crate: [0.13, 0.13], bookshelf: [0.05, 0.19],
     altar: [0.07, 0.13], throne: [0.1, 0.09], counter: [0.04, -0.48], market_stall: [0.08, 0.08], anvil: [0.2, 0.33], forge: [0.07, 0.07], tree: 0.04, rocks: [0.15, 0.25],
@@ -723,7 +871,8 @@ const Render2D = (() => {
      stands and however often it is drawn.
      The copy is the object's own pixels (drawn at the same scale and turn, its origin on a whole device pixel) and is blitted at a whole pixel. In Parchment the pen wobble depends on where
      an object stands; here it takes one of eight settings, so a look is shared by the objects that share one. A turn that is not a quarter turn, or a look whose copy would be over KIT_BIG
-     pixels, is drawn straight onto the map. Which of the two a look gets depends only on the look, never on what the cache holds.
+     pixels, is drawn straight onto the map. The one exception is a creature's figure (kitCopy's cap): over KIT_BIG on a live frame, it is copied at a smaller scale and blitted up,
+     at a fractional position; drawn straight, it is drawn only under KIT_KMIN or in an export. Which path a look gets depends only on the look and the render, never on what the cache holds.
      The cache keeps at most KIT_CAP pixels of copies and KIT_MAX looks. Each renderLevel call is one pass. A look drawn in this pass is never dropped, and neither is one drawn in the pass
      before when that pass had the same style, scale, device pixel ratio and setting (the frame before in a pan, not a zoom). When a new copy does not fit, the oldest of the other looks are dropped to make
      room; if that is not enough, the copy serves its one draw and is not kept. So a pan zoomed far in, whose screen holds more looks than fit, keeps the ones that fit and builds the
@@ -731,7 +880,7 @@ const Render2D = (() => {
   const KIT_ICONS = new Set(["barrel", "chest", "statue", "table", "bookshelf", "brazier", "altar", "tree", "boulder", "well",
     "chair", "bench", "bed", "bunk_bed", "round_table", "stool", "desk", "workbench", "lectern", "alchemy_table", "counter", "throne", "wardrobe", "cupboard", "keg_rack", "weapon_rack", "armor_stand", "market_stall", "coffin", "crate", "sacks", "urn", "cauldron", "treasure_pile", "hay_bale", "trough", "basin", "mine_cart", "ore_pile", "pillar", "obelisk", "gravestone", "fountain", "pedestal", "sarcophagus", "totem", "stalagmite", "rocks", "ice_block", "shrine", "fireplace", "forge",
     "pine_tree", "dead_tree", "palm_tree", "bush", "stump", "log", "cactus", "nest", "hedge", "fence", "palisade", "signpost", "tent", "cart", "scarecrow", "hitching_post", "archery_target", "training_dummy", "ballista", "anvil", "lever", "cannon", "capstan", "wheel", "mast", "rowboat", "spiral_stairs", "rope", "lantern", "candles", "street_lamp", "geyser", "banner"]);
-  let kitCache = new Map(), kitPx = 0, kitPass = 0, kitKeep = 0, kitSig = "", kitFull = -1, kitBuilt = 0, kitOff = false, kitDirect = false, kitProbe = false, kitEdge = 0;
+  let kitCache = new Map(), kitPx = 0, kitPass = 0, kitKeep = 0, kitSig = "", kitFull = -1, kitBuilt = 0, kitOff = false, kitDirect = false, kitSharp = false, kitProbe = false, kitEdge = 0;
   const KIT_PAD = 0.2; // cells of margin (and 2 more pixels) around the object's box in its copy. Measured for every kit icon, style, quarter turn and Parchment pen setting at 5 to 320 px a cell, at its own size and at 3x3: none draws more than 0.05 cell plus 2 pixels past its box (17 px at 320 px a cell; up to 18 px a cell, at most 2 px)
   const KIT_CAP = 12e6, KIT_MAX = 600, KIT_BIG = 160000; // pixels of copies kept (at most about 48 MB), looks kept, and the largest copy (so at least 75 of the largest fit). Measured with 88 kit objects (before the reeds, ladder and stairs_up left the set, which can only lower it), a 2880 x 1800 screen at 256 device px a cell over the forest sample in Parchment holds 8.4 million pixels of looks; at 128 px a cell and below, under 4 million
   /** Test hooks: icons (the kit's object ids), stats (entries, pixels, and built: copies drawn since clear, kept or not), clear, and off (true: build a fresh copy for every draw and keep none; probe(true) counts the copies built since then that have ink in their outermost pixel ring, which means the margin may have cropped the object; edgeHits() reads the count). */
@@ -744,15 +893,24 @@ const Render2D = (() => {
     for (const [k, v] of kitCache) if (v.pass < kitKeep) { kitCache.delete(k); kitPx -= v.n; if (fits()) return true; }
     kitFull = kitPass; return false;
   }
-  function kitCopy(icon, w, h, a, b, cc, d, lw) {
-    const pad = KIT_PAD, px = 2;
-    let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
-    for (const x of [-pad, w + pad]) for (const y of [-pad, h + pad]) { const X = a * x + cc * y, Y = b * x + d * y; x0 = Math.min(x0, X); x1 = Math.max(x1, X); y0 = Math.min(y0, Y); y1 = Math.max(y1, Y); }
-    x0 -= px; y0 -= px; x1 += px; y1 += px;
-    const tx = -Math.floor(x0), ty = -Math.floor(y0), W = Math.ceil(x1) + tx + 1, H = Math.ceil(y1) + ty + 1;
-    if (W * H > KIT_BIG) return null;
+  const KIT_KMIN = 0.35; // the smallest scale for a creature's figure; a 4 x 4 token at ZOOM_MAX (128 css px a cell) and device pixel ratio 2 needs 0.39
+  /** A look's copy at the map's scale and turn: the object's box and KIT_PAD, or with disc, the circle of that radius at the box's centre that the look is clipped to.
+      Over KIT_BIG pixels it is null (drawn straight), except with cap (a creature's figure on a live frame): that is copied at the scale k under 1 that fits,
+      and blitted up; under KIT_KMIN it is null too. */
+  function kitCopy(icon, w, h, a, b, cc, d, lw, disc, cap) {
+    const pad = KIT_PAD, px = 2, xs = disc ? [w / 2 - disc, w / 2 + disc] : [-pad, w + pad], ys = disc ? [h / 2 - disc, h / 2 + disc] : [-pad, h + pad];
+    let k = 1, tx, ty, W, H;
+    for (let pass = 0; ; pass++) {
+      let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+      for (const x of xs) for (const y of ys) { const X = k * (a * x + cc * y), Y = k * (b * x + d * y); x0 = Math.min(x0, X); x1 = Math.max(x1, X); y0 = Math.min(y0, Y); y1 = Math.max(y1, Y); }
+      x0 -= px; y0 -= px; x1 += px; y1 += px;
+      tx = -Math.floor(x0); ty = -Math.floor(y0); W = Math.ceil(x1) + tx + 1; H = Math.ceil(y1) + ty + 1;
+      if (W * H <= KIT_BIG) break;
+      if (!cap || pass) return null;
+      k = Math.sqrt(KIT_BIG / (W * H)) * 0.97; if (k < KIT_KMIN) return null;
+    }
     const cv = document.createElement("canvas"); cv.width = W; cv.height = H; kitBuilt++;
-    const g = cv.getContext("2d"); g.setTransform(a, b, cc, d, tx, ty);
+    const g = cv.getContext("2d"); g.setTransform(a * k, b * k, cc * k, d * k, tx, ty);
     g.lineWidth = lw; g.lineJoin = "round"; g.lineCap = "round"; // what drawObject sets before it calls an icon
     icon(g, w, h);
     if (kitProbe) { // test hook: a copy whose outer pixel ring holds ink may have been cropped
@@ -760,29 +918,44 @@ const Render2D = (() => {
       for (let i = 0; i < W; i++) for (const j of [0, H - 1]) if (e[(j * W + i) * 4 + 3]) { kitEdge++; i = W; break; }
       for (let j = 1; j < H - 1; j++) for (const i of [0, W - 1]) if (e[(j * W + i) * 4 + 3]) { kitEdge++; j = H; break; }
     }
-    return { cv, tx, ty };
+    let r = null; // blitted up, the copy's empty edges still cost; keep the box round its ink, and 2 clear pixels, to blit
+    if (k < 1) {
+      const e = g.getImageData(0, 0, W, H).data; let x0 = W, y0 = H, x1 = -1, y1 = -1;
+      for (let j = 0; j < H; j++) for (let i = 0, o = j * W * 4 + 3; i < W; i++, o += 4) if (e[o]) { if (i < x0) x0 = i; if (i > x1) x1 = i; if (j < y0) y0 = j; y1 = j; }
+      r = x1 < 0 ? [0, 0, 0, 0] : [Math.max(0, x0 - 2), Math.max(0, y0 - 2), Math.min(W, x1 + 3), Math.min(H, y1 + 3)];
+    }
+    return { cv, tx, ty, k, r };
   }
+  /** Draws a look from the cache (or straight). */
   function drawKitIcon(c, icon, name, o) {
     const M = c.getTransform(), a = M.a, b = M.b, cc = M.c, d = M.d, rel = 1e-6 * (Math.abs(a) + Math.abs(b) + Math.abs(cc) + Math.abs(d));
     if (kitDirect || !((Math.abs(b) < rel && Math.abs(cc) < rel) || (Math.abs(a) < rel && Math.abs(d) < rel))) { icon(c, o.w, o.h); return; }
     const e = Math.round(M.e), f = Math.round(M.f), w = o.w, h = o.h;
     if (SKETCH) SEED = Math.floor(Math.abs(SEED)) % 8;
-    const key = [name, SKETCH ? 1 : PAINT ? 2 : 0, INK, PAPER[0], PAPER[1], PAPER[2], DETAIL ? 1 : 0, w, h, o.rotation || 0, Math.round(a * 1e3), Math.round(b * 1e3), Math.round(cc * 1e3), Math.round(d * 1e3), SKETCH ? SEED : 0].join("|");
+    const cap = o.cap && !kitSharp; // an export keeps a creature's figure sharp, under its own key
+    const key = [o.cap && !cap ? name + "!" : name, SKETCH ? 1 : PAINT ? 2 : 0, INK, PAPER[0], PAPER[1], PAPER[2], DETAIL ? 1 : 0, w, h, o.rotation || 0, Math.round(a * 1e3), Math.round(b * 1e3), Math.round(cc * 1e3), Math.round(d * 1e3), SKETCH ? SEED : 0].join("|");
     let ent = kitOff ? undefined : kitCache.get(key);
     if (!ent) {
-      ent = kitCopy(icon, w, h, a, b, cc, d, c.lineWidth) || { cv: null };
+      ent = kitCopy(icon, w, h, a, b, cc, d, c.lineWidth, o.disc, cap) || { cv: null };
       ent.n = ent.cv ? ent.cv.width * ent.cv.height : 0;
       if (!kitOff && kitRoom(ent.n)) { kitCache.set(key, ent); kitPx += ent.n; }
     }
     ent.pass = kitPass;
     if (!ent.cv) { c.setTransform(a, b, cc, d, e, f); icon(c, w, h); return; }
-    c.save(); c.setTransform(1, 0, 0, 1, 0, 0); c.globalAlpha = 1; c.drawImage(ent.cv, e - ent.tx, f - ent.ty); c.restore();
+    const k = ent.k;
+    c.save(); c.setTransform(1, 0, 0, 1, 0, 0); c.globalAlpha = o.alpha == null ? 1 : o.alpha;
+    // default smoothing: imageSmoothingQuality "high" tripled the cost of a big blit on a software canvas
+    const r = ent.r;
+    if (k >= 1) c.drawImage(ent.cv, e - ent.tx, f - ent.ty);
+    else if (r[2] > r[0]) c.drawImage(ent.cv, r[0], r[1], r[2] - r[0], r[3] - r[1], e - (ent.tx - r[0]) / k, f - (ent.ty - r[1]) / k, (r[2] - r[0]) / k, (r[3] - r[1]) / k);
+    c.restore();
   }
   function drawObject(c, o, alpha) {
     const entry = CATALOG_BY_ID[o.typeId], a = (o.rotation || 0) * Math.PI / 180, name = entry ? entry.icon2d : "unknown";
     LX = 0.707 * (Math.cos(a) + Math.sin(a)); LY = 0.707 * (Math.cos(a) - Math.sin(a)); // the kit's light stays top left on screen when the object turns
-    c.save(); objectFrame(c, o);
     SEED = o.x * 13 + o.y * 29 + 3;
+    if (entry && entry.creature) { drawCreature(c, o, entry, alpha); return; }
+    c.save(); objectFrame(c, o);
     c.lineWidth = DETAIL ? 0.045 : 0.075; c.lineJoin = "round"; c.lineCap = "round"; c.globalAlpha = alpha == null ? 1 : alpha;
     const icon = ICONS[name] || ICONS.unknown;
     if (KIT_ICONS.has(name) && ICONS[name] && (alpha == null || alpha === 1) && c.getTransform) drawKitIcon(c, icon, name, o); else icon(c, o.w, o.h);
@@ -1289,8 +1462,11 @@ const Render2D = (() => {
     }
   }
 
-  /** Direct, uncached draw of a whole scene (previews, export, tests). */
-  function draw(c, W, H, scene) { drawBackground(c, W, H, scene); renderLevel(c, scene, { x: 0, y: 0, w: W, h: H }); drawOverlay(c, W, H, scene); }
+  /** Direct, uncached draw of a whole scene (previews, export, tests). Drawn once, not every frame, so creature figures stay sharp (kitSharp). */
+  function draw(c, W, H, scene) {
+    const was = kitSharp; kitSharp = true;
+    try { drawBackground(c, W, H, scene); renderLevel(c, scene, { x: 0, y: 0, w: W, h: H }); drawOverlay(c, W, H, scene); } finally { kitSharp = was; }
+  }
 
   /** The floor types of a level in the order a whole-level draw fills them in Painted (first seen in reading order). */
   function terrainOrder(level) {
@@ -1347,15 +1523,17 @@ const Render2D = (() => {
     return { present, reset() { info = null; } };
   }
 
-  /** Render one level to a new canvas at a chosen scale (PNG export, minimap). */
+  /** Render one level to a new canvas at a chosen scale (PNG export, minimap). Drawn once, not every frame, so creature figures stay sharp (kitSharp). */
   function renderToCanvas(map, level, pxPerCell, opts) {
     opts = opts || {};
     const style = styleOf(opts.styleId), m = style.sketch ? 1 : 0, cv = document.createElement("canvas");
     cv.width = Math.round((level.width + m * 2) * pxPerCell); cv.height = Math.round((level.height + m * 2) * pxPerCell);
     const scene = { map, level, pxPerCell, originX: m * pxPerCell, originY: m * pxPerCell, dpr: opts.dpr || 1, styleId: opts.styleId || "tactical", showGrid: opts.showGrid !== false, showLight: opts.showLight !== false, overlay: {} };
-    const c = cv.getContext("2d");
-    drawBackground(c, cv.width, cv.height, scene); renderLevel(c, scene, { x: 0, y: 0, w: cv.width, h: cv.height });
-    if (opts.labels !== false) drawOverlay(c, cv.width, cv.height, scene);
+    const c = cv.getContext("2d"), was = kitSharp; kitSharp = true;
+    try {
+      drawBackground(c, cv.width, cv.height, scene); renderLevel(c, scene, { x: 0, y: 0, w: cv.width, h: cv.height });
+      if (opts.labels !== false) drawOverlay(c, cv.width, cv.height, scene);
+    } finally { kitSharp = was; }
     return cv;
   }
 
@@ -1382,5 +1560,5 @@ const Render2D = (() => {
   function stamp(c, o) { usePen(STYLES.tactical, STYLES.tactical.palette(SETTINGS[0])); DETAIL = true; drawObject(c, o, 1); }
 
   return { draw, drawBackground, renderLevel, drawOverlay, measureLabel, createCache, renderToCanvas, thumb, stamp, STYLES, ICONS, terrainColor, hash, mix, rgbOf,
-    kit: { ramp, band, bands, bbox, body, ground, cache: kitCacheTools } };
+    kit: { ramp, band, bands, bbox, body, ground, roundPath, cache: kitCacheTools, FIGS, FEATS, figure, mapPainter, figFails: () => figFails } };
 })();

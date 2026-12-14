@@ -523,6 +523,7 @@ const Editor = (() => {
       const n = makeObject(o.typeId, 0, 0, o.rotation);
       n.w = o.w || n.w; n.h = o.h || n.h; n.x = (o.x - src.x0) + ax; n.y = (o.y - src.y0) + ay;
       n.props = Object.assign(n.props, clone(o.props || {})); clearLink(n);
+      if (isAutoLabel(n.typeId, n.props.label)) n.props.label = creatureLabel(L, n.typeId); // "Goblin 3" copied is "Goblin 4": never two with one number. A label the DM wrote is copied as it is.
       ids.push(addObjectTo(L, n));
     }
     History.commit();
@@ -744,7 +745,11 @@ const Editor = (() => {
       case "object":
         if (erase) { const o = objectAt(L, h.cx, h.cy); if (o) { removeObject(o.id); changed(); } } else if (h.inside) {
           const g = ghostPlacement();
-          if (g) { addObject(makeObject(g.typeId, g.x, g.y, g.rotation)); changed(); }
+          if (g) {
+            const n = makeObject(g.typeId, g.x, g.y, g.rotation);
+            if (CATALOG_BY_ID[g.typeId] && CATALOG_BY_ID[g.typeId].creature) n.props.label = creatureLabel(L, g.typeId); // the label is part of the placing op, so one undo removes both
+            addObject(n); changed();
+          }
         }
         break;
       case "prefab":
