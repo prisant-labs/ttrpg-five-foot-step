@@ -49,6 +49,7 @@ body.embed #bar { display: none; }
   <span class="grow"></span>
   <button class="btn" id="bAO" type="button" aria-pressed="true" title="Soft shadows under objects and along the foot of walls (key O)">Soft shadows</button>
   <button class="btn" id="bFX" type="button" aria-pressed="true" title="Embers and smoke above fires, and dust in the light (key P)">Particles</button>
+  <button class="btn" id="bLT" type="button" aria-pressed="true" title="Torchlight pools painted on the floors in the overview (key L)">Light</button>
   <button class="btn" id="bExplode" type="button" title="Lay the levels out side by side">Explode</button>
   <button class="btn" id="bLoad" type="button">Load map JSON</button>
 </div>
@@ -353,7 +354,7 @@ function lumpy(seed, detail) {
 }
 /* Effects: soft contact shadows and particles, each switchable with a button (the bar is hidden inside the editor, so the keys O and P do the same). Preferences are browser settings (URL ?shadows=0 or ?particles=0 wins over the saved choice). */
 function pref(k, d) { const q = new URLSearchParams(location.search).get(k); if (q != null) return q !== "0"; try { const v = localStorage.getItem("gridwalk.b3d." + k); if (v != null) return v === "1"; } catch (e) { /* storage blocked: use the default */ } return d; }
-const FX = { ao: pref("shadows", true), particles: pref("particles", true), reduced: false };
+const FX = { ao: pref("shadows", true), particles: pref("particles", true), light: pref("light", true), reduced: false };
 const motionQuery = window.matchMedia ? window.matchMedia("(prefers-reduced-motion: reduce)") : null;
 // The editor keeps its Reduce motion setting in localStorage ("on", "off", or absent to follow the system) and this page shares its origin, so read it from there.
 function motionReduced() { let own = null; try { own = JSON.parse(localStorage.getItem("gridwalk.reduceMotion")); } catch (e) { /* storage blocked or unreadable: follow the system */ } return own === "on" ? true : own === "off" ? false : !!(motionQuery && motionQuery.matches); }
@@ -1099,6 +1100,56 @@ function buildAO(L, edges) {
   grp.visible = FX.ao;
   return grp;
 }
+/* Baked light (#98 part 3): each level with a light source paints the editor's Tactical light into its floors, as a light map, in the overview only. */
+const BAKE_P = 8, BAKE_GAIN = 7; // texels per cell (a wall face sits half a texel from a cell edge, so bilinear filtering cannot carry light past it); the gain for floors not in the table
+/* The light map's gain per floor, fitted so the pool adds as much brightness as the Tactical map's pool (a 15 by 15 test room per floor); BAKE_GAIN for any other floor. */
+const BAKE_GAINS = { stone: 8, cobblestone: 8.5, dirt: 6.5, grass: 6.5, wood_planks: 12.5, mud: 8.5, rubble: 6.5, tile: 6, gravel: 5, swamp: 8.5, basalt: 11, ash: 6, farmland: 7.5 };
+const seesThrough = (e) => !(e && (e.type === "wall" || e.type === "secret" || (e.type === "door" && e.state !== "open" && e.variant !== "portcullis" && e.variant !== "barred"))); // edgeBlocksSight in legacy/01-model.js
+/** castRay in legacy/01-model.js, over this page's edge map (which also holds the implicit walls where floor meets empty space; the cell test already stops a ray there). */
+function castLight(L, edges, ox, oy, dx, dy, maxDist) {
+  let cx = Math.floor(ox), cy = Math.floor(oy);
+  if (!cellOf(L, cx, cy)) return 0;
+  const sx = dx > 0 ? 1 : -1, sy = dy > 0 ? 1 : -1, tdx = dx !== 0 ? Math.abs(1 / dx) : Infinity, tdy = dy !== 0 ? Math.abs(1 / dy) : Infinity;
+  let tx = dx !== 0 ? (dx > 0 ? cx + 1 - ox : ox - cx) * tdx : Infinity, ty = dy !== 0 ? (dy > 0 ? cy + 1 - oy : oy - cy) * tdy : Infinity;
+  for (let i = 0; i < 80; i++) {
+    if (tx < ty) { if (tx >= maxDist) return maxDist; if (!seesThrough(edges.get((sx > 0 ? cx + 1 : cx) + "," + cy + ",w")) || !cellOf(L, cx + sx, cy)) return tx; cx += sx; tx += tdx; }
+    else { if (ty >= maxDist) return maxDist; if (!seesThrough(edges.get(cx + "," + (sy > 0 ? cy + 1 : cy) + ",n")) || !cellOf(L, cx, cy + sy)) return ty; cy += sy; ty += tdy; }
+  }
+  return maxDist;
+}
+const rgbaOf = (n, a) => "rgba(" + (n >> 16) + "," + ((n >> 8) & 255) + "," + (n & 255) + "," + a + ")";
+/** The level's light, drawn exactly as the Tactical map draws it, on black, BAKE_P texels per cell. Null for a level with no light source. */
+function bakeLight(L, edges) {
+  const src = L.objects.filter((o) => LIGHTS[o.typeId]);
+  if (!src.length) return null;
+  const cv = document.createElement("canvas"); cv.width = L.width * BAKE_P; cv.height = L.height * BAKE_P;
+  const tex = new THREE.CanvasTexture(cv); tex.flipY = false; tex.generateMipmaps = false; tex.minFilter = THREE.LinearFilter; tex.encoding = THREE.LinearEncoding;
+  const bake = { cv, tex, dirty: false, ms: 0, rays: () => src.map((o) => { const [ew, eh] = effSize(o), lx = o.x + ew / 2 + 0.013, ly = o.y + eh / 2 + 0.017; return { id: o.id, x: lx, y: ly, r: LIGHTS[o.typeId][0], d: Array.from({ length: 180 }, (_, i) => { const a = i / 180 * TAU + 0.0123; return castLight(L, edges, lx, ly, Math.cos(a), Math.sin(a), LIGHTS[o.typeId][0]); }) }; }), draw() {
+    const t0 = performance.now(), c = cv.getContext("2d");
+    c.setTransform(1, 0, 0, 1, 0, 0); c.globalCompositeOperation = "source-over"; c.fillStyle = "#000"; c.fillRect(0, 0, cv.width, cv.height); c.setTransform(BAKE_P, 0, 0, BAKE_P, 0, 0);
+    for (const o of src) {
+      const li = LIGHTS[o.typeId], r = li[0], [ew, eh] = effSize(o), lx = o.x + ew / 2 + 0.013, ly = o.y + eh / 2 + 0.017; // lightCentre
+      if (!cellOf(L, Math.floor(lx), Math.floor(ly))) continue; // lightPolygon returns null there
+      c.save(); c.beginPath();
+      for (let i = 0; i < 180; i++) { const a = i / 180 * TAU + 0.0123, dx = Math.cos(a), dy = Math.sin(a), d = castLight(L, edges, lx, ly, dx, dy, r); if (i) c.lineTo(lx + dx * d, ly + dy * d); else c.moveTo(lx + dx * d, ly + dy * d); }
+      c.closePath(); c.clip();
+      const g = c.createRadialGradient(lx, ly, 0, lx, ly, r); g.addColorStop(0, rgbaOf(li[1], 0.34)); g.addColorStop(0.5, rgbaOf(li[1], 0.34 * 0.42)); g.addColorStop(1, rgbaOf(li[1], 0));
+      c.globalCompositeOperation = "lighter"; c.fillStyle = g; c.fillRect(lx - r, ly - r, r * 2, r * 2); c.restore();
+    }
+    { c.globalCompositeOperation = "source-over"; c.fillStyle = "#000"; for (const o of L.objects) if (o.typeId === "lava") { const [ew, eh] = effSize(o); c.fillRect(o.x, o.y, ew, eh); } } // the floor under a lava top shows only in the seams between tops; many overlapping lava lights clip it to white there, so it stays unlit, as on main
+    tex.needsUpdate = true; this.dirty = false; this.ms = performance.now() - t0;
+  } };
+  bake.draw();
+  return bake;
+}
+/** The overview shows each level's baked light on its floors; walking, the six pooled torch lights light the floor instead, so the baked light is off there (no pool is counted twice). */
+function applyBake(walk) {
+  for (const lv of world.levels) {
+    if (!lv.bake) continue;
+    const on = !walk && FX.light; if (on && lv.bake.dirty) lv.bake.draw();
+    for (const m of lv.floorMats) { const want = on ? lv.bake.tex : null; if (m.lightMap !== want) { m.lightMap = want; m.lightMapIntensity = m.userData.bakeGain || BAKE_GAIN; m.needsUpdate = true; } }
+  }
+}
 let dotTex = null;
 function dotTexture() {
   if (dotTex) return dotTex;
@@ -1161,11 +1212,12 @@ function updateFX(t) {
 }
 function setFX(k, on) {
   FX[k] = !!on; try { localStorage.setItem("gridwalk.b3d." + (k === "ao" ? "shadows" : k), on ? "1" : "0"); } catch (e) { /* storage blocked: the choice lasts for this visit */ }
+  if (k === "light") { if (world) applyBake(state.mode === "walk"); syncFX(); return; }
   if (world) for (const lv of world.levels) { if (k === "ao") lv.ao.visible = FX.ao; else if (lv.parts) { lv.parts.group.visible = FX.particles; lv.parts.at = null; } }
   syncFX();
 }
 function syncFX() {
-  $("bAO").setAttribute("aria-pressed", String(FX.ao)); $("bFX").setAttribute("aria-pressed", String(FX.particles));
+  $("bAO").setAttribute("aria-pressed", String(FX.ao)); $("bFX").setAttribute("aria-pressed", String(FX.particles)); $("bLT").setAttribute("aria-pressed", String(FX.light));
   $("bFX").title = FX.reduced ? "Particles hold still because Reduce motion is on" : "Embers and smoke above fires, and dust motes in the light";
 }
 if (motionQuery) { const fn = () => { FX.reduced = motionReduced(); if (world) for (const lv of world.levels) if (lv.parts) lv.parts.at = null; syncFX(); }; if (motionQuery.addEventListener) motionQuery.addEventListener("change", fn); else if (motionQuery.addListener) motionQuery.addListener(fn); }
@@ -1257,11 +1309,14 @@ function buildLevel(map, L, set) {
   }
   const { near, tiles } = batchProps(g, props, flames, lights);
   const ao = buildAO(L, edges); g.add(ao);
+  const bakeT0 = performance.now(), bake = bakeLight(L, edges), floorMats = [];
+  for (const c of g.children) if (c.userData.terrain) { floorMats.push(c.material); c.material.userData.bakeGain = BAKE_GAINS[c.userData.terrain] || BAKE_GAIN; if (bake) { const p = c.geometry.attributes.position, uv2 = new Float32Array(p.count * 2); for (let i = 0; i < p.count; i++) { uv2[i * 2] = p.getX(i) / w; uv2[i * 2 + 1] = p.getZ(i) / h; } c.geometry.setAttribute("uv2", new THREE.BufferAttribute(uv2, 2)); } }
+  if (bake) bake.buildMs = performance.now() - bakeT0;
   const parts = buildParticles(emit, lights); if (parts) g.add(parts.group);
-  return { L, group: g, ceiling, nav, doors, lights, open, baseY: L.elevation * FT, flames, ao, parts, near, tiles };
+  return { L, group: g, ceiling, nav, doors, lights, open, baseY: L.elevation * FT, flames, ao, parts, near, tiles, bake, floorMats };
 }
 function loadMap(map) {
-  if (world) { scene.remove(world.root); }
+  if (world) { for (const lv of world.levels) if (lv.bake) lv.bake.tex.dispose(); scene.remove(world.root); }
   const set = SETTINGS[map.settingId] || SETTINGS.dungeon, root = new THREE.Group();
   const levels = map.levels.map((L) => buildLevel(map, L, set));
   levels.forEach((lv) => root.add(lv.group));
@@ -1287,6 +1342,7 @@ function layout() {
   const spread = !walk && state.explode > 1, widest = Math.max(...world.levels.map((q) => q.L.width));
   // overview: stacked shows the chosen level and everything under it (a cutaway); exploded lays the levels out in a descending row
   world.levels.forEach((lv, i) => { lv.group.position.set(spread ? i * (widest + 3) : 0, lv.baseY * (spread ? 2 : 1), 0); lv.group.visible = walk ? i === state.level : spread || i >= state.level; if (lv.ceiling) lv.ceiling.visible = walk; if (lv.parts) lv.parts.ceil.value = walk && lv.ceiling ? WALL_H - 0.05 : 1e3; });
+  applyBake(walk);
   HANG_CUE.visible = !walk; // the shadow ring under a chandelier belongs to the overview only
   const cur = world.levels[state.level], sky = cur.open && (set.sky || "#86aed4");
   scene.background = new THREE.Color(walk ? (sky || set.fog) : "#0d1114");
@@ -1298,7 +1354,7 @@ function layout() {
   const s = Math.max(L.width, L.height) * (spread ? 2.6 : 0.8); Object.assign(sun.shadow.camera, { left: -s, right: s, top: s, bottom: -s, near: 1, far: 90 }); sun.shadow.camera.updateProjectionMatrix();
   [...$("levels").children].forEach((b, i) => b.classList.toggle("on", i === state.level));
   $("bOver").classList.toggle("on", !walk); $("bWalk").classList.toggle("on", walk); $("cross").hidden = !walk; $("bExplode").hidden = walk;
-  $("help").textContent = walk ? "WASD move · mouse look (click the view) · Shift run · E doors and stairs · Tab overview · O soft shadows · P particles" : "Drag to orbit · wheel or pinch to zoom · right-drag to pan · Tab to walk · O soft shadows · P particles";
+  $("help").textContent = walk ? "WASD move · mouse look (click the view) · Shift run · E doors and stairs · Tab overview · O soft shadows · P particles" : "Drag to orbit · wheel or pinch to zoom · right-drag to pan · Tab to walk · O soft shadows · P particles · L light";
 }
 function setMode(m) { state.mode = m; if (m === "walk") spawn(); else if (document.pointerLockElement === canvas) document.exitPointerLock(); layout(); }
 function spawn() {
@@ -1353,7 +1409,7 @@ function interact() {
     if (d.e.state === "locked") { say("Locked " + doorName(d.e) + "."); return; }
     if (d.target && hit.dist < RADIUS + 0.12) { say("Step clear of the doorway to close it."); return; }
     d.target = d.target ? 0 : 1; d.e.state = d.target ? "open" : "closed";
-    (d.e.side === "n" ? lv.nav.bn : lv.nav.bw)[d.idx] = d.target ? 0 : 1; return;
+    (d.e.side === "n" ? lv.nav.bn : lv.nav.bw)[d.idx] = d.target ? 0 : 1; if (lv.bake) lv.bake.dirty = true; return;
   }
   const o = lv.nav.conn.get(Math.floor(state.P.z) * lv.nav.w + Math.floor(state.P.x));
   if (!o || !o.props.linkedObjectId) return;
@@ -1446,6 +1502,7 @@ function key(ev, down) {
   if (ev.target && /INPUT|SELECT|TEXTAREA/.test(ev.target.tagName)) return;
   const k = ev.key.length === 1 ? ev.key.toLowerCase() : ev.key;
   if (down && k === "Tab") { ev.preventDefault(); setMode(state.mode === "walk" ? "over" : "walk"); return; }
+  if (down && !ev.repeat && !ev.ctrlKey && !ev.metaKey && !ev.altKey && k === "l") { setFX("light", !FX.light); return; }
   if (down && !ev.repeat && !ev.ctrlKey && !ev.metaKey && !ev.altKey && (k === "o" || k === "p")) { setFX(k === "o" ? "ao" : "particles", !FX[k === "o" ? "ao" : "particles"]); return; } // work in the overview and in walk mode
   if (state.mode !== "walk") return;
   if (down && k === "e" && !ev.repeat) interact();
@@ -1458,7 +1515,7 @@ $("bOver").onclick = () => setMode("over"); $("bWalk").onclick = () => setMode("
 onLevels = () => { state.explode = sideBySide ? 3 : 1; $("bExplode").textContent = sideBySide ? "Stack" : "Explode"; if (world) layout(); };
 onLevel = (i) => { if (!world || i < 0 || i >= world.levels.length) return; state.level = i; if (state.mode === "walk") spawn(); layout(); };
 onLevels();
-$("bAO").onclick = () => setFX("ao", !FX.ao); $("bFX").onclick = () => setFX("particles", !FX.particles); syncFX();
+$("bAO").onclick = () => setFX("ao", !FX.ao); $("bFX").onclick = () => setFX("particles", !FX.particles); $("bLT").onclick = () => setFX("light", !FX.light); syncFX();
 $("bExplode").onclick = () => { sideBySide = !sideBySide; showLevels(); };
 document.addEventListener("click", (ev) => { const b = ev.target.closest && ev.target.closest("button, select"); if (b && b.tagName === "BUTTON") b.blur(); });
 
@@ -1476,7 +1533,8 @@ window.addEventListener("dragover", (ev) => ev.preventDefault());
 window.addEventListener("drop", (ev) => { ev.preventDefault(); const f = ev.dataTransfer && ev.dataTransfer.files[0]; if (f) f.text().then((t) => { let d = null; try { d = JSON.parse(t); } catch (e) { d = null; } accept(d, f.name); }); });
 window.Spike = { state, setMode, interact, get world() { return world; }, canStand: (x, z) => canStand(world.levels[state.level].nav, x, z), doorAhead: () => { const d = doorAhead(); return d ? { state: d.d.e.state, variant: d.d.e.variant, dist: d.dist } : null; }, info: () => ({ fps, calls: renderer.info.render.calls, tris: renderer.info.render.triangles, level: state.level, mode: state.mode, x: state.P.x, z: state.P.z, y: state.P.y, pointShadows: POOL.filter((l) => l.castShadow && l.shadow.autoUpdate).length }) };
 // Test hooks for the screenshot script: switch effects and read particle state without clicking.
-window.Spike.fx = { get shadows() { return FX.ao; }, get particles() { return FX.particles; }, get reduced() { return FX.reduced; }, setShadows: (on) => setFX("ao", on), setParticles: (on) => setFX("particles", on), setReduced: (on) => { FX.reduced = !!on; if (world) for (const lv of world.levels) if (lv.parts) lv.parts.at = null; syncFX(); },
+window.Spike.fx = { get light() { return FX.light; }, setLight: (on) => setFX("light", on), table: () => LIGHTS, rays: (i) => world.levels[i].bake && world.levels[i].bake.rays(), bake: () => world.levels.map((lv) => (lv.bake ? { w: lv.bake.cv.width, h: lv.bake.cv.height, drawMs: +lv.bake.ms.toFixed(2), buildMs: +lv.bake.buildMs.toFixed(2), on: lv.floorMats.some((m) => !!m.lightMap) } : null)),
+  get shadows() { return FX.ao; }, get particles() { return FX.particles; }, get reduced() { return FX.reduced; }, setShadows: (on) => setFX("ao", on), setParticles: (on) => setFX("particles", on), setReduced: (on) => { FX.reduced = !!on; if (world) for (const lv of world.levels) if (lv.parts) lv.parts.at = null; syncFX(); },
   get clock() { return MOTION.time.value; }, // the time that water, lava and smoke are drawn at: moves every frame, or stays at STILL_TIME under Reduce motion
   lights: () => POOL.map((l) => l.intensity), // the pooled torch lights' brightness this frame: they flicker with motion on and hold at the mean under Reduce motion
   floors: () => { const lv = world.levels[state.level]; const o = {}; for (const c of lv.group.children) if (c.userData.terrain) o[c.userData.terrain] = Object.prototype.hasOwnProperty.call(c.material, "customProgramCacheKey") ? c.material.customProgramCacheKey() : "still"; return o; }, // each floor terrain's material: "still" or "moving-<kind>"
