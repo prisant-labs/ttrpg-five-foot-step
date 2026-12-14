@@ -525,7 +525,7 @@ const UI = (() => {
   const railIcon = (d) => '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" stroke-linecap="round"><path d="' + d + '"/></svg>';
   /** The hover card for a drawing tool in the rail (#76): its name and key, the hint, and each modifier key, all read from TOOLS so
       the bar along the bottom and the card never disagree. It shows 400 ms after the pointer rests on a tool, at once while another
-      card is open, and at once for keyboard focus (:focus-visible). It needs the panel open: the card sits inside the panel, never over the map.
+      card is open, and at once for keyboard focus (:focus-visible). It needs the panel open: the card sits inside the panel, never over the map. With the panel closed the tools keep the browser tooltip (renderRail).
       The rail is rebuilt on every tool change, so tools are tracked by id. A dismissed card stays shut for that tool (latch) until the
       pointer or the focus leaves it, so the button the rebuild puts under a resting pointer does not bring the card back. */
   const hoverCard = (() => {
@@ -609,7 +609,7 @@ const UI = (() => {
     const kids = [];
     for (const id of DRAW_TOOLS) {
       const t = TOOLS.find((x) => x.id === id), on = st.tool === id, isOpen = !on && open && shown === id;
-      kids.push(item({ "data-tool": id, class: "ri" + (on ? " on" : isOpen ? " open" : ""), "aria-pressed": on ? "true" : "false" }, TOOL_ICONS[id], RAIL_LABEL[id] || t.name, h("kbd", { text: t.key })));
+      kids.push(item(Object.assign({ "data-tool": id, class: "ri" + (on ? " on" : isOpen ? " open" : ""), "aria-pressed": on ? "true" : "false" }, open ? {} : { title: (RAIL_LABEL[id] || t.name) + " (" + t.key + "): " + t.hint }), TOOL_ICONS[id], RAIL_LABEL[id] || t.name, h("kbd", { text: t.key })));
       if (id === "door") kids.push(h("div", { class: "rail-sep", "aria-hidden": "true" }));
     }
     kids.push(h("div", { class: "rail-sep", "aria-hidden": "true" }));

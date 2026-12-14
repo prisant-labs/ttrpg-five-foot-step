@@ -67,7 +67,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
   // ---- the native tooltip is gone from the rail's tools, and only from them ----
   const titles = await G(() => [...document.querySelectorAll('#rail .ri[data-tool]')].map((b) => b.hasAttribute('title')));
-  check('no rail tool has a title (' + titles.length + ' tools)', titles.length === RAIL.length && titles.every((t) => !t), titles);
+  check('no rail tool has a title while the panel is open (' + titles.length + ' tools)', titles.length === RAIL.length && titles.every((t) => !t), titles);
   const others = await G(() => ['#rail-levels', '#rail-setting', '#rail-map', '#quickTools [data-tool="select"]', '#quickTools [data-tool="measure"]', '#quickTools [data-tool="erase"]', '#mbTool'].map((s) => !!document.querySelector(s).title));
   check('every other control keeps its title (Levels, Setting, Map, the map\'s three tools, the bar)', others.every(Boolean), others);
 
@@ -174,15 +174,38 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   await page.click(toolSel('object')); await leave(); await sleep(700);
   check('a mouse click on a tool leaves no card behind once the pointer moves off', !(await shown()));
 
-  // ---- the panel closed: no room beside the tool, so no card ----
+  // ---- the panel closed: no room beside the tool, so no card, and the plain browser tooltip stands in ----
   await page.click(toolSel('object')); await sleep(150); // the tool in use: a click closes its panel
   const closed = await G(() => document.getElementById('app').classList.contains('hide-left'));
+  const LABEL = { object: 'Objects', prefab: 'Prebuilts' };
+  const wantTitle = (id) => { const t = TOOLS.find((x) => x.id === id); return (LABEL[id] || t.name) + ' (' + t.key + '): ' + t.hint; };
+  const closedTitles = () => G(() => [...document.querySelectorAll('#rail .ri[data-tool]')].map((b) => b.getAttribute('title')));
+  const ct1 = await closedTitles();
+  check('with the panel closed, each of the six tools has a title made from TOOLS', closed && ct1.length === RAIL.length && RAIL.every((id, i) => ct1[i] === wantTitle(id)), { closed, ct1 });
   await hover('wall'); await sleep(700);
   check('with the panel closed there is no card (it would cover the map)', closed && !(await shown()), { closed });
-  await leave(); await page.click(toolSel('object')); await sleep(150);
+  await leave(); await page.focus(toolSel('brush')); await page.keyboard.press('Shift+Tab'); await page.keyboard.press('Tab'); await sleep(150);
+  check('with the panel closed, Tab focus shows no card', !(await shown()));
+  await G(() => document.activeElement.blur());
+  await page.screenshot({ path: 'e2e/out/x-hover-card-panel-closed.png' });
+  await page.click('#btnLeft'); await sleep(150);
   check('the panel opens again', await G(() => !document.getElementById('app').classList.contains('hide-left')));
+  const ot = await G(() => [...document.querySelectorAll('#rail .ri[data-tool]')].map((b) => b.hasAttribute('title')));
+  check('once the panel is open again the titles are gone', ot.length === RAIL.length && ot.every((t) => !t), ot);
+  await leave();
+  check('and the card shows again on a tool', await hoverShown('wall'));
   await leave();
 
+  // ---- a window of 860 px or narrower starts with the panel closed, and the titles are there ----
+  const narrow = await browser.newContext({ viewport: { width: 800, height: 700 } });
+  const np = await narrow.newPage();
+  await np.goto('file://' + path.resolve('dist-legacy/gridwalk.html')); await np.waitForTimeout(500);
+  await np.click('#new-blank'); await np.click('#new-create'); await np.waitForTimeout(300);
+  const nst = await np.evaluate(() => ({ closed: document.getElementById('app').classList.contains('hide-left'), titles: [...document.querySelectorAll('#rail .ri[data-tool]')].map((b) => b.getAttribute('title')) }));
+  check('at 800 px the panel starts closed and the six tools carry their titles', nst.closed && nst.titles.length === RAIL.length && RAIL.every((id, i) => nst.titles[i] === wantTitle(id)), nst);
+  const nb = await np.locator(toolSel('wall')).boundingBox(); await np.mouse.move(nb.x + nb.width / 2, nb.y + nb.height / 2); await sleep(700);
+  check('at 800 px with the panel closed, hovering a tool shows no card', !(await np.evaluate(() => { const e = document.getElementById('hcard'); return !!e && !e.hidden; })));
+  await narrow.close();
   // ---- every tool's card: place, arrow, last lines ----
   for (const width of [1200, 1920]) {
     await page.setViewportSize({ width, height: width === 1200 ? 800 : 1080 }); await sleep(400);
