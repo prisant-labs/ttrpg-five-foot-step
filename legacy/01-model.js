@@ -418,7 +418,7 @@ const SIZES = { T: [1, 0.2], S: [1, 0.45], M: [1, 0.75], L: [2, 1], H: [3, 1.3],
 /** How tall each body shape stands for its size: a wolf is lower than a man of the same size. */
 const SHAPE_H = { humanoid: 1, beast: 0.6, snake: 0.7, flyer: 0.8, blob: 0.5, dragon: 0.7 };
 /** How wide each shape's drawing is for its height: the first-person billboard is this many times as wide as it is tall. */
-const SHAPE_W = { humanoid: 0.9, beast: 1.7, snake: 1.1, flyer: 1.6, blob: 1.3, dragon: 1.8 };
+const SHAPE_W = { humanoid: 0.9, beast: 1.6, snake: 1.1, flyer: 1.6, blob: 1.3, dragon: 1.8 };
 /** A creature row. hf and wf replace the shape's height and width factors for one row. 1.5 is the raycaster's WALL_H. */
 const cr = (typeId, name, size, shape, skin, garb, feat, hf, wf) => {
   const [n, hgt] = SIZES[size], height = hgt * (hf || SHAPE_H[shape]);
@@ -632,6 +632,23 @@ const CATALOG = [
   cr("stone_giant", "Stone giant", "H", "humanoid", "#8e9096", "#6d6a64", "rock"),
   cr("frost_giant", "Frost giant", "H", "humanoid", "#b8cede", "#6a7f96", "axe"),
   cr("fire_giant", "Fire giant", "H", "humanoid", "#5a4f4c", "#a8423a", "sword"),
+  cr("rat", "Rat", "T", "beast", "#7a6a5e", "#a89a8a", "rat"),
+  cr("wolf", "Wolf", "M", "beast", "#7d7f86", "#b8b2a6", ""),
+  cr("brown_bear", "Brown bear", "L", "beast", "#6b4a2e", "#8a6a48", "bear"),
+  cr("giant_spider", "Giant spider", "L", "beast", "#3e3838", "#8a2a2a", "spider"),
+  cr("dire_wolf", "Dire wolf", "L", "beast", "#5a5c63", "#9a958a", ""),
+  cr("winter_wolf", "Winter wolf", "L", "beast", "#dfe6ea", "#b8c6cf", ""),
+  cr("mastiff", "Mastiff", "M", "beast", "#a07a4e", "#d0b48c", ""),
+  cr("polar_bear", "Polar bear", "L", "beast", "#e8e4d8", "#c8c2b2", "bear"),
+  cr("boar", "Boar", "M", "beast", "#6a5040", "#4a3a30", "tusks"),
+  cr("giant_rat", "Giant rat", "S", "beast", "#7a6a5e", "#a89a8a", "rat"),
+  cr("swarm_of_rats", "Swarm of rats", "M", "beast", "#6e6258", "#a89a8a", "swarm"),
+  cr("riding_horse", "Riding horse", "L", "beast", "#8a5a34", "#3a2a1c", "hooves", 0.95),
+  cr("warhorse", "Warhorse", "L", "beast", "#5a4a40", "#8a2f3d", "hooves", 0.95),
+  cr("lion", "Lion", "L", "beast", "#c8963c", "#8a5a24", "mane"),
+  cr("tiger", "Tiger", "L", "beast", "#d0802c", "#3a2a20", "stripes"),
+  cr("owlbear", "Owlbear", "L", "beast", "#7a5a3a", "#c8a878", "beak"),
+  cr("crocodile", "Crocodile", "L", "beast", "#4f6a3a", "#a8a878", "jaws", 0, 2),
 ];
 const CATALOG_BY_ID = Object.fromEntries(CATALOG.map((e) => [e.typeId, e]));
 const CATEGORIES = [

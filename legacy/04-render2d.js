@@ -628,6 +628,72 @@ const Render2D = (() => {
     rock(P, d, front) { // held at the chest in both hands: overhead would draw above the top of the texture
       if (front === 1) { const y = d.sy + 10, r = 9.5; for (const s of [-1, 1]) P.bar(s * d.sw, d.sy + 3, s * (r - 1), y + 2, d.aw, d.k); P.orb(0, y, r, mix(d.g, "#9a9a9a", 0.4)); P.orb(-2.5, y - 2.5, 2.4, "#6a6a66"); for (const s of [-1, 1]) P.orb(s * (r - 1), y + 2, d.aw * 0.7, d.k); }
     },
+  },
+  /* The beast (profile, facing the viewer's left). Its shape builds d (bl body length, bh body height, ll leg length, lw leg width, hr head radius, sn snout length, nk neck rise,
+     ear 0 pointed, 1 round, 2 big round, bc belly colour, tl a tail drawing or null, n copies, skip: the feature draws the whole animal) and a feature's phase -1 may reshape it. */
+  beast: {
+    rat(P, d, front) { // round ears, a long thin pink tail
+      if (front === -1) { d.ear = 2; d.ll = 11; d.hr = 12; d.sn = 1; d.sh = 0.7; d.tl = (P, d) => { const t = "#d49a96", x = d.bl / 2 - 3, y = d.by + d.bh * 0.45, u = d.bl / 34; P.bar(x, y, x + 8 * u, y + 5 * u, 1.7, t); P.bar(x + 8 * u, y + 5 * u, x + 16 * u, y + 8 * u, 1.5, t); P.bar(x + 16 * u, y + 8 * u, x + 24 * u, y + 5 * u, 1.3, t); }; }
+      if (front === 1) P.dot(d.x0 + 1, d.hy + d.hr * 0.4, Math.max(1.2, d.hr * 0.2), "#e0a0a0");
+    },
+    swarm(P, d, front) { FEATS.beast.rat(P, d, front); if (front === -1) d.n = 3; }, // the body three times over, small
+    bear(P, d, front) { // a short snout, round ears, a stub of a tail, a hump at the shoulder
+      if (front === -1) { d.sn = 0.55; d.ear = 1; d.tl = (P, d) => P.orb(d.bl / 2 - 1, d.by + d.bh * 0.3, d.bh * 0.15, d.k); }
+      if (!front) P.orb(-d.bl / 2 + d.bh * 0.95, d.by + d.bh * 0.2, d.bh * 0.33, d.k);
+    },
+    tusks(P, d, front) { // a pig's disc nose, two pale tusks, a bristly ridge down the back
+      if (front === -1) d.sn = 0.8;
+      if (!front) { const n = 7, w = (d.bl - d.bh * 0.6) / n; for (let i = 0; i < n; i++) { const x = -d.bl / 2 + d.bh * 0.5 + i * w; P.pg([x, d.by + 2, x + w * 0.5, d.by - 4, x + w, d.by + 2], d.g, 0); } }
+      if (front === 1) { const x = d.x0, y = d.hy + d.hr * 0.55, r = d.hr; P.orb(x + r * 0.35, y, r * 0.45, mix(d.k, "#d8a090", 0.55)); for (const s of [0, 1]) P.pg([x + r * (0.5 + s * 0.5), y + r * 0.4, x + r * (0.9 + s * 0.5), y + r * 0.4, x + r * (0.55 + s * 0.5), y - r * 0.5], "#f6f1e2", 0); }
+    },
+    mane(P, d, front) { // a big ball of mane behind the head, round ears, a tuft on the tail
+      if (front === -1) d.ear = 1;
+      if (!front) { P.orb(d.tx, d.ty, d.hr * 0.3, d.g); P.orb(d.hx + d.hr * 0.9, d.hy + d.hr * 0.3, d.hr * 1.4, d.g); }
+    },
+    stripes(P, d, front) { // dark bars down the body, a cream belly, a few on the face
+      if (front === -1) { d.bc = "#f1e6d0"; d.ear = 1; }
+      if (!front) { const n = 6, w = (d.bl - d.bh) / (n - 1); for (let i = 0; i < n; i++) { const x = -d.bl / 2 + d.bh * 0.5 + i * w - w * 0.3; P.pg([x, d.by + 1.5, x + w * 0.45, d.by + 1.5, x + w * 0.2, d.by + d.bh * 0.62, x - w * 0.15, d.by + d.bh * 0.5], d.g, 0); } }
+      if (front === 1) for (const o of [-0.1, 0.45]) P.box(d.hx + d.hr * 0.2, d.hy + d.hr * o, d.hr * 0.5, Math.max(1, d.hr * 0.14), d.g, 0);
+    },
+    hooves(P, d, front) { // a horse: longer legs, a raised neck, a long head, a mane, a flowing tail, hooves, and a saddle cloth in the garb colour
+      if (front === -1) { d.ll = 22; d.bh = 22; d.lw = 6; d.nk = 7; d.hr = 8.5; d.sn = 1.25; d.bc = mix(d.k, "#ffffff", 0.12); const m = mix(d.k, "#000000", 0.5); d.m = m; d.tl = (P, d) => { const x = d.bl / 2, y = d.by; P.pg([x - 3, y + 1, x + 6, y + 5, x + 10, y + 24, x + 6, y + 25, x + 2, y + 11, x - 3, y + 9], m, 2); }; }
+      if (!front) P.pg([-d.bl * 0.1 - 9, d.by - 0.5, -d.bl * 0.1 + 9, d.by - 0.5, -d.bl * 0.1 + 11, d.by + d.bh * 0.55, -d.bl * 0.1 - 11, d.by + d.bh * 0.55], d.g, 2);
+      if (front === 1) {
+        for (const x of [-d.bl / 2 + d.lw, d.bl / 2 - d.lw * 1.6]) for (const o of [0, 2]) P.box(x + o - 0.4, 60.5, d.lw + 0.8, 3.5, "#2a2018", 0);
+        const hx = d.hx, hy = d.hy, r = d.hr, bx = -d.bl / 2 + d.bh * 0.85;
+        P.pg([hx + r * 0.1, hy - r * 1.0, hx + r * 0.95, hy - r * 0.55, bx + 3, d.by + 2, bx - 3, d.by - 5], d.m, 2);
+      }
+    },
+    beak(P, d, front) { // an owl's head on a bear: a ruff of feathers, a pale face, big round eyes, a hooked beak
+      if (front === -1) { d.sn = 0.3; d.ear = 1; d.nose = 0; d.tl = (P, d) => P.orb(d.bl / 2 - 1, d.by + d.bh * 0.3, d.bh * 0.15, d.k); }
+      if (!front) { P.orb(d.hx + d.hr * 0.3, d.hy + d.hr * 0.2, d.hr * 1.4, d.g); P.orb(-d.bl / 2 + d.bh * 0.95, d.by + d.bh * 0.2, d.bh * 0.33, d.k); }
+      if (front === 1) {
+        const x = d.hx, y = d.hy, r = d.hr;
+        P.orb(x - r * 0.1, y - r * 0.05, r * 0.95, mix(d.g, "#ffffff", 0.45));
+        for (const o of [-0.1, 0.55]) { P.orb(x - r * 0.45 + o * r * 0.7, y - r * 0.2, r * 0.36, "#f6f2e8"); P.dot(x - r * 0.5 + o * r * 0.7, y - r * 0.2, r * 0.17, "#1a1418"); }
+        P.pg([x - r * 0.55, y - r * 0.05, x - r * 1.5, y + r * 0.35, x - r * 1.55, y + r * 1.1, x - r * 1.1, y + r * 0.7, x - r * 0.55, y + r * 0.7], "#e0b040", 2);
+      }
+    },
+    spider(P, d, front) { // eight bent legs, a round abdomen with a red mark, a small head with a cluster of eyes; it draws the whole animal itself
+      if (front === -1) d.skip = 1;
+      if (front === 1) {
+        const u = d.bl / 52, cy = 64 - 26 * u, ox = -6 * u, k = d.k, ld = mix(k, "#ffffff", 0.1), w = 3 * u;
+        const L = [[-12, -27, -17, -35], [-9, -17, -20, -20], [4, 16, -19, 22], [8, 28, -15, 37]];
+        for (const o of [4, 0]) for (const [rx, kx, ky, fx] of L) { const a = ox + rx * u + o * u, y = cy + o * -0.4 * u, c = o ? mix(k, "#000000", 0.35) : ld; P.bar(a, y, ox + kx * u + o * u, cy + ky * u, w, c); P.bar(ox + kx * u + o * u, cy + ky * u, ox + fx * u + o * u, 63, w * 0.8, c); }
+        P.orb(ox + 15 * u, cy + 2 * u, 13 * u, k); P.pg([ox + 15 * u, cy - 5 * u, ox + 19 * u, cy + 2 * u, ox + 15 * u, cy + 9 * u, ox + 11 * u, cy + 2 * u], d.g, 0);
+        P.orb(ox - 8 * u, cy, 9 * u, k);
+        for (const [x, y, r] of [[-14, -3, 1.6], [-14, 1, 1.3], [-10, -5, 1.2]]) P.dot(ox + x * u, cy + y * u, r * u, d.g);
+      }
+    },
+    jaws(P, d, front) { // a crocodile: long, low, a thick tail, a ridge of scutes, a long snout with a line of teeth
+      if (front === -1) { d.bl = Math.round(d.bl * 1.1); d.bh = Math.round(d.bh * 0.8); d.ll = 8; d.nk = 2; d.hr = Math.round(d.hr * 0.75); d.sn = 2.6; d.sh = 0.8; d.ear = -1; d.tl = (P, d) => { const x = d.bl / 2, y = d.by, h = d.bh; P.pg([x - 4, y + 1, x + 14, y + h * 0.3, x + 30, y + h * 0.78, x + 14, y + h * 0.78, x - 4, y + h], d.k, 2); }; }
+      if (!front) for (let i = 0; i < 9; i++) { const x = -d.bl / 2 + d.bh * 0.5 + i * (d.bl + 14 - d.bh * 0.5) / 9; P.pg([x, d.by + 1, x + 3, d.by + 1, x + 1.5, d.by - 3], mix(d.k, "#000000", 0.35), 0); }
+      if (front === 1) {
+        const y = d.hy + d.hr * 0.5, w = d.hx - d.x0 - d.hr * 0.3;
+        P.box(d.x0 + 1, y, w, 1.2, "#2a1a14", 0);
+        for (let i = 0; i < 7; i++) { const x = d.x0 + 2 + i * (w - 4) / 6; P.pg([x, y + 1.2, x + 2, y + 1.2, x + 1, y + 4.2], "#f6f1e2", 0); P.pg([x + 1.6, y, x + 3.6, y, x + 2.6, y - 2.6], "#f6f1e2", 0); }
+      }
+    },
   } };
   const FIGS = {
     /** Standing humanoid, front on. Tiny and Small are big-headed and short-legged, Medium is plain, Large and bigger are hulking, with a belly. */
@@ -647,9 +713,38 @@ const Render2D = (() => {
       P.box(-d.hr * 0.32, d.hy + d.hr * 0.48, d.hr * 0.64, Math.max(1, d.hr * 0.1), "#3a1e1a");
       f(P, d, 1);
     },
+    /** Four-legged beast in profile, facing the viewer's left. Tiny and Small are low and short, Medium is plain, Large and bigger are heavy. A swarm draws its body three times, small. */
+    beast(P, cr) {
+      const b = clamp("TSMLHG".indexOf(cr.size) - 1, 0, 2), [bl, bh, ll, lw, hr] = [[40, 18, 16, 4.5, 10], [44, 20, 20, 5.5, 9], [52, 28, 18, 9, 11]][b], k = cr.skin, g = cr.garb;
+      const f = FEATS.beast[cr.feat] || (() => {}), d = { b, bl, bh, ll, lw, hr, k, g, sn: 1, sh: 0.9, nk: 0, ear: 0, bc: mix(g, k, 0.25), nose: 1, n: 1, tl: null };
+      f(P, d, -1);
+      if (d.skip) return f(P, d, 1);
+      const one = (P) => {
+        const by = (d.by = 64 - d.ll - d.bh), hr = d.hr, hx = (d.hx = -d.bl / 2 - hr * 0.3 - d.nk * 0.5), hy = (d.hy = by + hr * 0.2 - d.nk), x0 = (d.x0 = hx - hr * (0.6 + d.sn)), ly = by + d.bh / 2, lx = [-d.bl / 2 + d.lw, d.bl / 2 - d.lw * 1.6];
+        if (d.nk) P.pg([hx - hr * 0.4, hy + hr * 0.8, hx + hr * 0.8, hy - hr * 0.6, -d.bl / 2 + d.bh * 0.85, by - 1, -d.bl / 2 + d.bh * 0.2, by + d.bh * 0.6], k, 2);
+        for (const [x, c] of [[lx[0] + d.lw * 1.1, 1], [lx[1] - d.lw * 1.1, 1], [lx[0]], [lx[1]]]) P.cyl(x, ly, d.lw, 64 - ly, c ? mix(k, "#000000", 0.25) : k); // the far legs first, darker
+        if (d.tl) d.tl(P, d); else { const x = d.bl / 2, w = d.bl / 44; d.tx = x + 11 * w; d.ty = by + 11 * w; P.pg([x - 2, by + 1, x + 9 * w, by + 5 * w, x + 12 * w, by + 13 * w, x + 8 * w, by + 12 * w, x - 2, by + 8], k, 2); }
+        P.cyl(-d.bl / 2, by, d.bl, d.bh, k);
+        P.cyl(-d.bl / 2 + d.bh * 0.35, by + d.bh * 0.6, d.bl - d.bh * 0.7, d.bh * 0.4 - 1.5, d.bc);
+        f(P, d, 0);
+        if (d.ear < 0) { /* none */ } else if (d.ear < 1) P.pg([hx + hr * 0.1, hy - hr * 0.8, hx + hr * 0.5, hy - hr * 1.55, hx + hr * 0.95, hy - hr * 0.6], k, 0); else P.orb(hx + hr * 0.45, hy - hr * 0.75, hr * (d.ear > 1 ? 0.65 : 0.4), k);
+        P.orb(hx, hy, hr, k);
+        P.cyl(x0, hy + hr * 0.05, hx - x0 - hr * 0.3, hr * d.sh, mix(k, "#000000", 0.08));
+        P.dot(hx - hr * 0.35, hy - hr * 0.1, Math.max(1, hr * 0.14), "#1a1418");
+        if (d.nose) P.dot(x0 + 0.8, hy + hr * 0.35, Math.max(1.1, hr * 0.16), "#1a1418");
+        f(P, d, 1);
+      };
+      if (d.n < 2) return one(P);
+      for (const [ox, oy, s] of [[0, -14, 0.5], [-17, 0, 0.55], [16, 0, 0.55]]) { // the back one first
+        const X = (x) => ox + x * s, Y = (y) => 64 + oy + (y - 64) * s;
+        one({ box: (x, y, w, h, c, m) => P.box(X(x), Y(y), w * s, h * s, c, m), cyl: (x, y, w, h, c) => P.cyl(X(x), Y(y), w * s, h * s, c), orb: (x, y, r, c) => P.orb(X(x), Y(y), r * s, c), dot: (x, y, r, c) => P.dot(X(x), Y(y), r * s, c),
+          pg: (q, c, m) => P.pg(q.map((v, i) => (i % 2 ? Y(v) : X(v))), c, m), bar: (x1, y1, x2, y2, w, c) => P.bar(X(x1), Y(y1), X(x2), Y(y2), w * s, c) });
+      }
+    },
   };
   /** What the map token shows of each shape: [k, cx, cy]. The disc's centre is drawing point (cx, cy), at k / 64 of the disc radius a unit, so the ring shows a window 128 / k units across. */
   FIGS.humanoid.crop = [2.8, 0, 21];
+  FIGS.beast.crop = [2.3, -22, 27];
   // A token's ring colour by side, with a line pattern that says it again in Parchment and in a grey print: foe solid, ally doubled, neutral dashed.
   const SIDES = { foe: "#c8372d", ally: "#2f7fd0", neutral: "#d9a521" };
   const sideOf = (o) => { const s = o && o.props && o.props.side; return s === "ally" || s === "neutral" ? s : "foe"; };
