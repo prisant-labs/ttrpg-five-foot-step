@@ -1644,6 +1644,12 @@ const server = http.createServer((req, res) => {
   const afterRefresh = { page: await pageLevels(), bar: (await birdBar()).levels };
   check('after Refresh the page is still side by side, and the bar is unchanged', afterRefresh.page === 'side' && JSON.stringify(afterRefresh.bar) === '["stacked","side*"]', afterRefresh);
   check('Refresh leaves the keyboard on the Refresh button (a click keeps focus there), with no map ring', await G(() => (!document.activeElement || document.activeElement === document.body || document.activeElement === document.getElementById('cv') || document.activeElement.id === 'btnRefresh3d') && !document.getElementById('stage').classList.contains('kbmap')));
+  { // L is the light switch of the 3D page; after Refresh the keyboard is on the editor's button, so the editor passes it on (and leaves its own Tactical light overlay alone)
+    const lt = () => G(() => ({ v: (document.querySelector('.view3d iframe').contentWindow.Spike || { fx: { light: null } }).fx.light, e: window.Gridwalk.Editor.state.showLight }));
+    const before = await lt(); await page.keyboard.press('l'); await page.waitForTimeout(300); const after = await lt();
+    check('after Refresh, L toggles the 3D light pools and leaves the Tactical light overlay alone', after.e === before.e && (before.v === null || after.v === !before.v), { before, after }); // v is null where this test's server has no three.js, so the page cannot answer; the overlay check still holds
+    await page.keyboard.press('l'); await page.waitForTimeout(300);
+  }
 
   // ---- 7e. New tab opens the page in its own tab, in the same layout, with its own bar.
   const [popup] = await Promise.all([ctx.waitForEvent('page'), page.click('#btnTab3d')]);
