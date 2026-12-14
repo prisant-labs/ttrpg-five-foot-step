@@ -705,16 +705,17 @@ const Render2D = (() => {
   };
   const typeSeed = (id) => { let h = 7; for (let i = 0; i < id.length; i++) h = (h * 31 + id.charCodeAt(i)) | 0; return Math.abs(h); };
   /** A creature on the map. It stands upright whatever its turn (an upside-down portrait reads as a mistake). Its figure is the part worth caching, and is the same for every creature
-      of a type, so that is what goes through the kit cache, under a pen seed fixed by the type; the disc, the ring and the badge differ with the side and the label and are drawn straight. */
+      of a type, so that is what goes through the kit cache, under a pen seed fixed by the type; the disc, the ring and the badge differ with the side and the label and are drawn straight.
+      A Huge or Gargantuan figure, too big for a copy, is copied at a smaller scale (kitCopy): drawn straight each frame it slowed a pan by several milliseconds. */
   function drawCreature(c, o, e, alpha) {
     const [ew, eh] = effSize(o), side = sideOf(o), R = creatureR(e.creature, ew, eh), pos = SEED;
     LX = LY = 0.707;
     c.save(); c.translate(o.x, o.y);
     c.lineWidth = DETAIL ? 0.045 : 0.075; c.lineJoin = "round"; c.lineCap = "round"; c.globalAlpha = alpha == null ? 1 : alpha;
     c.save(); c.translate(ew / 2, eh / 2); tokenDisc(c, R, SIDES[side]); c.restore();
-    if ((alpha == null || alpha === 1) && c.getTransform) {
+    if (c.getTransform) { // a ghost (alpha under 1) blits the same copy
       SEED = typeSeed(e.typeId);
-      try { drawKitIcon(c, (g, w, h) => guardedFigure(g, e, w, h), "cr:" + e.typeId, { w: ew, h: eh, rotation: 0 }); } finally { SEED = pos; }
+      try { drawKitIcon(c, (g, w, h) => guardedFigure(g, e, w, h), "cr:" + e.typeId, { w: ew, h: eh, rotation: 0, cap: true, alpha: alpha == null ? 1 : alpha }); } finally { SEED = pos; }
     } else guardedFigure(c, e, ew, eh);
     c.translate(ew / 2, eh / 2); tokenRing(c, R, side, o.props && o.props.label);
     c.restore();
@@ -900,15 +901,21 @@ const Render2D = (() => {
     for (const [k, v] of kitCache) if (v.pass < kitKeep) { kitCache.delete(k); kitPx -= v.n; if (fits()) return true; }
     kitFull = kitPass; return false;
   }
-  function kitCopy(icon, w, h, a, b, cc, d, lw) {
+  // A look over KIT_BIG pixels is drawn straight, except a creature's figure (cap): that is copied at a scale of 0.6 to 1 that fits, and blitted up.
+  function kitCopy(icon, w, h, a, b, cc, d, lw, cap) {
     const pad = KIT_PAD, px = 2;
-    let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
-    for (const x of [-pad, w + pad]) for (const y of [-pad, h + pad]) { const X = a * x + cc * y, Y = b * x + d * y; x0 = Math.min(x0, X); x1 = Math.max(x1, X); y0 = Math.min(y0, Y); y1 = Math.max(y1, Y); }
-    x0 -= px; y0 -= px; x1 += px; y1 += px;
-    const tx = -Math.floor(x0), ty = -Math.floor(y0), W = Math.ceil(x1) + tx + 1, H = Math.ceil(y1) + ty + 1;
-    if (W * H > KIT_BIG) return null;
+    let k = 1, tx, ty, W, H;
+    for (let pass = 0; ; pass++) {
+      let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+      for (const x of [-pad, w + pad]) for (const y of [-pad, h + pad]) { const X = k * (a * x + cc * y), Y = k * (b * x + d * y); x0 = Math.min(x0, X); x1 = Math.max(x1, X); y0 = Math.min(y0, Y); y1 = Math.max(y1, Y); }
+      x0 -= px; y0 -= px; x1 += px; y1 += px;
+      tx = -Math.floor(x0); ty = -Math.floor(y0); W = Math.ceil(x1) + tx + 1; H = Math.ceil(y1) + ty + 1;
+      if (W * H <= KIT_BIG) break;
+      if (!cap || pass) return null;
+      k = Math.sqrt(KIT_BIG / (W * H)) * 0.97; if (k < 0.6) return null;
+    }
     const cv = document.createElement("canvas"); cv.width = W; cv.height = H; kitBuilt++;
-    const g = cv.getContext("2d"); g.setTransform(a, b, cc, d, tx, ty);
+    const g = cv.getContext("2d"); g.setTransform(a * k, b * k, cc * k, d * k, tx, ty);
     g.lineWidth = lw; g.lineJoin = "round"; g.lineCap = "round"; // what drawObject sets before it calls an icon
     icon(g, w, h);
     if (kitProbe) { // test hook: a copy whose outer pixel ring holds ink may have been cropped
@@ -916,8 +923,9 @@ const Render2D = (() => {
       for (let i = 0; i < W; i++) for (const j of [0, H - 1]) if (e[(j * W + i) * 4 + 3]) { kitEdge++; i = W; break; }
       for (let j = 1; j < H - 1; j++) for (const i of [0, W - 1]) if (e[(j * W + i) * 4 + 3]) { kitEdge++; j = H; break; }
     }
-    return { cv, tx, ty };
+    return { cv, tx, ty, k };
   }
+  /** Draws a look from the cache (or straight). */
   function drawKitIcon(c, icon, name, o) {
     const M = c.getTransform(), a = M.a, b = M.b, cc = M.c, d = M.d, rel = 1e-6 * (Math.abs(a) + Math.abs(b) + Math.abs(cc) + Math.abs(d));
     if (kitDirect || !((Math.abs(b) < rel && Math.abs(cc) < rel) || (Math.abs(a) < rel && Math.abs(d) < rel))) { icon(c, o.w, o.h); return; }
@@ -926,13 +934,16 @@ const Render2D = (() => {
     const key = [name, SKETCH ? 1 : PAINT ? 2 : 0, INK, PAPER[0], PAPER[1], PAPER[2], DETAIL ? 1 : 0, w, h, o.rotation || 0, Math.round(a * 1e3), Math.round(b * 1e3), Math.round(cc * 1e3), Math.round(d * 1e3), SKETCH ? SEED : 0].join("|");
     let ent = kitOff ? undefined : kitCache.get(key);
     if (!ent) {
-      ent = kitCopy(icon, w, h, a, b, cc, d, c.lineWidth) || { cv: null };
+      ent = kitCopy(icon, w, h, a, b, cc, d, c.lineWidth, o.cap) || { cv: null };
       ent.n = ent.cv ? ent.cv.width * ent.cv.height : 0;
       if (!kitOff && kitRoom(ent.n)) { kitCache.set(key, ent); kitPx += ent.n; }
     }
     ent.pass = kitPass;
     if (!ent.cv) { c.setTransform(a, b, cc, d, e, f); icon(c, w, h); return; }
-    c.save(); c.setTransform(1, 0, 0, 1, 0, 0); c.globalAlpha = 1; c.drawImage(ent.cv, e - ent.tx, f - ent.ty); c.restore();
+    const k = ent.k;
+    c.save(); c.setTransform(1, 0, 0, 1, 0, 0); c.globalAlpha = o.alpha == null ? 1 : o.alpha;
+    if (k < 1) c.drawImage(ent.cv, e - ent.tx / k, f - ent.ty / k, ent.cv.width / k, ent.cv.height / k); else c.drawImage(ent.cv, e - ent.tx, f - ent.ty);
+    c.restore();
   }
   function drawObject(c, o, alpha) {
     const entry = CATALOG_BY_ID[o.typeId], a = (o.rotation || 0) * Math.PI / 180, name = entry ? entry.icon2d : "unknown";

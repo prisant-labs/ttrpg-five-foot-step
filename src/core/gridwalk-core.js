@@ -428,7 +428,7 @@ const cr = (typeId, name, size, shape, skin, garb, feat, hf, wf) => {
     { kind: "billboard", height, w: height * 1.5 * (wf || SHAPE_W[shape]), lift: shape === "flyer" ? 0.25 : 0 }, ALL,
     { creature: { shape, size, skin, garb, feat } });
 };
-const SEE_THROUGH_DOORS =["portcullis", "barred", "archway"]; // closed, these still let sight through (edgeBlocksSight)
+const SEE_THROUGH_DOORS = ["portcullis", "barred", "archway"]; // closed, these still let sight through (edgeBlocksSight)
 const door = (typeId, name, type, variant, state) =>
   entry(typeId, "door", name, 1, 1, state !== "open", type !== "window" && !SEE_THROUGH_DOORS.includes(variant), { kind: "edge", height: 1 }, ALL,
     { placement: "edge", edge: { type, variant, state } });
