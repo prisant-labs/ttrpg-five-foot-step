@@ -10,7 +10,8 @@ if (!['chromium', 'firefox', 'webkit'].includes(browser)) {
 }
 const env = Object.assign({}, process.env, { E2E_BROWSER: browser });
 // The one list of browser scripts. `npm run e2e` runs this file too (for Chromium), so CI and a local run use the same list.
-// Add a new script on its own line, so two pull requests that each add one do not touch the same line. The order is the one `npm run e2e` used before this file ran it.
+// Add a new script on its own line, above your lane's end marker below, so pull requests built in parallel lanes never add at the same place.
+// With no lane, add it above `// ---- end lane C`. The order up to editor-creatures.cjs is the one `npm run e2e` used before this file ran it.
 const SCRIPTS = [
   'editor-regression.cjs',
   'editor-painted-doors.cjs',
@@ -27,6 +28,12 @@ const SCRIPTS = [
   'editor-kit-cache.cjs',
   'editor-repaint-seam.cjs',
   'editor-creatures.cjs',
+  // ---- lane A (creatures, #37): add above the end marker
+  // ---- end lane A
+  // ---- lane B (Bird's-eye, #46 objects for existing settings): add above the end marker
+  // ---- end lane B
+  // ---- lane C (tooling, #82, the rotate badge, #96 nine new settings): add above the end marker
+  // ---- end lane C
 ];
 function run(cmd, args) {
   console.log('\n==> ' + [cmd].concat(args).join(' ') + '  [' + browser + ']');

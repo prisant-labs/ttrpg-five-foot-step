@@ -60,7 +60,7 @@ Three lanes add content at the same time (#37 creatures, #46 objects and rooms f
 - `KIT_ICONS` (`04-render2d.js`), `FULLBRIGHT` and `FLOAT` (`05-raycaster.js`) are single statements. After each there is one comment line and one code line per lane (`[].forEach((id) => KIT_ICONS.add(id));`, `Object.assign(FLOAT, {});`). A lane edits only its own line.
 - `TERRAINS` is append-only, because `textureSet()` seeds floor textures by position. `SETTINGS` is appended to by #96 only, after `island`.
 - The Bird's-eye viewer's tables in `prototypes/spike3d/index.html` get the same blocks with #96 pull request 1.
-- A new browser script goes on its own line in the `SCRIPTS` list in `e2e/run-suite.cjs`, which `npm run e2e` runs.
+- A new browser script goes on its own line in the `SCRIPTS` list in `e2e/run-suite.cjs`, which `npm run e2e` runs, above its lane's end marker (`// ---- end lane A`, `B` or `C`), so two lanes never add at the same place.
 
 ### The base list, and where counts are checked
 
