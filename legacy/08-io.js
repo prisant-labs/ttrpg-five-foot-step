@@ -252,7 +252,108 @@ const IO = (() => {
     probeHost();
   }
 
-  return { init, save, exportPng, noteChange: () => markDirty(), pickFile, loadText, loadFile, markClean, flushAutosave, peekAutosave, restoreAutosave, selfCheck, toJSON, fileName, isDirty: () => dirty };
+  /* ---- Printing (#37): a print helper any page of true-size paper can go through, and the creature standee sheet built on it. ----
+     Pages are canvases drawn at 300 dots per inch. printPages puts them in #printRoot as images sized in CSS inches, and the @media print rules in head.html show only that. */
+  const PRINT_DPI = 300, PAPERS = { letter: { w: 2550, h: 3300 }, a4: { w: 2480, h: 3508 } };
+  const SIDE_COLORS = { foe: "#c8372d", ally: "#2f7fd0", neutral: "#d9a521" }; // as the map token's ring (04-render2d.js SIDES)
+  const SB_MARGIN = 0.4, SB_GUTTER = 0.12, SB_TAB = 0.5; // inches: the page margin, the gap between standees, and the depth of a base tab
+  /** Show canvases as full-sheet images in #printRoot and open the browser's print dialog. paper is "letter" or "a4". Resolves once the dialog has been asked for. */
+  async function printPages(pages, paper) {
+    const root = document.getElementById("printRoot");
+    let st = document.getElementById("printPage");
+    if (!st) { st = document.createElement("style"); st.id = "printPage"; document.head.append(st); }
+    st.textContent = "@page { size: " + (paper === "a4" ? "A4" : "letter") + "; margin: 0; }"; // each page already carries its own margin
+    const urls = [], imgs = [];
+    for (const cv of pages) {
+      const blob = await new Promise((res) => cv.toBlob(res, "image/png"));
+      if (!blob) throw new Error("This browser could not encode a page.");
+      const img = new Image(); img.src = URL.createObjectURL(blob); urls.push(img.src);
+      img.style.width = cv.width / PRINT_DPI + "in"; img.style.height = cv.height / PRINT_DPI + "in"; img.alt = "";
+      await img.decode().catch(() => {}); imgs.push(img);
+    }
+    root.replaceChildren(...imgs);
+    window.addEventListener("afterprint", () => { root.replaceChildren(); urls.forEach((u) => URL.revokeObjectURL(u)); }, { once: true });
+    window.print();
+  }
+  /** Save canvases as PNG files through the same route as the map image: name-1.png, name-2.png. Resolves true, false (no download route) or null (declined). */
+  async function savePages(pages, base) {
+    for (let i = 0; i < pages.length; i++) {
+      const blob = await new Promise((res) => pages[i].toBlob(res, "image/png"));
+      if (!blob) return false;
+      const ok = await saveBlob(blob, base + "-" + (i + 1) + ".png");
+      if (!ok) return ok;
+    }
+    return true;
+  }
+  /** What one standee prints, from the catalog: a base as wide as the creature's footprint (one inch a square) and two panels as big as its first-person billboard (sprite3d.w by height * 1.5 inches). */
+  function standeeSize(typeId) {
+    const e = CATALOG_BY_ID[typeId], n = e.footprint[0], pw = e.sprite3d.w, ph = e.sprite3d.height * 1.5;
+    return { n, pw, ph, w: Math.max(n, pw), h: 2 * SB_TAB + 2 * ph };
+  }
+  /** The standees to print for a level. counts maps a creature type to how many; each takes the next creature of that type in level order, with its side and its closing number. Any beyond the creatures there carry the next free numbers, as foes. */
+  function standeeItems(level, counts) {
+    const items = [];
+    for (const typeId of Object.keys(counts)) {
+      const objs = level.objects.filter((o) => o.typeId === typeId), nums = objs.map((o) => { const m = /(\d+)\s*$/.exec((o.props && o.props.label) || ""); return m ? +m[1] : 0; });
+      let top = Math.max(0, ...nums);
+      for (let i = 0; i < Math.max(0, Math.floor(counts[typeId])); i++) {
+        const o = objs[i], s = o && o.props && o.props.side;
+        items.push({ typeId, side: s === "ally" || s === "neutral" ? s : "foe", number: o && nums[i] ? nums[i] : ++top });
+      }
+    }
+    return items;
+  }
+  /** Where each standee goes: pages of rows, tallest first, as { item, x, y, w, h } in inches from the sheet's top left. */
+  function standeeLayout(items, paper) {
+    const sheet = PAPERS[paper] || PAPERS.letter, PW = sheet.w / PRINT_DPI, PH = sheet.h / PRINT_DPI;
+    const list = items.map((item) => Object.assign({ item }, standeeSize(item.typeId))).sort((a, b) => b.h - a.h);
+    const pages = [[]]; let x = SB_MARGIN, y = SB_MARGIN, rowH = 0;
+    for (const s of list) {
+      if (x > SB_MARGIN && x + s.w > PW - SB_MARGIN) { x = SB_MARGIN; y += rowH + SB_GUTTER; rowH = 0; }
+      if (y > SB_MARGIN && y + s.h > PH - SB_MARGIN - 0.2) { pages.push([]); x = SB_MARGIN; y = SB_MARGIN; rowH = 0; }
+      pages[pages.length - 1].push(Object.assign({}, s, { x, y })); x += s.w + SB_GUTTER; rowH = Math.max(rowH, s.h);
+    }
+    return pages[0].length ? pages : [];
+  }
+  /** Draw the pages. Each standee is a strip: base tab, a panel with the creature upside down, a dashed fold at the head, the same panel upright, base tab. Folded at the head the two panels stand in a tent, both upright, and the tabs fold under to make the base. Solid lines are cuts, dashed lines are folds. The pictures come from Raycaster.drawSprite, so they are the first-person drawing and nothing is added to the sprite cache. */
+  function standeePages(items, paper) {
+    const sheet = PAPERS[paper] || PAPERS.letter, D = PRINT_DPI, layout = standeeLayout(items, paper);
+    return layout.map((placed, pi) => {
+      const cv = document.createElement("canvas"); cv.width = sheet.w; cv.height = sheet.h;
+      const c = cv.getContext("2d"); c.fillStyle = "#fff"; c.fillRect(0, 0, cv.width, cv.height);
+      for (const s of placed) {
+        const { item, x, y, n, pw, ph, w } = s, cx = (x + w / 2) * D, tw = n * D, pwp = pw * D, php = ph * D, tab = SB_TAB * D;
+        const rows = [[0, tab, tw], [tab, tab + php, pwp], [tab + php, tab + 2 * php, pwp], [tab + 2 * php, 2 * tab + 2 * php, tw]], top = y * D;
+        c.save(); c.translate(0, top);
+        // the two panels: the upper one upside down (its feet are at the upper tab), the lower one upright
+        c.save(); c.translate(cx, rows[1][0] + php / 2); c.rotate(Math.PI); c.translate(-pwp / 2, -php / 2); Raycaster.drawSprite(c, item.typeId, pwp, php); c.restore();
+        c.save(); c.translate(cx - pwp / 2, rows[2][0]); Raycaster.drawSprite(c, item.typeId, pwp, php); c.restore();
+        // the base tabs: the side colour as a band along the outer edge, then the creature's number. The upper tab is turned so it reads upright once folded.
+        const band = tab * 0.34, col = SIDE_COLORS[item.side];
+        for (const [i, flip] of [[0, true], [3, false]]) {
+          c.save(); c.translate(cx, rows[i][0] + tab / 2); if (flip) c.rotate(Math.PI);
+          c.fillStyle = col; c.fillRect(-tw / 2, tab / 2 - band, tw, band);
+          if (item.side !== "foe") { c.strokeStyle = "#fff"; c.lineWidth = band * 0.14; c.setLineDash(item.side === "neutral" ? [band * 0.5, band * 0.35] : []); c.beginPath(); c.moveTo(-tw / 2, tab / 2 - band / 2); c.lineTo(tw / 2, tab / 2 - band / 2); c.stroke(); c.setLineDash([]); }
+          c.fillStyle = "#111"; c.font = "700 " + Math.round(tab * 0.5) + "px sans-serif"; c.textAlign = "center"; c.textBaseline = "middle";
+          c.fillText(String(item.number), 0, -band / 2, tw * 0.9); c.restore();
+        }
+        // cut line around the whole strip, then the three folds
+        c.strokeStyle = "#000"; c.lineWidth = 3; c.lineJoin = "miter"; c.beginPath();
+        rows.forEach(([y0, y1, rw], i) => { if (i === 0) c.moveTo(cx - rw / 2, y0); c.lineTo(cx + rw / 2, y0); c.lineTo(cx + rw / 2, y1); });
+        [...rows].reverse().forEach(([y0, y1, rw]) => { c.lineTo(cx - rw / 2, y1); c.lineTo(cx - rw / 2, y0); });
+        c.closePath(); c.stroke();
+        c.strokeStyle = "#333"; c.lineWidth = 3; c.setLineDash([16, 11]);
+        for (let i = 1; i < 4; i++) { const half = Math.min(rows[i - 1][2], rows[i][2]) / 2, fy = rows[i][0]; c.beginPath(); c.moveTo(cx - half, fy); c.lineTo(cx + half, fy); c.stroke(); }
+        c.setLineDash([]); c.restore();
+      }
+      c.fillStyle = "#777"; c.font = "30px sans-serif"; c.textAlign = "left"; c.textBaseline = "alphabetic";
+      c.fillText("Five Foot Step creature standees. Page " + (pi + 1) + " of " + layout.length + ". Print at 100% (actual size).", SB_MARGIN * D, sheet.h - 0.18 * D);
+      return cv;
+    });
+  }
+
+  return { init, save, exportPng, noteChange: () => markDirty(), pickFile, loadText, loadFile, markClean, flushAutosave, peekAutosave, restoreAutosave, selfCheck, toJSON, fileName, isDirty: () => dirty,
+    printPages, savePages, standeeItems, standeeLayout, standeePages, standeeSize };
 })();
 
 /* ======================================================================

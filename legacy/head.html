@@ -505,6 +505,15 @@ kbd { font: 10px/1 var(--font-mono); color: var(--muted); }
 }
 @media (prefers-reduced-motion: no-preference) { .toast { animation: rise .18s ease-out; } }
 @keyframes rise { from { transform: translateY(6px); opacity: .4; } to { transform: none; opacity: 1; } }
+/* Printing (the creature standees): only #printRoot prints, each page an image sized in inches. The page margin is drawn into the image, so @page has none (08-io.js sets its size). */
+#printRoot { display: none; }
+@media print {
+  html, body { height: auto; overflow: visible; background: #fff; }
+  body > :not(#printRoot) { display: none !important; }
+  #printRoot { display: block; }
+  #printRoot img { display: block; break-after: page; break-inside: avoid; }
+  #printRoot img:last-child { break-after: auto; }
+}
 </style>
 </head>
 <body>
@@ -600,6 +609,7 @@ kbd { font: 10px/1 var(--font-mono); color: var(--muted); }
 </div>
 <div id="modalRoot" hidden></div>
 <div id="toasts" aria-live="polite"></div>
+<div id="printRoot" aria-hidden="true"></div>
 <div id="mapMenu" class="menu" role="menu" aria-label="This map" hidden>
   <div class="cap" id="mapMenuCap"></div>
   <button id="btnRename" class="mi" type="button" role="menuitem">Rename map…</button>
@@ -625,6 +635,7 @@ kbd { font: 10px/1 var(--font-mono); color: var(--muted); }
   <hr>
   <button id="btnExport" class="mi" type="button" role="menuitem" title="Export the level you are looking at as a PNG image">Picture of this level (PNG)…</button>
   <button id="btnExportPlayer" class="mi" type="button" role="menuitem" title="Export a PNG without secret doors, hidden traps, DM markers, labels, notes or creatures">Player copy (PNG)…</button>
+  <button id="btnStandees" class="mi" type="button" role="menuitem" title="Print the creatures on this level as paper standees, one inch to a square">Print creature standees…</button>
 </div>
 <input id="fileInput" type="file" accept=".json,application/json" hidden>
 <script>

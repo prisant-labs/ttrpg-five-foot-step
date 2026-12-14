@@ -29,6 +29,7 @@ const SCRIPTS = [
   'editor-repaint-seam.cjs',
   'editor-creatures.cjs',
   // ---- lane A (creatures, #37): add above the end marker
+  'editor-standees.cjs',
   // ---- end lane A
   // ---- lane B (Bird's-eye, #46 objects for existing settings): add above the end marker
   // ---- end lane B

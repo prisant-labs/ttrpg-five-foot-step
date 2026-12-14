@@ -1420,6 +1420,41 @@ const UI = (() => {
       h("div", { class: "foot" }, btn("Cancel", closeModal), h("button", { class: "btn primary", type: "button", text: "Export PNG", "data-autofocus": true, onclick: () => { IO.exportPng({ pxPerCell: Number(ppc.value), styleId: style.value, showGrid: grid.checked, labels: labels.checked, player: player.checked, creatures: creatures.checked }); closeModal(); } })),
     ]);
   }
+  /** File > Print creature standees: pick how many of each creature type on this level, and the paper. Print sends the pages to the browser's print dialog;
+      Save pages as PNG is the way out when printing is blocked (a hosted viewer's frame can swallow window.print). */
+  function openStandees() {
+    const L = Editor.level(), types = new Map();
+    for (const o of L.objects) { const e = CATALOG_BY_ID[o.typeId]; if (e && e.creature) types.set(o.typeId, (types.get(o.typeId) || 0) + 1); }
+    const none = types.size === 0, paper = h("select", { id: "sb-paper" }, [["letter", "Letter (8.5 x 11 in)"], ["a4", "A4"]].map(([v, t]) => h("option", { value: v, text: t })));
+    const inputs = [...types].map(([id, n]) => h("input", { id: "sb-n-" + id, type: "number", min: 0, max: 99, value: n }));
+    const fields = [...types.keys()].map((id, i) => h("label", { for: "sb-n-" + id }, CATALOG_BY_ID[id].name, inputs[i]));
+    const out = h("p", { id: "sb-total", class: "hint" });
+    const items = () => IO.standeeItems(L, Object.fromEntries(inputs.map((f) => [f.id.slice(5), Math.max(0, Math.min(99, Math.floor(+f.value) || 0))])));
+    const go = (how) => async () => {
+      const list = items(), pages = IO.standeePages(list, paper.value);
+      closeModal();
+      if (how === "png") {
+        const ok = await IO.savePages(pages, IO.fileName(S().map).replace(".battlemap.json", "") + "-standees");
+        toast(ok ? "Saved " + pages.length + (pages.length === 1 ? " page." : " pages.") : ok === null ? "Save cancelled." : "Downloads are not available in this view. Use Print instead.", ok === false ? "error" : undefined);
+      } else IO.printPages(pages, paper.value).catch((e) => toast("Could not print: " + e.message, "error"));
+    };
+    const printBtn = h("button", { class: "btn primary", type: "button", id: "sb-print", text: "Print", "data-autofocus": true, onclick: go("print") }), pngBtn = h("button", { class: "btn", type: "button", id: "sb-png", text: "Save pages as PNG", onclick: go("png") });
+    const refresh = () => {
+      const list = items(), pages = IO.standeeLayout(list, paper.value).length;
+      out.textContent = list.length ? list.length + (list.length === 1 ? " standee" : " standees") + " on " + pages + (pages === 1 ? " page." : " pages.") : "Nothing to print: every count is zero.";
+      printBtn.disabled = pngBtn.disabled = !list.length;
+    };
+    inputs.forEach((f) => { f.oninput = refresh; }); paper.onchange = refresh;
+    if (none) printBtn.disabled = pngBtn.disabled = true; else refresh();
+    openModal([
+      h("h1", { text: "Print creature standees" }),
+      h("p", { text: none ? "There are no creatures on this level. Place some from the Creatures row of the object picker, then open this again." : "Each creature becomes a paper standee. Cut it out along the solid lines, fold it along the dashed lines, and glue the two base tabs together. The number on the tab matches the number on the map." }),
+      none ? null : h("div", { class: "name-row" }, fields, h("label", { for: "sb-paper" }, "Paper", paper)),
+      none ? null : out,
+      h("p", { class: "hint", text: "Print at 100% (actual size). One square is one inch." }),
+      h("div", { class: "foot" }, btn("Cancel", closeModal), pngBtn, printBtn),
+    ]);
+  }
   /** Fallback when the browser will not download: show the JSON to copy. */
   function openTextDump(title, message, text) {
     const area = h("textarea", { class: "dump", id: "dump-text", readOnly: true, value: text, "aria-label": "Map JSON" });
@@ -1649,7 +1684,7 @@ const UI = (() => {
     const menuItem = (id, fn) => { $(id).onclick = () => { closeMenu(); fn(); }; };
     menuItem("btnRename", openRename); menuItem("btnChangeSetting", openSettingPicker); menuItem("btnNewFromSetting", () => openNewMap(false));
     menuItem("btnNew", () => openNewMap(false)); menuItem("btnLoad", () => IO.pickFile());
-    menuItem("btnExport", () => openExport(false)); menuItem("btnExportPlayer", () => openExport(true));
+    menuItem("btnExport", () => openExport(false)); menuItem("btnExportPlayer", () => openExport(true)); menuItem("btnStandees", openStandees);
     // The rail's Setting item opens and closes the setting picker, so a press on it must not close the picker first.
     document.addEventListener("pointerdown", (ev) => { if (menuEl && !menuEl.contains(ev.target) && !menuAnchor.contains(ev.target) && !(menuEl === $("settingMenu") && ev.target.closest && ev.target.closest("#rail-setting"))) closeMenu(); }, true);
     window.addEventListener("resize", () => { closeMenu(); hoverCard.hide(true); });
