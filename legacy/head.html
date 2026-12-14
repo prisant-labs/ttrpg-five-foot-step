@@ -210,9 +210,11 @@ kbd { font: 10px/1 var(--font-mono); color: var(--muted); }
 .sub-head.open { border-color: transparent; background: none; padding-left: 2px; margin-top: 4px; }
 .sub-head.has-on { border-color: var(--brass); }
 .sub-head b { font-weight: 600; } .sub-head small { font: 400 10.5px/1 var(--font-mono); color: var(--muted); }
-.sub-strip { margin-left: auto; display: inline-flex; gap: 2px; }
-.sub-strip canvas { width: 24px; height: 24px; border-radius: 3px; background: var(--ink); display: block; }
-.sub-head.open .sub-strip { display: none; }
+/* The small drawn shape before a group's name (#82): the rail's icon drawing, in the heading's text colour. */
+.grp-mark { display: inline-flex; flex: none; color: var(--text); }
+.grp-mark svg { width: 15px; height: 15px; display: block; }
+.cat-head .grp-mark { margin-right: 8px; }
+.sub-head .grp-mark { margin-right: 2px; }
 .lib-all { display: flex; justify-content: flex-end; gap: 12px; margin-top: 5px; }
 .lib-all button { background: none; border: 0; padding: 0; font-size: 11.5px; color: var(--signal); }
 .lib-all button:hover { text-decoration: underline; }

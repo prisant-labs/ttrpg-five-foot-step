@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { CATALOG_BY_ID, Generators, SETTINGS, buildNav, canStand, locateObject, roundTripOk, type GenOptions, type GridMap } from "../src/core";
+import { sweepCases } from "./sweep/matrix.mjs";
 
 /**
  * Map sweep: generate many maps and check the rules every generated map should follow.
@@ -18,20 +19,8 @@ import { CATALOG_BY_ID, Generators, SETTINGS, buildNav, canStand, locateObject, 
  * Rules that hold for every map today are asserted directly, so they cannot be waved through by an update.
  */
 
-const SEEDS = ["sweep-a", "sweep-b", "sweep-c"];
-const SIZES: [number, number][] = [[5, 5], [6, 6], [7, 7], [8, 8], [12, 12], [20, 20], [30, 30], [60, 60], [40, 12], [9, 30]];
-
-type Case = { key: string; settingId: string; seed: string; opts: GenOptions };
-
-function cases(settingId: string): Case[] {
-  const out: Case[] = [];
-  for (const levels of Generators.levelChoices(settingId)) for (const [width, height] of SIZES) for (const seed of SEEDS)
-    out.push({ key: `${settingId} | levels ${levels} | ${width}x${height} | ${seed}`, settingId, seed, opts: { levels, width, height } });
-  // The density and hazard options, at the default size and level count.
-  for (const [density, hazards] of [["sparse", "none"], ["busy", "many"]] as const)
-    out.push({ key: `${settingId} | ${density} ${hazards} | default size | ${SEEDS[0]}`, settingId, seed: SEEDS[0], opts: { levels: Generators.defaultLevels(settingId), density, hazards } });
-  return out;
-}
+// The matrix itself (seeds, sizes, options) lives in tests/sweep/matrix.mjs, shared with `npm run gen-ab`.
+const cases = (settingId: string) => sweepCases(Generators, settingId);
 
 /** Rules that fail today on some maps. Each returns a problem description, or null when the map is fine. */
 function softProblems(m: GridMap, opts: GenOptions): string[] {

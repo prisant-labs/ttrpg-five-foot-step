@@ -1,6 +1,6 @@
 # Five Foot Step
 
-A battle map editor with a first-person walkthrough, for tabletop game masters. You draw a map on a grid in any of 33 settings, drop in prebuilt rooms, or generate a layout from a seed. Then you walk through it at eye level.
+A battle map editor with a first-person walkthrough, for tabletop game masters. You draw a map on a grid in any of more than 30 settings, drop in prebuilt rooms, or generate a layout from a seed. Then you walk through it at eye level.
 
 > **Status: private, pre-release.** The project was built under the working name Gridwalk, which survives in internal file names and storage keys. Nothing has been play-tested at a real table yet. The site is live at https://projects.prisantlabs.com/ttrpg-five-foot-step/ (see [Website](#website)).
 
@@ -14,7 +14,7 @@ All art is generated in code. The editor makes no network requests and needs no 
 | **Phase 2 app** | `src/` | A working foundation on Vite, React, TypeScript, PixiJS and React Three Fiber. It is not at feature parity with phase 1; [docs/ROADMAP.md](docs/ROADMAP.md) lists what is ported. |
 | **Prototypes** | `prototypes/` | The Style Lab, which compares six visual looks, and the three.js 3D Spike. They are kept for reference only. |
 
-Both apps share one data core and one save format, schema v2 ([docs/SCHEMA.md](docs/SCHEMA.md)). The content library holds 25 floors, 178 objects (27 of them creature tokens), 33 settings, 48 prebuilt rooms and scenes, and 15 sample maps.
+Both apps share one data core and one save format, schema v2 ([docs/SCHEMA.md](docs/SCHEMA.md)). The content library holds more than 20 floors, more than 170 objects including creature tokens, more than 30 settings, more than 45 prebuilt rooms and scenes, and 15 sample maps.
 
 ## Quick start
 
@@ -28,7 +28,7 @@ npm run dev            # phase 2 app; open the URL it prints
 npm run build:site     # the whole website into _site/
 ```
 
-`npm run check` should end with every test passing and the line `dist-legacy/gridwalk.html: ... bytes (budget 1500000)`. In the editor, the setting picker opens first: click a setting card and **Create map** for a generated starter layout, or the **Blank canvas** card (a section of its own, not one of the 33 settings) for an empty grid. Then press **Tab** to walk it in first person and **Esc** to come back. The **?** button opens the shortcuts. The gear button opens **Preferences**, with the **First-person detail** setting described under Controls below.
+`npm run check` should end with every test passing and the line `dist-legacy/gridwalk.html: ... bytes (budget 1500000)`. In the editor, the setting picker opens first: click a setting card and **Create map** for a generated starter layout, or the **Blank canvas** card (a section of its own, not one of the settings) for an empty grid. Then press **Tab** to walk it in first person and **Esc** to come back. The **?** button opens the shortcuts. The gear button opens **Preferences**, with the **First-person detail** setting described under Controls below.
 
 Browser tests use Playwright. CI runs them on every pull request that changes more than docs, and you can run them yourself:
 

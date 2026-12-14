@@ -425,7 +425,7 @@ const server = http.createServer((req, res) => {
   const capText = (await page.locator('#settingMenu .setcap').innerText()).replace(/\s+/g, ' ');
   check('the picker says the setting covers the whole map and every level', /whole map/.test(capText) && /levels?/.test(capText), capText);
   check('the picker says what a setting changes, and that changing it keeps what you drew', /colours/.test(capText) && /objects/i.test(capText) && /first-person/i.test(capText) && /keeps everything you drew/.test(capText), capText);
-  check('the picker lists all ' + nSettings + ' settings', (await page.locator('#settingMenu .setting-card').count()) === nSettings && nSettings === 33, await page.locator('#settingMenu .setting-card').count());
+  check('the picker lists all ' + nSettings + ' settings', (await page.locator('#settingMenu .setting-card').count()) === nSettings, await page.locator('#settingMenu .setting-card').count());
   const groupNames = (await page.locator('#settingMenu .set-group').allInnerTexts()).join('|');
   check('in five groups', (await page.locator('#settingMenu .set-group').count()) === 5, groupNames);
   check('the current setting is the one marked', JSON.stringify(await marked()) === '["dungeon"]', await marked());
@@ -1137,10 +1137,10 @@ const server = http.createServer((req, res) => {
   check('after the Door tool, the library still shows a picture for every door', doorPics.length >= 1 && doorPics.every(Boolean), doorPics);
   check('Object shows the object list, its kinds folded into rows', shows.object.lib === 'Objects' && shows.object.items >= 1 && shows.object.subs.length >= 5 && shows.object.pre === 0, shows.object);
   check('Prebuilt shows the prebuilt list', shows.prefab.lib === 'Prebuilts' && shows.prefab.subs.length === (await G(() => Gridwalk.Library.GROUPS.length)), shows.prefab);
-  // H2: every prebuilt group starts as one folded row with its count and up to four small pictures; Open all opens them all.
+  // H2: every prebuilt group starts as one folded row with its count and a drawn shape (#82), and no small pictures; Open all opens them all.
   await card('prefab').click(); await page.click('#libCloseAll'); await page.waitForTimeout(150);
-  const preRows = await G(() => [...document.querySelectorAll('#catalog .sub-head')].map((b) => ({ name: b.querySelector('b').textContent, n: +b.querySelector('small').textContent, pics: b.querySelectorAll('.sub-strip canvas').length, open: b.getAttribute('aria-expanded') === 'true' })));
-  check('the prebuilt groups are folded rows, each with its count and up to four pictures', preRows.length === 5 && preRows.every((r) => !r.open && r.n >= 1 && r.pics === Math.min(4, r.n)) && preRows.reduce((t, r) => t + r.n, 0) === (await G(() => Gridwalk.Library.PREFABS.length)), preRows);
+  const preRows = await G(() => [...document.querySelectorAll('#catalog .sub-head')].map((b) => ({ name: b.querySelector('b').textContent, n: +b.querySelector('small').textContent, pics: b.querySelectorAll('canvas').length, mark: !!b.querySelector('i.grp-mark svg'), open: b.getAttribute('aria-expanded') === 'true' })));
+  check('the prebuilt groups are folded rows, each with its count, a drawn shape and no pictures', preRows.length === 5 && preRows.every((r) => !r.open && r.n >= 1 && r.pics === 0 && r.mark) && preRows.reduce((t, r) => t + r.n, 0) === (await G(() => Gridwalk.Library.PREFABS.length)), preRows);
   await page.locator('#left').screenshot({ path: 'e2e/out/menu-left-prebuilt-folded.png' });
   await page.locator('#catalog .sub-head', { hasText: 'Rooms' }).click(); await page.waitForTimeout(150);
   check('clicking a row opens that group only', (await page.locator('#catalog .cat-grid.pre').count()) === 1 && (await page.locator('#catalog .sub-head.open').count()) === 1);
