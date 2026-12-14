@@ -609,7 +609,7 @@ const CATALOG = [
   // Rows go directly above a lane's own end marker; none above player_start (docs/ROADMAP.md, Adding content).
   // ---- #96 new settings: append above the end marker
   entry("dragon_eggs", "terrain", "Dragon eggs", 1, 1, false, false, bb(0.25), ["lair"]),
-  entry("great_skull", "decor", "Great skull", 2, 2, true, false, bb(0.5), ["lair"]),
+  entry("great_skull", "decor", "Great skull", 2, 2, false, false, bb(0.5), ["lair"]),
   entry("coin_scatter", "decor", "Scattered coins", 1, 1, false, false, flat(), ["lair"]),
   entry("scorch_mark", "decor", "Scorch mark", 2, 2, false, false, flat(), ["lair"]),
   // ---- end #96
