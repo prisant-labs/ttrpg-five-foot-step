@@ -107,6 +107,7 @@ const UI = (() => {
     menu.style.left = Math.max(8, Math.min(r.right + 6, window.innerWidth - w - 8)) + "px";
     menu.style.top = Math.max(8, Math.min(r.top, window.innerHeight - hh - 8)) + "px";
     row.setAttribute("aria-expanded", "true");
+    hoverCard.hide(true);
     menuEl = menu; menuAnchor = row; menuOpener = row.tabIndex >= 0 ? row : null;
     // As in toggleMenu: focus goes into the menu, so its keys reach it instead of the editor or the walker
     const first = menu.querySelector('.mi:not([aria-disabled="true"])');
@@ -246,7 +247,8 @@ const UI = (() => {
   };
   const toolSvg = (id) => '<svg class="i" viewBox="0 0 16 16"><path d="' + TOOL_ICONS[id] + '"/></svg>';
   /** "Shift+drag" becomes two key-caps joined by "+", then what it does. */
-  const keyChip = ([keys, what]) => h("span", {}, keys.split("+").map((k, i) => [i ? "+" : null, h("kbd", { text: k })]), what);
+  const keyCaps = (keys, plus) => keys.split("+").map((k, i) => [i ? plus() : null, h("kbd", { text: k })]);
+  const keyChip = ([keys, what]) => h("span", {}, keyCaps(keys, () => "+"), what);
   const hasBelow = () => !!levelBelow(S().map, Editor.level());
   /** The tool's current choice for the right side of the bar, or null. key changes whenever what it shows changes. */
   function toolChoice(st) {
@@ -442,6 +444,7 @@ const UI = (() => {
     menu.style.left = Math.max(8, Math.min(alignRight ? r.right - w : r.left, window.innerWidth - w - 8)) + "px";
     menu.style.top = (r.bottom + 6) + "px";
     anchor.setAttribute("aria-expanded", "true");
+    hoverCard.hide(true);
     menuEl = menu; menuAnchor = anchor; menuOpener = opener && opener.tagName === "BUTTON" ? opener : anchor;
     // Focus goes into the menu, so its keys reach it (menuKeys) instead of the editor's shortcuts or the walker.
     const first = menu.querySelector(".setting-card.on") || menu.querySelector("button:not([disabled])");
@@ -520,6 +523,83 @@ const UI = (() => {
   function openPanel(key) { panel = key; setPanelOpen(true); renderPanel(); }
   function renderPanel() { renderToolOptions(); renderCatalog(); renderProps(); renderRail(); }
   const railIcon = (d) => '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" stroke-linecap="round"><path d="' + d + '"/></svg>';
+  /** The hover card for a drawing tool in the rail (#76): its name and key, the hint, and each modifier key, all read from TOOLS so
+      the bar along the bottom and the card never disagree. It shows 400 ms after the pointer rests on a tool, at once while another
+      card is open, and at once for keyboard focus (:focus-visible). It needs the panel open: the card sits inside the panel, never over the map.
+      The rail is rebuilt on every tool change, so tools are tracked by id. A dismissed card stays shut for that tool (latch) until the
+      pointer or the focus leaves it, so the button the rebuild puts under a resting pointer does not bring the card back. */
+  const hoverCard = (() => {
+    const DELAY = 400;
+    let el = null, timer = 0, shown = null, hoverId = null, focusId = null, latchP = null, latchK = null, pressed = false, muted = false;
+    const idOf = (t) => { const b = t && t.closest ? t.closest("#rail .ri[data-tool]") : null; return b ? b.dataset.tool : null; };
+    const btnOf = (id) => $("rail").querySelector('.ri[data-tool="' + id + '"]');
+    const mayShow = () => panelOpen() && !menuEl && !modalOpen() && !pressed && !Editor.state.drag && !document.hidden;
+    function hide(latch) {
+      clearTimeout(timer); timer = 0;
+      if (latch) { latchP = hoverId; latchK = focusId; }
+      if (!el || shown === null) { shown = null; return; }
+      el.hidden = true; shown = null;
+      for (const b of $("rail").querySelectorAll('[aria-describedby="hcard"]')) b.removeAttribute("aria-describedby");
+    }
+    function show(id) {
+      const t = TOOLS.find((x) => x.id === id), btn = btnOf(id), left = $("left").getBoundingClientRect();
+      if (!t || !btn || !mayShow() || left.width < 100) return;
+      if (!el) { el = h("div", { id: "hcard", role: "tooltip", hidden: true }); document.body.append(el); }
+      el.replaceChildren(
+        h("div", { class: "hc-head" }, h("span", { class: "hc-icon", innerHTML: railIcon(TOOL_ICONS[id]) }), h("b", { text: t.name }), h("kbd", { text: t.key })),
+        h("p", { text: t.hint }),
+        h("ul", {}, t.keys.map(([keys, what]) => h("li", {}, h("span", { class: "k" }, keyCaps(keys, () => h("span", { class: "hc-plus", text: "+" }))), h("span", { text: what })))));
+      el.hidden = false;
+      for (const b of $("rail").querySelectorAll('[aria-describedby="hcard"]')) b.removeAttribute("aria-describedby");
+      btn.setAttribute("aria-describedby", "hcard");
+      // Inside the panel, beside the tool; kept above the line along the bottom. The arrow stays on the tool.
+      const r = btn.getBoundingClientRect(), bottom = $("status").getBoundingClientRect().top, w = Math.min(258, left.width - 16);
+      el.style.width = w + "px"; el.style.left = (left.left + 8) + "px";
+      const ch = el.offsetHeight, top = Math.max(left.top + 4, Math.min(r.top - 6, bottom - ch - 4));
+      el.style.top = top + "px";
+      el.style.setProperty("--arrow", Math.max(10, Math.min(ch - 20, r.top + r.height / 2 - top - 5)) + "px");
+      shown = id;
+    }
+    function over(ev) {
+      if (ev.pointerType !== "mouse" && ev.pointerType !== "pen") return;
+      pressed = ev.buttons !== 0;
+      const id = idOf(ev.target);
+      if (id === null) { // the gap between two tools keeps an open card; any other rail item closes it
+        if (ev.target.closest && ev.target.closest("#rail .ri, #rail .rail-sep")) { hoverId = null; latchP = null; hide(); } else if (shown === null) clearTimeout(timer);
+        return;
+      }
+      hoverId = id;
+      if (id !== latchP) latchP = null; else return;
+      if (shown === id) return;
+      clearTimeout(timer);
+      if (shown !== null) { show(id); return; }
+      if (pressed) return;
+      timer = setTimeout(() => { if (hoverId === id && id !== latchP) show(id); }, DELAY);
+    }
+    function init() {
+      const rail = $("rail"), doc = document;
+      rail.addEventListener("pointerover", over);
+      rail.addEventListener("pointerleave", () => { hoverId = null; latchP = null; hide(); });
+      doc.addEventListener("pointerdown", () => { pressed = true; hide(true); }, true);
+      doc.addEventListener("pointerup", () => { pressed = false; }, true);
+      doc.addEventListener("pointercancel", () => { pressed = false; }, true);
+      doc.addEventListener("keydown", (ev) => { if (ev.key === "Escape") hide(true); }, true);
+      doc.addEventListener("scroll", () => hide(true), true);
+      window.addEventListener("blur", () => { hide(true); pressed = false; });
+      rail.addEventListener("focusin", (ev) => {
+        const id = idOf(ev.target);
+        if (id !== focusId) latchK = null;
+        focusId = id;
+        if (id === null) { hide(); return; }
+        if (muted || id === latchK || !ev.target.matches(":focus-visible")) return;
+        clearTimeout(timer); show(id);
+      });
+      rail.addEventListener("focusout", () => { focusId = null; latchK = null; hide(); });
+    }
+    /** The rail has been rebuilt: the card's tool may be gone, so close it, and keep it shut for the tool under the pointer or focus. */
+    const rebuilt = (restore) => { hide(true); const k = focusId; muted = true; try { restore(); } finally { muted = false; } latchK = focusId === null ? null : k === focusId ? k : null; };
+    return { init, hide, rebuilt };
+  })();
   /** The rail. The tool in use is filled in brass; the item whose panel is open has a grey fill. It runs on every edit, so it only rebuilds when that changes. */
   function renderRail() {
     const st = S(), open = panelOpen(), n = st.map ? st.map.levels.length : 1, shown = shownPanel(), key = [st.tool, shown, open, st.levelIndex, n].join("|");
@@ -529,7 +609,7 @@ const UI = (() => {
     const kids = [];
     for (const id of DRAW_TOOLS) {
       const t = TOOLS.find((x) => x.id === id), on = st.tool === id, isOpen = !on && open && shown === id;
-      kids.push(item({ "data-tool": id, class: "ri" + (on ? " on" : isOpen ? " open" : ""), "aria-pressed": on ? "true" : "false", title: (RAIL_LABEL[id] || t.name) + " (" + t.key + "): " + t.hint }, TOOL_ICONS[id], RAIL_LABEL[id] || t.name, h("kbd", { text: t.key })));
+      kids.push(item({ "data-tool": id, class: "ri" + (on ? " on" : isOpen ? " open" : ""), "aria-pressed": on ? "true" : "false" }, TOOL_ICONS[id], RAIL_LABEL[id] || t.name, h("kbd", { text: t.key })));
       if (id === "door") kids.push(h("div", { class: "rail-sep", "aria-hidden": "true" }));
     }
     kids.push(h("div", { class: "rail-sep", "aria-hidden": "true" }));
@@ -542,8 +622,10 @@ const UI = (() => {
     // A rebuild would drop the keyboard onto the page: give it back to the item that had it (Enter on a rail item re-runs this).
     const had = $("rail").contains(document.activeElement) && document.activeElement.matches(".ri") ? document.activeElement : null;
     const was = had && (had.dataset.tool ? '[data-tool="' + had.dataset.tool + '"]' : '[data-panel="' + had.dataset.panel + '"]');
-    $("rail").replaceChildren(...kids);
-    if (was) { const again = $("rail").querySelector(was); if (again) again.focus({ preventScroll: true }); }
+    hoverCard.rebuilt(() => {
+      $("rail").replaceChildren(...kids);
+      if (was) { const again = $("rail").querySelector(was); if (again) again.focus({ preventScroll: true }); }
+    });
   }
   /** A drawing tool's rail item: it picks the tool and opens its panel. On the tool already in use with its panel open, it closes the panel. */
   function railTool(id) {
@@ -1017,7 +1099,7 @@ const UI = (() => {
 
   /* ---------------- modals ---------------- */
   function openModal(content, onClose, extraClass) {
-    closeModal(); closeMenu();
+    closeModal(); closeMenu(); hoverCard.hide(true);
     const root = $("modalRoot"), box = h("div", { class: "modal" + (extraClass ? " " + extraClass : ""), role: "dialog", "aria-modal": "true" }, content);
     root.replaceChildren(box); root.hidden = false;
     root.onpointerdown = (ev) => { if (ev.target === root) closeModal(); };
@@ -1561,7 +1643,8 @@ const UI = (() => {
     menuItem("btnExport", () => openExport(false)); menuItem("btnExportPlayer", () => openExport(true));
     // The rail's Setting item opens and closes the setting picker, so a press on it must not close the picker first.
     document.addEventListener("pointerdown", (ev) => { if (menuEl && !menuEl.contains(ev.target) && !menuAnchor.contains(ev.target) && !(menuEl === $("settingMenu") && ev.target.closest && ev.target.closest("#rail-setting"))) closeMenu(); }, true);
-    window.addEventListener("resize", () => closeMenu());
+    window.addEventListener("resize", () => { closeMenu(); hoverCard.hide(true); });
+    hoverCard.init();
     // The view switcher. Clicking the view you are in does nothing, except Bird's-eye, where it refreshes the 3D view.
     $("btnView2d").onclick = () => { close3d(); if (S().mode === "fp") Raycaster.exit(); };
     $("btnView3d").onclick = open3d;
