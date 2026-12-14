@@ -140,17 +140,17 @@ const Raycaster = (() => {
     return out;
   }
   /* High-only detail (#45). Every helper below is called only when a drawing function was given a detail stream `h`, which happens at 128 px
-     only. All of it draws on the 64-unit grid T in steps of half a unit, which is exactly one pixel at 128 px; no line is thinner than that.
-     Contrast stays low because the raycaster has no mipmaps, and 1 px lines with high contrast would sparkle at a distance: alpha .3 or less
-     on stone, wood and cloth (mostly under .2), and up to .4 on the metal fittings (brass, iron, bronze), where the mark is only a lighter or
+     only. Most of it draws on the 64-unit grid T in half-unit steps (one pixel at 128 px); strokes (cracks, knots, arch lines) antialias, and a few marks sit off the grid. Grain, sheen and rivet marks are a whole unit (2 px) wide, because a one-pixel mark blinks as the camera moves.
+     Contrast stays low because the raycaster has no mipmaps, and 1 px lines with high contrast would sparkle at a distance: alpha about .3 or less
+     on stone, wood and cloth (mostly under .2; the chipped corner is .5 of the joint colour, a shade darker than the stone), and up to .4 on the metal fittings (brass, iron, bronze), where the mark is only a lighter or
      darker shade of the same metal. Tones are the texture's own colours darkened or lightened, plus the brass and iron the doors already use. */
   const q2 = (v) => Math.round(v * 2) / 2;
-  /** n grain lines of half a unit across and a few units long, inside the rectangle, along its long axis (vert: up and down). */
+  /** n grain lines of one unit across and a few units long, inside the rectangle, along its long axis (vert: up and down). */
   const hiLines = (c, h, x, y, w, hh, n, col, vert) => {
     c.fillStyle = col;
     for (let i = 0; i < n; i++) {
-      if (vert) { const len = Math.min(hh, 5 + h() * hh * 0.7); c.fillRect(q2(x + h() * (w - 0.5)), q2(y + h() * (hh - len)), 0.5, len); }
-      else { const len = Math.min(w, 5 + h() * w * 0.7); c.fillRect(q2(x + h() * (w - len)), q2(y + h() * (hh - 0.5)), len, 0.5); }
+      if (vert) { const len = Math.min(hh, 5 + h() * hh * 0.7); c.fillRect(q2(x + h() * (w - 1)), q2(y + h() * (hh - len)), 1, len); }
+      else { const len = Math.min(w, 5 + h() * w * 0.7); c.fillRect(q2(x + h() * (w - len)), q2(y + h() * (hh - 1)), len, 1); }
     }
   };
   /** A half-unit edge light on the top and left of a rectangle and edge shade on the bottom and right, inside it. */
@@ -158,10 +158,9 @@ const Raycaster = (() => {
     c.fillStyle = "rgba(255,255,255," + la + ")"; c.fillRect(x, y, w, 0.5); c.fillRect(x, y, 0.5, hh);
     c.fillStyle = "rgba(0,0,0," + da + ")"; c.fillRect(x, y + hh - 0.5, w, 0.5); c.fillRect(x + w - 0.5, y, 0.5, hh);
   };
-  /** A nail head or rivet: a one-unit dark dot with a half-unit glint, centred on x, y. */
+  /** A nail head or rivet: a one-unit dark dot, centred on x, y. It has no glint: a half-unit glint is one texel and blinks as the camera moves. */
   const hiRivet = (c, x, y) => {
     c.fillStyle = "rgba(0,0,0,.3)"; c.fillRect(x - 0.5, y - 0.5, 1, 1);
-    c.fillStyle = "rgba(255,255,255,.22)"; c.fillRect(x - 0.5, y - 0.5, 0.5, 0.5);
   };
   const GEN = {
     blocks(c, a, b, r, o, h) {
@@ -296,8 +295,8 @@ const Raycaster = (() => {
           for (let i = 0; i < n; i++) {
             const p0 = i * pw, bx = vert ? p0 : 0, by = vert ? 0 : p0, bw = vert ? pw : T, bh = vert ? T : pw;
             // a lit and a shaded edge at the seam, then wood grain along the board and, now and then, a knot
-            c.fillStyle = "rgba(0,0,0,.1)"; if (vert) c.fillRect(p0 + 1, 0, 0.5, T); else c.fillRect(0, p0 + 1, T, 0.5);
-            c.fillStyle = "rgba(255,255,255,.07)"; if (vert) c.fillRect(p0 + 1.5, 0, 0.5, T); else c.fillRect(0, p0 + 1.5, T, 0.5);
+            c.fillStyle = "rgba(0,0,0,.1)"; if (vert) c.fillRect(p0 + 1, 0, 1, T); else c.fillRect(0, p0 + 1, T, 1);
+            c.fillStyle = "rgba(255,255,255,.07)"; if (vert) c.fillRect(p0 + 2, 0, 1, T); else c.fillRect(0, p0 + 2, T, 1);
             hiLines(c, h, bx, by + (vert ? 0 : 2), bw - (vert ? 2 : 0), bh - (vert ? 0 : 3), 4 + ((h() * 3) | 0), "rgba(0,0,0,.12)", vert);
             hiLines(c, h, bx, by + (vert ? 0 : 2), bw - (vert ? 2 : 0), bh - (vert ? 0 : 3), 2, "rgba(255,255,255,.07)", vert);
             if (h() < 0.4) {
@@ -418,7 +417,7 @@ const Raycaster = (() => {
         c.save();
         hiBevel(c, 0, 8, T, 4, 0.16, 0.28); hiBevel(c, 0, 50, T, 4, 0.16, 0.28);
         for (let x = 4; x < T; x += 8) { hiRivet(c, x, 10); hiRivet(c, x, 52); }
-        hiBevel(c, 50, 30, 5, 6, 0.3, 0.3); c.fillStyle = "rgba(0,0,0,.4)"; c.fillRect(52, 32, 1, 2);
+        hiBevel(c, 50, 30, 5, 6, 0.3, 0.3); c.fillStyle = "rgba(0,0,0,.4)"; c.fillRect(51.5, 31.5, 2, 3);
         for (let i = 0; i < 9; i++) { c.fillStyle = "rgba(0,0,0,.1)"; c.fillRect(q2(2 + h() * 58), q2(56 + h() * 7), 1 + ((h() * 3) | 0) * 0.5, 0.5); }
         c.restore();
       }
@@ -509,8 +508,8 @@ const Raycaster = (() => {
       if (h) { // High: a sheen on each fold's crest and a crease in each trough (where the base shading peaks), a shadow under the rod, rings on the rod, a stitched hem
         c.save();
         for (let k = 0; k < 8; k++) {
-          c.fillStyle = "rgba(255,255,255,.1)"; c.fillRect(q2(6.732 + k * 8.976), 8, 0.5, T - 14);
-          c.fillStyle = "rgba(0,0,0,.14)"; c.fillRect(q2(2.244 + k * 8.976), 8, 0.5, T - 14);
+          c.fillStyle = "rgba(255,255,255,.07)"; c.fillRect(Math.round(6.732 + k * 8.976), 8, 1, T - 14);
+          c.fillStyle = "rgba(0,0,0,.09)"; c.fillRect(Math.round(2.244 + k * 8.976), 8, 1, T - 14);
         }
         c.fillStyle = "rgba(0,0,0,.18)"; c.fillRect(0, 7, T, 1);
         for (let x = 6; x < T; x += 12) { c.fillStyle = "rgba(0,0,0,.3)"; c.fillRect(x, 0, 1.5, 7); c.fillStyle = "rgba(255,255,255,.2)"; c.fillRect(x - 0.5, 1.5, 0.5, 4); }
