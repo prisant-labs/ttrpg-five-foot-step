@@ -783,46 +783,43 @@ const UI = (() => {
     return b;
   }
   /** A group heading that folds its group away. The folded groups are kept in this browser (gridwalk.collapsed). While searching, every group is open. */
-  function libHead(id, title, count, open, group) {
-    const b = h("button", { type: "button", class: "cat-head" + (open ? " open" : ""), "aria-expanded": open ? "true" : "false", onclick: () => { if (collapsed.has(id)) collapsed.delete(id); else collapsed.add(id); store.set("collapsed", [...collapsed]); renderCatalog(); } }, h("span", { text: title }), h("small", { text: count }));
+  function libHead(id, title, count, open, group, mark) {
+    const b = h("button", { type: "button", class: "cat-head" + (open ? " open" : ""), "aria-expanded": open ? "true" : "false", onclick: () => { if (collapsed.has(id)) collapsed.delete(id); else collapsed.add(id); store.set("collapsed", [...collapsed]); renderCatalog(); } }, groupMark(mark), h("span", { text: title }), h("small", { text: count }));
     if (group) b.dataset.group = group;
     return b;
   }
-  // The strip pictures are their own small canvases: a canvas can sit in only one place, and the open grids use the big ones.
-  const stripThumbs = { settingId: null, byKey: new Map() };
-  function stripPic(key, draw) {
-    if (!stripThumbs.byKey.has(key)) { const cv = h("canvas", { width: 48, height: 48, "aria-hidden": "true" }); draw(cv); stripThumbs.byKey.set(key, cv); }
-    return stripThumbs.byKey.get(key);
-  }
-  /** One kind as a folding row (H2): its name, its count and, while folded, its first four pictures. Searching opens every row. */
-  function subRow(id, name, count, open, pics, ids) {
+  // A small drawn shape before a group's name (#82). It uses the rail's icon drawing (railIcon), follows the heading's text colour,
+  // and is hidden from screen readers: the name beside it says the same thing. It is an <i>, not a span, so code that reads a heading's name from its span still finds the name. The kinds inside a group get none.
+  const GROUP_MARKS = {
+    picks: "M8 2l1.8 3.7 4 .6-2.9 2.8.7 4L8 11.2 4.4 13.1l.7-4L2.2 6.3l4-.6z",
+    rest: "M2.5 2.5h4.5v4.5H2.5zM9 2.5h4.5v4.5H9zM2.5 9h4.5v4.5H2.5zM9 9h4.5v4.5H9z",
+    other: "M2 8h9M8 4.5L11.5 8 8 11.5M14 3v10",
+    Rooms: "M3 3h10v10H3zM3 8.5h2.5",
+    Dungeon: "M3 14V7a5 5 0 0110 0v7M6 14v-4a2 2 0 014 0v4",
+    Buildings: "M2 8l6-5 6 5M4 7v6.5h8V7M7 13.5V10h2v3.5",
+    Outdoors: "M2 13.5L8 3l6 10.5zM8 13.5V9.5",
+    Nature: "M3 13C3 7 7 3 13 3c0 6-4 10-10 10zM3 13l6-6",
+  };
+  const groupMark = (key) => (GROUP_MARKS[key] ? h("i", { class: "grp-mark", "aria-hidden": "true", innerHTML: railIcon(GROUP_MARKS[key]) }) : null);
+  /** One kind as a folding row (H2): its name and its count, with a drawn shape before it when it is a group (mark). Searching opens every row. */
+  function subRow(id, name, count, open, mark, ids) {
     const b = h("button", { type: "button", class: "sub-head" + (open ? " open" : ""), "data-sub": id, "aria-expanded": open ? "true" : "false",
       title: (open ? "Fold " : "Open ") + name, onclick: () => { if (libOpen.has(id)) libOpen.delete(id); else libOpen.add(id); store.set("libOpen", [...libOpen]); renderCatalog(); } },
-      h("b", { text: name }), h("small", { text: count }), open ? null : h("span", { class: "sub-strip" }, pics()));
+      groupMark(mark), h("b", { text: name }), h("small", { text: count }));
     b.dataset.ids = ids.join(" ");
     return b;
   }
   /** Objects in CATEGORIES order, each kind a folding row; kinds the list does not hold are left out. */
   function byKind(items, settingId, gid, q) {
     const out = [], known = new Set(CATEGORIES.map((c) => c.id));
-    if (stripThumbs.settingId !== settingId) { stripThumbs.settingId = settingId; stripThumbs.byKey.clear(); }
     for (const cat of CATEGORIES.concat([{ id: null, name: "Other" }])) {
       const some = items.filter((e) => (cat.id ? e.category === cat.id : !known.has(e.category)));
       if (!some.length) continue;
       const id = gid + ":" + (cat.id || "other"), open = !!q || libOpen.has(id);
-      out.push(subRow(id, cat.name, String(some.length), open, () => some.slice(0, 4).map((e) => stripPic(e.typeId, (cv) => Render2D.thumb(cv, e, settingId))), some.map((e) => e.typeId)));
+      out.push(subRow(id, cat.name, String(some.length), open, null, some.map((e) => e.typeId)));
       if (open) out.push(h("div", { class: "cat-grid", "data-sub": id }, some.map((e) => catalogItem(e, settingId, true))));
     }
     return out;
-  }
-  /** A small picture of a prebuilt for a folded row's strip. */
-  function prefabPic(def, map) {
-    return stripPic("pre:" + def.id, (cv) => {
-      const pf = Library.get(def.id, 0, getSetting(map.settingId).defaultTerrain), lv = Library.toLevel(pf);
-      const img = Render2D.renderToCanvas({ settingId: map.settingId, gridFeetPerCell: GRID_FEET, levels: [lv] }, lv, 8, { styleId: "tactical", labels: false, showLight: false, showGrid: false });
-      const c = cv.getContext("2d"), s = Math.min(cv.width / img.width, cv.height / img.height);
-      c.drawImage(img, (cv.width - img.width * s) / 2, (cv.height - img.height * s) / 2, img.width * s, img.height * s);
-    });
   }
   /** Open all: every group and every kind in this list. Close all: every kind folds back to one row; the groups stay open. */
   function libOpenAll(open) {
@@ -851,11 +848,10 @@ const UI = (() => {
     const kids = [];
     if (kind === "prefabs") {
       const found = Library.PREFABS.filter((d) => !q || d.name.toLowerCase().includes(q) || d.group.toLowerCase().includes(q));
-      if (stripThumbs.settingId !== st.map.settingId) { stripThumbs.settingId = st.map.settingId; stripThumbs.byKey.clear(); }
       for (const gname of Library.GROUPS) {
         const items = found.filter((d) => d.group === gname), id = "pre:" + gname, open = !!q || libOpen.has(id);
         if (!items.length) continue;
-        kids.push(subRow(id, gname, String(items.length), open, () => items.slice(0, 4).map((d) => prefabPic(d, st.map)), items.map((d) => d.id)));
+        kids.push(subRow(id, gname, String(items.length), open, gname, items.map((d) => d.id)));
         if (open) kids.push(h("div", { class: "cat-grid pre", "data-sub": id }, items.map((d) => prefabItem(d, st.map))));
       }
       if (!found.length) kids.push(h("p", { class: "hint", text: 'No prebuilt matches "' + q + '".' }));
@@ -881,7 +877,7 @@ const UI = (() => {
         const found = items.filter(match), id = "lib:" + gid, open = !!q || !collapsed.has(id);
         n += found.length;
         if (q && !found.length) continue;
-        kids.push(libHead(id, title, q ? found.length + " of " + items.length : String(items.length), open, gid));
+        kids.push(libHead(id, title, q ? found.length + " of " + items.length : String(items.length), open, gid, gid));
         if (open) kids.push(h("div", { class: "lib-group", "data-group": gid }, kinds ? byKind(found, setting.settingId, gid, q) : h("div", { class: "cat-grid" }, found.map((e) => catalogItem(e, setting.settingId, true)))));
       }
       if (!n) kids.push(h("p", { class: "hint", text: 'No object matches "' + q + '".' }));
