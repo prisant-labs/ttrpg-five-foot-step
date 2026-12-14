@@ -113,6 +113,21 @@ select:hover, input:hover, textarea:hover { border-color: var(--muted); }
 .ri.on { background: var(--brass); border-color: var(--brass); color: var(--brass-ink); font-weight: 600; }
 .ri.on svg, .ri.on kbd { color: var(--brass-ink); }
 .rail-sep { height: 1px; background: var(--line); margin: 4px; flex: none; }
+/* The hover card for a rail tool (#76): inside the panel, beside the tool, with an arrow on it. Always dark, in every map look. */
+#hcard { position: fixed; z-index: 90; box-sizing: border-box; background: var(--raised); border: 1px solid var(--muted); border-radius: 8px; padding: 10px 12px 11px; box-shadow: 0 8px 22px rgba(0,0,0,.55); color: var(--text); pointer-events: none; font: 12px/1.4 var(--font-body); }
+#hcard[hidden] { display: none; }
+#hcard::before { content: ""; position: absolute; left: -6px; top: var(--arrow, 16px); width: 10px; height: 10px; background: var(--raised); border-left: 1px solid var(--muted); border-bottom: 1px solid var(--muted); transform: rotate(45deg); }
+#hcard .hc-head { display: flex; align-items: center; gap: 8px; }
+#hcard .hc-icon { display: flex; flex: none; }
+#hcard .hc-icon svg { width: 16px; height: 16px; color: var(--brass); }
+#hcard .hc-head b { font: 700 13px/1.2 var(--font-body); }
+#hcard kbd { font: 10.5px/1.5 var(--font-mono); background: var(--ink); border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 3px; padding: 0 4px; color: var(--text); }
+#hcard .hc-head kbd { margin-left: auto; color: var(--signal); }
+#hcard p { margin: 6px 0 0; color: var(--muted); text-wrap: pretty; }
+#hcard .hc-plus { color: var(--muted); font-size: 11px; margin: 0 2px; }
+#hcard ul { list-style: none; margin: 8px 0 0; padding: 7px 0 0; border-top: 1px solid var(--line); display: grid; gap: 5px; }
+#hcard li { display: grid; grid-template-columns: 96px minmax(0, 1fr); align-items: center; gap: 8px; color: var(--muted); text-wrap: pretty; }
+#hcard li .k { display: inline-flex; align-items: center; gap: 2px; flex-wrap: nowrap; white-space: nowrap; }
 #app.tools-away .ri[data-tool] { opacity: .45; }
 #app.tools-away .ri[data-tool]:hover, #app.tools-away .ri[data-tool]:focus-visible { opacity: 1; }
 
