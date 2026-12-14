@@ -27,7 +27,7 @@ jobs:
     env:
       # The Chromium job keeps the artifact name that scripts/fetch-screenshots.mjs downloads.
       ARTIFACT_NAME: ${{ matrix.browser == 'chromium' && 'e2e-screenshots' || format('e2e-screenshots-{0}', matrix.browser) }}
-    # Locally the whole suite takes about a minute (Firefox and WebKit are slower, up to 5 minutes on a busy machine); a hang should fail fast with its log, not hold a runner.
+    # Locally one browser's phase 1 run takes about 7 minutes (2026-12-14), and CI about 1.6 times as long; a hang should fail fast with its log, not hold a runner.
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
@@ -50,7 +50,7 @@ jobs:
         run: npm run e2e
       - name: Phase 1 editor (${{ matrix.browser }}, behaviour checks only)
         if: matrix.browser != 'chromium'
-        # Firefox and WebKit are slower than Chromium on the first-person drawing, so they get twice the time.
+        # Every browser's phase 1 step gets 20 minutes: Firefox and WebKit are slower on the first-person drawing, and Chromium also runs the screenshot comparison.
         timeout-minutes: 20
         run: npm run e2e:${{ matrix.browser }}
       - name: Phase 2 app

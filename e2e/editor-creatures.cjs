@@ -72,29 +72,30 @@ const save = (name, url) => fs.writeFileSync('e2e/out/' + name, Buffer.from(url.
   // ---- 3. The three rings, and 4. the badge
   const rings = await G(() => {
     const { Model, Render2D } = Gridwalk, z = 100, out = {}, near = (p, c, tol) => Math.abs(p[0] - c[0]) + Math.abs(p[1] - c[1]) + Math.abs(p[2] - c[2]) < tol;
-    // The light line is about 1.8 px wide, so how much of a pixel it covers depends on the browser's anti-aliasing: Chromium and Windows WebKit draw it at nearly full cream
-    // on 97% of the angles, Linux WebKit (CI) on about 89% of them at a tight tolerance. A tolerance of 140 (a pixel at least 60% cream; the side colour is 338 from cream,
-    // a floor 305, red 420) takes either, and still fails when the line is missing.
+    // The light line is about 1.8 px wide, so how much of a pixel it covers depends on the browser's anti-aliasing. At a tight tolerance (40), Chromium, Firefox and
+    // Windows WebKit find it on about 97% of the angles and Linux WebKit (CI) on about 89%. So the check asks for it on more than 95% of the angles at a loose
+    // tolerance (140: a pixel at least 60% cream; the ally blue is 338 from cream, the floor about 419, red 420) and on more than 80% at the tight one.
+    // A missing line fails both; a line at 75% opacity or at 70% of its width passes the loose one but fails the tight one.
     const COL = { foe: [200, 55, 45], ally: [47, 127, 208], neutral: [217, 165, 33] }, CREAM = [246, 242, 232];
     for (const side of ['foe', 'ally', 'neutral']) {
       const map = Model.makeMap({ settingId: 'dungeon', width: 5, height: 5 }), L = map.levels[0]; for (let y = 0; y < 5; y++) for (let x = 0; x < 5; x++) L.cells[y][x] = Model.makeCell('stone');
       const o = Model.makeObject('guard', 2, 2); if (side !== 'foe') o.props.side = side; L.objects.push(o); L.lighting.ambient = 1;
       const cv = Render2D.renderToCanvas(map, L, z, { styleId: 'tactical', showLight: false, labels: false, showGrid: false }), d = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data;
       const px = (x, y) => { const i = (Math.round(y) * cv.width + Math.round(x)) * 4; return [d[i], d[i + 1], d[i + 2]]; };
-      const R = 0.43, cx = 2.5 * z, cy = 2.5 * z; let onRing = 0, cream = 0; const hits = [], N = 360;
+      const R = 0.43, cx = 2.5 * z, cy = 2.5 * z; let onRing = 0, cream = 0, cream40 = 0; const hits = [], N = 360;
       for (let k = 0; k < N; k++) { // along the ring: is the side colour, or the light line, found within 2 px of its radius?
-        const a = k / N * 2 * Math.PI; let c1 = false, c2 = false;
-        for (let dr = -2; dr <= 2; dr += 0.5) { const p = px(cx + Math.cos(a) * (R * z + dr), cy + Math.sin(a) * (R * z + dr)); if (near(p, COL[side], 60)) c1 = true; if (near(p, CREAM, 140)) c2 = true; }
+        const a = k / N * 2 * Math.PI; let c1 = false, c2 = false, c3 = false;
+        for (let dr = -2; dr <= 2; dr += 0.5) { const p = px(cx + Math.cos(a) * (R * z + dr), cy + Math.sin(a) * (R * z + dr)); if (near(p, COL[side], 60)) c1 = true; if (near(p, CREAM, 140)) c2 = true; if (near(p, CREAM, 40)) c3 = true; }
         hits.push(near(px(cx + Math.cos(a) * R * z, cy + Math.sin(a) * R * z), COL[side], 60));
-        if (c1) onRing++; if (c2) cream++;
+        if (c1) onRing++; if (c2) cream++; if (c3) cream40++;
       }
       let breaks = 0; for (let k = 0; k < N; k++) if (hits[k] !== hits[(k + 1) % N]) breaks++;
-      out[side] = { colour: onRing / N, cream: cream / N, onRadius: hits.filter(Boolean).length / N, breaks };
+      out[side] = { colour: onRing / N, cream: cream / N, cream40: cream40 / N, onRadius: hits.filter(Boolean).length / N, breaks };
     }
     return out;
   });
   check('a foe ring is solid red all the way round', rings.foe.colour > 0.97 && rings.foe.cream < 0.03 && rings.foe.breaks === 0, rings.foe);
-  check('an ally ring is blue with a light line down its middle', rings.ally.cream > 0.95 && rings.ally.colour > 0.95, rings.ally);
+  check('an ally ring is blue with a light line down its middle', rings.ally.cream > 0.95 && rings.ally.cream40 > 0.8 && rings.ally.colour > 0.95, rings.ally);
   check('a neutral ring is dashed amber (the dashes break it about 30 times round, with no light line)', rings.neutral.colour > 0.8 && rings.neutral.colour < 0.99 && rings.neutral.cream < 0.03 && rings.neutral.breaks >= 20 && rings.neutral.onRadius > 0.4 && rings.neutral.onRadius < 0.95, rings.neutral);
 
   const badge = await G(() => {
