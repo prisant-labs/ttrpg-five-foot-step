@@ -101,6 +101,8 @@ let failed = 0; const check = (name, ok) => { console.log((ok ? 'PASS ' : 'FAIL 
     const w = await page.evaluate(() => ({ on: Spike.info().pointShadows, hidden: Spike.world.levels[0].near.every((m) => !m.visible) }));
     check('walking near a fire renders torch shadows from the parts near it, kept hidden from the camera', sh.near > 0 && sh.hidden && w.on > 0 && w.hidden);
     // torch light flickers with motion on, and under Reduce motion holds at the flicker's mean, as first person does (2026-12-13; before, it kept flickering)
+    // After Tab into Walk the first frames can stall for 0.5 s or more while SwiftShader compiles shaders (2026-12-14: the clock froze through both samples of this check on 5 of 5 runs), so wait until frames are drawing before the first sample.
+    await page.waitForFunction(() => { window.__nclk = window.__nclk || 0; const c = Spike.fx.clock; if (c !== window.__lastclk) { window.__lastclk = c; window.__nclk++; } return window.__nclk >= 8; }, null, { polling: 50, timeout: 20000 });
     const l1 = await page.evaluate(() => Spike.fx.lights()); await page.waitForTimeout(400); const l2 = await page.evaluate(() => Spike.fx.lights());
     check('walking, the torch lights flicker with motion on', l1.some((v) => v > 0) && JSON.stringify(l1) !== JSON.stringify(l2));
     await page.evaluate(() => Spike.fx.setReduced(true)); await page.waitForTimeout(300);
@@ -132,6 +134,54 @@ let failed = 0; const check = (name, ok) => { console.log((ok ? 'PASS ' : 'FAIL 
   await page.click('#levels button:nth-child(1)'); await page.waitForTimeout(400); lv = await levelsNow();
   check('picking the first level again shows both', lv.at === 0 && lv.vis[0] && lv.vis[1]);
   await page.context().close();
+  { // Baked light (#98 part 3, 2026-12-13): each level with a light source paints the editor's Tactical light into its floors' light map, in the overview only
+    const vm = require('vm'), sb = { console }; vm.createContext(sb); vm.runInContext(fs.readFileSync(path.join(root, '..', '..', 'legacy', '01-model.js'), 'utf8') + '\nthis.Model = Model;', sb); const M = sb.Model;
+    const lit = (p) => p.evaluate(() => Spike.fx.bake().map((b) => b && b.on));
+    page = await open('/?embed=1'); await load(page, 'taste-showcase');
+    check('the overview lights the floors of a level with a light source', (await lit(page))[0] === true);
+    await page.keyboard.press('l'); check('key L turns the light off, and the choice is saved', (await lit(page))[0] === false && !(await page.evaluate(() => Spike.fx.light)) && (await page.evaluate(() => localStorage.getItem('gridwalk.b3d.light'))) === '0');
+    await page.keyboard.press('l'); await page.evaluate(() => Spike.setMode('walk')); await page.waitForTimeout(400);
+    check('walking, the floors carry no light map, so the six pooled lights are the only torchlight', (await lit(page))[0] === false);
+    await page.evaluate(() => Spike.setMode('over')); await page.waitForTimeout(400); check('back in the overview the light returns', (await lit(page))[0] === true);
+    check('the help line names L', /L light/.test(await page.textContent('#help')));
+    const hash = () => page.evaluate(() => Spike.world.levels[0].bake.cv.toDataURL().length + ':' + Spike.world.levels[0].bake.cv.toDataURL().slice(-80));
+    const h1 = await hash(); await page.waitForTimeout(1000); check('the baked canvas is the same after a second of frames, so it is static', h1 === await hash());
+    await page.evaluate(() => Spike.fx.setReduced(true)); await page.waitForTimeout(300); check('and under Reduce motion', h1 === await hash());
+    check('the viewer\'s LIGHTS table equals the catalog\'s light fields', await page.evaluate((cat) => { const T = Spike.fx.table(); return cat.every((c) => T[c.typeId] && T[c.typeId][0] === c.radius && T[c.typeId][1] === parseInt(c.color.slice(1), 16)) && Object.keys(T).length === cat.length; }, M.CATALOG.filter((c) => c.light).map((c) => ({ typeId: c.typeId, radius: c.light.radius, color: c.light.color }))));
+    await page.context().close();
+    page = await open('/?embed=1'); await page.evaluate(() => localStorage.setItem('gridwalk.b3d.light', '1')); await page.goto('http://localhost:8126/?embed=1&light=0'); await page.waitForTimeout(1200); await load(page, 'taste-showcase');
+    check('?light=0 wins over the saved choice', (await lit(page))[0] === false && !(await page.evaluate(() => Spike.fx.light)));
+    await page.context().close();
+    // a hall with a torch, a closed door at x = 4 and lava far to the east: the pool stops at the door, opens with it, and the lava's own cell stays black
+    const mk = (objects, edges, w) => ({ schemaVersion: 2, id: 'baked', name: 'baked', settingId: 'dungeon', gridFeetPerCell: 5, seed: 'x', levels: [{ id: 'l', name: 'l', elevation: 0, width: w, height: 3, cells: Array.from({ length: 3 }, () => Array.from({ length: w }, () => ({ terrainId: 'stone', passable: true, difficult: false, note: '' }))), edges, objects, lighting: { ambient: null, fogColor: null, fogDensity: null, openSky: null } }] });
+    const ob = (id, typeId, x, y) => ({ id, typeId, x, y, rotation: 0, w: 1, h: 1, props: { locked: false, trapDC: null, label: '', linkedLevelId: null, linkedObjectId: null } });
+    fs.writeFileSync(path.join(root, 'test', 'out', 'baked.json'), JSON.stringify(mk([ob('t1', 'torch', 1, 1), ob('lv', 'lava', 10, 1)], [{ x: 4, y: 1, side: 'w', type: 'door', state: 'closed', variant: 'wood' }], 12)));
+    fs.writeFileSync(path.join(root, 'test', 'out', 'unlit.json'), JSON.stringify(mk([], [], 12)));
+    page = await open('/?embed=1'); await page.setInputFiles('#file', path.join(root, 'test', 'out', 'baked.json')); await page.waitForTimeout(1500);
+    const px = (cx, cy) => page.evaluate(([x, y]) => { const b = Spike.world.levels[0].bake, d = b.cv.getContext('2d').getImageData(x * 8 + 4, y * 8 + 4, 1, 1).data; return d[0] + d[1] + d[2]; }, [cx, cy]);
+    const behind = await px(4, 1), near = await px(2, 1); check('a closed door stops the pool (beyond the door ' + behind + ', beside the torch ' + near + ')', near > 40 && behind === 0);
+    check('the texels under a lava object are black', (await px(10, 1)) === 0 && (await px(9, 1)) > 0);
+    await page.evaluate(() => { const P = Spike.state.P; Spike.setMode('walk'); P.x = 4.55; P.z = 1.5; P.a = Math.PI; Spike.interact(); }); await page.waitForTimeout(300);
+    await page.evaluate(() => Spike.setMode('over')); await page.waitForTimeout(500);
+    const opened = await px(4, 1); check('a door opened in Walk redraws the pool when the overview returns (beyond the door now ' + opened + ')', opened > 0);
+    await page.context().close();
+    // a closed barred door is drawn as a solid panel here, so it stops the pool as a wood door does (the editor's own light passes it)
+    fs.writeFileSync(path.join(root, 'test', 'out', 'barred.json'), JSON.stringify(mk([ob('t1', 'torch', 1, 1)], [{ x: 4, y: 1, side: 'w', type: 'door', state: 'closed', variant: 'barred' }], 12)));
+    page = await open('/?embed=1'); await page.setInputFiles('#file', path.join(root, 'test', 'out', 'barred.json')); await page.waitForTimeout(1500);
+    const bBehind = await px(4, 1), bNear = await px(2, 1); check('a closed barred door stops the pool (beyond the door ' + bBehind + ', beside the torch ' + bNear + ')', bNear > 40 && bBehind === 0);
+    await page.context().close();
+    page = await open('/?embed=1'); await page.setInputFiles('#file', path.join(root, 'test', 'out', 'unlit.json')); await page.waitForTimeout(1500);
+    check('a level with no light source has no bake, no uv2 and no light map', await page.evaluate(() => { const lv = Spike.world.levels[0]; return lv.bake == null && lv.floorMats.every((m) => !m.lightMap) && lv.group.children.filter((c) => c.userData.terrain).every((c) => !c.geometry.attributes.uv2); }));
+    await page.context().close();
+    // the port of castRay gives the editor's own ray lengths, on every light of two maps
+    for (const [name, file] of [['sunken-keep', path.join(root, 'maps', 'sunken-keep.json')], ['every-object', path.join(root, 'test', 'out', 'every-object.json')]]) {
+      page = await open('/?embed=1'); await page.setInputFiles('#file', file); await page.waitForTimeout(2000);
+      const map = M.migrate(JSON.parse(fs.readFileSync(file, 'utf8'))); for (const lv of map.levels) for (const e of lv.edges) if (e.variant === 'barred') e.variant = 'wood'; /* the viewer draws a barred door as a solid panel, so a closed one stops light here; as a wood door the editor's cast agrees with it, open or closed */ let n = 0, bad = 0; const dirs = await page.evaluate(() => Array.from({ length: 180 }, (_, j) => { const a = j / 180 * (Math.PI * 2) + 0.0123; return [Math.cos(a), Math.sin(a)]; })); // the page's own cos and sin, so only the ray cast is compared
+      for (let i = 0; i < map.levels.length; i++) for (const src of (await page.evaluate((k) => Spike.fx.rays(k), i)) || []) for (let j = 0; j < 180; j++) { n++; if (M.castRay(map.levels[i], src.x, src.y, dirs[j][0], dirs[j][1], src.r) !== src.d[j]) bad++; }
+      check('the light ray cast matches Model.castRay on ' + name + ' (' + n + ' rays, ' + bad + ' differ)', n > 0 && bad === 0);
+      await page.context().close();
+    }
+  }
   check('no console errors', errors.length === 0); { const { external } = require('./no-external.cjs'); console.log('external requests: ' + external.length); check('no request to another host', external.length === 0); if (external.length) console.log(external); } if (errors.length) console.log(errors);
   if (process.argv.includes('--frames')) {
     // Average frame time over 3 seconds after a 2 second warm-up. Headless SwiftShader is software rendering: only the ratios mean anything.
