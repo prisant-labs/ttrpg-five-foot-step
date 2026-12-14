@@ -182,6 +182,67 @@ let failed = 0; const check = (name, ok) => { console.log((ok ? 'PASS ' : 'FAIL 
       await page.context().close();
     }
   }
+  { // 8. The lift (#100): opened from the editor's Map view (&lift=ox,oy,zoom), the overview rises from the plan the DM was looking at.
+    // These pages run the way the editor runs them (a handoff in localStorage, ?from=editor&embed=1) with the frames stepped by the script, 1/60 s apart.
+    const liftMap = JSON.parse(fs.readFileSync(path.join(root, 'maps', 'greywatch-keep.json'), 'utf8')), hand = JSON.stringify({ at: 1, level: 0, json: JSON.stringify(liftMap) });
+    const VIEW = [322, 78, 23.9], Q = '/?from=editor&embed=1&lift=' + VIEW.join(',');
+    const openLift = async (q, opts) => {
+      const ctx = await browser.newContext(Object.assign({ viewport: { width: 1280, height: 760 } }, opts || {})), pg = await ctx.newPage();
+      pg.on('pageerror', (e) => errors.push('pageerror: ' + e.message));
+      await guard(pg);
+      await pg.addInitScript((h) => { localStorage.setItem('gridwalk.handoff3d', h); window.__q = []; window.requestAnimationFrame = (cb) => { window.__q.push(cb); return window.__q.length; }; window.__k = 0; window.__step = (n) => { for (let i = 0; i < n; i++) { const t = 1000 + (window.__k++) * 1000 / 60, q = window.__q; window.__q = []; for (const cb of q) cb(t); } }; }, hand);
+      await pg.goto('http://localhost:8126' + q); await pg.waitForFunction(() => window.Spike && window.Spike.world, null, { timeout: 30000, polling: 50 });
+      // record the camera and every level's height at the moment of each draw
+      await pg.evaluate(() => { const lk = THREE.PerspectiveCamera.prototype.lookAt; THREE.PerspectiveCamera.prototype.lookAt = function (...a) { window.__cam = this; return lk.apply(this, a); }; const um = THREE.Scene.prototype.updateMatrixWorld; THREE.Scene.prototype.updateMatrixWorld = function (f) { window.__ys = Spike.world.levels.map((l) => l.group.position.y); return um.call(this, f); }; /* the renderer calls this on the scene at the start of every draw */ });
+      return { ctx, pg, step: (n) => pg.evaluate((k) => window.__step(k), n) };
+    };
+    const rise = (pg) => pg.evaluate(() => { const w = [], p = []; for (const lv of Spike.world.levels) { for (const o of lv.rise.walls) w.push(o.scale.y); for (const o of lv.rise.props) p.push(o.scale.y); } return { w: [Math.min(...w), Math.max(...w), w.length], p: [Math.min(...p), Math.max(...p), p.length] }; });
+    const lstate = (pg) => pg.evaluate(() => ({ on: Spike.lift.on, t: Spike.lift.t, cls: document.documentElement.className, op: document.getElementById('gl').style.opacity }));
+    const still = (pg) => pg.evaluate(() => { const gl = document.getElementById('gl'); for (const e of document.body.querySelectorAll('*')) if (e !== gl && !e.contains(gl)) e.style.visibility = 'hidden'; }).then(() => pg.screenshot());
+    // a. the first frame is hidden and the camera is the plan: straight above the editor's centre, at the distance that gives the editor's scale
+    let L = await openLift(Q); await L.step(1);
+    let st = await lstate(L.pg), g = await L.pg.evaluate(() => { const c = window.__cam, cv = document.getElementById('gl'), lv = Spike.world.levels[Spike.state.level]; return { x: c.position.x, y: c.position.y, z: c.position.z, fov: c.fov, W: cv.clientWidth, H: cv.clientHeight, gx: lv.group.position.x, gy: lv.group.position.y }; });
+    const wantD = g.H / (2 * Math.tan(g.fov * Math.PI / 360) * VIEW[2]), wantX = g.gx + (g.W / 2 - VIEW[0]) / VIEW[2], wantZ = (g.H / 2 - VIEW[1]) / VIEW[2];
+    check('the first frame is hidden and the clock has not moved', st.on && st.t === 0 && st.cls === 'lift' && st.op === '0');
+    check('the plan camera is straight above the editor\'s centre at the editor\'s scale', Math.abs(g.x - wantX) < 1e-6 && Math.abs(g.y - g.gy - wantD * Math.cos(0.02)) < 1e-3 * wantD && Math.abs(g.z - wantZ - wantD * Math.sin(0.02)) < 1e-3 * wantD);
+    let r = await rise(L.pg); check('in the plan, walls and objects are pressed to 5% of their height', r.w[2] > 0 && r.p[2] > 0 && r.w[0] === 0.05 && r.w[1] === 0.05 && r.p[0] === 0.05 && r.p[1] === 0.05);
+    // b. 0.6 s in: walls part grown, and the level under this one rides above its own height
+    await L.pg.evaluate(() => Spike.lift.at(0.6)); await L.step(1);
+    r = await rise(L.pg); const ys = await L.pg.evaluate(() => ({ drawn: window.__ys, own: Spike.world.levels.map((l) => l.group.position.y), at: Spike.state.level }));
+    check('at 0.6 s the walls are partly grown (' + r.w[0].toFixed(2) + ' to ' + r.w[1].toFixed(2) + ')', r.w[0] > 0.05 && r.w[0] < 1 && r.w[1] < 1.0000001 && r.w[1] > 0.5);
+    check('at 0.6 s the level under this one is drawn above its own height, and put back after the draw', ys.at === 0 && ys.drawn[1] > ys.own[1] && ys.drawn[0] === ys.own[0]);
+    // c. a key, a press or a wheel at 0.3 s skips the lift at once, and every height is exactly 1
+    for (const how of ['key', 'press', 'wheel']) {
+      await L.pg.evaluate(() => Spike.lift.skip()); await L.ctx.close();
+      L = await openLift(Q); await L.step(1 + 18); st = await lstate(L.pg); const was = st.on;
+      if (how === 'key') await L.pg.keyboard.press('Shift'); else if (how === 'press') await L.pg.mouse.click(640, 400); else { await L.pg.mouse.move(640, 400); await L.pg.mouse.wheel(0, 40); }
+      st = await lstate(L.pg); r = await rise(L.pg);
+      check('a ' + how + ' at 0.3 s ends the lift at once, with every height exactly 1', was && !st.on && st.cls === '' && r.w[0] === 1 && r.w[1] === 1 && r.p[0] === 1 && r.p[1] === 1);
+    }
+    await L.ctx.close();
+    // d. run to the end: the lift is off, every height is exactly 1, and the frame equals the same page opened without &lift= (that page is main's page)
+    L = await openLift(Q); await L.step(1 + 76); st = await lstate(L.pg); r = await rise(L.pg);
+    check('after 1.25 s the lift is off and every height is exactly 1', !st.on && st.cls === '' && st.op === '' && r.w[0] === 1 && r.w[1] === 1 && r.p[0] === 1 && r.p[1] === 1);
+    await L.step(4); const shotLift = await still(L.pg); await L.ctx.close();
+    const N = await openLift('/?from=editor&embed=1'); await N.step(1 + 80); const shotPlain = await still(N.pg); await N.ctx.close();
+    check('the last lift frame equals the page opened without &lift= (byte for byte)', shotLift.equals(shotPlain));
+    // e. Reduce motion: the lift never starts
+    L = await openLift(Q, { reducedMotion: 'reduce' }); await L.step(2); st = await lstate(L.pg);
+    check('under Reduce motion the lift never starts, and the first frame is the final pose', !st.on && st.cls === '' && st.op === '');
+    r = await rise(L.pg); check('and every height is 1', r.w[0] === 1 && r.p[0] === 1); await L.ctx.close();
+    // f. the way back: gridwalk:leave plays the lift backwards to opacity 0; in Walk it hides the page at once
+    L = await openLift(Q); await L.step(1 + 80);
+    await L.pg.evaluate((v) => Spike.lift.leave({ ox: v[0], oy: v[1], zoom: v[2] }), VIEW); await L.step(1); st = await lstate(L.pg);
+    check('Map plays the lift backwards', st.on && (await L.pg.evaluate(() => Spike.lift.back)) && st.cls === 'lift');
+    await L.step(40); st = await lstate(L.pg); check('and it ends at the plan, faded out', st.t === 0 && st.op === '0'); await L.ctx.close();
+    L = await openLift(Q); await L.step(1 + 80); await L.pg.evaluate(() => Spike.setMode('walk')); await L.step(2);
+    await L.pg.evaluate((v) => Spike.lift.leave({ ox: v[0], oy: v[1], zoom: v[2] }), VIEW); st = await lstate(L.pg);
+    check('in Walk, Map hides the page at once with no reverse', !st.on && st.op === '0' && st.cls === 'lift'); await L.ctx.close();
+    // g. without &lift=, or with bad values, nothing plays
+    for (const q of ['/?from=editor&embed=1', '/?from=editor&embed=1&lift=NaN,78,23.9', '/?from=editor&embed=1&lift=322,78,0', '/?from=editor&embed=1&lift=322,78,-3', '/?from=editor&lift=322,78,23.9']) {
+      L = await openLift(q); await L.step(2); st = await lstate(L.pg); check('no lift for ' + q.slice(1), !st.on && st.cls === ''); await L.ctx.close();
+    }
+  }
   check('no console errors', errors.length === 0); { const { external } = require('./no-external.cjs'); console.log('external requests: ' + external.length); check('no request to another host', external.length === 0); if (external.length) console.log(external); } if (errors.length) console.log(errors);
   if (process.argv.includes('--frames')) {
     // Average frame time over 3 seconds after a 2 second warm-up. Headless SwiftShader is software rendering: only the ratios mean anything.

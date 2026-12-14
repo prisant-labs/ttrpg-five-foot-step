@@ -37,7 +37,13 @@ body.embed #bar { display: none; }
 #card { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 18px 20px; max-width: min(92vw, 440px); text-align: center; }
 #card h2 { font: 600 20px/1.2 var(--display); margin: 0 0 6px; }
 #card p { margin: 0 0 12px; color: var(--muted); }
+/* The plan-to-3D lift (#100). Opened from the editor's Map view (&lift= in the address), the page starts see-through, so the editor's map stays on
+   screen until the first 3D frame is drawn and the 3D view fades in over it. The text over the view waits for the end of the lift. */
+html.lift body { background: transparent; }
+html.lift #gl { opacity: 0; }
+html.lift #info, html.lift #help { visibility: hidden; }
 </style>
+<script>if (/[?&]embed=1(&|$)/.test(location.search) && /[?&]lift=/.test(location.search)) document.documentElement.classList.add("lift");</script>
 </head>
 <body>
 <canvas id="gl" aria-label="3D view of the map"></canvas>
@@ -74,7 +80,7 @@ const $ = (id) => document.getElementById(id);
 // The editor that frames this page drives it with three messages: { type: "gridwalk:levels", layout: "stacked" | "side" },
 // { type: "gridwalk:level", id } (the level's id in the map this page was handed; an old { level } index still works) and { type: "gridwalk:key", key: "l" } (the light key). Only the parent frame, on this same site, counts. The listener comes before the three.js
 // check, so the choice is kept before the view is ready; <body data-levels> shows it (the editor's browser test reads it).
-let sideBySide = /[?&]levels=side(&|$)/.test(location.search), onLevels = null, onLevel = null, onLightKey = null;
+let sideBySide = /[?&]levels=side(&|$)/.test(location.search), onLevels = null, onLevel = null, onLightKey = null, onLeave = null;
 const showLevels = () => { document.body.dataset.levels = sideBySide ? "side" : "stacked"; if (onLevels) onLevels(); };
 // The level ids of the map the editor handed over (read now, before a later hand-over can replace it), so an id means the same level here.
 const snapIds = (() => { try { return /[?&]from=editor(&|$)/.test(location.search) ? JSON.parse(JSON.parse(localStorage.getItem("gridwalk.handoff3d")).json).levels.map((l) => l.id) : []; } catch (e) { return []; } })();
@@ -82,6 +88,7 @@ window.addEventListener("message", (ev) => {
   const d = ev.data;
   if (ev.origin !== location.origin || window.parent === window || ev.source !== window.parent || !d || typeof d !== "object") return;
   if (d.type === "gridwalk:levels" && (d.layout === "stacked" || d.layout === "side")) { sideBySide = d.layout === "side"; showLevels(); }
+  else if (d.type === "gridwalk:leave") { if (onLeave) onLeave(d.view); else document.documentElement.classList.add("lift"); } // the editor is going back to its map (the lift backwards)
   else if (d.type === "gridwalk:key") { if (d.key === "l" && onLightKey) onLightKey(); } // the editor passes L on when its own controls hold the keyboard (after Refresh)
   else if (d.type === "gridwalk:level") { // by id: the editor's list may have moved on since this page took its snapshot
     const i = typeof d.id === "string" ? snapIds.indexOf(d.id) : d.level;
@@ -91,7 +98,7 @@ window.addEventListener("message", (ev) => {
 showLevels();
 const embedded = /[?&]embed=1(&|$)/.test(location.search);
 if (embedded) document.body.classList.add("embed");
-if (typeof THREE === "undefined") { $("card").hidden = false; $("cardTitle").textContent = "three.js did not load"; $("cardText").textContent = "This page needs the three.js library from vendor/three.min.js, which is served beside this page. Reload, or check that the vendor folder was published."; $("cardBtn").hidden = true; return; }
+if (typeof THREE === "undefined") { document.documentElement.classList.remove("lift"); $("card").hidden = false; $("cardTitle").textContent = "three.js did not load"; $("cardText").textContent = "This page needs the three.js library from vendor/three.min.js, which is served beside this page. Reload, or check that the vendor folder was published."; $("cardBtn").hidden = true; return; }
 const WALL_H = 1.8, T = 0.12, EYE = 1.12, RADIUS = 0.22, FT = 1 / 5, TAU = Math.PI * 2;
 const SETTINGS = { // the look each setting brings; ids match the editor's setting packs
   dungeon: { wall: ["#6d7078", "#3d3f46"], door: "#9a6a35", sky: null, fog: "#07080b", dens: 0.09, amb: 0.32 },
@@ -1096,8 +1103,8 @@ function buildAO(L, edges) {
     const [ew, eh] = effSize(o), cx = o.x + ew / 2 + 0.03, cz = o.y + eh / 2 + 0.03, pad = BLOCKS.has(t) ? 0.3 : -0.1, hx = ew / 2 + pad, hz = eh / 2 + pad, yy = Y + 0.002;
     quad(blo, uvb, [cx - hx, yy, cz - hz, 0, 0], [cx + hx, yy, cz - hz, 1, 0], [cx + hx, yy, cz + hz, 1, 1], [cx - hx, yy, cz + hz, 0, 1]);
   }
-  const mkMesh = (pos, uv, m) => { if (!pos.length) return; const geo = new THREE.BufferGeometry(); geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2)); const me = new THREE.Mesh(geo, m); me.renderOrder = 2; me.frustumCulled = false; grp.add(me); };
-  mkMesh(flo, uvf, M.edge); mkMesh(wal, uvw, M.edge); mkMesh(blo, uvb, M.blob);
+  const mkMesh = (pos, uv, m, wall) => { if (!pos.length) return; const geo = new THREE.BufferGeometry(); geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2)); const me = new THREE.Mesh(geo, m); me.renderOrder = 2; me.frustumCulled = false; if (wall) me.userData.aoWall = true; grp.add(me); };
+  mkMesh(flo, uvf, M.edge); mkMesh(wal, uvw, M.edge, true); mkMesh(blo, uvb, M.blob); // the shadow up the foot of the walls rises with the walls in the lift (#100)
   grp.visible = FX.ao;
   return grp;
 }
@@ -1314,9 +1321,19 @@ function buildLevel(map, L, set) {
   for (const c of g.children) if (c.userData.terrain) { floorMats.push(c.material); c.material.userData.bakeGain = BAKE_GAINS[c.userData.terrain] || BAKE_GAIN; if (bake) { const p = c.geometry.attributes.position, uv2 = new Float32Array(p.count * 2); for (let i = 0; i < p.count; i++) { uv2[i * 2] = p.getX(i) / w; uv2[i * 2 + 1] = p.getZ(i) / h; } c.geometry.setAttribute("uv2", new THREE.BufferAttribute(uv2, 2)); } }
   if (bake) bake.buildMs = performance.now() - bakeT0;
   const parts = buildParticles(emit, lights); if (parts) g.add(parts.group);
-  return { L, group: g, ceiling, nav, doors, lights, open, baseY: L.elevation * FT, flames, ao, parts, near, tiles, bake, floorMats };
+  // What the lift (#100) raises, all direct children of the level group, standing on its floor at y = 0. With the walls: the wall and window
+  // pieces, the door frames and the soft shadow up the walls. With the objects: every prop (batched or not) and the particles. Floors, the
+  // ceiling and the soft shadows on the floor stay put: they are the plan.
+  const rise = { walls: [], props: [] }, propSet = new Set(props);
+  for (const c of g.children) {
+    if (c.userData.terrain || c === ceiling) continue;
+    if (c === ao) { for (const m of ao.children) if (m.userData.aoWall) rise.walls.push(m); continue; }
+    if (c.isInstancedMesh ? c.material === wallMat || c.material.opacity < 1 : !propSet.has(c) && !(parts && c === parts.group)) rise.walls.push(c); else rise.props.push(c);
+  }
+  return { L, group: g, ceiling, nav, doors, lights, open, baseY: L.elevation * FT, flames, ao, parts, near, tiles, bake, floorMats, rise };
 }
 function loadMap(map) {
+  if (lifting) endLift(); // a map loaded while the lift plays (Load map JSON): the new map shows as it always did
   if (world) { for (const lv of world.levels) if (lv.bake) lv.bake.tex.dispose(); scene.remove(world.root); }
   const set = SETTINGS[map.settingId] || SETTINGS.dungeon, root = new THREE.Group();
   const levels = map.levels.map((L) => buildLevel(map, L, set));
@@ -1444,6 +1461,69 @@ function hud(now) {
   $("prompt").textContent = msg; $("prompt").hidden = !msg;
 }
 
+/* ---------------- the plan-to-3D lift (#100) ---------------- */
+/* Opened from the editor's Map view, the overview starts as the plan the DM was looking at: a camera straight above the same centre at the same scale,
+   north up, with the walls and objects pressed flat. It fades in over the editor's map; then the camera turns and tilts to the usual overview while
+   the walls grow up from their edges and the objects pop up. Nothing is rebuilt and nothing is made: the lift sets scale.y on the level groups' own
+   children (lv.rise) and places the camera, and when it ends every scale goes back to exactly 1 and the camera to main's own code, so every later frame
+   is main's. Any press, wheel or key skips to the end. Under Reduce motion it never starts. */
+const LIFT_S = 1.2, BACK_S = 0.45, FLAT = 0.05, SINK = 0.25; // FLAT: the height walls and objects start at, as a share of their own (never 0: a matrix with no height breaks the lighting). BACK_S: the way back, the same motion played backwards. SINK: in the plan, each other level lies this far under the one before it, deeper than anything pressed flat stands
+let liftView = (() => { const m = /[?&]lift=([^&,]+),([^&,]+),([^&,]+)(&|$)/.exec(location.search), v = m ? [+m[1], +m[2], +m[3]] : null; return embedded && v && v.every(Number.isFinite) && v[2] > 0 ? { ox: v[0], oy: v[1], zoom: v[2] } : null; })(); // the editor's view: where its map's top left corner is (CSS px) and px per cell
+let lifting = null; // { t: seconds into the lift (null before its first frame is drawn), prev: the last frame's time, from: the plan pose, hold: the clock is pinned (tests), back: playing backwards to the plan }
+const ramp = (a, b, t) => Math.min(1, Math.max(0, (t - a) / (b - a)));
+const easeOut = (x) => 1 - (1 - x) * (1 - x) * (1 - x), easeBoth = (x) => x * x * x * (x * (6 * x - 15) + 10), popOut = (x) => { const c = 1.6; x -= 1; return 1 + (c + 1) * x * x * x + c * x * x; };
+function liftSet(sw, sp) { for (const lv of world.levels) { for (const o of lv.rise.walls) o.scale.y = sw; for (const o of lv.rise.props) o.scale.y = sp; } }
+/** The other levels on show (the ones under this level when stacked, all of them side by side) lie just under this level's floor in the plan (a level
+    above it, just over), one SINK further per level, and settle to their own heights as the walls grow (s from 0 to 1). Then the plan matches the
+    editor, which draws the level below at the same scale as this one. The heights are put back right after each draw (unsettle),
+    so between draws, and for every line of main's code that reads them, each level stands where main put it. */
+let settled = false; // each level keeps its own height in lv.ownY while it is moved, so a frame makes no new objects
+function settle(s) {
+  const cy = world.levels[state.level].group.position.y; settled = true;
+  for (let i = 0; i < world.levels.length; i++) { const lv = world.levels[i], k = Math.abs(i - state.level), p = lv.group.position; lv.ownY = p.y; if (k && lv.group.visible) { const y0 = cy + Math.sign(p.y - cy) * SINK * k; p.y = y0 + (p.y - y0) * s; } } // a level above starts just above, so none passes through this one
+}
+function unsettle() { if (settled) for (const lv of world.levels) lv.group.position.y = lv.ownY; settled = false; }
+function endLift() { if (lifting && world) { liftSet(1, 1); scene.updateMatrixWorld(); } lifting = null; canvas.style.opacity = ""; document.documentElement.classList.remove("lift"); } // updateMatrixWorld: a press that ends the lift then picks against full heights
+function startLift() { if (liftView && !FX.reduced && world && state.mode !== "walk") { lifting = { t: null, prev: null, from: null, hold: false, back: false }; liftSet(FLAT, FLAT); } else endLift(); }
+/** The editor is going back to its map ({ type: "gridwalk:leave", view }): the page turns see-through again and plays the lift backwards to the editor's
+    plan, fading out at the end, while the editor keeps the frame on show (and out of the way of the mouse) for a moment. In Walk, under Reduce motion,
+    or without a usable view, it just turns see-through at once, so the map shows straight away. */
+function leaveLift(v) {
+  const ok = v && [v.ox, v.oy, v.zoom].every(Number.isFinite) && v.zoom > 0, play = world && ok && !FX.reduced && state.mode !== "walk";
+  if (!play) canvas.style.opacity = "0"; else if (!lifting) canvas.style.opacity = "1"; // set before the class, whose own rule hides the canvas, so the 3D view never blinks off (a lift still playing has set it already)
+  document.documentElement.classList.add("lift");
+  if (!play) return;
+  liftView = { ox: v.ox, oy: v.oy, zoom: v.zoom };
+  if (lifting) { lifting.back = true; lifting.from = null; lifting.hold = false; if (lifting.t === null) lifting.t = 0; }
+  else lifting = { t: LIFT_S, prev: null, from: null, hold: false, back: true };
+}
+/** The camera straight above the editor's centre, at the editor's scale (a cell on the floor covers zoom CSS pixels), with north up. Pitch stays a hair under
+    straight down because lookAt has no up direction there; at 0.02 radians the plan is out of square by under a pixel per hundred. */
+function planPose() {
+  const v = liftView, W = canvas.clientWidth, H = canvas.clientHeight, gp = world.levels[state.level].group.position;
+  return { x: gp.x + (W / 2 - v.ox) / v.zoom, y: gp.y, z: (H / 2 - v.oy) / v.zoom, d: H / (2 * Math.tan(camera.fov * Math.PI / 360) * v.zoom), yaw: Math.PI / 2, pitch: Math.PI / 2 - 0.02 };
+}
+/** One frame of the lift: places the camera between the plan and the overview's own pose (tx, ty, tz, dist), and sets the heights and the fade.
+    Returns false once the lift is over; the caller then places the camera exactly as main does. */
+function liftFrame(now, tx, ty, tz, dist) {
+  const L = lifting;
+  // the lift's own clock: real time between frames, at most 0.1 s a frame (the frame loop's own step stops at 0.05 s, which would stretch the lift on a slow machine)
+  if (L.t !== null && !L.hold && L.prev !== null) L.t = Math.max(0, L.t + (L.back ? -LIFT_S / BACK_S : 1) * Math.min(0.1, Math.max(0, (now - L.prev) / 1000))); // backwards it stops at the plan
+  L.prev = now;
+  if (!L.from) L.from = planPose();
+  if (L.t >= LIFT_S && !L.back) { endLift(); return false; }
+  const t = Math.max(0, L.t || 0);
+  const f = lifting.from, e = easeBoth(ramp(0.15, LIFT_S, t)), turn = Math.atan2(Math.sin(state.yaw - f.yaw), Math.cos(state.yaw - f.yaw)); // the shorter way round
+  const x = f.x + (tx - f.x) * e, y = f.y + (ty - f.y) * e, z = f.z + (tz - f.z) * e, d = f.d * Math.pow(dist / f.d, e), yaw = f.yaw + turn * e, pitch = f.pitch + (state.pitch - f.pitch) * e;
+  camera.position.set(x + d * Math.cos(pitch) * Math.cos(yaw), y + d * Math.sin(pitch), z + d * Math.cos(pitch) * Math.sin(yaw)); camera.lookAt(x, y, z);
+  const sw = easeOut(ramp(0.2, 0.85, t));
+  liftSet(FLAT + (1 - FLAT) * sw, FLAT + (1 - FLAT) * popOut(ramp(0.45, 1.05, t)));
+  settle(sw);
+  canvas.style.opacity = L.t === null ? "0" : String(ramp(0, 0.25, t));
+  return true;
+}
+for (const type of ["pointerdown", "wheel", "keydown"]) window.addEventListener(type, () => { if (lifting && !lifting.back) endLift(); }, true); // before the page's own handlers, so the press acts on the final view
+
 /* ---------------- frame loop ---------------- */
 /** The camera's near plane. In the walk view it stays at 0.05, and so it does in the overview of a map that holds none of the STACKING pieces: that keeps every older map drawing exactly as before. In the overview of a map that does, nothing on the map stands far above the highest visible level, so the near plane sits at half the camera's height above that level, less a 5-unit margin for what stands on it, kept between 0.05 and 40.
     A depth-buffer step is about d*d/(near*2^24) world units at distance d, so a near plane of 25 instead of 0.05 makes flat layers 0.002 apart resolve at every zoom (a step is 0.006 at distance 70 with 0.05).
@@ -1455,7 +1535,7 @@ function hud(now) {
 const STACKING = new Set(["rug", "round_rug", "ritual_circle", "bloodstain", "cobweb", "lily_pads", "tracks", "rail_track", "bones"]); // the flat M5 pieces that lie on or under other flat parts
 function fitNear() {
   let near = 0.05;
-  if (state.mode !== "walk") { let top = -Infinity, fine = false; for (const lv of world.levels) if (lv.group.visible) { top = Math.max(top, lv.group.position.y); if (lv.fine === undefined) lv.fine = lv.L.objects.some((o) => STACKING.has(o.typeId)); fine = fine || lv.fine; } if (fine) near = Math.min(40, Math.max(0.05, 0.5 * (camera.position.y - top - 5))); }
+  if (state.mode !== "walk") { let top = -Infinity, fine = false; for (const lv of world.levels) if (lv.group.visible) { top = Math.max(top, lv.group.position.y); if (lv.fine === undefined) lv.fine = lv.L.objects.some((o) => STACKING.has(o.typeId)); fine = fine || lv.fine; } if (fine || lifting) near =Math.min(40, Math.max(0.05, 0.5 * (camera.position.y - top - 5))); }
   near = Math.round(near * 20) / 20; // 0.05 steps: the matrix is rebuilt only when the camera has moved a little
   if (near === camera.near) return;
   camera.near = near; camera.updateProjectionMatrix(); setDepthScale(near / 0.05);
@@ -1475,11 +1555,12 @@ function frame(now) {
   else { // orbit the chosen level; when exploded, frame the whole row
     const gp = world.levels[state.level].group.position, row = state.explode > 1, last = world.levels[world.levels.length - 1].group.position, dist = state.dist * (row ? 1.75 : 1);
     const tx = state.target.x + (row ? last.x / 2 : gp.x), tz = state.target.z, cy = row ? last.y / 2 : gp.y;
-    camera.position.set(tx + dist * Math.cos(state.pitch) * Math.cos(state.yaw), cy + dist * Math.sin(state.pitch), tz + dist * Math.cos(state.pitch) * Math.sin(state.yaw)); camera.lookAt(tx, cy, tz); }
+    if (!(lifting && liftFrame(now, tx, cy, tz, dist))) { camera.position.set(tx + dist * Math.cos(state.pitch) * Math.cos(state.yaw), cy + dist * Math.sin(state.pitch), tz + dist * Math.cos(state.pitch) * Math.sin(state.yaw)); camera.lookAt(tx, cy, tz); } }
   fitNear();
   if (state.mode !== "walk") aimSun();
   updateLights(now / 1000); updateFX(now / 1000); hud(now);
   renderer.render(scene, camera);
+  unsettle(); if (lifting && lifting.t === null) lifting.t = 0; // the lift's clock starts after its first frame is drawn (hidden), so the shader compile there costs it nothing
   if (frames % 12 === 0) { const lv = world.levels[state.level], i = renderer.info.render; $("info").textContent = world.map.name + "\n" + lv.L.name + " (" + (lv.L.elevation >= 0 ? "+" : "") + lv.L.elevation + " ft)  ·  " + Math.round(fps) + " fps  ·  " + i.calls + " draws  ·  " + Math.round(i.triangles / 1000) + "k tris"; }
 }
 
@@ -1513,10 +1594,10 @@ function key(ev, down) {
 window.addEventListener("keydown", (ev) => key(ev, true)); window.addEventListener("keyup", (ev) => key(ev, false));
 window.addEventListener("blur", () => { state.keys = {}; });
 $("bOver").onclick = () => setMode("over"); $("bWalk").onclick = () => setMode("walk");
-onLevels = () => { state.explode = sideBySide ? 3 : 1; $("bExplode").textContent = sideBySide ? "Stack" : "Explode"; if (world) layout(); };
-onLevel = (i) => { if (!world || i < 0 || i >= world.levels.length) return; state.level = i; if (state.mode === "walk") spawn(); layout(); };
+onLevels = () => { if (lifting && !lifting.back && (state.explode > 1) !== sideBySide) endLift(); state.explode = sideBySide ? 3 : 1; /* a real change of layout ends the lift (the editor's echo of the same layout on load does not) */ $("bExplode").textContent = sideBySide ? "Stack" : "Explode"; if (world) layout(); };
+onLevel = (i) => { if (!world || i < 0 || i >= world.levels.length) return; if (lifting && !lifting.back && i !== state.level) endLift(); state.level = i; /* another level ends the lift: its plan pose was the old level's (the editor's echo of the same level on load does not) */ if (state.mode === "walk") spawn(); layout(); };
 onLevels();
-$("bAO").onclick = () => setFX("ao", !FX.ao); $("bFX").onclick = () => setFX("particles", !FX.particles); $("bLT").onclick = () => setFX("light", !FX.light); onLightKey = () => setFX("light", !FX.light); syncFX();
+$("bAO").onclick = () => setFX("ao", !FX.ao); $("bFX").onclick = () => setFX("particles", !FX.particles); $("bLT").onclick = () => setFX("light", !FX.light); onLightKey = () => { if (lifting && !lifting.back) endLift(); setFX("light", !FX.light); }; onLeave = leaveLift; syncFX(); // the L key pressed in the editor is a key too: it skips the lift
 $("bExplode").onclick = () => { sideBySide = !sideBySide; showLevels(); };
 document.addEventListener("click", (ev) => { const b = ev.target.closest && ev.target.closest("button, select"); if (b && b.tagName === "BUTTON") b.blur(); });
 
@@ -1525,7 +1606,7 @@ function accept(data, source) {
   if (!data || !Array.isArray(data.levels) || !data.levels.length || !Array.isArray(data.levels[0].cells)) { need("That file is not a Five Foot Step map", "Expected the JSON the editor saves: an object with a levels array. " + (source || "")); return; }
   try { loadMap(data); } catch (e) { need("Could not build that map", e.message); }
 }
-function need(title, text) { $("card").hidden = false; $("cardTitle").textContent = title; $("cardText").textContent = text; }
+function need(title, text) { endLift(); $("card").hidden = false; $("cardTitle").textContent = title; $("cardText").textContent = text; }
 function loadSample(id) { fetch("maps/" + id + ".json").then((r) => { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); }).then((d) => accept(d)).catch(() => need("Load a map", "The built-in samples could not be fetched here. Save a map from the Five Foot Step editor and load the JSON file.")); }
 $("selMap").onchange = (ev) => { if (ev.target.value) loadSample(ev.target.value); ev.target.blur(); };
 $("bLoad").onclick = $("cardBtn").onclick = () => { $("file").value = ""; $("file").click(); };
@@ -1534,6 +1615,8 @@ window.addEventListener("dragover", (ev) => ev.preventDefault());
 window.addEventListener("drop", (ev) => { ev.preventDefault(); const f = ev.dataTransfer && ev.dataTransfer.files[0]; if (f) f.text().then((t) => { let d = null; try { d = JSON.parse(t); } catch (e) { d = null; } accept(d, f.name); }); });
 window.Spike = { state, setMode, interact, get world() { return world; }, canStand: (x, z) => canStand(world.levels[state.level].nav, x, z), doorAhead: () => { const d = doorAhead(); return d ? { state: d.d.e.state, variant: d.d.e.variant, dist: d.dist } : null; }, info: () => ({ fps, calls: renderer.info.render.calls, tris: renderer.info.render.triangles, level: state.level, mode: state.mode, x: state.P.x, z: state.P.z, y: state.P.y, pointShadows: POOL.filter((l) => l.castShadow && l.shadow.autoUpdate).length }) };
 // Test hooks for the screenshot script: switch effects and read particle state without clicking.
+// The lift's test hooks: play(view) starts it on the loaded map from an editor view { ox, oy, zoom }; at(t) pins its clock at t seconds; skip() ends it.
+window.Spike.lift = { get on() { return !!lifting; }, get t() { return lifting ? lifting.t : null; }, get back() { return !!(lifting && lifting.back); }, leave: (v) => leaveLift(v), play: (v) => { if (v) liftView = v; startLift(); }, at: (t) => { if (lifting) { lifting.t = t; lifting.hold = true; } }, skip: () => endLift(), S: LIFT_S };
 window.Spike.fx = { get light() { return FX.light; }, setLight: (on) => setFX("light", on), table: () => LIGHTS, rays: (i) => world.levels[i].bake && world.levels[i].bake.rays(), bake: () => world.levels.map((lv) => (lv.bake ? { w: lv.bake.cv.width, h: lv.bake.cv.height, drawMs: +lv.bake.ms.toFixed(2), buildMs: +lv.bake.buildMs.toFixed(2), on: lv.floorMats.some((m) => !!m.lightMap) } : null)),
   get shadows() { return FX.ao; }, get particles() { return FX.particles; }, get reduced() { return FX.reduced; }, setShadows: (on) => setFX("ao", on), setParticles: (on) => setFX("particles", on), setReduced: (on) => { FX.reduced = !!on; if (world) for (const lv of world.levels) if (lv.parts) lv.parts.at = null; syncFX(); },
   get clock() { return MOTION.time.value; }, // the time that water, lava and smoke are drawn at: moves every frame, or stays at STILL_TIME under Reduce motion
@@ -1554,6 +1637,7 @@ function fromEditor() {
   $("selMap").value = "";
   accept(data, "(from the editor)");
   if (world && Number.isInteger(handoff.level) && handoff.level >= 0 && handoff.level < world.levels.length) { state.level = handoff.level; layout(); }
+  startLift(); // only a first open from the Map view carries &lift= (Refresh and New tab do not)
   return true;
 }
 if (!fromEditor()) loadSample("sunken-keep");

@@ -1523,17 +1523,18 @@ const UI = (() => {
     try { const payload = { at: Date.now(), level: st.levelIndex, json: IO.toJSON(st.map) }, cr = creaturesHandoff(st.map); if (cr) payload.creatures = cr; localStorage.setItem(HANDOFF_3D_KEY, JSON.stringify(payload)); return true; }
     catch (e) { toast("This map is too large to hand over directly. Save it, then use Load map JSON in the 3D view."); return false; }
   }
-  /** The viewer's address. It starts in the level layout this browser keeps (levels3dPref), so no message is needed on load. */
-  const viewerUrl = (embed) => VIEWER_3D + "?from=editor" + (embed ? "&embed=1&t=" + Date.now() : "") + (levels3dPref() === "side" ? "&levels=side" : "");
+  /** The viewer's address. It starts in the level layout this browser keeps (levels3dPref), so no message is needed on load.
+      A first open also gets &lift=ox,oy,zoom (where the map sits on screen), so the viewer can rise from the plan the DM is looking at. */
+  const viewerUrl = (embed, view) => VIEWER_3D + "?from=editor" + (embed ? "&embed=1&t=" + Date.now() : "") + (levels3dPref() === "side" ? "&levels=side" : "") + (view ? "&lift=" + [view.ox, view.oy, view.zoom] : "");
   function open3d() { // also refreshes the view when it is already open
     if (S().mode === "fp") Raycaster.exit();
     if (!handoff3d()) return;
-    const src = viewerUrl(true);
-    if (view3d) { view3d.frame.src = src; view3d.levelId = S().levelId; view3d.ids = levelIds(); renderMapBar(); toast("3D view refreshed from the map."); return; }
+    const src = viewerUrl(true, !view3d && S().view);
+    if (view3d) { view3d.box.classList.remove("lift"); view3d.frame.src = src; view3d.levelId = S().levelId; view3d.ids = levelIds(); renderMapBar(); toast("3D view refreshed from the map."); return; }
     // The bar on the map holds what the old bar at the bottom of this view did: Refresh and New tab (renderBirdBar), and the
     // Map button and Esc go back to the map. The page itself draws no bar here (?embed=1).
     const frame = h("iframe", { class: "view3d-frame", title: "3D view of this map", src });
-    const box = h("div", { class: "view3d" }, frame);
+    const box = h("div", { class: "view3d lift" }, frame); // "lift": see-through, so the map stays in view while the viewer loads
     view3d = { box, frame, map: S().map, levelId: S().levelId, ids: levelIds() }; // ids: the levels the page was handed, in order
     // A message sent while the page reloads (Refresh) is lost, so say the layout and level again once it has loaded.
     frame.addEventListener("load", () => { if (view3d && view3d.frame === frame) { send3d({ type: "gridwalk:levels", layout: levels3dPref() }); if (view3d.ids.includes(S().levelId)) send3d({ type: "gridwalk:level", id: S().levelId }); } });
@@ -1541,7 +1542,19 @@ const UI = (() => {
     renderTopbar();
     setTimeout(() => { try { frame.focus(); } catch (e) { /* optional */ } }, 50);
   }
-  function close3d() { if (!view3d) return; view3d.box.remove(); view3d = null; renderTopbar(); focusMap(); }
+  /** Back to the map at once. Unless `now` or Reduce motion, the viewer plays its rise backwards for about half a second in a
+      frame that ignores the mouse; the first press or key removes it. */
+  function close3d(now) {
+    if (!view3d) return;
+    const b = view3d.box, gone = () => b.remove();
+    if (now || reduceMotionOn()) gone();
+    else {
+      send3d({ type: "gridwalk:leave", view: S().view });
+      b.className = "view3d-out"; setTimeout(gone, 550);
+      for (const t of ["pointerdown", "keydown"]) addEventListener(t, gone, { capture: true, once: true });
+    }
+    view3d = null; renderTopbar(); focusMap();
+  }
   function open3dTab() {
     if (!handoff3d()) return;
     const win = window.open(viewerUrl(false), "fivefootstep3d");
@@ -1564,7 +1577,7 @@ const UI = (() => {
   function goFirstPerson(cell) {
     const st = S();
     if (st.mode === "fp") { Raycaster.exit(); return; }
-    close3d();
+    close3d(1);
     const err = Editor.enterFirstPerson(cell);
     if (err) toast(err, "error");
   }
