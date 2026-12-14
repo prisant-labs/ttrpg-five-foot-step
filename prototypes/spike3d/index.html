@@ -72,7 +72,7 @@ body.embed #bar { display: none; }
    ====================================================================== */
 const $ = (id) => document.getElementById(id);
 // The editor that frames this page drives it with three messages: { type: "gridwalk:levels", layout: "stacked" | "side" },
-// { type: "gridwalk:level", id } and { type: "gridwalk:key", key: "l" } (the light key; the level's id in the map this page was handed; an old { level } index still works). Only the parent frame, on this same site, counts. The listener comes before the three.js
+// { type: "gridwalk:level", id } (the level's id in the map this page was handed; an old { level } index still works) and { type: "gridwalk:key", key: "l" } (the light key). Only the parent frame, on this same site, counts. The listener comes before the three.js
 // check, so the choice is kept before the view is ready; <body data-levels> shows it (the editor's browser test reads it).
 let sideBySide = /[?&]levels=side(&|$)/.test(location.search), onLevels = null, onLevel = null, onLightKey = null;
 const showLevels = () => { document.body.dataset.levels = sideBySide ? "side" : "stacked"; if (onLevels) onLevels(); };
@@ -1124,7 +1124,7 @@ function bakeLight(L, edges) {
   const src = L.objects.filter((o) => LIGHTS[o.typeId]);
   if (!src.length) return null;
   const cv = document.createElement("canvas"); cv.width = L.width * BAKE_P; cv.height = L.height * BAKE_P;
-  const data = new Uint8Array(cv.width * cv.height * 4), tex = new THREE.DataTexture(data, cv.width, cv.height, THREE.RGBAFormat); tex.generateMipmaps = false; tex.minFilter = tex.magFilter = THREE.LinearFilter; tex.encoding = THREE.LinearEncoding; // the pixels go up as an array, not as the canvas: uploading a canvas stalled the first frame back in the overview by 30 to 80 ms (SwiftShader), reading it back costs 1 to 3 ms
+  const data = new Uint8Array(cv.width * cv.height * 4), tex = new THREE.DataTexture(data, cv.width, cv.height, THREE.RGBAFormat); tex.generateMipmaps = false; tex.minFilter = tex.magFilter = THREE.LinearFilter; tex.encoding = THREE.LinearEncoding; // the pixels go up as an array, not as the canvas: uploading a canvas stalled the first frame back in the overview by about 26 to 78 ms (SwiftShader), reading it back costs a few ms
   const bake = { cv, tex, dirty: false, ms: 0, rays: () => src.map((o) => { const [ew, eh] = effSize(o), lx = o.x + ew / 2 + 0.013, ly = o.y + eh / 2 + 0.017; return { id: o.id, x: lx, y: ly, r: LIGHTS[o.typeId][0], d: Array.from({ length: 180 }, (_, i) => { const a = i / 180 * TAU + 0.0123; return castLight(L, edges, lx, ly, Math.cos(a), Math.sin(a), LIGHTS[o.typeId][0]); }) }; }), draw() {
     const t0 = performance.now(), c = cv.getContext("2d", { willReadFrequently: true });
     c.setTransform(1, 0, 0, 1, 0, 0); c.globalCompositeOperation = "source-over"; c.fillStyle = "#000"; c.fillRect(0, 0, cv.width, cv.height); c.setTransform(BAKE_P, 0, 0, BAKE_P, 0, 0);
