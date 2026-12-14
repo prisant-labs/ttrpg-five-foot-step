@@ -15,10 +15,12 @@ Five Foot Step is a desktop web tool for a D&D dungeon master: draw a battle map
 
 ## Content, in numbers
 
-| | Before | Now |
+The "Base" column is the frozen base list in `tests/content/base.json` (the rows on main when the per-lane rules began, 2026-12-14). It never changes. Rows added after it are not totalled here: each lane pins its own additions in its own test file (creatures in `tests/creatures.test.ts`), so no number in this file needs editing when content is added.
+
+| | Before | Base |
 |---|---|---|
 | Floor types | 8 | 25 |
-| Objects in the catalog | 49 | 178 |
+| Objects in the catalog | 49 | 151 |
 | Settings | 7 | 33 |
 | Generator algorithms | 6 | 9 |
 | Prebuilt rooms and scenes | 0 | 48 |
@@ -27,8 +29,8 @@ Five Foot Step is a desktop web tool for a D&D dungeon master: draw a battle map
 ## Phase 1 editor: what it does
 
 - The rail layout ([plan](plans/2026-12-11-rail-layout.md)). A rail on the left holds Brush, Room, Wall, Door, Objects and Prebuilts, each opening its panel beside the rail, then Levels (the levels list, buttons for the current level and its fields), Setting (the setting picker) and Map (the map's name and the starter layout). Select, Measure and Erase sit on the map's top left, and a level button on its top right switches level. Grid, Light, Below and Style sit in the top bar, and the tool's keys run along the bottom. A selection's properties show at the top of the panel. In Walk and Bird's-eye a tool's panel shows the Levels panel instead. Whether the panel is open is a browser preference, `gridwalk.panel`. Multi-select, copy and paste, resize, rotate, undo and redo
-- A library that follows the tool. The Object tool lists all 178 objects in three groups: the setting's picks, everything else the setting offers, and the objects usually found in other settings, with search across all three, recents above them, and groups that fold away. Inside the bigger groups each kind is a row with its count and four small pictures, folded until clicked; Open all and Close all sit by the search box, and the opened rows are a browser preference, `gridwalk.libOpen`. The Prebuilt tool lists the 48 rooms and scenes in five folding rows the same way, with previews and its own search. The other tools show their floors, wall types and doors (as picture cards, with a note on the chosen wall type), or erase choices, and Select and Measure a short note. In Walk and Bird's-eye the tools dim, and a click on one goes back to the map with it
-- 33 settings in five groups, 25 floors, 178 catalog entries (27 of them creatures, #37 part 1), multi-level maps with linked stairs, ladders, ropes, trapdoors, hatches and portals
+- A library that follows the tool. The Object tool lists every object in three groups: the setting's picks, everything else the setting offers, and the objects usually found in other settings, with search across all three, recents above them, and groups that fold away. Inside the bigger groups each kind is a row with its count and four small pictures, folded until clicked; Open all and Close all sit by the search box, and the opened rows are a browser preference, `gridwalk.libOpen`. The Prebuilt tool lists the rooms and scenes in five folding rows the same way, with previews and its own search. The other tools show their floors, wall types and doors (as picture cards, with a note on the chosen wall type), or erase choices, and Select and Measure a short note. In Walk and Bird's-eye the tools dim, and a click on one goes back to the map with it
+- Settings in five groups, floors, catalog entries (creatures among them, #37), multi-level maps with linked stairs, ladders, ropes, trapdoors, hatches and portals
 - 3 render styles: Tactical, Parchment (hand-drawn ink), Painted (generated textures, soft shadows, darkness that light sources cut through)
 - First person: thin walls on cell edges, doors, windows, floor and ceiling, billboards, lighting, fog, minimap. E opens and closes doors and uses stairs. F walks through doors, and G walks through walls and empty space. The line along the bottom shows Walk's keys (WASD, E, Esc, and ? for every key) and the mouse mode: Hold and drag (the default since 2026-12-11: drag on the view to look; the pointer is never captured) or Mouse lock (click the view, and M turns mouse look off and on without leaving first person). The mode is a browser preference, `gridwalk.fpMouse`. While mouse look is off, a prompt under the crosshair says how to look around. Picking a level with the level button or in the Levels panel takes the walker there. The walker knows its level by id: moving it in the list keeps it walked, and a level edit, undo or redo that removes it (or all its floor) ends Walk with a message. Fire-like lights flicker, and water, shallows and swamp ripple. Doors move over a quarter of a second: a wood, iron, double or barred door swings on its hinge away from the player and is not drawn once open, a portcullis rises, and a curtain draws aside. A Reduce motion setting in Preferences, the gear button in the top bar, turns all of this off. A First-person detail setting (High by default, or Normal, the original look) and a Smooth scaling choice sit beside it; High draws up to the view's full height and lowers itself to keep walking smooth, as [FIRST-PERSON.md](FIRST-PERSON.md) explains. High also uses 128 px textures and four light samples per square (stage 2 of the [quality plan](research/2026-12-08-first-person-quality-plan.md)); High-only detail for walls, floors, doors and windows is drawn ([#45](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/45) part 1, see FIRST-PERSON.md); the other textures and the ceilings are part 2. Standing on a hazard shows its name and DC
 - Bird's-eye (on the website only): the current map in the three.js 3D Spike, shown inside the editor. The line along the bottom shows its keys (drag to turn, right-drag to pan, wheel to zoom) and holds Levels: Stacked or Side by side (a browser preference, `gridwalk.levels3d`), Refresh and New tab. The level button picks the level it shows. Key L (or the Light button on the standalone page) turns the baked torchlight pools on the floors off and on (browser preference `gridwalk.b3d.light`). The bar drives the 3D page with `postMessage` (see `prototypes/README.md`)
@@ -50,7 +52,28 @@ All of these are data entries; none changes the save format.
 | A wilderness setting | `add(...)` with `wild({...})` in `01-model.js` | No other table. Pick ground, patches, water, sites, flora, scatter, hazards |
 | A built or cave setting | `add(...)` with `bsp_rooms` or `cellular_caves` | Room themes from `ROOMS`, or a dressing from `CAVE_DECOR`, in `06-generators.js` |
 
-Every kind also raises its count in `tests/core.test.ts`. A new setting adds its own lines to `tests/fingerprints/generators.json` through `npm run fingerprints:update`, and no existing line may change. The `add-content` skill (`.claude/skills/add-content/SKILL.md`) has the full steps, including how to draw an object with the shading kit.
+### Where rows go: one block per lane
+
+Three lanes add content at the same time (#37 creatures, #46 objects and rooms for existing settings, #96 new settings), so every shared table has a marked block per lane. A lane appends rows only directly above its own end marker, and never edits another lane's lines. That keeps each lane's change in its own lines, so git merges the lanes without conflicts.
+
+- `CATALOG`, `PREFABS`, `ICONS` and `SPRITES` hold two blocks after the original rows: `// ---- #96 new settings: append above the end marker` ... `// ---- end #96`, then the same for `#46`. In `CATALOG`, the creature rows (#37) stay at the very end, below both blocks.
+- `KIT_ICONS` (`04-render2d.js`), `FULLBRIGHT` and `FLOAT` (`05-raycaster.js`) are single statements. After each there is one comment line and one code line per lane (`[].forEach((id) => KIT_ICONS.add(id));`, `Object.assign(FLOAT, {});`). A lane edits only its own line.
+- `TERRAINS` is append-only, because `textureSet()` seeds floor textures by position. `SETTINGS` is appended to by #96 only, after `island`.
+- The Bird's-eye viewer's tables in `prototypes/spike3d/index.html` get the same blocks with #96 pull request 1.
+- A new browser script goes on its own line in the `SCRIPTS` list in `e2e/run-suite.cjs`, which `npm run e2e` runs, above its lane's end marker (`// ---- end lane A`, `B` or `C`), so two lanes never add at the same place.
+
+### The base list, and where counts are checked
+
+`tests/content/base.json` holds, in order, the floor, object, prebuilt and setting ids that existed on main on 2026-12-14. `tests/core.test.ts` checks that each table starts with exactly that list and that every id is unique. It does not pin a total, so adding content never edits that file. Each lane pins its own additions in its own test file (creatures in `tests/creatures.test.ts`). Do not write a total into prose or a heading: say "every object" or "the settings".
+
+### Checks for every content pull request
+
+- `git diff --exit-code origin/main -- tests/fingerprints/generators.json tests/sweep/known-failures.txt` prints nothing. A literal hash in `tests/fingerprints.test.ts` freezes the first file, so `npm run fingerprints:update` cannot rewrite it by accident (D13).
+- `npm run gen-ab` prints `0 different`: every base setting generates the same maps as main over the whole map-sweep matrix, ids included.
+- `npm run fp-ab` prints `60 identical, 0 different`.
+- The three compared contact sheets (`x-icons-tactical.png`, `x-sprites.png`, `x-prefabs.png`) stop at the last base row, `player_start`, and the last base prebuilt, `dock`. Everything added later appears on the growing sheets `x-icons-new-<style>.png`, `x-sprites-new.png` and `x-prefabs-new.png`, which are not compared. Look at them: the icon sheet slots each icon by its footprint and repeats the icons at 13.5 px a cell.
+
+The `add-content` skill (`.claude/skills/add-content/SKILL.md`) has the full steps, including how to draw an object with the shading kit.
 
 The self-check in the editor (and `npm test` in the repo) fails if an object lacks an icon or a first-person form, if a setting names an unknown floor or object, or if a prebuilt is malformed.
 
@@ -61,7 +84,7 @@ Ported and tested:
 - Grid collision as strict TypeScript (`src/core/nav.ts`)
 - A PixiJS 2D view with floor, erase, wall, door and window tools, pan, zoom, undo and redo
 - A React Three Fiber 3D view with overview and walk modes and working doors
-- Open and save JSON, the 15 samples, all 33 generators
+- Open and save JSON, the 15 samples, every generator
 
 Not ported yet (the phase 1 file remains the tool to use at the table):
 - Object placement, selection, move, resize, rotate, copy and paste

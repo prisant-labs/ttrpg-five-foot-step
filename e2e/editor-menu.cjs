@@ -397,7 +397,7 @@ const server = http.createServer((req, res) => {
   const capText = (await page.locator('#settingMenu .setcap').innerText()).replace(/\s+/g, ' ');
   check('the picker says the setting covers the whole map and every level', /whole map/.test(capText) && /levels?/.test(capText), capText);
   check('the picker says what a setting changes, and that changing it keeps what you drew', /colours/.test(capText) && /objects/i.test(capText) && /first-person/i.test(capText) && /keeps everything you drew/.test(capText), capText);
-  check('the picker lists all ' + nSettings + ' settings', (await page.locator('#settingMenu .setting-card').count()) === nSettings && nSettings === 33, await page.locator('#settingMenu .setting-card').count());
+  check('the picker lists all ' + nSettings + ' settings', (await page.locator('#settingMenu .setting-card').count()) === nSettings, await page.locator('#settingMenu .setting-card').count());
   const groupNames = (await page.locator('#settingMenu .set-group').allInnerTexts()).join('|');
   check('in five groups', (await page.locator('#settingMenu .set-group').count()) === 5, groupNames);
   check('the current setting is the one marked', JSON.stringify(await marked()) === '["dungeon"]', await marked());
