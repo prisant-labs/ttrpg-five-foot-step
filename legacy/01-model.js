@@ -386,6 +386,13 @@ const SETTING_GROUPS = ["Underground", "Buildings", "Settlements", "Wilderness",
       flora: [["palm_tree", 0.3], ["bush", 0.14]], scatter: [["boulder", 3], ["rocks", 6, "shore"], ["bones", 2], ["rowboat", 1, "sand"], ["crate", 2, "sand"], ["log", 3, "sand"], ["treasure_pile", 1], ["anchor", 1, "sand"]],
       hazards: [["quicksand", 1, "sand"], ["deep_water", 2, "water"]], spawns: ["Castaways", "Giant crabs", "Pirates", "Harpies", "Something in the surf"], notes: ["X marks the spot", "Message in a bottle", "Ship's figurehead"] }) });
   // #96 appends its add(...) calls here, after island.
+  add("lair", "Dragon's lair", "Follow a trail of gold and scorched bone into the dragon's hollow.", "Underground", "dungeon", {
+    kin: ["cavern", "volcanic"], defaultTerrain: "cave", firstLevelName: "Hoard cavern", floorPalette: ["cave", "basalt", "ash", "rubble", "gravel"],
+    canvas: { outside: "#1d1212", empty: "#2f2020", grid: "rgba(32,14,9,.28)" }, parchment: { paper: "#ead9b9", ink: "#492f2b" },
+    wallPalette: { wall: "#352723", door: "#775039" }, objectPalette: ["dragon_eggs", "great_skull", "treasure_pile", "bones", "lava", "fire", "rocks", "stalagmite", "torch", "chest", "player_start"],
+    lighting: { ambient: 0.22, fogColor: "#140806", fogDensity: 0.09, tint: [1.1, 0.94, 0.86] },
+    textures3d: { wall: { gen: "cave_rock", colors: ["#80645a", "#392927"] }, floor: { gen: "rough", colors: ["#64534c", "#372a29"] }, ceiling: { gen: "stalactites", colors: ["#56413a", "#271b1a"] } },
+    generator: { algo: "cellular_caves", params: { fill: 0.42, steps: 4, halls: 0, floors: ["cave", "basalt", "ash"], chasm: true, decor: "lair", names: ["Hoard cavern", "Lower warrens", "Deep vents"] } } });
 }
 const SETTING_BY_ID = Object.fromEntries(SETTINGS.map((s) => [s.settingId, s]));
 const getSetting = (id) => SETTING_BY_ID[id] || SETTINGS[0];
@@ -601,6 +608,10 @@ const CATALOG = [
   entry("player_start", "marker", "Player start", 1, 1, false, false, { kind: "none", height: 0 }),
   // Rows go directly above a lane's own end marker; none above player_start (docs/ROADMAP.md, Adding content).
   // ---- #96 new settings: append above the end marker
+  entry("dragon_eggs", "terrain", "Dragon eggs", 1, 1, false, false, bb(0.25), ["lair"]),
+  entry("great_skull", "decor", "Great skull", 2, 2, false, false, bb(0.5), ["lair"]),
+  entry("coin_scatter", "decor", "Scattered coins", 1, 1, false, false, flat(), ["lair"]),
+  entry("scorch_mark", "decor", "Scorch mark", 2, 2, false, false, flat(), ["lair"]),
   // ---- end #96
   // ---- #46 objects for existing settings: append above the end marker
   // ---- end #46
@@ -660,6 +671,29 @@ const CATALOG = [
   cr("gray_ooze", "Gray ooze", "M", "blob", "#8a8c90", "#b0b2b6", ""),
   cr("shambling_mound", "Shambling mound", "L", "blob", "#4a6a3a", "#6a8a4a", "vines"),
   cr("mimic", "Mimic", "M", "blob", "#a9773f", "#e8e0cc", "chest"),
+  cr("stirge", "Stirge", "T", "flyer", "#8a3a3a", "#5a2a2a", "nose"),
+  cr("giant_bat", "Giant bat", "L", "flyer", "#4a3a3a", "#5a4048", "bat"),
+  cr("bat", "Bat", "T", "flyer", "#4a3a3a", "#3a2a2e", "bat"),
+  cr("imp", "Imp", "T", "flyer", "#a8332a", "#6a2422", "horns"),
+  cr("fey_sprite", "Sprite", "T", "flyer", "#e0c8a8", "#9ad0e0", "fey"),
+  cr("harpy", "Harpy", "M", "flyer", "#c9a07a", "#8a6a4a", "face"),
+  cr("gargoyle", "Gargoyle", "M", "flyer", "#7a7f86", "#5a5f66", "horns"),
+  cr("griffon", "Griffon", "L", "flyer", "#b8863c", "#e6dfce", "beak"),
+  cr("giant_eagle", "Giant eagle", "L", "flyer", "#6a4a2a", "#e8e4d8", "beak"),
+  cr("roc", "Roc", "G", "flyer", "#8a6a4a", "#d8c8a8", "beak"),
+  cr("pseudodragon", "Pseudodragon", "T", "dragon", "#b07a4a", "#d8b080", "crest"),
+  cr("red_dragon_wyrmling", "Red dragon wyrmling", "M", "dragon", "#b23a2a", "#e6a050", "horns"),
+  cr("young_red_dragon", "Young red dragon", "L", "dragon", "#b23a2a", "#e6a050", "horns"),
+  cr("young_bronze_dragon", "Young bronze dragon", "L", "dragon", "#a8783a", "#d0a868", "crest"),
+  cr("wyvern", "Wyvern", "L", "dragon", "#6a5a3a", "#8a7a58", "stinger"),
+  cr("adult_red_dragon", "Adult red dragon", "H", "dragon", "#b23a2a", "#e6a050", "horns"),
+  cr("adult_black_dragon", "Adult black dragon", "H", "dragon", "#3e3e48", "#6a6a5a", "horns"),
+  cr("adult_blue_dragon", "Adult blue dragon", "H", "dragon", "#2f5fa8", "#8ab0d8", "frill"),
+  cr("adult_green_dragon", "Adult green dragon", "H", "dragon", "#3a7a3a", "#a8c878", "horns"),
+  cr("adult_white_dragon", "Adult white dragon", "H", "dragon", "#dfe6ea", "#b8c6cf", "spikes"),
+  cr("adult_gold_dragon", "Adult gold dragon", "H", "dragon", "#d8a83a", "#f0d890", "crest"),
+  cr("adult_silver_dragon", "Adult silver dragon", "H", "dragon", "#c0c6ce", "#e8ecf0", "crest"),
+  cr("ancient_red_dragon", "Ancient red dragon", "G", "dragon", "#b23a2a", "#e6a050", "horns"),
 ];
 const CATALOG_BY_ID = Object.fromEntries(CATALOG.map((e) => [e.typeId, e]));
 const CATEGORIES = [

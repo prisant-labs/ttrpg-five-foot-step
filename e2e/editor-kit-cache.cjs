@@ -98,7 +98,7 @@ const check = (name, ok, detail) => { console.log((ok ? 'PASS' : 'FAIL') + ': ' 
     const inDisc = (cx, R, fn) => { for (let y = Math.floor(cx - R); y < cx + R; y++) for (let x = Math.floor(cx - R); x < cx + R; x++) if (Math.hypot(x - cx, y - cx) <= R) fn(x, y); };
     const sharp = (L, cx, R) => { let g = 0, k = 0; inDisc(cx, R, (x, y) => { const i = y * L.W + x; g += Math.abs(L.l[i + 1] - L.l[i]) + Math.abs(L.l[i + L.W] - L.l[i]); k++; }); return g / k; };
     const mad = (A, B, cx, R) => { let s = 0, k = 0; inDisc(cx, R, (x, y) => { const i = (y * A.W + x) * 4; s += Math.max(Math.abs(A.d[i] - B.d[i]), Math.abs(A.d[i + 1] - B.d[i + 1]), Math.abs(A.d[i + 2] - B.d[i + 2])); k++; }); return s / k; };
-    for (const [id, ns] of [['hill_giant', [3, 4]], ['purple_worm', [4]]]) for (const n of ns) for (const px of [100, 140, 192, 256, 400]) for (const style of ['tactical', 'parchment', 'painted']) {
+    for (const [id, ns] of [['hill_giant', [3, 4]], ['purple_worm', [4]], ['ancient_red_dragon', [4]]]) for (const n of ns) for (const px of [100, 140, 192, 256, 400]) for (const style of ['tactical', 'parchment', 'painted']) {
       const S = n + 2, map = Model.makeMap({ settingId: 'dungeon', width: S, height: S }), L = map.levels[0];
       for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) L.cells[y][x] = Model.makeCell('stone');
       const o = Model.makeObject(id, 1, 1); o.w = o.h = n; o.props.side = 'ally'; L.objects.push(o); L.lighting.ambient = 0.9;
@@ -113,10 +113,13 @@ const check = (name, ok, detail) => { console.log((ok ? 'PASS' : 'FAIL') + ': ' 
     return out;
   });
   const lvBad = (rows) => rows.filter((r) => r.repeatDiffers || (r.k < 1 && r.refPixels !== 0) || ((r.k === 1 || r.k < 0.35) ? (r.mad > 1 || Math.abs(r.ratio - 1) > 0.02) : (r.ratio < 0.6 || r.mad > 3)));
-  const hill = lv.filter((r) => r.id === 'hill_giant'), worm = lv.filter((r) => r.id === 'purple_worm');
+  const hill = lv.filter((r) => r.id === 'hill_giant'), worm = lv.filter((r) => r.id === 'purple_worm'), drag = lv.filter((r) => r.id === 'ancient_red_dragon');
   check('a Hill giant on a live frame matches its sharp export drawing (an export keeps no smaller copy): exact where its copy fits or it is drawn straight, and blitted up keeps at least 0.6 of the sharpness and is within 3 levels on average (3 x 3 and 4 x 4, three styles, 100 to 400 device px a cell; worst ratio ' + Math.min(...hill.map((r) => r.ratio)) + ', worst difference ' + Math.max(...hill.map((r) => r.mad)) + ')', lvBad(hill).length === 0 && hill.length === 30, lvBad(hill).slice(0, 8));
   // 1d. The same gates for the first real Gargantuan creature, the Purple worm (4 x 4), at the same zooms.
   check('a Purple worm on a live frame matches its sharp export drawing under the same gates (4 x 4, three styles, 100 to 400 device px a cell; worst ratio ' + Math.min(...worm.map((r) => r.ratio)) + ', worst difference ' + Math.max(...worm.map((r) => r.mad)) + ')', lvBad(worm).length === 0 && worm.length === 15, lvBad(worm).slice(0, 8));
+  // 1e. The same gates for the Ancient red dragon, the largest dragon (Gargantuan, 4 x 4), at the same zooms.
+  check('an Ancient red dragon on a live frame matches its sharp export drawing under the same gates (4 x 4, three styles, 100 to 400 device px a cell; worst ratio ' + Math.min(...drag.map((r) => r.ratio)) + ', worst difference ' + Math.max(...drag.map((r) => r.mad)) + ')', lvBad(drag).length === 0 && drag.length === 15, lvBad(drag).slice(0, 8));
+  console.log('ancient red dragon, copied smaller and blitted up (sharpness ratio against the export, difference in levels): ' + drag.filter((r) => r.k < 1).map((r) => r.style + '@' + r.px + ' k ' + r.k + ' ratio ' + r.ratio + ' mad ' + r.mad).join('; '));
   console.log('purple worm, copied smaller and blitted up (sharpness ratio against the export, difference in levels): ' + worm.filter((r) => r.k < 1).map((r) => r.style + '@' + r.px + ' k ' + r.k + ' ratio ' + r.ratio + ' mad ' + r.mad).join('; '));
 
   // 2. Whole sample maps: drawn three times in a row on one page, the pixels repeat.

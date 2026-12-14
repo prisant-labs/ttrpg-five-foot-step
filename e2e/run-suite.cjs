@@ -29,12 +29,14 @@ const SCRIPTS = [
   'editor-repaint-seam.cjs',
   'editor-creatures.cjs',
   // ---- lane A (creatures, #37): add above the end marker
+  'editor-standees.cjs',
   // ---- end lane A
   // ---- lane B (Bird's-eye, #46 objects for existing settings): add above the end marker
   // ---- end lane B
   // ---- lane C (tooling, #82, the rotate badge, #96 nine new settings): add above the end marker
   'editor-library-rows.cjs',
   'editor-rotate-badge.cjs',
+  'editor-settings-new.cjs',
   // ---- end lane C
 ];
 function run(cmd, args) {
