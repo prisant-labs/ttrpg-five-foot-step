@@ -694,6 +694,57 @@ const Render2D = (() => {
         for (let i = 0; i < 7; i++) { const x = d.x0 + 2 + i * (w - 4) / 6; P.pg([x, y + 1.2, x + 2, y + 1.2, x + 1, y + 4.2], "#f6f1e2", 0); P.pg([x + 1.6, y, x + 3.6, y, x + 2.6, y - 2.6], "#f6f1e2", 0); }
       }
     },
+  },
+  /* The snake (front on): three coils, a raised neck and a head. Its shape builds d (sc build scale, hr head radius, hx head x, nm neck width, tg tongue, eye eyes, sn snout, wide a broad head). */
+  snake: {
+    worm(P, d, front) { // a purple worm: a huge head that is nearly all round maw, ringed with teeth, with no eyes and no tongue
+      if (front === -1) { d.hr *= 1.7; d.nm = 1.9; d.tg = d.eye = d.sn = 0; d.hx = 2; }
+      if (front === 1) {
+        const x = d.hx, y = d.hy, r = d.hr;
+        P.orb(x, y, r * 0.88, d.g); P.dot(x, y, r * 0.7, "#2a0f20");
+        for (let i = 0; i < 8; i++) { const a = i * TAU / 8 + 0.2, s = 0.2, q = r * 0.72; P.pg([x + Math.cos(a - s) * q, y + Math.sin(a - s) * q, x + Math.cos(a + s) * q, y + Math.sin(a + s) * q, x + Math.cos(a) * r * 0.4, y + Math.sin(a) * r * 0.4], "#f1e6d0", 0); }
+        P.dot(x, y, r * 0.28, "#12060e");
+      }
+    },
+    naga(P, d, front) { // a woman's face on a broad head, with a wide crest behind it and hair over it
+      if (front === -1) { d.hr *= 1.2; d.tg = d.eye = d.sn = 0; d.wide = 1; d.hx = 0; }
+      const x = d.hx, y = d.hy, r = d.hr;
+      if (!front) P.pg([x - r * 2, y + r * 1.1, x - r * 1.5, y - r * 0.5, x - r * 0.6, y - r * 1.2, x + r * 0.6, y - r * 1.2, x + r * 1.5, y - r * 0.5, x + r * 2, y + r * 1.1], d.g, 2);
+      if (front === 1) {
+        P.pg([x - r * 1.08, y - r * 0.05, x - r * 0.88, y - r * 0.8, x, y - r * 1.1, x + r * 0.88, y - r * 0.8, x + r * 1.08, y - r * 0.05, x + r * 0.7, y - r * 0.42, x, y - r * 0.52, x - r * 0.7, y - r * 0.42], d.g, 2);
+        for (const s of [-1, 1]) { P.orb(x + s * r * 0.42, y, r * 0.2, "#f6f2e8"); P.dot(x + s * r * 0.42, y + r * 0.02, r * 0.1, "#1a1418"); }
+        P.dot(x, y + r * 0.27, Math.max(0.8, r * 0.07), mix(d.k, "#000000", 0.4)); P.box(x - r * 0.3, y + r * 0.52, r * 0.6, Math.max(1, r * 0.1), "#3a1e1a");
+      }
+    },
+  },
+  /* The blob (front on): a dome of jelly with bubbles in it. Its shape builds d (a half width, b height of the dome, skip: the feature draws the whole animal). */
+  blob: {
+    cube(P, d, front) { // a tall rounded block of jelly with a skull and a bone inside (lighter tones stand for see-through, since a sprite cannot be)
+      if (front === -1) d.skip = 1;
+      if (front === 1) {
+        const b = "#ece6d2";
+        P.pg([-28, 14, 28, 14, 28, 57, 22, 63, -22, 63, -28, 57], d.k, 0); P.pg([-28, 14, -22, 7, 22, 7, 28, 14], mix(d.k, "#ffffff", 0.3), 0);
+        for (const [x, y, r] of [[-19, 52, 3.4], [18, 24, 2.6], [20, 52, 3], [-3, 22, 2.2]]) P.orb(x, y, r, d.g);
+        P.orb(-8, 35, 7.5, b); P.box(-12, 40, 8, 6, b, 0); for (const s of [-1, 1]) P.dot(-8 + s * 3, 35, 2, "#2a3a34");
+        P.bar(8, 28, 17, 50, 3.2, b); for (const [x, y] of [[8, 28], [17, 50]]) P.orb(x, y, 3, b);
+      }
+    },
+    vines(P, d, front) { // leafy clumps on the mound, and dark strands hanging over it
+      if (front === 1) {
+        for (const [x, y, r] of [[-14, 24, 6.5], [8, 19, 5.5], [20, 32, 6]]) P.orb(x, y, r, d.g);
+        for (const [x, n, s] of [[-26, 22, -3], [-15, 30, 3], [-3, 24, -3], [9, 32, 3], [20, 26, -3], [30, 20, 3]]) { const y = 62 - d.b * Math.sqrt(1 - x * x / (d.a * d.a)) + 3, c = mix(d.k, "#000000", 0.45); P.bar(x, y, x + s, y + n / 2, 3.4, c); P.bar(x + s, y + n / 2, x, y + n, 3, c); }
+      }
+    },
+    chest(P, d, front) { // a wooden chest with a toothed mouth and a tongue: the blob as a mimic
+      if (front === -1) d.skip = 1;
+      if (front === 1) {
+        const iron = "#4a4036";
+        P.box(-30, 41, 60, 22, d.k, 0); P.pg([-30, 33, -28, 21, -18, 14, 18, 14, 28, 21, 30, 33], mix(d.k, "#ffffff", 0.12), 2); P.box(-30, 33, 60, 8, "#2a1218", 0);
+        for (let i = 0; i < 7; i++) { const x = -29 + i * 8.4; P.pg([x, 33, x + 6, 33, x + 3, 40], d.g, 0); if (i < 6) P.pg([x + 4.2, 41, x + 10.2, 41, x + 7.2, 35], d.g, 0); }
+        P.pg([-7, 41, 7, 41, 8, 50, 0, 55, -8, 50], "#b8404a", 0);
+        for (const x of [-21, 15]) { P.box(x, 16, 6, 17, iron, 0); P.box(x, 41, 6, 22, iron, 0); }
+      }
+    },
   } };
   const FIGS = {
     /** Standing humanoid, front on. Tiny and Small are big-headed and short-legged, Medium is plain, Large and bigger are hulking, with a belly. */
@@ -741,10 +792,41 @@ const Render2D = (() => {
           pg: (q, c, m) => P.pg(q.map((v, i) => (i % 2 ? Y(v) : X(v))), c, m), bar: (x1, y1, x2, y2, w, c) => P.bar(X(x1), Y(y1), X(x2), Y(y2), w * s, c) });
       }
     },
+    /** A coiled snake, front on, with a raised neck: thin when Tiny or Small, plain when Medium, thick when Large and bigger. */
+    snake(P, cr) {
+      const sc = [0.8, 0.8, 1, 1.3, 1.3, 1.3]["TSMLHG".indexOf(cr.size)], k = cr.skin, g = cr.garb;
+      const f = FEATS.snake[cr.feat] || (() => {}), d = { sc, hr: 7.5 * sc, hx: 4 * sc, nm: 1, tg: 1, eye: 1, sn: 1, wide: 0, k, g };
+      f(P, d, -1);
+      const h = 8 * sc, hy = (d.hy = 3 + d.hr), ys = [64 - h, 66 - h * 2, 68 - h * 3], yb = ys[2] + h / 2;
+      [44, 34, 24].forEach((w, i) => { w *= sc; P.cyl(-w / 2, ys[i], w, h, k); P.cyl(-w * 0.36, ys[i] + h * 0.3, w * 0.72, h * 0.4, g); });
+      const N = [0, 1, 2, 3, 4, 5].map((i) => { const t = i / 5; return [d.hx * (1 - t) - 4 * sc * Math.sin(t * Math.PI), hy + 2 + (yb - hy - 2) * t, (3.5 + 1.5 * t) * sc * d.nm]; }); // the neck, an S from the head down to the top coil
+      P.pg(N.flatMap(([x, y, w]) => [x - w, y]).concat(N.map(([x, y, w]) => [x + w, y]).reverse().flat()), k, 2);
+      f(P, d, 0);
+      const x = d.hx, r = d.hr;
+      if (d.wide) P.cyl(x - r * 1.15, hy - r * 0.85, r * 2.3, r * 1.7, k); else P.orb(x, hy, r, k);
+      if (d.sn) { P.cyl(x - r * 0.6, hy + r * 0.2, r * 1.2, r * 0.75, mix(k, "#000000", 0.1)); for (const s of [-1, 1]) P.dot(x + s * r * 0.22, hy + r * 0.45, Math.max(0.6, r * 0.06), "#1a1418"); }
+      if (d.eye) for (const s of [-1, 1]) P.dot(x + s * r * 0.45, hy - r * 0.2, Math.max(1, r * 0.15), "#1a1418");
+      if (d.tg) P.pg([x - 0.6, hy + r * 0.85, x + 0.6, hy + r * 0.85, x + 0.6, hy + r * 1.45, x + 2.2, hy + r * 1.95, x + 0.2, hy + r * 1.65, x - 1.8, hy + r * 1.95, x - 0.6, hy + r * 1.45], "#c8372d", 0);
+      f(P, d, 1);
+    },
+    /** A blob, front on: a dome of jelly with five bubbles. A feature may draw the whole body instead (the cube, the mimic). */
+    blob(P, cr) {
+      const f = FEATS.blob[cr.feat] || (() => {}), d = { a: 38, b: 48, k: cr.skin, g: cr.garb };
+      f(P, d, -1);
+      if (!d.skip) {
+        const q = [-d.a - 2, 63];
+        for (let i = 1; i < 20; i++) { const t = Math.PI * (1 + i / 20); q.push(d.a * Math.cos(t), 62 + d.b * Math.sin(t)); }
+        P.pg(q.concat([d.a + 2, 63]), d.k, 2);
+        for (const [x, y, r] of [[-18, 44, 4.2], [12, 36, 3], [22, 52, 4.6], [-6, 53, 3.2], [-9, 28, 2.4]]) P.orb(x, y, r, d.g);
+      }
+      f(P, d, 1);
+    },
   };
   /** What the map token shows of each shape: [k, cx, cy]. The disc's centre is drawing point (cx, cy), at k / 64 of the disc radius a unit, so the ring shows a window 128 / k units across. */
   FIGS.humanoid.crop = [2.8, 0, 21];
   FIGS.beast.crop = [2.3, -22, 27];
+  FIGS.snake.crop = [2.6, 0, 27];
+  FIGS.blob.crop = [1.65, 0, 37];
   // A token's ring colour by side, with a line pattern that says it again in Parchment and in a grey print: foe solid, ally doubled, neutral dashed.
   const SIDES = { foe: "#c8372d", ally: "#2f7fd0", neutral: "#d9a521" };
   const sideOf = (o) => { const s = o && o.props && o.props.side; return s === "ally" || s === "neutral" ? s : "foe"; };

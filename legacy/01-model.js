@@ -418,7 +418,7 @@ const SIZES = { T: [1, 0.2], S: [1, 0.45], M: [1, 0.75], L: [2, 1], H: [3, 1.3],
 /** How tall each body shape stands for its size: a wolf is lower than a man of the same size. */
 const SHAPE_H = { humanoid: 1, beast: 0.6, snake: 0.7, flyer: 0.8, blob: 0.5, dragon: 0.7 };
 /** How wide each shape's drawing is for its height: the first-person billboard is this many times as wide as it is tall. */
-const SHAPE_W = { humanoid: 0.9, beast: 1.6, snake: 1.1, flyer: 1.6, blob: 1.3, dragon: 1.8 };
+const SHAPE_W = { humanoid: 0.9, beast: 1.6, snake: 1, flyer: 1.6, blob: 1.3, dragon: 1.8 };
 /** A creature row. hf and wf replace the shape's height and width factors for one row. 1.5 is the raycaster's WALL_H. */
 const cr = (typeId, name, size, shape, skin, garb, feat, hf, wf) => {
   const [n, hgt] = SIZES[size], height = hgt * (hf || SHAPE_H[shape]);
@@ -649,6 +649,17 @@ const CATALOG = [
   cr("tiger", "Tiger", "L", "beast", "#d0802c", "#3a2a20", "stripes"),
   cr("owlbear", "Owlbear", "L", "beast", "#7a5a3a", "#c8a878", "beak"),
   cr("crocodile", "Crocodile", "L", "beast", "#4f6a3a", "#a8a878", "jaws", 0, 2),
+  cr("giant_poisonous_snake", "Giant poisonous snake", "M", "snake", "#5a7a3a", "#c8c088", ""),
+  cr("purple_worm", "Purple worm", "G", "snake", "#6a3a7a", "#a87ab8", "worm"),
+  cr("gelatinous_cube", "Gelatinous cube", "L", "blob", "#7fd6b0", "#b8f0d8", "cube", 0.9, 1),
+  cr("giant_constrictor_snake", "Giant constrictor snake", "H", "snake", "#7a6a3a", "#c8b078", ""),
+  cr("guardian_naga", "Guardian naga", "L", "snake", "#c8a040", "#7a5a20", "naga"),
+  cr("spirit_naga", "Spirit naga", "L", "snake", "#3e4a5a", "#8a96a8", "naga"),
+  cr("black_pudding", "Black pudding", "L", "blob", "#3d3944", "#5a5664", ""),
+  cr("ochre_jelly", "Ochre jelly", "L", "blob", "#c8902a", "#e6b860", ""),
+  cr("gray_ooze", "Gray ooze", "M", "blob", "#8a8c90", "#b0b2b6", ""),
+  cr("shambling_mound", "Shambling mound", "L", "blob", "#4a6a3a", "#6a8a4a", "vines"),
+  cr("mimic", "Mimic", "M", "blob", "#a9773f", "#e8e0cc", "chest"),
 ];
 const CATALOG_BY_ID = Object.fromEntries(CATALOG.map((e) => [e.typeId, e]));
 const CATEGORIES = [
