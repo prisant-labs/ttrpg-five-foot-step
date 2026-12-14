@@ -163,7 +163,7 @@ const Raycaster = (() => {
     c.fillStyle = "rgba(0,0,0,.3)"; c.fillRect(x - 0.5, y - 0.5, 1, 1);
   };
   /* Part 2 (#45) helpers for the cave, forest, cobble, water and ceiling generators. They follow the same rules: a mark is a whole unit wide or broader, alpha is low
-     (0.16 or less, and 0.1 or less on ceilings, which are seen at grazing angles where a thin mark would blink), and a mark takes only black, white or the texture's own colours. */
+     (0.16 or less; on ceilings, which are seen at grazing angles where a thin mark would blink, 0.1 or less, except 0.14 on the vault's joints), and a mark takes only black, white or the texture's own colours. */
   /** n one-unit specks, dark with alpha da and light with alpha la, inside the rectangle. */
   const hiGrit = (c, h, x, y, w, hh, n, da, la) => {
     for (let i = 0; i < n; i++) { c.fillStyle = h() < 0.55 ? "rgba(0,0,0," + da + ")" : "rgba(255,255,255," + la + ")"; c.fillRect(q2(x + h() * (w - 1)), q2(y + h() * (hh - 1)), 1, 1); }
