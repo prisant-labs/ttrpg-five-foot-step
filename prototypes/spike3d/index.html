@@ -1111,13 +1111,15 @@ const SMOKE = { torch: 8, brazier: 11, campfire: 14, forge: 9, fire: 8, bonfire:
 /** One thin smoke particle sheet: grey puffs that widen and fade as they rise. Each point carries [fade, size factor] in the attribute "puff"; the fade is applied to the sprite's alpha. */
 function smokeMaterial(ceil) {
   const m = new THREE.PointsMaterial({ size: 0.4, map: dotTexture(), color: 0xb4b0aa, transparent: true, depthWrite: false });
-  // uCeil: walking under a ceiling, each puff has faded out before its top edge reaches the ceiling. A point sprite is a flat square at one depth, so the ceiling cuts any part of it
-  // that stands above the ceiling along a straight line. Its top edge is half its world size above its centre: size * puff.y / projectionMatrix[1][1] is the world size of a point
-  // sprite with size attenuation (its pixel size is size * puff.y * scale / depth, and scale is half the screen height). Fading by the centre alone left a faint line.
+  // uCeil: walking under a ceiling, every part of a puff fades out before it reaches the ceiling, so smoke gathers softly under it. A point sprite is a flat square at one depth,
+  // so the ceiling cuts any part of it that stands above the ceiling along a straight line. Each fragment therefore works out its own height: the sprite's world size is
+  // size * puff.y / projectionMatrix[1][1] (its pixel size is size * puff.y * scale / depth, and scale is half the screen height), a fragment sits (1 - 2 * gl_PointCoord.y) half
+  // sizes above the centre along the camera's up axis, and modelViewMatrix[1][1] is how much of that axis points up in the world (the particle group is only moved, never turned, and
+  // three r128 does not set viewMatrix for a PointsMaterial). Fading whole puffs by their centre left a faint line.
   m.customProgramCacheKey = () => "smoke";
   m.onBeforeCompile = (sh) => {
-    sh.uniforms.uCeil = ceil; sh.vertexShader = sh.vertexShader.replace("void main() {", "attribute vec2 puff;\nuniform float uCeil;\nvarying float vFade;\nvoid main() {\n  vFade = puff.x * clamp((uCeil - position.y - 0.5 * size * puff.y / projectionMatrix[1][1]) / 0.3, 0.0, 1.0);").replace("gl_PointSize = size;", "gl_PointSize = size * puff.y;");
-    sh.fragmentShader = sh.fragmentShader.replace("void main() {", "varying float vFade;\nvoid main() {").replace("#include <alphatest_fragment>", "diffuseColor.a *= vFade;\n#include <alphatest_fragment>");
+    sh.uniforms.uCeil = ceil; sh.vertexShader = sh.vertexShader.replace("void main() {", "attribute vec2 puff;\nuniform float uCeil;\nvarying float vFade;\nvarying float vRoom;\nvarying float vHalf;\nvoid main() {\n  vFade = puff.x;\n  vRoom = uCeil - position.y;\n  vHalf = 0.5 * size * puff.y / projectionMatrix[1][1] * modelViewMatrix[1][1];").replace("gl_PointSize = size;", "gl_PointSize = size * puff.y;");
+    sh.fragmentShader = sh.fragmentShader.replace("void main() {", "varying float vFade;\nvarying float vRoom;\nvarying float vHalf;\nvoid main() {").replace("#include <alphatest_fragment>", "diffuseColor.a *= vFade * clamp((vRoom - (1.0 - 2.0 * gl_PointCoord.y) * vHalf) / 0.25, 0.0, 1.0);\n#include <alphatest_fragment>");
   };
   return m;
 }
