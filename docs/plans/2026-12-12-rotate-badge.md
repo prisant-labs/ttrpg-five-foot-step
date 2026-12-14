@@ -1,6 +1,6 @@
 # Plan: a rotate badge on a just-placed object
 
-**Status: approved on 2026-12-14, option A.** It is scheduled in lane C of the art and content run, after the first pull request of #37 (creature tokens). Built in the branch feat/rotate-badge on 2026-12-14, with the four recommended answers to its open questions.
+**Status: approved on 2026-12-14, option A.** It is scheduled in lane C of the art and content run, after the first pull request of #37 (creature tokens). Built on 2026-12-14 in the branch feat/rotate-badge, with the four recommended answers to its open questions. It added 4,977 bytes, more than the estimate below, and the pull request gives the details.
 
 Written 2026-12-12, at the owner's request during the art and content run ([#103](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/103)). Its code references were checked against main at 9138c71 the same day. Size S. No issue yet.
 
@@ -80,9 +80,9 @@ This goes into phase 1 only (D4, new features go into phase 1 first). I expect n
    - Switch to Walk and export a PNG. Check the badge is absent from both.
    - Run it at the smallest and largest zoom.
 
-**Reference screenshots.** I expect none of the 18 in `e2e/reference/` to change, since none shows an object placed with the Object tool. `y4-stamped` shows a stamped prebuilt, which gets no badge. Run `npm run screenshots:fetch -- <PR number>` to confirm.
+**Reference screenshots.** I expect none of the 16 in `e2e/reference/` to change, since none shows an object placed with the Object tool. `y4-stamped` shows a stamped prebuilt, which gets no badge. Run `npm run screenshots:fetch -- <PR number>` to confirm.
 
-**Size.** I estimated 900 to 1,400 bytes. Built, it added about 4,200 bytes: the editor was 776,766 bytes on main and was 780,936 with the badge, against the 1,500,000-byte budget in `scripts/build-legacy.sh`. The pull request states the size before and after (D15, every art or content pull request reports the editor size).
+**Size.** I estimate 900 to 1,400 bytes, from state, one function, a drawing routine and a hint. The editor is 680,076 bytes on main, and 689,883 once the #48 (polish) hinge-door pull request merges, against the 750,000-byte budget in `scripts/build-legacy.sh`. The art and content run keeps a 6,000-byte reserve below that budget. The pull request states the size before and after (D15, every art or content pull request reports the editor size).
 
 **Checks.** Run `npm run check`, `npm run e2e` and `npm run fp-ab`, and look at a screenshot of the badge. Nothing here has been tried with a real mouse and GPU.
 
