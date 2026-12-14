@@ -55,7 +55,7 @@ Rows 30 to 37 were added on 2026-12-12 for the art and content run, which also c
 These rows left the list because the work shipped.
 
 - **Editor layout with a left dock: the rail layout.** Shipped in v0.5.0, with a follow-up in v0.5.1. A rail of tools with one panel beside it replaced the left and right panels; Select, Measure and Erase sit on the map, a level button opens the level list, and in Walk and Bird's-eye a tool's panel shows the Levels panel. Issue [#83](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/83); plan in [docs/plans/2026-12-11-rail-layout.md](plans/2026-12-11-rail-layout.md).
-- **Compare browser screenshots with reference images.** `npm run e2e` compares 16 stable screenshots with `e2e/reference/` on Linux, using `pixelmatch`. See "Comparing screenshots with reference images" in `docs/TESTING.md`.
+- **Compare browser screenshots with reference images.** `npm run e2e` compares 18 stable screenshots with `e2e/reference/` on Linux, using `pixelmatch`. See "Comparing screenshots with reference images" in `docs/TESTING.md`.
 - **Sweep generated maps for invariants, and fuzz the share-link decoder.** `tests/map-sweep.test.ts` checks 2,526 generated maps and tracks today's failures in `tests/sweep/known-failures.txt`. `tests/share-link-fuzz.test.ts` uses `fast-check`, with a fixed seed in CI. The fuzzer found and fixed one decoder bug on its first runs.
 - **Fail the build when the single-file editor grows past a size budget.** `npm run build-legacy` fails above 750,000 bytes (raised to 1,500,000 on 2026-12-12).
 - **Player view that hides secrets, traps, notes and markers.** Shipped as the Player copy option in the Export PNG dialog, in v0.1.0.
