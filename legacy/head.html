@@ -290,14 +290,14 @@ kbd { font: 10px/1 var(--font-mono); color: var(--muted); }
 #topbar .mb-tog.on { background: rgba(116,179,92,.15); border-color: #4f7d3d; color: var(--text); }
 .mb-tog.on svg.i { color: #a3d88c; }
 .mb-tog[aria-disabled="true"] { opacity: .45; cursor: default; }
-/* Style (D1): the same picture dropdown as the picker's (A1): its picture, the style's name and an arrow. Under 1440 px wide the one rule below hides the names again,
-   so the toggles are the icon-only squares and Style is a picture and an arrow, as the rail layout shipped them. At 1440 px the longest setting name and a long map name still leave the map's name 50 px. */
+/* Style (D1): the same picture dropdown as the picker's (A1): its picture, the style's name and an arrow. Under 1460 px wide the one rule below hides the names again,
+   so the toggles are the icon-only squares and Style is a picture and an arrow, as the rail layout shipped them. At 1460 px a normal map name such as The Sunken Keep still shows whole, and the longest setting name with a long map name leaves the map's name 40 px or more (clientWidth of #mapChipName). */
 #topbar .mb-style { display: inline-flex; align-items: center; gap: 4px; height: 30px; background: var(--raised); border: 1px solid var(--line); border-radius: 5px; padding: 0 5px 0 3px; font-size: 12.5px; flex: none; }
 .mb-style .nm { white-space: nowrap; margin: 0 2px; }
 #topbar .mb-style:hover, #topbar .mb-style[aria-expanded="true"] { border-color: var(--muted); }
 .mb-style canvas { width: 40px; height: 22px; border-radius: 3px; display: block; }
 .mb-style svg.i { width: 12px; height: 12px; }
-@media (max-width: 1439px) {
+@media (max-width: 1459px) {
   #topbar .mb-tog { display: inline-grid; place-items: center; width: 30px; padding: 0; }
   .mb-tog span, .mb-style .nm { display: none; }
 }

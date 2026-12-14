@@ -370,9 +370,9 @@ const server = http.createServer((req, res) => {
   }
 
   // ---- 1l. The top bar's view toggles and Style button show their names (docs/plans/2026-12-11-rail-layout.md left them icon-only).
-  // At 1440 px and wider Grid, Light, Below and the style's name show; under 1440 px one @media rule hides them again, so a narrow
-  // window looks as it did. 1440 is where the worst case still leaves the map's name 40 px: the longest setting name and a long map name.
-  const LABEL_BREAKPOINT = 1440;
+  // At 1460 px and wider Grid, Light, Below and the style's name show; under 1460 px one @media rule hides them again, so a narrow
+  // window looks as it did. 1460 is where a normal map name (The Sunken Keep) still shows whole and the worst case still leaves the map's name 40 px: the longest setting name and a long map name. 1440 stays icon-only, so the 18 compared screenshots at 1440 px are unchanged.
+  const LABEL_BREAKPOINT = 1460;
   const labelState = () => G(() => {
     const bar = document.getElementById('topbar'), br = bar.getBoundingClientRect();
     const kids = [...bar.children].filter((c) => c.offsetParent !== null && getComputedStyle(c).visibility !== 'hidden' && c.getBoundingClientRect().width > 0);
@@ -409,11 +409,11 @@ const server = http.createServer((req, res) => {
   }
   check('the Show group keeps its label', (await page.locator('#mbShow').getAttribute('aria-label')) === 'Show');
   // The Style button names the current style after each switch, in the labelled layout.
-  await page.setViewportSize({ width: 1440, height: 900 }); await page.waitForTimeout(150);
+  await page.setViewportSize({ width: LABEL_BREAKPOINT, height: 900 }); await page.waitForTimeout(150);
   for (const [id, nm] of [['parchment', 'Parchment'], ['painted', 'Painted'], ['tactical', 'Tactical']]) {
     await page.click('#btnStyle'); await page.click('#styleMenu [data-style="' + id + '"]'); await page.waitForTimeout(150);
     const s = await labelState();
-    check('1440 px: after switching to ' + nm + ' the Style button reads ' + nm + ', on one line', s.style.text === nm && s.style.shown && s.style.oneLine && !s.style.clipped && s.style.inside && s.overlap === null && s.overflow <= 0, s.style);
+    check(LABEL_BREAKPOINT + ' px: after switching to ' + nm + ' the Style button reads ' + nm + ', on one line', s.style.text === nm && s.style.shown && s.style.oneLine && !s.style.clipped && s.style.inside && s.overlap === null && s.overflow <= 0, s.style);
     await grabBar('#topbar', 'menu-topbar-labels-' + id + '.png');
   }
   // The worst case at the breakpoint: the longest setting name and a long map name. The name shrinks, and keeps 40 px.
@@ -425,6 +425,10 @@ const server = http.createServer((req, res) => {
     check(w + ' px, longest setting name and a long map name: labels show, the bar fits, and the map name keeps at least 40 px', s.toggles.every((t) => t.shown) && s.overlap === null && s.overflow <= 0 && s.rows === 1 && s.nameW >= 40, { nameW: s.nameW, overlap: s.overlap, overflow: s.overflow });
   }
   await G(() => Gridwalk.Editor.undo()); await G(() => Gridwalk.Editor.undo()); await page.waitForTimeout(100);
+  // A normal map name shows whole at the breakpoint (at 1440 px with labels it lost its last half character to an ellipsis).
+  await G(() => Gridwalk.Editor.setProp(null, 'name', 'The Sunken Keep')); await page.setViewportSize({ width: LABEL_BREAKPOINT, height: 900 }); await page.waitForTimeout(150);
+  check(LABEL_BREAKPOINT + ' px: the map name The Sunken Keep shows whole, not cut with an ellipsis', await G(() => { const e = document.getElementById('mapChipName'); return e.scrollWidth <= e.clientWidth; }));
+  await G(() => Gridwalk.Editor.undo()); await page.waitForTimeout(100);
   // The key still lights the toggle, with its label.
   await page.setViewportSize({ width: 1440, height: 900 }); await page.waitForTimeout(150);
   const gridBefore = await G(() => document.querySelector('#mbShow [data-show="showGrid"]').getAttribute('aria-pressed'));
