@@ -34,6 +34,7 @@ const SCRIPTS = [
   // ---- end lane B
   // ---- lane C (tooling, #82, the rotate badge, #96 nine new settings): add above the end marker
   'editor-library-rows.cjs',
+  'editor-rotate-badge.cjs',
   // ---- end lane C
 ];
 function run(cmd, args) {
