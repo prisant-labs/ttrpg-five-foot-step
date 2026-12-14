@@ -72,18 +72,18 @@ Light at four samples per square is sampled at slightly different points from li
 
 A creature's sprite is not drawn in `SPRITES` by hand. A loop after the table builds `SPRITES[typeId]` for every catalog entry with `creature`, from the body shape's drawing in `Render2D.kit.FIGS`, through a sprite painter that offers the same six methods as the map's painter: `box`, `cyl`, `orb`, `pg`, `bar` and `dot`. Every call uses the 64-unit grid `T`, so the same calls draw at 64 and at 128 px. A creature takes no High-only detail stream: it looks the same at both levels, only sharper at High. The loop ends with `kGround`, except for a flyer, which hovers. Creatures are not in `FULLBRIGHT`, so the room's light and fog shade them. They show no ring and no number here: those belong to the map.
 
-**The width follows the drawing.** The texture is square. The loop squeezes the drawing across by `a = height * WALL_H / sprite3d.w`, so that stretching the texture to the billboard gives the drawing back its true proportions. `cr()` in `01-model.js` sets `w = height * 1.5 * wf`, where `wf` is the shape's `SHAPE_W` value or a row's own, so `a` is `1 / wf` at every size. The drawing must therefore stay within `32 * wf` units of the centre line. That budget is the same for every size of a shape, and a figure that fills it uses every texel of the texture, about 60 texels across at Normal and 120 at High. The budget for each shape follows. Only the humanoid exists so far, and the others are starting values that the pull request adding each shape tunes.
+**The width follows the drawing.** The texture is square. The loop squeezes the drawing across by `a = height * WALL_H / sprite3d.w`, so that stretching the texture to the billboard gives the drawing back its true proportions. `cr()` in `01-model.js` sets `w = height * 1.5 * wf`, where `wf` is the shape's `SHAPE_W` value or a row's own, so `a` is `1 / wf` at every size. The drawing must therefore stay within `32 * wf` units of the centre line. That budget is the same for every size of a shape, and a figure that fills it uses every texel of the texture, about 60 texels across at Normal and 120 at High. The budget for each shape follows. The humanoid, beast, snake and blob values are tuned; the flyer and dragon values are starting values that the pull request adding each shape tunes.
 
 | Shape | `SHAPE_W` | Budget, units each side of the centre line |
 |---|---|---|
 | humanoid | 0.9 | 28.8 |
-| beast | 1.7 | 54.4 |
-| snake | 1.1 | 35.2 |
+| beast | 1.6 | 51.2 |
+| snake | 1.0 | 32 |
 | flyer | 1.6 | 51.2 |
 | blob | 1.3 | 41.6 |
 | dragon | 1.8 | 57.6 |
 
-A row whose feature makes the drawing wider than its shape's usual span passes its own `wf` (a horse's neck, a spider's legs, a crocodile's jaws). `e2e/editor-creatures.cjs` enforces the budget: for every creature, at 64 and at 128 px, the outermost column on each side must hold no ink (alpha 64 or more) above the bottom 10 percent, which `kGround` shades on purpose.
+A row whose feature makes the drawing wider than its shape's usual span passes its own `wf` (the crocodile's jaws pass 2, and the clubs of the ogre and the hill giant pass 1). A row whose drawing is narrower than its shape's span may pass a smaller one, to use more of the texture (the gelatinous cube passes 1, against the blob's 1.3). The horses need height rather than width, so they pass `hf` 0.95. `e2e/editor-creatures.cjs` enforces the budget: for every creature, at 64 and at 128 px, the outermost column on each side must hold no ink (alpha 64 or more) above the bottom 10 percent, which `kGround` shades on purpose.
 
 **`prepareAt`.** For an entry with `sprite3d.w` the billboard is `w` cells wide, in place of today's `min(2.4, size * 0.92)` cap, and it lifts by `sprite3d.lift` walls (in place of `FLOAT`, which is unchanged). Under a ceiling (`v.sky` is null), a creature whose height plus lift exceeds one wall is scaled down evenly, width, height and lift alike, by `1 / (height + lift)`. Indoors, a Huge or Gargantuan creature therefore fills the room from floor to ceiling and no further, and a hill giant (1.3 walls) is the size of an ogre. Outdoors, or on a level with `lighting.openSky`, it stands at its full height. No existing entry carries `w` or `lift`, so every existing billboard gets exactly today's numbers: `npm run fp-ab` prints `60 identical, 0 different`.
 
