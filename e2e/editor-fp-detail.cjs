@@ -198,6 +198,40 @@ const FILE = 'file://' + path.resolve('dist-legacy/gridwalk.html');
   check('fallback: one console warning', fbWarn.length === 1, fbWarn);
   await leave();
 
+  // ---- 7. High-only texture detail (#45 parts 1 and 2). Two copies of the built editor get a small hook that hashes the textures of one setting: as built, and with the
+  // detail stream forced off in texFrom (what Normal and the 128 px fallback get). Detail must change the in-scope 128 px textures (walls, doors, window, floors, ceiling)
+  // and leave every 64 px texture alone. The check that Normal's 64 px textures are unchanged compares every setting's 64 px set, ripple frames included, with a hash list
+  // generated from main (e2e/reference/texture-hashes-64.json). FPD_BUILD points the check at another built editor: the way to prove the check can fail.
+  {
+    const fs = require('fs'), os = require('os');
+    const src = fs.readFileSync(process.env.FPD_BUILD || 'dist-legacy/gridwalk.html', 'utf8'), HOOK = 'return { enter, exit,', DET = 'detail && k !== 1 ?';
+    if (src.split(HOOK).length !== 2 || src.split(DET).length !== 2) check('texture detail: the hook and the detail switch are in the build once each', false, null);
+    else {
+      const hook = 'return { __ts: (id, size) => { const s = textureSet(getSetting(id), size), f = (u) => { let h = 2166136261 >>> 0; for (let i = 0; i < u.length; i++) h = Math.imul(h ^ u[i], 16777619) >>> 0; return h; }, e = (n) => f(s.list[s.edge[n]]); return { wall: e(E_WALL), wood: e(E_WOOD), iron: e(E_IRON), double: e(E_DOUBLE), port: e(E_PORT), window: e(E_WINDOW), arch: e(E_ARCH), stained: e(E_STAINED), curtain: e(E_CURTAIN), stone: f(s.list[s.floor.stone]), planks: f(s.list[s.floor.wood_planks]), ceil: f(s.list[s.ceil]), cobble: f(s.list[s.floor.cobblestone]), water: f(s.list[s.floor.water]), grass: f(s.list[s.floor.grass]) }; },'
+        + ' __sets64: () => { const f = (u) => { let h = 2166136261 >>> 0; for (let i = 0; i < u.length; i++) h = Math.imul(h ^ u[i], 16777619) >>> 0; return h.toString(16); }, out = {}; for (const st of SETTINGS) { const s = textureSet(st, 64), rip = []; for (const fr of s.ripple.values()) rip.push(fr.map(f).join(".")); out[st.settingId] = s.list.map((t) => f(t) + (t.glow ? "g" : "")).join(" ") + " | " + rip.join(" "); } return out; }, enter, exit,';
+      const tmp = (name, text) => { const p = path.join(os.tmpdir(), 'fpdetail-' + name + '.html'); fs.writeFileSync(p, text); return p; };
+      const withDetail = tmp('on', src.replace(HOOK, hook)), without = tmp('off', src.replace(HOOK, hook).replace(DET, 'false ?'));
+      const hashes = async (file) => { const p = await ctx.newPage(); await p.goto('file://' + file); await p.waitForTimeout(300); const r = await p.evaluate(() => ({ n: Gridwalk.Raycaster.__ts('dungeon', 64), h: Gridwalk.Raycaster.__ts('dungeon', 128), s64: Gridwalk.Raycaster.__sets64() })); await p.close(); return r; };
+      const on = await hashes(withDetail), off = await hashes(without);
+      const diff = (a, b) => Object.keys(a).filter((k) => a[k] !== b[k]);
+      check('texture detail: every 64 px texture is the same with the detail switch on or off', diff(on.n, off.n).length === 0 && diff(on.s64, off.s64).length === 0, [diff(on.n, off.n), diff(on.s64, off.s64)]);
+      const changed = diff(on.h, off.h).sort(), want = ['arch', 'ceil', 'cobble', 'curtain', 'double', 'grass', 'iron', 'planks', 'port', 'stained', 'stone', 'wall', 'water', 'window', 'wood'];
+      check('texture detail: the 128 px walls, doors, window, ceiling and the stone, plank, cobble, grass and water floors gain detail', JSON.stringify(changed) === JSON.stringify(want), changed);
+      // The 64 px check that can fail: every setting's 64 px set (each texture, its glow flag and every ripple frame) against the list generated from main.
+      // Canvas drawing differs a little between engines and systems, so the list is keyed by browser and platform; with no entry for this one the check is skipped and the
+      // observed hashes are written to e2e/out/ for adding. FPD_RECORD=1 writes this build's hashes into the list: do that only for main, or a build proven identical to it.
+      const refFile = 'e2e/reference/texture-hashes-64.json', key = E2E.name + '-' + process.platform;
+      if (process.env.FPD_RECORD) {
+        const ref = fs.existsSync(refFile) ? JSON.parse(fs.readFileSync(refFile, 'utf8')) : { note: 'Hashes of every setting\'s 64 px texture set (textures in list order, then ripple frames), generated from main. See e2e/editor-fp-detail.cjs, check 7.', sets: {} };
+        ref.sets[key] = on.s64; fs.writeFileSync(refFile, JSON.stringify(ref, null, 1) + '\n'); console.log('fp-detail: recorded the 64 px hashes for ' + key + ' in ' + refFile);
+      } else {
+        const ref = JSON.parse(fs.readFileSync(refFile, 'utf8')).sets[key];
+        if (!ref) { E2E.skip('64 px texture hashes against main', 'no list for ' + key + '; the observed hashes are in e2e/out/texture-hashes-64-' + key + '.json'); fs.writeFileSync('e2e/out/texture-hashes-64-' + key + '.json', JSON.stringify(on.s64, null, 1) + '\n'); }
+        else { const bad = Object.keys(ref).filter((k) => ref[k] !== on.s64[k]); check('texture detail: all ' + Object.keys(ref).length + ' settings\' 64 px texture sets, ripple frames included, equal main\'s', bad.length === 0 && Object.keys(on.s64).length === Object.keys(ref).length, bad); }
+      }
+      for (const f of [withDetail, without]) fs.unlinkSync(f);
+    }
+  }
   console.log('errors: ' + JSON.stringify(errors));
   await browser.close();
   if (errors.length) process.exitCode = 1;
