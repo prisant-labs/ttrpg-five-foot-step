@@ -8,14 +8,15 @@
 // pixel: the browser draws a stroke that crosses the clip a shade differently from the same stroke unclipped, along its whole length inside the
 // clip (one straight 1.6 px stroke: 1,630 pixels up to 43 grey levels apart; the same stroke under a clip that contains it, or a filled rectangle: 0).
 // Measured on the sample maps: a repaint with no edit at all differs from a fresh draw, and so does a repaint that issues every draw call of the whole
-// level under the clip, by as much as the real repaint (680 of the 840 edits below, up to 57 levels, in Parchment on the level frame and the wall
+// level under the clip, by as much as the real repaint (680 of the 840 edits of the sample maps, up to 57 levels, in Parchment on the level frame and the wall
 // ink). A larger margin of redrawn cells does not change it (1, 2, 4 and 13 cells: the same 975 pixels at 16 levels or more).
 // What a DM sees as a defect is a line: the repaint's edge cuts off something a neighbouring cell draws across it (the grid line two cells share,
 // the hair of floor a neighbour overlaps), and a whole column or row of pixels then differs, by a lot (issue 127: 608 pixels in one column).
 // So this check compares the kept map to a fresh draw and measures, over every row and column, the longest unbroken run of pixels that differ
-// by RUN_LEVEL grey levels or more, and allows at most RUN_MAX for each style and zoom. Measured over the 840 edits below on a software canvas
+// by RUN_LEVEL grey levels or more, and allows at most RUN_MAX for each style and zoom. Measured over the 840 edits of the sample maps on a software canvas
 // (Chromium 2026-12, Windows): main 736, 243, 161, 40, 573 and 239 (Tactical, Parchment, Painted at 32 and 13.5 px); this fix 0, 2, 15, 6, 0 and 0.
-// RUN_MAX is twice the fix's run, and at least 8 pixels.
+// RUN_MAX is twice the fix's run, and at least 8 pixels. With the creature level (30 more edits: 870 in all) the longest runs are 4, 3, 15, 5, 4 and 3 in the same order,
+// and the creature level sets the longest in four of the six categories.
 // Creatures (#37) are drawn by the same repaint: the ring stroke and the cached figure of a token that straddles the edge of a repaint rectangle. The samples hold no
 // creature (the generators never place one), so one more map is built here: a room with tokens of every size standing close together, mixed sides, numbered. It runs
 // under the same RUN_MAX limits.
