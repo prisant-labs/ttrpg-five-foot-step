@@ -118,13 +118,15 @@ const Raycaster = (() => {
 
   /* ---------------- procedural textures ---------------- */
   /** One texture, size x size pixels (default T). The drawing is made on the 64-unit grid and the context is scaled to the real size,
-      so a 128 px texture is the same picture with cleaner edges and finer noise. */
-  function texFrom(draw, amt, seed, glow, size) {
+      so a 128 px texture is the same picture with cleaner edges and finer noise, plus the High-only detail a drawing function adds when it is given a second argument (#45). */
+  function texFrom(draw, amt, seed, glow, size, detail) {
     const S = size || T, k = S / T;
     const c0 = document.createElement("canvas"); c0.width = c0.height = S;
     const c = c0.getContext("2d", { willReadFrequently: true });
     if (k !== 1) c.scale(k, k);
-    draw(c);
+    // High-only detail (#45): a drawing function that takes a second argument gets a stream of its own, derived from the texture's seed, at
+    // 128 px and null at 64 px. The detail never reads the base stream, so the base picture is the same at both sizes.
+    draw(c, detail && k !== 1 ? prng((seed || 5) * 7919 + 104729) : null);
     const d = c.getImageData(0, 0, S, S), p = d.data, r = prng(seed || 5);
     if (amt) for (let i = 0; i < p.length; i += 4) { if (!p[i + 3]) continue; const n = (r() - 0.5) * amt; p[i] += n; p[i + 1] += n; p[i + 2] += n; }
     if (glow) { // glowing texels: painted on their own layer, stored with alpha 200
@@ -137,8 +139,31 @@ const Raycaster = (() => {
     if (glow) out.glow = true;
     return out;
   }
+  /* High-only detail (#45). Every helper below is called only when a drawing function was given a detail stream `h`, which happens at 128 px
+     only. Most of it draws on the 64-unit grid T in half-unit steps (one pixel at 128 px); strokes (cracks, knots, arch lines) antialias, and a few marks sit off the grid. Grain, sheen and rivet marks are a whole unit (2 px) wide, because a one-pixel mark blinks as the camera moves.
+     Contrast stays low because the raycaster has no mipmaps, and 1 px lines with high contrast would sparkle at a distance: alpha about .3 or less
+     on stone, wood and cloth (mostly under .2; the chipped corner is .5 of the joint colour, a shade darker than the stone), and up to .4 on the metal fittings (brass, iron, bronze), where the mark is only a lighter or
+     darker shade of the same metal. Tones are the texture's own colours darkened or lightened, plus the brass and iron the doors already use. */
+  const q2 = (v) => Math.round(v * 2) / 2;
+  /** n grain lines of one unit across and a few units long, inside the rectangle, along its long axis (vert: up and down). */
+  const hiLines = (c, h, x, y, w, hh, n, col, vert) => {
+    c.fillStyle = col;
+    for (let i = 0; i < n; i++) {
+      if (vert) { const len = Math.min(hh, 5 + h() * hh * 0.7); c.fillRect(q2(x + h() * (w - 1)), q2(y + h() * (hh - len)), 1, len); }
+      else { const len = Math.min(w, 5 + h() * w * 0.7); c.fillRect(q2(x + h() * (w - len)), q2(y + h() * (hh - 1)), len, 1); }
+    }
+  };
+  /** A half-unit edge light on the top and left of a rectangle and edge shade on the bottom and right, inside it. */
+  const hiBevel = (c, x, y, w, hh, la, da) => {
+    c.fillStyle = "rgba(255,255,255," + la + ")"; c.fillRect(x, y, w, 0.5); c.fillRect(x, y, 0.5, hh);
+    c.fillStyle = "rgba(0,0,0," + da + ")"; c.fillRect(x, y + hh - 0.5, w, 0.5); c.fillRect(x + w - 0.5, y, 0.5, hh);
+  };
+  /** A nail head or rivet: a one-unit dark dot, centred on x, y. It has no glint: a half-unit glint is one texel and blinks as the camera moves. */
+  const hiRivet = (c, x, y) => {
+    c.fillStyle = "rgba(0,0,0,.3)"; c.fillRect(x - 0.5, y - 0.5, 1, 1);
+  };
   const GEN = {
-    blocks(c, a, b, r, o) {
+    blocks(c, a, b, r, o, h) {
       const rows = o.rows || 4, cols = o.cols || 2, bh = T / rows, bw = T / cols;
       c.fillStyle = b; c.fillRect(0, 0, T, T);
       for (let y = 0; y < rows; y++) for (let x = -1; x < cols; x++) {
@@ -147,11 +172,30 @@ const Raycaster = (() => {
         c.fillStyle = "rgba(255,255,255,.09)"; c.fillRect(x * bw + off + 1, y * bh + 1, bw - 2, 2);
         c.fillStyle = "rgba(0,0,0,.12)"; c.fillRect(x * bw + off + 1, y * bh + bh - 3, bw - 2, 2);
       }
+      if (h) { // mortar grain and a recessed joint, a lit and a shaded edge on every block, stone grain, hairline cracks and chipped corners
+        c.save();
+        for (let y = 0; y < rows; y++) for (let x = -1; x < cols; x++) {
+          const off = (y % 2) * (o.offset == null ? bw / 2 : o.offset), bx = x * bw + off + 1, by = y * bh + 1, w = bw - 2, hh = bh - 2;
+          c.fillStyle = "rgba(0,0,0,.12)"; c.fillRect(bx - 1, by - 1, w + 2, 0.5); c.fillRect(bx - 1, by, 0.5, hh); // the middle of the joint, half a unit
+          c.fillStyle = "rgba(255,255,255,.08)"; c.fillRect(bx, by + 2, 0.5, hh - 4);
+          c.fillStyle = "rgba(0,0,0,.1)"; c.fillRect(bx + w - 0.5, by + 2, 0.5, hh - 4);
+          for (let i = 0; i < 2; i++) { c.fillStyle = h() < 0.5 ? "rgba(0,0,0,.14)" : "rgba(255,255,255,.08)"; c.fillRect(q2(bx + h() * w), by - 2 + ((h() * 3) | 0) * 0.5, 1, 0.5); }
+          for (let i = 2 + ((h() * 3) | 0); i > 0; i--) { c.fillStyle = h() < 0.6 ? "rgba(0,0,0,.1)" : "rgba(255,255,255,.07)"; c.fillRect(q2(bx + 2 + h() * Math.max(0, w - 5)), q2(by + 2 + h() * Math.max(0, hh - 5)), 0.5 + ((h() * 3) | 0) * 0.5, 0.5 + ((h() * 2) | 0) * 0.5); }
+          if (h() < 0.2) { // a hairline crack in three steps down the face
+            let cx = q2(bx + 2 + h() * Math.max(0, w - 4)), cy = by + 1;
+            c.strokeStyle = "rgba(0,0,0,.18)"; c.lineWidth = 0.5; c.beginPath(); c.moveTo(cx, cy);
+            for (let i = 0; i < 3; i++) { cx += (h() - 0.5) * 3; cy += (hh - 2) / 3; c.lineTo(cx, cy); }
+            c.stroke();
+          }
+          if (h() < 0.3) { c.globalAlpha = 0.5; c.fillStyle = b; c.fillRect(h() < 0.5 ? bx : bx + w - 1, h() < 0.5 ? by : by + hh - 1, 1, 1); c.globalAlpha = 1; } // a chipped corner shows the joint colour
+        }
+        c.restore();
+      }
       if (o.moss) for (let i = 0; i < 50; i++) { c.fillStyle = "rgba(70,120,60," + (0.2 + r() * 0.4) + ")"; c.fillRect(r() * T, T - r() * r() * T, 3 + r() * 5, 2 + r() * 4); }
       if (o.band) { c.fillStyle = "rgba(0,0,0,.25)"; c.fillRect(0, 26, T, 2); c.fillRect(0, 36, T, 2); c.fillStyle = "rgba(255,255,255,.08)"; for (let x = 4; x < T; x += 12) c.fillRect(x, 29, 6, 6); }
     },
-    hall(c, a, b, r, o) { // carved hall: tall dressed blocks, a carved rune band, bronze inlay lines
-      GEN.blocks(c, a, b, r, { rows: 3, cols: 1 });
+    hall(c, a, b, r, o, h) { // carved hall: tall dressed blocks, a carved rune band, bronze inlay lines
+      GEN.blocks(c, a, b, r, { rows: 3, cols: 1 }, h);
       c.fillStyle = "rgba(0,0,0,.4)"; c.fillRect(0, 21, T, 22);
       c.fillStyle = mixc(a, "#ffffff", 0.06); c.fillRect(0, 23, T, 18);
       c.fillStyle = o.inlay || "#b8863b"; c.fillRect(0, 22, T, 1); c.fillRect(0, 41, T, 1);
@@ -166,12 +210,33 @@ const Raycaster = (() => {
         else { c.moveTo(x + 1, 27); c.lineTo(x + 9, 27); c.moveTo(x + 1, 37); c.lineTo(x + 9, 37); }
         c.stroke();
       }
+      if (h) { // the band is cut in: a shadow under its top lip, a lit lower lip, bronze that catches light, and a stud every eight units
+        c.save();
+        c.fillStyle = "rgba(0,0,0,.15)"; c.fillRect(0, 23, T, 2);
+        c.fillStyle = "rgba(255,230,170,.08)"; c.fillRect(0, 40.5, T, 0.5);
+        c.fillStyle = "rgba(255,230,170,.3)"; c.fillRect(0, 22, T, 0.5); c.fillRect(0, 41, T, 0.5);
+        c.fillStyle = "rgba(0,0,0,.25)"; c.fillRect(0, 22.5, T, 0.5); c.fillRect(0, 41.5, T, 0.5);
+        for (let x = 4; x < T; x += 8) for (const y of [22.5, 41.5]) {
+          c.fillStyle = "rgba(255,230,170,.4)"; c.fillRect(x - 0.5, y - 1, 1.5, 1.5);
+          c.fillStyle = "rgba(0,0,0,.3)"; c.fillRect(x + 0.5, y, 0.5, 0.5);
+        }
+        c.restore();
+      }
     },
-    vaulted(c, a, b, r) { // ribbed stone vault seen from below
-      GEN.blocks(c, a, b, r, { rows: 2, cols: 2, offset: 0 });
+    vaulted(c, a, b, r, o, h) { // ribbed stone vault seen from below
+      GEN.blocks(c, a, b, r, { rows: 2, cols: 2, offset: 0 }, h);
       c.fillStyle = b; c.fillRect(0, 0, T, 7); c.fillRect(0, 0, 7, T);
       c.fillStyle = "rgba(255,255,255,.1)"; c.fillRect(0, 7, T, 1); c.fillRect(7, 0, 1, T);
       c.fillStyle = "rgba(0,0,0,.35)"; c.fillRect(0, 6, T, 1); c.fillRect(6, 0, 1, T);
+      if (h) { // the ribs are rounded (a lit crown, a shaded underside) and built of wedge stones with a joint between each
+        c.save();
+        c.fillStyle = "rgba(255,255,255,.08)"; c.fillRect(0, 3, T, 0.5); c.fillRect(3, 0, 0.5, T);
+        c.fillStyle = "rgba(0,0,0,.12)"; c.fillRect(0, 5.5, T, 0.5); c.fillRect(5.5, 0, 0.5, T);
+        c.fillStyle = "rgba(0,0,0,.2)";
+        for (let x = 3 + h() * 8; x < T; x += 10 + h() * 8) c.fillRect(q2(x), 0, 0.5, 6);
+        for (let y = 10 + h() * 8; y < T; y += 10 + h() * 8) c.fillRect(0, q2(y), 6, 0.5);
+        c.restore();
+      }
     },
     fungal(c, a, b, r) { // damp cave rock with moss runs
       GEN.strata(c, a, b, r, { n: 7, rough: 1 });
@@ -210,16 +275,60 @@ const Raycaster = (() => {
         c.fillStyle = mixc(a, "#ffffff", 0.1); c.beginPath(); c.arc(x - rr * 0.25, y - rr * 0.25, rr * 0.4, 0, 7); c.fill();
       }
     },
-    planks(c, a, b, r, o) {
+    planks(c, a, b, r, o, h) {
       const n = o.n || 4, pw = T / n;
       for (let i = 0; i < n; i++) { c.fillStyle = mixc(a, b, r() * 0.45); if (o.h) c.fillRect(0, i * pw, T, pw); else c.fillRect(i * pw, 0, pw, T); c.fillStyle = "rgba(0,0,0,.35)"; if (o.h) c.fillRect(0, i * pw, T, 1); else c.fillRect(i * pw, 0, 1, T); }
       c.fillStyle = "rgba(0,0,0,.3)"; for (let i = 0; i < n; i++) { const j = (r() * T) | 0; if (o.h) c.fillRect(j, i * pw, 1, pw); else c.fillRect(i * pw, j, pw, 1); }
       if (o.beams) { c.fillStyle = b; c.fillRect(0, 0, T, 7); c.fillRect(0, 30, T, 7); }
+      if (h) {
+        c.save();
+        if (o.soil) { // ploughed rows: a lit crest and a shaded furrow along each row, and clods
+          for (let i = 0; i < n; i++) {
+            const p0 = i * pw;
+            c.fillStyle = "rgba(255,255,255,.07)"; c.fillRect(0, p0 + 1.5, T, 0.5);
+            c.fillStyle = "rgba(0,0,0,.1)"; c.fillRect(0, p0 + pw - 1, T, 0.5);
+            hiLines(c, h, 0, p0 + 2, T, pw - 4, 2, "rgba(0,0,0,.08)");
+            for (let k = 0; k < 7; k++) { c.fillStyle = h() < 0.6 ? "rgba(0,0,0,.1)" : "rgba(255,255,255,.08)"; c.fillRect(q2(h() * (T - 1.5)), q2(p0 + 2 + h() * (pw - 5)), 1 + ((h() * 2) | 0) * 0.5, 0.5 + ((h() * 2) | 0) * 0.5); }
+          }
+        } else {
+          const vert = !o.h;
+          for (let i = 0; i < n; i++) {
+            const p0 = i * pw, bx = vert ? p0 : 0, by = vert ? 0 : p0, bw = vert ? pw : T, bh = vert ? T : pw;
+            // a lit and a shaded edge at the seam, then wood grain along the board and, now and then, a knot
+            c.fillStyle = "rgba(0,0,0,.1)"; if (vert) c.fillRect(p0 + 1, 0, 1, T); else c.fillRect(0, p0 + 1, T, 1);
+            c.fillStyle = "rgba(255,255,255,.07)"; if (vert) c.fillRect(p0 + 2, 0, 1, T); else c.fillRect(0, p0 + 2, T, 1);
+            hiLines(c, h, bx, by + (vert ? 0 : 2), bw - (vert ? 2 : 0), bh - (vert ? 0 : 3), 4 + ((h() * 3) | 0), "rgba(0,0,0,.12)", vert);
+            hiLines(c, h, bx, by + (vert ? 0 : 2), bw - (vert ? 2 : 0), bh - (vert ? 0 : 3), 2, "rgba(255,255,255,.07)", vert);
+            if (h() < 0.4) {
+              const kx = vert ? p0 + 3 + h() * (pw - 6) : 8 + h() * (T - 16), ky = vert ? 8 + h() * (T - 16) : p0 + 3 + h() * (pw - 6);
+              c.fillStyle = "rgba(0,0,0,.2)"; c.beginPath(); c.ellipse(kx, ky, vert ? 0.9 : 1.5, vert ? 1.5 : 0.9, 0, 0, 7); c.fill();
+              c.strokeStyle = "rgba(0,0,0,.1)"; c.lineWidth = 0.5; c.beginPath(); c.ellipse(kx, ky, vert ? 1.7 : 2.8, vert ? 2.8 : 1.7, 0, 0, 7); c.stroke();
+            }
+            for (const e of [2.5, T - 2.5]) hiRivet(c, vert ? p0 + pw / 2 : e, vert ? e : p0 + pw / 2); // a nail head at each end of the board
+          }
+          if (o.beams) { hiLines(c, h, 0, 0, T, 7, 3, "rgba(0,0,0,.14)"); hiLines(c, h, 0, 30, T, 7, 3, "rgba(0,0,0,.14)"); hiLines(c, h, 0, 0, T, 7, 1, "rgba(255,255,255,.08)"); hiLines(c, h, 0, 30, T, 7, 1, "rgba(255,255,255,.08)"); }
+        }
+        c.restore();
+      }
     },
-    timber(c, a, b) {
+    timber(c, a, b, r, o, h) {
       c.fillStyle = a; c.fillRect(0, 0, T, T); c.fillStyle = b;
       c.fillRect(0, 0, T, 5); c.fillRect(0, T - 6, T, 6); c.fillRect(0, 0, 5, T); c.fillRect(T - 5, 0, 5, T); c.fillRect(29, 0, 6, T);
       c.strokeStyle = b; c.lineWidth = 5; c.beginPath(); c.moveTo(5, T - 6); c.lineTo(29, 6); c.moveTo(T - 5, T - 6); c.lineTo(35, 6); c.stroke();
+      if (h) { // grain along every beam, a peg at each joint, and specks and one hairline crack in the plaster
+        c.save();
+        for (const col of ["rgba(0,0,0,.16)", "rgba(255,255,255,.07)"]) {
+          const n = col.charAt(5) === "0" ? 3 : 1;
+          hiLines(c, h, 0, 0, T, 5, n, col); hiLines(c, h, 0, T - 6, T, 6, n + 1, col);
+          hiLines(c, h, 0, 0, 5, T, n, col, true); hiLines(c, h, T - 5, 0, 5, T, n, col, true); hiLines(c, h, 29, 0, 6, T, n, col, true);
+        }
+        for (const [x, y] of [[2.5, 2.5], [T - 2.5, 2.5], [2.5, T - 3], [T - 2.5, T - 3], [32, 2.5], [32, T - 3], [6.9, 53.8], [27.1, 10.2], [57.1, 53.8], [36.9, 10.2]]) hiRivet(c, x, y);
+        for (let i = 0; i < 16; i++) { c.fillStyle = h() < 0.6 ? "rgba(0,0,0,.07)" : "rgba(255,255,255,.06)"; c.fillRect(q2(5 + h() * 22), q2(5 + h() * 52), 0.5 + ((h() * 2) | 0) * 0.5, 0.5); }
+        let cx = q2(8 + h() * 14), cy = 8; c.strokeStyle = "rgba(0,0,0,.14)"; c.lineWidth = 0.5; c.beginPath(); c.moveTo(cx, cy);
+        for (let i = 0; i < 3; i++) { cx += (h() - 0.5) * 4; cy += 12; c.lineTo(cx, cy); }
+        c.stroke();
+        c.restore();
+      }
     },
     noise(c, a, b, r, o) {
       c.fillStyle = a; c.fillRect(0, 0, T, T);
@@ -258,7 +367,7 @@ const Raycaster = (() => {
   const FLOOR_OF = { stone: ["blocks", { rows: 2, cols: 2, offset: 0 }], cobblestone: ["cobble", {}], dirt: ["noise", { n: 90, s: 4 }], grass: ["noise", { n: 170, s: 3 }], wood_planks: ["planks", { h: 1 }], water: ["water", {}], mud: ["noise", { n: 60, s: 8 }], rubble: ["noise", { n: 45, s: 10 }],
     sand: ["noise", { n: 120, s: 3 }], snow: ["noise", { n: 60, s: 5 }], ice: ["water", {}], marble: ["blocks", { rows: 1, cols: 1, offset: 0 }], tile: ["blocks", { rows: 4, cols: 4, offset: 0 }], carpet: ["noise", { n: 200, s: 2 }],
     brick: ["blocks", { rows: 8, cols: 4 }], gravel: ["cobble", {}], moss: ["noise", { n: 170, s: 3 }], swamp: ["water", {}], shallows: ["water", {}], basalt: ["blocks", { rows: 2, cols: 2, offset: 0 }], ash: ["noise", { n: 100, s: 4 }],
-    farmland: ["planks", { h: 1, n: 5 }], cave: ["noise", { n: 110, s: 6 }], leaves: ["noise", { n: 190, s: 4 }], straw: ["noise", { n: 200, s: 3 }] };
+    farmland: ["planks", { h: 1, n: 5, soil: 1 }], cave: ["noise", { n: 110, s: 6 }], leaves: ["noise", { n: 190, s: 4 }], straw: ["noise", { n: 200, s: 3 }] };
   const GLOW = { // glow layers drawn over some wall and ceiling textures
     fungal(c, r) { // clusters of shelf fungus: a bright cap edge over a softer body
       for (let k = 0; k < 4; k++) {
@@ -276,9 +385,9 @@ const Raycaster = (() => {
     },
   };
   const glowOf = (spec, seed) => { if (!GLOW[spec]) return null; const r = prng(seed + 101); return (c) => GLOW[spec](c, r); };
-  function genTex(spec, colors, seed) {
+  function genTex(spec, colors, seed, plain) { // plain: never take the High-only detail (ceilings, which #45 part 2 does)
     const [kind, o] = GEN_OF[spec] || ["noise", {}], r = prng(seed);
-    return (c) => GEN[kind](c, colors[0], colors[1], r, o);
+    return (c, h) => GEN[kind](c, colors[0], colors[1], r, o, plain ? null : h);
   }
   /** RIPPLE_N frames of a water texture: frame 0 is the texture itself, the others shift its rows and columns by a wave that moves from frame to frame. The shifts wrap,
       so the tile still joins its neighbours, and they are whole texels, so no per-pixel trigonometry happens while drawing. */
@@ -302,23 +411,73 @@ const Raycaster = (() => {
     let s = texSets.get(key);
     if (s) return s;
     const t3 = setting.textures3d, wallDraw = genTex(t3.wall.gen, t3.wall.colors, 11), doorC = setting.wallPalette.door, doorD = mixc(doorC, "#000000", 0.45);
-    const woodDoor = (c) => { GEN.planks(c, mixc(doorC, "#ffffff", 0.12), doorD, prng(3), { n: 4 }); c.fillStyle = "#2b2d33"; c.fillRect(0, 8, T, 4); c.fillRect(0, 50, T, 4); c.fillRect(0, 0, 2, T); c.fillRect(T - 2, 0, 2, T); c.fillStyle = "#c9a23a"; c.fillRect(50, 30, 5, 6); };
-    const list = [], add = (draw, amt, seed, glow) => list.push(texFrom(draw, amt, seed, glow, size)) - 1;
+    const woodDoor = (c, h) => {
+      GEN.planks(c, mixc(doorC, "#ffffff", 0.12), doorD, prng(3), { n: 4 }, h); c.fillStyle = "#2b2d33"; c.fillRect(0, 8, T, 4); c.fillRect(0, 50, T, 4); c.fillRect(0, 0, 2, T); c.fillRect(T - 2, 0, 2, T); c.fillStyle = "#c9a23a"; c.fillRect(50, 30, 5, 6);
+      if (h) { // High: the iron straps are bevelled and riveted, the lock plate has a keyhole, and the foot of the door is scuffed
+        c.save();
+        hiBevel(c, 0, 8, T, 4, 0.16, 0.28); hiBevel(c, 0, 50, T, 4, 0.16, 0.28);
+        for (let x = 4; x < T; x += 8) { hiRivet(c, x, 10); hiRivet(c, x, 52); }
+        hiBevel(c, 50, 30, 5, 6, 0.3, 0.3); c.fillStyle = "rgba(0,0,0,.4)"; c.fillRect(51.5, 31.5, 2, 3);
+        for (let i = 0; i < 9; i++) { c.fillStyle = "rgba(0,0,0,.1)"; c.fillRect(q2(2 + h() * 58), q2(56 + h() * 7), 1 + ((h() * 3) | 0) * 0.5, 0.5); }
+        c.restore();
+      }
+    };
+    const list = [], add = (draw, amt, seed, glow) => list.push(texFrom(draw, amt, seed, glow, size, true)) - 1;
     s = { list, edge: [], floor: {}, sky: t3.ceiling.gen === "sky" ? t3.ceiling.colors : null };
     const wallGlow = glowOf(t3.wall.gen, 11);
     s.edge[E_WALL] = add(wallDraw, 14, 1, wallGlow);
-    s.ceil = add(t3.ceiling.gen === "sky" ? genTex("beams", [mixc(t3.wall.colors[1], "#ffffff", 0.15), t3.wall.colors[1]], 17) : genTex(t3.ceiling.gen, t3.ceiling.colors, 17), 12, 2, t3.ceiling.gen === "sky" ? null : glowOf(t3.ceiling.gen, 17));
-    s.edge[E_WINDOW] = add((c) => { wallDraw(c); c.fillStyle = "#3a2c1c"; c.fillRect(13, 14, 38, 34); c.clearRect(16, 17, 32, 28); c.fillRect(31, 17, 2, 28); c.fillRect(16, 30, 32, 2); }, 10, 3);
+    s.ceil = add(t3.ceiling.gen === "sky" ? genTex("beams", [mixc(t3.wall.colors[1], "#ffffff", 0.15), t3.wall.colors[1]], 17, true) : genTex(t3.ceiling.gen, t3.ceiling.colors, 17, true), 12, 2, t3.ceiling.gen === "sky" ? null : glowOf(t3.ceiling.gen, 17));
+    s.edge[E_WINDOW] = add((c, h) => {
+      wallDraw(c, h); c.fillStyle = "#3a2c1c"; c.fillRect(13, 14, 38, 34); c.clearRect(16, 17, 32, 28); c.fillRect(31, 17, 2, 28); c.fillRect(16, 30, 32, 2);
+      if (h) { // High: grain in the frame, a lit outer edge, a shaded inner edge, and a sill (all on the frame, never in the opening)
+        c.save();
+        const dk = "rgba(0,0,0,.18)";
+        hiLines(c, h, 13, 14, 38, 3, 2, dk); hiLines(c, h, 13, 45, 38, 3, 2, dk); hiLines(c, h, 13, 17, 3, 28, 2, dk, true); hiLines(c, h, 48, 17, 3, 28, 2, dk, true); hiLines(c, h, 31, 17, 2, 28, 1, dk, true); hiLines(c, h, 16, 30, 32, 2, 1, dk);
+        hiBevel(c, 13, 14, 38, 34, 0.14, 0.2); hiBevel(c, 31, 17, 2, 28, 0.12, 0.2); hiBevel(c, 16, 30, 32, 2, 0.12, 0.2);
+        c.fillStyle = "rgba(0,0,0,.2)"; c.fillRect(16, 16.5, 32, 0.5); c.fillStyle = "rgba(255,255,255,.14)"; c.fillRect(16, 45, 32, 0.5);
+        c.fillStyle = "rgba(255,255,255,.14)"; c.fillRect(11, 48, 42, 0.5); c.fillStyle = "rgba(0,0,0,.12)"; c.fillRect(11, 48.5, 42, 0.5);
+        c.restore();
+      }
+    }, 10, 3);
     s.edge[E_WOOD] = add(woodDoor, 10, 4);
-    s.edge[E_IRON] = add((c) => { c.fillStyle = "#6f7680"; c.fillRect(0, 0, T, T); c.fillStyle = "#4c525b"; c.fillRect(0, 0, T, 3); c.fillRect(0, 30, T, 3); c.fillRect(0, T - 3, T, 3); c.fillStyle = "#2f3339"; for (let y = 8; y < T; y += 16) for (let x = 6; x < T; x += 13) c.fillRect(x, y, 3, 3); c.fillStyle = "#c9a23a"; c.fillRect(50, 34, 5, 7); }, 12, 5);
-    s.edge[E_DOUBLE] = add((c) => { woodDoor(c); c.fillStyle = "#17181c"; c.fillRect(31, 0, 2, T); c.fillStyle = "#c9a23a"; c.fillRect(24, 30, 4, 6); c.fillRect(36, 30, 4, 6); }, 10, 6);
-    s.edge[E_PORT] = add((c) => { c.fillStyle = "#3d4148"; for (let x = 4; x < T; x += 12) c.fillRect(x, 0, 4, T); for (let y = 6; y < T; y += 18) c.fillRect(0, y, T, 3); c.fillStyle = "#6d737c"; for (let x = 4; x < T; x += 12) c.fillRect(x, 0, 1, T); }, 8, 7);
-    s.edge[E_SECRET] = add((c) => { wallDraw(c); c.strokeStyle = "rgba(0,0,0,.28)"; c.lineWidth = 1; c.strokeRect(12.5, 6.5, 40, 57); }, 14, 1, wallGlow);
-    s.edge[E_LOCKED] = add((c) => { woodDoor(c); c.fillStyle = "#2b2d33"; c.fillRect(22, 24, 20, 18); c.fillStyle = "#c9a23a"; c.fillRect(27, 28, 10, 10); c.fillStyle = "#17181c"; c.fillRect(31, 31, 2, 5); }, 10, 8);
+    s.edge[E_IRON] = add((c, h) => {
+      c.fillStyle = "#6f7680"; c.fillRect(0, 0, T, T); c.fillStyle = "#4c525b"; c.fillRect(0, 0, T, 3); c.fillRect(0, 30, T, 3); c.fillRect(0, T - 3, T, 3); c.fillStyle = "#2f3339"; for (let y = 8; y < T; y += 16) for (let x = 6; x < T; x += 13) c.fillRect(x, y, 3, 3); c.fillStyle = "#c9a23a"; c.fillRect(50, 34, 5, 7);
+      if (h) { // High: brushed streaks in the plate, bevelled straps, domed rivets, a worn foot
+        c.save();
+        hiLines(c, h, 0, 3, T, 27, 10, "rgba(255,255,255,.05)"); hiLines(c, h, 0, 33, T, 28, 10, "rgba(0,0,0,.06)");
+        hiBevel(c, 0, 0, T, 3, 0.2, 0.25); hiBevel(c, 0, 30, T, 3, 0.2, 0.25); hiBevel(c, 0, T - 3, T, 3, 0.2, 0.25);
+        for (let y = 8; y < T; y += 16) for (let x = 6; x < T; x += 13) { hiBevel(c, x, y, 3, 3, 0.22, 0); c.fillStyle = "rgba(255,255,255,.25)"; c.fillRect(x + 1, y + 1, 0.5, 0.5); }
+        hiBevel(c, 50, 34, 5, 7, 0.3, 0.3);
+        for (let i = 0; i < 8; i++) { c.fillStyle = "rgba(0,0,0,.1)"; c.fillRect(q2(2 + h() * 58), q2(55 + h() * 6), 1 + ((h() * 3) | 0) * 0.5, 0.5); }
+        c.restore();
+      }
+    }, 12, 5);
+    s.edge[E_DOUBLE] = add((c, h) => {
+      woodDoor(c, h); c.fillStyle = "#17181c"; c.fillRect(31, 0, 2, T); c.fillStyle = "#c9a23a"; c.fillRect(24, 30, 4, 6); c.fillRect(36, 30, 4, 6);
+      if (h) { c.save(); c.fillStyle = "rgba(255,255,255,.1)"; c.fillRect(30.5, 0, 0.5, T); c.fillRect(33, 0, 0.5, T); hiBevel(c, 24, 30, 4, 6, 0.3, 0.3); hiBevel(c, 36, 30, 4, 6, 0.3, 0.3); c.restore(); } // the seam is a shadowed gap between two leaves, and each leaf has a brass pull
+    }, 10, 6);
+    s.edge[E_PORT] = add((c, h) => {
+      c.fillStyle = "#3d4148"; for (let x = 4; x < T; x += 12) c.fillRect(x, 0, 4, T); for (let y = 6; y < T; y += 18) c.fillRect(0, y, T, 3); c.fillStyle = "#6d737c"; for (let x = 4; x < T; x += 12) c.fillRect(x, 0, 1, T);
+      if (h) { // High: each bar is rounded (a shaded far edge), the cross bars are bevelled, the crossings are riveted, and the iron is pitted; the gaps stay clear
+        c.save();
+        for (let x = 4; x < T; x += 12) { c.fillStyle = "rgba(0,0,0,.3)"; c.fillRect(x + 3.5, 0, 0.5, T); c.fillStyle = "rgba(255,255,255,.1)"; c.fillRect(x + 1.5, 0, 0.5, T); }
+        for (let y = 6; y < T; y += 18) { hiBevel(c, 0, y, T, 3, 0.14, 0.28); for (let x = 4; x < T; x += 12) hiRivet(c, x + 2, y + 1.5); }
+        for (let i = 0; i < 14; i++) { c.fillStyle = "rgba(0,0,0,.12)"; c.fillRect(q2(4 + ((h() * 5) | 0) * 12 + 0.5 + h() * 2.5), q2(h() * (T - 1)), 0.5, 0.5 + ((h() * 3) | 0) * 0.5); }
+        c.restore();
+      }
+    }, 8, 7);
+    s.edge[E_SECRET] = add((c, h) => {
+      wallDraw(c, h); c.strokeStyle = "rgba(0,0,0,.28)"; c.lineWidth = 1; c.strokeRect(12.5, 6.5, 40, 57);
+      if (h) { c.save(); c.strokeStyle = "rgba(255,255,255,.07)"; c.lineWidth = 0.5; c.strokeRect(13.25, 7.25, 38.5, 55.5); c.restore(); } // the leaf sits a hair proud of the wall
+    }, 14, 1, wallGlow);
+    s.edge[E_LOCKED] = add((c, h) => {
+      woodDoor(c, h); c.fillStyle = "#2b2d33"; c.fillRect(22, 24, 20, 18); c.fillStyle = "#c9a23a"; c.fillRect(27, 28, 10, 10); c.fillStyle = "#17181c"; c.fillRect(31, 31, 2, 5);
+      if (h) { c.save(); hiBevel(c, 22, 24, 20, 18, 0.16, 0.28); hiBevel(c, 27, 28, 10, 10, 0.3, 0.3); for (const [x, y] of [[24.5, 26.5], [39.5, 26.5], [24.5, 39.5], [39.5, 39.5]]) hiRivet(c, x, y); c.restore(); } // a bevelled plate, a bevelled brass lock, a rivet at each plate corner
+    }, 10, 8);
     for (const t of TERRAINS) {
       const [kind, o] = FLOOR_OF[t.terrainId] || ["noise", {}], r = prng(t.terrainId.length * 7 + 3);
       const a = t.color, b = kind === "water" ? mixc(a, "#ffffff", 0.55) : mixc(a, "#000000", 0.4);
-      s.floor[t.terrainId] = add((c) => GEN[kind](c, a, b, r, o), 12, 20 + list.length);
+      s.floor[t.terrainId] = add((c, h) => GEN[kind](c, a, b, r, o, h), 12, 20 + list.length);
     }
     s.ripple = new Map(); // texture index -> its RIPPLE_N frames, built here once (frame 0 is the very texture the floor uses)
     for (const id of RIPPLE_IDS) if (s.floor[id] != null) s.ripple.set(s.floor[id], rippleFrames(list[s.floor[id]], size));
@@ -326,36 +485,87 @@ const Raycaster = (() => {
     // The new ones draw from their own seeds, so no existing texture changes.
     const wall2 = genTex(t3.wall.gen, t3.wall.colors, 13);
     const cut = (c, path) => { c.save(); c.globalCompositeOperation = "destination-out"; c.fillStyle = "#000"; path(c); c.fill(); c.restore(); };
-    s.edge[E_BARRED] = add((c) => { // a grille of iron bars: the gaps between them are see-through
+    s.edge[E_BARRED] = add((c, h) => { // a grille of iron bars: the gaps between them are see-through
       c.fillStyle = "#4a4f58"; c.fillRect(0, 0, 3, T); c.fillRect(T - 3, 0, 3, T); for (let x = 7; x < T - 4; x += 8) c.fillRect(x, 0, 3, T);
       c.fillRect(0, 4, T, 5); c.fillRect(0, 30, T, 4); c.fillRect(0, T - 8, T, 5);
       c.fillStyle = "#858c97"; for (let x = 7; x < T - 4; x += 8) c.fillRect(x, 0, 1, T); c.fillRect(0, 4, T, 1); c.fillRect(0, 30, T, 1); c.fillRect(0, T - 8, T, 1);
       c.fillStyle = "#c9a23a"; c.fillRect(50, 36, 5, 6);
+      if (h) { // High: each bar is rounded (a shaded far edge, between the straps), the straps are bevelled and riveted where a bar crosses; the gaps stay clear
+        c.save();
+        const bars = [0, T - 3]; for (let x = 7; x < T - 4; x += 8) bars.push(x);
+        c.fillStyle = "rgba(0,0,0,.28)"; for (const x of bars) for (const [y0, y1] of [[0, 4], [9, 30], [34, T - 8], [T - 3, T]]) c.fillRect(x + 2.5, y0, 0.5, y1 - y0);
+        hiBevel(c, 0, 4, T, 5, 0.2, 0.28); hiBevel(c, 0, 30, T, 4, 0.2, 0.28); hiBevel(c, 0, T - 8, T, 5, 0.2, 0.28);
+        for (const x of bars) for (const y of [6.5, 32, T - 5.5]) hiRivet(c, x + 1.5, y);
+        c.fillStyle = "rgba(0,0,0,.12)"; for (let i = 0; i < 10; i++) c.fillRect(q2(bars[(h() * bars.length) | 0] + 0.5 + h() * 1.5), q2(9 + h() * 21), 0.5, 0.5 + ((h() * 3) | 0) * 0.5);
+        c.restore();
+      }
     }, 8, 41);
-    s.edge[E_CURTAIN] = add((c) => { // cloth in deep folds, hung from a brass rod
+    s.edge[E_CURTAIN] = add((c, h) => { // cloth in deep folds, hung from a brass rod
       c.fillStyle = "#8a2f3d"; c.fillRect(0, 0, T, T);
       for (let x = 0; x < T; x++) { c.fillStyle = "rgba(0,0,0," + (0.3 + 0.3 * Math.sin(x * 0.7)).toFixed(3) + ")"; c.fillRect(x, 0, 1, T); }
       c.fillStyle = "rgba(255,255,255,.1)"; for (let x = 3; x < T; x += 9) c.fillRect(x, 8, 1, T - 14);
       c.fillStyle = "#5a1b27"; c.fillRect(0, T - 6, T, 6); c.fillStyle = "#c9a23a"; c.fillRect(0, 0, T, 7); c.fillStyle = "#f0d27a"; c.fillRect(0, 1, T, 1); c.fillStyle = "#7f6118"; c.fillRect(0, 6, T, 1);
+      if (h) { // High: a sheen on each fold's crest and a crease in each trough (where the base shading peaks), a shadow under the rod, rings on the rod, a stitched hem
+        c.save();
+        for (let k = 0; k < 8; k++) {
+          c.fillStyle = "rgba(255,255,255,.07)"; c.fillRect(Math.round(6.732 + k * 8.976), 8, 1, T - 14);
+          c.fillStyle = "rgba(0,0,0,.09)"; c.fillRect(Math.round(2.244 + k * 8.976), 8, 1, T - 14);
+        }
+        c.fillStyle = "rgba(0,0,0,.18)"; c.fillRect(0, 7, T, 1);
+        for (let x = 6; x < T; x += 12) { c.fillStyle = "rgba(0,0,0,.3)"; c.fillRect(x, 0, 1.5, 7); c.fillStyle = "rgba(255,255,255,.2)"; c.fillRect(x - 0.5, 1.5, 0.5, 4); }
+        c.fillStyle = "rgba(255,255,255,.14)"; for (let x = 1; x < T; x += 4) c.fillRect(x, T - 5, 2, 0.5);
+        c.restore();
+      }
     }, 8, 42);
-    s.edge[E_ARCH] = add((c) => { // a stone arch: the opening is clear to the floor
-      wall2(c);
+    s.edge[E_ARCH] = add((c, h) => { // a stone arch: the opening is clear to the floor
+      wall2(c, h);
+      if (h) { // High: the arch is built of wedge stones and the jambs of courses; drawn before the cut, so the opening stays clear
+        c.save(); c.strokeStyle = "rgba(0,0,0,.22)"; c.lineWidth = 0.5;
+        for (let k = 1; k < 10; k++) {
+          if (k === 5) continue;
+          const an = Math.PI * (1 + k / 10), cs = Math.cos(an), sn = Math.sin(an);
+          c.beginPath(); c.moveTo(32 + 21.5 * cs, 26 + 21.5 * sn); c.lineTo(32 + 29 * cs, 26 + 29 * sn); c.stroke();
+        }
+        c.fillStyle = "rgba(0,0,0,.2)";
+        for (let y = 33 + h() * 4; y < T; y += 9 + h() * 3) { c.fillRect(5, q2(y), 6, 0.5); c.fillRect(53, q2(y), 6, 0.5); }
+        c.restore();
+      }
       const arch = (c2) => { c2.beginPath(); c2.moveTo(11, T); c2.lineTo(11, 26); c2.arc(32, 26, 21, Math.PI, 0); c2.lineTo(53, T); c2.closePath(); };
       cut(c, arch);
       c.save(); arch(c); c.strokeStyle = "rgba(0,0,0,.5)"; c.lineWidth = 3; c.stroke(); c.restore();
       c.save(); c.beginPath(); c.arc(32, 26, 22.5, Math.PI * 1.05, Math.PI * 1.95); c.strokeStyle = "rgba(255,255,255,.18)"; c.lineWidth = 1; c.stroke(); c.restore();
       c.fillStyle = "rgba(0,0,0,.3)"; c.fillRect(31, 1, 2, 4); // the keystone's joint
+      if (h) { c.save(); c.beginPath(); c.arc(32, 26, 24.5, Math.PI * 1.05, Math.PI * 1.95); c.strokeStyle = "rgba(0,0,0,.14)"; c.lineWidth = 0.5; c.stroke(); c.restore(); } // a moulding under the arch
     }, 12, 43);
-    s.edge[E_SLIT] = add((c) => { // a narrow slit: a thin see-through sliver
-      wall2(c);
+    s.edge[E_SLIT] = add((c, h) => { // a narrow slit: a thin see-through sliver
+      wall2(c, h);
+      if (h) { // High: the opening is splayed (a dressed edge each side), with a lintel line and a lit sill; all outside the opening
+        c.save();
+        c.fillStyle = "rgba(0,0,0,.14)"; c.fillRect(26.5, 12, 0.5, 36); c.fillRect(37, 12, 0.5, 36); c.fillRect(26.5, 10.5, 11, 0.5);
+        c.fillStyle = "rgba(255,255,255,.16)"; c.fillRect(26.5, 48.5, 11, 0.5); c.fillStyle = "rgba(0,0,0,.12)"; c.fillRect(26.5, 49.5, 11, 0.5);
+        c.restore();
+      }
       cut(c, (c2) => { c2.beginPath(); c2.rect(29.5, 12, 5, 36); });
       c.fillStyle = "rgba(0,0,0,.45)"; c.fillRect(28, 12, 1.5, 36); c.fillRect(34.5, 12, 1.5, 36); c.fillStyle = "rgba(255,255,255,.14)"; c.fillRect(28, 11, 8, 1);
     }, 12, 44);
-    s.edge[E_STAINED] = add((c) => { // coloured panes held by lead lines in a wooden frame; the glass is translucent, so it is drawn solid (light still passes, as for a plain window)
-      wall2(c);
+    s.edge[E_STAINED] = add((c, h) => { // coloured panes held by lead lines in a wooden frame; the glass is translucent, so it is drawn solid (light still passes, as for a plain window)
+      wall2(c, h);
       c.fillStyle = "#3a2c1c"; c.fillRect(11, 8, 42, 46);
       const cols = ["#c8453f", "#3f78c4", "#e0b43c", "#3f9a58", "#8c4fb0"];
       for (let ry = 0; ry < 3; ry++) for (let rx = 0; rx < 3; rx++) { c.fillStyle = cols[(rx * 2 + ry * 3) % 5]; c.fillRect(14 + rx * 13, 11 + ry * 14, 11, 12); c.fillStyle = "rgba(255,255,255,.25)"; c.fillRect(14 + rx * 13, 11 + ry * 14, 11, 1); }
+      if (h) { // High: grain in the frame, a sheen on the lead between the panes, and on each pane a shaded edge, a glint and a bubble
+        c.save();
+        const dk = "rgba(0,0,0,.2)";
+        hiLines(c, h, 11, 8, 42, 3, 2, dk); hiLines(c, h, 11, 51, 42, 3, 2, dk); hiLines(c, h, 11, 8, 3, 46, 2, dk, true); hiLines(c, h, 51, 8, 2, 46, 1, dk, true);
+        c.fillStyle = "rgba(255,255,255,.12)"; c.fillRect(26, 11, 0.5, 40); c.fillRect(39, 11, 0.5, 40); c.fillRect(14, 24, 37, 0.5); c.fillRect(14, 38, 37, 0.5);
+        for (let ry = 0; ry < 3; ry++) for (let rx = 0; rx < 3; rx++) {
+          const px = 14 + rx * 13, py = 11 + ry * 14;
+          c.fillStyle = "rgba(0,0,0,.2)"; c.fillRect(px, py + 11.5, 11, 0.5); c.fillRect(px + 10.5, py + 1, 0.5, 11);
+          c.strokeStyle = "rgba(255,255,255,.16)"; c.lineWidth = 0.5; c.beginPath(); c.moveTo(px + 2 + h() * 2, py + 8); c.lineTo(px + 6 + h() * 2, py + 3); c.stroke();
+          c.fillStyle = "rgba(255,255,255,.25)"; c.fillRect(q2(px + 2 + h() * 6), q2(py + 4 + h() * 5), 0.5, 0.5);
+        }
+        c.restore();
+      }
     }, 8, 45);
     texSets.set(key, s);
     return s;
