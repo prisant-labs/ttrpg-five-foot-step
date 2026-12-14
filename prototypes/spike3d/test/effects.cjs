@@ -83,6 +83,12 @@ let failed = 0; const check = (name, ok) => { console.log((ok ? 'PASS ' : 'FAIL 
     const k1 = await page.evaluate(() => [Spike.fx.clock, Spike.fx.smoke()]); await page.waitForTimeout(700); const k2 = await page.evaluate(() => [Spike.fx.clock, Spike.fx.smoke()]);
     check('smoke, water and lava hold still under Reduce motion', JSON.stringify(k1) === JSON.stringify(k2) && k1[0] === 6.5);
     await page.evaluate(() => Spike.fx.setReduced(false));
+    // key P switches the smoke with the embers: the smoke Points are in the group that P hides; walking under a ceiling fades smoke out below it
+    const vis = () => page.evaluate(() => { const lv = Spike.world.levels[0], s = lv.parts.group.children.find((x) => x.geometry.attributes.puff); return { group: lv.parts.group.visible, smoke: !!s && s.visible, ceil: lv.parts.ceil.value, ro: s && s.renderOrder }; });
+    let v = await vis(); check('smoke is drawn after the soft-shadow decals (renderOrder 3)', v.group && v.smoke && v.ro === 3);
+    check('in the overview the smoke has no ceiling', v.ceil > 100);
+    await page.keyboard.press('p'); v = await vis(); check('key P hides the smoke with the embers', !v.group);
+    await page.keyboard.press('p'); v = await vis(); check('key P shows the smoke again', v.group && v.smoke);
   }
   check('flames are still separate meshes and still flicker', flick && flick.n > 0 && flick.attached && flick.moved);
   { // shadow cost: r128 switches culling off on every InstancedMesh, so the tiles must turn it back on; lights at intensity 0 must skip their six-face shadow;
@@ -95,6 +101,12 @@ let failed = 0; const check = (name, ok) => { console.log((ok ? 'PASS ' : 'FAIL 
     const w = await page.evaluate(() => ({ on: Spike.info().pointShadows, hidden: Spike.world.levels[0].near.every((m) => !m.visible) }));
     check('walking near a fire renders torch shadows from the parts near it, kept hidden from the camera', sh.near > 0 && sh.hidden && w.on > 0 && w.hidden);
   }
+  await page.context().close();
+  // walking in a room with a ceiling, smoke fades out just under it: a point sprite has one depth, so the ceiling would cut it along a straight line
+  page = await open('/'); await load(page, 'sunken-keep'); await page.evaluate(() => Spike.setMode('walk')); await page.waitForTimeout(500);
+  { const w = await page.evaluate(() => { const lv = Spike.world.levels[0]; return { ceiling: !!lv.ceiling, ceil: lv.parts && lv.parts.ceil.value }; }); check('walking under a ceiling, the smoke fades out just below it', w.ceiling && w.ceil > 1 && w.ceil < 1.8); }
+  await page.evaluate(() => Spike.setMode('over')); await page.waitForTimeout(400);
+  check('back in the overview the smoke has no ceiling again', await page.evaluate(() => Spike.world.levels[0].parts.ceil.value > 100));
   await page.context().close();
   page = await open('/'); await load(page, 'greywatch-keep');
   const levelsNow = () => page.evaluate(() => ({ vis: Spike.world.levels.map((l) => l.group.visible), at: Spike.state.level, inst: Spike.world.levels.map((l) => l.group.children.filter((c) => c.isInstancedMesh).length) }));
