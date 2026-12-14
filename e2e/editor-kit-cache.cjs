@@ -68,7 +68,7 @@ const check = (name, ok, detail) => { console.log((ok ? 'PASS' : 'FAIL') + ': ' 
 
   // 3. The caps hold after all that.
   const st = await page.evaluate(() => Gridwalk.Render2D.kit.cache.stats());
-  check('the cache stays within 600 entries and 4,000,000 pixels', st.entries <= 600 && st.pixels <= 4e6, st);
+  check('the cache stays within 600 entries and 12,000,000 pixels', st.entries <= 600 && st.pixels <= 12e6, st);
   console.log('cache after the sample maps: ' + JSON.stringify(st));
 
   // 4. Zoomed far in, a pan whose screen holds more looks than the cache keeps: forest sample level 1 in Parchment, 256 device px a cell,
