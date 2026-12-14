@@ -280,22 +280,27 @@ kbd { font: 10px/1 var(--font-mono); color: var(--muted); }
 .mb-choice canvas { width: 20px; height: 20px; flex: none; }
 .mb-choice svg { width: 14px; height: 14px; }
 .mb-choice .seg button { padding: 2px 8px; font-size: 12px; }
-/* Show (D1): Grid, Light and Below as icon toggles in the top bar, after the view buttons; their tooltips name them. A lit one is green.
+/* Show (D1): Grid, Light and Below as toggles in the top bar, after the view buttons, each with its icon and name; their tooltips say more. A lit one is green.
    They and Style turn invisible in Walk and Bird's-eye, where they do nothing. */
 .mb-show { display: inline-flex; align-items: center; gap: 4px; flex: none; }
-#topbar .mb-tog { display: inline-grid; place-items: center; width: 30px; height: 30px; padding: 0; background: var(--raised); border: 1px solid var(--line); border-radius: 5px; color: var(--muted); }
-.mb-tog span { display: none; }
+#topbar .mb-tog { display: inline-flex; align-items: center; gap: 5px; height: 30px; padding: 0 9px 0 8px; font-size: 12.5px; white-space: nowrap; background: var(--raised); border: 1px solid var(--line); border-radius: 5px; color: var(--muted); }
+.mb-tog span { white-space: nowrap; }
 .mb-tog svg.i { width: 15px; height: 15px; }
 #topbar .mb-tog:hover:not([aria-disabled="true"]) { border-color: var(--muted); color: var(--text); }
 #topbar .mb-tog.on { background: rgba(116,179,92,.15); border-color: #4f7d3d; color: var(--text); }
 .mb-tog.on svg.i { color: #a3d88c; }
 .mb-tog[aria-disabled="true"] { opacity: .45; cursor: default; }
-/* Style (D1): the same picture dropdown as the picker's (A1), as a picture and an arrow. */
+/* Style (D1): the same picture dropdown as the picker's (A1): its picture, the style's name and an arrow. Under 1440 px wide the one rule below hides the names again,
+   so the toggles are the icon-only squares and Style is a picture and an arrow, as the rail layout shipped them. At 1440 px the longest setting name and a long map name still leave the map's name 50 px. */
 #topbar .mb-style { display: inline-flex; align-items: center; gap: 4px; height: 30px; background: var(--raised); border: 1px solid var(--line); border-radius: 5px; padding: 0 5px 0 3px; font-size: 12.5px; flex: none; }
-.mb-style .nm { display: none; }
+.mb-style .nm { white-space: nowrap; margin: 0 2px; }
 #topbar .mb-style:hover, #topbar .mb-style[aria-expanded="true"] { border-color: var(--muted); }
 .mb-style canvas { width: 40px; height: 22px; border-radius: 3px; display: block; }
 .mb-style svg.i { width: 12px; height: 12px; }
+@media (max-width: 1439px) {
+  #topbar .mb-tog { display: inline-grid; place-items: center; width: 30px; padding: 0; }
+  .mb-tog span, .mb-style .nm { display: none; }
+}
 /* In Walk and Bird's-eye they keep their place, invisible, so nothing else in the top bar moves when the view changes. */
 #app.tools-away #mbShow, #app.tools-away #btnStyle, #app.tools-away #showSep { visibility: hidden; }
 .menu.stylemenu { width: 300px; display: grid; gap: 4px; padding: 6px; }
