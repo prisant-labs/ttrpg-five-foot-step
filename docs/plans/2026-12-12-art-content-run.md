@@ -10,7 +10,7 @@ At the end of the run, every effort below is either merged through the solo-repo
 
 ## Progress
 
-Status on 2026-12-13: the editor is 708,337 bytes, which leaves 791,663 bytes of room under the 1,500,000-byte limit, and 33 pull requests have merged so far in this run. The count starts at [#80 (3D learning guide)](https://github.com/prisant-labs/ttrpg-five-foot-step/pull/80), the first merge after this plan itself merged in [#104 (plan the art and content run)](https://github.com/prisant-labs/ttrpg-five-foot-step/pull/104), and runs to [#136 (self-host three.js)](https://github.com/prisant-labs/ttrpg-five-foot-step/pull/136). Each pull request updates this section (see "Every pull request" below). Sources are the tracking issue [#103 (art and content run)](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/103), each pull request on GitHub, and `CHANGELOG.md`.
+Status on 2026-12-13: the editor is 708,337 bytes, which leaves 791,663 bytes of room under the 1,500,000-byte limit, and 34 pull requests have merged so far in this run. The count starts at [#80 (3D learning guide)](https://github.com/prisant-labs/ttrpg-five-foot-step/pull/80), the first merge after this plan itself merged in [#104 (plan the art and content run)](https://github.com/prisant-labs/ttrpg-five-foot-step/pull/104), and runs to [#137 (rules for problems found along the way)](https://github.com/prisant-labs/ttrpg-five-foot-step/pull/137). Since 2026-12-13 the run follows the owner's three rules in "Problems found along the way" below. Each pull request updates this section (see "Every pull request" below). Sources are the tracking issue [#103 (art and content run)](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/103), each pull request on GitHub, and `CHANGELOG.md`.
 
 ### Stage 1. Tooling and tidy: done
 
@@ -116,7 +116,7 @@ The main loop is Opus with ultracode: it plans each stage, writes the agent brie
 |---|---|
 | Finding files, counting, checking a reference exists, reading CI logs | Haiku |
 | Implementing from a clear brief, drawing objects and creatures, writing tests and docs, Bird's-eye effects | Sonnet |
-| Generator fixes (determinism), the shading kit design, the creature body-shape kit, the plan-to-3D lift, adversarial review of a finished stage | Opus |
+| Generator fixes (determinism), the shading kit design, the creature body-shape kit, the plan-to-3D lift, adversarial review of a finished stage, and review of a pull request whose diff touches shared code (see "Problems found along the way") | Opus |
 
 Pass an explicit model on every agent and every workflow `agent()` call. For three or more parallel agents doing similar work, drop one tier (but never below Sonnet for anything that draws). If an agent's output is inadequate, retry once one tier up with the failure described; never rerun the same tier. Keep each workflow under about ten agents, and split a long stage into several workflows with a stated stop condition.
 
@@ -144,6 +144,17 @@ Every lane edits `CHANGELOG.md`. Rebase on main before each merge and keep both 
 8. When CI's screenshot comparison fails because the art changed, download the Linux screenshots with `npm run screenshots:fetch -- <PR number>`, look at every differing image, and only then accept them with `--accept`. Never accept an image you have not looked at.
 9. Run the merge check; merge only on `VERDICT: merge`, with the printed `--match-head-commit` command and `--merge`. Record the merge commit and the undo point in the session report's ledger, and tick the item in #103.
 10. Update the "Progress" section above. If the pull request touches `legacy/`, also fill in its row in the size-budget table and the "Measured so far" paragraph.
+
+### Problems found along the way
+
+The owner adopted these three rules on 2026-12-13. Until then, unplanned fixes had taken about 16 hours of agent time, because nothing limited how much work a newly found problem could take.
+
+1. **Ask whether a DM would notice.** Triage every problem that a pull request did not set out to fix.
+   - A DM notices something wrong on the map, in first person or in Bird's-eye, a broken feature, a slowdown past the run's speed limits, and anything that touches saves or generated maps. These problems are fixed in the run.
+   - A DM does not notice wording in developer notes, pixel differences of two or three levels, a one-time cost shorter than one frame (16 ms), or a test that passes when it is rerun. These problems become rows for the stage 8 backlog refresh, and the pull request goes ahead.
+   - The main loop corrects wording slips in the CHANGELOG or in this plan itself, without a fix round.
+2. **An unplanned fix gets one hour.** That means one build and one check, with no fix round and no escalation. If the fix is not ready after an hour, the main loop stops it and tells the owner what is wrong, whether a DM would notice, and the options: keep going with an estimate, take a simpler fix, or move it to the backlog. The lane does not stop: it moves to its next planned pull request while the owner decides. Planned work keeps its own rule, which is one fix round and then one escalation.
+3. **Opus reviews a pull request only when its diff touches shared code.** Shared code means the drawing kit and its caches, per-frame drawing and repaint code, the Bird's-eye camera, depth layers, batching and shadows, undo, saving and loading, generators and editor tools. A diff that only adds or redraws entries in the object, creature, prebuilt or setting tables gets the Sonnet or Haiku check instead, and the main loop looks at the contact sheets itself. Docs-only and test-only changes get no Opus review. The Opus work named in the table under "Models and agents" stays as it is.
 
 ### When to stop and ask the owner
 
