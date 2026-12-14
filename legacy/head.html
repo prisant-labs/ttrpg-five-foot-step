@@ -282,22 +282,27 @@ kbd { font: 10px/1 var(--font-mono); color: var(--muted); }
 .mb-choice canvas { width: 20px; height: 20px; flex: none; }
 .mb-choice svg { width: 14px; height: 14px; }
 .mb-choice .seg button { padding: 2px 8px; font-size: 12px; }
-/* Show (D1): Grid, Light and Below as icon toggles in the top bar, after the view buttons; their tooltips name them. A lit one is green.
+/* Show (D1): Grid, Light and Below as toggles in the top bar, after the view buttons, each with its icon and name; their tooltips say more. A lit one is green.
    They and Style turn invisible in Walk and Bird's-eye, where they do nothing. */
 .mb-show { display: inline-flex; align-items: center; gap: 4px; flex: none; }
-#topbar .mb-tog { display: inline-grid; place-items: center; width: 30px; height: 30px; padding: 0; background: var(--raised); border: 1px solid var(--line); border-radius: 5px; color: var(--muted); }
-.mb-tog span { display: none; }
+#topbar .mb-tog { display: inline-flex; align-items: center; gap: 5px; height: 30px; padding: 0 9px 0 8px; font-size: 12.5px; white-space: nowrap; background: var(--raised); border: 1px solid var(--line); border-radius: 5px; color: var(--muted); }
+.mb-tog span { white-space: nowrap; }
 .mb-tog svg.i { width: 15px; height: 15px; }
 #topbar .mb-tog:hover:not([aria-disabled="true"]) { border-color: var(--muted); color: var(--text); }
 #topbar .mb-tog.on { background: rgba(116,179,92,.15); border-color: #4f7d3d; color: var(--text); }
 .mb-tog.on svg.i { color: #a3d88c; }
 .mb-tog[aria-disabled="true"] { opacity: .45; cursor: default; }
-/* Style (D1): the same picture dropdown as the picker's (A1), as a picture and an arrow. */
+/* Style (D1): the same picture dropdown as the picker's (A1): its picture, the style's name and an arrow. Under 1460 px wide the one rule below hides the names again,
+   so the toggles are the icon-only squares and Style is a picture and an arrow, as the rail layout shipped them. At 1460 px on Windows a normal map name such as The Sunken Keep still shows whole; with wider (Linux) fonts it may end in an ellipsis, and the name never goes under its 2em floor (.mapchip b). */
 #topbar .mb-style { display: inline-flex; align-items: center; gap: 4px; height: 30px; background: var(--raised); border: 1px solid var(--line); border-radius: 5px; padding: 0 5px 0 3px; font-size: 12.5px; flex: none; }
-.mb-style .nm { display: none; }
+.mb-style .nm { white-space: nowrap; margin: 0 2px; }
 #topbar .mb-style:hover, #topbar .mb-style[aria-expanded="true"] { border-color: var(--muted); }
 .mb-style canvas { width: 40px; height: 22px; border-radius: 3px; display: block; }
 .mb-style svg.i { width: 12px; height: 12px; }
+@media (max-width: 1459px) {
+  #topbar .mb-tog { display: inline-grid; place-items: center; width: 30px; padding: 0; }
+  .mb-tog span, .mb-style .nm { display: none; }
+}
 /* In Walk and Bird's-eye they keep their place, invisible, so nothing else in the top bar moves when the view changes. */
 #app.tools-away #mbShow, #app.tools-away #btnStyle, #app.tools-away #showSep { visibility: hidden; }
 .menu.stylemenu { width: 300px; display: grid; gap: 4px; padding: 6px; }
@@ -507,6 +512,15 @@ kbd { font: 10px/1 var(--font-mono); color: var(--muted); }
 }
 @media (prefers-reduced-motion: no-preference) { .toast { animation: rise .18s ease-out; } }
 @keyframes rise { from { transform: translateY(6px); opacity: .4; } to { transform: none; opacity: 1; } }
+/* Printing (the creature standees): only #printRoot prints, each page an image sized in inches. The page margin is drawn into the image, so @page has none (08-io.js sets its size). */
+#printRoot { display: none; }
+@media print {
+  html, body { height: auto; overflow: visible; background: #fff; }
+  body > :not(#printRoot) { display: none !important; }
+  #printRoot { display: block; }
+  #printRoot img { display: block; break-after: page; break-inside: avoid; }
+  #printRoot img:last-child { break-after: auto; }
+}
 </style>
 </head>
 <body>
@@ -602,6 +616,7 @@ kbd { font: 10px/1 var(--font-mono); color: var(--muted); }
 </div>
 <div id="modalRoot" hidden></div>
 <div id="toasts" aria-live="polite"></div>
+<div id="printRoot" aria-hidden="true"></div>
 <div id="mapMenu" class="menu" role="menu" aria-label="This map" hidden>
   <div class="cap" id="mapMenuCap"></div>
   <button id="btnRename" class="mi" type="button" role="menuitem">Rename map…</button>
@@ -627,6 +642,7 @@ kbd { font: 10px/1 var(--font-mono); color: var(--muted); }
   <hr>
   <button id="btnExport" class="mi" type="button" role="menuitem" title="Export the level you are looking at as a PNG image">Picture of this level (PNG)…</button>
   <button id="btnExportPlayer" class="mi" type="button" role="menuitem" title="Export a PNG without secret doors, hidden traps, DM markers, labels, notes or creatures">Player copy (PNG)…</button>
+  <button id="btnStandees" class="mi" type="button" role="menuitem" title="Print the creatures on this level as paper standees, one inch to a square">Print creature standees…</button>
 </div>
 <input id="fileInput" type="file" accept=".json,application/json" hidden>
 <script>
