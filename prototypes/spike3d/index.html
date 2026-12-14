@@ -77,8 +77,8 @@ html.lift #info, html.lift #help { visibility: hidden; }
    elevation. The point is to prove the data model before the phase 2 port.
    ====================================================================== */
 const $ = (id) => document.getElementById(id);
-// The editor that frames this page drives it with three messages: { type: "gridwalk:levels", layout: "stacked" | "side" },
-// { type: "gridwalk:level", id } (the level's id in the map this page was handed; an old { level } index still works) and { type: "gridwalk:key", key: "l" } (the light key). Only the parent frame, on this same site, counts. The listener comes before the three.js
+// The editor that frames this page drives it with four messages: { type: "gridwalk:levels", layout: "stacked" | "side" },
+// { type: "gridwalk:level", id } (the level's id in the map this page was handed; an old { level } index still works) { type: "gridwalk:key", key: "l" } (the light key) and { type: "gridwalk:leave", view } (the editor is going back to its map, so the lift plays backwards). Only the parent frame, on this same site, counts. The listener comes before the three.js
 // check, so the choice is kept before the view is ready; <body data-levels> shows it (the editor's browser test reads it).
 let sideBySide = /[?&]levels=side(&|$)/.test(location.search), onLevels = null, onLevel = null, onLightKey = null, onLeave = null;
 const showLevels = () => { document.body.dataset.levels = sideBySide ? "side" : "stacked"; if (onLevels) onLevels(); };
@@ -1498,10 +1498,10 @@ function leaveLift(v) {
   else lifting = { t: LIFT_S, prev: null, from: null, hold: false, back: true };
 }
 /** The camera straight above the editor's centre, at the editor's scale (a cell on the floor covers zoom CSS pixels), with north up. Pitch stays a hair under
-    straight down because lookAt has no up direction there; at 0.02 radians the plan is out of square by under a pixel per hundred. */
+    straight down because lookAt has no up direction there. The tilt is a perspective skew, not a shortening: at 0.02 radians it moved the plan's edges by about 5.8 px at the top and bottom of a 1250 by 822 stage (up to 20 px on 2500 by 1300), at any zoom. At 1e-4 radians the measured worst error is 0.05 to 0.10 px. */
 function planPose() {
   const v = liftView, W = canvas.clientWidth, H = canvas.clientHeight, gp = world.levels[state.level].group.position;
-  return { x: gp.x + (W / 2 - v.ox) / v.zoom, y: gp.y, z: (H / 2 - v.oy) / v.zoom, d: H / (2 * Math.tan(camera.fov * Math.PI / 360) * v.zoom), yaw: Math.PI / 2, pitch: Math.PI / 2 - 0.02 };
+  return { x: gp.x + (W / 2 - v.ox) / v.zoom, y: gp.y, z: (H / 2 - v.oy) / v.zoom, d: H / (2 * Math.tan(camera.fov * Math.PI / 360) * v.zoom), yaw: Math.PI / 2, pitch: Math.PI / 2 - 1e-4 };
 }
 /** One frame of the lift: places the camera between the plan and the overview's own pose (tx, ty, tz, dist), and sets the heights and the fade.
     Returns false once the lift is over; the caller then places the camera exactly as main does. */
@@ -1525,7 +1525,7 @@ function liftFrame(now, tx, ty, tz, dist) {
 for (const type of ["pointerdown", "wheel", "keydown"]) window.addEventListener(type, () => { if (lifting && !lifting.back) endLift(); }, true); // before the page's own handlers, so the press acts on the final view
 
 /* ---------------- frame loop ---------------- */
-/** The camera's near plane. In the walk view it stays at 0.05, and so it does in the overview of a map that holds none of the STACKING pieces: that keeps every older map drawing exactly as before. In the overview of a map that does, nothing on the map stands far above the highest visible level, so the near plane sits at half the camera's height above that level, less a 5-unit margin for what stands on it, kept between 0.05 and 40.
+/** The camera's near plane. In the walk view it stays at 0.05, and so it does in the overview of a map that holds none of the STACKING pieces, except during the plan-to-3D lift, which pushes it out for every map: that keeps every older map drawing exactly as before once the lift is over. In the overview of a map that does, nothing on the map stands far above the highest visible level, so the near plane sits at half the camera's height above that level, less a 5-unit margin for what stands on it, kept between 0.05 and 40.
     A depth-buffer step is about d*d/(near*2^24) world units at distance d, so a near plane of 25 instead of 0.05 makes flat layers 0.002 apart resolve at every zoom (a step is 0.006 at distance 70 with 0.05).
     Measured in the escalation round of batch M5 (pitch 0.5 to 1.5): about 5.7 to 14.5 at distance 34, 9.5 to 22.5 at 50, 14 to 32.5 at 70 and 21 to 40 at 100 and 120. A low view (pitch 0.12) gets 0.05 to 4.7,
     and the stacking checks still lose nothing there.
@@ -1535,7 +1535,7 @@ for (const type of ["pointerdown", "wheel", "keydown"]) window.addEventListener(
 const STACKING = new Set(["rug", "round_rug", "ritual_circle", "bloodstain", "cobweb", "lily_pads", "tracks", "rail_track", "bones"]); // the flat M5 pieces that lie on or under other flat parts
 function fitNear() {
   let near = 0.05;
-  if (state.mode !== "walk") { let top = -Infinity, fine = false; for (const lv of world.levels) if (lv.group.visible) { top = Math.max(top, lv.group.position.y); if (lv.fine === undefined) lv.fine = lv.L.objects.some((o) => STACKING.has(o.typeId)); fine = fine || lv.fine; } if (fine || lifting) near =Math.min(40, Math.max(0.05, 0.5 * (camera.position.y - top - 5))); }
+  if (state.mode !== "walk") { let top = -Infinity, fine = false; for (const lv of world.levels) if (lv.group.visible) { top = Math.max(top, lv.group.position.y); if (lv.fine === undefined) lv.fine = lv.L.objects.some((o) => STACKING.has(o.typeId)); fine = fine || lv.fine; } if (fine || lifting) near = Math.min(40, Math.max(0.05, 0.5 * (camera.position.y - top - 5))); }
   near = Math.round(near * 20) / 20; // 0.05 steps: the matrix is rebuilt only when the camera has moved a little
   if (near === camera.near) return;
   camera.near = near; camera.updateProjectionMatrix(); setDepthScale(near / 0.05);
