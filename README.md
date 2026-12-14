@@ -49,7 +49,7 @@ They print results and write screenshots to `e2e/out/`, including contact sheets
 | `/` | The phase 1 editor, the tool to use at the table |
 | `/next/` | The phase 2 app, a preview of the rebuild |
 | `/prototypes/style-lab/` | The Style Lab |
-| `/prototypes/spike3d/` | The 3D Spike, with seven sample maps (it loads three.js from a CDN) |
+| `/prototypes/spike3d/` | The 3D Spike, with seven sample maps (it loads three.js from `vendor/three.min.js` on the same site) |
 
 To preview the site locally, serve `_site/` with any static server. For example, `npx serve _site` serves it at a root, which is enough to try every page.
 

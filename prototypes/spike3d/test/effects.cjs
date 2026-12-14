@@ -5,6 +5,7 @@
 // With --frames it also prints frame times (average of requestAnimationFrame gaps after a warm-up) for the showcase map and the largest sample map.
 const { chromium } = require('playwright');
 const fs = require('fs'), path = require('path'), http = require('http');
+const { guard, assertNone } = require('./no-external.cjs');
 const root = __dirname.replace(/[\\/]test$/, '');
 const types = { json: 'application/json', js: 'text/javascript', html: 'text/html' };
 const srv = http.createServer((req, res) => { const f = req.url.split('?')[0] === '/' ? path.join(root, 'index.html') : path.join(root, decodeURIComponent(req.url.split('?')[0])); fs.readFile(f, (e, d) => { if (e) { res.writeHead(404); res.end(); } else { res.writeHead(200, { 'content-type': types[f.split('.').pop()] || 'text/plain' }); res.end(d); } }); }).listen(8126);
@@ -16,7 +17,7 @@ let failed = 0; const check = (name, ok) => { console.log((ok ? 'PASS ' : 'FAIL 
     const ctx = await browser.newContext(Object.assign({ viewport: { width: 1280, height: 760 } }, opts || {})), page = await ctx.newPage();
     page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text().slice(0, 200)); });
     page.on('pageerror', (e) => errors.push('pageerror: ' + e.message));
-    await page.route('https://cdnjs.cloudflare.com/**', (r) => r.fulfill({ path: path.join(root, 'node_modules/three/build/three.min.js'), contentType: 'text/javascript' }));
+    await guard(page);
     await page.goto('http://localhost:8126' + url); await page.waitForTimeout(1200);
     return page;
   };
@@ -92,7 +93,7 @@ let failed = 0; const check = (name, ok) => { console.log((ok ? 'PASS ' : 'FAIL 
   await page.click('#levels button:nth-child(1)'); await page.waitForTimeout(400); lv = await levelsNow();
   check('picking the first level again shows both', lv.at === 0 && lv.vis[0] && lv.vis[1]);
   await page.context().close();
-  check('no console errors', errors.length === 0); if (errors.length) console.log(errors);
+  check('no console errors', errors.length === 0); { const { external } = require('./no-external.cjs'); console.log('external requests: ' + external.length); check('no request to another host', external.length === 0); if (external.length) console.log(external); } if (errors.length) console.log(errors);
   if (process.argv.includes('--frames')) {
     // Average frame time over 3 seconds after a 2 second warm-up. Headless SwiftShader is software rendering: only the ratios mean anything.
     const info = {};

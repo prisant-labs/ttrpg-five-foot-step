@@ -12,7 +12,7 @@ Each topic gets its own folder. A topic can mix an interactive HTML page with Ma
 
 Open an HTML page straight from a clone of the repository, for example `docs/learn/3d-objects/index.html`, in a desktop browser. GitHub shows HTML files as source code, not as pages.
 
-The 3D pages load three.js from a public CDN (cdnjs and jsDelivr), the same way the 3D Spike does, so they need an internet connection. They also show some of the project's reference screenshots from `e2e/reference/`, which appear only when the page is opened from a clone.
+The 3D pages load three.js from a public CDN (cdnjs and jsDelivr), so they need an internet connection. They also show some of the project's reference screenshots from `e2e/reference/`, which appear only when the page is opened from a clone.
 
 These pages are not part of the published website. Adding them would make them public, so it needs the owner's yes.
 
