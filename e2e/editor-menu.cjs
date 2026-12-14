@@ -210,6 +210,34 @@ const server = http.createServer((req, res) => {
   await page.keyboard.press('Escape'); await birdClosed();
   check("Esc still leaves Bird's-eye", (await page.locator('.view3d').count()) === 0 && JSON.stringify(await onView()) === '["btnView2d"]');
 
+  // ---- 1d2. The lift (#100): a first open carries &lift=ox,oy,zoom, Refresh does not, and Map leaves a frame that ignores the mouse for 0.55 s.
+  // The stub page here ignores the gridwalk:leave message, so the leaving frame stays opaque until its timer ends.
+  {
+    const outN = () => page.locator('.view3d-out').count(), openBird = async () => { await page.click('#btnView3d'); await page.waitForSelector('.view3d iframe'); };
+    await page.waitForTimeout(650);
+    check('no leaving frame is left from Esc once its timer has run', (await outN()) === 0);
+    await openBird();
+    const src1 = await page.locator('.view3d iframe').getAttribute('src'), cls1 = await page.locator('.view3d').getAttribute('class');
+    check('a first open carries &lift=ox,oy,zoom, and the frame box is see-through while the page loads', /[?&]embed=1/.test(src1) && /&lift=-?[\d.e+-]+,-?[\d.e+-]+,[\d.e+-]+$/.test(src1) && /\blift\b/.test(cls1), { src1, cls1 });
+    await page.click('#btnRefresh3d'); await page.waitForTimeout(150);
+    const src2 = await page.locator('.view3d iframe').getAttribute('src'), cls2 = await page.locator('.view3d').getAttribute('class');
+    check('Refresh carries no &lift= and gives the box its ink back', src2 !== src1 && !/lift=/.test(src2) && !/\blift\b/.test(cls2), { src2, cls2 });
+    await page.click('#btnView2d');
+    const after = await G(() => ({ view3d: document.querySelectorAll('.view3d').length, out: document.querySelectorAll('.view3d-out').length, pe: document.querySelector('.view3d-out') ? getComputedStyle(document.querySelector('.view3d-out')).pointerEvents : null, map: document.activeElement === document.getElementById('cv') }));
+    check('Map leaves a frame that ignores the mouse, and the map has the keyboard', after.view3d === 0 && after.out === 1 && after.pe === 'none' && after.map, after);
+    await page.waitForTimeout(650); check('the leaving frame is gone after 650 ms', (await outN()) === 0);
+    await openBird(); await page.click('#btnView2d'); await page.keyboard.press('Shift');
+    check('a key right after Map removes the leaving frame at once', (await outN()) === 0);
+    await openBird(); await page.click('#btnView2d'); const stg = await page.locator('#stage').boundingBox(); await page.mouse.click(stg.x + 40, stg.y + stg.height - 40);
+    check('a press right after Map removes the leaving frame at once', (await outN()) === 0);
+    await openBird(); await page.click('#btnViewFp'); await page.waitForFunction(() => Gridwalk.Raycaster.isActive(), null, { timeout: 15000 });
+    check('Walk from Bird\'s-eye leaves no leaving frame', (await outN()) === 0 && (await page.locator('.view3d').count()) === 0); await leaveWalk();
+    await G(() => localStorage.setItem('gridwalk.reduceMotion', JSON.stringify('on')));
+    await openBird(); await page.click('#btnView2d');
+    check('under Reduce motion Map leaves at once, with no leaving frame', (await outN()) === 0 && (await page.locator('.view3d').count()) === 0);
+    await G(() => localStorage.removeItem('gridwalk.reduceMotion'));
+  }
+
   // ---- 1e. Undo and Redo are icon buttons, enabled and disabled as before.
   check('Undo and Redo are icon buttons with names', (await page.locator('#btnUndo svg').count()) === 1 && (await page.locator('#btnUndo').getAttribute('aria-label')) === 'Undo' && (await page.locator('#btnRedo').getAttribute('aria-label')) === 'Redo');
   const undoState = () => G(() => [document.getElementById('btnUndo').disabled, document.getElementById('btnRedo').disabled].join(','));
