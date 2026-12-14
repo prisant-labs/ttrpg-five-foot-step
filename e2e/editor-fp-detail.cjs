@@ -198,6 +198,28 @@ const FILE = 'file://' + path.resolve('dist-legacy/gridwalk.html');
   check('fallback: one console warning', fbWarn.length === 1, fbWarn);
   await leave();
 
+  // ---- 7. High-only texture detail (#45 part 1). Two copies of the built editor get a small hook that hashes the textures of one setting: as built, and with the
+  // detail stream forced off in texFrom (what Normal and the 128 px fallback get). Detail must change the in-scope 128 px textures (walls, doors, window, stone floor),
+  // leave every 64 px texture alone, and leave the part 2 textures (cobble floor, ceiling) alone.
+  {
+    const fs = require('fs'), os = require('os');
+    const src = fs.readFileSync('dist-legacy/gridwalk.html', 'utf8'), HOOK = 'return { enter, exit,', DET = 'detail && k !== 1 ?';
+    if (src.split(HOOK).length !== 2 || src.split(DET).length !== 2) check('texture detail: the hook and the detail switch are in the build once each', false, null);
+    else {
+      const hook = 'return { __ts: (id, size) => { const s = textureSet(getSetting(id), size), f = (u) => { let h = 2166136261 >>> 0; for (let i = 0; i < u.length; i++) h = Math.imul(h ^ u[i], 16777619) >>> 0; return h; }, e = (n) => f(s.list[s.edge[n]]); return { wall: e(E_WALL), wood: e(E_WOOD), iron: e(E_IRON), double: e(E_DOUBLE), port: e(E_PORT), window: e(E_WINDOW), arch: e(E_ARCH), stained: e(E_STAINED), stone: f(s.list[s.floor.stone]), planks: f(s.list[s.floor.wood_planks]), ceil: f(s.list[s.ceil]), cobble: f(s.list[s.floor.cobblestone]) }; }, enter, exit,';
+      const tmp = (name, text) => { const p = path.join(os.tmpdir(), 'fpdetail-' + name + '.html'); fs.writeFileSync(p, text); return p; };
+      const withDetail = tmp('on', src.replace(HOOK, hook)), without = tmp('off', src.replace(HOOK, hook).replace(DET, 'false ?'));
+      const hashes = async (file) => { const p = await ctx.newPage(); await p.goto('file://' + file); await p.waitForTimeout(300); const r = await p.evaluate(() => ({ n: Gridwalk.Raycaster.__ts('dungeon', 64), h: Gridwalk.Raycaster.__ts('dungeon', 128) })); await p.close(); return r; };
+      const on = await hashes(withDetail), off = await hashes(without);
+      const diff = (a, b) => Object.keys(a).filter((k) => a[k] !== b[k]);
+      check('texture detail: every 64 px texture is the same with the detail switch on or off', diff(on.n, off.n).length === 0, diff(on.n, off.n));
+      const changed = diff(on.h, off.h).sort(), want = ['arch', 'double', 'iron', 'planks', 'port', 'stained', 'stone', 'wall', 'window', 'wood'];
+      check('texture detail: the 128 px walls, doors, window and stone and plank floors gain detail', JSON.stringify(changed) === JSON.stringify(want), changed);
+      check('texture detail: the ceiling and the cobble floor (part 2) are untouched', on.h.ceil === off.h.ceil && on.h.cobble === off.h.cobble, null);
+      for (const f of [withDetail, without]) fs.unlinkSync(f);
+    }
+  }
+
   console.log('errors: ' + JSON.stringify(errors));
   await browser.close();
   if (errors.length) process.exitCode = 1;
