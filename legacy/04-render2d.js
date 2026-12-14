@@ -567,6 +567,11 @@ const Render2D = (() => {
       c.lineWidth = 0.07; c.beginPath(); c.arc(cx, cy - 0.1, 0.13, Math.PI, Math.PI * 0.5); c.lineTo(cx, cy + 0.1); c.strokeStyle = "#f6f2e8"; c.stroke(); c.lineWidth = lw;
       circ(c, cx, cy + 0.24, 0.045, "#f6f2e8");
     },
+    // Rows go directly above a lane's own end marker.
+    // ---- #96 new settings: append above the end marker
+    // ---- end #96
+    // ---- #46 objects for existing settings: append above the end marker
+    // ---- end #46
   };
 
   /* ---- creatures (#37): one drawing per body shape, on the 64-unit sprite grid (x from the centre line, y down, feet at 64).
@@ -877,6 +882,11 @@ const Render2D = (() => {
   const KIT_ICONS = new Set(["barrel", "chest", "statue", "table", "bookshelf", "brazier", "altar", "tree", "boulder", "well",
     "chair", "bench", "bed", "bunk_bed", "round_table", "stool", "desk", "workbench", "lectern", "alchemy_table", "counter", "throne", "wardrobe", "cupboard", "keg_rack", "weapon_rack", "armor_stand", "market_stall", "coffin", "crate", "sacks", "urn", "cauldron", "treasure_pile", "hay_bale", "trough", "basin", "mine_cart", "ore_pile", "pillar", "obelisk", "gravestone", "fountain", "pedestal", "sarcophagus", "totem", "stalagmite", "rocks", "ice_block", "shrine", "fireplace", "forge",
     "pine_tree", "dead_tree", "palm_tree", "bush", "stump", "log", "cactus", "nest", "hedge", "fence", "palisade", "signpost", "tent", "cart", "scarecrow", "hitching_post", "archery_target", "training_dummy", "ballista", "anvil", "lever", "cannon", "capstan", "wheel", "mast", "rowboat", "spiral_stairs", "rope", "lantern", "candles", "street_lamp", "geyser", "banner"]);
+  // One line per lane; a lane edits only its own.
+  // #96 lane C (nine new settings)
+  [].forEach((id) => KIT_ICONS.add(id));
+  // #46 lane B (objects for existing settings)
+  [].forEach((id) => KIT_ICONS.add(id));
   let kitCache = new Map(), kitPx = 0, kitPass = 0, kitKeep = 0, kitSig = "", kitFull = -1, kitBuilt = 0, kitOff = false, kitDirect = false, kitProbe = false, kitEdge = 0;
   const KIT_PAD = 0.2; // cells of margin (and 2 more pixels) around the object's box in its copy. Measured for every kit icon, style, quarter turn and Parchment pen setting at 5 to 320 px a cell, at its own size and at 3x3: none draws more than 0.05 cell plus 2 pixels past its box (17 px at 320 px a cell; up to 18 px a cell, at most 2 px)
   const KIT_CAP = 12e6, KIT_MAX = 600, KIT_BIG = 160000; // pixels of copies kept (at most about 48 MB), looks kept, and the largest copy (so at least 75 of the largest fit). Measured with 88 kit objects (before the reeds, ladder and stairs_up left the set, which can only lower it), a 2880 x 1800 screen at 256 device px a cell over the forest sample in Parchment holds 8.4 million pixels of looks; at 128 px a cell and below, under 4 million

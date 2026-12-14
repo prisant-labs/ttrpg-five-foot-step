@@ -22,7 +22,7 @@ npm run build          # phase 2 production build into dist/
 npm run build-legacy   # phase 1 editor into dist-legacy/gridwalk.html; fails over the 1,500,000-byte size budget
 npm run sync-core      # regenerate src/core/gridwalk-core.js after editing legacy core files
 npm run check          # typecheck + test + build + build-legacy. Run before every commit.
-npm run fingerprints:update  # rewrite tests/fingerprints/generators.json; only after an owner-requested generator change (rule 3), with a CHANGELOG line
+npm run fingerprints:update  # rewrite tests/fingerprints/generators.json; only after an owner-requested generator change (rule 3), with a CHANGELOG line. A literal hash in the test (FROZEN_SHA256) refuses it otherwise: docs/TESTING.md has the steps
 npm run sweep:update   # rewrite tests/sweep/known-failures.txt; only when a known generator bug was fixed, never to hide a new one
 npm run build:site     # assemble the GitHub Pages site into _site/ (runs both builds first)
 npm run e2e            # browser checks of the phase 1 editor (needs Chromium, see below); on Linux also compares 18 screenshots with e2e/reference/
@@ -30,6 +30,7 @@ npm run screenshots:fetch -- <PR number>  # download a PR's CI screenshots and l
 npm run screenshots:accept -- <folder>  # refresh all 18 references from a downloaded e2e-screenshots artifact (never from Windows or macOS)
 npm run e2e:app        # browser smoke test of the phase 2 app
 npm run fp-ab          # builds main and this checkout; Normal first person must draw byte-identical frames (prints 60 identical, 0 different)
+npm run gen-ab         # generates every base setting over the whole map-sweep matrix with origin/main's core and this checkout's, ids included; must print 0 different (an argument names another ref)
 ```
 
 Browser tests use Playwright. Either `npx playwright install chromium` once, or set `CHROME_PATH` to an installed Chrome. They print results and write screenshots to `e2e/out/`; look at the screenshots when a change is visual.
@@ -66,6 +67,8 @@ docs/                    SCHEMA.md, ROADMAP.md, TESTING.md, FIRST-PERSON.md, REL
 ## Adding content
 
 New objects stay out of existing settings' object palettes, themes and prebuilt recipes, so existing maps do not change (decision D13 in `docs/TRANSITION.md`); `tests/fingerprints/generators.json` must not change in a content pull request. Object art stays drawn in code (D11). Each art or content pull request states the editor's size before and after (D15). A pull request that adds more than 25 KB to the editor says why in its description.
+
+Rows go in your lane's marked block, directly above its end marker (`// ---- end #96`, `// ---- end #46`; creatures stay at the very end of `CATALOG`), and one-statement tables (`KIT_ICONS`, `FULLBRIGHT`, `FLOAT`) get one line per lane. `TERRAINS` is append-only. `tests/content/base.json` freezes the original ids, so counts are not pinned in `tests/core.test.ts`: pin your own additions in your own test file. A new browser script goes on its own line in `e2e/run-suite.cjs`. See "Adding content" in `docs/ROADMAP.md`.
 
 The table in `docs/ROADMAP.md` ("Adding content") lists exactly which tables to touch for a floor, object, prebuilt or setting. After adding: `npm run sync-core && npm run check`, then `npm run e2e` and look at `e2e/out/x-icons-*.png`, `x-sprites.png`, `x-prefabs.png` and `x-settings-*.png`.
 

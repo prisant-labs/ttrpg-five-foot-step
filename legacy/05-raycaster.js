@@ -829,6 +829,11 @@ const Raycaster = (() => {
     boss(c) { orb(c, 32, 32, 26, "#5a1620"); pg(c, "#f2c94c", [16, 44, 14, 20, 24, 32, 32, 14, 40, 32, 50, 20, 48, 44]); },
     objective(c) { orb(c, 32, 32, 26, "#2b2d38"); const p = []; for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, r = i % 2 ? 8 : 20; p.push(32 + Math.cos(a) * r, 32 + Math.sin(a) * r); } pg(c, "#f2c94c", p); },
     unknown(c) { box(c, 14, 14, 36, 36, "#c44fb5"); },
+    // Rows go directly above a lane's own end marker.
+    // ---- #96 new settings: append above the end marker
+    // ---- end #96
+    // ---- #46 objects for existing settings: append above the end marker
+    // ---- end #46
   };
   /* Creatures (#37): the body shape's drawing from Render2D.kit.FIGS, drawn on the 64-unit grid T like every sprite, so it is correct at 64 and 128 px.
      The drawing is squeezed across by a = height / width of the billboard (see sprite3d.w), so that stretching the square texture to the billboard gives it back its true
@@ -854,6 +859,13 @@ const Raycaster = (() => {
   };
   const FULLBRIGHT = { torch: 1, brazier: 1, campfire: 1, lantern: 1, portal: 1, forge: 1, note_pin: 1, monster_spawn: 1, treasure: 1, fire: 1, candles: 1, street_lamp: 1, bonfire: 1, crystal: 1, mushrooms: 1, fireplace: 1, shrine: 1, npc: 1, boss: 1, objective: 1 };
   const FLOAT = { note_pin: 0.5, monster_spawn: 0.45, treasure: 0.45, npc: 0.45, boss: 0.45, objective: 0.45 };
+  // One pair of lines per lane; a lane edits only its own.
+  // #96 lane C (nine new settings)
+  Object.assign(FULLBRIGHT, {});
+  Object.assign(FLOAT, {});
+  // #46 lane B (objects for existing settings)
+  Object.assign(FULLBRIGHT, {});
+  Object.assign(FLOAT, {});
   const spriteTex = new Map(); // keyed by type and pixel size
   function spriteFor(typeId, size) {
     const S = size || T, key = typeId + "@" + S;

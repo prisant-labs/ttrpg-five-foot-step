@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { readFileSync, readdirSync } from "node:fs";
 import { CATALOG, CATALOG_BY_ID, COUNTERPART, Generators, Library, SCHEMA_VERSION, SETTINGS, TERRAINS, TERRAIN_BY_ID, buildNav, canStand, createHistory, getCell, getEdge, getSetting, locateObject, makeCell, makeEdge, makeMap, migrate, roundTripOk, serialize, type GridMap } from "../src/core";
 import { buildLevel } from "../src/render3d/buildLevel";
+import BASE from "./content/base.json";
 
 const json = (m: GridMap) => JSON.stringify(serialize(m));
 
@@ -28,7 +29,6 @@ describe("schema", () => {
 
 describe("generators", () => {
   it("same seed and setting always give the same map, for all settings", () => {
-    expect(SETTINGS.length).toBe(33);
     for (const s of SETTINGS) {
       const n = Generators.levelChoices(s.settingId).at(-1) ?? 1;
       expect(json(Generators.newMap(s.settingId, "seed-1", { levels: n }))).toBe(json(Generators.newMap(s.settingId, "seed-1", { levels: n })));
@@ -67,7 +67,23 @@ describe("generators", () => {
 });
 
 describe("content", () => {
-  it("has the expected vocabulary", () => { expect(TERRAINS.length).toBe(25); expect(CATALOG.length).toBe(178); expect(Library.PREFABS.length).toBe(48); });
+  // The totals are not pinned here, because every lane that adds content would edit the same line. Instead the original rows are frozen in
+  // tests/content/base.json (written once, from origin/main's core), each table must start with exactly that list, and ids must be unique.
+  // Each lane pins its own additions in its own test file (creatures in tests/creatures.test.ts).
+  const tables: Record<keyof typeof BASE, string[]> = {
+    terrains: TERRAINS.map((t) => t.terrainId), catalog: CATALOG.map((c) => c.typeId), prefabs: Library.PREFABS.map((p) => p.id), settings: SETTINGS.map((s) => s.settingId),
+  };
+  for (const [name, ids] of Object.entries(tables)) {
+    const base = BASE[name as keyof typeof BASE];
+    it(`${name}: the frozen base list comes first, in order`, () => {
+      expect(base.length, name + " base list is not empty").toBeGreaterThan(0);
+      expect(ids.slice(0, base.length)).toEqual(base);
+    });
+    it(`${name}: every id is unique`, () => {
+      const seen = new Set<string>(), dup = ids.filter((id) => (seen.has(id) ? true : (seen.add(id), false)));
+      expect(dup, name + " duplicate ids").toEqual([]);
+    });
+  }
   it("every setting names known floors and objects", () => {
     for (const s of SETTINGS) { for (const t of [s.defaultTerrain, ...s.floorPalette]) expect(TERRAIN_BY_ID[t], s.settingId + " " + t).toBeTruthy(); for (const o of s.objectPalette) expect(CATALOG_BY_ID[o], s.settingId + " " + o).toBeTruthy(); }
   });

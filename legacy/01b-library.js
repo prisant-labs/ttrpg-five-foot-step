@@ -71,6 +71,11 @@ const Library = (() => {
     P("mine_entrance", "Mine entrance", "Nature", 5, 5, "F 0 0 4 4 cave; ore_pile 0 0; rail_track 2 0; ore_pile 4 0; ore_pile 0 1; note_pin 3 1 0 Mine adit; rail_track 2 2; lantern 1 3; crate 4 3; signpost 0 4; mine_cart 2 4; barrel 4 4"),
     P("mushroom_ring", "Fairy ring", "Nature", 5, 5, "F 0 0 4 4 moss; flowers 0 0; mushrooms 2 0; mushrooms 1 1; mushrooms 3 1; mushrooms 0 2; note_pin 2 2 0 Fairy ring; mushrooms 4 2; mushrooms 1 3; mushrooms 3 3; mushrooms 2 4; flowers 4 4"),
     P("dock", "Pier", "Nature", 4, 8, "F 0 0 3 7 water; F 1 0 2 5 wood_planks; crate 1 0; rowboat 3 1; rowboat 0 2; lantern 2 5; crate 1 5; fishing_net 2 6"),
+    // Rows go directly above a lane's own end marker; none above dock.
+    // ---- #96 new settings: append above the end marker
+    // ---- end #96
+    // ---- #46 objects for existing settings: append above the end marker
+    // ---- end #46
   ];
   const BY_ID = Object.fromEntries(PREFABS.map((p) => [p.id, p]));
   const cache = new Map();

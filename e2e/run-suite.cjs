@@ -9,7 +9,25 @@ if (!['chromium', 'firefox', 'webkit'].includes(browser)) {
   process.exit(2);
 }
 const env = Object.assign({}, process.env, { E2E_BROWSER: browser });
-const SCRIPTS = ['editor-regression.cjs', 'editor-painted-doors.cjs', 'editor-door-types.cjs', 'editor-fp-motion.cjs', 'editor-prebuilts-firstperson.cjs', 'editor-fp-modes.cjs', 'editor-contact-sheets.cjs', 'editor-kit-cache.cjs', 'editor-repaint-seam.cjs', 'editor-creatures.cjs', 'editor-fp-detail.cjs', 'editor-measure.cjs', 'editor-erase.cjs', 'editor-hover-card.cjs', 'editor-menu.cjs'];
+// The one list of browser scripts. `npm run e2e` runs this file too (for Chromium), so CI and a local run use the same list.
+// Add a new script on its own line, so two pull requests that each add one do not touch the same line. The order is the one `npm run e2e` used before this file ran it.
+const SCRIPTS = [
+  'editor-regression.cjs',
+  'editor-painted-doors.cjs',
+  'editor-door-types.cjs',
+  'editor-fp-motion.cjs',
+  'editor-prebuilts-firstperson.cjs',
+  'editor-fp-modes.cjs',
+  'editor-contact-sheets.cjs',
+  'editor-fp-detail.cjs',
+  'editor-measure.cjs',
+  'editor-erase.cjs',
+  'editor-hover-card.cjs',
+  'editor-menu.cjs',
+  'editor-kit-cache.cjs',
+  'editor-repaint-seam.cjs',
+  'editor-creatures.cjs',
+];
 function run(cmd, args) {
   console.log('\n==> ' + [cmd].concat(args).join(' ') + '  [' + browser + ']');
   return spawnSync(cmd, args, { env, stdio: 'inherit', shell: cmd === 'npm' }).status === 0;

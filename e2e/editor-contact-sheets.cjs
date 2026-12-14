@@ -13,23 +13,73 @@ const path = require('path'), fs = require('fs');
   const G = (fn, a) => page.evaluate(fn, a), log = (k, v) => console.log(k + ': ' + JSON.stringify(v));
   const save = async (name, url) => fs.writeFileSync('e2e/out/' + name, Buffer.from(url.split(',')[1], 'base64'));
   await page.click('#new-create');
-  // 1. every new object, in three styles
+  // The three COMPARED sheets (x-icons-tactical, x-sprites, x-prefabs) stop at the last row of the frozen base list, tests/content/base.json, so the rows that
+  // later pull requests add never change them. Everything added after the base goes on the growing sheets below (x-icons-new-*, x-sprites-new, x-prefabs-new),
+  // which are NOT compared: they are for a reviewer's eyes, and are drawn only when there is something to show.
+  const BASE = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../tests/content/base.json'), 'utf8')), LAST = { row: BASE.catalog[BASE.catalog.length - 1], prefab: BASE.prefabs[BASE.prefabs.length - 1] };
+  for (const f of fs.readdirSync('e2e/out')) if (/^x-(icons-new-.*|sprites-new|prefabs-new)\.png$/.test(f)) fs.unlinkSync('e2e/out/' + f); // a stale growing sheet from an earlier run must not look current
+  // 1. every base object, in three styles
   for (const style of ['tactical', 'parchment', 'painted']) {
-    await save('x-icons-' + style + '.png', await G((style) => {
-      const { Model } = Gridwalk, items = Model.CATALOG.filter((e) => e.placement !== 'edge' && !e.creature).slice(43 - 6), cols = 13, map = Model.makeMap({ settingId: 'town', width: cols * 3 + 1, height: Math.ceil(items.length / cols) * 4 + 1 }), L = map.levels[0];
+    await save('x-icons-' + style + '.png', await G(({ style, last }) => {
+      const { Model } = Gridwalk, cut = Model.CATALOG.findIndex((e) => e.typeId === last), items = Model.CATALOG.filter((e, i) => i <= cut && e.placement !== 'edge' && !e.creature).slice(43 - 6), cols = 13, map = Model.makeMap({ settingId: 'town', width: cols * 3 + 1, height: Math.ceil(items.length / cols) * 4 + 1 }), L = map.levels[0];
       for (let y = 0; y < L.height; y++) for (let x = 0; x < L.width; x++) L.cells[y][x] = Model.makeCell('stone');
       items.forEach((e, i) => { const o = Model.makeObject(e.typeId, 1 + (i % cols) * 3, 1 + Math.floor(i / cols) * 4, 0); o.props.label = e.typeId.slice(0, 9); L.objects.push(o); });
       L.lighting.ambient = 0.9;
       return Gridwalk.Render2D.renderToCanvas(map, L, 34, { styleId: style, showLight: false }).toDataURL();
-    }, style));
+    }, { style, last: LAST.row }));
+    // 1b. everything added after the base (not compared). Each icon gets a slot as wide as its footprint, so a 4 by 2 hull or a 3 by 4 bed cannot overlap its neighbour.
+    // Row one is drawn at 34 px a cell; row two shows the same icons at 13.5 px a cell (about what a DM works at), magnified 3 times without smoothing.
+    const grown = await G(({ style, last }) => {
+      const { Model, Render2D } = Gridwalk, cut = Model.CATALOG.findIndex((e) => e.typeId === last), items = Model.CATALOG.filter((e, i) => i > cut && e.placement !== 'edge' && !e.creature);
+      if (!items.length) return null;
+      const maxW = 44, slots = []; let x = 1, y = 1, rowH = 0, usedW = 0;
+      for (const e of items) {
+        const sw = Math.max(e.footprint[0] + 1, 3);
+        if (x + sw > maxW && x > 1) { x = 1; y += rowH + 2; rowH = 0; }
+        slots.push({ e, x, y }); x += sw; usedW = Math.max(usedW, x); rowH = Math.max(rowH, e.footprint[1]);
+      }
+      const W = usedW, H = y + rowH + 2;
+      const draw = (z) => {
+        const map = Model.makeMap({ settingId: 'town', width: W, height: H }), L = map.levels[0];
+        for (let yy = 0; yy < H; yy++) for (let xx = 0; xx < W; xx++) L.cells[yy][xx] = Model.makeCell('stone');
+        for (const s of slots) { const o = Model.makeObject(s.e.typeId, s.x, s.y, 0); o.props.label = s.e.typeId.slice(0, 9); L.objects.push(o); }
+        L.lighting.ambient = 0.9;
+        return Render2D.renderToCanvas(map, L, z, { styleId: style, showLight: false });
+      };
+      const big = draw(34), small = draw(13.5), k = 3, cv = document.createElement('canvas'); cv.width = Math.max(big.width, small.width * k); cv.height = big.height + small.height * k;
+      const c = cv.getContext('2d'); c.fillStyle = '#16181d'; c.fillRect(0, 0, cv.width, cv.height); c.drawImage(big, 0, 0); c.imageSmoothingEnabled = false; c.drawImage(small, 0, big.height, small.width * k, small.height * k);
+      return { url: cv.toDataURL(), count: items.length };
+    }, { style, last: LAST.row });
+    if (grown) { await save('x-icons-new-' + style + '.png', grown.url); log('icons after the base (' + style + ')', grown.count); }
   }
   // 2. sprites
-  await save('x-sprites.png', await G(() => {
-    const ids = Gridwalk.Model.CATALOG.filter((e) => e.sprite3d.kind === 'billboard' && !e.creature).map((e) => e.typeId).slice(34), cols = 12, cv = document.createElement('canvas'); cv.width = cols * 100; cv.height = Math.ceil(ids.length / cols) * 116;
+  await save('x-sprites.png', await G(({ last }) => {
+    const cut = Gridwalk.Model.CATALOG.findIndex((e) => e.typeId === last), ids = Gridwalk.Model.CATALOG.filter((e, i) => i <= cut && e.sprite3d.kind === 'billboard' && !e.creature).map((e) => e.typeId).slice(34), cols = 12, cv = document.createElement('canvas'); cv.width = cols * 100; cv.height = Math.ceil(ids.length / cols) * 116;
     const c = cv.getContext('2d'); c.fillStyle = '#3a3d46'; c.fillRect(0, 0, cv.width, cv.height); c.imageSmoothingEnabled = false; c.font = '11px sans-serif'; c.fillStyle = '#fff';
     ids.forEach((id, i) => { const x = (i % cols) * 100 + 4, y = Math.floor(i / cols) * 116 + 4; c.drawImage(Gridwalk.Raycaster.spriteCanvas(id), x, y, 92, 92); c.fillText(id.slice(0, 15), x, y + 106); });
     return cv.toDataURL();
-  }));
+  }, { last: LAST.row }));
+  // 2a. Sprites added after the base (not compared). Each is drawn with Raycaster.drawSprite at its true billboard size, at 64 and at 128 px high, so a reviewer sees the stretch the
+  // player sees. The billboard size is the raycaster's: s3.w when a row sets it, else the footprint-based width capped by height * 1.6 + 0.4, with height = sprite3d.height * 1.5 (a wall).
+  const newSprites = await G(({ last }) => {
+    const { Model, Raycaster } = Gridwalk, cut = Model.CATALOG.findIndex((e) => e.typeId === last), es = Model.CATALOG.filter((e, i) => i > cut && e.sprite3d.kind === 'billboard' && !e.creature);
+    if (!es.length) return null;
+    const items = es.map((e) => {
+      const hgt = (e.sprite3d.height || 0.5) * 1.5, wd = Math.max(0.45, Math.min(2.4, (e.footprint[0] + e.footprint[1]) / 2 * 0.92)), bw = e.sprite3d.w || Math.min(wd, hgt * 1.6 + 0.4), r = bw / hgt;
+      return { id: e.typeId, r, w1: Math.round(64 * r), w2: Math.round(128 * r) };
+    });
+    const maxW = 1800, pad = 12, pos = []; let x = 4, y = 4, rowH = 0;
+    for (const it of items) { const w = it.w1 + it.w2 + pad * 2; if (x + w > maxW && x > 4) { x = 4; y += 150; } pos.push([x, y]); x += w; rowH = 150; }
+    const cv = document.createElement('canvas'); cv.width = maxW; cv.height = y + rowH;
+    const c = cv.getContext('2d'); c.fillStyle = '#3a3d46'; c.fillRect(0, 0, cv.width, cv.height); c.imageSmoothingEnabled = false; c.font = '11px sans-serif';
+    items.forEach((it, i) => {
+      const [px, py] = pos[i]; c.save(); c.translate(px, py + 64); Raycaster.drawSprite(c, it.id, it.w1, 64); c.restore();
+      c.save(); c.translate(px + it.w1 + pad, py); Raycaster.drawSprite(c, it.id, it.w2, 128); c.restore();
+      c.fillStyle = '#fff'; c.fillText(it.id.slice(0, 20) + ' (' + it.r.toFixed(2) + ' wide per high)', px, py + 142);
+    });
+    return { url: cv.toDataURL(), count: items.length };
+  }, { last: LAST.row });
+  if (newSprites) { await save('x-sprites-new.png', newSprites.url); log('sprites after the base', newSprites.count); }
   // 2b. Creatures (#37). The creature sheets are kept out of the two above (a Huge token would overlap its neighbours in the three-cell slots, and every creature added later
   // would grow them), and get sheets of their own. The two FIXED sheets hold a list written here, so adding creatures never changes them: they are compared with e2e/reference/.
   // The GROWING sheets show every creature in CATALOG and are not compared: they are for a reviewer's eyes.
@@ -59,14 +109,18 @@ const path = require('path'), fs = require('fs');
   log('creatures on the sheets', { fixed: FIXED.length, all: ALL.length });
   if (FIXED.some((id) => !ALL.includes(id))) { console.error('a creature in the fixed list is not in the catalog'); process.exitCode = 1; }
   // 3. prebuilts
-  await save('x-prefabs.png', await G(() => {
-    const L = window.Library || null; return null;
-  }) || await G(() => {
-    const lib = Gridwalk.Library, cols = 8, cw = 240, ch = 250, cv = document.createElement('canvas'); cv.width = cols * cw; cv.height = Math.ceil(lib.PREFABS.length / cols) * ch;
+  // x-prefabs.png stops at the last base prebuilt; x-prefabs-new.png (not compared) holds the ones added after it, and is drawn only when there are some.
+  const prefabSheet = ({ last, after }) => G(({ last, after }) => {
+    const lib = Gridwalk.Library, cut = lib.PREFABS.findIndex((d) => d.id === last), list = lib.PREFABS.filter((d, i) => (after ? i > cut : i <= cut));
+    if (!list.length) return null;
+    const cols = 8, cw = 240, ch = 250, cv = document.createElement('canvas'); cv.width = cols * cw; cv.height = Math.ceil(list.length / cols) * ch;
     const c = cv.getContext('2d'); c.fillStyle = '#16181d'; c.fillRect(0, 0, cv.width, cv.height); c.font = '13px sans-serif';
-    lib.PREFABS.forEach((d, i) => { const pf = lib.get(d.id, 0, 'grass'), lv = lib.toLevel(pf), img = Gridwalk.Render2D.renderToCanvas({ settingId: 'town', gridFeetPerCell: 5, levels: [lv] }, lv, 24, { styleId: 'tactical', labels: false, showLight: false }); const x = (i % cols) * cw + 8, y = Math.floor(i / cols) * ch + 6; c.drawImage(img, x, y); c.fillStyle = '#fff'; c.fillText(d.name, x, y + ch - 20); });
-    return cv.toDataURL();
-  }));
+    list.forEach((d, i) => { const pf = lib.get(d.id, 0, 'grass'), lv = lib.toLevel(pf), img = Gridwalk.Render2D.renderToCanvas({ settingId: 'town', gridFeetPerCell: 5, levels: [lv] }, lv, 24, { styleId: 'tactical', labels: false, showLight: false }); const x = (i % cols) * cw + 8, y = Math.floor(i / cols) * ch + 6; c.drawImage(img, x, y); c.fillStyle = '#fff'; c.fillText(d.name, x, y + ch - 20); });
+    return { url: cv.toDataURL(), count: list.length };
+  }, { last, after });
+  await save('x-prefabs.png', (await prefabSheet({ last: LAST.prefab, after: false })).url);
+  const newPrefabs = await prefabSheet({ last: LAST.prefab, after: true });
+  if (newPrefabs) { await save('x-prefabs-new.png', newPrefabs.url); log('prebuilts after the base', newPrefabs.count); }
   // 4. every new setting, generated, in tactical and painted
   for (const style of ['tactical', 'painted']) {
     await save('x-settings-' + style + '.png', await G((style) => {
