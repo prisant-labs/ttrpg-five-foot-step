@@ -36,9 +36,14 @@ const save = (name, url) => fs.writeFileSync('e2e/out/' + name, Buffer.from(url.
         Raycaster.spriteCanvas(e.typeId, 64); Raycaster.spriteCanvas(e.typeId, 128);
       } catch (x) { bad.push(e.typeId + ': ' + x.message); }
     }
-    return { n: list.length, bad, caught: K.figFails() - before, self: Gridwalk.IO.selfCheck().filter((r) => !r.ok).map((r) => r.name + ': ' + r.detail) };
+    // every shape's every feature is some row's, so the loop above draws it; every shape a row names has a crop [k, cx, cy]
+    const used = new Set(list.map((e) => e.creature.shape + '.' + e.creature.feat)), shapes = [...new Set(list.map((e) => e.creature.shape))], unused = [], noCrop = [];
+    for (const s of Object.keys(K.FEATS)) for (const f of Object.keys(K.FEATS[s])) if (!used.has(s + '.' + f)) unused.push(s + '.' + f);
+    for (const s of shapes) { const c = K.FIGS[s] && K.FIGS[s].crop; if (!(Array.isArray(c) && c.length === 3 && c.every(Number.isFinite) && c[0] > 0)) noCrop.push(s); }
+    return { n: list.length, bad, caught: K.figFails() - before, self: Gridwalk.IO.selfCheck().filter((r) => !r.ok).map((r) => r.name + ': ' + r.detail), shapes, feats: used.size, unused, noCrop };
   });
   check('all ' + rows.n + ' creature rows name a real shape and feature, and draw as token and as sprite without throwing', rows.n > 0 && rows.bad.length === 0 && rows.caught === 0, rows);
+  check('every feature of every shape is drawn by at least one row, and every shape has a crop (' + rows.shapes.join(', ') + ')', rows.unused.length === 0 && rows.noCrop.length === 0, { unused: rows.unused, noCrop: rows.noCrop });
   check('the in-app self-check has no failures', rows.self.length === 0, rows.self);
   const guard = await G(() => { // a figure that throws draws nothing, is counted, and the map still draws; the self-check then fails
     const { Model, Render2D } = Gridwalk, K = Render2D.kit, saved = K.FEATS.humanoid.ears, before = K.figFails(), err = console.error; let logged = 0; console.error = () => { logged++; };
