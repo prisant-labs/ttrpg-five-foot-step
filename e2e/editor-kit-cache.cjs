@@ -88,9 +88,10 @@ const check = (name, ok, detail) => { console.log((ok ? 'PASS' : 'FAIL') + ': ' 
   // (k = 1), where it is copied smaller and blitted up (k from 0.95 down to 0.39, the last a 4 x 4 at 128 css px and dpr 2), and where k would fall
   // under the floor KIT_KMIN, so the figure is drawn straight (400, a little over 128 css px at dpr 3). Measured inside 0.8 of the token's radius: sharpness is the mean
   // absolute luminance step between neighbouring pixels, the measure of the #143 review. With k = 1 or drawn straight, the live figure must be the
-  // reference's pixels within 1 level on average. Blitted up, it must keep at least 0.6 of the reference's sharpness (the build measures 0.72 to 0.99)
+  // reference's pixels within 1 level on average. Blitted up, it must keep at least 0.6 of the reference's sharpness (the build measured 0.72 to 0.99 for these zooms; over every zoom and style, live figures keep 0.69 to 0.99)
   // and differ by at most 3 levels on average (it measures up to 2.1), so a figure in the wrong place, or blurred further, fails. Drawn twice with the
-  // cache and once with it bypassed, the live frames must match exactly. And where a full-size copy would pass KIT_BIG, the export must keep no copy\n  // (its figure is drawn straight), which is what catches an export served a smaller copy.
+  // cache and once with it bypassed, the live frames must match exactly. And where a full-size copy would pass KIT_BIG, the export must keep no copy
+  // (its figure is drawn straight), which is what catches an export served a smaller copy.
   const lv = await page.evaluate(() => {
     const { Model, Render2D } = Gridwalk, K = Render2D.kit.cache, out = [];
     const lumOf = (cv) => { const d = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data, l = new Float32Array(cv.width * cv.height); for (let i = 0; i < l.length; i++) l[i] = 0.299 * d[4 * i] + 0.587 * d[4 * i + 1] + 0.114 * d[4 * i + 2]; return { l, d, W: cv.width }; };
