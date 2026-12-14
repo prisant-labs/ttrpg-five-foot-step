@@ -399,7 +399,11 @@ const server = http.createServer((req, res) => {
 
   // ---- 1l. The top bar's view toggles and Style button show their names (docs/plans/2026-12-11-rail-layout.md left them icon-only).
   // At 1460 px and wider Grid, Light, Below and the style's name show; under 1460 px one @media rule hides them again, so a narrow
-  // window looks as it did. 1460 is where a normal map name (The Sunken Keep) still shows whole and the worst case still leaves the map's name 40 px: the longest setting name and a long map name. 1440 stays icon-only, so the 18 compared screenshots at 1440 px are unchanged.
+  // window looks as it did. 1460 is where, on Windows, a normal map name (The Sunken Keep) still shows whole and the worst case (the longest setting name and a long map name)
+  // still leaves the map's name 40 px. Linux fonts are wider: there the worst case shrinks the name to its 2em floor (28 px, `.mapchip b` min-width) and The Sunken Keep
+  // ends in an ellipsis at 1460. The owner accepted that on 2026-12-14 (#152, option A), so the cross-platform gate is the 28 px floor and the whole-name check runs on Windows only.
+  // 1440 stays icon-only, so the 18 compared screenshots at 1440 px are unchanged.
+  const NAME_FLOOR = 28, ON_WINDOWS = process.platform === 'win32';
   const LABEL_BREAKPOINT = 1460;
   const labelState = () => G(() => {
     const bar = document.getElementById('topbar'), br = bar.getBoundingClientRect();
@@ -444,18 +448,21 @@ const server = http.createServer((req, res) => {
     check(LABEL_BREAKPOINT + ' px: after switching to ' + nm + ' the Style button reads ' + nm + ', on one line', s.style.text === nm && s.style.shown && s.style.oneLine && !s.style.clipped && s.style.inside && s.overlap === null && s.overflow <= 0, s.style);
     await grabBar('#topbar', 'menu-topbar-labels-' + id + '.png');
   }
-  // The worst case at the breakpoint: the longest setting name and a long map name. The name shrinks, and keeps 40 px.
+  // The worst case at the breakpoint: the longest setting name and a long map name. The name shrinks, and keeps at least its 28 px floor (40 px on Windows).
   await G((id) => Gridwalk.Editor.setSetting(id), longestSetting);
   await G((n) => Gridwalk.Editor.setProp(null, 'name', n), 'The Very Long Name Of A Dungeon Under The Old Abbey Ruins'); await page.waitForTimeout(150);
+  const minName = ON_WINDOWS ? 40 : NAME_FLOOR;
   for (const w of [LABEL_BREAKPOINT, LABEL_BREAKPOINT + 20]) {
     await page.setViewportSize({ width: w, height: 900 }); await page.waitForTimeout(150);
     const s = await labelState();
-    check(w + ' px, longest setting name and a long map name: labels show, the bar fits, and the map name keeps at least 40 px', s.toggles.every((t) => t.shown) && s.overlap === null && s.overflow <= 0 && s.rows === 1 && s.nameW >= 40, { nameW: s.nameW, overlap: s.overlap, overflow: s.overflow });
+    check(w + ' px, longest setting name and a long map name: labels show, the bar fits, and the map name keeps at least ' + minName + ' px (it has ' + s.nameW + ')', s.toggles.every((t) => t.shown) && s.overlap === null && s.overflow <= 0 && s.rows === 1 && s.nameW >= minName, { nameW: s.nameW, overlap: s.overlap, overflow: s.overflow });
   }
   await G(() => Gridwalk.Editor.undo()); await G(() => Gridwalk.Editor.undo()); await page.waitForTimeout(100);
-  // A normal map name shows whole at the breakpoint (at 1440 px with labels it lost its last half character to an ellipsis).
+  // A normal map name at the breakpoint: whole on Windows (at 1440 px with labels it lost its last half character to an ellipsis); elsewhere it may end in an ellipsis, and keeps its floor.
   await G(() => Gridwalk.Editor.setProp(null, 'name', 'The Sunken Keep')); await page.setViewportSize({ width: LABEL_BREAKPOINT, height: 900 }); await page.waitForTimeout(150);
-  check(LABEL_BREAKPOINT + ' px: the map name The Sunken Keep shows whole, not cut with an ellipsis', await G(() => { const e = document.getElementById('mapChipName'); return e.scrollWidth <= e.clientWidth; }));
+  const sunken = await G(() => { const e = document.getElementById('mapChipName'); return { whole: e.scrollWidth <= e.clientWidth, w: e.clientWidth }; });
+  if (ON_WINDOWS) check(LABEL_BREAKPOINT + ' px: the map name The Sunken Keep shows whole, not cut with an ellipsis', sunken.whole, sunken);
+  else check(LABEL_BREAKPOINT + ' px: the map name The Sunken Keep keeps at least ' + NAME_FLOOR + ' px (' + (sunken.whole ? 'whole' : 'ends in an ellipsis on this platform\'s fonts') + ')', sunken.w >= NAME_FLOOR, sunken);
   await G(() => Gridwalk.Editor.undo()); await page.waitForTimeout(100);
   // The key still lights the toggle, with its label.
   await page.setViewportSize({ width: 1440, height: 900 }); await page.waitForTimeout(150);
