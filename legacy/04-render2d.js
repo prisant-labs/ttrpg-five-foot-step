@@ -977,7 +977,7 @@ const Render2D = (() => {
   FIGS.snake.crop = [2.6, 0, 27];
   FIGS.blob.crop = [1.65, 0, 37];
   FIGS.flyer.crop = [2.3, 0, 28];
-  FIGS.dragon.crop = [2.2, -24, 26];
+  FIGS.dragon.crop = [1.85, -17, 24];
   // A token's ring colour by side, with a line pattern that says it again in Parchment and in a grey print: foe solid, ally doubled, neutral dashed.
   const SIDES = { foe: "#c8372d", ally: "#2f7fd0", neutral: "#d9a521" };
   const sideOf = (o) => { const s = o && o.props && o.props.side; return s === "ally" || s === "neutral" ? s : "foe"; };
