@@ -607,6 +607,40 @@ const Render2D = (() => {
     },
     // ---- end #96
     // ---- #46 objects for existing settings: append above the end marker
+    sluice_wheel(c) {
+      const red = ["#ff9476", "#dc503d"];
+      kBlock(c, 0.31, 0.64, 0.38, 0.26, MAT.iron);
+      kBar(c, 0.25, 0.29, 0.75, 0.65, 0.055, red);
+      kBar(c, 0.25, 0.65, 0.75, 0.29, 0.055, red);
+      kRing(c, 0.5, 0.47, 0.33, 0.115, red);
+      kDisc(c, 0.5, 0.47, 0.085, MAT.gold, 0);
+    },
+    pump_cylinder(c, w, h) {
+      const copper = [0, "#508f7b"];
+      kBlock(c, 0.18, 0.38 * h, 0.64, 0.54 * h, copper, 0.19, 2);
+      kBlock(c, 0.16, 0.71 * h, 0.68, 0.1 * h, MAT.clay, 0.05);
+      kBar(c, 0.72, 0.12 * h, 0.37, 0.63 * h, 0.13, MAT.metal);
+      kDisc(c, 0.37, 0.63 * h, 0.12, MAT.gold, 0);
+    },
+    outfall_pipe(c, w, h) {
+      kBlock(c, 0.09, 0.19, w - 0.43, 0.62, MAT.clay, 0.1, 2);
+      kDisc(c, w - 0.43, 0.5, 0.4, MAT.clay, 0);
+      circ(c, w - 0.4, 0.5, 0.26, "#251c19");
+      if (DETAIL) thin(c, 0.85, () => line(c, [0.48, 0.2, 0.66, 0.45, 0.57, 0.48, 0.76, 0.73], MAT.clay[2]));
+    },
+    silt_fan(c, w, h) {
+      const silt = "#d9bd8a";
+      // The broad forks carry the direction even when the fine deposits disappear at map zoom.
+      for (let i = 0; i < 3; i++) {
+        const y = (0.17 + i * 0.32) * h, bend = (0.34 + i * 0.13) * h;
+        poly(c, [0.03 * w, 0.27 * h, 0.36 * w, bend - 0.07 * h, 0.68 * w, y - 0.025 * h, 0.94 * w, y,
+          0.66 * w, y + 0.045 * h, 0.36 * w, bend + 0.04 * h], silt);
+        if (DETAIL) {
+          const tip = (0.78 + 0.12 * hash(i, 2, 17)) * w;
+          poly(c, [0.55 * w, (bend + y) / 2, tip, y + 0.12 * h, 0.66 * w, y + 0.035 * h], silt);
+        }
+      }
+    },
     // ---- end #46
   };
 
@@ -1253,7 +1287,7 @@ const Render2D = (() => {
   // #96 lane C (nine new settings)
   ["dragon_eggs", "great_skull"].forEach((id) => KIT_ICONS.add(id));
   // #46 lane B (objects for existing settings)
-  [].forEach((id) => KIT_ICONS.add(id));
+  ["sluice_wheel", "pump_cylinder", "outfall_pipe"].forEach((id) => KIT_ICONS.add(id));
   let kitCache = new Map(), kitPx = 0, kitPass = 0, kitKeep = 0, kitSig = "", kitFull = -1, kitBuilt = 0, kitOff = false, kitDirect = false, kitSharp = false, kitProbe = false, kitEdge = 0;
   const KIT_PAD = 0.2; // cells of margin (and 2 more pixels) around the object's box in its copy. Measured for every kit icon, style, quarter turn and Parchment pen setting at 5 to 320 px a cell, at its own size and at 3x3: none draws more than 0.05 cell plus 2 pixels past its box (17 px at 320 px a cell; up to 18 px a cell, at most 2 px)
   const KIT_CAP = 12e6, KIT_MAX = 600, KIT_BIG = 160000; // pixels of copies kept (at most about 48 MB), looks kept, and the largest copy (so at least 75 of the largest fit). Measured with 88 kit objects (before the reeds, ladder and stairs_up left the set, which can only lower it), a 2880 x 1800 screen at 256 device px a cell over the forest sample in Parchment holds 8.4 million pixels of looks; at 128 px a cell and below, under 4 million

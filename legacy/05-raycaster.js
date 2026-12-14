@@ -848,6 +848,24 @@ const Raycaster = (() => {
     },
     // ---- end #96
     // ---- #46 objects for existing settings: append above the end marker
+    sluice_wheel(c) {
+      kBox(c, 19, 57, 26, 7, K.iron); kCyl(c, 28, 22, 8, 36, K.ironL);
+      const red = "#dc503d";
+      ln(c, red, 4, [18, 10, 46, 38]); ln(c, red, 4, [18, 38, 46, 10]);
+      c.beginPath(); c.arc(32, 24, 20, 0, 2 * Math.PI); c.strokeStyle = red; c.lineWidth = 7; c.stroke();
+      kOrb(c, 32, 24, 5, K.gold, 0); kGround(c);
+    },
+    pump_cylinder(c) {
+      kBox(c, 11, 58, 34, 6, K.iron); kCyl(c, 16, 22, 23, 36, "#508f7b");
+      kCyl(c, 14, 25, 27, 6, K.clay); kCyl(c, 24, 10, 7, 13, K.ironL);
+      kPg(c, K.ironL, [5, 3, 12, 1, 59, 17, 57, 23, 10, 9]);
+      kOrb(c, 27, 11, 4, K.gold, 0); kGround(c);
+    },
+    outfall_pipe(c) {
+      kPg(c, K.clay, [2, 22, 37, 13, 47, 17, 47, 61, 2, 53], 2);
+      ln(c, "#663c29", 2.5, [9, 21, 17, 32, 12, 36, 21, 46]);
+      kOrb(c, 40, 39, 22, K.clay, 0); orb(c, 41, 39, 15, "#251c19"); kGround(c);
+    },
     // ---- end #46
   };
   /* Creatures (#37): the body shape's drawing from Render2D.kit.FIGS, drawn on the 64-unit grid T like every sprite, so it is correct at 64 and 128 px.
