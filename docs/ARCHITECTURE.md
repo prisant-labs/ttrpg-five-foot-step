@@ -1,0 +1,733 @@
+# Five Foot Step: technical architecture
+
+**Snapshot:** `main` at commit `2eecc97`, read on 2026-12-14. That is release v0.5.1 plus the work listed under `[Unreleased]` in [CHANGELOG.md](../CHANGELOG.md).
+
+This document says how Five Foot Step is built, for a reader who has not seen the code. The companion document, [FEATURES.md](FEATURES.md), says what it does.
+
+## How to read this document
+
+- **Part 1** is a summary that stands on its own.
+- **Part 2** is the detailed breakdown, one section per part of the system.
+- This document describes the code as it is. It does not repeat four documents that own their subjects. [SCHEMA.md](SCHEMA.md) owns the save format. [TESTING.md](TESTING.md) owns the test layers. [FIRST-PERSON.md](FIRST-PERSON.md) owns the first-person detail levels. [RELEASING.md](RELEASING.md) owns the release steps.
+- The learning guide [Editor structure](learn/editor-structure/README.md) teaches the ideas behind this structure: modules, bundlers and load order. Its plan is superseded in part, and its header says how.
+- Confidence marks: **high** means I read it in the code or ran it. **Medium** means a helper agent read it and I spot-checked it. The last section lists both.
+
+---
+
+# Part 1. Summary
+
+Five Foot Step is two apps and one viewer that share one save format.
+
+- The **phase 1 editor** is the product. Nine plain JavaScript files and one HTML file are joined end to end into a single HTML file. It has no dependencies, no build tools beyond `cat`, and makes no network requests.
+- The **phase 2 app** is a paused rebuild on Vite, React, TypeScript, PixiJS and React Three Fiber. It is far from parity.
+- The **Bird's-eye viewer** is a separate three.js page. The editor shows it in a frame on the website.
+
+All three read the same map: one plain JSON object with no renderer in it. Four of the nine phase 1 files hold the data logic and touch no page elements. Those four are copied into one generated module, which the phase 2 app and the unit tests import.
+
+## The shape of the system
+
+```
+                 legacy/  (head.html + nine plain-JS sections)
+                    |
+        +-----------+--------------------------+
+        | cat, in order                        | sync-core copies 4 core files
+        v                                      v
+ dist-legacy/gridwalk.html           src/core/gridwalk-core.js  (generated)
+ (the phase 1 editor)                          |
+        |                                      +--> tests/  (vitest)
+        |                                      +--> src/    (React, PixiJS, R3F)
+        |                                               |
+        |                                               v  vite build
+        |                                             dist/
+        |                                               |
+        +----------------------+------------------------+
+                               v  build-site
+                            _site/
+        /                         phase 1 editor
+        /next/                    phase 2 app
+        /prototypes/spike3d/      Bird's-eye viewer (three.js r128, vendored)
+        /prototypes/style-lab/    Style Lab
+```
+
+## How an edit flows through the phase 1 editor
+
+```
+ pointer or key
+      |
+      v
+  UI (07)  --->  Editor (03)  --builds an op-->  History (02)  --applies-->  map (plain object)
+                    ^                                 |
+                    |                            onApply(op)
+                    |                                 |
+                    +--- marks a dirty rectangle <----+---> Raycaster.noteOp(op), while walking
+                    |
+           requestAnimationFrame
+                    v
+     Render2D: repaint the cached level, then draw the overlay
+```
+
+No view changes the map directly. A view calls an action. The action builds a small before-and-after record called an op. The history applies the op, and every view redraws. Undo and redo replay the same ops.
+
+## The design decisions that shape the code
+
+| Decision | Why | What it costs |
+|---|---|---|
+| Walls live on the lines between squares. | A room stays the size you drew, a door needs no square of its own, and line of sight is exact. | The first-person renderer had to handle thin walls, not solid blocks. |
+| Floor next to empty space counts as a wall. | Caves, hulls and cliffs need no drawn walls. | Every view must apply the same rule. |
+| Every edit is a before-and-after op. | Undo, redo and both renderers use one log. | UI code must never change the map directly. |
+| The save format holds no renderer data. | The same file drives 2D, first person and 3D. | Each view rebuilds its own drawing data from the map. |
+| Content is data. | A floor, object, setting or prebuilt is a table row, and adding one does not change the save format. | Several tables must stay in step. Tests and the self-check enforce that. |
+| Generators use one seeded number stream. | The same seed gives a byte-identical map on any machine. | Changing how a generator draws numbers changes old maps, so it is frozen by a test. |
+| First person is a software raycaster. | It runs wherever a canvas does and needs no graphics card. | Objects are flat pictures, and one level shows at a time. |
+| Phase 1 is one file with no dependencies. | It can be opened from disk and emailed. | The source has no modules, so nothing declares what depends on what. |
+| Phase 2 wraps the phase 1 core. | Behaviour was identical on day one. | A generated copy must be kept in sync, and CI checks it. |
+
+The reasons come from [HISTORY.md](HISTORY.md).
+
+## Technology
+
+| Part | Technology | Version in `package.json` |
+|---|---|---|
+| Phase 1 editor | Plain JavaScript, Canvas 2D, Web Audio. No libraries. | Not applicable |
+| Phase 2 app | React, zustand, PixiJS, three with React Three Fiber | `^19.3.1`, `^5.1.0`, `^8.23.0`, `^0.187.0` with `^9.8.2` |
+| Bird's-eye viewer | three.js r128, a copy in `prototypes/spike3d/vendor/` | `0.128.0`, pinned in the viewer's own `package.json` |
+| Build | Vite, TypeScript, a shell script | `^8.4.1`, `^7.0.2` |
+| Unit tests | Vitest, fast-check | `^5.1.2`, `^4.11.0` |
+| Browser tests | Playwright, pixelmatch, pngjs | `^1.65.2`, `^8.0.0`, `^7.0.0` |
+| Runtime for tools | Node 22 (`.nvmrc`); `engines` allows 20.19 or later | Not applicable |
+| License | AGPL-3.0-or-later | Not applicable |
+
+## Three version numbers
+
+| Number | Where | Value | Changes when |
+|---|---|---|---|
+| App version | `package.json` | 0.5.1 | A release is cut. |
+| `SCHEMA_VERSION` | `legacy/01-model.js` | 2 | The shape of saved data changes. |
+| `GENERATOR_VERSION` | `legacy/06-generators.js` | 2 | An existing seed is meant to give a different map. |
+
+The editor does not display its version yet.
+
+## Size and scale on 2026-12-14
+
+| Measure | Value |
+|---|---|
+| Phase 1 source | 9,861 lines in ten files |
+| Built editor | 843,448 bytes, against a budget of 1,500,000 |
+| Phase 2 hand-written source | About 700 lines in ten files |
+| Generated core | 2,394 lines |
+| Bird's-eye viewer | 1,696 lines in one file |
+| Unit tests | 238 tests in 16 files, all passing |
+| Browser scripts | 20 for phase 1, 1 for phase 2 |
+| Compared screenshots | 18 |
+
+## The main weaknesses
+
+- The phase 1 source is one shared scope. Any file can use any name from any other file, and no tool checks it.
+- The shared core exists twice: the four source files, and a generated copy.
+- Bird's-eye is a shipped feature that lives in `prototypes/`, outside `npm run check`.
+- Nothing has been tried by a person with a real mouse and graphics card.
+
+Section 16 lists these in full. Section 17 describes a proposed plan that would change the first three.
+
+---
+
+# Part 2. Detailed breakdown
+
+## 1. Repository map
+
+| Path | What it holds |
+|---|---|
+| `legacy/` | The phase 1 editor's sources: `head.html` and nine JavaScript sections. |
+| `src/core/` | The generated core, its hand-written TypeScript contract, and `nav.ts`. |
+| `src/store.ts` | The phase 2 app's one zustand store. |
+| `src/render2d/`, `src/render3d/` | The phase 2 app's PixiJS view and React Three Fiber view. |
+| `tests/` | Vitest unit tests, with pinned fingerprints, the map sweep and the frozen content list. |
+| `e2e/` | Playwright scripts, and `reference/` screenshots. |
+| `scripts/` | Build, sync, site assembly and comparison helpers. |
+| `prototypes/spike3d/` | The Bird's-eye viewer, its sample maps, its vendored three.js and its own tests. |
+| `prototypes/style-lab/` | The Style Lab, one self-contained page. |
+| `public/maps/` | The sample maps as JSON, for the phase 2 app. |
+| `docs/` | Reference documents, plans, research and learning guides. |
+| `.github/workflows/` | `ci.yml`, `e2e.yml` and `pages.yml`. |
+| `_local/` | Gitignored working notes. Never committed. |
+| `dist/`, `dist-legacy/`, `_site/` | Build output. Gitignored. |
+
+### The phase 1 source files
+
+The page shell `head.html` comes first, then the nine sections. The build joins them in this order. Line and byte counts are from 2026-12-14.
+
+| File | Lines | Bytes | Public object | Role |
+|---|---|---|---|---|
+| `head.html` | 650 | 59,035 | None | The page's HTML and CSS, and the opening of the script wrapper. |
+| `01-model.js` | 1,178 | 93,431 | Top-level names, and `Model` | Schema, floors, settings, catalog, edges, sight, migration. |
+| `01b-library.js` | 154 | 18,630 | `Library` | Prebuilt rooms and scenes, and their recipe language. |
+| `02-history.js` | 109 | 4,441 | `createHistory`, `History` | Undo and redo as ops. |
+| `03-editor.js` | 955 | 57,883 | `Bus`, `Editor` | Editor state, tools, pointer input, selection, clipboard, levels. |
+| `04-render2d.js` | 1,999 | 188,803 | `Render2D` | Canvas 2D drawing: icons, floor patterns, three styles, creature figures. |
+| `05-raycaster.js` | 1,664 | 149,015 | `Raycaster` | First person: textures, pictures of objects, doors, hazards, sound. |
+| `06-generators.js` | 946 | 91,489 | `Generators` | Seeded generators, sample maps, share links. |
+| `07-ui.js` | 1,784 | 150,289 | `UI` | Panels, dialogs, menus, shortcuts, the Bird's-eye bridge. |
+| `08-io.js` | 422 | 30,432 | `IO`, `start()` | Save, load, export, autosave, standees, self-check, start-up. |
+
+The four **core files** are `01-model.js`, `01b-library.js`, `02-history.js` and `06-generators.js`. They touch no page elements, which is why they can run outside a browser.
+
+## 2. The data model
+
+A map is one plain JSON object. [SCHEMA.md](SCHEMA.md) gives every field and every id. This section gives only what the rest of this document needs.
+
+```
+Map    { schemaVersion, id, name, settingId, gridFeetPerCell, seed, levels[] }
+Level  { id, name, elevation, width, height, cells[y][x], edges[], objects[], lighting }
+Cell   { terrainId, passable, difficult, note }        null means empty space
+Edge   { x, y, side: "n" | "w", type, state, variant }
+Object { id, typeId, x, y, rotation, w, h, props }
+```
+
+Six rules hold everywhere (high confidence, from `SCHEMA.md` and `legacy/01-model.js`).
+
+1. **Walls live on edges.** Edge `n` of square (x, y) is the line above it. Edge `w` is the line to its left. There is no south or east side.
+2. **Doors are edges.** The catalog's door entries are stamps that write an edge. No door is ever stored as an object.
+3. **Floor next to empty space counts as a wall** for sight, movement and 3D.
+4. **Connectors link both ways** through `props.linkedLevelId` and `props.linkedObjectId`.
+5. **The saved shape is canonical.** `canonical()` fixes the key order and sorts edges, so save, load, save gives the same bytes.
+6. **Unknown ids are kept.** An unknown floor or object type survives a load, and renderers draw a placeholder.
+
+Setting data, catalog data and prebuilts are not stored in a map. A map stores ids, and the tables give them meaning.
+
+## 3. The shared core
+
+### `01-model.js`
+
+It declares its names at the top level of the shared scope, and also gathers them in a `Model` object.
+
+| Group | Names |
+|---|---|
+| Constants | `SCHEMA_VERSION`, `GRID_FEET` (5), `DEFAULT_SIZE` (30), `MAX_SIZE` (200) |
+| Content tables | `TERRAINS`, `SETTINGS`, `SETTING_GROUPS`, `CATALOG`, `CATEGORIES`, and the `_BY_ID` lookups |
+| Edge vocabulary | `DOOR_VARIANTS`, `WINDOW_VARIANTS`, `DOOR_STATES`, `COUNTERPART` (connector pairs) |
+| Makers | `makeMap`, `makeLevel`, `makeCell`, `makeObject`, `makeEdge` |
+| Queries | `getCell`, `getEdge`, `nearestEdge`, `objectAt`, `effSize`, `objectLayer`, `levelBelow`, `locateObject` |
+| Sight and movement | `edgeBlocksSight`, `edgeBlocksMove`, `castRay` |
+| Tools' data logic | `measureSquares`, `measureFeet`, `radiusCells`, `eraseTargets`, `eraseTargetAt`, `creatureLabel` |
+| Save and load | `canonical`, `serialize`, `migrate`, `MIGRATIONS`, `roundTripOk` |
+| Player copy | `playerView` |
+| Light | `flicker`, a deterministic function with no clock and no random source |
+
+Points worth knowing:
+
+- **`TERRAINS` is append-only.** The first-person renderer seeds each floor texture by its position in the table.
+- **A setting starts from another setting.** `add(id, name, blurb, group, from, overrides)` copies its `kin` and overrides what differs.
+- **`canonical()` defines the one saved shape.** It fills defaults, drops invalid entries, clamps sizes and sorts edges. It keeps `props` keys it does not know.
+- **`migrate()` upgrades one version at a time** through `MIGRATIONS[n]`, then runs `canonical()`. It refuses a file that is not a map, and a save from a newer schema.
+- **The erase and measure functions are pure.** They report what to remove or how far, and never change the level.
+- **`playerView()` returns a copy.** It drops `dmOnly` objects, creatures unless asked, labels and notes, and turns secret doors into walls.
+
+### `01b-library.js`
+
+A prebuilt is one line of a small recipe language. Steps are separated by `;`.
+
+```
+F x0 y0 x1 y1 terrain     fill floor
+W x0 y0 x1 y1             walls round a rectangle
+D x y side [variant]      a door
+typeId x y [rot] [words]  an object
+```
+
+`Library.get(id, rot, ground)` parses and turns a recipe, and caches the result. `Library.validate()` reports an object off the floor, two standing objects in one square, a connector inside a prebuilt, or an edge outside it.
+
+### `02-history.js`
+
+`createHistory()` returns the undo engine. The phase 1 editor uses one shared instance, `History`. The phase 2 store makes its own.
+
+There are seven op types. Each carries a before value `a` and an after value `b`, and `null` means absent.
+
+```
+{ t: "cell",   L, x, y, a, b }
+{ t: "edge",   L, x, y, side, a, b }
+{ t: "obj",    L, id, idx, a, b }
+{ t: "prop",   L | null, key, a, b }     key may be dotted; L = null targets the map
+{ t: "level",  id, idx, a, b }
+{ t: "order",  a: [ids], b: [ids] }
+{ t: "levels", a: [levels], b: [levels] }
+```
+
+- **One function applies and undoes.** `applyOp(map, op, forward)` writes `op.b` when going forward and `op.a` when going back.
+- **Transactions group ops.** `begin(label)` opens one, `exec` and `record` add to it, and `commit()` pushes it as one undo step. `cancel()` rolls it back.
+- **The listener.** After each op, the history calls `onApply(op)`. The editor uses it to know what to redraw.
+- **The limit** is 400 undo steps. Older steps are dropped.
+
+Ops are plain JSON. That is why the same log can drive a second renderer, and could later be sent over a network.
+
+### `06-generators.js`
+
+Section 7 covers it.
+
+## 4. The phase 1 editor
+
+### The build
+
+`scripts/build-legacy.sh` is one `cat` command. It joins `head.html` and the nine sections, in order, into `dist-legacy/gridwalk.html`.
+
+- Nothing is minified, bundled or rewritten. The output is the sources in a row.
+- `head.html` ends by opening a `<script>` tag and a wrapper function with `"use strict"`. `08-io.js` ends by closing them, and closing the page.
+- The script then measures the file. It fails the build above 1,500,000 bytes.
+
+Because the output is the sources byte for byte, the built file's size equals the sum of the ten source files.
+
+### One shared scope
+
+Everything between the wrapper's opening and closing is the body of one function. So every top-level name in every section is visible to every later section.
+
+Eight public objects are made the same way. A section wraps its code in a function and returns the object. `03-editor.js` makes two of them, `Bus` and `Editor`.
+
+```js
+const Editor = (() => {
+  const state = { ... };          // private
+  function pickTool(id) { ... }   // private unless returned
+  return { pickTool, init, ... }; // the section's public face
+})();
+```
+
+The model and history sections are the exceptions. They declare their names directly in the shared scope.
+
+A later section refers to an earlier one by its bare name. An earlier section may also call a later one, but only from inside a function that runs after the page has loaded. `Editor` calls `UI.toast(...)` and `Raycaster.noteOp(...)` that way.
+
+### Start-up
+
+`start()` in `08-io.js` runs once, last.
+
+1. It calls `UI.init()`, `Editor.init(canvas)` and `IO.init()`.
+2. If the address carries a share link, it decodes the link and generates that map.
+3. Otherwise, if a hosted viewer handed over a working map, it restores that map.
+4. Otherwise it makes a blank dungeon map and opens the Pick a setting dialog.
+5. It listens for a share link arriving later as a hash change.
+
+The link text is treated as untrusted. Names and seeds from a link reach the page only as text, never as HTML.
+
+### Who owns what
+
+| Section | Owns |
+|---|---|
+| `Editor` | All editor state in one `state` object: the map, the current level, the tool, the selection, the view, the style and the display switches. |
+| `Bus` | A tiny event channel: `on(event, fn)` and `emit(event, data)`. |
+| `UI` | The page: panels, menus, dialogs, the key handler and the browser preferences. |
+| `IO` | Files, autosave, export, printing and the self-check. |
+| `Render2D` | Drawing a level and its overlay onto a canvas. It holds no editor state. |
+| `Raycaster` | The walker's position, the first-person buffers and its own key handler while walking. |
+
+`Editor` emits seven events on `Bus`: `change`, `hover`, `map`, `mode`, `selection`, `tool` and `view`. `UI` listens to all seven. `IO` listens to `change`, to schedule the autosave.
+
+View-only state never enters the map. Zoom, style, grid, light, the Measure line and the turn arrow all live in `Editor.state`.
+
+### The redraw loop
+
+1. A tool builds an op and runs it through `History`.
+2. `History.onApply(op)` marks a dirty rectangle for a cell, edge or object op. Any other op marks the whole level dirty.
+3. `Editor.changed()` fixes the level index, validates the selection, and asks for a frame.
+4. On the next animation frame, `Render2D` repaints the dirty part of its cached level. Then it draws the overlay on top.
+
+While walking, step 2 also calls `Raycaster.noteOp(op)`, so the walker reloads its level when an edit touches it.
+
+### The test hook
+
+The last statement of `08-io.js` publishes one global:
+
+```js
+window.Gridwalk = { Model, History, Editor, Render2D, Raycaster, Generators, UI, IO, Library };
+```
+
+Every browser script reaches the editor through it. The name keeps the working name Gridwalk on purpose.
+
+## 5. The 2D renderer (`04-render2d.js`)
+
+`Render2D` draws a level with Canvas 2D. Its public surface is `draw`, `drawBackground`, `renderLevel`, `drawOverlay`, `createCache`, `renderToCanvas`, `thumb`, `stamp`, `STYLES`, `ICONS` and a `kit` object of shared shading helpers.
+
+### Two layers
+
+- **The static level** is drawn once into an offscreen canvas and kept. A level up to 3,072 pixels on its long side is cached whole. A larger one caches only the part on screen.
+- **The overlay** is drawn every frame on top: hover marks, ghosts, the selection, handles, the Measure line and labels.
+
+An edit repaints only a rectangle of the cache. The rectangle is padded by 13 squares, the reach of the farthest light.
+
+### Draw order of the static level
+
+Medium confidence: read by a helper agent from the numbered comments in `renderLevel`.
+
+1. The ground fill.
+2. The ghost of the level below, when Below is on.
+3. Floor fills, then soft blends between neighbouring floors.
+4. Floor pattern marks, and the marks for impassable squares, difficult terrain and notes.
+5. Depth strips along walls and drops into empty space.
+6. The grid.
+7. Parchment cross-hatching outside the walls.
+8. Wall shadows on the floor.
+9. Floor-level objects, then the light pass, then object shadows, then standing objects.
+10. Walls, doors and windows.
+11. Painted darkness.
+12. Markers and creatures, on the top layer.
+13. The level's frame.
+
+### Styles
+
+A style is a view setting chosen by `scene.styleId`. `STYLES` holds `tactical`, `parchment` and `painted`. Every drawing helper reads a small set of pen variables that `usePen()` sets from the style and the setting's palette.
+
+- **Tactical** draws flat colours, a device-pixel grid, feathered shadows and additive light pools.
+- **Parchment** draws a paper tile, wobbled double-stroked ink, a dashed grid and cross-hatching. It draws no darkness.
+- **Painted** draws generated 256-pixel textures, blurred shadows, and a darkness layer that lights cut holes in.
+
+### Icons and the shading kit
+
+- `ICONS` maps an icon name to a function that draws inside the object's footprint. Every icon is drawn in code.
+- The **shading kit** is a set of shared helpers that shade a shape as if lit from the top left. `KIT_ICONS` lists the objects drawn with it.
+- **The kit cache.** Each kit icon's look is drawn once into a small canvas and copied from there. The cache keeps up to 12,000,000 pixels.
+- **Creature figures** are built from six body-shape functions in `FIGS`, with features from `FEATS`. The first-person renderer draws the same figures through a different painter.
+
+### Light on the map
+
+A light source casts 180 rays with `castRay` to find the polygon it can see. Its pool is a radial gradient clipped to that polygon. Painted instead fills a dark layer and punches each light's polygon out of it.
+
+### Export
+
+`renderToCanvas(map, level, pxPerCell, opts)` draws one level to a new canvas. PNG export and the first-person minimap both use it.
+
+## 6. The first-person renderer (`05-raycaster.js`)
+
+`Raycaster` is a software raycaster: it computes every pixel on the processor and copies the picture to a canvas. [FIRST-PERSON.md](FIRST-PERSON.md) is the full reference for its detail levels.
+
+### How a frame is drawn
+
+1. **Floor and ceiling**, one screen row at a time. Each row has one distance, and the world position is stepped across it.
+2. **Walls**, one ray per screen column. The ray steps from square to square and tests the edge it crosses. It keeps up to five hits, so see-through edges layer correctly.
+3. **Door leaves**, only while a door is swinging.
+4. **Objects** as flat pictures that face the viewer, sorted far to near. Each pixel is tested against the wall depth.
+
+Flat objects such as rugs are not pictures. Their 2D icon is stamped onto the floor texture of their square.
+
+Key constants (high confidence, `05-raycaster.js` lines 14 to 30):
+
+| Constant | Value | Meaning |
+|---|---|---|
+| `T` | 64 | The design grid that every texture and picture is drawn on. |
+| `WALL_H`, `EYE` | 1.5, 0.92 | Wall height and eye height, in squares. |
+| `FOV` | 72 degrees | Field of view. |
+| `RADIUS` | 0.22 | The walker's collision radius, in squares. |
+| `DOOR_MS` | 250 | How long a door takes to move. |
+| `RIPPLE_N`, `RIPPLE_MS` | 6, 190 | Water ripple frames, and milliseconds per frame. |
+
+### Preparing a level
+
+Before walking, the renderer flattens the level into typed arrays: north edges, west edges, floor texture indexes and blocked squares. Each edge becomes a small code, such as wall, window, wood door or archway. Lookup tables indexed by that code say whether it blocks sight, blocks movement or swings.
+
+Floor next to empty space gets a wall code where no edge was drawn.
+
+### Detail levels
+
+| | Normal | High |
+|---|---|---|
+| Texture size | 64 px | 128 px |
+| Light samples per square | 2 | 4 |
+| Row steps | 220, 300, 380, 460 | 220 up to 720, then the view's full height, capped at 1,440 |
+| Starting rows | 380 | 460 |
+
+A step controller lowers the row count when frames run slow, and raises it when there is room. High also measures a few frames on entry and jumps to the best step.
+
+**Normal must stay pixel-identical.** Drawing code uses the design grid `T`, never the buffer size, so it draws correctly at both sizes. `npm run fp-ab` proves that Normal is unchanged.
+
+### Textures and pictures
+
+- Every texture is drawn in code onto a canvas, then read into a typed array. A seeded generator adds noise.
+- `GEN` holds the texture generators. `GEN_OF` maps a setting's texture names to one. `FLOOR_OF` maps every floor type to one.
+- `SPRITES` holds one drawing function per object type.
+- `FULLBRIGHT` lists objects that ignore light and fog, such as torches. `FLOAT` lists objects that hover, such as markers.
+
+### Light, fog and motion
+
+- Light is baked into a grid finer than the squares. Each light samples the squares in its radius, and a `castRay` rejects samples behind a wall.
+- Flickering lights keep their samples apart, and each frame scales them by `flicker()`.
+- Fog blends each pixel toward the fog colour by distance.
+- Water ripples by switching between six prebuilt frames of the texture.
+- Reduce motion holds the ripple, holds the flicker at its mean, and skips door motion.
+
+### Movement
+
+Movement is sub-stepped, and each axis is tested separately, so the walker slides along walls. `canStand()` tests a circle against blocking edges and blocked squares.
+
+Opening a door runs a real `edge` op through `History`. That is why editor Undo reverses it.
+
+### Sound
+
+Sound is optional and off by default. Four noise-based beds are built with Web Audio and mixed by where the walker stands. There are no sound files.
+
+### Public surface
+
+Main: `enter`, `exit`, `isActive`, `walked`, `goToLevel`, `noteOp`, `reconcile`, `use`, `interact`.
+
+Settings: `setDetail`, `setSmooth`, `setReduceMotion`, `setAmbience`, `setMouseMode`, `releaseMouse`.
+
+Test hooks: `debug`, `renderOnce`, `poke`, `canStand`, `doorAhead`, `hud`, `lightAt`, `doorAnims`, `pinRipple`, `pinClock`, and the pure step logic `stepper`, `legacyStepper`, `entryRung` and `ladderFor`.
+
+Every browser script that screenshots first person first calls `setDetail('normal', { adapt: false, rows: 380 })`. Then it waits for `debug().fade === 0`.
+
+## 7. Generators and share links (`06-generators.js`)
+
+### The number stream
+
+- `hashStr(seed)` turns text into a 32-bit number with an FNV-1a hash.
+- `stream(seedText)` is a small integer generator seeded by that hash. It gives `r()`, `int(lo, hi)`, `pick(list)`, `chance(p)`, `shuffle(list)` and `id(prefix)`.
+- The stream's seed text is the setting id, the seed and the level count, joined by `|`. An empty seed becomes `"gridwalk"`.
+- Ids come from the same stream, so two runs give the same bytes.
+
+Generators never use `Math.random`, the clock or trigonometry. Noise comes from integer hashing, because trigonometric functions can differ between browsers in their last bits.
+
+### The pipeline
+
+`build()` runs four steps in order.
+
+1. **The algorithm.** A setting names one of nine in `generator.algo`, with parameters in `generator.params`.
+2. **`applyOptions`.** It applies the Objects and Hazards choices to the finished layout. At Normal for both, it returns without drawing a number.
+3. **`ensureAllConnectors`.** Sample maps only.
+4. **`repair`.** It changes a map only when the map breaks a rule: a missing level, a missing player start, or an object off the floor.
+
+Step 2's early return is why seeds from before the options existed still give their old maps. Step 4 runs after every random draw, for the same reason.
+
+The algorithms are `bsp_rooms`, `cellular_caves`, `roads_and_lots`, `districts_grid`, `noise_clearings`, `hull_template`, `wilds`, `tower` and `arena`. [FEATURES.md](FEATURES.md) section 10 says what each builds.
+
+A shared `builder` wraps one level while it is drawn. It offers `fill`, `put`, `scatter`, `stamp` for prebuilts, and `reserve` so two features do not overlap. `connect()` places a linked pair of connectors on two levels.
+
+### Share links
+
+A link carries the generator's inputs, never the map.
+
+```
+v=2&s=dungeon&seed=old%20keep&w=30&h=30&l=1&d=normal&z=normal
+```
+
+| Function | What it does |
+|---|---|
+| `encodeLink(params)` | Returns the text, or `null` when a value is out of range. |
+| `decodeLink(text)` | Returns the params and whether the version matches, or a plain-language reason. |
+| `mapFromLink(params)` | Generates the map. |
+| `recoverLink(map)` | Searches for params that reproduce an existing map. |
+| `linkReproduces(params, map)` | Checks a regenerated map against the given one. |
+
+`decodeLink` ignores unknown keys, so an older build can read a newer link. It fails on a duplicate key, a missing key or bad encoding.
+
+`GENERATOR_VERSION` rides in every link as `v`. Bump it only when an existing seed is meant to give a different map.
+
+## 8. Saving, storage and the hosted viewer (`08-io.js`, `07-ui.js`)
+
+- **Save** writes `JSON.stringify(serialize(map))` and then checks the round trip. It tries a hosted viewer's download route, then a browser download, then a dialog with the text to copy.
+- **Autosave** writes to `localStorage` under `gridwalk.autosave.v1`, 900 milliseconds after the last change. It is restored only on request.
+- **Preferences** go through one small `store` helper that prefixes keys with `gridwalk.` and stores JSON. Every storage call is wrapped, so a browser that blocks storage still works.
+- **A hosted viewer.** The code checks for `window.claude` and `window.claude.hot`. When present, they provide downloads and carry the working map across a republish.
+- **The self-check** runs 13 checks inside the page against the real tables and renderers.
+
+[FEATURES.md](FEATURES.md) section 14 lists every storage key.
+
+## 9. The Bird's-eye bridge
+
+The Bird's-eye viewer is `prototypes/spike3d/index.html`, a separate page that loads three.js r128 from its own `vendor/` folder. It makes no outside request.
+
+### Handing over the map
+
+1. The editor writes the map to `localStorage["gridwalk.handoff3d"]` as `{ at, level, json, creatures? }`.
+2. It adds a frame over the map area, pointed at `prototypes/spike3d/?from=editor&embed=1`.
+3. The viewer reads the same key and builds its scene.
+
+This needs both pages on one origin. From a `file:` page the editor refuses and says why.
+
+The address may also carry `levels=side`, and `lift=ox,oy,zoom` so the viewer can rise out of the plan.
+
+### Messages
+
+Both sides accept a message only from their own origin.
+
+| Direction | Message | Meaning |
+|---|---|---|
+| Editor to viewer | `gridwalk:levels` | Stacked or side by side. |
+| Editor to viewer | `gridwalk:level` | Which level the cutaway shows. |
+| Editor to viewer | `gridwalk:key` | The L key, when the editor holds the keyboard. |
+| Editor to viewer | `gridwalk:leave` | Play the closing motion. |
+| Viewer to editor | `ffs-close-3d` | Esc was pressed while not walking. |
+
+The viewer does not see edits. It shows the map as it was at the last Refresh.
+
+The viewer shares the editor's Reduce motion preference by reading the same storage key. It keeps its own three preferences under `gridwalk.b3d.`.
+
+## 10. The phase 2 app (`src/`)
+
+### How the core gets there
+
+`scripts/sync-core.mjs` reads the four core files and joins them. It adds a header and one `export` line, which held 63 names on 2026-12-14, and writes `src/core/gridwalk-core.js`. Nothing is wrapped, stripped or rewritten.
+
+- The generated file is committed. Never edit it by hand.
+- `src/core/gridwalk-core.d.ts` is hand-written. It is the TypeScript form of the schema v2 contract.
+- A new public name needs the export list and the `.d.ts` edited.
+- CI runs `sync-core` and fails if the committed file differs.
+
+### The store
+
+`src/store.ts` is one zustand store. The map is a plain object that the history changes in place. A `rev` counter rises after every edit, and views redraw when it changes.
+
+| State | Actions |
+|---|---|
+| `map`, `levelIndex`, `rev`, `view`, `tool`, `terrainId`, `warnings` | `paintCell`, `toggleEdge`, `toggleDoor`, `beginStroke`, `endStroke`, `undo`, `redo`, `generate`, `loadSample`, `importJson`, `exportJson` |
+
+Each editing action builds the same op shapes as phase 1 and runs them through `createHistory()`.
+
+### The views
+
+- **`PixiMapView.tsx`** creates a Pixi application once. It redraws four layers when `map`, `levelIndex` or `rev` changes: floor, grid, objects and walls. Objects are coloured rectangles with a letter.
+- **`buildLevel.ts`** is a pure function that turns a level into floors, walls, windows, doors, boxes for objects, and lights.
+- **`Scene3D.tsx`** renders that with React Three Fiber. It has an orbit mode and a walk mode. Pressing E on a door calls the store's `toggleDoor`, so the change shows in 2D.
+- **`nav.ts`** is the collision test, ported from the phase 1 raycaster as strict TypeScript.
+
+### Configuration
+
+Vite uses one plugin, `@vitejs/plugin-react`, and `base: "./"`. Relative paths let the build work under any subpath. TypeScript runs in strict mode and emits nothing: `npm run build` is `tsc --noEmit && vite build`.
+
+## 11. Building and publishing
+
+| Command | What it does |
+|---|---|
+| `npm run build-legacy` | Builds the phase 1 editor and enforces the size budget. |
+| `npm run sync-core` | Regenerates the core module. |
+| `npm run build` | Type-checks, then builds the phase 2 app into `dist/`. |
+| `npm run check` | Type-check, unit tests, both builds. Run before every commit. |
+| `npm run build:site` | Runs both builds, then assembles `_site/`. |
+
+`scripts/build-site.mjs` assembles `_site/` with six copies. The editor becomes `index.html`, and the phase 2 build becomes `next/`. The Style Lab and the Bird's-eye viewer keep their `prototypes/` paths. The viewer brings its `maps/` and `vendor/` folders with it.
+
+The site is published by `.github/workflows/pages.yml`, which runs only when started by hand. A merge to `main` does not update the site. [RELEASING.md](RELEASING.md) has the release steps.
+
+## 12. Testing
+
+[TESTING.md](TESTING.md) is the full guide. This table gives the layers.
+
+| Layer | Command | What it proves |
+|---|---|---|
+| Unit tests | `npm test` | Schema, migration, history, generators, prebuilts, collision, erase, measure, creatures, the Player copy. |
+| Generator fingerprints | Part of `npm test` | Every pinned seed still gives the same map. |
+| Map sweep | Part of `npm test` | Thousands of generated maps keep the structural rules. |
+| Share-link fuzzing | Part of `npm test` | The decoder never throws, and whatever it accepts round-trips. |
+| In-app self-check | Help, Run self-check | The built editor's own tables and renderers agree. |
+| Browser scripts | `npm run e2e` | Nothing crashes and the console stays clean, across the editor's features. |
+| Screenshot comparison | Part of `npm run e2e`, on Linux | 18 stable views match their reference images. |
+| First-person A/B | `npm run fp-ab` | Normal first person draws identical frames on `main` and on this checkout. |
+| Generator A/B | `npm run gen-ab` | Every base setting generates the same maps on `origin/main` and on this checkout. |
+| Phase 2 smoke test | `npm run e2e:app` | The phase 2 app paints, undoes, loads samples and walks in 3D without an error. |
+
+### The guards that freeze behaviour
+
+- **`FROZEN_SHA256`.** `tests/fingerprints.test.ts` holds a literal hash of the whole fingerprint file. The check runs before the snapshot comparison, so `vitest -u` cannot quietly rewrite the fingerprints.
+- **`tests/content/base.json`.** It freezes the ids that existed on 2026-12-14. Each content table must start with that list, in order. Appending passes.
+- **`tests/sweep/known-failures.txt`.** It lists the generated maps that break a soft rule. It holds only its header today. The test fails if the list grows or shrinks without an update.
+- **The fuzzer's seed** is fixed in CI and new on each local run.
+
+### Browser tests
+
+`e2e/run-suite.cjs` builds the editor, then runs each script in its `SCRIPTS` list with one browser. It keeps going after a failure, so one run lists every failing script.
+
+- The scripts open the built file from disk. A few serve it over a local server, where Bird's-eye is involved.
+- Chromium uses Playwright's full Chromium, or the Chrome named by `CHROME_PATH`. The headless shell hangs in first person.
+- `e2e/compare-screenshots.mjs` uses `pixelmatch`. It allows 0.05 percent of pixels to differ, and 0.5 percent for first-person views.
+- References come only from the Linux CI runner. On Windows and macOS the comparison is skipped.
+
+## 13. Continuous integration
+
+| Workflow | Runs on | What it does |
+|---|---|---|
+| `ci.yml` | Every push to `main` and every pull request | Checks the generated core is in sync, then runs `npm run check`. |
+| `e2e.yml` | Pull requests that change more than docs, or by hand | Runs the phase 1 scripts in Chromium, Firefox and WebKit. Chromium also compares screenshots and runs the phase 2 smoke test. It uploads the screenshots. |
+| `pages.yml` | By hand only | Runs the unit tests and `npm run build:site`, then deploys `_site/` to GitHub Pages. |
+
+Dependabot proposes weekly updates for npm packages and for GitHub Actions, each grouped into one pull request.
+
+## 14. The rules that constrain the code
+
+These come from [AGENTS.md](../AGENTS.md). The right-hand column says what enforces each.
+
+| Rule | Enforced by |
+|---|---|
+| No copyrighted or official D&D material. All art is drawn in code. | Review. |
+| Saves stay loadable. A shape change needs a version bump and a new migration. | Migration tests and the round-trip check. |
+| Generators are deterministic, and an existing generator's number use does not change. | The fingerprints and `FROZEN_SHA256`. |
+| Walls live on `n` and `w` edges only. | `canonical()` and the map sweep. |
+| Every edit is an op through the history. | Review. |
+| Every object has a 2D icon and, unless it lies flat, a first-person picture. | The self-check and `npm test`. |
+| The generated core matches its sources. | The drift check in `ci.yml`. |
+| The editor stays under its size budget. | `build-legacy.sh`. |
+| Normal first person stays pixel-identical. | `npm run fp-ab`. |
+| New content does not change existing maps. | `npm run gen-ab` and the fingerprints. |
+
+Three conventions protect byte-level checks.
+
+- **Line endings are LF**, set in `.gitattributes`. The drift check compares bytes.
+- **No formatter or linter rewrites `legacy/`.** The editor's output is checked byte for byte.
+- **New content rows go in marked blocks.** Each parallel work lane appends above its own end marker, so lanes merge without conflicts.
+
+## 15. Names kept from the working name
+
+The project was built as Gridwalk. These names stay on purpose, because renaming them would break something.
+
+| Name | Why it stays |
+|---|---|
+| `gridwalk.*` storage keys | Renaming would orphan saved maps and preferences. |
+| The default seed `"gridwalk"` | Renaming would change every default map. |
+| `window.Gridwalk`, `window.__gridwalk3d` | The browser scripts reach the apps through them. |
+| `gridwalk-core.js`, `dist-legacy/gridwalk.html` | Scripts and documents refer to them. |
+
+## 16. Known weak spots
+
+| Weak spot | Confidence | Detail |
+|---|---|---|
+| One shared scope | High | No file declares what it uses. A misspelled cross-file name fails only when the code runs. |
+| `08-io.js` is not valid JavaScript alone | High | It ends with `</script></body></html>`, so no tool can parse it as a script. |
+| The core exists twice | High | The four source files and the generated copy. CI catches drift, but only after a push. |
+| Bird's-eye lives in `prototypes/` | High | It ships on the website, yet `npm run check` does not cover it. It has its own tests in `prototypes/spike3d/test/`. |
+| Two three.js versions | High | The viewer uses r128, from 2021. The phase 2 app uses 0.187. |
+| The editor shows no version | Medium | `RELEASING.md` says so, and the build injects none. |
+| An unused turn key | High | In Walk, Q turns left. The code reads a matching right-turn flag, `e_turn`, that nothing sets. |
+| Bird's-eye ignores handed-over creatures | High | The editor sends a picture per creature type. No code in the viewer reads it yet, so a creature shows as a flat plate. |
+| No real-hardware trial | High | Every check is scripted. Local runs use software drawing. |
+| Painted is slower than Tactical | Low | `HISTORY.md` records about 26 ms against 11 ms for a full repaint. The figure is old. |
+
+## 17. Proposed direction, not yet approved
+
+A plan to modernize the editor is written and waits for the owner's approval: [plans/2026-12-13-modernization-run.md](plans/2026-12-13-modernization-run.md). Nothing in it is scheduled, and no product code was written for it.
+
+The plan would turn the phase 1 editor into typed modules in the Vite project and retire most of the phase 2 code. It would also move Bird's-eye onto the current three.js. That would address the first five weak spots above.
+
+**Two sources disagree here, and the reader should know which is newer.**
+
+- [AGENTS.md](../AGENTS.md) says the phase 1 editor gets no build step, and that new features go into phase 1 first.
+- The plan records seven owner decisions from 2026-12-13 and proposes the numbers D17 to D23 for them. D17 (single file no longer a goal) reverses the no-build-step rule. D18 (modernize phase 1 in place, retire phase 2) removes the later port that D4 (phase 1 first) was waiting for.
+
+The plan is the newer source. Its decisions are not yet written into [TRANSITION.md](TRANSITION.md) or `AGENTS.md`. Until they are, this document describes the code as built, and `AGENTS.md` remains the working rule.
+
+## 18. What was checked, and what was not
+
+**Checked by reading the code or running it on 2026-12-14 (high confidence):**
+
+- The build script, `sync-core.mjs`, the history engine, the editor's start-up, its state and redraw wiring, and the `Bus` events.
+- The three workflows, the browser-test runner, the screenshot comparison settings and the site assembly.
+- The first-person constants and public surface, the generator's number stream, and the storage keys.
+- The Bird's-eye messages, its keys and its three.js revision.
+- `npm test`: 238 tests in 16 files passed.
+- Line and byte counts, and the count of exported core names.
+
+**Read by a helper agent and spot-checked (medium confidence):**
+
+- The 2D draw order, the cache rules and the style differences.
+- How a first-person frame is drawn, and how light is baked.
+- What each generator algorithm does, and the pipeline order.
+- The phase 2 store, views and configuration.
+- What each unit test file and each browser script covers.
+
+**Not checked:**
+
+- `npm run e2e`, `npm run fp-ab` and `npm run gen-ab` were not run for this document. `npm test` and `npm run check` were, and both passed.
+- The contents of the icon, picture and texture tables were not read row by row.
+- `scripts/backlog-page.mjs` and `scripts/create-issues.sh` were not read in full.
+- The viewer's own tests in `prototypes/spike3d/test/` were not read.
+- Nothing was tried by a person with a real mouse and graphics card.
