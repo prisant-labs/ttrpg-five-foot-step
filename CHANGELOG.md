@@ -7,8 +7,8 @@ All notable changes to this project are recorded here. The format follows [Keep 
 ### Added
 
 - Generate a Giant's hall from Buildings. Stamp a Feast table, Hearth hall or Giant's bedchamber from Rooms. The feast welcomes the party on the ground floor. In Walk, the broad hearth reaches the one-wall ceiling.
-- Generate a Fey glade from Wilderness. Glowing flowers carpet the twilight around pools, a toadstool ring and a thorn seat. Stamp a Fey court, Wisp pool or Moonlit ring from Nature. The second level is a cave.
-- Generate a Prison from Buildings. Find straw-lined cells behind barred doors. A cell with one entrance locks, and the bars on through routes open in Walk. Stamp a Prison guardroom, Exercise yard or Solitary cells from Dungeon.
+- Generate a Fey glade from Wilderness. Glowing flowers carpet the twilight around pools, a toadstool ring and a briar throne. Stamp a Fey court, Wisp pool or Moonlit ring from Nature. The second level is a cave.
+- Generate a Prison from Buildings. Find straw-lined cells behind barred doors. Cells with one entrance lock unless they hold a landing. The bars on landings and through routes open in Walk. Stamp a Prison guardroom, Exercise yard or Solitary cells from Dungeon.
 - Explore a Haunted manor, found in the Buildings group of the setting picker, with portraits, a grand stair and a clock in the nursery. The ground floor opens on a foyer with the grand stair, and on a map of several floors the stairs to the next floor stand beside it. Stamp a Foyer, Portrait gallery or Dust-sheeted parlour from the Buildings prebuilts.
 - Bring the party ashore in a Pirate cove, found in the Sea and shore group, with a wreck on the sand by the water, smugglers’ cargo and a pier where the tide channel has room. Stamp a Smugglers' cache, Wreck on the sand or Lookout ledge from the Outdoors prebuilts.
 - Cross a Sky island, found in the Wilderness group, with wind-bent trees, floating rocks and plank trails. Stamp a Rope crossing, Wind shrine or Mooring from the Nature prebuilts. In Walk, the island's edge shows as a cliff wall, not as open sky.
@@ -61,9 +61,9 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ### For developers
 
-- The editor grew from 874,149 to 894,399 bytes for Giant's hall, Fey glade and Prison.
-- Six room themes place giant furnishings and dress prison rooms. Feast rooms position chairs at the table ends and prefer eight squares per side. The optional `distinctEnd` leaves a separate bedchamber when the largest suitable entrance is also the farthest room. In the glade, a scattered set piece fills in when its site is absent.
-- Prison enables `clearLandings.revealSecrets` so an essential hidden passage can become a closed iron door that opens in Walk. The cell theme locks single entrances and leaves through routes openable.
+- The editor grew from 874,149 to 895,468 bytes for Giant's hall, Fey glade and Prison.
+- Six room themes place giant furnishings and dress prison rooms. Feast rooms seat two at the table ends or along a long side when space allows and prefer eight squares per side. The optional `distinctEnd` leaves a separate bedchamber when the largest suitable entrance is also the farthest room. In the glade, a scattered set piece fills in when its site is absent.
+- Prison enables `clearLandings.revealSecrets` so an essential hidden passage can become a closed iron door that opens in Walk. The cell theme locks single entrances and leaves through routes openable. Prison enables `clearLandings.unlockLandingCells` so a linked landing has an openable exit.
 - The new catalog and library rows add fourteen map drawings, thirteen Walk sprites and nine stampable scenes. Giant slabs reuse the block texture generator with two staggered courses per wall.
 - Bird’s-eye adds fourteen models, including a low ring of red toadstools, seven collision footprints and one floating light with standee clearance.
 - Inventory, route, furnishing and fingerprint checks cover the three settings.

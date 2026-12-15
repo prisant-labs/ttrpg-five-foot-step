@@ -199,15 +199,26 @@ const Generators = (() => {
     giant_feast(b, r, here, g) {
       // On the ground floor only the arrival room is a feast hall. On upper floors it is a side-room theme.
       if (b.L.objects.some(o => o.typeId === "player_start" && !here(o.x, o.y))) return ROOMS.giant_hearth(b, r, here);
-      // Pick the table position with the most free end seats, keeping every footprint in the room.
+      // Seat two if the room allows it. Prefer a pair at the short ends when both arrangements fit.
       let best = null;
       for (const turn of [0, 90]) {
         const width = turn ? 2 : 4, height = turn ? 4 : 2;
         for (let y = r.y0; y + height - 1 <= r.y1; y++) for (let x = r.x0; x + width - 1 <= r.x1; x++) {
           if (!b.free(x, y, width, height)) continue;
           const ends = turn ? [[x,y-2,180],[x,y+4,0]] : [[x-2,y,90],[x+4,y,270]];
-          const seats = ends.filter(([cx,cy]) => here(cx,cy) && here(cx+1,cy+1) && b.free(cx,cy,2,2));
-          if (!best || seats.length > best.seats.length) best = { x, y, turn, seats };
+          const fits = ([cx,cy]) => here(cx,cy) && here(cx+1,cy+1) && b.free(cx,cy,2,2);
+          const seats = ends.filter(fits), endCount = seats.length;
+          for (const offset of [0, 2, 1]) {
+            if (seats.length === 2) break;
+            const sides = turn ? [[x-2,y+offset,90],[x+2,y+offset,270]] : [[x+offset,y-2,180],[x+offset,y+2,0]];
+            for (const seat of sides) {
+              if (!fits(seat) || seats.some(([sx,sy]) => Math.abs(sx-seat[0]) < 2 && Math.abs(sy-seat[1]) < 2)) continue;
+              seats.push(seat);
+              if (seats.length === 2) break;
+            }
+          }
+          if (!best || seats.length > best.seats.length || (seats.length === best.seats.length && endCount > best.endCount))
+            best = { x, y, turn, seats, endCount };
         }
       }
       if (best) {
@@ -232,10 +243,13 @@ const Generators = (() => {
       const doors = openings.filter(e => e.type === "door");
       for (const e of doors) b.edge(e.x, e.y, e.side, DOOR("barred", doors.length === 1 ? "locked" : "closed"));
       // A revealed passage can turn this dead end into a through room after the stairs are placed.
-      if (doors.length === 1) for (const e of openings.filter(e => e.type === "secret")) {
-        const key = edgeKey(e.x, e.y, e.side);
-        b.cellBars ??= new Map();
-        b.cellBars.set(key, [...(b.cellBars.get(key) || []), doors[0]]);
+      if (doors.length === 1) {
+        (b.lockedCells ??= []).push({ room: r, bar: doors[0] });
+        for (const e of openings.filter(e => e.type === "secret")) {
+          const key = edgeKey(e.x, e.y, e.side);
+          b.cellBars ??= new Map();
+          b.cellBars.set(key, [...(b.cellBars.get(key) || []), doors[0]]);
+        }
       }
       b.fill(r.x0, r.y0, r.x1, r.y1, "straw");
       furnishRoom(b, r, "plank_cot"); furnishRoom(b, r, "bucket"); furnishRoom(b, r, "shackles");
@@ -1064,8 +1078,13 @@ const Generators = (() => {
   /** A setting with generator.params.clearLandings: a furnished room can leave a landing in a pocket between a table and the hearth.
    *  Keep every reachable landing as dressed. Only clear blocking objects, of any kind, from a route that was cut off, and never
    *  an object named in keep: the route goes around it. */
-  function clearLandings(b, keep, revealSecrets) {
+  function clearLandings(b, { keep = [], revealSecrets, unlockLandingCells }) {
     const objects = b.L.objects, anchors = objects.filter(o => o.typeId === "player_start" || CATALOG_BY_ID[o.typeId].connector);
+    if (unlockLandingCells) for (const { room, bar } of b.lockedCells || []) {
+      const inside = anchors.some(o => (o.typeId === "player_start" || o.props.linkedObjectId) &&
+        o.x >= room.x0 && o.x <= room.x1 && o.y >= room.y0 && o.y <= room.y1);
+      if (inside) b.edge(bar.x, bar.y, bar.side, DOOR("barred", "closed"));
+    }
     if (anchors.length < 2) return;
     const index = (x, y) => y * b.w + x, solid = new Map();
     for (const o of objects) if (CATALOG_BY_ID[o.typeId].blocksMovement) {
@@ -1121,7 +1140,7 @@ const Generators = (() => {
     if (opts && opts.allConnectors && bs.length > 1) ensureAllConnectors(g, bs);
     repair(g, setting.generator.params || {}, opts || {}, bs);
     const landings = (setting.generator.params || {}).clearLandings;
-    if (landings) bs.forEach((b) => clearLandings(b, landings.keep || [], landings.revealSecrets));
+    if (landings) bs.forEach((b) => clearLandings(b, landings));
     return { g, seed, bs };
   }
   function run(settingId, seed, opts) {

@@ -123,10 +123,14 @@ for (const id of ["giants_hall", "fey_glade", "prison"] as const) {
             }
             expect(count("giant_bed"), where).toBeLessThanOrEqual(1);
             for (const c of level.objects.filter(o => o.typeId === "giant_chair")) {
-              const facesEnd = tables.some(t => t.rotation % 180
-                ? c.x === t.x && ((c.y === t.y - 2 && c.rotation === 180) || (c.y === t.y + 4 && c.rotation === 0))
-                : c.y === t.y && ((c.x === t.x - 2 && c.rotation === 90) || (c.x === t.x + 4 && c.rotation === 270)));
-              expect(facesEnd, where).toBe(true);
+              const facesTable = tables.some(t => {
+                const p = footprint(t);
+                if (c.x >= p.x0 && c.x + 1 <= p.x1)
+                  return (c.y + 2 === p.y0 && c.rotation === 180) || (c.y === p.y1 + 1 && c.rotation === 0);
+                return c.y >= p.y0 && c.y + 1 <= p.y1 &&
+                  ((c.x + 2 === p.x0 && c.rotation === 90) || (c.x === p.x1 + 1 && c.rotation === 270));
+              });
+              expect(facesTable, where).toBe(true);
             }
           } else if (id === "prison") {
             expect(level.edges.some(e => e.variant === "iron" && e.state === "locked"), where).toBe(false);
@@ -135,7 +139,8 @@ for (const id of ["giants_hall", "fey_glade", "prison"] as const) {
               const inside = reach(level, cot.x, cot.y, false);
               const doors = level.edges.filter(e => e.type === "door" &&
                 inside(e.x, e.y) !== inside(e.x - Number(e.side === "w"), e.y - Number(e.side === "n")));
-              for (const bar of doors.filter(e => e.variant === "barred")) expect(bar.state, where).toBe(doors.length === 1 ? "locked" : "closed");
+              const landing = level.objects.some(o => (o.typeId === "player_start" || o.props.linkedObjectId) && inside(o.x, o.y));
+              for (const bar of doors.filter(e => e.variant === "barred")) expect(bar.state, where).toBe(doors.length === 1 && !landing ? "locked" : "closed");
             }
           } else if (index === 0) {
             expect(count("briar_throne"), where).toBe(1);
@@ -147,6 +152,17 @@ for (const id of ["giants_hall", "fey_glade", "prison"] as const) {
     }
   });
 }
+
+it("seats two giants at the default feast table", () => {
+  const [level] = Generators.newMap("giants_hall", "gridwalk", { width: 30, height: 30, levels: 1 }).levels;
+  expect(level.objects.filter(o => o.typeId === "giant_chair")).toHaveLength(2);
+});
+
+it("leaves the only barred exit openable at the lower Prison arrival", () => {
+  const [, level] = Generators.newMap("prison", "r7", { width: 30, height: 30, levels: 2 }).levels;
+  expect(level.objects.find(o => o.x === 26 && o.y === 17 && o.typeId === "stairs_up")?.props.linkedObjectId).toBeTruthy();
+  expect(level.edges.find(e => e.x === 26 && e.y === 13 && e.side === "n")).toMatchObject({ variant: "barred", state: "closed" });
+});
 
 it("keeps a fitted giant bed at every density and leaves the tiny upper landing reachable", () => {
   for (const density of ["normal", "sparse", "busy"] as const) {
