@@ -433,7 +433,7 @@ const SETTING_GROUPS = ["Underground", "Buildings", "Settlements", "Wilderness",
     generator: wild({ base: "moss", patches: [["grass", 7, 0.64], ["leaves", 6, 0.7]], rim: 2.5, water: "pools", nPools: 3, poolTerrain: ["water", "shallows"], trail: "moss", innerStart: true,
       sites: ["fey_glade_court", "fey_glade_ring", "mushroom_ring", "stone_circle"], nSites: 3, flora: [["moonbloom", 0.12], ["flowers", 0.009], ["mushrooms", 0.005], ["tree", 0.035]],
       setPieces: ["briar_throne", "living_arch", "toadstool_ring"], scatter: [["toadstool_ring", 0.25], ["briar_throne", 0.25], ["wisp_light", 2], ["obelisk", 1]], spawns: ["Pixies", "Sprites", "Dryad", "Satyr revellers"], notes: ["A ring of footprints", "Music beyond the trees"], caveDecor: "sky_cave", clearLandings: { keep: [] } }) });
-  add("prison", "Prison", "Straw-lined cells have barred doors. A one-door cell locks unless it holds a landing.", "Buildings", "castle", {
+  add("prison", "Prison", "Straw-lined cells have barred doors. A one-door cell locks unless stairs, a ladder or a hatch stand in it.", "Buildings", "castle", {
     kin: ["dungeon"], defaultTerrain: "stone", firstLevelName: "Cell block", floorPalette: ["stone", "straw", "dirt", "cobblestone", "mud"],
     objectPalette: ["plank_cot", "bucket", "key_rack", "stocks", "shackles", "bedroll", "cage", "table", "chair", "torch", "weapon_rack", "lever", "player_start"],
     lighting: { ambient: 0.25, fogColor: "#0a0a0a", fogDensity: 0.08 },
@@ -1666,6 +1666,128 @@ const Generators = (() => {
     return null;
   }
 
+  function feastSeats(x, y, turn) {
+    const seats = turn ? [[x, y - 2, 180], [x, y + 4, 0]] : [[x - 2, y, 90], [x + 4, y, 270]];
+    for (const offset of [0, 2, 1]) seats.push(...(turn
+      ? [[x - 2, y + offset, 90], [x + 2, y + offset, 270]]
+      : [[x + offset, y - 2, 180], [x + offset, y + 2, 0]]));
+    return seats;
+  }
+  const seatsOverlap = (a, b) => Math.abs(a[0] - b[0]) < 2 && Math.abs(a[1] - b[1]) < 2;
+
+  // Check the finished room: stairs, tankards, busy dressing and landing clearance come after the feast.
+  // Reuse its placed objects and IDs. A usable arrangement returns before any object is moved.
+  function fitFeast(b, { room, table, chairs: placedChairs }) {
+    const chairs = placedChairs.filter(o => b.L.objects.includes(o));
+    const inside = (x, y) => x >= room.x0 && x <= room.x1 && y >= room.y0 && y <= room.y1;
+    const dressing = b.L.objects.filter(o => inside(o.x, o.y) && (o.typeId === "giant_tankard" || o.typeId === "monster_spawn"));
+    const stride = room.x1 - room.x0 + 3, at = (x, y) => (y - room.y0 + 1) * stride + x - room.x0 + 1;
+    const floor = new Uint8Array(stride * (room.y1 - room.y0 + 3)), occupied = floor.slice(), entries = new Set();
+    // The one-square border stops the flood at room walls, including rooms clipped on tiny maps.
+    for (let y = room.y0; y <= room.y1; y++) for (let x = room.x0; x <= room.x1; x++) {
+      if (b.floor(x, y)) floor[at(x, y)] = 1;
+      else occupied[at(x, y)] = 1;
+    }
+    for (const edge of b.L.edges) if (edge.type === "door") {
+      const { x, y, side } = edge;
+      const nx = x - Number(side === "w"), ny = y - Number(side === "n");
+      if (inside(x, y) !== inside(nx, ny)) entries.add(inside(x, y) ? at(x, y) : at(nx, ny));
+    }
+    for (const o of b.L.objects) {
+      if (o === table || chairs.includes(o)) continue;
+      const [w, h] = effSize(o);
+      if ((o.typeId === "player_start" || o.props.linkedObjectId) && inside(o.x, o.y)) entries.add(at(o.x, o.y));
+      for (let y = o.y; y < o.y + h; y++) for (let x = o.x; x < o.x + w; x++) if (inside(x, y)) {
+        occupied[at(x, y)] = 1;
+        if (CATALOG_BY_ID[o.typeId].blocksMovement) floor[at(x, y)] = 0;
+      }
+    }
+    for (const k of entries) occupied[k] = 1;
+    function fits(x, y, w, h) {
+      if (!inside(x, y) || !inside(x + w - 1, y + h - 1)) return false;
+      for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++) if (occupied[at(i, j)]) return false;
+      return true;
+    }
+    function walkable(x, y, turn, seats) {
+      const open = floor.slice(), w = turn ? 2 : 4, h = turn ? 4 : 2;
+      for (let j = y; j < y + h; j++) open.fill(0, at(x, j), at(x, j) + w);
+      for (const [cx, cy] of seats) for (const j of [cy, cy + 1]) open.fill(0, at(cx, j), at(cx, j) + 2);
+      const start = entries.values().next().value;
+      if (!open[start]) return false;
+      const queue = [start]; open[start] = 2;
+      for (let i = 0; i < queue.length; i++) {
+        const k = queue[i];
+        for (const n of [k - 1, k + 1, k - stride, k + stride]) if (open[n] === 1) { open[n] = 2; queue.push(n); }
+      }
+      for (const k of entries) if (open[k] !== 2) return false;
+      for (let i = x; i < x + w; i++) if (open[at(i, y - 1)] === 2 || open[at(i, y + h)] === 2) return true;
+      for (let j = y; j < y + h; j++) if (open[at(x - 1, j)] === 2 || open[at(x + w, j)] === 2) return true;
+      return false;
+    }
+    if (walkable(table.x, table.y, table.rotation, chairs.map(o => [o.x, o.y]))) return;
+    // A tankard or spawn marker can take the last seat in a six-by-six room. When necessary,
+    // lay those one-square feast props around the new furniture and check the route after each tankard.
+    function placeDressing(x, y, w, h, seats, turn) {
+      const reserved = new Set(), result = [], movedBlockers = [];
+      for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++) reserved.add(at(i, j));
+      for (const [cx, cy] of seats) for (let j = cy; j < cy + 2; j++) for (let i = cx; i < cx + 2; i++) reserved.add(at(i, j));
+      for (const obj of dressing) {
+        const blocks = CATALOG_BY_ID[obj.typeId].blocksMovement;
+        const trySpot = (px, py) => {
+          const k = at(px, py);
+          if (occupied[k] || reserved.has(k)) return false;
+          if (blocks) {
+            floor[k] = 0;
+            if (!walkable(x, y, turn, seats)) { floor[k] = 1; return false; }
+            movedBlockers.push(k);
+          }
+          reserved.add(k); result.push([obj, px, py]);
+          return true;
+        };
+        if (trySpot(obj.x, obj.y)) continue;
+        let fitted = false;
+        for (let py = room.y0; py <= room.y1 && !fitted; py++) for (let px = room.x0; px <= room.x1; px++)
+          if (trySpot(px, py)) { fitted = true; break; }
+        if (!fitted) break;
+      }
+      for (const k of movedBlockers) floor[k] = 1;
+      return result.length === dressing.length ? result : null;
+    }
+    // Try the full chair count first, then one chair, then the table alone. Prefer end seats.
+    for (let count = chairs.length; count >= 0; count--) for (const moveDressing of [false, true]) {
+      for (const o of dressing) {
+        occupied[at(o.x, o.y)] = Number(!moveDressing || entries.has(at(o.x, o.y)));
+        floor[at(o.x, o.y)] = Number(moveDressing || !CATALOG_BY_ID[o.typeId].blocksMovement);
+      }
+      for (const turn of [0, 90]) {
+        const w = turn ? 2 : 4, h = turn ? 4 : 2;
+        for (let y = room.y0; y + h - 1 <= room.y1; y++) for (let x = room.x0; x + w - 1 <= room.x1; x++) {
+          if (!fits(x, y, w, h)) continue;
+          const slots = feastSeats(x, y, turn).filter(([cx, cy]) => fits(cx, cy, 2, 2));
+          const groups = [];
+          if (count === 0) groups.push([]);
+          for (const [index, seat] of slots.entries()) {
+            if (count === 1) groups.push([seat]);
+            if (count === 2) for (const other of slots.slice(index + 1))
+              if (!seatsOverlap(seat, other)) groups.push([seat, other]);
+          }
+          for (const seats of groups) {
+            if (!walkable(x, y, turn, seats)) continue;
+            const positions = moveDressing ? placeDressing(x, y, w, h, seats, turn) : [];
+            if (!positions) continue;
+            for (const [obj, px, py] of positions) { obj.x = px; obj.y = py; }
+            Object.assign(table, { x, y, rotation: turn });
+            seats.forEach(([x, y, rotation], i) => Object.assign(chairs[i], { x, y, rotation }));
+            const dropped = chairs.slice(count);
+            b.L.objects = b.L.objects.filter(o => !dropped.includes(o));
+            return;
+          }
+        }
+      }
+    }
+    b.L.objects = b.L.objects.filter(o => o !== table && !chairs.includes(o));
+  }
+
   /* ---------------- room themes shared by the built settings ---------------- */
   const ROOMS = {
     foyer(b, r, here) {
@@ -1742,25 +1864,22 @@ const Generators = (() => {
         const width = turn ? 2 : 4, height = turn ? 4 : 2;
         for (let y = r.y0; y + height - 1 <= r.y1; y++) for (let x = r.x0; x + width - 1 <= r.x1; x++) {
           if (!b.free(x, y, width, height)) continue;
-          const ends = turn ? [[x,y-2,180],[x,y+4,0]] : [[x-2,y,90],[x+4,y,270]];
-          const fits = ([cx,cy]) => here(cx,cy) && here(cx+1,cy+1) && b.free(cx,cy,2,2);
-          const seats = ends.filter(fits), endCount = seats.length;
-          for (const offset of [0, 2, 1]) {
+          const seats = []; let endCount = 0;
+          for (const [i,seat] of feastSeats(x,y,turn).entries()) {
+            const [cx,cy] = seat;
+            if (!here(cx,cy) || !here(cx+1,cy+1) || !b.free(cx,cy,2,2) || seats.some(a => seatsOverlap(a,seat))) continue;
+            seats.push(seat);
+            if (i < 2) endCount++;
             if (seats.length === 2) break;
-            const sides = turn ? [[x-2,y+offset,90],[x+2,y+offset,270]] : [[x+offset,y-2,180],[x+offset,y+2,0]];
-            for (const seat of sides) {
-              if (!fits(seat) || seats.some(([sx,sy]) => Math.abs(sx-seat[0]) < 2 && Math.abs(sy-seat[1]) < 2)) continue;
-              seats.push(seat);
-              if (seats.length === 2) break;
-            }
           }
           if (!best || seats.length > best.seats.length || (seats.length === best.seats.length && endCount > best.endCount))
             best = { x, y, turn, seats, endCount };
         }
       }
       if (best) {
-        b.put("giant_table", best.x, best.y, best.turn);
-        for (const [x,y,turn] of best.seats) b.put("giant_chair", x, y, turn);
+        const table = b.put("giant_table", best.x, best.y, best.turn);
+        const chairs = best.seats.map(([x,y,turn]) => b.put("giant_chair", x, y, turn));
+        (b.feasts ??= []).push({ room: r, table, chairs });
       }
       b.scatter("giant_tankard", 2, here);
       b.scatter("monster_spawn", 1, here, { label: g.pick(["Stone giant", "Ogre servants"]) });
@@ -2677,7 +2796,10 @@ const Generators = (() => {
     if (opts && opts.allConnectors && bs.length > 1) ensureAllConnectors(g, bs);
     repair(g, setting.generator.params || {}, opts || {}, bs);
     const landings = (setting.generator.params || {}).clearLandings;
-    if (landings) bs.forEach((b) => clearLandings(b, landings));
+    if (landings) for (const b of bs) {
+      clearLandings(b, landings);
+      if (b.feasts) for (const feast of b.feasts) fitFeast(b, feast);
+    }
     return { g, seed, bs };
   }
   function run(settingId, seed, opts) {

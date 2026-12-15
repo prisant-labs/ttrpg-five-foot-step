@@ -153,6 +153,31 @@ for (const id of ["giants_hall", "fey_glade", "prison"] as const) {
   });
 }
 
+it("keeps feast room doors, stairs and a square at the table reachable with furniture solid", () => {
+  for (const [seed, width, levels, density] of [["gridwalk", 30, 3, "normal"], ["r1", 60, 2, "normal"], ["r0", 20, 1, "busy"], ["r19", 20, 3, "busy"]] as const) {
+    const map = Generators.newMap("giants_hall", seed, { width, height: width, levels, density });
+    expect(map.levels[0].objects.some(o => o.typeId === "giant_chair")).toBe(true);
+    for (const level of map.levels) {
+      const walls = { ...level, edges: level.edges.map(e => ({ ...e, type: "wall" as const })) };
+      for (const table of level.objects.filter(o => o.typeId === "giant_table")) {
+        const inside = reach(level, table.x, table.y, false);
+        const entries = level.objects.filter(o => (o.typeId === "player_start" || o.props.linkedObjectId) && inside(o.x,o.y));
+        const doors = level.edges.filter(e => e.type === "door").flatMap(e =>
+          [[e.x,e.y], [e.x - Number(e.side === "w"),e.y - Number(e.side === "n")]].filter(([x,y]) => inside(x,y)));
+        const points = [...doors, ...entries.map(o => [o.x,o.y])];
+        expect(points.length).toBeGreaterThan(0);
+        const seen = reach(walls, points[0][0], points[0][1], true);
+        expect(points.every(([x,y]) => seen(x,y)), seed + " " + level.name).toBe(true);
+        const p = footprint(table);
+        let beside = false;
+        for (let x = p.x0; x <= p.x1; x++) beside ||= seen(x, p.y0 - 1) || seen(x, p.y1 + 1);
+        for (let y = p.y0; y <= p.y1; y++) beside ||= seen(p.x0 - 1, y) || seen(p.x1 + 1, y);
+        expect(beside, seed + " " + level.name).toBe(true);
+      }
+    }
+  }
+});
+
 it("seats two giants at the default feast table", () => {
   const [level] = Generators.newMap("giants_hall", "gridwalk", { width: 30, height: 30, levels: 1 }).levels;
   expect(level.objects.filter(o => o.typeId === "giant_chair")).toHaveLength(2);
