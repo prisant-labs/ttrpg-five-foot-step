@@ -117,6 +117,18 @@ const Generators = (() => {
     b.stairZone = (x, y) => x >= r.x0 && x <= r.x1 && y >= r.y0 && y + 1 <= r.y1 && rank(x, y) !== null && rank(x, y) <= limit;
   }
 
+  // Try the full footprint in both orientations. A doorway or the arrival square may occupy the first choice.
+  function furnishRoom(b, room, id) {
+    const [w, h] = CATALOG_BY_ID[id].footprint;
+    for (const turn of w === h ? [0] : [0, 90]) {
+      const width = turn ? h : w, height = turn ? w : h;
+      for (let y = room.y0; y + height - 1 <= room.y1; y++)
+        for (let x = room.x0; x + width - 1 <= room.x1; x++)
+          if (b.free(x, y, width, height)) return b.put(id, x, y, turn);
+    }
+    return null;
+  }
+
   /* ---------------- room themes shared by the built settings ---------------- */
   const ROOMS = {
     foyer(b, r, here) {
@@ -184,6 +196,39 @@ const Generators = (() => {
     embalming(b, r, here) { b.scatter("table", 1, here); b.scatter("alchemy_table", 1, here); b.scatter("cauldron", 1, here); b.scatter("urn", 4, here); b.scatter("coffin", 2, here); },
     taproom(b, r, here, g) { b.put("counter", r.x0, r.y0); b.scatter("keg_rack", 1, here); b.scatter("fireplace", 1, here); b.scatter("round_table", 2, here); b.scatter("stool", 6, here); b.scatter("candles", 1, here); b.scatter("npc", 1, here, { label: "Barkeep" }); b.scatter("monster_spawn", 1, here, { label: g.pick(["Rowdy patrons", "Off-duty soldiers", "A hooded stranger"]) }); },
     parlor(b, r, here) { b.put("round_rug", r.cx - 1, r.cy - 1); b.scatter("round_table", 1, here); b.scatter("chair", 3, here); b.scatter("fireplace", 1, here); b.scatter("bookshelf", 1, here); b.scatter("candles", 1, here); },
+    giant_feast(b, r, here, g) {
+      furnishRoom(b, r, "giant_table");
+      furnishRoom(b, r, "giant_chair"); furnishRoom(b, r, "giant_chair");
+      b.scatter("giant_tankard", 2, here);
+      b.scatter("monster_spawn", 1, here, { label: g.pick(["Stone giant", "Ogre servants"]) });
+    },
+    giant_hearth(b, r, here) {
+      furnishRoom(b, r, "giant_hearth"); b.scatter("bones", 1, here);
+      b.scatter("monster_spawn", 1, here, { label: "Hill giant" });
+    },
+    giant_sleep(b, r, here) {
+      furnishRoom(b, r, "giant_bed"); b.scatter("chest", 1, here); b.scatter("treasure_pile", 1, here);
+    },
+    jail_cell(b, r) {
+      // Each edge belongs to its north or west cell boundary. Retain any secret passage.
+      for (const e of b.L.edges.slice()) {
+        const boundary = e.side === "n"
+          ? (e.y === r.y0 || e.y === r.y1 + 1) && e.x >= r.x0 && e.x <= r.x1
+          : (e.x === r.x0 || e.x === r.x1 + 1) && e.y >= r.y0 && e.y <= r.y1;
+        if (boundary && e.type === "door") b.edge(e.x, e.y, e.side, DOOR("barred", "locked"));
+      }
+      b.fill(r.x0, r.y0, r.x1, r.y1, "straw");
+      furnishRoom(b, r, "plank_cot"); furnishRoom(b, r, "bucket"); furnishRoom(b, r, "shackles");
+    },
+    exercise_yard(b, r, here) {
+      b.fill(r.x0, r.y0, r.x1, r.y1, "dirt"); furnishRoom(b, r, "stocks"); furnishRoom(b, r, "well");
+      b.scatter("monster_spawn", 1, here, { label: "Prisoners" });
+    },
+    interrogation(b, r, here, g) {
+      furnishRoom(b, r, "stocks"); furnishRoom(b, r, "table"); b.scatter("chair", 2, here); b.scatter("shackles", 1, here);
+      b.scatter("key_rack", 1, here); b.scatter("brazier", 1, here);
+      b.scatter("npc", 1, here, { label: g.pick(["Warden", "Escaped prisoner"]) });
+    },
   };
   /** A rough round patch of one terrain with a rim of another. */
   function pool(b, g, cx, cy, r, core, rim, ok) {
@@ -993,7 +1038,7 @@ const Generators = (() => {
   /** A setting with generator.params.clearLandings: a furnished room can leave a landing in a pocket between a table and the hearth.
    *  Keep every reachable landing as dressed. Only clear blocking objects, of any kind, from a route that was cut off, and never
    *  an object named in keep: the route goes around it. */
-  function clearLandings(b, keep) {
+  function clearLandings(b, keep, revealSecrets) {
     const objects = b.L.objects, anchors = objects.filter(o => o.typeId === "player_start" || CATALOG_BY_ID[o.typeId].connector);
     if (anchors.length < 2) return;
     const index = (x, y) => y * b.w + x, solid = new Map();
@@ -1002,7 +1047,7 @@ const Generators = (() => {
       for (let y = o.y; y < o.y + h; y++) for (let x = o.x; x < o.x + w; x++) solid.set(index(x, y), o);
     }
     const start = index(anchors[0].x, anchors[0].y);
-    function paths(allowFurniture) {
+    function paths(allowFurniture, allowSecrets) {
       const parent = new Map([[start, start]]), queue = [start];
       for (let i = 0; i < queue.length; i++) {
         const at = queue[i], x = at % b.w, y = Math.floor(at / b.w);
@@ -1010,7 +1055,7 @@ const Generators = (() => {
           const nx = x + dx, ny = y + dy, next = index(nx, ny);
           if (parent.has(next) || !b.floor(nx, ny) || (solid.has(next) && (!allowFurniture || keep.includes(solid.get(next).typeId)))) continue;
           const edge = getEdge(b.L, Math.max(x,nx), Math.max(y,ny), dx ? "w" : "n");
-          if (edge && edge.type !== "door") continue;
+          if (edge && edge.type !== "door" && !(allowSecrets && edge.type === "secret")) continue;
           parent.set(next, at); queue.push(next);
         }
       }
@@ -1018,11 +1063,20 @@ const Generators = (() => {
     }
     const open = paths(false), cutOff = anchors.map(o => index(o.x,o.y)).filter(i => !open.has(i));
     if (!cutOff.length) return;
-    const through = paths(true), remove = new Set();
+    const ordinary = paths(true), remove = new Set();
+    // Reveal a passage only when even an unfurnished level has no ordinary route to this landing.
+    const hidden = revealSecrets && cutOff.some(i => !ordinary.has(i)) ? paths(true, true) : null;
     for (let i of cutOff) {
+      const through = ordinary.has(i) || !hidden ? ordinary : hidden;
       while (through.has(i) && !open.has(i)) {
         if (solid.has(i)) remove.add(solid.get(i));
-        i = through.get(i);
+        const previous = through.get(i);
+        if (through === hidden) {
+          const x = Math.max(i % b.w, previous % b.w), y = Math.floor(Math.max(i, previous) / b.w);
+          const side = i % b.w === previous % b.w ? "n" : "w";
+          if (getEdge(b.L, x, y, side)?.type === "secret") b.edge(x, y, side, DOOR("iron", "locked"));
+        }
+        i = previous;
       }
     }
     b.L.objects = objects.filter(o => !remove.has(o));
@@ -1038,7 +1092,7 @@ const Generators = (() => {
     if (opts && opts.allConnectors && bs.length > 1) ensureAllConnectors(g, bs);
     repair(g, setting.generator.params || {}, opts || {}, bs);
     const landings = (setting.generator.params || {}).clearLandings;
-    if (landings) bs.forEach((b) => clearLandings(b, landings.keep || []));
+    if (landings) bs.forEach((b) => clearLandings(b, landings.keep || [], landings.revealSecrets));
     return { g, seed, bs };
   }
   function run(settingId, seed, opts) {

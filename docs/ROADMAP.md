@@ -42,6 +42,8 @@ The "Base" column is the frozen base list in `tests/content/base.json` (the rows
 
 Dragon's lair is available in the Underground picker. Its cave generator places a hoard on the first level when nine by seven free squares fit. The Dungeon prebuilt group holds its three rooms. Haunted manor, Pirate cove and Sky island are in the Buildings, Sea and shore and Wilderness groups of the setting picker. Each has three stampable scenes, in the Buildings, Outdoors and Nature prebuilt groups respectively. The manor's ground floor opens on a foyer with the grand stair, and on a map of several floors the stairs to the next floor stand beside it.
 
+Giant's hall and Prison are in Buildings. Each giant floor opens on a communal feast table, and each prison level has barred cells. Fey glade is in Wilderness, with glowing flower drifts and an optional cave beneath the court. Their stampable scenes are in Rooms, Dungeon and Nature respectively.
+
 ## Adding content
 
 All of these are data entries; none changes the save format.
