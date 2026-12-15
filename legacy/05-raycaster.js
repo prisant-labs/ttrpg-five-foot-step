@@ -1148,6 +1148,7 @@ const Raycaster = (() => {
   // #96 lane C (nine new settings)
   Object.assign(FULLBRIGHT, { candelabra: 1, giant_hearth: 1, moonbloom: 1, wisp_light: 1, great_lamp: 1 });
   Object.assign(FLOAT, { floating_rock: 0.4, wisp_light: 0.5 });
+  Object.assign(FLICKER, { giant_hearth: FIRE, candelabra: FIRE }); // lit objects flicker like the other fires
   // #46 lane B (objects for existing settings)
   Object.assign(FULLBRIGHT, {});
   Object.assign(FLOAT, {});
@@ -1756,6 +1757,7 @@ const Raycaster = (() => {
   /* ---- Sound in Walk: quiet beds made with the Web Audio API. A browser preference (gridwalk.ambience), off by default, never in the map and never part of a drawn frame.
      Nothing is created until Walk starts with the preference on. The noise comes from a local seeded generator. ---- */
   const AMB_FIRE = new Set(["torch", "brazier", "campfire", "forge", "fireplace", "fire", "bonfire", "lava"]), AMB_WATER = new Set(["water", "shallows"]);
+  AMB_FIRE.add("giant_hearth"); // the Giant's hall hearth crackles like the other fires
   const AMB_MIX = { drip: 0.5, wind: 0.4, sea: 0.45, fire: 0.6 }, AMB_MASTER = 0.5;
   let ambOn = false, ambVol = 0.5, ambCtx = null, ambNodes = null, ambTimer = 0, ambOff = 0, ambLevel = null, ambFires = [], ambSeed = 0x5eed1234;
   function ambRnd() { ambSeed = (ambSeed + 0x6d2b79f5) | 0; let t = Math.imul(ambSeed ^ (ambSeed >>> 15), 1 | ambSeed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }

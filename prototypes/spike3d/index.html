@@ -42,6 +42,8 @@ body.embed #bar { display: none; }
 html.lift body { background: transparent; }
 html.lift #gl { opacity: 0; }
 html.lift #info, html.lift #help { visibility: hidden; }
+/* With the Parchment ink on, the key hints take the setting's ink colour with a paper halo, so they read on the pale paper (cream with a black halo is 1.4:1 there). Tactical keeps the cream. */
+html.ink-on #info, html.ink-on #help { color: var(--ink-ink); text-shadow: 0 0 2px var(--ink-paper), 0 0 4px var(--ink-paper), 0 0 8px var(--ink-paper); }
 #photoCover { position: absolute; inset: 0; pointer-events: none; opacity: 0; }
 #dioramaStatus { position: absolute; bottom: 88px; left: 50%; transform: translateX(-50%); width: max-content; max-width: 94%; box-sizing: border-box; background: var(--panel); color: var(--text); border-radius: 5px; padding: 6px 12px; text-align: center; pointer-events: none; }
 #dioramaStatus:empty { display: none; }
@@ -1623,7 +1625,9 @@ function inkFrame() {
 function hexMix(a, b, t) { return "#" + mix(a, b, t).match(/\d+/g).map((v) => (+v).toString(16).padStart(2, "0")).join(""); } // mix() gives "rgb(r,g,b)", but tex() mixes its two colours again and reads only "#rrggbb"
 /** With ink, the walls' faces take the paper's tone (the same blocks or timber pattern, faint, so the light still shapes them); without, their own texture again. */
 function inkApply(on) {
-  INK.applied = on; INK.world = world; if (!world) return;
+  INK.applied = on; INK.world = world;
+  { const root = document.documentElement, [pp, ii] = inkPair(); root.classList.toggle("ink-on", !!(on && world)); root.style.setProperty("--ink-paper", pp); root.style.setProperty("--ink-ink", ii); } // the key hints follow the ink
+  if (!world) return;
   const [paper] = inkPair(), set = world.set, kind = world.map.settingId === "town" || world.map.settingId === "village" ? "timber" : "blocks";
   for (const lv of world.levels) { const m = lv.wallMat; if (!m.userData.own) m.userData.own = m.map; m.map = on ? tex(kind, hexMix(paper, set.wall[0], INK.wallTone), hexMix(paper, set.wall[1], Math.min(1, INK.wallTone + 0.2)), 1, 1.8) : m.userData.own; }
 }

@@ -54,6 +54,10 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ### Fixed
 
+- **The standee dialog no longer claims that every tab number matches the map.** It now says which number each tab shows, and when a tab can differ from the map. The count box also starts at 99 for a creature type with more than 99 on the level, matching its limit.
+- **Three setting descriptions read cleanly in a narrow window.** Dragon's lair, Sky island and Lighthouse and sea cliffs no longer leave one word alone on the last line. Sky island now says "plank trails" instead of "plank bridges", which is what it draws.
+- **The Giant's hall hearth and the candelabra flicker in Walk.** They now flicker like every other fire, and the hearth crackles when Sound in Walk is on.
+- **Bird's-eye key hints are readable on Parchment.** With the Parchment style, the key hints and info lines at the bottom of the view use dark ink with a paper halo. Other styles look the same.
 - **A Player copy's file name no longer uses the map name or the level name.** It is now `handout-level-1-player-70px.png` (the level number, then the pixels per cell), so a title such as "Innkeeper is the assassin" is not shown to your players when you share the file. The picture itself is unchanged, and the DM copy keeps its name.
 - **When you export a Player copy with Creatures ticked, the dialog now says that a label you wrote on a creature shows only the number it ends with.** A creature labelled "Vault combination 4729" shows as 4729, so a player can still say "I attack goblin 3".
 - **In Bird's-eye, an archway is an open doorway in the wall that cannot be shut.** Walk used to offer "E Close archway door" and put a wooden slab across the opening. An archway is always open, as in the editor, so the prompt is gone and you walk straight through.
