@@ -1431,7 +1431,7 @@ const UI = (() => {
     const L = Editor.level(), types = new Map();
     for (const o of L.objects) { const e = CATALOG_BY_ID[o.typeId]; if (e && e.creature) types.set(o.typeId, (types.get(o.typeId) || 0) + 1); }
     const none = types.size === 0, paper = h("select", { id: "sb-paper" }, [["letter", "Letter (8.5 x 11 in)"], ["a4", "A4"]].map(([v, t]) => h("option", { value: v, text: t })));
-    const inputs = [...types].map(([id, n]) => h("input", { id: "sb-n-" + id, type: "number", min: 0, max: 99, value: n }));
+    const inputs = [...types].map(([id, n]) => h("input", { id: "sb-n-" + id, type: "number", min: 0, max: 99, value: Math.min(99, n) }));
     const fields = [...types.keys()].map((id, i) => h("label", { for: "sb-n-" + id }, CATALOG_BY_ID[id].name, inputs[i]));
     const out = h("p", { id: "sb-total", class: "hint" });
     const items = () => IO.standeeItems(L, Object.fromEntries(inputs.map((f) => [f.id.slice(5), Math.max(0, Math.min(99, Math.floor(+f.value) || 0))])));
@@ -1453,7 +1453,7 @@ const UI = (() => {
     if (none) printBtn.disabled = pngBtn.disabled = true; else refresh();
     openModal([
       h("h1", { text: "Print creature standees" }),
-      h("p", { text: none ? "There are no creatures on this level. Place some from the Creatures row of the object picker, then open this again." : "Each creature becomes a paper standee. Cut it out along the solid lines, fold it along the dashed lines, and glue the two base tabs together. The number on the tab matches the number on the map." }),
+      h("p", { text: none ? "There are no creatures on this level. Place some from the Creatures row of the object picker, then open this again." : "Each creature becomes a paper standee. Cut it out along the solid lines, fold it along the dashed lines, and glue the two base tabs together. Each tab shows the number its creature's label ends with, or a free number. A tab can differ from the map for a label you wrote yourself, or for a creature with no number on the map." }),
       none ? null : h("div", { class: "name-row" }, fields, h("label", { for: "sb-paper" }, "Paper", paper)),
       none ? null : out,
       h("p", { class: "hint", text: "Print at 100% (actual size). One square is one inch." }),
