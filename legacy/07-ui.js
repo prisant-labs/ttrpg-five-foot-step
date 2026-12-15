@@ -1538,7 +1538,7 @@ const UI = (() => {
     const png = h("button", { id: "mat-png", type: "button", class: "btn", text: "Save pages as PNG", onclick: () => go(true) });
     inputs.forEach((input) => { input.onchange = sum; }); paper.onchange = player.onchange = refresh;
     refresh();
-    openModal([h("h1", { text: "Print mat sheet" }),
+    openModal([h("h1", {}, "Print mat sheet ", h("span", { class: "beta", text: "Beta" })),
       h("p", { text: "Copy the grid onto your mat square by square. Large levels print in sections." }),
       h("fieldset", { class: "mat-levels" }, h("legend", { text: "Levels to print" }), rows),
       h("div", { class: "name-row" }, h("label", { for: "mat-paper" }, "Paper", paper),

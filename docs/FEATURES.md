@@ -151,7 +151,7 @@ The right part shows messages, the square under the pointer in squares and feet,
 
 | Name | Opens from | What it holds |
 |---|---|---|
-| File menu | File in the top bar | Pick a setting (new map), Open, Picture of this level (PNG), Player copy (PNG), Print creature standees, Print mat sheet. |
+| File menu | File in the top bar | Pick a setting (new map), Open, Picture of this level (PNG), Player copy (PNG), Print creature standees, Print mat sheet (labeled Beta). |
 | Map menu | The map name in the top bar | Rename map, Change setting, New map from a setting. |
 | Level menu | A right-click on a level | Rename, Move up, Move down, Duplicate, Delete level. |
 | Style menu | Style in the top bar | The three styles, each drawn in the current setting. |
@@ -590,7 +590,7 @@ A Player copy's file name is `handout-level-<n>-player-<size>px.png`. It leaves 
 
 ### Mat reference sheets
 
-File, "Print mat sheet…" makes a guide for copying a level onto your battle mat. Choose the levels and Letter or A4 paper. Letters across the top and numbers down the side match the mat. Large levels split into sections and keep their coordinates on every page.
+File, "Print mat sheet…" (a beta: its menu row and dialog heading carry a Beta label) makes a guide for copying a level onto your battle mat. Choose the levels and Letter or A4 paper. Letters across the top and numbers down the side match the mat. Large levels split into sections and keep their coordinates on every page.
 
 Heavy lines mark walls. A key explains doors, windows, floors and objects. A light outline and hatching show the squares a large object covers, even across a page cut. The DM copy lists hidden traps with their DCs, connector destinations and numbered notes. A trapped chest or web prints without its DC. On a Player copy a secret door prints as plain wall. Hidden traps, DM markers, labels, notes and map and level names stay off the handout. Both copies leave creatures off.
 

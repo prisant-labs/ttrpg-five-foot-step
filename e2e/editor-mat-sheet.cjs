@@ -54,8 +54,11 @@ async function main() {
     await fixture();
     await page.click('#btnFile');
     check('mat sheet follows creature standees in File', await page.locator('#btnStandees + #btnMatSheet').isVisible());
+    check('mat sheet menu row carries a visible Beta label', await page.locator('#btnMatSheet .beta').isVisible() && (await page.locator('#btnMatSheet .beta').textContent()) === 'Beta');
     await page.screenshot({ path: out + 'x-mat-menu.png' });
     await page.click('#btnMatSheet');
+    check('mat dialog heading carries a visible Beta label', await page.locator('.mat-dialog h1 .beta').isVisible() && (await page.locator('.mat-dialog h1').textContent()).trim() === 'Print mat sheet Beta');
+    await page.screenshot({ path: out + 'x-mat-dialog-beta.png' });
     const fields = page.locator('.mat-level input');
     check('all levels ticked with mat sizes and counts, DM copy first', await fields.count() === 2 && await fields.nth(0).isChecked()
       && await fields.nth(1).isChecked() && !await page.locator('#mat-player').isChecked()
