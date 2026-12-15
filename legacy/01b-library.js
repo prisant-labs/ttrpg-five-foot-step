@@ -87,6 +87,7 @@ const Library = (() => {
     P("sky_mooring", "Mooring", "Nature", 4, 4, "F 0 0 3 3 grass; F 0 2 3 3 wood_planks; mooring_post 0 3; mooring_post 3 3; floating_rock 2 0; wind_bent_tree 0 0"),
     // ---- end #96
     // ---- #46 objects for existing settings: append above the end marker
+    P("pump_house", "Sluice pump house", "Dungeon", 7, 6, "F 0 0 6 5 brick; F 2 0 3 5 water; F 2 3 3 3 brick; W 0 0 6 5; D 0 3 w iron; X 2 0 n; X 3 0 n; X 2 5 s; X 3 5 s; outfall_pipe 0 1; silt_fan 2 1; sluice_wheel 5 3; pump_cylinder 5 1; lantern 6 2"),
     // ---- end #46
   ];
   const BY_ID = Object.fromEntries(PREFABS.map((p) => [p.id, p]));

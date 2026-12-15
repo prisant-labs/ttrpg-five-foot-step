@@ -32,6 +32,7 @@ const SCRIPTS = [
   'editor-standees.cjs',
   // ---- end lane A
   // ---- lane B (Bird's-eye, #46 objects for existing settings): add above the end marker
+  'editor-pack-sewers.cjs',
   // ---- end lane B
   // ---- lane C (tooling, #82, the rotate badge, #96 nine new settings): add above the end marker
   'editor-library-rows.cjs',

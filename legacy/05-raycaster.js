@@ -935,6 +935,35 @@ const Raycaster = (() => {
     },
     // ---- end #96
     // ---- #46 objects for existing settings: append above the end marker
+    sluice_wheel(c) {
+      const R = KIT.ramp("#dc503d"), arc = (a, b, w, k, r) => { c.beginPath(); c.arc(32, 24, r || 20, a, b); c.strokeStyle = k; c.lineWidth = w; c.stroke(); };
+      kBox(c, 17, 54, 30, 10, K.iron); kBox(c, 24, 47, 16, 8, K.ironL); orb(c, 21, 59, 1.6, K.ironL); orb(c, 43, 59, 1.6, K.ironL);
+      kCyl(c, 29, 30, 6, 22, K.ironL);
+      for (let i = 0; i < 3; i++) { const a = 0.35 + i * Math.PI / 3, dx = Math.cos(a) * 20, dy = Math.sin(a) * 20, nx = -Math.sin(a) * 1.9, ny = Math.cos(a) * 1.9; kPg(c, "#dc503d", [32 - dx + nx, 24 - dy + ny, 32 + dx + nx, 24 + dy + ny, 32 + dx - nx, 24 + dy - ny, 32 - dx - nx, 24 - dy - ny]); }
+      arc(0, 7, 9.6, R[3]); arc(0.75 * Math.PI, 1.75 * Math.PI, 6.6, R[1]); arc(-0.25 * Math.PI, 0.75 * Math.PI, 6.6, R[2]); arc(1.05 * Math.PI, 1.5 * Math.PI, 1.8, R[0], 21.6);
+      kOrb(c, 32, 24, 6.5, K.gold); kOrb(c, 32, 24, 2.6, KIT.ramp(K.gold)[3], 0); kGround(c);
+    },
+    pump_cylinder(c) {
+      const vd = "#5a9c86";
+      kBox(c, 7, 58, 40, 6, K.ironL); orb(c, 11, 61, 1.5, K.iron); orb(c, 43, 61, 1.5, K.iron);
+      kBox(c, 2, 35, 12, 7, vd); kBox(c, 1, 32, 4, 12, K.iron);
+      kCyl(c, 13, 20, 26, 38, vd); ln(c, "#cf8a55", 2.2, [16.5, 28, 16.5, 50]); orb(c, 30, 42, 2, "#8fc9b0"); orb(c, 24, 33, 1.5, "#8fc9b0");
+      kCyl(c, 11, 23, 30, 5, K.ironL); kCyl(c, 11, 50, 30, 5, K.ironL);
+      for (const x of [15, 22, 29, 36]) { orb(c, x, 25.5, 1.1, K.iron); orb(c, x, 52.5, 1.1, K.iron); }
+      kCyl(c, 15, 15, 22, 7, "#6aa893"); kCyl(c, 27, 6, 6, 12, K.iron);
+      kPg(c, K.ironL, [5, 6, 9, 1, 60, 13, 58, 18]);
+      kOrb(c, 30, 9, 3.4, K.gold); kOrb(c, 8, 4, 4.6, K.woodD); kGround(c);
+    },
+    outfall_pipe(c) {
+      const t = (x) => 22 - 0.257 * (x - 2), b = (x) => 53 + 0.178 * (x - 2);
+      kPg(c, K.clay, [2, 22, 37, 13, 47, 17, 47, 61, 2, 53], 2);
+      for (const x of [13, 25]) kPg(c, K.clay, [x, t(x) - 2, x + 4, t(x + 4) - 2, x + 4, b(x + 4) + 2, x, b(x) + 2]);
+      ln(c, "#663c29", 2.5, [9, 21, 17, 32, 12, 36, 21, 46]); pg(c, "#2a1a12", [10, 19.6, 17, 18, 14, 24]);
+      pg(c, "#5e8c34", [29, 53, 45, 56, 50, 64, 36, 64, 27, 60]); pg(c, "#27414d", [49, 56, 57, 58, 62, 64, 50, 64]);
+      kOrb(c, 39, 39, 23, K.clay, 0); kOrb(c, 39, 39, 19.5, K.clay);
+      orb(c, 40, 40, 13.5, "#251c19"); orb(c, 43, 43, 8, "#0d0908");
+      c.beginPath(); c.arc(40, 40, 14, 0.9 * Math.PI, 1.55 * Math.PI); c.strokeStyle = KIT.ramp(K.clay)[0]; c.lineWidth = 2; c.stroke(); kGround(c);
+    },
     // ---- end #46
   };
   /* Creatures (#37): the body shape's drawing from Render2D.kit.FIGS, drawn on the 64-unit grid T like every sprite, so it is correct at 64 and 128 px.

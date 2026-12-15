@@ -692,6 +692,57 @@ const Render2D = (() => {
     },
     // ---- end #96
     // ---- #46 objects for existing settings: append above the end marker
+    sluice_wheel(c) {
+      const red = ["#ff9476", "#dc503d"], cx = 0.5, cy = 0.4, R = 0.3;
+      kBlock(c, 0.2, 0.62, 0.6, 0.28, MAT.iron, 0.06); kBlock(c, 0.36, 0.54, 0.28, 0.14, MAT.iron, 0.04);
+      if (DETAIL) thin(c, 0.6, () => { for (const x of [0.27, 0.73]) kDisc(c, x, 0.76, 0.035, MAT.metal, 16); circ(c, 0.5, 0.79, 0.03, MAT.iron[2]); });
+      for (let i = 0; i < 3; i++) { const a = 0.35 + i * Math.PI / 3, dx = Math.cos(a) * R, dy = Math.sin(a) * R; kBar(c, cx - dx, cy - dy, cx + dx, cy + dy, 0.05, red); }
+      kRing(c, cx, cy, R, 0.085, red);
+      if (DETAIL && !SKETCH) { c.save(); const a = Math.atan2(LY, LX); c.lineWidth = 0.03; c.beginPath(); c.arc(cx, cy, R + 0.02, a - 0.8, a + 0.8); c.strokeStyle = col(ramp(red[1])[3]); c.stroke(); c.restore(); }
+      kDisc(c, cx, cy, 0.095, MAT.gold); circ(c, cx, cy, 0.04, MAT.gold[2]);
+    },
+    pump_cylinder(c, w, h) {
+      const cx = 0.5, cy = 1.45, R = 0.39, vd = "#5a9c86";
+      if (DETAIL) kBlock(c, 0.12, 1.07, 0.76, 0.76, MAT.metal, 0.07);
+      if (DETAIL) thin(c, 0.6, () => { for (const [x, y] of [[0.17, 1.13], [0.83, 1.13], [0.17, 1.79], [0.83, 1.79]]) kDisc(c, x, y, 0.035, MAT.metal, 16); });
+      kBar(c, 0.06, 1.42, 0.4, 1.42, 0.14, ["#8dc4ad", vd]);
+      kDisc(c, cx, cy, R, [0, vd]);
+      if (DETAIL && !SKETCH) {
+        c.save(); const a = Math.atan2(-LY, -LX); c.lineWidth = 0.06; c.lineCap = "round"; c.globalAlpha *= 0.85; c.beginPath(); c.arc(cx, cy, R * 0.68, a - 0.7, a + 0.7); c.strokeStyle = "#d08a52"; c.stroke(); c.restore();
+        for (const [x, y] of [[0.62, 1.6], [0.34, 1.62], [0.64, 1.3]]) circ(c, x, y, 0.035, "#8fc9b0");
+      }
+      if (DETAIL) { kRing(c, cx, cy, R - 0.02, 0.04, MAT.iron); thin(c, 0.6, () => { for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4 + 0.4; circ(c, cx + Math.cos(a) * (R - 0.02), cy + Math.sin(a) * (R - 0.02), 0.022, MAT.metal[0]); } }); }
+      if (DETAIL) kDisc(c, cx, cy, 0.1, MAT.iron);
+      kBar(c, 0.8, 0.14, 0.4, 1.72, DETAIL ? 0.08 : 0.11, MAT.metal);
+      kDisc(c, 0.47, cy, 0.075, MAT.gold); kDisc(c, 0.8, 0.14, 0.1, MAT.wood);
+    },
+    outfall_pipe(c, w, h) {
+      const mx = 1.58, my = 0.5, ink = "#251c19";
+      poly(c, [1.3, 0.8, 1.6, 0.84, 1.78, 1.02, 1.5, 1.03, 1.28, 0.95], "#5e8c34");
+      poly(c, [1.7, 0.6, 1.98, 0.64, 2.14, 0.8, 1.9, 0.86, 1.68, 0.76], "#27414d");
+      kBlock(c, 0.09, 0.2, 1.15, 0.6, MAT.clay, 0.1, 2);
+      thin(c, 0.7, () => { for (const x of [0.5, 0.88]) kBlock(c, x, 0.16, 0.08, 0.68, MAT.clay, 0.02); });
+      if (DETAIL) thin(c, 0.85, () => line(c, [0.64, 0.2, 0.76, 0.42, 0.68, 0.48, 0.86, 0.8], MAT.clay[2]));
+      poly(c, [0.6, 0.2, 0.72, 0.2, 0.68, 0.3], "#2a1a12");
+      kBlock(c, 1.14, 0.1, 0.18, 0.8, MAT.clay, 0.04);
+      kDisc(c, mx, my, 0.34, MAT.clay, 0);
+      circ(c, mx, my, 0.23, ink);
+      if (DETAIL) thin(c, 0.6, () => { for (const y of [0.2, 0.5, 0.8]) kDisc(c, 1.23, y, 0.03, MAT.iron, 16); });
+      circ(c, mx + LX * 0.05, my + LY * 0.05, 0.14, "#0d0908");
+      if (DETAIL && !SKETCH) { c.save(); const a = Math.atan2(-LY, -LX); c.lineWidth = 0.035; c.beginPath(); c.arc(mx, my, 0.23, a - 0.9, a + 0.9); c.strokeStyle = col(ramp(MAT.clay[1])[0]); c.stroke(); c.restore(); }
+    },
+    silt_fan(c, w, h) {
+      // A fan spreading from the pipe's mouth at the left edge: wet dark silt near the source, paler drying tips. Parchment inks the edge with a thin line; Tactical and Painted lay it in as solid tones with a brown edge.
+      const k = SKETCH ? ["#876a3c", "#64462a", "#33240f"] : ["#ead7a6", "#cdac6e", "#9a7845"], fan = (r0, a0, a1, n) => { const p = [0, 0.5 - 0.1 * r0]; for (let i = 0; i <= n; i++) { const a = a0 + (a1 - a0) * i / n, r = r0 * [1, 0.92, 0.98, 0.9][i % 4]; p.push(r * Math.cos(a), 0.5 + r * Math.sin(a)); } p.push(0, 0.5 + 0.1 * r0); return p; }, P = fan(1.8, -0.2, 1, 12);
+      c.save(); if (!SKETCH) c.globalAlpha *= 0.65;
+      thin(c, SKETCH ? 0.6 : 0.8, () => poly(c, P, k[0], SKETCH ? INK : "rgba(90,62,30,.8)")); poly(c, fan(1.2, -0.15, 0.95, 8), k[1]); poly(c, fan(0.62, -0.1, 0.9, 4), k[2]);
+      if (DETAIL) {
+        pathPts(c, P, true, 0); c.clip();
+        thin(c, 0.7, () => { for (const r of [0.7, 1.0, 1.35, 1.65]) { c.beginPath(); c.arc(0, 0.5, r, -0.2, 1); c.strokeStyle = col(SKETCH ? INK : "#8a6c40"); c.stroke(); } });
+        for (let i = 0; i < 7; i++) { const r = 0.95 + 0.7 * hash(i, 3, 17), a = 0.05 + 0.8 * hash(i, 5, 19); circ(c, r * Math.cos(a), 0.5 + r * Math.sin(a), 0.025 + 0.02 * hash(i, 7, 23), "#4a3820"); }
+      }
+      c.restore();
+    },
     // ---- end #46
   };
 
@@ -1338,7 +1389,7 @@ const Render2D = (() => {
   // #96 lane C (nine new settings)
   ["dragon_eggs", "great_skull", "portrait", "dust_sheet", "grand_stair", "tall_clock", "harpsichord", "candelabra", "beached_hull", "contraband", "figurehead", "wind_bent_tree", "floating_rock", "mooring_post"].forEach((id) => KIT_ICONS.add(id));
   // #46 lane B (objects for existing settings)
-  [].forEach((id) => KIT_ICONS.add(id));
+  ["sluice_wheel", "pump_cylinder", "outfall_pipe"].forEach((id) => KIT_ICONS.add(id));
   let kitCache = new Map(), kitPx = 0, kitPass = 0, kitKeep = 0, kitSig = "", kitFull = -1, kitBuilt = 0, kitOff = false, kitDirect = false, kitSharp = false, kitProbe = false, kitEdge = 0;
   const KIT_PAD = 0.2; // cells of margin (and 2 more pixels) around the object's box in its copy. Measured for every kit icon, style, quarter turn and Parchment pen setting at 5 to 320 px a cell, at its own size and at 3x3: none draws more than 0.05 cell plus 2 pixels past its box (17 px at 320 px a cell; up to 18 px a cell, at most 2 px)
   const KIT_CAP = 12e6, KIT_MAX = 600, KIT_BIG = 160000; // pixels of copies kept (at most about 48 MB), looks kept, and the largest copy (so at least 75 of the largest fit). Measured with 88 kit objects (before the reeds, ladder and stairs_up left the set, which can only lower it), a 2880 x 1800 screen at 256 device px a cell over the forest sample in Parchment holds 8.4 million pixels of looks; at 128 px a cell and below, under 4 million
