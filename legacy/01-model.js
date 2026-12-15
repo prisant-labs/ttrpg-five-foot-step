@@ -386,6 +386,78 @@ const SETTING_GROUPS = ["Underground", "Buildings", "Settlements", "Wilderness",
       flora: [["palm_tree", 0.3], ["bush", 0.14]], scatter: [["boulder", 3], ["rocks", 6, "shore"], ["bones", 2], ["rowboat", 1, "sand"], ["crate", 2, "sand"], ["log", 3, "sand"], ["treasure_pile", 1], ["anchor", 1, "sand"]],
       hazards: [["quicksand", 1, "sand"], ["deep_water", 2, "water"]], spawns: ["Castaways", "Giant crabs", "Pirates", "Harpies", "Something in the surf"], notes: ["X marks the spot", "Message in a bottle", "Ship's figurehead"] }) });
   // #96 appends its add(...) calls here, after island.
+  add("lair", "Dragon's lair", "Follow a trail of gold and scorched bone down into the dragon's hollow, deep underground.", "Underground", "dungeon", {
+    kin: ["cavern", "volcanic"], defaultTerrain: "cave", firstLevelName: "Hoard cavern", floorPalette: ["cave", "basalt", "ash", "rubble", "gravel"],
+    canvas: { outside: "#1d1212", empty: "#2f2020", grid: "rgba(32,14,9,.28)" }, parchment: { paper: "#ead9b9", ink: "#492f2b" },
+    wallPalette: { wall: "#352723", door: "#775039" }, objectPalette: ["dragon_eggs", "great_skull", "treasure_pile", "bones", "lava", "fire", "rocks", "stalagmite", "torch", "chest", "player_start"],
+    lighting: { ambient: 0.22, fogColor: "#140806", fogDensity: 0.09, tint: [1.1, 0.94, 0.86] },
+    textures3d: { wall: { gen: "cave_rock", colors: ["#80645a", "#392927"] }, floor: { gen: "rough", colors: ["#64534c", "#372a29"] }, ceiling: { gen: "stalactites", colors: ["#56413a", "#271b1a"] } },
+    generator: { algo: "cellular_caves", params: { fill: 0.42, steps: 4, halls: 0, floors: ["cave", "basalt", "ash"], chasm: true, decor: "lair", names: ["Hoard cavern", "Lower warrens", "Deep vents"] } } });
+  add("manor", "Haunted manor", "A gilt portrait watches over a stair nobody climbs.", "Buildings", "town", {
+    kin: ["crypt", "castle"], defaultTerrain: "wood_planks", firstLevelName: "Ground floor", floorPalette: ["wood_planks", "carpet", "marble", "tile", "stone"],
+    wallPalette: { wall: "#493e48", door: "#78513d" }, objectPalette: ["portrait", "candelabra", "tall_clock", "dust_sheet", "harpsichord", "grand_stair", "cobweb", "chandelier", "wardrobe", "bookshelf", "bed", "fireplace", "coffin", "player_start"],
+    lighting: { ambient: 0.3, fogColor: "#0c0c12", fogDensity: 0.07, tint: [0.9, 0.94, 1.08] },
+    textures3d: { wall: { gen: "wallpaper", colors: ["#87737d", "#675762"] }, floor: { gen: "planks_h", colors: ["#967457", "#523e33"] }, ceiling: { gen: "planks_h", colors: ["#665347", "#423932"] } },
+    generator: { algo: "bsp_rooms", params: { minRoom: 4, maxRoom: 9, corridor: 1, floor: "wood_planks", hall: "carpet", startTheme: "foyer", endTheme: "gallery",
+      themes: ["gallery", "parlor", "dust_room", "dust_room", "bedchamber", "library", "kitchen", "nursery", "chapel"], safe: true, plainDoors: true, names: ["Ground floor", "Upper floor", "Attic"],
+      startMinSide: 5, upperStartTheme: "landing", stairsNear: "start", setPieces: ["grand_stair"], clearLandings: { keep: ["grand_stair"] } } } });
+  add("cove", "Pirate cove", "Follow the tide under the cliff to a smugglers' landing.", "Sea and shore", "ship", {
+    kin: ["coast", "cavern"], defaultTerrain: "sand", firstLevelName: "Sea cave", floorPalette: ["sand", "cave", "shallows", "water", "wood_planks", "gravel"],
+    wallPalette: { wall: "#394754", door: "#73533b" }, objectPalette: ["contraband", "figurehead", "rowboat", "beached_hull", "crate", "barrel", "keg_rack", "cannon", "anchor", "fishing_net", "rope", "lantern", "player_start"],
+    lighting: { ambient: 0.35, fogColor: "#0d1a22", fogDensity: 0.06 },
+    textures3d: { wall: { gen: "cliff", colors: ["#81888b", "#505960"] }, floor: { gen: "rough", colors: ["#b5a081", "#746752"] }, ceiling: { gen: "rough", colors: ["#626667", "#42494c"] } },
+    generator: { algo: "cellular_caves", params: { fill: 0.44, steps: 4, halls: 0, floors: ["sand", "cave", "gravel"], chasm: false, decor: "cove", names: ["Sea cave", "Smugglers' tunnels", "The holdfast"], setPieces: ["beached_hull"], clearLandings: { keep: ["beached_hull"] } } } });
+  add("sky_island", "Sky island", "Wind-bent trees and floating stones linked by plank trails high above the clouds.", "Wilderness", "elven", {
+    kin: ["mountain"], defaultTerrain: "grass", firstLevelName: "High meadow", floorPalette: ["grass", "stone", "dirt", "moss", "rubble"],
+    canvas: { outside: "#485f78", empty: "#afcbd9", grid: "rgba(23,40,55,.24)" }, wallPalette: { wall: "#676d75", door: "#836446" },
+    objectPalette: ["wind_bent_tree", "floating_rock", "mooring_post", "boulder", "bush", "shrine", "obelisk", "campfire", "player_start"],
+    lighting: { ambient: 0.95, fogColor: "#d8e6f2", fogDensity: 0.02 },
+    textures3d: { wall: { gen: "cliff", colors: ["#9d9c99", "#686e7a"] }, floor: { gen: "rough", colors: ["#799662", "#536a46"] }, ceiling: sky("#82b7dd", "#e1edf6") },
+    generator: wild({ base: "grass", patches: [["stone", 5, 0.62], ["moss", 4, 0.65], ["dirt", 5, 0.74]], rim: 4, voids: 0.12, water: "pools", nPools: 1, poolSize: 2, trail: "dirt", innerStart: true, voidTrail: "wood_planks",
+      sites: ["sky_shrine", "stone_circle", "sky_mooring"], nSites: 2, flora: [["wind_bent_tree", 0.06], ["bush", 0.04], ["boulder", 0.025]], scatter: [["floating_rock", 4], ["mooring_post", 2]],
+      spawns: ["Griffons", "Air elemental", "Cloud giant scouts"], notes: ["Clouds part below", "The wind shifts"], caveDecor: "sky_cave" }) });
+  add("giants_hall", "Giant's hall", "Trunk-legged feast tables and a bed heaped with hides fill halls of huge stone slabs.", "Buildings", "dwarven", {
+    kin: ["castle"], defaultTerrain: "stone", firstLevelName: "Great hall", floorPalette: ["stone", "wood_planks", "straw", "carpet", "rubble"],
+    objectPalette: ["giant_tankard", "giant_chair", "barrel", "giant_table", "giant_bed", "giant_hearth", "bones", "chest", "weapon_rack", "brazier", "player_start"],
+    lighting: { ambient: 0.4, fogColor: "#1a120a", fogDensity: 0.04, tint: [1.06, 0.97, 0.89] },
+    textures3d: { wall: { gen: "giant_block", colors: ["#897968", "#64594e"] }, floor: { gen: "flagstone", colors: ["#898071", "#61584f"] }, ceiling: { gen: "beams", colors: ["#745640", "#4a3526"] } },
+    generator: { algo: "bsp_rooms", params: { minRoom: 6, maxRoom: 14, corridor: 1, floor: "stone", hall: "stone", startTheme: "giant_feast", upperStartTheme: "giant_hearth", startMinSide: 8, distinctEnd: true, endTheme: "giant_sleep",
+      themes: ["giant_hearth", "store", "armory", "giant_feast"], plainDoors: true, names: ["Great hall", "Upper hall", "Undercroft"], setPieces: ["giant_table", "giant_bed", "giant_chair"], clearLandings: { keep: ["giant_table"] } } } });
+  add("fey_glade", "Fey glade", "Glowing flowers carpet a twilight glade around pools, a toadstool ring and a briar throne.", "Wilderness", "elven", {
+    kin: ["forest"], defaultTerrain: "moss", firstLevelName: "Moonlit glade", floorPalette: ["moss", "grass", "leaves", "shallows", "water"],
+    objectPalette: ["moonbloom", "wisp_light", "mushrooms", "living_arch", "briar_throne", "obelisk", "flowers", "lily_pads", "tree", "stump", "player_start"],
+    lighting: { ambient: 0.55, fogColor: "#1b2a3a", fogDensity: 0.03, tint: [1.02, 0.92, 1.08] },
+    textures3d: { wall: { gen: "thicket", colors: ["#606e61", "#404d40"] }, floor: { gen: "forest_floor", colors: ["#76825d", "#53644b"] }, ceiling: { gen: "canopy", colors: ["#606d66", "#39464c"] }, sky: ["#41415e", "#9994aa"] },
+    generator: wild({ base: "moss", patches: [["grass", 7, 0.64], ["leaves", 6, 0.7]], rim: 2.5, water: "pools", nPools: 3, poolTerrain: ["water", "shallows"], trail: "moss", innerStart: true,
+      sites: ["fey_glade_court", "fey_glade_ring", "mushroom_ring", "stone_circle"], nSites: 3, flora: [["moonbloom", 0.12], ["flowers", 0.009], ["mushrooms", 0.005], ["tree", 0.035]],
+      setPieces: ["briar_throne", "living_arch", "toadstool_ring"], scatter: [["toadstool_ring", 0.25], ["briar_throne", 0.25], ["wisp_light", 2], ["obelisk", 1]], spawns: ["Pixies", "Sprites", "Dryad", "Satyr revellers"], notes: ["A ring of footprints", "Music beyond the trees"], caveDecor: "sky_cave", clearLandings: { keep: [] } }) });
+  add("prison", "Prison", "Straw-lined cells have barred doors. A one-door cell locks unless stairs, a ladder or a hatch stand in it.", "Buildings", "castle", {
+    kin: ["dungeon"], defaultTerrain: "stone", firstLevelName: "Cell block", floorPalette: ["stone", "straw", "dirt", "cobblestone", "mud"],
+    objectPalette: ["plank_cot", "bucket", "key_rack", "stocks", "shackles", "bedroll", "cage", "table", "chair", "torch", "weapon_rack", "lever", "player_start"],
+    lighting: { ambient: 0.25, fogColor: "#0a0a0a", fogDensity: 0.08 },
+    textures3d: { wall: { gen: "stone_block", colors: ["#737778", "#4e5150"] }, floor: { gen: "flagstone", colors: ["#818380", "#525651"] }, ceiling: { gen: "flagstone", colors: ["#595b58", "#373a37"] } },
+    generator: { algo: "bsp_rooms", params: { minRoom: 3, maxRoom: 7, corridor: 1, floor: "stone", hall: "stone", startMinSide: 5, startTheme: "interrogation", upperStartTheme: "guard", endTheme: "jail_cell",
+      themes: ["jail_cell", "jail_cell", "jail_cell", "jail_cell", "guard", "exercise_yard", "store", "guard"], safe: true, names: ["Cell block", "Lower cells", "The oubliette"], clearLandings: { keep: [], revealSecrets: true, unlockLandingCells: true } } } });
+  add("lighthouse", "Lighthouse and sea cliffs", "A whitewashed tower overlooks lobster pots and a bell on the rocky shore.", "Sea and shore", "town", {
+    kin: ["tower", "coast"], defaultTerrain: "grass", firstLevelName: "Store room", floorPalette: ["grass", "stone", "sand", "cobblestone", "shallows", "water"],
+    parchment: { paper: "#e9e3c8", ink: "#2f3a40" }, wallPalette: { wall: "#878c86", door: "#80634a" },
+    objectPalette: ["great_lamp", "signal_bell", "lobster_pots", "telescope", "spiral_stairs", "barrel", "crate", "sacks", "chest", "anchor", "rowboat", "fishing_net", "rope", "lantern", "bed", "desk", "player_start"],
+    lighting: { ambient: 0.8, fogColor: "#aab8c4", fogDensity: 0.03 },
+    textures3d: { wall: { gen: "stone_block", colors: ["#d8d7c9", "#aeb4ac"] }, floor: { gen: "flagstone", colors: ["#919797", "#666f71"] }, ceiling: { gen: "planks_h", colors: ["#917554", "#675442"] }, sky: ["#88a9c0", "#e4e5d7"] },
+    generator: { algo: "tower", params: { radius: 5, openPlan: true, names: ["Store room", "Keeper's quarters", "Oil store", "Watch room"], topName: "Lamp room",
+      floors: ["stone", "wood_planks", "stone", "wood_planks", "stone"], dress: "beacon", yard: "shore", sea: true, portal: false,
+      setPieces: ["great_lamp", "telescope", "signal_bell", "lobster_pots", "bed", "desk", "chair", "rowboat", "fishing_net"], clearLandings: { keep: ["great_lamp"] } } } });
+  add("sunken", "Sunken ruins", "Marble rims edge the shallows. Coral and kelp grow beside fallen columns in teal mist.", "Sea and shore", "temple", {
+    kin: ["ruins"], defaultTerrain: "shallows", firstLevelName: "Flooded halls", floorPalette: ["shallows", "marble", "sand", "water", "moss", "rubble"],
+    parchment: { paper: "#dce5d8", ink: "#294444" }, wallPalette: { wall: "#4e716b", door: "#765d48" },
+    objectPalette: ["coral", "kelp", "giant_clam", "fallen_column", "statue", "pillar", "deep_water", "lily_pads", "reeds", "chest", "urn", "player_start"],
+    lighting: { ambient: 0.35, fogColor: "#0f3a3e", fogDensity: 0.12, tint: [0.87, 1.05, 1.04] },
+    textures3d: { wall: { gen: "overgrown_stone", colors: ["#788b80", "#4b655b"] }, floor: { gen: "flagstone", colors: ["#b2b6a6", "#7c9087"] }, ceiling: { gen: "rough", colors: ["#658f83", "#345e59"] } },
+    generator: { algo: "bsp_rooms", params: { minRoom: 4, maxRoom: 9, corridor: 1, floor: "marble", hall: "shallows", startMinSide: 5, distinctEnd: true,
+      startTheme: "flooded_hall", upperStartTheme: "cistern", endTheme: "drowned_shrine", themes: ["flooded_hall", "drowned_shrine", "cistern", "tombs", "flooded_hall", "pool"],
+      stairsNear: "start", reserveStairs: true, openRoutes: true, firstFloorPieces: ["fallen_column", "giant_clam", "kelp", "coral"],
+      setPieces: ["giant_clam", "statue", "fallen_column", "coral", "kelp"], clearLandings: { keep: ["giant_clam", "statue", "fallen_column"], revealSecrets: true },
+      names: ["Flooded halls", "Drowned vaults", "The deep cistern"] } } });
 }
 const SETTING_BY_ID = Object.fromEntries(SETTINGS.map((s) => [s.settingId, s]));
 const getSetting = (id) => SETTING_BY_ID[id] || SETTINGS[0];
@@ -601,8 +673,52 @@ const CATALOG = [
   entry("player_start", "marker", "Player start", 1, 1, false, false, { kind: "none", height: 0 }),
   // Rows go directly above a lane's own end marker; none above player_start (docs/ROADMAP.md, Adding content).
   // ---- #96 new settings: append above the end marker
+  entry("dragon_eggs", "terrain", "Dragon eggs", 1, 1, false, false, bb(0.25), ["lair"]),
+  entry("great_skull", "decor", "Great skull", 2, 2, false, false, bb(0.5), ["lair"]),
+  entry("coin_scatter", "decor", "Scattered coins", 1, 1, false, false, flat(), ["lair"]),
+  entry("scorch_mark", "decor", "Scorch mark", 2, 2, false, false, flat(), ["lair"]),
+  entry("portrait", "decor", "Portrait", 1, 1, false, false, bb(0.6), ["manor"]),
+  entry("dust_sheet", "furniture", "Sheeted furniture", 2, 1, true, false, bb(0.4), ["manor"]),
+  entry("grand_stair", "furniture", "Grand stair", 3, 2, true, false, bb(0.8), ["manor"], { hint: "A sweeping staircase. Use Stairs to link levels." }),
+  entry("tall_clock", "furniture", "Tall clock", 1, 1, true, false, bb(0.9), ["manor"]),
+  entry("harpsichord", "furniture", "Harpsichord", 2, 1, true, false, bb(0.4), ["manor"]),
+  entry("candelabra", "light", "Candelabra", 1, 1, false, false, bb(0.6), ["manor"], { light: { radius: 4, color: "#ffd98a" } }),
+  entry("beached_hull", "ship", "Beached ship", 4, 2, true, false, bb(0.7), ["cove"]),
+  entry("contraband", "furniture", "Smuggled goods", 1, 1, true, false, bb(0.45), ["cove"]),
+  entry("figurehead", "ship", "Figurehead", 1, 1, false, false, bb(0.7), ["cove"]),
+  entry("tide_pool", "terrain", "Tide pool", 1, 1, false, false, flat(), ["cove"]),
+  entry("wind_bent_tree", "terrain", "Wind-bent tree", 1, 1, true, false, bb(0.9), ["sky_island"]),
+  entry("floating_rock", "terrain", "Floating rock", 1, 1, false, false, bb(0.4), ["sky_island"]),
+  entry("mooring_post", "ship", "Mooring post", 1, 1, false, false, bb(0.5), ["sky_island"]),
+  entry("rope_bridge", "terrain", "Rope bridge", 1, 1, false, false, flat(), ["sky_island"]),
+  entry("giant_table", "furniture", "Giant's table", 4, 2, true, false, { ...bb(0.9), w: 3.6 }, ["giants_hall"]),
+  entry("giant_chair", "furniture", "Giant's chair", 2, 2, true, false, bb(1), ["giants_hall"]),
+  entry("giant_bed", "furniture", "Giant's bed", 3, 4, true, false, { ...bb(0.5), w: 2.8 }, ["giants_hall"]),
+  entry("giant_tankard", "furniture", "Giant's tankard", 1, 1, true, false, bb(0.55), ["giants_hall"]),
+  entry("giant_hearth", "furniture", "Giant's hearth", 3, 1, true, false, { ...bb(1), w: 2.8 }, ["giants_hall"], { light: { radius: 4, color: "#ff9a4a" } }),
+  entry("moonbloom", "terrain", "Glowing flowers", 1, 1, false, false, bb(0.2), ["fey_glade"]),
+  entry("wisp_light", "light", "Will-o'-wisp", 1, 1, false, false, bb(0.3), ["fey_glade"], { light: { radius: 3, color: "#acd9ff" } }),
+  entry("living_arch", "terrain", "Living arch", 2, 1, false, false, bb(1), ["fey_glade"]),
+  entry("briar_throne", "terrain", "Briar throne", 1, 1, true, false, bb(0.8), ["fey_glade"]),
+  entry("toadstool_ring", "terrain", "Toadstool ring", 3, 3, false, false, flat(), ["fey_glade"]),
+  entry("plank_cot", "furniture", "Plank cot", 1, 2, false, false, bb(0.25), ["prison"]),
+  entry("bucket", "furniture", "Bucket", 1, 1, false, false, bb(0.2), ["prison"]),
+  entry("key_rack", "furniture", "Key rack", 1, 1, false, false, bb(0.6), ["prison"]),
+  entry("stocks", "furniture", "Stocks", 2, 1, true, false, bb(0.5), ["prison"]),
+  entry("great_lamp", "light", "Great lamp", 2, 2, true, false, { ...bb(0.8), w: 2 }, ["lighthouse"], { light: { radius: 6, color: "#ffdc8e" } }),
+  entry("signal_bell", "structure", "Signal bell", 1, 1, false, false, bb(0.7), ["lighthouse"]),
+  entry("lobster_pots", "decor", "Lobster pots", 1, 1, false, false, bb(0.3), ["lighthouse"]),
+  entry("telescope", "furniture", "Telescope", 1, 1, false, false, bb(0.6), ["lighthouse"]),
+  entry("coral", "terrain", "Coral", 1, 1, false, false, bb(0.4), ["sunken"]),
+  entry("kelp", "terrain", "Kelp", 1, 1, false, false, bb(0.9), ["sunken"]),
+  entry("giant_clam", "terrain", "Giant clam", 1, 1, true, false, bb(0.35), ["sunken"]),
+  entry("fallen_column", "structure", "Fallen column", 2, 1, true, false, { ...bb(0.45), w: 2 }, ["sunken"]),
   // ---- end #96
   // ---- #46 objects for existing settings: append above the end marker
+  entry("sluice_wheel", "structure", "Sluice wheel", 1, 1, true, false, bb(0.6), ["sewer"]),
+  entry("pump_cylinder", "structure", "Pump cylinder", 1, 2, true, false, bb(0.8), ["sewer"]),
+  entry("outfall_pipe", "structure", "Outfall pipe", 2, 1, true, false, bb(0.5), ["sewer"]),
+  entry("silt_fan", "decor", "Silt fan", 2, 2, false, false, flat(), ["sewer"]),
   // ---- end #46
   // Creatures (#37): new ids at the end, so no index above moves
   cr("goblin", "Goblin", "S", "humanoid", "#86a03c", "#6b4a2c", "ears"),

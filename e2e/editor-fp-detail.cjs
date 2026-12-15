@@ -227,7 +227,8 @@ const FILE = 'file://' + path.resolve('dist-legacy/gridwalk.html');
       } else {
         const ref = JSON.parse(fs.readFileSync(refFile, 'utf8')).sets[key];
         if (!ref) { E2E.skip('64 px texture hashes against main', 'no list for ' + key + '; the observed hashes are in e2e/out/texture-hashes-64-' + key + '.json'); fs.writeFileSync('e2e/out/texture-hashes-64-' + key + '.json', JSON.stringify(on.s64, null, 1) + '\n'); }
-        else { const bad = Object.keys(ref).filter((k) => ref[k] !== on.s64[k]); check('texture detail: all ' + Object.keys(ref).length + ' settings\' 64 px texture sets, ripple frames included, equal main\'s', bad.length === 0 && Object.keys(on.s64).length === Object.keys(ref).length, bad); }
+        else { const bad = Object.keys(ref).filter((k) => ref[k] !== on.s64[k]); check('texture detail: all ' + Object.keys(ref).length + ' settings\' 64 px texture sets, ripple frames included, equal main\'s', bad.length === 0, bad);
+          console.log('Additional setting texture sets:', Object.keys(on.s64).filter((k) => !(k in ref)).join(', ') || 'none'); }
       }
       for (const f of [withDetail, without]) fs.unlinkSync(f);
     }

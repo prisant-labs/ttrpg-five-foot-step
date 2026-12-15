@@ -190,9 +190,10 @@ const save = (name, url) => fs.writeFileSync('e2e/out/' + name, Buffer.from(url.
     const file = path.resolve('e2e/out/x-creature-export-' + (creatures ? 'with' : 'without') + '.png'); await dl.saveAs(file);
     return { state, offState, name: dl.suggestedFilename(), bytes: fs.statSync(file).size };
   };
-  await G(() => { const { Model, Editor } = Gridwalk, m = Model.makeMap({ settingId: 'dungeon', width: 12, height: 6 }), L = m.levels[0]; for (let y = 0; y < 6; y++) for (let x = 0; x < 12; x++) L.cells[y][x] = Model.makeCell('stone'); L.objects = [Model.makeObject('player_start', 0, 0)]; [['goblin', 2, 2], ['ogre', 5, 2]].forEach(([id, x, y], i) => { const o = Model.makeObject(id, x, y); o.props.label = Model.CATALOG_BY_ID[id].name + ' ' + (i + 1); L.objects.push(o); }); Editor.setMap(m); });
+  await G(() => { const { Model, Editor } = Gridwalk, m = Model.makeMap({ settingId: 'dungeon', width: 12, height: 6 }), L = m.levels[0]; for (let y = 0; y < 6; y++) for (let x = 0; x < 12; x++) L.cells[y][x] = Model.makeCell('stone'); L.objects = [Model.makeObject('player_start', 0, 0)]; [['goblin', 2, 2], ['ogre', 5, 2]].forEach(([id, x, y], i) => { const o = Model.makeObject(id, x, y); o.props.label = Model.CATALOG_BY_ID[id].name + ' ' + (i + 1); L.objects.push(o); }); m.name = 'Innkeeper is the assassin'; L.name = 'Goblin ambush'; Editor.setMap(m); });
   const without = await dialog(true, false), withC = await dialog(true, true);
   check('in Export PNG the Creatures box starts unticked, is off while Player copy is off, and the hint names creatures', without.state.player === true && without.state.creatures === false && without.state.disabled === false && without.offState === true && /creatures/i.test(without.state.hint), without);
+  check('the Player copy suggested file name carries neither the map name nor the level name, and keeps the -player-<px>px.png tail', !/innkeeper|assassin|goblin|ambush/i.test(without.name + ' ' + withC.name) && /-player-\d+px\.png$/.test(without.name) && /-player-\d+px\.png$/.test(withC.name), { without: without.name, withCreatures: withC.name });
   check('ticking Player copy then Creatures exports a different, larger image', /-player-/.test(withC.name) && withC.bytes > without.bytes, { without: without.bytes, withCreatures: withC.bytes });
 
   // ---- 8. The painters: a test figure that calls every method draws something in both views
@@ -259,7 +260,7 @@ const save = (name, url) => fs.writeFileSync('e2e/out/' + name, Buffer.from(url.
   check('handoff3d adds a creatures field with one entry per creature type on the map (two types, three on two levels)', hand.ok && JSON.stringify(hand.keys) === '["goblin","hill_giant"]' && hand.top.includes('creatures'), hand);
   check('each entry carries a 128 px PNG picture, w, height and lift from the catalog', hand.keys.every((k) => hand.fields[k].png && hand.fields[k].w && hand.fields[k].height && hand.fields[k].lift && dims[k] === '128x128'), { fields: hand.fields, dims });
   const plain = await hp.evaluate(() => { const { Model, Editor, UI } = Gridwalk, m = Model.makeMap({ settingId: 'dungeon', width: 6, height: 6 }); m.levels[0].objects.push(Model.makeObject('chest', 1, 1)); Editor.setMap(m); UI.handoff3d(); return Object.keys(JSON.parse(localStorage.getItem('gridwalk.handoff3d'))).sort(); });
-  check('a map with no creatures hands over exactly what it always did (no creatures field)', JSON.stringify(plain) === '["at","json","level"]', plain);
+  check('a creature-free map hands over the map and Player copy without a creatures field', JSON.stringify(plain) === '["at","json","level","player"]', plain);
   await hp.close();
 
   // ---- 12. First person: the sprite's width follows the drawing, lift raises it, a giant fits under a ceiling and stands full height under open sky

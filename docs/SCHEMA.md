@@ -96,12 +96,16 @@ Each setting carries floors, wall and door colours, a parchment palette, lightin
 | mine | Mine | cellular_caves | 1, 2, 3 |
 | sewer | Sewers | bsp_rooms | 1, 2, 3 |
 | crypt | Crypt and catacombs | bsp_rooms | 1, 2, 3 |
+| lair | Dragon's lair | cellular_caves | 1, 2, 3 |
 | **Buildings** | | | |
 | castle | Castle keep | bsp_rooms | 1, 2, 3 |
 | temple | Temple | bsp_rooms | 1, 2, 3 |
 | tavern | Tavern and inn | bsp_rooms | 1, 2, 3 |
 | tower | Wizard's tower | tower | 1 to 5 |
 | arena | Arena | arena | 1, 2 |
+| manor | Haunted manor | bsp_rooms | 1, 2, 3 |
+| giants_hall | Giant's hall | bsp_rooms | 1, 2, 3 |
+| prison | Prison | bsp_rooms | 1, 2, 3 |
 | **Settlements** | | | |
 | town | Common town | roads_and_lots | 1, 2, 3 |
 | village | Merchant village | roads_and_lots | 1, 2, 3 |
@@ -121,10 +125,42 @@ Each setting carries floors, wall and door colours, a parchment palette, lightin
 | river | River crossing | wilds | 1, 2 |
 | ruins | Ancient ruins | wilds | 1, 2 |
 | warcamp | War camp | wilds | 1, 2 |
+| sky_island | Sky island | wilds | 1, 2 |
+| fey_glade | Fey glade | wilds | 1, 2 |
 | **Sea and shore** | | | |
 | ship | Ship | hull_template | 3 |
 | coast | Coast | wilds | 1, 2 |
 | island | Lonely island | wilds | 1, 2 |
+| cove | Pirate cove | cellular_caves | 1, 2, 3 |
+| lighthouse | Lighthouse and sea cliffs | tower | 1 to 5 |
+| sunken | Sunken ruins | bsp_rooms | 1, 2, 3 |
+
+A setting's `generator` names its algorithm (`algo`) and the `params` that tune it. Shared generator code never compares setting ids: a setting asks for new behaviour with a param, and an unset param runs the old code and draws no extra random numbers, so older settings keep their maps. The settings of #96 (nine new settings) added these params:
+
+| Param | Algorithm | What it does | Used by |
+|---|---|---|---|
+| `innerStart` | wilds | With no road, the player starts on the dry square nearest the middle, not at the west edge | Sky island, Fey glade |
+| `voidTrail` | wilds | The floor a trail lays where it crosses empty space, so trails cross the gaps as bridges | Sky island (`wood_planks`) |
+| `caveDecor` | wilds | The dressing of the caves under the map (`CAVE_DECOR`); unset means `cavern` | Sky island and Fey glade (`sky_cave`) |
+| `startMinSide` | bsp_rooms | The first room is the one nearest the top-left corner with both sides at least this long, so its theme has room | Haunted manor, Prison and Sunken ruins (5), Giant's hall (8) |
+| `distinctEnd` | bsp_rooms | If the preferred entrance is also the farthest room, use the next farthest for the end theme when it exists. Defaults to off. | Giant’s hall (bedchamber), Sunken ruins (shrine) |
+| `upperStartTheme` | bsp_rooms | The first room's theme on every level after the first; unset means `startTheme` | Haunted manor (`landing`), Giant’s hall (`giant_hearth`) and Prison (`guard`), Sunken ruins (`cistern`) |
+| `stairsNear` | bsp_rooms | `"start"`: the stairs between two levels stand in each level's first room, beside the grand stair in the manor's foyer or in the Sunken ruins' first room | Haunted manor, Sunken ruins |
+| `setPieces` | any | Sparse keeps these objects and busy adds no extras. In wilds, a scatter entry for a set piece supplies it only if a site has not already placed one | Haunted manor (`grand_stair`), Pirate cove (`beached_hull`), Giant’s hall (table, bed and feast chairs) and Fey glade (throne, arch and ring), Lighthouse and Sunken ruins |
+| `clearLandings` | any | After dressing, any blocking object that cuts the player start or a linked connector off is cleared from the route, whatever its category; `{ keep: [...] }` names objects never cleared, and a route can only go around them when the room is large enough. Giant’s hall relies on room size for its table. The cove's wreck goes through `scatterWhole`, which leaves the floor in one piece or, on a cove too small for that, closes off at most four squares and keeps every object, start and stairs out of them | Haunted manor (keeps `grand_stair`), Pirate cove (keeps `beached_hull`), Giant’s hall (keeps `giant_table`), Fey glade, Prison, Lighthouse and Sunken ruins |
+| `clearLandings.revealSecrets` | any | When furniture clearance alone cannot connect a landing, replace hidden passages on a route to it with closed iron doors that open in Walk. An ordinary route takes priority. Defaults to off. If the passage opens a one-door cell that `jail_cell` locked, that cell's bars become closed, not locked. | Prison and Sunken ruins |
+| `clearLandings.unlockLandingCells` | any | After the stairs are linked, leave the bars of a one-door `jail_cell` closed and openable if it contains the player start or a linked stair, ladder or hatch. Defaults to off. | Prison |
+| `names` | tower | Ordered names for the floors below the top. Defaults to the Wizard's tower names. | Lighthouse |
+| `topName` | tower | Names the highest floor of a tower with two or more floors. Defaults to Observatory. | Lighthouse |
+| `floors` | tower | Ordered room terrains. The top of a multi-floor tower takes the fifth entry. | Lighthouse |
+| `dress` | tower | Selects the room furnishings from `TOWER_DRESS`. When omitted the tower uses the wizard's furnishings. | Lighthouse (`beacon`) |
+| `yard` | tower | Selects the yard furnishings. The default is a garden. | Lighthouse (`shore`) |
+| `sea` | tower | Fills rows north of the tower with sea and a band of shallows when there is room. Defaults to off. | Lighthouse |
+| `portal` | tower | Links the top floor and the ground with a portal. Defaults to on. | Lighthouse (off) |
+| `openPlan` | tower | Builds a single round room per floor, fits the door and path on narrow maps and keeps the floor around upstairs furniture connected. Defaults to off. | Lighthouse |
+| `reserveStairs` | bsp_rooms | Keeps space in the first room before furnishing for the `stairsNear` option. If its centre is occupied, the player starts elsewhere in that room. Defaults to off. | Sunken ruins |
+| `openRoutes` | bsp_rooms | Places unlocked doors and checks that each solid furnishing leaves the room floor connected. Hidden passages still use the setting's reveal rule. Defaults to off. | Sunken ruins |
+| `firstFloorPieces` | bsp_rooms | After dressing the first floor, tries to place each listed object missing from its rooms. Placement needs a free footprint. Defaults to an empty list. | Sunken ruins |
 
 ### Catalog (a star marks a light source)
 
@@ -137,20 +173,30 @@ Each setting carries floors, wall and door colours, a parchment palette, lightin
 - Light: torch*, brazier*, campfire*, lantern*, candles*, street_lamp*, bonfire*, chandelier*
 - Ships and shore: mast, wheel, cannon, rigging, gangplank, hatch, rowboat, anchor, capstan, fishing_net
 - Connectors: stairs_up, stairs_down, ladder, trapdoor, portal*, spiral_stairs, rope (hatch also connects)
-- Creatures (humanoids, beasts, snakes and blobs so far; later pull requests of #37 add the rest): goblin, kobold, orc, skeleton, guard, ogre, hill_giant, hobgoblin, bugbear, gnoll, lizardfolk, zombie, ghoul, mummy, vampire, bandit, cultist, knight, scout, mage, commoner, veteran, troll, minotaur, stone_giant, frost_giant, fire_giant; then the beasts rat, wolf, brown_bear, giant_spider, dire_wolf, winter_wolf, mastiff, polar_bear, boar, giant_rat, swarm_of_rats, riding_horse, warhorse, lion, tiger, owlbear, crocodile; then the snakes and blobs giant_poisonous_snake, purple_worm, gelatinous_cube, giant_constrictor_snake, guardian_naga, spirit_naga, black_pudding, ochre_jelly, gray_ooze, shambling_mound, mimic. Their catalog entries also carry `creature { shape, size, skin, garb, feat }`, and `sprite3d` carries `w` and `lift`. Those are vocabulary, never saved. Creatures block neither movement nor sight, and they stand in the markers' layer.
+- Creatures (humanoids, beasts, snakes, blobs, flyers and dragons): goblin, kobold, orc, skeleton, guard, ogre, hill_giant, hobgoblin, bugbear, gnoll, lizardfolk, zombie, ghoul, mummy, vampire, bandit, cultist, knight, scout, mage, commoner, veteran, troll, minotaur, stone_giant, frost_giant, fire_giant; then the beasts rat, wolf, brown_bear, giant_spider, dire_wolf, winter_wolf, mastiff, polar_bear, boar, giant_rat, swarm_of_rats, riding_horse, warhorse, lion, tiger, owlbear, crocodile; then the snakes and blobs giant_poisonous_snake, purple_worm, gelatinous_cube, giant_constrictor_snake, guardian_naga, spirit_naga, black_pudding, ochre_jelly, gray_ooze, shambling_mound, mimic; then the flyers stirge, giant_bat, bat, imp, fey_sprite, harpy, gargoyle, griffon, giant_eagle, roc; then the dragons pseudodragon, red_dragon_wyrmling, young_red_dragon, young_bronze_dragon, wyvern, adult_red_dragon, adult_black_dragon, adult_blue_dragon, adult_green_dragon, adult_white_dragon, adult_gold_dragon, adult_silver_dragon, ancient_red_dragon. Their catalog entries also carry `creature { shape, size, skin, garb, feat }`, and `sprite3d` carries `w` and `lift`. Those are vocabulary, never saved. Creatures block neither movement nor sight, and they stand in the markers' layer.
+- Sewers: sluice_wheel, pump_cylinder and outfall_pipe (structures), silt_fan (decor)
+- Dragon's lair: dragon_eggs (nature), great_skull, coin_scatter and scorch_mark (decor)
+- Haunted manor adds `portrait`, `dust_sheet`, `grand_stair`, `tall_clock`, `harpsichord` and `candelabra` (light). The grand stair is furniture. Use Stairs to link levels.
+- Pirate cove adds `beached_hull`, `contraband`, `figurehead` and the `tide_pool` decal.
+- Sky island adds `wind_bent_tree`, `floating_rock`, `mooring_post` and the `rope_bridge` decal.
+- Giant's hall adds `giant_table`, `giant_chair`, `giant_bed`, `giant_tankard` and `giant_hearth` (light).
+- Fey glade adds `moonbloom`, `wisp_light` (light), `living_arch`, `briar_throne` and the `toadstool_ring` decal.
+- Prison adds `plank_cot`, `bucket`, `key_rack` and `stocks`.
+- Lighthouse adds `great_lamp` (light), `signal_bell`, `lobster_pots` and `telescope`.
+- Sunken ruins adds `coral`, `kelp`, `giant_clam` and `fallen_column`.
 - Markers: npc, boss, objective, note_pin, monster_spawn, treasure, player_start
 
-Each catalog entry also carries `footprint`, `blocksMovement`, `blocksSight`, `icon2d`, `sprite3d { kind: billboard | floor | edge | none, gen, height }`, the settings it belongs to, and optionally `light { radius, color }`. A few entries also carry `dmOnly: true`: the concealed traps (pit, spike_trap, pressure_plate, collapsing_floor, bear_trap, arrow_trap, glyph, poison_gas, falling_rocks, quicksand) and the DM markers (monster_spawn, boss, note_pin). `dmOnly` is catalog vocabulary only. It is never written to a save, `canonical()` does not know about it, and adding or moving it needs no schema bump. The Export dialog's Player copy option uses it through `playerView(level)`, which returns a copy of a level without those objects, without labels and cell notes, and with secret doors turned into plain walls.
+Each catalog entry also carries `footprint`, `blocksMovement`, `blocksSight`, `icon2d`, `sprite3d { kind: billboard | floor | edge | none, gen, height, w?, lift? }`, the settings it belongs to, and optionally `light { radius, color }` and `hint`, a short note the Object tool's tooltip adds after the name and size (only the grand stair has one: "A sweeping staircase. Use Stairs to link levels."). A few entries also carry `dmOnly: true`: the concealed traps (pit, spike_trap, pressure_plate, collapsing_floor, bear_trap, arrow_trap, glyph, poison_gas, falling_rocks, quicksand) and the DM markers (monster_spawn, boss, note_pin). `dmOnly` is catalog vocabulary only. It is never written to a save, `canonical()` does not know about it, and adding or moving it needs no schema bump. The Export dialog's Player copy option uses it through `playerView(level)`, which returns a copy of a level without those objects, without labels and cell notes, and with secret doors turned into plain walls.
 
 ### Prebuilts
 
 A prebuilt is a short recipe in `legacy/01b-library.js`, built into ordinary map data when stamped. The generators place the same prebuilts as sites.
 
-- Rooms: Bedroom, Tavern common room, Kitchen, Library, Smithy, Shrine, Throne room, Barracks, Storeroom, Guard post, Wizard's study, Alchemist's lab
-- Dungeon: Cell block, Treasure vault, Crypt chamber, Trapped corridor, Ritual chamber, Sewer junction, Chasm crossing, Dragon's hoard, Mausoleum
-- Buildings: Cottage, Shop, Stable, Barn, Chapel, Watchtower, Ruined house, Command tent
-- Outdoors: Campsite, Stone circle, Graveyard plot, Market row, Well square, Fenced field, Fountain plaza, Walled garden, Drill yard, Road ambush, Ruined temple
-- Nature: Cave mouth, Oasis, Pond, Lava vent, Frozen pond, Mine entrance, Fairy ring, Pier
+- Rooms: Bedroom, Tavern common room, Kitchen, Library, Smithy, Shrine, Throne room, Barracks, Storeroom, Guard post, Wizard's study, Alchemist's lab, Feast table, Hearth hall, Giant's bedchamber
+- Dungeon: Cell block, Treasure vault, Crypt chamber, Trapped corridor, Ritual chamber, Sewer junction, Chasm crossing, Dragon's hoard, Mausoleum, Hatchery, Bone pit, Sleeping hollow, Sluice pump house, Prison guardroom, Exercise yard, Solitary cells, Drowned shrine, Coral garden, Flooded gallery
+- Buildings: Cottage, Shop, Stable, Barn, Chapel, Watchtower, Ruined house, Command tent, Foyer, Portrait gallery, Dust-sheeted parlour, Lamp room, Keeper's quarters, Cliff landing
+- Outdoors: Campsite, Stone circle, Graveyard plot, Market row, Well square, Fenced field, Fountain plaza, Walled garden, Drill yard, Road ambush, Ruined temple, Smugglers' cache, Wreck on the sand, Lookout ledge
+- Nature: Cave mouth, Oasis, Pond, Lava vent, Frozen pond, Mine entrance, Fairy ring, Pier, Rope crossing, Wind shrine, Mooring
 
 Recipe steps, separated by `;`, with x and y counted from the top-left of the prebuilt:
 

@@ -73,8 +73,36 @@ const Library = (() => {
     P("dock", "Pier", "Nature", 4, 8, "F 0 0 3 7 water; F 1 0 2 5 wood_planks; crate 1 0; rowboat 3 1; rowboat 0 2; lantern 2 5; crate 1 5; fishing_net 2 6"),
     // Rows go directly above a lane's own end marker; none above dock.
     // ---- #96 new settings: append above the end marker
+    P("lair_hatchery", "Hatchery", "Dungeon", 5, 5, "F 0 0 4 4 cave; F 1 1 3 3 ash; dragon_eggs 1 1; nest 3 2; dragon_eggs 2 3; bones 0 4"),
+    P("lair_bone_pit", "Bone pit", "Dungeon", 6, 5, "F 0 0 5 4 cave; F 1 1 4 3 rubble; great_skull 1 1; scorch_mark 4 0; bones 3 3; bones 0 4"),
+    P("lair_hollow", "Sleeping hollow", "Dungeon", 7, 6, "F 0 0 6 5 cave; F 1 1 5 4 basalt; scorch_mark 1 1; treasure_pile 5 2; coin_scatter 4 3; boss 3 2 0 Dragon; coin_scatter 2 4"),
+    P("manor_foyer", "Foyer", "Buildings", 8, 6, "F 0 0 7 5 marble; F 3 1 4 5 carpet; W 0 0 7 5; D 3 5 s double; grand_stair 2 0; portrait 0 2; tall_clock 7 0; chandelier 5 3; candelabra 1 4"),
+    P("manor_gallery", "Portrait gallery", "Buildings", 9, 4, "F 0 0 8 3 wood_planks; F 1 1 7 2 carpet; W 0 0 8 3; D 0 2 w; D 8 2 e; portrait 1 0; portrait 4 0; portrait 7 0; statue 8 0; candelabra 2 3; cobweb 0 0"),
+    P("manor_parlour", "Dust-sheeted parlour", "Buildings", 6, 5, "F 0 0 5 4 wood_planks; W 0 0 5 4; D 3 4 s; N 4 0 n; harpsichord 0 0; dust_sheet 0 2; dust_sheet 4 2; candelabra 5 0; cobweb 2 0; monster_spawn 3 1 0 Poltergeist"),
+    P("cove_cache", "Smugglers' cache", "Outdoors", 5, 4, "F 0 0 4 3 cave; F 1 1 4 3 sand; contraband 0 0; crate 1 0; barrel 0 1; chest 4 0 0 locked; lantern 3 2; monster_spawn 2 3 0 Smugglers"),
+    P("cove_wreck", "Wreck on the sand", "Outdoors", 7, 5, "F 0 0 6 4 sand; F 0 4 6 4 shallows; beached_hull 1 1; figurehead 5 2; tide_pool 1 3; anchor 6 0"),
+    P("cove_lookout", "Lookout ledge", "Outdoors", 4, 4, "F 0 0 3 3 gravel; F 0 0 2 1 cave; cannon 0 0; barrel 3 0; lantern 0 3; monster_spawn 2 2 0 Pirate captain"),
+    P("sky_crossing", "Rope crossing", "Nature", 7, 3, "F 0 0 0 2 stone; F 6 0 6 2 stone; F 1 1 5 1 wood_planks; mooring_post 0 0; mooring_post 6 2; rope_bridge 1 1 90; rope_bridge 2 1 90; rope_bridge 3 1 90; rope_bridge 4 1 90; rope_bridge 5 1 90"),
+    P("sky_shrine", "Wind shrine", "Nature", 5, 5, "F 0 0 4 4 moss; F 1 1 3 3 stone; shrine 2 1; wind_bent_tree 0 0; floating_rock 4 2; mooring_post 0 4"),
+    P("sky_mooring", "Mooring", "Nature", 4, 4, "F 0 0 3 3 grass; F 0 2 3 3 wood_planks; mooring_post 0 3; mooring_post 3 3; floating_rock 2 0; wind_bent_tree 0 0"),
+    P("giants_hall_feast", "Feast table", "Rooms", 9, 6, "F 0 0 8 5 wood_planks; W 0 0 8 5; D 4 5 s wood; giant_table 2 2; giant_chair 0 2 90; giant_chair 6 2 270; giant_tankard 2 1; giant_tankard 5 4"),
+    P("giants_hall_hearth", "Hearth hall", "Rooms", 7, 5, "F 0 0 6 4 stone; W 0 0 6 4; D 3 4 s wood; giant_hearth 2 0; giant_chair 0 2; bones 5 2; giant_tankard 4 3"),
+    P("giants_hall_bedroom", "Giant's bedchamber", "Rooms", 7, 7, "F 0 0 6 6 straw; W 0 0 6 6; D 5 6 s wood; giant_bed 1 1; chest 5 2; treasure_pile 4 0"),
+    P("fey_glade_court", "Fey court", "Nature", 7, 7, "F 0 0 6 6 moss; F 2 2 4 4 leaves; toadstool_ring 2 2; living_arch 2 5; briar_throne 3 1; moonbloom 1 4; moonbloom 5 4; obelisk 0 1; obelisk 6 1"),
+    P("fey_glade_pool", "Wisp pool", "Nature", 6, 5, "F 0 0 5 4 grass; F 1 1 4 3 shallows; F 2 2 3 2 water; wisp_light 2 2; moonbloom 1 0; moonbloom 4 4; living_arch 3 0"),
+    P("fey_glade_ring", "Moonlit ring", "Nature", 5, 5, "F 0 0 4 4 moss; toadstool_ring 1 1; moonbloom 0 0; moonbloom 4 4; wisp_light 0 3"),
+    P("prison_guardroom", "Prison guardroom", "Dungeon", 6, 5, "F 0 0 5 4 stone; W 0 0 5 4; D 2 4 s iron; key_rack 0 1; table 2 1; chair 2 2; weapon_rack 4 0; monster_spawn 4 3 0 Guards"),
+    P("prison_yard", "Exercise yard", "Dungeon", 8, 6, "F 0 0 7 5 dirt; W 0 0 7 5; D 3 5 s barred locked; stocks 1 1; well 5 1; monster_spawn 4 4 0 Prisoners"),
+    P("prison_solitary", "Solitary cells", "Dungeon", 7, 3, "F 0 0 6 2 stone; W 0 0 6 2; W 1 0 1 0; W 3 0 3 0; W 5 0 5 0; D 1 0 s barred locked; D 3 0 s barred locked; D 5 0 s barred locked; D 3 2 s iron; bucket 1 0; shackles 3 0; bucket 5 0; key_rack 0 2"),
+    P("lighthouse_lamp", "Lamp room", "Buildings", 5, 5, "F 0 0 4 4 stone; W 0 0 4 4; D 2 4 s double; N 2 0 n; N 4 2 e; great_lamp 1 1; telescope 4 1; lantern 0 4"),
+    P("lighthouse_quarters", "Keeper's quarters", "Buildings", 6, 5, "F 0 0 5 4 wood_planks; W 0 0 5 4; D 2 4 s wood; N 2 0 n; bed 0 1; desk 3 0; chair 2 0 270; lantern 5 2"),
+    P("lighthouse_landing", "Cliff landing", "Buildings", 6, 4, "F 0 0 5 3 stone; F 0 0 5 0 water; F 0 1 5 1 shallows; rowboat 0 0 90; lobster_pots 3 1; lobster_pots 4 1; signal_bell 5 3"),
+    P("sunken_shrine", "Drowned shrine", "Dungeon", 7, 6, "F 0 0 6 5 marble; W 0 0 6 5; D 3 5 s iron; F 1 1 5 3 shallows; statue 3 0; giant_clam 3 2; basin 1 1; coral 5 1; kelp 0 3"),
+    P("sunken_garden", "Coral garden", "Dungeon", 6, 6, "F 0 0 5 5 shallows; F 1 2 4 3 water; coral 1 1; coral 2 2; coral 4 3; kelp 4 4; kelp 0 2; giant_clam 2 4"),
+    P("sunken_gallery", "Flooded gallery", "Dungeon", 9, 4, "F 0 0 8 3 marble; F 1 1 7 2 shallows; W 0 0 8 3; D 0 2 w iron; D 8 2 e iron; pillar 1 0; fallen_column 3 0; pillar 7 0; kelp 2 2; coral 6 2"),
     // ---- end #96
     // ---- #46 objects for existing settings: append above the end marker
+    P("pump_house", "Sluice pump house", "Dungeon", 7, 6, "F 0 0 6 5 brick; F 2 0 3 5 water; F 2 3 3 3 brick; W 0 0 6 5; D 0 3 w iron; X 2 0 n; X 3 0 n; X 2 5 s; X 3 5 s; outfall_pipe 0 1; silt_fan 2 1; sluice_wheel 5 3; pump_cylinder 5 1; lantern 6 2"),
     // ---- end #46
   ];
   const BY_ID = Object.fromEntries(PREFABS.map((p) => [p.id, p]));

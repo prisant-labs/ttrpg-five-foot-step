@@ -45,7 +45,8 @@ const IO = (() => {
     const st = Editor.state, L = Editor.level(), player = !!o.player, creatures = player && !!o.creatures;
     let cv;
     try { cv = Render2D.renderToCanvas(st.map, player ? playerView(L, { creatures }) : L, o.pxPerCell, { styleId: o.styleId, showGrid: o.showGrid, showLight: st.showLight, labels: player ? creatures : o.labels, dpr: Math.max(1, o.pxPerCell / 40) }); } catch (e) { UI.toast("Could not render the image: " + e.message, "error"); return; }
-    const name = fileName(st.map).replace(".battlemap.json", "") + "-" + (L.name.toLowerCase().replace(/[^a-z0-9]+/g, "-") || "level") + (player ? "-player" : "") + "-" + o.pxPerCell + "px.png";
+    // A Player copy goes to the players, so its file name carries neither the map name nor the level name (either can give the plot away).
+    const lvIdx = Math.max(0, st.map.levels.indexOf(L)), name = player ? "handout-level-" + (lvIdx + 1) + "-player-" + o.pxPerCell + "px.png" : fileName(st.map).replace(".battlemap.json", "") + "-" + (L.name.toLowerCase().replace(/[^a-z0-9]+/g, "-") || "level") + "-" + o.pxPerCell + "px.png";
     cv.toBlob(async (blob) => {
       if (!blob) { UI.toast("This browser could not encode an image that large. Try a smaller scale.", "error"); return; }
       const ok = await saveBlob(blob, name);
@@ -255,32 +256,72 @@ const IO = (() => {
   /* ---- Printing (#37): a print helper any page of true-size paper can go through, and the creature standee sheet built on it. ----
      Pages are canvases drawn at 300 dots per inch. printPages puts them in #printRoot as images sized in CSS inches, and the @media print rules in head.html show only that. */
   const PRINT_DPI = 300, PAPERS = { letter: { w: 2550, h: 3300 }, a4: { w: 2480, h: 3508 } };
+  /** Record the sheet's physical resolution immediately after the PNG header. */
+  async function pngAtDpi(blob, dpi) {
+    const chunk = new Uint8Array(21), fields = new DataView(chunk.buffer);
+    const ppm = Math.round(dpi / 0.0254);
+    fields.setUint32(0, 9); // data length
+    chunk.set([0x70, 0x48, 0x59, 0x73], 4); // pHYs
+    fields.setUint32(8, ppm); fields.setUint32(12, ppm); chunk[16] = 1; // both axes, metres
+    let crc = ~0;
+    for (const byte of chunk.subarray(4, 17)) {
+      crc ^= byte;
+      for (let bit = 0; bit < 8; bit++) crc = (crc >>> 1) ^ ((crc & 1) ? 0xedb88320 : 0);
+    }
+    fields.setUint32(17, ~crc);
+    const headerEnd = 33; // signature and IHDR
+    const parts = [blob.slice(0, headerEnd), chunk];
+    const src = new DataView(await blob.arrayBuffer());
+    let rest = headerEnd;
+    for (let pos = headerEnd; pos < src.byteLength; pos += 12 + src.getUint32(pos)) {
+      const type = src.getUint32(pos + 4);
+      if (type === 0x49444154) break; // IDAT: all resolution metadata precedes the pixels
+      if (type === fields.getUint32(4)) { // some canvas encoders supply their own pHYs
+        parts.push(blob.slice(rest, pos));
+        rest = pos + 12 + src.getUint32(pos);
+      }
+    }
+    return new Blob([...parts, blob.slice(rest)], { type: "image/png" });
+  }
   const SIDE_COLORS = { foe: "#c8372d", ally: "#2f7fd0", neutral: "#d9a521" }; // as the map token's ring (04-render2d.js SIDES)
   const SB_MARGIN = 0.4, SB_GUTTER = 0.12, SB_TAB = 0.5; // inches: the page margin, the gap between standees, and the depth of a base tab
+  function clearPrintPages() {
+    window.removeEventListener("afterprint", clearPrintPages);
+    document.body.classList.remove("printing-sheets");
+    const root = document.getElementById("printRoot");
+    for (const img of root.children) URL.revokeObjectURL(img.src);
+    root.replaceChildren();
+    document.getElementById("printPage")?.remove();
+  }
   /** Show canvases as full-sheet images in #printRoot and open the browser's print dialog. paper is "letter" or "a4". Resolves once the dialog has been asked for. */
   async function printPages(pages, paper) {
     const root = document.getElementById("printRoot");
-    let st = document.getElementById("printPage");
-    if (!st) { st = document.createElement("style"); st.id = "printPage"; document.head.append(st); }
-    st.textContent = "@page { size: " + (paper === "a4" ? "A4" : "letter") + "; margin: 0; }"; // each page already carries its own margin
-    const urls = [], imgs = [];
+    const imgs = [];
     for (const cv of pages) {
       const blob = await new Promise((res) => cv.toBlob(res, "image/png"));
-      if (!blob) throw new Error("This browser could not encode a page.");
-      const img = new Image(); img.src = URL.createObjectURL(blob); urls.push(img.src);
+      if (!blob) {
+        for (const img of imgs) URL.revokeObjectURL(img.src);
+        throw new Error("This browser could not encode a page.");
+      }
+      const img = new Image(); img.src = URL.createObjectURL(blob);
       img.style.width = cv.width / PRINT_DPI + "in"; img.style.height = cv.height / PRINT_DPI + "in"; img.alt = "";
       await img.decode().catch(() => {}); imgs.push(img);
     }
+    clearPrintPages();
+    const st = document.createElement("style"); st.id = "printPage";
+    st.textContent = "@page { size: " + (paper === "a4" ? "A4" : "letter") + "; margin: 0; }";
+    document.head.append(st);
     root.replaceChildren(...imgs);
-    window.addEventListener("afterprint", () => { root.replaceChildren(); urls.forEach((u) => URL.revokeObjectURL(u)); }, { once: true });
-    window.print();
+    document.body.classList.add("printing-sheets");
+    window.addEventListener("afterprint", clearPrintPages, { once: true });
+    try { window.print(); } catch (err) { clearPrintPages(); throw err; }
   }
   /** Save canvases as PNG files through the same route as the map image: name-1.png, name-2.png. Resolves true, false (no download route) or null (declined). */
   async function savePages(pages, base) {
     for (let i = 0; i < pages.length; i++) {
       const blob = await new Promise((res) => pages[i].toBlob(res, "image/png"));
       if (!blob) return false;
-      const ok = await saveBlob(blob, base + "-" + (i + 1) + ".png");
+      const ok = await saveBlob(await pngAtDpi(blob, PRINT_DPI), base + "-" + (i + 1) + ".png");
       if (!ok) return ok;
     }
     return true;
@@ -353,7 +394,7 @@ const IO = (() => {
   }
 
   return { init, save, exportPng, noteChange: () => markDirty(), pickFile, loadText, loadFile, markClean, flushAutosave, peekAutosave, restoreAutosave, selfCheck, toJSON, fileName, isDirty: () => dirty,
-    printPages, savePages, standeeItems, standeeLayout, standeePages, standeeSize };
+    clearPrintPages, printPages, savePages, standeeItems, standeeLayout, standeePages, standeeSize };
 })();
 
 /* ======================================================================

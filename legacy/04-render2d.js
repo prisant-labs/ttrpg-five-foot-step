@@ -591,8 +591,316 @@ const Render2D = (() => {
     },
     // Rows go directly above a lane's own end marker.
     // ---- #96 new settings: append above the end marker
+    dragon_eggs(c, w, h) {
+      c.save(); c.scale(w, h);
+      kDisc(c, 0.5, 0.53, 0.44, MAT.woodDk, 4);
+      for (const [x, y] of [[0.36, 0.58], [0.65, 0.4]]) {
+        kDisc(c, x, y, 0.19, [0, "#83bab0"]);
+        if (DETAIL) { circ(c, x - 0.05, y, 0.036, "#315851"); circ(c, x + 0.04, y + 0.06, 0.023, "#315851"); }
+      }
+      c.restore();
+    },
+    great_skull(c, w, h) {
+      c.save(); c.scale(w, h);
+      for (const flip of [false, true]) {
+        c.save(); if (flip) { c.translate(1, 0); c.scale(-1, 1); }
+        kPoly(c, [0.36,0.4, 0.16,0.29, 0.07,0.04, 0.08,0.35, 0.28,0.56], MAT.sand); c.restore();
+      }
+      kPoly(c, [0.2,0.39, 0.5,0.24, 0.8,0.39, 0.73,0.63, 0.61,0.67, 0.57,0.94, 0.42,0.94, 0.35,0.68, 0.24,0.61], MAT.cloth);
+      poly(c, [0.26,0.43, 0.44,0.51, 0.36,0.61], "#3d302b"); poly(c, [0.74,0.43, 0.56,0.51, 0.64,0.61], "#3d302b");
+      c.restore();
+    },
+    coin_scatter(c, w, h) {
+      c.save(); c.scale(w, h);
+      for (const [x,y,r] of [[0.42,0.5,0.23],[0.64,0.55,0.19],[0.38,0.64,0.18],[0.48,0.42,0.18],[0.78,0.29,0.11]]) circ(c, x, y, r, "#f4c956", "#875216");
+      c.restore();
+    },
+    scorch_mark(c, w, h) {
+      c.save(); c.scale(w, h);
+      // A sooty centre and three trailing streaks show where the breath crossed the stone.
+      c.translate(0.51, 0.51); c.rotate(-0.46); c.scale(1, 0.66);
+      const soot = c.createRadialGradient(0.08, 0, 0.04, 0, 0, 0.47);
+      soot.addColorStop(0, "rgba(31,21,19,.88)"); soot.addColorStop(0.58, "rgba(52,36,30,.6)"); soot.addColorStop(1, "rgba(67,46,35,0)");
+      c.fillStyle = soot; c.fillRect(-0.48, -0.48, 0.96, 0.96);
+      for (const [x, y] of [[-0.52,-0.16],[-0.57,0.08],[-0.41,0.25]]) {
+        poly(c, [x,y, 0.07,y - 0.07, 0.19,y, -0.04,y + 0.06], "rgba(48,31,24,.46)");
+      }
+      c.restore();
+    },
+    portrait(c, w, h) {
+      c.save(); c.scale(w, h);
+      kBlock(c, 0.06, 0.26, 0.88, 0.48, MAT.gold); kBlock(c, 0.15, 0.32, 0.70, 0.35, MAT.woodDk); kDisc(c, 0.5, 0.47, 0.12, MAT.cloth);
+      c.restore();
+    },
+    dust_sheet(c, w, h) {
+      c.save(); c.scale(w, h);
+      kPoly(c, [0.04,0.81, 0.13,0.27, 0.35,0.15, 0.64,0.24, 0.85,0.34, 0.97,0.83, 0.7,0.76, 0.47,0.86, 0.25,0.75], MAT.cloth);
+      poly(c, [0.34,0.28, 0.29,0.74, 0.39,0.66], "#afa697");
+      c.restore();
+    },
+    grand_stair(c, w, h) {
+      c.save(); c.scale(w, h);
+      kPoly(c, [0.08,0.9, 0.24,0.10, 0.76,0.10, 0.92,0.9], MAT.woodDk);
+      for (let i = 0; i < 4; i++) kBlock(c, 0.24 - i * 0.035, 0.16 + i * 0.18, 0.52 + i * 0.07, 0.14, MAT.wood);
+      kBlock(c, 0.39, 0.13, 0.22, 0.72, MAT.red);
+      c.restore();
+    },
+    tall_clock(c, w, h) {
+      c.save(); c.scale(w, h);
+      kBlock(c, 0.24, 0.11, 0.52, 0.8, MAT.woodDk); kDisc(c, 0.5, 0.37, 0.23, MAT.cloth);
+      poly(c, [0.46,0.21, 0.53,0.37, 0.61,0.42, 0.47,0.41], "#3d3228"); kDisc(c, 0.5, 0.72, 0.09, MAT.gold);
+      c.restore();
+    },
+    harpsichord(c, w, h) {
+      c.save(); c.scale(w, h);
+      kPoly(c, [0.08,0.19, 0.31,0.13, 0.49,0.32, 0.74,0.37, 0.92,0.49, 0.91,0.85, 0.09,0.85], MAT.woodDk);
+      kBlock(c, 0.14, 0.62, 0.72, 0.18, MAT.cloth);
+      c.fillStyle = "#45372c"; for (let i = 0; i < 5; i++) c.fillRect(0.2 + 0.14 * i, 0.62, 0.04, 0.09);
+      c.restore();
+    },
+    candelabra(c, w, h) {
+      c.save(); c.scale(w, h);
+      kBlock(c, 0.44, 0.39, 0.12, 0.49, MAT.gold); kBlock(c, 0.12, 0.43, 0.76, 0.13, MAT.gold);
+      for (const x of [0.17,0.5,0.83]) kPoly(c, [x-0.1,0.39, x-0.07,0.26, x+0.02,0.10, x+0.1,0.32, x+0.07,0.42], MAT.gold);
+      c.restore();
+    },
+    beached_hull(c, w, h) {
+      c.save(); c.scale(w, h);
+      kPoly(c, [0.02,0.39, 0.23,0.15, 0.73,0.18, 0.98,0.48, 0.75,0.82, 0.24,0.77], MAT.woodDk);
+      kPoly(c, [0.12,0.42, 0.29,0.27, 0.71,0.30, 0.86,0.48, 0.70,0.68, 0.27,0.62], MAT.wood);
+      kPoly(c, [0.43,0.69, 0.50,0.72, 0.63,0.13, 0.58,0.06], MAT.cloth);
+      c.restore();
+    },
+    contraband(c, w, h) {
+      c.save(); c.scale(w, h);
+      kBlock(c, 0.08, 0.21, 0.66, 0.67, MAT.wood); kBlock(c, 0.47, 0.1, 0.44, 0.47, MAT.woodDk);
+      kPoly(c, [0.07,0.21, 0.51,0.18, 0.75,0.53, 0.52,0.81, 0.16,0.64], [0,"#487a78"]);
+      c.restore();
+    },
+    figurehead(c, w, h) {
+      c.save(); c.scale(w, h);
+      kPoly(c, [0.21,0.87, 0.40,0.49, 0.24,0.3, 0.31,0.11, 0.57,0.09, 0.78,0.35, 0.61,0.34, 0.75,0.66, 0.61,0.9], MAT.wood);
+      kPoly(c, [0.39,0.19, 0.58,0.17, 0.7,0.3, 0.47,0.32], MAT.gold);
+      c.restore();
+    },
+    tide_pool(c, w, h) {
+      c.save(); c.scale(w, h);
+      kPoly(c, [0.03,0.55, 0.20,0.20, 0.61,0.1, 0.92,0.34, 0.84,0.76, 0.44,0.88, 0.13,0.76], MAT.stone);
+      poly(c, [0.14,0.55, 0.29,0.32, 0.61,0.22, 0.79,0.4, 0.73,0.66, 0.45,0.76, 0.23,0.66], "#478c9b");
+      c.restore();
+    },
+    wind_bent_tree(c, w, h) {
+      c.save(); c.scale(w, h);
+      kPoly(c, [0.11,0.88, 0.22,0.64, 0.55,0.29, 0.65,0.32, 0.41,0.65, 0.32,0.91], MAT.wood);
+      kPoly(c, [0.16,0.53, 0.25,0.28, 0.55,0.1, 0.96,0.16, 0.78,0.28, 0.98,0.37, 0.68,0.41, 0.78,0.49, 0.41,0.61], MAT.greenDk);
+      c.restore();
+    },
+    floating_rock(c, w, h) {
+      c.save(); c.scale(w, h);
+      circ(c, 0.48, 0.76, 0.19, "#596476"); kPoly(c, [0.1,0.36, 0.35,0.13, 0.72,0.13, 0.91,0.34, 0.61,0.59, 0.41,0.73, 0.25,0.54], MAT.stone);
+      poly(c, [0.12,0.36, 0.44,0.43, 0.72,0.18, 0.35,0.16], "#c6d4db");
+      c.restore();
+    },
+    mooring_post(c, w, h) {
+      c.save(); c.scale(w, h);
+      kDisc(c, 0.5, 0.51, 0.39, MAT.woodDk); kDisc(c, 0.5, 0.51, 0.29, MAT.sand); kDisc(c, 0.5, 0.51, 0.16, MAT.wood);
+      c.restore();
+    },
+    rope_bridge(c, w, h) {
+      c.save(); c.scale(w, h);
+      for (const y of [0.08,0.32,0.56,0.8]) kBlock(c, 0.07, y, 0.86, 0.16, MAT.wood);
+      for (const x of [0.14,0.8]) kBlock(c, x, 0.02, 0.06, 0.96, MAT.sand);
+      c.restore();
+    },
+    giant_table(c, w, h) {
+      c.save(); c.scale(w, h);
+      kBlock(c, 0.06, 0.14, 0.88, 0.74, MAT.woodDk);
+      for (const y of [0.18, 0.4, 0.62]) kBlock(c, 0.04, y, 0.92, 0.20, MAT.wood, 0.03);
+      for (const x of [0.13, 0.87]) kDisc(c, x, 0.5, 0.036, MAT.iron, 0);
+      c.restore();
+    },
+    giant_chair(c, w, h) {
+      c.save(); c.translate(w, h); c.scale(-w, -h);
+      kBlock(c, 0.17, 0.23, 0.66, 0.63, MAT.wood);
+      kBlock(c, 0.12, 0.10, 0.76, 0.22, MAT.woodDk);
+      for (const x of [0.13, 0.74]) kBlock(c, x, 0.32, 0.13, 0.42, MAT.woodDk);
+      c.restore();
+    },
+    giant_bed(c, w, h) {
+      c.save(); c.scale(w, h);
+      kBlock(c, 0.11, 0.09, 0.78, 0.84, MAT.woodDk);
+      kBlock(c, 0.16, 0.13, 0.68, 0.24, MAT.cloth);
+      kPoly(c, [0.13,0.41, 0.33,0.33, 0.65,0.40, 0.86,0.32, 0.85,0.76, 0.93,0.89, 0.65,0.84, 0.52,0.94, 0.38,0.83, 0.13,0.9], MAT.sand);
+      c.restore();
+    },
+    giant_tankard(c, w, h) {
+      c.save(); c.scale(w, h);
+      kRing(c, 0.70, 0.52, 0.20, 0.12, MAT.iron);
+      kDisc(c, 0.42, 0.5, 0.34, MAT.wood, 0); kDisc(c, 0.42, 0.5, 0.24, MAT.gold, 4);
+      c.restore();
+    },
+    giant_hearth(c, w, h) {
+      c.save(); c.scale(w, h);
+      kBlock(c, 0.04, 0.09, 0.92, 0.81, MAT.stone);
+      kBlock(c, 0.17, 0.32, 0.66, 0.51, MAT.iron, 0.1, 4);
+      for (const x of [0.36, 0.54, 0.65]) fireDisc(c, x, 0.6, 0.13);
+      c.restore();
+    },
+    moonbloom(c, w, h) {
+      c.save(); c.scale(w, h);
+      circ(c, 0.5, 0.5, 0.45, "rgba(187,157,255,.22)");
+      for (const [x,y] of [[0.34,0.5],[0.57,0.34],[0.59,0.64]]) kDisc(c, x, y, 0.20, [0,"#ddd3ff"]);
+      circ(c, 0.50, 0.50, 0.11, "#fce499");
+      c.restore();
+    },
+    wisp_light(c, w, h) {
+      c.save(); c.scale(w, h);
+      circ(c, 0.5, 0.49, 0.42, "rgba(108,208,252,.28)");
+      kPoly(c, [0.36,0.60, 0.43,0.40, 0.72,0.09, 0.64,0.45, 0.71,0.64, 0.53,0.77], [0,"#7bc9ed"]);
+      circ(c, 0.49, 0.56, 0.19, "#e8feff");
+      c.restore();
+    },
+    living_arch(c, w, h) {
+      c.save(); c.scale(w, h);
+      kPoly(c, [0.05,0.77, 0.16,0.4, 0.48,0.24, 0.83,0.38, 0.96,0.78, 0.81,0.73, 0.73,0.51, 0.51,0.44, 0.26,0.53, 0.19,0.79], MAT.woodDk);
+      for (const x of [0.24,0.49,0.74]) kDisc(c, x, 0.37, 0.16, MAT.green);
+      c.restore();
+    },
+    briar_throne(c, w, h) {
+      c.save(); c.scale(w, h);
+      kPoly(c, [0.16,0.81, 0.21,0.52, 0.08,0.13, 0.34,0.32, 0.48,0.08, 0.62,0.32, 0.89,0.13, 0.78,0.58, 0.85,0.84], MAT.greenDk);
+      kBlock(c, 0.27, 0.52, 0.46, 0.28, MAT.wood);
+      kDisc(c, 0.35, 0.37, 0.11, MAT.red);
+      c.restore();
+    },
+    toadstool_ring(c, w, h) {
+      c.save(); c.scale(w, h);
+      for (let i = 0; i < 8; i++) {
+        const a = i * Math.PI / 4, x = 0.5 + 0.34 * Math.cos(a), y = 0.5 + 0.34 * Math.sin(a);
+        circ(c, x, y, 0.087, "#ae494e", "#643744"); circ(c, x-0.018, y-0.02, 0.026, "#fff0c8");
+      }
+      c.restore();
+    },
+    plank_cot(c, w, h) {
+      c.save(); c.scale(w, h);
+      kBlock(c, 0.16, 0.07, 0.68, 0.86, MAT.woodDk);
+      for (const x of [0.19,0.50]) kBlock(c, x, 0.13, 0.28, 0.73, MAT.wood);
+      kBlock(c, 0.19, 0.13, 0.59, 0.17, MAT.sand);
+      c.restore();
+    },
+    bucket(c, w, h) {
+      c.save(); c.scale(w, h);
+      kDisc(c, 0.50, 0.53, 0.35, MAT.wood, 0); kDisc(c, 0.50, 0.53, 0.25, MAT.woodDk, 4);
+      kBar(c, 0.23, 0.50, 0.47, 0.15, 0.07, MAT.metal); kBar(c, 0.47, 0.15, 0.77, 0.50, 0.07, MAT.metal);
+      c.restore();
+    },
+    key_rack(c, w, h) {
+      c.save(); c.scale(w, h);
+      kBlock(c, 0.10, 0.10, 0.80, 0.37, MAT.woodDk);
+      kRing(c, 0.45, 0.43, 0.19, 0.083, MAT.gold);
+      kBar(c, 0.49, 0.59, 0.64, 0.89, 0.10, MAT.gold); kBar(c, 0.61, 0.81, 0.74, 0.75, 0.08, MAT.gold);
+      c.restore();
+    },
+    stocks(c, w, h) {
+      c.save(); c.scale(w, h);
+      kBlock(c, 0.05, 0.23, 0.90, 0.55, MAT.wood);
+      for (const [x,r] of [[0.21,0.095],[0.50,0.16],[0.79,0.095]]) circ(c, x, 0.5, r, "#302823");
+      c.restore();
+    },
+    great_lamp(c, w, h) {
+      const x = w / 2, y = h / 2, r = Math.min(x, y);
+      kDisc(c, x, y, r * 0.9, MAT.iron, 0); kRing(c, x, y, r * 0.72, r * 0.20, MAT.gold);
+      circ(c, x, y, r * 0.51, "#fff1a8"); circ(c, x, y, r * 0.27, "#fffde8");
+      for (const sign of [-1, 1]) kBlock(c, x + sign * r * 0.58 - 0.06, y - r * 0.32, 0.12, r * 0.64, MAT.gold);
+    },
+    signal_bell(c) {
+      kBar(c, 0.1, 0.19, 0.89, 0.19, 0.13, MAT.woodDk);
+      kPoly(c, [0.43,0.22, 0.57,0.22, 0.65,0.35, 0.69,0.59, 0.84,0.74, 0.16,0.74, 0.31,0.59, 0.35,0.35], MAT.gold);
+      kDisc(c, 0.5, 0.8, 0.09, MAT.iron);
+    },
+    lobster_pots(c) {
+      for (const [x,y] of [[0.08,0.14],[0.36,0.52]]) {
+        kBlock(c, x, y, 0.57, 0.36, MAT.wood, 0.12, 2);
+        kDisc(c, x + 0.28, y + 0.18, 0.095, MAT.woodDk, 4);
+        if (DETAIL) for (const dx of [0.1,0.46]) kBar(c, x+dx, y+0.035, x+dx, y+0.325, 0.035, MAT.hay);
+      }
+    },
+    telescope(c) {
+      kBar(c, 0.21, 0.85, 0.56, 0.49, 0.07, MAT.wood); kBar(c, 0.81, 0.79, 0.56, 0.49, 0.07, MAT.wood);
+      kBar(c, 0.16, 0.73, 0.78, 0.24, 0.18, MAT.gold); kBar(c, 0.64, 0.35, 0.82, 0.2, 0.28, MAT.iron);
+    },
+    coral(c) {
+      const m = [0, "#ee795f"];
+      for (const [x,y,u,v] of [[0.47,0.85,0.52,0.23],[0.48,0.67,0.17,0.44],[0.19,0.47,0.16,0.23],[0.51,0.54,0.8,0.37],[0.79,0.4,0.85,0.18]])
+        kBar(c,x,y,u,v,0.14,m);
+    },
+    kelp(c) {
+      for (const [x,y,bend] of [[0.12,0.19,-0.14],[0.48,0.07,0.17],[0.86,0.29,-0.14]])
+        kPoly(c,[0.48,0.91, x+bend,0.6, x,y, x+0.10,0.39, 0.57,0.79], [0,"#376f47"]);
+    },
+    giant_clam(c) {
+      kPoly(c,[0.09,0.48, 0.15,0.2, 0.34,0.12, 0.5,0.17, 0.7,0.1, 0.89,0.23, 0.93,0.49, 0.59,0.8, 0.4,0.83], [0,"#bd8f9e"]);
+      for (const x of [0.22,0.49,0.77]) kBar(c,0.5,0.71,x,0.25,0.045,[0,"#efd3c1"]);
+      kDisc(c,0.50,0.62,0.16,[0,"#faf2dd"]); kBar(c,0.27,0.8,0.73,0.8,0.12,[0,"#986c87"]);
+    },
+    fallen_column(c,w,h) {
+      kBlock(c,0.09,0.18,w-0.18,h-0.36,MAT.stone,0.13,2);
+      kBlock(c,0.08,0.11,0.25,h-0.22,MAT.stone,0.04); kBlock(c,w-0.33,0.11,0.25,h-0.22,MAT.stone,0.04);
+      if (DETAIL) for (const y of [0.35,0.56]) line(c,[0.37,y,w-0.4,y],MAT.stone[2]);
+    },
     // ---- end #96
     // ---- #46 objects for existing settings: append above the end marker
+    sluice_wheel(c) {
+      const red = ["#ff9476", "#dc503d"], cx = 0.5, cy = 0.4, R = 0.3;
+      kBlock(c, 0.2, 0.62, 0.6, 0.28, MAT.iron, 0.06); kBlock(c, 0.36, 0.54, 0.28, 0.14, MAT.iron, 0.04);
+      if (DETAIL) thin(c, 0.6, () => { for (const x of [0.27, 0.73]) kDisc(c, x, 0.76, 0.035, MAT.metal, 16); circ(c, 0.5, 0.79, 0.03, MAT.iron[2]); });
+      for (let i = 0; i < 3; i++) { const a = 0.35 + i * Math.PI / 3, dx = Math.cos(a) * R, dy = Math.sin(a) * R; kBar(c, cx - dx, cy - dy, cx + dx, cy + dy, 0.05, red); }
+      kRing(c, cx, cy, R, 0.085, red);
+      if (DETAIL && !SKETCH) { c.save(); const a = Math.atan2(LY, LX); c.lineWidth = 0.03; c.beginPath(); c.arc(cx, cy, R + 0.02, a - 0.8, a + 0.8); c.strokeStyle = col(ramp(red[1])[3]); c.stroke(); c.restore(); }
+      kDisc(c, cx, cy, 0.095, MAT.gold); circ(c, cx, cy, 0.04, MAT.gold[2]);
+    },
+    pump_cylinder(c, w, h) {
+      const cx = 0.5, cy = 1.45, R = 0.39, vd = "#5a9c86";
+      if (DETAIL) kBlock(c, 0.12, 1.07, 0.76, 0.76, MAT.metal, 0.07);
+      if (DETAIL) thin(c, 0.6, () => { for (const [x, y] of [[0.17, 1.13], [0.83, 1.13], [0.17, 1.79], [0.83, 1.79]]) kDisc(c, x, y, 0.035, MAT.metal, 16); });
+      kBar(c, 0.06, 1.42, 0.4, 1.42, 0.14, ["#8dc4ad", vd]);
+      kDisc(c, cx, cy, R, [0, vd]);
+      if (DETAIL && !SKETCH) {
+        c.save(); const a = Math.atan2(-LY, -LX); c.lineWidth = 0.06; c.lineCap = "round"; c.globalAlpha *= 0.85; c.beginPath(); c.arc(cx, cy, R * 0.68, a - 0.7, a + 0.7); c.strokeStyle = "#d08a52"; c.stroke(); c.restore();
+        for (const [x, y] of [[0.62, 1.6], [0.34, 1.62], [0.64, 1.3]]) circ(c, x, y, 0.035, "#8fc9b0");
+      }
+      if (DETAIL) { kRing(c, cx, cy, R - 0.02, 0.04, MAT.iron); thin(c, 0.6, () => { for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4 + 0.4; circ(c, cx + Math.cos(a) * (R - 0.02), cy + Math.sin(a) * (R - 0.02), 0.022, MAT.metal[0]); } }); }
+      if (DETAIL) kDisc(c, cx, cy, 0.1, MAT.iron);
+      kBar(c, 0.8, 0.14, 0.4, 1.72, DETAIL ? 0.08 : 0.11, MAT.metal);
+      kDisc(c, 0.47, cy, 0.075, MAT.gold); kDisc(c, 0.8, 0.14, 0.1, MAT.wood);
+    },
+    outfall_pipe(c, w, h) {
+      const mx = 1.58, my = 0.5, ink = "#251c19";
+      poly(c, [1.3, 0.8, 1.6, 0.84, 1.78, 1.02, 1.5, 1.03, 1.28, 0.95], "#5e8c34");
+      poly(c, [1.7, 0.6, 1.98, 0.64, 2.14, 0.8, 1.9, 0.86, 1.68, 0.76], "#27414d");
+      kBlock(c, 0.09, 0.2, 1.15, 0.6, MAT.clay, 0.1, 2);
+      thin(c, 0.7, () => { for (const x of [0.5, 0.88]) kBlock(c, x, 0.16, 0.08, 0.68, MAT.clay, 0.02); });
+      if (DETAIL) thin(c, 0.85, () => line(c, [0.64, 0.2, 0.76, 0.42, 0.68, 0.48, 0.86, 0.8], MAT.clay[2]));
+      poly(c, [0.6, 0.2, 0.72, 0.2, 0.68, 0.3], "#2a1a12");
+      kBlock(c, 1.14, 0.1, 0.18, 0.8, MAT.clay, 0.04);
+      kDisc(c, mx, my, 0.34, MAT.clay, 0);
+      circ(c, mx, my, 0.23, ink);
+      if (DETAIL) thin(c, 0.6, () => { for (const y of [0.2, 0.5, 0.8]) kDisc(c, 1.23, y, 0.03, MAT.iron, 16); });
+      circ(c, mx + LX * 0.05, my + LY * 0.05, 0.14, "#0d0908");
+      if (DETAIL && !SKETCH) { c.save(); const a = Math.atan2(-LY, -LX); c.lineWidth = 0.035; c.beginPath(); c.arc(mx, my, 0.23, a - 0.9, a + 0.9); c.strokeStyle = col(ramp(MAT.clay[1])[0]); c.stroke(); c.restore(); }
+    },
+    silt_fan(c, w, h) {
+      // A fan spreading from the pipe's mouth at the left edge: wet dark silt near the source, paler drying tips. Parchment inks the edge with a thin line; Tactical and Painted lay it in as solid tones with a brown edge.
+      const k = SKETCH ? ["#876a3c", "#64462a", "#33240f"] : ["#ead7a6", "#cdac6e", "#9a7845"], fan = (r0, a0, a1, n) => { const p = [0, 0.5 - 0.1 * r0]; for (let i = 0; i <= n; i++) { const a = a0 + (a1 - a0) * i / n, r = r0 * [1, 0.92, 0.98, 0.9][i % 4]; p.push(r * Math.cos(a), 0.5 + r * Math.sin(a)); } p.push(0, 0.5 + 0.1 * r0); return p; }, P = fan(1.8, -0.2, 1, 12);
+      c.save(); if (!SKETCH) c.globalAlpha *= 0.65;
+      thin(c, SKETCH ? 0.6 : 0.8, () => poly(c, P, k[0], SKETCH ? INK : "rgba(90,62,30,.8)")); poly(c, fan(1.2, -0.15, 0.95, 8), k[1]); poly(c, fan(0.62, -0.1, 0.9, 4), k[2]);
+      if (DETAIL) {
+        pathPts(c, P, true, 0); c.clip();
+        thin(c, 0.7, () => { for (const r of [0.7, 1.0, 1.35, 1.65]) { c.beginPath(); c.arc(0, 0.5, r, -0.2, 1); c.strokeStyle = col(SKETCH ? INK : "#8a6c40"); c.stroke(); } });
+        for (let i = 0; i < 7; i++) { const r = 0.95 + 0.7 * hash(i, 3, 17), a = 0.05 + 0.8 * hash(i, 5, 19); circ(c, r * Math.cos(a), 0.5 + r * Math.sin(a), 0.025 + 0.02 * hash(i, 7, 23), "#4a3820"); }
+      }
+      c.restore();
+    },
     // ---- end #46
   };
 
@@ -1267,9 +1575,9 @@ const Render2D = (() => {
     "pine_tree", "dead_tree", "palm_tree", "bush", "stump", "log", "cactus", "nest", "hedge", "fence", "palisade", "signpost", "tent", "cart", "scarecrow", "hitching_post", "archery_target", "training_dummy", "ballista", "anvil", "lever", "cannon", "capstan", "wheel", "mast", "rowboat", "spiral_stairs", "rope", "lantern", "candles", "street_lamp", "geyser", "banner"]);
   // One line per lane; a lane edits only its own.
   // #96 lane C (nine new settings)
-  [].forEach((id) => KIT_ICONS.add(id));
+  ["dragon_eggs", "great_skull", "portrait", "dust_sheet", "grand_stair", "tall_clock", "harpsichord", "candelabra", "beached_hull", "contraband", "figurehead", "wind_bent_tree", "floating_rock", "mooring_post", "giant_table", "giant_chair", "giant_bed", "giant_tankard", "giant_hearth", "moonbloom", "wisp_light", "living_arch", "briar_throne", "plank_cot", "bucket", "key_rack", "stocks", "great_lamp", "signal_bell", "lobster_pots", "telescope", "coral", "kelp", "giant_clam", "fallen_column"].forEach((id) => KIT_ICONS.add(id));
   // #46 lane B (objects for existing settings)
-  [].forEach((id) => KIT_ICONS.add(id));
+  ["sluice_wheel", "pump_cylinder", "outfall_pipe"].forEach((id) => KIT_ICONS.add(id));
   let kitCache = new Map(), kitPx = 0, kitPass = 0, kitKeep = 0, kitSig = "", kitFull = -1, kitBuilt = 0, kitOff = false, kitDirect = false, kitSharp = false, kitProbe = false, kitEdge = 0;
   const KIT_PAD = 0.2; // cells of margin (and 2 more pixels) around the object's box in its copy. Measured for every kit icon, style, quarter turn and Parchment pen setting at 5 to 320 px a cell, at its own size and at 3x3: none draws more than 0.05 cell plus 2 pixels past its box (17 px at 320 px a cell; up to 18 px a cell, at most 2 px)
   const KIT_CAP = 12e6, KIT_MAX = 600, KIT_BIG = 160000; // pixels of copies kept (at most about 48 MB), looks kept, and the largest copy (so at least 75 of the largest fit). Measured with 88 kit objects (before the reeds, ladder and stairs_up left the set, which can only lower it), a 2880 x 1800 screen at 256 device px a cell over the forest sample in Parchment holds 8.4 million pixels of looks; at 128 px a cell and below, under 4 million

@@ -1,0 +1,49 @@
+# R1.4 (core first): workflow outline
+
+Plan: [stage R1.4](../../2026-12-13-modernization-run.md#r14-core-first-the-four-core-files-become-real-modules). Shared rules: [README.md](README.md).
+
+## Shape
+
+Shape A, two invocations: C0, then C1.
+
+## Agents
+
+| Role | Model | Effort | Count | Job |
+|---|---|---|---|---|
+| Implementer | sonnet | medium | 2 | One per pull request |
+| Verifier | haiku | low | 2 | Re-run proofs |
+| Reviewer | sonnet | medium | 1 | C1: re-run the export comparison independently and read its result |
+
+## Items
+
+| Id | Branch | Specific to this item |
+|---|---|---|
+| C0 | `test/core-single-door` | `tests/door-window-types.test.ts` imports from `../src/core`, not from `../src/core/gridwalk-core`. No other change. |
+| C1 | `refactor/core-first` | See below. |
+
+## Brief text for C1
+
+- GOAL: The four core files are real ES modules under `src/core/`, imported by the editor and by the tests. The generated copy's content, its sync script and the `cat` build are gone.
+- WHY: Today a script copies four `legacy/` files into `src/core/gridwalk-core.js`, and CI fails when the copy is stale. One set of files, imported by both, removes the copy and the check.
+- HOW THE CORE IS REACHED, and why. `src/core/index.ts` is the one entry today. It reads `export * from "./gridwalk-core.js"; export * from "./nav";`. `src/core/nav.ts` imports from `./gridwalk-core.js` too. The types come from `src/core/gridwalk-core.d.ts`, which sits beside that file. Keep all three as they are. Replace only the content of `gridwalk-core.js`: it becomes a four-line hand-written file that re-exports the four modules. The type check and vitest then reach the core through the same file, `nav`'s exports survive, and no `allowJs` is needed yet.
+- WHAT TO DO:
+  1. `git mv legacy/01-model.js src/core/model.js`, `legacy/01b-library.js src/core/library.js`, `legacy/02-history.js src/core/history.js`, `legacy/06-generators.js src/core/generators.js`.
+  2. In each, add import lines at the top for the names it uses from the other three, and one `export { ... }` line at the bottom. Export every name another file uses, in the core or in the editor's sections. Write each import path with no file extension: `./model`, not `./model.js`. Change nothing in between.
+  3. **Before you replace anything**, write and run a one-time comparison of the generated `src/core/gridwalk-core.js` with the new modules. Every name the generated file exports must still be exported, with identical `toString()` for every function and equal JSON for every table. Extra exports are expected; list them. Paste the result into the pull request.
+  4. Replace the content of `src/core/gridwalk-core.js` with `export * from "./model"; export * from "./library"; export * from "./history"; export * from "./generators";` and a one-line comment that says the file is hand-written and goes away in T11.
+  5. Teach `scripts/vite-sections.mjs` to join only the five remaining sections, and to import the core's names at the top of the joined module.
+  6. Delete `scripts/sync-core.mjs`, `scripts/build-legacy.sh`, `legacy/head.html`, `legacy/foot.html`, the `sync-core` and `build-legacy` scripts, the old-build target of the browser tests, the test that compared `index.html` with `head.html`, and the step "Generated core is in sync with legacy/" in `.github/workflows/ci.yml`.
+  7. In `AGENTS.md`, remove `npm run sync-core` and `npm run build-legacy` from the commands, and the sentence that says never to edit the generated core by hand.
+- RULES: Keep the CI job id `build-and-test`; branch protection names it. Do not create `src/core/index.js` or `src/core/index.d.ts`; `index.ts` already exists. Do not edit `src/core/index.ts`, `src/core/nav.ts` or `src/core/gridwalk-core.d.ts`. `scripts/fp-ab.cjs` must still build the baseline from git history; F3 gave it the means. Do not edit an allow-file.
+- ALREADY RULED OUT: Two pull requests for the move and the deletions. `sync-core.mjs` and the `cat` build both read the four files, so moving them breaks both at once. Requiring the export lists to be equal; the editor's sections use names the generated core never exported. Turning `allowJs` on here; it arrives with T0.
+- PROOFS: M1 for each of the four files. M2 for every module. P1 to P7. P1 carries the weight: the fingerprints and the map sweep run on the new modules. P6 matters here too: `npm run typecheck` must pass with the tests still typed by `gridwalk-core.d.ts`.
+
+## Gates
+
+- A name the generated core exported is missing or differs: stop the stage.
+- `npm run typecheck` and `npm test` both pass, and both reach the core through `src/core/index.ts`.
+- C1 will return `VERDICT: ask JP`. It deletes four files and removes about 2,200 generated lines. Add it to "Waiting for the owner", and say in the short report that **lane A is idle until the answer comes**. Stage R1.5 builds on C1 and cannot start. Lane B's stage R1.8 (Bird's-eye) and lane C continue. C1 does not hold the `package.json` slot while it waits; after the yes it is rebased, its lockfile is regenerated, and its proofs are run again.
+
+## Budget
+
+Five agents. Two to three hours, plus the wait for the owner's yes.

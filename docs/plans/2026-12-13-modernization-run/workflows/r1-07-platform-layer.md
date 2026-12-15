@@ -1,0 +1,62 @@
+# R1.7 (platform layer): workflow outline
+
+Plan: [stage R1.7](../../2026-12-13-modernization-run.md#r17-platform-layer), and section 2.2 for the capability table. Shared rules: [README.md](README.md).
+
+## Shape
+
+- L0: Shape B (design, challenge, check). One invocation.
+- L1 to L4: Shape A, one pull request per invocation, in order. They all edit `io.ts` and `ui.ts`.
+
+## Agents
+
+| Role | Model | Effort | Count | Job |
+|---|---|---|---|---|
+| Scout | haiku | low | 1 | L0: list every call site of the browser features in section 2.2, with file and line, as the code now is |
+| Designer | opus | high | 1 | L0: the interface and the contract tests |
+| Challenger | opus | high | 1 | L0: attack the interface against the desktop column of section 2.2 |
+| Checker | sonnet | medium | up to 6 | L0: test each attack against the code |
+| Implementer | sonnet | medium | 4 | L1 to L4 |
+| Verifier | haiku | low | 4 | Proofs |
+
+The L0 invocation has nine agents at most. If the challenger returns more than six attacks, the orchestrator checks the six most severe and logs how many it dropped.
+
+## Items
+
+| Id | Branch | Moves behind the interface |
+|---|---|---|
+| L0 | `feat/platform-interface` | Nothing yet. Adds `src/platform/types.ts` and `tests/platform-contract.ts`. |
+| L1 | `feat/platform-storage` | Preferences and the autosave slot |
+| L2 | `feat/platform-files` | Open, Save, PNG export, drag and drop |
+| L3 | `feat/platform-rest` | Clipboard, the Bird's-eye window, the share address, the start-up link, outside links, the pointer-lock flag |
+| L4 | `feat/platform-guard` | The rule in `scripts/check-deps.mjs`; the desktop stub; the build-time choice of adapter |
+
+## Brief text
+
+**Designer.**
+- GOAL: One TypeScript interface that covers every row of the capability table, and a contract test suite that any adapter must pass.
+- RULES: No browser type appears in the interface: no `File`, no `Blob`, no `Window`. Use bytes, text and plain objects. Preferences and the autosave slot are synchronous in the interface, because the editor relies on `localStorage` throwing inside the click when the disk is full. Opening the Bird's-eye window and writing to the clipboard start inside the click that asked, with no `await` first, because Safari refuses them otherwise. Files, the map library and sign-in return promises. The start-up link parser accepts a key it does not know and reports it, so a later optional chunk can claim it. The interface serves Run 2 and Run 3 too: include the library store and the sign-in start and callback as types now, with no implementation.
+- WHY: The web adapter must behave exactly as the editor does today. The desktop adapter comes two runs later and must fit without changing the editor again.
+
+**Challenger.**
+- GOAL: Concrete cases where this interface fails on the desktop or changes behaviour on the web.
+- WHAT TO ATTACK: Save versus Save As when a path is remembered. A file opened by "Open with" before the page has loaded. Two windows and one autosave slot. A storage call that becomes asynchronous and reorders start-up. The Bird's-eye handoff when the second window has a different origin. A deep link that arrives during a save. A method the Mac's web view cannot implement. A full disk during the Bird's-eye handoff: does the notice still appear inside the click? Bird's-eye opened in Safari after an `await`. A start-up link whose key this build does not know, arriving before an optional chunk has loaded.
+- WHAT TO RETURN: Each attack as steps, with what happens and what should happen.
+
+**Implementer, L1 to L3.**
+- GOAL: Move the named call sites behind the interface. On the web, nothing changes.
+- RULES: The web adapter contains today's code, moved. The storage keys do not change. `shareBase()` keeps its exact logic on the web. The seam tests in `e2e/editor-seams.cjs` are not to be edited; if one fails, the move changed behaviour.
+- PROOFS: The seam tests. The contract tests in Chromium, Firefox and WebKit. They include a storage stub that throws `QuotaExceededError`, and a spy that shows `window.open` and each clipboard write start before the method returns. P1 to P7.
+
+**Implementer, L4.**
+- GOAL: `npm run check:deps` fails when a file outside `src/platform/` uses `localStorage`, `navigator.clipboard`, `window.open`, a download link or `location.hash`. `src/platform/index.ts` selects the adapter from a build-time value, so the web bundle holds no desktop code.
+- PROOFS: A planted `localStorage` call in `src/editor/ui.ts` fails the check. A search of the built web bundle finds no desktop adapter name.
+
+## Gates
+
+- Every confirmed attack is folded into the interface before L1 starts.
+- A seam test that must change to pass stops the stage.
+- One hand check goes on the owner's release checklist, because the WebKit test browser only approximates Safari: in Safari, open Bird's-eye in a new tab from the editor. It does not block the stage.
+
+## Budget
+
+Up to 17 agents. Eight to twelve hours.

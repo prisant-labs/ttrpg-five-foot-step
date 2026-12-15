@@ -208,6 +208,22 @@ const Raycaster = (() => {
     },
   };
   const GEN = {
+    paper(c, a, b, r, o, h) {
+      c.fillStyle = a; c.fillRect(0, 0, T, T);
+      for (let x = 0; x < T; x += 16) {
+        c.fillStyle = mixc(a, b, 0.24 + r() * 0.07); c.fillRect(x, 0, 6, 41);
+        for (const y of [10,28]) pg(c, mixc(a, b, 0.36), [x+9,y, x+12,y-4, x+15,y, x+12,y+4]);
+      }
+      c.fillStyle = mixc(b, "#42332f", 0.65); c.fillRect(0, 40, T, 24);
+      for (let x = 0; x < T; x += 32) {
+        c.fillStyle = mixc(b, "#514034", 0.75); c.fillRect(x+3, 45, 26, 16);
+      }
+      c.fillStyle = mixc(a, b, 0.7); c.fillRect(0, 40, T, 3);
+      if (h) {
+        c.save(); hiLines(c, h, 1, 0, 62, 39, 24, "rgba(255,255,255,.075)", true);
+        hiLines(c, h, 1, 45, 62, 16, 12, "rgba(0,0,0,.12)", false); c.restore();
+      }
+    },
     blocks(c, a, b, r, o, h, sf) {
       const rows = o.rows || 4, cols = o.cols || 2, bh = T / rows, bw = T / cols;
       c.fillStyle = b; c.fillRect(0, 0, T, T);
@@ -492,6 +508,8 @@ const Raycaster = (() => {
     },
   };
   const GEN_OF = { // setting.textures3d gen names -> generator and options
+    giant_block: ["blocks", { rows: 2, cols: 1, offset: 32 }],
+    wallpaper: ["paper", {}],
     stone_block: ["blocks", { rows: 4, cols: 2 }], brick: ["blocks", { rows: 8, cols: 4 }], carved_stone: ["blocks", { rows: 2, cols: 1, band: 1 }], overgrown_stone: ["blocks", { rows: 4, cols: 2, moss: 1 }],
     timber_frame: ["timber", {}], planks_v: ["planks", {}], planks_h: ["planks", { h: 1 }], beams: ["planks", { h: 1, beams: 1 }], flagstone: ["blocks", { rows: 2, cols: 2, offset: 0 }],
     rough: ["noise", { n: 110, s: 6 }], packed_dirt: ["noise", { n: 90, s: 4 }], forest_floor: ["noise", { n: 150, s: 3 }], canopy: ["noise", { n: 170, s: 7 }], cobble: ["cobble", {}], sky: ["noise", {}],
@@ -831,8 +849,275 @@ const Raycaster = (() => {
     unknown(c) { box(c, 14, 14, 36, 36, "#c44fb5"); },
     // Rows go directly above a lane's own end marker.
     // ---- #96 new settings: append above the end marker
+    dragon_eggs(c) {
+      kPg(c, K.woodD, [3,46, 22,39, 40,40, 61,47, 52,62, 12,62]);
+      for (const [x, y, r] of [[24, 34, 20], [40, 39, 16]]) {
+        c.save(); c.translate(x, y); c.scale(0.34, 1); kOrb(c, 0, 0, r, "#83bab0");
+        pg(c, "#466960", [-6,-8, 1,-6, -3,-1]); pg(c, "#466960", [3,3, 8,4, 6,9]); c.restore();
+      }
+      kGround(c);
+    },
+    great_skull(c) {
+      kPg(c, "#c3ad8c", [22,36, 9,25, 4,3, 4,33, 17,48]);
+      kPg(c, "#c3ad8c", [42,36, 55,25, 60,3, 60,33, 47,48]);
+      kPg(c, K.cloth, [17,29, 27,19, 39,19, 48,30, 46,45, 39,48, 37,62, 26,62, 24,48, 17,43]);
+      pg(c, K.woodD, [19,32, 29,37, 23,45]); pg(c, K.woodD, [45,32, 35,37, 41,45]);
+      pg(c, K.woodD, [32,49, 35,57, 29,57]); kGround(c);
+    },
+    portrait(c) {
+      kBox(c, 8, 5, 48, 56, K.gold); kBox(c, 13, 10, 38, 45, "#323042");
+      kPg(c, "#68536b", [16,51, 20,40, 30,34, 41,38, 49,51]);
+      kOrb(c, 32, 25, 9, "#c6a48b"); pg(c, "#443642", [22,26, 22,18, 29,13, 39,17, 42,27, 36,20, 28,20]);
+      c.fillStyle = "#57404b"; c.fillRect(26,24,3,2); c.fillRect(34,24,3,2); c.fillRect(30,30,4,1);
+    },
+    dust_sheet(c) {
+      kPg(c, K.cloth, [2,59, 7,29, 15,22, 21,8, 36,7, 42,27, 54,28, 62,57, 48,54, 34,62, 17,54]);
+      c.save(); c.translate(T/2,0); c.scale(0.43,1);
+      pg(c, "#c1baa9", [-6,17, 5,27, 0,51, -4,40]); c.restore();
+      pg(c, "#b7af9f", [7,56, 14,29, 19,23, 15,50]); pg(c, "#b7af9f", [38,18, 43,32, 47,52, 41,44]);
+      kGround(c);
+    },
+    grand_stair(c) {
+      for (let i = 0; i < 5; i++) kBox(c, 16-i*3, 16+i*8, 32+i*6, 10, i%2 ? K.wood : K.woodL);
+      kPg(c, K.woodD, [2,43, 15,3, 18,4, 7,48, 7,61, 3,61]);
+      kPg(c, K.woodD, [62,43, 49,3, 46,4, 57,48, 57,61, 61,61]);
+      for (const x of [5,59]) {
+        c.save(); c.translate(x,43); c.scale(0.52,1); kOrb(c, 0, 0, 4, K.gold); c.restore();
+      }
+      kGround(c);
+    },
+    tall_clock(c) {
+      kBox(c, 19, 13, 26, 47, K.woodD); kBox(c, 16, 5, 32, 25, K.wood); kOrb(c, 32, 17, 10, K.cloth);
+      pg(c, K.iron, [31,9, 33,10, 33,16, 39,18, 38,20, 30,18]); kBox(c, 31, 31, 2, 15, K.gold);
+      kOrb(c, 32, 48, 5, K.gold); kBox(c, 16, 58, 32, 5, K.wood); kGround(c);
+    },
+    harpsichord(c) {
+      for (const x of [6,46,55]) {
+        c.save(); c.translate(x,0); c.scale(0.43,1); kCyl(c, -3, 37, 6, 24, K.woodD); c.restore();
+      }
+      kPg(c, K.woodD, [2,24, 18,8, 31,17, 39,23, 60,26, 58,42, 3,42]);
+      kBox(c, 5, 31, 50, 7, K.cloth);
+      for (let i = 0; i < 9; i++) kBox(c, 7+i*5, 31, 1.5, 4, K.iron); kGround(c);
+    },
+    candelabra(c) {
+      kBox(c, 20, 57, 24, 5, K.gold); kCyl(c, 29, 22, 6, 36, K.gold);
+      kPg(c, K.gold, [7,26, 13,26, 15,33, 31,39, 48,33, 51,26, 57,26, 53,38, 32,46, 11,38]);
+      for (const [x,y] of [[10,26],[32,19],[54,26]]) {
+        kBox(c, x-3, y-8, 6, 10, K.cloth); pg(c, K.fireL, [x-3,y-8, x-4,y-13, x+1,y-20, x+4,y-13, x+2,y-8]);
+      } kGround(c);
+    },
+    beached_hull(c) {
+      kPg(c, K.woodD, [1,27, 16,38, 47,37, 63,23, 58,48, 44,58, 17,56, 6,46]);
+      pg(c, K.woodL, [4,31, 18,41, 45,41, 60,29, 57,35, 45,45, 16,44]);
+      c.save(); c.translate(T/2,0); c.scale(0.5,1);
+      kPg(c, K.wood, [-11,38, -7,17, -3,4, 1,9, 6,3, 2,22, -3,38]); c.restore(); kGround(c);
+    },
+    contraband(c) {
+      kBox(c, 5, 28, 32, 31, K.wood); kBox(c, 31, 12, 27, 46, K.woodD);
+      kPg(c, "#497d79", [4,28, 29,24, 34,14, 57,12, 48,32, 43,48, 23,40, 10,45]); kGround(c);
+    },
+    figurehead(c) {
+      kBox(c, 16, 54, 32, 8, K.woodD);
+      kPg(c, K.wood, [16,54, 23,36, 13,29, 10,18, 24,26, 34,27, 49,34, 43,41, 34,39, 38,54]);
+      kOrb(c, 31, 16, 10, K.woodL); kPg(c, K.gold, [20,14, 22,6, 30,4, 37,7, 45,14, 32,11]); kGround(c);
+    },
+    wind_bent_tree(c) {
+      kPg(c, K.woodD, [8,62, 16,47, 23,29, 36,16, 42,18, 32,35, 24,52, 23,60]);
+      kPg(c, K.greenD, [8,32, 18,16, 32,7, 46,5, 63,9, 50,15, 62,19, 46,23, 54,27, 31,30, 20,38]);
+      pg(c, "#688d61", [18,23, 34,10, 53,9, 41,16]); kGround(c);
+    },
+    floating_rock(c) {
+      kPg(c, K.stoneD, [3,24, 17,10, 41,6, 60,20, 54,38, 34,57, 16,45]);
+      pg(c, "#bdc7d0", [5,24, 19,12, 40,8, 53,17, 28,29]); pg(c, "#8999a5", [28,30, 54,19, 46,36, 34,52]);
+    },
+    mooring_post(c) {
+      kCyl(c, 21, 10, 22, 51, K.woodD);
+      for (const y of [24,30,36]) kBox(c, 16, y, 32, 5, "#c5ad81"); kGround(c);
+    },
+    giant_table(c) {
+      c.save(); c.translate(T / 2, 0); c.scale(0.375, 1);
+      for (const x of [-64, 43]) kCyl(c, x, 26, 19, 38, K.woodD);
+      kBox(c, -71, 21, 142, 13, K.wood); kBox(c, -75, 13, 150, 11, K.woodL);
+      kBox(c, -56, 44, 112, 5, K.woodD); c.restore();
+      kGround(c);
+    },
+    giant_chair(c) {
+      for (const x of [12,45]) kBox(c, x, 41, 7, 23, K.woodD);
+      kPg(c, K.woodD, [12,40, 9,7, 31,2, 54,7, 51,40]);
+      for (const x of [17,29,41]) kBox(c, x, 11, 6, 25, K.woodL);
+      kBox(c, 9, 36, 46, 10, K.wood);
+      kGround(c);
+    },
+    giant_bed(c) {
+      c.save(); c.translate(T / 2, 0); c.scale(0.268, 1);
+      for (const x of [-96, 84]) kBox(c, x, 29, 13, 35, K.woodD);
+      kBox(c, -103, 25, 206, 23, K.wood); kBox(c, -95, 13, 39, 15, K.cloth, 2);
+      kPg(c, "#a88a69", [-52,16, 91,14, 100,38, 78,48, 54,39, 22,52, 3,42, -26,48, -48,38], 2); c.restore();
+      kGround(c);
+    },
+    giant_tankard(c) {
+      kPg(c, K.iron, [43,18, 58,19, 62,27, 60,42, 52,48, 42,47, 43,40, 52,39, 55,27, 43,26]);
+      kCyl(c, 6, 11, 40, 51, K.wood); for (const y of [14,49]) kBox(c, 7, y, 38, 6, K.iron);
+      kBox(c, 6, 9, 40, 7, K.cloth, 2);
+      kGround(c);
+    },
+    giant_hearth(c) {
+      c.save(); c.translate(T / 2, 0); c.scale(1.5 / 2.8, 1);
+      kBox(c, -55, 8, 110, 56, K.stoneD);
+      kBox(c, -43, 20, 86, 44, "#332c29"); kBox(c, -58, 1, 116, 13, K.stone);
+      for (const x of [-53,40]) kBox(c, x, 14, 13, 50, K.stone);
+      kBox(c, -40, 56, 80, 8, K.iron);
+      for (const [x,r] of [[-23,10],[-7,15],[12,12],[29,8]]) fire(c, x, 56, r);
+      c.restore(); kGround(c);
+    },
+    moonbloom(c) {
+      c.save(); c.translate(T / 2, 0); c.scale(0.34, 1);
+      for (const [x,y] of [[-27,31],[0,17],[26,30]]) {
+        kCyl(c, x-2, y, 5, 64-y, K.green);
+        for (const [dx,dy] of [[-7,0],[5,-5],[4,6]]) kOrb(c, x+dx, y+dy, 8, "#e3d7ff");
+        orb(c, x, y+1, 4, "#ffde95");
+      } c.restore();
+      kGround(c);
+    },
+    wisp_light(c) {
+      // A floating billboard is only 0.4 cell high. Keep its bright core round at the drawn width.
+      c.save(); c.translate(T / 2, 0); c.scale(0.4 / 0.92, 1); c.translate(-T / 2, 0);
+      pg(c, "#74bef0", [19,44, 29,29, 41,19, 49,5, 46,30, 52,45, 44,53, 25,55]);
+      orb(c, 33, 43, 12, "#c1edff"); orb(c, 32, 43, 6, "#f8ffff");
+      c.restore();
+    },
+    living_arch(c) {
+      kCyl(c, 3, 24, 11, 40, K.woodD); kCyl(c, 50, 24, 11, 40, K.woodD);
+      kPg(c, K.wood, [3,35, 8,17, 23,6, 42,5, 56,16, 61,36, 51,29, 45,18, 31,14, 19,20, 12,33]);
+      for (const [x,y] of [[12,20],[24,10],[40,9],[51,18]]) kOrb(c, x, y, 7, K.green);
+      kGround(c);
+    },
+    briar_throne(c) {
+      kPg(c, K.woodD, [10,64, 17,43, 5,13, 21,23, 31,3, 41,22, 59,11, 48,45, 54,64, 44,64, 37,49, 24,49, 18,64]);
+      kBox(c, 14, 38, 37, 10, K.wood);
+      for (const [x,y] of [[14,24],[31,16],[48,26]]) kOrb(c, x, y, 5, K.red);
+      kGround(c);
+    },
+    plank_cot(c) {
+      c.save(); c.translate(T / 2, 0); c.scale(0.375, 1);
+      for (const x of [-62,52]) kBox(c, x, 33, 9, 31, K.woodD);
+      kBox(c, -68, 26, 136, 15, K.wood); kBox(c, -60, 14, 33, 14, "#bba98b", 2);
+      kBox(c, -25, 23, 89, 5, K.woodL); c.restore();
+      kGround(c);
+    },
+    bucket(c) {
+      c.save(); c.translate(T / 2, 0); c.scale(0.34, 1);
+      ln(c, K.iron, 4, [-21,32, -16,12, 0,4, 15,11, 21,33]);
+      kCyl(c, -24, 25, 48, 37, K.wood); kBox(c, -23, 30, 46, 5, K.iron);
+      kBox(c, -22, 54, 44, 4, K.iron); c.restore();
+      kGround(c);
+    },
+    key_rack(c) {
+      kBox(c, 28, 21, 8, 43, K.woodD); kBox(c, 7, 8, 50, 20, K.wood);
+      ln(c, K.gold, 4, [24,18, 18,23, 18,33, 25,39, 36,37, 41,28, 37,20, 24,18]);
+      ln(c, K.gold, 5, [30,37, 42,52, 47,47]);
+      kGround(c);
+    },
+    stocks(c) {
+      c.save(); c.translate(T / 2, 0); c.scale(0.55, 1);
+      for (const x of [-44,35]) kBox(c, x, 7, 9, 57, K.woodD);
+      kBox(c, -48, 13, 96, 30, K.wood);
+      for (const [x,r] of [[-29,5],[0,10],[29,5]]) orb(c, x, 28, r, "#312722");
+      c.restore();
+      kGround(c);
+    },
+    great_lamp(c) {
+      c.save(); c.translate(T / 2, 0); c.scale(0.6, 1);
+      kCyl(c,-50,53,100,11,K.iron); kCyl(c,-38,39,76,15,K.gold); kCyl(c,-31,6,62,35,"#ffe6a0");
+      for (const y of [8,15,23,31,38]) kBox(c,-34,y,68,2,K.gold);
+      for (const x of [-39,34]) kBox(c,x,5,5,40,K.iron);
+      kCyl(c,-42,0,84,6,K.gold); c.restore(); kGround(c);
+    },
+    signal_bell(c) {
+      for (const x of [7,52]) kBox(c,x,6,5,58,K.woodD);
+      kBox(c,4,3,56,7,K.wood); kOrb(c,32,48,4,K.iron);
+      kPg(c,K.gold,[26,11,38,11,43,19,45,34,52,44,12,44,19,35,21,20],2); kGround(c);
+    },
+    lobster_pots(c) {
+      c.save(); c.translate(T / 2,0); c.scale(0.49,1);
+      for (const [x,y] of [[-59,26],[-8,10]]) {
+        kBox(c,x,y,63,36,K.wood,2); kOrb(c,x+31,y+17,11,K.woodD,4);
+        for (const dx of [8,51]) kBox(c,x+dx,y,4,36,K.woodL);
+      }
+      c.restore(); kGround(c);
+    },
+    telescope(c) {
+      for (const x of [12,32,52]) kPg(c,K.wood,[29,26,35,26,x+3,64,x-2,64]);
+      kPg(c,K.gold,[6,32,47,7,54,18,12,41],2); kPg(c,K.iron,[39,9,52,1,61,16,48,24]); kGround(c);
+    },
+    coral(c) {
+      const stem = "#ea806a", tip = "#ffaf88";
+      kPg(c,stem,[26,64,31,43,23,32,21,20,28,28,35,32,39,16,45,6,43,23,38,39,41,50,36,64],2);
+      for (const [x,y,u,v] of [[27,35,16,27],[16,28,12,14],[17,25,21,16],[34,45,45,35],[45,36,52,19],[48,29,58,25],[39,23,34,12],[43,13,49,4]]) {
+        kPg(c,stem,[x-3,y+2,x+3,y+2,u+2,v,u-2,v],2); kOrb(c,u,v,3,tip);
+      }
+      kGround(c);
+    },
+    kelp(c) {
+      for (const [x,y,dx,col] of [[9,12,10,"#447d4d"],[29,0,13,"#609958"],[51,7,-11,"#367357"]])
+        kPg(c,col,[30,64,x,44,x+dx,25,x,y,x+dx+8,22,x+8,44,38,63],2);
+      kGround(c);
+    },
+    giant_clam(c) {
+      c.save(); c.translate(T/2,0); c.scale(0.57,1);
+      kPg(c,"#b48d9e",[-50,28,-42,9,-21,4,0,8,19,2,40,8,50,26,25,46,-24,46],2);
+      for (const x of [-35,-15,14,36]) kPg(c,"#e3beb2",[0,44,x-3,11,x+2,12]);
+      kOrb(c,0,37,12,"#fff3dc"); kPg(c,"#996c87",[-50,38,-19,49,16,48,49,36,34,58,6,64,-27,59],2);
+      c.restore(); kGround(c);
+    },
+    fallen_column(c) {
+      c.save(); c.translate(T / 2, 0); c.scale(0.3375, 1);
+      // The flutes follow the shaft to a splintered break. Their scallops continue around the cut face.
+      kPg(c,K.stone,[-76,12, 67,0, 62,10, 82,8, 73,20, 90,24, 77,34, 86,44, 68,48, 74,54, -73,63],2);
+      for (const [y,end] of [[20,65],[33,77],[47,76],[57,65]]) {
+        kPg(c,K.stoneD,[-70,y, end,y-10, end-5,y-7, -70,y+4]);
+        kPg(c,"#c4c7c9",[-70,y-1, end-2,y-11, end,y-10, -70,y+1]);
+      }
+      const face = [];
+      for (let i = 0; i < 48; i++) {
+        const angle = i * Math.PI / 24, rad = i % 4 === 2 ? 0.86 : 1;
+        face.push(-68 + 23 * rad * Math.cos(angle), 37 + 26 * rad * Math.sin(angle));
+      }
+      kPg(c,"#c3c5c6",face,2);
+      kPg(c,K.stoneD,[-80,27,-70,32,-68,38,-58,45,-70,40,-73,34]);
+      c.restore(); kGround(c);
+    },
     // ---- end #96
     // ---- #46 objects for existing settings: append above the end marker
+    sluice_wheel(c) {
+      const R = KIT.ramp("#dc503d"), arc = (a, b, w, k, r) => { c.beginPath(); c.arc(32, 24, r || 20, a, b); c.strokeStyle = k; c.lineWidth = w; c.stroke(); };
+      kBox(c, 17, 54, 30, 10, K.iron); kBox(c, 24, 47, 16, 8, K.ironL); orb(c, 21, 59, 1.6, K.ironL); orb(c, 43, 59, 1.6, K.ironL);
+      kCyl(c, 29, 30, 6, 22, K.ironL);
+      for (let i = 0; i < 3; i++) { const a = 0.35 + i * Math.PI / 3, dx = Math.cos(a) * 20, dy = Math.sin(a) * 20, nx = -Math.sin(a) * 1.9, ny = Math.cos(a) * 1.9; kPg(c, "#dc503d", [32 - dx + nx, 24 - dy + ny, 32 + dx + nx, 24 + dy + ny, 32 + dx - nx, 24 + dy - ny, 32 - dx - nx, 24 - dy - ny]); }
+      arc(0, 7, 9.6, R[3]); arc(0.75 * Math.PI, 1.75 * Math.PI, 6.6, R[1]); arc(-0.25 * Math.PI, 0.75 * Math.PI, 6.6, R[2]); arc(1.05 * Math.PI, 1.5 * Math.PI, 1.8, R[0], 21.6);
+      kOrb(c, 32, 24, 6.5, K.gold); kOrb(c, 32, 24, 2.6, KIT.ramp(K.gold)[3], 0); kGround(c);
+    },
+    pump_cylinder(c) {
+      const vd = "#5a9c86";
+      kBox(c, 7, 58, 40, 6, K.ironL); orb(c, 11, 61, 1.5, K.iron); orb(c, 43, 61, 1.5, K.iron);
+      kBox(c, 2, 35, 12, 7, vd); kBox(c, 1, 32, 4, 12, K.iron);
+      kCyl(c, 13, 20, 26, 38, vd); ln(c, "#cf8a55", 2.2, [16.5, 28, 16.5, 50]); orb(c, 30, 42, 2, "#8fc9b0"); orb(c, 24, 33, 1.5, "#8fc9b0");
+      kCyl(c, 11, 23, 30, 5, K.ironL); kCyl(c, 11, 50, 30, 5, K.ironL);
+      for (const x of [15, 22, 29, 36]) { orb(c, x, 25.5, 1.1, K.iron); orb(c, x, 52.5, 1.1, K.iron); }
+      kCyl(c, 15, 15, 22, 7, "#6aa893"); kCyl(c, 27, 6, 6, 12, K.iron);
+      kPg(c, K.ironL, [5, 6, 9, 1, 60, 13, 58, 18]);
+      kOrb(c, 30, 9, 3.4, K.gold); kOrb(c, 8, 4, 4.6, K.woodD); kGround(c);
+    },
+    outfall_pipe(c) {
+      const t = (x) => 22 - 0.257 * (x - 2), b = (x) => 53 + 0.178 * (x - 2);
+      kPg(c, K.clay, [2, 22, 37, 13, 47, 17, 47, 61, 2, 53], 2);
+      for (const x of [13, 25]) kPg(c, K.clay, [x, t(x) - 2, x + 4, t(x + 4) - 2, x + 4, b(x + 4) + 2, x, b(x) + 2]);
+      ln(c, "#663c29", 2.5, [9, 21, 17, 32, 12, 36, 21, 46]); pg(c, "#2a1a12", [10, 19.6, 17, 18, 14, 24]);
+      pg(c, "#5e8c34", [29, 53, 45, 56, 50, 64, 36, 64, 27, 60]); pg(c, "#27414d", [49, 56, 57, 58, 62, 64, 50, 64]);
+      kOrb(c, 39, 39, 23, K.clay, 0); kOrb(c, 39, 39, 19.5, K.clay);
+      orb(c, 40, 40, 13.5, "#251c19"); orb(c, 43, 43, 8, "#0d0908");
+      c.beginPath(); c.arc(40, 40, 14, 0.9 * Math.PI, 1.55 * Math.PI); c.strokeStyle = KIT.ramp(K.clay)[0]; c.lineWidth = 2; c.stroke(); kGround(c);
+    },
     // ---- end #46
   };
   /* Creatures (#37): the body shape's drawing from Render2D.kit.FIGS, drawn on the 64-unit grid T like every sprite, so it is correct at 64 and 128 px.
@@ -861,8 +1146,9 @@ const Raycaster = (() => {
   const FLOAT = { note_pin: 0.5, monster_spawn: 0.45, treasure: 0.45, npc: 0.45, boss: 0.45, objective: 0.45 };
   // One pair of lines per lane; a lane edits only its own.
   // #96 lane C (nine new settings)
-  Object.assign(FULLBRIGHT, {});
-  Object.assign(FLOAT, {});
+  Object.assign(FULLBRIGHT, { candelabra: 1, giant_hearth: 1, moonbloom: 1, wisp_light: 1, great_lamp: 1 });
+  Object.assign(FLOAT, { floating_rock: 0.4, wisp_light: 0.5 });
+  Object.assign(FLICKER, { giant_hearth: FIRE, candelabra: FIRE }); // lit objects flicker like the other fires
   // #46 lane B (objects for existing settings)
   Object.assign(FULLBRIGHT, {});
   Object.assign(FLOAT, {});
@@ -1471,6 +1757,7 @@ const Raycaster = (() => {
   /* ---- Sound in Walk: quiet beds made with the Web Audio API. A browser preference (gridwalk.ambience), off by default, never in the map and never part of a drawn frame.
      Nothing is created until Walk starts with the preference on. The noise comes from a local seeded generator. ---- */
   const AMB_FIRE = new Set(["torch", "brazier", "campfire", "forge", "fireplace", "fire", "bonfire", "lava"]), AMB_WATER = new Set(["water", "shallows"]);
+  AMB_FIRE.add("giant_hearth"); // the Giant's hall hearth crackles like the other fires
   const AMB_MIX = { drip: 0.5, wind: 0.4, sea: 0.45, fire: 0.6 }, AMB_MASTER = 0.5;
   let ambOn = false, ambVol = 0.5, ambCtx = null, ambNodes = null, ambTimer = 0, ambOff = 0, ambLevel = null, ambFires = [], ambSeed = 0x5eed1234;
   function ambRnd() { ambSeed = (ambSeed + 0x6d2b79f5) | 0; let t = Math.imul(ambSeed ^ (ambSeed >>> 15), 1 | ambSeed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }
@@ -1478,7 +1765,7 @@ const Raycaster = (() => {
   function ambTargets() {
     const z = { drip: 0, wind: 0, sea: 0, fire: 0 };
     if (!active || !lv) return z;
-    const open = !!lv.sky, coast = map.settingId === "coast";
+    const open = !!lv.sky, coast = ["coast", "cove"].includes(map.settingId);
     if (open) z.wind = 1; else z.drip = 1;
     if (open || coast) {
       let dw = 99;
