@@ -7,7 +7,7 @@
 //   npm run screenshots:fetch -- --run <run id>  one run, by its id
 //
 // Add --accept to copy the screenshots that differ (the ones in the artifact's diff/ folder) into e2e/reference/.
-// Add --accept-all to copy all 16 compared screenshots, as `npm run screenshots:accept` does. Use that after an intended
+// Add --accept-all to copy every compared screenshot, as `npm run screenshots:accept` does. Use that after an intended
 // first-person change that still passes, because a passing screenshot has no diff image.
 //
 // Look at the diff images it lists before you accept. The download goes to _local/ci-shots/pr<NN>/ (or run-<run id>/

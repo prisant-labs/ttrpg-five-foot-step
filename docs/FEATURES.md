@@ -283,7 +283,7 @@ Creature tokens are a kind of object, found in the Creatures row of the Object t
 - **On the map.** A token stands upright whichever way the object is turned.
 - **In first person.** You see the whole figure, lit by the room. A flyer hovers above the floor. A giant is scaled down to fit under a ceiling.
 - **In a Player copy.** Creatures are left out unless you tick Creatures in the Export dialog.
-- **In Bird's-eye.** The 3D viewer does not draw creature figures yet. It has no model for any creature, so each one shows as a flat plate.
+- **In Bird's-eye (unreleased).** Each creature stands as its own picture on an upright card, over a round base in its side's colour. It turns to face the camera, leans back as you tilt the view toward the top, and stands straight when you walk. A map loaded from a file, rather than opened from the editor, still shows each creature as a flat plate.
 
 Creatures block neither movement nor sight.
 
@@ -488,7 +488,7 @@ Bird's-eye shows the current map in a three.js viewer, inside the editor where t
 - An orbit overview of the map, with a cutaway of the chosen level.
 - Every level at once, **Stacked** or **Side by side**.
 - A walk mode with hinged doors, and travel between levels on stairs and ladders.
-- Its own model for most object types. Most of these models are **(unreleased)**. A creature shows as a flat plate for now, and the four Sewers pump house objects show as plain blocks or a flat plate.
+- Its own model for most object types. Most of these models are **(unreleased)**. A creature shows as a standee, its own picture on an upright card **(unreleased)**, and the four Sewers pump house objects show as plain blocks or a flat plate.
 - Soft contact shadows, drifting embers and rising smoke **(unreleased)**.
 - Water, shallows, swamp and lava that move **(unreleased)**.
 - Pools of light on the floor around light sources **(unreleased)**.
