@@ -74,7 +74,7 @@ Status on 2026-12-15: the editor is 922,986 bytes. That leaves 577,014 bytes of 
 - #76 (hover card) and #82 (library filter round) moved into stage 7 on 2026-12-14.
 - The whole-run review is done. The backlog refresh merged as [#187 (backlog refresh)](https://github.com/prisant-labs/ttrpg-five-foot-step/pull/187).
 - The release notes, `docs/releases/v0.6.0.md`, are in [#173 (v0.6.0 release notes)](https://github.com/prisant-labs/ttrpg-five-foot-step/pull/173), which is still open. After it merges, ask the owner about the release.
-- The review's own small fixes (the standee dialog, three setting descriptions, the hearth flicker and the Parchment key hints) follow in a separate pull request, with this docs correction.
+- The review's own small fixes (the standee dialog, three setting descriptions, the hearth flicker and the Parchment key hints) are in [#192 (small fixes from the review)](https://github.com/prisant-labs/ttrpg-five-foot-step/pull/192), and its stale documents are corrected in [#193 (docs corrections from the review)](https://github.com/prisant-labs/ttrpg-five-foot-step/pull/193).
 - Write the session report of the agentic run.
 
 ## Ground rules
