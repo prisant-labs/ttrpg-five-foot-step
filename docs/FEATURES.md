@@ -30,7 +30,7 @@ The product is the **phase 1 editor**. It is one HTML file with no install and n
 | Populate | Place creature tokens with a foe, ally or neutral ring and an automatic number **(unreleased)**. |
 | Build upward | Add levels, and link stairs, ladders, trapdoors, hatches, ropes and portals between them. |
 | Generate | Nine seeded generators build dungeons, caves, towns, cities, wilderness, ships, towers and arenas. The same seed always gives the same map. |
-| Look | Three map styles: Tactical, Parchment and Painted. Grid, light and the level below can each be switched off. |
+| Look | Four map styles: Tactical, Parchment, Painted, and Print **(beta)**, a white-paper look that saves ink, with thinner walls on the outside of a room or cave. Grid, light and the level below can each be switched off. |
 | Walk | A first-person view with doors, stairs, hazards, lighting, fog and a minimap. |
 | See in 3D | Bird's-eye, a 3D overview of the same map. It works on the website only. |
 | Hand out | Export a PNG, with a Player copy that hides secrets. Print creatures as paper standees or a guide for copying a map onto your mat **(unreleased)**. |
@@ -154,7 +154,7 @@ The right part shows messages, the square under the pointer in squares and feet,
 | File menu | File in the top bar | Pick a setting (new map), Open, Picture of this level (PNG), Player copy (PNG), Print creature standees, Print mat sheet (labeled Beta). |
 | Map menu | The map name in the top bar | Rename map, Change setting, New map from a setting. |
 | Level menu | A right-click on a level | Rename, Move up, Move down, Duplicate, Delete level. |
-| Style menu | Style in the top bar | The three styles, each drawn in the current setting. |
+| Style menu | Style in the top bar | The four styles, each drawn in the current setting. |
 | Setting picker | The setting in the top bar, or Setting in the rail | Every setting as a card. A pick changes the whole map's setting in one undo step. |
 | Share | Share in the top bar | Link, File (.json) and Image (.png). |
 | Preferences | The gear | First-person detail, Smooth scaling, Sound in Walk, Reduce motion. |
@@ -574,7 +574,7 @@ File, "Picture of this level (PNG)…" exports the current level.
 | Option | Choices |
 |---|---|
 | Scale | 32, 50, 70, 100 or 140 pixels per square. 70 is the default. |
-| Style | Any of the three styles. |
+| Style | Any of the four styles. |
 | Grid | On or off. |
 | Labels | On or off. |
 | Player copy | Hides what players should not see. |
