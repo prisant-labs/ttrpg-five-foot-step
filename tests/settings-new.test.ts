@@ -32,6 +32,14 @@ const inventory = {
     objects: ["plank_cot", "bucket", "key_rack", "stocks"],
     rooms: ["prison_guardroom", "prison_yard", "prison_solitary"],
   },
+  lighthouse: {
+    objects: ["great_lamp", "signal_bell", "lobster_pots", "telescope"],
+    rooms: ["lighthouse_lamp", "lighthouse_quarters", "lighthouse_landing"],
+  },
+  sunken: {
+    objects: ["coral", "kelp", "giant_clam", "fallen_column"],
+    rooms: ["sunken_shrine", "sunken_garden", "sunken_gallery"],
+  },
 };
 
 it("appends the new settings in design order", () => {
@@ -92,6 +100,56 @@ const footprint = (o: Placed) => { const [w, h] = effSize(o); return { x0: o.x, 
 function gap(a: Placed, b: Placed) {
   const p = footprint(a), q = footprint(b);
   return Math.max(0, q.x0 - p.x1, p.x0 - q.x1) + Math.max(0, q.y0 - p.y1, p.y0 - q.y1);
+}
+
+for (const id of ["lighthouse", "sunken"] as const) {
+  const widths = id === "sunken" ? [12, 16, 20, 30, 60] : [16, 20, 30, 60];
+  for (const width of widths) it(id + " keeps its furnishings and stairs at " + width + " squares", { timeout: 60000 }, () => {
+    for (const seed of ["gridwalk", "fingerprint-b", "sweep"]) for (const density of ["sparse", "normal", "busy"] as const)
+      for (const levels of Generators.levelChoices(id)) {
+        const map = Generators.newMap(id, seed, { width, height: width, density, levels });
+        for (const level of map.levels) {
+          const where = [id, width, seed, density, levels, level.name].join(" / ");
+          const ground = level.elevation === 0, top = level.name === "Lamp room";
+          const pieces = (typeId: string) => level.objects.filter(o => o.typeId === typeId);
+          expect(cutOff(level), where).toEqual([]);
+          if (levels > 1) expect(level.objects.some(o => o.props.linkedObjectId), where).toBe(true);
+          if (id === "sunken") {
+            expect(pieces("giant_clam").length, where).toBeLessThanOrEqual(1);
+            if (ground) for (const type of inventory.sunken.objects) expect(pieces(type).length, where + " " + type).toBeGreaterThan(0);
+            expect(level.edges.some(e => e.state === "locked"), where).toBe(false);
+          } else {
+            expect(pieces("great_lamp").length, where).toBe(Number(top || levels === 1));
+            expect(pieces("telescope").length, where).toBe(Number(top));
+            expect(pieces("signal_bell").length, where).toBe(Number(ground));
+            for (const type of ["desk", "bed", "chair"]) expect(pieces(type).length, where).toBe(Number(level.name === "Keeper's quarters"));
+            const desk = pieces("desk")[0];
+            if (desk) {
+              const chair = pieces("chair")[0], stairs = level.objects.find(o => o.props.linkedObjectId)!;
+              const delta = { 0: [0, 1], 90: [-1, 0], 180: [0, -1], 270: [1, 0] }[chair.rotation as 0 | 90 | 180 | 270];
+              const p = footprint(desk), x = chair.x + delta[0], y = chair.y + delta[1];
+              expect(x >= p.x0 && x <= p.x1 && y >= p.y0 && y <= p.y1, where).toBe(true);
+              expect(reach(level, stairs.x, stairs.y, true)(chair.x, chair.y), where).toBe(true);
+            }
+            if (ground) {
+              const bell = pieces("signal_bell")[0], yard = reach(level, bell.x, bell.y, false);
+              expect(level.cells[0].every(cell => cell?.terrainId === "water"), where).toBe(true);
+              expect(level.cells.some(row => row.every(cell => cell?.terrainId === "shallows")), where).toBe(true);
+              expect(level.cells[width - 1][width >> 1]?.terrainId, where).toBe("dirt");
+              for (const stair of level.objects.filter(o => o.props.linkedObjectId))
+                expect(level.cells[stair.y][stair.x]?.terrainId, where).toBe("stone");
+              expect(pieces("lobster_pots").some(o => yard(o.x, o.y)), where).toBe(true);
+              expect(pieces("lobster_pots").some(o => !yard(o.x, o.y)), where).toBe(true);
+            }
+            for (const lamp of pieces("great_lamp")) {
+              const p = footprint(lamp);
+              for (let y = p.y0; y <= p.y1; y++) for (let x = p.x0; x <= p.x1; x++)
+                expect(level.cells[y][x]?.terrainId, where).toBe("stone");
+            }
+          }
+        }
+      }
+  });
 }
 
 for (const id of ["giants_hall", "fey_glade", "prison"] as const) {

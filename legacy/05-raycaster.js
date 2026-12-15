@@ -1026,6 +1026,57 @@ const Raycaster = (() => {
       c.restore();
       kGround(c);
     },
+    great_lamp(c) {
+      c.save(); c.translate(T / 2, 0); c.scale(0.6, 1);
+      kCyl(c,-50,53,100,11,K.iron); kCyl(c,-38,39,76,15,K.gold); kCyl(c,-31,6,62,35,"#ffe6a0");
+      for (const y of [8,15,23,31,38]) kBox(c,-34,y,68,2,K.gold);
+      for (const x of [-39,34]) kBox(c,x,5,5,40,K.iron);
+      kCyl(c,-42,0,84,6,K.gold); c.restore(); kGround(c);
+    },
+    signal_bell(c) {
+      for (const x of [7,52]) kBox(c,x,6,5,58,K.woodD);
+      kBox(c,4,3,56,7,K.wood); kOrb(c,32,48,4,K.iron);
+      kPg(c,K.gold,[26,11,38,11,43,19,45,34,52,44,12,44,19,35,21,20],2); kGround(c);
+    },
+    lobster_pots(c) {
+      c.save(); c.translate(T / 2,0); c.scale(0.49,1);
+      for (const [x,y] of [[-59,26],[-8,10]]) {
+        kBox(c,x,y,63,36,K.wood,2); kOrb(c,x+31,y+17,11,K.woodD,4);
+        for (const dx of [8,51]) kBox(c,x+dx,y,4,36,K.woodL);
+      }
+      c.restore(); kGround(c);
+    },
+    telescope(c) {
+      for (const x of [12,32,52]) kPg(c,K.wood,[29,26,35,26,x+3,64,x-2,64]);
+      kPg(c,K.gold,[6,32,47,7,54,18,12,41],2); kPg(c,K.iron,[39,9,52,1,61,16,48,24]); kGround(c);
+    },
+    coral(c) {
+      for (const [x,y,u,v] of [[31,64,31,7],[30,48,9,26],[10,29,9,11],[31,35,52,22],[52,23,54,7],[31,46,42,36]]) {
+        kPg(c,"#e87960",[x-4,y,x+4,y,u+3,v,u-3,v],2); kOrb(c,u,v,3.5,"#ffa27e");
+      }
+      kGround(c);
+    },
+    kelp(c) {
+      for (const [x,y,dx,col] of [[9,12,10,"#447d4d"],[29,0,13,"#609958"],[51,7,-11,"#367357"]])
+        kPg(c,col,[30,64,x,44,x+dx,25,x,y,x+dx+8,22,x+8,44,38,63],2);
+      kGround(c);
+    },
+    giant_clam(c) {
+      c.save(); c.translate(T/2,0); c.scale(0.57,1);
+      kPg(c,"#b48d9e",[-50,28,-42,9,-21,4,0,8,19,2,40,8,50,26,25,46,-24,46],2);
+      for (const x of [-35,-15,14,36]) kPg(c,"#e3beb2",[0,44,x-3,11,x+2,12]);
+      kOrb(c,0,37,12,"#fff3dc"); kPg(c,"#996c87",[-50,38,-19,49,16,48,49,36,34,58,6,64,-27,59],2);
+      c.restore(); kGround(c);
+    },
+    fallen_column(c) {
+      c.save(); c.translate(T/2,0); c.scale(0.75,1);
+      kPg(c,K.stone,[-38,12, 29,6, 37,12, 37,50, 29,55, -38,60],2);
+      for (const y of [20,36,50]) kPg(c,K.stoneD,[-32,y+5, 29,y, 29,y+2, -32,y+7]);
+      kPg(c,K.stoneD,[-42,13,-34,7,-29,11,-29,57,-35,63,-42,57],2);
+      kPg(c,K.stone,[26,5,32,0,40,3,42,11,42,52,37,62,29,64,25,56],2);
+      kPg(c,K.stoneD,[31,12,35,8,39,12,39,53,35,57,31,54],2);
+      c.restore(); kGround(c);
+    },
     // ---- end #96
     // ---- #46 objects for existing settings: append above the end marker
     sluice_wheel(c) {
@@ -1085,7 +1136,7 @@ const Raycaster = (() => {
   const FLOAT = { note_pin: 0.5, monster_spawn: 0.45, treasure: 0.45, npc: 0.45, boss: 0.45, objective: 0.45 };
   // One pair of lines per lane; a lane edits only its own.
   // #96 lane C (nine new settings)
-  Object.assign(FULLBRIGHT, { candelabra: 1, giant_hearth: 1, moonbloom: 1, wisp_light: 1 });
+  Object.assign(FULLBRIGHT, { candelabra: 1, giant_hearth: 1, moonbloom: 1, wisp_light: 1, great_lamp: 1 });
   Object.assign(FLOAT, { floating_rock: 0.4, wisp_light: 0.5 });
   // #46 lane B (objects for existing settings)
   Object.assign(FULLBRIGHT, {});

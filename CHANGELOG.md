@@ -6,6 +6,8 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ### Added
 
+- Generate Lighthouse and sea cliffs from Sea and shore. Climb the spiral stairs from the store room to the great lamp and telescope. A single-floor tower keeps the lamp downstairs. Stamp Lamp room, Keeper's quarters or Cliff landing from Buildings.
+- Generate Sunken ruins from Sea and shore. Explore flooded marble rooms with coral, kelp and fallen columns in teal mist. Stamp Drowned shrine, Coral garden or Flooded gallery from Dungeon. A 5×5 or 6×6 ruin can run out of room for the giant clam.
 - Generate a Giant's hall from Buildings. Stamp a Feast table, Hearth hall or Giant's bedchamber from Rooms. The feast welcomes the party on the ground floor. Tables and chairs leave a path between the room’s doors and stairs. In Walk, the broad hearth reaches the one-wall ceiling.
 - Generate a Fey glade from Wilderness. Glowing flowers carpet the twilight around pools, a toadstool ring and a briar throne. Stamp a Fey court, Wisp pool or Moonlit ring from Nature. The second level is a cave.
 - Generate a Prison from Buildings. Find straw-lined cells behind barred doors. A cell with one entrance locks unless stairs, a ladder or a hatch stand in it. Those bars, and the bars on through routes, open in Walk. Stamp a Prison guardroom, Exercise yard or Solitary cells from Dungeon.
@@ -63,6 +65,10 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ### For developers
 
+- The two shore settings take the standalone editor from 903,862 to 918,652 bytes (+14,790). Their map icons, Walk sprites, Bird's-eye models and matching Parchment colours are drawn in code.
+- The tower generator can select floor names, floor materials, room and yard furnishings, an open floor plan, a northern shore and whether to link a portal. The keeper's chair faces the desk.
+- Room generators can keep a path through furnished rooms, leave doors unlocked, reserve squares for stairs before dressing and scatter missing first-floor pieces. The two new room themes furnish a flooded hall and a drowned shrine.
+- Setting tests check the objects and stairs on each generated map across sizes, floor counts and densities. Twelve new map fingerprints cover the two settings.
 - **Browser printing and standee PNG size (second run review, N-05 and N-04).** Since the standee sheet, the `@media print` rules in `legacy/head.html` hid the whole editor whenever the browser printed, so Ctrl+P gave a blank page. They now apply only while `body.printing-sheets` is set. `IO.printPages` sets it, and the new `IO.clearPrintPages` clears it, empties `#printRoot`, revokes its image URLs and removes the `#printPage` `@page` style, on `afterprint` and whenever the standee dialog opens, because a cancelled print may never fire `afterprint`. `IO.savePages` adds a 21-byte `pHYs` chunk (300 dots per inch) after `IHDR` in each PNG, replacing any the encoder wrote; `exportPng` and `printPages` are unchanged. `e2e/editor-standees.cjs` checks both. Editor 874,149 bytes before and 875,928 after (+1,779).
 - Bird's-eye uses the same Parchment paper and ink as the 2D editor for Giant's hall, Fey glade and Prison.
 - The editor grew from 875,928 to 903,862 bytes for Giant's hall, Fey glade and Prison.
