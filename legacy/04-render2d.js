@@ -619,6 +619,14 @@ const Render2D = (() => {
       c.save(); c.scale(w, h);
       // A sooty centre and three trailing streaks show where the breath crossed the stone.
       c.translate(0.51, 0.51); c.rotate(-0.46); c.scale(1, 0.66);
+      if (PRINT) {
+        // Print: no gradient. A pale outlined soot patch, with the three streaks stroked in ink.
+        circ(c, 0.02, 0, 0.3, "#302018", INK);
+        for (const [x, y] of [[-0.52,-0.16],[-0.57,0.08],[-0.41,0.25]]) {
+          poly(c, [x,y, 0.07,y - 0.07, 0.19,y, -0.04,y + 0.06], "#302018", INK);
+        }
+        c.restore(); return;
+      }
       const soot = c.createRadialGradient(0.08, 0, 0.04, 0, 0, 0.47);
       soot.addColorStop(0, "rgba(31,21,19,.88)"); soot.addColorStop(0.58, "rgba(52,36,30,.6)"); soot.addColorStop(1, "rgba(67,46,35,0)");
       c.fillStyle = soot; c.fillRect(-0.48, -0.48, 0.96, 0.96);
