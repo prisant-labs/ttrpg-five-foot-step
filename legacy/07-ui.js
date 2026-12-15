@@ -250,6 +250,8 @@ const UI = (() => {
   const keyCaps = (keys, plus) => keys.split("+").map((k, i) => [i ? plus() : null, h("kbd", { text: k })]);
   const keyChip = ([keys, what]) => h("span", {}, keyCaps(keys, () => "+"), what);
   const hasBelow = () => !!levelBelow(S().map, Editor.level());
+  /** Below only means something when the map has a second level, so with one level the bar does not offer it at all. */
+  const hasLevels = () => S().map.levels.length > 1;
   /** The tool's current choice for the right side of the bar, or null. key changes whenever what it shows changes. */
   function toolChoice(st) {
     const t = st.tool, thumb = (e) => { const cv = h("canvas", { width: 40, height: 40, "aria-hidden": "true" }); Render2D.thumb(cv, e, st.map.settingId); return cv; };
@@ -363,7 +365,7 @@ const UI = (() => {
     if (bird) { renderBirdBar(); return; }
     if (!show) return;
     const choice = toolChoice(st), below = hasBelow();
-    const key = [st.tool, choice ? choice.key : "", st.map.settingId, st.styleId, st.showGrid, st.showLight, st.showGhost, below].join("|");
+    const key = [st.tool, choice ? choice.key : "", st.map.settingId, st.styleId, st.showGrid, st.showLight, st.showGhost, below, hasLevels()].join("|");
     if (key === mapBarKey) return;
     mapBarKey = key;
     bar.setAttribute("aria-label", "Tool and keys");
@@ -393,7 +395,8 @@ const UI = (() => {
   /** Builds the three Show buttons the first time, then only moves their marks; paints the Style button's picture and name. */
   function paintShowAndStyle() {
     const st = S(), box = $("mbShow"), below = hasBelow();
-    if (!box.firstChild) box.replaceChildren(...SHOW_OPTS.map((o) => {
+    const opts = SHOW_OPTS.filter((o) => o.key !== "showGhost" || hasLevels());
+    if (box.children.length !== opts.length) box.replaceChildren(...opts.map((o) => {
       const b = h("button", { type: "button", class: "mb-tog", "data-show": o.key, onclick: () => toggleShow(o.key) }, h("span", { text: o.name }));
       b.insertAdjacentHTML("afterbegin", '<svg class="i" viewBox="0 0 16 16"><path d="' + o.icon + '"/></svg>');
       return b;
@@ -420,7 +423,7 @@ const UI = (() => {
     if (had) { const row = menu.querySelector('[data-style="' + had + '"]'); if (row) row.focus({ preventScroll: true }); }
   }
   function toggleShow(key) {
-    if (key === "showGhost" && !hasBelow()) return;
+    if (key === "showGhost" && (!hasLevels() || !hasBelow())) return;
     Editor.setOption(key, !S()[key]);
   }
   /** The map style is a preference of this browser (gridwalk.style), not map data, so it is no undo step. */
@@ -1699,7 +1702,7 @@ const UI = (() => {
       case "-": case "_": Editor.zoomBy(1 / 1.3); break;
       case "g": Editor.setOption("showGrid", !st.showGrid); break;
       case "l": Editor.setOption("showLight", !st.showLight); break;
-      case "h": Editor.setOption("showGhost", !st.showGhost); break;
+      case "h": if (hasLevels()) Editor.setOption("showGhost", !st.showGhost); break; // one level: nothing to show, so no change
       case "[": Editor.setOption("brushSize", Math.max(1, st.brushSize - 1)); break;
       case "]": Editor.setOption("brushSize", Math.min(3, st.brushSize + 1)); break;
       case "ArrowLeft": Editor.nudge(-1, 0); break;

@@ -430,23 +430,56 @@ const server = http.createServer((req, res) => {
   const longestSetting = await G(() => Gridwalk.Model.SETTINGS.slice().sort((a, b) => b.name.length - a.name.length)[0].settingId);
   for (const withBelow of [false, true]) {
     if (withBelow) { await G(() => { Gridwalk.Editor.addLevel(); Gridwalk.Editor.setLevel(0); }); await page.waitForTimeout(100); } // addLevel adds one below and moves to it; go back up, so there is a level below
-    check('Below is ' + (withBelow ? 'enabled' : 'dimmed') + ' with ' + (withBelow ? 'a level below' : 'no level below'), (await G(() => document.querySelector('#mbShow [data-show="showGhost"]').getAttribute('aria-disabled'))) === (withBelow ? null : 'true'));
+    check(withBelow ? 'Below is enabled with a level below' : 'with one level there is no Below button at all', withBelow ? (await G(() => document.querySelector('#mbShow [data-show="showGhost"]').getAttribute('aria-disabled'))) === null : (await page.locator('#mbShow [data-show="showGhost"]').count()) === 0);
     for (const [w, labelled] of [[1920, true], [LABEL_BREAKPOINT + 20, true], [LABEL_BREAKPOINT, true], [LABEL_BREAKPOINT - 20, false], [1280, false]]) {
       await page.setViewportSize({ width: w, height: 900 }); await page.waitForTimeout(150);
       const s = await labelState(), tag = w + ' px, ' + (withBelow ? 'a level below' : 'no level below') + ': ';
-      check(tag + 'Grid, Light and Below ' + (labelled ? 'show their names' : 'hide their names'), JSON.stringify(s.toggles.map((t) => t.shown)) === JSON.stringify([labelled, labelled, labelled]), s.toggles.map((t) => t.shown));
-      check(tag + 'the names are Grid, Light and Below', s.toggles.map((t) => t.text).join(',') === 'Grid,Light,Below', s.toggles.map((t) => t.text));
+      check(tag + 'Grid, Light and Below ' + (labelled ? 'show their names' : 'hide their names'), JSON.stringify(s.toggles.map((t) => t.shown)) === JSON.stringify(withBelow ? [labelled, labelled, labelled] : [labelled, labelled]), s.toggles.map((t) => t.shown));
+      check(tag + 'the names are ' + (withBelow ? 'Grid, Light and Below' : 'Grid and Light only'), s.toggles.map((t) => t.text).join(',') === (withBelow ? 'Grid,Light,Below' : 'Grid,Light'), s.toggles.map((t) => t.text));
       check(tag + 'the Style button ' + (labelled ? 'shows the style name' : 'hides the style name'), s.style.shown === labelled && s.style.text === 'Tactical', s.style);
       check(tag + 'no top bar child overlaps another or leaves the bar, and the bar does not scroll', s.overlap === null && s.overflow <= 0 && s.rows === 1, s);
       if (labelled) check(tag + 'labels stay on one line, whole and inside their buttons', s.toggles.every((t) => t.oneLine && !t.clipped && t.inside) && s.style.oneLine && !s.style.clipped && s.style.inside, s);
       check(tag + 'the buttons keep their 30 px height', s.toggles.every((t) => t.h === 30) && s.style.h === 30, [s.toggles.map((t) => t.h), s.style.h]);
       if (!labelled) check(tag + 'the toggles are the 30 px squares again', s.toggles.every((t) => t.w === 30), s.toggles.map((t) => t.w));
-      if (w === 1920) check(tag + 'tooltips, aria-pressed and aria-disabled stay', s.toggles.every((t) => /\([GLH]\)/.test(t.title) && (t.pressed === 'true' || t.pressed === 'false')) && s.toggles[2].disabled === (withBelow ? null : 'true'), s.toggles.map((t) => [t.title.slice(0, 12), t.pressed, t.disabled]));
+      if (w === 1920) check(tag + 'tooltips, aria-pressed and aria-disabled stay', s.toggles.every((t) => /\([GLH]\)/.test(t.title) && (t.pressed === 'true' || t.pressed === 'false')) && (!withBelow || s.toggles[2].disabled === null), s.toggles.map((t) => [t.title.slice(0, 12), t.pressed, t.disabled]));
       if (labelled && withBelow) check(tag + 'Below stays one line with its label when the level below exists', s.toggles[2].shown && s.toggles[2].disabled === null);
-      if (labelled && !withBelow) check(tag + 'Below stays dimmed with its label', s.toggles[2].shown && s.toggles[2].disabled === 'true');
+      if (!withBelow) check(tag + 'the Show group is just Grid and Light, with no gap where Below was', s.toggles.length === 2 && (await G(() => { const b = [...document.querySelectorAll('#mbShow .mb-tog')], g = document.getElementById('mbShow').getBoundingClientRect(); return Math.abs(g.right - b[1].getBoundingClientRect().right) < 1; })), s.toggles.length);
     }
   }
   check('the Show group keeps its label', (await page.locator('#mbShow').getAttribute('aria-label')) === 'Show');
+
+  // ---- 1m. Below is offered only when the map has a second level: gone with one level, back as soon as a level is added, gone again on undo.
+  {
+    const belowButtons = () => page.locator('#mbShow [data-show="showGhost"]').count();
+    const settle = () => page.waitForTimeout(120);
+    await page.setViewportSize({ width: 1440, height: 900 }); await settle();
+    await G(() => Gridwalk.Editor.setMap(Gridwalk.Model.makeMap({ settingId: 'dungeon' }))); await settle();
+    check('a one-level map: the bar offers Grid and Light, with no Below', (await belowButtons()) === 0 && (await page.locator('#mbShow .mb-tog').count()) === 2);
+    await parkMouse(); await page.keyboard.press('h'); await settle();
+    check('H on a one-level map does nothing', (await G(() => Gridwalk.Editor.state.showGhost)) === true && (await belowButtons()) === 0);
+    await page.screenshot({ path: 'e2e/out/menu-bar-below-one-level-1440.png' });
+    await showPanel('levels'); await page.click('#btnAddLevel'); await settle(); // the real Levels panel button, which adds a level and moves to it
+    check('adding a level from the Levels panel brings Below back', (await belowButtons()) === 1 && (await G(() => Gridwalk.Editor.state.map.levels.length)) === 2);
+    await page.screenshot({ path: 'e2e/out/menu-bar-below-two-levels-1440.png' });
+    await G(() => Gridwalk.Editor.undo()); await settle();
+    check('undoing the add takes Below away again', (await belowButtons()) === 0 && (await G(() => Gridwalk.Editor.state.map.levels.length)) === 1);
+    await G(() => Gridwalk.Editor.redo()); await settle();
+    check('redoing the add shows Below again', (await belowButtons()) === 1);
+    await G(() => { Gridwalk.Editor.addLevel(); }); await settle();
+    check('three levels: Below is still there', (await belowButtons()) === 1 && (await G(() => Gridwalk.Editor.state.map.levels.length)) === 3);
+    await G(() => Gridwalk.Editor.deleteLevel()); await settle();
+    check('deleting a level down to two keeps Below', (await belowButtons()) === 1);
+    await G(() => Gridwalk.Editor.deleteLevel()); await settle();
+    check('deleting a level down to one removes Below', (await belowButtons()) === 0 && (await G(() => Gridwalk.Editor.state.map.levels.length)) === 1);
+    const rows = [];
+    for (const id of await G(() => Gridwalk.Generators.SAMPLES.map((s) => s.id))) {
+      await G((i) => Gridwalk.Editor.setMap(Gridwalk.Generators.sample(i)), id); await settle();
+      rows.push({ id, levels: await G(() => Gridwalk.Editor.state.map.levels.length), below: await belowButtons() });
+    }
+    check('loading each sample map shows Below only when it has two or more levels', rows.length > 0 && rows.every((r) => r.below === (r.levels > 1 ? 1 : 0)), rows);
+    check('the samples cover both one-level and multi-level maps', rows.some((r) => r.levels === 1) && rows.some((r) => r.levels > 1), rows);
+    await G(() => Gridwalk.Editor.setMap(Gridwalk.Model.makeMap({ settingId: 'dungeon' }))); await G(() => { Gridwalk.Editor.addLevel(); Gridwalk.Editor.setLevel(0); }); await settle(); // the two-level map the checks below expect
+  }
   // The Style button names the current style after each switch, in the labelled layout.
   await page.setViewportSize({ width: LABEL_BREAKPOINT, height: 900 }); await page.waitForTimeout(150);
   for (const [id, nm] of [['parchment', 'Parchment'], ['painted', 'Painted'], ['tactical', 'Tactical']]) {

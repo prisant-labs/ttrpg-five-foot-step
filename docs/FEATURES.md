@@ -118,7 +118,7 @@ A new map replaces the open map. The dialog warns about that, and it does not as
 2. The name "Five Foot Step".
 3. The map chip. Its left part shows the map name and opens the map's menu. Its right part shows the setting and opens the setting picker.
 4. The view buttons: Map, Bird's-eye, Walk.
-5. **Grid**, **Light** and **Below**, then the **Style** dropdown. They show their names on a window 1460 px wide or wider **(unreleased)**.
+5. **Grid**, **Light** and **Below** (Below only on a map with two or more levels), then the **Style** dropdown. They show their names on a window 1460 px wide or wider **(unreleased)**.
 6. Undo and Redo.
 7. **File**, **Save**, **Share**, **Preferences** (the gear) and **Help** (`?`). A dot on Save means unsaved changes.
 
@@ -359,7 +359,7 @@ The style is a view setting. It is remembered in the browser and is never writte
 |---|---|---|
 | Grid | G | Shows or hides the grid. |
 | Light | L | Shows or hides light pools and darkness. |
-| Below | H | Shows the level below as a faint ghost where this level has no floor. |
+| Below | H | Shows the level below as a faint ghost where this level has no floor. The button only appears when the map has two or more levels. |
 
 ### Light on the map
 
