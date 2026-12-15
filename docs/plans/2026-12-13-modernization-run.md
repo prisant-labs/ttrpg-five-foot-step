@@ -24,9 +24,9 @@ These are settled. The run records them in [docs/TRANSITION.md](../TRANSITION.md
 | Proposed number | Decision | What it changes |
 |---|---|---|
 | D17 | The single-file download is no longer a goal. | It reverses "no build step" in [AGENTS.md](../../AGENTS.md) and the "Phase 1 stays one file" reasoning in [docs/HISTORY.md](../HISTORY.md). The 1,500,000-byte budget of D15 (size budget) becomes a bundle-size budget. |
-| D18 | Modernize the phase 1 editor in place, with no React. Retire the phase 2 code and keep only what earns its place. | It changes the assumption behind D4 (phase 1 first): there is no later port to wait for. Backlog rows 22 to 25 close or change scope. |
+| D18 | Modernize the phase 1 editor in place, with no React. Retire the phase 2 code and keep only what earns its place. | It changes the assumption behind D4 (phase 1 first): there is no later port to wait for. The four Phase 2 backlog rows close or change scope. |
 | D19 | The backend is Supabase. Sign-in is by email link, Google or Discord. There are no passwords. | Run 2 builds on it. OD-17 (email code or link) asks one follow-up question about the email. |
-| D20 | Sharing means a read-only share link to any saved map, which viewers can copy, plus favorites. A public gallery and sharing with named people are out of scope. | It covers backlog row 28, [#81 (share any map as a link)](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/81). |
+| D20 | Sharing means a read-only share link to any saved map, which viewers can copy, plus favorites. A public gallery and sharing with named people are out of scope. | It covers [#81 (share any map as a link)](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/81). |
 | D21 | The desktop app works fully offline with no account. | Accounts stay optional everywhere. |
 | D22 | Bird's-eye moves into the Vite project and upgrades from three.js r128 on a CDN to the current npm three.js. The visual add-ons are follow-on work. | Run 1, stage R1.8 (Bird's-eye). |
 | No number | Pricing is undecided. | The run builds nothing that depends on it. Section 6 lists what each option needs. |
@@ -609,7 +609,7 @@ Every table deletes its rows when the user is deleted (`on delete cascade` from 
 | Old links | Generated-map links (`#v=2&s=...`) keep working, with no account and no server. Today's start-up code does not ignore `#share=`. It shows "Could not open that link" and removes the hash (read in `legacy/08-io.js` at `66fbcdc`). Stage R2.5 (share links) changes that first, in a pull request of its own. |
 | While the switch is off | A share link created by a tester carries the override, so it opens for the person who receives it. |
 
-This covers backlog row 28, [#81 (share any map as a link)](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/81), for signed-in owners. A signed-out DM keeps today's link for generated maps.
+This covers [#81 (share any map as a link)](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/81), for signed-in owners. A signed-out DM keeps today's link for generated maps.
 
 ### 3.4 Favorites
 
@@ -1061,7 +1061,7 @@ The owner decided on 2026-12-14 that Run 1 stops here. No stage past R1.2 starts
   1. `git ls-files "src/**/*.js"` prints nothing, and `allowJs` is off.
   2. The ledger's total is reported, and it may only fall after this stage.
   3. Each entry in `findings.md` is filed as an issue.
-  4. Backlog row 24, [#53 (convert 01-model.js to TypeScript)](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/53), closes with T3.
+  4. [#53 (convert 01-model.js to TypeScript)](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/53), closes with T3.
   5. After T10 merges, a one-line pull request sets `scripts/fp-ab.baseline` back to `main`. That ends the freeze and the content pause. It does not wait for T11, so the owner's yes on T11 never lengthens the pause.
 - **Rollback.** Revert the one pull request. A `.ts` file and its `.js` ancestor are the same program.
 - **Estimate.** Twelve pull requests, 12 to 20 hours. Low confidence.
@@ -1637,7 +1637,7 @@ Nothing is created until the owner approves the plan. The drafts are in [issues/
 
 - One tracking issue for the whole plan, with a checklist per run.
 - One sub-issue per stage: 12 for Run 1, 9 for Run 2, 8 for Run 3. Stage R1.0 creates only those the owner's approval covers.
-- New backlog rows, with where each goes in the order, in [backlog-rows.md](2026-12-13-modernization-run/backlog-rows.md). The same file lists the changes to rows 22 to 25 and 28.
+- New backlog rows, with where each goes in the order, in [backlog-rows.md](2026-12-13-modernization-run/backlog-rows.md). The same file lists the changes to the four Phase 2 issues and map sharing.
 - The drafts use labels the repository already has, plus one new label, `run: modernization-2026-12`, which stage R1.0 creates.
 
 ### Reporting commitments
