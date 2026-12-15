@@ -1,6 +1,6 @@
 # Five Foot Step: technical architecture
 
-**Snapshot:** `main` at commit `6077cdd`, read on 2026-12-14. That is release v0.5.1 plus the work listed under `[Unreleased]` in [CHANGELOG.md](../CHANGELOG.md).
+**Snapshot:** `main` at commit `2eecc97`, read on 2026-12-14. That is release v0.5.1 plus the work listed under `[Unreleased]` in [CHANGELOG.md](../CHANGELOG.md).
 
 This document says how Five Foot Step is built, for a reader who has not seen the code. The companion document, [FEATURES.md](FEATURES.md), says what it does.
 
@@ -111,13 +111,13 @@ The editor does not display its version yet.
 
 | Measure | Value |
 |---|---|
-| Phase 1 source | 9,776 lines in ten files |
-| Built editor | 835,773 bytes, against a budget of 1,500,000 |
+| Phase 1 source | 9,861 lines in ten files |
+| Built editor | 843,448 bytes, against a budget of 1,500,000 |
 | Phase 2 hand-written source | About 700 lines in ten files |
-| Generated core | 2,389 lines |
+| Generated core | 2,394 lines |
 | Bird's-eye viewer | 1,696 lines in one file |
-| Unit tests | 230 tests in 15 files, all passing |
-| Browser scripts | 19 for phase 1, 1 for phase 2 |
+| Unit tests | 238 tests in 16 files, all passing |
+| Browser scripts | 20 for phase 1, 1 for phase 2 |
 | Compared screenshots | 18 |
 
 ## The main weaknesses
@@ -159,12 +159,12 @@ The page shell `head.html` comes first, then the nine sections. The build joins 
 | File | Lines | Bytes | Public object | Role |
 |---|---|---|---|---|
 | `head.html` | 650 | 59,035 | None | The page's HTML and CSS, and the opening of the script wrapper. |
-| `01-model.js` | 1,174 | 93,069 | Top-level names, and `Model` | Schema, floors, settings, catalog, edges, sight, migration. |
-| `01b-library.js` | 153 | 18,375 | `Library` | Prebuilt rooms and scenes, and their recipe language. |
+| `01-model.js` | 1,178 | 93,431 | Top-level names, and `Model` | Schema, floors, settings, catalog, edges, sight, migration. |
+| `01b-library.js` | 154 | 18,630 | `Library` | Prebuilt rooms and scenes, and their recipe language. |
 | `02-history.js` | 109 | 4,441 | `createHistory`, `History` | Undo and redo as ops. |
 | `03-editor.js` | 955 | 57,883 | `Bus`, `Editor` | Editor state, tools, pointer input, selection, clipboard, levels. |
-| `04-render2d.js` | 1,948 | 184,217 | `Render2D` | Canvas 2D drawing: icons, floor patterns, three styles, creature figures. |
-| `05-raycaster.js` | 1,635 | 146,543 | `Raycaster` | First person: textures, pictures of objects, doors, hazards, sound. |
+| `04-render2d.js` | 1,999 | 188,803 | `Render2D` | Canvas 2D drawing: icons, floor patterns, three styles, creature figures. |
+| `05-raycaster.js` | 1,664 | 149,015 | `Raycaster` | First person: textures, pictures of objects, doors, hazards, sound. |
 | `06-generators.js` | 946 | 91,489 | `Generators` | Seeded generators, sample maps, share links. |
 | `07-ui.js` | 1,784 | 150,289 | `UI` | Panels, dialogs, menus, shortcuts, the Bird's-eye bridge. |
 | `08-io.js` | 422 | 30,432 | `IO`, `start()` | Save, load, export, autosave, standees, self-check, start-up. |
@@ -713,7 +713,7 @@ The plan is the newer source. Its decisions are not yet written into [TRANSITION
 - The three workflows, the browser-test runner, the screenshot comparison settings and the site assembly.
 - The first-person constants and public surface, the generator's number stream, and the storage keys.
 - The Bird's-eye messages, its keys and its three.js revision.
-- `npm test`: 230 tests in 15 files passed.
+- `npm test`: 238 tests in 16 files passed.
 - Line and byte counts, and the count of exported core names.
 
 **Read by a helper agent and spot-checked (medium confidence):**

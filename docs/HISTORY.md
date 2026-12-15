@@ -60,6 +60,6 @@ A record of what was built in the original Claude chat (late November 2026) and 
 ## Known weak spots
 
 - At 20 by 20 cells the village and city generators could return fewer levels than asked, because no building fit. Fixed since: the generators now repair such a map ([#38 (small-map generator bugs the map sweep found)](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/38)), and `tests/small-maps.test.ts` covers it.
-- The 3D Spike had models for the original 43 object types only; newer ones were plain blocks. Fixed since: it now has a model for every object type except creatures, which show as flat plates.
+- The 3D Spike had models for the original 43 object types only; newer ones were plain blocks. Mostly fixed since: it now has models for most object types. Creatures show as flat plates, and the newest objects show as plain blocks until their models are drawn.
 - Painted is slower than Tactical (about 26 ms against 11 ms for a full repaint in the last measurement, on software rendering). Hover is unaffected.
 - Inside a Claude artifact frame, file downloads go through a special route that was never exercised on the published page.

@@ -1,6 +1,6 @@
 # Five Foot Step: current features and functions
 
-**Snapshot:** `main` at commit `6077cdd`, read on 2026-12-14. That is release v0.5.1 plus the work listed under `[Unreleased]` in [CHANGELOG.md](../CHANGELOG.md).
+**Snapshot:** `main` at commit `2eecc97`, read on 2026-12-14. That is release v0.5.1 plus the work listed under `[Unreleased]` in [CHANGELOG.md](../CHANGELOG.md).
 
 This document says what Five Foot Step does today, for a reader who has not used it. The companion document, [ARCHITECTURE.md](ARCHITECTURE.md), says how it is built.
 
@@ -38,15 +38,15 @@ The product is the **phase 1 editor**. It is one HTML file with no install and n
 
 ## Content on 2026-12-14
 
-These totals were counted from the shared core at commit `6077cdd`. They will be out of date as content is added. [SCHEMA.md](SCHEMA.md) lists the ids.
+These totals were counted from the shared core at commit `2eecc97`. They will be out of date as content is added. [SCHEMA.md](SCHEMA.md) lists the ids.
 
 | Kind | Count | Notes |
 |---|---|---|
 | Floor types | 25 | Five count as difficult terrain: water, mud, rubble, ice and swamp. |
 | Settings | 34 | Underground 9, Buildings 5, Settlements 3, Wilderness 14, Sea and shore 3. |
-| Catalog entries | 233 | Doors 9, hazards 19, furniture 38, decor 14, structures 25, nature 18, light 8, ships and shore 10, connectors 7, creatures 78, markers 7. |
+| Catalog entries | 237 | Doors 9, hazards 19, furniture 38, decor 15, structures 28, nature 18, light 8, ships and shore 10, connectors 7, creatures 78, markers 7. |
 | Light sources | 17 | Catalog entries that give light, across several kinds. |
-| Prebuilt rooms and scenes | 51 | Rooms 12, Dungeon 12, Buildings 8, Outdoors 11, Nature 8. |
+| Prebuilt rooms and scenes | 52 | Rooms 12, Dungeon 13, Buildings 8, Outdoors 11, Nature 8. |
 | Generator algorithms | 9 | Each setting uses one. |
 | Sample maps | 15 | Ordinary generator output with a fixed seed. |
 | Door types and window types | 7 and 3 | Windows are plain, arrow slit and stained glass. |
@@ -58,6 +58,7 @@ These are on `main` and not yet in a release. Each is described in Part 2.
 
 - Creature tokens, and printable creature standees.
 - The Dragon's lair setting, with its objects and three prebuilt rooms.
+- The Sluice pump house prebuilt for Sewers maps, with its wheel, pump, pipe and silt fan.
 - Barred doors, curtains and archways, and arrow-slit and stained-glass windows.
 - The turn arrow beside an object you just placed.
 - Sound in Walk, hinged doors, rippling water and sharper High detail textures.
@@ -487,7 +488,7 @@ Bird's-eye shows the current map in a three.js viewer, inside the editor where t
 - An orbit overview of the map, with a cutaway of the chosen level.
 - Every level at once, **Stacked** or **Side by side**.
 - A walk mode with hinged doors, and travel between levels on stairs and ladders.
-- A model for every object type except creatures. Most of these models are **(unreleased)**. A creature shows as a flat plate for now.
+- Its own model for most object types. Most of these models are **(unreleased)**. A creature shows as a flat plate for now, and the four Sewers pump house objects show as plain blocks or a flat plate.
 - Soft contact shadows, drifting embers and rising smoke **(unreleased)**.
 - Water, shallows, swamp and lava that move **(unreleased)**.
 - Pools of light on the floor around light sources **(unreleased)**.
@@ -708,7 +709,7 @@ The backlog in [BACKLOG.md](BACKLOG.md) holds the order. These are the rows clos
 - The tool table, the Map view's key handler, the storage keys and the limits. Each was read in `legacy/03-editor.js`, `legacy/07-ui.js`, `legacy/08-io.js` and `legacy/05-raycaster.js`.
 - The content totals, the generator names and their level choices, and the sample maps. They were counted by loading `src/core/gridwalk-core.js`.
 - The 13 self-check items and the Bird's-eye keys.
-- Which objects have a Bird's-eye model. The viewer's model table was compared with the catalog: every entry has one except doors, which are wall edges, and creatures.
+- Which objects have a Bird's-eye model. The viewer's model table was compared with the catalog. Every entry has one except doors, which are wall edges, the creatures, and the four Sewers pump house objects.
 
 **Taken from a read of the code by a helper agent, with spot checks (medium confidence):**
 
