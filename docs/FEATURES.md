@@ -1,6 +1,6 @@
 # Five Foot Step: current features and functions
 
-**Snapshot:** `main` at commit `f29fe5c`, read on 2026-12-15. That is the merge of [#190 (Lighthouse and Sunken ruins)](https://github.com/prisant-labs/ttrpg-five-foot-step/pull/190). It is release v0.5.1 plus the work listed under `[Unreleased]` in [CHANGELOG.md](../CHANGELOG.md).
+**Snapshot:** `main` at commit `cdd2d68`, read on 2026-12-15. That is the merge of [#192 (small fixes from the review)](https://github.com/prisant-labs/ttrpg-five-foot-step/pull/192). The content totals below were counted one merge earlier, at `f29fe5c`, and #192 added no content. It is release v0.5.1 plus the work listed under `[Unreleased]` in [CHANGELOG.md](../CHANGELOG.md).
 
 This document says what Five Foot Step does today, for a reader who has not used it. The companion document, [ARCHITECTURE.md](ARCHITECTURE.md), says how it is built.
 
@@ -68,7 +68,7 @@ These are on `main` and not yet in a release. Each is described in Part 2.
 - Fly through and Photo in Bird's-eye, from [#171 (room tours and miniature photos)](https://github.com/prisant-labs/ttrpg-five-foot-step/pull/171).
 - Names on the top bar's Grid, Light, Below and Style buttons, and small drawn shapes on the library's group headings.
 - Hover cards on the rail's tools, Tab between buttons, and the keyboard focus ring.
-- Small fixes: a Player copy's file name no longer shows the map or level name, an archway in Bird's-eye cannot be shut, browser Print shows the map again, and standee PNGs record their size.
+- Small fixes: a Player copy's file name no longer shows the map or level name, an archway in Bird's-eye cannot be shut, browser Print shows the map again, standee PNGs record their size, the standee dialog says which number each tab shows, the Giant's hall hearth flickers in Walk, and Bird's-eye key hints are readable on Parchment.
 - Soft shadows on the Tactical map, and rounded shading on most objects.
 - Repairs to small generated maps, which changed some seeds.
 
