@@ -104,6 +104,8 @@ Each setting carries floors, wall and door colours, a parchment palette, lightin
 | tower | Wizard's tower | tower | 1 to 5 |
 | arena | Arena | arena | 1, 2 |
 | manor | Haunted manor | bsp_rooms | 1, 2, 3 |
+| giants_hall | Giant's hall | bsp_rooms | 1, 2, 3 |
+| prison | Prison | bsp_rooms | 1, 2, 3 |
 | **Settlements** | | | |
 | town | Common town | roads_and_lots | 1, 2, 3 |
 | village | Merchant village | roads_and_lots | 1, 2, 3 |
@@ -124,6 +126,7 @@ Each setting carries floors, wall and door colours, a parchment palette, lightin
 | ruins | Ancient ruins | wilds | 1, 2 |
 | warcamp | War camp | wilds | 1, 2 |
 | sky_island | Sky island | wilds | 1, 2 |
+| fey_glade | Fey glade | wilds | 1, 2 |
 | **Sea and shore** | | | |
 | ship | Ship | hull_template | 3 |
 | coast | Coast | wilds | 1, 2 |
@@ -134,14 +137,17 @@ A setting's `generator` names its algorithm (`algo`) and the `params` that tune 
 
 | Param | Algorithm | What it does | Used by |
 |---|---|---|---|
-| `innerStart` | wilds | With no road, the player starts on the dry square nearest the middle, not at the west edge | Sky island |
+| `innerStart` | wilds | With no road, the player starts on the dry square nearest the middle, not at the west edge | Sky island, Fey glade |
 | `voidTrail` | wilds | The floor a trail lays where it crosses empty space, so trails cross the gaps as bridges | Sky island (`wood_planks`) |
-| `caveDecor` | wilds | The dressing of the caves under the map (`CAVE_DECOR`); unset means `cavern` | Sky island (`sky_cave`) |
-| `startMinSide` | bsp_rooms | The first room is the one nearest the top-left corner with both sides at least this long, so its theme has room | Haunted manor (5) |
-| `upperStartTheme` | bsp_rooms | The first room's theme on every level after the first; unset means `startTheme` | Haunted manor (`landing`) |
+| `caveDecor` | wilds | The dressing of the caves under the map (`CAVE_DECOR`); unset means `cavern` | Sky island and Fey glade (`sky_cave`) |
+| `startMinSide` | bsp_rooms | The first room is the one nearest the top-left corner with both sides at least this long, so its theme has room | Haunted manor and Prison (5), Giant's hall (8) |
+| `distinctEnd` | bsp_rooms | If the preferred entrance is also the farthest room, use the next farthest for the end theme when it exists. Defaults to off. | Giant’s hall (bedchamber) |
+| `upperStartTheme` | bsp_rooms | The first room's theme on every level after the first; unset means `startTheme` | Haunted manor (`landing`), Giant’s hall (`giant_hearth`) and Prison (`guard`) |
 | `stairsNear` | bsp_rooms | `"start"`: the stairs between two levels stand in each level's first room, beside the grand stair in the manor's foyer | Haunted manor |
-| `setPieces` | any | Objects the generator places once on purpose: sparse density never removes them and busy density never adds more | Haunted manor (`grand_stair`), Pirate cove (`beached_hull`) |
-| `clearLandings` | any | After dressing, any blocking object that cuts the player start or a linked connector off is cleared from the route, whatever its category; `{ keep: [...] }` names objects never cleared, and the route goes around them. A kept object must be placed where it cannot seal a landing: the cove's wreck goes through `scatterWhole`, which leaves the floor in one piece or, on a cove too small for that, closes off at most four squares and keeps every object, start and stairs out of them | Haunted manor (keeps `grand_stair`), Pirate cove (keeps `beached_hull`) |
+| `setPieces` | any | Sparse keeps these objects and busy adds no extras. In wilds, a scatter entry for a set piece supplies it only if a site has not already placed one | Haunted manor (`grand_stair`), Pirate cove (`beached_hull`), Giant’s hall (table, bed and feast chairs) and Fey glade (throne, arch and ring) |
+| `clearLandings` | any | After dressing, any blocking object that cuts the player start or a linked connector off is cleared from the route, whatever its category; `{ keep: [...] }` names objects never cleared, and a route can only go around them when the room is large enough. Giant’s hall relies on room size for its table. The cove's wreck goes through `scatterWhole`, which leaves the floor in one piece or, on a cove too small for that, closes off at most four squares and keeps every object, start and stairs out of them | Haunted manor (keeps `grand_stair`), Pirate cove (keeps `beached_hull`), Giant’s hall (keeps `giant_table`), Fey glade and Prison |
+| `clearLandings.revealSecrets` | any | When furniture clearance alone cannot connect a landing, replace hidden passages on a route to it with closed iron doors that open in Walk. An ordinary route takes priority. Defaults to off. If the passage opens a one-door cell that `jail_cell` locked, that cell's bars become closed, not locked. | Prison |
+| `clearLandings.unlockLandingCells` | any | After the stairs are linked, leave the bars of a one-door `jail_cell` closed and openable if it contains the player start or a linked stair, ladder or hatch. Defaults to off. | Prison |
 
 ### Catalog (a star marks a light source)
 
@@ -160,16 +166,19 @@ A setting's `generator` names its algorithm (`algo`) and the `params` that tune 
 - Haunted manor adds `portrait`, `dust_sheet`, `grand_stair`, `tall_clock`, `harpsichord` and `candelabra` (light). The grand stair is furniture. Use Stairs to link levels.
 - Pirate cove adds `beached_hull`, `contraband`, `figurehead` and the `tide_pool` decal.
 - Sky island adds `wind_bent_tree`, `floating_rock`, `mooring_post` and the `rope_bridge` decal.
+- Giant's hall adds `giant_table`, `giant_chair`, `giant_bed`, `giant_tankard` and `giant_hearth` (light).
+- Fey glade adds `moonbloom`, `wisp_light` (light), `living_arch`, `briar_throne` and the `toadstool_ring` decal.
+- Prison adds `plank_cot`, `bucket`, `key_rack` and `stocks`.
 - Markers: npc, boss, objective, note_pin, monster_spawn, treasure, player_start
 
-Each catalog entry also carries `footprint`, `blocksMovement`, `blocksSight`, `icon2d`, `sprite3d { kind: billboard | floor | edge | none, gen, height }`, the settings it belongs to, and optionally `light { radius, color }` and `hint`, a short note the Object tool's tooltip adds after the name and size (only the grand stair has one: "A sweeping staircase. Use Stairs to link levels."). A few entries also carry `dmOnly: true`: the concealed traps (pit, spike_trap, pressure_plate, collapsing_floor, bear_trap, arrow_trap, glyph, poison_gas, falling_rocks, quicksand) and the DM markers (monster_spawn, boss, note_pin). `dmOnly` is catalog vocabulary only. It is never written to a save, `canonical()` does not know about it, and adding or moving it needs no schema bump. The Export dialog's Player copy option uses it through `playerView(level)`, which returns a copy of a level without those objects, without labels and cell notes, and with secret doors turned into plain walls.
+Each catalog entry also carries `footprint`, `blocksMovement`, `blocksSight`, `icon2d`, `sprite3d { kind: billboard | floor | edge | none, gen, height, w?, lift? }`, the settings it belongs to, and optionally `light { radius, color }` and `hint`, a short note the Object tool's tooltip adds after the name and size (only the grand stair has one: "A sweeping staircase. Use Stairs to link levels."). A few entries also carry `dmOnly: true`: the concealed traps (pit, spike_trap, pressure_plate, collapsing_floor, bear_trap, arrow_trap, glyph, poison_gas, falling_rocks, quicksand) and the DM markers (monster_spawn, boss, note_pin). `dmOnly` is catalog vocabulary only. It is never written to a save, `canonical()` does not know about it, and adding or moving it needs no schema bump. The Export dialog's Player copy option uses it through `playerView(level)`, which returns a copy of a level without those objects, without labels and cell notes, and with secret doors turned into plain walls.
 
 ### Prebuilts
 
 A prebuilt is a short recipe in `legacy/01b-library.js`, built into ordinary map data when stamped. The generators place the same prebuilts as sites.
 
-- Rooms: Bedroom, Tavern common room, Kitchen, Library, Smithy, Shrine, Throne room, Barracks, Storeroom, Guard post, Wizard's study, Alchemist's lab
-- Dungeon: Cell block, Treasure vault, Crypt chamber, Trapped corridor, Ritual chamber, Sewer junction, Chasm crossing, Dragon's hoard, Mausoleum, Hatchery, Bone pit, Sleeping hollow, Sluice pump house
+- Rooms: Bedroom, Tavern common room, Kitchen, Library, Smithy, Shrine, Throne room, Barracks, Storeroom, Guard post, Wizard's study, Alchemist's lab, Feast table, Hearth hall, Giant's bedchamber
+- Dungeon: Cell block, Treasure vault, Crypt chamber, Trapped corridor, Ritual chamber, Sewer junction, Chasm crossing, Dragon's hoard, Mausoleum, Hatchery, Bone pit, Sleeping hollow, Sluice pump house, Prison guardroom, Exercise yard, Solitary cells
 - Buildings: Cottage, Shop, Stable, Barn, Chapel, Watchtower, Ruined house, Command tent, Foyer, Portrait gallery, Dust-sheeted parlour
 - Outdoors: Campsite, Stone circle, Graveyard plot, Market row, Well square, Fenced field, Fountain plaza, Walled garden, Drill yard, Road ambush, Ruined temple, Smugglers' cache, Wreck on the sand, Lookout ledge
 - Nature: Cave mouth, Oasis, Pond, Lava vent, Frozen pond, Mine entrance, Fairy ring, Pier, Rope crossing, Wind shrine, Mooring
