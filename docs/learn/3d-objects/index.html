@@ -193,7 +193,7 @@
 <div class="grid g3" id="pkgGrid"></div>
 
 <h2 id="decide">7. What to decide</h2>
-<p>Two decisions come out of this page. Neither is urgent; the first one unlocks backlog row 21 (a model for every object type in the 3D Spike).</p>
+<p>Two decisions come out of this page. Neither is urgent; the first one unlocks the original catalog model work, now <a href="https://github.com/prisant-labs/ttrpg-five-foot-step/issues/50">shipped (#50)</a>.</p>
 <h3>Decision 1: how should the bird's-eye 3D view get better objects?</h3>
 <div class="grid g3">
   <div class="card rec"><div class="hd">A. Better models in code</div><div class="ft" style="color:var(--ink)">Shape tools, drawn textures, contact shadows and a shared kit of parts. Rule 1 holds, there is no license work, and an agent can build models unattended. A detailed build plan is drafted and moves to <code>docs/plans/</code> once the owner approves it.</div></div>
@@ -202,7 +202,7 @@
 </div>
 <h3>Decision 2: should the walkthrough's objects become three-dimensional?</h3>
 <div class="grid g3">
-  <div class="card"><div class="hd">Keep billboards</div><div class="ft" style="color:var(--ink)">Spend the effort on sharper art instead, as backlog row 14 (sharper first-person textures, #45) does for walls and floors. The cheapest choice.</div></div>
+  <div class="card"><div class="hd">Keep billboards</div><div class="ft" style="color:var(--ink)">Spend the effort on sharper art instead, as the <a href="https://github.com/prisant-labs/ttrpg-five-foot-step/issues/45">High-detail textures (#45)</a> do for walls and floors. The cheapest choice.</div></div>
   <div class="card rec"><div class="hd">Directional sprites, drawn at start-up from the model recipes</div><div class="ft" style="color:var(--ink)">If the Spike's new models are written as small recipes (parts, profiles, outlines), the editor can carry the same recipes and draw 8 views of each object when it starts, with a small built-in triangle drawer. Rule 1 holds and the size stays small. Storing the views as pictures instead would need about 3.6 MB, five times the editor's budget (measured on this page). Confidence: medium-low until a time-boxed trial proves the drawer.</div></div>
   <div class="card"><div class="hd">Models inside the raycaster</div><div class="ft" style="color:var(--ink)">The same recipes and triangle drawer, used every frame instead of once at start-up. The best result inside the single file, and the largest risk to speed and to the pixel-identical check. Try it only after the start-up sprites work.</div></div>
 </div>
