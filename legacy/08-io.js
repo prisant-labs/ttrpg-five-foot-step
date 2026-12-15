@@ -293,12 +293,24 @@ const IO = (() => {
     root.replaceChildren();
     document.getElementById("printPage")?.remove();
   }
+  /** A sheet canvas as a PNG blob, encoded now, or null if the browser cannot encode it. Chromium's canvas.toBlob encodes
+      in the page's idle time and, while the page is busy, waits up to 6.7 seconds a sheet before it forces the encode.
+      A sheet is a fixed paper size, so encoding it directly takes a few dozen milliseconds and gives the same bytes. */
+  function sheetPng(cv) {
+    try {
+      const url = cv.toDataURL("image/png"), comma = url.indexOf(",");
+      if (!url.startsWith("data:image/png") || comma < 0) return null;
+      const text = atob(url.slice(comma + 1)), bytes = new Uint8Array(text.length);
+      for (let i = 0; i < text.length; i++) bytes[i] = text.charCodeAt(i);
+      return new Blob([bytes], { type: "image/png" });
+    } catch (e) { return null; }
+  }
   /** Show canvases as full-sheet images in #printRoot and open the browser's print dialog. paper is "letter" or "a4". Resolves once the dialog has been asked for. */
   async function printPages(pages, paper) {
     const root = document.getElementById("printRoot");
     const imgs = [];
     for (const cv of pages) {
-      const blob = await new Promise((res) => cv.toBlob(res, "image/png"));
+      const blob = sheetPng(cv);
       if (!blob) {
         for (const img of imgs) URL.revokeObjectURL(img.src);
         throw new Error("This browser could not encode a page.");
@@ -319,7 +331,7 @@ const IO = (() => {
   /** Save canvases as PNG files through the same route as the map image: name-1.png, name-2.png. Resolves true, false (no download route) or null (declined). */
   async function savePages(pages, base, first = 1) {
     for (let i = 0; i < pages.length; i++) {
-      const blob = await new Promise((res) => pages[i].toBlob(res, "image/png"));
+      const blob = sheetPng(pages[i]);
       if (!blob) return false;
       const ok = await saveBlob(await pngAtDpi(blob, PRINT_DPI), base + "-" + (first + i) + ".png");
       if (!ok) return ok;
