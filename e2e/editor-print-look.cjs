@@ -197,39 +197,76 @@ async function main() {
       paper.outside, 'white outside pixels,', paper.walls, 'black wall pixels');
 
     // Outside walls (floor against empty space) are thinner than walls between two floor cells, and corners where they meet close.
-    const thick = await page.evaluate(() => {
-      const { Model, Render2D } = Gridwalk, Z = 32, OX = 20, OY = 20;
-      const map = Model.makeMap({ width: 8, height: 8, settingId: 'dungeon' }), L = map.levels[0];
-      for (let y = 1; y < 7; y++) for (let x = 1; x < 7; x++) L.cells[y][x] = Model.makeCell('stone');
-      for (let x = 1; x < 7; x++) Model.setEdge(L, x, 4, 'n', { type: 'wall' });   // an inner wall that runs into both outside walls
-      Model.setEdge(L, 3, 1, 'n', { type: 'door', variant: 'wood' });              // a door in the outside wall
-      Model.setEdge(L, 5, 4, 'n', { type: 'door', variant: 'wood' });              // a door in the inner wall
-      const cv = document.createElement('canvas'); cv.width = cv.height = 300;
-      const ctx = cv.getContext('2d');
-      Render2D.draw(ctx, 300, 300, { map, level: L, styleId: 'print', originX: OX, originY: OY, pxPerCell: Z, showGrid: false, dpr: 1, overlay: {} });
-      const d = ctx.getImageData(0, 0, 300, 300).data, black = (x, y) => d[(y * 300 + x) * 4] < 40 && d[(y * 300 + x) * 4 + 3] === 255;
-      // How many black pixels in a row run through (x, y), going along dx, dy both ways.
-      const thickAt = (x, y, dx, dy) => { let n = 0; for (let a = x, b = y; black(a, b); a += dx, b += dy) n++; for (let a = x - dx, b = y - dy; black(a, b); a -= dx, b -= dy) n++; return n; };
-      const west = thickAt(OX + Z, OY + 3 * Z + 16, 1, 0);          // across the west outside wall, in the middle of a cell
-      const top = thickAt(OX + 5 * Z + 16, OY + Z, 0, 1);           // down through the top outside wall, away from its door
-      const inner = thickAt(OX + 2 * Z + 16, OY + 4 * Z, 0, 1);     // down through the inner wall, away from its door
-      // The west outside wall's outer face (x = OX + Z - 2) stays black from its top corner to its bottom corner, even where the inner wall
-      // runs into it, and nothing sticks out beyond it. That is a corner of a thin wall and a thick wall closing with no notch.
-      let notch = 0, bump = 0;
-      for (let y = OY + Z - 2; y <= OY + 7 * Z + 1; y++) { if (!black(OX + Z - 2, y)) notch++; if (black(OX + Z - 3, y)) bump++; }
-      // A door in the outside wall: how many rows from its first to its last dark pixel, compared with the wall beside it.
-      const dark = (x, y) => d[(y * 300 + x) * 4] < 110;
-      const rowsOf = (x, y0, y1) => { let a = -1, b = -1; for (let y = y0; y <= y1; y++) if (dark(x, y)) { if (a < 0) a = y; b = y; } return b - a + 1; };
-      const outDoor = rowsOf(OX + 3 * Z + 16, OY + Z - 12, OY + Z + 12), inDoor = rowsOf(OX + 5 * Z + 16, OY + 4 * Z - 12, OY + 4 * Z + 12);
-      return { west, top, inner, notch, bump, outDoor, inDoor };
-    });
-    console.log('Print wall pixels', thick);
-    assert.ok(thick.west >= 3 && thick.west <= 5, 'an outside wall is about 4 px at 32 px a cell: ' + thick.west);
-    assert.ok(thick.inner >= 6 && thick.inner <= 7, 'an inner wall is about 6 px: ' + thick.inner);
-    assert.equal(thick.top, thick.west, 'the top and west outside walls are the same width');
-    assert.equal(thick.notch + thick.bump, 0, 'the outside wall has no notch or bump where the inner wall joins it: ' + thick.notch + ' notch, ' + thick.bump + ' bump pixels');
-    assert.ok(thick.outDoor <= thick.west + 1, 'a door in an outside wall is no thicker than the wall beside it, give or take a pixel of outline: ' + thick.outDoor + ' against ' + thick.west);
-    assert.ok(thick.outDoor < thick.inDoor, 'the outside door is slimmer than the inner door');
+    // Run at three scales, two of them with a fractional origin, so the device-pixel snapping is checked where it rounds both ways.
+    for (const [Z, OX, OY] of [[32, 20, 20], [26, 20.4, 19.6], [70, 20.7, 20.3]]) {
+      const thick = await page.evaluate(({ Z, OX, OY }) => {
+        const { Model, Render2D } = Gridwalk, S = Math.ceil(Z * 8 + 60);
+        const map = Model.makeMap({ width: 8, height: 8, settingId: 'dungeon' }), L = map.levels[0];
+        for (let y = 1; y < 7; y++) for (let x = 1; x < 7; x++) L.cells[y][x] = Model.makeCell('stone');
+        for (let x = 1; x < 7; x++) Model.setEdge(L, x, 4, 'n', { type: 'wall' });   // an inner wall that runs into both side outside walls
+        for (let y = 1; y < 7; y++) Model.setEdge(L, 6, y, 'w', { type: 'wall' });   // an inner wall that runs into the top and bottom outside walls
+        Model.setEdge(L, 3, 1, 'n', { type: 'door', variant: 'wood' });              // a door in the top outside wall
+        Model.setEdge(L, 2, 7, 'n', { type: 'window' });                             // a window in the bottom outside wall
+        Model.setEdge(L, 1, 2, 'w', { type: 'door', variant: 'wood' });              // a door in the west outside wall
+        Model.setEdge(L, 5, 4, 'n', { type: 'door', variant: 'wood' });              // a door in the inner wall
+        const cv = document.createElement('canvas'); cv.width = cv.height = S;
+        const ctx = cv.getContext('2d');
+        Render2D.draw(ctx, S, S, { map, level: L, styleId: 'print', originX: OX, originY: OY, pxPerCell: Z, showGrid: false, dpr: 1, overlay: {} });
+        const d = ctx.getImageData(0, 0, S, S).data, grey = (x, y) => d[(y * S + x) * 4], black = (x, y) => x >= 0 && y >= 0 && x < S && y < S && grey(x, y) < 40;
+        const cx = (u) => Math.round(OX + u * Z), cy = (v) => Math.round(OY + v * Z);   // the device pixel a map position rounds to
+        // How many black pixels in a row run through (x, y), going along dx, dy both ways.
+        const thickAt = (x, y, dx, dy) => { let n = 0; for (let a = x, b = y; black(a, b); a += dx, b += dy) n++; for (let a = x - dx, b = y - dy; black(a, b); a -= dx, b -= dy) n++; return n; };
+        const west = thickAt(cx(1) + 1, cy(5) + Math.round(Z / 2), 1, 0);   // across the west outside wall, in the middle of a cell
+        const top = thickAt(cx(5) + Math.round(Z / 2), cy(1) + 1, 0, 1);     // down through the top outside wall, away from its door
+        const inner = thickAt(cx(2) + Math.round(Z / 2), cy(4), 0, 1);       // down through the inner wall, away from its door
+        // Each outside wall's outer face stays black from one corner to the next, even where an inner wall runs into it, and nothing sticks
+        // out beyond it. That is a thin wall and a thick wall closing with no notch. Cells holding a door or window are skipped.
+        const faces = {
+          west: { at: () => { let x = cx(0); while (!black(x, cy(5) + 2)) x++; return x; }, along: (f, i) => [f, i], dir: [-1, 0], from: cy(1), to: cy(7), skip: (i) => i >= cy(2) && i < cy(3) },
+          east: { at: () => { let x = cx(8); while (!black(x, cy(5) + 2)) x--; return x; }, along: (f, i) => [f, i], dir: [1, 0], from: cy(1), to: cy(7), skip: () => false },
+          top: { at: () => { let y = cy(0); while (!black(cx(5) + 2, y)) y++; return y; }, along: (f, i) => [i, f], dir: [0, -1], from: cx(1), to: cx(7), skip: (i) => i >= cx(3) && i < cx(4) },
+          bottom: { at: () => { let y = cy(8); while (!black(cx(5) + 2, y)) y--; return y; }, along: (f, i) => [i, f], dir: [0, 1], from: cx(1), to: cx(7), skip: (i) => i >= cx(2) && i < cx(3) },
+        };
+        let notch = 0, bump = 0;
+        for (const f of Object.values(faces)) {
+          const at = f.at();
+          for (let i = f.from; i <= f.to; i++) {
+            if (f.skip(i)) continue;
+            const [px, py] = f.along(at, i), [ox, oy] = f.along(at + f.dir[0] + f.dir[1], i);
+            if (!black(px, py)) notch++;
+            if (black(ox, oy)) bump++;
+          }
+        }
+        // A door in the outside wall: how many rows from its first to its last dark pixel, compared with the wall beside it.
+        const dark = (x, y) => grey(x, y) < 110;
+        const rowsOf = (x, y0, y1) => { let a = -1, b = -1; for (let y = y0; y <= y1; y++) if (dark(x, y)) { if (a < 0) a = y; b = y; } return b - a + 1; };
+        const outDoor = rowsOf(cx(3) + Math.round(Z / 2), cy(1) - 12, cy(1) + 12), inDoor = rowsOf(cx(5) + Math.round(Z / 2), cy(4) - 12, cy(4) + 12);
+        // The pieces of wall beside a door or window are cut on whole device pixels: down the column just inside each piece's end, every
+        // pixel is black, or the paper white, or the floor grey, with no half-covered pixel on either face of the wall.
+        const floorGrey = grey(cx(4), cy(2) + 5), fringe = [];
+        const half = (g) => g > 8 && g < 200 && Math.abs(g - floorGrey) > 12;
+        for (const [u, v] of [[3.06, 1], [2.06, 7], [2.94, 7]]) {   // beside the top door, and either side of the bottom window
+          const x = Math.round(OX + u * Z);
+          for (let y = cy(v) - Math.ceil(Z * 0.2); y <= cy(v) + Math.ceil(Z * 0.2); y++) if (half(grey(x, y))) fringe.push(grey(x, y));
+        }
+        let wdoor = 0;   // the west door: the row just beside it is cut cleanly too
+        for (let x = cx(1) - 6; x <= cx(1) + 6; x++) if (half(grey(x, cy(2) + 1))) wdoor++;
+        return { west, top, inner, notch, bump, outDoor, inDoor, fringe, wdoor };
+      }, { Z, OX, OY });
+      console.log('Print wall pixels at', Z, 'px a cell', thick);
+      if (Z === 32) {
+        assert.ok(thick.west >= 3 && thick.west <= 5, 'an outside wall is about 4 px at 32 px a cell: ' + thick.west);
+        assert.ok(thick.inner >= 6 && thick.inner <= 7, 'an inner wall is about 6 px: ' + thick.inner);
+        // Door outlines are anti-aliased at a fractional origin, so the leaf is measured only where the grid sits on whole pixels.
+        assert.ok(thick.outDoor <= thick.west + 1, 'a door in an outside wall is no thicker than the wall beside it, give or take a pixel of outline: ' + thick.outDoor + ' against ' + thick.west);
+        assert.ok(thick.outDoor < thick.inDoor, 'the outside door is slimmer than the inner door');
+      }
+      assert.ok(thick.west < thick.inner, 'an outside wall is thinner than an inner wall at ' + Z + ' px a cell: ' + thick.west + ' against ' + thick.inner);
+      assert.equal(thick.top, thick.west, 'the top and west outside walls are the same width at ' + Z);
+      assert.equal(thick.notch + thick.bump, 0, 'no outside wall has a notch or bump where an inner wall joins it at ' + Z + ': ' + thick.notch + ' notch, ' + thick.bump + ' bump pixels');
+      assert.deepEqual(thick.fringe, [], 'no half-covered pixels beside an outside door or window at ' + Z);
+      assert.equal(thick.wdoor, 0, 'no half-covered pixels across the wall beside the west door at ' + Z);
+    }
     console.log('PASS outside walls are thinner than inner walls');
     await saveIconSheets(page);
     assert.deepEqual(errors,[]);

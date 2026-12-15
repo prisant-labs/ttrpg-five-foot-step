@@ -1511,7 +1511,17 @@ const Render2D = (() => {
     const lv = PRINT ? PRINT_LV : null, T = lv ? printThick(lv, e.x, e.y, e.side) : PRINT ? PRINT_WALL : WALL_T, lw0 = DETAIL ? 0.03 : 0.05;
     // Y squeezes what sits inside the wall (door leaves, bars, a lock) in step with a thin Print wall: 1 at the 0.20 the art was drawn for, and everywhere outside Print.
     const Y = PRINT ? T / 0.20 : 1, A = lv ? printReach(lv, e.side, e.x, e.y, false, T) : T / 2, B = lv ? printReach(lv, e.side, e.x + (e.side === "n" ? 1 : 0), e.y + (e.side === "w" ? 1 : 0), true, T) : T / 2;
-    const seg = (a, b) => { if (!SKETCH) { c.fillStyle = pal.wall; c.fillRect(a, -T / 2, b - a, T); } };
+    const seg = (a, b) => {
+      if (SKETCH) return;
+      c.fillStyle = pal.wall;
+      if (!PRINT) { c.fillRect(a, -T / 2, b - a, T); return; }
+      // In Print each piece is cut on whole device pixels, as wall() cuts a plain wall, so a door or window leaves no half-covered pixel on either face. Never under one pixel thick.
+      const M = c.getTransform(), p = [M.a * a - M.c * T / 2 + M.e, M.b * a - M.d * T / 2 + M.f], q = [M.a * b + M.c * T / 2 + M.e, M.b * b + M.d * T / 2 + M.f];
+      const l = Math.round(Math.min(p[0], q[0])), t = Math.round(Math.min(p[1], q[1]));
+      c.save(); c.setTransform(1, 0, 0, 1, 0, 0);
+      c.fillRect(l, t, Math.max(1, Math.round(Math.max(p[0], q[0])) - l), Math.max(1, Math.round(Math.max(p[1], q[1])) - t));
+      c.restore();
+    };
     const ridge = (a, b) => { if (!SKETCH && !PRINT && DETAIL) { c.fillStyle = "rgba(255,255,255,.11)"; c.fillRect(a, -T * 0.17, b - a, T * 0.34); } };
     c.lineWidth = lw0; c.lineJoin = "round";
     if (e.type === "wall") { seg(-A, 1 + B); ridge(-A, 1 + B); } else if (e.type === "secret") {
