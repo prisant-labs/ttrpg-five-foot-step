@@ -747,9 +747,10 @@ const server = http.createServer((req, res) => {
   check('Style opens its list', await dispOpen());
   const dg = await G(() => { const m = document.getElementById('styleMenu').getBoundingClientRect(), b = document.getElementById('btnStyle').getBoundingClientRect(); return { right: m.right, btnRight: b.right, top: m.top, btnBottom: b.bottom }; });
   check('the list hangs under the button, lined up with its right edge', Math.abs(dg.right - dg.btnRight) < 2 && dg.top >= dg.btnBottom && dg.top - dg.btnBottom < 16, dg);
-  check('the list holds Tactical, Parchment and Painted, each with a reason', JSON.stringify(await G(() => [...document.querySelectorAll('#styleMenu .style-row b')].map((b) => b.textContent))) === JSON.stringify(['Tactical', 'Parchment', 'Painted']) && (await page.locator('#styleMenu .style-row small').count()) === 3);
+  check('the list holds Tactical, Parchment, Painted and Print, each with a reason', JSON.stringify(await G(() => [...document.querySelectorAll('#styleMenu .style-row b')].map((b) => b.textContent))) === JSON.stringify(['Tactical', 'Parchment', 'Painted', 'Print']) && (await page.locator('#styleMenu .style-row small').count()) === 4);
   const dInk = await inkOf('#styleMenu canvas');
-  check('the three style pictures are drawn (many colours each)', dInk.length === 3 && dInk.every((n) => n > 12), dInk);
+  const styleCount = await G(() => Object.keys(Gridwalk.Render2D.STYLES).length);
+  check('one preview picture is drawn per map look (many colours each)', dInk.length === styleCount && dInk.every((n) => n > 12), dInk);
   check('no image is embedded in the top bar, the bar or the list', (await page.locator('#topbar img, #mapBar img, #styleMenu img').count()) === 0);
   check('Tactical is the style marked', await G(() => document.querySelector('#styleMenu [data-style="tactical"]').classList.contains('on') && !document.querySelector('#styleMenu [data-style="painted"]').classList.contains('on')));
   await page.screenshot({ path: 'e2e/out/menu-bar-display-1440.png' });
@@ -885,17 +886,29 @@ const server = http.createServer((req, res) => {
   await page.click('#btnStyle'); await page.waitForTimeout(120);
   const inPanel = () => G(() => document.getElementById('styleMenu').contains(document.activeElement));
   check('Style takes focus when it opens', await inPanel());
+  check('the Style list opens on Tactical', (await G(() => document.activeElement.dataset.style)) === 'tactical');
+  for (const [key, order] of [
+    ['Tab', ['parchment', 'painted', 'print', 'tactical']],
+    ['Shift+Tab', ['print', 'painted', 'parchment', 'tactical']],
+  ]) {
+    for (const style of order) {
+      await page.keyboard.press(key); await page.waitForTimeout(60);
+      check(key + ' reaches ' + style + ' and keeps the Style list open in Map view', (await mode()) !== 'fp' && (await inPanel()) && (await dispOpen()) && (await G(() => document.activeElement.dataset.style)) === style);
+    }
+  }
   await page.keyboard.press('ArrowDown'); await page.keyboard.press('ArrowRight'); await page.waitForTimeout(60);
   check('arrows inside the Style list do not nudge the selection', (await G(() => Gridwalk.Editor.level().objects.map((o) => o.x + ',' + o.y).join(' '))) === dPos && (await inPanel()));
-  check('the arrows reach the last style, Painted', (await G(() => document.activeElement.dataset.style)) === 'painted');
+  check('the arrows reach Painted', (await G(() => document.activeElement.dataset.style)) === 'painted');
+  await page.keyboard.press('ArrowDown'); await page.waitForTimeout(60);
+  check('the next arrow reaches the last style, Print', (await G(() => document.activeElement.dataset.style)) === 'print');
   await page.keyboard.press('Tab'); await page.waitForTimeout(150);
   check('Tab past the last style wraps to the first, stays in the list and does not start Walk', (await mode()) !== 'fp' && (await inPanel()) && (await dispOpen()) && (await G(() => document.activeElement.dataset.style)) === 'tactical');
   await page.keyboard.press('Shift+Tab'); await page.waitForTimeout(150);
-  check('Shift+Tab before the first style wraps to the last', (await inPanel()) && (await G(() => document.activeElement.dataset.style)) === 'painted');
+  check('Shift+Tab before the first style wraps to the last', (await inPanel()) && (await G(() => document.activeElement.dataset.style)) === 'print');
   await page.keyboard.press('g'); await page.waitForTimeout(120);
-  check('G with the list open toggles the grid and keeps focus on the same style (PR 84 review)', (await opt('showGrid')) === false && (await dispOpen()) && (await G(() => document.activeElement.dataset.style)) === 'painted');
+  check('G with the list open toggles the grid and keeps focus on the same style (PR 84 review)', (await opt('showGrid')) === false && (await dispOpen()) && (await G(() => document.activeElement.dataset.style)) === 'print');
   await page.keyboard.press('ArrowUp'); await page.waitForTimeout(60);
-  check('the arrows still move inside the list after G', (await G(() => document.activeElement.dataset.style)) === 'parchment' && (await G(() => Gridwalk.Editor.level().objects.map((o) => o.x + ',' + o.y).join(' '))) === dPos);
+  check('the arrows still move inside the list after G', (await G(() => document.activeElement.dataset.style)) === 'painted' && (await G(() => Gridwalk.Editor.level().objects.map((o) => o.x + ',' + o.y).join(' '))) === dPos);
   await page.keyboard.press('g'); await page.waitForTimeout(80);
   await page.keyboard.press('Escape'); await page.waitForTimeout(60);
   check('Esc closes the list and gives focus back to Style', !(await dispOpen()) && (await G(() => document.activeElement && document.activeElement.id)) === 'btnStyle');
@@ -1938,7 +1951,7 @@ const server = http.createServer((req, res) => {
 
   // ---- 8f. The ring on a tool button and on the map, in each of the three looks. Looked at by eye: e2e/out/tab-focus-*.png.
   const looks = await G(() => Object.keys(Gridwalk.Render2D.STYLES));
-  check('there are three map looks', looks.length === 3, looks);
+  check('there are four map looks', looks.length === 4, looks);
   for (const look of looks) {
     await G((l) => { Gridwalk.Editor.state.styleId = l; Gridwalk.Editor.invalidate(); }, look); await page.waitForTimeout(250);
     await page.focus('#btnLeft'); await page.keyboard.press('Tab');

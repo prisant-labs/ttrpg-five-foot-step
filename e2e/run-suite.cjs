@@ -38,6 +38,7 @@ const SCRIPTS = [
   // ---- lane C (tooling, #82, the rotate badge, #96 nine new settings): add above the end marker
   'editor-library-rows.cjs',
   'editor-rotate-badge.cjs',
+  'editor-print-look.cjs',
   'editor-settings-new.cjs',
   'editor-mat-sheet.cjs',
   // ---- end lane C

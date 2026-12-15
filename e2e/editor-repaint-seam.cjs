@@ -20,7 +20,7 @@
 // Creatures (#37) are drawn by the same repaint: the ring stroke and the cached figure of a token that straddles the edge of a repaint rectangle. The samples hold no
 // creature (the generators never place one), so one more map is built here: a room with tokens of every size standing close together, mixed sides, numbered. It runs
 // under the same RUN_MAX limits.
-// For every sample map, every level, Tactical, Parchment and Painted, at 32 and 13.5 pixels a cell, it makes edits the way the editor does (moves
+// For every sample map, every level, Tactical, Parchment, Painted and Print, at 32 and 13.5 pixels a cell, it makes edits the way the editor does (moves
 // an object, paints a floor, each with the dirty rectangle the editor marks), each from a freshly drawn level, starting with the objects and cells
 // nearest the top left, where a repaint rectangle's edge falls on the level's own edge.
 // In Painted the floor types are filled in order of first appearance and overlap by a hair, so a paint that changes the order of the types a level
@@ -30,7 +30,7 @@ const path = require('path');
 const SEAM_MAX = 16; // pixels: the issue repro's edge column may keep a stray pixel or two of scatter (1 after the fix); the seam was 608
 const RUN_LEVEL = 16; // grey levels: a pixel counts as differing at this much or more in any channel
 // pixels: the longest run of such pixels allowed along a row or column, per style and zoom (the fix: 0, 2, 15, 6, 0, 0; main: 736, 243, 161, 40, 573, 239)
-const RUN_MAX = { 'tactical@32': 8, 'tactical@13.5': 8, 'parchment@32': 30, 'parchment@13.5': 12, 'painted@32': 8, 'painted@13.5': 8 };
+const RUN_MAX = { 'tactical@32': 8, 'tactical@13.5': 8, 'parchment@32': 30, 'parchment@13.5': 12, 'painted@32': 8, 'painted@13.5': 8, 'print@32': 8, 'print@13.5': 8 };
 let failed = 0;
 const check = (name, ok, detail) => { console.log((ok ? 'PASS' : 'FAIL') + ': ' + name + (detail !== undefined && !ok ? ' (' + (typeof detail === 'string' ? detail : JSON.stringify(detail)) + ')' : '')); if (!ok) failed++; };
 (async () => {
@@ -99,7 +99,7 @@ const check = (name, ok, detail) => { console.log((ok ? 'PASS' : 'FAIL') + ': ' 
           const prev = L.cells[y][x]; L.cells[y][x] = Model.makeCell(prev.terrainId === 'water' ? 'stone' : 'water');
           return { dirty: { x0: x, y0: y, x1: x, y1: y }, undo: () => { L.cells[y][x] = prev; } };
         }]);
-        for (const style of ['tactical', 'parchment', 'painted']) for (const z of [32, 13.5]) for (const [what, edit] of plan) {
+        for (const style of ['tactical', 'parchment', 'painted', 'print']) for (const z of [32, 13.5]) for (const [what, edit] of plan) {
           const c = kept(map, L, li, style, z, edit), d = runs(c.a, c.b, c.W, c.H, RUN_LEVEL), key = style + '@' + z;
           differing += d.any; if (!d.any) exact++; edits++;
           const label = sid + ' L' + (li + 1) + ' ' + key + ' ' + what;
@@ -132,7 +132,7 @@ const check = (name, ok, detail) => { console.log((ok ? 'PASS' : 'FAIL') + ': ' 
     }
     return { edits, exact, longest, differing, bad, seam, orderEdits, orderBad };
   }, [RUN_MAX, RUN_LEVEL]);
-  check('no repaint leaves a line: in every sample map, three styles and two zooms (' + r.edits + ' edits), the longest run of pixels differing by ' + RUN_LEVEL + ' levels or more stays within ' + JSON.stringify(RUN_MAX) + '; longest ' + Object.entries(r.longest).map(([k, v]) => k + ' ' + v.run).join(', '), r.bad.length === 0, r.bad.slice(0, 8).concat([r.bad.length + ' over']));
+  check('no repaint leaves a line: in every sample map, four styles and two zooms (' + r.edits + ' edits), the longest run of pixels differing by ' + RUN_LEVEL + ' levels or more stays within ' + JSON.stringify(RUN_MAX) + '; longest ' + Object.entries(r.longest).map(([k, v]) => k + ' ' + v.run).join(', '), r.bad.length === 0, r.bad.slice(0, 8).concat([r.bad.length + ' over']));
   for (const [k, v] of Object.entries(r.longest)) console.log('  longest run ' + k + ': ' + v.run + ', ' + v.what);
   check('the issue repro (village level 2, Tactical, 32 px a cell, move the counter): the column at the repaint\'s left edge differs from a fresh draw in at most ' + SEAM_MAX + ' pixels', r.seam && r.seam.n <= SEAM_MAX, r.seam);
   check('Painted: a paint that changes the order of the floor types already on the level matches a fresh draw exactly (' + r.orderEdits + ' edits)', r.orderEdits > 0 && r.orderBad.length === 0, r.orderBad.slice(0, 8).concat([r.orderBad.length + ' differ']));

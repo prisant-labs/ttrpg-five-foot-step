@@ -163,7 +163,7 @@ The page shell `head.html` comes first, then the nine sections. The build joins 
 | `01b-library.js` | 154 | 18,630 | `Library` | Prebuilt rooms and scenes, and their recipe language. |
 | `02-history.js` | 109 | 4,441 | `createHistory`, `History` | Undo and redo as ops. |
 | `03-editor.js` | 955 | 57,883 | `Bus`, `Editor` | Editor state, tools, pointer input, selection, clipboard, levels. |
-| `04-render2d.js` | 1,999 | 188,803 | `Render2D` | Canvas 2D drawing: icons, floor patterns, three styles, creature figures. |
+| `04-render2d.js` | 1,999 | 188,803 | `Render2D` | Canvas 2D drawing: icons, floor patterns, four styles, creature figures. |
 | `05-raycaster.js` | 1,664 | 149,015 | `Raycaster` | First person: textures, pictures of objects, doors, hazards, sound. |
 | `06-generators.js` | 946 | 91,489 | `Generators` | Seeded generators, sample maps, share links. |
 | `07-ui.js` | 1,784 | 150,289 | `UI` | Panels, dialogs, menus, shortcuts, the Bird's-eye bridge. |

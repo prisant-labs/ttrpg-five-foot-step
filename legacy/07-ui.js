@@ -241,9 +241,10 @@ const UI = (() => {
     { key: "showGhost", name: "Below", k: "H", tip: "Draw the level below as a faint ghost wherever this level has no floor.", icon: "M8 2l6 3.3L8 8.6 2 5.3zM2 8.3l6 3.3 6-3.3M2 11.3l6 3.3 6-3.3" },
   ];
   const STYLE_INFO = {
-    tactical: "Clean grid, flat colours. Best for the table and for print.",
+    tactical: "Clean grid, flat colours. Best for the table.",
     parchment: "Ink on old paper with a hatched edge. Best for handouts.",
     painted: "Textured floors and soft shadows. Best on a screen.",
+    print: "White paper, pale floors and black walls. Light pools are off.",
   };
   const toolSvg = (id) => '<svg class="i" viewBox="0 0 16 16"><path d="' + TOOL_ICONS[id] + '"/></svg>';
   /** "Shift+drag" becomes two key-caps joined by "+", then what it does. */
@@ -1128,8 +1129,13 @@ const UI = (() => {
     const cv = h("canvas", { width: 160, height: 80, "aria-hidden": "true" });
     settingPreview(cv, setting, id);
     return h("button", { type: "button", class: "style-row" + (on ? " on" : ""), "data-style": id, role: "option", "aria-selected": on ? "true" : "false", onclick: () => onPick(id) },
-      cv, h("span", {}, h("b", { text: Render2D.STYLES[id].name }), h("small", { text: STYLE_INFO[id] || "" })));
+      cv, h("span", {}, h("span", { class: "style-top" }, h("b", { text: Render2D.STYLES[id].name }), isBetaStyle(id) ? betaTag() : null), h("small", { text: STYLE_INFO[id] || "" })));
   }
+  /** A style that ships as a beta: the Print look. Its name stays "Print"; the pickers add a small Beta label next to it. */
+  const isBetaStyle = (id) => id === "print";
+  const betaTag = () => h("span", { class: "beta", text: "Beta" });
+  /** The text of a style's <option>, where a label cannot hold a span. */
+  const styleOptionText = (id) => Render2D.STYLES[id].name + (isBetaStyle(id) ? " (beta)" : "");
   /** The picker's Style dropdown (A1): a "Style" label outside a button that shows the style's picture and name.
       The list closes on a pick, a click outside it, or Esc (the window's Esc handler asks closePopup first). */
   let closePopup = null;
@@ -1153,7 +1159,7 @@ const UI = (() => {
     function paint() {
       const id = getStyle();
       settingPreview(cv, getSetting(), id);
-      name.textContent = Render2D.STYLES[id].name;
+      name.replaceChildren(Render2D.STYLES[id].name, ...(isBetaStyle(id) ? [betaTag()] : [])); // replaceChildren would write a null as the text "null"
       button.title = "Style: " + Render2D.STYLES[id].name + ". " + (STYLE_INFO[id] || "") + " The previews and the new map use it.";
     }
     paint();
@@ -1409,7 +1415,7 @@ const UI = (() => {
     const st = S(), L = Editor.level();
     const ppc = h("select", { id: "exp-ppc" }, [[32, "32 px per cell"], [50, "50 px per cell"], [70, "70 px per cell (common VTT size)"], [100, "100 px per cell"], [140, "140 px per cell"]].map(([v, t]) => h("option", { value: v, text: t })));
     ppc.value = "70";
-    const style = h("select", { id: "exp-style" }, Object.entries(Render2D.STYLES).map(([id, s]) => h("option", { value: id, text: s.name })));
+    const style = h("select", { id: "exp-style" }, Object.entries(Render2D.STYLES).map(([id, s]) => h("option", { value: id, text: styleOptionText(id) })));
     style.value = st.styleId;
     const grid = h("input", { id: "exp-grid", type: "checkbox", checked: st.showGrid }), labels = h("input", { id: "exp-labels", type: "checkbox", checked: true }), player = h("input", { id: "exp-player", type: "checkbox", checked: asPlayer === true }), out = h("p", { id: "exp-size" });
     const creatures = h("input", { id: "exp-creatures", type: "checkbox", checked: false }); // off unless ticked: a token could give away an ambush
