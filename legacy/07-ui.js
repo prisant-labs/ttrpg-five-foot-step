@@ -1158,7 +1158,7 @@ const UI = (() => {
     function paint() {
       const id = getStyle();
       settingPreview(cv, getSetting(), id);
-      name.replaceChildren(Render2D.STYLES[id].name, isBetaStyle(id) ? betaTag() : null);
+      name.replaceChildren(Render2D.STYLES[id].name, ...(isBetaStyle(id) ? [betaTag()] : [])); // replaceChildren would write a null as the text "null"
       button.title = "Style: " + Render2D.STYLES[id].name + ". " + (STYLE_INFO[id] || "") + " The previews and the new map use it.";
     }
     paint();

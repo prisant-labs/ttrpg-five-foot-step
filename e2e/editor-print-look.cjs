@@ -64,6 +64,9 @@ async function main() {
     page.on('pageerror', e => errors.push(e.message));
     fs.mkdirSync('e2e/out', { recursive: true });
     await page.goto(pathToFileURL(path.resolve('dist-legacy/gridwalk.html')).href);
+    // The picker's style button names a style that is not a beta with no Beta label and nothing after its name.
+    assert.equal((await page.locator('#new-style').innerText()).trim(), 'Tactical');
+    assert.equal(await page.locator('#new-style .beta').count(), 0);
     await page.click('#new-style');
     // Print is a beta: its row in the picker carries a Beta label, and no other style does.
     assert.equal(await page.locator('.sdd-list .style-row .beta').count(), 1);
