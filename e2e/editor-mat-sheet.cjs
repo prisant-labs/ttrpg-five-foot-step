@@ -241,17 +241,19 @@ async function main() {
     await open(); await page.click('#mat-png');
     check('DM PNGs use the map name and consecutive page numbers', (await waitFiles(2)).join() === 'hidden-vault-draft-mat-1.png,hidden-vault-draft-mat-2.png');
     await page.waitForSelector('#modalRoot', {state:'hidden'});
-    downloads.length = 0; await open(); await page.check('#mat-player'); await page.click('#mat-png');
+    const dmDownloads = downloads.splice(0); await open(); await page.check('#mat-player'); await page.click('#mat-png');
     check('Player PNGs use only level and section numbers', (await waitFiles(2)).join() === 'handout-mat-level-1-1.png,handout-mat-level-2-1.png');
     await page.waitForSelector('#modalRoot', {state:'hidden'});
     const dpiBad = [];
-    for (const dl of downloads) {
+    const savedPngs = dmDownloads.concat(downloads);
+    for (const dl of savedPngs) {
       const b = fs.readFileSync(await dl.path());
       const ok = b.toString('ascii', 12, 16) === 'IHDR' && b.readUInt32BE(8) === 13 && b.toString('ascii', 37, 41) === 'pHYs' && b.readUInt32BE(33) === 9
         && b.readUInt32BE(41) === 11811 && b.readUInt32BE(45) === 11811 && b[49] === 1 && b.readUInt32BE(50) === require('node:zlib').crc32(b.subarray(37, 50));
       if (!ok) dpiBad.push(dl.suggestedFilename());
     }
-    check('mat PNGs record 300 dpi directly after IHDR, with a valid CRC (' + downloads.length + ' files)', downloads.length > 0 && !dpiBad.length, dpiBad);    check('print and both saves preserve map JSON, undo, redo and dirty flag',
+    check('mat PNGs, DM and Player copies, record 300 dpi directly after IHDR, with a valid CRC (' + savedPngs.length + ' files)', savedPngs.length === 4 && !dpiBad.length, dpiBad);
+    check('print and both saves preserve map JSON, undo, redo and dirty flag',
       JSON.stringify(await editorState()) === JSON.stringify(beforeOutput));
 
     // Compare actual numbered PNG downloads, including a square on the last page.

@@ -72,7 +72,7 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ### For developers
 
-- The mat reference sheet takes the standalone editor from 923,373 to 944,960 bytes (+21,587) against main at de25e46. It shares the standees’ print and download helpers.
+- The mat reference sheet takes the standalone editor from 923,373 to 944,960 bytes (+21,587) against main at de25e46. It shares the standees’ print and download helpers: opening the mat dialog calls `IO.clearPrintPages`, as the standee dialog does, and its PNGs go through `IO.savePages`, so they carry the 300 dots per inch `pHYs` chunk.
 - The two shore settings take the standalone editor from 906,696 to 922,986 bytes (+16,290). Their map icons, Walk sprites, Bird's-eye models and matching Parchment colours are drawn in code.
 - The tower generator can select floor names, floor materials, room and yard furnishings, an open floor plan, a northern shore and whether to link a portal. The keeper's chair faces the desk. Shore gear checks every rotated square, and busy floors mix provisions and equipment.
 - Room generators can keep a path through furnished rooms, leave doors unlocked, reserve squares for stairs before dressing and scatter missing first-floor pieces. The flooded hall keeps a marble margin around the shallows and places its deep pool clear of the start and stairs. The drowned shrine keeps its clam and statue together.
