@@ -1310,6 +1310,9 @@ const Render2D = (() => {
   FIGS.dragon.crop = [1.85, -17, 24];
   // A token's ring colour by side, with a line pattern that says it again in Parchment and in a grey print: foe solid, ally doubled, neutral dashed.
   const SIDES = { foe: "#c8372d", ally: "#2f7fd0", neutral: "#d9a521" };
+  // Print draws the token's outline, side ring and badge in near black and darker colours, so they read on paper: foe a solid dark red, ally a dark blue with a white line down it, neutral light amber dashes on black.
+  // The figure inside keeps the Print pen's grey: a darker figure drifts past the kit cache's 3-level gate for the biggest creatures drawn from a smaller copy (e2e/editor-kit-cache.cjs).
+  const PRINT_BOLD = "#161616", PRINT_SIDES = { foe: "#a8231a", ally: "#1f4f9e", neutral: "#f2b632" };
   const sideOf = (o) => { const s = o && o.props && o.props.side; return s === "ally" || s === "neutral" ? s : "foe"; };
   const creatureR = (cr, w, h) => (cr.size === "T" ? 0.27 : Math.min(w, h) / 2 - 0.07);
   /** The map painter: each call draws with the shading kit, in cell units, taking the figure's drawing units through the crop (cx, cy) at scale s. */
@@ -1344,18 +1347,19 @@ const Render2D = (() => {
   }
   /** The side ring and the badge with the label's closing number (one or two digits; a longer number shows only in the label box). */
   function tokenRing(c, R, side, label) {
-    const k = SIDES[side], wd = Math.max(0.05, R * 0.13), lw = c.lineWidth, n = /(\d+)\s*$/.exec(label || "");
-    c.lineWidth = wd + lw * 1.6; circ(c, 0, 0, R, null, INK);
+    const ink = INK; if (PRINT) INK = PRINT_BOLD;
+    const k = SIDES[side], wd = PRINT ? Math.max(0.06, R * 0.17) : Math.max(0.05, R * 0.13), lw = c.lineWidth, n = /(\d+)\s*$/.exec(label || "");
+    c.lineWidth = wd + lw * (PRINT ? (R < 0.3 ? 0.9 : 1.9) : 1.6); circ(c, 0, 0, R, null, INK);
     c.lineWidth = wd; c.beginPath(); c.arc(0, 0, R, 0, TAU); c.strokeStyle = col(k);
-    if (PRINT) c.strokeStyle = side === "neutral" ? "#ffffff" : INK;
+    if (PRINT) c.strokeStyle = PRINT_SIDES[side];
     if (side === "neutral") c.setLineDash([wd * 1.7, wd * 1.2]);
     c.stroke(); c.setLineDash([]);
     if (side === "ally") { c.lineWidth = wd * 0.32; c.strokeStyle = "#f6f2e8"; c.stroke(); }
     const r = clamp(R * 0.36, 0.15, 0.24), b = R * 0.74, m = c.getTransform(), z = Math.hypot(m.a, m.b), fs = n && n[1].length < 3 ? r * z * (n[1].length > 1 ? 1.05 : 1.3) : 0;
     if (fs >= 6) { // the number is drawn in screen pixels, so it stays sharp; too small to read, the badge is left out
-      c.save(); c.lineWidth = lw; circ(c, b, b, r, "#f6f2e8", INK); c.translate(b, b); c.scale(1 / z, 1 / z); c.font = "700 " + fs.toFixed(1) + "px system-ui, sans-serif"; c.textAlign = "center"; c.textBaseline = "middle"; c.fillStyle = INK; c.fillText(n[1], 0, fs * 0.06); c.restore();
+      c.save(); c.lineWidth = lw; if (PRINT) c.lineWidth = lw * 1.6; circ(c, b, b, r, PRINT ? "#ffffff" : "#f6f2e8", INK); c.translate(b, b); c.scale(1 / z, 1 / z); c.font = "700 " + fs.toFixed(1) + "px system-ui, sans-serif"; c.textAlign = "center"; c.textBaseline = "middle"; c.fillStyle = INK; c.fillText(n[1], 0, fs * 0.06); c.restore();
     }
-    c.lineWidth = lw;
+    c.lineWidth = lw; INK = ink;
   }
   /** A creature's token as a foe with no badge, drawn whole and straight (no cache): what the palette, the inspector and the self-check use. The map goes through drawCreature. */
   for (const e of CATALOG) if (e.creature) ICONS[e.icon2d] = (c, w, h) => {
@@ -2186,7 +2190,8 @@ const Render2D = (() => {
         let best = null, bestScore = 1e9;
         for (const cd of cands) { const b = { x: cd.x, y: cd.y, w: tw, h: th }, score = hits(b, placed) * 10 + hits(b, boxes, o.id); if (score < bestScore) { best = b; bestScore = score; } if (!score) break; }
         placed.push(best);
-        if (PRINT || sk) { c.lineWidth = 3 * dpr; c.lineJoin = "round"; c.strokeStyle = rgba(pal.paper, 0.85); c.strokeText(o.props.label, best.x + tw / 2, best.y + th / 2); c.fillStyle = pal.ink; }
+        if (PRINT) { c.lineWidth = 4 * dpr; c.lineJoin = "round"; c.strokeStyle = "#ffffff"; c.strokeText(o.props.label, best.x + tw / 2, best.y + th / 2 + dpr * 0.5); c.fillStyle = "#0a0a0a"; }
+        else if (sk) { c.lineWidth = 3 * dpr; c.lineJoin = "round"; c.strokeStyle = rgba(pal.paper, 0.85); c.strokeText(o.props.label, best.x + tw / 2, best.y + th / 2); c.fillStyle = pal.ink; }
         else { c.fillStyle = "rgba(10,13,16,.78)"; roundPath(c, best.x, best.y, tw, th, 4 * dpr); c.fill(); c.fillStyle = "#fff8e6"; }
         c.fillText(o.props.label, best.x + tw / 2, best.y + th / 2 + dpr * 0.5);
       }

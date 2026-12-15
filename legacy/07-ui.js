@@ -241,7 +241,7 @@ const UI = (() => {
     { key: "showGhost", name: "Below", k: "H", tip: "Draw the level below as a faint ghost wherever this level has no floor.", icon: "M8 2l6 3.3L8 8.6 2 5.3zM2 8.3l6 3.3 6-3.3M2 11.3l6 3.3 6-3.3" },
   ];
   const STYLE_INFO = {
-    tactical: "Clean grid, flat colours. Best for the table and for print.",
+    tactical: "Clean grid, flat colours. Best for the table.",
     parchment: "Ink on old paper with a hatched edge. Best for handouts.",
     painted: "Textured floors and soft shadows. Best on a screen.",
     print: "White paper, pale floors and black walls. Light pools are off.",
