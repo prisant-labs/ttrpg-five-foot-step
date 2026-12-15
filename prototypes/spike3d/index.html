@@ -1380,7 +1380,8 @@ const WALL_CELLS = 1.5, TILT_CAP = 1.0, BASE_H = 0.03, BASE_TOP = LAYER.creature
    standee sweeps: how high each really stands, in cells, as measured off its model in PROPS (the stairs up and the ladder reach WALL_H, the spiral stairs' post 1.55, the portal's
    ring 1.53, a geyser's steam 0.96). In nav.tall they hold the lean back like any tall prop, over the whole footprint. The rope (thin, at the cell's centre) and the hovering gems
    were measured too and hide about 1 percent at most of an orc leaning toward them, so they stay out. Only marchRoom reads nav.tall; walking and collision use nav.solid. */
-const LEAN_TALL = { stairs_up: WALL_H, ladder: WALL_H, spiral_stairs: 1.55, portal: 1.53, geyser: 0.96 };
+const LEAN_TALL = { stairs_up: WALL_H, ladder: WALL_H, spiral_stairs: 1.55, portal: 1.53, geyser: 0.96,
+  floating_rock: 0.95 /* #96 lane: the Sky island's rock hovers (FLOATING zeroes its TALL) but its model rises to 0.90 cells, so a standee beside it must lean back; 0.95 leaves a little margin */ };
 GEO.standee = new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0); // one wide and one tall, its bottom edge on y = 0, facing +z
 GEO.baseDisc = new THREE.CylinderGeometry(1, 1, 1, 24);
 GEO.shadowDisc = new THREE.CircleGeometry(1, 28).rotateX(-Math.PI / 2); // flat, facing up
