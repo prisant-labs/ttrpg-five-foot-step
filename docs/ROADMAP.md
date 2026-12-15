@@ -10,8 +10,8 @@ Five Foot Step is a desktop web tool for a D&D dungeon master: draw a battle map
 |---|---|---|
 | Five Foot Step Map Editor | Phase 1. One self-contained HTML file: 2D editor, first-person raycaster, generators, prebuilt library, save and load | Feature complete for milestones M1 to M5, plus the Painted style, door and hazard interaction, and the content expansion |
 | Five Foot Step Style Lab | Prototype comparing six looks for the editor | Done; Painted Realism was taken into the editor |
-| Five Foot Step 3D Spike | three.js viewer for the same save files: overview, cutaway, walk, doors, stairs between levels | Spike. Knows the new floors; new object types show as plain blocks |
-| Phase 2 app (`src/`) | Vite, React, TypeScript, PixiJS for 2D, React Three Fiber for 3D | Foundation. Installs, builds, and the repository's 102 tests pass. Not at feature parity with phase 1 |
+| Five Foot Step 3D Spike | three.js viewer for the same save files: overview, cutaway, walk, doors, stairs between levels | Spike, shown on the website as the editor's Bird's-eye view. It has models for most object types; creatures show as flat plates, and the newest objects as plain blocks |
+| Phase 2 app (`src/`) | Vite, React, TypeScript, PixiJS for 2D, React Three Fiber for 3D | Foundation. Installs, builds, and the repository's tests pass. Not at feature parity with phase 1 |
 
 ## Content, in numbers
 
@@ -127,9 +127,9 @@ The owner settled the first four on 2026-12-08 and the last two on 2026-12-09. [
 
 ## Known gaps in testing
 
-- Nothing has been tried by a person with a real mouse and GPU. All testing so far is scripted headless Chrome with software rendering.
+- Nothing has been tried by a person with a real mouse and GPU. All testing so far is scripted, in headless browsers with software rendering.
 - The new icons, sprites and prebuilts were checked by eye on contact sheets, not one by one in play.
 - The new generators were run 738 times across every setting, three sizes and every level count for crashes, determinism, a single player start and objects on floor. Whether each map plays well was not judged.
-- Firefox and Safari are untested.
-- Browser tests assert only that nothing crashed, that the console has no errors and (in two scripts) that the in-app self-check passes. They compare no screenshots and no logged values. See [TESTING.md](TESTING.md).
+- Safari itself is untested. On a pull request, the phase 1 browser scripts run in Chromium, Firefox and WebKit (two scripts are Chromium only). WebKit only approximates Safari.
+- Browser tests compare 18 screenshots with reference images, and only on Linux. The other screenshots are checked only by a person opening them. [TESTING.md](TESTING.md) says what each script does and does not prove.
 - Save, export and mouse capture inside the Claude artifact frame are untested; a downloaded copy of the HTML file is the safer way to use the editor.
