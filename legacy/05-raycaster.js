@@ -508,6 +508,7 @@ const Raycaster = (() => {
     },
   };
   const GEN_OF = { // setting.textures3d gen names -> generator and options
+    giant_block: ["blocks", { rows: 2, cols: 1, offset: 32 }],
     wallpaper: ["paper", {}],
     stone_block: ["blocks", { rows: 4, cols: 2 }], brick: ["blocks", { rows: 8, cols: 4 }], carved_stone: ["blocks", { rows: 2, cols: 1, band: 1 }], overgrown_stone: ["blocks", { rows: 4, cols: 2, moss: 1 }],
     timber_frame: ["timber", {}], planks_v: ["planks", {}], planks_h: ["planks", { h: 1 }], beams: ["planks", { h: 1, beams: 1 }], flagstone: ["blocks", { rows: 2, cols: 2, offset: 0 }],
@@ -933,6 +934,159 @@ const Raycaster = (() => {
       kCyl(c, 21, 10, 22, 51, K.woodD);
       for (const y of [24,30,36]) kBox(c, 16, y, 32, 5, "#c5ad81"); kGround(c);
     },
+    giant_table(c) {
+      c.save(); c.translate(T / 2, 0); c.scale(0.375, 1);
+      for (const x of [-64, 43]) kCyl(c, x, 26, 19, 38, K.woodD);
+      kBox(c, -71, 21, 142, 13, K.wood); kBox(c, -75, 13, 150, 11, K.woodL);
+      kBox(c, -56, 44, 112, 5, K.woodD); c.restore();
+      kGround(c);
+    },
+    giant_chair(c) {
+      for (const x of [12,45]) kBox(c, x, 41, 7, 23, K.woodD);
+      kPg(c, K.woodD, [12,40, 9,7, 31,2, 54,7, 51,40]);
+      for (const x of [17,29,41]) kBox(c, x, 11, 6, 25, K.woodL);
+      kBox(c, 9, 36, 46, 10, K.wood);
+      kGround(c);
+    },
+    giant_bed(c) {
+      c.save(); c.translate(T / 2, 0); c.scale(0.268, 1);
+      for (const x of [-96, 84]) kBox(c, x, 29, 13, 35, K.woodD);
+      kBox(c, -103, 25, 206, 23, K.wood); kBox(c, -95, 13, 39, 15, K.cloth, 2);
+      kPg(c, "#a88a69", [-52,16, 91,14, 100,38, 78,48, 54,39, 22,52, 3,42, -26,48, -48,38], 2); c.restore();
+      kGround(c);
+    },
+    giant_tankard(c) {
+      kPg(c, K.iron, [43,18, 58,19, 62,27, 60,42, 52,48, 42,47, 43,40, 52,39, 55,27, 43,26]);
+      kCyl(c, 6, 11, 40, 51, K.wood); for (const y of [14,49]) kBox(c, 7, y, 38, 6, K.iron);
+      kBox(c, 6, 9, 40, 7, K.cloth, 2);
+      kGround(c);
+    },
+    giant_hearth(c) {
+      c.save(); c.translate(T / 2, 0); c.scale(1.5 / 2.8, 1);
+      kBox(c, -55, 8, 110, 56, K.stoneD);
+      kBox(c, -43, 20, 86, 44, "#332c29"); kBox(c, -58, 1, 116, 13, K.stone);
+      for (const x of [-53,40]) kBox(c, x, 14, 13, 50, K.stone);
+      kBox(c, -40, 56, 80, 8, K.iron);
+      for (const [x,r] of [[-23,10],[-7,15],[12,12],[29,8]]) fire(c, x, 56, r);
+      c.restore(); kGround(c);
+    },
+    moonbloom(c) {
+      c.save(); c.translate(T / 2, 0); c.scale(0.34, 1);
+      for (const [x,y] of [[-27,31],[0,17],[26,30]]) {
+        kCyl(c, x-2, y, 5, 64-y, K.green);
+        for (const [dx,dy] of [[-7,0],[5,-5],[4,6]]) kOrb(c, x+dx, y+dy, 8, "#e3d7ff");
+        orb(c, x, y+1, 4, "#ffde95");
+      } c.restore();
+      kGround(c);
+    },
+    wisp_light(c) {
+      // A floating billboard is only 0.4 cell high. Keep its bright core round at the drawn width.
+      c.save(); c.translate(T / 2, 0); c.scale(0.4 / 0.92, 1); c.translate(-T / 2, 0);
+      pg(c, "#74bef0", [19,44, 29,29, 41,19, 49,5, 46,30, 52,45, 44,53, 25,55]);
+      orb(c, 33, 43, 12, "#c1edff"); orb(c, 32, 43, 6, "#f8ffff");
+      c.restore();
+    },
+    living_arch(c) {
+      kCyl(c, 3, 24, 11, 40, K.woodD); kCyl(c, 50, 24, 11, 40, K.woodD);
+      kPg(c, K.wood, [3,35, 8,17, 23,6, 42,5, 56,16, 61,36, 51,29, 45,18, 31,14, 19,20, 12,33]);
+      for (const [x,y] of [[12,20],[24,10],[40,9],[51,18]]) kOrb(c, x, y, 7, K.green);
+      kGround(c);
+    },
+    briar_throne(c) {
+      kPg(c, K.woodD, [10,64, 17,43, 5,13, 21,23, 31,3, 41,22, 59,11, 48,45, 54,64, 44,64, 37,49, 24,49, 18,64]);
+      kBox(c, 14, 38, 37, 10, K.wood);
+      for (const [x,y] of [[14,24],[31,16],[48,26]]) kOrb(c, x, y, 5, K.red);
+      kGround(c);
+    },
+    plank_cot(c) {
+      c.save(); c.translate(T / 2, 0); c.scale(0.375, 1);
+      for (const x of [-62,52]) kBox(c, x, 33, 9, 31, K.woodD);
+      kBox(c, -68, 26, 136, 15, K.wood); kBox(c, -60, 14, 33, 14, "#bba98b", 2);
+      kBox(c, -25, 23, 89, 5, K.woodL); c.restore();
+      kGround(c);
+    },
+    bucket(c) {
+      c.save(); c.translate(T / 2, 0); c.scale(0.34, 1);
+      ln(c, K.iron, 4, [-21,32, -16,12, 0,4, 15,11, 21,33]);
+      kCyl(c, -24, 25, 48, 37, K.wood); kBox(c, -23, 30, 46, 5, K.iron);
+      kBox(c, -22, 54, 44, 4, K.iron); c.restore();
+      kGround(c);
+    },
+    key_rack(c) {
+      kBox(c, 28, 21, 8, 43, K.woodD); kBox(c, 7, 8, 50, 20, K.wood);
+      ln(c, K.gold, 4, [24,18, 18,23, 18,33, 25,39, 36,37, 41,28, 37,20, 24,18]);
+      ln(c, K.gold, 5, [30,37, 42,52, 47,47]);
+      kGround(c);
+    },
+    stocks(c) {
+      c.save(); c.translate(T / 2, 0); c.scale(0.55, 1);
+      for (const x of [-44,35]) kBox(c, x, 7, 9, 57, K.woodD);
+      kBox(c, -48, 13, 96, 30, K.wood);
+      for (const [x,r] of [[-29,5],[0,10],[29,5]]) orb(c, x, 28, r, "#312722");
+      c.restore();
+      kGround(c);
+    },
+    great_lamp(c) {
+      c.save(); c.translate(T / 2, 0); c.scale(0.6, 1);
+      kCyl(c,-50,53,100,11,K.iron); kCyl(c,-38,39,76,15,K.gold); kCyl(c,-31,6,62,35,"#ffe6a0");
+      for (const y of [8,15,23,31,38]) kBox(c,-34,y,68,2,K.gold);
+      for (const x of [-39,34]) kBox(c,x,5,5,40,K.iron);
+      kCyl(c,-42,0,84,6,K.gold); c.restore(); kGround(c);
+    },
+    signal_bell(c) {
+      for (const x of [7,52]) kBox(c,x,6,5,58,K.woodD);
+      kBox(c,4,3,56,7,K.wood); kOrb(c,32,48,4,K.iron);
+      kPg(c,K.gold,[26,11,38,11,43,19,45,34,52,44,12,44,19,35,21,20],2); kGround(c);
+    },
+    lobster_pots(c) {
+      c.save(); c.translate(T / 2,0); c.scale(0.49,1);
+      for (const [x,y] of [[-59,26],[-8,10]]) {
+        kBox(c,x,y,63,36,K.wood,2); kOrb(c,x+31,y+17,11,K.woodD,4);
+        for (const dx of [8,51]) kBox(c,x+dx,y,4,36,K.woodL);
+      }
+      c.restore(); kGround(c);
+    },
+    telescope(c) {
+      for (const x of [12,32,52]) kPg(c,K.wood,[29,26,35,26,x+3,64,x-2,64]);
+      kPg(c,K.gold,[6,32,47,7,54,18,12,41],2); kPg(c,K.iron,[39,9,52,1,61,16,48,24]); kGround(c);
+    },
+    coral(c) {
+      const stem = "#ea806a", tip = "#ffaf88";
+      kPg(c,stem,[26,64,31,43,23,32,21,20,28,28,35,32,39,16,45,6,43,23,38,39,41,50,36,64],2);
+      for (const [x,y,u,v] of [[27,35,16,27],[16,28,12,14],[17,25,21,16],[34,45,45,35],[45,36,52,19],[48,29,58,25],[39,23,34,12],[43,13,49,4]]) {
+        kPg(c,stem,[x-3,y+2,x+3,y+2,u+2,v,u-2,v],2); kOrb(c,u,v,3,tip);
+      }
+      kGround(c);
+    },
+    kelp(c) {
+      for (const [x,y,dx,col] of [[9,12,10,"#447d4d"],[29,0,13,"#609958"],[51,7,-11,"#367357"]])
+        kPg(c,col,[30,64,x,44,x+dx,25,x,y,x+dx+8,22,x+8,44,38,63],2);
+      kGround(c);
+    },
+    giant_clam(c) {
+      c.save(); c.translate(T/2,0); c.scale(0.57,1);
+      kPg(c,"#b48d9e",[-50,28,-42,9,-21,4,0,8,19,2,40,8,50,26,25,46,-24,46],2);
+      for (const x of [-35,-15,14,36]) kPg(c,"#e3beb2",[0,44,x-3,11,x+2,12]);
+      kOrb(c,0,37,12,"#fff3dc"); kPg(c,"#996c87",[-50,38,-19,49,16,48,49,36,34,58,6,64,-27,59],2);
+      c.restore(); kGround(c);
+    },
+    fallen_column(c) {
+      c.save(); c.translate(T / 2, 0); c.scale(0.3375, 1);
+      // The flutes follow the shaft to a splintered break. Their scallops continue around the cut face.
+      kPg(c,K.stone,[-76,12, 67,0, 62,10, 82,8, 73,20, 90,24, 77,34, 86,44, 68,48, 74,54, -73,63],2);
+      for (const [y,end] of [[20,65],[33,77],[47,76],[57,65]]) {
+        kPg(c,K.stoneD,[-70,y, end,y-10, end-5,y-7, -70,y+4]);
+        kPg(c,"#c4c7c9",[-70,y-1, end-2,y-11, end,y-10, -70,y+1]);
+      }
+      const face = [];
+      for (let i = 0; i < 48; i++) {
+        const angle = i * Math.PI / 24, rad = i % 4 === 2 ? 0.86 : 1;
+        face.push(-68 + 23 * rad * Math.cos(angle), 37 + 26 * rad * Math.sin(angle));
+      }
+      kPg(c,"#c3c5c6",face,2);
+      kPg(c,K.stoneD,[-80,27,-70,32,-68,38,-58,45,-70,40,-73,34]);
+      c.restore(); kGround(c);
+    },
     // ---- end #96
     // ---- #46 objects for existing settings: append above the end marker
     sluice_wheel(c) {
@@ -992,8 +1146,9 @@ const Raycaster = (() => {
   const FLOAT = { note_pin: 0.5, monster_spawn: 0.45, treasure: 0.45, npc: 0.45, boss: 0.45, objective: 0.45 };
   // One pair of lines per lane; a lane edits only its own.
   // #96 lane C (nine new settings)
-  Object.assign(FULLBRIGHT, { candelabra: 1 });
-  Object.assign(FLOAT, { floating_rock: 0.4 });
+  Object.assign(FULLBRIGHT, { candelabra: 1, giant_hearth: 1, moonbloom: 1, wisp_light: 1, great_lamp: 1 });
+  Object.assign(FLOAT, { floating_rock: 0.4, wisp_light: 0.5 });
+  Object.assign(FLICKER, { giant_hearth: FIRE, candelabra: FIRE }); // lit objects flicker like the other fires
   // #46 lane B (objects for existing settings)
   Object.assign(FULLBRIGHT, {});
   Object.assign(FLOAT, {});
@@ -1602,6 +1757,7 @@ const Raycaster = (() => {
   /* ---- Sound in Walk: quiet beds made with the Web Audio API. A browser preference (gridwalk.ambience), off by default, never in the map and never part of a drawn frame.
      Nothing is created until Walk starts with the preference on. The noise comes from a local seeded generator. ---- */
   const AMB_FIRE = new Set(["torch", "brazier", "campfire", "forge", "fireplace", "fire", "bonfire", "lava"]), AMB_WATER = new Set(["water", "shallows"]);
+  AMB_FIRE.add("giant_hearth"); // the Giant's hall hearth crackles like the other fires
   const AMB_MIX = { drip: 0.5, wind: 0.4, sea: 0.45, fire: 0.6 }, AMB_MASTER = 0.5;
   let ambOn = false, ambVol = 0.5, ambCtx = null, ambNodes = null, ambTimer = 0, ambOff = 0, ambLevel = null, ambFires = [], ambSeed = 0x5eed1234;
   function ambRnd() { ambSeed = (ambSeed + 0x6d2b79f5) | 0; let t = Math.imul(ambSeed ^ (ambSeed >>> 15), 1 | ambSeed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }
