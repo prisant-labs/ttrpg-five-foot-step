@@ -31,6 +31,12 @@ async function main() {
   const browser = await E2E.launch(['--disable-gpu', '--disable-accelerated-2d-canvas']);
   try {
     const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, acceptDownloads: true, reducedMotion: 'reduce' });
+    // Sheets must not go through canvas.toBlob: Chromium encodes it in idle time and, on a busy page, waits up to 6.7 s a sheet.
+    await ctx.addInitScript(() => {
+      window.sheetToBlob = 0;
+      const toBlob = HTMLCanvasElement.prototype.toBlob;
+      HTMLCanvasElement.prototype.toBlob = function (...args) { if (this.width * this.height > 8e6) window.sheetToBlob++; return toBlob.apply(this, args); };
+    });
     await ctx.addInitScript(() => { window.prints = 0; window.print = () => { window.prints++; }; });
     const page = await ctx.newPage(), errors = [];
     page.on('pageerror', e => errors.push(e.message));
@@ -348,6 +354,17 @@ async function main() {
     check('every large-packet PNG downloads in batches of at most three', want > 24 && names.length === want
       && names.every((n,i) => n === 'handout-mat-level-1-'+(i+1)+'.png') && Math.max(...batches) <= 3, {want,received:names.length,batches, missing:Array.from({length:want},(_,i)=>i+1).filter(i=>!names.includes('handout-mat-level-1-'+i+'.png'))});
     check('PNG output never calls print', await page.evaluate(() => prints) === before);
+    // A busy page (15 ms of work every frame) must not slow a save: the 9-page level 1 packet stays well under its idle-time worst case of 60 s.
+    const busySave = await page.evaluate(async () => {
+      const { IO, Editor } = Gridwalk, set = IO.matPages(Editor.state.map, 0, true, 'letter'), n = Math.min(9, set.count);
+      let busy = true; const spin = () => { if (!busy) return; const t = performance.now(); while (performance.now() - t < 15) { /* a busy frame */ } requestAnimationFrame(spin); };
+      requestAnimationFrame(spin);
+      const pages = Array.from({ length: n }, (_, i) => set.draw(i)), t0 = performance.now();
+      try { await IO.savePages(pages, 'busy-check'); } finally { busy = false; for (const cv of pages) cv.width = 0; }
+      return { n, ms: Math.round(performance.now() - t0) };
+    });
+    check('saving sheets on a busy page takes under a second a sheet', busySave.n > 0 && busySave.ms < busySave.n * 1000, busySave);
+    check('every printed and saved sheet is encoded directly, never through canvas.toBlob', await page.evaluate(() => window.sheetToBlob) === 0, await page.evaluate(() => window.sheetToBlob));
 
     if (E2E.isChromium) for (const size of [60, 200]) {
       const measure = () => page.evaluate(size => {
