@@ -96,6 +96,7 @@ Each setting carries floors, wall and door colours, a parchment palette, lightin
 | mine | Mine | cellular_caves | 1, 2, 3 |
 | sewer | Sewers | bsp_rooms | 1, 2, 3 |
 | crypt | Crypt and catacombs | bsp_rooms | 1, 2, 3 |
+| lair | Dragon's lair | cellular_caves | 1, 2, 3 |
 | **Buildings** | | | |
 | castle | Castle keep | bsp_rooms | 1, 2, 3 |
 | temple | Temple | bsp_rooms | 1, 2, 3 |
@@ -128,7 +129,19 @@ Each setting carries floors, wall and door colours, a parchment palette, lightin
 | coast | Coast | wilds | 1, 2 |
 | island | Lonely island | wilds | 1, 2 |
 | cove | Pirate cove | cellular_caves | 1, 2, 3 |
-| lair | Dragon's lair | cellular_caves | 1, 2, 3 |
+
+A setting's `generator` names its algorithm (`algo`) and the `params` that tune it. Shared generator code never compares setting ids: a setting asks for new behaviour with a param, and an unset param runs the old code and draws no extra random numbers, so older settings keep their maps. The settings of #96 (nine new settings) added these params:
+
+| Param | Algorithm | What it does | Used by |
+|---|---|---|---|
+| `innerStart` | wilds | With no road, the player starts on the dry square nearest the middle, not at the west edge | Sky island |
+| `voidTrail` | wilds | The floor a trail lays where it crosses empty space, so trails cross the gaps as bridges | Sky island (`wood_planks`) |
+| `caveDecor` | wilds | The dressing of the caves under the map (`CAVE_DECOR`); unset means `cavern` | Sky island (`sky_cave`) |
+| `startMinSide` | bsp_rooms | The first room is the one nearest the top-left corner with both sides at least this long, so its theme has room | Haunted manor (5) |
+| `upperStartTheme` | bsp_rooms | The first room's theme on every level after the first; unset means `startTheme` | Haunted manor (`landing`) |
+| `stairsNear` | bsp_rooms | `"start"`: the stairs between two levels stand in each level's first room, beside the grand stair in the manor's foyer | Haunted manor |
+| `setPieces` | any | Objects the generator places once on purpose: sparse density never removes them and busy density never adds more | Haunted manor (`grand_stair`) |
+| `clearLandings` | any | After dressing, furniture that cuts the player start or a linked connector off is cleared from the route; `{ keep: [...] }` names objects never cleared | Haunted manor (keeps `grand_stair`), Pirate cove |
 
 ### Catalog (a star marks a light source)
 
@@ -149,7 +162,7 @@ Each setting carries floors, wall and door colours, a parchment palette, lightin
 - Sky island adds `wind_bent_tree`, `floating_rock`, `mooring_post` and the `rope_bridge` decal.
 - Markers: npc, boss, objective, note_pin, monster_spawn, treasure, player_start
 
-Each catalog entry also carries `footprint`, `blocksMovement`, `blocksSight`, `icon2d`, `sprite3d { kind: billboard | floor | edge | none, gen, height }`, the settings it belongs to, and optionally `light { radius, color }`. A few entries also carry `dmOnly: true`: the concealed traps (pit, spike_trap, pressure_plate, collapsing_floor, bear_trap, arrow_trap, glyph, poison_gas, falling_rocks, quicksand) and the DM markers (monster_spawn, boss, note_pin). `dmOnly` is catalog vocabulary only. It is never written to a save, `canonical()` does not know about it, and adding or moving it needs no schema bump. The Export dialog's Player copy option uses it through `playerView(level)`, which returns a copy of a level without those objects, without labels and cell notes, and with secret doors turned into plain walls.
+Each catalog entry also carries `footprint`, `blocksMovement`, `blocksSight`, `icon2d`, `sprite3d { kind: billboard | floor | edge | none, gen, height }`, the settings it belongs to, and optionally `light { radius, color }` and `hint`, a short note the Object tool's tooltip adds after the name and size (only the grand stair has one: "A sweeping staircase. Use Stairs to link levels."). A few entries also carry `dmOnly: true`: the concealed traps (pit, spike_trap, pressure_plate, collapsing_floor, bear_trap, arrow_trap, glyph, poison_gas, falling_rocks, quicksand) and the DM markers (monster_spawn, boss, note_pin). `dmOnly` is catalog vocabulary only. It is never written to a save, `canonical()` does not know about it, and adding or moving it needs no schema bump. The Export dialog's Player copy option uses it through `playerView(level)`, which returns a copy of a level without those objects, without labels and cell notes, and with secret doors turned into plain walls.
 
 ### Prebuilts
 

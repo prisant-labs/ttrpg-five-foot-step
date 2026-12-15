@@ -101,12 +101,55 @@ const Generators = (() => {
   }
   const dcOf = (g) => () => ({ trapDC: g.int(11, 16) });
 
+  /** Keep two 1-by-2 spots in room r free for the linked stairs, lowest rank first, and record where connect() may put
+   *  stairs (generator.params.stairsNear): squares ranked no worse than cap, or than the worst spot kept. rank(x, y) is
+   *  null where stairs should not stand. algoBsp frees the spots before it links the levels. */
+  function keepStairSpots(b, r, rank, cap) {
+    const spots = [];
+    for (let y = r.y0; y < r.y1; y++) for (let x = r.x0; x <= r.x1; x++) { const k = rank(x, y); if (k !== null && b.free(x, y, 1, 2)) spots.push([x, y, k]); }
+    spots.sort((p, q) => p[2] - q[2] || p[1] - q[1] || p[0] - q[0]);
+    b.stairSpots = [];
+    let worst = -Infinity;
+    for (const [x, y, k] of spots) if (b.stairSpots.length < 4 && b.free(x, y, 1, 2)) { b.reserve(x, y); b.reserve(x, y + 1); b.stairSpots.push([x, y], [x, y + 1]); worst = k; }
+    const limit = b.stairSpots.length ? Math.max(worst, cap) : Infinity;
+    b.stairZone = (x, y) => x >= r.x0 && x <= r.x1 && y >= r.y0 && y + 1 <= r.y1 && rank(x, y) !== null && rank(x, y) <= limit;
+  }
+
   /* ---------------- room themes shared by the built settings ---------------- */
   const ROOMS = {
     foyer(b, r, here) {
-      // Set the broad stair against a wall. Leave the centre open for arrivals.
-      b.put("grand_stair", r.x0 + 1, r.y0);
+      // The broad stair stands against a wall, its foot to the room: the north wall first, as near the middle as fits, then
+      // the south, east and west walls. An arrival standing where it fits steps aside to the free square nearest the middle,
+      // and a torch standing there goes.
+      const start = b.L.objects.find((o) => o.typeId === "player_start" && here(o.x, o.y)), torches = b.L.objects.filter((o) => o.typeId === "torch" && here(o.x, o.y));
+      for (const o of torches.concat(start || [])) b.release(o.x, o.y);
+      const along = (lo, hi, mid) => { const out = []; for (let v = lo; v <= hi; v++) out.push(v); return out.sort((p, q) => Math.abs(p + 1 - mid) - Math.abs(q + 1 - mid) || p - q); };
+      const tries = along(r.x0, r.x1 - 2, r.cx).map((x) => [x, r.y0, 0]).concat(along(r.x0, r.x1 - 2, r.cx).map((x) => [x, r.y1 - 1, 180]),
+        along(r.y0, r.y1 - 2, r.cy).map((y) => [r.x1 - 1, y, 90]), along(r.y0, r.y1 - 2, r.cy).map((y) => [r.x0, y, 270]));
+      let stair = null;
+      for (const [x, y, rot] of tries) if (b.free(x, y, rot % 180 ? 2 : 3, rot % 180 ? 3 : 2) && (stair = b.put("grand_stair", x, y, rot))) break;
+      const lost = torches.filter((o) => !b.free(o.x, o.y));
+      if (lost.length) b.L.objects = b.L.objects.filter((o) => !lost.includes(o));
+      for (const o of torches) if (!lost.includes(o)) b.reserve(o.x, o.y);
+      // The real stairs go beside it: touching first, then a square away, and in front of its foot only after its sides.
+      const [sw, sh] = stair ? effSize(stair) : [0, 0], s = stair && { x0: stair.x, y0: stair.y, x1: stair.x + sw - 1, y1: stair.y + sh - 1 };
+      keepStairSpots(b, r, s ? (x, y) => {
+        const d = Math.max(0, s.x0 - x, x - s.x1) + Math.max(0, s.y0 - y - 1, y - s.y1);
+        if (d > 2) return null;
+        const front = stair.rotation === 0 ? y > s.y1 : stair.rotation === 180 ? y + 1 < s.y0 : stair.rotation === 90 ? x < s.x0 : x > s.x1;
+        return d * 2 + (front ? 1 : 0);
+      } : (x, y) => Math.abs(x - r.cx) + Math.abs(y - r.cy), 3);
+      if (start) {
+        const c = b.free(start.x, start.y) ? [start.x, start.y] : near(b, r.cx, r.cy, (x, y) => here(x, y) && b.free(x, y)) || near(b, r.cx, r.cy, b.free);
+        if (c) { start.x = c[0]; start.y = c[1]; }
+        b.reserve(start.x, start.y);
+      }
       b.scatter("chandelier", 1, here); b.scatter("portrait", 2, here); b.scatter("candelabra", 1, here);
+    },
+    landing(b, r, here) {
+      // The upper floors' first room: stairs from below arrive by its middle and stairs up leave from there. No second grand stair.
+      keepStairSpots(b, r, (x, y) => Math.abs(x - r.cx) + Math.abs(y - r.cy), Infinity);
+      b.scatter("portrait", 2, here); b.scatter("candelabra", 1, here); b.scatter("cobweb", 1, here);
     },
     gallery(b, r, here, g) {
       b.scatter("portrait", 3, here); b.scatter("statue", 1, here); b.scatter("cobweb", 2, here);
@@ -168,6 +211,9 @@ const Generators = (() => {
       for (const label of ["Young red dragon", "Kobold servants", "Dragon cultists"]) b.scatter("monster_spawn", 1, cave, { label });
     },
     cove(b, g, cave, first) {
+      // Keep the squares around the player start clear for good, so nothing scattered here or later boxes the party in.
+      const start = b.L.objects.find((o) => o.typeId === "player_start");
+      if (start) for (let j = start.y - 1; j <= start.y + 1; j++) for (let i = start.x - 1; i <= start.x + 1; i++) if (b.free(i, j)) b.reserve(i, j);
       // The tide leaves bands of beach and shingle; there is exposed rock farther inland.
       // Broad patches also avoid blending the edge of every isolated pebble cell when drawing the map.
       const coastNoise = noise2(g);
@@ -199,7 +245,9 @@ const Generators = (() => {
         }
       }
       const beach = (x, y) => cave(x, y) && !WET[b.terrain(x, y)];
-      b.scatter("beached_hull", 1, beach); b.scatter("rowboat", 1, beach); b.scatter("figurehead", 1, beach);
+      const wetBy = (x, y) => { for (let j = y - 2; j <= y + 2; j++) for (let i = x - 2; i <= x + 2; i++) if (WET[b.terrain(i, j)]) return true; return false; };
+      // The wreck lies on dry sand by the water when the level has a channel, and anywhere on the beach when it has none.
+      b.scatter("beached_hull", 1, (x, y) => beach(x, y) && b.terrain(x, y) === "sand" && wetBy(x, y)) || b.scatter("beached_hull", 1, beach); b.scatter("rowboat", 1, beach); b.scatter("figurehead", 1, beach);
       b.scatter("contraband", 3, beach); b.scatter("crate", 3, beach); b.scatter("barrel", 3, beach);
       b.scatter("lantern", 4, beach); b.scatter("tide_pool", 3, beach);
       for (const label of ["Smugglers", "Pirate captain", "Merrow", "Sahuagin raiders"]) b.scatter("monster_spawn", 1, beach, { label });
@@ -365,7 +413,7 @@ const Generators = (() => {
     b.scatter("monster_spawn", 3, open, () => ({ label: g.pick(p.spawns || ["Wolves"]) })); b.scatter("note_pin", 2, open, () => ({ label: g.pick(p.notes || ["Tracks"]) })); b.scatter("treasure", 1, open);
     const bs = [b];
     if ((o.levels || 1) >= 2) { // caves under the map, entered near the cave mouth when there is one
-      const cave = caveLevel(g, { fill: 0.45, steps: 4, halls: 0, floors: ["cave", "gravel", "rubble"], chasm: false, decor: setting.settingId === "sky_island" ? "sky_cave" : "cavern" }, "Caves below", -15, w, h, false);
+      const cave = caveLevel(g, { fill: 0.45, steps: 4, halls: 0, floors: ["cave", "gravel", "rubble"], chasm: false, decor: p.caveDecor || "cavern" }, "Caves below", -15, w, h, false);
       const m = sites.find((q) => q.id === "cave_mouth");
       (m && connect(g, b, cave, "stairs_down", "stairs_up", (bb, x, y) => bb !== b || (x >= m.x0 - 2 && x <= m.x1 + 2 && y >= m.y0 - 2 && y <= m.y1 + 2))) || connect(g, b, cave, "stairs_down", "stairs_up", (bb, x, y) => bb !== b || open(x, y));
       connect(g, b, cave, "rope", "rope", (bb, x, y) => bb !== b || open(x, y));
@@ -444,12 +492,14 @@ const Generators = (() => {
     const dens = o.density || "normal", haz = o.hazards || "normal";
     if (dens === "normal" && haz === "normal") return;
     const cat = (q) => CATALOG_BY_ID[q.typeId] || {};
+    // setPieces: objects a generator places once on purpose, such as the manor's grand stair. Sparse keeps them; busy adds no more.
+    const pieces = (setting.generator && setting.generator.params || {}).setPieces, piece = (id) => !!pieces && pieces.includes(id);
     for (const b of bs) {
       const L = b.L;
-      if (dens === "sparse") L.objects = L.objects.filter((q) => { const en = cat(q); return en.connector || en.light || en.category === "hazard" || en.category === "marker" || g.chance(0.45); });
+      if (dens === "sparse") L.objects = L.objects.filter((q) => { const en = cat(q); return en.connector || en.light || en.category === "hazard" || en.category === "marker" || piece(q.typeId) || g.chance(0.45); });
       if (haz === "none") L.objects = L.objects.filter((q) => cat(q).category !== "hazard");
       if (dens === "busy") {
-        const picks = setting.objectPalette.filter((id) => { const en = CATALOG_BY_ID[id]; return en && !en.connector && !en.light && en.category !== "marker" && en.category !== "hazard" && en.placement !== "edge"; });
+        const picks = setting.objectPalette.filter((id) => { const en = CATALOG_BY_ID[id]; return en && !en.connector && !en.light && en.category !== "marker" && en.category !== "hazard" && en.placement !== "edge" && !piece(id); });
         if (picks.length) for (let i = 0, n = Math.round(L.width * L.height / 55); i < n; i++) b.scatter(g.pick(picks), 1);
       }
       if (haz === "many") {
@@ -504,11 +554,12 @@ const Generators = (() => {
     // keep doorways clear, then dress the rooms
     for (const k of doors.keys()) { const [x, y, s] = k.split(","); b.reserve(+x, +y); b.reserve(s === "w" ? +x - 1 : +x, s === "n" ? +y - 1 : +y); }
     const inRoom = (r) => (x, y) => x >= r.x0 && x <= r.x1 && y >= r.y0 && y <= r.y1, corridor = (x, y) => region[y][x] === 1;
-    const order = rooms.slice().sort((A, B) => (A.cx + A.cy) - (B.cx + B.cy)), start = order[0], end = order[order.length - 1];
+    // startMinSide: the first room is the first in order with both sides at least that long, so it has room for its theme.
+    const order = rooms.slice().sort((A, B) => (A.cx + A.cy) - (B.cx + B.cy)), start = (p.startMinSide && order.find((r) => Math.min(r.x1 - r.x0, r.y1 - r.y0) + 1 >= p.startMinSide)) || order[0], end = order[order.length - 1];
     if (first) b.put("player_start", start.cx, start.cy, 90);
     rooms.forEach((r) => {
       if (g.chance(0.8)) b.put("torch", r.x0, r.y0); if (g.chance(0.5)) b.put("torch", r.x1, r.y1);
-      const theme = r === start ? (p.startTheme || "entry") : r === end ? (p.endTheme || "vault") : g.pick(p.themes || ["guard", "store", "crypt", "pool", "den", "shrine", "empty"]);
+      const theme = r === start ? ((!first && p.upperStartTheme) || p.startTheme || "entry") : r === end ? (p.endTheme || "vault") : g.pick(p.themes || ["guard", "store", "crypt", "pool", "den", "shrine", "empty"]);
       const here = inRoom(r);
       if (theme === "guard") { b.put("table", r.cx - 1, r.cy); b.put("chair", r.cx - 1, r.cy - 1); b.put("chair", r.cx, r.cy + 1, 180); b.scatter("bed", 2, here); b.scatter("monster_spawn", 1, here, { label: g.pick(["2 guards", "Sentry", "Patrol"]) }); }
       else if (theme === "store") { b.scatter("barrel", g.int(2, 4), here); b.scatter("crate", g.int(2, 4), here); if (g.chance(0.5)) b.scatter("chest", 1, here, { locked: true }); }
@@ -528,8 +579,15 @@ const Generators = (() => {
   function algoBsp(g, setting, p, o) {
     const n = clamp(o.levels || 1, 1, 4), bs = [];
     for (let i = 0; i < n; i++) bs.push(bspLevel(g, p, (p.names && p.names[i]) || "Level " + (i + 1), -10 * i, o.width || DEFAULT_SIZE, o.height || DEFAULT_SIZE, i === 0));
-    for (let i = 0; i + 1 < n; i++) { connect(g, bs[i], bs[i + 1], "stairs_down", "stairs_up"); connect(g, bs[i], bs[i + 1], i % 2 ? "hatch" : "trapdoor", "ladder"); }
-    if (n === 1) bs[0].scatter("stairs_down", 1);
+    // stairsNear "start": the stairs stand in each level's first room, where its theme kept spots (keepStairSpots): beside the
+    // grand stair in the Haunted manor's foyer. If a level has no room left there, only the other level's end keeps the rule.
+    const besideStart = p.stairsNear === "start" && ((bb, x, y) => !bb.stairZone || bb.stairZone(x, y));
+    if (besideStart) for (const b of bs) for (const [x, y] of b.stairSpots || []) b.release(x, y);
+    for (let i = 0; i + 1 < n; i++) {
+      (besideStart && (connect(g, bs[i], bs[i + 1], "stairs_down", "stairs_up", besideStart) || connect(g, bs[i], bs[i + 1], "stairs_down", "stairs_up", (bb, x, y) => bb !== bs[i] || besideStart(bb, x, y)))) || connect(g, bs[i], bs[i + 1], "stairs_down", "stairs_up");
+      connect(g, bs[i], bs[i + 1], i % 2 ? "hatch" : "trapdoor", "ladder");
+    }
+    if (n === 1) { const c = besideStart && g.shuffle(bs[0].cells((x, y) => bs[0].free(x, y, 1, 2) && besideStart(bs[0], x, y)))[0]; (c && bs[0].put("stairs_down", c[0], c[1])) || bs[0].scatter("stairs_down", 1); }
     return bs;
   }
 
@@ -874,10 +932,9 @@ const Generators = (() => {
   }
 
   const ALGOS = { bsp_rooms: algoBsp, cellular_caves: algoCaves, roads_and_lots: algoRoads, districts_grid: algoCity, noise_clearings: algoForest, hull_template: algoShip, wilds: algoWilds, tower: algoTower, arena: algoArena };
-  /** Build levels for a setting from a seed. Returns { seed, levels } with deterministic ids, or null. */
-  // A furnished parlour can leave a landing in a pocket between a table and the hearth.
-  // Keep every reachable landing as dressed. Only clear furniture from a route that was cut off.
-  function clearManorLandings(b) {
+  /** A setting with generator.params.clearLandings: a furnished room can leave a landing in a pocket between a table and the hearth.
+   *  Keep every reachable landing as dressed. Only clear furniture from a route that was cut off, never an object named in keep. */
+  function clearLandings(b, keep) {
     const objects = b.L.objects, anchors = objects.filter(o => o.typeId === "player_start" || CATALOG_BY_ID[o.typeId].connector);
     if (anchors.length < 2) return;
     const index = (x, y) => y * b.w + x, solid = new Map();
@@ -892,7 +949,7 @@ const Generators = (() => {
         const at = queue[i], x = at % b.w, y = Math.floor(at / b.w);
         for (const [dx, dy] of [[1,0], [-1,0], [0,1], [0,-1]]) {
           const nx = x + dx, ny = y + dy, next = index(nx, ny);
-          if (parent.has(next) || !b.floor(nx, ny) || (!allowFurniture && solid.has(next))) continue;
+          if (parent.has(next) || !b.floor(nx, ny) || (solid.has(next) && (!allowFurniture || keep.includes(solid.get(next).typeId)))) continue;
           const edge = getEdge(b.L, Math.max(x,nx), Math.max(y,ny), dx ? "w" : "n");
           if (edge && edge.type !== "door") continue;
           parent.set(next, at); queue.push(next);
@@ -911,6 +968,7 @@ const Generators = (() => {
     }
     b.L.objects = objects.filter(o => !remove.has(o));
   }
+  /** Build levels for a setting from a seed. Returns { seed, levels } with deterministic ids, or null. */
   function build(settingId, seed, opts) {
     const setting = getSetting(settingId), algo = ALGOS[setting.generator && setting.generator.algo];
     if (!algo) return null;
@@ -920,7 +978,8 @@ const Generators = (() => {
     applyOptions(g, setting, bs, opts || {});
     if (opts && opts.allConnectors && bs.length > 1) ensureAllConnectors(g, bs);
     repair(g, setting.generator.params || {}, opts || {}, bs);
-    if (settingId === "manor") bs.forEach(clearManorLandings);
+    const landings = (setting.generator.params || {}).clearLandings;
+    if (landings) bs.forEach((b) => clearLandings(b, landings.keep || []));
     return { g, seed, bs };
   }
   function run(settingId, seed, opts) {

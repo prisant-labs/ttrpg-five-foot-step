@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { buildNav } from "../src/core/nav";
-import { CATALOG, CATALOG_BY_ID, Generators, Library, SETTINGS } from "../src/core";
+import { CATALOG, CATALOG_BY_ID, Generators, Library, SETTINGS, effSize } from "../src/core";
 import base from "./content/base.json";
 
 const inventory = {
@@ -50,26 +50,84 @@ for (const [id, { objects, rooms }] of Object.entries(inventory)) {
   }
 }
 
+type Level = ReturnType<typeof Generators.newMap>["levels"][number];
+type Placed = Level["objects"][number];
+
+/** The squares reachable from (x, y). route: every door open and solid furniture in the way. Otherwise the room: every edge, door or not, is a wall. */
+function reach(level: Level, x0: number, y0: number, route: boolean) {
+  const nav = buildNav({ ...level, edges: route ? level.edges.filter(e => e.type !== "door") : level.edges.map(e => ({ ...e, type: "wall" as const })) });
+  const queue = [[x0, y0]], seen = new Set<number>();
+  for (let i = 0; i < queue.length; i++) {
+    const [x, y] = queue[i], at = y * nav.w + x;
+    if (x < 0 || y < 0 || x >= nav.w || y >= nav.h || seen.has(at) || !nav.floor[at] || (route && nav.solid[at])) continue;
+    seen.add(at);
+    if (!nav.bn[at]) queue.push([x, y - 1]);
+    if (!nav.bn[at + nav.w]) queue.push([x, y + 1]);
+    if (!nav.bw[y * (nav.w + 1) + x]) queue.push([x - 1, y]);
+    if (!nav.bw[y * (nav.w + 1) + x + 1]) queue.push([x + 1, y]);
+  }
+  return (x: number, y: number) => seen.has(y * nav.w + x);
+}
+/** The player start and the linked connectors that cannot be reached from the first of them, with every door open. */
+function cutOff(level: Level) {
+  const stops = level.objects.filter(o => o.typeId === "player_start" || o.props.linkedObjectId);
+  if (!stops.length) return ["no landing"];
+  const seen = reach(level, stops[0].x, stops[0].y, true);
+  return stops.filter(o => !seen(o.x, o.y)).map(o => o.typeId + " at " + o.x + "," + o.y);
+}
+const footprint = (o: Placed) => { const [w, h] = effSize(o); return { x0: o.x, y0: o.y, x1: o.x + w - 1, y1: o.y + h - 1 }; };
+/** Squares between two footprints: 1 when they touch along a side, 2 at a corner or one square apart. */
+function gap(a: Placed, b: Placed) {
+  const p = footprint(a), q = footprint(b);
+  return Math.max(0, q.x0 - p.x1, p.x0 - q.x1) + Math.max(0, q.y0 - p.y1, p.y0 - q.y1);
+}
+
 it("leaves a route between the manor landings after furniture is placed", () => {
   for (const seed of ["gridwalk", "fingerprint-b", "sweep"]) {
     for (const density of ["normal", "busy"] as const) {
       const map = Generators.newMap("manor", seed, { levels: 3, density });
-      for (const level of map.levels) {
-        // Trace a walk after the DM opens the doors. Keep walls and solid furniture in place.
-        const nav = buildNav({ ...level, edges: level.edges.filter(e => e.type !== "door") });
-        const stops = level.objects.filter(o => o.typeId === "player_start" || o.props.linkedObjectId);
-        expect(stops.length).toBeGreaterThan(0);
-        const queue = [[stops[0].x, stops[0].y]], seen = new Set<number>();
-        for (let i = 0; i < queue.length; i++) {
-          const [x, y] = queue[i], at = y * nav.w + x;
-          if (x < 0 || y < 0 || x >= nav.w || y >= nav.h || seen.has(at) || !nav.floor[at] || nav.solid[at]) continue;
-          seen.add(at);
-          if (!nav.bn[at]) queue.push([x, y - 1]);
-          if (!nav.bn[at + nav.w]) queue.push([x, y + 1]);
-          if (!nav.bw[y * (nav.w + 1) + x]) queue.push([x - 1, y]);
-          if (!nav.bw[y * (nav.w + 1) + x + 1]) queue.push([x + 1, y]);
+      // Trace a walk after the DM opens the doors. Keep walls and solid furniture in place.
+      for (const level of map.levels) expect(cutOff(level), [seed, density, level.name].join(" / ")).toEqual([]);
+    }
+  }
+});
+
+// 162 maps: about 1.3 s on one machine, so the limit leaves room for a slow CI worker.
+it("stands the manor's one grand stair in the foyer, beside the stairs to the next floor", { timeout: 30000 }, () => {
+  for (const seed of ["gridwalk", "fingerprint-b", "sweep", "r3", "r11", "r16"]) {
+    for (const [width, height] of [[30, 30], [40, 30], [60, 60]]) {
+      for (const levels of [1, 2, 3]) {
+        for (const density of ["normal", "sparse", "busy"] as const) {
+          const map = Generators.newMap("manor", seed, { width, height, levels, density }), [ground, ...upper] = map.levels;
+          const where = [seed, width + "x" + height, levels + " levels", density].join(" / ");
+          const stairs = ground.objects.filter(o => o.typeId === "grand_stair"), start = ground.objects.find(o => o.typeId === "player_start")!;
+          expect(stairs.length, where).toBe(1);
+          for (const level of upper) expect(level.objects.filter(o => o.typeId === "grand_stair"), where + " / " + level.name).toEqual([]);
+          // The foyer is the player start's room, bounded by its walls and doors.
+          const foyer = reach(ground, start.x, start.y, false), f = footprint(stairs[0]);
+          for (let y = f.y0; y <= f.y1; y++) for (let x = f.x0; x <= f.x1; x++) expect(foyer(x, y), where).toBe(true);
+          if (levels === 1) continue;
+          const linked = ground.objects.filter(o => o.props.linkedObjectId && o.typeId.startsWith("stairs_"));
+          const route = reach(ground, start.x, start.y, true);
+          expect(linked.length, where).toBe(1);
+          for (const o of linked) {
+            expect(gap(stairs[0], o), where).toBeLessThanOrEqual(2);
+            expect(route(o.x, o.y), where).toBe(true);
+          }
         }
-        for (const o of stops) expect(seen.has(o.y * nav.w + o.x), [seed, density, level.name, o.typeId].join(" / ")).toBe(true);
+      }
+    }
+  }
+});
+
+it("leaves a route to the start and every linked connector in the Pirate cove and the Sky island at 40 by 30", () => {
+  for (const id of ["cove", "sky_island"]) {
+    for (const seed of ["gridwalk", "fingerprint-b", "sweep"]) {
+      for (const levels of Generators.levelChoices(id)) {
+        for (const density of ["normal", "busy"] as const) {
+          const map = Generators.newMap(id, seed, { width: 40, height: 30, levels, density });
+          for (const level of map.levels) expect(cutOff(level), [id, seed, levels + " levels", density, level.name].join(" / ")).toEqual([]);
+        }
       }
     }
   }
