@@ -395,6 +395,28 @@ const SETTING_GROUPS = ["Underground", "Buildings", "Settlements", "Wilderness",
     lighting: { ambient: 0.22, fogColor: "#140806", fogDensity: 0.09, tint: [1.1, 0.94, 0.86] },
     textures3d: { wall: { gen: "cave_rock", colors: ["#80645a", "#392927"] }, floor: { gen: "rough", colors: ["#64534c", "#372a29"] }, ceiling: { gen: "stalactites", colors: ["#56413a", "#271b1a"] } },
     generator: { algo: "cellular_caves", params: { fill: 0.42, steps: 4, halls: 0, floors: ["cave", "basalt", "ash"], chasm: true, decor: "lair", names: ["Hoard cavern", "Lower warrens", "Deep vents"] } } });
+  add("manor", "Haunted manor", "A gilt portrait watches over a stair nobody climbs.", "Buildings", "town", {
+    kin: ["crypt", "castle"], defaultTerrain: "wood_planks", firstLevelName: "Ground floor", floorPalette: ["wood_planks", "carpet", "marble", "tile", "stone"],
+    wallPalette: { wall: "#493e48", door: "#78513d" }, objectPalette: ["portrait", "candelabra", "tall_clock", "dust_sheet", "harpsichord", "grand_stair", "cobweb", "chandelier", "wardrobe", "bookshelf", "bed", "fireplace", "coffin", "player_start"],
+    lighting: { ambient: 0.3, fogColor: "#0c0c12", fogDensity: 0.07, tint: [0.9, 0.94, 1.08] },
+    textures3d: { wall: { gen: "wallpaper", colors: ["#87737d", "#675762"] }, floor: { gen: "planks_h", colors: ["#967457", "#523e33"] }, ceiling: { gen: "planks_h", colors: ["#665347", "#423932"] } },
+    generator: { algo: "bsp_rooms", params: { minRoom: 4, maxRoom: 9, corridor: 1, floor: "wood_planks", hall: "carpet", startTheme: "foyer", endTheme: "gallery",
+      themes: ["gallery", "parlor", "dust_room", "dust_room", "bedchamber", "library", "kitchen", "nursery", "chapel"], safe: true, plainDoors: true, names: ["Ground floor", "Upper floor", "Attic"] } } });
+  add("cove", "Pirate cove", "Follow the tide under the cliff to a smugglers' landing.", "Sea and shore", "ship", {
+    kin: ["coast", "cavern"], defaultTerrain: "sand", firstLevelName: "Sea cave", floorPalette: ["sand", "cave", "shallows", "water", "wood_planks", "gravel"],
+    wallPalette: { wall: "#394754", door: "#73533b" }, objectPalette: ["contraband", "figurehead", "rowboat", "beached_hull", "crate", "barrel", "keg_rack", "cannon", "anchor", "fishing_net", "rope", "lantern", "player_start"],
+    lighting: { ambient: 0.35, fogColor: "#0d1a22", fogDensity: 0.06 },
+    textures3d: { wall: { gen: "cliff", colors: ["#81888b", "#505960"] }, floor: { gen: "rough", colors: ["#b5a081", "#746752"] }, ceiling: { gen: "rough", colors: ["#626667", "#42494c"] } },
+    generator: { algo: "cellular_caves", params: { fill: 0.44, steps: 4, halls: 0, floors: ["sand", "cave", "gravel"], chasm: false, decor: "cove", names: ["Sea cave", "Smugglers' tunnels", "The holdfast"] } } });
+  add("sky_island", "Sky island", "Wind-bent trees, floating stones and plank bridges above the clouds.", "Wilderness", "elven", {
+    kin: ["mountain"], defaultTerrain: "grass", firstLevelName: "High meadow", floorPalette: ["grass", "stone", "dirt", "moss", "rubble"],
+    canvas: { outside: "#485f78", empty: "#afcbd9", grid: "rgba(23,40,55,.24)" }, wallPalette: { wall: "#676d75", door: "#836446" },
+    objectPalette: ["wind_bent_tree", "floating_rock", "mooring_post", "boulder", "bush", "shrine", "obelisk", "campfire", "player_start"],
+    lighting: { ambient: 0.95, fogColor: "#d8e6f2", fogDensity: 0.02 },
+    textures3d: { wall: { gen: "cliff", colors: ["#9d9c99", "#686e7a"] }, floor: { gen: "rough", colors: ["#799662", "#536a46"] }, ceiling: sky("#82b7dd", "#e1edf6") },
+    generator: wild({ base: "grass", patches: [["stone", 5, 0.62], ["moss", 4, 0.65], ["dirt", 5, 0.74]], rim: 4, voids: 0.12, water: "pools", nPools: 1, poolSize: 2, trail: "dirt", innerStart: true, voidTrail: "wood_planks",
+      sites: ["sky_shrine", "stone_circle", "sky_mooring"], nSites: 2, flora: [["wind_bent_tree", 0.06], ["bush", 0.04], ["boulder", 0.025]], scatter: [["floating_rock", 4], ["mooring_post", 2]],
+      spawns: ["Griffons", "Air elemental", "Cloud giant scouts"], notes: ["Clouds part below", "The wind shifts"] }) });
 }
 const SETTING_BY_ID = Object.fromEntries(SETTINGS.map((s) => [s.settingId, s]));
 const getSetting = (id) => SETTING_BY_ID[id] || SETTINGS[0];
@@ -614,6 +636,20 @@ const CATALOG = [
   entry("great_skull", "decor", "Great skull", 2, 2, false, false, bb(0.5), ["lair"]),
   entry("coin_scatter", "decor", "Scattered coins", 1, 1, false, false, flat(), ["lair"]),
   entry("scorch_mark", "decor", "Scorch mark", 2, 2, false, false, flat(), ["lair"]),
+  entry("portrait", "decor", "Portrait", 1, 1, false, false, bb(0.6), ["manor"]),
+  entry("dust_sheet", "furniture", "Sheeted furniture", 2, 1, true, false, bb(0.4), ["manor"]),
+  entry("grand_stair", "furniture", "Grand stair", 3, 2, true, false, bb(0.8), ["manor"], { hint: "A sweeping staircase. Use Stairs to link levels." }),
+  entry("tall_clock", "furniture", "Tall clock", 1, 1, true, false, bb(0.9), ["manor"]),
+  entry("harpsichord", "furniture", "Harpsichord", 2, 1, true, false, bb(0.4), ["manor"]),
+  entry("candelabra", "light", "Candelabra", 1, 1, false, false, bb(0.6), ["manor"], { light: { radius: 4, color: "#ffd98a" } }),
+  entry("beached_hull", "ship", "Beached ship", 4, 2, true, false, bb(0.7), ["cove"]),
+  entry("contraband", "furniture", "Smuggled goods", 1, 1, true, false, bb(0.45), ["cove"]),
+  entry("figurehead", "ship", "Figurehead", 1, 1, false, false, bb(0.7), ["cove"]),
+  entry("tide_pool", "terrain", "Tide pool", 1, 1, false, false, flat(), ["cove"]),
+  entry("wind_bent_tree", "terrain", "Wind-bent tree", 1, 1, true, false, bb(0.9), ["sky_island"]),
+  entry("floating_rock", "terrain", "Floating rock", 1, 1, false, false, bb(0.4), ["sky_island"]),
+  entry("mooring_post", "ship", "Mooring post", 1, 1, false, false, bb(0.5), ["sky_island"]),
+  entry("rope_bridge", "terrain", "Rope bridge", 1, 1, false, false, flat(), ["sky_island"]),
   // ---- end #96
   // ---- #46 objects for existing settings: append above the end marker
   // ---- end #46
@@ -1253,6 +1289,15 @@ const Library = (() => {
     P("lair_hatchery", "Hatchery", "Dungeon", 5, 5, "F 0 0 4 4 cave; F 1 1 3 3 ash; dragon_eggs 1 1; nest 3 2; dragon_eggs 2 3; bones 0 4"),
     P("lair_bone_pit", "Bone pit", "Dungeon", 6, 5, "F 0 0 5 4 cave; F 1 1 4 3 rubble; great_skull 1 1; scorch_mark 4 0; bones 3 3; bones 0 4"),
     P("lair_hollow", "Sleeping hollow", "Dungeon", 7, 6, "F 0 0 6 5 cave; F 1 1 5 4 basalt; scorch_mark 1 1; treasure_pile 5 2; coin_scatter 4 3; boss 3 2 0 Dragon; coin_scatter 2 4"),
+    P("manor_foyer", "Foyer", "Buildings", 8, 6, "F 0 0 7 5 marble; F 3 1 4 5 carpet; W 0 0 7 5; D 3 5 s double; grand_stair 2 0; portrait 0 2; tall_clock 7 0; chandelier 5 3; candelabra 1 4"),
+    P("manor_gallery", "Portrait gallery", "Buildings", 9, 4, "F 0 0 8 3 wood_planks; F 1 1 7 2 carpet; W 0 0 8 3; D 0 2 w; D 8 2 e; portrait 1 0; portrait 4 0; portrait 7 0; statue 8 0; candelabra 2 3; cobweb 0 0"),
+    P("manor_parlour", "Dust-sheeted parlour", "Buildings", 6, 5, "F 0 0 5 4 wood_planks; W 0 0 5 4; D 3 4 s; N 4 0 n; harpsichord 0 0; dust_sheet 0 2; dust_sheet 4 2; candelabra 5 0; cobweb 2 0; monster_spawn 3 1 0 Poltergeist"),
+    P("cove_cache", "Smugglers' cache", "Outdoors", 5, 4, "F 0 0 4 3 cave; F 1 1 4 3 sand; contraband 0 0; crate 1 0; barrel 0 1; chest 4 0 0 locked; lantern 3 2; monster_spawn 2 3 0 Smugglers"),
+    P("cove_wreck", "Wreck on the sand", "Outdoors", 7, 5, "F 0 0 6 4 sand; F 0 4 6 4 shallows; beached_hull 1 1; figurehead 5 2; tide_pool 1 3; anchor 6 0"),
+    P("cove_lookout", "Lookout ledge", "Outdoors", 4, 4, "F 0 0 3 3 gravel; F 0 0 2 1 cave; cannon 0 0; barrel 3 0; lantern 0 3; monster_spawn 2 2 0 Pirate captain"),
+    P("sky_crossing", "Rope crossing", "Nature", 7, 3, "F 0 0 0 2 stone; F 6 0 6 2 stone; F 1 1 5 1 wood_planks; mooring_post 0 0; mooring_post 6 2; rope_bridge 1 1 90; rope_bridge 2 1 90; rope_bridge 3 1 90; rope_bridge 4 1 90; rope_bridge 5 1 90"),
+    P("sky_shrine", "Wind shrine", "Nature", 5, 5, "F 0 0 4 4 moss; F 1 1 3 3 stone; shrine 2 1; wind_bent_tree 0 0; floating_rock 4 2; mooring_post 0 4"),
+    P("sky_mooring", "Mooring", "Nature", 4, 4, "F 0 0 3 3 grass; F 0 2 3 3 wood_planks; mooring_post 0 3; mooring_post 3 3; floating_rock 2 0; wind_bent_tree 0 0"),
     // ---- end #96
     // ---- #46 objects for existing settings: append above the end marker
     // ---- end #46
@@ -1544,6 +1589,22 @@ const Generators = (() => {
 
   /* ---------------- room themes shared by the built settings ---------------- */
   const ROOMS = {
+    foyer(b, r, here) {
+      // Set the broad stair against a wall. Leave the centre open for arrivals.
+      b.put("grand_stair", r.x0 + 1, r.y0);
+      b.scatter("chandelier", 1, here); b.scatter("portrait", 2, here); b.scatter("candelabra", 1, here);
+    },
+    gallery(b, r, here, g) {
+      b.scatter("portrait", 3, here); b.scatter("statue", 1, here); b.scatter("cobweb", 2, here);
+      b.scatter("monster_spawn", 1, here, { label: g.pick(["Ghost", "Specter"]) });
+    },
+    dust_room(b, r, here) {
+      b.scatter("dust_sheet", 2, here); b.scatter("cobweb", 2, here);
+      b.scatter("monster_spawn", 1, here, { label: "Restless spirit" });
+    },
+    nursery(b, r, here) {
+      b.scatter("bed", 1, here); b.scatter("chest", 1, here); b.scatter("tall_clock", 1, here);
+    },
     great_hall(b, r, here, g) { for (let y = r.y0 + 1; y <= r.y1; y++) b.set(r.cx, y, "carpet"); b.put("throne", r.cx, r.y0, 180); b.put("banner", r.x0, r.y0); b.put("banner", r.x1, r.y0); for (const [x, y] of [[r.x0 + 1, r.cy - 1], [r.x1 - 1, r.cy - 1], [r.x0 + 1, r.cy + 1], [r.x1 - 1, r.cy + 1]]) b.put("pillar", x, y); b.scatter("brazier", 2, here); b.scatter("npc", 1, here, { label: g.pick(["The lord", "Steward", "Castellan"]) }); b.scatter("monster_spawn", 1, here, { label: "Household guard" }); },
     barracks(b, r, here, g) { b.scatter("bunk_bed", g.int(2, 4), here); b.scatter("chest", 2, here); b.scatter("weapon_rack", 1, here); b.scatter("table", 1, here); b.scatter("stool", 2, here); b.scatter("monster_spawn", 1, here, { label: g.pick(["Off-duty guards", "Sergeant", "Recruits"]) }); },
     armory(b, r, here) { b.scatter("weapon_rack", 3, here); b.scatter("armor_stand", 3, here); b.scatter("crate", 2, here); b.scatter("training_dummy", 1, here); },
@@ -1592,13 +1653,53 @@ const Generators = (() => {
       b.scatter("torch", 3, cave); b.scatter("falling_rocks", 2, cave, dcOf(g)); b.scatter("pit", 1, cave, dcOf(g));
       for (const label of ["Young red dragon", "Kobold servants", "Dragon cultists"]) b.scatter("monster_spawn", 1, cave, { label });
     },
-    cavern(b, g, cave) {
+    cove(b, g, cave, first) {
+      // The tide leaves bands of beach and shingle; there is exposed rock farther inland.
+      // Broad patches also avoid blending the edge of every isolated pebble cell when drawing the map.
+      const coastNoise = noise2(g);
+      for (let y = 0; y < b.h; y++) for (let x = 0; x < b.w; x++) {
+        if (!b.floor(x, y)) continue;
+        const shore = y / b.h + 0.32 * coastNoise(x / 9, y / 9, 1);
+        b.set(x, y, shore > 0.59 ? "sand" : shore > 0.48 ? "gravel" : "cave");
+      }
+      if (first && b.w >= 14 && b.h >= 14) {
+        // The first free bank inland from the south. Leave occupied cells and their approaches dry.
+        const inlets = [];
+        for (let x = 3; x < b.w - 4; x++) {
+          let y = b.h - 1;
+          while (y > 1 && !b.floor(x, y)) y--;
+          // Reach into the bank far enough to moor the pier when that much open cave exists.
+          while (y > b.h - 7 && b.free(x - 1, y - 2, 4, 2)) y--;
+          if (y < b.h / 2 || !b.free(x - 1, y - 1, 4, 2)) continue;
+          let clear = true;
+          for (let j = y; j < b.h && clear; j++) for (let i = x - 1; i <= x + 2; i++) if (b.reserved(i, j)) clear = false;
+          if (clear) inlets.push([x, y]);
+        }
+        if (inlets.length) {
+          const deep = inlets.filter(([, y]) => y <= b.h - 7);
+          const [x, y] = g.pick(deep.length ? deep : inlets);
+          for (let j = y; j < b.h; j++) for (let i = x - 1; i <= x + 2; i++) b.set(i, j, i === x || i === x + 1 ? "water" : "shallows");
+          const pier = Library.get("dock", 0);
+          // Start on the bank, with the pier pointing out into the channel.
+          if (b.free(x - 1, y - 1, pier.w, pier.h)) b.stamp("dock", x - 1, y - 1);
+        }
+      }
+      const beach = (x, y) => cave(x, y) && !WET[b.terrain(x, y)];
+      b.scatter("beached_hull", 1, beach); b.scatter("rowboat", 1, beach); b.scatter("figurehead", 1, beach);
+      b.scatter("contraband", 3, beach); b.scatter("crate", 3, beach); b.scatter("barrel", 3, beach);
+      b.scatter("lantern", 4, beach); b.scatter("tide_pool", 3, beach);
+      for (const label of ["Smugglers", "Pirate captain", "Merrow", "Sahuagin raiders"]) b.scatter("monster_spawn", 1, beach, { label });
+    },
+    sky_cave(b, g, cave) {
+      CAVE_DECOR.cavern(b, g, cave, false, ["Bats", "Giant spiders", "Troglodytes", "Darkmantles", "Cave bear"]);
+    },
+    cavern(b, g, cave, first, labels) {
       for (const [x, y] of g.shuffle(b.cells(cave)).slice(0, 3)) pool(b, g, x, y, g.int(2, 3), "water", "shallows", cave);
       const dry = (x, y) => cave(x, y) && b.terrain(x, y) !== "water";
       b.scatter("stalagmite", 14, dry); b.scatter("rocks", 6, dry); b.scatter("boulder", 2, dry); b.scatter("mushrooms", 6, dry); b.scatter("crystal", 4, dry); b.scatter("torch", 3, dry); b.scatter("campfire", 1, dry);
       b.scatter("bones", 3, dry); b.scatter("cobweb", 3, dry); b.scatter("nest", 1, dry); b.scatter("treasure", 1, dry);
       b.scatter("falling_rocks", 2, dry, dcOf(g)); b.scatter("web", 2, dry, dcOf(g)); b.scatter("pit", 1, dry, dcOf(g));
-      b.scatter("monster_spawn", 3, dry, () => ({ label: g.pick(["Bats", "Cave fisher", "Troglodytes", "Darkmantles", "Cave bear"]) })); b.scatter("note_pin", 1, dry, { label: g.pick(["Dripping echo", "Old campfire", "Scratched arrows"]) });
+      b.scatter("monster_spawn", 3, dry, () => ({ label: g.pick(labels || ["Bats", "Cave fisher", "Troglodytes", "Darkmantles", "Cave bear"]) })); b.scatter("note_pin", 1, dry, { label: g.pick(["Dripping echo", "Old campfire", "Scratched arrows"]) });
     },
     icecave(b, g, cave) {
       for (const [x, y] of g.shuffle(b.cells(cave)).slice(0, 4)) pool(b, g, x, y, g.int(2, 4), "ice", "ice", cave);
@@ -1703,11 +1804,18 @@ const Generators = (() => {
     }
     // 6. trails join the sites to each other and to the way in
     const walk = (ax, ay, bx, by) => {
-      let x = ax, y = ay; const stepTo = () => { if (!inBounds(b.L, x, y) || b.reserved(x, y)) return; if (!b.floor(x, y)) b.set(x, y, p.trail || base); else if (b.terrain(x, y) === "water") b.set(x, y, "wood_planks"); else if (!wet(x, y) && p.trail) b.set(x, y, p.trail); path.add(K(x, y)); };
+      let x = ax, y = ay; const stepTo = () => { if (!inBounds(b.L, x, y) || b.reserved(x, y)) return; if (!b.floor(x, y)) b.set(x, y, p.voidTrail || p.trail || base); else if (b.terrain(x, y) === "water") b.set(x, y, "wood_planks"); else if (!wet(x, y) && p.trail) b.set(x, y, p.trail); path.add(K(x, y)); };
       const xFirst = g.chance(0.5), goX = () => { while (x !== bx) { x += Math.sign(bx - x); stepTo(); } }, goY = () => { while (y !== by) { y += Math.sign(by - y); stepTo(); } };
       stepTo(); if (xFirst) { goX(); goY(); } else { goY(); goX(); }
     };
     const gate = (q) => { const cx = (q.x0 + q.x1) >> 1, cy = (q.y0 + q.y1) >> 1; return [[cx, q.y1 + 1], [cx, q.y0 - 1], [q.x0 - 1, cy], [q.x1 + 1, cy]].filter(([x, y]) => inBounds(b.L, x, y)); };
+    if (!start && p.innerStart) {
+      let nearest = Infinity;
+      for (const [x, y] of b.cells(dry)) {
+        const distance = (2 * x - w + 1) ** 2 + (2 * y - h + 1) ** 2;
+        if (distance < nearest) { nearest = distance; start = [x, y]; }
+      }
+    }
     if (!start) { const ys = []; for (let y = 3; y < h - 3; y++) if (dry(1, y) || !b.floor(1, y)) ys.push(y); const y = ys.length ? g.pick(ys) : h >> 1; start = [1, y]; if (!b.floor(1, y)) b.set(1, y, base); if (!b.floor(0, y)) b.set(0, y, base); }
     let from = start;
     if (!sites.length) walk(start[0], start[1], w >> 1, h >> 1);
@@ -1743,7 +1851,7 @@ const Generators = (() => {
     b.scatter("monster_spawn", 3, open, () => ({ label: g.pick(p.spawns || ["Wolves"]) })); b.scatter("note_pin", 2, open, () => ({ label: g.pick(p.notes || ["Tracks"]) })); b.scatter("treasure", 1, open);
     const bs = [b];
     if ((o.levels || 1) >= 2) { // caves under the map, entered near the cave mouth when there is one
-      const cave = caveLevel(g, { fill: 0.45, steps: 4, halls: 0, floors: ["cave", "gravel", "rubble"], chasm: false, decor: "cavern" }, "Caves below", -15, w, h, false);
+      const cave = caveLevel(g, { fill: 0.45, steps: 4, halls: 0, floors: ["cave", "gravel", "rubble"], chasm: false, decor: setting.settingId === "sky_island" ? "sky_cave" : "cavern" }, "Caves below", -15, w, h, false);
       const m = sites.find((q) => q.id === "cave_mouth");
       (m && connect(g, b, cave, "stairs_down", "stairs_up", (bb, x, y) => bb !== b || (x >= m.x0 - 2 && x <= m.x1 + 2 && y >= m.y0 - 2 && y <= m.y1 + 2))) || connect(g, b, cave, "stairs_down", "stairs_up", (bb, x, y) => bb !== b || open(x, y));
       connect(g, b, cave, "rope", "rope", (bb, x, y) => bb !== b || open(x, y));
@@ -2253,6 +2361,42 @@ const Generators = (() => {
 
   const ALGOS = { bsp_rooms: algoBsp, cellular_caves: algoCaves, roads_and_lots: algoRoads, districts_grid: algoCity, noise_clearings: algoForest, hull_template: algoShip, wilds: algoWilds, tower: algoTower, arena: algoArena };
   /** Build levels for a setting from a seed. Returns { seed, levels } with deterministic ids, or null. */
+  // A furnished parlour can leave a landing in a pocket between a table and the hearth.
+  // Keep every reachable landing as dressed. Only clear furniture from a route that was cut off.
+  function clearManorLandings(b) {
+    const objects = b.L.objects, anchors = objects.filter(o => o.typeId === "player_start" || CATALOG_BY_ID[o.typeId].connector);
+    if (anchors.length < 2) return;
+    const index = (x, y) => y * b.w + x, solid = new Map();
+    for (const o of objects) if (CATALOG_BY_ID[o.typeId].blocksMovement) {
+      const [w, h] = effSize(o);
+      for (let y = o.y; y < o.y + h; y++) for (let x = o.x; x < o.x + w; x++) solid.set(index(x, y), o);
+    }
+    const start = index(anchors[0].x, anchors[0].y);
+    function paths(allowFurniture) {
+      const parent = new Map([[start, start]]), queue = [start];
+      for (let i = 0; i < queue.length; i++) {
+        const at = queue[i], x = at % b.w, y = Math.floor(at / b.w);
+        for (const [dx, dy] of [[1,0], [-1,0], [0,1], [0,-1]]) {
+          const nx = x + dx, ny = y + dy, next = index(nx, ny);
+          if (parent.has(next) || !b.floor(nx, ny) || (!allowFurniture && solid.has(next))) continue;
+          const edge = getEdge(b.L, Math.max(x,nx), Math.max(y,ny), dx ? "w" : "n");
+          if (edge && edge.type !== "door") continue;
+          parent.set(next, at); queue.push(next);
+        }
+      }
+      return parent;
+    }
+    const open = paths(false), cutOff = anchors.map(o => index(o.x,o.y)).filter(i => !open.has(i));
+    if (!cutOff.length) return;
+    const through = paths(true), remove = new Set();
+    for (let i of cutOff) {
+      while (through.has(i) && !open.has(i)) {
+        if (solid.has(i)) remove.add(solid.get(i));
+        i = through.get(i);
+      }
+    }
+    b.L.objects = objects.filter(o => !remove.has(o));
+  }
   function build(settingId, seed, opts) {
     const setting = getSetting(settingId), algo = ALGOS[setting.generator && setting.generator.algo];
     if (!algo) return null;
@@ -2262,6 +2406,7 @@ const Generators = (() => {
     applyOptions(g, setting, bs, opts || {});
     if (opts && opts.allConnectors && bs.length > 1) ensureAllConnectors(g, bs);
     repair(g, setting.generator.params || {}, opts || {}, bs);
+    if (settingId === "manor") bs.forEach(clearManorLandings);
     return { g, seed, bs };
   }
   function run(settingId, seed, opts) {
