@@ -1455,6 +1455,78 @@ const UI = (() => {
       h("div", { class: "foot" }, btn("Cancel", closeModal), pngBtn, printBtn),
     ]);
   }
+  function openMatSheet() {
+    const map = S().map, paper = h("select", { id: "mat-paper" },
+      h("option", { value: "letter", text: "Letter (8.5 × 11 in)" }), h("option", { value: "a4", text: "A4" }));
+    const player = h("input", { type: "checkbox", id: "mat-player" });
+    const total = h("p", { id: "mat-total", "aria-live": "polite" });
+    const inputs = map.levels.map(() => h("input", { type: "checkbox", checked: true }));
+    const counts = inputs.map(() => h("small"));
+    const rows = map.levels.map((l, i) => h("label", { class: "mat-level" }, inputs[i],
+      h("span", {}, h("strong", { text: l.name }), counts[i])));
+    let sets = [];
+    const refresh = () => {
+      sets = map.levels.map((l, i) => IO.matPages(map, i, player.checked, paper.value));
+      sets.forEach((s, i) => {
+        const l = map.levels[i];
+        counts[i].textContent = l.width + " columns (A to " + IO.colName(l.width - 1) + ") by " + l.height + " rows · " + pages(s.count);
+      });
+      sum();
+    };
+    const pages = (n) => n + (n === 1 ? " page" : " pages");
+    const selected = () => sets.map((s, i) => ({ s, i })).filter(({ i }) => inputs[i].checked);
+    const sum = () => {
+      const n = selected().reduce((a, { s }) => a + s.count, 0);
+      total.textContent = !n ? "Choose a level to print." : pages(n) + (n > 24
+        ? ". Print handles up to 24 pages. Save the pages as PNG to print from another program, or tick fewer levels."
+        : n >= 12 ? ". This is a large packet. Tick fewer levels for a shorter print run." : " selected.");
+      print.disabled = !n || n > 24; png.disabled = !n;
+    };
+    const go = async (download) => {
+      const list = selected(), n = list.reduce((a, { s }) => a + s.count, 0);
+      if (!n || (!download && n > 24)) return;
+      const base = IO.fileName(map).replace(".battlemap.json", "") + "-mat";
+      closeModal();
+      try {
+        if (!download) {
+          const canvases = [];
+          try {
+            for (const { s } of list) for (let j = 0; j < s.count; j++) canvases.push(s.draw(j));
+            await IO.printPages(canvases, paper.value);
+          } finally { for (const cv of canvases) cv.width = 0; }
+          return;
+        }
+        let offset = 0;
+        for (const { s, i } of list) {
+          const name = player.checked ? "handout-mat-level-" + (i + 1) : base;
+          for (let j = 0; j < s.count; j += 3) {
+            // Give the browser time to start downloads before sending another group.
+            if (offset + j > 0) await new Promise((resolve) => setTimeout(resolve, 500));
+            const batch = [];
+            try {
+              for (let k = j; k < Math.min(j + 3, s.count); k++) batch.push(s.draw(k));
+              const ok = await IO.savePages(batch, name, (player.checked ? 0 : offset) + j + 1);
+              if (!ok) { toast(ok === null ? "Save cancelled." : "The browser could not save this batch of pages.", "error"); return; }
+            } finally { for (const cv of batch) cv.width = 0; }
+          }
+          offset += s.count;
+        }
+        toast("Saved " + pages(n) + ".");
+      } catch (e) { toast("Could not finish the mat sheet: " + e.message, "error"); }
+    };
+    const print = h("button", { id: "mat-print", type: "button", class: "btn primary", text: "Print", onclick: () => go(false) });
+    const png = h("button", { id: "mat-png", type: "button", class: "btn", text: "Save pages as PNG", onclick: () => go(true) });
+    inputs.forEach((input) => { input.onchange = sum; }); paper.onchange = player.onchange = refresh;
+    refresh();
+    openModal([h("h1", { text: "Print mat sheet" }),
+      h("p", { text: "Copy the grid onto your mat square by square. Large levels print in sections." }),
+      h("fieldset", { class: "mat-levels" }, h("legend", { text: "Levels to print" }), rows),
+      h("div", { class: "name-row" }, h("label", { for: "mat-paper" }, "Paper", paper),
+        h("label", { class: "check", for: "mat-player" }, player, "Player copy")),
+      h("p", { class: "hint", text: "A Player copy hides secret doors, hidden traps, DM markers, names and notes. Both copies leave creatures off." }),
+      total, h("p", { class: "hint", text: "Print at 100% (actual size). This sheet is not to scale." }),
+      h("div", { class: "foot" }, btn("Cancel", closeModal), png, print)], null, "mat-dialog");
+  }
   /** Fallback when the browser will not download: show the JSON to copy. */
   function openTextDump(title, message, text) {
     const area = h("textarea", { class: "dump", id: "dump-text", readOnly: true, value: text, "aria-label": "Map JSON" });
@@ -1699,6 +1771,7 @@ const UI = (() => {
     menuItem("btnRename", openRename); menuItem("btnChangeSetting", openSettingPicker); menuItem("btnNewFromSetting", () => openNewMap(false));
     menuItem("btnNew", () => openNewMap(false)); menuItem("btnLoad", () => IO.pickFile());
     menuItem("btnExport", () => openExport(false)); menuItem("btnExportPlayer", () => openExport(true)); menuItem("btnStandees", openStandees);
+    menuItem("btnMatSheet", openMatSheet);
     // The rail's Setting item opens and closes the setting picker, so a press on it must not close the picker first.
     document.addEventListener("pointerdown", (ev) => { if (menuEl && !menuEl.contains(ev.target) && !menuAnchor.contains(ev.target) && !(menuEl === $("settingMenu") && ev.target.closest && ev.target.closest("#rail-setting"))) closeMenu(); }, true);
     window.addEventListener("resize", () => { closeMenu(); hoverCard.hide(true); });

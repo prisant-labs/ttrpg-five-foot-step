@@ -146,7 +146,7 @@ The right part shows messages, the square under the pointer in squares and feet,
 
 | Name | Opens from | What it holds |
 |---|---|---|
-| File menu | File in the top bar | Pick a setting (new map), Open, Picture of this level (PNG), Player copy (PNG), Print creature standees. |
+| File menu | File in the top bar | Pick a setting (new map), Open, Picture of this level (PNG), Player copy (PNG), Print creature standees, Print mat sheet. |
 | Map menu | The map name in the top bar | Rename map, Change setting, New map from a setting. |
 | Level menu | A right-click on a level | Rename, Move up, Move down, Duplicate, Delete level. |
 | Style menu | Style in the top bar | The three styles, each drawn in the current setting. |

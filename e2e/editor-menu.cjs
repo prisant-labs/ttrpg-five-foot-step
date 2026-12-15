@@ -259,11 +259,11 @@ const server = http.createServer((req, res) => {
   check('Redo enabled after an undo', (await undoState()) === 'true,false', await undoState());
   await page.click('#btnRedo');
 
-  // ---- 1f. File menu: Pick a setting (new map), Open, Picture of this level, Player copy.
+  // ---- 1f. File menu: new map, Open, level and Player PNGs, creature standees, mat sheet.
   await page.click('#btnFile');
   check('File opens its menu', await visible('#fileMenu'));
   const items = (await page.locator('#fileMenu .mi').allInnerTexts()).map((t) => t.replace(/\s+/g, ' ').trim());
-  check('File menu items', JSON.stringify(items) === JSON.stringify(['Pick a setting… new map', 'Open… Ctrl+O', 'Picture of this level (PNG)…', 'Player copy (PNG)…', 'Print creature standees…']), items);
+  check('File menu items', JSON.stringify(items) === JSON.stringify(['Pick a setting… new map', 'Open… Ctrl+O', 'Picture of this level (PNG)…', 'Player copy (PNG)…', 'Print creature standees…', 'Print mat sheet…']), items);
   await page.click('#btnNew'); await page.waitForTimeout(200);
   check('Pick a setting opens the picker, which says it replaces the open map (B1)', (await modalTitle()) === 'Pick a setting' && /replaces the map you have open/.test(await page.locator('.picker-warn').innerText()) && (await page.locator('.setting-card').count()) > 30 && !(await visible('#fileMenu')), await modalTitle());
   await page.keyboard.press('Escape');
