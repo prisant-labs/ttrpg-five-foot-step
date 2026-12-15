@@ -614,6 +614,10 @@ const CATALOG = [
   entry("scorch_mark", "decor", "Scorch mark", 2, 2, false, false, flat(), ["lair"]),
   // ---- end #96
   // ---- #46 objects for existing settings: append above the end marker
+  entry("sluice_wheel", "structure", "Sluice wheel", 1, 1, true, false, bb(0.6), ["sewer"]),
+  entry("pump_cylinder", "structure", "Pump cylinder", 1, 2, true, false, bb(0.8), ["sewer"]),
+  entry("outfall_pipe", "structure", "Outfall pipe", 2, 1, true, false, bb(0.5), ["sewer"]),
+  entry("silt_fan", "decor", "Silt fan", 2, 2, false, false, flat(), ["sewer"]),
   // ---- end #46
   // Creatures (#37): new ids at the end, so no index above moves
   cr("goblin", "Goblin", "S", "humanoid", "#86a03c", "#6b4a2c", "ears"),
