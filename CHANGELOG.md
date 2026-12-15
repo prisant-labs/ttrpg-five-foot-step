@@ -6,6 +6,7 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ### Added
 
+- In Bird’s-eye, fly over the rooms or save a miniature photo of one level for your players. Any key or click stops the flight.
 - Generate a Giant's hall from Buildings. Stamp a Feast table, Hearth hall or Giant's bedchamber from Rooms. The feast welcomes the party on the ground floor. Tables and chairs leave a path between the room’s doors and stairs. In Walk, the broad hearth reaches the one-wall ceiling.
 - Generate a Fey glade from Wilderness. Glowing flowers carpet the twilight around pools, a toadstool ring and a briar throne. Stamp a Fey court, Wisp pool or Moonlit ring from Nature. The second level is a cave.
 - Generate a Prison from Buildings. Find straw-lined cells behind barred doors. A cell with one entrance locks unless stairs, a ladder or a hatch stand in it. Those bars, and the bars on through routes, open in Walk. Stamp a Prison guardroom, Exercise yard or Solitary cells from Dungeon.
@@ -62,6 +63,13 @@ All notable changes to this project are recorded here. The format follows [Keep 
 - **A thin line no longer stays on the map after you move or add something.** After an edit the editor redraws only the part of the map around it. At the edge of that part, a one-pixel line, such as a piece of the grid or the hairline between two kinds of floor, could be lost, and it stayed missing until the whole map was drawn again. It is drawn again now. What remains is too faint to see as a line: after an edit, some pixels differ from a full redraw by a shade, mostly in Parchment along the inked walls and the frame around the map, and at most 15 pixels in a row differ by more than a faint shade. In Painted, painting a floor that changes which kind of floor comes first on the map redraws the whole map, which takes about 16 ms on a 30 by 30 map.
 
 ### For developers
+
+- The room tour and Photo controls take the phase 1 editor from 903,862 to 906,696 bytes (+2,834) against main with Parchment ink and Giant's hall, Fey glade and Prison. Switching from Parchment to Tactical restores the Player photo’s wall textures. The merged viewer draws the every-object map in 601 calls with Parchment and 600 with Tactical, within the 633-call limit.
+- The editor’s 3D hand-over reserves autosave space for the optional Player copy and retires it on edits. A size marker directs the DM to Export when the copy will not fit.
+- The Bird’s-eye bar sends Fly and Photo requests. Editor input tells the framed viewer to stop flying.
+- The viewer reads the hand-over once and releases photo-owned geometry, instance buffers, materials and light textures on the next map load. A failed preparation restores the DM view and allows another photo.
+- Two hooks around the viewer’s existing frame draw place the flight camera and capture the Player copy. The viewer exposes flight and photo test hooks.
+- The local 3D checks and the editor browser suite cover handout privacy, camera behaviour and controls. The viewer and testing guides describe the added controls, messages and checks.
 
 - **Browser printing and standee PNG size (second run review, N-05 and N-04).** Since the standee sheet, the `@media print` rules in `legacy/head.html` hid the whole editor whenever the browser printed, so Ctrl+P gave a blank page. They now apply only while `body.printing-sheets` is set. `IO.printPages` sets it, and the new `IO.clearPrintPages` clears it, empties `#printRoot`, revokes its image URLs and removes the `#printPage` `@page` style, on `afterprint` and whenever the standee dialog opens, because a cancelled print may never fire `afterprint`. `IO.savePages` adds a 21-byte `pHYs` chunk (300 dots per inch) after `IHDR` in each PNG, replacing any the encoder wrote; `exportPng` and `printPages` are unchanged. `e2e/editor-standees.cjs` checks both. Editor 874,149 bytes before and 875,928 after (+1,779).
 - Bird's-eye uses the same Parchment paper and ink as the 2D editor for Giant's hall, Fey glade and Prison.

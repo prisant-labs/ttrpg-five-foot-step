@@ -307,8 +307,12 @@ kbd { font: 10px/1 var(--font-mono); color: var(--muted); }
 #app.tools-away #mbShow, #app.tools-away #btnStyle, #app.tools-away #showSep { visibility: hidden; }
 .menu.stylemenu { width: 300px; display: grid; gap: 4px; padding: 6px; }
 .stylemenu[hidden] { display: none; }
-.mb-choice .seg .short { display: none; }
-/* Walk (menu plan slice 6): Walk's keys and the mouse mode. Bird's-eye (slice 7): its keys, the level layout, Refresh and New tab. */
+.mb-choice .seg .short, #btnFly3d .short { display: none; }
+@container (max-width: 1150px) {
+  #btnFly3d .short { display: inline; }
+  #btnFly3d .full { display: none; }
+}
+/* Walk keys and mouse mode, and the Bird's-eye keys, layout and action buttons. */
 #mbMouse button { display: inline-flex; align-items: center; gap: 5px; }
 .mb-choice .btn { padding: 2px 8px; font-size: 12px; flex: none; }
 .mb-choice .btn.needs { border-color: var(--brass); color: var(--brass); } /* Refresh, when the levels changed since the 3D page took its snapshot */

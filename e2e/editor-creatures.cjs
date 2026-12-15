@@ -260,7 +260,7 @@ const save = (name, url) => fs.writeFileSync('e2e/out/' + name, Buffer.from(url.
   check('handoff3d adds a creatures field with one entry per creature type on the map (two types, three on two levels)', hand.ok && JSON.stringify(hand.keys) === '["goblin","hill_giant"]' && hand.top.includes('creatures'), hand);
   check('each entry carries a 128 px PNG picture, w, height and lift from the catalog', hand.keys.every((k) => hand.fields[k].png && hand.fields[k].w && hand.fields[k].height && hand.fields[k].lift && dims[k] === '128x128'), { fields: hand.fields, dims });
   const plain = await hp.evaluate(() => { const { Model, Editor, UI } = Gridwalk, m = Model.makeMap({ settingId: 'dungeon', width: 6, height: 6 }); m.levels[0].objects.push(Model.makeObject('chest', 1, 1)); Editor.setMap(m); UI.handoff3d(); return Object.keys(JSON.parse(localStorage.getItem('gridwalk.handoff3d'))).sort(); });
-  check('a map with no creatures hands over exactly what it always did (no creatures field)', JSON.stringify(plain) === '["at","json","level"]', plain);
+  check('a creature-free map hands over the map and Player copy without a creatures field', JSON.stringify(plain) === '["at","json","level","player"]', plain);
   await hp.close();
 
   // ---- 12. First person: the sprite's width follows the drawing, lift raises it, a giant fits under a ceiling and stands full height under open sky

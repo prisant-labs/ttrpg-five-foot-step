@@ -68,7 +68,14 @@ let failed = 0; const check = (name, ok) => { console.log((ok ? 'PASS ' : 'FAIL 
   await page.setInputFiles('#file', path.join(root, 'test', 'out', 'every-object.json')); await page.waitForTimeout(2500);
   const calls = await page.evaluate(() => Spike.info().calls);
   check('the every-object map draws in at most ' + LIMIT + ' calls (now ' + calls + ')', calls > 0 && calls <= LIMIT);
-  const flick = await page.evaluate(() => new Promise((res) => { const f = Spike.world.levels[0].flames; if (!f.length) return res(null); const a = f[0].m.scale.y; setTimeout(() => res({ n: f.length, moved: f[0].m.scale.y !== a, attached: !!f[0].m.parent }), 400); }));
+  const flick = await page.evaluate(async () => {
+    const flames = Spike.world.levels[0].flames;
+    if (!flames.length) return null;
+    const mesh = flames[0].m, initial = mesh.scale.y;
+    // A busy software renderer can spend the entire wall-clock sample on one frame.
+    for (let i = 0; i < 4 && mesh.scale.y === initial; i++) await new Promise(requestAnimationFrame);
+    return { n: flames.length, moved: mesh.scale.y !== initial, attached: !!mesh.parent };
+  });
   { // embers drift with motion on and hold one pose under Reduce motion, now that the parts around them are batched
     await load(page, 'taste-showcase');
     const e1 = await page.evaluate(() => Spike.fx.sample()); await page.waitForTimeout(700); const e2 = await page.evaluate(() => Spike.fx.sample());
