@@ -2,6 +2,8 @@
 
 **Status: draft, awaiting the owner's approval.** Written on 2026-12-13 and amended on 2026-12-14. Nothing here is scheduled, and the start date is open. **To start, continue or resume the run, open [START-HERE.md](2026-12-13-modernization-run/START-HERE.md).** No issue, branch or pull request exists for it, and no product code was written.
 
+**Correction, 2026-12-14:** Bird's-eye no longer loads three.js from a CDN. Since commit `01f96ad` (2026-12-13) it loads the copy in `prototypes/spike3d/vendor/`. Every row below that says "CDN" describes the state before that commit. D22 (Bird's-eye moves to the current npm three.js) is otherwise unchanged.
+
 **Supporting files:** [2026-12-13-modernization-run/](2026-12-13-modernization-run/README.md) holds the proof definitions, one workflow outline per stage, the state file, the owner's setup checklist, the draft issues and the new backlog rows.
 
 This plan turns the phase 1 editor into a maintainable, typed, modular codebase. That codebase serves three targets: the static website, a desktop app for Mac and Windows, and optional user accounts. The DM has a working editor at every step. A later session executes the plan: Opus as the orchestrator, with scoped agents doing the work, in the shape of the [art and content run](2026-12-12-art-content-run.md).

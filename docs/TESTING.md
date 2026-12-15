@@ -268,7 +268,7 @@ The browser workflow does not run on a push to `main`. The pull request run is t
 A green `npm run check` proves:
 
 - The TypeScript compiles.
-- All 102 unit tests pass: the schema, migration, generator, content, history, navigation, fingerprint, map sweep, player copy, share link, share-link fuzzing and flicker assertions listed above.
+- All the unit tests pass: the schema, migration, generator, content, history, navigation, fingerprint, map sweep, player copy, share link, share-link fuzzing and flicker assertions listed above.
 - None of the pinned maps changed (the fingerprint file matches). Settings and options outside the matrix are not pinned.
 - No swept map broke a rule it used to keep, and no known failure was fixed without the list being updated.
 - Both apps build, and the single-file editor is inside its size budget.
