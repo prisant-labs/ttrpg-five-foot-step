@@ -140,8 +140,8 @@ A setting's `generator` names its algorithm (`algo`) and the `params` that tune 
 | `startMinSide` | bsp_rooms | The first room is the one nearest the top-left corner with both sides at least this long, so its theme has room | Haunted manor (5) |
 | `upperStartTheme` | bsp_rooms | The first room's theme on every level after the first; unset means `startTheme` | Haunted manor (`landing`) |
 | `stairsNear` | bsp_rooms | `"start"`: the stairs between two levels stand in each level's first room, beside the grand stair in the manor's foyer | Haunted manor |
-| `setPieces` | any | Objects the generator places once on purpose: sparse density never removes them and busy density never adds more | Haunted manor (`grand_stair`) |
-| `clearLandings` | any | After dressing, furniture that cuts the player start or a linked connector off is cleared from the route; `{ keep: [...] }` names objects never cleared | Haunted manor (keeps `grand_stair`), Pirate cove |
+| `setPieces` | any | Objects the generator places once on purpose: sparse density never removes them and busy density never adds more | Haunted manor (`grand_stair`), Pirate cove (`beached_hull`) |
+| `clearLandings` | any | After dressing, any blocking object that cuts the player start or a linked connector off is cleared from the route, whatever its category; `{ keep: [...] }` names objects never cleared, and the route goes around them. A kept object must be placed where it cannot seal a landing: the cove's wreck goes through `scatterWhole`, which leaves the floor in one piece or, on a cove too small for that, closes off at most four squares and keeps every object, start and stairs out of them | Haunted manor (keeps `grand_stair`), Pirate cove (keeps `beached_hull`) |
 
 ### Catalog (a star marks a light source)
 

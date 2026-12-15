@@ -408,7 +408,7 @@ const SETTING_GROUPS = ["Underground", "Buildings", "Settlements", "Wilderness",
     wallPalette: { wall: "#394754", door: "#73533b" }, objectPalette: ["contraband", "figurehead", "rowboat", "beached_hull", "crate", "barrel", "keg_rack", "cannon", "anchor", "fishing_net", "rope", "lantern", "player_start"],
     lighting: { ambient: 0.35, fogColor: "#0d1a22", fogDensity: 0.06 },
     textures3d: { wall: { gen: "cliff", colors: ["#81888b", "#505960"] }, floor: { gen: "rough", colors: ["#b5a081", "#746752"] }, ceiling: { gen: "rough", colors: ["#626667", "#42494c"] } },
-    generator: { algo: "cellular_caves", params: { fill: 0.44, steps: 4, halls: 0, floors: ["sand", "cave", "gravel"], chasm: false, decor: "cove", names: ["Sea cave", "Smugglers' tunnels", "The holdfast"], clearLandings: true } } });
+    generator: { algo: "cellular_caves", params: { fill: 0.44, steps: 4, halls: 0, floors: ["sand", "cave", "gravel"], chasm: false, decor: "cove", names: ["Sea cave", "Smugglers' tunnels", "The holdfast"], setPieces: ["beached_hull"], clearLandings: { keep: ["beached_hull"] } } } });
   add("sky_island", "Sky island", "Wind-bent trees, floating stones and plank bridges above the clouds.", "Wilderness", "elven", {
     kin: ["mountain"], defaultTerrain: "grass", firstLevelName: "High meadow", floorPalette: ["grass", "stone", "dirt", "moss", "rubble"],
     canvas: { outside: "#485f78", empty: "#afcbd9", grid: "rgba(23,40,55,.24)" }, wallPalette: { wall: "#676d75", door: "#836446" },
@@ -1593,9 +1593,11 @@ const Generators = (() => {
   }
   const dcOf = (g) => () => ({ trapDC: g.int(11, 16) });
 
-  /** Keep two 1-by-2 spots in room r free for the linked stairs, lowest rank first, and record where connect() may put
-   *  stairs (generator.params.stairsNear): squares ranked no worse than cap, or than the worst spot kept. rank(x, y) is
-   *  null where stairs should not stand. algoBsp frees the spots before it links the levels. */
+  /** Keep two 1-by-2 spots in room r free for the linked stairs, lowest rank first, so dressing the room cannot leave the stairs
+   *  no space. Record as b.stairZone where connect() may put stairs (generator.params.stairsNear): squares ranked no worse than
+   *  cap, or than the worst spot kept. connect() picks any free square of that zone, not only a kept spot, so with a cap of
+   *  Infinity the stairs can stand anywhere in the room. rank(x, y) is null where stairs should not stand. algoBsp frees the
+   *  spots before it links the levels. */
   function keepStairSpots(b, r, rank, cap) {
     const spots = [];
     for (let y = r.y0; y < r.y1; y++) for (let x = r.x0; x <= r.x1; x++) { const k = rank(x, y); if (k !== null && b.free(x, y, 1, 2)) spots.push([x, y, k]); }
@@ -1639,7 +1641,8 @@ const Generators = (() => {
       b.scatter("chandelier", 1, here); b.scatter("portrait", 2, here); b.scatter("candelabra", 1, here);
     },
     landing(b, r, here) {
-      // The upper floors' first room: stairs from below arrive by its middle and stairs up leave from there. No second grand stair.
+      // The upper floors' first room: the stairs from below and the stairs up both stand somewhere in it, on spots kept by its
+      // middle or on any other free square of the room. No second grand stair.
       keepStairSpots(b, r, (x, y) => Math.abs(x - r.cx) + Math.abs(y - r.cy), Infinity);
       b.scatter("portrait", 2, here); b.scatter("candelabra", 1, here); b.scatter("cobweb", 1, here);
     },
@@ -1681,6 +1684,58 @@ const Generators = (() => {
       const d = Math.hypot(x - cx, y - cy) + g.r() * 0.8;
       if (d <= r - 1) b.set(x, y, core); else if (d <= r) b.set(x, y, rim);
     }
+  }
+  /** One large blocking typeId on a random free cell that passes pred, placed so it cuts no landing off. A setting that lists
+   *  it in clearLandings.keep relies on this, because clearLandings then clears a route around it and never through it.
+   *  1. The spot b.scatter(typeId, 1, pred) takes, with the same draws, when it leaves the floor in one piece.
+   *  2. Otherwise, with no more draws, the first candidate in b.scatter's order that leaves it in one piece in some rotation.
+   *  3. Otherwise the spot that closes off the fewest squares, at most spare of them. Those squares stay empty: no stairs, start
+   *     or object lands where the party cannot reach. Returns the object, or null when no spot qualifies. */
+  function scatterWhole(b, g, typeId, pred, spare) {
+    const start = b.L.objects.find((o) => o.typeId === "player_start");
+    // The floor squares that a footprint would leave apart from the start's piece of floor, or from the largest piece on a level
+    // with no start. Pieces join through doors and open edges, as clearLandings walks.
+    const apart = (x0, y0, ew, eh) => {
+      const under = (x, y) => x >= x0 && x < x0 + ew && y >= y0 && y < y0 + eh, piece = new Int32Array(b.w * b.h).fill(-1), sizes = [];
+      const open = (x, y, side) => { const e = getEdge(b.L, x, y, side); return !e || e.type === "door"; };
+      for (let y1 = 0; y1 < b.h; y1++) for (let x1 = 0; x1 < b.w; x1++) {
+        if (piece[y1 * b.w + x1] >= 0 || !b.floor(x1, y1) || under(x1, y1)) continue;
+        const k = sizes.length, st = [[x1, y1]]; sizes.push(0); piece[y1 * b.w + x1] = k;
+        while (st.length) {
+          const [x, y] = st.pop(); sizes[k]++;
+          for (const [nx, ny, ex, ey, side] of [[x + 1, y, x + 1, y, "w"], [x - 1, y, x, y, "w"], [x, y + 1, x, y + 1, "n"], [x, y - 1, x, y, "n"]]) {
+            if (!inBounds(b.L, nx, ny) || piece[ny * b.w + nx] >= 0 || !b.floor(nx, ny) || under(nx, ny) || !open(ex, ey, side)) continue;
+            piece[ny * b.w + nx] = k; st.push([nx, ny]);
+          }
+        }
+      }
+      const main = start ? piece[start.y * b.w + start.x] : sizes.indexOf(Math.max(...sizes)), out = [];
+      for (let y = 0; y < b.h; y++) for (let x = 0; x < b.w; x++) if (piece[y * b.w + x] >= 0 && piece[y * b.w + x] !== main) out.push([x, y]);
+      return out;
+    };
+    const cs = g.shuffle(b.cells(pred));
+    for (const [x, y] of cs) {
+      const o = b.put(typeId, x, y, g.int(0, 3) * 90);
+      if (!o) continue;
+      const [ew, eh] = effSize(o);
+      if (!apart(o.x, o.y, ew, eh).length) return o;
+      b.L.objects.pop();
+      for (let j = o.y; j < o.y + eh; j++) for (let i = o.x; i < o.x + ew; i++) b.release(i, j);
+      break;
+    }
+    let best = null;
+    for (const [x, y] of cs) {
+      for (const rot of [0, 90, 180, 270]) {
+        const [ew, eh] = effSize(makeObject(typeId, x, y, rot));
+        if (x + ew > b.w || y + eh > b.h || !b.free(x, y, ew, eh)) continue;
+        const cut = apart(x, y, ew, eh);
+        if (!best || cut.length < best.cut.length) best = { x, y, rot, cut };
+      }
+      if (best && !best.cut.length) break;
+    }
+    if (!best || best.cut.length > (spare || 0)) return null;
+    for (const [x, y] of best.cut) b.reserve(x, y);
+    return b.put(typeId, best.x, best.y, best.rot);
   }
   const CAVE_DECOR = {
     lair(b, g, cave, first) {
@@ -1738,8 +1793,10 @@ const Generators = (() => {
       }
       const beach = (x, y) => cave(x, y) && !WET[b.terrain(x, y)];
       const wetBy = (x, y) => { for (let j = y - 2; j <= y + 2; j++) for (let i = x - 2; i <= x + 2; i++) if (WET[b.terrain(i, j)]) return true; return false; };
-      // The wreck lies on dry sand by the water when the level has a channel, and anywhere on the beach when it has none.
-      b.scatter("beached_hull", 1, (x, y) => beach(x, y) && b.terrain(x, y) === "sand" && wetBy(x, y)) || b.scatter("beached_hull", 1, beach); b.scatter("rowboat", 1, beach); b.scatter("figurehead", 1, beach);
+      // The wreck lies on dry sand by the water when the level has a channel, and anywhere on the beach when it has none. It
+      // never cuts a landing off (scatterWhole), so clearLandings keeps it and clears a route around it instead.
+      scatterWhole(b, g, "beached_hull", (x, y) => beach(x, y) && b.terrain(x, y) === "sand" && wetBy(x, y), 0) || scatterWhole(b, g, "beached_hull", beach, 4);
+      b.scatter("rowboat", 1, beach); b.scatter("figurehead", 1, beach);
       b.scatter("contraband", 3, beach); b.scatter("crate", 3, beach); b.scatter("barrel", 3, beach);
       b.scatter("lantern", 4, beach); b.scatter("tide_pool", 3, beach);
       for (const label of ["Smugglers", "Pirate captain", "Merrow", "Sahuagin raiders"]) b.scatter("monster_spawn", 1, beach, { label });
@@ -2072,7 +2129,8 @@ const Generators = (() => {
     const n = clamp(o.levels || 1, 1, 4), bs = [];
     for (let i = 0; i < n; i++) bs.push(bspLevel(g, p, (p.names && p.names[i]) || "Level " + (i + 1), -10 * i, o.width || DEFAULT_SIZE, o.height || DEFAULT_SIZE, i === 0));
     // stairsNear "start": the stairs stand in each level's first room, where its theme kept spots (keepStairSpots): beside the
-    // grand stair in the Haunted manor's foyer. If a level has no room left there, only the other level's end keeps the rule.
+    // grand stair in the Haunted manor's foyer. If the level that gets the stairs up has no free square left there, only the
+    // stairs down keep the rule. If the level that gets the stairs down has none, both ends go on any free square.
     const besideStart = p.stairsNear === "start" && ((bb, x, y) => !bb.stairZone || bb.stairZone(x, y));
     if (besideStart) for (const b of bs) for (const [x, y] of b.stairSpots || []) b.release(x, y);
     for (let i = 0; i + 1 < n; i++) {
@@ -2425,7 +2483,8 @@ const Generators = (() => {
 
   const ALGOS = { bsp_rooms: algoBsp, cellular_caves: algoCaves, roads_and_lots: algoRoads, districts_grid: algoCity, noise_clearings: algoForest, hull_template: algoShip, wilds: algoWilds, tower: algoTower, arena: algoArena };
   /** A setting with generator.params.clearLandings: a furnished room can leave a landing in a pocket between a table and the hearth.
-   *  Keep every reachable landing as dressed. Only clear furniture from a route that was cut off, never an object named in keep. */
+   *  Keep every reachable landing as dressed. Only clear blocking objects, of any kind, from a route that was cut off, and never
+   *  an object named in keep: the route goes around it. */
   function clearLandings(b, keep) {
     const objects = b.L.objects, anchors = objects.filter(o => o.typeId === "player_start" || CATALOG_BY_ID[o.typeId].connector);
     if (anchors.length < 2) return;

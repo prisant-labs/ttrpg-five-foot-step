@@ -120,6 +120,26 @@ it("stands the manor's one grand stair in the foyer, beside the stairs to the ne
   }
 });
 
+// chk-2 at 12x12 with 2 levels, chk-0 at 9x30 with 3 and chk-16 at 16x16 with 1 lost their wreck to the landing clearance
+// before scatterWhole (#158 second review).
+it("keeps the Pirate cove's one wreck on small maps without cutting a landing off", { timeout: 30000 }, () => {
+  for (const seed of ["gridwalk", "fingerprint-b", "sweep", "chk-0", "chk-2", "chk-16"]) {
+    for (const [width, height] of [[9, 30], [12, 12], [16, 16], [40, 12]]) {
+      for (const levels of Generators.levelChoices("cove")) {
+        for (const density of ["normal", "sparse", "busy"] as const) {
+          const map = Generators.newMap("cove", seed, { width, height, levels, density });
+          const where = [seed, width + "x" + height, levels + " levels", density].join(" / ");
+          expect(map.levels[0].objects.filter(o => o.typeId === "beached_hull").length, where).toBe(1);
+          for (const level of map.levels) {
+            expect(level.objects.filter(o => o.typeId === "beached_hull").length, where + " / " + level.name).toBeLessThanOrEqual(1);
+            expect(cutOff(level), where + " / " + level.name).toEqual([]);
+          }
+        }
+      }
+    }
+  }
+});
+
 it("leaves a route to the start and every linked connector in the Pirate cove and the Sky island at 40 by 30", () => {
   for (const id of ["cove", "sky_island"]) {
     for (const seed of ["gridwalk", "fingerprint-b", "sweep"]) {
