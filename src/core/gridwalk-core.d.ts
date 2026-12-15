@@ -23,6 +23,8 @@ export interface CatalogEntry { typeId: string; category: string; name: string; 
   connector?: boolean; light?: { radius: number; color: string };
   /** Concealed trap or DM marker: a player copy leaves it out. Catalog vocabulary only, never saved. */
   dmOnly?: boolean;
+  /** A short note the Object tool's tooltip adds after the name and size, such as the grand stair's "Use Stairs to link levels". Catalog vocabulary only, never saved. */
+  hint?: string;
   /** A creature token: a body shape drawn in one size (T, S, M, L, H, G), a skin and a garb colour, and one feature. Catalog vocabulary only, never saved. */
   creature?: { shape: string; size: "T" | "S" | "M" | "L" | "H" | "G"; skin: string; garb: string; feat: string } }
 export type Op =

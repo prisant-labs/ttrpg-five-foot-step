@@ -31,8 +31,29 @@ function checkBlocks() {
     process.exit(1);
   }
   console.log('blocks check ok:', cat.filter((e) => e.blocksMovement).length, 'blocking objects in the editor, all in BLOCKS or a connector; exceptions', EXCEPTIONS.length);
+  return cat;
 }
-checkBlocks();
+const catalog = checkBlocks();
+// Floor check (#158 review): every standing model (a billboard in the editor's catalog with a PROPS model) must reach the floor: its
+// lowest point no more than 0.02 of a cell above it, or Bird's-eye shows it hovering apart from its contact shadow. FLOATING ids hover
+// on purpose and are skipped. A model whose lowest point is below the floor crosses it, so it stands; those are listed for information.
+// Models above the floor on purpose.
+const OFF_FLOOR_ON_PURPOSE = {
+  portal: 'a glowing ring hanging in the air',
+  poison_gas: 'a drifting cloud',
+  npc: 'its flat ring lies on the marker layer (LAYER.marker, 0.072), above the decals',
+  boss: 'its flat ring lies on the marker layer (LAYER.marker, 0.072), above the decals',
+  objective: 'its flat ring lies on the marker layer (LAYER.marker, 0.072), above the decals',
+};
+// Not on purpose: small gaps found when this check was added, left for an art pass. Remove an id once its model reaches the floor.
+const KNOWN_GAPS = {
+  anchor: '#130; the shank starts 0.04 up, lowest point 0.024',
+  bush: '#128; the leaf clumps stop 0.03 short of the floor',
+  great_skull: '#149; lowest point 0.033',
+  dust_sheet: '#158; the sheet starts 0.04 up',
+};
+const LISTED = Object.assign({}, OFF_FLOOR_ON_PURPOSE, KNOWN_GAPS);
+const standing = catalog.filter((e) => e.sprite3d && e.sprite3d.kind === 'billboard' && e.category !== 'creature').map((e) => [e.typeId, e.footprint[0], e.footprint[1]]);
 const slots = JSON.parse(fs.readFileSync(path.join(root, 'test', 'out', 'every-object.slots.json'), 'utf8'));
 const types = { json: 'application/json', js: 'text/javascript', html: 'text/html' };
 const srv = http.createServer((req, res) => {
@@ -54,6 +75,16 @@ const srv = http.createServer((req, res) => {
     await page.screenshot({ path: path.join(outDir, id + '.png'), clip: { x: 460, y: 245, width: 360, height: 270 } });
   }
   console.log('photographed', Object.keys(slots).length, 'to', outDir, 'errors', JSON.stringify(errors));
+  // Build each standing model alone, after the photographs, and find its lowest vertex.
+  const lows = await page.evaluate((ids) => {
+    const out = {};
+    for (const [id, w, h] of ids) { const lo = Spike.floating(id) ? null : Spike.lowest(id, w, h); if (lo !== null) out[id] = +lo.toFixed(3); }
+    return out;
+  }, standing);
+  const off = Object.entries(lows).filter(([id, lo]) => lo > 0.02 && !(id in LISTED));
+  const fixed = Object.keys(LISTED).filter((id) => id in lows && lows[id] <= 0.02);
+  console.log('floor check:', Object.keys(lows).length, 'standing models measured;', Object.keys(OFF_FLOOR_ON_PURPOSE).length, 'above the floor on purpose,', Object.keys(KNOWN_GAPS).length, 'known gaps; sunk into it:', JSON.stringify(Object.fromEntries(Object.entries(lows).filter(([, lo]) => lo < -0.02))));
+  if (off.length || fixed.length) { console.error('FAILED floor check. Lowest point more than 0.02 cell above the floor:', JSON.stringify(Object.fromEntries(off)), '| on the list but now on the floor:', JSON.stringify(fixed)); process.exitCode = 1; }
   assertNone();
   await browser.close(); srv.close();
 })().catch((e) => { console.error('FAILED', e); srv.close(); process.exit(1); });

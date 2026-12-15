@@ -771,7 +771,7 @@ const UI = (() => {
     if (thumbs.settingId !== settingId) { thumbs.settingId = settingId; for (const id of [...thumbs.byType.keys()]) if (!(CATALOG_BY_ID[id] && CATALOG_BY_ID[id].creature)) thumbs.byType.delete(id); } // a creature's token reads no setting colour, so its picture stays
     let cv = reuse ? thumbs.byType.get(e.typeId) : null;
     if (!cv) { cv = h("canvas", { width: 156, height: 156 }); Render2D.thumb(cv, e, settingId); if (reuse) thumbs.byType.set(e.typeId, cv); }
-    const b = h("button", { type: "button", class: "cat-item", title: e.name + " (" + e.footprint.join(" x ") + (e.blocksMovement ? ", blocks movement" : "") + (e.light ? ", gives light" : "") + ")" + (e.placement === "edge" ? ". Picks the Door tool" : ""), onclick: () => Editor.pickCatalog(e.typeId) }, cv, h("span", { text: e.name }));
+    const b = h("button", { type: "button", class: "cat-item", title: e.name + " (" + e.footprint.join(" x ") + (e.blocksMovement ? ", blocks movement" : "") + (e.light ? ", gives light" : "") + ")" + (e.hint ? ". " + e.hint : "") + (e.placement === "edge" ? ". Picks the Door tool" : ""), onclick: () => Editor.pickCatalog(e.typeId) }, cv, h("span", { text: e.name }));
     b.dataset.typeId = e.typeId;
     return b;
   }
