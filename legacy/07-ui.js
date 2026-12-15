@@ -1097,7 +1097,8 @@ const UI = (() => {
 
   /* ---------------- modals ---------------- */
   function openModal(content, onClose, extraClass) {
-    closeModal(); closeMenu(); hoverCard.hide(true);
+    if (modalOpen() && !closeModal()) return;
+    closeMenu(); hoverCard.hide(true);
     const root = $("modalRoot"), box = h("div", { class: "modal" + (extraClass ? " " + extraClass : ""), role: "dialog", "aria-modal": "true" }, content);
     root.replaceChildren(box); root.hidden = false;
     root.onpointerdown = (ev) => { if (ev.target === root) closeModal(); };
@@ -1108,7 +1109,7 @@ const UI = (() => {
   }
   function closeModal() {
     const root = $("modalRoot");
-    if (root.hidden) return false;
+    if (root.hidden || root.querySelector(".mat-dialog[data-drawing]")) return false;
     root.hidden = true; root.replaceChildren(); closePopup = null;
     const fn = modalCleanup; modalCleanup = null; if (fn) fn();
     if (!document.activeElement || document.activeElement === document.body) focusMap(); // a closed dialog would leave the keyboard on the page body
@@ -1464,34 +1465,46 @@ const UI = (() => {
     const counts = inputs.map(() => h("small"));
     const rows = map.levels.map((l, i) => h("label", { class: "mat-level" }, inputs[i],
       h("span", {}, h("strong", { text: l.name }), counts[i])));
-    let sets = [];
+    let pageCounts = [];
     const refresh = () => {
-      sets = map.levels.map((l, i) => IO.matPages(map, i, player.checked, paper.value));
-      sets.forEach((s, i) => {
+      pageCounts = map.levels.map((l) => IO.matLayout(IO.matLevel(l, player.checked), paper.value).count);
+      pageCounts.forEach((count, i) => {
         const l = map.levels[i];
-        counts[i].textContent = l.width + " columns (A to " + IO.colName(l.width - 1) + ") by " + l.height + " rows · " + pages(s.count);
+        const cols = l.width === 1 ? "1 column (A)" : l.width + " columns (A to " + IO.colName(l.width - 1) + ")";
+        counts[i].textContent = cols + " by " + l.height + (l.height === 1 ? " row" : " rows") + " · " + pages(count);
       });
       sum();
     };
     const pages = (n) => n + (n === 1 ? " page" : " pages");
-    const selected = () => sets.map((s, i) => ({ s, i })).filter(({ i }) => inputs[i].checked);
+    const selected = () => inputs.map((_, i) => i).filter((i) => inputs[i].checked);
     const sum = () => {
-      const n = selected().reduce((a, { s }) => a + s.count, 0);
+      const n = selected().reduce((a, i) => a + pageCounts[i], 0);
       total.textContent = !n ? "Choose a level to print." : pages(n) + (n > 24
         ? ". Print handles up to 24 pages. Save the pages as PNG to print from another program, or tick fewer levels."
         : n >= 12 ? ". This is a large packet. Tick fewer levels for a shorter print run." : " selected.");
       print.disabled = !n || n > 24; png.disabled = !n;
     };
     const go = async (download) => {
-      const list = selected(), n = list.reduce((a, { s }) => a + s.count, 0);
+      const dialog = total.closest(".mat-dialog");
+      if (!dialog || dialog.hasAttribute("data-drawing")) return;
+      const list = selected().map((i) => ({ i, s: IO.matPages(map, i, player.checked, paper.value) }));
+      const n = list.reduce((a, { s }) => a + s.count, 0);
       if (!n || (!download && n > 24)) return;
       const base = IO.fileName(map).replace(".battlemap.json", "") + "-mat";
-      closeModal();
+      dialog.setAttribute("data-drawing", "");
+      for (const field of dialog.querySelectorAll("input, select, button")) field.disabled = true;
+      let drawn = 0;
+      const draw = async (s, j) => {
+        total.textContent = "Drawing page " + (++drawn) + " of " + n;
+        // Yield to the browser between pages, including before the first print canvas.
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        return s.draw(j);
+      };
       try {
         if (!download) {
           const canvases = [];
           try {
-            for (const { s } of list) for (let j = 0; j < s.count; j++) canvases.push(s.draw(j));
+            for (const { s } of list) for (let j = 0; j < s.count; j++) canvases.push(await draw(s, j));
             await IO.printPages(canvases, paper.value);
           } finally { for (const cv of canvases) cv.width = 0; }
           return;
@@ -1504,7 +1517,7 @@ const UI = (() => {
             if (offset + j > 0) await new Promise((resolve) => setTimeout(resolve, 500));
             const batch = [];
             try {
-              for (let k = j; k < Math.min(j + 3, s.count); k++) batch.push(s.draw(k));
+              for (let k = j; k < Math.min(j + 3, s.count); k++) batch.push(await draw(s, k));
               const ok = await IO.savePages(batch, name, (player.checked ? 0 : offset) + j + 1);
               if (!ok) { toast(ok === null ? "Save cancelled." : "The browser could not save this batch of pages.", "error"); return; }
             } finally { for (const cv of batch) cv.width = 0; }
@@ -1513,6 +1526,7 @@ const UI = (() => {
         }
         toast("Saved " + pages(n) + ".");
       } catch (e) { toast("Could not finish the mat sheet: " + e.message, "error"); }
+      finally { dialog.removeAttribute("data-drawing"); closeModal(); }
     };
     const print = h("button", { id: "mat-print", type: "button", class: "btn primary", text: "Print", onclick: () => go(false) });
     const png = h("button", { id: "mat-png", type: "button", class: "btn", text: "Save pages as PNG", onclick: () => go(true) });
@@ -1523,7 +1537,7 @@ const UI = (() => {
       h("fieldset", { class: "mat-levels" }, h("legend", { text: "Levels to print" }), rows),
       h("div", { class: "name-row" }, h("label", { for: "mat-paper" }, "Paper", paper),
         h("label", { class: "check", for: "mat-player" }, player, "Player copy")),
-      h("p", { class: "hint", text: "A Player copy hides secret doors, hidden traps, DM markers, names and notes. Both copies leave creatures off." }),
+      h("p", { class: "hint", text: "On a Player copy, a secret door prints as plain wall. Hidden traps, DM markers, labels, notes, map names and level names stay off the sheet. Both copies leave creatures\u00a0off." }),
       total, h("p", { class: "hint", text: "Print at 100% (actual size). This sheet is not to\u00a0scale." }),
       h("div", { class: "foot" }, btn("Cancel", closeModal), png, print)], null, "mat-dialog");
   }

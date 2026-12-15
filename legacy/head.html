@@ -512,11 +512,11 @@ kbd { font: 10px/1 var(--font-mono); color: var(--muted); }
 }
 @media (prefers-reduced-motion: no-preference) { .toast { animation: rise .18s ease-out; } }
 @keyframes rise { from { transform: translateY(6px); opacity: .4; } to { transform: none; opacity: 1; } }
-/* Printing (the creature standees): only #printRoot prints, each page an image sized in inches. The page margin is drawn into the image, so @page has none (08-io.js sets its size). */
 .mat-dialog p, .mat-level small { text-wrap: pretty; }
 .mat-levels { margin: 0 0 14px; padding: 6px 12px; border: 1px solid var(--line); }
 .mat-level { display: flex; gap: 10px; align-items: center; padding: 5px 0; }
 .mat-level small { display: block; color: var(--muted); }
+/* Only #printRoot prints. Each image is sized in inches and includes its own margin. */
 #printRoot { display: none; }
 @media print {
   html, body { height: auto; overflow: visible; background: #fff; }

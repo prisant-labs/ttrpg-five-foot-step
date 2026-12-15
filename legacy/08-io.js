@@ -362,7 +362,7 @@ const IO = (() => {
   function matLevel(level, player) {
     if (player) return playerView(level);
     const objects = level.objects.filter((o) => !CATALOG_BY_ID[o.typeId]?.creature);
-    return Object.assign({}, level, { objects });
+    return Object.assign({}, level, { objects, cells: level.cells.map((row) => row.slice()) });
   }
   const MAT_MARGIN = SB_MARGIN * PRINT_DPI, MAT_MIN = 0.3 * PRINT_DPI;
   const MAT_LEFT = MAT_MARGIN + 96, MAT_TOP = MAT_MARGIN + 214, MAT_LINE = 49;
@@ -438,16 +438,19 @@ const IO = (() => {
       if (cell.difficult) symbols.set("difficult", { hatch: true, name: "Difficult ground" });
       if (cell.note) note(cx, cy, cell.note);
     }
-    const occupants = new Map();
+    const occupants = new Map(), footprints = [];
     for (const o of objects) {
-      if (o.x < x || o.x >= x + w || o.y < y || o.y >= y + h) continue;
-      const key = keys.get(o.typeId), pos = matCoord(o.x, o.y);
+      const [ow, oh] = effSize(o), cx = Math.max(x, o.x), cy = Math.max(y, o.y);
+      if (cx >= Math.min(x + w, o.x + ow) || cy >= Math.min(y + h, o.y + oh)) continue;
+      if (ow > 1 || oh > 1) footprints.push({ x: o.x - x, y: o.y - y, w: ow, h: oh });
+      // Repeat the key mark at the first visible square when the rest is on another sheet.
+      const key = keys.get(o.typeId), pos = matCoord(cx, cy);
       symbols.set("object-" + o.typeId, key);
-      if (!occupants.has(pos)) occupants.set(pos, { x: o.x - x, y: o.y - y, keys: [] });
+      if (!occupants.has(pos)) occupants.set(pos, { x: cx - x, y: cy - y, keys: [] });
       occupants.get(pos).keys.push(key);
-      if (o.props?.label) note(o.x, o.y, o.props.label);
-      if (CATALOG_BY_ID[o.typeId]?.dmOnly && o.props?.trapDC != null) note(o.x, o.y, key.name + " DC " + o.props.trapDC);
-      if (isConnector(o) && o.props?.linkedLevelId) note(o.x, o.y, key.name, o.props.linkedLevelId);
+      if (o.props?.label) note(cx, cy, o.props.label);
+      if (CATALOG_BY_ID[o.typeId]?.dmOnly && o.props?.trapDC != null) note(cx, cy, key.name + " DC " + o.props.trapDC);
+      if (isConnector(o) && o.props?.linkedLevelId) note(cx, cy, key.name, o.props.linkedLevelId);
     }
     for (const p of occupants.values()) if (p.keys.length > 2) note(x + p.x, y + p.y, p.keys.map((k) => k.name).join(", "));
     const legend = [];
@@ -460,7 +463,7 @@ const IO = (() => {
       legend.push({ tint, name: line });
     }
     legend.push(...symbols.values());
-    return Object.assign({}, bounds, { walls, marks, notes, legend, badges, occupants, tintById });
+    return Object.assign({}, bounds, { walls, marks, notes, legend, badges, occupants, footprints, tintById });
   }
   const MAT_WALL = { mark: "", name: "Wall" };
   function matLayout(level, paper) {
@@ -547,6 +550,18 @@ const IO = (() => {
       c.fillStyle = s.tintById.get(tile.terrainId); c.fillRect(x * cell, y * cell, cell, cell);
       if (tile.difficult) matMark(c, { hatch: true }, (x + 0.24) * cell, (y + 0.78) * cell, 36);
     }
+    // One lightly hatched outline per object. Clip at the paper cut without inventing an end there.
+    c.save(); c.beginPath(); c.rect(0, 0, s.w * cell, s.h * cell); c.clip();
+    for (const f of s.footprints) {
+      const inset = cell * 0.09, x = f.x * cell + inset, y = f.y * cell + inset;
+      const w = f.w * cell - 2 * inset, h = f.h * cell - 2 * inset;
+      c.save(); c.translate(x, y); c.strokeStyle = "#777"; c.lineWidth = 3;
+      c.strokeRect(0, 0, w, h); c.beginPath(); c.rect(0, 0, w, h); c.clip();
+      c.strokeStyle = "#b2b2b2"; c.lineWidth = 2; c.beginPath();
+      for (let dx = -h; dx < w; dx += cell * 0.34) { c.moveTo(dx, h); c.lineTo(dx + h, 0); }
+      c.stroke(); c.restore();
+    }
+    c.restore();
     c.strokeStyle = "#aaa"; c.lineWidth = 1.8; c.beginPath();
     for (let x = 0; x <= s.w; x++) { c.moveTo(x * cell, 0); c.lineTo(x * cell, s.h * cell); }
     for (let y = 0; y <= s.h; y++) { c.moveTo(0, y * cell); c.lineTo(s.w * cell, y * cell); }
@@ -571,8 +586,10 @@ const IO = (() => {
     const cv = document.createElement("canvas"); cv.width = sheet.w; cv.height = sheet.h;
     const c = cv.getContext("2d"); c.fillStyle = "white"; c.fillRect(0, 0, cv.width, cv.height);
     const title = player ? "Player copy, level " + (levelIndex + 1) + " of " + map.levels.length : map.name + "  /  " + level.name + "  ·  DM copy";
-    const range = "Columns " + colName(s.x) + "–" + colName(s.x + s.w - 1) + "   ·   Rows " + (s.y + 1) + "–" + (s.y + s.h);
-    matPageFrame(c, sheet, title, "Section " + (p.section + 1) + " of " + sections.length + "   ·   " + range + (p.grid ? "" : "   ·   Key continued"));
+    const cols = s.w === 1 ? "Column " + colName(s.x) : "Columns " + colName(s.x) + "–" + colName(s.x + s.w - 1);
+    const rows = s.h === 1 ? "Row " + (s.y + 1) : "Rows " + (s.y + 1) + "–" + (s.y + s.h);
+    const section = sections.length > 1 ? "Section " + (p.section + 1) + " of " + sections.length + "   ·   " : "";
+    matPageFrame(c, sheet, title, section + cols + "   ·   " + rows + (p.grid ? "" : "   ·   Key continued"));
     if (p.grid) drawMatGrid(c, level, s, cell);
     const width = (sheet.w - 2 * MAT_MARGIN) / 3;
     c.fillStyle = "#222"; c.font = "bold 34px sans-serif";
@@ -594,7 +611,8 @@ const IO = (() => {
   }
   function matPages(map, levelIndex, player, paper) {
     const level = matLevel(map.levels[levelIndex], player), layout = matLayout(level, paper);
-    return { count: layout.count, layout, draw: (i) => drawMatPage(level, layout, i, map, levelIndex, player) };
+    const titles = { name: map.name, levels: map.levels.map(({ id, name, elevation }) => ({ id, name, elevation })) };
+    return { count: layout.count, layout, draw: (i) => drawMatPage(level, layout, i, titles, levelIndex, player) };
   }
 
   return { init, save, exportPng, noteChange: () => markDirty(), pickFile, loadText, loadFile, markClean, flushAutosave, peekAutosave, restoreAutosave, selfCheck, toJSON, fileName, isDirty: () => dirty,
