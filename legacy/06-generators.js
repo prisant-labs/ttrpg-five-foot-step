@@ -386,7 +386,14 @@ const Generators = (() => {
       b.scatter("npc", 1, here, { label: g.pick(["Warden", "Escaped prisoner"]) });
     },
     flooded_hall(b, r, here, g) {
-      b.set(r.cx, r.cy, "water"); b.scatter("deep_water", 1, (x, y) => x === r.cx && y === r.cy);
+      b.fill(r.x0 + 1, r.y0 + 1, r.x1 - 1, r.y1 - 1, "shallows");
+      if (r.x1 - r.x0 >= 4 && r.y1 - r.y0 >= 4) {
+        // Put the pool near the middle without taking the party's square or space kept for stairs.
+        const interior = b.cells((x, y) => x > r.x0 && x < r.x1 && y > r.y0 && y < r.y1);
+        const distance = ([x, y]) => Math.abs(x - r.cx) + Math.abs(y - r.cy);
+        const center = interior.sort((a, b) => distance(a) - distance(b))[0];
+        if (center) { b.set(...center, "water"); b.put("deep_water", ...center); }
+      }
       furnishRoom(b, r, "fallen_column"); b.scatter("coral", 2, here); b.scatter("kelp", 3, here);
       b.scatter("monster_spawn", 1, here, { label: g.pick(["Merrow", "Sahuagin", "Giant crab", "Water elemental"]) });
     },
@@ -754,8 +761,18 @@ const Generators = (() => {
     if (p.sea) for (let y = 0; y < cy - R; y++) g0.fill(0, y, w - 1, y, y === cy - R - 1 ? "shallows" : "water");
     if (p.yard === "shore") {
       g0.scatter("signal_bell", 1, yard); g0.scatter("lobster_pots", 2, yard);
-      g0.scatter("rowboat", 1, (x, y) => yard(x, y) && yard(x + 1, y) && yard(x, y + 1));
-      g0.scatter("rocks", 3, yard); g0.scatter("bush", 4, yard); g0.scatter("fishing_net", 1, yard);
+      const placeInYard = (id) => {
+        const [w, h] = CATALOG_BY_ID[id].footprint;
+        for (const [x, y] of g.shuffle(g0.cells(yard))) {
+          const rotation = g.int(0, 3) * 90, [width, height] = effSize({ w, h, rotation });
+          let fits = true;
+          for (let j = y; fits && j < y + height; j++)
+            for (let i = x; i < x + width; i++) if (!yard(i, j)) { fits = false; break; }
+          if (fits && g0.put(id, x, y, rotation)) return;
+        }
+      };
+      placeInYard("rowboat");
+      g0.scatter("rocks", 3, yard); g0.scatter("bush", 4, yard); placeInYard("fishing_net");
       g0.scatter("monster_spawn", 1, yard, { label: g.pick(["Harpies", "Merfolk"]) });
       g0.scatter("note_pin", 1, yard, { label: g.pick(["Gulls wheel overhead", "Wreck on the rocks below"]) });
     } else {

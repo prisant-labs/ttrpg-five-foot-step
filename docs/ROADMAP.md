@@ -44,7 +44,7 @@ Dragon's lair is available in the Underground picker. Its cave generator places 
 
 Giant's hall and Prison are in Buildings. The giant ground floor opens on a feast table and the upper floors open on a hearth. Prison starts at intake, with guard posts on later levels. Fey glade is in Wilderness, with glowing flower drifts and an optional cave beneath the glade. Their stampable scenes are in Rooms, Dungeon and Nature respectively.
 
-Sea and shore includes Lighthouse and sea cliffs and Sunken ruins. The lighthouse puts a working lamp above the store room or in the store room on a one-floor map. The ruins use flooded marble chambers and teal mist. The lighthouse scenes stamp from Buildings and the ruins scenes from Dungeon.
+Sea and shore includes Lighthouse and sea cliffs and Sunken ruins. The lighthouse puts a working lamp above the store room or in the store room on a one-floor map. The entrance hall has a marble rim around shallows. Larger pools have a deep-water square, and shallow corridors connect the other rooms in teal mist. The lighthouse scenes stamp from Buildings and the ruins scenes from Dungeon.
 
 ## Adding content
 

@@ -443,13 +443,13 @@ const SETTING_GROUPS = ["Underground", "Buildings", "Settlements", "Wilderness",
   add("lighthouse", "Lighthouse and sea cliffs", "A whitewashed tower overlooks lobster pots and a bell by the shore.", "Sea and shore", "town", {
     kin: ["tower", "coast"], defaultTerrain: "grass", firstLevelName: "Store room", floorPalette: ["grass", "stone", "sand", "cobblestone", "shallows", "water"],
     parchment: { paper: "#e9e3c8", ink: "#2f3a40" }, wallPalette: { wall: "#878c86", door: "#80634a" },
-    objectPalette: ["great_lamp", "signal_bell", "lobster_pots", "telescope", "spiral_stairs", "barrel", "rowboat", "fishing_net", "rope", "lantern", "bed", "desk", "player_start"],
+    objectPalette: ["great_lamp", "signal_bell", "lobster_pots", "telescope", "spiral_stairs", "barrel", "crate", "sacks", "chest", "anchor", "rowboat", "fishing_net", "rope", "lantern", "bed", "desk", "player_start"],
     lighting: { ambient: 0.8, fogColor: "#aab8c4", fogDensity: 0.03 },
     textures3d: { wall: { gen: "stone_block", colors: ["#d8d7c9", "#aeb4ac"] }, floor: { gen: "flagstone", colors: ["#919797", "#666f71"] }, ceiling: { gen: "planks_h", colors: ["#917554", "#675442"] }, sky: ["#88a9c0", "#e4e5d7"] },
     generator: { algo: "tower", params: { radius: 5, openPlan: true, names: ["Store room", "Keeper's quarters", "Oil store", "Watch room"], topName: "Lamp room",
       floors: ["stone", "wood_planks", "stone", "wood_planks", "stone"], dress: "beacon", yard: "shore", sea: true, portal: false,
       setPieces: ["great_lamp", "telescope", "signal_bell", "lobster_pots", "bed", "desk", "chair", "rowboat", "fishing_net"], clearLandings: { keep: ["great_lamp"] } } } });
-  add("sunken", "Sunken ruins", "Coral grows among toppled columns in flooded marble halls.", "Sea and shore", "temple", {
+  add("sunken", "Sunken ruins", "Marble rims edge the shallows. Coral and kelp grow beside fallen columns in teal mist.", "Sea and shore", "temple", {
     kin: ["ruins"], defaultTerrain: "shallows", firstLevelName: "Flooded halls", floorPalette: ["shallows", "marble", "sand", "water", "moss", "rubble"],
     parchment: { paper: "#dce5d8", ink: "#294444" }, wallPalette: { wall: "#4e716b", door: "#765d48" },
     objectPalette: ["coral", "kelp", "giant_clam", "fallen_column", "statue", "pillar", "deep_water", "lily_pads", "reeds", "chest", "urn", "player_start"],
@@ -458,7 +458,7 @@ const SETTING_GROUPS = ["Underground", "Buildings", "Settlements", "Wilderness",
     generator: { algo: "bsp_rooms", params: { minRoom: 4, maxRoom: 9, corridor: 1, floor: "marble", hall: "shallows", startMinSide: 5, distinctEnd: true,
       startTheme: "flooded_hall", upperStartTheme: "cistern", endTheme: "drowned_shrine", themes: ["flooded_hall", "drowned_shrine", "cistern", "tombs", "flooded_hall", "pool"],
       stairsNear: "start", reserveStairs: true, openRoutes: true, firstFloorPieces: ["fallen_column", "giant_clam", "kelp", "coral"],
-      setPieces: ["giant_clam", "statue", "fallen_column", "coral", "kelp"], clearLandings: { keep: ["giant_clam", "fallen_column"], revealSecrets: true },
+      setPieces: ["giant_clam", "statue", "fallen_column", "coral", "kelp"], clearLandings: { keep: ["giant_clam", "statue", "fallen_column"], revealSecrets: true },
       names: ["Flooded halls", "Drowned vaults", "The deep cistern"] } } });
 }
 const SETTING_BY_ID = Object.fromEntries(SETTINGS.map((s) => [s.settingId, s]));
@@ -714,7 +714,7 @@ const CATALOG = [
   entry("coral", "terrain", "Coral", 1, 1, false, false, bb(0.4), ["sunken"]),
   entry("kelp", "terrain", "Kelp", 1, 1, false, false, bb(0.9), ["sunken"]),
   entry("giant_clam", "terrain", "Giant clam", 1, 1, true, false, bb(0.35), ["sunken"]),
-  entry("fallen_column", "structure", "Fallen column", 2, 1, true, false, { ...bb(1), w: 2 }, ["sunken"]),
+  entry("fallen_column", "structure", "Fallen column", 2, 1, true, false, { ...bb(0.45), w: 2 }, ["sunken"]),
   // ---- end #96
   // ---- #46 objects for existing settings: append above the end marker
   entry("sluice_wheel", "structure", "Sluice wheel", 1, 1, true, false, bb(0.6), ["sewer"]),
@@ -1957,7 +1957,14 @@ const Generators = (() => {
       b.scatter("npc", 1, here, { label: g.pick(["Warden", "Escaped prisoner"]) });
     },
     flooded_hall(b, r, here, g) {
-      b.set(r.cx, r.cy, "water"); b.scatter("deep_water", 1, (x, y) => x === r.cx && y === r.cy);
+      b.fill(r.x0 + 1, r.y0 + 1, r.x1 - 1, r.y1 - 1, "shallows");
+      if (r.x1 - r.x0 >= 4 && r.y1 - r.y0 >= 4) {
+        // Put the pool near the middle without taking the party's square or space kept for stairs.
+        const interior = b.cells((x, y) => x > r.x0 && x < r.x1 && y > r.y0 && y < r.y1);
+        const distance = ([x, y]) => Math.abs(x - r.cx) + Math.abs(y - r.cy);
+        const center = interior.sort((a, b) => distance(a) - distance(b))[0];
+        if (center) { b.set(...center, "water"); b.put("deep_water", ...center); }
+      }
       furnishRoom(b, r, "fallen_column"); b.scatter("coral", 2, here); b.scatter("kelp", 3, here);
       b.scatter("monster_spawn", 1, here, { label: g.pick(["Merrow", "Sahuagin", "Giant crab", "Water elemental"]) });
     },
@@ -2325,8 +2332,18 @@ const Generators = (() => {
     if (p.sea) for (let y = 0; y < cy - R; y++) g0.fill(0, y, w - 1, y, y === cy - R - 1 ? "shallows" : "water");
     if (p.yard === "shore") {
       g0.scatter("signal_bell", 1, yard); g0.scatter("lobster_pots", 2, yard);
-      g0.scatter("rowboat", 1, (x, y) => yard(x, y) && yard(x + 1, y) && yard(x, y + 1));
-      g0.scatter("rocks", 3, yard); g0.scatter("bush", 4, yard); g0.scatter("fishing_net", 1, yard);
+      const placeInYard = (id) => {
+        const [w, h] = CATALOG_BY_ID[id].footprint;
+        for (const [x, y] of g.shuffle(g0.cells(yard))) {
+          const rotation = g.int(0, 3) * 90, [width, height] = effSize({ w, h, rotation });
+          let fits = true;
+          for (let j = y; fits && j < y + height; j++)
+            for (let i = x; i < x + width; i++) if (!yard(i, j)) { fits = false; break; }
+          if (fits && g0.put(id, x, y, rotation)) return;
+        }
+      };
+      placeInYard("rowboat");
+      g0.scatter("rocks", 3, yard); g0.scatter("bush", 4, yard); placeInYard("fishing_net");
       g0.scatter("monster_spawn", 1, yard, { label: g.pick(["Harpies", "Merfolk"]) });
       g0.scatter("note_pin", 1, yard, { label: g.pick(["Gulls wheel overhead", "Wreck on the rocks below"]) });
     } else {

@@ -152,7 +152,7 @@ const HAZARDS = new Set(["pit", "spike_trap", "pressure_plate", "lava", "poison_
 const HAZ_TINT = { chasm: 0x4b4660, web: 0xe9e6dc, bear_trap: 0x8f969f, fire: 0xf28a2e, arrow_trap: 0xb98a5e, acid_pool: 0x9fe048, glyph: 0x9b80ff, falling_rocks: 0xa39c91, brambles: 0x4f7d3c, quicksand: 0xdcbc6a, thin_ice: 0xc4e8f6, geyser: 0x86c8ea };
 const TALL = {"poison_gas": 0.9, "table": 0.4, "chair": 0.45, "bench": 0.3, "bed": 0.35, "chest": 0.35, "barrel": 0.5, "crate": 0.5, "bookshelf": 0.95, "altar": 0.5, "throne": 0.85, "counter": 0.45, "market_stall": 0.9, "anvil": 0.4, "forge": 0.7, "tree": 1, "rocks": 0.45, "torch": 0.7, "brazier": 0.55, "campfire": 0.4, "lantern": 0.6, "mast": 1, "wheel": 0.6, "cannon": 0.4, "rigging": 1, "stairs_up": 0.5, "ladder": 1, "portal": 0.95, "round_table": 0.4, "stool": 0.28, "desk": 0.45, "wardrobe": 0.95, "cupboard": 0.85, "fireplace": 0.85, "cauldron": 0.45, "keg_rack": 0.6, "weapon_rack": 0.7, "armor_stand": 0.85, "workbench": 0.45, "bunk_bed": 0.8, "sacks": 0.4, "urn": 0.5, "coffin": 0.3, "sarcophagus": 0.45, "lectern": 0.6, "alchemy_table": 0.6, "cage": 0.85, "pedestal": 0.5, "lever": 0.45, "treasure_pile": 0.3, "banner": 1, "well": 0.5, "fountain": 0.6, "statue": 1, "pillar": 1, "obelisk": 1, "gravestone": 0.45, "fence": 0.4, "hedge": 0.55, "palisade": 1, "signpost": 0.75, "tent": 0.8, "cart": 0.55, "hay_bale": 0.45, "trough": 0.3, "scarecrow": 0.9, "hitching_post": 0.4, "archery_target": 0.7, "training_dummy": 0.8, "ballista": 0.55, "mine_cart": 0.45, "ore_pile": 0.35, "totem": 1, "shrine": 0.7, "basin": 0.45, "pine_tree": 1, "dead_tree": 1, "palm_tree": 1, "bush": 0.4, "stump": 0.25, "log": 0.25, "boulder": 0.9, "stalagmite": 0.8, "crystal": 0.7, "mushrooms": 0.5, "reeds": 0.5, "cactus": 0.75, "ice_block": 0.8, "nest": 0.2, "fire": 0.6, "geyser": 0.7, "candles": 0.55, "street_lamp": 1, "bonfire": 0.7, "rowboat": 0.3, "anchor": 0.6, "capstan": 0.5, "spiral_stairs": 1, "rope": 1, "npc": 0.3, "boss": 0.3, "objective": 0.3, "note_pin": 0.3, "monster_spawn": 0.3, "treasure": 0.3}; // height of every standing object type, for types this spike has no model for
 // #96 lane C (nine new settings)
-Object.assign(TALL, { dragon_eggs: 0.25, great_skull: 0.5, portrait: 0.6, dust_sheet: 0.4, grand_stair: 0.8, tall_clock: 0.9, harpsichord: 0.4, candelabra: 0.6, beached_hull: 0.7, contraband: 0.45, figurehead: 0.7, wind_bent_tree: 0.9, floating_rock: 0.4, mooring_post: 0.5, giant_table: 0.9, giant_chair: 1, giant_bed: 0.5, giant_tankard: 0.55, giant_hearth: 1, moonbloom: 0.2, wisp_light: 0.3, living_arch: 1, briar_throne: 0.8, plank_cot: 0.25, bucket: 0.2, key_rack: 0.6, stocks: 0.5, great_lamp: 0.8, signal_bell: 0.7, lobster_pots: 0.3, telescope: 0.6, coral: 0.4, kelp: 0.9, giant_clam: 0.35, fallen_column: 1 });
+Object.assign(TALL, { dragon_eggs: 0.25, great_skull: 0.5, portrait: 0.6, dust_sheet: 0.4, grand_stair: 0.8, tall_clock: 0.9, harpsichord: 0.4, candelabra: 0.6, beached_hull: 0.7, contraband: 0.45, figurehead: 0.7, wind_bent_tree: 0.9, floating_rock: 0.4, mooring_post: 0.5, giant_table: 0.9, giant_chair: 1, giant_bed: 0.5, giant_tankard: 0.55, giant_hearth: 1, moonbloom: 0.2, wisp_light: 0.3, living_arch: 1, briar_throne: 0.8, plank_cot: 0.25, bucket: 0.2, key_rack: 0.6, stocks: 0.5, great_lamp: 0.8, signal_bell: 0.7, lobster_pots: 0.3, telescope: 0.6, coral: 0.4, kelp: 0.9, giant_clam: 0.35, fallen_column: 0.45 });
 // #46 lane B (objects for existing settings)
 Object.assign(TALL, { sluice_wheel: 0.6, pump_cylinder: 0.8, outfall_pipe: 0.5 });
 const NAMES = { stairs_up: "Stairs up", stairs_down: "Stairs down", ladder: "Ladder", trapdoor: "Trapdoor", hatch: "Hatch", portal: "Portal", pit: "Pit", spike_trap: "Spike trap", pressure_plate: "Pressure plate", lava: "Lava", poison_gas: "Poison gas", collapsing_floor: "Collapsing floor", deep_water: "Deep water", chasm: "Chasm", web: "Spider web", bear_trap: "Bear trap", fire: "Fire", arrow_trap: "Arrow trap", acid_pool: "Acid pool", quicksand: "Quicksand", thin_ice: "Thin ice", glyph: "Warding glyph", geyser: "Geyser", falling_rocks: "Falling rocks", brambles: "Brambles" };
@@ -1286,10 +1286,11 @@ const PROPS = {
     for (const [x,r] of [[0.49,0.065],[1,0.13],[1.51,0.065]]) k.mesh(GEO.lowball, C.shelfBack, x, 0.45, 0.598, r, r, 0.014, { small: true });
   },
   great_lamp(k) {
-    k.cyl(1,0,1,0.83,0.14,C.iron); k.cyl(1,0.14,1,0.62,0.16,C.gold);
-    k.cyl(1,0.3,1,0.47,0.43,0xffe9ad,{emissive:0.65});
-    for (const y of [0.39,0.52,0.65,0.74]) k.cyl(1,y,1,0.53,0.03,C.gold,{small:true});
-    for (const x of [0.47,1.48]) k.box(x,0.25,0.95,0.055,0.54,0.1,C.iron,{small:true});
+    k.cyl(1,0,1,0.83,0.14,C.iron); k.cyl(1,0.14,1,0.62,0.13,C.gold);
+    k.cyl(1,0.27,1,0.47,0.40,0xfff8de,{emissive:0.8});
+    for (const y of [0.30,0.53,0.65]) k.mesh(GEO.hoop,C.gold,1,y,1,0.50,0.40,0.50,{small:true});
+    for (const x of [0.49,1.46]) k.box(x,0.25,0.95,0.05,0.43,0.1,C.iron,{small:true});
+    k.mesh(GEO.ball,0xfff8de,1,0.66,1,0.47,0.14,0.47,{emissive:0.8});
   },
   signal_bell(k) {
     for (const x of [0.12,0.80]) k.box(x,0,0.39,0.08,0.64,0.20,C.woodD);
@@ -1298,11 +1299,20 @@ const PROPS = {
     k.ball(0.5,0.16,0.5,0.05,C.iron,{small:true});
   },
   lobster_pots(k) {
-    for (const [x,z] of [[0.36,0.29],[0.64,0.69]]) {
-      k.mesh(GEO.halfX,C.wood,x,0,z,0.58,0.28,0.18);
-      for (const dx of [-0.18,0.18]) k.mesh(GEO.halfX,C.rope,x+dx,0,z,0.035,0.291,0.19,{small:true});
-      k.box(x-0.09,0.276,z-0.045,0.18,0.012,0.09,C.woodD,{small:true});
-      for (const dz of [-0.165,0.165]) k.box(x-0.28,0.077,z+dz,0.56,0.033,0.025,C.woodD,{small:true});
+    // Rope hoops hold the slats apart. The open mouth at the end narrows into the net.
+    for (const [x,z] of [[0.34,0.28],[0.65,0.70]]) {
+      k.box(x-0.26,0,z-0.115,0.52,0.035,0.23,C.iron);
+      for (const dx of [-0.26,0,0.26]) {
+        const hoop = k.mesh(GEO.link,C.rope,x+dx,0.15,z,0.13,0.13,0.13,{small:true});
+        hoop.rotation.y = Math.PI / 2;
+      }
+      for (let i=0; i<8; i++) {
+        const angle = Math.PI * i / 4, dy = Math.cos(angle), dz = Math.sin(angle);
+        k.rod(x-0.26,0.15+dy*0.13,z+dz*0.13,x+0.26,0.15+dy*0.13,z+dz*0.13,0.013,0x657d72);
+        if (i%2 === 0) k.rod(x+0.26,0.15+dy*0.13,z+dz*0.13,x+0.12,0.15+dy*0.055,z+dz*0.055,0.013,C.rope);
+      }
+      const throat = k.mesh(GEO.link,C.rope,x+0.12,0.15,z,0.055,0.055,0.055,{small:true});
+      throat.rotation.y = Math.PI / 2;
     }
   },
   telescope(k) {
@@ -1312,11 +1322,21 @@ const PROPS = {
     k.rod(0.62,0.45,0.37,0.76,0.52,0.24,0.088,C.iron);
   },
   coral(k) {
-    k.cyl(0.5,0,0.5,0.09,0.25,0xe47c64);
-    for (const [x,z,h] of [[0.19,0.32,0.35],[0.74,0.26,0.38],[0.76,0.68,0.30],[0.38,0.77,0.33]]) {
-      k.rod(0.5,0.1,0.5,x,h-0.11,z,0.046,0xe47c64);
-      k.cyl(x,h-0.12,z,0.045,0.12,0xe47c64);
-    }
+    const pink = 0xe47c64;
+    k.cyl(0.47,0,0.50,0.080,0.09,pink);
+    const branch = (x,y,z,u,v,w,r) => {
+      k.rod(x,y,z,u,v,w,r,pink);
+      k.ball(u,v,w,r*1.15,pink,{low:true});
+    };
+    branch(0.47,0.06,0.50,0.52,0.24,0.48,0.055);
+    branch(0.52,0.24,0.48,0.62,0.36,0.42,0.034);
+    branch(0.52,0.22,0.48,0.43,0.32,0.57,0.035);
+    branch(0.46,0.10,0.49,0.34,0.20,0.46,0.040);
+    branch(0.34,0.20,0.46,0.29,0.32,0.40,0.030);
+    branch(0.34,0.20,0.46,0.23,0.25,0.52,0.026);
+    branch(0.50,0.15,0.49,0.64,0.23,0.58,0.040);
+    branch(0.64,0.23,0.58,0.73,0.31,0.54,0.029);
+    branch(0.64,0.23,0.58,0.67,0.28,0.69,0.025);
   },
   kelp(k) {
     k.cyl(0.49,0,0.48,0.09,0.12,C.greenD);
@@ -1630,6 +1650,7 @@ const WALL_CELLS = 1.5, TILT_CAP = 1.0, BASE_H = 0.03, BASE_TOP = LAYER.creature
    ring 1.53, a geyser's steam 0.96). In nav.tall they hold the lean back like any tall prop, over the whole footprint. The rope (thin, at the cell's centre) and the hovering gems
    were measured too and hide about 1 percent at most of an orc leaning toward them, so they stay out. Only marchRoom reads nav.tall; walking and collision use nav.solid. */
 const LEAN_TALL = { stairs_up: WALL_H, ladder: WALL_H, spiral_stairs: 1.55, portal: 1.53, geyser: 0.96,
+  fallen_column: 0.87, // #96 lane: the two stone rims reach 0.84 cells above the floor.
   floating_rock: 0.95 /* #96 lane: the Sky island's rock hovers (FLOATING zeroes its TALL) but its model rises to 0.90 cells, so a standee beside it must lean back; 0.95 leaves a little margin */,
   wisp_light: 0.95 /* #96 lane: the tip of the floating flame is at 0.90 */ };
 GEO.standee = new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0); // one wide and one tall, its bottom edge on y = 0, facing +z

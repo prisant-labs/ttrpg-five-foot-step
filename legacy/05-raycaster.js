@@ -1051,8 +1051,10 @@ const Raycaster = (() => {
       kPg(c,K.gold,[6,32,47,7,54,18,12,41],2); kPg(c,K.iron,[39,9,52,1,61,16,48,24]); kGround(c);
     },
     coral(c) {
-      for (const [x,y,u,v] of [[31,64,31,7],[30,48,9,26],[10,29,9,11],[31,35,52,22],[52,23,54,7],[31,46,42,36]]) {
-        kPg(c,"#e87960",[x-4,y,x+4,y,u+3,v,u-3,v],2); kOrb(c,u,v,3.5,"#ffa27e");
+      const stem = "#ea806a", tip = "#ffaf88";
+      kPg(c,stem,[26,64,31,43,23,32,21,20,28,28,35,32,39,16,45,6,43,23,38,39,41,50,36,64],2);
+      for (const [x,y,u,v] of [[27,35,16,27],[16,28,12,14],[17,25,21,16],[34,45,45,35],[45,36,52,19],[48,29,58,25],[39,23,34,12],[43,13,49,4]]) {
+        kPg(c,stem,[x-3,y+2,x+3,y+2,u+2,v,u-2,v],2); kOrb(c,u,v,3,tip);
       }
       kGround(c);
     },
@@ -1069,12 +1071,20 @@ const Raycaster = (() => {
       c.restore(); kGround(c);
     },
     fallen_column(c) {
-      c.save(); c.translate(T/2,0); c.scale(0.75,1);
-      kPg(c,K.stone,[-38,12, 29,6, 37,12, 37,50, 29,55, -38,60],2);
-      for (const y of [20,36,50]) kPg(c,K.stoneD,[-32,y+5, 29,y, 29,y+2, -32,y+7]);
-      kPg(c,K.stoneD,[-42,13,-34,7,-29,11,-29,57,-35,63,-42,57],2);
-      kPg(c,K.stone,[26,5,32,0,40,3,42,11,42,52,37,62,29,64,25,56],2);
-      kPg(c,K.stoneD,[31,12,35,8,39,12,39,53,35,57,31,54],2);
+      c.save(); c.translate(T / 2, 0); c.scale(0.3375, 1);
+      // The flutes follow the shaft to a splintered break. Their scallops continue around the cut face.
+      kPg(c,K.stone,[-76,12, 67,0, 62,10, 82,8, 73,20, 90,24, 77,34, 86,44, 68,48, 74,54, -73,63],2);
+      for (const [y,end] of [[20,65],[33,77],[47,76],[57,65]]) {
+        kPg(c,K.stoneD,[-70,y, end,y-10, end-5,y-7, -70,y+4]);
+        kPg(c,"#c4c7c9",[-70,y-1, end-2,y-11, end,y-10, -70,y+1]);
+      }
+      const face = [];
+      for (let i = 0; i < 48; i++) {
+        const angle = i * Math.PI / 24, rad = i % 4 === 2 ? 0.86 : 1;
+        face.push(-68 + 23 * rad * Math.cos(angle), 37 + 26 * rad * Math.sin(angle));
+      }
+      kPg(c,"#c3c5c6",face,2);
+      kPg(c,K.stoneD,[-80,27,-70,32,-68,38,-58,45,-70,40,-73,34]);
       c.restore(); kGround(c);
     },
     // ---- end #96

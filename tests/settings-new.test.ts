@@ -102,6 +102,23 @@ function gap(a: Placed, b: Placed) {
   return Math.max(0, q.x0 - p.x1, p.x0 - q.x1) + Math.max(0, q.y0 - p.y1, p.y0 - q.y1);
 }
 
+it("keeps every ground-floor footprint on one side of the lighthouse wall", { timeout: 60000 }, () => {
+  for (const [width, height] of [[6, 6], [8, 8], [16, 16], [30, 30], [60, 60], [5, 60]]) {
+    for (const seed of ["gridwalk", "sweep", "d48"]) for (const density of ["sparse", "normal", "busy"] as const)
+      for (const levels of Generators.levelChoices("lighthouse")) {
+        const map = Generators.newMap("lighthouse", seed, { width, height, levels, density });
+        const floor = map.levels.find(l => l.elevation === 0)!;
+        const inside = (x: number, y: number) => floor.cells[y][x]?.terrainId === "stone";
+        for (const obj of floor.objects) {
+          const p = footprint(obj);
+          if (p.x0 === p.x1 && p.y0 === p.y1) continue;
+          for (let y = p.y0; y <= p.y1; y++) for (let x = p.x0; x <= p.x1; x++)
+            expect(inside(x, y), [width, height, seed, density, levels, obj.typeId].join("/")).toBe(inside(obj.x, obj.y));
+        }
+      }
+  }
+});
+
 for (const id of ["lighthouse", "sunken"] as const) {
   const widths = id === "sunken" ? [12, 16, 20, 30, 60] : [16, 20, 30, 60];
   for (const width of widths) it(id + " keeps its furnishings and stairs at " + width + " squares", { timeout: 60000 }, () => {
@@ -116,7 +133,16 @@ for (const id of ["lighthouse", "sunken"] as const) {
           if (levels > 1) expect(level.objects.some(o => o.props.linkedObjectId), where).toBe(true);
           if (id === "sunken") {
             expect(pieces("giant_clam").length, where).toBeLessThanOrEqual(1);
-            if (ground) for (const type of inventory.sunken.objects) expect(pieces(type).length, where + " " + type).toBeGreaterThan(0);
+            if (ground) {
+              for (const type of inventory.sunken.objects) expect(pieces(type).length, where + " " + type).toBeGreaterThan(0);
+              const start = pieces("player_start")[0], inHall = reach(level, start.x, start.y, false);
+              expect(level.cells[start.y][start.x]?.terrainId, where).not.toBe("water");
+              expect(level.cells.some((row, y) => row.some((cell, x) => cell?.terrainId === "shallows" && inHall(x, y))), where).toBe(true);
+              if (width >= 16) {
+                const clam = pieces("giant_clam")[0], inShrine = reach(level, clam.x, clam.y, false);
+                expect(pieces("statue").some(statue => inShrine(statue.x, statue.y)), where).toBe(true);
+              }
+            }
             expect(level.edges.some(e => e.state === "locked"), where).toBe(false);
           } else {
             expect(pieces("great_lamp").length, where).toBe(Number(top || levels === 1));
