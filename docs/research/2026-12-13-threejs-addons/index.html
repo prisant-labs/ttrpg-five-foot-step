@@ -1,0 +1,737 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Five Foot Step: what the three.js add-ons would change</title>
+<style>
+  :root {
+    --bg: #111318; --panel: #181b22; --panel2: #1f232c; --line: #2b303b;
+    --text: #e8e4da; --muted: #a8a397; --brass: #c9a45c; --brass-dim: #8c7442;
+    --ok: #7fb38a; --warn: #d9a25a;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  h1, h2, h3 { font-family: "Iowan Old Style", "Palatino Linotype", Georgia, serif; font-weight: 600; text-wrap: balance; margin: 0; }
+  p, li, dd { text-wrap: pretty; }
+  a { color: var(--brass); }
+  header { padding: 22px 28px 14px; border-bottom: 1px solid var(--line); }
+  header h1 { font-size: 26px; }
+  header p { margin: 6px 0 0; color: var(--muted); max-width: 980px; }
+  .layout { display: grid; grid-template-columns: 300px minmax(0, 1fr); min-height: calc(100vh - 100px); }
+  nav { border-right: 1px solid var(--line); padding: 14px 12px 30px; overflow-y: auto; max-height: calc(100vh - 100px); position: sticky; top: 0; }
+  nav h2 { font-size: 13px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); font-family: system-ui, sans-serif; margin: 16px 8px 6px; }
+  nav button { display: block; width: 100%; text-align: left; background: none; border: 1px solid transparent; color: var(--text); padding: 7px 10px; border-radius: 8px; cursor: pointer; font: inherit; }
+  nav button:hover { background: var(--panel2); }
+  nav button[aria-current="true"] { background: var(--panel2); border-color: var(--brass-dim); color: var(--brass); }
+  nav button small { display: block; color: var(--muted); font-size: 12px; }
+  nav button[aria-current="true"] small { color: var(--brass-dim); }
+  main { padding: 18px 24px 40px; min-width: 0; }
+  .titlebar { display: flex; flex-wrap: wrap; align-items: baseline; gap: 10px 16px; margin-bottom: 10px; }
+  .titlebar h2 { font-size: 22px; }
+  .badge { font-size: 12px; padding: 2px 8px; border-radius: 99px; border: 1px solid var(--line); color: var(--muted); white-space: nowrap; }
+  .badge.r128 { border-color: #3f5a46; color: var(--ok); }
+  .badge.r187 { border-color: #5e4a2a; color: var(--warn); }
+  .viewer { position: relative; width: 100%; aspect-ratio: 16 / 9; max-height: 68vh; background: #000; border-radius: 10px; overflow: hidden; border: 1px solid var(--line); touch-action: none; }
+  .viewer canvas { display: block; width: 100%; height: 100%; }
+  .tag { position: absolute; top: 10px; padding: 3px 10px; border-radius: 6px; background: rgba(10, 11, 14, .78); font-size: 13px; pointer-events: none; }
+  .tag.left { left: 10px; } .tag.right { right: 10px; color: var(--brass); }
+  .handle { position: absolute; top: 0; bottom: 0; width: 28px; margin-left: -14px; cursor: ew-resize; display: flex; align-items: center; justify-content: center; }
+  .handle span { width: 26px; height: 26px; border-radius: 50%; background: var(--brass); color: #1a140a; display: flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 700; box-shadow: 0 1px 6px rgba(0,0,0,.6); }
+  .labels { position: absolute; inset: 0; pointer-events: none; }
+  .lbl { padding: 2px 8px; border-radius: 6px; background: rgba(18, 16, 12, .88); border: 1px solid var(--brass-dim); color: var(--text); font-size: 12px; white-space: nowrap; transform: translateY(-18px); }
+  .lbl b { color: var(--brass); font-weight: 600; }
+  .stat { position: absolute; bottom: 10px; padding: 5px 12px; border-radius: 6px; background: rgba(10, 11, 14, .85); font-size: 16px; font-weight: 600; pointer-events: none; }
+  .stat.left { left: 10px; } .stat.right { right: 10px; color: var(--brass); }
+  .pick { position: absolute; pointer-events: none; padding: 6px 10px; border-radius: 8px; background: rgba(18, 16, 12, .92); border: 1px solid var(--brass); font-size: 13px; max-width: 260px; display: none; }
+  .pick b { color: var(--brass); display: block; }
+  .controls { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; margin: 12px 0 4px; min-height: 34px; }
+  .controls label { color: var(--muted); font-size: 14px; display: flex; gap: 8px; align-items: center; }
+  .controls button { background: var(--panel2); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 5px 12px; font: inherit; cursor: pointer; }
+  .controls button[aria-pressed="true"] { border-color: var(--brass); color: var(--brass); }
+  .controls input[type="range"] { accent-color: var(--brass); width: 160px; }
+  .hint { color: var(--muted); font-size: 13px; margin: 2px 0 14px; }
+  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; }
+  .card h3 { font-size: 15px; font-family: system-ui, sans-serif; color: var(--brass); margin-bottom: 4px; }
+  .card p { margin: 0; }
+  section.notlive { margin-top: 30px; }
+  section.notlive h2 { font-size: 19px; margin-bottom: 8px; }
+  .notlive ul { margin: 0; padding-left: 20px; }
+  .notlive li { margin: 4px 0; }
+  .foot { color: var(--muted); font-size: 13px; margin-top: 26px; border-top: 1px solid var(--line); padding-top: 12px; }
+  .error { padding: 30px; color: var(--warn); }
+  @media (max-width: 860px) {
+    .layout { grid-template-columns: 1fr; }
+    nav { position: static; max-height: none; border-right: 0; border-bottom: 1px solid var(--line); display: flex; flex-wrap: wrap; gap: 4px; }
+    nav h2 { width: 100%; }
+    nav button { width: auto; }
+    nav button small { display: none; }
+  }
+</style>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<header>
+  <h1>What the three.js add-ons would change in Bird's-eye</h1>
+  <p>Each comparison shows one small dungeon room twice, from the same camera. The left half has no add-on, and the right half has one add-on switched on. A few comparisons turn an effect up or play a short animation so the difference is easy to see; the line under the picture says when. Drag the round handle to compare, and drag elsewhere to turn the view. The room is built in code for this page, in the spirit of Bird's-eye; it is not the real Bird's-eye view. Companion to <a href="../2026-12-13-threejs-addons.md">the add-on report</a> and <a href="../../learn/threejs-addons/README.md">the learning guide</a>. Needs an internet connection: it loads three.js r187 from jsDelivr.</p>
+</header>
+<div class="layout">
+  <nav id="nav" aria-label="Comparisons"></nav>
+  <main>
+    <div class="titlebar"><h2 id="title">Loading…</h2><span id="badge" class="badge"></span><span id="addon" class="badge"></span></div>
+    <div class="viewer" id="viewer">
+      <canvas id="gl"></canvas>
+      <div class="labels" id="labels"></div>
+      <div class="tag left" id="tagL">Without</div>
+      <div class="tag right" id="tagR">With</div>
+      <div class="stat left" id="statL" hidden></div>
+      <div class="stat right" id="statR" hidden></div>
+      <div class="pick" id="pick"></div>
+      <div class="handle" id="handle" role="slider" aria-label="Comparison divider" aria-valuemin="0" aria-valuemax="100" aria-valuenow="50" tabindex="0"><span>⇔</span></div>
+    </div>
+    <div class="controls" id="controls"></div>
+    <p class="hint" id="hint"></p>
+    <div class="cards">
+      <div class="card"><h3>What the DM sees</h3><p id="sees"></p></div>
+      <div class="card"><h3>Objects, floors and views it touches</h3><p id="touches"></p></div>
+      <div class="card"><h3>Cost and catches</h3><p id="cost"></p></div>
+      <div class="card"><h3>Where it fits</h3><p id="fits"></p></div>
+    </div>
+    <section class="notlive">
+      <h2>Not shown live on this page</h2>
+      <ul>
+        <li><b>Path-traced photos</b> (<code>three-gpu-pathtracer</code>, report item B4). It refines a still image over seconds, so it does not fit a live comparison, and its current release may need WebGPU.</li>
+        <li><b>VR walk-through</b> (<code>VRButton</code>, report item A13). It needs a headset such as a Meta Quest.</li>
+        <li><b>Pixel-exact clicking</b> (<code>three-mesh-bvh</code>, report item B3). It looks the same as the clicking comparison; it only makes picking faster on large batched meshes.</li>
+        <li><b>The <code>postprocessing</code> library and N8AO</b> (report items B1 and B2). They give the same kinds of picture as the bloom and ambient occlusion comparisons, with fewer passes and less shimmer.</li>
+        <li><b>Developer tools</b> (<code>stats-gl</code>, <code>lil-gui</code>). They show frame time and tuning sliders to the developer, not the DM.</li>
+      </ul>
+      <p class="foot">Lights here use r187's physical units, so the left half approximates today's r128 Bird's-eye rather than reproducing it. Every add-on shown exists in three.js r187; the badge says whether it also exists in r128, the version Bird's-eye loads today. Frame costs are not measured here. Report: <code>docs/research/2026-12-13-threejs-addons.md</code>.</p>
+    </section>
+  </main>
+</div>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
+import { BokehPass } from 'three/addons/postprocessing/BokehPass.js';
+import { OutlinePass } from 'three/addons/postprocessing/OutlinePass.js';
+import { HalftonePass } from 'three/addons/postprocessing/HalftonePass.js';
+import { RenderPixelatedPass } from 'three/addons/postprocessing/RenderPixelatedPass.js';
+import { HorizontalTiltShiftShader } from 'three/addons/shaders/HorizontalTiltShiftShader.js';
+import { VerticalTiltShiftShader } from 'three/addons/shaders/VerticalTiltShiftShader.js';
+import { ColorCorrectionShader } from 'three/addons/shaders/ColorCorrectionShader.js';
+import { VignetteShader } from 'three/addons/shaders/VignetteShader.js';
+import { Sky } from 'three/addons/objects/Sky.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
+import { LineSegments2 } from 'three/addons/lines/LineSegments2.js';
+import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js';
+import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
+
+const $ = (id) => document.getElementById(id);
+const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/* ---------- renderer, cameras, controls ---------- */
+const canvas = $('gl'), viewer = $('viewer');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFShadowMap;
+renderer.info.autoReset = false;
+
+const mainCam = new THREE.PerspectiveCamera(50, 16 / 9, 0.05, 600);
+const controls = new OrbitControls(mainCam, canvas);
+controls.enableDamping = !reduced;
+controls.maxPolarAngle = Math.PI * 0.49;
+const camB = mainCam.clone(), camA = mainCam.clone(); // cameras for the two halves; normally copies of mainCam
+
+/* ---------- small helpers ---------- */
+function rng(seed) { return () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+function canvasTex(size, draw, srgb = true) {
+  const c = document.createElement('canvas'); c.width = c.height = size; draw(c.getContext('2d'), size);
+  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4;
+  if (srgb) t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+const stoneTex = canvasTex(256, (g, s) => {
+  const r = rng(7); g.fillStyle = '#5f636b'; g.fillRect(0, 0, s, s);
+  const n = 4, q = s / n;
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+    const v = 86 + r() * 26 | 0; g.fillStyle = `rgb(${v},${v + 3},${v + 9})`; g.fillRect(x * q + 2, y * q + 2, q - 4, q - 4);
+    for (let k = 0; k < 40; k++) { const w = r() * 18 - 9; g.fillStyle = `rgba(${w > 0 ? 255 : 0},${w > 0 ? 255 : 0},${w > 0 ? 255 : 0},${Math.abs(w) / 90})`; g.fillRect(x * q + r() * q, y * q + r() * q, 2 + r() * 5, 2 + r() * 5); }
+  }
+  g.strokeStyle = '#2c2e33'; g.lineWidth = 3; for (let i = 0; i <= n; i++) { g.beginPath(); g.moveTo(i * q, 0); g.lineTo(i * q, s); g.moveTo(0, i * q); g.lineTo(s, i * q); g.stroke(); }
+});
+stoneTex.repeat.set(14 / 4, 10 / 4);
+function heightNormalTex(size, waves) { // tileable normal map from a sum of sine waves, drawn in code
+  return canvasTex(size, (g, s) => {
+    const img = g.createImageData(s, s), H = (x, y) => waves.reduce((a, [fx, fy, ph, am]) => a + am * Math.sin(2 * Math.PI * (fx * x + fy * y) / s + ph), 0);
+    for (let y = 0; y < s; y++) for (let x = 0; x < s; x++) {
+      const dx = H(x + 1, y) - H(x - 1, y), dy = H(x, y + 1) - H(x, y - 1), l = Math.hypot(dx, dy, 1), i = (y * s + x) * 4;
+      img.data[i] = (-dx / l * .5 + .5) * 255; img.data[i + 1] = (-dy / l * .5 + .5) * 255; img.data[i + 2] = (1 / l * .5 + .5) * 255; img.data[i + 3] = 255;
+    }
+    g.putImageData(img, 0, 0);
+  }, false);
+}
+const waterNormals = heightNormalTex(128, [[3, 1, 0, 2.2], [1, 4, 1.3, 1.6], [5, 3, 2.1, .9], [2, 6, .4, .7]]);
+const lavaTex = canvasTex(128, (g, s) => {
+  const r = rng(3); g.fillStyle = '#5a1206'; g.fillRect(0, 0, s, s);
+  for (let k = 0; k < 90; k++) { const x = r() * s, y = r() * s, rad = 4 + r() * 16, grd = g.createRadialGradient(x, y, 0, x, y, rad);
+    grd.addColorStop(0, r() > .5 ? '#ffd27a' : '#ff8a2a'); grd.addColorStop(1, 'rgba(255,90,20,0)'); g.fillStyle = grd;
+    for (const ox of [-s, 0, s]) for (const oy of [-s, 0, s]) { g.save(); g.translate(ox, oy); g.beginPath(); g.arc(x, y, rad, 0, 7); g.fill(); g.restore(); } }
+});
+
+/* ---------- the dungeon room ---------- */
+const room = new THREE.Scene();
+const BG = new THREE.Color(0x0d0e12);
+room.background = BG.clone();
+room.fog = new THREE.FogExp2(0x0d0e12, 0.018);
+const M = {
+  floor: new THREE.MeshStandardMaterial({ map: stoneTex, roughness: .92 }),
+  wall: new THREE.MeshStandardMaterial({ color: 0x6d7078, roughness: .95 }),
+  wallTop: new THREE.MeshStandardMaterial({ color: 0x3d3f46, roughness: .95 }),
+  wood: new THREE.MeshStandardMaterial({ color: 0x7a5530, roughness: .8 }),
+  woodD: new THREE.MeshStandardMaterial({ color: 0x4b3119, roughness: .85 }),
+  iron: new THREE.MeshStandardMaterial({ color: 0x8a8f96, metalness: .9, roughness: .38 }),
+  brass: new THREE.MeshStandardMaterial({ color: 0xb08d3c, metalness: 1, roughness: .32 }),
+  marble: new THREE.MeshStandardMaterial({ color: 0xd6d2ca, roughness: .14 }),
+  stone: new THREE.MeshStandardMaterial({ color: 0x8f949d, roughness: .9 }),
+  statue: new THREE.MeshStandardMaterial({ color: 0xa8a49a, roughness: .75 }),
+  flame: new THREE.MeshStandardMaterial({ color: 0xffb45a, emissive: 0xff8a2a, emissiveIntensity: 2.2 }),
+  crystal: new THREE.MeshStandardMaterial({ color: 0x7fd6ff, emissive: 0x3fb0ff, emissiveIntensity: 1.6, roughness: .2 }),
+  portal: new THREE.MeshStandardMaterial({ color: 0xa070ff, emissive: 0x8a50ff, emissiveIntensity: 2.4 }),
+  portalCore: new THREE.MeshStandardMaterial({ color: 0x2a1650, emissive: 0x3a1a80, emissiveIntensity: .8, transparent: true, opacity: .85 }),
+  waterFlat: new THREE.MeshStandardMaterial({ color: 0x3f74a8, roughness: .6 }),
+  lavaFlat: new THREE.MeshStandardMaterial({ color: 0xd9481a, emissive: 0xd9481a, emissiveIntensity: 1.1 }),
+  spike: new THREE.MeshStandardMaterial({ color: 0x9aa0a8, metalness: .8, roughness: .4 }),
+  dark: new THREE.MeshStandardMaterial({ color: 0x1a1b20, roughness: 1 }),
+  glyph: new THREE.MeshStandardMaterial({ color: 0xff5fd0, emissive: 0xff5fd0, emissiveIntensity: 1.8 }),
+};
+// Moving water and lava: a scrolling normal map with sharp highlights, and a scrolling glowing texture.
+M.waterLive = new THREE.MeshStandardMaterial({ color: 0x2f6aa0, roughness: .08, metalness: .1, normalMap: waterNormals, normalScale: new THREE.Vector2(.9, .9) });
+waterNormals.repeat.set(1.5, 1);
+M.lavaLive = new THREE.MeshStandardMaterial({ color: 0x5a1206, emissive: 0xffffff, emissiveMap: lavaTex, emissiveIntensity: 1.8, roughness: .7 });
+lavaTex.repeat.set(1, 4);
+
+const pickables = [];
+const ink = [];
+function add(geo, mat, x, y, z, o = {}) {
+  const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z);
+  if (o.ry) m.rotation.y = o.ry; if (o.rx) m.rotation.x = o.rx; if (o.s) m.scale.set(...o.s);
+  m.castShadow = o.cast !== false; m.receiveShadow = true; (o.parent || room).add(m);
+  if (o.ink !== false) ink.push(m); return m;
+}
+function group(x, z, info) { const g = new THREE.Group(); g.position.set(x, 0, z); room.add(g); if (info) { g.userData.info = info; pickables.push(g); } return g; }
+
+// floor and walls (cell = 1 unit; the room is 14 by 10)
+const floor = add(new THREE.PlaneGeometry(14, 10), M.floor, 7, 0, 5, { rx: -Math.PI / 2, cast: false, ink: false });
+const WH = 1.6, WT = 0.16;
+function wall(x0, z0, x1, z1) {
+  const len = Math.hypot(x1 - x0, z1 - z0), g = new THREE.BoxGeometry(len + WT, WH, WT);
+  const m = add(g, [M.wall, M.wall, M.wallTop, M.wall, M.wall, M.wall], (x0 + x1) / 2, WH / 2, (z0 + z1) / 2, { ry: -Math.atan2(z1 - z0, x1 - x0) });
+  return m;
+}
+wall(0, 0, 14, 0); wall(0, 0, 0, 10); wall(14, 0, 14, 10); wall(0, 10, 6, 10); wall(8, 10, 14, 10);
+wall(10, 0, 10, 1.6); wall(10, 2.8, 10, 4); wall(10, 4, 14, 4); // a side room in the north-east corner, with a doorway
+
+// pillars
+for (const [x, z] of [[3.5, 3], [3.5, 7], [8.5, 7]]) {
+  const g = group(x, z);
+  add(new THREE.CylinderGeometry(.28, .32, WH, 16), M.stone, 0, WH / 2, 0, { parent: g });
+  add(new THREE.BoxGeometry(.8, .16, .8), M.stone, 0, .08, 0, { parent: g }); add(new THREE.BoxGeometry(.8, .16, .8), M.stone, 0, WH - .08, 0, { parent: g });
+}
+// marble dais and the altar with a crystal
+add(new THREE.BoxGeometry(3.2, .06, 2.2), M.marble, 7, .03, 1.6, { cast: false });
+const altar = group(7, 1.4, { name: 'Altar of Embers', lines: ['Note: the cultists meet here at midnight.'] });
+add(new THREE.BoxGeometry(1.4, .7, .7), M.stone, 0, .35, 0, { parent: altar });
+add(new THREE.BoxGeometry(1.55, .08, .82), M.marble, 0, .74, 0, { parent: altar });
+const crystal = add(new THREE.OctahedronGeometry(.2), M.crystal, 0, 1.05, 0, { parent: altar, s: [1, 1.6, 1] });
+// braziers with flames
+const flames = [];
+function brazier(x, z) {
+  const g = group(x, z, { name: 'Brazier', lines: ['Lit. Bright light, 4 squares.'] });
+  add(new THREE.CylinderGeometry(.05, .07, .55, 8), M.brass, 0, .28, 0, { parent: g });
+  add(new THREE.CylinderGeometry(.3, .18, .2, 16, 1, true), M.brass, 0, .62, 0, { parent: g });
+  const f = add(new THREE.ConeGeometry(.2, .45, 12), M.flame, 0, .85, 0, { parent: g, cast: false, ink: false }); flames.push(f);
+  return g;
+}
+brazier(5, 5); brazier(9, 5);
+// torches on the west wall
+function torch(x, z, ry) {
+  const g = group(x, z); g.rotation.y = ry;
+  add(new THREE.CylinderGeometry(.04, .05, .45, 8), M.woodD, .12, 1.05, 0, { parent: g, rx: 0 }).rotation.z = -.4;
+  const f = add(new THREE.ConeGeometry(.09, .22, 10), M.flame, .22, 1.34, 0, { parent: g, cast: false, ink: false }); flames.push(f);
+}
+torch(.1, 3, 0); torch(.1, 7, 0); torch(13.9, 6, Math.PI);
+// crates and barrels in the north-west corner
+for (const [x, z, h] of [[.9, .9, .6], [1.6, .9, .6], [.9, 1.6, .6], [1.25, 1.25, .5]]) add(new THREE.BoxGeometry(.6, .6, .6), M.wood, x, h === .5 ? .9 : .3, z, { ry: h === .5 ? .3 : 0 });
+for (const [x, z] of [[2.5, .7], [2.6, 1.5], [1.6, 2.3]]) { const g = group(x, z); add(new THREE.CylinderGeometry(.27, .27, .7, 16), M.woodD, 0, .35, 0, { parent: g }); add(new THREE.TorusGeometry(.272, .025, 6, 20), M.iron, 0, .2, 0, { parent: g, rx: Math.PI / 2, ink: false }); add(new THREE.TorusGeometry(.272, .025, 6, 20), M.iron, 0, .5, 0, { parent: g, rx: Math.PI / 2, ink: false }); }
+// the side room: a locked chest, an anvil, an armour stand and a portal
+const chest = group(11.4, 1, { name: "Captain's chest", lines: ['Locked. DC 15 to pick.', 'Holds the harbour map.'] });
+add(new THREE.BoxGeometry(.8, .42, .5), M.wood, 0, .21, 0, { parent: chest }); add(new THREE.BoxGeometry(.84, .12, .54), M.woodD, 0, .48, 0, { parent: chest });
+for (const dx of [-.28, .28]) add(new THREE.BoxGeometry(.06, .56, .56), M.brass, dx, .28, 0, { parent: chest, ink: false });
+const anvil = group(11.2, 3, { name: 'Anvil', lines: [] });
+add(new THREE.BoxGeometry(.3, .35, .25), M.iron, 0, .18, 0, { parent: anvil }); add(new THREE.BoxGeometry(.7, .16, .3), M.iron, 0, .43, 0, { parent: anvil });
+const stand = group(12.4, 3.2);
+add(new THREE.CylinderGeometry(.03, .03, 1.2, 8), M.woodD, 0, .6, 0, { parent: stand }); add(new THREE.CylinderGeometry(.24, .2, .5, 12), M.iron, 0, 1.0, 0, { parent: stand }); add(new THREE.SphereGeometry(.15, 12, 10), M.iron, 0, 1.38, 0, { parent: stand });
+const portal = group(13.1, 1.6, { name: 'Portal', lines: ['Leads to Level 3: the Sunken Vault.'] });
+add(new THREE.TorusGeometry(.6, .08, 10, 40), M.portal, 0, .75, 0, { parent: portal, ry: Math.PI / 2 }).rotation.y = Math.PI / 2;
+add(new THREE.CircleGeometry(.58, 32), M.portalCore, 0, .75, 0, { parent: portal, ry: Math.PI / 2, cast: false, ink: false });
+// pool of water (south-west) and a lava channel (east)
+add(new THREE.BoxGeometry(3.2, .1, 1.9), M.stone, 2.2, .05, 8.6, { cast: false });
+const water = add(new THREE.PlaneGeometry(3, 1.7), M.waterFlat, 2.2, .11, 8.6, { rx: -Math.PI / 2, cast: false, ink: false });
+const pool = group(2.2, 8.6, { name: 'Deep water', lines: ['Difficult terrain. Swim check DC 10.'] }); pool.add(new THREE.Object3D());
+const lava = add(new THREE.PlaneGeometry(1.2, 5), M.lavaFlat, 12.6, .02, 7.3, { rx: -Math.PI / 2, cast: false, ink: false });
+const lavaZone = group(12.6, 7.3, { name: 'Lava channel', lines: ['10d10 fire damage on entry.'] }); lavaZone.add(new THREE.Object3D());
+// a spike trap with a glyph, stairs down, and a statue
+const trap = group(7, 6.6, { name: 'Spike trap', lines: ['Hidden. DC 14 to spot.', 'Pressure plate.'] });
+add(new THREE.BoxGeometry(.9, .03, .9), M.dark, 0, .015, 0, { parent: trap, cast: false });
+for (let i = 0; i < 9; i++) add(new THREE.ConeGeometry(.05, .22, 6), M.spike, (i % 3 - 1) * .26, .12, (Math.floor(i / 3) - 1) * .26, { parent: trap, ink: false });
+add(new THREE.RingGeometry(.5, .56, 40), M.glyph, 7, .02, 6.6, { rx: -Math.PI / 2, cast: false, ink: false });
+const stairs = group(10.6, 8.6, { name: 'Stairs down', lines: ['To Level 2: the Cellars.'] });
+for (let i = 0; i < 4; i++) add(new THREE.BoxGeometry(.9, .05, .25), i % 2 ? M.stone : M.wall, 0, .02 - i * .001, -.35 + i * .25, { parent: stairs, cast: false, ink: false });
+add(new THREE.BoxGeometry(.06, .3, 1.05), M.stone, -.48, .15, 0, { parent: stairs }); add(new THREE.BoxGeometry(.06, .3, 1.05), M.stone, .48, .15, 0, { parent: stairs });
+const statue = group(4.8, 8.7, { name: 'Statue of the Drowned King', lines: ['Its eyes follow whoever holds the key.'] });
+add(new THREE.BoxGeometry(.7, .3, .7), M.stone, 0, .15, 0, { parent: statue }); add(new THREE.CylinderGeometry(.18, .26, .8, 12), M.statue, 0, .7, 0, { parent: statue }); add(new THREE.SphereGeometry(.17, 14, 12), M.statue, 0, 1.25, 0, { parent: statue });
+
+// lights
+const hemi = new THREE.HemisphereLight(0xffffff, 0x444444, 1.1); room.add(hemi);
+const sun = new THREE.DirectionalLight(0xfff2dd, 1.9); sun.position.set(4, 14, 8); sun.target.position.set(7, 0, 5); sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048); Object.assign(sun.shadow.camera, { left: -10, right: 10, top: 10, bottom: -10, near: 1, far: 40 }); sun.shadow.bias = -.0005; room.add(sun, sun.target);
+const fill = new THREE.DirectionalLight(0x8fa8d8, .35); fill.position.set(-6, 6, -4); room.add(fill);
+const pointLights = [];
+for (const [x, y, z, c, i] of [[5, 1.1, 5, 0xffb45a, 5], [9, 1.1, 5, 0xffb45a, 5], [.5, 1.4, 3, 0xffb45a, 3], [.5, 1.4, 7, 0xffb45a, 3], [13.4, 1.4, 6, 0xff7a3a, 3], [7, 1.2, 1.4, 0x7fd6ff, 3], [12.8, .8, 1.6, 0xa070ff, 4], [12.6, .5, 7.3, 0xff5a1e, 5]]) {
+  const l = new THREE.PointLight(c, i, 6, 1.6); l.position.set(x, y, z); l.userData.base = i; room.add(l); pointLights.push(l);
+}
+
+// The sky dome, for the sky comparison only.
+const sky = new Sky(); sky.scale.setScalar(400); sky.visible = false; room.add(sky);
+// Ink lines along sharp edges, for the ink comparison only.
+// LineMaterial draws lines thicker than one pixel; plain WebGL lines are always one pixel wide.
+const inkMat = new LineMaterial({ color: 0x120c06, linewidth: 3 });
+const inkGroup = [];
+for (const m of ink) { const e = new LineSegments2(new LineSegmentsGeometry().fromEdgesGeometry(new THREE.EdgesGeometry(m.geometry, 28)), inkMat); e.visible = false; m.add(e); inkGroup.push(e); }
+const floorGrid = new THREE.GridHelper(14, 14, 0x1a130b, 0x1a130b); floorGrid.position.set(7, .012, 5); floorGrid.scale.set(1, 1, 10 / 14); floorGrid.visible = false; room.add(floorGrid);
+// The environment map, for the environment-light comparison.
+const pmrem = new THREE.PMREMGenerator(renderer);
+const envTex = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+
+/* ---------- a forest, for the instancing comparison ---------- */
+const forest = new THREE.Scene();
+forest.background = new THREE.Color(0x9cc0df); forest.fog = new THREE.Fog(0x9cc0df, 40, 120);
+forest.add(new THREE.HemisphereLight(0xdfefff, 0x4a5a3a, 1.6));
+{ const d = new THREE.DirectionalLight(0xfff2dd, 2); d.position.set(10, 20, 6); forest.add(d); }
+{ const ground = new THREE.Mesh(new THREE.PlaneGeometry(80, 80), new THREE.MeshStandardMaterial({ color: 0x5d7a45, roughness: 1 })); ground.rotation.x = -Math.PI / 2; forest.add(ground); }
+const TREES = 1800, trunkG = new THREE.CylinderGeometry(.08, .12, .8, 6), crownG = new THREE.ConeGeometry(.55, 1.5, 7);
+const trunkM = new THREE.MeshStandardMaterial({ color: 0x5a3d22, roughness: .9 }), crownM = new THREE.MeshStandardMaterial({ color: 0x2f5a32, roughness: .85 });
+const treesSeparate = new THREE.Group(), treesInstanced = new THREE.Group();
+{ const r = rng(11), trunks = new THREE.InstancedMesh(trunkG, trunkM, TREES), crowns = new THREE.InstancedMesh(crownG, crownM, TREES), mtx = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3();
+  for (let i = 0; i < TREES; i++) {
+    const x = (r() - .5) * 70, z = (r() - .5) * 70, k = .7 + r() * .8, ry = r() * 6;
+    const t = new THREE.Mesh(trunkG, trunkM); t.position.set(x, .4 * k, z); t.scale.setScalar(k); treesSeparate.add(t);
+    const c = new THREE.Mesh(crownG, crownM); c.position.set(x, (.8 + .75) * k, z); c.scale.setScalar(k); c.rotation.y = ry; treesSeparate.add(c);
+    q.setFromEuler(new THREE.Euler(0, ry, 0)); s.setScalar(k);
+    trunks.setMatrixAt(i, mtx.compose(new THREE.Vector3(x, .4 * k, z), q, s)); crowns.setMatrixAt(i, mtx.compose(new THREE.Vector3(x, 1.55 * k, z), q, s));
+  }
+  trunks.computeBoundingSphere(); crowns.computeBoundingSphere(); treesInstanced.add(trunks, crowns);
+}
+forest.add(treesSeparate, treesInstanced);
+
+/* ---------- labels ---------- */
+const labelRenderer = new CSS2DRenderer({ element: $('labels') });
+const labelObjs = [];
+for (const g of pickables) {
+  const info = g.userData.info, el = document.createElement('div'); el.className = 'lbl';
+  el.innerHTML = '<b>' + info.name + '</b>' + (info.lines[0] ? ' · ' + info.lines[0] : '');
+  const o = new CSS2DObject(el); o.position.set(0, 1.3, 0); o.visible = false; g.add(o); labelObjs.push(o);
+}
+
+/* ---------- comparisons ---------- */
+const shared = { hover: null, lastPoint: -1e9 };
+const DEMOS = [
+  { id: 'bloom', group: 'Atmosphere for the table', name: 'Glow on light sources', addon: 'UnrealBloomPass', v: 'r128',
+    cam: [[7, 7.5, 13.5], [7, 0, 4.5]],
+    sees: 'Fire and magic glow instead of looking like coloured plastic. The braziers throw a warm haze, the portal pulses violet, the crystal looks lit from inside and the lava looks hot.',
+    touches: 'All 17 light sources in Bird\'s-eye: torch, brazier, campfire, lantern, forge, lava, portal, fireplace, shrine, crystal, mushrooms, fire, glyph, candles, street lamp, bonfire and chandelier. Strongest in dark settings such as dungeons, caves and crypts.',
+    cost: 'Several blur passes at reduced resolution: moderate on a laptop without a graphics card. Too much bloom washes the picture out, so it needs a toggle like O and P.',
+    fits: 'No backlog row yet; it sits beside #98 (Bird\'s-eye lighting and atmosphere). Report item A3.',
+    controls: [{ type: 'range', label: 'Strength', min: 0, max: 2, step: .05, value: .9, on: (v, d) => { d.pass.strength = v; } }],
+    after: (d) => { d.pass = new UnrealBloomPass(new THREE.Vector2(512, 288), .9, .55, .82); return { pre: [d.pass] }; } },
+
+  { id: 'sky', group: 'Atmosphere for the table', name: 'Sky and time of day', addon: 'Sky', v: 'r128',
+    cam: [[7, 1.3, 9.3], [6, 2.4, 0]],
+    sees: 'An outdoor level gets a real sky instead of a flat colour. Moving the sun turns the same place into noon, golden evening or a red dawn, and the sunlight and shadows follow. The current release also draws clouds.',
+    touches: 'Settings with open sky. Bird\'s-eye already gives each setting a flat sky colour, or none for indoor settings; the dome would replace that colour. Most visible at low camera angles and in walk mode; invisible from straight above.',
+    cost: 'One large sphere with a shader: cheap.',
+    fits: 'No backlog row yet; pairs with #98 (lighting and atmosphere). Report item A6.',
+    controls: [{ type: 'range', label: 'Sun height', min: 1, max: 60, step: 1, value: 12, on: (v, d) => { d.elev = v; } }],
+    init: (d) => { d.elev = 12; },
+    side: (s, d) => {
+      const on = s === 'after'; sky.visible = on; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = .7; room.fog = on ? null : new THREE.FogExp2(0x9cc0df, 0.006);
+      room.background = on ? null : new THREE.Color(0x9cc0df);
+      const phi = THREE.MathUtils.degToRad(90 - (on ? d.elev : 45)), theta = THREE.MathUtils.degToRad(200), p = new THREE.Vector3().setFromSphericalCoords(1, phi, theta);
+      sky.material.uniforms.sunPosition.value.copy(p); sky.material.uniforms.turbidity.value = 6; sky.material.uniforms.rayleigh.value = 1.6;
+      sun.position.copy(p).multiplyScalar(18).add(new THREE.Vector3(7, 0, 5));
+      const warm = on ? THREE.MathUtils.clamp((d.elev - 1) / 30, 0, 1) : 1;
+      sun.color.setRGB(1, .55 + .43 * warm, .3 + .6 * warm); sun.intensity = on ? .6 + 1.8 * warm : 1.9;
+      hemi.color.setRGB(on ? .7 + .3 * warm : 1, on ? .7 + .3 * warm : 1, on ? .8 + .2 * warm : 1); hemi.intensity = on ? .6 + .6 * warm : 1.1;
+    },
+    leave: () => { renderer.toneMapping = THREE.NoToneMapping; renderer.toneMappingExposure = 1; sky.visible = false; room.fog = new THREE.FogExp2(0x0d0e12, 0.018); room.background = BG.clone(); sun.position.set(4, 14, 8); sun.color.set(0xfff2dd); sun.intensity = 1.9; hemi.color.set(0xffffff); hemi.intensity = 1.1; } },
+
+  { id: 'grade', group: 'Atmosphere for the table', name: 'Colour grading per setting', addon: 'ColorCorrectionShader + VignetteShader', v: 'r128',
+    cam: [[7, 7.5, 13.5], [7, 0, 4.5]],
+    sees: 'Each setting gets its own mood without new art: a cold crypt, a warm tavern, a sickly swamp, a smoky dragon\'s lair. The vignette darkens the edges and pulls the players\' eyes to the middle of the TV.',
+    touches: 'The whole picture, per setting. Bird\'s-eye already keeps fog and ambient light per setting, so a grade sits beside them.',
+    cost: 'One cheap full-screen pass. A lookup-table grade (LUTPass) would need its table generated in code, under the art-in-code rule.',
+    fits: 'A new idea; report item A14.',
+    controls: [{ type: 'buttons', options: ['Crypt', 'Tavern', 'Swamp', 'Lair'], value: 'Crypt', on: (v, d) => d.set(v) }],
+    after: (d) => {
+      d.cc = new ShaderPass(ColorCorrectionShader); d.vg = new ShaderPass(VignetteShader); d.vg.uniforms.offset.value = .95; d.vg.uniforms.darkness.value = 1.25;
+      const P = { Crypt: [[1.05, 1, .92], [.82, .93, 1.12], [0, .005, .02]], Tavern: [[.95, 1, 1.1], [1.12, .98, .78], [.02, .008, 0]], Swamp: [[1, .95, 1.05], [.85, 1.05, .78], [0, .015, 0]], Lair: [[.9, 1.05, 1.1], [1.18, .86, .74], [.03, 0, 0]] };
+      d.set = (k) => { const [p, m, a] = P[k]; d.cc.uniforms.powRGB.value.set(...p); d.cc.uniforms.mulRGB.value.set(...m); d.cc.uniforms.addRGB.value.set(...a); };
+      d.set('Crypt'); return { post: [d.cc, d.vg] };
+    } },
+
+  { id: 'water', group: 'Atmosphere for the table', name: 'Moving water and lava', addon: 'scrolling materials (code)', v: 'r128',
+    cam: [[3.6, 3.4, 9.8], [2.2, 0, 8.3]],
+    controls: [{ type: 'button', label: 'Look at the water', on: () => look([3.6, 3.4, 9.8], [2.2, 0, 8.3]) }, { type: 'button', label: 'Look at the lava', on: () => look([10.6, 3.6, 9.6], [12.6, 0, 7.0]) }],
+    sees: 'Water stops looking like blue tiles: it ripples and catches the light. Lava crawls and glows. Shown here with scrolling textures drawn in code; Water.js adds real reflections at the cost of an extra render per surface.',
+    touches: 'Floors: water, shallows, swamp and ice. Hazards: deep water, acid pool, quicksand and thin ice. Objects: fountain, well, trough and basin. Lava floors and the lava hazard.',
+    cost: 'Cheap as shown. Moving surfaces must hold still under Reduce motion. Water.js and Water2.js need wave textures, which would have to be generated in code, and each reflective surface renders the scene again.',
+    fits: '#98 (lighting and atmosphere), its moving water and lava item. Report item A9.',
+    side: (s) => { water.material = s === 'after' ? M.waterLive : M.waterFlat; lava.material = s === 'after' ? M.lavaLive : M.lavaFlat; },
+    update: (t) => { if (reduced) return; waterNormals.offset.set(t * .03, t * .018); lavaTex.offset.set(0, -t * .05); M.lavaLive.emissiveIntensity = 1.7 + .3 * Math.sin(t * 2.1); },
+    leave: () => { water.material = M.waterFlat; lava.material = M.lavaFlat; } },
+
+  { id: 'ao', group: 'Readable prep for the DM', name: 'Ambient occlusion', addon: 'GTAOPass (SAOPass on r128)', v: 'both',
+    cam: [[2.5, 5.5, 9], [5, 0, 3.5]],
+    sees: 'Corners, wall bases, the gaps between crates and the space under furniture darken, so rooms stop looking like boxes floating in light. Wall height and clutter read at a glance.',
+    touches: 'Every wall and door edge; pillars, statues and obelisks; furniture against walls; stacks of crates, barrels and sacks; pits, chasms and stairs down; the irregular walls of generated caves.',
+    cost: 'Noticeable on a laptop. On r128 the choice is SAO or SSAO, which can shimmer while the camera moves. GTAO, shown here, needs the upgrade (r160 or later) and is steadier. Run at half resolution with a toggle.',
+    fits: '#98 (lighting and atmosphere), its first checkbox. Report items A4 and B1.',
+    hint: 'Look at the crates, barrels, pillar bases and wall corners. Strength starts at 1.6, above the natural 1, so the effect is easy to spot here; a real setting would sit nearer 1. "Occlusion only" shows the darkening on its own.',
+    controls: [{ type: 'range', label: 'Strength', min: 0, max: 3, step: .1, value: 1.6, on: (v, d) => { d.pass.blendIntensity = v; } },
+               { type: 'buttons', options: ['Normal', 'Occlusion only'], value: 'Normal', on: (v, d) => { d.pass.output = v === 'Normal' ? GTAOPass.OUTPUT.Default : GTAOPass.OUTPUT.AO; } }],
+    after: (d, cam) => { d.pass = new GTAOPass(room, cam, view.w, view.h); d.pass.blendIntensity = 1.6; d.pass.updateGtaoMaterial({ radius: 1.4, scale: 1.8, thickness: 2.5, distanceFallOff: 1, samples: 16 }); return { pre: [d.pass] }; } },
+
+  { id: 'env', group: 'Readable prep for the DM', name: 'Environment light', addon: 'RoomEnvironment', v: 'r128',
+    cam: [[11.6, 4.2, 6.6], [11.8, .4, 2]],
+    sees: 'Metal, polished stone and wood stop looking alike. Brass and iron pick up a sheen, the marble dais shines, and the shadowed sides of objects keep soft light instead of going flat grey.',
+    touches: 'Every model, because all use the standard material. The anvil, armour stand, chest bands, brass braziers, marble floors and iron doors show it most. The variety appears only when materials get distinct metal and roughness values.',
+    cost: 'Almost free: the light map is made once in code when the view opens, with no image files.',
+    fits: '#98 (lighting and atmosphere), its optional last item. Report item A5.',
+    side: (s) => { room.environment = s === 'after' ? envTex : null; room.environmentIntensity = .35; },
+    leave: () => { room.environment = null; } },
+
+  { id: 'labels', group: 'Readable prep for the DM', name: 'Floating labels', addon: 'CSS2DRenderer', v: 'r128',
+    cam: [[7, 9, 13], [7, 0, 4.5]],
+    sees: 'Labels from the map float over the 3D view: object labels, lock state, trap DCs, where stairs and portals lead, and notes on squares. The DM can check a room without going back to the Map view. A toggle would keep secrets off the players\' TV.',
+    touches: 'Data already in schema v2: object label, locked, trap DC and linked level, and cell notes. No save-format change.',
+    cost: 'Labels are page elements, so hundreds would slow the page. Show the current level only, or on hover.',
+    fits: 'A new idea; complements #100 (plan-to-3D lift). Report item A7.',
+    enter: () => { $('labels').style.display = ''; }, leave: () => { $('labels').style.display = 'none'; labelObjs.forEach((o) => { o.visible = false; }); },
+    side: (s) => { labelObjs.forEach((o) => { o.visible = s === 'after'; }); } },
+
+  { id: 'pick', group: 'Readable prep for the DM', name: 'Clicking on objects', addon: 'Raycaster (core)', v: 'r128',
+    cam: [[7, 9, 13], [7, 0, 4.5]],
+    sees: 'Pointing at an object outlines it and shows what the map knows about it. A click could open a door, jump to the level a staircase leads to, or fly the camera into a room.',
+    touches: 'Every object and connector. The report\'s cheapest version finds the floor square under the pointer and looks up its object, so it never touches the 3D models; this page tests the models directly.',
+    cost: 'Cheap. Tall objects seen at an angle can be mis-picked by the floor-square method; three-mesh-bvh (after the upgrade) fixes that.',
+    fits: 'A new idea that others build on: labels, outlines, door clicks, camera moves. Report item A11, with B3.',
+    hint: 'Move the pointer over objects in the right half. Until you do, the right half points at objects in turn; the left half, like today\'s Bird\'s-eye, does nothing.',
+    after: (d, cam) => { d.pass = new OutlinePass(new THREE.Vector2(view.w, view.h), room, cam); Object.assign(d.pass, { edgeStrength: 9, edgeGlow: 1.2, edgeThickness: 2.5 }); d.pass.visibleEdgeColor.set(0xffd27a); d.pass.hiddenEdgeColor.set(0x8a6a30); return { pre: [d.pass] }; },
+    update: (t, d) => {
+      const tip = $('pick');
+      if (shared.hover || performance.now() - shared.lastPoint < 1500) { d.pass.selectedObjects = shared.hover ? [shared.hover] : []; return; }
+      // Nobody is pointing: show what pointing does, one object at a time, on the right half only.
+      const right = [chest, portal, stairs, lavaZone, trap, altar].filter((g) => anchor(g).x > view.split * view.w + 20);
+      const g = right[Math.floor(t / 2.4) % Math.max(1, right.length)];
+      d.pass.selectedObjects = g ? [g] : []; if (!g) { tip.style.display = 'none'; return; }
+      showTip(g, anchor(g).x + 16, anchor(g).y - 10);
+    },
+    pick: true },
+
+  { id: 'outline', group: 'Readable prep for the DM', name: 'Highlight through walls', addon: 'OutlinePass', v: 'r128',
+    cam: [[6, 3.2, 9.5], [11, .4, 2.5]],
+    sees: 'Chosen objects get a glowing outline, and the parts hidden behind walls get their own outline in a second colour (blue here). The DM could highlight everything the players can interact with, or see the chest in the side room through its wall.',
+    touches: 'Any list of objects: interactables, traps, secret doors, the selected object. It does not give the ink-on-every-edge look; that is the ink comparison.',
+    cost: 'Each outlined object is drawn a few extra times: fine for a handful, poor for everything at once.',
+    fits: 'Hover and selection, with clicking and labels. Report item A8.',
+    after: (d, cam) => { d.pass = new OutlinePass(new THREE.Vector2(view.w, view.h), room, cam, [chest, portal, anvil, trap, stairs]); Object.assign(d.pass, { edgeStrength: 10, edgeGlow: 1.5, edgeThickness: 2.8, pulsePeriod: reduced ? 0 : 3 }); d.pass.visibleEdgeColor.set(0xffd27a); d.pass.hiddenEdgeColor.set(0x6fc8ff); return { pre: [d.pass] }; } },
+
+  { id: 'tilt', group: 'Photo and diorama mode', name: 'Tilt-shift miniature', addon: 'Horizontal + VerticalTiltShiftShader', v: 'r128',
+    cam: [[7, 8.5, 14.5], [7, 0, 4.8]],
+    sees: 'The room looks like a painted tabletop model photographed close up. Blur above and below a sharp band is how our eyes read a real miniature. A slider can move the sharp band to the room being revealed.',
+    touches: 'The orbit overview and the side-by-side levels, where the camera looks down at an angle. A poor fit in walk mode.',
+    cost: 'Two short full-screen passes, no per-object work: the cheapest big effect.',
+    fits: '#101 (photo and diorama mode). Report item A1.',
+    controls: [{ type: 'range', label: 'Focus band', min: .2, max: .8, step: .01, value: .5, on: (v, d) => { d.passes.forEach((p) => { p.uniforms.r.value = v; }); } },
+               { type: 'range', label: 'Blur', min: 0, max: 30, step: .5, value: 11, on: (v, d) => { d.k = v; } }],
+    // The blur grows with distance from the focus line. Running the pair twice softens it more evenly than one strong pair.
+    after: (d) => { d.passes = [HorizontalTiltShiftShader, VerticalTiltShiftShader, HorizontalTiltShiftShader, VerticalTiltShiftShader].map((s) => new ShaderPass(s)); d.passes.forEach((p) => { p.uniforms.r.value = .5; }); d.k = 11; return { post: d.passes }; },
+    update: (t, d) => { d.passes.forEach((p, i) => { if (i % 2) p.uniforms.v.value = d.k / view.h; else p.uniforms.h.value = d.k / view.w; }); } },
+
+  { id: 'dof', group: 'Photo and diorama mode', name: 'Depth of field', addon: 'BokehPass', v: 'r128',
+    cam: [[8, 1, 8.6], [7, .8, 1.4]],
+    sees: 'In photo mode the DM focuses on the altar, the throne or the boss and lets the rest of the room soften, like a camera lens. Good for "this is the room you just entered" pictures after a session.',
+    touches: 'Photo mode only. It would tire the eye during live orbiting.',
+    cost: 'More than tilt-shift, because it reads depth. Fine for a still.',
+    fits: '#101 (photo and diorama mode). Report item A2.',
+    hint: 'The camera stands behind a brazier and a pillar and focuses on the altar. Move the focus slider to pull the brazier sharp instead.',
+    controls: [{ type: 'range', label: 'Focus distance', min: 1, max: 12, step: .1, value: 7.3, on: (v, d) => { d.pass.uniforms.focus.value = v; } },
+               { type: 'range', label: 'Aperture', min: 0, max: .05, step: .001, value: .03, on: (v, d) => { d.pass.uniforms.aperture.value = v; } }],
+    after: (d, cam) => { d.pass = new BokehPass(room, cam, { focus: 7.3, aperture: .03, maxblur: .022 }); return { pre: [d.pass] }; } },
+
+  { id: 'glide', group: 'Photo and diorama mode', name: 'Smooth camera moves', addon: 'camera-controls (eased moves)', v: 'r128',
+    cam: [[7, 9, 13], [7, 0, 4.5]],
+    sees: 'Instead of cutting from place to place, the camera glides. That serves the plan-to-3D lift, a "fly into this room" click, saved viewpoints the DM jumps between while narrating, and a fly-through as the opening shot of a session.',
+    touches: 'The orbit overview and photo mode. The left half shows today\'s cut; the right half eases. This page eases with a few lines of code; camera-controls adds inertia, saved views and limits.',
+    cost: 'Almost nothing. camera-controls works on r128 through a module script with no import map. Under Reduce motion the move becomes a cut.',
+    fits: '#100 (plan-to-3D lift) and a guided-tour row. Report item A12.',
+    hint: 'The tour plays by itself: watch the left half jump and the right half glide to the same place. Drag the view or press a button to take over.',
+    controls: [{ type: 'button', label: 'Fly to the altar', on: (v, d) => { d.auto = false; d.fly(...TOUR[0]); } },
+               { type: 'button', label: 'Fly to the portal', on: (v, d) => { d.auto = false; d.fly(...TOUR[1]); } },
+               { type: 'button', label: 'Fly to the pool', on: (v, d) => { d.auto = false; d.fly(...TOUR[2]); } },
+               { type: 'button', label: 'Back to overview', on: (v, d) => { d.auto = false; d.fly(...TOUR[3]); } },
+               { type: 'button', label: 'Play the tour again', on: (v, d) => { d.auto = !reduced; d.next = 0; d.idle = 0; } }],
+    init: (d) => {
+      d.fly = (p, t) => {
+        const from = { p: mainCam.position.clone(), t: controls.target.clone() }, to = { p: new THREE.Vector3(...p), t: new THREE.Vector3(...t) };
+        camB.position.copy(to.p); camB.lookAt(to.t);
+        d.anim = { from, to, start: performance.now(), dur: reduced ? 0 : 1800 }; controls.enabled = false;
+      };
+      d.auto = !reduced; d.next = 0; d.idle = performance.now() - 600;
+      d.stop = () => { d.auto = false; }; controls.addEventListener('start', d.stop);
+    },
+    cams: true,
+    update: (t, d) => {
+      if (!d.anim && d.auto && performance.now() - d.idle > 1400) { d.fly(...TOUR[d.next % TOUR.length]); d.next++; }
+      if (!d.anim) return;
+      const { from, to, start, dur } = d.anim, k = dur ? Math.min(1, (performance.now() - start) / dur) : 1, e = k < .5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2;
+      camA.position.lerpVectors(from.p, to.p, e); camA.lookAt(new THREE.Vector3().lerpVectors(from.t, to.t, e));
+      if (k >= 1) { mainCam.position.copy(to.p); controls.target.copy(to.t); controls.update(); controls.enabled = true; d.anim = null; d.idle = performance.now(); }
+    },
+    leave: (d) => { controls.enabled = true; controls.removeEventListener('start', d.stop); } },
+
+  { id: 'ink', group: 'Other looks', name: 'Ink lines on every edge', addon: 'EdgesGeometry + LineMaterial', v: 'r128',
+    cam: [[7, 9, 12], [7, 0, 4.5]],
+    sees: 'Dark ink lines along every sharp edge, like the Parchment style of the 2D map. With paper-toned colours it would read as a drawn map standing up in 3D.',
+    touches: 'Every wall and model. Flat floors and glowing parts are left without lines here.',
+    cost: 'Cheap: one line set per model, made once by EdgesGeometry in core three.js. Plain WebGL lines are always one pixel wide, which reads as faint, so this page draws them with the LineMaterial add-on, which allows any width.',
+    fits: '#99 (ink-outline mode to match Parchment). OutlinePass is the wrong tool for this.',
+    controls: [{ type: 'range', label: 'Line width', min: 1, max: 5, step: .1, value: 3, on: (v) => { inkMat.linewidth = v; } }],
+    side: (s) => { const on = s === 'after'; inkGroup.forEach((e) => { e.visible = on; }); floorGrid.visible = on; },
+    leave: () => { inkGroup.forEach((e) => { e.visible = false; }); floorGrid.visible = false; } },
+
+  { id: 'styles', group: 'Other looks', name: 'Halftone and pixel looks', addon: 'HalftonePass / RenderPixelatedPass', v: 'mixed',
+    cam: [[7, 8, 12], [7, 0, 4.5]],
+    sees: 'Alternative render styles. Halftone gives a comic-print feel that suits printed handouts. The pixel look matches the chunky retro style of Walk, so moving from Bird\'s-eye to Walk would feel like one game.',
+    touches: 'The whole picture, as a style choice beside the 2D map\'s Tactical, Parchment and Painted styles.',
+    cost: 'One pass each. HalftonePass exists in r128; RenderPixelatedPass needs the upgrade. Taste-dependent: worth one prototype round, not a commitment.',
+    fits: 'A sibling of #99 (ink-outline mode). Report item A10.',
+    controls: [{ type: 'buttons', options: ['Pixel', 'Halftone'], value: 'Pixel', rebuild: true, on: (v, d) => { d.style = v; } }],
+    init: (d) => { d.style = d.style || 'Pixel'; },
+    after: (d, cam) => d.style === 'Halftone'
+      ? { pre: [new HalftonePass({ shape: 1, radius: 5, rotateR: Math.PI / 12, rotateB: Math.PI / 12 * 2, rotateG: Math.PI / 12 * 3, scatter: 0, blending: 1, blendingMode: 1, greyscale: false })] }
+      : { render: new RenderPixelatedPass(7, room, cam, { normalEdgeStrength: .6, depthEdgeStrength: .6 }) } },
+
+  { id: 'instancing', group: 'Speed on big maps', name: 'One draw for many copies', addon: 'InstancedMesh (core)', v: 'r128',
+    cam: [[0, 22, 34], [0, 0, 0]], scene: 'forest',
+    sees: 'With normal colours the two halves look the same, which is the point: the saving is invisible. "Colour each draw" paints every separate drawing job its own colour. The left half turns into confetti, because each of its 3,600 tree parts is its own job. The right half shows two colours, because all trunks are one job and all crowns are another. Fewer jobs keep big outdoor maps smooth to orbit.',
+    controls: [{ type: 'buttons', options: ['Colour each draw', 'Normal colours'], value: 'Colour each draw', on: (v) => colourDraws(v === 'Colour each draw') }],
+    touches: 'Repeated objects: trees, rocks, crates, barrels, pillars. Bird\'s-eye already batches repeated parts. @three.ez/instanced-mesh (after the upgrade) adds per-copy culling and simpler shapes at a distance.',
+    cost: 'Saves work rather than costing it. The counts below are the draw calls each half needed for its last frame.',
+    fits: 'The speed limit on #50 (a model for every catalog type). Report item B5.',
+    side: (s) => { treesSeparate.visible = s === 'before'; treesInstanced.visible = s === 'after'; },
+    enter: () => colourDraws(true), leave: () => colourDraws(false),
+    stats: true },
+];
+
+function look(p, t) { mainCam.position.set(...p); controls.target.set(...t); controls.update(); }
+const TOUR = [[[7, 2.2, 4.8], [7, .7, 1.4]], [[10.8, 2, 2.6], [13.1, .8, 1.6]], [[3.4, 2.6, 6.2], [2.2, 0, 8.8]], [[7, 9, 13], [7, 0, 4.5]]];
+// Debug colours for the instancing comparison: one colour per draw call.
+function colourDraws(on) {
+  treesSeparate.children.forEach((m, i) => {
+    m.userData.orig ||= m.material;
+    m.material = on ? (m.userData.dbg ||= new THREE.MeshLambertMaterial({ color: new THREE.Color().setHSL((i * .6180339) % 1, .8, .55) })) : m.userData.orig;
+  });
+  treesInstanced.children.forEach((m, i) => {
+    m.userData.orig ||= m.material;
+    m.material = on ? (m.userData.dbg ||= new THREE.MeshLambertMaterial({ color: i ? 0x4fa8ff : 0xff8a3a })) : m.userData.orig;
+  });
+}
+// Screen position of an object's top, in viewer pixels, for the clicking comparison's pointer tip.
+function anchor(g) {
+  const b = new THREE.Box3().setFromObject(g), p = new THREE.Vector3((b.min.x + b.max.x) / 2, b.max.y, (b.min.z + b.max.z) / 2).project(mainCam);
+  return { x: (p.x * .5 + .5) * view.w, y: (-p.y * .5 + .5) * view.h };
+}
+function showTip(g, x, y) {
+  const i = g.userData.info, tip = $('pick');
+  tip.innerHTML = '<b>' + i.name + '</b>' + i.lines.join('<br>'); tip.style.display = 'block';
+  tip.style.left = Math.max(view.split * view.w + 6, Math.min(view.w - 270, x)) + 'px'; tip.style.top = Math.max(6, Math.min(view.h - 80, y)) + 'px';
+}
+
+/* ---------- composing the two halves ---------- */
+const view = { w: 1, h: 1, split: .5 };
+const comp = new THREE.ShaderMaterial({
+  uniforms: { tA: { value: null }, tB: { value: null }, split: { value: .5 }, res: { value: new THREE.Vector2(1, 1) } },
+  vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
+  fragmentShader: 'uniform sampler2D tA, tB; uniform float split; uniform vec2 res; varying vec2 vUv; void main(){ vec4 c = vUv.x < split ? texture2D(tB, vUv) : texture2D(tA, vUv); if (abs(vUv.x - split) * res.x < 1.2) c = vec4(0.79, 0.64, 0.36, 1.0); gl_FragColor = c; }',
+  depthTest: false, depthWrite: false,
+});
+const quadScene = new THREE.Scene(), quadCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+quadScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), comp));
+
+function makeComposer(scene, cam, parts = {}) {
+  const c = new EffectComposer(renderer); c.renderToScreen = false;
+  c.addPass(parts.render || new RenderPass(scene, cam));
+  (parts.pre || []).forEach((p) => c.addPass(p));
+  c.addPass(new OutputPass());
+  (parts.post || []).forEach((p) => c.addPass(p));
+  c.setPixelRatio(renderer.getPixelRatio()); c.setSize(view.w, view.h); return c;
+}
+
+let cur = null, before = null, after = null, state = {};
+function build() {
+  if (before) before.dispose(); if (after) after.dispose();
+  const scene = cur.scene === 'forest' ? forest : room, cb = cur.cams ? camB : mainCam, ca = cur.cams ? camA : mainCam;
+  before = makeComposer(scene, cb);
+  after = makeComposer(scene, ca, cur.after ? cur.after(state, ca) : {});
+}
+function select(id) {
+  if (cur && cur.leave) cur.leave(state);
+  cur = DEMOS.find((d) => d.id === id) || DEMOS[0]; state = {};
+  if (cur.init) cur.init(state);
+  if (cur.enter) cur.enter(state);
+  const [p, t] = cur.cam; mainCam.position.set(...p); controls.target.set(...t); controls.update(); camA.position.copy(mainCam.position); camA.quaternion.copy(mainCam.quaternion); camB.position.copy(mainCam.position); camB.quaternion.copy(mainCam.quaternion);
+  build();
+  document.querySelectorAll('nav button').forEach((b) => b.setAttribute('aria-current', String(b.dataset.id === cur.id)));
+  $('title').textContent = cur.name;
+  const vb = $('badge'); vb.className = 'badge ' + (cur.v === 'r128' ? 'r128' : 'r187');
+  vb.textContent = cur.v === 'r128' ? 'Works on r128 today' : cur.v === 'both' ? 'r128 version exists; shown with r187' : 'Part needs the r187 upgrade';
+  $('addon').textContent = cur.addon;
+  $('tagL').textContent = cur.id === 'glide' ? 'Today: a cut' : 'Without';
+  $('tagR').textContent = 'With ' + cur.addon.split(' (')[0];
+  for (const k of ['sees', 'touches', 'cost', 'fits']) $(k).textContent = cur[k];
+  $('hint').textContent = cur.hint || 'Drag the round handle to compare. Drag elsewhere to turn the view; scroll to zoom.';
+  $('statL').hidden = $('statR').hidden = !cur.stats;
+  $('pick').style.display = 'none'; shared.hover = null;
+  renderControls();
+  if (location.hash.slice(1) !== cur.id) history.replaceState(null, '', '#' + cur.id);
+}
+function renderControls() {
+  const box = $('controls'); box.replaceChildren();
+  for (const c of cur.controls || []) {
+    if (c.type === 'range') {
+      const l = document.createElement('label'), i = document.createElement('input');
+      Object.assign(i, { type: 'range', min: c.min, max: c.max, step: c.step, value: c.value }); i.oninput = () => c.on(+i.value, state);
+      l.append(c.label, i); box.append(l); c.on(c.value, state);
+    } else if (c.type === 'buttons') {
+      const current = state['_' + c.options.join()] || c.value;
+      for (const o of c.options) {
+        const b = document.createElement('button'); b.type = 'button'; b.textContent = o; b.setAttribute('aria-pressed', String(o === current));
+        b.onclick = () => { state['_' + c.options.join()] = o; c.on(o, state); if (c.rebuild) build(); box.querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', String(x === b))); };
+        box.append(b);
+      }
+    } else if (c.type === 'button') {
+      const b = document.createElement('button'); b.type = 'button'; b.textContent = c.label; b.onclick = () => c.on(null, state); box.append(b);
+    }
+  }
+}
+
+/* ---------- layout and input ---------- */
+function resize() {
+  const r = viewer.getBoundingClientRect(); view.w = Math.max(2, Math.round(r.width)); view.h = Math.max(2, Math.round(r.height));
+  renderer.setSize(view.w, view.h, false);
+  for (const c of [mainCam, camA, camB]) { c.aspect = view.w / view.h; c.updateProjectionMatrix(); }
+  if (before) before.setSize(view.w, view.h); if (after) after.setSize(view.w, view.h);
+  labelRenderer.setSize(view.w, view.h);
+  comp.uniforms.res.value.set(view.w * renderer.getPixelRatio(), view.h);
+  setSplit(view.split);
+}
+function setSplit(s) {
+  view.split = Math.min(1, Math.max(0, s)); comp.uniforms.split.value = view.split;
+  $('handle').style.left = (view.split * 100) + '%'; $('handle').setAttribute('aria-valuenow', String(Math.round(view.split * 100)));
+  $('labels').style.clipPath = `inset(0 0 0 ${view.split * 100}%)`;
+}
+new ResizeObserver(resize).observe(viewer);
+{ const h = $('handle'); let drag = false;
+  h.addEventListener('pointerdown', (e) => { drag = true; h.setPointerCapture(e.pointerId); e.stopPropagation(); });
+  h.addEventListener('pointermove', (e) => { if (drag) { const r = viewer.getBoundingClientRect(); setSplit((e.clientX - r.left) / r.width); } });
+  h.addEventListener('pointerup', () => { drag = false; });
+  h.addEventListener('keydown', (e) => { if (e.key === 'ArrowLeft') setSplit(view.split - .05); if (e.key === 'ArrowRight') setSplit(view.split + .05); });
+}
+const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
+canvas.addEventListener('pointermove', (e) => {
+  if (!cur || !cur.pick) return;
+  const r = viewer.getBoundingClientRect(), x = (e.clientX - r.left) / r.width, y = (e.clientY - r.top) / r.height, tip = $('pick');
+  if (x < view.split) { shared.hover = null; tip.style.display = 'none'; return; }
+  shared.lastPoint = performance.now();
+  ndc.set(x * 2 - 1, -(y * 2 - 1)); ray.setFromCamera(ndc, mainCam);
+  const hit = ray.intersectObjects(pickables, true)[0];
+  let g = hit && hit.object; while (g && !g.userData.info) g = g.parent;
+  shared.hover = g || null;
+  if (g) showTip(g, e.clientX - r.left + 14, e.clientY - r.top + 14);
+  else tip.style.display = 'none';
+});
+canvas.addEventListener('pointerleave', () => { shared.hover = null; shared.lastPoint = -1e9; });
+// Invisible stand-ins so the pool and the lava can be picked.
+for (const [g, w, d] of [[pool, 3, 1.7], [lavaZone, 1.2, 5]]) { const m = new THREE.Mesh(new THREE.BoxGeometry(w, .2, d), new THREE.MeshBasicMaterial({ visible: false })); g.add(m); }
+
+/* ---------- navigation ---------- */
+{ const nav = $('nav'); let last = '';
+  for (const d of DEMOS) {
+    if (d.group !== last) { const h = document.createElement('h2'); h.textContent = d.group; nav.append(h); last = d.group; }
+    const b = document.createElement('button'); b.type = 'button'; b.dataset.id = d.id;
+    b.innerHTML = d.name + '<small>' + d.addon + '</small>'; b.onclick = () => select(d.id); nav.append(b);
+  }
+}
+
+/* ---------- the frame loop ---------- */
+const t0 = performance.now();
+function frame() {
+  requestAnimationFrame(frame);
+  if (document.hidden || !cur) return;
+  const t = (performance.now() - t0) / 1000;
+  controls.update();
+  if (!cur.cams) { camA.position.copy(mainCam.position); camA.quaternion.copy(mainCam.quaternion); }
+  else if (!state.anim) { camA.position.copy(mainCam.position); camA.quaternion.copy(mainCam.quaternion); camB.position.copy(mainCam.position); camB.quaternion.copy(mainCam.quaternion); }
+  if (!reduced) {
+    flames.forEach((f, i) => { f.scale.set(1, 1 + .12 * Math.sin(t * 9 + i * 1.7), 1); });
+    pointLights.forEach((l, i) => { l.intensity = l.userData.base * (1 + .08 * Math.sin(t * 7 + i * 2.3)); });
+    crystal.rotation.y = t * .6;
+  }
+  if (cur.update) cur.update(t, state);
+  if (cur.side) cur.side('before', state);
+  renderer.info.reset(); before.render(); const callsB = renderer.info.render.calls;
+  if (cur.side) cur.side('after', state);
+  renderer.info.reset(); after.render(); const callsA = renderer.info.render.calls;
+  comp.uniforms.tB.value = before.readBuffer.texture; comp.uniforms.tA.value = after.readBuffer.texture;
+  renderer.setRenderTarget(null); renderer.render(quadScene, quadCam);
+  if (cur.id === 'labels') labelRenderer.render(room, mainCam);
+  if (cur.stats) { $('statL').textContent = callsB.toLocaleString() + ' draw calls'; $('statR').textContent = callsA.toLocaleString() + ' draw calls'; }
+}
+$('labels').style.display = 'none';
+resize();
+select(location.hash.slice(1) || DEMOS[0].id);
+frame();
+window.__addons = { select, setSplit, demos: DEMOS.map((d) => d.id), ready: true };
+</script>
+<script>
+  // If the modules cannot load (no internet), say so instead of showing a blank page.
+  setTimeout(() => { if (!window.__addons) document.querySelector('main').insertAdjacentHTML('afterbegin', '<p class="error">The 3D comparisons did not load. This page needs an internet connection to fetch three.js from jsDelivr.</p>'); }, 8000);
+</script>
+</body>
+</html>
