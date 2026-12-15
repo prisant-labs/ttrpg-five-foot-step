@@ -509,9 +509,9 @@ Bird's-eye shows the current map in a three.js viewer, inside the editor where t
 | Esc, or the Map button | Back to the Map view. |
 | The level button | Picks the level the cutaway shows. |
 
-**Fly through** takes the DM’s camera over the current level. Use Stacked and switch off Reduce motion to fly. A single hall or open landscape gets a slow lap. Any key or click stops at the current view. Let the flight finish to glide back to the starting view.
+**Fly through** takes the DM’s camera over the current level. Use Stacked and switch off Reduce motion to fly. A single hall or open landscape gets a slow lap around the area with floor. The tour keeps up to 16 rooms and skips rooms at the end if the route would take more than 60 seconds. The tour shows the DM's own view, with traps, DM markers and creatures. For players, use Photo. Any key or click stops at the current view. Let the flight finish to glide back to the starting view.
 
-**Photo** saves a miniature PNG of the current level, sharp across the middle with softer foreground and background. Open the map from the editor and choose Stacked. The handout uses the editor’s Player copy with creatures off. Secret doors look like walls. An enclosed room’s floor is still visible from above. The filename contains only the level number, for example `handout-birdseye-level-1.png`.
+**Photo** saves a miniature PNG of the current level, sharp across the middle with softer foreground and background. Open the map from the editor and choose Stacked. The handout uses the editor’s Player copy with creatures off. Secret doors look like walls. An enclosed room behind a secret door still shows from above, with its floor, furniture and lights, as it does in the editor's Player copy. If the browser has too little room for a photo, use Export with the Player copy. The filename contains only the level number, for example `handout-birdseye-level-1.png`.
 
 The bar along the bottom also holds **Refresh** and **New tab**. Bird's-eye shows the map as it was at the last Refresh, so edits made since do not appear until you refresh. New tab opens the same view in its own browser tab.
 

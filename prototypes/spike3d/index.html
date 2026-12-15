@@ -43,7 +43,7 @@ html.lift body { background: transparent; }
 html.lift #gl { opacity: 0; }
 html.lift #info, html.lift #help { visibility: hidden; }
 #photoCover { position: absolute; inset: 0; pointer-events: none; opacity: 0; }
-#dioramaStatus { position: absolute; bottom: 88px; left: 50%; transform: translateX(-50%); max-width: 94%; background: var(--panel); color: var(--text); border-radius: 5px; padding: 6px 12px; text-align: center; pointer-events: none; }
+#dioramaStatus { position: absolute; bottom: 88px; left: 50%; transform: translateX(-50%); width: max-content; max-width: 94%; box-sizing: border-box; background: var(--panel); color: var(--text); border-radius: 5px; padding: 6px 12px; text-align: center; pointer-events: none; }
 #dioramaStatus:empty { display: none; }
 @media (max-width: 1200px) { #bFly span { display: none; } }
 </style>
@@ -1593,7 +1593,7 @@ function batchProps(g, props, flames, lights) {
     if (e.list.length < 2) continue; // a part used once gains nothing from instancing
     const base = e.geo; if (!base.boundingSphere) base.computeBoundingSphere();
     // a geometry that shares the same buffers but carries a bounding sphere around its own tile, which is what culling reads (r128 ignores instance positions)
-    const geo = new THREE.BufferGeometry(); geo.index = base.index; for (const k in base.attributes) geo.setAttribute(k, base.attributes[k]); base.groups.forEach((x) => geo.addGroup(x.start, x.count, x.materialIndex));
+    const geo = new THREE.BufferGeometry(); geo.userData.tileSource = base; geo.index = base.index; for (const k in base.attributes) geo.setAttribute(k, base.attributes[k]); base.groups.forEach((x) => geo.addGroup(x.start, x.count, x.materialIndex));
     const box = new THREE.Box3(), c = new THREE.Vector3(), spheres = [];
     const im = new THREE.InstancedMesh(geo, e.m, e.list.length);
     e.list.forEach((o, i) => { im.setMatrixAt(i, o.matrixWorld); c.copy(base.boundingSphere.center).applyMatrix4(o.matrixWorld); const r = base.boundingSphere.radius * o.matrixWorld.getMaxScaleOnAxis(); spheres.push([c.x, c.y, c.z, r]); box.expandByPoint(P.set(c.x - r, c.y - r, c.z - r)); box.expandByPoint(P.set(c.x + r, c.y + r, c.z + r));
@@ -1899,7 +1899,7 @@ function tourRooms(lv) {
     else west[e.y * (w + 1) + e.x] = 1;
   }
   const ids = new Int32Array(n), queue = new Int32Array(n), rooms = [];
-  let id = 0, floorCount = 0;
+  let id = 0, floorCount = 0, left = w, right = 0, top = h, bottom = 0;
   for (let start = 0; start < n; start++) {
     if (!floor[start] || ids[start]) continue;
     let head = 0, tail = 0, sx = 0, sz = 0;
@@ -1909,6 +1909,8 @@ function tourRooms(lv) {
     while (head < tail) {
       const i = queue[head++], x = i % w, z = Math.floor(i / w);
       sx += x; sz += z;
+      left = Math.min(left, x); right = Math.max(right, x + 1);
+      top = Math.min(top, z); bottom = Math.max(bottom, z + 1);
       if (x && !west[z * (w + 1) + x]) visit(i - 1);
       if (x + 1 < w && !west[z * (w + 1) + x + 1]) visit(i + 1);
       if (z && !north[i]) visit(i - w);
@@ -1944,12 +1946,12 @@ function tourRooms(lv) {
     const a = ids[i], b = ids[i - (e.side === "n" ? w : 1)], key = [Math.min(a,b), Math.max(a,b)].join(",");
     if (a && b && a !== b && !links.has(key)) links.set(key, new THREE.Vector3(e.x + (e.side === "n" ? 0.5 : 0), 0, e.y + (e.side === "w" ? 0.5 : 0)));
   }
-  return { floorCount, total: rooms.length, order, links };
+  return { floorCount, total: rooms.length, order, links, left, right, top, bottom };
 }
 function makeTour(lv) {
-  const { floorCount, total, order, links } = tourRooms(lv);
+  const { floorCount, total, order, links, left, right, top, bottom } = tourRooms(lv);
   if (!floorCount) return null;
-  const { w, h } = lv.nav, glide = 1.5, ease = 0.75;
+  const glide = 1.5, ease = 0.75;
   const maxLength = (60 - glide - ease) * 6;
   let curve, length;
   while (order.length >= 2) {
@@ -1968,14 +1970,14 @@ function makeTour(lv) {
     order.pop();
   }
   const lap = order.length < 2;
-  if (lap) length = Math.min(Math.min(w, h) * 0.25 * TAU, maxLength);
+  if (lap) length = Math.min(Math.min(right - left, bottom - top) * 0.25 * TAU, maxLength);
   const duration = limit(length / 2 + glide + ease, lap ? 13 : 8, 60);
   const speed = length / (duration - glide - ease);
   const steps = Math.max(lap ? 32 : 2, Math.ceil(length * 4)), path = new Float64Array((steps + 1) * 3);
   const point = new THREE.Vector3();
   for (let i = 0; i <= steps; i++) {
     const t = i / steps, j = i * 3;
-    if (lap) { path[j] = w / 2 + length / TAU * Math.cos(t * TAU); path[j + 1] = h / 2 + length / TAU * Math.sin(t * TAU); }
+    if (lap) { path[j] = (left + right) / 2 + length / TAU * Math.cos(t * TAU); path[j + 1] = (top + bottom) / 2 + length / TAU * Math.sin(t * TAU); }
     else { curve.getPointAt(t, point); path[j] = point.x; path[j + 1] = point.z; }
   }
   const cap = 0.6 * length / (steps * speed);
@@ -2025,6 +2027,7 @@ const editorOnly = "For a player photo, open this map from the editor.";
 let sourceReason = editorOnly;
 function readPlayer(hand, map) {
   sourceReason = "This hand-over has no Player copy. Refresh Bird’s-eye in the editor.";
+  if (hand.player === null) sourceReason = "This map is too large for a player photo in this browser. Use Export with the Player copy.";
   if (!hand.player) return;
   sourceReason = "The Player copy does not match this map. Refresh Bird’s-eye.";
   try {
@@ -2045,11 +2048,34 @@ function swapRoot(next) {
 }
 function restoreWorld() {
   if (dmWorld) { swapRoot(dmWorld); dmWorld = null; }
+  if (world) flameSink = world.levels[world.levels.length - 1].flames;
+}
+function disposePhotoWorld() {
+  const shared = new Set(), owned = new Set();
+  world.root.traverse(o => {
+    if (o.geometry) { shared.add(o.geometry); shared.add(o.geometry.userData.tileSource); }
+    if (o.material) shared.add(o.material);
+  });
+  photoWorld.root.traverse(o => {
+    if (o.isInstancedMesh) o.dispose(); // r128 keeps the instance matrix and colours on the mesh
+    if (o.shadow) o.shadow.dispose(); // releases a light's own render targets, if allocated
+    if (o.material && !shared.has(o.material)) owned.add(o.material);
+    const g = o.geometry;
+    if (!g || shared.has(g)) return;
+    if (g.userData.tileSource) {
+      // A tile owns its bounding sphere and vertex bindings. Its index and attributes belong to the source.
+      g.setIndex(null);
+      for (const name of Object.keys(g.attributes)) g.deleteAttribute(name);
+    }
+    owned.add(g);
+  });
+  for (const resource of owned) resource.dispose();
+  for (const lv of photoWorld.levels) if (lv.bake) lv.bake.tex.dispose();
 }
 function resetDiorama() {
   restoreWorld(); stopFlight();
   if (shot) shot = null;
-  if (photoWorld) for (const lv of photoWorld.levels) if (lv.bake) lv.bake.tex.dispose();
+  if (photoWorld) disposePhotoWorld();
   photoWorld = null; playerMap = null; sourceReason = editorOnly; rawCapture = null;
 }
 function copyPivot(dest, src) {
@@ -2086,7 +2112,10 @@ function preparePhoto() {
 function beforeDioramaFrame(now) {
   if (dmWorld) { restoreWorld(); shot = null; refusePhoto("Could not take the photo. Try again."); }
   if (flight) flyFrame(now);
-  if (shot && shot.pending) preparePhoto();
+  if (shot && shot.pending) {
+    try { preparePhoto(); }
+    catch (e) { shot = null; restoreWorld(); refusePhoto("Could not take the photo. Try again."); }
+  }
 }
 function takePhoto() {
   if (shot) { notice("Already saving a photo…"); return; }
@@ -2166,8 +2195,8 @@ function afterDioramaFrame() {
     finally { restoreWorld(); }
   } else if (coverPending) {
     coverPending = false;
-    $("photoCover").style.transition = FX.reduced ? "none" : "opacity 250ms";
-    $("photoCover").style.opacity = "0";
+    const cover = $("photoCover");
+    if (cover) { cover.style.transition = FX.reduced ? "none" : "opacity 250ms"; cover.style.opacity = "0"; }
   }
 }
 $("bPhoto").onclick = takePhoto; $("bFly").onclick = fly;

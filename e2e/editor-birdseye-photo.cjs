@@ -24,6 +24,51 @@ async function main() {
     await page.evaluate(() => Gridwalk.Editor.setMap(Gridwalk.Generators.sample('dungeon')));
     const map = () => page.evaluate(() => JSON.stringify(Gridwalk.Model.serialize(Gridwalk.Editor.state.map)));
     const canvas = () => page.evaluate(() => document.querySelector('#cv').toDataURL());
+    // Exercise the real hand-over with a known hidden marker, creature, trap and cell note.
+    // Plain expected contents keep this independent of the implementation of playerView.
+    await page.evaluate(() => {
+      const { Model, Editor, UI } = Gridwalk, sample = Editor.state.map;
+      const fixture = Model.makeMap({settingId:'dungeon', width:8, height:8});
+      const level = fixture.levels[0];
+      level.cells[1][1] = Model.makeCell('stone');
+      level.cells[1][1].note = 'Hidden ledger';
+      for (const [i,id] of ['boss','goblin','spike_trap','chest'].entries()) {
+        level.cells[2][i] = Model.makeCell('stone');
+        level.objects.push(Model.makeObject(id,i,2));
+      }
+      Editor.setMap(fixture);
+      try {
+        if (!UI.handoff3d()) throw Error('Secrecy fixture hand-over failed');
+        const hand = JSON.parse(localStorage.getItem('gridwalk.handoff3d'));
+        const dm = JSON.parse(hand.json).levels[0], player = JSON.parse(hand.player).levels[0];
+        if (!dm.cells[1][1].note || dm.objects.length !== 4) throw Error('Secrecy fixture lost its controls');
+        if (player.objects.length !== 1 || player.objects[0].typeId !== 'chest' ||
+            player.cells.some(row => row.some(cell => cell && cell.note))) throw Error('Player hand-over contains a secret or lost the chest');
+
+        // A later edit can outgrow even the reserved 512 Ki characters. Model a store where
+        // that edit fits beside the DM hand-over alone, and exercise the editor's actual edit and autosave.
+        const key = 'gridwalk.handoff3d', saveKey = 'gridwalk.autosave.v1';
+        const handLength = localStorage.getItem(key).length, initial = Gridwalk.IO.toJSON(fixture).length;
+        const allowance = handLength + initial + 512 * 1024, write = Storage.prototype.setItem;
+        let attempts = 0;
+        try {
+          Storage.prototype.setItem = function(k,v) {
+            if (k === saveKey) {
+              attempts++;
+              if (localStorage.getItem(key).length + v.length > allowance) throw new DOMException('Full','QuotaExceededError');
+            }
+            return write.call(this,k,v);
+          };
+          Editor.updateCell(1,1,cell => { cell.note = 'x'.repeat(512 * 1024 + 128); });
+          const expected = Gridwalk.IO.toJSON(fixture);
+          if (expected.length + handLength <= allowance) throw Error('Large edit control must exhaust the reserve');
+          Gridwalk.IO.flushAutosave(true);
+          if (attempts !== 1 || localStorage.getItem(saveKey) !== expected) throw Error('Photo storage displaced an autosave');
+        } finally { Storage.prototype.setItem = write; localStorage.removeItem(saveKey); }
+      } finally { Editor.setMap(sample); }
+    });
+    console.log('PASS independent Player hand-over keeps the chest and removes the boss, goblin, spike trap and cell note');
+    console.log('PASS an edit beyond the 512 Ki reserve autosaves beside the retired hand-over');
     const before = await map();
     const el = id => page.locator('#'+id);
     const waitClosed = () => page.waitForFunction(() => !document.querySelector('.view3d iframe'));
@@ -198,13 +243,13 @@ async function main() {
     await page.evaluate(()=>{
       const write=Storage.prototype.setItem;
       Storage.prototype.setItem=function(key,value) {
-        if(key==='gridwalk.handoff3d' && Object.hasOwn(JSON.parse(value),'player'))throw new DOMException('Test storage quota','QuotaExceededError');
+        if(key==='gridwalk.handoff3d' && typeof JSON.parse(value).player==='string')throw new DOMException('Test storage quota','QuotaExceededError');
         return write.call(this,key,value);
       };
     });
     frame=await open();
-    assert.equal(await page.evaluate(()=>Object.hasOwn(JSON.parse(localStorage.getItem('gridwalk.handoff3d')),'player')),false);
-    await page.click('#btnPhoto3d');await frame.waitForFunction(()=>/no Player copy/.test(Spike.photo.reason));
+    assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('gridwalk.handoff3d')).player),null);
+    await page.click('#btnPhoto3d');await frame.waitForFunction(()=>/too large.*Export with the Player copy/.test(Spike.photo.reason));
     console.log('PASS storage fallback opens the DM map and refuses a player photo');
   }finally{await browser.close();}
 }

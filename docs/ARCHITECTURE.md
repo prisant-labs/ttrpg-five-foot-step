@@ -530,9 +530,9 @@ The Bird's-eye viewer is `prototypes/spike3d/index.html`, a separate page that l
 
 ### Handing over the map
 
-1. The editor writes the map to `localStorage["gridwalk.handoff3d"]` as `{ at, level, json, creatures?, player? }`. The optional `player` string is the map serialized with each level passed through `playerView` with creatures off. If storage fills up, the editor retries without `player`.
+1. The editor writes the map to `localStorage["gridwalk.handoff3d"]` as `{ at, level, json, creatures?, player? }`. The optional `player` string is the map serialized with each level passed through `playerView` with creatures off. The editor checks the write with space for the next autosave and 512 Ki spare characters. If it will not fit, `player: null` tells the viewer to suggest Export. At the quota boundary the optional timestamp can be omitted. Editing or replacing the map retires the stored copy before autosave. An open viewer retains its snapshot.
 2. It adds a frame over the map area, pointed at `prototypes/spike3d/?from=editor&embed=1`.
-3. The viewer takes one snapshot, validates the Player copy’s level IDs in order, and builds the DM scene. On the first photo it builds the Player copy through the same level builder. It swaps in the player world for one drawing frame, copies the canvas and restores the DM world. A later map load releases the photo world and its baked light textures.
+3. The viewer takes one snapshot, validates the Player copy’s level IDs in order, and builds the DM scene. On the first photo it builds the Player copy through the same level builder. It swaps in the player world for one drawing frame, copies the canvas and restores the DM world. A later map load disposes of the photo world’s instance buffers, private geometry, materials and baked light textures while preserving the shared scene resources.
 
 This needs both pages on one origin. From a `file:` page the editor refuses and says why.
 

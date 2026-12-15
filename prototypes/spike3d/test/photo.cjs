@@ -52,7 +52,12 @@ async function photo(page, before, level) {
   const n=level ?? await page.evaluate(()=>Spike.state.level+1);
   assert.equal(download.suggestedFilename(),'handout-birdseye-level-'+n+'.png');
   const png=fs.readFileSync(await download.path()),raw=bytes(await page.evaluate(()=>Spike.photo.raw));
-  for(const text of ['SPOILER','SPOILER VAULT','SPOILER CELLAR','SPOILER SECRET NOTE','SPOILER SECRET CHEST'])assert.ok(!png.includes(Buffer.from(text)));
+  // Metadata only. The separate spoiler/clean pixel comparison checks the compressed image.
+  for (let i=8; i<png.length; i+=12+png.readUInt32BE(i)) {
+    const type=png.toString('ascii',i+4,i+8);
+    assert.ok(!['tEXt','iTXt','zTXt','eXIf'].includes(type),'Handout PNG has no descriptive metadata: '+type);
+    if (type!=='IDAT') assert.ok(!png.subarray(i+8,i+8+png.readUInt32BE(i)).includes('SPOILER'),'PNG metadata contains no literal spoiler text');
+  }
   return {raw,png};
 }
 async function spoiler(browser) {
@@ -123,7 +128,8 @@ async function unchanged(browser,name,reduced) {
       await b.evaluate(()=>{Spike.fly.start();Spike.fly.at(Spike.fly.tour.duration-0.05);__step(1);Spike.fly.tour.hold=false;__step(1,20100);});
       assert.equal(await b.evaluate(()=>Spike.fly.on),false);await compare('natural glide home');
     }
-    await b.evaluate(()=>{Spike.photo.failNext();Spike.photo.take();try{__step(1);}catch(e){if(e.message!=='Photo capture interrupted')throw e;}});
+    await b.evaluate(()=>{Spike.photo.failNext();Spike.photo.take();__step(1);});
+    assert.match(await b.locator('#dioramaStatus').textContent(),/Could not take the photo/);
     await compare('recovery after injected capture error');
   }finally{for(const p of pages)await p.close();}
 }
@@ -140,7 +146,7 @@ async function refused(page,reason) {
 async function refusals(browser) {
   const missing=JSON.parse(hand('clean'));delete missing.player;
   const mismatched={...missing,player:JSON.parse(hand('spoiler')).player};
-  for(const [name,raw,expected] of [[null,null,/from the editor/],['old',JSON.stringify(missing),/no Player copy/],['different',JSON.stringify(mismatched),/does not match/]]){
+  for(const [name,raw,expected] of [[null,null,/from the editor/],['old',JSON.stringify(missing),/Refresh Bird’s-eye in the editor/],['full',JSON.stringify({...missing,player:null}),/too large.*Export with the Player copy/],['different',JSON.stringify(mismatched),/does not match/]]){
     const p=await open(browser,name,{raw});try{await refused(p,expected);}finally{await p.close();}
   }
   const p=await open(browser,'clean');
@@ -172,13 +178,17 @@ function edgeStrength(img, start, end) {
   }
   return sum/edges;
 }
-function saturation(img) {
-  let total=0;
+function mapSaturation(img,raw) {
+  let total=0,count=0;
   for(let i=0;i<img.data.length;i+=4){
+    // Use the raw canvas background for both pictures so they measure exactly the same map pixels.
+    if(Math.abs(raw.data[i]-13)+Math.abs(raw.data[i+1]-17)+Math.abs(raw.data[i+2]-20)<=12)continue;
     const r=img.data[i],g=img.data[i+1],b=img.data[i+2],hi=Math.max(r,g,b);
     if(hi)total+=(hi-Math.min(r,g,b))/hi;
+    count++;
   }
-  return total/(img.width*img.height);
+  assert.ok(count>0 && count<img.width*img.height,'Map mask includes scenery and excludes background');
+  return total/count;
 }
 async function miniatureAndPictures(browser) {
   const template=await open(browser,'spoiler');
@@ -212,8 +222,9 @@ async function miniatureAndPictures(browser) {
       if(name==='st-orrins-rest'){
         pic('miniature-'+scale+'x',snap.png);
         const raw=PNG.sync.read(snap.raw),graded=PNG.sync.read(snap.png);
-        console.log('Real photo colour and detail',scale,'saturation',saturation(raw),saturation(graded),'band edges',edgeStrength(raw,0.35,0.65),edgeStrength(graded,0.35,0.65));
-        assert.ok(saturation(graded)>saturation(raw),'Mean saturation rises');
+        const before=mapSaturation(raw,raw),after=mapSaturation(graded,raw);
+        console.log('Real photo colour and detail',scale,'map-only saturation',before,after,'band edges',edgeStrength(raw,0.35,0.65),edgeStrength(graded,0.35,0.65));
+        assert.ok(after>before,'Mean saturation rises on map pixels');
         if(scale===2){
           const crop=new PNG({width:520,height:600});
           PNG.bitblt(graded,crop,Math.floor((graded.width-crop.width)/2),Math.floor(graded.height*0.35)-200,crop.width,crop.height,0,0);
@@ -327,17 +338,37 @@ async function stops(browser) {
   }finally{await p.close();await basePage.close();}
 }
 async function resources(browser) {
-  const a=await open(browser,'spoiler'),b=await open(browser,'spoiler',{main:true});
+  const a=await open(browser,'spoiler'),b=await open(browser,'spoiler');
   try{
     const snapshot=()=>a.evaluate(()=>({geo:Spike.photo.stats.geometries,tex:Spike.photo.stats.textures,heap:performance.memory?.usedJSHeapSize,cached:Spike.photo.cached}));
     for(const p of [a,b])await p.evaluate(()=>{Spike.fx.setLight(true);__step(2);});
     const samples=[await snapshot()];
-    await photo(a);samples.push(await snapshot());await photo(a);samples.push(await snapshot());
-    assert.equal(samples[1].geo,samples[2].geo,'Second photo geometry count');assert.equal(samples[1].tex,samples[2].tex,'Second photo texture count');
+    await a.evaluate(()=>{
+      window.__cover=document.querySelector('#photoCover');__cover.remove();
+      Spike.photo.take();__step(3);
+    });
+    assert.match(await a.locator('#dioramaStatus').textContent(),/Could not take the photo/);
+    await a.evaluate(()=>document.body.append(__cover));
+    for(let n=1;n<=10;n++){
+      await photo(a); const s=await snapshot();
+      if(n===1 || n===10)samples.push(s);
+      assert.equal(s.geo,samples[1].geo,'Geometry count after photo '+n);
+      assert.equal(s.tex,samples[1].tex,'Texture count after photo '+n);
+    }
+    console.log('PASS a failed preparation before the swap allows ten subsequent downloads');
+    const addedFlames=await a.evaluate(()=>{
+      const flames=Spike.world.levels.at(-1).flames, before=flames.length;
+      Spike.lowest('torch',1,1); // builds a torch through the existing stand-alone model probe
+      return flames.splice(before).length;
+    });
+    assert.ok(addedFlames>0,'After a photo, new flames join the DM world');
     for(const p of [a,b])await loadFile(p,path.join(out,'every-object.json'));
     samples.push(await snapshot());
-    console.log('GPU and heap before, first, second, reload',JSON.stringify(samples));
-    assert.equal(samples[3].cached,false);assert.equal(samples[3].tex,await b.evaluate(()=>__photoRenderer.info.memory.textures),'Reload texture count vs main');
+    const control=await b.evaluate(()=>__photoRenderer.info.memory);
+    console.log('GPU and heap before, first, tenth, reload',JSON.stringify(samples),'no-photo control',JSON.stringify(control));
+    assert.equal(samples[3].cached,false);
+    assert.equal(samples[3].tex,control.textures,'Reload texture count vs no photo');
+    assert.equal(samples[3].geo,control.geometries,'Reload geometry count vs no photo');
   }finally{await a.close();await b.close();}
 }
 async function pathsAndCalls(browser) {
@@ -357,6 +388,7 @@ async function pathsAndCalls(browser) {
     ['single cell',map('one-cell',1,1,()=>true),true,0],
     ['no floor',map('empty',3,3,()=>false),null,0],
     ['one room',map('hall',7,5,()=>true),true,0],
+    ['corner room',map('corner',30,30,(x,y)=>x>=1 && x<7 && y>=2 && y<7),true,0],
     ['open outdoor',map('field',40,30,(x,y)=>x<20||y<15),true,0],
     ['large level',map('large',200,200,(x,y)=>x<8 && y<8),true,0],
     ['many rooms',map('many',60,4,x=>x%3<2),false,4],
@@ -371,13 +403,14 @@ async function pathsAndCalls(browser) {
       Spike.fly.start();const f=Spike.fly.tour;
       if(!f)return null;
       const L=Spike.world.levels[Spike.state.level].L;
-      let turn=0,inside=true;
+      let turn=0,inside=true,floorSamples=0;
       for(let j=0;j<f.path.length;j+=3){
+        if(L.cells[Math.floor(f.path[j+1])]?.[Math.floor(f.path[j])])floorSamples++;
         if(j)turn=Math.max(turn,Math.abs(f.path[j+2]-f.path[j-1])*f.speed*f.steps/f.length);
         if(f.lap)inside &&= f.path[j]>=0 && f.path[j]<=L.width && f.path[j+1]>=0 && f.path[j+1]<=L.height;
       }
       const overFloor=f.rooms.every(r=>!!L.cells[Math.floor(r.z)]?.[Math.floor(r.x)]);
-      return {path:Array.from(f.path),turn,inside,overFloor,duration:f.duration,lap:f.lap,speed:f.speed,dropped:f.dropped,count:f.rooms.length};
+      return {path:Array.from(f.path),pathOverFloor:floorSamples/(f.steps+1),turn,inside,overFloor,duration:f.duration,lap:f.lap,speed:f.speed,dropped:f.dropped,count:f.rooms.length};
     });
   }
   try{
@@ -385,6 +418,7 @@ async function pathsAndCalls(browser) {
       for(const p of [a,b])await loadFile(p,file);
       const x=await tour(a),y=await tour(b);
       if(lap===null){assert.equal(x,null);assert.match(await a.locator('#dioramaStatus').textContent(),/no floor/);continue;}
+      if(name==='corner room') { assert.ok(x.pathOverFloor>=0.8,'Corner lap stays over the room'); console.log('Corner lap fraction over floor',x.pathOverFloor); }
       assert.deepEqual(x.path,y.path,name+' has the same path on both pages');
       assert.equal(x.lap,lap);assert.ok(x.inside && x.overFloor);assert.ok(x.turn<=0.600000001,name+' maximum turn '+x.turn);
       assert.ok(x.duration>=(lap?11:8) && x.duration<=60);assert.ok(x.speed<=6.000001);assert.ok(x.count<=16);

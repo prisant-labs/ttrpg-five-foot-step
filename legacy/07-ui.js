@@ -1559,6 +1559,21 @@ const UI = (() => {
     }
     return out;
   }
+  // The open viewer has its own snapshot. Once editing resumes, give its optional storage
+  // back before autosave, even if a large paste grows the map beyond the original reserve.
+  let checkStoredPlayer = true, editorMap = null;
+  function retirePlayerCopy() {
+    if (!checkStoredPlayer) return;
+    try {
+      const hand = JSON.parse(localStorage.getItem(HANDOFF_3D_KEY));
+      if (hand && "player" in hand) {
+        delete hand.player;
+        localStorage.setItem(HANDOFF_3D_KEY, JSON.stringify(hand));
+      }
+      checkStoredPlayer = false;
+    } catch (e) { /* storage may be unavailable */ }
+  }
+  window.addEventListener("storage", ev => { if (ev.key === HANDOFF_3D_KEY) checkStoredPlayer = true; });
   function handoff3d() {
     if (location.protocol === "file:") { toast("The 3D view works on the website, where the viewer sits next to the editor. Save this map, then load it in the 3D view there."); return false; }
     const st = S();
@@ -1566,8 +1581,19 @@ const UI = (() => {
       const payload = { at: Date.now(), level: st.levelIndex, json: IO.toJSON(st.map) }, cr = creaturesHandoff(st.map);
       if (cr) payload.creatures = cr;
       payload.player = IO.toJSON({ ...st.map, levels: st.map.levels.map((level) => playerView(level, { creatures: false })) });
-      try { localStorage.setItem(HANDOFF_3D_KEY, JSON.stringify(payload)); }
-      catch (e) { delete payload.player; localStorage.setItem(HANDOFF_3D_KEY, JSON.stringify(payload)); }
+      try {
+        const hand = JSON.stringify(payload), saved = localStorage.getItem("gridwalk.autosave.v1");
+        // Probe the real store atomically. Legal trailing JSON whitespace reserves the next autosave
+        // plus 512 Ki characters (10% of Chromium's localStorage allowance), then gives that space back.
+        const reserve = 512 * 1024 + Math.max(0, payload.json.length - (saved ? saved.length : 0));
+        localStorage.setItem(HANDOFF_3D_KEY, hand + " ".repeat(reserve));
+        localStorage.setItem(HANDOFF_3D_KEY, hand);
+      } catch (e) {
+        payload.player = null;
+        try { localStorage.setItem(HANDOFF_3D_KEY, JSON.stringify(payload)); }
+        catch (full) { delete payload.at; localStorage.setItem(HANDOFF_3D_KEY, JSON.stringify(payload)); } // fit the marker in the old timestamp's space
+      }
+      checkStoredPlayer = true;
       return true;
     }
     catch (e) { toast("This map is too large to hand over directly. Save it, then use Load map JSON in the 3D view."); return false; }
@@ -1754,8 +1780,12 @@ const UI = (() => {
     if (store.get("panel") === "closed") $("app").classList.add("hide-left");
     else if (window.matchMedia && window.matchMedia("(max-width: 860px)").matches) $("app").classList.add("hide-left"); // a narrow window starts with the map, not remembered
 
-    Bus.on("map", () => { refreshAll(); focusMap(); });
-    Bus.on("change", () => { renderTopbar(); renderCatalog(); renderProps(); renderStatus(); });
+    Bus.on("map", () => {
+      if (editorMap && editorMap !== S().map) retirePlayerCopy();
+      editorMap = S().map;
+      refreshAll(); focusMap();
+    });
+    Bus.on("change", () => { retirePlayerCopy(); renderTopbar(); renderCatalog(); renderProps(); renderStatus(); });
     Bus.on("selection", () => { linkLevelChoice = null; renderProps(); });
     // A tool key or a pick from elsewhere switches the panel to that drawing tool; it does not reopen a panel the DM closed.
     Bus.on("tool", () => {

@@ -427,7 +427,7 @@ To compare a different screenshot, add it to `SHOTS` in the script. First run th
 
 ### Bird’s-eye photos and fly-through
 
-`e2e/editor-birdseye-photo.cjs` runs in the phase 1 browser suite. It opens the real editor and viewer together, compares the hand-over with the editor’s Player copy, checks the storage fallback, measures the controls at four widths, and exercises mouse and keyboard input. The Space checks distinguish panning after a mouse click from activating Fly after reaching it by Tab.
+`e2e/editor-birdseye-photo.cjs` runs in the phase 1 browser suite. It opens the real editor and viewer together, compares the hand-over with the editor’s Player copy, independently checks that a planted marker, trap, creature and note are absent, checks autosave beyond the reserve and the storage fallback, measures the controls at four widths, and exercises mouse and keyboard input. The Space checks distinguish panning after a mouse click from activating Fly after reaching it by Tab.
 
 Chromium also saves pairs of DM previews and downloaded handouts for St. Orrin’s Rest, Greywatch Keep, Thornwood Hollow and a generated crypt in `e2e/out/`. They travel with the usual CI screenshot artifact. A browser without WebGL can still check the hand-over and both buttons.
 
@@ -439,7 +439,7 @@ node test/make-photo.cjs <map files...>
 node test/photo.cjs <baseline-viewer.html> [picture-directory]
 ```
 
-The fixture maker uses the real editor to write hand-overs into `test/out/`. The photo test serves the baseline at `/__main.html` on port 8127 and steps both viewers at the same clock. Software-rendered frame comparisons and PNG downloads are distinct from a test on a physical display.
+The fixture maker uses the real editor to write hand-overs into `test/out/`. The photo test serves the baseline at `/__main.html` on port 8127 and steps both viewers at the same clock. It checks a lap over a corner room, ten downloads after a failed preparation, geometry and texture counts after loading the next map against a no-photo control, and saturation on map pixels. The PNG metadata check is separate from the decoded spoiler-image comparison. The effects check samples actual animation frames for flame flicker. Software-rendered frame comparisons and PNG downloads are distinct from a test on a physical display.
 
 ### First-person A/B check
 

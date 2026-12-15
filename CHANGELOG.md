@@ -59,10 +59,10 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ### For developers
 
-- The phase 1 editor grew from 874,149 to 875,409 bytes (+1,260).
-- The editor’s 3D hand-over adds an optional serialized Player copy and retries without it if storage fills up.
+- The phase 1 editor grew from 874,149 to 876,937 bytes (+2,788), including 1,528 bytes for the review fixes.
+- The editor’s 3D hand-over reserves autosave space for the optional Player copy and retires it on edits. A size marker directs the DM to Export when the copy will not fit.
 - The Bird’s-eye bar sends Fly and Photo requests. Editor input tells the framed viewer to stop flying.
-- The viewer reads the hand-over once and releases the photo world when another map loads.
+- The viewer reads the hand-over once and releases photo-owned geometry, instance buffers, materials and light textures on the next map load. A failed preparation restores the DM view and allows another photo.
 - Two hooks around the viewer’s existing frame draw place the flight camera and capture the Player copy. The viewer exposes flight and photo test hooks.
 - The local 3D checks and the editor browser suite cover handout privacy, camera behaviour and controls. The viewer and testing guides describe the added controls, messages and checks.
 
