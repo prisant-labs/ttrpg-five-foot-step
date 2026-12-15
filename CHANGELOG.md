@@ -6,6 +6,7 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ### Added
 
+- Beta: Print a guide for your battle mat from File, Print mat sheet. It is a beta with rough edges: nobody has yet tried it on a real printer and battle mat, and the layout will need improvements. Choose levels and Letter or A4 paper. Copy walls, doors and objects square by square using the coordinates and key. Hatching shows every square a large object covers, even across two sheets. Saved PNGs record 300 dots per inch, like the standee sheets. Both copies leave creatures off. The Player copy leaves out notes, hidden traps, DM markers, DM labels and the map and level names, and prints secret doors as plain walls.
 - A map that uses one of the new settings, opened and saved in v0.5.1 or older, comes back as Dungeon. Keep using this version for those maps. The new settings are Dragon's lair, Haunted manor, Pirate cove, Sky island, Giant's hall, Fey glade, Prison, Lighthouse and sea cliffs, and Sunken ruins.
 - Generate Lighthouse and sea cliffs from Sea and shore. Climb the spiral stairs from the store room to the great lamp and telescope. A single-floor tower keeps the lamp downstairs. Stamp Lamp room, Keeper's quarters or Cliff landing from Buildings.
 - Generate Sunken ruins from Sea and shore. Follow shallow corridors into marble-rimmed pools, past coral, kelp and fallen columns. Stamp Drowned shrine, Coral garden or Flooded gallery from Dungeon. On a map with both sides 12 squares or shorter, the clam stands by itself, without its statue. On a map 7 squares high or less, such as 12×6, the clam can be missing.
@@ -71,6 +72,8 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ### For developers
 
+- A shared `.beta` label (one CSS rule in `legacy/head.html`) marks the mat sheet's File menu row and dialog heading. It is a visible label only: the button id `btnMatSheet` and the feature's name are unchanged, and `e2e/editor-mat-sheet.cjs` asserts that both labels show.
+- The mat reference sheet takes the standalone editor from 923,373 to 944,960 bytes (+21,587) against main at de25e46. It shares the standees’ print and download helpers: opening the mat dialog calls `IO.clearPrintPages`, as the standee dialog does, and its PNGs go through `IO.savePages`, so they carry the 300 dots per inch `pHYs` chunk.
 - The two shore settings take the standalone editor from 906,696 to 922,986 bytes (+16,290). Their map icons, Walk sprites, Bird's-eye models and matching Parchment colours are drawn in code.
 - The tower generator can select floor names, floor materials, room and yard furnishings, an open floor plan, a northern shore and whether to link a portal. The keeper's chair faces the desk. Shore gear checks every rotated square, and busy floors mix provisions and equipment.
 - Room generators can keep a path through furnished rooms, leave doors unlocked, reserve squares for stairs before dressing and scatter missing first-floor pieces. The flooded hall keeps a marble margin around the shallows and places its deep pool clear of the start and stairs. The drowned shrine keeps its clam and statue together.
