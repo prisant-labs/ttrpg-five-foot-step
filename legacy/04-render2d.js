@@ -698,7 +698,7 @@ const Render2D = (() => {
       c.restore();
     },
     giant_chair(c, w, h) {
-      c.save(); c.scale(w, h);
+      c.save(); c.translate(w, h); c.scale(-w, -h);
       kBlock(c, 0.17, 0.23, 0.66, 0.63, MAT.wood);
       kBlock(c, 0.12, 0.10, 0.76, 0.22, MAT.woodDk);
       for (const x of [0.13, 0.74]) kBlock(c, x, 0.32, 0.13, 0.42, MAT.woodDk);

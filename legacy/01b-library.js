@@ -90,7 +90,7 @@ const Library = (() => {
     P("giants_hall_bedroom", "Giant's bedchamber", "Rooms", 7, 7, "F 0 0 6 6 straw; W 0 0 6 6; D 5 6 s wood; giant_bed 1 1; chest 5 2; treasure_pile 4 0"),
     P("fey_glade_court", "Fey court", "Nature", 7, 7, "F 0 0 6 6 moss; F 2 2 4 4 leaves; toadstool_ring 2 2; living_arch 2 5; briar_throne 3 1; moonbloom 1 4; moonbloom 5 4; obelisk 0 1; obelisk 6 1"),
     P("fey_glade_pool", "Wisp pool", "Nature", 6, 5, "F 0 0 5 4 grass; F 1 1 4 3 shallows; F 2 2 3 2 water; wisp_light 2 2; moonbloom 1 0; moonbloom 4 4; living_arch 3 0"),
-    P("fey_glade_ring", "Moonlit ring", "Nature", 5, 5, "F 0 0 4 4 moss; toadstool_ring 1 1; moonbloom 0 0; moonbloom 4 4; wisp_light 0 3; living_arch 1 0; briar_throne 4 2"),
+    P("fey_glade_ring", "Moonlit ring", "Nature", 5, 5, "F 0 0 4 4 moss; toadstool_ring 1 1; moonbloom 0 0; moonbloom 4 4; wisp_light 0 3"),
     P("prison_guardroom", "Prison guardroom", "Dungeon", 6, 5, "F 0 0 5 4 stone; W 0 0 5 4; D 2 4 s iron; key_rack 0 1; table 2 1; chair 2 2; weapon_rack 4 0; monster_spawn 4 3 0 Guards"),
     P("prison_yard", "Exercise yard", "Dungeon", 8, 6, "F 0 0 7 5 dirt; W 0 0 7 5; D 3 5 s barred locked; stocks 1 1; well 5 1; monster_spawn 4 4 0 Prisoners"),
     P("prison_solitary", "Solitary cells", "Dungeon", 7, 3, "F 0 0 6 2 stone; W 0 0 6 2; W 1 0 1 0; W 3 0 3 0; W 5 0 5 0; D 1 0 s barred locked; D 3 0 s barred locked; D 5 0 s barred locked; D 3 2 s iron; bucket 1 0; shackles 3 0; bucket 5 0; key_rack 0 2"),

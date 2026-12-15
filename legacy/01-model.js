@@ -421,23 +421,23 @@ const SETTING_GROUPS = ["Underground", "Buildings", "Settlements", "Wilderness",
     objectPalette: ["giant_tankard", "giant_chair", "barrel", "giant_table", "giant_bed", "giant_hearth", "bones", "chest", "weapon_rack", "brazier", "player_start"],
     lighting: { ambient: 0.4, fogColor: "#1a120a", fogDensity: 0.04, tint: [1.06, 0.97, 0.89] },
     textures3d: { wall: { gen: "giant_block", colors: ["#897968", "#64594e"] }, floor: { gen: "flagstone", colors: ["#898071", "#61584f"] }, ceiling: { gen: "beams", colors: ["#745640", "#4a3526"] } },
-    generator: { algo: "bsp_rooms", params: { minRoom: 6, maxRoom: 14, corridor: 1, floor: "stone", hall: "stone", startTheme: "giant_feast", startMinSide: 6, endTheme: "giant_sleep",
-      themes: ["giant_hearth", "store", "armory", "giant_hearth"], plainDoors: true, names: ["Great hall", "Upper hall", "Undercroft"], setPieces: ["giant_table"], clearLandings: { keep: ["giant_table"] } } } });
-  add("fey_glade", "Fey glade", "Pale flowers mark the way from a wisp pool to the thorn seat under the trees.", "Wilderness", "elven", {
+    generator: { algo: "bsp_rooms", params: { minRoom: 6, maxRoom: 14, corridor: 1, floor: "stone", hall: "stone", startTheme: "giant_feast", upperStartTheme: "giant_hearth", startMinSide: 8, distinctEnd: true, endTheme: "giant_sleep",
+      themes: ["giant_hearth", "store", "armory", "giant_feast"], plainDoors: true, names: ["Great hall", "Upper hall", "Undercroft"], setPieces: ["giant_table", "giant_bed", "giant_chair"], clearLandings: { keep: ["giant_table"] } } } });
+  add("fey_glade", "Fey glade", "Glowing flowers carpet a twilight glade around pools, a toadstool ring and a thorn seat.", "Wilderness", "elven", {
     kin: ["forest"], defaultTerrain: "moss", firstLevelName: "Moonlit glade", floorPalette: ["moss", "grass", "leaves", "shallows", "water"],
     objectPalette: ["moonbloom", "wisp_light", "mushrooms", "living_arch", "briar_throne", "obelisk", "flowers", "lily_pads", "tree", "stump", "player_start"],
     lighting: { ambient: 0.55, fogColor: "#1b2a3a", fogDensity: 0.03, tint: [1.02, 0.92, 1.08] },
     textures3d: { wall: { gen: "thicket", colors: ["#606e61", "#404d40"] }, floor: { gen: "forest_floor", colors: ["#76825d", "#53644b"] }, ceiling: { gen: "canopy", colors: ["#606d66", "#39464c"] }, sky: ["#41415e", "#9994aa"] },
     generator: wild({ base: "moss", patches: [["grass", 7, 0.64], ["leaves", 6, 0.7]], rim: 2.5, water: "pools", nPools: 3, poolTerrain: ["water", "shallows"], trail: "moss", innerStart: true,
       sites: ["fey_glade_court", "fey_glade_ring", "mushroom_ring", "stone_circle"], nSites: 3, flora: [["moonbloom", 0.12], ["flowers", 0.009], ["mushrooms", 0.005], ["tree", 0.035]],
-      scatter: [["wisp_light", 2], ["obelisk", 1]], spawns: ["Pixies", "Sprites", "Dryad", "Satyr revellers"], notes: ["A ring of footprints", "Music beyond the trees"], caveDecor: "sky_cave", clearLandings: { keep: [] } }) });
-  add("prison", "Prison", "A ring of keys hangs outside a straw-lined cell behind locked iron bars.", "Buildings", "castle", {
+      setPieces: ["briar_throne", "living_arch", "toadstool_ring"], scatter: [["toadstool_ring", 0.25], ["briar_throne", 0.25], ["wisp_light", 2], ["obelisk", 1]], spawns: ["Pixies", "Sprites", "Dryad", "Satyr revellers"], notes: ["A ring of footprints", "Music beyond the trees"], caveDecor: "sky_cave", clearLandings: { keep: [] } }) });
+  add("prison", "Prison", "Straw-lined cells have barred doors. Cells with a single entrance are locked.", "Buildings", "castle", {
     kin: ["dungeon"], defaultTerrain: "stone", firstLevelName: "Cell block", floorPalette: ["stone", "straw", "dirt", "cobblestone", "mud"],
     objectPalette: ["plank_cot", "bucket", "key_rack", "stocks", "shackles", "bedroll", "cage", "table", "chair", "torch", "weapon_rack", "lever", "player_start"],
     lighting: { ambient: 0.25, fogColor: "#0a0a0a", fogDensity: 0.08 },
     textures3d: { wall: { gen: "stone_block", colors: ["#737778", "#4e5150"] }, floor: { gen: "flagstone", colors: ["#818380", "#525651"] }, ceiling: { gen: "flagstone", colors: ["#595b58", "#373a37"] } },
-    generator: { algo: "bsp_rooms", params: { minRoom: 3, maxRoom: 7, corridor: 1, floor: "stone", hall: "stone", startMinSide: 5, startTheme: "interrogation", endTheme: "jail_cell",
-      themes: ["jail_cell", "jail_cell", "jail_cell", "jail_cell", "guard", "exercise_yard", "store", "interrogation"], safe: true, names: ["Cell block", "Lower cells", "The oubliette"], clearLandings: { keep: [], revealSecrets: true } } } });
+    generator: { algo: "bsp_rooms", params: { minRoom: 3, maxRoom: 7, corridor: 1, floor: "stone", hall: "stone", startMinSide: 5, startTheme: "interrogation", upperStartTheme: "guard", endTheme: "jail_cell",
+      themes: ["jail_cell", "jail_cell", "jail_cell", "jail_cell", "guard", "exercise_yard", "store", "guard"], safe: true, names: ["Cell block", "Lower cells", "The oubliette"], clearLandings: { keep: [], revealSecrets: true } } } });
 }
 const SETTING_BY_ID = Object.fromEntries(SETTINGS.map((s) => [s.settingId, s]));
 const getSetting = (id) => SETTING_BY_ID[id] || SETTINGS[0];
@@ -675,7 +675,7 @@ const CATALOG = [
   entry("giant_chair", "furniture", "Giant's chair", 2, 2, true, false, bb(1), ["giants_hall"]),
   entry("giant_bed", "furniture", "Giant's bed", 3, 4, true, false, { ...bb(0.5), w: 2.8 }, ["giants_hall"]),
   entry("giant_tankard", "furniture", "Giant's tankard", 1, 1, true, false, bb(0.55), ["giants_hall"]),
-  entry("giant_hearth", "furniture", "Giant's hearth", 3, 1, true, false, bb(0.9), ["giants_hall"], { light: { radius: 4, color: "#ff9a4a" } }),
+  entry("giant_hearth", "furniture", "Giant's hearth", 3, 1, true, false, { ...bb(1), w: 2.8 }, ["giants_hall"], { light: { radius: 4, color: "#ff9a4a" } }),
   entry("moonbloom", "terrain", "Glowing flowers", 1, 1, false, false, bb(0.2), ["fey_glade"]),
   entry("wisp_light", "light", "Will-o'-wisp", 1, 1, false, false, bb(0.3), ["fey_glade"], { light: { radius: 3, color: "#acd9ff" } }),
   entry("living_arch", "terrain", "Living arch", 2, 1, false, false, bb(1), ["fey_glade"]),

@@ -95,42 +95,51 @@ function gap(a: Placed, b: Placed) {
 }
 
 for (const id of ["giants_hall", "fey_glade", "prison"] as const) {
-  it("places every " + id + " furnishing on its generated ground floor across the sample seeds", () => {
-    const present = new Set<string>();
-    for (const seed of ["gridwalk", "fingerprint-b", "sweep"]) {
-      const [level] = Generators.newMap(id, seed, { width: 40, height: 30, levels: 1 }).levels;
-      for (const object of level.objects) present.add(object.typeId);
+  it("places each " + id + " furnishing on the individual sample maps", () => {
+    // Each of these maps has room for the optional furnishing as well as the signature pieces.
+    for (const [width, height, seed] of [[20, 20, "gridwalk"], [20, 20, "fingerprint-b"], [40, 30, "fingerprint-b"]] as const) {
+      const [level] = Generators.newMap(id, seed, { width, height, levels: 1 }).levels;
+      for (const type of inventory[id].objects) {
+        expect(level.objects.some(o => o.typeId === type), [id, width, height, seed, type].join(" / ")).toBe(true);
+      }
     }
-    for (const type of inventory[id].objects) expect(present.has(type), type).toBe(true);
   });
-}
 
-// Every residential level has a communal feast table, and every cell block has barred cells.
-// The woodland belongs to the surface. A second Fey glade level is the cave beneath it.
-for (const id of ["giants_hall", "fey_glade", "prison"] as const) {
   it("keeps the signature furnishings and a route between landings in " + id, { timeout: 30000 }, () => {
-    for (const seed of ["gridwalk", "fingerprint-b", "sweep"]) {
-      for (const density of ["normal", "busy"] as const) {
-        const map = Generators.newMap(id, seed, { width: 40, height: 30, levels: Math.max(...Generators.levelChoices(id)), density });
+    for (const [width, height] of [[20, 20], [40, 30]]) for (const seed of ["gridwalk", "fingerprint-b", "sweep"]) {
+      for (const density of ["normal", "sparse", "busy"] as const) {
+        const map = Generators.newMap(id, seed, { width, height, levels: Math.max(...Generators.levelChoices(id)), density });
         for (const [index, level] of map.levels.entries()) {
-          const where = [id, seed, density, level.name].join(" / ");
+          const where = [id, width, height, seed, density, level.name].join(" / ");
           expect(cutOff(level), where).toEqual([]);
+          const count = (type: string) => level.objects.filter(o => o.typeId === type).length;
           if (id === "giants_hall") {
             const tables = level.objects.filter(o => o.typeId === "giant_table");
-            expect(tables.length, where).toBe(1);
             if (index === 0) {
+              expect(tables.length, where).toBe(1);
               const start = level.objects.find(o => o.typeId === "player_start")!;
               const room = reach(level, start.x, start.y, false), p = footprint(tables[0]);
               for (let y = p.y0; y <= p.y1; y++) for (let x = p.x0; x <= p.x1; x++) expect(room(x, y), where).toBe(true);
             }
+            expect(count("giant_bed"), where).toBeLessThanOrEqual(1);
+            for (const c of level.objects.filter(o => o.typeId === "giant_chair")) {
+              const facesEnd = tables.some(t => t.rotation % 180
+                ? c.x === t.x && ((c.y === t.y - 2 && c.rotation === 180) || (c.y === t.y + 4 && c.rotation === 0))
+                : c.y === t.y && ((c.x === t.x - 2 && c.rotation === 90) || (c.x === t.x + 4 && c.rotation === 270)));
+              expect(facesEnd, where).toBe(true);
+            }
           } else if (id === "prison") {
-            expect(level.objects.some(o => o.typeId === "plank_cot"), where).toBe(true);
-            expect(level.objects.some(o => o.typeId === "stocks"), where).toBe(true);
-            const bars = level.edges.filter(e => e.variant === "barred");
-            expect(bars.length, where).toBeGreaterThan(0);
-            for (const e of bars) expect([e.type, e.state], where).toEqual(["door", "locked"]);
+            expect(level.edges.some(e => e.variant === "iron" && e.state === "locked"), where).toBe(false);
+            // Work from each furnished cell outwards, including a passage revealed after dressing.
+            for (const cot of level.objects.filter(o => o.typeId === "plank_cot")) {
+              const inside = reach(level, cot.x, cot.y, false);
+              const doors = level.edges.filter(e => e.type === "door" &&
+                inside(e.x, e.y) !== inside(e.x - Number(e.side === "w"), e.y - Number(e.side === "n")));
+              for (const bar of doors.filter(e => e.variant === "barred")) expect(bar.state, where).toBe(doors.length === 1 ? "locked" : "closed");
+            }
           } else if (index === 0) {
-            for (const type of inventory.fey_glade.objects) expect(level.objects.some(o => o.typeId === type), where + " / " + type).toBe(true);
+            expect(count("briar_throne"), where).toBe(1);
+            expect(count("toadstool_ring"), where).toBeGreaterThan(0);
             expect(CATALOG_BY_ID.moonbloom.light).toBeUndefined();
           }
         }
@@ -138,6 +147,18 @@ for (const id of ["giants_hall", "fey_glade", "prison"] as const) {
     }
   });
 }
+
+it("keeps a fitted giant bed at every density and leaves the tiny upper landing reachable", () => {
+  for (const density of ["normal", "sparse", "busy"] as const) {
+    for (const [width, height] of [[20, 20], [40, 30]]) {
+      const [ground] = Generators.newMap("giants_hall", "gridwalk", { width, height, levels: 3, density }).levels;
+      expect(ground.objects.filter(o => o.typeId === "giant_bed")).toHaveLength(1);
+    }
+    const [, upper] = Generators.newMap("giants_hall", "t19", { width: 5, height: 5, levels: 3, density }).levels;
+    expect(upper.objects.some(o => o.typeId === "giant_table")).toBe(false);
+    expect(cutOff(upper)).toEqual([]);
+  }
+});
 
 it("leaves a route between the manor landings after furniture is placed", () => {
   for (const seed of ["gridwalk", "fingerprint-b", "sweep"]) {

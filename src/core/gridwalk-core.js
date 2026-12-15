@@ -423,23 +423,23 @@ const SETTING_GROUPS = ["Underground", "Buildings", "Settlements", "Wilderness",
     objectPalette: ["giant_tankard", "giant_chair", "barrel", "giant_table", "giant_bed", "giant_hearth", "bones", "chest", "weapon_rack", "brazier", "player_start"],
     lighting: { ambient: 0.4, fogColor: "#1a120a", fogDensity: 0.04, tint: [1.06, 0.97, 0.89] },
     textures3d: { wall: { gen: "giant_block", colors: ["#897968", "#64594e"] }, floor: { gen: "flagstone", colors: ["#898071", "#61584f"] }, ceiling: { gen: "beams", colors: ["#745640", "#4a3526"] } },
-    generator: { algo: "bsp_rooms", params: { minRoom: 6, maxRoom: 14, corridor: 1, floor: "stone", hall: "stone", startTheme: "giant_feast", startMinSide: 6, endTheme: "giant_sleep",
-      themes: ["giant_hearth", "store", "armory", "giant_hearth"], plainDoors: true, names: ["Great hall", "Upper hall", "Undercroft"], setPieces: ["giant_table"], clearLandings: { keep: ["giant_table"] } } } });
-  add("fey_glade", "Fey glade", "Pale flowers mark the way from a wisp pool to the thorn seat under the trees.", "Wilderness", "elven", {
+    generator: { algo: "bsp_rooms", params: { minRoom: 6, maxRoom: 14, corridor: 1, floor: "stone", hall: "stone", startTheme: "giant_feast", upperStartTheme: "giant_hearth", startMinSide: 8, distinctEnd: true, endTheme: "giant_sleep",
+      themes: ["giant_hearth", "store", "armory", "giant_feast"], plainDoors: true, names: ["Great hall", "Upper hall", "Undercroft"], setPieces: ["giant_table", "giant_bed", "giant_chair"], clearLandings: { keep: ["giant_table"] } } } });
+  add("fey_glade", "Fey glade", "Glowing flowers carpet a twilight glade around pools, a toadstool ring and a thorn seat.", "Wilderness", "elven", {
     kin: ["forest"], defaultTerrain: "moss", firstLevelName: "Moonlit glade", floorPalette: ["moss", "grass", "leaves", "shallows", "water"],
     objectPalette: ["moonbloom", "wisp_light", "mushrooms", "living_arch", "briar_throne", "obelisk", "flowers", "lily_pads", "tree", "stump", "player_start"],
     lighting: { ambient: 0.55, fogColor: "#1b2a3a", fogDensity: 0.03, tint: [1.02, 0.92, 1.08] },
     textures3d: { wall: { gen: "thicket", colors: ["#606e61", "#404d40"] }, floor: { gen: "forest_floor", colors: ["#76825d", "#53644b"] }, ceiling: { gen: "canopy", colors: ["#606d66", "#39464c"] }, sky: ["#41415e", "#9994aa"] },
     generator: wild({ base: "moss", patches: [["grass", 7, 0.64], ["leaves", 6, 0.7]], rim: 2.5, water: "pools", nPools: 3, poolTerrain: ["water", "shallows"], trail: "moss", innerStart: true,
       sites: ["fey_glade_court", "fey_glade_ring", "mushroom_ring", "stone_circle"], nSites: 3, flora: [["moonbloom", 0.12], ["flowers", 0.009], ["mushrooms", 0.005], ["tree", 0.035]],
-      scatter: [["wisp_light", 2], ["obelisk", 1]], spawns: ["Pixies", "Sprites", "Dryad", "Satyr revellers"], notes: ["A ring of footprints", "Music beyond the trees"], caveDecor: "sky_cave", clearLandings: { keep: [] } }) });
-  add("prison", "Prison", "A ring of keys hangs outside a straw-lined cell behind locked iron bars.", "Buildings", "castle", {
+      setPieces: ["briar_throne", "living_arch", "toadstool_ring"], scatter: [["toadstool_ring", 0.25], ["briar_throne", 0.25], ["wisp_light", 2], ["obelisk", 1]], spawns: ["Pixies", "Sprites", "Dryad", "Satyr revellers"], notes: ["A ring of footprints", "Music beyond the trees"], caveDecor: "sky_cave", clearLandings: { keep: [] } }) });
+  add("prison", "Prison", "Straw-lined cells have barred doors. Cells with a single entrance are locked.", "Buildings", "castle", {
     kin: ["dungeon"], defaultTerrain: "stone", firstLevelName: "Cell block", floorPalette: ["stone", "straw", "dirt", "cobblestone", "mud"],
     objectPalette: ["plank_cot", "bucket", "key_rack", "stocks", "shackles", "bedroll", "cage", "table", "chair", "torch", "weapon_rack", "lever", "player_start"],
     lighting: { ambient: 0.25, fogColor: "#0a0a0a", fogDensity: 0.08 },
     textures3d: { wall: { gen: "stone_block", colors: ["#737778", "#4e5150"] }, floor: { gen: "flagstone", colors: ["#818380", "#525651"] }, ceiling: { gen: "flagstone", colors: ["#595b58", "#373a37"] } },
-    generator: { algo: "bsp_rooms", params: { minRoom: 3, maxRoom: 7, corridor: 1, floor: "stone", hall: "stone", startMinSide: 5, startTheme: "interrogation", endTheme: "jail_cell",
-      themes: ["jail_cell", "jail_cell", "jail_cell", "jail_cell", "guard", "exercise_yard", "store", "interrogation"], safe: true, names: ["Cell block", "Lower cells", "The oubliette"], clearLandings: { keep: [], revealSecrets: true } } } });
+    generator: { algo: "bsp_rooms", params: { minRoom: 3, maxRoom: 7, corridor: 1, floor: "stone", hall: "stone", startMinSide: 5, startTheme: "interrogation", upperStartTheme: "guard", endTheme: "jail_cell",
+      themes: ["jail_cell", "jail_cell", "jail_cell", "jail_cell", "guard", "exercise_yard", "store", "guard"], safe: true, names: ["Cell block", "Lower cells", "The oubliette"], clearLandings: { keep: [], revealSecrets: true } } } });
 }
 const SETTING_BY_ID = Object.fromEntries(SETTINGS.map((s) => [s.settingId, s]));
 const getSetting = (id) => SETTING_BY_ID[id] || SETTINGS[0];
@@ -677,7 +677,7 @@ const CATALOG = [
   entry("giant_chair", "furniture", "Giant's chair", 2, 2, true, false, bb(1), ["giants_hall"]),
   entry("giant_bed", "furniture", "Giant's bed", 3, 4, true, false, { ...bb(0.5), w: 2.8 }, ["giants_hall"]),
   entry("giant_tankard", "furniture", "Giant's tankard", 1, 1, true, false, bb(0.55), ["giants_hall"]),
-  entry("giant_hearth", "furniture", "Giant's hearth", 3, 1, true, false, bb(0.9), ["giants_hall"], { light: { radius: 4, color: "#ff9a4a" } }),
+  entry("giant_hearth", "furniture", "Giant's hearth", 3, 1, true, false, { ...bb(1), w: 2.8 }, ["giants_hall"], { light: { radius: 4, color: "#ff9a4a" } }),
   entry("moonbloom", "terrain", "Glowing flowers", 1, 1, false, false, bb(0.2), ["fey_glade"]),
   entry("wisp_light", "light", "Will-o'-wisp", 1, 1, false, false, bb(0.3), ["fey_glade"], { light: { radius: 3, color: "#acd9ff" } }),
   entry("living_arch", "terrain", "Living arch", 2, 1, false, false, bb(1), ["fey_glade"]),
@@ -1344,7 +1344,7 @@ const Library = (() => {
     P("giants_hall_bedroom", "Giant's bedchamber", "Rooms", 7, 7, "F 0 0 6 6 straw; W 0 0 6 6; D 5 6 s wood; giant_bed 1 1; chest 5 2; treasure_pile 4 0"),
     P("fey_glade_court", "Fey court", "Nature", 7, 7, "F 0 0 6 6 moss; F 2 2 4 4 leaves; toadstool_ring 2 2; living_arch 2 5; briar_throne 3 1; moonbloom 1 4; moonbloom 5 4; obelisk 0 1; obelisk 6 1"),
     P("fey_glade_pool", "Wisp pool", "Nature", 6, 5, "F 0 0 5 4 grass; F 1 1 4 3 shallows; F 2 2 3 2 water; wisp_light 2 2; moonbloom 1 0; moonbloom 4 4; living_arch 3 0"),
-    P("fey_glade_ring", "Moonlit ring", "Nature", 5, 5, "F 0 0 4 4 moss; toadstool_ring 1 1; moonbloom 0 0; moonbloom 4 4; wisp_light 0 3; living_arch 1 0; briar_throne 4 2"),
+    P("fey_glade_ring", "Moonlit ring", "Nature", 5, 5, "F 0 0 4 4 moss; toadstool_ring 1 1; moonbloom 0 0; moonbloom 4 4; wisp_light 0 3"),
     P("prison_guardroom", "Prison guardroom", "Dungeon", 6, 5, "F 0 0 5 4 stone; W 0 0 5 4; D 2 4 s iron; key_rack 0 1; table 2 1; chair 2 2; weapon_rack 4 0; monster_spawn 4 3 0 Guards"),
     P("prison_yard", "Exercise yard", "Dungeon", 8, 6, "F 0 0 7 5 dirt; W 0 0 7 5; D 3 5 s barred locked; stocks 1 1; well 5 1; monster_spawn 4 4 0 Prisoners"),
     P("prison_solitary", "Solitary cells", "Dungeon", 7, 3, "F 0 0 6 2 stone; W 0 0 6 2; W 1 0 1 0; W 3 0 3 0; W 5 0 5 0; D 1 0 s barred locked; D 3 0 s barred locked; D 5 0 s barred locked; D 3 2 s iron; bucket 1 0; shackles 3 0; bucket 5 0; key_rack 0 2"),
@@ -1734,8 +1734,23 @@ const Generators = (() => {
     taproom(b, r, here, g) { b.put("counter", r.x0, r.y0); b.scatter("keg_rack", 1, here); b.scatter("fireplace", 1, here); b.scatter("round_table", 2, here); b.scatter("stool", 6, here); b.scatter("candles", 1, here); b.scatter("npc", 1, here, { label: "Barkeep" }); b.scatter("monster_spawn", 1, here, { label: g.pick(["Rowdy patrons", "Off-duty soldiers", "A hooded stranger"]) }); },
     parlor(b, r, here) { b.put("round_rug", r.cx - 1, r.cy - 1); b.scatter("round_table", 1, here); b.scatter("chair", 3, here); b.scatter("fireplace", 1, here); b.scatter("bookshelf", 1, here); b.scatter("candles", 1, here); },
     giant_feast(b, r, here, g) {
-      furnishRoom(b, r, "giant_table");
-      furnishRoom(b, r, "giant_chair"); furnishRoom(b, r, "giant_chair");
+      // On the ground floor only the arrival room is a feast hall. On upper floors it is a side-room theme.
+      if (b.L.objects.some(o => o.typeId === "player_start" && !here(o.x, o.y))) return ROOMS.giant_hearth(b, r, here);
+      // Pick the table position with the most free end seats, keeping every footprint in the room.
+      let best = null;
+      for (const turn of [0, 90]) {
+        const width = turn ? 2 : 4, height = turn ? 4 : 2;
+        for (let y = r.y0; y + height - 1 <= r.y1; y++) for (let x = r.x0; x + width - 1 <= r.x1; x++) {
+          if (!b.free(x, y, width, height)) continue;
+          const ends = turn ? [[x,y-2,180],[x,y+4,0]] : [[x-2,y,90],[x+4,y,270]];
+          const seats = ends.filter(([cx,cy]) => here(cx,cy) && here(cx+1,cy+1) && b.free(cx,cy,2,2));
+          if (!best || seats.length > best.seats.length) best = { x, y, turn, seats };
+        }
+      }
+      if (best) {
+        b.put("giant_table", best.x, best.y, best.turn);
+        for (const [x,y,turn] of best.seats) b.put("giant_chair", x, y, turn);
+      }
       b.scatter("giant_tankard", 2, here);
       b.scatter("monster_spawn", 1, here, { label: g.pick(["Stone giant", "Ogre servants"]) });
     },
@@ -1748,11 +1763,16 @@ const Generators = (() => {
     },
     jail_cell(b, r) {
       // Each edge belongs to its north or west cell boundary. Retain any secret passage.
-      for (const e of b.L.edges.slice()) {
-        const boundary = e.side === "n"
-          ? (e.y === r.y0 || e.y === r.y1 + 1) && e.x >= r.x0 && e.x <= r.x1
-          : (e.x === r.x0 || e.x === r.x1 + 1) && e.y >= r.y0 && e.y <= r.y1;
-        if (boundary && e.type === "door") b.edge(e.x, e.y, e.side, DOOR("barred", "locked"));
+      const openings = b.L.edges.filter(e => (e.type === "door" || e.type === "secret") && (e.side === "n"
+        ? (e.y === r.y0 || e.y === r.y1 + 1) && e.x >= r.x0 && e.x <= r.x1
+        : (e.x === r.x0 || e.x === r.x1 + 1) && e.y >= r.y0 && e.y <= r.y1));
+      const doors = openings.filter(e => e.type === "door");
+      for (const e of doors) b.edge(e.x, e.y, e.side, DOOR("barred", doors.length === 1 ? "locked" : "closed"));
+      // A revealed passage can turn this dead end into a through room after the stairs are placed.
+      if (doors.length === 1) for (const e of openings.filter(e => e.type === "secret")) {
+        const key = edgeKey(e.x, e.y, e.side);
+        b.cellBars ??= new Map();
+        b.cellBars.set(key, [...(b.cellBars.get(key) || []), doors[0]]);
       }
       b.fill(r.x0, r.y0, r.x1, r.y1, "straw");
       furnishRoom(b, r, "plank_cot"); furnishRoom(b, r, "bucket"); furnishRoom(b, r, "shackles");
@@ -2047,7 +2067,11 @@ const Generators = (() => {
     const near = (x, y, fn) => fn(x + 1, y) || fn(x - 1, y) || fn(x, y + 1) || fn(x, y - 1), onPath = (x, y) => path.has(K(x, y));
     const where = { water: wet, shore: (x, y) => b.terrain(x, y) === "shallows" || (dry(x, y) && near(x, y, wet)), sand: (x, y) => b.terrain(x, y) === "sand", ice: (x, y) => b.terrain(x, y) === "ice", road: (x, y) => dry(x, y) && !onPath(x, y) && near(x, y, onPath) };
     const open = (x, y) => dry(x, y) && !onPath(x, y), scale = (w * h) / 900;
-    for (const [typeId, n, at] of p.scatter || []) b.scatter(typeId, Math.max(1, Math.round(n * scale)), where[at] || open);
+    for (const [typeId, n, at] of p.scatter || []) {
+      // A stamped site can already supply a piece listed as a one-off in the scatter.
+      if (p.setPieces?.includes(typeId) && b.L.objects.some(o => o.typeId === typeId)) continue;
+      b.scatter(typeId, Math.max(1, Math.round(n * scale)), where[at] || open);
+    }
     for (const [typeId, n, at] of p.hazards || []) b.scatter(typeId, Math.max(1, Math.round(n * scale)), where[at] || dry, dcOf(g));
     b.scatter("monster_spawn", 3, open, () => ({ label: g.pick(p.spawns || ["Wolves"]) })); b.scatter("note_pin", 2, open, () => ({ label: g.pick(p.notes || ["Tracks"]) })); b.scatter("treasure", 1, open);
     const bs = [b];
@@ -2194,7 +2218,9 @@ const Generators = (() => {
     for (const k of doors.keys()) { const [x, y, s] = k.split(","); b.reserve(+x, +y); b.reserve(s === "w" ? +x - 1 : +x, s === "n" ? +y - 1 : +y); }
     const inRoom = (r) => (x, y) => x >= r.x0 && x <= r.x1 && y >= r.y0 && y <= r.y1, corridor = (x, y) => region[y][x] === 1;
     // startMinSide: the first room is the first in order with both sides at least that long, so it has room for its theme.
-    const order = rooms.slice().sort((A, B) => (A.cx + A.cy) - (B.cx + B.cy)), start = (p.startMinSide && order.find((r) => Math.min(r.x1 - r.x0, r.y1 - r.y0) + 1 >= p.startMinSide)) || order[0], end = order[order.length - 1];
+    const order = rooms.slice().sort((A, B) => (A.cx + A.cy) - (B.cx + B.cy)), start = (p.startMinSide && order.find((r) => Math.min(r.x1 - r.x0, r.y1 - r.y0) + 1 >= p.startMinSide)) || order[0];
+    // A large feast room may be the farthest room too. Leave a separate bedchamber when another room exists.
+    const last = order[order.length - 1], end = p.distinctEnd && last === start && order.length > 1 ? order[order.length - 2] : last;
     if (first) b.put("player_start", start.cx, start.cy, 90);
     rooms.forEach((r) => {
       if (g.chance(0.8)) b.put("torch", r.x0, r.y0); if (g.chance(0.5)) b.put("torch", r.x1, r.y1);
@@ -2611,7 +2637,10 @@ const Generators = (() => {
         if (through === hidden) {
           const x = Math.max(i % b.w, previous % b.w), y = Math.floor(Math.max(i, previous) / b.w);
           const side = i % b.w === previous % b.w ? "n" : "w";
-          if (getEdge(b.L, x, y, side)?.type === "secret") b.edge(x, y, side, DOOR("iron", "locked"));
+          if (getEdge(b.L, x, y, side)?.type === "secret") {
+            b.edge(x, y, side, DOOR("iron", "closed"));
+            for (const bar of b.cellBars?.get(edgeKey(x, y, side)) || []) b.edge(bar.x, bar.y, bar.side, DOOR("barred", "closed"));
+          }
         }
         i = previous;
       }

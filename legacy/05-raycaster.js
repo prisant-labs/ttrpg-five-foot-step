@@ -508,7 +508,7 @@ const Raycaster = (() => {
     },
   };
   const GEN_OF = { // setting.textures3d gen names -> generator and options
-    giant_block: ["blocks", { rows: 1, cols: 1 }],
+    giant_block: ["blocks", { rows: 2, cols: 1, offset: 32 }],
     wallpaper: ["paper", {}],
     stone_block: ["blocks", { rows: 4, cols: 2 }], brick: ["blocks", { rows: 8, cols: 4 }], carved_stone: ["blocks", { rows: 2, cols: 1, band: 1 }], overgrown_stone: ["blocks", { rows: 4, cols: 2, moss: 1 }],
     timber_frame: ["timber", {}], planks_v: ["planks", {}], planks_h: ["planks", { h: 1 }], beams: ["planks", { h: 1, beams: 1 }], flagstone: ["blocks", { rows: 2, cols: 2, offset: 0 }],
@@ -962,11 +962,13 @@ const Raycaster = (() => {
       kGround(c);
     },
     giant_hearth(c) {
-      kBox(c, 3, 17, 58, 46, K.stoneD);
-      kBox(c, 12, 30, 40, 32, "#332c29"); kBox(c, 1, 11, 62, 13, K.stone);
-      for (const x of [8,49]) kBox(c, x, 24, 7, 37, K.stone);
-      fire(c, 26, 52, 11); fire(c, 39, 54, 8);
-      kGround(c);
+      c.save(); c.translate(T / 2, 0); c.scale(1.5 / 2.8, 1);
+      kBox(c, -55, 8, 110, 56, K.stoneD);
+      kBox(c, -43, 20, 86, 44, "#332c29"); kBox(c, -58, 1, 116, 13, K.stone);
+      for (const x of [-53,40]) kBox(c, x, 14, 13, 50, K.stone);
+      kBox(c, -40, 56, 80, 8, K.iron);
+      for (const [x,r] of [[-23,10],[-7,15],[12,12],[29,8]]) fire(c, x, 56, r);
+      c.restore(); kGround(c);
     },
     moonbloom(c) {
       c.save(); c.translate(T / 2, 0); c.scale(0.34, 1);
