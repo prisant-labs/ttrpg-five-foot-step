@@ -37,6 +37,24 @@ const save = (name, url) => fs.writeFileSync('e2e/out/' + name, Buffer.from(url.
   });
   const openDialog = async () => { await page.click('#btnFile'); await page.click('#btnStandees'); await page.waitForSelector('#modalRoot .modal'); };
   const closeDialog = async () => { await page.keyboard.press('Escape'); await page.waitForTimeout(80); };
+  const checkEditorPrint = async (when) => {
+    await page.emulateMedia({ media: 'print' });
+    const state = await G(() => ({
+      editor: getComputedStyle(document.querySelector('#app')).display,
+      canvasWidth: document.querySelector('#cv').getBoundingClientRect().width,
+      printing: document.body.classList.contains('printing-sheets'),
+      sheets: document.querySelector('#printRoot').childElementCount,
+      paperRule: !!document.querySelector('#printPage'),
+    }));
+    check('browser Print shows the editor ' + when, state.editor !== 'none' && state.canvasWidth > 0 &&
+      !state.printing && state.sheets === 0 && !state.paperRule, state);
+  };
+  await checkEditorPrint('before printing any sheets');
+  if (E2E.isChromium) {
+    const pdf = await page.pdf();
+    check('the fresh editor PDF contains the map image (' + pdf.length + ' bytes)', pdf.length > 757 && /\/Subtype\s*\/Image\b/.test(pdf.toString('latin1')));
+  }
+  await page.emulateMedia({ media: 'screen' });
 
   // ---- 1. An empty level: the dialog says so and both buttons are disabled
   await G(() => { Gridwalk.Editor.level().objects = []; });
@@ -129,6 +147,8 @@ const save = (name, url) => fs.writeFileSync('e2e/out/' + name, Buffer.from(url.
   const pr = await G(() => ({ imgs: [...document.querySelectorAll('#printRoot img')].map((i) => { const r = i.getBoundingClientRect(); return [r.width, r.height]; }), shown: document.getElementById('printRoot').getBoundingClientRect().width, app: getComputedStyle(document.getElementById('app')).display, natural: [...document.querySelectorAll('#printRoot img')].map((i) => [i.naturalWidth, i.naturalHeight]) }));
   check('in print media the app is hidden and each page is an image 816 by 1056 CSS pixels (8.5 by 11 in); ' + pr.imgs.length + ' page' + (pr.imgs.length === 1 ? '' : 's') + ' from the dialog\'s ' + nWant, pr.app === 'none' && pr.imgs.length === nWant && pr.imgs.every(([w, h]) => Math.abs(w - 816) <= 1 && Math.abs(h - 1056) <= 1) && pr.natural.every(([w, h]) => w === 2550 && h === 3300), pr);
   const basePx = 300 * (pr.imgs[0][0] / pr.natural[0][0]);
+  const visible = await G(() => [...document.body.children].filter((e) => e.getBoundingClientRect().width > 0).map((e) => e.id));
+  check('only the sheets show during a standee print', visible.length === 1 && visible[0] === 'printRoot', visible);
   check('in print media a 1 by 1 standee\'s base is ' + basePx.toFixed(2) + ' CSS pixels wide (96 within one)', Math.abs(basePx - 96) <= 1, basePx);
   // page.pdf() exists only in headless Chromium, so Firefox and WebKit skip the two PDF page counts and run every other check.
   if (E2E.isChromium) {
@@ -136,8 +156,9 @@ const save = (name, url) => fs.writeFileSync('e2e/out/' + name, Buffer.from(url.
     check('page.pdf() on Letter has one PDF page for each sheet (' + count + ' of ' + nWant + ')', count === nWant && nWant > 1, { count, nWant });
     fs.writeFileSync('e2e/out/x-standees-letter.pdf', pdf);
   } else E2E.skip('the PDF page counts', 'page.pdf() is only supported in headless Chromium');
+  await G(() => window.dispatchEvent(new Event('afterprint')));
+  await checkEditorPrint('after the standee print finishes');
   await page.emulateMedia({ media: 'screen' });
-  await page.reload(); await page.waitForTimeout(300); await page.click('#new-create').catch(() => {});
   await fixture([[ids.human, 4], [ids.beast, 2]]);
   await openDialog(); await page.selectOption('#sb-paper', 'a4'); await page.click('#sb-print'); await page.waitForFunction(() => document.querySelectorAll('#printRoot img').length > 0);
   await page.emulateMedia({ media: 'print' });
@@ -147,12 +168,30 @@ const save = (name, url) => fs.writeFileSync('e2e/out/' + name, Buffer.from(url.
     check('page.pdf() on A4 has one PDF page for each sheet (' + a4n + ' of ' + a4s + ')', a4n === a4s && a4n >= 1, { a4n, a4s });
   } else check('A4 print shows at least one page image (' + a4s + ')', a4s >= 1, a4s);
   await page.emulateMedia({ media: 'screen' });
+  // page.pdf() can fire afterprint itself. Hold a separate print and omit the event.
+  await openDialog(); await page.click('#sb-print');
+  await page.waitForFunction(() => document.querySelector('#printRoot img'));
+  await openDialog(); await closeDialog();
+  await checkEditorPrint('after reopening and cancelling the dialog without an afterprint event');
+  await page.emulateMedia({ media: 'screen' });
+  await fixture([[ids.dragon, 3]]);
   await openDialog();
   const dls = []; page.on('download', (d) => dls.push(d));
-  await G(() => { window.__printed = 0; }); await page.selectOption('#sb-paper', 'letter'); await page.click('#sb-png'); await page.waitForTimeout(1200);
+  await G(() => { window.__printed = 0; }); await page.selectOption('#sb-paper', 'letter');
+  const expected = Number((await page.locator('#sb-total').innerText()).match(/ on (\d+) page/)[1]);
+  const lastDownload = page.waitForEvent('download', (d) => d.suggestedFilename().endsWith('-' + expected + '.png'));
+  await page.click('#sb-png'); await lastDownload;
   const names = dls.map((d) => d.suggestedFilename());
-  let dim = null; if (dls.length) { const p = await dls[0].path(); const b = fs.readFileSync(p); dim = [b.readUInt32BE(16), b.readUInt32BE(20)]; }
-  check('Save pages as PNG downloads one 2550 by 3300 pixel PNG for each sheet (' + names.join(', ') + ')', dls.length >= 1 && names.every((n, i) => /-standees-\d+\.png$/.test(n) && n.endsWith('-' + (i + 1) + '.png')) && dim && dim[0] === 2550 && dim[1] === 3300, { names, dim });
+  for (const download of dls) {
+    const b = fs.readFileSync(await download.path());
+    check(download.suggestedFilename() + ' is 2550 by 3300 pixels', b.readUInt32BE(16) === 2550 && b.readUInt32BE(20) === 3300);
+    check(download.suggestedFilename() + ' records 300 dpi directly after IHDR, with a valid CRC',
+      b.toString('ascii', 12, 16) === 'IHDR' && b.readUInt32BE(8) === 13 &&
+      b.toString('ascii', 37, 41) === 'pHYs' && b.readUInt32BE(33) === 9 &&
+      b.readUInt32BE(41) === 11811 && b.readUInt32BE(45) === 11811 && b[49] === 1 &&
+      b.readUInt32BE(50) === require('node:zlib').crc32(b.subarray(37, 50)));
+  }
+  check('Save pages as PNG downloads one numbered PNG for each sheet (' + names.join(', ') + ')', expected > 1 && dls.length === expected && names.every((n, i) => n.endsWith('-standees-' + (i + 1) + '.png')), names);
   check('the PNG route did not call window.print', (await G(() => window.__printed)) === 0);
 
   // ---- 6. Time: 30 standees on Letter pages (a one-time cost)

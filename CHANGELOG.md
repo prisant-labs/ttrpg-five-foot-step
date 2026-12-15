@@ -46,6 +46,9 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ### Fixed
 
+- The browser’s Print command (Ctrl+P) prints the editor with the map visible again.
+- Saved standee PNG pages now tell other programs their print size. Choose “actual size” to print a one-square base one inch wide.
+
 - **A Player copy's file name no longer uses the map name or the level name.** It is now `handout-level-1-player-70px.png` (the level number, then the pixels per cell), so a title such as "Innkeeper is the assassin" is not shown to your players when you share the file. The picture itself is unchanged, and the DM copy keeps its name.
 - **When you export a Player copy with Creatures ticked, the dialog now says that a label you wrote on a creature shows only the number it ends with.** A creature labelled "Vault combination 4729" shows as 4729, so a player can still say "I attack goblin 3".
 - **In Bird's-eye, an archway is an open doorway in the wall that cannot be shut.** Walk used to offer "E Close archway door" and put a wooden slab across the opening. An archway is always open, as in the editor, so the prompt is gone and you walk straight through.
