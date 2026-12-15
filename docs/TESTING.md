@@ -425,6 +425,22 @@ The script needs the GitHub CLI (`gh`), signed in. Without it, download the arti
 
 To compare a different screenshot, add it to `SHOTS` in the script. First run the browser suite twice and check that the screenshot comes out the same both times.
 
+### Bird’s-eye photos and fly-through
+
+`e2e/editor-birdseye-photo.cjs` runs in the phase 1 browser suite. It opens the real editor and viewer together, compares the hand-over with the editor’s Player copy, checks the storage fallback, measures the controls at four widths, and exercises mouse and keyboard input. The Space checks distinguish panning after a mouse click from activating Fly after reaching it by Tab.
+
+Chromium also saves pairs of DM previews and downloaded handouts for St. Orrin’s Rest, Greywatch Keep, Thornwood Hollow and a generated crypt in `e2e/out/`. They travel with the usual CI screenshot artifact. A browser without WebGL can still check the hand-over and both buttons.
+
+For the local Chromium pixel and resource checks, build the editor, then run these commands from `prototypes/spike3d`. Supply the nine benchmark map JSON files to the fixture maker. Supply an unchanged copy of the baseline viewer HTML to the comparison.
+
+```text
+node test/make-every-object.cjs
+node test/make-photo.cjs <map files...>
+node test/photo.cjs <baseline-viewer.html> [picture-directory]
+```
+
+The fixture maker uses the real editor to write hand-overs into `test/out/`. The photo test serves the baseline at `/__main.html` on port 8127 and steps both viewers at the same clock. Software-rendered frame comparisons and PNG downloads are distinct from a test on a physical display.
+
 ### First-person A/B check
 
 `npm run fp-ab` runs [scripts/fp-ab.cjs](../scripts/fp-ab.cjs). It proves that Normal detail still draws first person exactly as `main` does. It builds the editor from `main`'s `legacy/` folder into a temporary folder, without touching your checkout, then builds this checkout into `dist-legacy/gridwalk.html`. For every sample map, at each of Normal's four row counts (220, 300, 380 and 460), it draws the start position at three view angles, looking level, and compares the canvas pixels by hash. Both copies pin the first-person view to 1100 x 780 px, so a change to the editor's layout around the view does not change the frames. A fourth frame looks up 30 rows at another Normal row count, steps to the row count under test and draws without resetting the pitch. That frame catches any change to what a step change does to the pitch, which the level frames cannot see. A pass prints `fp-ab: 60 identical, 0 different` (15 samples times 4 row counts). Any difference prints a `DIFF` block and exits 1.

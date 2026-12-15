@@ -338,7 +338,11 @@ const UI = (() => {
     refresh.classList.toggle("needs", stale); refresh.dataset.stale = stale ? "1" : "0";
     const tab = btn("New tab ↗", open3dTab, null, "Open the bird's-eye view in its own browser tab, for a second screen.");
     refresh.id = "btnRefresh3d"; tab.id = "btnTab3d";
-    $("mbChoice").replaceChildren(h("span", { class: "lbl", text: "Levels" }), g, refresh, tab);
+    const fly = btn("Fly through", () => send3d({ type: "gridwalk:fly" }), null, "Fly over this level. Press again or use any key to stop.");
+    fly.id = "btnFly3d"; fly.replaceChildren(h("span", { class: "full", text: "Fly through" }), h("span", { class: "short", text: "Fly" }));
+    const photo = btn("Photo", () => send3d({ type: "gridwalk:photo" }), null, "Save a miniature photo of this level for your players.");
+    photo.id = "btnPhoto3d";
+    $("mbChoice").replaceChildren(h("span", { class: "lbl", text: "Levels" }), g, fly, photo, refresh, tab);
     $("mbChoice").title = "";
     fitMapKeys();
   }
@@ -1538,8 +1542,15 @@ const UI = (() => {
      The viewer is a separate page, so this file still loads no library and makes no requests itself. */
   const HANDOFF_3D_KEY = "gridwalk.handoff3d", VIEWER_3D = "prototypes/spike3d/";
   let view3d = null;
+  for (const type of ["keydown", "pointerdown"]) window.addEventListener(type, (ev) => {
+    if (!view3d) return;
+    const fly = ev.target.closest?.("#btnFly3d");
+    // A keyboard activation toggles via click. Space after a mouse click pans instead, so it still sends stop.
+    if (fly && (type === "pointerdown" || ev.key === "Enter" || (ev.key === " " && ev.target !== mouseBtn))) return;
+    send3d({ type: "gridwalk:stop" });
+  }, true);
   const levelIds = () => S().map.levels.map((l) => l.id);
-  /** The creature types on a map, for the 3D viewer to stand up as pictures: one entry per type with its 128 px first-person picture and the billboard's w, height and lift. Null when there are none, so a map without creatures hands over what it always did. */
+  /** One entry per creature type with its 128 px picture and billboard dimensions. Omit the creature field when the map has none. */
   function creaturesHandoff(map) {
     let out = null;
     for (const L of map.levels) for (const o of L.objects) {
@@ -1551,7 +1562,14 @@ const UI = (() => {
   function handoff3d() {
     if (location.protocol === "file:") { toast("The 3D view works on the website, where the viewer sits next to the editor. Save this map, then load it in the 3D view there."); return false; }
     const st = S();
-    try { const payload = { at: Date.now(), level: st.levelIndex, json: IO.toJSON(st.map) }, cr = creaturesHandoff(st.map); if (cr) payload.creatures = cr; localStorage.setItem(HANDOFF_3D_KEY, JSON.stringify(payload)); return true; }
+    try {
+      const payload = { at: Date.now(), level: st.levelIndex, json: IO.toJSON(st.map) }, cr = creaturesHandoff(st.map);
+      if (cr) payload.creatures = cr;
+      payload.player = IO.toJSON({ ...st.map, levels: st.map.levels.map((level) => playerView(level, { creatures: false })) });
+      try { localStorage.setItem(HANDOFF_3D_KEY, JSON.stringify(payload)); }
+      catch (e) { delete payload.player; localStorage.setItem(HANDOFF_3D_KEY, JSON.stringify(payload)); }
+      return true;
+    }
     catch (e) { toast("This map is too large to hand over directly. Save it, then use Load map JSON in the 3D view."); return false; }
   }
   /** The viewer's address. It starts in the level layout this browser keeps (levels3dPref), so no message is needed on load.
@@ -1633,6 +1651,7 @@ const UI = (() => {
       } else if (lk === "v") { clearTimeout(pasteTimer); pasteTimer = setTimeout(() => { if (Editor.paste()) toast("Pasted."); }, 60); } // the paste event normally gets there first
       return;
     }
+    if (view3d && (t === $("btnFly3d") || t === $("btnPhoto3d")) && (k === "Enter" || (k === " " && !ev.defaultPrevented))) return;
     if (typing) { if (k === "Escape") t.blur(); return; }
     if (k === "Alt") { st.altDown = true; Editor.invalidate(); ev.preventDefault(); return; }
     if (view3d && lk === "l") { if (!ev.repeat) send3d({ type: "gridwalk:key", key: "l" }); ev.preventDefault(); return; } // the 3D light pools: the page reads L itself, but after Refresh or the level list the keyboard is on the editor, so pass it on

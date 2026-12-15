@@ -530,9 +530,9 @@ The Bird's-eye viewer is `prototypes/spike3d/index.html`, a separate page that l
 
 ### Handing over the map
 
-1. The editor writes the map to `localStorage["gridwalk.handoff3d"]` as `{ at, level, json, creatures? }`.
+1. The editor writes the map to `localStorage["gridwalk.handoff3d"]` as `{ at, level, json, creatures?, player? }`. The optional `player` string is the map serialized with each level passed through `playerView` with creatures off. If storage fills up, the editor retries without `player`.
 2. It adds a frame over the map area, pointed at `prototypes/spike3d/?from=editor&embed=1`.
-3. The viewer reads the same key and builds its scene.
+3. The viewer takes one snapshot, validates the Player copy’s level IDs in order, and builds the DM scene. On the first photo it builds the Player copy through the same level builder. It swaps in the player world for one drawing frame, copies the canvas and restores the DM world. A later map load releases the photo world and its baked light textures.
 
 This needs both pages on one origin. From a `file:` page the editor refuses and says why.
 
@@ -548,6 +548,9 @@ Both sides accept a message only from their own origin.
 | Editor to viewer | `gridwalk:level` | Which level the cutaway shows. |
 | Editor to viewer | `gridwalk:key` | The L key, when the editor holds the keyboard. |
 | Editor to viewer | `gridwalk:leave` | Play the closing motion. |
+| Editor to viewer | `gridwalk:fly` | Toggle the flight over the current level. |
+| Editor to viewer | `gridwalk:photo` | Request a PNG of this level’s Player copy. |
+| Editor to viewer | `gridwalk:stop` | Stop the flight at its current pose. The lift keeps its usual behaviour. |
 | Viewer to editor | `ffs-close-3d` | Esc was pressed while not walking. |
 
 The viewer does not see edits. It shows the map as it was at the last Refresh.
