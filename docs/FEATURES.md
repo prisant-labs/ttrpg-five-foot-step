@@ -33,7 +33,7 @@ The product is the **phase 1 editor**. It is one HTML file with no install and n
 | Look | Four map styles: Tactical, Parchment, Painted, and Print **(beta)**, a white-paper look that saves ink, with thinner walls on the outside of a room or cave. Grid, light and the level below can each be switched off. |
 | Walk | A first-person view with doors, stairs, hazards, lighting, fog and a minimap. |
 | See in 3D | Bird's-eye, a 3D overview of the same map. It works on the website only. |
-| Hand out | Export a PNG, with a Player copy that hides secrets. Print creatures as paper standees **(unreleased)**. |
+| Hand out | Export a PNG, with a Player copy that hides secrets. Print creatures as paper standees or a guide for copying a map onto your mat **(unreleased)**. |
 | Keep and share | Save and open JSON files, autosave in the browser, and share a generated map as a link. |
 
 ## Content on 2026-12-15
@@ -57,6 +57,7 @@ These totals were counted from the shared core at commit `f29fe5c`. They will be
 These are on `main` and not yet in a release. Each is described in Part 2.
 
 - Creature tokens, and printable creature standees.
+- Mat reference sheets with coordinates, an object key and an optional Player copy.
 - Nine new settings, each with its own objects and prebuilt rooms: Dragon's lair, Haunted manor, Pirate cove, Sky island, Giant's hall, Fey glade, Prison, Lighthouse and sea cliffs, and Sunken ruins.
 - The Sluice pump house prebuilt for Sewers maps, with its wheel, pump, pipe and silt fan.
 - Barred doors, curtains and archways, and arrow-slit and stained-glass windows.
@@ -150,7 +151,7 @@ The right part shows messages, the square under the pointer in squares and feet,
 
 | Name | Opens from | What it holds |
 |---|---|---|
-| File menu | File in the top bar | Pick a setting (new map), Open, Picture of this level (PNG), Player copy (PNG), Print creature standees. |
+| File menu | File in the top bar | Pick a setting (new map), Open, Picture of this level (PNG), Player copy (PNG), Print creature standees, Print mat sheet (labeled Beta). |
 | Map menu | The map name in the top bar | Rename map, Change setting, New map from a setting. |
 | Level menu | A right-click on a level | Rename, Move up, Move down, Duplicate, Delete level. |
 | Style menu | Style in the top bar | The four styles, each drawn in the current setting. |
@@ -587,6 +588,14 @@ With Creatures ticked, an automatic label such as "Goblin 4" stays whole. A labe
 
 A Player copy's file name is `handout-level-<n>-player-<size>px.png`. It leaves out the map's name and the level's name, so a title cannot give the plot away.
 
+### Mat reference sheets
+
+File, "Print mat sheet…" (a beta: its menu row and dialog heading carry a Beta label) makes a guide for copying a level onto your battle mat. Choose the levels and Letter or A4 paper. Letters across the top and numbers down the side match the mat. Large levels split into sections and keep their coordinates on every page.
+
+Heavy lines mark walls. A key explains doors, windows, floors and objects. A light outline and hatching show the squares a large object covers, even across a page cut. The DM copy lists hidden traps with their DCs, connector destinations and numbered notes. A trapped chest or web prints without its DC. On a Player copy a secret door prints as plain wall. Hidden traps, DM markers, labels, notes and map and level names stay off the handout. Both copies leave creatures off.
+
+Print at 100 percent. The grid is scaled to fit the paper. Above 24 pages, tick fewer levels or use **Save pages as PNG** and print the pictures from another program.
+
 ### Share
 
 The Share dialog offers up to three ways.
@@ -719,7 +728,6 @@ The backlog in [BACKLOG.md](BACKLOG.md) holds the order. These are the rows clos
 |---|---|
 | True-scale printing across tiled pages | [#33 (true-scale print with page tiling)](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/33) |
 | A printer-friendly map look | [#34 (printer-friendly map look)](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/34) |
-| A reference sheet for copying onto a mat | [#35 (mat reference sheet)](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/35) |
 | A calibrated full-screen TV mode | [#39 (calibrated TV mode)](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/39) |
 | One-click room dressing and a scatter brush | [#40 (dress this room)](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/40) |
 | Your own prebuilts | [#43 (region select and your own prebuilts)](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/43) |
