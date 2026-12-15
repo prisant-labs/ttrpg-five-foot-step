@@ -617,8 +617,8 @@ const Render2D = (() => {
       kDisc(c, cx, cy, 0.095, MAT.gold); circ(c, cx, cy, 0.04, MAT.gold[2]);
     },
     pump_cylinder(c, w, h) {
-      const cx = 0.5, cy = 1.45, R = 0.36, vd = "#5a9c86";
-      kBlock(c, 0.1, 1.06, 0.8, 0.8, MAT.metal, 0.07);
+      const cx = 0.5, cy = 1.45, R = 0.39, vd = "#5a9c86";
+      if (DETAIL) kBlock(c, 0.12, 1.07, 0.76, 0.76, MAT.metal, 0.07);
       if (DETAIL) thin(c, 0.6, () => { for (const [x, y] of [[0.17, 1.13], [0.83, 1.13], [0.17, 1.79], [0.83, 1.79]]) kDisc(c, x, y, 0.035, MAT.metal, 16); });
       kBar(c, 0.06, 1.42, 0.4, 1.42, 0.14, ["#8dc4ad", vd]);
       kDisc(c, cx, cy, R, [0, vd]);
@@ -626,10 +626,9 @@ const Render2D = (() => {
         c.save(); const a = Math.atan2(-LY, -LX); c.lineWidth = 0.06; c.lineCap = "round"; c.globalAlpha *= 0.85; c.beginPath(); c.arc(cx, cy, R * 0.68, a - 0.7, a + 0.7); c.strokeStyle = "#d08a52"; c.stroke(); c.restore();
         for (const [x, y] of [[0.62, 1.6], [0.34, 1.62], [0.64, 1.3]]) circ(c, x, y, 0.035, "#8fc9b0");
       }
-      kRing(c, cx, cy, R - 0.02, 0.04, MAT.iron);
-      if (DETAIL) thin(c, 0.6, () => { for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4 + 0.4; circ(c, cx + Math.cos(a) * (R - 0.02), cy + Math.sin(a) * (R - 0.02), 0.022, MAT.metal[0]); } });
+      if (DETAIL) { kRing(c, cx, cy, R - 0.02, 0.04, MAT.iron); thin(c, 0.6, () => { for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4 + 0.4; circ(c, cx + Math.cos(a) * (R - 0.02), cy + Math.sin(a) * (R - 0.02), 0.022, MAT.metal[0]); } }); }
       if (DETAIL) kDisc(c, cx, cy, 0.1, MAT.iron);
-      kBar(c, 0.8, 0.14, 0.4, 1.72, 0.08, MAT.metal);
+      kBar(c, 0.8, 0.14, 0.4, 1.72, DETAIL ? 0.08 : 0.11, MAT.metal);
       kDisc(c, 0.47, cy, 0.075, MAT.gold); kDisc(c, 0.8, 0.14, 0.1, MAT.wood);
     },
     outfall_pipe(c, w, h) {
@@ -648,10 +647,10 @@ const Render2D = (() => {
       if (DETAIL && !SKETCH) { c.save(); const a = Math.atan2(-LY, -LX); c.lineWidth = 0.035; c.beginPath(); c.arc(mx, my, 0.23, a - 0.9, a + 0.9); c.strokeStyle = col(ramp(MAT.clay[1])[0]); c.stroke(); c.restore(); }
     },
     silt_fan(c, w, h) {
-      // A fan spreading from the pipe's mouth at the left edge: wet dark silt near the source, paler drying tips. Parchment inks it boldly; Tactical and Painted lay it in softly so it stays under the bloodstain's weight.
-      const k = SKETCH ? ["#a98a58", "#6c5030", "#33240f"] : ["#dcc796", "#b8955c", "#7a5c36"], fan = (r0, a0, a1, n) => { const p = [0, 0.5 - 0.1 * r0]; for (let i = 0; i <= n; i++) { const a = a0 + (a1 - a0) * i / n, r = r0 * [1, 0.93, 0.86, 0.93][i % 4]; p.push(r * Math.cos(a), 0.5 + r * Math.sin(a)); } p.push(0, 0.5 + 0.1 * r0); return p; }, P = fan(1.8, -0.2, 1, 12);
-      c.save(); if (!SKETCH) c.globalAlpha *= 0.25;
-      poly(c, P, k[0], SKETCH ? INK : "rgba(70,48,24,.6)"); poly(c, fan(1.2, -0.15, 0.95, 8), k[1], SKETCH ? INK : null); poly(c, fan(0.62, -0.1, 0.9, 4), k[2]);
+      // A fan spreading from the pipe's mouth at the left edge: wet dark silt near the source, paler drying tips. Parchment inks the edge with a thin line; Tactical and Painted lay it in as solid tones with a brown edge.
+      const k = SKETCH ? ["#876a3c", "#64462a", "#33240f"] : ["#ead7a6", "#cdac6e", "#9a7845"], fan = (r0, a0, a1, n) => { const p = [0, 0.5 - 0.1 * r0]; for (let i = 0; i <= n; i++) { const a = a0 + (a1 - a0) * i / n, r = r0 * [1, 0.92, 0.98, 0.9][i % 4]; p.push(r * Math.cos(a), 0.5 + r * Math.sin(a)); } p.push(0, 0.5 + 0.1 * r0); return p; }, P = fan(1.8, -0.2, 1, 12);
+      c.save(); if (!SKETCH) c.globalAlpha *= 0.65;
+      thin(c, SKETCH ? 0.6 : 0.8, () => poly(c, P, k[0], SKETCH ? INK : "rgba(90,62,30,.8)")); poly(c, fan(1.2, -0.15, 0.95, 8), k[1]); poly(c, fan(0.62, -0.1, 0.9, 4), k[2]);
       if (DETAIL) {
         pathPts(c, P, true, 0); c.clip();
         thin(c, 0.7, () => { for (const r of [0.7, 1.0, 1.35, 1.65]) { c.beginPath(); c.arc(0, 0.5, r, -0.2, 1); c.strokeStyle = col(SKETCH ? INK : "#8a6c40"); c.stroke(); } });
