@@ -660,7 +660,7 @@ Zoom, the Grid, Light and Below switches, and the Measure line are not remembere
 | Space, held | Pan with a left drag. |
 | `+` and `-` | Zoom in and out. |
 | `0` | Fit the map to the window. |
-| G, L, H | Grid, Light and Below, on and off. |
+| G, L, H | Grid, Light and Below, on and off. H does nothing on a map with one level. |
 | Alt, held | Preview and perform erasing with the current tool. |
 | Tab, while the map has the keyboard | Start Walk. |
 | Tab and Shift+Tab, on a button or field | Move to the next or previous control **(unreleased)**. |
