@@ -38,7 +38,8 @@ async function open(browser,name,options={}) {
     let q=[];window.requestAnimationFrame=cb=>q.push(cb);
     window.__step=(n,now=20000)=>{for(let i=0;i<n;i++){const work=q;q=[];for(const cb of work)cb(now);}};
   },options.raw ?? (name ? hand(name) : null));
-  await page.goto(base+'/'+(options.main?'__main.html':'index.html')+(name?'?from=editor':''),{waitUntil:'commit'});
+  const query = name ? '?from=editor' + (options.embedded ? '&embed=1' : '') : '';
+  await page.goto(base+'/'+(options.main?'__main.html':'index.html')+query,{waitUntil:'commit'});
   await page.waitForFunction(()=>window.Spike?.world,null,{polling:50,timeout:90000});
   await page.evaluate(()=>{Spike.photo?.observeRaw(true);__step(3);});
   return page;
@@ -59,6 +60,32 @@ async function photo(page, before, level) {
     if (type!=='IDAT') assert.ok(!png.subarray(i+8,i+8+png.readUInt32BE(i)).includes('SPOILER'),'PNG metadata contains no literal spoiler text');
   }
   return {raw,png};
+}
+async function photoStyles(browser) {
+  const changed = await open(browser,'st-orrins-rest'), tactical = await open(browser,'st-orrins-rest');
+  async function style(page,id) {
+    await page.evaluate(id => {
+      const key = 'gridwalk.style', newValue = JSON.stringify(id);
+      localStorage.setItem(key,newValue);
+      dispatchEvent(new StorageEvent('storage',{key,newValue}));
+      __step(2);
+    },id);
+    assert.equal(await page.evaluate(() => Spike.ink.on),id === 'parchment');
+  }
+  try {
+    await style(tactical,'tactical');
+    const control = await photo(tactical);
+    await style(changed,'parchment');
+    const before = await frame(changed), parchment = await photo(changed);
+    equal('Parchment DM frame before and after a player photo',before,await frame(changed));
+    assert.ok(pixels(parchment.raw,control.raw)>0,'The Parchment photo differs from Tactical');
+    pic('parchment-player-photo',parchment.png);
+    pic('tactical-player-photo',control.png);
+    await style(changed,'tactical');
+    const switched = await photo(changed);
+    equal('Tactical after Parchment matches Tactical alone in the raw capture',control.raw,switched.raw);
+    equal('Tactical after Parchment matches Tactical alone in the downloaded PNG',control.png,switched.png);
+  } finally { await changed.close(); await tactical.close(); }
 }
 async function spoiler(browser) {
   const pages=[];
@@ -146,8 +173,14 @@ async function refused(page,reason) {
 async function refusals(browser) {
   const missing=JSON.parse(hand('clean'));delete missing.player;
   const mismatched={...missing,player:JSON.parse(hand('spoiler')).player};
-  for(const [name,raw,expected] of [[null,null,/from the editor/],['old',JSON.stringify(missing),/Refresh Bird’s-eye in the editor/],['full',JSON.stringify({...missing,player:null}),/too large.*Export with the Player copy/],['different',JSON.stringify(mismatched),/does not match/]]){
-    const p=await open(browser,name,{raw});try{await refused(p,expected);}finally{await p.close();}
+  for(const [name,raw,expected,embedded] of [
+    [null,null,/from the editor/],
+    ['old',JSON.stringify(missing),/Press New tab in the editor again\./],
+    ['old',JSON.stringify(missing),/Refresh Bird’s-eye in the editor\./,true],
+    ['full',JSON.stringify({...missing,player:null}),/too large.*Export with the Player copy/],
+    ['different',JSON.stringify(mismatched),/does not match/]
+  ]){
+    const p=await open(browser,name,{raw,embedded});try{await refused(p,expected);}finally{await p.close();}
   }
   const p=await open(browser,'clean');
   try{
@@ -457,6 +490,7 @@ async function main() {
   let browser;
   try {
     browser=await chromium.launch({args:['--use-angle=swiftshader','--enable-unsafe-swiftshader','--enable-webgl','--enable-precise-memory-info']});
+    await photoStyles(browser);
     await spoiler(browser);
     await refusals(browser);
     for(const name of ['spoiler',...bench.slice(0,2)])for(const reduced of [true,false])await unchanged(browser,name,reduced);

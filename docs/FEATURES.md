@@ -328,7 +328,7 @@ Links always run both ways. Stairs up pair with stairs down. A ladder pairs with
 | Style | Look |
 |---|---|
 | Tactical | Flat colours, a crisp grid, shaded objects, soft shadows and additive light pools. It is the default. |
-| Parchment | Paper with stains and grain, wobbly ink lines, a dashed pencil grid and cross-hatching outside the walls. It draws no shadows. |
+| Parchment | Paper with stains and grain, wobbly ink lines, a dashed pencil grid and cross-hatching outside the walls. It draws no shadows. In Bird's-eye it draws the 3D overview as an inked map **(unreleased)**. |
 | Painted | Generated textures, blurred shadows, and darkness that light sources cut through. |
 
 The style is a view setting. It is remembered in the browser and is never written into a map.
@@ -493,6 +493,7 @@ Bird's-eye shows the current map in a three.js viewer, inside the editor where t
 - Water, shallows, swamp and lava that move **(unreleased)**.
 - Pools of light on the floor around light sources **(unreleased)**.
 - A rise out of the 2D map when the view opens, and the reverse when it closes **(unreleased)**.
+- With the Parchment style chosen, the overview draws as an inked map: the same stained paper as the map, pale floors, ink wall tops, paper-toned walls, and a dark outline around every wall, prop, tree and creature **(unreleased)**. Walk and the other styles keep the lit view. A Style change made in another editor tab reaches the open 3D view at once.
 
 ### Controls
 

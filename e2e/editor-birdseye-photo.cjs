@@ -36,6 +36,8 @@ async function main() {
         level.cells[2][i] = Model.makeCell('stone');
         level.objects.push(Model.makeObject(id,i,2));
       }
+      Model.setEdge(level,1,2,'n',{type:'secret'});
+      level.objects.find(o => o.typeId === 'chest').props.label = 'Hidden ledger key';
       Editor.setMap(fixture);
       try {
         if (!UI.handoff3d()) throw Error('Secrecy fixture hand-over failed');
@@ -44,6 +46,12 @@ async function main() {
         if (!dm.cells[1][1].note || dm.objects.length !== 4) throw Error('Secrecy fixture lost its controls');
         if (player.objects.length !== 1 || player.objects[0].typeId !== 'chest' ||
             player.cells.some(row => row.some(cell => cell && cell.note))) throw Error('Player hand-over contains a secret or lost the chest');
+
+        const door = level => level.edges.find(e => e.x === 1 && e.y === 2 && e.side === 'n');
+        if (door(dm)?.type !== 'secret' || dm.objects.find(o => o.typeId === 'chest')?.props.label !== 'Hidden ledger key')
+          throw Error('Secrecy fixture lost its secret door or chest label');
+        if (door(player)?.type !== 'wall') throw Error('Player hand-over did not replace the secret door with a wall');
+        if (player.objects[0].props.label !== '') throw Error('Player hand-over kept the typed chest label');
 
         // A later edit can outgrow even the reserved 512 Ki characters. Model a store where
         // that edit fits beside the DM hand-over alone, and exercise the editor's actual edit and autosave.
@@ -67,7 +75,7 @@ async function main() {
         } finally { Storage.prototype.setItem = write; localStorage.removeItem(saveKey); }
       } finally { Editor.setMap(sample); }
     });
-    console.log('PASS independent Player hand-over keeps the chest and removes the boss, goblin, spike trap and cell note');
+    console.log('PASS independent Player hand-over walls the secret door, clears the chest label and removes the boss, goblin, spike trap and cell note');
     console.log('PASS an edit beyond the 512 Ki reserve autosaves beside the retired hand-over');
     const before = await map();
     const el = id => page.locator('#'+id);
@@ -248,9 +256,23 @@ async function main() {
       };
     });
     frame=await open();
-    assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('gridwalk.handoff3d')).player),null);
+    const marker = await page.evaluate(()=>JSON.parse(localStorage.getItem('gridwalk.handoff3d')));
+    assert.equal(marker.player,null);
+    assert.equal('at' in marker,false,'Size marker leaves the timestamp space for autosave');
     await page.click('#btnPhoto3d');await frame.waitForFunction(()=>/too large.*Export with the Player copy/.test(Spike.photo.reason));
     console.log('PASS storage fallback opens the DM map and refuses a player photo');
+    const tooFull = await page.evaluate(() => {
+      const key = 'gridwalk.handoff3d', write = Storage.prototype.setItem;
+      localStorage.removeItem(key);
+      try {
+        Storage.prototype.setItem = function(k,v) {
+          if (k === key && JSON.parse(v).player !== null) throw new DOMException('Full','QuotaExceededError');
+          return write.call(this,k,v);
+        };
+        return { opened: Gridwalk.UI.handoff3d(), stored: localStorage.getItem(key) };
+      } finally { Storage.prototype.setItem = write; }
+    });
+    assert.deepEqual(tooFull,{opened:false,stored:null},'When the ordinary hand-over cannot fit, leave space for autosave');
   }finally{await browser.close();}
 }
 main().catch(e=>{console.error(e);process.exitCode=1;});

@@ -1427,6 +1427,7 @@ const UI = (() => {
   /** File > Print creature standees: pick how many of each creature type on this level, and the paper. Print sends the pages to the browser's print dialog;
       Save pages as PNG is the way out when printing is blocked (a hosted viewer's frame can swallow window.print). */
   function openStandees() {
+    IO.clearPrintPages(); // A cancelled print may never have fired afterprint.
     const L = Editor.level(), types = new Map();
     for (const o of L.objects) { const e = CATALOG_BY_ID[o.typeId]; if (e && e.creature) types.set(o.typeId, (types.get(o.typeId) || 0) + 1); }
     const none = types.size === 0, paper = h("select", { id: "sb-paper" }, [["letter", "Letter (8.5 x 11 in)"], ["a4", "A4"]].map(([v, t]) => h("option", { value: v, text: t })));
@@ -1589,9 +1590,12 @@ const UI = (() => {
         localStorage.setItem(HANDOFF_3D_KEY, hand + " ".repeat(reserve));
         localStorage.setItem(HANDOFF_3D_KEY, hand);
       } catch (e) {
+        // If the ordinary hand-over cannot fit, leave the space for autosave.
+        delete payload.player;
+        localStorage.setItem(HANDOFF_3D_KEY, JSON.stringify(payload));
+        delete payload.at;
         payload.player = null;
-        try { localStorage.setItem(HANDOFF_3D_KEY, JSON.stringify(payload)); }
-        catch (full) { delete payload.at; localStorage.setItem(HANDOFF_3D_KEY, JSON.stringify(payload)); } // fit the marker in the old timestamp's space
+        localStorage.setItem(HANDOFF_3D_KEY, JSON.stringify(payload));
       }
       checkStoredPlayer = true;
       return true;

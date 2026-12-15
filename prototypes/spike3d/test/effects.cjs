@@ -3,6 +3,7 @@
 // Section 4 is the batching guard: the every-object map must draw in few calls (parts of repeated models are instanced), flames must still flicker, and the level switch must still show the right level.
 // It also guards the shadow cost of batching: the batched tiles are frustum culled, torch lights that are off skip their shadow pass, and torch shadows are drawn part by part.
 // Section 9 (#37 part 4) tests the creature standees on a fixture the editor builds (make-creatures.cjs, which needs npm run build-legacy at the repo root).
+// Section 10 (#99) tests the Parchment ink: the page reads the editor's style from localStorage, draws the overview through an offscreen picture and one full-screen pass, and draws exactly what it always did with any other style.
 // With --frames it also prints frame times (average of requestAnimationFrame gaps after a warm-up) for the showcase map and the largest sample map.
 const { chromium } = require('playwright');
 const fs = require('fs'), path = require('path'), http = require('http');
@@ -447,6 +448,101 @@ let failed = 0; const check = (name, ok) => { console.log((ok ? 'PASS ' : 'FAIL 
       }
       check('a 1.44 wide picture on a one cell footprint beside a side wall stays inside it from five directions (' + inside.toFixed(3) + ' cells clear, narrowed by at most ' + (narrow * 100).toFixed(0) + ' percent)', inside >= -1e-6);
       await W.ctx.close(); }
+  }
+  { // 10. Ink (#99): with the editor's Parchment style (gridwalk.style, JSON-encoded), the overview is drawn like the inked 2D map. Every other style draws exactly what it always did.
+    const vm = require('vm'), SET = (() => { const c = { console, window: {}, globalThis: {} }; vm.createContext(c); vm.runInContext(fs.readFileSync(path.join(root, '..', '..', 'legacy', '01-model.js'), 'utf8') + '\n;globalThis.__S = SETTINGS;', c); return c.globalThis.__S; })();
+    // a small fixture: a stone room with one barrel, a wall along its north side and one along its west side (the others are floor next to empty space), no stacking pieces, so the near plane stays at 0.05
+    const fixture = (settingId) => { const W = 24, H = 18, cells = Array.from({ length: H }, () => Array.from({ length: W }, () => ({ terrainId: 'stone', passable: true, difficult: false, note: '' })));
+      const edges = []; for (let x = 0; x < W; x++) edges.push({ x, y: 0, side: 'n', type: 'wall', state: null, variant: null }); for (let y = 0; y < H; y++) edges.push({ x: 0, y, side: 'w', type: 'wall', state: null, variant: null });
+      return JSON.stringify({ schemaVersion: 2, id: 'map_ink_fixture', name: 'Ink fixture', settingId, gridFeetPerCell: 5, seed: 'ink', levels: [{ id: 'lvl_ink_0', name: 'Ink', elevation: 0, width: W, height: H, cells, edges, objects: [{ id: 'obj_ink_0', typeId: 'barrel', x: 4, y: 4, rotation: 0, w: 1, h: 1, props: { locked: false, trapDC: null, label: '', linkedLevelId: null, linkedObjectId: null } }], lighting: { ambient: null, fogColor: null, fogDensity: null, openSky: null } }] }); };
+    const FIX = fixture('dungeon'), HOOKI = ';(function(){const R=THREE.WebGLRenderer;THREE.WebGLRenderer=function(p){const r=new R(p);window.__r=r;const render=r.render.bind(r);r.render=function(s,c){if(!s.__quad){window.__scene=s;window.__cam=c;}return render(s,c);};return r;};THREE.WebGLRenderer.prototype=R.prototype;})();';
+    // a page whose style is put in localStorage before its own script runs (raw: the stored text, or null for no key); manual: the frame loop is a queue this script steps, always at one clock time
+    const inkOpen = async (o) => {
+      o = o || {}; const ctx = await browser.newContext({ viewport: { width: o.w || 1280, height: o.h || 760 }, reducedMotion: o.motion || 'reduce', deviceScaleFactor: o.dpr || 1 }), pg = await ctx.newPage();
+      pg.on('pageerror', (e) => errors.push('pageerror: ' + e.message)); pg.on('console', (m) => { if (m.type() === 'error') errors.push(m.text().slice(0, 200)); }); await guard(pg);
+      await pg.route('**/vendor/three.min.js', (r) => r.fulfill({ body: fs.readFileSync(path.join(root, 'vendor', 'three.min.js'), 'utf8') + HOOKI, contentType: 'text/javascript' })); // exposes the renderer and the overview's camera for the pixel probes (the pass's own scene is left out)
+      await pg.addInitScript(([raw, manual, hand, tick]) => { if (raw === null) localStorage.removeItem('gridwalk.style'); else localStorage.setItem('gridwalk.style', raw); if (hand) localStorage.setItem('gridwalk.handoff3d', hand);
+        if (manual) { window.__q = []; window.requestAnimationFrame = (cb) => { window.__q.push(cb); return window.__q.length; }; window.__step = (n, t) => { for (let i = 0; i < n; i++) { const q = window.__q; window.__q = []; for (const cb of q) cb(t !== undefined ? t : tick ? 1000 + (window.__k++) * 1000 / 60 : 20000); } }; window.__k = 0; } }, [o.raw === undefined ? null : o.raw, !!o.manual, o.hand || null, !!o.tick]);
+      await pg.goto('http://localhost:8126/?embed=1' + (o.hand ? '&from=editor' : '') + (o.query || '')); await pg.waitForTimeout(1000);
+      if (o.hand) await pg.waitForFunction(() => window.Spike && window.Spike.world, null, { timeout: 30000, polling: 50 });
+      else if (o.json !== false) { await pg.setInputFiles('#file', { name: 'ink.json', mimeType: 'application/json', buffer: Buffer.from(o.json || FIX) }); await pg.waitForTimeout(1500); }
+      if (o.manual) await pg.evaluate(() => window.__step(3));
+      return { ctx, pg };
+    };
+    const step = (pg, n, t) => pg.evaluate(([n, t]) => window.__step(n, t), [n || 1, t]);
+    const aim = async (pg, yaw, pitch, dist, t) => { await pg.evaluate(([yaw, pitch, dist, t]) => { const S = Spike.state; Spike.setMode('over'); S.target.set(t[0], 0, t[1]); S.yaw = yaw; S.pitch = pitch; S.dist = dist; }, [yaw, pitch, dist, t || [12, 9]]); await step(pg, 4); };
+    const hideUi = (pg) => pg.evaluate(() => { const gl = document.getElementById('gl'); for (const e of document.body.querySelectorAll('*')) if (e !== gl && !e.contains(gl)) e.style.visibility = 'hidden'; });
+    const shot = async (pg) => { await hideUi(pg); return pg.screenshot(); };
+    // pixels of the frame just drawn: world points (x, y, z) through the page's camera, and fractions of the canvas (u from the left, v from the top)
+    const probe = (pg, pts, fr, rad) => pg.evaluate(([pts, fr, rad]) => { const renderer = window.__r, camera = window.__cam, gl = renderer.getContext(); Spike.ink.draw(); const w = gl.drawingBufferWidth, h = gl.drawingBufferHeight, b = new Uint8Array(4), px = (x, y) => { gl.readPixels(Math.max(0, Math.min(w - 1, x)), Math.max(0, Math.min(h - 1, y)), 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, b); return [b[0], b[1], b[2]]; }, at = (x, y, r) => { const s = [0, 0, 0]; let n = 0; for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) { const c = px(x + i, y + j); s[0] += c[0]; s[1] += c[1]; s[2] += c[2]; n++; } return s.map((v) => Math.round(v / n)); }; // r: the mean of a window, for floors, whose stone texture varies from pixel to pixel
+      return { w: pts.map(([x, y, z]) => { const v = new THREE.Vector3(x, y, z).project(camera); return at(Math.round((v.x * 0.5 + 0.5) * w), Math.round((v.y * 0.5 + 0.5) * h), rad || 0); }), f: fr.map(([u, v]) => at(Math.round(u * (w - 1)), Math.round((1 - v) * (h - 1)), 0)) }; }, [pts, fr || [], rad || 0]);
+    const lum = (c) => 0.3 * c[0] + 0.59 * c[1] + 0.11 * c[2], near = (c, d, tol) => c.every((v, i) => Math.abs(v - d[i]) <= tol), hex = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+    // 1. The style decides: exactly "parchment" turns ink on in the overview; a missing key, another style, an id the editor does not have, or unreadable text keep today's look.
+    for (const [raw, want, name] of [['"parchment"', true, 'parchment'], ['"tactical"', false, 'tactical'], ['"painted"', false, 'painted'], [null, false, 'no stored style'], ['"print"', false, 'an unknown style id (print)'], ['not json{', false, 'unreadable text']]) {
+      const I = await inkOpen({ raw, manual: true }); const on = await I.pg.evaluate(() => ({ on: Spike.ink.on, style: Spike.ink.style }));
+      check('stored style ' + name + ': ink is ' + (want ? 'on' : 'off') + ' in the overview', on.on === want); await I.ctx.close();
+    }
+    { const I = await inkOpen({ raw: '"tactical"', manual: true, query: '&ink=1' }), J = await inkOpen({ raw: '"parchment"', manual: true, query: '&ink=0' }); // ?ink=1 and ?ink=0 override the style (for tests), and are never stored
+      check('?ink=1 turns ink on with Tactical, and ?ink=0 turns it off with Parchment', (await I.pg.evaluate(() => Spike.ink.on)) && !(await J.pg.evaluate(() => Spike.ink.on)) && (await I.pg.evaluate(() => localStorage.getItem('gridwalk.style'))) === '"tactical"'); await I.ctx.close(); await J.ctx.close(); }
+    // 2. The editor's Style changes in another tab: a storage event turns ink on and off on a page that runs its own frame loop, with Reduce motion on and off.
+    for (const motion of ['reduce', 'no-preference']) {
+      const I = await inkOpen({ raw: '"parchment"', motion }), flip = async (id) => { await I.pg.evaluate((v) => { localStorage.setItem('gridwalk.style', v); window.dispatchEvent(new StorageEvent('storage', { key: 'gridwalk.style', newValue: v })); }, JSON.stringify(id)); await I.pg.waitForTimeout(500); }, on = () => I.pg.evaluate(() => Spike.ink.on);
+      const a = await on(); await flip('tactical'); const b = await on(); await flip('parchment'); const c = await on(); await flip('painted'); const d = await on();
+      check('a storage event for gridwalk.style turns ink off and on again, Reduce motion ' + (motion === 'reduce' ? 'on' : 'off') + ' (' + [a, b, c, d].join(', ') + ')', a && !b && c && !d); await I.ctx.close();
+    }
+    { // after Parchment then Tactical, a frame equals a frame of a page that started in Tactical, byte for byte (so the wall textures are put back too)
+      const A = await inkOpen({ raw: '"parchment"', manual: true }), B = await inkOpen({ raw: '"tactical"', manual: true });
+      const was = await A.pg.evaluate(() => Spike.ink.on); await A.pg.evaluate(() => { localStorage.setItem('gridwalk.style', '"tactical"'); window.dispatchEvent(new StorageEvent('storage', { key: 'gridwalk.style' })); }); await step(A.pg, 4); await step(B.pg, 4);
+      for (const [yaw, pitch, dist] of [[-0.7, 0.9, 26], [1.6, 0.55, 14]]) { await aim(A.pg, yaw, pitch, dist); await aim(B.pg, yaw, pitch, dist); const x = await shot(A.pg), y = await shot(B.pg);
+        check('after Parchment then Tactical the frame is main\'s own, byte for byte (yaw ' + yaw + ', ink was on before: ' + was + ')', was && x.equals(y)); }
+      await A.ctx.close(); await B.ctx.close(); }
+    // 3. Walk keeps today's look: ink goes off in Walk, the frame equals the Tactical page's, and Tab back to the overview brings the ink back.
+    { const A = await inkOpen({ raw: '"parchment"', manual: true }), B = await inkOpen({ raw: '"tactical"', manual: true });
+      for (const P of [A, B]) { await P.pg.evaluate(() => Spike.setMode('walk')); await step(P.pg, 4); }
+      const x = await shot(A.pg), y = await shot(B.pg), off = !(await A.pg.evaluate(() => Spike.ink.on));
+      check('in Walk with Parchment, ink is off and the frame equals the Tactical page\'s, byte for byte', off && x.equals(y));
+      check('the offscreen picture is released while ink is off', (await A.pg.evaluate(() => Spike.ink.target)) === null);
+      await A.pg.evaluate(() => Spike.setMode('over')); await step(A.pg, 4); check('back in the overview, ink is on again', await A.pg.evaluate(() => Spike.ink.on)); await A.ctx.close(); await B.ctx.close(); }
+    // 4. The draw-call guard with ink on: the every-object map draws at most LIMIT calls with Parchment, and exactly one more than with Tactical (the full-screen pass). BATCHED_CALLS stays 507.
+    { const out = {}; for (const [name, raw] of [['parchment', '"parchment"'], ['tactical', '"tactical"']]) { const I = await inkOpen({ raw, motion: 'no-preference', json: false }); await I.pg.setInputFiles('#file', path.join(root, 'test', 'out', 'every-object.json')); await I.pg.waitForTimeout(2500); out[name] = await I.pg.evaluate(() => ({ calls: Spike.info().calls, on: Spike.ink.on })); await I.ctx.close(); }
+      check('the every-object map with Parchment draws in at most ' + LIMIT + ' calls (now ' + out.parchment.calls + ', ' + out.tactical.calls + ' with Tactical)', out.parchment.on && !out.tactical.on && out.parchment.calls <= LIMIT);
+      check('ink adds exactly one draw call (' + out.parchment.calls + ' against ' + out.tactical.calls + ')', out.parchment.calls === out.tactical.calls + 1); }
+    // 5. The offscreen picture: one sample, a 24-bit depth texture, the drawing buffer's size, and the right size again after a resize and at device pixel ratio 2.
+    { const size = (pg) => pg.evaluate(() => { const c = document.getElementById('gl'), t = Spike.ink.target; return { t, w: c.width, h: c.height, uint: THREE.UnsignedIntType }; });
+      const I = await inkOpen({ raw: '"parchment"', manual: true }); let s = await size(I.pg);
+      check('the picture has one sample and a 24-bit depth texture (' + JSON.stringify(s.t) + ')', s.t && s.t.samples === 0 && s.t.depthType === s.uint && s.uint === 1014);
+      check('it is the drawing buffer\'s size (' + s.w + ' by ' + s.h + ')', s.t.w === s.w && s.t.h === s.h);
+      await I.pg.setViewportSize({ width: 900, height: 600 }); await I.pg.evaluate(() => window.dispatchEvent(new Event('resize'))); await step(I.pg, 4); s = await size(I.pg);
+      check('after a resize it is the new drawing buffer\'s size (' + s.w + ' by ' + s.h + ')', s.t.w === s.w && s.t.h === s.h && s.w === 900); await I.ctx.close();
+      const D = await inkOpen({ raw: '"parchment"', manual: true, dpr: 2 }); s = await size(D.pg);
+      check('at device pixel ratio 2 it is the drawing buffer\'s size (' + s.w + ' by ' + s.h + ')', s.t && s.w === 2560 && s.t.w === s.w && s.t.h === s.h); await D.ctx.close(); }
+    // 6. Pixel probes on the fixture. Nothing drawn: the setting's paper, within the paper tile's grain; a wall top: the ink; a floor: lighter than on the Tactical page. (Dungeon paper #e6dbc1, ink #33291f.)
+    { const A = await inkOpen({ raw: '"parchment"', manual: true }), B = await inkOpen({ raw: '"tactical"', manual: true }), paper = hex('#e6dbc1'), ink = hex('#33291f');
+      for (const P of [A, B]) await aim(P.pg, 0, 1.2, 22);
+      const pa = await probe(A.pg, [[12, 1.8, 0]], [[0.02, 0.03], [0.97, 0.05], [0.03, 0.96]]), pb = await probe(B.pg, [[12, 1.8, 0]], []), fl = await probe(A.pg, [[10, 0, 9], [15, 0, 11]], [], 4), fm = await probe(B.pg, [[10, 0, 9], [15, 0, 11]], [], 4);
+      check('where nothing is drawn the pixel is the paper, within its grain (' + JSON.stringify(pa.f) + ' against ' + JSON.stringify(paper) + ')', pa.f.every((c) => near(c, paper, 40)));
+      check('a wall-top pixel is the ink, within a few levels (' + JSON.stringify(pa.w[0]) + ' against ' + JSON.stringify(ink) + ')', near(pa.w[0], ink, 25));
+      check('floor is lighter than on the Tactical page (mean of 9 by 9 pixels at two cells: ' + fl.w.map((c) => lum(c).toFixed(0)).join(', ') + ' against ' + fm.w.map((c) => lum(c).toFixed(0)).join(', ') + ')', fl.w.every((c, i) => lum(c) > lum(fm.w[i]) + 8));
+      // 8. The farthest zoom (120) on a map with no stacking pieces, where the depth's rounding error is largest: the floor is still washed, not grey and striped
+      for (const P of [A, B]) await aim(P.pg, 0.4, 0.8, 120);
+      const fa = await probe(A.pg, [[12, 0, 9], [14, 0, 10], [10, 0, 8]], [], 3), fb = await probe(B.pg, [[12, 0, 9], [14, 0, 10], [10, 0, 8]], [], 3), wash = [242, 235, 216];
+      check('at the farthest zoom the floor is still washed: three 7 by 7 means are lighter than Tactical\'s and close to the wash colour (' + JSON.stringify(fa.w) + ' against ' + JSON.stringify(fb.w.map((c) => Math.round(lum(c)))) + ')', fa.w.every((c, i) => lum(c) > lum(fb.w[i]) + 20 && near(c, wash, 60)));
+      await A.ctx.close(); await B.ctx.close(); }
+    // 7. Reduce motion: the pass uses no clock, so two ink frames at different clock times are identical
+    { const A = await inkOpen({ raw: '"parchment"', manual: true }); await aim(A.pg, -0.7, 0.9, 26); await step(A.pg, 3, 20000); const x = await shot(A.pg); await step(A.pg, 3, 31000); const y = await shot(A.pg);
+      check('under Reduce motion two ink frames at different clock times are identical', x.equals(y)); await A.ctx.close(); }
+    // 9. The lift in ink: it starts from the flat plan with the wall tops inked at their lowered height, and when it ends every scale is exactly 1
+    { const hand = JSON.stringify({ at: 1, level: 0, json: FIX }), query = '&lift=322,78,23.9', lifted = async () => inkOpen({ raw: '"parchment"', manual: true, tick: true, motion: 'no-preference', hand, query });
+      let P = await lifted(); await step(P.pg, 1); await P.pg.evaluate(() => Spike.lift.at(0.15)); await step(P.pg, 1);
+      const r = await P.pg.evaluate(() => { const camera = window.__cam, gl = window.__r.getContext(), y = 1.8 * Spike.ink.sw, v = new THREE.Vector3(12, y, 0).project(camera); Spike.ink.draw(); const w = gl.drawingBufferWidth, h = gl.drawingBufferHeight, b = new Uint8Array(4); gl.readPixels(Math.round((v.x * 0.5 + 0.5) * w), Math.round((v.y * 0.5 + 0.5) * h), 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, b); return { on: Spike.ink.on, lift: Spike.lift.on, sw: Spike.ink.sw, px: [b[0], b[1], b[2]] }; });
+      check('during the lift ink is on, and the lowered wall top is inked (wall scale ' + r.sw.toFixed(2) + ', pixel ' + JSON.stringify(r.px) + ')', r.on && r.lift && r.sw < 1 && near(r.px, hex('#33291f'), 40)); await P.ctx.close();
+      P = await lifted(); await step(P.pg, 1 + 76); const e = await P.pg.evaluate(() => { const o = []; for (const lv of Spike.world.levels) for (const c of [...lv.rise.walls, ...lv.rise.props]) o.push(c.scale.y); return { lift: Spike.lift.on, min: Math.min(...o), max: Math.max(...o), sw: Spike.ink.sw, on: Spike.ink.on }; });
+      check('after the lift every scale is exactly 1 and ink stays on', !e.lift && e.min === 1 && e.max === 1 && e.sw === 1 && e.on); await P.ctx.close(); }
+    // 10. The setting's pair: a map of each of a few settings (and one the page's own SETTINGS lacks, and one nobody has) gives the editor's paper and ink, or the 2D style's fallback
+    for (const id of ['dungeon', 'ship', 'tundra', 'lair', 'no-such-setting']) {
+      const I = await inkOpen({ raw: '"parchment"', manual: true, json: fixture(id) }), got = await I.pg.evaluate(() => Spike.ink.pair()), set = SET.find((s) => s.settingId === id), want = set ? [set.parchment.paper, set.parchment.ink] : ['#e9dfc6', '#33291f'];
+      check('setting ' + id + ': the page\'s paper and ink are ' + want.join(' and ') + (set ? ' (the editor\'s)' : ' (the 2D style\'s fallback)') + ', got ' + got.join(' and '), got[0] === want[0] && got[1] === want[1]); await I.ctx.close();
+    }
   }
   check('no console errors', errors.length === 0); { const { external } = require('./no-external.cjs'); console.log('external requests: ' + external.length); check('no request to another host', external.length === 0); if (external.length) console.log(external); } if (errors.length) console.log(errors);
   if (process.argv.includes('--frames')) {
