@@ -2,7 +2,7 @@
 
 **Status: shipped on 2026-12-10** (branch `feat/measure-tool`; the owner has not yet confirmed the diagonal rule, so it uses "every square counts 5 feet").
 
-Written 2026-12-10. Backlog row 1, [issue #58](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/58). Size S. The owner asked for this tool after trying it in the menu prototype.
+Written 2026-12-10. Now under Done as [Measure tool (#58)](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/58). Size S. The owner asked for this tool after trying it in the menu prototype.
 
 ## What it does
 

@@ -416,6 +416,28 @@ const SETTING_GROUPS = ["Underground", "Buildings", "Settlements", "Wilderness",
     generator: wild({ base: "grass", patches: [["stone", 5, 0.62], ["moss", 4, 0.65], ["dirt", 5, 0.74]], rim: 4, voids: 0.12, water: "pools", nPools: 1, poolSize: 2, trail: "dirt", innerStart: true, voidTrail: "wood_planks",
       sites: ["sky_shrine", "stone_circle", "sky_mooring"], nSites: 2, flora: [["wind_bent_tree", 0.06], ["bush", 0.04], ["boulder", 0.025]], scatter: [["floating_rock", 4], ["mooring_post", 2]],
       spawns: ["Griffons", "Air elemental", "Cloud giant scouts"], notes: ["Clouds part below", "The wind shifts"], caveDecor: "sky_cave" }) });
+  add("giants_hall", "Giant's hall", "Trunk-legged feast tables and a bed heaped with hides fill halls of huge stone slabs.", "Buildings", "dwarven", {
+    kin: ["castle"], defaultTerrain: "stone", firstLevelName: "Great hall", floorPalette: ["stone", "wood_planks", "straw", "carpet", "rubble"],
+    objectPalette: ["giant_tankard", "giant_chair", "barrel", "giant_table", "giant_bed", "giant_hearth", "bones", "chest", "weapon_rack", "brazier", "player_start"],
+    lighting: { ambient: 0.4, fogColor: "#1a120a", fogDensity: 0.04, tint: [1.06, 0.97, 0.89] },
+    textures3d: { wall: { gen: "giant_block", colors: ["#897968", "#64594e"] }, floor: { gen: "flagstone", colors: ["#898071", "#61584f"] }, ceiling: { gen: "beams", colors: ["#745640", "#4a3526"] } },
+    generator: { algo: "bsp_rooms", params: { minRoom: 6, maxRoom: 14, corridor: 1, floor: "stone", hall: "stone", startTheme: "giant_feast", upperStartTheme: "giant_hearth", startMinSide: 8, distinctEnd: true, endTheme: "giant_sleep",
+      themes: ["giant_hearth", "store", "armory", "giant_feast"], plainDoors: true, names: ["Great hall", "Upper hall", "Undercroft"], setPieces: ["giant_table", "giant_bed", "giant_chair"], clearLandings: { keep: ["giant_table"] } } } });
+  add("fey_glade", "Fey glade", "Glowing flowers carpet a twilight glade around pools, a toadstool ring and a briar throne.", "Wilderness", "elven", {
+    kin: ["forest"], defaultTerrain: "moss", firstLevelName: "Moonlit glade", floorPalette: ["moss", "grass", "leaves", "shallows", "water"],
+    objectPalette: ["moonbloom", "wisp_light", "mushrooms", "living_arch", "briar_throne", "obelisk", "flowers", "lily_pads", "tree", "stump", "player_start"],
+    lighting: { ambient: 0.55, fogColor: "#1b2a3a", fogDensity: 0.03, tint: [1.02, 0.92, 1.08] },
+    textures3d: { wall: { gen: "thicket", colors: ["#606e61", "#404d40"] }, floor: { gen: "forest_floor", colors: ["#76825d", "#53644b"] }, ceiling: { gen: "canopy", colors: ["#606d66", "#39464c"] }, sky: ["#41415e", "#9994aa"] },
+    generator: wild({ base: "moss", patches: [["grass", 7, 0.64], ["leaves", 6, 0.7]], rim: 2.5, water: "pools", nPools: 3, poolTerrain: ["water", "shallows"], trail: "moss", innerStart: true,
+      sites: ["fey_glade_court", "fey_glade_ring", "mushroom_ring", "stone_circle"], nSites: 3, flora: [["moonbloom", 0.12], ["flowers", 0.009], ["mushrooms", 0.005], ["tree", 0.035]],
+      setPieces: ["briar_throne", "living_arch", "toadstool_ring"], scatter: [["toadstool_ring", 0.25], ["briar_throne", 0.25], ["wisp_light", 2], ["obelisk", 1]], spawns: ["Pixies", "Sprites", "Dryad", "Satyr revellers"], notes: ["A ring of footprints", "Music beyond the trees"], caveDecor: "sky_cave", clearLandings: { keep: [] } }) });
+  add("prison", "Prison", "Straw-lined cells have barred doors. A one-door cell locks unless stairs, a ladder or a hatch stand in it.", "Buildings", "castle", {
+    kin: ["dungeon"], defaultTerrain: "stone", firstLevelName: "Cell block", floorPalette: ["stone", "straw", "dirt", "cobblestone", "mud"],
+    objectPalette: ["plank_cot", "bucket", "key_rack", "stocks", "shackles", "bedroll", "cage", "table", "chair", "torch", "weapon_rack", "lever", "player_start"],
+    lighting: { ambient: 0.25, fogColor: "#0a0a0a", fogDensity: 0.08 },
+    textures3d: { wall: { gen: "stone_block", colors: ["#737778", "#4e5150"] }, floor: { gen: "flagstone", colors: ["#818380", "#525651"] }, ceiling: { gen: "flagstone", colors: ["#595b58", "#373a37"] } },
+    generator: { algo: "bsp_rooms", params: { minRoom: 3, maxRoom: 7, corridor: 1, floor: "stone", hall: "stone", startMinSide: 5, startTheme: "interrogation", upperStartTheme: "guard", endTheme: "jail_cell",
+      themes: ["jail_cell", "jail_cell", "jail_cell", "jail_cell", "guard", "exercise_yard", "store", "guard"], safe: true, names: ["Cell block", "Lower cells", "The oubliette"], clearLandings: { keep: [], revealSecrets: true, unlockLandingCells: true } } } });
 }
 const SETTING_BY_ID = Object.fromEntries(SETTINGS.map((s) => [s.settingId, s]));
 const getSetting = (id) => SETTING_BY_ID[id] || SETTINGS[0];
@@ -649,6 +671,20 @@ const CATALOG = [
   entry("floating_rock", "terrain", "Floating rock", 1, 1, false, false, bb(0.4), ["sky_island"]),
   entry("mooring_post", "ship", "Mooring post", 1, 1, false, false, bb(0.5), ["sky_island"]),
   entry("rope_bridge", "terrain", "Rope bridge", 1, 1, false, false, flat(), ["sky_island"]),
+  entry("giant_table", "furniture", "Giant's table", 4, 2, true, false, { ...bb(0.9), w: 3.6 }, ["giants_hall"]),
+  entry("giant_chair", "furniture", "Giant's chair", 2, 2, true, false, bb(1), ["giants_hall"]),
+  entry("giant_bed", "furniture", "Giant's bed", 3, 4, true, false, { ...bb(0.5), w: 2.8 }, ["giants_hall"]),
+  entry("giant_tankard", "furniture", "Giant's tankard", 1, 1, true, false, bb(0.55), ["giants_hall"]),
+  entry("giant_hearth", "furniture", "Giant's hearth", 3, 1, true, false, { ...bb(1), w: 2.8 }, ["giants_hall"], { light: { radius: 4, color: "#ff9a4a" } }),
+  entry("moonbloom", "terrain", "Glowing flowers", 1, 1, false, false, bb(0.2), ["fey_glade"]),
+  entry("wisp_light", "light", "Will-o'-wisp", 1, 1, false, false, bb(0.3), ["fey_glade"], { light: { radius: 3, color: "#acd9ff" } }),
+  entry("living_arch", "terrain", "Living arch", 2, 1, false, false, bb(1), ["fey_glade"]),
+  entry("briar_throne", "terrain", "Briar throne", 1, 1, true, false, bb(0.8), ["fey_glade"]),
+  entry("toadstool_ring", "terrain", "Toadstool ring", 3, 3, false, false, flat(), ["fey_glade"]),
+  entry("plank_cot", "furniture", "Plank cot", 1, 2, false, false, bb(0.25), ["prison"]),
+  entry("bucket", "furniture", "Bucket", 1, 1, false, false, bb(0.2), ["prison"]),
+  entry("key_rack", "furniture", "Key rack", 1, 1, false, false, bb(0.6), ["prison"]),
+  entry("stocks", "furniture", "Stocks", 2, 1, true, false, bb(0.5), ["prison"]),
   // ---- end #96
   // ---- #46 objects for existing settings: append above the end marker
   entry("sluice_wheel", "structure", "Sluice wheel", 1, 1, true, false, bb(0.6), ["sewer"]),

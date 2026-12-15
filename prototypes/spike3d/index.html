@@ -42,6 +42,10 @@ body.embed #bar { display: none; }
 html.lift body { background: transparent; }
 html.lift #gl { opacity: 0; }
 html.lift #info, html.lift #help { visibility: hidden; }
+#photoCover { position: absolute; inset: 0; pointer-events: none; opacity: 0; }
+#dioramaStatus { position: absolute; bottom: 88px; left: 50%; transform: translateX(-50%); width: max-content; max-width: 94%; box-sizing: border-box; background: var(--panel); color: var(--text); border-radius: 5px; padding: 6px 12px; text-align: center; pointer-events: none; }
+#dioramaStatus:empty { display: none; }
+@media (max-width: 1200px) { #bFly span { display: none; } }
 </style>
 <script>if (/[?&]embed=1(&|$)/.test(location.search) && /[?&]lift=/.test(location.search)) document.documentElement.classList.add("lift");</script>
 </head>
@@ -53,12 +57,16 @@ html.lift #info, html.lift #help { visibility: hidden; }
   <select id="selMap" aria-label="Map"><option value="sunken-keep">The Sunken Keep</option><option value="taste-showcase">Object showcase</option><option value="gilded-gull">The Gilded Gull</option><option value="millbrook-market">Millbrook Market</option><option value="thornwood-hollow">Thornwood Hollow (forest)</option><option value="leaning-spire">The Leaning Spire (tower)</option><option value="greywatch-keep">Greywatch Keep (castle)</option><option value="st-orrins-rest">St. Orrin's Rest (graveyard)</option></select>
   <div class="seg" id="levels" role="group" aria-label="Level"></div>
   <span class="grow"></span>
+  <button class="btn" id="bFly" type="button" aria-label="Fly through" aria-pressed="false" title="Fly over this level. Press again or use any key to stop.">Fly<span> through</span></button>
+  <button class="btn" id="bPhoto" type="button" title="Save a miniature photo of this level for your players.">Photo</button>
   <button class="btn" id="bAO" type="button" aria-pressed="true" title="Soft shadows under objects and along the foot of walls (key O)">Soft shadows</button>
   <button class="btn" id="bFX" type="button" aria-pressed="true" title="Embers and smoke above fires, and dust in the light (key P)">Particles</button>
   <button class="btn" id="bLT" type="button" aria-pressed="true" title="Torchlight pools painted on the floors in the overview (key L)">Light</button>
   <button class="btn" id="bExplode" type="button" title="Lay the levels out side by side">Explode</button>
   <button class="btn" id="bLoad" type="button">Load map JSON</button>
 </div>
+<div id="photoCover" aria-hidden="true"></div>
+<div id="dioramaStatus" role="status"></div>
 <div id="info"></div>
 <div id="cross" hidden></div>
 <div id="alert" hidden></div>
@@ -77,16 +85,18 @@ html.lift #info, html.lift #help { visibility: hidden; }
    elevation. The point is to prove the data model before the phase 2 port.
    ====================================================================== */
 const $ = (id) => document.getElementById(id);
-// The editor that frames this page drives it with four messages: { type: "gridwalk:levels", layout: "stacked" | "side" },
-// { type: "gridwalk:level", id } (the level's id in the map this page was handed; an old { level } index still works) { type: "gridwalk:key", key: "l" } (the light key) and { type: "gridwalk:leave", view } (the editor is going back to its map, so the lift plays backwards). Only the parent frame, on this same site, counts. The listener comes before the three.js
-// check, so the choice is kept before the view is ready; <body data-levels> shows it (the editor's browser test reads it).
+// The editor controls layout, level, light, leave, fly, photo and stop. Only its same-origin frame can drive this page.
+// Layout and level choices are accepted even while the 3D library is loading.
 let sideBySide = /[?&]levels=side(&|$)/.test(location.search), onLevels = null, onLevel = null, onLightKey = null, onLeave = null;
 const showLevels = () => { document.body.dataset.levels = sideBySide ? "side" : "stacked"; if (onLevels) onLevels(); };
-// The level ids of the map the editor handed over (read now, before a later hand-over can replace it), so an id means the same level here.
-const snapIds = (() => { try { return /[?&]from=editor(&|$)/.test(location.search) ? JSON.parse(JSON.parse(localStorage.getItem("gridwalk.handoff3d")).json).levels.map((l) => l.id) : []; } catch (e) { return []; } })();
+let onDiorama = null;
+const handSnapshot = (() => { try { return /[?&]from=editor(&|$)/.test(location.search) ? JSON.parse(localStorage.getItem("gridwalk.handoff3d")) : null; } catch (e) { return null; } })();
+const snapIds = (() => { try { return JSON.parse(handSnapshot.json).levels.map((lv) => lv.id); } catch (e) { return []; } })();
+
 window.addEventListener("message", (ev) => {
   const d = ev.data;
   if (ev.origin !== location.origin || window.parent === window || ev.source !== window.parent || !d || typeof d !== "object") return;
+  if (onDiorama) onDiorama(d.type);
   if (d.type === "gridwalk:levels" && (d.layout === "stacked" || d.layout === "side")) { sideBySide = d.layout === "side"; showLevels(); }
   else if (d.type === "gridwalk:leave") { if (onLeave) onLeave(d.view); else document.documentElement.classList.add("lift"); } // the editor is going back to its map (the lift backwards)
   else if (d.type === "gridwalk:key") { if (d.key === "l" && onLightKey) onLightKey(); } // the editor passes L on when its own controls hold the keyboard (after Refresh)
@@ -111,6 +121,9 @@ const SETTINGS = { // the look each setting brings; ids match the editor's setti
   manor: { wall: ["#87737d", "#675762"], door: "#78513d", sky: null, fog: "#0c0c12", dens: 0.07, amb: 0.3 },
   cove: { wall: ["#81888b", "#505960"], door: "#73533b", sky: null, fog: "#0d1a22", dens: 0.06, amb: 0.35 },
   sky_island: { wall: ["#9d9c99", "#686e7a"], door: "#836446", sky: "#82b7dd", fog: "#d8e6f2", dens: 0.02, amb: 0.95 },
+  giants_hall: { wall: ["#897968", "#64594e"], door: "#775638", sky: null, fog: "#1a120a", dens: 0.04, amb: 0.4 },
+  fey_glade: { wall: ["#606e61", "#404d40"], door: "#795c42", sky: "#697687", fog: "#1b2a3a", dens: 0.03, amb: 0.55 },
+  prison: { wall: ["#737778", "#4e5150"], door: "#535153", sky: null, fog: "#0a0a0a", dens: 0.08, amb: 0.25 },
   elven: { wall: ["#7c8a72", "#3f5a3a"], door: "#a98a55", sky: "#a9d2c0", fog: "#b7d3bd", dens: 0.018, amb: 0.75 },
 };
 const TERRAIN = {"stone": "#8f949d", "cobblestone": "#a69f92", "dirt": "#977650", "grass": "#74a25a", "wood_planks": "#bd9159", "water": "#5d9ad0", "mud": "#725a45", "rubble": "#807b73", "sand": "#d9c58f", "snow": "#e4ebf2", "ice": "#b5d9ea", "marble": "#d6d2ca", "tile": "#b7a288", "carpet": "#96383d", "brick": "#a06450", "gravel": "#a39d92", "moss": "#6c8c4e", "swamp": "#5b7150", "shallows": "#8cc2da", "basalt": "#4d4a50", "ash": "#8b8682", "farmland": "#86603c", "cave": "#7b746c", "leaves": "#a5743a", "straw": "#d1b558"};
@@ -123,12 +136,12 @@ const C = { wood: 0xa9773f, woodD: 0x6b4622, woodL: 0xcb9d5f, stone: 0x9ea3aa, s
 const RAMP = { wood: [0xddc4a4, 0xc39c6c, 0xa9773f, 0x795a3d, 0x513d2d], stone: [0xd8d6cf, 0xbbbbb7, 0x9ea3aa, 0x727783, 0x4d4f5a], gold: [0xf5dda3, 0xeec86a, 0xe6b53c, 0xa2833b, 0x6b572c] };
 const LIGHTS = { torch: [4, 0xffb45a, 1.1], brazier: [4, 0xffb45a, 0.8], campfire: [4, 0xffa64d, 0.4], lantern: [6, 0xffd98a, 1.2], forge: [3, 0xff8a3a, 0.7], lava: [2, 0xff5a1e, 0.2], portal: [2, 0xa070ff, 0.9], fireplace: [4, 0xff9a4a, 0.45], shrine: [2, 0xffd98a, 0.8999999999999999], crystal: [3, 0x7fd6ff, 0.8999999999999999], mushrooms: [2, 0x8fe8b0, 0.7], fire: [3, 0xff8a3a, 0.8], glyph: [1.5, 0xff5fd0, 0.5], candles: [3, 0xffd98a, 0.75], street_lamp: [6, 0xffd98a, 1.2], bonfire: [7, 0xff9a3a, 0.8999999999999999], chandelier: [6, 0xffd98a, 1.45] };
 // #96 lane C (nine new settings)
-Object.assign(LIGHTS, { candelabra: [4, 0xffd98a, 0.87] });
+Object.assign(LIGHTS, { candelabra: [4, 0xffd98a, 0.87], giant_hearth: [4, 0xff9a4a, 0.5], wisp_light: [3, 0xacd9ff, 0.66] });
 // #46 lane B (objects for existing settings)
 Object.assign(LIGHTS, {});
 const BLOCKS = new Set(["table", "bed", "chest", "barrel", "crate", "bookshelf", "altar", "throne", "counter", "market_stall", "anvil", "forge", "tree", "rocks", "cliff_edge", "brazier", "mast", "wheel", "cannon", "round_table", "desk", "wardrobe", "cupboard", "fireplace", "cauldron", "keg_rack", "weapon_rack", "armor_stand", "workbench", "bunk_bed", "sacks", "urn", "coffin", "sarcophagus", "lectern", "alchemy_table", "cage", "pedestal", "well", "fountain", "statue", "pillar", "obelisk", "gravestone", "fence", "hedge", "palisade", "tent", "cart", "hay_bale", "trough", "scarecrow", "hitching_post", "archery_target", "training_dummy", "ballista", "mine_cart", "ore_pile", "totem", "shrine", "basin", "pine_tree", "dead_tree", "palm_tree", "stump", "log", "boulder", "stalagmite", "crystal", "cactus", "ice_block", "street_lamp", "bonfire", "rowboat", "anchor", "capstan"]);
 // #96 lane C (nine new settings)
-["dust_sheet", "grand_stair", "tall_clock", "harpsichord", "beached_hull", "contraband", "wind_bent_tree"].forEach((id) => BLOCKS.add(id)); // the great skull is scenery you can walk past or through, so it cannot seal a passage (it blocks nothing in the editor either)
+["dust_sheet", "grand_stair", "tall_clock", "harpsichord", "beached_hull", "contraband", "wind_bent_tree", "giant_table", "giant_chair", "giant_bed", "giant_tankard", "giant_hearth", "briar_throne", "stocks"].forEach((id) => BLOCKS.add(id)); // the great skull is scenery you can walk past or through, so it cannot seal a passage (it blocks nothing in the editor either)
 // #46 lane B (objects for existing settings)
 ["sluice_wheel", "pump_cylinder", "outfall_pipe"].forEach((id) => BLOCKS.add(id));
 const CONNECTORS = new Set(["hatch", "stairs_up", "stairs_down", "ladder", "trapdoor", "portal", "spiral_stairs", "rope"]);
@@ -137,7 +150,7 @@ const HAZARDS = new Set(["pit", "spike_trap", "pressure_plate", "lava", "poison_
 const HAZ_TINT = { chasm: 0x4b4660, web: 0xe9e6dc, bear_trap: 0x8f969f, fire: 0xf28a2e, arrow_trap: 0xb98a5e, acid_pool: 0x9fe048, glyph: 0x9b80ff, falling_rocks: 0xa39c91, brambles: 0x4f7d3c, quicksand: 0xdcbc6a, thin_ice: 0xc4e8f6, geyser: 0x86c8ea };
 const TALL = {"poison_gas": 0.9, "table": 0.4, "chair": 0.45, "bench": 0.3, "bed": 0.35, "chest": 0.35, "barrel": 0.5, "crate": 0.5, "bookshelf": 0.95, "altar": 0.5, "throne": 0.85, "counter": 0.45, "market_stall": 0.9, "anvil": 0.4, "forge": 0.7, "tree": 1, "rocks": 0.45, "torch": 0.7, "brazier": 0.55, "campfire": 0.4, "lantern": 0.6, "mast": 1, "wheel": 0.6, "cannon": 0.4, "rigging": 1, "stairs_up": 0.5, "ladder": 1, "portal": 0.95, "round_table": 0.4, "stool": 0.28, "desk": 0.45, "wardrobe": 0.95, "cupboard": 0.85, "fireplace": 0.85, "cauldron": 0.45, "keg_rack": 0.6, "weapon_rack": 0.7, "armor_stand": 0.85, "workbench": 0.45, "bunk_bed": 0.8, "sacks": 0.4, "urn": 0.5, "coffin": 0.3, "sarcophagus": 0.45, "lectern": 0.6, "alchemy_table": 0.6, "cage": 0.85, "pedestal": 0.5, "lever": 0.45, "treasure_pile": 0.3, "banner": 1, "well": 0.5, "fountain": 0.6, "statue": 1, "pillar": 1, "obelisk": 1, "gravestone": 0.45, "fence": 0.4, "hedge": 0.55, "palisade": 1, "signpost": 0.75, "tent": 0.8, "cart": 0.55, "hay_bale": 0.45, "trough": 0.3, "scarecrow": 0.9, "hitching_post": 0.4, "archery_target": 0.7, "training_dummy": 0.8, "ballista": 0.55, "mine_cart": 0.45, "ore_pile": 0.35, "totem": 1, "shrine": 0.7, "basin": 0.45, "pine_tree": 1, "dead_tree": 1, "palm_tree": 1, "bush": 0.4, "stump": 0.25, "log": 0.25, "boulder": 0.9, "stalagmite": 0.8, "crystal": 0.7, "mushrooms": 0.5, "reeds": 0.5, "cactus": 0.75, "ice_block": 0.8, "nest": 0.2, "fire": 0.6, "geyser": 0.7, "candles": 0.55, "street_lamp": 1, "bonfire": 0.7, "rowboat": 0.3, "anchor": 0.6, "capstan": 0.5, "spiral_stairs": 1, "rope": 1, "npc": 0.3, "boss": 0.3, "objective": 0.3, "note_pin": 0.3, "monster_spawn": 0.3, "treasure": 0.3}; // height of every standing object type, for types this spike has no model for
 // #96 lane C (nine new settings)
-Object.assign(TALL, { dragon_eggs: 0.25, great_skull: 0.5, portrait: 0.6, dust_sheet: 0.4, grand_stair: 0.8, tall_clock: 0.9, harpsichord: 0.4, candelabra: 0.6, beached_hull: 0.7, contraband: 0.45, figurehead: 0.7, wind_bent_tree: 0.9, floating_rock: 0.4, mooring_post: 0.5 });
+Object.assign(TALL, { dragon_eggs: 0.25, great_skull: 0.5, portrait: 0.6, dust_sheet: 0.4, grand_stair: 0.8, tall_clock: 0.9, harpsichord: 0.4, candelabra: 0.6, beached_hull: 0.7, contraband: 0.45, figurehead: 0.7, wind_bent_tree: 0.9, floating_rock: 0.4, mooring_post: 0.5, giant_table: 0.9, giant_chair: 1, giant_bed: 0.5, giant_tankard: 0.55, giant_hearth: 1, moonbloom: 0.2, wisp_light: 0.3, living_arch: 1, briar_throne: 0.8, plank_cot: 0.25, bucket: 0.2, key_rack: 0.6, stocks: 0.5 });
 // #46 lane B (objects for existing settings)
 Object.assign(TALL, { sluice_wheel: 0.6, pump_cylinder: 0.8, outfall_pipe: 0.5 });
 const NAMES = { stairs_up: "Stairs up", stairs_down: "Stairs down", ladder: "Ladder", trapdoor: "Trapdoor", hatch: "Hatch", portal: "Portal", pit: "Pit", spike_trap: "Spike trap", pressure_plate: "Pressure plate", lava: "Lava", poison_gas: "Poison gas", collapsing_floor: "Collapsing floor", deep_water: "Deep water", chasm: "Chasm", web: "Spider web", bear_trap: "Bear trap", fire: "Fire", arrow_trap: "Arrow trap", acid_pool: "Acid pool", quicksand: "Quicksand", thin_ice: "Thin ice", glyph: "Warding glyph", geyser: "Geyser", falling_rocks: "Falling rocks", brambles: "Brambles" };
@@ -1185,6 +1198,91 @@ const PROPS = {
     for (const z of [0.04,0.28,0.52,0.76]) k.box(0.09, 0.02, z, 0.82, 0.045, 0.19, C.wood, { flat: true });
     for (const x of [0.17,0.81]) k.box(x, 0.073, 0, 0.04, 0.04, 1, C.rope, { flat: true });
   },
+  giant_table(k) {
+    for (const x of [0.48,3.5]) for (const z of [0.39,1.59]) k.cyl(x, 0, z, 0.17, 1.07, C.woodD, { low: true });
+    for (const x of [0.48,3.5]) k.box(x-0.08, 0.30, 0.39, 0.16, 0.16, 1.20, C.woodD);
+    k.box(0.45, 0.30, 0.92, 3.10, 0.16, 0.16, C.woodD);
+    for (const z of [0.11,0.71,1.31]) k.box(0.08, 1.06, z, 3.84, 0.22, 0.58, C.wood);
+  },
+  giant_chair(k) {
+    for (const x of [0.23,1.56]) for (const z of [0.24,1.53]) k.box(x, 0, z, 0.20, 0.70, 0.20, C.woodD);
+    k.box(0.16, 0.64, 0.16, 1.68, 0.18, 1.65, C.wood);
+    k.box(0.17, 0.78, 1.57, 1.66, 0.68, 0.24, C.woodD);
+    for (const x of [0.28,1.55]) k.box(x, 0.81, 0.56, 0.16, 0.16, 1.03, C.wood);
+  },
+  giant_bed(k) {
+    for (const x of [0.18,2.55]) for (const z of [0.18,3.53]) k.box(x, 0, z, 0.24, 0.52, 0.25, C.woodD);
+    k.box(0.12, 0.36, 0.12, 2.76, 0.24, 3.76, C.wood);
+    k.mesh(GEO.lowball, C.cloth, 1.49, 0.62, 0.72, 1.12, 0.12, 0.47);
+    k.mesh(GEO.rock, C.sand, 1.5, 0.58, 2.43, 1.32, 0.17, 1.30);
+  },
+  giant_tankard(k) {
+    k.cyl(0.42, 0, 0.48, 0.31, 0.72, C.wood);
+    for (const y of [0.08,0.59]) k.cyl(0.42, y, 0.48, 0.32, 0.07, C.iron);
+    k.cyl(0.42, 0.71, 0.48, 0.29, 0.05, C.cloth, { small: true });
+    for (const y of [0.23,0.55]) k.box(0.65, y, 0.42, 0.27, 0.10, 0.12, C.iron);
+    k.box(0.83, 0.25, 0.42, 0.10, 0.36, 0.12, C.iron);
+  },
+  giant_hearth(k) {
+    k.box(0.10, 0, 0.08, 2.80, 1.12, 0.29, C.stoneD);
+    for (const x of [0.12,2.47]) k.box(x, 0, 0.35, 0.40, 1.1, 0.54, C.stone);
+    k.box(0.07, 1.02, 0.07, 2.86, 0.28, 0.87, C.stone);
+    k.box(0.52, 0, 0.35, 1.95, 0.12, 0.57, C.iron);
+    for (const x of [1.1,1.55,1.89]) k.flame(x, 0.12, 0.65, 0.16);
+  },
+  toadstool_ring(k, w, h) {
+    for (let i = 0; i < 8; i++) {
+      const angle = i * Math.PI / 4, x = w * (0.5 + 0.34 * Math.cos(angle)), z = h * (0.5 + 0.34 * Math.sin(angle));
+      k.cyl(x, 0, z, 0.055, 0.13, C.cloth, { low: true, small: true });
+      k.mesh(GEO.lowball, 0xae494e, x, 0.15, z, 0.23, 0.08, 0.23, { small: true });
+    }
+  },
+  moonbloom(k) {
+    for (const [x,z] of [[0.31,0.5],[0.56,0.35],[0.63,0.64]]) {
+      k.cyl(x, 0, z, 0.032, 0.15, C.green, { low: true, small: true });
+      k.mesh(GEO.lowball, 0xe1d7ff, x, 0.19, z, 0.14, 0.095, 0.13, { small: true, emissive: 0.3 });
+    }
+  },
+  wisp_light(k) {
+    k.mesh(GEO.lowball, 0xafebff, 0.50, 0.65, 0.50, 0.18, 0.17, 0.18, { small: true, emissive: 0.6 });
+    k.spike(0.53, 0.72, 0.49, 0.62, 0.90, 0.48, 0.10, 0x80cfea, { small: true, thin: true });
+  },
+  living_arch(k) {
+    for (const x of [0.25,1.75]) {
+      k.cyl(x, 0, 0.50, 0.12, 0.93, C.woodD, { low: true });
+      k.rod(x, 0.84, 0.50, 1, 1.32, 0.50, 0.11, C.wood, { low: true });
+    }
+    for (const [x,y] of [[0.45,1.06],[1,1.29],[1.55,1.06]]) k.mesh(GEO.lowball, C.greenD, x, y, 0.50, 0.33, 0.18, 0.27);
+  },
+  briar_throne(k) {
+    for (const x of [0.21,0.72]) for (const z of [0.25,0.69]) k.box(x, 0, z, 0.09, 0.46, 0.09, C.woodD);
+    k.box(0.17, 0.40, 0.20, 0.67, 0.13, 0.63, C.wood);
+    for (const x of [0.22,0.50,0.78]) {
+      k.spike(0.5, 0.45, 0.33, x, x===0.5?1.15:0.99, 0.23, 0.12, C.greenD, { thin: true });
+      k.mesh(GEO.lowball, C.red, x, 0.86, 0.29, 0.085, 0.075, 0.08, { small: true });
+    }
+  },
+  plank_cot(k) {
+    for (const x of [0.19,0.71]) for (const z of [0.17,1.70]) k.box(x, 0, z, 0.11, 0.24, 0.11, C.woodD);
+    for (const x of [0.13,0.51]) k.box(x, 0.22, 0.08, 0.36, 0.09, 1.83, C.wood);
+    k.box(0.17, 0.31, 0.15, 0.66, 0.06, 0.32, C.sand);
+  },
+  bucket(k) {
+    k.cyl(0.5, 0, 0.5, 0.23, 0.21, C.wood, { low: true });
+    k.cyl(0.5, 0.15, 0.5, 0.24, 0.045, C.iron, { low: true });
+    k.cyl(0.5, 0.208, 0.5, 0.18, 0.008, C.woodD, { small: true });
+    for (const x of [0.28,0.72]) k.rod(x, 0.18, 0.5, 0.5, 0.30, 0.5, 0.022, C.metal, { low: true, small: true });
+  },
+  key_rack(k) {
+    k.box(0.44, 0, 0.42, 0.12, 0.70, 0.15, C.woodD);
+    k.box(0.12, 0.60, 0.39, 0.76, 0.25, 0.16, C.wood);
+    for (const [x,y,u,v] of [[0.38,0.68,0.32,0.56],[0.32,0.56,0.45,0.48],[0.45,0.48,0.54,0.59],[0.54,0.59,0.38,0.68],[0.45,0.48,0.61,0.31],[0.57,0.35,0.65,0.40]]) k.rod(x,y,0.59,u,v,0.59,0.027,C.gold,{low:true,small:true});
+  },
+  stocks(k) {
+    for (const x of [0.20,1.68]) k.box(x, 0, 0.40, 0.13, 0.72, 0.19, C.woodD);
+    k.box(0.10, 0.27, 0.41, 1.80, 0.35, 0.18, C.wood);
+    for (const [x,r] of [[0.49,0.065],[1,0.13],[1.51,0.065]]) k.mesh(GEO.lowball, C.shelfBack, x, 0.45, 0.598, r, r, 0.014, { small: true });
+  },
   // ---- end #96
   // ---- #46 objects for existing settings: append above the end marker
   // ---- end #46
@@ -1200,7 +1298,7 @@ const effSize = (o) => (o.rotation % 180 ? [o.h, o.w] : [o.w, o.h]);
    Where two walls meet, their decals overlap and the corner darkens by itself. */
 const FLOATING = new Set(["note_pin", "monster_spawn", "treasure"]); // these markers hover above the floor as gems, so they get no contact shadow
 // #96 lane C (nine new settings)
-["floating_rock"].forEach((id) => FLOATING.add(id));
+["floating_rock", "wisp_light"].forEach((id) => FLOATING.add(id));
 // #46 lane B (objects for existing settings)
 [].forEach((id) => FLOATING.add(id));
 let aoTex = null;
@@ -1360,6 +1458,102 @@ function syncFX() {
   $("bFX").title = FX.reduced ? "Particles hold still because Reduce motion is on" : "Embers and smoke above fires, and dust motes in the light";
 }
 if (motionQuery) { const fn = () => { FX.reduced = motionReduced(); if (world) for (const lv of world.levels) if (lv.parts) lv.parts.at = null; syncFX(); }; if (motionQuery.addEventListener) motionQuery.addEventListener("change", fn); else if (motionQuery.addListener) motionQuery.addListener(fn); }
+/* ---------------- ink (#99): with the editor's Parchment style, the overview is drawn like the inked 2D map ---------------- */
+/* The editor keeps its Style in localStorage (gridwalk.style, JSON-encoded). With "parchment", the overview is drawn into an offscreen picture with its
+   depth, and one full-screen pass mutes every colour toward the paper the way the 2D style does (col() in legacy/04-render2d.js), lays the 2D style's
+   paper tile under it (anchored to the floor, so it pans and zooms with the map), and draws ink where the depth breaks or bends. Walk keeps today's look.
+   Any other style, or none, never reaches this code: inkDraw() then makes main's own single render call. */
+const PARCHMENT = { dungeon: "e6dbc133291f", ship: "dfe0cf27313a", town: "e9dcbc3a2c1c", village: "ecdfc03d2b18", city: "e2d8c22f2a26", dwarven: "ddd0b62e241c", elven: "e3e2c42a3324", cavern: "ddd0b62e241c", icecave: "e3e9ea26323a", grotto: "dfe3c827332a", mine: "ddd0b62e241c", sewer: "e6dbc133291f", crypt: "e6dbc133291f", castle: "e6dbc133291f", temple: "e6dbc133291f", tavern: "e9dcbc3a2c1c", tower: "e4dccb2d2638", arena: "e2d8c22f2a26", forest: "e3e2c42a3324", jungle: "e3e2c42a3324", swamp: "dcdcc02c3226", desert: "efe2bd4a361c", tundra: "e8ecea2a343c", mountain: "e2ddcf33302b", volcanic: "e0d4c23a2420", farmland: "e9dcbc3a2c1c", graveyard: "dcdccc2a2c2a", road: "e3e2c42a3324", river: "e3e2c42a3324", ruins: "e3e2c42a3324", warcamp: "e9dcbc3a2c1c", coast: "e9e3c82f3a40", island: "e9e3c82f3a40", lair: "ead9b9492f2b", manor: "e9dcbc3a2c1c", cove: "dfe0cf27313a", sky_island: "e3e2c42a3324", giants_hall: "ddd0b62e241c", fey_glade: "e3e2c42a3324", prison: "e6dbc133291f" }, PARCHMENT_DEFAULT = "e9dfc6" + "33291f"; // paper then ink, each setting's pair from legacy/01-model.js; any other setting gets the 2D style's own fallback (tests/viewer-parchment.test.ts keeps the table in step)
+function styleNow() { try { return JSON.parse(localStorage.getItem("gridwalk.style")); } catch (e) { return null; } }
+const INK = { style: styleNow(), force: new URLSearchParams(location.search).get("ink"), ok: renderer.capabilities.isWebGL2 || !!renderer.extensions.get("WEBGL_depth_texture"), rt: null, pass: null, v: new THREE.Vector3(), papers: new Map(), size: new THREE.Vector2(), sw: 1, applied: false, world: null, pairFor: null, wallTone: 0.3 }; // ?ink=1 or ?ink=0 overrides the style (tests); never stored
+function inkOn() { return INK.ok && !!world && state.mode !== "walk" && (INK.force != null ? INK.force !== "0" : INK.style === "parchment"); }
+function inkPair() { const p = (world && PARCHMENT[world.map.settingId]) || PARCHMENT_DEFAULT; return ["#" + p.slice(0, 6), "#" + p.slice(6)]; }
+window.addEventListener("storage", (ev) => { if (ev.key === "gridwalk.style" || ev.key === null) INK.style = styleNow(); }); // the editor's Style changed in another tab
+/** The 2D style's paper tile (paperTile in legacy/04-render2d.js), from the same seed: soft stains, fibres and grain on the paper colour. */
+function paperTex(hex) {
+  let t = INK.papers.get(hex); if (t) return t;
+  const S = 256, cv = document.createElement("canvas"); cv.width = cv.height = S; const c = cv.getContext("2d");
+  c.fillStyle = hex; c.fillRect(0, 0, S, S);
+  let seed = 7; const rnd = () => { seed = (Math.imul(seed, 1664525) + 1013904223) | 0; return (seed >>> 0) / 4294967296; };
+  const wrap = (fn) => { for (const ox of [-S, 0, S]) for (const oy of [-S, 0, S]) { c.save(); c.translate(ox, oy); fn(); c.restore(); } };
+  for (let i = 0; i < 26; i++) { const x = rnd() * S, y = rnd() * S, r = 20 + rnd() * 60, dark = rnd() < 0.6, a = 0.03 + rnd() * 0.05; wrap(() => { const g = c.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, dark ? "rgba(120,90,50," + a + ")" : "rgba(255,250,235," + a * 1.4 + ")"); g.addColorStop(1, "rgba(0,0,0,0)"); c.fillStyle = g; c.fillRect(x - r, y - r, r * 2, r * 2); }); }
+  c.lineWidth = 0.6;
+  for (let i = 0; i < 260; i++) { const x = rnd() * S, y = rnd() * S, a = rnd() * Math.PI, l = 3 + rnd() * 9, al = 0.05 + rnd() * 0.09, light = rnd() < 0.4; wrap(() => { c.strokeStyle = light ? "rgba(255,252,240," + al + ")" : "rgba(90,70,40," + al + ")"; c.beginPath(); c.moveTo(x, y); c.lineTo(x + Math.cos(a) * l, y + Math.sin(a) * l); c.stroke(); }); }
+  const img = c.getImageData(0, 0, S, S), d = img.data;
+  for (let i = 0; i < d.length; i += 4) { const n = (rnd() - 0.5) * 14; d[i] += n; d[i + 1] += n; d[i + 2] += n * 0.9; }
+  c.putImageData(img, 0, 0);
+  t = new THREE.CanvasTexture(cv); t.wrapS = t.wrapT = THREE.RepeatWrapping; INK.papers.set(hex, t); return t;
+}
+const INK_VS = "varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }";
+const INK_FS = [
+  "uniform sampler2D tCol, tDep, tPaper; uniform vec2 px; uniform float lvY[8]; uniform int lvN; uniform float near, far, planeY, wallH, wid; uniform vec3 paper, ink, camPos; uniform mat4 ray; varying vec2 vUv;",
+  "const float FLO = 0.001, DYK = 3.0, ZK = 5e-5, LO = 0.0015, HI = 0.004, TILE = 10.0, ALPHA = 0.9, WASH = 0.65, TOP = 0.9, GRAIN = 0.7;", // line threshold and full strength, paper repeat in cells, line strength, floor wash, wall-top ink, paper strength
+  "float inv(float d) { return (far - d * (far - near)) / (near * far); }", // 1/z from the depth buffer: it changes linearly across a flat face, so its second difference is 0 there
+  "float wAt(vec2 o) { return inv(texture2D(tDep, vUv + o).x); }",
+  "void main() {",
+  "  vec3 c = texture2D(tCol, vUv).rgb;",
+  "  float d0 = texture2D(tDep, vUv).x, w0 = inv(d0), bg = step(1.0, d0);",
+  "  vec2 ox = vec2(px.x * wid, 0.0), oy = vec2(0.0, px.y * wid);",
+  "  float e = (abs(wAt(-ox) + wAt(ox) - 2.0 * w0) + abs(wAt(-oy) + wAt(oy) - 2.0 * w0)) / w0;", // a break or a bend in the surface, relative to its distance
+  "  float g = dot(c, vec3(0.3, 0.59, 0.11));",
+  "  c = mix(c, mix(mix(c, vec3(g), 0.42), paper, 0.3), 1.0 - bg);", // the 2D style's col(): toward grey, then toward the paper (the paper itself is left alone)
+  "  vec3 dir = far * (ray * vec4(vUv * 2.0 - 1.0, -1.0, 0.0)).xyz;", // from the camera to the far plane, built from the camera's axes: the projection's inverse cancels to a 2e-4 error at the far plane, which showed as floor missing the wash
+  "  float y = camPos.y + dir.y / (w0 * far);", // the height of the surface this pixel shows
+  "  float dy = 2.0 * 5.96e-8 * abs(dir.y) / (far * near * w0 * w0), tf = max(FLO, max(DYK * dy, ZK / w0)), tt = max(0.02, dy);", // a floor is within FLO of the level (a rug at 0.002 and a pit at 0.012 keep their own colour); far views widen that by DYK times the height error of two 24-bit depth steps, and by ZK for each cell of distance, a measured floor error that stays when the near plane is pushed out
+  "  vec2 pxz = camPos.xz + dir.xz / (w0 * far), ed = abs(pxz - floor(pxz + 0.5));", "  float onEdge = 1.0 - step(0.075 + min(3.0 * dy, 0.2), min(ed.x, ed.y));", // walls lie on cell edges and are 0.12 thick: only a surface within 0.075 of a grid line is a wall top (the stairs' landing and a tree crown also reach 1.8, but not along a grid line)
+  "  float flo = 0.0, top = 0.0;", "  for (int i = 0; i < 8; i++) { if (i >= lvN) break; flo = max(flo, 1.0 - step(tf, abs(y - lvY[i]))); top = max(top, 1.0 - step(tt, abs(y - lvY[i] - wallH))); }", "  flo *= 1.0 - bg; top *= (1.0 - bg) * onEdge;", // a floor or a wall top of any level on show
+  "  c = mix(c, mix(paper, vec3(1.0, 0.984, 0.933), 0.5), flo * WASH);", // floors: the 2D style's wash over the paper, keeping a tint of the floor and its light
+  "  float t = (planeY - camPos.y) / min(dir.y, -1e-4);",
+  "  c *= mix(vec3(1.0), texture2D(tPaper, (camPos.xz + dir.xz * t) / TILE).rgb / paper, GRAIN * clamp(1.5 - t * length(dir) / 120.0, 0.3, 1.0));", // the paper tile, where this pixel's ray meets the level's floor
+  "  c = mix(c, ink, top * TOP);", // wall tops: the 2D style's ink walls
+  "  c = mix(c, ink, smoothstep(LO, HI, e) * ALPHA);",
+  "  gl_FragColor = vec4(c, 1.0);",
+  "}"].join("\n");
+function inkSetup() {
+  renderer.getDrawingBufferSize(INK.size); const w = INK.size.x, h = INK.size.y;
+  if (INK.rt && INK.rt.width === w && INK.rt.height === h) return;
+  inkRelease();
+  const rt = new THREE.WebGLRenderTarget(w, h, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, generateMipmaps: false, stencilBuffer: false }); // one sample: the ink lines lie over nearly every edge, so 4 samples changed little and cost a fifth of the frame in SwiftShader
+  rt.texture.encoding = THREE.sRGBEncoding; // the scene's shaders write sRGB into it, as they do to the canvas, so they are the same programs
+  rt.depthTexture = new THREE.DepthTexture(w, h, THREE.UnsignedIntType); // 24 bits, like the canvas (three's default here is 16, which would make flat layers fight)
+  INK.rt = rt;
+  if (!INK.pass) {
+    const u = { tCol: { value: null }, tDep: { value: null }, tPaper: { value: null }, px: { value: new THREE.Vector2() }, near: { value: 1 }, far: { value: 300 }, planeY: { value: 0 }, wallH: { value: WALL_H }, lvY: { value: [0, 0, 0, 0, 0, 0, 0, 0] }, lvN: { value: 0 }, wid: { value: 1 },
+      paper: { value: new THREE.Color() }, ink: { value: new THREE.Color() }, camPos: { value: new THREE.Vector3() }, ray: { value: new THREE.Matrix4() } };
+    const m = new THREE.ShaderMaterial({ uniforms: u, vertexShader: INK_VS, fragmentShader: INK_FS, depthTest: false, depthWrite: false });
+    const q = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), m); q.frustumCulled = false;
+    const sc = new THREE.Scene(); sc.add(q); sc.__quad = true;
+    INK.pass = { u, scene: sc, cam: new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), paperHex: null };
+  }
+  const u = INK.pass.u; u.tCol.value = rt.texture; u.tDep.value = rt.depthTexture; u.px.value.set(1 / w, 1 / h);
+}
+/** The offscreen picture is released when ink turns off (Walk, another style), so it holds no memory then. */
+function inkRelease() { if (INK.rt) { INK.rt.depthTexture.dispose(); INK.rt.dispose(); INK.rt = null; } }
+/** One overview frame in ink: the scene into the offscreen picture (paper behind it), then the full-screen pass onto the canvas. Draw calls add up. */
+function inkFrame() {
+  inkSetup();
+  const P = INK.pass, u = P.u;
+  if (INK.pairFor !== world) { INK.pairFor = world; const [paper, ink] = inkPair(); u.paper.value.set(paper); u.ink.value.set(ink); if (P.paperHex !== paper) { u.tPaper.value = paperTex(paper); P.paperHex = paper; } } // once for each map, so a frame allocates nothing
+  const bg = scene.background; scene.background = u.paper.value;
+  renderer.setRenderTarget(INK.rt); renderer.render(scene, camera); renderer.setRenderTarget(null);
+  scene.background = bg;
+  u.near.value = camera.near; u.far.value = camera.far; u.camPos.value.setFromMatrixPosition(camera.matrixWorld);
+  const pm = camera.projectionMatrix.elements; u.ray.value.copy(camera.matrixWorld).scale(INK.v.set(1 / pm[0], 1 / pm[5], 1)); u.planeY.value = world.levels[state.level].group.position.y; u.wallH.value = WALL_H * INK.sw; // the lift scales the walls
+  let n = 0; for (const lv of world.levels) if (lv.group.visible && n < 8) u.lvY.value[n++] = lv.group.position.y; u.lvN.value = n;
+  u.wid.value = renderer.getPixelRatio();
+  const ar = renderer.info.autoReset, ac = renderer.autoClear; renderer.info.autoReset = false; renderer.autoClear = false;
+  renderer.render(P.scene, P.cam);
+  renderer.info.autoReset = ar; renderer.autoClear = ac;
+}
+function hexMix(a, b, t) { return "#" + mix(a, b, t).match(/\d+/g).map((v) => (+v).toString(16).padStart(2, "0")).join(""); } // mix() gives "rgb(r,g,b)", but tex() mixes its two colours again and reads only "#rrggbb"
+/** With ink, the walls' faces take the paper's tone (the same blocks or timber pattern, faint, so the light still shapes them); without, their own texture again. */
+function inkApply(on) {
+  INK.applied = on; INK.world = world; if (!world) return;
+  const [paper] = inkPair(), set = world.set, kind = world.map.settingId === "town" || world.map.settingId === "village" ? "timber" : "blocks";
+  for (const lv of world.levels) { const m = lv.wallMat; if (!m.userData.own) m.userData.own = m.map; m.map = on ? tex(kind, hexMix(paper, set.wall[0], INK.wallTone), hexMix(paper, set.wall[1], Math.min(1, INK.wallTone + 0.2)), 1, 1.8) : m.userData.own; }
+}
+/** The frame's one draw: main's own call unless ink is on. */
+function inkDraw() { const on = inkOn(); if (on !== !!INK.applied || INK.world !== world) inkApply(on); if (on) inkFrame(); else { if (INK.rt) inkRelease(); renderer.render(scene, camera); } }
 window.addEventListener("storage", (ev) => { if (ev.key === "gridwalk.reduceMotion" || ev.key === null) { FX.reduced = motionReduced(); if (world) for (const lv of world.levels) if (lv.parts) lv.parts.at = null; syncFX(); } }); // the editor changed the setting while this page was open
 
 /* ---------------- creature standees (#37 part 4) ---------------- */
@@ -1381,7 +1575,8 @@ const WALL_CELLS = 1.5, TILT_CAP = 1.0, BASE_H = 0.03, BASE_TOP = LAYER.creature
    ring 1.53, a geyser's steam 0.96). In nav.tall they hold the lean back like any tall prop, over the whole footprint. The rope (thin, at the cell's centre) and the hovering gems
    were measured too and hide about 1 percent at most of an orc leaning toward them, so they stay out. Only marchRoom reads nav.tall; walking and collision use nav.solid. */
 const LEAN_TALL = { stairs_up: WALL_H, ladder: WALL_H, spiral_stairs: 1.55, portal: 1.53, geyser: 0.96,
-  floating_rock: 0.95 /* #96 lane: the Sky island's rock hovers (FLOATING zeroes its TALL) but its model rises to 0.90 cells, so a standee beside it must lean back; 0.95 leaves a little margin */ };
+  floating_rock: 0.95 /* #96 lane: the Sky island's rock hovers (FLOATING zeroes its TALL) but its model rises to 0.90 cells, so a standee beside it must lean back; 0.95 leaves a little margin */,
+  wisp_light: 0.95 /* #96 lane: the tip of the floating flame is at 0.90 */ };
 GEO.standee = new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0); // one wide and one tall, its bottom edge on y = 0, facing +z
 GEO.baseDisc = new THREE.CylinderGeometry(1, 1, 1, 24);
 GEO.shadowDisc = new THREE.CircleGeometry(1, 28).rotateX(-Math.PI / 2); // flat, facing up
@@ -1583,7 +1778,7 @@ function batchProps(g, props, flames, lights) {
     if (e.list.length < 2) continue; // a part used once gains nothing from instancing
     const base = e.geo; if (!base.boundingSphere) base.computeBoundingSphere();
     // a geometry that shares the same buffers but carries a bounding sphere around its own tile, which is what culling reads (r128 ignores instance positions)
-    const geo = new THREE.BufferGeometry(); geo.index = base.index; for (const k in base.attributes) geo.setAttribute(k, base.attributes[k]); base.groups.forEach((x) => geo.addGroup(x.start, x.count, x.materialIndex));
+    const geo = new THREE.BufferGeometry(); geo.userData.tileSource = base; geo.index = base.index; for (const k in base.attributes) geo.setAttribute(k, base.attributes[k]); base.groups.forEach((x) => geo.addGroup(x.start, x.count, x.materialIndex));
     const box = new THREE.Box3(), c = new THREE.Vector3(), spheres = [];
     const im = new THREE.InstancedMesh(geo, e.m, e.list.length);
     e.list.forEach((o, i) => { im.setMatrixAt(i, o.matrixWorld); c.copy(base.boundingSphere.center).applyMatrix4(o.matrixWorld); const r = base.boundingSphere.radius * o.matrixWorld.getMaxScaleOnAxis(); spheres.push([c.x, c.y, c.z, r]); box.expandByPoint(P.set(c.x - r, c.y - r, c.z - r)); box.expandByPoint(P.set(c.x + r, c.y + r, c.z + r));
@@ -1661,9 +1856,10 @@ function buildLevel(map, L, set) {
     if (c === ao) { for (const m of ao.children) if (m.userData.aoWall) rise.walls.push(m); continue; }
     if (c.isInstancedMesh ? c.material === wallMat || c.material.opacity < 1 : !propSet.has(c) && !(parts && c === parts.group)) rise.walls.push(c); else rise.props.push(c);
   }
-  return { L, group: g, ceiling, nav, doors, lights, open, baseY: L.elevation * FT, flames, ao, parts, near, tiles, bake, floorMats, rise, stand };
+  return { L, group: g, ceiling, nav, doors, lights, open, baseY: L.elevation * FT, flames, ao, parts, near, tiles, bake, floorMats, rise, stand, wallMat };
 }
 function loadMap(map, creatures) {
+  resetDiorama();
   if (lifting) endLift(); // a map loaded while the lift plays (Load map JSON): the new map shows as it always did
   if (world) { for (const lv of world.levels) if (lv.bake) lv.bake.tex.dispose(); scene.remove(world.root); }
   setCreatures(creatures); // the creature types handed over with this map, or none (a map from Load map JSON or a sample)
@@ -1804,7 +2000,7 @@ let liftView = (() => { const m = /[?&]lift=([^&,]+),([^&,]+),([^&,]+)(&|$)/.exe
 let lifting = null; // { t: seconds into the lift (null before its first frame is drawn), prev: the last frame's time, from: the plan pose, hold: the clock is pinned (tests), back: playing backwards to the plan }
 const ramp = (a, b, t) => Math.min(1, Math.max(0, (t - a) / (b - a)));
 const easeOut = (x) => 1 - (1 - x) * (1 - x) * (1 - x), easeBoth = (x) => x * x * x * (x * (6 * x - 15) + 10), popOut = (x) => { const c = 1.6; x -= 1; return 1 + (c + 1) * x * x * x + c * x * x; };
-function liftSet(sw, sp) { for (const lv of world.levels) { for (const o of lv.rise.walls) o.scale.y = sw; for (const o of lv.rise.props) o.scale.y = sp; } }
+function liftSet(sw, sp) { INK.sw = sw; for (const lv of world.levels) { for (const o of lv.rise.walls) o.scale.y = sw; for (const o of lv.rise.props) o.scale.y = sp; } }
 /** The other levels on show (the ones under this level when stacked, all of them side by side) lie just under this level's floor in the plan (a level
     above it, just over), one SINK further per level, and settle to their own heights as the walls grow (s from 0 to 1). Then the plan matches the
     editor, which draws the level below at the same scale as this one. The heights are put back right after each draw (unsettle),
@@ -1856,6 +2052,354 @@ function liftFrame(now, tx, ty, tz, dist) {
 }
 for (const type of ["pointerdown", "wheel", "keydown"]) window.addEventListener(type, () => { if (lifting && !lifting.back) endLift(); }, true); // before the page's own handlers, so the press acts on the final view
 
+/* ---------------- Bird's-eye fly-through and player photo ---------------- */
+let flight = null, noticeTimer = 0;
+function notice(message, persistent = false) {
+  clearTimeout(noticeTimer);
+  $("dioramaStatus").textContent = message;
+  if (!persistent && message) noticeTimer = setTimeout(() => { $("dioramaStatus").textContent = ""; }, 2500);
+}
+function stopFlight() {
+  if (!flight) return;
+  flight = null;
+  $("bFly").setAttribute("aria-pressed", "false");
+  notice("");
+}
+function orbitReason() {
+  if (!world) return "Open a map first.";
+  if (state.mode === "walk") return "Switch to Overview first.";
+  return "";
+}
+const signedTurn = (angle) => Math.atan2(Math.sin(angle), Math.cos(angle));
+const limit = (n, lo, hi) => Math.min(hi, Math.max(lo, n));
+
+/** Label each connected floor once. Walking collision also counts props and lets open doors through,
+    so room membership uses floor and the actual map edges instead. */
+function tourRooms(lv) {
+  const { w, h, floor } = lv.nav, n = w * h;
+  const north = new Uint8Array(w * (h + 1)), west = new Uint8Array((w + 1) * h);
+  for (const e of lv.L.edges) {
+    if (e.type === "door" && e.variant === "archway") continue;
+    if (e.side === "n") north[e.y * w + e.x] = 1;
+    else west[e.y * (w + 1) + e.x] = 1;
+  }
+  const ids = new Int32Array(n), queue = new Int32Array(n), rooms = [];
+  let id = 0, floorCount = 0, left = w, right = 0, top = h, bottom = 0;
+  for (let start = 0; start < n; start++) {
+    if (!floor[start] || ids[start]) continue;
+    let head = 0, tail = 0, sx = 0, sz = 0;
+    id++;
+    const visit = (i) => { if (floor[i] && !ids[i]) { ids[i] = id; queue[tail++] = i; } };
+    visit(start);
+    while (head < tail) {
+      const i = queue[head++], x = i % w, z = Math.floor(i / w);
+      sx += x; sz += z;
+      left = Math.min(left, x); right = Math.max(right, x + 1);
+      top = Math.min(top, z); bottom = Math.max(bottom, z + 1);
+      if (x && !west[z * (w + 1) + x]) visit(i - 1);
+      if (x + 1 < w && !west[z * (w + 1) + x + 1]) visit(i + 1);
+      if (z && !north[i]) visit(i - w);
+      if (z + 1 < h && !north[i + w]) visit(i + w);
+    }
+    floorCount += tail;
+    if (tail < 4) continue;
+    let closest = start, best = Infinity;
+    for (let j = 0; j < tail; j++) {
+      const i = queue[j], d = (i % w - sx / tail) ** 2 + (Math.floor(i / w) - sz / tail) ** 2;
+      if (d < best || (d === best && i < closest)) { best = d; closest = i; }
+    }
+    rooms.push({ id, count: tail, x: closest % w + 0.5, z: Math.floor(closest / w) + 0.5 });
+  }
+  rooms.sort((a, b) => b.count - a.count || a.id - b.id);
+  const remaining = rooms.slice(0, 16), order = [];
+  const start = lv.L.objects.find((o) => o.typeId === "player_start");
+  let x = state.target.x, z = state.target.z;
+  while (remaining.length) {
+    let pick = 0, best = Infinity;
+    for (let i = 0; i < remaining.length; i++) {
+      const r = remaining[i];
+      if (!order.length && start && ids[start.y * w + start.x] === r.id) { pick = i; break; }
+      const d = (r.x - x) ** 2 + (r.z - z) ** 2;
+      if (d < best) { pick = i; best = d; }
+    }
+    const room = remaining.splice(pick, 1)[0]; order.push(room); x = room.x; z = room.z;
+  }
+  const links = new Map();
+  for (const { e } of lv.doors.values()) {
+    const i = e.y * w + e.x;
+    if (e.x >= w || e.y >= h || (e.side === "n" ? !e.y : !e.x)) continue;
+    const a = ids[i], b = ids[i - (e.side === "n" ? w : 1)], key = [Math.min(a,b), Math.max(a,b)].join(",");
+    if (a && b && a !== b && !links.has(key)) links.set(key, new THREE.Vector3(e.x + (e.side === "n" ? 0.5 : 0), 0, e.y + (e.side === "w" ? 0.5 : 0)));
+  }
+  return { floorCount, total: rooms.length, order, links, left, right, top, bottom };
+}
+function makeTour(lv) {
+  const { floorCount, total, order, links, left, right, top, bottom } = tourRooms(lv);
+  if (!floorCount) return null;
+  const glide = 1.5, ease = 0.75;
+  const maxLength = (60 - glide - ease) * 6;
+  let curve, length;
+  while (order.length >= 2) {
+    const points = [];
+    for (const [i, room] of order.entries()) {
+      if (i) {
+        const a = order[i - 1].id, b = room.id, door = links.get([Math.min(a,b), Math.max(a,b)].join(","));
+        if (door) points.push(door);
+      }
+      points.push(new THREE.Vector3(room.x, 0, room.z));
+    }
+    curve = new THREE.CatmullRomCurve3(points);
+    curve.arcLengthDivisions = Math.max(200, points.length * 64);
+    length = curve.getLength();
+    if (length <= maxLength) break;
+    order.pop();
+  }
+  const lap = order.length < 2;
+  if (lap) length = Math.min(Math.min(right - left, bottom - top) * 0.25 * TAU, maxLength);
+  const duration = limit(length / 2 + glide + ease, lap ? 13 : 8, 60);
+  const speed = length / (duration - glide - ease);
+  const steps = Math.max(lap ? 32 : 2, Math.ceil(length * 4)), path = new Float64Array((steps + 1) * 3);
+  const point = new THREE.Vector3();
+  for (let i = 0; i <= steps; i++) {
+    const t = i / steps, j = i * 3;
+    if (lap) { path[j] = (left + right) / 2 + length / TAU * Math.cos(t * TAU); path[j + 1] = (top + bottom) / 2 + length / TAU * Math.sin(t * TAU); }
+    else { curve.getPointAt(t, point); path[j] = point.x; path[j + 1] = point.z; }
+  }
+  const cap = 0.6 * length / (steps * speed);
+  for (let i = 0; i <= steps; i++) {
+    const j = i * 3, a = Math.max(0, j - 3), b = Math.min(steps * 3, j + 3);
+    const desired = Math.atan2(path[a + 1] - path[b + 1], path[a] - path[b]);
+    path[j + 2] = i ? path[j - 1] + limit(signedTurn(desired - path[j - 1]), -cap, cap) : desired;
+  }
+  return { path, steps, rooms: order, dropped: total - order.length, lap, duration, speed, length, glide, ease };
+}
+function fly() {
+  if (flight) { stopFlight(); return; }
+  const reason = orbitReason() || (sideBySide ? "Switch Levels to Stacked to fly." : FX.reduced ? "Fly through is off while Reduce motion is on." : "");
+  if (reason) { notice(reason); return; }
+  if (lifting) endLift();
+  const tour = makeTour(world.levels[state.level]);
+  if (!tour) { notice("This level has no floor to fly over."); return; }
+  flight = { ...tour, t: 0, prev: null, hold: false, x: state.target.x, z: state.target.z, yaw: state.yaw, pitch: state.pitch, dist: state.dist };
+  $("bFly").setAttribute("aria-pressed", "true");
+  notice("Any key or click stops the fly-through" + (tour.dropped ? " · " + tour.dropped + " rooms skipped" : ""), true);
+}
+/** The path is already evenly spaced. Read just two samples and write the existing orbit pose. */
+function flyFrame(now) {
+  const f = flight;
+  if (FX.reduced) { stopFlight(); return; }
+  if (!f.hold && f.prev !== null) f.t += limit((now - f.prev) / 1000, 0, 0.1);
+  f.prev = now;
+  if (f.t >= f.duration) {
+    state.target.x = f.x; state.target.z = f.z; state.yaw = f.yaw; state.pitch = f.pitch; state.dist = f.dist;
+    stopFlight(); return;
+  }
+  const end = f.duration - f.glide, t = Math.min(f.t, end), rest = end - t, e = f.ease;
+  const travel = t < e ? t * t / (2 * e) : rest < e ? end - e - rest * rest / (2 * e) : t - e / 2;
+  const sample = limit(travel / (end - e) * f.steps, 0, f.steps);
+  const i = Math.min(Math.floor(sample), f.steps - 1), j = 3 * i, k = sample - i, p = f.path;
+  const blend = easeBoth(limit(Math.min(f.t, f.duration - f.t) / f.glide, 0, 1));
+  const x = p[j] + (p[j + 3] - p[j]) * k, z = p[j + 1] + (p[j + 4] - p[j + 1]) * k;
+  const yaw = p[j + 2] + (p[j + 5] - p[j + 2]) * k;
+  state.target.x = f.x + (x - f.x) * blend; state.target.z = f.z + (z - f.z) * blend;
+  state.yaw = blend === 1 ? yaw : f.yaw + signedTurn(yaw - f.yaw) * blend;
+  state.pitch = f.pitch + (1.05 - f.pitch) * blend; state.dist = f.dist + (8 - f.dist) * blend;
+}
+
+let playerMap = null, photoWorld = null, dmWorld = null, shot = null, coverPending = false;
+let photoReason = "", rawCapture = null, observeRaw = false, failCapture = false, buildMs = 0, lookMs = 0, captureCalls = 0;
+const editorOnly = "For a player photo, open this map from the editor.";
+let sourceReason = editorOnly;
+function readPlayer(hand, map) {
+  const reopen = embedded ? "Refresh Bird’s-eye in the editor." : "Press New tab in the editor again.";
+  sourceReason = "This hand-over has no Player copy. " + reopen;
+  if (hand.player === null) sourceReason = "This map is too large for a player photo in this browser. Use Export with the Player copy.";
+  if (!hand.player) return;
+  sourceReason = "The Player copy does not match this map. " + reopen;
+  try {
+    const copy = JSON.parse(hand.player);
+    if (copy.levels.length !== map.levels.length || !copy.levels.every((lv, i) => typeof lv.id === "string" && lv.id === map.levels[i].id)) return;
+    playerMap = copy; sourceReason = "";
+  } catch (e) { /* the DM can still use the overview */ }
+}
+function photoProblem() {
+  return orbitReason() || (!playerMap ? sourceReason : "") || (sideBySide ? "The photo shows one level, as the Player copy does. Switch Levels to Stacked." : "");
+}
+function refusePhoto(reason) { photoReason = reason; notice(reason); }
+function swapRoot(next) {
+  scene.remove(world.root); world = next; scene.add(world.root);
+  sun.shadow.needsUpdate = true;
+  for (const light of POOL) if (light.shadow.map) light.shadow.needsUpdate = true;
+  layout();
+}
+function restoreWorld() {
+  if (dmWorld) { swapRoot(dmWorld); dmWorld = null; }
+  if (world) flameSink = world.levels[world.levels.length - 1].flames;
+}
+function disposePhotoWorld() {
+  const shared = new Set(), owned = new Set();
+  world.root.traverse(o => {
+    if (o.geometry) { shared.add(o.geometry); shared.add(o.geometry.userData.tileSource); }
+    if (o.material) shared.add(o.material);
+  });
+  photoWorld.root.traverse(o => {
+    if (o.isInstancedMesh) o.dispose(); // r128 keeps the instance matrix and colours on the mesh
+    if (o.shadow) o.shadow.dispose(); // releases a light's own render targets, if allocated
+    if (o.material && !shared.has(o.material)) owned.add(o.material);
+    const g = o.geometry;
+    if (!g || shared.has(g)) return;
+    if (g.userData.tileSource) {
+      // A tile owns its bounding sphere and vertex bindings. Its index and attributes belong to the source.
+      g.setIndex(null);
+      for (const name of Object.keys(g.attributes)) g.deleteAttribute(name);
+    }
+    owned.add(g);
+  });
+  for (const resource of owned) resource.dispose();
+  for (const lv of photoWorld.levels) if (lv.bake) lv.bake.tex.dispose();
+}
+function resetDiorama() {
+  restoreWorld(); stopFlight();
+  if (shot) shot = null;
+  if (photoWorld) disposePhotoWorld();
+  photoWorld = null; playerMap = null; sourceReason = editorOnly; rawCapture = null;
+}
+function copyPivot(dest, src) {
+  dest.position.copy(src.position); dest.rotation.copy(src.rotation);
+}
+function preparePhoto() {
+  const reason = photoProblem();
+  if (reason) { shot = null; refusePhoto(reason); return; }
+  if (!photoWorld) {
+    const start = performance.now(), root = new THREE.Group(), set = world.set;
+    const levels = playerMap.levels.map((level) => buildLevel(playerMap, level, set));
+    for (const lv of levels) root.add(lv.group);
+    photoWorld = { map: playerMap, root, set, levels }; buildMs = performance.now() - start;
+  }
+  for (const [i, lv] of photoWorld.levels.entries()) {
+    for (const [key, d] of lv.doors) {
+      const src = world.levels[i].doors.get(key);
+      if (!src) continue;
+      if (src.e.state !== d.e.state && lv.bake) lv.bake.dirty = true;
+      d.e.state = src.e.state; d.target = src.target; d.open = src.open;
+      copyPivot(d.pivot, src.pivot);
+      if (d.pivot.userData.twin && src.pivot.userData.twin) copyPivot(d.pivot.userData.twin, src.pivot.userData.twin);
+    }
+    lv.ao.visible = FX.ao;
+    if (lv.parts) { lv.parts.group.visible = FX.particles; lv.parts.at = null; }
+  }
+  shot.level = state.level; shot.pending = false;
+  const cover = $("photoCover");
+  cover.style.transition = "none"; cover.style.background = FX.reduced ? "#0d1114" : "white"; cover.style.opacity = "1"; coverPending = true;
+  dmWorld = world; swapRoot(photoWorld);
+  for (const [i, lv] of world.levels.entries()) lv.group.visible = i === state.level;
+  if (failCapture) { failCapture = false; throw new Error("Photo capture interrupted"); }
+}
+function beforeDioramaFrame(now) {
+  if (dmWorld) { restoreWorld(); shot = null; refusePhoto("Could not take the photo. Try again."); }
+  if (flight) flyFrame(now);
+  if (shot && shot.pending) {
+    try { preparePhoto(); }
+    catch (e) { shot = null; restoreWorld(); refusePhoto("Could not take the photo. Try again."); }
+  }
+}
+function takePhoto() {
+  if (shot) { notice("Already saving a photo…"); return; }
+  stopFlight();
+  const reason = photoProblem();
+  if (reason) { refusePhoto(reason); return; }
+  if (lifting) endLift();
+  photoReason = ""; rawCapture = null; shot = { pending: true, level: 0 };
+  notice("Saving photo…", true);
+}
+/** Separable box filter, clamped at the picture edges. The vertical pass blends and grades
+    in place, so only the source pixels and one horizontal blur buffer accompany the canvas. */
+function miniature(img) {
+  const { width: w, height: h, data } = img;
+  const radius = Math.max(1, Math.round(h * 0.015)), span = 2 * radius + 1, row = w * 4;
+  const tmp = new Uint8ClampedArray(data.length);
+  for (let y = 0; y < h; y++) for (let c = 0; c < 3; c++) {
+    const base = y * row + c;
+    let sum = 0;
+    for (let j = -radius; j <= radius; j++) sum += data[base + limit(j, 0, w - 1) * 4];
+    for (let x = 0; x < w; x++) {
+      tmp[base + x * 4] = sum / span;
+      sum += data[base + Math.min(w - 1, x + radius + 1) * 4] - data[base + Math.max(0, x - radius) * 4];
+    }
+  }
+  const sums = new Int32Array(w * 3);
+  for (let j = -radius; j <= radius; j++) {
+    const start = limit(j, 0, h - 1) * row;
+    for (let x = 0; x < w; x++) for (let c = 0; c < 3; c++) sums[x * 3 + c] += tmp[start + 4 * x + c];
+  }
+  for (let y = 0; y < h; y++) {
+    const blend = limit((Math.abs(y / Math.max(1, h - 1) - 0.5) - 0.15) / 0.35, 0, 1);
+    const add = Math.min(h - 1, y + radius + 1) * row, drop = Math.max(0, y - radius) * row;
+    for (let x = 0; x < w; x++) {
+      const i = y * row + x * 4, s = x * 3;
+      const r = data[i] + (sums[s] / span - data[i]) * blend;
+      const g = data[i + 1] + (sums[s + 1] / span - data[i + 1]) * blend;
+      const b = data[i + 2] + (sums[s + 2] / span - data[i + 2]) * blend;
+      const grey = 0.299 * r + 0.587 * g + 0.114 * b;
+      data[i] = ((r - grey) * 1.25 + grey - 128) * 1.08 + 128;
+      data[i + 1] = ((g - grey) * 1.25 + grey - 128) * 1.08 + 128;
+      data[i + 2] = ((b - grey) * 1.25 + grey - 128) * 1.08 + 128;
+      for (let c = 0; c < 3; c++) sums[s + c] += tmp[add + x * 4 + c] - tmp[drop + x * 4 + c];
+    }
+  }
+  return img;
+}
+function savePhoto(job, picture, ctx) {
+  if (job !== shot) { picture.width = 0; return; }
+  try {
+    if (observeRaw) rawCapture = picture.toDataURL();
+    const start = performance.now();
+    ctx.putImageData(miniature(ctx.getImageData(0, 0, picture.width, picture.height)), 0, 0);
+    lookMs = performance.now() - start;
+    picture.toBlob((blob) => {
+      picture.width = 0;
+      if (job !== shot) return;
+      shot = null;
+      if (!blob) { refusePhoto("Could not save the photo."); return; }
+      const url = URL.createObjectURL(blob), link = document.createElement("a");
+      link.href = url; link.download = "handout-birdseye-level-" + (job.level + 1) + ".png";
+      document.body.append(link); link.click(); link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000); notice("Photo saved");
+    }, "image/png");
+  } catch (e) { picture.width = 0; shot = null; refusePhoto("Could not save the photo."); }
+}
+function afterDioramaFrame() {
+  if (dmWorld) {
+    try {
+      const picture = document.createElement("canvas");
+      picture.width = canvas.width; picture.height = canvas.height;
+      const ctx = picture.getContext("2d", { willReadFrequently: true });
+      ctx.drawImage(canvas, 0, 0);
+      captureCalls = renderer.info.render.calls;
+      setTimeout(savePhoto, 0, shot, picture, ctx);
+    } catch (e) { shot = null; refusePhoto("Could not copy the photo."); }
+    finally { restoreWorld(); }
+  } else if (coverPending) {
+    coverPending = false;
+    const cover = $("photoCover");
+    if (cover) { cover.style.transition = FX.reduced ? "none" : "opacity 250ms"; cover.style.opacity = "0"; }
+  }
+}
+$("bPhoto").onclick = takePhoto; $("bFly").onclick = fly;
+for (const type of ["pointerdown", "wheel", "keydown"]) window.addEventListener(type, (e) => {
+  if (flight && !(e.target.closest?.("#bFly") && (type === "pointerdown" || (type === "keydown" && (e.key === "Enter" || e.key === " "))))) stopFlight();
+}, true);
+document.addEventListener("visibilitychange", () => { if (document.hidden) stopFlight(); });
+window.addEventListener("drop", stopFlight, true);
+onDiorama = (type) => {
+  if (type === "gridwalk:fly") fly();
+  else if (type === "gridwalk:photo") takePhoto();
+  else {
+    stopFlight();
+    if (type === "gridwalk:leave") shot = null;
+  }
+};
+
 /* ---------------- frame loop ---------------- */
 /** The camera's near plane. In the walk view it stays at 0.05, and so it does in the overview of a map that holds none of the STACKING pieces, except during the plan-to-3D lift, which pushes it out for every map: that keeps every older map drawing exactly as before once the lift is over. In the overview of a map that does, nothing on the map stands far above the highest visible level, so the near plane sits at half the camera's height above that level, less a 5-unit margin for what stands on it, kept between 0.05 and 40.
     A depth-buffer step is about d*d/(near*2^24) world units at distance d, so a near plane of 25 instead of 0.05 makes flat layers 0.002 apart resolve at every zoom (a step is 0.006 at distance 70 with 0.05).
@@ -1883,6 +2427,7 @@ function frame(now) {
     if (d.open !== d.target) d.open += Math.sign(d.target - d.open) * Math.min(Math.abs(d.target - d.open), dt * 2.6);
     if (d.port) d.pivot.position.y = d.open * 1.42; else { d.pivot.rotation.y = -d.open * Math.PI / 2; if (d.pivot.userData.twin) d.pivot.userData.twin.rotation.y = d.open * Math.PI / 2; }
   }
+  beforeDioramaFrame(now);
   if (state.mode === "walk") { step(dt); const P = state.P; camera.position.set(P.x, P.y + EYE, P.z); camera.rotation.order = "YXZ"; camera.rotation.set(P.pitch, -P.a - Math.PI / 2, 0); }
   else { // orbit the chosen level; when exploded, frame the whole row
     const gp = world.levels[state.level].group.position, row = state.explode > 1, last = world.levels[world.levels.length - 1].group.position, dist = state.dist * (row ? 1.75 : 1);
@@ -1892,9 +2437,10 @@ function frame(now) {
   fitNear();
   if (state.mode !== "walk") aimSun();
   updateLights(now / 1000); updateFX(now / 1000); hud(now);
-  renderer.render(scene, camera);
+  inkDraw();
   unsettle(); if (lifting && lifting.t === null) lifting.t = 0; // the lift's clock starts after its first frame is drawn (hidden), so the shader compile there costs it nothing
   if (frames % 12 === 0) { const lv = world.levels[state.level], i = renderer.info.render; $("info").textContent = world.map.name + "\n" + lv.L.name + " (" + (lv.L.elevation >= 0 ? "+" : "") + lv.L.elevation + " ft)  ·  " + Math.round(fps) + " fps  ·  " + i.calls + " draws  ·  " + Math.round(i.triangles / 1000) + "k tris"; }
+  afterDioramaFrame();
 }
 
 /* ---------------- input ---------------- */
@@ -1947,6 +2493,12 @@ $("file").onchange = () => { const f = $("file").files[0]; if (!f) return; f.tex
 window.addEventListener("dragover", (ev) => ev.preventDefault());
 window.addEventListener("drop", (ev) => { ev.preventDefault(); const f = ev.dataTransfer && ev.dataTransfer.files[0]; if (f) f.text().then((t) => { let d = null; try { d = JSON.parse(t); } catch (e) { d = null; } accept(d, f.name); }); });
 window.Spike = { state, setMode, interact, get world() { return world; }, canStand: (x, z) => canStand(world.levels[state.level].nav, x, z), doorAhead: () => { const d = doorAhead(); return d ? { state: d.d.e.state, variant: d.d.e.variant, dist: d.dist } : null; }, info: () => ({ fps, calls: renderer.info.render.calls, tris: renderer.info.render.triangles, level: state.level, mode: state.mode, x: state.P.x, z: state.P.z, y: state.P.y, pointShadows: POOL.filter((l) => l.castShadow && l.shadow.autoUpdate).length }) };
+window.Spike.fly = { get on() { return !!flight; }, start: () => { if (!flight) fly(); }, stop: stopFlight,
+  at(t) { if (flight) { flight.t = t; flight.hold = true; } }, get tour() { return flight; }, get path() { return flight && flight.path; } };
+window.Spike.photo = { take: takePhoto, miniature, observeRaw(on) { observeRaw = on; rawCapture = null; }, get raw() { return rawCapture; },
+  get reason() { return photoReason; }, failNext() { failCapture = true; }, get cached() { return !!photoWorld; },
+  get stats() { return { buildMs, lookMs, captureCalls, ...renderer.info.memory }; },
+  bake(level, player) { return (player ? photoWorld : world)?.levels[level]?.bake?.cv.toDataURL(); } };
 // Test hooks for the screenshot script: switch effects and read particle state without clicking.
 // The lift's test hooks: play(view) starts it on the loaded map from an editor view { ox, oy, zoom }; at(t) pins its clock at t seconds; skip() ends it.
 // The floor check's hooks (test/every-object.cjs): the lowest point of one object's model built alone, in cells above its floor (null
@@ -1968,19 +2520,21 @@ window.Spike.fx = { get light() { return FX.light; }, setLight: (on) => setFX("l
   floors: () => { const lv = world.levels[state.level]; const o = {}; for (const c of lv.group.children) if (c.userData.terrain) o[c.userData.terrain] = Object.prototype.hasOwnProperty.call(c.material, "customProgramCacheKey") ? c.material.customProgramCacheKey() : "still"; return o; }, // each floor terrain's material: "still" or "moving-<kind>"
   smoke: () => { const lv = world.levels[state.level]; const s = lv.parts && lv.parts.group.children.find((c) => c.geometry.attributes.puff); if (!s) return null; const p = s.geometry.attributes.position; return [p.count, p.getX(0), p.getY(0), p.getZ(0)]; },
   sample: () => { const lv = world.levels[state.level]; if (!lv.parts) return null; const p = lv.parts.group.children[0].geometry.attributes.position; return [p.getX(0), p.getY(0), p.getZ(0)]; } };
+window.Spike.ink = { get on() { return inkOn(); }, get sw() { return INK.sw; }, get style() { return INK.style; }, pair: () => inkPair(), get webgl2() { return renderer.capabilities.isWebGL2; }, get target() { return INK.rt ? { w: INK.rt.width, h: INK.rt.height, samples: INK.rt.samples || 0, depthType: INK.rt.depthTexture.type } : null; }, table: () => PARCHMENT, draw: inkDraw }; // test hook; draw is one whole frame, as frame() makes it
 // Inside the editor (?embed=1): let Esc in the overview hand control back. (The bar is hidden near the top, before the three.js check.)
 if (embedded) {
   window.addEventListener("keydown", (ev) => { if (ev.key === "Escape" && state.mode !== "walk" && window.parent !== window) window.parent.postMessage({ type: "ffs-close-3d" }, location.origin); });
 }
 function fromEditor() {
   if (!/[?&]from=editor(&|$)/.test(location.search)) return false;
-  let handoff = null; try { handoff = JSON.parse(localStorage.getItem("gridwalk.handoff3d")); } catch (e) { handoff = null; }
+  const handoff = handSnapshot;
   if (!handoff || !handoff.json) { need("No map from the editor", "Press 3D in the editor to open its map here, or load a saved map file."); return true; }
   let data = null; try { data = JSON.parse(handoff.json); } catch (e) { data = null; }
   if (!$("selMap").querySelector('option[value=""]')) $("selMap").prepend(new Option("From the editor", ""));
   $("selMap").value = "";
   const open = (cr) => {
     accept(data, "(from the editor)", cr);
+    if (world && world.map === data) readPlayer(handoff, data);
     if (world && Number.isInteger(handoff.level) && handoff.level >= 0 && handoff.level < world.levels.length) { state.level = handoff.level; layout(); }
     startLift(); // only a first open from the Map view carries &lift= (Refresh and New tab do not)
   };

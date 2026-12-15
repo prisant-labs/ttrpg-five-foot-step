@@ -508,6 +508,7 @@ const Raycaster = (() => {
     },
   };
   const GEN_OF = { // setting.textures3d gen names -> generator and options
+    giant_block: ["blocks", { rows: 2, cols: 1, offset: 32 }],
     wallpaper: ["paper", {}],
     stone_block: ["blocks", { rows: 4, cols: 2 }], brick: ["blocks", { rows: 8, cols: 4 }], carved_stone: ["blocks", { rows: 2, cols: 1, band: 1 }], overgrown_stone: ["blocks", { rows: 4, cols: 2, moss: 1 }],
     timber_frame: ["timber", {}], planks_v: ["planks", {}], planks_h: ["planks", { h: 1 }], beams: ["planks", { h: 1, beams: 1 }], flagstone: ["blocks", { rows: 2, cols: 2, offset: 0 }],
@@ -933,6 +934,98 @@ const Raycaster = (() => {
       kCyl(c, 21, 10, 22, 51, K.woodD);
       for (const y of [24,30,36]) kBox(c, 16, y, 32, 5, "#c5ad81"); kGround(c);
     },
+    giant_table(c) {
+      c.save(); c.translate(T / 2, 0); c.scale(0.375, 1);
+      for (const x of [-64, 43]) kCyl(c, x, 26, 19, 38, K.woodD);
+      kBox(c, -71, 21, 142, 13, K.wood); kBox(c, -75, 13, 150, 11, K.woodL);
+      kBox(c, -56, 44, 112, 5, K.woodD); c.restore();
+      kGround(c);
+    },
+    giant_chair(c) {
+      for (const x of [12,45]) kBox(c, x, 41, 7, 23, K.woodD);
+      kPg(c, K.woodD, [12,40, 9,7, 31,2, 54,7, 51,40]);
+      for (const x of [17,29,41]) kBox(c, x, 11, 6, 25, K.woodL);
+      kBox(c, 9, 36, 46, 10, K.wood);
+      kGround(c);
+    },
+    giant_bed(c) {
+      c.save(); c.translate(T / 2, 0); c.scale(0.268, 1);
+      for (const x of [-96, 84]) kBox(c, x, 29, 13, 35, K.woodD);
+      kBox(c, -103, 25, 206, 23, K.wood); kBox(c, -95, 13, 39, 15, K.cloth, 2);
+      kPg(c, "#a88a69", [-52,16, 91,14, 100,38, 78,48, 54,39, 22,52, 3,42, -26,48, -48,38], 2); c.restore();
+      kGround(c);
+    },
+    giant_tankard(c) {
+      kPg(c, K.iron, [43,18, 58,19, 62,27, 60,42, 52,48, 42,47, 43,40, 52,39, 55,27, 43,26]);
+      kCyl(c, 6, 11, 40, 51, K.wood); for (const y of [14,49]) kBox(c, 7, y, 38, 6, K.iron);
+      kBox(c, 6, 9, 40, 7, K.cloth, 2);
+      kGround(c);
+    },
+    giant_hearth(c) {
+      c.save(); c.translate(T / 2, 0); c.scale(1.5 / 2.8, 1);
+      kBox(c, -55, 8, 110, 56, K.stoneD);
+      kBox(c, -43, 20, 86, 44, "#332c29"); kBox(c, -58, 1, 116, 13, K.stone);
+      for (const x of [-53,40]) kBox(c, x, 14, 13, 50, K.stone);
+      kBox(c, -40, 56, 80, 8, K.iron);
+      for (const [x,r] of [[-23,10],[-7,15],[12,12],[29,8]]) fire(c, x, 56, r);
+      c.restore(); kGround(c);
+    },
+    moonbloom(c) {
+      c.save(); c.translate(T / 2, 0); c.scale(0.34, 1);
+      for (const [x,y] of [[-27,31],[0,17],[26,30]]) {
+        kCyl(c, x-2, y, 5, 64-y, K.green);
+        for (const [dx,dy] of [[-7,0],[5,-5],[4,6]]) kOrb(c, x+dx, y+dy, 8, "#e3d7ff");
+        orb(c, x, y+1, 4, "#ffde95");
+      } c.restore();
+      kGround(c);
+    },
+    wisp_light(c) {
+      // A floating billboard is only 0.4 cell high. Keep its bright core round at the drawn width.
+      c.save(); c.translate(T / 2, 0); c.scale(0.4 / 0.92, 1); c.translate(-T / 2, 0);
+      pg(c, "#74bef0", [19,44, 29,29, 41,19, 49,5, 46,30, 52,45, 44,53, 25,55]);
+      orb(c, 33, 43, 12, "#c1edff"); orb(c, 32, 43, 6, "#f8ffff");
+      c.restore();
+    },
+    living_arch(c) {
+      kCyl(c, 3, 24, 11, 40, K.woodD); kCyl(c, 50, 24, 11, 40, K.woodD);
+      kPg(c, K.wood, [3,35, 8,17, 23,6, 42,5, 56,16, 61,36, 51,29, 45,18, 31,14, 19,20, 12,33]);
+      for (const [x,y] of [[12,20],[24,10],[40,9],[51,18]]) kOrb(c, x, y, 7, K.green);
+      kGround(c);
+    },
+    briar_throne(c) {
+      kPg(c, K.woodD, [10,64, 17,43, 5,13, 21,23, 31,3, 41,22, 59,11, 48,45, 54,64, 44,64, 37,49, 24,49, 18,64]);
+      kBox(c, 14, 38, 37, 10, K.wood);
+      for (const [x,y] of [[14,24],[31,16],[48,26]]) kOrb(c, x, y, 5, K.red);
+      kGround(c);
+    },
+    plank_cot(c) {
+      c.save(); c.translate(T / 2, 0); c.scale(0.375, 1);
+      for (const x of [-62,52]) kBox(c, x, 33, 9, 31, K.woodD);
+      kBox(c, -68, 26, 136, 15, K.wood); kBox(c, -60, 14, 33, 14, "#bba98b", 2);
+      kBox(c, -25, 23, 89, 5, K.woodL); c.restore();
+      kGround(c);
+    },
+    bucket(c) {
+      c.save(); c.translate(T / 2, 0); c.scale(0.34, 1);
+      ln(c, K.iron, 4, [-21,32, -16,12, 0,4, 15,11, 21,33]);
+      kCyl(c, -24, 25, 48, 37, K.wood); kBox(c, -23, 30, 46, 5, K.iron);
+      kBox(c, -22, 54, 44, 4, K.iron); c.restore();
+      kGround(c);
+    },
+    key_rack(c) {
+      kBox(c, 28, 21, 8, 43, K.woodD); kBox(c, 7, 8, 50, 20, K.wood);
+      ln(c, K.gold, 4, [24,18, 18,23, 18,33, 25,39, 36,37, 41,28, 37,20, 24,18]);
+      ln(c, K.gold, 5, [30,37, 42,52, 47,47]);
+      kGround(c);
+    },
+    stocks(c) {
+      c.save(); c.translate(T / 2, 0); c.scale(0.55, 1);
+      for (const x of [-44,35]) kBox(c, x, 7, 9, 57, K.woodD);
+      kBox(c, -48, 13, 96, 30, K.wood);
+      for (const [x,r] of [[-29,5],[0,10],[29,5]]) orb(c, x, 28, r, "#312722");
+      c.restore();
+      kGround(c);
+    },
     // ---- end #96
     // ---- #46 objects for existing settings: append above the end marker
     sluice_wheel(c) {
@@ -992,8 +1085,8 @@ const Raycaster = (() => {
   const FLOAT = { note_pin: 0.5, monster_spawn: 0.45, treasure: 0.45, npc: 0.45, boss: 0.45, objective: 0.45 };
   // One pair of lines per lane; a lane edits only its own.
   // #96 lane C (nine new settings)
-  Object.assign(FULLBRIGHT, { candelabra: 1 });
-  Object.assign(FLOAT, { floating_rock: 0.4 });
+  Object.assign(FULLBRIGHT, { candelabra: 1, giant_hearth: 1, moonbloom: 1, wisp_light: 1 });
+  Object.assign(FLOAT, { floating_rock: 0.4, wisp_light: 0.5 });
   // #46 lane B (objects for existing settings)
   Object.assign(FULLBRIGHT, {});
   Object.assign(FLOAT, {});
