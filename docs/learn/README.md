@@ -7,6 +7,8 @@ Each topic gets its own folder. A topic can mix an interactive HTML page with Ma
 | Topic | What it covers |
 |---|---|
 | [3D objects](3d-objects/) | How objects could look more solid and realistic in the bird's-eye 3D view and the first-person walkthrough. It compares code-built models with model files, shows the four walkthrough approaches, and explains the packages and tools that would help. |
+| [three.js add-ons](threejs-addons/) | What each three.js add-on would change in Bird's-eye, the ideas behind them (passes, scene changes, draw calls, r128 versus r187), and lessons from building the before-and-after comparison page. Readable on GitHub, with a still for each comparison. |
+| [Editor structure](editor-structure/) | How the single-file editor is built today, the ideas behind modules, bundlers and load order, and a staged proposal to move to "modules in, one file out" without changing what a DM downloads. A proposal, not an approved plan. |
 
 ## How to open the pages
 
@@ -19,4 +21,5 @@ These pages are not part of the published website. Adding them would make them p
 ## Where related material lives
 
 - **[3D objects](3d-objects/)** has a research report, [docs/research/2026-12-10-3d-objects.md](../research/2026-12-10-3d-objects.md). The report records what was measured and recommended on 2026-12-10, and its evidence files sit in the folder of the same name.
+- **[three.js add-ons](threejs-addons/)** has a research report, [docs/research/2026-12-13-threejs-addons.md](../research/2026-12-13-threejs-addons.md). Its interactive comparison page stays beside the report, at `docs/research/2026-12-13-threejs-addons/index.html`, because the modernization run plan expects the report and its folder together.
 - **Build plans** move to [`docs/plans/`](../plans/) only once the owner approves them.
