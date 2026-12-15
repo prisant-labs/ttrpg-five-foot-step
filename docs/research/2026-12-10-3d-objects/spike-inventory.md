@@ -86,7 +86,7 @@ All numbers computed by script from the two files and cross-checked by hand.
 | of which fall back to a standing block (in `TALL`) | 74 | |
 | of which fall back to a thin slab (flat catalog types) | 25 | |
 
-**The backlog claim is right in its arithmetic, with two qualifications.** `docs/BACKLOG.md` line 30 (row 21, issue #50) says "models for the first 43 object types; the other 99 placeable types are plain blocks".
+**The backlog claim is right in its arithmetic, with two qualifications.** The [original catalog model issue (#50)](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/50) said "models for the first 43 object types; the other 99 placeable types are plain blocks".
 
 - 43 + 99 = 142 object types. That matches exactly if "43" means the `PROPS` keys and "99" means everything else.
 - Qualification 1: only **42** of the 43 are real models. `player_start` is an empty function, so there are really 42 modeled types and 100 types that render as a block, a slab or nothing (99 plus the invisible `player_start`).

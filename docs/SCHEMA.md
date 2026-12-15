@@ -96,12 +96,14 @@ Each setting carries floors, wall and door colours, a parchment palette, lightin
 | mine | Mine | cellular_caves | 1, 2, 3 |
 | sewer | Sewers | bsp_rooms | 1, 2, 3 |
 | crypt | Crypt and catacombs | bsp_rooms | 1, 2, 3 |
+| lair | Dragon's lair | cellular_caves | 1, 2, 3 |
 | **Buildings** | | | |
 | castle | Castle keep | bsp_rooms | 1, 2, 3 |
 | temple | Temple | bsp_rooms | 1, 2, 3 |
 | tavern | Tavern and inn | bsp_rooms | 1, 2, 3 |
 | tower | Wizard's tower | tower | 1 to 5 |
 | arena | Arena | arena | 1, 2 |
+| manor | Haunted manor | bsp_rooms | 1, 2, 3 |
 | **Settlements** | | | |
 | town | Common town | roads_and_lots | 1, 2, 3 |
 | village | Merchant village | roads_and_lots | 1, 2, 3 |
@@ -121,11 +123,25 @@ Each setting carries floors, wall and door colours, a parchment palette, lightin
 | river | River crossing | wilds | 1, 2 |
 | ruins | Ancient ruins | wilds | 1, 2 |
 | warcamp | War camp | wilds | 1, 2 |
+| sky_island | Sky island | wilds | 1, 2 |
 | **Sea and shore** | | | |
 | ship | Ship | hull_template | 3 |
 | coast | Coast | wilds | 1, 2 |
 | island | Lonely island | wilds | 1, 2 |
-| lair | Dragon's lair | cellular_caves | 1, 2, 3 |
+| cove | Pirate cove | cellular_caves | 1, 2, 3 |
+
+A setting's `generator` names its algorithm (`algo`) and the `params` that tune it. Shared generator code never compares setting ids: a setting asks for new behaviour with a param, and an unset param runs the old code and draws no extra random numbers, so older settings keep their maps. The settings of #96 (nine new settings) added these params:
+
+| Param | Algorithm | What it does | Used by |
+|---|---|---|---|
+| `innerStart` | wilds | With no road, the player starts on the dry square nearest the middle, not at the west edge | Sky island |
+| `voidTrail` | wilds | The floor a trail lays where it crosses empty space, so trails cross the gaps as bridges | Sky island (`wood_planks`) |
+| `caveDecor` | wilds | The dressing of the caves under the map (`CAVE_DECOR`); unset means `cavern` | Sky island (`sky_cave`) |
+| `startMinSide` | bsp_rooms | The first room is the one nearest the top-left corner with both sides at least this long, so its theme has room | Haunted manor (5) |
+| `upperStartTheme` | bsp_rooms | The first room's theme on every level after the first; unset means `startTheme` | Haunted manor (`landing`) |
+| `stairsNear` | bsp_rooms | `"start"`: the stairs between two levels stand in each level's first room, beside the grand stair in the manor's foyer | Haunted manor |
+| `setPieces` | any | Objects the generator places once on purpose: sparse density never removes them and busy density never adds more | Haunted manor (`grand_stair`), Pirate cove (`beached_hull`) |
+| `clearLandings` | any | After dressing, any blocking object that cuts the player start or a linked connector off is cleared from the route, whatever its category; `{ keep: [...] }` names objects never cleared, and the route goes around them. A kept object must be placed where it cannot seal a landing: the cove's wreck goes through `scatterWhole`, which leaves the floor in one piece or, on a cove too small for that, closes off at most four squares and keeps every object, start and stairs out of them | Haunted manor (keeps `grand_stair`), Pirate cove (keeps `beached_hull`) |
 
 ### Catalog (a star marks a light source)
 
@@ -141,9 +157,12 @@ Each setting carries floors, wall and door colours, a parchment palette, lightin
 - Creatures (humanoids, beasts, snakes, blobs, flyers and dragons): goblin, kobold, orc, skeleton, guard, ogre, hill_giant, hobgoblin, bugbear, gnoll, lizardfolk, zombie, ghoul, mummy, vampire, bandit, cultist, knight, scout, mage, commoner, veteran, troll, minotaur, stone_giant, frost_giant, fire_giant; then the beasts rat, wolf, brown_bear, giant_spider, dire_wolf, winter_wolf, mastiff, polar_bear, boar, giant_rat, swarm_of_rats, riding_horse, warhorse, lion, tiger, owlbear, crocodile; then the snakes and blobs giant_poisonous_snake, purple_worm, gelatinous_cube, giant_constrictor_snake, guardian_naga, spirit_naga, black_pudding, ochre_jelly, gray_ooze, shambling_mound, mimic; then the flyers stirge, giant_bat, bat, imp, fey_sprite, harpy, gargoyle, griffon, giant_eagle, roc; then the dragons pseudodragon, red_dragon_wyrmling, young_red_dragon, young_bronze_dragon, wyvern, adult_red_dragon, adult_black_dragon, adult_blue_dragon, adult_green_dragon, adult_white_dragon, adult_gold_dragon, adult_silver_dragon, ancient_red_dragon. Their catalog entries also carry `creature { shape, size, skin, garb, feat }`, and `sprite3d` carries `w` and `lift`. Those are vocabulary, never saved. Creatures block neither movement nor sight, and they stand in the markers' layer.
 - Sewers: sluice_wheel, pump_cylinder and outfall_pipe (structures), silt_fan (decor)
 - Dragon's lair: dragon_eggs (nature), great_skull, coin_scatter and scorch_mark (decor)
+- Haunted manor adds `portrait`, `dust_sheet`, `grand_stair`, `tall_clock`, `harpsichord` and `candelabra` (light). The grand stair is furniture. Use Stairs to link levels.
+- Pirate cove adds `beached_hull`, `contraband`, `figurehead` and the `tide_pool` decal.
+- Sky island adds `wind_bent_tree`, `floating_rock`, `mooring_post` and the `rope_bridge` decal.
 - Markers: npc, boss, objective, note_pin, monster_spawn, treasure, player_start
 
-Each catalog entry also carries `footprint`, `blocksMovement`, `blocksSight`, `icon2d`, `sprite3d { kind: billboard | floor | edge | none, gen, height }`, the settings it belongs to, and optionally `light { radius, color }`. A few entries also carry `dmOnly: true`: the concealed traps (pit, spike_trap, pressure_plate, collapsing_floor, bear_trap, arrow_trap, glyph, poison_gas, falling_rocks, quicksand) and the DM markers (monster_spawn, boss, note_pin). `dmOnly` is catalog vocabulary only. It is never written to a save, `canonical()` does not know about it, and adding or moving it needs no schema bump. The Export dialog's Player copy option uses it through `playerView(level)`, which returns a copy of a level without those objects, without labels and cell notes, and with secret doors turned into plain walls.
+Each catalog entry also carries `footprint`, `blocksMovement`, `blocksSight`, `icon2d`, `sprite3d { kind: billboard | floor | edge | none, gen, height }`, the settings it belongs to, and optionally `light { radius, color }` and `hint`, a short note the Object tool's tooltip adds after the name and size (only the grand stair has one: "A sweeping staircase. Use Stairs to link levels."). A few entries also carry `dmOnly: true`: the concealed traps (pit, spike_trap, pressure_plate, collapsing_floor, bear_trap, arrow_trap, glyph, poison_gas, falling_rocks, quicksand) and the DM markers (monster_spawn, boss, note_pin). `dmOnly` is catalog vocabulary only. It is never written to a save, `canonical()` does not know about it, and adding or moving it needs no schema bump. The Export dialog's Player copy option uses it through `playerView(level)`, which returns a copy of a level without those objects, without labels and cell notes, and with secret doors turned into plain walls.
 
 ### Prebuilts
 
@@ -151,9 +170,9 @@ A prebuilt is a short recipe in `legacy/01b-library.js`, built into ordinary map
 
 - Rooms: Bedroom, Tavern common room, Kitchen, Library, Smithy, Shrine, Throne room, Barracks, Storeroom, Guard post, Wizard's study, Alchemist's lab
 - Dungeon: Cell block, Treasure vault, Crypt chamber, Trapped corridor, Ritual chamber, Sewer junction, Chasm crossing, Dragon's hoard, Mausoleum, Hatchery, Bone pit, Sleeping hollow, Sluice pump house
-- Buildings: Cottage, Shop, Stable, Barn, Chapel, Watchtower, Ruined house, Command tent
-- Outdoors: Campsite, Stone circle, Graveyard plot, Market row, Well square, Fenced field, Fountain plaza, Walled garden, Drill yard, Road ambush, Ruined temple
-- Nature: Cave mouth, Oasis, Pond, Lava vent, Frozen pond, Mine entrance, Fairy ring, Pier
+- Buildings: Cottage, Shop, Stable, Barn, Chapel, Watchtower, Ruined house, Command tent, Foyer, Portrait gallery, Dust-sheeted parlour
+- Outdoors: Campsite, Stone circle, Graveyard plot, Market row, Well square, Fenced field, Fountain plaza, Walled garden, Drill yard, Road ambush, Ruined temple, Smugglers' cache, Wreck on the sand, Lookout ledge
+- Nature: Cave mouth, Oasis, Pond, Lava vent, Frozen pond, Mine entrance, Fairy ring, Pier, Rope crossing, Wind shrine, Mooring
 
 Recipe steps, separated by `;`, with x and y counted from the top-left of the prebuilt:
 

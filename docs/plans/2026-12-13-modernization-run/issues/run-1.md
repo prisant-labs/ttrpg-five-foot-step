@@ -11,7 +11,7 @@ Labels for all twelve: `area: infra` and `run: modernization-2026-12`. Stage R1.
 **Title:** Modernization R1.0: confirm the starting state and record the decisions
 
 - Record the owner's decisions of 2026-12-13 in `docs/TRANSITION.md`, with the next free numbers.
-- Add the backlog rows and change rows 22 to 25 and 28.
+- Add the backlog rows and update the four Phase 2 issues and the map-sharing issue.
 - Re-measure the plan's starting table. Run the load-order audit with `--gate`.
 - **Done when** `npm run check`, `npm run e2e` and `npm run fp-ab` pass on the untouched start commit, and the audit's four gate lines equal the golden file.
 

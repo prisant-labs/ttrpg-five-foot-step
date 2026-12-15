@@ -76,6 +76,15 @@ const Library = (() => {
     P("lair_hatchery", "Hatchery", "Dungeon", 5, 5, "F 0 0 4 4 cave; F 1 1 3 3 ash; dragon_eggs 1 1; nest 3 2; dragon_eggs 2 3; bones 0 4"),
     P("lair_bone_pit", "Bone pit", "Dungeon", 6, 5, "F 0 0 5 4 cave; F 1 1 4 3 rubble; great_skull 1 1; scorch_mark 4 0; bones 3 3; bones 0 4"),
     P("lair_hollow", "Sleeping hollow", "Dungeon", 7, 6, "F 0 0 6 5 cave; F 1 1 5 4 basalt; scorch_mark 1 1; treasure_pile 5 2; coin_scatter 4 3; boss 3 2 0 Dragon; coin_scatter 2 4"),
+    P("manor_foyer", "Foyer", "Buildings", 8, 6, "F 0 0 7 5 marble; F 3 1 4 5 carpet; W 0 0 7 5; D 3 5 s double; grand_stair 2 0; portrait 0 2; tall_clock 7 0; chandelier 5 3; candelabra 1 4"),
+    P("manor_gallery", "Portrait gallery", "Buildings", 9, 4, "F 0 0 8 3 wood_planks; F 1 1 7 2 carpet; W 0 0 8 3; D 0 2 w; D 8 2 e; portrait 1 0; portrait 4 0; portrait 7 0; statue 8 0; candelabra 2 3; cobweb 0 0"),
+    P("manor_parlour", "Dust-sheeted parlour", "Buildings", 6, 5, "F 0 0 5 4 wood_planks; W 0 0 5 4; D 3 4 s; N 4 0 n; harpsichord 0 0; dust_sheet 0 2; dust_sheet 4 2; candelabra 5 0; cobweb 2 0; monster_spawn 3 1 0 Poltergeist"),
+    P("cove_cache", "Smugglers' cache", "Outdoors", 5, 4, "F 0 0 4 3 cave; F 1 1 4 3 sand; contraband 0 0; crate 1 0; barrel 0 1; chest 4 0 0 locked; lantern 3 2; monster_spawn 2 3 0 Smugglers"),
+    P("cove_wreck", "Wreck on the sand", "Outdoors", 7, 5, "F 0 0 6 4 sand; F 0 4 6 4 shallows; beached_hull 1 1; figurehead 5 2; tide_pool 1 3; anchor 6 0"),
+    P("cove_lookout", "Lookout ledge", "Outdoors", 4, 4, "F 0 0 3 3 gravel; F 0 0 2 1 cave; cannon 0 0; barrel 3 0; lantern 0 3; monster_spawn 2 2 0 Pirate captain"),
+    P("sky_crossing", "Rope crossing", "Nature", 7, 3, "F 0 0 0 2 stone; F 6 0 6 2 stone; F 1 1 5 1 wood_planks; mooring_post 0 0; mooring_post 6 2; rope_bridge 1 1 90; rope_bridge 2 1 90; rope_bridge 3 1 90; rope_bridge 4 1 90; rope_bridge 5 1 90"),
+    P("sky_shrine", "Wind shrine", "Nature", 5, 5, "F 0 0 4 4 moss; F 1 1 3 3 stone; shrine 2 1; wind_bent_tree 0 0; floating_rock 4 2; mooring_post 0 4"),
+    P("sky_mooring", "Mooring", "Nature", 4, 4, "F 0 0 3 3 grass; F 0 2 3 3 wood_planks; mooring_post 0 3; mooring_post 3 3; floating_rock 2 0; wind_bent_tree 0 0"),
     // ---- end #96
     // ---- #46 objects for existing settings: append above the end marker
     P("pump_house", "Sluice pump house", "Dungeon", 7, 6, "F 0 0 6 5 brick; F 2 0 3 5 water; F 2 3 3 3 brick; W 0 0 6 5; D 0 3 w iron; X 2 0 n; X 3 0 n; X 2 5 s; X 3 5 s; outfall_pipe 0 1; silt_fan 2 1; sluice_wheel 5 3; pump_cylinder 5 1; lantern 6 2"),

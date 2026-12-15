@@ -605,6 +605,91 @@ const Render2D = (() => {
       }
       c.restore();
     },
+    portrait(c, w, h) {
+      c.save(); c.scale(w, h);
+      kBlock(c, 0.06, 0.26, 0.88, 0.48, MAT.gold); kBlock(c, 0.15, 0.32, 0.70, 0.35, MAT.woodDk); kDisc(c, 0.5, 0.47, 0.12, MAT.cloth);
+      c.restore();
+    },
+    dust_sheet(c, w, h) {
+      c.save(); c.scale(w, h);
+      kPoly(c, [0.04,0.81, 0.13,0.27, 0.35,0.15, 0.64,0.24, 0.85,0.34, 0.97,0.83, 0.7,0.76, 0.47,0.86, 0.25,0.75], MAT.cloth);
+      poly(c, [0.34,0.28, 0.29,0.74, 0.39,0.66], "#afa697");
+      c.restore();
+    },
+    grand_stair(c, w, h) {
+      c.save(); c.scale(w, h);
+      kPoly(c, [0.08,0.9, 0.24,0.10, 0.76,0.10, 0.92,0.9], MAT.woodDk);
+      for (let i = 0; i < 4; i++) kBlock(c, 0.24 - i * 0.035, 0.16 + i * 0.18, 0.52 + i * 0.07, 0.14, MAT.wood);
+      kBlock(c, 0.39, 0.13, 0.22, 0.72, MAT.red);
+      c.restore();
+    },
+    tall_clock(c, w, h) {
+      c.save(); c.scale(w, h);
+      kBlock(c, 0.24, 0.11, 0.52, 0.8, MAT.woodDk); kDisc(c, 0.5, 0.37, 0.23, MAT.cloth);
+      poly(c, [0.46,0.21, 0.53,0.37, 0.61,0.42, 0.47,0.41], "#3d3228"); kDisc(c, 0.5, 0.72, 0.09, MAT.gold);
+      c.restore();
+    },
+    harpsichord(c, w, h) {
+      c.save(); c.scale(w, h);
+      kPoly(c, [0.08,0.19, 0.31,0.13, 0.49,0.32, 0.74,0.37, 0.92,0.49, 0.91,0.85, 0.09,0.85], MAT.woodDk);
+      kBlock(c, 0.14, 0.62, 0.72, 0.18, MAT.cloth);
+      c.fillStyle = "#45372c"; for (let i = 0; i < 5; i++) c.fillRect(0.2 + 0.14 * i, 0.62, 0.04, 0.09);
+      c.restore();
+    },
+    candelabra(c, w, h) {
+      c.save(); c.scale(w, h);
+      kBlock(c, 0.44, 0.39, 0.12, 0.49, MAT.gold); kBlock(c, 0.12, 0.43, 0.76, 0.13, MAT.gold);
+      for (const x of [0.17,0.5,0.83]) kPoly(c, [x-0.1,0.39, x-0.07,0.26, x+0.02,0.10, x+0.1,0.32, x+0.07,0.42], MAT.gold);
+      c.restore();
+    },
+    beached_hull(c, w, h) {
+      c.save(); c.scale(w, h);
+      kPoly(c, [0.02,0.39, 0.23,0.15, 0.73,0.18, 0.98,0.48, 0.75,0.82, 0.24,0.77], MAT.woodDk);
+      kPoly(c, [0.12,0.42, 0.29,0.27, 0.71,0.30, 0.86,0.48, 0.70,0.68, 0.27,0.62], MAT.wood);
+      kPoly(c, [0.43,0.69, 0.50,0.72, 0.63,0.13, 0.58,0.06], MAT.cloth);
+      c.restore();
+    },
+    contraband(c, w, h) {
+      c.save(); c.scale(w, h);
+      kBlock(c, 0.08, 0.21, 0.66, 0.67, MAT.wood); kBlock(c, 0.47, 0.1, 0.44, 0.47, MAT.woodDk);
+      kPoly(c, [0.07,0.21, 0.51,0.18, 0.75,0.53, 0.52,0.81, 0.16,0.64], [0,"#487a78"]);
+      c.restore();
+    },
+    figurehead(c, w, h) {
+      c.save(); c.scale(w, h);
+      kPoly(c, [0.21,0.87, 0.40,0.49, 0.24,0.3, 0.31,0.11, 0.57,0.09, 0.78,0.35, 0.61,0.34, 0.75,0.66, 0.61,0.9], MAT.wood);
+      kPoly(c, [0.39,0.19, 0.58,0.17, 0.7,0.3, 0.47,0.32], MAT.gold);
+      c.restore();
+    },
+    tide_pool(c, w, h) {
+      c.save(); c.scale(w, h);
+      kPoly(c, [0.03,0.55, 0.20,0.20, 0.61,0.1, 0.92,0.34, 0.84,0.76, 0.44,0.88, 0.13,0.76], MAT.stone);
+      poly(c, [0.14,0.55, 0.29,0.32, 0.61,0.22, 0.79,0.4, 0.73,0.66, 0.45,0.76, 0.23,0.66], "#478c9b");
+      c.restore();
+    },
+    wind_bent_tree(c, w, h) {
+      c.save(); c.scale(w, h);
+      kPoly(c, [0.11,0.88, 0.22,0.64, 0.55,0.29, 0.65,0.32, 0.41,0.65, 0.32,0.91], MAT.wood);
+      kPoly(c, [0.16,0.53, 0.25,0.28, 0.55,0.1, 0.96,0.16, 0.78,0.28, 0.98,0.37, 0.68,0.41, 0.78,0.49, 0.41,0.61], MAT.greenDk);
+      c.restore();
+    },
+    floating_rock(c, w, h) {
+      c.save(); c.scale(w, h);
+      circ(c, 0.48, 0.76, 0.19, "#596476"); kPoly(c, [0.1,0.36, 0.35,0.13, 0.72,0.13, 0.91,0.34, 0.61,0.59, 0.41,0.73, 0.25,0.54], MAT.stone);
+      poly(c, [0.12,0.36, 0.44,0.43, 0.72,0.18, 0.35,0.16], "#c6d4db");
+      c.restore();
+    },
+    mooring_post(c, w, h) {
+      c.save(); c.scale(w, h);
+      kDisc(c, 0.5, 0.51, 0.39, MAT.woodDk); kDisc(c, 0.5, 0.51, 0.29, MAT.sand); kDisc(c, 0.5, 0.51, 0.16, MAT.wood);
+      c.restore();
+    },
+    rope_bridge(c, w, h) {
+      c.save(); c.scale(w, h);
+      for (const y of [0.08,0.32,0.56,0.8]) kBlock(c, 0.07, y, 0.86, 0.16, MAT.wood);
+      for (const x of [0.14,0.8]) kBlock(c, x, 0.02, 0.06, 0.96, MAT.sand);
+      c.restore();
+    },
     // ---- end #96
     // ---- #46 objects for existing settings: append above the end marker
     sluice_wheel(c) {
@@ -1302,7 +1387,7 @@ const Render2D = (() => {
     "pine_tree", "dead_tree", "palm_tree", "bush", "stump", "log", "cactus", "nest", "hedge", "fence", "palisade", "signpost", "tent", "cart", "scarecrow", "hitching_post", "archery_target", "training_dummy", "ballista", "anvil", "lever", "cannon", "capstan", "wheel", "mast", "rowboat", "spiral_stairs", "rope", "lantern", "candles", "street_lamp", "geyser", "banner"]);
   // One line per lane; a lane edits only its own.
   // #96 lane C (nine new settings)
-  ["dragon_eggs", "great_skull"].forEach((id) => KIT_ICONS.add(id));
+  ["dragon_eggs", "great_skull", "portrait", "dust_sheet", "grand_stair", "tall_clock", "harpsichord", "candelabra", "beached_hull", "contraband", "figurehead", "wind_bent_tree", "floating_rock", "mooring_post"].forEach((id) => KIT_ICONS.add(id));
   // #46 lane B (objects for existing settings)
   ["sluice_wheel", "pump_cylinder", "outfall_pipe"].forEach((id) => KIT_ICONS.add(id));
   let kitCache = new Map(), kitPx = 0, kitPass = 0, kitKeep = 0, kitSig = "", kitFull = -1, kitBuilt = 0, kitOff = false, kitDirect = false, kitSharp = false, kitProbe = false, kitEdge = 0;

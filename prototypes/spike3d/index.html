@@ -108,6 +108,9 @@ const SETTINGS = { // the look each setting brings; ids match the editor's setti
   city: { wall: ["#8a5a48", "#4d3a34"], door: "#7f552a", sky: "#87a6c4", fog: "#a9aeb8", dens: 0.014, amb: 0.8 },
   dwarven: { wall: ["#6b6259", "#3b342e"], door: "#6d7178", sky: null, fog: "#0b0806", dens: 0.08, amb: 0.28 },
   lair: { wall: ["#80645a", "#392927"], door: "#775039", sky: null, fog: "#140806", dens: 0.09, amb: 0.22 },
+  manor: { wall: ["#87737d", "#675762"], door: "#78513d", sky: null, fog: "#0c0c12", dens: 0.07, amb: 0.3 },
+  cove: { wall: ["#81888b", "#505960"], door: "#73533b", sky: null, fog: "#0d1a22", dens: 0.06, amb: 0.35 },
+  sky_island: { wall: ["#9d9c99", "#686e7a"], door: "#836446", sky: "#82b7dd", fog: "#d8e6f2", dens: 0.02, amb: 0.95 },
   elven: { wall: ["#7c8a72", "#3f5a3a"], door: "#a98a55", sky: "#a9d2c0", fog: "#b7d3bd", dens: 0.018, amb: 0.75 },
 };
 const TERRAIN = {"stone": "#8f949d", "cobblestone": "#a69f92", "dirt": "#977650", "grass": "#74a25a", "wood_planks": "#bd9159", "water": "#5d9ad0", "mud": "#725a45", "rubble": "#807b73", "sand": "#d9c58f", "snow": "#e4ebf2", "ice": "#b5d9ea", "marble": "#d6d2ca", "tile": "#b7a288", "carpet": "#96383d", "brick": "#a06450", "gravel": "#a39d92", "moss": "#6c8c4e", "swamp": "#5b7150", "shallows": "#8cc2da", "basalt": "#4d4a50", "ash": "#8b8682", "farmland": "#86603c", "cave": "#7b746c", "leaves": "#a5743a", "straw": "#d1b558"};
@@ -120,12 +123,12 @@ const C = { wood: 0xa9773f, woodD: 0x6b4622, woodL: 0xcb9d5f, stone: 0x9ea3aa, s
 const RAMP = { wood: [0xddc4a4, 0xc39c6c, 0xa9773f, 0x795a3d, 0x513d2d], stone: [0xd8d6cf, 0xbbbbb7, 0x9ea3aa, 0x727783, 0x4d4f5a], gold: [0xf5dda3, 0xeec86a, 0xe6b53c, 0xa2833b, 0x6b572c] };
 const LIGHTS = { torch: [4, 0xffb45a, 1.1], brazier: [4, 0xffb45a, 0.8], campfire: [4, 0xffa64d, 0.4], lantern: [6, 0xffd98a, 1.2], forge: [3, 0xff8a3a, 0.7], lava: [2, 0xff5a1e, 0.2], portal: [2, 0xa070ff, 0.9], fireplace: [4, 0xff9a4a, 0.45], shrine: [2, 0xffd98a, 0.8999999999999999], crystal: [3, 0x7fd6ff, 0.8999999999999999], mushrooms: [2, 0x8fe8b0, 0.7], fire: [3, 0xff8a3a, 0.8], glyph: [1.5, 0xff5fd0, 0.5], candles: [3, 0xffd98a, 0.75], street_lamp: [6, 0xffd98a, 1.2], bonfire: [7, 0xff9a3a, 0.8999999999999999], chandelier: [6, 0xffd98a, 1.45] };
 // #96 lane C (nine new settings)
-Object.assign(LIGHTS, {});
+Object.assign(LIGHTS, { candelabra: [4, 0xffd98a, 0.87] });
 // #46 lane B (objects for existing settings)
 Object.assign(LIGHTS, {});
 const BLOCKS = new Set(["table", "bed", "chest", "barrel", "crate", "bookshelf", "altar", "throne", "counter", "market_stall", "anvil", "forge", "tree", "rocks", "cliff_edge", "brazier", "mast", "wheel", "cannon", "round_table", "desk", "wardrobe", "cupboard", "fireplace", "cauldron", "keg_rack", "weapon_rack", "armor_stand", "workbench", "bunk_bed", "sacks", "urn", "coffin", "sarcophagus", "lectern", "alchemy_table", "cage", "pedestal", "well", "fountain", "statue", "pillar", "obelisk", "gravestone", "fence", "hedge", "palisade", "tent", "cart", "hay_bale", "trough", "scarecrow", "hitching_post", "archery_target", "training_dummy", "ballista", "mine_cart", "ore_pile", "totem", "shrine", "basin", "pine_tree", "dead_tree", "palm_tree", "stump", "log", "boulder", "stalagmite", "crystal", "cactus", "ice_block", "street_lamp", "bonfire", "rowboat", "anchor", "capstan"]);
 // #96 lane C (nine new settings)
-[].forEach((id) => BLOCKS.add(id)); // the great skull is scenery you can walk past or through, so it cannot seal a passage (it blocks nothing in the editor either)
+["dust_sheet", "grand_stair", "tall_clock", "harpsichord", "beached_hull", "contraband", "wind_bent_tree"].forEach((id) => BLOCKS.add(id)); // the great skull is scenery you can walk past or through, so it cannot seal a passage (it blocks nothing in the editor either)
 // #46 lane B (objects for existing settings)
 ["sluice_wheel", "pump_cylinder", "outfall_pipe"].forEach((id) => BLOCKS.add(id));
 const CONNECTORS = new Set(["hatch", "stairs_up", "stairs_down", "ladder", "trapdoor", "portal", "spiral_stairs", "rope"]);
@@ -134,7 +137,7 @@ const HAZARDS = new Set(["pit", "spike_trap", "pressure_plate", "lava", "poison_
 const HAZ_TINT = { chasm: 0x4b4660, web: 0xe9e6dc, bear_trap: 0x8f969f, fire: 0xf28a2e, arrow_trap: 0xb98a5e, acid_pool: 0x9fe048, glyph: 0x9b80ff, falling_rocks: 0xa39c91, brambles: 0x4f7d3c, quicksand: 0xdcbc6a, thin_ice: 0xc4e8f6, geyser: 0x86c8ea };
 const TALL = {"poison_gas": 0.9, "table": 0.4, "chair": 0.45, "bench": 0.3, "bed": 0.35, "chest": 0.35, "barrel": 0.5, "crate": 0.5, "bookshelf": 0.95, "altar": 0.5, "throne": 0.85, "counter": 0.45, "market_stall": 0.9, "anvil": 0.4, "forge": 0.7, "tree": 1, "rocks": 0.45, "torch": 0.7, "brazier": 0.55, "campfire": 0.4, "lantern": 0.6, "mast": 1, "wheel": 0.6, "cannon": 0.4, "rigging": 1, "stairs_up": 0.5, "ladder": 1, "portal": 0.95, "round_table": 0.4, "stool": 0.28, "desk": 0.45, "wardrobe": 0.95, "cupboard": 0.85, "fireplace": 0.85, "cauldron": 0.45, "keg_rack": 0.6, "weapon_rack": 0.7, "armor_stand": 0.85, "workbench": 0.45, "bunk_bed": 0.8, "sacks": 0.4, "urn": 0.5, "coffin": 0.3, "sarcophagus": 0.45, "lectern": 0.6, "alchemy_table": 0.6, "cage": 0.85, "pedestal": 0.5, "lever": 0.45, "treasure_pile": 0.3, "banner": 1, "well": 0.5, "fountain": 0.6, "statue": 1, "pillar": 1, "obelisk": 1, "gravestone": 0.45, "fence": 0.4, "hedge": 0.55, "palisade": 1, "signpost": 0.75, "tent": 0.8, "cart": 0.55, "hay_bale": 0.45, "trough": 0.3, "scarecrow": 0.9, "hitching_post": 0.4, "archery_target": 0.7, "training_dummy": 0.8, "ballista": 0.55, "mine_cart": 0.45, "ore_pile": 0.35, "totem": 1, "shrine": 0.7, "basin": 0.45, "pine_tree": 1, "dead_tree": 1, "palm_tree": 1, "bush": 0.4, "stump": 0.25, "log": 0.25, "boulder": 0.9, "stalagmite": 0.8, "crystal": 0.7, "mushrooms": 0.5, "reeds": 0.5, "cactus": 0.75, "ice_block": 0.8, "nest": 0.2, "fire": 0.6, "geyser": 0.7, "candles": 0.55, "street_lamp": 1, "bonfire": 0.7, "rowboat": 0.3, "anchor": 0.6, "capstan": 0.5, "spiral_stairs": 1, "rope": 1, "npc": 0.3, "boss": 0.3, "objective": 0.3, "note_pin": 0.3, "monster_spawn": 0.3, "treasure": 0.3}; // height of every standing object type, for types this spike has no model for
 // #96 lane C (nine new settings)
-Object.assign(TALL, { dragon_eggs: 0.25, great_skull: 0.5 });
+Object.assign(TALL, { dragon_eggs: 0.25, great_skull: 0.5, portrait: 0.6, dust_sheet: 0.4, grand_stair: 0.8, tall_clock: 0.9, harpsichord: 0.4, candelabra: 0.6, beached_hull: 0.7, contraband: 0.45, figurehead: 0.7, wind_bent_tree: 0.9, floating_rock: 0.4, mooring_post: 0.5 });
 // #46 lane B (objects for existing settings)
 Object.assign(TALL, { sluice_wheel: 0.6, pump_cylinder: 0.8, outfall_pipe: 0.5 });
 const NAMES = { stairs_up: "Stairs up", stairs_down: "Stairs down", ladder: "Ladder", trapdoor: "Trapdoor", hatch: "Hatch", portal: "Portal", pit: "Pit", spike_trap: "Spike trap", pressure_plate: "Pressure plate", lava: "Lava", poison_gas: "Poison gas", collapsing_floor: "Collapsing floor", deep_water: "Deep water", chasm: "Chasm", web: "Spider web", bear_trap: "Bear trap", fire: "Fire", arrow_trap: "Arrow trap", acid_pool: "Acid pool", quicksand: "Quicksand", thin_ice: "Thin ice", glyph: "Warding glyph", geyser: "Geyser", falling_rocks: "Falling rocks", brambles: "Brambles" };
@@ -1103,6 +1106,85 @@ const PROPS = {
     k.cyl(0.42, LAYER.coins + 0.03, 0.5, 0.11, 0.03, 0xffe391, coin);
   },
   scorch_mark(k, w, h) { k.mesh(GEO.scorch, 0x1c1512, 0, LAYER.scorch, 0, w, 1, h, { flat: true, r: 0.9 }); }, // soot where the breath crossed the stone: a dark flat patch, as the map and Walk draw it
+  portrait(k) { // the frame stands on the floor, as Walk draws it, propped on a strut behind
+    k.box(0.12, 0, 0.43, 0.76, 0.75, 0.12, C.gold);
+    k.box(0.18, 0.06, 0.56, 0.64, 0.63, 0.02, C.bookPurple);
+    k.mesh(GEO.lowball, C.woodD, 0.5, 0.20, 0.59, 0.23, 0.14, 0.035, { small: true });
+    k.mesh(GEO.lowball, C.sand, 0.5, 0.44, 0.59, 0.12, 0.16, 0.035, { small: true });
+    k.mesh(GEO.lowball, C.woodD, 0.49, 0.53, 0.59, 0.13, 0.09, 0.04, { small: true });
+    k.rod(0.5, 0.5, 0.43, 0.5, 0, 0.16, 0.025, C.woodD, { low: true, small: true });
+  },
+  dust_sheet(k) {
+    k.box(0.22, 0.04, 0.17, 1.56, 0.34, 0.66, C.cloth);
+    k.mesh(GEO.lowball, C.cloth, 0.98, 0.38, 0.33, 0.78, 0.22, 0.2);
+    k.mesh(GEO.box, C.sand, 0.63, 0.22, 0.82, 0.065, 0.31, 0.045, { small: true }).rotation.z = -0.23;
+  },
+  grand_stair(k) {
+    for (let i = 0; i < 5; i++) k.box(0.2, 0, i*0.36, 2.6, (5-i)*0.21, 0.38, C.wood);
+    for (const x of [0.16,2.84]) {
+      k.rod(x, 1.26, 0.1, x, 0.43, 1.67, 0.055, C.woodD);
+      k.cyl(x, 0, 1.67, 0.055, 0.44, C.woodD, { low: true });
+    }
+  },
+  tall_clock(k) {
+    k.box(0.32, 0, 0.3, 0.36, 1.02, 0.36, C.woodD);
+    k.box(0.25, 0.91, 0.25, 0.50, 0.4, 0.48, C.wood);
+    k.mesh(GEO.lowball, C.cloth, 0.5, 1.11, 0.74, 0.15, 0.15, 0.025);
+    k.box(0.48, 1.10, 0.768, 0.022, 0.11, 0.008, C.iron, { small: true });
+    k.box(0.49, 1.10, 0.768, 0.08, 0.022, 0.008, C.iron, { small: true });
+    k.mesh(GEO.lowball, C.gold, 0.5, 0.46, 0.67, 0.07, 0.08, 0.02);
+  },
+  harpsichord(k) {
+    for (const [x,z] of [[0.24,0.7],[1.7,0.7],[0.35,0.25]]) k.cyl(x, 0, z, 0.06, 0.38, C.woodD, { low: true });
+    k.box(0.13, 0.32, 0.48, 1.7, 0.21, 0.36, C.woodD);
+    k.mesh(GEO.rock, C.wood, 0.76, 0.46, 0.38, 0.68, 0.13, 0.34);
+    k.box(0.24, 0.50, 0.70, 1.46, 0.06, 0.17, C.cloth);
+  },
+  candelabra(k) {
+    k.cyl(0.5, 0, 0.5, 0.18, 0.06, C.gold); k.cyl(0.5, 0.05, 0.5, 0.045, 0.58, C.gold);
+    k.box(0.17, 0.45, 0.47, 0.66, 0.065, 0.06, C.gold);
+    for (const x of [0.2,0.5,0.8]) {
+      const y = x === 0.5 ? 0.63 : 0.51;
+      k.cyl(x, y, 0.5, 0.05, 0.14, C.cloth, { low: true }); k.flame(x, y+0.14, 0.5, 0.046);
+    }
+  },
+  beached_hull(k) {
+    k.mesh(GEO.rowhull, C.wood, 0.05, 0, 2, 2, 0.68, 1.3).rotation.y = Math.PI/2;
+    k.mesh(GEO.rowfloor, C.woodD, 0.05, 0.08, 2, 2, 0.14, 1.3).rotation.y = Math.PI/2;
+    k.box(2.5, 0.49, 0.53, 0.13, 0.06, 0.94, C.woodL);
+    k.spike(1.7, 0.60, 1, 2.05, 1.24, 0.87, 0.095, C.woodL);
+  },
+  contraband(k) {
+    k.box(0.08, 0, 0.15, 0.59, 0.4, 0.64, C.wood); k.box(0.52, 0, 0.14, 0.38, 0.58, 0.43, C.woodD);
+    k.mesh(GEO.rock, 0x497d79, 0.46, 0.40, 0.46, 0.4, 0.17, 0.3);
+  },
+  figurehead(k) {
+    k.cyl(0.5, 0, 0.5, 0.26, 0.18, C.woodD, { low: true });
+    k.spike(0.47, 0.13, 0.48, 0.59, 0.75, 0.58, 0.25, C.wood);
+    k.mesh(GEO.lowball, C.woodL, 0.58, 0.79, 0.59, 0.16, 0.21, 0.16);
+    k.spike(0.49, 0.47, 0.52, 0.14, 0.75, 0.42, 0.105, C.gold, { thin: true });
+  },
+  tide_pool(k) {
+    k.mesh(GEO.lowball, C.stoneD, 0.50, 0.026, 0.5, 0.45, 0.027, 0.35, { flat: true });
+    k.mesh(GEO.lowball, 0x478c9b, 0.51, 0.051, 0.49, 0.34, 0.014, 0.26, { flat: true });
+  },
+  wind_bent_tree(k) {
+    k.rod(0.22, 0, 0.61, 0.58, 0.94, 0.42, 0.1, C.wood);
+    k.mesh(GEO.lowball, C.greenD, 0.54, 0.94, 0.49, 0.43, 0.25, 0.37);
+    k.mesh(GEO.lowball, C.green, 0.72, 1.08, 0.40, 0.42, 0.19, 0.3);
+  },
+  floating_rock(k) {
+    k.mesh(GEO.rock, C.stoneD, 0.50, 0.62, 0.50, 0.39, 0.29, 0.32);
+    k.mesh(GEO.rock, C.stone, 0.46, 0.74, 0.49, 0.32, 0.19, 0.26);
+  },
+  mooring_post(k) {
+    k.cyl(0.5, 0, 0.5, 0.15, 0.72, C.woodD);
+    for (const y of [0.32,0.40,0.48]) k.cyl(0.5, y, 0.5, 0.19, 0.06, C.rope, { low: true });
+  },
+  rope_bridge(k) {
+    for (const z of [0.04,0.28,0.52,0.76]) k.box(0.09, 0.02, z, 0.82, 0.045, 0.19, C.wood, { flat: true });
+    for (const x of [0.17,0.81]) k.box(x, 0.073, 0, 0.04, 0.04, 1, C.rope, { flat: true });
+  },
   // ---- end #96
   // ---- #46 objects for existing settings: append above the end marker
   // ---- end #46
@@ -1118,7 +1200,7 @@ const effSize = (o) => (o.rotation % 180 ? [o.h, o.w] : [o.w, o.h]);
    Where two walls meet, their decals overlap and the corner darkens by itself. */
 const FLOATING = new Set(["note_pin", "monster_spawn", "treasure"]); // these markers hover above the floor as gems, so they get no contact shadow
 // #96 lane C (nine new settings)
-[].forEach((id) => FLOATING.add(id));
+["floating_rock"].forEach((id) => FLOATING.add(id));
 // #46 lane B (objects for existing settings)
 [].forEach((id) => FLOATING.add(id));
 let aoTex = null;
@@ -1283,9 +1365,9 @@ if (motionQuery) { const fn = () => { FX.reduced = motionReduced(); if (world) f
    depth, and one full-screen pass mutes every colour toward the paper the way the 2D style does (col() in legacy/04-render2d.js), lays the 2D style's
    paper tile under it (anchored to the floor, so it pans and zooms with the map), and draws ink where the depth breaks or bends. Walk keeps today's look.
    Any other style, or none, never reaches this code: inkDraw() then makes main's own single render call. */
-const PARCHMENT = { dungeon: "e6dbc133291f", ship: "dfe0cf27313a", town: "e9dcbc3a2c1c", village: "ecdfc03d2b18", city: "e2d8c22f2a26", dwarven: "ddd0b62e241c", elven: "e3e2c42a3324", cavern: "ddd0b62e241c", icecave: "e3e9ea26323a", grotto: "dfe3c827332a", mine: "ddd0b62e241c", sewer: "e6dbc133291f", crypt: "e6dbc133291f", castle: "e6dbc133291f", temple: "e6dbc133291f", tavern: "e9dcbc3a2c1c", tower: "e4dccb2d2638", arena: "e2d8c22f2a26", forest: "e3e2c42a3324", jungle: "e3e2c42a3324", swamp: "dcdcc02c3226", desert: "efe2bd4a361c", tundra: "e8ecea2a343c", mountain: "e2ddcf33302b", volcanic: "e0d4c23a2420", farmland: "e9dcbc3a2c1c", graveyard: "dcdccc2a2c2a", road: "e3e2c42a3324", river: "e3e2c42a3324", ruins: "e3e2c42a3324", warcamp: "e9dcbc3a2c1c", coast: "e9e3c82f3a40", island: "e9e3c82f3a40", lair: "ead9b9492f2b" }, PARCHMENT_DEFAULT = "e9dfc6" + "33291f"; // paper then ink, each setting's pair from legacy/01-model.js; any other setting gets the 2D style's own fallback (tests/viewer-parchment.test.ts keeps the table in step)
+const PARCHMENT = { dungeon: "e6dbc133291f", ship: "dfe0cf27313a", town: "e9dcbc3a2c1c", village: "ecdfc03d2b18", city: "e2d8c22f2a26", dwarven: "ddd0b62e241c", elven: "e3e2c42a3324", cavern: "ddd0b62e241c", icecave: "e3e9ea26323a", grotto: "dfe3c827332a", mine: "ddd0b62e241c", sewer: "e6dbc133291f", crypt: "e6dbc133291f", castle: "e6dbc133291f", temple: "e6dbc133291f", tavern: "e9dcbc3a2c1c", tower: "e4dccb2d2638", arena: "e2d8c22f2a26", forest: "e3e2c42a3324", jungle: "e3e2c42a3324", swamp: "dcdcc02c3226", desert: "efe2bd4a361c", tundra: "e8ecea2a343c", mountain: "e2ddcf33302b", volcanic: "e0d4c23a2420", farmland: "e9dcbc3a2c1c", graveyard: "dcdccc2a2c2a", road: "e3e2c42a3324", river: "e3e2c42a3324", ruins: "e3e2c42a3324", warcamp: "e9dcbc3a2c1c", coast: "e9e3c82f3a40", island: "e9e3c82f3a40", lair: "ead9b9492f2b", manor: "e9dcbc3a2c1c", cove: "dfe0cf27313a", sky_island: "e3e2c42a3324" }, PARCHMENT_DEFAULT = "e9dfc6" + "33291f"; // paper then ink, each setting's pair from legacy/01-model.js; any other setting gets the 2D style's own fallback (tests/viewer-parchment.test.ts keeps the table in step)
 function styleNow() { try { return JSON.parse(localStorage.getItem("gridwalk.style")); } catch (e) { return null; } }
-const INK = { style: styleNow(), force: new URLSearchParams(location.search).get("ink"), ok: renderer.capabilities.isWebGL2 || !!renderer.extensions.get("WEBGL_depth_texture"), rt: null, pass: null, papers: new Map(), size: new THREE.Vector2(), sw: 1, applied: false, world: null, pairFor: null, wallTone: 0.3 }; // ?ink=1 or ?ink=0 overrides the style (tests); never stored
+const INK = { style: styleNow(), force: new URLSearchParams(location.search).get("ink"), ok: renderer.capabilities.isWebGL2 || !!renderer.extensions.get("WEBGL_depth_texture"), rt: null, pass: null, v: new THREE.Vector3(), papers: new Map(), size: new THREE.Vector2(), sw: 1, applied: false, world: null, pairFor: null, wallTone: 0.3 }; // ?ink=1 or ?ink=0 overrides the style (tests); never stored
 function inkOn() { return INK.ok && !!world && state.mode !== "walk" && (INK.force != null ? INK.force !== "0" : INK.style === "parchment"); }
 function inkPair() { const p = (world && PARCHMENT[world.map.settingId]) || PARCHMENT_DEFAULT; return ["#" + p.slice(0, 6), "#" + p.slice(6)]; }
 window.addEventListener("storage", (ev) => { if (ev.key === "gridwalk.style" || ev.key === null) INK.style = styleNow(); }); // the editor's Style changed in another tab
@@ -1307,7 +1389,7 @@ function paperTex(hex) {
 const INK_VS = "varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }";
 const INK_FS = [
   "uniform sampler2D tCol, tDep, tPaper; uniform vec2 px; uniform float lvY[8]; uniform int lvN; uniform float near, far, planeY, wallH, wid; uniform vec3 paper, ink, camPos; uniform mat4 ray; varying vec2 vUv;",
-  "const float LO = 0.0015, HI = 0.004, TILE = 10.0, ALPHA = 0.9, WASH = 0.65, TOP = 0.9, GRAIN = 0.7;", // line threshold and full strength, paper repeat in cells, line strength, floor wash, wall-top ink, paper strength
+  "const float FLO = 0.001, DYK = 3.0, ZK = 5e-5, LO = 0.0015, HI = 0.004, TILE = 10.0, ALPHA = 0.9, WASH = 0.65, TOP = 0.9, GRAIN = 0.7;", // line threshold and full strength, paper repeat in cells, line strength, floor wash, wall-top ink, paper strength
   "float inv(float d) { return (far - d * (far - near)) / (near * far); }", // 1/z from the depth buffer: it changes linearly across a flat face, so its second difference is 0 there
   "float wAt(vec2 o) { return inv(texture2D(tDep, vUv + o).x); }",
   "void main() {",
@@ -1317,10 +1399,11 @@ const INK_FS = [
   "  float e = (abs(wAt(-ox) + wAt(ox) - 2.0 * w0) + abs(wAt(-oy) + wAt(oy) - 2.0 * w0)) / w0;", // a break or a bend in the surface, relative to its distance
   "  float g = dot(c, vec3(0.3, 0.59, 0.11));",
   "  c = mix(c, mix(mix(c, vec3(g), 0.42), paper, 0.3), 1.0 - bg);", // the 2D style's col(): toward grey, then toward the paper (the paper itself is left alone)
-  "  vec4 fp = ray * vec4(vUv * 2.0 - 1.0, 1.0, 1.0); vec3 dir = fp.xyz / fp.w - camPos;", // from the camera to the far plane
+  "  vec3 dir = far * (ray * vec4(vUv * 2.0 - 1.0, -1.0, 0.0)).xyz;", // from the camera to the far plane, built from the camera's axes: the projection's inverse cancels to a 2e-4 error at the far plane, which showed as floor missing the wash
   "  float y = camPos.y + dir.y / (w0 * far);", // the height of the surface this pixel shows
-  "  float dy = 2.0 * 5.96e-8 * abs(dir.y) / (far * near * w0 * w0), tf = max(0.012, dy), tt = max(0.02, dy);", // two 24-bit depth steps of height error: far views keep their wash
-  "  float flo = 0.0, top = 0.0;", "  for (int i = 0; i < 8; i++) { if (i >= lvN) break; flo = max(flo, 1.0 - step(tf, abs(y - lvY[i]))); top = max(top, 1.0 - step(tt, abs(y - lvY[i] - wallH))); }", "  flo *= 1.0 - bg; top *= 1.0 - bg;", // a floor or a wall top of any level on show
+  "  float dy = 2.0 * 5.96e-8 * abs(dir.y) / (far * near * w0 * w0), tf = max(FLO, max(DYK * dy, ZK / w0)), tt = max(0.02, dy);", // a floor is within FLO of the level (a rug at 0.002 and a pit at 0.012 keep their own colour); far views widen that by DYK times the height error of two 24-bit depth steps, and by ZK for each cell of distance, a measured floor error that stays when the near plane is pushed out
+  "  vec2 pxz = camPos.xz + dir.xz / (w0 * far), ed = abs(pxz - floor(pxz + 0.5));", "  float onEdge = 1.0 - step(0.075 + min(3.0 * dy, 0.2), min(ed.x, ed.y));", // walls lie on cell edges and are 0.12 thick: only a surface within 0.075 of a grid line is a wall top (the stairs' landing and a tree crown also reach 1.8, but not along a grid line)
+  "  float flo = 0.0, top = 0.0;", "  for (int i = 0; i < 8; i++) { if (i >= lvN) break; flo = max(flo, 1.0 - step(tf, abs(y - lvY[i]))); top = max(top, 1.0 - step(tt, abs(y - lvY[i] - wallH))); }", "  flo *= 1.0 - bg; top *= (1.0 - bg) * onEdge;", // a floor or a wall top of any level on show
   "  c = mix(c, mix(paper, vec3(1.0, 0.984, 0.933), 0.5), flo * WASH);", // floors: the 2D style's wash over the paper, keeping a tint of the floor and its light
   "  float t = (planeY - camPos.y) / min(dir.y, -1e-4);",
   "  c *= mix(vec3(1.0), texture2D(tPaper, (camPos.xz + dir.xz * t) / TILE).rgb / paper, GRAIN * clamp(1.5 - t * length(dir) / 120.0, 0.3, 1.0));", // the paper tile, where this pixel's ray meets the level's floor
@@ -1357,18 +1440,19 @@ function inkFrame() {
   renderer.setRenderTarget(INK.rt); renderer.render(scene, camera); renderer.setRenderTarget(null);
   scene.background = bg;
   u.near.value = camera.near; u.far.value = camera.far; u.camPos.value.setFromMatrixPosition(camera.matrixWorld);
-  u.ray.value.multiplyMatrices(camera.matrixWorld, camera.projectionMatrixInverse); u.planeY.value = world.levels[state.level].group.position.y; u.wallH.value = WALL_H * INK.sw; // the lift scales the walls
+  const pm = camera.projectionMatrix.elements; u.ray.value.copy(camera.matrixWorld).scale(INK.v.set(1 / pm[0], 1 / pm[5], 1)); u.planeY.value = world.levels[state.level].group.position.y; u.wallH.value = WALL_H * INK.sw; // the lift scales the walls
   let n = 0; for (const lv of world.levels) if (lv.group.visible && n < 8) u.lvY.value[n++] = lv.group.position.y; u.lvN.value = n;
   u.wid.value = renderer.getPixelRatio();
   const ar = renderer.info.autoReset, ac = renderer.autoClear; renderer.info.autoReset = false; renderer.autoClear = false;
   renderer.render(P.scene, P.cam);
   renderer.info.autoReset = ar; renderer.autoClear = ac;
 }
+function hexMix(a, b, t) { return "#" + mix(a, b, t).match(/\d+/g).map((v) => (+v).toString(16).padStart(2, "0")).join(""); } // mix() gives "rgb(r,g,b)", but tex() mixes its two colours again and reads only "#rrggbb"
 /** With ink, the walls' faces take the paper's tone (the same blocks or timber pattern, faint, so the light still shapes them); without, their own texture again. */
 function inkApply(on) {
   INK.applied = on; INK.world = world; if (!world) return;
   const [paper] = inkPair(), set = world.set, kind = world.map.settingId === "town" || world.map.settingId === "village" ? "timber" : "blocks";
-  for (const lv of world.levels) { const m = lv.wallMat; if (!m.userData.own) m.userData.own = m.map; m.map = on ? tex(kind, mix(paper, set.wall[0], INK.wallTone), mix(paper, set.wall[1], Math.min(1, INK.wallTone + 0.2)), 1, 1.8) : m.userData.own; }
+  for (const lv of world.levels) { const m = lv.wallMat; if (!m.userData.own) m.userData.own = m.map; m.map = on ? tex(kind, hexMix(paper, set.wall[0], INK.wallTone), hexMix(paper, set.wall[1], Math.min(1, INK.wallTone + 0.2)), 1, 1.8) : m.userData.own; }
 }
 /** The frame's one draw: main's own call unless ink is on. */
 function inkDraw() { const on = inkOn(); if (on !== !!INK.applied || (on && INK.world !== world)) inkApply(on); if (on) inkFrame(); else { if (INK.rt) inkRelease(); renderer.render(scene, camera); } }
@@ -1392,7 +1476,8 @@ const WALL_CELLS = 1.5, TILT_CAP = 1.0, BASE_H = 0.03, BASE_TOP = LAYER.creature
    standee sweeps: how high each really stands, in cells, as measured off its model in PROPS (the stairs up and the ladder reach WALL_H, the spiral stairs' post 1.55, the portal's
    ring 1.53, a geyser's steam 0.96). In nav.tall they hold the lean back like any tall prop, over the whole footprint. The rope (thin, at the cell's centre) and the hovering gems
    were measured too and hide about 1 percent at most of an orc leaning toward them, so they stay out. Only marchRoom reads nav.tall; walking and collision use nav.solid. */
-const LEAN_TALL = { stairs_up: WALL_H, ladder: WALL_H, spiral_stairs: 1.55, portal: 1.53, geyser: 0.96 };
+const LEAN_TALL = { stairs_up: WALL_H, ladder: WALL_H, spiral_stairs: 1.55, portal: 1.53, geyser: 0.96,
+  floating_rock: 0.95 /* #96 lane: the Sky island's rock hovers (FLOATING zeroes its TALL) but its model rises to 0.90 cells, so a standee beside it must lean back; 0.95 leaves a little margin */ };
 GEO.standee = new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0); // one wide and one tall, its bottom edge on y = 0, facing +z
 GEO.baseDisc = new THREE.CylinderGeometry(1, 1, 1, 24);
 GEO.shadowDisc = new THREE.CircleGeometry(1, 28).rotateX(-Math.PI / 2); // flat, facing up
@@ -1960,6 +2045,15 @@ window.addEventListener("drop", (ev) => { ev.preventDefault(); const f = ev.data
 window.Spike = { state, setMode, interact, get world() { return world; }, canStand: (x, z) => canStand(world.levels[state.level].nav, x, z), doorAhead: () => { const d = doorAhead(); return d ? { state: d.d.e.state, variant: d.d.e.variant, dist: d.dist } : null; }, info: () => ({ fps, calls: renderer.info.render.calls, tris: renderer.info.render.triangles, level: state.level, mode: state.mode, x: state.P.x, z: state.P.z, y: state.P.y, pointShadows: POOL.filter((l) => l.castShadow && l.shadow.autoUpdate).length }) };
 // Test hooks for the screenshot script: switch effects and read particle state without clicking.
 // The lift's test hooks: play(view) starts it on the loaded map from an editor view { ox, oy, zoom }; at(t) pins its clock at t seconds; skip() ends it.
+// The floor check's hooks (test/every-object.cjs): the lowest point of one object's model built alone, in cells above its floor (null
+// with no model), and whether it hovers on purpose. A flame built here joins flameSink, the flicker list, so call it after any screenshot.
+window.Spike.lowest = (id, w, h) => {
+  if (!PROPS[id]) return null;
+  const g = new THREE.Group(), v = new THREE.Vector3(); PROPS[id](kit(g), w, h); g.updateMatrixWorld(true);
+  let lo = Infinity; g.traverse((m) => { if (m.isMesh) { const p = m.geometry.attributes.position; for (let i = 0; i < p.count; i++) lo = Math.min(lo, v.fromBufferAttribute(p, i).applyMatrix4(m.matrixWorld).y); } });
+  return lo;
+};
+window.Spike.floating = (id) => FLOATING.has(id);
 window.Spike.lift = { get on() { return !!lifting; }, get t() { return lifting ? lifting.t : null; }, get back() { return !!(lifting && lifting.back); }, leave: (v) => leaveLift(v), play: (v) => { if (v) liftView = v; startLift(); }, at: (t) => { if (lifting) { lifting.t = t; lifting.hold = true; } }, skip: () => endLift(), S: LIFT_S };
 // The creature standees' test hooks: info() lists the types handed over (in cells), now is the overview's lean and turn of the last frame, levels() gives each level's standee meshes and contact shadows.
 window.Spike.stand = { now: standNow, TILT_CAP, BASE_TOP, info: () => (creatureInfo ? [...creatureInfo.entries()].map(([id, e]) => ({ id, w: e.w, h: e.h, lift: e.lift, tiny: e.tiny, picture: !!e.mat })) : null), levels: () => world.levels.map((lv) => (lv.stand ? { types: lv.stand.types.map((t) => ({ id: t.info.id, im: t.im, n: t.n, xz: t.xz, info: t.info })), shadow: lv.stand.shadow, bases: lv.stand.bases } : null)) };

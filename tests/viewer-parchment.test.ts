@@ -14,7 +14,7 @@ function pageTable(): { rows: Record<string, string>; fallback: string } {
   if (!m) throw new Error("the PARCHMENT table in prototypes/spike3d/index.html was not found");
   const rows: Record<string, string> = {};
   for (const r of m[1].split(",")) {
-    const k = /^\s*([a-z]+): "([0-9a-f]{12})"\s*$/.exec(r);
+    const k = /^\s*([a-z_]+): "([0-9a-f]{12})"\s*$/.exec(r);
     if (!k) throw new Error("a PARCHMENT row does not read id: \"paperink\": " + r);
     rows[k[1]] = k[2];
   }

@@ -2,7 +2,7 @@
 
 **Status: shipped on 2026-12-10** (branch `feat/erase-tool`, stacked on `feat/measure-tool`). The table below held as written; see "As built" at the end for the details the plan left open.
 
-Written 2026-12-10. Backlog row 2, [issue #59](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/59). Size M. The owner asked for this tool after trying it in the menu prototype.
+Written 2026-12-10. Now under Done as [Erase tool (#59)](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/59). Size M. The owner asked for this tool after trying it in the menu prototype.
 
 ## What it does
 
