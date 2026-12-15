@@ -9,6 +9,30 @@ const root = __dirname.replace(/[\\/]test$/, '');
 const outDir = path.resolve(process.argv[2] || path.join(root, 'test', 'out', 'every'));
 const pageFile = process.argv[3] ? path.resolve(process.argv[3]) : path.join(root, 'index.html');
 fs.mkdirSync(outDir, { recursive: true });
+
+// Regression check (#157 review): every object that blocks walking in the editor must be in the viewer's BLOCKS, or Bird's-eye Walk lets the walker pass through it.
+// It reads CATALOG from legacy/01-model.js and the BLOCKS / CONNECTORS / TALL lines from the page being photographed. Runs before the browser starts; a failure exits 1.
+function checkBlocks() {
+  const vm = require('vm'), html = fs.readFileSync(pageFile, 'utf8');
+  const cx = { console, window: {}, globalThis: {} }; vm.createContext(cx);
+  vm.runInContext(fs.readFileSync(path.join(root, '..', '..', 'legacy', '01-model.js'), 'utf8') + '\n;globalThis.__C = CATALOG;', cx);
+  const lines = html.split('\n').filter((l) => /^const (BLOCKS|CONNECTORS) = |^\[[^\]]*\]\.forEach\(\(id\) => BLOCKS\.add\(id\)\)|^Object\.assign\(TALL, /.test(l) || /^const TALL = /.test(l));
+  const sx = { BLOCKS: null, CONNECTORS: null, TALL: null }; vm.createContext(sx);
+  vm.runInContext(lines.join('\n').replace(/^const /gm, 'var ') + '\n;', sx);
+  const BLOCKS = sx.BLOCKS, TALL = sx.TALL, cat = cx.globalThis.__C, byId = Object.fromEntries(cat.map((e) => [e.typeId, e]));
+  // Objects the editor blocks that the viewer does not, found on main when this check was added. Listed so the check passes today without changing how they behave; remove an id once it is in BLOCKS.
+  const EXCEPTIONS = [];
+  const missing = cat.filter((e) => e.blocksMovement && e.category !== 'door' && e.category !== 'creature' && !e.connector && !BLOCKS.has(e.typeId) && !EXCEPTIONS.includes(e.typeId)).map((e) => e.typeId);
+  const stale = EXCEPTIONS.filter((id) => BLOCKS.has(id));
+  // The Sewers pump house (#157): standing pieces need the editor's sprite height in TALL; the flat silt fan keeps its plate and is in neither list.
+  const heights = ['sluice_wheel', 'pump_cylinder', 'outfall_pipe'].filter((id) => !(byId[id] && TALL[id] === byId[id].sprite3d.height));
+  if (missing.length || stale.length || heights.length) {
+    console.error('FAILED viewer/editor mismatch. Blocking in the editor but not in BLOCKS:', JSON.stringify(missing), '| EXCEPTIONS now in BLOCKS:', JSON.stringify(stale), '| TALL differs from sprite3d.height:', JSON.stringify(heights));
+    process.exit(1);
+  }
+  console.log('blocks check ok:', cat.filter((e) => e.blocksMovement).length, 'blocking objects in the editor, all in BLOCKS or a connector; exceptions', EXCEPTIONS.length);
+}
+checkBlocks();
 const slots = JSON.parse(fs.readFileSync(path.join(root, 'test', 'out', 'every-object.slots.json'), 'utf8'));
 const types = { json: 'application/json', js: 'text/javascript', html: 'text/html' };
 const srv = http.createServer((req, res) => {
