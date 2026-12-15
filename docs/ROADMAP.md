@@ -36,13 +36,15 @@ The "Base" column is the frozen base list in `tests/content/base.json` (the rows
 - Bird's-eye (on the website only): the current map in the three.js 3D Spike, shown inside the editor. The line along the bottom shows its keys (drag to turn, right-drag to pan, wheel to zoom) and holds Levels: Stacked or Side by side (a browser preference, `gridwalk.levels3d`), Fly through, Photo, Refresh and New tab. The level button picks the level it shows. Key L (or the Light button on the standalone page) turns the baked torchlight pools on the floors off and on (browser preference `gridwalk.b3d.light`). Creatures are drawn as standees: each creature's own picture, upright on a side-coloured base, turning to face the camera (#37 part 4, done; see `prototypes/README.md`). The bar drives the 3D page with `postMessage` (see `prototypes/README.md`). Fly through tours the DM's current level. Photo saves a miniature of its Player copy.
 - Generators: one per setting, seeded; same seed, setting and options always give the same map. Options: levels, size, object density, hazards
 - Save and load JSON (schema v2 with migration), PNG export, autosave
-- Display controls in the top bar: Grid, Light and Below are icon buttons that light when on, and Style is a picture dropdown. Their names are in their tooltips. In Walk and Bird's-eye they turn invisible but keep their place
+- Display controls in the top bar: Grid, Light and Below are buttons that light when on, and Style is a picture dropdown. They show their names as labels at 1460 px wide and wider, and as tooltips below that. In Walk and Bird's-eye they turn invisible but keep their place
 - New map: the setting picker opens on start, from File (Pick a setting) and from the map's menu (New map from a setting), with a Blank canvas section and a Style dropdown on its category row
 - Share: the Share dialog offers the link (when the map has one), File (.json) and Image (.png). The link regenerates a generated map from its setting, seed and options (`GENERATOR_VERSION`, `encodeLink`, `decodeLink`, `recoverLink` in the core). The phase 2 app gets the functions through `npm run sync-core` and has no Share button yet
 
 Dragon's lair is available in the Underground picker. Its cave generator places a hoard on the first level when nine by seven free squares fit. The Dungeon prebuilt group holds its three rooms. Haunted manor, Pirate cove and Sky island are in the Buildings, Sea and shore and Wilderness groups of the setting picker. Each has three stampable scenes, in the Buildings, Outdoors and Nature prebuilt groups respectively. The manor's ground floor opens on a foyer with the grand stair, and on a map of several floors the stairs to the next floor stand beside it.
 
 Giant's hall and Prison are in Buildings. The giant ground floor opens on a feast table and the upper floors open on a hearth. Prison starts at intake, with guard posts on later levels. Fey glade is in Wilderness, with glowing flower drifts and an optional cave beneath the glade. Their stampable scenes are in Rooms, Dungeon and Nature respectively.
+
+Sea and shore includes Lighthouse and sea cliffs and Sunken ruins. The lighthouse puts a working lamp above the store room or in the store room on a one-floor map. The entrance hall has a marble rim around shallows. Larger pools have a deep-water square, and shallow corridors connect the other rooms in teal mist. The lighthouse scenes stamp from Buildings and the ruins scenes from Dungeon.
 
 ## Adding content
 
@@ -102,7 +104,7 @@ Not ported yet (the phase 1 file remains the tool to use at the table):
 
 ## Suggested order of work
 
-A scored list of 30 further ideas, with experiments and a "do not build" list, is in [research/2026-12-roadmap-research.md](research/2026-12-roadmap-research.md). It is not merged into this list or the backlog yet.
+A scored list of 30 further ideas, with experiments and a "do not build" list, is in [research/2026-12-roadmap-research.md](research/2026-12-roadmap-research.md). It is only partly merged into this list and the backlog. Some items have become issues. [#39 (calibrated TV mode)](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/39) came from research item Q3. [#49 (second window and fog reveal)](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/49) came from N1 and N2. [#98 (Bird's-eye lighting)](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/98) and [#99 (ink outline)](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/99) came from the Track C visual techniques. [#100 (plan-to-3D lift)](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/100) came from N5, [#101 (fly-through and photo)](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/101) from N6, and [#102 (ambience)](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/102) from X3.
 
 1. **Try the content at the table.** Nothing here has been used by a person yet. Which settings and prebuilts earn their place, and which objects are missing, is the most useful thing to learn next.
 2. **Your own prebuilts.** Save a selection as a prebuilt, keep a personal library, export and import it. This needs region select in the editor first.
@@ -119,7 +121,7 @@ A scored list of 30 further ideas, with experiments and a "do not build" list, i
 
 ## Decisions
 
-The owner settled the first four on 2026-12-08 and the last two on 2026-12-09. [TRANSITION.md](TRANSITION.md) has the full list. One new question is open: whether object art must stay drawn in code, raised on 2026-12-10 for creature tokens ([issue #37](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/37)). The [object art research report](research/2026-12-10-object-art-options.md) lays out the options and recommends one.
+The owner settled the first four on 2026-12-08 and the last two on 2026-12-09. [TRANSITION.md](TRANSITION.md) has the full list. The owner settled one more on 2026-12-12 as D11: object art stays drawn in code. It was raised on 2026-12-10 for creature tokens ([issue #37](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/37)), and [TRANSITION.md](TRANSITION.md) records the decision. The [object art research report](research/2026-12-10-object-art-options.md) lays out the options that were weighed.
 
 - **Tactical is the default look.** Painted was Claude's pick from the Style Lab; the owner chose Tactical.
 - **First person is for the DM only.** No player version of the first-person view is needed.

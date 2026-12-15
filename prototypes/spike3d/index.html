@@ -42,6 +42,8 @@ body.embed #bar { display: none; }
 html.lift body { background: transparent; }
 html.lift #gl { opacity: 0; }
 html.lift #info, html.lift #help { visibility: hidden; }
+/* With the Parchment ink on, the key hints take the setting's ink colour with a paper halo, so they read on the pale paper (cream with a black halo is 1.4:1 there). Tactical keeps the cream. */
+html.ink-on #info, html.ink-on #help { color: var(--ink-ink); text-shadow: 0 0 2px var(--ink-paper), 0 0 4px var(--ink-paper), 0 0 8px var(--ink-paper); }
 #photoCover { position: absolute; inset: 0; pointer-events: none; opacity: 0; }
 #dioramaStatus { position: absolute; bottom: 88px; left: 50%; transform: translateX(-50%); width: max-content; max-width: 94%; box-sizing: border-box; background: var(--panel); color: var(--text); border-radius: 5px; padding: 6px 12px; text-align: center; pointer-events: none; }
 #dioramaStatus:empty { display: none; }
@@ -124,6 +126,8 @@ const SETTINGS = { // the look each setting brings; ids match the editor's setti
   giants_hall: { wall: ["#897968", "#64594e"], door: "#775638", sky: null, fog: "#1a120a", dens: 0.04, amb: 0.4 },
   fey_glade: { wall: ["#606e61", "#404d40"], door: "#795c42", sky: "#697687", fog: "#1b2a3a", dens: 0.03, amb: 0.55 },
   prison: { wall: ["#737778", "#4e5150"], door: "#535153", sky: null, fog: "#0a0a0a", dens: 0.08, amb: 0.25 },
+  lighthouse: { wall: ["#d8d7c9", "#aeb4ac"], door: "#80634a", sky: "#93aec0", fog: "#aab8c4", dens: 0.03, amb: 0.8 },
+  sunken: { wall: ["#788b80", "#4b655b"], door: "#765d48", sky: null, fog: "#0f3a3e", dens: 0.12, amb: 0.35 },
   elven: { wall: ["#7c8a72", "#3f5a3a"], door: "#a98a55", sky: "#a9d2c0", fog: "#b7d3bd", dens: 0.018, amb: 0.75 },
 };
 const TERRAIN = {"stone": "#8f949d", "cobblestone": "#a69f92", "dirt": "#977650", "grass": "#74a25a", "wood_planks": "#bd9159", "water": "#5d9ad0", "mud": "#725a45", "rubble": "#807b73", "sand": "#d9c58f", "snow": "#e4ebf2", "ice": "#b5d9ea", "marble": "#d6d2ca", "tile": "#b7a288", "carpet": "#96383d", "brick": "#a06450", "gravel": "#a39d92", "moss": "#6c8c4e", "swamp": "#5b7150", "shallows": "#8cc2da", "basalt": "#4d4a50", "ash": "#8b8682", "farmland": "#86603c", "cave": "#7b746c", "leaves": "#a5743a", "straw": "#d1b558"};
@@ -136,12 +140,12 @@ const C = { wood: 0xa9773f, woodD: 0x6b4622, woodL: 0xcb9d5f, stone: 0x9ea3aa, s
 const RAMP = { wood: [0xddc4a4, 0xc39c6c, 0xa9773f, 0x795a3d, 0x513d2d], stone: [0xd8d6cf, 0xbbbbb7, 0x9ea3aa, 0x727783, 0x4d4f5a], gold: [0xf5dda3, 0xeec86a, 0xe6b53c, 0xa2833b, 0x6b572c] };
 const LIGHTS = { torch: [4, 0xffb45a, 1.1], brazier: [4, 0xffb45a, 0.8], campfire: [4, 0xffa64d, 0.4], lantern: [6, 0xffd98a, 1.2], forge: [3, 0xff8a3a, 0.7], lava: [2, 0xff5a1e, 0.2], portal: [2, 0xa070ff, 0.9], fireplace: [4, 0xff9a4a, 0.45], shrine: [2, 0xffd98a, 0.8999999999999999], crystal: [3, 0x7fd6ff, 0.8999999999999999], mushrooms: [2, 0x8fe8b0, 0.7], fire: [3, 0xff8a3a, 0.8], glyph: [1.5, 0xff5fd0, 0.5], candles: [3, 0xffd98a, 0.75], street_lamp: [6, 0xffd98a, 1.2], bonfire: [7, 0xff9a3a, 0.8999999999999999], chandelier: [6, 0xffd98a, 1.45] };
 // #96 lane C (nine new settings)
-Object.assign(LIGHTS, { candelabra: [4, 0xffd98a, 0.87], giant_hearth: [4, 0xff9a4a, 0.5], wisp_light: [3, 0xacd9ff, 0.66] });
+Object.assign(LIGHTS, { candelabra: [4, 0xffd98a, 0.87], giant_hearth: [4, 0xff9a4a, 0.5], wisp_light: [3, 0xacd9ff, 0.66], great_lamp: [6, 0xffdc8e, 0.7] });
 // #46 lane B (objects for existing settings)
 Object.assign(LIGHTS, {});
 const BLOCKS = new Set(["table", "bed", "chest", "barrel", "crate", "bookshelf", "altar", "throne", "counter", "market_stall", "anvil", "forge", "tree", "rocks", "cliff_edge", "brazier", "mast", "wheel", "cannon", "round_table", "desk", "wardrobe", "cupboard", "fireplace", "cauldron", "keg_rack", "weapon_rack", "armor_stand", "workbench", "bunk_bed", "sacks", "urn", "coffin", "sarcophagus", "lectern", "alchemy_table", "cage", "pedestal", "well", "fountain", "statue", "pillar", "obelisk", "gravestone", "fence", "hedge", "palisade", "tent", "cart", "hay_bale", "trough", "scarecrow", "hitching_post", "archery_target", "training_dummy", "ballista", "mine_cart", "ore_pile", "totem", "shrine", "basin", "pine_tree", "dead_tree", "palm_tree", "stump", "log", "boulder", "stalagmite", "crystal", "cactus", "ice_block", "street_lamp", "bonfire", "rowboat", "anchor", "capstan"]);
 // #96 lane C (nine new settings)
-["dust_sheet", "grand_stair", "tall_clock", "harpsichord", "beached_hull", "contraband", "wind_bent_tree", "giant_table", "giant_chair", "giant_bed", "giant_tankard", "giant_hearth", "briar_throne", "stocks"].forEach((id) => BLOCKS.add(id)); // the great skull is scenery you can walk past or through, so it cannot seal a passage (it blocks nothing in the editor either)
+["dust_sheet", "grand_stair", "tall_clock", "harpsichord", "beached_hull", "contraband", "wind_bent_tree", "giant_table", "giant_chair", "giant_bed", "giant_tankard", "giant_hearth", "briar_throne", "stocks", "great_lamp", "giant_clam", "fallen_column"].forEach((id) => BLOCKS.add(id)); // the great skull is scenery you can walk past or through, so it cannot seal a passage (it blocks nothing in the editor either)
 // #46 lane B (objects for existing settings)
 ["sluice_wheel", "pump_cylinder", "outfall_pipe"].forEach((id) => BLOCKS.add(id));
 const CONNECTORS = new Set(["hatch", "stairs_up", "stairs_down", "ladder", "trapdoor", "portal", "spiral_stairs", "rope"]);
@@ -150,7 +154,7 @@ const HAZARDS = new Set(["pit", "spike_trap", "pressure_plate", "lava", "poison_
 const HAZ_TINT = { chasm: 0x4b4660, web: 0xe9e6dc, bear_trap: 0x8f969f, fire: 0xf28a2e, arrow_trap: 0xb98a5e, acid_pool: 0x9fe048, glyph: 0x9b80ff, falling_rocks: 0xa39c91, brambles: 0x4f7d3c, quicksand: 0xdcbc6a, thin_ice: 0xc4e8f6, geyser: 0x86c8ea };
 const TALL = {"poison_gas": 0.9, "table": 0.4, "chair": 0.45, "bench": 0.3, "bed": 0.35, "chest": 0.35, "barrel": 0.5, "crate": 0.5, "bookshelf": 0.95, "altar": 0.5, "throne": 0.85, "counter": 0.45, "market_stall": 0.9, "anvil": 0.4, "forge": 0.7, "tree": 1, "rocks": 0.45, "torch": 0.7, "brazier": 0.55, "campfire": 0.4, "lantern": 0.6, "mast": 1, "wheel": 0.6, "cannon": 0.4, "rigging": 1, "stairs_up": 0.5, "ladder": 1, "portal": 0.95, "round_table": 0.4, "stool": 0.28, "desk": 0.45, "wardrobe": 0.95, "cupboard": 0.85, "fireplace": 0.85, "cauldron": 0.45, "keg_rack": 0.6, "weapon_rack": 0.7, "armor_stand": 0.85, "workbench": 0.45, "bunk_bed": 0.8, "sacks": 0.4, "urn": 0.5, "coffin": 0.3, "sarcophagus": 0.45, "lectern": 0.6, "alchemy_table": 0.6, "cage": 0.85, "pedestal": 0.5, "lever": 0.45, "treasure_pile": 0.3, "banner": 1, "well": 0.5, "fountain": 0.6, "statue": 1, "pillar": 1, "obelisk": 1, "gravestone": 0.45, "fence": 0.4, "hedge": 0.55, "palisade": 1, "signpost": 0.75, "tent": 0.8, "cart": 0.55, "hay_bale": 0.45, "trough": 0.3, "scarecrow": 0.9, "hitching_post": 0.4, "archery_target": 0.7, "training_dummy": 0.8, "ballista": 0.55, "mine_cart": 0.45, "ore_pile": 0.35, "totem": 1, "shrine": 0.7, "basin": 0.45, "pine_tree": 1, "dead_tree": 1, "palm_tree": 1, "bush": 0.4, "stump": 0.25, "log": 0.25, "boulder": 0.9, "stalagmite": 0.8, "crystal": 0.7, "mushrooms": 0.5, "reeds": 0.5, "cactus": 0.75, "ice_block": 0.8, "nest": 0.2, "fire": 0.6, "geyser": 0.7, "candles": 0.55, "street_lamp": 1, "bonfire": 0.7, "rowboat": 0.3, "anchor": 0.6, "capstan": 0.5, "spiral_stairs": 1, "rope": 1, "npc": 0.3, "boss": 0.3, "objective": 0.3, "note_pin": 0.3, "monster_spawn": 0.3, "treasure": 0.3}; // height of every standing object type, for types this spike has no model for
 // #96 lane C (nine new settings)
-Object.assign(TALL, { dragon_eggs: 0.25, great_skull: 0.5, portrait: 0.6, dust_sheet: 0.4, grand_stair: 0.8, tall_clock: 0.9, harpsichord: 0.4, candelabra: 0.6, beached_hull: 0.7, contraband: 0.45, figurehead: 0.7, wind_bent_tree: 0.9, floating_rock: 0.4, mooring_post: 0.5, giant_table: 0.9, giant_chair: 1, giant_bed: 0.5, giant_tankard: 0.55, giant_hearth: 1, moonbloom: 0.2, wisp_light: 0.3, living_arch: 1, briar_throne: 0.8, plank_cot: 0.25, bucket: 0.2, key_rack: 0.6, stocks: 0.5 });
+Object.assign(TALL, { dragon_eggs: 0.25, great_skull: 0.5, portrait: 0.6, dust_sheet: 0.4, grand_stair: 0.8, tall_clock: 0.9, harpsichord: 0.4, candelabra: 0.6, beached_hull: 0.7, contraband: 0.45, figurehead: 0.7, wind_bent_tree: 0.9, floating_rock: 0.4, mooring_post: 0.5, giant_table: 0.9, giant_chair: 1, giant_bed: 0.5, giant_tankard: 0.55, giant_hearth: 1, moonbloom: 0.2, wisp_light: 0.3, living_arch: 1, briar_throne: 0.8, plank_cot: 0.25, bucket: 0.2, key_rack: 0.6, stocks: 0.5, great_lamp: 0.8, signal_bell: 0.7, lobster_pots: 0.3, telescope: 0.6, coral: 0.4, kelp: 0.9, giant_clam: 0.35, fallen_column: 0.45 });
 // #46 lane B (objects for existing settings)
 Object.assign(TALL, { sluice_wheel: 0.6, pump_cylinder: 0.8, outfall_pipe: 0.5 });
 const NAMES = { stairs_up: "Stairs up", stairs_down: "Stairs down", ladder: "Ladder", trapdoor: "Trapdoor", hatch: "Hatch", portal: "Portal", pit: "Pit", spike_trap: "Spike trap", pressure_plate: "Pressure plate", lava: "Lava", poison_gas: "Poison gas", collapsing_floor: "Collapsing floor", deep_water: "Deep water", chasm: "Chasm", web: "Spider web", bear_trap: "Bear trap", fire: "Fire", arrow_trap: "Arrow trap", acid_pool: "Acid pool", quicksand: "Quicksand", thin_ice: "Thin ice", glyph: "Warding glyph", geyser: "Geyser", falling_rocks: "Falling rocks", brambles: "Brambles" };
@@ -1283,6 +1287,79 @@ const PROPS = {
     k.box(0.10, 0.27, 0.41, 1.80, 0.35, 0.18, C.wood);
     for (const [x,r] of [[0.49,0.065],[1,0.13],[1.51,0.065]]) k.mesh(GEO.lowball, C.shelfBack, x, 0.45, 0.598, r, r, 0.014, { small: true });
   },
+  great_lamp(k) {
+    k.cyl(1,0,1,0.83,0.14,C.iron); k.cyl(1,0.14,1,0.62,0.13,C.gold);
+    k.cyl(1,0.27,1,0.47,0.40,0xfff8de,{emissive:0.8});
+    for (const y of [0.30,0.53,0.65]) k.mesh(GEO.hoop,C.gold,1,y,1,0.50,0.40,0.50,{small:true});
+    for (const x of [0.49,1.46]) k.box(x,0.25,0.95,0.05,0.43,0.1,C.iron,{small:true});
+    k.mesh(GEO.ball,0xfff8de,1,0.66,1,0.47,0.14,0.47,{emissive:0.8});
+  },
+  signal_bell(k) {
+    for (const x of [0.12,0.80]) k.box(x,0,0.39,0.08,0.64,0.20,C.woodD);
+    k.box(0.08,0.62,0.4,0.84,0.08,0.16,C.wood);
+    k.lathe(0.5,0.18,0.5,[[0,0],[0.24,0],[0.16,0.10],[0.13,0.28],[0.06,0.38],[0.04,0.46]],C.gold);
+    k.ball(0.5,0.16,0.5,0.05,C.iron,{small:true});
+  },
+  lobster_pots(k) {
+    // Rope hoops hold the slats apart. The open mouth at the end narrows into the net.
+    for (const [x,z] of [[0.34,0.28],[0.65,0.70]]) {
+      k.box(x-0.26,0,z-0.115,0.52,0.035,0.23,C.iron);
+      for (const dx of [-0.26,0,0.26]) {
+        const hoop = k.mesh(GEO.link,C.rope,x+dx,0.15,z,0.13,0.13,0.13,{small:true});
+        hoop.rotation.y = Math.PI / 2;
+      }
+      for (let i=0; i<8; i++) {
+        const angle = Math.PI * i / 4, dy = Math.cos(angle), dz = Math.sin(angle);
+        k.rod(x-0.26,0.15+dy*0.13,z+dz*0.13,x+0.26,0.15+dy*0.13,z+dz*0.13,0.013,0x657d72);
+        if (i%2 === 0) k.rod(x+0.26,0.15+dy*0.13,z+dz*0.13,x+0.12,0.15+dy*0.055,z+dz*0.055,0.013,C.rope);
+      }
+      const throat = k.mesh(GEO.link,C.rope,x+0.12,0.15,z,0.055,0.055,0.055,{small:true});
+      throat.rotation.y = Math.PI / 2;
+    }
+  },
+  telescope(k) {
+    for (const [x,z] of [[0.16,0.8],[0.82,0.76],[0.5,0.17]])
+      k.rod(x,0,z,0.5,0.36,0.5,0.027,C.wood);
+    k.rod(0.22,0.24,0.73,0.75,0.52,0.25,0.068,C.gold);
+    k.rod(0.62,0.45,0.37,0.76,0.52,0.24,0.088,C.iron);
+  },
+  coral(k) {
+    const pink = 0xe47c64;
+    k.cyl(0.47,0,0.50,0.080,0.09,pink);
+    const branch = (x,y,z,u,v,w,r) => {
+      k.rod(x,y,z,u,v,w,r,pink);
+      k.ball(u,v,w,r*1.15,pink,{low:true});
+    };
+    branch(0.47,0.06,0.50,0.52,0.24,0.48,0.055);
+    branch(0.52,0.24,0.48,0.62,0.36,0.42,0.034);
+    branch(0.52,0.22,0.48,0.43,0.32,0.57,0.035);
+    branch(0.46,0.10,0.49,0.34,0.20,0.46,0.040);
+    branch(0.34,0.20,0.46,0.29,0.32,0.40,0.030);
+    branch(0.34,0.20,0.46,0.23,0.25,0.52,0.026);
+    branch(0.50,0.15,0.49,0.64,0.23,0.58,0.040);
+    branch(0.64,0.23,0.58,0.73,0.31,0.54,0.029);
+    branch(0.64,0.23,0.58,0.67,0.28,0.69,0.025);
+  },
+  kelp(k) {
+    k.cyl(0.49,0,0.48,0.09,0.12,C.greenD);
+    for (const [x,z,h] of [[0.26,0.54,0.68],[0.57,0.41,0.9],[0.74,0.59,0.76]]) {
+      k.rod(0.49,0.06,0.48,x,h*0.50,z,0.047,C.greenD);
+      const blade = k.mesh(GEO.ball,C.greenL,x,h*0.64,z,0.086,h*0.35,0.033,{small:true});
+      blade.rotation.z = x < 0.5 ? 0.31 : -0.27;
+    }
+  },
+  giant_clam(k) {
+    k.cyl(0.50,0,0.51,0.13,0.07,0xc49ca9,{small:true});
+    k.mesh(GEO.ball,0xc49ca9,0.50,0.09,0.54,0.41,0.09,0.31);
+    const lid = k.mesh(GEO.ball,0xccadb1,0.50,0.19,0.35,0.41,0.065,0.23);
+    lid.rotation.x = 0.60;
+    k.ball(0.50,0.185,0.53,0.10,C.cloth,{small:true});
+  },
+  fallen_column(k) {
+    k.rod(0.15,0.42,0.50,1.85,0.42,0.50,0.37,C.stone);
+    for (const x of [0.05,1.70]) k.rod(x,0.42,0.50,x+0.25,0.42,0.50,0.42,C.stoneD);
+    for (const z of [0.29,0.71]) k.rod(0.30,0.70,z,1.70,0.70,z,0.032,RAMP.stone[1],{small:true});
+  },
   // ---- end #96
   // ---- #46 objects for existing settings: append above the end marker
   // ---- end #46
@@ -1463,7 +1540,7 @@ if (motionQuery) { const fn = () => { FX.reduced = motionReduced(); if (world) f
    depth, and one full-screen pass mutes every colour toward the paper the way the 2D style does (col() in legacy/04-render2d.js), lays the 2D style's
    paper tile under it (anchored to the floor, so it pans and zooms with the map), and draws ink where the depth breaks or bends. Walk keeps today's look.
    Any other style, or none, never reaches this code: inkDraw() then makes main's own single render call. */
-const PARCHMENT = { dungeon: "e6dbc133291f", ship: "dfe0cf27313a", town: "e9dcbc3a2c1c", village: "ecdfc03d2b18", city: "e2d8c22f2a26", dwarven: "ddd0b62e241c", elven: "e3e2c42a3324", cavern: "ddd0b62e241c", icecave: "e3e9ea26323a", grotto: "dfe3c827332a", mine: "ddd0b62e241c", sewer: "e6dbc133291f", crypt: "e6dbc133291f", castle: "e6dbc133291f", temple: "e6dbc133291f", tavern: "e9dcbc3a2c1c", tower: "e4dccb2d2638", arena: "e2d8c22f2a26", forest: "e3e2c42a3324", jungle: "e3e2c42a3324", swamp: "dcdcc02c3226", desert: "efe2bd4a361c", tundra: "e8ecea2a343c", mountain: "e2ddcf33302b", volcanic: "e0d4c23a2420", farmland: "e9dcbc3a2c1c", graveyard: "dcdccc2a2c2a", road: "e3e2c42a3324", river: "e3e2c42a3324", ruins: "e3e2c42a3324", warcamp: "e9dcbc3a2c1c", coast: "e9e3c82f3a40", island: "e9e3c82f3a40", lair: "ead9b9492f2b", manor: "e9dcbc3a2c1c", cove: "dfe0cf27313a", sky_island: "e3e2c42a3324", giants_hall: "ddd0b62e241c", fey_glade: "e3e2c42a3324", prison: "e6dbc133291f" }, PARCHMENT_DEFAULT = "e9dfc6" + "33291f"; // paper then ink, each setting's pair from legacy/01-model.js; any other setting gets the 2D style's own fallback (tests/viewer-parchment.test.ts keeps the table in step)
+const PARCHMENT = { dungeon: "e6dbc133291f", ship: "dfe0cf27313a", town: "e9dcbc3a2c1c", village: "ecdfc03d2b18", city: "e2d8c22f2a26", dwarven: "ddd0b62e241c", elven: "e3e2c42a3324", cavern: "ddd0b62e241c", icecave: "e3e9ea26323a", grotto: "dfe3c827332a", mine: "ddd0b62e241c", sewer: "e6dbc133291f", crypt: "e6dbc133291f", castle: "e6dbc133291f", temple: "e6dbc133291f", tavern: "e9dcbc3a2c1c", tower: "e4dccb2d2638", arena: "e2d8c22f2a26", forest: "e3e2c42a3324", jungle: "e3e2c42a3324", swamp: "dcdcc02c3226", desert: "efe2bd4a361c", tundra: "e8ecea2a343c", mountain: "e2ddcf33302b", volcanic: "e0d4c23a2420", farmland: "e9dcbc3a2c1c", graveyard: "dcdccc2a2c2a", road: "e3e2c42a3324", river: "e3e2c42a3324", ruins: "e3e2c42a3324", warcamp: "e9dcbc3a2c1c", coast: "e9e3c82f3a40", island: "e9e3c82f3a40", lair: "ead9b9492f2b", manor: "e9dcbc3a2c1c", cove: "dfe0cf27313a", sky_island: "e3e2c42a3324", giants_hall: "ddd0b62e241c", fey_glade: "e3e2c42a3324", prison: "e6dbc133291f", lighthouse: "e9e3c82f3a40", sunken: "dce5d8294444" }, PARCHMENT_DEFAULT = "e9dfc6" + "33291f"; // paper then ink, each setting's pair from legacy/01-model.js; any other setting gets the 2D style's own fallback (tests/viewer-parchment.test.ts keeps the table in step)
 function styleNow() { try { return JSON.parse(localStorage.getItem("gridwalk.style")); } catch (e) { return null; } }
 const INK = { style: styleNow(), force: new URLSearchParams(location.search).get("ink"), ok: renderer.capabilities.isWebGL2 || !!renderer.extensions.get("WEBGL_depth_texture"), rt: null, pass: null, v: new THREE.Vector3(), papers: new Map(), size: new THREE.Vector2(), sw: 1, applied: false, world: null, pairFor: null, wallTone: 0.3 }; // ?ink=1 or ?ink=0 overrides the style (tests); never stored
 function inkOn() { return INK.ok && !!world && state.mode !== "walk" && (INK.force != null ? INK.force !== "0" : INK.style === "parchment"); }
@@ -1548,7 +1625,9 @@ function inkFrame() {
 function hexMix(a, b, t) { return "#" + mix(a, b, t).match(/\d+/g).map((v) => (+v).toString(16).padStart(2, "0")).join(""); } // mix() gives "rgb(r,g,b)", but tex() mixes its two colours again and reads only "#rrggbb"
 /** With ink, the walls' faces take the paper's tone (the same blocks or timber pattern, faint, so the light still shapes them); without, their own texture again. */
 function inkApply(on) {
-  INK.applied = on; INK.world = world; if (!world) return;
+  INK.applied = on; INK.world = world;
+  { const root = document.documentElement, [pp, ii] = inkPair(); root.classList.toggle("ink-on", !!(on && world)); root.style.setProperty("--ink-paper", pp); root.style.setProperty("--ink-ink", ii); } // the key hints follow the ink
+  if (!world) return;
   const [paper] = inkPair(), set = world.set, kind = world.map.settingId === "town" || world.map.settingId === "village" ? "timber" : "blocks";
   for (const lv of world.levels) { const m = lv.wallMat; if (!m.userData.own) m.userData.own = m.map; m.map = on ? tex(kind, hexMix(paper, set.wall[0], INK.wallTone), hexMix(paper, set.wall[1], Math.min(1, INK.wallTone + 0.2)), 1, 1.8) : m.userData.own; }
 }
@@ -1575,6 +1654,7 @@ const WALL_CELLS = 1.5, TILT_CAP = 1.0, BASE_H = 0.03, BASE_TOP = LAYER.creature
    ring 1.53, a geyser's steam 0.96). In nav.tall they hold the lean back like any tall prop, over the whole footprint. The rope (thin, at the cell's centre) and the hovering gems
    were measured too and hide about 1 percent at most of an orc leaning toward them, so they stay out. Only marchRoom reads nav.tall; walking and collision use nav.solid. */
 const LEAN_TALL = { stairs_up: WALL_H, ladder: WALL_H, spiral_stairs: 1.55, portal: 1.53, geyser: 0.96,
+  fallen_column: 0.87, // #96 lane: the two stone rims reach 0.84 cells above the floor.
   floating_rock: 0.95 /* #96 lane: the Sky island's rock hovers (FLOATING zeroes its TALL) but its model rises to 0.90 cells, so a standee beside it must lean back; 0.95 leaves a little margin */,
   wisp_light: 0.95 /* #96 lane: the tip of the floating flame is at 0.90 */ };
 GEO.standee = new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0); // one wide and one tall, its bottom edge on y = 0, facing +z

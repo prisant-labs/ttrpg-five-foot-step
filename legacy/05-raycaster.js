@@ -1026,6 +1026,67 @@ const Raycaster = (() => {
       c.restore();
       kGround(c);
     },
+    great_lamp(c) {
+      c.save(); c.translate(T / 2, 0); c.scale(0.6, 1);
+      kCyl(c,-50,53,100,11,K.iron); kCyl(c,-38,39,76,15,K.gold); kCyl(c,-31,6,62,35,"#ffe6a0");
+      for (const y of [8,15,23,31,38]) kBox(c,-34,y,68,2,K.gold);
+      for (const x of [-39,34]) kBox(c,x,5,5,40,K.iron);
+      kCyl(c,-42,0,84,6,K.gold); c.restore(); kGround(c);
+    },
+    signal_bell(c) {
+      for (const x of [7,52]) kBox(c,x,6,5,58,K.woodD);
+      kBox(c,4,3,56,7,K.wood); kOrb(c,32,48,4,K.iron);
+      kPg(c,K.gold,[26,11,38,11,43,19,45,34,52,44,12,44,19,35,21,20],2); kGround(c);
+    },
+    lobster_pots(c) {
+      c.save(); c.translate(T / 2,0); c.scale(0.49,1);
+      for (const [x,y] of [[-59,26],[-8,10]]) {
+        kBox(c,x,y,63,36,K.wood,2); kOrb(c,x+31,y+17,11,K.woodD,4);
+        for (const dx of [8,51]) kBox(c,x+dx,y,4,36,K.woodL);
+      }
+      c.restore(); kGround(c);
+    },
+    telescope(c) {
+      for (const x of [12,32,52]) kPg(c,K.wood,[29,26,35,26,x+3,64,x-2,64]);
+      kPg(c,K.gold,[6,32,47,7,54,18,12,41],2); kPg(c,K.iron,[39,9,52,1,61,16,48,24]); kGround(c);
+    },
+    coral(c) {
+      const stem = "#ea806a", tip = "#ffaf88";
+      kPg(c,stem,[26,64,31,43,23,32,21,20,28,28,35,32,39,16,45,6,43,23,38,39,41,50,36,64],2);
+      for (const [x,y,u,v] of [[27,35,16,27],[16,28,12,14],[17,25,21,16],[34,45,45,35],[45,36,52,19],[48,29,58,25],[39,23,34,12],[43,13,49,4]]) {
+        kPg(c,stem,[x-3,y+2,x+3,y+2,u+2,v,u-2,v],2); kOrb(c,u,v,3,tip);
+      }
+      kGround(c);
+    },
+    kelp(c) {
+      for (const [x,y,dx,col] of [[9,12,10,"#447d4d"],[29,0,13,"#609958"],[51,7,-11,"#367357"]])
+        kPg(c,col,[30,64,x,44,x+dx,25,x,y,x+dx+8,22,x+8,44,38,63],2);
+      kGround(c);
+    },
+    giant_clam(c) {
+      c.save(); c.translate(T/2,0); c.scale(0.57,1);
+      kPg(c,"#b48d9e",[-50,28,-42,9,-21,4,0,8,19,2,40,8,50,26,25,46,-24,46],2);
+      for (const x of [-35,-15,14,36]) kPg(c,"#e3beb2",[0,44,x-3,11,x+2,12]);
+      kOrb(c,0,37,12,"#fff3dc"); kPg(c,"#996c87",[-50,38,-19,49,16,48,49,36,34,58,6,64,-27,59],2);
+      c.restore(); kGround(c);
+    },
+    fallen_column(c) {
+      c.save(); c.translate(T / 2, 0); c.scale(0.3375, 1);
+      // The flutes follow the shaft to a splintered break. Their scallops continue around the cut face.
+      kPg(c,K.stone,[-76,12, 67,0, 62,10, 82,8, 73,20, 90,24, 77,34, 86,44, 68,48, 74,54, -73,63],2);
+      for (const [y,end] of [[20,65],[33,77],[47,76],[57,65]]) {
+        kPg(c,K.stoneD,[-70,y, end,y-10, end-5,y-7, -70,y+4]);
+        kPg(c,"#c4c7c9",[-70,y-1, end-2,y-11, end,y-10, -70,y+1]);
+      }
+      const face = [];
+      for (let i = 0; i < 48; i++) {
+        const angle = i * Math.PI / 24, rad = i % 4 === 2 ? 0.86 : 1;
+        face.push(-68 + 23 * rad * Math.cos(angle), 37 + 26 * rad * Math.sin(angle));
+      }
+      kPg(c,"#c3c5c6",face,2);
+      kPg(c,K.stoneD,[-80,27,-70,32,-68,38,-58,45,-70,40,-73,34]);
+      c.restore(); kGround(c);
+    },
     // ---- end #96
     // ---- #46 objects for existing settings: append above the end marker
     sluice_wheel(c) {
@@ -1085,8 +1146,9 @@ const Raycaster = (() => {
   const FLOAT = { note_pin: 0.5, monster_spawn: 0.45, treasure: 0.45, npc: 0.45, boss: 0.45, objective: 0.45 };
   // One pair of lines per lane; a lane edits only its own.
   // #96 lane C (nine new settings)
-  Object.assign(FULLBRIGHT, { candelabra: 1, giant_hearth: 1, moonbloom: 1, wisp_light: 1 });
+  Object.assign(FULLBRIGHT, { candelabra: 1, giant_hearth: 1, moonbloom: 1, wisp_light: 1, great_lamp: 1 });
   Object.assign(FLOAT, { floating_rock: 0.4, wisp_light: 0.5 });
+  Object.assign(FLICKER, { giant_hearth: FIRE, candelabra: FIRE }); // lit objects flicker like the other fires
   // #46 lane B (objects for existing settings)
   Object.assign(FULLBRIGHT, {});
   Object.assign(FLOAT, {});
@@ -1695,6 +1757,7 @@ const Raycaster = (() => {
   /* ---- Sound in Walk: quiet beds made with the Web Audio API. A browser preference (gridwalk.ambience), off by default, never in the map and never part of a drawn frame.
      Nothing is created until Walk starts with the preference on. The noise comes from a local seeded generator. ---- */
   const AMB_FIRE = new Set(["torch", "brazier", "campfire", "forge", "fireplace", "fire", "bonfire", "lava"]), AMB_WATER = new Set(["water", "shallows"]);
+  AMB_FIRE.add("giant_hearth"); // the Giant's hall hearth crackles like the other fires
   const AMB_MIX = { drip: 0.5, wind: 0.4, sea: 0.45, fire: 0.6 }, AMB_MASTER = 0.5;
   let ambOn = false, ambVol = 0.5, ambCtx = null, ambNodes = null, ambTimer = 0, ambOff = 0, ambLevel = null, ambFires = [], ambSeed = 0x5eed1234;
   function ambRnd() { ambSeed = (ambSeed + 0x6d2b79f5) | 0; let t = Math.imul(ambSeed ^ (ambSeed >>> 15), 1 | ambSeed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }

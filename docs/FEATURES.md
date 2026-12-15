@@ -1,6 +1,6 @@
 # Five Foot Step: current features and functions
 
-**Snapshot:** `main` at commit `2eecc97`, read on 2026-12-14. That is release v0.5.1 plus the work listed under `[Unreleased]` in [CHANGELOG.md](../CHANGELOG.md).
+**Snapshot:** `main` at commit `cdd2d68`, read on 2026-12-15. That is the merge of [#192 (small fixes from the review)](https://github.com/prisant-labs/ttrpg-five-foot-step/pull/192). The content totals below were counted one merge earlier, at `f29fe5c`, and #192 added no content. It is release v0.5.1 plus the work listed under `[Unreleased]` in [CHANGELOG.md](../CHANGELOG.md).
 
 This document says what Five Foot Step does today, for a reader who has not used it. The companion document, [ARCHITECTURE.md](ARCHITECTURE.md), says how it is built.
 
@@ -36,17 +36,17 @@ The product is the **phase 1 editor**. It is one HTML file with no install and n
 | Hand out | Export a PNG, with a Player copy that hides secrets. Print creatures as paper standees **(unreleased)**. |
 | Keep and share | Save and open JSON files, autosave in the browser, and share a generated map as a link. |
 
-## Content on 2026-12-14
+## Content on 2026-12-15
 
-These totals were counted from the shared core at commit `2eecc97`. They will be out of date as content is added. [SCHEMA.md](SCHEMA.md) lists the ids.
+These totals were counted from the shared core at commit `f29fe5c`. They will be out of date as content is added. [SCHEMA.md](SCHEMA.md) lists the ids.
 
 | Kind | Count | Notes |
 |---|---|---|
 | Floor types | 25 | Five count as difficult terrain: water, mud, rubble, ice and swamp. |
-| Settings | 34 | Underground 9, Buildings 5, Settlements 3, Wilderness 14, Sea and shore 3. |
-| Catalog entries | 237 | Doors 9, hazards 19, furniture 38, decor 15, structures 28, nature 18, light 8, ships and shore 10, connectors 7, creatures 78, markers 7. |
-| Light sources | 17 | Catalog entries that give light, across several kinds. |
-| Prebuilt rooms and scenes | 52 | Rooms 12, Dungeon 13, Buildings 8, Outdoors 11, Nature 8. |
+| Settings | 42 | Underground 9, Buildings 8, Settlements 3, Wilderness 16, Sea and shore 6. Nine were added since v0.5.1. |
+| Catalog entries | 273 | Doors 9, hazards 19, furniture 53, decor 17, structures 30, nature 29, light 11, ships and shore 13, connectors 7, creatures 78, markers 7. |
+| Light sources | 21 | Catalog entries that give light, across several kinds. |
+| Prebuilt rooms and scenes | 76 | Rooms 15, Dungeon 19, Buildings 14, Outdoors 14, Nature 14. |
 | Generator algorithms | 9 | Each setting uses one. |
 | Sample maps | 15 | Ordinary generator output with a fixed seed. |
 | Door types and window types | 7 and 3 | Windows are plain, arrow slit and stained glass. |
@@ -57,14 +57,18 @@ These totals were counted from the shared core at commit `2eecc97`. They will be
 These are on `main` and not yet in a release. Each is described in Part 2.
 
 - Creature tokens, and printable creature standees.
-- The Dragon's lair setting, with its objects and three prebuilt rooms.
+- Nine new settings, each with its own objects and prebuilt rooms: Dragon's lair, Haunted manor, Pirate cove, Sky island, Giant's hall, Fey glade, Prison, Lighthouse and sea cliffs, and Sunken ruins.
 - The Sluice pump house prebuilt for Sewers maps, with its wheel, pump, pipe and silt fan.
 - Barred doors, curtains and archways, and arrow-slit and stained-glass windows.
 - The turn arrow beside an object you just placed.
 - Sound in Walk, hinged doors, rippling water and sharper High detail textures.
 - Bird's-eye models, soft shadows, embers, smoke, moving water and lava, and light pools.
 - The rise from the map into Bird's-eye.
+- The Parchment ink view in Bird's-eye, from [#189 (inked Bird's-eye map)](https://github.com/prisant-labs/ttrpg-five-foot-step/pull/189).
+- Fly through and Photo in Bird's-eye, from [#171 (room tours and miniature photos)](https://github.com/prisant-labs/ttrpg-five-foot-step/pull/171).
+- Names on the top bar's Grid, Light, Below and Style buttons, and small drawn shapes on the library's group headings.
 - Hover cards on the rail's tools, Tab between buttons, and the keyboard focus ring.
+- Small fixes: a Player copy's file name no longer shows the map or level name, an archway in Bird's-eye cannot be shut, browser Print shows the map again, standee PNGs record their size, the standee dialog says which number each tab shows, the Giant's hall hearth flickers in Walk, and Bird's-eye key hints are readable on Parchment.
 - Soft shadows on the Tactical map, and rounded shading on most objects.
 - Repairs to small generated maps, which changed some seeds.
 
@@ -138,7 +142,7 @@ The panel shows, from the top: the selection's properties, the tool's options, a
 
 ### The line along the bottom
 
-The left part shows the current tool, its keys and its current choice. In Walk it shows Walk's keys and the mouse mode. In Bird's-eye it shows that view's keys, the Levels choice, Refresh and New tab.
+The left part shows the current tool, its keys and its current choice. In Walk it shows Walk's keys and the mouse mode. In Bird's-eye it shows that view's keys, the Levels choice, Fly through, Photo, Refresh and New tab.
 
 The right part shows messages, the square under the pointer in squares and feet, the zoom, and the save state.
 
@@ -272,6 +276,22 @@ A stamped prebuilt becomes ordinary floor, walls and objects. Nothing in the sav
 
 A setting gives a map its floors, wall and door colours, parchment colours, lighting, first-person textures, object picks and generator. Changing the setting never changes what you drew.
 
+Nine settings were added since v0.5.1. Each has its own objects and three prebuilt rooms, and none is in a tagged release yet **(unreleased)**.
+
+| Setting | Group | Generator |
+|---|---|---|
+| Dragon's lair | Underground | Caves |
+| Haunted manor | Buildings | Rooms and corridors |
+| Pirate cove | Sea and shore | Caves |
+| Sky island | Wilderness | Wilds |
+| Giant's hall | Buildings | Rooms and corridors |
+| Fey glade | Wilderness | Wilds |
+| Prison | Buildings | Rooms and corridors |
+| Lighthouse and sea cliffs | Sea and shore | Tower |
+| Sunken ruins | Sea and shore | Rooms and corridors |
+
+A map that uses one of them opens as Dungeon in v0.5.1 or older, because those versions do not know the setting.
+
 ## 7. Creatures (unreleased)
 
 Creature tokens are a kind of object, found in the Creatures row of the Object tool. Every name comes from the D&D System Reference Document or common folklore.
@@ -293,7 +313,7 @@ File, "Print creature standees…" lists the creatures on the current level, wit
 
 Each standee is one strip that folds into a tent. The base is as wide as the creature, at one inch a square. Each base tab carries a band in the side's colour and the creature's number.
 
-**Print** sends the pages to the printer. **Save pages as PNG** saves each page as a picture at 300 dots per inch. Print at 100 percent, or the squares will not be an inch.
+**Print** sends the pages to the printer. **Save pages as PNG** saves each page as a picture at 300 dots per inch, and the picture records that size. Print at 100 percent, or the squares will not be an inch.
 
 ## 8. Levels and connectors
 
@@ -359,14 +379,14 @@ Every setting has a generator. The same setting, seed and options always give th
 
 | Generator | What it builds | Levels | Settings that use it |
 |---|---|---|---|
-| Rooms and corridors (`bsp_rooms`) | Rooms joined by corridors with doors, themed rooms, traps and torches. | 1 to 3 | Dungeon, Sewers, Crypt and catacombs, Castle keep, Temple, Tavern and inn. |
-| Caves (`cellular_caves`) | Natural caves with carved halls, a chasm with a bridge, and dressing that suits the setting. | 1 to 3 | Dwarven landscape, Natural caverns, Ice caverns, Fungal grotto, Mine, Dragon's lair. |
+| Rooms and corridors (`bsp_rooms`) | Rooms joined by corridors with doors, themed rooms, traps and torches. | 1 to 3 | Dungeon, Sewers, Crypt and catacombs, Castle keep, Temple, Tavern and inn, Haunted manor, Giant's hall, Prison, Sunken ruins. |
+| Caves (`cellular_caves`) | Natural caves with carved halls, a chasm with a bridge, and dressing that suits the setting. | 1 to 3 | Dwarven landscape, Natural caverns, Ice caverns, Fungal grotto, Mine, Dragon's lair, Pirate cove. |
 | Roads and lots (`roads_and_lots`) | A main road, a cross road, a square and buildings that face the road. | 1 to 3 | Common town, Merchant village. |
 | City blocks (`districts_grid`) | A street grid, a plaza, and blocks split into buildings that share walls. | 1 to 3 | City. |
 | Forest clearings (`noise_clearings`) | Glades, a river, paths, a ruin, a tree platform and an optional canopy level. | 1 or 2 | Elven landscape. |
 | Ship (`hull_template`) | Three fixed decks: main deck, below deck and hold. | 3 | Ship. |
-| Wilds (`wilds`) | Ground in bands, water, a road, prebuilt sites joined by trails, plants and encounters. | 1 or 2 | The other wilderness settings, Coast and Lonely island. |
-| Tower (`tower`) | Round floors linked by spiral stairs, with a portal from top to ground. | 1 to 5 | Wizard's tower. |
+| Wilds (`wilds`) | Ground in bands, water, a road, prebuilt sites joined by trails, plants and encounters. | 1 or 2 | The other wilderness settings, including Sky island and Fey glade, and also Coast and Lonely island. |
+| Tower (`tower`) | Round floors linked by spiral stairs, with a portal from top to ground. | 1 to 5 | Wizard's tower, and Lighthouse and sea cliffs, which has no portal. |
 | Arena (`arena`) | A sand pit ringed by stands, with an undercroft below. | 1 or 2 | Arena. |
 
 ### Options
@@ -465,7 +485,7 @@ The bar along the bottom picks the mouse mode. **Hold and drag** is the default:
 - Fire-like lights flicker.
 - Water, shallows and swamp ripple **(unreleased)**.
 - **Sound in Walk (unreleased)** is off by default. It plays dripping water underground, wind under open sky, the sea near water and a crackle near fire. The browser makes the sound itself, with no sound files.
-- **Reduce motion** stops the flicker, the ripple and the door motion.
+- **Reduce motion** stops the flicker, the ripple and the door motion in this first-person Walk. In Walk inside Bird's-eye, the door swing and the stair glide still move. That is a known gap, listed in [#178 (Bird's-eye controls)](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/178).
 
 ### Detail
 
@@ -596,7 +616,7 @@ The Preferences dialog holds four settings. They belong to the browser, not to t
 | First-person detail | High | High or Normal, as described in section 11. |
 | Smooth scaling | Off | Softens first-person pixels. |
 | Sound in Walk | Off, volume 50 | Background sound, with a volume slider. |
-| Reduce motion | Follows the system | Stops flicker, door motion, ripples and the Bird's-eye rise. |
+| Reduce motion | Follows the system | Stops flicker, door motion, ripples and the Bird's-eye rise. Walk inside Bird's-eye still swings its doors and glides on stairs, as [#178 (Bird's-eye controls)](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/178) lists. |
 
 The browser also remembers these without a dialog.
 
@@ -712,7 +732,7 @@ The backlog in [BACKLOG.md](BACKLOG.md) holds the order. These are the rows clos
 **Checked against the code on 2026-12-14 (high confidence):**
 
 - The tool table, the Map view's key handler, the storage keys and the limits. Each was read in `legacy/03-editor.js`, `legacy/07-ui.js`, `legacy/08-io.js` and `legacy/05-raycaster.js`.
-- The content totals, the generator names and their level choices, and the sample maps. They were counted by loading `src/core/gridwalk-core.js`.
+- The content totals, the generator names and their level choices, and the sample maps. They were counted by loading `src/core/gridwalk-core.js`. The totals, the nine new settings and the generator table were counted again on 2026-12-15 at `f29fe5c`.
 - The 13 self-check items and the Bird's-eye keys.
 - Which objects have a Bird's-eye model. The viewer's model table was compared with the catalog. Every entry has one except doors, which are wall edges, the creatures, and the four Sewers pump house objects.
 
