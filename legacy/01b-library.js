@@ -94,6 +94,12 @@ const Library = (() => {
     P("prison_guardroom", "Prison guardroom", "Dungeon", 6, 5, "F 0 0 5 4 stone; W 0 0 5 4; D 2 4 s iron; key_rack 0 1; table 2 1; chair 2 2; weapon_rack 4 0; monster_spawn 4 3 0 Guards"),
     P("prison_yard", "Exercise yard", "Dungeon", 8, 6, "F 0 0 7 5 dirt; W 0 0 7 5; D 3 5 s barred locked; stocks 1 1; well 5 1; monster_spawn 4 4 0 Prisoners"),
     P("prison_solitary", "Solitary cells", "Dungeon", 7, 3, "F 0 0 6 2 stone; W 0 0 6 2; W 1 0 1 0; W 3 0 3 0; W 5 0 5 0; D 1 0 s barred locked; D 3 0 s barred locked; D 5 0 s barred locked; D 3 2 s iron; bucket 1 0; shackles 3 0; bucket 5 0; key_rack 0 2"),
+    P("lighthouse_lamp", "Lamp room", "Buildings", 5, 5, "F 0 0 4 4 stone; W 0 0 4 4; D 2 4 s double; N 2 0 n; N 4 2 e; great_lamp 1 1; telescope 4 1; lantern 0 4"),
+    P("lighthouse_quarters", "Keeper's quarters", "Buildings", 6, 5, "F 0 0 5 4 wood_planks; W 0 0 5 4; D 2 4 s wood; N 2 0 n; bed 0 1; desk 3 0; chair 2 0 270; lantern 5 2"),
+    P("lighthouse_landing", "Cliff landing", "Buildings", 6, 4, "F 0 0 5 3 stone; F 0 0 5 0 water; F 0 1 5 1 shallows; rowboat 0 0 90; lobster_pots 3 1; lobster_pots 4 1; signal_bell 5 3"),
+    P("sunken_shrine", "Drowned shrine", "Dungeon", 7, 6, "F 0 0 6 5 marble; W 0 0 6 5; D 3 5 s iron; F 1 1 5 3 shallows; statue 3 0; giant_clam 3 2; basin 1 1; coral 5 1; kelp 0 3"),
+    P("sunken_garden", "Coral garden", "Dungeon", 6, 6, "F 0 0 5 5 shallows; F 1 2 4 3 water; coral 1 1; coral 2 2; coral 4 3; kelp 4 4; kelp 0 2; giant_clam 2 4"),
+    P("sunken_gallery", "Flooded gallery", "Dungeon", 9, 4, "F 0 0 8 3 marble; F 1 1 7 2 shallows; W 0 0 8 3; D 0 2 w iron; D 8 2 e iron; pillar 1 0; fallen_column 3 0; pillar 7 0; kelp 2 2; coral 6 2"),
     // ---- end #96
     // ---- #46 objects for existing settings: append above the end marker
     P("pump_house", "Sluice pump house", "Dungeon", 7, 6, "F 0 0 6 5 brick; F 2 0 3 5 water; F 2 3 3 3 brick; W 0 0 6 5; D 0 3 w iron; X 2 0 n; X 3 0 n; X 2 5 s; X 3 5 s; outfall_pipe 0 1; silt_fan 2 1; sluice_wheel 5 3; pump_cylinder 5 1; lantern 6 2"),

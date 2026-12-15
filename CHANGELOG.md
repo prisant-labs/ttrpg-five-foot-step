@@ -6,6 +6,8 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ### Added
 
+- Generate Lighthouse and sea cliffs from Sea and shore. Climb the spiral stairs from the store room to the great lamp and telescope. A single-floor tower keeps the lamp downstairs. Stamp Lamp room, Keeper's quarters or Cliff landing from Buildings.
+- Generate Sunken ruins from Sea and shore. Follow shallow corridors into marble-rimmed pools, past coral, kelp and fallen columns. Stamp Drowned shrine, Coral garden or Flooded gallery from Dungeon. On square maps 12×12 or smaller, the clam stands alone. At 8×8 or smaller it can be missing.
 - In Bird’s-eye, fly over the rooms or save a miniature photo of one level for your players. Any key or click stops the flight.
 - Generate a Giant's hall from Buildings. Stamp a Feast table, Hearth hall or Giant's bedchamber from Rooms. The feast welcomes the party on the ground floor. Tables and chairs leave a path between the room’s doors and stairs. In Walk, the broad hearth reaches the one-wall ceiling.
 - Generate a Fey glade from Wilderness. Glowing flowers carpet the twilight around pools, a toadstool ring and a briar throne. Stamp a Fey court, Wisp pool or Moonlit ring from Nature. The second level is a cave.
@@ -64,6 +66,10 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ### For developers
 
+- The two shore settings take the standalone editor from 906,696 to 922,986 bytes (+16,290). Their map icons, Walk sprites, Bird's-eye models and matching Parchment colours are drawn in code.
+- The tower generator can select floor names, floor materials, room and yard furnishings, an open floor plan, a northern shore and whether to link a portal. The keeper's chair faces the desk. Shore gear checks every rotated square, and busy floors mix provisions and equipment.
+- Room generators can keep a path through furnished rooms, leave doors unlocked, reserve squares for stairs before dressing and scatter missing first-floor pieces. The flooded hall keeps a marble margin around the shallows and places its deep pool clear of the start and stairs. The drowned shrine keeps its clam and statue together.
+- Setting tests check the objects and stairs on each generated map across sizes, floor counts and densities. Twelve new map fingerprints cover the two settings.
 - The room tour and Photo controls take the phase 1 editor from 903,862 to 906,696 bytes (+2,834) against main with Parchment ink and Giant's hall, Fey glade and Prison. Switching from Parchment to Tactical restores the Player photo’s wall textures. The merged viewer draws the every-object map in 601 calls with Parchment and 600 with Tactical, within the 633-call limit.
 - The editor’s 3D hand-over reserves autosave space for the optional Player copy and retires it on edits. A size marker directs the DM to Export when the copy will not fit.
 - The Bird’s-eye bar sends Fly and Photo requests. Editor input tells the framed viewer to stop flying.

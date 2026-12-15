@@ -785,6 +785,47 @@ const Render2D = (() => {
       for (const [x,r] of [[0.21,0.095],[0.50,0.16],[0.79,0.095]]) circ(c, x, 0.5, r, "#302823");
       c.restore();
     },
+    great_lamp(c, w, h) {
+      const x = w / 2, y = h / 2, r = Math.min(x, y);
+      kDisc(c, x, y, r * 0.9, MAT.iron, 0); kRing(c, x, y, r * 0.72, r * 0.20, MAT.gold);
+      circ(c, x, y, r * 0.51, "#fff1a8"); circ(c, x, y, r * 0.27, "#fffde8");
+      for (const sign of [-1, 1]) kBlock(c, x + sign * r * 0.58 - 0.06, y - r * 0.32, 0.12, r * 0.64, MAT.gold);
+    },
+    signal_bell(c) {
+      kBar(c, 0.1, 0.19, 0.89, 0.19, 0.13, MAT.woodDk);
+      kPoly(c, [0.43,0.22, 0.57,0.22, 0.65,0.35, 0.69,0.59, 0.84,0.74, 0.16,0.74, 0.31,0.59, 0.35,0.35], MAT.gold);
+      kDisc(c, 0.5, 0.8, 0.09, MAT.iron);
+    },
+    lobster_pots(c) {
+      for (const [x,y] of [[0.08,0.14],[0.36,0.52]]) {
+        kBlock(c, x, y, 0.57, 0.36, MAT.wood, 0.12, 2);
+        kDisc(c, x + 0.28, y + 0.18, 0.095, MAT.woodDk, 4);
+        if (DETAIL) for (const dx of [0.1,0.46]) kBar(c, x+dx, y+0.035, x+dx, y+0.325, 0.035, MAT.hay);
+      }
+    },
+    telescope(c) {
+      kBar(c, 0.21, 0.85, 0.56, 0.49, 0.07, MAT.wood); kBar(c, 0.81, 0.79, 0.56, 0.49, 0.07, MAT.wood);
+      kBar(c, 0.16, 0.73, 0.78, 0.24, 0.18, MAT.gold); kBar(c, 0.64, 0.35, 0.82, 0.2, 0.28, MAT.iron);
+    },
+    coral(c) {
+      const m = [0, "#ee795f"];
+      for (const [x,y,u,v] of [[0.47,0.85,0.52,0.23],[0.48,0.67,0.17,0.44],[0.19,0.47,0.16,0.23],[0.51,0.54,0.8,0.37],[0.79,0.4,0.85,0.18]])
+        kBar(c,x,y,u,v,0.14,m);
+    },
+    kelp(c) {
+      for (const [x,y,bend] of [[0.12,0.19,-0.14],[0.48,0.07,0.17],[0.86,0.29,-0.14]])
+        kPoly(c,[0.48,0.91, x+bend,0.6, x,y, x+0.10,0.39, 0.57,0.79], [0,"#376f47"]);
+    },
+    giant_clam(c) {
+      kPoly(c,[0.09,0.48, 0.15,0.2, 0.34,0.12, 0.5,0.17, 0.7,0.1, 0.89,0.23, 0.93,0.49, 0.59,0.8, 0.4,0.83], [0,"#bd8f9e"]);
+      for (const x of [0.22,0.49,0.77]) kBar(c,0.5,0.71,x,0.25,0.045,[0,"#efd3c1"]);
+      kDisc(c,0.50,0.62,0.16,[0,"#faf2dd"]); kBar(c,0.27,0.8,0.73,0.8,0.12,[0,"#986c87"]);
+    },
+    fallen_column(c,w,h) {
+      kBlock(c,0.09,0.18,w-0.18,h-0.36,MAT.stone,0.13,2);
+      kBlock(c,0.08,0.11,0.25,h-0.22,MAT.stone,0.04); kBlock(c,w-0.33,0.11,0.25,h-0.22,MAT.stone,0.04);
+      if (DETAIL) for (const y of [0.35,0.56]) line(c,[0.37,y,w-0.4,y],MAT.stone[2]);
+    },
     // ---- end #96
     // ---- #46 objects for existing settings: append above the end marker
     sluice_wheel(c) {
@@ -1482,7 +1523,7 @@ const Render2D = (() => {
     "pine_tree", "dead_tree", "palm_tree", "bush", "stump", "log", "cactus", "nest", "hedge", "fence", "palisade", "signpost", "tent", "cart", "scarecrow", "hitching_post", "archery_target", "training_dummy", "ballista", "anvil", "lever", "cannon", "capstan", "wheel", "mast", "rowboat", "spiral_stairs", "rope", "lantern", "candles", "street_lamp", "geyser", "banner"]);
   // One line per lane; a lane edits only its own.
   // #96 lane C (nine new settings)
-  ["dragon_eggs", "great_skull", "portrait", "dust_sheet", "grand_stair", "tall_clock", "harpsichord", "candelabra", "beached_hull", "contraband", "figurehead", "wind_bent_tree", "floating_rock", "mooring_post", "giant_table", "giant_chair", "giant_bed", "giant_tankard", "giant_hearth", "moonbloom", "wisp_light", "living_arch", "briar_throne", "plank_cot", "bucket", "key_rack", "stocks"].forEach((id) => KIT_ICONS.add(id));
+  ["dragon_eggs", "great_skull", "portrait", "dust_sheet", "grand_stair", "tall_clock", "harpsichord", "candelabra", "beached_hull", "contraband", "figurehead", "wind_bent_tree", "floating_rock", "mooring_post", "giant_table", "giant_chair", "giant_bed", "giant_tankard", "giant_hearth", "moonbloom", "wisp_light", "living_arch", "briar_throne", "plank_cot", "bucket", "key_rack", "stocks", "great_lamp", "signal_bell", "lobster_pots", "telescope", "coral", "kelp", "giant_clam", "fallen_column"].forEach((id) => KIT_ICONS.add(id));
   // #46 lane B (objects for existing settings)
   ["sluice_wheel", "pump_cylinder", "outfall_pipe"].forEach((id) => KIT_ICONS.add(id));
   let kitCache = new Map(), kitPx = 0, kitPass = 0, kitKeep = 0, kitSig = "", kitFull = -1, kitBuilt = 0, kitOff = false, kitDirect = false, kitSharp = false, kitProbe = false, kitEdge = 0;
