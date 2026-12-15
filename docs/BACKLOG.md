@@ -49,6 +49,12 @@ Rows 30 to 37 were added on 2026-12-12 for the art and content run, which also c
 | 35 | Plan-to-3D lift: the 2D plan rises into Bird's-eye | M | prototypes | [#100](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/100) | New on 2026-12-12. Idea N5, the research's highest-scored wow idea. Part of the art and content run |
 | 36 | Bird's-eye photo and diorama mode | M | prototypes | [#101](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/101) | New on 2026-12-12. Idea N6. Part of the art and content run |
 | 37 | Generated ambience in the walkthrough | S | first person | [#102](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/102) | New on 2026-12-12. Idea X3: sound made in code with Web Audio, off by default. Part of the art and content run |
+| 38 | Preview art directions on the current map | M | editor | [#164](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/164) | Compare the same doorway in three seasons, with the camera and grid held still. Carry the chosen materials through to the picture handed to players. |
+| 39 | Brush living edges onto terrain | M | 2D map | [#165](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/165) | Let moss trail down a wet ledge, snow collect on upper edges and foam hug rocks. Give a plain rectangle a history in one stroke. |
+| 40 | Stage a reversible landmark reveal | L | editor | [#166](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/166) | Cue the portal, drop a bridge and light a second crossing in one beat. Rehearse both views without making permanent edits. |
+| 41 | Make a matching scene plate and illustrated battle map | M | print | [#167](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/167) | Pair a framed view of the landmark with a hand-inked plan. Repeat the same arch, banners and silhouette so players can orient themselves across both. |
+| 42 | Print a replacement strip for a changed crossing | M | print | [#168](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/168) | Cut out only the part of a map that changes. Align a new crossing over the old one while the rest of the scene stays on the table. |
+| 43 | Peel away foreground scenery around a focal point | M | prototypes | [#169](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/169) | Let a GM tap the altar and watch only the trees and walls hiding it slide down into the model. Restore the complete scene on release. |
 
 ## Done
 
