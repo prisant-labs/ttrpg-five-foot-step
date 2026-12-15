@@ -466,7 +466,18 @@ const Render2D = (() => {
     note_pin(c, w, h) { const cx = w / 2, cy = h / 2; poly(c, [cx - 0.15, cy - 0.02, cx + 0.15, cy - 0.02, cx, cy + 0.36], "#f2c94c", INK); circ(c, cx, cy - 0.1, 0.21, "#f2c94c", INK); circ(c, cx, cy - 0.1, 0.07, INK); },
     monster_spawn(c, w, h) {
       const cx = w / 2, cy = h / 2;
-      poly(c, [cx - 0.32, cy - 0.36, cx - 0.1, cy - 0.2, cx - 0.27, cy - 0.04], "#c0392b", INK); poly(c, [cx + 0.32, cy - 0.36, cx + 0.1, cy - 0.2, cx + 0.27, cy - 0.04], "#c0392b", INK);
+      if (PRINT) {
+        // Print: a pink face with a heavy near-black outline and black eyes, so a monster spawn stands out on white paper.
+        const lw = c.lineWidth, face = (build) => { build(); c.fillStyle = "#e6b0aa"; c.fill(); c.strokeStyle = "#161616"; c.stroke(); };
+        c.lineWidth = lw * 1.8;
+        face(() => pathPts(c, [cx - 0.32, cy - 0.36, cx - 0.1, cy - 0.2, cx - 0.27, cy - 0.04], true, 0));
+        face(() => pathPts(c, [cx + 0.32, cy - 0.36, cx + 0.1, cy - 0.2, cx + 0.27, cy - 0.04], true, 0));
+        face(() => circPath(c, cx, cy + 0.03, 0.28, 0));
+        c.fillStyle = "#161616"; circPath(c, cx - 0.1, cy - 0.02, 0.055, 0); c.fill(); circPath(c, cx + 0.1, cy - 0.02, 0.055, 0); c.fill();
+        c.lineWidth = lw; if (DETAIL) thin(c, 0.8, () => { pathPts(c, [cx - 0.13, cy + 0.15, cx - 0.045, cy + 0.11, cx + 0.045, cy + 0.15, cx + 0.13, cy + 0.11], false, 0); c.strokeStyle = "#161616"; c.stroke(); });
+        return;
+      }
+      poly(c,[cx - 0.32, cy - 0.36, cx - 0.1, cy - 0.2, cx - 0.27, cy - 0.04], "#c0392b", INK); poly(c, [cx + 0.32, cy - 0.36, cx + 0.1, cy - 0.2, cx + 0.27, cy - 0.04], "#c0392b", INK);
       circ(c, cx, cy + 0.03, 0.28, "#c0392b", INK); circ(c, cx - 0.1, cy - 0.02, 0.055, "#f6f2e8"); circ(c, cx + 0.1, cy - 0.02, 0.055, "#f6f2e8");
       if (DETAIL) thin(c, 0.8, () => line(c, [cx - 0.13, cy + 0.15, cx - 0.045, cy + 0.11, cx + 0.045, cy + 0.15, cx + 0.13, cy + 0.11], "#f6f2e8"));
     },
@@ -1318,9 +1329,10 @@ const Render2D = (() => {
   FIGS.dragon.crop = [1.85, -17, 24];
   // A token's ring colour by side, with a line pattern that says it again in Parchment and in a grey print: foe solid, ally doubled, neutral dashed.
   const SIDES = { foe: "#c8372d", ally: "#2f7fd0", neutral: "#d9a521" };
-  // Print draws the token's outline, side ring and badge in near black and darker colours, so they read on paper: foe a solid dark red, ally a dark blue with a white line down it, neutral light amber dashes on black.
+  // Print draws the token's outline, side ring and badge in near black and darker colours, so they read on paper: foe a solid dark red, ally a mid blue with a white line down it, neutral light amber dashes on black.
+  // In a grey print the foe ring comes out about grey 74 and the ally ring about grey 108, so the two still differ where the ally's white line is too thin to print.
   // The figure inside keeps the Print pen's grey: a darker figure drifts past the kit cache's 3-level gate for the biggest creatures drawn from a smaller copy (e2e/editor-kit-cache.cjs).
-  const PRINT_BOLD = "#161616", PRINT_SIDES = { foe: "#a8231a", ally: "#1f4f9e", neutral: "#f2b632" };
+  const PRINT_BOLD = "#161616", PRINT_SIDES = { foe: "#a8231a", ally: "#3576c4", neutral: "#f2b632" };
   const sideOf = (o) => { const s = o && o.props && o.props.side; return s === "ally" || s === "neutral" ? s : "foe"; };
   const creatureR = (cr, w, h) => (cr.size === "T" ? 0.27 : Math.min(w, h) / 2 - 0.07);
   /** The map painter: each call draws with the shading kit, in cell units, taking the figure's drawing units through the crop (cx, cy) at scale s. */

@@ -20,7 +20,7 @@
 // Creatures (#37) are drawn by the same repaint: the ring stroke and the cached figure of a token that straddles the edge of a repaint rectangle. The samples hold no
 // creature (the generators never place one), so one more map is built here: a room with tokens of every size standing close together, mixed sides, numbered. It runs
 // under the same RUN_MAX limits.
-// For every sample map, every level, Tactical, Parchment and Painted, at 32 and 13.5 pixels a cell, it makes edits the way the editor does (moves
+// For every sample map, every level, Tactical, Parchment, Painted and Print, at 32 and 13.5 pixels a cell, it makes edits the way the editor does (moves
 // an object, paints a floor, each with the dirty rectangle the editor marks), each from a freshly drawn level, starting with the objects and cells
 // nearest the top left, where a repaint rectangle's edge falls on the level's own edge.
 // In Painted the floor types are filled in order of first appearance and overlap by a hair, so a paint that changes the order of the types a level
