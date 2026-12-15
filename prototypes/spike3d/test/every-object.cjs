@@ -1,13 +1,15 @@
 // Photographs every catalog object on test/out/every-object.json, one close-up each, so a colour or model change can be compared object by object.
 // From this folder: npm install, node test/make-every-object.cjs, then
-//   node test/every-object.cjs <outDir> [page.html]        page.html defaults to index.html; pass a saved copy of an older page to photograph "before".
+//   node test/every-object.cjs <outDir> [page.html] [--style parchment]        page.html defaults to index.html; pass a saved copy of an older page to photograph "before".
+// --style puts the editor's Style (gridwalk.style) in localStorage, as the editor does: with parchment the page draws the overview in ink (#99), so every object is photographed in ink.
 // Every shot uses Reduce motion, so flames and particles hold one pose and the pictures repeat. Playwright's own Chromium with SwiftShader, never Edge.
 const { chromium } = require('playwright');
 const fs = require('fs'), path = require('path'), http = require('http');
 const { guard, assertNone } = require('./no-external.cjs');
 const root = __dirname.replace(/[\\/]test$/, '');
-const outDir = path.resolve(process.argv[2] || path.join(root, 'test', 'out', 'every'));
-const pageFile = process.argv[3] ? path.resolve(process.argv[3]) : path.join(root, 'index.html');
+const si = process.argv.indexOf('--style'), style = si > 0 ? process.argv[si + 1] : null, pos = process.argv.filter((a, i) => i > 1 && !(si > 0 && (i === si || i === si + 1)));
+const outDir = path.resolve(pos[0] || path.join(root, 'test', 'out', 'every'));
+const pageFile = pos[1] ? path.resolve(pos[1]) : path.join(root, 'index.html');
 fs.mkdirSync(outDir, { recursive: true });
 
 // Regression check (#157 review): every object that blocks walking in the editor must be in the viewer's BLOCKS, or Bird's-eye Walk lets the walker pass through it.
@@ -45,6 +47,7 @@ const srv = http.createServer((req, res) => {
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text().slice(0, 200)); });
   page.on('pageerror', (e) => errors.push('pageerror: ' + e.message));
   await guard(page);
+  if (style) await page.addInitScript((s) => { localStorage.setItem('gridwalk.style', JSON.stringify(s)); }, style);
   await page.goto('http://localhost:8125/__page.html'); await page.waitForTimeout(1000);
   await page.setInputFiles('#file', path.join(root, 'test', 'out', 'every-object.json')); await page.waitForTimeout(2500);
   await page.evaluate(() => { for (const id of ['bar', 'info', 'help']) document.getElementById(id).style.display = 'none'; });
@@ -53,7 +56,7 @@ const srv = http.createServer((req, res) => {
     await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(r)))));
     await page.screenshot({ path: path.join(outDir, id + '.png'), clip: { x: 460, y: 245, width: 360, height: 270 } });
   }
-  console.log('photographed', Object.keys(slots).length, 'to', outDir, 'errors', JSON.stringify(errors));
+  console.log('photographed', Object.keys(slots).length, 'to', outDir, 'style', style, 'ink', await page.evaluate(() => (Spike.ink ? Spike.ink.on : null)), 'calls', await page.evaluate(() => Spike.info().calls), 'errors', JSON.stringify(errors));
   assertNone();
   await browser.close(); srv.close();
 })().catch((e) => { console.error('FAILED', e); srv.close(); process.exit(1); });
