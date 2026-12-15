@@ -40,7 +40,7 @@ The "Base" column is the frozen base list in `tests/content/base.json` (the rows
 - New map: the setting picker opens on start, from File (Pick a setting) and from the map's menu (New map from a setting), with a Blank canvas section and a Style dropdown on its category row
 - Share: the Share dialog offers the link (when the map has one), File (.json) and Image (.png). The link regenerates a generated map from its setting, seed and options (`GENERATOR_VERSION`, `encodeLink`, `decodeLink`, `recoverLink` in the core). The phase 2 app gets the functions through `npm run sync-core` and has no Share button yet
 
-Dragon's lair is available in the Underground picker. Its cave generator places a hoard on the first level when nine by seven free squares fit. The Dungeon prebuilt group holds its three rooms.
+Dragon's lair is available in the Underground picker. Its cave generator places a hoard on the first level when nine by seven free squares fit. The Dungeon prebuilt group holds its three rooms. Haunted manor, Pirate cove and Sky island are in the Buildings, Sea and shore and Wilderness groups of the setting picker. Each has three stampable scenes, in the Buildings, Outdoors and Nature prebuilt groups respectively. The manor's ground floor opens on a foyer with the grand stair, and on a map of several floors the stairs to the next floor stand beside it.
 
 ## Adding content
 
