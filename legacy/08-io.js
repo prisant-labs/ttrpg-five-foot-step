@@ -317,11 +317,11 @@ const IO = (() => {
     try { window.print(); } catch (err) { clearPrintPages(); throw err; }
   }
   /** Save canvases as PNG files through the same route as the map image: name-1.png, name-2.png. Resolves true, false (no download route) or null (declined). */
-  async function savePages(pages, base) {
+  async function savePages(pages, base, first = 1) {
     for (let i = 0; i < pages.length; i++) {
       const blob = await new Promise((res) => pages[i].toBlob(res, "image/png"));
       if (!blob) return false;
-      const ok = await saveBlob(await pngAtDpi(blob, PRINT_DPI), base + "-" + (i + 1) + ".png");
+      const ok = await saveBlob(await pngAtDpi(blob, PRINT_DPI), base + "-" + (first + i) + ".png");
       if (!ok) return ok;
     }
     return true;
@@ -393,8 +393,271 @@ const IO = (() => {
     });
   }
 
+  /* Mat references use print pixels throughout. Only the prepared level supplies marks and notes. */
+  function colName(index) {
+    let name = "";
+    for (let n = index + 1; n > 0; n = Math.floor((n - 1) / 26)) name = String.fromCharCode(65 + (n - 1) % 26) + name;
+    return name;
+  }
+  function matLevel(level, player) {
+    if (player) return playerView(level);
+    const objects = level.objects.filter((o) => !CATALOG_BY_ID[o.typeId]?.creature);
+    return Object.assign({}, level, { objects, cells: level.cells.map((row) => row.slice()) });
+  }
+  const MAT_MARGIN = SB_MARGIN * PRINT_DPI, MAT_MIN = 0.3 * PRINT_DPI;
+  const MAT_LEFT = MAT_MARGIN + 96, MAT_TOP = MAT_MARGIN + 214, MAT_LINE = 49;
+  const MAT_TINTS = ["#d0d0d0", "#d8d8d8", "#e0e0e0", "#e8e8e8", "#f0f0f0", "#f7f7f7"];
+  const MAT_FAMILIES = { hazard: "triangle", light: "diamond", marker: "square", connector: "square" };
+  const MAT_EDGES = { wall: ["", "Wall"], wood: ["D", "Wood door"], iron: ["I", "Iron door"], double: ["DD", "Double door"],
+    portcullis: ["#", "Portcullis"], barred: ["=", "Barred door"], curtain: ["~", "Curtain"], archway: ["∩", "Archway"],
+    window: ["W", "Window"], slit: ["WS", "Arrow slit"], stained: ["WG", "Stained glass"], secret: ["S", "Secret door"] };
+  function matEdge(e) {
+    const door = e.type === "door", key = door ? (DOOR_VARIANTS.includes(e.variant) ? e.variant : "wood")
+      : e.type === "window" && WINDOW_VARIANTS.includes(e.variant) ? e.variant : e.type;
+    const [mark, name] = MAT_EDGES[key] || MAT_EDGES.wall;
+    if (door && e.state === "locked") return { mark: mark + "L", name: "Locked " + name.toLowerCase() };
+    if (door && e.state === "open" && key !== "archway") return { mark: mark + "′", name: "Open " + name.toLowerCase() };
+    return { mark, name };
+  }
+  function matTint(id) {
+    const terrain = TERRAIN_BY_ID[id], rgb = parseInt((terrain?.color || "#999999").slice(1), 16);
+    const grey = 0.2126 * (rgb >> 16) + 0.7152 * ((rgb >> 8) & 255) + 0.0722 * (rgb & 255);
+    return MAT_TINTS[Math.min(5, Math.floor(grey * 6 / 256))];
+  }
+  function matObjectKeys(level) {
+    const keys = new Map(), groups = new Map();
+    for (const o of level.objects) {
+      if (keys.has(o.typeId)) continue;
+      const e = CATALOG_BY_ID[o.typeId], name = e?.name || o.typeId;
+      const shape = MAT_FAMILIES[e?.connector ? "connector" : e?.category] || "circle";
+      const mark = name.charAt(0).toUpperCase() || "?", key = { name, shape, mark };
+      keys.set(o.typeId, key);
+      const family = shape + mark;
+      if (!groups.has(family)) groups.set(family, []);
+      groups.get(family).push(key);
+    }
+    for (const group of groups.values()) if (group.length > 1) group.forEach((key, i) => { key.mark += i + 1; });
+    return keys;
+  }
+  const matCoord = (x, y) => colName(x) + (y + 1);
+  const matShort = (str) => {
+    const s = String(str).replace(/\s+/g, " ").trim();
+    return s.length > 55 ? s.slice(0, 54) + "…" : s;
+  };
+
+  // Each section owns its key. Border edges belong on both sheets when a cut runs along the edge.
+  function matSection(level, bounds, edgeIndex, objects, keys) {
+    const { x, y, w, h } = bounds, marks = [], walls = [], notes = [], badges = new Map();
+    const swatches = new Map(), symbols = new Map(), tintById = new Map();
+    const edge = (cx, cy, side, floor, neighbour) => {
+      const explicit = edgeIndex.get((cy * (level.width + 1) + cx) * 2 + (side === "w" ? 1 : 0));
+      if (!explicit && !!floor === !!neighbour) return;
+      const symbol = explicit || MAT_WALL, item = { x: cx - x, y: cy - y, side, symbol };
+      (symbol.mark ? marks : walls).push(item);
+      symbols.set(symbol.name, symbol);
+    };
+    const note = (cx, cy, text, dest) => {
+      const id = notes.length + 1, pos = matCoord(cx, cy);
+      if (!badges.has(pos)) badges.set(pos, { x: cx - x, y: cy - y, id });
+      notes.push({ name: id + ". " + pos + "  " + matShort(text), dest });
+    };
+    for (let cy = y; cy < y + h; cy++) for (let cx = x; cx < x + w; cx++) {
+      const row = level.cells[cy], cell = row[cx];
+      edge(cx, cy, "n", cell, level.cells[cy - 1]?.[cx]);
+      edge(cx, cy, "w", cell, row[cx - 1]);
+      if (cx === x + w - 1) edge(cx + 1, cy, "w", cell, row[cx + 1]);
+      if (cy === y + h - 1) edge(cx, cy + 1, "n", cell, level.cells[cy + 1]?.[cx]);
+      if (!cell) continue;
+      const id = cell.terrainId;
+      if (!tintById.has(id)) {
+        const tint = matTint(id);
+        tintById.set(id, tint);
+        if (!swatches.has(tint)) swatches.set(tint, []);
+        swatches.get(tint).push(TERRAIN_BY_ID[id]?.name || id);
+      }
+      if (cell.difficult) symbols.set("difficult", { hatch: true, name: "Difficult ground" });
+      if (cell.note) note(cx, cy, cell.note);
+    }
+    const occupants = new Map(), footprints = [];
+    for (const o of objects) {
+      const [ow, oh] = effSize(o), cx = Math.max(x, o.x), cy = Math.max(y, o.y);
+      if (cx >= Math.min(x + w, o.x + ow) || cy >= Math.min(y + h, o.y + oh)) continue;
+      if (ow > 1 || oh > 1) footprints.push({ x: o.x - x, y: o.y - y, w: ow, h: oh });
+      // Repeat the key mark at the first visible square when the rest is on another sheet.
+      const key = keys.get(o.typeId), pos = matCoord(cx, cy);
+      symbols.set("object-" + o.typeId, key);
+      if (!occupants.has(pos)) occupants.set(pos, { x: cx - x, y: cy - y, keys: [] });
+      occupants.get(pos).keys.push(key);
+      if (o.props?.label) note(cx, cy, o.props.label);
+      if (CATALOG_BY_ID[o.typeId]?.dmOnly && o.props?.trapDC != null) note(cx, cy, key.name + " DC " + o.props.trapDC);
+      if (isConnector(o) && o.props?.linkedLevelId) note(cx, cy, key.name, o.props.linkedLevelId);
+    }
+    for (const p of occupants.values()) if (p.keys.length > 2) note(x + p.x, y + p.y, p.keys.map((k) => k.name).join(", "));
+    const legend = [];
+    for (const [tint, names] of swatches) {
+      let line = "";
+      for (const name of names) {
+        if (line && line.length + name.length > 28) { legend.push({ tint, name: line }); line = ""; }
+        line += (line ? ", " : "") + name;
+      }
+      legend.push({ tint, name: line });
+    }
+    legend.push(...symbols.values());
+    return Object.assign({}, bounds, { walls, marks, notes, legend, badges, occupants, footprints, tintById });
+  }
+  const MAT_WALL = { mark: "", name: "Wall" };
+  function matLayout(level, paper) {
+    const sheet = PAPERS[paper] || PAPERS.letter, width = sheet.w - MAT_MARGIN - MAT_LEFT - 12;
+    const bottom = sheet.h - MAT_MARGIN - 66, room = bottom - MAT_TOP - 102;
+    const edgeIndex = new Map(), keys = matObjectKeys(level);
+    for (const e of level.edges) edgeIndex.set((e.y * (level.width + 1) + e.x) * 2 + (e.side === "w" ? 1 : 0), matEdge(e));
+    const section = (bounds) => matSection(level, bounds, edgeIndex, level.objects, keys);
+    const maxCols = Math.floor(width / MAT_MIN), maxRows = Math.floor((room - MAT_LINE * 4) / MAT_MIN);
+    let cell = MAT_MIN, sections = [];
+    if (level.width <= maxCols && level.height * MAT_MIN <= room) {
+      const s = section({ x: 0, y: 0, w: level.width, h: level.height });
+      const rows = Math.ceil((s.legend.length + s.notes.length) / 3);
+      const fit = Math.floor(Math.min(width / s.w, (room - rows * MAT_LINE) / s.h));
+      if (fit >= MAT_MIN) { cell = fit; sections = [s]; }
+    }
+    if (!sections.length) {
+      const nx = Math.ceil(level.width / maxCols), ny = Math.ceil(level.height / maxRows);
+      for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+        const x = Math.floor(level.width * i / nx), y = Math.floor(level.height * j / ny);
+        sections.push(section({ x, y, w: Math.floor(level.width * (i + 1) / nx) - x, h: Math.floor(level.height * (j + 1) / ny) - y }));
+      }
+    }
+    if (sections.length > 1) {
+      const fits = sections.map((s) => {
+        const rows = Math.ceil((s.legend.length + s.notes.length) / 3);
+        return Math.floor(Math.min(width / s.w, (room - rows * MAT_LINE) / s.h));
+      });
+      cell = Math.max(MAT_MIN, Math.min(...fits));
+    }
+    const pages = [];
+    sections.forEach((s, index) => {
+      let offset = 0;
+      const n = s.legend.length + s.notes.length;
+      do {
+        const grid = offset === 0, top = MAT_TOP + (grid ? cell * s.h : 0) + 80;
+        const capacity = 3 * Math.max(1, Math.floor((bottom - top) / MAT_LINE));
+        pages.push({ section: index, grid, top, offset, end: Math.min(n, offset + capacity) });
+        offset += capacity;
+      } while (offset < n);
+    });
+    return { sheet, cell, sections, pages, count: pages.length };
+  }
+
+  function matPageFrame(c, sheet, title, subtitle, footer = "Print at 100% (actual size). This sheet is not to scale.") {
+    const x = MAT_MARGIN, width = sheet.w - 2 * x;
+    c.fillStyle = "#161616"; c.font = "bold 65px serif"; c.fillText(title, x, x + 51, width);
+    c.font = "33px sans-serif"; c.fillText(subtitle, x, x + 114, width);
+    c.fillStyle = "#555"; c.font = "31px sans-serif"; c.fillText(footer, x, sheet.h - MAT_MARGIN, width);
+  }
+  function matMark(c, key, x, y, size) {
+    c.save(); c.translate(x, y); c.scale(size, size);
+    c.lineWidth = 0.065; c.strokeStyle = "#222"; c.fillStyle = "white"; c.beginPath();
+    if (key.tint) { c.fillStyle = key.tint; c.rect(-0.53, -0.4, 1.06, 0.8); }
+    else if (key.hatch) {
+      c.moveTo(-0.48, 0.23); c.lineTo(-0.12, -0.23); c.moveTo(-0.18, 0.23); c.lineTo(0.18, -0.23);
+    } else if (key.shape === "triangle") {
+      c.moveTo(0, -0.64); c.lineTo(0.65, 0.48); c.lineTo(-0.65, 0.48); c.closePath();
+    } else if (key.shape === "diamond") {
+      c.moveTo(0, -0.64); c.lineTo(0.66, 0); c.lineTo(0, 0.64); c.lineTo(-0.66, 0); c.closePath();
+    } else if (key.shape === "circle") c.arc(0, 0, 0.53, 0, Math.PI * 2);
+    else if (key.shape || key.mark) c.rect(-0.59, -0.4, 1.18, 0.8);
+    else { c.lineWidth = 0.18; c.moveTo(-0.59, 0); c.lineTo(0.59, 0); }
+    const edge = key.mark && !key.shape;
+    if (edge) c.fillStyle = "#222";
+    c.fill(); c.stroke();
+    if (key.mark) {
+      c.fillStyle = edge ? "white" : "#111"; c.textAlign = "center"; c.textBaseline = "middle";
+      c.font = key.shape === "triangle" ? "bold 0.48px sans-serif" : "bold 0.65px sans-serif";
+      c.fillText(key.mark, 0, key.shape === "triangle" ? 0.14 : 0.03, 0.93);
+    }
+    c.restore();
+  }
+  function drawMatGrid(c, level, s, cell) {
+    const left = MAT_LEFT, top = MAT_TOP;
+    c.save(); c.translate(left, top);
+    c.font = "bold 32px sans-serif"; c.fillStyle = "#333"; c.textAlign = "center";
+    for (let x = 0; x < s.w; x++) c.fillText(colName(s.x + x), (x + 0.5) * cell, -25);
+    c.textAlign = "right"; c.textBaseline = "middle";
+    for (let y = 0; y < s.h; y++) c.fillText(s.y + y + 1, -24, (y + 0.5) * cell);
+    for (let y = 0; y < s.h; y++) for (let x = 0; x < s.w; x++) {
+      const tile = level.cells[s.y + y][s.x + x];
+      if (!tile) continue;
+      c.fillStyle = s.tintById.get(tile.terrainId); c.fillRect(x * cell, y * cell, cell, cell);
+      if (tile.difficult) matMark(c, { hatch: true }, (x + 0.24) * cell, (y + 0.78) * cell, 36);
+    }
+    // One lightly hatched outline per object. Clip at the paper cut without inventing an end there.
+    c.save(); c.beginPath(); c.rect(0, 0, s.w * cell, s.h * cell); c.clip();
+    for (const f of s.footprints) {
+      const inset = cell * 0.09, x = f.x * cell + inset, y = f.y * cell + inset;
+      const w = f.w * cell - 2 * inset, h = f.h * cell - 2 * inset;
+      c.save(); c.translate(x, y); c.strokeStyle = "#777"; c.lineWidth = 3;
+      c.strokeRect(0, 0, w, h); c.beginPath(); c.rect(0, 0, w, h); c.clip();
+      c.strokeStyle = "#b2b2b2"; c.lineWidth = 2; c.beginPath();
+      for (let dx = -h; dx < w; dx += cell * 0.34) { c.moveTo(dx, h); c.lineTo(dx + h, 0); }
+      c.stroke(); c.restore();
+    }
+    c.restore();
+    c.strokeStyle = "#aaa"; c.lineWidth = 1.8; c.beginPath();
+    for (let x = 0; x <= s.w; x++) { c.moveTo(x * cell, 0); c.lineTo(x * cell, s.h * cell); }
+    for (let y = 0; y <= s.h; y++) { c.moveTo(0, y * cell); c.lineTo(s.w * cell, y * cell); }
+    c.stroke();
+    c.strokeStyle = "#161616"; c.lineWidth = 8; c.lineCap = "square"; c.beginPath();
+    for (const list of [s.walls, s.marks]) for (const e of list) {
+      c.moveTo(e.x * cell, e.y * cell); c.lineTo((e.x + (e.side === "n")) * cell, (e.y + (e.side === "w")) * cell);
+    }
+    c.stroke();
+    for (const e of s.marks) matMark(c, e.symbol, (e.x + (e.side === "n" ? 0.5 : 0)) * cell, (e.y + (e.side === "w" ? 0.5 : 0)) * cell, Math.min(55, cell * 0.39));
+    for (const { x, y, keys } of s.occupants.values()) {
+      keys.slice(0, 2).forEach((key, i) => matMark(c, key, (x + (keys.length === 1 ? 0.5 : 0.28 + i * 0.44)) * cell,
+        (y + 0.5) * cell, Math.min(76, cell * (keys.length === 1 ? 0.55 : 0.33))));
+    }
+    c.font = "bold 26px sans-serif"; c.fillStyle = "#161616"; c.textAlign = "right";
+    for (const b of s.badges.values()) c.fillText(b.id, (b.x + 1) * cell - 6, (b.y + 0.22) * cell);
+    c.restore();
+  }
+  // map supplies display names only. A Player handout never draws a name from the map or its levels.
+  function drawMatPage(level, layout, index, map, levelIndex, player) {
+    const { sheet, cell, sections, pages } = layout, p = pages[index], s = sections[p.section];
+    const cv = document.createElement("canvas"); cv.width = sheet.w; cv.height = sheet.h;
+    const c = cv.getContext("2d"); c.fillStyle = "white"; c.fillRect(0, 0, cv.width, cv.height);
+    const title = player ? "Player copy, level " + (levelIndex + 1) + " of " + map.levels.length : map.name + "  /  " + level.name + "  ·  DM copy";
+    const cols = s.w === 1 ? "Column " + colName(s.x) : "Columns " + colName(s.x) + "–" + colName(s.x + s.w - 1);
+    const rows = s.h === 1 ? "Row " + (s.y + 1) : "Rows " + (s.y + 1) + "–" + (s.y + s.h);
+    const section = sections.length > 1 ? "Section " + (p.section + 1) + " of " + sections.length + "   ·   " : "";
+    matPageFrame(c, sheet, title, section + cols + "   ·   " + rows + (p.grid ? "" : "   ·   Key continued"));
+    if (p.grid) drawMatGrid(c, level, s, cell);
+    const width = (sheet.w - 2 * MAT_MARGIN) / 3;
+    c.fillStyle = "#222"; c.font = "bold 34px sans-serif";
+    c.fillText(p.end ? "Map key" : "Empty grid", MAT_MARGIN, p.top);
+    for (let j = p.offset; j < p.end; j++) {
+      const row = j < s.legend.length ? s.legend[j] : s.notes[j - s.legend.length];
+      const k = j - p.offset, x = MAT_MARGIN + k % 3 * width, y = p.top + (1 + Math.floor(k / 3)) * MAT_LINE;
+      let name = row.name;
+      if (row.dest) {
+        const target = map.levels.find((l) => l.id === row.dest);
+        if (target && !player) name += " → " + matShort(target.name);
+        if (target && player && !/stairs (up|down)$/i.test(name) && target.elevation !== level.elevation) name += target.elevation > level.elevation ? " up" : " down";
+      }
+      const symbol = j < s.legend.length;
+      if (symbol) matMark(c, row, x + 25, y - 9, 35);
+      c.fillStyle = "#222"; c.font = "32px sans-serif"; c.fillText(name, x + (symbol ? 58 : 0), y, width - (symbol ? 78 : 18));
+    }
+    return cv;
+  }
+  function matPages(map, levelIndex, player, paper) {
+    const level = matLevel(map.levels[levelIndex], player), layout = matLayout(level, paper);
+    const titles = { name: map.name, levels: map.levels.map(({ id, name, elevation }) => ({ id, name, elevation })) };
+    return { count: layout.count, layout, draw: (i) => drawMatPage(level, layout, i, titles, levelIndex, player) };
+  }
+
   return { init, save, exportPng, noteChange: () => markDirty(), pickFile, loadText, loadFile, markClean, flushAutosave, peekAutosave, restoreAutosave, selfCheck, toJSON, fileName, isDirty: () => dirty,
-    clearPrintPages, printPages, savePages, standeeItems, standeeLayout, standeePages, standeeSize };
+    clearPrintPages, printPages, savePages, standeeItems, standeeLayout, standeePages, standeeSize,
+    colName, matLevel, matLayout, matPages, drawMatPage, matPageFrame };
 })();
 
 /* ======================================================================

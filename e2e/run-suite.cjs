@@ -39,6 +39,7 @@ const SCRIPTS = [
   'editor-library-rows.cjs',
   'editor-rotate-badge.cjs',
   'editor-settings-new.cjs',
+  'editor-mat-sheet.cjs',
   // ---- end lane C
 ];
 function run(cmd, args) {
