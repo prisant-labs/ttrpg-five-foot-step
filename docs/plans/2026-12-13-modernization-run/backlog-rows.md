@@ -1,6 +1,6 @@
 # Backlog rows for the modernization run
 
-These are drafts for [docs/BACKLOG.md](../../BACKLOG.md). Stage R1.0 (start line) of [the plan](../2026-12-13-modernization-run.md) adds them after the owner approves. The last row on 2026-12-13 is 37. The art and content run may add rows first, so the numbers below are the next free ones and may shift.
+These are drafts for [docs/BACKLOG.md](../../BACKLOG.md). Stage R1.0 (start line) of [the plan](../2026-12-13-modernization-run.md) adds them after the owner approves. The last row on 2026-12-13 is 37. The art and content run may add rows first, so the numbers below are the next free ones and may shift. After the backlog refresh at the end of that run, the last row is 35, so these numbers move down when the plan is approved.
 
 The backlog's columns are `#`, Title, Size, Area, Issue and Why. Issue numbers do not exist yet.
 
