@@ -608,38 +608,56 @@ const Render2D = (() => {
     // ---- end #96
     // ---- #46 objects for existing settings: append above the end marker
     sluice_wheel(c) {
-      const red = ["#ff9476", "#dc503d"];
-      kBlock(c, 0.31, 0.64, 0.38, 0.26, MAT.iron);
-      kBar(c, 0.25, 0.29, 0.75, 0.65, 0.055, red);
-      kBar(c, 0.25, 0.65, 0.75, 0.29, 0.055, red);
-      kRing(c, 0.5, 0.47, 0.33, 0.115, red);
-      kDisc(c, 0.5, 0.47, 0.085, MAT.gold, 0);
+      const red = ["#ff9476", "#dc503d"], cx = 0.5, cy = 0.4, R = 0.3;
+      kBlock(c, 0.2, 0.62, 0.6, 0.28, MAT.iron, 0.06); kBlock(c, 0.36, 0.54, 0.28, 0.14, MAT.iron, 0.04);
+      if (DETAIL) thin(c, 0.6, () => { for (const x of [0.27, 0.73]) kDisc(c, x, 0.76, 0.035, MAT.metal, 16); circ(c, 0.5, 0.79, 0.03, MAT.iron[2]); });
+      for (let i = 0; i < 3; i++) { const a = 0.35 + i * Math.PI / 3, dx = Math.cos(a) * R, dy = Math.sin(a) * R; kBar(c, cx - dx, cy - dy, cx + dx, cy + dy, 0.05, red); }
+      kRing(c, cx, cy, R, 0.085, red);
+      if (DETAIL && !SKETCH) { c.save(); const a = Math.atan2(LY, LX); c.lineWidth = 0.03; c.beginPath(); c.arc(cx, cy, R + 0.02, a - 0.8, a + 0.8); c.strokeStyle = col(ramp(red[1])[3]); c.stroke(); c.restore(); }
+      kDisc(c, cx, cy, 0.095, MAT.gold); circ(c, cx, cy, 0.04, MAT.gold[2]);
     },
     pump_cylinder(c, w, h) {
-      const copper = [0, "#508f7b"];
-      kBlock(c, 0.18, 0.38 * h, 0.64, 0.54 * h, copper, 0.19, 2);
-      kBlock(c, 0.16, 0.71 * h, 0.68, 0.1 * h, MAT.clay, 0.05);
-      kBar(c, 0.72, 0.12 * h, 0.37, 0.63 * h, 0.13, MAT.metal);
-      kDisc(c, 0.37, 0.63 * h, 0.12, MAT.gold, 0);
+      const cx = 0.5, cy = 1.45, R = 0.36, vd = "#5a9c86";
+      kBlock(c, 0.1, 1.06, 0.8, 0.8, MAT.metal, 0.07);
+      if (DETAIL) thin(c, 0.6, () => { for (const [x, y] of [[0.17, 1.13], [0.83, 1.13], [0.17, 1.79], [0.83, 1.79]]) kDisc(c, x, y, 0.035, MAT.metal, 16); });
+      kBar(c, 0.06, 1.42, 0.4, 1.42, 0.14, ["#8dc4ad", vd]);
+      kDisc(c, cx, cy, R, [0, vd]);
+      if (DETAIL && !SKETCH) {
+        c.save(); const a = Math.atan2(-LY, -LX); c.lineWidth = 0.06; c.lineCap = "round"; c.globalAlpha *= 0.85; c.beginPath(); c.arc(cx, cy, R * 0.68, a - 0.7, a + 0.7); c.strokeStyle = "#d08a52"; c.stroke(); c.restore();
+        for (const [x, y] of [[0.62, 1.6], [0.34, 1.62], [0.64, 1.3]]) circ(c, x, y, 0.035, "#8fc9b0");
+      }
+      kRing(c, cx, cy, R - 0.02, 0.04, MAT.iron);
+      if (DETAIL) thin(c, 0.6, () => { for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4 + 0.4; circ(c, cx + Math.cos(a) * (R - 0.02), cy + Math.sin(a) * (R - 0.02), 0.022, MAT.metal[0]); } });
+      if (DETAIL) kDisc(c, cx, cy, 0.1, MAT.iron);
+      kBar(c, 0.8, 0.14, 0.4, 1.72, 0.08, MAT.metal);
+      kDisc(c, 0.47, cy, 0.075, MAT.gold); kDisc(c, 0.8, 0.14, 0.1, MAT.wood);
     },
     outfall_pipe(c, w, h) {
-      kBlock(c, 0.09, 0.19, w - 0.43, 0.62, MAT.clay, 0.1, 2);
-      kDisc(c, w - 0.43, 0.5, 0.4, MAT.clay, 0);
-      circ(c, w - 0.4, 0.5, 0.26, "#251c19");
-      if (DETAIL) thin(c, 0.85, () => line(c, [0.48, 0.2, 0.66, 0.45, 0.57, 0.48, 0.76, 0.73], MAT.clay[2]));
+      const mx = 1.58, my = 0.5, ink = "#251c19";
+      poly(c, [1.3, 0.8, 1.6, 0.84, 1.78, 1.02, 1.5, 1.03, 1.28, 0.95], "#5e8c34");
+      poly(c, [1.7, 0.6, 1.98, 0.64, 2.14, 0.8, 1.9, 0.86, 1.68, 0.76], "#27414d");
+      kBlock(c, 0.09, 0.2, 1.15, 0.6, MAT.clay, 0.1, 2);
+      thin(c, 0.7, () => { for (const x of [0.5, 0.88]) kBlock(c, x, 0.16, 0.08, 0.68, MAT.clay, 0.02); });
+      if (DETAIL) thin(c, 0.85, () => line(c, [0.64, 0.2, 0.76, 0.42, 0.68, 0.48, 0.86, 0.8], MAT.clay[2]));
+      poly(c, [0.6, 0.2, 0.72, 0.2, 0.68, 0.3], "#2a1a12");
+      kBlock(c, 1.14, 0.1, 0.18, 0.8, MAT.clay, 0.04);
+      kDisc(c, mx, my, 0.34, MAT.clay, 0);
+      circ(c, mx, my, 0.23, ink);
+      if (DETAIL) thin(c, 0.6, () => { for (const y of [0.2, 0.5, 0.8]) kDisc(c, 1.23, y, 0.03, MAT.iron, 16); });
+      circ(c, mx + LX * 0.05, my + LY * 0.05, 0.14, "#0d0908");
+      if (DETAIL && !SKETCH) { c.save(); const a = Math.atan2(-LY, -LX); c.lineWidth = 0.035; c.beginPath(); c.arc(mx, my, 0.23, a - 0.9, a + 0.9); c.strokeStyle = col(ramp(MAT.clay[1])[0]); c.stroke(); c.restore(); }
     },
     silt_fan(c, w, h) {
-      const silt = "#d9bd8a";
-      // The broad forks carry the direction even when the fine deposits disappear at map zoom.
-      for (let i = 0; i < 3; i++) {
-        const y = (0.17 + i * 0.32) * h, bend = (0.34 + i * 0.13) * h;
-        poly(c, [0.03 * w, 0.27 * h, 0.36 * w, bend - 0.07 * h, 0.68 * w, y - 0.025 * h, 0.94 * w, y,
-          0.66 * w, y + 0.045 * h, 0.36 * w, bend + 0.04 * h], silt);
-        if (DETAIL) {
-          const tip = (0.78 + 0.12 * hash(i, 2, 17)) * w;
-          poly(c, [0.55 * w, (bend + y) / 2, tip, y + 0.12 * h, 0.66 * w, y + 0.035 * h], silt);
-        }
+      // A fan spreading from the pipe's mouth at the left edge: wet dark silt near the source, paler drying tips. Parchment inks it boldly; Tactical and Painted lay it in softly so it stays under the bloodstain's weight.
+      const k = SKETCH ? ["#a98a58", "#6c5030", "#33240f"] : ["#dcc796", "#b8955c", "#7a5c36"], fan = (r0, a0, a1, n) => { const p = [0, 0.5 - 0.1 * r0]; for (let i = 0; i <= n; i++) { const a = a0 + (a1 - a0) * i / n, r = r0 * [1, 0.93, 0.86, 0.93][i % 4]; p.push(r * Math.cos(a), 0.5 + r * Math.sin(a)); } p.push(0, 0.5 + 0.1 * r0); return p; }, P = fan(1.8, -0.2, 1, 12);
+      c.save(); if (!SKETCH) c.globalAlpha *= 0.25;
+      poly(c, P, k[0], SKETCH ? INK : "rgba(70,48,24,.6)"); poly(c, fan(1.2, -0.15, 0.95, 8), k[1], SKETCH ? INK : null); poly(c, fan(0.62, -0.1, 0.9, 4), k[2]);
+      if (DETAIL) {
+        pathPts(c, P, true, 0); c.clip();
+        thin(c, 0.7, () => { for (const r of [0.7, 1.0, 1.35, 1.65]) { c.beginPath(); c.arc(0, 0.5, r, -0.2, 1); c.strokeStyle = col(SKETCH ? INK : "#8a6c40"); c.stroke(); } });
+        for (let i = 0; i < 7; i++) { const r = 0.95 + 0.7 * hash(i, 3, 17), a = 0.05 + 0.8 * hash(i, 5, 19); circ(c, r * Math.cos(a), 0.5 + r * Math.sin(a), 0.025 + 0.02 * hash(i, 7, 23), "#4a3820"); }
       }
+      c.restore();
     },
     // ---- end #46
   };
