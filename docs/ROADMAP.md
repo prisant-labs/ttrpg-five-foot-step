@@ -56,6 +56,8 @@ All of these are data entries; none changes the save format.
 | A wilderness setting | `add(...)` with `wild({...})` in `01-model.js` | No other table. Pick ground, patches, water, sites, flora, scatter, hazards |
 | A built or cave setting | `add(...)` with `bsp_rooms` or `cellular_caves` | Room themes from `ROOMS`, or a dressing from `CAVE_DECOR`, in `06-generators.js` |
 
+A new setting also adds its Parchment paper and ink to the `PARCHMENT` table in `prototypes/spike3d/index.html`, because Bird's-eye draws its ink view from that table. `tests/viewer-parchment.test.ts` fails until the row is there.
+
 ### Where rows go: one block per lane
 
 Three lanes add content at the same time (#37 creatures, #46 objects and rooms for existing settings, #96 new settings), so every shared table has a marked block per lane. A lane appends rows only directly above its own end marker, and never edits another lane's lines. That keeps each lane's change in its own lines, so git merges the lanes without conflicts.
