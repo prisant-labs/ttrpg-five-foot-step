@@ -108,6 +108,9 @@ const SETTINGS = { // the look each setting brings; ids match the editor's setti
   city: { wall: ["#8a5a48", "#4d3a34"], door: "#7f552a", sky: "#87a6c4", fog: "#a9aeb8", dens: 0.014, amb: 0.8 },
   dwarven: { wall: ["#6b6259", "#3b342e"], door: "#6d7178", sky: null, fog: "#0b0806", dens: 0.08, amb: 0.28 },
   lair: { wall: ["#80645a", "#392927"], door: "#775039", sky: null, fog: "#140806", dens: 0.09, amb: 0.22 },
+  manor: { wall: ["#87737d", "#675762"], door: "#78513d", sky: null, fog: "#0c0c12", dens: 0.07, amb: 0.3 },
+  cove: { wall: ["#81888b", "#505960"], door: "#73533b", sky: null, fog: "#0d1a22", dens: 0.06, amb: 0.35 },
+  sky_island: { wall: ["#9d9c99", "#686e7a"], door: "#836446", sky: "#82b7dd", fog: "#d8e6f2", dens: 0.02, amb: 0.95 },
   elven: { wall: ["#7c8a72", "#3f5a3a"], door: "#a98a55", sky: "#a9d2c0", fog: "#b7d3bd", dens: 0.018, amb: 0.75 },
 };
 const TERRAIN = {"stone": "#8f949d", "cobblestone": "#a69f92", "dirt": "#977650", "grass": "#74a25a", "wood_planks": "#bd9159", "water": "#5d9ad0", "mud": "#725a45", "rubble": "#807b73", "sand": "#d9c58f", "snow": "#e4ebf2", "ice": "#b5d9ea", "marble": "#d6d2ca", "tile": "#b7a288", "carpet": "#96383d", "brick": "#a06450", "gravel": "#a39d92", "moss": "#6c8c4e", "swamp": "#5b7150", "shallows": "#8cc2da", "basalt": "#4d4a50", "ash": "#8b8682", "farmland": "#86603c", "cave": "#7b746c", "leaves": "#a5743a", "straw": "#d1b558"};
@@ -120,12 +123,12 @@ const C = { wood: 0xa9773f, woodD: 0x6b4622, woodL: 0xcb9d5f, stone: 0x9ea3aa, s
 const RAMP = { wood: [0xddc4a4, 0xc39c6c, 0xa9773f, 0x795a3d, 0x513d2d], stone: [0xd8d6cf, 0xbbbbb7, 0x9ea3aa, 0x727783, 0x4d4f5a], gold: [0xf5dda3, 0xeec86a, 0xe6b53c, 0xa2833b, 0x6b572c] };
 const LIGHTS = { torch: [4, 0xffb45a, 1.1], brazier: [4, 0xffb45a, 0.8], campfire: [4, 0xffa64d, 0.4], lantern: [6, 0xffd98a, 1.2], forge: [3, 0xff8a3a, 0.7], lava: [2, 0xff5a1e, 0.2], portal: [2, 0xa070ff, 0.9], fireplace: [4, 0xff9a4a, 0.45], shrine: [2, 0xffd98a, 0.8999999999999999], crystal: [3, 0x7fd6ff, 0.8999999999999999], mushrooms: [2, 0x8fe8b0, 0.7], fire: [3, 0xff8a3a, 0.8], glyph: [1.5, 0xff5fd0, 0.5], candles: [3, 0xffd98a, 0.75], street_lamp: [6, 0xffd98a, 1.2], bonfire: [7, 0xff9a3a, 0.8999999999999999], chandelier: [6, 0xffd98a, 1.45] };
 // #96 lane C (nine new settings)
-Object.assign(LIGHTS, {});
+Object.assign(LIGHTS, { candelabra: [4, 0xffd98a, 0.87] });
 // #46 lane B (objects for existing settings)
 Object.assign(LIGHTS, {});
 const BLOCKS = new Set(["table", "bed", "chest", "barrel", "crate", "bookshelf", "altar", "throne", "counter", "market_stall", "anvil", "forge", "tree", "rocks", "cliff_edge", "brazier", "mast", "wheel", "cannon", "round_table", "desk", "wardrobe", "cupboard", "fireplace", "cauldron", "keg_rack", "weapon_rack", "armor_stand", "workbench", "bunk_bed", "sacks", "urn", "coffin", "sarcophagus", "lectern", "alchemy_table", "cage", "pedestal", "well", "fountain", "statue", "pillar", "obelisk", "gravestone", "fence", "hedge", "palisade", "tent", "cart", "hay_bale", "trough", "scarecrow", "hitching_post", "archery_target", "training_dummy", "ballista", "mine_cart", "ore_pile", "totem", "shrine", "basin", "pine_tree", "dead_tree", "palm_tree", "stump", "log", "boulder", "stalagmite", "crystal", "cactus", "ice_block", "street_lamp", "bonfire", "rowboat", "anchor", "capstan"]);
 // #96 lane C (nine new settings)
-[].forEach((id) => BLOCKS.add(id)); // the great skull is scenery you can walk past or through, so it cannot seal a passage (it blocks nothing in the editor either)
+["dust_sheet", "grand_stair", "tall_clock", "harpsichord", "beached_hull", "contraband", "wind_bent_tree"].forEach((id) => BLOCKS.add(id)); // the great skull is scenery you can walk past or through, so it cannot seal a passage (it blocks nothing in the editor either)
 // #46 lane B (objects for existing settings)
 ["sluice_wheel", "pump_cylinder", "outfall_pipe"].forEach((id) => BLOCKS.add(id));
 const CONNECTORS = new Set(["hatch", "stairs_up", "stairs_down", "ladder", "trapdoor", "portal", "spiral_stairs", "rope"]);
@@ -134,7 +137,7 @@ const HAZARDS = new Set(["pit", "spike_trap", "pressure_plate", "lava", "poison_
 const HAZ_TINT = { chasm: 0x4b4660, web: 0xe9e6dc, bear_trap: 0x8f969f, fire: 0xf28a2e, arrow_trap: 0xb98a5e, acid_pool: 0x9fe048, glyph: 0x9b80ff, falling_rocks: 0xa39c91, brambles: 0x4f7d3c, quicksand: 0xdcbc6a, thin_ice: 0xc4e8f6, geyser: 0x86c8ea };
 const TALL = {"poison_gas": 0.9, "table": 0.4, "chair": 0.45, "bench": 0.3, "bed": 0.35, "chest": 0.35, "barrel": 0.5, "crate": 0.5, "bookshelf": 0.95, "altar": 0.5, "throne": 0.85, "counter": 0.45, "market_stall": 0.9, "anvil": 0.4, "forge": 0.7, "tree": 1, "rocks": 0.45, "torch": 0.7, "brazier": 0.55, "campfire": 0.4, "lantern": 0.6, "mast": 1, "wheel": 0.6, "cannon": 0.4, "rigging": 1, "stairs_up": 0.5, "ladder": 1, "portal": 0.95, "round_table": 0.4, "stool": 0.28, "desk": 0.45, "wardrobe": 0.95, "cupboard": 0.85, "fireplace": 0.85, "cauldron": 0.45, "keg_rack": 0.6, "weapon_rack": 0.7, "armor_stand": 0.85, "workbench": 0.45, "bunk_bed": 0.8, "sacks": 0.4, "urn": 0.5, "coffin": 0.3, "sarcophagus": 0.45, "lectern": 0.6, "alchemy_table": 0.6, "cage": 0.85, "pedestal": 0.5, "lever": 0.45, "treasure_pile": 0.3, "banner": 1, "well": 0.5, "fountain": 0.6, "statue": 1, "pillar": 1, "obelisk": 1, "gravestone": 0.45, "fence": 0.4, "hedge": 0.55, "palisade": 1, "signpost": 0.75, "tent": 0.8, "cart": 0.55, "hay_bale": 0.45, "trough": 0.3, "scarecrow": 0.9, "hitching_post": 0.4, "archery_target": 0.7, "training_dummy": 0.8, "ballista": 0.55, "mine_cart": 0.45, "ore_pile": 0.35, "totem": 1, "shrine": 0.7, "basin": 0.45, "pine_tree": 1, "dead_tree": 1, "palm_tree": 1, "bush": 0.4, "stump": 0.25, "log": 0.25, "boulder": 0.9, "stalagmite": 0.8, "crystal": 0.7, "mushrooms": 0.5, "reeds": 0.5, "cactus": 0.75, "ice_block": 0.8, "nest": 0.2, "fire": 0.6, "geyser": 0.7, "candles": 0.55, "street_lamp": 1, "bonfire": 0.7, "rowboat": 0.3, "anchor": 0.6, "capstan": 0.5, "spiral_stairs": 1, "rope": 1, "npc": 0.3, "boss": 0.3, "objective": 0.3, "note_pin": 0.3, "monster_spawn": 0.3, "treasure": 0.3}; // height of every standing object type, for types this spike has no model for
 // #96 lane C (nine new settings)
-Object.assign(TALL, { dragon_eggs: 0.25, great_skull: 0.5 });
+Object.assign(TALL, { dragon_eggs: 0.25, great_skull: 0.5, portrait: 0.6, dust_sheet: 0.4, grand_stair: 0.8, tall_clock: 0.9, harpsichord: 0.4, candelabra: 0.6, beached_hull: 0.7, contraband: 0.45, figurehead: 0.7, wind_bent_tree: 0.9, floating_rock: 0.4, mooring_post: 0.5 });
 // #46 lane B (objects for existing settings)
 Object.assign(TALL, { sluice_wheel: 0.6, pump_cylinder: 0.8, outfall_pipe: 0.5 });
 const NAMES = { stairs_up: "Stairs up", stairs_down: "Stairs down", ladder: "Ladder", trapdoor: "Trapdoor", hatch: "Hatch", portal: "Portal", pit: "Pit", spike_trap: "Spike trap", pressure_plate: "Pressure plate", lava: "Lava", poison_gas: "Poison gas", collapsing_floor: "Collapsing floor", deep_water: "Deep water", chasm: "Chasm", web: "Spider web", bear_trap: "Bear trap", fire: "Fire", arrow_trap: "Arrow trap", acid_pool: "Acid pool", quicksand: "Quicksand", thin_ice: "Thin ice", glyph: "Warding glyph", geyser: "Geyser", falling_rocks: "Falling rocks", brambles: "Brambles" };
@@ -177,7 +180,9 @@ const LAYER = {
   hatchPlanks: 0.065, // hatch: the planks on its board
   scorch: 0.031,      // #96 scorch mark: the soot patch, just above a ritual circle
   coins: 0.05,        // #96 coin scatter: where the lowest coins rest, above every decal
-  marker: 0.072,     // M5 npc, boss and objective: the flat ring each stands in. Above every decal and a hatch's planks, so a marker on a bloodstain or a hatch still shows
+  marker: 0.072,      // M5 npc, boss and objective: the flat ring each stands in. Above every decal and a hatch's planks, so a marker on a bloodstain or a hatch still shows
+  creatureShadow: 0.052, // creature standee (#37): the soft contact shadow under it, above every decal up to the bones (0.048) and below the planks (0.065) and the markers
+  creatureBase: 0.058,   // creature standee: the bottom of its base disc in the side colour (the disc is 0.03 thick, so its top, BASE_TOP, is 0.088 and the picture stands on that)
 };
 const lift = (top, base) => Math.round((top - base) * 1e6) / 1e6; // the height of a slab that starts at base and ends at top, rounded so it is the number that was written before the table existed
 
@@ -389,7 +394,7 @@ function motionReduced() { let own = null; try { own = JSON.parse(localStorage.g
 FX.reduced = motionReduced();
 let flameSink = [];
 const mats = new Map();
-function mat(color, o) { o = o || {}; const k = color + "|" + (o.emissive || 0) + "|" + (o.opacity || 1) + "|" + (o.r != null ? o.r : "") + "|" + (o.m || 0) + "|" + (o.facet ? 1 : 0) + "|" + (o.ds ? 1 : 0) + (o.moving ? "|" + o.moving : ""); let m = mats.get(k); if (!m) { m = new THREE.MeshStandardMaterial({ color: new THREE.Color(color).convertSRGBToLinear(), roughness: o.r != null ? o.r : 0.85, metalness: o.m != null ? o.m : 0.02, flatShading: !!o.facet, side: o.ds ? THREE.DoubleSide : THREE.FrontSide, emissive: o.emissive ? new THREE.Color(color).convertSRGBToLinear() : 0x000000, emissiveIntensity: o.emissive || 0, transparent: !!o.opacity, opacity: o.opacity || 1 }); if (o.moving) moving(m, o.moving); mats.set(k, m); } return m; } // { moving: "water" | "lava" } gives the part its own material that ripples or glows (see moving)
+function mat(color, o) { o = o || {}; const k = color + "|" + (o.emissive || 0) + "|" + (o.opacity || 1) + "|" + (o.r != null ? o.r : "") + "|" + (o.m || 0) + "|" + (o.facet ? 1 : 0) + "|" + (o.ds ? 1 : 0) + (o.moving ? "|" + o.moving : "") + (o.lambert ? "|lambert" : ""); let m = mats.get(k); if (!m && o.lambert) { m = new THREE.MeshLambertMaterial({ color: new THREE.Color(color).convertSRGBToLinear(), emissive: o.emissive ? new THREE.Color(color).convertSRGBToLinear() : 0x000000, emissiveIntensity: o.emissive || 0 }); mats.set(k, m); } /* lambert: lit per vertex, so a big flat part costs almost nothing per pixel (the creature bases and pawns) */ if (!m) { m = new THREE.MeshStandardMaterial({ color: new THREE.Color(color).convertSRGBToLinear(), roughness: o.r != null ? o.r : 0.85, metalness: o.m != null ? o.m : 0.02, flatShading: !!o.facet, side: o.ds ? THREE.DoubleSide : THREE.FrontSide, emissive: o.emissive ? new THREE.Color(color).convertSRGBToLinear() : 0x000000, emissiveIntensity: o.emissive || 0, transparent: !!o.opacity, opacity: o.opacity || 1 }); if (o.moving) moving(m, o.moving); mats.set(k, m); } return m; } // { moving: "water" | "lava" } gives the part its own material that ripples or glows (see moving)
 
 /* Moving water and lava, #98 part 2. Both are drawn by the fragment shader alone, from the world position of each pixel and one shared clock, so they add no geometry and no
    image file, and every flat layer keeps the height it has in LAYER (the depth rules of batch M5 are untouched). Water: a slow shimmer of light and dark bands with pale glints, on the
@@ -1101,6 +1106,85 @@ const PROPS = {
     k.cyl(0.42, LAYER.coins + 0.03, 0.5, 0.11, 0.03, 0xffe391, coin);
   },
   scorch_mark(k, w, h) { k.mesh(GEO.scorch, 0x1c1512, 0, LAYER.scorch, 0, w, 1, h, { flat: true, r: 0.9 }); }, // soot where the breath crossed the stone: a dark flat patch, as the map and Walk draw it
+  portrait(k) { // the frame stands on the floor, as Walk draws it, propped on a strut behind
+    k.box(0.12, 0, 0.43, 0.76, 0.75, 0.12, C.gold);
+    k.box(0.18, 0.06, 0.56, 0.64, 0.63, 0.02, C.bookPurple);
+    k.mesh(GEO.lowball, C.woodD, 0.5, 0.20, 0.59, 0.23, 0.14, 0.035, { small: true });
+    k.mesh(GEO.lowball, C.sand, 0.5, 0.44, 0.59, 0.12, 0.16, 0.035, { small: true });
+    k.mesh(GEO.lowball, C.woodD, 0.49, 0.53, 0.59, 0.13, 0.09, 0.04, { small: true });
+    k.rod(0.5, 0.5, 0.43, 0.5, 0, 0.16, 0.025, C.woodD, { low: true, small: true });
+  },
+  dust_sheet(k) {
+    k.box(0.22, 0.04, 0.17, 1.56, 0.34, 0.66, C.cloth);
+    k.mesh(GEO.lowball, C.cloth, 0.98, 0.38, 0.33, 0.78, 0.22, 0.2);
+    k.mesh(GEO.box, C.sand, 0.63, 0.22, 0.82, 0.065, 0.31, 0.045, { small: true }).rotation.z = -0.23;
+  },
+  grand_stair(k) {
+    for (let i = 0; i < 5; i++) k.box(0.2, 0, i*0.36, 2.6, (5-i)*0.21, 0.38, C.wood);
+    for (const x of [0.16,2.84]) {
+      k.rod(x, 1.26, 0.1, x, 0.43, 1.67, 0.055, C.woodD);
+      k.cyl(x, 0, 1.67, 0.055, 0.44, C.woodD, { low: true });
+    }
+  },
+  tall_clock(k) {
+    k.box(0.32, 0, 0.3, 0.36, 1.02, 0.36, C.woodD);
+    k.box(0.25, 0.91, 0.25, 0.50, 0.4, 0.48, C.wood);
+    k.mesh(GEO.lowball, C.cloth, 0.5, 1.11, 0.74, 0.15, 0.15, 0.025);
+    k.box(0.48, 1.10, 0.768, 0.022, 0.11, 0.008, C.iron, { small: true });
+    k.box(0.49, 1.10, 0.768, 0.08, 0.022, 0.008, C.iron, { small: true });
+    k.mesh(GEO.lowball, C.gold, 0.5, 0.46, 0.67, 0.07, 0.08, 0.02);
+  },
+  harpsichord(k) {
+    for (const [x,z] of [[0.24,0.7],[1.7,0.7],[0.35,0.25]]) k.cyl(x, 0, z, 0.06, 0.38, C.woodD, { low: true });
+    k.box(0.13, 0.32, 0.48, 1.7, 0.21, 0.36, C.woodD);
+    k.mesh(GEO.rock, C.wood, 0.76, 0.46, 0.38, 0.68, 0.13, 0.34);
+    k.box(0.24, 0.50, 0.70, 1.46, 0.06, 0.17, C.cloth);
+  },
+  candelabra(k) {
+    k.cyl(0.5, 0, 0.5, 0.18, 0.06, C.gold); k.cyl(0.5, 0.05, 0.5, 0.045, 0.58, C.gold);
+    k.box(0.17, 0.45, 0.47, 0.66, 0.065, 0.06, C.gold);
+    for (const x of [0.2,0.5,0.8]) {
+      const y = x === 0.5 ? 0.63 : 0.51;
+      k.cyl(x, y, 0.5, 0.05, 0.14, C.cloth, { low: true }); k.flame(x, y+0.14, 0.5, 0.046);
+    }
+  },
+  beached_hull(k) {
+    k.mesh(GEO.rowhull, C.wood, 0.05, 0, 2, 2, 0.68, 1.3).rotation.y = Math.PI/2;
+    k.mesh(GEO.rowfloor, C.woodD, 0.05, 0.08, 2, 2, 0.14, 1.3).rotation.y = Math.PI/2;
+    k.box(2.5, 0.49, 0.53, 0.13, 0.06, 0.94, C.woodL);
+    k.spike(1.7, 0.60, 1, 2.05, 1.24, 0.87, 0.095, C.woodL);
+  },
+  contraband(k) {
+    k.box(0.08, 0, 0.15, 0.59, 0.4, 0.64, C.wood); k.box(0.52, 0, 0.14, 0.38, 0.58, 0.43, C.woodD);
+    k.mesh(GEO.rock, 0x497d79, 0.46, 0.40, 0.46, 0.4, 0.17, 0.3);
+  },
+  figurehead(k) {
+    k.cyl(0.5, 0, 0.5, 0.26, 0.18, C.woodD, { low: true });
+    k.spike(0.47, 0.13, 0.48, 0.59, 0.75, 0.58, 0.25, C.wood);
+    k.mesh(GEO.lowball, C.woodL, 0.58, 0.79, 0.59, 0.16, 0.21, 0.16);
+    k.spike(0.49, 0.47, 0.52, 0.14, 0.75, 0.42, 0.105, C.gold, { thin: true });
+  },
+  tide_pool(k) {
+    k.mesh(GEO.lowball, C.stoneD, 0.50, 0.026, 0.5, 0.45, 0.027, 0.35, { flat: true });
+    k.mesh(GEO.lowball, 0x478c9b, 0.51, 0.051, 0.49, 0.34, 0.014, 0.26, { flat: true });
+  },
+  wind_bent_tree(k) {
+    k.rod(0.22, 0, 0.61, 0.58, 0.94, 0.42, 0.1, C.wood);
+    k.mesh(GEO.lowball, C.greenD, 0.54, 0.94, 0.49, 0.43, 0.25, 0.37);
+    k.mesh(GEO.lowball, C.green, 0.72, 1.08, 0.40, 0.42, 0.19, 0.3);
+  },
+  floating_rock(k) {
+    k.mesh(GEO.rock, C.stoneD, 0.50, 0.62, 0.50, 0.39, 0.29, 0.32);
+    k.mesh(GEO.rock, C.stone, 0.46, 0.74, 0.49, 0.32, 0.19, 0.26);
+  },
+  mooring_post(k) {
+    k.cyl(0.5, 0, 0.5, 0.15, 0.72, C.woodD);
+    for (const y of [0.32,0.40,0.48]) k.cyl(0.5, y, 0.5, 0.19, 0.06, C.rope, { low: true });
+  },
+  rope_bridge(k) {
+    for (const z of [0.04,0.28,0.52,0.76]) k.box(0.09, 0.02, z, 0.82, 0.045, 0.19, C.wood, { flat: true });
+    for (const x of [0.17,0.81]) k.box(x, 0.073, 0, 0.04, 0.04, 1, C.rope, { flat: true });
+  },
   // ---- end #96
   // ---- #46 objects for existing settings: append above the end marker
   // ---- end #46
@@ -1116,7 +1200,7 @@ const effSize = (o) => (o.rotation % 180 ? [o.h, o.w] : [o.w, o.h]);
    Where two walls meet, their decals overlap and the corner darkens by itself. */
 const FLOATING = new Set(["note_pin", "monster_spawn", "treasure"]); // these markers hover above the floor as gems, so they get no contact shadow
 // #96 lane C (nine new settings)
-[].forEach((id) => FLOATING.add(id));
+["floating_rock"].forEach((id) => FLOATING.add(id));
 // #46 lane B (objects for existing settings)
 [].forEach((id) => FLOATING.add(id));
 let aoTex = null;
@@ -1278,6 +1362,202 @@ function syncFX() {
 if (motionQuery) { const fn = () => { FX.reduced = motionReduced(); if (world) for (const lv of world.levels) if (lv.parts) lv.parts.at = null; syncFX(); }; if (motionQuery.addEventListener) motionQuery.addEventListener("change", fn); else if (motionQuery.addListener) motionQuery.addListener(fn); }
 window.addEventListener("storage", (ev) => { if (ev.key === "gridwalk.reduceMotion" || ev.key === null) { FX.reduced = motionReduced(); if (world) for (const lv of world.levels) if (lv.parts) lv.parts.at = null; syncFX(); } }); // the editor changed the setting while this page was open
 
+/* ---------------- creature standees (#37 part 4) ---------------- */
+/* The editor hands over, with a map that holds creatures, one entry per creature type on it: { picture, w, height, lift }. The picture is the 128 pixel
+   first-person sprite as a data URL; w is the billboard's width in cells, and height and lift are in walls, a wall being WALL_CELLS cells high (the
+   raycaster's own WALL_H, not this page's: a pillar here is 1 * 1.5 cells as in TALL). A creature of such a type is drawn as a standee: one upright plane
+   with its picture, turned about the vertical axis to face the camera, on a base disc in its side colour with a soft contact shadow under it. A flyer
+   hovers, because the plane is lifted by its lift. In the overview the plane also leans back about its bottom edge by min(pitch, TILT_CAP), so its face
+   points up toward the camera and stays readable from above; walking, it stands upright. The standees of one type are one InstancedMesh with one shared
+   material (one draw call a type, per level); the base discs are one InstancedMesh for each side colour; the contact shadows of a level are one more
+   InstancedMesh. Beside a wall a wide picture is moved or narrowed so it stays inside the room, and in the overview moved a little further (up to a quarter of its footprint) so the lean does not
+   carry its top into that wall. The lean is shortened so it never reaches a wall or a tall prop behind it: a prop of TALL at least 0.5 cells high, or the stairs up, spiral stairs, ladder, portal
+   or geyser (LEAN_TALL). Without the handoff (Load map JSON, a sample) a creature has no entry here and draws as the flat plate of an unknown object, as before.
+   With the handoff but no usable picture for its type, it draws a disc in its side colour with a grey pawn whose height follows its footprint. */
+const SIDE_COL = { foe: 0xc8372d, ally: 0x2f7fd0, neutral: 0xd9a521 }; // the map's ring colours (SIDES in legacy/04-render2d.js): foe red, ally blue, neutral amber
+const WALL_CELLS = 1.5, TILT_CAP = 1.0, BASE_H = 0.03, BASE_TOP = LAYER.creatureBase + BASE_H, LEAN_MAX = 4;
+/* Props that the lean's TALL rule leaves out (connectors are walked through, hazards mostly lie flat, the hovering markers float) but whose models rise into the space a leaning
+   standee sweeps: how high each really stands, in cells, as measured off its model in PROPS (the stairs up and the ladder reach WALL_H, the spiral stairs' post 1.55, the portal's
+   ring 1.53, a geyser's steam 0.96). In nav.tall they hold the lean back like any tall prop, over the whole footprint. The rope (thin, at the cell's centre) and the hovering gems
+   were measured too and hide about 1 percent at most of an orc leaning toward them, so they stay out. Only marchRoom reads nav.tall; walking and collision use nav.solid. */
+const LEAN_TALL = { stairs_up: WALL_H, ladder: WALL_H, spiral_stairs: 1.55, portal: 1.53, geyser: 0.96,
+  floating_rock: 0.95 /* #96 lane: the Sky island's rock hovers (FLOATING zeroes its TALL) but its model rises to 0.90 cells, so a standee beside it must lean back; 0.95 leaves a little margin */ };
+GEO.standee = new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0); // one wide and one tall, its bottom edge on y = 0, facing +z
+GEO.baseDisc = new THREE.CylinderGeometry(1, 1, 1, 24);
+GEO.shadowDisc = new THREE.CircleGeometry(1, 28).rotateX(-Math.PI / 2); // flat, facing up
+let creatureInfo = null; // typeId -> { id, w, h, lift, tiny, img, tex, mat } for the types handed over with this map (w, h and lift in cells); null for a map loaded any other way
+let shadowMat = null;
+const sideOf = (o) => { const s = o.props && o.props.side; return s === "ally" || s === "neutral" ? s : "foe"; };
+/** The handoff's creatures field, checked and converted to cells; null when it holds nothing usable. An entry without a usable picture stays (the pawn draws it). */
+function readCreatures(raw) {
+  if (!raw || typeof raw !== "object") return null;
+  const out = new Map();
+  for (const id of Object.keys(raw)) {
+    const e = raw[id], w = e && +e.w, hh = e && +e.height, lf = e && +e.lift;
+    if (!e || !(w > 0 && w < 20) || !(hh > 0 && hh < 20)) continue;
+    out.set(id, { id, w, h: hh * WALL_CELLS, lift: Number.isFinite(lf) && lf > 0 && lf < 20 ? lf * WALL_CELLS : 0, tiny: hh < 0.21, src: typeof e.picture === "string" && /^data:image\/(png|jpeg|webp);/.test(e.picture) ? e.picture : null, img: null, tex: null, mat: null });
+  }
+  return out.size ? out : null;
+}
+/** Decodes the pictures; resolves once every one has loaded or failed (a failed or slow one is dropped, and its type draws the pawn). */
+function loadPictures(cr) {
+  return Promise.all([...cr.values()].map((e) => new Promise((res) => {
+    if (!e.src) return res();
+    const img = new Image(), done = () => { clearTimeout(timer); img.onload = img.onerror = null; res(); }, timer = setTimeout(done, 8000);
+    img.onload = () => { if (img.naturalWidth > 0) e.img = img; done(); }; img.onerror = done; img.src = e.src;
+  })));
+}
+/** The half width of a picture's opaque part (alpha of at least 128, what alphaTest 0.5 keeps), as a fraction of the picture's width, measured from its centre. */
+function inkHalf(img) {
+  const n = img.naturalWidth, h = img.naturalHeight, cv = document.createElement("canvas"); cv.width = n; cv.height = h;
+  const c = cv.getContext("2d"); c.drawImage(img, 0, 0); let d; try { d = c.getImageData(0, 0, n, h).data; } catch (err) { return 0.5; }
+  let lo = n, hi = -1;
+  for (let y = 0; y < h; y++) for (let x = 0; x < n; x++) if (d[(y * n + x) * 4 + 3] >= 128) { if (x < lo) lo = x; if (x > hi) hi = x; }
+  return hi < 0 ? 0.5 : Math.max(n / 2 - lo, hi + 1 - n / 2) / n;
+}
+/** Makes the texture and the one shared material of each type that has a picture, and keeps the set for the maps built next. */
+function setCreatures(cr) {
+  if (creatureInfo) for (const e of creatureInfo.values()) { if (e.tex) e.tex.dispose(); if (e.mat) e.mat.dispose(); }
+  creatureInfo = cr || null;
+  if (!cr) return;
+  for (const e of cr.values()) {
+    if (!e.img) continue;
+    e.ink = inkHalf(e.img) * e.w; // how far the drawn figure reaches to either side of the plane's centre, in cells (the plane's transparent margins do not count)
+    e.tex = new THREE.Texture(e.img); e.tex.encoding = THREE.sRGBEncoding; e.tex.anisotropy = 4; e.tex.needsUpdate = true;
+    e.mat = new THREE.MeshLambertMaterial({ map: e.tex, alphaTest: 0.5, side: THREE.DoubleSide }); // a picture has no shine, and Lambert's shader is much cheaper than Standard's where a plane covers many pixels
+  }
+}
+function contactShadowMat() {
+  if (shadowMat) return shadowMat;
+  const cv = document.createElement("canvas"); cv.width = cv.height = 64; const c = cv.getContext("2d"), g = c.createRadialGradient(32, 32, 0, 32, 32, 32);
+  g.addColorStop(0, "rgba(255,255,255,0.7)"); g.addColorStop(0.55, "rgba(255,255,255,0.45)"); g.addColorStop(1, "rgba(255,255,255,0)"); c.fillStyle = g; c.fillRect(0, 0, 64, 64);
+  const t = new THREE.CanvasTexture(cv); t.encoding = THREE.sRGBEncoding;
+  return (shadowMat = new THREE.MeshBasicMaterial({ map: t, color: 0x000000, transparent: true, depthWrite: false })); // opacity stays 1: the level's rise lists read it, and the softness is in the picture
+}
+const baseRadius = (o, info) => (o.w === 1 && info.tiny ? 0.27 : o.w * 0.5 - 0.07);
+/** A creature that has its entry here but no picture: the grey pawn, a small part (no sun shadow) that batches like any prop. Its base disc comes from buildStand. */
+function creatureProp(k, o, info) {
+  if (info.mat) return;
+  const R = baseRadius(o, info), cx = o.w / 2, cz = o.h / 2, ph = 0.5 + 0.25 * (o.w - 1), pawn = { small: true, lambert: true }; // a pawn as tall as its footprint is wide: 0.5 on one cell, 1.25 on four
+  k.mesh(GEO.cone, 0x9a9fa8, cx, BASE_TOP + ph * 0.35, cz, R * 0.55, ph * 0.7, R * 0.55, pawn); k.ball(cx, BASE_TOP + ph * 0.8, cz, R * 0.3, 0x9a9fa8, pawn);
+}
+/** The standees, base discs and contact shadows of one level, added to its group. list holds its creature objects whose type has an entry. Returns null when there are none.
+    The base discs are one InstancedMesh for each side colour (at most three draw calls a level). They went through the tile batching of batchProps first, which splits them by 12-cell tile
+    as well (14 calls for the 30-creature fixture, 2.4 ms of a 26 ms overview frame in SwiftShader); the discs are Lambert, lit per vertex, so a big flat colour costs next to nothing per pixel. */
+function buildStand(g, list) {
+  if (!list.length) return null;
+  const byType = new Map(), bySide = { foe: [], ally: [], neutral: [] }, sh = new THREE.InstancedMesh(GEO.shadowDisc, contactShadowMat(), list.length), m = new THREE.Matrix4();
+  list.forEach((o, i) => {
+    const [ew, eh] = effSize(o), x = o.x + ew / 2, z = o.y + eh / 2, info = creatureInfo.get(o.typeId), R = baseRadius(o, info);
+    const sr = Math.min(R * 1.3, Math.min(ew, eh) / 2 + 0.04); // the soft shadow stays inside the footprint (and the wall's face beside it), so it never darkens the floor of the next room
+    m.makeScale(sr, 1, sr).setPosition(x, LAYER.creatureShadow, z); sh.setMatrixAt(i, m);
+    bySide[sideOf(o)].push(x, z, R);
+    if (!info.mat) return;
+    let s = byType.get(o.typeId); if (!s) byType.set(o.typeId, s = { info, xz: [] });
+    s.xz.push(x, z, Math.min(ew, eh) / 2); // the centre, and half the footprint (standFrame checks the picture's ink against walls only when it could reach one, and moves it off a wall by at most half of this)
+  });
+  sh.receiveShadow = false; sh.castShadow = false; sh.renderOrder = 1; g.add(sh);
+  const bases = [];
+  for (const side of Object.keys(bySide)) {
+    const a = bySide[side]; if (!a.length) continue;
+    const im = new THREE.InstancedMesh(GEO.baseDisc, mat(SIDE_COL[side], { emissive: 0.2, lambert: true }), a.length / 3);
+    for (let i = 0; i < a.length; i += 3) im.setMatrixAt(i / 3, m.makeScale(a[i + 2], BASE_H, a[i + 2]).setPosition(a[i], LAYER.creatureBase + BASE_H / 2, a[i + 1]));
+    im.castShadow = false; im.receiveShadow = false; im.frustumCulled = false; g.add(im); bases.push({ im, side });
+  }
+  const types = [];
+  for (const s of byType.values()) {
+    const n = s.xz.length / 3, im = new THREE.InstancedMesh(GEO.standee, s.info.mat, n);
+    im.castShadow = false; im.receiveShadow = false; im.frustumCulled = false; im.instanceMatrix.setUsage(THREE.DynamicDrawUsage); g.add(im); // small: casts no sun shadow (a cut-out that turns with the camera would cast a swinging one)
+    types.push({ im, info: s.info, xz: Float32Array.from(s.xz), n });
+  }
+  return { types, shadow: sh, bases };
+}
+/** Walks from (x, z) along the unit vector (dx, dz) over the cells, through the wall edges, the edge of the floor and the tall props of nav.
+    With hh = 0 it returns how far a plane's side may reach that way (to 0.05 short of a wall's face, in cells, at most LEAN_MAX). With hh > 0, the plane's height, it returns the largest lean in
+    radians (at most pi / 2) of a plane standing at (x, z) with its bottom edge base cells up and leaning away along (dx, dz): its top moves hh * sin(tilt) that way, so past a wall
+    it would sit inside the wall and the depth test would cut it (the top stops 0.04 short of the face); a prop of height H stops it at atan(distance / H), or at asin(distance / hh) when the prop is as tall as the plane.
+    It leaves in marchHit the kind of edge it stopped at: 1 for one running along z (met while moving in x), 2 for one running along x, 0 for none. */
+let marchHit = 0;
+function marchRoom(nav, x, z, dx, dz, hh, base) {
+  const w = nav.w; let cx = Math.floor(x), cy = Math.floor(z), lim = Math.PI / 2;
+  marchHit = 0;
+  if (cx < 0 || cy < 0 || cx >= w || cy >= nav.h) return hh ? lim : LEAN_MAX;
+  const sx = dx > 0 ? 1 : -1, sy = dz > 0 ? 1 : -1, tdx = dx ? Math.abs(1 / dx) : 1e9, tdz = dz ? Math.abs(1 / dz) : 1e9;
+  let tx = dx ? (dx > 0 ? cx + 1 - x : x - cx) * tdx : 1e9, ty = dz ? (dz > 0 ? cy + 1 - z : z - cy) * tdz : 1e9;
+  for (let i = 0; i < 8; i++) {
+    const vert = tx < ty, t = vert ? tx : ty;
+    if (t >= LEAN_MAX) break;
+    let hit = vert ? nav.bw[cy * (w + 1) + (sx > 0 ? cx + 1 : cx)] : nav.bn[(sy > 0 ? cy + 1 : cy) * w + cx]; // a wall edge
+    if (vert) { cx += sx; tx += tdx; } else { cy += sy; ty += tdz; }
+    if (!hit && (cx < 0 || cy < 0 || cx >= w || cy >= nav.h || !nav.floor[cy * w + cx])) hit = 1; // the edge of the floor counts as a wall
+    if (hit) { // the wall's face, and a little to spare: along a slanting ray the face is nearer than the wall's middle line, by the spare over the ray's slant to the wall
+      marchHit = vert ? 1 : 2; const a = Math.abs(vert ? dx : dz);
+      // The side room keeps 0.05 and floors the slant at 0.2 (a ray that starts on a wall's own line would otherwise come out absurdly short); the lean keeps 0.04 at the exact slant, so a top
+      // corner never passes the face along a ray nearly parallel to the wall, and a plane moved off a wall to make room for its lean (standFrame) is never held back by the lean's own spare.
+      if (!hh) return t - (T / 2 + 0.05) / Math.max(0.2, a);
+      return Math.min(lim, Math.asin(Math.min(1, Math.max(0, t - (T / 2 + 0.04) / a) / hh)));
+    }
+    if (hh) { // a tall prop in the next cell: the plane, rising from its bottom edge at height base, has to stay in front of the prop's face at the prop's height
+      const H = nav.tall[cy * w + cx] - base;
+      if (H > 0.05) { const d = Math.max(0, t - 0.04); if (H >= hh) return Math.min(lim, Math.asin(Math.min(1, d / hh))); lim = Math.min(lim, Math.atan(d / H)); } // a lower prop only stops it where it crosses the prop's height
+    }
+  }
+  return hh ? lim : LEAN_MAX;
+}
+/** How much further a wide picture's end must keep from the wall beside it so that the lean does not bring its top into that wall. The lean carries the top L cells away from the camera,
+    along -u, where u = (-rz, rx) points at the camera and r = (rx, rz) runs along the plane; hit is the kind of edge marchRoom met (marchHit) and s is 1 for the end at -r, -1 for the end at +r.
+    Moving the plane by e along r takes that end e * |r.n| from the wall (n: the wall's normal into the room), and the lean brings its top L * (u.n) toward it, so e = L * (u.n) / |r.n|.
+    The move is capped at cap * |r.n| (cap: a quarter of the footprint) and eases into the cap from half of it, so the picture never slides far off its base and the move never jumps;
+    where the cap holds, the lean ray from that end shortens the lean instead, and does so smoothly as the view turns. Arithmetic only: no march. */
+function leanRoom(L, hit, rx, rz, s, cap) {
+  if (!hit) return 0;
+  const rn = hit === 1 ? Math.abs(rx) : Math.abs(rz), un = hit === 1 ? -s * Math.sign(rx) * rz : s * Math.sign(rz) * rx; // u.n, with the wall's normal into the room (s * sign(rx), 0) or (0, s * sign(rz))
+  if (un <= 0 || rn < 1e-6) return 0; // the lean takes the top away from that wall, or along it
+  const e = L * un / rn, c = cap * rn / 2;
+  return e <= c ? e : c + c * Math.tanh((e - c) / c);
+}
+const _sm = new THREE.Matrix4(), _sq = new THREE.Quaternion(), _se = new THREE.Euler(), _sp = new THREE.Vector3(), _ss = new THREE.Vector3(), _sf = new THREE.Vector3();
+const standNow = { tilt: 0, yaw: 0 }; // the overview's lean and turn of the last frame (the tests read them)
+/** Each frame: turns every standee to face the camera and sets its lean. Allocates nothing. */
+function standFrame() {
+  const walk = state.mode === "walk", cp = camera.position;
+  let tilt = 0, ux = 0, uz = 0; // ux, uz: the horizontal direction from a standee to the camera, the same for all of them in the overview
+  if (!walk) {
+    if (lifting) { _sf.set(0, 0, -1).applyQuaternion(camera.quaternion); const hz = Math.hypot(_sf.x, _sf.z) || 1; tilt = Math.min(Math.asin(Math.max(-1, Math.min(1, -_sf.y))), TILT_CAP); ux = -_sf.x / hz; uz = -_sf.z / hz; } // the lift's camera is not state.pitch and state.yaw yet
+    else { tilt = Math.min(state.pitch, TILT_CAP); ux = Math.cos(state.yaw); uz = Math.sin(state.yaw); }
+    standNow.tilt = tilt; standNow.yaw = Math.atan2(ux, uz);
+  }
+  const sinT = Math.sin(tilt);
+  for (const lv of world.levels) {
+    const S = lv.stand; if (!S || !lv.group.visible) continue;
+    const gp = lv.group.position, fitCeiling = walk && !lv.open;
+    for (const st of S.types) {
+      const info = st.info, f = fitCeiling ? Math.min(1, (WALL_H - 0.05 - BASE_TOP) / (info.h + info.lift)) : 1; // under a ceiling a giant is scaled down evenly to fit, as in first person
+      for (let i = 0; i < st.n; i++) {
+        const x = st.xz[3 * i], z = st.xz[3 * i + 1];
+        let yaw, tl = tilt, px = x, pz = z, wsc = info.w * f;
+        if (walk) yaw = Math.atan2(cp.x - gp.x - x, cp.z - gp.z - z); else yaw = standNow.yaw;
+        const rx = Math.cos(yaw), rz = -Math.sin(yaw), ink = info.ink * f; // the plane's own x axis across the view, and how far its picture reaches either side of the centre
+        if (ink > st.xz[3 * i + 2] - T / 2 - 0.08) { // a wide picture on a small footprint (a flyer's wings) could reach through a wall beside it: move the plane away from the wall, or narrow it when both sides are tight
+          const rr = marchRoom(lv.nav, x, z, rx, rz, 0, 0), hr = marchHit, rl = marchRoom(lv.nav, x, z, -rx, -rz, 0, 0), hl = marchHit;
+          let el = 0, er = 0; // in the overview, the extra room each end needs so that the lean does not carry its top into that wall (leanRoom); without it the end sits at the wall and any lean toward it is cut to nothing
+          if (!walk && tl > 0) { const L = info.h * f * sinT, cap = st.xz[3 * i + 2] / 2; el = leanRoom(L, hl, rx, rz, 1, cap); er = leanRoom(L, hr, rx, rz, -1, cap); }
+          const lo = ink + el - rl, hi = rr - ink - er; let sh = 0;
+          if (lo <= hi) sh = Math.min(Math.max(0, lo), hi); else { sh = (rr - er - rl + el) / 2; wsc *= Math.max(0.2, (rl - el + rr - er) / (2 * ink)); }
+          px += rx * sh; pz += rz * sh;
+        }
+        if (!walk && tl > 0) { // the lean is cut short by whatever stands behind the plane: along the centre and along both ends of the picture's ink
+          const half = ink * wsc / (info.w * f), hh = info.h * f, base = info.lift * f;
+          tl = Math.min(tl, marchRoom(lv.nav, px, pz, -ux, -uz, hh, base), marchRoom(lv.nav, px + rx * half, pz + rz * half, -ux, -uz, hh, base), marchRoom(lv.nav, px - rx * half, pz - rz * half, -ux, -uz, hh, base));
+        }
+        _se.set(-tl, yaw, 0, "YXZ"); _sq.setFromEuler(_se); _sp.set(px, BASE_TOP + info.lift * f, pz); _ss.set(wsc, info.h * f, 1);
+        st.im.setMatrixAt(i, _sm.compose(_sp, _sq, _ss));
+      }
+      st.im.instanceMatrix.needsUpdate = true;
+    }
+  }
+}
+
 /** Draw-call batching: every primitive of every prop is its own Mesh, so draw calls grew with the number of parts. This folds the static ones into
  *  InstancedMeshes, one per (geometry, material, castShadow, receiveShadow, TILE-cell square), each instance carrying the mesh's transform relative to the level group.
  *  Each one gets a bounding sphere around its own tile and has frustum culling turned back on: r128's InstancedMesh switches culling off, because it cannot see
@@ -1317,7 +1597,7 @@ function batchProps(g, props, flames, lights) {
 }
 function buildLevel(map, L, set) {
   const flames = []; flameSink = flames;
-  const g = new THREE.Group(), w = L.width, h = L.height, nav = { w, h, floor: new Uint8Array(w * h), solid: new Uint8Array(w * h), bn: new Uint8Array(w * (h + 1)), bw: new Uint8Array((w + 1) * h), conn: new Map(), hazard: new Map() };
+  const g = new THREE.Group(), w = L.width, h = L.height, nav = { w, h, floor: new Uint8Array(w * h), solid: new Uint8Array(w * h), tall: new Float32Array(w * h), bn: new Uint8Array(w * (h + 1)), bw: new Uint8Array((w + 1) * h), conn: new Map(), hazard: new Map() };
   const open = L.lighting && L.lighting.openSky != null ? L.lighting.openSky : !!set.sky;
   // floors: one merged mesh per terrain, uv from world position so textures tile across cells
   const byT = {}, ceilP = [];
@@ -1354,16 +1634,19 @@ function buildLevel(map, L, set) {
   const inst = (list, m, cast) => { if (!list.length) return; const im = new THREE.InstancedMesh(GEO.box, m, list.length), o3 = new THREE.Object3D(); list.forEach((s, i) => { o3.position.set(s[0], s[1], s[2]); o3.scale.set(s[3], s[4], s[5]); o3.updateMatrix(); im.setMatrixAt(i, o3.matrix); }); im.castShadow = cast; im.receiveShadow = true; g.add(im); };
   inst(segs, wallMat, true); inst(glass, mat(0xbfe3f7, { opacity: 0.28 }), false);
   // props
-  const lights = [], emit = [], props = [];
+  const lights = [], emit = [], props = [], crList = [];
   for (const o of L.objects) {
     const [ew, eh] = effSize(o), outer = new THREE.Group(), inner = new THREE.Group();
     outer.position.set(o.x + ew / 2, 0, o.y + eh / 2); outer.rotation.y = -o.rotation * Math.PI / 180; inner.position.set(-o.w / 2, 0, -o.h / 2); outer.add(inner); g.add(outer); props.push(outer);
-    (PROPS[o.typeId] || ((k, w, h) => { const t = TALL[o.typeId]; if (t) k.box(0.14, 0, 0.14, w - 0.28, Math.max(0.15, t * 1.5), h - 0.28, HAZARDS.has(o.typeId) ? (HAZ_TINT[o.typeId] || 0xc4503c) : 0xb09c80); else k.box(0.08, 0, 0.08, w - 0.16, 0.03, h - 0.16, HAZARDS.has(o.typeId) ? (HAZ_TINT[o.typeId] || 0xc4503c) : 0xa89f8c); }))(kit(inner), o.w, o.h);
-    for (let y = o.y; y < o.y + eh; y++) for (let x = o.x; x < o.x + ew; x++) { if (!cellOf(L, x, y)) continue; const i = y * w + x; if (BLOCKS.has(o.typeId)) nav.solid[i] = 1; if (CONNECTORS.has(o.typeId)) nav.conn.set(i, o); if (HAZARDS.has(o.typeId)) nav.hazard.set(i, o); }
+    const cInfo = creatureInfo && creatureInfo.get(o.typeId); if (cInfo) crList.push(o);
+    (cInfo ? (k) => creatureProp(k, o, cInfo) : PROPS[o.typeId] || ((k, w, h) => { const t = TALL[o.typeId]; if (t) k.box(0.14, 0, 0.14, w - 0.28, Math.max(0.15, t * 1.5), h - 0.28, HAZARDS.has(o.typeId) ? (HAZ_TINT[o.typeId] || 0xc4503c) : 0xb09c80); else k.box(0.08, 0, 0.08, w - 0.16, 0.03, h - 0.16, HAZARDS.has(o.typeId) ? (HAZ_TINT[o.typeId] || 0xc4503c) : 0xa89f8c); }))(kit(inner), o.w, o.h);
+    const tallH = cInfo ? 0 : LEAN_TALL[o.typeId] || (HAZARDS.has(o.typeId) || CONNECTORS.has(o.typeId) || FLOATING.has(o.typeId) ? 0 : (TALL[o.typeId] || 0) * WALL_CELLS); // how high a prop stands, for the creature standees' lean (a standee never leans into a tall prop behind it)
+    for (let y = o.y; y < o.y + eh; y++) for (let x = o.x; x < o.x + ew; x++) { if (!cellOf(L, x, y)) continue; const i = y * w + x; if (tallH >= 0.5 && tallH > nav.tall[i]) nav.tall[i] = tallH; if (BLOCKS.has(o.typeId)) nav.solid[i] = 1; if (CONNECTORS.has(o.typeId)) nav.conn.set(i, o); if (HAZARDS.has(o.typeId)) nav.hazard.set(i, o); }
     const li = LIGHTS[o.typeId]; if (li) lights.push({ x: o.x + ew / 2, y: li[2], z: o.y + eh / 2, r: li[0], color: li[1], seed: lights.length * 1.7 });
     const em = EMBERS[o.typeId]; if (em) emit.push({ x: o.x + ew / 2, y: em[0], z: o.y + eh / 2, n: em[1], smoke: SMOKE[o.typeId] || 0 });
   }
   const { near, tiles } = batchProps(g, props, flames, lights);
+  const stand = buildStand(g, crList); // creature standees (#37): the tiles above are built first, so the batching sees only the fallback pawns (a type with a picture adds no prop part, and the base discs are not batched)
   const ao = buildAO(L, edges); g.add(ao);
   const bakeT0 = performance.now(), bake = bakeLight(L, edges), floorMats = [];
   for (const c of g.children) if (c.userData.terrain) { floorMats.push(c.material); c.material.userData.bakeGain = BAKE_GAINS[c.userData.terrain] || BAKE_GAIN; if (bake) { const p = c.geometry.attributes.position, uv2 = new Float32Array(p.count * 2); for (let i = 0; i < p.count; i++) { uv2[i * 2] = p.getX(i) / w; uv2[i * 2 + 1] = p.getZ(i) / h; } c.geometry.setAttribute("uv2", new THREE.BufferAttribute(uv2, 2)); } }
@@ -1378,11 +1661,12 @@ function buildLevel(map, L, set) {
     if (c === ao) { for (const m of ao.children) if (m.userData.aoWall) rise.walls.push(m); continue; }
     if (c.isInstancedMesh ? c.material === wallMat || c.material.opacity < 1 : !propSet.has(c) && !(parts && c === parts.group)) rise.walls.push(c); else rise.props.push(c);
   }
-  return { L, group: g, ceiling, nav, doors, lights, open, baseY: L.elevation * FT, flames, ao, parts, near, tiles, bake, floorMats, rise };
+  return { L, group: g, ceiling, nav, doors, lights, open, baseY: L.elevation * FT, flames, ao, parts, near, tiles, bake, floorMats, rise, stand };
 }
-function loadMap(map) {
+function loadMap(map, creatures) {
   if (lifting) endLift(); // a map loaded while the lift plays (Load map JSON): the new map shows as it always did
   if (world) { for (const lv of world.levels) if (lv.bake) lv.bake.tex.dispose(); scene.remove(world.root); }
+  setCreatures(creatures); // the creature types handed over with this map, or none (a map from Load map JSON or a sample)
   const set = SETTINGS[map.settingId] || SETTINGS.dungeon, root = new THREE.Group();
   const levels = map.levels.map((L) => buildLevel(map, L, set));
   levels.forEach((lv) => root.add(lv.group));
@@ -1604,6 +1888,7 @@ function frame(now) {
     const gp = world.levels[state.level].group.position, row = state.explode > 1, last = world.levels[world.levels.length - 1].group.position, dist = state.dist * (row ? 1.75 : 1);
     const tx = state.target.x + (row ? last.x / 2 : gp.x), tz = state.target.z, cy = row ? last.y / 2 : gp.y;
     if (!(lifting && liftFrame(now, tx, cy, tz, dist))) { camera.position.set(tx + dist * Math.cos(state.pitch) * Math.cos(state.yaw), cy + dist * Math.sin(state.pitch), tz + dist * Math.cos(state.pitch) * Math.sin(state.yaw)); camera.lookAt(tx, cy, tz); } }
+  standFrame();
   fitNear();
   if (state.mode !== "walk") aimSun();
   updateLights(now / 1000); updateFX(now / 1000); hud(now);
@@ -1650,9 +1935,9 @@ $("bExplode").onclick = () => { sideBySide = !sideBySide; showLevels(); };
 document.addEventListener("click", (ev) => { const b = ev.target.closest && ev.target.closest("button, select"); if (b && b.tagName === "BUTTON") b.blur(); });
 
 /* ---------------- loading ---------------- */
-function accept(data, source) {
+function accept(data, source, creatures) {
   if (!data || !Array.isArray(data.levels) || !data.levels.length || !Array.isArray(data.levels[0].cells)) { need("That file is not a Five Foot Step map", "Expected the JSON the editor saves: an object with a levels array. " + (source || "")); return; }
-  try { loadMap(data); } catch (e) { need("Could not build that map", e.message); }
+  try { loadMap(data, creatures); } catch (e) { need("Could not build that map", e.message); }
 }
 function need(title, text) { endLift(); $("card").hidden = false; $("cardTitle").textContent = title; $("cardText").textContent = text; }
 function loadSample(id) { fetch("maps/" + id + ".json").then((r) => { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); }).then((d) => accept(d)).catch(() => need("Load a map", "The built-in samples could not be fetched here. Save a map from the Five Foot Step editor and load the JSON file.")); }
@@ -1664,7 +1949,18 @@ window.addEventListener("drop", (ev) => { ev.preventDefault(); const f = ev.data
 window.Spike = { state, setMode, interact, get world() { return world; }, canStand: (x, z) => canStand(world.levels[state.level].nav, x, z), doorAhead: () => { const d = doorAhead(); return d ? { state: d.d.e.state, variant: d.d.e.variant, dist: d.dist } : null; }, info: () => ({ fps, calls: renderer.info.render.calls, tris: renderer.info.render.triangles, level: state.level, mode: state.mode, x: state.P.x, z: state.P.z, y: state.P.y, pointShadows: POOL.filter((l) => l.castShadow && l.shadow.autoUpdate).length }) };
 // Test hooks for the screenshot script: switch effects and read particle state without clicking.
 // The lift's test hooks: play(view) starts it on the loaded map from an editor view { ox, oy, zoom }; at(t) pins its clock at t seconds; skip() ends it.
+// The floor check's hooks (test/every-object.cjs): the lowest point of one object's model built alone, in cells above its floor (null
+// with no model), and whether it hovers on purpose. A flame built here joins flameSink, the flicker list, so call it after any screenshot.
+window.Spike.lowest = (id, w, h) => {
+  if (!PROPS[id]) return null;
+  const g = new THREE.Group(), v = new THREE.Vector3(); PROPS[id](kit(g), w, h); g.updateMatrixWorld(true);
+  let lo = Infinity; g.traverse((m) => { if (m.isMesh) { const p = m.geometry.attributes.position; for (let i = 0; i < p.count; i++) lo = Math.min(lo, v.fromBufferAttribute(p, i).applyMatrix4(m.matrixWorld).y); } });
+  return lo;
+};
+window.Spike.floating = (id) => FLOATING.has(id);
 window.Spike.lift = { get on() { return !!lifting; }, get t() { return lifting ? lifting.t : null; }, get back() { return !!(lifting && lifting.back); }, leave: (v) => leaveLift(v), play: (v) => { if (v) liftView = v; startLift(); }, at: (t) => { if (lifting) { lifting.t = t; lifting.hold = true; } }, skip: () => endLift(), S: LIFT_S };
+// The creature standees' test hooks: info() lists the types handed over (in cells), now is the overview's lean and turn of the last frame, levels() gives each level's standee meshes and contact shadows.
+window.Spike.stand = { now: standNow, TILT_CAP, BASE_TOP, info: () => (creatureInfo ? [...creatureInfo.entries()].map(([id, e]) => ({ id, w: e.w, h: e.h, lift: e.lift, tiny: e.tiny, picture: !!e.mat })) : null), levels: () => world.levels.map((lv) => (lv.stand ? { types: lv.stand.types.map((t) => ({ id: t.info.id, im: t.im, n: t.n, xz: t.xz, info: t.info })), shadow: lv.stand.shadow, bases: lv.stand.bases } : null)) };
 window.Spike.fx = { get light() { return FX.light; }, setLight: (on) => setFX("light", on), table: () => LIGHTS, rays: (i) => world.levels[i].bake && world.levels[i].bake.rays(), bake: () => world.levels.map((lv) => (lv.bake ? { w: lv.bake.cv.width, h: lv.bake.cv.height, drawMs: +lv.bake.ms.toFixed(2), buildMs: +lv.bake.buildMs.toFixed(2), on: lv.floorMats.some((m) => !!m.lightMap) } : null)),
   get shadows() { return FX.ao; }, get particles() { return FX.particles; }, get reduced() { return FX.reduced; }, setShadows: (on) => setFX("ao", on), setParticles: (on) => setFX("particles", on), setReduced: (on) => { FX.reduced = !!on; if (world) for (const lv of world.levels) if (lv.parts) lv.parts.at = null; syncFX(); },
   get clock() { return MOTION.time.value; }, // the time that water, lava and smoke are drawn at: moves every frame, or stays at STILL_TIME under Reduce motion
@@ -1683,9 +1979,13 @@ function fromEditor() {
   let data = null; try { data = JSON.parse(handoff.json); } catch (e) { data = null; }
   if (!$("selMap").querySelector('option[value=""]')) $("selMap").prepend(new Option("From the editor", ""));
   $("selMap").value = "";
-  accept(data, "(from the editor)");
-  if (world && Number.isInteger(handoff.level) && handoff.level >= 0 && handoff.level < world.levels.length) { state.level = handoff.level; layout(); }
-  startLift(); // only a first open from the Map view carries &lift= (Refresh and New tab do not)
+  const open = (cr) => {
+    accept(data, "(from the editor)", cr);
+    if (world && Number.isInteger(handoff.level) && handoff.level >= 0 && handoff.level < world.levels.length) { state.level = handoff.level; layout(); }
+    startLift(); // only a first open from the Map view carries &lift= (Refresh and New tab do not)
+  };
+  const cr = readCreatures(handoff.creatures); // a map with creatures waits for their pictures to decode (a few milliseconds); any other map opens at once, as it always did
+  if (cr) loadPictures(cr).then(() => open(cr)); else open(null);
   return true;
 }
 if (!fromEditor()) loadSample("sunken-keep");
