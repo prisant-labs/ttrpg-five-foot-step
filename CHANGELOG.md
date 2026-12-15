@@ -4,6 +4,23 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-15
+
+This release is about preparing encounters and showing them to your players. It adds numbered creatures, nine new settings, a livelier Bird’s-eye and two printing betas.
+
+**Highlights**
+
+- Place any of 78 creatures, from the goblin to the ancient red dragon. Each gets its own number and a red, blue or amber ring for its side. Print matching paper standees for the table.
+- Generate nine new settings: Dragon’s lair, Haunted manor, Pirate cove, Sky island, Giant’s hall, Fey glade, Prison, Lighthouse and sea cliffs, and Sunken ruins. Sewers also gains a pump house to stamp.
+- Bird’s-eye rises out of the map you were reading. With the Parchment style it draws an inked map on stained paper.
+- In Bird’s-eye, Fly through tours the rooms of a level, and Photo saves a picture of one level for your players.
+- In Walk, doors swing away from you and water ripples. High detail shows finer stone and wood, and optional sound plays underground, by the sea or near a fire.
+- A Player copy leaves creatures out unless you tick Creatures, and its file name keeps your map title private.
+- The Print look, a beta, draws your map for white paper with pale floors, black walls and bold token rings. Nobody has printed it on real paper yet. [#154 (Print look)](https://github.com/prisant-labs/ttrpg-five-foot-step/pull/154)
+- The mat reference sheet, a beta, prints a lettered and numbered guide for copying your map onto a battle mat. Find it under File, Print mat sheet. Nobody has tried it with a real printer and mat yet. [#161 (mat reference sheet)](https://github.com/prisant-labs/ttrpg-five-foot-step/pull/161)
+
+[Read the full v0.6.0 release notes](https://github.com/prisant-labs/ttrpg-five-foot-step/blob/v0.6.0/docs/releases/v0.6.0.md), with pictures, known limits and a play-test checklist.
+
 ### Added
 
 - Beta: Print a guide for your battle mat from File, Print mat sheet. It is a beta with rough edges: nobody has yet tried it on a real printer and battle mat, and the layout will need improvements. Choose levels and Letter or A4 paper. Copy walls, doors and objects square by square using the coordinates and key. Hatching shows every square a large object covers, even across two sheets. Saved PNGs record 300 dots per inch, like the standee sheets. Both copies leave creatures off. The Player copy leaves out notes, hidden traps, DM markers, DM labels and the map and level names, and prints secret doors as plain walls.
@@ -436,6 +453,7 @@ The first numbered release of Five Foot Step. It covers everything built so far:
 - [docs/RELEASING.md](docs/RELEASING.md): how versions are numbered, how this changelog is written, and how a release is cut and published.
 
 [Unreleased]: https://github.com/prisant-labs/ttrpg-five-foot-step/compare/v0.5.1...HEAD
+[0.6.0]: https://github.com/prisant-labs/ttrpg-five-foot-step/compare/v0.5.1...v0.6.0
 [0.5.1]: https://github.com/prisant-labs/ttrpg-five-foot-step/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/prisant-labs/ttrpg-five-foot-step/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/prisant-labs/ttrpg-five-foot-step/compare/v0.3.0...v0.4.0
