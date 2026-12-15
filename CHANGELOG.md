@@ -64,7 +64,7 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ### For developers
 
-- The room tour and Photo controls take the phase 1 editor from 875,928 to 878,762 bytes (+2,834) against main with Parchment ink. Switching from Parchment to Tactical restores the Player photo’s wall textures. The merged viewer draws the every-object map in 568 calls with Parchment and 567 with Tactical, within the 633-call limit.
+- The room tour and Photo controls take the phase 1 editor from 903,862 to 906,696 bytes (+2,834) against main with Parchment ink and Giant's hall, Fey glade and Prison. Switching from Parchment to Tactical restores the Player photo’s wall textures. The merged viewer draws the every-object map in 601 calls with Parchment and 600 with Tactical, within the 633-call limit.
 - The editor’s 3D hand-over reserves autosave space for the optional Player copy and retires it on edits. A size marker directs the DM to Export when the copy will not fit.
 - The Bird’s-eye bar sends Fly and Photo requests. Editor input tells the framed viewer to stop flying.
 - The viewer reads the hand-over once and releases photo-owned geometry, instance buffers, materials and light textures on the next map load. A failed preparation restores the DM view and allows another photo.
