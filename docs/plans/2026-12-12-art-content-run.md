@@ -10,7 +10,7 @@ At the end of the run, every effort below is either merged through the solo-repo
 
 ## Progress
 
-Status on 2026-12-15: the editor is 923,373 bytes. That leaves 576,627 bytes of room under the 1,500,000-byte limit. So far 64 pull requests have merged in this run. The count covers every pull request merged after this plan itself merged in [#104 (plan the art and content run)](https://github.com/prisant-labs/ttrpg-five-foot-step/pull/104), in merge order. The first is [#80 (3D learning guide)](https://github.com/prisant-labs/ttrpg-five-foot-step/pull/80), and the last is [#192 (small fixes from the review)](https://github.com/prisant-labs/ttrpg-five-foot-step/pull/192). It includes the pull requests that GPT Astra built outside the plan. Since 2026-12-13 the run follows the owner's three rules in "Problems found along the way" below. Each pull request updates this section (see "Every pull request" below). Sources are the tracking issue [#103 (art and content run)](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/103), each pull request on GitHub, and `CHANGELOG.md`.
+Status on 2026-12-15, at the release of v0.6.0: the editor is 957,564 bytes. That leaves 542,436 bytes of room under the 1,500,000-byte limit. 72 pull requests merged in this run. The count covers every pull request merged after this plan itself merged in [#104 (plan the art and content run)](https://github.com/prisant-labs/ttrpg-five-foot-step/pull/104), in merge order. The first is [#80 (3D learning guide)](https://github.com/prisant-labs/ttrpg-five-foot-step/pull/80), and the last is [#197 (release v0.6.0)](https://github.com/prisant-labs/ttrpg-five-foot-step/pull/197). It includes the pull requests that GPT Astra built outside the plan. Since 2026-12-13 the run follows the owner's three rules in "Problems found along the way" below. Each pull request updates this section (see "Every pull request" below). Sources are the tracking issue [#103 (art and content run)](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/103), each pull request on GitHub, and `CHANGELOG.md`.
 
 ### Stage 1. Tooling and tidy: done
 
@@ -69,13 +69,16 @@ Status on 2026-12-15: the editor is 923,373 bytes. That leaves 576,627 bytes of 
 - [#76 (hover cards)](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/76) is done in [#142 (hover cards)](https://github.com/prisant-labs/ttrpg-five-foot-step/pull/142). Resting the pointer on a tool in the left rail for 0.4 seconds shows an arrowed card with the tool's name, key, hint and modifier keys. Tab shows it at once. While the panel is closed, the tools keep the plain browser tooltip, because the card would cover the map.
 - [#82 (library rows)](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/82) is done in [#146 (library rows)](https://github.com/prisant-labs/ttrpg-five-foot-step/pull/146). Each library group has a small drawn shape before its name, and the folded rows no longer carry four small pictures. There are no category chips, as the owner chose in the taste round.
 
-### Stage 8. Close: in progress
+### Stage 8. Close: done, released as v0.6.0 on 2026-12-15
 
 - #76 (hover card) and #82 (library filter round) moved into stage 7 on 2026-12-14.
 - The whole-run review is done. The backlog refresh merged as [#187 (backlog refresh)](https://github.com/prisant-labs/ttrpg-five-foot-step/pull/187).
-- The release notes, `docs/releases/v0.6.0.md`, are in [#173 (v0.6.0 release notes)](https://github.com/prisant-labs/ttrpg-five-foot-step/pull/173), which is still open. After it merges, ask the owner about the release.
+- The release notes, `docs/releases/v0.6.0.md`, merged in [#173 (v0.6.0 release notes)](https://github.com/prisant-labs/ttrpg-five-foot-step/pull/173) and gained an overview and a detailed section in [#194 (release notes detail)](https://github.com/prisant-labs/ttrpg-five-foot-step/pull/194).
+- On 2026-12-15 the owner asked to ship the Print look and the mat reference sheet as betas. They merged as [#154 (Print look)](https://github.com/prisant-labs/ttrpg-five-foot-step/pull/154) and [#161 (mat reference sheet)](https://github.com/prisant-labs/ttrpg-five-foot-step/pull/161), with [#195 (hide Below on one-level maps)](https://github.com/prisant-labs/ttrpg-five-foot-step/pull/195) and [#196 (sheet encoding)](https://github.com/prisant-labs/ttrpg-five-foot-step/pull/196).
+- The owner said yes to the release. [#197 (release v0.6.0)](https://github.com/prisant-labs/ttrpg-five-foot-step/pull/197) merged as `b9f9e4c`, which carries the tag `v0.6.0` and the [GitHub release](https://github.com/prisant-labs/ttrpg-five-foot-step/releases/tag/v0.6.0). The website was published from the same commit.
+- The backlog's print rows 3 and 4 say that both betas shipped and still need work.
 - The review's own small fixes (the standee dialog, three setting descriptions, the hearth flicker and the Parchment key hints) merged in [#192 (small fixes from the review)](https://github.com/prisant-labs/ttrpg-five-foot-step/pull/192), and its stale documents are corrected in [#193 (docs corrections from the review)](https://github.com/prisant-labs/ttrpg-five-foot-step/pull/193).
-- Write the session report of the agentic run.
+- The session report of the agentic run was written on 2026-12-15 and is kept outside the repository.
 
 ## Ground rules
 
