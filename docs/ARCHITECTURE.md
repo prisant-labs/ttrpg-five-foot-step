@@ -688,7 +688,6 @@ The project was built as Gridwalk. These names stay on purpose, because renaming
 | Two three.js versions | High | The viewer uses r128, from 2021. The phase 2 app uses 0.187. |
 | The editor shows no version | Medium | `RELEASING.md` says so, and the build injects none. |
 | An unused turn key | High | In Walk, Q turns left. The code reads a matching right-turn flag, `e_turn`, that nothing sets. |
-| Bird's-eye ignores handed-over creatures | High | The editor sends a picture per creature type. No code in the viewer reads it yet, so a creature shows as a flat plate. |
 | No real-hardware trial | High | Every check is scripted. Local runs use software drawing. |
 | Painted is slower than Tactical | Low | `HISTORY.md` records about 26 ms against 11 ms for a full repaint. The figure is old. |
 
