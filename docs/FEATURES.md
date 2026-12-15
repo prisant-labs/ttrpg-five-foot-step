@@ -1,6 +1,6 @@
 # Five Foot Step: current features and functions
 
-**Snapshot:** `main` at commit `cdd2d68`, read on 2026-12-15. That is the merge of [#192 (small fixes from the review)](https://github.com/prisant-labs/ttrpg-five-foot-step/pull/192). The content totals below were counted one merge earlier, at `f29fe5c`, and #192 added no content. It is release v0.5.1 plus the work listed under `[Unreleased]` in [CHANGELOG.md](../CHANGELOG.md).
+**Snapshot:** written at commit `cdd2d68` on 2026-12-15, the merge of [#192 (small fixes from the review)](https://github.com/prisant-labs/ttrpg-five-foot-step/pull/192). Later pull requests added the Print look, the mat reference sheet and the Below button change before the release. The content totals below were counted one merge before `cdd2d68`, at `f29fe5c`, and #192 added no content. Everything described here shipped in release v0.6.0 on 2026-12-15, at commit `b9f9e4c`.
 
 This document says what Five Foot Step does today, for a reader who has not used it. The companion document, [ARCHITECTURE.md](ARCHITECTURE.md), says how it is built.
 
@@ -8,7 +8,7 @@ This document says what Five Foot Step does today, for a reader who has not used
 
 - **Part 1** is a summary that stands on its own.
 - **Part 2** is the detailed breakdown, one section per area.
-- A feature marked **(unreleased)** is merged to `main` but is not in a tagged release yet. The website is published by hand, so the live site may not show it.
+- A feature marked **(new in v0.6.0)** arrived in release v0.6.0, on 2026-12-15. A feature marked **(unreleased)** is merged to `main` but is not in a tagged release yet. The website is published by hand, so the live site may not show it.
 - Facts here were read from the code at the snapshot commit. Where a fact comes from another document, the text says so. The last section lists what was checked and what was not.
 - Content totals appear only in the dated table in Part 1, because content is still being added.
 
@@ -27,13 +27,13 @@ The product is the **phase 1 editor**. It is one HTML file with no install and n
 | Start a map | Pick one of the settings for a generated starter layout, or start from a blank canvas. You can also open a sample map, a saved file or the last autosave. |
 | Draw | Nine tools: Select, Measure, Erase, Brush, Room, Wall, Door, Object and Prebuilt. Every change can be undone, up to 400 steps. |
 | Furnish | Place objects from a searchable library, and stamp prebuilt rooms and scenes that stay fully editable. |
-| Populate | Place creature tokens with a foe, ally or neutral ring and an automatic number **(unreleased)**. |
+| Populate | Place creature tokens with a foe, ally or neutral ring and an automatic number **(new in v0.6.0)**. |
 | Build upward | Add levels, and link stairs, ladders, trapdoors, hatches, ropes and portals between them. |
 | Generate | Nine seeded generators build dungeons, caves, towns, cities, wilderness, ships, towers and arenas. The same seed always gives the same map. |
 | Look | Four map styles: Tactical, Parchment, Painted, and Print **(beta)**, a white-paper look that saves ink, with thinner walls on the outside of a room or cave. Grid, light and the level below can each be switched off. |
 | Walk | A first-person view with doors, stairs, hazards, lighting, fog and a minimap. |
 | See in 3D | Bird's-eye, a 3D overview of the same map. It works on the website only. |
-| Hand out | Export a PNG, with a Player copy that hides secrets. Print creatures as paper standees or a guide for copying a map onto your mat **(unreleased)**. |
+| Hand out | Export a PNG, with a Player copy that hides secrets. Print creatures as paper standees or a guide for copying a map onto your mat **(new in v0.6.0)**. |
 | Keep and share | Save and open JSON files, autosave in the browser, and share a generated map as a link. |
 
 ## Content on 2026-12-15
@@ -43,21 +43,23 @@ These totals were counted from the shared core at commit `f29fe5c`. They will be
 | Kind | Count | Notes |
 |---|---|---|
 | Floor types | 25 | Five count as difficult terrain: water, mud, rubble, ice and swamp. |
-| Settings | 42 | Underground 9, Buildings 8, Settlements 3, Wilderness 16, Sea and shore 6. Nine were added since v0.5.1. |
+| Settings | 42 | Underground 9, Buildings 8, Settlements 3, Wilderness 16, Sea and shore 6. Nine are new in v0.6.0. |
 | Catalog entries | 273 | Doors 9, hazards 19, furniture 53, decor 17, structures 30, nature 29, light 11, ships and shore 13, connectors 7, creatures 78, markers 7. |
 | Light sources | 21 | Catalog entries that give light, across several kinds. |
 | Prebuilt rooms and scenes | 76 | Rooms 15, Dungeon 19, Buildings 14, Outdoors 14, Nature 14. |
 | Generator algorithms | 9 | Each setting uses one. |
 | Sample maps | 15 | Ordinary generator output with a fixed seed. |
 | Door types and window types | 7 and 3 | Windows are plain, arrow slit and stained glass. |
-| Map styles | 3 | Tactical is the default. |
+| Map styles | 3 | Tactical is the default. A fourth style, Print (a beta), merged after this count, in [#154 (Print look)](https://github.com/prisant-labs/ttrpg-five-foot-step/pull/154). |
 
-## Unreleased work at a glance
+## New in v0.6.0 at a glance
 
-These are on `main` and not yet in a release. Each is described in Part 2.
+These shipped in release v0.6.0 on 2026-12-15. Each is described in Part 2.
 
 - Creature tokens, and printable creature standees.
-- Mat reference sheets with coordinates, an object key and an optional Player copy.
+- Mat reference sheets with coordinates, an object key and an optional Player copy, as a beta.
+- The Print look, a beta: white paper, pale floors and bold black walls.
+- The Below button appears only on a map with two or more levels.
 - Nine new settings, each with its own objects and prebuilt rooms: Dragon's lair, Haunted manor, Pirate cove, Sky island, Giant's hall, Fey glade, Prison, Lighthouse and sea cliffs, and Sunken ruins.
 - The Sluice pump house prebuilt for Sewers maps, with its wheel, pump, pipe and silt fan.
 - Barred doors, curtains and archways, and arrow-slit and stained-glass windows.
@@ -119,7 +121,7 @@ A new map replaces the open map. The dialog warns about that, and it does not as
 2. The name "Five Foot Step".
 3. The map chip. Its left part shows the map name and opens the map's menu. Its right part shows the setting and opens the setting picker.
 4. The view buttons: Map, Bird's-eye, Walk.
-5. **Grid**, **Light** and **Below** (Below only on a map with two or more levels), then the **Style** dropdown. They show their names on a window 1460 px wide or wider **(unreleased)**.
+5. **Grid**, **Light** and **Below** (Below only on a map with two or more levels), then the **Style** dropdown. They show their names on a window 1460 px wide or wider **(new in v0.6.0)**.
 6. Undo and Redo.
 7. **File**, **Save**, **Share**, **Preferences** (the gear) and **Help** (`?`). A dot on Save means unsaved changes.
 
@@ -131,7 +133,7 @@ The rail runs down the left edge. It holds Brush, Room, Wall, Door, Objects and 
 - **Levels** opens the levels list and the current level's fields.
 - **Setting** opens the setting picker.
 - **Map** holds the map's name and the starter layout generator.
-- Resting the pointer on a tool shows a card with its name, key and modifier keys **(unreleased)**.
+- Resting the pointer on a tool shows a card with its name, key and modifier keys **(new in v0.6.0)**.
 
 The panel shows, from the top: the selection's properties, the tool's options, and the library for Objects and Prebuilts. On a window 860 px wide or narrower, the panel floats over the map and starts closed.
 
@@ -182,8 +184,8 @@ In every tool, the middle or right button pans. So does Space with a left drag. 
 
 - **Brush.** Three sizes, 1 to 3 squares wide, also changed with `[` and `]`. The floor swatches show the setting's floors first, then every other floor. The first swatch is Erase.
 - **Room.** The same floor swatches, without Erase.
-- **Wall.** Four cards: Wall, Window, Secret and Erase. Window offers Plain window, Arrow slit and Stained glass **(unreleased)**.
-- **Door.** One card per door: wood, iron, double, portcullis, secret, locked, barred, curtain and archway. The last three are **(unreleased)**.
+- **Wall.** Four cards: Wall, Window, Secret and Erase. Window offers Plain window, Arrow slit and Stained glass **(new in v0.6.0)**.
+- **Door.** One card per door: wood, iron, double, portcullis, secret, locked, barred, curtain and archway. The last three are new in v0.6.0.
 - **Object.** The library, described in section 6. A Rotate button turns the object before you place it.
 - **Prebuilt.** The library of rooms and scenes, with a Turn button.
 - **Erase.** Four choices for a drag: Everything, Floor only, Walls and doors, and Objects only.
@@ -194,7 +196,7 @@ In every tool, the middle or right button pans. So does Space with a left drag. 
 - **Prebuilt** stamping is one undo step. It replaces the floor it covers and removes objects in its way. It keeps the notes on squares it covers.
 - **Erase, Everything** removes floor and objects. It also removes any wall or door left with no floor beside it.
 - **Measure** counts every square as 5 ft, diagonals included. The measurement is not saved and is not exported.
-- **The turn arrow (unreleased).** After you place an object, a small arrow sits by its top-right corner for about eight seconds. A click turns the object clockwise. Shift+click turns it the other way. Creatures and prebuilts get no arrow.
+- **The turn arrow (new in v0.6.0).** After you place an object, a small arrow sits by its top-right corner for about eight seconds. A click turns the object clockwise. Shift+click turns it the other way. Creatures and prebuilts get no arrow.
 
 ## 5. Selecting and editing
 
@@ -277,7 +279,7 @@ A stamped prebuilt becomes ordinary floor, walls and objects. Nothing in the sav
 
 A setting gives a map its floors, wall and door colours, parchment colours, lighting, first-person textures, object picks and generator. Changing the setting never changes what you drew.
 
-Nine settings were added since v0.5.1. Each has its own objects and three prebuilt rooms, and none is in a tagged release yet **(unreleased)**.
+Nine settings are new in v0.6.0. Each has its own objects and three prebuilt rooms.
 
 | Setting | Group | Generator |
 |---|---|---|
@@ -293,7 +295,7 @@ Nine settings were added since v0.5.1. Each has its own objects and three prebui
 
 A map that uses one of them opens as Dungeon in v0.5.1 or older, because those versions do not know the setting.
 
-## 7. Creatures (unreleased)
+## 7. Creatures (new in v0.6.0)
 
 Creature tokens are a kind of object, found in the Creatures row of the Object tool. Every name comes from the D&D System Reference Document or common folklore.
 
@@ -304,7 +306,7 @@ Creature tokens are a kind of object, found in the Creatures row of the Object t
 - **On the map.** A token stands upright whichever way the object is turned.
 - **In first person.** You see the whole figure, lit by the room. A flyer hovers above the floor. A giant is scaled down to fit under a ceiling.
 - **In a Player copy.** Creatures are left out unless you tick Creatures in the Export dialog.
-- **In Bird's-eye (unreleased).** Each creature stands as its own picture on an upright card, over a round base in its side's colour. It turns to face the camera, leans back as you tilt the view toward the top, and stands straight when you walk. A map loaded from a file, rather than opened from the editor, still shows each creature as a flat plate.
+- **In Bird's-eye (new in v0.6.0).** Each creature stands as its own picture on an upright card, over a round base in its side's colour. It turns to face the camera, leans back as you tilt the view toward the top, and stands straight when you walk. A map loaded from a file, rather than opened from the editor, still shows each creature as a flat plate.
 
 Creatures block neither movement nor sight.
 
@@ -349,8 +351,9 @@ Links always run both ways. Stairs up pair with stairs down. A ladder pairs with
 | Style | Look |
 |---|---|
 | Tactical | Flat colours, a crisp grid, shaded objects, soft shadows and additive light pools. It is the default. |
-| Parchment | Paper with stains and grain, wobbly ink lines, a dashed pencil grid and cross-hatching outside the walls. It draws no shadows. In Bird's-eye it draws the 3D overview as an inked map **(unreleased)**. |
+| Parchment | Paper with stains and grain, wobbly ink lines, a dashed pencil grid and cross-hatching outside the walls. It draws no shadows. In Bird's-eye it draws the 3D overview as an inked map **(new in v0.6.0)**. |
 | Painted | Generated textures, blurred shadows, and darkness that light sources cut through. |
+| Print **(beta, new in v0.6.0)** | White paper with lightly tinted floors, outlined objects and bold black walls, which save ink and leave room for pencil marks. The outside walls of a room or cave are a little thinner than the walls between rooms. Light pools are off. It carries a Beta label in the style lists and the export dialog, because nobody has printed it on real paper yet. |
 
 The style is a view setting. It is remembered in the browser and is never written into a map.
 
@@ -409,7 +412,7 @@ At Normal, the Objects and Hazards options change nothing. That is why an old se
 
 ### Guarantees and repairs
 
-Every generated map gets exactly one player start. Small maps that used to break a rule are repaired after generation **(unreleased)**. That repair changed some seeds, which the changelog lists under "Seeds changed".
+Every generated map gets exactly one player start. Small maps that used to break a rule are repaired after generation **(new in v0.6.0)**. That repair changed some seeds, which the changelog lists under "Seeds changed".
 
 ### Sample maps
 
@@ -476,7 +479,7 @@ The bar along the bottom picks the mouse mode. **Hold and drag** is the default:
 ### What you can do
 
 - **Doors.** E opens and closes a door in front of you. A locked door says to unlock it in the editor. You cannot close a door while standing in the doorway.
-- **Door motion (unreleased).** A wood, iron, double or barred door swings on its hinge, away from you. A portcullis rises. A curtain draws aside. The motion takes a quarter of a second.
+- **Door motion.** A wood, iron, double or barred door swings on its hinge, away from you **(new in v0.6.0; before, it slid)**. A portcullis rises. A curtain draws aside. The motion takes a quarter of a second.
 - **Connectors.** A prompt names the connector and the level it leads to. E takes you there.
 - **Hazards.** Standing on a hazard shows its name, and its DC when it has one.
 - **Levels.** Picking a level with the level button moves the walker there.
@@ -484,8 +487,8 @@ The bar along the bottom picks the mouse mode. **Hold and drag** is the default:
 ### Motion and sound
 
 - Fire-like lights flicker.
-- Water, shallows and swamp ripple **(unreleased)**.
-- **Sound in Walk (unreleased)** is off by default. It plays dripping water underground, wind under open sky, the sea near water and a crackle near fire. The browser makes the sound itself, with no sound files.
+- Water, shallows and swamp ripple **(new in v0.6.0)**.
+- **Sound in Walk (new in v0.6.0)** is off by default. It plays dripping water underground, wind under open sky, the sea near water and a crackle near fire. The browser makes the sound itself, with no sound files.
 - **Reduce motion** stops the flicker, the ripple and the door motion in this first-person Walk. In Walk inside Bird's-eye, the door swing and the stair glide still move. That is a known gap, listed in [#178 (Bird's-eye controls)](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/178).
 
 ### Detail
@@ -509,12 +512,12 @@ Bird's-eye shows the current map in a three.js viewer, inside the editor where t
 - An orbit overview of the map, with a cutaway of the chosen level.
 - Every level at once, **Stacked** or **Side by side**.
 - A walk mode with hinged doors, and travel between levels on stairs and ladders.
-- Its own model for most object types. Most of these models are **(unreleased)**. A creature shows as a standee, its own picture on an upright card **(unreleased)**, and the four Sewers pump house objects show as plain blocks or a flat plate.
-- Soft contact shadows, drifting embers and rising smoke **(unreleased)**.
-- Water, shallows, swamp and lava that move **(unreleased)**.
-- Pools of light on the floor around light sources **(unreleased)**.
-- A rise out of the 2D map when the view opens, and the reverse when it closes **(unreleased)**.
-- With the Parchment style chosen, the overview draws as an inked map: the same stained paper as the map, pale floors, ink wall tops, paper-toned walls, and a dark outline around every wall, prop, tree and creature **(unreleased)**. Walk and the other styles keep the lit view. A Style change made in another editor tab reaches the open 3D view at once.
+- Its own model for most object types. Most of these models are new in v0.6.0. A creature shows as a standee, its own picture on an upright card **(new in v0.6.0)**, and the four Sewers pump house objects show as plain blocks or a flat plate.
+- Soft contact shadows, drifting embers and rising smoke **(new in v0.6.0)**.
+- Water, shallows, swamp and lava that move **(new in v0.6.0)**.
+- Pools of light on the floor around light sources **(new in v0.6.0)**.
+- A rise out of the 2D map when the view opens, and the reverse when it closes **(new in v0.6.0)**.
+- With the Parchment style chosen, the overview draws as an inked map: the same stained paper as the map, pale floors, ink wall tops, paper-toned walls, and a dark outline around every wall, prop, tree and creature **(new in v0.6.0)**. Walk and the other styles keep the lit view. A Style change made in another editor tab reaches the open 3D view at once.
 
 ### Controls
 
@@ -672,7 +675,7 @@ Zoom, the Grid, Light and Below switches, and the Measure line are not remembere
 | G, L, H | Grid, Light and Below, on and off. H does nothing on a map with one level. |
 | Alt, held | Preview and perform erasing with the current tool. |
 | Tab, while the map has the keyboard | Start Walk. |
-| Tab and Shift+Tab, on a button or field | Move to the next or previous control **(unreleased)**. |
+| Tab and Shift+Tab, on a button or field | Move to the next or previous control **(new in v0.6.0)**. |
 | Esc | Close a menu or dialog. Otherwise clear the measurement, cancel a drag, or clear the selection. |
 | `?` | Open the shortcut list. |
 
@@ -727,7 +730,7 @@ The backlog in [BACKLOG.md](BACKLOG.md) holds the order. These are the rows clos
 | Feature | Issue |
 |---|---|
 | True-scale printing across tiled pages | [#33 (true-scale print with page tiling)](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/33) |
-| A printer-friendly map look | [#34 (printer-friendly map look)](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/34) |
+| Improvements to the Print look, which shipped as a beta | [#34 (printer-friendly map look)](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/34) |
 | A calibrated full-screen TV mode | [#39 (calibrated TV mode)](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/39) |
 | One-click room dressing and a scatter brush | [#40 (dress this room)](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/40) |
 | Your own prebuilts | [#43 (region select and your own prebuilts)](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/43) |

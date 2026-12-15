@@ -452,7 +452,7 @@ The first numbered release of Five Foot Step. It covers everything built so far:
 - The CI job is named `build-and-test`.
 - [docs/RELEASING.md](docs/RELEASING.md): how versions are numbered, how this changelog is written, and how a release is cut and published.
 
-[Unreleased]: https://github.com/prisant-labs/ttrpg-five-foot-step/compare/v0.5.1...HEAD
+[Unreleased]: https://github.com/prisant-labs/ttrpg-five-foot-step/compare/v0.6.0...HEAD
 [0.6.0]: https://github.com/prisant-labs/ttrpg-five-foot-step/compare/v0.5.1...v0.6.0
 [0.5.1]: https://github.com/prisant-labs/ttrpg-five-foot-step/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/prisant-labs/ttrpg-five-foot-step/compare/v0.4.0...v0.5.0
