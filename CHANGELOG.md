@@ -57,7 +57,7 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ### For developers
 
-- The mat reference sheet takes the standalone editor from 843,448 to 862,589 bytes (+19,141). It shares the standees’ print and download helpers.
+- The mat reference sheet takes the standalone editor from 843,448 to 862,594 bytes (+19,146). It shares the standees’ print and download helpers.
 
 - The Sewers pump house takes the offline editor from 835,773 to 843,448 bytes (+7,675), measured against main at 6077cdd. Bird's-eye lists sluice_wheel, pump_cylinder and outfall_pipe on the `#46 lane B` lines of `BLOCKS` and `TALL` in `prototypes/spike3d/index.html` (heights 0.6, 0.8 and 0.5, equal to each sprite3d.height), which is outside the editor file. `prototypes/spike3d/test/every-object.cjs` now fails when an object that blocks walking in the editor is missing from `BLOCKS`, or when those three heights drift from sprite3d.height.
 - **Size: the editor was 835,466 bytes at 129c9ed and is 835,773 after the Player copy file name and the Export hint** (`npm run build-legacy`, budget 1,500,000; the archway fix is in the Bird's-eye viewer, outside the editor file). `exportPng` in `legacy/08-io.js` names a Player copy `handout-level-<n>-player-<px>px.png`; the Bird's-eye viewer (`prototypes/spike3d/index.html`) skips the door leaf for `variant === "archway"`.

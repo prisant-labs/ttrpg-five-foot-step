@@ -1524,7 +1524,7 @@ const UI = (() => {
       h("div", { class: "name-row" }, h("label", { for: "mat-paper" }, "Paper", paper),
         h("label", { class: "check", for: "mat-player" }, player, "Player copy")),
       h("p", { class: "hint", text: "A Player copy hides secret doors, hidden traps, DM markers, names and notes. Both copies leave creatures off." }),
-      total, h("p", { class: "hint", text: "Print at 100% (actual size). This sheet is not to scale." }),
+      total, h("p", { class: "hint", text: "Print at 100% (actual size). This sheet is not to\u00a0scale." }),
       h("div", { class: "foot" }, btn("Cancel", closeModal), png, print)], null, "mat-dialog");
   }
   /** Fallback when the browser will not download: show the JSON to copy. */
