@@ -378,7 +378,56 @@ let failed = 0; const check = (name, ok) => { console.log((ok ? 'PASS ' : 'FAIL 
           } }
         check('pitch ' + pitch + ': an orc beside a side wall leans the full ' + want + ' while the view is within 0.15 of the wall\'s direction, never less than ' + jump.toFixed(3) + ' rad, and stays inside the wall (' + inside.toFixed(3) + ' clear)', full && jump >= 0.3 && inside >= 0.02);
       }
+      // a wolf beside a side wall: its picture (1.08 cells) is wider than its footprint, so the plane is moved off the wall, and in the overview a little further so the lean has room. Looking along the
+      // wall either way, the lean never jumps between views 0.05 apart (before, it fell to nothing a little off the wall's direction and then snapped back to full), and all four corners of the
+      // picture's ink, at its bottom and its top, stay at least 0.03 cells inside the wall's face.
+      { const wi = await W.pg.evaluate(() => Spike.stand.info().find((e) => e.id === 'wolf'));
+        for (const pitch of [1.0, 1.5]) {
+          let jump = 0, at = '', least = Infinity, inside = Infinity;
+          for (const [x, side] of [[0.5, 'west'], [19.5, 'east']]) for (const c0 of [Math.PI / 2, -Math.PI / 2]) { let prev = null;
+            for (let k = -10; k <= 10; k++) {
+              const yaw = c0 + k * 0.05; await pose(W.pg, { t: [10, 6], yaw, pitch, dist: 22 }); const p = (await planes(W.pg)).find((q) => q.x === x && q.z === 8.5), t = tilt(p), half = p.ink * p.w / wi.w; // the ink's half width, after any narrowing
+              if (prev != null && Math.abs(t - prev) > jump) { jump = Math.abs(t - prev); at = side + ' wall, yaw ' + yaw.toFixed(2); } prev = t; least = Math.min(least, t);
+              for (const c of [-half, half]) for (const up of [0, 1]) { const tx = p.base[0] + p.right[0] * c + p.up[0] * p.h * up; inside = Math.min(inside, side === 'west' ? tx - 0.06 : 19.94 - tx); }
+            } }
+          check('pitch ' + pitch + ': a wolf beside a side wall never changes its lean by more than 0.25 rad between views 0.05 apart (largest ' + jump.toFixed(3) + ', ' + at + '; least lean ' + least.toFixed(3) + ' rad), and its picture stays at least 0.03 inside the wall (' + inside.toFixed(3) + ' clear)', jump <= 0.25 && inside >= 0.03 && least > 0.3);
+        } }
       await W.ctx.close(); }
+    { // an orc in front of the stairs up, the spiral stairs or the portal is not cut by it. The lean's TALL rule leaves connectors out (they are walked through), so index.html gives these three
+      // their measured height in LEAN_TALL. For each orc on the camera's side of its connector, its ink is drawn three ways, as the review's clip check did: in the scene (A), with the orc hidden (C),
+      // and alone with nothing else drawn (B, against the empty frame D). The share of its ink that the scene hides, |B != D and A == C| / |B != D|, must be at most 2 percent.
+      const HOOK3 = ';(function(){const R=THREE.WebGLRenderer;THREE.WebGLRenderer=function(p){const r=new R(p);window.__r=r;const render=r.render.bind(r);r.render=function(s,c){window.__scene=s;window.__cam=c;return render(s,c);};return r;};THREE.WebGLRenderer.prototype=R.prototype;})();';
+      const ctx = await browser.newContext({ viewport: { width: 900, height: 560 }, reducedMotion: 'reduce' }), pg = await ctx.newPage(); pg.on('pageerror', (e) => errors.push('pageerror: ' + e.message)); await guard(pg);
+      await pg.route('**/vendor/three.min.js', (r) => r.fulfill({ body: fs.readFileSync(path.join(root, 'vendor', 'three.min.js'), 'utf8') + HOOK3, contentType: 'text/javascript' }));
+      // the page's frame loop is replaced by a queue this script steps (as in section 8), so the pose, the standees and the camera are all from the frame just drawn when the orc is measured
+      await pg.addInitScript((h) => { localStorage.setItem('gridwalk.handoff3d', h); window.__q = []; window.requestAnimationFrame = (cb) => { window.__q.push(cb); return window.__q.length; }; window.__k = 0; window.__step = (n) => { for (let i = 0; i < n; i++) { const t = 1000 + (window.__k++) * 1000 / 60, q = window.__q; window.__q = []; for (const cb of q) cb(t); } }; }, wallRaw);
+      await pg.goto('http://localhost:8126/?from=editor&embed=1'); await pg.waitForFunction(() => window.Spike && window.Spike.world, null, { timeout: 30000, polling: 50 });
+      await pg.evaluate(() => window.__step(3));
+      await pg.evaluate(() => { window.__cut = (wx, wz) => { // the orc standing at (wx, wz): how much of its ink the scene hides
+        const r = window.__r, gl = r.getContext(), w = gl.drawingBufferWidth, h = gl.drawingBufferHeight, lv = Spike.stand.levels()[0], t = lv.types.find((q) => q.id === 'orc'), im = t.im, arr = im.instanceMatrix.array, keep = arr.slice();
+        const grp = Spike.world.levels[0].group, root = Spike.world.root, grab = () => { r.render(window.__scene, window.__cam); const b = new Uint8Array(w * h * 4); gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, b); return b; };
+        let idx = -1; for (let i = 0; i < t.n; i++) if (Math.abs(t.xz[3 * i] - wx) < 1e-6 && Math.abs(t.xz[3 * i + 1] - wz) < 1e-6) idx = i;
+        if (idx < 0) return null;
+        for (let i = 0; i < t.n; i++) if (i !== idx) for (let k = 0; k < 11; k++) if (k !== 3 && k !== 7) arr[16 * i + k] = 0; // every other orc shrinks to nothing
+        im.instanceMatrix.needsUpdate = true; lv.shadow.visible = false; // the see-through contact shadows draw after the opaque pass: leave them out of all four
+        const vis = grp.children.map((c) => c.visible), rv = root.children.map((c) => c.visible); // saved before anything is hidden, so the orcs are shown again afterwards
+        const A = grab(); im.visible = false; const C = grab();
+        for (const c of grp.children) c.visible = false; for (const c of root.children) if (c !== grp) c.visible = false;
+        const D = grab(); im.visible = true; const B = grab();
+        grp.children.forEach((c, k) => { c.visible = vis[k]; }); root.children.forEach((c, k) => { c.visible = rv[k]; }); arr.set(keep); im.instanceMatrix.needsUpdate = true; lv.shadow.visible = true;
+        let ink = 0, cut = 0; for (let i = 0; i < A.length; i += 4) { if (B[i] === D[i] && B[i + 1] === D[i + 1] && B[i + 2] === D[i + 2]) continue; ink++; if (A[i] === C[i] && A[i + 1] === C[i + 1] && A[i + 2] === C[i + 2]) cut++; }
+        return { ink, cut };
+      }; });
+      const conn = await pg.evaluate(() => Spike.world.map.levels[0].objects.filter((o) => ['stairs_up', 'spiral_stairs', 'portal'].includes(o.typeId)).map((o) => ({ t: o.typeId, x: o.x, y: o.y, w: o.w, h: o.h })));
+      for (const pitch of [0.9, 1.5]) {
+        let worst = 0, at = '', least = Infinity, n = 0;
+        for (const o of conn) for (const [side, yaw, ox, oy] of [['south', Math.PI / 2, o.x, o.y + o.h], ['north', -Math.PI / 2, o.x, o.y - 1], ['east', 0, o.x + o.w, o.y], ['west', Math.PI, o.x - 1, o.y]]) {
+          const r = await pg.evaluate(([p, x, z]) => { const S = Spike.state; Spike.setMode('over'); S.target.set(p.t[0], 0, p.t[1]); S.yaw = p.yaw; S.pitch = p.pitch; S.dist = p.dist; window.__step(3); return window.__cut(x, z); }, [{ t: [o.x + o.w / 2, o.y + o.h / 2], yaw, pitch, dist: 7 }, ox + 0.5, oy + 0.5]); if (!r) continue; n++;
+          const f = r.cut / Math.max(1, r.ink); least = Math.min(least, r.ink); if (f > worst) { worst = f; at = 'the ' + side + ' side of the ' + o.t; }
+        }
+        check('pitch ' + pitch + ': an orc in front of the stairs up, the spiral stairs or the portal, from each of the four sides, is not cut by it (' + n + ' checked, worst ' + (worst * 100).toFixed(1) + ' percent of its ink hidden' + (at ? ', on ' + at : '') + '; the least ink measured ' + least + ' px)', conn.length === 3 && n === 12 && least > 200 && worst <= 0.02);
+      }
+      await ctx.close(); }
     { // a picture wider than its footprint (a flyer's wings): every orc here gets a solid picture 1.44 cells wide, so the ink fills the plane; beside a side wall the plane must move or narrow so the picture ends before the wall's face
       const gp = await browser.newPage(), solid = await gp.evaluate(() => { const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d'); x.fillStyle = '#a33'; x.fillRect(0, 0, 128, 128); return c.toDataURL('image/png'); }); await gp.close();
       const wide = JSON.parse(wallRaw); wide.creatures.orc = { ...wide.creatures.orc, w: 1.44, picture: solid };

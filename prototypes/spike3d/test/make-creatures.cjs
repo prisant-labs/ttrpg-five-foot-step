@@ -26,22 +26,25 @@ const PLACE = [
     page.on('pageerror', (e) => errors.push(e.message));
     await page.goto('http://five.test/gridwalk.html'); await page.waitForTimeout(400); await page.click('#new-create');
     // Two maps. The first is the 30 by 22 room above. The second (creatures-wall.handoff.json) is a 20 by 12 room for what a standee can run into: a row of tall props along y = 1 with an orc in the
-    // cell just south of each (the camera at yaw pi/2 looks north, so the orc leans back into the prop), and orcs and wolves against the west and east walls.
+    // cell just south of each (the camera at yaw pi/2 looks north, so the orc leans back into the prop), orcs and wolves against the west and east walls, and a row of connectors (the stairs up,
+    // the spiral stairs and the portal, on y = 8 to 9) with an orc on each of their four sides, the east and west ones beside the stairs' high end.
     const WALLROOM = [['wardrobe', 2, 1], ['bookshelf', 5, 1], ['statue', 8, 1], ['pillar', 11, 1], ['tree', 14, 1], ['barrel', 17, 1]], WALLPLACE = [['orc', 0, 6, 'foe'], ['wolf', 0, 8, 'ally'], ['orc', 19, 6, 'foe'], ['wolf', 19, 8, 'neutral'], ['orc', 9, 6, 'foe']];
+    const CONNROOM = [['stairs_up', 4, 8], ['spiral_stairs', 10, 9], ['portal', 15, 9]];
     fs.mkdirSync(path.join(__dirname, 'out'), { recursive: true });
-    for (const [file, W, H, place, props, partition] of [['creatures', 30, 22, PLACE, [], true], ['creatures-wall', 20, 12, WALLPLACE, WALLROOM, false]]) {
-      const out = await page.evaluate(([W, H, place, props, partition]) => {
+    for (const [file, W, H, place, props, partition, conn] of [['creatures', 30, 22, PLACE, [], true, []], ['creatures-wall', 20, 12, WALLPLACE, WALLROOM, false, CONNROOM]]) {
+      const out = await page.evaluate(([W, H, place, props, partition, conn]) => {
         const { Model, Editor, UI } = Gridwalk, m = Model.makeMap({ settingId: 'dungeon', width: W, height: H }), L = m.levels[0];
         for (let y = 0; y < L.height; y++) for (let x = 0; x < L.width; x++) L.cells[y][x] = Model.makeCell('stone');
         L.objects.length = 0;
         if (partition) for (let x = 0; x < 24; x++) L.edges.push({ x, y: 12, side: 'n', type: 'wall', state: null, variant: null }); // a partition with a gap at the east end
         for (const [t, x, y] of props) { const o = Model.makeObject(t, x, y); L.objects.push(o); place.push(['orc', x, y + o.h, ['foe', 'ally', 'neutral'][L.objects.length % 3]]); } // an orc in the cell just south of each prop
+        for (const [t, x, y] of conn) { const o = Model.makeObject(t, x, y); L.objects.push(o); for (const [ox, oy] of [[x, y + o.h], [x, y - 1], [x + o.w, y], [x - 1, y]]) place.push(['orc', ox, oy, 'foe']); } // an orc south, north, east and west of each connector
         const n = {};
         for (const [t, x, y, side] of place) { const o = Model.makeObject(t, x, y), e = Model.CATALOG_BY_ID[t]; n[t] = (n[t] || 0) + 1; o.props.label = e.name + ' ' + n[t]; if (side !== 'foe') o.props.side = side; L.objects.push(o); }
         Model.CATALOG_BY_ID.kobold.sprite3d.lift = 0.25; // a flyer: the catalog has none yet, so one entry hovers (as the editor's creature test does for the goblin)
         Editor.setMap(m);
         return { ok: UI.handoff3d(), raw: localStorage.getItem('gridwalk.handoff3d') };
-      }, [W, H, place, props, partition]);
+      }, [W, H, place, props, partition, conn]);
       if (!out.ok || errors.length) throw new Error('handoff failed ' + JSON.stringify({ ok: out.ok, errors }));
       fs.writeFileSync(path.join(__dirname, 'out', file + '.handoff.json'), out.raw);
       const j = JSON.parse(out.raw), cr = j.creatures, bytes = JSON.stringify(cr).length;

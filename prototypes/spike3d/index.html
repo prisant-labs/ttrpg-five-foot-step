@@ -1288,10 +1288,17 @@ window.addEventListener("storage", (ev) => { if (ev.key === "gridwalk.reduceMoti
    hovers, because the plane is lifted by its lift. In the overview the plane also leans back about its bottom edge by min(pitch, TILT_CAP), so its face
    points up toward the camera and stays readable from above; walking, it stands upright. The standees of one type are one InstancedMesh with one shared
    material (one draw call a type, per level); the base discs are one InstancedMesh for each side colour; the contact shadows of a level are one more
-   InstancedMesh. Beside a wall the plane is moved or narrowed so its picture stays inside the room, and the lean is shortened so it never reaches a wall or a tall prop behind it. Without the handoff (Load map JSON, a sample) a creature has no entry here and draws as the flat plate of an unknown object, as before.
+   InstancedMesh. Beside a wall a wide picture is moved or narrowed so it stays inside the room, and in the overview moved a little further (up to a quarter of its footprint) so the lean does not
+   carry its top into that wall. The lean is shortened so it never reaches a wall or a tall prop behind it: a prop of TALL at least 0.5 cells high, or the stairs up, spiral stairs, ladder, portal
+   or geyser (LEAN_TALL). Without the handoff (Load map JSON, a sample) a creature has no entry here and draws as the flat plate of an unknown object, as before.
    With the handoff but no usable picture for its type, it draws a disc in its side colour with a grey pawn whose height follows its footprint. */
 const SIDE_COL = { foe: 0xc8372d, ally: 0x2f7fd0, neutral: 0xd9a521 }; // the map's ring colours (SIDES in legacy/04-render2d.js): foe red, ally blue, neutral amber
 const WALL_CELLS = 1.5, TILT_CAP = 1.0, BASE_H = 0.03, BASE_TOP = LAYER.creatureBase + BASE_H, LEAN_MAX = 4;
+/* Props that the lean's TALL rule leaves out (connectors are walked through, hazards mostly lie flat, the hovering markers float) but whose models rise into the space a leaning
+   standee sweeps: how high each really stands, in cells, as measured off its model in PROPS (the stairs up and the ladder reach WALL_H, the spiral stairs' post 1.55, the portal's
+   ring 1.53, a geyser's steam 0.96). In nav.tall they hold the lean back like any tall prop, over the whole footprint. The rope (thin, at the cell's centre) and the hovering gems
+   were measured too and hide about 1 percent at most of an orc leaning toward them, so they stay out. Only marchRoom reads nav.tall; walking and collision use nav.solid. */
+const LEAN_TALL = { stairs_up: WALL_H, ladder: WALL_H, spiral_stairs: 1.55, portal: 1.53, geyser: 0.96 };
 GEO.standee = new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0); // one wide and one tall, its bottom edge on y = 0, facing +z
 GEO.baseDisc = new THREE.CylinderGeometry(1, 1, 1, 24);
 GEO.shadowDisc = new THREE.CircleGeometry(1, 28).rotateX(-Math.PI / 2); // flat, facing up
@@ -1364,7 +1371,7 @@ function buildStand(g, list) {
     bySide[sideOf(o)].push(x, z, R);
     if (!info.mat) return;
     let s = byType.get(o.typeId); if (!s) byType.set(o.typeId, s = { info, xz: [] });
-    s.xz.push(x, z, Math.min(ew, eh) / 2); // the centre, and half the footprint (standFrame checks the picture's ink against walls only when it could reach one)
+    s.xz.push(x, z, Math.min(ew, eh) / 2); // the centre, and half the footprint (standFrame checks the picture's ink against walls only when it could reach one, and moves it off a wall by at most half of this)
   });
   sh.receiveShadow = false; sh.castShadow = false; sh.renderOrder = 1; g.add(sh);
   const bases = [];
@@ -1383,11 +1390,14 @@ function buildStand(g, list) {
   return { types, shadow: sh, bases };
 }
 /** Walks from (x, z) along the unit vector (dx, dz) over the cells, through the wall edges, the edge of the floor and the tall props of nav.
-    With hh = 0 it returns how far a plane's side may reach that way (to a wall's face, in cells, at most LEAN_MAX). With hh > 0, the plane's height, it returns the largest lean in
+    With hh = 0 it returns how far a plane's side may reach that way (to 0.05 short of a wall's face, in cells, at most LEAN_MAX). With hh > 0, the plane's height, it returns the largest lean in
     radians (at most pi / 2) of a plane standing at (x, z) with its bottom edge base cells up and leaning away along (dx, dz): its top moves hh * sin(tilt) that way, so past a wall
-    it would sit inside the wall and the depth test would cut it; a prop of height H stops it at atan(distance / H), or at asin(distance / hh) when the prop is as tall as the plane. */
+    it would sit inside the wall and the depth test would cut it (the top stops 0.04 short of the face); a prop of height H stops it at atan(distance / H), or at asin(distance / hh) when the prop is as tall as the plane.
+    It leaves in marchHit the kind of edge it stopped at: 1 for one running along z (met while moving in x), 2 for one running along x, 0 for none. */
+let marchHit = 0;
 function marchRoom(nav, x, z, dx, dz, hh, base) {
   const w = nav.w; let cx = Math.floor(x), cy = Math.floor(z), lim = Math.PI / 2;
+  marchHit = 0;
   if (cx < 0 || cy < 0 || cx >= w || cy >= nav.h) return hh ? lim : LEAN_MAX;
   const sx = dx > 0 ? 1 : -1, sy = dz > 0 ? 1 : -1, tdx = dx ? Math.abs(1 / dx) : 1e9, tdz = dz ? Math.abs(1 / dz) : 1e9;
   let tx = dx ? (dx > 0 ? cx + 1 - x : x - cx) * tdx : 1e9, ty = dz ? (dz > 0 ? cy + 1 - z : z - cy) * tdz : 1e9;
@@ -1397,13 +1407,31 @@ function marchRoom(nav, x, z, dx, dz, hh, base) {
     let hit = vert ? nav.bw[cy * (w + 1) + (sx > 0 ? cx + 1 : cx)] : nav.bn[(sy > 0 ? cy + 1 : cy) * w + cx]; // a wall edge
     if (vert) { cx += sx; tx += tdx; } else { cy += sy; ty += tdz; }
     if (!hit && (cx < 0 || cy < 0 || cx >= w || cy >= nav.h || !nav.floor[cy * w + cx])) hit = 1; // the edge of the floor counts as a wall
-    if (hit) { const k = (T / 2 + (hh ? 0.04 : 0.03)) / Math.max(0.2, Math.abs(vert ? dx : dz)); return hh ? Math.min(lim, Math.asin(Math.min(1, Math.max(0, t - k) / hh))) : t - k; } // the wall's face, and a little to spare: along a slanting ray the face is nearer than the wall's middle line
+    if (hit) { // the wall's face, and a little to spare: along a slanting ray the face is nearer than the wall's middle line, by the spare over the ray's slant to the wall
+      marchHit = vert ? 1 : 2; const a = Math.abs(vert ? dx : dz);
+      // The side room keeps 0.05 and floors the slant at 0.2 (a ray that starts on a wall's own line would otherwise come out absurdly short); the lean keeps 0.04 at the exact slant, so a top
+      // corner never passes the face along a ray nearly parallel to the wall, and a plane moved off a wall to make room for its lean (standFrame) is never held back by the lean's own spare.
+      if (!hh) return t - (T / 2 + 0.05) / Math.max(0.2, a);
+      return Math.min(lim, Math.asin(Math.min(1, Math.max(0, t - (T / 2 + 0.04) / a) / hh)));
+    }
     if (hh) { // a tall prop in the next cell: the plane, rising from its bottom edge at height base, has to stay in front of the prop's face at the prop's height
       const H = nav.tall[cy * w + cx] - base;
       if (H > 0.05) { const d = Math.max(0, t - 0.04); if (H >= hh) return Math.min(lim, Math.asin(Math.min(1, d / hh))); lim = Math.min(lim, Math.atan(d / H)); } // a lower prop only stops it where it crosses the prop's height
     }
   }
   return hh ? lim : LEAN_MAX;
+}
+/** How much further a wide picture's end must keep from the wall beside it so that the lean does not bring its top into that wall. The lean carries the top L cells away from the camera,
+    along -u, where u = (-rz, rx) points at the camera and r = (rx, rz) runs along the plane; hit is the kind of edge marchRoom met (marchHit) and s is 1 for the end at -r, -1 for the end at +r.
+    Moving the plane by e along r takes that end e * |r.n| from the wall (n: the wall's normal into the room), and the lean brings its top L * (u.n) toward it, so e = L * (u.n) / |r.n|.
+    The move is capped at cap * |r.n| (cap: a quarter of the footprint) and eases into the cap from half of it, so the picture never slides far off its base and the move never jumps;
+    where the cap holds, the lean ray from that end shortens the lean instead, and does so smoothly as the view turns. Arithmetic only: no march. */
+function leanRoom(L, hit, rx, rz, s, cap) {
+  if (!hit) return 0;
+  const rn = hit === 1 ? Math.abs(rx) : Math.abs(rz), un = hit === 1 ? -s * Math.sign(rx) * rz : s * Math.sign(rz) * rx; // u.n, with the wall's normal into the room (s * sign(rx), 0) or (0, s * sign(rz))
+  if (un <= 0 || rn < 1e-6) return 0; // the lean takes the top away from that wall, or along it
+  const e = L * un / rn, c = cap * rn / 2;
+  return e <= c ? e : c + c * Math.tanh((e - c) / c);
 }
 const _sm = new THREE.Matrix4(), _sq = new THREE.Quaternion(), _se = new THREE.Euler(), _sp = new THREE.Vector3(), _ss = new THREE.Vector3(), _sf = new THREE.Vector3();
 const standNow = { tilt: 0, yaw: 0 }; // the overview's lean and turn of the last frame (the tests read them)
@@ -1416,6 +1444,7 @@ function standFrame() {
     else { tilt = Math.min(state.pitch, TILT_CAP); ux = Math.cos(state.yaw); uz = Math.sin(state.yaw); }
     standNow.tilt = tilt; standNow.yaw = Math.atan2(ux, uz);
   }
+  const sinT = Math.sin(tilt);
   for (const lv of world.levels) {
     const S = lv.stand; if (!S || !lv.group.visible) continue;
     const gp = lv.group.position, fitCeiling = walk && !lv.open;
@@ -1427,8 +1456,11 @@ function standFrame() {
         if (walk) yaw = Math.atan2(cp.x - gp.x - x, cp.z - gp.z - z); else yaw = standNow.yaw;
         const rx = Math.cos(yaw), rz = -Math.sin(yaw), ink = info.ink * f; // the plane's own x axis across the view, and how far its picture reaches either side of the centre
         if (ink > st.xz[3 * i + 2] - T / 2 - 0.08) { // a wide picture on a small footprint (a flyer's wings) could reach through a wall beside it: move the plane away from the wall, or narrow it when both sides are tight
-          const rr = marchRoom(lv.nav, x, z, rx, rz, 0, 0), rl = marchRoom(lv.nav, x, z, -rx, -rz, 0, 0), lo = ink - rl, hi = rr - ink; let sh = 0;
-          if (lo <= hi) sh = Math.min(Math.max(0, lo), hi); else { sh = (rr - rl) / 2; wsc *= Math.max(0.2, (rl + rr) / (2 * ink)); }
+          const rr = marchRoom(lv.nav, x, z, rx, rz, 0, 0), hr = marchHit, rl = marchRoom(lv.nav, x, z, -rx, -rz, 0, 0), hl = marchHit;
+          let el = 0, er = 0; // in the overview, the extra room each end needs so that the lean does not carry its top into that wall (leanRoom); without it the end sits at the wall and any lean toward it is cut to nothing
+          if (!walk && tl > 0) { const L = info.h * f * sinT, cap = st.xz[3 * i + 2] / 2; el = leanRoom(L, hl, rx, rz, 1, cap); er = leanRoom(L, hr, rx, rz, -1, cap); }
+          const lo = ink + el - rl, hi = rr - ink - er; let sh = 0;
+          if (lo <= hi) sh = Math.min(Math.max(0, lo), hi); else { sh = (rr - er - rl + el) / 2; wsc *= Math.max(0.2, (rl - el + rr - er) / (2 * ink)); }
           px += rx * sh; pz += rz * sh;
         }
         if (!walk && tl > 0) { // the lean is cut short by whatever stands behind the plane: along the centre and along both ends of the picture's ink
@@ -1525,7 +1557,7 @@ function buildLevel(map, L, set) {
     outer.position.set(o.x + ew / 2, 0, o.y + eh / 2); outer.rotation.y = -o.rotation * Math.PI / 180; inner.position.set(-o.w / 2, 0, -o.h / 2); outer.add(inner); g.add(outer); props.push(outer);
     const cInfo = creatureInfo && creatureInfo.get(o.typeId); if (cInfo) crList.push(o);
     (cInfo ? (k) => creatureProp(k, o, cInfo) : PROPS[o.typeId] || ((k, w, h) => { const t = TALL[o.typeId]; if (t) k.box(0.14, 0, 0.14, w - 0.28, Math.max(0.15, t * 1.5), h - 0.28, HAZARDS.has(o.typeId) ? (HAZ_TINT[o.typeId] || 0xc4503c) : 0xb09c80); else k.box(0.08, 0, 0.08, w - 0.16, 0.03, h - 0.16, HAZARDS.has(o.typeId) ? (HAZ_TINT[o.typeId] || 0xc4503c) : 0xa89f8c); }))(kit(inner), o.w, o.h);
-    const tallH = cInfo || HAZARDS.has(o.typeId) || CONNECTORS.has(o.typeId) || FLOATING.has(o.typeId) ? 0 : (TALL[o.typeId] || 0) * WALL_CELLS; // how high a prop stands, for the creature standees' lean (a standee never leans into a tall prop behind it)
+    const tallH = cInfo ? 0 : LEAN_TALL[o.typeId] || (HAZARDS.has(o.typeId) || CONNECTORS.has(o.typeId) || FLOATING.has(o.typeId) ? 0 : (TALL[o.typeId] || 0) * WALL_CELLS); // how high a prop stands, for the creature standees' lean (a standee never leans into a tall prop behind it)
     for (let y = o.y; y < o.y + eh; y++) for (let x = o.x; x < o.x + ew; x++) { if (!cellOf(L, x, y)) continue; const i = y * w + x; if (tallH >= 0.5 && tallH > nav.tall[i]) nav.tall[i] = tallH; if (BLOCKS.has(o.typeId)) nav.solid[i] = 1; if (CONNECTORS.has(o.typeId)) nav.conn.set(i, o); if (HAZARDS.has(o.typeId)) nav.hazard.set(i, o); }
     const li = LIGHTS[o.typeId]; if (li) lights.push({ x: o.x + ew / 2, y: li[2], z: o.y + eh / 2, r: li[0], color: li[1], seed: lights.length * 1.7 });
     const em = EMBERS[o.typeId]; if (em) emit.push({ x: o.x + ew / 2, y: em[0], z: o.y + eh / 2, n: em[1], smoke: SMOKE[o.typeId] || 0 });
