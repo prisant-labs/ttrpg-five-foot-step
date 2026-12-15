@@ -30,7 +30,7 @@ The product is the **phase 1 editor**. It is one HTML file with no install and n
 | Populate | Place creature tokens with a foe, ally or neutral ring and an automatic number **(unreleased)**. |
 | Build upward | Add levels, and link stairs, ladders, trapdoors, hatches, ropes and portals between them. |
 | Generate | Nine seeded generators build dungeons, caves, towns, cities, wilderness, ships, towers and arenas. The same seed always gives the same map. |
-| Look | Four map styles: Tactical, Parchment, Painted, and Print, a white-paper look that saves ink. Grid, light and the level below can each be switched off. |
+| Look | Four map styles: Tactical, Parchment, Painted, and Print **(beta)**, a white-paper look that saves ink, with thinner walls on the outside of a room or cave. Grid, light and the level below can each be switched off. |
 | Walk | A first-person view with doors, stairs, hazards, lighting, fog and a minimap. |
 | See in 3D | Bird's-eye, a 3D overview of the same map. It works on the website only. |
 | Hand out | Export a PNG, with a Player copy that hides secrets. Print creatures as paper standees **(unreleased)**. |

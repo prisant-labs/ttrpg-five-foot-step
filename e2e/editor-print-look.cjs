@@ -65,8 +65,13 @@ async function main() {
     fs.mkdirSync('e2e/out', { recursive: true });
     await page.goto(pathToFileURL(path.resolve('dist-legacy/gridwalk.html')).href);
     await page.click('#new-style');
+    // Print is a beta: its row in the picker carries a Beta label, and no other style does.
+    assert.equal(await page.locator('.sdd-list .style-row .beta').count(), 1);
+    assert.equal(await page.locator('.sdd-list [data-style="print"] .beta').innerText().then(t => t.toLowerCase()), 'beta');
+    assert.equal(await page.locator('.sdd-list [data-style="print"] b').innerText(), 'Print');
     await page.locator('.sdd-list [data-style="print"]').click();
     assert.match(await page.locator('#new-style').innerText(), /Print/);
+    assert.equal(await page.locator('#new-style .beta').count(), 1);
     await page.click('#new-create');
     assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('gridwalk.style'))), 'print');
     await page.evaluate(() => {
@@ -87,6 +92,10 @@ async function main() {
       assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('gridwalk.style'))), style);
       assert.equal(await snapshot(), original);
     }
+    await page.click('#btnStyle');
+    assert.equal(await page.locator('#styleMenu .style-row .beta').count(), 1);
+    assert.equal(await page.locator('#styleMenu .style-row').count(), 4);
+    await page.keyboard.press('Escape');
     const widths = await page.evaluate(() => {
       const c = document.createElement('canvas').getContext('2d');
       c.font = getComputedStyle(document.querySelector('#btnStyle .nm')).font;
@@ -97,6 +106,7 @@ async function main() {
     await page.click('#btnFile');
     await page.click('#btnExportPlayer');
     assert.equal(await page.inputValue('#exp-style'), 'print');
+    assert.deepEqual(await page.locator('#exp-style option').allInnerTexts(), ['Tactical', 'Parchment', 'Painted', 'Print (beta)']);
     assert.ok(await page.isChecked('#exp-player'));
     await page.selectOption('#exp-ppc', '32');
     const dims = (await page.locator('#exp-size').innerText()).match(/(\d+) x (\d+) px/).slice(1).map(Number);
@@ -185,6 +195,42 @@ async function main() {
     assert.deepEqual(paper.failures, []);
     console.log('PASS', paper.count, 'floors,', paper.near.length, 'close pairs with distinct marks,',
       paper.outside, 'white outside pixels,', paper.walls, 'black wall pixels');
+
+    // Outside walls (floor against empty space) are thinner than walls between two floor cells, and corners where they meet close.
+    const thick = await page.evaluate(() => {
+      const { Model, Render2D } = Gridwalk, Z = 32, OX = 20, OY = 20;
+      const map = Model.makeMap({ width: 8, height: 8, settingId: 'dungeon' }), L = map.levels[0];
+      for (let y = 1; y < 7; y++) for (let x = 1; x < 7; x++) L.cells[y][x] = Model.makeCell('stone');
+      for (let x = 1; x < 7; x++) Model.setEdge(L, x, 4, 'n', { type: 'wall' });   // an inner wall that runs into both outside walls
+      Model.setEdge(L, 3, 1, 'n', { type: 'door', variant: 'wood' });              // a door in the outside wall
+      Model.setEdge(L, 5, 4, 'n', { type: 'door', variant: 'wood' });              // a door in the inner wall
+      const cv = document.createElement('canvas'); cv.width = cv.height = 300;
+      const ctx = cv.getContext('2d');
+      Render2D.draw(ctx, 300, 300, { map, level: L, styleId: 'print', originX: OX, originY: OY, pxPerCell: Z, showGrid: false, dpr: 1, overlay: {} });
+      const d = ctx.getImageData(0, 0, 300, 300).data, black = (x, y) => d[(y * 300 + x) * 4] < 40 && d[(y * 300 + x) * 4 + 3] === 255;
+      // How many black pixels in a row run through (x, y), going along dx, dy both ways.
+      const thickAt = (x, y, dx, dy) => { let n = 0; for (let a = x, b = y; black(a, b); a += dx, b += dy) n++; for (let a = x - dx, b = y - dy; black(a, b); a -= dx, b -= dy) n++; return n; };
+      const west = thickAt(OX + Z, OY + 3 * Z + 16, 1, 0);          // across the west outside wall, in the middle of a cell
+      const top = thickAt(OX + 5 * Z + 16, OY + Z, 0, 1);           // down through the top outside wall, away from its door
+      const inner = thickAt(OX + 2 * Z + 16, OY + 4 * Z, 0, 1);     // down through the inner wall, away from its door
+      // The west outside wall's outer face (x = OX + Z - 2) stays black from its top corner to its bottom corner, even where the inner wall
+      // runs into it, and nothing sticks out beyond it. That is a corner of a thin wall and a thick wall closing with no notch.
+      let notch = 0, bump = 0;
+      for (let y = OY + Z - 2; y <= OY + 7 * Z + 1; y++) { if (!black(OX + Z - 2, y)) notch++; if (black(OX + Z - 3, y)) bump++; }
+      // A door in the outside wall: how many rows from its first to its last dark pixel, compared with the wall beside it.
+      const dark = (x, y) => d[(y * 300 + x) * 4] < 110;
+      const rowsOf = (x, y0, y1) => { let a = -1, b = -1; for (let y = y0; y <= y1; y++) if (dark(x, y)) { if (a < 0) a = y; b = y; } return b - a + 1; };
+      const outDoor = rowsOf(OX + 3 * Z + 16, OY + Z - 12, OY + Z + 12), inDoor = rowsOf(OX + 5 * Z + 16, OY + 4 * Z - 12, OY + 4 * Z + 12);
+      return { west, top, inner, notch, bump, outDoor, inDoor };
+    });
+    console.log('Print wall pixels', thick);
+    assert.ok(thick.west >= 3 && thick.west <= 5, 'an outside wall is about 4 px at 32 px a cell: ' + thick.west);
+    assert.ok(thick.inner >= 6 && thick.inner <= 7, 'an inner wall is about 6 px: ' + thick.inner);
+    assert.equal(thick.top, thick.west, 'the top and west outside walls are the same width');
+    assert.equal(thick.notch + thick.bump, 0, 'the outside wall has no notch or bump where the inner wall joins it: ' + thick.notch + ' notch, ' + thick.bump + ' bump pixels');
+    assert.ok(thick.outDoor <= thick.west + 1, 'a door in an outside wall is no thicker than the wall beside it, give or take a pixel of outline: ' + thick.outDoor + ' against ' + thick.west);
+    assert.ok(thick.outDoor < thick.inDoor, 'the outside door is slimmer than the inner door');
+    console.log('PASS outside walls are thinner than inner walls');
     await saveIconSheets(page);
     assert.deepEqual(errors,[]);
   } finally { await browser.close(); }

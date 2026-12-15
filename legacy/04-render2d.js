@@ -1483,42 +1483,66 @@ const Render2D = (() => {
   /* ---- edges ---- */
   const isArch = (e) => e.type === "door" && e.variant === "archway"; // no door and no wall: nothing is inked across it
   function edgeFrame(c, e) { c.translate(e.x, e.y); if (e.side === "w") c.rotate(Math.PI / 2); }
+  /* Print walls are 0.20 of a square thick between two floor cells and PRINT_WALL_OUT thick on the outside, where floor meets empty space,
+     so a cave's outline does not drown the map in black. Where a thin wall meets a thick one, each reaches past the corner by the other's
+     half thickness, so the corner closes with no notch. PRINT_LV is the level being drawn, so a wall can ask what lies on either side of it. */
+  const PRINT_WALL = 0.20, PRINT_WALL_OUT = 0.13;
+  let PRINT_LV = null;
+  const printCell = (lv, x, y) => x >= 0 && y >= 0 && x < lv.width && y < lv.height && !!lv.cells[y][x];
+  /** How thick the wall on one cell edge is in Print: thick between two floor cells, thin when either side is empty space. */
+  const printThick = (lv, x, y, side) => (printCell(lv, x, y) && (side === "n" ? printCell(lv, x, y - 1) : printCell(lv, x - 1, y)) ? PRINT_WALL : PRINT_WALL_OUT);
+  /** The thickness inked on one cell edge in Print, or 0 where nothing is: open floor, or an archway. */
+  function printInk(lv, x, y, side) {
+    const e = getEdge(lv, x, y, side);
+    if (e) return isArch(e) ? 0 : printThick(lv, x, y, side);
+    return printCell(lv, x, y) !== (side === "n" ? printCell(lv, x, y - 1) : printCell(lv, x - 1, y)) ? PRINT_WALL_OUT : 0;
+  }
+  /** How far the wall on cell edge (x, y, side) reaches past its end at vertex (vx, vy), in squares. Past the corner it covers
+      the thickest wall that meets it there; with only a wall continuing in line it overlaps a hair; at a dead end it caps its own width. */
+  function printReach(lv, side, vx, vy, atEnd, own) {
+    const across = side === "n" ? Math.max(printInk(lv, vx, vy, "w"), printInk(lv, vx, vy - 1, "w")) : Math.max(printInk(lv, vx, vy, "n"), printInk(lv, vx - 1, vy, "n"));
+    if (across) return across / 2;
+    const along = side === "n" ? printInk(lv, atEnd ? vx : vx - 1, vy, "n") : printInk(lv, vx, atEnd ? vy : vy - 1, "w");
+    return along ? 0.02 : own / 2;
+  }
   function drawEdge(c, e, pal) {
     c.save(); edgeFrame(c, e);
     SEED = e.x * 31 + e.y * 17 + (e.side === "w" ? 7 : 0);
-    const T = PRINT ? 0.20 : WALL_T, lw0 = DETAIL ? 0.03 : 0.05;
+    const lv = PRINT ? PRINT_LV : null, T = lv ? printThick(lv, e.x, e.y, e.side) : PRINT ? PRINT_WALL : WALL_T, lw0 = DETAIL ? 0.03 : 0.05;
+    // Y squeezes what sits inside the wall (door leaves, bars, a lock) in step with a thin Print wall: 1 at the 0.20 the art was drawn for, and everywhere outside Print.
+    const Y = PRINT ? T / 0.20 : 1, A = lv ? printReach(lv, e.side, e.x, e.y, false, T) : T / 2, B = lv ? printReach(lv, e.side, e.x + (e.side === "n" ? 1 : 0), e.y + (e.side === "w" ? 1 : 0), true, T) : T / 2;
     const seg = (a, b) => { if (!SKETCH) { c.fillStyle = pal.wall; c.fillRect(a, -T / 2, b - a, T); } };
     const ridge = (a, b) => { if (!SKETCH && !PRINT && DETAIL) { c.fillStyle = "rgba(255,255,255,.11)"; c.fillRect(a, -T * 0.17, b - a, T * 0.34); } };
     c.lineWidth = lw0; c.lineJoin = "round";
-    if (e.type === "wall") { seg(-T / 2, 1 + T / 2); ridge(-T / 2, 1 + T / 2); } else if (e.type === "secret") {
-      seg(-T / 2, 1 + T / 2); ridge(-T / 2, 1 + T / 2);
+    if (e.type === "wall") { seg(-A, 1 + B); ridge(-A, 1 + B); } else if (e.type === "secret") {
+      seg(-A, 1 + B); ridge(-A, 1 + B);
       circ(c, 0.5, 0, 0.15, SKETCH ? pal.door : "#7b3fa0", SKETCH ? INK : "#f6f2e8");
       c.save(); c.translate(0.5, 0); if (e.side === "w") c.rotate(-Math.PI / 2);
       c.lineWidth = 0.035; line(c, [0.055, -0.07, -0.055, -0.07, -0.055, 0, 0.055, 0, 0.055, 0.07, -0.055, 0.07], SKETCH ? INK : "#f6f2e8"); c.restore();
     } else if (e.type === "window") {
       const wv = e.variant;
       if (wv === "slit") { // an arrow slit: a narrow gap that splays wider on one face of a thick wall
-        seg(-T / 2, 0.38); seg(0.62, 1 + T / 2); ridge(-T / 2, 0.38); ridge(0.62, 1 + T / 2);
+        seg(-A, 0.38); seg(0.62, 1 + B); ridge(-A, 0.38); ridge(0.62, 1 + B);
         poly(c, [0.38, -T / 2, 0.62, -T / 2, 0.52, T / 2, 0.48, T / 2], SKETCH ? pal.door : "#bfe3f7", INK);
         line(c, [0.5, -T / 2, 0.5, T / 2], INK);
       } else if (wv === "stained") { // stained glass: coloured panes held by lead lines
-        seg(-T / 2, 0.2); seg(0.8, 1 + T / 2); ridge(-T / 2, 0.2); ridge(0.8, 1 + T / 2);
+        seg(-A, 0.2); seg(0.8, 1 + B); ridge(-A, 0.2); ridge(0.8, 1 + B);
         const panes = ["#c8453f", "#3f78c4", "#e0b43c"];
         for (let i = 0; i < 3; i++) rect(c, 0.2 + i * 0.2, -T * 0.32, 0.2, T * 0.64, SKETCH ? pal.door : panes[i], INK);
         if (DETAIL) line(c, [0.2, 0, 0.8, 0], INK);
       } else {
-        seg(-T / 2, 0.2); seg(0.8, 1 + T / 2); ridge(-T / 2, 0.2); ridge(0.8, 1 + T / 2);
+        seg(-A, 0.2); seg(0.8, 1 + B); ridge(-A, 0.2); ridge(0.8, 1 + B);
         rect(c, 0.2, -T * 0.32, 0.6, T * 0.64, SKETCH ? pal.door : "#bfe3f7", INK); line(c, [0.5, -T * 0.32, 0.5, T * 0.32], INK);
       }
     } else if (e.type === "door") {
-      seg(-T / 2, 0.12); seg(0.88, 1 + T / 2); ridge(-T / 2, 0.12); ridge(0.88, 1 + T / 2);
+      seg(-A, 0.12); seg(0.88, 1 + B); ridge(-A, 0.12); ridge(0.88, 1 + B);
       const v = e.variant || "wood", open = e.state === "open";
       const m = SKETCH ? [pal.door, pal.door, pal.door] : v === "iron" ? MAT.metal : tones(pal.door);
       c.lineWidth = DETAIL ? 0.035 : 0.05;
       if (v === "archway") { // no door at all: two stone piers and the arch's ribs seen from above
         const pm = SKETCH ? [pal.door, pal.door, pal.door] : MAT.stone;
-        block(c, 0.1, -0.1, 0.12, 0.2, pm, 0.02); block(c, 0.78, -0.1, 0.12, 0.2, pm, 0.02);
-        c.save(); c.lineWidth = 0.02; c.setLineDash([0.05, 0.05]); for (const y of [-0.06, 0.06]) line(c, [0.22, y, 0.78, y], PRINT || SKETCH ? INK : "rgba(255,255,255,.6)"); c.restore();
+        block(c, 0.1, -0.1 * Y, 0.12, 0.2 * Y, pm, 0.02); block(c, 0.78, -0.1 * Y, 0.12, 0.2 * Y, pm, 0.02);
+        c.save(); c.lineWidth = 0.02; c.setLineDash([0.05, 0.05]); for (const y of [-0.06 * Y, 0.06 * Y]) line(c, [0.22, y, 0.78, y], PRINT || SKETCH ? INK : "rgba(255,255,255,.6)"); c.restore();
       } else if (v === "barred") { // iron bars: a grille of rails and uprights, see-through
         const bm = SKETCH ? [pal.door, pal.door, pal.door] : MAT.iron;
         if (open) {
@@ -1526,9 +1550,9 @@ const Render2D = (() => {
           block(c, 0.07, 0, 0.06, 0.76, bm, 0.015);
           for (const y of [0.1, 0.23, 0.36, 0.49, 0.62]) rect(c, 0.1, y, 0.07, 0.04, bm[1], INK);
         } else {
-          rect(c, 0.12, -0.08, 0.76, 0.16, SKETCH ? null : "rgba(0,0,0,.3)", null);
-          block(c, 0.12, -0.11, 0.76, 0.04, bm, 0.01); block(c, 0.12, 0.07, 0.76, 0.04, bm, 0.01);
-          for (let i = 0; i < 7; i++) rect(c, 0.17 + i * 0.1, -0.07, 0.04, 0.14, bm[1], INK);
+          rect(c, 0.12, -0.08 * Y, 0.76, 0.16 * Y, SKETCH ? null : "rgba(0,0,0,.3)", null);
+          block(c, 0.12, -0.11 * Y, 0.76, 0.04, bm, 0.01); block(c, 0.12, 0.11 * Y - 0.04, 0.76, 0.04, bm, 0.01);
+          for (let i = 0; i < 7; i++) rect(c, 0.17 + i * 0.1, -0.07 * Y, 0.04, 0.14 * Y, bm[1], INK);
         }
       } else if (v === "curtain") { // a hanging cloth: wavy folds on a rod; open, it is bunched to one side
         const cloth = PRINT || SKETCH ? pal.door : "#8a2f3d", fold = (x0, x1, n, amp, w) => {
@@ -1539,7 +1563,7 @@ const Render2D = (() => {
           c.lineCap = "butt";
         };
         c.save(); c.lineWidth = 0.02; line(c, [0.12, 0, 0.88, 0], INK); c.restore();
-        if (open) fold(0.14, 0.32, 3, 0.07, 0.11); else fold(0.14, 0.86, 6, 0.06, 0.09);
+        if (open) fold(0.14, 0.32, 3, 0.07 * Y, 0.11 * Y); else fold(0.14, 0.86, 6, 0.06 * Y, 0.09 * Y);
         circ(c, 0.12, 0, 0.035, SKETCH ? pal.door : MAT.gold[1], INK); circ(c, 0.88, 0, 0.035, SKETCH ? pal.door : MAT.gold[1], INK);
       } else if (v === "portcullis") {
         thin(c, 0.7, () => { c.setLineDash([0.04, 0.04]); line(c, [0.12, 0, 0.88, 0], SKETCH ? INK : "#f6f2e8"); c.setLineDash([]); });
@@ -1551,11 +1575,12 @@ const Render2D = (() => {
         if (v === "double") { block(c, 0.07, 0, 0.1, 0.38, m, 0.02); block(c, 0.83, 0, 0.1, 0.38, m, 0.02); } else block(c, 0.07, 0, 0.1, 0.76, m, 0.02);
         if (PRINT && v === "iron") for (const y of [0.20, 0.42, 0.64]) circ(c, 0.12, y, 0.025, INK);
       } else {
-        block(c, 0.12, -0.11, 0.76, 0.22, m, 0.03);
-        if (v === "double") line(c, [0.5, -0.11, 0.5, 0.11], INK);
+        const lf = Y < 1 ? (T - 0.035) / 0.22 : 1; // in a thin wall the leaf and its outline together are no thicker than the wall
+        block(c, 0.12, -0.11 * lf, 0.76, 0.22 * lf, m, 0.03);
+        if (v === "double") line(c, [0.5, -0.11 * lf, 0.5, 0.11 * lf], INK);
         if (v === "iron" && (PRINT || DETAIL)) for (const x of [0.25, 0.5, 0.75]) circ(c, x, 0, 0.03, MAT.iron[2]);
       }
-      if (e.state === "locked") { c.lineWidth = 0.03; circ(c, 0.5, 0, 0.09, MAT.gold[1], INK); rect(c, 0.48, -0.02, 0.04, 0.07, INK); }
+      if (e.state === "locked") { c.lineWidth = 0.03; circ(c, 0.5, 0, 0.09 * Y, MAT.gold[1], INK); rect(c, 0.5 - 0.02 * Y, -0.02 * Y, 0.04 * Y, 0.07 * Y, INK); }
     }
     c.restore();
   }
@@ -1817,7 +1842,7 @@ const Render2D = (() => {
     const sig = scene.styleId + "|" + z + "|" + dpr + "|" + map.settingId; // one pass of the kit icon cache; the last pass's looks stay safe when this one draws the same way
     kitPass++; kitKeep = sig === kitSig ? kitPass - 1 : kitPass; kitSig = sig;
     const setting = getSetting(map.settingId), style = styleOf(scene.styleId), pal = style.palette(setting), sk = !!style.sketch, pt = !!style.paint, WT = pt ? 0.2 : WALL_T;
-    usePen(style, pal); DETAIL = z >= 18 * dpr;
+    usePen(style, pal); DETAIL = z >= 18 * dpr; PRINT_LV = level;
     const sx = (x) => Math.round(ox + x * z), sy = (y) => Math.round(oy + y * z);
     const world = () => c.setTransform(z, 0, 0, z, ox, oy), device = () => c.setTransform(1, 0, 0, 1, 0, 0);
     const pad = clip.pad || 0; // cells drawn beyond the clip (a repaint): what a neighbouring cell draws or shares across the clip's edge, such as a grid line, must be drawn again
@@ -2021,11 +2046,13 @@ const Render2D = (() => {
     for (const o of byLayer[1]) drawObject(c, o, 1);
     // 9. walls and doors
     if (PRINT) {
-      // Snap both edges of the ink to device pixels, including where two walls meet.
+      // Snap both edges of the ink to device pixels, including where two walls meet. A wall is never less than one pixel thick.
       device(); c.fillStyle = "#000000";
       const wall = (x, y, west) => {
-        const l = sx(x - 0.10), t = sy(y - 0.10);
-        c.fillRect(l, t, sx(x + (west ? 0.10 : 1.10)) - l, sy(y + (west ? 1.10 : 0.10)) - t);
+        const side = west ? "w" : "n", hw = printThick(level, x, y, side) / 2;
+        const a = printReach(level, side, x, y, false, hw * 2), b = printReach(level, side, west ? x : x + 1, west ? y + 1 : y, true, hw * 2);
+        if (west) { const l = sx(x - hw), t = sy(y - a); c.fillRect(l, t, Math.max(1, sx(x + hw) - l), sy(y + 1 + b) - t); }
+        else { const l = sx(x - a), t = sy(y - hw); c.fillRect(l, t, sx(x + 1 + b) - l, Math.max(1, sy(y + hw) - t)); }
       };
       for (const e of edgesNear) if (e.type === "wall") wall(e.x, e.y, e.side === "w");
       for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
@@ -2096,7 +2123,7 @@ const Render2D = (() => {
   function drawOverlay(c, W, H, scene) {
     const { map, level, pxPerCell: z, originX: ox, originY: oy } = scene, dpr = scene.dpr || 1, ov = scene.overlay || {};
     const setting = getSetting(map.settingId), style = styleOf(scene.styleId), pal = style.palette(setting), sk = !!style.sketch;
-    usePen(style, pal); DETAIL = z >= 18 * dpr;
+    usePen(style, pal); DETAIL = z >= 18 * dpr; PRINT_LV = level;
     const eraseInk = PRINT ? "#a03720" : ERASE;
     const sig = PRINT ? "#005b70" : sk ? "#0a7f96" : SIGNAL, px1 = dpr / z;
     c.setTransform(z, 0, 0, z, ox, oy); c.globalAlpha = 1; c.globalCompositeOperation = "source-over"; c.setLineDash([]);
