@@ -1,0 +1,726 @@
+# Five Foot Step: current features and functions
+
+**Snapshot:** `main` at commit `6077cdd`, read on 2026-12-14. That is release v0.5.1 plus the work listed under `[Unreleased]` in [CHANGELOG.md](../CHANGELOG.md).
+
+This document says what Five Foot Step does today, for a reader who has not used it. The companion document, [ARCHITECTURE.md](ARCHITECTURE.md), says how it is built.
+
+## How to read this document
+
+- **Part 1** is a summary that stands on its own.
+- **Part 2** is the detailed breakdown, one section per area.
+- A feature marked **(unreleased)** is merged to `main` but is not in a tagged release yet. The website is published by hand, so the live site may not show it.
+- Facts here were read from the code at the snapshot commit. Where a fact comes from another document, the text says so. The last section lists what was checked and what was not.
+- Content totals appear only in the dated table in Part 1, because content is still being added.
+
+---
+
+# Part 1. Summary
+
+Five Foot Step is a battle map editor for a tabletop game master. You draw a map on a grid of 5 ft squares, or generate one from a seed. Then you walk through it at eye level.
+
+The product is the **phase 1 editor**. It is one HTML file with no install and no network requests. All art is drawn in code. A second app, the **phase 2 app**, is a paused rebuild that does much less.
+
+## What you can do
+
+| Area | What the editor does |
+|---|---|
+| Start a map | Pick one of the settings for a generated starter layout, or start from a blank canvas. You can also open a sample map, a saved file or the last autosave. |
+| Draw | Nine tools: Select, Measure, Erase, Brush, Room, Wall, Door, Object and Prebuilt. Every change can be undone, up to 400 steps. |
+| Furnish | Place objects from a searchable library, and stamp prebuilt rooms and scenes that stay fully editable. |
+| Populate | Place creature tokens with a foe, ally or neutral ring and an automatic number **(unreleased)**. |
+| Build upward | Add levels, and link stairs, ladders, trapdoors, hatches, ropes and portals between them. |
+| Generate | Nine seeded generators build dungeons, caves, towns, cities, wilderness, ships, towers and arenas. The same seed always gives the same map. |
+| Look | Three map styles: Tactical, Parchment and Painted. Grid, light and the level below can each be switched off. |
+| Walk | A first-person view with doors, stairs, hazards, lighting, fog and a minimap. |
+| See in 3D | Bird's-eye, a 3D overview of the same map. It works on the website only. |
+| Hand out | Export a PNG, with a Player copy that hides secrets. Print creatures as paper standees **(unreleased)**. |
+| Keep and share | Save and open JSON files, autosave in the browser, and share a generated map as a link. |
+
+## Content on 2026-12-14
+
+These totals were counted from the shared core at commit `6077cdd`. They will be out of date as content is added. [SCHEMA.md](SCHEMA.md) lists the ids.
+
+| Kind | Count | Notes |
+|---|---|---|
+| Floor types | 25 | Five count as difficult terrain: water, mud, rubble, ice and swamp. |
+| Settings | 34 | Underground 9, Buildings 5, Settlements 3, Wilderness 14, Sea and shore 3. |
+| Catalog entries | 233 | Doors 9, hazards 19, furniture 38, decor 14, structures 25, nature 18, light 8, ships and shore 10, connectors 7, creatures 78, markers 7. |
+| Light sources | 17 | Catalog entries that give light, across several kinds. |
+| Prebuilt rooms and scenes | 51 | Rooms 12, Dungeon 12, Buildings 8, Outdoors 11, Nature 8. |
+| Generator algorithms | 9 | Each setting uses one. |
+| Sample maps | 15 | Ordinary generator output with a fixed seed. |
+| Door types and window types | 7 and 3 | Windows are plain, arrow slit and stained glass. |
+| Map styles | 3 | Tactical is the default. |
+
+## Unreleased work at a glance
+
+These are on `main` and not yet in a release. Each is described in Part 2.
+
+- Creature tokens, and printable creature standees.
+- The Dragon's lair setting, with its objects and three prebuilt rooms.
+- Barred doors, curtains and archways, and arrow-slit and stained-glass windows.
+- The turn arrow beside an object you just placed.
+- Sound in Walk, hinged doors, rippling water and sharper High detail textures.
+- Bird's-eye models, soft shadows, embers, smoke, moving water and lava, and light pools.
+- The rise from the map into Bird's-eye.
+- Hover cards on the rail's tools, Tab between buttons, and the keyboard focus ring.
+- Soft shadows on the Tactical map, and rounded shading on most objects.
+- Repairs to small generated maps, which changed some seeds.
+
+## What it does not do
+
+- It is a map maker, not a virtual tabletop. There is no fog of war and no turn tracking. The owner settled this as decision 3 (scope: a map maker) in [TRANSITION.md](TRANSITION.md).
+- It has no true-scale printing yet. That is backlog row 2, [#33 (true-scale print with page tiling)](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/33).
+- A share link works only for a generated map. A hand-drawn map shares as a file. That is [#81 (share any map as a link)](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/81).
+- You cannot save your own prebuilts. That is [#43 (region select and your own prebuilts)](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/43).
+- Nothing has been tried by a person with a real mouse and graphics card. All checks so far are scripted.
+
+---
+
+# Part 2. Detailed breakdown
+
+## 1. The three views
+
+The top bar holds three view buttons: **Map**, **Bird's-eye** and **Walk**.
+
+| View | What it is | How to enter | How to leave |
+|---|---|---|---|
+| Map | The 2D editor. Every drawing tool works here. | The Map button, Esc, or a tool key from another view. | Not applicable. |
+| Walk | First person, drawn by a software raycaster. | The Walk button, or Tab while the map has the keyboard. | Esc or Tab. |
+| Bird's-eye | A 3D overview in a three.js viewer. | The Bird's-eye button, on the website only. | The Map button, Esc, or a tool key. |
+
+Two panel buttons also start Walk. "Walk from here" appears when a floor square is selected. "Walk this level" sits in the Levels panel.
+
+In Walk and Bird's-eye the drawing tools dim. A click on one goes back to the Map view with that tool chosen. The Grid, Light, Below and Style controls turn invisible but keep their place.
+
+## 2. Starting a map
+
+The **Pick a setting** dialog opens when the editor starts. It also opens from File, "Pick a setting…", and from the map's menu.
+
+- **Cards.** One Blank canvas card, then one card per setting, grouped as Underground, Buildings, Settlements, Wilderness and Sea and shore. A click chooses a card. A double-click chooses it and creates the map.
+- **Fields.** Map name, width and height in squares, and a Style dropdown. A new map is 5 to 100 squares on each side, and 30 by default.
+- **Starter layout options.** Seed, Objects (Sparse, Normal, Busy) and Hazards (None, Some, Many). They show only for a generated layout.
+- **Create map** makes a generated starter layout. **Create blank map** makes an empty grid.
+- **Or open.** "Continue" reopens the last autosave, when one exists. "Open a sample map…" lists the sample maps. "Load a file" opens a saved map.
+
+A new map replaces the open map. The dialog warns about that, and it does not ask about unsaved changes.
+
+## 3. The screen
+
+### Top bar, left to right
+
+1. The panel button, which shows or hides the panel beside the rail.
+2. The name "Five Foot Step".
+3. The map chip. Its left part shows the map name and opens the map's menu. Its right part shows the setting and opens the setting picker.
+4. The view buttons: Map, Bird's-eye, Walk.
+5. **Grid**, **Light** and **Below**, then the **Style** dropdown. They show their names on a window 1460 px wide or wider **(unreleased)**.
+6. Undo and Redo.
+7. **File**, **Save**, **Share**, **Preferences** (the gear) and **Help** (`?`). A dot on Save means unsaved changes.
+
+### The rail and its panel
+
+The rail runs down the left edge. It holds Brush, Room, Wall, Door, Objects and Prebuilts, then Levels, Setting and Map.
+
+- A click on a tool picks it and opens its panel beside the rail. A click on the lit tool closes the panel.
+- **Levels** opens the levels list and the current level's fields.
+- **Setting** opens the setting picker.
+- **Map** holds the map's name and the starter layout generator.
+- Resting the pointer on a tool shows a card with its name, key and modifier keys **(unreleased)**.
+
+The panel shows, from the top: the selection's properties, the tool's options, and the library for Objects and Prebuilts. On a window 860 px wide or narrower, the panel floats over the map and starts closed.
+
+### On the map
+
+- **Select**, **Measure** and **Erase** sit on the map's top left.
+- The **level button** sits on the top right. It names the level on screen and opens the list of levels.
+- Dropping a map file onto the map loads it.
+
+### The line along the bottom
+
+The left part shows the current tool, its keys and its current choice. In Walk it shows Walk's keys and the mouse mode. In Bird's-eye it shows that view's keys, the Levels choice, Refresh and New tab.
+
+The right part shows messages, the square under the pointer in squares and feet, the zoom, and the save state.
+
+### Menus and dialogs
+
+| Name | Opens from | What it holds |
+|---|---|---|
+| File menu | File in the top bar | Pick a setting (new map), Open, Picture of this level (PNG), Player copy (PNG), Print creature standees. |
+| Map menu | The map name in the top bar | Rename map, Change setting, New map from a setting. |
+| Level menu | A right-click on a level | Rename, Move up, Move down, Duplicate, Delete level. |
+| Style menu | Style in the top bar | The three styles, each drawn in the current setting. |
+| Setting picker | The setting in the top bar, or Setting in the rail | Every setting as a card. A pick changes the whole map's setting in one undo step. |
+| Share | Share in the top bar | Link, File (.json) and Image (.png). |
+| Preferences | The gear | First-person detail, Smooth scaling, Sound in Walk, Reduce motion. |
+| Help | `?` | The shortcut list, a Run self-check button and a Preferences button. |
+
+Changing the setting keeps everything you drew. It changes the floors and walls offered first, the objects offered first, and the first-person look.
+
+## 4. Drawing tools
+
+| Tool | Key | A click | A drag | Modifier keys |
+|---|---|---|---|---|
+| Select | V | Selects the top thing under the pointer: an object, a wall or door, or a square. | Moves an object, or the whole selection. On empty map it draws a selection box. | Shift+click adds or removes an object. Shift+drag adds a box to the selection. |
+| Measure | T | Clears the measurement. | Reads a distance in feet and squares. | Shift+drag reads a radius. Esc clears. |
+| Erase | X | Removes the top thing under the pointer. | Erases an area in the chosen mode, with a preview. | None. |
+| Brush | B | Paints one stamp of floor. | Paints a line of floor. | Shift+drag fills a rectangle. Alt+drag erases floor. |
+| Room | M | Nothing. | Lays a rectangle of floor and walls its outside edges. | None. |
+| Wall | W | Adds the chosen wall type to the nearest edge. | Runs along one grid line. | Alt+drag erases. |
+| Door | D | Places the chosen door on the nearest edge. | Nothing. | Alt+click removes the door. |
+| Object | O | Places the chosen object, centred on the pointer. | Nothing. | R rotates before placing. Alt+click removes an object. |
+| Prebuilt | P | Stamps the chosen room or scene. | Nothing. | R turns it a quarter turn. |
+
+In every tool, the middle or right button pans. So does Space with a left drag. The wheel zooms, and a two-finger pinch pans and zooms.
+
+### Tool options
+
+- **Brush.** Three sizes, 1 to 3 squares wide, also changed with `[` and `]`. The floor swatches show the setting's floors first, then every other floor. The first swatch is Erase.
+- **Room.** The same floor swatches, without Erase.
+- **Wall.** Four cards: Wall, Window, Secret and Erase. Window offers Plain window, Arrow slit and Stained glass **(unreleased)**.
+- **Door.** One card per door: wood, iron, double, portcullis, secret, locked, barred, curtain and archway. The last three are **(unreleased)**.
+- **Object.** The library, described in section 6. A Rotate button turns the object before you place it.
+- **Prebuilt.** The library of rooms and scenes, with a Turn button.
+- **Erase.** Four choices for a drag: Everything, Floor only, Walls and doors, and Objects only.
+
+### How the tools behave
+
+- **Room** adds a wall only on an outside edge that has nothing on it already.
+- **Prebuilt** stamping is one undo step. It replaces the floor it covers and removes objects in its way. It keeps the notes on squares it covers.
+- **Erase, Everything** removes floor and objects. It also removes any wall or door left with no floor beside it.
+- **Measure** counts every square as 5 ft, diagonals included. The measurement is not saved and is not exported.
+- **The turn arrow (unreleased).** After you place an object, a small arrow sits by its top-right corner for about eight seconds. A click turns the object clockwise. Shift+click turns it the other way. Creatures and prebuilts get no arrow.
+
+## 5. Selecting and editing
+
+The Select tool can select objects, one wall or door, or one square.
+
+### Objects
+
+- **Select several:** Shift+click, a selection box, or Ctrl+A for every object on the level.
+- **Move:** drag. A group keeps its shape at the edge of the map.
+- **Resize:** drag the handle at the bottom-right corner. An object is 1 to 20 squares on a side.
+- **Rotate:** drag the handle above the object, or press R. Rotation snaps to quarter turns.
+- **Nudge:** the arrow keys move the selection one square.
+- **Copy, cut, paste and duplicate:** Ctrl+C, Ctrl+X, Ctrl+V and Ctrl+D. Paste lands at the pointer.
+- **Delete:** Delete or Backspace.
+
+Copy and cut also write to the system clipboard, so objects can be pasted into another browser tab. Only objects are copied. Walls, doors and floor are not.
+
+Pasting the text of a whole saved map offers to load it instead.
+
+### The properties panel
+
+| Selection | Fields |
+|---|---|
+| One object | Label, position, size, rotation, Locked, Trap DC (1 to 40). A read-only line says what it blocks. |
+| One creature | Label, position, size, rotation, and Side: Foe, Ally or Neutral. |
+| One connector | The object fields, plus "Link to another level". |
+| Several objects | Rotate, Duplicate and Delete buttons. |
+| A wall, door or window | Type. A door adds its kind and its state: closed, open or locked. A window adds its kind. |
+| A floor square | Floor type, Passable, Difficult and a DM note. Buttons: "Walk from here" and "Erase floor". |
+
+An archway has no state, because it is always open.
+
+### Undo and redo
+
+Every edit is an undo step: Ctrl+Z undoes, and Ctrl+Y or Ctrl+Shift+Z redoes. A whole brush stroke, a stamped prebuilt or a generated layout is one step. The editor keeps the last 400 steps.
+
+Opening a door while walking is also an edit, so Undo closes it again.
+
+## 6. The library
+
+### Floors
+
+Each floor type has a colour, a pattern, and flags for passable and difficult. The Brush and Room panels list them. [SCHEMA.md](SCHEMA.md) names every floor.
+
+### Objects
+
+The Object tool's panel lists every object in three groups.
+
+- **Picks for** the current setting.
+- **Everything else** the setting offers.
+- **Usually in other settings.**
+
+A **Recent** row above them holds the last six objects used. Inside the larger groups, each kind is a folding row with its name and count. The kinds are Doors, Hazards, Furniture, Decor, Structures, Nature, Light, Ships and shore, Connectors, Creatures and Markers.
+
+Search covers all three groups and matches a name or a kind. **Open all** and **Close all** sit beside the search box. The editor remembers which rows are open.
+
+Every object has a size in squares, and flags for blocking movement and blocking sight. Some give light. Some lie flat on the floor, such as rugs and bloodstains.
+
+### Doors, walls and windows
+
+Walls, doors and windows sit on the lines between squares, not in squares. A door is part of the wall it is in.
+
+| Kind | Types |
+|---|---|
+| Wall | Wall, and Secret, which is a hidden door that a Player copy draws as plain wall. |
+| Door | Wood, iron, double, portcullis, barred, curtain, archway. A door can be closed, open or locked. |
+| Window | Plain, arrow slit, stained glass. A window blocks walking and lets sight through. |
+
+A portcullis and a barred door let sight and light through when shut. A curtain blocks both. An archway is always open.
+
+Floor next to empty space counts as a wall, whether or not a wall was drawn there. That is what makes a cave wall, a cliff or the edge of a ship.
+
+### Prebuilt rooms and scenes
+
+The Prebuilt tool's panel lists rooms and scenes in five folding groups: Rooms, Dungeon, Buildings, Outdoors and Nature. It has its own search.
+
+A stamped prebuilt becomes ordinary floor, walls and objects. Nothing in the save records that it was a prebuilt, so every part stays editable.
+
+### Settings
+
+A setting gives a map its floors, wall and door colours, parchment colours, lighting, first-person textures, object picks and generator. Changing the setting never changes what you drew.
+
+## 7. Creatures (unreleased)
+
+Creature tokens are a kind of object, found in the Creatures row of the Object tool. Every name comes from the D&D System Reference Document or common folklore.
+
+- **Shapes.** Each creature is drawn in code from one of six body shapes: humanoid, beast, snake, blob, flyer or dragon.
+- **Size.** A creature fills squares by its size, from one square up to four squares across.
+- **Side.** A ring shows the side: solid red for a foe, doubled blue for an ally, dashed amber for a neutral creature. Foe is the default.
+- **Numbers.** A new creature gets the next free number, such as "Goblin 4". A badge shows the number when it has one or two digits.
+- **On the map.** A token stands upright whichever way the object is turned.
+- **In first person.** You see the whole figure, lit by the room. A flyer hovers above the floor. A giant is scaled down to fit under a ceiling.
+- **In a Player copy.** Creatures are left out unless you tick Creatures in the Export dialog.
+- **In Bird's-eye.** The 3D viewer does not draw creature figures yet. It has no model for any creature, so each one shows as a flat plate.
+
+Creatures block neither movement nor sight.
+
+### Paper standees
+
+File, "Print creature standees…" lists the creatures on the current level, with a count for each. You choose Letter or A4 paper.
+
+Each standee is one strip that folds into a tent. The base is as wide as the creature, at one inch a square. Each base tab carries a band in the side's colour and the creature's number.
+
+**Print** sends the pages to the printer. **Save pages as PNG** saves each page as a picture at 300 dots per inch. Print at 100 percent, or the squares will not be an inch.
+
+## 8. Levels and connectors
+
+A map holds one or more levels. Each level has its own size, floor, walls and objects.
+
+| Action | What happens |
+|---|---|
+| Add level | A new empty level, the same size as the current one, 10 ft below the lowest level. |
+| Duplicate | A copy of the current level, placed after it. Links on the copied connectors are cleared. |
+| Delete | Removes the level. A map keeps at least one level. Undo brings it back. |
+| Rename | Changes the name. |
+| Move up, Move down | Changes the order of the list. |
+| Resize | Width and height, 1 to 200 squares. Floor and objects that no longer fit are dropped. |
+| Elevation | The level's height in feet, in steps of 5. It decides which level is "below". |
+| Overhead | Setting default, Open sky or Ceiling. It decides whether first person draws a ceiling. |
+| Fill empty cells | Fills every empty square with the setting's default floor. |
+
+### Connectors
+
+A connector is an object that leads to another level. The connectors are stairs up, stairs down, spiral stairs, ladder, rope, trapdoor, hatch and portal.
+
+Selecting a connector shows "Link to another level". You pick the target level, then a connector on it. You can also add a matching connector at the same spot in one step.
+
+Links always run both ways. Stairs up pair with stairs down. A ladder pairs with a ladder, a trapdoor or a hatch. A portal, spiral stairs and a rope each pair with their own kind.
+
+"Go to the other end" jumps to the partner. In Walk, the E key takes you through a linked connector.
+
+## 9. Map looks and display
+
+### Styles
+
+| Style | Look |
+|---|---|
+| Tactical | Flat colours, a crisp grid, shaded objects, soft shadows and additive light pools. It is the default. |
+| Parchment | Paper with stains and grain, wobbly ink lines, a dashed pencil grid and cross-hatching outside the walls. It draws no shadows. |
+| Painted | Generated textures, blurred shadows, and darkness that light sources cut through. |
+
+The style is a view setting. It is remembered in the browser and is never written into a map.
+
+### Display switches
+
+| Switch | Key | Effect |
+|---|---|---|
+| Grid | G | Shows or hides the grid. |
+| Light | L | Shows or hides light pools and darkness. |
+| Below | H | Shows the level below as a faint ghost where this level has no floor. |
+
+### Light on the map
+
+An object that gives light casts a pool of light around it. The pool stops at walls and closed doors, and passes through windows, bars and open doors. A level's darkness comes from its setting.
+
+### Zoom and pan
+
+Zoom runs from 5 to 128 pixels per square. `+` and `-` zoom, and `0` fits the map to the window. With nothing selected, the arrow keys pan.
+
+### Marks on squares
+
+When zoomed in, the map marks an impassable square with an X and difficult terrain with a small triangle. A square that holds a DM note gets a dot.
+
+## 10. Generators
+
+Every setting has a generator. The same setting, seed and options always give the same map, byte for byte.
+
+| Generator | What it builds | Levels | Settings that use it |
+|---|---|---|---|
+| Rooms and corridors (`bsp_rooms`) | Rooms joined by corridors with doors, themed rooms, traps and torches. | 1 to 3 | Dungeon, Sewers, Crypt and catacombs, Castle keep, Temple, Tavern and inn. |
+| Caves (`cellular_caves`) | Natural caves with carved halls, a chasm with a bridge, and dressing that suits the setting. | 1 to 3 | Dwarven landscape, Natural caverns, Ice caverns, Fungal grotto, Mine, Dragon's lair. |
+| Roads and lots (`roads_and_lots`) | A main road, a cross road, a square and buildings that face the road. | 1 to 3 | Common town, Merchant village. |
+| City blocks (`districts_grid`) | A street grid, a plaza, and blocks split into buildings that share walls. | 1 to 3 | City. |
+| Forest clearings (`noise_clearings`) | Glades, a river, paths, a ruin, a tree platform and an optional canopy level. | 1 or 2 | Elven landscape. |
+| Ship (`hull_template`) | Three fixed decks: main deck, below deck and hold. | 3 | Ship. |
+| Wilds (`wilds`) | Ground in bands, water, a road, prebuilt sites joined by trails, plants and encounters. | 1 or 2 | The other wilderness settings, Coast and Lonely island. |
+| Tower (`tower`) | Round floors linked by spiral stairs, with a portal from top to ground. | 1 to 5 | Wizard's tower. |
+| Arena (`arena`) | A sand pit ringed by stands, with an undercroft below. | 1 or 2 | Arena. |
+
+### Options
+
+| Option | Choices | Effect |
+|---|---|---|
+| Seed | Any text up to 64 characters | The same seed gives the same map. A blank seed picks a random one. |
+| Levels | The choices in the table above | How many levels to make. |
+| Size | 5 to 100 squares each way | The size of each level. The ship ignores it. |
+| Objects | Sparse, Normal, Busy | Thins out or adds to the dressing after the layout is made. |
+| Hazards | None, Some, Many | Removes or adds hazards after the layout is made. |
+
+At Normal, the Objects and Hazards options change nothing. That is why an old seed still gives its old map.
+
+### Where generators run
+
+- **Create map** in the Pick a setting dialog.
+- **Generate starter layout** in the rail's Map panel. It replaces every level in one undo step. **New seed** picks another seed.
+
+### Guarantees and repairs
+
+Every generated map gets exactly one player start. Small maps that used to break a rule are repaired after generation **(unreleased)**. That repair changed some seeds, which the changelog lists under "Seeds changed".
+
+### Sample maps
+
+| Sample | Setting | Levels |
+|---|---|---|
+| The Sunken Keep | Dungeon | 3 |
+| The Gilded Gull | Ship | 3 |
+| Millbrook Market | Merchant village | 3 |
+| Thornwood Hollow | Deep forest | 2 |
+| The Leaning Spire | Wizard's tower | 4 |
+| Greywatch Keep | Castle keep | 2 |
+| The Hollow Tombs | Crypt and catacombs | 2 |
+| Blackmire | Swamp | 1 |
+| The Sunken Oasis | Desert | 1 |
+| Frostfang Reach | Frozen tundra | 1 |
+| Saltwind Cove | Coast | 1 |
+| Ambush on the King's Road | King's road | 1 |
+| The Red Sands | Arena | 2 |
+| Emberfall Caldera | Volcanic waste | 1 |
+| St. Orrin's Rest | Graveyard | 1 |
+
+The first three samples are built to use every connector type.
+
+## 11. Walk: the first-person view
+
+Walk draws the current level at eye level. It runs on the processor, so it needs no graphics card. [FIRST-PERSON.md](FIRST-PERSON.md) explains how it chooses its sharpness.
+
+### Where you start
+
+Walk picks its starting square in this order of preference:
+
+1. A square chosen with "Walk from here".
+2. The selected square.
+3. The level's player start.
+4. The last square clicked.
+5. The first free floor square.
+
+### Keys and mouse
+
+| Key | Effect |
+|---|---|
+| W, A, S, D | Move. |
+| Up and Down arrows | Move forward and back. |
+| Left and Right arrows | Turn. |
+| Shift | Run. |
+| E | Open or close a door, or use stairs and other connectors. |
+| F | Walk through doors, on and off. |
+| G | Walk through walls and empty space, on and off. |
+| M | In Mouse lock, free the mouse and take it back. |
+| `?` | The shortcut list. |
+| Esc or Tab | Back to the Map view. |
+
+The bar along the bottom picks the mouse mode. **Hold and drag** is the default: hold the mouse button on the view and drag to look. **Mouse lock** captures the pointer, so moving the mouse looks around.
+
+### What you see
+
+- Walls, doors and windows on the lines between squares, with a floor and a ceiling or an open sky.
+- Objects as flat pictures that face you, or as decals on the floor.
+- Light from torches and other sources, which walls block. You also carry a small light of your own.
+- Fog that thickens with distance, in the setting's colour.
+- A minimap with your position and view cone.
+- A top line with the level's name, your square and the frame rate.
+
+### What you can do
+
+- **Doors.** E opens and closes a door in front of you. A locked door says to unlock it in the editor. You cannot close a door while standing in the doorway.
+- **Door motion (unreleased).** A wood, iron, double or barred door swings on its hinge, away from you. A portcullis rises. A curtain draws aside. The motion takes a quarter of a second.
+- **Connectors.** A prompt names the connector and the level it leads to. E takes you there.
+- **Hazards.** Standing on a hazard shows its name, and its DC when it has one.
+- **Levels.** Picking a level with the level button moves the walker there.
+
+### Motion and sound
+
+- Fire-like lights flicker.
+- Water, shallows and swamp ripple **(unreleased)**.
+- **Sound in Walk (unreleased)** is off by default. It plays dripping water underground, wind under open sky, the sea near water and a crackle near fire. The browser makes the sound itself, with no sound files.
+- **Reduce motion** stops the flicker, the ripple and the door motion.
+
+### Detail
+
+| Setting | Effect |
+|---|---|
+| First-person detail: High | The default. It draws up to the view's full height with sharper textures and finer light. It lowers itself on a slow computer. |
+| First-person detail: Normal | The original look, at a fixed, lighter size. |
+| Smooth scaling | Softens the blocky pixels when ticked. |
+
+### Edits while walking
+
+The map stays live while you walk. If an edit, undo or redo removes the level you are on, Walk ends with a message that says why.
+
+## 12. Bird's-eye: the 3D view
+
+Bird's-eye shows the current map in a three.js viewer, inside the editor where the map was. It needs the website, because the editor hands the map over through the site's browser storage. From a local file, the editor says so and does not open it.
+
+### What it shows
+
+- An orbit overview of the map, with a cutaway of the chosen level.
+- Every level at once, **Stacked** or **Side by side**.
+- A walk mode with hinged doors, and travel between levels on stairs and ladders.
+- A model for every object type except creatures. Most of these models are **(unreleased)**. A creature shows as a flat plate for now.
+- Soft contact shadows, drifting embers and rising smoke **(unreleased)**.
+- Water, shallows, swamp and lava that move **(unreleased)**.
+- Pools of light on the floor around light sources **(unreleased)**.
+- A rise out of the 2D map when the view opens, and the reverse when it closes **(unreleased)**.
+
+### Controls
+
+| Control | Effect |
+|---|---|
+| Drag | Turn the view. |
+| Right-drag | Pan. |
+| Wheel | Zoom. |
+| Tab, after a click on the 3D picture | Walk inside the 3D view, and back to the overview. |
+| W, A, S, D and E, while walking | Move, and open doors or use stairs. |
+| L | Light pools on and off. |
+| O | Soft shadows on and off. |
+| P | Embers and smoke on and off. |
+| Esc, or the Map button | Back to the Map view. |
+| The level button | Picks the level the cutaway shows. |
+
+The bar along the bottom also holds **Refresh** and **New tab**. Bird's-eye shows the map as it was at the last Refresh, so edits made since do not appear until you refresh. New tab opens the same view in its own browser tab.
+
+## 13. Saving, opening, exporting, sharing
+
+### Save
+
+Save, or Ctrl+S, downloads the map as `<map name>.battlemap.json`. Each save checks that the file reloads to the same map, and says so.
+
+If the browser cannot download, the editor shows the map as text to copy.
+
+### Autosave
+
+The editor writes the map to the browser's storage a moment after each edit. It does not restore that copy by itself. You bring it back with "Continue" in the Pick a setting dialog.
+
+A map that was just created or opened is not autosaved until you edit it.
+
+### Open
+
+A map opens in five ways:
+
+- File, Open.
+- Ctrl+O.
+- "Load a file" in the Pick a setting dialog.
+- A file dropped on the map.
+- Pasted map text.
+
+The editor checks every map as it opens:
+
+- Older saves are upgraded as they load, with a note that says so.
+- A save from a newer version of the format is refused with a readable message.
+- A floor or object type the editor does not know is kept, and drawn as a placeholder.
+
+### Export a picture
+
+File, "Picture of this level (PNG)…" exports the current level.
+
+| Option | Choices |
+|---|---|
+| Scale | 32, 50, 70, 100 or 140 pixels per square. 70 is the default. |
+| Style | Any of the three styles. |
+| Grid | On or off. |
+| Labels | On or off. |
+| Player copy | Hides what players should not see. |
+| Creatures | Shows creatures in a Player copy. Off by default. |
+
+### The Player copy
+
+A Player copy hides secret doors, which it draws as plain wall. It also hides concealed traps, the DM's markers, labels and notes on squares. It hides creatures unless you tick Creatures.
+
+With Creatures ticked, an automatic label such as "Goblin 4" stays whole. A label you wrote shows only the number it ends with.
+
+A Player copy's file name is `handout-level-<n>-player-<size>px.png`. It leaves out the map's name and the level's name, so a title cannot give the plot away.
+
+### Share
+
+The Share dialog offers up to three ways.
+
+| Way | What it shares | When it is offered |
+|---|---|---|
+| Link | The setting, seed, size, levels, Objects and Hazards choices. Opening the link generates the map again. | Only for a generated map. |
+| File (.json) | The whole map, secrets included. | Always. |
+| Image (.png) | A picture of one level, through the Export dialog. | Always. |
+
+- A generated map that was edited still gets a link, but the link opens the original layout without the edits.
+- When no set of choices reproduces the map, the dialog offers no link and says why.
+- A link made by an older generator opens with a warning that the map may differ.
+- When the editor runs from a local file, the link points at the public site.
+- A link opened in a tab that already holds a map asks before replacing it.
+
+### The self-check
+
+Help has a **Run self-check** button. It runs 13 checks inside the page and lists each as PASS or FAIL. The checks cover save and reload, the sample maps, generator repeatability and migration of old saves. They also cover icons and first-person pictures for every object, creatures and the Player copy. The rest cover prebuilts, settings, share links, and undo and redo.
+
+## 14. Preferences and what the browser remembers
+
+The Preferences dialog holds four settings. They belong to the browser, not to the map.
+
+| Setting | Default | Effect |
+|---|---|---|
+| First-person detail | High | High or Normal, as described in section 11. |
+| Smooth scaling | Off | Softens first-person pixels. |
+| Sound in Walk | Off, volume 50 | Background sound, with a volume slider. |
+| Reduce motion | Follows the system | Stops flicker, door motion, ripples and the Bird's-eye rise. |
+
+The browser also remembers these without a dialog.
+
+| What | Storage key | Default |
+|---|---|---|
+| The autosaved map | `gridwalk.autosave.v1` | None |
+| Map style | `gridwalk.style` | Tactical |
+| Panel open or closed | `gridwalk.panel` | Open |
+| Folded library groups | `gridwalk.collapsed` | None folded |
+| Opened library rows | `gridwalk.libOpen` | All closed |
+| Starter layout or Blank canvas, last chosen | `gridwalk.newMapStarter` | Starter layout |
+| Mouse mode in Walk | `gridwalk.fpMouse` | Hold and drag |
+| First-person detail | `gridwalk.fpDetail` | High |
+| Smooth scaling | `gridwalk.fpSmooth` | Off |
+| Sound in Walk and its volume | `gridwalk.ambience`, `gridwalk.ambienceVolume` | Off, 50 |
+| Reduce motion | `gridwalk.reduceMotion` | Follows the system |
+| Bird's-eye levels layout | `gridwalk.levels3d` | Stacked |
+| Bird's-eye light, shadows and particles | `gridwalk.b3d.light`, `gridwalk.b3d.shadows`, `gridwalk.b3d.particles` | On |
+| The map handed to Bird's-eye | `gridwalk.handoff3d` | None |
+
+The keys keep the working name Gridwalk on purpose. Renaming them would orphan saved maps and preferences.
+
+Zoom, the Grid, Light and Below switches, and the Measure line are not remembered between visits.
+
+## 15. Keyboard shortcuts in the Map view
+
+| Keys | Effect |
+|---|---|
+| V, T, X, B, M, W, D, O, P | Pick Select, Measure, Erase, Brush, Room, Wall, Door, Object, Prebuilt. |
+| R | Rotate the selection, or the object or prebuilt about to be placed. |
+| Delete, Backspace | Delete the selection. |
+| Arrow keys | Nudge the selection one square, or pan when nothing is selected. |
+| Ctrl+Z | Undo. |
+| Ctrl+Y, Ctrl+Shift+Z | Redo. |
+| Ctrl+C, Ctrl+X, Ctrl+V | Copy, cut and paste objects. |
+| Ctrl+D | Duplicate the selection. |
+| Ctrl+A | Select every object on the level. |
+| Ctrl+S | Save. |
+| Ctrl+O | Open a file. |
+| `[` and `]` | Brush size down and up. |
+| Space, held | Pan with a left drag. |
+| `+` and `-` | Zoom in and out. |
+| `0` | Fit the map to the window. |
+| G, L, H | Grid, Light and Below, on and off. |
+| Alt, held | Preview and perform erasing with the current tool. |
+| Tab, while the map has the keyboard | Start Walk. |
+| Tab and Shift+Tab, on a button or field | Move to the next or previous control **(unreleased)**. |
+| Esc | Close a menu or dialog. Otherwise clear the measurement, cancel a drag, or clear the selection. |
+| `?` | Open the shortcut list. |
+
+On a Mac, Cmd works in place of Ctrl. While you type in a field, only Ctrl+S, Ctrl+O and Esc act.
+
+Walk's keys are in section 11, and Bird's-eye's keys are in section 12.
+
+## 16. Limits
+
+| Limit | Value |
+|---|---|
+| Square size | 5 ft |
+| New map size | 5 to 100 squares each way, 30 by default |
+| Level size after a resize | 1 to 200 squares each way |
+| Object size | 1 to 20 squares each way |
+| Undo steps kept | 400 |
+| Zoom | 5 to 128 pixels per square |
+| Brush size | 1 to 3 squares |
+| Trap DC | 1 to 40 |
+| Standees printed per creature type | 0 to 99 |
+| Seed length in a share link | 64 characters |
+| Recent objects shown | 6 |
+
+No limit on the number of levels was found in the code.
+
+## 17. The phase 2 app
+
+The phase 2 app is a rebuild on Vite, React, TypeScript, PixiJS and React Three Fiber. It is paused by decision D4 (phase 1 first) in [TRANSITION.md](TRANSITION.md). It still builds and passes its tests. On the website it sits under `/next/`.
+
+It shares the phase 1 editor's data core, so it reads and writes the same save files and runs the same generators.
+
+| It has | It does not have |
+|---|---|
+| Five tools: floor, erase, wall, door and window. | Object placement, selection, move, resize, rotate, copy and paste. |
+| Pan, zoom, undo and redo. | The prebuilt stamp tool. |
+| Open and save JSON. | Adding, deleting and resizing levels, and linking connectors. |
+| Every sample map and every generator. | The icon set, lighting, and the Parchment and Painted styles. |
+| A 3D view with an orbit overview and a walk mode. | Textures, pictures of objects and hazards in 3D. |
+| Doors that open in 3D and stay open in 2D. | PNG export, autosave and sharing. |
+
+The right-hand column comes from "Not ported yet" in [ROADMAP.md](ROADMAP.md).
+
+## 18. Prototypes
+
+- **Style Lab.** One sample map drawn in six looks. The Painted style came from it. It is kept for reference.
+- **3D Spike.** The three.js viewer that Bird's-eye uses. It can also run on its own and load a saved map.
+
+## 19. Planned work that is not built
+
+The backlog in [BACKLOG.md](BACKLOG.md) holds the order. These are the rows closest to a feature a DM would notice.
+
+| Feature | Issue |
+|---|---|
+| True-scale printing across tiled pages | [#33 (true-scale print with page tiling)](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/33) |
+| A printer-friendly map look | [#34 (printer-friendly map look)](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/34) |
+| A reference sheet for copying onto a mat | [#35 (mat reference sheet)](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/35) |
+| A calibrated full-screen TV mode | [#39 (calibrated TV mode)](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/39) |
+| One-click room dressing and a scatter brush | [#40 (dress this room)](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/40) |
+| Your own prebuilts | [#43 (region select and your own prebuilts)](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/43) |
+| Colour and material choices per object | [#47 (object variants)](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/47) |
+| Fences and railings as a wall type | [#55 (low barriers as an edge type)](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/55) |
+| A link for any map, hand-drawn maps included | [#81 (share any map as a link)](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/81) |
+
+## 20. What was checked, and what was not
+
+**Checked against the code on 2026-12-14 (high confidence):**
+
+- The tool table, the Map view's key handler, the storage keys and the limits. Each was read in `legacy/03-editor.js`, `legacy/07-ui.js`, `legacy/08-io.js` and `legacy/05-raycaster.js`.
+- The content totals, the generator names and their level choices, and the sample maps. They were counted by loading `src/core/gridwalk-core.js`.
+- The 13 self-check items and the Bird's-eye keys.
+- Which objects have a Bird's-eye model. The viewer's model table was compared with the catalog: every entry has one except doors, which are wall edges, and creatures.
+
+**Taken from a read of the code by a helper agent, with spot checks (medium confidence):**
+
+- The screen layout, the properties panel fields, the level actions, and the export, share and standee details.
+- What each generator builds, and the Walk view's behaviour.
+
+**Taken from other documents, not from the code (medium confidence):**
+
+- What the phase 2 app lacks, from the roadmap.
+
+**Not checked:**
+
+- Nothing in this document was tried by hand in a browser. No feature was confirmed by using it.
+- Which of these features the live website shows today.
+- Safari itself, and touch screens. The scripted browser checks run in Chromium, Firefox and WebKit, and WebKit only approximates Safari.

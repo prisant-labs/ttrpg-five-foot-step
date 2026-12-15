@@ -113,6 +113,8 @@ AGENTS.md          Instructions for coding agents (CLAUDE.md imports it)
 | Doc | Read it for |
 |---|---|
 | [docs/TRANSITION.md](docs/TRANSITION.md) | Where the project stands and what to do first. Start here. |
+| [docs/FEATURES.md](docs/FEATURES.md) | What the editor does today: every tool, view, dialog, shortcut and limit, with a dated count of the content |
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | How the code is put together: the two apps, the shared core, the renderers, the generators, the build, the tests and the known weak spots |
 | [docs/ROADMAP.md](docs/ROADMAP.md) | What phase 2 has ported, and how to add content |
 | [docs/TESTING.md](docs/TESTING.md) | What to run when, what each test layer proves, how to update the generator fingerprints and the map sweep's known failures, and how to compare and refresh screenshots |
 | [docs/FIRST-PERSON.md](docs/FIRST-PERSON.md) | How first person chooses how sharp to draw: the Normal and High detail levels, the step controller, the test hooks, and how to prove Normal is unchanged |
