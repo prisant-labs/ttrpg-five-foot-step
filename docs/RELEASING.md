@@ -89,6 +89,22 @@ The bottom of CHANGELOG.md keeps one comparison link for each version, in the Ke
 
 Steps 1 to 3 prepare the release, and anyone may do them. Steps 4 to 7 need the owner's yes, which `/plab-ship --release` gives for one run. Run steps 4 to 7 in one sitting, with no other merge in between.
 
+```mermaid
+flowchart TB
+    subgraph prepare ["Anyone may do these"]
+        s1["1. Branch"] --> s2["2. Prepare the files"] --> s3["3. Check and open<br/>the pull request"]
+    end
+    gate{"Does the owner<br/>say yes?"}
+    wait["Stop here.<br/>Nothing is published."]
+    subgraph publish ["One sitting, with no other merge in between"]
+        s4["4. Merge"] --> s5["5. Tag the merge commit"] --> s6["6. Create the<br/>GitHub release"] --> s7["7. Publish the site"]
+    end
+
+    s3 --> gate
+    gate -- "Yes, or /plab-ship --release" --> s4
+    gate -- "Not yet" --> wait
+```
+
 1. **Branch.** Start from an up-to-date `main`:
 
    ```
