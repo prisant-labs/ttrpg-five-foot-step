@@ -38,14 +38,14 @@ Each mesh with its material is usually one **draw call**: one job sent to the gr
 
 A typical chain on the comparison page looks like this:
 
-```
-RenderPass   draw the scene into a picture (with depth: how far away each pixel is)
-  ↓
-effect pass  for example UnrealBloomPass (glow) or GTAOPass (ambient occlusion)
-  ↓
-OutputPass   convert colours to the screen's colour space and apply tone mapping
-  ↓
-look pass    for example tilt-shift or colour grading, which want screen colours
+```mermaid
+flowchart TB
+    render["<b>RenderPass</b><br/>draws the scene into<br/>a picture, with depth: how<br/>far away each pixel is"]
+    effect["<b>Effect pass</b><br/>adds one effect, such as<br/>glow (UnrealBloomPass)<br/>or ambient occlusion<br/>(the GTAOPass add-on)"]
+    output["<b>OutputPass</b><br/>converts colours to the<br/>screen's colour space and<br/>applies tone mapping"]
+    look["<b>Look pass</b><br/>for example tilt-shift<br/>or colour grading, which<br/>want screen colours"]
+
+    render --> effect --> output --> look
 ```
 
 Two facts follow from this design:

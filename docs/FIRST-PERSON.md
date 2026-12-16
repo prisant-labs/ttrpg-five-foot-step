@@ -8,6 +8,24 @@ The short version: first person draws at a chosen number of rows and the browser
 
 First person is a software raycaster. Each frame, `render()` fills one `Uint32Array` of pixels (`pix`) that is `W` columns by `H` rows. It paints the ceiling and floor one screen row at a time, casts one ray per column to find walls on cell edges (see-through edges such as doors and windows are drawn back to front), then draws the object sprites from far to near, with lighting and fog applied per pixel. It then copies the pixels to the `#fp` canvas with `putImageData`. The canvas fills the view through CSS, so the browser stretches the small picture to the screen size. The mouse and keyboard, the HUD and the minimap are separate from this and do not depend on the row count.
 
+Each frame is drawn in this order:
+
+```mermaid
+flowchart TB
+    light["Work out the light<br/>and any moving doors"]
+    floor["Ceiling or sky, and floor<br/>one screen row at a time"]
+    walls["Walls<br/>one ray per column,<br/>see-through edges<br/>from back to front"]
+    leaves["Swinging door leaves<br/>only while a door is moving"]
+    sprites["Object sprites<br/>far to near,<br/>hidden behind nearer walls"]
+    fade["Darken the picture<br/>only while a fade is running"]
+    put["putImageData<br/>copies the pixels<br/>to the #35;fp canvas"]
+    css["The browser stretches<br/>the canvas to fill the view"]
+
+    light --> floor --> walls --> leaves --> sprites --> fade --> put --> css
+```
+
+Walls and door leaves also record how far away each pixel is. The sprites are tested against that record, so a chest behind a wall stays hidden.
+
 ## Internal resolution and the stretch
 
 `H` is the number of rows and `W` follows from it: `W = Math.round(H * aspect / 2) * 2`, where `aspect` is the view's width over its height, clamped between 0.5 and 2.6. Cost per frame follows the pixel count, so doubling `H` roughly quadruples the time. The picture is stretched by the browser with `image-rendering: pixelated` by default, which keeps hard pixel edges. At 1440 by 900, the old top step of 460 rows is stretched about 1.8 times, and that stretch is most of the blockiness in the old look.

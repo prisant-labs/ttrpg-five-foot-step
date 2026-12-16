@@ -26,45 +26,66 @@ All three read the same map: one plain JSON object with no renderer in it. Four 
 
 ## The shape of the system
 
+```mermaid
+flowchart TB
+    legacy["<b>legacy/</b><br/>head.html and<br/>nine plain-JS sections"]
+    editor["<b>dist-legacy/gridwalk.html</b><br/>the phase 1 editor"]
+    core["<b>src/core/gridwalk-core.js</b><br/>generated,<br/>never edited by hand"]
+    tests["<b>tests/</b><br/>Vitest"]
+    src["<b>src/</b><br/>React, PixiJS and<br/>React Three Fiber"]
+    dist["<b>dist/</b><br/>the phase 2 app"]
+    protos["<b>prototypes/</b><br/>Bird's-eye viewer<br/>and Style Lab"]
+    site["<b>_site/</b><br/>the website"]
+
+    legacy -- "build-legacy joins<br/>all ten files in order" --> editor
+    legacy -- "sync-core copies<br/>four core files" --> core
+    core --> tests
+    core --> src
+    src -- "vite build" --> dist
+    editor -- "build-site" --> site
+    dist -- "build-site" --> site
+    protos -- "build-site" --> site
 ```
-                 legacy/  (head.html + nine plain-JS sections)
-                    |
-        +-----------+--------------------------+
-        | cat, in order                        | sync-core copies 4 core files
-        v                                      v
- dist-legacy/gridwalk.html           src/core/gridwalk-core.js  (generated)
- (the phase 1 editor)                          |
-        |                                      +--> tests/  (vitest)
-        |                                      +--> src/    (React, PixiJS, R3F)
-        |                                               |
-        |                                               v  vite build
-        |                                             dist/
-        |                                               |
-        +----------------------+------------------------+
-                               v  build-site
-                            _site/
-        /                         phase 1 editor
-        /next/                    phase 2 app
-        /prototypes/spike3d/      Bird's-eye viewer (three.js r128, vendored)
-        /prototypes/style-lab/    Style Lab
-```
+
+The website puts each part at its own address:
+
+| Address | What it serves |
+|---|---|
+| `/` | The phase 1 editor |
+| `/next/` | The phase 2 app |
+| `/prototypes/spike3d/` | The Bird's-eye viewer, with its own copy of three.js r128 |
+| `/prototypes/style-lab/` | The Style Lab |
 
 ## How an edit flows through the phase 1 editor
 
+```mermaid
+flowchart TB
+    pointer(["Pointer on the map"])
+    panel(["Panel, menu or shortcut"])
+    door(["Opening a door in Walk"])
+    ui["UI (07)"]
+    editor["Editor (03)"]
+    history["History (02)"]
+    map[("The map<br/>a plain object")]
+    listener["The Editor's listener<br/>marks what to repaint"]
+    changed["Editor.changed()"]
+    render["Render2D (04)<br/>repaints the marked part,<br/>then draws the overlay"]
+    ray["Raycaster (05)<br/>reloads the walked level<br/>if the op touched it"]
+
+    pointer --> editor
+    panel --> ui --> editor
+    editor -- "builds an op" --> history
+    door -- "Raycaster builds an op" --> history
+    history -- "applies the op" --> map
+    history -- "onApply(op)" --> listener
+    editor -- "when the edit is finished" --> changed
+    changed -- "in the Map view" --> render
+    changed -- "while walking" --> ray
+    listener -. "what to repaint" .-> render
+    listener -. "noteOp(op)" .-> ray
 ```
- pointer or key
-      |
-      v
-  UI (07)  --->  Editor (03)  --builds an op-->  History (02)  --applies-->  map (plain object)
-                    ^                                 |
-                    |                            onApply(op)
-                    |                                 |
-                    +--- marks a dirty rectangle <----+---> Raycaster.noteOp(op), while walking
-                    |
-           requestAnimationFrame
-                    v
-     Render2D: repaint the cached level, then draw the overlay
-```
+
+The listener keeps what to repaint as one dirty rectangle, and the Map view repaints it on the next animation frame.
 
 No view changes the map directly. A view calls an action. The action builds a small before-and-after record called an op. The history applies the op, and every view redraws. Undo and redo replay the same ops.
 
