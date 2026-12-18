@@ -1,5 +1,7 @@
 # R3.3 (files and links): workflow outline
 
+> **Amended on 2026-12-18.** Read [the amendments](amendments-2026-12-18.md) before this file. Every row there that names this stage, or one of its pull requests, applies. Where the two differ, the amendments win.
+
 Plan: [stage R3.3](../../2026-12-13-modernization-run.md#r33-files-and-links), and section 2.4. Shared rules: [README.md](README.md).
 
 ## Shape

@@ -1,6 +1,6 @@
 # R2.2 (backend): workflow outline
 
-Plan: [stage R2.2](../../2026-12-13-modernization-run.md#r22-backend), and sections 2.3 and 3.1 to 3.3 for the design. Shared rules: [README.md](README.md).
+Plan: [stage R2.2](../../2026-12-18-accounts.md#r22-backend), and sections 2.3 and 3.1 to 3.3 for the design. Shared rules: [README.md](../../2026-12-13-modernization-run/workflows/README.md).
 
 Lane D. Nothing in this stage reaches a real Supabase project.
 

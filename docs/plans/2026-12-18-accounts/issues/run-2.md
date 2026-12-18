@@ -1,6 +1,6 @@
 # Draft sub-issues: Run 2 (accounts on the web)
 
-Not created. Run 2 opens with a re-plan gate, so these drafts are checked again at stage R2.0 (start line) of [the plan](../../2026-12-13-modernization-run.md). Each is a sub-issue of [the tracking issue](tracking.md).
+Not created. Run 2 opens with a re-plan gate, so these drafts are checked again at stage R2.0 (start line) of [the plan](../../2026-12-18-accounts.md). Each is a sub-issue of [the tracking issue](../../2026-12-13-modernization-run/issues/tracking.md).
 
 Labels for all nine: `area: infra` and `run: modernization-2026-12`.
 

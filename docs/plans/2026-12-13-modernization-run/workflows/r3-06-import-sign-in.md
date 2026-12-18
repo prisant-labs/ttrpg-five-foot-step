@@ -1,5 +1,7 @@
 # R3.6 (library import and desktop sign-in): workflow outline
 
+> **Amended on 2026-12-18.** Read [the amendments](amendments-2026-12-18.md) before this file. Every row there that names this stage, or one of its pull requests, applies. Where the two differ, the amendments win.
+
 Plan: [stage R3.6](../../2026-12-13-modernization-run.md#r36-library-import-and-desktop-sign-in), and sections 2.3 and 3.5. Shared rules: [README.md](README.md).
 
 The second half of this stage runs only if Run 2 has shipped. Stage R3.0 records which.

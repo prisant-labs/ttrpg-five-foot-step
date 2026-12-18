@@ -1,5 +1,7 @@
 # R1.9 (splits): workflow outline
 
+> **Amended on 2026-12-18.** Read [the amendments](amendments-2026-12-18.md) before this file. Every row there that names this stage, or one of its pull requests, applies. Where the two differ, the amendments win.
+
 Plan: [stage R1.9](../../2026-12-13-modernization-run.md#r19-splits-cut-the-largest-modules-at-pure-seams). Shared rules: [README.md](README.md).
 
 This stage is optional and bounded. The orchestrator decides at the end of stage R1.7 (platform layer) how many of the six pull requests to run, from the budget left. The default is the first three.

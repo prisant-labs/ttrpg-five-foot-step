@@ -1,10 +1,10 @@
 # R2.8 (documents and release): workflow outline
 
-Plan: [stage R2.8](../../2026-12-13-modernization-run.md#r28-documents-and-release). Shared rules: [README.md](README.md).
+Plan: [stage R2.8](../../2026-12-18-accounts.md#r28-documents-and-release). Shared rules: [README.md](../../2026-12-13-modernization-run/workflows/README.md).
 
 ## Shape
 
-The same as [stage R1.11](r1-11-docs-release.md): two writers in parallel, a reference checker for each, then the orchestrator's own steps. One invocation, four agents.
+The same as [stage R1.11](../../2026-12-13-modernization-run/workflows/r1-11-docs-release.md): two writers in parallel, a reference checker for each, then the orchestrator's own steps. One invocation, four agents.
 
 ## Agents
 

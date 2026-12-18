@@ -1,5 +1,7 @@
 # R1.8 (Bird's-eye): workflow outline
 
+> **Amended on 2026-12-18.** Read [the amendments](amendments-2026-12-18.md) before this file. Every row there that names this stage, or one of its pull requests, applies. Where the two differ, the amendments win.
+
 Plan: [stage R1.8](../../2026-12-13-modernization-run.md#r18-birds-eye-into-vite-then-onto-current-threejs). Shared rules: [README.md](README.md).
 
 Lane B. It starts when stage R1.3 (the flip) has merged, and runs beside lane A.

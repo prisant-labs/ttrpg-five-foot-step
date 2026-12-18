@@ -1,6 +1,6 @@
 # R2.0 (start line): workflow outline
 
-Plan: [stage R2.0](../../2026-12-13-modernization-run.md#r20-start-line). Shared rules: [README.md](README.md).
+Plan: [stage R2.0](../../2026-12-18-accounts.md#r20-start-line). Shared rules: [README.md](../../2026-12-13-modernization-run/workflows/README.md).
 
 This is the re-plan gate for Run 2. Sections 2.3 and 3 of the plan were written before Run 1 existed. This stage checks them against what Run 1 built.
 

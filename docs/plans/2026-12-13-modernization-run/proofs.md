@@ -1,5 +1,7 @@
 # The proofs
 
+> **Amended on 2026-12-18.** Read [the amendments](workflows/amendments-2026-12-18.md) before this file. Every row there that names this stage, or one of its pull requests, applies. Where the two differ, the amendments win.
+
 Every stage of [the modernization run plan](../2026-12-13-modernization-run.md) names its proofs by the codes below. A verifying agent runs the command itself, from a clean checkout of the branch. It reports the output lines that show the result. It never accepts output pasted by the agent that wrote the change.
 
 `<start-sha>` is the commit recorded at stage R1.0 (start line). `<baseline>` is the commit that F1 writes into `scripts/fp-ab.baseline` at the go, in stage R1.3 (the flip). Until then the file holds the word `main`. The merge base of a pull request is the commit of `main` its branch started from.

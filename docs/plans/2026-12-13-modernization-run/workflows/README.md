@@ -166,3 +166,25 @@ Run 1 pull requests carry the ids the plan gives them, such as G1, F2, T3 or BE2
 | Brief text | The stage's GOAL, FILES, RULES, ALREADY RULED OUT and PROOFS, ready to drop into the template |
 | Gates | What must hold before the stage moves on |
 | Budget | Agents, and rough wall-clock time. All low confidence. |
+
+## Rules added on 2026-12-18
+
+These rules come from the measured costs of the art and content run and from the split of the accounts plan. Section 4c of the plan gives the figures. Where an outline in this folder says otherwise, these rules win.
+
+1. **The advisor tool.** Every brief ends with the line "Do not call the advisor tool." The exceptions are the agents the plan names as designer, challenger or judge, which may call it once. In the art and content run, workflow agents made 200 advisor calls, and those calls were a fifth of the run's cost.
+2. **The orchestrator's own advisor calls.** At most one at the start of a stage, one before a stop that asks the owner, and one before a stage is declared done.
+3. **Opus agents.** Only the agents the plan's table in section 4b names. A failed gate may add one Opus retry, as the gate rule says. No Opus agent reviews an ordinary pull request.
+4. **Every agent call names its model and its effort.** A brief that inherits the orchestrator's model is a defect. Section 4c has the table of roles.
+5. **Reports stay short, and a session ends at three stops.** An agent's report to the orchestrator is under 60 lines. The stops are the go or no-go stop, the taste stop and the end of a run. The state file carries the run across each one.
+6. **The 25 percent share is replaced by three measures, for this run only.** The owner confirmed this on 2026-12-18. The count of Opus agents, the Opus and advisor dollars for agents, and the advisor calls by agents outside the named roles. Section 4c gives the limits.
+7. **A failed browser job in CI is rerun once** with `gh run rerun <run id> --failed`. A pass is recorded as a flake in the state file. A second failure is a failure.
+8. **At the end of every stage, and before each release,** the orchestrator starts the browser tests on `main` with `gh workflow run e2e.yml --ref main`. A failure stops the run.
+9. **Check-only tools.** dependency-cruiser, Biome or oxlint, and knip run without any fix or write flag. A pull request that lets a tool rewrite source is a defect. Section 5b of the plan lists what each tool replaces.
+10. **Accounts are a separate plan.** No issue, label, sub-issue or stage of Run 2 is created by this run. The promotion removed Run 2 from the tracking draft and the state template. Before the orchestrator creates the tracking issue, it reads the body it is about to post and confirms that no line names Run 2.
+11. **Every short report gives cost in three measures:** new tokens, dollars at API prices, and hours, each beside the forecast of section 4c.
+12. **A search across the repository excludes `.claude/worktrees/`.**
+13. **The amendments file binds every outline.** `amendments-2026-12-18.md` in this folder holds the corrections, the additions and the findings assigned to later stages. No stage starts while a row of "Findings assigned to later stages" names it and is open. The stage's first pull request is documents-only: it writes the fix into the stage's outline and marks the row closed in the state file. If the fix needs a decision, the orchestrator stops and asks the owner.
+14. **A pull request merges only on complete evidence.** The verifier must return every proof the outline names for that pull request, and each must pass. A proof that is missing from the result is a failure. So is a changed allow-file. Before the merge, the orchestrator also confirms on GitHub that each browser job the pull request should start ran on the head commit and passed. The merge check counts a skipped job as passing, so the orchestrator makes this check itself. At the end of a stage it records the run id, the commit and the result of the browser tests on `main` in the state file.
+15. **A cost the orchestrator cannot measure is "unknown", never zero.** It counts the agents it launches, by model. Tokens, dollars and advisor calls by agents come from the session transcripts after each stage. Section 4c of the plan says how.
+16. **The limits are checked before each launch.** Section 4c of the plan lists them for the first slice. The orchestrator stops and asks the owner before it passes one. A third try at one pull request needs the owner's yes.
+17. **The approval is written down first.** The owner's approval, quoted, and the stop it reaches go into the live state file before the run creates any label or issue. A label or an issue with no live state file on this PC means stop and ask the owner. A resumed session works only inside the approval the state file quotes, and it needs a new answer from the owner after stage R1.2.

@@ -1,5 +1,7 @@
 # Draft sub-issues: Run 1 (web modernization)
 
+> **Amended on 2026-12-18.** Read [the amendments](../workflows/amendments-2026-12-18.md) before this file. Every row there that names this stage, or one of its pull requests, applies. Where the two differ, the amendments win.
+
 Not created. Stage R1.0 (start line) of [the plan](../../2026-12-13-modernization-run.md) creates the first three after the owner approves the first slice. The rest are created at a go. Each is a sub-issue of [the tracking issue](tracking.md). Every body ends with the same line: "Plan section: `docs/plans/2026-12-13-modernization-run.md`, stage `<id>`."
 
 Labels for all twelve: `area: infra` and `run: modernization-2026-12`. Stage R1.0 creates the second label. R1.8 (Bird's-eye) also takes `area: prototypes`.
