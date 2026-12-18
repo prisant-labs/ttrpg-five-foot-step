@@ -1,6 +1,6 @@
 # R2.6 (favorites sync): workflow outline
 
-Plan: [stage R2.6](../../2026-12-13-modernization-run.md#r26-favorites-sync), and section 3.4. Shared rules: [README.md](README.md).
+Plan: [stage R2.6](../../2026-12-18-accounts.md#r26-favorites-sync), and section 3.4. Shared rules: [README.md](../../2026-12-13-modernization-run/workflows/README.md).
 
 ## Shape
 

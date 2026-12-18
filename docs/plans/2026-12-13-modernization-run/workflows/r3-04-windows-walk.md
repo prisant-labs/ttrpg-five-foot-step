@@ -1,5 +1,7 @@
 # R3.4 (Bird's-eye window and Walk): workflow outline
 
+> **Amended on 2026-12-18.** Read [the amendments](amendments-2026-12-18.md) before this file. Every row there that names this stage, or one of its pull requests, applies. Where the two differ, the amendments win.
+
 Plan: [stage R3.4](../../2026-12-13-modernization-run.md#r34-birds-eye-window-and-walk), and sections 2.2 and 2.4. Shared rules: [README.md](README.md).
 
 ## Shape

@@ -1,5 +1,7 @@
 # Run state: template and reporting commitments
 
+> **Amended on 2026-12-18.** Read [the amendments](workflows/amendments-2026-12-18.md) before this file. Every row there that names this stage, or one of its pull requests, applies. Where the two differ, the amendments win.
+
 This is the template for the state file of [the modernization run](../2026-12-13-modernization-run.md). At stage R1.0 (start line) the orchestrator copies it to `_local/runs/<date>-modernization/state.md`. The copy is the live file. It is never committed. The orchestrator re-reads it after every context reset, before doing anything else.
 
 ## Reporting commitments
@@ -36,7 +38,7 @@ Spend so far: <agents by model> · frontier share <percent>
 
 | Field | Value |
 |---|---|
-| Run | 1, 2 or 3 |
+| Run | 1 or 3 |
 | Start date | |
 | `<start-sha>` | |
 | The owner's approval, quoted, and how far it reaches | The first slice (R1.0 to R1.2), or more |
@@ -59,7 +61,6 @@ Copy the starting-state table from the plan. Add a column for the value measured
 | OD-2 (shell choice) | | | |
 | OD-12 (one-file copy) | | | |
 | OD-16 (the editor's address) | | | |
-| OD-17 (email code or link) | | | |
 | OD-18 (content pause) | | | |
 | OD-19 (go or no-go) | | | |
 | The others, as they are answered | | | |

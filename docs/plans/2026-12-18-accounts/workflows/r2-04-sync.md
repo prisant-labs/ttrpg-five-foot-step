@@ -1,6 +1,6 @@
 # R2.4 (sync): workflow outline
 
-Plan: [stage R2.4](../../2026-12-13-modernization-run.md#r24-sync), and section 2.3 for the policy. Shared rules: [README.md](README.md).
+Plan: [stage R2.4](../../2026-12-18-accounts.md#r24-sync), and section 2.3 for the policy. Shared rules: [README.md](../../2026-12-13-modernization-run/workflows/README.md).
 
 This stage carries the most risk in Run 2. A sync bug can lose a DM's map.
 

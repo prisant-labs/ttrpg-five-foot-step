@@ -1,5 +1,7 @@
 # R1.10 (CI guards): workflow outline
 
+> **Amended on 2026-12-18.** Read [the amendments](amendments-2026-12-18.md) before this file. Every row there that names this stage, or one of its pull requests, applies. Where the two differ, the amendments win.
+
 Plan: [stage R1.10](../../2026-12-13-modernization-run.md#r110-ci-guards), and section 5 for the target tables. Shared rules: [README.md](README.md).
 
 Lane C. The four pull requests are spread through the run. Each waits for the stage that makes it possible. None starts before the owner's go at the stop after R1.2.

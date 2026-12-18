@@ -1,5 +1,7 @@
 # R3.7 (documents and release): workflow outline
 
+> **Amended on 2026-12-18.** Read [the amendments](amendments-2026-12-18.md) before this file. Every row there that names this stage, or one of its pull requests, applies. Where the two differ, the amendments win.
+
 Plan: [stage R3.7](../../2026-12-13-modernization-run.md#r37-documents-and-release). Shared rules: [README.md](README.md).
 
 ## Shape

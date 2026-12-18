@@ -1,5 +1,7 @@
 # Draft sub-issues: Run 3 (desktop app)
 
+> **Amended on 2026-12-18.** Read [the amendments](../workflows/amendments-2026-12-18.md) before this file. Every row there that names this stage, or one of its pull requests, applies. Where the two differ, the amendments win.
+
 Not created. Run 3 opens with a re-plan gate, so these drafts are checked again at stage R3.0 (start line) of [the plan](../../2026-12-13-modernization-run.md). Each is a sub-issue of [the tracking issue](tracking.md).
 
 Labels for all eight: `area: infra` and `run: modernization-2026-12`.

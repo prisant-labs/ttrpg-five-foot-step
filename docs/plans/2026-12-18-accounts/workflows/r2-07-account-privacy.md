@@ -1,6 +1,6 @@
 # R2.7 (account and privacy): workflow outline
 
-Plan: [stage R2.7](../../2026-12-13-modernization-run.md#r27-account-and-privacy), and section 3.7. Shared rules: [README.md](README.md).
+Plan: [stage R2.7](../../2026-12-18-accounts.md#r27-account-and-privacy), and section 3.7. Shared rules: [README.md](../../2026-12-13-modernization-run/workflows/README.md).
 
 ## Shape
 

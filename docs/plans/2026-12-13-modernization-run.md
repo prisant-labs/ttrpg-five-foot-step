@@ -1,12 +1,21 @@
-# Modernization run: one typed codebase for the website, the desktop app and accounts
+# Modernization run: one typed codebase for the website and the desktop app
 
-**Status: draft, awaiting the owner's approval.** Written on 2026-12-13 and amended on 2026-12-14. Nothing here is scheduled, and the start date is open. **To start, continue or resume the run, open [START-HERE.md](2026-12-13-modernization-run/START-HERE.md).** No issue, branch or pull request exists for it, and no product code was written.
+**Status: proposed, not approved.** Written on 2026-12-13, amended on 2026-12-14, and split and re-measured on 2026-12-18. Nothing here is scheduled, and the start date is open. **To start, continue or resume the run, open [START-HERE.md](2026-12-13-modernization-run/START-HERE.md).** No issue, branch or pull request exists for it, and no product code was written.
+
+**What changed on 2026-12-18.** Accounts left this plan and became [the accounts plan](2026-12-18-accounts.md), a separate effort with its own approval. This plan now covers two runs: Run 1 (web modernization) and Run 3 (desktop app). Five sections are new: the starting state as re-measured, the corrections stage R1.0 applies, the forecast in section 4c, the measured CI history in section 5.3, and tooling and packages in section 5b. Every other section is copied word for word from the plan at commit `ad7b961`. ["What changed on 2026-12-18"](#what-changed-on-2026-12-18), at the end, lists each difference.
+
+**Supporting files:** [2026-12-13-modernization-run/](2026-12-13-modernization-run/README.md) holds the proof definitions, one workflow outline per stage, the state file template, the draft issues and the new backlog rows.
+
+This plan turns the phase 1 editor into a maintainable, typed, modular codebase. That codebase serves the static website and a desktop app for Mac and Windows, and it leaves room for optional accounts. The DM has a working editor at every step. A later session executes the plan: Opus as the orchestrator, with scoped agents doing the work in workflows, in the shape of the [art and content run](2026-12-12-art-content-run.md).
+
+## The short version for the owner
+
+- **What you get.** The same editor, pixel for pixel, built from typed modules that a checker can verify. Then a desktop app.
+- **What it costs.** [Section 4c](#4c-forecast-rebuilt-from-measurements-on-2026-12-18) gives hours, tokens and dollars for each stage, with the evidence.
+- **Where it stops.** After the first three stages, with a go or no-go report built from measured costs. A "no" leaves better tests behind and nothing to undo.
+- **How sure I am.** Medium that the first conversion steps are sound: the load-order gate still matches after the editor grew by a third, and a trial of three steps passed on 2026-12-18. Low for the sections that call each other both ways, which nobody has tried. Medium on the cost of the first slice. Low on the cost of everything after it, until stage R1.1 measures a real conversion.
 
 **Correction, 2026-12-14:** Bird's-eye no longer loads three.js from a CDN. Since commit `01f96ad` (2026-12-13) it loads the copy in `prototypes/spike3d/vendor/`. Every row below that says "CDN" describes the state before that commit. D22 (Bird's-eye moves to the current npm three.js) is otherwise unchanged.
-
-**Supporting files:** [2026-12-13-modernization-run/](2026-12-13-modernization-run/README.md) holds the proof definitions, one workflow outline per stage, the state file, the owner's setup checklist, the draft issues and the new backlog rows.
-
-This plan turns the phase 1 editor into a maintainable, typed, modular codebase. That codebase serves three targets: the static website, a desktop app for Mac and Windows, and optional user accounts. The DM has a working editor at every step. A later session executes the plan: Opus as the orchestrator, with scoped agents doing the work, in the shape of the [art and content run](2026-12-12-art-content-run.md).
 
 ## How to read this plan
 
@@ -71,17 +80,7 @@ Run 1 is done when every line below is true. Each line names its check. The list
 13. The site keeps its address during Run 1. `gridwalk.*` storage keys are unchanged, old generated-map share links open the same maps, and `/next/` and `/prototypes/spike3d/` redirect. OD-16 (the editor's address) may move the editor once, before any sign-in exists.
 14. The documents in section 4, stage R1.11 (documents and release), are updated, and the release document and session report exist.
 
-### Run 2: accounts on the web, dark behind a switch
-
-1. With the switches off, the editor makes no request to another origin, and the 16 reference screenshots are unchanged.
-2. With the switches on, a person can sign in by email code, Google or Discord. Email code is proven by an automated test on local Supabase. Google and Discord are proven by the owner's hand check on the staging project.
-3. Maps save to the cloud and sync between two browsers. The conflict tests in stage R2.4 (sync) pass.
-4. A read-only share link can be created and revoked for any saved map. A viewer can copy the map.
-5. Favorites work before sign-in and merge after sign-in.
-6. Row-level security is tested. `npm run test:db` passes on local Supabase in CI.
-7. A signed-in person can delete the account and export all their maps.
-8. The privacy needs list in section 3.7 is delivered to the owner. It contains no legal text.
-9. Before the `accounts` switch is tried on the live site, the site sends `http://` visitors to `https://`, at the address OD-16 (the editor's address) settles.
+**Run 2 (accounts on the web) is now a separate plan.** Its outcome list is in [the accounts plan](2026-12-18-accounts.md#outcome). This plan keeps the name "Run 3" for the desktop app, so the stage names and the outline file names stay as they were.
 
 ### Run 3: desktop app
 
@@ -114,7 +113,114 @@ Pricing, a store listing and payments. Legal text. The three.js visual add-ons. 
 | Art and content work pauses from a go until the conversions of stage R1.6 are merged. The first slice needs no pause. This is an ask of the owner: OD-18 (content pause). | This plan, section 4.1 |
 | A pull request that waits for the owner's yes is named in every short report, with what it holds up. | This plan, section 4.1 |
 
-## Starting state
+## Starting state, re-measured on 2026-12-18
+
+Measured on `main` at commit `ad7b961`, after the art and content run closed and version 0.6.0 was released. A Sonnet agent ran each command, and I re-ran the size, count and gate commands myself. The full record, with every command, is the reference check (`_local/research/2026-12-modernization-and-accounts/modernization/checks/reference-check.md`, on the owner's PC only). Confidence is high for the rows below.
+
+| Fact | On 2026-12-13 | On 2026-12-18 | What it changes |
+|---|---|---|---|
+| Editor source in `legacy/` | 708,337 bytes, 8,271 lines | 957,564 bytes, 11,615 lines | 35 percent more code to move and to type |
+| Largest sections | `07-ui` 138,549 bytes, then `04-render2d` 133,468 | `04-render2d` 209,803, `05-raycaster` 160,753, `07-ui` 159,942, `06-generators` 125,503, `01-model` 107,753 | Render2D is now the largest file, and S1 moves it |
+| Generated core | 2,231 lines | 3,071 lines | C1 removes about 3,070 lines |
+| Bird's-eye page | 1,270 lines | 2,630 lines, 255,363 bytes | Stage R1.8 is about twice the size it was planned at |
+| Bird's-eye test scripts | 7 | 11 files, 1,507 lines | BE0 moves more checks |
+| Unit tests | 12 files | 17 files, 340 tests, all passing | Three of them read files the run moves |
+| Browser scripts for the editor | 13 | 23, all listed in `e2e/run-suite.cjs` | G3 edits 23 files, not 13 |
+| Reference screenshots | 16 | 18 | Every "16" in the plan and the outlines reads 18 |
+| Self-check entries | 11, called by five scripts | 13, called by six scripts | Proof P4 compares against 13 |
+| Pinned generator maps | 104 | 104 in `generators.json`, and 54 more in `settings-new.json` | Proof P1 must cover both files |
+| Map sweep | 2,526 maps | 3,354 maps in the unit test; `gen-ab` covers the 2,526 of the base settings | |
+| App version | 0.5.1 | 0.6.0, released | The start condition of R1.0 holds |
+| Issue #103 (art and content run) | Open | Closed on 2026-12-15 | The start condition of R1.0 holds |
+| Issue #98 (Bird's-eye lighting) | Assumed shipped | Still open; #99, #100 and #101 are closed | BE0's inventory decides what "shipped" means |
+| Load-order gate | Four lines in the golden file | The same four lines | The run's central assumption still holds |
+| Tool versions | Node 22.23.5, Vite 8.4.1, TypeScript 7.0.2, Vitest 5.1.2, Playwright 1.65.2 | The same in the lockfile | Section 5b explains the TypeScript 7.1 bump |
+| Open pull requests | None that touch the editor | #150 (Dependabot, `package.json`) and #170 (backlog document) | CI-3 in section 5.3 |
+
+**What the load-order gate does and does not tell you.** The editor grew by a third, and the gate still prints the same four lines. So the sections still depend on each other in the way the conversion order assumes. The gate says nothing about effort, and the forecast in section 4c is where the growth is priced.
+
+**What was not re-measured.** The count of about 113 members that sections call on each other, which T0 (shared types) relies on. The Editor section has gained tools since, so the count is probably higher. Stage R1.0 measures it. `npm run e2e`, `npm run fp-ab` and `npm run gen-ab` were not run for this check.
+
+### Corrections to the stage text and the outlines
+
+The stage text and the outlines were written on 2026-12-13 and 2026-12-14 and are copied unchanged. The reference check of 2026-12-18 found six places where an agent that followed them literally would fail a proof or hit a limit. The trial found two more. A review by GPT Astra on the same day found two more and sharpened two.
+
+**How an agent meets these.** An agent reads its outline, not this plan. The promotion therefore copies this section and the two after it into the workflows folder, as the file `amendments-2026-12-18.md`. It also puts a pointer to that file at the top of every outline, of the proofs, of the state template and of the issue drafts. Where an amendment and an outline disagree, the amendment wins.
+
+| Id | Where | What is wrong | The correction |
+|---|---|---|---|
+| X-1 | C1 (core first) | `tests/pack-sewers.test.ts` reads `legacy/06-generators.js` as text. C1 moves that file, so `npm test` fails. | C0 changes the test to read the file through one helper that knows the new path. C1 lists the test among its files. |
+| X-2 | S1 (Render2D) and BE1 (lift Bird's-eye to modules) | `tests/viewer-parchment.test.ts` reads `legacy/04-render2d.js` and `prototypes/spike3d/index.html` as text. | The same helper. S1 and BE1 each list the test among their files. |
+| X-3 | C1 and T11 (types complete) | `scripts/gen-ab.mjs` loads the one generated file `src/core/gridwalk-core.js` at an old commit. C1 turns that file into four re-export lines, and T11 deletes it. `AGENTS.md` requires `gen-ab`. Today a map that throws on both sides counts as equal when the two error names match, so a missing export could pass as 2,526 equal maps. | C1 teaches `gen-ab` to build the core at each commit with the bundler before it compares. It names the entry to load for each layout: the generated file before C1, the re-export file after it, and the TypeScript entry after T11. A failure to load either side, or a missing export, is an error of the tool and stops the comparison. `gen-ab` joins [proofs.md](2026-12-13-modernization-run/proofs.md) beside proof P1. |
+| X-4 | BE1 | The rule "edit no other file outside lane B" names five outside files. At least five more depend on the old page path or on `vendor/three.min.js`: three `e2e/editor-*.cjs` scripts, one unit test and the add-content skill. BE4 also omits the `vendor/` folder from its deletions. | BE0's scout lists every file that names `prototypes/spike3d/`. BE1's file list is that list. BE4 deletes `vendor/` and its line in `scripts/build-site.mjs`. |
+| X-5 | F2 (the flip) and G4 | One CI job would run the browser suite against both builds, then `fp-ab`. The Chromium step would take about 26 minutes against a 20-minute limit. | CI-1 and CI-2 in section 5.3: shard the jobs first, and give `fp-ab` and the second build their own jobs. |
+| X-6 | G3 and outcome 12 | The check "no editor script loads a `file://` page" is a search for the text `file://`. Four scripts build the address with `pathToFileURL` and would pass the search unchanged. | The check becomes a test: the shared browser helper refuses any address whose scheme is `file:`, however the address was built, apart from the four checks that X-8 and X-9 name. The two scripts that route a made-up test host keep working, and G3 points their routes at the local server. G3 covers all 23 scripts. |
+| X-7 | Every proof that compares pixels on the owner's PC: P3 run locally, F2's build-against-build screenshots, proof B1 | With GPU drawing, two runs of one build give different pixels on this PC. The trial of 2026-12-18 measured it. | A local pixel comparison starts the browser with software drawing, through one option in the shared browser helper. The frame-hash checks are preferred where they exist. The reference screenshots are still compared on Linux CI only. |
+| X-8 | G3 | Three checks assert how a `file://` page behaves: one in `editor-fp-modes.cjs` counts network requests, and two in `editor-prebuilts-firstperson.cjs` expect a share link to point at the public site. Over HTTP they fail by design. | G3 leaves the three checks as they are and names them in the shared helper among the only checks that may open a `file:` address. The one-file editor opened from disk is still the product through the first slice, so its checks stay. G3 adds a version of each for a page served over HTTP. F3 retires the three. Outcome 12 therefore holds from F3, not from G3. A "keep" answer to OD-12 (one-file copy) changes this, and finding V-9 below says what that answer needs first. |
+| X-9 | G3, F2 and F3 | `e2e/editor-fp-detail.cjs` proves that High textures match Normal ones. It reads the built one-file editor, replaces two anchors in its text, writes two temporary HTML files and opens them with a literal `file://` address. X-8 did not name it. A Vite bundle has no such anchors to replace. | G3 leaves this check alone and names it as the fourth `file:` exception. It keeps testing the one-file build through the first slice. F2 gives texture parity a test hook in the source, in place of the text patch, and proves that a planted texture change fails against the Vite build. Only then may F3 retire the old check. F2 also confirms that `scripts/fp-ab.cjs`, which patches the built file in the same way, finds its anchors in the Vite build or fails loudly. |
+| X-10 | C1, the Editor peel, BE0 and G5 | More files read `legacy/` by path than X-1 and X-2 name. `e2e/editor-hover-card.cjs` and `e2e/editor-menu.cjs` read the tool list out of `legacy/03-editor.js`. Four scripts in `prototypes/spike3d/test/` read `legacy/01-model.js`. The load-order audit reads all nine sections, and G5 builds a test on it. `scripts/fp-ab.cjs` builds the old editor from `legacy/` at a ref. | The helper of X-1 serves them all. Each pull request that moves a section lists that section's readers among its files: C1 for `01-model.js`, the Editor peel for `03-editor.js`. G5 teaches the audit three layouts, with a test for each: joined, partly peeled and fully modular. The reference check at a go searches again for paths under `legacy/` in files outside it. |
+
+### Additions to the outlines
+
+Sections 4c, 5.3 and 5b add work that the stage text below does not know about. Each row names the outline and the slot it belongs to. The promotion carries these rows to the outlines through the amendments file.
+
+| Id | Outline and slot | What is added | From |
+|---|---|---|---|
+| R1.0 itself | R1.0 | Merge or close pull request #150 before G0. The reference checker of R1.0 also reads the amendments file. It reports every row for stages R1.0 to R1.2 that it cannot match to a pull request in an outline, and the orchestrator stops if it reports one. | CI-3, Astra's review |
+| Tracking | The promotion, then R1.0 | The promotion edits the draft of the tracking issue: the title drops "and accounts", the introduction says two runs, and the Run 2 section is removed. It also removes Run 2 and OD-17 (email code or link) from the state template. Stage R1.0 creates no Run 2 sub-issue. It adds backlog rows 39 and 46 of [backlog-rows.md](2026-12-13-modernization-run/backlog-rows.md) with a link to [the accounts plan](2026-12-18-accounts.md) and the words "proposed, waits for the owner's decisions". Before it creates the issue, the orchestrator reads the body it is about to post and confirms that no line names Run 2. | The split |
+| State file | R1.0 | The live state file records the owner's approval, quoted, and the stop it reaches, before the run creates any label or issue. Its spending rows record three more values: Opus agents launched, advisor calls by agents, and the dollars for Opus agents and their advisor calls. A value the orchestrator cannot measure is written as "unknown", never as zero. | Astra's review |
+| G0 | R1.1, before G1 | A new pull request: split the Chromium and WebKit browser jobs into shards. `e2e/run-suite.cjs` takes a shard number and a shard count, and a test proves that the shards together run every script exactly once. With no shard argument it runs everything and compares, as `npm run e2e` does today. Each shard uploads its screenshots under its own name, whether it passed or failed. One last job runs even when a shard failed: it gathers the screenshots, runs the one comparison for Chromium and uploads `e2e-screenshots`. | CI-1 |
+| Dependabot pause | R1.1, in G0 | G0 also adds `open-pull-requests-limit: 0` for npm in `.github/dependabot.yml`. The file sets no limit today. The pause therefore starts before G8, the first pull request that edits `package.json`. | CI-3 |
+| G2, amended | R1.1 | One more browser test. It seeds `localStorage` with the values the released 0.6.0 editor writes, under `gridwalk.autosave.v1` and the preference keys. Then it starts the build under test cold, on the same origin. The restored map and the preferences must match before the build writes anything. Stage R1.7 (platform layer) runs it on every pull request that touches storage. | Astra's review |
+| G4, amended | R1.1 | `fp-ab` runs in its own CI job, with full history. | CI-2 |
+| G8 | R1.1, after G6 | A new pull request: TypeScript 7.0.2 to 7.1 or later, and nothing else. `npm run typecheck` must pass with no source change. If it does not, the pull request is dropped and dependency-cruiser waits. | Section 5b |
+| G9 | R1.1, after G8 | A new pull request: a coverage report with no threshold, and property tests. The properties are these. `migrate()` loads every version 1 fixture and changes nothing on a second pass. `canonical()` gives the same text whatever the key order, and after a save and a load. Any series of edits followed by as many undos gives the starting map, and the same number of redos gives the end map. Each property prints the seed of a failure, and each has one planted defect that it must catch. | Section 5b |
+| S-B11 | R1.2 (spike), a new criterion | Biome, oxlint and the type checker with `checkJs` are each run as the M2 check, with an explicit list of globals and no browser environment. Each is run on three kinds of case: a clean control that must pass, the missing import of `History`, and one use of each browser global that platform rule 11 forbids. The spike records which tool catches every case, and that one is used. Where no tool catches a case, F1 keeps a hand-written check for that case. | Section 5b |
+| S-B12 | R1.2, a new criterion | dependency-cruiser reads the import graph of the trial build. It is run on four cases: a clean control, a planted forbidden import, a planted new cycle, and a `.js` file that imports a `.ts` file without the extension. If it misses one, F1 writes `check-deps.mjs` by hand for that case. | Section 5b |
+| The spike's brief and judge | R1.2 | The trial brief, its return shape, the judge and the gates name S-B11 and S-B12 beside S-B1 to S-B10. The verdict records the chosen tool, or the hand-written fallback, for each of the two checks. F1 reads that record and may not start without it. | Astra's review |
+| A "no" at the stop | The go or no-go stop | One pull request removes the Dependabot limit line that G0 added. | CI-3 |
+| F1, amended | R1.3 | `check:deps` and `check:imports` keep their names, so proofs P7 and M2 keep their commands. Behind them run the tools that passed S-B11 and S-B12. Each still has a test that plants a defect. knip is added as a report that fails nothing. | Section 5b |
+| S2 and the raycaster conversion, amended | R1.5 and R1.6 | `render()` and its helpers stay in one module. That module imports nothing from the Editor, UI or IO sections and touches no `document` or `window`. | Section 5b, bin 3 |
+| The end of the Dependabot pause | R1.6, after T11 (types complete) has merged | One pull request removes the Dependabot limit line. K2 no longer does this, because K2 may start long before T11. | CI-3 |
+| K2, amended | R1.10 | `build-and-test` also runs `npm run build:site` without the deploy. knip becomes a check. Finding V-7 below says what must be settled first. | CI-5 |
+
+**Smaller corrections**
+
+- Every count in the starting table replaces its old value in the plan, [proofs.md](2026-12-13-modernization-run/proofs.md), [state.md](2026-12-13-modernization-run/state.md) and the outlines.
+- Proof P1 compares four files against the start commit, not one: `tests/fingerprints/generators.json`, `tests/fingerprints/settings-new.json`, `tests/sweep/known-failures.txt` and `tests/content/base.json`. The in-page fingerprint script of F2 computes all 158 pinned maps.
+- `e2e/run-suite.cjs` is named in F2, F3 and C1. Its first step runs the old build, and no pull request listed it.
+- `.github/pull_request_template.md` and the add-content skill name `sync-core`. C1 fixes both, under the rule that a pull request which removes a command fixes the documents that name it.
+- The backlog row numbers in [backlog-rows.md](2026-12-13-modernization-run/backlog-rows.md) are stale. `docs/BACKLOG.md` has 33 rows today, so the rows are found by issue number.
+- The Bird's-eye page keeps `gridwalk.*` keys in `localStorage`, receives seven messages from the editor and has eight test hooks on `window.Spike`. Stage R1.7's rule against `localStorage` outside `src/platform/` must either exempt `src/birdseye/` or route it through the platform layer. L0 decides, and writes the decision down.
+- Any search across the repository excludes `.claude/worktrees/`. A leftover worktree there doubles every hit.
+- Where an outline still applies the 25 percent share of Opus spending, the three measures of section 4c apply in its place. The outline of stage R1.6 is one such place.
+- Where the stage text or an outline says "three runs", or puts Run 2 between Run 1 and Run 3, read two runs. Accounts are [a separate plan](2026-12-18-accounts.md).
+
+### Findings assigned to later stages
+
+GPT Astra reviewed this plan on 2026-12-18. Its findings for stages R1.0 to R1.2 are in the two tables above. The findings below concern later stages, and each is assigned to the stage that must close it. A Sonnet agent opened the cited lines behind most of them, and every fact it opened held. It did not open the outlines behind V-11 and V-12, and V-10 was not on its list, so those three rest on Astra's reading alone. Rows V-3, V-6, V-9 and V-10 back up a fix that is already in the tables above. The fixes for the other rows are not designed yet.
+
+**The rule.** No stage starts while a row below names it and is open. The stage's first pull request is documents-only. It writes the fix for each such row into the stage's outline and marks the row closed in the state file. If the fix needs a decision, the orchestrator stops and asks the owner.
+
+| Id | Closes before | The finding | What closing it means |
+|---|---|---|---|
+| V-1 | F3 and C1, in R1.3 and R1.4 | `AGENTS.md` forbids a build step for the editor and requires the generated core. The run makes both rules false at particular merges, and the full rewrite of `AGENTS.md` waits for R1.11. In between, every agent reads rules that contradict the code. | Each pull request that makes a line of `AGENTS.md` false changes that line in the same pull request. F3 and C1 list `AGENTS.md` among their files. |
+| V-2 | R1.5 (peel sections) and BE1 | The path to the Bird's-eye page is a constant inside the UI section, at `legacy/07-ui.js:1640`. BE1 changes it. The proof for moving the UI section compares the section with the frozen commit, and its list of allowed differences names only the IO start-up line. | The path stays as it is until the UI section has been moved and typed. Or the UI move's outline names the path as an allowed difference, with its own test that the Bird's-eye page still opens. |
+| V-3 | R1.7 (platform layer) | A storage change could require a marker that old autosaves do not have. It would pass a test that writes and reads with the new build, and still hide the DM's autosave. | The test that G2 adds runs on every pull request of the stage. |
+| V-4 | R1.8 (Bird's-eye) | BE0's fixed shots cover orbit, Walk, shadows and particles. They do not cover water, lava or the ink outline. BE2 still says "the seven items", and the page now patches shaders for water and lava. A shader patch that silently stops applying would pass. | BE0 lists every place that sets colour encoding and every render pass. BE2 asserts that each shader replacement took effect. The fixed shots and the taste page include water, lava and ink. |
+| V-5 | R1.9 (splits) | The moved-lines proof is added in the catalog split only, and another split may run first. The proof checks that lines moved and how many. It does not check their order. | The first split that runs adds the proof. The proof compares the order of the moved lines, and one planted case reorders two initialisations and must fail. |
+| V-6 | F3 | The same finding as X-9: texture parity needs a test hook before the one-file build is retired. | X-9 is done and its planted texture change fails. |
+| V-7 | R1.10 (CI guards) | K2 may start after R1.3, and it is amended to run `build:site`. That command still runs the old one-file build. K3 names two starting points in one item, and it puts `fp-ab` back in the Chromium job, against CI-2. | K2 and K3 are split into pull requests with one starting condition each. After each one, `build-and-test`, the site assembly and the frame job are all green. |
+| V-8 | R1.11 (documents and release) | The release asks for frame parity with the frozen commit. `fp-ab` compares with `main` unless a ref is given. On the release checkout that can compare the editor with itself and print 60 identical frames. | The release evidence is a run of `fp-ab --ref <start-sha>`, with both commit ids printed. |
+| V-9 | The go, when OD-12 (one-file copy) is answered "keep" | The "keep" option has no build, no proofs and no rule for when it ends. C1 deletes the inputs of the one-file build, and the release notes say the copy is gone. | Before a "keep" answer is accepted, the orchestrator writes an amendment that names the kept build, its proofs and its cost, and the owner approves it. |
+| V-10 | The go, when OD-19 (go or no-go) is answered with a smaller cut | A smaller cut does not say which guards and which release conditions it keeps. | The go or no-go report gives, for each cut it offers, the list of pull requests, the guards kept, the release conditions and a spending limit. |
+| V-11 | R3.0 (desktop start line) | Run 3 cannot yet run without accounts. The desktop adapter's outline requires the storage rule of the web library, which accounts would build. Stage R3.6 still requires the export bundle of the accounts plan and both sign-in paths, and its outline skips only the sign-in pull request. | R3.0 writes an export and import format for the save data that exists after Run 1. Library storage and sign-in become conditional in the outlines. The desktop run is checked against a web build that has neither. |
+| V-12 | R3.0 | If the owner chooses Electron, the start line changes a folder name and the smoke test's driver. The later outlines still prescribe Tauri's documentation, Cargo, its signing and a Rust cache. On the Tauri path, the shell stage picks an empty adapter and still requires the editor to boot. | R3.0 writes the later outlines for the chosen shell, gives the shell stage an adapter that can boot the editor, and records whether pointer lock on the Mac decides the shell. |
+
+## Starting state, as first measured on 2026-12-13
+
+The section above supersedes the numbers in this one. The method and the load-order measurement still hold.
+
 
 Measured on 2026-12-13 at commit `66fbcdc` (merge of PR #133, the repaint seam fix). The checkout moved from `d8eb383` to `66fbcdc` during this planning session, so another session writes to it. **Re-measure every row at the start line.**
 
@@ -442,83 +548,7 @@ Rules for the layer:
 
 ### 2.3 Local-first storage and sync
 
-**Policy in one sentence: a save names the revision it started from, and a save whose revision is gone becomes a copy.** The same rule applies between two tabs and between two devices. Nothing is ever overwritten silently, and nothing is merged.
-
-**Why not merge edits.** The history already records each edit as a before-and-after op, and [docs/HISTORY.md](../HISTORY.md) notes that a sync layer could send those ops. That is real work with real risk. "Keep both" loses nothing and fits a tool that one DM uses on two devices. Op-based merging is a backlog row, not part of this plan.
-
-**The local library (Run 2, behind the library switch)**
-
-| Field | Meaning |
-|---|---|
-| `id` | A random identifier made on the device |
-| `name`, `doc`, `schemaVersion` | The map's name, its canonical JSON text as `canonical()` writes it, and its schema version |
-| `localRev` | A counter that rises with every local save |
-| `baseRev` | The server revision this copy last matched, or none |
-| `dirty` | True when local changes are not on the server |
-| `ownerId` | The account the record belongs to, or none for a device-only map |
-| `deletedAt`, `thumb` | A deletion mark, and a small picture for the list |
-
-- The single autosave slot keeps working exactly as today, and the editor keeps writing it. A build with the switch off sees what it always saw.
-- When the switch first turns on, the map in the autosave slot is copied into the library. The slot is not deleted.
-- Two tabs: a local save checks `localRev` inside one IndexedDB transaction. If the other tab saved first, this save becomes a copy.
-
-**Which record a save goes to**
-
-- A map in the editor is tied to a library record only when this tab opened it from that record, or first saved it there.
-- A map that arrives any other way is a new map, with a new `id` and no `baseRev`. That covers a file opened from disk, a copy of a shared map, an import and a generated map.
-- Such a map becomes a record at its first edit, not when it is opened. Looking at the same file twice therefore leaves no duplicates.
-- The autosave slot gets a companion key, written only while `library` is on. It names the record, its `localRev` and the document's sha256. "Continue" ties the map to that record again only when all three still match. Otherwise the map continues as a new record.
-- So an old file of a map never overwrites the newer saved one.
-
-**The server rule**
-
-1. All writes go through two database functions, `save_map(id, base_rev, name, doc, schema_version, doc_sha256)` and `delete_map(id, base_rev)`.
-2. If the row's `rev` equals `base_rev` and the row is not deleted, `save_map` stores the document and raises `rev` by one.
-3. If the row already holds the same `doc_sha256`, the function answers "saved". A retry after a lost reply is therefore safe.
-4. Otherwise it answers "conflict" and changes nothing. A deleted row answers "conflict" to every different document, so a save never lands on a row that is waiting to be purged.
-5. `delete_map` sets `deleted_at` and raises `rev`, and only when `base_rev` matches. A stale delete answers "conflict" and deletes nothing.
-6. `save_map` refuses a document whose `schema_version` is lower than the stored one, with the answer "client too old".
-7. Device clocks never decide anything. Only the server's `rev` does.
-
-**The send queue.** A device sends one save for a map at a time. When a reply is lost, it sends that exact save again before any newer edit, so rule 3 can recognise it. Newer edits wait behind it. Without this order, a device would conflict with its own lost save.
-
-**What the app does on a conflict**
-
-1. It fetches the server version. If the two documents are identical, it adopts the server `rev` and stops.
-2. Otherwise the local version becomes a new map with a new `id`, named "<name> (conflict copy, <date>)". The original `id` takes the server version in the library.
-3. The map open in the editor is never replaced under the DM's hands. If the open map is the one in conflict, the open document becomes the copy, and the DM keeps working with undo intact.
-4. A notice names both maps.
-
-**How this fits schema v2 and `migrate()`**
-
-- [docs/SCHEMA.md](../SCHEMA.md) says `migrate()` throws on a newer schema. A client that receives a newer document shows the map as "needs a newer version" and opens it read-only. It writes nothing.
-- A client that receives an older document migrates it in memory. It pushes the migrated document only when the DM edits the map, not when the DM opens it.
-- Unknown ids are kept, as SCHEMA.md rule 6 already requires. A round trip through an older client that cannot write does not strip them.
-- A release that raises `SCHEMA_VERSION` ships the web and the desktop app together. [docs/RELEASING.md](../RELEASING.md) gains that line.
-
-**Cases the design must survive**
-
-| Case | Result |
-|---|---|
-| Deleted on device A, edited on device B | The delete raised `rev`, so B's save meets a conflict. B's version becomes a new map with a new `id`. The deleted map stays in "Recently deleted" for 30 days. B's edits are never stored on the deleted row. |
-| Offline for a week | Saves queue locally as `dirty`. Each one syncs or becomes a copy when the device is online. |
-| The reply to a save is lost | The device retries that exact save before it sends anything newer. The retry carries the same `doc_sha256` and gets "saved". |
-| Edits made after a save whose reply was lost | They wait behind the retry. No conflict copy appears, because no other writer wrote in between. |
-| An older file of a saved map is opened and edited | It becomes a new record. The saved map is untouched. |
-| "Continue" after a reload, when another tab saved the record in between | The companion key no longer matches, so the map continues as a new record. |
-| A copy of a shared map is made twice | Two records. Neither is tied to the owner's map. |
-| The session expires while offline | Local work continues. Sync resumes after the next sign-in. |
-| A second person signs in on the same browser | They see only records with their own `ownerId`. Device-only maps stay device-only until someone chooses to add them. Pending favorites carry the account they were made under, so the second person does not inherit them. |
-| Sign-out | The app asks whether to keep the account's maps on this device. Unsynced maps are never removed without a warning. Sign-out clears the Bird's-eye handoff key. The map open in the editor stays open as a device-only map, and the sign-out window says so. |
-| The account is deleted | Server rows are removed. Local copies stay as device-only maps unless the person removes them. |
-
-**Can browser maps be imported into the desktop app? Yes, three ways.**
-
-1. Save a map as a file in the browser and open it in the app. This works today.
-2. "Export all my maps" writes one bundle file in the browser, and the app imports it. Run 2 builds the export, because account data export needs it too. Run 3 builds the import.
-3. Sign in on both and let sync do it.
-
-The desktop app cannot read the browser's storage directly. They are different origins.
+This section moved to [the accounts plan](2026-12-18-accounts.md#23-local-first-storage-and-sync). It designs the map library, the sync rules and the conflict rule. Nothing in Run 1 builds it. Stage R1.7 (platform layer) still reads it once, because the storage part of the platform interface must be able to carry it later.
 
 ### 2.4 Desktop shell
 
@@ -563,154 +593,7 @@ The desktop app cannot read the browser's storage directly. They are different o
 
 ## 3. Accounts and backend
 
-Everything in this section is Run 2. Every library fact was read through Context7 by the accounts research agent unless a line says otherwise. Confidence is medium for those facts until stage R2.2 (backend) proves them on a running local stack.
-
-### 3.1 Tables and row-level security
-
-| Table | Columns | Notes |
-|---|---|---|
-| `profiles` | `id` (the user's id), `display_name`, `created_at` | Created by a trigger when a user signs up. It stores no copy of the email address. |
-| `maps` | `id`, `owner_id`, `name`, `doc` (text), `doc_sha256`, `schema_version`, `rev`, `thumb`, `created_at`, `updated_at`, `deleted_at` | `doc` is text, not `jsonb`. `jsonb` reorders keys, and SCHEMA.md rule 5 needs the canonical bytes. |
-| `share_links` | `token`, `map_id`, `owner_id`, `created_at`, `revoked_at` | `token` is 32 random bytes made by the server. |
-| `favorites` | `owner_id`, `kind` (map, object, prebuilt or setting), `ref`, `active`, `updated_at` | One row per favorite. The key is `owner_id`, `kind` and `ref`. |
-
-Every table deletes its rows when the user is deleted (`on delete cascade` from `auth.users`).
-
-| Table | Who may read | Who may write |
-|---|---|---|
-| `profiles` | The owner of the row | The owner of the row |
-| `maps` | The owner of the row | Nobody directly. Only `save_map` and `delete_map`, which check the caller. |
-| `share_links` | The owner of the row | The owner, through `create_share_link` and `revoke_share_link` |
-| `favorites` | The owner of the row | The owner of the row |
-
-- Each policy is written as `(select auth.uid()) = owner_id` and granted `to authenticated`. The `select` wrapper lets Postgres evaluate the user id once per query.
-- The `anon` role has no policy on any table. An anonymous visitor reads a shared map only through `get_shared_map(token)`.
-- `get_shared_map` is a security-definer function with `set search_path = ''`. It returns the name, the document and the schema version for a link that is not revoked and a map that is not deleted. It returns nothing else and takes nothing but the token.
-- Views, if any are added, set `security_invoker = true`.
-- Tests: pgTAP files in `supabase/tests/database/`, run by `supabase test db`. Each policy has a test as the owner, as another user and as `anon`. Each function has a test for every refusal.
-
-### 3.2 Map storage
-
-- **Size limit.** `check (octet_length(doc) <= N)`. Stage R2.0 (start line) measures the largest map the editor can produce and sets N to four times that. The 15 sample maps average about 105 KB (1.6 MB in 15 files, measured).
-- **Per-account limit.** `save_map` refuses a new map beyond a set count. A proposed 200 keeps one account under roughly 20 MB of raw text. It is a guard against accidents, not a pricing tier.
-- **Schema version.** Stored beside the document, so the server can apply the "client too old" rule without parsing the document.
-- **Thumbnails.** A small PNG drawn by `Render2D.renderToCanvas` on the device, stored in `maps.thumb` with a 64 KB limit, and fetched only when the list is shown. Supabase Storage is the fallback if thumbnails outgrow the row.
-- **Deleted maps.** `delete_map` sets `deleted_at` and raises `rev`, so a device that still holds the old revision cannot save onto the row. Rows older than 30 days are removed the next time their owner saves or lists maps. No scheduled job is needed.
-
-### 3.3 Share links
-
-| Step | Behaviour |
-|---|---|
-| Create | A signed-in owner asks for a link to a saved map. The server makes the token. The link is `<site>/#share=<token>`. |
-| Why the hash | The token never reaches the web host's logs or a referrer header. Sign-in uses `?code=` in the query, so the two do not collide. |
-| Open | The start-up code sees the `share=` key before anything else reads the hash. It leaves the hash in the address and waits for the cloud code. The app then calls `get_shared_map`. The map opens read-only under a banner that offers "Make a copy". The copy is an ordinary local map with a new record. |
-| Live or snapshot | Live. The link shows the map as last saved. |
-| Revoke | The owner revokes the link. The same address then shows "This link is no longer shared". An unknown token shows the same message, so the reply does not reveal whether a token ever existed. |
-| Old links | Generated-map links (`#v=2&s=...`) keep working, with no account and no server. Today's start-up code does not ignore `#share=`. It shows "Could not open that link" and removes the hash (read in `legacy/08-io.js` at `66fbcdc`). Stage R2.5 (share links) changes that first, in a pull request of its own. |
-| While the switch is off | A share link created by a tester carries the override, so it opens for the person who receives it. |
-
-This covers [#81 (share any map as a link)](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/81), for signed-in owners. A signed-out DM keeps today's link for generated maps.
-
-### 3.4 Favorites
-
-- Kinds: starred maps, and favorite objects, prebuilts and settings, which sort first in their lists.
-- **Before sign-in** they live on the device, with a short list of pending changes.
-- **At sign-in** the pending changes are replayed to the server in order. For each favorite, the latest change the server receives wins.
-- A favorite whose id this version does not know is kept and not shown.
-- Sorting favorites first changes what the DM sees, so it sits behind the `library` switch.
-
-### 3.5 Sign-in flows and redirect addresses
-
-All flows use PKCE (`flowType: 'pkce'`). The returned code arrives in the query string as `?code=`, is valid for five minutes, and can be used once. It must be exchanged in the same storage that started the flow.
-
-**Web**
-
-| Method | Flow |
-|---|---|
-| Google, Discord | `signInWithOAuth` with `redirectTo` set to the site address. The page leaves and returns. The sign-in button first calls `IO.flushAutosave(true)`, because today's autosave skips a map with no unsaved edit and waits 900 ms after an edit. After the return the app reopens that map. Browser tests cover a file opened a moment ago and a click 100 ms after an edit. |
-| Email | `signInWithOtp`. The email carries a six-digit code, which the person types into the sign-in window. The app checks it with `verifyOtp`. The code works on any device. Under the recommended answer to OD-17 (email code or link), the email carries no sign-in link. |
-| After the return | The app exchanges the code, then removes `?code=` from the address with `history.replaceState`. The hash is left alone. |
-
-**Why no link in the email.** Supabase's documentation says some mail providers open the links in incoming mail to scan them, and that this uses up a sign-in link before the person clicks it. It describes sending a code as the way around that (read through Context7 on 2026-12-13, high confidence). The adversarial reviewer adds that the link and the code in one email are the same one-time token, so a scanned link would spend the code too. I did not test that (medium confidence).
-
-**HTTPS and the host name.** PKCE keeps its verifier in the storage of the page that started the sign-in. The live site answers on `http://` today with no redirect. A sign-in started there returns to `https://`, where neither the verifier nor the autosave slot exists. The session is also kept in `localStorage`, which every page on the same host name can read, and five other prisant-labs project sites share this host name. Both points are OD-16 (the editor's address).
-
-**Desktop**
-
-```mermaid
-sequenceDiagram
-  participant App as Desktop app
-  participant Br as System browser
-  participant SB as Supabase Auth
-  participant P as Google or Discord
-  App->>SB: signInWithOAuth with PKCE and skipBrowserRedirect
-  SB-->>App: provider URL
-  App->>Br: open the URL
-  Br->>P: the person signs in
-  P->>SB: callback
-  SB->>Br: redirect to the app's link with a one-time code
-  Br->>App: deep link, passed to the running window
-  App->>SB: exchangeCodeForSession(code) with the stored verifier
-  SB-->>App: session
-```
-
-- Google refuses sign-in inside an embedded web view (`403 disallowed_useragent`), so the system browser is required.
-- **Email code is the desktop's first method.** It needs no redirect at all, so it works in a development build and when deep links fail.
-- A deep link that another program intercepts is useless to it. The code cannot be exchanged without the verifier the app holds.
-- On Windows the link starts a second copy of the app. The single-instance plugin hands the link to the first copy.
-- If the redirect address is missing from Supabase's allow-list, Supabase falls back to the site address. The website then receives a code it cannot exchange. The site shows "Finish signing in inside the desktop app" and does not show an error.
-- An email link clicked on the desktop opens the website, for the same reason. The desktop window therefore asks only for the code.
-
-**Addresses to register**
-
-| Where | Address |
-|---|---|
-| Supabase, Site URL | `https://projects.prisantlabs.com/ttrpg-five-foot-step/`, exact, with the subpath and the final slash. If OD-16 (the editor's address) moves the editor, the new address goes here. |
-| Supabase, Redirect URLs | The site address; the local development addresses; the desktop link `fivefootstep://auth/callback` |
-| Google and Discord consoles | `https://<project-ref>.supabase.co/auth/v1/callback` |
-| Local Supabase, for provider test apps | `http://127.0.0.1:54321/auth/v1/callback` |
-
-The Google consent screen shows `<project-ref>.supabase.co` unless the owner buys Supabase's custom-domain add-on. That is OD-15 (custom sign-in domain).
-
-### 3.6 Environments and secrets
-
-| Environment | Supabase | Used by | Keys live in |
-|---|---|---|---|
-| Local | The CLI's stack on Podman, API on port 54321, test mail on 54324 | Agents and CI | `.env.local`, gitignored. The local keys are public test keys. |
-| Staging | Project A on the free plan | The owner's hand checks; the live site with the override on | GitHub environment `staging` |
-| Production | Project B, created when the owner turns `accounts` on for everyone | The live site | GitHub environment `production` |
-
-- The publishable key (`sb_publishable_...`) is designed to be public and ends up in the built JavaScript. It is supplied as a GitHub Actions variable at build time and is not committed.
-- Real secrets are the database password, the Supabase access token, the Google and Discord client secrets and the SMTP password. The provider and SMTP secrets live only in the Supabase dashboard. The other two live only in GitHub environment secrets.
-- Migrations reach staging or production only through `supabase-deploy.yml`, started by hand, like `pages.yml`.
-- The Supabase CLI is pinned to one version, because version 3 renamed flags and configuration sections.
-
-### 3.7 Privacy: what the owner will need
-
-This is a list of needs. It is not legal text and not legal advice.
-
-1. A way to delete the account and everything stored with it. Stage R2.7 (account and privacy) builds it.
-2. A way to export all of a person's maps. The same stage builds it.
-3. A privacy policy and terms of use, written or reviewed by someone qualified.
-4. A statement of what is stored: an email address, a display name, maps, favorites and share links.
-5. A list of the services that process data: Supabase, the email provider, Google and Discord as sign-in providers, and GitHub Pages as host.
-6. A choice of region for the Supabase project.
-7. A contact address for privacy requests.
-8. A position on age limits.
-9. A note that sign-in keeps a session in the browser's storage and sets no tracking cookie.
-10. A note for shared computers: what sign-out removes from the browser, and what it leaves.
-
-### 3.8 Email delivery
-
-- Supabase's built-in email sends only to members of the project's own organization, at two messages an hour. Real sign-in needs a custom SMTP provider.
-- Custom SMTP starts at 30 messages an hour, and one person can ask for a code once every 60 seconds.
-- The provider needs DNS records on the sending domain. Only the owner can add them.
-- The "Magic link" and "Confirm sign up" templates are edited to show the six-digit code (`{{ .Token }}`). Under the recommended answer to OD-17, they show the code and a plain link to the site, and no `{{ .ConfirmationURL }}`.
-- The choice of provider is OD-5 (email provider).
-
-### 3.9 Hosting
-
-The site stays on GitHub Pages, published by hand through `pages.yml`. The Supabase address and the publishable key enter the build as Actions variables. Nothing about hosting needs a server.
+This section moved to [the accounts plan](2026-12-18-accounts.md#3-accounts-and-backend). The section number is kept so that the numbers of sections 4 to 8 do not change.
 
 ## 4. Stages
 
@@ -1196,142 +1079,9 @@ The owner decided on 2026-12-14 that Run 1 stops here. No stage past R1.2 starts
 
 ### Run 2: accounts on the web
 
-Run 2 opens with a re-plan gate. The outlines below are complete enough to run, and R2.0 checks them against what Run 1 actually built.
+Run 2 is now [the accounts plan](2026-12-18-accounts.md#run-2-accounts-on-the-web). It is a separate effort with its own approval. Run 1 does not need it, and Run 1 ends in a release. Run 3 (desktop app) must work with no account, as D21 (desktop offline) requires, but its outlines do not yet allow that. Stage R3.6 (library import and desktop sign-in) skips only the sign-in pull request when accounts have not shipped. It still borrows the export bundle of the accounts plan, and the desktop adapter's outline assumes the storage rule of the web library. Finding V-11, under the starting state, makes stage R3.0 settle this before Run 3 starts.
 
-#### R2.0 (start line)
-
-- **Goal.** Confirm the plan still fits, and settle what the run may prove.
-- **Work.**
-  1. Re-read sections 2.3 and 3 against the code on `main`. Record each mismatch.
-  2. Record the owner's answers to OD-1 (run shape), OD-5 (email provider), OD-6 (free-tier ceiling), OD-13 (second taste stop), OD-15 (custom sign-in domain), OD-16 (the editor's address) and OD-17 (email code or link).
-  3. Check the [owner's setup checklist](2026-12-13-modernization-run/owner-setup-checklist.md). For each missing account, mark which proofs become "built, not proven".
-  4. Run `supabase start` on Podman. Pass, or fall back to running the database tests in CI only.
-  5. Pin the Supabase CLI version.
-  6. Measure the largest map the editor can make. Set the size limit.
-  7. Build the prototype round for the account screens, so the owner's answer arrives before stage R2.3.
-  8. Request the live site over `http://` and confirm it redirects to `https://` at the address OD-16 settled. If it does not, real sign-in is marked "built, not proven", and the `accounts` override is not tried on the live site.
-- **Acceptance criteria.** Each of the eight items has a recorded result in the state file.
-- **Agents.** One scout (haiku, low), one implementer (sonnet, medium) for the round, the orchestrator for the gate.
-- **Stop if.** Run 1 is not released, or OD-16 has no answer, or section 3 no longer fits the code and the fix is more than a correction.
-- **Workflow.** [r2-00-start-line.md](2026-12-13-modernization-run/workflows/r2-00-start-line.md)
-
-#### R2.1 (local library)
-
-- **Goal.** "My maps" and favorites on one device, with no account and no outside request, behind the `library` switch.
-- **Lane.** A for the editor's lists, D for `src/cloud/`.
-- **Pull requests.** The switches and the lazy chunk. The library store on the platform layer. The "My maps" list. Favorites that sort first. About four.
-- **Acceptance criteria.**
-  1. With the switch off, the 16 screenshots are unchanged and the list of storage keys is unchanged.
-  2. With the switch on, the map in the autosave slot appears in the library, and the slot still exists.
-  3. A unit test covers the two-tab rule: the second save becomes a copy.
-  4. Favorites sort first in the object, prebuilt and setting lists, and a browser test shows it.
-  5. No request leaves the origin with only `library` on.
-  6. Tests cover the identity rule of section 2.3. A file that is opened and edited becomes a new record. A file that is opened and not edited leaves no record. "Continue" ties the map to its record only when the companion key still matches.
-- **Proofs.** P1 to P7, and new library tests.
-- **Rollback.** The switch stays off. Revert the pull request if needed.
-- **Estimate.** Four pull requests, six to ten hours. Low confidence.
-- **Agents.** Implementer (sonnet, medium) and verifier (haiku, low).
-- **Stop if.** A change is visible with the switch off.
-- **Workflow.** [r2-01-local-library.md](2026-12-13-modernization-run/workflows/r2-01-local-library.md)
-
-#### R2.2 (backend)
-
-- **Goal.** The tables, the policies and the functions of section 3, tested on local Supabase.
-- **Lane.** D.
-- **Pull requests.** `supabase/config.toml` and `backend.yml`. The migrations. The functions. About three.
-- **Acceptance criteria.**
-  1. `supabase db reset` applies every migration to an empty local database.
-  2. `npm run test:db` passes. It has, for every table, a test as the owner, as another user and as `anon`.
-  3. Every function refuses each bad call listed in section 2.3, and a test shows each refusal.
-  4. `supabase db lint` reports nothing.
-  5. `backend.yml` runs on a pull request that touches `supabase/` or `src/cloud/`.
-  6. The challenger's attack list is closed: each attack has a test that fails without the defence.
-- **Rollback.** Nothing reaches a real project in this stage. Revert the pull request.
-- **Estimate.** Three pull requests, eight to twelve hours. Low confidence.
-- **Agents.** One designer (opus, high) turns section 3 into exact SQL. One challenger (opus, high) tries to read or change another user's rows, to read as `anon`, to guess a token and to abuse a function's search path. One checker for each attack (haiku, low; at most six) turns it into a test and runs it. Then, for each pull request, one implementer (sonnet, medium) and one verifier (haiku, low).
-- **Stop if.** An attack succeeds and the fix needs a different table design.
-- **Workflow.** [r2-02-backend.md](2026-12-13-modernization-run/workflows/r2-02-backend.md)
-
-#### R2.3 (sign-in)
-
-- **Goal.** Sign in by email code, Google or Discord, behind the `accounts` switch.
-- **Lane.** D, with A for the account menu.
-- **Pull requests.** The client and the sign-in window. The return handling. The account menu. About three.
-- **Acceptance criteria.**
-  1. A browser test signs in by email code against local Supabase. It reads the code from the local mail catcher.
-  2. Browser tests start a sign-in and return to the same map in three cases: unsaved edits, a file opened a moment ago with no edit, and an edit made 100 ms before the click.
-  3. After the return, the address has no `?code=`, and any hash is intact.
-  4. A code opened where no sign-in was started shows a plain message and no error.
-  5. With `accounts` off, the cloud chunk is not fetched.
-  6. The hand checklist for Google and Discord on staging is run by the owner, or marked "built, not proven".
-  7. The email holds a code and no sign-in link, unless OD-17 (email code or link) says otherwise. The message for a code that no longer works blames nobody and offers a new code.
-  8. A few lines of start-up code recognise `?code=` in the query and `share=` in the hash without the cloud chunk. The chunk is then loaded and awaited before the address is changed.
-  9. A test signs two accounts in and out of one browser. The second sees none of the first's pending favorites and no Bird's-eye handoff.
-- **Rollback.** The switch stays off.
-- **Estimate.** Three pull requests, six to ten hours. Low confidence.
-- **Agents.** Implementer (sonnet, medium) and verifier (haiku, low) for each pull request. One challenger (opus, high) on the redirect handling, and one checker for each of its stories (sonnet, medium; at most five). The challenger's list must include a sign-in begun on `http://` and a second person on the same browser.
-- **Stop if.** A flow needs a secret in the repository.
-- **Workflow.** [r2-03-sign-in.md](2026-12-13-modernization-run/workflows/r2-03-sign-in.md)
-
-#### R2.4 (sync)
-
-- **Goal.** Cloud save and sync under the policy of section 2.3.
-- **Lane.** D.
-- **Pull requests.** The sync engine. The conflict handling and its notice. The offline queue. About three.
-- **Acceptance criteria.**
-  1. A test with two simulated devices passes for every row of the case table in section 2.3.
-  2. A randomized test runs many interleavings on two devices. Its operations are save, delete, go offline, lose a reply, retry, open an older file of the same map, and "Continue" from the autosave slot. It holds three invariants. Every document ever saved still exists, on the server or as a local copy. A conflict copy appears only when another writer wrote in between. The number of records grows only when a map is created, copied or in conflict.
-  3. A document with a newer schema opens read-only and is never written.
-  4. An older document is pushed only after an edit.
-  5. The open map is never replaced while the DM edits it.
-  6. A save never lands on a deleted row. A test deletes on one device and edits on the other.
-- **Rollback.** The switch stays off.
-- **Estimate.** Three pull requests, 10 to 16 hours. Low confidence.
-- **Agents.** One designer (opus, high) for the engine's states. One challenger (opus, high) writes failure stories. One checker for each story (sonnet, medium; at most six) turns it into a test. Then, for each pull request, one implementer (sonnet, medium) and one verifier (haiku, low).
-- **Stop if.** The invariant fails and the cause is in the policy, not the code.
-- **Workflow.** [r2-04-sync.md](2026-12-13-modernization-run/workflows/r2-04-sync.md)
-
-#### R2.5 (share links)
-
-- **Goal.** Create, open, copy and revoke, as section 3.3 describes.
-- **Acceptance criteria.**
-  1. The first pull request changes the start-up code. A hash with `share=` stays in the address, shows no error, and reaches the cloud code after it loads. A browser test covers the switch off and the switch on.
-  2. A browser test opens a shared map signed out, sees it read-only, and makes a copy.
-  3. After revoke, the same link shows the "no longer shared" message.
-  4. Old generated-map links still open the same maps.
-  5. [#81 (share any map as a link)](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/81) is updated with what was built.
-- **Estimate.** Three pull requests, five to seven hours. Low confidence.
-- **Agents.** Implementer (sonnet, medium) and verifier (haiku, low).
-- **Workflow.** [r2-05-share-links.md](2026-12-13-modernization-run/workflows/r2-05-share-links.md)
-
-#### R2.6 (favorites sync)
-
-- **Goal.** Favorites made before sign-in merge after it.
-- **Acceptance criteria.** A test with two devices shows the latest change wins for each favorite. A favorite with an unknown id survives a round trip.
-- **Estimate.** One pull request, two to three hours. Low confidence.
-- **Agents.** Implementer (sonnet, medium) and verifier (haiku, low).
-- **Workflow.** [r2-06-favorites-sync.md](2026-12-13-modernization-run/workflows/r2-06-favorites-sync.md)
-
-#### R2.7 (account and privacy)
-
-- **Goal.** Delete the account. Export every map.
-- **Acceptance criteria.**
-  1. After deletion, a database test finds no row for the user in any table.
-  2. The export bundle re-imports to maps whose canonical JSON is identical.
-  3. The privacy needs list of section 3.7 is delivered as a document for the owner.
-- **Estimate.** Two pull requests, four to six hours. Low confidence.
-- **Agents.** Implementer (sonnet, medium) and verifier (haiku, low) for each pull request. One challenger (opus, high) on the deletion function, because it needs raised rights, and one checker for each attack (haiku, low; at most four).
-- **Workflow.** [r2-07-account-privacy.md](2026-12-13-modernization-run/workflows/r2-07-account-privacy.md)
-
-#### R2.8 (documents and release)
-
-- **Goal.** Ship dark.
-- **Acceptance criteria.**
-  1. Both switches are off in the release build, and a browser test proves no outside request.
-  2. The documents name the switches, the environments and the deploy workflow.
-  3. The release document and the session report exist.
-- **Then stop.** The tag, the release, the site publish and any database deploy each need the owner's yes.
-- **Workflow.** [r2-08-docs-release.md](2026-12-13-modernization-run/workflows/r2-08-docs-release.md)
+**The order of the runs.** Section 4.0 still says "three runs", and its diagram still draws Run 2 between Run 1 and Run 3. That text is copied unchanged. The order no longer binds: Run 3 can follow Run 1 directly, and the accounts plan can run before it, after it or never.
 
 ### Run 3: desktop app
 
@@ -1426,6 +1176,171 @@ Each count is the sum of that run's stage outlines, with every optional checker 
 
 **Problems found along the way.** The run follows the first two of the three rules the owner adopted on 2026-12-13, in [the art and content run plan](2026-12-12-art-content-run.md#problems-found-along-the-way). Ask whether a DM would notice. Give an unplanned fix one hour, then stop it and ask. The third rule, on when Opus reviews a pull request, is left out, and the owner should know that. Under it, almost every conversion would get an Opus review, because almost every conversion touches shared code. In this plan no Opus agent reviews an ordinary pull request. The proofs in [proofs.md](2026-12-13-modernization-run/proofs.md) check each one, and the table above names every Opus agent.
 
+## 4c. Forecast, rebuilt from measurements on 2026-12-18
+
+This section replaces the budget table of 2026-12-14. That table multiplied one average rate by a count of pull requests. This one is built from measured drivers. The evidence, the scripts and the data are indexed in the estimate evidence (`_local/research/2026-12-modernization-and-accounts/modernization/estimate/README.md`, on the owner's PC only).
+
+### The forecast
+
+| | Pull requests | Run time | New tokens | Cost at API prices | Share of one week's Claude plan allowance |
+|---|---|---|---|---|---|
+| The first slice, R1.0 to R1.2 | About 13, with the promotion | 16 to 26 hours | About 25 million (13 to 30) | About $180 ($100 to $420) | About 4 percent (2 to 9) |
+| Run 1, all of it | About 60 | About 85 hours (65 to 130) | About 140 million (90 to 170) | About $1,100 ($600 to $2,100) | About 23 percent (12 to 43) |
+| Run 3 (desktop app) | About 14 | 29 to 47 hours | About 29 million (15 to 40) | About $290 ($150 to $500) | About 6 percent (3 to 10) |
+
+- **Run time** is hours with a session running. The waits for the owner come on top: the go or no-go stop, the taste stop in stage R1.8, and any merge the merge check asks about.
+- **Cost at API prices is not a bill.** The owner's Claude plan is not charged by the token. The dollar figure is what the same tokens would cost through the API. It is the one measure that lets Opus, Sonnet and Haiku be added together.
+- **The share of the weekly allowance** is the measure that can actually stop a run. The art and content run's Claude use was $2,138 at API prices, and the weekly meter stood at 44 percent when it closed. Other sessions shared that week. So one percent of the meter is worth at least $49, and the shares above are upper limits. This rests on one reading of the meter, and the meter may not weigh models the way API prices do. Confidence is low.
+- **The pull request counts.** The first slice is 12 pull requests of work and the promotion. Run 1 is 58 by the stage tables, and the promotion and the two Dependabot pull requests bring it to about 60. For Run 3 the outlines list 12 pull requests, or 13 with desktop sign-in, before the documents and release pull requests of stage R3.7. GPT Astra's review of 2026-12-18 found that the earlier figure of 12 left those out. Run 3's tokens and dollars were raised in proportion. Its hours come from the stage estimates and did not change. The first slice was not priced again for the work that review added to G0, G2, G9 and the spike, so its range and its limits are unchanged.
+- **Confidence.** Medium for the first slice. Low for the rest of Run 1, until the checkpoint after stage R1.1. Low for Run 3.
+
+**Why the range for Run 1 is so wide.** The low and middle figures assume the cost rules below are kept. The high figure is what Run 1 costs at the rate the art and content run actually ran: $35 for each merged pull request. A run that needs many retries could pass it, and the checkpoints below are what would catch that. The checkpoint after stage R1.1 shows which end the run is on, after about ten pull requests.
+
+### The drivers, as measured
+
+| Driver | Measured value | Source |
+|---|---|---|
+| 1. A workflow with no Opus agent | Median $1.21, 16 minutes and 0.45 million new tokens. 80th percentile $2.31, 51 minutes and 1.04 million. | The dollars are from the 39 such workflows with no advisor call. The minutes and tokens are from all 52. |
+| 2. A workflow with an Opus agent | Median $23, 67 minutes and 1.66 million new tokens. 80th percentile $35, 160 minutes and 2.68 million. | 60 workflows |
+| 3. The advisor tool | $2.29 a call. Workflow agents made 200 calls, which cost $458, a fifth of the run. Without their Opus and advisor dollars, the Opus workflows cost $2.63 at the median. | The run's cost file |
+| 4. The orchestrator | $434 for the run, which is $6.30 and 0.24 million new tokens for each merged pull request. Text re-read from the prompt cache is 43 percent of the dollars. | The run's cost file |
+| 5. CI | A code pull request waits about 17 minutes for the browser jobs and needs 1.9 runs on average. | 605 workflow runs, section 5.3 |
+| 6. Workflows for each merged pull request | 1.6 | 112 workflows, 69 merged pull requests |
+| 7. Unplanned fixes | 10 percent of workflow dollars and 12 percent of workflow tokens | The run's token file |
+
+All seven come from the art and content run of 2026-12-12 to 2026-12-15, read from its own cost and token files.
+
+**What that run cost in all.** $2,390 at API prices for 69 merged pull requests in 76 hours: $2,138 for Claude and $252 for GPT Astra. It used 172 million new tokens, or 225 million with the advisor's. Opus and the advisor together were 76 percent of the dollars spent on agents.
+
+**A correction to the budget of 2026-12-14.** That budget used 1.4 million new tokens for each merged pull request, measured part-way through the art and content run. The finished run used 2.2 million on the same basis, which is 1.6 times as much.
+
+### How the Run 1 figure is built
+
+| Part | Count | Each | Dollars | New tokens |
+|---|---|---|---|---|
+| Workflows with no Opus agent | About 81 | $2.30 and 1.04 million, the 80th percentile, because the files are large | About $190 | About 84 million |
+| Workflows with an Opus agent | About 15: the 5 the plan names, and room for 10 retries one tier up | $20 and 1.66 million | About $300 | About 25 million |
+| The orchestrator | 60 pull requests | $6.30 and 0.24 million | About $380 | About 14 million |
+| Planned advisor calls | About 40 | $2.29 | About $90 | Not counted as new tokens |
+| Unplanned fixes | 15 percent of the rows above | | About $140 | About 18 million |
+| **Total** | | | **About $1,100** | **About 140 million** |
+
+The count of 96 workflows is 60 pull requests times driver 6. The count of pull requests rose from 55 to 58, because G0, G8 and G9 are new. The tables round it to 60.
+
+### Hours, by two methods
+
+**Method 1: the stage estimates, scaled.** The estimate of 2026-12-14 is scaled where the code grew, and raised where a correction or an addition brings work.
+
+| Stage | Pull requests | Hours, 2026-12-14 | Hours, today | Why it moved |
+|---|---|---|---|---|
+| R1.0 (start line) | 1 | 1 to 2 | 2 to 3 | It writes the eight corrections and the additions into the outlines |
+| R1.1 (groundwork) | 7, now 10 | 7 to 10 | 11 to 17 | G3 edits 23 browser scripts, not 13. G0, G8 and G9 are new. |
+| R1.2 (spike) | 1 | 4 to 6 | 3 to 6 | The trial below already did three of its ten criteria once |
+| R1.3 (the flip) | 4 | 5 to 7 | 7 to 10 | F1 configures two tools and still plants its defects |
+| R1.4 (core first) | 2 | 2 to 3 | 3 to 5 | X-1 and X-3: two tests and `gen-ab` must follow the move |
+| R1.5 (peel sections) | 6 | 6 to 9 | 8 to 12 | The sections are 35 percent larger |
+| R1.6 (TypeScript) | 12 | 12 to 20 | 16 to 27 | The same growth. This is the largest stage. |
+| R1.7 (platform layer) | 5 | 8 to 12 | 8 to 12 | Unchanged |
+| R1.8 (Bird's-eye) | 5 | 10 to 16 | 18 to 30 | The page doubled, and it gained a post-processing pass and shader patches |
+| R1.9 (splits) | Up to 6 | 4 to 8 | 4 to 8 | Unchanged |
+| R1.10 (CI guards) | 4 | 4 to 6 | 4 to 6 | Unchanged |
+| R1.11 (documents and release) | 2 | 3 to 4 | 3 to 4 | Unchanged |
+| **Sum** | About 60 | 66 to 103 | 87 to 140 | |
+| With Bird's-eye and the CI guards in a second lane | | 52 to 81 | 65 to 104 | Stages R1.8 and R1.10 overlap the editor lane |
+
+**Method 2: the drivers.** 81 workflows at 16 to 51 minutes, and 15 at 67 to 160 minutes. Each of 60 pull requests then waits for CI: 19 minutes if the CI split reaches its target, and 32 if it does not. That is 57 to 141 hours in one lane, before any overlap.
+
+The high ends agree, at 140 and 141 hours. The low ends do not, at 87 and 57: method 2's low end assumes every workflow is as quick as the median workflow of the art and content run. The forecast's middle figure, 85 hours, is the midpoint of method 1 with two lanes. Its high figure stays at 130, because a stop can hold the second lane.
+
+**What cannot be checked.** The stage estimates were never tested against an earlier run, because the art and content run's plan gave no estimates in hours. It did estimate size in bytes, and where both figures were recorded the work came out larger. The High textures were estimated at about 6 KB and measured 29 KB. Read the high figure as likely, not as a ceiling.
+
+### What the trial showed
+
+On 2026-12-18 one Sonnet agent tried three conversion steps in a throwaway copy of the repository. It made no branch and no pull request, and the copy was deleted afterwards. The agent ran for 52 minutes and made no advisor call. Its report, its patch and its timings are in the trial folder (`_local/research/2026-12-modernization-and-accounts/modernization/trial/report.md`, on the owner's PC only).
+
+| Step | Result | Time |
+|---|---|---|
+| Vite builds the editor from the nine unchanged sections, joined by one small plugin (spike criterion S-B1) | Passed. The self-check gave 13 of 13. All but two browser scripts passed, and those two assert how a `file://` page behaves. 60 of 60 map frames and 60 of 60 first-person frames were byte-identical to today's build. | About 25 minutes |
+| `04-render2d.js` becomes a real module (S-B2) | Passed with a two-line change to the file: 17 names imported, 1 exported. The load-order prediction held. The same checks passed. | About 20 minutes |
+| `02-history.js` becomes TypeScript, types only (S-B5, in part) | Passed. The type checker accepted it with no suppression. A comparison of syntax trees found it identical to the original, and caught three planted changes. | About 8 minutes |
+
+**What the trial changes in this plan**
+
+- **The first conversion steps work on this code.** That raises my confidence in stage R1.3 (the flip) and in S1 (Render2D) from low to medium. Stage R1.4, S3 to S5 and stage R1.6 stay at low: the trial did not touch the core as modules, a section with two-way calls, or a large file's types. It is one agent on one night, so no range in the forecast was narrowed.
+- **Pixel comparisons are not repeatable on the owner's PC with GPU drawing.** Two runs of today's build already differ. They are repeatable with the browser drawing in software, and so are the frame hashes. This is correction X-7.
+- **Three browser checks assert how a `file://` page behaves.** They fail over HTTP by design. This is correction X-8.
+- **The build does not report a missing import.** The trial removed one, the build passed, and the page failed at load. Proof M2 is therefore necessary, and spike criterion S-B7 stays a gate.
+- **The type checker can list a file's free names in about five minutes**, when each file is checked as its own project. That is a third candidate for proof M2, beside Biome and oxlint.
+- **The built editor is two files, 564 KB in all, against 957 KB today.** The saving comes from minification. A size budget near 600 KB fits.
+
+**What the trial did not test.** A build on Linux, Firefox or WebKit. A section with many two-way calls, such as `07-ui.js`: Render2D calls only the core, so 20 minutes is a floor for an easy section. The desktop shell. Spike criteria S-B3 and S-B8 to S-B10. A real pull request with CI.
+
+### The cost rules
+
+These rules are what keeps Run 1 near $1,100. They are also in the rules of the run, in the workflows folder.
+
+1. **The advisor tool.** Every brief ends with "Do not call the advisor tool." The exceptions are the agents the plan names as designer, challenger or judge, which may call it once.
+2. **The orchestrator's advisor calls.** At most one at the start of a stage, one before a stop that asks the owner, and one before a stage is declared done.
+3. **Opus agents.** Only the five that section 4b names for Run 1. A failed gate may add one Opus retry. No Opus agent reviews an ordinary pull request.
+4. **Every agent call names its model and its effort.** The table below is the whole policy.
+5. **Reports to the orchestrator stay short, and a session ends at three stops.** An agent's report is under 60 lines. The three stops are the go or no-go stop, the taste stop in stage R1.8 and the end of a run. The state file carries the run across each one, and prompt 2 or prompt 3 starts a fresh session. A merge that waits for the owner's yes does not end the session. Re-read text was 43 percent of the orchestrator's cost in the art and content run.
+
+| Role | Model | Effort | Advisor |
+|---|---|---|---|
+| Orchestrator | Opus, the session's model | - | Rule 2 |
+| Scout: paths, line numbers, counts | Haiku | Low | No |
+| Implementer of a move, a conversion or a test | Sonnet | Medium | No |
+| Verifier that re-runs commands and compares hashes | Haiku | Low | No |
+| Verifier where judgment is needed | Sonnet | Medium | No |
+| Reference checker of outlines | Sonnet, told to read each file whole | Medium | No |
+| Designer, challenger or judge named in section 4b | Opus | High | One call |
+| Retry after a failed gate | One tier above the agent that failed | The same | No |
+
+### The 25 percent target is replaced for this run
+
+Section 4b keeps Opus under 25 percent of the dollars spent on agents, and the owner's routing rule sets the same target. This forecast does not meet it. The owner confirmed on 2026-12-18 that the three measures below replace the share for this run only. The mechanical work is cheap: about $190 for 81 workflows. Five Opus agents at $20 each are then 34 percent of agent dollars before a single retry, and 15 are about 60 percent. A share cannot tell cheap mechanical work from wasteful Opus use.
+
+So the run measures three things at each checkpoint, in place of the share:
+
+- **The count of Opus agents.** No more than the five named, plus one for each failed gate.
+- **Opus and advisor dollars for agents.** No more than $350 for Run 1.
+- **Advisor calls by agents outside the named roles.** None.
+
+**How each is measured.** The orchestrator counts the agents it launches, by model, as it launches them. It cannot see an agent's tokens, dollars or advisor calls while the agent runs. Those come from the session transcripts after each stage, through the scripts in `_local/research/2026-12-modernization-and-accounts/modernization/estimate/scripts/` on the owner's PC. Stage R1.0 confirms that those scripts read this run's transcripts. Until they do, the two measures that need them are reported as "unknown", never as zero, and the count of Opus agents is the one live measure.
+
+A miss on any of the three is fixed in the briefs before the next stage starts. The consequence that section 4b attaches to the 25 percent share does not apply. The run still reports the share, so the owner can compare runs.
+
+### Limits the orchestrator checks before each launch
+
+A forecast does not stop a run. These limits do. Before it launches a workflow, the orchestrator checks them against what it can count. It stops and asks the owner before it passes one.
+
+| Slice | Limit | What is counted |
+|---|---|---|
+| The first slice, R1.0 to R1.2 | 26 hours of run time | Hours with a session running, from the state file |
+| The first slice | 30 workflow launches | The forecast is about 20 |
+| The first slice | Two retries of any one pull request | A third needs the owner's yes |
+| The first slice | $420 at API prices | Measured after each of the three stages, when the scripts can read it |
+| After a go | The limits the go or no-go report proposes and the owner accepts | Finding V-10, under the starting state |
+
+### Checkpoints
+
+- **After R1.0 and after R1.2.** The same figures as after R1.1, without the re-forecast.
+- **After R1.1.** Divide the stage's real dollars, tokens and hours by its merged pull requests. Report them beside this forecast, with the three measures above. Re-forecast the run in the state file.
+- **At the go or no-go stop.** The report carries the re-forecast to the owner. If the first slice cost more than $420, the report says so in its first paragraph.
+- **Before R1.6.** Re-forecast again. If spending so far is above the high figure for the work done, stop and ask the owner.
+- **After R1.6 and at the end of each run.** The same report.
+
+### What this forecast does not know
+
+- Nobody has measured a conversion pull request in a real workflow. Stage R1.1 is the first measurement.
+- The forecast assumes Claude agents do all the work. Sending well-specified jobs to GPT Astra would move cost to that plan and change the hours.
+- The weekly allowance may run out mid-run even inside the forecast, if other sessions share the week.
+- Runner minutes on GitHub are a separate cost. Section 5.3 says what to check.
+
+### The first forecast, written 2026-12-14 and superseded
+
+The forecast above replaces this one. It is kept because the stage outlines quote it.
+
 **Budget.** These are rough, and all low confidence.
 
 | Run | Pull requests | Wall-clock time | Tokens |
@@ -1486,11 +1401,138 @@ Stage R1.1 is the calibration. After it, the orchestrator divides real tokens an
 - `backend.yml` uses the well-known local test keys. It needs no secret.
 - Dependabot gains the `cargo` ecosystem in Run 3.
 
+### 5.3 CI as measured on 2026-12-18, and what the run does about it
+
+Sections 5.1 and 5.2 describe the workflows. This section adds what the run history shows. I read all 605 workflow runs from 2026-12-07 to 2026-12-16 with `gh run list`, and the jobs of every failed run and of the last 30 successful runs with `gh run view`. Confidence is high for the counts and times. The scripts are `ci_stats.py` and `ci_jobs.py`, described in the estimate evidence (`_local/research/2026-12-modernization-and-accounts/modernization/estimate/README.md`, on the owner's PC only).
+
+**What the history shows**
+
+| Fact | Value |
+|---|---|
+| `CI` workflow (`build-and-test`) | 384 runs, 384 passed. The median run takes 0.9 minutes. |
+| `Browser tests` workflow | 196 runs: 133 passed, 44 failed, 19 were cancelled by a newer push. |
+| First browser run on a branch | It failed on 27 of 94 branches (29 percent). A branch needed 1.9 runs on average, and 7 at most. |
+| How a failure ended | All 44 failed runs were followed by a pass on a new commit. A rerun in place leaves no record in this data, so flakes that passed on a rerun are not counted. |
+| Which job failed, since the three-browser matrix began | Chromium 10 times, Firefox 5, WebKit 5. |
+| Chromium job, successful runs | Median 14.5 minutes, 17.6 at the 80th percentile, 19.7 at most. |
+| WebKit job | Median 16.1 minutes, 17.6 at the 80th percentile, 20.1 at most. Its editor step reached 19.2 minutes against a 20-minute limit. |
+| Firefox job | Median 9.6 minutes. |
+| Installing a browser | 0.3 to 0.6 minutes. `npm ci` takes 0.1 minutes with the cache. |
+| Runner minutes | About 40 for each full browser run, across the three jobs. |
+| Branch protection | One required check, `build-and-test`. A pull request is required, and the rule binds administrators too. Branches need not be up to date with `main`. |
+| Open pull requests today | #150, a Dependabot update of three npm packages, and #170, six visual experiments for the backlog. |
+
+**What follows from it**
+
+1. **The browser jobs are already at their time limit.** The plan adds `fp-ab`, the Bird's-eye tests and the in-page fingerprints to the Chromium job. That job would then pass 20 minutes, and a timeout counts as a failure. The merge check asks the owner on any failed job, so a timeout stops a lane.
+2. **CI waiting is a large part of the run's time.** A code pull request waits about 17 minutes for the browser jobs, and needs 1.9 runs on average. For the 29 pull requests of the editor lane that is 8 hours of waiting if every run passes first time, and about 16 at the measured rate.
+3. **Caching the browsers would save under a minute a run.** The cache entry "Playwright browsers keyed by version" in section 5.2 is withdrawn. The `backend.yml` and `supabase-deploy.yml` rows of that table now belong to the accounts plan.
+4. **Two green pull requests can break `main` together.** Branch protection does not require a branch to be up to date, and the browser tests do not run on `main`.
+
+**Changes to the stages**
+
+| Id | Stage | Change | Why |
+|---|---|---|---|
+| CI-1 | R1.1 (groundwork), first, as pull request G0 | Split the Chromium and WebKit jobs into two or three shards each. A last job gathers the screenshots, runs the comparison and uploads the artifact under the same name, `e2e-screenshots`. Target: no job over 10 minutes at the 80th percentile. | Fact 1 and fact 2. `scripts/fetch-screenshots.mjs` downloads that artifact by name. |
+| CI-2 | R1.1, in pull request G4 | `fp-ab` gets its own job, not a step in the Chromium job. It checks out with full history. | The frozen baseline is an older commit, and the default checkout fetches one commit. |
+| CI-3 | R1.0 (start line), then G0 | Stage R1.0 merges or closes #150. Pull request G0 sets Dependabot's npm limit to zero in `dependabot.yml`, which sets no limit today. That is before G8, the first pull request that edits `package.json`. One pull request removes the line again: after T11 (types complete) has merged, or at once if the owner answers "no" at the stop. | One pull request at a time may change `package.json`, and F4 removes the React packages. |
+| CI-4 | Every stage end, and before each release | Start the browser tests on `main` by hand: `gh workflow run e2e.yml --ref main`. A failure stops the run. | Fact 4. |
+| CI-5 | R1.10 (CI guards), in pull request K2 | Add `npm run build:site` to `build-and-test`, without the deploy. | The site build runs today only when the owner publishes, so it can rot unseen. |
+
+The promotion carries each of these to the outline of its stage, through the amendments file. The table "Additions to the outlines", under the starting state, lists them with the tooling changes of section 5b.
+
+**Rules the orchestrator follows**
+
+- **One rerun, then it is real.** When a browser job fails, rerun the failed jobs once with `gh run rerun <run id> --failed`. If the job passes, record a flake in the state file, with the script that failed. If it fails again, it is a failure under the stop rules of section 4.1. A script that flakes twice in the run gets its own small fix, under the one-hour rule.
+- **The required check keeps its name.** `build-and-test` stays as it is. The shard jobs are not required checks, so their names can change without a settings change.
+- **Reference screenshots come from Linux CI only.** A conversion pull request never refreshes one. The two planned exceptions are in the outcome list.
+- **No conversion pull request skips the WebKit and Firefox jobs.** Module loading is where browsers differ, so stages R1.3 to R1.5 need all three.
+
+**What only the owner can check**
+
+- **Runner minutes.** I could not read the organization's billing: the request needs a permission this session does not have. By my count the browser tests used roughly 6,000 to 7,500 runner minutes in those ten days. Run 1 would use about 4,000 to 5,000 more. Look at the organization's billing page, under Actions, before the run starts. If the month's included minutes are short, the cheapest cut is to run Firefox and WebKit only on pull requests that change `src/`.
+- **A faster runner.** A larger GitHub runner costs money by the minute. Sharding comes first, because it is free.
+
+## 5b. Tooling and packages: what the run includes, and what it makes room for
+
+Added on 2026-12-18, after the owner asked whether the run should include more packages for development, testing or rendering. The evidence for every row is in packages-raw.md (`_local/research/2026-12-modernization-and-accounts/modernization/research/packages-raw.md`, on the owner's PC only). A Sonnet agent read each package's own documentation and registry entry on 2026-12-18. No tool was run against this repository, so every "works" below is medium confidence until the spike in stage R1.2 tries it.
+
+**The answer.** The run includes a small set of tools that only check. It makes room for everything that changes what the DM sees, and it includes none of that. The reason is the run's own proof method: a conversion is proven safe by showing that nothing else changed. A package that rewrites source text or changes a pixel would break that proof for every file it touches.
+
+### The four bins
+
+| Bin | Rule | When |
+|---|---|---|
+| 1, in the run | The tool only checks. It rewrites no source file and changes no pixel. | Stages R1.1 to R1.10 |
+| 2, right after the conversions | The tool rewrites source text or changes how tests run. | One pull request or a short series after T11 (types complete), before stage R1.11 or as the first work after the release |
+| 3, a named slot after Run 1 | The package changes what the DM sees or how the editor behaves. | After the Run 1 release, each as its own approved effort |
+| 0, not adopted | It does not fit this project. | Never, unless the facts change |
+
+### Bin 1: in the run
+
+| Tool | What it does here | Stage | Size | Licence |
+|---|---|---|---|---|
+| TypeScript 7.1 | A version bump from 7.0.2, in its own pull request. Version 7.0 has no stable compiler interface, and dependency-cruiser needs 7.1 or later. | R1.1, pull request G8 | Small | Apache-2.0 |
+| dependency-cruiser | Replaces the hand-written `check:deps` for proof P7: forbidden imports and no new cycle. | Tried in R1.2 (S-B12), used from F1 | Medium | MIT |
+| Biome, lint only | Replaces the hand-written `check:imports` for proof M2, through its `noUndeclaredVariables` rule. It also enforces platform rule 11 through restricted globals, if the spike confirms that rule exists. | Tried in R1.2 (S-B11), used from F1 | Small | MIT or Apache-2.0 |
+| knip | Reports unused files, exports and dependencies. It proves outcome 4 of Run 1: no React, Pixi or zustand is left. Advisory until R1.10, then a check. | F1, then K2 | Small | ISC |
+| `@vitest/coverage-v8` | Reports which lines the unit tests run. Pull request G9 uses it to find the paths no test covers. No threshold is set. | R1.1, pull request G9 | Small | MIT |
+| fast-check, already installed | More property tests: `migrate()`, `canonical()` and undo and redo. Today only the share-link test uses it. | R1.1, pull request G9 | Small each | MIT |
+| A bundle visualizer | A one-off picture of the built bundle, run by hand. Its output is written outside `dist/`. | R1.3, on demand | Small | MIT |
+
+Three conditions apply to this bin.
+
+- **The `History` trap.** `History` is the name of an editor section and also of a browser global. Biome must be given an explicit list of allowed globals, with no browser environment turned on, and `History` must not be on the list. A planted missing import of `History` must fail the check. That test is spike criterion S-B7.
+- **Biome or oxlint, not both.** oxlint is the alternative, and it is the one linter with a stated route to type-aware rules on TypeScript 7. Its `no-undef` and `no-restricted-globals` rules were not verified. The spike in stage R1.2 runs both and picks one. That is new criterion S-B11.
+- **A tool that fails its trial is not used.** If neither linter catches the planted import, or dependency-cruiser cannot read the trial build, F1 writes that check by hand, as the plan first said. The run loses nothing but the saving.
+- **Three proofs stay hand-written.** M1 (move proof), M3 (types-only proof) and `fp-ab` have no ready-made equivalent. M3 is built from a parser that is already installed.
+
+### Bin 2: right after the conversions
+
+| Tool | What it does | Why not earlier | Size |
+|---|---|---|---|
+| A formatter (Biome's, or Prettier) | Formats every source file once, then on every change. | It rewrites every file. During the conversions that would hide a real change inside a large diff, and M1 compares text. | One large pull request |
+| `@playwright/test` | The Playwright test runner replaces the 23 hand-rolled browser scripts and the screenshot comparison. It brings parallel workers, retries and a built-in web server. | It changes how the reference screenshots are compared, and those are proof P3 for every conversion. | Large: a staged series |
+| Vitest browser mode | Unit tests and pixel checks of single drawing functions in a real browser. | It needs importable modules, which exist only after stage R1.5. | Medium |
+
+The `AGENTS.md` rule "do not add a formatter or linter that rewrites `legacy/`" ends when `legacy/` is gone. A formatter then needs one new rule: it runs in CI as a check, and never rewrites inside a pull request that does something else.
+
+### Bin 3: named slots after Run 1
+
+The run does not build these. It keeps each one possible, and the table says how.
+
+| Package or technique | What the DM would gain | What the run does now to keep it possible |
+|---|---|---|
+| three.js add-ons for Bird's-eye | Better lighting, outlines and effects. [The add-ons report](../research/2026-12-13-threejs-addons.md) ranks them. | Stage R1.8 moves Bird's-eye onto the current npm three.js, which the add-ons need. D22 already makes this the follow-on. |
+| First person in a Web Worker | Smoother Walk on slow computers, because drawing leaves the main thread. | The raycaster's `render()` and its helpers stay in one module, import nothing from the editor, UI or file sections, and touch no `document` or `window`. A lint rule enforces it. The five seams are listed in the evidence file. |
+| Offline install from the browser (`vite-plugin-pwa`) | The website installs like an app and works offline. It overlaps the desktop app of Run 3. | Nothing. It is added after the release, and it must not serve an old bundle to the browser tests. |
+| IndexedDB storage (`idb-keyval`) | Room for many saved maps. `localStorage` holds about 5 MB. | Stage R1.7 puts storage behind the platform layer, so the store can change in one file. The accounts plan's local library decides this. |
+| A runtime validator (valibot or zod) | Clearer errors for a damaged map file or share link. | Nothing. `migrate()` and `canonical()` stay as they are. The accounts plan decides it at its trust boundary. |
+| Accessibility checks (`@axe-core/playwright`) | A list of keyboard and screen-reader problems. | Nothing. Its licence is MPL-2.0, which is not on the allowed list, so adding it needs the owner's yes. |
+
+### Bin 0: not adopted
+
+| Tool | Why |
+|---|---|
+| ESLint with typescript-eslint | It does not support TypeScript 7. Its supported range ends below 6.1, read from the npm registry on 2026-12-18. |
+| madge | dependency-cruiser covers it. |
+| size-limit | The size check is a dozen lines of script. |
+| A WebGL or WebGPU first person | It cannot draw the same pixels as Normal detail, and that identity is a project rule. It could only ever be an extra detail level. |
+| Floating UI | No positioning bug is recorded. Low confidence: nobody read how the menus are positioned. |
+
+### What this adds to the forecast
+
+Bin 1 adds two pull requests to Run 1, G8 and G9, and two spike criteria. It removes most of the work of two hand-written checks in F1. The forecast in section 4c counts both pull requests. Bins 2 and 3 are outside Run 1 and are not in its forecast.
+
 ## 6. Decisions and costs
 
 Each decision gives the options in plain words, my recommendation, what it costs and when the answer is needed. Three are needed during Run 1, all at the go or no-go stop after stage R1.2: OD-19 (go or no-go), OD-12 (one-file copy) and OD-18 (content pause). OD-16 (the editor's address) is best answered before Run 1 is released, and must be answered before Run 2 starts.
 
 ### Decisions
+
+**Where the account decisions went.** OD-5 (email provider), OD-6 (free-tier ceiling), OD-13 (second taste stop), OD-14 (turning the switches on), OD-15 (custom sign-in domain) and OD-17 (email code or link) are in [the accounts plan](2026-12-18-accounts.md#open-decisions-carried-from-the-plan). OD-16 (the editor's address) is in both plans, because it is cheapest to answer before Run 1 is released. The decision numbers are unchanged, so the numbers below have gaps.
+
+**A note on OD-12 (one-file copy).** The "keep" option below is not yet specified. It has no build, no proofs and no rule for when the copy would end. If you choose it, the run first writes an amendment that names all three and its cost, and waits for your approval. Finding V-9, under the starting state, records this.
 
 **OD-1 (run shape). One run, or three with a release after each?**
 - With one run: everything lands at once. A problem found late holds up everything.
@@ -1517,19 +1559,6 @@ Each decision gives the options in plain words, my recommendation, what it costs
 - Windows signing: a certificate from a reseller, roughly $220 to $600 a year (low confidence); or Microsoft's Artifact Signing, open to individuals in the US and Canada, at a price I could not verify; or SignPath Foundation, free for open-source projects, which a private repository probably cannot use.
 - **Recommendation: unsigned while only you use it. Buy the Apple membership before offering the app to anyone else. Decide Windows signing after that.**
 - Needed by: before the desktop app is offered to others. Not needed to build it.
-
-**OD-5 (email provider). Who sends the sign-in emails?**
-- Supabase's own sender reaches only project members, so a provider is required.
-- Options: Resend, Brevo, Postmark, Amazon SES. All have a free or near-free tier at this scale (low confidence in every price).
-- Whichever you choose needs DNS records on your sending domain. Only you can add them.
-- **Recommendation: Resend's free tier, checked against its current pricing page on the day you sign up.**
-- Needed by: stage R2.3 (sign-in), for the real-email check on staging.
-
-**OD-6 (free-tier ceiling). When do you start paying Supabase?**
-- The free plan allows two active projects, 500 MB of database and 50,000 monthly users. It pauses a project after a week with no activity.
-- The Pro plan is $25 a month.
-- **Recommendation: stay free while accounts are dark. Move the production project to Pro on the day you turn accounts on for everyone, because a paused project would lock people out.**
-- Needed by: OD-14.
 
 **OD-7 (name check). Is "Five Foot Step" safe to sell under?**
 - I did not check trademarks, app-store names or domains. That is work for you or a professional.
@@ -1569,14 +1598,6 @@ Each decision gives the options in plain words, my recommendation, what it costs
 - **Recommendation: without.** Your decision of 2026-12-13 already drops the one-file goal. I ask only because this one side effect was not named.
 - Needed by: stage R1.3 (the flip).
 
-**OD-13 (second taste stop). A look at the account screens in Run 2?**
-- The brief names one taste stop, for Bird's-eye. Run 2 adds screens you have never seen.
-- **Recommendation: yes, one prototype round at the start of Run 2.** Needed by: stage R2.0.
-
-**OD-14 (turning the switches on).** When "My maps" and accounts become visible to everyone is your call, after each has had your hands on it. The run leaves both off.
-
-**OD-15 (custom sign-in domain).** Google's consent screen shows the Supabase project address unless you buy the custom-domain add-on at $10 a month. **Recommendation: not yet.**
-
 **OD-16 (the editor's address). Where does the editor live before anyone signs in?**
 - Two facts about the live site, both measured on 2026-12-13. It answers on `http://` without sending the browser to `https://`. It shares its host name, `projects.prisantlabs.com`, with five other prisant-labs project sites.
 - Why they matter: a sign-in begun on `http://` cannot finish. A sign-in session also sits in browser storage that every page on the same host name can read.
@@ -1586,13 +1607,6 @@ Each decision gives the options in plain words, my recommendation, what it costs
 - **Recommendation: option A, decided before Run 1 is released.** The address then moves once, before any account exists. Confidence: medium.
 - Not checked: how GitHub redirects the old address once a project site has its own domain, and where the HTTPS setting lives for a site under the organization's domain.
 - Cost: no money, and about 15 minutes of your time. Needed by: stage R2.0 at the latest.
-
-**OD-17 (email code or link). What does the sign-in email contain?**
-- You chose sign-in "by email link". Supabase's documentation warns that some mail providers open the links in incoming mail to scan them. That uses up a sign-in link before the person clicks it.
-- With a code only: the email shows six digits, and the person types them into the editor. It works on any device and in the desktop app.
-- With a link and a code: one tap signs in, but only in the browser that asked, and some mailboxes will break it.
-- **Recommendation: a code only.** The plan already shows the code field first. This answer removes the link from the email.
-- Cost: none. Needed by: stage R2.3 (sign-in).
 
 **OD-18 (content pause). Will art and content work wait while the editor's files move?**
 - There are two windows. In the first slice, R1.0 to R1.2, no pause is needed: nothing is frozen, and a content pull request costs at most a rebase.
@@ -1678,37 +1692,29 @@ These are written into [state.md](2026-12-13-modernization-run/state.md). The li
 | 9 | Walk cannot lock the pointer in the Mac's web view. | Unknown | The shell choice flips to Electron | The Run 1 trial builds a Mac app for the owner to try. |
 | 10 | A reference screenshot changes for a reason nobody understands. | Low | A stopped lane | The stop rule. References are never refreshed to hide a difference. |
 | 11 | Two lanes edit `package.json` at once. | Medium | A broken lockfile | One open pull request at a time may touch it. The lockfile is regenerated, never merged by hand. |
-| 12 | A row-level security mistake exposes another person's map. | Low with tests | Serious | A design agent, a challenger whose attacks become tests, and a test for every role on every table. |
-| 13 | Sync loses a map. | Low with the invariant test | Serious | "Keep both" never overwrites. A randomized test holds the three invariants listed in stage R2.4. |
-| 14 | A sign-in redirect lands in the wrong place. | Medium on the desktop | Confusing, not harmful | Email code needs no redirect. PKCE makes a stray code useless. The website explains a code it cannot use. |
-| 15 | The free Supabase project pauses and locks people out. | High if left on the free plan after launch | An outage | OD-6: move to Pro when accounts go public. |
 | 16 | The art and content run changes the ground before this run starts. | High | Stale numbers | R1.0 re-measures everything and stops if the load-order result changed. |
 | 17 | Content work lands during the conversion and moves first-person frames. | Medium | A false alarm from `fp-ab` | OD-18 (content pause) asks the owner for a pause from the go until R1.6's conversions are merged. Otherwise the baseline moves in its own pull request each time. |
 | 18 | The merge check asks the owner, and work waits. | Certain, five times in Run 1 | Waiting. One of the five, C1, stops the editor lane. | Section 4.1 lists the five with what each holds up. Four hold up nothing. A waiting pull request does not hold the `package.json` slot. |
 | 19 | The frontier share of spend passes 25 percent. | Medium | Cost | Measured at three checkpoints, with a named response. |
 | 20 | A dependency's licence does not fit the AGPL. | Low | A swapped dependency | The licence allowlist in `security.yml`; the stop rule. |
-| 21 | A sign-in begun on `http://` cannot finish, or another site on the shared host name reads a session. | The first is certain if nothing changes. The second is low. | Failed sign-ins; an exposed session | OD-16 (the editor's address), answered before Run 2. R2.0 checks the redirect. |
-| 22 | The start-up code erases a share link before the cloud code loads. | Certain without a change | Share links never open | The first pull request of R2.5 changes the start-up code, with a browser test of the boot. |
-| 23 | A map from a file, the autosave slot or a share copy overwrites a saved map, or piles up duplicates. | Medium without a rule | A lost newer version | The identity rule in section 2.3, its tests in R2.1, and the record-count invariant in R2.4. |
 | 24 | A proof passes while the thing it guards is broken. | Medium before the review fixes | False confidence | G7 turns printed verdicts into checks. The sha256 rule compares with the merge base. Allow-files are frozen after F1. |
 | 25 | The platform layer turns a synchronous browser call into an asynchronous one. | Medium | A lost full-disk notice, or a blocked pop-up in Safari | Rules 5 and 6 of section 2.2, two contract tests and one hand check in Safari. |
 | 26 | The run rests for a long time before it starts, or at the stop, and the plan's paths and counts go stale. | High | A brief that names a file that is gone | Stage R1.0 and the go each re-measure the starting table and run a reference check of the outlines about to be used. The load-order gate stops the run if the editor's structure changed. |
 
+Risks 12 to 15 and 21 to 23 concern accounts. They are in [the accounts plan](2026-12-18-accounts.md#risks).
+
 ### What I could not verify
 
 - **Whether the Mac's web view locks the pointer for Walk.** One bug report says no. Nothing in this session tested it.
-- **Whether `supabase start` runs on Podman on this PC.** The CLI's source says it should. I did not run it.
 - **Module scripts on `file://`.** Secondary sources say all three browser engines block them. The plan does not depend on it, because the tests move to HTTP either way.
 - **Whether a Windows build and a Linux build are byte-identical.** No documentation promises it. The spike measures it.
 - **The licences of Tauri, Electron, gitleaks and the one-file Vite plugin.** They are stated from memory or secondary sources, not from each project's own licence file.
 - **Every price marked low or not verified in section 6.**
 - **The included Actions minutes on the Team plan, and a reported change to Actions billing.**
-- **How Supabase limits requests to a database function.** The share token is long enough that guessing is not practical either way.
 - **What the art and content run will have shipped in Bird's-eye by the time it closes.**
 - **Token cost per pull request.** I have no measurement for implementing agents. R1.1 provides one.
 - **Anything a person with a real mouse and graphics card would notice.** As AGENTS.md says, nothing in this project has been tried that way yet, and this plan does not change that.
 - **How GitHub Pages treats the old address** after a project site gets its own domain, and where the HTTPS setting lives for a site under the organization's domain. OD-16 (the editor's address) depends on both.
-- **Whether a sign-in link opened by a mail scanner also spends the code in the same email.** The reviewer says so. The Supabase documentation I read says only that the link is used up.
 - **Whether TypeScript reads `gridwalk-core.d.ts` in place of the hand-written `gridwalk-core.js` once `allowJs` is on.** Spike criterion S-B10 tests it.
 - **Whether the fixes made after the reviews are right.** They were not reviewed again. The adversarial reviewer also did not read stages R1.9 to R1.11, most of Run 3, the row-level security SQL, stages R2.6 and R2.7, or the three.js migration list.
 - **Whether `fp-ab` should run in CI on every pull request after Run 1.** This plan runs it in CI only during the freeze, so art pull requests under D12 are not blocked. A permanent CI rule with an art exception is left open.
@@ -1755,3 +1761,57 @@ The owner asked whether Run 1 is worth its size, and said the start date is open
 - The run follows two of the owner's three rules for problems found along the way. It leaves out the third, on Opus reviews, and section 4b says why.
 - [START-HERE.md](2026-12-13-modernization-run/START-HERE.md) holds the prompts that start, continue and resume the run.
 
+### What changed on 2026-12-18
+
+The owner asked for four things: split accounts from modernization, raise the confidence of the estimates, add CI considerations, and say whether more packages belong in the run. The source of every copied section is the plan at commit `ad7b961`.
+
+| Part of the plan | What happened to it |
+|---|---|
+| Title, status and opening paragraph | Rewritten. The run no longer includes accounts. |
+| "The short version for the owner" | New. |
+| "What the owner decided" | Unchanged, and also copied into the accounts plan. |
+| "Outcome": Run 1, Run 3 and "Not outcomes of any run" | Unchanged. |
+| "Outcome": Run 2 | Moved to the accounts plan. |
+| "Starting state, re-measured on 2026-12-18" and "Corrections to the stage text and the outlines" | New. Ten corrections stop an agent from failing a proof (X-1 to X-10). |
+| "Starting state" as first measured | Unchanged, under a heading that says it is superseded. |
+| Sections 1 and 2.1, 2.2, 2.4, 2.5 | Unchanged. Section 2.5 (switches) is also copied into the accounts plan. |
+| Section 2.3 (local-first storage and sync) and section 3 (accounts and backend) | Moved to the accounts plan. A pointer keeps each section number. |
+| Section 4: stage rules, Run 1 and Run 3 | Unchanged. |
+| Section 4: Run 2 | Moved to the accounts plan. |
+| Section 4b (orchestration) | Unchanged. Its budget table now sits under a heading that says it is superseded. |
+| Section 4c (forecast) | New. It replaces the budget table, adds dollars and the share of the weekly plan allowance, and adds five cost rules. |
+| The 25 percent target for Opus, in section 4b | **Replaced for this run. The owner confirmed the replacement on 2026-12-18.** The owner's own routing rule sets that target, and it still applies to every other run. Section 4c says why the forecast cannot meet it and what three measures replace it. |
+| Sections 5.1 and 5.2 (CI before and after) | Unchanged. One row, the cache of Playwright browsers, is withdrawn by section 5.3. |
+| Section 5.3 (CI as measured) | New. Five changes to stages (CI-1 to CI-5) and four rules for the orchestrator. |
+| Section 5b (tooling and packages) | New. |
+| Section 6: decisions | The account decisions moved to the accounts plan. OD-16 (the editor's address) is in both. Numbers are unchanged. |
+| Section 6: costs | Unchanged, and also copied into the accounts plan. |
+| Section 7 (tracking and reporting) | Unchanged. |
+| Section 8: risks | Rows 12 to 15 and 21 to 23 moved to the accounts plan. Row numbers are unchanged. |
+| "What I could not verify" | The Supabase and sign-in items moved to the accounts plan. |
+| "How this plan was made" and the two earlier change lists | Unchanged. They mention Run 2 where the reviews found account defects. |
+
+**What still mentions accounts in this plan.** The decision tables, the switches in section 2.5, stage R3.6 (library import and desktop sign-in), and stages R1.7 and R1.11, which leave room for accounts. Those mentions are deliberate. The stage outlines for Run 2 and the owner's setup checklist are unchanged files that now belong to the accounts plan.
+
+**How this revision was made.** One Opus session wrote it, with three Sonnet agents: a reference check of every Run 1 claim against the code, a package study from current documentation, and a throwaway trial of three conversion steps, which passed. The CI figures come from 605 workflow runs read with `gh`. The cost figures come from the art and content run's own cost files. The evidence is kept beside the plan on the owner's PC, and the estimate evidence (`_local/research/2026-12-modernization-and-accounts/modernization/estimate/README.md`, on the owner's PC only) indexes it. No tracked file changed while this was written.
+
+**What this revision did not do.** It did not run the trial as a pull request, so stage R1.2 (spike) is still the real test. It did not rewrite the stage outlines; the promotion gives them an amendments file that binds them. It did not answer any open decision.
+
+### What changed after GPT Astra's review on 2026-12-18
+
+Every earlier reviewer of this plan was a Claude model. On 2026-12-18 GPT Astra reviewed the plan, the start prompts, the run rules and the promotion script. It reported 3 blockers, 21 major findings, 3 minor ones and a note. A Sonnet agent was given 21 of the findings and opened the cited lines of 19. Every fact it opened held. Of the 24 blockers and major findings, 16 are fixed in this plan and 8 are assigned to later stages. The review and my answers are in the review record (`_local/research/2026-12-modernization-and-accounts/modernization/plan_reviewed-by-codex.md`, on the owner's PC only). The fixes below were not reviewed again.
+
+| Finding | What changed |
+|---|---|
+| The promotion could fail half way and then refuse a retry. | The promotion script checks everything before its first write, runs only in a fresh worktree, and prints how to recover. Prompt 1 says the same. |
+| The start line could not apply the corrections, because its writer may edit three documents only. | The promotion now writes the corrections, the additions and the assigned findings into an amendments file beside the outlines. Every outline, the proofs, the state template and the issue drafts carry a pointer to it. |
+| The tracking draft and the state template still described three runs. | The promotion removes Run 2 from both. |
+| Prompt 1 mixed "promote only" with "start the first slice". | Prompt 0 promotes only. Prompt 1 promotes and runs the first slice. |
+| A fourth check opens a `file://` page, and more files read `legacy/` by path. | Corrections X-9 and X-10. X-3, X-6 and X-8 were sharpened. |
+| Sharding, the Dependabot pause, the tool trials and the property tests were underspecified. | The additions table now gives each a contract. The Dependabot pause starts in G0, before the first package change. |
+| An old autosave could be hidden by a storage change and pass every proof. | G2 gains a test that starts the new build on data written by the released editor. |
+| The spending measures had no way to be measured, and no limit stopped a slice. | Section 4c says how each is measured, records "unknown" where it cannot be, and adds limits that are checked before each launch. |
+| A pull request could merge with a proof missing or a browser job skipped. | Run rule 14. |
+| Findings for stages after the stop, and for the desktop run. | Twelve rows under "Findings assigned to later stages". Run rule 13 stops a stage from starting while one of its rows is open. |
+| Run 3 was said to run without accounts. | It cannot yet. The pointer in section 4 says so, and finding V-11 assigns the fix to stage R3.0. |
+| The forecast's pull request counts did not reconcile. | Section 4c now states each count and raises Run 3. |

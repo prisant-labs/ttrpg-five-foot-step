@@ -1,6 +1,6 @@
 # R2.5 (share links): workflow outline
 
-Plan: [stage R2.5](../../2026-12-13-modernization-run.md#r25-share-links), and section 3.3. Shared rules: [README.md](README.md).
+Plan: [stage R2.5](../../2026-12-18-accounts.md#r25-share-links), and section 3.3. Shared rules: [README.md](../../2026-12-13-modernization-run/workflows/README.md).
 
 ## Shape
 

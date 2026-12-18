@@ -1,6 +1,6 @@
 # R2.3 (sign-in): workflow outline
 
-Plan: [stage R2.3](../../2026-12-13-modernization-run.md#r23-sign-in), and section 3.5 for the flows and addresses. Shared rules: [README.md](README.md).
+Plan: [stage R2.3](../../2026-12-18-accounts.md#r23-sign-in), and section 3.5 for the flows and addresses. Shared rules: [README.md](../../2026-12-13-modernization-run/workflows/README.md).
 
 ## Shape
 

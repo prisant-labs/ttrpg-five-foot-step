@@ -1,6 +1,6 @@
 # R2.1 (local library): workflow outline
 
-Plan: [stage R2.1](../../2026-12-13-modernization-run.md#r21-local-library), and section 2.3 for the library's fields. Shared rules: [README.md](README.md).
+Plan: [stage R2.1](../../2026-12-18-accounts.md#r21-local-library), and section 2.3 for the library's fields. Shared rules: [README.md](../../2026-12-13-modernization-run/workflows/README.md).
 
 ## Shape
 

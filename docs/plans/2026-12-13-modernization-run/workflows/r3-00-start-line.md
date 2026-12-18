@@ -1,5 +1,7 @@
 # R3.0 (start line): workflow outline
 
+> **Amended on 2026-12-18.** Read [the amendments](amendments-2026-12-18.md) before this file. Every row there that names this stage, or one of its pull requests, applies. Where the two differ, the amendments win.
+
 Plan: [stage R3.0](../../2026-12-13-modernization-run.md#r30-start-line), and section 2.4. Shared rules: [README.md](README.md).
 
 This is the re-plan gate for Run 3. The shell choice rests on a trial made at the start of Run 1 and on what the owner saw on the Mac.
