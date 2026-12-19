@@ -2,9 +2,9 @@
 // Run `npm run build-legacy` first (npm run e2e does). Prints PASS/FAIL lines, writes screenshots to e2e/out/menu-*.png, exits non-zero on any failure.
 // Set CHROME_PATH to use an installed Chrome; otherwise Playwright's full Chromium is used.
 //
-// The page is served over a local http server, because the Bird's-eye view hands the map over through localStorage and
-// refuses to open from a file:// page. The 3D viewer itself is replaced by a stub page: the real one loads three.js
-// from vendor/three.min.js, and this script checks the editor's top bar, not the viewer.
+// The page is served over HTTP by the shared server (e2e/serve.cjs), because the Bird's-eye view hands the map over through localStorage and
+// refuses to open from a file:// page. The 3D viewer itself is replaced by a stub page (a route on that server's /prototypes/spike3d/): the real
+// one loads three.js from vendor/three.min.js, and this script checks the editor's top bar, not the viewer.
 //
 // One section per slice of the menu plan. Later slices add their own sections; keep each one starting from a known state.
 // Since the rail layout (docs/plans/2026-12-11-rail-layout.md) the bar of slices 3, 6 and 7 is the left part of the line along the
@@ -12,12 +12,11 @@
 require('fs').mkdirSync('e2e/out', { recursive: true });
 const E2E = require('./browser.cjs');
 const { PNG } = require('pngjs');
-const fs = require('fs'), path = require('path'), http = require('http');
+const fs = require('fs'), path = require('path');
 const TOOLS = (0, eval)(fs.readFileSync('legacy/03-editor.js', 'utf8').match(/const TOOLS = (\[[\s\S]*?\n\]);/)[1]);
 let failed = 0;
 const check = (name, ok, detail) => { console.log((ok ? 'PASS' : 'FAIL') + ': ' + name + (detail !== undefined ? ' (' + (typeof detail === 'string' ? detail : JSON.stringify(detail)) + ')' : '')); if (!ok) failed++; };
 
-const EDITOR = fs.readFileSync(path.resolve('dist-legacy/gridwalk.html'));
 const STUB_3D = '<!DOCTYPE html><html><head><meta charset="utf-8"><title>3D viewer stub</title></head><body style="margin:0;background:#1c2428;color:#94a2a5;font:14px system-ui;display:grid;place-items:center;height:100vh">Stub for the 3D viewer (e2e/editor-menu.cjs)'
   // like the real viewer (prototypes/spike3d), Esc inside the embedded page asks the editor to close it
   + '<script>addEventListener("keydown", (ev) => { if (ev.key === "Escape") parent.postMessage({ type: "ffs-close-3d" }, location.origin); });</' + 'script></body></html>';
@@ -25,18 +24,12 @@ const STUB_3D = '<!DOCTYPE html><html><head><meta charset="utf-8"><title>3D view
 // empty script (see slice 7), so the page shows its "three.js did not load" card, but its message listener still runs.
 const REAL_3D = fs.readFileSync(path.resolve('prototypes/spike3d/index.html'));
 let viewer3d = STUB_3D;
-const server = http.createServer((req, res) => {
-  const url = req.url.split('?')[0];
-  if (url === '/' || url === '/gridwalk.html') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); res.end(EDITOR); return; }
-  if (url.startsWith('/prototypes/spike3d/')) { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); res.end(viewer3d); return; }
-  res.writeHead(204); res.end(); // favicon and anything else: empty, so no 404 reaches the console
-});
 
 (async () => {
-  await new Promise((r) => server.listen(0, '127.0.0.1', r));
-  const base = 'http://127.0.0.1:' + server.address().port + '/gridwalk.html';
   const browser = await E2E.launch();
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, acceptDownloads: true });
+  // Every file under /prototypes/spike3d/ answers with the current viewer page (the stub, or the real page in slice 7), as the script's own server used to.
+  await ctx.route('**/prototypes/spike3d/**', (r) => r.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body: viewer3d }));
   const page = await ctx.newPage();
   // Records every call that opens the editor's file input, so Firefox can fall back to proof of activation (see askForFile).
   await page.addInitScript(() => {
@@ -111,8 +104,7 @@ const server = http.createServer((req, res) => {
   const pickLevel = async (i) => { await page.click('#btnLevel'); await page.click('#levelPick .mi[data-i="' + i + '"]'); await page.waitForTimeout(120); };
   const isShown = (sel) => G((q) => { const e = document.querySelector(q); return !!e && e.offsetParent !== null && getComputedStyle(e).visibility !== 'hidden'; }, sel);
 
-  await page.goto(base);
-  await page.waitForTimeout(500);
+  await E2E.openEditor(page);
   // The start-up picker: a generated dungeon with a name.
   await page.fill('#new-name', 'The Sunken Keep'); await page.click('.picker-settings .setting-card[data-setting="' + (await page.inputValue('#new-setting')) + '"]'); await page.fill('#new-seed', 'menu');
   await page.click('#new-create'); await page.waitForTimeout(400);
@@ -336,7 +328,7 @@ const server = http.createServer((req, res) => {
   check('the saved map does not carry the preference', !(await G(() => /fpDetail|fpSmooth|reduceMotion/i.test(Gridwalk.IO.toJSON(Gridwalk.Editor.state.map)))));
   await page.screenshot({ path: 'e2e/out/menu-preferences.png' });
   await page.click('#modalRoot button:has-text("Close")');
-  await page.reload(); await page.waitForTimeout(500);
+  await E2E.reloadEditor(page);
   await page.keyboard.press('Escape'); // the start-up picker
   await page.click('#btnPrefs');
   check('after a reload, Preferences still shows Normal', (await page.inputValue('#help-fp-detail')) === 'normal');
@@ -1550,7 +1542,7 @@ const server = http.createServer((req, res) => {
   // ---- 6f. A saved choice wins over the default after a reload: Mouse lock, chosen by a click as in 6b, comes back as Mouse lock.
   // (6b's last click stored Hold and drag; store Mouse lock the way that click would.) Then the default again with nothing saved.
   await G(() => localStorage.setItem('gridwalk.fpMouse', '"lock"'));
-  await page.reload(); await page.waitForTimeout(500);
+  await E2E.reloadEditor(page);
   await page.keyboard.press('Escape'); // the start-up picker
   await G(() => Gridwalk.Editor.setMap(Gridwalk.Generators.sample('dungeon'))); await page.waitForTimeout(150);
   check('after a reload, a saved Mouse lock still wins over the default', (await G(() => Gridwalk.Raycaster.debug().mouse)) === 'lock');
@@ -1559,7 +1551,7 @@ const server = http.createServer((req, res) => {
   check('and the bar lights Mouse lock', JSON.stringify((await walkBar()).mouse) === '["drag","lock*"]');
   await freeMouse(); await leaveWalk();
   await G(() => localStorage.removeItem('gridwalk.fpMouse'));
-  await page.reload(); await page.waitForTimeout(500);
+  await E2E.reloadEditor(page);
   await page.keyboard.press('Escape');
   await G(() => Gridwalk.Editor.setMap(Gridwalk.Generators.sample('dungeon'))); await page.waitForTimeout(150);
   check('after a reload with nothing saved, the walker starts in Hold and drag', (await G(() => Gridwalk.Raycaster.debug().mouse)) === 'drag');
@@ -1831,7 +1823,7 @@ const server = http.createServer((req, res) => {
   check('the Map button returns to Map, and the bar shows the tool and Display again', (await page.locator('.view3d').count()) === 0 && bb.tool !== "Bird's-eye" && bb.display && (await page.locator('#mbLevels3d').count()) === 0, bb);
 
   // ---- 7g. The choice survives a reload, and the page starts in it.
-  await page.reload(); await page.waitForTimeout(500);
+  await E2E.reloadEditor(page);
   await page.keyboard.press('Escape'); // the start-up picker
   await G(() => Gridwalk.Editor.setMap(Gridwalk.Generators.sample('dungeon'))); await page.waitForTimeout(150);
   await open7();
@@ -2010,7 +2002,7 @@ const server = http.createServer((req, res) => {
   check('a click on the map clears the ring', !(await ringOn()));
   }
   check('no console errors', errors.length === 0, errors);
-  await browser.close(); server.close();
+  await browser.close();
   console.log(failed ? failed + ' check(s) FAILED' : 'all menu checks passed');
   if (failed) process.exitCode = 1;
-})().catch((e) => { console.error('FAILED', e); server.close(); process.exit(1); });
+})().catch((e) => { console.error('FAILED', e); process.exit(1); });

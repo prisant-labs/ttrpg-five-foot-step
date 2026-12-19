@@ -14,7 +14,7 @@ const path = require('path');
   // Sound in Walk: count every AudioContext the page makes, and every request it sends.
   await page.addInitScript(() => { window.__acCount = 0; const A = window.AudioContext; if (A) window.AudioContext = class extends A { constructor(...a) { super(...a); window.__acCount++; } }; });
   const requests = []; page.on('request', (r) => requests.push(r.url()));
-  await page.goto('file://' + path.resolve('dist-legacy/gridwalk.html')); await page.waitForTimeout(400);
+  await E2E.openEditor(page);
   const G = (fn, a) => page.evaluate(fn, a);
   const check = (name, ok, detail) => { console.log('fp-modes ' + name + ': ' + JSON.stringify({ ok, detail })); if (!ok) errors.push('check failed: ' + name + ' ' + JSON.stringify(detail)); };
   const dbg = () => G(() => Gridwalk.Raycaster.debug());
@@ -129,8 +129,26 @@ const path = require('path');
   await page.keyboard.press('Escape'); await until(() => !Gridwalk.Raycaster.isActive());
   const saved = await G(() => JSON.stringify(Gridwalk.Editor.state.map));
   check('the preference is not in the map', !/ambience/i.test(saved), null);
-  const outside = requests.filter((u) => !/^(file|data|blob):/.test(u));
-  check('no network requests beyond the local file', outside.length === 0, outside.slice(0, 5));
+  const origin = new URL(await E2E.url('/')).origin;
+  const outside = requests.filter((u) => !/^(data|blob):/.test(u) && new URL(u).origin !== origin);
+  check('no network requests beyond the local server (every request is same-origin, data: or blob:)', outside.length === 0, outside.slice(0, 5));
+
+  // The one-file editor opened from disk (exception 'fp-modes-requests' in e2e/browser.cjs): the same count of requests, on a file: page.
+  {
+    const fctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'no-preference' }), fpage = await fctx.newPage();
+    fpage.on('pageerror', (e) => errors.push('[file:] pageerror: ' + e.message));
+    const frequests = []; fpage.on('request', (r) => frequests.push(r.url()));
+    await E2E.gotoFile(fpage, 'fp-modes-requests', require('url').pathToFileURL(path.resolve('dist-legacy/gridwalk.html')).href); await fpage.waitForTimeout(400);
+    await fpage.click('#new-create');
+    await fpage.evaluate(() => Gridwalk.Editor.setMap(Gridwalk.Generators.sample('dungeon')));
+    await fpage.keyboard.press('Tab');
+    await fpage.waitForFunction(() => Gridwalk.Raycaster.isActive(), null, { timeout: 5000 }).catch(() => {});
+    await fpage.waitForTimeout(500);
+    await fpage.keyboard.press('Escape'); await fpage.waitForTimeout(200);
+    const foutside = frequests.filter((u) => !/^(file|data|blob):/.test(u));
+    check('no network requests beyond the local file (file: page)', foutside.length === 0, foutside.slice(0, 5));
+    await fctx.close();
+  }
 
   console.log('errors: ' + JSON.stringify(errors));
   await browser.close();

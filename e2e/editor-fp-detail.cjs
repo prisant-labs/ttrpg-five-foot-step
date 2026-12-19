@@ -4,7 +4,6 @@
 require('fs').mkdirSync('e2e/out', { recursive: true });
 const E2E = require('./browser.cjs');
 const path = require('path');
-const FILE = 'file://' + path.resolve('dist-legacy/gridwalk.html');
 (async () => {
   const browser = await E2E.launch();
   // Reduced motion holds torch flicker steady, so the two High screenshots do not depend on the moment they are taken.
@@ -13,7 +12,7 @@ const FILE = 'file://' + path.resolve('dist-legacy/gridwalk.html');
   const errors = [], warnings = [];
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text().slice(0, 300)); if (m.type() === 'warning') warnings.push(m.text().slice(0, 300)); });
   page.on('pageerror', (e) => errors.push('pageerror: ' + e.message + ' ' + (e.stack || '').split('\n').slice(1, 3).join('|')));
-  await page.goto(FILE); await page.waitForTimeout(400);
+  await E2E.openEditor(page);
   const G = (fn, a) => page.evaluate(fn, a);
   const check = (name, ok, detail) => { console.log('fp-detail ' + name + ': ' + JSON.stringify({ ok, detail })); if (!ok) errors.push('check failed: ' + name + ' ' + JSON.stringify(detail)); };
   const dbg = () => G(() => Gridwalk.Raycaster.debug());
@@ -165,7 +164,7 @@ const FILE = 'file://' + path.resolve('dist-legacy/gridwalk.html');
   check('choosing Normal stores it', stored === '"normal"', stored);
   check('choosing Normal applies it', (await dbg()).detail === 'normal', null);
   await page.click('#modalRoot button:has-text("Close")');
-  await page.reload(); await page.waitForTimeout(400);
+  await E2E.reloadEditor(page);
   check('after a reload, detail is Normal', (await dbg()).detail === 'normal', (await dbg()).detail);
   await page.click('#new-create');
   await enterSample('dungeon');
@@ -209,10 +208,19 @@ const FILE = 'file://' + path.resolve('dist-legacy/gridwalk.html');
     else {
       const hook = 'return { __ts: (id, size) => { const s = textureSet(getSetting(id), size), f = (u) => { let h = 2166136261 >>> 0; for (let i = 0; i < u.length; i++) h = Math.imul(h ^ u[i], 16777619) >>> 0; return h; }, e = (n) => f(s.list[s.edge[n]]); return { wall: e(E_WALL), wood: e(E_WOOD), iron: e(E_IRON), double: e(E_DOUBLE), port: e(E_PORT), window: e(E_WINDOW), arch: e(E_ARCH), stained: e(E_STAINED), curtain: e(E_CURTAIN), stone: f(s.list[s.floor.stone]), planks: f(s.list[s.floor.wood_planks]), ceil: f(s.list[s.ceil]), cobble: f(s.list[s.floor.cobblestone]), water: f(s.list[s.floor.water]), grass: f(s.list[s.floor.grass]) }; },'
         + ' __sets64: () => { const f = (u) => { let h = 2166136261 >>> 0; for (let i = 0; i < u.length; i++) h = Math.imul(h ^ u[i], 16777619) >>> 0; return h.toString(16); }, out = {}; for (const st of SETTINGS) { const s = textureSet(st, 64), rip = []; for (const fr of s.ripple.values()) rip.push(fr.map(f).join(".")); out[st.settingId] = s.list.map((t) => f(t) + (t.glow ? "g" : "")).join(" ") + " | " + rip.join(" "); } return out; }, enter, exit,';
+      const diff2 = (a, b) => Object.keys(a).filter((k) => JSON.stringify(a[k]) !== JSON.stringify(b[k]));
       const tmp = (name, text) => { const p = path.join(os.tmpdir(), 'fpdetail-' + name + '.html'); fs.writeFileSync(p, text); return p; };
       const withDetail = tmp('on', src.replace(HOOK, hook)), without = tmp('off', src.replace(HOOK, hook).replace(DET, 'false ?'));
-      const hashes = async (file) => { const p = await ctx.newPage(); await p.goto('file://' + file); await p.waitForTimeout(300); const r = await p.evaluate(() => ({ n: Gridwalk.Raycaster.__ts('dungeon', 64), h: Gridwalk.Raycaster.__ts('dungeon', 128), s64: Gridwalk.Raycaster.__sets64() })); await p.close(); return r; };
+      // The copies are opened twice: from disk (exception 'fp-detail-parity' in e2e/browser.cjs: the one-file editor opened as a file: page), and over HTTP, from
+      // copies written under e2e/out/ (gitignored), which the shared server serves like any repository file.
+      const hashes = async (file, over) => { const p = await ctx.newPage(); if (over === 'http') { await E2E.openEditor(p, { path: '/' + path.relative('.', file).split(path.sep).join('/') }); } else { await E2E.gotoFile(p, 'fp-detail-parity', require('url').pathToFileURL(file).href); await p.waitForTimeout(300); } const r = await p.evaluate(() => ({ n: Gridwalk.Raycaster.__ts('dungeon', 64), h: Gridwalk.Raycaster.__ts('dungeon', 128), s64: Gridwalk.Raycaster.__sets64() })); await p.close(); return r; };
       const on = await hashes(withDetail), off = await hashes(without);
+      // The same check over HTTP: the copies sit in e2e/out/, where the server reaches them.
+      const httpDir = 'e2e/out';
+      const tmpHttp = (name, text) => { const p = path.resolve(httpDir, 'fpdetail-http-' + name + '.html'); fs.writeFileSync(p, text); return p; };
+      const withDetailH = tmpHttp('on', src.replace(HOOK, hook)), withoutH = tmpHttp('off', src.replace(HOOK, hook).replace(DET, 'false ?'));
+      const onH = await hashes(withDetailH, 'http'), offH = await hashes(withoutH, 'http');
+      check('texture detail (http): the hashes of the copies served over HTTP equal those opened from disk', JSON.stringify(onH) === JSON.stringify(on) && JSON.stringify(offH) === JSON.stringify(off), [diff2(onH.s64, on.s64), diff2(offH.h, off.h)]);
       const diff = (a, b) => Object.keys(a).filter((k) => a[k] !== b[k]);
       check('texture detail: every 64 px texture is the same with the detail switch on or off', diff(on.n, off.n).length === 0 && diff(on.s64, off.s64).length === 0, [diff(on.n, off.n), diff(on.s64, off.s64)]);
       const changed = diff(on.h, off.h).sort(), want = ['arch', 'ceil', 'cobble', 'curtain', 'double', 'grass', 'iron', 'planks', 'port', 'stained', 'stone', 'wall', 'water', 'window', 'wood'];
@@ -230,7 +238,7 @@ const FILE = 'file://' + path.resolve('dist-legacy/gridwalk.html');
         else { const bad = Object.keys(ref).filter((k) => ref[k] !== on.s64[k]); check('texture detail: all ' + Object.keys(ref).length + ' settings\' 64 px texture sets, ripple frames included, equal main\'s', bad.length === 0, bad);
           console.log('Additional setting texture sets:', Object.keys(on.s64).filter((k) => !(k in ref)).join(', ') || 'none'); }
       }
-      for (const f of [withDetail, without]) fs.unlinkSync(f);
+      for (const f of [withDetail, without, withDetailH, withoutH]) fs.unlinkSync(f);
     }
   }
   console.log('errors: ' + JSON.stringify(errors));
