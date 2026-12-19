@@ -30,7 +30,7 @@ Confidence marks: **high** means checked in this repo or at a primary source. **
 `scripts/build-legacy.sh` runs one command:
 
 ```
-cat legacy/head.html legacy/01-model.js ... legacy/08-io.js > dist-legacy/gridwalk.html
+cat legacy/head.html legacy/01-model.js ... legacy/08-io.js legacy/foot.html > dist-legacy/gridwalk.html
 ```
 
 `cat` glues the files together in order. The last lines of `legacy/head.html` open a script tag and a wrapper function:
@@ -41,7 +41,7 @@ cat legacy/head.html legacy/01-model.js ... legacy/08-io.js > dist-legacy/gridwa
 "use strict";
 ```
 
-The last lines of `legacy/08-io.js` close them:
+The last line of `legacy/08-io.js` closes the wrapper, and `legacy/foot.html` closes the script tag and the page:
 
 ```js
 })();
@@ -179,7 +179,7 @@ The measurements came from two throwaway scripts that read `legacy/`. They match
 | `05-raycaster.js` | 112,551 | 1,235 | `Raycaster` |
 | `06-generators.js` | 90,381 | 927 | `Generators` |
 | `07-ui.js` | 138,549 | 1,643 | `UI` |
-| `08-io.js` | 19,873 | 297 | `IO`, `start()`, and the closing tags |
+| `08-io.js` | 19,873 | 297 | `IO`, `start()`, and the end of the wrapper |
 | **Total** | **706,465** | **about 7,640** | |
 
 ### Findings
@@ -189,7 +189,7 @@ The measurements came from two throwaway scripts that read `legacy/`. They match
 3. **`Editor` is the hub.** Other sections use 48 distinct `Editor.something` members. Next come `Raycaster` (14), `Generators` (13), `Render2D` (11), `IO` (10), `UI` (9), `Library` (6) and `Bus` (1). In total, the sections talk to each other through about 112 members. That is the real interface between the parts of the editor. (high as upper bounds)
 4. **There are four mutual dependencies,** all between the application sections: `Editor` and `Raycaster`, `Editor` and `UI`, `UI` and `IO`, and `Raycaster` and `IO`. Each is a call-time reference, such as `Raycaster` calling `IO.noteChange()` or `Editor` calling `UI.toast(...)`. The scan also reported `Editor`–`IO` and `Generators`–`IO` pairs, but both came from local variables named `start` and are false. (high that the four pairs exist, hand-checked; medium that all their references are call-time, which follows from the rule in section 1.5)
 5. **Only one top-level statement reaches across sections:** `window.Gridwalk = { Model, History, Editor, ... }` in `08-io.js`. It runs last and creates the test hook. (high for top-level lines; load-time code inside each section's wrapper was not scanned line by line)
-6. **`08-io.js` is not valid JavaScript on its own,** because it ends with `</script></body></html>`. No bundler or type checker can read it as it stands. Stage 1 fixes that first. (high)
+6. **`08-io.js` was not valid JavaScript on its own,** because it ended with `</script></body></html>`. Stage 1a fixed that on 2026-12-18: the closing tags now live in `legacy/foot.html`, and `08-io.js` ends with `})();`. (high)
 
 ---
 
@@ -227,7 +227,7 @@ Each stage must pass its proofs before the next starts. The project already has 
 
 **Goal:** make the code ready for modules while the build is still `cat`. Every step here keeps the output byte-identical, so it is safe even if Stage 0 says no.
 
-**1a. Move the closing tags into a foot file.** Cut `})();`, `</script>`, `</body>` and `</html>` from the end of `08-io.js` into a new `legacy/foot.html`. Add it to the end of the `cat` line. Every `.js` file then holds only JavaScript.
+**1a. Move the closing tags into a foot file. Done on 2026-12-18 (#210).** Cut `</script>`, `</body>` and `</html>` from the end of `08-io.js` into a new `legacy/foot.html`, and add it to the end of the `cat` line. `08-io.js` keeps `})();`. Every `.js` file then holds only JavaScript.
 - Proof: byte-identical output.
 - Effort: S, under an hour. (low)
 
@@ -393,7 +393,7 @@ Decision D4 (phase 1 first) paused phase 2 because porting takes weeks in which 
 ## What is verified and what is not
 
 **Verified (2026-12-13):**
-- How the build works, where the wrapper opens and closes, and that `08-io.js` ends in HTML tags.
+- How the build works, where the wrapper opens and closes, and that `legacy/foot.html` holds the closing HTML tags.
 - Section sizes, line counts and the eight namespace objects.
 - The dependency counts in Part 2, as upper bounds, with the `start` false hits removed by hand.
 - How `sync-core.mjs` builds the core copy and how CI checks it.

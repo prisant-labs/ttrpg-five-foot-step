@@ -2,6 +2,8 @@
 
 > **Amended on 2026-12-18.** Read [the amendments](amendments-2026-12-18.md) before this file. Every row there that names this stage, or one of its pull requests, applies. Where the two differ, the amendments win.
 
+> **Corrected after the spike on 2026-12-19.** Spike criteria S-B9 and S-B10 tried this stage's route on a throwaway branch. Imports with no file extension resolved, and `npm run typecheck` and `npm test` passed with `allowJs` off and `gridwalk-core.d.ts` unchanged. Step 4 below is corrected. The trial also had to edit `tests/pack-sewers.test.ts` and `tests/section-deps.test.ts`, as rows X-1 and X-10 of the amendments say. The results are in [the spike report](../../../research/2026-12-19-modernization-spike.md).
+
 Plan: [stage R1.4](../../2026-12-13-modernization-run.md#r14-core-first-the-four-core-files-become-real-modules). Shared rules: [README.md](README.md).
 
 ## Shape
@@ -32,7 +34,7 @@ Shape A, two invocations: C0, then C1.
   1. `git mv legacy/01-model.js src/core/model.js`, `legacy/01b-library.js src/core/library.js`, `legacy/02-history.js src/core/history.js`, `legacy/06-generators.js src/core/generators.js`.
   2. In each, add import lines at the top for the names it uses from the other three, and one `export { ... }` line at the bottom. Export every name another file uses, in the core or in the editor's sections. Write each import path with no file extension: `./model`, not `./model.js`. Change nothing in between.
   3. **Before you replace anything**, write and run a one-time comparison of the generated `src/core/gridwalk-core.js` with the new modules. Every name the generated file exports must still be exported, with identical `toString()` for every function and equal JSON for every table. Extra exports are expected; list them. Paste the result into the pull request.
-  4. Replace the content of `src/core/gridwalk-core.js` with `export * from "./model"; export * from "./library"; export * from "./history"; export * from "./generators";` and a one-line comment that says the file is hand-written and goes away in T11.
+  4. Replace the content of `src/core/gridwalk-core.js` with four `export { ... } from` lines, one for each module, and a one-line comment that says the file is hand-written and goes away in T11. Each line names exactly the names that the generated file exported from that module. Do not write `export *`. The modules also export names that only the editor's sections use, and `export *` would pass those names out through `src/core/index.ts`. Run the comparison of step 3 once more against the new file: it must export exactly the generated file's names, no more and no fewer. (spike, 2026-12-19: S-B10)
   5. Teach `scripts/vite-sections.mjs` to join only the five remaining sections, and to import the core's names at the top of the joined module.
   6. Delete `scripts/sync-core.mjs`, `scripts/build-legacy.sh`, `legacy/head.html`, `legacy/foot.html`, the `sync-core` and `build-legacy` scripts, the old-build target of the browser tests, the test that compared `index.html` with `head.html`, and the step "Generated core is in sync with legacy/" in `.github/workflows/ci.yml`.
   7. In `AGENTS.md`, remove `npm run sync-core` and `npm run build-legacy` from the commands, and the sentence that says never to edit the generated core by hand.

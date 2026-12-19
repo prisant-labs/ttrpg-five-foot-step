@@ -237,7 +237,7 @@ The reference screenshots were taken at 380 rows. Without the pin, a fast or slo
 
 ## Proving that Normal is unchanged
 
-`npm run fp-ab` runs [scripts/fp-ab.cjs](../scripts/fp-ab.cjs). It builds the editor from `main` into a temporary folder, builds this checkout, and compares first-person canvas pixels (by hash) for every sample map at each of Normal's four row counts. A correct result is `60 identical, 0 different`. Run it before any first-person change and again after. An art-only pull request, one that only redraws sprites, textures or door and window looks, may end with some frames different under decision D12 in [TRANSITION.md](TRANSITION.md): it lists what it redrew and attaches before and after screenshots at Normal and High.
+`npm run fp-ab` runs [scripts/fp-ab.cjs](../scripts/fp-ab.cjs). It builds the editor from the baseline named in `scripts/fp-ab.baseline` (`main`, unless a commit is frozen there) into a temporary folder, builds this checkout, and compares first-person canvas pixels (by hash) for every sample map at each of Normal's four row counts. A correct result is `60 identical, 0 different`. Run it before any first-person change and again after. An art-only pull request, one that only redraws sprites, textures or door and window looks, may end with some frames different under decision D12 in [TRANSITION.md](TRANSITION.md): it lists what it redrew and attaches before and after screenshots at Normal and High.
 
 What it proves: at those 60 combinations, Normal draws walls, floors, ceilings, sprites, light and fog byte for byte as `main` does, and a step change does not alter the pitch.
 
@@ -251,7 +251,7 @@ Stage 2 of the plan added 128 px textures and four light samples per square at H
 2. Make the feature apply only when the detail level is High. Do not change what a code path draws at Normal. Normal keeps 64 px textures, `LR` of 2 and its four steps.
 3. If the feature changes what is drawn per frame, check whether the step controller's cost prediction still holds. The prediction assumes cost follows pixel count.
 4. If a feature costs time only on entry (as 128 px textures do), measure that cost on a slow CPU and decide whether it belongs inside the 0.24 s entry fade.
-5. Read the level through the same names the hook needs: keep `fade`, `RES`, `resIdx`, `setResolution`, `renderOnce`, `poke`, `debug` and the `return { enter, exit,` anchor, or update the hook in `scripts/fp-ab.cjs`.
+5. Read the level through the same names the hook needs: keep `fade`, `RES`, `resIdx`, `setResolution`, `renderOnce`, `poke`, `debug` and the `return { enter, exit,` anchor, and keep the two built-in test hooks `__abPrep` and `__abRows`, which sit after `enter, exit,` in `legacy/05-raycaster.js` and which `scripts/fp-ab.cjs` calls. For an older baseline without them, the script injects the same text before the anchor.
 6. Keep the preference in a browser key (`gridwalk.` prefix), never in the map. If the feature has its own switch, add a Preferences control (`openPrefs()` in `legacy/07-ui.js`) with a stable id and one plain-words hint.
 7. Update the pinned High screenshots (`fp-high-dungeon.png`, `fp-high-village.png`). Their references come from a Linux CI run through `npm run screenshots:accept -- <folder>`, never from Windows or macOS.
 8. Add a check to `e2e/editor-fp-detail.cjs` for the new behaviour.

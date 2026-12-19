@@ -35,7 +35,7 @@ Shape A, one pull request per invocation, six invocations in order. Each peel bu
   2. Add import lines at the top for every name the file uses from another module or from the joined remainder. Add one `export { ... }` line at the bottom for the names other files use. Write each import path with no file extension.
   3. Change nothing between those lines.
   4. Remove the file from the plugin's list, and add its exports to what the joined module imports.
-  5. Shorten the allowlist of joined sections in `tests/section-deps.test.ts` by one.
+  5. Shorten the `STILL_JOINED` list of joined sections in `tests/section-deps.test.ts` by one.
 - RULES: Import every name explicitly. `History` is a browser global as well as a section, so a missing import would not fail at load; M2 exists to catch it. Do not turn a call-time reference into a load-time one. Do not reorder anything.
 - ALREADY RULED OUT: Breaking the four cycles (Editor and Raycaster, Editor and UI, UI and IO, Raycaster and IO). They are used at call time only, and ES modules allow that. Splitting a section while moving it; that is stage R1.9.
 - FALLBACK, to use once and only if a load-order error appears: each module exports an `init` function holding its load-time statements, and `main.js` calls them in today's order. Report it under `deviations`.

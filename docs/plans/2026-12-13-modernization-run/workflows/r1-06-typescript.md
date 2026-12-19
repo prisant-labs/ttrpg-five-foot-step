@@ -2,6 +2,8 @@
 
 > **Amended on 2026-12-18.** Read [the amendments](amendments-2026-12-18.md) before this file. Every row there that names this stage, or one of its pull requests, applies. Where the two differ, the amendments win.
 
+> **Corrected after the spike on 2026-12-19.** Spike criterion S-B9 failed as it was run, but not on the import convention: an import with no file extension still resolved after its target was renamed to `.ts`. It failed for two other reasons, which change T0 and the rules below. With `allowJs` off, a typed `.ts` file cannot import an untyped `.js` neighbour (TS7016). With `allowJs` on, one stale `@ts-expect-error` in a test becomes an error (TS2578). The results are in [the spike report](../../../research/2026-12-19-modernization-spike.md).
+
 Plan: [stage R1.6](../../2026-12-13-modernization-run.md#r16-typescript-file-by-file-types-only). Shared rules: [README.md](README.md).
 
 ## Shape
@@ -24,7 +26,7 @@ Plan: [stage R1.6](../../2026-12-13-modernization-run.md#r16-typescript-file-by-
 
 | Id | Branch | File | Note |
 |---|---|---|---|
-| T0 | `types/shared-surface` | `src/core/types.ts`, `src/editor/types.ts`, `tsconfig.json` | No runtime file changes. |
+| T0 | `types/shared-surface` | `src/core/types.ts`, `src/editor/types.ts`, `tsconfig.json`, `tests/backlog-page.test.ts` | No runtime file changes. The test file loses only its stale `@ts-expect-error` line. |
 | T1 | `types/history` | `src/core/history.js` to `.ts` | The pilot: 109 lines. Settle the conventions here. |
 | T2 | `types/library` | `src/core/library.js` | |
 | T3 | `types/model` | `src/core/model.js` | Closes #53 (convert 01-model.js to TypeScript). |
@@ -41,7 +43,7 @@ Plan: [stage R1.6](../../2026-12-13-modernization-run.md#r16-typescript-file-by-
 
 **Designer, T0.**
 - GOAL: Types that let each file be converted on its own. `src/core/types.ts` holds the map, the ops and the table shapes, starting from `src/core/gridwalk-core.d.ts`, so every name the tests use keeps its type. `src/editor/types.ts` holds one interface per editor object (`Editor`, `Render2D`, `Raycaster`, `UI`, `IO`, `Bus`) with every member that another file calls.
-- WHAT TO DO: List the cross-file members from the code itself. `tests/section-deps.test.ts` and the audit tool give the pairs. Set `erasableSyntaxOnly: true`. Set `allowJs: true` for the transition. Confirm that `npm run typecheck` still reads `gridwalk-core.d.ts` and not the hand-written `gridwalk-core.js` beside it; spike criterion S-B10 tested this. Turn `noUnusedLocals` and `noUnusedParameters` off for `src/core` and `src/editor`, with a comment that names the backlog row that turns them back on.
+- WHAT TO DO: List the cross-file members from the code itself. `tests/section-deps.test.ts` and the audit tool give the pairs. Set `erasableSyntaxOnly: true`. Set `allowJs: true` for the transition. In the same pull request, delete the `// @ts-expect-error TS7016` line above the import of `../scripts/backlog-page.mjs` in `tests/backlog-page.test.ts`. With `allowJs` on, that import type-checks, so the unused directive fails with TS2578. (spike, 2026-12-19: S-B9 and S-B10) Confirm that `npm run typecheck` still reads `gridwalk-core.d.ts` and not the hand-written `gridwalk-core.js` beside it; spike criterion S-B10 tested this. Turn `noUnusedLocals` and `noUnusedParameters` off for `src/core` and `src/editor`, with a comment that names the backlog row that turns them back on.
 - RULES: Describe the code as it is. Do not design a better API.
 
 **Implementer, T1 to T10.**
@@ -54,6 +56,7 @@ Plan: [stage R1.6](../../2026-12-13-modernization-run.md#r16-typescript-file-by-
   4. A real bug is returned under `findings`, with file, line and a one-line description. Do not fix it.
   5. No `enum`, no `namespace`, no parameter properties. The compiler option enforces this.
   6. Change no other file. Importers name this file with no extension, so the rename needs no edit elsewhere. The one exception is T10: the script tag in `index.html` names `main.ts`.
+  7. Leave `allowJs` on. T0 turns it on and T11 turns it off. With it off, a typed `.ts` file that imports an untyped `.js` neighbour fails with TS7016, so no conversion may run that way. (spike, 2026-12-19: S-B9)
 - ALREADY RULED OUT: JSDoc types in `.js` files. A looser `strict`. Fixing code so that it types cleanly.
 - PROOFS: M3 for the file. P1 to P7. State the file's count of `any` and `@ts-expect-error`.
 
@@ -62,6 +65,7 @@ Plan: [stage R1.6](../../2026-12-13-modernization-run.md#r16-typescript-file-by-
 ## Gates
 
 - M3 passes for every file. A failure that the allow-file does not explain blocks the merge.
+- dependency-cruiser's `js-not-to-ts` rule stays off, or reports without failing, until T11. T1 to T10 leave `.js` files that import renamed `.ts` files on purpose, and the rule bans every such import. T11 may make it a failing check. (spike, 2026-12-19: S-B12)
 - More than 40 suppressions in one file: stop that file. One Opus agent proposes a typing approach for it. Retry once with that approach.
 - T11 will return `VERDICT: ask JP`, because it deletes two files. Stage R1.7 starts while it waits.
 - T11 merges only after F4 (retire the React files) has merged. Until F4, the React files are type-checked and read their types through `src/core/index.ts`.

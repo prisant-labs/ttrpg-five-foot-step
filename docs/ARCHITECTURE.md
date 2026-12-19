@@ -28,7 +28,7 @@ All three read the same map: one plain JSON object with no renderer in it. Four 
 
 ```mermaid
 flowchart TB
-    legacy["<b>legacy/</b><br/>head.html and<br/>nine plain-JS sections"]
+    legacy["<b>legacy/</b><br/>head.html, foot.html and<br/>nine plain-JS sections"]
     editor["<b>dist-legacy/gridwalk.html</b><br/>the phase 1 editor"]
     core["<b>src/core/gridwalk-core.js</b><br/>generated,<br/>never edited by hand"]
     tests["<b>tests/</b><br/>Vitest"]
@@ -37,13 +37,12 @@ flowchart TB
     protos["<b>prototypes/</b><br/>Bird's-eye viewer<br/>and Style Lab"]
     site["<b>_site/</b><br/>the website"]
 
-    legacy -- "build-legacy joins<br/>all ten files in order" --> editor
+    legacy -- "build-legacy joins<br/>all eleven files in order" --> editor
     legacy -- "sync-core copies<br/>four core files" --> core
     core --> tests
     core --> src
     src -- "vite build" --> dist
     editor -- "build-site" --> site
-    dist -- "build-site" --> site
     protos -- "build-site" --> site
 ```
 
@@ -52,7 +51,7 @@ The website puts each part at its own address:
 | Address | What it serves |
 |---|---|
 | `/` | The phase 1 editor |
-| `/next/` | The phase 2 app |
+| `/next/` | A short page that sends visitors to the editor. The phase 2 app is not published |
 | `/prototypes/spike3d/` | The Bird's-eye viewer, with its own copy of three.js r128 |
 | `/prototypes/style-lab/` | The Style Lab |
 
@@ -112,7 +111,7 @@ The reasons come from [HISTORY.md](HISTORY.md).
 | Phase 1 editor | Plain JavaScript, Canvas 2D, Web Audio. No libraries. | Not applicable |
 | Phase 2 app | React, zustand, PixiJS, three with React Three Fiber | `^19.3.1`, `^5.1.0`, `^8.23.0`, `^0.187.0` with `^9.8.2` |
 | Bird's-eye viewer | three.js r128, a copy in `prototypes/spike3d/vendor/` | `0.128.0`, pinned in the viewer's own `package.json` |
-| Build | Vite, TypeScript, a shell script | `^8.4.1`, `^7.0.2` |
+| Build | Vite, TypeScript, a shell script | `^8.4.1`, `^7.1.2` |
 | Unit tests | Vitest, fast-check | `^5.1.2`, `^4.11.0` |
 | Browser tests | Playwright, pixelmatch, pngjs | `^1.65.2`, `^8.0.0`, `^7.0.0` |
 | Runtime for tools | Node 22 (`.nvmrc`); `engines` allows 20.19 or later | Not applicable |
@@ -158,7 +157,7 @@ Section 16 lists these in full. Section 17 describes a proposed plan that would 
 
 | Path | What it holds |
 |---|---|
-| `legacy/` | The phase 1 editor's sources: `head.html` and nine JavaScript sections. |
+| `legacy/` | The phase 1 editor's sources: `head.html`, nine JavaScript sections and `foot.html`. |
 | `src/core/` | The generated core, its hand-written TypeScript contract, and `nav.ts`. |
 | `src/store.ts` | The phase 2 app's one zustand store. |
 | `src/render2d/`, `src/render3d/` | The phase 2 app's PixiJS view and React Three Fiber view. |
@@ -167,7 +166,7 @@ Section 16 lists these in full. Section 17 describes a proposed plan that would 
 | `scripts/` | Build, sync, site assembly and comparison helpers. |
 | `prototypes/spike3d/` | The Bird's-eye viewer, its sample maps, its vendored three.js and its own tests. |
 | `prototypes/style-lab/` | The Style Lab, one self-contained page. |
-| `public/maps/` | The sample maps as JSON, for the phase 2 app. |
+| `tests/fixtures/maps/` | The sample maps as JSON, read by `tests/core.test.ts`. |
 | `docs/` | Reference documents, plans, research and learning guides. |
 | `.github/workflows/` | `ci.yml`, `e2e.yml` and `pages.yml`. |
 | `_local/` | Gitignored working notes. Never committed. |
@@ -175,7 +174,7 @@ Section 16 lists these in full. Section 17 describes a proposed plan that would 
 
 ### The phase 1 source files
 
-The page shell `head.html` comes first, then the nine sections. The build joins them in this order. Line and byte counts are from 2026-12-14.
+The page shell `head.html` comes first, then the nine sections, then `foot.html`, which closes the page. The build joins them in this order. Line and byte counts are from 2026-12-14.
 
 | File | Lines | Bytes | Public object | Role |
 |---|---|---|---|---|
@@ -188,7 +187,8 @@ The page shell `head.html` comes first, then the nine sections. The build joins 
 | `05-raycaster.js` | 1,664 | 149,015 | `Raycaster` | First person: textures, pictures of objects, doors, hazards, sound. |
 | `06-generators.js` | 946 | 91,489 | `Generators` | Seeded generators, sample maps, share links. |
 | `07-ui.js` | 1,784 | 150,289 | `UI` | Panels, dialogs, menus, shortcuts, the Bird's-eye bridge. |
-| `08-io.js` | 422 | 30,432 | `IO`, `start()` | Save, load, export, autosave, standees, self-check, start-up. |
+| `08-io.js` | 422 | 30,432 | `IO`, `start()` | Save, load, export, autosave, standees, self-check, start-up. It ends with `})();`, which closes the wrapper. |
+| `foot.html` | 3 | 26 | None | The closing `</script>`, `</body>` and `</html>`. Counted on 2026-12-19. |
 
 The four **core files** are `01-model.js`, `01b-library.js`, `02-history.js` and `06-generators.js`. They touch no page elements, which is why they can run outside a browser.
 
@@ -287,13 +287,13 @@ Section 7 covers it.
 
 ### The build
 
-`scripts/build-legacy.sh` is one `cat` command. It joins `head.html` and the nine sections, in order, into `dist-legacy/gridwalk.html`.
+`scripts/build-legacy.sh` is one `cat` command. It joins `head.html`, the nine sections and `foot.html`, in order, into `dist-legacy/gridwalk.html`.
 
 - Nothing is minified, bundled or rewritten. The output is the sources in a row.
-- `head.html` ends by opening a `<script>` tag and a wrapper function with `"use strict"`. `08-io.js` ends by closing them, and closing the page.
+- `head.html` ends by opening a `<script>` tag and a wrapper function with `"use strict"`. `08-io.js` ends by closing the wrapper with `})();`. `foot.html` closes the script tag and the page, so every `.js` file holds only JavaScript.
 - The script then measures the file. It fails the build above 1,500,000 bytes.
 
-Because the output is the sources byte for byte, the built file's size equals the sum of the ten source files.
+Because the output is the sources byte for byte, the built file's size equals the sum of the eleven source files.
 
 ### One shared scope
 
@@ -639,7 +639,6 @@ The site is published by `.github/workflows/pages.yml`, which runs only when sta
 | Screenshot comparison | Part of `npm run e2e`, on Linux | 18 stable views match their reference images. |
 | First-person A/B | `npm run fp-ab` | Normal first person draws identical frames on `main` and on this checkout. |
 | Generator A/B | `npm run gen-ab` | Every base setting generates the same maps on `origin/main` and on this checkout. |
-| Phase 2 smoke test | `npm run e2e:app` | The phase 2 app paints, undoes, loads samples and walks in 3D without an error. |
 
 ### The guards that freeze behaviour
 
@@ -662,7 +661,7 @@ The site is published by `.github/workflows/pages.yml`, which runs only when sta
 | Workflow | Runs on | What it does |
 |---|---|---|
 | `ci.yml` | Every push to `main` and every pull request | Checks the generated core is in sync, then runs `npm run check`. |
-| `e2e.yml` | Pull requests that change more than docs, or by hand | Runs the phase 1 scripts in Chromium, Firefox and WebKit. Chromium also compares screenshots and runs the phase 2 smoke test. It uploads the screenshots. |
+| `e2e.yml` | Pull requests that change more than docs, or by hand | Runs the phase 1 scripts in Chromium, Firefox and WebKit, with Chromium and WebKit in two shards each. A gather job compares the Chromium screenshots once, and a separate `fp-ab` job compares first person with the frozen commit. It uploads the screenshots. |
 | `pages.yml` | By hand only | Runs the unit tests and `npm run build:site`, then deploys `_site/` to GitHub Pages. |
 
 Dependabot proposes weekly updates for npm packages and for GitHub Actions, each grouped into one pull request.
@@ -706,7 +705,6 @@ The project was built as Gridwalk. These names stay on purpose, because renaming
 | Weak spot | Confidence | Detail |
 |---|---|---|
 | One shared scope | High | No file declares what it uses. A misspelled cross-file name fails only when the code runs. |
-| `08-io.js` is not valid JavaScript alone | High | It ends with `</script></body></html>`, so no tool can parse it as a script. |
 | The core exists twice | High | The four source files and the generated copy. CI catches drift, but only after a push. |
 | Bird's-eye lives in `prototypes/` | High | It ships on the website, yet `npm run check` does not cover it. It has its own tests in `prototypes/spike3d/test/`. |
 | Two three.js versions | High | The viewer uses r128, from 2021. The phase 2 app uses 0.187. |
