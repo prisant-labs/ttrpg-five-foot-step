@@ -1,6 +1,8 @@
 // Static server for the phase 1 browser scripts, on 127.0.0.1 only.
 //   /                  the built editor (dist-legacy/gridwalk.html, or the file a script names in `editor`)
 //   /<repository path>  any file of the repository at its own path (for example /prototypes/spike3d/index.html)
+//   FFS_E2E_ROOT (spike addition): a build folder, such as dist-vite/. When set, / is its index.html and every file in it is served at its own
+//                      path (/assets/index-abc.js). Repository files are still served at their own paths when the folder has no such file.
 //   /favicon.ico        an empty 204 answer, so Chromium's own request is not a console error
 //   /gridwalk.html      the built editor too, when no repository file has that name
 // The port comes from FFS_E2E_PORT (default 4791). The server refuses to start if the port is taken, and says so, so two
@@ -11,6 +13,7 @@ const path = require('path');
 
 const REPO = path.resolve(__dirname, '..');
 const BUILT = path.join(REPO, 'dist-legacy', 'gridwalk.html');
+const ENV_ROOT = process.env.FFS_E2E_ROOT ? path.resolve(process.env.FFS_E2E_ROOT) : null; // spike: a build folder served at /
 const DEFAULT_PORT = 4791;
 const TYPES = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.cjs': 'text/javascript; charset=utf-8',
@@ -28,14 +31,21 @@ function port() {
 
 // start({ editor }) resolves to { url, port, close() }. `editor` is the file served at / (it may sit outside the repository).
 function start(opts) {
-  const editor = path.resolve((opts && opts.editor) || BUILT);
+  const ROOT_DIR = (opts && opts.root) ? path.resolve(opts.root) : ENV_ROOT; // start({ root }) wins over FFS_E2E_ROOT
+  const explicitEditor = !!(opts && opts.editor);
+  const editor = path.resolve((opts && opts.editor) || (ROOT_DIR ? path.join(ROOT_DIR, 'index.html') : BUILT));
   const listenPort = port();
   const server = http.createServer((req, res) => {
     let rel;
     try { rel = decodeURIComponent(new URL(req.url, 'http://x').pathname); } catch (e) { res.writeHead(400); res.end('bad address'); return; }
     if (rel === '/favicon.ico') { res.writeHead(204); res.end(); return; } // Chromium asks for it; a 404 would show up as a console error
     let file = null;
-    if (rel === '/' || rel === '/index.html') file = editor;
+    if (ROOT_DIR && !explicitEditor && rel !== '/') {
+      const c = path.resolve(ROOT_DIR, '.' + rel);
+      if ((c === ROOT_DIR || c.startsWith(ROOT_DIR + path.sep)) && fs.existsSync(c) && fs.statSync(c).isFile()) file = c; // a file of the build folder
+    }
+    if (file) { /* found in the build folder */ }
+    else if (rel === '/' || rel === '/index.html') file = editor;
     else {
       const cand = path.resolve(REPO, '.' + rel);
       const inside = cand === REPO || cand.startsWith(REPO + path.sep);

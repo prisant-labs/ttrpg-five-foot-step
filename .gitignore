@@ -13,3 +13,4 @@ _local/
 
 # Claude Code worktrees: full checkouts of other branches, made and removed by the agent
 .claude/worktrees/
+dist-vite

@@ -14,6 +14,7 @@
     "sync-core": "node scripts/sync-core.mjs",
     "backlog:page": "node scripts/backlog-page.mjs",
     "build-legacy": "sh scripts/build-legacy.sh",
+    "build:vite": "vite build -c vite.editor.config.ts",
     "e2e": "node e2e/run-suite.cjs chromium",
     "e2e:firefox": "node e2e/run-suite.cjs firefox",
     "e2e:webkit": "node e2e/run-suite.cjs webkit",
