@@ -351,11 +351,13 @@ const UI = (() => {
   }
   let mapBarKey = "";
   /** On a window too narrow for all of a tool's keys, hide whole [keys, what it does] pairs from the end rather than
-      cutting one in half. The bar's tooltip still has the full sentence. Runs after each render and when the bar resizes. */
+      cutting one in half. The bar's tooltip still has the full sentence. Runs after each render and when the bar resizes.
+      A passing message is fitted again here, because the bar's new controls or width change the gap it sits in. */
   function fitMapKeys() {
     const k = $("mbKeys"), pairs = [...k.children];
     for (const p of pairs) p.hidden = false;
     for (let n = pairs.length - 1; n >= 0 && k.scrollWidth > k.clientWidth; n--) pairs[n].hidden = true;
+    if (flash) fitFlash();
   }
   /** Runs with renderTopbar on every edit, so it only touches the page when what it shows changed. */
   function renderMapBar() {
@@ -1079,13 +1081,17 @@ const UI = (() => {
     $("stSave").textContent = saveStatus.text + (hs.undo ? " · " + hs.undo + " undo" : ""); $("stSave").classList.toggle("warn", saveStatus.warn);
     if (flash) fitFlash();
   }
-  /** A passing message floats in the gap between the tool's keys and the save state, so it never covers either. */
+  /** A passing message floats in the gap between the tool's keys and the save state, so it never covers either.
+      When the gap is too small to read (Bird's-eye's buttons on a narrow window), the message is hidden, which also keeps
+      it from taking clicks. Only passing notes come here: errors and warnings get the banner in toast(). */
   function fitFlash() {
     const m = $("stTool"), line = $("status").getBoundingClientRect(), save = $("stSave").getBoundingClientRect();
     let keysEnd = line.left;
     for (const el of $("mapBar").children) { const r = el.getBoundingClientRect(); if (r.width) keysEnd = Math.max(keysEnd, r.right); }
+    const room = Math.round(save.left - 18 - keysEnd - 18);
     m.style.right = Math.round(line.right - save.left + 18) + "px";
-    m.style.maxWidth = Math.max(0, Math.round(save.left - 18 - keysEnd - 18)) + "px";
+    m.style.maxWidth = Math.max(0, room) + "px";
+    m.style.visibility = room < 120 ? "hidden" : ""; // under about a dozen letters, "A pa…" says nothing
   }
   /** IO calls this each time its unsaved-changes flag changes, after setting the flag, so the Save dot reads IO's own flag. */
   function setSaveStatus(text, warn) {

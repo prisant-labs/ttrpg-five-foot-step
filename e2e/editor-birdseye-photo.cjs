@@ -124,6 +124,20 @@ async function main() {
           })};
       });
       assert.ok(size.overflow<=0 && size.fit && (width!==1200 || size.hiddenKeys===0),width+' px bar '+JSON.stringify(size));
+      // A passing message in the status line must sit beside the bar's buttons, never over them, at every width.
+      // It used to keep the width it was given when it appeared, so after the bar changed (Bird's-eye opened, or the window
+      // narrowed) it covered Fly at 1000 px. Post it on a wider window, then narrow the window back, as a DM might.
+      // Two frames after each resize, as a real window draws while it resizes; the bar's resize watcher reports only then.
+      const frames=()=>page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+      await page.setViewportSize({width:width+400,height:760});await frames();
+      await page.evaluate(()=>Gridwalk.UI.toast('A passing message long enough to reach the buttons if it were fitted to an older gap'));
+      await page.setViewportSize({width,height:760});await frames();
+      const flashFit=await page.evaluate(()=>{
+        const m=document.querySelector('#stTool'),r=m.getBoundingClientRect(),hidden=getComputedStyle(m).visibility==='hidden';
+        const covered=hidden?[]:[...document.querySelectorAll('#mapBar button')].filter(b=>{const q=b.getBoundingClientRect();return q.width && q.right>r.left && q.left<r.right;}).map(b=>b.id||b.textContent);
+        return {covered,hidden,message:[Math.round(r.left),Math.round(r.right)]};
+      });
+      assert.deepEqual(flashFit.covered,[],width+' px passing message covers bar buttons '+JSON.stringify(flashFit));
       await fly(frame,true);
       if(width!==1200)await page.screenshot({path:path.join(output,'birdseye-photo-bar-'+width+'.png')});
       await fly(frame,false);
@@ -137,7 +151,15 @@ async function main() {
       console.log('PASS ' + label);
     }
     await fly(frame,true);
-    await keyStops('Enter', 'Enter on mouse-focused Fly toggles the flight off', 'gridwalk:fly');
+    if (E2E.name === 'webkit') {
+      // WebKit, like Safari, does not focus a button on a mouse click, so Enter reaches the any-key stop instead of the button.
+      // The flight still stops; the check below proves it, and the keyboard-focused Fly checks further down still press the button.
+      assert.notEqual(await page.evaluate(() => document.activeElement.id), 'btnFly3d', 'WebKit leaves focus off a clicked button');
+      E2E.skip('Enter on mouse-focused Fly presses the button', 'a click does not focus a button, as in Safari');
+      await keyStops('Enter', 'Enter after clicking Fly stops the flight', 'gridwalk:stop');
+    } else {
+      await keyStops('Enter', 'Enter on mouse-focused Fly toggles the flight off', 'gridwalk:fly');
+    }
     await fly(frame,true);
     await keyStops('Space', 'Space after clicking Fly stops the flight without pressing the button', 'gridwalk:stop');
     // Tab from the last layout choice to Fly, following the same path as a keyboard user.

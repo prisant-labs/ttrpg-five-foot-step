@@ -8,6 +8,14 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 - The source code is now public on GitHub, at https://github.com/prisant-labs/ttrpg-five-foot-step. The README now credits the System Reference Document 5.1 for the creature names.
 
+### Fixed
+
+- A short message along the bottom of the window, such as "Generated a dungeon starter layout", no longer covers the Bird's-eye buttons. Right after you opened Bird's-eye, it could sit over Fly through, Photo and the buttons beside them for a few seconds, and a click there missed the button. The message now moves aside when the bar changes or the window narrows, and it is hidden when there is too little room to read it. Errors and warnings still show in their own banner.
+
+### For developers
+
+- `e2e/editor-birdseye-photo.cjs` passes in WebKit again. In WebKit, a click does not move focus to a button, as in Safari, so pressing Enter after clicking Fly stops the flight through the any-key stop. The script now expects that path in WebKit and still checks the button path in Chromium and Firefox. A new check at every bar width posts a message, narrows the window and fails if the message overlaps a bar button.
+
 ## [0.6.0] - 2026-12-15
 
 This release is about preparing encounters and showing them to your players. It adds numbered creatures, nine new settings, a livelier Bird’s-eye and two printing betas.
