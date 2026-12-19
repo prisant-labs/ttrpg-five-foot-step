@@ -2,7 +2,7 @@
 
 A battle map editor with a first-person walkthrough, for tabletop game masters. You draw a map on a grid in any of more than 30 settings, drop in prebuilt rooms, or generate a layout from a seed. Then you walk through it at eye level.
 
-> **Status: private, pre-release.** The project was built under the working name Gridwalk, which survives in internal file names and storage keys. Nothing has been play-tested at a real table yet. The site is live at https://projects.prisantlabs.com/ttrpg-five-foot-step/ (see [Website](#website)).
+> **Status: pre-release.** The project was built under the working name Gridwalk, which survives in internal file names and storage keys. Nothing has been play-tested at a real table yet. The site is live at https://projects.prisantlabs.com/ttrpg-five-foot-step/ (see [Website](#website)).
 
 All art is generated in code. The editor makes no network requests and needs no install: it is one HTML file.
 
@@ -55,7 +55,7 @@ To preview the site locally, serve `_site/` with any static server. For example,
 
 ### Publishing
 
-The site is live at **https://projects.prisantlabs.com/ttrpg-five-foot-step/**. It was first published on 2026-12-07. The site is public even though the repo is private.
+The site is live at **https://projects.prisantlabs.com/ttrpg-five-foot-step/**. It was first published on 2026-12-07. The repository has been public too since 2026-12-18.
 
 The workflow [.github/workflows/pages.yml](.github/workflows/pages.yml) runs the unit tests, runs `npm run build:site` and deploys `_site/` to GitHub Pages. It runs only when started by hand: in the **Actions** tab, open **Publish site** and choose **Run workflow**, or run `gh workflow run pages.yml`. A merge to `main` does not update the site until the workflow runs.
 
@@ -133,3 +133,9 @@ Five Foot Step is free software: you can redistribute it and modify it under the
 The AGPL adds one condition to the GPL. If you run a modified version as a service that other people use over a network, you must offer those people its source code.
 
 Five Foot Step is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY, without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the license for details.
+
+### Creature names
+
+Some creature names that the editor uses as map labels, such as the goblin or the ancient red dragon, come from the System Reference Document 5.1 (SRD 5.1) by Wizards of the Coast LLC. Wizards of the Coast publishes SRD 5.1 at https://dnd.wizards.com/resources/systems-reference-document under the Creative Commons Attribution 4.0 International License (https://creativecommons.org/licenses/by/4.0/legalcode). Five Foot Step takes only those names from it. It contains no other SRD text, no stat blocks and no official art. The other names are plain animal or folklore names.
+
+Five Foot Step is an independent project. Wizards of the Coast has not published, endorsed or approved it.

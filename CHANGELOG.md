@@ -4,6 +4,10 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ## [Unreleased]
 
+### Changed
+
+- The source code is now public on GitHub, at https://github.com/prisant-labs/ttrpg-five-foot-step. The README now credits the System Reference Document 5.1 for the creature names.
+
 ## [0.6.0] - 2026-12-15
 
 This release is about preparing encounters and showing them to your players. It adds numbered creatures, nine new settings, a livelier Bird’s-eye and two printing betas.
