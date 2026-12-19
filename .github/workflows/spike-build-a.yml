@@ -41,3 +41,69 @@ jobs:
           node scripts/spike-hashes.cjs dist-vite-module | sed 's/dist-vite-module/X/' > /tmp/b2.txt
           diff /tmp/a1.txt /tmp/a2.txt && echo "LINUX step 1: two builds are byte-identical"
           diff /tmp/b1.txt /tmp/b2.txt && echo "LINUX step 2: two builds are byte-identical"
+
+  # S-B4 and S-B1/S-B2 on Linux: the whole browser suite against each Vite build, then the comparison of the 18 screenshots with e2e/reference/
+  # (run-suite.cjs does the comparison itself for an unsharded Chromium run). The suite opens the build folder over HTTP (FFS_E2E_ROOT).
+  e2e:
+    name: e2e (${{ matrix.build }}, linux)
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { build: vite, script: 'build:vite', dir: dist-vite }
+          - { build: vite-module, script: 'build:vite:module', dir: dist-vite-module }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - name: Install Chromium
+        run: npx playwright install --with-deps --no-shell chromium
+      - name: Build
+        run: npm run ${{ matrix.script }}
+      - name: Inline style block against head.html
+        run: node scripts/spike-style-compare.cjs ${{ matrix.dir }}/index.html
+      - name: Browser suite against the Vite build
+        timeout-minutes: 40
+        env:
+          FFS_E2E_ROOT: ${{ matrix.dir }}
+        run: npm run e2e
+      - name: Upload screenshots
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: spike-a-e2e-out-${{ matrix.build }}
+          path: e2e/out/
+          retention-days: 7
+          if-no-files-found: warn
+          overwrite: true
+
+  # P2 on Linux: main's one-file build against each Vite build, 60 frames.
+  fp-ab:
+    name: fp-ab (${{ matrix.build }}, linux)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { build: vite, script: 'build:vite', dir: dist-vite }
+          - { build: vite-module, script: 'build:vite:module', dir: dist-vite-module }
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - name: Install Chromium
+        run: npx playwright install --with-deps --no-shell chromium
+      - run: npm run ${{ matrix.script }}
+      - name: Compare main's one-file build with this build
+        run: node scripts/fp-ab.cjs --ref origin/main --candidate ${{ matrix.dir }}
