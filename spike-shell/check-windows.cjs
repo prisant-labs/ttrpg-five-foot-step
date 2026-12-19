@@ -93,15 +93,23 @@ const out = (k, v) => console.log(k + ": " + (typeof v === "string" ? v : JSON.s
       await cdp.send("Network.enable");
       await cdp.send("Network.emulateNetworkConditions", { offline: true, latency: 0, downloadThroughput: 0, uploadThroughput: 0 });
       out("pageOfflineFetch", await page.evaluate(async () => { try { await fetch("https://example.com/", { mode: "no-cors" }); return "reached"; } catch (e) { return "blocked: " + e.message; } }));
-      await page.click("#btnView3d").catch(() => {}); await sleep(500);
+      await page.keyboard.press("Escape"); await sleep(300); await page.evaluate(() => Gridwalk.Editor.setMap(Gridwalk.Generators.sample(Gridwalk.Generators.SAMPLES[0].id))); await sleep(400);
+      await page.click("#btnView3d"); await sleep(3500); // inline Bird's-eye: an iframe in the editor, from the app's own files
+      out("inlineViewerFrame", await page.evaluate(() => { const f = document.querySelector(".view3d-frame"); return f && { src: f.src }; }));
       const n0 = ctx.pages().length;
       out("pagesBeforeNewTab", n0);
       // The editor's own "New tab" in the Bird's-eye bar calls window.open(viewer, "fivefootstep3d").
-      const open = page.evaluate(() => { const b = [...document.querySelectorAll("button")].find((x) => /new tab/i.test(x.textContent + x.title)); if (!b) return "no New tab button"; b.click(); return "clicked " + b.textContent; });
-      out("newTabButton", await open); await sleep(4000);
-      const pages = ctx.pages(); out("pages", pages.map((p) => p.url()));
+      await page.click("text=New tab"); out("newTabButton", "clicked"); await sleep(5000);
+      out("cdpTargets", (await getJson("http://127.0.0.1:" + PORT + "/json")).map((t) => t.type + " " + t.url));
+      
+      // Playwright does not list the second window from the first connection, so connect again and take it from there.
+      const b2 = await chromium.connectOverCDP("http://127.0.0.1:" + PORT);
+      const pages = b2.contexts().flatMap((c) => c.pages()); out("pages", pages.map((p) => p.url()));
       const v = pages.find((p) => p.url().includes("prototypes/spike3d"));
       if (v) {
+        const c2 = await v.context().newCDPSession(v); await c2.send("Network.enable"); await c2.send("Network.emulateNetworkConditions", { offline: true, latency: 0, downloadThroughput: 0, uploadThroughput: 0 });
+        out("viewerOfflineFetch", await v.evaluate(async () => { try { await fetch("https://example.com/", { mode: "no-cors" }); return "reached"; } catch (e) { return "blocked: " + e.message; } }));
+        await v.reload(); await sleep(3000);
         await v.waitForFunction(() => window.THREE, null, { timeout: 15000 }).catch(() => {});
         out("viewer", await v.evaluate(() => ({ origin: location.origin, three: typeof window.THREE, scripts: [...document.scripts].map((s) => s.src), title: document.title, canvases: document.querySelectorAll("canvas").length, errors: window.__spike && window.__spike.errors })));
         const res = await v.evaluate(() => performance.getEntriesByType("resource").map((e) => e.name));
