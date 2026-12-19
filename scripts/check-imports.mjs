@@ -25,7 +25,7 @@ for (const f of files) {
   const missing = [];
   for (const n of freeNames(source(f))) {
     if (JS_GLOBALS.has(n)) continue;
-    if (BROWSER_GLOBALS.has(n) && !owned.has(n)) continue; // an owned name is never accepted as a browser global
+    if (BROWSER_GLOBALS.has(n) && (!owned.has(n) || process.env.SPIKE_NO_OWNED_RULE === "1")) continue; /* SPIKE_NO_OWNED_RULE=1 switches the rule off, to show what it prevents */ // an owned name is never accepted as a browser global
     missing.push(owned.has(n) ? `${n} (owned by ${owned.get(n)}, not imported${BROWSER_GLOBALS.has(n) ? "; a browser global of the same name is not accepted" : ""})` : `${n} (unknown name)`);
   }
   if (missing.length) { bad++; console.log(`FAIL ${f}: ${missing.sort().join(", ")}`); } else console.log(`ok   ${f}`);
