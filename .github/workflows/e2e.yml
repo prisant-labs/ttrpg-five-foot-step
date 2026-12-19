@@ -16,17 +16,17 @@ permissions:
   contents: read
 
 jobs:
-  e2e:
-    name: e2e (${{ matrix.browser }})
+  # Chromium runs as shards so the step stays well inside its limit and later stages can run the suite twice. A shard runs its share of the
+  # scripts in e2e/run-suite.cjs (E2E_SHARD, "N/M") and uploads its screenshots under its own name. The gather job compares them once.
+  chromium:
+    name: e2e (chromium ${{ matrix.shard }}/2)
     runs-on: ubuntu-latest
-    # Chromium, Firefox and WebKit each run the phase 1 suite. fail-fast is off so one browser's failure does not hide the others.
     strategy:
       fail-fast: false
       matrix:
-        browser: [chromium, firefox, webkit]
+        shard: [1, 2]
     env:
-      # The Chromium job keeps the artifact name that scripts/fetch-screenshots.mjs downloads.
-      ARTIFACT_NAME: ${{ matrix.browser == 'chromium' && 'e2e-screenshots' || format('e2e-screenshots-{0}', matrix.browser) }}
+      E2E_SHARD: ${{ matrix.shard }}/2
     # Locally one browser's phase 1 run takes about 7 minutes (2026-12-14), and CI about 1.6 times as long; a hang should fail fast with its log, not hold a runner.
     timeout-minutes: 30
     steps:
@@ -36,40 +36,72 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
       - run: npm ci
-      # Chromium: full Chromium only, because the scripts launch channel "chromium" and the headless shell hangs in first person.
+      # Full Chromium only, because the scripts launch channel "chromium" and the headless shell hangs in first person.
       - name: Install Chromium
-        if: matrix.browser == 'chromium'
         run: npx playwright install --with-deps --no-shell chromium
-      # Firefox and WebKit are Playwright's own builds. WebKit approximates Safari but is not Safari.
-      - name: Install ${{ matrix.browser }}
-        if: matrix.browser != 'chromium'
-        run: npx playwright install --with-deps ${{ matrix.browser }}
-      - name: Phase 1 editor (Chromium, with the screenshot comparison)
-        if: matrix.browser == 'chromium'
+      - name: Phase 1 editor (Chromium shard ${{ matrix.shard }}/2)
         timeout-minutes: 20
         run: npm run e2e
-      - name: Phase 1 editor (${{ matrix.browser }}, behaviour checks only)
-        if: matrix.browser != 'chromium'
-        # Every browser's phase 1 step gets 20 minutes: Firefox and WebKit are slower on the first-person drawing, and Chromium also runs the screenshot comparison.
-        timeout-minutes: 20
-        run: npm run e2e:${{ matrix.browser }}
+      # The phase 2 app check runs once, in shard 1.
       - name: Phase 2 app
-        if: matrix.browser == 'chromium' && (success() || failure())
+        if: matrix.shard == 1 && (success() || failure())
         timeout-minutes: 5
         run: npm run e2e:app
+      - name: Upload screenshots
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: e2e-out-chromium-${{ matrix.shard }}
+          path: e2e/out/
+          retention-days: 14
+          if-no-files-found: warn
+          # A rerun of a failed shard (gh run rerun --failed) uploads the same name again.
+          overwrite: true
+
+  # Firefox and WebKit run the behaviour checks only. WebKit is sharded like Chromium; Firefox stays one job.
+  other:
+    name: e2e (${{ matrix.browser }}${{ matrix.shards > 1 && format(' {0}/{1}', matrix.shard, matrix.shards) || '' }})
+    runs-on: ubuntu-latest
+    # fail-fast is off so one browser's failure does not hide the others.
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { browser: firefox, shard: 1, shards: 1, artifact: e2e-screenshots-firefox }
+          - { browser: webkit, shard: 1, shards: 2, artifact: e2e-out-webkit-1 }
+          - { browser: webkit, shard: 2, shards: 2, artifact: e2e-out-webkit-2 }
+    env:
+      E2E_SHARD: ${{ matrix.shards > 1 && format('{0}/{1}', matrix.shard, matrix.shards) || '' }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      # Firefox and WebKit are Playwright's own builds. WebKit approximates Safari but is not Safari.
+      - name: Install ${{ matrix.browser }}
+        run: npx playwright install --with-deps ${{ matrix.browser }}
+      - name: Phase 1 editor (${{ matrix.browser }}, behaviour checks only)
+        # Every browser's phase 1 step gets 20 minutes: Firefox and WebKit are slower on the first-person drawing.
+        timeout-minutes: 20
+        run: npm run e2e:${{ matrix.browser }}
       - name: Upload screenshots
         id: upload
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v7
         with:
-          name: ${{ env.ARTIFACT_NAME }}
+          name: ${{ matrix.artifact }}
           path: e2e/out/
           retention-days: 14
           if-no-files-found: warn
+          overwrite: true
       - name: Job summary
         if: ${{ !cancelled() }}
         env:
           ARTIFACT_URL: ${{ steps.upload.outputs.artifact-url }}
+          ARTIFACT_NAME: ${{ matrix.artifact }}
           BROWSER: ${{ matrix.browser }}
         run: |
           {
@@ -77,6 +109,62 @@ jobs:
             echo
             if [ -n "$ARTIFACT_URL" ]; then
               echo "Download the screenshots: [$ARTIFACT_NAME]($ARTIFACT_URL) (kept 14 days)."
+            else
+              echo "No screenshot artifact was uploaded on this run. Check the Upload screenshots step."
+            fi
+            echo
+            echo "PNG files produced:"
+            echo
+            if ls e2e/out/*.png >/dev/null 2>&1; then
+              for f in e2e/out/*.png; do echo "- $(basename "$f")"; done
+            else
+              echo "- none"
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  # Puts every Chromium shard's screenshots in one folder, runs the one comparison with e2e/reference/, and uploads e2e-screenshots with its
+  # diff/ folder (the artifact name and folder scripts/fetch-screenshots.mjs needs). It runs when a shard failed, and fails then too.
+  gather:
+    name: e2e (chromium screenshots)
+    needs: chromium
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - name: Download the Chromium shards' screenshots
+        uses: actions/download-artifact@v7
+        with:
+          pattern: e2e-out-chromium-*
+          path: e2e/out
+          merge-multiple: true
+      - name: Compare with the reference images
+        id: compare
+        continue-on-error: true
+        run: node e2e/compare-screenshots.mjs
+      - name: Upload screenshots
+        id: upload
+        uses: actions/upload-artifact@v7
+        with:
+          name: e2e-screenshots
+          path: e2e/out/
+          retention-days: 14
+          if-no-files-found: warn
+          overwrite: true
+      - name: Job summary
+        env:
+          ARTIFACT_URL: ${{ steps.upload.outputs.artifact-url }}
+        run: |
+          {
+            echo "## Browser test screenshots (Chromium)"
+            echo
+            if [ -n "$ARTIFACT_URL" ]; then
+              echo "Download the screenshots: [e2e-screenshots]($ARTIFACT_URL) (kept 14 days)."
             else
               echo "No screenshot artifact was uploaded on this run. Check the Upload screenshots step."
             fi
@@ -96,6 +184,11 @@ jobs:
               echo
               for f in e2e/out/diff/*.png; do echo "- $(basename "$f")"; done
             else
-              echo "No screenshot differs from its reference image (or the comparison did not run; it runs on Chromium only)."
+              echo "No screenshot differs from its reference image."
             fi
           } >> "$GITHUB_STEP_SUMMARY"
+      - name: Fail when a shard or the comparison failed
+        if: ${{ needs.chromium.result != 'success' || steps.compare.outcome != 'success' }}
+        run: |
+          echo "Chromium shards: ${{ needs.chromium.result }}; screenshot comparison: ${{ steps.compare.outcome }}"
+          exit 1
