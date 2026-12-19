@@ -1,0 +1,24 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": [],
+  "categories": { "correctness": "off" },
+  "env": { "builtin": true },
+  "globals": {
+    "window": "readonly", "navigator": "readonly", "setTimeout": "readonly", "clearTimeout": "readonly",
+    "performance": "readonly", "requestAnimationFrame": "readonly", "ResizeObserver": "readonly", "crypto": "readonly"
+  },
+  "rules": {
+    "no-undef": "error",
+    "no-restricted-globals": ["error",
+      { "name": "localStorage", "message": "rule 11" }, { "name": "sessionStorage", "message": "rule 11" },
+      { "name": "showOpenFilePicker", "message": "rule 11" }, { "name": "showSaveFilePicker", "message": "rule 11" },
+      { "name": "FileReader", "message": "rule 11" }, { "name": "location", "message": "rule 11" },
+      { "name": "history", "message": "rule 11" }
+    ],
+    "no-restricted-properties": ["error",
+      { "object": "window", "property": "open" }, { "object": "window", "property": "localStorage" },
+      { "object": "window", "property": "sessionStorage" }, { "object": "window", "property": "location" },
+      { "object": "window", "property": "history" }, { "object": "navigator", "property": "clipboard" }
+    ]
+  }
+}

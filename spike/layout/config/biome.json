@@ -1,0 +1,34 @@
+{
+  "root": true,
+  "vcs": { "enabled": false },
+  "files": { "includes": ["src/**"] },
+  "formatter": { "enabled": false },
+  "assist": { "enabled": false },
+  "javascript": {
+    "globals": ["window", "navigator", "setTimeout", "clearTimeout", "performance", "requestAnimationFrame", "ResizeObserver", "crypto"]
+  },
+  "plugins": ["./rule11-members.grit"],
+  "linter": {
+    "enabled": true,
+    "rules": {
+      "preset": "none",
+      "correctness": { "noUndeclaredVariables": "error" },
+      "style": {
+        "noRestrictedGlobals": {
+          "level": "error",
+          "options": {
+            "deniedGlobals": {
+              "localStorage": "rule 11: storage only through src/platform/",
+              "sessionStorage": "rule 11: storage only through src/platform/",
+              "showOpenFilePicker": "rule 11: files only through src/platform/",
+              "showSaveFilePicker": "rule 11: files only through src/platform/",
+              "FileReader": "rule 11: files only through src/platform/",
+              "location": "rule 11: address bar only through src/platform/",
+              "history": "rule 11: address bar only through src/platform/"
+            }
+          }
+        }
+      }
+    }
+  }
+}

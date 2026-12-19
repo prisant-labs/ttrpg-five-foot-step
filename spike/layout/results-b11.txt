@@ -1,0 +1,109 @@
+S-B11 | control-clean | biome | exit=0 | clean (0)
+S-B11 | control-clean | oxlint | exit=0 | clean (0)
+S-B11 | control-clean | tsc-checkJs | exit=2 | clean (0) [tsc total errors incl. unrelated types: 9]
+S-B11 | missing-History-import | biome | exit=0 | clean (0)
+S-B11 | missing-History-import | oxlint | exit=1 | CAUGHT (54)
+      src/editor/editor.js :: eslint(no-undef) "'History' is not defined."
+      src/editor/editor.js :: eslint(no-undef) "'History' is not defined."
+      src/editor/editor.js :: eslint(no-undef) "'History' is not defined."
+      src/editor/editor.js :: eslint(no-undef) "'History' is not defined."
+S-B11 | missing-History-import | tsc-checkJs | exit=2 | CAUGHT (54) [tsc total errors incl. unrelated types: 63]
+      src/editor/editor.js: error TS2304: Cannot find name 'History'.
+      src/editor/editor.js: error TS2304: Cannot find name 'History'.
+      src/editor/editor.js: error TS2304: Cannot find name 'History'.
+      src/editor/editor.js: error TS2304: Cannot find name 'History'.
+S-B11 | free-name-document-not-on-list | biome | exit=0 | clean (0)
+S-B11 | free-name-document-not-on-list | oxlint | exit=1 | CAUGHT (1)
+      src/editor/plant.js :: eslint(no-undef) "'document' is not defined."
+S-B11 | free-name-document-not-on-list | tsc-checkJs | exit=2 | CAUGHT (1) [tsc total errors incl. unrelated types: 10]
+      src/editor/plant.js: error TS2584: Cannot find name 'document'. Do you need to change your target library? Try changing 
+S-B11 | missing-History-import+biome-denies-History | biome | exit=1 | CAUGHT (54)
+      src/editor/editor.js :: lint/style/noRestrictedGlobals "Do not use the global variable History."
+      src/editor/editor.js :: lint/style/noRestrictedGlobals "Do not use the global variable History."
+      src/editor/editor.js :: lint/style/noRestrictedGlobals "Do not use the global variable History."
+      src/editor/editor.js :: lint/style/noRestrictedGlobals "Do not use the global variable History."
+S-B11 | missing-History-import+biome-denies-History | oxlint | exit=1 | CAUGHT (54)
+      src/editor/editor.js :: eslint(no-undef) "'History' is not defined."
+      src/editor/editor.js :: eslint(no-undef) "'History' is not defined."
+      src/editor/editor.js :: eslint(no-undef) "'History' is not defined."
+      src/editor/editor.js :: eslint(no-undef) "'History' is not defined."
+S-B11 | missing-History-import+biome-denies-History | tsc-checkJs | exit=2 | CAUGHT (54) [tsc total errors incl. unrelated types: 63]
+      src/editor/editor.js: error TS2304: Cannot find name 'History'.
+      src/editor/editor.js: error TS2304: Cannot find name 'History'.
+      src/editor/editor.js: error TS2304: Cannot find name 'History'.
+      src/editor/editor.js: error TS2304: Cannot find name 'History'.
+S-B11 | control-clean+biome-denies-History | biome | exit=0 | clean (0)
+S-B11 | control-clean+biome-denies-History | oxlint | exit=0 | clean (0)
+S-B11 | control-clean+biome-denies-History | tsc-checkJs | exit=2 | clean (0) [tsc total errors incl. unrelated types: 9]
+S-B11 | rule11-bare-localStorage | biome | exit=1 | CAUGHT (1)
+      src/editor/plant.js :: lint/style/noRestrictedGlobals "Do not use the global variable localStorage."
+S-B11 | rule11-bare-localStorage | oxlint | exit=1 | CAUGHT (2)
+      src/editor/plant.js :: eslint(no-restricted-globals) "Unexpected use of 'localStorage'. rule 11"
+      src/editor/plant.js :: eslint(no-undef) "'localStorage' is not defined."
+S-B11 | rule11-bare-localStorage | tsc-checkJs | exit=2 | CAUGHT (1) [tsc total errors incl. unrelated types: 10]
+      src/editor/plant.js: error TS2304: Cannot find name 'localStorage'.
+S-B11 | rule11-bare-sessionStorage | biome | exit=1 | CAUGHT (1)
+      src/editor/plant.js :: lint/style/noRestrictedGlobals "Do not use the global variable sessionStorage."
+S-B11 | rule11-bare-sessionStorage | oxlint | exit=1 | CAUGHT (2)
+      src/editor/plant.js :: eslint(no-restricted-globals) "Unexpected use of 'sessionStorage'. rule 11"
+      src/editor/plant.js :: eslint(no-undef) "'sessionStorage' is not defined."
+S-B11 | rule11-bare-sessionStorage | tsc-checkJs | exit=2 | CAUGHT (1) [tsc total errors incl. unrelated types: 10]
+      src/editor/plant.js: error TS2304: Cannot find name 'sessionStorage'.
+S-B11 | rule11-bare-showOpenFilePicker | biome | exit=1 | CAUGHT (1)
+      src/editor/plant.js :: lint/style/noRestrictedGlobals "Do not use the global variable showOpenFilePicker."
+S-B11 | rule11-bare-showOpenFilePicker | oxlint | exit=1 | CAUGHT (2)
+      src/editor/plant.js :: eslint(no-restricted-globals) "Unexpected use of 'showOpenFilePicker'. rule 11"
+      src/editor/plant.js :: eslint(no-undef) "'showOpenFilePicker' is not defined."
+S-B11 | rule11-bare-showOpenFilePicker | tsc-checkJs | exit=2 | CAUGHT (1) [tsc total errors incl. unrelated types: 10]
+      src/editor/plant.js: error TS2304: Cannot find name 'showOpenFilePicker'.
+S-B11 | rule11-bare-FileReader | biome | exit=1 | CAUGHT (1)
+      src/editor/plant.js :: lint/style/noRestrictedGlobals "Do not use the global variable FileReader."
+S-B11 | rule11-bare-FileReader | oxlint | exit=1 | CAUGHT (2)
+      src/editor/plant.js :: eslint(no-restricted-globals) "Unexpected use of 'FileReader'. rule 11"
+      src/editor/plant.js :: eslint(no-undef) "'FileReader' is not defined."
+S-B11 | rule11-bare-FileReader | tsc-checkJs | exit=2 | CAUGHT (1) [tsc total errors incl. unrelated types: 10]
+      src/editor/plant.js: error TS2304: Cannot find name 'FileReader'.
+S-B11 | rule11-bare-location | biome | exit=1 | CAUGHT (1)
+      src/editor/plant.js :: lint/style/noRestrictedGlobals "Do not use the global variable location."
+S-B11 | rule11-bare-location | oxlint | exit=1 | CAUGHT (2)
+      src/editor/plant.js :: eslint(no-restricted-globals) "Unexpected use of 'location'. rule 11"
+      src/editor/plant.js :: eslint(no-undef) "'location' is not defined."
+S-B11 | rule11-bare-location | tsc-checkJs | exit=2 | CAUGHT (1) [tsc total errors incl. unrelated types: 10]
+      src/editor/plant.js: error TS2304: Cannot find name 'location'.
+S-B11 | rule11-bare-history | biome | exit=1 | CAUGHT (1)
+      src/editor/plant.js :: lint/style/noRestrictedGlobals "Do not use the global variable history."
+S-B11 | rule11-bare-history | oxlint | exit=1 | CAUGHT (2)
+      src/editor/plant.js :: eslint(no-restricted-globals) "Unexpected use of 'history'. rule 11"
+      src/editor/plant.js :: eslint(no-undef) "'history' is not defined."
+S-B11 | rule11-bare-history | tsc-checkJs | exit=2 | CAUGHT (1) [tsc total errors incl. unrelated types: 10]
+      src/editor/plant.js: error TS2304: Cannot find name 'history'.
+S-B11 | rule11-member-navigator.clipboard | biome | exit=1 | CAUGHT (1)
+      src/editor/plant.js :: plugin "rule 11: use src/platform/ instead"
+S-B11 | rule11-member-navigator.clipboard | oxlint | exit=1 | CAUGHT (1)
+      src/editor/plant.js :: eslint(no-restricted-properties) "'navigator.clipboard' is restricted from being used."
+S-B11 | rule11-member-navigator.clipboard | tsc-checkJs | exit=2 | CAUGHT (1) [tsc total errors incl. unrelated types: 10]
+      src/editor/plant.js: error TS2339: Property 'clipboard' does not exist on type '{ userAgent: string; }'.
+S-B11 | rule11-member-window.open | biome | exit=1 | CAUGHT (1)
+      src/editor/plant.js :: plugin "rule 11: use src/platform/ instead"
+S-B11 | rule11-member-window.open | oxlint | exit=1 | CAUGHT (1)
+      src/editor/plant.js :: eslint(no-restricted-properties) "'window.open' is restricted from being used."
+S-B11 | rule11-member-window.open | tsc-checkJs | exit=2 | CAUGHT (1) [tsc total errors incl. unrelated types: 10]
+      src/editor/plant.js: error TS2339: Property 'open' does not exist on type '{ devicePixelRatio: number; matchMedia(q: str
+S-B11 | rule11-member-window.localStorage | biome | exit=1 | CAUGHT (1)
+      src/editor/plant.js :: plugin "rule 11: use src/platform/ instead"
+S-B11 | rule11-member-window.localStorage | oxlint | exit=1 | CAUGHT (1)
+      src/editor/plant.js :: eslint(no-restricted-properties) "'window.localStorage' is restricted from being used."
+S-B11 | rule11-member-window.localStorage | tsc-checkJs | exit=2 | CAUGHT (1) [tsc total errors incl. unrelated types: 10]
+      src/editor/plant.js: error TS2339: Property 'localStorage' does not exist on type '{ devicePixelRatio: number; matchMedi
+S-B11 | rule11-member-window.location | biome | exit=1 | CAUGHT (1)
+      src/editor/plant.js :: plugin "rule 11: use src/platform/ instead"
+S-B11 | rule11-member-window.location | oxlint | exit=1 | CAUGHT (1)
+      src/editor/plant.js :: eslint(no-restricted-properties) "'window.location' is restricted from being used."
+S-B11 | rule11-member-window.location | tsc-checkJs | exit=2 | CAUGHT (1) [tsc total errors incl. unrelated types: 10]
+      src/editor/plant.js: error TS2339: Property 'location' does not exist on type '{ devicePixelRatio: number; matchMedia(q:
+S-B11 | rule11-member-window.history | biome | exit=1 | CAUGHT (1)
+      src/editor/plant.js :: plugin "rule 11: use src/platform/ instead"
+S-B11 | rule11-member-window.history | oxlint | exit=1 | CAUGHT (1)
+      src/editor/plant.js :: eslint(no-restricted-properties) "'window.history' is restricted from being used."
+S-B11 | rule11-member-window.history | tsc-checkJs | exit=2 | CAUGHT (1) [tsc total errors incl. unrelated types: 10]
+      src/editor/plant.js: error TS2339: Property 'history' does not exist on type '{ devicePixelRatio: number; matchMedia(q: 

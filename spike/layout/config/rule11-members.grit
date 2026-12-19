@@ -1,0 +1,12 @@
+language js
+
+or {
+  `window.open`,
+  `window.localStorage`,
+  `window.sessionStorage`,
+  `window.location`,
+  `window.history`,
+  `navigator.clipboard`
+} as $m where {
+  register_diagnostic(span = $m, message = "rule 11: use src/platform/ instead")
+}
