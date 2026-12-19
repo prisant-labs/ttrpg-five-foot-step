@@ -6,6 +6,7 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ### Changed
 
+- The website's /next/ preview page now sends visitors to the editor on the main page.
 - The source code is now public on GitHub, at https://github.com/prisant-labs/ttrpg-five-foot-step. The README now credits the System Reference Document 5.1 for the creature names.
 
 ### Fixed
