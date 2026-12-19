@@ -14,6 +14,8 @@
     "sync-core": "node scripts/sync-core.mjs",
     "backlog:page": "node scripts/backlog-page.mjs",
     "build-legacy": "sh scripts/build-legacy.sh",
+    "check:types-only": "node scripts/check-types-only.mjs",
+    "check:imports": "node scripts/check-imports.mjs",
     "build:vite": "vite build -c vite.editor.config.ts",
     "build:vite:module": "vite build -c vite.editor.config.ts --mode module",
     "e2e": "node e2e/run-suite.cjs chromium",
