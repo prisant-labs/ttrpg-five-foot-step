@@ -1,6 +1,7 @@
 node_modules
 dist
 dist-legacy
+coverage
 e2e/out
 prototypes/spike3d/test/out
 *.log
