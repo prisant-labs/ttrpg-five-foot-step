@@ -3,7 +3,7 @@
 set -e
 cd "$(dirname "$0")/.."
 mkdir -p dist-legacy
-cat legacy/head.html legacy/01-model.js legacy/01b-library.js legacy/02-history.js legacy/03-editor.js legacy/04-render2d.js legacy/05-raycaster.js legacy/06-generators.js legacy/07-ui.js legacy/08-io.js > dist-legacy/gridwalk.html
+cat legacy/head.html legacy/01-model.js legacy/01b-library.js legacy/02-history.js legacy/03-editor.js legacy/04-render2d.js legacy/05-raycaster.js legacy/06-generators.js legacy/07-ui.js legacy/08-io.js legacy/foot.html > dist-legacy/gridwalk.html
 
 # Size budget. The editor is one file that a DM saves and opens offline, so it must stay small.
 # It was 510,172 bytes at v0.1.0. The limit was 750,000 bytes until 2026-12-12, when the owner

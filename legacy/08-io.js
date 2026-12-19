@@ -732,6 +732,3 @@ window.Gridwalk = { Model, History, Editor, Render2D, Raycaster, Generators, UI,
   if (hot && typeof hot.ready === "function") hot.ready(start); else start((hot && hot.data) || {});
 }
 })();
-</script>
-</body>
-</html>
