@@ -154,7 +154,7 @@ A verifier's brief has the same headings, with this GOAL: "Decide whether branch
 
 ## Ids
 
-Run 1 pull requests carry the ids the plan gives them, such as G1, F2, T3 or BE2. Run 2 and Run 3 pull requests carry stage-based ids, such as 2.1a or 3.6b, which each outline defines. P, M or B followed by one digit always names a proof from [proofs.md](../proofs.md).
+Run 1 pull requests carry the ids the plan gives them, such as G1, F2, T3 or BE2. Run 3 pull requests carry stage-based ids, such as 3.6b, which each outline defines. P, M or B followed by one digit always names a proof from [proofs.md](../proofs.md).
 
 ## What every stage outline contains
 

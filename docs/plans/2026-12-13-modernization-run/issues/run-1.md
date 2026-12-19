@@ -21,15 +21,15 @@ Labels for all twelve: `area: infra` and `run: modernization-2026-12`. Stage R1.
 
 **Title:** Modernization R1.1: make every check independent of how the editor is built
 
-- Seven pull requests while the build is still `cat`: closing tags into `legacy/foot.html`; tests for the untested paths; printed results turned into checks; browser tests over HTTP; `fp-ab` independent of the build and added to CI; the load-order measurement as a test; the React app taken out of the checks and the site.
-- **Done when** the built editor's sha256 equals its merge base's in the six pull requests that must not change it, no browser test loads a `file://` page, and `fp-ab` prints `60 identical, 0 different` the old way and the new way.
+- Ten pull requests while the build is still `cat`: the browser jobs in shards, with Dependabot paused (G0); closing tags into `legacy/foot.html` (G1); tests for the untested paths, including a cold start on data the released 0.6.0 editor wrote (G2); browser tests over HTTP (G3); `fp-ab` independent of the build and in its own CI job (G4); the load-order measurement as a test (G5); the React app taken out of the checks and the site (G6); printed results turned into checks (G7); TypeScript 7.1 or later (G8); a coverage report and property tests (G9).
+- **Done when** the built editor's sha256 equals its merge base's in the nine pull requests that must not change it (every one but G4), no browser test opens a `file:` address apart from four named checks of the one-file build, and `fp-ab` prints `60 identical, 0 different` the old way and the new way. G3 changes no reference image.
 - **Owner's yes needed:** none. The React files are deleted in R1.3.
 
 ## R1.2 (spike)
 
 **Title:** Modernization R1.2: throwaway trial of the Vite build and a desktop shell
 
-- A branch that is never merged. Seventeen pass criteria, ten for the build and seven for the shell.
+- A branch that is never merged. Nineteen pass criteria in R1.2, twelve for the build and seven for the shell. Two of the build criteria try the check-only tools (Biome or oxlint, and dependency-cruiser) that may replace hand-written proofs later.
 - **Done when** the report records a result for every criterion, and the six gating criteria pass: the Vite build, one section as a real module, the types-only proof, the import-completeness proof, and the two that test how modules import each other and how the core is typed.
 - **Owner's five minutes:** try Walk in the Mac build that CI produces.
 - **Then stop.** The run writes the go or no-go report and waits for the owner. Nothing past this stage starts without the answer.

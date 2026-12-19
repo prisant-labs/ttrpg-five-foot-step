@@ -16,7 +16,7 @@ This issue tracks the modernization of Five Foot Step. The plan is [docs/plans/2
 
 The goal is one maintainable, typed, modular codebase that serves the website and a desktop app for Mac and Windows. The DM has a working editor at every step.
 
-The work is two runs, Run 1 and Run 3. Accounts were once Run 2. They are now a separate plan that waits for the owner's decisions. Each run ends with a release that needs the owner's yes. Each stage below is a sub-issue.
+The work is two runs: Run 1 (web modernization) and Run 3 (the desktop app). Accounts are a separate plan that waits for the owner's decisions. Each run ends with a release that needs the owner's yes. Each stage below is a sub-issue.
 
 ### Run 1: web modernization
 

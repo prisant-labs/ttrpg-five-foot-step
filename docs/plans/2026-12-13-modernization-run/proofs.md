@@ -10,9 +10,9 @@ Every stage of [the modernization run plan](../2026-12-13-modernization-run.md) 
 
 ### P1 (unit tests and fingerprints)
 
-- **Command.** `npm test`, then `git diff --exit-code <start-sha> -- tests/fingerprints/generators.json`.
+- **Command.** `npm test`, then `git diff --exit-code <start-sha> -- tests/fingerprints/generators.json tests/fingerprints/settings-new.json tests/sweep/known-failures.txt tests/content/base.json`. The proof compares four files against the start commit. (start line, 2026-12-18)
 - **Pass.** Every test passes. The diff prints nothing and exits 0.
-- **What it proves.** The core gives the same 104 generated maps, the map sweep of 2,526 maps finds no new failure, and saves migrate as before.
+- **What it proves.** The core gives the same 158 pinned maps (104 in `generators.json` and 54 in `settings-new.json`). The unit sweep of 3,354 maps finds no new failure. `gen-ab` covers the 2,526 maps of the base settings. Saves migrate as before. (start line, 2026-12-18)
 - **What it cannot see.** Anything drawn. Anything in the editor's interface.
 
 ### P2 (first person, frame by frame)
@@ -26,18 +26,18 @@ Every stage of [the modernization run plan](../2026-12-13-modernization-run.md) 
 
 ### P3 (browser tests and reference screenshots)
 
-- **Command.** `npm run e2e` locally. On CI, the job `e2e (chromium)`.
+- **Command.** `npm run e2e` locally. On CI, the job `e2e (chromium)` until G0 shards it. The shard and gather jobs replace it from G0. (start line, 2026-12-18)
 - **Pass.** Every script exits 0. On Linux CI, the comparison reports no screenshot outside its tolerance.
-- **What it proves.** The editor starts, the tools behave, and 16 fixed states look the same.
-- **What it cannot see.** The comparison runs on Linux only, so a local pass says nothing about pixels. The 16 states do not open a file, export a PNG or restore an autosave. Stage R1.1 adds tests for those.
+- **What it proves.** The editor starts, the tools behave, and 18 fixed states look the same.
+- **What it cannot see.** The comparison runs on Linux only, so a local pass says nothing about pixels. The 18 states do not open a file, export a PNG or restore an autosave. Stage R1.1 adds tests for those.
 - **Refreshing a reference.** Only from the pull request's own CI run, with `npm run screenshots:fetch -- <PR number> --accept`, after looking at the difference. Never from Windows or macOS. Never to hide a difference nobody understands.
 - **From G7 in stage R1.1.** Every verdict a script prints is a check that fails the script. Before G7, `e2e/editor-regression.cjs` printed its undo, redo and file round-trip verdicts and exited 0 whatever they said.
-- **From F2 in stage R1.3.** `e2e/editor-fingerprints.cjs` computes the 104 generator fingerprints inside the built page and compares them with `tests/fingerprints/generators.json`. P1 runs the source. This runs the bundle the DM gets.
+- **From F2 in stage R1.3.** `e2e/editor-fingerprints.cjs` computes the fingerprints of all 158 pinned maps inside the built page and compares them with `tests/fingerprints/generators.json` and `tests/fingerprints/settings-new.json`. P1 runs the source. This runs the bundle the DM gets.
 
 ### P4 (in-app self-check)
 
-- **Command.** Part of P3. Five scripts call `Gridwalk.IO.selfCheck()`, counted at `66fbcdc`.
-- **Pass.** Every entry passes, and the number of entries equals the count recorded at stage R1.0. It was 11 at `66fbcdc`. From G7 both are checks that fail the script.
+- **Command.** Part of P3. Six scripts call `Gridwalk.IO.selfCheck()`: contact-sheets, creatures, door-types, painted-doors, prebuilts-firstperson and regression. (start line, 2026-12-18)
+- **Pass.** Every entry passes, and the number of entries equals the count recorded at stage R1.0. It returns 13 entries at the start commit. From G7 both are checks that fail the script.
 - **What it proves.** Every object has an icon and a sprite, and the tables agree with each other.
 
 ### P5 (size)

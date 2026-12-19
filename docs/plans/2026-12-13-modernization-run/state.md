@@ -22,7 +22,7 @@ Keep it to these lines. Leave a line out only when it has nothing to say.
 ```
 [<stage id> (<stage handle>) | lane <letter> | <date and time>]
 Event: <workflow finished | merged | lane stopped>: <pull request title, with its link>
-Proofs: tests <pass/fail> · fingerprints <unchanged/changed> · fp-ab <n identical, n different> · screenshots <n of 16> · self-check <n of the recorded count> · size <bytes> (<change>)
+Proofs: tests <pass/fail> · fingerprints <unchanged/changed> · fp-ab <n identical, n different> · screenshots <n of 18> · self-check <n of the recorded count> · size <bytes> (<change>)
 Extra proofs: <M1, M2, M3, B1 or B2 results, when the stage uses them>
 Undo point: <tag>
 Next: <the next pull request or stage>
