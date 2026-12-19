@@ -168,3 +168,20 @@ The owner accepted these six together, to let the art and content work (Bird's-e
 14. **The wait on High textures is lifted (D14).** The [first-person quality plan](research/2026-12-08-first-person-quality-plan.md) held the new High texture art until the owner had seen High at the table. The owner lifted that wait, and the [High-detail textures (#45)](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/45) have since shipped.
 15. **The size budget is 1,500,000 bytes (D15).** It was 750,000 bytes until 2026-12-12, when the owner raised it. Measured that day, the 700,950-byte editor downloads as about 199 KB compressed, parses and compiles in about 11 ms (88 ms with the CPU slowed four times), and opens in about 289 ms, mostly start-up work and not reading code. The budget stays as a tripwire against accidents such as an embedded picture or a pasted library. Every art and content pull request still reports the editor's size before and after in its description, so the room left is always visible. A pull request that adds more than 25 KB (25,600 bytes) says why in its description.
 16. **One early taste check, then no stops (D16).** Before art is redrawn across the library, one prototype round shows the shading approach on about ten objects and one creature, at Normal and High, in Bird's-eye and on the 2D map. The owner looks once. After that the art work runs to the end without stopping for each pull request, and the owner reviews it before the release.
+
+### Settled on 2026-12-13
+
+The owner decided these six while reviewing [the modernization plan](plans/2026-12-13-modernization-run.md). They set the direction of that plan. Nothing here is built yet, and the plan's open decisions (the OD numbers) stay open.
+
+17. **The single-file download is no longer a goal (D17).** This reverses "no build step" in [AGENTS.md](../AGENTS.md) and the "Phase 1 stays one file" reasoning in [HISTORY.md](HISTORY.md). Both documents still say the old thing until the run changes them. The 1,500,000-byte budget of D15 (size budget) becomes a bundle-size budget.
+18. **Modernize the phase 1 editor in place, with no React (D18).** The phase 2 code is retired, and only what earns its place is kept. This changes the assumption behind D4 (phase 1 first): there is no later port to wait for. The plan proposes closing or reshaping the four phase 2 backlog rows. Those issues stay open until the owner confirms.
+19. **The backend is Supabase (D19).** Sign-in is by email link, Google or Discord, with no passwords. This is decided but not started. The accounts plan, [docs/plans/2026-12-18-accounts.md](plans/2026-12-18-accounts.md), is not approved, and nothing in it is scheduled.
+20. **Sharing means a read-only share link to any saved map, plus favorites (D20).** Viewers can copy a shared map. A public gallery and sharing with named people are out of scope. This covers [#81 (share any map as a link)](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/81). It is decided but not started, for the same reason as D19, and #81 stays open.
+21. **The desktop app works fully offline with no account (D21).** Accounts stay optional everywhere.
+22. **Bird's-eye moves into the Vite project and upgrades to the current three.js (D22).** It leaves three.js r128 on a CDN for the npm package. The visual add-ons are follow-on work. This is stage R1.8 of the modernization plan.
+
+Pricing is undecided. The run builds nothing that depends on it.
+
+### Settled on 2026-12-14
+
+23. **The modernization run stops after the spike, for a go or no-go (D23).** Run 1 stops after stage R1.2 (spike). The owner then chooses to continue, to continue a smaller cut, or to stop, with measured costs in hand. The first slice, stages R1.0 to R1.2, is built to stand on its own. The first-person freeze and the content pause move from R1.1 to the go. On 2026-12-18 the owner approved the first slice, stages R1.0 to R1.2. The run stops after R1.2 for a go or no-go, and nothing past R1.2 starts before the owner's answer.

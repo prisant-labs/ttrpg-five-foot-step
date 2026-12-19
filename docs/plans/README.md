@@ -11,7 +11,7 @@ Plans for work that the owner has approved and that is ready to build. A plan ma
 | [The rail layout](2026-12-11-rail-layout.md) | Done | [#83](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/83) | L |
 | [Art and content run](2026-12-12-art-content-run.md) | Rows 5 to 7, 10, 11, 14 to 19, 21 and 29 to 37 | [#103](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/103), tracking | One long session |
 | [Rotate badge on a just-placed object](2026-12-12-rotate-badge.md) | Proposed, not approved | none | S |
-| [Modernization run: typed modules and a desktop app](2026-12-13-modernization-run.md) | Proposed, not approved | none | Two long runs. To start it, open [START-HERE.md](2026-12-13-modernization-run/START-HERE.md). |
+| [Modernization run: typed modules and a desktop app](2026-12-13-modernization-run.md) | First slice (stages R1.0 to R1.2) approved by the owner on 2026-12-18. The run stops after R1.2 for a go or no-go. | [#203](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/203), tracking | Two long runs. To start it, open [START-HERE.md](2026-12-13-modernization-run/START-HERE.md). |
 | [Accounts: sign-in, cloud save, share links and favorites](2026-12-18-accounts.md) | Proposed, not approved; the owner has decisions to make first | none | One long run, after the modernized editor is released or on a route the owner chooses |
 
 ## Building the next release
