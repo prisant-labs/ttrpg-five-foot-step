@@ -703,7 +703,7 @@ No limit on the number of levels was found in the code.
 
 ## 17. The phase 2 app
 
-The phase 2 app is a rebuild on Vite, React, TypeScript, PixiJS and React Three Fiber. It is paused by decision D4 (phase 1 first) in [TRANSITION.md](TRANSITION.md). It still builds and passes its tests. On the website it sits under `/next/`.
+The phase 2 app is a rebuild on Vite, React, TypeScript, PixiJS and React Three Fiber. It is paused by decision D4 (phase 1 first) in [TRANSITION.md](TRANSITION.md). It still builds and passes its tests. It is not published: `/next/` on the website is a short page that sends visitors to the editor.
 
 It shares the phase 1 editor's data core, so it reads and writes the same save files and runs the same generators.
 

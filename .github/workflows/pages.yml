@@ -1,6 +1,6 @@
 # Publishes the GitHub Pages site assembled by `npm run build:site`:
 #   /                        phase 1 editor
-#   /next/                   phase 2 app
+#   /next/                   a page that sends visitors to the editor (the phase 2 app is not published)
 #   /prototypes/style-lab/   Style Lab
 #   /prototypes/spike3d/     3D Spike
 #

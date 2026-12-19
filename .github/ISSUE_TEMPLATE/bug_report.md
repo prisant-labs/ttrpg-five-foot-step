@@ -1,10 +1,10 @@
 ---
 name: Bug report
-about: Something in the editor or the app does not work as expected
+about: Something in the editor does not work as expected
 labels: bug
 ---
 
-**Which app?** Phase 1 editor (the single HTML file) or phase 2 app (`/next/`)
+**Where did you open the editor?** On the website, or from the single HTML file on your computer
 
 **What happened?**
 

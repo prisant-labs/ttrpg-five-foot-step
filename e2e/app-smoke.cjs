@@ -1,4 +1,4 @@
-// Browser smoke test of the phase 2 app: paint, undo, samples, 3D overview, walk, open a door. Run `npm run build` first (npm run e2e:app does).
+// Browser smoke test of the phase 2 app: paint, undo, samples, 3D overview, walk, open a door. Run `npm run build` first. No npm script or CI step runs this file now: `npm run e2e:app` was removed.
 const { chromium } = require('playwright');
 (async () => {
   require('fs').mkdirSync('e2e/out', { recursive: true });

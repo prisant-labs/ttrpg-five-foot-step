@@ -1,4 +1,4 @@
-# Browser tests for both apps: run on pull requests that change more than docs, or by hand from the Actions tab.
+# Browser tests for the phase 1 editor: run on pull requests that change more than docs, or by hand from the Actions tab.
 name: Browser tests
 
 on:

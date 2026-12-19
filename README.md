@@ -35,19 +35,18 @@ Browser tests use Playwright. CI runs them on every pull request that changes mo
 ```
 npx playwright install chromium     # or set CHROME_PATH to an installed Chrome
 npm run e2e                         # phase 1 editor
-npm run e2e:app                     # phase 2 app
 ```
 
 They print results and write screenshots to `e2e/out/`, including contact sheets of every prebuilt and of the newer icons, sprites and settings. A green browser run proves that nothing crashed. On Linux, including CI, it also compares 18 stable screenshots with reference images in `e2e/reference/`. A person still has to look at the rest. [docs/TESTING.md](docs/TESTING.md) explains what to run when, what each test proves, and how to download the screenshots from a pull request.
 
 ## Website
 
-`npm run build:site` builds both apps and assembles one static site in `_site/`. Every page uses relative paths, so the site works at a domain root or under a subpath.
+`npm run build:site` builds the phase 1 editor and assembles one static site in `_site/`. The phase 2 app is not published. Every page uses relative paths, so the site works at a domain root or under a subpath.
 
 | Path | What is there |
 |---|---|
 | `/` | The phase 1 editor, the tool to use at the table |
-| `/next/` | The phase 2 app, a preview of the rebuild |
+| `/next/` | A short page that sends visitors to the editor |
 | `/prototypes/style-lab/` | The Style Lab |
 | `/prototypes/spike3d/` | The 3D Spike, which is the Bird's-eye viewer, with its own sample maps (it loads three.js from `vendor/three.min.js` on the same site) |
 
@@ -72,14 +71,14 @@ Content is data. A floor, an object, a setting or a prebuilt is a table entry, a
 ## Layout
 
 ```
-legacy/            Phase 1 editor sources: nine sections plus head.html
+legacy/            Phase 1 editor sources: nine sections plus head.html and foot.html
 src/core/          The shared data core (generated) and its TypeScript contract
 src/store.ts       One zustand store; every edit goes through the op history
 src/render2d/      PixiJS editor view
 src/render3d/      React Three Fiber view
 tests/             Vitest unit tests, pinned generator fingerprints, the map sweep and the share-link fuzzer
-e2e/               Playwright scripts for both apps, and reference/ screenshots
-public/maps/       The 15 sample maps as JSON
+e2e/               Playwright scripts for the phase 1 editor, the local server they use, and reference/ screenshots
+tests/fixtures/maps/  The 15 sample maps as JSON, read by the unit tests
 prototypes/        style-lab/ and spike3d/
 scripts/           sync-core, build-legacy, build-site, create-issues, fp-ab
 docs/              TRANSITION, ROADMAP, TESTING, FIRST-PERSON, SCHEMA, HISTORY, BACKLOG, research/

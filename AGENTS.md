@@ -16,7 +16,8 @@ Both share one data core. `src/core/gridwalk-core.js` is GENERATED from `legacy/
 ```
 npm install
 npm run dev            # phase 2 app
-npm test               # vitest: schema, migration, generators, prebuilts, history, collision, generator fingerprints, map sweep, share-link fuzzing
+npm test               # vitest: schema, migration, generators, prebuilts, history, collision, generator fingerprints, map sweep, share-link fuzzing, property tests, load order
+npm run coverage       # the same tests with a coverage report in the terminal and in coverage/; it reports only, sets no threshold and is not part of check
 npm run typecheck
 npm run build          # phase 2 production build into dist/
 npm run build-legacy   # phase 1 editor into dist-legacy/gridwalk.html; fails over the 1,500,000-byte size budget
@@ -25,15 +26,14 @@ npm run check          # typecheck + test + build + build-legacy. Run before eve
 npm run fingerprints:update  # rewrite tests/fingerprints/generators.json; only after an owner-requested generator change (rule 3), with a CHANGELOG line. A literal hash in the test (FROZEN_SHA256) refuses it otherwise: docs/TESTING.md has the steps
 npm run sweep:update   # rewrite tests/sweep/known-failures.txt; only when a known generator bug was fixed, never to hide a new one
 npm run build:site     # assemble the GitHub Pages site into _site/ (runs both builds first)
-npm run e2e            # browser checks of the phase 1 editor (needs Chromium, see below); on Linux also compares 18 screenshots with e2e/reference/
+npm run e2e            # browser checks of the phase 1 editor, opened over a local server (needs Chromium, see below); on Linux also compares 18 screenshots with e2e/reference/
 npm run screenshots:fetch -- <PR number>  # download a PR's CI screenshots and list those that differ; add --accept to refresh just those references
 npm run screenshots:accept -- <folder>  # refresh all 18 references from a downloaded e2e-screenshots artifact (never from Windows or macOS)
-npm run e2e:app        # browser smoke test of the phase 2 app
-npm run fp-ab          # builds main and this checkout; Normal first person must draw byte-identical frames (prints 60 identical, 0 different)
+npm run fp-ab          # builds the baseline in scripts/fp-ab.baseline (main today) and this checkout; Normal first person must draw byte-identical frames (prints 60 identical, 0 different)
 npm run gen-ab         # generates every base setting over the whole map-sweep matrix with origin/main's core and this checkout's, ids included; must print 0 different (an argument names another ref)
 ```
 
-Browser tests use Playwright. Either `npx playwright install chromium` once, or set `CHROME_PATH` to an installed Chrome. They print results and write screenshots to `e2e/out/`; look at the screenshots when a change is visual.
+Browser tests use Playwright. Either `npx playwright install chromium` once, or set `CHROME_PATH` to an installed Chrome. They print results and write screenshots to `e2e/out/`; look at the screenshots when a change is visual. Every browser script opens the editor from a local server (`e2e/serve.cjs`, port 4791), except four named checks of the one-file editor opened from disk (`FILE_EXCEPTIONS` in `e2e/browser.cjs`). Set `FFS_E2E_PORT` to give a script another port, so two different scripts can run at once. Set `FFS_E2E_SOFTWARE=1` to draw on the CPU for a local pixel comparison.
 
 ## Where things live
 
@@ -47,10 +47,13 @@ legacy/05-raycaster.js   first person: textures, sprites (SPRITES), doors, hazar
 legacy/06-generators.js  seeded map generators and sample maps
 legacy/07-ui.js          panels, dialogs, shortcuts
 legacy/08-io.js          save, load, export, autosave, the in-app self-check
+legacy/head.html, foot.html   the page's opening HTML and CSS (head) and its closing tags (foot), around the nine sections
 src/core/                generated core + hand-written types (gridwalk-core.d.ts) + nav.ts
 src/store.ts             zustand store; every edit goes through the op history
 src/render2d/            PixiJS view        src/render3d/   React Three Fiber view
 tests/                   vitest             e2e/            Playwright scripts
+e2e/serve.cjs            the local server every phase 1 browser script opens the editor from
+scripts/fp-ab.baseline   the one word or commit id that npm run fp-ab compares with
 prototypes/              Style Lab and the three.js 3D spike (reference only)
 docs/                    FEATURES.md, ARCHITECTURE.md, SCHEMA.md, ROADMAP.md, TESTING.md, FIRST-PERSON.md, RELEASING.md, HISTORY.md, BACKLOG.md, TRANSITION.md, research/ (dated reports), plans/ (approved build plans), learn/ (living learning guides)
 ```

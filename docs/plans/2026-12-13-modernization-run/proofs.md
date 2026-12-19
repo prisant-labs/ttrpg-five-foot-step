@@ -21,12 +21,12 @@ Every stage of [the modernization run plan](../2026-12-13-modernization-run.md) 
 - **Pass.** The last line is `60 identical, 0 different`.
 - **What it proves.** Normal first person draws the same pixels as the baseline in 60 fixed frames.
 - **What it cannot see.** High detail. Bird's-eye. The 2D map. Any frame outside the 60.
-- **Note.** Until the go, the tool compares `main` with the checkout, and a person or an agent runs it by hand. From F1 in stage R1.3 until the conversions of R1.6 are merged, it compares the frozen `<baseline>` with the checkout, and CI runs it too. After that it compares `main` with the checkout again, by hand. From F3 in stage R1.3 the tool can build a baseline commit with Vite, so the baseline can still move after the old build script is deleted.
+- **Note.** Until the go, the tool compares `main` with the checkout, and a person or an agent runs it by hand. The CI job `fp-ab` has existed since G4, and it ends at once while `scripts/fp-ab.baseline` says `main`. From F1 in stage R1.3 until the conversions of R1.6 are merged, it compares the frozen `<baseline>` with the checkout, and CI runs it too. After that it compares `main` with the checkout again, by hand. From F3 in stage R1.3 the tool can build a baseline commit with Vite, so the baseline can still move after the old build script is deleted.
 - **Exception.** D12 (art pull requests may change Normal first person) does not apply to any pull request in this run. No conversion pull request redraws art.
 
 ### P3 (browser tests and reference screenshots)
 
-- **Command.** `npm run e2e` locally. On CI, the job `e2e (chromium)` until G0 shards it. The shard and gather jobs replace it from G0. (start line, 2026-12-18)
+- **Command.** `npm run e2e` locally. On CI, the jobs `e2e (chromium 1/2)` and `e2e (chromium 2/2)` run the scripts, and the job `e2e (chromium screenshots)` runs the comparison. G0 replaced the job `e2e (chromium)` with them. The WebKit jobs are `e2e (webkit 1/2)` and `e2e (webkit 2/2)`, and the Firefox job is `e2e (firefox)`. (G0 merged on 2026-12-18)
 - **Pass.** Every script exits 0. On Linux CI, the comparison reports no screenshot outside its tolerance.
 - **What it proves.** The editor starts, the tools behave, and 18 fixed states look the same.
 - **What it cannot see.** The comparison runs on Linux only, so a local pass says nothing about pixels. The 18 states do not open a file, export a PNG or restore an autosave. Stage R1.1 adds tests for those.
