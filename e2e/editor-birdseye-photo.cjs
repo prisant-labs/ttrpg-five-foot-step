@@ -151,11 +151,12 @@ async function main() {
       console.log('PASS ' + label);
     }
     await fly(frame,true);
-    if (E2E.name === 'webkit') {
-      // WebKit, like Safari, does not focus a button on a mouse click, so Enter reaches the any-key stop instead of the button.
-      // The flight still stops; the check below proves it, and the keyboard-focused Fly checks further down still press the button.
-      assert.notEqual(await page.evaluate(() => document.activeElement.id), 'btnFly3d', 'WebKit leaves focus off a clicked button');
-      E2E.skip('Enter on mouse-focused Fly presses the button', 'a click does not focus a button, as in Safari');
+    const clickFocus = await page.evaluate(() => document.activeElement.id);
+    if (E2E.name === 'webkit' && clickFocus !== 'btnFly3d') {
+      // WebKit on Windows, like Safari, does not focus a button on a mouse click (WebKit on Linux does), so Enter reaches the
+      // any-key stop instead of the button. The flight still stops; the check below proves it, and the keyboard-focused Fly
+      // checks further down still press the button.
+      E2E.skip('Enter on mouse-focused Fly presses the button', 'a click left focus on ' + (clickFocus || 'the page') + ', as in Safari');
       await keyStops('Enter', 'Enter after clicking Fly stops the flight', 'gridwalk:stop');
     } else {
       await keyStops('Enter', 'Enter on mouse-focused Fly toggles the flight off', 'gridwalk:fly');

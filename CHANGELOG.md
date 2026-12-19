@@ -14,7 +14,7 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ### For developers
 
-- `e2e/editor-birdseye-photo.cjs` passes in WebKit again. In WebKit, a click does not move focus to a button, as in Safari, so pressing Enter after clicking Fly stops the flight through the any-key stop. The script now expects that path in WebKit and still checks the button path in Chromium and Firefox. A new check at every bar width posts a message, narrows the window and fails if the message overlaps a bar button.
+- `e2e/editor-birdseye-photo.cjs` passes in WebKit again. WebKit on Windows, like Safari, does not move focus to a clicked button (WebKit on Linux does), so pressing Enter after clicking Fly stops the flight through the any-key stop. The script now follows where focus really lands in WebKit, and it still requires the button path in Chromium and Firefox. A new check at every bar width posts a message, narrows the window and fails if the message overlaps a bar button.
 
 ## [0.6.0] - 2026-12-15
 
