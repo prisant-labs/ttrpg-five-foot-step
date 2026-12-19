@@ -1,0 +1,43 @@
+# SPIKE ONLY, never merged. Temporary workflow of the build-a trial (stage R1.2). Runs on a push to this branch only, on ubuntu-latest only.
+name: Spike build A
+
+on:
+  push:
+    branches: [spike/modernization-build-a]
+
+permissions:
+  contents: read
+
+jobs:
+  # S-B3: build twice on Linux, compare the two, and print every output file's sha256 for the comparison with the Windows build.
+  hashes:
+    name: build hashes (linux)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - name: Build twice
+        run: |
+          npm run build:vite
+          mv dist-vite dist-vite-first
+          npm run build:vite
+          npm run build:vite:module
+          mv dist-vite-module dist-vite-module-first
+          npm run build:vite:module
+      - name: sha256 of every output file
+        run: |
+          echo "--- step 1 (nine joined sections), first build"; node scripts/spike-hashes.cjs dist-vite-first
+          echo "--- step 1, second build"; node scripts/spike-hashes.cjs dist-vite
+          echo "--- step 2 (04-render2d.js as a module), first build"; node scripts/spike-hashes.cjs dist-vite-module-first
+          echo "--- step 2, second build"; node scripts/spike-hashes.cjs dist-vite-module
+          node scripts/spike-hashes.cjs dist-vite-first | sed 's/dist-vite-first/X/' > /tmp/a1.txt
+          node scripts/spike-hashes.cjs dist-vite | sed 's/dist-vite/X/' > /tmp/a2.txt
+          node scripts/spike-hashes.cjs dist-vite-module-first | sed 's/dist-vite-module-first/X/' > /tmp/b1.txt
+          node scripts/spike-hashes.cjs dist-vite-module | sed 's/dist-vite-module/X/' > /tmp/b2.txt
+          diff /tmp/a1.txt /tmp/a2.txt && echo "LINUX step 1: two builds are byte-identical"
+          diff /tmp/b1.txt /tmp/b2.txt && echo "LINUX step 2: two builds are byte-identical"
