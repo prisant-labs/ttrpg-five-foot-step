@@ -35,7 +35,7 @@ This stage does not start without the owner's go, OD-12 (one-file copy) and OD-1
 - RULES: Change no file under `legacy/`. The joined module must run the sections in one scope, exactly as the `cat` build does. Keep `base: "./"` so the site works under a subpath. Use `build.rolldownOptions`, not the deprecated `rollupOptions` alias. Fetch current Vite documentation through Context7 before using any option. Do not edit an allow-file after F1.
 - RULES for F2:
   1. Add a test that fails when `index.html` and `legacy/head.html` differ in anything but the script tag.
-  2. Compare the builds with each other, not only with the references. In one CI job, take the 16 screenshots from the old build and from the Vite build, and require each pair to be identical with no tolerance.
+  2. Compare the builds with each other, not only with the references. In one CI job, take the 18 screenshots from the old build and from the Vite build, and require each pair to be identical with no tolerance.
   3. `e2e/editor-fingerprints.cjs` computes the 104 generator fingerprints inside the built page, through `window.Gridwalk.Generators`, the way `tests/fingerprints.test.ts` computes them. It compares them with `tests/fingerprints/generators.json`. The unit tests import the source; the DM runs the minified bundle; this test is the one that covers the bundle.
   4. Run `npm run fp-ab` once more with High detail pinned, against the Vite build. Record the result.
 - RULES for F3: `e2e/site-smoke.cjs` serves `_site/` under the path `/ttrpg-five-foot-step/` and checks the editor, the Bird's-eye page and the redirect pages. Show once that `fp-ab` builds a baseline from a commit that has no `scripts/build-legacy.sh`; use a scratch branch for the demonstration.
@@ -45,7 +45,7 @@ This stage does not start without the owner's go, OD-12 (one-file copy) and OD-1
 
 ## Gates
 
-- F2: in one CI run, both targets pass, the 16 pairs are identical, and the fingerprints match inside the built page.
+- F2: in one CI run, both targets pass, the 18 pairs are identical, and the fingerprints match inside the built page.
 - F3: `npm run fp-ab` with the Vite build as candidate prints `60 identical, 0 different`.
 - The owner's go, OD-12 (one-file copy) and OD-18 (content pause) are quoted in the state file before F1 starts.
 - If a screenshot differs between the two targets, stop after one retry. Do not refresh a reference.
