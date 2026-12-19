@@ -15,8 +15,7 @@ const check = (name, ok, detail) => { console.log((ok ? 'PASS' : 'FAIL') + ': ' 
   const errors = [];
   page.on('console', (m) => { if (E2E.ignoreConsole(m)) return; if (m.type() === 'error' || m.type() === 'warning') errors.push(m.type() + ': ' + m.text()); });
   page.on('pageerror', (e) => errors.push('pageerror: ' + e.message));
-  await page.goto('file://' + path.resolve('dist-legacy/gridwalk.html'));
-  await page.waitForTimeout(500);
+  await E2E.openEditor(page);
   const G = (fn, arg) => page.evaluate(fn, arg);
   await page.click('#new-blank'); await page.click('#new-create'); await page.waitForTimeout(200);
   const box = await page.locator('#cv').boundingBox();

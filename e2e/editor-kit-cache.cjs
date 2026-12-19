@@ -24,7 +24,7 @@ const check = (name, ok, detail) => { console.log((ok ? 'PASS' : 'FAIL') + ': ' 
   const errors = [];
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text().slice(0, 300)); });
   page.on('pageerror', (e) => errors.push('pageerror: ' + e.message));
-  await page.goto('file://' + path.resolve('dist-legacy/gridwalk.html')); await page.waitForTimeout(400);
+  await E2E.openEditor(page);
   await page.click('#new-create');
 
   // 1. Every kit object, four styles, two zooms, four turns: the bypass draw first, then the first, second and third cached draws of a fresh look.

@@ -4,7 +4,6 @@
 require('fs').mkdirSync('e2e/out', { recursive: true });
 const E2E = require('./browser.cjs');
 const path = require('path'), fs = require('fs');
-const FILE = path.resolve('dist-legacy/gridwalk.html');
 let failed = 0;
 const check = (name, ok, detail) => { console.log((ok ? 'PASS' : 'FAIL') + ': ' + name + (detail !== undefined && !ok ? ' (' + (typeof detail === 'string' ? detail : JSON.stringify(detail)) + ')' : '')); if (!ok) failed++; };
 const save = (name, url) => fs.writeFileSync('e2e/out/' + name, Buffer.from(url.split(',')[1], 'base64'));
@@ -16,7 +15,7 @@ const save = (name, url) => fs.writeFileSync('e2e/out/' + name, Buffer.from(url.
   const page = await ctx.newPage();
   page.on('console', (m) => { if (m.type() === 'error' && !E2E.ignoreConsole(m)) errors.push(m.text().slice(0, 300)); });
   page.on('pageerror', (e) => errors.push('pageerror: ' + e.message));
-  await page.goto('file://' + FILE); await page.waitForTimeout(400); await page.click('#new-create');
+  await E2E.openEditor(page); await page.click('#new-create');
   const G = (fn, a) => page.evaluate(fn, a);
 
   /** Words that end a paragraph or a label alone on their last line (a one-word last line is a runt). */
