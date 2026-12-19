@@ -84,7 +84,7 @@ Things to decide at this point:
 - **CI.** `.github/workflows/ci.yml` runs on every push to `main` and every pull request, with no setup: it checks the generated core is in sync, then runs `npm run check`.
 - **Browser tests in CI.** `.github/workflows/e2e.yml` runs on every pull request that changes more than docs, and by hand from the Actions tab. It uploads the screenshots as an `e2e-screenshots` artifact. A green run means nothing crashed; a person still has to look at the pictures (see [TESTING.md](TESTING.md)). It first passed on GitHub on 2026-12-08, in about two and a half minutes.
 - **A public URL for the editor.** `.github/workflows/pages.yml` publishes the site that `npm run build:site` assembles: the phase 1 editor at the site root, a page at `/next/` that sends visitors to the editor, and the prototypes under `/prototypes/`. (Changed on 2026-12-06 from the handoff layout, which put phase 2 at the root and the editor at `/editor/`. Changed again on 2026-12-18: the phase 2 app, which `/next/` used to serve, is no longer published.) Turn it on in the repo's Settings, Pages, Source: GitHub Actions, then run the workflow by hand. As far as I know, Pages on a private repo needs a paid GitHub plan.
-- **Dependabot** is configured to propose updates for npm packages and GitHub Actions weekly. Delete `.github/dependabot.yml` if you do not want the pull requests.
+- **Dependabot** is configured to propose updates for npm packages and GitHub Actions weekly. Its npm updates are paused during the modernization run (`open-pull-requests-limit: 0` in `.github/dependabot.yml`). Delete `.github/dependabot.yml` if you do not want the pull requests.
 
 ## Step 4: your first Claude Code session
 

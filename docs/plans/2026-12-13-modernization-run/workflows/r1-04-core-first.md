@@ -2,7 +2,7 @@
 
 > **Amended on 2026-12-18.** Read [the amendments](amendments-2026-12-18.md) before this file. Every row there that names this stage, or one of its pull requests, applies. Where the two differ, the amendments win.
 
-> **Corrected after the spike on 2026-12-19.** Spike criteria S-B9 and S-B10 tried this stage's route on a throwaway branch. Imports with no file extension resolved, and `npm run typecheck` and `npm test` passed with `allowJs` off and `gridwalk-core.d.ts` unchanged. Step 4 below is corrected. The trial also had to edit `tests/pack-sewers.test.ts` and `tests/section-deps.test.ts`, as rows X-1 and X-10 of the amendments say. The results are in [the spike report](../../../research/2026-12-19-modernization-spike.md).
+> **Corrected after the spike on 2026-12-19.** Spike criteria S-B9 and S-B10 tried this stage's route on a throwaway branch. Imports with no file extension resolved, and `npm run typecheck` and `npm test` passed with `allowJs` off and `gridwalk-core.d.ts` unchanged. Step 4 below is corrected. The move forces edits to `tests/pack-sewers.test.ts` (row X-1 of the amendments) and to `tests/section-deps.test.ts` (row X-10, which names it as the test G5 built on the load-order audit), so C1 lists both among its files. The results are in [the spike report](../../../research/2026-12-19-modernization-spike.md).
 
 Plan: [stage R1.4](../../2026-12-13-modernization-run.md#r14-core-first-the-four-core-files-become-real-modules). Shared rules: [README.md](README.md).
 
@@ -39,7 +39,7 @@ Shape A, two invocations: C0, then C1.
   6. Delete `scripts/sync-core.mjs`, `scripts/build-legacy.sh`, `legacy/head.html`, `legacy/foot.html`, the `sync-core` and `build-legacy` scripts, the old-build target of the browser tests, the test that compared `index.html` with `head.html`, and the step "Generated core is in sync with legacy/" in `.github/workflows/ci.yml`.
   7. In `AGENTS.md`, remove `npm run sync-core` and `npm run build-legacy` from the commands, and the sentence that says never to edit the generated core by hand.
 - RULES: Keep the CI job id `build-and-test`; branch protection names it. Do not create `src/core/index.js` or `src/core/index.d.ts`; `index.ts` already exists. Do not edit `src/core/index.ts`, `src/core/nav.ts` or `src/core/gridwalk-core.d.ts`. `scripts/fp-ab.cjs` must still build the baseline from git history; F3 gave it the means. Do not edit an allow-file.
-- ALREADY RULED OUT: Two pull requests for the move and the deletions. `sync-core.mjs` and the `cat` build both read the four files, so moving them breaks both at once. Requiring the export lists to be equal; the editor's sections use names the generated core never exported. Turning `allowJs` on here; it arrives with T0.
+- ALREADY RULED OUT: Two pull requests for the move and the deletions. `sync-core.mjs` and the `cat` build both read the four files, so moving them breaks both at once. Requiring the new modules' export lists to equal the generated core's (step 3 expects extras), because the editor's sections use names the generated core never exported. Only the hand-written `src/core/gridwalk-core.js` must match the generated file's names exactly (step 4). Turning `allowJs` on here; it arrives with T0.
 - PROOFS: M1 for each of the four files. M2 for every module. P1 to P7. P1 carries the weight: the fingerprints and the map sweep run on the new modules. P6 matters here too: `npm run typecheck` must pass with the tests still typed by `gridwalk-core.d.ts`.
 
 ## Gates

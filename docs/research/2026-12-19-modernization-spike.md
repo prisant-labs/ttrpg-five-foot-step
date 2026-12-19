@@ -71,7 +71,7 @@ The corrections the judge names (confidence: high for the import convention, med
 
 - **Import convention.** Imports between modules carry no file extension. A `.js` importer still resolves a target that was renamed to `.ts`, under `vite build`, `vitest` and `tsc` with `allowJs` on.
 - **Type route for stage R1.4.** The plan's route works: `allowJs` off, with a hand-written `gridwalk-core.js` behind the unchanged `gridwalk-core.d.ts` (S-B10 passes). That file must list the names explicitly, because `export *` leaks internal names.
-- **Type route for stage R1.6.** Task T0 turns `allowJs` on, as the plan already says. In the same pull request it deletes the `@ts-expect-error` directive at `tests/backlog-page.test.ts` line 4, which `allowJs` makes unused (TS2578). No conversion may run with `allowJs` off before task T11, because a typed `.ts` file that imports an untyped `.js` sibling fails with TS7016.
+- **Type route for stage R1.6.** Task T0 turns `allowJs` on, as the plan already says. In the same pull request it deletes the `@ts-expect-error` directive at `tests/backlog-page.test.ts` line 4, which `allowJs` makes unused (TS2578). No conversion may run with `allowJs` off before task T11, because a typed `.ts` file that imports an untyped `.js` sibling fails with TS7016. The review of this report added one step that the verdict does not name: T11, which turns `allowJs` off again, must put the directive back, because `scripts/backlog-page.mjs` stays JavaScript and has no types without `allowJs` (medium confidence, reasoned from the code, not run).
 - **Dependency rule.** Do not turn on dependency-cruiser's `js-not-to-ts` rule as a failing check before T11 (see S-B12 below).
 
 ## The tool chosen for each check
@@ -80,7 +80,7 @@ Stage R1.3's first pull request (F1) may not start without this record. It keeps
 
 ### S-B11: the M2 check (`check:imports`)
 
-**Chosen tool: oxlint 1.98.0 (MIT).** It catches every planted case with plain configuration, so no hand-written fallback is needed. Confidence: high, from the case table at `5f03938` on `spike/modernization-build-b`.
+**Chosen tool: oxlint 1.98.0 (MIT).** It catches every planted case with plain configuration, so no hand-written fallback is needed. Confidence: high, from the case table at `5f03938` on `spike/modernization-build-b`. The cases ran on a scratch copy with four sections, about 2,500 lines, not on all nine modules. So F1 must also show a clean oxlint run on the real modules.
 
 | Case | oxlint | Biome 2.6.11 | Type checker with `checkJs` |
 |---|---|---|---|
@@ -90,7 +90,7 @@ Stage R1.3's first pull request (F1) may not start without this record. It keeps
 | Platform rule 11, bare globals (`localStorage`, `sessionStorage`, `showOpenFilePicker`, `FileReader`, `location`, `history`) | 6 of 6 (`no-restricted-globals`) | 6 of 6 | 6 of 6 |
 | Platform rule 11, members (`window.open`, `window.localStorage`, `window.location`, `window.history`, `navigator.clipboard`) | 5 of 5 (`no-restricted-properties`) | 5 of 5, with a GritQL plugin | 5 of 5, with hand-narrowed `window` and `navigator` types |
 
-Biome is rejected for M2. Its `noUndeclaredVariables` treats browser globals as declared, which contradicts the plan's first choice in section 5b. The type checker catches everything, but only with an error-text filter and hand-narrowed types. F1 keeps the planted `History` test, so that a browser environment added later fails the check. One case was not tested, and it is blind for every tool: names reached by string, such as `window["Editor"]`, and computed access such as `window["open"]`.
+Biome is rejected for M2, because its case table shows it missing both cases above. This reverses the plan's first choice in section 5b. The trial explains the miss by Biome's `noUndeclaredVariables` rule treating browser globals as declared; the re-run checked the table, not that explanation. The type checker catches everything, but only with an error-text filter and hand-narrowed types. F1 keeps the planted `History` test, so that a browser environment added later fails the check. One case was not tested, and it is blind for every tool: names reached by string, such as `window["Editor"]`, and computed access such as `window["open"]`.
 
 ### S-B12: the dependency check (`check:deps`)
 
@@ -143,7 +143,7 @@ Five things would change or qualify the recommendation:
 | S-D2, Mac pointer lock. This decides OD-2, and Electron only if it fails. | The owner's try, below. |
 | S-D4 and S-D5 on the Mac (native Save and Open, and the second Bird's-eye window). | The same try. |
 | Whether the owner accepts the MPL-2.0 Rust crates beside the AGPL licence. | The owner decides. |
-| Linux and macOS runs of S-B5, S-B7, S-B9 and S-B10. | Not run. F1's CI will settle them. The risk is low, because the tools do not depend on the operating system. |
+| Linux and macOS runs of S-B5, S-B7, S-B9 and S-B10. | Not run. F1's CI runs on Linux only, so it settles the Linux half. The project has no macOS CI job, so the macOS half stays not determined. The risk is low, because the tools do not depend on the operating system. |
 | The content of the one HUD-sized box that differs between two Windows runs of one build (S-B4, 2 frames, 28 by 22 pixels). | Open the two screenshots and look. Its content is inferred to be a frame counter, but nobody showed it. |
 | High-texture parity, the network count on a `file:` page, and the share-link target, all against the Vite build. | Unproven until the HTTP variants of G3 and the texture hook of F2 exist (rows X-8 and X-9 of the run's amendments). |
 | The Electron trial. | Not run and not needed, unless S-D2 fails on the Mac. |
@@ -201,15 +201,15 @@ These items come from the judge's design paragraph and the trials' findings. Eac
 
 **Tauri plugins expose no JavaScript globals.** With `withGlobalTauri`, `window.__TAURI__.dialog`, `.fs` and `.deepLink` were not defined in these versions. The shell calls plugin commands through `core.invoke`, or an editor build bundles the `@tauri-apps/plugin-*` packages. The Bird's-eye window needs an `on_new_window` handler that returns Create.
 
-**One conflict for the reference check at a go.** S-B4 needed `build.cssMinify: false` to keep the style block byte for byte. The R1.3 outline lists "turning minification off" under ALREADY RULED OUT, in the form "Turning minification off to make outputs comparable". The two statements conflict. The orchestrator or the owner must settle which one stands before F2 builds the page. This report does not settle it.
+**One wording question, now settled in the R1.3 outline.** S-B4 needed `build.cssMinify: false` to keep the style block byte for byte. The R1.3 outline listed "Turning minification off to make outputs comparable" under ALREADY RULED OUT. Read with its reason, which is that the fingerprint test and the screenshots cover the bundle, that line is about the JavaScript bundle, so the two do not conflict in intent. But the line did not say so, and F2 did not mention the setting. This pull request makes the outline say both: the ruled-out line now names JavaScript minification, and the F2 row sets `build.cssMinify: false` for CSS only.
 
 ## Corrections made to the outlines in this pull request
 
-The plan's gate says the briefs of stages R1.4 and R1.6 are corrected before they start, and that F1 may not start without the judge's tool record. This pull request changes three outlines in `docs/plans/2026-12-13-modernization-run/workflows/`, and changes nothing else in them:
+The plan's gate says the briefs of stages R1.4 and R1.6 are corrected before they start, and that F1 may not start without the judge's tool record. This pull request changes three outlines in `docs/plans/2026-12-13-modernization-run/workflows/` for the spike, and one line of a fourth, `r1-05-peel.md`, which now names the `STILL_JOINED` list in `tests/section-deps.test.ts`. It changes nothing else in them:
 
-- **`r1-04-core-first.md`.** A note at the top says the route was tried and works. Step 4 now asks for four explicit `export { ... } from` lines, not `export *`, and for a second comparison against the generated file's names.
-- **`r1-06-typescript.md`.** A note at the top gives the two real reasons S-B9 failed. The task T0 row adds `tests/backlog-page.test.ts`, and the `allowJs` step says to delete the stale directive in the same pull request. A new step 7 says to leave `allowJs` on until T11. A new rule keeps `js-not-to-ts` off, or non-failing, until T11.
-- **`r1-03-flip.md`.** The F1 row now names oxlint and dependency-cruiser, and says no fallback is needed. The F2 row lists what `fp-ab` and `e2e/serve.cjs` need for a Vite build.
+- **`r1-04-core-first.md`.** A note at the top says the route was tried and works. Step 4 now asks for four explicit `export { ... } from` lines, not `export *`, and for a second comparison against the generated file's names. The ruled-out line about export lists now says which comparison it means.
+- **`r1-06-typescript.md`.** A note at the top gives the two real reasons S-B9 failed. The task T0 row adds `tests/backlog-page.test.ts`, and the `allowJs` step says to delete the stale directive in the same pull request. A new step 7 says to leave `allowJs` on until T11. A new rule keeps `js-not-to-ts` off, or non-failing, until T11. The T11 row puts the directive back when it turns `allowJs` off.
+- **`r1-03-flip.md`.** The F1 row now names oxlint and dependency-cruiser, and says no fallback is needed. The F2 row points to the list of what `fp-ab` and `e2e/serve.cjs` need for a Vite build (item 4 of the next-stages section), and sets `build.cssMinify: false`. The ruled-out line about minification now says it means JavaScript.
 
 The same pull request also corrects the lines of `AGENTS.md`, `README.md`, `CHANGELOG.md` and several documents under `docs/` that the first slice (ten pull requests, #208 and #210 to #218) made untrue. The pull request description lists them.
 

@@ -651,7 +651,7 @@ The site is published by `.github/workflows/pages.yml`, which runs only when sta
 
 `e2e/run-suite.cjs` builds the editor, then runs each script in its `SCRIPTS` list with one browser. It keeps going after a failure, so one run lists every failing script.
 
-- The scripts open the built file from disk. A few serve it over a local server, where Bird's-eye is involved.
+- Every phase 1 script opens the editor over HTTP from the small local server `e2e/serve.cjs` (port 4791, or `FFS_E2E_PORT`). `e2e/browser.cjs` refuses any `file:` address except four named checks that test the one-file editor opened from disk (`FILE_EXCEPTIONS`).
 - Chromium uses Playwright's full Chromium, or the Chrome named by `CHROME_PATH`. The headless shell hangs in first person.
 - `e2e/compare-screenshots.mjs` uses `pixelmatch`. It allows 0.05 percent of pixels to differ, and 0.5 percent for first-person views.
 - References come only from the Linux CI runner. On Windows and macOS the comparison is skipped.
@@ -664,7 +664,7 @@ The site is published by `.github/workflows/pages.yml`, which runs only when sta
 | `e2e.yml` | Pull requests that change more than docs, or by hand | Runs the phase 1 scripts in Chromium, Firefox and WebKit, with Chromium and WebKit in two shards each. A gather job compares the Chromium screenshots once, and a separate `fp-ab` job compares first person with the frozen commit. It uploads the screenshots. |
 | `pages.yml` | By hand only | Runs the unit tests and `npm run build:site`, then deploys `_site/` to GitHub Pages. |
 
-Dependabot proposes weekly updates for npm packages and for GitHub Actions, each grouped into one pull request.
+Dependabot proposes weekly updates for GitHub Actions, grouped into one pull request. Its npm updates are paused during the modernization run (`open-pull-requests-limit: 0` in `.github/dependabot.yml`), and the run restores them when it ends.
 
 ## 14. The rules that constrain the code
 

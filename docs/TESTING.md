@@ -310,7 +310,7 @@ In CI, a green CI workflow also proves the generated core matches `legacy/`.
 A green browser run (`npm run e2e`) proves only this:
 
 - Nothing threw an exception, and no console error or page error appeared during the scripted steps.
-- The in-app self-check passed, in the three scripts that enforce it (regression, contact sheets, and the share-link block of the prebuilts script).
+- The in-app self-check passed, in the six scripts that enforce it (regression, contact sheets, painted doors, door types, creatures, and the share-link block of the prebuilts script).
 - The screenshots were produced.
 - Every control the scripts click still exists, because a click on a missing control times out and fails the run.
 - On Linux, including CI, 18 chosen screenshots match their reference images. Elsewhere this comparison is skipped.
@@ -419,7 +419,7 @@ Every browser script writes into `e2e/out/`, which is gitignored. The folder is 
 | `y2-prebuilts.png`, `y3-ghost.png`, `y4-stamped.png` | The Prebuilt tool's list, the placement ghost, and the stamped result. | prebuilts |
 | `q4-dm-copy.png`, `q4-player-copy.png` | The dungeon sample's busiest level as the DM sees it, and as a player copy. Compare them: the player copy has no secret-door discs, traps, spawn markers or labels. | contact sheets |
 | `q4-dialog-dm.png`, `q4-dialog-player.png` | The two PNG files the real Export dialog downloaded without and with Player copy. | contact sheets |
-| `app-a-2d.png` to `app-g-3d-door-open.png` | The phase 2 app: 2D, edit, samples, 3D overview, walk, and an opened door. | app smoke |
+| `app-a-2d.png` to `app-g-3d-door-open.png` | The phase 2 app: 2D, edit, samples, 3D overview, walk, and an opened door. Written only by `e2e/app-smoke.cjs`, which no script or CI job runs now. | app smoke (not run) |
 
 The contact sheets for icons, sprites and settings skip the oldest entries on purpose, starting at fixed offsets in the code: the icon sheet skips the first 37 non-edge objects, the sprite sheet skips the first 34 billboard sprites, and the settings sheets skip the first 7 settings. They are built to show recent additions. They do not show the whole catalog. If you change an older icon, look at it another way, for example by opening the editor.
 
@@ -608,7 +608,7 @@ Node 22 is what `.nvmrc` pins, and CI uses it. The package accepts Node 20.19 or
 ## Known gaps
 
 - Nothing has been tried by a person with a real mouse and a real GPU.
-- Browser tests assert crashes, console errors and (in three scripts) the self-check, and on Linux they compare 18 screenshots with reference images. They do not compare the other screenshots or check the printed values, except the share-link block of the prebuilts script, which prints `PASS` or `FAIL` for each of its own checks and fails the run on any `FAIL`. The Q5 motion block in `editor-painted-doors.cjs` also fails the run when a flicker or door-animation check is false. Three scripts (`editor-regression.cjs`, `editor-painted-doors.cjs` and `editor-prebuilts-firstperson.cjs`) also turn some printed results into checks: a line made with `verdict(name, value, ok)` fails the script when `ok` is false. Lines that print a measurement, a timing or a state record stay as they are.
+- Browser tests assert crashes, console errors and (in six scripts) the self-check, and on Linux they compare 18 screenshots with reference images. They do not compare the other screenshots or check the printed values, except the share-link block of the prebuilts script, which prints `PASS` or `FAIL` for each of its own checks and fails the run on any `FAIL`. The Q5 motion block in `editor-painted-doors.cjs` also fails the run when a flicker or door-animation check is false. Three scripts (`editor-regression.cjs`, `editor-painted-doors.cjs` and `editor-prebuilts-firstperson.cjs`) also turn some printed results into checks: a line made with `verdict(name, value, ok)` fails the script when `ok` is false. Lines that print a measurement, a timing or a state record stay as they are.
 - Firefox and WebKit run the phase 1 behaviour checks but not the screenshot comparison, and no browser test runs phase 2. Real Safari, on a Mac and an iPad, is untested.
 - The contact sheets show only the later part of the catalog and the later settings, because of fixed offsets in the script. The screenshot comparison inherits this: older icons and sprites are not compared.
 - The prebuilts script runs the self-check only inside its share-link block.

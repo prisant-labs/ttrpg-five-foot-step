@@ -37,7 +37,7 @@ Plan: [stage R1.6](../../2026-12-13-modernization-run.md#r16-typescript-file-by-
 | T8 | `types/editor` | `src/editor/editor.js` | |
 | T9 | `types/ui` | `src/editor/ui.js` | The largest. |
 | T10 | `types/main` | `src/editor/main.js` | |
-| T11 | `types/complete` | `src/core/index.ts`, `src/core/nav.ts`, `tsconfig.json` | Delete `src/core/gridwalk-core.js` and `src/core/gridwalk-core.d.ts`. `index.ts` re-exports the four modules, `types.ts` and `nav`. `nav.ts` imports from `./model` and `./types`. The two import lines in `tests/door-window-types.test.ts` that name `gridwalk-core` name `../src/core`. Turn `allowJs` off. Total the ledger. No test assertion changes. |
+| T11 | `types/complete` | `src/core/index.ts`, `src/core/nav.ts`, `tsconfig.json`, `tests/backlog-page.test.ts` | Delete `src/core/gridwalk-core.js` and `src/core/gridwalk-core.d.ts`. `index.ts` re-exports the four modules, `types.ts` and `nav`. `nav.ts` imports from `./model` and `./types`. The two import lines in `tests/door-window-types.test.ts` that name `gridwalk-core` name `../src/core`. Turn `allowJs` off. Put back, above the import of `../scripts/backlog-page.mjs` in `tests/backlog-page.test.ts`, the line `// @ts-expect-error TS7016: no declaration file for the .mjs script, by design.` that T0 deleted, because with `allowJs` off that import has no types again. Total the ledger. No test assertion changes. (review of the spike report, 2026-12-19) |
 
 ## Brief text
 
