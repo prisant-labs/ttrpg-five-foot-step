@@ -14,6 +14,8 @@ const path = require('path');
   page.on('pageerror', (e) => errors.push('pageerror: ' + e.message + ' ' + (e.stack || '').split('\n').slice(1, 3).join('|')));
   await page.goto('file://' + path.resolve('dist-legacy/gridwalk.html')); await page.waitForTimeout(400);
   const G = (fn, a) => page.evaluate(fn, a), log = (k, v) => console.log(k + ': ' + JSON.stringify(v));
+  // A verdict the script prints also fails the run when it is false: the failure goes into errors, which sets the exit code at the end. The printed line is unchanged.
+  const verdict = (name, value, ok) => { log(name, value); if (!ok) { console.error('VERDICT FAILED: ' + name + ': ' + JSON.stringify(value)); errors.push('verdict failed: ' + name); } };
   await page.click('#new-create');
   await G(() => Gridwalk.Editor.setMap(Gridwalk.Generators.sample('dungeon')));
   await pickStyle(page, 'painted'); await page.waitForTimeout(700);
@@ -46,10 +48,12 @@ const path = require('path');
   log('hazard', await G(() => { const { Editor, Raycaster, Model } = Gridwalk, L = Editor.state.map.levels[Raycaster.debug().level], o = L.objects.find((q) => (Model.CATALOG_BY_ID[q.typeId] || {}).category === 'hazard'); Raycaster.poke({ x: o.x + 0.5, y: o.y + 0.5 }); return [o.typeId, o.props.trapDC]; }));
   await page.waitForTimeout(300); log('hud3', await G(() => Gridwalk.Raycaster.hud()));
   await page.keyboard.press('Escape'); await page.waitForTimeout(300);
-  log('undo-enabled', await G(() => !document.getElementById('btnUndo').disabled));
+  const undoOn = await G(() => !document.getElementById('btnUndo').disabled);
+  verdict('undo-enabled', undoOn, undoOn === true);
   await page.keyboard.press('Control+z');
   log('after-undo', await G(() => Gridwalk.History.sizes()));
-  log('selfcheck', (await G(() => Gridwalk.IO.selfCheck())).filter((r) => !r.ok));
+  const scFailed = (await G(() => Gridwalk.IO.selfCheck())).filter((r) => !r.ok);
+  verdict('selfcheck', scFailed, scFailed.length === 0); // the list of failing entries; empty is a pass
   // ---- Q5: torch flicker and door animation. A SECOND page in the same context with a controlled clock (the first page above keeps real time). ----
   // Time runs normally after page.clock.install(); pauseAt() freezes it, and then only runFor() moves it, so the checks below are repeatable.
   // This is the first script to use page.clock. The clock is per context, so nothing above this line may run after install().

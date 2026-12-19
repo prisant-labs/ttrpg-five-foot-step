@@ -16,6 +16,8 @@ const only = process.argv[2] || 'all';
   await page.goto('file://' + path.resolve('dist-legacy/gridwalk.html'));
   await page.waitForTimeout(500);
   const log = (k, v) => console.log(k + ': ' + (typeof v === 'string' ? v : JSON.stringify(v)));
+  // A verdict the script prints also fails the run when it is false: the failure goes into errors, which sets the exit code at the end. The printed line is unchanged.
+  const verdict = (name, value, ok) => { log(name, value); if (!ok) { console.error('VERDICT FAILED: ' + name + ': ' + JSON.stringify(value)); errors.push('verdict failed: ' + name); } };
   const G = (fn, arg) => page.evaluate(fn, arg);
   await page.screenshot({ path: 'e2e/out/a1-picker.png' });
   await page.click('#new-blank'); await page.click('#new-create'); await page.waitForTimeout(200);
@@ -76,13 +78,16 @@ const only = process.argv[2] || 'all';
   await page.click('text=Go to the other end'); await page.waitForTimeout(100);
   log('goto', await G(() => [Gridwalk.Editor.state.levelIndex, Gridwalk.Editor.state.selection]));
   await page.keyboard.press('Delete');
-  log('partner-unlinked', await G(() => Gridwalk.Editor.state.map.levels[0].objects.find((o) => o.typeId === 'stairs_down').props.linkedObjectId));
+  const unlinked = await G(() => Gridwalk.Editor.state.map.levels[0].objects.find((o) => o.typeId === 'stairs_down').props.linkedObjectId);
+  verdict('partner-unlinked', unlinked, unlinked === null);
   await page.keyboard.press('Control+z');
-  log('relinked-by-undo', await G(() => !!Gridwalk.Editor.state.map.levels[0].objects.find((o) => o.typeId === 'stairs_down').props.linkedObjectId));
+  const relinked = await G(() => !!Gridwalk.Editor.state.map.levels[0].objects.find((o) => o.typeId === 'stairs_down').props.linkedObjectId);
+  verdict('relinked-by-undo', relinked, relinked === true);
   await page.keyboard.press('Escape');
   // The level menu: right-click the current level in the Levels panel's list. Manage levels in the level button's list opens that panel.
   await page.click('#btnLevel'); await page.click('#btnManageLevels'); await page.waitForTimeout(100);
-  log('levels-panel', [await page.locator('#levelsSection').isVisible(), await page.locator('#rail-levels.open').count()]);
+  const panel = [await page.locator('#levelsSection').isVisible(), await page.locator('#rail-levels.open').count()];
+  verdict('levels-panel', panel, panel[0] === true && panel[1] === 1);
   const lvAct = async (act) => { await page.click('#lvRows .lv.on', { button: 'right' }); await page.click('#levelMenu .mi[data-act="' + act + '"]'); await page.waitForTimeout(80); };
   await lvAct('dup');
   await lvAct('up');
@@ -98,17 +103,21 @@ const only = process.argv[2] || 'all';
   for (let i = 0; i < n; i++) await page.keyboard.press('Control+z');
   log('all-undone', await stats());
   for (let i = 0; i < n; i++) await page.keyboard.press('Control+y');
-  log('redo-identical', (await G(() => Gridwalk.IO.toJSON(Gridwalk.Editor.state.map))) === full);
+  const redoSame = (await G(() => Gridwalk.IO.toJSON(Gridwalk.Editor.state.map))) === full;
+  verdict('redo-identical', redoSame, redoSame);
   const [dl] = await Promise.all([page.waitForEvent('download'), page.click('#btnSave')]);
   const file = path.resolve('e2e/out/' + dl.suggestedFilename()); await dl.saveAs(file);
   await page.click('#btnFile'); await page.click('#btnNew'); await page.click('#new-create');
   await page.setInputFiles('#fileInput', file); await page.waitForTimeout(300);
-  log('file-roundtrip-identical', (await G(() => Gridwalk.IO.toJSON(Gridwalk.Editor.state.map))) === full);
+  const fileSame = (await G(() => Gridwalk.IO.toJSON(Gridwalk.Editor.state.map))) === full;
+  verdict('file-roundtrip-identical', fileSame, fileSame);
 
   // ---------- self-check (includes generators + samples)
   const checks = await G(() => Gridwalk.IO.selfCheck());
   log('selfcheck', checks.map((r) => (r.ok ? 'ok ' : 'FAIL ') + r.name + (r.detail ? ' -> ' + r.detail : '')));
   for (const r of checks) if (!r.ok) { console.error('SELF-CHECK FAILED: ' + r.name + ' -> ' + (r.detail || '(no detail)')); process.exitCode = 1; }
+  // 13 entries was the count recorded at the start line of the modernization run on 2026-12-18. A new self-check entry must update this number, so that an entry that silently disappears is noticed.
+  verdict('selfcheck-count', checks.length, checks.length === 13);
 
   // ---------- samples: screenshots in both styles, JSON files out
   for (const id of ['dungeon', 'ship', 'village']) {
@@ -153,7 +162,8 @@ const only = process.argv[2] || 'all';
   await page.screenshot({ path: 'e2e/out/d2-fp-walk.png' });
   // collision: every position reached must be standable; walk into walls for a while in several directions
   for (const a of [0, 1.57, 3.14, 4.71]) { await G((ang) => Gridwalk.Raycaster.poke({ a: ang }), a); await page.keyboard.down('w'); await page.waitForTimeout(500); await page.keyboard.up('w'); }
-  log('still-standable', await G(() => { const d = Gridwalk.Raycaster.debug(); return Gridwalk.Raycaster.canStand(d.x, d.y); }));
+  const standable = await G(() => { const d = Gridwalk.Raycaster.debug(); return Gridwalk.Raycaster.canStand(d.x, d.y); });
+  verdict('still-standable', standable, standable === true);
   // teleport onto a linked connector and use it
   log('use-connector', await G(() => { const m = Gridwalk.Editor.state.map, d = Gridwalk.Raycaster.debug(), L = m.levels[d.level], c = L.objects.find((o) => o.props.linkedObjectId); Gridwalk.Raycaster.poke({ x: c.x + 0.5, y: c.y + 0.5 }); Gridwalk.Raycaster.use(); const d2 = Gridwalk.Raycaster.debug(); return [c.typeId, 'level', d.level, '->', d2.level, d2.x, d2.y]; }));
   await page.waitForTimeout(600);
@@ -162,7 +172,8 @@ const only = process.argv[2] || 'all';
   await page.screenshot({ path: 'e2e/out/d3-fp-level2.png' });
   log('render-ms', await G(() => { let t = 0; for (let i = 0; i < 40; i++) t += Gridwalk.Raycaster.renderOnce(); const d = Gridwalk.Raycaster.debug(); return [(t / 40).toFixed(2), d.W + 'x' + d.H]; }));
   await page.keyboard.press('Escape'); await page.waitForTimeout(300);
-  log('back-in-editor', await G(() => [Gridwalk.Editor.state.mode, Gridwalk.Editor.state.levelIndex, Gridwalk.Raycaster.isActive()]));
+  const back = await G(() => [Gridwalk.Editor.state.mode, Gridwalk.Editor.state.levelIndex, Gridwalk.Raycaster.isActive()]);
+  verdict('back-in-editor', back, back[0] === '2d' && back[2] === false);
   // ship + village first person shots
   for (const id of ['ship', 'village']) { await G((i) => Gridwalk.Editor.setMap(Gridwalk.Generators.sample(i)), id); await page.waitForTimeout(200); await page.keyboard.press('Tab'); await page.waitForTimeout(700); await page.keyboard.down('w'); await page.waitForTimeout(500); await page.keyboard.up('w'); await page.waitForFunction(() => Gridwalk.Raycaster.isActive() && Gridwalk.Raycaster.debug().fade === 0, null, { timeout: 15000 }).catch(() => {}); await page.screenshot({ path: 'e2e/out/d4-fp-' + id + '.png' }); log('fp-' + id, await G(() => Gridwalk.Raycaster.debug())); await page.keyboard.press('Tab'); await page.waitForTimeout(200); }
 
