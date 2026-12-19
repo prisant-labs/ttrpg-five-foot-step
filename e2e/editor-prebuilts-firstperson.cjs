@@ -11,6 +11,8 @@ const path = require('path');
   page.on('pageerror', (e) => errors.push('pageerror: ' + e.message + ' ' + (e.stack || '').split('\n').slice(1, 3).join('|')));
   await page.goto('file://' + path.resolve('dist-legacy/gridwalk.html')); await page.waitForTimeout(400);
   const G = (fn, a) => page.evaluate(fn, a), log = (k, v) => console.log(k + ': ' + JSON.stringify(v));
+  // A verdict the script prints also fails the run when it is false: the failure goes into errors, which sets the exit code at the end. The printed line is unchanged.
+  const verdict = (name, value, ok) => { log(name, value); if (!ok) { console.error('VERDICT FAILED: ' + name + ': ' + JSON.stringify(value)); errors.push('verdict failed: ' + name); } };
   await page.screenshot({ path: 'e2e/out/y1-newmap.png' });
   log('setting-cards', await page.locator('.setting-card').count());
   await page.click('.setting-card:has-text("Deep forest")'); await page.fill('#new-seed', 'demo'); await page.selectOption('#new-density', 'busy');
@@ -28,13 +30,17 @@ const path = require('path');
   await page.screenshot({ path: 'e2e/out/y3-ghost.png', clip: { x: 276, y: 44, width: 896, height: 830 } });
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2); await page.waitForTimeout(400);
   const after = await G(() => JSON.stringify(Gridwalk.Model.serialize(Gridwalk.Editor.state.map)));
-  log('stamped', [after !== before, await G(() => Gridwalk.Editor.state.map.levels[0].objects.filter((o) => o.typeId === 'keg_rack').length), await G(() => Gridwalk.History.sizes())]);
+  const stamped = [after !== before, await G(() => Gridwalk.Editor.state.map.levels[0].objects.filter((o) => o.typeId === 'keg_rack').length), await G(() => Gridwalk.History.sizes())];
+  verdict('stamped', stamped, stamped[0] === true); // only the first value is a verdict; the count and sizes are measurements
   await page.screenshot({ path: 'e2e/out/y4-stamped.png', clip: { x: 276, y: 44, width: 896, height: 830 } });
   await page.keyboard.press('Control+z'); await page.waitForTimeout(200);
-  log('undo-restores', (await G(() => JSON.stringify(Gridwalk.Model.serialize(Gridwalk.Editor.state.map)))) === before);
+  const undone = (await G(() => JSON.stringify(Gridwalk.Model.serialize(Gridwalk.Editor.state.map)))) === before;
+  verdict('undo-restores', undone, undone);
   await page.keyboard.press('Control+y');
-  log('redo-restores', (await G(() => JSON.stringify(Gridwalk.Model.serialize(Gridwalk.Editor.state.map)))) === after);
-  log('roundtrip', await G(() => Gridwalk.Model.roundTripOk(Gridwalk.Editor.state.map)));
+  const redone = (await G(() => JSON.stringify(Gridwalk.Model.serialize(Gridwalk.Editor.state.map)))) === after;
+  verdict('redo-restores', redone, redone);
+  const trip = await G(() => Gridwalk.Model.roundTripOk(Gridwalk.Editor.state.map));
+  verdict('roundtrip', trip, trip === true);
   // generate panel options, in the Map panel
   await page.keyboard.press('Escape'); await page.keyboard.press('v'); await page.mouse.click(box.x + 6, box.y + 6);
   await page.click('#rail-map'); await page.waitForTimeout(100);
