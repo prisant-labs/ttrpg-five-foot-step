@@ -42,11 +42,6 @@ jobs:
       - name: Phase 1 editor (Chromium shard ${{ matrix.shard }}/2)
         timeout-minutes: 20
         run: npm run e2e
-      # The phase 2 app check runs once, in shard 1.
-      - name: Phase 2 app
-        if: matrix.shard == 1 && (success() || failure())
-        timeout-minutes: 5
-        run: npm run e2e:app
       - name: Upload screenshots
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v7

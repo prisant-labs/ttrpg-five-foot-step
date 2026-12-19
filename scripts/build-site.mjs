@@ -2,13 +2,13 @@
 // Run it through `npm run build:site`, which builds dist/ and dist-legacy/ first.
 //
 //   /                          phase 1 editor (dist-legacy/gridwalk.html)
-//   /next/                     phase 2 app (dist/)
+//   /next/                     a small redirect page to the editor (the phase 2 app is no longer published)
 //   /prototypes/style-lab/     the Style Lab
 //   /prototypes/spike3d/       the three.js 3D Spike and its sample maps
 //
 // Every page uses relative paths, so the site works under any subpath,
 // such as https://projects.prisantlabs.com/ttrpg-five-foot-step/.
-import { cpSync, existsSync, mkdirSync, rmSync, readdirSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, rmSync, readdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -21,7 +21,6 @@ function need(path) {
     process.exit(1);
   }
 }
-need("dist/index.html");
 need("dist-legacy/gridwalk.html");
 
 rmSync(site, { recursive: true, force: true });
@@ -30,7 +29,21 @@ mkdirSync(site, { recursive: true });
 const copy = (from, to) => cpSync(join(root, from), join(site, to), { recursive: true });
 
 copy("dist-legacy/gridwalk.html", "index.html");
-copy("dist", "next");
+mkdirSync(join(site, "next"), { recursive: true });
+writeFileSync(join(site, "next", "index.html"), `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Five Foot Step</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="refresh" content="0; url=../">
+<link rel="canonical" href="../">
+</head>
+<body>
+<p>The Five Foot Step editor lives on the main page. <a href="../">Open the editor</a>.</p>
+</body>
+</html>
+`);
 copy("prototypes/style-lab/index.html", "prototypes/style-lab/index.html");
 copy("prototypes/spike3d/index.html", "prototypes/spike3d/index.html");
 copy("prototypes/spike3d/maps", "prototypes/spike3d/maps");
