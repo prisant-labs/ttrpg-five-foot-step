@@ -20,7 +20,9 @@ export function buildLayout(repoRoot, outDir) {
     const text = fs.readFileSync(path.join(repoRoot, "legacy", s.file), "utf8");
     const names = [...text.matchAll(NAME_RE)].map((m) => m[1]);
     for (const n of names) owners.set(n, s.out);
-    return { ...s, text, names };
+    // Comments are blanked before matching names, so a word in a comment does not create an import.
+    const code = text.replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, " ")).replace(/(^|[^:\\"'`])\/\/.*$/gm, "$1");
+    return { ...s, text, code, names };
   });
   for (const st of STUBS) owners.set(st, `src/other/${st.toLowerCase()}.js`);
   const write = (rel, body) => {
@@ -34,7 +36,7 @@ export function buildLayout(repoRoot, outDir) {
     const byModule = new Map();
     for (const [name, mod] of owners) {
       if (mod === s.out || own.has(name)) continue;
-      if (!new RegExp(`(?<![\\w$.])${name.replace(/\$/g, "\\$")}(?![\\w$])`).test(s.text)) continue;
+      if (!new RegExp(`(?<![\\w$.])${name.replace(/\$/g, "\\$")}(?![\\w$])`).test(s.code)) continue;
       if (!byModule.has(mod)) byModule.set(mod, []);
       byModule.get(mod).push(name);
     }

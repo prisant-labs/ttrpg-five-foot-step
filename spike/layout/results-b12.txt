@@ -1,0 +1,13 @@
+S-B12 | control-clean | dependency-cruiser | exit=0 | clean (0)
+S-B12 | forbidden-core-imports-editor | dependency-cruiser | exit=1 | CAUGHT (1)
+      core-not-to-editor :: src/core/plant-forbidden.js -> src/editor/editor.js
+S-B12 | new-cycle | dependency-cruiser | exit=1 | CAUGHT (1)
+      no-circular :: src/core/cycle-a.js -> src/core/cycle-b.js cycle=src/core/cycle-b.js>src/core/cycle-a.js
+S-B12 | js-imports-ts-no-extension | dependency-cruiser | exit=1 | CAUGHT (1)
+      js-not-to-ts :: src/editor/plant-ext.js -> src/core/typed.ts
+S-B12 | js-imports-ts-dot-ts | dependency-cruiser | exit=1 | CAUGHT (1)
+      js-not-to-ts :: src/editor/plant-ext.js -> src/core/typed.ts
+S-B12 | js-imports-ts-dot-js | dependency-cruiser | exit=1 | CAUGHT (1)
+      js-not-to-ts :: src/editor/plant-ext.js -> src/core/typed.ts
+S-B12 | js-imports-missing-file | dependency-cruiser | exit=1 | CAUGHT (1)
+      not-to-unresolvable :: src/editor/plant-ext.js -> ../core/nothing.js

@@ -12,7 +12,7 @@ const bin = (p) => path.join(root, "node_modules", p);
 const BIOME = ["node", [bin("@biomejs/biome/bin/biome")]];
 const OXLINT = ["node", [bin("oxlint/bin/oxlint")]];
 const TSC = ["node", [bin("typescript/bin/tsc")]];
-const DEPCRUISE = ["node", [bin("dependency-cruiser/bin/dependency-cruise.mjs")]];
+const DEPCRUISE = ["node", [bin("dependency-cruiser/bin/dependency-cruiser.mjs")]];
 
 function run(tool, args, cwd) {
   const r = spawnSync(tool[0], [...tool[1], ...args], { cwd, encoding: "utf8", shell: false });
@@ -42,6 +42,7 @@ function tsc(dir) {
 }
 function depcruise(dir) {
   const r = run(DEPCRUISE, ["--config", "dependency-cruiser.cjs", "--output-type", "json", "src"], dir);
+  r.code = run(DEPCRUISE, ["--config", "dependency-cruiser.cjs", "src"], dir).code; // exit code of the default (err) reporter
   let j; try { j = JSON.parse(r.out.slice(r.out.indexOf("{"))); } catch { return { ...r, finds: ["(unparsed) " + r.out.slice(0, 300)] }; }
   const finds = (j.summary?.violations || []).map((v) => `${v.rule.name} :: ${v.from}${v.to && v.to !== v.from ? " -> " + v.to : ""}${v.cycle ? " cycle=" + v.cycle.map((c) => c.name).join(">") : ""}`);
   return { ...r, finds };
@@ -106,7 +107,7 @@ function report(group, cases, tools) {
     const dir = makeCase(`${group}-${name}`, plant);
     for (const [tname, fn] of tools) {
       const r = fn(dir);
-      const verdict = r.finds.length ? "CAUGHT" : "clean";
+      const verdict = r.finds.some((f) => f.startsWith("(unparsed)")) ? "TOOL-ERROR" : r.finds.length ? "CAUGHT" : "clean";
       console.log(`${group} | ${name} | ${tname} | exit=${r.code} | ${verdict} (${r.finds.length})${r.allErrors !== undefined ? ` [tsc total errors incl. unrelated types: ${r.allErrors}]` : ""}`);
       for (const f of r.finds.slice(0, 4)) console.log(`      ${f}`);
     }
