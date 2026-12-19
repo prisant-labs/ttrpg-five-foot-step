@@ -187,3 +187,41 @@ jobs:
         run: |
           echo "Chromium shards: ${{ needs.chromium.result }}; screenshot comparison: ${{ steps.compare.outcome }}"
           exit 1
+
+  # First person at Normal detail must draw the same pixels as the commit frozen in scripts/fp-ab.baseline. While that file says main, there is
+  # nothing frozen to compare with (the local npm run fp-ab compares with main), so the job ends at once. While it names a commit, every pull
+  # request is compared with that commit and any difference fails the job. The full history is fetched so the commit can be built.
+  fp-ab:
+    name: fp-ab
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Read the baseline
+        id: baseline
+        run: |
+          word="$(tr -d '[:space:]' < scripts/fp-ab.baseline)"
+          echo "scripts/fp-ab.baseline says: $word"
+          if [ "$word" = "main" ]; then
+            echo "run=false" >> "$GITHUB_OUTPUT"
+            echo "fp-ab is skipped because the baseline is main (no commit is frozen in scripts/fp-ab.baseline)." | tee -a "$GITHUB_STEP_SUMMARY"
+          else
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.baseline.outputs.run == 'true'
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - if: steps.baseline.outputs.run == 'true'
+        run: npm ci
+      # fp-ab launches Playwright's full Chromium (channel "chromium"), as the browser tests do.
+      - if: steps.baseline.outputs.run == 'true'
+        name: Install Chromium
+        run: npx playwright install --with-deps --no-shell chromium
+      - if: steps.baseline.outputs.run == 'true'
+        name: Compare first person with the frozen commit
+        timeout-minutes: 10
+        run: npm run fp-ab
