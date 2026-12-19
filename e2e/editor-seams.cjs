@@ -12,10 +12,8 @@ const fs = require('fs');
 const path = require('path');
 const { PNG } = require('pngjs');
 
-const HTML = path.resolve(process.env.SEAMS_HTML || 'dist-legacy/gridwalk.html');
 const V1_FILE = path.resolve(__dirname, 'fixtures/v1-save.battlemap.json');
 const STORAGE_060_FILE = path.resolve(__dirname, 'fixtures/v0.6.0-storage.json');
-const FILE = 'file://' + HTML;
 let failed = 0;
 const report = (name, ok, detail) => {
   console.log((ok ? 'PASS' : 'FAIL') + ': ' + name + (ok || detail === undefined ? '' : ' (' + (typeof detail === 'string' ? detail : JSON.stringify(detail)) + ')'));
@@ -51,8 +49,7 @@ const EXPECTED_SESSION_KEYS = [
     page.setDefaultTimeout(10000);
     page.on('console', (m) => { if (E2E.ignoreConsole(m)) return; if (m.type() === 'error') errors.push(m.type() + ': ' + m.text()); });
     page.on('pageerror', (e) => errors.push('pageerror: ' + e.message));
-    await page.goto(FILE);
-    await page.waitForTimeout(500);
+    await E2E.openEditor(page, { editor: process.env.SEAMS_HTML }); // the server serves the named build at /
     return { ctx, page };
   }
   const ev = (page, fn, arg) => page.evaluate(fn, arg);
@@ -189,7 +186,7 @@ const EXPECTED_SESSION_KEYS = [
     const drawn = await ev(page, () => Gridwalk.Editor.level().cells.flat().filter(Boolean).length);
     await page.waitForFunction(() => { const s = localStorage.getItem('gridwalk.autosave.v1'); return !!s && s === Gridwalk.IO.toJSON(Gridwalk.Editor.state.map) && !!Gridwalk.Editor.level().cells.flat().find(Boolean); }, null, { timeout: 8000 });
     const before = await mapJson(page);
-    await page.reload(); await page.waitForTimeout(500);
+    await E2E.reloadEditor(page);
     const offered = await page.locator('#modalRoot button:has-text("Continue")').innerText().catch(() => '');
     await page.click('#modalRoot button:has-text("Continue")'); await page.waitForTimeout(300);
     const after = await mapJson(page);
@@ -213,7 +210,7 @@ const EXPECTED_SESSION_KEYS = [
     const cat1 = await catalogState(), snd1 = await soundState(), keys1 = await storageKeys(page);
     const wanted = ['gridwalk.ambience', 'gridwalk.collapsed', 'gridwalk.libOpen', 'gridwalk.newMapStarter'];
     const stored = wanted.map((k) => keys1[k] !== undefined);
-    await page.reload(); await page.waitForTimeout(500);
+    await E2E.reloadEditor(page);
     const blankOn = await ev(page, () => document.getElementById('new-blank').classList.contains('on'));
     await page.click('#new-create'); await page.waitForTimeout(250);
     await page.click('#rail .ri[data-tool="object"]'); await page.waitForTimeout(300);

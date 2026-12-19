@@ -9,18 +9,12 @@ async function main() {
     const page = await browser.newPage({ viewport: { width: 1280, height: 760 }, reducedMotion: 'no-preference', acceptDownloads: true });
     const output = path.resolve('e2e/out');
     fs.mkdirSync(output, {recursive:true});
-    await page.route('http://five.test/**', route => {
-      const pathname = new URL(route.request().url()).pathname;
-      const file = pathname === '/' ? 'dist-legacy/gridwalk.html'
-        : pathname === '/prototypes/spike3d/' ? 'prototypes/spike3d/index.html' : pathname.slice(1);
-      if (!fs.existsSync(file)) return route.fulfill({status:404,body:''});
-      return route.fulfill({path:file,contentType:file.endsWith('.js')?'text/javascript':file.endsWith('.json')?'application/json':'text/html'});
-    });
+    // The editor, /prototypes/spike3d/ and every repository file come from the shared server (e2e/serve.cjs), which replaced the routed stand-in host five.test.
     await page.addInitScript(() => {
       if (parent === window) { window.__posted = []; return; }
       addEventListener('message', e => { if(e.origin === location.origin && e.source === parent) parent.__posted.push(e.data.type); });
     });
-    await page.goto('http://five.test/'); await page.click('#new-create');
+    await E2E.openEditor(page); await page.click('#new-create');
     await page.evaluate(() => Gridwalk.Editor.setMap(Gridwalk.Generators.sample('dungeon')));
     const map = () => page.evaluate(() => JSON.stringify(Gridwalk.Model.serialize(Gridwalk.Editor.state.map)));
     const canvas = () => page.evaluate(() => document.querySelector('#cv').toDataURL());

@@ -1,6 +1,6 @@
 // Browser check of the barred, curtain and archway doors and the arrow slit and stained glass windows (issue #48). Run `npm run build-legacy` first (npm run e2e does).
 // Writes e2e/out/x-doors-{tactical,parchment,painted}.png (the 2D look), x-doors-fp-normal.png and x-doors-fp-high.png (first person), and checks sight, movement and the E key.
-// Section 5 opens Bird's-eye over a local http server and checks an archway in Walk (x-birdseye-archway-overview.png, x-birdseye-archway-walk.png).
+// Section 5 opens Bird's-eye over the shared http server and checks an archway in Walk (x-birdseye-archway-overview.png, x-birdseye-archway-walk.png).
 // Set CHROME_PATH to use an installed Chrome; otherwise Playwright's full Chromium is used (npx playwright install chromium).
 require('fs').mkdirSync('e2e/out', { recursive: true });
 const E2E = require('./browser.cjs');
@@ -11,7 +11,7 @@ const path = require('path'), fs = require('fs');
   const errors = [];
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text().slice(0, 300)); });
   page.on('pageerror', (e) => errors.push('pageerror: ' + e.message + ' ' + (e.stack || '').split('\n').slice(1, 3).join('|')));
-  await page.goto('file://' + path.resolve('dist-legacy/gridwalk.html')); await page.waitForTimeout(400);
+  await E2E.openEditor(page);
   const G = (fn, a) => page.evaluate(fn, a);
   let failed = 0;
   const check = (name, ok, extra) => { console.log((ok ? 'ok   ' : 'FAIL ') + name + (ok ? '' : ' ' + JSON.stringify(extra))); if (!ok) failed++; };
@@ -143,24 +143,16 @@ const path = require('path'), fs = require('fs');
 
   // 5. Bird's-eye Walk (prototypes/spike3d, over http): an archway is an open stone frame. No leaf, no prompt, E changes nothing, and the walker passes.
   {
-    const http = require('http');
-    const ROOT = process.cwd(), MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.json': 'application/json', '.css': 'text/css' };
-    const server = http.createServer((req, res) => {
-      const f = path.join(ROOT, decodeURIComponent(req.url.split('?')[0]));
-      if (!f.startsWith(ROOT) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) { res.writeHead(404); res.end('no'); return; }
-      res.writeHead(200, { 'content-type': MIME[path.extname(f)] || 'application/octet-stream' }); res.end(fs.readFileSync(f));
-    });
-    await new Promise((r) => server.listen(0, '127.0.0.1', r));
     const bpage = await (await browser.newContext({ viewport: { width: 1200, height: 800 } })).newPage();
     const berrors = []; bpage.on('pageerror', (e) => berrors.push(e.message));
     try {
-      await bpage.goto('http://127.0.0.1:' + server.address().port + '/prototypes/spike3d/index.html');
+      await bpage.goto(await E2E.url('/prototypes/spike3d/index.html'));
       // Chromium must start Bird's-eye. Firefox and WebKit skip this section, with a skip line, only if it does not start:
       // on the Linux CI runner Firefox's Bird's-eye did not start within 30 s (docs/TESTING.md, Known differences between browsers).
       const started = await bpage.waitForFunction(() => window.Spike && window.Spike.world, null, { timeout: 30000 }).then(() => true, (e) => { if (E2E.isChromium) throw e; return false; });
       if (!started) E2E.skip("Bird's-eye archway walk (section 5)", "Bird's-eye did not start within 30 s");
       else {
-      const m = JSON.parse(fs.readFileSync(path.join(ROOT, 'prototypes/spike3d/maps/st-orrins-rest.json'), 'utf8')), L = m.levels[0];
+      const m = JSON.parse(fs.readFileSync(path.join(process.cwd(), 'prototypes/spike3d/maps/st-orrins-rest.json'), 'utf8')), L = m.levels[0];
       m.levels = [L]; L.width = 6; L.height = 5;
       L.cells = Array.from({ length: 5 }, () => Array.from({ length: 6 }, () => ({ terrainId: 'stone' })));
       L.edges = [{ x: 3, y: 2, side: 'w', type: 'door', state: 'open', variant: 'archway' }]; L.objects = [];
@@ -186,7 +178,7 @@ const path = require('path'), fs = require('fs');
       check("Bird's-eye Walk, archway: the walker passes through (x ends past 3.5)", bx > 3.5, bx);
       check("Bird's-eye page had no errors", berrors.length === 0, berrors);
       }
-    } finally { server.close(); }
+    } finally { /* the shared server closes with browser.close() */ }
   }
   check('no console errors', errors.length === 0, errors);
   await browser.close();

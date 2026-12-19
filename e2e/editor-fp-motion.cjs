@@ -10,7 +10,7 @@
 require('fs').mkdirSync('e2e/out', { recursive: true });
 const E2E = require('./browser.cjs');
 const path = require('path'), fs = require('fs');
-const HTML = path.resolve(process.env.FP_MOTION_HTML || 'dist-legacy/gridwalk.html'), PREFIX = process.env.FP_MOTION_PREFIX || 'e2e/out/x-', PICS_ONLY = process.env.FP_MOTION_PICS_ONLY === '1';
+const PREFIX = process.env.FP_MOTION_PREFIX || 'e2e/out/x-', PICS_ONLY = process.env.FP_MOTION_PICS_ONLY === '1';
 (async () => {
   const browser = await E2E.launch();
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'no-preference' });
@@ -19,7 +19,7 @@ const HTML = path.resolve(process.env.FP_MOTION_HTML || 'dist-legacy/gridwalk.ht
   page.on('console', (m) => { if (E2E.ignoreConsole(m)) return; if (m.type() === 'error') errors.push(m.text().slice(0, 300)); });
   page.on('pageerror', (e) => errors.push('pageerror: ' + e.message + ' ' + (e.stack || '').split('\n').slice(1, 3).join('|')));
   await page.clock.install();
-  await page.goto('file://' + HTML); await page.waitForTimeout(400);
+  await E2E.openEditor(page, { editor: process.env.FP_MOTION_HTML }); // the server serves the named build at / (the clock is installed first, as before)
   const G = (fn, a) => page.evaluate(fn, a);
   let failed = 0;
   const check = (name, ok, extra) => { console.log((ok ? 'ok   ' : 'FAIL ') + 'fp-motion ' + name + (ok ? '' : ' ' + JSON.stringify(extra))); if (!ok) failed++; };

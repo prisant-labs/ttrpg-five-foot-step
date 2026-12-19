@@ -12,7 +12,7 @@ const path = require('path');
   const errors = [];
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text().slice(0, 300)); });
   page.on('pageerror', (e) => errors.push('pageerror: ' + e.message + ' ' + (e.stack || '').split('\n').slice(1, 3).join('|')));
-  await page.goto('file://' + path.resolve('dist-legacy/gridwalk.html')); await page.waitForTimeout(400);
+  await E2E.openEditor(page);
   const G = (fn, a) => page.evaluate(fn, a), log = (k, v) => console.log(k + ': ' + JSON.stringify(v));
   // A verdict the script prints also fails the run when it is false: the failure goes into errors, which sets the exit code at the end. The printed line is unchanged.
   const verdict = (name, value, ok) => { log(name, value); if (!ok) { console.error('VERDICT FAILED: ' + name + ': ' + JSON.stringify(value)); errors.push('verdict failed: ' + name); } };
@@ -61,7 +61,7 @@ const path = require('path');
   page2.on('console', (m) => { if (m.type() === 'error') errors.push('page2: ' + m.text().slice(0, 300)); });
   page2.on('pageerror', (e) => errors.push('page2 pageerror: ' + e.message));
   await page2.clock.install();
-  await page2.goto('file://' + path.resolve('dist-legacy/gridwalk.html')); await page2.waitForTimeout(400);
+  await E2E.openEditor(page2);
   const G2 = (fn, a) => page2.evaluate(fn, a);
   let clockAt = Date.now();
   const freeze = () => page2.clock.pauseAt(new Date((clockAt += 120000)));

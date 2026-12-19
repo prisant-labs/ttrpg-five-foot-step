@@ -9,7 +9,7 @@ const path = require('path');
   const errors = [];
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text().slice(0, 300)); });
   page.on('pageerror', (e) => errors.push('pageerror: ' + e.message + ' ' + (e.stack || '').split('\n').slice(1, 3).join('|')));
-  await page.goto('file://' + path.resolve('dist-legacy/gridwalk.html')); await page.waitForTimeout(400);
+  await E2E.openEditor(page);
   const G = (fn, a) => page.evaluate(fn, a), log = (k, v) => console.log(k + ': ' + JSON.stringify(v));
   // A verdict the script prints also fails the run when it is false: the failure goes into errors, which sets the exit code at the end. The printed line is unchanged.
   const verdict = (name, value, ok) => { log(name, value); if (!ok) { console.error('VERDICT FAILED: ' + name + ': ' + JSON.stringify(value)); errors.push('verdict failed: ' + name); } };
@@ -58,10 +58,12 @@ const path = require('path');
     await page.keyboard.press('Escape'); await page.waitForTimeout(250);
   }
   // ---- Q1: share links. Each scenario gets its own browser context, so the autosave and the clipboard stay separate. ----
-  const FILE = 'file://' + path.resolve('dist-legacy/gridwalk.html'), SITE = 'https://projects.prisantlabs.com/ttrpg-five-foot-step/';
+  const FILE = require('url').pathToFileURL(path.resolve('dist-legacy/gridwalk.html')).href, SITE = 'https://projects.prisantlabs.com/ttrpg-five-foot-step/';
   let failures = 0;
   const check = (name, cond, extra) => { console.log((cond ? 'PASS ' : 'FAIL ') + name + (cond ? '' : ' ' + JSON.stringify(extra))); if (!cond) failures++; };
-  const open = async (hash, setup) => {
+  // Every page but p1 opens over HTTP. p1 (opts.file) stays a file: page: it holds the two Share link checks of the one-file editor opened from disk
+  // (exceptions 'prebuilts-share-link-a' and 'prebuilts-share-link-b' in e2e/browser.cjs) and is the source of q1-share-dialog.png.
+  const open = async (hash, setup, opts) => {
     const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } }), pg = await ctx.newPage(), dialogs = [];
     pg.on('console', (m) => { if (m.type() === 'error') errors.push('[q1] ' + m.text().slice(0, 300)); });
     pg.on('pageerror', (e) => errors.push('[q1] pageerror: ' + e.message));
@@ -69,8 +71,8 @@ const path = require('path');
     pg.dialogs = dialogs; pg.ctx = ctx;
     if (setup) await setup(pg);
     // hash null: no hash at all; hash '': a bare '#'
-    await pg.goto(FILE + (hash == null ? '' : '#' + hash));
-    await pg.waitForTimeout(500);
+    if (opts && opts.file) { await E2E.gotoFile(pg, 'prebuilts-share-link-a', FILE + (hash == null ? '' : '#' + hash)); await pg.waitForTimeout(500); }
+    else await E2E.openEditor(pg, { path: '/' + (hash == null ? '' : '#' + hash) });
     return pg;
   };
   // the map as the link rule compares it: everything except id and name
@@ -84,7 +86,7 @@ const path = require('path');
 
   // 1. a link opened as the page loads: non-default setting and seed, written by hand
   const LINK1 = 'v=2&s=crypt&seed=old%20keep&w=28&h=24&l=2&d=busy&z=many';
-  const p1 = await open(LINK1);
+  const p1 = await open(LINK1, null, { file: true });
   check('link: map equals the regenerated map', (await shapeIn(p1)) === (await shapeOfLink(p1, LINK1)));
   check('link: Gridwalk.IO.toJSON of the open map equals the core regeneration, id and name included', await p1.evaluate((h) => Gridwalk.IO.toJSON(Gridwalk.Editor.state.map) === Gridwalk.IO.toJSON(Gridwalk.Generators.mapFromLink(Gridwalk.Generators.decodeLink('#' + h).params)), LINK1));
   check('link: the map is the crypt, two levels, seed "old keep"', JSON.stringify(await p1.evaluate(() => { const m = Gridwalk.Editor.state.map; return [m.settingId, m.levels.length, m.seed, m.levels[0].width, m.levels[0].height]; })) === JSON.stringify(['crypt', 2, 'old keep', 28, 24]));
@@ -94,6 +96,7 @@ const path = require('path');
   const s1 = await openShare(p1);
   check('share: exact case with a link', s1.kase === 'exact' && s1.hasLink === 'yes', s1);
   check('share: on file: the link points at the public site', s1.link === SITE + '#' + LINK1, s1.link);
+  // the second Share link check of the file: page (exception 'prebuilts-share-link-b'): the public-site wording, on the same page
   check('share: says it opens the public site', /public Five Foot Step site/.test(s1.text), s1.text);
   check('share: says anyone gets this exact map', /Anyone who opens this link gets this exact map\./.test(s1.text), s1.text);
   await p1.screenshot({ path: 'e2e/out/q1-share-dialog.png' });
@@ -116,6 +119,18 @@ const path = require('path');
   log('selfcheck', await p1.evaluate(() => Gridwalk.IO.selfCheck().filter((r) => !r.ok)));
   check('self-check: every entry passes, including the share link entry', (await p1.evaluate(() => { const r = Gridwalk.IO.selfCheck(); return r.length > 0 && r.every((x) => x.ok) && r.some((x) => x.name === 'A share link reproduces its map'); })));
   await p1.ctx.close();
+
+  // 1b. the same Share checks on a page served over HTTP: the link points at the page itself, and there is no public-site note
+  {
+    const ph = await open(LINK1);
+    check('http link: map equals the regenerated map', (await shapeIn(ph)) === (await shapeOfLink(ph, LINK1)));
+    const sh1 = await openShare(ph);
+    check('http share: exact case with a link', sh1.kase === 'exact' && sh1.hasLink === 'yes', sh1);
+    check('http share: the link points at the page itself (the local server), not at the public site', sh1.link === (await E2E.url('/')) + '#' + LINK1, sh1.link);
+    check('http share: no public-site note', !/public Five Foot Step site/.test(sh1.text), sh1.text);
+    check('http share: says anyone gets this exact map', /Anyone who opens this link gets this exact map\./.test(sh1.text), sh1.text);
+    await ph.ctx.close();
+  }
 
   // 2. a map made by the generator panel, with non-default density, hazards and levels
   const p2 = await open();
@@ -218,17 +233,14 @@ const path = require('path');
   check('markup seed: a pasted link injects nothing either', (await p6b.evaluate(() => document.querySelectorAll('img[src="x"], [onerror]').length)) === 0 && p6b.dialogs.length === 0, { dialogs: p6b.dialogs });
   await p6b.ctx.close();
 
-  // 6c. served over https (a routed stand-in host, never the real site): the link points at the page itself, with no public-site note
+  // 6c. served over HTTP by the local server (it used to be a routed stand-in https host): the link points at the page itself, with no public-site note
   {
-    const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } }), pg = await ctx.newPage();
-    pg.on('pageerror', (e) => errors.push('[q1] pageerror: ' + e.message));
-    await ctx.route('https://ffs.test/**', (r) => r.fulfill({ path: path.resolve('dist-legacy/gridwalk.html'), contentType: 'text/html' }));
-    await pg.goto('https://ffs.test/editor/#' + LINK1); await pg.waitForTimeout(500);
-    check('https: the link opened and the hash was cleared', (await pg.evaluate(() => location.hash)) === '' && (await pg.evaluate(() => Gridwalk.Editor.state.map.seed)) === 'old keep' && !(await pickerOpen(pg)));
+    const pg = await open(LINK1);
+    check('http: the link opened and the hash was cleared', (await pg.evaluate(() => location.hash)) === '' && (await pg.evaluate(() => Gridwalk.Editor.state.map.seed)) === 'old keep' && !(await pickerOpen(pg)));
     const sh = await openShare(pg);
-    check('https: the Share link points at the page itself', sh.kase === 'exact' && sh.link === 'https://ffs.test/editor/#' + LINK1, sh.link);
-    check('https: no public-site note', !/public Five Foot Step site/.test(sh.text), sh.text);
-    await ctx.close();
+    check('http: the Share link points at the page itself', sh.kase === 'exact' && sh.link === (await E2E.url('/')) + '#' + LINK1, sh.link);
+    check('http: no public-site note', !/public Five Foot Step site/.test(sh.text), sh.text);
+    await pg.ctx.close();
   }
 
   // 7. an invalid link toasts the reason, clears the hash and still starts normally
@@ -254,14 +266,14 @@ const path = require('path');
   // 9. opening a link leaves the autosave alone, and the earlier map stays reachable from New map
   {
     const ctx9 = await browser.newContext({ viewport: { width: 1440, height: 900 } }), a = await ctx9.newPage();
-    await a.goto(FILE); await a.waitForTimeout(400);
+    await E2E.openEditor(a);
     await a.click('.setting-card:has-text("Dungeon")'); await a.fill('#new-name', 'Earlier map'); await a.click('#new-create'); await a.waitForTimeout(300);
     await a.evaluate(() => { const L = Gridwalk.Editor.level(); for (let y = 0; y < L.height; y++) for (let x = 0; x < L.width; x++) if (L.cells[y][x]) { Gridwalk.Editor.updateCell(x, y, (c) => { c.note = 'keep me'; }); return; } });
     await a.waitForFunction(() => /keep me/.test(localStorage.getItem('gridwalk.autosave.v1') || ''), null, { timeout: 8000 }).catch(() => {}); // autosave runs on a 900 ms debounce
     const saved = await a.evaluate(() => localStorage.getItem('gridwalk.autosave.v1'));
     check('autosave: the earlier map was autosaved', !!saved && /keep me/.test(saved));
     const b = await ctx9.newPage(); b.on('pageerror', (e) => errors.push('[q1] pageerror: ' + e.message));
-    await b.goto(FILE + '#' + LINK1); await b.waitForTimeout(600);
+    await E2E.openEditor(b, { path: '/#' + LINK1 });
     const flash = await b.locator('#stTool').innerText();
     check('autosave: the toast says the previous map is still available', /previous map is still available/.test(flash), flash);
     await b.waitForTimeout(1500);

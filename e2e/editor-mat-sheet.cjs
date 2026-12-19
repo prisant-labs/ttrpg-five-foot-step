@@ -2,7 +2,6 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { createHash } = require('node:crypto');
-const { pathToFileURL } = require('node:url');
 const E2E = require('./browser.cjs');
 const out = 'e2e/out/';
 fs.mkdirSync(out, { recursive: true });
@@ -41,7 +40,7 @@ async function main() {
     const page = await ctx.newPage(), errors = [];
     page.on('pageerror', e => errors.push(e.message));
     page.on('console', m => { if (m.type() === 'error' && !E2E.ignoreConsole(m)) errors.push(m.text()); });
-    await page.goto(pathToFileURL(path.resolve('dist-legacy/gridwalk.html')).href);
+    await E2E.openEditor(page);
     await page.click('#new-create');
     const open = async () => { await page.click('#btnFile'); await page.click('#btnMatSheet'); };
     const fixture = () => page.evaluate(() => {

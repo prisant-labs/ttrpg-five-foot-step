@@ -7,13 +7,28 @@ if (!['chromium', 'firefox', 'webkit'].includes(NAME)) {
   throw new Error('E2E_BROWSER must be chromium, firefox or webkit, got "' + NAME + '"');
 }
 
-function launch(extraArgs) {
+// Software drawing, for a local pixel comparison (finding X-7 of the modernization run). With GPU drawing, two runs of one build can give
+// different pixels on the owner's PC. Nothing uses this by default. Ask for it with launch(args, { software: true }) or FFS_E2E_SOFTWARE=1.
+//   Chromium: SwiftShader draws WebGL and compositing on the CPU, and the canvas is unaccelerated. (--disable-gpu alone also works for 2D.)
+//   Firefox:  prefs turn off layer acceleration and accelerated canvas. Headless Firefox on Windows is largely software already, and
+//             there is no flag that names SwiftShader, so this is as far as Firefox goes.
+//   WebKit:   Playwright's WebKit build offers no switch. It is not changed.
+const SOFTWARE_CHROMIUM_ARGS = ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--disable-gpu-rasterization', '--disable-accelerated-2d-canvas'];
+const SOFTWARE_FIREFOX_PREFS = { 'layers.acceleration.disabled': true, 'gfx.canvas.accelerated': false, 'gfx.webrender.software': true };
+
+function launch(extraArgs, opts) {
+  const software = !!((opts && opts.software) || process.env.FFS_E2E_SOFTWARE === '1');
+  let launching;
   if (NAME === 'chromium') {
     // Full Chromium (channel "chromium"), because the headless shell hangs in first person.
-    return pw.chromium.launch({ executablePath: process.env.CHROME_PATH || undefined, channel: process.env.CHROME_PATH ? undefined : 'chromium', args: ['--no-sandbox'].concat(extraArgs || []) });
+    const args = ['--no-sandbox'].concat(software ? SOFTWARE_CHROMIUM_ARGS : [], extraArgs || []);
+    launching = pw.chromium.launch({ executablePath: process.env.CHROME_PATH || undefined, channel: process.env.CHROME_PATH ? undefined : 'chromium', args });
+  } else if (NAME === 'firefox') {
+    launching = pw.firefox.launch(software ? { firefoxUserPrefs: SOFTWARE_FIREFOX_PREFS } : undefined);
+  } else {
+    launching = pw.webkit.launch();
   }
-  const launching = pw[NAME].launch();
-  return NAME === 'webkit' ? launching.then(patchWebkit) : launching;
+  return launching.then(guardFiles).then(NAME === 'webkit' ? patchWebkit : (b) => b);
 }
 
 // Playwright's click waits for a button to hold still across two animation frames. In headless WebKit on Windows those frames
@@ -22,6 +37,8 @@ function launch(extraArgs) {
 // Chromium and Firefox keep Playwright's full wait.
 const FORCED = ['click', 'dblclick', 'hover', 'check', 'uncheck'];
 function patchPage(page) {
+  if (page.__forced) return page;
+  page.__forced = true;
   for (const m of FORCED) {
     const orig = page[m].bind(page);
     page[m] = (selector, options) => orig(selector, { force: true, ...options });
@@ -34,9 +51,123 @@ function patchWebkit(browser) {
     const ctx = await newContext(...a);
     const newPage = ctx.newPage.bind(ctx);
     ctx.newPage = async (...b) => patchPage(await newPage(...b));
+    ctx.on('page', patchPage);
     return ctx;
   };
+  const newPage = browser.newPage.bind(browser);
+  browser.newPage = async (...b) => patchPage(await newPage(...b));
   return browser;
+}
+
+// ---- The refusal of file: addresses --------------------------------------------------------------------------------------------
+// Every phase 1 script opens the editor over HTTP from e2e/serve.cjs. page.goto of every page of every browser (Chromium, Firefox, WebKit),
+// of every context, however the page was made (browser.newPage(), context.newPage(), a popup a page opens later), refuses any address
+// whose scheme is file:, however it was built (a string, pathToFileURL, a URL object, mixed case, stray tabs).
+// The only page loads that may open a file: address are the four named in FILE_EXCEPTIONS, and only through gotoFile(page, id, url).
+// They test the one-file editor opened from disk, which stays the product until the Vite build replaces it. F3 retires them.
+const FILE_EXCEPTIONS = {
+  'fp-modes-requests': 'e2e/editor-fp-modes.cjs: the check that counts network requests of a file: page',
+  'prebuilts-share-link-a': 'e2e/editor-prebuilts-firstperson.cjs: the first Share link check, which expects a file: page to point at the public site (page p1)',
+  'prebuilts-share-link-b': 'e2e/editor-prebuilts-firstperson.cjs: the second Share link check, on the same page p1 (also the source of q1-share-dialog.png)',
+  'fp-detail-parity': 'e2e/editor-fp-detail.cjs: the texture parity check, which opens two patched copies of the built file',
+};
+const rawGoto = new WeakMap();
+const GUARD = Symbol('fileGuard');
+function isFileAddress(url) {
+  const s = String(url).replace(/[\t\n\r]/g, '').replace(/^[\u0000-\u0020]+/, '');
+  if (/^file:/i.test(s)) return true;
+  try { return new URL(s).protocol === 'file:'; } catch (e) { return false; }
+}
+function refuse(url) {
+  return new Error('e2e/browser.cjs: refusing to open a file: address (' + String(url).slice(0, 120) + '). Open the editor over HTTP with E2E.openEditor(page). '
+    + 'Only the four checks in FILE_EXCEPTIONS (' + Object.keys(FILE_EXCEPTIONS).join(', ') + ') may open a file: page, through E2E.gotoFile(page, id, url).');
+}
+function guardPage(page) {
+  if (!page || page[GUARD]) return page;
+  page[GUARD] = true;
+  const orig = page.goto.bind(page);
+  page.goto = (url, options) => (isFileAddress(url) ? Promise.reject(refuse(url)) : orig(url, options));
+  const frame = page.mainFrame();
+  const origFrame = frame.goto.bind(frame);
+  rawGoto.set(page, origFrame); // page.goto calls frame.goto inside Playwright, so the unguarded one is the frame's
+  frame.goto = (url, options) => (isFileAddress(url) ? Promise.reject(refuse(url)) : origFrame(url, options));
+  return page;
+}
+function guardFiles(browser) {
+  const newContext = browser.newContext.bind(browser);
+  browser.newContext = async (...a) => {
+    const ctx = await newContext(...a);
+    guardContext(ctx);
+    return ctx;
+  };
+  const newPage = browser.newPage.bind(browser);
+  browser.newPage = async (...a) => {
+    const page = guardPage(await newPage(...a));
+    guardContext(page.context());
+    return page;
+  };
+  // browser.close() also stops the shared server, so a script needs no extra line to close it.
+  const close = browser.close.bind(browser);
+  browser.close = async (...a) => { try { return await close(...a); } finally { await stopServer(); } };
+  return browser;
+}
+function guardContext(ctx) {
+  if (ctx[GUARD]) return ctx;
+  ctx[GUARD] = true;
+  const newPage = ctx.newPage.bind(ctx);
+  ctx.newPage = async (...a) => guardPage(await newPage(...a));
+  ctx.on('page', guardPage);
+  for (const p of ctx.pages()) guardPage(p);
+  return ctx;
+}
+// The only way to open a file: address. `id` must be one of FILE_EXCEPTIONS.
+function gotoFile(page, id, url, options) {
+  if (!Object.prototype.hasOwnProperty.call(FILE_EXCEPTIONS, id)) return Promise.reject(new Error('e2e/browser.cjs: "' + id + '" is not one of the four file: exceptions (' + Object.keys(FILE_EXCEPTIONS).join(', ') + ')'));
+  if (!isFileAddress(url)) return Promise.reject(new Error('e2e/browser.cjs: gotoFile is for file: addresses only; use page.goto for ' + String(url).slice(0, 80)));
+  const orig = rawGoto.get(page);
+  if (!orig) return Promise.reject(new Error('e2e/browser.cjs: this page was not made through a browser from E2E.launch()'));
+  return orig(url, options);
+}
+
+// ---- The server and the editor page --------------------------------------------------------------------------------------------
+// The server starts when a script opens its first page and closes with browser.close(). `editor` names another built file to serve at /
+// (for FP_MOTION_HTML, REPAINT_SEAM_HTML, FPD_BUILD, SEAMS_HTML); it may sit outside the repository.
+let serverPromise = null, serverEditor;
+function serve(opts) {
+  const editor = (opts && opts.editor) ? require('path').resolve(opts.editor) : undefined;
+  if (serverPromise) {
+    if (editor !== undefined && editor !== serverEditor) return Promise.reject(new Error('e2e/browser.cjs: the server already serves ' + (serverEditor || 'the built editor') + ' at /; one script serves one editor file'));
+    return serverPromise;
+  }
+  serverEditor = editor;
+  serverPromise = require('./serve.cjs').start({ editor });
+  return serverPromise;
+}
+async function stopServer() {
+  if (!serverPromise) return;
+  const p = serverPromise; serverPromise = null; serverEditor = undefined;
+  try { (await p).close(); } catch (e) { /* the server never started */ }
+}
+// The full address of a path on the server, for example E2E.url('/prototypes/spike3d/index.html').
+async function url(p) { return (await serve()).url.replace(/\/$/, '') + (p || '/'); }
+// After a page load: wait for window.Gridwalk and for the first two animation frames to run. This replaces the fixed 400 to 500 ms waits.
+async function ready(page) {
+  await page.waitForFunction(() => !!(window.Gridwalk && window.Gridwalk.Editor));
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r()))));
+}
+// Open the editor over HTTP and wait until it is ready. opts: { editor: another built file to serve at /, path: another address on the server
+// (default "/"), waitUntil: passed to goto }. Call page.clock.install() or addInitScript before this, as before.
+async function openEditor(page, opts) {
+  opts = opts || {};
+  const base = await serve({ editor: opts.editor });
+  const res = await page.goto(base.url.replace(/\/$/, '') + (opts.path || '/'), opts.waitUntil ? { waitUntil: opts.waitUntil } : undefined);
+  await ready(page);
+  return res;
+}
+// Reload the page and wait until the editor is ready again (replaces page.reload() followed by a fixed wait).
+async function reloadEditor(page) {
+  await page.reload();
+  await ready(page);
 }
 
 // Print a skip line in the shape docs/TESTING.md lists, e.g. skip('clipboard', 'no permission grant').
@@ -50,4 +181,4 @@ function ignoreConsole(m) {
   return NAME === 'firefox' && m.type() === 'warning' && /Layout was forced before the page was fully loaded/.test(m.text());
 }
 
-module.exports = { name: NAME, isChromium: NAME === 'chromium', launch, skip, ignoreConsole };
+module.exports = { name: NAME, isChromium: NAME === 'chromium', launch, skip, ignoreConsole, openEditor, reloadEditor, ready, serve, url, gotoFile, FILE_EXCEPTIONS, isFileAddress };

@@ -6,7 +6,6 @@
 require('fs').mkdirSync('e2e/out', { recursive: true });
 const E2E = require('./browser.cjs');
 const path = require('path'), fs = require('fs');
-const FILE = path.resolve('dist-legacy/gridwalk.html');
 let failed = 0;
 const check = (name, ok, detail) => { console.log((ok ? 'PASS' : 'FAIL') + ': ' + name + (detail !== undefined && !ok ? ' (' + (typeof detail === 'string' ? detail : JSON.stringify(detail)) + ')' : '')); if (!ok) failed++; };
 const save = (name, url) => fs.writeFileSync('e2e/out/' + name, Buffer.from(url.split(',')[1], 'base64'));
@@ -14,11 +13,11 @@ const save = (name, url) => fs.writeFileSync('e2e/out/' + name, Buffer.from(url.
   const browser = await E2E.launch(['--disable-gpu', '--disable-accelerated-2d-canvas']);
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
   const errors = [];
-  const open = async (url) => {
+  const open = async () => {
     const page = await ctx.newPage();
     page.on('console', (m) => { if (m.type() === 'error' && !E2E.ignoreConsole(m)) errors.push(m.text().slice(0, 300)); });
     page.on('pageerror', (e) => errors.push('pageerror: ' + e.message));
-    await page.goto(url || 'file://' + FILE); await page.waitForTimeout(400); await page.click('#new-create');
+    await E2E.openEditor(page); await page.click('#new-create');
     return page;
   };
   const page = await open();
@@ -241,9 +240,8 @@ const save = (name, url) => fs.writeFileSync('e2e/out/' + name, Buffer.from(url.
   check('Raycaster.drawSprite draws a creature into canvases of 90x100, 180x200 and 300x100, with ink and none at the left and right edges', ds.fn === 'function' && ['90x100', '180x200', '300x100'].every((k) => ds[k].sized && ds[k].ink > 200 && ds[k].edge === 0), ds);
   check('drawSprite keeps the drawing top-aligned and fills the height (ink from the top rows to the ground)', ['90x100', '180x200'].every((k) => ds[k].top < parseInt(k.split('x')[1]) * 0.15 && ds[k].bottom > parseInt(k.split('x')[1]) * 0.9) && ds.chestInk, ds);
 
-  // ---- 11. The 3D handoff: one entry per creature type, with a picture, w, height and lift. The page is served on a made-up http address, because the editor hands over only off file:.
-  await ctx.route('http://five.test/**', (route) => route.fulfill({ path: FILE, contentType: 'text/html' }));
-  const hp = await open('http://five.test/gridwalk.html');
+  // ---- 11. The 3D handoff: one entry per creature type, with a picture, w, height and lift. The editor hands over only off file:, and every page here is served over HTTP by the shared server.
+  const hp = await open();
   const hand = await hp.evaluate(() => {
     const { Model, Editor, UI, Raycaster } = Gridwalk, m = Model.makeMap({ settingId: 'dungeon', width: 8, height: 8, levels: 2 }), out = {};
     m.levels.forEach((L) => { for (let y = 0; y < L.height; y++) for (let x = 0; x < L.width; x++) L.cells[y][x] = Model.makeCell('stone'); });

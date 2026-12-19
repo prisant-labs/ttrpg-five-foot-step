@@ -15,7 +15,7 @@ const check = (name, ok, detail) => { console.log((ok ? 'PASS' : 'FAIL') + ': ' 
     page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text().slice(0, 300)); });
     page.on('pageerror', (e) => errors.push('pageerror: ' + e.message));
     const G = (fn, a) => page.evaluate(fn, a), tag = (s) => s + ' at ' + width;
-    await page.goto('file://' + path.resolve('dist-legacy/gridwalk.html')); await page.waitForTimeout(400);
+    await E2E.openEditor(page);
     await page.click('.setting-card:has-text("Dungeon")'); await page.click('#new-create'); await page.waitForTimeout(500);
     const settingName = await G(() => Gridwalk.Model.getSetting(Gridwalk.Editor.state.map.settingId).name);
 

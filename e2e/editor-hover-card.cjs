@@ -20,8 +20,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const errors = [];
   page.on('console', (m) => { if (E2E.ignoreConsole(m)) return; if (m.type() === 'error' || m.type() === 'warning') errors.push(m.type() + ': ' + m.text()); });
   page.on('pageerror', (e) => errors.push('pageerror: ' + e.message));
-  await page.goto('file://' + path.resolve('dist-legacy/gridwalk.html'));
-  await page.waitForTimeout(500);
+  await E2E.openEditor(page);
   const G = (fn, arg) => page.evaluate(fn, arg);
   await page.click('#new-blank'); await page.click('#new-create'); await page.waitForTimeout(300);
 
@@ -199,7 +198,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   // ---- a window of 860 px or narrower starts with the panel closed, and the titles are there ----
   const narrow = await browser.newContext({ viewport: { width: 800, height: 700 } });
   const np = await narrow.newPage();
-  await np.goto('file://' + path.resolve('dist-legacy/gridwalk.html')); await np.waitForTimeout(500);
+  await E2E.openEditor(np);
   await np.click('#new-blank'); await np.click('#new-create'); await np.waitForTimeout(300);
   const nst = await np.evaluate(() => ({ closed: document.getElementById('app').classList.contains('hide-left'), titles: [...document.querySelectorAll('#rail .ri[data-tool]')].map((b) => b.getAttribute('title')) }));
   check('at 800 px the panel starts closed and the six tools carry their titles', nst.closed && nst.titles.length === RAIL.length && RAIL.every((id, i) => nst.titles[i] === wantTitle(id)), nst);
