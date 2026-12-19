@@ -30,7 +30,7 @@ async function attach() {
 const out = (k, v) => console.log(k + ": " + (typeof v === "string" ? v : JSON.stringify(v)));
 (async () => {
   fs.rmSync(log, { force: true });
-  const { child } = start({});
+  const { child } = start(phase === "s6" ? { SPIKE_REGISTER_SCHEME: "1" } : {});
   try {
     const { browser, ctx, page } = await attach();
     if (phase === "s1") {
@@ -87,6 +87,29 @@ const out = (k, v) => console.log(k + ": " + (typeof v === "string" ? v : JSON.s
       out("openInfo", info);
       out("diskSha256", crypto.createHash("sha256").update(disk).digest("hex"));
       out("openedBytesMatchDisk", !!info && info.sha256 === crypto.createHash("sha256").update(disk).digest("hex") && info.bytes === disk.length);
+    }
+    if (phase === "s6") {
+      const KEY = "HKCU\\Software\\Classes\\spikeshell";
+      const reg = (args) => { try { return execSync("reg " + args, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim(); } catch (e) { return "(exit " + e.status + ") " + String(e.stderr || e.stdout).trim(); } };
+      out("registryAfterAppStarted", reg("query " + KEY + " /s"));
+      const logText = () => (fs.existsSync(log) ? fs.readFileSync(log, "utf8") : "");
+      // Route A: Windows' own launcher, the way a link in a browser or a chat window reaches the app.
+      execSync('cmd /c start "" "spikeshell://ping?via=windows-launcher"', { stdio: "ignore" }); await sleep(5000);
+      out("logAfterRouteA", logText().split(/\r?\n/).filter((l) => /DEEPLINK|SINGLE|registered|NEW_WINDOW/.test(l)));
+      out("pageSawA", await page.evaluate(() => window.__spike.deeplinks));
+      // Route B: the command line Windows would run for the link (exe plus the address), which is the single-instance path.
+      const before = logText().length;
+      const second = spawn(exe, ["spikeshell://ping?via=second-instance"], { stdio: "ignore", env: process.env });
+      await sleep(5000);
+      out("secondInstanceExited", second.exitCode !== null ? "exit " + second.exitCode : "still running");
+      out("logAfterRouteB", logText().slice(before).split(/\r?\n/).filter((l) => /DEEPLINK|SINGLE/.test(l)));
+      out("pageSawAll", await page.evaluate(() => window.__spike.deeplinks));
+      out("spikeShellProcessCount", execSync('tasklist /FI "IMAGENAME eq spike-shell.exe" /NH', { encoding: "utf8" }).split(/\r?\n/).filter((l) => /spike-shell/.test(l)).length);
+      try { second.kill(); } catch (e) { /* gone */ }
+      await browser.close(); await stop(child, true);
+      out("registryDeleteCommand", reg("delete " + KEY + " /f"));
+      out("registryAfterCleanup", reg("query " + KEY + " /s"));
+      return;
     }
     if (phase === "s5") {
       const cdp = await ctx.newCDPSession(page);
