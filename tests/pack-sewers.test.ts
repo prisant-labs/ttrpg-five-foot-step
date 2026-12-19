@@ -28,7 +28,7 @@ describe("Sewers pump house", () => {
 
   it("keeps the pack out of room themes, cave decorations, generator sites and older recipes", () => {
     // ROOMS and CAVE_DECOR are private. Check the generator source without publishing test-only hooks.
-    const generators = readFileSync("legacy/06-generators.js", "utf8");
+    const generators = readFileSync("src/core/generators.js", "utf8");
     for (const id of [...ids, "pump_house"]) expect(generators).not.toContain(id);
     for (const recipe of Library.PREFABS.filter(p => p.id !== "pump_house")) {
       const used = recipe.ops.split(";").map(step => step.trim().split(/\s+/)[0]);

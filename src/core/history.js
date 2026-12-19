@@ -1,6 +1,4 @@
 import { clone, setEdge } from "./model";
-import type { GridMap, HistoryApi, Op } from "./gridwalk-core";
-type Step = { label: string; ops: Op[] };
 /* ======================================================================
    SECTION: HISTORY (undo / redo)
    Op-based: every change is a small { before, after } patch, grouped into
@@ -16,13 +14,13 @@ type Step = { label: string; ops: Op[] };
      { t:"order",  a:[ids], b:[ids] }      reorder levels
      { t:"levels", a:[levels], b:[levels] } replace every level (generators)
    ====================================================================== */
-function createHistory(): HistoryApi {
+function createHistory() {
   const LIMIT = 400;
-  let undoStack: Step[] = [], redoStack: Step[] = [], tx: Step | null = null;
+  let undoStack = [], redoStack = [], tx = null;
 
-  function applyOp(map: any, op: any, forward: boolean) {
+  function applyOp(map, op, forward) {
     const v = forward ? op.b : op.a;
-    const level: any = op.L ? map.levels.find((l: any) => l.id === op.L) : null;
+    const level = op.L ? map.levels.find((l) => l.id === op.L) : null;
     if (op.L && !level) return;
     switch (op.t) {
       case "cell":
@@ -32,7 +30,7 @@ function createHistory(): HistoryApi {
         setEdge(level, op.x, op.y, op.side, v);
         break;
       case "obj": {
-        const i = level.objects.findIndex((o: any) => o.id === op.id);
+        const i = level.objects.findIndex((o) => o.id === op.id);
         if (v) {
           if (i >= 0) level.objects[i] = clone(v);
           else level.objects.splice(Math.min(op.idx == null ? level.objects.length : op.idx, level.objects.length), 0, clone(v));
@@ -40,21 +38,21 @@ function createHistory(): HistoryApi {
         break;
       }
       case "prop": {
-        let target: any = level || map;
+        let target = level || map;
         const path = op.key.split(".");
         for (let i = 0; i < path.length - 1; i++) target = target[path[i]];
         target[path[path.length - 1]] = clone(v);
         break;
       }
       case "level": {
-        const i = map.levels.findIndex((l: any) => l.id === op.id);
+        const i = map.levels.findIndex((l) => l.id === op.id);
         if (v && i >= 0) map.levels[i] = clone(v);
         else if (v) map.levels.splice(Math.min(op.idx == null ? map.levels.length : op.idx, map.levels.length), 0, clone(v));
         else if (i >= 0) map.levels.splice(i, 1);
         break;
       }
       case "order":
-        map.levels.sort((p: any, q: any) => v.indexOf(p.id) - v.indexOf(q.id));
+        map.levels.sort((p, q) => v.indexOf(p.id) - v.indexOf(q.id));
         break;
       case "levels":
         map.levels = clone(v);
@@ -63,14 +61,14 @@ function createHistory(): HistoryApi {
     if (api.onApply) api.onApply(op);
   }
 
-  const api: HistoryApi = {
+  const api = {
     onApply: null, // optional listener(op): the editor uses it to know what to redraw
     /** Open a transaction. Ops executed until commit() become one undo step. */
-    begin(label?: string) { if (tx) api.commit(); tx = { label: label || "Edit", ops: [] }; },
+    begin(label) { if (tx) api.commit(); tx = { label: label || "Edit", ops: [] }; },
     /** Apply an op now and record it (in the open transaction, or as its own step). */
-    exec(map: GridMap, op: Op) { applyOp(map, op, true); api.record(op); },
+    exec(map, op) { applyOp(map, op, true); api.record(op); },
     /** Record an op that has already been applied (used after a live drag). */
-    record(op: Op, label?: string) {
+    record(op, label) {
       if (tx) tx.ops.push(op);
       else { undoStack.push({ label: label || "Edit", ops: [op] }); redoStack = []; trim(); }
     },
@@ -79,12 +77,12 @@ function createHistory(): HistoryApi {
       tx = null;
     },
     /** Abandon the open transaction and roll its ops back. */
-    cancel(map: GridMap) {
+    cancel(map) {
       if (!tx) return;
       for (let i = tx.ops.length - 1; i >= 0; i--) applyOp(map, tx.ops[i], false);
       tx = null;
     },
-    undo(map: GridMap) {
+    undo(map) {
       if (tx) api.commit();
       const step = undoStack.pop();
       if (!step) return null;
@@ -92,7 +90,7 @@ function createHistory(): HistoryApi {
       redoStack.push(step);
       return step.label;
     },
-    redo(map: GridMap) {
+    redo(map) {
       if (tx) api.commit();
       const step = redoStack.pop();
       if (!step) return null;
