@@ -42,13 +42,13 @@ If S-D2 fails on the Mac, the shell trial runs once more on Electron, with its o
 
 **All trials.**
 - WHY: This is a throwaway. Nothing you write is merged. Its only product is evidence, so record every command and its output.
-- RULES: Work on the branch `spike/modernization`. You may push to that branch and to no other, never to `main`. Rebase onto it before each push, because the other trials push to it too. Do not open a pull request. Do not tidy. When a criterion fails, record how it failed and move on.
-- CI for the spike: add a temporary workflow file on the spike branch. It runs on a push to `spike/modernization` only, on standard runners: `ubuntu-latest`, and `macos-latest` for the Mac build. Both are free for this public repository. Use no larger runner without the owner's yes. (start line, 2026-12-18)
+- RULES: Work on your own trial's branch: `spike/modernization-build-a`, `spike/modernization-build-b` or `spike/modernization-shell` (row SL-11 of the amendments). You may push to that branch and to no other, never to `main`. Do not open a pull request. Do not tidy. When a criterion fails, record how it failed and move on.
+- CI for the spike: add a temporary workflow file on the spike branch. It runs on a push to a branch under `spike/` only, on standard runners: `ubuntu-latest`, and `macos-latest` for the Mac build. Both are free for this public repository. Use no larger runner without the owner's yes. (start line, 2026-12-18)
 
 **Build trial A.** (start line, 2026-12-18)
 - GOAL: Find out whether the editor works when Vite builds it, first from the nine sections joined by a plugin, then with `legacy/04-render2d.js` as a real ES module.
 - WHAT TO DO: Follow criteria S-B1 to S-B10 in the plan, in order. For S-B3, build once on this Windows PC and once in the temporary CI job on Linux, and compare every output file's sha256. For S-B5 and S-B7, write the smallest tool that can pass or fail, then plant the defect the plan names. For S-B9 and S-B10, move the four core files as stage R1.4 describes: imports with no file extension, and a hand-written `src/core/gridwalk-core.js` that re-exports the four modules, beside the unchanged `gridwalk-core.d.ts`. Then rename one core module to `.ts` and run `vite build`, `npm test` and `npm run typecheck`, with `allowJs` off and with it on.
-- S-B1 and S-B4 compare 18 reference screenshots, not 16. They match only on Linux CI: run `gh workflow run e2e.yml --ref spike/modernization`, since that workflow starts on a pull request or by hand and the spike opens no pull request. On Windows the only valid comparison is build against build, started with the software-drawing option, because GPU drawing gives different pixels from run to run.
+- S-B1 and S-B4 compare 18 reference screenshots, not 16. They match only on Linux CI: run the comparison in the temporary workflow on your branch, because `e2e.yml` starts only on a pull request or by hand, and the spike opens no pull request. On Windows the only valid comparison is build against build, started with the software-drawing option, because GPU drawing gives different pixels from run to run.
 - ALREADY RULED OUT: A framework. A rewrite of any section. Loading the built page from a `file://` address.
 
 **Build trial B.** (start line, 2026-12-18)
@@ -84,7 +84,7 @@ One documents-only pull request. A documents writer (sonnet, medium) drafts `doc
 - `docs/TESTING.md`: the lines that name `e2e:app` and the old browser job names, including lines 31, 206, 218, 268, 285 and 573 today. G0 and G6 each list in their descriptions the lines they make untrue.
 - `README.md`.
 
-A reference checker (haiku, low) then tests every changed line against the repository: each path against the file system, each `npm run` name against `package.json`, each quoted line against its file. The spike branch is kept, unmerged, until Run 3 starts. The documents are right while the run rests.
+A reference checker (haiku, low) then tests every changed line against the repository: each path against the file system, each `npm run` name against `package.json`, each quoted line against its file. The three spike branches are kept, unmerged, until Run 3 starts. The documents are right while the run rests.
 
 ## The go or no-go stop
 
