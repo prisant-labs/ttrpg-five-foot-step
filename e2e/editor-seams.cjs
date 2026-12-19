@@ -128,13 +128,16 @@ const EXPECTED_SESSION_KEYS = [
       dt.items.add(new File([t], 'dropped.battlemap.json', { type: 'application/json' }));
       stage.dispatchEvent(new DragEvent('dragenter', { dataTransfer: dt, bubbles: true, cancelable: true }));
       const highlighted = stage.classList.contains('dropping');
-      stage.dispatchEvent(new DragEvent('dragover', { dataTransfer: dt, bubbles: true, cancelable: true }));
-      stage.dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true }));
-      return { highlighted, clearedAtOnce: !stage.classList.contains('dropping') };
+      // A browser only lets a drop happen when dragover and drop are both cancelled; otherwise it opens the file as a page.
+      const over = new DragEvent('dragover', { dataTransfer: dt, bubbles: true, cancelable: true });
+      stage.dispatchEvent(over);
+      const drop = new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true });
+      stage.dispatchEvent(drop);
+      return { highlighted, clearedAtOnce: !stage.classList.contains('dropping'), dragoverPrevented: over.defaultPrevented, dropPrevented: drop.defaultPrevented };
     }, text);
     await page.waitForFunction(() => Gridwalk.Editor.state.map.name === 'Dropped map');
     const got = await ev(page, () => ({ name: Gridwalk.Editor.state.map.name, seed: Gridwalk.Editor.state.map.seed, setting: Gridwalk.Editor.state.map.settingId }));
-    report('3. Dropping a map file on the page opens that map', res.highlighted && res.clearedAtOnce && got.name === 'Dropped map' && got.seed === 'drop-seed' && got.setting === 'dungeon', { res, got });
+    report('3. Dropping a map file on the page opens that map', res.highlighted && res.clearedAtOnce && res.dragoverPrevented && res.dropPrevented && got.name === 'Dropped map' && got.seed === 'drop-seed' && got.setting === 'dungeon', { res, got });
   });
 
   // 4. The Copy JSON dialog and Ctrl+C
