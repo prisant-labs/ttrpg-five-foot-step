@@ -63,6 +63,7 @@ const SCRIPTS = [
   'editor-print-look.cjs',
   'editor-settings-new.cjs',
   'editor-mat-sheet.cjs',
+  'editor-seams.cjs',
   // ---- end lane C
 ];
 const toRun = shard ? SCRIPTS.filter((_, i) => i % shard.count === shard.index - 1) : SCRIPTS;

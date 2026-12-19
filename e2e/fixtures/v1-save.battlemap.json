@@ -1,0 +1,399 @@
+{
+  "schemaVersion": 1,
+  "id": "map_15zblp61pl",
+  "name": "Old Keep v1",
+  "settingId": "dungeon",
+  "gridFeetPerCell": 5,
+  "levels": [
+    {
+      "id": "lvl_4nijmd1edi",
+      "name": "Level 1",
+      "elevation": 0,
+      "width": 8,
+      "height": 6,
+      "cells": [
+        [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        [
+          null,
+          {
+            "terrainId": "stone",
+            "passable": true,
+            "difficult": false,
+            "note": "Old note"
+          },
+          {
+            "terrainId": "stone",
+            "passable": true,
+            "difficult": false,
+            "note": ""
+          },
+          {
+            "terrainId": "stone",
+            "passable": true,
+            "difficult": false,
+            "note": ""
+          },
+          {
+            "terrainId": "stone",
+            "passable": true,
+            "difficult": false,
+            "note": ""
+          },
+          {
+            "terrainId": "stone",
+            "passable": true,
+            "difficult": false,
+            "note": ""
+          },
+          {
+            "terrainId": "stone",
+            "passable": true,
+            "difficult": false,
+            "note": ""
+          },
+          null
+        ],
+        [
+          null,
+          {
+            "terrainId": "stone",
+            "passable": true,
+            "difficult": false,
+            "note": ""
+          },
+          {
+            "terrainId": "stone",
+            "passable": true,
+            "difficult": false,
+            "note": ""
+          },
+          {
+            "terrainId": "water",
+            "passable": true,
+            "difficult": true,
+            "note": ""
+          },
+          {
+            "terrainId": "stone",
+            "passable": true,
+            "difficult": false,
+            "note": ""
+          },
+          {
+            "terrainId": "stone",
+            "passable": true,
+            "difficult": false,
+            "note": ""
+          },
+          {
+            "terrainId": "stone",
+            "passable": true,
+            "difficult": false,
+            "note": ""
+          },
+          null
+        ],
+        [
+          null,
+          {
+            "terrainId": "stone",
+            "passable": true,
+            "difficult": false,
+            "note": ""
+          },
+          {
+            "terrainId": "stone",
+            "passable": true,
+            "difficult": false,
+            "note": ""
+          },
+          {
+            "terrainId": "stone",
+            "passable": true,
+            "difficult": false,
+            "note": ""
+          },
+          {
+            "terrainId": "stone",
+            "passable": true,
+            "difficult": false,
+            "note": ""
+          },
+          {
+            "terrainId": "stone",
+            "passable": true,
+            "difficult": false,
+            "note": ""
+          },
+          {
+            "terrainId": "stone",
+            "passable": true,
+            "difficult": false,
+            "note": ""
+          },
+          null
+        ],
+        [
+          null,
+          {
+            "terrainId": "stone",
+            "passable": true,
+            "difficult": false,
+            "note": ""
+          },
+          {
+            "terrainId": "stone",
+            "passable": true,
+            "difficult": false,
+            "note": ""
+          },
+          {
+            "terrainId": "stone",
+            "passable": true,
+            "difficult": false,
+            "note": ""
+          },
+          {
+            "terrainId": "stone",
+            "passable": true,
+            "difficult": false,
+            "note": ""
+          },
+          {
+            "terrainId": "stone",
+            "passable": true,
+            "difficult": false,
+            "note": ""
+          },
+          {
+            "terrainId": "stone",
+            "passable": true,
+            "difficult": false,
+            "note": ""
+          },
+          null
+        ],
+        [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ]
+      ],
+      "edges": [
+        {
+          "x": 1,
+          "y": 1,
+          "side": "n",
+          "type": "wall",
+          "state": null,
+          "variant": null
+        },
+        {
+          "x": 1,
+          "y": 1,
+          "side": "w",
+          "type": "wall",
+          "state": null,
+          "variant": null
+        },
+        {
+          "x": 2,
+          "y": 1,
+          "side": "n",
+          "type": "wall",
+          "state": null,
+          "variant": null
+        },
+        {
+          "x": 3,
+          "y": 1,
+          "side": "n",
+          "type": "door",
+          "state": "closed",
+          "variant": "wood"
+        },
+        {
+          "x": 4,
+          "y": 1,
+          "side": "n",
+          "type": "wall",
+          "state": null,
+          "variant": null
+        },
+        {
+          "x": 5,
+          "y": 1,
+          "side": "n",
+          "type": "wall",
+          "state": null,
+          "variant": null
+        },
+        {
+          "x": 6,
+          "y": 1,
+          "side": "n",
+          "type": "wall",
+          "state": null,
+          "variant": null
+        },
+        {
+          "x": 7,
+          "y": 1,
+          "side": "w",
+          "type": "wall",
+          "state": null,
+          "variant": null
+        },
+        {
+          "x": 1,
+          "y": 2,
+          "side": "w",
+          "type": "wall",
+          "state": null,
+          "variant": null
+        },
+        {
+          "x": 7,
+          "y": 2,
+          "side": "w",
+          "type": "wall",
+          "state": null,
+          "variant": null
+        },
+        {
+          "x": 1,
+          "y": 3,
+          "side": "w",
+          "type": "wall",
+          "state": null,
+          "variant": null
+        },
+        {
+          "x": 7,
+          "y": 3,
+          "side": "w",
+          "type": "wall",
+          "state": null,
+          "variant": null
+        },
+        {
+          "x": 1,
+          "y": 4,
+          "side": "w",
+          "type": "wall",
+          "state": null,
+          "variant": null
+        },
+        {
+          "x": 7,
+          "y": 4,
+          "side": "w",
+          "type": "wall",
+          "state": null,
+          "variant": null
+        },
+        {
+          "x": 1,
+          "y": 5,
+          "side": "n",
+          "type": "wall",
+          "state": null,
+          "variant": null
+        },
+        {
+          "x": 2,
+          "y": 5,
+          "side": "n",
+          "type": "wall",
+          "state": null,
+          "variant": null
+        },
+        {
+          "x": 3,
+          "y": 5,
+          "side": "n",
+          "type": "wall",
+          "state": null,
+          "variant": null
+        },
+        {
+          "x": 4,
+          "y": 5,
+          "side": "n",
+          "type": "wall",
+          "state": null,
+          "variant": null
+        },
+        {
+          "x": 5,
+          "y": 5,
+          "side": "n",
+          "type": "wall",
+          "state": null,
+          "variant": null
+        },
+        {
+          "x": 6,
+          "y": 5,
+          "side": "n",
+          "type": "wall",
+          "state": null,
+          "variant": null
+        }
+      ],
+      "objects": [
+        {
+          "id": "obj_11g7ly7xgx",
+          "typeId": "chest",
+          "x": 5,
+          "y": 3,
+          "rotation": 0,
+          "w": 1,
+          "h": 1,
+          "props": {
+            "locked": false,
+            "trapDC": null,
+            "label": "",
+            "linkedLevelId": null,
+            "linkedObjectId": null
+          }
+        },
+        {
+          "id": "obj_1db9enlmt6",
+          "typeId": "barrel",
+          "x": 2,
+          "y": 4,
+          "rotation": 0,
+          "w": 1,
+          "h": 1,
+          "props": {
+            "locked": false,
+            "trapDC": null,
+            "label": "",
+            "linkedLevelId": null,
+            "linkedObjectId": null
+          }
+        }
+      ],
+      "lighting": {
+        "ambient": null,
+        "fogColor": null,
+        "fogDensity": null
+      }
+    }
+  ]
+}
