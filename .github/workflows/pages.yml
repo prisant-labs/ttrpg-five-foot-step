@@ -4,7 +4,7 @@
 #   /prototypes/style-lab/   Style Lab
 #   /prototypes/spike3d/     3D Spike
 #
-# LIVE at https://projects.prisantlabs.com/ttrpg-five-foot-step/ since 2026-12-07 (public; the repo stays private).
+# LIVE at https://projects.prisantlabs.com/ttrpg-five-foot-step/ since 2026-12-07 (public; the repo has been public too since 2026-12-18).
 # Runs only by hand: Actions tab > Publish site > Run workflow, or
 # `gh workflow run pages.yml`. To publish on every merge, add under `on:`
 #   push:
