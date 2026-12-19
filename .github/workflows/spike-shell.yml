@@ -1,0 +1,71 @@
+# TEMPORARY. Throwaway trial of a Tauri 2 shell (spike/modernization-shell). Never merged.
+name: spike-shell
+on:
+  push:
+    branches: [spike/modernization-shell]
+permissions:
+  contents: read
+jobs:
+  mac:
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npm run build-legacy
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Build the app
+        run: |
+          date +%s > build-start.txt
+          npx tauri build --bundles app,dmg
+          echo "build seconds: $(( $(date +%s) - $(cat build-start.txt) ))"
+      - name: Sign ad hoc and list sizes
+        run: |
+          APP=$(find src-tauri/target/release/bundle/macos -maxdepth 1 -name '*.app' | head -1)
+          echo "APP=$APP"
+          codesign --force --deep -s - "$APP"
+          codesign -dv "$APP" 2>&1 | head -5
+          du -sk "$APP"
+          ls -l src-tauri/target/release/bundle/dmg/ || true
+          ls -l "$APP/Contents/MacOS/"
+          uname -m
+      - name: Test mode run 1 (self-check, errors, origin)
+        run: |
+          APP=$(find src-tauri/target/release/bundle/macos -maxdepth 1 -name '*.app' | head -1)
+          SPIKE_TEST=1 SPIKE_LOG="$PWD/mac-run1.log" "$APP/Contents/MacOS/spike-shell" || echo "exit $?"
+          cat mac-run1.log
+      - name: Test mode run 2 (same app data, so a stored preference should survive)
+        run: |
+          APP=$(find src-tauri/target/release/bundle/macos -maxdepth 1 -name '*.app' | head -1)
+          SPIKE_TEST=1 SPIKE_LOG="$PWD/mac-run2.log" "$APP/Contents/MacOS/spike-shell" || echo "exit $?"
+          cat mac-run2.log
+      - name: Test mode run 3 and 4 (start-up time again)
+        run: |
+          APP=$(find src-tauri/target/release/bundle/macos -maxdepth 1 -name '*.app' | head -1)
+          for i in 3 4; do SPIKE_TEST=1 SPIKE_LOG="$PWD/mac-run$i.log" "$APP/Contents/MacOS/spike-shell" || echo "exit $?"; grep -h READY mac-run$i.log; done
+      - name: Deep link attempt
+        continue-on-error: true
+        run: |
+          APP=$(find src-tauri/target/release/bundle/macos -maxdepth 1 -name '*.app' | head -1)
+          /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "$APP" || true
+          SPIKE_TEST=deeplink SPIKE_LOG="$PWD/mac-deeplink.log" "$APP/Contents/MacOS/spike-shell" &
+          sleep 12
+          open "spikeshell://ping?from=ci" || echo "open failed"
+          sleep 8
+          cat mac-deeplink.log || true
+          wait || true
+      - name: Zip the app
+        run: |
+          APP=$(find src-tauri/target/release/bundle/macos -maxdepth 1 -name '*.app' | head -1)
+          mkdir -p out
+          ditto -c -k --keepParent "$APP" out/SpikeShell-mac-adhoc.zip
+          cp mac-*.log out/ || true
+          ls -l out
+      - uses: actions/upload-artifact@v4
+        with:
+          name: spike-shell-mac
+          path: out/
+          retention-days: 14
