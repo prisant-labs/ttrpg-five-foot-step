@@ -1,7 +1,6 @@
 // Review images for settings added after the original library.
 const fs = require('node:fs');
 const path = require('node:path');
-const { pathToFileURL } = require('node:url');
 const E2E = require('./browser.cjs');
 const base = require('../tests/content/base.json');
 
@@ -13,7 +12,7 @@ async function main() {
     const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
     const errors = [];
     page.on('pageerror', e => errors.push(e.message));
-    await page.goto(pathToFileURL(path.resolve('dist-legacy/gridwalk.html')).href);
+    await E2E.openEditor(page);
     await page.click('#new-create');
     const ids = await page.evaluate(baseIds => Gridwalk.Model.SETTINGS.map(s => s.settingId).filter(id => !baseIds.includes(id)), base.settings);
     for (const id of ids) {

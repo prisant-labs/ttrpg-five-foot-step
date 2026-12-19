@@ -2,7 +2,6 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { pathToFileURL } = require('node:url');
 const E2E = require('./browser.cjs');
 
 // Use a separate sheet for each 30 entries. Six cells leave a label and
@@ -63,7 +62,7 @@ async function main() {
     const errors = [];
     page.on('pageerror', e => errors.push(e.message));
     fs.mkdirSync('e2e/out', { recursive: true });
-    await page.goto(pathToFileURL(path.resolve('dist-legacy/gridwalk.html')).href);
+    await E2E.openEditor(page);
     // The picker's style button names a style that is not a beta with no Beta label and nothing after its name.
     assert.equal((await page.locator('#new-style').innerText()).trim(), 'Tactical');
     assert.equal(await page.locator('#new-style .beta').count(), 0);

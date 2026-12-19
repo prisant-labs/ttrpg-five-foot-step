@@ -1,7 +1,6 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { pathToFileURL } = require('node:url');
 const E2E = require('./browser.cjs');
 
 const pieces = [
@@ -35,7 +34,7 @@ async function main() {
     const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
     const errors = [];
     page.on('pageerror', e => errors.push(e.message));
-    await page.goto(pathToFileURL(path.resolve('dist-legacy/gridwalk.html')).href);
+    await E2E.openEditor(page);
     await page.click('#new-create');
     await blank(page, 'sewer');
     await page.click('#rail .ri[data-tool="object"]');
