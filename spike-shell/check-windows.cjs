@@ -64,6 +64,30 @@ const out = (k, v) => console.log(k + ": " + (typeof v === "string" ? v : JSON.s
       } finally { await stop(second.child, true); }
       return;
     }
+    if (phase === "s4") {
+      const crypto = require("crypto"), outDir = path.join(scratch, "s4-out"); fs.rmSync(outDir, { recursive: true, force: true }); fs.mkdirSync(outDir, { recursive: true });
+      const target = path.join(outDir, "saved.battlemap.json").replace(/\//g, "\\");
+      const uia = (p) => execSync('powershell.exe -NoProfile -ExecutionPolicy Bypass -File spike-shell/uia-dialog.ps1 -ProcessId ' + child.pid + ' -Path "' + p + '"', { encoding: "utf8", timeout: 60000 }).trim().split(/\r?\n/);
+      await page.keyboard.press("Escape"); await sleep(300);
+      const expected = await page.evaluate(() => { Gridwalk.Editor.setMap(Gridwalk.Generators.sample(Gridwalk.Generators.SAMPLES[0].id)); return Gridwalk.IO.toJSON(Gridwalk.Editor.state.map); });
+      out("expectedBytes", Buffer.byteLength(expected));
+      // SAVE: a real click on the Save button opens the native Save window; UI Automation fills the path and presses Save.
+      await page.click("#btnSave", { noWaitAfter: true }); 
+      out("saveDialog", uia(target)); await sleep(1500);
+      const disk = fs.readFileSync(target);
+      out("savedFileBytes", disk.length); out("savedMatchesEditorJson", disk.equals(Buffer.from(expected, "utf8")));
+      out("saveToast", await page.evaluate(() => [...document.querySelectorAll(".toast")].map((t) => t.innerText).join(" | ")));
+      out("saveInfo", await page.evaluate(() => window.__spike.saveInfo));
+      // OPEN: replace the map with another one, press Ctrl+O (the editor's own shortcut) and open the saved file through the native Open window.
+      await page.evaluate(() => Gridwalk.Editor.setMap(Gridwalk.Generators.sample(Gridwalk.Generators.SAMPLES[1].id)));
+      const other = await page.evaluate(() => Gridwalk.IO.toJSON(Gridwalk.Editor.state.map)); out("mapReplacedDiffers", other !== expected);
+      await page.keyboard.press("Control+O", { noWaitAfter: true });
+      out("openDialog", uia(target)); await sleep(2000);
+      const info = await page.evaluate(() => { const o = window.__spike.openInfo; return o && { path: o.path, bytes: o.bytes, sha256: o.sha256, textEqualsEditorJson: o.text === Gridwalk.IO.toJSON(Gridwalk.Editor.state.map), errors: window.__spike.errors }; });
+      out("openInfo", info);
+      out("diskSha256", crypto.createHash("sha256").update(disk).digest("hex"));
+      out("openedBytesMatchDisk", !!info && info.sha256 === crypto.createHash("sha256").update(disk).digest("hex") && info.bytes === disk.length);
+    }
     if (phase === "s5") {
       const cdp = await ctx.newCDPSession(page);
       await cdp.send("Network.enable");

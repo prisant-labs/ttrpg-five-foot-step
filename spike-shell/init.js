@@ -18,10 +18,11 @@
       if (ns !== "downloads") return Promise.resolve(null);
       return Promise.resolve({
         save: async function (o) {
-          var path = await T().dialog.save({ defaultPath: o.filename, filters: [{ name: "Map or image", extensions: ["json", "png"] }] });
+          // window.__TAURI__.dialog and .fs are not filled in by the 2.x plugins, so the plugin commands are called by name.
+          var path = await invoke("plugin:dialog|save", { options: { defaultPath: o.filename, filters: [{ name: "Map or image", extensions: ["json", "png"] }] } });
           if (!path) { var e = new Error("declined"); e.code = "declined"; throw e; }
           var bytes = o.data instanceof Blob ? new Uint8Array(await o.data.arrayBuffer()) : new TextEncoder().encode(String(o.data));
-          await T().fs.writeFile(path, bytes);
+          await T().core.invoke("plugin:fs|write_file", bytes, { headers: { path: encodeURIComponent(path), options: JSON.stringify({}) } });
           S.saveInfo = { path: path, bytes: bytes.length };
         }
       });
@@ -34,9 +35,9 @@
     if (!(t && t.id === "fileInput" && t.type === "file")) return;
     ev.preventDefault(); ev.stopImmediatePropagation();
     try {
-      var path = await T().dialog.open({ multiple: false, filters: [{ name: "Map", extensions: ["json"] }] });
+      var path = await invoke("plugin:dialog|open", { options: { multiple: false, directory: false, filters: [{ name: "Map", extensions: ["json"] }] } });
       if (!path) return;
-      var bytes = await T().fs.readFile(path);
+      var bytes = new Uint8Array(await invoke("plugin:fs|read_file", { path: path, options: {} }));
       var sha = null;
       try { var d = await crypto.subtle.digest("SHA-256", bytes); sha = Array.prototype.map.call(new Uint8Array(d), function (b) { return ("0" + b.toString(16)).slice(-2); }).join(""); } catch (e) { /* no digest */ }
       var text = new TextDecoder().decode(bytes);
@@ -47,8 +48,8 @@
 
   // Deep links: the plugin hands them to the page too, so a check can read them with CDP.
   function wireDeepLink() {
-    if (!T() || !T().deepLink) return setTimeout(wireDeepLink, 100);
-    T().deepLink.onOpenUrl(function (urls) { S.deeplinks.push(urls); invoke("spike_log", { line: "DEEPLINK page " + JSON.stringify(urls) }); });
+    if (!T() || !T().event) return setTimeout(wireDeepLink, 100);
+    T().event.listen("deep-link://new-url", function (ev) { S.deeplinks.push(ev.payload); invoke("spike_log", { line: "DEEPLINK page " + JSON.stringify(ev.payload) }); });
   }
   if (location.pathname === "/" || location.pathname.endsWith("index.html")) wireDeepLink();
 
