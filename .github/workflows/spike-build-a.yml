@@ -107,3 +107,30 @@ jobs:
       - run: npm run ${{ matrix.script }}
       - name: Compare main's one-file build with this build
         run: node scripts/fp-ab.cjs --ref origin/main --candidate ${{ matrix.dir }}
+
+  # S-B8: with the switch off the page fetches no extra chunk; with it on, it fetches the dummy chunk (Playwright's request list).
+  chunk:
+    name: chunk switch (${{ matrix.build }}, linux)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { build: vite, script: 'build:vite', dir: dist-vite }
+          - { build: vite-module, script: 'build:vite:module', dir: dist-vite-module }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - name: Install Chromium
+        run: npx playwright install --with-deps --no-shell chromium
+      - run: npm run ${{ matrix.script }}
+      - run: ls -l ${{ matrix.dir }} ${{ matrix.dir }}/assets
+      - name: Request list with the switch off and on
+        env:
+          FFS_E2E_ROOT: ${{ matrix.dir }}
+        run: node scripts/spike-chunk-check.cjs

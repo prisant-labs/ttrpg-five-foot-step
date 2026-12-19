@@ -16,6 +16,9 @@ const STEP = process.env.EDITOR_STEP === "2" || process.argv.join(" ").includes(
 const ORDER = process.env.EDITOR_ORDER === "1";
 const MAIN_ID = "virtual:editor-main";
 const CORE_ID = "virtual:editor-core";
+// S-B8: a dummy chunk behind a switch. The page asks for it only when its address has ?spikechunk=1 (a dynamic import), so with the switch off no request is made.
+const CHUNK_ID = "virtual:dummy-chunk";
+const SWITCH = '\nif (new URLSearchParams(location.search).get("spikechunk") === "1") import("' + CHUNK_ID + '").then((m) => { window.__spikeChunk = m.default; });\n';
 const CORE = ["01-model.js", "01b-library.js", "02-history.js"];
 const MODULE_FILE = path.resolve(ROOT, "legacy/04-render2d.js");
 // The free names of 04-render2d.js: found with the type checker (each file as its own project, checkJs, "Cannot find name"). All are top-level names of the core.
@@ -55,18 +58,19 @@ function editorPlugin(): Plugin {
   return {
     name: "editor-sections",
     resolveId(id, importer) {
-      if (id === MAIN_ID || id === CORE_ID) return "\0" + id;
+      if (id === MAIN_ID || id === CORE_ID || id === CHUNK_ID) return "\0" + id;
       if (STEP === 2 && id === "./04-render2d.js" && importer === "\0" + MAIN_ID) return MODULE_FILE;
       return null;
     },
     load(id) {
       if (id === "\0" + MAIN_ID) {
         const files = sectionFiles();
-        if (STEP === 1) return '(() => {\n"use strict";\n' + joined(files);
+        if (STEP === 1) return '(() => {\n"use strict";\n' + joined(files) + SWITCH;
         const coreNames = topLevelNames(joined(CORE));
         const rest = files.filter((f) => !CORE.includes(f) && f !== "04-render2d.js");
-        return `import { ${coreNames.join(", ")} } from "${CORE_ID}";\nimport { Render2D } from "./04-render2d.js";\n(() => {\n"use strict";\n` + joined(rest) + mark("main");
+        return `import { ${coreNames.join(", ")} } from "${CORE_ID}";\nimport { Render2D } from "./04-render2d.js";\n(() => {\n"use strict";\n` + joined(rest) + SWITCH + mark("main");
       }
+      if (id === "\0" + CHUNK_ID) return 'export default "dummy chunk loaded: ' + "x".repeat(2000) + '";\n';
       if (id === "\0" + CORE_ID) {
         const code = joined(CORE);
         return code + `\nexport { ${topLevelNames(code).join(", ")} };\n` + mark("core");
