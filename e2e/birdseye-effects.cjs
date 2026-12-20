@@ -4,6 +4,7 @@
 // It also guards the shadow cost of batching: the batched tiles are frustum culled, torch lights that are off skip their shadow pass, and torch shadows are drawn part by part.
 // Section 9 (#37 part 4) tests the creature standees on a fixture the editor builds (make-creatures.cjs, which needs npm run build at the repo root).
 // Section 10 (#99) tests the Parchment ink: the page reads the editor's style from localStorage, draws the overview through an offscreen picture and one full-screen pass, and draws exactly what it always did with any other style.
+// Section 11 (R1.8 BE3) tests the post-processing seam (src/birdseye/postfx.ts): off by default, wired through an effect composer when turned on, and it prints the picture difference between on and off.
 // With --frames it also prints frame times (average of requestAnimationFrame gaps after a warm-up) for the showcase map and the largest sample map.
 const PORT = Number(process.env.FFS_E2E_PORT) || 8126; // set FFS_E2E_PORT to run beside another script
 const { chromium } = require('playwright');
@@ -137,7 +138,7 @@ let failed = 0; const check = (name, ok) => { console.log((ok ? 'PASS ' : 'FAIL 
     check('water, shallows and swamp floors move, and stone does not (' + JSON.stringify(fl) + ')', fl.water === 'moving-water' && fl.shallows === 'moving-shallows' && fl.swamp === 'moving-swamp' && fl.stone === 'still');
     await page.context().close();
   }
-  { // V-4, shader patches: water, shallows, swamp, lava and torch smoke are each a string replacement into a three.js shader chunk. patchChunk (src/birdseye/shaderpatch.js) throws when a needle is missing,
+  { // V-4, shader patches: water, shallows, swamp, lava and torch smoke are each a string replacement into a three.js shader chunk. patchChunk (src/birdseye/shaderpatch.ts) throws when a needle is missing,
     // so a three.js upgrade that renames a chunk fails here (as a page error, or as an effect with no applied patches), not as water that quietly stops moving.
     const W = 12, H = 6, cells = Array.from({ length: H }, (_, y) => Array.from({ length: W }, (_, x) => ({ terrainId: x < 2 ? 'water' : x < 4 ? 'shallows' : x < 6 ? 'swamp' : 'stone', passable: true, difficult: false, note: '' })));
     const put = (id, typeId, x, y) => ({ id, typeId, x, y, rotation: 0, w: 1, h: 1, props: { locked: false, trapDC: null, label: '', linkedLevelId: null, linkedObjectId: null } });
@@ -557,6 +558,51 @@ let failed = 0; const check = (name, ok) => { console.log((ok ? 'PASS ' : 'FAIL 
       if (id === 'dungeon') { const c = await I.pg.evaluate(() => { const lum = (h) => { const v = [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255).map((x) => x <= 0.03928 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4)); return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2]; }, rgb = (s) => '#' + (s.match(/\d+/g).slice(0, 3).map((n) => (+n).toString(16).padStart(2, '0')).join('')), [paper] = Spike.ink.pair(), fg = rgb(getComputedStyle(document.getElementById('help')).color), a = lum(fg), b = lum(paper); return { fg, paper, ratio: (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05), on: document.documentElement.classList.contains('ink-on') }; }); check('ink on: the help line is ' + c.fg + ' on paper ' + c.paper + ', contrast ' + c.ratio.toFixed(2) + ':1 (at least 4.5)', c.on && c.ratio >= 4.5); }
       check('setting ' + id + ': the page\'s paper and ink are ' + want.join(' and ') + (set ? ' (the editor\'s)' : ' (the 2D style\'s fallback)') + ', got ' + got.join(' and '), got[0] === want[0] && got[1] === want[1]); await I.ctx.close();
     }
+  }
+  // 11. The post-processing seam (R1.8 BE3, src/birdseye/postfx.ts). Off by default: no composer, no add-on download, the plain renderer.render call. On (Spike.postfx.set(true) or ?postfx=1): the scene draws through
+  // an EffectComposer (RenderPass, then OutputPass) whose code loads as its own chunk the first time. Turning it off goes back to the plain call. The pictures with the seam on and off are compared and the difference is printed (SEAM drift).
+  {
+    const { PNG } = require('pngjs');
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 760 }, reducedMotion: 'reduce' }), pg = await ctx.newPage(), asked = [], before = errors.length;
+    pg.on('console', (m) => { if (m.type() === 'error') errors.push(m.text().slice(0, 200)); }); pg.on('pageerror', (e) => errors.push('pageerror: ' + e.message)); pg.on('request', (r) => asked.push(r.url())); await guard(pg);
+    await pg.goto('http://localhost:' + PORT + '/?embed=1'); await pg.waitForTimeout(1000);
+    await pg.setInputFiles('#file', path.join(mapsDir, 'taste-showcase.json')); await pg.waitForTimeout(1500);
+    const pf = () => pg.evaluate(() => ({ on: Spike.postfx.on, ready: Spike.postfx.ready, c: Spike.postfx.composerFrames, p: Spike.postfx.plainFrames }));
+    const chunk = () => asked.filter((u) => /\/assets\/(EffectComposer|RenderPass|OutputPass|Pass)-/.test(u)).length;
+    let s0 = await pf(); check('the seam is off by default: plain frames drawn, no composer, no add-on chunk requested', !s0.on && !s0.ready && s0.c === 0 && s0.p > 0 && chunk() === 0);
+    const view = async (v) => pg.evaluate((v) => { Spike.setMode('over'); const S = Spike.state; S.target.set(v.target[0], v.target[1], v.target[2]); S.yaw = v.yaw; S.pitch = v.pitch; S.dist = v.dist; }, v);
+    const shot = async () => { await pg.waitForTimeout(500); return PNG.sync.read(await pg.locator('#gl').screenshot()); };
+    const diff = (a, b) => { let sum = 0, big = 0; const n = a.width * a.height; for (let i = 0; i < n; i++) { let m = 0; for (let k = 0; k < 3; k++) { const d = Math.abs(a.data[i * 4 + k] - b.data[i * 4 + k]); sum += d; m = Math.max(m, d); } if (m > 8) big++; } return { mean: sum / (n * 3), pct: 100 * big / n }; };
+    const views = [{ name: 'overview', go: () => view({ target: [7.6, 0, 3.5], yaw: 1.3, pitch: 1.0, dist: 10.2 }) }, { name: 'walk', go: () => pg.evaluate(() => { Spike.setMode('walk'); Object.assign(Spike.state.P, { x: 7.5, z: 5.5, a: -1.0, pitch: 0.05, vx: 0, vz: 0 }); }) }];
+    const drifts = [];
+    for (const v of views) {
+      await v.go(); const off1 = await shot();
+      await pg.evaluate(() => Spike.postfx.set(true)); await pg.waitForTimeout(300);
+      const on = await shot(), s1 = await pf();
+      if (v.name === 'overview') check('turning the seam on loads the add-on chunk and the composer draws the frames', s1.on && s1.ready && s1.c > 0 && chunk() > 0);
+      { const inf = await pg.evaluate(() => Spike.info()); check('with the seam on the scene-call count is not negative (' + v.name + ': ' + inf.calls + ' calls, ' + inf.shadowCalls + ' shadow)', inf.calls >= 0 && inf.calls < 100000); }
+      await pg.evaluate(() => Spike.postfx.set(false)); await pg.waitForTimeout(300);
+      const s2 = await pf(); if (v.name === 'overview') check('turning the seam off disposes the composer (ready is false)', !s2.ready);
+      await pg.waitForTimeout(300); const s3 = await pf(), off2 = await shot();
+      if (v.name === 'overview') check('turning the seam off returns to the plain path (plain frames count up, composer frames stop)', !s2.on && s3.c === s2.c && s3.p > s2.p);
+      const d = diff(on, off1), same = diff(off1, off2); drifts.push(v.name + ' ' + d.mean.toFixed(3) + ' (' + d.pct.toFixed(2) + ' percent of pixels over 8)');
+      check('the plain picture is the same before and after the seam was on, to within the page\'s own hand-off clock (' + v.name + ', mean ' + same.mean.toFixed(3) + ')', same.mean < 0.1);
+      check('the picture through the seam stays close to the plain one (' + v.name + ', mean ' + d.mean.toFixed(3) + ', ' + d.pct.toFixed(2) + ' percent over 8)', d.mean < 6);
+      if (process.env.FFS_E2E_SHOTS) { fs.mkdirSync(path.join(__dirname, 'out'), { recursive: true }); fs.writeFileSync(path.join(__dirname, 'out', 'birdseye-seam-' + v.name + '-on.png'), PNG.sync.write(on)); fs.writeFileSync(path.join(__dirname, 'out', 'birdseye-seam-' + v.name + '-off.png'), PNG.sync.write(off1)); }
+    }
+    { // on, off, on again: the composer is rebuilt and draws again
+      await pg.evaluate(() => Spike.postfx.set(true)); await pg.waitForTimeout(500); const a = await pf(); await pg.waitForTimeout(300); const b = await pf(), inf = await pg.evaluate(() => Spike.info());
+      check('on, off, on again: the composer is rebuilt (ready) and draws frames again', a.on && a.ready && b.c > a.c && inf.calls >= 0);
+      await pg.evaluate(() => Spike.postfx.set(false)); await pg.waitForTimeout(200); check('and off again leaves no composer', !(await pf()).ready);
+    }
+    console.log('SEAM drift (mean absolute colour difference per channel, 0 to 255, seam on against seam off): ' + drifts.join('; '));
+    check('no console errors with the seam on and off', errors.length === before);
+    await ctx.close();
+    // The address switch turns it on at load.
+    const ctx2 = await browser.newContext({ viewport: { width: 1280, height: 760 }, reducedMotion: 'reduce' }), pg2 = await ctx2.newPage(); pg2.on('pageerror', (e) => errors.push('pageerror: ' + e.message)); await guard(pg2);
+    await pg2.goto('http://localhost:' + PORT + '/?embed=1&postfx=1'); await pg2.setInputFiles('#file', path.join(mapsDir, 'taste-showcase.json')); await pg2.waitForTimeout(2000);
+    check('?postfx=1 turns the seam on at load', await pg2.evaluate(() => Spike.postfx.on && Spike.postfx.ready && Spike.postfx.composerFrames > 0));
+    await ctx2.close();
   }
   check('no console errors', errors.length === 0); { const { external } = require('./birdseye-lib/no-external.cjs'); console.log('external requests: ' + external.length); check('no request to another host', external.length === 0); if (external.length) console.log(external); } if (errors.length) console.log(errors);
   if (process.argv.includes('--frames')) {

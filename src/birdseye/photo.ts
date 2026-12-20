@@ -3,6 +3,7 @@
 import * as THREE from "three";
 import { S } from "./context.js";
 import { $, embedded } from "./page.js";
+// @ts-expect-error renderer is imported but never read; the import stays as it was
 import { POOL, canvas, renderer, sceneCalls, scene, sun } from "./renderer.js";
 import { FX } from "./materials.js";
 import { buildLevel } from "./build.js";
@@ -10,12 +11,12 @@ import { layout, state } from "./walk.js";
 import { endLift, lifting } from "./lift.js";
 import { flight, fly, flyFrame, limit, notice, orbitReason, stopFlight } from "./fly.js";
 
-export let playerMap = null, photoWorld = null, dmWorld = null, shot = null, coverPending = false;
+export let playerMap: Loose = null, photoWorld: Loose = null, dmWorld: Loose = null, shot: Loose = null, coverPending = false;
 export let photoReason = "", buildMs = 0, lookMs = 0, captureCalls = 0;
 S.rawCapture = null; S.observeRaw = false; S.failCapture = false;
 const editorOnly = "For a player photo, open this map from the editor.";
 let sourceReason = editorOnly;
-export function readPlayer(hand, map) {
+export function readPlayer(hand?: Loose, map?: Loose) {
   const reopen = embedded ? "Refresh Bird’s-eye in the editor." : "Press New tab in the editor again.";
   sourceReason = "This hand-over has no Player copy. " + reopen;
   if (hand.player === null) sourceReason = "This map is too large for a player photo in this browser. Use Export with the Player copy.";
@@ -23,15 +24,15 @@ export function readPlayer(hand, map) {
   sourceReason = "The Player copy does not match this map. " + reopen;
   try {
     const copy = JSON.parse(hand.player);
-    if (copy.levels.length !== map.levels.length || !copy.levels.every((lv, i) => typeof lv.id === "string" && lv.id === map.levels[i].id)) return;
+    if (copy.levels.length !== map.levels.length || !copy.levels.every((lv?: Loose, i?: Loose) => typeof lv.id === "string" && lv.id === map.levels[i].id)) return;
     playerMap = copy; sourceReason = "";
   } catch (e) { /* the DM can still use the overview */ }
 }
 function photoProblem() {
   return orbitReason() || (!playerMap ? sourceReason : "") || (S.sideBySide ? "The photo shows one level, as the Player copy does. Switch Levels to Stacked." : "");
 }
-function refusePhoto(reason) { photoReason = reason; notice(reason); }
-function swapRoot(next) {
+function refusePhoto(reason?: Loose) { photoReason = reason; notice(reason); }
+function swapRoot(next?: Loose) {
   scene.remove(S.world.root); S.world = next; scene.add(S.world.root);
   sun.shadow.needsUpdate = true;
   for (const light of POOL) if (light.shadow.map) light.shadow.needsUpdate = true;
@@ -42,12 +43,12 @@ function restoreWorld() {
   if (S.world) S.flameSink = S.world.levels[S.world.levels.length - 1].flames;
 }
 function disposePhotoWorld() {
-  const shared = new Set(), owned = new Set();
-  S.world.root.traverse(o => {
+  const shared = new Set(), owned = new Set<Loose>();
+  S.world.root.traverse((o?: Loose) => {
     if (o.geometry) { shared.add(o.geometry); shared.add(o.geometry.userData.tileSource); }
     if (o.material) shared.add(o.material);
   });
-  photoWorld.root.traverse(o => {
+  photoWorld.root.traverse((o?: Loose) => {
     if (o.isInstancedMesh) o.dispose(); // r128 keeps the instance matrix and colours on the mesh
     if (o.shadow) o.shadow.dispose(); // releases a light's own render targets, if allocated
     if (o.material && !shared.has(o.material)) owned.add(o.material);
@@ -70,7 +71,7 @@ function resetDiorama() {
   photoWorld = null; playerMap = null; sourceReason = editorOnly; S.rawCapture = null;
 }
 S.resetDiorama = resetDiorama;
-function copyPivot(dest, src) {
+function copyPivot(dest?: Loose, src?: Loose) {
   dest.position.copy(src.position); dest.rotation.copy(src.rotation);
 }
 function preparePhoto() {
@@ -78,7 +79,7 @@ function preparePhoto() {
   if (reason) { shot = null; refusePhoto(reason); return; }
   if (!photoWorld) {
     const start = performance.now(), root = new THREE.Group(), set = S.world.set;
-    const levels = playerMap.levels.map((level) => buildLevel(playerMap, level, set));
+    const levels = playerMap.levels.map((level?: Loose) => buildLevel(playerMap, level, set));
     for (const lv of levels) root.add(lv.group);
     photoWorld = { map: playerMap, root, set, levels }; buildMs = performance.now() - start;
   }
@@ -101,7 +102,7 @@ function preparePhoto() {
   for (const [i, lv] of S.world.levels.entries()) lv.group.visible = i === state.level;
   if (S.failCapture) { S.failCapture = false; throw new Error("Photo capture interrupted"); }
 }
-export function beforeDioramaFrame(now) {
+export function beforeDioramaFrame(now?: Loose) {
   if (dmWorld) { restoreWorld(); shot = null; refusePhoto("Could not take the photo. Try again."); }
   if (flight) flyFrame(now);
   if (shot && shot.pending) {
@@ -120,7 +121,7 @@ export function takePhoto() {
 }
 /** Separable box filter, clamped at the picture edges. The vertical pass blends and grades
     in place, so only the source pixels and one horizontal blur buffer accompany the canvas. */
-export function miniature(img) {
+export function miniature(img?: Loose) {
   const { width: w, height: h, data } = img;
   const radius = Math.max(1, Math.round(h * 0.015)), span = 2 * radius + 1, row = w * 4;
   const tmp = new Uint8ClampedArray(data.length);
@@ -155,14 +156,14 @@ export function miniature(img) {
   }
   return img;
 }
-function savePhoto(job, picture, ctx) {
+function savePhoto(job?: Loose, picture?: Loose, ctx?: Loose) {
   if (job !== shot) { picture.width = 0; return; }
   try {
     if (S.observeRaw) S.rawCapture = picture.toDataURL();
     const start = performance.now();
     ctx.putImageData(miniature(ctx.getImageData(0, 0, picture.width, picture.height)), 0, 0);
     lookMs = performance.now() - start;
-    picture.toBlob((blob) => {
+    picture.toBlob((blob?: Loose) => {
       picture.width = 0;
       if (job !== shot) return;
       shot = null;
@@ -179,7 +180,7 @@ export function afterDioramaFrame() {
     try {
       const picture = document.createElement("canvas");
       picture.width = canvas.width; picture.height = canvas.height;
-      const ctx = picture.getContext("2d", { willReadFrequently: true });
+      const ctx = picture.getContext("2d", { willReadFrequently: true })!;
       ctx.drawImage(canvas, 0, 0);
       captureCalls = sceneCalls();
       setTimeout(savePhoto, 0, shot, picture, ctx);
@@ -192,12 +193,12 @@ export function afterDioramaFrame() {
   }
 }
 $("bPhoto").onclick = takePhoto; $("bFly").onclick = fly;
-for (const type of ["pointerdown", "wheel", "keydown"]) window.addEventListener(type, (e) => {
+for (const type of ["pointerdown", "wheel", "keydown"]) window.addEventListener(type, (e: Loose) => {
   if (flight && !(e.target.closest?.("#bFly") && (type === "pointerdown" || (type === "keydown" && (e.key === "Enter" || e.key === " "))))) stopFlight();
 }, true);
 document.addEventListener("visibilitychange", () => { if (document.hidden) stopFlight(); });
 window.addEventListener("drop", stopFlight, true);
-S.onDiorama = (type) => {
+S.onDiorama = (type?: Loose) => {
   if (type === "gridwalk:fly") fly();
   else if (type === "gridwalk:photo") takePhoto();
   else {

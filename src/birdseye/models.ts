@@ -7,33 +7,33 @@ import { GEO, HANG_CUE, boneGeo, lathe, lumpy, printsFor, rugPanels } from "./ge
 import { mat, prng } from "./materials.js";
 
 /* ---------------- props: every catalog type as a few primitives ---------------- */
-export function kit(g) {
-  const add = (geo, m, x, y, z, sx, sy, sz, sh) => { const me = new THREE.Mesh(geo, m); me.position.set(x, y, z); me.scale.set(sx, sy, sz); me.castShadow = sh !== false; me.receiveShadow = true; g.add(me); return me; };
+export function kit(g?: Loose) {
+  const add = (geo?: Loose, m?: Loose, x?: Loose, y?: Loose, z?: Loose, sx?: Loose, sy?: Loose, sz?: Loose, sh?: Loose) => { const me = new THREE.Mesh(geo, m); me.position.set(x, y, z); me.scale.set(sx, sy, sz); me.castShadow = sh !== false; me.receiveShadow = true; g.add(me); return me; };
   const k = {
-    box: (x, y, z, sx, sy, sz, col, o) => add(GEO.box, mat(col, o), x + sx / 2, y + sy / 2, z + sz / 2, sx, sy, sz, !(o && (o.flat || o.opacity || o.small))),
-    cyl: (x, y, z, r, h, col, o) => add(o && o.low ? GEO.lowcyl : GEO.cyl, mat(col, o), x, y + h / 2, z, r, h, r, !(o && o.small)),
-    cone: (x, y, z, r, h, col, o) => add(GEO.cone, mat(col, o), x, y + h / 2, z, r, h, r),
-    ball: (x, y, z, r, col, o) => add(o && o.low ? GEO.lowball : GEO.ball, mat(col, o), x, y, z, r, r, r, !(o && (o.opacity || o.small))),
-    rock: (x, y, z, r, col) => { const m = add(GEO.rock, mat(col), x, y, z, r, r * 0.7, r); m.rotation.y = x * 7; return m; },
-    ring: (x, y, z, r, col, o, flat) => { const m = add(GEO.ring, mat(col, o), x, y, z, r, r, r); if (flat) m.rotation.x = Math.PI / 2; return m; },
-    gem: (x, y, z, r, col) => { const m = add(GEO.gem, mat(col, { emissive: 0.5 }), x, y, z, r, r * 1.3, r, false); m.userData.spin = true; return m; },
-    mesh: (geo, col, x, y, z, sx, sy, sz, o) => add(geo, mat(col, o), x, y, z, sx, sy, sz, !(o && (o.flat || o.opacity || o.small))),
-    rod: (x1, y1, z1, x2, y2, z2, r, col, o) => { const dx = x2 - x1, dy = y2 - y1, dz = z2 - z1, len = Math.hypot(dx, dy, dz), m = add(o && o.low ? GEO.lowcyl : GEO.cyl, mat(col, o), (x1 + x2) / 2, (y1 + y2) / 2, (z1 + z2) / 2, r, len, r, !(o && o.small)); m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(dx / len, dy / len, dz / len)); return m; },
-    spike: (x1, y1, z1, x2, y2, z2, r, col, o) => { const dx = x2 - x1, dy = y2 - y1, dz = z2 - z1, len = Math.hypot(dx, dy, dz), m = add(o && o.thin ? GEO.pyr : GEO.lowcone, mat(col, o), (x1 + x2) / 2, (y1 + y2) / 2, (z1 + z2) / 2, r, len, r, !(o && o.small)); m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(dx / len, dy / len, dz / len)); return m; }, // a low-poly cone from a base point of radius r to its tip ({ thin: true } picks the four-sided one)
-    lathe: (x, y, z, pts, col, o) => add(lathe(pts, o && o.seg), mat(col, o), x, y, z, 1, 1, 1), // { seg: n } turns it with n sides instead of 18
+    box: (x?: Loose, y?: Loose, z?: Loose, sx?: Loose, sy?: Loose, sz?: Loose, col?: Loose, o?: Loose) => add(GEO.box, mat(col, o), x + sx / 2, y + sy / 2, z + sz / 2, sx, sy, sz, !(o && (o.flat || o.opacity || o.small))),
+    cyl: (x?: Loose, y?: Loose, z?: Loose, r?: Loose, h?: Loose, col?: Loose, o?: Loose) => add(o && o.low ? GEO.lowcyl : GEO.cyl, mat(col, o), x, y + h / 2, z, r, h, r, !(o && o.small)),
+    cone: (x?: Loose, y?: Loose, z?: Loose, r?: Loose, h?: Loose, col?: Loose, o?: Loose) => add(GEO.cone, mat(col, o), x, y + h / 2, z, r, h, r),
+    ball: (x?: Loose, y?: Loose, z?: Loose, r?: Loose, col?: Loose, o?: Loose) => add(o && o.low ? GEO.lowball : GEO.ball, mat(col, o), x, y, z, r, r, r, !(o && (o.opacity || o.small))),
+    rock: (x?: Loose, y?: Loose, z?: Loose, r?: Loose, col?: Loose) => { const m = add(GEO.rock, mat(col), x, y, z, r, r * 0.7, r); m.rotation.y = x * 7; return m; },
+    ring: (x?: Loose, y?: Loose, z?: Loose, r?: Loose, col?: Loose, o?: Loose, flat?: Loose) => { const m = add(GEO.ring, mat(col, o), x, y, z, r, r, r); if (flat) m.rotation.x = Math.PI / 2; return m; },
+    gem: (x?: Loose, y?: Loose, z?: Loose, r?: Loose, col?: Loose) => { const m = add(GEO.gem, mat(col, { emissive: 0.5 }), x, y, z, r, r * 1.3, r, false); m.userData.spin = true; return m; },
+    mesh: (geo?: Loose, col?: Loose, x?: Loose, y?: Loose, z?: Loose, sx?: Loose, sy?: Loose, sz?: Loose, o?: Loose) => add(geo, mat(col, o), x, y, z, sx, sy, sz, !(o && (o.flat || o.opacity || o.small))),
+    rod: (x1?: Loose, y1?: Loose, z1?: Loose, x2?: Loose, y2?: Loose, z2?: Loose, r?: Loose, col?: Loose, o?: Loose) => { const dx = x2 - x1, dy = y2 - y1, dz = z2 - z1, len = Math.hypot(dx, dy, dz), m = add(o && o.low ? GEO.lowcyl : GEO.cyl, mat(col, o), (x1 + x2) / 2, (y1 + y2) / 2, (z1 + z2) / 2, r, len, r, !(o && o.small)); m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(dx / len, dy / len, dz / len)); return m; },
+    spike: (x1?: Loose, y1?: Loose, z1?: Loose, x2?: Loose, y2?: Loose, z2?: Loose, r?: Loose, col?: Loose, o?: Loose) => { const dx = x2 - x1, dy = y2 - y1, dz = z2 - z1, len = Math.hypot(dx, dy, dz), m = add(o && o.thin ? GEO.pyr : GEO.lowcone, mat(col, o), (x1 + x2) / 2, (y1 + y2) / 2, (z1 + z2) / 2, r, len, r, !(o && o.small)); m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(dx / len, dy / len, dz / len)); return m; }, // a low-poly cone from a base point of radius r to its tip ({ thin: true } picks the four-sided one)
+    lathe: (x?: Loose, y?: Loose, z?: Loose, pts?: Loose, col?: Loose, o?: Loose) => add(lathe(pts, o && o.seg), mat(col, o), x, y, z, 1, 1, 1), // { seg: n } turns it with n sides instead of 18
     // Two flame idioms: k.flame is the animated one (flickers with its light, listed in flameSink for later #98 effects); the candle and chandelier tips are static emissive spikes (GEO.wicks), a deliberate draw-call trade because they batch. Hook any new flame effect to both.
-    flame: (x, y, z, s) => { const a = add(GEO.cone, mat(0xff8a2a, { emissive: 1.4 }), x, y + s * 0.9, z, s * 0.55, s * 1.8, s * 0.55, false), b = add(GEO.ball, mat(0xffe07a, { emissive: 1.6 }), x, y + s * 0.45, z, s * 0.42, s * 0.42, s * 0.42, false); for (const m of [a, b]) S.flameSink.push({ m, s0: m.scale.clone(), seed: S.flameSink.length * 1.9 + x * 7 }); },
+    flame: (x?: Loose, y?: Loose, z?: Loose, s?: Loose) => { const a = add(GEO.cone, mat(0xff8a2a, { emissive: 1.4 }), x, y + s * 0.9, z, s * 0.55, s * 1.8, s * 0.55, false), b = add(GEO.ball, mat(0xffe07a, { emissive: 1.6 }), x, y + s * 0.45, z, s * 0.42, s * 0.42, s * 0.42, false); for (const m of [a, b]) S.flameSink.push({ m, s0: m.scale.clone(), seed: S.flameSink.length * 1.9 + x * 7 }); },
   };
   return k;
 }
-export const PROPS = {
-  barrel(k) {
+export const PROPS: Dict = {
+  barrel(k: Loose) {
     k.lathe(0.5, 0, 0.5, [[0.2, 0], [0.26, 0.05], [0.3, 0.16], [0.32, 0.31], [0.3, 0.46], [0.26, 0.57], [0.225, 0.62], [0, 0.62]], C.wood);
     k.cyl(0.5, 0.6, 0.5, 0.215, 0.03, RAMP.wood[1]);
     for (const [y, r] of [[0.09, 0.275], [0.22, 0.31], [0.41, 0.31], [0.54, 0.27], [0.615, 0.228]]) k.mesh(GEO.hoop, C.iron, 0.5, y, 0.5, r + 0.006, (r + 0.006) * 1.5, r + 0.006);
     k.rod(0.8, 0.31, 0.5, 0.84, 0.31, 0.5, 0.03, C.woodD);
   },
-  chest(k) {
+  chest(k: Loose) {
     k.box(0.1, 0, 0.2, 0.8, 0.05, 0.6, C.woodD);
     k.box(0.12, 0.05, 0.22, 0.76, 0.25, 0.56, C.wood);
     k.mesh(GEO.halfX, C.woodL, 0.5, 0.3, 0.5, 0.76, 0.17, 0.28);
@@ -41,7 +41,7 @@ export const PROPS = {
     k.box(0.44, 0.17, 0.775, 0.12, 0.14, 0.03, C.gold); k.box(0.495, 0.21, 0.803, 0.01, 0.05, 0.005, RAMP.gold[4]);
     for (const [x, z] of [[0.14, 0.24], [0.84, 0.24], [0.14, 0.74], [0.84, 0.74]]) k.box(x - 0.02, 0.26, z - 0.02, 0.04, 0.04, 0.04, C.gold);
   },
-  statue(k) {
+  statue(k: Loose) {
     const S = RAMP.stone;
     k.box(0.16, 0, 0.16, 0.68, 0.1, 0.68, S[3]); k.box(0.21, 0.1, 0.21, 0.58, 0.2, 0.58, S[2]); k.box(0.19, 0.3, 0.19, 0.62, 0.05, 0.62, S[1]);
     k.lathe(0.5, 0.35, 0.5, [[0, 0], [0.2, 0], [0.19, 0.1], [0.15, 0.34], [0.14, 0.52], [0.15, 0.64], [0.1, 0.7], [0, 0.72]], S[2]);
@@ -54,7 +54,7 @@ export const PROPS = {
     k.box(0.67, 0.84, 0.565, 0.1, 0.025, 0.03, S[1]);
     k.mesh(GEO.ball, C.greenD, 0.3, 0.1, 0.3, 0.1, 0.045, 0.08); k.mesh(GEO.ball, C.greenD, 0.7, 0.05, 0.28, 0.07, 0.03, 0.06);
   },
-  table(k, w, h) {
+  table(k: Loose, w: Loose, h: Loose) {
     k.box(0.06, 0.4, 0.1, w - 0.12, 0.07, h - 0.2, C.wood);
     for (let i = 1; i < 4; i++) k.box(0.06, 0.469, 0.1 + (h - 0.2) * i / 4 - 0.005, w - 0.12, 0.004, 0.01, RAMP.wood[4]);
     k.box(0.14, 0.33, 0.17, w - 0.28, 0.07, h - 0.34, C.woodD);
@@ -64,7 +64,8 @@ export const PROPS = {
     k.cyl(w * 0.7, 0.47, h * 0.38, 0.04, 0.1, C.metal);
     k.cyl(w - 0.4, 0.47, h * 0.62, 0.022, 0.1, C.cloth); k.flame(w - 0.4, 0.57, h * 0.62, 0.028);
   },
-  bookshelf(k, w, h) {
+  // @ts-expect-error h is not read in this model; the parameter stays so every model has the same signature
+  bookshelf(k: Loose, w: Loose, h: Loose) {
     const z0 = 0.3, z1 = 0.8, r = prng(41), cols = [C.red, C.bookBlue, C.bookGold, C.bookPurple, C.greenD, C.cloth, C.woodL];
     k.box(0.04, 0.06, z0, w - 0.08, 1.4, 0.03, C.shelfBack);
     k.box(0.02, 0, z0, 0.07, 1.5, z1 - z0, C.woodD); k.box(w - 0.09, 0, z0, 0.07, 1.5, z1 - z0, C.woodD);
@@ -84,7 +85,7 @@ export const PROPS = {
       if (i === 1 || i === 3) { const m = k.box(w - 0.38, base, z1 - 0.34, 0.07, room * 0.8, 0.3, cols[(i + 2) % cols.length]); m.rotation.z = -0.22; m.position.x += 0.04; }
     }
   },
-  brazier(k) {
+  brazier(k: Loose) {
     for (const a of [0.3, 2.4, 4.5]) { const sx = Math.sin(a), sz = Math.cos(a); k.rod(0.5 + sx * 0.23, 0, 0.5 + sz * 0.23, 0.5 + sx * 0.1, 0.42, 0.5 + sz * 0.1, 0.024, C.iron); k.ball(0.5 + sx * 0.23, 0.02, 0.5 + sz * 0.23, 0.035, C.iron); }
     k.mesh(GEO.hoop, C.iron, 0.5, 0.17, 0.5, 0.16, 0.2, 0.16);
     k.lathe(0.5, 0.4, 0.5, [[0.08, 0], [0.18, 0.04], [0.27, 0.13], [0.31, 0.2], [0.285, 0.2], [0.24, 0.12], [0.14, 0.07], [0, 0.06]], C.iron, { ds: true });
@@ -93,7 +94,7 @@ export const PROPS = {
     k.mesh(GEO.rock, 0xd9481a, 0.4, 0.66, 0.46, 0.07, 0.05, 0.06, { emissive: 1.1 }); k.mesh(GEO.rock, 0xffa033, 0.6, 0.66, 0.56, 0.06, 0.045, 0.06, { emissive: 1.2 });
     k.flame(0.5, 0.64, 0.5, 0.2); k.flame(0.4, 0.64, 0.57, 0.12); k.flame(0.6, 0.64, 0.43, 0.13);
   },
-  altar(k, w, h) {
+  altar(k: Loose, w: Loose, h: Loose) {
     const S = RAMP.stone;
     k.box(0.1, 0, 0.14, w - 0.2, 0.1, h - 0.28, S[3]); k.box(0.17, 0.1, 0.2, w - 0.34, 0.34, h - 0.4, S[2]);
     for (const x of [0.3, w - 0.82]) k.box(x, 0.17, h - 0.2, 0.52, 0.22, 0.014, S[3]);
@@ -104,13 +105,14 @@ export const PROPS = {
     for (const x of [0.42, w - 0.42]) { k.cyl(x, 0.512, 0.5, 0.055, 0.02, C.gold); k.cyl(x, 0.532, 0.5, 0.02, 0.14, C.gold); k.cyl(x, 0.672, 0.5, 0.03, 0.13, C.cloth); k.flame(x, 0.8, 0.5, 0.035); }
     k.lathe(w / 2, 0.512, 0.5, [[0, 0], [0.05, 0], [0.02, 0.03], [0.02, 0.07], [0.065, 0.13], [0.055, 0.14], [0, 0.12]], C.gold, { ds: true });
   },
-  tree(k) {
+  tree(k: Loose) {
     k.lathe(0.5, 0, 0.5, [[0, 0], [0.18, 0], [0.12, 0.1], [0.09, 0.3], [0.075, 0.7], [0.065, 1.1], [0, 1.1]], C.woodD);
     k.rod(0.5, 0.8, 0.5, 0.3, 1.25, 0.42, 0.04, C.woodD); k.rod(0.5, 0.9, 0.5, 0.72, 1.3, 0.6, 0.04, C.woodD);
     const G = [C.greenD, C.green, C.greenL];
     for (const [x, y, z, s, c, sd] of [[0.5, 1.5, 0.5, 0.5, 1, 3], [0.24, 1.28, 0.44, 0.34, 0, 5], [0.77, 1.3, 0.57, 0.36, 0, 8], [0.46, 1.28, 0.8, 0.3, 0, 12], [0.54, 1.34, 0.2, 0.3, 0, 14], [0.4, 1.86, 0.45, 0.3, 2, 16], [0.67, 1.76, 0.6, 0.26, 2, 21], [0.55, 1.98, 0.5, 0.2, 2, 9]]) k.mesh(lumpy(sd, 1), G[c], x, y, z, s, s * 0.82, s, { facet: true });
   },
-  boulder(k, w, h) {
+  // @ts-expect-error w and h are not read in this model; the parameters stay so every model has the same signature
+  boulder(k: Loose, w: Loose, h: Loose) {
     const S = RAMP.stone;
     k.mesh(lumpy(3, 1), S[2], 1.0, 0.52, 1.0, 0.86, 0.62, 0.78, { facet: true });
     k.mesh(lumpy(7, 1), S[1], 0.5, 0.28, 1.5, 0.44, 0.33, 0.4, { facet: true });
@@ -120,7 +122,7 @@ export const PROPS = {
     k.mesh(lumpy(29, 0), C.greenD, 0.85, 1.0, 0.92, 0.34, 0.09, 0.28, { facet: true });
     k.mesh(lumpy(31, 0), C.green, 0.4, 0.55, 1.78, 0.2, 0.06, 0.16, { facet: true });
   },
-  well(k) {
+  well(k: Loose) {
     const S = RAMP.stone;
     k.lathe(0.5, 0, 0.5, [[0.23, 0], [0.35, 0], [0.35, 0.14], [0.362, 0.14], [0.362, 0.3], [0.35, 0.3], [0.35, 0.44], [0.385, 0.46], [0.385, 0.52], [0.23, 0.52], [0.23, 0.2]], S[2], { ds: true });
     k.cyl(0.5, 0.3, 0.5, 0.23, 0.012, 0x2c5a80, { r: 0.1, m: 0.2 });
@@ -133,47 +135,48 @@ export const PROPS = {
   },
   /* Furniture, batch M1. Front is +z, like the bookshelf's spines and the chest's latch. Colours come from each object's 2D icon and first-person sprite.
      Small details ({ small: true }) cast no sun shadow: it halves their draw calls and the soft contact shadow under the piece already grounds it. { low: true } picks the cheaper geometry. */
-  round_table(k, w, h) {
+  round_table(k: Loose, w: Loose, h: Loose) {
     const cx = w / 2, cz = h / 2, r = Math.min(w, h) / 2 - 0.1;
     k.cyl(cx, 0.4, cz, r, 0.07, C.wood); k.cyl(cx, 0.33, cz, r - 0.18, 0.07, C.woodD);
     k.cyl(cx, 0.04, cz, 0.13, 0.3, C.woodD); k.cyl(cx, 0, cz, 0.38, 0.05, C.woodD);
     k.mesh(GEO.lowhoop, RAMP.wood[1], cx, 0.472, cz, r - 0.22, r - 0.22, r - 0.22, { small: true }); k.cyl(cx, 0.47, cz, 0.26, 0.012, C.cloth, { small: true });
   },
-  stool(k) {
+  stool(k: Loose) {
     k.cyl(0.5, 0.27, 0.5, 0.22, 0.05, C.wood);
     for (const a of [0.4, 2.5, 4.6]) { const sx = Math.sin(a), sz = Math.cos(a); k.rod(0.5 + sx * 0.12, 0.28, 0.5 + sz * 0.12, 0.5 + sx * 0.19, 0, 0.5 + sz * 0.19, 0.03, C.woodD, { low: true, small: true }); }
   },
-  desk(k, w, h) {
+  desk(k: Loose, w: Loose, h: Loose) {
     k.box(0.04, 0.42, 0.1, w - 0.08, 0.06, h - 0.2, C.woodD);
     k.box(0.1, 0, 0.14, 0.62, 0.42, h - 0.28, C.wood); k.box(w - 0.18, 0, 0.14, 0.08, 0.42, h - 0.28, C.woodD);
     k.box(0.32, 0.12, h - 0.14, 0.18, 0.03, 0.03, C.gold, { small: true }); k.box(0.32, 0.28, h - 0.14, 0.18, 0.03, 0.03, C.gold, { small: true });
     k.box(w * 0.4, 0.48, 0.28, 0.36, 0.006, h - 0.56, C.cloth, { flat: true }); k.cyl(w - 0.34, 0.48, h / 2 - 0.06, 0.04, 0.09, C.dark, { low: true, small: true });
   },
-  wardrobe(k, w, h) {
+  // @ts-expect-error h is not read in this model; the parameter stays so every model has the same signature
+  wardrobe(k: Loose, w: Loose, h: Loose) {
     k.box(0.06, 0, 0.18, w - 0.12, 0.08, 0.64, C.woodD); k.box(0.1, 0.08, 0.22, w - 0.2, 1.3, 0.56, C.woodD); k.box(0.04, 1.38, 0.16, w - 0.08, 0.08, 0.68, C.wood);
     k.box(w / 2 - 0.012, 0.1, 0.78, 0.024, 1.26, 0.012, C.shelfBack, { small: true });
     for (const x of [w / 2 - 0.8, w / 2 + 0.1]) k.box(x, 0.28, 0.78, 0.7, 1.0, 0.012, RAMP.wood[3], { small: true });
     for (const x of [w / 2 - 0.13, w / 2 + 0.08]) k.box(x, 0.7, 0.79, 0.05, 0.1, 0.04, C.gold, { small: true });
   },
-  cupboard(k) {
+  cupboard(k: Loose) {
     k.box(0.1, 0, 0.14, 0.8, 1.2, 0.72, C.wood); k.box(0.06, 1.2, 0.1, 0.88, 0.06, 0.8, C.woodL); k.box(0.16, 0.1, 0.86, 0.68, 1.0, 0.012, C.shelfBack, { small: true });
     for (const y of [0.4, 0.72]) k.box(0.15, y, 0.86, 0.7, 0.04, 0.06, C.woodL);
     for (const [x, y, col] of [[0.3, 0.44, 0x6fa8e0], [0.58, 0.44, 0xd06f6f], [0.42, 0.76, 0x8fd08a], [0.66, 0.76, C.gold]]) k.cyl(x, y, 0.89, 0.07, 0.14, col, { low: true, small: true });
   },
-  fireplace(k, w, h) { // the fire sits at the footprint centre, where the pooled light and the embers are
+  fireplace(k: Loose, w: Loose, h: Loose) { // the fire sits at the footprint centre, where the pooled light and the embers are
     const S = RAMP.stone, cx = w / 2;
     k.box(0.04, 0, 0.05, 0.38, 0.82, 0.7, S[3]); k.box(w - 0.42, 0, 0.05, 0.38, 0.82, 0.7, S[3]); k.box(0.42, 0, 0.05, w - 0.84, 0.8, 0.1, 0x1c100a, { small: true });
     k.box(0.04, 0.82, 0.05, w - 0.08, 0.38, 0.7, S[3]); k.box(0, 1.2, 0.02, w, 0.08, 0.78, S[2]); k.box(0.1, 0, 0.75, w - 0.2, 0.05, 0.2, S[2], { small: true });
     k.rod(cx - 0.42, 0.09, h / 2 - 0.1, cx + 0.42, 0.09, h / 2 - 0.06, 0.05, C.woodD, { low: true, small: true });
     k.mesh(GEO.lowball, 0xd9481a, cx, 0.05, h / 2, 0.34, 0.07, 0.22, { emissive: 0.9, flat: true }); k.flame(cx, 0.08, h / 2, 0.17);
   },
-  cauldron(k) { // slimmed 2026-12-13 for crowded crypts: a closed ten-sided pot (the brew sits on its lid), spike legs and half-ball bubbles, about 210 triangles instead of 650
+  cauldron(k: Loose) { // slimmed 2026-12-13 for crowded crypts: a closed ten-sided pot (the brew sits on its lid), spike legs and half-ball bubbles, about 210 triangles instead of 650
     k.lathe(0.5, 0.1, 0.5, [[0, 0], [0.15, 0], [0.27, 0.08], [0.335, 0.2], [0.35, 0.36], [0.3, 0.36], [0.3, 0.28], [0, 0.28]], C.iron, { seg: 10 });
     { const d = k.mesh(GEO.disc, 0x5fae5a, 0.5, 0.385, 0.5, 0.29, 0.29, 0.29, { emissive: 0.35, small: true }); d.rotation.x = -Math.PI / 2; }
     for (const a of [0.5, 2.6, 4.7]) k.spike(0.5 + Math.sin(a) * 0.2, 0.14, 0.5 + Math.cos(a) * 0.2, 0.5 + Math.sin(a) * 0.27, 0, 0.5 + Math.cos(a) * 0.27, 0.04, C.iron, { thin: true, small: true });
     k.mesh(GEO.dome, 0xa8e08f, 0.42, 0.385, 0.46, 0.04, 0.04, 0.04, { emissive: 0.5, small: true }); k.mesh(GEO.dome, 0xa8e08f, 0.6, 0.385, 0.56, 0.03, 0.03, 0.03, { emissive: 0.5, small: true });
   },
-  keg_rack(k, w) {
+  keg_rack(k: Loose, w: Loose) {
     const n = Math.max(1, Math.round(w));
     k.box(0.04, 0, 0.18, w - 0.08, 0.12, 0.64, C.woodD);
     for (let i = 0; i < n; i++) {
@@ -181,88 +184,88 @@ export const PROPS = {
       for (const dz of [-0.2, 0.2]) { const b = k.mesh(GEO.lowhoop, C.iron, x, 0.44, 0.5 + dz, 0.29, 0.4, 0.29, { small: true }); b.rotation.x = Math.PI / 2; }
     }
   },
-  weapon_rack(k, w) {
+  weapon_rack(k: Loose, w: Loose) {
     for (const x of [0.08, w - 0.14]) k.box(x, 0, 0.44, 0.06, 1.0, 0.12, C.woodD);
     k.box(0.04, 0.84, 0.46, w - 0.08, 0.07, 0.08, C.woodD); k.box(0.04, 0.2, 0.46, w - 0.08, 0.07, 0.08, C.woodD); k.box(0.2, 0.5, 0.465, w - 0.4, 0.035, 0.07, C.gold, { small: true });
     [1.05, 0.9, 1.0, 0.85].forEach((top, i) => { const x = 0.3 + i * (w - 0.6) / 3; k.rod(x, 0.08, 0.5, x + 0.03, top, 0.5, 0.022, C.metal, { low: true, small: true }); });
   },
-  armor_stand(k) {
+  armor_stand(k: Loose) {
     k.cyl(0.5, 0, 0.5, 0.24, 0.05, C.woodD, { low: true }); k.cyl(0.5, 0.05, 0.5, 0.03, 0.75, C.woodD, { low: true, small: true });
     k.cyl(0.5, 0.42, 0.5, 0.17, 0.14, C.metal, { low: true }); k.mesh(GEO.lowball, C.metal, 0.5, 0.78, 0.5, 0.2, 0.26, 0.14);
     for (const x of [0.25, 0.75]) k.ball(x, 0.97, 0.5, 0.09, C.metal, { low: true });
     k.ball(0.5, 1.14, 0.5, 0.1, C.iron, { low: true, small: true }); k.box(0.485, 1.18, 0.4, 0.03, 0.08, 0.2, C.red, { small: true });
   },
-  workbench(k, w, h) {
+  workbench(k: Loose, w: Loose, h: Loose) {
     k.box(0.02, 0.42, 0.14, w - 0.04, 0.07, h - 0.28, C.wood);
     for (const x of [0.1, w - 0.18]) k.box(x, 0, 0.18, 0.08, 0.42, h - 0.36, C.woodD);
     k.box(0.1, 0.12, 0.42, w - 0.2, 0.04, 0.16, C.woodD); k.box(0.22, 0.49, 0.18, 0.2, 0.1, 0.16, C.metal, { small: true });
     k.rod(w - 0.95, 0.52, 0.6, w - 0.5, 0.52, 0.66, 0.025, C.woodD, { low: true, small: true }); k.box(w - 0.56, 0.5, 0.58, 0.14, 0.09, 0.12, C.iron, { small: true });
   },
-  bunk_bed(k, w, h) {
+  bunk_bed(k: Loose, w: Loose, h: Loose) {
     for (const x of [0.06, w - 0.14]) for (const z of [0.06, h - 0.14]) k.box(x, 0, z, 0.08, 1.2, 0.08, C.woodD);
     for (const y of [0.22, 0.7]) { k.box(0.1, y, 0.1, w - 0.2, 0.06, h - 0.2, C.woodD); k.box(0.14, y + 0.06, 0.14, w - 0.28, 0.1, h - 0.28, 0x5a7fa8); k.box(0.2, y + 0.16, 0.16, w - 0.4, 0.05, 0.3, C.cloth, { small: true }); }
   },
-  bedroll(k, w, h) {
+  bedroll(k: Loose, w: Loose, h: Loose) {
     k.box(0.2, 0, 0.12, w - 0.4, 0.07, h - 0.24, 0x8a6f4a, { small: true }); k.box(0.22, 0.07, 0.14, w - 0.44, 0.04, 0.34, C.cloth, { small: true });
     const roll = k.cyl(0.5, 0.12 - 0.28, h - 0.34, 0.1, 0.56, 0x8a6f4a, { low: true, small: true }); roll.rotation.z = Math.PI / 2; k.box(0.44, 0, h - 0.4, 0.12, 0.23, 0.04, C.woodD, { small: true });
   },
-  sacks(k) {
+  sacks(k: Loose) {
     for (const [x, y, z, rx, ry, rz] of [[0.33, 0.21, 0.4, 0.24, 0.21, 0.2], [0.68, 0.2, 0.5, 0.2, 0.19, 0.19], [0.48, 0.46, 0.36, 0.19, 0.17, 0.17]]) { k.mesh(GEO.lowball, C.sand, x, y, z, rx, ry, rz); k.cyl(x, y + ry - 0.03, z, 0.035, 0.06, C.woodD, { low: true, small: true }); }
   },
-  urn(k) { // slimmed 2026-12-13: crypts hold urns by the dozen, so this is an eight-sided closed pot with one band and a dark mouth, about 140 triangles instead of 680
+  urn(k: Loose) { // slimmed 2026-12-13: crypts hold urns by the dozen, so this is an eight-sided closed pot with one band and a dark mouth, about 140 triangles instead of 680
     k.lathe(0.5, 0, 0.5, [[0.13, 0], [0.24, 0.14], [0.29, 0.3], [0.21, 0.49], [0.13, 0.6], [0.2, 0.68], [0, 0.68]], 0xb0683c, { seg: 8 });
     k.cyl(0.5, 0.275, 0.5, 0.3, 0.05, 0x7a4020, { low: true, small: true });
     { const d = k.mesh(GEO.disc, 0x2a1a12, 0.5, 0.683, 0.5, 0.13, 0.13, 0.13, { small: true }); d.rotation.x = -Math.PI / 2; }
   },
-  coffin(k, w, h) {
+  coffin(k: Loose, w: Loose, h: Loose) {
     k.mesh(GEO.coffin, C.woodD, w / 2, 0, h / 2, w, 0.26, h - 0.12); k.mesh(GEO.coffin, C.wood, w / 2, 0.26, h / 2, w * 0.92, 0.06, h - 0.2);
     k.box(w / 2 - 0.025, 0.32, 0.3, 0.05, 0.015, h * 0.4, C.woodL, { small: true }); k.box(w / 2 - 0.16, 0.32, 0.5, 0.32, 0.015, 0.05, C.woodL, { small: true });
   },
-  sarcophagus(k, w, h) {
+  sarcophagus(k: Loose, w: Loose, h: Loose) {
     const S = RAMP.stone;
     k.box(0.1, 0, 0.06, w - 0.2, 0.34, h - 0.12, S[2]); k.box(0.06, 0.34, 0.03, w - 0.12, 0.1, h - 0.06, S[3]);
     k.box(0.22, 0.44, 0.2, w - 0.44, 0.07, h - 0.4, C.sand, { small: true }); k.mesh(GEO.dome, 0xe6dfce, w / 2, 0.51, 0.34, 0.11, 0.12, 0.11, { small: true }); // the effigy: a slab and a head (slimmed 2026-12-13: the head is a half ball and the hands strip is gone, one draw fewer)
   },
-  lectern(k) {
+  lectern(k: Loose) {
     k.box(0.28, 0, 0.28, 0.44, 0.06, 0.44, C.woodD); k.box(0.44, 0.06, 0.44, 0.12, 0.62, 0.12, C.woodD);
-    const tilt = (y, z, sx, sy, sz, col, o) => { const m = k.mesh(GEO.box, col, 0.5, y, z, sx, sy, sz, o); m.rotation.x = 0.4; return m; };
+    const tilt = (y?: Loose, z?: Loose, sx?: Loose, sy?: Loose, sz?: Loose, col?: Loose, o?: Loose) => { const m = k.mesh(GEO.box, col, 0.5, y, z, sx, sy, sz, o); m.rotation.x = 0.4; return m; };
     tilt(0.8, 0.5, 0.6, 0.05, 0.5, C.wood); tilt(0.834, 0.514, 0.46, 0.02, 0.34, C.cloth, { small: true }); tilt(0.731, 0.742, 0.6, 0.05, 0.025, C.woodD, { small: true });
   },
-  alchemy_table(k, w, h) {
+  alchemy_table(k: Loose, w: Loose, h: Loose) {
     const flask = lathe([[0.06, 0], [0.105, 0.05], [0.1, 0.12], [0.045, 0.2], [0.04, 0.3], [0, 0.31]], 8); // slimmed 2026-12-13: eight sides and a closed top, 80 triangles a flask instead of 288
     k.box(0.04, 0.46, 0.14, w - 0.08, 0.06, h - 0.28, C.wood);
     for (const x of [0.12, w - 0.2]) k.box(x, 0, 0.2, 0.08, 0.46, h - 0.4, C.woodD);
     for (const [x, z, s, col] of [[0.38, 0.5, 1, 0x6fd08a], [0.74, 0.42, 0.75, 0xd06fb8], [w - 0.72, 0.56, 0.95, 0x6fa8e0]]) k.mesh(flask, col, x, 0.52, z, s, s, s, { emissive: 0.35, small: true });
     k.box(w - 0.52, 0.52, 0.3, 0.28, 0.006, 0.36, C.cloth, { flat: true });
   },
-  cage(k) {
+  cage(k: Loose) {
     k.box(0.1, 0, 0.1, 0.8, 0.06, 0.8, C.iron); k.box(0.1, 1.2, 0.1, 0.8, 0.06, 0.8, C.iron);
     for (const [x, z] of [[0.13, 0.13], [0.87, 0.13], [0.13, 0.87], [0.87, 0.87], [0.5, 0.13], [0.5, 0.87]]) k.cyl(x, 0.06, z, 0.03, 1.14, C.metal, { low: true, small: true });
   },
   /* Structures and furnishings, batch M2. Front is +z. Long pieces (fence, hedge, palisade, bridge) fill their whole footprint and keep their rhythm of posts, bumps, logs and planks at a fixed spacing,
      so two of them placed end to end read as one longer run. Colours come from each object's 2D icon and first-person sprite. */
-  pedestal(k) {
+  pedestal(k: Loose) {
     const S = RAMP.stone;
     k.box(0.14, 0, 0.14, 0.72, 0.1, 0.72, S[3]); k.box(0.2, 0.1, 0.2, 0.6, 0.06, 0.6, S[2]); k.box(0.3, 0.16, 0.3, 0.4, 0.42, 0.4, S[2]);
     k.box(0.16, 0.58, 0.16, 0.68, 0.1, 0.68, S[1]); k.box(0.3, 0.68, 0.3, 0.4, 0.012, 0.4, C.sand, { small: true });
   },
-  lever(k) {
+  lever(k: Loose) {
     k.box(0.26, 0, 0.32, 0.48, 0.24, 0.34, C.iron); k.box(0.34, 0.24, 0.38, 0.32, 0.04, 0.22, C.metal, { small: true });
     k.ball(0.5, 0.3, 0.5, 0.055, C.metal, { low: true, small: true });
     k.rod(0.5, 0.3, 0.5, 0.74, 0.74, 0.34, 0.035, C.woodD, { low: true, small: true }); k.ball(0.74, 0.76, 0.34, 0.075, C.red, { low: true, small: true });
   },
-  shackles(k) {
+  shackles(k: Loose) {
     k.cyl(0.5, 0, 0.14, 0.09, 0.04, C.iron, { low: true, small: true });
     k.rod(0.5, 0.05, 0.14, 0.33, 0.05, 0.56, 0.03, C.metal, { low: true, small: true }); k.rod(0.5, 0.05, 0.14, 0.67, 0.05, 0.56, 0.03, C.metal, { low: true, small: true });
     for (const x of [0.31, 0.69]) k.mesh(GEO.band, C.iron, x, 0.05, 0.66, 0.15, 0.15, 0.15, { small: true });
   },
-  treasure_pile(k) {
+  treasure_pile(k: Loose) {
     const G = { r: 0.4, m: 0.35, facet: true }, coin = { low: true, small: true, r: 0.4, m: 0.35 };
     k.mesh(lumpy(5, 1), C.gold, 0.5, 0.09, 0.5, 0.36, 0.17, 0.32, G); k.mesh(lumpy(13, 1), 0xeebf45, 0.36, 0.12, 0.38, 0.18, 0.13, 0.16, G);
     k.cyl(0.74, 0, 0.7, 0.09, 0.09, 0xffe391, coin); k.cyl(0.26, 0, 0.74, 0.08, 0.06, 0xffe391, coin); k.cyl(0.66, 0, 0.82, 0.08, 0.03, 0xffe391, coin);
     k.mesh(GEO.gem, 0xd9435a, 0.52, 0.28, 0.5, 0.09, 0.12, 0.09, { small: true, r: 0.3 }); k.mesh(GEO.gem, 0x6fa8e0, 0.66, 0.2, 0.62, 0.07, 0.09, 0.07, { small: true, r: 0.3 });
   },
-  fountain(k, w, h) {
+  fountain(k: Loose, w: Loose, h: Loose) {
     const S = RAMP.stone, cx = w / 2, cz = h / 2, R = Math.min(w, h) / 2 - 0.1, WAT = 0x6fb4e0;
     k.lathe(cx, 0, cz, [[0, 0], [R - 0.12, 0], [R, 0.08], [R + 0.01, 0.4], [R + 0.04, 0.46], [R - 0.06, 0.48], [R - 0.12, 0.44], [R - 0.12, 0.3]], S[2], { ds: true });
     k.cyl(cx, 0.32, cz, R - 0.12, 0.012, WAT, { r: 0.1, m: 0.2 });
@@ -271,71 +274,71 @@ export const PROPS = {
     k.cyl(cx, 0.9, cz, 0.28, 0.01, WAT, { r: 0.1, m: 0.2, low: true, small: true });
     k.cyl(cx, 0.9, cz, 0.04, 0.3, 0xd8f0ff, { low: true, small: true }); k.ball(cx, 1.2, cz, 0.06, 0xd8f0ff, { low: true, small: true });
   },
-  pillar(k) {
+  pillar(k: Loose) {
     const S = RAMP.stone;
     k.box(0.12, 0, 0.12, 0.76, 0.1, 0.76, S[3]); k.cyl(0.5, 0.1, 0.5, 0.34, 0.1, S[2]); k.cyl(0.5, 0.2, 0.5, 0.26, 1.3, S[2]);
     k.cyl(0.5, 1.5, 0.5, 0.33, 0.08, S[2]); k.box(0.1, 1.58, 0.1, 0.8, 0.12, 0.8, S[3]);
   },
-  obelisk(k) {
+  obelisk(k: Loose) {
     const S = RAMP.stone, F = { facet: true, small: true }; // the two rocks at the foot share one lump and one colour, and cast no sun shadow, so a map of many standing stones draws few calls
     const m = k.mesh(lumpy(7, 1), S[2], 0.5, 0.8, 0.5, 0.3, 0.8, 0.22, { facet: true }); m.rotation.y = 0.5;
     k.mesh(lumpy(11, 0), S[3], 0.5, 0.06, 0.74, 0.17, 0.1, 0.13, F); k.mesh(lumpy(11, 0), S[3], 0.7, 0.07, 0.36, 0.14, 0.09, 0.14, F);
     for (const y of [0.6, 0.86]) k.box(0.44, y, 0.67, 0.12, 0.025, 0.02, S[4], { small: true });
     k.box(0.495, 0.7, 0.67, 0.025, 0.1, 0.02, S[4], { small: true });
   },
-  gravestone(k) {
+  gravestone(k: Loose) {
     const S = RAMP.stone;
     k.box(0.14, 0, 0.12, 0.72, 0.07, 0.4, S[2]); k.box(0.24, 0.07, 0.19, 0.52, 0.4, 0.14, S[2]);
     const d = k.mesh(GEO.lowhalfX, S[2], 0.5, 0.47, 0.26, 0.14, 0.26, 0.26); d.rotation.y = Math.PI / 2;
     k.mesh(lumpy(17, 0), 0x6a5a44, 0.5, 0.03, 0.72, 0.3, 0.09, 0.2, { facet: true, small: true });
     k.box(0.475, 0.28, 0.335, 0.05, 0.3, 0.02, S[4], { small: true }); k.box(0.4, 0.45, 0.335, 0.2, 0.05, 0.02, S[4], { small: true });
   },
-  fence(k, w, h) {
+  fence(k: Loose, w: Loose, h: Loose) {
     const n = Math.max(1, Math.round(w)), zc = h / 2;
     k.box(0, 0.44, zc - 0.03, w, 0.07, 0.06, C.wood); k.box(0, 0.2, zc - 0.03, w, 0.07, 0.06, C.wood);
     for (let i = 0; i < n; i++) { const x = (i + 0.5) * w / n; k.box(x - 0.06, 0, zc - 0.07, 0.12, 0.6, 0.14, C.woodD); k.box(x - 0.075, 0.6, zc - 0.085, 0.15, 0.04, 0.17, C.woodD); }
   },
-  hedge(k, w, h) {
+  hedge(k: Loose, w: Loose, h: Loose) {
     const zc = h / 2, n = Math.max(1, Math.round(w * 2));
     k.box(0, 0, zc - 0.28, w, 0.55, 0.56, C.greenD);
     k.mesh(GEO.halfX, C.greenD, w / 2, 0.55, zc, w, 0.3, 0.28);
     for (let i = 0; i < n; i++) { const dz = (i % 2 ? 0.1 : -0.1); k.ball((i + 0.5) * w / n, 0.76 + (i % 2) * 0.03, zc + dz, 0.17, i % 2 ? C.green : C.greenL, { low: true, small: true }); }
   },
-  palisade(k, w, h) {
+  palisade(k: Loose, w: Loose, h: Loose) {
     const n = Math.max(1, Math.round(w * 3)), zc = h / 2, tall = [[0, 0], [0.16, 0], [0.17, 0.03], [0.17, 1.34], [0.1, 1.5], [0, 1.64]], short = [[0, 0], [0.16, 0], [0.17, 0.03], [0.17, 1.26], [0.1, 1.42], [0, 1.56]];
     for (let i = 0; i < n; i++) k.lathe((i + 0.5) * w / n, 0, zc, i % 3 === 1 ? short : tall, i % 2 ? RAMP.wood[3] : C.woodD);
     for (const y of [0.4, 1.0]) k.box(0, y, zc - 0.19, w, 0.07, 0.38, C.iron, { small: true });
   },
-  bridge(k, w, h) {
+  bridge(k: Loose, w: Loose, h: Loose) {
     const n = Math.max(1, Math.round(h * 2)), pl = h / n;
     for (let i = 0; i < n; i++) k.box(0.1, 0.03, i * pl + 0.012, w - 0.2, 0.05, pl - 0.024, i % 2 ? C.woodL : C.wood, { small: true });
     for (const x of [0.08, w - 0.16]) k.box(x, 0, 0, 0.08, 0.15, h, C.woodD, { small: true });
   },
-  signpost(k) {
+  signpost(k: Loose) {
     k.cyl(0.4, 0, 0.5, 0.05, 1.12, C.woodD, { low: true }); k.ball(0.4, 1.14, 0.5, 0.065, C.woodD, { low: true, small: true });
     k.mesh(GEO.arrow, C.woodL, 0.66, 0.92, 0.5, 0.5, 0.2, 0.05, { small: true });
     k.mesh(lumpy(3, 1), RAMP.stone[2], 0.4, 0.03, 0.5, 0.17, 0.07, 0.16, { facet: true, small: true });
   },
-  tent(k, w, h) {
+  tent(k: Loose, w: Loose, h: Loose) {
     const cx = w / 2, cz = h / 2, hw = w / 2 - 0.12, rise = 1.2, len = h - 0.24, ang = Math.atan2(rise, hw), slant = Math.hypot(hw, rise);
     for (const s of [-1, 1]) { const p = k.mesh(GEO.box, s < 0 ? C.sand : 0x9c9585, cx + s * hw / 2, rise / 2 + 0.02, cz, slant, 0.04, len); p.rotation.z = -s * ang; }
     k.mesh(GEO.prism, C.sand, cx, 0, cz - len / 2 + 0.01, hw * 2, rise, 0.02, { small: true });
     k.mesh(GEO.prism, C.sand, cx, 0, cz + len / 2 - 0.01, hw * 2, rise, 0.02, { small: true });
     k.mesh(GEO.prism, 0x3a2c1c, cx, 0, cz + len / 2 + 0.005, 0.5, 0.78, 0.02, { small: true });
   },
-  cart(k, w, h) {
+  cart(k: Loose, w: Loose, h: Loose) {
     const bw = w - 0.54, bl = h - 0.76, wr = 0.28;
     for (const z of [1.18, h - 0.52]) for (const x of [0.22, w - 0.22]) { const m = k.cyl(x, wr - 0.05, z, wr, 0.1, C.woodD); m.rotation.z = Math.PI / 2; }
     k.box(0.27, 0.3, 0.6, bw, 0.06, bl, C.wood);
     k.box(0.27, 0.36, 0.6, 0.06, 0.26, bl, C.woodL); k.box(w - 0.33, 0.36, 0.6, 0.06, 0.26, bl, C.woodL); k.box(0.27, 0.36, 0.6 + bl - 0.06, bw, 0.26, 0.06, C.woodL);
     for (const x of [w / 2 - 0.3, w / 2 + 0.3]) k.rod(x, 0.34, 0.62, x, 0.1, 0.08, 0.035, C.woodD, { low: true, small: true });
   },
-  hay_bale(k) {
+  hay_bale(k: Loose) {
     k.box(0.12, 0, 0.2, 0.76, 0.5, 0.6, 0xd4b85a);
     for (const x of [0.34, 0.62]) k.box(x, -0.005, 0.185, 0.045, 0.51, 0.63, 0xa08530, { small: true });
     const t = k.box(0.28, 0.5, 0.38, 0.3, 0.025, 0.04, 0xf0dc8a, { small: true }); t.rotation.y = 0.4; const u = k.box(0.5, 0.5, 0.55, 0.26, 0.025, 0.04, 0xf0dc8a, { small: true }); u.rotation.y = -0.5;
   },
-  trough(k, w, h) {
+  trough(k: Loose, w: Loose, h: Loose) {
     const zc = h / 2, tw = w - 0.12;
     for (const x of [0.12, w - 0.2]) k.box(x, 0, zc - 0.18, 0.08, 0.1, 0.36, C.woodD, { small: true });
     k.box(0.06, 0.1, zc - 0.24, tw, 0.05, 0.48, C.woodD);
@@ -343,7 +346,7 @@ export const PROPS = {
     for (const x of [0.06, w - 0.12]) k.box(x, 0.15, zc - 0.18, 0.06, 0.2, 0.36, C.woodD);
     k.box(0.12, 0.27, zc - 0.18, w - 0.24, 0.03, 0.36, 0x5d9ad0, { r: 0.1, m: 0.2, small: true });
   },
-  scarecrow(k) {
+  scarecrow(k: Loose) {
     k.cyl(0.5, 0, 0.5, 0.04, 1.38, C.woodD, { low: true });
     k.rod(0.1, 1.02, 0.5, 0.9, 1.02, 0.5, 0.032, C.woodD, { low: true, small: true });
     k.box(0.33, 0.7, 0.42, 0.34, 0.42, 0.16, C.red);
@@ -351,13 +354,13 @@ export const PROPS = {
     k.cone(0.5, 1.3, 0.5, 0.15, 0.17, 0x8a6c24, { small: true });
     for (const x of [0.1, 0.9]) k.cone(x, 0.9, 0.5, 0.045, 0.14, 0xd4b85a, { small: true });
   },
-  hitching_post(k, w, h) {
+  hitching_post(k: Loose, w: Loose, h: Loose) {
     const zc = h / 2;
     for (const x of [0.22, w - 0.22]) k.cyl(x, 0, zc, 0.085, 0.64, C.woodD, { low: true });
     k.box(0.08, 0.44, zc - 0.045, w - 0.16, 0.09, 0.09, C.wood);
     k.mesh(GEO.ring, C.iron, w / 2, 0.34, zc + 0.06, 0.07, 0.07, 0.07, { small: true });
   },
-  archery_target(k) {
+  archery_target(k: Loose) {
     const th = 0.3, n = [0, Math.sin(th), Math.cos(th)], c = [0.5, 0.82, 0.5], ax = Math.PI / 2 - th;
     for (const [off, r, col] of [[0, 0.37, 0xd4b85a], [0.055, 0.33, C.cloth], [0.065, 0.24, C.red], [0.075, 0.14, C.cloth], [0.085, 0.06, C.gold]]) {
       const m = k.cyl(c[0] + n[0] * off, c[1] + n[1] * off, c[2] + n[2] * off, r, 0.04, col, { small: r < 0.33 }); m.rotation.x = ax; m.position.y -= 0.02;
@@ -368,14 +371,14 @@ export const PROPS = {
   },
   /* Nature and yard, batch M3. Colours come from each object's 2D icon and first-person sprite. Forest, swamp, jungle and cave maps hold pines, dead trees, palms, bushes,
      mushrooms, stalagmites and reeds by the hundred, so those models use the low-poly geometries (lowcone, dome, leaf, rock) and few parts, and details cast no sun shadow ({ small: true }). */
-  training_dummy(k) {
+  training_dummy(k: Loose) {
     const HAY = 0xd4b85a;
     k.box(0.25, 0, 0.36, 0.5, 0.05, 0.28, C.woodD); k.cyl(0.5, 0.05, 0.5, 0.045, 0.95, C.woodD, { low: true });
     k.box(0.1, 0.78, 0.46, 0.8, 0.07, 0.08, C.wood);
     k.cyl(0.5, 0.42, 0.5, 0.19, 0.5, HAY, { low: true }); k.ball(0.5, 1.12, 0.5, 0.115, HAY, { low: true });
     k.box(0.45, 0.6, 0.675, 0.1, 0.1, 0.03, C.red, { small: true });
   },
-  ballista(k, w, h) {
+  ballista(k: Loose, w: Loose, h: Loose) {
     const cx = w / 2, zw = h * 0.6, WH = { low: true, small: true };
     k.box(cx - 0.12, 0.34, 0.36, 0.24, 0.13, h - 0.6, C.wood);
     k.rod(cx - 0.4, 0.3, zw, cx + 0.4, 0.3, zw, 0.035, C.iron, WH);
@@ -383,115 +386,115 @@ export const PROPS = {
     for (const s of [-1, 1]) { k.rod(cx, 0.62, 0.5, cx + s * (cx - 0.2), 0.7, 0.72, 0.05, C.woodD, { low: true }); k.rod(cx + s * (cx - 0.2), 0.7, 0.72, cx, 0.52, h - 0.4, 0.012, C.rope, WH); }
     k.rod(cx, 0.52, 0.2, cx, 0.52, h - 0.4, 0.03, C.metal, WH); k.spike(cx, 0.52, 0.3, cx, 0.52, 0.04, 0.065, C.metal, { small: true });
   },
-  mine_cart(k) {
+  mine_cart(k: Loose) {
     const W = { low: true, small: true };
     k.box(0.16, 0.14, 0.14, 0.68, 0.3, 0.72, C.iron); k.box(0.13, 0.42, 0.11, 0.74, 0.05, 0.78, 0x727983, { small: true });
     k.mesh(GEO.lowball, 0x6b5a48, 0.5, 0.45, 0.5, 0.29, 0.1, 0.31, { small: true }); k.mesh(GEO.lowball, RAMP.stone[2], 0.42, 0.52, 0.44, 0.1, 0.09, 0.1, { small: true });
     k.mesh(GEO.gem, C.gold, 0.58, 0.54, 0.36, 0.045, 0.055, 0.045, { small: true, r: 0.3, m: 0.35 });
     for (const x of [0.12, 0.88]) for (const z of [0.3, 0.7]) { const m = k.cyl(x, 0.1 - 0.03, z, 0.1, 0.06, 0x25282e, W); m.rotation.z = Math.PI / 2; }
   },
-  ore_pile(k) {
+  ore_pile(k: Loose) {
     k.mesh(lumpy(31, 1), 0x34363d, 0.44, 0.19, 0.52, 0.4, 0.3, 0.34, { facet: true }); k.mesh(lumpy(37, 1), 0x5a5d66, 0.68, 0.13, 0.64, 0.24, 0.17, 0.22, { facet: true, small: true });
     for (const [x, y, z, r] of [[0.34, 0.38, 0.44, 0.065], [0.52, 0.34, 0.34, 0.05], [0.7, 0.28, 0.74, 0.065]]) k.mesh(GEO.gem, C.gold, x, y, z, r, r * 1.2, r, { small: true, r: 0.3, m: 0.35 });
   },
-  totem(k) {
+  totem(k: Loose) {
     k.cyl(0.5, 0, 0.5, 0.2, 1.55, C.woodD); k.box(0.08, 1.02, 0.42, 0.84, 0.1, 0.16, C.wood); k.box(0.3, 1.55, 0.3, 0.4, 0.06, 0.4, C.wood, { small: true });
     for (const y of [1.3, 0.5]) for (const x of [0.41, 0.59]) k.ball(x, y, 0.69, 0.05, C.cloth, { low: true, small: true });
     k.box(0.43, 0.76, 0.68, 0.14, 0.05, 0.03, C.red, { small: true });
   },
-  shrine(k) {
+  shrine(k: Loose) {
     const S = RAMP.stone;
     k.box(0.25, 0, 0.25, 0.5, 0.42, 0.5, S[2]); k.box(0.17, 0.42, 0.2, 0.66, 0.4, 0.6, S[3]);
     k.mesh(GEO.prism, S[2], 0.5, 0.82, 0.5, 0.82, 0.3, 0.64, { small: true });
     k.box(0.36, 0.5, 0.8, 0.28, 0.26, 0.015, 0x1c100a, { small: true }); k.flame(0.5, 0.52, 0.83, 0.07);
   },
-  basin(k) {
+  basin(k: Loose) {
     const S = RAMP.stone;
     k.cyl(0.5, 0, 0.5, 0.32, 0.05, S[3], { low: true }); k.cyl(0.5, 0.05, 0.5, 0.11, 0.3, S[2], { low: true });
     k.lathe(0.5, 0.35, 0.5, [[0, 0], [0.1, 0], [0.26, 0.07], [0.33, 0.14], [0.36, 0.2], [0.31, 0.2], [0.25, 0.12], [0, 0.1]], S[2], { ds: true });
     k.cyl(0.5, 0.45, 0.5, 0.27, 0.012, 0x8fc8ea, { r: 0.1, m: 0.2, low: true, small: true });
   },
-  pine_tree(k) {
+  pine_tree(k: Loose) {
     k.spike(0.5, 0, 0.5, 0.5, 0.55, 0.5, 0.08, C.woodD, { thin: true });
     k.spike(0.5, 0.25, 0.5, 0.5, 0.9, 0.5, 0.46, 0x1f5c2c); k.spike(0.5, 0.62, 0.5, 0.5, 1.28, 0.5, 0.34, 0x2a7038, { small: true }); k.spike(0.5, 1.0, 0.5, 0.5, 1.7, 0.5, 0.22, 0x36864a, { small: true });
   },
-  dead_tree(k) {
+  dead_tree(k: Loose) {
     k.spike(0.5, 0, 0.5, 0.5, 1.65, 0.5, 0.1, C.woodD);
     const T = { thin: true }; k.spike(0.5, 0.7, 0.5, 0.2, 1.3, 0.38, 0.045, C.woodD, T); k.spike(0.5, 0.95, 0.5, 0.82, 1.45, 0.6, 0.04, C.woodD, T);
     k.spike(0.5, 0.5, 0.5, 0.76, 0.95, 0.34, 0.035, C.woodD, T); k.spike(0.5, 1.15, 0.5, 0.36, 1.6, 0.62, 0.03, C.woodD, T);
   },
-  palm_tree(k) {
+  palm_tree(k: Loose) {
     k.spike(0.45, 0, 0.5, 0.55, 1.55, 0.5, 0.09, C.woodD);
     for (let i = 0; i < 5; i++) { const f = k.mesh(GEO.leaf, i % 2 ? C.green : C.greenL, 0.55, 1.5, 0.5, 0.62, 1, 0.36, { ds: true, small: true }); f.rotation.order = "YZX"; f.rotation.set(0, i * TAU / 5 + 0.3, -0.4 - 0.25 * (i % 2)); }
   },
-  bush(k) {
+  bush(k: Loose) {
     const F = { facet: true, small: true };
     k.mesh(GEO.rock, C.greenD, 0.36, 0.2, 0.46, 0.27, 0.2, 0.25, F); k.mesh(GEO.rock, C.greenD, 0.63, 0.22, 0.56, 0.25, 0.22, 0.24, F); k.mesh(GEO.rock, C.greenL, 0.48, 0.34, 0.38, 0.2, 0.17, 0.2, F);
   },
-  stump(k) {
+  stump(k: Loose) {
     k.cyl(0.5, 0, 0.5, 0.31, 0.12, C.woodD, { low: true }); k.cyl(0.5, 0.12, 0.5, 0.25, 0.22, C.woodD, { low: true });
     for (const [y, r, col] of [[0.342, 0.25, C.woodL], [0.346, 0.12, C.wood]]) { const d = k.mesh(GEO.disc, col, 0.5, y, 0.5, r, r, r, { small: true }); d.rotation.x = -Math.PI / 2; }
   },
-  log(k, w, h) {
-    const L = w - 0.4, cx = w / 2, cz = h / 2, R = 0.22, cap = (x, r, col, dir) => { const m = k.mesh(GEO.disc, col, x, R, cz, r, r, r, { small: true }); m.rotation.y = dir * Math.PI / 2; };
+  log(k: Loose, w: Loose, h: Loose) {
+    const L = w - 0.4, cx = w / 2, cz = h / 2, R = 0.22, cap = (x?: Loose, r?: Loose, col?: Loose, dir?: Loose) => { const m = k.mesh(GEO.disc, col, x, R, cz, r, r, r, { small: true }); m.rotation.y = dir * Math.PI / 2; };
     const b = k.cyl(cx, R - L / 2, cz, R, L, C.woodD, { low: true }); b.rotation.z = Math.PI / 2;
     cap(0.2 - 0.004, R - 0.02, C.woodL, -1); cap(0.2 - 0.008, 0.1, C.wood, -1); cap(w - 0.2 + 0.004, R - 0.02, C.wood, 1);
     k.spike(cx + 0.2, R + 0.1, cz + 0.12, cx + 0.3, R + 0.34, cz + 0.2, 0.05, C.woodD, { small: true, thin: true });
   },
-  stalagmite(k) {
+  stalagmite(k: Loose) {
     const S = RAMP.stone, F = { facet: true };
     k.spike(0.45, 0, 0.5, 0.45, 1.25, 0.5, 0.3, S[2], F); k.spike(0.74, 0, 0.6, 0.74, 0.7, 0.6, 0.17, S[3], { facet: true, small: true, thin: true }); k.spike(0.24, 0, 0.34, 0.24, 0.45, 0.34, 0.12, S[3], { facet: true, small: true, thin: true });
   },
-  crystal(k) {
+  crystal(k: Loose) {
     const G = { emissive: 0.3, r: 0.25, m: 0.2, small: true };
     for (const [x, y, z, sx, sy, lean, col] of [[0.45, 0.55, 0.48, 0.2, 0.62, 0.08, 0x7fd6ff], [0.7, 0.38, 0.58, 0.15, 0.4, -0.28, 0x5fb4e0], [0.24, 0.28, 0.62, 0.12, 0.3, 0.32, 0x9fe0ff], [0.56, 0.16, 0.76, 0.09, 0.17, -0.1, 0x9fe0ff]]) { const m = k.mesh(GEO.gem, col, x, y, z, sx, sy, sx, G); m.rotation.z = lean; }
   },
-  mushrooms(k) {
-    const RED = 0xa8424a, cap = (x, y, z, r, col) => k.mesh(GEO.dome, col, x, y, z, r, r * 0.75, r, { small: true, emissive: 0.15 }), dot = (x, y, z) => k.mesh(GEO.gem, 0xf6f2e8, x, y, z, 0.035, 0.03, 0.035, { small: true });
+  mushrooms(k: Loose) {
+    const RED = 0xa8424a, cap = (x?: Loose, y?: Loose, z?: Loose, r?: Loose, col?: Loose) => k.mesh(GEO.dome, col, x, y, z, r, r * 0.75, r, { small: true, emissive: 0.15 }), dot = (x?: Loose, y?: Loose, z?: Loose) => k.mesh(GEO.gem, 0xf6f2e8, x, y, z, 0.035, 0.03, 0.035, { small: true });
     for (const [x, z, hh, r, col, stem] of [[0.38, 0.42, 0.32, 0.26, RED, 1], [0.68, 0.6, 0.12, 0.17, RED, 0], [0.4, 0.76, 0.16, 0.11, 0x8b55d6, 1]]) { if (stem) k.spike(x, 0, z, x, hh + 0.02, z, r * 0.25, C.cloth, { small: true, thin: true }); cap(x, hh, z, r, col); }
     dot(0.3, 0.43, 0.38); dot(0.46, 0.4, 0.5);
   },
-  reeds(k) {
+  reeds(k: Loose) {
     const B = { small: true, thin: true };
     for (const [x, z, tx, tz, top] of [[0.2, 0.55, 0.16, 0.5, 0.78], [0.38, 0.68, 0.42, 0.64, 0.9], [0.58, 0.5, 0.56, 0.46, 0.66], [0.78, 0.66, 0.84, 0.62, 0.8]]) k.spike(x, 0, z, tx, top, tz, 0.035, C.green, B);
     for (const [x, y, z] of [[0.16, 0.62, 0.5], [0.42, 0.74, 0.64], [0.84, 0.64, 0.62]]) k.spike(x, y, z, x, y + 0.22, z, 0.055, 0x7a4f1c, B);
   },
-  cactus(k) {
+  cactus(k: Loose) {
     const G = C.green, L = { low: true };
     k.cyl(0.5, 0, 0.5, 0.17, 1.0, G, L); k.mesh(GEO.dome, G, 0.5, 1.0, 0.5, 0.17, 0.17, 0.17);
     k.rod(0.5, 0.56, 0.5, 0.26, 0.56, 0.5, 0.075, G, L); k.cyl(0.26, 0.56 - 0.075, 0.5, 0.075, 0.5, G, L);
     k.rod(0.5, 0.4, 0.5, 0.75, 0.4, 0.5, 0.07, G, L); k.cyl(0.75, 0.4 - 0.07, 0.5, 0.07, 0.4, G, L);
     k.mesh(GEO.gem, 0xf5a6c8, 0.5, 1.2, 0.5, 0.06, 0.07, 0.06, { small: true });
   },
-  ice_block(k) {
+  ice_block(k: Loose) {
     const I = { r: 0.15, m: 0.1 }, b = k.mesh(GEO.box, 0xb5def0, 0.5, 0.42, 0.5, 0.64, 0.84, 0.6, I); b.rotation.y = 0.45;
     const t = k.mesh(GEO.box, 0xeaf7ff, 0.5, 0.85, 0.5, 0.5, 0.05, 0.46, { r: 0.15, m: 0.1, small: true }); t.rotation.y = 0.45;
     k.mesh(GEO.rock, 0xc0e6f6, 0.8, 0.2, 0.68, 0.19, 0.24, 0.17, { r: 0.15, m: 0.1, facet: true, small: true });
   },
-  nest(k) {
+  nest(k: Loose) {
     k.cyl(0.5, 0, 0.5, 0.3, 0.05, 0x7a4f1c, { low: true, small: true }); k.mesh(GEO.band, 0xb07a34, 0.5, 0.08, 0.5, 0.27, 0.27, 0.27, { small: true });
     for (const [x, z] of [[0.43, 0.46], [0.58, 0.45], [0.5, 0.58]]) k.mesh(GEO.lowball, C.cloth, x, 0.12, z, 0.07, 0.09, 0.07, { small: true });
   },
   /* Lights, shore pieces and hazards, batch M4. Each flame, wick or glow sits where the object's pooled light already is (LIGHTS), at the footprint centre.
      Hazards lie low enough to see over and gain no collision (BLOCKS is untouched). Colours come from each object's 2D icon, sprite and (for hazards) HAZ_TINT. */
-  candles(k) { // the light is 0.75 up; the tallest wick is at about that height. Candles come by the dozen, so the wicks are static glowing tips.
+  candles(k: Loose) { // the light is 0.75 up; the tallest wick is at about that height. Candles come by the dozen, so the wicks are static glowing tips.
     k.box(0.28, 0, 0.3, 0.44, 0.1, 0.4, C.iron);
     for (const [x, z, hh] of [[0.38, 0.42, 0.4], [0.62, 0.42, 0.33], [0.5, 0.6, 0.56]]) { k.box(x - 0.045, 0.1, z - 0.045, 0.09, hh, 0.09, C.cloth); k.spike(x, 0.1 + hh, z, x, 0.1 + hh + 0.1, z, 0.04, 0xffc24a, { thin: true, small: true, emissive: 1.4 }); }
   },
-  street_lamp(k) { // the glass is centred on the light, 1.2 up
+  street_lamp(k: Loose) { // the glass is centred on the light, 1.2 up
     k.cyl(0.5, 0, 0.5, 0.17, 0.07, C.iron, { low: true }); k.cyl(0.5, 0.07, 0.5, 0.04, 0.95, C.iron, { low: true });
     k.box(0.22, 0.9, 0.485, 0.56, 0.03, 0.03, C.iron); k.box(0.485, 0.9, 0.22, 0.03, 0.03, 0.56, C.iron);
     k.box(0.4, 1.02, 0.4, 0.2, 0.04, 0.2, C.iron); k.box(0.38, 1.06, 0.38, 0.24, 0.28, 0.24, 0xffe07a, { emissive: 1.3, small: true });
     k.box(0.36, 1.34, 0.36, 0.28, 0.04, 0.28, C.iron); k.spike(0.5, 1.38, 0.5, 0.5, 1.56, 0.5, 0.2, C.iron);
   },
-  bonfire(k, w, h) { // logs leaning in on a ring of stones; the flames start 0.1 up and the light is 0.9 up
+  bonfire(k: Loose, w: Loose, h: Loose) { // logs leaning in on a ring of stones; the flames start 0.1 up and the light is 0.9 up
     const cx = w / 2, cz = h / 2;
     k.mesh(GEO.stones, C.stoneD, cx, 0, cz, 0.95, 1, 0.95);
     k.cyl(cx, 0, cz, 0.62, 0.07, 0xd9481a, { emissive: 0.9, small: true });
     for (let i = 0; i < 5; i++) { const a = i * TAU / 5 + 0.3, s = Math.sin(a), c = Math.cos(a); k.rod(cx + s * 0.8, 0.1, cz + c * 0.8, cx + s * 0.12, 0.5, cz + c * 0.12, 0.075, C.woodD, { low: true }); }
     k.flame(cx, 0.1, cz, 0.3); k.flame(cx + 0.24, 0.1, cz - 0.12, 0.16);
   },
-  chandelier(k, w, h) { // hangs from the wall height on a chain; the ring is level with the light
+  chandelier(k: Loose, w: Loose, h: Loose) { // hangs from the wall height on a chain; the ring is level with the light
     const cx = w / 2, cz = h / 2, Y = 1.45, SM = { low: true, small: true };
     k.rod(cx, Y, cz, cx, WALL_H, cz, 0.012, C.iron, SM);
     k.mesh(GEO.lowhoop, C.gold, cx, Y, cz, 0.5, 0.8, 0.5, { small: true }); // small: no shadow, because a hoop of radius 0.5 around the light sits on the point-light shadow camera's near plane (0.5) and clips dark patches onto the walls
@@ -500,158 +503,159 @@ export const PROPS = {
     k.flame(cx, Y + 0.02, cz, 0.06);
     k.mesh(GEO.hangRing, 0x000000, cx, LAYER.hangRing, cz, 1, 1, 1, { flat: true }).material = HANG_CUE; // the hoop's shadow, straight below; without it the overview shows a ring lying on the floor
   },
-  rowboat(k) { // one by three, the icon's outline: planks round a dark floor, two thwarts and an oar
+  rowboat(k: Loose) { // one by three, the icon's outline: planks round a dark floor, two thwarts and an oar
     k.mesh(GEO.rowhull, C.wood, 0, 0, 0, 1, 0.3, 1); k.mesh(GEO.rowfloor, C.woodD, 0, 0.04, 0, 1, 0.1, 1);
     for (const z of [1.15, 1.85]) k.box(0.26, 0.2, z, 0.48, 0.05, 0.14, C.woodL);
     k.rod(0.38, 0.265, 0.7, 0.6, 0.255, 2.3, 0.02, C.woodL, { low: true, small: true });
     const b = k.box(0.54, 0.235, 2.25, 0.12, 0.025, 0.3, C.woodL, { small: true }); b.rotation.y = -0.1;
   },
-  anchor(k) { // stands upright, as in the sprite: ring, shank, stock, curved arms with a fluke at each tip
+  anchor(k: Loose) { // stands upright, as in the sprite: ring, shank, stock, curved arms with a fluke at each tip
     k.mesh(GEO.link, C.metal, 0.5, 0.82, 0.5, 0.09, 0.09, 0.09, { small: true }); k.cyl(0.5, 0.04, 0.5, 0.035, 0.7, C.metal, { low: true });
     k.rod(0.28, 0.62, 0.5, 0.72, 0.62, 0.5, 0.03, C.metal, { low: true }); k.mesh(GEO.arc, C.metal, 0.5, 0.36, 0.5, 0.3, 0.3, 0.3, { small: true });
     for (const s of [-1, 1]) k.spike(0.5 + s * 0.3, 0.34, 0.5, 0.5 + s * 0.36, 0.52, 0.5, 0.06, C.metal, { thin: true, small: true });
   },
-  capstan(k) { // a wooden drum on a plate with three bars through it (six spokes from above)
+  capstan(k: Loose) { // a wooden drum on a plate with three bars through it (six spokes from above)
     k.cyl(0.5, 0, 0.5, 0.3, 0.06, C.woodD, { low: true }); k.cyl(0.5, 0.06, 0.5, 0.17, 0.4, C.wood); k.cyl(0.5, 0.46, 0.5, 0.21, 0.06, C.woodD, { low: true });
     for (const a of [0, 1.047, 2.094]) { const sx = Math.cos(a) * 0.44, sz = Math.sin(a) * 0.44; k.rod(0.5 - sx, 0.38, 0.5 - sz, 0.5 + sx, 0.38, 0.5 + sz, 0.028, C.woodL, { low: true, small: true }); }
   },
-  fishing_net(k) { // cords spread over the floor inside a rope, a clay float at each corner
+  fishing_net(k: Loose) { // cords spread over the floor inside a rope, a clay float at each corner
     k.mesh(GEO.net, 0xcdbb8a, 0, LAYER.netCords, 0, 1, 1, 1, { ds: true, flat: true }); k.mesh(GEO.netEdge, C.rope, 0, LAYER.netEdge, 0, 1, 1, 1, { ds: true, flat: true });
     for (const [x, z] of [[0.14, 0.14], [1.86, 0.14], [0.14, 1.86], [1.86, 1.86]]) k.cyl(x, LAYER.netCords, z, 0.075, 0.07, 0xb0683c, { low: true, small: true });
   },
-  chasm(k) { // a dark pit inside a stone lip, one by two; a pit has no height, so the lip stands round it
+  chasm(k: Loose) { // a dark pit inside a stone lip, one by two; a pit has no height, so the lip stands round it
     k.mesh(GEO.chasmLip, C.stoneD, 0, 0, 0, 1, 0.09, 1); k.mesh(GEO.chasmPit, 0x16151c, 0, 0, 0, 1, LAYER.chasmPit, 1, { flat: true }); k.mesh(GEO.chasmDeep, 0x040406, 0, 0, 0, 1, LAYER.chasmDeep, 1, { flat: true });
   },
-  web(k) { // strands lie just above the floor, at LAYER.web so they clear every other flat layer; the spider sits off centre as in the icon
+  web(k: Loose) { // strands lie just above the floor, at LAYER.web so they clear every other flat layer; the spider sits off centre as in the icon
     k.mesh(GEO.web, HAZ_TINT.web, 0, LAYER.web, 0, 1, 1, 1, { ds: true, flat: true }); k.ball(0.58, 0.05, 0.44, 0.05, 0x2a2a33, { low: true, small: true });
   },
-  bear_trap(k) { // plate, a ring of jaws with teeth, the pan in the middle
+  bear_trap(k: Loose) { // plate, a ring of jaws with teeth, the pan in the middle
     k.cyl(0.5, 0, 0.5, 0.3, 0.025, C.iron, { low: true }); k.mesh(GEO.lowhoop, C.iron, 0.5, 0.04, 0.5, 0.27, 0.5, 0.27); k.mesh(GEO.teeth, HAZ_TINT.bear_trap, 0.5, 0.04, 0.5, 0.22, 1, 0.22, { small: true }); k.cyl(0.5, 0.025, 0.5, 0.09, 0.03, C.metal, { low: true, small: true });
   },
-  fire(k) { // an ember bed with two flames; the light is 0.8 up
+  fire(k: Loose) { // an ember bed with two flames; the light is 0.8 up
     k.cyl(0.5, 0, 0.5, 0.32, 0.04, 0xd9481a, { emissive: 0.9, small: true }); k.rock(0.3, 0.05, 0.62, 0.07, 0x2a1f1a); k.rock(0.7, 0.05, 0.4, 0.06, 0x2a1f1a);
     k.flame(0.5, 0.04, 0.5, 0.3); k.flame(0.34, 0.04, 0.6, 0.17);
   },
-  arrow_trap(k) { // a stone block with a dark slot, and three arrows that have landed in front of it
+  arrow_trap(k: Loose) { // a stone block with a dark slot, and three arrows that have landed in front of it
     k.box(0.05, 0, 0.26, 0.22, 0.24, 0.48, RAMP.stone[2]); k.box(0.268, 0.07, 0.32, 0.012, 0.1, 0.36, 0x1c100a, { small: true });
     for (const z of [0.38, 0.5, 0.62]) { k.rod(0.32, 0.05, z, 0.8, 0.05, z, 0.014, C.woodD, { low: true, small: true }); k.spike(0.96, 0.05, z, 0.8, 0.05, z, 0.035, C.metal, { thin: true, small: true }); }
   },
-  acid_pool(k) { // a bright pool and a second lobe in a scorched ring, with two bubbles
+  acid_pool(k: Loose) { // a bright pool and a second lobe in a scorched ring, with two bubbles
     k.cyl(0.5, 0, 0.5, 0.4, LAYER.acidRim, 0x4a5a25, { small: true }); k.cyl(0.48, LAYER.acidRim, 0.52, 0.33, lift(LAYER.acidPool, LAYER.acidRim), HAZ_TINT.acid_pool, { emissive: 0.35, small: true }); k.cyl(0.7, LAYER.acidRim, 0.4, 0.16, lift(LAYER.acidPool, LAYER.acidRim), HAZ_TINT.acid_pool, { emissive: 0.35, small: true });
     k.ball(0.4, 0.03, 0.46, 0.05, 0xd9f58a, { low: true, emissive: 0.5, small: true }); k.ball(0.58, 0.03, 0.62, 0.035, 0xd9f58a, { low: true, emissive: 0.5, small: true });
   },
-  quicksand(k) { // pale sand ringed in darker, with the icon's spiral on it
+  quicksand(k: Loose) { // pale sand ringed in darker, with the icon's spiral on it
     k.cyl(0.5, 0, 0.5, 0.43, LAYER.quickRim, 0x7a6436, { small: true }); k.cyl(0.5, LAYER.quickRim, 0.5, 0.4, lift(LAYER.quickTop, LAYER.quickRim), HAZ_TINT.quicksand, { small: true }); k.mesh(GEO.swirl, 0x7a6436, 0, LAYER.quickSwirl, 0, 1, 1, 1, { ds: true, flat: true });
   },
-  thin_ice(k) { // a pale slab in a darker frame, cracked from the middle
+  thin_ice(k: Loose) { // a pale slab in a darker frame, cracked from the middle
     k.box(0.06, 0, 0.06, 0.88, LAYER.iceFrame, 0.88, 0x5f9cc0, { flat: true }); k.box(0.1, LAYER.iceFrame, 0.1, 0.8, lift(LAYER.iceSlab, LAYER.iceFrame), 0.8, HAZ_TINT.thin_ice, { flat: true, emissive: 0.2 }); k.mesh(GEO.cracks, 0x3f7ca0, 0, LAYER.iceCracks, 0, 1, 1, 1, { ds: true, flat: true });
   },
-  glyph(k) { // a lit ring, a dark violet disc, the rune, and a small gem hovering where the light sits
+  glyph(k: Loose) { // a lit ring, a dark violet disc, the rune, and a small gem hovering where the light sits
     k.cyl(0.5, 0, 0.5, 0.38, LAYER.glyphDisc, 0x3a1238, { small: true }); k.mesh(GEO.lowhoop, 0xff5fd0, 0.5, LAYER.glyphRing, 0.5, 0.38, 0.8, 0.38, { emissive: 1, small: true }); k.mesh(GEO.rune, 0xff5fd0, 0, LAYER.glyphRune, 0, 1, 1, 1, { ds: true, flat: true, emissive: 1 });
     k.gem(0.5, 0.36, 0.5, 0.07, 0xff5fd0);
   },
-  geyser(k) { // a stone vent with a pale pool, a column and three steam puffs, all opaque
+  geyser(k: Loose) { // a stone vent with a pale pool, a column and three steam puffs, all opaque
     k.cyl(0.5, 0, 0.5, 0.34, 0.08, RAMP.stone[3], { low: true }); k.cyl(0.5, 0.08, 0.5, 0.18, 0.012, 0xdff3ff, { emissive: 0.4, low: true, small: true }); k.cyl(0.5, 0.09, 0.5, 0.07, 0.45, HAZ_TINT.geyser, { emissive: 0.3, low: true, small: true });
     for (const [x, y, z, r] of [[0.5, 0.58, 0.5, 0.19], [0.38, 0.74, 0.56, 0.15], [0.62, 0.82, 0.42, 0.16]]) k.mesh(GEO.rock, 0xf0f8ff, x, y, z, r, r, r, { emissive: 0.15, small: true });
   },
-  falling_rocks(k) { // a dashed red ring marks the danger zone; three rocks lie in it
+  falling_rocks(k: Loose) { // a dashed red ring marks the danger zone; three rocks lie in it
     k.mesh(GEO.dashes, 0xb3371f, 0, LAYER.dashes, 0, 1, 1, 1, { ds: true, flat: true });
     for (const [x, z, r, c] of [[0.4, 0.55, 0.19, HAZ_TINT.falling_rocks], [0.64, 0.66, 0.14, RAMP.stone[2]], [0.56, 0.34, 0.1, RAMP.stone[3]]]) k.rock(x, r * 0.5, z, r, c);
   },
-  brambles(k) { // a low mound with thorny canes over it and two berries
+  brambles(k: Loose) { // a low mound with thorny canes over it and two berries
     k.mesh(lumpy(33, 0), HAZ_TINT.brambles, 0.5, 0.07, 0.5, 0.4, 0.12, 0.38, { facet: true }); k.mesh(GEO.canes, 0x2a4a22, 0, 0, 0, 1, 1, 1, { ds: true });
     k.mesh(GEO.rock, 0xb03a5a, 0.5, 0.17, 0.56, 0.035, 0.035, 0.035, { small: true }); k.mesh(GEO.rock, 0xb03a5a, 0.26, 0.15, 0.4, 0.03, 0.03, 0.03, { small: true });
   },
   /* Rugs, decals and markers, batch M5. Flat decals lie at the heights in LAYER and take their colours from each object's 2D icon; the markers keep the icon's colours and symbols.
      Nothing here gains collision (BLOCKS is untouched), and nothing is taller than 1.6 (the wall height is 1.8). */
-  spiral_stairs(k) { // eight wedge treads climb round a post, stacked from the floor: from above a pinwheel of light and dark stone, the highest tread beside the lowest. Inside its cell, 1.55 tall
+  spiral_stairs(k: Loose) { // eight wedge treads climb round a post, stacked from the floor: from above a pinwheel of light and dark stone, the highest tread beside the lowest. Inside its cell, 1.55 tall
     k.mesh(GEO.spiralA, RAMP.stone[2], 0, 0, 0, 1, 1, 1); k.mesh(GEO.spiralB, RAMP.stone[3], 0, 0, 0, 1, 1, 1); k.cyl(0.5, 0, 0.5, 0.07, 1.55, C.stoneD, { low: true });
   },
-  rope(k) { // a rope hangs from an iron hook at 1.55 and ends in two coils on the floor, with two knots, as in the icon
+  rope(k: Loose) { // a rope hangs from an iron hook at 1.55 and ends in two coils on the floor, with two knots, as in the icon
     k.mesh(GEO.ropeCoil, 0xd4b85a, 0, 0, 0, 1, 1, 1, { small: true }); k.cyl(0.5, 0.05, 0.5, 0.04, 1.45, 0xd4b85a, { low: true, small: true });
     for (const y of [0.55, 1.0]) k.mesh(GEO.gem, 0xa08530, 0.5, y, 0.5, 0.075, 0.085, 0.075, { small: true });
     k.cyl(0.5, 1.5, 0.5, 0.1, 0.06, C.iron, { low: true, small: true });
   },
-  rug(k, w, h) { for (const [g, col] of rugPanels(w, h)) k.mesh(g, col, 0, LAYER.rug, 0, 1, 1, 1, { flat: true, r: 0.95 }); },
-  round_rug(k, w, h) { for (const [g, col] of rugPanels(w, h, true)) k.mesh(g, col, 0, LAYER.roundRug, 0, 1, 1, 1, { flat: true, r: 0.95 }); },
-  banner(k) { // on its pole: a foot, a pole, a crossbar, and the cloth hung from the bar and swung a little out so the overview sees its face
+  rug(k: Loose, w: Loose, h: Loose) { for (const [g, col] of rugPanels(w, h)) k.mesh(g, col, 0, LAYER.rug, 0, 1, 1, 1, { flat: true, r: 0.95 }); },
+  round_rug(k: Loose, w: Loose, h: Loose) { for (const [g, col] of rugPanels(w, h, true)) k.mesh(g, col, 0, LAYER.roundRug, 0, 1, 1, 1, { flat: true, r: 0.95 }); },
+  banner(k: Loose) { // on its pole: a foot, a pole, a crossbar, and the cloth hung from the bar and swung a little out so the overview sees its face
     k.box(0.37, 0, 0.37, 0.26, 0.05, 0.26, C.woodD, { small: true }); k.box(0.475, 0.05, 0.475, 0.05, 1.4, 0.05, C.woodD); k.box(0.2, 1.42, 0.47, 0.6, 0.05, 0.06, C.woodD, { small: true });
     k.mesh(GEO.pennant, C.red, 0.5, 1.42, 0.5, 1, 1, 0.025, { ds: true, small: true }).rotation.x = -0.2;
     k.mesh(GEO.gem, C.gold, 0.5, 1.126, 0.576, 0.07, 0.07, 0.025, { small: true }).rotation.x = -0.2;
   },
-  ritual_circle(k, w, h) { // rings, a five-pointed star and a dot, all lit violet, as in the icon; centred in its footprint and scaled to its shorter side, as the 2D icon is (the model is drawn for 2 by 2)
+  ritual_circle(k: Loose, w: Loose, h: Loose) { // rings, a five-pointed star and a dot, all lit violet, as in the icon; centred in its footprint and scaled to its shorter side, as the 2D icon is (the model is drawn for 2 by 2)
     const o = { ds: true, flat: true, emissive: 0.5 }, s = Math.min(w, h) / 2, x = w / 2 - s, z = h / 2 - s;
     k.mesh(GEO.ritualOuter, 0xb05cff, x, LAYER.ritual, z, s, 1, s, o); k.mesh(GEO.ritualInner, 0xb05cff, x, LAYER.ritual, z, s, 1, s, o); k.mesh(GEO.ritualDot, 0xe6ccff, x, LAYER.ritual, z, s, 1, s, { flat: true, emissive: 0.6 });
   },
-  bloodstain(k) { k.mesh(GEO.blood, 0x7a1420, 0, LAYER.blood, 0, 1, 1, 1, { flat: true, r: 0.7 }); },
-  bones(k) { // two crossed bones and a skull lying face up, as in the icon; they rest at LAYER.bones, above any stain or web under them
+  bloodstain(k: Loose) { k.mesh(GEO.blood, 0x7a1420, 0, LAYER.blood, 0, 1, 1, 1, { flat: true, r: 0.7 }); },
+  bones(k: Loose) { // two crossed bones and a skull lying face up, as in the icon; they rest at LAYER.bones, above any stain or web under them
     const B = 0xddd5bf, y = LAYER.bones;
     k.mesh(boneGeo(0.55), B, 0.47, y + 0.036, 0.45, 1, 1, 1, { small: true }).rotation.y = -0.58; k.mesh(boneGeo(0.52), B, 0.47, y + 0.08, 0.49, 1, 1, 1, { small: true }).rotation.y = 0.73;
     k.mesh(GEO.rock, B, 0.52, y + 0.09, 0.74, 0.13, 0.09, 0.135, { small: true }); k.mesh(GEO.eyes, 0x1b1b1f, 0.52, y + 0.165, 0.73, 1, 1, 1, { small: true });
   },
-  cobweb(k) { k.mesh(GEO.cobweb, 0xdfe2ea, 0, LAYER.cobweb, 0, 1, 1, 1, { ds: true, flat: true }); }, // a web in the corner, as in the icon
-  flowers(k) { // five flowers: pink, yellow, purple, white and pink, each on a stem with a leaf
+  cobweb(k: Loose) { k.mesh(GEO.cobweb, 0xdfe2ea, 0, LAYER.cobweb, 0, 1, 1, 1, { ds: true, flat: true }); }, // a web in the corner, as in the icon
+  flowers(k: Loose) { // five flowers: pink, yellow, purple, white and pink, each on a stem with a leaf
     k.mesh(GEO.stems, C.greenD, 0, 0, 0, 1, 1, 1, { ds: true, small: true }); for (const [g, col] of GEO.blooms) k.mesh(g, col, 0, 0, 0, 1, 1, 1, { small: true });
   },
-  lily_pads(k) { k.mesh(GEO.pads, C.green, 0, LAYER.lilyPad, 0, 1, 1, 1, { flat: true }); k.mesh(GEO.gem, 0xf5b6d0, 0.68, LAYER.lilyPad + 0.03, 0.3, 0.06, 0.045, 0.06, { small: true }); }, // three pads and a pink blossom
-  rail_track(k, w, h) { // sleepers about every 0.4, spaced evenly over the length (exactly 0.4 for the 1 by 2 piece), and two rails the whole length, so two pieces end to end carry on at the same pace
+  lily_pads(k: Loose) { k.mesh(GEO.pads, C.green, 0, LAYER.lilyPad, 0, 1, 1, 1, { flat: true }); k.mesh(GEO.gem, 0xf5b6d0, 0.68, LAYER.lilyPad + 0.03, 0.3, 0.06, 0.045, 0.06, { small: true }); }, // three pads and a pink blossom
+  rail_track(k: Loose, w: Loose, h: Loose) { // sleepers about every 0.4, spaced evenly over the length (exactly 0.4 for the 1 by 2 piece), and two rails the whole length, so two pieces end to end carry on at the same pace
     for (let i = 0, n = Math.max(1, Math.round(h / 0.4)); i < n; i++) k.box(0.16, 0, (i + 0.5) * h / n - 0.05, w - 0.32, LAYER.railTie, 0.1, C.woodD, { small: true });
     for (const x of [0.295, w - 0.345]) k.box(x, 0, 0, 0.05, LAYER.railTie + 0.04, h, C.iron, { small: true });
   },
-  tracks(k, w, h) { k.mesh(printsFor(Math.max(1, Math.round(h * 2))), 0x4a3a2c, (w - 1) / 2, LAYER.tracks, 0, 1, 1, 1, { flat: true }); }, // prints left and right, 0.5 apart down the whole footprint (four for 1 by 2), so two pieces end to end carry on at the same pace
-  npc(k) { // a blue ring on the floor with a white pawn in it: the ring marks the spot and leaves what is under it showing. Ring and pawn were made bigger in batch M5's escalation round, so more of them shows over a wall at the default overview
+  tracks(k: Loose, w: Loose, h: Loose) { k.mesh(printsFor(Math.max(1, Math.round(h * 2))), 0x4a3a2c, (w - 1) / 2, LAYER.tracks, 0, 1, 1, 1, { flat: true }); }, // prints left and right, 0.5 apart down the whole footprint (four for 1 by 2), so two pieces end to end carry on at the same pace
+  npc(k: Loose) { // a blue ring on the floor with a white pawn in it: the ring marks the spot and leaves what is under it showing. Ring and pawn were made bigger in batch M5's escalation round, so more of them shows over a wall at the default overview
     k.mesh(GEO.markNpc, 0x3f86c6, 0, LAYER.marker, 0, 1, 1, 1, { flat: true, emissive: 0.2 }); k.cone(0.5, LAYER.marker, 0.5, 0.15, 0.5, 0xf6f2e8, { small: true }); k.mesh(GEO.rock, 0xf6f2e8, 0.5, 0.62, 0.5, 0.12, 0.12, 0.12, { small: true });
   },
-  boss(k) { // bigger and taller than an npc: a wide gold ring, a dark red pillar and a lit gold crown
+  boss(k: Loose) { // bigger and taller than an npc: a wide gold ring, a dark red pillar and a lit gold crown
     k.mesh(GEO.markBoss, 0xf2c94c, 0, LAYER.marker, 0, 1, 1, 1, { flat: true, emissive: 0.3 }); k.cyl(0.5, LAYER.marker, 0.5, 0.13, 0.5, 0x7b1d2c, { low: true, small: true });
     k.cyl(0.5, 0.58, 0.5, 0.18, 0.05, 0xf2c94c, { low: true, small: true, emissive: 0.35 }); k.mesh(GEO.crown, 0xf2c94c, 0.5, 0.63, 0.5, 0.18, 0.2, 0.18, { small: true, emissive: 0.35 });
   },
-  objective(k) { // the icon's gold star standing above a dark post, with a thin gold ring round its foot
+  objective(k: Loose) { // the icon's gold star standing above a dark post, with a thin gold ring round its foot
     k.mesh(GEO.markGoal, 0xf2c94c, 0, LAYER.marker, 0, 1, 1, 1, { flat: true, emissive: 0.3 }); k.cyl(0.5, LAYER.marker, 0.5, 0.03, 0.4, 0x2b2d38, { low: true, small: true }); k.mesh(GEO.star, 0xf2c94c, 0.5, 0.46, 0.5, 1, 0.05, 1, { small: true, emissive: 0.3 });
   },
-  chair(k) { k.box(0.26, 0.26, 0.3, 0.48, 0.05, 0.44, C.wood); k.box(0.26, 0.31, 0.26, 0.48, 0.45, 0.06, C.woodD); for (const [x, z] of [[0.27, 0.31], [0.67, 0.31], [0.27, 0.68], [0.67, 0.68]]) k.box(x, 0, z, 0.05, 0.26, 0.05, C.woodD); },
-  bench(k, w, h) { k.box(0.06, 0.24, h / 2 - 0.17, w - 0.12, 0.06, 0.34, C.wood); k.box(0.14, 0, h / 2 - 0.13, 0.07, 0.24, 0.26, C.woodD); k.box(w - 0.21, 0, h / 2 - 0.13, 0.07, 0.24, 0.26, C.woodD); },
-  bed(k, w, h) { k.box(0.1, 0, 0.06, w - 0.2, 0.25, h - 0.12, C.woodD); k.box(0.14, 0.25, 0.5, w - 0.28, 0.08, h - 0.62, C.red); k.box(0.22, 0.25, 0.14, w - 0.44, 0.12, 0.28, C.cloth); k.box(0.1, 0, 0.06, w - 0.2, 0.55, 0.06, C.woodD); },
-  crate(k) { k.box(0.15, 0, 0.15, 0.7, 0.62, 0.7, C.woodL); k.box(0.13, 0.28, 0.13, 0.74, 0.06, 0.74, C.woodD); },
-  throne(k) { k.box(0.2, 0, 0.3, 0.6, 0.42, 0.5, C.red); k.box(0.14, 0, 0.1, 0.72, 1.35, 0.2, C.gold); k.box(0.1, 0, 0.3, 0.12, 0.62, 0.5, C.gold); k.box(0.78, 0, 0.3, 0.12, 0.62, 0.5, C.gold); },
-  counter(k, w, h) { k.box(0.04, 0, h / 2 - 0.24, w - 0.08, 0.6, 0.48, C.wood); k.box(0.02, 0.6, h / 2 - 0.27, w - 0.04, 0.05, 0.54, C.woodL); },
-  market_stall(k, w, h) { for (const [x, z] of [[0.12, 0.12], [w - 0.12, 0.12], [0.12, h - 0.12], [w - 0.12, h - 0.12]]) k.cyl(x, 0, z, 0.04, 1.5, C.woodD); k.box(0.1, 0, h - 0.5, w - 0.2, 0.55, 0.4, C.wood); for (let i = 0; i * 0.25 < w - 0.1; i++) k.box(0.05 + i * 0.25, 1.5, 0.05, Math.min(0.25, w - 0.1 - i * 0.25), 0.05, h - 0.1, i % 2 ? C.cloth : C.red); },
-  anvil(k) { k.box(0.32, 0, 0.36, 0.36, 0.26, 0.28, C.iron); k.box(0.2, 0.26, 0.34, 0.6, 0.14, 0.32, C.iron); },
-  forge(k, w, h) { k.box(0.08, 0, 0.08, w - 0.16, 0.6, h - 0.16, C.stoneD); k.box(0.3, 0.6, 0.3, w - 0.6, 0.04, h - 0.6, 0xff7a1e, { emissive: 1.5 }); k.flame(w / 2, 0.62, h / 2, 0.12); },
-  rocks(k) { k.rock(0.38, 0.2, 0.5, 0.32, C.stone); k.rock(0.72, 0.13, 0.68, 0.2, C.sand); },
-  cliff_edge(k, w, h) { k.box(0, 0, h * 0.3, w, 0.08, 0.12, C.stoneD); },
-  torch(k) { k.cyl(0.5, 0, 0.5, 0.035, 1.0, C.woodD); k.flame(0.5, 1.0, 0.5, 0.08); },
-  campfire(k) { const a = k.box(0.2, 0, 0.44, 0.6, 0.1, 0.12, C.woodD), b = k.box(0.2, 0, 0.44, 0.6, 0.1, 0.12, C.woodD); a.rotation.y = 0.7; b.rotation.y = -0.7; k.flame(0.5, 0.1, 0.5, 0.16); },
-  lantern(k) { k.cyl(0.5, 0, 0.5, 0.03, 1.1, C.iron); k.box(0.4, 1.1, 0.4, 0.2, 0.24, 0.2, 0xffd75e, { emissive: 1.3 }); k.box(0.38, 1.34, 0.38, 0.24, 0.04, 0.24, C.iron); },
-  mast(k) { k.cyl(0.5, 0, 0.5, 0.16, 4.2, C.wood); k.box(-0.6, 3.2, 0.44, 2.2, 0.1, 0.12, C.woodD); },
-  wheel(k) { k.box(0.44, 0, 0.44, 0.12, 0.8, 0.12, C.woodD); k.ring(0.5, 0.95, 0.5, 0.32, C.wood); k.ball(0.5, 0.95, 0.5, 0.06, C.gold); },
-  cannon(k, w, h) { k.box(0.2, 0, h - 0.85, 0.6, 0.24, 0.7, C.wood); k.box(0.36, 0.24, 0.12, 0.28, 0.26, h - 0.4, C.iron); k.cyl(0.18, 0.02, h - 0.5, 0.05, 0.3, C.woodD); k.cyl(0.82, 0.02, h - 0.5, 0.05, 0.3, C.woodD); },
-  rigging(k, w, h) { for (let i = 0; i <= 3; i++) k.box(0.1 + i * (w - 0.2) / 3 - 0.01, 0, h / 2 - 0.01, 0.02, 2.6, 0.02, C.rope, { flat: true }); for (let j = 1; j < 6; j++) k.box(0.1, j * 0.42, h / 2 - 0.01, w - 0.2, 0.02, 0.02, C.rope, { flat: true }); },
-  gangplank(k, w, h) { k.box(0.18, 0.02, 0.03, w - 0.36, 0.05, h - 0.06, C.woodL); },
-  hatch(k, w, h) { k.box(0.1, 0.005, 0.1, w - 0.2, lift(LAYER.hatch, 0.005), h - 0.2, C.woodD, { flat: true }); for (let i = 0; i < 4; i++) k.box(0.18 + i * 0.18, LAYER.hatch, 0.14, 0.05, lift(LAYER.hatchPlanks, LAYER.hatch), h - 0.28, C.woodL, { flat: true }); },
-  stairs_up(k, w, h) { const n = 6, d = (h - 0.12) / n; for (let i = 0; i < n; i++) k.box(0.1, 0, 0.06 + d * (n - 1 - i), w - 0.2, (i + 1) * WALL_H / n, d, C.sand); },
-  stairs_down(k, w, h) { const n = 6, d = (h - 0.12) / n; k.box(0.1, 0.004, 0.06, w - 0.2, lift(LAYER.stairDark, 0.004), h - 0.12, C.dark, { flat: true }); for (let i = 0; i < n; i++) k.box(0.1, 0.012, 0.06 + d * i + d * 0.42, w - 0.2, lift(LAYER.stairSteps, 0.012), d * 0.16, 0x9a958a - i * 0x151515, { flat: true }); k.box(0.06, 0, 0.02, 0.05, 0.18, h - 0.04, C.stoneD); k.box(w - 0.11, 0, 0.02, 0.05, 0.18, h - 0.04, C.stoneD); },
-  ladder(k) { k.cyl(0.32, 0, 0.5, 0.03, WALL_H, C.woodD); k.cyl(0.68, 0, 0.5, 0.03, WALL_H, C.woodD); for (let y = 0.2; y < WALL_H; y += 0.26) k.box(0.32, y, 0.48, 0.36, 0.035, 0.04, C.wood); },
-  trapdoor(k) { k.box(0.12, 0.005, 0.12, 0.76, lift(LAYER.hatch, 0.005), 0.76, C.wood, { flat: true }); k.ring(0.5, 0.06, 0.66, 0.07, C.iron, null, true); },
-  portal(k) { k.ring(0.5, 0.95, 0.5, 0.52, 0x8b55d6, { emissive: 1.2 }); k.ring(0.5, 0.95, 0.5, 0.36, 0xb58cff, { emissive: 1.4 }); k.ball(0.5, 0.95, 0.5, 0.22, 0xe0d0ff, { emissive: 1, opacity: 0.6 }); },
-  pit(k) { k.box(0.08, 0.004, 0.08, 0.84, lift(LAYER.pit, 0.004), 0.84, 0x2c2a33, { flat: true }); k.box(0.04, 0, 0.04, 0.92, 0.03, 0.06, C.stoneD); k.box(0.04, 0, 0.9, 0.92, 0.03, 0.06, C.stoneD); },
-  spike_trap(k) { k.box(0.08, 0.002, 0.08, 0.84, lift(LAYER.spikeTrap, 0.002), 0.84, C.sand, { flat: true }); for (const [x, z] of [[0.3, 0.3], [0.7, 0.3], [0.3, 0.7], [0.7, 0.7]]) k.cone(x, 0.02, z, 0.07, 0.3, C.metal); },
-  pressure_plate(k) { k.box(0.12, 0.002, 0.12, 0.76, lift(LAYER.plate, 0.002), 0.76, C.sand, { flat: true }); k.box(0.24, 0.03, 0.24, 0.52, lift(LAYER.plateInner, 0.03), 0.52, C.stone, { flat: true }); },
-  lava(k, w, h) { k.box(0.04, 0.004, 0.04, w - 0.08, lift(LAYER.lava, 0.004), h - 0.08, 0xd9481a, { emissive: 1.3, flat: true, moving: "lava" }); },
-  poison_gas(k) { k.ball(0.36, 0.5, 0.46, 0.34, 0x7cc45a, { opacity: 0.45 }); k.ball(0.64, 0.7, 0.4, 0.3, 0xa0d977, { opacity: 0.4 }); k.ball(0.52, 0.4, 0.66, 0.3, 0x63ad47, { opacity: 0.45 }); },
-  collapsing_floor(k) { k.box(0.08, 0.004, 0.08, 0.84, lift(LAYER.collapse, 0.004), 0.84, 0x7d6548, { flat: true }); k.box(0.2, LAYER.collapse, 0.46, 0.6, lift(LAYER.collapseCracks, LAYER.collapse), 0.03, C.dark, { flat: true }); k.box(0.46, LAYER.collapse, 0.24, 0.03, lift(LAYER.collapseCracks, LAYER.collapse), 0.5, C.dark, { flat: true }); },
-  deep_water(k, w, h) { k.box(0.03, 0.004, 0.03, w - 0.06, lift(LAYER.deepWater, 0.004), h - 0.06, 0x3b7ab8, { opacity: 0.85, flat: true, moving: "water" }); },
-  note_pin(k) { k.gem(0.5, 1.0, 0.5, 0.13, 0xf2c94c); },
-  monster_spawn(k) { k.gem(0.5, 1.0, 0.5, 0.16, 0xc0392b); },
-  treasure(k) { k.gem(0.5, 0.7, 0.5, 0.15, 0xffd75e); },
+  chair(k: Loose) { k.box(0.26, 0.26, 0.3, 0.48, 0.05, 0.44, C.wood); k.box(0.26, 0.31, 0.26, 0.48, 0.45, 0.06, C.woodD); for (const [x, z] of [[0.27, 0.31], [0.67, 0.31], [0.27, 0.68], [0.67, 0.68]]) k.box(x, 0, z, 0.05, 0.26, 0.05, C.woodD); },
+  bench(k: Loose, w: Loose, h: Loose) { k.box(0.06, 0.24, h / 2 - 0.17, w - 0.12, 0.06, 0.34, C.wood); k.box(0.14, 0, h / 2 - 0.13, 0.07, 0.24, 0.26, C.woodD); k.box(w - 0.21, 0, h / 2 - 0.13, 0.07, 0.24, 0.26, C.woodD); },
+  bed(k: Loose, w: Loose, h: Loose) { k.box(0.1, 0, 0.06, w - 0.2, 0.25, h - 0.12, C.woodD); k.box(0.14, 0.25, 0.5, w - 0.28, 0.08, h - 0.62, C.red); k.box(0.22, 0.25, 0.14, w - 0.44, 0.12, 0.28, C.cloth); k.box(0.1, 0, 0.06, w - 0.2, 0.55, 0.06, C.woodD); },
+  crate(k: Loose) { k.box(0.15, 0, 0.15, 0.7, 0.62, 0.7, C.woodL); k.box(0.13, 0.28, 0.13, 0.74, 0.06, 0.74, C.woodD); },
+  throne(k: Loose) { k.box(0.2, 0, 0.3, 0.6, 0.42, 0.5, C.red); k.box(0.14, 0, 0.1, 0.72, 1.35, 0.2, C.gold); k.box(0.1, 0, 0.3, 0.12, 0.62, 0.5, C.gold); k.box(0.78, 0, 0.3, 0.12, 0.62, 0.5, C.gold); },
+  counter(k: Loose, w: Loose, h: Loose) { k.box(0.04, 0, h / 2 - 0.24, w - 0.08, 0.6, 0.48, C.wood); k.box(0.02, 0.6, h / 2 - 0.27, w - 0.04, 0.05, 0.54, C.woodL); },
+  market_stall(k: Loose, w: Loose, h: Loose) { for (const [x, z] of [[0.12, 0.12], [w - 0.12, 0.12], [0.12, h - 0.12], [w - 0.12, h - 0.12]]) k.cyl(x, 0, z, 0.04, 1.5, C.woodD); k.box(0.1, 0, h - 0.5, w - 0.2, 0.55, 0.4, C.wood); for (let i = 0; i * 0.25 < w - 0.1; i++) k.box(0.05 + i * 0.25, 1.5, 0.05, Math.min(0.25, w - 0.1 - i * 0.25), 0.05, h - 0.1, i % 2 ? C.cloth : C.red); },
+  anvil(k: Loose) { k.box(0.32, 0, 0.36, 0.36, 0.26, 0.28, C.iron); k.box(0.2, 0.26, 0.34, 0.6, 0.14, 0.32, C.iron); },
+  forge(k: Loose, w: Loose, h: Loose) { k.box(0.08, 0, 0.08, w - 0.16, 0.6, h - 0.16, C.stoneD); k.box(0.3, 0.6, 0.3, w - 0.6, 0.04, h - 0.6, 0xff7a1e, { emissive: 1.5 }); k.flame(w / 2, 0.62, h / 2, 0.12); },
+  rocks(k: Loose) { k.rock(0.38, 0.2, 0.5, 0.32, C.stone); k.rock(0.72, 0.13, 0.68, 0.2, C.sand); },
+  cliff_edge(k: Loose, w: Loose, h: Loose) { k.box(0, 0, h * 0.3, w, 0.08, 0.12, C.stoneD); },
+  torch(k: Loose) { k.cyl(0.5, 0, 0.5, 0.035, 1.0, C.woodD); k.flame(0.5, 1.0, 0.5, 0.08); },
+  campfire(k: Loose) { const a = k.box(0.2, 0, 0.44, 0.6, 0.1, 0.12, C.woodD), b = k.box(0.2, 0, 0.44, 0.6, 0.1, 0.12, C.woodD); a.rotation.y = 0.7; b.rotation.y = -0.7; k.flame(0.5, 0.1, 0.5, 0.16); },
+  lantern(k: Loose) { k.cyl(0.5, 0, 0.5, 0.03, 1.1, C.iron); k.box(0.4, 1.1, 0.4, 0.2, 0.24, 0.2, 0xffd75e, { emissive: 1.3 }); k.box(0.38, 1.34, 0.38, 0.24, 0.04, 0.24, C.iron); },
+  mast(k: Loose) { k.cyl(0.5, 0, 0.5, 0.16, 4.2, C.wood); k.box(-0.6, 3.2, 0.44, 2.2, 0.1, 0.12, C.woodD); },
+  wheel(k: Loose) { k.box(0.44, 0, 0.44, 0.12, 0.8, 0.12, C.woodD); k.ring(0.5, 0.95, 0.5, 0.32, C.wood); k.ball(0.5, 0.95, 0.5, 0.06, C.gold); },
+  // @ts-expect-error w is not read in this model; the parameter stays so every model has the same signature
+  cannon(k: Loose, w: Loose, h: Loose) { k.box(0.2, 0, h - 0.85, 0.6, 0.24, 0.7, C.wood); k.box(0.36, 0.24, 0.12, 0.28, 0.26, h - 0.4, C.iron); k.cyl(0.18, 0.02, h - 0.5, 0.05, 0.3, C.woodD); k.cyl(0.82, 0.02, h - 0.5, 0.05, 0.3, C.woodD); },
+  rigging(k: Loose, w: Loose, h: Loose) { for (let i = 0; i <= 3; i++) k.box(0.1 + i * (w - 0.2) / 3 - 0.01, 0, h / 2 - 0.01, 0.02, 2.6, 0.02, C.rope, { flat: true }); for (let j = 1; j < 6; j++) k.box(0.1, j * 0.42, h / 2 - 0.01, w - 0.2, 0.02, 0.02, C.rope, { flat: true }); },
+  gangplank(k: Loose, w: Loose, h: Loose) { k.box(0.18, 0.02, 0.03, w - 0.36, 0.05, h - 0.06, C.woodL); },
+  hatch(k: Loose, w: Loose, h: Loose) { k.box(0.1, 0.005, 0.1, w - 0.2, lift(LAYER.hatch, 0.005), h - 0.2, C.woodD, { flat: true }); for (let i = 0; i < 4; i++) k.box(0.18 + i * 0.18, LAYER.hatch, 0.14, 0.05, lift(LAYER.hatchPlanks, LAYER.hatch), h - 0.28, C.woodL, { flat: true }); },
+  stairs_up(k: Loose, w: Loose, h: Loose) { const n = 6, d = (h - 0.12) / n; for (let i = 0; i < n; i++) k.box(0.1, 0, 0.06 + d * (n - 1 - i), w - 0.2, (i + 1) * WALL_H / n, d, C.sand); },
+  stairs_down(k: Loose, w: Loose, h: Loose) { const n = 6, d = (h - 0.12) / n; k.box(0.1, 0.004, 0.06, w - 0.2, lift(LAYER.stairDark, 0.004), h - 0.12, C.dark, { flat: true }); for (let i = 0; i < n; i++) k.box(0.1, 0.012, 0.06 + d * i + d * 0.42, w - 0.2, lift(LAYER.stairSteps, 0.012), d * 0.16, 0x9a958a - i * 0x151515, { flat: true }); k.box(0.06, 0, 0.02, 0.05, 0.18, h - 0.04, C.stoneD); k.box(w - 0.11, 0, 0.02, 0.05, 0.18, h - 0.04, C.stoneD); },
+  ladder(k: Loose) { k.cyl(0.32, 0, 0.5, 0.03, WALL_H, C.woodD); k.cyl(0.68, 0, 0.5, 0.03, WALL_H, C.woodD); for (let y = 0.2; y < WALL_H; y += 0.26) k.box(0.32, y, 0.48, 0.36, 0.035, 0.04, C.wood); },
+  trapdoor(k: Loose) { k.box(0.12, 0.005, 0.12, 0.76, lift(LAYER.hatch, 0.005), 0.76, C.wood, { flat: true }); k.ring(0.5, 0.06, 0.66, 0.07, C.iron, null, true); },
+  portal(k: Loose) { k.ring(0.5, 0.95, 0.5, 0.52, 0x8b55d6, { emissive: 1.2 }); k.ring(0.5, 0.95, 0.5, 0.36, 0xb58cff, { emissive: 1.4 }); k.ball(0.5, 0.95, 0.5, 0.22, 0xe0d0ff, { emissive: 1, opacity: 0.6 }); },
+  pit(k: Loose) { k.box(0.08, 0.004, 0.08, 0.84, lift(LAYER.pit, 0.004), 0.84, 0x2c2a33, { flat: true }); k.box(0.04, 0, 0.04, 0.92, 0.03, 0.06, C.stoneD); k.box(0.04, 0, 0.9, 0.92, 0.03, 0.06, C.stoneD); },
+  spike_trap(k: Loose) { k.box(0.08, 0.002, 0.08, 0.84, lift(LAYER.spikeTrap, 0.002), 0.84, C.sand, { flat: true }); for (const [x, z] of [[0.3, 0.3], [0.7, 0.3], [0.3, 0.7], [0.7, 0.7]]) k.cone(x, 0.02, z, 0.07, 0.3, C.metal); },
+  pressure_plate(k: Loose) { k.box(0.12, 0.002, 0.12, 0.76, lift(LAYER.plate, 0.002), 0.76, C.sand, { flat: true }); k.box(0.24, 0.03, 0.24, 0.52, lift(LAYER.plateInner, 0.03), 0.52, C.stone, { flat: true }); },
+  lava(k: Loose, w: Loose, h: Loose) { k.box(0.04, 0.004, 0.04, w - 0.08, lift(LAYER.lava, 0.004), h - 0.08, 0xd9481a, { emissive: 1.3, flat: true, moving: "lava" }); },
+  poison_gas(k: Loose) { k.ball(0.36, 0.5, 0.46, 0.34, 0x7cc45a, { opacity: 0.45 }); k.ball(0.64, 0.7, 0.4, 0.3, 0xa0d977, { opacity: 0.4 }); k.ball(0.52, 0.4, 0.66, 0.3, 0x63ad47, { opacity: 0.45 }); },
+  collapsing_floor(k: Loose) { k.box(0.08, 0.004, 0.08, 0.84, lift(LAYER.collapse, 0.004), 0.84, 0x7d6548, { flat: true }); k.box(0.2, LAYER.collapse, 0.46, 0.6, lift(LAYER.collapseCracks, LAYER.collapse), 0.03, C.dark, { flat: true }); k.box(0.46, LAYER.collapse, 0.24, 0.03, lift(LAYER.collapseCracks, LAYER.collapse), 0.5, C.dark, { flat: true }); },
+  deep_water(k: Loose, w: Loose, h: Loose) { k.box(0.03, 0.004, 0.03, w - 0.06, lift(LAYER.deepWater, 0.004), h - 0.06, 0x3b7ab8, { opacity: 0.85, flat: true, moving: "water" }); },
+  note_pin(k: Loose) { k.gem(0.5, 1.0, 0.5, 0.13, 0xf2c94c); },
+  monster_spawn(k: Loose) { k.gem(0.5, 1.0, 0.5, 0.16, 0xc0392b); },
+  treasure(k: Loose) { k.gem(0.5, 0.7, 0.5, 0.15, 0xffd75e); },
   player_start() {},
   // ---- #96 new settings: append above the end marker
-  dragon_eggs(k) {
+  dragon_eggs(k: Loose) {
     k.cyl(0.5, 0, 0.5, 0.42, 0.09, 0x76512f, { low: true });
     k.mesh(GEO.lowball, 0x83bab0, 0.37, 0.21, 0.55, 0.17, 0.2, 0.17);
     k.mesh(GEO.lowball, 0x77a99c, 0.66, 0.18, 0.41, 0.15, 0.18, 0.15);
   },
-  great_skull(k) {
+  great_skull(k: Loose) {
     k.mesh(GEO.rock, 0xece5d3, 0.99, 0.37, 0.88, 0.58, 0.37, 0.49);
     k.mesh(GEO.rock, 0xd8cfbb, 1, 0.22, 1.34, 0.26, 0.22, 0.43);
     for (const side of [-1, 1]) {
@@ -659,13 +663,13 @@ export const PROPS = {
       k.mesh(GEO.lowball, 0x46392d, 1 + side * 0.38, 0.47, 1.15, 0.14, 0.12, 0.08, { small: true });
     }
   },
-  coin_scatter(k) { // five low gold coins at the icon's places, each a flat disc, the two nearest the middle stacked on a second coin
+  coin_scatter(k: Loose) { // five low gold coins at the icon's places, each a flat disc, the two nearest the middle stacked on a second coin
     const coin = { low: true, small: true, r: 0.4, m: 0.35 };
     for (const [x, z, r] of [[0.42, 0.5, 0.23], [0.64, 0.55, 0.19], [0.38, 0.64, 0.18], [0.48, 0.42, 0.18], [0.78, 0.29, 0.11]]) k.cyl(x, LAYER.coins, z, r * 0.62, 0.03, 0xf2c14e, coin);
     k.cyl(0.42, LAYER.coins + 0.03, 0.5, 0.11, 0.03, 0xffe391, coin);
   },
-  scorch_mark(k, w, h) { k.mesh(GEO.scorch, 0x1c1512, 0, LAYER.scorch, 0, w, 1, h, { flat: true, r: 0.9 }); }, // soot where the breath crossed the stone: a dark flat patch, as the map and Walk draw it
-  portrait(k) { // the frame stands on the floor, as Walk draws it, propped on a strut behind
+  scorch_mark(k: Loose, w: Loose, h: Loose) { k.mesh(GEO.scorch, 0x1c1512, 0, LAYER.scorch, 0, w, 1, h, { flat: true, r: 0.9 }); }, // soot where the breath crossed the stone: a dark flat patch, as the map and Walk draw it
+  portrait(k: Loose) { // the frame stands on the floor, as Walk draws it, propped on a strut behind
     k.box(0.12, 0, 0.43, 0.76, 0.75, 0.12, C.gold);
     k.box(0.18, 0.06, 0.56, 0.64, 0.63, 0.02, C.bookPurple);
     k.mesh(GEO.lowball, C.woodD, 0.5, 0.20, 0.59, 0.23, 0.14, 0.035, { small: true });
@@ -673,19 +677,19 @@ export const PROPS = {
     k.mesh(GEO.lowball, C.woodD, 0.49, 0.53, 0.59, 0.13, 0.09, 0.04, { small: true });
     k.rod(0.5, 0.5, 0.43, 0.5, 0, 0.16, 0.025, C.woodD, { low: true, small: true });
   },
-  dust_sheet(k) {
+  dust_sheet(k: Loose) {
     k.box(0.22, 0.04, 0.17, 1.56, 0.34, 0.66, C.cloth);
     k.mesh(GEO.lowball, C.cloth, 0.98, 0.38, 0.33, 0.78, 0.22, 0.2);
     k.mesh(GEO.box, C.sand, 0.63, 0.22, 0.82, 0.065, 0.31, 0.045, { small: true }).rotation.z = -0.23;
   },
-  grand_stair(k) {
+  grand_stair(k: Loose) {
     for (let i = 0; i < 5; i++) k.box(0.2, 0, i*0.36, 2.6, (5-i)*0.21, 0.38, C.wood);
     for (const x of [0.16,2.84]) {
       k.rod(x, 1.26, 0.1, x, 0.43, 1.67, 0.055, C.woodD);
       k.cyl(x, 0, 1.67, 0.055, 0.44, C.woodD, { low: true });
     }
   },
-  tall_clock(k) {
+  tall_clock(k: Loose) {
     k.box(0.32, 0, 0.3, 0.36, 1.02, 0.36, C.woodD);
     k.box(0.25, 0.91, 0.25, 0.50, 0.4, 0.48, C.wood);
     k.mesh(GEO.lowball, C.cloth, 0.5, 1.11, 0.74, 0.15, 0.15, 0.025);
@@ -693,13 +697,13 @@ export const PROPS = {
     k.box(0.49, 1.10, 0.768, 0.08, 0.022, 0.008, C.iron, { small: true });
     k.mesh(GEO.lowball, C.gold, 0.5, 0.46, 0.67, 0.07, 0.08, 0.02);
   },
-  harpsichord(k) {
+  harpsichord(k: Loose) {
     for (const [x,z] of [[0.24,0.7],[1.7,0.7],[0.35,0.25]]) k.cyl(x, 0, z, 0.06, 0.38, C.woodD, { low: true });
     k.box(0.13, 0.32, 0.48, 1.7, 0.21, 0.36, C.woodD);
     k.mesh(GEO.rock, C.wood, 0.76, 0.46, 0.38, 0.68, 0.13, 0.34);
     k.box(0.24, 0.50, 0.70, 1.46, 0.06, 0.17, C.cloth);
   },
-  candelabra(k) {
+  candelabra(k: Loose) {
     k.cyl(0.5, 0, 0.5, 0.18, 0.06, C.gold); k.cyl(0.5, 0.05, 0.5, 0.045, 0.58, C.gold);
     k.box(0.17, 0.45, 0.47, 0.66, 0.065, 0.06, C.gold);
     for (const x of [0.2,0.5,0.8]) {
@@ -707,100 +711,100 @@ export const PROPS = {
       k.cyl(x, y, 0.5, 0.05, 0.14, C.cloth, { low: true }); k.flame(x, y+0.14, 0.5, 0.046);
     }
   },
-  beached_hull(k) {
+  beached_hull(k: Loose) {
     k.mesh(GEO.rowhull, C.wood, 0.05, 0, 2, 2, 0.68, 1.3).rotation.y = Math.PI/2;
     k.mesh(GEO.rowfloor, C.woodD, 0.05, 0.08, 2, 2, 0.14, 1.3).rotation.y = Math.PI/2;
     k.box(2.5, 0.49, 0.53, 0.13, 0.06, 0.94, C.woodL);
     k.spike(1.7, 0.60, 1, 2.05, 1.24, 0.87, 0.095, C.woodL);
   },
-  contraband(k) {
+  contraband(k: Loose) {
     k.box(0.08, 0, 0.15, 0.59, 0.4, 0.64, C.wood); k.box(0.52, 0, 0.14, 0.38, 0.58, 0.43, C.woodD);
     k.mesh(GEO.rock, 0x497d79, 0.46, 0.40, 0.46, 0.4, 0.17, 0.3);
   },
-  figurehead(k) {
+  figurehead(k: Loose) {
     k.cyl(0.5, 0, 0.5, 0.26, 0.18, C.woodD, { low: true });
     k.spike(0.47, 0.13, 0.48, 0.59, 0.75, 0.58, 0.25, C.wood);
     k.mesh(GEO.lowball, C.woodL, 0.58, 0.79, 0.59, 0.16, 0.21, 0.16);
     k.spike(0.49, 0.47, 0.52, 0.14, 0.75, 0.42, 0.105, C.gold, { thin: true });
   },
-  tide_pool(k) {
+  tide_pool(k: Loose) {
     k.mesh(GEO.lowball, C.stoneD, 0.50, 0.026, 0.5, 0.45, 0.027, 0.35, { flat: true });
     k.mesh(GEO.lowball, 0x478c9b, 0.51, 0.051, 0.49, 0.34, 0.014, 0.26, { flat: true });
   },
-  wind_bent_tree(k) {
+  wind_bent_tree(k: Loose) {
     k.rod(0.22, 0, 0.61, 0.58, 0.94, 0.42, 0.1, C.wood);
     k.mesh(GEO.lowball, C.greenD, 0.54, 0.94, 0.49, 0.43, 0.25, 0.37);
     k.mesh(GEO.lowball, C.green, 0.72, 1.08, 0.40, 0.42, 0.19, 0.3);
   },
-  floating_rock(k) {
+  floating_rock(k: Loose) {
     k.mesh(GEO.rock, C.stoneD, 0.50, 0.62, 0.50, 0.39, 0.29, 0.32);
     k.mesh(GEO.rock, C.stone, 0.46, 0.74, 0.49, 0.32, 0.19, 0.26);
   },
-  mooring_post(k) {
+  mooring_post(k: Loose) {
     k.cyl(0.5, 0, 0.5, 0.15, 0.72, C.woodD);
     for (const y of [0.32,0.40,0.48]) k.cyl(0.5, y, 0.5, 0.19, 0.06, C.rope, { low: true });
   },
-  rope_bridge(k) {
+  rope_bridge(k: Loose) {
     for (const z of [0.04,0.28,0.52,0.76]) k.box(0.09, 0.02, z, 0.82, 0.045, 0.19, C.wood, { flat: true });
     for (const x of [0.17,0.81]) k.box(x, 0.073, 0, 0.04, 0.04, 1, C.rope, { flat: true });
   },
-  giant_table(k) {
+  giant_table(k: Loose) {
     for (const x of [0.48,3.5]) for (const z of [0.39,1.59]) k.cyl(x, 0, z, 0.17, 1.07, C.woodD, { low: true });
     for (const x of [0.48,3.5]) k.box(x-0.08, 0.30, 0.39, 0.16, 0.16, 1.20, C.woodD);
     k.box(0.45, 0.30, 0.92, 3.10, 0.16, 0.16, C.woodD);
     for (const z of [0.11,0.71,1.31]) k.box(0.08, 1.06, z, 3.84, 0.22, 0.58, C.wood);
   },
-  giant_chair(k) {
+  giant_chair(k: Loose) {
     for (const x of [0.23,1.56]) for (const z of [0.24,1.53]) k.box(x, 0, z, 0.20, 0.70, 0.20, C.woodD);
     k.box(0.16, 0.64, 0.16, 1.68, 0.18, 1.65, C.wood);
     k.box(0.17, 0.78, 1.57, 1.66, 0.68, 0.24, C.woodD);
     for (const x of [0.28,1.55]) k.box(x, 0.81, 0.56, 0.16, 0.16, 1.03, C.wood);
   },
-  giant_bed(k) {
+  giant_bed(k: Loose) {
     for (const x of [0.18,2.55]) for (const z of [0.18,3.53]) k.box(x, 0, z, 0.24, 0.52, 0.25, C.woodD);
     k.box(0.12, 0.36, 0.12, 2.76, 0.24, 3.76, C.wood);
     k.mesh(GEO.lowball, C.cloth, 1.49, 0.62, 0.72, 1.12, 0.12, 0.47);
     k.mesh(GEO.rock, C.sand, 1.5, 0.58, 2.43, 1.32, 0.17, 1.30);
   },
-  giant_tankard(k) {
+  giant_tankard(k: Loose) {
     k.cyl(0.42, 0, 0.48, 0.31, 0.72, C.wood);
     for (const y of [0.08,0.59]) k.cyl(0.42, y, 0.48, 0.32, 0.07, C.iron);
     k.cyl(0.42, 0.71, 0.48, 0.29, 0.05, C.cloth, { small: true });
     for (const y of [0.23,0.55]) k.box(0.65, y, 0.42, 0.27, 0.10, 0.12, C.iron);
     k.box(0.83, 0.25, 0.42, 0.10, 0.36, 0.12, C.iron);
   },
-  giant_hearth(k) {
+  giant_hearth(k: Loose) {
     k.box(0.10, 0, 0.08, 2.80, 1.12, 0.29, C.stoneD);
     for (const x of [0.12,2.47]) k.box(x, 0, 0.35, 0.40, 1.1, 0.54, C.stone);
     k.box(0.07, 1.02, 0.07, 2.86, 0.28, 0.87, C.stone);
     k.box(0.52, 0, 0.35, 1.95, 0.12, 0.57, C.iron);
     for (const x of [1.1,1.55,1.89]) k.flame(x, 0.12, 0.65, 0.16);
   },
-  toadstool_ring(k, w, h) {
+  toadstool_ring(k: Loose, w: Loose, h: Loose) {
     for (let i = 0; i < 8; i++) {
       const angle = i * Math.PI / 4, x = w * (0.5 + 0.34 * Math.cos(angle)), z = h * (0.5 + 0.34 * Math.sin(angle));
       k.cyl(x, 0, z, 0.055, 0.13, C.cloth, { low: true, small: true });
       k.mesh(GEO.lowball, 0xae494e, x, 0.15, z, 0.23, 0.08, 0.23, { small: true });
     }
   },
-  moonbloom(k) {
+  moonbloom(k: Loose) {
     for (const [x,z] of [[0.31,0.5],[0.56,0.35],[0.63,0.64]]) {
       k.cyl(x, 0, z, 0.032, 0.15, C.green, { low: true, small: true });
       k.mesh(GEO.lowball, 0xe1d7ff, x, 0.19, z, 0.14, 0.095, 0.13, { small: true, emissive: 0.3 });
     }
   },
-  wisp_light(k) {
+  wisp_light(k: Loose) {
     k.mesh(GEO.lowball, 0xafebff, 0.50, 0.65, 0.50, 0.18, 0.17, 0.18, { small: true, emissive: 0.6 });
     k.spike(0.53, 0.72, 0.49, 0.62, 0.90, 0.48, 0.10, 0x80cfea, { small: true, thin: true });
   },
-  living_arch(k) {
+  living_arch(k: Loose) {
     for (const x of [0.25,1.75]) {
       k.cyl(x, 0, 0.50, 0.12, 0.93, C.woodD, { low: true });
       k.rod(x, 0.84, 0.50, 1, 1.32, 0.50, 0.11, C.wood, { low: true });
     }
     for (const [x,y] of [[0.45,1.06],[1,1.29],[1.55,1.06]]) k.mesh(GEO.lowball, C.greenD, x, y, 0.50, 0.33, 0.18, 0.27);
   },
-  briar_throne(k) {
+  briar_throne(k: Loose) {
     for (const x of [0.21,0.72]) for (const z of [0.25,0.69]) k.box(x, 0, z, 0.09, 0.46, 0.09, C.woodD);
     k.box(0.17, 0.40, 0.20, 0.67, 0.13, 0.63, C.wood);
     for (const x of [0.22,0.50,0.78]) {
@@ -808,41 +812,41 @@ export const PROPS = {
       k.mesh(GEO.lowball, C.red, x, 0.86, 0.29, 0.085, 0.075, 0.08, { small: true });
     }
   },
-  plank_cot(k) {
+  plank_cot(k: Loose) {
     for (const x of [0.19,0.71]) for (const z of [0.17,1.70]) k.box(x, 0, z, 0.11, 0.24, 0.11, C.woodD);
     for (const x of [0.13,0.51]) k.box(x, 0.22, 0.08, 0.36, 0.09, 1.83, C.wood);
     k.box(0.17, 0.31, 0.15, 0.66, 0.06, 0.32, C.sand);
   },
-  bucket(k) {
+  bucket(k: Loose) {
     k.cyl(0.5, 0, 0.5, 0.23, 0.21, C.wood, { low: true });
     k.cyl(0.5, 0.15, 0.5, 0.24, 0.045, C.iron, { low: true });
     k.cyl(0.5, 0.208, 0.5, 0.18, 0.008, C.woodD, { small: true });
     for (const x of [0.28,0.72]) k.rod(x, 0.18, 0.5, 0.5, 0.30, 0.5, 0.022, C.metal, { low: true, small: true });
   },
-  key_rack(k) {
+  key_rack(k: Loose) {
     k.box(0.44, 0, 0.42, 0.12, 0.70, 0.15, C.woodD);
     k.box(0.12, 0.60, 0.39, 0.76, 0.25, 0.16, C.wood);
     for (const [x,y,u,v] of [[0.38,0.68,0.32,0.56],[0.32,0.56,0.45,0.48],[0.45,0.48,0.54,0.59],[0.54,0.59,0.38,0.68],[0.45,0.48,0.61,0.31],[0.57,0.35,0.65,0.40]]) k.rod(x,y,0.59,u,v,0.59,0.027,C.gold,{low:true,small:true});
   },
-  stocks(k) {
+  stocks(k: Loose) {
     for (const x of [0.20,1.68]) k.box(x, 0, 0.40, 0.13, 0.72, 0.19, C.woodD);
     k.box(0.10, 0.27, 0.41, 1.80, 0.35, 0.18, C.wood);
     for (const [x,r] of [[0.49,0.065],[1,0.13],[1.51,0.065]]) k.mesh(GEO.lowball, C.shelfBack, x, 0.45, 0.598, r, r, 0.014, { small: true });
   },
-  great_lamp(k) {
+  great_lamp(k: Loose) {
     k.cyl(1,0,1,0.83,0.14,C.iron); k.cyl(1,0.14,1,0.62,0.13,C.gold);
     k.cyl(1,0.27,1,0.47,0.40,0xfff8de,{emissive:0.8});
     for (const y of [0.30,0.53,0.65]) k.mesh(GEO.hoop,C.gold,1,y,1,0.50,0.40,0.50,{small:true});
     for (const x of [0.49,1.46]) k.box(x,0.25,0.95,0.05,0.43,0.1,C.iron,{small:true});
     k.mesh(GEO.ball,0xfff8de,1,0.66,1,0.47,0.14,0.47,{emissive:0.8});
   },
-  signal_bell(k) {
+  signal_bell(k: Loose) {
     for (const x of [0.12,0.80]) k.box(x,0,0.39,0.08,0.64,0.20,C.woodD);
     k.box(0.08,0.62,0.4,0.84,0.08,0.16,C.wood);
     k.lathe(0.5,0.18,0.5,[[0,0],[0.24,0],[0.16,0.10],[0.13,0.28],[0.06,0.38],[0.04,0.46]],C.gold);
     k.ball(0.5,0.16,0.5,0.05,C.iron,{small:true});
   },
-  lobster_pots(k) {
+  lobster_pots(k: Loose) {
     // Rope hoops hold the slats apart. The open mouth at the end narrows into the net.
     for (const [x,z] of [[0.34,0.28],[0.65,0.70]]) {
       k.box(x-0.26,0,z-0.115,0.52,0.035,0.23,C.iron);
@@ -859,16 +863,16 @@ export const PROPS = {
       throat.rotation.y = Math.PI / 2;
     }
   },
-  telescope(k) {
+  telescope(k: Loose) {
     for (const [x,z] of [[0.16,0.8],[0.82,0.76],[0.5,0.17]])
       k.rod(x,0,z,0.5,0.36,0.5,0.027,C.wood);
     k.rod(0.22,0.24,0.73,0.75,0.52,0.25,0.068,C.gold);
     k.rod(0.62,0.45,0.37,0.76,0.52,0.24,0.088,C.iron);
   },
-  coral(k) {
+  coral(k: Loose) {
     const pink = 0xe47c64;
     k.cyl(0.47,0,0.50,0.080,0.09,pink);
-    const branch = (x,y,z,u,v,w,r) => {
+    const branch = (x?: Loose,y?: Loose,z?: Loose,u?: Loose,v?: Loose,w?: Loose,r?: Loose) => {
       k.rod(x,y,z,u,v,w,r,pink);
       k.ball(u,v,w,r*1.15,pink,{low:true});
     };
@@ -882,7 +886,7 @@ export const PROPS = {
     branch(0.64,0.23,0.58,0.73,0.31,0.54,0.029);
     branch(0.64,0.23,0.58,0.67,0.28,0.69,0.025);
   },
-  kelp(k) {
+  kelp(k: Loose) {
     k.cyl(0.49,0,0.48,0.09,0.12,C.greenD);
     for (const [x,z,h] of [[0.26,0.54,0.68],[0.57,0.41,0.9],[0.74,0.59,0.76]]) {
       k.rod(0.49,0.06,0.48,x,h*0.50,z,0.047,C.greenD);
@@ -890,14 +894,14 @@ export const PROPS = {
       blade.rotation.z = x < 0.5 ? 0.31 : -0.27;
     }
   },
-  giant_clam(k) {
+  giant_clam(k: Loose) {
     k.cyl(0.50,0,0.51,0.13,0.07,0xc49ca9,{small:true});
     k.mesh(GEO.ball,0xc49ca9,0.50,0.09,0.54,0.41,0.09,0.31);
     const lid = k.mesh(GEO.ball,0xccadb1,0.50,0.19,0.35,0.41,0.065,0.23);
     lid.rotation.x = 0.60;
     k.ball(0.50,0.185,0.53,0.10,C.cloth,{small:true});
   },
-  fallen_column(k) {
+  fallen_column(k: Loose) {
     k.rod(0.15,0.42,0.50,1.85,0.42,0.50,0.37,C.stone);
     for (const x of [0.05,1.70]) k.rod(x,0.42,0.50,x+0.25,0.42,0.50,0.42,C.stoneD);
     for (const z of [0.29,0.71]) k.rod(0.30,0.70,z,1.70,0.70,z,0.032,RAMP.stone[1],{small:true});

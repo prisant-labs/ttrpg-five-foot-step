@@ -9,9 +9,9 @@ import { interact, layout, setMode, spawn, state } from "./walk.js";
 import { endLift, leaveLift, lifting } from "./lift.js";
 
 /* ---------------- input ---------------- */
-const ptrs = new Map(); let pinch = 0;
-canvas.addEventListener("pointerdown", (ev) => { if (state.mode === "walk") { try { const p = canvas.requestPointerLock(); if (p && p.catch) p.catch(() => {}); } catch (e) { /* drag look still works */ } } ptrs.set(ev.pointerId, { x: ev.clientX, y: ev.clientY, b: ev.button }); try { canvas.setPointerCapture(ev.pointerId); } catch (e) { /* fine */ } if (ptrs.size === 2) { const [a, b] = [...ptrs.values()]; pinch = Math.hypot(a.x - b.x, a.y - b.y); } });
-canvas.addEventListener("pointermove", (ev) => {
+const ptrs = new Map<Loose, Loose>(); let pinch = 0;
+canvas.addEventListener("pointerdown", (ev: Loose) => { if (state.mode === "walk") { try { const p = canvas.requestPointerLock(); if (p && p.catch) p.catch(() => {}); } catch (e) { /* drag look still works */ } } ptrs.set(ev.pointerId, { x: ev.clientX, y: ev.clientY, b: ev.button }); try { canvas.setPointerCapture(ev.pointerId); } catch (e) { /* fine */ } if (ptrs.size === 2) { const [a, b] = [...ptrs.values()]; pinch = Math.hypot(a.x - b.x, a.y - b.y); } });
+canvas.addEventListener("pointermove", (ev: Loose) => {
   const p = ptrs.get(ev.pointerId), lockedNow = document.pointerLockElement === canvas, dx = lockedNow ? ev.movementX : p ? ev.clientX - p.x : 0, dy = lockedNow ? ev.movementY : p ? ev.clientY - p.y : 0;
   if (p) { p.x = ev.clientX; p.y = ev.clientY; }
   if (state.mode === "walk") { if (lockedNow || p) { state.P.a += dx * 0.0026; state.P.pitch = Math.max(-1.2, Math.min(1.2, state.P.pitch - dy * 0.0022)); } return; }
@@ -20,11 +20,11 @@ canvas.addEventListener("pointermove", (ev) => {
   if (p.b === 2) { const s = state.dist * 0.0016, cy = Math.cos(state.yaw), sy = Math.sin(state.yaw); state.target.x += (sy * dx + cy * dy) * s; state.target.z += (-cy * dx + sy * dy) * s; }
   else { state.yaw += dx * 0.006; state.pitch = Math.max(0.12, Math.min(1.5, state.pitch + dy * 0.005)); }
 });
-const up = (ev) => { ptrs.delete(ev.pointerId); pinch = 0; };
+const up = (ev?: Loose) => { ptrs.delete(ev.pointerId); pinch = 0; };
 canvas.addEventListener("pointerup", up); canvas.addEventListener("pointercancel", up);
-canvas.addEventListener("wheel", (ev) => { ev.preventDefault(); if (state.mode !== "walk") state.dist = Math.max(4, Math.min(120, state.dist * Math.exp(ev.deltaY * 0.0012))); }, { passive: false });
-canvas.addEventListener("contextmenu", (ev) => ev.preventDefault());
-function key(ev, down) {
+canvas.addEventListener("wheel", (ev: Loose) => { ev.preventDefault(); if (state.mode !== "walk") state.dist = Math.max(4, Math.min(120, state.dist * Math.exp(ev.deltaY * 0.0012))); }, { passive: false });
+canvas.addEventListener("contextmenu", (ev: Loose) => ev.preventDefault());
+function key(ev?: Loose, down?: Loose) {
   if (ev.target && /INPUT|SELECT|TEXTAREA/.test(ev.target.tagName)) return;
   const k = ev.key.length === 1 ? ev.key.toLowerCase() : ev.key;
   if (down && k === "Tab") { ev.preventDefault(); setMode(state.mode === "walk" ? "over" : "walk"); return; }
@@ -39,8 +39,8 @@ window.addEventListener("keydown", (ev) => key(ev, true)); window.addEventListen
 window.addEventListener("blur", () => { state.keys = {}; });
 $("bOver").onclick = () => setMode("over"); $("bWalk").onclick = () => setMode("walk");
 S.onLevels = () => { if (lifting && !lifting.back && (state.explode > 1) !== S.sideBySide) endLift(); state.explode = S.sideBySide ? 3 : 1; /* a real change of layout ends the lift (the editor's echo of the same layout on load does not) */ $("bExplode").textContent = S.sideBySide ? "Stack" : "Explode"; if (S.world) layout(); };
-S.onLevel = (i) => { if (!S.world || i < 0 || i >= S.world.levels.length) return; if (lifting && !lifting.back && i !== state.level) endLift(); state.level = i; /* another level ends the lift: its plan pose was the old level's (the editor's echo of the same level on load does not) */ if (state.mode === "walk") spawn(); layout(); };
+S.onLevel = (i?: Loose) => { if (!S.world || i < 0 || i >= S.world.levels.length) return; if (lifting && !lifting.back && i !== state.level) endLift(); state.level = i; /* another level ends the lift: its plan pose was the old level's (the editor's echo of the same level on load does not) */ if (state.mode === "walk") spawn(); layout(); };
 S.onLevels();
 $("bAO").onclick = () => setFX("ao", !FX.ao); $("bFX").onclick = () => setFX("particles", !FX.particles); $("bLT").onclick = () => setFX("light", !FX.light); S.onLightKey = () => { if (lifting && !lifting.back) endLift(); setFX("light", !FX.light); }; S.onLeave = leaveLift; syncFX(); // the L key pressed in the editor is a key too: it skips the lift
 $("bExplode").onclick = () => { S.sideBySide = !S.sideBySide; showLevels(); };
-document.addEventListener("click", (ev) => { const b = ev.target.closest && ev.target.closest("button, select"); if (b && b.tagName === "BUTTON") b.blur(); });
+document.addEventListener("click", (ev) => { const b = (ev.target as Loose).closest && (ev.target as Loose).closest("button, select"); if (b && b.tagName === "BUTTON") b.blur(); });

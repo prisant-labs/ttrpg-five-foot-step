@@ -4,5 +4,5 @@ import { S } from "./context.js";
 
 /* ---------------- build a map ---------------- */
 S.world = null; // { map, levels:[{L, group, ceiling, y, nav, doors, lights}], root }
-export const cellOf = (L, x, y) => (x >= 0 && y >= 0 && x < L.width && y < L.height ? L.cells[y][x] : null);
-export const effSize = (o) => (o.rotation % 180 ? [o.h, o.w] : [o.w, o.h]);
+export const cellOf = (L?: Loose, x?: Loose, y?: Loose) => (x >= 0 && y >= 0 && x < L.width && y < L.height ? L.cells[y][x] : null);
+export const effSize = (o?: Loose) => (o.rotation % 180 ? [o.h, o.w] : [o.w, o.h]);

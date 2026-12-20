@@ -20,13 +20,13 @@
 // quietly load the checkout's copy. So every request a page makes is checked against the served folder: a request whose file is not in the folder is an error
 // and fails the run (see "request not in the served folder" below), which proves both folders are complete for everything the page loaded.
 //
-// What it draws. Fifteen fixed shots across four maps (SHOTS below): the showcase map (shadows and particles each on and off, and Walk), thornwood-hollow
+// What it draws. Sixteen fixed shots across five maps (SHOTS below): the showcase map (shadows and particles each on and off, and Walk), thornwood-hollow
 // (an orbit view, moving water close up, Walk), and a small fixture made in this file with water, shallows, swamp, lava, a torch and a brazier
 // (the water and lava shots, and the ink outline of the Parchment style on the fixture and on thornwood-hollow).
 // Three more shots draw the lift (the plan-to-3D rise) on the creatures fixture, at 0.40, 0.80 and 1.15 s, the lift's clock pinned with Spike.lift.at(t). They
 // need Reduce motion off, so they are drawn with the page's own animated clock stepped at the one fixed timestamp. They catch a lift that reads a frozen copy
 // of its state (the creature standees tilt from the camera during the lift). No map has lava, and Photo mode is not drawn here (birdseye-photo.cjs tests it);
-// the lava shots therefore use the fixture.
+// the lava shots therefore use the fixture. The sixteenth shot (R1.8 BE3) walks up to a torch one cell from a wall in a small room made here: the close point-light case no other shot covered.
 //
 // How it stays repeatable. Reduce motion is on (the page holds particles, smoke, flames, torch light and the water and lava clock at one fixed time, 6.5).
 // requestAnimationFrame is replaced before the page's script runs by a queue this script steps by hand, always at one timestamp (20000), so no frame depends on
@@ -70,6 +70,8 @@ const SHOTS = [
   { id: '13-lift-creatures-0.40', map: 'creatures', lift: 0.4, shadows: 1, particles: 1 },
   { id: '14-lift-creatures-0.80', map: 'creatures', lift: 0.8, shadows: 1, particles: 1 },
   { id: '15-lift-creatures-1.15', map: 'creatures', lift: 1.15, shadows: 1, particles: 1 },
+  // A point light close up (R1.8 BE3): a torch one cell from the north wall, the walker two cells from it. Walls within about a cell of a torch were the case no other shot covered.
+  { id: '16-torch-walk-close', map: 'torchroom', walk: { x: 6.5, z: 3.2, a: -1.5708, pitch: 0.0 }, shadows: 1, particles: 1 },
 ];
 const LIFT_VIEW = '322,78,23.9'; // the editor's view for a lift: where its map's top left corner is (CSS px) and px per cell
 /** The creatures fixture (a handoff the editor builds: the map, and a picture for each creature type), made once by prototypes/spike3d/test/make-creatures.cjs from the Vite build in dist/. */
@@ -102,8 +104,17 @@ function liquidsMap() {
   put('torch', 12, 2); put('brazier', 12, 10); put('barrel', 21, 3); put('chest', 21, 10);
   return { schemaVersion: 2, id: 'map_b3d_liquids', name: 'Liquids', settingId: 'dungeon', gridFeetPerCell: 5, seed: 'b3d', levels: [{ id: 'lvl_b3d_0', name: 'Liquids', elevation: 0, width: W, height: H, cells, edges, objects, lighting: { ambient: null, fogColor: null, fogDensity: null, openSky: null } }] };
 }
+/** The torch room: the liquids map's floor and walls with every liquid and object taken out, and one torch a cell from the north wall. */
+function torchRoomMap() {
+  const m = liquidsMap(), lv = m.levels[0];
+  for (const row of lv.cells) for (const c of row) c.terrainId = 'stone';
+  lv.objects = [{ id: 'obj_b3d_t0', typeId: 'torch', x: 6, y: 1, rotation: 0, w: 1, h: 1, props: { locked: false, trapDC: null, label: '', linkedLevelId: null, linkedObjectId: null } }];
+  m.id = 'map_b3d_torchroom'; m.name = 'Torch room'; lv.name = 'Torch room';
+  return m;
+}
 function mapBytes(name) {
   if (name === 'liquids') return Buffer.from(JSON.stringify(liquidsMap()));
+  if (name === 'torchroom') return Buffer.from(JSON.stringify(torchRoomMap()));
   for (const dir of ['prototypes/spike3d/maps', 'public/birdseye/maps']) {
     const f = path.join(ROOT, dir, name + '.json');
     if (fs.existsSync(f)) return fs.readFileSync(f);
@@ -220,6 +231,11 @@ async function drawBuild(dir, entry, label, outDir) {
         }
         const info = await pg.evaluate(() => { const i = Spike.info(); return { calls: i.calls, mode: i.mode, ink: Spike.ink.on, clock: Spike.fx.clock }; });
         if (!info.calls) result.errors.push(shot.id + ': the page drew nothing (0 draw calls)');
+        if (shot.id === '16-torch-walk-close') {
+          // Sanity: if the torchroom map failed to load, both sides would draw the same empty view and the shot would pass as identical. The map must be there and its torch light must exist and cast a shadow.
+          const torch = await pg.evaluate(() => { const w = Spike.world; return { levels: w ? w.levels.length : 0, pointShadows: Spike.info().pointShadows, objects: w && w.levels[0] && w.levels[0].L && w.levels[0].L.objects ? w.levels[0].L.objects.length : -1 }; });
+          if (!(torch.levels >= 1) || !(torch.pointShadows >= 1)) { const m = shot.id + ' (' + label + '): sanity failed, the torch map did not load or has no shadow-casting point light (' + JSON.stringify(torch) + ')'; result.errors.push(m); console.error('FAIL ' + m); }
+        }
         if (shot.lift === undefined && !!shot.ink !== info.ink) result.errors.push(shot.id + ': ink is ' + info.ink + ' but the shot wants ' + !!shot.ink);
         if (shot.lift === undefined && info.clock !== 6.5) result.errors.push(shot.id + ': the water and lava clock is ' + info.clock + ', not the still value 6.5');
         await pg.evaluate(() => { const gl = document.getElementById('gl'); for (const e of document.body.querySelectorAll('*')) if (e !== gl && !e.contains(gl)) e.style.visibility = 'hidden'; });
