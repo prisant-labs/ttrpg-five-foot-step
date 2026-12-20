@@ -202,7 +202,7 @@ const path = require('path');
   // (what Normal and the 128 px fallback get). Detail must change the in-scope 128 px textures (walls, doors, window, floors, ceiling) and leave every 64 px texture alone.
   // The check that Normal's 64 px textures are unchanged compares every setting's 64 px set, ripple frames included, with a hash list generated from main
   // (e2e/reference/texture-hashes-64.json).
-  // The hashes come from the built-in hooks Gridwalk.Raycaster.__ts, __sets64, __sets128 and __noTexDetail (X-9, High-texture parity), in the source of legacy/05-raycaster.js. The page is
+  // The hashes come from the built-in hooks Gridwalk.Raycaster.__ts, __sets64, __sets128 and __noTexDetail (X-9, High-texture parity), in the source of src/editor/raycaster.js. The page is
   // opened over HTTP from the Vite build. To prove the check can fail, build a changed source and run this script against it (docs/TESTING.md).
   {
     const fs = require('fs');

@@ -33,6 +33,8 @@ export const ROLES: RoleInfo[] = [
   { role: "IO", legacy: "08-io.js", module: "src/editor/io", label: "08-io", core: false },
 ];
 const MAIN_MODULE = "src/editor/main";
+/** The editor's entry module. It is empty on disk; the build fills it with the sections still joined. */
+const ENTRY_FILES = ["src/editor/entry.js", "src/editor/entry.ts"];
 const EXTS = [".js", ".ts"];
 
 /** Where the audit reads files from. Paths are relative to the repository root and use forward slashes. */
@@ -207,7 +209,13 @@ export function audit(source: Source): Audit {
     let o: Section | null = null;
     const imp = s.imports.get(name);
     if (s.top.has(name)) o = s;
-    else if (imp) o = resolveImport(s.file, imp.spec, imp.imported) || (imp.spec.startsWith(".") && !resolveFile(s.file, imp.spec) ? joinedOwner.get(imp.imported) || null : null);
+    else if (imp) {
+      // A peeled module reaches a joined section's name through "./entry": the file on disk is empty, and scripts/vite-sections.mjs fills it with the joined
+      // sections and an export line, so a name imported from it is owned by the joined section that declares it (stage R1.5 S2).
+      const target = resolveFile(s.file, imp.spec);
+      o = target && ENTRY_FILES.includes(target) ? joinedOwner.get(imp.imported) || null
+        : resolveImport(s.file, imp.spec, imp.imported) || (imp.spec.startsWith(".") && !target ? joinedOwner.get(imp.imported) || null : null);
+    }
     else if (s.kind === "joined") {
       // A name owned by a joined section is in the shared scope. A name owned by an application section that was peeled out reaches the joined file through
       // the import line scripts/vite-sections.mjs adds at build time (the legacy files themselves are not edited), so it is found by what the module exports.

@@ -36,7 +36,7 @@
 // so without the pin a change to the editor's layout around the view (the 2026-12-11 rail layout, say) would make every frame differ.
 //
 // The page needs two test hooks on Gridwalk.Raycaster: __abPrep (sets `fade = 0`) and __abRows (for a baseline that has no setDetail(), pins the
-// row count through `RES`, `resIdx` and `setResolution()`). A build that has them (legacy/05-raycaster.js since this check stopped patching) is
+// row count through `RES`, `resIdx` and `setResolution()`). A build that has them (src/editor/raycaster.js since this check stopped patching) is
 // used as it is. An older build (main before that change, or any earlier commit) gets the same two functions injected before the anchor
 // "return { enter, exit,". A build with neither the hooks nor the anchor stops the run with an error, because nothing can pin its frames.
 const { execFileSync } = require('child_process');
