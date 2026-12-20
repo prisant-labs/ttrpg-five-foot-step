@@ -5,9 +5,20 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
-import { CORE_IMPORTS, EDITOR_IMPORTS, joinedSections, sectionFiles } from "../scripts/vite-sections.mjs";
+import { parseAst } from "rolldown/parseAst";
+import { CORE_IMPORTS, EDITOR_IMPORTS, JOINED_EXPORTS, joinedSections, sectionFiles } from "../scripts/vite-sections.mjs";
 
 const read = (f: string) => fs.readFileSync(f, "utf8");
+
+// The names declared at the top level of a module text by const, let, var, function and class (destructuring is not used at the top of the sections).
+const topLevelNames = (text: string): string[] => {
+  const names: string[] = [];
+  for (const node of parseAst(text, { sourceType: "module" }).body as { type: string; id?: { name: string }; declarations?: { id: { name: string } }[] }[]) {
+    if (node.type === "VariableDeclaration") node.declarations!.forEach((d) => names.push(d.id.name));
+    else if ((node.type === "FunctionDeclaration" || node.type === "ClassDeclaration") && node.id) names.push(node.id.name);
+  }
+  return names;
+};
 
 describe("index.html", () => {
   it("holds exactly one script tag, the module entry", () => {
@@ -28,14 +39,14 @@ describe("the peeled editor modules", () => {
 });
 
 describe("the joined sections", () => {
-  it("are the four editor files not yet peeled, in the order they run, and all exist", () => {
-    expect(sectionFiles()).toEqual(["legacy/03-editor.js", "legacy/05-raycaster.js", "legacy/07-ui.js", "legacy/08-io.js"]);
+  it("are the three editor files not yet peeled, in the order they run, and all exist", () => {
+    expect(sectionFiles()).toEqual(["legacy/03-editor.js", "legacy/07-ui.js", "legacy/08-io.js"]);
     for (const f of sectionFiles()) expect(fs.existsSync(f), f).toBe(true);
   });
 
-  it("import from the four core modules and the peeled editor modules, then open the wrapper, then hold the four files byte for byte", () => {
+  it("import from the four core modules and the peeled editor modules, then hold the three files at the top level of the module, then export the names the peeled modules use", () => {
     const text = joinedSections();
-    const importLines = text.slice(0, text.indexOf('(() => {\n"use strict";\n'));
+    const importLines = text.slice(0, text.indexOf("/* ====="));
     expect(importLines.trim().split("\n").length).toBe(Object.keys(CORE_IMPORTS).length + Object.keys(EDITOR_IMPORTS).length);
     for (const mod of Object.keys(CORE_IMPORTS)) {
       expect(fs.existsSync(`src/core/${mod}.js`), mod).toBe(true);
@@ -45,7 +56,21 @@ describe("the joined sections", () => {
       expect(fs.existsSync(`src/editor/${mod}.js`), mod).toBe(true);
       expect(importLines).toContain(`from "./${mod}";`);
     }
-    expect(text.endsWith(sectionFiles().map(read).join(""))).toBe(true);
+    // No wrapper function is added: 08-io.js loses only the "})();" that closed it, and the export line follows.
+    const files = sectionFiles().map(read);
+    const body = files.slice(0, -1).join("") + files[files.length - 1].replace(/\n\}\)\(\);\s*$/, "\n");
+    expect(text.endsWith(body + `export { ${JOINED_EXPORTS.join(", ")} };\n`)).toBe(true);
+    expect(text).not.toContain('(() => {\n"use strict";');
+    expect(files[files.length - 1].endsWith("\n})();\n")).toBe(true);
+  });
+
+  it("parse as one module, hold no top-level name twice, and declare every name they export", () => {
+    const text = joinedSections();
+    expect(() => parseAst(text, { sourceType: "module" })).not.toThrow();
+    const declared = topLevelNames(text);
+    expect(declared.filter((n, i) => declared.indexOf(n) !== i)).toEqual([]);
+    for (const n of JOINED_EXPORTS) expect(declared, n).toContain(n);
+    for (const names of [...Object.values(CORE_IMPORTS), ...Object.values(EDITOR_IMPORTS)]) for (const n of names) expect(declared, `${n} is imported and declared`).not.toContain(n);
   });
 
   it("import every core name the sections use, and name none that a core module does not export (proof M2 on the joined module)", () => {

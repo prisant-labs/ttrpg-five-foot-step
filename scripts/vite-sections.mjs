@@ -1,15 +1,17 @@
 // Vite plugin for the phase 1 editor (stage R1.3, F2; stage R1.4 C1 made the four core files modules). It joins the editor section files of
 // legacy/ that are not modules yet (stage R1.5 peels them one at a time) into one module, in the order below, so they run in one scope as they always have. The model, library, history and generators sections
 // are real modules in src/core/ now, and the joined module imports from them the names the sections use. The section files are not changed.
-// The module supplies the opener and imports, because src/editor/entry.js is empty on disk, and 08-io.js ends with "})();".
+// The joined text runs at the top level of the module (a module is strict already, so no wrapper function and no "use strict" are needed): the
+// plugin cuts the "})();" that closes the old wrapper from the end of 08-io.js, and adds the import lines and one export line, because
+// src/editor/entry.js is empty on disk. The export line (JOINED_EXPORTS) lets the peeled modules import the names they use at call time from
+// "./entry", which makes an import cycle that ES modules allow (stage R1.5 S2).
 import fs from "node:fs";
 import path from "node:path";
 
 const ROOT = path.resolve(import.meta.dirname, "..");
-const OPEN = '(() => {\n"use strict";\n';
 
 /** The editor sections still joined from legacy/, in the order they run. The four core sections are modules in src/core/. */
-const SECTION_FILES = ["legacy/03-editor.js", "legacy/05-raycaster.js", "legacy/07-ui.js", "legacy/08-io.js"];
+const SECTION_FILES = ["legacy/03-editor.js", "legacy/07-ui.js", "legacy/08-io.js"];
 
 /** The names the five sections use from each core module (found with check:imports on the joined text; tests/index-html.test.ts keeps it complete). */
 export const CORE_IMPORTS = {
@@ -22,7 +24,11 @@ export const CORE_IMPORTS = {
 /** The names the joined module imports from the editor modules already peeled out of legacy/ (stage R1.5), from its own folder. Each peel adds one entry. */
 export const EDITOR_IMPORTS = {
   render2d: ["Render2D"],
+  raycaster: ["Raycaster"],
 };
+
+/** The names of the joined sections that peeled modules import from "./entry" (the joined module's own file), for use at call time. Each peel adds the names it needs. */
+export const JOINED_EXPORTS = ["Editor", "IO"];
 
 export function sectionFiles() {
   return [...SECTION_FILES];
@@ -38,9 +44,22 @@ export function editorImportLines() {
   return Object.entries(EDITOR_IMPORTS).map(([mod, names]) => `import { ${names.join(", ")} } from "./${mod}";\n`).join("");
 }
 
-/** The joined module text: the core imports, the peeled editor modules' imports, the opener, then the sections still joined, byte for byte. */
+/** The line that exports the joined sections' names to the peeled modules. */
+export function joinedExportLine() {
+  return `export { ${JOINED_EXPORTS.join(", ")} };\n`;
+}
+
+/** The sections still joined, byte for byte, except that 08-io.js loses the "})();" that closed the old wrapper function (there is none now). */
+function joinedBody() {
+  return sectionFiles().map((f) => {
+    const text = fs.readFileSync(path.join(ROOT, f), "utf8");
+    return path.basename(f).startsWith("08") ? text.replace(/\n\}\)\(\);\s*$/, "\n") : text;
+  }).join("");
+}
+
+/** The joined module text: the core imports, the peeled editor modules' imports, the sections still joined at the top level of the module, then the export line. */
 export function joinedSections() {
-  return coreImportLines() + editorImportLines() + OPEN + sectionFiles().map((f) => fs.readFileSync(path.join(ROOT, f), "utf8")).join("");
+  return coreImportLines() + editorImportLines() + joinedBody() + joinedExportLine();
 }
 
 // src/editor/entry.js is an empty module on disk. Its text is replaced by the joined sections as Vite loads it, so no import names a module that
