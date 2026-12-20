@@ -60,6 +60,7 @@ const Raycaster = (() => {
   // DROP: a step down only when the typical frame is over 13 ms, the threshold first person has always used, so High never settles below
   // the step the original rule would keep. RISE: a step up must be predicted to fit in this share of the budget, well clear of DROP.
   const BUDGET = 10, DROP = 13, RISE = 0.75;
+  let noTexDetail = false; // test hook only (__noTexDetail): forces the High-only texture detail stream off, as Normal and the 128 px fallback get it
   let detail = "high", adapt = true, pinRows = 0, smooth = false, ladder = RES, stepper = null, entry = null, loweredSaid = false;
   const median = (a) => { const s = a.slice().sort((x, y) => x - y), n = s.length; return n % 2 ? s[(n - 1) / 2] : (s[n / 2 - 1] + s[n / 2]) / 2; };
   /** The ladder for a detail level. High: RES_HIGH below the view's height, then the height itself (rounded, at most FULL_MAX, at least the first step). */
@@ -120,6 +121,7 @@ const Raycaster = (() => {
   /** One texture, size x size pixels (default T). The drawing is made on the 64-unit grid and the context is scaled to the real size,
       so a 128 px texture is the same picture with cleaner edges and finer noise, plus the High-only detail a drawing function adds when it is given a second argument (#45). */
   function texFrom(draw, amt, seed, glow, size, detail) {
+    if (noTexDetail) detail = false;
     const S = size || T, k = S / T;
     const c0 = document.createElement("canvas"); c0.width = c0.height = S;
     const c = c0.getContext("2d", { willReadFrequently: true });
@@ -1902,7 +1904,15 @@ const Raycaster = (() => {
   // Test hooks: only scripts/fp-ab.cjs calls these two (freeze the entry fade; pin Normal's row count by RES for a build that has no setDetail()).
   const __abPrep = () => { fade = 0; };
   const __abRows = (rows) => { if (typeof RES !== "undefined" && RES.indexOf(rows) >= 0) { resIdx = RES.indexOf(rows); setResolution(); return true; } return false; };
-  return { enter, exit, __abPrep, __abRows, setReduceMotion, setDetail, setSmooth, setAmbience, lightAt, doorAnims, pinRipple, pinClock, spriteCanvas, drawSprite, hasSprite: (typeId) => !!SPRITES[typeId], isActive: () => active,
+  // Test hooks for e2e/editor-fp-detail.cjs (X-9, High-texture parity): they hash textures and draw nothing. __ts hashes the textures of one setting at one size (FNV-1a over
+  // the pixels, per edge, floor and ceiling texture); __sets64 hashes every setting's 64 px set, ripple frames included; __noTexDetail(true) clears the texture cache and forces the
+  // High-only detail stream off for the textures made from then on, which is what Normal and the 128 px fallback get. A build made by minifying keeps these names, so the check runs on the Vite build too.
+  const __hash = (u) => { let h = 2166136261 >>> 0; for (let i = 0; i < u.length; i++) h = Math.imul(h ^ u[i], 16777619) >>> 0; return h; };
+  const __ts = (id, size) => { const s = textureSet(getSetting(id), size), e = (n) => __hash(s.list[s.edge[n]]); return { wall: e(E_WALL), wood: e(E_WOOD), iron: e(E_IRON), double: e(E_DOUBLE), port: e(E_PORT), window: e(E_WINDOW), arch: e(E_ARCH), stained: e(E_STAINED), curtain: e(E_CURTAIN), stone: __hash(s.list[s.floor.stone]), planks: __hash(s.list[s.floor.wood_planks]), ceil: __hash(s.list[s.ceil]), cobble: __hash(s.list[s.floor.cobblestone]), water: __hash(s.list[s.floor.water]), grass: __hash(s.list[s.floor.grass]) }; };
+  const __sets64 = () => { const out = {}; for (const st of SETTINGS) { const s = textureSet(st, 64), rip = []; for (const fr of s.ripple.values()) rip.push(fr.map((u) => __hash(u).toString(16)).join(".")); out[st.settingId] = s.list.map((t) => __hash(t).toString(16) + (t.glow ? "g" : "")).join(" ") + " | " + rip.join(" "); } return out; };
+  const __sets128 = () => { const out = {}; for (const st of SETTINGS) { const s = textureSet(st, 128), rip = []; for (const fr of s.ripple.values()) rip.push(fr.map((u) => __hash(u).toString(16)).join(".")); out[st.settingId] = s.list.map((t) => __hash(t).toString(16) + (t.glow ? "g" : "")).join(" ") + " | " + rip.join(" "); } return out; };
+  const __noTexDetail = (on) => { noTexDetail = !!on; texSets.clear(); };
+  return { enter, exit, __abPrep, __abRows, __ts, __sets64, __sets128, __noTexDetail, setReduceMotion, setDetail, setSmooth, setAmbience, lightAt, doorAnims, pinRipple, pinClock, spriteCanvas, drawSprite, hasSprite: (typeId) => !!SPRITES[typeId], isActive: () => active,
     setMouseMode, releaseMouse, goToLevel, noteOp, reconcile, walked: () => (active && lv ? { id: levelId, name: lv.L.name } : null),
     stepper: createStepper, legacyStepper: createLegacyStepper, entryRung, ladderFor, // pure step logic, for tests
     debug: () => ({ W, H, fps, x: P.x, y: P.y, a: P.a, level: levelIndex, levelId, stale, sprites: lv ? lv.sprites.length : 0, locked, mouse: mouseMode, ghost, passDoors, detail, adapt, smooth, ladder: ladder.slice(), rows: pinRows, fade, measuring: !!entry, ambience: { on: ambOn, state: ambCtx ? ambCtx.state : "none", beds: ambTargets() },

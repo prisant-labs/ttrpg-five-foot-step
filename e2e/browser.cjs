@@ -1,8 +1,12 @@
 // Shared browser launch for the phase 1 scripts (e2e/editor-*.cjs).
 // E2E_BROWSER = chromium (default), firefox or webkit. Chromium keeps the launch the scripts always used.
+// FFS_E2E_TARGET = legacy (default) or vite: the build every script opens at "/". legacy is dist-legacy/gridwalk.html (npm run build-legacy),
+// vite is dist/ (npm run build). e2e/serve.cjs reads it; E2E.target tells a script which one it is running against.
+// The four file: checks of FILE_EXCEPTIONS open the one-file editor from disk under either target, so they need dist-legacy/gridwalk.html built too (F3 retires them).
 const pw = require('playwright');
 
 const NAME = (process.env.E2E_BROWSER || 'chromium').toLowerCase();
+const TARGET = require('./serve.cjs').target(); // throws on a value other than legacy or vite
 if (!['chromium', 'firefox', 'webkit'].includes(NAME)) {
   throw new Error('E2E_BROWSER must be chromium, firefox or webkit, got "' + NAME + '"');
 }
@@ -162,7 +166,27 @@ async function openEditor(page, opts) {
   const base = await serve({ editor: opts.editor });
   const res = await page.goto(base.url.replace(/\/$/, '') + (opts.path || '/'), opts.waitUntil ? { waitUntil: opts.waitUntil } : undefined);
   await ready(page);
+  if (!opts.path || opts.path === '/') await proveBuild(page);
   return res;
+}
+// Prove the build under test: the page at the served root must be the build FFS_E2E_TARGET names. The Vite build loads a module script from assets/ and
+// has no inline script of editor size; the one-file build is the opposite. A mismatch throws, naming the target. An explicitly named editor file
+// (opts.editor, as FP_MOTION_HTML, REPAINT_SEAM_HTML, SEAMS_HTML and FPD_BUILD pass) or FFS_E2E_ROOT is not checked; one line names the file once.
+const BIG_INLINE = 100000;
+let namedNoted = false;
+async function proveBuild(page) {
+  if (serverEditor || process.env.FFS_E2E_ROOT) {
+    if (!namedNoted) { namedNoted = true; console.log('build check skipped: the page was opened from ' + (serverEditor || ('FFS_E2E_ROOT=' + process.env.FFS_E2E_ROOT))); }
+    return;
+  }
+  const f = await page.evaluate((big) => ({
+    moduleAssets: [...document.scripts].filter((s) => s.type === 'module' && (s.getAttribute('src') || '').includes('assets/')).length,
+    bigInline: [...document.scripts].filter((s) => !s.src && s.textContent.length > big).length,
+  }), BIG_INLINE);
+  const isVite = f.moduleAssets > 0 && f.bigInline === 0, isLegacy = f.moduleAssets === 0 && f.bigInline > 0;
+  if (TARGET === 'vite' ? !isVite : !isLegacy) {
+    throw new Error('e2e/browser.cjs: FFS_E2E_TARGET=' + TARGET + ' but the page at the served root is not that build (module scripts from assets/: ' + f.moduleAssets + ', inline scripts over ' + BIG_INLINE + ' characters: ' + f.bigInline + ')');
+  }
 }
 // Reload the page and wait until the editor is ready again (replaces page.reload() followed by a fixed wait).
 async function reloadEditor(page) {
@@ -181,4 +205,16 @@ function ignoreConsole(m) {
   return NAME === 'firefox' && m.type() === 'warning' && /Layout was forced before the page was fully loaded/.test(m.text());
 }
 
-module.exports = { name: NAME, isChromium: NAME === 'chromium', launch, skip, ignoreConsole, openEditor, reloadEditor, ready, serve, url, gotoFile, FILE_EXCEPTIONS, isFileAddress };
+// Draw every pixel of the page afresh, before each of the 18 screenshots that CI compares pixel for pixel between the one-file build and the Vite build.
+// Chromium keeps what it drew and redraws only the parts that change. A few anti-aliased corners come out one level apart,
+// depending on how their patch was last redrawn. That depends on paint timing, not on the page's state.
+// On 2026-12-19 it gave 28 corner pixels of the Save, Share, Preferences and Help buttons in p5-fp-door.png, and then more in y-fp-tower.png, in the same page state.
+// A temporary rule changes every element's background for two frames and is then removed, and two more frames pass, so the shot shows only the current page.
+// Call it after every other wait and immediately before page.screenshot. Do not use it before a shot that is not compared.
+const repaintAll = (p) => p.evaluate(() => new Promise((resolve) => {
+  const s = document.createElement('style');
+  s.textContent = '*, *::before, *::after { background-color: rgb(1, 2, 3) !important; }';
+  document.head.appendChild(s);
+  requestAnimationFrame(() => requestAnimationFrame(() => { s.remove(); requestAnimationFrame(() => requestAnimationFrame(resolve)); }));
+}));
+module.exports = { repaintAll, name: NAME, target: TARGET, isChromium: NAME === 'chromium', launch, skip, ignoreConsole, openEditor, reloadEditor, ready, serve, url, gotoFile, FILE_EXCEPTIONS, isFileAddress };

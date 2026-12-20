@@ -18,6 +18,7 @@ const only = process.argv[2] || 'all';
   // A verdict the script prints also fails the run when it is false: the failure goes into errors, which sets the exit code at the end. The printed line is unchanged.
   const verdict = (name, value, ok) => { log(name, value); if (!ok) { console.error('VERDICT FAILED: ' + name + ': ' + JSON.stringify(value)); errors.push('verdict failed: ' + name); } };
   const G = (fn, arg) => page.evaluate(fn, arg);
+  await E2E.repaintAll(page);
   await page.screenshot({ path: 'e2e/out/a1-picker.png' });
   await page.click('#new-blank'); await page.click('#new-create'); await page.waitForTimeout(200);
   const box = await page.locator('#cv').boundingBox();
@@ -123,6 +124,7 @@ const only = process.argv[2] || 'all';
     const json = await G((i) => { const m = Gridwalk.Generators.sample(i); Gridwalk.Editor.setMap(m); return JSON.stringify(Gridwalk.Model.serialize(m)); }, id);
     fs.writeFileSync('e2e/out/sample-' + id + '.json', json);
     await page.waitForTimeout(250);
+    if (id === 'dungeon') await E2E.repaintAll(page); // b-dungeon-tactical.png is compared; the ship and village shots are not
     await page.screenshot({ path: 'e2e/out/b-' + id + '-tactical.png' });
   }
   await pickStyle(page, 'parchment'); await page.waitForTimeout(300);
@@ -135,7 +137,7 @@ const only = process.argv[2] || 'all';
   await page.screenshot({ path: 'e2e/out/b-dungeon-tactical-zoom.png' });
   await page.keyboard.press('0'); await page.waitForTimeout(200);
   // other settings
-  for (const s of ['dwarven', 'elven', 'city', 'town']) { await G((sid) => Gridwalk.Editor.setMap(Gridwalk.Generators.newMap(sid, 'shot-1', { levels: 1 })), s); await page.waitForTimeout(250); await page.screenshot({ path: 'e2e/out/c-' + s + '.png', clip: { x: 276, y: 44, width: 896, height: 830 } }); }
+  for (const s of ['dwarven', 'elven', 'city', 'town']) { await G((sid) => Gridwalk.Editor.setMap(Gridwalk.Generators.newMap(sid, 'shot-1', { levels: 1 })), s); await page.waitForTimeout(250); if (s === 'dwarven') await E2E.repaintAll(page); /* only c-dwarven.png is compared */ await page.screenshot({ path: 'e2e/out/c-' + s + '.png', clip: { x: 276, y: 44, width: 896, height: 830 } }); }
 
   // ---------- export PNG
   await G(() => Gridwalk.Editor.setMap(Gridwalk.Generators.sample('dungeon')));
@@ -151,6 +153,7 @@ const only = process.argv[2] || 'all';
   log('fp', await G(() => Object.assign({ mode: Gridwalk.Editor.state.mode }, Gridwalk.Raycaster.debug())));
   // The view fades in on entry and on a level change; a slow machine may still be fading after a fixed wait.
   await page.waitForFunction(() => Gridwalk.Raycaster.debug().fade === 0, null, { timeout: 15000 }); 
+  await E2E.repaintAll(page);
   await page.screenshot({ path: 'e2e/out/d1-fp-start.png' });
   const p0 = await G(() => Gridwalk.Raycaster.debug());
   await page.keyboard.down('w'); await page.waitForTimeout(700); await page.keyboard.up('w');
@@ -168,6 +171,7 @@ const only = process.argv[2] || 'all';
   await page.waitForTimeout(600);
   // The view fades in on entry and on a level change; a slow machine may still be fading after a fixed wait.
   await page.waitForFunction(() => Gridwalk.Raycaster.debug().fade === 0, null, { timeout: 15000 }); 
+  await E2E.repaintAll(page);
   await page.screenshot({ path: 'e2e/out/d3-fp-level2.png' });
   log('render-ms', await G(() => { let t = 0; for (let i = 0; i < 40; i++) t += Gridwalk.Raycaster.renderOnce(); const d = Gridwalk.Raycaster.debug(); return [(t / 40).toFixed(2), d.W + 'x' + d.H]; }));
   await page.keyboard.press('Escape'); await page.waitForTimeout(300);

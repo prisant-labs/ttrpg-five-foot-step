@@ -19,6 +19,7 @@ const path = require('path');
   await page.click('#new-create');
   await G(() => Gridwalk.Editor.setMap(Gridwalk.Generators.sample('dungeon')));
   await pickStyle(page, 'painted'); await page.waitForTimeout(700);
+  await E2E.repaintAll(page);
   await page.screenshot({ path: 'e2e/out/p1-dungeon.png', clip: { x: 276, y: 44, width: 896, height: 830 } });
   const box = await page.locator('#cv').boundingBox();
   await page.mouse.move(box.x + 300, box.y + 250); await page.mouse.wheel(0, -900); await page.waitForTimeout(900);
@@ -41,7 +42,8 @@ const path = require('path');
   log('door', await G(() => { const { Editor, Raycaster, Model } = Gridwalk, L = Editor.state.map.levels[Raycaster.debug().level]; const e = L.edges.find((q) => q.type === 'door' && q.state === 'closed' && q.variant !== 'portcullis' && q.side === 'n' && L.cells[q.y] && L.cells[q.y][q.x]); Raycaster.poke({ x: e.x + 0.5, y: e.y + 0.55, a: -Math.PI / 2 }); const before = Raycaster.doorAhead(); Raycaster.interact(); const after = Model.getEdge(L, e.x, e.y, e.side).state; const through = Raycaster.canStand(e.x + 0.5, e.y - 0.4) || Raycaster.canStand(e.x + 0.5, e.y + 0.05); return { before: before && before.state, after, through, undo: Gridwalk.History.sizes().undo, key: [e.x, e.y] }; }));
   await page.waitForTimeout(300); log('hud', await G(() => Gridwalk.Raycaster.hud()));
   // The view fades in on entry and on a level change; a slow machine may still be fading after a fixed wait.
-  await page.waitForFunction(() => Gridwalk.Raycaster.debug().fade === 0, null, { timeout: 15000 }); 
+  await page.waitForFunction(() => Gridwalk.Raycaster.debug().fade === 0, null, { timeout: 15000 });
+  await E2E.repaintAll(page); // p5 is one of the 18 compared screenshots: see E2E.repaintAll in e2e/browser.cjs
   await page.screenshot({ path: 'e2e/out/p5-fp-door.png' });
   log('locked', await G(() => { const { Editor, Raycaster } = Gridwalk; for (const [i, L] of Editor.state.map.levels.entries()) { if (i !== Raycaster.debug().level) continue; const e = L.edges.find((q) => q.type === 'door' && q.state === 'locked' && q.side === 'n' && L.cells[q.y] && L.cells[q.y][q.x]); if (!e) return 'no locked n door'; Raycaster.poke({ x: e.x + 0.5, y: e.y + 0.55, a: -Math.PI / 2 }); Raycaster.interact(); return e.state; } }));
   await page.waitForTimeout(200); log('hud2', await G(() => Gridwalk.Raycaster.hud()));
