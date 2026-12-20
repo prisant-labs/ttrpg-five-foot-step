@@ -684,7 +684,7 @@ The project was built as Gridwalk. These names stay on purpose, because renaming
 |---|---|---|
 | One shared scope | High | No file declares what it uses. A misspelled cross-file name fails only when the code runs. |
 | The core exists twice | High | The four source files and the generated copy. CI catches drift, but only after a push. |
-| Bird's-eye lives in `prototypes/` | High | It ships on the website, yet `npm run check` does not cover it. Its browser checks are `npm run e2e:birdseye` (the `e2e (birdseye)` job, with 16 reference pictures in `e2e/reference/birdseye/`, R1.8 BE4), and its code is in `src/birdseye/`. |
+| Bird's-eye lives in `prototypes/` | High | It ships on the website, yet `npm run check` does not cover it. Its browser checks are `npm run e2e:birdseye` (the three `e2e (birdseye ...)` jobs, with 16 reference pictures in `e2e/reference/birdseye/`, R1.8 BE4), and its code is in `src/birdseye/`. |
 | Two three.js versions | Low | Closed. The viewer uses 0.187 (R1.8 BE2), and R1.8 BE4 removed the `three-r128` alias and the vendored r128 copy, so `npm ls three` shows one version. `b3d-ab` can no longer build a baseline from a ref that imports the alias. |
 | The editor shows no version | Medium | `RELEASING.md` says so, and the build injects none. |
 | An unused turn key | High | In Walk, Q turns left. The code reads a matching right-turn flag, `e_turn`, that nothing sets. |

@@ -46,6 +46,7 @@ const { execFileSync } = require('child_process');
 const fs = require('fs'), os = require('os'), path = require('path'), crypto = require('crypto');
 const ROOT = path.resolve(__dirname, '..');
 const { chromium } = require(require.resolve('playwright', { paths: [ROOT] }));
+require('../e2e/birdseye-lib/progress.cjs').heartbeat('b3d-ab'); // a line every 30 s of silence, so a stall shows in the CI log
 const OUT = path.join(ROOT, 'e2e', 'out', 'b3d-ab');
 const BASELINE_FILE = path.join(__dirname, 'b3d-ab.baseline');
 const temps = [], worktrees = [];

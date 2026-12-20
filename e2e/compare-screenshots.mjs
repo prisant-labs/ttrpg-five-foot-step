@@ -86,6 +86,8 @@ let SET = SHOTS, STRICT_MAX = STRICT, ACCEPT_HINT = "accept one from a CI run (s
 if (setName === "birdseye") {
   OUT = "e2e/out/birdseye"; REF = "e2e/reference/birdseye"; DIFF = "e2e/out/birdseye/diff";
   SET = JSON.parse(fs.readFileSync("e2e/birdseye-shots.json", "utf8"));
+  // An empty list would compare nothing and print "All 0 screenshots match", so a run that checks nothing must not pass.
+  if (!Array.isArray(SET) || !SET.length) { console.error("FAIL  e2e/birdseye-shots.json lists no pictures, so there is nothing to compare."); process.exit(1); }
   STRICT_MAX = BIRDSEYE;
   ACCEPT_HINT = "no reference yet: CI draws it, then accept it with npm run screenshots:fetch -- <pull request number> --birdseye --accept (look at the pictures first, then commit e2e/reference/birdseye/; steps at the top of e2e/compare-screenshots.mjs and in docs/TESTING.md)";
 }

@@ -7,6 +7,8 @@ const PORT = Number(process.env.FFS_E2E_PORT) || 8125; // set FFS_E2E_PORT to ru
 const { chromium } = require('playwright');
 const fs = require('fs'), path = require('path'), http = require('http');
 const { guard, assertNone, birdseyeServer } = require('./birdseye-lib/no-external.cjs');
+const { heartbeat, counter } = require('./birdseye-lib/progress.cjs');
+heartbeat('every-object'); // a line every 30 s of silence, so a stall shows in the CI log (the first CI run went 17 minutes without one)
 const root = path.resolve(__dirname, '..', 'prototypes', 'spike3d');
 const si = process.argv.indexOf('--style'), style = si > 0 ? process.argv[si + 1] : null, pos = process.argv.filter((a, i) => i > 1 && !(si > 0 && (i === si || i === si + 1)));
 const outDir = path.resolve(pos[0] || path.join(root, 'test', 'out', 'every'));
@@ -63,6 +65,13 @@ const srv = pageFile ? http.createServer((req, res) => {
   const u = decodeURIComponent(req.url.split('?')[0]), f = u === '/__page.html' ? pageFile : path.join(root, u);
   fs.readFile(f, (e, d) => { if (e) { res.writeHead(404); res.end(); } else { res.writeHead(200, { 'content-type': types[f.split('.').pop()] || 'text/plain' }); res.end(d); } });
 }).listen(PORT) : birdseyeServer(PORT);
+// The three-frame wait below is the one call in the loop with no time limit of its own (page.evaluate has none; page.screenshot stops after 30 s). On the first CI run the script went silent
+// there for 17 minutes. Now it gives up after FRAME_WAIT_MS, says which object it was on and what the page reported, and exits 1, so a stuck page fails in under a minute with evidence.
+const FRAME_WAIT_MS = 45000;
+function limited(promise, ms, what) {
+  let timer;
+  return Promise.race([promise, new Promise((resolve, reject) => { timer = setTimeout(() => reject(new Error(what)), ms); })]).finally(() => clearTimeout(timer));
+}
 (async () => {
   const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || undefined, args: ['--no-sandbox', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--enable-webgl'] });
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 760 }, reducedMotion: 'reduce' }), page = await ctx.newPage(), errors = [];
@@ -73,18 +82,31 @@ const srv = pageFile ? http.createServer((req, res) => {
   await page.goto('http://localhost:' + PORT + '/' + (pageFile ? '__page.html' : '')); await page.waitForTimeout(1000);
   await page.setInputFiles('#file', path.join(root, 'test', 'out', 'every-object.json')); await page.waitForTimeout(2500);
   await page.evaluate(() => { for (const id of ['bar', 'info', 'help']) document.getElementById(id).style.display = 'none'; });
+  const tickShot = counter('every-object: photographed', Object.keys(slots).length);
   for (const [id, s] of Object.entries(slots)) {
     await page.evaluate((a) => { const st = Spike.state; st.target.set(a.x, 0.35, a.z); st.yaw = 1.3; st.pitch = 0.9; st.dist = 2.4 + 1.1 * Math.max(a.w, a.h); }, s);
-    await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(r)))));
+    try {
+      await limited(page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(r))))), FRAME_WAIT_MS, 'the page drew no three animation frames in ' + FRAME_WAIT_MS / 1000 + ' s after the camera moved to "' + id + '"');
+    } catch (e) {
+      const seen = await limited(page.evaluate(() => ({ visibility: document.visibilityState, info: Spike.info() })), 5000, 'the page does not answer at all').catch((x) => x.message);
+      console.error('STUCK at "' + id + '": ' + e.message + '. Page state: ' + JSON.stringify(seen));
+      throw e;
+    }
     await page.screenshot({ path: path.join(outDir, id + '.png'), clip: { x: 460, y: 245, width: 360, height: 270 } });
+    tickShot();
   }
   console.log('photographed', Object.keys(slots).length, 'to', outDir, 'style', style, 'ink', await page.evaluate(() => (Spike.ink ? Spike.ink.on : null)), 'calls', await page.evaluate(() => Spike.info().calls), 'errors', JSON.stringify(errors));
   // Build each standing model alone, after the photographs, and find its lowest vertex.
-  const lows = await page.evaluate((ids) => {
-    const out = {};
-    for (const [id, w, h] of ids) { const lo = Spike.floating(id) ? null : Spike.lowest(id, w, h); if (lo !== null) out[id] = +lo.toFixed(3); }
-    return out;
-  }, standing);
+  // In batches of ten models, so the log shows progress; each model is still built alone and measured the same way.
+  const lows = {}, tickLow = counter('every-object: floor check', Math.ceil(standing.length / 10));
+  for (let i = 0; i < standing.length; i += 10) {
+    Object.assign(lows, await page.evaluate((ids) => {
+      const out = {};
+      for (const [id, w, h] of ids) { const lo = Spike.floating(id) ? null : Spike.lowest(id, w, h); if (lo !== null) out[id] = +lo.toFixed(3); }
+      return out;
+    }, standing.slice(i, i + 10)));
+    tickLow();
+  }
   const off = Object.entries(lows).filter(([id, lo]) => lo > 0.02 && !(id in LISTED));
   const fixed = Object.keys(LISTED).filter((id) => id in lows && lows[id] <= 0.02);
   console.log('floor check:', Object.keys(lows).length, 'standing models measured;', Object.keys(OFF_FLOOR_ON_PURPOSE).length, 'above the floor on purpose,', Object.keys(KNOWN_GAPS).length, 'known gaps; sunk into it:', JSON.stringify(Object.fromEntries(Object.entries(lows).filter(([, lo]) => lo < -0.02))));

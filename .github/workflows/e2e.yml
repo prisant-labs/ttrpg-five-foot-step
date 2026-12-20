@@ -287,15 +287,34 @@ jobs:
         timeout-minutes: 10
         run: npm run fp-ab
 
-  # Bird's-eye (R1.8 BE4): its own job, because its checks need both Chromium builds (the headless shell and full Chromium) and take about as long as one editor shard.
-  # npm run e2e:birdseye runs the page's browser checks, draws the sixteen fixed pictures (scripts/b3d-ab.cjs --draw) into e2e/out/birdseye/ and compares them with e2e/reference/birdseye/.
-  # A missing reference fails the job. The pictures are uploaded as e2e-birdseye whatever happens, so a failing run still gives the pictures to accept
-  # (npm run screenshots:fetch -- <pull request number> --birdseye, see docs/TESTING.md). The comparison cannot be skipped here: CI=true makes compare-screenshots.mjs refuse a skip.
+  # Bird's-eye (R1.8 BE4): its own jobs, because its checks need both Chromium builds (the headless shell and full Chromium).
+  # The first run put every check in one job and hit its 30-minute step limit: the effects checks took 11 minutes on the runner, and the every-object script then went silent for 17 minutes
+  # (2026-12-20). So the checks run as three parts side by side, each its own job (matrix `part`, which node e2e/run-birdseye.cjs --part <name> runs; `npm run e2e:birdseye` still runs all of them):
+  #   smoke-effects  birdseye-smoke.cjs and birdseye-effects.cjs: the page loads and walks, the switches, batching and draw-call limit, the standees, the Parchment ink
+  #   every-object   birdseye-every-object.cjs: the viewer and editor agree on what blocks and how tall things are, and a close-up of every catalog object
+  #   pictures       editor-birdseye-photo.cjs (the open and close test), the sixteen fixed pictures (scripts/b3d-ab.cjs --draw into e2e/out/birdseye/) and their comparison with e2e/reference/birdseye/
+  # Only the pictures part uploads e2e-birdseye (whatever happens, so a failing run still gives the pictures to accept: npm run screenshots:fetch -- <pull request number> --birdseye, see docs/TESTING.md).
+  # A missing reference fails the part. The comparison cannot be skipped here: CI=true makes compare-screenshots.mjs refuse a skip.
+  # Every part prints a line at least every 40 seconds (e2e/birdseye-lib/progress.cjs) and the run-birdseye runner prints how long each script took, so the next timeout comes from a log.
+  # Timeouts: the step limit is more than twice the longest time seen on the runner (smoke-effects 12 minutes in the first run; the other two have not finished there yet, so they get the same generous 30 and 15 minutes
+  # until a log shows their time); the job limit adds the setup (install, browsers, build) and the upload.
   birdseye:
-    name: e2e (birdseye)
+    name: e2e (birdseye ${{ matrix.part }})
     runs-on: ubuntu-latest
-    # About 5 minutes of the page's effects checks and a few more for the other scripts and the pictures locally (2026-12-20); CI runs slower, and a hang should fail with its log.
-    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - part: smoke-effects
+            step_timeout: 30
+            job_timeout: 40
+          - part: every-object
+            step_timeout: 30
+            job_timeout: 40
+          - part: pictures
+            step_timeout: 15
+            job_timeout: 25
+    timeout-minutes: ${{ matrix.job_timeout }}
     env:
       SCREENSHOTS: compare
     steps:
@@ -319,12 +338,12 @@ jobs:
         run: npx playwright install --with-deps chromium
       - name: Build
         run: npm run build
-      - name: Bird's-eye browser checks and reference pictures
-        timeout-minutes: 30
-        run: npm run e2e:birdseye -- --no-build
+      - name: Bird's-eye browser checks (${{ matrix.part }})
+        timeout-minutes: ${{ matrix.step_timeout }}
+        run: npm run e2e:birdseye -- --no-build --part ${{ matrix.part }}
       - name: Upload the pictures
         id: upload
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.part == 'pictures' }}
         uses: actions/upload-artifact@v7
         with:
           name: e2e-birdseye
@@ -333,7 +352,7 @@ jobs:
           if-no-files-found: warn
           overwrite: true
       - name: Job summary
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.part == 'pictures' }}
         env:
           ARTIFACT_URL: ${{ steps.upload.outputs.artifact-url }}
           PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}

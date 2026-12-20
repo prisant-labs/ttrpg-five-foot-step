@@ -10,6 +10,7 @@ const PORT = Number(process.env.FFS_E2E_PORT) || 8126; // set FFS_E2E_PORT to ru
 const { chromium } = require('playwright');
 const fs = require('fs'), path = require('path'), http = require('http');
 const { guard, assertNone, hookRenderer, birdseyeServer } = require('./birdseye-lib/no-external.cjs');
+require('./birdseye-lib/progress.cjs').heartbeat('effects'); // a line every 30 s of silence, so a stall shows in the CI log
 const root = path.resolve(__dirname, '..', 'prototypes', 'spike3d'), mapsDir = path.resolve(__dirname, '..', 'public', 'birdseye', 'maps');
 const types = { json: 'application/json', js: 'text/javascript', html: 'text/html' };
 const srv = birdseyeServer(PORT); // the Vite build (dist/birdseye/ with dist/assets/); the page's maps are public/birdseye/maps

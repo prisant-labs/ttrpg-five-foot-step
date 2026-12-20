@@ -4,6 +4,7 @@ const PORT = Number(process.env.FFS_E2E_PORT) || 8123; // set FFS_E2E_PORT to ru
 const { chromium } = require('playwright');
 const fs = require('fs'), path = require('path'), http = require('http');
 const { guard, assertNone, birdseyeServer } = require('./birdseye-lib/no-external.cjs');
+require('./birdseye-lib/progress.cjs').heartbeat('smoke'); // a line every 30 s of silence, so a stall shows in the CI log
 const root = path.resolve(__dirname, '..', 'prototypes', 'spike3d');
 fs.mkdirSync(path.join(root, 'test', 'out'), { recursive: true });
 const srv = birdseyeServer(PORT); // the Vite build: dist/birdseye/ and dist/assets/ (npm run build first)
