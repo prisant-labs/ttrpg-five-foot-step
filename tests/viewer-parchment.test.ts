@@ -36,7 +36,7 @@ describe("the Bird's-eye page's Parchment table", () => {
   }
 
   it("falls back to the 2D Parchment style's own pair for any other setting", () => {
-    // legacy/04-render2d.js: const p = s.parchment || { paper: "#e9dfc6", ink: "#33291f" }
+    // src/editor/render2d.js: const p = s.parchment || { paper: "#e9dfc6", ink: "#33291f" }
     expect(render2d).toContain('s.parchment || { paper: "#e9dfc6", ink: "#33291f" }');
     expect(fallback).toBe("e9dfc633291f");
   });

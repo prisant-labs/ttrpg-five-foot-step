@@ -182,7 +182,7 @@ The self-check is a list of thirteen acceptance checks that run inside the phase
 | 12 | A share link reproduces its map: for a few settings, encode, decode, regenerate and compare, and check that `recoverLink` finds the link again. |
 | 13 | Undo then redo restores the same map, using a private history that leaves the real one untouched. |
 
-The self-check exists for the cases the Vitest suite cannot reach. Checks 1, 4 and 13 start from the map that is open in the page, so they run inside the real editor. Checks 5 and 6 need the editor's `ICONS` and `SPRITES` tables, which live in browser-only files (`04-render2d.js` and `05-raycaster.js`). That is why AGENTS.md rule 6 says the self-check fails when an object lacks a 2D icon or a first-person form.
+The self-check exists for the cases the Vitest suite cannot reach. Checks 1, 4 and 13 start from the map that is open in the page, so they run inside the real editor. Checks 5 and 6 need the editor's `ICONS` and `SPRITES` tables, which live in browser-only files (`src/editor/render2d.js` and `legacy/05-raycaster.js`). That is why AGENTS.md rule 6 says the self-check fails when an object lacks a 2D icon or a first-person form.
 
 The self-check is a feature of the editor.
 
@@ -518,7 +518,7 @@ The phase 1 editor is built from nine files, but only four of them are the share
 | Where the logic lives | How to test it |
 |---|---|
 | `src/core/model.js`, `library.js`, `history.js`, `generators.js` | Write a Vitest test. It imports the core through `src/core`, the same modules the editor uses. |
-| `legacy/03-editor.js`, `04-render2d.js`, `05-raycaster.js`, `07-ui.js`, `08-io.js` | Only a browser test can reach it, because these files need the DOM, a canvas or the page. |
+| `legacy/03-editor.js`, `src/editor/render2d.js`, `legacy/05-raycaster.js`, `legacy/07-ui.js`, `legacy/08-io.js` | Only a browser test can reach it, because these files need the DOM, a canvas or the page. |
 
 So when you write new logic, prefer to put the pure part, such as a calculation, a rule or a data transform, in a core file. Keep the DOM part thin. A test that runs in Vitest in a second is cheaper and less flaky than a browser script.
 

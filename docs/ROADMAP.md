@@ -52,8 +52,8 @@ All of these are data entries; none changes the save format.
 
 | To add | Where | Also needed |
 |---|---|---|
-| A floor type | `TERRAINS` in `src/core/model.js` | A pattern name in `PATTERNS` and a line in `PSPEC` or `TEXNAME` (`04-render2d.js`); a line in `FLOOR_OF` (`05-raycaster.js`) |
-| An object | `CATALOG` in `src/core/model.js` | An icon in `ICONS` (`04-render2d.js`); a sprite in `SPRITES` (`05-raycaster.js`) unless it lies flat |
+| A floor type | `TERRAINS` in `src/core/model.js` | A pattern name in `PATTERNS` and a line in `PSPEC` or `TEXNAME` (`src/editor/render2d.js`); a line in `FLOOR_OF` (`05-raycaster.js`) |
+| An object | `CATALOG` in `src/core/model.js` | An icon in `ICONS` (`src/editor/render2d.js`); a sprite in `SPRITES` (`05-raycaster.js`) unless it lies flat |
 | A prebuilt | `PREFABS` in `src/core/library.js` | No other table. The self-check validates it |
 | A wilderness setting | `add(...)` with `wild({...})` in `src/core/model.js` | No other table. Pick ground, patches, water, sites, flora, scatter, hazards |
 | A built or cave setting | `add(...)` with `bsp_rooms` or `cellular_caves` | Room themes from `ROOMS`, or a dressing from `CAVE_DECOR`, in `src/core/generators.js` |
@@ -65,7 +65,7 @@ A new setting also adds its Parchment paper and ink to the `PARCHMENT` table in 
 Three lanes add content at the same time (#37 creatures, #46 objects and rooms for existing settings, #96 new settings), so every shared table has a marked block per lane. A lane appends rows only directly above its own end marker, and never edits another lane's lines. That keeps each lane's change in its own lines, so git merges the lanes without conflicts.
 
 - `CATALOG`, `PREFABS`, `ICONS` and `SPRITES` hold two blocks after the original rows: `// ---- #96 new settings: append above the end marker` ... `// ---- end #96`, then the same for `#46`. In `CATALOG`, the creature rows (#37) stay at the very end, below both blocks.
-- `KIT_ICONS` (`04-render2d.js`), `FULLBRIGHT` and `FLOAT` (`05-raycaster.js`) are single statements. After each there is one comment line and one code line per lane (`[].forEach((id) => KIT_ICONS.add(id));`, `Object.assign(FLOAT, {});`). A lane edits only its own line.
+- `KIT_ICONS` (`src/editor/render2d.js`), `FULLBRIGHT` and `FLOAT` (`05-raycaster.js`) are single statements. After each there is one comment line and one code line per lane (`[].forEach((id) => KIT_ICONS.add(id));`, `Object.assign(FLOAT, {});`). A lane edits only its own line.
 - `TERRAINS` is append-only, because `textureSet()` seeds floor textures by position. `SETTINGS` is appended to by #96 only, after `island`.
 - The Bird's-eye viewer's tables in `src/birdseye/` (`data.js`, `models.js`, `ink.js`) get the same blocks with #96 pull request 1.
 - A new browser script goes on its own line in the `SCRIPTS` list in `e2e/run-suite.cjs`, which `npm run e2e` runs, above its lane's end marker (`// ---- end lane A`, `B` or `C`), so two lanes never add at the same place.
