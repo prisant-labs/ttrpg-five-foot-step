@@ -1712,7 +1712,10 @@ let viewer3d = STUB_3D;
   // Slice 7: the bar in Bird's-eye. Its keys, then Levels (Stacked or Side by side), Refresh and New tab.
   // The bar drives the real viewer page (prototypes/spike3d, which redirects to birdseye/) through postMessage, and the page takes the messages: <body data-levels>.
   // ======================================================================
-  {
+  // The real page draws with WebGL, and a browser without it (Firefox on CI) cannot, so slice 7 is skipped there, as e2e/editor-birdseye-photo.cjs does.
+  const webgl7 = await page.evaluate(() => { const probe = document.createElement('canvas'), gl = probe.getContext('webgl2') || probe.getContext('webgl'); if (gl) gl.getExtension('WEBGL_lose_context')?.loseContext(); return !!gl; });
+  if (!webgl7) E2E.skip("slice 7: the bar in Bird's-eye, on the real page", 'the browser has no WebGL context');
+  else {
   viewer3d = REAL_3D;
   await G(() => localStorage.removeItem('gridwalk.levels3d'));
   await G(() => Gridwalk.Editor.setMap(Gridwalk.Generators.sample('dungeon'))); await page.waitForTimeout(150);
