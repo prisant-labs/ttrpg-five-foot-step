@@ -10,5 +10,5 @@
     "tests/helpers/section-source.ts": ["exports"],
     "tests/section-deps/audit.ts": ["types"]
   },
-  "ignoreDependencies": ["oxlint", "dependency-cruiser", "three", "@types/three", "three-r128"]
+  "ignoreDependencies": ["oxlint", "dependency-cruiser", "three", "@types/three"]
 }

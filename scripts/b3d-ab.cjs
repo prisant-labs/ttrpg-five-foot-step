@@ -6,10 +6,15 @@
 //   node scripts/b3d-ab.cjs --self          this checkout's built page against itself, drawn in two separate browsers: the repeatability proof ("the page with itself")
 //   node scripts/b3d-ab.cjs --baseline-dir <folder> --candidate-dir <folder> [--baseline-entry <file>] [--candidate-entry <file>]
 //                                           two builds as they are. A build is a folder that holds the page (entry default index.html) with everything the page loads.
+//   node scripts/b3d-ab.cjs --draw <folder> draw this checkout's built page only (no baseline) and write the sixteen pictures to <folder>/<shot>.png, plus <folder>/draw-calls.json (the draw calls of each shot).
+//                                           The folder is emptied first. `npm run e2e:birdseye` uses it to make the pictures that e2e/compare-screenshots.mjs --set birdseye compares with e2e/reference/birdseye/ (R1.8 BE4).
 //   add --drift          do not pass or fail on pixels: write, for every shot, the mean absolute colour difference per channel (0 to 255), the percent of pixels differing by more than 8, and the draw calls on each side, to e2e/out/b3d-ab/drift.json and drift.md
 //   add --save-shots <folder>  copy each side's pictures to <folder>/before/<shot>.png (the baseline) and <folder>/after/<shot>.png (the candidate)
 //   add --keep to leave the pictures in e2e/out/b3d-ab/ (they are always written there; this only stops the run from clearing the folder first)
 //
+// Which refs can still be the baseline (R1.8 BE4). The `three-r128` package alias is gone from package.json and node_modules, so a ref whose sources import it
+// (the refs from the Vite lift, BE1, up to just before the three.js upgrade merged as #245) cannot be built here: the script stops with a message that says so.
+// A ref from #245 on builds as before, and so does a ref older than BE1 (the one-file page, which brought its own vendor/three.min.js with it through git archive).
 // What "two builds" means here. The baseline is, for a ref that has src/birdseye/, that ref built with Vite in a temporary detached worktree (like scripts/fp-ab.cjs); for an older ref, the old page, prototypes/spike3d/index.html with its vendor/ and maps/, at a git ref (default: main, or the
 // commit in scripts/b3d-ab.baseline; the BE0 commit bf944b01 for BE1), taken out with git archive into a temporary folder. The candidate is this checkout's
 // Vite build: the whole of dist/ (birdseye/index.html, assets/ and birdseye/maps/) copied to another temporary folder, with the page at birdseye/index.html (stage R1.8
@@ -149,7 +154,13 @@ function buildAtRef(ref) {
   let sha;
   try { sha = git('rev-parse', '--verify', ref + '^{commit}').toString().trim(); }
   catch (e) { if (ref !== 'main') throw e; sha = git('rev-parse', '--verify', 'origin/main^{commit}').toString().trim(); }
-  if (execFileSync('git', ['ls-tree', '--name-only', sha, '--', 'src/birdseye'], { cwd: ROOT }).toString().trim()) return { dir: buildViteAtRef(ref, sha), entry: 'birdseye/index.html' };
+  if (execFileSync('git', ['ls-tree', '--name-only', sha, '--', 'src/birdseye'], { cwd: ROOT }).toString().trim()) {
+    // A ref between the Vite lift (BE1) and the three.js upgrade (#245) imports the r128 alias, which BE4 removed from this checkout's node_modules. Say so instead of letting vite fail with a stack trace.
+    let uses = '';
+    try { uses = execFileSync('git', ['grep', '-l', 'three-r128', sha, '--', 'src', 'birdseye', 'vite.config.ts'], { cwd: ROOT, stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim(); } catch (e) { /* git grep exits 1 when nothing matches */ }
+    if (uses) throw new Error('b3d-ab cannot build ' + ref + ' (' + sha.slice(0, 7) + '): its sources import the three-r128 package alias (' + (() => { const f = uses.split('\n').map((l) => l.replace(/^[0-9a-f]+:/, '')); return f.slice(0, 3).join(', ') + (f.length > 3 ? ' and ' + (f.length - 3) + ' more' : ''); })() + '), and R1.8 BE4 removed that alias from this checkout. Use a baseline from the three.js upgrade (#245, commit bcd4e9d) or later.');
+    return { dir: buildViteAtRef(ref, sha), entry: 'birdseye/index.html' };
+  }
   const dir = tmp('base'), tar = path.join(dir, 'page.tar');
   execFileSync('git', ['archive', '--format=tar', '-o', tar, sha, 'prototypes/spike3d/index.html', 'prototypes/spike3d/vendor', 'prototypes/spike3d/maps'], { cwd: ROOT });
   execFileSync('tar', ['-xf', 'page.tar'], { cwd: dir }); // a relative name: a tar that reads "C:" as a host name would fail on a drive path
@@ -297,6 +308,21 @@ async function driftPixels(a, b) {
     if (!(val('--baseline-dir') && val('--candidate-dir'))) throw new Error('--baseline-dir and --candidate-dir go together');
     baseDir = copyDir(val('--baseline-dir'), 'base'); candDir = copyDir(val('--candidate-dir'), 'cand');
     console.log('baseline: ' + val('--baseline-dir') + '; candidate: ' + val('--candidate-dir'));
+  } else if (val('--draw')) {
+    candDir = buildHere(); candEntry = BUILT_ENTRY;
+    console.log('shots: ' + SHOTS.length + ', window 1280 x 760, software rendering, Reduce motion on, frames stepped by hand (draw only, no baseline)');
+    const R = await drawBuild(candDir, candEntry, 'candidate', OUT);
+    const dest = path.resolve(val('--draw'));
+    const listed = JSON.parse(fs.readFileSync(path.join(ROOT, 'e2e', 'birdseye-shots.json'), 'utf8')).map((s) => s.file).sort().join(','), drawn = SHOTS.map((s) => s.id + '.png').sort().join(',');
+    if (listed !== drawn) throw new Error('b3d-ab: the shots in this file and the list in e2e/birdseye-shots.json differ. Change both together.\n  e2e/birdseye-shots.json: ' + listed + '\n  b3d-ab.cjs: ' + drawn);
+    fs.rmSync(dest, { recursive: true, force: true }); fs.mkdirSync(dest, { recursive: true });
+    for (const s of SHOTS) fs.writeFileSync(path.join(dest, s.id + '.png'), R.pngs[s.id]);
+    fs.writeFileSync(path.join(dest, 'draw-calls.json'), JSON.stringify(R.calls, null, 2) + '\n');
+    if (R.errors.length) console.log('page errors:\n  ' + R.errors.join('\n  '));
+    if (R.external.length) console.log('requests to another host:\n  ' + R.external.slice(0, 5).join('\n  '));
+    console.log('b3d-ab --draw: ' + Object.keys(R.pngs).length + ' of ' + SHOTS.length + ' pictures written to ' + dest);
+    process.exitCode = R.errors.length || R.external.length || Object.keys(R.pngs).length !== SHOTS.length ? 1 : 0;
+    return;
   } else if (args.includes('--self')) {
     candDir = buildHere(); baseDir = copyDir(candDir, 'base'); baseEntry = candEntry = BUILT_ENTRY;
     console.log('baseline: the same folder, drawn again (--self)');

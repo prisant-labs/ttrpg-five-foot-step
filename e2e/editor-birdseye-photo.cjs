@@ -250,6 +250,28 @@ async function main() {
     await page.waitForTimeout(650);
     assert.equal(laterFiles,0,'Refresh and leave discard a queued photo');
     console.log('PASS flight stops on level, layout, Refresh and leave, and a queued photo is discarded on Refresh or leave');
+    // The whole round trip with the real page (R1.8 BE4): open Bird's-eye from the editor, wait until the page reports the map it was handed (the gridwalk.handoff3d
+    // hand-over, read as Spike.world), press Esc inside the page, and see the page's ffs-close-3d message reach the editor and close the view. The map must not change on the way.
+    {
+      const mapShape = () => page.evaluate(() => { const m = Gridwalk.Editor.state.map; return { id: m.id, levels: m.levels.length, width: m.levels[0].width, height: m.levels[0].height }; });
+      const mapBefore = await map(), shapeSent = await mapShape();
+      await page.evaluate(() => { window.__closeMessages = []; window.addEventListener('message', ev => { if (ev.data && ev.data.type === 'ffs-close-3d') window.__closeMessages.push(ev.origin); }); });
+      frame = await open(); // clicks Bird's-eye, then waits until Spike.world exists in the framed page
+      assert.match(frame.url(), /\/birdseye\/index\.html\?/, 'the editor opened the redirect page, which led to the built Bird\u2019s-eye page: ' + frame.url());
+      assert.match(frame.url(), /from=editor/);
+      assert.match(frame.url(), /embed=1/);
+      const arrived = await frame.evaluate(() => { const m = Spike.world.map; return { id: m.id, levels: m.levels.length, width: m.levels[0].width, height: m.levels[0].height }; });
+      assert.deepEqual(arrived, shapeSent, 'the map that arrived in the page is the editor\u2019s map');
+      assert.equal(await page.evaluate(() => window.__closeMessages.length), 0, 'no close message before Esc');
+      await frame.evaluate(() => window.focus()); // the key goes to the framed page, as it does when a DM has just used the 3D view
+      await page.keyboard.press('Escape');
+      await waitClosed();
+      const closeMessages = await page.evaluate(() => window.__closeMessages);
+      assert.deepEqual(closeMessages, [await page.evaluate(() => location.origin)], 'one ffs-close-3d message came back from the page, from the editor\u2019s own origin');
+      assert.equal(await page.locator('.view3d').count(), 0, 'the 3D view is gone');
+      assert.equal(await map(), mapBefore, 'opening and closing Bird\u2019s-eye left the map as it was');
+      console.log('PASS Bird\u2019s-eye opens from the editor, the map arrives in the page (' + arrived.levels + ' level, ' + arrived.width + ' by ' + arrived.height + ' cells), and Esc in the page sends ffs-close-3d, which closes the view');
+    }
     if (E2E.isChromium) {
       for (const name of ['st-orrins-rest','greywatch-keep','thornwood-hollow','gen-crypt']) {
         if (name === 'gen-crypt') {

@@ -14,6 +14,14 @@
 //   npm run screenshots:accept -- _local/ci-shots/pr<NN>
 // Never accept screenshots taken on Windows or macOS: the script refuses unless they come from a folder you name.
 //
+// The Bird's-eye set (R1.8 BE4): node e2e/compare-screenshots.mjs --set birdseye [--accept [folder]]. It compares the sixteen pictures that
+// `node scripts/b3d-ab.cjs --draw e2e/out/birdseye` draws (listed in e2e/birdseye-shots.json) with the references in e2e/reference/birdseye/, by the same
+// rules: Linux only (skipped elsewhere unless SCREENSHOTS=compare), a missing reference fails, and references are refreshed only from a CI artifact:
+//   npm run screenshots:fetch -- <pull request number> --birdseye          downloads the e2e-birdseye artifact to _local/ci-shots/pr<NN>/birdseye/ and lists the pictures that differ or have no reference yet
+//   the same command with --accept                                          copies those pictures into e2e/reference/birdseye/ (commit them with the change that caused them)
+// On CI (the CI variable is set) this set cannot be skipped: SCREENSHOTS=skip, or a platform that is not Linux, fails the run instead of passing it.
+// The tolerance is BIRDSEYE below, and its comment says why.
+//
 // Pair mode: node e2e/compare-screenshots.mjs --pair <old build's folder> <Vite build's folder>
 // Compares each listed screenshot of the old build with the same screenshot of the Vite build, pixel for pixel, with no tolerance at all
 // (decoded RGBA bytes must be equal). It runs on any operating system, because both sides come from one machine and one browser. A pair
@@ -26,7 +34,12 @@ import path from "node:path";
 import { PNG } from "pngjs";
 import pixelmatch from "pixelmatch";
 
-const OUT = "e2e/out", REF = "e2e/reference", DIFF = "e2e/out/diff";
+let OUT = "e2e/out", REF = "e2e/reference", DIFF = "e2e/out/diff";
+// Bird's-eye pictures are WebGL drawn in software (SwiftShader), with every frame stepped by hand, the clock pinned and the random numbers seeded, so one machine draws
+// the same bytes every time (scripts/b3d-ab.cjs --self proves it). Two Linux runners may still differ by a few pixels at shadow and outline edges, so the limit is 0.1%
+// of the picture (about 970 of 972,800 pixels), with pixelmatch's threshold of 0.1. A changed object, light or ink line moves thousands of pixels; a blank or wrong
+// picture moves almost all of them. If CI shows more noise than this between two runs of unchanged code, raise this number in a pull request that says what the noise was.
+const BIRDSEYE = 0.001;
 const STRICT = 0.0005; // share of pixels allowed to differ: 0.05%. These views matched exactly in every Linux CI run.
 const FIRST_PERSON = 0.005; // 0.5%: first-person views showed up to 0.006% noise between runs (the fps counter). A blank view differs by about 97%.
 
@@ -63,29 +76,43 @@ function covered(png, box) {
 }
 
 const args = process.argv.slice(2);
+let setName = "editor";
+{
+  const at = args.indexOf("--set");
+  if (at >= 0) { setName = args[at + 1] || ""; args.splice(at, 2); }
+  if (setName !== "editor" && setName !== "birdseye") { console.error('Unknown --set "' + setName + '". Use editor or birdseye.'); process.exit(2); }
+}
+let SET = SHOTS, STRICT_MAX = STRICT, ACCEPT_HINT = "accept one from a CI run (see the top of e2e/compare-screenshots.mjs)";
+if (setName === "birdseye") {
+  OUT = "e2e/out/birdseye"; REF = "e2e/reference/birdseye"; DIFF = "e2e/out/birdseye/diff";
+  SET = JSON.parse(fs.readFileSync("e2e/birdseye-shots.json", "utf8"));
+  STRICT_MAX = BIRDSEYE;
+  ACCEPT_HINT = "no reference yet: CI draws it, then accept it with npm run screenshots:fetch -- <pull request number> --birdseye --accept (look at the pictures first, then commit e2e/reference/birdseye/; steps at the top of e2e/compare-screenshots.mjs and in docs/TESTING.md)";
+}
 
 if (args[0] === "--accept") {
   const from = args[1];
   if (!from && process.platform !== "linux") {
     console.error("Refusing to accept screenshots taken on " + process.platform + ": references must come from the Linux CI runner.");
-    console.error("Download the e2e-screenshots artifact from a CI run and pass its folder: npm run screenshots:accept -- <folder>");
+    console.error("Download the " + (setName === "birdseye" ? "e2e-birdseye" : "e2e-screenshots") + " artifact from a CI run and pass its folder: " + (setName === "birdseye" ? "node e2e/compare-screenshots.mjs --set birdseye --accept <folder>" : "npm run screenshots:accept -- <folder>"));
     process.exit(1);
   }
   const dir = from || OUT;
   fs.mkdirSync(REF, { recursive: true });
   let missing = 0;
-  for (const s of SHOTS) {
+  for (const s of SET) {
     const src = path.join(dir, s.file);
     if (!fs.existsSync(src)) { console.error("missing " + src); missing++; continue; }
     fs.copyFileSync(src, path.join(REF, s.file));
     console.log("accepted " + s.file);
   }
-  const listed = new Set(SHOTS.map((s) => s.file));
+  const listed = new Set(SET.map((s) => s.file));
   for (const f of fs.readdirSync(REF)) if (f.endsWith(".png") && !listed.has(f)) { fs.unlinkSync(path.join(REF, f)); console.log("removed " + f + " (no longer compared)"); }
   process.exit(missing ? 1 : 0);
 }
 
 if (args[0] === "--pair") {
+  if (setName !== "editor") { console.error("--pair works on the editor's screenshots only."); process.exit(2); }
   const [oldDir, viteDir] = [args[1], args[2]];
   if (!oldDir || !viteDir) { console.error("Usage: node e2e/compare-screenshots.mjs --pair <old build folder> <Vite build folder>"); process.exit(2); }
   const pairDiff = path.join(oldDir, "diff", "vite-vs-old");
@@ -114,6 +141,10 @@ if (args[0] === "--pair") {
 }
 
 const mode = process.env.SCREENSHOTS || (process.platform === "linux" ? "compare" : "skip");
+if (mode === "skip" && setName === "birdseye" && process.env.CI) {
+  console.error("FAIL  the Bird's-eye comparison cannot be skipped on CI (SCREENSHOTS=" + (process.env.SCREENSHOTS || "unset") + ", platform " + process.platform + "): a run that compares nothing must not pass.");
+  process.exit(1);
+}
 if (mode === "skip") {
   console.log("Screenshot comparison skipped on " + process.platform + " (the references are from Linux). Set SCREENSHOTS=compare to run it anyway.");
   process.exit(0);
@@ -121,11 +152,12 @@ if (mode === "skip") {
 
 fs.rmSync(DIFF, { recursive: true, force: true });
 let failed = 0;
-const fail = (s, why) => { failed++; console.error("FAIL  " + s.file.padEnd(26) + why + "  (" + s.what + ")"); };
-for (const s of SHOTS) {
-  const out = path.join(OUT, s.file), ref = path.join(REF, s.file), max = s.max ?? STRICT;
+const NAME_W = Math.max(26, ...SET.map((s) => s.file.length + 2));
+const fail = (s, why) => { failed++; console.error("FAIL  " + s.file.padEnd(NAME_W) + why + "  (" + s.what + ")"); };
+for (const s of SET) {
+  const out = path.join(OUT, s.file), ref = path.join(REF, s.file), max = s.max ?? STRICT_MAX;
   if (!fs.existsSync(out)) { fail(s, "no screenshot: the browser script did not write it"); continue; }
-  if (!fs.existsSync(ref)) { fail(s, "no reference image yet: accept one from a CI run (see the top of e2e/compare-screenshots.mjs)"); continue; }
+  if (!fs.existsSync(ref)) { fail(s, (setName === "birdseye" ? "" : "no reference image yet: ") + ACCEPT_HINT); continue; }
   const a = PNG.sync.read(fs.readFileSync(ref)), b = PNG.sync.read(fs.readFileSync(out));
   if (a.width !== b.width || a.height !== b.height) { fail(s, `size changed from ${a.width}x${a.height} to ${b.width}x${b.height}`); continue; }
   const diff = new PNG({ width: a.width, height: a.height });
@@ -135,10 +167,10 @@ for (const s of SHOTS) {
     fs.mkdirSync(DIFF, { recursive: true });
     fs.writeFileSync(path.join(DIFF, s.file), PNG.sync.write(diff));
     fail(s, `${n} pixels differ (${pct}, limit ${(100 * max).toFixed(2)}%); see ${DIFF}/${s.file}`);
-  } else console.log("ok    " + s.file.padEnd(26) + pct);
+  } else console.log("ok    " + s.file.padEnd(NAME_W) + pct);
 }
 if (failed) {
-  console.error(`\n${failed} of ${SHOTS.length} screenshots do not match their reference images.`);
+  console.error(`\n${failed} of ${SET.length} screenshots do not match their reference images.`);
   process.exit(1);
 }
-console.log(`\nAll ${SHOTS.length} screenshots match their reference images.`);
+console.log(`\nAll ${SET.length} screenshots match their reference images.`);

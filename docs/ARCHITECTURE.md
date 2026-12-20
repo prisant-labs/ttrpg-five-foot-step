@@ -109,7 +109,6 @@ The reasons come from [HISTORY.md](HISTORY.md).
 |---|---|---|
 | Phase 1 editor | Plain JavaScript, Canvas 2D, Web Audio. No libraries. | Not applicable |
 | Bird's-eye on the current three.js | three | `^0.187.0` |
-| Bird's-eye baseline (test only) | three.js r128, the `three-r128` npm alias, kept for `b3d-ab`'s r128 baselines until R1.8 BE4 (a copy also stays in `prototypes/spike3d/vendor/`) | `0.128.0`, pinned in `package.json` |
 | Build | Vite, TypeScript, a shell script | `^8.4.1`, `^7.1.2` |
 | Unit tests | Vitest, fast-check | `^5.1.2`, `^4.11.0` |
 | Browser tests | Playwright, pixelmatch, pngjs | `^1.65.2`, `^8.0.0`, `^7.0.0` |
@@ -161,7 +160,7 @@ Section 16 lists these in full. Section 17 describes a proposed plan that would 
 | `tests/` | Vitest unit tests, with pinned fingerprints, the map sweep and the frozen content list. |
 | `e2e/` | Playwright scripts, and `reference/` screenshots. |
 | `scripts/` | Build, sync, site assembly and comparison helpers. |
-| `prototypes/spike3d/` | The Bird's-eye viewer, its sample maps, its vendored three.js and its own tests. |
+| `prototypes/spike3d/` | `index.html`, the redirect to `/birdseye/` that the editor still opens, and three fixture scripts in `test/` that the Bird's-eye checks run (`make-creatures.cjs`, `make-every-object.cjs`, `make-photo.cjs`). The vendored three.js r128 and the folder's own `package.json` were deleted in R1.8 BE4. |
 | `prototypes/style-lab/` | The Style Lab, one self-contained page. |
 | `tests/fixtures/maps/` | The sample maps as JSON, read by `tests/core.test.ts`. |
 | `docs/` | Reference documents, plans, research and learning guides. |
@@ -685,8 +684,8 @@ The project was built as Gridwalk. These names stay on purpose, because renaming
 |---|---|---|
 | One shared scope | High | No file declares what it uses. A misspelled cross-file name fails only when the code runs. |
 | The core exists twice | High | The four source files and the generated copy. CI catches drift, but only after a push. |
-| Bird's-eye lives in `prototypes/` | High | It ships on the website, yet `npm run check` does not cover it. It has its own tests in `prototypes/spike3d/test/`. |
-| Two three.js versions | Low | The viewer now uses 0.187 (R1.8 BE2). The `three-r128` alias stays only for `b3d-ab`'s r128 baselines until R1.8 BE4. |
+| Bird's-eye lives in `prototypes/` | High | It ships on the website, yet `npm run check` does not cover it. Its browser checks are `npm run e2e:birdseye` (the `e2e (birdseye)` job, with 16 reference pictures in `e2e/reference/birdseye/`, R1.8 BE4), and its code is in `src/birdseye/`. |
+| Two three.js versions | Low | Closed. The viewer uses 0.187 (R1.8 BE2), and R1.8 BE4 removed the `three-r128` alias and the vendored r128 copy, so `npm ls three` shows one version. `b3d-ab` can no longer build a baseline from a ref that imports the alias. |
 | The editor shows no version | Medium | `RELEASING.md` says so, and the build injects none. |
 | An unused turn key | High | In Walk, Q turns left. The code reads a matching right-turn flag, `e_turn`, that nothing sets. |
 | No real-hardware trial | High | Every check is scripted. Local runs use software drawing. |

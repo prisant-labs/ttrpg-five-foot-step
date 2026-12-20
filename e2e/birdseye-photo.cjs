@@ -1,4 +1,7 @@
 // node e2e/birdseye-photo.cjs <main-viewer.html> [picture folder]. Prepare fixtures with prototypes/spike3d/test/make-photo.cjs first.
+// DORMANT (R1.8 BE4): not run by `npm run e2e:birdseye`. It compares today's page with a saved copy of an older one-file page (<main-viewer.html>), serves prototypes/spike3d/ itself (whose index.html
+// has been a redirect since BE1) and loads vendor/three.min.js, which BE4 deleted, so it cannot run on the Vite page as it is. The Photo checks that run in CI are in e2e/editor-birdseye-photo.cjs.
+// The 633 below is the old every-object limit; docs/TESTING.md has the current one. Rewriting this script for the built page is a separate piece of work.
 const assert = require('node:assert/strict');
 const fs = require('node:fs'), path = require('node:path'), http = require('node:http');
 const { chromium } = require('playwright'), { PNG } = require('pngjs');
