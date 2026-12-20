@@ -1,0 +1,13 @@
+{
+  "$schema": "https://unpkg.com/knip@6/schema.json",
+  "entry": ["src/editor/entry.js", "src/birdseye/main.js", "scripts/*.{mjs,cjs}", "scripts/lib/section-names.mjs", "e2e/*.{cjs,mjs}", "tests/**/*.test.ts", "tests/section-deps/cli.mjs"],
+  "project": ["src/**/*.{ts,tsx}", "scripts/**/*.{mjs,cjs}", "e2e/**/*.{cjs,mjs}", "tests/**/*.{ts,mjs}"],
+  "ignore": ["tests/fixtures/**"],
+  "ignoreIssues": {
+    "src/core/nav.ts": ["exports"],
+    "tests/sweep/matrix.mjs": ["exports"],
+    "tests/helpers/section-source.ts": ["exports"],
+    "tests/section-deps/audit.ts": ["types"]
+  },
+  "ignoreDependencies": ["oxlint", "dependency-cruiser", "three", "@types/three", "three-r128"]
+}
