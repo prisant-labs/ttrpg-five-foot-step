@@ -44,7 +44,7 @@ describe("the order the editor's modules run in", () => {
   it("is Render2D, Raycaster, Editor, the hub (no body), UI, IO, then main.js", () => {
     expect(runOrder("main")).toEqual(right);
   });
-  it("would be wrong if main.js entered the hub before IO, ui.js entered the raycaster before the hub, or editor.js stopped entering the raycaster", () => {
+  it("would be wrong if main.js entered the hub before IO, io.js entered the hub before UI, ui.js entered the raycaster before the hub, or editor.js stopped entering the raycaster", () => {
     // Change the import lines of a copy of a module's text and walk again: the walk must notice.
     const swap = (src: string, a: string, b: string): string => {
       const lines = src.split("\n");
@@ -59,17 +59,53 @@ describe("the order the editor's modules run in", () => {
       return lines.filter((l) => !l.endsWith(`from "${a}";`)).join("\n");
     };
     expect(runOrder("main", { ...text, main: swap(text.main, "./io", "./entry") })).not.toEqual(right);
+    expect(runOrder("main", { ...text, io: swap(text.io, "./ui", "./entry") })).not.toEqual(right);
     expect(runOrder("main", { ...text, ui: swap(text.ui, "./entry", "./raycaster") })).not.toEqual(right);
     expect(runOrder("main", { ...text, editor: drop(text.editor, "./raycaster") })).not.toEqual(right);
   });
   it("keeps Editor between Raycaster and UI whatever the position of the hub", () => {
-    // The hub has no body, so only the modules that have one count.
-    const bodies = runOrder("main").filter((m) => m !== "entry");
-    expect(bodies).toEqual(["render2d", "raycaster", "editor", "ui", "io", "main"]);
+    // Build every ordering of the hub's import lines (the export line stays last), put each in a copy of the hub's text, and walk again.
+    // The hub has no body, so only the modules that have one count: leaving the hub out of the order must give the same list every time.
+    const hubLines = hubText().split("\n").filter((l) => l.startsWith("import "));
+    const exportLine = hubText().split("\n").filter((l) => l.startsWith("export "));
+    const permutations = (xs: string[]): string[][] => (xs.length <= 1 ? [xs] : xs.flatMap((x, i) => permutations([...xs.slice(0, i), ...xs.slice(i + 1)]).map((rest) => [x, ...rest])));
+    const factorial = (n: number): number => (n <= 1 ? 1 : n * factorial(n - 1));
+    let tried = 0;
+    for (const order of permutations(hubLines)) {
+      const entry = [...order, ...exportLine, ""].join("\n");
+      const bodies = runOrder("main", { ...text, entry }).filter((m) => m !== "entry");
+      expect(bodies, order.join(" ")).toEqual(["render2d", "raycaster", "editor", "ui", "io", "main"]);
+      tried++;
+    }
+    expect(hubLines.length).toBe(Object.keys(EDITOR_IMPORTS).length);
+    expect(tried).toBe(factorial(hubLines.length));
   });
 });
 
 describe("the peeled editor modules", () => {
+  it("import only names the core modules export (each ends with one export line)", () => {
+    let checked = 0, fromModel = 0;
+    const editorFiles = fs.readdirSync("src/editor").filter((f) => /\.js$/.test(f) && f !== "entry.js");
+    expect(editorFiles).toEqual(expect.arrayContaining(["editor.js", "io.js", "main.js", "raycaster.js", "render2d.js", "ui.js"]));
+    for (const file of editorFiles) {
+      const body = parseAst(read(`src/editor/${file}`), { sourceType: "module" }).body as { type: string; source?: { value: string }; specifiers?: { imported?: { name?: string; value?: string } }[] }[];
+      for (const node of body) {
+        if (node.type !== "ImportDeclaration" || !node.source!.value.startsWith("../core/")) continue;
+        const core = node.source!.value.slice("../core/".length);
+        const exportLine = /export \{ ([^}]+) \};\s*$/.exec(read(`src/core/${core}.js`));
+        expect(exportLine, `src/core/${core}.js ends with one export line`).not.toBeNull();
+        const exported = exportLine![1].split(", ");
+        for (const sp of node.specifiers ?? []) {
+          const name = sp.imported?.name ?? sp.imported?.value;
+          expect(exported, `${file} imports ${name} from ../core/${core}`).toContain(name);
+          checked++;
+          if (file === "editor.js" && core === "model") fromModel++;
+        }
+      }
+    }
+    expect(fromModel).toBeGreaterThanOrEqual(35);
+    expect(checked).toBeGreaterThanOrEqual(100);
+  });
   it("export every name the hub imports from them", () => {
     for (const [mod, names] of Object.entries(EDITOR_IMPORTS)) {
       const src = read(`src/editor/${mod}.js`);

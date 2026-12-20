@@ -18,7 +18,7 @@ This document says how Five Foot Step is built, for a reader who has not seen th
 
 Five Foot Step is two apps and one viewer that share one save format.
 
-- The **phase 1 editor** is the product. Nine plain JavaScript files and one HTML file are joined end to end into a single HTML file. It has no dependencies, no build tools beyond `cat`, and makes no network requests.
+- The **phase 1 editor** is the product. It is ES modules in `src/core/` and `src/editor/` that Vite builds into `dist/`: an `index.html` and one JavaScript file in `assets/`. It has no dependencies at run time beyond that bundle, and makes no network requests. (The one-file build was retired in R1.4 C1, the owner's OD-12 answer on 2026-12-19.)
 - The **React phase 2 app** was retired in R1.3 F4. The core modules, their types and `nav.ts` stay in `src/`.
 - The **Bird's-eye viewer** is a separate three.js page. The editor shows it in a frame on the website.
 
@@ -179,7 +179,7 @@ The page shell is `index.html` at the repository root. The nine sections run in 
 | `01-model.js` | 1,178 | 93,431 | Top-level names, and `Model` | Schema, floors, settings, catalog, edges, sight, migration. |
 | `01b-library.js` | 154 | 18,630 | `Library` | Prebuilt rooms and scenes, and their recipe language. |
 | `02-history.js` | 109 | 4,441 | `createHistory`, `History` | Undo and redo as ops. |
-| `src/editor/editor.js` (was `03-editor.js`) | 965 | 58,593 | `Bus`, `Editor` | Editor state, tools, pointer input, selection, clipboard, levels. |
+| `src/editor/editor.js` (was `03-editor.js`) | 965 | 58,593 | `Bus`, `Editor`, `TOOLS` | Editor state, tools, pointer input, selection, clipboard, levels. |
 | `src/editor/render2d.js` (was `04-render2d.js`) | 2,361 | 210,052 | `Render2D` | Canvas 2D drawing: icons, floor patterns, four styles, creature figures. |
 | `src/editor/raycaster.js` (was `05-raycaster.js`) | 1,927 | 163,663 | `Raycaster` | First person: textures, pictures of objects, doors, hazards, sound. |
 | `06-generators.js` | 946 | 91,489 | `Generators` | Seeded generators, sample maps, share links. |
@@ -580,7 +580,7 @@ The viewer shares the editor's Reduce motion preference by reading the same stor
 The four core files are ES modules: `src/core/model.js`, `library.js`, `history.js` and `generators.js`. Each imports the names it needs from the others at its top and ends with one `export { ... }` line. `src/core/gridwalk-core.js` is four hand-written `export { ... } from` lines naming the 63 names the old generated copy exported; `src/core/index.ts` re-exports it, and T11 (types complete) deletes it.
 
 - `src/core/gridwalk-core.d.ts` is hand-written. It is the TypeScript form of the schema v2 contract.
-- A new name that tests or phase 2 use needs a line in `gridwalk-core.js` and the `.d.ts` edited. A new name that only the editor's sections use needs the module's `export` line and `CORE_IMPORTS` in `scripts/vite-sections.mjs`.
+- A new name that tests or phase 2 use needs a line in `gridwalk-core.js` and the `.d.ts` edited. A new name that only the editor modules use needs the core module's `export` line and an `import` line in the editor module that uses it (`tests/index-html.test.ts` checks that every name an editor module imports from `../core/` is on that export line).
 
 ### The views
 
