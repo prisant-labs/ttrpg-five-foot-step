@@ -1,6 +1,6 @@
 // Browser check of creature tokens in the phase 1 editor (#37): the map token (rotation, rings, badge), numbering, the Side select, the Player copy,
 // the painters, the first-person sprite (edges, width, lift, the ceiling fit), Raycaster.drawSprite and the creatures field of the 3D handoff.
-// Run `npm run build-legacy` first (npm run e2e does). Prints PASS/FAIL lines, writes screenshots to e2e/out/, exits non-zero on any failure.
+// Run `npm run build` first (npm run e2e does). Prints PASS/FAIL lines, writes screenshots to e2e/out/, exits non-zero on any failure.
 // Chromium runs it on a software canvas (--disable-gpu --disable-accelerated-2d-canvas), as e2e/editor-kit-cache.cjs: a GPU canvas may draw the same
 // shape differently from one draw to the next, which would fake a cache or rotation problem.
 require('fs').mkdirSync('e2e/out', { recursive: true });

@@ -1,10 +1,13 @@
 // A/B check: does first person at Normal detail draw exactly the same pixels as a baseline build?
 //
 // Usage, from the repository root:
-//   npm run fp-ab                                  build the baseline named in scripts/fp-ab.baseline ("main", or a commit id), build this checkout's, compare them
+//   npm run fp-ab                                  build the baseline named in scripts/fp-ab.baseline ("main", or a commit id), build this checkout's with Vite (npm run build, fresh every run), compare them
 //   node scripts/fp-ab.cjs --ref <git ref>         the same, with another branch, tag or commit as the baseline (wins over the file)
 //   node scripts/fp-ab.cjs <baseline> <candidate>  compare two built editors as they are (wins over the file); each is a built .html file or a build folder with an index.html
-//   node scripts/fp-ab.cjs --candidate <path>      the baseline as usual, and the candidate is a built .html file or a build folder, for example dist (the Vite build)
+//   node scripts/fp-ab.cjs --candidate <path>      the baseline as usual, and the candidate is a built .html file or a build folder you name, built or not by you (nothing is rebuilt)
+//   The candidate is the Vite build of this checkout (dist/) unless --candidate names another. R1.3 F3: the one-file build is no longer built here.
+//   A baseline commit that has scripts/build-legacy.sh is built the old way (the one-file editor, in a temporary folder). A newer commit, which has no such script, is built with
+//   Vite (npm run build of that commit) in a temporary git worktree, and its dist/ is compared. The frozen commit in scripts/fp-ab.baseline has the script, so it builds as before.
 //   add --detail high to any of them to pin High detail where Normal is pinned (Normal stays the default, and is the gate; High is recorded, not a gate)
 // Each build is copied to a temporary folder and served over HTTP with e2e/serve.cjs (start({ root })), never opened from file:, because a Vite build has
 // separate JavaScript files. The test hooks are looked for in every .html and .js file of the build, and after load the page must have a function
@@ -46,9 +49,10 @@ let DETAIL = 'normal';
 const HOOK_AT = 'return { enter, exit,';
 const HOOK_NAME = '__abPrep';
 const BASELINE_FILE = path.join(__dirname, 'fp-ab.baseline');
-const temps = [];
+const temps = [], worktrees = [];
 
-/** Builds the phase 1 editor from legacy/ at a git ref, in a temporary folder, and returns the built file. The working tree is not touched. */
+/** Builds the phase 1 editor at a git ref, in a temporary folder, and returns the built file or build folder. The working tree is not touched.
+ *  A commit with scripts/build-legacy.sh is built from legacy/ with that script. A commit without it is built with Vite in a temporary git worktree. */
 function buildAt(ref) {
   const git = (...a) => execFileSync('git', a, { cwd: ROOT, maxBuffer: 64 << 20 });
   let sha;
@@ -56,11 +60,26 @@ function buildAt(ref) {
   catch (e) { if (ref !== 'main') throw e; sha = git('rev-parse', '--verify', 'origin/main^{commit}').toString().trim(); } // a pull request checkout has no local main
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fpab-base-')); temps.push(dir);
   const files = git('ls-tree', '-r', '--name-only', sha, '--', 'legacy', 'scripts/build-legacy.sh').toString().split('\n').filter(Boolean);
-  if (!files.includes('scripts/build-legacy.sh')) throw new Error(ref + ' has no scripts/build-legacy.sh to build the baseline with');
+  if (!files.includes('scripts/build-legacy.sh')) { fs.rmSync(dir, { recursive: true, force: true }); temps.pop(); return buildViteAt(ref, sha); }
   for (const f of files) { const out = path.join(dir, f); fs.mkdirSync(path.dirname(out), { recursive: true }); fs.writeFileSync(out, git('show', sha + ':' + f)); }
   execFileSync('sh', ['scripts/build-legacy.sh'], { cwd: dir, stdio: ['ignore', 'ignore', 'inherit'] });
   console.log('baseline: ' + ref + ' (' + sha + ')');
   return path.join(dir, 'dist-legacy', 'gridwalk.html');
+}
+/** Builds a commit that has no scripts/build-legacy.sh with Vite: a detached git worktree in a temporary folder, this checkout's node_modules linked in, npm run build there. */
+function buildViteAt(ref, sha) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fpab-vite-')); temps.push(dir);
+  const wt = path.join(dir, 'wt');
+  execFileSync('git', ['worktree', 'add', '--detach', wt, sha], { cwd: ROOT, stdio: ['ignore', 'ignore', 'inherit'] });
+  worktrees.push(wt);
+  const nm = path.join(wt, 'node_modules');
+  if (!fs.existsSync(nm)) fs.symlinkSync(path.join(ROOT, 'node_modules'), nm, 'junction'); // a junction on Windows, a plain link elsewhere
+  npmBuild(wt);
+  console.log('baseline: ' + ref + ' (' + sha + '), no scripts/build-legacy.sh, built with Vite in a temporary worktree');
+  return path.join(wt, 'dist');
+}
+function npmBuild(cwd) {
+  execFileSync(process.platform === 'win32' ? 'npm.cmd' : 'npm', ['run', 'build'], { cwd, stdio: ['ignore', 'ignore', 'inherit'], shell: process.platform === 'win32' });
 }
 /** The baseline the repository asks for: the word in scripts/fp-ab.baseline, "main" or a commit id. */
 function baselineFromFile() {
@@ -182,11 +201,11 @@ async function shoot(input, label) {
     const ref = args[0] === '--ref' && args[1] ? args[1] : baselineFromFile();
     if (args[0] !== '--ref') console.log('baseline named by scripts/fp-ab.baseline: ' + ref);
     a = buildAt(ref);
-    execFileSync('sh', ['scripts/build-legacy.sh'], { cwd: ROOT, stdio: ['ignore', 'ignore', 'inherit'] });
-    b = path.join(ROOT, 'dist-legacy', 'gridwalk.html');
+    npmBuild(ROOT); // fresh every run, so a stale dist/ cannot pass
+    b = path.join(ROOT, 'dist');
     const head = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: ROOT }).toString().trim();
-    const dirty = execFileSync('git', ['status', '--porcelain', '--', 'legacy', 'scripts'], { cwd: ROOT }).toString().trim() ? ' plus uncommitted changes' : '';
-    console.log('candidate: this checkout at ' + head + dirty + ', built into dist-legacy/gridwalk.html');
+    const dirty = execFileSync('git', ['status', '--porcelain', '--', 'legacy', 'src', 'index.html', 'vite.config.ts', 'scripts'], { cwd: ROOT }).toString().trim() ? ' plus uncommitted changes' : '';
+    console.log('candidate: this checkout at ' + head + dirty + ', built with Vite into dist/');
   }
   const A = await shoot(a, 'baseline'), B = await shoot(b, 'candidate');
   let same = 0, diff = 0;
@@ -201,5 +220,10 @@ async function shoot(input, label) {
   if (compared < MIN_COMBOS) console.log('fp-ab: only ' + compared + ' map x row combinations were compared; at least ' + MIN_COMBOS + ' are required');
   process.exitCode = diff || A.errs.length || B.errs.length || compared < MIN_COMBOS ? 1 : 0;
 })().catch((e) => { console.error('FAILED', e.message || e); process.exitCode = 1; }).finally(() => {
+  for (const w of worktrees) {
+    try { fs.rmSync(path.join(w, 'node_modules'), { force: true }); } catch (e) { /* the link only: rmSync without recursive never follows it */ }
+    try { execFileSync('git', ['worktree', 'remove', '--force', w], { cwd: ROOT, stdio: 'ignore' }); } catch (e) { /* removed with its temporary folder below */ }
+  }
+  try { execFileSync('git', ['worktree', 'prune'], { cwd: ROOT, stdio: 'ignore' }); } catch (e) { /* nothing to prune */ }
   for (const t of temps) try { fs.rmSync(t, { recursive: true, force: true }); } catch (e) { /* temp files only */ }
 });

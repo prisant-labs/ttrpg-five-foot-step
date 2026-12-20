@@ -1,5 +1,5 @@
 // Browser check of the hover cards on the rail's drawing tools (#76) in the phase 1 editor, using real mouse and keyboard input.
-// Run `npm run build-legacy` first (npm run e2e does). Prints PASS/FAIL lines, writes screenshots to e2e/out/x-hover-card-*.png, exits non-zero on any failure.
+// Run `npm run build` first (npm run e2e does). Prints PASS/FAIL lines, writes screenshots to e2e/out/x-hover-card-*.png, exits non-zero on any failure.
 // Set CHROME_PATH to use an installed Chrome; otherwise Playwright's full Chromium is used. E2E_BROWSER picks firefox or webkit.
 // The card's text is compared with the TOOLS table read from legacy/03-editor.js, so the card and the bar on the map cannot drift apart unnoticed.
 const fs = require('fs');

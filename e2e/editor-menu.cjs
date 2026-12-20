@@ -1,5 +1,5 @@
 // Browser check of the phase 1 editor's menus (docs/plans/2026-12-10-menu-reorganisation.md), with real mouse and keyboard input.
-// Run `npm run build-legacy` first (npm run e2e does). Prints PASS/FAIL lines, writes screenshots to e2e/out/menu-*.png, exits non-zero on any failure.
+// Run `npm run build` first (npm run e2e does). Prints PASS/FAIL lines, writes screenshots to e2e/out/menu-*.png, exits non-zero on any failure.
 // Set CHROME_PATH to use an installed Chrome; otherwise Playwright's full Chromium is used.
 //
 // The page is served over HTTP by the shared server (e2e/serve.cjs), because the Bird's-eye view hands the map over through localStorage and

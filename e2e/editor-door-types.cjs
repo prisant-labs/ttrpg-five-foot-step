@@ -1,4 +1,4 @@
-// Browser check of the barred, curtain and archway doors and the arrow slit and stained glass windows (issue #48). Run `npm run build-legacy` first (npm run e2e does).
+// Browser check of the barred, curtain and archway doors and the arrow slit and stained glass windows (issue #48). Run `npm run build` first (npm run e2e does).
 // Writes e2e/out/x-doors-{tactical,parchment,painted}.png (the 2D look), x-doors-fp-normal.png and x-doors-fp-high.png (first person), and checks sight, movement and the E key.
 // Section 5 opens Bird's-eye over the shared http server and checks an archway in Walk (x-birdseye-archway-overview.png, x-birdseye-archway-walk.png).
 // Set CHROME_PATH to use an installed Chrome; otherwise Playwright's full Chromium is used (npx playwright install chromium).

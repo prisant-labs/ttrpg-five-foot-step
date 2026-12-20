@@ -3,7 +3,7 @@
 // keys across a reload, a draw of every 2D icon and every first-person sprite, the exact list of gridwalk.* storage keys, and a cold
 // start from the storage the released 0.6.0 editor wrote. A later stage rebuilds the editor with a bundler and moves its storage behind a
 // platform layer; these are the paths where such a change breaks the editor without another test noticing.
-// Run `npm run build-legacy` first (npm run e2e does). Prints PASS/FAIL lines, writes screenshots to e2e/out/seams-*.png (never compared with
+// Run `npm run build` first (npm run e2e does). Prints PASS/FAIL lines, writes screenshots to e2e/out/seams-*.png (never compared with
 // references), exits non-zero on any failure. SEAMS_HTML names another built editor file, so a deliberately broken copy can be tested
 // without touching legacy/. E2E_BROWSER picks chromium (default), firefox or webkit.
 require('fs').mkdirSync('e2e/out', { recursive: true });

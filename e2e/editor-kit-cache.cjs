@@ -1,5 +1,5 @@
 // Browser check of the 2D kit icon cache in the phase 1 editor: a shaded object draws the same pixels every time, from the cache or not.
-// Run `npm run build-legacy` first (npm run e2e does). Prints PASS/FAIL lines, exits non-zero on any failure.
+// Run `npm run build` first (npm run e2e does). Prints PASS/FAIL lines, exits non-zero on any failure.
 // Chromium only, with a software canvas (--disable-gpu --disable-accelerated-2d-canvas): a GPU canvas may draw the same shape differently
 // from one frame to the next, which would hide or fake a cache problem. Firefox and WebKit are skipped.
 //

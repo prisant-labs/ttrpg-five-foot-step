@@ -1,5 +1,5 @@
 // Browser check of the rotate badge (the small turn arrow by the object the Object tool just placed), using real mouse and keyboard input.
-// Run `npm run build-legacy` first (npm run e2e does). Prints PASS/FAIL lines, writes screenshots to e2e/out/, exits non-zero on any failure.
+// Run `npm run build` first (npm run e2e does). Prints PASS/FAIL lines, writes screenshots to e2e/out/, exits non-zero on any failure.
 // Set CHROME_PATH to use an installed Chrome; otherwise Playwright's full Chromium is used.
 const fs = require('fs');
 fs.mkdirSync('e2e/out', { recursive: true });

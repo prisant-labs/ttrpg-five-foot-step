@@ -1,5 +1,5 @@
 // Browser check of the 2D partial repaint in the phase 1 editor: after an edit, the map the editor keeps has no seam where the repaint ended (issue 127).
-// Run `npm run build-legacy` first (npm run e2e does). Prints PASS/FAIL lines, exits non-zero on any failure. REPAINT_SEAM_HTML points it at another build.
+// Run `npm run build` first (npm run e2e does). Prints PASS/FAIL lines, exits non-zero on any failure. REPAINT_SEAM_HTML points it at another built editor file (default: the Vite build).
 // Chromium only, with a software canvas (--disable-gpu --disable-accelerated-2d-canvas), as e2e/editor-kit-cache.cjs: a GPU canvas may draw the
 // same shape differently from one frame to the next, which would fake a repaint problem. Firefox and WebKit are skipped.
 //

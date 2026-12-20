@@ -1,8 +1,8 @@
 // Shared browser launch for the phase 1 scripts (e2e/editor-*.cjs).
 // E2E_BROWSER = chromium (default), firefox or webkit. Chromium keeps the launch the scripts always used.
-// FFS_E2E_TARGET = legacy (default) or vite: the build every script opens at "/". legacy is dist-legacy/gridwalk.html (npm run build-legacy),
-// vite is dist/ (npm run build). e2e/serve.cjs reads it; E2E.target tells a script which one it is running against.
-// The four file: checks of FILE_EXCEPTIONS open the one-file editor from disk under either target, so they need dist-legacy/gridwalk.html built too (F3 retires them).
+// FFS_E2E_TARGET = vite (default) or legacy: the build every script opens at "/". vite is dist/ (npm run build); legacy is dist-legacy/gridwalk.html
+// (npm run build-legacy), kept only until C1 (stage R1.4) deletes it. e2e/serve.cjs reads it; E2E.target tells a script which one it is running against.
+// No script opens a file: page (R1.3 F3).
 const pw = require('playwright');
 
 const NAME = (process.env.E2E_BROWSER || 'chromium').toLowerCase();
@@ -67,15 +67,8 @@ function patchWebkit(browser) {
 // Every phase 1 script opens the editor over HTTP from e2e/serve.cjs. page.goto of every page of every browser (Chromium, Firefox, WebKit),
 // of every context, however the page was made (browser.newPage(), context.newPage(), a popup a page opens later), refuses any address
 // whose scheme is file:, however it was built (a string, pathToFileURL, a URL object, mixed case, stray tabs).
-// The only page loads that may open a file: address are the four named in FILE_EXCEPTIONS, and only through gotoFile(page, id, url).
-// They test the one-file editor opened from disk, which stays the product until the Vite build replaces it. F3 retires them.
-const FILE_EXCEPTIONS = {
-  'fp-modes-requests': 'e2e/editor-fp-modes.cjs: the check that counts network requests of a file: page',
-  'prebuilts-share-link-a': 'e2e/editor-prebuilts-firstperson.cjs: the first Share link check, which expects a file: page to point at the public site (page p1)',
-  'prebuilts-share-link-b': 'e2e/editor-prebuilts-firstperson.cjs: the second Share link check, on the same page p1 (also the source of q1-share-dialog.png)',
-  'fp-detail-parity': 'e2e/editor-fp-detail.cjs: the texture parity check, which opens two patched copies of the built file',
-};
-const rawGoto = new WeakMap();
+// There is no exception: F3 retired the four checks that opened the one-file editor from disk (the owner's answer to OD-12, 2026-12-19).
+const FILE_EXCEPTIONS = {};
 const GUARD = Symbol('fileGuard');
 function isFileAddress(url) {
   const s = String(url).replace(/[\t\n\r]/g, '').replace(/^[\u0000-\u0020]+/, '');
@@ -83,8 +76,7 @@ function isFileAddress(url) {
   try { return new URL(s).protocol === 'file:'; } catch (e) { return false; }
 }
 function refuse(url) {
-  return new Error('e2e/browser.cjs: refusing to open a file: address (' + String(url).slice(0, 120) + '). Open the editor over HTTP with E2E.openEditor(page). '
-    + 'Only the four checks in FILE_EXCEPTIONS (' + Object.keys(FILE_EXCEPTIONS).join(', ') + ') may open a file: page, through E2E.gotoFile(page, id, url).');
+  return new Error('e2e/browser.cjs: refusing to open a file: address (' + String(url).slice(0, 120) + '). Open the editor over HTTP with E2E.openEditor(page). No check may open a file: page.');
 }
 function guardPage(page) {
   if (!page || page[GUARD]) return page;
@@ -92,8 +84,7 @@ function guardPage(page) {
   const orig = page.goto.bind(page);
   page.goto = (url, options) => (isFileAddress(url) ? Promise.reject(refuse(url)) : orig(url, options));
   const frame = page.mainFrame();
-  const origFrame = frame.goto.bind(frame);
-  rawGoto.set(page, origFrame); // page.goto calls frame.goto inside Playwright, so the unguarded one is the frame's
+  const origFrame = frame.goto.bind(frame); // page.goto calls frame.goto inside Playwright, so the frame's goto is guarded too
   frame.goto = (url, options) => (isFileAddress(url) ? Promise.reject(refuse(url)) : origFrame(url, options));
   return page;
 }
@@ -124,18 +115,9 @@ function guardContext(ctx) {
   for (const p of ctx.pages()) guardPage(p);
   return ctx;
 }
-// The only way to open a file: address. `id` must be one of FILE_EXCEPTIONS.
-function gotoFile(page, id, url, options) {
-  if (!Object.prototype.hasOwnProperty.call(FILE_EXCEPTIONS, id)) return Promise.reject(new Error('e2e/browser.cjs: "' + id + '" is not one of the four file: exceptions (' + Object.keys(FILE_EXCEPTIONS).join(', ') + ')'));
-  if (!isFileAddress(url)) return Promise.reject(new Error('e2e/browser.cjs: gotoFile is for file: addresses only; use page.goto for ' + String(url).slice(0, 80)));
-  const orig = rawGoto.get(page);
-  if (!orig) return Promise.reject(new Error('e2e/browser.cjs: this page was not made through a browser from E2E.launch()'));
-  return orig(url, options);
-}
-
 // ---- The server and the editor page --------------------------------------------------------------------------------------------
 // The server starts when a script opens its first page and closes with browser.close(). `editor` names another built file to serve at /
-// (for FP_MOTION_HTML, REPAINT_SEAM_HTML, FPD_BUILD, SEAMS_HTML); it may sit outside the repository.
+// (for FP_MOTION_HTML, REPAINT_SEAM_HTML, SEAMS_HTML); it may sit outside the repository.
 let serverPromise = null, serverEditor;
 function serve(opts) {
   const editor = (opts && opts.editor) ? require('path').resolve(opts.editor) : undefined;
@@ -171,7 +153,7 @@ async function openEditor(page, opts) {
 }
 // Prove the build under test: the page at the served root must be the build FFS_E2E_TARGET names. The Vite build loads a module script from assets/ and
 // has no inline script of editor size; the one-file build is the opposite. A mismatch throws, naming the target. An explicitly named editor file
-// (opts.editor, as FP_MOTION_HTML, REPAINT_SEAM_HTML, SEAMS_HTML and FPD_BUILD pass) or FFS_E2E_ROOT is not checked; one line names the file once.
+// (opts.editor, as FP_MOTION_HTML, REPAINT_SEAM_HTML, SEAMS_HTML pass) or FFS_E2E_ROOT is not checked; one line names the file once.
 const BIG_INLINE = 100000;
 let namedNoted = false;
 async function proveBuild(page) {
@@ -217,4 +199,4 @@ const repaintAll = (p) => p.evaluate(() => new Promise((resolve) => {
   document.head.appendChild(s);
   requestAnimationFrame(() => requestAnimationFrame(() => { s.remove(); requestAnimationFrame(() => requestAnimationFrame(resolve)); }));
 }));
-module.exports = { repaintAll, name: NAME, target: TARGET, isChromium: NAME === 'chromium', launch, skip, ignoreConsole, openEditor, reloadEditor, ready, serve, url, gotoFile, FILE_EXCEPTIONS, isFileAddress };
+module.exports = { repaintAll, name: NAME, target: TARGET, isChromium: NAME === 'chromium', launch, skip, ignoreConsole, openEditor, reloadEditor, ready, serve, url, FILE_EXCEPTIONS, isFileAddress };
