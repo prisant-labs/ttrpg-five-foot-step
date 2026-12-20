@@ -166,7 +166,27 @@ async function openEditor(page, opts) {
   const base = await serve({ editor: opts.editor });
   const res = await page.goto(base.url.replace(/\/$/, '') + (opts.path || '/'), opts.waitUntil ? { waitUntil: opts.waitUntil } : undefined);
   await ready(page);
+  if (!opts.path || opts.path === '/') await proveBuild(page);
   return res;
+}
+// Prove the build under test: the page at the served root must be the build FFS_E2E_TARGET names. The Vite build loads a module script from assets/ and
+// has no inline script of editor size; the one-file build is the opposite. A mismatch throws, naming the target. An explicitly named editor file
+// (opts.editor, as FP_MOTION_HTML, REPAINT_SEAM_HTML, SEAMS_HTML and FPD_BUILD pass) or FFS_E2E_ROOT is not checked; one line names the file once.
+const BIG_INLINE = 100000;
+let namedNoted = false;
+async function proveBuild(page) {
+  if (serverEditor || process.env.FFS_E2E_ROOT) {
+    if (!namedNoted) { namedNoted = true; console.log('build check skipped: the page was opened from ' + (serverEditor || ('FFS_E2E_ROOT=' + process.env.FFS_E2E_ROOT))); }
+    return;
+  }
+  const f = await page.evaluate((big) => ({
+    moduleAssets: [...document.scripts].filter((s) => s.type === 'module' && (s.getAttribute('src') || '').includes('assets/')).length,
+    bigInline: [...document.scripts].filter((s) => !s.src && s.textContent.length > big).length,
+  }), BIG_INLINE);
+  const isVite = f.moduleAssets > 0 && f.bigInline === 0, isLegacy = f.moduleAssets === 0 && f.bigInline > 0;
+  if (TARGET === 'vite' ? !isVite : !isLegacy) {
+    throw new Error('e2e/browser.cjs: FFS_E2E_TARGET=' + TARGET + ' but the page at the served root is not that build (module scripts from assets/: ' + f.moduleAssets + ', inline scripts over ' + BIG_INLINE + ' characters: ' + f.bigInline + ')');
+  }
 }
 // Reload the page and wait until the editor is ready again (replaces page.reload() followed by a fixed wait).
 async function reloadEditor(page) {

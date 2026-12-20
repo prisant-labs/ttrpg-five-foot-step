@@ -208,11 +208,12 @@ const path = require('path');
   {
     const fs = require('fs'), os = require('os');
     const diff2 = (a, b) => Object.keys(a).filter((k) => JSON.stringify(a[k]) !== JSON.stringify(b[k]));
-    const pageHashes = (pg) => pg.evaluate(() => ({ n: Gridwalk.Raycaster.__ts('dungeon', 64), h: Gridwalk.Raycaster.__ts('dungeon', 128), s64: Gridwalk.Raycaster.__sets64() }));
+    const no128 = ({ s128, ...rest }) => rest;
+    const pageHashes = (pg) => pg.evaluate(() => ({ n: Gridwalk.Raycaster.__ts('dungeon', 64), h: Gridwalk.Raycaster.__ts('dungeon', 128), s64: Gridwalk.Raycaster.__sets64(), s128: Gridwalk.Raycaster.__sets128 ? Gridwalk.Raycaster.__sets128() : null }));
     // (a) the built-in hooks, on two fresh pages: one as built, one with the detail stream forced off before any texture is made.
     let on = null, off = null;
     const hp = await ctx.newPage(); await E2E.openEditor(hp);
-    const hasHooks = await hp.evaluate(() => ['__ts', '__sets64', '__noTexDetail'].every((k) => typeof Gridwalk.Raycaster[k] === 'function'));
+    const hasHooks = await hp.evaluate(() => ['__ts', '__sets64', '__sets128', '__noTexDetail'].every((k) => typeof Gridwalk.Raycaster[k] === 'function'));
     if (hasHooks) { on = await pageHashes(hp); }
     await hp.close();
     if (hasHooks) { const hp2 = await ctx.newPage(); await E2E.openEditor(hp2); await hp2.evaluate(() => Gridwalk.Raycaster.__noTexDetail(true)); off = await pageHashes(hp2); await hp2.close(); }
@@ -235,7 +236,7 @@ const path = require('path');
         const onH = await hashes(withDetailH, 'http'), offH = await hashes(withoutH, 'http');
         check('texture detail (http): the hashes of the copies served over HTTP equal those opened from disk', JSON.stringify(onH) === JSON.stringify(onP) && JSON.stringify(offH) === JSON.stringify(offP), [diff2(onH.s64, onP.s64), diff2(offH.h, offP.h)]);
         for (const f of [withDetail, without, withDetailH, withoutH]) fs.unlinkSync(f);
-        if (on && off) check('texture detail: the built-in hooks give the same hashes as the text patch', JSON.stringify(on) === JSON.stringify(onP) && JSON.stringify(off) === JSON.stringify(offP), [diff2(on.h, onP.h), diff2(off.h, offP.h)]);
+        if (on && off) check('texture detail: the built-in hooks give the same hashes as the text patch (the patch has no 128 px sets)', JSON.stringify(no128(on)) === JSON.stringify(no128(onP)) && JSON.stringify(no128(off)) === JSON.stringify(no128(offP)), [diff2(on.h, onP.h), diff2(off.h, offP.h)]);
         else { on = onP; off = offP; } // a build without the built-in hooks (an older one named by FPD_BUILD)
       }
     }
@@ -245,18 +246,32 @@ const path = require('path');
       check('texture detail: every 64 px texture is the same with the detail switch on or off', diff(on.n, off.n).length === 0 && diff(on.s64, off.s64).length === 0, [diff(on.n, off.n), diff(on.s64, off.s64)]);
       const changed = diff(on.h, off.h).sort(), want = ['arch', 'ceil', 'cobble', 'curtain', 'double', 'grass', 'iron', 'planks', 'port', 'stained', 'stone', 'wall', 'water', 'window', 'wood'];
       check('texture detail: the 128 px walls, doors, window, ceiling and the stone, plank, cobble, grass and water floors gain detail', JSON.stringify(changed) === JSON.stringify(want), changed);
-      // The 64 px check that can fail: every setting's 64 px set (each texture, its glow flag and every ripple frame) against the list generated from main.
-      // Canvas drawing differs a little between engines and systems, so the list is keyed by browser and platform; with no entry for this one the check is skipped and the
-      // observed hashes are written to e2e/out/ for adding. FPD_RECORD=1 writes this build's hashes into the list: do that only for main, or a build proven identical to it.
-      const refFile = 'e2e/reference/texture-hashes-64.json', key = E2E.name + '-' + process.platform;
-      if (process.env.FPD_RECORD) {
-        const ref = fs.existsSync(refFile) ? JSON.parse(fs.readFileSync(refFile, 'utf8')) : { note: 'Hashes of every setting\'s 64 px texture set (textures in list order, then ripple frames), generated from main. See e2e/editor-fp-detail.cjs, check 7.', sets: {} };
-        ref.sets[key] = on.s64; fs.writeFileSync(refFile, JSON.stringify(ref, null, 1) + '\n'); console.log('fp-detail: recorded the 64 px hashes for ' + key + ' in ' + refFile);
-      } else {
+      // The checks that can fail: every setting's 64 px set and 128 px set (each texture, its glow flag and every ripple frame) against the lists generated from main
+      // (e2e/reference/texture-hashes-64.json and texture-hashes-128.json). The 128 px list is what catches a change to the High-only texture detail.
+      // Canvas drawing differs a little between engines and systems, so each list is keyed by browser and platform. With no entry for this one, off CI the check is skipped and the
+      // observed hashes are written to e2e/out/ for adding. On CI, for Chromium, a missing entry fails, so a new runner cannot pass without the check. FPD_RECORD=1 writes this
+      // build's hashes into both lists: do that only for main, or a build proven identical to it in texture art.
+      const key = E2E.name + '-' + process.platform;
+      for (const [px, sets] of [[64, on.s64], [128, on.s128]]) {
+        const refFile = 'e2e/reference/texture-hashes-' + px + '.json', obsFile = 'e2e/out/texture-hashes-' + px + '-' + key + '.json';
+        if (!sets) { check('texture detail: the build under test gives the ' + px + ' px texture sets', false, null); continue; }
+        fs.mkdirSync('e2e/out', { recursive: true });
+        fs.writeFileSync(obsFile, JSON.stringify(sets, null, 1) + '\n');
+        if (process.env.FPD_RECORD) {
+          const ref = fs.existsSync(refFile) ? JSON.parse(fs.readFileSync(refFile, 'utf8')) : { note: 'Hashes of every setting\'s ' + px + ' px texture set (textures in list order, then ripple frames), generated from main. See e2e/editor-fp-detail.cjs, check 7.', sets: {} };
+          ref.sets[key] = sets; fs.writeFileSync(refFile, JSON.stringify(ref, null, 1) + '\n'); console.log('fp-detail: recorded the ' + px + ' px hashes for ' + key + ' in ' + refFile);
+          continue;
+        }
         const ref = JSON.parse(fs.readFileSync(refFile, 'utf8')).sets[key];
-        if (!ref) { E2E.skip('64 px texture hashes against main', 'no list for ' + key + '; the observed hashes are in e2e/out/texture-hashes-64-' + key + '.json'); fs.writeFileSync('e2e/out/texture-hashes-64-' + key + '.json', JSON.stringify(on.s64, null, 1) + '\n'); }
-        else { const bad = Object.keys(ref).filter((k) => ref[k] !== on.s64[k]); check('texture detail: all ' + Object.keys(ref).length + ' settings\' 64 px texture sets, ripple frames included, equal main\'s', bad.length === 0, bad);
-          console.log('Additional setting texture sets:', Object.keys(on.s64).filter((k) => !(k in ref)).join(', ') || 'none'); }
+        if (!ref) {
+          const why = 'no list for ' + key + ' in ' + refFile + '; the observed hashes are in ' + obsFile + ': copy them into the reference under "' + key + '"';
+          if (process.env.CI && E2E.isChromium) check('texture detail: ' + px + ' px texture hashes against main exist for ' + key, false, why);
+          else E2E.skip(px + ' px texture hashes against main', why);
+        } else {
+          const bad = Object.keys(ref).filter((k) => ref[k] !== sets[k]);
+          check('texture detail: all ' + Object.keys(ref).length + ' settings\' ' + px + ' px texture sets, ripple frames included, equal main\'s', bad.length === 0, bad);
+          console.log('Additional setting texture sets (' + px + ' px):', Object.keys(sets).filter((k) => !(k in ref)).join(', ') || 'none');
+        }
       }
     }
   }

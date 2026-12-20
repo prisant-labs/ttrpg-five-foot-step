@@ -7,6 +7,12 @@ import { joinedSections, sectionFiles } from "../scripts/vite-sections.mjs";
 const read = (f: string) => fs.readFileSync(f, "utf8");
 const OPENER = '<script>\n(() => {\n"use strict";\n'; // the last three lines of legacy/head.html
 const MODULE_TAG = '<script type="module" src="/src/editor/entry.js"></script>\n';
+// The tail of index.html is legacy/foot.html without its first line, the "</script>" that closes the inline editor script.
+const tail = () => {
+  const foot = read("legacy/foot.html");
+  expect(foot.startsWith("</script>\n")).toBe(true);
+  return foot.slice("</script>\n".length);
+};
 
 describe("index.html", () => {
   const head = read("legacy/head.html");
@@ -17,9 +23,9 @@ describe("index.html", () => {
     expect(head.split(OPENER).length).toBe(2);
   });
 
-  it("holds exactly one module script tag, then the two closing tags", () => {
+  it("holds exactly one module script tag, then the tail of legacy/foot.html", () => {
     expect(index.split("<script").length - 1).toBe(1);
-    expect(index.endsWith(MODULE_TAG + "</body>\n</html>\n")).toBe(true);
+    expect(index.endsWith(MODULE_TAG + tail())).toBe(true);
   });
 
   it("is equal to legacy/head.html above its last three lines, byte for byte", () => {

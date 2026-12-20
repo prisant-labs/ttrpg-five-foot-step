@@ -163,13 +163,15 @@ async function shoot(input, label) {
   let a, b;
   const di = args.indexOf('--detail');
   if (di >= 0) { // --detail high | normal, removed from the arguments before the rest are read
+    if (args[di + 1] === undefined) throw new Error('--detail needs a value: normal or high');
     if (!['normal', 'high'].includes(args[di + 1])) throw new Error('--detail takes normal or high');
     DETAIL = args[di + 1]; args.splice(di, 2);
   }
   if (DETAIL === 'high') ROWS = ROWS_HIGH;
   console.log('detail pinned: ' + DETAIL + ' (rows ' + ROWS.join(', ') + ')');
   const ci = args.indexOf('--candidate');
-  if (ci >= 0 && args[ci + 1]) {
+  if (ci >= 0 && !args[ci + 1]) throw new Error('--candidate needs a value: a built .html file or a build folder such as dist');
+  if (ci >= 0) {
     const ref = args[0] === '--ref' && args[1] ? args[1] : baselineFromFile();
     console.log('baseline named by ' + (args[0] === '--ref' ? '--ref' : 'scripts/fp-ab.baseline') + ': ' + ref);
     a = buildAt(ref);
@@ -194,7 +196,10 @@ async function shoot(input, label) {
   }
   if (A.errs.length || B.errs.length) console.log('page errors', A.errs, B.errs);
   console.log(`fp-ab: ${same} identical, ${diff} different (${Object.keys(A.res).length} map x row combinations, 4 frames each)`);
-  process.exitCode = diff || A.errs.length || B.errs.length ? 1 : 0;
+  const MIN_COMBOS = 60; // 15 sample maps x 4 row counts: fewer means maps or rows went missing and the comparison proves less than it claims
+  const compared = same + diff;
+  if (compared < MIN_COMBOS) console.log('fp-ab: only ' + compared + ' map x row combinations were compared; at least ' + MIN_COMBOS + ' are required');
+  process.exitCode = diff || A.errs.length || B.errs.length || compared < MIN_COMBOS ? 1 : 0;
 })().catch((e) => { console.error('FAILED', e.message || e); process.exitCode = 1; }).finally(() => {
   for (const t of temps) try { fs.rmSync(t, { recursive: true, force: true }); } catch (e) { /* temp files only */ }
 });

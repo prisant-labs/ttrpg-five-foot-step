@@ -10,7 +10,8 @@ export default defineConfig({
     // CSS only: it keeps the inline style block of index.html byte for byte equal to head.html's. JavaScript is still minified.
     cssMinify: false,
     chunkSizeWarningLimit: 1600,
-    rolldownOptions: {},
+    // No module preload polyfill: the page has no dynamic import to preload, and the polyfill would add text to the bundle for nothing.
+    modulePreload: { polyfill: false },
   },
   test: {
     environment: "node",
