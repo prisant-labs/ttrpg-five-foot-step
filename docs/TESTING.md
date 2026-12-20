@@ -26,9 +26,8 @@ It runs the type-check, all unit tests (including the generator fingerprints), t
 | Situation | Command | Why |
 |---|---|---|
 | Any change, before every commit | `npm run check` | Type-check, unit tests, fingerprints and both builds. This is the same gate CI uses. |
-| You edited `src/core/model.js`, `library.js`, `history.js` or `generators.js` | `npm run check` | The editor and the phase 2 app import these files directly, so there is no copy to regenerate. |
+| You edited `src/core/model.js`, `library.js`, `history.js` or `generators.js` | `npm run check` | The editor and the unit tests import these files directly, so there is no copy to regenerate. |
 | The change is visible (an icon, a sprite, a look, a panel, a tool) | `npm run e2e`, then open the screenshots in `e2e/out/` | The scripts only prove nothing crashed. A person has to look at the pictures. |
-| You touched the phase 2 app in `src/` | `npm run check` | Type-check, unit tests and the phase 2 build. No browser test runs the phase 2 app now: `npm run e2e:app` was removed. |
 | You added a floor, object, prebuilt or setting | `npm run check`, then `npm run e2e` | No count needs a new number: `tests/core.test.ts` checks the frozen base list and unique ids, and each lane pins its own additions in its own test file. The new art appears on the growing contact sheets (`x-icons-new-*`, `x-sprites-new`, `x-prefabs-new`). See [Adding content](ROADMAP.md). |
 | You changed a generator, or anything a generator calls | `npm run gen-ab` | Every base setting must generate the same maps as `main` over the whole map-sweep matrix, ids included. It should print `0 different`. See [Generator A/B check](#generator-ab-check). |
 | You changed a generator on purpose, and the owner asked for it | Follow [The exact steps](#the-exact-steps): update `generators.json`, paste the new hash over `FROZEN_SHA256`, add a `CHANGELOG.md` line | Old seeds now give different maps. `npm run fingerprints:update` alone is refused by the frozen hash. See [Fingerprints in depth](#fingerprints-in-depth). |
@@ -185,7 +184,7 @@ The self-check is a list of thirteen acceptance checks that run inside the phase
 
 The self-check exists for the cases the Vitest suite cannot reach. Checks 1, 4 and 13 start from the map that is open in the page, so they run inside the real editor. Checks 5 and 6 need the editor's `ICONS` and `SPRITES` tables, which live in browser-only files (`04-render2d.js` and `05-raycaster.js`). That is why AGENTS.md rule 6 says the self-check fails when an object lacks a 2D icon or a first-person form.
 
-The phase 2 app has no self-check. The self-check is a phase 1 feature.
+The self-check is a feature of the editor.
 
 ### Browser tests (Playwright)
 
@@ -516,7 +515,7 @@ The phase 1 editor is built from nine files, but only four of them are the share
 
 | Where the logic lives | How to test it |
 |---|---|
-| `src/core/model.js`, `library.js`, `history.js`, `generators.js` | Write a Vitest test. It imports the core through `src/core`, and the phase 2 app gets the logic for free. |
+| `src/core/model.js`, `library.js`, `history.js`, `generators.js` | Write a Vitest test. It imports the core through `src/core`, the same modules the editor uses. |
 | `legacy/03-editor.js`, `04-render2d.js`, `05-raycaster.js`, `07-ui.js`, `08-io.js` | Only a browser test can reach it, because these files need the DOM, a canvas or the page. |
 
 So when you write new logic, prefer to put the pure part, such as a calculation, a rule or a data transform, in a core file. Keep the DOM part thin. A test that runs in Vitest in a second is cheaper and less flaky than a browser script.

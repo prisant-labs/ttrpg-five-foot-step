@@ -19,10 +19,10 @@ This document says how Five Foot Step is built, for a reader who has not seen th
 Five Foot Step is two apps and one viewer that share one save format.
 
 - The **phase 1 editor** is the product. Nine plain JavaScript files and one HTML file are joined end to end into a single HTML file. It has no dependencies, no build tools beyond `cat`, and makes no network requests.
-- The **React phase 2 app** was retired in R1.3 F4. Only the generated core, its types and `nav.ts` remain in `src/`.
+- The **React phase 2 app** was retired in R1.3 F4. The core modules, their types and `nav.ts` stay in `src/`.
 - The **Bird's-eye viewer** is a separate three.js page. The editor shows it in a frame on the website.
 
-All three read the same map: one plain JSON object with no renderer in it. Four of the nine phase 1 files hold the data logic and touch no page elements. Those four are copied into one generated module, which the phase 2 app and the unit tests import.
+All three read the same map: one plain JSON object with no renderer in it. Four of the nine phase 1 files hold the data logic and touch no page elements. Those four are ES modules in `src/core/`, which the editor and the unit tests import.
 
 ## The shape of the system
 

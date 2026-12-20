@@ -11,7 +11,7 @@ All art is generated in code. The editor makes no network requests and needs no 
 | Piece | Where | State |
 |---|---|---|
 | **Phase 1 editor** | `legacy/` | The finished tool. Nine plain-JS sections are built by Vite into a static folder (`index.html` plus `assets/`) with a 2D editor, a first-person view, map generators and a prebuilt-room library. |
-| **Shared core** | `src/core/` | The generated data core and its TypeScript types, which the unit tests import. The React phase 2 app that once sat beside it was retired. |
+| **Shared core** | `src/core/` | The data core (four ES modules) and its TypeScript types, which the editor and the unit tests import. The React phase 2 app that once sat beside it was retired. |
 | **Prototypes** | `prototypes/` | The Style Lab, which compares six visual looks, is kept for reference only. The three.js 3D Spike is the Bird's-eye viewer, and it ships on the website. |
 
 Both apps share one data core and one save format, schema v2 ([docs/SCHEMA.md](docs/SCHEMA.md)). The content library holds more than 20 floors, more than 230 objects including creature tokens, more than 30 settings, more than 45 prebuilt rooms and scenes, and 15 sample maps.
