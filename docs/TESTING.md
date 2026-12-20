@@ -525,7 +525,7 @@ So when you write new logic, prefer to put the pure part, such as a calculation,
 
 After you edit a core file, run `npm run sync-core` so the test sees your change. CI fails if you forget.
 
-Phase 2 code in TypeScript, such as `src/core/nav.ts` and `src/render3d/buildLevel.ts`, is tested directly in Vitest. `tests/core.test.ts` already does this for navigation and the 3D mesh builder.
+TypeScript code such as `src/core/nav.ts` is tested directly in Vitest. `tests/core.test.ts` already does this for navigation.
 
 ### Time-based animation in browser tests
 
