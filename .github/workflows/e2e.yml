@@ -53,6 +53,42 @@ jobs:
           # A rerun of a failed shard (gh run rerun --failed) uploads the same name again.
           overwrite: true
 
+  # The Vite build (dist/) runs the same suite in its own Chromium shards, beside the old build's shards: one job running both builds would pass
+  # the 20-minute step limit. FFS_E2E_TARGET=vite makes e2e/run-suite.cjs build and test dist/. The artifact names start with e2e-out-vite-, so the
+  # old shards' download pattern (e2e-out-chromium-*) never picks them up. The gather job compares the two builds' screenshots, pair by pair.
+  chromium-vite:
+    name: e2e (chromium vite ${{ matrix.shard }}/2)
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
+    env:
+      E2E_SHARD: ${{ matrix.shard }}/2
+      FFS_E2E_TARGET: vite
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - name: Install Chromium
+        run: npx playwright install --with-deps --no-shell chromium
+      - name: Phase 1 editor, Vite build (Chromium shard ${{ matrix.shard }}/2)
+        timeout-minutes: 20
+        run: npm run e2e
+      - name: Upload screenshots
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: e2e-out-vite-chromium-${{ matrix.shard }}
+          path: e2e/out/
+          retention-days: 14
+          if-no-files-found: warn
+          overwrite: true
+
   # Firefox and WebKit run the behaviour checks only. WebKit is sharded like Chromium; Firefox stays one job.
   other:
     name: e2e (${{ matrix.browser }}${{ matrix.shards > 1 && format(' {0}/{1}', matrix.shard, matrix.shards) || '' }})
@@ -118,10 +154,12 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
   # Puts every Chromium shard's screenshots in one folder, runs the one comparison with e2e/reference/, and uploads e2e-screenshots with its
-  # diff/ folder (the artifact name and folder scripts/fetch-screenshots.mjs needs). It runs when a shard failed, and fails then too.
+  # diff/ folder (the artifact name and folder scripts/fetch-screenshots.mjs needs). It also downloads the Vite build's shards into
+  # e2e/out-vite and compares each of the 18 screenshot pairs, old build against Vite build, with no tolerance; a differing pair gets a diff
+  # image in diff/vite-vs-old/. It runs when a shard failed, and fails then too.
   gather:
     name: e2e (chromium screenshots)
-    needs: chromium
+    needs: [chromium, chromium-vite]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -138,10 +176,22 @@ jobs:
           pattern: e2e-out-chromium-*
           path: e2e/out
           merge-multiple: true
+      - name: Download the Vite build's Chromium shards' screenshots
+        id: download-vite
+        continue-on-error: true
+        uses: actions/download-artifact@v8
+        with:
+          pattern: e2e-out-vite-chromium-*
+          path: e2e/out-vite
+          merge-multiple: true
       - name: Compare with the reference images
         id: compare
         continue-on-error: true
         run: node e2e/compare-screenshots.mjs
+      - name: Compare the old build with the Vite build, pair by pair (no tolerance)
+        id: pairs
+        continue-on-error: true
+        run: node e2e/compare-screenshots.mjs --pair e2e/out e2e/out-vite
       - name: Upload screenshots
         id: upload
         uses: actions/upload-artifact@v7
@@ -172,6 +222,16 @@ jobs:
               echo "- none"
             fi
             echo
+            if ls e2e/out/diff/vite-vs-old/*.png >/dev/null 2>&1; then
+              echo "### Screenshots where the Vite build differs from the old build"
+              echo
+              echo "Each is in the artifact's diff/vite-vs-old/ folder. No tolerance is allowed here: the two builds must draw the same pixels."
+              echo
+              for f in e2e/out/diff/vite-vs-old/*.png; do echo "- $(basename "$f")"; done
+            else
+              echo "Every screenshot pair is identical between the old build and the Vite build, or the pair comparison reported a missing image (see its step)."
+            fi
+            echo
             if ls e2e/out/diff/*.png >/dev/null 2>&1; then
               echo "### Screenshots that differ from their reference images"
               echo
@@ -183,9 +243,9 @@ jobs:
             fi
           } >> "$GITHUB_STEP_SUMMARY"
       - name: Fail when a shard or the comparison failed
-        if: ${{ needs.chromium.result != 'success' || steps.compare.outcome != 'success' }}
+        if: ${{ needs.chromium.result != 'success' || needs.chromium-vite.result != 'success' || steps.compare.outcome != 'success' || steps.pairs.outcome != 'success' }}
         run: |
-          echo "Chromium shards: ${{ needs.chromium.result }}; screenshot comparison: ${{ steps.compare.outcome }}"
+          echo "Chromium shards: ${{ needs.chromium.result }}; Vite shards: ${{ needs.chromium-vite.result }}; reference comparison: ${{ steps.compare.outcome }}; pair comparison: ${{ steps.pairs.outcome }}"
           exit 1
 
   # First person at Normal detail must draw the same pixels as the commit frozen in scripts/fp-ab.baseline. While that file says main, there is

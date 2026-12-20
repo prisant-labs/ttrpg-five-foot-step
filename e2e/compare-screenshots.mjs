@@ -13,6 +13,14 @@
 // By hand: gh run download <run id> -n e2e-screenshots -D _local/ci-shots/pr<NN>, then
 //   npm run screenshots:accept -- _local/ci-shots/pr<NN>
 // Never accept screenshots taken on Windows or macOS: the script refuses unless they come from a folder you name.
+//
+// Pair mode: node e2e/compare-screenshots.mjs --pair <old build's folder> <Vite build's folder>
+// Compares each listed screenshot of the old build with the same screenshot of the Vite build, pixel for pixel, with no tolerance at all
+// (decoded RGBA bytes must be equal). It runs on any operating system, because both sides come from one machine and one browser. A pair
+// fails when the pixels differ, the sizes differ, or either image is missing. Each differing pair gets a diff image (changed pixels in red)
+// in <old folder>/diff/vite-vs-old/, a subfolder so scripts/fetch-screenshots.mjs never mistakes it for a reference difference.
+// The one exception to "every pixel": the frames-per-second readout of the first-person views (FPS_BOX), a live number that differs between two
+// runs of one build (2026-12-19, locally: 61 against 63 fps). It is covered on both sides before the comparison, and nothing else is.
 import fs from "node:fs";
 import path from "node:path";
 import { PNG } from "pngjs";
@@ -45,6 +53,15 @@ const SHOTS = [
   { file: "fp-high-village.png", what: "first person at High detail, 720 rows, at the village start", max: FIRST_PERSON },
 ];
 
+// The first-person top line ("... 63 fps") is right-aligned at the same place in every first-person screenshot (#fpTop in legacy/head.html).
+// This box covers its fps digits, with room for a third digit. The pair comparison covers it in the first-person shots only.
+const FPS_BOX = { x0: 1364, y0: 264, x1: 1420, y1: 298 };
+function covered(png, box) {
+  const c = Buffer.from(png.data);
+  for (let y = box.y0; y < Math.min(box.y1, png.height); y++) for (let x = box.x0; x < Math.min(box.x1, png.width); x++) c.fill(0, (y * png.width + x) * 4, (y * png.width + x) * 4 + 4);
+  return c;
+}
+
 const args = process.argv.slice(2);
 
 if (args[0] === "--accept") {
@@ -66,6 +83,34 @@ if (args[0] === "--accept") {
   const listed = new Set(SHOTS.map((s) => s.file));
   for (const f of fs.readdirSync(REF)) if (f.endsWith(".png") && !listed.has(f)) { fs.unlinkSync(path.join(REF, f)); console.log("removed " + f + " (no longer compared)"); }
   process.exit(missing ? 1 : 0);
+}
+
+if (args[0] === "--pair") {
+  const [oldDir, viteDir] = [args[1], args[2]];
+  if (!oldDir || !viteDir) { console.error("Usage: node e2e/compare-screenshots.mjs --pair <old build folder> <Vite build folder>"); process.exit(2); }
+  const pairDiff = path.join(oldDir, "diff", "vite-vs-old");
+  fs.rmSync(pairDiff, { recursive: true, force: true });
+  let bad = 0;
+  const failPair = (s, why) => { bad++; console.error("FAIL  " + s.file.padEnd(26) + why + "  (" + s.what + ")"); };
+  for (const s of SHOTS) {
+    const fa = path.join(oldDir, s.file), fb = path.join(viteDir, s.file);
+    if (!fs.existsSync(fa)) { failPair(s, "missing from the old build's folder " + oldDir); continue; }
+    if (!fs.existsSync(fb)) { failPair(s, "missing from the Vite build's folder " + viteDir); continue; }
+    const a = PNG.sync.read(fs.readFileSync(fa)), b = PNG.sync.read(fs.readFileSync(fb));
+    if (a.width !== b.width || a.height !== b.height) { failPair(s, `size differs: old ${a.width}x${a.height}, Vite ${b.width}x${b.height}`); continue; }
+    const da = s.max === FIRST_PERSON ? covered(a, FPS_BOX) : a.data, db = s.max === FIRST_PERSON ? covered(b, FPS_BOX) : b.data;
+    if (Buffer.compare(da, db) === 0) { console.log("same  " + s.file.padEnd(26) + "0 pixels differ"); continue; }
+    const diff = new PNG({ width: a.width, height: a.height });
+    pixelmatch(da, db, diff.data, a.width, a.height, { threshold: 0 });
+    let n = 0;
+    for (let i = 0; i < da.length; i += 4) if (da[i] !== db[i] || da[i + 1] !== db[i + 1] || da[i + 2] !== db[i + 2] || da[i + 3] !== db[i + 3]) n++;
+    fs.mkdirSync(pairDiff, { recursive: true });
+    fs.writeFileSync(path.join(pairDiff, s.file), PNG.sync.write(diff));
+    failPair(s, `${n} pixels differ between the old build and the Vite build; see ${pairDiff}/${s.file}`);
+  }
+  if (bad) { console.error(`\n${bad} of ${SHOTS.length} screenshot pairs are not identical.`); process.exit(1); }
+  console.log(`\nAll ${SHOTS.length} screenshot pairs are identical (old build against Vite build, no tolerance).`);
+  process.exit(0);
 }
 
 const mode = process.env.SCREENSHOTS || (process.platform === "linux" ? "compare" : "skip");

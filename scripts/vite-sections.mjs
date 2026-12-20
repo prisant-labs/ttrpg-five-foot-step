@@ -6,7 +6,6 @@ import fs from "node:fs";
 import path from "node:path";
 
 const ROOT = path.resolve(import.meta.dirname, "..");
-const ID = "virtual:editor-sections";
 const OPEN = '(() => {\n"use strict";\n';
 
 /** The section files, read from the cat line of scripts/build-legacy.sh. */
@@ -23,16 +22,18 @@ export function joinedSections() {
   return OPEN + sectionFiles().map((f) => fs.readFileSync(path.join(ROOT, f), "utf8")).join("");
 }
 
+// src/editor/entry.js is an empty module on disk. Its text is replaced by the joined sections as Vite loads it, so no import names a module that
+// dependency-cruiser cannot resolve (npm run check:deps fails on an import of a virtual id).
+const ENTRY = path.join(ROOT, "src/editor/entry.js");
+
 export function editorSections() {
   return {
     name: "editor-sections",
-    resolveId(id) {
-      return id === ID ? "\0" + ID : null;
-    },
-    load(id) {
-      if (id !== "\0" + ID) return null;
+    enforce: "pre",
+    transform(code, id) {
+      if (path.resolve(id.split("?")[0]) !== ENTRY) return null;
       for (const f of sectionFiles()) this.addWatchFile(path.join(ROOT, f));
-      return joinedSections();
+      return { code: joinedSections(), map: null };
     },
   };
 }
