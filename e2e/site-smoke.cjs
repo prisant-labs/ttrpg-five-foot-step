@@ -2,7 +2,7 @@
 // It builds the site, serves _site/ at /ttrpg-five-foot-step/ from a small server of its own (Pages serves a project site under its repository
 // name, so a page that used a root-relative address would work on a plain local server and break there), and checks:
 //   1. the editor at /ttrpg-five-foot-step/ loads with no console error or page error, its assets come from under that path, and its self-check passes;
-//   2. the 3D page at /ttrpg-five-foot-step/prototypes/spike3d/ loads with no page error;
+//   2. the 3D page at /ttrpg-five-foot-step/birdseye/ loads with no page error, and /ttrpg-five-foot-step/prototypes/spike3d/ (the address the editor opens) redirects to it with its query string;
 //   3. /ttrpg-five-foot-step/next/ redirects to the editor.
 // It does not publish anything. The port comes from FFS_E2E_PORT (default 4791), like the other scripts; the server refuses a taken port.
 // Prints PASS/FAIL lines, exits non-zero on any failure.
@@ -83,10 +83,16 @@ function serveSite(port) {
       const errors = [], failedRequests = [];
       page.on('pageerror', (e) => errors.push('pageerror: ' + e.message));
       page.on('response', (r) => { if (r.status() >= 400) failedRequests.push(r.status() + ' ' + r.url()); });
-      const res = await page.goto(server.origin + BASE + 'prototypes/spike3d/');
+      // The redirect page replaces itself from its head, so page.goto can return null when the new page arrives first (Firefox on CI, 2026-12-20).
+      // Its status is read with a plain request, which runs no script; the navigation below checks where the browser ends up.
+      const res = await page.request.get(server.origin + BASE + 'prototypes/spike3d/?embed=1', { maxRedirects: 0 });
+      await page.goto(server.origin + BASE + 'prototypes/spike3d/?embed=1', { waitUntil: 'commit' });
+      await page.waitForURL((u) => u.pathname === BASE + 'birdseye/index.html', { timeout: 10000 }).catch(() => {});
+      check('3D page: /ttrpg-five-foot-step/prototypes/spike3d/ redirects to birdseye/index.html and keeps the query string', new URL(page.url()).pathname === BASE + 'birdseye/index.html' && new URL(page.url()).search === '?embed=1', page.url());
       await page.waitForLoadState('load');
       await page.waitForTimeout(500);
       check('3D page: /ttrpg-five-foot-step/prototypes/spike3d/ answers 200', res && res.status() === 200, res && res.status());
+      await page.waitForFunction(() => document.querySelectorAll('canvas').length > 0 && window.Spike, null, { timeout: 15000 }).catch(() => {});
       const info = await page.evaluate(() => ({ title: document.title, canvases: document.querySelectorAll('canvas').length }));
       check('3D page: it has a title and draws into a canvas', info.title.length > 0 && info.canvases > 0, info);
       // Firefox in CI has no WebGL, so the 3D page cannot make its context there (as in editor-birdseye-photo.cjs).
@@ -94,7 +100,7 @@ function serveSite(port) {
       const hasWebGL = await page.evaluate(() => { const c = document.createElement('canvas'); const gl = c.getContext('webgl2') || c.getContext('webgl'); if (gl) gl.getExtension('WEBGL_lose_context')?.loseContext(); return !!gl; });
       const pageErrors = hasWebGL ? errors : errors.filter((e) => !/Error creating WebGL context/.test(e));
       if (!hasWebGL) console.log('3D page: this browser has no WebGL context here, so "Error creating WebGL context" is expected and not counted');
-      check('3D page: no page error and no failed request (vendor scripts and sample maps load from under the path)', pageErrors.length === 0 && failedRequests.length === 0, { errors, failedRequests, hasWebGL });
+      check('3D page: no page error and no failed request (the page script and the sample maps load from under the path)', pageErrors.length === 0 && failedRequests.length === 0, { errors, failedRequests, hasWebGL });
       await page.screenshot({ path: 'e2e/out/site-smoke-spike3d.png' });
       await page.close();
     }

@@ -1,18 +1,17 @@
 import { describe, expect, it } from "vitest";
-import { readFileSync } from "node:fs";
 import { SETTINGS } from "../src/core";
 import { sectionSource } from "./helpers/section-source";
 
-// The Bird's-eye page (prototypes/spike3d/index.html) draws the overview in ink when the editor's style is Parchment (#99). It has no access to the
+// The Bird's-eye page (src/birdseye/ink.js) draws the overview in ink when the editor's style is Parchment (#99). It has no access to the
 // editor's settings, so it carries each setting's paper and ink in a table of its own, PARCHMENT. This file keeps that table in step with
 // src/core/model.js: a new setting fails here until its row is added, instead of showing the fallback paper in the 3D view.
-const page = readFileSync(new URL("../prototypes/spike3d/index.html", import.meta.url), "utf8");
+const page = sectionSource("Birdseye");
 const render2d = sectionSource("Render2D");
 
 /** The page's table: setting id to "paper" then "ink", each six hex digits with no #. */
 function pageTable(): { rows: Record<string, string>; fallback: string } {
   const m = /const PARCHMENT = \{([^}]*)\}, PARCHMENT_DEFAULT = "([0-9a-f]{6})" \+ "([0-9a-f]{6})";/.exec(page);
-  if (!m) throw new Error("the PARCHMENT table in prototypes/spike3d/index.html was not found");
+  if (!m) throw new Error("the PARCHMENT table in the Bird's-eye page (src/birdseye/ink.js) was not found");
   const rows: Record<string, string> = {};
   for (const r of m[1].split(",")) {
     const k = /^\s*([a-z_]+): "([0-9a-f]{12})"\s*$/.exec(r);

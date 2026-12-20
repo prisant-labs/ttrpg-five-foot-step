@@ -1,3 +1,4 @@
+import { resolve } from "node:path";
 import { defineConfig } from "vitest/config";
 import { editorSections } from "./scripts/vite-sections.mjs";
 
@@ -6,6 +7,12 @@ import { editorSections } from "./scripts/vite-sections.mjs";
 export default defineConfig({
   plugins: [editorSections()],
   base: "./",
+  // Two pages: the editor (index.html) and the Bird's-eye view (birdseye/index.html, built from src/birdseye/, stage R1.8 BE1). Vite 8 takes a list of
+  // html files in the top-level `input` option (build.rolldownOptions.input would override it for the build only), and writes birdseye/index.html under dist/.
+  input: {
+    index: resolve(import.meta.dirname, "index.html"),
+    birdseye: resolve(import.meta.dirname, "birdseye/index.html"),
+  },
   build: {
     // CSS only: it keeps the inline style block of index.html as it is written. JavaScript is still minified.
     cssMinify: false,
