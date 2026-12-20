@@ -17,7 +17,7 @@ permissions:
 
 jobs:
   # Chromium runs as shards so the step stays well inside its limit. A shard runs its share of the scripts in e2e/run-suite.cjs (E2E_SHARD,
-  # "N/M") against the Vite build (FFS_E2E_TARGET: vite, the default; run-suite builds dist/ first) and uploads its screenshots under its own
+  # "N/M") against the Vite build (run-suite builds dist/ first) and uploads its screenshots under its own
   # name. The gather job compares them with e2e/reference/ once.
   chromium:
     name: e2e (chromium ${{ matrix.shard }}/2)
@@ -28,7 +28,6 @@ jobs:
         shard: [1, 2]
     env:
       E2E_SHARD: ${{ matrix.shard }}/2
-      FFS_E2E_TARGET: vite
     # Locally one browser's phase 1 run takes about 7 minutes (2026-12-14), and CI about 1.6 times as long; a hang should fail fast with its log, not hold a runner.
     timeout-minutes: 30
     steps:
@@ -38,6 +37,18 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
       - run: npm ci
+      # Playwright's own CI page does not recommend caching browsers: restoring the cache takes about as long as downloading them, and the
+      # system packages that --with-deps installs cannot be cached. This cache is kept anyway, keyed by the installed Playwright version
+      # (read from package-lock.json) and the OS, so a new Playwright release gets fresh browsers. The install step below still runs every
+      # time: with the browsers cached it skips the download and installs only the system packages.
+      - name: Read the Playwright version
+        id: playwright
+        run: echo "version=$(node -p "require('./package-lock.json').packages['node_modules/playwright'].version")" >> "$GITHUB_OUTPUT"
+      - name: Cache Playwright's browsers
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-chromium-${{ steps.playwright.outputs.version }}
       # Full Chromium only, because the scripts launch channel "chromium" and the headless shell hangs in first person.
       - name: Install Chromium
         run: npx playwright install --with-deps --no-shell chromium
@@ -81,7 +92,6 @@ jobs:
           - { browser: webkit, shard: 2, shards: 2, artifact: e2e-out-webkit-2 }
     env:
       E2E_SHARD: ${{ matrix.shards > 1 && format('{0}/{1}', matrix.shard, matrix.shards) || '' }}
-      FFS_E2E_TARGET: vite
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
@@ -90,6 +100,15 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
       - run: npm ci
+      # Browser cache, keyed as in the Chromium job.
+      - name: Read the Playwright version
+        id: playwright
+        run: echo "version=$(node -p "require('./package-lock.json').packages['node_modules/playwright'].version")" >> "$GITHUB_OUTPUT"
+      - name: Cache Playwright's browsers
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ matrix.browser }}-${{ steps.playwright.outputs.version }}
       # Firefox and WebKit are Playwright's own builds. WebKit approximates Safari but is not Safari.
       - name: Install ${{ matrix.browser }}
         run: npx playwright install --with-deps ${{ matrix.browser }}
@@ -248,6 +267,17 @@ jobs:
           cache: npm
       - if: steps.baseline.outputs.run == 'true'
         run: npm ci
+      # Browser cache, keyed as in the Chromium job.
+      - if: steps.baseline.outputs.run == 'true'
+        name: Read the Playwright version
+        id: playwright
+        run: echo "version=$(node -p "require('./package-lock.json').packages['node_modules/playwright'].version")" >> "$GITHUB_OUTPUT"
+      - if: steps.baseline.outputs.run == 'true'
+        name: Cache Playwright's browsers
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-chromium-${{ steps.playwright.outputs.version }}
       # fp-ab launches Playwright's full Chromium (channel "chromium"), as the browser tests do.
       - if: steps.baseline.outputs.run == 'true'
         name: Install Chromium
