@@ -1,0 +1,11 @@
+{
+  "$schema": "https://unpkg.com/knip@6/schema.json",
+  // Entries are the files something runs by name: the two Vite pages' scripts (index.html loads src/editor/entry.js, birdseye/index.html loads src/birdseye/main.js; knip cannot follow the second page from vite.config.ts), the scripts and browser tests, and the unit tests.
+  "entry": ["src/editor/entry.js", "src/birdseye/main.js", "scripts/*.{mjs,cjs}", "scripts/lib/section-names.mjs", "e2e/*.{cjs,mjs}", "tests/**/*.test.ts", "tests/section-deps/cli.mjs"],
+  "project": ["src/**/*.{ts,tsx}", "scripts/**/*.{mjs,cjs}", "e2e/**/*.{cjs,mjs}", "tests/**/*.{ts,mjs}"],
+  "ignore": ["tests/fixtures/**"],
+  // src/core/ is generated-adjacent shared core that this check may not edit: nav.ts exports PLAYER_RADIUS for the paused phase 2 app, and only nav.ts uses it today.
+  "ignoreIssues": { "src/core/nav.ts": ["exports"] },
+  // oxlint and dependency-cruiser run from npm scripts. three and @types/three are the planned Bird's-eye dependency (R1.8 BE2), and three-r128 is the one the Bird's-eye pages import now (knip reads the alias as the package three): BE4 removes three-r128.
+  "ignoreDependencies": ["oxlint", "dependency-cruiser", "three", "@types/three", "three-r128"]
+}

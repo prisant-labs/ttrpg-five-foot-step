@@ -59,7 +59,7 @@ interface Section {
   exportNames: Set<string>;
   imports: Map<string, { spec: string; imported: string }>;
 }
-export interface Ref { from: string; to: string; name: string; member: string; line: number; via: string; file: string }
+interface Ref { from: string; to: string; name: string; member: string; line: number; via: string; file: string }
 export interface Audit {
   layout: Record<string, { kind: "joined" | "module"; file: string }>;
   joinedRoles: Role[];

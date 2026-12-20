@@ -2,8 +2,8 @@
 // Plain JavaScript on purpose: the script runs under plain node. Change the matrix here and nowhere else.
 // Changing it moves tests/sweep/known-failures.txt, so it needs the owner's yes.
 
-export const SEEDS = ["sweep-a", "sweep-b", "sweep-c"];
-export const SIZES = [[5, 5], [6, 6], [7, 7], [8, 8], [12, 12], [20, 20], [30, 30], [60, 60], [40, 12], [9, 30]];
+const SEEDS = ["sweep-a", "sweep-b", "sweep-c"];
+const SIZES = [[5, 5], [6, 6], [7, 7], [8, 8], [12, 12], [20, 20], [30, 30], [60, 60], [40, 12], [9, 30]];
 
 /**
  * Every case for one setting. `Generators` is passed in because the script loads two copies of the core.
