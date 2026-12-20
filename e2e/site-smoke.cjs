@@ -89,7 +89,12 @@ function serveSite(port) {
       check('3D page: /ttrpg-five-foot-step/prototypes/spike3d/ answers 200', res && res.status() === 200, res && res.status());
       const info = await page.evaluate(() => ({ title: document.title, canvases: document.querySelectorAll('canvas').length }));
       check('3D page: it has a title and draws into a canvas', info.title.length > 0 && info.canvases > 0, info);
-      check('3D page: no page error and no failed request (vendor scripts and sample maps load from under the path)', errors.length === 0 && failedRequests.length === 0, { errors, failedRequests });
+      // Firefox in CI has no WebGL, so the 3D page cannot make its context there (as in editor-birdseye-photo.cjs).
+      // Only then is that one page error expected; every other page error and every failed request still fails the check.
+      const hasWebGL = await page.evaluate(() => { const c = document.createElement('canvas'); const gl = c.getContext('webgl2') || c.getContext('webgl'); if (gl) gl.getExtension('WEBGL_lose_context')?.loseContext(); return !!gl; });
+      const pageErrors = hasWebGL ? errors : errors.filter((e) => !/Error creating WebGL context/.test(e));
+      if (!hasWebGL) console.log('3D page: this browser has no WebGL context here, so "Error creating WebGL context" is expected and not counted');
+      check('3D page: no page error and no failed request (vendor scripts and sample maps load from under the path)', pageErrors.length === 0 && failedRequests.length === 0, { errors, failedRequests, hasWebGL });
       await page.screenshot({ path: 'e2e/out/site-smoke-spike3d.png' });
       await page.close();
     }
