@@ -22,13 +22,13 @@ You need Node 22 (`.nvmrc`) and npm.
 
 ```
 npm ci
-npm run check          # type-check, the unit tests, both builds
-npm run build-legacy   # phase 1 editor into dist-legacy/gridwalk.html; open it in a desktop browser
+npm run check          # type-check, the unit tests, the Vite build, the size and import-rule checks (and the old one-file build, until C1 deletes it)
+npm run build          # the phase 1 editor into dist/ (index.html + assets/); serve dist/ with any static server, or open it from the site
 npm run dev            # phase 2 app; open the URL it prints
 npm run build:site     # the whole website into _site/
 ```
 
-`npm run check` should end with every test passing and the line `dist-legacy/gridwalk.html: ... bytes (budget 1500000)`. In the editor, the setting picker opens first: click a setting card and **Create map** for a generated starter layout, or the **Blank canvas** card (a section of its own, not one of the settings) for an empty grid. Then press **Tab** to walk it in first person and **Esc** to come back. The **?** button opens the shortcuts. The gear button opens **Preferences**, with the **First-person detail** setting described under Controls below.
+`npm run check` should end with every test passing and the line `check:size passed: every file is within its budget`. In the editor, the setting picker opens first: click a setting card and **Create map** for a generated starter layout, or the **Blank canvas** card (a section of its own, not one of the settings) for an empty grid. Then press **Tab** to walk it in first person and **Esc** to come back. The **?** button opens the shortcuts. The gear button opens **Preferences**, with the **First-person detail** setting described under Controls below.
 
 Browser tests use Playwright. CI runs them on every pull request that changes more than docs, and you can run them yourself:
 
@@ -41,11 +41,11 @@ They print results and write screenshots to `e2e/out/`, including contact sheets
 
 ## Website
 
-`npm run build:site` builds the phase 1 editor and assembles one static site in `_site/`. The phase 2 app is not published. Every page uses relative paths, so the site works at a domain root or under a subpath.
+`npm run build:site` builds the phase 1 editor with Vite and assembles one static site in `_site/` (the editor at `/` is `dist/`: an `index.html` and its `assets/` folder). The phase 2 app is not published. Every page uses relative paths, so the site works at a domain root or under a subpath.
 
 | Path | What is there |
 |---|---|
-| `/` | The phase 1 editor, the tool to use at the table |
+| `/` | The phase 1 editor (the Vite build), the tool to use at the table |
 | `/next/` | A short page that sends visitors to the editor |
 | `/prototypes/style-lab/` | The Style Lab |
 | `/prototypes/spike3d/` | The 3D Spike, which is the Bird's-eye viewer, with its own sample maps (it loads three.js from `vendor/three.min.js` on the same site) |
@@ -80,7 +80,7 @@ tests/             Vitest unit tests, pinned generator fingerprints, the map swe
 e2e/               Playwright scripts for the phase 1 editor, the local server they use, and reference/ screenshots
 tests/fixtures/maps/  The 15 sample maps as JSON, read by the unit tests
 prototypes/        style-lab/ and spike3d/
-scripts/           sync-core, build-legacy, build-site, create-issues, fp-ab
+scripts/           sync-core, build-legacy (until C1), build-site, check-size, create-issues, fp-ab
 docs/              TRANSITION, ROADMAP, TESTING, FIRST-PERSON, SCHEMA, HISTORY, BACKLOG, research/
 AGENTS.md          Instructions for coding agents (CLAUDE.md imports it)
 ```

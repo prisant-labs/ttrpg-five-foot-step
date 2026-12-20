@@ -123,7 +123,7 @@ Run these from the repository root. Measure first: `npm run build-legacy` prints
 - Confirm that `git diff --exit-code origin/main -- tests/fingerprints/generators.json tests/sweep/known-failures.txt` prints nothing, and that `npm run gen-ab` prints `0 different` (D13).
 - Add a line under `## [Unreleased]` in `CHANGELOG.md`, in plain words for the DM, under `### Added` (a redraw of existing objects goes under `### Changed`). Developer-only detail goes under `### For developers`.
 - Work on a branch and open a pull request. Do not tag, release or publish the site.
-- Say what you verified and what you did not. Nobody has yet tried the editor with a real mouse and GPU.
+- Say what you verified and what you did not. The owner has tried and used the editor quite a bit (2026-12-19), but agents' browser runs are scripted, headless and drawn in software, and a change an agent makes has not been tried by a person until the owner tries it.
 
 ## Optional: a Bird's-eye model
 

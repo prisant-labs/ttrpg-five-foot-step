@@ -1,5 +1,8 @@
 {
-  "note": "Budgets for proof P5 (npm run check:size). Empty for now: F3 of stage R1.3 fills it from a measurement of the Vite build plus 15 percent. Format: see the header of scripts/check-size.mjs.",
-  "entries": {},
-  "total": {}
+  "note": "Budgets for proof P5 (npm run check:size), set in R1.3 F3 from a measurement of the Vite build (npm run build) plus 15 percent, rounded up. Measured: assets/index-*.js raw 517866, gzip 177093, brotli 150058; index.html raw 59933, gzip 15064, brotli 12893; total raw 577799, gzip 192157, brotli 162951. The built JavaScript has a hashed name, so its entry is a pattern. Raising a limit is a deliberate decision: say why in the pull request. Format: see the header of scripts/check-size.mjs.",
+  "entries": {
+    "assets/index-*.js": { "raw": 595546, "gzip": 203657, "brotli": 172567 },
+    "index.html": { "raw": 68923, "gzip": 17324, "brotli": 14828 }
+  },
+  "total": { "raw": 664469, "gzip": 220981, "brotli": 187394 }
 }

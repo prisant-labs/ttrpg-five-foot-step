@@ -126,7 +126,7 @@ Verified by script on November 30, 2026, from a clean copy of this folder:
 
 Not verified:
 
-- **Nothing has been tried by a person** with a real mouse, keyboard and GPU. That is the single most useful thing you can do next.
+- **A change an agent makes has not been tried by a person** with a real mouse, keyboard and GPU until the owner tries it. The owner has tried and used the editor quite a bit (2026-12-19), and agents' own runs are scripted, headless and drawn in software. Trying each new change by hand is still the most useful thing you can do next.
 - `ci.yml` and `pages.yml` have run on GitHub since 2026-12-07. The browser-test workflow `e2e.yml` first passed on GitHub on 2026-12-08, after the scripts were switched from Playwright's headless shell to full Chromium (see [TESTING.md](TESTING.md)).
 - Firefox and Safari.
 - Whether the generated maps are fun to play on. They are valid; nobody has judged them.

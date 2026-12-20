@@ -69,6 +69,7 @@ const SCRIPTS = [
   'editor-mat-sheet.cjs',
   'editor-seams.cjs',
   'editor-file-guard.cjs',
+  'site-smoke.cjs',
   'editor-fingerprints.cjs',
   // ---- end lane C
 ];

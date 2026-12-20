@@ -187,7 +187,7 @@ function ignoreConsole(m) {
   return NAME === 'firefox' && m.type() === 'warning' && /Layout was forced before the page was fully loaded/.test(m.text());
 }
 
-// Draw every pixel of the page afresh, before each of the 18 screenshots that CI compares pixel for pixel between the one-file build and the Vite build.
+// Draw every pixel of the page afresh, before each of the 18 screenshots that CI compares pixel for pixel with e2e/reference/.
 // Chromium keeps what it drew and redraws only the parts that change. A few anti-aliased corners come out one level apart,
 // depending on how their patch was last redrawn. That depends on paint timing, not on the page's state.
 // On 2026-12-19 it gave 28 corner pixels of the Save, Share, Preferences and Help buttons in p5-fp-door.png, and then more in y-fp-tower.png, in the same page state.

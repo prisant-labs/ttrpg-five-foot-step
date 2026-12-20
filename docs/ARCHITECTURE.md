@@ -145,7 +145,7 @@ The editor does not display its version yet.
 - The phase 1 source is one shared scope. Any file can use any name from any other file, and no tool checks it.
 - The shared core exists twice: the four source files, and a generated copy.
 - Bird's-eye is a shipped feature that lives in `prototypes/`, outside `npm run check`.
-- Nothing has been tried by a person with a real mouse and graphics card.
+- The owner has tried and used the editor quite a bit (2026-12-19), but a change an agent makes has not been tried by a person until the owner tries it.
 
 Section 16 lists these in full. Section 17 describes a proposed plan that would change the first three.
 
@@ -751,4 +751,4 @@ The plan is the newer source. Its decisions are not yet written into [TRANSITION
 - The contents of the icon, picture and texture tables were not read row by row.
 - `scripts/backlog-page.mjs` and `scripts/create-issues.sh` were not read in full.
 - The viewer's own tests in `prototypes/spike3d/test/` were not read.
-- Nothing was tried by a person with a real mouse and graphics card.
+- Nothing was tried by a person for this document; the owner has tried and used the editor quite a bit (2026-12-19), but a change an agent makes has not been tried by a person until the owner tries it.

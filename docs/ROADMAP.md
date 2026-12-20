@@ -133,7 +133,7 @@ The owner settled the first four on 2026-12-08 and the last two on 2026-12-09. [
 
 ## Known gaps in testing
 
-- Nothing has been tried by a person with a real mouse and GPU. All testing so far is scripted, in headless browsers with software rendering.
+- The owner has tried and used the editor quite a bit (2026-12-19). All agent testing is scripted, in headless browsers with software rendering, and a change an agent makes has not been tried by a person until the owner tries it.
 - The new icons, sprites and prebuilts were checked by eye on contact sheets, not one by one in play.
 - The new generators were run 738 times across every setting, three sizes and every level count for crashes, determinism, a single player start and objects on floor. Whether each map plays well was not judged.
 - Safari itself is untested. On a pull request, the phase 1 browser scripts run in Chromium, Firefox and WebKit (two scripts are Chromium only). WebKit only approximates Safari.
