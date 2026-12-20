@@ -1,12 +1,12 @@
 // Photographs every catalog object on test/out/every-object.json, one close-up each, so a colour or model change can be compared object by object.
-// From this folder: npm install, node test/make-every-object.cjs, then
-//   node test/every-object.cjs <outDir> [page.html] [--style parchment]        page.html defaults to index.html; pass a saved copy of an older page to photograph "before".
+// From the repository root: node prototypes/spike3d/test/make-every-object.cjs, then
+//   node e2e/birdseye-every-object.cjs <outDir> [page.html] [--style parchment]        page.html defaults to index.html; pass a saved copy of an older page to photograph "before".
 // --style puts the editor's Style (gridwalk.style) in localStorage, as the editor does: with parchment the page draws the overview in ink (#99), so every object is photographed in ink.
 // Every shot uses Reduce motion, so flames and particles hold one pose and the pictures repeat. Playwright's own Chromium with SwiftShader, never Edge.
 const { chromium } = require('playwright');
 const fs = require('fs'), path = require('path'), http = require('http');
-const { guard, assertNone } = require('./no-external.cjs');
-const root = __dirname.replace(/[\\/]test$/, '');
+const { guard, assertNone } = require('./birdseye-lib/no-external.cjs');
+const root = path.resolve(__dirname, '..', 'prototypes', 'spike3d');
 const si = process.argv.indexOf('--style'), style = si > 0 ? process.argv[si + 1] : null, pos = process.argv.filter((a, i) => i > 1 && !(si > 0 && (i === si || i === si + 1)));
 const outDir = path.resolve(pos[0] || path.join(root, 'test', 'out', 'every'));
 const pageFile = pos[1] ? path.resolve(pos[1]) : path.join(root, 'index.html');

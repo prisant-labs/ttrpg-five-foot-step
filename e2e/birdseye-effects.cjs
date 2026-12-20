@@ -1,5 +1,5 @@
 // Browser check of the soft shadows and particles switches, the way the editor shows them (?embed=1, no bar).
-// From this folder: npm install, then node test/effects.cjs [--frames]. Playwright's own Chromium with SwiftShader. Exits 1 on a failed check.
+// From the repository root: node e2e/birdseye-effects.cjs [--frames]. Playwright's own Chromium with SwiftShader. Exits 1 on a failed check.
 // Section 4 is the batching guard: the every-object map must draw in few calls (parts of repeated models are instanced), flames must still flicker, and the level switch must still show the right level.
 // It also guards the shadow cost of batching: the batched tiles are frustum culled, torch lights that are off skip their shadow pass, and torch shadows are drawn part by part.
 // Section 9 (#37 part 4) tests the creature standees on a fixture the editor builds (make-creatures.cjs, which needs npm run build-legacy at the repo root).
@@ -7,8 +7,8 @@
 // With --frames it also prints frame times (average of requestAnimationFrame gaps after a warm-up) for the showcase map and the largest sample map.
 const { chromium } = require('playwright');
 const fs = require('fs'), path = require('path'), http = require('http');
-const { guard, assertNone } = require('./no-external.cjs');
-const root = __dirname.replace(/[\\/]test$/, '');
+const { guard, assertNone } = require('./birdseye-lib/no-external.cjs');
+const root = path.resolve(__dirname, '..', 'prototypes', 'spike3d');
 const types = { json: 'application/json', js: 'text/javascript', html: 'text/html' };
 const srv = http.createServer((req, res) => { const f = req.url.split('?')[0] === '/' ? path.join(root, 'index.html') : path.join(root, decodeURIComponent(req.url.split('?')[0])); fs.readFile(f, (e, d) => { if (e) { res.writeHead(404); res.end(); } else { res.writeHead(200, { 'content-type': types[f.split('.').pop()] || 'text/plain' }); res.end(d); } }); }).listen(8126);
 let failed = 0; const check = (name, ok) => { console.log((ok ? 'PASS ' : 'FAIL ') + name); if (!ok) failed++; };
@@ -61,7 +61,7 @@ let failed = 0; const check = (name, ok) => { console.log((ok ? 'PASS ' : 'FAIL 
   // The sixteen rug, decal and marker models of batch M5 (2026-12-13) raised it from 467 to 506: the spiral stairs, rope, rugs, banner, ritual circle, bloodstain, bones, cobweb, flowers, lily pads, rail track, tracks and three markers add 2 to 3 single parts each (sample-arena 358 to 398 with 34 pieces, thornwood-hollow 378 to 427, st-orrins-rest 262 to 295).
   // The four Dragon's lair models of #96 (2026-12-14) raised it from 507 to 517: the dragon eggs and great skull add a few single parts each, and the coin scatter and scorch mark add a few discs and one patch (the first version, with plates for those two, measured 515). BATCHED_CALLS stays 507 on purpose, so the limit is not raised.
   // The limit is that count plus 25 percent. A later batch of models that forgets to batch its parts fails here.
-  require('child_process').execFileSync(process.execPath, [path.join(__dirname, 'make-every-object.cjs')], { stdio: 'ignore' });
+  require('child_process').execFileSync(process.execPath, [path.join(root, 'test', 'make-every-object.cjs')], { stdio: 'ignore' });
   // Moving water and lava, and torch smoke (#98 part 2, 2026-12-13): the smoke is one more draw per level with a fire in it, so the every-object map went from 506 to 507. The water and lava shaders add no calls.
   const BATCHED_CALLS = 507, LIMIT = Math.floor(BATCHED_CALLS * 1.25);
   page = await open('/?embed=1', { reducedMotion: 'no-preference' });
@@ -258,7 +258,7 @@ let failed = 0; const check = (name, ok) => { console.log((ok ? 'PASS ' : 'FAIL 
   }
   { // 9. Creature standees (#37 part 4). The editor hands over a picture, w, height and lift for each creature type on the map; the viewer stands each creature up as a plane that faces the camera.
     // The fixture is built by the editor itself (make-creatures.cjs drives dist-legacy/gridwalk.html), so the handoff is the one the editor builds: 30 creatures, 14 types, every size from Tiny to Gargantuan.
-    require('child_process').execFileSync(process.execPath, [path.join(__dirname, 'make-creatures.cjs')], { stdio: 'inherit' });
+    require('child_process').execFileSync(process.execPath, [path.join(root, 'test', 'make-creatures.cjs')], { stdio: 'inherit' });
     const payload = JSON.parse(fs.readFileSync(path.join(root, 'test', 'out', 'creatures.handoff.json'), 'utf8')), types = Object.keys(payload.creatures);
     const nopic = JSON.stringify({ ...payload, creatures: Object.fromEntries(types.map((k) => [k, { w: payload.creatures[k].w, height: payload.creatures[k].height, lift: payload.creatures[k].lift }])) });
     const openHand = async (hand, q, opts) => {
@@ -359,7 +359,7 @@ let failed = 0; const check = (name, ok) => { console.log((ok ? 'PASS ' : 'FAIL 
       await P.ctx.close(); }
     // j. what a standee can run into (the wall room, creatures-wall.handoff.json from make-creatures.cjs): a tall prop behind it, a wall beside it, a picture wider than its footprint, the shadow of a big creature.
     //    The room is 20 by 12 with its walls' faces at 0.06 and 19.94 across; the camera at yaw pi/2 looks north, so a standee leans back toward -z and sideways is along x.
-    const wallRaw = fs.readFileSync(path.join(__dirname, 'out', 'creatures-wall.handoff.json'), 'utf8'), wallPayload = JSON.parse(wallRaw);
+    const wallRaw = fs.readFileSync(path.join(root, 'test', 'out', 'creatures-wall.handoff.json'), 'utf8'), wallPayload = JSON.parse(wallRaw);
     const TALLH = { wardrobe: 0.95, bookshelf: 0.95, statue: 1, pillar: 1, tree: 1, barrel: 0.5 }; // TALL in index.html, in walls
     { const W = await openHand(wallRaw); await frames(W.pg, 6);
       const props = await W.pg.evaluate((names) => Spike.world.map.levels[0].objects.filter((o) => names.includes(o.typeId)).map((o) => ({ t: o.typeId, x: o.x, y: o.y, w: o.w, h: o.h })), Object.keys(TALLH)), tilt = (p) => Math.acos(Math.min(1, p.up[1]));
@@ -545,7 +545,7 @@ let failed = 0; const check = (name, ok) => { console.log((ok ? 'PASS ' : 'FAIL 
       check('setting ' + id + ': the page\'s paper and ink are ' + want.join(' and ') + (set ? ' (the editor\'s)' : ' (the 2D style\'s fallback)') + ', got ' + got.join(' and '), got[0] === want[0] && got[1] === want[1]); await I.ctx.close();
     }
   }
-  check('no console errors', errors.length === 0); { const { external } = require('./no-external.cjs'); console.log('external requests: ' + external.length); check('no request to another host', external.length === 0); if (external.length) console.log(external); } if (errors.length) console.log(errors);
+  check('no console errors', errors.length === 0); { const { external } = require('./birdseye-lib/no-external.cjs'); console.log('external requests: ' + external.length); check('no request to another host', external.length === 0); if (external.length) console.log(external); } if (errors.length) console.log(errors);
   if (process.argv.includes('--frames')) {
     // Average frame time over 3 seconds after a 2 second warm-up. Headless SwiftShader is software rendering: only the ratios mean anything.
     const info = {};
