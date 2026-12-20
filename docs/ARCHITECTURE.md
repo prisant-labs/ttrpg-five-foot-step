@@ -28,7 +28,7 @@ All three read the same map: one plain JSON object with no renderer in it. Four 
 
 ```mermaid
 flowchart TB
-    legacy["<b>legacy/</b><br/>three plain-JS sections<br/>(editor, UI, IO)"]
+    legacy["<b>legacy/</b><br/>two plain-JS sections<br/>(editor, UI)"]
     core["<b>src/core/</b><br/>model, library, history and<br/>generators modules"]
     tests["<b>tests/</b><br/>Vitest"]
     src["<b>src/</b><br/>core types and nav.ts"]
@@ -36,7 +36,7 @@ flowchart TB
     protos["<b>prototypes/</b><br/>Bird's-eye viewer<br/>and Style Lab"]
     site["<b>_site/</b><br/>the website"]
 
-    legacy -- "vite build joins<br/>the three sections" --> dist
+    legacy -- "vite build joins<br/>the two sections" --> dist
     core -- "imported by<br/>the joined module" --> dist
     core --> tests
     core --> src
@@ -171,7 +171,7 @@ Section 16 lists these in full. Section 17 describes a proposed plan that would 
 
 ### The phase 1 source files
 
-The page shell is `index.html` at the repository root. The nine sections run in the order below: four are modules in `src/core/`, three are modules in `src/editor/` (`04-render2d.js` became `src/editor/render2d.js`, `05-raycaster.js` became `src/editor/raycaster.js`, and `08-io.js` became `src/editor/io.js`), and two are files in `legacy/` that the build joins. The page loads `src/editor/main.js`, which holds the last lines of the old `08-io.js` and runs after every module. The raycaster runs before the joined sections, because the joined module imports it, and IO runs after them. Line and byte counts are from 2026-12-14, before the move, and `head.html` and `foot.html` no longer exist (their content is in `index.html`).
+The page shell is `index.html` at the repository root. The nine sections run in the order below: four are modules in `src/core/`, three are modules in `src/editor/` (`04-render2d.js` became `src/editor/render2d.js`, `05-raycaster.js` became `src/editor/raycaster.js`, and `08-io.js` became `src/editor/io.js`), and two are files in `legacy/` that the build joins. The page loads `src/editor/main.js`, which holds the last lines of the old `08-io.js` and runs after every module. The raycaster runs before the joined sections, because the joined module imports it, and IO runs after them. Line and byte counts are from 2026-12-14, before the move, except the rows of the three peeled modules, which were counted after their moves, and `head.html` and `foot.html` no longer exist (their content is in `index.html`).
 
 | File | Lines | Bytes | Public object | Role |
 |---|---|---|---|---|
@@ -290,7 +290,7 @@ Section 7 covers it.
 
 ### One shared scope
 
-Everything the build joins is one module, so every top-level name in the three joined sections is visible to every later one. The four core modules are outside it: the joined module imports the core names it uses at the top.
+Everything the build joins is one module, so every top-level name in the two joined sections is visible to every later one. The four core modules are outside it: the joined module imports the core names it uses at the top.
 
 Eight public objects are made the same way. A section wraps its code in a function and returns the object. `03-editor.js` makes two of them, `Bus` and `Editor`.
 

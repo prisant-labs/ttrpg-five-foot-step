@@ -37,25 +37,34 @@ describe("the order the editor's modules run in", () => {
     main: read("src/editor/main.js"), io: read("src/editor/io.js"), raycaster: read("src/editor/raycaster.js"), render2d: read("src/editor/render2d.js"),
     entry: joinedSections(), // src/editor/entry.js is empty on disk; the build fills it with this text
   };
-  const importsOf = (name: string): string[] => {
+  const importsOf = (name: string, src: Record<string, string>): string[] => {
     const out: string[] = [];
-    for (const node of parseAst(text[name], { sourceType: "module" }).body as { type: string; source?: { value: string } }[]) {
+    for (const node of parseAst(src[name], { sourceType: "module" }).body as { type: string; source?: { value: string } }[]) {
       if (node.type === "ImportDeclaration" && node.source!.value.startsWith("./")) out.push(node.source!.value.slice(2));
     }
     return out;
   };
-  const runOrder = (first: string): string[] => {
+  const runOrder = (first: string, src: Record<string, string> = text): string[] => {
     const seen = new Set<string>(), order: string[] = [];
-    const visit = (m: string): void => { if (seen.has(m)) return; seen.add(m); importsOf(m).forEach(visit); order.push(m); };
+    const visit = (m: string): void => { if (seen.has(m)) return; seen.add(m); importsOf(m, src).forEach(visit); order.push(m); };
     visit(first);
     return order;
   };
   it("is Render2D, Raycaster, the joined Editor and UI, IO, then main.js", () => {
     expect(runOrder("main")).toEqual(["render2d", "raycaster", "entry", "io", "main"]);
   });
-  it("would be wrong if main.js entered the joined module (or a section that imports it) before IO", () => {
-    expect(runOrder("entry")).not.toEqual(["render2d", "raycaster", "entry", "io"]);
-    expect(runOrder("raycaster").slice(0, 3)).not.toEqual(["render2d", "raycaster", "entry"]);
+  it("would be wrong if main.js entered the joined module before IO, or io.js entered the raycaster before the joined module", () => {
+    // Swap two import lines in a copy of a module's text and walk again: the walk must notice.
+    const swap = (src: string, a: string, b: string): string => {
+      const lines = src.split("\n");
+      const i = lines.findIndex((l) => l.endsWith(`from "${a}";`)), j = lines.findIndex((l) => l.endsWith(`from "${b}";`));
+      expect(i >= 0 && j >= 0, `${a} and ${b} are both imported`).toBe(true);
+      [lines[i], lines[j]] = [lines[j], lines[i]];
+      return lines.join("\n");
+    };
+    const right = ["render2d", "raycaster", "entry", "io", "main"];
+    expect(runOrder("main", { ...text, main: swap(text.main, "./io", "./entry") })).not.toEqual(right);
+    expect(runOrder("main", { ...text, io: swap(text.io, "./entry", "./raycaster") })).not.toEqual(right);
   });
 });
 
@@ -99,9 +108,12 @@ describe("the joined sections", () => {
     expect(() => parseAst(text, { sourceType: "module" })).not.toThrow();
     const declared = topLevelNames(text);
     expect(declared.filter((n, i) => declared.indexOf(n) !== i)).toEqual([]);
-    // A name the joined module exports is declared in it, or imported from a peeled module and exported again (IO, from ./io).
-    const reExported = Object.values(EDITOR_IMPORTS).flat();
-    for (const n of JOINED_EXPORTS) expect(reExported.includes(n) ? reExported : declared, n).toContain(n);
+    // A name the joined module exports is declared in it, or imported from a peeled module and exported again (IO, from ./io): then the joined text has that import line.
+    for (const n of JOINED_EXPORTS) {
+      const from = Object.entries(EDITOR_IMPORTS).find(([, names]) => names.includes(n));
+      if (from) expect(text, `${n} is imported from ./${from[0]}`).toMatch(new RegExp(`^import \\{[^}]*\\b${n}\\b[^}]*\\} from "\\./${from[0]}";$`, "m"));
+      else expect(declared, n).toContain(n);
+    }
     for (const names of [...Object.values(CORE_IMPORTS), ...Object.values(EDITOR_IMPORTS)]) for (const n of names) expect(declared, `${n} is imported and declared`).not.toContain(n);
   });
 
