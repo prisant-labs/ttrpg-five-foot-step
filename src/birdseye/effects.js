@@ -5,7 +5,7 @@ import { S } from "./context.js";
 import { $ } from "./page.js";
 import { BLOCKS, CONNECTORS, HAZARDS, LIGHTS, T, TALL, TAU } from "./data.js";
 import { offsetMat } from "./geometry.js";
-import { LIGHT_UNITS } from "./renderer.js";
+import { LIGHT_UNITS, TUNE } from "./renderer.js";
 import { beginPatch, patchChunk } from "./shaderpatch.js";
 import { FX, MOTION, STILL_TIME, motionQuery, motionReduced, prng } from "./materials.js";
 import { cellOf, effSize } from "./worldstate.js";
@@ -102,7 +102,7 @@ export function applyBake(walk) {
   for (const lv of S.world.levels) {
     if (!lv.bake) continue;
     const on = !walk && FX.light; if (on && lv.bake.dirty) lv.bake.draw();
-    for (const m of lv.floorMats) { const want = on ? lv.bake.tex : null; if (m.lightMap !== want) { m.lightMap = want; m.lightMapIntensity = (m.userData.bakeGain || BAKE_GAIN) * LIGHT_UNITS; m.needsUpdate = true; } }
+    for (const m of lv.floorMats) { const want = on ? lv.bake.tex : null; if (m.lightMap !== want) { m.lightMap = want; m.lightMapIntensity = (m.userData.bakeGain || BAKE_GAIN) * LIGHT_UNITS * TUNE.bake; m.needsUpdate = true; } }
   }
 }
 let dotTex = null;
@@ -116,7 +116,7 @@ export const EMBERS = { brazier: [0.66, 22], campfire: [0.24, 16], torch: [1.1, 
 export const SMOKE = { torch: 8, brazier: 11, campfire: 14, forge: 9, fire: 8, bonfire: 18 }; // typeId: wisps of smoke (a subset of EMBERS: the smoke leaves from the same point as the embers)
 /** One thin smoke particle sheet: grey puffs that widen and fade as they rise. Each point carries [fade, size factor] in the attribute "puff"; the fade is applied to the sprite's alpha. */
 function smokeMaterial(ceil) {
-  const m = new THREE.PointsMaterial({ size: 0.4, map: dotTexture(), color: 0xb4b0aa, transparent: true, depthWrite: false });
+  const m = new THREE.PointsMaterial({ size: 0.4, map: dotTexture(), transparent: true, depthWrite: false }); m.color.setHex(TUNE.smoke, THREE.LinearSRGBColorSpace); // r128 took this number as it stands and encoded it on output, so it drew lighter than the hex says; the same number as a linear colour draws the same now
   // uCeil: walking under a ceiling, every part of a puff fades out before it reaches the ceiling, so smoke gathers softly under it. A point sprite is a flat square at one depth,
   // so the ceiling cuts any part of it that stands above the ceiling along a straight line. Each fragment therefore works out its own height: the sprite's world size is
   // size * puff.y / projectionMatrix[1][1] (its pixel size is size * puff.y * scale / depth, and scale is half the screen height), a fragment sits (1 - 2 * gl_PointCoord.y) half

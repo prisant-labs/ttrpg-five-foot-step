@@ -4,7 +4,7 @@ import * as THREE from "three";
 import { S } from "./context.js";
 import { $, embedded, handSnapshot } from "./page.js";
 import { LIGHTS } from "./data.js";
-import { LIGHT_UNITS, POOL, SHADOW, renderer, sceneCalls } from "./renderer.js";
+import { LIGHT_UNITS, POOL, SHADOW, TUNE, applyTune, renderer, sceneCalls } from "./renderer.js";
 import { FX, MOTION } from "./materials.js";
 import { PROPS, kit } from "./models.js";
 import { FLOATING, setFX, syncFX } from "./effects.js";
@@ -44,6 +44,7 @@ window.Spike.photo = { take: takePhoto, miniature, observeRaw(on) { S.observeRaw
 // The lift's test hooks: play(view) starts it on the loaded map from an editor view { ox, oy, zoom }; at(t) pins its clock at t seconds; skip() ends it.
 // The floor check's hooks (test/every-object.cjs): the lowest point of one object's model built alone, in cells above its floor (null
 // with no model), and whether it hovers on purpose. A flame built here joins flameSink, the flicker list, so call it after any screenshot.
+window.Spike.tune = { table: TUNE, apply: applyTune }; // the re-tune table (renderer.js), for scripts that try numbers without a rebuild
 window.Spike.lowest = (id, w, h) => {
   if (!PROPS[id]) return null;
   const g = new THREE.Group(), v = new THREE.Vector3(); PROPS[id](kit(g), w, h); g.updateMatrixWorld(true);
