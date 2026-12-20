@@ -29,20 +29,20 @@ All three read the same map: one plain JSON object with no renderer in it. Four 
 ```mermaid
 flowchart TB
     legacy["<b>legacy/</b><br/>head.html, foot.html and<br/>nine plain-JS sections"]
-    editor["<b>dist-legacy/gridwalk.html</b><br/>the phase 1 editor"]
+    oldcopy["<b>dist-legacy/gridwalk.html</b><br/>the old one-file copy,<br/>deleted in C1"]
     core["<b>src/core/gridwalk-core.js</b><br/>generated,<br/>never edited by hand"]
     tests["<b>tests/</b><br/>Vitest"]
     src["<b>src/</b><br/>React, PixiJS and<br/>React Three Fiber"]
-    dist["<b>dist/</b><br/>the phase 2 app"]
+    dist["<b>dist/</b><br/>the phase 1 editor,<br/>built by Vite"]
     protos["<b>prototypes/</b><br/>Bird's-eye viewer<br/>and Style Lab"]
     site["<b>_site/</b><br/>the website"]
 
-    legacy -- "build-legacy joins<br/>all eleven files in order" --> editor
+    legacy -- "vite build joins<br/>the nine sections" --> dist
+    legacy -- "build-legacy joins<br/>all eleven files in order" --> oldcopy
     legacy -- "sync-core copies<br/>four core files" --> core
     core --> tests
     core --> src
-    src -- "vite build" --> dist
-    editor -- "build-site" --> site
+    dist -- "build-site" --> site
     protos -- "build-site" --> site
 ```
 
@@ -99,7 +99,7 @@ No view changes the map directly. A view calls an action. The action builds a sm
 | Content is data. | A floor, object, setting or prebuilt is a table row, and adding one does not change the save format. | Several tables must stay in step. Tests and the self-check enforce that. |
 | Generators use one seeded number stream. | The same seed gives a byte-identical map on any machine. | Changing how a generator draws numbers changes old maps, so it is frozen by a test. |
 | First person is a software raycaster. | It runs wherever a canvas does and needs no graphics card. | Objects are flat pictures, and one level shows at a time. |
-| Phase 1 is one file with no dependencies. | It can be opened from disk and emailed. | The source has no modules, so nothing declares what depends on what. |
+| Phase 1 is one file with no dependencies. Superseded by OD-12 (owner, 2026-12-19): the editor is now a static folder, `index.html` plus `assets/`, served over HTTP. | It could be opened from disk and emailed. That no longer works, because the page loads its script as a module. | The source has no modules, so nothing declares what depends on what. |
 | Phase 2 wraps the phase 1 core. | Behaviour was identical on day one. | A generated copy must be kept in sync, and CI checks it. |
 
 The reasons come from [HISTORY.md](HISTORY.md).
@@ -145,7 +145,7 @@ The editor does not display its version yet.
 - The phase 1 source is one shared scope. Any file can use any name from any other file, and no tool checks it.
 - The shared core exists twice: the four source files, and a generated copy.
 - Bird's-eye is a shipped feature that lives in `prototypes/`, outside `npm run check`.
-- Nothing has been tried by a person with a real mouse and graphics card.
+- The owner has tried and used the editor quite a bit (2026-12-19), but a change an agent makes has not been tried by a person until the owner tries it.
 
 Section 16 lists these in full. Section 17 describes a proposed plan that would change the first three.
 
@@ -287,7 +287,9 @@ Section 7 covers it.
 
 ### The build
 
-`scripts/build-legacy.sh` is one `cat` command. It joins `head.html`, the nine sections and `foot.html`, in order, into `dist-legacy/gridwalk.html`.
+`npm run build` makes the editor with Vite into `dist/`: an `index.html` and one JavaScript file in `assets/`, with relative paths. The page loads its script as a module, so it needs the website or a local server and does not open from disk (`file:`).
+
+`scripts/build-legacy.sh` is the old one-file build, kept until C1 deletes it. It is one `cat` command that joins `head.html`, the nine sections and `foot.html`, in order, into `dist-legacy/gridwalk.html`. Nothing uses that file any more, but `npm run check` still builds it and enforces its size budget.
 
 - Nothing is minified, bundled or rewritten. The output is the sources in a row.
 - `head.html` ends by opening a `<script>` tag and a wrapper function with `"use strict"`. `08-io.js` ends by closing the wrapper with `})();`. `foot.html` closes the script tag and the page, so every `.js` file holds only JavaScript.
@@ -614,13 +616,13 @@ Vite uses one plugin, `@vitejs/plugin-react`, and `base: "./"`. Relative paths l
 
 | Command | What it does |
 |---|---|
-| `npm run build-legacy` | Builds the phase 1 editor and enforces the size budget. |
+| `npm run build-legacy` | Builds the old one-file copy and enforces its size budget. It stays in `npm run check` until C1 deletes it. |
 | `npm run sync-core` | Regenerates the core module. |
-| `npm run build` | Type-checks, then builds the phase 2 app into `dist/`. |
-| `npm run check` | Type-check, unit tests, both builds. Run before every commit. |
-| `npm run build:site` | Runs both builds, then assembles `_site/`. |
+| `npm run build` | Type-checks, then builds the phase 1 editor with Vite into `dist/`. |
+| `npm run check` | Type-check, unit tests, both builds, the size check and the import-rule check. Run before every commit. |
+| `npm run build:site` | Runs the Vite build, then assembles `_site/`. |
 
-`scripts/build-site.mjs` assembles `_site/` with six copies. The editor becomes `index.html`, and the phase 2 build becomes `next/`. The Style Lab and the Bird's-eye viewer keep their `prototypes/` paths. The viewer brings its `maps/` and `vendor/` folders with it.
+`scripts/build-site.mjs` assembles `_site/` with six copies. The Vite build becomes `index.html` and `assets/`, and `next/` holds a short page that sends visitors to the editor. The Style Lab and the Bird's-eye viewer keep their `prototypes/` paths. The viewer brings its `maps/` and `vendor/` folders with it.
 
 The site is published by `.github/workflows/pages.yml`, which runs only when started by hand. A merge to `main` does not update the site. [RELEASING.md](RELEASING.md) has the release steps.
 
@@ -651,7 +653,7 @@ The site is published by `.github/workflows/pages.yml`, which runs only when sta
 
 `e2e/run-suite.cjs` builds the editor, then runs each script in its `SCRIPTS` list with one browser. It keeps going after a failure, so one run lists every failing script.
 
-- Every phase 1 script opens the editor over HTTP from the small local server `e2e/serve.cjs` (port 4791, or `FFS_E2E_PORT`). `e2e/browser.cjs` refuses any `file:` address except four named checks that test the one-file editor opened from disk (`FILE_EXCEPTIONS`).
+- Every phase 1 script opens the editor over HTTP from the small local server `e2e/serve.cjs` (port 4791, or `FFS_E2E_PORT`). `e2e/browser.cjs` refuses every `file:` address: `FILE_EXCEPTIONS` is now empty. They serve the Vite build in `dist/`; `FFS_E2E_TARGET=legacy` serves the old one-file copy until C1.
 - Chromium uses Playwright's full Chromium, or the Chrome named by `CHROME_PATH`. The headless shell hangs in first person.
 - `e2e/compare-screenshots.mjs` uses `pixelmatch`. It allows 0.05 percent of pixels to differ, and 0.5 percent for first-person views.
 - References come only from the Linux CI runner. On Windows and macOS the comparison is skipped.
@@ -679,7 +681,7 @@ These come from [AGENTS.md](../AGENTS.md). The right-hand column says what enfor
 | Every edit is an op through the history. | Review. |
 | Every object has a 2D icon and, unless it lies flat, a first-person picture. | The self-check and `npm test`. |
 | The generated core matches its sources. | The drift check in `ci.yml`. |
-| The editor stays under its size budget. | `build-legacy.sh`. |
+| The editor stays under its size budget. | `npm run check:size` (the Vite bundle), and `build-legacy.sh` for the old copy until C1. |
 | Normal first person stays pixel-identical. | `npm run fp-ab`. |
 | New content does not change existing maps. | `npm run gen-ab` and the fingerprints. |
 
@@ -698,7 +700,7 @@ The project was built as Gridwalk. These names stay on purpose, because renaming
 | `gridwalk.*` storage keys | Renaming would orphan saved maps and preferences. |
 | The default seed `"gridwalk"` | Renaming would change every default map. |
 | `window.Gridwalk`, `window.__gridwalk3d` | The browser scripts reach the apps through them. |
-| `gridwalk-core.js`, `dist-legacy/gridwalk.html` | Scripts and documents refer to them. |
+| `gridwalk-core.js`, `dist-legacy/gridwalk.html` | Scripts and documents refer to them. The second file goes away with C1. |
 
 ## 16. Known weak spots
 
@@ -751,4 +753,4 @@ The plan is the newer source. Its decisions are not yet written into [TRANSITION
 - The contents of the icon, picture and texture tables were not read row by row.
 - `scripts/backlog-page.mjs` and `scripts/create-issues.sh` were not read in full.
 - The viewer's own tests in `prototypes/spike3d/test/` were not read.
-- Nothing was tried by a person with a real mouse and graphics card.
+- Nothing was tried by a person for this document; the owner has tried and used the editor quite a bit (2026-12-19), but a change an agent makes has not been tried by a person until the owner tries it.

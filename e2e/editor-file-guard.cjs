@@ -1,6 +1,6 @@
 // Browser check of the shared helper's refusal of file: addresses (e2e/browser.cjs). No editor change is involved.
 // Test one: every way of making a file: address is refused, for every kind of page.
-// Test two: the only file: loads let through are the four named exceptions, and only through E2E.gotoFile.
+// Test two: there are no exceptions. FILE_EXCEPTIONS is empty, E2E.gotoFile is gone, and a file: address is refused after other pages have loaded over HTTP.
 // Prints PASS/FAIL lines, exits non-zero on any failure.
 require('fs').mkdirSync('e2e/out', { recursive: true });
 const E2E = require('./browser.cjs');
@@ -9,12 +9,11 @@ let failed = 0;
 const check = (name, ok, detail) => { console.log((ok ? 'PASS' : 'FAIL') + ': ' + name + (detail !== undefined && !ok ? ' (' + (typeof detail === 'string' ? detail : JSON.stringify(detail)) + ')' : '')); if (!ok) failed++; };
 // True when the promise rejects with the helper's own refusal.
 const refused = async (p) => { try { await p; return false; } catch (e) { return /refusing to open a file: address/.test(e.message); } };
-const FOUR = ['fp-modes-requests', 'prebuilts-share-link-a', 'prebuilts-share-link-b', 'fp-detail-parity'];
 
 (async () => {
   const target = path.resolve('e2e/out/file-guard-target.html');
   fs.writeFileSync(target, '<!doctype html><title>file guard target</title><p id="m">from disk</p>');
-  const builtFile = path.resolve('dist-legacy/gridwalk.html');
+  const builtFile = path.resolve('dist/index.html');
   const browser = await E2E.launch();
   const ctx = await browser.newContext();
   const ctx2 = await browser.newContext();
@@ -33,7 +32,7 @@ const FOUR = ['fp-modes-requests', 'prebuilts-share-link-a', 'prebuilts-share-li
     'upper case scheme': pathToFileURL(target).href.replace(/^file:/, 'FILE:'),
     'a stray tab in the scheme': pathToFileURL(target).href.replace(/^file:/, 'fi\tle:'),
     'leading space': ' ' + pathToFileURL(target).href,
-    'the built editor': pathToFileURL(builtFile).href,
+    'the built editor opened from disk': pathToFileURL(builtFile).href,
   };
   for (const [pageName, page] of Object.entries(pages)) {
     for (const [how, addr] of Object.entries(addresses)) {
@@ -69,20 +68,13 @@ const FOUR = ['fp-modes-requests', 'prebuilts-share-link-a', 'prebuilts-share-li
     check('the server does not serve a path outside the repository', outside === 404, outside);
   }
 
-  // Test two: the only addresses let through are the four named exceptions.
-  check('exactly four exceptions are named', JSON.stringify(Object.keys(E2E.FILE_EXCEPTIONS).sort()) === JSON.stringify(FOUR.slice().sort()), Object.keys(E2E.FILE_EXCEPTIONS));
-  for (const id of FOUR) {
-    const p = await ctx2.newPage();
-    await E2E.gotoFile(p, id, pathToFileURL(target).href);
-    check('exception "' + id + '" opens a file: page', (await p.locator('#m').count()) === 1 && p.url().startsWith('file:'), p.url());
-    await p.close();
-  }
+  // Test two: no exception is left.
+  check('FILE_EXCEPTIONS is empty', Object.keys(E2E.FILE_EXCEPTIONS).length === 0, Object.keys(E2E.FILE_EXCEPTIONS));
+  check('E2E.gotoFile is gone', E2E.gotoFile === undefined, typeof E2E.gotoFile);
   {
     const p = await ctx2.newPage();
-    check('an unknown exception name is refused', await (async () => { try { await E2E.gotoFile(p, 'my-own-check', pathToFileURL(target).href); return false; } catch (e) { return /not one of the four/.test(e.message); } })());
-    check('a name from Object.prototype is refused', await (async () => { try { await E2E.gotoFile(p, 'constructor', pathToFileURL(target).href); return false; } catch (e) { return /not one of the four/.test(e.message); } })());
-    check('gotoFile refuses an address that is not file:', await (async () => { try { await E2E.gotoFile(p, FOUR[0], 'http://127.0.0.1:1/'); return false; } catch (e) { return /file: addresses only/.test(e.message); } })());
-    check('page.goto still refuses file: after the exceptions ran', await refused(p.goto(pathToFileURL(target).href)));
+    check('page.goto refuses file: on a page of a context that has loaded the editor over HTTP', await (async () => { await E2E.openEditor(p); return refused(p.goto(pathToFileURL(builtFile).href)); })());
+    check('the editor page stayed on the local server after the refusal', /^http:\/\/127\.0\.0\.1:\d+\//.test(p.url()), p.url());
     await p.close();
   }
 

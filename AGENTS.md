@@ -6,7 +6,7 @@ Battle map editor with a first-person walkthrough, for a tabletop game master. T
 
 ## Two apps in one repo
 
-- **Phase 1 editor** (`legacy/`): the finished tool. Nine plain-JS sections joined into one self-contained HTML file with no dependencies. This is what gets used at the table. Do not add a build step, a framework or an external request to it.
+- **Phase 1 editor** (`legacy/`): the finished tool. Nine plain-JS sections, built by Vite from the unchanged section files into `dist/` (an `index.html` and one JavaScript file in `assets/`, all relative paths). This is what gets used at the table, and what the website serves. It is no longer one self-contained file: the owner answered OD-12 on 2026-12-19 with "stop building the one-file copy", so nothing uses `dist-legacy/gridwalk.html` any more (see `npm run build-legacy` below). Do not add a framework or an external request to it, and no build step beyond the Vite build.
 - **Phase 2 app** (`src/`): Vite, React, TypeScript, PixiJS (2D), React Three Fiber (3D). A working foundation, far from parity. See `docs/ROADMAP.md` for what is and is not ported.
 
 Both share one data core. `src/core/gridwalk-core.js` is GENERATED from `legacy/01-model.js`, `01b-library.js`, `02-history.js` and `06-generators.js`. Never edit it by hand: edit the legacy file, then run `npm run sync-core`. CI fails if it is out of sync.
@@ -19,21 +19,23 @@ npm run dev            # phase 2 app
 npm test               # vitest: schema, migration, generators, prebuilts, history, collision, generator fingerprints, map sweep, share-link fuzzing, property tests, load order
 npm run coverage       # the same tests with a coverage report in the terminal and in coverage/; it reports only, sets no threshold and is not part of check
 npm run typecheck
-npm run build          # phase 2 production build into dist/
-npm run build-legacy   # phase 1 editor into dist-legacy/gridwalk.html; fails over the 1,500,000-byte size budget
+npm run build          # the Vite build of the phase 1 editor into dist/ (index.html + assets/)
+npm run build-legacy   # the old one-file copy into dist-legacy/gridwalk.html (1,500,000-byte budget). Nothing uses it any more; it stays in npm run check only until C1 (stage R1.4) deletes it
+npm run check:size     # measures dist/ against size-budget.json (limits = a measurement plus 15 percent; a limit is raised on purpose, in a pull request that says why)
+npm run check:deps     # the import rules of src/ (dependency-cruiser)
 npm run sync-core      # regenerate src/core/gridwalk-core.js after editing legacy core files
-npm run check          # typecheck + test + build + build-legacy. Run before every commit.
+npm run check          # typecheck + test + build + build-legacy + check:size + check:deps (build-legacy only until C1). Run before every commit.
 npm run fingerprints:update  # rewrite tests/fingerprints/generators.json; only after an owner-requested generator change (rule 3), with a CHANGELOG line. A literal hash in the test (FROZEN_SHA256) refuses it otherwise: docs/TESTING.md has the steps
 npm run sweep:update   # rewrite tests/sweep/known-failures.txt; only when a known generator bug was fixed, never to hide a new one
-npm run build:site     # assemble the GitHub Pages site into _site/ (runs both builds first)
-npm run e2e            # browser checks of the phase 1 editor, opened over a local server (needs Chromium, see below); on Linux also compares 18 screenshots with e2e/reference/
+npm run build:site     # assemble the GitHub Pages site into _site/ (runs the Vite build first; the editor is dist/ at the site root)
+npm run e2e            # browser checks of the phase 1 editor (the Vite build), opened over a local server (needs Chromium, see below); on Linux also compares 18 screenshots with e2e/reference/. FFS_E2E_TARGET=legacy tests the old one-file copy instead, until C1. Includes e2e/site-smoke.cjs, which builds _site/ and opens it under /ttrpg-five-foot-step/
 npm run screenshots:fetch -- <PR number>  # download a PR's CI screenshots and list those that differ; add --accept to refresh just those references
 npm run screenshots:accept -- <folder>  # refresh all 18 references from a downloaded e2e-screenshots artifact (never from Windows or macOS)
-npm run fp-ab          # builds the baseline in scripts/fp-ab.baseline (main today) and this checkout; Normal first person must draw byte-identical frames (prints 60 identical, 0 different)
+npm run fp-ab          # builds the baseline in scripts/fp-ab.baseline and this checkout (always with Vite, fresh); Normal first person must draw byte-identical frames (prints 60 identical, 0 different)
 npm run gen-ab         # generates every base setting over the whole map-sweep matrix with origin/main's core and this checkout's, ids included; must print 0 different (an argument names another ref)
 ```
 
-Browser tests use Playwright. Either `npx playwright install chromium` once, or set `CHROME_PATH` to an installed Chrome. They print results and write screenshots to `e2e/out/`; look at the screenshots when a change is visual. Every browser script opens the editor from a local server (`e2e/serve.cjs`, port 4791), except four named checks of the one-file editor opened from disk (`FILE_EXCEPTIONS` in `e2e/browser.cjs`). Set `FFS_E2E_PORT` to give a script another port, so two different scripts can run at once. Set `FFS_E2E_SOFTWARE=1` to draw on the CPU for a local pixel comparison.
+Browser tests use Playwright. Either `npx playwright install chromium` once, or set `CHROME_PATH` to an installed Chrome. They print results and write screenshots to `e2e/out/`; look at the screenshots when a change is visual. Every browser script opens the editor from a local server (`e2e/serve.cjs`, port 4791), which serves the Vite build in `dist/` (`FFS_E2E_TARGET=legacy` serves the old one-file copy until C1). No script opens a `file:` page: `FILE_EXCEPTIONS` in `e2e/browser.cjs` is empty, and `e2e/editor-file-guard.cjs` proves every `file:` address is refused. Set `FFS_E2E_PORT` to give a script another port, so two different scripts can run at once. Set `FFS_E2E_SOFTWARE=1` to draw on the CPU for a local pixel comparison.
 
 ## Where things live
 
@@ -78,7 +80,7 @@ The table in `docs/ROADMAP.md` ("Adding content") lists exactly which tables to 
 ## Working agreements
 
 - Before calling something done: `npm run check` passes, and for anything visible you have looked at a screenshot. `docs/TESTING.md` says which command to run when, and what a green run does and does not prove.
-- Say what you verified and what you did not. Nothing in this project has yet been tried by a person with a real mouse and GPU; do not claim otherwise.
+- Say what you verified and what you did not. The owner has tried and used the editor quite a bit (2026-12-19), but every browser run an agent makes is scripted, headless and drawn in software, and a change an agent makes has not been tried by a person until the owner tries it; do not claim otherwise.
 - Prefer porting behaviour from `legacy/` over inventing new behaviour in `src/`. The phase 1 file is the reference.
 - **New features go into phase 1 first** (decision D4, settled 2026-12-09 in `docs/TRANSITION.md`). Put their data logic in the shared core files (`legacy/01-model.js`, `01b-library.js`, `02-history.js`, `06-generators.js`) and run `npm run sync-core`, so the port gets it for free. UI and drawing code stays in the other `legacy/` files. Phase 2 is paused: keep it building and passing its tests, but do not start phase 2 backlog rows unless the owner asks.
 - Keep `docs/ROADMAP.md` and `docs/SCHEMA.md` current when status or vocabulary changes.

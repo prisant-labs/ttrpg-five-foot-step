@@ -8,7 +8,7 @@ Five Foot Step is a desktop web tool for a D&D dungeon master: draw a battle map
 
 | Piece | What it is | State |
 |---|---|---|
-| Five Foot Step Map Editor | Phase 1. One self-contained HTML file: 2D editor, first-person raycaster, generators, prebuilt library, save and load | Feature complete for milestones M1 to M5, plus the Painted style, door and hazard interaction, and the content expansion |
+| Five Foot Step Map Editor | Phase 1. A static folder (`index.html` plus `assets/`) served over HTTP, built by Vite; the old one-file copy is still built until C1 deletes it. 2D editor, first-person raycaster, generators, prebuilt library, save and load | Feature complete for milestones M1 to M5, plus the Painted style, door and hazard interaction, and the content expansion |
 | Five Foot Step Style Lab | Prototype comparing six looks for the editor | Done; Painted Realism was taken into the editor |
 | Five Foot Step 3D Spike | three.js viewer for the same save files: overview, cutaway, walk, doors, stairs between levels | Spike, shown on the website as the editor's Bird's-eye view. It has models for most object types; creatures show as standees, and the newest objects as plain blocks |
 | Phase 2 app (`src/`) | Vite, React, TypeScript, PixiJS for 2D, React Three Fiber for 3D | Foundation. Installs, builds, and the repository's tests pass. Not at feature parity with phase 1 |
@@ -133,7 +133,7 @@ The owner settled the first four on 2026-12-08 and the last two on 2026-12-09. [
 
 ## Known gaps in testing
 
-- Nothing has been tried by a person with a real mouse and GPU. All testing so far is scripted, in headless browsers with software rendering.
+- The owner has tried and used the editor quite a bit (2026-12-19). All agent testing is scripted, in headless browsers with software rendering, and a change an agent makes has not been tried by a person until the owner tries it.
 - The new icons, sprites and prebuilts were checked by eye on contact sheets, not one by one in play.
 - The new generators were run 738 times across every setting, three sizes and every level count for crashes, determinism, a single player start and objects on floor. Whether each map plays well was not judged.
 - Safari itself is untested. On a pull request, the phase 1 browser scripts run in Chromium, Firefox and WebKit (two scripts are Chromium only). WebKit only approximates Safari.

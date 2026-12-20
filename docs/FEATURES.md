@@ -18,7 +18,7 @@ This document says what Five Foot Step does today, for a reader who has not used
 
 Five Foot Step is a battle map editor for a tabletop game master. You draw a map on a grid of 5 ft squares, or generate one from a seed. Then you walk through it at eye level.
 
-The product is the **phase 1 editor**. It is one HTML file with no install and no network requests. All art is drawn in code. A second app, the **phase 2 app**, is a paused rebuild that does much less.
+The product is the **phase 1 editor**. It is a static web page with no install and no network requests once loaded. It needs the website or a local server: saving the page to your computer and opening it from there no longer works. All art is drawn in code. A second app, the **phase 2 app**, is a paused rebuild that does much less.
 
 ## What you can do
 
@@ -81,7 +81,7 @@ These shipped in release v0.6.0 on 2026-12-15. Each is described in Part 2.
 - It has no true-scale printing yet. That is backlog row 2, [#33 (true-scale print with page tiling)](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/33).
 - A share link works only for a generated map. A hand-drawn map shares as a file. That is [#81 (share any map as a link)](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/81).
 - You cannot save your own prebuilts. That is [#43 (region select and your own prebuilts)](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/43).
-- Nothing has been tried by a person with a real mouse and graphics card. All checks so far are scripted.
+- The owner has tried and used the editor quite a bit (2026-12-19). The checks agents run are scripted, headless and drawn in software, and a change an agent makes has not been tried by a person until the owner tries it.
 
 ---
 
@@ -505,7 +505,7 @@ The map stays live while you walk. If an edit, undo or redo removes the level yo
 
 ## 12. Bird's-eye: the 3D view
 
-Bird's-eye shows the current map in a three.js viewer, inside the editor where the map was. It needs the website, because the editor hands the map over through the site's browser storage. From a local file, the editor says so and does not open it.
+Bird's-eye shows the current map in a three.js viewer, inside the editor where the map was. It needs the website, because the editor hands the map over through the site's browser storage. The editor does not open from a local file, so use the website or a local server.
 
 ### What it shows
 
@@ -612,7 +612,7 @@ The Share dialog offers up to three ways.
 - A generated map that was edited still gets a link, but the link opens the original layout without the edits.
 - When no set of choices reproduces the map, the dialog offers no link and says why.
 - A link made by an older generator opens with a warning that the map may differ.
-- When the editor runs from a local file, the link points at the public site.
+- When the editor runs from a local file (the old one-file copy; the current editor does not open from disk), the link points at the public site.
 - A link opened in a tab that already holds a map asks before replacing it.
 
 ### The self-check

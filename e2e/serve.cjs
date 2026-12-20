@@ -1,11 +1,11 @@
 // Static server for the phase 1 browser scripts, on 127.0.0.1 only.
-//   /                  the built editor (dist-legacy/gridwalk.html, or the file a script names in `editor`)
+//   /                  the built editor (the Vite build, dist/index.html; or the file a script names in `editor`; with FFS_E2E_TARGET=legacy, dist-legacy/gridwalk.html)
 //   /<repository path>  any file of the repository at its own path (for example /prototypes/spike3d/index.html)
 // Two settings serve a build folder instead (the Vite build, stage R1.3). In a build folder, / is its index.html and its files (assets/...) are
 // served at their own paths. Every repository file is still served at its own path when the folder has no such file, because editor-menu.cjs and
 // editor-birdseye-photo.cjs load /prototypes/spike3d/.
 //   FFS_E2E_ROOT=<folder>     any build folder
-//   FFS_E2E_TARGET=vite       the folder dist/ (FFS_E2E_TARGET=legacy, the default, serves dist-legacy/gridwalk.html as before; FFS_E2E_ROOT wins over it)
+//   FFS_E2E_TARGET=vite       the folder dist/, the default (FFS_E2E_TARGET=legacy serves dist-legacy/gridwalk.html until C1 deletes it; FFS_E2E_ROOT wins over both)
 //   start({ root })           the same, from code (wins over both)
 //   /favicon.ico        an empty 204 answer, so Chromium's own request is not a console error
 //   /gridwalk.html      the built editor too, when no repository file has that name
@@ -18,9 +18,9 @@ const path = require('path');
 const REPO = path.resolve(__dirname, '..');
 const BUILT = path.join(REPO, 'dist-legacy', 'gridwalk.html');
 const DEFAULT_PORT = 4791;
-/** The build under test: "legacy" (the one-file editor, the default) or "vite" (dist/). Read by serve.cjs, browser.cjs and run-suite.cjs. */
+/** The build under test: "vite" (dist/, the default since R1.3 F3) or "legacy" (the one-file editor, kept only until C1). Read by serve.cjs, browser.cjs and run-suite.cjs. */
 function target() {
-  const t = (process.env.FFS_E2E_TARGET || 'legacy').toLowerCase();
+  const t = (process.env.FFS_E2E_TARGET || 'vite').toLowerCase();
   if (t !== 'legacy' && t !== 'vite') throw new Error('FFS_E2E_TARGET must be legacy or vite, got "' + process.env.FFS_E2E_TARGET + '"');
   return t;
 }

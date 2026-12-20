@@ -1,4 +1,4 @@
-// Exercise the editor bar and the real local viewer together. Build dist-legacy first.
+// Exercise the editor bar and the real local viewer together. Build the Vite editor first (npm run build).
 const assert = require('node:assert/strict');
 const fs = require('node:fs'), path = require('node:path');
 const E2E = require('./browser.cjs');

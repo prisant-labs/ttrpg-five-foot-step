@@ -32,10 +32,11 @@ describe("check:size (P5)", { timeout: 30_000 }, () => {
     expect(r.out).toContain("holds no budgets yet");
   });
 
-  it("the real size-budget.json exists and holds no budgets yet (F3 fills it)", () => {
+  it("the real size-budget.json holds a limit for the bundle, the page and the total", () => {
     const real = JSON.parse(fs.readFileSync(path.join(repo, "size-budget.json"), "utf8"));
-    expect(real.entries).toEqual({});
-    expect(real.total).toEqual({});
+    expect(Object.keys(real.entries).sort()).toEqual(["assets/index-*.js", "index.html"]);
+    for (const e of Object.values(real.entries) as Record<string, number>[]) expect(Object.keys(e).sort()).toEqual(["brotli", "gzip", "raw"]);
+    expect(Object.keys(real.total).sort()).toEqual(["brotli", "gzip", "raw"]);
   });
 
   it("passes when every file and the total are within budget", () => {

@@ -10,7 +10,7 @@ Confidence marks: **high** means checked in this repo or at a primary source. **
 
 ## The short version
 
-- **The deliverable is right.** One HTML file that opens from disk, works offline and can be emailed is a sound design for a tool used at the table. Keep it. (high)
+- **The deliverable was right, until OD-12.** This report argued for keeping one HTML file that opens from disk. The owner superseded that on 2026-12-19 (OD-12): the editor is now a static folder served over HTTP, and the one-file copy is built only until C1 deletes it.
 - **The size is not a problem.** The editor downloads as about 199 KB compressed and opens in about 289 ms. (high, measured 2026-12-12 for decision D15)
 - **The source structure is what falls short of best practice.** The nine source files are glued end to end into one shared scope. Nothing states which part depends on which, and no tool can check it. (high)
 - **The editor is already more modular than it looks.** Eight of the nine sections are self-contained objects (`Editor`, `UI`, `IO` and others) that talk to each other through about 110 named functions. Converting them to real modules is mostly adding `import` and `export` lines. (high, measured)
@@ -25,7 +25,9 @@ Confidence marks: **high** means checked in this repo or at a primary source. **
 
 ## Part 1. The ideas you need
 
-### 1.1 What the build does today
+### 1.1 What the build did before OD-12
+
+The owner decided on 2026-12-19 (OD-12) to stop building the one-file copy. `npm run build` now makes the editor with Vite into `dist/`, and the page does not open from disk. The one-file build below still exists, and `npm run check` still runs it, until C1 deletes it.
 
 `scripts/build-legacy.sh` runs one command:
 
@@ -94,6 +96,8 @@ What that buys, in order of value for this project:
 5. **Dead code becomes visible.** An export that nothing imports can be found and removed. (medium)
 
 ### 1.4 Why a bundler is needed
+
+> Superseded by OD-12 (owner, 2026-12-19): the editor is built with Vite into `dist/` and loads its script as a module, so it needs the website or a local server and does not open from disk. The reasoning below is the record of the earlier goal.
 
 A browser can load ES modules directly with `<script type="module" src="model.js">`. That breaks the most important promise of this tool. Browsers refuse to load module files into a page opened from disk (`file://`), because each module request is treated as a cross-origin request. (medium-high: a long-standing browser security rule, not tested here) A plain inline `<script>`, which the editor uses today, has no such limit. (high: the editor opens from disk today)
 
@@ -201,14 +205,14 @@ Each stage must pass its proofs before the next starts. The project already has 
 
 | Proof | What it shows | Command |
 |---|---|---|
-| **Byte-identical output** | Nothing at all changed in what the DM downloads. Used while the build is still `cat`. | Hash `dist-legacy/gridwalk.html` before and after (`sha256sum`) |
+| **Byte-identical output** | Nothing at all changed in what the DM downloads. Used while the build is still `cat`. | Hash `dist-legacy/gridwalk.html` before and after (`sha256sum`). Until C1 only |
 | **Unit tests** | Schema, migrations, history, generators and the map sweep behave the same. | `npm test` |
 | **Generator fingerprints** | Every seed still makes the same map. | Part of `npm test`; `tests/fingerprints/generators.json` must not change |
 | **First-person frames** | Normal detail draws pixel-identical frames. | `npm run fp-ab` must print 60 identical, 0 different |
 | **Reference screenshots** | The editor looks the same in 16 key views. | `npm run e2e` (compares on Linux CI) |
 | **In-app self-check** | The app's own checks pass (`selfCheck` in `08-io.js`). | Run by several e2e scripts |
-| **Size budget** | No accidental growth. | `npm run build-legacy` |
-| **Opens from disk** | The `file://` promise holds. | Open `dist-legacy/gridwalk.html` by double-click; an e2e script can load it from a file URL |
+| **Size budget** | No accidental growth. | `npm run check:size` for the Vite bundle, and `npm run build-legacy` for the old copy until C1 |
+| **Opens from disk** | The `file://` promise held. Dropped by OD-12 (2026-12-19): the editor now needs the website or a local server. | Not checked for the Vite build. `dist-legacy/gridwalk.html` still opens by double-click until C1 |
 
 **Rollback** is the same for every stage: each stage is one or a few pull requests, and reverting the pull request restores the previous build.
 

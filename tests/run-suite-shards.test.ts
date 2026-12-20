@@ -21,7 +21,7 @@ const block = /const SCRIPTS = \[([\s\S]*?)\n\];/.exec(source)![1];
 const declared = [...block.matchAll(/^\s*'([^']+)',/gm)].map((m) => m[1]);
 
 describe("run-suite shards", () => {
-  it("lists the whole SCRIPTS list in order with no shard, and no target means legacy", () => {
+  it("lists the whole SCRIPTS list in order with no shard, and no target means the Vite build", () => {
     expect(declared.length).toBeGreaterThan(20);
     expect(list(undefined)).toEqual(declared);
   });
@@ -49,6 +49,24 @@ describe("run-suite shards", () => {
 
   it("rejects a bad shard", () => {
     expect(() => execFileSync(process.execPath, ["e2e/run-suite.cjs", "chromium", "--shard", "3/2", "--list"], { stdio: "pipe" })).toThrow();
+  });
+
+  it("builds with Vite in its first step, and builds the one-file editor only for the legacy target", () => {
+    expect(source).toMatch(/const steps = target === 'vite' \? \['build'\] : \['build-legacy'\];/);
+    expect(fs.readFileSync("e2e/serve.cjs", "utf8")).toContain("process.env.FFS_E2E_TARGET || 'vite'");
+    expect(fs.readFileSync("e2e/browser.cjs", "utf8")).toContain("require('./serve.cjs').target()");
+  });
+
+  it("no browser script opens a file: page, and the file-address exceptions are gone", () => {
+    const browser = fs.readFileSync("e2e/browser.cjs", "utf8");
+    expect(browser).toContain("const FILE_EXCEPTIONS = {};");
+    expect(browser).not.toContain("gotoFile");
+    for (const s of fs.readdirSync("e2e").filter((n) => /\.(cjs|mjs)$/.test(n))) {
+      const text = fs.readFileSync("e2e/" + s, "utf8");
+      // The shared helper and its guard test name gotoFile and pathToFileURL, to refuse and to test the refusal. No other script may use either.
+      if (s !== "editor-file-guard.cjs" && s !== "browser.cjs") expect(text, s).not.toMatch(/gotoFile|pathToFileURL/);
+      expect(text, s).not.toMatch(/Run \`npm run build-legacy\` first/);
+    }
   });
 
   it("rejects a target that is neither legacy nor vite", () => {

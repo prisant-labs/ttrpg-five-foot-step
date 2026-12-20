@@ -10,7 +10,7 @@ All art is generated in code. The editor makes no network requests and needs no 
 
 | Piece | Where | State |
 |---|---|---|
-| **Phase 1 editor** | `legacy/` | The finished tool. Nine plain-JS sections are joined into one self-contained HTML file with a 2D editor, a first-person view, map generators and a prebuilt-room library. |
+| **Phase 1 editor** | `legacy/` | The finished tool. Nine plain-JS sections are built by Vite into a static folder (`index.html` plus `assets/`) with a 2D editor, a first-person view, map generators and a prebuilt-room library. |
 | **Phase 2 app** | `src/` | A working foundation on Vite, React, TypeScript, PixiJS and React Three Fiber. It is not at feature parity with phase 1; [docs/ROADMAP.md](docs/ROADMAP.md) lists what is ported. |
 | **Prototypes** | `prototypes/` | The Style Lab, which compares six visual looks, is kept for reference only. The three.js 3D Spike is the Bird's-eye viewer, and it ships on the website. |
 
@@ -22,13 +22,13 @@ You need Node 22 (`.nvmrc`) and npm.
 
 ```
 npm ci
-npm run check          # type-check, the unit tests, both builds
-npm run build-legacy   # phase 1 editor into dist-legacy/gridwalk.html; open it in a desktop browser
+npm run check          # type-check, the unit tests, the Vite build, the size and import-rule checks (and the old one-file build, until C1 deletes it)
+npm run build          # the phase 1 editor into dist/ (index.html + assets/); serve dist/ with any static server, or open it from the site
 npm run dev            # phase 2 app; open the URL it prints
 npm run build:site     # the whole website into _site/
 ```
 
-`npm run check` should end with every test passing and the line `dist-legacy/gridwalk.html: ... bytes (budget 1500000)`. In the editor, the setting picker opens first: click a setting card and **Create map** for a generated starter layout, or the **Blank canvas** card (a section of its own, not one of the settings) for an empty grid. Then press **Tab** to walk it in first person and **Esc** to come back. The **?** button opens the shortcuts. The gear button opens **Preferences**, with the **First-person detail** setting described under Controls below.
+`npm run check` includes every test passing and the line `check:size passed: every file is within its budget`, and ends with the import-rule check (`check:deps`). In the editor, the setting picker opens first: click a setting card and **Create map** for a generated starter layout, or the **Blank canvas** card (a section of its own, not one of the settings) for an empty grid. Then press **Tab** to walk it in first person and **Esc** to come back. The **?** button opens the shortcuts. The gear button opens **Preferences**, with the **First-person detail** setting described under Controls below.
 
 Browser tests use Playwright. CI runs them on every pull request that changes more than docs, and you can run them yourself:
 
@@ -41,11 +41,11 @@ They print results and write screenshots to `e2e/out/`, including contact sheets
 
 ## Website
 
-`npm run build:site` builds the phase 1 editor and assembles one static site in `_site/`. The phase 2 app is not published. Every page uses relative paths, so the site works at a domain root or under a subpath.
+`npm run build:site` builds the phase 1 editor with Vite and assembles one static site in `_site/` (the editor at `/` is `dist/`: an `index.html` and its `assets/` folder). The phase 2 app is not published. Every page uses relative paths, so the site works at a domain root or under a subpath.
 
 | Path | What is there |
 |---|---|
-| `/` | The phase 1 editor, the tool to use at the table |
+| `/` | The phase 1 editor (the Vite build), the tool to use at the table |
 | `/next/` | A short page that sends visitors to the editor |
 | `/prototypes/style-lab/` | The Style Lab |
 | `/prototypes/spike3d/` | The 3D Spike, which is the Bird's-eye viewer, with its own sample maps (it loads three.js from `vendor/three.min.js` on the same site) |
@@ -80,7 +80,7 @@ tests/             Vitest unit tests, pinned generator fingerprints, the map swe
 e2e/               Playwright scripts for the phase 1 editor, the local server they use, and reference/ screenshots
 tests/fixtures/maps/  The 15 sample maps as JSON, read by the unit tests
 prototypes/        style-lab/ and spike3d/
-scripts/           sync-core, build-legacy, build-site, create-issues, fp-ab
+scripts/           sync-core, build-legacy (until C1), build-site, check-size, create-issues, fp-ab
 docs/              TRANSITION, ROADMAP, TESTING, FIRST-PERSON, SCHEMA, HISTORY, BACKLOG, research/
 AGENTS.md          Instructions for coding agents (CLAUDE.md imports it)
 ```
@@ -91,7 +91,7 @@ AGENTS.md          Instructions for coding agents (CLAUDE.md imports it)
 
 **Where things are:** the top bar holds the map's name and setting, the **Map**, **Bird's-eye** and **Walk** views, **File** (Pick a setting for a new map, Open, and the PNG pictures), **Save**, Undo, Redo, **Share** (a link when the map has one, the map as a File (.json), or an Image (.png), with a Player copy that hides secrets), **Preferences** (the gear) and Help (**?**). In the Map view it also holds the **Grid** and **Light** buttons, **Below** once the map has two or more levels, and the **Style** dropdown. A rail down the left edge holds the drawing tools, **Brush**, **Room**, **Wall**, **Door**, **Objects** and **Prebuilts**: click one to pick it and open its floors, walls, doors or list in the panel beside the rail, and click it again to close the panel. Under them, **Levels** opens the list of levels with buttons to rename, move, duplicate or delete one (a right-click on a level does the same), **Setting** opens the setting picker, and **Map** holds the map's name and the starter layout. What you select shows its properties at the top of the panel, and in Walk and Bird's-eye a tool's panel shows the levels instead. **Select**, **Measure** and **Erase** sit on the map's top left, and the level button on its top right names the level on screen and switches it. The line along the bottom of the window shows the current tool's keys and choices. **Measure** (T) reads a distance in feet as you drag, and a radius with Shift+drag. **Erase** (X) removes the top thing under a click, and a drag erases an area of Everything, Floor only, Walls and doors, or Objects only. The **Object** and **Prebuilt** lists fold by kind: click a row to open it, or **Open all** beside the search box. The **Wall** tool's types (Wall, Window, Secret, Erase) and the **Door** tool's doors are picture cards. **Preferences** (the gear button in the top bar) has a **First-person detail** setting. **High**, the default, draws first person sharper on a fast computer and lowers itself on a slow one. **Normal** is the original look. A **Smooth scaling** box softens the blocky pixels. Both are remembered in your browser, not in the map. [docs/FIRST-PERSON.md](docs/FIRST-PERSON.md) explains how it works.
 
-**3D view:** on the website, the editor's **Bird's-eye** view button shows the current map and level in the 3D Spike, inside the editor where the 2D map was: an orbit overview, a cutaway, all levels stacked or side by side, and a walk mode (click the 3D picture, then Tab). The line along the bottom of the window shows its keys (drag to turn, right-drag to pan, wheel to zoom) and holds **Levels: Stacked or Side by side** (kept in this browser), **Fly through** (a slow flight over the level), **Photo** (a miniature picture of the level for your players), **Refresh** (pick up edits made since) and **New tab ↗** (the same view in its own browser tab). The level button on the map's top right picks the level the cutaway shows. The Map button or Esc goes back. The Spike has its own model for most object types. Creatures stand as their own pictures on upright cards, and the newest objects show as plain blocks until their models are drawn. The button needs the website, because the editor hands the map over through the site's browser storage; from a local `gridwalk.html` file, save the map and load it in the Spike instead.
+**3D view:** on the website, the editor's **Bird's-eye** view button shows the current map and level in the 3D Spike, inside the editor where the 2D map was: an orbit overview, a cutaway, all levels stacked or side by side, and a walk mode (click the 3D picture, then Tab). The line along the bottom of the window shows its keys (drag to turn, right-drag to pan, wheel to zoom) and holds **Levels: Stacked or Side by side** (kept in this browser), **Fly through** (a slow flight over the level), **Photo** (a miniature picture of the level for your players), **Refresh** (pick up edits made since) and **New tab ↗** (the same view in its own browser tab). The level button on the map's top right picks the level the cutaway shows. The Map button or Esc goes back. The Spike has its own model for most object types. Creatures stand as their own pictures on upright cards, and the newest objects show as plain blocks until their models are drawn. The button needs the website, because the editor hands the map over through the site's browser storage; the editor page does not open from disk at all, so use the website or a local server.
 
 **Phase 2 app:** dragging paints with the chosen tool. Shift+drag or right-drag pans, and the wheel zooms. Ctrl+Z undoes and Ctrl+Shift+Z redoes. In the 3D walk, click to capture the mouse, then use WASD to move, Shift to run and E for doors.
 

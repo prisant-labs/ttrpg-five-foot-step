@@ -1,4 +1,4 @@
-// The DM's printed mat guide. Run after build-legacy. Every print call is stubbed.
+// The DM's printed mat guide. Run after npm run build. Every print call is stubbed.
 const fs = require('node:fs');
 const path = require('node:path');
 const { createHash } = require('node:crypto');

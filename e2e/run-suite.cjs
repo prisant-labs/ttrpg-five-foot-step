@@ -5,9 +5,9 @@
 // --shard N/M runs shard N of M (N from 1): script number i (from 0) belongs to shard (i mod M) + 1, so each script is in exactly one shard.
 // A shard does not run the comparison, because it needs every screenshot in one folder: CI gathers the shards' e2e/out and compares once.
 // --list prints the scripts that would run, one per line, and exits without building or running anything.
-// FFS_E2E_TARGET=legacy|vite (default legacy) picks the build under test: the one-file editor (dist-legacy/gridwalk.html) or the Vite build (dist/).
-// The first step builds the target (npm run build-legacy, or npm run build). The Vite target also builds the one-file editor, because the four
-// file: checks (FILE_EXCEPTIONS in e2e/browser.cjs) open it from disk until F3 retires them. Both targets run the same scripts.
+// FFS_E2E_TARGET=vite|legacy (default vite) picks the build under test: the Vite build (dist/) or the one-file editor (dist-legacy/gridwalk.html, kept until C1).
+// The first step builds the target: npm run build for Vite, npm run build-legacy only for the legacy target. No script opens a file: page, so nothing else is built.
+// Both targets run the same scripts.
 const { spawnSync } = require('child_process');
 const argv = process.argv.slice(2);
 const listOnly = argv.includes('--list');
@@ -69,6 +69,7 @@ const SCRIPTS = [
   'editor-mat-sheet.cjs',
   'editor-seams.cjs',
   'editor-file-guard.cjs',
+  'site-smoke.cjs',
   'editor-fingerprints.cjs',
   // ---- end lane C
 ];
@@ -81,8 +82,8 @@ function run(cmd, args) {
   console.log('\n==> ' + [cmd].concat(args).join(' ') + '  [' + browser + ', target ' + target + (shard ? ', shard ' + shard.index + '/' + shard.count : '') + ']');
   return spawnSync(cmd, args, { env, stdio: 'inherit', shell: cmd === 'npm' }).status === 0;
 }
-// The first step builds the target. The Vite target needs the one-file editor too (the file: checks), so that is built second.
-const steps = target === 'vite' ? ['build', 'build-legacy'] : ['build-legacy'];
+// The first step builds the target.
+const steps = target === 'vite' ? ['build'] : ['build-legacy'];
 let ok = true;
 const failed = [];
 for (const step of steps) if (ok && !run('npm', ['run', step])) { ok = false; failed.push(step); }
@@ -96,6 +97,6 @@ if (ok) {
     console.log('\nskipped on ' + browser + ': screenshot comparison with e2e/reference (the references are Chromium on Linux)');
   }
 }
-const label = browser + (shard ? ' shard ' + shard.index + '/' + shard.count : '') + (target === 'vite' ? ' (vite build)' : ''); // the default target keeps the text it always had
+const label = browser + (shard ? ' shard ' + shard.index + '/' + shard.count : '') + (target === 'vite' ? ' (vite build)' : ' (legacy build)');
 console.log('\n' + (failed.length ? 'FAILED on ' + label + ': ' + failed.join(', ') : 'All phase 1 scripts passed on ' + label + '.'));
 process.exit(failed.length ? 1 : 0);

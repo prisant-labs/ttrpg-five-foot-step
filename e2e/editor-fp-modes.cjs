@@ -1,9 +1,8 @@
 // Browser check of two first-person modes in the phase 1 editor: G (walk through walls) and M (mouse look off and on).
-// Run `npm run build-legacy` first (npm run e2e does). Prints results, writes screenshots to e2e/out/, and exits 1 if a check fails.
+// Run `npm run build` first (npm run e2e does). Prints results, writes screenshots to e2e/out/, and exits 1 if a check fails.
 // Set CHROME_PATH to use an installed Chrome; otherwise Playwright's full Chromium is used (npx playwright install chromium).
 require('fs').mkdirSync('e2e/out', { recursive: true });
 const E2E = require('./browser.cjs');
-const path = require('path');
 (async () => {
   const browser = await E2E.launch();
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'no-preference' });
@@ -132,23 +131,6 @@ const path = require('path');
   const origin = new URL(await E2E.url('/')).origin;
   const outside = requests.filter((u) => !/^(data|blob):/.test(u) && new URL(u).origin !== origin);
   check('no network requests beyond the local server (every request is same-origin, data: or blob:)', outside.length === 0, outside.slice(0, 5));
-
-  // The one-file editor opened from disk (exception 'fp-modes-requests' in e2e/browser.cjs): the same count of requests, on a file: page.
-  {
-    const fctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'no-preference' }), fpage = await fctx.newPage();
-    fpage.on('pageerror', (e) => errors.push('[file:] pageerror: ' + e.message));
-    const frequests = []; fpage.on('request', (r) => frequests.push(r.url()));
-    await E2E.gotoFile(fpage, 'fp-modes-requests', require('url').pathToFileURL(path.resolve('dist-legacy/gridwalk.html')).href); await fpage.waitForTimeout(400);
-    await fpage.click('#new-create');
-    await fpage.evaluate(() => Gridwalk.Editor.setMap(Gridwalk.Generators.sample('dungeon')));
-    await fpage.keyboard.press('Tab');
-    await fpage.waitForFunction(() => Gridwalk.Raycaster.isActive(), null, { timeout: 5000 }).catch(() => {});
-    await fpage.waitForTimeout(500);
-    await fpage.keyboard.press('Escape'); await fpage.waitForTimeout(200);
-    const foutside = frequests.filter((u) => !/^(file|data|blob):/.test(u));
-    check('no network requests beyond the local file (file: page)', foutside.length === 0, foutside.slice(0, 5));
-    await fctx.close();
-  }
 
   console.log('errors: ' + JSON.stringify(errors));
   await browser.close();
