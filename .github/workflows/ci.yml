@@ -28,3 +28,5 @@ jobs:
         run: node scripts/check-build-repro.mjs
       - name: Syntax of e2e and scripts files
         run: node scripts/check-syntax.mjs
+      - name: Assemble the website into _site/ (nothing is deployed)
+        run: npm run build:site
