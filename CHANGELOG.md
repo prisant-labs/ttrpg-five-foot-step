@@ -6,6 +6,7 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ### Changed
 
+- Bird's-eye now runs on a current version of three.js, the 3D library it is built on, instead of one from 2021. The lights were re-tuned so that fifteen fixed test pictures match the old ones closely; the maps, models, controls and effects are unchanged.
 - The editor on the website is now built a new way. It looks and works the same on the website. Saving the editor page to your computer and opening it from there no longer works, so use the website.
 - The website's /next/ preview page now sends visitors to the editor on the main page.
 - The source code is now public on GitHub, at https://github.com/prisant-labs/ttrpg-five-foot-step. The README now credits the System Reference Document 5.1 for the creature names.
@@ -16,6 +17,7 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ### For developers
 
+- Bird's-eye (`src/birdseye/`) imports `three` 0.187 instead of the `three-r128` alias (R1.8 BE2): colour management (`outputColorSpace`, `texture.colorSpace`, no `convertSRGBToLinear`), `PCFShadowMap`, `uv1` for the light map, a bounding sphere on instanced tiles, light units, and every light number in one `TUNE` table in `renderer.js` (test hook `window.Spike.tune`). Each shader patch now throws naming its effect if three's shader text changes (`src/birdseye/shaderpatch.js`, checked by `e2e/birdseye-effects.cjs`). `Spike.info().calls` leaves out shadow passes, which r187 counts, so it stays comparable; the triangle count includes them. `npm run b3d-ab` gains `--drift` (mean colour difference and draw calls per shot, `e2e/out/b3d-ab/drift.md`) and `--save-shots <folder>`, and builds a ref that has `src/birdseye/` with `vite build` alone. Against the BE1 page: mean difference 0.14 to 0.62 of 255 on all 15 shots, draw calls +0 to +6. The Bird's-eye bundle grows from 726,817 to 876,706 bytes (+149,889); the editor bundle is unchanged at 517,895. `three-r128` stays in `package.json` until BE4.
 - CI (`build-and-test`) now ends with `npm run build:site`, which assembles `_site/` the way the Pages workflow does and deploys nothing, so a missing file the site copies fails the pull request instead of the next publish.
 - The browser workflow (`e2e.yml`) no longer sets `FFS_E2E_TARGET` (the Vite build is the only target) and caches Playwright's browsers (`~/.cache/ms-playwright`) with `actions/cache`, keyed by OS, browser and the Playwright version in `package-lock.json`; the install step still runs every time.
 - CI (`build-and-test`) now also runs `npm run check:imports`, `npx knip --reporter compact` (fails on any finding; `docs/TESTING.md` gives the reason for each entry `knip.json` leaves out), `scripts/check-build-repro.mjs` (builds twice and fails naming any file of either page whose hash differs) and `scripts/check-syntax.mjs` (`node --check` on every `.cjs` and `.mjs` file under `e2e/` and `scripts/`, which `npm run check` never loads).

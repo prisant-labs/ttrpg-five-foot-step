@@ -119,14 +119,16 @@ function baselineFromFile() {
   if (w !== 'main' && !/^[0-9a-f]{7,40}$/.test(w)) throw new Error('scripts/b3d-ab.baseline must hold "main" or a commit id, found "' + w + '"');
   return w;
 }
-/** A ref that has src/birdseye/ (R1.8 BE1 and later) is built with Vite in a temporary detached git worktree, as scripts/fp-ab.cjs does (buildViteAt): this checkout's node_modules linked in, npm run build there. The page is dist/birdseye/index.html. */
+/** A ref that has src/birdseye/ (R1.8 BE1 and later) is built with Vite in a temporary detached git worktree, as scripts/fp-ab.cjs does (buildViteAt): this checkout's node_modules linked in, vite build there. The page is dist/birdseye/index.html. */
 function buildViteAtRef(ref, sha) {
   const dir = tmp('vite'), wt = path.join(dir, 'wt');
   execFileSync('git', ['worktree', 'add', '--detach', wt, sha], { cwd: ROOT, stdio: ['ignore', 'ignore', 'inherit'] });
   worktrees.push(wt);
   const nm = path.join(wt, 'node_modules');
   if (!fs.existsSync(nm)) fs.symlinkSync(path.join(ROOT, 'node_modules'), nm, 'junction'); // a junction on Windows, a plain link elsewhere
-  execFileSync(process.platform === 'win32' ? 'npm.cmd' : 'npm', ['run', 'build'], { cwd: wt, stdio: ['ignore', 'ignore', 'inherit'], shell: process.platform === 'win32' });
+  // `vite build` alone, not `npm run build`: an older ref may still hold sources whose packages this checkout no longer installs (the React app that
+  // F4 deleted), and the typecheck in its build script would fail on them although the page itself builds.
+  execFileSync(process.execPath, [path.join(wt, 'node_modules', 'vite', 'bin', 'vite.js'), 'build'], { cwd: wt, stdio: ['ignore', 'ignore', 'inherit'] });
   console.log('baseline: the page at ' + ref + ' (' + sha + '), built with Vite in a temporary worktree (dist/birdseye/index.html)');
   return path.join(wt, 'dist');
 }

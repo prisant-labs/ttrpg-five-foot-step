@@ -17,7 +17,8 @@ export const rawColor = (color, hex) => color.setHex(hex, THREE.LinearSRGBColorS
 /* The tuning table: the numbers that make the page on the current three.js look like the r128 page (R1.8 BE2, re-tune). Each gain multiplies the r128 number the page has always used, so 1 means the old number in the new units.
    The gains and the point-light decay were fitted to the fifteen b3d-ab pictures (mean colour difference from the r128 page: about 3.6 before, 0.4 after). The shadow numbers were tried too; none beat the values written here, so they stay neutral.
    The light colours are not gains: they are the r128 hex numbers, set as linear colours (see rawColor), because current three would otherwise convert them and draw them darker and more saturated.
-   The page's own test hook window.Spike.tune holds this object and applyTune, so a script can try values without a rebuild.
+   The page's own test hook window.Spike.tune holds this object and applyTune, so a script can try values without a rebuild. Two values do not follow
+   the table live: TUNE.smoke is read when the smoke material is made, and TUNE.bake when a light map is next attached, so reload the map after changing them.
    Point lights: r128 faded a light as pow(1 - d / distance, decay); now it is 1 / d^decay with a smooth cut at distance, so the curve is matched by the decay number (1.05 is the closest) and a gain. */
 export const TUNE = {
   hemi: 1.04, sun: 1.02, fill: 0.95, pool: 1.15, hand: 1.15, bake: 1, // gain on the hemisphere light, the sun, the cool fill, the six pooled torch lights, the walker's hand light and the baked light on the floors
