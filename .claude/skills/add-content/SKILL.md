@@ -5,7 +5,7 @@ description: Use when adding a floor, object, prebuilt room or scene, or setting
 
 # Adding content to the phase 1 editor
 
-All content is a data entry in `legacy/`. None of it changes the save format, so none of it needs a `SCHEMA_VERSION` bump. New features go into phase 1 first (decision D4), so work in `legacy/`, never in `src/`. `src/core/gridwalk-core.js` is generated: never edit it by hand.
+All content is a data entry in `src/core/` (the model, library and generators modules). None of it changes the save format, so none of it needs a `SCHEMA_VERSION` bump. New features go into phase 1 first (decision D4). `src/core/gridwalk-core.js` is four hand-written re-export lines: a new content row needs no change there, but a new exported function does.
 
 ## Rules that apply to every kind
 
@@ -21,14 +21,14 @@ All content is a data entry in `legacy/`. None of it changes the save format, so
 
 ## A floor
 
-1. Add an entry to `TERRAINS` in `legacy/01-model.js`. Copy the shape of a neighbour: `terrainId`, `name`, `passable`, `difficult`, `color`, `pattern`, `blend`.
+1. Add an entry to `TERRAINS` in `src/core/model.js`. Copy the shape of a neighbour: `terrainId`, `name`, `passable`, `difficult`, `color`, `pattern`, `blend`.
 2. In `legacy/04-render2d.js`, give the 2D view a pattern: either use an existing name from `PATTERNS`, or add a line in `PSPEC` (or `TEXNAME` when the floor reuses a named texture).
 3. In `legacy/05-raycaster.js`, add a line for the floor in `FLOOR_OF` so first person has a floor texture.
 4. A floor is offered in a setting only when that setting's `floorPalette` lists it. D13 says do not add it to an existing setting. A new setting may list it.
 
 ## An object
 
-1. Add an entry to `CATALOG` in `legacy/01-model.js` with `entry(typeId, category, name, w, h, blocksMovement, blocksSight, sprite, settings, extra)`. `sprite` is `bb(height)` for an object that stands up, or `flat()` for one that lies on the floor (a decal). The category must be an id in `CATEGORIES`; a new category also needs an entry there. Leaving `settings` unset offers the object in every setting's picker, which is allowed. Adding it to an existing setting's `objectPalette` is not (D13).
+1. Add an entry to `CATALOG` in `src/core/model.js` with `entry(typeId, category, name, w, h, blocksMovement, blocksSight, sprite, settings, extra)`. `sprite` is `bb(height)` for an object that stands up, or `flat()` for one that lies on the floor (a decal). The category must be an id in `CATEGORIES`; a new category also needs an entry there. Leaving `settings` unset offers the object in every setting's picker, which is allowed. Adding it to an existing setting's `objectPalette` is not (D13).
 2. Draw the map icon in `ICONS` in `legacy/04-render2d.js`, keyed by the `typeId`. It must look right in the Tactical, Parchment and Painted styles. Use the shading kit (next section) unless the object is a decal.
 3. Draw the first-person sprite in `SPRITES` in `legacy/05-raycaster.js`, keyed by the `typeId` (the `sprite3d.gen` name), with the kit's sprite helpers. A `flat()` object gets no sprite: first person stamps its map icon on the floor with `Render2D.stamp`.
 4. Optional: a Bird's-eye model (last section). Without one, Bird's-eye draws the object as a plain box or a flat plate.
@@ -75,7 +75,7 @@ chest(c) { kBox(c, 6, 20, 52, 44, K.wood); kBox(c, 6, 20, 52, 14, K.woodL, 2); k
 
 ## A creature (#37)
 
-A creature is one row at the end of `CATALOG` in `legacy/01-model.js`, written with the `cr()` helper: `cr(typeId, name, size, shape, skin, garb, feat, hf, wf)`. The row costs about 72 bytes. Read `docs/plans/2026-12-14-creature-tokens.md` first, and `docs/plans/2026-12-14-creature-tokens/creature-kit.md` for what each shape and feature draws.
+A creature is one row at the end of `CATALOG` in `src/core/model.js`, written with the `cr()` helper: `cr(typeId, name, size, shape, skin, garb, feat, hf, wf)`. The row costs about 72 bytes. Read `docs/plans/2026-12-14-creature-tokens.md` first, and `docs/plans/2026-12-14-creature-tokens/creature-kit.md` for what each shape and feature draws.
 
 1. Pick a new lower-case id (it is saved in maps and is never renamed), a name from the System Reference Document 5.1 (rule 1), a size letter from `T` to `G`, a shape (a key of `Render2D.kit.FIGS`), two colours above about grey 35, and one feature from `FEATS[shape]` or `""`. `hf` (height factor) and `wf` (width factor) are optional, for a creature that stands taller or lower, or draws wider, than its shape.
 2. A creature is never added to an `objectPalette`, a room theme, `CAVE_DECOR` or a prebuilt recipe (D13). `tests/fingerprints/generators.json` must not change.
@@ -87,15 +87,15 @@ A creature is one row at the end of `CATALOG` in `legacy/01-model.js`, written w
 
 ## A prebuilt room or scene
 
-1. Add a `P(id, name, group, w, h, ops)` line to `PREFABS` in `legacy/01b-library.js`. The group must be in the `GROUPS` list there.
+1. Add a `P(id, name, group, w, h, ops)` line to `PREFABS` in `src/core/library.js`. The group must be in the `GROUPS` list there.
 2. The `ops` string uses the recipe language described at the top of that file: `F` for floor, `W` for walls round a rectangle, `L` for a run of wall, `D` for doors, `N` for windows, `S` for secret doors, then `typeId x y [rot] [words]` for objects. Every `typeId` must already exist in `CATALOG`.
 3. Raise `Library.PREFABS.length` in `tests/core.test.ts` (rule 7). Nothing else is needed: the self-check validates the recipe.
 
 ## A setting
 
-1. Settings are data entries in `legacy/01-model.js`. Core settings sit in the `SETTINGS` array. Most newer ones are made with `add(id, name, blurb, group, from, o)` in the block after `SETTING_GROUPS`, which copies the setting `from` (its kin) and applies the overrides in `o`.
+1. Settings are data entries in `src/core/model.js`. Core settings sit in the `SETTINGS` array. Most newer ones are made with `add(id, name, blurb, group, from, o)` in the block after `SETTING_GROUPS`, which copies the setting `from` (its kin) and applies the overrides in `o`.
 2. Choose a `group` from `SETTING_GROUPS`. Fill in `defaultTerrain`, `floorPalette`, `wallPalette`, `canvas`, `objectPalette`, lighting and the 3D textures.
-3. The `generator` field decides how maps are made. For a wilderness, use `wild({...})` (ground, patches, water, sites, flora, scatter, hazards). For a built or cave setting, use `bsp_rooms` or `cellular_caves`, with room themes from `ROOMS` or a dressing from `CAVE_DECOR` in `legacy/06-generators.js`.
+3. The `generator` field decides how maps are made. For a wilderness, use `wild({...})` (ground, patches, water, sites, flora, scatter, hazards). For a built or cave setting, use `bsp_rooms` or `cellular_caves`, with room themes from `ROOMS` or a dressing from `CAVE_DECOR` in `src/core/generators.js`.
 4. A new setting's own `objectPalette` may list new objects. That is how new objects reach maps without changing old ones.
 5. The frozen fingerprint matrix covers the base settings only, so a new setting adds no line to `tests/fingerprints/generators.json`, and that file must not change. Run `npm run fingerprints-new:update` to add six hashes to `tests/fingerprints/settings-new.json`. Check that its diff contains only additions. The map sweep covers a new setting automatically: it must add no line to `tests/sweep/known-failures.txt`.
 6. Do not change how an existing generator uses random numbers. Rule 3 in `AGENTS.md` applies.
@@ -106,7 +106,7 @@ Run these from the repository root. Measure first: `npm run build` and then `npm
 
 | Command | When | What it proves | What it does not prove |
 |---|---|---|---|
-| `npm run sync-core && npm run check` | Every change, before every commit. `sync-core` matters after edits to `01-model.js`, `01b-library.js`, `02-history.js` or `06-generators.js` | The type check, every unit test (the frozen base list and unique ids, the self-check rules, generator fingerprints, map sweep), both builds and the size limit pass: the data is valid, every object has both forms, old maps are unchanged and the editor fits | That the art looks right |
+| `npm run check` | Every change, before every commit | The type check, every unit test (the frozen base list and unique ids, the self-check rules, generator fingerprints, map sweep), the build and the size limit pass: the data is valid, every object has both forms, old maps are unchanged and the editor fits | That the art looks right |
 | `npm run e2e` | Anything visible. It needs Playwright's Chromium (`npx playwright install chromium`) or `CHROME_PATH`; never start Microsoft Edge | Nothing throws in a browser; it writes the contact sheets, runs the kit cache check and, on Linux only, compares the screenshots with `e2e/reference/` (`npm run e2e` runs the list in `e2e/run-suite.cjs`) | The look. The compare is skipped on Windows and macOS |
 | Open `e2e/out/x-icons-new-tactical.png`, `x-icons-new-parchment.png`, `x-icons-new-painted.png`, `x-sprites-new.png`, `x-prefabs-new.png` and `x-settings-*.png` | Anything visible | Only your own eyes check the art. Name the sheets you opened in your report | The growing sheets (`*-new*`) show every non-creature row and prebuilt added after the base list, and are drawn only when there is something to show. The icon sheet slots each icon by its footprint and repeats the icons at 13.5 px a cell, magnified: judge a small icon there. The sprite sheet draws each at its true billboard size. They are not compared by CI. The three compared sheets (`x-icons-tactical`, `x-sprites`, `x-prefabs`) stop at the last base row (`player_start`) and the last base prebuilt (`dock`), so they must not change; an older object you redraw shows there, but look at it in the editor too. The sheets also skip the first 37 icons, 34 sprites and 7 settings |
 | `node e2e/editor-kit-cache.cjs` | An icon in `KIT_ICONS`. `npm run e2e` runs it too; alone, run `npm run build` first | Every `KIT_ICONS` id draws the same pixels from the cache as with the cache bypassed (3 styles, 2 zooms, 4 turns), no copy is cropped, the cache stays within 600 looks and 12,000,000 pixels, and a pan zoomed far in on the forest builds at most 6 copies a frame. Each new id adds looks: if the pan fails, measure the screen's peak cache pixels (`Render2D.kit.cache.stats().pixels`) before raising `KIT_CAP` | Chromium only; Firefox and WebKit skip it |

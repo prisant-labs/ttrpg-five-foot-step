@@ -22,7 +22,7 @@ You need Node 22 (`.nvmrc`) and npm.
 
 ```
 npm ci
-npm run check          # type-check, the unit tests, the Vite build, the size and import-rule checks (and the old one-file build, until C1 deletes it)
+npm run check          # type-check, the unit tests, the Vite build, the size and import-rule checks
 npm run build          # the phase 1 editor into dist/ (index.html + assets/); serve dist/ with any static server, or open it from the site
 npm run dev            # phase 2 app; open the URL it prints
 npm run build:site     # the whole website into _site/
@@ -66,13 +66,13 @@ A map is one plain JSON object. Views never change it directly. A view calls an 
 
 Content is data. A floor, an object, a setting or a prebuilt is a table entry, and adding one does not change the save format. The "Adding content" table in [docs/ROADMAP.md](docs/ROADMAP.md) says which tables to touch.
 
-`src/core/gridwalk-core.js` is generated from four files in `legacy/`. After editing `legacy/01-model.js`, `01b-library.js`, `02-history.js` or `06-generators.js`, run `npm run sync-core` so the phase 2 app sees the change. CI fails if the generated file is out of date.
+The data core is four ES modules in `src/core/`: `model.js`, `library.js`, `history.js` and `generators.js`. The editor and the phase 2 app import the same files, so there is no copy to regenerate.
 
 ## Layout
 
 ```
-legacy/            Phase 1 editor sources: nine sections plus head.html and foot.html
-src/core/          The shared data core (generated) and its TypeScript contract
+legacy/            Phase 1 editor sources: the five sections that are not in src/core/
+src/core/          The shared data core (four modules) and its TypeScript contract
 src/store.ts       One zustand store; every edit goes through the op history
 src/render2d/      PixiJS editor view
 src/render3d/      React Three Fiber view
@@ -80,7 +80,7 @@ tests/             Vitest unit tests, pinned generator fingerprints, the map swe
 e2e/               Playwright scripts for the phase 1 editor, the local server they use, and reference/ screenshots
 tests/fixtures/maps/  The 15 sample maps as JSON, read by the unit tests
 prototypes/        style-lab/ and spike3d/
-scripts/           sync-core, build-legacy (until C1), build-site, check-size, create-issues, fp-ab
+scripts/           build-site, check-size, create-issues, fp-ab
 docs/              TRANSITION, ROADMAP, TESTING, FIRST-PERSON, SCHEMA, HISTORY, BACKLOG, research/
 AGENTS.md          Instructions for coding agents (CLAUDE.md imports it)
 ```
@@ -104,7 +104,7 @@ AGENTS.md          Instructions for coding agents (CLAUDE.md imports it)
 | First person looks too soft, or too blocky | Turn **Smooth scaling** off for crisp square pixels, or on to blend them |
 | The panel beside the rail is missing | Click any item in the rail, or the panel button at the far left of the top bar. A click on the lit rail item closes the panel on purpose, and a window narrower than 860 px starts with the panel closed, because it would cover the map. |
 | The mouse does not turn the view | Hold the mouse button on the view and drag; that is the default, **Hold and drag**. If you picked **Mouse lock** in the bar along the bottom, click the view, and **M** turns mouse look off and on. The arrow keys always turn |
-| `npm run check` fails | Read the first failing line. If it says the generated core is out of date, run `npm run sync-core`. If it is over the size budget, see [docs/TESTING.md](docs/TESTING.md) |
+| `npm run check` fails | Read the first failing line. If it is over the size budget, see [docs/TESTING.md](docs/TESTING.md) |
 | A browser test fails | [docs/TESTING.md](docs/TESTING.md) says what each test proves and how to read its screenshots |
 
 ## Docs

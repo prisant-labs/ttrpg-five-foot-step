@@ -26,10 +26,10 @@ It runs the type-check, all unit tests (including the generator fingerprints), t
 | Situation | Command | Why |
 |---|---|---|
 | Any change, before every commit | `npm run check` | Type-check, unit tests, fingerprints and both builds. This is the same gate CI uses. |
-| You edited `legacy/01-model.js`, `01b-library.js`, `02-history.js` or `06-generators.js` | `npm run sync-core`, then `npm run check` | The phase 2 app reads a generated copy of these files. CI fails if the copy is stale. |
+| You edited `src/core/model.js`, `library.js`, `history.js` or `generators.js` | `npm run check` | The editor and the phase 2 app import these files directly, so there is no copy to regenerate. |
 | The change is visible (an icon, a sprite, a look, a panel, a tool) | `npm run e2e`, then open the screenshots in `e2e/out/` | The scripts only prove nothing crashed. A person has to look at the pictures. |
 | You touched the phase 2 app in `src/` | `npm run check` | Type-check, unit tests and the phase 2 build. No browser test runs the phase 2 app now: `npm run e2e:app` was removed. |
-| You added a floor, object, prebuilt or setting | `npm run sync-core && npm run check`, then `npm run e2e` | No count needs a new number: `tests/core.test.ts` checks the frozen base list and unique ids, and each lane pins its own additions in its own test file. The new art appears on the growing contact sheets (`x-icons-new-*`, `x-sprites-new`, `x-prefabs-new`). See [Adding content](ROADMAP.md). |
+| You added a floor, object, prebuilt or setting | `npm run check`, then `npm run e2e` | No count needs a new number: `tests/core.test.ts` checks the frozen base list and unique ids, and each lane pins its own additions in its own test file. The new art appears on the growing contact sheets (`x-icons-new-*`, `x-sprites-new`, `x-prefabs-new`). See [Adding content](ROADMAP.md). |
 | You changed a generator, or anything a generator calls | `npm run gen-ab` | Every base setting must generate the same maps as `main` over the whole map-sweep matrix, ids included. It should print `0 different`. See [Generator A/B check](#generator-ab-check). |
 | You changed a generator on purpose, and the owner asked for it | Follow [The exact steps](#the-exact-steps): update `generators.json`, paste the new hash over `FROZEN_SHA256`, add a `CHANGELOG.md` line | Old seeds now give different maps. `npm run fingerprints:update` alone is refused by the frozen hash. See [Fingerprints in depth](#fingerprints-in-depth). |
 | You added a setting or a sample map | Nothing for the frozen matrix. `git diff --exit-code origin/main -- tests/fingerprints/generators.json tests/sweep/known-failures.txt` must print nothing | The frozen matrix covers the base settings only. New settings get their own fingerprint test with #96. |
@@ -71,7 +71,7 @@ Each layer catches a different kind of mistake. They are listed from fastest and
 
 `tests/door-window-types.test.ts` covers the barred door, curtain, archway, arrow slit and stained glass window. It checks that every new variant survives `canonical` and the loader byte for byte, that an unknown window variant loads as a plain window, that `makeEdge` keeps an archway open whatever state it is given, and that sight and movement across each new edge match the rules in `docs/SCHEMA.md`.
 
-`tests/share-link.test.ts` covers the seed share link, a separate file added after the counts above were written. It checks the core functions in `legacy/06-generators.js`:
+`tests/share-link.test.ts` covers the seed share link, a separate file added after the counts above were written. It checks the core functions in `src/core/generators.js`:
 
 - `encodeLink` and `decodeLink` round trip for every setting and every level count the setting offers. Every rejection case fails with a reason: an unknown setting (including names such as `constructor`), an empty seed, a seed over 64 characters, a size outside 5 to 100 or not a whole number, a level count the setting does not offer, an unknown density or hazard value, missing or repeated keys, and a damaged percent code.
 - `encodeLink` returns null for any parameters `decodeLink` would reject, so no code path can write a link that fails to open.
@@ -161,7 +161,7 @@ How a failure reads: Vitest prints a text diff of the data file. Lines that star
 
 `npm run check:size` ([scripts/check-size.mjs](../scripts/check-size.mjs)) measures the Vite build in `dist/` and fails when a file or the total is over a limit in [size-budget.json](../size-budget.json). It prints the raw, gzip (level 9) and brotli (quality 11) size of every file. The limits were set on 2026-12-19 (R1.3 F3) from a measurement of the Vite build plus 15 percent, rounded up. The JavaScript file has a hashed name, so its entry is the pattern `assets/index-*.js`, where `*` matches any run of characters except `/`. The measurement was: bundle 517,866 bytes raw, 177,093 gzip, 150,058 brotli; `index.html` 59,933 raw, 15,064 gzip, 12,893 brotli; total 577,799 raw, 192,157 gzip, 162,951 brotli. A budget entry that matches no file also fails, so a renamed bundle cannot grow unchecked. The limit is a tripwire for mistakes such as an embedded picture or a pasted library. Every art or content pull request states the size before and after (D15), and a pull request that adds more than 25 KB (25,600 bytes) to the editor says why in its description. `npm run check` runs it, and `node scripts/check-size.mjs <file or folder>` measures any other build. Until C1 deletes it, `npm run build-legacy` also fails when `dist-legacy/gridwalk.html` is larger than 1,500,000 bytes (the limit was 750,000 until 2026-12-12), but nothing uses that copy any more.
 
-Raising a limit is a deliberate decision. Change the number in `size-budget.json`, say why in the pull request, and add a line under "For developers" in `CHANGELOG.md`. (For the one-file copy it is `LIMIT` in [scripts/build-legacy.sh](../scripts/build-legacy.sh), until C1.)
+Raising a limit is a deliberate decision. Change the number in `size-budget.json`, say why in the pull request, and add a line under "For developers" in `CHANGELOG.md`.
 
 ### In-app self-check
 
@@ -217,7 +217,7 @@ The browser scripts drive a real browser through Playwright: Chromium by default
 
 `npm run e2e` is the Chromium run. `npm run e2e:firefox` and `npm run e2e:webkit` run the same phase 1 scripts in the other two browsers.
 
-`npm run e2e` first runs `npm run build` (the Vite build; with `FFS_E2E_TARGET=legacy` it runs `npm run build-legacy` instead and tests the old one-file copy, until C1 deletes it), then runs the phase 1 scripts one after another, then compares 18 of their screenshots with reference images (see [Comparing screenshots with reference images](#comparing-screenshots-with-reference-images)). If a script fails, the later scripts still run, and the last line lists every script that failed. A failed build stops the run before any script. 
+`npm run e2e` first runs `npm run build` (the Vite build), then runs the phase 1 scripts one after another, then compares 18 of their screenshots with reference images (see [Comparing screenshots with reference images](#comparing-screenshots-with-reference-images)). If a script fails, the later scripts still run, and the last line lists every script that failed. A failed build stops the run before any script. 
 
 The scripts reach into the page through test hooks: `window.Gridwalk` for phase 1 and `window.__gridwalk3d` for phase 2. They also call helper methods on `Gridwalk.Raycaster` such as `poke` (set the player position) and `debug` (read it). Those names are kept on purpose, as AGENTS.md explains. Three more hooks serve the motion checks. `setReduceMotion(bool)` is what the Preferences dialog calls. `lightAt(x, y)` returns the light sample at a map position, as last computed (each drawn frame recomputes it, and turning reduced motion on or off recomputes it at once). `doorAnims()` returns the door animations still running, each with a `progress` from 0 to 1. `pinRipple(n)` holds the water ripple on frame `n` (0 is the plain texture), or follows the frame time again when `n` is null. `pinClock(ms)` holds the clock that torch flicker and the ripple read, or follows the frame time again when `ms` is null. Water ripples and torches flicker with the clock, so a script that takes a first-person reference screenshot pins it (`pinClock(0)`) next to the detail pin: `editor-regression.cjs`, `editor-painted-doors.cjs` and `editor-prebuilts-firstperson.cjs` do. Reduce motion holds the ripple on frame 0 without a pin, which is why the High references (taken under Reduce motion) and `npm run fp-ab` need none.
 
@@ -225,7 +225,7 @@ First person draws at a number of rows that depends on how fast the machine is, 
 
 #### The local server and the refusal of `file:` addresses
 
-Every phase 1 script opens the editor over HTTP from [e2e/serve.cjs](../e2e/serve.cjs), a static server on `127.0.0.1`. It serves the built editor at `/` (the Vite build, `dist/index.html`, with its `assets/`; `FFS_E2E_TARGET=legacy` serves `dist-legacy/gridwalk.html` until C1) and every repository file at its own path, so `/prototypes/spike3d/` works. It refuses `node_modules`, `.git` and paths outside the repository. Its port is 4791, or the number in `FFS_E2E_PORT`. It stops with a clear message when the port is taken, so two scripts never share a port without noticing. [e2e/browser.cjs](../e2e/browser.cjs) starts it on the first call of `E2E.openEditor(page)`, which waits for `window.Gridwalk` and two animation frames, and stops it in `browser.close()`.
+Every phase 1 script opens the editor over HTTP from [e2e/serve.cjs](../e2e/serve.cjs), a static server on `127.0.0.1`. It serves the built editor at `/` (the Vite build, `dist/index.html`, with its `assets/`) and every repository file at its own path, so `/prototypes/spike3d/` works. It refuses `node_modules`, `.git` and paths outside the repository. Its port is 4791, or the number in `FFS_E2E_PORT`. It stops with a clear message when the port is taken, so two scripts never share a port without noticing. [e2e/browser.cjs](../e2e/browser.cjs) starts it on the first call of `E2E.openEditor(page)`, which waits for `window.Gridwalk` and two animation frames, and stops it in `browser.close()`.
 
 `page.goto` refuses any `file:` address on every page of every context in all three browsers, however the address was written. There are no exceptions any more: `FILE_EXCEPTIONS` in `e2e/browser.cjs` is empty and `E2E.gotoFile` is gone. Before R1.3 F3, four checks opened the one-file editor from disk. They are now over HTTP: `fp-modes-requests` was retired (the check beside it already proves over HTTP that every request is same-origin, `data:` or `blob:`), the two Share checks of `editor-prebuilts-firstperson.cjs` run on page p1 with `window.claude = {}` set (see above), and `fp-detail-parity` was retired with its text patch (the built-in hooks `__ts`, `__sets64`, `__sets128` and `__noTexDetail` and the reference lists do the same job).
 
@@ -286,7 +286,7 @@ Three workflows live in [.github/workflows/](../.github/workflows/).
 
 | Workflow | File | Runs when | What it does |
 |---|---|---|---|
-| CI | [ci.yml](../.github/workflows/ci.yml) | Every push to `main` and every pull request | Installs with `npm ci`, regenerates the core with `npm run sync-core` and fails if `src/core/gridwalk-core.js` changed, then runs `npm run check`. The fingerprint test runs inside `npm run check`. |
+| CI | [ci.yml](../.github/workflows/ci.yml) | Every push to `main` and every pull request | Installs with `npm ci`, then runs `npm run check`. The fingerprint test runs inside `npm run check`. |
 | Browser tests | [e2e.yml](../.github/workflows/e2e.yml) | Every pull request that changes more than docs (it ignores `docs/**` and `**/*.md`), and by hand from the Actions tab | Runs these jobs, with `fail-fast: false` so one browser failing does not hide the others: `e2e (chromium 1/2)` and `e2e (chromium 2/2)`, the Chromium suite in two shards that each run `npm run e2e`; `e2e (webkit 1/2)` and `e2e (webkit 2/2)`, the WebKit suite in two shards; `e2e (firefox)`, one job; `e2e (chromium screenshots)`, which gathers the Chromium shards' screenshots, runs the one comparison with `e2e/reference/`, and fails when a shard or the comparison failed; and `fp-ab`. Each browser job installs its browser with `npx playwright install --with-deps` (Chromium keeps `--no-shell`). Chromium runs `npm run e2e` with `E2E_SHARD`; Firefox and WebKit run `npm run e2e:firefox` or `npm run e2e:webkit`, the behaviour checks only. Each shard uploads `e2e/out/` for 14 days (`e2e-out-chromium-1` and `-2`, `e2e-out-webkit-1` and `-2`, and `e2e-screenshots-firefox`). The gather job uploads the Chromium shards' screenshots together as `e2e-screenshots` (the name `npm run screenshots:fetch` downloads), with a `diff/` folder, and writes a job summary with a download link, the list of PNG files and the list of screenshots that differ from their reference images. The `fp-ab` job reads `scripts/fp-ab.baseline`. While the file says `main` it ends at once and succeeds. While it names a commit, it fetches the full history, installs Chromium and runs `npm run fp-ab`, and any frame difference fails it. A newer push to the same pull request cancels an older run. |
 | Publish site | [pages.yml](../.github/workflows/pages.yml) | By hand only | Runs `npm test`, then `npm run build:site`, then deploys to GitHub Pages. It does not run the browser tests or the core-sync check. |
 
@@ -302,7 +302,6 @@ A green `npm run check` proves:
 - No swept map broke a rule it used to keep, and no known failure was fixed without the list being updated.
 - Both apps build, and the single-file editor is inside its size budget.
 
-In CI, a green CI workflow also proves the generated core matches `legacy/`.
 
 A green browser run (`npm run e2e`) proves only this:
 
@@ -341,9 +340,8 @@ An update is not legitimate when an unrelated change shifted the random stream. 
 
 ### The exact steps
 
-1. Make the intended change in `legacy/06-generators.js` (or the file you meant to change).
-2. Run `npm run sync-core` if you edited a core file.
-3. Run the update command:
+1. Make the intended change in `src/core/generators.js` (or the file you meant to change).
+2. Run the update command:
 
    ```
    npm run fingerprints:update
@@ -357,11 +355,11 @@ An update is not legitimate when an unrelated change shifted the random stream. 
    ```
 
    The hash of the file's bytes equals the hash of the matrix text, because the test writes the text to the file unchanged (LF line endings). Run `npm run fingerprints:update` once more with the line restored: it must pass.
-4. Review the diff (next section).
-5. Bump `GENERATOR_VERSION` in `legacy/06-generators.js` (and run `npm run sync-core` again). Share links record it, and a link made under an older number opens with a warning that the map may differ. Skip this step only when no existing seed gives a different map.
-6. Add a line under `## [Unreleased]` in [CHANGELOG.md](../CHANGELOG.md) that says old seeds changed, and for which settings. For example: "The dungeon generator now places doors differently, so existing dungeon seeds give different maps."
-7. Commit the data file and the new `FROZEN_SHA256` in the same commit as the generator change.
-8. Run `npm run check`.
+3. Review the diff (next section).
+4. Bump `GENERATOR_VERSION` in `src/core/generators.js`. Share links record it, and a link made under an older number opens with a warning that the map may differ. Skip this step only when no existing seed gives a different map.
+5. Add a line under `## [Unreleased]` in [CHANGELOG.md](../CHANGELOG.md) that says old seeds changed, and for which settings. For example: "The dungeon generator now places doors differently, so existing dungeon seeds give different maps."
+6. Commit the data file and the new `FROZEN_SHA256` in the same commit as the generator change.
+7. Run `npm run check`.
 
 The data file is committed on purpose. If it is missing, a local run writes a new one and passes, because Vitest writes new snapshots when it is not in CI. In CI, Vitest does not write snapshots, and a missing file fails the run. So never delete the file to clear a failure.
 
@@ -485,7 +483,7 @@ Settings added after the base library have six complete-map hashes each in `test
 
 ### Generator A/B check
 
-`npm run gen-ab` runs [scripts/gen-ab.mjs](../scripts/gen-ab.mjs). It proves that this checkout generates exactly the same maps as `main` for every base setting. It loads two copies of the generated core: `src/core/gridwalk-core.js` at the baseline ref, read with `git show`, and this checkout's. For each setting in `tests/content/base.json` it builds every case of the map-sweep matrix, which lives in [tests/sweep/matrix.mjs](../tests/sweep/matrix.mjs) and is shared with `tests/map-sweep.test.ts` (every level count, ten sizes from 5 by 5 to 60 by 60, three seeds, and the density and hazard options), and compares the full `JSON.stringify(serialize(map))` text, so ids, labels and props count as well as cells and edges. A pass prints `gen-ab: 2526 identical, 0 different` and takes about 13 seconds. Any difference lists the first few differing maps and exits 1.
+`npm run gen-ab` runs [scripts/gen-ab.mjs](../scripts/gen-ab.mjs). It proves that this checkout generates exactly the same maps as `main` for every base setting. It builds two copies of the core with the bundler from the entry `src/core/gridwalk-core.js`, one from the baseline ref's `src/core/` files (read with `git show`) and one from this checkout, and stops with an error if either fails to build or lacks `serialize` or `Generators.newMap`. For each setting in `tests/content/base.json` it builds every case of the map-sweep matrix, which lives in [tests/sweep/matrix.mjs](../tests/sweep/matrix.mjs) and is shared with `tests/map-sweep.test.ts` (every level count, ten sizes from 5 by 5 to 60 by 60, three seeds, and the density and hazard options), and compares the full `JSON.stringify(serialize(map))` text, so ids, labels and props count as well as cells and edges. A pass prints `gen-ab: 2526 identical, 0 different` and takes about 13 seconds. Any difference lists the first few differing maps and exits 1.
 
 - `node scripts/gen-ab.mjs <branch, tag or commit>` uses another baseline. The default is `origin/main`.
 
@@ -516,12 +514,11 @@ The phase 1 editor is built from nine files, but only four of them are the share
 
 | Where the logic lives | How to test it |
 |---|---|
-| `legacy/01-model.js`, `01b-library.js`, `02-history.js`, `06-generators.js` | Write a Vitest test. It imports the generated copy through `src/core`, and the phase 2 app gets the logic for free. |
+| `src/core/model.js`, `library.js`, `history.js`, `generators.js` | Write a Vitest test. It imports the core through `src/core`, and the phase 2 app gets the logic for free. |
 | `legacy/03-editor.js`, `04-render2d.js`, `05-raycaster.js`, `07-ui.js`, `08-io.js` | Only a browser test can reach it, because these files need the DOM, a canvas or the page. |
 
 So when you write new logic, prefer to put the pure part, such as a calculation, a rule or a data transform, in a core file. Keep the DOM part thin. A test that runs in Vitest in a second is cheaper and less flaky than a browser script.
 
-After you edit a core file, run `npm run sync-core` so the test sees your change. CI fails if you forget.
 
 Phase 2 code in TypeScript, such as `src/core/nav.ts` and `src/render3d/buildLevel.ts`, is tested directly in Vitest. `tests/core.test.ts` already does this for navigation and the 3D mesh builder.
 
@@ -578,7 +575,6 @@ npm run e2e
 
 The path above is a typical install location. Use the path where Chrome is on your machine.
 
-`npm run build-legacy` (until C1 deletes it) runs `sh scripts/build-legacy.sh`, so a Unix `sh` must be on your PATH. `npm run check` still runs it. Git for Windows provides one when you run from Git Bash. Building from plain PowerShell has not been tested.
 
 Node 22 is what `.nvmrc` pins, and CI uses it. The package accepts Node 20.19 or later.
 
@@ -586,7 +582,6 @@ Node 22 is what `.nvmrc` pins, and CI uses it. The package accepts Node 20.19 or
 
 | Symptom | Cause | Fix |
 |---|---|---|
-| CI says `src/core/gridwalk-core.js` differs after `npm run sync-core` | You edited a core `legacy/` file and did not regenerate the copy, or you edited the generated file by hand. | Run `npm run sync-core`, commit the regenerated file, and never edit the generated file by hand. |
 | `core.test.ts` fails in the `content` block: "the frozen base list comes first" or "every id is unique" | A row of an original table was inserted among the base rows, removed, reordered or renamed, or an id was added twice. The test compares each table's start with `tests/content/base.json`. | Move your new rows to the end of the table, in your lane's marked block (see [Adding content](ROADMAP.md)), or give the duplicate a new id. Do not edit `base.json` to make it pass. |
 | `fingerprints.test.ts` fails with "the frozen fingerprint text no longer matches FROZEN_SHA256" | An existing generator, or something it calls, now produces a different map. | Find the cause (a new random draw, a changed object id). `npm run fingerprints:update` will not hide it. If the owner asked for the change, follow [The exact steps](#the-exact-steps). |
 | `npm run gen-ab` lists differences | The same as the row above, over a wider set of maps (the whole map-sweep matrix, ids included). | Read the first differing map it prints, then find the shifted draw or id. |
@@ -595,7 +590,7 @@ Node 22 is what `.nvmrc` pins, and CI uses it. The package accepts Node 20.19 or
 | A browser run hangs in first person, or a CI runner stops responding with no log | The scripts were launched with Playwright's headless shell instead of full Chromium. | Keep `channel: 'chromium'` in every `chromium.launch` call, and install with `npx playwright install chromium` (CI uses `--no-shell`). See [Setup](#setup). |
 | A browser script says it cannot find a browser | Playwright's Chromium is not installed, and `CHROME_PATH` is not set. | Run `npx playwright install chromium`, or set `CHROME_PATH`. |
 | A browser script stops with "already in use" | The local server's port is taken: 4791 by default, or the number in `FFS_E2E_PORT`. The server does not pick another port. | Close whatever holds the port, or set `FFS_E2E_PORT` to a free port, then run again. |
-| A script cannot open the editor ("e2e server: dist/index.html does not exist") | The Vite build did not run, or you ran from a different folder. | Run from the repo root. `npm run e2e` builds first. If you run a script directly, run `npm run build` before it (`npm run build-legacy` with `FFS_E2E_TARGET=legacy`). |
+| A script cannot open the editor ("e2e server: dist/index.html does not exist") | The Vite build did not run, or you ran from a different folder. | Run from the repo root. `npm run e2e` builds first. If you run a script directly, run `npm run build` before it. |
 | An old screenshot looks fine but the code is broken | `e2e/out/` keeps old files. | Delete `e2e/out/` and run again. |
 | `git diff` shows every line of a file as changed | Line endings were rewritten. | Restore LF. The repo forces LF through `.gitattributes`. |
 | Every browser script fails at once with "Executable doesn't exist" | A Playwright update (often a Dependabot pull request) needs a newer Chromium than the one installed. | Run `npx playwright install chromium` again. |
@@ -616,4 +611,4 @@ Node 22 is what `.nvmrc` pins, and CI uses it. The package accepts Node 20.19 or
 - Whether generated maps are fun to play has not been judged. The map sweep checks that the generated maps of every setting keep the basic rules, and records no known problems since 2026-12-12. The fingerprint matrix pins 105 maps.
 - The map sweep does not check that every room is reachable, that stairs on one level land on a floor cell of the other, or that a generated link reproduces its map from a share link at every size.
 
-`prototypes/spike3d/test/effects.cjs` section 9 (creature standees) reads `test/out/creatures.handoff.json`, which `test/make-creatures.cjs` writes by driving the built editor. Run `npm run build-legacy` first. These manual prototype scripts still open the old one-file copy; C1 must repoint them to the Vite build in `dist/` before it deletes that copy. It also reads `creatures-wall.handoff.json` (a room with six tall props, each with an orc in front, the stairs up, spiral stairs and portal with an orc on each side, and orcs and wolves against both side walls). A green run proves the planes, tilts, wall and prop clearance, that an orc in front of the stairs up, spiral stairs or portal has at most 2 percent of its ink hidden (measured from the pixels), that a wolf beside a side wall never changes its lean by more than 0.25 rad between views 0.05 apart, side-wall behaviour, the contact shadow's footprint, lift and fallbacks in software rendering, and with `--frames` that the overview frame is at most 10 percent slower than the same map with its creatures as plates. It does not prove how the pictures look on a real GPU.
+`prototypes/spike3d/test/effects.cjs` section 9 (creature standees) reads `test/out/creatures.handoff.json`, which `test/make-creatures.cjs` writes by driving the built editor. Run `npm run build` first. These manual prototype scripts serve the Vite build in `dist/` to the page at `http://five.test/`. It also reads `creatures-wall.handoff.json` (a room with six tall props, each with an orc in front, the stairs up, spiral stairs and portal with an orc on each side, and orcs and wolves against both side walls). A green run proves the planes, tilts, wall and prop clearance, that an orc in front of the stairs up, spiral stairs or portal has at most 2 percent of its ink hidden (measured from the pixels), that a wolf beside a side wall never changes its lean by more than 0.25 rad between views 0.05 apart, side-wall behaviour, the contact shadow's footprint, lift and fallbacks in software rendering, and with `--frames` that the overview frame is at most 10 percent slower than the same map with its creatures as plates. It does not prove how the pictures look on a real GPU.

@@ -8,7 +8,7 @@ Five Foot Step is a desktop web tool for a D&D dungeon master: draw a battle map
 
 | Piece | What it is | State |
 |---|---|---|
-| Five Foot Step Map Editor | Phase 1. A static folder (`index.html` plus `assets/`) served over HTTP, built by Vite; the old one-file copy is still built until C1 deletes it. 2D editor, first-person raycaster, generators, prebuilt library, save and load | Feature complete for milestones M1 to M5, plus the Painted style, door and hazard interaction, and the content expansion |
+| Five Foot Step Map Editor | Phase 1. A static folder (`index.html` plus `assets/`) served over HTTP, built by Vite. 2D editor, first-person raycaster, generators, prebuilt library, save and load | Feature complete for milestones M1 to M5, plus the Painted style, door and hazard interaction, and the content expansion |
 | Five Foot Step Style Lab | Prototype comparing six looks for the editor | Done; Painted Realism was taken into the editor |
 | Five Foot Step 3D Spike | three.js viewer for the same save files: overview, cutaway, walk, doors, stairs between levels | Spike, shown on the website as the editor's Bird's-eye view. It has models for most object types; creatures show as standees, and the newest objects as plain blocks |
 | Phase 2 app (`src/`) | Vite, React, TypeScript, PixiJS for 2D, React Three Fiber for 3D | Foundation. Installs, builds, and the repository's tests pass. Not at feature parity with phase 1 |
@@ -38,7 +38,7 @@ The "Base" column is the frozen base list in `tests/content/base.json` (the rows
 - Save and load JSON (schema v2 with migration), PNG export, autosave
 - Display controls in the top bar: Grid, Light and Below are buttons that light when on, and Style is a picture dropdown. They show their names as labels at 1460 px wide and wider, and as tooltips below that. In Walk and Bird's-eye they turn invisible but keep their place
 - New map: the setting picker opens on start, from File (Pick a setting) and from the map's menu (New map from a setting), with a Blank canvas section and a Style dropdown on its category row
-- Share: the Share dialog offers the link (when the map has one), File (.json) and Image (.png). The link regenerates a generated map from its setting, seed and options (`GENERATOR_VERSION`, `encodeLink`, `decodeLink`, `recoverLink` in the core). The phase 2 app gets the functions through `npm run sync-core` and has no Share button yet
+- Share: the Share dialog offers the link (when the map has one), File (.json) and Image (.png). The link regenerates a generated map from its setting, seed and options (`GENERATOR_VERSION`, `encodeLink`, `decodeLink`, `recoverLink` in the core). The phase 2 app gets the functions from the core modules and has no Share button yet
 
 Dragon's lair is available in the Underground picker. Its cave generator places a hoard on the first level when nine by seven free squares fit. The Dungeon prebuilt group holds its three rooms. Haunted manor, Pirate cove and Sky island are in the Buildings, Sea and shore and Wilderness groups of the setting picker. Each has three stampable scenes, in the Buildings, Outdoors and Nature prebuilt groups respectively. The manor's ground floor opens on a foyer with the grand stair, and on a map of several floors the stairs to the next floor stand beside it.
 
@@ -110,7 +110,7 @@ A scored list of 30 further ideas, with experiments and a "do not build" list, i
 2. **Your own prebuilts.** Save a selection as a prebuilt, keep a personal library, export and import it. This needs region select in the editor first.
 3. **Port the 2D renderer to Pixi.** Move `legacy/04-render2d.js` onto Pixi: terrain textures as tiling sprites, icons as cached textures, light polygons as masks. This is the largest single piece and the one that makes phase 2 usable.
 4. **Port the editor tools.** `legacy/03-editor.js` is already DOM-light; its selection, clipboard, prebuilt and level operations can become store actions that emit the same ops.
-5. **Convert the core to TypeScript file by file**, starting with `01-model.js`. The tests hold the behaviour still while you do it. Delete `scripts/sync-core.mjs` when the last file is converted.
+5. **Convert the core to TypeScript file by file**, starting with `src/core/model.js`. The tests hold the behaviour still while you do it. Delete `src/core/gridwalk-core.js` when the last file is converted.
 6. **Bring the 3D view up to the spike, then past it:** stairs travel, cutaway of upper levels, a model per catalog type, generated textures.
 
 ## Ideas held back from this pass

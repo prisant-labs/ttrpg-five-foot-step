@@ -5,7 +5,7 @@ import { sectionSource } from "./helpers/section-source";
 
 // The Bird's-eye page (prototypes/spike3d/index.html) draws the overview in ink when the editor's style is Parchment (#99). It has no access to the
 // editor's settings, so it carries each setting's paper and ink in a table of its own, PARCHMENT. This file keeps that table in step with
-// legacy/01-model.js: a new setting fails here until its row is added, instead of showing the fallback paper in the 3D view.
+// src/core/model.js: a new setting fails here until its row is added, instead of showing the fallback paper in the 3D view.
 const page = readFileSync(new URL("../prototypes/spike3d/index.html", import.meta.url), "utf8");
 const render2d = sectionSource("Render2D");
 
