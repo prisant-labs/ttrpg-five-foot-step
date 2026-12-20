@@ -1,3 +1,11 @@
+import { CATALOG, CATALOG_BY_ID, COUNTERPART, DOOR_VARIANTS, SCHEMA_VERSION, SETTINGS, TERRAIN_BY_ID, WINDOW_VARIANTS, effSize, getEdge, isConnector, locateObject, makeCell, makeEdge, makeLevel, makeMap, makeObject, migrate, playerView, roundTripOk, serialize, setEdge } from "../core/model";
+import { Library } from "../core/library";
+import { createHistory } from "../core/history";
+import { Generators } from "../core/generators";
+import { Render2D } from "./render2d";
+import { Bus, Editor, UI } from "./entry";
+import { Raycaster } from "./raycaster";
+
 /* ======================================================================
    SECTION: IO
    Save and load as JSON files. State lives in memory; localStorage is an
@@ -726,9 +734,5 @@ function start(saved) {
   const hot = window.claude && window.claude.hot;
   if (hot && typeof hot.snapshot === "function") { try { hot.snapshot(() => ({ map: serialize(Editor.state.map) })); } catch (e) { /* optional */ } }
 }
-window.Gridwalk = { Model, History, Editor, Render2D, Raycaster, Generators, UI, IO, Library };
-{
-  const hot = window.claude && window.claude.hot;
-  if (hot && typeof hot.ready === "function") hot.ready(start); else start((hot && hot.data) || {});
-}
-})();
+
+export { IO, start };

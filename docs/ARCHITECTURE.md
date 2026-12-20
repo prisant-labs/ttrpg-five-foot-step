@@ -28,7 +28,7 @@ All three read the same map: one plain JSON object with no renderer in it. Four 
 
 ```mermaid
 flowchart TB
-    legacy["<b>legacy/</b><br/>three plain-JS sections<br/>(editor, UI, IO)"]
+    legacy["<b>legacy/</b><br/>two plain-JS sections<br/>(editor, UI)"]
     core["<b>src/core/</b><br/>model, library, history and<br/>generators modules"]
     tests["<b>tests/</b><br/>Vitest"]
     src["<b>src/</b><br/>core types and nav.ts"]
@@ -36,7 +36,7 @@ flowchart TB
     protos["<b>prototypes/</b><br/>Bird's-eye viewer<br/>and Style Lab"]
     site["<b>_site/</b><br/>the website"]
 
-    legacy -- "vite build joins<br/>the three sections" --> dist
+    legacy -- "vite build joins<br/>the two sections" --> dist
     core -- "imported by<br/>the joined module" --> dist
     core --> tests
     core --> src
@@ -171,7 +171,7 @@ Section 16 lists these in full. Section 17 describes a proposed plan that would 
 
 ### The phase 1 source files
 
-The page shell is `index.html` at the repository root. The nine sections run in the order below: four are modules in `src/core/`, two are modules in `src/editor/` (`04-render2d.js` became `src/editor/render2d.js`, and `05-raycaster.js` became `src/editor/raycaster.js`), and three are files in `legacy/` that the build joins. The raycaster runs before the joined sections, because the joined module imports it. Line and byte counts are from 2026-12-14, before the move, and `head.html` and `foot.html` no longer exist (their content is in `index.html`).
+The page shell is `index.html` at the repository root. The nine sections run in the order below: four are modules in `src/core/`, three are modules in `src/editor/` (`04-render2d.js` became `src/editor/render2d.js`, `05-raycaster.js` became `src/editor/raycaster.js`, and `08-io.js` became `src/editor/io.js`), and two are files in `legacy/` that the build joins. The page loads `src/editor/main.js`, which holds the last lines of the old `08-io.js` and runs after every module. The raycaster runs before the joined sections, because the joined module imports it, and IO runs after them. Line and byte counts are from 2026-12-14, before the move, except the rows of the three peeled modules, which were counted after their moves, and `head.html` and `foot.html` no longer exist (their content is in `index.html`).
 
 | File | Lines | Bytes | Public object | Role |
 |---|---|---|---|---|
@@ -184,7 +184,7 @@ The page shell is `index.html` at the repository root. The nine sections run in 
 | `src/editor/raycaster.js` (was `05-raycaster.js`) | 1,664 | 149,015 | `Raycaster` | First person: textures, pictures of objects, doors, hazards, sound. |
 | `06-generators.js` | 946 | 91,489 | `Generators` | Seeded generators, sample maps, share links. |
 | `07-ui.js` | 1,784 | 150,289 | `UI` | Panels, dialogs, menus, shortcuts, the Bird's-eye bridge. |
-| `08-io.js` | 422 | 30,432 | `IO`, `start()` | Save, load, export, autosave, standees, self-check, start-up. It ends with `})();`, which closed the wrapper function. The build cuts that line off now, because the joined sections run at the top level of a module. |
+| `src/editor/io.js` (was `08-io.js`) | 738 | 48,809 | `IO`, `start()` | Save, load, export, autosave, standees, self-check, start-up. Its last lines (the `window.Gridwalk` assignment and the block that calls `start`) moved unchanged into `src/editor/main.js`, and the `})();` that closed the old wrapper function was dropped. |
 | `foot.html` | 3 | 26 | None | The closing `</script>`, `</body>` and `</html>`. Counted on 2026-12-19. |
 
 The four **core files** are `src/core/model.js` (was `01-model.js`), `library.js` (`01b-library.js`), `history.js` (`02-history.js`) and `generators.js` (`06-generators.js`). They touch no page elements, which is why they can run outside a browser.
@@ -286,11 +286,11 @@ Section 7 covers it.
 
 `npm run build` makes the editor with Vite into `dist/`: an `index.html` and one JavaScript file in `assets/`, with relative paths. The page loads its script as a module, so it needs the website or a local server and does not open from disk (`file:`).
 
-`scripts/vite-sections.mjs` is a Vite plugin. It replaces the empty `src/editor/entry.js` with the joined module: one `import` line for each core module (naming the core names the joined sections use), one `import` line each for `src/editor/render2d.js` (R1.5 S1) and `src/editor/raycaster.js` (R1.5 S2), then `03-editor.js`, `07-ui.js` and `08-io.js` byte for byte, with no wrapper function (a module is strict already), and last the line `export { Editor, IO };`. `08-io.js` loses only its final `})();`, which closed the old wrapper. The export line is there because `src/editor/raycaster.js` imports `Editor` and `IO` from `./entry` and uses them only when a function runs. That is an import cycle, which ES modules allow, because the raycaster never reads them while the page loads. The old one-file build (`build-legacy.sh`, `head.html`, `foot.html`) was deleted in R1.4 C1. `npm run check:size` measures `dist/` against `size-budget.json`.
+`scripts/vite-sections.mjs` is a Vite plugin. It replaces the empty `src/editor/entry.js` with the joined module: one `import` line for each core module (naming the core names the joined sections use), one `import` line each for `src/editor/render2d.js` (R1.5 S1), `src/editor/raycaster.js` (R1.5 S2) and `src/editor/io.js` (R1.5 S3), then `03-editor.js` and `07-ui.js` byte for byte, with no wrapper function (a module is strict already) and nothing cut, and last the line `export { Bus, Editor, IO, UI };`. The export line is there because `src/editor/raycaster.js` and `src/editor/io.js` import those names from `./entry` and use them only when a function runs. That is an import cycle, which ES modules allow, because neither module reads them while the page loads. (`IO` is imported from `./io` and exported again, so `src/editor/raycaster.js` keeps the import it had.) The page itself loads `src/editor/main.js` (R1.5 S3), which imports `./io` first. The order of its import lines, and of `src/editor/io.js`'s, makes the module bodies run in the old order: Render2D, Raycaster, Editor and UI, IO, then the lines of `main.js`. `tests/index-html.test.ts` checks that order. The old one-file build (`build-legacy.sh`, `head.html`, `foot.html`) was deleted in R1.4 C1. `npm run check:size` measures `dist/` against `size-budget.json`.
 
 ### One shared scope
 
-Everything the build joins is one module, so every top-level name in the three joined sections is visible to every later one. The four core modules are outside it: the joined module imports the core names it uses at the top.
+Everything the build joins is one module, so every top-level name in the two joined sections is visible to every later one. The four core modules are outside it: the joined module imports the core names it uses at the top.
 
 Eight public objects are made the same way. A section wraps its code in a function and returns the object. `03-editor.js` makes two of them, `Bus` and `Editor`.
 
@@ -308,7 +308,7 @@ A later section refers to an earlier one by its bare name. An earlier section ma
 
 ### Start-up
 
-`start()` in `08-io.js` runs once, last.
+`start()` in `src/editor/io.js` runs once, last, called from `src/editor/main.js`.
 
 1. It calls `UI.init()`, `Editor.init(canvas)` and `IO.init()`.
 2. If the address carries a share link, it decodes the link and generates that map.
@@ -344,7 +344,7 @@ While walking, step 2 also calls `Raycaster.noteOp(op)`, so the walker reloads i
 
 ### The test hook
 
-The last statement of `08-io.js` publishes one global:
+The last statements of `src/editor/main.js` (they were the last of `08-io.js`) publish one global:
 
 ```js
 window.Gridwalk = { Model, History, Editor, Render2D, Raycaster, Generators, UI, IO, Library };
@@ -528,7 +528,7 @@ v=2&s=dungeon&seed=old%20keep&w=30&h=30&l=1&d=normal&z=normal
 
 `GENERATOR_VERSION` rides in every link as `v`. Bump it only when an existing seed is meant to give a different map.
 
-## 8. Saving, storage and the hosted viewer (`08-io.js`, `07-ui.js`)
+## 8. Saving, storage and the hosted viewer (`src/editor/io.js`, `07-ui.js`)
 
 - **Save** writes `JSON.stringify(serialize(map))` and then checks the round trip. It tries a hosted viewer's download route, then a browser download, then a dialog with the text to copy.
 - **Autosave** writes to `localStorage` under `gridwalk.autosave.v1`, 900 milliseconds after the last change. It is restored only on request.

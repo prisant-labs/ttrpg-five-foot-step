@@ -19,7 +19,7 @@ const PATHS: Record<SectionRole, string[]> = {
   Raycaster: ["src/editor/raycaster.js"],
   Generators: ["src/core/generators.js"],
   UI: ["legacy/07-ui.js"],
-  IO: ["legacy/08-io.js"],
+  IO: ["src/editor/io.js"],
 };
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
