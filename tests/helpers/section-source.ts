@@ -25,7 +25,7 @@ const PATHS: Record<SectionRole, string[]> = {
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 
 /** The path of a section, relative to the repository root. Throws when none of its known paths exists. */
-function sectionPath(role: SectionRole): string {
+export function sectionPath(role: SectionRole): string {
   const found = PATHS[role].find((p) => existsSync(join(ROOT, p)));
   if (!found) throw new Error(`section ${role} was not found at any of: ${PATHS[role].join(", ")}`);
   return found;
