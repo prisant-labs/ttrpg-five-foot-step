@@ -1,10 +1,12 @@
 // Soft shadows, particles, flames and torch light.
 // Part of the Bird's-eye page (src/birdseye/). Lifted from the one-script page prototypes/spike3d/index.html in R1.8 BE1; its code is the same apart from the import and export lines, the shared context S and the lines that S replaces.
-import * as THREE from "three-r128";
+import * as THREE from "three";
 import { S } from "./context.js";
 import { $ } from "./page.js";
 import { BLOCKS, CONNECTORS, HAZARDS, LIGHTS, T, TALL, TAU } from "./data.js";
 import { offsetMat } from "./geometry.js";
+import { LIGHT_UNITS } from "./renderer.js";
+import { beginPatch, patchChunk } from "./shaderpatch.js";
 import { FX, MOTION, STILL_TIME, motionQuery, motionReduced, prng } from "./materials.js";
 import { cellOf, effSize } from "./worldstate.js";
 
@@ -25,7 +27,7 @@ function aoTextures() {
   const blob = document.createElement("canvas"); blob.width = blob.height = 64; c = blob.getContext("2d"); const id = c.createImageData(64, 64);
   for (let y = 0; y < 64; y++) for (let x = 0; x < 64; x++) { const dx = (x + 0.5) / 32 - 1, dy = (y + 0.5) / 32 - 1, n = Math.pow(Math.pow(Math.abs(dx), 4) + Math.pow(Math.abs(dy), 4), 0.25), t = Math.min(1, Math.max(0, (n - 0.3) / 0.7)); id.data[(y * 64 + x) * 4 + 3] = Math.round(255 * 0.6 * (1 - t * t * (3 - 2 * t))); }
   c.putImageData(id, 0, 0);
-  const mk = (cv) => { const t = new THREE.CanvasTexture(cv); t.encoding = THREE.sRGBEncoding; return t; };
+  const mk = (cv) => { const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; return t; };
   const mm = (t) => offsetMat(new THREE.MeshBasicMaterial({ map: t, color: 0x000000, transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
   aoTex = { edge: mm(mk(edge)), blob: mm(mk(blob)) };
   return aoTex;
@@ -76,7 +78,7 @@ export function bakeLight(L, edges) {
   const src = L.objects.filter((o) => LIGHTS[o.typeId]);
   if (!src.length) return null;
   const cv = document.createElement("canvas"); cv.width = L.width * BAKE_P; cv.height = L.height * BAKE_P;
-  const data = new Uint8Array(cv.width * cv.height * 4), tex = new THREE.DataTexture(data, cv.width, cv.height, THREE.RGBAFormat); tex.generateMipmaps = false; tex.minFilter = tex.magFilter = THREE.LinearFilter; tex.encoding = THREE.LinearEncoding; // the pixels go up as an array, not as the canvas: uploading a canvas stalled the first frame back in the overview by about 26 to 78 ms (SwiftShader), reading it back costs a few ms
+  const data = new Uint8Array(cv.width * cv.height * 4), tex = new THREE.DataTexture(data, cv.width, cv.height, THREE.RGBAFormat); tex.generateMipmaps = false; tex.minFilter = tex.magFilter = THREE.LinearFilter; tex.channel = 1; /* the light map reads the second UV set, "uv1" (r151 renamed uv2) */ tex.colorSpace = THREE.NoColorSpace; // the pixels go up as an array, not as the canvas: uploading a canvas stalled the first frame back in the overview by about 26 to 78 ms (SwiftShader), reading it back costs a few ms
   const bake = { cv, tex, dirty: false, ms: 0, rays: () => src.map((o) => { const [ew, eh] = effSize(o), lx = o.x + ew / 2 + 0.013, ly = o.y + eh / 2 + 0.017; return { id: o.id, x: lx, y: ly, r: LIGHTS[o.typeId][0], d: Array.from({ length: 180 }, (_, i) => { const a = i / 180 * TAU + 0.0123; return castLight(L, edges, lx, ly, Math.cos(a), Math.sin(a), LIGHTS[o.typeId][0]); }) }; }), draw() {
     const t0 = performance.now(), c = cv.getContext("2d", { willReadFrequently: true });
     c.setTransform(1, 0, 0, 1, 0, 0); c.globalCompositeOperation = "source-over"; c.fillStyle = "#000"; c.fillRect(0, 0, cv.width, cv.height); c.setTransform(BAKE_P, 0, 0, BAKE_P, 0, 0);
@@ -100,7 +102,7 @@ export function applyBake(walk) {
   for (const lv of S.world.levels) {
     if (!lv.bake) continue;
     const on = !walk && FX.light; if (on && lv.bake.dirty) lv.bake.draw();
-    for (const m of lv.floorMats) { const want = on ? lv.bake.tex : null; if (m.lightMap !== want) { m.lightMap = want; m.lightMapIntensity = m.userData.bakeGain || BAKE_GAIN; m.needsUpdate = true; } }
+    for (const m of lv.floorMats) { const want = on ? lv.bake.tex : null; if (m.lightMap !== want) { m.lightMap = want; m.lightMapIntensity = (m.userData.bakeGain || BAKE_GAIN) * LIGHT_UNITS; m.needsUpdate = true; } }
   }
 }
 let dotTex = null;
@@ -119,11 +121,11 @@ function smokeMaterial(ceil) {
   // so the ceiling cuts any part of it that stands above the ceiling along a straight line. Each fragment therefore works out its own height: the sprite's world size is
   // size * puff.y / projectionMatrix[1][1] (its pixel size is size * puff.y * scale / depth, and scale is half the screen height), a fragment sits (1 - 2 * gl_PointCoord.y) half
   // sizes above the centre along the camera's up axis, and modelViewMatrix[1][1] is how much of that axis points up in the world (the particle group is only moved, never turned, and
-  // three r128 does not set viewMatrix for a PointsMaterial). Fading whole puffs by their centre left a faint line.
+  // three does not set viewMatrix for a PointsMaterial). Fading whole puffs by their centre left a faint line.
   m.customProgramCacheKey = () => "smoke";
   m.onBeforeCompile = (sh) => {
-    sh.uniforms.uCeil = ceil; sh.vertexShader = sh.vertexShader.replace("void main() {", "attribute vec2 puff;\nuniform float uCeil;\nvarying float vFade;\nvarying float vRoom;\nvarying float vHalf;\nvoid main() {\n  vFade = puff.x;\n  vRoom = uCeil - position.y;\n  vHalf = 0.5 * size * puff.y / projectionMatrix[1][1] * modelViewMatrix[1][1];").replace("gl_PointSize = size;", "gl_PointSize = size * puff.y;");
-    sh.fragmentShader = sh.fragmentShader.replace("void main() {", "varying float vFade;\nvarying float vRoom;\nvarying float vHalf;\nvoid main() {").replace("#include <alphatest_fragment>", "diffuseColor.a *= vFade * clamp((vRoom - (1.0 - 2.0 * gl_PointCoord.y) * vHalf) / 0.25, 0.0, 1.0);\n#include <alphatest_fragment>");
+    beginPatch("smoke", 4); sh.uniforms.uCeil = ceil; sh.vertexShader = patchChunk(patchChunk(sh.vertexShader, "void main() {", "attribute vec2 puff;\nuniform float uCeil;\nvarying float vFade;\nvarying float vRoom;\nvarying float vHalf;\nvoid main() {\n  vFade = puff.x;\n  vRoom = uCeil - position.y;\n  vHalf = 0.5 * size * puff.y / projectionMatrix[1][1] * modelViewMatrix[1][1];", "smoke"), "gl_PointSize = size;", "gl_PointSize = size * puff.y;", "smoke");
+    sh.fragmentShader = patchChunk(patchChunk(sh.fragmentShader, "void main() {", "varying float vFade;\nvarying float vRoom;\nvarying float vHalf;\nvoid main() {", "smoke"), "#include <alphatest_fragment>", "diffuseColor.a *= vFade * clamp((vRoom - (1.0 - 2.0 * gl_PointCoord.y) * vHalf) / 0.25, 0.0, 1.0);\n#include <alphatest_fragment>", "smoke");
   };
   return m;
 }

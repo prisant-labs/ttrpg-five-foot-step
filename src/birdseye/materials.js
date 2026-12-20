@@ -1,7 +1,8 @@
 // Materials, the motion preference, the water and lava shaders and the floor kinds.
 // Part of the Bird's-eye page (src/birdseye/). Lifted from the one-script page prototypes/spike3d/index.html in R1.8 BE1; its code is the same apart from the import and export lines, the shared context S and the lines that S replaces.
-import * as THREE from "three-r128";
+import * as THREE from "three";
 import { S } from "./context.js";
+import { patchChunk, beginPatch } from "./shaderpatch.js";
 
 /* Effects: soft contact shadows and particles, each switchable with a button (the bar is hidden inside the editor, so the keys O and P do the same). Preferences are browser settings (URL ?shadows=0 or ?particles=0 wins over the saved choice). */
 function pref(k, d) { const q = new URLSearchParams(location.search).get(k); if (q != null) return q !== "0"; try { const v = localStorage.getItem("gridwalk.b3d." + k); if (v != null) return v === "1"; } catch (e) { /* storage blocked: use the default */ } return d; }
@@ -12,7 +13,7 @@ export function motionReduced() { let own = null; try { own = JSON.parse(localSt
 FX.reduced = motionReduced();
 S.flameSink = [];
 const mats = new Map();
-export function mat(color, o) { o = o || {}; const k = color + "|" + (o.emissive || 0) + "|" + (o.opacity || 1) + "|" + (o.r != null ? o.r : "") + "|" + (o.m || 0) + "|" + (o.facet ? 1 : 0) + "|" + (o.ds ? 1 : 0) + (o.moving ? "|" + o.moving : "") + (o.lambert ? "|lambert" : ""); let m = mats.get(k); if (!m && o.lambert) { m = new THREE.MeshLambertMaterial({ color: new THREE.Color(color).convertSRGBToLinear(), emissive: o.emissive ? new THREE.Color(color).convertSRGBToLinear() : 0x000000, emissiveIntensity: o.emissive || 0 }); mats.set(k, m); } /* lambert: lit per vertex, so a big flat part costs almost nothing per pixel (the creature bases and pawns) */ if (!m) { m = new THREE.MeshStandardMaterial({ color: new THREE.Color(color).convertSRGBToLinear(), roughness: o.r != null ? o.r : 0.85, metalness: o.m != null ? o.m : 0.02, flatShading: !!o.facet, side: o.ds ? THREE.DoubleSide : THREE.FrontSide, emissive: o.emissive ? new THREE.Color(color).convertSRGBToLinear() : 0x000000, emissiveIntensity: o.emissive || 0, transparent: !!o.opacity, opacity: o.opacity || 1 }); if (o.moving) moving(m, o.moving); mats.set(k, m); } return m; } // { moving: "water" | "lava" } gives the part its own material that ripples or glows (see moving)
+export function mat(color, o) { o = o || {}; const k = color + "|" + (o.emissive || 0) + "|" + (o.opacity || 1) + "|" + (o.r != null ? o.r : "") + "|" + (o.m || 0) + "|" + (o.facet ? 1 : 0) + "|" + (o.ds ? 1 : 0) + (o.moving ? "|" + o.moving : "") + (o.lambert ? "|lambert" : ""); let m = mats.get(k); if (!m && o.lambert) { m = new THREE.MeshLambertMaterial({ color: new THREE.Color(color), emissive: o.emissive ? new THREE.Color(color) : 0x000000, emissiveIntensity: o.emissive || 0 }); mats.set(k, m); } /* lambert: lit per vertex, so a big flat part costs almost nothing per pixel (the creature bases and pawns) */ if (!m) { m = new THREE.MeshStandardMaterial({ color: new THREE.Color(color), roughness: o.r != null ? o.r : 0.85, metalness: o.m != null ? o.m : 0.02, flatShading: !!o.facet, side: o.ds ? THREE.DoubleSide : THREE.FrontSide, emissive: o.emissive ? new THREE.Color(color) : 0x000000, emissiveIntensity: o.emissive || 0, transparent: !!o.opacity, opacity: o.opacity || 1 }); if (o.moving) moving(m, o.moving); mats.set(k, m); } return m; } // { moving: "water" | "lava" } gives the part its own material that ripples or glows (see moving)
 
 /* Moving water and lava, #98 part 2. Both are drawn by the fragment shader alone, from the world position of each pixel and one shared clock, so they add no geometry and no
    image file, and every flat layer keeps the height it has in LAYER (the depth rules of batch M5 are untouched). Water: a slow shimmer of light and dark bands with pale glints, on the
@@ -20,7 +21,7 @@ export function mat(color, o) { o = o || {}; const k = color + "|" + (o.emissive
    is held at STILL_TIME (see updateFX), so the pattern is painted once and never changes: a frame is then the same every time. */
 export const STILL_TIME = 6.5; // the one pose that Reduce motion shows: particles, the three liquid floors, deep water and lava all use it
 export const MOTION = { time: { value: STILL_TIME } }; // seconds; updateFX moves it every frame unless Reduce motion is on
-const FLOW_VERT = (s) => s.replace("#include <common>", "#include <common>\nvarying vec2 vFlow;").replace("#include <begin_vertex>", "#include <begin_vertex>\n#ifdef USE_INSTANCING\n  vFlow = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).xz;\n#else\n  vFlow = (modelMatrix * vec4(transformed, 1.0)).xz;\n#endif");
+const FLOW_VERT = (s, fx) => patchChunk(patchChunk(s, "#include <common>", "#include <common>\nvarying vec2 vFlow;", fx), "#include <begin_vertex>", "#include <begin_vertex>\n#ifdef USE_INSTANCING\n  vFlow = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).xz;\n#else\n  vFlow = (modelMatrix * vec4(transformed, 1.0)).xz;\n#endif", fx);
 const FLOW_FRAG_HEAD = "uniform float uTime;\nvarying vec2 vFlow;\n";
 const WATER_FRAG = FLOW_FRAG_HEAD + "float waterRipple(vec2 p, float t) {\n  float a = sin(p.x * 3.3 + t * 0.55 + sin(p.y * 2.1 - t * 0.35) * 1.4);\n  float b = sin(p.y * 3.9 - t * 0.48 + sin(p.x * 2.6 + t * 0.3) * 1.2);\n  float c = sin((p.x + p.y) * 5.1 + t * 0.7);\n  return (a * b + 0.35 * c) / 1.35;\n}\n";
 const LAVA_FRAG = FLOW_FRAG_HEAD + "float lavaFlow(vec2 p, float t) {\n  vec2 q = p * 2.2 + vec2(t * 0.10, -t * 0.07);\n  q += 0.6 * vec2(sin(q.y * 1.7 + t * 0.25), sin(q.x * 1.5 - t * 0.2));\n  float a = sin(q.x * 1.9) * sin(q.y * 1.7), b = sin((q.x + q.y) * 1.3 + t * 0.15);\n  return clamp(0.5 + 0.35 * a + 0.25 * b, 0.0, 1.0);\n}\n";
@@ -37,10 +38,11 @@ export function moving(m, kind) {
   const water = kind !== "lava"; // water, shallows or swamp
   m.customProgramCacheKey = () => "moving-" + kind;
   m.onBeforeCompile = (sh) => {
-    sh.uniforms.uTime = MOTION.time; sh.vertexShader = FLOW_VERT(sh.vertexShader);
-    sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\n" + (water ? WATER_FRAG : LAVA_FRAG));
-    if (water) sh.fragmentShader = sh.fragmentShader.replace("#include <map_fragment>", "#include <map_fragment>\n" + RIPPLE[kind]);
-    else sh.fragmentShader = sh.fragmentShader.replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\n  float lf = lavaFlow(vFlow, uTime);\n  diffuseColor.rgb *= mix(0.6, 1.0, lf);\n  totalEmissiveRadiance *= mix(0.7, 1.3, lf) * (1.0 + 0.1 * sin(uTime * 0.9 + vFlow.x * 0.35 + vFlow.y * 0.2));\n  totalEmissiveRadiance += vec3(0.5, 0.25, 0.02) * smoothstep(0.72, 1.0, lf);");
+    const fx = "moving-" + kind; beginPatch(fx, 4);
+    sh.uniforms.uTime = MOTION.time; sh.vertexShader = FLOW_VERT(sh.vertexShader, fx);
+    sh.fragmentShader = patchChunk(sh.fragmentShader, "#include <common>", "#include <common>\n" + (water ? WATER_FRAG : LAVA_FRAG), fx);
+    if (water) sh.fragmentShader = patchChunk(sh.fragmentShader, "#include <map_fragment>", "#include <map_fragment>\n" + RIPPLE[kind], fx);
+    else sh.fragmentShader = patchChunk(sh.fragmentShader, "#include <emissivemap_fragment>", "#include <emissivemap_fragment>\n  float lf = lavaFlow(vFlow, uTime);\n  diffuseColor.rgb *= mix(0.6, 1.0, lf);\n  totalEmissiveRadiance *= mix(0.7, 1.3, lf) * (1.0 + 0.1 * sin(uTime * 0.9 + vFlow.x * 0.35 + vFlow.y * 0.2));\n  totalEmissiveRadiance += vec3(0.5, 0.25, 0.02) * smoothstep(0.72, 1.0, lf);", fx);
   };
   return m;
 }
@@ -61,6 +63,6 @@ export function tex(kind, a, b, repX, repY) {
   else if (kind === "timber") { c.fillStyle = a; c.fillRect(0, 0, S, S); c.fillStyle = b; c.fillRect(0, 0, S, 9); c.fillRect(0, S - 10, S, 10); c.fillRect(0, 0, 9, S); c.fillRect(S - 9, 0, 9, S); c.fillRect(59, 0, 10, S); }
   else { c.fillStyle = a; c.fillRect(0, 0, S, S); for (let i = 0; i < 260; i++) { c.fillStyle = mix(a, b, r()); c.globalAlpha = 0.5; const s = 2 + r() * 7; c.fillRect(r() * S, r() * S, s, s); } c.globalAlpha = 1; }
   const d = c.getImageData(0, 0, S, S), p = d.data; for (let i = 0; i < p.length; i += 4) { const n = (r() - 0.5) * 16; p[i] += n; p[i + 1] += n; p[i + 2] += n; } c.putImageData(d, 0, 0);
-  t = new THREE.CanvasTexture(cv); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(repX || 1, repY || 1); t.encoding = THREE.sRGBEncoding; t.anisotropy = 4; texCache.set(key, t); return t;
+  t = new THREE.CanvasTexture(cv); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(repX || 1, repY || 1); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; texCache.set(key, t); return t;
 }
 export const FLOOR_KIND = { stone: "slabs", cobblestone: "cobble", wood_planks: "planks" };

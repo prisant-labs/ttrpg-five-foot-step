@@ -1,10 +1,10 @@
 // State, modes, lighting, and walking with the raycaster's grid collision.
 // Part of the Bird's-eye page (src/birdseye/). Lifted from the one-script page prototypes/spike3d/index.html in R1.8 BE1; its code is the same apart from the import and export lines, the shared context S and the lines that S replaces.
-import * as THREE from "three-r128";
+import * as THREE from "three";
 import { S } from "./context.js";
 import { $ } from "./page.js";
 import { NAMES, RADIUS, WALL_H } from "./data.js";
-import { POOL, REACH, camera, canvas, fill, hand, hemi, scene, sun } from "./renderer.js";
+import { LIGHT_UNITS, POOL, REACH, camera, canvas, fill, hand, hemi, scene, sun } from "./renderer.js";
 import { HANG_CUE } from "./geometry.js";
 import { FX } from "./materials.js";
 import { effSize } from "./worldstate.js";
@@ -30,8 +30,8 @@ export function layout() {
   scene.background = new THREE.Color(walk ? (sky || set.fog) : "#0d1114");
   scene.fog = walk ? new THREE.FogExp2(new THREE.Color(sky ? set.fog : set.fog).getHex(), set.dens) : null;
   const amb = walk ? (cur.open ? 0.95 : set.amb * 0.55) : 0.75;
-  hemi.intensity = amb; hemi.color.set(walk && !cur.open ? 0x8d97b3 : 0xffffff);
-  sun.intensity = walk ? (cur.open ? 0.85 : 0) : 0.75; sun.visible = sun.intensity > 0;
+  hemi.intensity = amb * LIGHT_UNITS; hemi.color.set(walk && !cur.open ? 0x8d97b3 : 0xffffff);
+  sun.intensity = (walk ? (cur.open ? 0.85 : 0) : 0.75) * LIGHT_UNITS; sun.visible = sun.intensity > 0;
   const L = cur.L, gx = cur.group.position.x; sun.target.position.set(gx + L.width / 2, cur.group.position.y, L.height / 2); aimSun();
   const s = Math.max(L.width, L.height) * (spread ? 2.6 : 0.8); Object.assign(sun.shadow.camera, { left: -s, right: s, top: s, bottom: -s, near: 1, far: 90 }); sun.shadow.camera.updateProjectionMatrix();
   [...$("levels").children].forEach((b, i) => b.classList.toggle("on", i === state.level));
@@ -53,8 +53,8 @@ export function updateLights(t) {
   const near = walk ? lv.lights.map((l) => ({ l, d: Math.hypot(l.x - ref[0], l.z - ref[1]) })).sort((a, b) => a.d - b.d).slice(0, POOL.length) : [];
   // A light at intensity 0 adds nothing to the picture, so it skips its shadow pass (six cube faces for these): in the overview all of them are off.
   // The flicker swings between 0.8 and 1.0 around its mean of 0.9. Under Reduce motion it holds at that mean, as first person holds its flicker at the mean (setReduceMotion in legacy/05-raycaster.js).
-  POOL.forEach((pl, i) => { const n = near[i]; if (!n) { pl.intensity = 0; pl.shadow.autoUpdate = false; return; } const l = n.l; pl.position.set(l.x, lv.group.position.y + l.y, l.z); pl.color.setHex(l.color); pl.distance = l.r * REACH; pl.intensity = 1.25 * (FX.reduced ? 0.9 : 0.9 + 0.1 * Math.sin(t * 11 + l.seed) * Math.sin(t * 7.3 + l.seed * 2)) * Math.max(0, 1 - n.d / 22); pl.shadow.autoUpdate = pl.intensity > 0; });
-  hand.intensity = walk && !lv.open ? 0.55 : 0; hand.position.copy(camera.position);
+  POOL.forEach((pl, i) => { const n = near[i]; if (!n) { pl.intensity = 0; pl.shadow.autoUpdate = false; return; } const l = n.l; pl.position.set(l.x, lv.group.position.y + l.y, l.z); pl.color.setHex(l.color); pl.distance = l.r * REACH; pl.intensity = 1.25 * (FX.reduced ? 0.9 : 0.9 + 0.1 * Math.sin(t * 11 + l.seed) * Math.sin(t * 7.3 + l.seed * 2)) * Math.max(0, 1 - n.d / 22) * LIGHT_UNITS; pl.shadow.autoUpdate = pl.intensity > 0; });
+  hand.intensity = (walk && !lv.open ? 0.55 : 0) * LIGHT_UNITS; hand.position.copy(camera.position);
 }
 
 /* ---------------- walking: same grid collision as the raycaster ---------------- */

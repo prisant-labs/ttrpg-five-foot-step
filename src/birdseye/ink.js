@@ -1,6 +1,6 @@
 // Ink: with the editor's Parchment style, the overview is drawn like the inked 2D map.
 // Part of the Bird's-eye page (src/birdseye/). Lifted from the one-script page prototypes/spike3d/index.html in R1.8 BE1; its code is the same apart from the import and export lines, the shared context S and the lines that S replaces.
-import * as THREE from "three-r128";
+import * as THREE from "three";
 import { S } from "./context.js";
 import { WALL_H } from "./data.js";
 import { camera, renderer, scene } from "./renderer.js";
@@ -62,7 +62,7 @@ function inkSetup() {
   if (INK.rt && INK.rt.width === w && INK.rt.height === h) return;
   inkRelease();
   const rt = new THREE.WebGLRenderTarget(w, h, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, generateMipmaps: false, stencilBuffer: false }); // one sample: the ink lines lie over nearly every edge, so 4 samples changed little and cost a fifth of the frame in SwiftShader
-  rt.texture.encoding = THREE.sRGBEncoding; // the scene's shaders write sRGB into it, as they do to the canvas, so they are the same programs
+  rt.texture.colorSpace = THREE.SRGBColorSpace; // the scene is drawn into an sRGB target (stored encoded, read back linear), so its programs match the canvas's
   rt.depthTexture = new THREE.DepthTexture(w, h, THREE.UnsignedIntType); // 24 bits, like the canvas (three's default here is 16, which would make flat layers fight)
   INK.rt = rt;
   if (!INK.pass) {

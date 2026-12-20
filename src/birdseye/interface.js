@@ -1,16 +1,17 @@
 // Loading maps, the test hook (window.Spike) and the hand-off from the editor.
 // Part of the Bird's-eye page (src/birdseye/). Lifted from the one-script page prototypes/spike3d/index.html in R1.8 BE1; its code is the same apart from the import and export lines, the shared context S and the lines that S replaces.
-import * as THREE from "three-r128";
+import * as THREE from "three";
 import { S } from "./context.js";
 import { $, embedded, handSnapshot } from "./page.js";
 import { LIGHTS } from "./data.js";
-import { POOL, renderer } from "./renderer.js";
+import { LIGHT_UNITS, POOL, SHADOW, renderer, sceneCalls } from "./renderer.js";
 import { FX, MOTION } from "./materials.js";
 import { PROPS, kit } from "./models.js";
 import { FLOATING, setFX, syncFX } from "./effects.js";
 import { INK, PARCHMENT, inkDraw, inkOn, inkPair } from "./ink.js";
 import { BASE_TOP, TILT_CAP, creatureInfo, loadPictures, readCreatures, standNow } from "./standees.js";
 import { loadMap } from "./build.js";
+import { PATCHES } from "./shaderpatch.js";
 import { canStand, doorAhead, interact, layout, setMode, state } from "./walk.js";
 import { LIFT_S, endLift, leaveLift, lifting, startLift } from "./lift.js";
 import { flight, fly, stopFlight } from "./fly.js";
@@ -30,7 +31,9 @@ $("file").onchange = () => { const f = $("file").files[0]; if (!f) return; f.tex
 window.addEventListener("dragover", (ev) => ev.preventDefault());
 window.addEventListener("drop", (ev) => { ev.preventDefault(); const f = ev.dataTransfer && ev.dataTransfer.files[0]; if (f) f.text().then((t) => { let d = null; try { d = JSON.parse(t); } catch (e) { d = null; } accept(d, f.name); }); });
 // THREE and renderer are for the browser tests: three.js is no longer a global, and their pixel probes and renderer hooks need it (e2e/birdseye-lib/no-external.cjs).
-window.Spike = { THREE, get renderer() { return renderer; }, state, setMode, interact, get world() { return S.world; }, canStand: (x, z) => canStand(S.world.levels[state.level].nav, x, z), doorAhead: () => { const d = doorAhead(); return d ? { state: d.d.e.state, variant: d.d.e.variant, dist: d.dist } : null; }, info: () => ({ fps, calls: renderer.info.render.calls, tris: renderer.info.render.triangles, level: state.level, mode: state.mode, x: state.P.x, z: state.P.z, y: state.P.y, pointShadows: POOL.filter((l) => l.castShadow && l.shadow.autoUpdate).length }) };
+window.Spike = { THREE, get renderer() { return renderer; }, state, setMode, interact, get world() { return S.world; }, canStand: (x, z) => canStand(S.world.levels[state.level].nav, x, z), doorAhead: () => { const d = doorAhead(); return d ? { state: d.d.e.state, variant: d.d.e.variant, dist: d.dist } : null; }, info: () => ({ fps, calls: sceneCalls(), shadowCalls: SHADOW.calls, tris: renderer.info.render.triangles, level: state.level, mode: state.mode, x: state.P.x, z: state.P.z, y: state.P.y, pointShadows: POOL.filter((l) => l.castShadow && l.shadow.autoUpdate).length }) };
+window.Spike.shadow = SHADOW; // { split, calls }: the point-light shadow split (renderer.js) can be switched off to measure it
+window.Spike.shaderPatches = () => JSON.parse(JSON.stringify(PATCHES)); // the shader chunk patches that applied, for e2e/birdseye-effects.cjs (V-4)
 window.Spike.fly = { get on() { return !!flight; }, start: () => { if (!flight) fly(); }, stop: stopFlight,
   at(t) { if (flight) { flight.t = t; flight.hold = true; } }, get tour() { return flight; }, get path() { return flight && flight.path; } };
 window.Spike.photo = { take: takePhoto, miniature, observeRaw(on) { S.observeRaw = on; S.rawCapture = null; }, get raw() { return S.rawCapture; },
@@ -54,7 +57,7 @@ window.Spike.stand = { now: standNow, TILT_CAP, BASE_TOP, info: () => (creatureI
 window.Spike.fx = { get light() { return FX.light; }, setLight: (on) => setFX("light", on), table: () => LIGHTS, rays: (i) => S.world.levels[i].bake && S.world.levels[i].bake.rays(), bake: () => S.world.levels.map((lv) => (lv.bake ? { w: lv.bake.cv.width, h: lv.bake.cv.height, drawMs: +lv.bake.ms.toFixed(2), buildMs: +lv.bake.buildMs.toFixed(2), on: lv.floorMats.some((m) => !!m.lightMap) } : null)),
   get shadows() { return FX.ao; }, get particles() { return FX.particles; }, get reduced() { return FX.reduced; }, setShadows: (on) => setFX("ao", on), setParticles: (on) => setFX("particles", on), setReduced: (on) => { FX.reduced = !!on; if (S.world) for (const lv of S.world.levels) if (lv.parts) lv.parts.at = null; syncFX(); },
   get clock() { return MOTION.time.value; }, // the time that water, lava and smoke are drawn at: moves every frame, or stays at STILL_TIME under Reduce motion
-  lights: () => POOL.map((l) => l.intensity), // the pooled torch lights' brightness this frame: they flicker with motion on and hold at the mean under Reduce motion
+  lights: () => POOL.map((l) => l.intensity / LIGHT_UNITS), // the pooled torch lights' brightness this frame: they flicker with motion on and hold at the mean under Reduce motion
   floors: () => { const lv = S.world.levels[state.level]; const o = {}; for (const c of lv.group.children) if (c.userData.terrain) o[c.userData.terrain] = Object.prototype.hasOwnProperty.call(c.material, "customProgramCacheKey") ? c.material.customProgramCacheKey() : "still"; return o; }, // each floor terrain's material: "still" or "moving-<kind>"
   smoke: () => { const lv = S.world.levels[state.level]; const s = lv.parts && lv.parts.group.children.find((c) => c.geometry.attributes.puff); if (!s) return null; const p = s.geometry.attributes.position; return [p.count, p.getX(0), p.getY(0), p.getZ(0)]; },
   sample: () => { const lv = S.world.levels[state.level]; if (!lv.parts) return null; const p = lv.parts.group.children[0].geometry.attributes.position; return [p.getX(0), p.getY(0), p.getZ(0)]; } };

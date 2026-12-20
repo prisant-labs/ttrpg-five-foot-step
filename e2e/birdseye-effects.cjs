@@ -137,6 +137,20 @@ let failed = 0; const check = (name, ok) => { console.log((ok ? 'PASS ' : 'FAIL 
     check('water, shallows and swamp floors move, and stone does not (' + JSON.stringify(fl) + ')', fl.water === 'moving-water' && fl.shallows === 'moving-shallows' && fl.swamp === 'moving-swamp' && fl.stone === 'still');
     await page.context().close();
   }
+  { // V-4, shader patches: water, shallows, swamp, lava and torch smoke are each a string replacement into a three.js shader chunk. patchChunk (src/birdseye/shaderpatch.js) throws when a needle is missing,
+    // so a three.js upgrade that renames a chunk fails here (as a page error, or as an effect with no applied patches), not as water that quietly stops moving.
+    const W = 12, H = 6, cells = Array.from({ length: H }, (_, y) => Array.from({ length: W }, (_, x) => ({ terrainId: x < 2 ? 'water' : x < 4 ? 'shallows' : x < 6 ? 'swamp' : 'stone', passable: true, difficult: false, note: '' })));
+    const put = (id, typeId, x, y) => ({ id, typeId, x, y, rotation: 0, w: 1, h: 1, props: { locked: false, trapDC: null, label: '', linkedLevelId: null, linkedObjectId: null } });
+    const fx = { schemaVersion: 2, id: 'patches', name: 'patches', settingId: 'dungeon', gridFeetPerCell: 5, seed: 'x', levels: [{ id: 'l', name: 'l', elevation: 0, width: W, height: H, cells, edges: [], objects: [put('o1', 'lava', 8, 2), put('o2', 'lava', 9, 2), put('o3', 'torch', 7, 1), put('o4', 'brazier', 10, 4)], lighting: { ambient: null, fogColor: null, fogDensity: null, openSky: null } }] };
+    fs.writeFileSync(path.join(root, 'test', 'out', 'patches.json'), JSON.stringify(fx));
+    page = await open('/?embed=1', { reducedMotion: 'no-preference' }); await page.setInputFiles('#file', path.join(root, 'test', 'out', 'patches.json')); await page.waitForTimeout(2000);
+    const pt = await page.evaluate(() => Spike.shaderPatches());
+    for (const effect of ['moving-water', 'moving-shallows', 'moving-swamp', 'moving-lava', 'smoke']) {
+      const p = pt[effect];
+      check('shader patch "' + effect + '" compiled and applied every needle (' + JSON.stringify(p) + ')', !!p && p.compiles > 0 && p.expected > 0 && p.applied === p.expected * p.compiles);
+    }
+    await page.context().close();
+  }
   page = await open('/'); await load(page, 'greywatch-keep');
   const levelsNow = () => page.evaluate(() => ({ vis: Spike.world.levels.map((l) => l.group.visible), at: Spike.state.level, inst: Spike.world.levels.map((l) => l.group.children.filter((c) => c.isInstancedMesh).length) }));
   let lv = await levelsNow(); check('a multi-level map starts on its first level, every level instanced', lv.at === 0 && lv.vis.every(Boolean) && lv.inst.every((n) => n > 0));
@@ -281,7 +295,7 @@ let failed = 0; const check = (name, ok) => { console.log((ok ? 'PASS ' : 'FAIL 
     check('30 creatures become 30 standees, one InstancedMesh for each of the 14 types, one shared material each (' + st.total + ' in ' + st.types + ')', st.total === 30 && st.types === types.length && st.oneMat);
     check('a standee casts no sun shadow, and its material is double sided with alphaTest 0.5', st.noCast && st.alpha);
     { // the base discs: one InstancedMesh for each side colour (foe red, ally blue, neutral amber, as on the map), 30 discs in all, at the creature base height; the contact shadows are one more
-      const bs = await H.pg.evaluate(() => { const lv = Spike.stand.levels()[0], c = (h) => new THREE.Color(h).convertSRGBToLinear().getHex(); return { sides: lv.bases.map((b) => [b.side, b.im.count, b.im.material.color.getHex() === c({ foe: 0xc8372d, ally: 0x2f7fd0, neutral: 0xd9a521 }[b.side]), b.im.castShadow, b.im.geometry === lv.bases[0].im.geometry]), shadows: lv.shadow.count }; });
+      const bs = await H.pg.evaluate(() => { const lv = Spike.stand.levels()[0], c = (h) => h; /* getHex() gives back the sRGB number the colour was set from: three keeps it linear inside (colour management, on since r152) */ return { sides: lv.bases.map((b) => [b.side, b.im.count, b.im.material.color.getHex() === c({ foe: 0xc8372d, ally: 0x2f7fd0, neutral: 0xd9a521 }[b.side]), b.im.castShadow, b.im.geometry === lv.bases[0].im.geometry]), shadows: lv.shadow.count }; });
       check('the base discs are three draw calls, one for each side colour, and cast no shadow (' + JSON.stringify(bs.sides) + ')', bs.sides.length === 3 && bs.sides.every((s) => s[1] > 0 && s[2] && !s[3] && s[4]) && bs.sides.reduce((a, s) => a + s[1], 0) === 30 && bs.shadows === 30);
     }
     { // the contact shadow of a big creature stays inside its footprint (a little over: the wall's face), so it never darkens the floor of the next room
