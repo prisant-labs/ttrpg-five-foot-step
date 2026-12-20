@@ -4,6 +4,17 @@ require('fs').mkdirSync('e2e/out', { recursive: true });
 const E2E = require('./browser.cjs');
 // The map style is chosen in the Display panel on the map (menu plan slice 3): open it, click the style, close it with Esc.
 const pickStyle = async (p, id) => { await p.click('#btnStyle'); await p.click('#styleMenu .style-row[data-style="' + id + '"]'); };
+// Draw every pixel of the page afresh, for a shot that CI compares pixel for pixel between the one-file build and the Vite build.
+// Chromium keeps what it drew and redraws only the parts that change. A few anti-aliased corners come out one level apart,
+// depending on how their patch was last redrawn. That depends on paint timing, not on the page's state.
+// On 2026-12-19 it gave 28 corner pixels of the Save, Share, Preferences and Help buttons, in the same page state.
+// A temporary rule changes every element's background for one frame and is then removed, so the shot shows only the current page.
+const repaintAll = (p) => p.evaluate(() => new Promise((resolve) => {
+  const s = document.createElement('style');
+  s.textContent = '*, *::before, *::after { background-color: rgb(1, 2, 3) !important; }';
+  document.head.appendChild(s);
+  requestAnimationFrame(() => requestAnimationFrame(() => { s.remove(); requestAnimationFrame(() => requestAnimationFrame(resolve)); }));
+}));
 const path = require('path');
 (async () => {
   const browser = await E2E.launch();
@@ -41,7 +52,8 @@ const path = require('path');
   log('door', await G(() => { const { Editor, Raycaster, Model } = Gridwalk, L = Editor.state.map.levels[Raycaster.debug().level]; const e = L.edges.find((q) => q.type === 'door' && q.state === 'closed' && q.variant !== 'portcullis' && q.side === 'n' && L.cells[q.y] && L.cells[q.y][q.x]); Raycaster.poke({ x: e.x + 0.5, y: e.y + 0.55, a: -Math.PI / 2 }); const before = Raycaster.doorAhead(); Raycaster.interact(); const after = Model.getEdge(L, e.x, e.y, e.side).state; const through = Raycaster.canStand(e.x + 0.5, e.y - 0.4) || Raycaster.canStand(e.x + 0.5, e.y + 0.05); return { before: before && before.state, after, through, undo: Gridwalk.History.sizes().undo, key: [e.x, e.y] }; }));
   await page.waitForTimeout(300); log('hud', await G(() => Gridwalk.Raycaster.hud()));
   // The view fades in on entry and on a level change; a slow machine may still be fading after a fixed wait.
-  await page.waitForFunction(() => Gridwalk.Raycaster.debug().fade === 0, null, { timeout: 15000 }); 
+  await page.waitForFunction(() => Gridwalk.Raycaster.debug().fade === 0, null, { timeout: 15000 });
+  await repaintAll(page); // p5 is one of the 18 screenshot pairs: see repaintAll at the top
   await page.screenshot({ path: 'e2e/out/p5-fp-door.png' });
   log('locked', await G(() => { const { Editor, Raycaster } = Gridwalk; for (const [i, L] of Editor.state.map.levels.entries()) { if (i !== Raycaster.debug().level) continue; const e = L.edges.find((q) => q.type === 'door' && q.state === 'locked' && q.side === 'n' && L.cells[q.y] && L.cells[q.y][q.x]); if (!e) return 'no locked n door'; Raycaster.poke({ x: e.x + 0.5, y: e.y + 0.55, a: -Math.PI / 2 }); Raycaster.interact(); return e.state; } }));
   await page.waitForTimeout(200); log('hud2', await G(() => Gridwalk.Raycaster.hud()));
