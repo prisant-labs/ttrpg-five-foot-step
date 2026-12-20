@@ -35,7 +35,8 @@
     "sweep:update": "vitest run tests/map-sweep.test.ts -u"
   },
   "dependencies": {
-    "three": "^0.187.0"
+    "three": "^0.187.0",
+    "three-r128": "npm:three@0.128.0"
   },
   "devDependencies": {
     "@types/node": "^26.6.11",
