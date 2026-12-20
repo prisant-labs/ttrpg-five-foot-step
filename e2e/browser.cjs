@@ -205,4 +205,16 @@ function ignoreConsole(m) {
   return NAME === 'firefox' && m.type() === 'warning' && /Layout was forced before the page was fully loaded/.test(m.text());
 }
 
-module.exports = { name: NAME, target: TARGET, isChromium: NAME === 'chromium', launch, skip, ignoreConsole, openEditor, reloadEditor, ready, serve, url, gotoFile, FILE_EXCEPTIONS, isFileAddress };
+// Draw every pixel of the page afresh, before each of the 18 screenshots that CI compares pixel for pixel between the one-file build and the Vite build.
+// Chromium keeps what it drew and redraws only the parts that change. A few anti-aliased corners come out one level apart,
+// depending on how their patch was last redrawn. That depends on paint timing, not on the page's state.
+// On 2026-12-19 it gave 28 corner pixels of the Save, Share, Preferences and Help buttons in p5-fp-door.png, and then more in y-fp-tower.png, in the same page state.
+// A temporary rule changes every element's background for two frames and is then removed, and two more frames pass, so the shot shows only the current page.
+// Call it after every other wait and immediately before page.screenshot. Do not use it before a shot that is not compared.
+const repaintAll = (p) => p.evaluate(() => new Promise((resolve) => {
+  const s = document.createElement('style');
+  s.textContent = '*, *::before, *::after { background-color: rgb(1, 2, 3) !important; }';
+  document.head.appendChild(s);
+  requestAnimationFrame(() => requestAnimationFrame(() => { s.remove(); requestAnimationFrame(() => requestAnimationFrame(resolve)); }));
+}));
+module.exports = { repaintAll, name: NAME, target: TARGET, isChromium: NAME === 'chromium', launch, skip, ignoreConsole, openEditor, reloadEditor, ready, serve, url, gotoFile, FILE_EXCEPTIONS, isFileAddress };

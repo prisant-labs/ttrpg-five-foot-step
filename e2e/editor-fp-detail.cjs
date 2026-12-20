@@ -99,6 +99,7 @@ const path = require('path');
     const d = await dbg();
     check('high pinned at 720 rows: ' + id, d.H === 720 && d.detail === 'high' && d.adapt === false, { W: d.W, H: d.H });
     check('high: 128 px textures and 4 light samples per square: ' + id, d.texSize === 128 && d.lightRes === 4, { texSize: d.texSize, lightRes: d.lightRes });
+    await E2E.repaintAll(page);
     await page.screenshot({ path: 'e2e/out/fp-high-' + id + '.png' });
     if (id === 'village') {
       // High scales the pitch with the row count, so a step change keeps the horizon at the same place on screen: 100 rows of 720 is 75 rows of 540.

@@ -22,6 +22,7 @@ const path = require('path');
   await page.click('#rail .ri[data-tool="prefab"]'); await page.waitForTimeout(500);
   await page.click('#catalog .sub-head:has-text("Rooms")'); await page.waitForTimeout(200); // the prebuilt groups start folded (H2)
   log('prefab-items', await page.locator('.cat-item.pre').count());
+  await E2E.repaintAll(page);
   await page.screenshot({ path: 'e2e/out/y2-prebuilts.png' });
   await page.click('.cat-item.pre:has-text("Tavern common room")');
   const box = await page.locator('#cv').boundingBox(), before = await G(() => JSON.stringify(Gridwalk.Model.serialize(Gridwalk.Editor.state.map)));
@@ -32,6 +33,7 @@ const path = require('path');
   const after = await G(() => JSON.stringify(Gridwalk.Model.serialize(Gridwalk.Editor.state.map)));
   const stamped = [after !== before, await G(() => Gridwalk.Editor.state.map.levels[0].objects.filter((o) => o.typeId === 'keg_rack').length), await G(() => Gridwalk.History.sizes())];
   verdict('stamped', stamped, stamped[0] === true); // only the first value is a verdict; the count and sizes are measurements
+  await E2E.repaintAll(page);
   await page.screenshot({ path: 'e2e/out/y4-stamped.png', clip: { x: 276, y: 44, width: 896, height: 830 } });
   await page.keyboard.press('Control+z'); await page.waitForTimeout(200);
   const undone = (await G(() => JSON.stringify(Gridwalk.Model.serialize(Gridwalk.Editor.state.map)))) === before;
@@ -53,7 +55,7 @@ const path = require('path');
     await page.keyboard.press('Tab'); await page.waitForTimeout(900);
     await G(() => { const d = Gridwalk.Raycaster.debug(); let best = null; for (let a = 0; a < 6.28; a += 0.4) { let n = 0; while (n < 12 && Gridwalk.Raycaster.canStand(d.x + Math.cos(a) * n * 0.5, d.y + Math.sin(a) * n * 0.5)) n++; if (!best || n > best.n) best = { a, n }; } Gridwalk.Raycaster.poke({ a: best.a }); });
     await page.waitForTimeout(700);
-    await page.waitForFunction(() => Gridwalk.Raycaster.debug().fade === 0, null, { timeout: 15000 }); await page.screenshot({ path: 'e2e/out/y-fp-' + id + '.png' });
+    await page.waitForFunction(() => Gridwalk.Raycaster.debug().fade === 0, null, { timeout: 15000 }); if (id === 'tower') await E2E.repaintAll(page); /* only y-fp-tower.png is compared */ await page.screenshot({ path: 'e2e/out/y-fp-' + id + '.png' });
     log('fp-' + id, await G(() => { const d = Gridwalk.Raycaster.debug(); return [Math.round(d.fps), d.sprites]; }));
     await page.keyboard.press('Escape'); await page.waitForTimeout(250);
   }
@@ -99,6 +101,7 @@ const path = require('path');
   // the second Share link check of the file: page (exception 'prebuilts-share-link-b'): the public-site wording, on the same page
   check('share: says it opens the public site', /public Five Foot Step site/.test(s1.text), s1.text);
   check('share: says anyone gets this exact map', /Anyone who opens this link gets this exact map\./.test(s1.text), s1.text);
+  await E2E.repaintAll(p1);
   await p1.screenshot({ path: 'e2e/out/q1-share-dialog.png' });
   await p1.click('#share-copy');
   await p1.waitForFunction(() => /Link copied|Selected for you/.test(document.getElementById('stTool').textContent), null, { timeout: 5000 }).catch(() => {}); // the toast comes after the clipboard answers
