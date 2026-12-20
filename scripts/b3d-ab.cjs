@@ -231,6 +231,11 @@ async function drawBuild(dir, entry, label, outDir) {
         }
         const info = await pg.evaluate(() => { const i = Spike.info(); return { calls: i.calls, mode: i.mode, ink: Spike.ink.on, clock: Spike.fx.clock }; });
         if (!info.calls) result.errors.push(shot.id + ': the page drew nothing (0 draw calls)');
+        if (shot.id === '16-torch-walk-close') {
+          // Sanity: if the torchroom map failed to load, both sides would draw the same empty view and the shot would pass as identical. The map must be there and its torch light must exist and cast a shadow.
+          const torch = await pg.evaluate(() => { const w = Spike.world; return { levels: w ? w.levels.length : 0, pointShadows: Spike.info().pointShadows, objects: w && w.levels[0] && w.levels[0].L && w.levels[0].L.objects ? w.levels[0].L.objects.length : -1 }; });
+          if (!(torch.levels >= 1) || !(torch.pointShadows >= 1)) { const m = shot.id + ' (' + label + '): sanity failed, the torch map did not load or has no shadow-casting point light (' + JSON.stringify(torch) + ')'; result.errors.push(m); console.error('FAIL ' + m); }
+        }
         if (shot.lift === undefined && !!shot.ink !== info.ink) result.errors.push(shot.id + ': ink is ' + info.ink + ' but the shot wants ' + !!shot.ink);
         if (shot.lift === undefined && info.clock !== 6.5) result.errors.push(shot.id + ': the water and lava clock is ' + info.clock + ', not the still value 6.5');
         await pg.evaluate(() => { const gl = document.getElementById('gl'); for (const e of document.body.querySelectorAll('*')) if (e !== gl && !e.contains(gl)) e.style.visibility = 'hidden'; });

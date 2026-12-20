@@ -35,7 +35,7 @@ sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); scene.add(hemi, sun, 
 export const POOL = [0, 1, 2, 3, 4, 5].map((i) => { const l = new THREE.PointLight(0xffffff, 0, 7, TUNE.poolDecay); l.castShadow = i < 2; l.shadow.mapSize.set(512, 512); l.shadow.bias = TUNE.poolBias; scene.add(l); return l; });
 export const REACH = 1.5; // a pooled light reaches this many times its object's light radius (PointLight.distance, which is also its shadow camera's far plane)
 export const hand = new THREE.PointLight(0xffffff, 0, 6, TUNE.handDecay); scene.add(hand);
-/** Puts the tuning numbers that are not read every frame onto the lights. The gains in layout() and updateLights() (walk.js) are read when those run, so a script that changes TUNE calls this and then setMode. */
+/** Puts the tuning numbers that are not read every frame onto the lights. The gains in layout() and updateLights() (walk.ts) are read when those run, so a script that changes TUNE calls this and then setMode. */
 export function applyTune() {
   fill.intensity = 0.22 * LIGHT_UNITS * TUNE.fill; rawColor(hemi.groundColor, TUNE.ground); rawColor(sun.color, TUNE.sunColor); rawColor(fill.color, TUNE.fillColor); rawColor(hand.color, TUNE.handColor);
   sun.shadow.bias = TUNE.sunBias; sun.shadow.normalBias = TUNE.sunNormalBias; sun.shadow.radius = TUNE.sunRadius;

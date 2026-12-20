@@ -33,7 +33,7 @@ window.addEventListener("dragover", (ev) => ev.preventDefault());
 window.addEventListener("drop", (ev) => { ev.preventDefault(); const f = ev.dataTransfer && ev.dataTransfer.files[0]; if (f) f.text().then((t) => { let d = null; try { d = JSON.parse(t); } catch (e) { d = null; } accept(d, f.name); }); });
 // THREE and renderer are for the browser tests: three.js is no longer a global, and their pixel probes and renderer hooks need it (e2e/birdseye-lib/no-external.cjs).
 window.Spike = { THREE, get renderer() { return renderer; }, state, setMode, interact, get world() { return S.world; }, canStand: (x?: Loose, z?: Loose) => canStand(S.world.levels[state.level].nav, x, z), doorAhead: () => { const d = doorAhead(); return d ? { state: d.d.e.state, variant: d.d.e.variant, dist: d.dist } : null; }, info: () => ({ fps, calls: sceneCalls(), shadowCalls: SHADOW.calls, tris: renderer.info.render.triangles, level: state.level, mode: state.mode, x: state.P.x, z: state.P.z, y: state.P.y, pointShadows: POOL.filter((l) => l.castShadow && l.shadow.autoUpdate).length }) };
-window.Spike.shadow = SHADOW; // { split, calls }: the point-light shadow split (renderer.js) can be switched off to measure it
+window.Spike.shadow = SHADOW; // { split, calls }: the point-light shadow split (renderer.ts) can be switched off to measure it
 window.Spike.shaderPatches = () => JSON.parse(JSON.stringify(PATCHES)); // the shader chunk patches that applied, for e2e/birdseye-effects.cjs (V-4)
 window.Spike.fly = { get on() { return !!flight; }, start: () => { if (!flight) fly(); }, stop: stopFlight,
   at(t: Loose) { if (flight) { flight.t = t; flight.hold = true; } }, get tour() { return flight; }, get path() { return flight && flight.path; } };
@@ -45,7 +45,7 @@ window.Spike.photo = { take: takePhoto, miniature, observeRaw(on: Loose) { S.obs
 // The lift's test hooks: play(view) starts it on the loaded map from an editor view { ox, oy, zoom }; at(t) pins its clock at t seconds; skip() ends it.
 // The floor check's hooks (test/every-object.cjs): the lowest point of one object's model built alone, in cells above its floor (null
 // with no model), and whether it hovers on purpose. A flame built here joins flameSink, the flicker list, so call it after any screenshot.
-window.Spike.tune = { table: TUNE, apply: applyTune }; // the re-tune table (renderer.js), for scripts that try numbers without a rebuild
+window.Spike.tune = { table: TUNE, apply: applyTune }; // the re-tune table (renderer.ts), for scripts that try numbers without a rebuild
 window.Spike.postfx = { get on() { return POSTFX.on; }, get ready() { return POSTFX.ready; }, get composerFrames() { return POSTFX.composerFrames; }, get plainFrames() { return POSTFX.plainFrames; }, set: (on: boolean) => setPostfx(!!on) }; // the add-on effect composer seam (postfx.ts), off by default; set(true) loads the chunk and resolves when it is ready
 window.Spike.lowest = (id?: Loose, w?: Loose, h?: Loose) => {
   if (!PROPS[id]) return null;
