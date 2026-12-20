@@ -19,24 +19,24 @@ export const FLOATING = new Set(["note_pin", "monster_spawn", "treasure"]); // t
 ["floating_rock", "wisp_light"].forEach((id) => FLOATING.add(id));
 // #46 lane B (objects for existing settings)
 [].forEach((id) => FLOATING.add(id));
-let aoTex = null;
+let aoTex: Loose = null;
 function aoTextures() {
   if (aoTex) return aoTex;
-  const edge = document.createElement("canvas"); edge.width = 4; edge.height = 128; let c = edge.getContext("2d");
+  const edge = document.createElement("canvas"); edge.width = 4; edge.height = 128; let c = edge.getContext("2d")!;
   for (let y = 0; y < 128; y++) { const v = 1 - y / 127; c.fillStyle = "rgba(0,0,0," + (0.62 * Math.pow(1 - v, 2.2)).toFixed(3) + ")"; c.fillRect(0, y, 4, 1); }
-  const blob = document.createElement("canvas"); blob.width = blob.height = 64; c = blob.getContext("2d"); const id = c.createImageData(64, 64);
+  const blob = document.createElement("canvas"); blob.width = blob.height = 64; c = blob.getContext("2d")!; const id = c.createImageData(64, 64);
   for (let y = 0; y < 64; y++) for (let x = 0; x < 64; x++) { const dx = (x + 0.5) / 32 - 1, dy = (y + 0.5) / 32 - 1, n = Math.pow(Math.pow(Math.abs(dx), 4) + Math.pow(Math.abs(dy), 4), 0.25), t = Math.min(1, Math.max(0, (n - 0.3) / 0.7)); id.data[(y * 64 + x) * 4 + 3] = Math.round(255 * 0.6 * (1 - t * t * (3 - 2 * t))); }
   c.putImageData(id, 0, 0);
-  const mk = (cv) => { const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; return t; };
-  const mm = (t) => offsetMat(new THREE.MeshBasicMaterial({ map: t, color: 0x000000, transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+  const mk = (cv?: Loose) => { const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; return t; };
+  const mm = (t?: Loose) => offsetMat(new THREE.MeshBasicMaterial({ map: t, color: 0x000000, transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
   aoTex = { edge: mm(mk(edge)), blob: mm(mk(blob)) };
   return aoTex;
 }
-export function buildAO(L, edges) {
+export function buildAO(L?: Loose, edges?: Loose) {
   const grp = new THREE.Group(), w = L.width, h = L.height, D = 0.62, VH = 0.8, Y = 0.006, off = T / 2 + 0.004, M = aoTextures();
-  const flo = [], uvf = [], wal = [], uvw = [], blo = [], uvb = [];
-  const quad = (pos, uv, a, b, c, d) => { for (const i of [a, b, c, a, c, d]) { pos.push(i[0], i[1], i[2]); uv.push(i[3], i[4]); } };
-  const walled = (x, y, side) => { const e = edges.get(x + "," + y + "," + side); return !!e && (e.type === "wall" || e.type === "window" || e.type === "secret"); };
+  const flo: Loose = [], uvf: Loose = [], wal: Loose = [], uvw: Loose = [], blo: Loose = [], uvb: Loose = [];
+  const quad = (pos?: Loose, uv?: Loose, a?: Loose, b?: Loose, c?: Loose, d?: Loose) => { for (const i of [a, b, c, a, c, d]) { pos.push(i[0], i[1], i[2]); uv.push(i[3], i[4]); } };
+  const walled = (x?: Loose, y?: Loose, side?: Loose) => { const e = edges.get(x + "," + y + "," + side); return !!e && (e.type === "wall" || e.type === "window" || e.type === "secret"); };
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
     if (!L.cells[y][x]) continue;
     // [wall is on this side, floor quad from the wall inward, wall-face quad rising from the floor]
@@ -50,7 +50,7 @@ export function buildAO(L, edges) {
     const [ew, eh] = effSize(o), cx = o.x + ew / 2 + 0.03, cz = o.y + eh / 2 + 0.03, pad = BLOCKS.has(t) ? 0.3 : -0.1, hx = ew / 2 + pad, hz = eh / 2 + pad, yy = Y + 0.002;
     quad(blo, uvb, [cx - hx, yy, cz - hz, 0, 0], [cx + hx, yy, cz - hz, 1, 0], [cx + hx, yy, cz + hz, 1, 1], [cx - hx, yy, cz + hz, 0, 1]);
   }
-  const mkMesh = (pos, uv, m, wall) => { if (!pos.length) return; const geo = new THREE.BufferGeometry(); geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2)); const me = new THREE.Mesh(geo, m); me.renderOrder = 2; me.frustumCulled = false; if (wall) me.userData.aoWall = true; grp.add(me); };
+  const mkMesh = (pos?: Loose, uv?: Loose, m?: Loose, wall?: Loose) => { if (!pos.length) return; const geo = new THREE.BufferGeometry(); geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2)); const me = new THREE.Mesh(geo, m); me.renderOrder = 2; me.frustumCulled = false; if (wall) me.userData.aoWall = true; grp.add(me); };
   mkMesh(flo, uvf, M.edge); mkMesh(wal, uvw, M.edge, true); mkMesh(blo, uvb, M.blob); // the shadow up the foot of the walls rises with the walls in the lift (#100)
   grp.visible = FX.ao;
   return grp;
@@ -58,10 +58,10 @@ export function buildAO(L, edges) {
 /* Baked light (#98 part 3): each level with a light source paints the editor's Tactical light into its floors, as a light map, in the overview only. */
 export const BAKE_P = 8, BAKE_GAIN = 7; // texels per cell (a wall face sits half a texel from a cell edge, so bilinear filtering cannot carry light past it); the gain for floors not in the table
 /* The light map's gain per floor, fitted so the pool adds as much brightness as the Tactical map's pool (a 15 by 15 test room per floor); BAKE_GAIN for any other floor. */
-export const BAKE_GAINS = { stone: 8, cobblestone: 8.5, dirt: 6.5, grass: 6.5, wood_planks: 12.5, mud: 8.5, rubble: 6.5, tile: 6, gravel: 5, swamp: 8.5, basalt: 11, ash: 6, farmland: 7.5 };
-const seesThrough = (e) => !(e && (e.type === "wall" || e.type === "secret" || (e.type === "door" && e.state !== "open" && e.variant !== "portcullis"))); // edgeBlocksSight in legacy/01-model.js, except that a closed barred door stops light here: this page draws every door but the portcullis as a solid panel, so a pool behind one would look wrong
+export const BAKE_GAINS: Dict = { stone: 8, cobblestone: 8.5, dirt: 6.5, grass: 6.5, wood_planks: 12.5, mud: 8.5, rubble: 6.5, tile: 6, gravel: 5, swamp: 8.5, basalt: 11, ash: 6, farmland: 7.5 };
+const seesThrough = (e?: Loose) => !(e && (e.type === "wall" || e.type === "secret" || (e.type === "door" && e.state !== "open" && e.variant !== "portcullis"))); // edgeBlocksSight in legacy/01-model.js, except that a closed barred door stops light here: this page draws every door but the portcullis as a solid panel, so a pool behind one would look wrong
 /** castRay in legacy/01-model.js, over this page's edge map (which also holds the implicit walls where floor meets empty space; the cell test already stops a ray there). */
-function castLight(L, edges, ox, oy, dx, dy, maxDist) {
+function castLight(L?: Loose, edges?: Loose, ox?: Loose, oy?: Loose, dx?: Loose, dy?: Loose, maxDist?: Loose) {
   let cx = Math.floor(ox), cy = Math.floor(oy);
   if (!cellOf(L, cx, cy)) return 0;
   const sx = dx > 0 ? 1 : -1, sy = dy > 0 ? 1 : -1, tdx = dx !== 0 ? Math.abs(1 / dx) : Infinity, tdy = dy !== 0 ? Math.abs(1 / dy) : Infinity;
@@ -72,15 +72,15 @@ function castLight(L, edges, ox, oy, dx, dy, maxDist) {
   }
   return maxDist;
 }
-const rgbaOf = (n, a) => "rgba(" + (n >> 16) + "," + ((n >> 8) & 255) + "," + (n & 255) + "," + a + ")";
+const rgbaOf = (n?: Loose, a?: Loose) => "rgba(" + (n >> 16) + "," + ((n >> 8) & 255) + "," + (n & 255) + "," + a + ")";
 /** The level's light, drawn exactly as the Tactical map draws it, on black, BAKE_P texels per cell. Null for a level with no light source. */
-export function bakeLight(L, edges) {
-  const src = L.objects.filter((o) => LIGHTS[o.typeId]);
+export function bakeLight(L?: Loose, edges?: Loose) {
+  const src = L.objects.filter((o?: Loose) => LIGHTS[o.typeId]);
   if (!src.length) return null;
   const cv = document.createElement("canvas"); cv.width = L.width * BAKE_P; cv.height = L.height * BAKE_P;
   const data = new Uint8Array(cv.width * cv.height * 4), tex = new THREE.DataTexture(data, cv.width, cv.height, THREE.RGBAFormat); tex.generateMipmaps = false; tex.minFilter = tex.magFilter = THREE.LinearFilter; tex.channel = 1; /* the light map reads the second UV set, "uv1" (r151 renamed uv2) */ tex.colorSpace = THREE.NoColorSpace; // the pixels go up as an array, not as the canvas: uploading a canvas stalled the first frame back in the overview by about 26 to 78 ms (SwiftShader), reading it back costs a few ms
-  const bake = { cv, tex, dirty: false, ms: 0, rays: () => src.map((o) => { const [ew, eh] = effSize(o), lx = o.x + ew / 2 + 0.013, ly = o.y + eh / 2 + 0.017; return { id: o.id, x: lx, y: ly, r: LIGHTS[o.typeId][0], d: Array.from({ length: 180 }, (_, i) => { const a = i / 180 * TAU + 0.0123; return castLight(L, edges, lx, ly, Math.cos(a), Math.sin(a), LIGHTS[o.typeId][0]); }) }; }), draw() {
-    const t0 = performance.now(), c = cv.getContext("2d", { willReadFrequently: true });
+  const bake = { cv, tex, dirty: false, ms: 0, rays: () => src.map((o?: Loose) => { const [ew, eh] = effSize(o), lx = o.x + ew / 2 + 0.013, ly = o.y + eh / 2 + 0.017; return { id: o.id, x: lx, y: ly, r: LIGHTS[o.typeId][0], d: Array.from({ length: 180 }, (_, i) => { const a = i / 180 * TAU + 0.0123; return castLight(L, edges, lx, ly, Math.cos(a), Math.sin(a), LIGHTS[o.typeId][0]); }) }; }), draw() {
+    const t0 = performance.now(), c = cv.getContext("2d", { willReadFrequently: true })!;
     c.setTransform(1, 0, 0, 1, 0, 0); c.globalCompositeOperation = "source-over"; c.fillStyle = "#000"; c.fillRect(0, 0, cv.width, cv.height); c.setTransform(BAKE_P, 0, 0, BAKE_P, 0, 0);
     for (const o of src) {
       const li = LIGHTS[o.typeId], r = li[0], [ew, eh] = effSize(o), lx = o.x + ew / 2 + 0.013, ly = o.y + eh / 2 + 0.017; // lightCentre
@@ -98,24 +98,24 @@ export function bakeLight(L, edges) {
   return bake;
 }
 /** The overview shows each level's baked light on its floors; walking, the six pooled torch lights light the floor instead, so the baked light is off there (no pool is counted twice). */
-export function applyBake(walk) {
+export function applyBake(walk?: Loose) {
   for (const lv of S.world.levels) {
     if (!lv.bake) continue;
     const on = !walk && FX.light; if (on && lv.bake.dirty) lv.bake.draw();
     for (const m of lv.floorMats) { const want = on ? lv.bake.tex : null; if (m.lightMap !== want) { m.lightMap = want; m.lightMapIntensity = (m.userData.bakeGain || BAKE_GAIN) * LIGHT_UNITS * TUNE.bake; m.needsUpdate = true; } }
   }
 }
-let dotTex = null;
+let dotTex: Loose = null;
 function dotTexture() {
   if (dotTex) return dotTex;
-  const cv = document.createElement("canvas"); cv.width = cv.height = 32; const c = cv.getContext("2d"), g = c.createRadialGradient(16, 16, 0, 16, 16, 16);
+  const cv = document.createElement("canvas"); cv.width = cv.height = 32; const c = cv.getContext("2d")!, g = c.createRadialGradient(16, 16, 0, 16, 16, 16);
   g.addColorStop(0, "rgba(255,255,255,1)"); g.addColorStop(0.35, "rgba(255,255,255,.55)"); g.addColorStop(1, "rgba(255,255,255,0)"); c.fillStyle = g; c.fillRect(0, 0, 32, 32);
   dotTex = new THREE.CanvasTexture(cv); return dotTex;
 }
-export const EMBERS = { brazier: [0.66, 22], campfire: [0.24, 16], torch: [1.1, 8], forge: [0.7, 12], fire: [0.2, 14], fireplace: [0.3, 8], bonfire: [0.6, 24] }; // typeId: [flame height, ember count]
-export const SMOKE = { torch: 8, brazier: 11, campfire: 14, forge: 9, fire: 8, bonfire: 18 }; // typeId: wisps of smoke (a subset of EMBERS: the smoke leaves from the same point as the embers)
+export const EMBERS: Dict = { brazier: [0.66, 22], campfire: [0.24, 16], torch: [1.1, 8], forge: [0.7, 12], fire: [0.2, 14], fireplace: [0.3, 8], bonfire: [0.6, 24] }; // typeId: [flame height, ember count]
+export const SMOKE: Dict = { torch: 8, brazier: 11, campfire: 14, forge: 9, fire: 8, bonfire: 18 }; // typeId: wisps of smoke (a subset of EMBERS: the smoke leaves from the same point as the embers)
 /** One thin smoke particle sheet: grey puffs that widen and fade as they rise. Each point carries [fade, size factor] in the attribute "puff"; the fade is applied to the sprite's alpha. */
-function smokeMaterial(ceil) {
+function smokeMaterial(ceil?: Loose) {
   const m = new THREE.PointsMaterial({ size: 0.4, map: dotTexture(), transparent: true, depthWrite: false }); m.color.setHex(TUNE.smoke, THREE.LinearSRGBColorSpace); // r128 took this number as it stands and encoded it on output, so it drew lighter than the hex says; the same number as a linear colour draws the same now
   // uCeil: walking under a ceiling, every part of a puff fades out before it reaches the ceiling, so smoke gathers softly under it. A point sprite is a flat square at one depth,
   // so the ceiling cuts any part of it that stands above the ceiling along a straight line. Each fragment therefore works out its own height: the sprite's world size is
@@ -130,13 +130,14 @@ function smokeMaterial(ceil) {
   return m;
 }
 /** Embers rise from fires and fade; dust motes hang in the light around every light source; a thin smoke rises from the same fires (SMOKE). Frozen in place under Reduce motion. */
-export function buildParticles(emit, lights) {
+export function buildParticles(emit?: Loose, lights?: Loose) {
   const ceil = { value: 1e3 }; // local height where smoke has faded out; 1e3 means no ceiling (layout sets it while walking)
   if (!emit.length && !lights.length) return null;
-  const r = prng(emit.length * 7 + lights.length * 3 + 5), E = [], Dd = [], S = [], rs = prng(emit.length * 13 + 101); // smoke has its own random stream, so embers and dust fall where they always did
+  const r = prng(emit.length * 7 + lights.length * 3 + 5), E: Loose = [], Dd: Loose = [], S: Loose = [], rs = prng(emit.length * 13 + 101); // smoke has its own random stream, so embers and dust fall where they always did
   for (const e of emit) for (let i = 0; i < e.n; i++) E.push({ x: e.x + (r() - 0.5) * 0.2, y: e.y, z: e.z + (r() - 0.5) * 0.2, off: r(), sp: 0.16 + r() * 0.2, rise: 0.9 + r() * 1.1, dx: (r() - 0.5) * 0.55, dz: (r() - 0.5) * 0.55, ph: r() * 6.28 });
   for (const l of lights) for (let i = 0; i < 14; i++) { const a = r() * 6.28, d = Math.sqrt(r()) * Math.min(l.r, 1.8); Dd.push({ x: l.x + Math.cos(a) * d, y: 0.2 + r() * 1.3, z: l.z + Math.sin(a) * d, off: r() * 6.28, sp: 0.25 + r() * 0.3 }); }
-  const grp = new THREE.Group(), mk = (n, size, additive) => {
+  // @ts-expect-error additive is not read in the original either (the blending is always additive); the parameter stays so the signature is the same
+  const grp = new THREE.Group(), mk = (n?: Loose, size?: Loose, additive?: Loose) => {
     const geo = new THREE.BufferGeometry(); geo.setAttribute("position", new THREE.Float32BufferAttribute(new Float32Array(n * 3), 3)); geo.setAttribute("color", new THREE.Float32BufferAttribute(new Float32Array(n * 3), 3));
     const p = new THREE.Points(geo, new THREE.PointsMaterial({ size, map: dotTexture(), vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })); p.frustumCulled = false; grp.add(p); return p;
   };
@@ -147,17 +148,17 @@ export function buildParticles(emit, lights) {
     const geo = new THREE.BufferGeometry(); geo.setAttribute("position", new THREE.Float32BufferAttribute(new Float32Array(S.length * 3), 3)); geo.setAttribute("puff", new THREE.Float32BufferAttribute(new Float32Array(S.length * 2), 2));
     sm = new THREE.Points(geo, smokeMaterial(ceil)); sm.frustumCulled = false; sm.renderOrder = 3; grp.add(sm); // renderOrder 3: after the soft-shadow decals (2), so shadows do not darken smoke in front of them
   }
-  const api = { group: grp, at: null, ceil, update(t) {
+  const api = { group: grp, at: null, ceil, update(t: Loose) {
     this.at = t;
-    if (sm) { const P = sm.geometry.attributes.position, F = sm.geometry.attributes.puff; S.forEach((s, i) => { const p = (t * s.sp + s.off) % 1, sway = Math.sin(t * 0.8 + s.ph + p * 4) * 0.07 * (0.3 + p); P.setXYZ(i, s.x + s.dx * p + sway, s.y + s.rise * p, s.z + s.dz * p + Math.cos(t * 0.7 + s.ph) * 0.05 * p); F.setXY(i, Math.min(1, p * 5) * Math.pow(1 - p, 1.1) * 0.9, 0.9 + 2.2 * p); }); P.needsUpdate = F.needsUpdate = true; }
-    if (em) { const P = em.geometry.attributes.position, Cc = em.geometry.attributes.color; E.forEach((e, i) => { const p = (t * e.sp + e.off) % 1, f = Math.min(1, p * 6) * Math.pow(1 - p, 1.2); P.setXYZ(i, e.x + e.dx * p + Math.sin(t * 2.1 + e.ph) * 0.05 * p, e.y + e.rise * p, e.z + e.dz * p + Math.cos(t * 1.7 + e.ph) * 0.05 * p); Cc.setXYZ(i, f, f * (0.75 - 0.5 * p), f * (0.25 - 0.2 * p)); }); P.needsUpdate = Cc.needsUpdate = true; }
-    if (du) { const P = du.geometry.attributes.position, Cc = du.geometry.attributes.color; Dd.forEach((d, i) => { const tw = 0.15 + 0.3 * (0.5 + 0.5 * Math.sin(t * 0.6 + d.off * 3)); P.setXYZ(i, d.x + Math.sin(t * d.sp + d.off) * 0.18, d.y + Math.sin(t * d.sp * 0.7 + d.off * 2) * 0.12, d.z + Math.cos(t * d.sp * 0.8 + d.off) * 0.18); Cc.setXYZ(i, tw, tw * 0.93, tw * 0.78); }); P.needsUpdate = Cc.needsUpdate = true; }
+    if (sm) { const P = sm.geometry.attributes.position, F = sm.geometry.attributes.puff; S.forEach((s?: Loose, i?: Loose) => { const p = (t * s.sp + s.off) % 1, sway = Math.sin(t * 0.8 + s.ph + p * 4) * 0.07 * (0.3 + p); P.setXYZ(i, s.x + s.dx * p + sway, s.y + s.rise * p, s.z + s.dz * p + Math.cos(t * 0.7 + s.ph) * 0.05 * p); F.setXY(i, Math.min(1, p * 5) * Math.pow(1 - p, 1.1) * 0.9, 0.9 + 2.2 * p); }); P.needsUpdate = F.needsUpdate = true; }
+    if (em) { const P = em.geometry.attributes.position, Cc = em.geometry.attributes.color; E.forEach((e?: Loose, i?: Loose) => { const p = (t * e.sp + e.off) % 1, f = Math.min(1, p * 6) * Math.pow(1 - p, 1.2); P.setXYZ(i, e.x + e.dx * p + Math.sin(t * 2.1 + e.ph) * 0.05 * p, e.y + e.rise * p, e.z + e.dz * p + Math.cos(t * 1.7 + e.ph) * 0.05 * p); Cc.setXYZ(i, f, f * (0.75 - 0.5 * p), f * (0.25 - 0.2 * p)); }); P.needsUpdate = Cc.needsUpdate = true; }
+    if (du) { const P = du.geometry.attributes.position, Cc = du.geometry.attributes.color; Dd.forEach((d?: Loose, i?: Loose) => { const tw = 0.15 + 0.3 * (0.5 + 0.5 * Math.sin(t * 0.6 + d.off * 3)); P.setXYZ(i, d.x + Math.sin(t * d.sp + d.off) * 0.18, d.y + Math.sin(t * d.sp * 0.7 + d.off * 2) * 0.12, d.z + Math.cos(t * d.sp * 0.8 + d.off) * 0.18); Cc.setXYZ(i, tw, tw * 0.93, tw * 0.78); }); P.needsUpdate = Cc.needsUpdate = true; }
   } };
   grp.visible = FX.particles; api.update(STILL_TIME);
   return api;
 }
 /** Per frame: flames flicker and particles drift, the liquid floors and lava move, unless Reduce motion is on (then flames hold still, and particles, liquids and lava freeze at one pose). The torch lights' flicker is in updateLights, which holds it at its mean under Reduce motion. */
-export function updateFX(t) {
+export function updateFX(t?: Loose) {
   MOTION.time.value = FX.reduced ? STILL_TIME : t;
   for (const lv of S.world.levels) {
     if (!lv.group.visible) continue;
@@ -165,7 +166,7 @@ export function updateFX(t) {
     if (lv.parts && FX.particles) { const tt = FX.reduced ? STILL_TIME : t; if (lv.parts.at !== tt) lv.parts.update(tt); }
   }
 }
-export function setFX(k, on) {
+export function setFX(k?: Loose, on?: Loose) {
   FX[k] = !!on; try { localStorage.setItem("gridwalk.b3d." + (k === "ao" ? "shadows" : k), on ? "1" : "0"); } catch (e) { /* storage blocked: the choice lasts for this visit */ }
   if (k === "light") { if (S.world) applyBake(S.state.mode === "walk"); syncFX(); return; }
   if (S.world) for (const lv of S.world.levels) { if (k === "ao") lv.ao.visible = FX.ao; else if (lv.parts) { lv.parts.group.visible = FX.particles; lv.parts.at = null; } }

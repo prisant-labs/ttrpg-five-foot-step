@@ -3,7 +3,7 @@
 import * as THREE from "three";
 import { C, TAU } from "./data.js";
 
-export const GEO = { box: new THREE.BoxGeometry(1, 1, 1), cyl: new THREE.CylinderGeometry(1, 1, 1, 14), cone: new THREE.ConeGeometry(1, 1, 10), ball: new THREE.SphereGeometry(1, 14, 10), rock: new THREE.IcosahedronGeometry(1, 0), ring: new THREE.TorusGeometry(1, 0.12, 8, 24), gem: new THREE.OctahedronGeometry(1, 0) };
+export const GEO: Dict = { box: new THREE.BoxGeometry(1, 1, 1), cyl: new THREE.CylinderGeometry(1, 1, 1, 14), cone: new THREE.ConeGeometry(1, 1, 10), ball: new THREE.SphereGeometry(1, 14, 10), rock: new THREE.IcosahedronGeometry(1, 0), ring: new THREE.TorusGeometry(1, 0.12, 8, 24), gem: new THREE.OctahedronGeometry(1, 0) };
 GEO.hoop = new THREE.TorusGeometry(1, 0.06, 6, 24).rotateX(Math.PI / 2); // thin flat band for barrel hoops and rims
 GEO.lowcyl = new THREE.CylinderGeometry(1, 1, 1, 8); GEO.lowball = new THREE.SphereGeometry(1, 8, 6); GEO.lowhoop = new THREE.TorusGeometry(1, 0.06, 4, 14).rotateX(Math.PI / 2); // a third of the triangles, for small parts of the furniture models (many of them can share a map)
 GEO.halfX = new THREE.CylinderGeometry(1, 1, 1, 16, 1, false, 0, Math.PI).rotateZ(Math.PI / 2); // half cylinder lying along x, dome up: chest lids
@@ -16,10 +16,10 @@ GEO.coffin = (() => { const sh = new THREE.Shape(); [[-0.18, 0.5], [0.18, 0.5], 
 /* Nature models, batch M3: forest, swamp, jungle and cave maps place these by the hundred, so their geometries are the cheapest that still read. */
 /** A closed cone of radius 1 and height 1 (base at y = -0.5, tip at +0.5) with n sides and as few triangles as it can have: n for the sides and n - 2 for the base.
  *  three.js's own ConeGeometry keeps a degenerate triangle per side, so it costs 3n. */
-function pointed(n) {
-  const pos = [], nor = [], ring = (i) => [Math.cos(i / n * TAU), -0.5, Math.sin(i / n * TAU)];
-  const tri = (a, b, c, na, nb, nc, want) => { const u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], v = [c[0] - a[0], c[1] - a[1], c[2] - a[2]], f = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]]; if (f[0] * want[0] + f[1] * want[1] + f[2] * want[2] < 0) { [b, c, nb, nc] = [c, b, nc, nb]; } pos.push(...a, ...b, ...c); nor.push(...na, ...nb, ...nc); };
-  const side = (i) => { const m = (i + 0.5) / n * TAU, nm = [Math.cos(m) / Math.SQRT2, Math.SQRT1_2, Math.sin(m) / Math.SQRT2]; return nm; };
+function pointed(n?: Loose) {
+  const pos: Loose = [], nor: Loose = [], ring = (i?: Loose) => [Math.cos(i / n * TAU), -0.5, Math.sin(i / n * TAU)];
+  const tri = (a?: Loose, b?: Loose, c?: Loose, na?: Loose, nb?: Loose, nc?: Loose, want?: Loose) => { const u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], v = [c[0] - a[0], c[1] - a[1], c[2] - a[2]], f = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]]; if (f[0] * want[0] + f[1] * want[1] + f[2] * want[2] < 0) { [b, c, nb, nc] = [c, b, nc, nb]; } pos.push(...a, ...b, ...c); nor.push(...na, ...nb, ...nc); };
+  const side = (i?: Loose) => { const m = (i + 0.5) / n * TAU, nm = [Math.cos(m) / Math.SQRT2, Math.SQRT1_2, Math.sin(m) / Math.SQRT2]; return nm; };
   for (let i = 0; i < n; i++) { const a = ring(i), b = ring(i + 1), nm = side(i), na = [Math.cos(i / n * TAU) / Math.SQRT2, Math.SQRT1_2, Math.sin(i / n * TAU) / Math.SQRT2], nb = [Math.cos((i + 1) / n * TAU) / Math.SQRT2, Math.SQRT1_2, Math.sin((i + 1) / n * TAU) / Math.SQRT2]; tri([0, 0.5, 0], a, b, nm, na, nb, nm); }
   for (let i = 1; i < n - 1; i++) tri(ring(0), ring(i), ring(i + 1), [0, -1, 0], [0, -1, 0], [0, -1, 0], [0, -1, 0]);
   const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute("normal", new THREE.Float32BufferAttribute(nor, 3)); return g;
@@ -31,13 +31,13 @@ GEO.dome = new THREE.SphereGeometry(1, 7, 2, 0, Math.PI * 2, 0, Math.PI / 2); //
 GEO.leaf = (() => { const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute([0, 0, 0, 0.4, 0, -0.5, 0.4, 0, 0.5, 1, 0, 0], 3)); g.setIndex([0, 2, 1, 1, 2, 3]); g.computeVertexNormals(); return g; })(); // two triangles: a flat kite one long (+x) and one wide, widest at 0.4, for palm fronds; use it with { ds: true }
 /* Lights, shore pieces and hazards, batch M4. Hazards are flat and many (thin ice, webs, brambles), so these geometries are the cheapest that still read. */
 /** A flat outline (points [x, z] in cell units) extruded one unit up, so a part scales it to its height. A second outline cuts a hole through it. */
-function prism(pts, hole) {
-  const sh = new THREE.Shape(pts.map((p) => new THREE.Vector2(p[0], -p[1])));
-  if (hole) sh.holes.push(new THREE.Path(hole.map((p) => new THREE.Vector2(p[0], -p[1]))));
+function prism(pts?: Loose, hole?: Loose) {
+  const sh = new THREE.Shape(pts.map((p?: Loose) => new THREE.Vector2(p[0], -p[1])));
+  if (hole) sh.holes.push(new THREE.Path(hole.map((p?: Loose) => new THREE.Vector2(p[0], -p[1]))));
   return new THREE.ExtrudeGeometry(sh, { depth: 1, bevelEnabled: false }).rotateX(-Math.PI / 2);
 }
 /** Flat ribbons of width wd along polylines of [x, z] points, lying at y = 0 and facing up: web strands, net cords, cracks, runes. Use with { ds: true, flat: true }. */
-function strips(lines, wd) {
+function strips(lines?: Loose, wd?: Loose) {
   const pos = [], nor = [];
   for (const l of lines) for (let i = 0; i + 1 < l.length; i++) {
     const dx = l[i + 1][0] - l[i][0], dz = l[i + 1][1] - l[i][1], n = Math.hypot(dx, dz) || 1, ox = -dz / n * wd / 2, oz = dx / n * wd / 2;
@@ -47,18 +47,18 @@ function strips(lines, wd) {
   const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute("normal", new THREE.Float32BufferAttribute(nor, 3)); return g;
 }
 /** n copies of a geometry around a circle of radius 1 (scaled by the part's own scale), each squashed to width sx and height sy with its middle at yc: one part for a ring of teeth, stones or flames. */
-function ringOf(geo, n, sx, sy, yc) {
+function ringOf(geo?: Loose, n?: Loose, sx?: Loose, sy?: Loose, yc?: Loose) {
   const src = (geo.index ? geo.toNonIndexed() : geo).attributes.position, pos = []; // indexed shapes (box, cyl, ball, cone) are expanded first, or the triangles come out wrong
   for (let i = 0; i < n; i++) { const a = i / n * TAU + 0.2, cx = Math.cos(a), cz = Math.sin(a); for (let v = 0; v < src.count; v++) pos.push(cx + src.getX(v) * sx, yc + src.getY(v) * sy, cz + src.getZ(v) * sx); }
   const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.computeVertexNormals(); return g;
 }
 /** Three-sided canes (radius r) along 3D polylines, with a thorn at the middle of every segment: the bramble tangle in one part. Use with { ds: true }. */
-function canes(paths, r) {
-  const pos = [], sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], unit = (a) => { const n = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / n, a[1] / n, a[2] / n]; };
+function canes(paths?: Loose, r?: Loose) {
+  const pos = [], sub = (a?: Loose, b?: Loose) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], cross = (a?: Loose, b?: Loose) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], unit = (a?: Loose) => { const n = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / n, a[1] / n, a[2] / n]; };
   let s = 0;
   for (const p of paths) for (let i = 0; i + 1 < p.length; i++, s++) {
     const a = p[i], b = p[i + 1], d = unit(sub(b, a)), u = unit(cross(d, Math.abs(d[1]) > 0.9 ? [1, 0, 0] : [0, 1, 0])), v = unit(cross(d, u));
-    const ring = (c) => [0, 1, 2].map((q) => { const t = q / 3 * TAU; return [c[0] + (u[0] * Math.cos(t) + v[0] * Math.sin(t)) * r, c[1] + (u[1] * Math.cos(t) + v[1] * Math.sin(t)) * r, c[2] + (u[2] * Math.cos(t) + v[2] * Math.sin(t)) * r]; });
+    const ring = (c?: Loose) => [0, 1, 2].map((q) => { const t = q / 3 * TAU; return [c[0] + (u[0] * Math.cos(t) + v[0] * Math.sin(t)) * r, c[1] + (u[1] * Math.cos(t) + v[1] * Math.sin(t)) * r, c[2] + (u[2] * Math.cos(t) + v[2] * Math.sin(t)) * r]; });
     const ra = ring(a), rb = ring(b);
     for (let q = 0; q < 3; q++) { const q2 = (q + 1) % 3; pos.push(...ra[q], ...rb[q], ...rb[q2], ...ra[q], ...rb[q2], ...ra[q2]); }
     const m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2], dir = s % 2 ? u : [-u[0], -u[1], -u[2]], tip = [m[0] + dir[0] * 0.07, m[1] + dir[1] * 0.07 + 0.03, m[2] + dir[2] * 0.07];
@@ -72,11 +72,11 @@ const ROW_OUT = [[0.5, 0.05], [0.84, 0.66], [0.82, 2.58], [0.5, 2.95], [0.18, 2.
 GEO.rowhull = prism(ROW_OUT, ROW_IN); GEO.rowfloor = prism(ROW_IN);
 /* Chasm (one cell wide, two long, the icon's ragged outline): a stone lip around a dark pit. The lip is kept inside the two cells, so two chasms end to end meet without a lip across the join. */
 const CHASM = [[0.42, 0.02], [0.72, 0.28], [0.6, 0.64], [0.84, 1.04], [0.62, 1.48], [0.66, 1.98], [0.36, 1.72], [0.22, 1.2], [0.4, 0.84], [0.2, 0.4]];
-const fromMid = (pts, sx, sz) => { const cx = pts.reduce((a, p) => a + p[0], 0) / pts.length, cz = pts.reduce((a, p) => a + p[1], 0) / pts.length; return pts.map((p) => [cx + (p[0] - cx) * sx, cz + (p[1] - cz) * sz]); };
-const grow = (pts, d) => { // the outline pushed outward by d along its corner normals, kept inside the two cells (z from 0 to 2)
-  let area = 0; pts.forEach((p, i) => { const q = pts[(i + 1) % pts.length]; area += p[0] * q[1] - q[0] * p[1]; });
-  const sgn = area > 0 ? 1 : -1, nrm = (u, v) => { const dx = v[0] - u[0], dz = v[1] - u[1], l = Math.hypot(dx, dz) || 1; return [dz / l * sgn, -dx / l * sgn]; };
-  return pts.map((p, i) => { const n1 = nrm(pts[(i + pts.length - 1) % pts.length], p), n2 = nrm(p, pts[(i + 1) % pts.length]); let mx = n1[0] + n2[0], mz = n1[1] + n2[1]; const ml = Math.hypot(mx, mz) || 1; mx /= ml; mz /= ml; const k = d / Math.max(0.7, n1[0] * mx + n1[1] * mz); return [p[0] + mx * k, Math.min(2, Math.max(0, p[1] + mz * k))]; });
+const fromMid = (pts?: Loose, sx?: Loose, sz?: Loose) => { const cx = pts.reduce((a?: Loose, p?: Loose) => a + p[0], 0) / pts.length, cz = pts.reduce((a?: Loose, p?: Loose) => a + p[1], 0) / pts.length; return pts.map((p?: Loose) => [cx + (p[0] - cx) * sx, cz + (p[1] - cz) * sz]); };
+const grow = (pts?: Loose, d?: Loose) => { // the outline pushed outward by d along its corner normals, kept inside the two cells (z from 0 to 2)
+  let area = 0; pts.forEach((p?: Loose, i?: Loose) => { const q = pts[(i + 1) % pts.length]; area += p[0] * q[1] - q[0] * p[1]; });
+  const sgn = area > 0 ? 1 : -1, nrm = (u?: Loose, v?: Loose) => { const dx = v[0] - u[0], dz = v[1] - u[1], l = Math.hypot(dx, dz) || 1; return [dz / l * sgn, -dx / l * sgn]; };
+  return pts.map((p?: Loose, i?: Loose) => { const n1 = nrm(pts[(i + pts.length - 1) % pts.length], p), n2 = nrm(p, pts[(i + 1) % pts.length]); let mx = n1[0] + n2[0], mz = n1[1] + n2[1]; const ml = Math.hypot(mx, mz) || 1; mx /= ml; mz /= ml; const k = d / Math.max(0.7, n1[0] * mx + n1[1] * mz); return [p[0] + mx * k, Math.min(2, Math.max(0, p[1] + mz * k))]; });
 };
 GEO.chasmLip = prism(grow(CHASM, 0.14), CHASM); GEO.chasmPit = prism(CHASM); GEO.chasmDeep = prism(fromMid(CHASM, 0.62, 0.9));
 GEO.link = new THREE.TorusGeometry(1, 0.15, 4, 10); // a vertical ring in the xy plane, 80 triangles: the anchor's ring
@@ -90,11 +90,11 @@ GEO.hangRing = new THREE.RingGeometry(0.42, 0.58, 24).rotateX(-Math.PI / 2); // 
 /* Polygon offsets are counted in depth-buffer steps, and the size of a step in world units grows with the square of the distance and shrinks with the near plane. The overview pushes the near plane out (see
    fitNear), which makes a step far smaller, so the offsets below are multiplied by the same factor to pull the same distance in world units as before. */
 let depthScale = 1;
-const OFFSET_MATS = [];
-export function offsetMat(m) { OFFSET_MATS.push([m, m.polygonOffsetUnits]); m.polygonOffsetUnits *= depthScale; return m; }
-export function setDepthScale(k) { depthScale = k; for (const [m, u] of OFFSET_MATS) m.polygonOffsetUnits = u * k; }
+const OFFSET_MATS: Loose = [];
+export function offsetMat(m?: Loose) { OFFSET_MATS.push([m, m.polygonOffsetUnits]); m.polygonOffsetUnits *= depthScale; return m; }
+export function setDepthScale(k?: Loose) { depthScale = k; for (const [m, u] of OFFSET_MATS) m.polygonOffsetUnits = u * k; }
 export const HANG_CUE = offsetMat(new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.3, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
-GEO.web = strips((() => { const L = [], P = (a, r) => [0.5 + Math.cos(a) * r, 0.5 + Math.sin(a) * r]; for (let i = 0; i < 8; i++) L.push([P(i * TAU / 8 + 0.2, 0.02), P(i * TAU / 8 + 0.2, 0.46)]); for (const r of [0.16, 0.3, 0.42]) { const ring = []; for (let i = 0; i <= 8; i++) ring.push(P(i * TAU / 8 + 0.2, r)); L.push(ring); } return L; })(), 0.035); // eight spokes and three rings: 64 triangles
+GEO.web = strips((() => { const L = [], P = (a?: Loose, r?: Loose) => [0.5 + Math.cos(a) * r, 0.5 + Math.sin(a) * r]; for (let i = 0; i < 8; i++) L.push([P(i * TAU / 8 + 0.2, 0.02), P(i * TAU / 8 + 0.2, 0.46)]); for (const r of [0.16, 0.3, 0.42]) { const ring = []; for (let i = 0; i <= 8; i++) ring.push(P(i * TAU / 8 + 0.2, r)); L.push(ring); } return L; })(), 0.035); // eight spokes and three rings: 64 triangles
 GEO.net = strips((() => { const L = [], a = 0.12, b = 1.88; for (let c = -1.76; c <= 1.77; c += 0.3) { let x0 = Math.max(a, a + c), x1 = Math.min(b, b + c); if (x1 > x0) L.push([[x0, x0 - c], [x1, x1 - c]]); const e = c + 2; x0 = Math.max(a, e - b); x1 = Math.min(b, e - a); if (x1 > x0) L.push([[x0, e - x0], [x1, e - x1]]); } return L; })(), 0.035); // diagonal cords both ways across the 2 by 2 net
 GEO.netEdge = strips([[[0.12, 0.12], [1.88, 0.12], [1.88, 1.88], [0.12, 1.88], [0.12, 0.12]]], 0.06); // the rope round its edge
 GEO.swirl = strips([(() => { const L = []; for (let a = 0; a < 15; a += 0.5) L.push([0.5 + Math.cos(a) * (0.02 + a * 0.024), 0.5 + Math.sin(a) * (0.02 + a * 0.024)]); return L; })()], 0.03); // the icon's spiral, 29 segments
@@ -104,7 +104,7 @@ GEO.dashes = strips((() => { const L = []; for (let i = 0; i < 12; i++) { const 
 GEO.canes = canes([[[0.12, 0.02, 0.3], [0.28, 0.26, 0.26], [0.5, 0.3, 0.42], [0.62, 0.05, 0.5]], [[0.14, 0.02, 0.7], [0.3, 0.2, 0.56], [0.55, 0.32, 0.62], [0.86, 0.03, 0.64]], [[0.3, 0.02, 0.12], [0.44, 0.28, 0.36], [0.34, 0.24, 0.62], [0.5, 0.03, 0.88]], [[0.72, 0.02, 0.14], [0.62, 0.26, 0.38], [0.72, 0.3, 0.6], [0.64, 0.03, 0.86]], [[0.88, 0.03, 0.34], [0.7, 0.22, 0.46], [0.46, 0.34, 0.5], [0.36, 0.04, 0.46]]], 0.018);
 /* Rugs, decals and markers, batch M5. Flat decals take their heights from LAYER; most of these repeat across a map (bones, flowers, webs, lily pads, footprints), so each is a few dozen triangles. */
 /** Several copies of geometries merged into one: each entry is [geometry, x, y, z, sx, sy, sz, turn about y]. The result is not indexed, so its faces are flat shaded. */
-function compose(list) {
+function compose(list?: Loose) {
   const pos = [], m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), v = new THREE.Vector3(), p = new THREE.Vector3(), s = new THREE.Vector3();
   for (const [geo, x, y, z, sx, sy, sz, ry] of list) {
     const src = (geo.index ? geo.toNonIndexed() : geo).attributes.position; m.compose(p.set(x, y, z), q.setFromEuler(e.set(0, ry || 0, 0)), s.set(sx, sy, sz));
@@ -113,52 +113,52 @@ function compose(list) {
   const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.computeVertexNormals(); return g;
 }
 /** A flat filled outline (points [x, z] in cell units, optionally with a hole) at y = 0 facing up: one panel of a rug. A part sets its height with its y (see LAYER). */
-function flatShape(pts, hole) {
-  const sh = new THREE.Shape(pts.map((p) => new THREE.Vector2(p[0], -p[1])));
-  if (hole) sh.holes.push(new THREE.Path(hole.map((p) => new THREE.Vector2(p[0], -p[1]))));
+function flatShape(pts?: Loose, hole?: Loose) {
+  const sh = new THREE.Shape(pts.map((p?: Loose) => new THREE.Vector2(p[0], -p[1])));
+  if (hole) sh.holes.push(new THREE.Path(hole.map((p?: Loose) => new THREE.Vector2(p[0], -p[1]))));
   return new THREE.ShapeGeometry(sh).rotateX(-Math.PI / 2);
 }
-const rectPts = (x0, z0, x1, z1) => [[x0, z0], [x1, z0], [x1, z1], [x0, z1]];
-const circPts = (cx, cz, r, n) => Array.from({ length: n }, (_, i) => [cx + Math.cos(i / n * TAU) * r, cz + Math.sin(i / n * TAU) * r]);
+const rectPts = (x0?: Loose, z0?: Loose, x1?: Loose, z1?: Loose) => [[x0, z0], [x1, z0], [x1, z1], [x0, z1]];
+const circPts = (cx?: Loose, cz?: Loose, r?: Loose, n?: Loose) => Array.from({ length: n }, (_, i) => [cx + Math.cos(i / n * TAU) * r, cz + Math.sin(i / n * TAU) * r]);
 /** Lumpy flat discs [x, z, r] lying at y = 0 and facing up: a stain in one part. */
-function blobs(list, n) {
-  const pos = [], nor = [];
-  list.forEach(([cx, cz, r], k) => {
-    const P = (i) => { const a = i / n * TAU, rr = r * (1 + 0.16 * Math.sin(a * 3 + k * 2.1) + 0.08 * Math.sin(a * 5 + k)); return [cx + Math.cos(a) * rr, cz + Math.sin(a) * rr]; };
+function blobs(list?: Loose, n?: Loose) {
+  const pos: Loose = [], nor: Loose = [];
+  list.forEach(([cx, cz, r]: Loose, k?: Loose) => {
+    const P = (i?: Loose) => { const a = i / n * TAU, rr = r * (1 + 0.16 * Math.sin(a * 3 + k * 2.1) + 0.08 * Math.sin(a * 5 + k)); return [cx + Math.cos(a) * rr, cz + Math.sin(a) * rr]; };
     for (let i = 0; i < n; i++) { const a = P(i), b = P(i + 1); pos.push(cx, 0, cz, b[0], 0, b[1], a[0], 0, a[1]); nor.push(0, 1, 0, 0, 1, 0, 0, 1, 0); }
   });
   const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute("normal", new THREE.Float32BufferAttribute(nor, 3)); return g;
 }
 const rugs = new Map();
 /** The four panels of a rug, as [geometry, colour]: border, gold line, field with a diamond cut out, gold diamond (the icon's). Their outlines never overlap, so all four lie at one height. */
-export function rugPanels(w, h, round) {
+export function rugPanels(w?: Loose, h?: Loose, round?: Loose) {
   const key = w + "x" + h + (round ? "r" : ""); let r = rugs.get(key); if (r) return r;
-  if (round) { const m = Math.min(w, h), cx = w / 2, cz = h / 2, c = (rad) => circPts(cx, cz, rad, 20); r = [[flatShape(c(m / 2 - 0.12), c(m / 2 - 0.24)), 0x3f5f92], [flatShape(c(m / 2 - 0.24), c(m / 2 - 0.31)), C.gold], [flatShape(c(m / 2 - 0.31), c(0.2)), 0x4f6fa0], [flatShape(c(0.2)), C.red]]; }
-  else { const dia = [[w / 2, h / 2 - h * 0.16], [w / 2 + w * 0.16, h / 2], [w / 2, h / 2 + h * 0.16], [w / 2 - w * 0.16, h / 2]], q = (d) => rectPts(d, d, w - d, h - d); r = [[flatShape(q(0.12), q(0.22)), 0x7f2f37], [flatShape(q(0.22), q(0.27)), C.gold], [flatShape(q(0.27), dia), C.red], [flatShape(dia), C.gold]]; }
+  if (round) { const m = Math.min(w, h), cx = w / 2, cz = h / 2, c = (rad?: Loose) => circPts(cx, cz, rad, 20); r = [[flatShape(c(m / 2 - 0.12), c(m / 2 - 0.24)), 0x3f5f92], [flatShape(c(m / 2 - 0.24), c(m / 2 - 0.31)), C.gold], [flatShape(c(m / 2 - 0.31), c(0.2)), 0x4f6fa0], [flatShape(c(0.2)), C.red]]; }
+  else { const dia = [[w / 2, h / 2 - h * 0.16], [w / 2 + w * 0.16, h / 2], [w / 2, h / 2 + h * 0.16], [w / 2 - w * 0.16, h / 2]], q = (d?: Loose) => rectPts(d, d, w - d, h - d); r = [[flatShape(q(0.12), q(0.22)), 0x7f2f37], [flatShape(q(0.22), q(0.27)), C.gold], [flatShape(q(0.27), dia), C.red], [flatShape(dia), C.gold]]; }
   rugs.set(key, r); return r;
 }
 { // the ritual circle (2 by 2): a heavy outer ring, a lighter inner ring, the five-pointed star between its points, and a dot in the middle
-  const ring = (r, n) => { const l = []; for (let i = 0; i <= n; i++) l.push([1 + Math.cos(i / n * TAU) * r, 1 + Math.sin(i / n * TAU) * r]); return l; };
+  const ring = (r?: Loose, n?: Loose) => { const l = []; for (let i = 0; i <= n; i++) l.push([1 + Math.cos(i / n * TAU) * r, 1 + Math.sin(i / n * TAU) * r]); return l; };
   const st2 = []; for (let i = 0; i < 5; i++) { const a = -Math.PI / 2 + (i * 2 % 5) / 5 * TAU, b = -Math.PI / 2 + ((i + 1) * 2 % 5) / 5 * TAU; st2.push([[1 + Math.cos(a) * 0.78, 1 + Math.sin(a) * 0.78], [1 + Math.cos(b) * 0.78, 1 + Math.sin(b) * 0.78]]); }
   GEO.ritualOuter = strips([ring(0.9, 28)], 0.09); GEO.ritualInner = strips([ring(0.78, 28), ...st2], 0.05);
   GEO.ritualDot = new THREE.CircleGeometry(0.07, 8).rotateX(-Math.PI / 2).translate(1, 0, 1);
 }
 GEO.blood = blobs([[0.5, 0.52, 0.23], [0.31, 0.4, 0.12], [0.68, 0.64, 0.11], [0.71, 0.33, 0.06], [0.27, 0.71, 0.05]], 8); // the icon's five splashes: 40 triangles
 GEO.scorch = blobs([[0.5, 0.5, 0.34], [0.27, 0.42, 0.15], [0.2, 0.62, 0.1], [0.72, 0.6, 0.13], [0.62, 0.25, 0.08]], 8); // #96 scorch mark: a sooty centre and trailing smudges over a 1 by 1 square, stretched to the footprint
-GEO.cobweb = strips((() => { const L = [], P = (a, r) => [0.08 + Math.cos(a) * r, 0.08 + Math.sin(a) * r]; for (let i = 0; i <= 4; i++) L.push([P(i * Math.PI / 8, 0), P(i * Math.PI / 8, 0.84)]); for (const r of [0.28, 0.52, 0.76]) { const a = []; for (let i = 0; i <= 4; i++) a.push(P(i * Math.PI / 8, r)); L.push(a); } return L; })(), 0.03); // a web in the corner: five threads and three arcs, 34 triangles
+GEO.cobweb = strips((() => { const L = [], P = (a?: Loose, r?: Loose) => [0.08 + Math.cos(a) * r, 0.08 + Math.sin(a) * r]; for (let i = 0; i <= 4; i++) L.push([P(i * Math.PI / 8, 0), P(i * Math.PI / 8, 0.84)]); for (const r of [0.28, 0.52, 0.76]) { const a = []; for (let i = 0; i <= 4; i++) a.push(P(i * Math.PI / 8, r)); L.push(a); } return L; })(), 0.03); // a web in the corner: five threads and three arcs, 34 triangles
 GEO.pad = flatShape([[0, 0], ...Array.from({ length: 10 }, (_, i) => { const a = 0.25 + i / 9 * (TAU - 0.5); return [Math.cos(a), Math.sin(a)]; })]); // a lily pad of radius 1 with a notch
 GEO.pads = compose([[GEO.pad, 0.34, 0, 0.36, 0.2, 1, 0.2, 0.4], [GEO.pad, 0.66, 0, 0.58, 0.17, 1, 0.17, 2.2], [GEO.pad, 0.36, 0, 0.72, 0.12, 1, 0.12, 4.1]]); // the icon's three pads
 const printCache = new Map();
-export function printsFor(n) { let g = printCache.get(n); if (!g) { const d = new THREE.CircleGeometry(1, 8).rotateX(-Math.PI / 2); g = compose(Array.from({ length: n }, (_, i) => [d, i % 2 ? 0.62 : 0.38, 0, 0.25 + i * 0.5, 0.085, 1, 0.14, 0])); printCache.set(n, g); } return g; }
+export function printsFor(n?: Loose) { let g = printCache.get(n); if (!g) { const d = new THREE.CircleGeometry(1, 8).rotateX(-Math.PI / 2); g = compose(Array.from({ length: n }, (_, i) => [d, i % 2 ? 0.62 : 0.38, 0, 0.25 + i * 0.5, 0.085, 1, 0.14, 0])); printCache.set(n, g); } return g; }
 GEO.prints = printsFor(4); // four prints, alternating left and right, 0.5 apart: two placed end to end carry on at the same pace
 { // flowers: five stems with leaves, and the blooms by colour so each colour is one part
-  const F = [[0.26, 0.3, 0.19, 0xe86a8a], [0.66, 0.24, 0.16, 0xf2c94c], [0.46, 0.52, 0.22, 0xb98cf0], [0.24, 0.72, 0.17, 0xf6f2e8], [0.72, 0.68, 0.15, 0xe86a8a]], stem = [], bloom = new Map();
+  const F = [[0.26, 0.3, 0.19, 0xe86a8a], [0.66, 0.24, 0.16, 0xf2c94c], [0.46, 0.52, 0.22, 0xb98cf0], [0.24, 0.72, 0.17, 0xf6f2e8], [0.72, 0.68, 0.15, 0xe86a8a]], stem: Loose = [], bloom = new Map();
   F.forEach(([x, z, hh, col], i) => { stem.push([GEO.pyr, x, hh / 2, z, 0.014, hh, 0.014, 0], [GEO.leaf, x, 0.04, z, 0.1, 1, 0.1, i * 1.7]); if (!bloom.has(col)) bloom.set(col, []); bloom.get(col).push([GEO.gem, x, hh, z, 0.075, 0.045, 0.075, i]); });
   GEO.stems = compose(stem); GEO.blooms = [...bloom].map(([col, l]) => [compose(l), col]);
 }
 const bones = new Map();
 /** One bone: a six-sided shaft along x with a knob at each end, len long. */
-export function boneGeo(len) { let g = bones.get(len); if (!g) { g = compose([[new THREE.CylinderGeometry(0.034, 0.034, len, 6, 1, true).rotateZ(Math.PI / 2), 0, 0, 0, 1, 1, 1, 0], [GEO.gem, -len / 2, 0, 0, 0.06, 0.055, 0.06, 0], [GEO.gem, len / 2, 0, 0, 0.06, 0.055, 0.06, 0]]); bones.set(len, g); } return g; }
+export function boneGeo(len?: Loose) { let g = bones.get(len); if (!g) { g = compose([[new THREE.CylinderGeometry(0.034, 0.034, len, 6, 1, true).rotateZ(Math.PI / 2), 0, 0, 0, 1, 1, 1, 0], [GEO.gem, -len / 2, 0, 0, 0.06, 0.055, 0.06, 0], [GEO.gem, len / 2, 0, 0, 0.06, 0.055, 0.06, 0]]); bones.set(len, g); } return g; }
 GEO.eyes = compose([[GEO.gem, -0.04, 0, 0, 0.026, 0.016, 0.03, 0], [GEO.gem, 0.04, 0, 0, 0.026, 0.016, 0.03, 0]]); // a skull's two dark sockets
 GEO.coil = new THREE.TorusGeometry(1, 0.22, 3, 8).rotateX(Math.PI / 2); // a flat ring of rope with a three-sided cross-section, 48 triangles
 GEO.ropeCoil = compose([[GEO.coil, 0.5, 0.057, 0.5, 0.26, 0.26, 0.26, 0], [GEO.coil, 0.5, 0.031, 0.5, 0.14, 0.14, 0.14, 0]]); // the icon's two turns, one inside the other
@@ -170,9 +170,9 @@ GEO.star = prism(Array.from({ length: 10 }, (_, i) => { const a = -Math.PI / 2 +
 GEO.crown = ringOf(GEO.pyr, 5, 0.32, 1, 0.5); // five points round a circle of radius 1, one tall: the boss's crown
 const lathes = new Map(), lumps = new Map();
 /** A profile turned around the y axis, with 18 sides unless n says fewer (a model that a map repeats by the dozen, such as the urn, uses 8 or 10). */
-export function lathe(pts, n) { const key = JSON.stringify(pts) + (n ? "|" + n : ""); let g = lathes.get(key); if (!g) { g = new THREE.LatheGeometry(pts.map((p) => new THREE.Vector2(p[0], p[1])), n || 18); lathes.set(key, g); } return g; }
+export function lathe(pts?: Loose, n?: Loose) { const key = JSON.stringify(pts) + (n ? "|" + n : ""); let g = lathes.get(key); if (!g) { g = new THREE.LatheGeometry(pts.map((p?: Loose) => new THREE.Vector2(p[0], p[1])), n || 18); lathes.set(key, g); } return g; }
 /** A rock-like icosahedron whose corners are pushed in and out by a smooth function of position, so every seed gives a different but repeatable lump. */
-export function lumpy(seed, detail) {
+export function lumpy(seed?: Loose, detail?: Loose) {
   const key = seed + "|" + detail; let g = lumps.get(key); if (g) return g;
   g = new THREE.IcosahedronGeometry(1, detail); const p = g.attributes.position;
   for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), n = 1 + 0.17 * Math.sin(x * 3.1 + seed) * Math.cos(y * 2.7 + seed * 1.3) + 0.11 * Math.sin(z * 4.3 + seed * 2.1 + x * 1.7); p.setXYZ(i, x * n, y * n, z * n); }

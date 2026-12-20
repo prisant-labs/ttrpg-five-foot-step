@@ -10,7 +10,7 @@ export type SectionRole = "Birdseye" | "Model" | "Library" | "History" | "Editor
 /** The known places of each section, relative to the repository root, tried in order. The first that exists wins. */
 const PATHS: Record<SectionRole, string[]> = {
   // Not a section of the editor: the Bird's-eye page's PARCHMENT table. It moved with R1.8 BE1 from the one-file page to the module that holds the ink code.
-  Birdseye: ["src/birdseye/ink.js", "prototypes/spike3d/index.html"],
+  Birdseye: ["src/birdseye/ink.ts", "prototypes/spike3d/index.html"],
   Model: ["src/core/model.js"],
   Library: ["src/core/library.js"],
   History: ["src/core/history.js"],

@@ -13,7 +13,7 @@ export const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(70,
 /* Light units. r128 (useLegacyLights, the default then) multiplied every light by PI inside the shader; r155 removed that, so each intensity written in r128 terms is scaled by PI here. */
 export const LIGHT_UNITS = Math.PI;
 /** Light colours. r128 took a light's hex number as it stands (a linear colour); current three reads it as sRGB and converts it, which makes every light colour darker and more saturated. Setting the number as a linear colour gives the colour r128 drew. */
-export const rawColor = (color, hex) => color.setHex(hex, THREE.LinearSRGBColorSpace);
+export const rawColor = (color?: Loose, hex?: Loose) => color.setHex(hex, THREE.LinearSRGBColorSpace);
 /* The tuning table: the numbers that make the page on the current three.js look like the r128 page (R1.8 BE2, re-tune). Each gain multiplies the r128 number the page has always used, so 1 means the old number in the new units.
    The gains and the point-light decay were fitted to the fifteen b3d-ab pictures (mean colour difference from the r128 page: about 3.6 before, 0.4 after). The shadow numbers were tried too; none beat the values written here, so they stay neutral.
    The light colours are not gains: they are the r128 hex numbers, set as linear colours (see rawColor), because current three would otherwise convert them and draw them darker and more saturated.
@@ -35,7 +35,7 @@ sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); scene.add(hemi, sun, 
 export const POOL = [0, 1, 2, 3, 4, 5].map((i) => { const l = new THREE.PointLight(0xffffff, 0, 7, TUNE.poolDecay); l.castShadow = i < 2; l.shadow.mapSize.set(512, 512); l.shadow.bias = TUNE.poolBias; scene.add(l); return l; });
 export const REACH = 1.5; // a pooled light reaches this many times its object's light radius (PointLight.distance, which is also its shadow camera's far plane)
 export const hand = new THREE.PointLight(0xffffff, 0, 6, TUNE.handDecay); scene.add(hand);
-/** Puts the tuning numbers that are not read every frame onto the lights. The gains in layout() and updateLights() (walk.js) are read when those run, so a script that changes TUNE calls this and then setMode. */
+/** Puts the tuning numbers that are not read every frame onto the lights. The gains in layout() and updateLights() (walk.ts) are read when those run, so a script that changes TUNE calls this and then setMode. */
 export function applyTune() {
   fill.intensity = 0.22 * LIGHT_UNITS * TUNE.fill; rawColor(hemi.groundColor, TUNE.ground); rawColor(sun.color, TUNE.sunColor); rawColor(fill.color, TUNE.fillColor); rawColor(hand.color, TUNE.handColor);
   sun.shadow.bias = TUNE.sunBias; sun.shadow.normalBias = TUNE.sunNormalBias; sun.shadow.radius = TUNE.sunRadius;
@@ -48,7 +48,7 @@ applyTune();
    sun's pass and the camera it is the other way round. The sun's pass runs first and the point lights' second, inside the one shadowMap.render call.
    Only the current level's lights are pooled, so only its parts switch. Another level shows only while travelling between levels, and its tiles cast whole. */
 let pointPass = false;
-function pointCasters(on) { if (pointPass === on || !S.world) return; pointPass = on; const lv = S.world.levels[S.state.level]; for (const m of lv.near) m.visible = on; for (const m of lv.tiles) m.castShadow = !on; }
+function pointCasters(on?: Loose) { if (pointPass === on || !S.world) return; pointPass = on; const lv = S.world.levels[S.state.level]; for (const m of lv.near) m.visible = on; for (const m of lv.tiles) m.castShadow = !on; }
 /** The draw calls the shadow passes made in the frame so far. r128 reset renderer.info after the shadow passes, so its "calls" never held them; current three resets before, so they are in "calls" now.
     sceneCalls() takes them out again, so the number means what it meant in r128 (the camera's draws) and the every-object limit and the draw-call proof compare like with like. */
 export const SHADOW = { split: true, calls: 0 };
@@ -57,9 +57,9 @@ export function sceneCalls() { return renderer.info.render.calls - SHADOW.calls;
   sm.render = function (lights, sc, cam) {
     const info = renderer.info, before = info.autoReset ? 0 : info.render.calls; if (info.autoReset) SHADOW.calls = 0;
     try {
-      const pts = SHADOW.split ? lights.filter((l) => l.isPointLight && (l.shadow.autoUpdate || l.shadow.needsUpdate)) : []; // idle lights skip their pass anyway (updateLights)
+      const pts = SHADOW.split ? lights.filter((l: Loose) => l.isPointLight && (l.shadow.autoUpdate || l.shadow.needsUpdate)) : []; // idle lights skip their pass anyway (updateLights)
       if (!pts.length) return draw.call(this, lights, sc, cam);
-      draw.call(this, lights.filter((l) => !l.isPointLight), sc, cam);
+      draw.call(this, lights.filter((l: Loose) => !l.isPointLight), sc, cam);
       pointCasters(true); try { draw.call(this, pts, sc, cam); } finally { pointCasters(false); }
     } finally { SHADOW.calls += info.render.calls - before; }
   }; }

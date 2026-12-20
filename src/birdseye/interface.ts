@@ -17,50 +17,52 @@ import { LIFT_S, endLift, leaveLift, lifting, startLift } from "./lift.js";
 import { flight, fly, stopFlight } from "./fly.js";
 import { buildMs, captureCalls, lookMs, miniature, photoReason, photoWorld, readPlayer, takePhoto } from "./photo.js";
 import { fps, frame } from "./frame.js";
+import { POSTFX, setPostfx } from "./postfx.js";
 
 /* ---------------- loading ---------------- */
-function accept(data, source, creatures) {
+function accept(data?: Loose, source?: Loose, creatures?: Loose) {
   if (!data || !Array.isArray(data.levels) || !data.levels.length || !Array.isArray(data.levels[0].cells)) { need("That file is not a Five Foot Step map", "Expected the JSON the editor saves: an object with a levels array. " + (source || "")); return; }
-  try { loadMap(data, creatures); } catch (e) { need("Could not build that map", e.message); }
+  try { loadMap(data, creatures); } catch (e: Loose) { need("Could not build that map", e.message); }
 }
-function need(title, text) { endLift(); $("card").hidden = false; $("cardTitle").textContent = title; $("cardText").textContent = text; }
-function loadSample(id) { fetch("maps/" + id + ".json").then((r) => { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); }).then((d) => accept(d)).catch(() => need("Load a map", "The built-in samples could not be fetched here. Save a map from the Five Foot Step editor and load the JSON file.")); }
-$("selMap").onchange = (ev) => { if (ev.target.value) loadSample(ev.target.value); ev.target.blur(); };
+function need(title?: Loose, text?: Loose) { endLift(); $("card").hidden = false; $("cardTitle").textContent = title; $("cardText").textContent = text; }
+function loadSample(id?: Loose) { fetch("maps/" + id + ".json").then((r) => { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); }).then((d) => accept(d)).catch(() => need("Load a map", "The built-in samples could not be fetched here. Save a map from the Five Foot Step editor and load the JSON file.")); }
+$("selMap").onchange = (ev: Loose) => { if (ev.target.value) loadSample(ev.target.value); ev.target.blur(); };
 $("bLoad").onclick = $("cardBtn").onclick = () => { $("file").value = ""; $("file").click(); };
-$("file").onchange = () => { const f = $("file").files[0]; if (!f) return; f.text().then((t) => { let d = null; try { d = JSON.parse(t); } catch (e) { d = null; } accept(d, f.name); }); };
+$("file").onchange = () => { const f = $("file").files[0]; if (!f) return; f.text().then((t?: Loose) => { let d = null; try { d = JSON.parse(t); } catch (e) { d = null; } accept(d, f.name); }); };
 window.addEventListener("dragover", (ev) => ev.preventDefault());
 window.addEventListener("drop", (ev) => { ev.preventDefault(); const f = ev.dataTransfer && ev.dataTransfer.files[0]; if (f) f.text().then((t) => { let d = null; try { d = JSON.parse(t); } catch (e) { d = null; } accept(d, f.name); }); });
 // THREE and renderer are for the browser tests: three.js is no longer a global, and their pixel probes and renderer hooks need it (e2e/birdseye-lib/no-external.cjs).
-window.Spike = { THREE, get renderer() { return renderer; }, state, setMode, interact, get world() { return S.world; }, canStand: (x, z) => canStand(S.world.levels[state.level].nav, x, z), doorAhead: () => { const d = doorAhead(); return d ? { state: d.d.e.state, variant: d.d.e.variant, dist: d.dist } : null; }, info: () => ({ fps, calls: sceneCalls(), shadowCalls: SHADOW.calls, tris: renderer.info.render.triangles, level: state.level, mode: state.mode, x: state.P.x, z: state.P.z, y: state.P.y, pointShadows: POOL.filter((l) => l.castShadow && l.shadow.autoUpdate).length }) };
-window.Spike.shadow = SHADOW; // { split, calls }: the point-light shadow split (renderer.js) can be switched off to measure it
+window.Spike = { THREE, get renderer() { return renderer; }, state, setMode, interact, get world() { return S.world; }, canStand: (x?: Loose, z?: Loose) => canStand(S.world.levels[state.level].nav, x, z), doorAhead: () => { const d = doorAhead(); return d ? { state: d.d.e.state, variant: d.d.e.variant, dist: d.dist } : null; }, info: () => ({ fps, calls: sceneCalls(), shadowCalls: SHADOW.calls, tris: renderer.info.render.triangles, level: state.level, mode: state.mode, x: state.P.x, z: state.P.z, y: state.P.y, pointShadows: POOL.filter((l) => l.castShadow && l.shadow.autoUpdate).length }) };
+window.Spike.shadow = SHADOW; // { split, calls }: the point-light shadow split (renderer.ts) can be switched off to measure it
 window.Spike.shaderPatches = () => JSON.parse(JSON.stringify(PATCHES)); // the shader chunk patches that applied, for e2e/birdseye-effects.cjs (V-4)
 window.Spike.fly = { get on() { return !!flight; }, start: () => { if (!flight) fly(); }, stop: stopFlight,
-  at(t) { if (flight) { flight.t = t; flight.hold = true; } }, get tour() { return flight; }, get path() { return flight && flight.path; } };
-window.Spike.photo = { take: takePhoto, miniature, observeRaw(on) { S.observeRaw = on; S.rawCapture = null; }, get raw() { return S.rawCapture; },
+  at(t: Loose) { if (flight) { flight.t = t; flight.hold = true; } }, get tour() { return flight; }, get path() { return flight && flight.path; } };
+window.Spike.photo = { take: takePhoto, miniature, observeRaw(on: Loose) { S.observeRaw = on; S.rawCapture = null; }, get raw() { return S.rawCapture; },
   get reason() { return photoReason; }, failNext() { S.failCapture = true; }, get cached() { return !!photoWorld; },
   get stats() { return { buildMs, lookMs, captureCalls, ...renderer.info.memory }; },
-  bake(level, player) { return (player ? photoWorld : S.world)?.levels[level]?.bake?.cv.toDataURL(); } };
+  bake(level: Loose, player: Loose) { return (player ? photoWorld : S.world)?.levels[level]?.bake?.cv.toDataURL(); } };
 // Test hooks for the screenshot script: switch effects and read particle state without clicking.
 // The lift's test hooks: play(view) starts it on the loaded map from an editor view { ox, oy, zoom }; at(t) pins its clock at t seconds; skip() ends it.
 // The floor check's hooks (test/every-object.cjs): the lowest point of one object's model built alone, in cells above its floor (null
 // with no model), and whether it hovers on purpose. A flame built here joins flameSink, the flicker list, so call it after any screenshot.
-window.Spike.tune = { table: TUNE, apply: applyTune }; // the re-tune table (renderer.js), for scripts that try numbers without a rebuild
-window.Spike.lowest = (id, w, h) => {
+window.Spike.tune = { table: TUNE, apply: applyTune }; // the re-tune table (renderer.ts), for scripts that try numbers without a rebuild
+window.Spike.postfx = { get on() { return POSTFX.on; }, get ready() { return POSTFX.ready; }, get composerFrames() { return POSTFX.composerFrames; }, get plainFrames() { return POSTFX.plainFrames; }, set: (on: boolean) => setPostfx(!!on) }; // the add-on effect composer seam (postfx.ts), off by default; set(true) loads the chunk and resolves when it is ready
+window.Spike.lowest = (id?: Loose, w?: Loose, h?: Loose) => {
   if (!PROPS[id]) return null;
   const g = new THREE.Group(), v = new THREE.Vector3(); PROPS[id](kit(g), w, h); g.updateMatrixWorld(true);
-  let lo = Infinity; g.traverse((m) => { if (m.isMesh) { const p = m.geometry.attributes.position; for (let i = 0; i < p.count; i++) lo = Math.min(lo, v.fromBufferAttribute(p, i).applyMatrix4(m.matrixWorld).y); } });
+  let lo = Infinity; g.traverse((m: Loose) => { if (m.isMesh) { const p = m.geometry.attributes.position; for (let i = 0; i < p.count; i++) lo = Math.min(lo, v.fromBufferAttribute(p, i).applyMatrix4(m.matrixWorld).y); } });
   return lo;
 };
-window.Spike.floating = (id) => FLOATING.has(id);
-window.Spike.lift = { get on() { return !!lifting; }, get t() { return lifting ? lifting.t : null; }, get back() { return !!(lifting && lifting.back); }, leave: (v) => leaveLift(v), play: (v) => { if (v) S.liftView = v; startLift(); }, at: (t) => { if (lifting) { lifting.t = t; lifting.hold = true; } }, skip: () => endLift(), S: LIFT_S };
+window.Spike.floating = (id?: Loose) => FLOATING.has(id);
+window.Spike.lift = { get on() { return !!lifting; }, get t() { return lifting ? lifting.t : null; }, get back() { return !!(lifting && lifting.back); }, leave: (v?: Loose) => leaveLift(v), play: (v?: Loose) => { if (v) S.liftView = v; startLift(); }, at: (t?: Loose) => { if (lifting) { lifting.t = t; lifting.hold = true; } }, skip: () => endLift(), S: LIFT_S };
 // The creature standees' test hooks: info() lists the types handed over (in cells), now is the overview's lean and turn of the last frame, levels() gives each level's standee meshes and contact shadows.
-window.Spike.stand = { now: standNow, TILT_CAP, BASE_TOP, info: () => (creatureInfo ? [...creatureInfo.entries()].map(([id, e]) => ({ id, w: e.w, h: e.h, lift: e.lift, tiny: e.tiny, picture: !!e.mat })) : null), levels: () => S.world.levels.map((lv) => (lv.stand ? { types: lv.stand.types.map((t) => ({ id: t.info.id, im: t.im, n: t.n, xz: t.xz, info: t.info })), shadow: lv.stand.shadow, bases: lv.stand.bases } : null)) };
-window.Spike.fx = { get light() { return FX.light; }, setLight: (on) => setFX("light", on), table: () => LIGHTS, rays: (i) => S.world.levels[i].bake && S.world.levels[i].bake.rays(), bake: () => S.world.levels.map((lv) => (lv.bake ? { w: lv.bake.cv.width, h: lv.bake.cv.height, drawMs: +lv.bake.ms.toFixed(2), buildMs: +lv.bake.buildMs.toFixed(2), on: lv.floorMats.some((m) => !!m.lightMap) } : null)),
-  get shadows() { return FX.ao; }, get particles() { return FX.particles; }, get reduced() { return FX.reduced; }, setShadows: (on) => setFX("ao", on), setParticles: (on) => setFX("particles", on), setReduced: (on) => { FX.reduced = !!on; if (S.world) for (const lv of S.world.levels) if (lv.parts) lv.parts.at = null; syncFX(); },
+window.Spike.stand = { now: standNow, TILT_CAP, BASE_TOP, info: () => (creatureInfo ? [...creatureInfo.entries()].map(([id, e]) => ({ id, w: e.w, h: e.h, lift: e.lift, tiny: e.tiny, picture: !!e.mat })) : null), levels: () => S.world.levels.map((lv?: Loose) => (lv.stand ? { types: lv.stand.types.map((t?: Loose) => ({ id: t.info.id, im: t.im, n: t.n, xz: t.xz, info: t.info })), shadow: lv.stand.shadow, bases: lv.stand.bases } : null)) };
+window.Spike.fx = { get light() { return FX.light; }, setLight: (on?: Loose) => setFX("light", on), table: () => LIGHTS, rays: (i?: Loose) => S.world.levels[i].bake && S.world.levels[i].bake.rays(), bake: () => S.world.levels.map((lv?: Loose) => (lv.bake ? { w: lv.bake.cv.width, h: lv.bake.cv.height, drawMs: +lv.bake.ms.toFixed(2), buildMs: +lv.bake.buildMs.toFixed(2), on: lv.floorMats.some((m?: Loose) => !!m.lightMap) } : null)),
+  get shadows() { return FX.ao; }, get particles() { return FX.particles; }, get reduced() { return FX.reduced; }, setShadows: (on?: Loose) => setFX("ao", on), setParticles: (on?: Loose) => setFX("particles", on), setReduced: (on?: Loose) => { FX.reduced = !!on; if (S.world) for (const lv of S.world.levels) if (lv.parts) lv.parts.at = null; syncFX(); },
   get clock() { return MOTION.time.value; }, // the time that water, lava and smoke are drawn at: moves every frame, or stays at STILL_TIME under Reduce motion
   lights: () => POOL.map((l) => l.intensity / LIGHT_UNITS), // the pooled torch lights' brightness this frame: they flicker with motion on and hold at the mean under Reduce motion
-  floors: () => { const lv = S.world.levels[state.level]; const o = {}; for (const c of lv.group.children) if (c.userData.terrain) o[c.userData.terrain] = Object.prototype.hasOwnProperty.call(c.material, "customProgramCacheKey") ? c.material.customProgramCacheKey() : "still"; return o; }, // each floor terrain's material: "still" or "moving-<kind>"
-  smoke: () => { const lv = S.world.levels[state.level]; const s = lv.parts && lv.parts.group.children.find((c) => c.geometry.attributes.puff); if (!s) return null; const p = s.geometry.attributes.position; return [p.count, p.getX(0), p.getY(0), p.getZ(0)]; },
+  floors: () => { const lv = S.world.levels[state.level]; const o: Dict = {}; for (const c of lv.group.children) if (c.userData.terrain) o[c.userData.terrain] = Object.prototype.hasOwnProperty.call(c.material, "customProgramCacheKey") ? c.material.customProgramCacheKey() : "still"; return o; }, // each floor terrain's material: "still" or "moving-<kind>"
+  smoke: () => { const lv = S.world.levels[state.level]; const s = lv.parts && lv.parts.group.children.find((c?: Loose) => c.geometry.attributes.puff); if (!s) return null; const p = s.geometry.attributes.position; return [p.count, p.getX(0), p.getY(0), p.getZ(0)]; },
   sample: () => { const lv = S.world.levels[state.level]; if (!lv.parts) return null; const p = lv.parts.group.children[0].geometry.attributes.position; return [p.getX(0), p.getY(0), p.getZ(0)]; } };
 window.Spike.ink = { get on() { return inkOn(); }, get sw() { return INK.sw; }, get style() { return INK.style; }, pair: () => inkPair(), get webgl2() { return renderer.capabilities.isWebGL2; }, get target() { return INK.rt ? { w: INK.rt.width, h: INK.rt.height, samples: INK.rt.samples || 0, depthType: INK.rt.depthTexture.type } : null; }, table: () => PARCHMENT, draw: inkDraw }; // test hook; draw is one whole frame, as frame() makes it
 // Inside the editor (?embed=1): let Esc in the overview hand control back. (The bar is hidden near the top, before the three.js check.)
@@ -74,7 +76,7 @@ function fromEditor() {
   let data = null; try { data = JSON.parse(handoff.json); } catch (e) { data = null; }
   if (!$("selMap").querySelector('option[value=""]')) $("selMap").prepend(new Option("From the editor", ""));
   $("selMap").value = "";
-  const open = (cr) => {
+  const open = (cr?: Loose) => {
     accept(data, "(from the editor)", cr);
     if (S.world && S.world.map === data) readPlayer(handoff, data);
     if (S.world && Number.isInteger(handoff.level) && handoff.level >= 0 && handoff.level < S.world.levels.length) { state.level = handoff.level; layout(); }
