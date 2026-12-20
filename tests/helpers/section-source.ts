@@ -5,10 +5,12 @@ import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-export type SectionRole = "Model" | "Library" | "History" | "Editor" | "Render2D" | "Raycaster" | "Generators" | "UI" | "IO";
+export type SectionRole = "Birdseye" | "Model" | "Library" | "History" | "Editor" | "Render2D" | "Raycaster" | "Generators" | "UI" | "IO";
 
 /** The known places of each section, relative to the repository root, tried in order. The first that exists wins. */
 const PATHS: Record<SectionRole, string[]> = {
+  // Not a section of the editor: the Bird's-eye page's PARCHMENT table. It moved with R1.8 BE1 from the one-file page to the module that holds the ink code.
+  Birdseye: ["src/birdseye/ink.js", "prototypes/spike3d/index.html"],
   Model: ["legacy/01-model.js"],
   Library: ["legacy/01b-library.js"],
   History: ["legacy/02-history.js"],

@@ -9,7 +9,7 @@ async function main() {
     const page = await browser.newPage({ viewport: { width: 1280, height: 760 }, reducedMotion: 'no-preference', acceptDownloads: true });
     const output = path.resolve('e2e/out');
     fs.mkdirSync(output, {recursive:true});
-    // The editor, /prototypes/spike3d/ and every repository file come from the shared server (e2e/serve.cjs), which replaced the routed stand-in host five.test.
+    // The editor, /prototypes/spike3d/ (a redirect to the built /birdseye/) and every repository file come from the shared server (e2e/serve.cjs), which replaced the routed stand-in host five.test.
     await page.addInitScript(() => {
       if (parent === window) { window.__posted = []; return; }
       addEventListener('message', e => { if(e.origin === location.origin && e.source === parent) parent.__posted.push(e.data.type); });
@@ -255,7 +255,7 @@ async function main() {
         if (name === 'gen-crypt') {
           await page.evaluate(() => Gridwalk.Editor.setMap(Gridwalk.Generators.newMap('crypt','gridwalk',{width:30,height:30,levels:1},'crypt')));
         } else {
-          const raw = fs.readFileSync(path.join('prototypes/spike3d/maps',name+'.json'),'utf8');
+          const raw = fs.readFileSync(path.join('public/birdseye/maps',name+'.json'),'utf8');
           assert.ok(await page.evaluate(raw => Gridwalk.IO.loadText(raw,'fixture'),raw));
         }
         frame = await open();

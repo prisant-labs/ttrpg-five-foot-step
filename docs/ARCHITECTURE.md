@@ -52,7 +52,8 @@ The website puts each part at its own address:
 |---|---|
 | `/` | The phase 1 editor |
 | `/next/` | A short page that sends visitors to the editor. The phase 2 app is not published |
-| `/prototypes/spike3d/` | The Bird's-eye viewer, with its own copy of three.js r128 |
+| `/birdseye/` | The Bird's-eye viewer, built by Vite from `src/birdseye/`, with three.js r128 inside its script |
+| `/prototypes/spike3d/` | A redirect to `/birdseye/` that keeps the query string |
 | `/prototypes/style-lab/` | The Style Lab |
 
 ## How an edit flows through the phase 1 editor
@@ -110,7 +111,7 @@ The reasons come from [HISTORY.md](HISTORY.md).
 |---|---|---|
 | Phase 1 editor | Plain JavaScript, Canvas 2D, Web Audio. No libraries. | Not applicable |
 | Phase 2 app | React, zustand, PixiJS, three with React Three Fiber | `^19.3.1`, `^5.1.0`, `^8.23.0`, `^0.187.0` with `^9.8.2` |
-| Bird's-eye viewer | three.js r128, a copy in `prototypes/spike3d/vendor/` | `0.128.0`, pinned in the viewer's own `package.json` |
+| Bird's-eye viewer | three.js r128, the `three-r128` npm alias (a copy also stays in `prototypes/spike3d/vendor/` until R1.8 BE4) | `0.128.0`, pinned in `package.json` |
 | Build | Vite, TypeScript, a shell script | `^8.4.1`, `^7.1.2` |
 | Unit tests | Vitest, fast-check | `^5.1.2`, `^4.11.0` |
 | Browser tests | Playwright, pixelmatch, pngjs | `^1.65.2`, `^8.0.0`, `^7.0.0` |
@@ -549,7 +550,7 @@ v=2&s=dungeon&seed=old%20keep&w=30&h=30&l=1&d=normal&z=normal
 
 ## 9. The Bird's-eye bridge
 
-The Bird's-eye viewer is `prototypes/spike3d/index.html`, a separate page that loads three.js r128 from its own `vendor/` folder. It makes no outside request.
+The Bird's-eye viewer is `birdseye/index.html`, a second Vite page whose script is built from the modules in `src/birdseye/` and imports three.js r128 (the `three-r128` alias). It makes no outside request. `prototypes/spike3d/index.html` is a redirect to it that keeps the query string, and the editor still opens that address.
 
 ### Handing over the map
 
@@ -622,7 +623,7 @@ Vite uses one plugin, `@vitejs/plugin-react`, and `base: "./"`. Relative paths l
 | `npm run check` | Type-check, unit tests, both builds, the size check and the import-rule check. Run before every commit. |
 | `npm run build:site` | Runs the Vite build, then assembles `_site/`. |
 
-`scripts/build-site.mjs` assembles `_site/` with six copies. The Vite build becomes `index.html` and `assets/`, and `next/` holds a short page that sends visitors to the editor. The Style Lab and the Bird's-eye viewer keep their `prototypes/` paths. The viewer brings its `maps/` and `vendor/` folders with it.
+`scripts/build-site.mjs` assembles `_site/` from the Vite build and a few copies. The editor becomes `index.html` and `assets/`, the Bird's-eye viewer becomes `birdseye/` (its script is in `assets/`, its sample maps in `birdseye/maps/`), and `next/` holds a short page that sends visitors to the editor. The Style Lab keeps its `prototypes/` path. `prototypes/spike3d/` keeps a redirect page to `birdseye/` (and, until R1.8 BE4, its old `vendor/` folder).
 
 The site is published by `.github/workflows/pages.yml`, which runs only when started by hand. A merge to `main` does not update the site. [RELEASING.md](RELEASING.md) has the release steps.
 

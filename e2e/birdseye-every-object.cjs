@@ -1,21 +1,22 @@
 // Photographs every catalog object on test/out/every-object.json, one close-up each, so a colour or model change can be compared object by object.
-// From the repository root: node prototypes/spike3d/test/make-every-object.cjs, then
-//   node e2e/birdseye-every-object.cjs <outDir> [page.html] [--style parchment]        page.html defaults to index.html; pass a saved copy of an older page to photograph "before".
+// From the repository root: node prototypes/spike3d/test/make-every-object.cjs and npm run build, then
+//   node e2e/birdseye-every-object.cjs <outDir> [page.html] [--style parchment]        page.html defaults to the built page; pass a saved copy of an older one-file page to photograph "before".
 // --style puts the editor's Style (gridwalk.style) in localStorage, as the editor does: with parchment the page draws the overview in ink (#99), so every object is photographed in ink.
 // Every shot uses Reduce motion, so flames and particles hold one pose and the pictures repeat. Playwright's own Chromium with SwiftShader, never Edge.
+const PORT = Number(process.env.FFS_E2E_PORT) || 8125; // set FFS_E2E_PORT to run beside another script
 const { chromium } = require('playwright');
 const fs = require('fs'), path = require('path'), http = require('http');
-const { guard, assertNone } = require('./birdseye-lib/no-external.cjs');
+const { guard, assertNone, birdseyeServer } = require('./birdseye-lib/no-external.cjs');
 const root = path.resolve(__dirname, '..', 'prototypes', 'spike3d');
 const si = process.argv.indexOf('--style'), style = si > 0 ? process.argv[si + 1] : null, pos = process.argv.filter((a, i) => i > 1 && !(si > 0 && (i === si || i === si + 1)));
 const outDir = path.resolve(pos[0] || path.join(root, 'test', 'out', 'every'));
-const pageFile = pos[1] ? path.resolve(pos[1]) : path.join(root, 'index.html');
+const pageFile = pos[1] ? path.resolve(pos[1]) : null; // null: the Vite build (dist/birdseye/, npm run build first), whose source is src/birdseye/*.js
 fs.mkdirSync(outDir, { recursive: true });
 
 // Regression check (#157 review): every object that blocks walking in the editor must be in the viewer's BLOCKS, or Bird's-eye Walk lets the walker pass through it.
 // It reads CATALOG from legacy/01-model.js and the BLOCKS / CONNECTORS / TALL lines from the page being photographed. Runs before the browser starts; a failure exits 1.
 function checkBlocks() {
-  const vm = require('vm'), html = fs.readFileSync(pageFile, 'utf8');
+  const vm = require('vm'), html = (pageFile ? fs.readFileSync(pageFile, 'utf8') : fs.readdirSync(path.join(root, '..', '..', 'src', 'birdseye')).map((f) => fs.readFileSync(path.join(root, '..', '..', 'src', 'birdseye', f), 'utf8')).join('\n')).replace(/^export /gm, '');
   const cx = { console, window: {}, globalThis: {} }; vm.createContext(cx);
   vm.runInContext(fs.readFileSync(path.join(root, '..', '..', 'legacy', '01-model.js'), 'utf8') + '\n;globalThis.__C = CATALOG;', cx);
   const lines = html.split('\n').filter((l) => /^const (BLOCKS|CONNECTORS) = |^\[[^\]]*\]\.forEach\(\(id\) => BLOCKS\.add\(id\)\)|^Object\.assign\(TALL, /.test(l) || /^const TALL = /.test(l));
@@ -58,10 +59,10 @@ const LISTED = Object.assign({}, OFF_FLOOR_ON_PURPOSE, KNOWN_GAPS);
 const standing = catalog.filter((e) => e.sprite3d && e.sprite3d.kind === 'billboard' && e.category !== 'creature').map((e) => [e.typeId, e.footprint[0], e.footprint[1]]);
 const slots = JSON.parse(fs.readFileSync(path.join(root, 'test', 'out', 'every-object.slots.json'), 'utf8'));
 const types = { json: 'application/json', js: 'text/javascript', html: 'text/html' };
-const srv = http.createServer((req, res) => {
+const srv = pageFile ? http.createServer((req, res) => {
   const u = decodeURIComponent(req.url.split('?')[0]), f = u === '/__page.html' ? pageFile : path.join(root, u);
   fs.readFile(f, (e, d) => { if (e) { res.writeHead(404); res.end(); } else { res.writeHead(200, { 'content-type': types[f.split('.').pop()] || 'text/plain' }); res.end(d); } });
-}).listen(8125);
+}).listen(PORT) : birdseyeServer(PORT);
 (async () => {
   const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || undefined, args: ['--no-sandbox', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--enable-webgl'] });
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 760 }, reducedMotion: 'reduce' }), page = await ctx.newPage(), errors = [];
@@ -69,7 +70,7 @@ const srv = http.createServer((req, res) => {
   page.on('pageerror', (e) => errors.push('pageerror: ' + e.message));
   await guard(page);
   if (style) await page.addInitScript((s) => { localStorage.setItem('gridwalk.style', JSON.stringify(s)); }, style);
-  await page.goto('http://localhost:8125/__page.html'); await page.waitForTimeout(1000);
+  await page.goto('http://localhost:' + PORT + '/' + (pageFile ? '__page.html' : '')); await page.waitForTimeout(1000);
   await page.setInputFiles('#file', path.join(root, 'test', 'out', 'every-object.json')); await page.waitForTimeout(2500);
   await page.evaluate(() => { for (const id of ['bar', 'info', 'help']) document.getElementById(id).style.display = 'none'; });
   for (const [id, s] of Object.entries(slots)) {

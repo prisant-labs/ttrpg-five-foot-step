@@ -1,0 +1,19 @@
+// Entry of the Bird's-eye page (birdseye/index.html). The modules run in this order, which is the order of the one script they were lifted from.
+import "./page.js";
+import "./data.js";
+import "./renderer.js";
+import "./geometry.js";
+import "./materials.js";
+import "./models.js";
+import "./worldstate.js";
+import "./effects.js";
+import "./ink.js";
+import "./standees.js";
+import "./build.js";
+import "./walk.js";
+import "./lift.js";
+import "./fly.js";
+import "./photo.js";
+import "./frame.js";
+import "./input.js";
+import "./interface.js";
