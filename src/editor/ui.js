@@ -1,3 +1,11 @@
+import { CATALOG, CATALOG_BY_ID, CATEGORIES, COUNTERPART, DEFAULT_SIZE, DOOR_STATES, DOOR_VARIANTS, EDGE_TYPES, GRID_FEET, MAX_SIZE, SETTINGS, SETTING_GROUPS, TERRAINS, TERRAIN_BY_ID, VOID_BRUSH, catalogFor, clamp, clampObject, edgeKey, feetBetween, findObject, getCell, getEdge, getSetting, isConnector, levelBelow, locateObject, makeCell, makeMap, makeObject, playerView, setEdge } from "../core/model";
+import { Library } from "../core/library";
+import { History } from "../core/history";
+import { Generators } from "../core/generators";
+import { Render2D } from "./render2d";
+import { Bus, Editor, IO, TOOLS } from "./entry";
+import { Raycaster } from "./raycaster";
+
 /* ======================================================================
    SECTION: UI
    DOM panels around the canvas: top bar, tool palette, object catalog,
@@ -1938,3 +1946,5 @@ const UI = (() => {
 
   return { init, focusMap, toast, openNewMap, openHelp, openPrefs, openTextDump, openImage, openShare, confirmBox, closeModal, setSaveStatus, refreshAll, goFirstPerson, rememberGen, handoff3d, creaturesHandoff };
 })();
+
+export { UI };

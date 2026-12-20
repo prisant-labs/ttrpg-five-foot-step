@@ -28,6 +28,8 @@ export const LAYOUTS: Record<string, Role[]> = {
   "partly peeled": ["Model", "Library", "History", "Generators", "Render2D", "Raycaster"],
   // The state after R1.5 S3: IO and its bootstrap are modules, and the Editor and the UI are the only sections still joined.
   "IO peeled": ROLES.map((r) => r.role).filter((r) => r !== "Editor" && r !== "UI"),
+  // The state after R1.5 S4: the UI is a module too, and the Editor is the only section still joined.
+  "UI peeled": ROLES.map((r) => r.role).filter((r) => r !== "Editor"),
   "fully modular": ROLES.map((r) => r.role),
 };
 

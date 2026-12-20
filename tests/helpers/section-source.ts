@@ -18,7 +18,7 @@ const PATHS: Record<SectionRole, string[]> = {
   Render2D: ["src/editor/render2d.js"],
   Raycaster: ["src/editor/raycaster.js"],
   Generators: ["src/core/generators.js"],
-  UI: ["legacy/07-ui.js"],
+  UI: ["src/editor/ui.js"],
   IO: ["src/editor/io.js"],
 };
 
