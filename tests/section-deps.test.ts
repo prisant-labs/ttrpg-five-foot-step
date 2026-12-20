@@ -16,7 +16,7 @@ const lines = (text: string): string[] => text.replace(/\r\n/g, "\n").replace(/\
 
 // The sections that are still joined in legacy/. Stage R1.5 removes one per pull request, and this list shrinks with it.
 // The test fails both ways: a joined section the list does not name, and a name that is no longer joined.
-const STILL_JOINED: Role[] = ["Editor", "UI", "IO"];
+const STILL_JOINED: Role[] = ["Editor", "UI"];
 
 describe("the repository", () => {
   const a = audit(fsSource(REPO));
@@ -87,6 +87,21 @@ describe("module details", () => {
     // Used only when a function runs, the same import is not a load-time reference.
     files["src/editor/raycaster.js"] = files["src/editor/raycaster.js"].replace("const planted = Editor.state;", "function later() { return Editor.state; }");
     expect(gateOf(files)).toEqual(CLEAN_GATE);
+  });
+  it("reads IO, which ./entry exports again from the IO module, as owned by the IO module (R1.5 S3)", () => {
+    const files = buildLayout(LAYOUTS["IO peeled"], { plant: { Raycaster: "const planted = IO.state;\n" } });
+    files["src/editor/entry.js"] = "";
+    files["src/editor/raycaster.js"] = files["src/editor/raycaster.js"].replace(/from "[^"]*io";/, 'from "./entry";');
+    expect(files["src/editor/raycaster.js"]).toContain('import { IO } from "./entry";');
+    expect(gateOf(files)).toContain("  05-raycaster -> 08-io: IO.state");
+  });
+  it("follows start() from main.js into the IO module, so a section that start() reads at load still shows in the gate", () => {
+    const files = buildLayout(LAYOUTS["IO peeled"]);
+    expect(files["src/editor/main.js"]).toContain('import { IO, start } from "./io";');
+    expect(gateOf(files)).toEqual(CLEAN_GATE);
+    // start() reads Render2D: the reference is found through the call in main.js, with start() as the way it got there.
+    files["src/editor/io.js"] = 'import { Render2D } from "./render2d";\n' + files["src/editor/io.js"].replace("function start() {", "function start() { Render2D.draw();");
+    expect(audit(memorySource(files)).loadRefs.some((r) => r.from === "08-io" && r.to === "04-render2d" && r.via === "start()")).toBe(true);
   });
   it("follows imports that go through a file that re-exports the core", () => {
     const files = buildLayout(full, { viaCore: true, plant: { Render2D: "Object.keys(CATALOG).forEach((k) => { ICONS[k] = 1; });\n" } });

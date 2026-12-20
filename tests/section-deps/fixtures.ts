@@ -14,15 +14,20 @@ const BODY: Record<Role, string> = {
   UI: "const UI = { init() { Editor.init(); } };\n",
   IO: "const IO = { init() { UI.init(); } };\n",
 };
-const BOOTSTRAP = "function start() { Editor.init(); IO.init(); }\nwindow.Gridwalk = { Editor, IO };\nstart();\n";
+// The bootstrap has two halves. start() lives with IO (it stays in src/editor/io.js when IO is peeled). The last lines build window.Gridwalk and call it: they stay at the end of
+// the joined IO file while IO is joined, and move into src/editor/main.js with it (R1.5 S3).
+const START_FN = "function start() { Editor.init(); IO.init(); }\n";
+const BOOTSTRAP_TAIL = "window.Gridwalk = { Editor, IO };\nstart();\n";
 const EXPORTS: Record<Role, string[]> = {
   Model: ["CATALOG", "migrate"], Library: ["PREFABS", "prefab"], History: ["History"], Generators: ["makeMap"],
-  Editor: ["Editor"], Render2D: ["Render2D", "ICONS"], Raycaster: ["Raycaster"], UI: ["UI"], IO: ["IO"],
+  Editor: ["Editor"], Render2D: ["Render2D", "ICONS"], Raycaster: ["Raycaster"], UI: ["UI"], IO: ["IO", "start"],
 };
 
 export const LAYOUTS: Record<string, Role[]> = {
   "joined": [],
   "partly peeled": ["Model", "Library", "History", "Generators", "Render2D", "Raycaster"],
+  // The state after R1.5 S3: IO and its bootstrap are modules, and the Editor and the UI are the only sections still joined.
+  "IO peeled": ROLES.map((r) => r.role).filter((r) => r !== "Editor" && r !== "UI"),
   "fully modular": ROLES.map((r) => r.role),
 };
 
@@ -37,15 +42,14 @@ export interface Options {
 export function buildLayout(peeled: Role[], opts: Options = {}): Record<string, string> {
   const files: Record<string, string> = {};
   const pathOf = (role: Role): string => (peeled.includes(role) ? ROLES.find((r) => r.role === role)!.module + ".js" : "legacy/" + ROLES.find((r) => r.role === role)!.legacy);
-  const fullyModular = peeled.length === ROLES.length;
-  const withBootstrap = (role: Role): boolean => role === "IO" && !fullyModular;
+  const ioPeeled = peeled.includes("IO");
   for (const info of ROLES) {
     const role = info.role;
     let body = BODY[role] + (opts.plant?.[role] ?? "");
-    if (withBootstrap(role)) body += BOOTSTRAP + (opts.plant?.Bootstrap ?? "");
+    if (role === "IO") body += START_FN + (ioPeeled ? "" : BOOTSTRAP_TAIL + (opts.plant?.Bootstrap ?? ""));
     files[pathOf(role)] = assemble(role, body);
   }
-  if (fullyModular) files["src/editor/main.js"] = assemble(null, BOOTSTRAP + (opts.plant?.Bootstrap ?? ""));
+  if (ioPeeled) files["src/editor/main.js"] = assemble(null, BOOTSTRAP_TAIL + (opts.plant?.Bootstrap ?? ""));
   if (opts.viaCore) files["src/core/gridwalk-core.js"] = ["model", "library", "history", "generators"].map((m) => `export * from "./${m}";\n`).join("");
   return files;
 

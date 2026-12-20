@@ -21,10 +21,41 @@ const topLevelNames = (text: string): string[] => {
 };
 
 describe("index.html", () => {
-  it("holds exactly one script tag, the module entry", () => {
+  it("holds exactly one script tag, the module entry (src/editor/main.js, which runs last)", () => {
     const index = read("index.html");
     expect(index.split("<script").length - 1).toBe(1);
-    expect(index).toContain('<script type="module" src="/src/editor/entry.js"></script>\n');
+    expect(index).toContain('<script type="module" src="/src/editor/main.js"></script>\n');
+  });
+});
+
+describe("the order the editor's modules run in", () => {
+  // The bodies of the editor modules must run in the order the nine sections ran in one scope: Render2D, Raycaster, Editor and UI (the joined module, ./entry),
+  // IO, and then the lines of src/editor/main.js (which build window.Gridwalk and call start). The modules import one another in cycles, and in a cycle the module
+  // entered first runs its body last, so the order depends on the order of the import lines of main.js and io.js. This walks the import lines the way an ES module
+  // loader does (depth first, in the order written, a module runs after the modules it imports, a module already being entered is skipped) and checks the result.
+  const text: Record<string, string> = {
+    main: read("src/editor/main.js"), io: read("src/editor/io.js"), raycaster: read("src/editor/raycaster.js"), render2d: read("src/editor/render2d.js"),
+    entry: joinedSections(), // src/editor/entry.js is empty on disk; the build fills it with this text
+  };
+  const importsOf = (name: string): string[] => {
+    const out: string[] = [];
+    for (const node of parseAst(text[name], { sourceType: "module" }).body as { type: string; source?: { value: string } }[]) {
+      if (node.type === "ImportDeclaration" && node.source!.value.startsWith("./")) out.push(node.source!.value.slice(2));
+    }
+    return out;
+  };
+  const runOrder = (first: string): string[] => {
+    const seen = new Set<string>(), order: string[] = [];
+    const visit = (m: string): void => { if (seen.has(m)) return; seen.add(m); importsOf(m).forEach(visit); order.push(m); };
+    visit(first);
+    return order;
+  };
+  it("is Render2D, Raycaster, the joined Editor and UI, IO, then main.js", () => {
+    expect(runOrder("main")).toEqual(["render2d", "raycaster", "entry", "io", "main"]);
+  });
+  it("would be wrong if main.js entered the joined module (or a section that imports it) before IO", () => {
+    expect(runOrder("entry")).not.toEqual(["render2d", "raycaster", "entry", "io"]);
+    expect(runOrder("raycaster").slice(0, 3)).not.toEqual(["render2d", "raycaster", "entry"]);
   });
 });
 
@@ -39,12 +70,12 @@ describe("the peeled editor modules", () => {
 });
 
 describe("the joined sections", () => {
-  it("are the three editor files not yet peeled, in the order they run, and all exist", () => {
-    expect(sectionFiles()).toEqual(["legacy/03-editor.js", "legacy/07-ui.js", "legacy/08-io.js"]);
+  it("are the two editor files not yet peeled, in the order they run, and all exist", () => {
+    expect(sectionFiles()).toEqual(["legacy/03-editor.js", "legacy/07-ui.js"]);
     for (const f of sectionFiles()) expect(fs.existsSync(f), f).toBe(true);
   });
 
-  it("import from the four core modules and the peeled editor modules, then hold the three files at the top level of the module, then export the names the peeled modules use", () => {
+  it("import from the four core modules and the peeled editor modules, then hold the two files at the top level of the module, then export the names the peeled modules use", () => {
     const text = joinedSections();
     const importLines = text.slice(0, text.indexOf("/* ====="));
     expect(importLines.trim().split("\n").length).toBe(Object.keys(CORE_IMPORTS).length + Object.keys(EDITOR_IMPORTS).length);
@@ -56,10 +87,9 @@ describe("the joined sections", () => {
       expect(fs.existsSync(`src/editor/${mod}.js`), mod).toBe(true);
       expect(importLines).toContain(`from "./${mod}";`);
     }
-    // No wrapper function is added: 08-io.js loses only the "})();" that closed it, and the export line follows.
+    // No wrapper function is added and nothing is cut: the two files are joined byte for byte (07-ui.js ends with the "})();" that closes the UI function, which stays), and the export line follows.
     const files = sectionFiles().map(read);
-    const body = files.slice(0, -1).join("") + files[files.length - 1].replace(/\n\}\)\(\);\s*$/, "\n");
-    expect(text.endsWith(body + `export { ${JOINED_EXPORTS.join(", ")} };\n`)).toBe(true);
+    expect(text.endsWith(files.join("") + `export { ${JOINED_EXPORTS.join(", ")} };\n`)).toBe(true);
     expect(text).not.toContain('(() => {\n"use strict";');
     expect(files[files.length - 1].endsWith("\n})();\n")).toBe(true);
   });
@@ -69,7 +99,9 @@ describe("the joined sections", () => {
     expect(() => parseAst(text, { sourceType: "module" })).not.toThrow();
     const declared = topLevelNames(text);
     expect(declared.filter((n, i) => declared.indexOf(n) !== i)).toEqual([]);
-    for (const n of JOINED_EXPORTS) expect(declared, n).toContain(n);
+    // A name the joined module exports is declared in it, or imported from a peeled module and exported again (IO, from ./io).
+    const reExported = Object.values(EDITOR_IMPORTS).flat();
+    for (const n of JOINED_EXPORTS) expect(reExported.includes(n) ? reExported : declared, n).toContain(n);
     for (const names of [...Object.values(CORE_IMPORTS), ...Object.values(EDITOR_IMPORTS)]) for (const n of names) expect(declared, `${n} is imported and declared`).not.toContain(n);
   });
 

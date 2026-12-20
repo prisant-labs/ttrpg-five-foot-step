@@ -3,7 +3,7 @@ import { defineConfig } from "vitest/config";
 import { editorSections } from "./scripts/vite-sections.mjs";
 
 // Vite builds the phase 1 editor into dist/ (stage R1.3, F2). index.html is the page
-// shell; scripts/vite-sections.mjs joins the five legacy/ sections into one module (importing the four src/core/ modules) that src/editor/entry.js loads.
+// shell; scripts/vite-sections.mjs joins the legacy/ sections still left into one module, src/editor/entry.js, which src/editor/main.js (the page's entry) imports.
 export default defineConfig({
   plugins: [editorSections()],
   base: "./",

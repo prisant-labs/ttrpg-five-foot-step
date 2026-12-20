@@ -46,8 +46,9 @@ src/editor/render2d.js   Canvas 2D: icons (ICONS), floor patterns, Tactical / Pa
 src/editor/raycaster.js  first person: textures, sprites (SPRITES), doors, hazards
 src/core/generators.js   seeded map generators and sample maps
 legacy/07-ui.js          panels, dialogs, shortcuts
-legacy/08-io.js          save, load, export, autosave, the in-app self-check
-index.html              the page's HTML and CSS; it loads src/editor/entry.js, which joins the three legacy/ sections still left
+src/editor/io.js         save, load, export, autosave, the in-app self-check, start()  (was legacy/08-io.js)
+src/editor/main.js       the page's entry: window.Gridwalk and the call to start(), runs last
+index.html              the page's HTML and CSS; it loads src/editor/main.js, which imports src/editor/entry.js, which joins the two legacy/ sections still left
 src/core/                the four core modules + gridwalk-core.js (re-exports) + hand-written types (gridwalk-core.d.ts) + nav.ts
 tests/                   vitest             e2e/            Playwright scripts
 e2e/serve.cjs            the local server every phase 1 browser script opens the editor from
