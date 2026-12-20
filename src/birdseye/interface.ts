@@ -17,6 +17,7 @@ import { LIFT_S, endLift, leaveLift, lifting, startLift } from "./lift.js";
 import { flight, fly, stopFlight } from "./fly.js";
 import { buildMs, captureCalls, lookMs, miniature, photoReason, photoWorld, readPlayer, takePhoto } from "./photo.js";
 import { fps, frame } from "./frame.js";
+import { POSTFX, setPostfx } from "./postfx.js";
 
 /* ---------------- loading ---------------- */
 function accept(data?: Loose, source?: Loose, creatures?: Loose) {
@@ -45,6 +46,7 @@ window.Spike.photo = { take: takePhoto, miniature, observeRaw(on: Loose) { S.obs
 // The floor check's hooks (test/every-object.cjs): the lowest point of one object's model built alone, in cells above its floor (null
 // with no model), and whether it hovers on purpose. A flame built here joins flameSink, the flicker list, so call it after any screenshot.
 window.Spike.tune = { table: TUNE, apply: applyTune }; // the re-tune table (renderer.js), for scripts that try numbers without a rebuild
+window.Spike.postfx = { get on() { return POSTFX.on; }, get ready() { return POSTFX.ready; }, get composerFrames() { return POSTFX.composerFrames; }, get plainFrames() { return POSTFX.plainFrames; }, set: (on: boolean) => setPostfx(!!on) }; // the add-on effect composer seam (postfx.ts), off by default; set(true) loads the chunk and resolves when it is ready
 window.Spike.lowest = (id?: Loose, w?: Loose, h?: Loose) => {
   if (!PROPS[id]) return null;
   const g = new THREE.Group(), v = new THREE.Vector3(); PROPS[id](kit(g), w, h); g.updateMatrixWorld(true);

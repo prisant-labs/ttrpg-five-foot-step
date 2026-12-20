@@ -50,7 +50,7 @@ The website puts each part at its own address:
 |---|---|
 | `/` | The phase 1 editor |
 | `/next/` | A short page that sends visitors to the editor. The phase 2 app is not published |
-| `/birdseye/` | The Bird's-eye viewer, built by Vite from `src/birdseye/`, with three.js r128 inside its script |
+| `/birdseye/` | The Bird's-eye viewer, built by Vite from `src/birdseye/`, with three.js 0.187 inside its script |
 | `/prototypes/spike3d/` | A redirect to `/birdseye/` that keeps the query string |
 | `/prototypes/style-lab/` | The Style Lab |
 
@@ -109,7 +109,7 @@ The reasons come from [HISTORY.md](HISTORY.md).
 |---|---|---|
 | Phase 1 editor | Plain JavaScript, Canvas 2D, Web Audio. No libraries. | Not applicable |
 | Bird's-eye on the current three.js | three | `^0.187.0` |
-| Bird's-eye viewer | three.js r128, the `three-r128` npm alias (a copy also stays in `prototypes/spike3d/vendor/` until R1.8 BE4) | `0.128.0`, pinned in `package.json` |
+| Bird's-eye baseline (test only) | three.js r128, the `three-r128` npm alias, kept for `b3d-ab`'s r128 baselines until R1.8 BE4 (a copy also stays in `prototypes/spike3d/vendor/`) | `0.128.0`, pinned in `package.json` |
 | Build | Vite, TypeScript, a shell script | `^8.4.1`, `^7.1.2` |
 | Unit tests | Vitest, fast-check | `^5.1.2`, `^4.11.0` |
 | Browser tests | Playwright, pixelmatch, pngjs | `^1.65.2`, `^8.0.0`, `^7.0.0` |
@@ -540,7 +540,9 @@ v=2&s=dungeon&seed=old%20keep&w=30&h=30&l=1&d=normal&z=normal
 
 ## 9. The Bird's-eye bridge
 
-The Bird's-eye viewer is `birdseye/index.html`, a second Vite page whose script is built from the modules in `src/birdseye/` and imports three.js r128 (the `three-r128` alias). It makes no outside request. `prototypes/spike3d/index.html` is a redirect to it that keeps the query string, and the editor still opens that address.
+The Bird's-eye viewer is `birdseye/index.html`, a second Vite page whose script is built from the modules in `src/birdseye/` and imports three.js 0.187 (`three`). The 21 modules are TypeScript since R1.8 BE3: `src/birdseye/types.ts` holds the shared types, most parameters of the lifted code are typed `Loose` (an alias of `any`), and with the types stripped each file is the same program as before (`npm run check:types-only`). It makes no outside request.
+
+The page has an add-on seam, `src/birdseye/postfx.ts`, for three.js's post-processing passes. It is off by default: the frame loop makes the plain `renderer.render(scene, camera)` call, no `EffectComposer` exists, and nothing extra is downloaded. Turned on, the scene is drawn through an `EffectComposer` with a `RenderPass` and an `OutputPass`, loaded by a dynamic `import()` of `three/addons/postprocessing/` the first time, which Vite builds as separate chunks in `dist/assets/`. Turn it on with `Spike.postfx.set(true)` in a test or with `?postfx=1` on the page's address; it is never map data and never saved in localStorage. The Parchment ink pass and Photo mode draw without it. The `RenderPass` goes through `renderer.render`, so the page's `shadowMap.render` override runs inside it unchanged. With the seam on, `renderer.info.render` describes only the composer's last draw, so the on-screen draw and triangle counts are not meaningful then. `prototypes/spike3d/index.html` is a redirect to it that keeps the query string, and the editor still opens that address.
 
 ### Handing over the map
 
@@ -684,7 +686,7 @@ The project was built as Gridwalk. These names stay on purpose, because renaming
 | One shared scope | High | No file declares what it uses. A misspelled cross-file name fails only when the code runs. |
 | The core exists twice | High | The four source files and the generated copy. CI catches drift, but only after a push. |
 | Bird's-eye lives in `prototypes/` | High | It ships on the website, yet `npm run check` does not cover it. It has its own tests in `prototypes/spike3d/test/`. |
-| Two three.js versions | High | The viewer uses r128, from 2021. The root package has 0.187, which Bird's-eye is to move onto. |
+| Two three.js versions | Low | The viewer now uses 0.187 (R1.8 BE2). The `three-r128` alias stays only for `b3d-ab`'s r128 baselines until R1.8 BE4. |
 | The editor shows no version | Medium | `RELEASING.md` says so, and the build injects none. |
 | An unused turn key | High | In Walk, Q turns left. The code reads a matching right-turn flag, `e_turn`, that nothing sets. |
 | No real-hardware trial | High | Every check is scripted. Local runs use software drawing. |

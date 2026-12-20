@@ -48,7 +48,7 @@ They print results and write screenshots to `e2e/out/`, including contact sheets
 | `/` | The phase 1 editor (the Vite build), the tool to use at the table |
 | `/next/` | A short page that sends visitors to the editor |
 | `/prototypes/style-lab/` | The Style Lab |
-| `/birdseye/` | The Bird's-eye viewer, built by Vite from `src/birdseye/` with its own sample maps (it carries three.js r128 inside its script and makes no outside request) |
+| `/birdseye/` | The Bird's-eye viewer, built by Vite from `src/birdseye/` with its own sample maps (it carries three.js 0.187 inside its script and makes no outside request) |
 | `/prototypes/spike3d/` | A redirect to `/birdseye/` that keeps the query string. The editor still opens this address |
 
 To preview the site locally, serve `_site/` with any static server. For example, `npx serve _site` serves it at a root, which is enough to try every page.

@@ -5,6 +5,7 @@ import { S } from "./context.js";
 import { WALL_H } from "./data.js";
 import { camera, renderer, scene } from "./renderer.js";
 import { mix, tex } from "./materials.js";
+import { drawScene } from "./postfx.js";
 
 /* ---------------- ink (#99): with the editor's Parchment style, the overview is drawn like the inked 2D map ---------------- */
 /* The editor keeps its Style in localStorage (gridwalk.style, JSON-encoded). With "parchment", the overview is drawn into an offscreen picture with its
@@ -103,4 +104,4 @@ function inkApply(on?: Loose) {
   for (const lv of S.world.levels) { const m = lv.wallMat; if (!m.userData.own) m.userData.own = m.map; m.map = on ? tex(kind, hexMix(paper, set.wall[0], INK.wallTone), hexMix(paper, set.wall[1], Math.min(1, INK.wallTone + 0.2)), 1, 1.8) : m.userData.own; }
 }
 /** The frame's one draw: main's own call unless ink is on. */
-export function inkDraw() { const on = inkOn(); if (on !== !!INK.applied || INK.world !== S.world) inkApply(on); if (on) inkFrame(); else { if (INK.rt) inkRelease(); renderer.render(scene, camera); } }
+export function inkDraw() { const on = inkOn(); if (on !== !!INK.applied || INK.world !== S.world) inkApply(on); if (on) inkFrame(); else { if (INK.rt) inkRelease(); drawScene(); } }
