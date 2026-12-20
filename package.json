@@ -22,6 +22,7 @@
     "e2e:firefox": "node e2e/run-suite.cjs firefox",
     "e2e:webkit": "node e2e/run-suite.cjs webkit",
     "fp-ab": "node scripts/fp-ab.cjs",
+    "b3d-ab": "node scripts/b3d-ab.cjs",
     "gen-ab": "node scripts/gen-ab.mjs",
     "screenshots:accept": "node e2e/compare-screenshots.mjs --accept",
     "screenshots:fetch": "node scripts/fetch-screenshots.mjs",

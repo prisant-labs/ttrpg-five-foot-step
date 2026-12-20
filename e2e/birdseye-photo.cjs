@@ -1,9 +1,9 @@
-// node test/photo.cjs <main-viewer.html> [picture folder]. Prepare fixtures with make-photo.cjs first.
+// node e2e/birdseye-photo.cjs <main-viewer.html> [picture folder]. Prepare fixtures with prototypes/spike3d/test/make-photo.cjs first.
 const assert = require('node:assert/strict');
 const fs = require('node:fs'), path = require('node:path'), http = require('node:http');
 const { chromium } = require('playwright'), { PNG } = require('pngjs');
-const { guard, assertNone } = require('./no-external.cjs');
-const root = path.resolve(__dirname,'..'), out = path.join(__dirname,'out');
+const { guard, assertNone } = require('./birdseye-lib/no-external.cjs');
+const root = path.resolve(__dirname,'..','prototypes','spike3d'), out = path.join(root,'test','out');
 const mainFile = path.resolve(process.argv[2]), shots = path.resolve(process.argv[3] || path.join(out,'photos'));
 const base = 'http://localhost:8127', bench = ['st-orrins-rest','greywatch-keep','thornwood-hollow','gen-crypt','sample-crypt','gen-swamp','sample-arena','gen-arena','leaning-spire'];
 const hand = name => fs.readFileSync(path.join(out,name+'.handoff.json'),'utf8');
