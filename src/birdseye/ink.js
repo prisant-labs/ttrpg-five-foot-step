@@ -1,6 +1,6 @@
 // Ink: with the editor's Parchment style, the overview is drawn like the inked 2D map.
 // Part of the Bird's-eye page (src/birdseye/). Lifted from the one-script page prototypes/spike3d/index.html in R1.8 BE1; its code is the same apart from the import and export lines, the shared context S and the lines that S replaces.
-import * as THREE from "three-r128";
+import * as THREE from "three";
 import { S } from "./context.js";
 import { WALL_H } from "./data.js";
 import { camera, renderer, scene } from "./renderer.js";
@@ -13,7 +13,7 @@ import { mix, tex } from "./materials.js";
    Any other style, or none, never reaches this code: inkDraw() then makes main's own single render call. */
 export const PARCHMENT = { dungeon: "e6dbc133291f", ship: "dfe0cf27313a", town: "e9dcbc3a2c1c", village: "ecdfc03d2b18", city: "e2d8c22f2a26", dwarven: "ddd0b62e241c", elven: "e3e2c42a3324", cavern: "ddd0b62e241c", icecave: "e3e9ea26323a", grotto: "dfe3c827332a", mine: "ddd0b62e241c", sewer: "e6dbc133291f", crypt: "e6dbc133291f", castle: "e6dbc133291f", temple: "e6dbc133291f", tavern: "e9dcbc3a2c1c", tower: "e4dccb2d2638", arena: "e2d8c22f2a26", forest: "e3e2c42a3324", jungle: "e3e2c42a3324", swamp: "dcdcc02c3226", desert: "efe2bd4a361c", tundra: "e8ecea2a343c", mountain: "e2ddcf33302b", volcanic: "e0d4c23a2420", farmland: "e9dcbc3a2c1c", graveyard: "dcdccc2a2c2a", road: "e3e2c42a3324", river: "e3e2c42a3324", ruins: "e3e2c42a3324", warcamp: "e9dcbc3a2c1c", coast: "e9e3c82f3a40", island: "e9e3c82f3a40", lair: "ead9b9492f2b", manor: "e9dcbc3a2c1c", cove: "dfe0cf27313a", sky_island: "e3e2c42a3324", giants_hall: "ddd0b62e241c", fey_glade: "e3e2c42a3324", prison: "e6dbc133291f", lighthouse: "e9e3c82f3a40", sunken: "dce5d8294444" }, PARCHMENT_DEFAULT = "e9dfc6" + "33291f"; // paper then ink, each setting's pair from legacy/01-model.js; any other setting gets the 2D style's own fallback (tests/viewer-parchment.test.ts keeps the table in step)
 function styleNow() { try { return JSON.parse(localStorage.getItem("gridwalk.style")); } catch (e) { return null; } }
-export const INK = { style: styleNow(), force: new URLSearchParams(location.search).get("ink"), ok: renderer.capabilities.isWebGL2 || !!renderer.extensions.get("WEBGL_depth_texture"), rt: null, pass: null, v: new THREE.Vector3(), papers: new Map(), size: new THREE.Vector2(), sw: 1, applied: false, world: null, pairFor: null, wallTone: 0.3 }; // ?ink=1 or ?ink=0 overrides the style (tests); never stored
+export const INK = { style: styleNow(), force: new URLSearchParams(location.search).get("ink"), ok: renderer.capabilities.isWebGL2 || !!renderer.extensions.get("WEBGL_depth_texture"), rt: null, pass: null, v: new THREE.Vector3(), papers: new Map(), bg: new THREE.Color(), size: new THREE.Vector2(), sw: 1, applied: false, world: null, pairFor: null, wallTone: 0.3 }; // ?ink=1 or ?ink=0 overrides the style (tests); never stored
 export function inkOn() { return INK.ok && !!S.world && S.state.mode !== "walk" && (INK.force != null ? INK.force !== "0" : INK.style === "parchment"); }
 export function inkPair() { const p = (S.world && PARCHMENT[S.world.map.settingId]) || PARCHMENT_DEFAULT; return ["#" + p.slice(0, 6), "#" + p.slice(6)]; }
 window.addEventListener("storage", (ev) => { if (ev.key === "gridwalk.style" || ev.key === null) INK.style = styleNow(); }); // the editor's Style changed in another tab
@@ -39,7 +39,7 @@ const INK_FS = [
   "float inv(float d) { return (far - d * (far - near)) / (near * far); }", // 1/z from the depth buffer: it changes linearly across a flat face, so its second difference is 0 there
   "float wAt(vec2 o) { return inv(texture2D(tDep, vUv + o).x); }",
   "void main() {",
-  "  vec3 c = texture2D(tCol, vUv).rgb;",
+  "  vec3 c = linearToOutputTexel(vec4(texture2D(tCol, vUv).rgb, 1.0)).rgb;", // the target is read back as linear light; this pass mixes in sRGB numbers, as it did in r128 (paper, ink and the paper tile are sRGB numbers too), and writes them to the canvas unchanged
   "  float d0 = texture2D(tDep, vUv).x, w0 = inv(d0), bg = step(1.0, d0);",
   "  vec2 ox = vec2(px.x * wid, 0.0), oy = vec2(0.0, px.y * wid);",
   "  float e = (abs(wAt(-ox) + wAt(ox) - 2.0 * w0) + abs(wAt(-oy) + wAt(oy) - 2.0 * w0)) / w0;", // a break or a bend in the surface, relative to its distance
@@ -62,7 +62,7 @@ function inkSetup() {
   if (INK.rt && INK.rt.width === w && INK.rt.height === h) return;
   inkRelease();
   const rt = new THREE.WebGLRenderTarget(w, h, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, generateMipmaps: false, stencilBuffer: false }); // one sample: the ink lines lie over nearly every edge, so 4 samples changed little and cost a fifth of the frame in SwiftShader
-  rt.texture.encoding = THREE.sRGBEncoding; // the scene's shaders write sRGB into it, as they do to the canvas, so they are the same programs
+  rt.texture.colorSpace = THREE.SRGBColorSpace; // the scene is drawn into an sRGB target (stored encoded, read back linear), so its programs match the canvas's
   rt.depthTexture = new THREE.DepthTexture(w, h, THREE.UnsignedIntType); // 24 bits, like the canvas (three's default here is 16, which would make flat layers fight)
   INK.rt = rt;
   if (!INK.pass) {
@@ -81,8 +81,8 @@ function inkRelease() { if (INK.rt) { INK.rt.depthTexture.dispose(); INK.rt.disp
 function inkFrame() {
   inkSetup();
   const P = INK.pass, u = P.u;
-  if (INK.pairFor !== S.world) { INK.pairFor = S.world; const [paper, ink] = inkPair(); u.paper.value.set(paper); u.ink.value.set(ink); if (P.paperHex !== paper) { u.tPaper.value = paperTex(paper); P.paperHex = paper; } } // once for each map, so a frame allocates nothing
-  const bg = scene.background; scene.background = u.paper.value;
+  if (INK.pairFor !== S.world) { INK.pairFor = S.world; const [paper, ink] = inkPair(); INK.bg.set(paper); u.paper.value.setStyle(paper, THREE.LinearSRGBColorSpace); u.ink.value.setStyle(ink, THREE.LinearSRGBColorSpace); /* the uniforms hold the hex numbers as they are (no linear conversion); the background is a real colour */ if (P.paperHex !== paper) { u.tPaper.value = paperTex(paper); P.paperHex = paper; } } // once for each map, so a frame allocates nothing
+  const bg = scene.background; scene.background = INK.bg;
   renderer.setRenderTarget(INK.rt); renderer.render(scene, camera); renderer.setRenderTarget(null);
   scene.background = bg;
   u.near.value = camera.near; u.far.value = camera.far; u.camPos.value.setFromMatrixPosition(camera.matrixWorld);

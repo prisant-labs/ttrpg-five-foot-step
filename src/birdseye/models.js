@@ -1,6 +1,6 @@
 // The props: every catalog type as a few primitives.
 // Part of the Bird's-eye page (src/birdseye/). Lifted from the one-script page prototypes/spike3d/index.html in R1.8 BE1; its code is the same apart from the import and export lines, the shared context S and the lines that S replaces.
-import * as THREE from "three-r128";
+import * as THREE from "three";
 import { S } from "./context.js";
 import { C, HAZ_TINT, LAYER, RAMP, TAU, WALL_H, lift } from "./data.js";
 import { GEO, HANG_CUE, boneGeo, lathe, lumpy, printsFor, rugPanels } from "./geometry.js";

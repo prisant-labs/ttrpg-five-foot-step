@@ -1,6 +1,6 @@
 // Building a level and loading a map.
 // Part of the Bird's-eye page (src/birdseye/). Lifted from the one-script page prototypes/spike3d/index.html in R1.8 BE1; its code is the same apart from the import and export lines, the shared context S and the lines that S replaces.
-import * as THREE from "three-r128";
+import * as THREE from "three";
 import { S } from "./context.js";
 import { $ } from "./page.js";
 import { BLOCKS, C, CONNECTORS, FT, HAZARDS, HAZ_TINT, LIGHTS, SETTINGS, T, TALL, TERRAIN, WALL_H } from "./data.js";
@@ -66,7 +66,7 @@ export function buildLevel(map, L, set) {
   const stand = buildStand(g, crList); // creature standees (#37): the tiles above are built first, so the batching sees only the fallback pawns (a type with a picture adds no prop part, and the base discs are not batched)
   const ao = buildAO(L, edges); g.add(ao);
   const bakeT0 = performance.now(), bake = bakeLight(L, edges), floorMats = [];
-  for (const c of g.children) if (c.userData.terrain) { floorMats.push(c.material); c.material.userData.bakeGain = BAKE_GAINS[c.userData.terrain] || BAKE_GAIN; if (bake) { const p = c.geometry.attributes.position, uv2 = new Float32Array(p.count * 2); for (let i = 0; i < p.count; i++) { uv2[i * 2] = p.getX(i) / w; uv2[i * 2 + 1] = p.getZ(i) / h; } c.geometry.setAttribute("uv2", new THREE.BufferAttribute(uv2, 2)); } }
+  for (const c of g.children) if (c.userData.terrain) { floorMats.push(c.material); c.material.userData.bakeGain = BAKE_GAINS[c.userData.terrain] || BAKE_GAIN; if (bake) { const p = c.geometry.attributes.position, uv1 = new Float32Array(p.count * 2); for (let i = 0; i < p.count; i++) { uv1[i * 2] = p.getX(i) / w; uv1[i * 2 + 1] = p.getZ(i) / h; } c.geometry.setAttribute("uv1", new THREE.BufferAttribute(uv1, 2)); } }
   if (bake) bake.buildMs = performance.now() - bakeT0;
   const parts = buildParticles(emit, lights); if (parts) g.add(parts.group);
   // What the lift (#100) raises, all direct children of the level group, standing on its floor at y = 0. With the walls: the wall and window

@@ -6,9 +6,11 @@
 //   node scripts/b3d-ab.cjs --self          this checkout's built page against itself, drawn in two separate browsers: the repeatability proof ("the page with itself")
 //   node scripts/b3d-ab.cjs --baseline-dir <folder> --candidate-dir <folder> [--baseline-entry <file>] [--candidate-entry <file>]
 //                                           two builds as they are. A build is a folder that holds the page (entry default index.html) with everything the page loads.
+//   add --drift          do not pass or fail on pixels: write, for every shot, the mean absolute colour difference per channel (0 to 255), the percent of pixels differing by more than 8, and the draw calls on each side, to e2e/out/b3d-ab/drift.json and drift.md
+//   add --save-shots <folder>  copy each side's pictures to <folder>/before/<shot>.png (the baseline) and <folder>/after/<shot>.png (the candidate)
 //   add --keep to leave the pictures in e2e/out/b3d-ab/ (they are always written there; this only stops the run from clearing the folder first)
 //
-// What "two builds" means here. The baseline is the old page, prototypes/spike3d/index.html with its vendor/ and maps/, at a git ref (default: main, or the
+// What "two builds" means here. The baseline is, for a ref that has src/birdseye/, that ref built with Vite in a temporary detached worktree (like scripts/fp-ab.cjs); for an older ref, the old page, prototypes/spike3d/index.html with its vendor/ and maps/, at a git ref (default: main, or the
 // commit in scripts/b3d-ab.baseline; the BE0 commit bf944b01 for BE1), taken out with git archive into a temporary folder. The candidate is this checkout's
 // Vite build: the whole of dist/ (birdseye/index.html, assets/ and birdseye/maps/) copied to another temporary folder, with the page at birdseye/index.html (stage R1.8
 // BE1 moved the page from one static file to ES modules under src/birdseye/). Run `npm run build` first; the script stops if dist/ is older than the sources.
@@ -41,7 +43,7 @@ const ROOT = path.resolve(__dirname, '..');
 const { chromium } = require(require.resolve('playwright', { paths: [ROOT] }));
 const OUT = path.join(ROOT, 'e2e', 'out', 'b3d-ab');
 const BASELINE_FILE = path.join(__dirname, 'b3d-ab.baseline');
-const temps = [];
+const temps = [], worktrees = [];
 
 // ---- the fixed shots -------------------------------------------------------------------------------------------------------------------------------
 const WIDE = { target: [7.6, 0, 3.5], yaw: 1.3, pitch: 1.0, dist: 10.2 }; // the showcase map's wide view, as the art round used
@@ -117,18 +119,32 @@ function baselineFromFile() {
   if (w !== 'main' && !/^[0-9a-f]{7,40}$/.test(w)) throw new Error('scripts/b3d-ab.baseline must hold "main" or a commit id, found "' + w + '"');
   return w;
 }
-/** The page at a git ref: prototypes/spike3d/{index.html,vendor,maps} taken out with git archive into a temporary folder, returned as that page's folder. */
+/** A ref that has src/birdseye/ (R1.8 BE1 and later) is built with Vite in a temporary detached git worktree, as scripts/fp-ab.cjs does (buildViteAt): this checkout's node_modules linked in, vite build there. The page is dist/birdseye/index.html. */
+function buildViteAtRef(ref, sha) {
+  const dir = tmp('vite'), wt = path.join(dir, 'wt');
+  execFileSync('git', ['worktree', 'add', '--detach', wt, sha], { cwd: ROOT, stdio: ['ignore', 'ignore', 'inherit'] });
+  worktrees.push(wt);
+  const nm = path.join(wt, 'node_modules');
+  if (!fs.existsSync(nm)) fs.symlinkSync(path.join(ROOT, 'node_modules'), nm, 'junction'); // a junction on Windows, a plain link elsewhere
+  // `vite build` alone, not `npm run build`: an older ref may still hold sources whose packages this checkout no longer installs (the React app that
+  // F4 deleted), and the typecheck in its build script would fail on them although the page itself builds.
+  execFileSync(process.execPath, [path.join(wt, 'node_modules', 'vite', 'bin', 'vite.js'), 'build'], { cwd: wt, stdio: ['ignore', 'ignore', 'inherit'] });
+  console.log('baseline: the page at ' + ref + ' (' + sha + '), built with Vite in a temporary worktree (dist/birdseye/index.html)');
+  return path.join(wt, 'dist');
+}
+/** The page at a git ref. A ref with src/birdseye/ is built with Vite (see above; its entry is birdseye/index.html). An older ref: prototypes/spike3d/{index.html,vendor,maps} taken out with git archive into a temporary folder. Returns { dir, entry }. */
 function buildAtRef(ref) {
   const git = (...a) => execFileSync('git', a, { cwd: ROOT, maxBuffer: 256 << 20 });
   let sha;
   try { sha = git('rev-parse', '--verify', ref + '^{commit}').toString().trim(); }
   catch (e) { if (ref !== 'main') throw e; sha = git('rev-parse', '--verify', 'origin/main^{commit}').toString().trim(); }
+  if (execFileSync('git', ['ls-tree', '--name-only', sha, '--', 'src/birdseye'], { cwd: ROOT }).toString().trim()) return { dir: buildViteAtRef(ref, sha), entry: 'birdseye/index.html' };
   const dir = tmp('base'), tar = path.join(dir, 'page.tar');
   execFileSync('git', ['archive', '--format=tar', '-o', tar, sha, 'prototypes/spike3d/index.html', 'prototypes/spike3d/vendor', 'prototypes/spike3d/maps'], { cwd: ROOT });
   execFileSync('tar', ['-xf', 'page.tar'], { cwd: dir }); // a relative name: a tar that reads "C:" as a host name would fail on a drive path
   fs.rmSync(tar);
   console.log('baseline: the page at ' + ref + ' (' + sha + ')');
-  return path.join(dir, 'prototypes', 'spike3d');
+  return { dir: path.join(dir, 'prototypes', 'spike3d'), entry: 'index.html' };
 }
 /** This checkout's page: the Vite build in dist/ (birdseye/, assets/), copied to a temporary folder. Stops if dist/ is missing or older than the sources. */
 function buildHere() {
@@ -170,7 +186,7 @@ function inFolder(dir, pathname) {
 async function drawBuild(dir, entry, label, outDir) {
   const server = await require('../e2e/serve.cjs').start({ root: dir });
   let browser;
-  const result = { hashes: {}, pngs: {}, errors: [], external: [] };
+  const result = { hashes: {}, pngs: {}, calls: {}, errors: [], external: [] };
   try {
     browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || undefined, args: ['--no-sandbox', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--enable-webgl'] });
     for (const shot of SHOTS) {
@@ -208,7 +224,7 @@ async function drawBuild(dir, entry, label, outDir) {
         if (shot.lift === undefined && info.clock !== 6.5) result.errors.push(shot.id + ': the water and lava clock is ' + info.clock + ', not the still value 6.5');
         await pg.evaluate(() => { const gl = document.getElementById('gl'); for (const e of document.body.querySelectorAll('*')) if (e !== gl && !e.contains(gl)) e.style.visibility = 'hidden'; });
         const png = await pg.screenshot();
-        result.pngs[shot.id] = png;
+        result.pngs[shot.id] = png; result.calls[shot.id] = info.calls;
         result.hashes[shot.id] = crypto.createHash('sha256').update(png).digest('hex').slice(0, 16);
         fs.mkdirSync(path.join(outDir, label), { recursive: true });
         fs.writeFileSync(path.join(outDir, label, shot.id + '.png'), png);
@@ -237,6 +253,23 @@ async function diffPixels(a, b) {
   } finally { await browser.close(); }
 }
 
+/** Drift between two PNGs: the mean absolute difference per colour channel (0 to 255, alpha left out), and the percent of pixels where any colour channel differs by more than 8. */
+async function driftPixels(a, b) {
+  const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || undefined, args: ['--no-sandbox'] });
+  try {
+    const pg = await browser.newPage();
+    return await pg.evaluate(async ([a, b]) => {
+      const load = async (s) => { const bm = await createImageBitmap(await (await fetch('data:image/png;base64,' + s)).blob()); const c = new OffscreenCanvas(bm.width, bm.height), x = c.getContext('2d'); x.drawImage(bm, 0, 0); return x.getImageData(0, 0, bm.width, bm.height); };
+      const A = await load(a), B = await load(b);
+      if (A.width !== B.width || A.height !== B.height) throw new Error('shot sizes differ');
+      const sum = [0, 0, 0]; let over = 0; const n = A.width * A.height;
+      for (let i = 0; i < A.data.length; i += 4) { let big = false; for (let k = 0; k < 3; k++) { const d = Math.abs(A.data[i + k] - B.data[i + k]); sum[k] += d; if (d > 8) big = true; } if (big) over++; }
+      const rgb = sum.map((v) => v / n);
+      return { rgb, mean: (rgb[0] + rgb[1] + rgb[2]) / 3, pct: 100 * over / n };
+    }, [a.toString('base64'), b.toString('base64')]);
+  } finally { await browser.close(); }
+}
+
 (async () => {
   const args = process.argv.slice(2);
   const val = (k) => { const i = args.indexOf(k); if (i < 0) return null; if (!args[i + 1] || args[i + 1].startsWith('--')) throw new Error(k + ' needs a value'); return args[i + 1]; };
@@ -254,11 +287,35 @@ async function diffPixels(a, b) {
   } else {
     const ref = val('--ref') || baselineFromFile();
     if (!val('--ref')) console.log('baseline named by scripts/b3d-ab.baseline: ' + ref);
-    baseDir = buildAtRef(ref); candDir = buildHere(); candEntry = BUILT_ENTRY;
+    const b = buildAtRef(ref); baseDir = b.dir; baseEntry = b.entry; candDir = buildHere(); candEntry = BUILT_ENTRY;
   }
   console.log('shots: ' + SHOTS.length + ', window 1280 x 760, software rendering, Reduce motion on, frames stepped by hand');
   const A = await drawBuild(baseDir, baseEntry, 'baseline', OUT);
   const B = await drawBuild(candDir, candEntry, 'candidate', OUT);
+  if (args.includes('--drift') || val('--save-shots')) {
+    if (val('--save-shots')) {
+      const dest = path.resolve(val('--save-shots'));
+      for (const [side, R] of [['before', A], ['after', B]]) { fs.mkdirSync(path.join(dest, side), { recursive: true }); for (const s of SHOTS) fs.writeFileSync(path.join(dest, side, s.id + '.png'), R.pngs[s.id]); }
+      console.log('shots saved to ' + dest + ' (before/ is the baseline, after/ is the candidate)');
+    }
+    if (args.includes('--drift')) {
+      const rows = [];
+      for (const s of SHOTS) {
+        const d = await driftPixels(A.pngs[s.id], B.pngs[s.id]);
+        rows.push({ shot: s.id, mean_diff: d.mean, mean_diff_rgb: d.rgb, pct_pixels: d.pct, calls_before: A.calls[s.id], calls_after: B.calls[s.id], identical: A.hashes[s.id] === B.hashes[s.id] });
+      }
+      fs.writeFileSync(path.join(OUT, 'drift.json'), JSON.stringify({ threshold: 8, rows }, null, 2));
+      const f2 = (n) => n.toFixed(2);
+      fs.writeFileSync(path.join(OUT, 'drift.md'), "# Bird's-eye drift (baseline against candidate)\n\nMean absolute colour difference per channel (0 to 255), percent of pixels with any channel differing by more than 8, and draw calls on each side.\n\n| Shot | Mean diff | R | G | B | % pixels > 8 | Calls before | Calls after |\n|---|---|---|---|---|---|---|---|\n" + rows.map((r) => '| ' + [r.shot, f2(r.mean_diff), ...r.mean_diff_rgb.map(f2), f2(r.pct_pixels), r.calls_before, r.calls_after].join(' | ') + ' |').join('\n') + '\n');
+      for (const r of rows) console.log('drift ' + r.shot + ' mean ' + f2(r.mean_diff) + ' (' + r.mean_diff_rgb.map(f2).join('/') + ') ' + f2(r.pct_pixels) + '% over 8, calls ' + r.calls_before + ' -> ' + r.calls_after + (r.identical ? ' (identical)' : ''));
+      console.log('drift report: e2e/out/b3d-ab/drift.json and drift.md');
+      const errs = [...A.errors.map((e) => 'baseline ' + e), ...B.errors.map((e) => 'candidate ' + e)], ext = [...A.external, ...B.external];
+      if (errs.length) console.log('page errors:\n  ' + errs.join('\n  '));
+      if (ext.length) console.log('requests to another host:\n  ' + ext.slice(0, 5).join('\n  '));
+      process.exitCode = errs.length || ext.length ? 1 : 0;
+      return;
+    }
+  }
   let same = 0, diff = 0;
   for (const s of SHOTS) {
     if (A.hashes[s.id] && A.hashes[s.id] === B.hashes[s.id]) { same++; continue; }
@@ -273,5 +330,10 @@ async function diffPixels(a, b) {
   console.log('b3d-ab: ' + same + ' identical, ' + diff + ' different (' + SHOTS.length + ' shots)');
   process.exitCode = diff || errs.length || ext.length || same + diff !== SHOTS.length ? 1 : 0;
 })().catch((e) => { console.error('FAILED', e.message || e); process.exitCode = 1; }).finally(() => {
+  for (const w of worktrees) {
+    try { fs.rmSync(path.join(w, 'node_modules'), { force: true }); } catch (e) { /* the link only: rmSync without recursive never follows it */ }
+    try { execFileSync('git', ['worktree', 'remove', '--force', w], { cwd: ROOT, stdio: 'ignore' }); } catch (e) { /* removed with its temporary folder below */ }
+  }
+  try { execFileSync('git', ['worktree', 'prune'], { cwd: ROOT, stdio: 'ignore' }); } catch (e) { /* nothing to prune */ }
   for (const t of temps) try { fs.rmSync(t, { recursive: true, force: true }); } catch (e) { /* temp files only */ }
 });

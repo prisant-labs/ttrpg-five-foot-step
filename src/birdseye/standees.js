@@ -1,6 +1,6 @@
 // Creature standees.
 // Part of the Bird's-eye page (src/birdseye/). Lifted from the one-script page prototypes/spike3d/index.html in R1.8 BE1; its code is the same apart from the import and export lines, the shared context S and the lines that S replaces.
-import * as THREE from "three-r128";
+import * as THREE from "three";
 import { S } from "./context.js";
 import { LAYER, T, WALL_H } from "./data.js";
 import { REACH, camera } from "./renderer.js";
@@ -74,7 +74,7 @@ export function setCreatures(cr) {
   for (const e of cr.values()) {
     if (!e.img) continue;
     e.ink = inkHalf(e.img) * e.w; // how far the drawn figure reaches to either side of the plane's centre, in cells (the plane's transparent margins do not count)
-    e.tex = new THREE.Texture(e.img); e.tex.encoding = THREE.sRGBEncoding; e.tex.anisotropy = 4; e.tex.needsUpdate = true;
+    e.tex = new THREE.Texture(e.img); e.tex.colorSpace = THREE.SRGBColorSpace; e.tex.anisotropy = 4; e.tex.needsUpdate = true;
     e.mat = new THREE.MeshLambertMaterial({ map: e.tex, alphaTest: 0.5, side: THREE.DoubleSide }); // a picture has no shine, and Lambert's shader is much cheaper than Standard's where a plane covers many pixels
   }
 }
@@ -82,7 +82,7 @@ function contactShadowMat() {
   if (shadowMat) return shadowMat;
   const cv = document.createElement("canvas"); cv.width = cv.height = 64; const c = cv.getContext("2d"), g = c.createRadialGradient(32, 32, 0, 32, 32, 32);
   g.addColorStop(0, "rgba(255,255,255,0.7)"); g.addColorStop(0.55, "rgba(255,255,255,0.45)"); g.addColorStop(1, "rgba(255,255,255,0)"); c.fillStyle = g; c.fillRect(0, 0, 64, 64);
-  const t = new THREE.CanvasTexture(cv); t.encoding = THREE.sRGBEncoding;
+  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace;
   return (shadowMat = new THREE.MeshBasicMaterial({ map: t, color: 0x000000, transparent: true, depthWrite: false })); // opacity stays 1: the level's rise lists read it, and the softness is in the picture
 }
 const baseRadius = (o, info) => (o.w === 1 && info.tiny ? 0.27 : o.w * 0.5 - 0.07);
@@ -240,7 +240,7 @@ export function batchProps(g, props, flames, lights) {
     e.list.forEach((o, i) => { im.setMatrixAt(i, o.matrixWorld); c.copy(base.boundingSphere.center).applyMatrix4(o.matrixWorld); const r = base.boundingSphere.radius * o.matrixWorld.getMaxScaleOnAxis(); spheres.push([c.x, c.y, c.z, r]); box.expandByPoint(P.set(c.x - r, c.y - r, c.z - r)); box.expandByPoint(P.set(c.x + r, c.y + r, c.z + r));
       if (e.cast && nearLight(c, r)) { o.visible = false; near.push(o); } else if (o.parent) o.parent.remove(o); });
     box.getCenter(c); let rad = 0; for (const s of spheres) rad = Math.max(rad, Math.hypot(s[0] - c.x, s[1] - c.y, s[2] - c.z) + s[3]);
-    geo.boundingSphere = new THREE.Sphere(c.clone(), rad);
+    geo.boundingSphere = new THREE.Sphere(c.clone(), rad); im.boundingSphere = geo.boundingSphere.clone(); /* r151+: an InstancedMesh is culled by its own sphere (the instances are already placed in world coordinates here), not the geometry's */
     im.castShadow = e.cast; im.receiveShadow = e.recv; im.frustumCulled = true; if (e.cast) tiles.push(im);
     g.add(im);
   }

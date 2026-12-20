@@ -1,9 +1,9 @@
 // The player photo and its diorama.
 // Part of the Bird's-eye page (src/birdseye/). Lifted from the one-script page prototypes/spike3d/index.html in R1.8 BE1; its code is the same apart from the import and export lines, the shared context S and the lines that S replaces.
-import * as THREE from "three-r128";
+import * as THREE from "three";
 import { S } from "./context.js";
 import { $, embedded } from "./page.js";
-import { POOL, canvas, renderer, scene, sun } from "./renderer.js";
+import { POOL, canvas, renderer, sceneCalls, scene, sun } from "./renderer.js";
 import { FX } from "./materials.js";
 import { buildLevel } from "./build.js";
 import { layout, state } from "./walk.js";
@@ -181,7 +181,7 @@ export function afterDioramaFrame() {
       picture.width = canvas.width; picture.height = canvas.height;
       const ctx = picture.getContext("2d", { willReadFrequently: true });
       ctx.drawImage(canvas, 0, 0);
-      captureCalls = renderer.info.render.calls;
+      captureCalls = sceneCalls();
       setTimeout(savePhoto, 0, shot, picture, ctx);
     } catch (e) { shot = null; refusePhoto("Could not copy the photo."); }
     finally { restoreWorld(); }
