@@ -1,9 +1,18 @@
 {
-  "_note": "WAITING FOR THE OWNER. These packages carry a licence outside the allowed list (MIT, ISC, BSD-2-Clause, BSD-3-Clause, Apache-2.0). They are listed so the licences job can pass on CI before the owner answers. An entry is provisional while owner_yes is empty. The owner fills owner_yes with the date and a word of approval, or removes the entry and the package. Entries match by exact name, version and licence, so a version bump needs a new look. Lightningcss ships one package per platform; this PC installs win32 and CI installs linux-x64-gnu.",
+  "_note": "WAITING FOR THE OWNER. These packages carry a licence outside the allowed list (MIT, ISC, BSD-2-Clause, BSD-3-Clause, Apache-2.0). They are listed so the licences job can pass on CI before the owner answers. An entry is provisional while owner_yes is empty. The owner fills owner_yes with the date and a word of approval, or removes the entry and the package. Entries match by exact name, version and licence, so a version bump needs a new look. Lightningcss ships one package per platform. All twelve that package-lock.json names are listed, so the check gives the same answer on every machine; npm installs only the ones that match the machine (CI installs both linux-x64-gnu and linux-x64-musl).",
   "allowed": [
     { "name": "graceful-fs", "version": "4.2.12", "licence": "BlueOak-1.0.0", "owner_yes": "" },
     { "name": "lightningcss", "version": "1.33.0", "licence": "MPL-2.0", "owner_yes": "" },
-    { "name": "lightningcss-win32-x64-msvc", "version": "1.33.0", "licence": "MPL-2.0", "owner_yes": "" },
-    { "name": "lightningcss-linux-x64-gnu", "version": "1.33.0", "licence": "MPL-2.0", "owner_yes": "" }
+    { "name": "lightningcss-android-arm64", "version": "1.33.0", "licence": "MPL-2.0", "owner_yes": "" },
+    { "name": "lightningcss-darwin-arm64", "version": "1.33.0", "licence": "MPL-2.0", "owner_yes": "" },
+    { "name": "lightningcss-darwin-x64", "version": "1.33.0", "licence": "MPL-2.0", "owner_yes": "" },
+    { "name": "lightningcss-freebsd-x64", "version": "1.33.0", "licence": "MPL-2.0", "owner_yes": "" },
+    { "name": "lightningcss-linux-arm-gnueabihf", "version": "1.33.0", "licence": "MPL-2.0", "owner_yes": "" },
+    { "name": "lightningcss-linux-arm64-gnu", "version": "1.33.0", "licence": "MPL-2.0", "owner_yes": "" },
+    { "name": "lightningcss-linux-arm64-musl", "version": "1.33.0", "licence": "MPL-2.0", "owner_yes": "" },
+    { "name": "lightningcss-linux-x64-gnu", "version": "1.33.0", "licence": "MPL-2.0", "owner_yes": "" },
+    { "name": "lightningcss-linux-x64-musl", "version": "1.33.0", "licence": "MPL-2.0", "owner_yes": "" },
+    { "name": "lightningcss-win32-arm64-msvc", "version": "1.33.0", "licence": "MPL-2.0", "owner_yes": "" },
+    { "name": "lightningcss-win32-x64-msvc", "version": "1.33.0", "licence": "MPL-2.0", "owner_yes": "" }
   ]
 }
