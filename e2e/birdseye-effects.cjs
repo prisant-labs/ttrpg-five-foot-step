@@ -5,12 +5,13 @@
 // Section 9 (#37 part 4) tests the creature standees on a fixture the editor builds (make-creatures.cjs, which needs npm run build-legacy at the repo root).
 // Section 10 (#99) tests the Parchment ink: the page reads the editor's style from localStorage, draws the overview through an offscreen picture and one full-screen pass, and draws exactly what it always did with any other style.
 // With --frames it also prints frame times (average of requestAnimationFrame gaps after a warm-up) for the showcase map and the largest sample map.
+const PORT = Number(process.env.FFS_E2E_PORT) || 8126; // set FFS_E2E_PORT to run beside another script
 const { chromium } = require('playwright');
 const fs = require('fs'), path = require('path'), http = require('http');
-const { guard, assertNone } = require('./birdseye-lib/no-external.cjs');
-const root = path.resolve(__dirname, '..', 'prototypes', 'spike3d');
+const { guard, assertNone, hookRenderer, birdseyeServer } = require('./birdseye-lib/no-external.cjs');
+const root = path.resolve(__dirname, '..', 'prototypes', 'spike3d'), mapsDir = path.resolve(__dirname, '..', 'public', 'birdseye', 'maps');
 const types = { json: 'application/json', js: 'text/javascript', html: 'text/html' };
-const srv = http.createServer((req, res) => { const f = req.url.split('?')[0] === '/' ? path.join(root, 'index.html') : path.join(root, decodeURIComponent(req.url.split('?')[0])); fs.readFile(f, (e, d) => { if (e) { res.writeHead(404); res.end(); } else { res.writeHead(200, { 'content-type': types[f.split('.').pop()] || 'text/plain' }); res.end(d); } }); }).listen(8126);
+const srv = birdseyeServer(PORT); // the Vite build (dist/birdseye/ with dist/assets/); the page's maps are public/birdseye/maps
 let failed = 0; const check = (name, ok) => { console.log((ok ? 'PASS ' : 'FAIL ') + name); if (!ok) failed++; };
 (async () => {
   const browser = await chromium.launch({ args: ['--no-sandbox', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--enable-webgl'] });
@@ -20,11 +21,11 @@ let failed = 0; const check = (name, ok) => { console.log((ok ? 'PASS ' : 'FAIL 
     page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text().slice(0, 200)); });
     page.on('pageerror', (e) => errors.push('pageerror: ' + e.message));
     await guard(page);
-    await page.goto('http://localhost:8126' + url); await page.waitForTimeout(1200);
+    await page.goto('http://localhost:' + PORT + '' + url); await page.waitForTimeout(1200);
     return page;
   };
   const fx = (page) => page.evaluate(() => ({ s: Spike.fx.shadows, p: Spike.fx.particles, r: Spike.fx.reduced }));
-  const load = async (page, map) => { await page.setInputFiles('#file', path.join(root, 'maps', map + '.json')); await page.waitForTimeout(1500); };
+  const load = async (page, map) => { await page.setInputFiles('#file', path.join(mapsDir, map + '.json')); await page.waitForTimeout(1500); };
   // 1. Inside the editor the bar is hidden, so the keys have to work, and the choice has to survive a reload.
   let page = await open('/?embed=1'); await load(page, 'taste-showcase');
   check('the bar is hidden in the embedded page', await page.evaluate(() => getComputedStyle(document.getElementById('bar')).display === 'none'));
@@ -159,7 +160,7 @@ let failed = 0; const check = (name, ok) => { console.log((ok ? 'PASS ' : 'FAIL 
     await page.evaluate(() => Spike.fx.setReduced(true)); await page.waitForTimeout(300); check('and under Reduce motion', h1 === await hash());
     check('the viewer\'s LIGHTS table equals the catalog\'s light fields', await page.evaluate((cat) => { const T = Spike.fx.table(); return cat.every((c) => T[c.typeId] && T[c.typeId][0] === c.radius && T[c.typeId][1] === parseInt(c.color.slice(1), 16)) && Object.keys(T).length === cat.length; }, M.CATALOG.filter((c) => c.light).map((c) => ({ typeId: c.typeId, radius: c.light.radius, color: c.light.color }))));
     await page.context().close();
-    page = await open('/?embed=1'); await page.evaluate(() => localStorage.setItem('gridwalk.b3d.light', '1')); await page.goto('http://localhost:8126/?embed=1&light=0'); await page.waitForTimeout(1200); await load(page, 'taste-showcase');
+    page = await open('/?embed=1'); await page.evaluate(() => localStorage.setItem('gridwalk.b3d.light', '1')); await page.goto('http://localhost:' + PORT + '/?embed=1&light=0'); await page.waitForTimeout(1200); await load(page, 'taste-showcase');
     check('?light=0 wins over the saved choice', (await lit(page))[0] === false && !(await page.evaluate(() => Spike.fx.light)));
     await page.context().close();
     // a hall with a torch, a closed door at x = 4 and lava far to the east: the pool stops at the door, opens with it, and the lava's own cell stays black
@@ -184,7 +185,7 @@ let failed = 0; const check = (name, ok) => { console.log((ok ? 'PASS ' : 'FAIL 
     check('a level with no light source has no bake, no uv2 and no light map', await page.evaluate(() => { const lv = Spike.world.levels[0]; return lv.bake == null && lv.floorMats.every((m) => !m.lightMap) && lv.group.children.filter((c) => c.userData.terrain).every((c) => !c.geometry.attributes.uv2); }));
     await page.context().close();
     // the port of castRay gives the editor's own ray lengths, on every light of two maps
-    for (const [name, file] of [['sunken-keep', path.join(root, 'maps', 'sunken-keep.json')], ['every-object', path.join(root, 'test', 'out', 'every-object.json')]]) {
+    for (const [name, file] of [['sunken-keep', path.join(mapsDir, 'sunken-keep.json')], ['every-object', path.join(root, 'test', 'out', 'every-object.json')]]) {
       page = await open('/?embed=1'); await page.setInputFiles('#file', file); await page.waitForTimeout(2000);
       const map = M.migrate(JSON.parse(fs.readFileSync(file, 'utf8'))); for (const lv of map.levels) for (const e of lv.edges) if (e.variant === 'barred') e.variant = 'wood'; /* the viewer draws a barred door as a solid panel, so a closed one stops light here; as a wood door the editor's cast agrees with it, open or closed */ let n = 0, bad = 0; const dirs = await page.evaluate(() => Array.from({ length: 180 }, (_, j) => { const a = j / 180 * (Math.PI * 2) + 0.0123; return [Math.cos(a), Math.sin(a)]; })); // the page's own cos and sin, so only the ray cast is compared
       for (let i = 0; i < map.levels.length; i++) for (const src of (await page.evaluate((k) => Spike.fx.rays(k), i)) || []) for (let j = 0; j < 180; j++) { n++; if (M.castRay(map.levels[i], src.x, src.y, dirs[j][0], dirs[j][1], src.r) !== src.d[j]) bad++; }
@@ -194,14 +195,14 @@ let failed = 0; const check = (name, ok) => { console.log((ok ? 'PASS ' : 'FAIL 
   }
   { // 8. The lift (#100): opened from the editor's Map view (&lift=ox,oy,zoom), the overview rises from the plan the DM was looking at.
     // These pages run the way the editor runs them (a handoff in localStorage, ?from=editor&embed=1) with the frames stepped by the script, 1/60 s apart.
-    const liftMap = JSON.parse(fs.readFileSync(path.join(root, 'maps', 'greywatch-keep.json'), 'utf8')), hand = JSON.stringify({ at: 1, level: 0, json: JSON.stringify(liftMap) });
+    const liftMap = JSON.parse(fs.readFileSync(path.join(mapsDir, 'greywatch-keep.json'), 'utf8')), hand = JSON.stringify({ at: 1, level: 0, json: JSON.stringify(liftMap) });
     const VIEW = [322, 78, 23.9], Q = '/?from=editor&embed=1&lift=' + VIEW.join(',');
     const openLift = async (q, opts) => {
       const ctx = await browser.newContext(Object.assign({ viewport: { width: 1280, height: 760 } }, opts || {})), pg = await ctx.newPage();
       pg.on('pageerror', (e) => errors.push('pageerror: ' + e.message));
       await guard(pg);
       await pg.addInitScript((h) => { localStorage.setItem('gridwalk.handoff3d', h); window.__q = []; window.requestAnimationFrame = (cb) => { window.__q.push(cb); return window.__q.length; }; window.__k = 0; window.__step = (n) => { for (let i = 0; i < n; i++) { const t = 1000 + (window.__k++) * 1000 / 60, q = window.__q; window.__q = []; for (const cb of q) cb(t); } }; }, hand);
-      await pg.goto('http://localhost:8126' + q); await pg.waitForFunction(() => window.Spike && window.Spike.world, null, { timeout: 30000, polling: 50 });
+      await pg.goto('http://localhost:' + PORT + '' + q); await pg.waitForFunction(() => window.Spike && window.Spike.world, null, { timeout: 30000, polling: 50 });
       // record the camera and every level's height at the moment of each draw
       await pg.evaluate(() => { const lk = THREE.PerspectiveCamera.prototype.lookAt; THREE.PerspectiveCamera.prototype.lookAt = function (...a) { window.__cam = this; return lk.apply(this, a); }; const um = THREE.Scene.prototype.updateMatrixWorld; THREE.Scene.prototype.updateMatrixWorld = function (f) { window.__ys = Spike.world.levels.map((l) => l.group.position.y); return um.call(this, f); }; /* the renderer calls this on the scene at the start of every draw */ });
       return { ctx, pg, step: (n) => pg.evaluate((k) => window.__step(k), n) };
@@ -265,7 +266,7 @@ let failed = 0; const check = (name, ok) => { console.log((ok ? 'PASS ' : 'FAIL 
       const ctx = await browser.newContext(Object.assign({ viewport: { width: 1280, height: 760 }, reducedMotion: 'reduce' }, opts || {})), pg = await ctx.newPage();
       pg.on('console', (m) => { if (m.type() === 'error') errors.push(m.text().slice(0, 200)); }); pg.on('pageerror', (e) => errors.push('pageerror: ' + e.message));
       await guard(pg); await pg.addInitScript((h) => { if (h) localStorage.setItem('gridwalk.handoff3d', h); }, hand);
-      await pg.goto('http://localhost:8126' + (q || '/?from=editor&embed=1')); await pg.waitForFunction(() => window.Spike && window.Spike.world, null, { timeout: 30000, polling: 50 });
+      await pg.goto('http://localhost:' + PORT + '' + (q || '/?from=editor&embed=1')); await pg.waitForFunction(() => window.Spike && window.Spike.world, null, { timeout: 30000, polling: 50 });
       return { ctx, pg };
     };
     const frames = (pg, n) => pg.evaluate((k) => new Promise((r) => { let i = 0; const f = () => (++i >= k ? r() : requestAnimationFrame(f)); requestAnimationFrame(f); }), n || 3);
@@ -346,7 +347,7 @@ let failed = 0; const check = (name, ok) => { console.log((ok ? 'PASS ' : 'FAIL 
       const liftPage = async () => {
         const ctx = await browser.newContext({ viewport: { width: 1280, height: 760 } }), pg = await ctx.newPage(); pg.on('pageerror', (e) => errors.push('pageerror: ' + e.message)); await guard(pg);
         await pg.addInitScript((h) => { localStorage.setItem('gridwalk.handoff3d', h); window.__q = []; window.requestAnimationFrame = (cb) => { window.__q.push(cb); return window.__q.length; }; window.__k = 0; window.__step = (n) => { for (let i = 0; i < n; i++) { const t = 1000 + (window.__k++) * 1000 / 60, q = window.__q; window.__q = []; for (const cb of q) cb(t); } }; }, JSON.stringify(payload));
-        await pg.goto('http://localhost:8126/?from=editor&embed=1&lift=' + VIEW.join(',')); await pg.waitForFunction(() => window.Spike && window.Spike.world, null, { timeout: 30000, polling: 50 });
+        await pg.goto('http://localhost:' + PORT + '/?from=editor&embed=1&lift=' + VIEW.join(',')); await pg.waitForFunction(() => window.Spike && window.Spike.world, null, { timeout: 30000, polling: 50 });
         return { ctx, pg };
       };
       let P = await liftPage(); await P.pg.evaluate(() => window.__step(1)); let r = await rise(P.pg);
@@ -404,12 +405,11 @@ let failed = 0; const check = (name, ok) => { console.log((ok ? 'PASS ' : 'FAIL 
     { // an orc in front of the stairs up, the spiral stairs or the portal is not cut by it. The lean's TALL rule leaves connectors out (they are walked through), so index.html gives these three
       // their measured height in LEAN_TALL. For each orc on the camera's side of its connector, its ink is drawn three ways, as the review's clip check did: in the scene (A), with the orc hidden (C),
       // and alone with nothing else drawn (B, against the empty frame D). The share of its ink that the scene hides, |B != D and A == C| / |B != D|, must be at most 2 percent.
-      const HOOK3 = ';(function(){const R=THREE.WebGLRenderer;THREE.WebGLRenderer=function(p){const r=new R(p);window.__r=r;const render=r.render.bind(r);r.render=function(s,c){window.__scene=s;window.__cam=c;return render(s,c);};return r;};THREE.WebGLRenderer.prototype=R.prototype;})();';
       const ctx = await browser.newContext({ viewport: { width: 900, height: 560 }, reducedMotion: 'reduce' }), pg = await ctx.newPage(); pg.on('pageerror', (e) => errors.push('pageerror: ' + e.message)); await guard(pg);
-      await pg.route('**/vendor/three.min.js', (r) => r.fulfill({ body: fs.readFileSync(path.join(root, 'vendor', 'three.min.js'), 'utf8') + HOOK3, contentType: 'text/javascript' }));
       // the page's frame loop is replaced by a queue this script steps (as in section 8), so the pose, the standees and the camera are all from the frame just drawn when the orc is measured
       await pg.addInitScript((h) => { localStorage.setItem('gridwalk.handoff3d', h); window.__q = []; window.requestAnimationFrame = (cb) => { window.__q.push(cb); return window.__q.length; }; window.__k = 0; window.__step = (n) => { for (let i = 0; i < n; i++) { const t = 1000 + (window.__k++) * 1000 / 60, q = window.__q; window.__q = []; for (const cb of q) cb(t); } }; }, wallRaw);
-      await pg.goto('http://localhost:8126/?from=editor&embed=1'); await pg.waitForFunction(() => window.Spike && window.Spike.world, null, { timeout: 30000, polling: 50 });
+      await pg.goto('http://localhost:' + PORT + '/?from=editor&embed=1'); await pg.waitForFunction(() => window.Spike && window.Spike.world, null, { timeout: 30000, polling: 50 });
+      await hookRenderer(pg, 'scene');
       await pg.evaluate(() => window.__step(3));
       await pg.evaluate(() => { window.__cut = (wx, wz) => { // the orc standing at (wx, wz): how much of its ink the scene hides
         const r = window.__r, gl = r.getContext(), w = gl.drawingBufferWidth, h = gl.drawingBufferHeight, lv = Spike.stand.levels()[0], t = lv.types.find((q) => q.id === 'orc'), im = t.im, arr = im.instanceMatrix.array, keep = arr.slice();
@@ -455,15 +455,14 @@ let failed = 0; const check = (name, ok) => { console.log((ok ? 'PASS ' : 'FAIL 
     const fixture = (settingId) => { const W = 24, H = 18, cells = Array.from({ length: H }, () => Array.from({ length: W }, () => ({ terrainId: 'stone', passable: true, difficult: false, note: '' })));
       const edges = []; for (let x = 0; x < W; x++) edges.push({ x, y: 0, side: 'n', type: 'wall', state: null, variant: null }); for (let y = 0; y < H; y++) edges.push({ x: 0, y, side: 'w', type: 'wall', state: null, variant: null });
       return JSON.stringify({ schemaVersion: 2, id: 'map_ink_fixture', name: 'Ink fixture', settingId, gridFeetPerCell: 5, seed: 'ink', levels: [{ id: 'lvl_ink_0', name: 'Ink', elevation: 0, width: W, height: H, cells, edges, objects: [{ id: 'obj_ink_0', typeId: 'barrel', x: 4, y: 4, rotation: 0, w: 1, h: 1, props: { locked: false, trapDC: null, label: '', linkedLevelId: null, linkedObjectId: null } }], lighting: { ambient: null, fogColor: null, fogDensity: null, openSky: null } }] }); };
-    const FIX = fixture('dungeon'), HOOKI = ';(function(){const R=THREE.WebGLRenderer;THREE.WebGLRenderer=function(p){const r=new R(p);window.__r=r;const render=r.render.bind(r);r.render=function(s,c){if(!s.__quad){window.__scene=s;window.__cam=c;}return render(s,c);};return r;};THREE.WebGLRenderer.prototype=R.prototype;})();';
+    const FIX = fixture('dungeon');
     // a page whose style is put in localStorage before its own script runs (raw: the stored text, or null for no key); manual: the frame loop is a queue this script steps, always at one clock time
     const inkOpen = async (o) => {
       o = o || {}; const ctx = await browser.newContext({ viewport: { width: o.w || 1280, height: o.h || 760 }, reducedMotion: o.motion || 'reduce', deviceScaleFactor: o.dpr || 1 }), pg = await ctx.newPage();
       pg.on('pageerror', (e) => errors.push('pageerror: ' + e.message)); pg.on('console', (m) => { if (m.type() === 'error') errors.push(m.text().slice(0, 200)); }); await guard(pg);
-      await pg.route('**/vendor/three.min.js', (r) => r.fulfill({ body: fs.readFileSync(path.join(root, 'vendor', 'three.min.js'), 'utf8') + HOOKI, contentType: 'text/javascript' })); // exposes the renderer and the overview's camera for the pixel probes (the pass's own scene is left out)
       await pg.addInitScript(([raw, manual, hand, tick]) => { if (raw === null) localStorage.removeItem('gridwalk.style'); else localStorage.setItem('gridwalk.style', raw); if (hand) localStorage.setItem('gridwalk.handoff3d', hand);
         if (manual) { window.__q = []; window.requestAnimationFrame = (cb) => { window.__q.push(cb); return window.__q.length; }; window.__step = (n, t) => { for (let i = 0; i < n; i++) { const q = window.__q; window.__q = []; for (const cb of q) cb(t !== undefined ? t : tick ? 1000 + (window.__k++) * 1000 / 60 : 20000); } }; window.__k = 0; } }, [o.raw === undefined ? null : o.raw, !!o.manual, o.hand || null, !!o.tick]);
-      await pg.goto('http://localhost:8126/?embed=1' + (o.hand ? '&from=editor' : '') + (o.query || '')); await pg.waitForTimeout(1000);
+      await pg.goto('http://localhost:' + PORT + '/?embed=1' + (o.hand ? '&from=editor' : '') + (o.query || '')); await hookRenderer(pg, 'overview'); await pg.waitForTimeout(1000); // exposes the renderer and the overview's camera for the pixel probes (the pass's own scene is left out)
       if (o.hand) await pg.waitForFunction(() => window.Spike && window.Spike.world, null, { timeout: 30000, polling: 50 });
       else if (o.json !== false) { await pg.setInputFiles('#file', { name: 'ink.json', mimeType: 'application/json', buffer: Buffer.from(o.json || FIX) }); await pg.waitForTimeout(1500); }
       if (o.manual) await pg.evaluate(() => window.__step(3));
@@ -549,7 +548,7 @@ let failed = 0; const check = (name, ok) => { console.log((ok ? 'PASS ' : 'FAIL 
   if (process.argv.includes('--frames')) {
     // Average frame time over 3 seconds after a 2 second warm-up. Headless SwiftShader is software rendering: only the ratios mean anything.
     const info = {};
-    for (const m of fs.readdirSync(path.join(root, 'maps')).filter((f) => /\.json$/.test(f) && !/slots/.test(f)).map((f) => f.replace('.json', ''))) { const j = JSON.parse(fs.readFileSync(path.join(root, 'maps', m + '.json'), 'utf8')); info[m] = { cells: j.levels.reduce((a, l) => a + l.width * l.height, 0), objects: j.levels.reduce((a, l) => a + l.objects.length, 0) }; }
+    for (const m of fs.readdirSync(mapsDir).filter((f) => /\.json$/.test(f) && !/slots/.test(f)).map((f) => f.replace('.json', ''))) { const j = JSON.parse(fs.readFileSync(path.join(mapsDir, m + '.json'), 'utf8')); info[m] = { cells: j.levels.reduce((a, l) => a + l.width * l.height, 0), objects: j.levels.reduce((a, l) => a + l.objects.length, 0) }; }
     console.log('MAPS ' + JSON.stringify(info));
     const samples = Object.keys(info).filter((m) => !/showcase|every-object/.test(m)).sort((a, b) => info[b].cells - info[a].cells), big = samples[0], busy = samples.slice().sort((a, b) => info[b].objects - info[a].objects)[0]; // the most cells, and the most objects
     page = await open('/?embed=1', { reducedMotion: 'no-preference' });
@@ -567,13 +566,11 @@ let failed = 0; const check = (name, ok) => { console.log((ok ? 'PASS ' : 'FAIL 
       // frame() itself is what is timed: the standees' turn and lean (standFrame) and the draw. A, B, A, B, six rounds of six frames each; the medians decide.
       const pay = JSON.parse(fs.readFileSync(path.join(root, 'test', 'out', 'creatures.handoff.json'), 'utf8')), cmap = JSON.parse(pay.json);
       const bare = { at: pay.at, level: pay.level, json: JSON.stringify({ ...cmap, levels: cmap.levels.map((L) => ({ ...L, objects: L.objects.filter((o) => !(o.typeId in pay.creatures)) })) }) };
-      const HOOK = ';(function(){window.__px=new Uint8Array(4);const R=THREE.WebGLRenderer;THREE.WebGLRenderer=function(p){const r=new R(p);const render=r.render.bind(r);r.render=function(s,c){const o=render(s,c),gl=r.getContext();gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,window.__px);return o;};return r;};THREE.WebGLRenderer.prototype=R.prototype;})();';
-      const three = fs.readFileSync(path.join(root, 'vendor', 'three.min.js'), 'utf8') + HOOK;
       const stepped = async (hand) => {
         const ctx = await browser.newContext({ viewport: { width: 1280, height: 760 }, reducedMotion: 'reduce' }), pg = await ctx.newPage(); await guard(pg);
-        await pg.route('**/vendor/three.min.js', (r) => r.fulfill({ body: three, contentType: 'text/javascript' }));
         await pg.addInitScript((h) => { localStorage.setItem('gridwalk.handoff3d', h); window.__q = []; window.requestAnimationFrame = (cb) => { window.__q.push(cb); return window.__q.length; }; window.__k = 0; window.__step = (n) => { for (let i = 0; i < n; i++) { const t = 1000 + (window.__k++) * 1000 / 60, q = window.__q; window.__q = []; for (const cb of q) cb(t); } }; }, JSON.stringify(hand));
-        await pg.goto('http://localhost:8126/?from=editor&embed=1'); await pg.waitForFunction(() => window.Spike && window.Spike.world, null, { timeout: 30000, polling: 50 });
+        await pg.goto('http://localhost:' + PORT + '/?from=editor&embed=1'); await pg.waitForFunction(() => window.Spike && window.Spike.world, null, { timeout: 30000, polling: 50 });
+        await hookRenderer(pg, 'pixel');
         await pg.evaluate(() => { const S = Spike.state; S.target.set(15, 0, 11); S.yaw = -0.7; S.pitch = 0.9; S.dist = 36; window.__step(12); });
         return { ctx, pg };
       };

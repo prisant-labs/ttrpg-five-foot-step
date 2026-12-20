@@ -1,11 +1,12 @@
-// Browser check of the 3D spike. From the repository root: node e2e/birdseye-smoke.cjs. The page loads three.js from vendor/, and the test fails on any request to another host.
+// Browser check of the 3D spike. From the repository root: node e2e/birdseye-smoke.cjs. The page is the Vite build (dist/birdseye/, npm run build first) and imports three.js into its own script, and the test fails on any request to another host.
 // Playwright is resolved from the repo root, so run npm install there first.
+const PORT = Number(process.env.FFS_E2E_PORT) || 8123; // set FFS_E2E_PORT to run beside another script
 const { chromium } = require('playwright');
 const fs = require('fs'), path = require('path'), http = require('http');
-const { guard, assertNone } = require('./birdseye-lib/no-external.cjs');
+const { guard, assertNone, birdseyeServer } = require('./birdseye-lib/no-external.cjs');
 const root = path.resolve(__dirname, '..', 'prototypes', 'spike3d');
 fs.mkdirSync(path.join(root, 'test', 'out'), { recursive: true });
-const srv = http.createServer((req, res) => { const f = path.join(root, decodeURIComponent(req.url.split('?')[0] === '/' ? '/index.html' : req.url.split('?')[0])); fs.readFile(f, (e, d) => { if (e) { res.writeHead(404); res.end(); } else { res.writeHead(200, { 'content-type': f.endsWith('.json') ? 'application/json' : f.endsWith('.js') ? 'text/javascript' : 'text/html' }); res.end(d); } }); }).listen(8123);
+const srv = birdseyeServer(PORT); // the Vite build: dist/birdseye/ and dist/assets/ (npm run build first)
 (async () => {
   const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || undefined, args: ['--no-sandbox', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--enable-webgl'] });
   const page = await (await browser.newContext({ viewport: { width: 1280, height: 760 } })).newPage();
@@ -13,7 +14,7 @@ const srv = http.createServer((req, res) => { const f = path.join(root, decodeUR
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text().slice(0, 200)); });
   page.on('pageerror', (e) => errors.push('pageerror: ' + e.message + ' ' + (e.stack || '').split('\n').slice(1, 3).join('|')));
   await guard(page);
-  await page.goto('http://localhost:8123/'); await page.waitForTimeout(2500);
+  await page.goto('http://localhost:' + PORT + '/'); await page.waitForTimeout(2500);
   const G = (fn, a) => page.evaluate(fn, a), log = (k, v) => console.log(k + ': ' + JSON.stringify(v));
   log('over', await G(() => Spike.info()));
   await page.screenshot({ path: root + '/test/out/1-overview.png' });

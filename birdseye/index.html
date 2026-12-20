@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Five Foot Step 3D Spike</title>
+<style>
+:root {
+  /* Layout: the 3D view fills the page; a thin strip of controls floats over it. */
+  --ink: #0d1114; --panel: rgba(20,26,30,.88); --line: #33404a; --text: #ebe5d5; --muted: #9aa7ab; --brass: #d9a84a; --brass-ink: #1b1404;
+  --display: "Iowan Old Style", Palatino, Georgia, serif; --body: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; --mono: ui-monospace, Menlo, Consolas, monospace;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body { background: var(--ink); color: var(--text); font: 13px/1.4 var(--body); overflow: hidden; }
+button, select { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid #43d9e8; outline-offset: 1px; }
+[hidden] { display: none !important; }
+#gl { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+/* Inside the editor (?embed=1) the editor's own bar on the map holds the level layout, and its levels list picks the level. */
+body.embed #bar { display: none; }
+#bar { position: absolute; left: 0; right: 0; top: 0; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding: 8px 10px; background: linear-gradient(rgba(13,17,20,.9), rgba(13,17,20,0)); }
+#bar h1 { font: 600 18px/1 var(--display); margin: 0 6px 0 0; }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 5px; overflow: hidden; background: var(--panel); }
+.seg button, .btn, select { background: var(--panel); border: 1px solid var(--line); border-radius: 5px; padding: 6px 11px; cursor: pointer; }
+.seg button { border: 0; border-right: 1px solid var(--line); border-radius: 0; }
+.seg button:last-child { border-right: 0; }
+.seg button.on { background: var(--brass); color: var(--brass-ink); font-weight: 700; }
+.grow { flex: 1; }
+.btn[aria-pressed="true"] { background: var(--brass); color: var(--brass-ink); font-weight: 700; }
+#info { position: absolute; left: 10px; bottom: 34px; font: 12px/1.5 var(--mono); color: #f4efe0; text-shadow: 0 1px 2px #000, 0 0 6px #000; white-space: pre; pointer-events: none; }
+#help { position: absolute; left: 0; right: 0; bottom: 8px; text-align: center; font-size: 12px; color: #e8e2d2; text-shadow: 0 1px 2px #000, 0 0 6px #000; pointer-events: none; padding: 0 10px; }
+#prompt { position: absolute; left: 50%; bottom: 64px; transform: translateX(-50%); background: rgba(16,21,24,.88); border: 1px solid var(--brass); border-radius: 5px; padding: 7px 14px; font-weight: 600; white-space: nowrap; }
+#alert { position: absolute; left: 50%; top: 24%; transform: translateX(-50%); background: rgba(120,24,16,.9); border: 1px solid #ff9a7a; border-radius: 5px; padding: 8px 16px; font-weight: 700; white-space: nowrap; }
+#cross { position: absolute; left: 50%; top: 50%; width: 6px; height: 6px; margin: -3px 0 0 -3px; border-radius: 50%; border: 1px solid rgba(255,255,255,.7); }
+#card { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 18px 20px; max-width: min(92vw, 440px); text-align: center; }
+#card h2 { font: 600 20px/1.2 var(--display); margin: 0 0 6px; }
+#card p { margin: 0 0 12px; color: var(--muted); }
+/* The plan-to-3D lift (#100). Opened from the editor's Map view (&lift= in the address), the page starts see-through, so the editor's map stays on
+   screen until the first 3D frame is drawn and the 3D view fades in over it. The text over the view waits for the end of the lift. */
+html.lift body { background: transparent; }
+html.lift #gl { opacity: 0; }
+html.lift #info, html.lift #help { visibility: hidden; }
+/* With the Parchment ink on, the key hints take the setting's ink colour with a paper halo, so they read on the pale paper (cream with a black halo is 1.4:1 there). Tactical keeps the cream. */
+html.ink-on #info, html.ink-on #help { color: var(--ink-ink); text-shadow: 0 0 2px var(--ink-paper), 0 0 4px var(--ink-paper), 0 0 8px var(--ink-paper); }
+#photoCover { position: absolute; inset: 0; pointer-events: none; opacity: 0; }
+#dioramaStatus { position: absolute; bottom: 88px; left: 50%; transform: translateX(-50%); width: max-content; max-width: 94%; box-sizing: border-box; background: var(--panel); color: var(--text); border-radius: 5px; padding: 6px 12px; text-align: center; pointer-events: none; }
+#dioramaStatus:empty { display: none; }
+@media (max-width: 1200px) { #bFly span { display: none; } }
+</style>
+<script>if (/[?&]embed=1(&|$)/.test(location.search) && /[?&]lift=/.test(location.search)) document.documentElement.classList.add("lift");</script>
+</head>
+<body>
+<canvas id="gl" aria-label="3D view of the map"></canvas>
+<div id="bar">
+  <h1>Five Foot Step 3D</h1>
+  <div class="seg" role="group" aria-label="View"><button id="bOver" class="on" type="button">Overview</button><button id="bWalk" type="button">Walk</button></div>
+  <select id="selMap" aria-label="Map"><option value="sunken-keep">The Sunken Keep</option><option value="taste-showcase">Object showcase</option><option value="gilded-gull">The Gilded Gull</option><option value="millbrook-market">Millbrook Market</option><option value="thornwood-hollow">Thornwood Hollow (forest)</option><option value="leaning-spire">The Leaning Spire (tower)</option><option value="greywatch-keep">Greywatch Keep (castle)</option><option value="st-orrins-rest">St. Orrin's Rest (graveyard)</option></select>
+  <div class="seg" id="levels" role="group" aria-label="Level"></div>
+  <span class="grow"></span>
+  <button class="btn" id="bFly" type="button" aria-label="Fly through" aria-pressed="false" title="Fly over this level. Press again or use any key to stop.">Fly<span> through</span></button>
+  <button class="btn" id="bPhoto" type="button" title="Save a miniature photo of this level for your players.">Photo</button>
+  <button class="btn" id="bAO" type="button" aria-pressed="true" title="Soft shadows under objects and along the foot of walls (key O)">Soft shadows</button>
+  <button class="btn" id="bFX" type="button" aria-pressed="true" title="Embers and smoke above fires, and dust in the light (key P)">Particles</button>
+  <button class="btn" id="bLT" type="button" aria-pressed="true" title="Torchlight pools painted on the floors in the overview (key L)">Light</button>
+  <button class="btn" id="bExplode" type="button" title="Lay the levels out side by side">Explode</button>
+  <button class="btn" id="bLoad" type="button">Load map JSON</button>
+</div>
+<div id="photoCover" aria-hidden="true"></div>
+<div id="dioramaStatus" role="status"></div>
+<div id="info"></div>
+<div id="cross" hidden></div>
+<div id="alert" hidden></div>
+<div id="prompt" hidden></div>
+<div id="help"></div>
+<div id="card" hidden><h2 id="cardTitle"></h2><p id="cardText"></p><button class="btn" id="cardBtn" type="button">Load map JSON</button></div>
+<input id="file" type="file" accept=".json,application/json" hidden>
+<script type="module" src="../src/birdseye/main.js"></script>
+</body>
+</html>

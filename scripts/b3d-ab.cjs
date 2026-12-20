@@ -3,16 +3,20 @@
 // Usage, from the repository root:
 //   npm run b3d-ab                          the page as it is in the git ref named in scripts/b3d-ab.baseline ("main" or a commit id) against this checkout's page
 //   node scripts/b3d-ab.cjs --ref <ref>     the same, with another branch, tag or commit as the baseline (wins over the file)
-//   node scripts/b3d-ab.cjs --self          this checkout's page against itself, drawn in two separate browsers: the repeatability proof ("the page with itself")
+//   node scripts/b3d-ab.cjs --self          this checkout's built page against itself, drawn in two separate browsers: the repeatability proof ("the page with itself")
 //   node scripts/b3d-ab.cjs --baseline-dir <folder> --candidate-dir <folder> [--baseline-entry <file>] [--candidate-entry <file>]
-//                                           two builds as they are. A build is a folder that holds the page (entry default index.html) with its vendor/ and maps/ beside it.
+//                                           two builds as they are. A build is a folder that holds the page (entry default index.html) with everything the page loads.
 //   add --keep to leave the pictures in e2e/out/b3d-ab/ (they are always written there; this only stops the run from clearing the folder first)
 //
-// What "two builds" means here. Bird's-eye is one static page (prototypes/spike3d/index.html) that loads three.js from vendor/, so there is nothing to compile
-// and a "build" is a folder holding the page. The baseline is the page at a git ref (default: main), taken out with git archive into a temporary folder.
-// The candidate is this checkout's page (index.html, vendor/, maps/ copied to another temporary folder, never test/out). Each folder is served by
-// e2e/serve.cjs on FFS_E2E_PORT (default 4791) and drawn in its own browser, one after the other. When BE1 moves the page into Vite, name its build
-// folder with --candidate-dir and --candidate-entry, and keep the baseline on the BE0 commit. The shots read their maps from this checkout, not from the build.
+// What "two builds" means here. The baseline is the old page, prototypes/spike3d/index.html with its vendor/ and maps/, at a git ref (default: main, or the
+// commit in scripts/b3d-ab.baseline; the BE0 commit bf944b01 for BE1), taken out with git archive into a temporary folder. The candidate is this checkout's
+// Vite build: the whole of dist/ (birdseye/index.html, assets/ and birdseye/maps/) copied to another temporary folder, with the page at birdseye/index.html (stage R1.8
+// BE1 moved the page from one static file to ES modules under src/birdseye/). Run `npm run build` first; the script stops if dist/ is older than the sources.
+// Each folder is served by e2e/serve.cjs on FFS_E2E_PORT (default 4791) and drawn in its own browser, one after the other. The shots read their maps from this
+// checkout (public/birdseye/maps or, at an old ref, prototypes/spike3d/maps), not from the build.
+// A folder served by e2e/serve.cjs falls back to the repository's own files for a path the folder does not hold, which would let a build with a missing file
+// quietly load the checkout's copy. So every request a page makes is checked against the served folder: a request whose file is not in the folder is an error
+// and fails the run (see "request not in the served folder" below), which proves both folders are complete for everything the page loaded.
 //
 // What it draws. Twelve fixed shots across three maps (SHOTS below): the showcase map (shadows and particles each on and off, and Walk), thornwood-hollow
 // (an orbit view, moving water close up, Walk), and a small fixture made in this file with water, shallows, swamp, lava, a torch and a brazier
@@ -109,13 +113,18 @@ function buildAtRef(ref) {
   console.log('baseline: the page at ' + ref + ' (' + sha + ')');
   return path.join(dir, 'prototypes', 'spike3d');
 }
-/** This checkout's page: index.html, vendor/ and maps/ copied to a temporary folder (so test/out never rides along). */
+/** This checkout's page: the Vite build in dist/ (birdseye/, assets/), copied to a temporary folder. Stops if dist/ is missing or older than the sources. */
 function buildHere() {
-  const dir = tmp('cand'), src = path.join(ROOT, 'prototypes', 'spike3d');
-  for (const f of ['index.html', 'vendor', 'maps']) fs.cpSync(path.join(src, f), path.join(dir, f), { recursive: true });
+  const built = path.join(ROOT, 'dist', 'birdseye', 'index.html');
+  if (!fs.existsSync(built)) throw new Error('b3d-ab: dist/birdseye/index.html does not exist. Run npm run build first.');
+  const newest = (p) => { const st = fs.statSync(p); return st.isDirectory() ? Math.max(0, ...fs.readdirSync(p).map((n) => newest(path.join(p, n)))) : st.mtimeMs; };
+  const srcTime = Math.max(...['src/birdseye', 'birdseye/index.html', 'public/birdseye', 'vite.config.ts', 'package-lock.json'].map((f) => newest(path.join(ROOT, f))));
+  if (srcTime > fs.statSync(built).mtimeMs + 1000) throw new Error('b3d-ab: dist/ is older than src/birdseye, birdseye/ or public/birdseye. Run npm run build first.');
+  const dir = tmp('cand');
+  fs.cpSync(path.join(ROOT, 'dist'), dir, { recursive: true });
   const head = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: ROOT }).toString().trim();
-  const dirty = execFileSync('git', ['status', '--porcelain', '--', 'prototypes/spike3d/index.html', 'prototypes/spike3d/vendor', 'prototypes/spike3d/maps', 'src/birdseye', 'public/birdseye'], { cwd: ROOT }).toString().trim() ? ' plus uncommitted changes' : '';
-  console.log('candidate: this checkout at ' + head + dirty);
+  const dirty = execFileSync('git', ['status', '--porcelain', '--', 'src/birdseye', 'birdseye', 'public/birdseye', 'vite.config.ts', 'package.json'], { cwd: ROOT }).toString().trim() ? ' plus uncommitted changes' : '';
+  console.log('candidate: the Vite build of this checkout at ' + head + dirty + ' (dist/birdseye/index.html)');
   return dir;
 }
 function copyDir(input, label) {
@@ -132,6 +141,14 @@ const INIT = ([ink]) => {
   window.requestAnimationFrame = (cb) => { window.__q.push(cb); return window.__q.length; };
   window.__step = (n) => { for (let i = 0; i < n; i++) { const q = window.__q; window.__q = []; for (const cb of q) cb(20000); } };
 };
+/** True when the request's file is in the served folder itself (so e2e/serve.cjs did not fall back to the repository). */
+function inFolder(dir, pathname) {
+  let rel; try { rel = decodeURIComponent(pathname); } catch (e) { return false; }
+  if (rel === '/favicon.ico') return true; // the server answers it with an empty 204
+  const f = path.resolve(dir, '.' + rel);
+  if (f !== dir && !f.startsWith(dir + path.sep)) return false;
+  try { const st = fs.statSync(f); return st.isDirectory() ? fs.existsSync(path.join(f, 'index.html')) : true; } catch (e) { return false; }
+}
 async function drawBuild(dir, entry, label, outDir) {
   const server = await require('../e2e/serve.cjs').start({ root: dir });
   let browser;
@@ -144,7 +161,7 @@ async function drawBuild(dir, entry, label, outDir) {
         const pg = await ctx.newPage();
         pg.on('pageerror', (e) => result.errors.push(shot.id + ' pageerror: ' + e.message));
         pg.on('console', (m) => { if (m.type() === 'error') result.errors.push(shot.id + ' console: ' + m.text().slice(0, 200)); });
-        await pg.route('**/*', (route) => { const u = new URL(route.request().url()); if (u.hostname === '127.0.0.1' || u.hostname === 'localhost') return route.continue(); result.external.push(route.request().url()); return route.abort(); });
+        await pg.route('**/*', (route) => { const u = new URL(route.request().url()); if (u.hostname === '127.0.0.1' || u.hostname === 'localhost') { if (!inFolder(dir, u.pathname)) result.errors.push(shot.id + ': request not in the served folder: ' + u.pathname); return route.continue(); } result.external.push(route.request().url()); return route.abort(); });
         await pg.addInitScript(INIT, [!!shot.ink]);
         await pg.goto(server.url + entry + (entry.includes('?') ? '&' : '?') + 'embed=1&shadows=' + shot.shadows + '&particles=' + shot.particles);
         await pg.waitForFunction(() => window.Spike && window.Spike.fx, null, { timeout: 30000, polling: 50 });
@@ -199,18 +216,19 @@ async function diffPixels(a, b) {
   const val = (k) => { const i = args.indexOf(k); if (i < 0) return null; if (!args[i + 1] || args[i + 1].startsWith('--')) throw new Error(k + ' needs a value'); return args[i + 1]; };
   if (!args.includes('--keep')) fs.rmSync(OUT, { recursive: true, force: true });
   fs.mkdirSync(OUT, { recursive: true });
+  const BUILT_ENTRY = 'birdseye/index.html';
   let baseDir, candDir, baseEntry = val('--baseline-entry') || 'index.html', candEntry = val('--candidate-entry') || 'index.html';
   if (val('--baseline-dir') || val('--candidate-dir')) {
     if (!(val('--baseline-dir') && val('--candidate-dir'))) throw new Error('--baseline-dir and --candidate-dir go together');
     baseDir = copyDir(val('--baseline-dir'), 'base'); candDir = copyDir(val('--candidate-dir'), 'cand');
     console.log('baseline: ' + val('--baseline-dir') + '; candidate: ' + val('--candidate-dir'));
   } else if (args.includes('--self')) {
-    candDir = buildHere(); baseDir = copyDir(candDir, 'base');
+    candDir = buildHere(); baseDir = copyDir(candDir, 'base'); baseEntry = candEntry = BUILT_ENTRY;
     console.log('baseline: the same folder, drawn again (--self)');
   } else {
     const ref = val('--ref') || baselineFromFile();
     if (!val('--ref')) console.log('baseline named by scripts/b3d-ab.baseline: ' + ref);
-    baseDir = buildAtRef(ref); candDir = buildHere();
+    baseDir = buildAtRef(ref); candDir = buildHere(); candEntry = BUILT_ENTRY;
   }
   console.log('shots: ' + SHOTS.length + ', window 1280 x 760, software rendering, Reduce motion on, frames stepped by hand');
   const A = await drawBuild(baseDir, baseEntry, 'baseline', OUT);

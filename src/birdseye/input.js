@@ -1,0 +1,46 @@
+// Pointer, wheel and keyboard input, and the editor's controls.
+// Part of the Bird's-eye page (src/birdseye/). Lifted from the one-script page prototypes/spike3d/index.html in R1.8 BE1; its code is the same apart from the import and export lines, the shared context S and the lines that S replaces.
+import { S } from "./context.js";
+import { $, showLevels } from "./page.js";
+import { canvas } from "./renderer.js";
+import { FX } from "./materials.js";
+import { setFX, syncFX } from "./effects.js";
+import { interact, layout, setMode, spawn, state } from "./walk.js";
+import { endLift, leaveLift, lifting } from "./lift.js";
+
+/* ---------------- input ---------------- */
+const ptrs = new Map(); let pinch = 0;
+canvas.addEventListener("pointerdown", (ev) => { if (state.mode === "walk") { try { const p = canvas.requestPointerLock(); if (p && p.catch) p.catch(() => {}); } catch (e) { /* drag look still works */ } } ptrs.set(ev.pointerId, { x: ev.clientX, y: ev.clientY, b: ev.button }); try { canvas.setPointerCapture(ev.pointerId); } catch (e) { /* fine */ } if (ptrs.size === 2) { const [a, b] = [...ptrs.values()]; pinch = Math.hypot(a.x - b.x, a.y - b.y); } });
+canvas.addEventListener("pointermove", (ev) => {
+  const p = ptrs.get(ev.pointerId), lockedNow = document.pointerLockElement === canvas, dx = lockedNow ? ev.movementX : p ? ev.clientX - p.x : 0, dy = lockedNow ? ev.movementY : p ? ev.clientY - p.y : 0;
+  if (p) { p.x = ev.clientX; p.y = ev.clientY; }
+  if (state.mode === "walk") { if (lockedNow || p) { state.P.a += dx * 0.0026; state.P.pitch = Math.max(-1.2, Math.min(1.2, state.P.pitch - dy * 0.0022)); } return; }
+  if (!p) return;
+  if (ptrs.size === 2) { const [a, b] = [...ptrs.values()], d = Math.hypot(a.x - b.x, a.y - b.y); if (pinch) state.dist = Math.max(4, Math.min(120, state.dist * pinch / d)); pinch = d; return; }
+  if (p.b === 2) { const s = state.dist * 0.0016, cy = Math.cos(state.yaw), sy = Math.sin(state.yaw); state.target.x += (sy * dx + cy * dy) * s; state.target.z += (-cy * dx + sy * dy) * s; }
+  else { state.yaw += dx * 0.006; state.pitch = Math.max(0.12, Math.min(1.5, state.pitch + dy * 0.005)); }
+});
+const up = (ev) => { ptrs.delete(ev.pointerId); pinch = 0; };
+canvas.addEventListener("pointerup", up); canvas.addEventListener("pointercancel", up);
+canvas.addEventListener("wheel", (ev) => { ev.preventDefault(); if (state.mode !== "walk") state.dist = Math.max(4, Math.min(120, state.dist * Math.exp(ev.deltaY * 0.0012))); }, { passive: false });
+canvas.addEventListener("contextmenu", (ev) => ev.preventDefault());
+function key(ev, down) {
+  if (ev.target && /INPUT|SELECT|TEXTAREA/.test(ev.target.tagName)) return;
+  const k = ev.key.length === 1 ? ev.key.toLowerCase() : ev.key;
+  if (down && k === "Tab") { ev.preventDefault(); setMode(state.mode === "walk" ? "over" : "walk"); return; }
+  if (down && !ev.repeat && !ev.ctrlKey && !ev.metaKey && !ev.altKey && k === "l") { setFX("light", !FX.light); return; }
+  if (down && !ev.repeat && !ev.ctrlKey && !ev.metaKey && !ev.altKey && (k === "o" || k === "p")) { setFX(k === "o" ? "ao" : "particles", !FX[k === "o" ? "ao" : "particles"]); return; } // work in the overview and in walk mode
+  if (state.mode !== "walk") return;
+  if (down && k === "e" && !ev.repeat) interact();
+  state.keys[k] = down;
+  if (["w", "a", "s", "d", "e", " ", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(k)) ev.preventDefault();
+}
+window.addEventListener("keydown", (ev) => key(ev, true)); window.addEventListener("keyup", (ev) => key(ev, false));
+window.addEventListener("blur", () => { state.keys = {}; });
+$("bOver").onclick = () => setMode("over"); $("bWalk").onclick = () => setMode("walk");
+S.onLevels = () => { if (lifting && !lifting.back && (state.explode > 1) !== S.sideBySide) endLift(); state.explode = S.sideBySide ? 3 : 1; /* a real change of layout ends the lift (the editor's echo of the same layout on load does not) */ $("bExplode").textContent = S.sideBySide ? "Stack" : "Explode"; if (S.world) layout(); };
+S.onLevel = (i) => { if (!S.world || i < 0 || i >= S.world.levels.length) return; if (lifting && !lifting.back && i !== state.level) endLift(); state.level = i; /* another level ends the lift: its plan pose was the old level's (the editor's echo of the same level on load does not) */ if (state.mode === "walk") spawn(); layout(); };
+S.onLevels();
+$("bAO").onclick = () => setFX("ao", !FX.ao); $("bFX").onclick = () => setFX("particles", !FX.particles); $("bLT").onclick = () => setFX("light", !FX.light); S.onLightKey = () => { if (lifting && !lifting.back) endLift(); setFX("light", !FX.light); }; S.onLeave = leaveLift; syncFX(); // the L key pressed in the editor is a key too: it skips the lift
+$("bExplode").onclick = () => { S.sideBySide = !S.sideBySide; showLevels(); };
+document.addEventListener("click", (ev) => { const b = ev.target.closest && ev.target.closest("button, select"); if (b && b.tagName === "BUTTON") b.blur(); });
