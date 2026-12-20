@@ -1,3 +1,11 @@
+import { CATALOG, CATALOG_BY_ID, COUNTERPART, GRID_FEET, MAX_SIZE, SETTING_BY_ID, TERRAIN_BY_ID, VOID_BRUSH, catalogFor, cellsEqual, clamp, clampObject, clone, creatureLabel, edgeValid, edgesEqual, effSize, eraseIsEmpty, eraseTargetAt, eraseTargets, findObject, getCell, getEdge, getSetting, inBounds, isAutoLabel, levelBelow, locateObject, makeCell, makeEdge, makeLevel, makeObject, nearestEdge, objectAt, uid } from "../core/model";
+import { Library } from "../core/library";
+import { History } from "../core/history";
+import { Generators } from "../core/generators";
+import { Render2D } from "./render2d";
+import { Raycaster } from "./raycaster";
+import { UI } from "./ui";
+
 /* ======================================================================
    SECTION: EDITOR
    Editor state, tools and pointer input. All map changes go through
@@ -953,3 +961,5 @@ const Editor = (() => {
     enterFirstPerson, leaveFirstPerson, walkStart, syncWalk, dirtyAll: () => { dirtyAll(); invalidate(); },
   };
 })();
+
+export { Bus, Editor, TOOLS };

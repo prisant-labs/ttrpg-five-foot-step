@@ -18,7 +18,7 @@ This document says how Five Foot Step is built, for a reader who has not seen th
 
 Five Foot Step is two apps and one viewer that share one save format.
 
-- The **phase 1 editor** is the product. Nine plain JavaScript files and one HTML file are joined end to end into a single HTML file. It has no dependencies, no build tools beyond `cat`, and makes no network requests.
+- The **phase 1 editor** is the product. It is ES modules in `src/core/` and `src/editor/` that Vite builds into `dist/`: an `index.html` and one JavaScript file in `assets/`. It has no dependencies at run time beyond that bundle, and makes no network requests. (The one-file build was retired in R1.4 C1, the owner's OD-12 answer on 2026-12-19.)
 - The **React phase 2 app** was retired in R1.3 F4. The core modules, their types and `nav.ts` stay in `src/`.
 - The **Bird's-eye viewer** is a separate three.js page. The editor shows it in a frame on the website.
 
@@ -28,7 +28,7 @@ All three read the same map: one plain JSON object with no renderer in it. Four 
 
 ```mermaid
 flowchart TB
-    legacy["<b>legacy/</b><br/>one plain-JS section<br/>(editor)"]
+    editor["<b>src/editor/</b><br/>five editor modules<br/>and the page entry"]
     core["<b>src/core/</b><br/>model, library, history and<br/>generators modules"]
     tests["<b>tests/</b><br/>Vitest"]
     src["<b>src/</b><br/>core types and nav.ts"]
@@ -36,8 +36,8 @@ flowchart TB
     protos["<b>prototypes/</b><br/>Bird's-eye viewer<br/>and Style Lab"]
     site["<b>_site/</b><br/>the website"]
 
-    legacy -- "vite build makes<br/>the section a module" --> dist
-    core -- "imported by<br/>the joined module" --> dist
+    editor -- "vite build<br/>bundles them" --> dist
+    core -- "imported by<br/>the editor modules" --> dist
     core --> tests
     core --> src
     dist -- "build-site" --> site
@@ -156,7 +156,7 @@ Section 16 lists these in full. Section 17 describes a proposed plan that would 
 
 | Path | What it holds |
 |---|---|
-| `legacy/` | The phase 1 editor's one section file that is not a module yet (`03-editor.js`). |
+| `legacy/` | Empty since R1.5 S5: every editor section is a module now. The folder is deleted in R1.5 S6. |
 | `src/core/` | The four core modules, `gridwalk-core.js` (their re-exports), the hand-written TypeScript contract, and `nav.ts`. |
 | `tests/` | Vitest unit tests, with pinned fingerprints, the map sweep and the frozen content list. |
 | `e2e/` | Playwright scripts, and `reference/` screenshots. |
@@ -171,7 +171,7 @@ Section 16 lists these in full. Section 17 describes a proposed plan that would 
 
 ### The phase 1 source files
 
-The page shell is `index.html` at the repository root. The nine sections run in the order below: four are modules in `src/core/`, four are modules in `src/editor/` (`04-render2d.js` became `src/editor/render2d.js`, `05-raycaster.js` became `src/editor/raycaster.js`, `07-ui.js` became `src/editor/ui.js`, and `08-io.js` became `src/editor/io.js`), and one is a file in `legacy/` that the build turns into a module. The page loads `src/editor/main.js`, which holds the last lines of the old `08-io.js` and runs after every module. The raycaster runs before the joined section, because the joined module imports it, and the UI and IO run after it. Line and byte counts are from 2026-12-14, before the move, except the rows of the four peeled modules, which were counted after their moves, and `head.html` and `foot.html` no longer exist (their content is in `index.html`).
+The page shell is `index.html` at the repository root. The nine sections run in the order below, and every one is a module: four in `src/core/`, and five in `src/editor/` (`03-editor.js` became `src/editor/editor.js`, `04-render2d.js` became `render2d.js`, `05-raycaster.js` became `raycaster.js`, `07-ui.js` became `ui.js`, and `08-io.js` became `io.js`). The `legacy/` folder holds no section any more. The page loads `src/editor/main.js`, which holds the last lines of the old `08-io.js` and runs after every module. The bodies run in the order Render2D, Raycaster, Editor, UI, IO, then `main.js`. Line and byte counts of the five rows in `src/editor/` were measured with `wc -lc` on 2026-12-20, at the commit of the pull request that moved the last of them (R1.5 S5), so each of those rows counts the file as it is now, including its import lines and its export line. The other rows (the four core files) are from 2026-12-14, before their move. `head.html` and `foot.html` no longer exist (their content is in `index.html`).
 
 | File | Lines | Bytes | Public object | Role |
 |---|---|---|---|---|
@@ -179,12 +179,12 @@ The page shell is `index.html` at the repository root. The nine sections run in 
 | `01-model.js` | 1,178 | 93,431 | Top-level names, and `Model` | Schema, floors, settings, catalog, edges, sight, migration. |
 | `01b-library.js` | 154 | 18,630 | `Library` | Prebuilt rooms and scenes, and their recipe language. |
 | `02-history.js` | 109 | 4,441 | `createHistory`, `History` | Undo and redo as ops. |
-| `03-editor.js` | 955 | 57,883 | `Bus`, `Editor` | Editor state, tools, pointer input, selection, clipboard, levels. |
-| `src/editor/render2d.js` (was `04-render2d.js`) | 1,999 | 188,803 | `Render2D` | Canvas 2D drawing: icons, floor patterns, four styles, creature figures. |
-| `src/editor/raycaster.js` (was `05-raycaster.js`) | 1,664 | 149,015 | `Raycaster` | First person: textures, pictures of objects, doors, hazards, sound. |
+| `src/editor/editor.js` (was `03-editor.js`) | 965 | 58,593 | `Bus`, `Editor`, `TOOLS` | Editor state, tools, pointer input, selection, clipboard, levels. |
+| `src/editor/render2d.js` (was `04-render2d.js`) | 2,361 | 210,052 | `Render2D` | Canvas 2D drawing: icons, floor patterns, four styles, creature figures. |
+| `src/editor/raycaster.js` (was `05-raycaster.js`) | 1,927 | 163,663 | `Raycaster` | First person: textures, pictures of objects, doors, hazards, sound. |
 | `06-generators.js` | 946 | 91,489 | `Generators` | Seeded generators, sample maps, share links. |
-| `src/editor/ui.js` (was `07-ui.js`) | 1,951 | 161,153 | `UI` | Panels, dialogs, menus, shortcuts, the Bird's-eye bridge. |
-| `src/editor/io.js` (was `08-io.js`) | 738 | 48,809 | `IO`, `start()` | Save, load, export, autosave, standees, self-check, start-up. Its last lines (the `window.Gridwalk` assignment and the block that calls `start`) moved unchanged into `src/editor/main.js`, and the `})();` that closed the old wrapper function was dropped. |
+| `src/editor/ui.js` (was `07-ui.js`) | 1,950 | 161,130 | `UI` | Panels, dialogs, menus, shortcuts, the Bird's-eye bridge. |
+| `src/editor/io.js` (was `08-io.js`) | 739 | 48,832 | `IO`, `start()` | Save, load, export, autosave, standees, self-check, start-up. Its last lines (the `window.Gridwalk` assignment and the block that calls `start`) moved unchanged into `src/editor/main.js`, and the `})();` that closed the old wrapper function was dropped. |
 | `foot.html` | 3 | 26 | None | The closing `</script>`, `</body>` and `</html>`. Counted on 2026-12-19. |
 
 The four **core files** are `src/core/model.js` (was `01-model.js`), `library.js` (`01b-library.js`), `history.js` (`02-history.js`) and `generators.js` (`06-generators.js`). They touch no page elements, which is why they can run outside a browser.
@@ -286,13 +286,13 @@ Section 7 covers it.
 
 `npm run build` makes the editor with Vite into `dist/`: an `index.html` and one JavaScript file in `assets/`, with relative paths. The page loads its script as a module, so it needs the website or a local server and does not open from disk (`file:`).
 
-`scripts/vite-sections.mjs` is a Vite plugin. It replaces the empty `src/editor/entry.js` with the joined module: one `import` line for each core module (naming the core names the joined sections use), one `import` line each for `src/editor/render2d.js` (R1.5 S1), `src/editor/raycaster.js` (R1.5 S2), `src/editor/io.js` (R1.5 S3) and `src/editor/ui.js` (R1.5 S4), then `03-editor.js` byte for byte, with no wrapper function (a module is strict already) and nothing cut, and last the line `export { Bus, Editor, IO, TOOLS, UI };`. The export line is there because `src/editor/raycaster.js`, `src/editor/io.js` and `src/editor/ui.js` import those names from `./entry` and use them only when a function runs. That is an import cycle, which ES modules allow, because neither module reads them while the page loads. (`IO` is imported from `./io` and `UI` from `./ui`, and both are exported again, so `src/editor/raycaster.js` and `src/editor/main.js` keep the imports they had.) The page itself loads `src/editor/main.js` (R1.5 S3), which imports `./io` first. The order of its import lines, and of `src/editor/io.js`'s and `src/editor/ui.js`'s, makes the module bodies run in the old order: Render2D, Raycaster, Editor, UI, IO, then the lines of `main.js`. `ui.js` must be entered before `./entry`, and it enters `./entry` before `./raycaster`. `tests/index-html.test.ts` checks that order. The old one-file build (`build-legacy.sh`, `head.html`, `foot.html`) was deleted in R1.4 C1. `npm run check:size` measures `dist/` against `size-budget.json`.
+`scripts/vite-sections.mjs` is a Vite plugin, and since R1.5 S5 it joins nothing. It replaces the empty `src/editor/entry.js` with a re-export hub: one `import` line each for `src/editor/editor.js` (R1.5 S5, for `Bus`, `Editor` and `TOOLS`), `src/editor/io.js` (R1.5 S3) and `src/editor/ui.js` (R1.5 S4), then the line `export { Bus, Editor, IO, TOOLS, UI };`. The hub has no statement of its own and uses no core name, so it imports nothing from `src/core/`. The export line is there because `src/editor/raycaster.js`, `src/editor/io.js` and `src/editor/ui.js` import those names from `./entry` and use them only when a function runs. That is an import cycle, which ES modules allow, because none of them reads those names while the page loads. (`IO` is imported from `./io` and `UI` from `./ui`, and both are exported again, so `src/editor/raycaster.js` and `src/editor/main.js` keep the imports they had.) The page itself loads `src/editor/main.js` (R1.5 S3), which imports `./io` first. The order of its import lines, and of the import lines of `src/editor/io.js`, `src/editor/ui.js`, `src/editor/editor.js` and the hub, makes the module bodies run in the old order: Render2D, Raycaster, Editor, UI, IO, then the lines of `main.js`. `ui.js` must be entered before `./entry`, it enters `./entry` before `./raycaster`, and `./entry` enters `./editor` first, which enters `./raycaster` before its own body runs. `tests/index-html.test.ts` checks that order. The hub, the plugin and `src/editor/entry.js` are deleted in R1.5 S6, and the modules then import one another directly. The old one-file build (`build-legacy.sh`, `head.html`, `foot.html`) was deleted in R1.4 C1. `npm run check:size` measures `dist/` against `size-budget.json`.
 
 ### One shared scope
 
-Everything the build joins is one module, so every top-level name in the joined section is visible to the code after it. The four core modules are outside it: the joined module imports the core names it uses at the top.
+Since R1.5 S5 no section is joined: every section is a module with its own scope, and a name reaches another module only through an `import`. The four core modules and the five modules of `src/editor/` each end with one `export { ... }` line. The sections were one shared scope until then, and the five modules still import one another in cycles (through `./entry`) for names they use only when a function runs.
 
-Eight public objects are made the same way. A section wraps its code in a function and returns the object. `03-editor.js` makes two of them, `Bus` and `Editor`.
+Eight public objects are made the same way. A section wraps its code in a function and returns the object. `src/editor/editor.js` makes two of them, `Bus` and `Editor`.
 
 ```js
 const Editor = (() => {
@@ -302,9 +302,9 @@ const Editor = (() => {
 })();
 ```
 
-The model and history sections are the exceptions. They declare their names directly in the shared scope.
+The model and history sections are the exceptions. They declare their names directly at the top of their module.
 
-A later section refers to an earlier one by its bare name. An earlier section may also call a later one, but only from inside a function that runs after the page has loaded. `Editor` calls `UI.toast(...)` and `Raycaster.noteOp(...)` that way.
+A module refers to another by an imported name. Where two modules import each other, the name is used only from inside a function that runs after the page has loaded, never while the page loads. `Editor` calls `UI.toast(...)` and `Raycaster.noteOp(...)` that way.
 
 ### Start-up
 
@@ -580,7 +580,7 @@ The viewer shares the editor's Reduce motion preference by reading the same stor
 The four core files are ES modules: `src/core/model.js`, `library.js`, `history.js` and `generators.js`. Each imports the names it needs from the others at its top and ends with one `export { ... }` line. `src/core/gridwalk-core.js` is four hand-written `export { ... } from` lines naming the 63 names the old generated copy exported; `src/core/index.ts` re-exports it, and T11 (types complete) deletes it.
 
 - `src/core/gridwalk-core.d.ts` is hand-written. It is the TypeScript form of the schema v2 contract.
-- A new name that tests or phase 2 use needs a line in `gridwalk-core.js` and the `.d.ts` edited. A new name that only the editor's sections use needs the module's `export` line and `CORE_IMPORTS` in `scripts/vite-sections.mjs`.
+- A new name that tests or phase 2 use needs a line in `gridwalk-core.js` and the `.d.ts` edited. A new name that only the editor modules use needs the core module's `export` line and an `import` line in the editor module that uses it (`tests/index-html.test.ts` checks that every name an editor module imports from `../core/` is on that export line).
 
 ### The views
 
@@ -665,7 +665,7 @@ These come from [AGENTS.md](../AGENTS.md). The right-hand column says what enfor
 Three conventions protect byte-level checks.
 
 - **Line endings are LF**, set in `.gitattributes`. The drift check compares bytes.
-- **No formatter or linter rewrites `legacy/`.** The editor's output is checked byte for byte.
+- **No formatter or linter rewrites the moved editor files.** `npm run check:move` compares each moved file with its old `legacy/` text byte for byte. The `legacy/` folder is gone after R1.5 S6.
 - **New content rows go in marked blocks.** Each parallel work lane appends above its own end marker, so lanes merge without conflicts.
 
 ## 15. Names kept from the working name
