@@ -6,10 +6,10 @@ Battle map editor with a first-person walkthrough, for a tabletop game master. T
 
 ## Two apps in one repo
 
-- **Phase 1 editor** (`legacy/`): the finished tool. Four of its nine sections (the data core) are ES modules in `src/core/`, four more (`render2d.js`, `raycaster.js`, `io.js`, `ui.js`) are ES modules in `src/editor/`, where `main.js` is the page's entry, and the other one (`03-editor.js`) is a plain-JS file in `legacy/` that Vite makes into a module. Vite builds them into `dist/` (an `index.html` and one JavaScript file in `assets/`, all relative paths). This is what gets used at the table, and what the website serves. It is no longer one self-contained file: the owner answered OD-12 on 2026-12-19 with "stop building the one-file copy", so the one-file build is gone. Do not add a framework or an external request to it, and no build step beyond the Vite build.
+- **Phase 1 editor** (`src/editor/`, with the data core in `src/core/`): the finished tool. Four of its nine sections (the data core) are ES modules in `src/core/`, the other five (`editor.js`, `render2d.js`, `raycaster.js`, `io.js`, `ui.js`) are ES modules in `src/editor/`, where `main.js` is the page's entry. Nothing is joined any more: `legacy/` holds no section (the folder goes in R1.5 S6). Vite builds them into `dist/` (an `index.html` and one JavaScript file in `assets/`, all relative paths). This is what gets used at the table, and what the website serves. It is no longer one self-contained file: the owner answered OD-12 on 2026-12-19 with "stop building the one-file copy", so the one-file build is gone. Do not add a framework or an external request to it, and no build step beyond the Vite build.
 - **The TypeScript side** (`src/`): the data core's TypeScript contract (`gridwalk-core.d.ts`), `nav.ts`, and the editor's entry module. The React, PixiJS and React Three Fiber app was retired in R1.3 F4 (nothing in it shipped). `three` stays for Bird's-eye.
 
-Both share one data core: the real ES modules `src/core/model.js`, `library.js`, `history.js` and `generators.js`. The editor's joined module imports from them, and `src/core/gridwalk-core.js` (four hand-written `export ... from` lines, deleted in T11) is the one door the tests reach them through.
+Both share one data core: the real ES modules `src/core/model.js`, `library.js`, `history.js` and `generators.js`. The editor's modules import from them, and `src/core/gridwalk-core.js` (four hand-written `export ... from` lines, deleted in T11) is the one door the tests reach them through.
 
 ## Commands
 
@@ -41,14 +41,14 @@ Browser tests use Playwright. Either `npx playwright install chromium` once, or 
 src/core/model.js        schema, floors (TERRAINS), settings (SETTINGS), objects (CATALOG), migrate()
 src/core/library.js      prebuilt rooms and scenes (PREFABS) and their recipe language
 src/core/history.js      undo and redo as before/after ops
-legacy/03-editor.js      tools, selection, clipboard, levels, prebuilt stamping
+src/editor/editor.js     tools, selection, clipboard, levels, prebuilt stamping  (was legacy/03-editor.js)
 src/editor/render2d.js   Canvas 2D: icons (ICONS), floor patterns, Tactical / Parchment / Painted styles
 src/editor/raycaster.js  first person: textures, sprites (SPRITES), doors, hazards
 src/core/generators.js   seeded map generators and sample maps
 src/editor/ui.js         panels, dialogs, shortcuts  (was legacy/07-ui.js)
 src/editor/io.js         save, load, export, autosave, the in-app self-check, start()  (was legacy/08-io.js)
 src/editor/main.js       the page's entry: window.Gridwalk and the call to start(), runs last
-index.html              the page's HTML and CSS; it loads src/editor/main.js, which imports src/editor/entry.js, which joins the one legacy/ section still left
+index.html              the page's HTML and CSS; it loads src/editor/main.js, which imports src/editor/entry.js, a re-export hub the build fills in (R1.5 S6 deletes it)
 src/core/                the four core modules + gridwalk-core.js (re-exports) + hand-written types (gridwalk-core.d.ts) + nav.ts
 tests/                   vitest             e2e/            Playwright scripts
 e2e/serve.cjs            the local server every phase 1 browser script opens the editor from

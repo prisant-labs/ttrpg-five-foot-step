@@ -1,6 +1,6 @@
-// Prints the joined sections and the gate for a repository root (default: the current folder).
+// Prints the joined sections (none since R1.5 S5) and the gate for a repository root (default: the current folder).
 //   node tests/section-deps/cli.mjs <root>
-// The root needs a legacy/ folder, and src/ for any module a layout has peeled.
+// The root needs src/ for any module a layout has peeled.
 // Node 22.18 or later runs the TypeScript module directly. Run it from the repository, so that rolldown is found.
 import { audit, fsSource } from "./audit.ts";
 

@@ -1,4 +1,4 @@
-// Small synthetic editors in the three layouts, built from one set of section bodies.
+// Small synthetic editors in each layout of LAYOUTS below, built from one set of section bodies.
 // The same code in a different layout must give the same gate lines, so each layout is generated, not written by hand.
 import { posix } from "node:path";
 import { ROLES, type Role } from "./audit";
@@ -30,6 +30,7 @@ export const LAYOUTS: Record<string, Role[]> = {
   "IO peeled": ROLES.map((r) => r.role).filter((r) => r !== "Editor" && r !== "UI"),
   // The state after R1.5 S4: the UI is a module too, and the Editor is the only section still joined.
   "UI peeled": ROLES.map((r) => r.role).filter((r) => r !== "Editor"),
+  // The state after R1.5 S5 (and the state of the repository): the Editor is a module too, nothing is joined, and legacy/ holds no section.
   "fully modular": ROLES.map((r) => r.role),
 };
 

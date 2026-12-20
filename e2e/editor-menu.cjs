@@ -13,7 +13,7 @@ require('fs').mkdirSync('e2e/out', { recursive: true });
 const E2E = require('./browser.cjs');
 const { PNG } = require('pngjs');
 const fs = require('fs'), path = require('path');
-const TOOLS = (0, eval)(fs.readFileSync('legacy/03-editor.js', 'utf8').match(/const TOOLS = (\[[\s\S]*?\n\]);/)[1]);
+const TOOLS = (0, eval)(fs.readFileSync('src/editor/editor.js', 'utf8').match(/const TOOLS = (\[[\s\S]*?\n\]);/)[1]);
 let failed = 0;
 const check = (name, ok, detail) => { console.log((ok ? 'PASS' : 'FAIL') + ': ' + name + (detail !== undefined ? ' (' + (typeof detail === 'string' ? detail : JSON.stringify(detail)) + ')' : '')); if (!ok) failed++; };
 
