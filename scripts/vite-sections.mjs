@@ -3,7 +3,7 @@
 // are real modules in src/core/ now, and the joined module imports from them the names the sections use. The section files are not changed.
 // The joined text runs at the top level of the module (a module is strict already, so no wrapper function and no "use strict" are needed). The
 // plugin adds the import lines and one export line, because src/editor/entry.js is empty on disk, and it cuts nothing: the "})();" that closed
-// the old wrapper left with 08-io.js (stage R1.5 S3), and the "})();" that ends 07-ui.js closes the UI function, so it stays. The export line
+// the old wrapper left with 08-io.js (stage R1.5 S3). Since S4 only legacy/03-editor.js is joined, and it is the last one: S5 peels it. The export line
 // (JOINED_EXPORTS) lets the peeled modules import the names they use at call time from "./entry", which makes an import cycle that ES modules
 // allow (stage R1.5 S2). Since S3, src/editor/main.js is the page's entry and the module that runs last (see the comment at its top).
 import fs from "node:fs";
@@ -12,9 +12,9 @@ import path from "node:path";
 const ROOT = path.resolve(import.meta.dirname, "..");
 
 /** The editor sections still joined from legacy/, in the order they run. The four core sections are modules in src/core/. */
-const SECTION_FILES = ["legacy/03-editor.js", "legacy/07-ui.js"];
+const SECTION_FILES = ["legacy/03-editor.js"];
 
-/** The names the five sections use from each core module (found with check:imports on the joined text; tests/index-html.test.ts keeps it complete). */
+/** The names the sections use from each core module (found with check:imports on the joined text; tests/index-html.test.ts keeps it complete). */
 export const CORE_IMPORTS = {
   model: ["CATALOG", "CATALOG_BY_ID", "CATEGORIES", "COUNTERPART", "DEFAULT_SIZE", "DOOR_STATES", "DOOR_VARIANTS", "EDGE_TYPES", "GRID_FEET", "MAX_SIZE", "Model", "SCHEMA_VERSION", "SETTINGS", "SETTING_BY_ID", "SETTING_GROUPS", "TERRAINS", "TERRAIN_BY_ID", "VOID_BRUSH", "WINDOW_VARIANTS", "castRay", "catalogFor", "cellsEqual", "clamp", "clampObject", "clone", "creatureLabel", "edgeKey", "edgeValid", "edgesEqual", "effSize", "eraseIsEmpty", "eraseTargetAt", "eraseTargets", "feetBetween", "findObject", "flicker", "getCell", "getEdge", "getSetting", "inBounds", "isAutoLabel", "isConnector", "levelBelow", "locateObject", "makeCell", "makeEdge", "makeLevel", "makeMap", "makeObject", "measureFeet", "measureSquares", "migrate", "nearestEdge", "objectAt", "objectLayer", "playerView", "radiusCells", "roundTripOk", "serialize", "setEdge", "uid"],
   library: ["Library"],
@@ -27,14 +27,17 @@ export const EDITOR_IMPORTS = {
   render2d: ["Render2D"],
   raycaster: ["Raycaster"],
   io: ["IO"],
+  ui: ["UI"],
 };
 
 /**
  * The names that peeled modules import from "./entry" (the joined module's own file), for use at call time. Each peel adds the names it needs.
- * Bus, Editor and UI are declared in the joined sections. IO is imported from ./io (EDITOR_IMPORTS) and exported again, so raycaster.js keeps
- * the import it had before IO moved (stage R1.5 S3), and dependency-cruiser sees no import cycle between raycaster.js and io.js, as it sees none between raycaster.js and the sections.
+ * Bus, Editor and TOOLS are declared in the joined section. IO is imported from ./io and UI from ./ui (EDITOR_IMPORTS) and exported again, so raycaster.js
+ * and main.js keep the imports they had before IO and UI moved (stage R1.5 S3 and S4), and ui.js takes IO from here instead of from ./io. io.js imports UI from ./ui (for the running order),
+ * so ui.js importing io.js too would be a cycle that dependency-cruiser sees (npm run check:deps); through this file it sees none, because the file is empty on disk.
+ * TOOLS joined the list in S4, because ui.js uses it (at call time).
  */
-export const JOINED_EXPORTS = ["Bus", "Editor", "IO", "UI"];
+export const JOINED_EXPORTS = ["Bus", "Editor", "IO", "TOOLS", "UI"];
 
 export function sectionFiles() {
   return [...SECTION_FILES];

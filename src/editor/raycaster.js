@@ -1751,7 +1751,7 @@ const Raycaster = (() => {
   function build() {
     const stage = document.getElementById("stage");
     wrap = document.createElement("div"); wrap.id = "fpWrap"; wrap.hidden = true;
-    wrap.innerHTML = '<canvas id="fp" aria-label="First person view"></canvas><div id="fpTop"></div><canvas id="fpMini" width="170" height="170" aria-label="Minimap"></canvas><div id="fpCross"></div><div id="fpAlert" hidden></div><div id="fpPrompt" hidden></div><div id="fpMouse" hidden></div><div id="fpHelp"></div>'; // the bar on the map (07-ui.js) shows WASD, E, Esc and ?; fpHelp has the rest
+    wrap.innerHTML = '<canvas id="fp" aria-label="First person view"></canvas><div id="fpTop"></div><canvas id="fpMini" width="170" height="170" aria-label="Minimap"></canvas><div id="fpCross"></div><div id="fpAlert" hidden></div><div id="fpPrompt" hidden></div><div id="fpMouse" hidden></div><div id="fpHelp"></div>'; // the bar on the map (ui.js) shows WASD, E, Esc and ?; fpHelp has the rest
     stage.append(wrap);
     cv = wrap.querySelector("#fp"); applySmooth(); ctx = cv.getContext("2d"); hudTop = wrap.querySelector("#fpTop"); hudPrompt = wrap.querySelector("#fpPrompt"); hudAlert = wrap.querySelector("#fpAlert"); hudMouse = wrap.querySelector("#fpMouse"); mini = wrap.querySelector("#fpMini");
     hudHelp = wrap.querySelector("#fpHelp"); applyMouseText();
