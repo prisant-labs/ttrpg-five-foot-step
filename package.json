@@ -34,19 +34,11 @@
     "sweep:update": "vitest run tests/map-sweep.test.ts -u"
   },
   "dependencies": {
-    "@react-three/fiber": "^9.8.2",
-    "pixi.js": "^8.23.0",
-    "react": "^19.3.1",
-    "react-dom": "^19.3.1",
-    "three": "^0.187.0",
-    "zustand": "^5.1.0"
+    "three": "^0.187.0"
   },
   "devDependencies": {
     "@types/node": "^26.6.11",
-    "@types/react": "^19.3.3",
-    "@types/react-dom": "^19.3.0",
     "@types/three": "^0.187.0",
-    "@vitejs/plugin-react": "^6.3.1",
     "@vitest/coverage-v8": "^5.1.2",
     "dependency-cruiser": "18.9.1",
     "fast-check": "^4.11.0",
