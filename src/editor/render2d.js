@@ -1,3 +1,5 @@
+import { CATALOG, CATALOG_BY_ID, SETTINGS, TERRAINS, TERRAIN_BY_ID, castRay, clamp, effSize, findObject, getCell, getEdge, getSetting, isConnector, measureFeet, measureSquares, objectLayer, radiusCells } from "../core/model";
+
 /* ======================================================================
    SECTION: RENDER2D
    Draws a level to a 2D canvas from the model plus a view. Style is a view
@@ -2355,3 +2357,5 @@ const Render2D = (() => {
   return { draw, drawBackground, renderLevel, drawOverlay, measureLabel, createCache, renderToCanvas, thumb, stamp, STYLES, ICONS, terrainColor, hash, mix, rgbOf,
     kit: { ramp, band, bands, bbox, body, ground, roundPath, cache: kitCacheTools, FIGS, FEATS, figure, mapPainter, figFails: () => figFails } };
 })();
+
+export { Render2D };

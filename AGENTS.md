@@ -42,12 +42,12 @@ src/core/model.js        schema, floors (TERRAINS), settings (SETTINGS), objects
 src/core/library.js      prebuilt rooms and scenes (PREFABS) and their recipe language
 src/core/history.js      undo and redo as before/after ops
 legacy/03-editor.js      tools, selection, clipboard, levels, prebuilt stamping
-legacy/04-render2d.js    Canvas 2D: icons (ICONS), floor patterns, Tactical / Parchment / Painted styles
+src/editor/render2d.js   Canvas 2D: icons (ICONS), floor patterns, Tactical / Parchment / Painted styles
 legacy/05-raycaster.js   first person: textures, sprites (SPRITES), doors, hazards
 src/core/generators.js   seeded map generators and sample maps
 legacy/07-ui.js          panels, dialogs, shortcuts
 legacy/08-io.js          save, load, export, autosave, the in-app self-check
-index.html              the page's HTML and CSS; it loads src/editor/entry.js, which joins the five legacy/ sections
+index.html              the page's HTML and CSS; it loads src/editor/entry.js, which joins the four legacy/ sections still left
 src/core/                the four core modules + gridwalk-core.js (re-exports) + hand-written types (gridwalk-core.d.ts) + nav.ts
 tests/                   vitest             e2e/            Playwright scripts
 e2e/serve.cjs            the local server every phase 1 browser script opens the editor from

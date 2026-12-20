@@ -208,7 +208,11 @@ export function audit(source: Source): Audit {
     const imp = s.imports.get(name);
     if (s.top.has(name)) o = s;
     else if (imp) o = resolveImport(s.file, imp.spec, imp.imported) || (imp.spec.startsWith(".") && !resolveFile(s.file, imp.spec) ? joinedOwner.get(imp.imported) || null : null);
-    else if (s.kind === "joined") o = joinedOwner.get(name) || null;
+    else if (s.kind === "joined") {
+      // A name owned by a joined section is in the shared scope. A name owned by an application section that was peeled out reaches the joined file through
+      // the import line scripts/vite-sections.mjs adds at build time (the legacy files themselves are not edited), so it is found by what the module exports.
+      o = joinedOwner.get(name) || sections.find((m) => m.kind === "module" && !m.core && m.exportNames.has(name)) || null;
+    }
     ownerCache.set(key, o);
     return o;
   };
