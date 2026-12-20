@@ -328,7 +328,7 @@ kbd { font: 10px/1 var(--font-mono); color: var(--muted); }
 @container (max-width: 480px) {
   .mb-tool span, .mb-choice i + b, .mb-choice canvas + b, .mb-choice svg + b { display: none; }
 }
-/* The map's own ring shows only when Tab reached it (class set in 07-ui.js), never for a click or a focus the page gave it. */
+/* The map's own ring shows only when Tab reached it (class set in src/editor/ui.js), never for a click or a focus the page gave it. */
 #stage.kbmap::after { content: ""; position: absolute; inset: 0; z-index: 2; pointer-events: none; border: 3px solid var(--signal); box-shadow: inset 0 0 0 1px rgba(10,14,16,.75); }
 #stage.dropping::after { content: "Drop a map file to load it"; position: absolute; inset: 12px; border: 2px dashed var(--signal); border-radius: 8px;
   display: grid; place-items: center; background: rgba(16,21,24,.8); font: 600 20px var(--font-display); pointer-events: none; }

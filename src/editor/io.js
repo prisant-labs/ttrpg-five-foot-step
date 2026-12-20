@@ -3,7 +3,8 @@ import { Library } from "../core/library";
 import { createHistory } from "../core/history";
 import { Generators } from "../core/generators";
 import { Render2D } from "./render2d";
-import { Bus, Editor, UI } from "./entry";
+import { UI } from "./ui";
+import { Bus, Editor } from "./entry";
 import { Raycaster } from "./raycaster";
 
 /* ======================================================================

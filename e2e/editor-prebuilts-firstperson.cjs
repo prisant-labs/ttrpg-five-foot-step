@@ -63,7 +63,7 @@ const E2E = require('./browser.cjs');
   let failures = 0;
   const check = (name, cond, extra) => { console.log((cond ? 'PASS ' : 'FAIL ') + name + (cond ? '' : ' ' + JSON.stringify(extra))); if (!cond) failures++; };
   // Every page opens over HTTP. p1 (opts.hosted) is told it runs inside a hosting viewer, the way the editor's own check does (window.claude is set, see shareBase() in
-  // legacy/07-ui.js): the Share link then points at the public site and the dialog says so. These are the two Share link checks that a file: page used to hold (R1.3 F3;
+  // src/editor/ui.js): the Share link then points at the public site and the dialog says so. These are the two Share link checks that a file: page used to hold (R1.3 F3;
   // the owner's answer to OD-12 ends the one-file copy opened from disk). p1 is the source of q1-share-dialog.png.
   const open = async (hash, setup, opts) => {
     const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } }), pg = await ctx.newPage(), dialogs = [];
