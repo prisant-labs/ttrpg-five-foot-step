@@ -15,6 +15,14 @@ Every stage of [the modernization run plan](../2026-12-13-modernization-run.md) 
 - **What it proves.** The core gives the same 158 pinned maps (104 in `generators.json` and 54 in `settings-new.json`). The unit sweep of 3,354 maps finds no new failure. `gen-ab` covers the 2,526 maps of the base settings. Saves migrate as before. (start line, 2026-12-18)
 - **What it cannot see.** Anything drawn. Anything in the editor's interface.
 
+### P1a (generators, commit against commit)
+
+- **Command.** `npm run gen-ab`. Give it a ref argument to compare another commit.
+- **Pass.** The last line prints `0 different`.
+- **What it proves.** Every base setting over the map-sweep matrix gives the same map, ids included, with the old core and with the new one.
+- **What it cannot see.** Maps outside the sweep matrix, and anything that is not generated.
+- **Note.** From C1 in stage R1.4 it builds the core at each commit before it compares (X-3). It stops with an error when either side fails to load or an export is missing.
+
 ### P2 (first person, frame by frame)
 
 - **Command.** `npm run fp-ab`.
@@ -42,7 +50,7 @@ Every stage of [the modernization run plan](../2026-12-13-modernization-run.md) 
 
 ### P5 (size)
 
-- **Command.** `npm run build-legacy` until stage R1.3 (the flip). `npm run check:size` after.
+- **Command.** `npm run build-legacy` until F3 in stage R1.3 (the flip). From F3, `npm run check:size`. The one-file build stops being used at F3 and is deleted at C1. (GO-7)
 - **Pass.** Under the budget. The pull request states the size before and after.
 - **Note.** Until R1.3 the budget is 1,500,000 bytes for the one file, as D15 (size budget) sets. From R1.3 the budget is per entry, in `size-budget.json`, set from a measurement plus 15 percent.
 
@@ -59,7 +67,7 @@ Stage R1.2 (spike) tries each of these. Stage R1.3 lands them, each with a test 
 ### P7 (dependency rules)
 
 - **Command.** `npm run check:deps`.
-- **Pass.** No folder imports what section 2.1 of the plan forbids. No import cycle exists outside the allowlist. From stage R1.7, no file outside `src/platform/` uses the listed browser features.
+- **Pass.** No folder imports what section 2.1 of the plan forbids. No import cycle exists outside the allowlist. From stage R1.7, no file outside `src/platform/` uses the listed browser features. That rule runs through oxlint's restricted-globals and restricted-properties rules inside `npm run check:deps`. (GO-13)
 - **Planted defect.** An import from `src/core/` into `src/editor/`.
 
 ### M1 (move proof)
@@ -105,8 +113,8 @@ Stage R1.2 (spike) tries each of these. Stage R1.3 lands them, each with a test 
 | Change | Proofs |
 |---|---|
 | A harness change that must not alter the editor | P1 to P5, and a sha256 of the built file equal to the one built from the pull request's merge base |
-| A section moved into a module | M1, M2, P1 to P7 |
-| A file converted to TypeScript | M3, P1 to P7 |
+| A section moved into a module | M1, M2, P1 to P7, and P1a when the section is a core file |
+| A file converted to TypeScript | M3, P1 to P7, and P1a when the file is a core file |
 | A split at a pure seam | The moved-lines check, P1 to P7 |
 | A platform-layer move | The seam tests from R1.1, the contract tests, P1 to P7 |
 | A Bird's-eye change that should not alter the picture | B1, and P1 to P7 for the editor |

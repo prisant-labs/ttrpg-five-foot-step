@@ -15,7 +15,7 @@ One outline per stage of [the modernization run plan](../../2026-12-13-moderniza
 9. **The orchestrator does the outward steps itself**: opening the pull request, waiting for CI, running the merge check, merging and reporting. No subagent merges.
 10. **A pull request that waits for the owner's yes is parked, not abandoned.** Every short report names it and what it holds up. It does not hold the `package.json` slot. After the yes it is rebased, its lockfile is regenerated with `npm install`, and its proofs are run again before the merge.
 11. **Allow-files are frozen.** The allow-files of proofs M1 and M3 are written in F1. No later agent edits one. A pull request that needs a new entry stops and reports.
-12. **The run stops after R1.2 (spike).** No stage past it starts, in any lane, until the owner's go is quoted in the state file. The owner decided this on 2026-12-14.
+12. **The run stops after R1.2 (spike).** No stage past it starts, in any lane, until the owner's go is quoted in the state file. The owner decided this on 2026-12-14. (Satisfied on 2026-12-19: the owner's go for all of Run 1 is quoted in the state file.)
 
 ## Model routing
 

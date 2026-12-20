@@ -2,6 +2,8 @@
 
 > **Amended on 2026-12-18.** Read [the amendments](amendments-2026-12-18.md) before this file. Every row there that names this stage, or one of its pull requests, applies. Where the two differ, the amendments win.
 
+> **Corrected at the go on 2026-12-19.** Rows GO-17 and GO-19 of [the amendments](amendments-2026-12-18.md) changed this file. Where they differ from the text below, they win.
+
 Plan: [stage R1.11](../../2026-12-13-modernization-run.md#r111-documents-and-release), and section 7 for the reports. Shared rules: [README.md](README.md).
 
 ## Shape
@@ -28,8 +30,8 @@ return out
 
 | Role | Model | Effort | Count | Job |
 |---|---|---|---|---|
-| Writer, agent-facing documents | sonnet | medium | 1 | `AGENTS.md`, `docs/TESTING.md`, `docs/FIRST-PERSON.md`, `docs/SCHEMA.md`, `docs/RELEASING.md`, the add-content skill, `.claude/plab-ship.local.md`, the pull request template |
-| Writer, owner-facing documents | sonnet | medium | 1 | `README.md`, `CHANGELOG.md`, `docs/ROADMAP.md`, `docs/TRANSITION.md`, `docs/HISTORY.md`, `docs/BACKLOG.md`, `docs/learn/editor-structure/README.md` |
+| Writer, agent-facing documents | sonnet | medium | 1 | `AGENTS.md`, `docs/TESTING.md`, `docs/FIRST-PERSON.md`, `docs/SCHEMA.md`, `docs/RELEASING.md`, `docs/ARCHITECTURE.md`, the add-content skill, `.claude/plab-ship.local.md`, the pull request template |
+| Writer, owner-facing documents | sonnet | medium | 1 | `README.md`, `CHANGELOG.md`, `docs/ROADMAP.md`, `docs/TRANSITION.md`, `docs/HISTORY.md`, `docs/BACKLOG.md`, `docs/learn/editor-structure/README.md`, `prototypes/README.md` |
 | Reference checker | haiku | low | 2 | Every path, command, script name and issue number in the changed documents |
 
 ## Brief text
@@ -54,9 +56,9 @@ return out
 
 ## The orchestrator's own steps
 
-1. Run the search from the plan's acceptance criterion 1 and compare the hits with the allowed list.
-2. Walk the plan's Run 1 outcome list. Run each line's command. Paste the output into the release document.
-3. Write `docs/releases/v<next>.md`: what the DM gains; what the codebase gains; which claims a person checked. It ends with the owner's release checklist: the hand checks nothing automated covers, including opening Bird's-eye in a new tab in Safari.
+1. Run the search from the plan's acceptance criterion 1 and compare the hits with the allowed list. The allowed history records are `docs/FEATURES.md` line 745, `docs/releases/`, `docs/research/` and the released entries of `CHANGELOG.md`. (GO-17)
+2. Walk the plan's Run 1 outcome list. Run each line's command. Paste the output into the release document. For frame parity, run `node scripts/fp-ab.cjs --ref <start-sha>` and paste both commit ids it prints. Plain `npm run fp-ab` compares with `main` or the baseline file, and could compare the release with itself (V-8, release evidence).
+3. Write `docs/releases/v<next>.md`: what the DM gains; what the codebase gains; which claims a person checked. It ends with the owner's release checklist: the hand checks nothing automated covers, including opening Bird's-eye in a new tab in Safari. Because the one-file copy is gone (OD-12 answered "without"), the release notes say that the editor no longer comes as one file to open from disk, and where the DM opens it instead: the website, or a copy served locally. OD-16 (the editor's address) is asked again before the release.
 4. Finish `_local/runs/<date>-modernization/run-report.md`, and run the session-report skill.
 5. Follow steps 1 to 3 of `docs/RELEASING.md` to prepare the release pull request.
 6. **Stop.** The tag, the GitHub release and the site publish each need the owner's yes. List every merge of the run with its undo tag in the final message.

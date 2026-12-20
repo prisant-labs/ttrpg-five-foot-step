@@ -2,6 +2,8 @@
 
 > **Amended on 2026-12-18.** Read [the amendments](amendments-2026-12-18.md) before this file. Every row there that names this stage, or one of its pull requests, applies. Where the two differ, the amendments win.
 
+> **Corrected at the go on 2026-12-19.** Rows GO-13 and GO-19 of [the amendments](amendments-2026-12-18.md) changed this file. Where they differ from the text below, they win.
+
 Plan: [stage R1.7](../../2026-12-13-modernization-run.md#r17-platform-layer), and section 2.2 for the capability table. Shared rules: [README.md](README.md).
 
 ## Shape
@@ -26,18 +28,19 @@ The L0 invocation has nine agents at most. If the challenger returns more than s
 
 | Id | Branch | Moves behind the interface |
 |---|---|---|
-| L0 | `feat/platform-interface` | Nothing yet. Adds `src/platform/types.ts` and `tests/platform-contract.ts`. |
+| L0 | `feat/platform-interface` | Nothing yet. Adds `src/platform/types.ts`, `tests/platform-contract.test.ts` (vitest, the default runner for `tests/**/*.test.ts`) and `e2e/editor-platform-contract.cjs`. The second file is added to `e2e/run-suite.cjs` and runs the contract in Chromium, Firefox and WebKit. (GO-13, the contract tests) |
 | L1 | `feat/platform-storage` | Preferences and the autosave slot |
 | L2 | `feat/platform-files` | Open, Save, PNG export, drag and drop |
 | L3 | `feat/platform-rest` | Clipboard, the Bird's-eye window, the share address, the start-up link, outside links, the pointer-lock flag |
-| L4 | `feat/platform-guard` | The rule in `scripts/check-deps.mjs`; the desktop stub; the build-time choice of adapter |
+| L4 | `feat/platform-guard` | The restricted-globals and restricted-properties rules of oxlint, wired into `npm run check:deps`; the desktop stub; the build-time choice of adapter |
 
 ## Brief text
 
 **Designer.**
 - GOAL: One TypeScript interface that covers every row of the capability table, and a contract test suite that any adapter must pass.
-- RULES: No browser type appears in the interface: no `File`, no `Blob`, no `Window`. Use bytes, text and plain objects. Preferences and the autosave slot are synchronous in the interface, because the editor relies on `localStorage` throwing inside the click when the disk is full. Opening the Bird's-eye window and writing to the clipboard start inside the click that asked, with no `await` first, because Safari refuses them otherwise. Files, the map library and sign-in return promises. The start-up link parser accepts a key it does not know and reports it, so a later optional chunk can claim it. The interface serves Run 2 and Run 3 too: include the library store and the sign-in start and callback as types now, with no implementation.
-- WHY: The web adapter must behave exactly as the editor does today. The desktop adapter comes two runs later and must fit without changing the editor again.
+- RULES: No browser type appears in the interface: no `File`, no `Blob`, no `Window`. Use bytes, text and plain objects. Preferences and the autosave slot are synchronous in the interface, because the editor relies on `localStorage` throwing inside the click when the disk is full. Opening the Bird's-eye window and writing to the clipboard start inside the click that asked, with no `await` first, because Safari refuses them otherwise. Files, the map library and sign-in return promises. The start-up link parser accepts a key it does not know and reports it, so a later optional chunk can claim it. The interface also serves the accounts plan (proposed, not approved) and Run 3 (not approved). Include the library store and the sign-in start and callback as optional types now, with no implementation.
+- DECISION TO WRITE DOWN: The Bird's-eye page keeps `gridwalk.*` keys in `localStorage`. Decide whether `src/birdseye/` is exempt from the `localStorage` rule or routes its storage through the platform layer, and write the decision down. L4's rule follows it.
+- WHY: The web adapter must behave exactly as the editor does today. The desktop adapter comes in Run 3 (the desktop app, not approved yet) and must fit without changing the editor again.
 
 **Challenger.**
 - GOAL: Concrete cases where this interface fails on the desktop or changes behaviour on the web.
@@ -47,11 +50,11 @@ The L0 invocation has nine agents at most. If the challenger returns more than s
 **Implementer, L1 to L3.**
 - GOAL: Move the named call sites behind the interface. On the web, nothing changes.
 - RULES: The web adapter contains today's code, moved. The storage keys do not change. `shareBase()` keeps its exact logic on the web. The seam tests in `e2e/editor-seams.cjs` are not to be edited; if one fails, the move changed behaviour.
-- PROOFS: The seam tests. The contract tests in Chromium, Firefox and WebKit. They include a storage stub that throws `QuotaExceededError`, and a spy that shows `window.open` and each clipboard write start before the method returns. P1 to P7.
+- PROOFS: The seam tests in `e2e/editor-seams.cjs`, including G2's cold start from the storage the released 0.6.0 editor wrote (V-3, old autosaves). The contract tests in Chromium, Firefox and WebKit. They include a storage stub that throws `QuotaExceededError`, and a spy that shows `window.open` and each clipboard write start before the method returns. P1 to P7.
 
 **Implementer, L4.**
-- GOAL: `npm run check:deps` fails when a file outside `src/platform/` uses `localStorage`, `navigator.clipboard`, `window.open`, a download link or `location.hash`. `src/platform/index.ts` selects the adapter from a build-time value, so the web bundle holds no desktop code.
-- PROOFS: A planted `localStorage` call in `src/editor/ui.ts` fails the check. A search of the built web bundle finds no desktop adapter name.
+- GOAL: `npm run check:deps` fails when a file outside `src/platform/` uses `localStorage`, `navigator.clipboard`, `window.open`, a download link or `location.hash`. The spike found that oxlint's `no-restricted-globals` and `no-restricted-properties` rules enforce this, not dependency-cruiser (S-B11). L4 adds both rules to the oxlint configuration and wires that run into `npm run check:deps`, so proof P7 keeps its command. The rules follow L0's decision about `src/birdseye/`. (GO-13) `src/platform/index.ts` selects the adapter from a build-time value, so the web bundle holds no desktop code.
+- PROOFS: A planted `localStorage` call in `src/editor/ui.ts` fails the check. A search of the built web bundle finds no desktop adapter name. The G2 cold-start test and the seam tests in `e2e/editor-seams.cjs` pass, as they do for L1 to L3 (GO-19, V-3).
 
 ## Gates
 
