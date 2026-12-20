@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { sectionSource } from "./helpers/section-source";
 import { describe, expect, it } from "vitest";
 import { CATALOG_BY_ID, Generators, Library, SETTINGS, catalogFor, effSize } from "../src/core";
 
@@ -28,7 +28,7 @@ describe("Sewers pump house", () => {
 
   it("keeps the pack out of room themes, cave decorations, generator sites and older recipes", () => {
     // ROOMS and CAVE_DECOR are private. Check the generator source without publishing test-only hooks.
-    const generators = readFileSync("legacy/06-generators.js", "utf8");
+    const generators = sectionSource("Generators");
     for (const id of [...ids, "pump_house"]) expect(generators).not.toContain(id);
     for (const recipe of Library.PREFABS.filter(p => p.id !== "pump_house")) {
       const used = recipe.ops.split(";").map(step => step.trim().split(/\s+/)[0]);

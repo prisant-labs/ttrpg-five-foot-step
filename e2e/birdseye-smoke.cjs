@@ -1,9 +1,9 @@
-// Browser check of the 3D spike. From this folder: node test/run.cjs. The page loads three.js from vendor/, and the test fails on any request to another host.
+// Browser check of the 3D spike. From the repository root: node e2e/birdseye-smoke.cjs. The page loads three.js from vendor/, and the test fails on any request to another host.
 // Playwright is resolved from the repo root, so run npm install there first.
 const { chromium } = require('playwright');
 const fs = require('fs'), path = require('path'), http = require('http');
-const { guard, assertNone } = require('./no-external.cjs');
-const root = __dirname.replace(/[\\/]test$/, '');
+const { guard, assertNone } = require('./birdseye-lib/no-external.cjs');
+const root = path.resolve(__dirname, '..', 'prototypes', 'spike3d');
 fs.mkdirSync(path.join(root, 'test', 'out'), { recursive: true });
 const srv = http.createServer((req, res) => { const f = path.join(root, decodeURIComponent(req.url.split('?')[0] === '/' ? '/index.html' : req.url.split('?')[0])); fs.readFile(f, (e, d) => { if (e) { res.writeHead(404); res.end(); } else { res.writeHead(200, { 'content-type': f.endsWith('.json') ? 'application/json' : f.endsWith('.js') ? 'text/javascript' : 'text/html' }); res.end(d); } }); }).listen(8123);
 (async () => {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { CATALOG_BY_ID, DOOR_VARIANTS, Generators, SETTINGS, WINDOW_VARIANTS, canonical, createHistory, edgeBlocksMove, edgeBlocksSight, getEdge, makeCell, makeEdge, makeLevel, makeMap, migrate, playerView, serialize, setEdge } from "../src/core/gridwalk-core.js";
-import type { GridMap } from "../src/core/gridwalk-core";
+import { CATALOG_BY_ID, DOOR_VARIANTS, Generators, SETTINGS, WINDOW_VARIANTS, canonical, createHistory, edgeBlocksMove, edgeBlocksSight, getEdge, makeCell, makeEdge, makeLevel, makeMap, migrate, playerView, serialize, setEdge } from "../src/core";
+import type { GridMap } from "../src/core";
 
 /** A small map with one edge of each new kind, plus the plain window and the old doors. */
 function sampleMap(): GridMap {
