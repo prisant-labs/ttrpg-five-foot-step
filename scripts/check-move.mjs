@@ -97,10 +97,9 @@ for (const entry of (allow.entries || []).filter((e) => e.legacy === legacyPath)
   if (tail.length > legacyLines.length || slice.some((l, i) => l !== tail[i])) fail(`allow entry ${entry.id}: the last ${tail.length} lines of ${legacyPath} at ${ref} are not the lines the entry removes`);
   legacyLines = legacyLines.slice(0, legacyLines.length - tail.length);
   const movedTo = path.resolve(opts.root, entry.movedTo);
-  if (fs.existsSync(movedTo)) {
-    if (!fs.readFileSync(movedTo, "utf8").includes(entry.movedLines.join("\n"))) fail(`allow entry ${entry.id}: ${entry.movedTo} does not hold these lines verbatim, in this order:\n  ` + entry.movedLines.join("\n  "));
-    notes.push(`allow entry ${entry.id}: ${entry.movedLines.length} moved lines found verbatim in ${entry.movedTo}`);
-  } else notes.push(`allow entry ${entry.id}: ${entry.movedTo} does not exist yet, so the moved lines were not checked`);
+  if (!fs.existsSync(movedTo)) fail(`allow entry ${entry.id}: ${entry.movedTo} does not exist (looked in ${movedTo}), so the moved lines are not anywhere. The lines the entry removes must be moved, not dropped`);
+  if (!fs.readFileSync(movedTo, "utf8").includes(entry.movedLines.join("\n"))) fail(`allow entry ${entry.id}: ${entry.movedTo} does not hold these lines verbatim, in this order:\n  ` + entry.movedLines.join("\n  "));
+  notes.push(`allow entry ${entry.id}: ${entry.movedLines.length} moved lines found verbatim in ${entry.movedTo}`);
 }
 const legacyBody = legacyLines.join("\n");
 

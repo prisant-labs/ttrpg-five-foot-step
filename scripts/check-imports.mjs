@@ -21,7 +21,8 @@ const repo = path.resolve(here, "..");
 const OXLINT = path.join(repo, "node_modules", "oxlint", "bin", "oxlint");
 const CONFIG = path.join(repo, "config", "oxlintrc.json");
 const DEFAULT_DIRS = ["src/core", "src/editor"];
-const SKIP = (name) => name === "gridwalk-core.js" || name.endsWith(".d.ts");
+const SKIPPED = new Set(["src/core/gridwalk-core.js", "src/core/gridwalk-core.d.ts"]); // exact paths relative to the root; the same name in another folder is linted
+const MODULE_FILE = /\.(js|mjs|cjs|ts|mts|cts|tsx)$/;
 
 const argv = process.argv.slice(2);
 let root = process.cwd();
@@ -38,7 +39,8 @@ function expand(target) {
   if (fs.statSync(abs).isFile()) return [abs];
   return fs.readdirSync(abs, { withFileTypes: true }).flatMap((e) => {
     if (e.isDirectory()) return expand(path.join(target, e.name));
-    return /\.(js|mjs|ts)$/.test(e.name) && !SKIP(e.name) ? [path.join(abs, e.name)] : [];
+    const rel = path.relative(root, path.join(abs, e.name)).split(path.sep).join("/");
+    return MODULE_FILE.test(e.name) && !SKIPPED.has(rel) ? [path.join(abs, e.name)] : [];
   });
 }
 

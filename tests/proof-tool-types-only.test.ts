@@ -55,6 +55,9 @@ describe("check:types-only (M3)", () => {
     fs.appendFileSync(ts, "export enum Size { Small, Large }\n");
     const r = run(ts);
     expect(r.code).toBe(1);
+    // Strip mode refuses an enum outright. Transform mode would turn it into code and fail later, as a syntax-tree difference instead.
+    expect(r.out).toContain("Node cannot strip its types");
+    expect(r.out).toMatch(/enum is not supported in strip-only mode/);
   });
 
   it("passes a change listed in an allow-file, and the real allow-file lists nothing", () => {

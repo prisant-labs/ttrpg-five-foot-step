@@ -80,6 +80,23 @@ describe("check:move allow entry for S3 (the end of legacy/08-io.js)", () => {
     expect(r.code).toBe(0);
   });
 
+  it("fails when src/editor/main.js does not exist, so the removed lines are not anywhere", () => {
+    const root = tmp(); // an empty folder: no src/editor/main.js
+    const r = run([path.join(fixtures, "modules", "io.js"), "--legacy-root", legacyRoot, "--root", root]);
+    expect(r.code).toBe(1);
+    expect(r.out).toMatch(/allow entry S3-io-tail: src\/editor\/main\.js does not exist/);
+  });
+
+  it("fails when the end of the legacy file is not the lines the entry removes", () => {
+    const root = withMain();
+    const legacy = tmp();
+    fs.cpSync(legacyRoot, legacy, { recursive: true });
+    replaceOnce(path.join(legacy, "legacy", "08-io.js"), "if (hot && typeof hot.ready", "if (hot && typeof hot.Ready");
+    const r = run([path.join(fixtures, "modules", "io.js"), "--legacy-root", legacy, "--root", root]);
+    expect(r.code).toBe(1);
+    expect(r.out).toMatch(/are not the lines the entry removes/);
+  });
+
   it("fails when one character of a moved line differs in main.js", () => {
     const root = withMain();
     replaceOnce(path.join(root, "src", "editor", "main.js"), "hot.ready(start)", "hot.ready(Start)");

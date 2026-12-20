@@ -63,6 +63,35 @@ describe("check:imports (M2)", () => {
   });
 });
 
+describe("check:imports file coverage (M2)", () => {
+  it("lints a .cjs module: a free browser name not on the list fails", () => {
+    const dir = copyFixture();
+    fs.writeFileSync(path.join(dir, "helper.cjs"), "module.exports = () => matchMedia('(min-width: 1px)').matches;\n");
+    const r = check(dir);
+    expect(r.code).toBe(1);
+    expect(r.out).toMatch(/FAIL helper\.cjs/);
+    expect(r.out).toMatch(/matchMedia/);
+  });
+
+  it("lints a gridwalk-core.js in another folder, and skips only src/core/gridwalk-core.js and its .d.ts", () => {
+    const dir = copyFixture();
+    const bad = "export const wide = () => matchMedia('(min-width: 1px)').matches;\n";
+    fs.mkdirSync(path.join(dir, "other"));
+    fs.writeFileSync(path.join(dir, "other", "gridwalk-core.js"), bad);
+    const r = check(dir);
+    expect(r.code).toBe(1);
+    expect(r.out).toMatch(/FAIL other\/gridwalk-core\.js/);
+    // the exact generated paths stay skipped, even with a defect in them
+    const clean2 = copyFixture();
+    fs.mkdirSync(path.join(clean2, "src", "core"), { recursive: true });
+    fs.writeFileSync(path.join(clean2, "src", "core", "gridwalk-core.js"), bad);
+    fs.writeFileSync(path.join(clean2, "src", "core", "gridwalk-core.d.ts"), "export declare const x: number;\nexport const wide = () => matchMedia('x');\n");
+    const s = check(clean2);
+    expect(s.out).toContain("check:imports passed: 2 modules");
+    expect(s.code).toBe(0);
+  });
+});
+
 describe("oxlint globals list (M2 rule that matters)", () => {
   it("names no section-owned name, computed from the legacy section files", () => {
     const run = spawnSync(process.execPath, [path.join(repo, "scripts", "lib", "section-names.mjs")], { cwd: repo, encoding: "utf8" });
