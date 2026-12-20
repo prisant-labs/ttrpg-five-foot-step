@@ -19,7 +19,7 @@ This document says how Five Foot Step is built, for a reader who has not seen th
 Five Foot Step is two apps and one viewer that share one save format.
 
 - The **phase 1 editor** is the product. Nine plain JavaScript files and one HTML file are joined end to end into a single HTML file. It has no dependencies, no build tools beyond `cat`, and makes no network requests.
-- The **phase 2 app** is a paused rebuild on Vite, React, TypeScript, PixiJS and React Three Fiber. It is far from parity.
+- The **React phase 2 app** was retired in R1.3 F4. Only the generated core, its types and `nav.ts` remain in `src/`.
 - The **Bird's-eye viewer** is a separate three.js page. The editor shows it in a frame on the website.
 
 All three read the same map: one plain JSON object with no renderer in it. Four of the nine phase 1 files hold the data logic and touch no page elements. Those four are copied into one generated module, which the phase 2 app and the unit tests import.
@@ -31,7 +31,7 @@ flowchart TB
     legacy["<b>legacy/</b><br/>five plain-JS sections<br/>(editor, 2D, first person, UI, IO)"]
     core["<b>src/core/</b><br/>model, library, history and<br/>generators modules"]
     tests["<b>tests/</b><br/>Vitest"]
-    src["<b>src/</b><br/>React, PixiJS and<br/>React Three Fiber"]
+    src["<b>src/</b><br/>core types and nav.ts"]
     dist["<b>dist/</b><br/>the phase 1 editor,<br/>built by Vite"]
     protos["<b>prototypes/</b><br/>Bird's-eye viewer<br/>and Style Lab"]
     site["<b>_site/</b><br/>the website"]
@@ -108,7 +108,7 @@ The reasons come from [HISTORY.md](HISTORY.md).
 | Part | Technology | Version in `package.json` |
 |---|---|---|
 | Phase 1 editor | Plain JavaScript, Canvas 2D, Web Audio. No libraries. | Not applicable |
-| Phase 2 app | React, zustand, PixiJS, three with React Three Fiber | `^19.3.1`, `^5.1.0`, `^8.23.0`, `^0.187.0` with `^9.8.2` |
+| Bird's-eye on the current three.js | three | `^0.187.0` |
 | Bird's-eye viewer | three.js r128, the `three-r128` npm alias (a copy also stays in `prototypes/spike3d/vendor/` until R1.8 BE4) | `0.128.0`, pinned in `package.json` |
 | Build | Vite, TypeScript, a shell script | `^8.4.1`, `^7.1.2` |
 | Unit tests | Vitest, fast-check | `^5.1.2`, `^4.11.0` |
@@ -158,8 +158,6 @@ Section 16 lists these in full. Section 17 describes a proposed plan that would 
 |---|---|
 | `legacy/` | The phase 1 editor's five section files that are not modules yet. |
 | `src/core/` | The four core modules, `gridwalk-core.js` (their re-exports), the hand-written TypeScript contract, and `nav.ts`. |
-| `src/store.ts` | The phase 2 app's one zustand store. |
-| `src/render2d/`, `src/render3d/` | The phase 2 app's PixiJS view and React Three Fiber view. |
 | `tests/` | Vitest unit tests, with pinned fingerprints, the map sweep and the frozen content list. |
 | `e2e/` | Playwright scripts, and `reference/` screenshots. |
 | `scripts/` | Build, sync, site assembly and comparison helpers. |
@@ -257,7 +255,7 @@ typeId x y [rot] [words]  an object
 
 ### `02-history.js`
 
-`createHistory()` returns the undo engine. The phase 1 editor uses one shared instance, `History`. The phase 2 store makes its own.
+`createHistory()` returns the undo engine. The phase 1 editor uses one shared instance, `History`.
 
 There are seven op types. Each carries a before value `a` and an after value `b`, and `null` means absent.
 
@@ -573,7 +571,7 @@ The viewer does not see edits. It shows the map as it was at the last Refresh.
 
 The viewer shares the editor's Reduce motion preference by reading the same storage key. It keeps its own three preferences under `gridwalk.b3d.`.
 
-## 10. The phase 2 app (`src/`)
+## 10. The shared core in `src/`
 
 ### How the core gets there
 
@@ -582,26 +580,15 @@ The four core files are ES modules: `src/core/model.js`, `library.js`, `history.
 - `src/core/gridwalk-core.d.ts` is hand-written. It is the TypeScript form of the schema v2 contract.
 - A new name that tests or phase 2 use needs a line in `gridwalk-core.js` and the `.d.ts` edited. A new name that only the editor's sections use needs the module's `export` line and `CORE_IMPORTS` in `scripts/vite-sections.mjs`.
 
-### The store
-
-`src/store.ts` is one zustand store. The map is a plain object that the history changes in place. A `rev` counter rises after every edit, and views redraw when it changes.
-
-| State | Actions |
-|---|---|
-| `map`, `levelIndex`, `rev`, `view`, `tool`, `terrainId`, `warnings` | `paintCell`, `toggleEdge`, `toggleDoor`, `beginStroke`, `endStroke`, `undo`, `redo`, `generate`, `loadSample`, `importJson`, `exportJson` |
-
-Each editing action builds the same op shapes as phase 1 and runs them through `createHistory()`.
-
 ### The views
 
-- **`PixiMapView.tsx`** creates a Pixi application once. It redraws four layers when `map`, `levelIndex` or `rev` changes: floor, grid, objects and walls. Objects are coloured rectangles with a letter.
-- **`buildLevel.ts`** is a pure function that turns a level into floors, walls, windows, doors, boxes for objects, and lights.
-- **`Scene3D.tsx`** renders that with React Three Fiber. It has an orbit mode and a walk mode. Pressing E on a door calls the store's `toggleDoor`, so the change shows in 2D.
+The React store and the PixiJS and React Three Fiber views were deleted in R1.3 F4.
+
 - **`nav.ts`** is the collision test, ported from the phase 1 raycaster as strict TypeScript.
 
 ### Configuration
 
-Vite uses one plugin, `@vitejs/plugin-react`, and `base: "./"`. Relative paths let the build work under any subpath. TypeScript runs in strict mode and emits nothing: `npm run build` is `tsc --noEmit && vite build`.
+Vite uses one plugin, `editorSections()`, and `base: "./"`. Relative paths let the build work under any subpath. TypeScript runs in strict mode and emits nothing: `npm run build` is `tsc --noEmit && vite build`.
 
 ## 11. Building and publishing
 
@@ -697,7 +684,7 @@ The project was built as Gridwalk. These names stay on purpose, because renaming
 | One shared scope | High | No file declares what it uses. A misspelled cross-file name fails only when the code runs. |
 | The core exists twice | High | The four source files and the generated copy. CI catches drift, but only after a push. |
 | Bird's-eye lives in `prototypes/` | High | It ships on the website, yet `npm run check` does not cover it. It has its own tests in `prototypes/spike3d/test/`. |
-| Two three.js versions | High | The viewer uses r128, from 2021. The phase 2 app uses 0.187. |
+| Two three.js versions | High | The viewer uses r128, from 2021. The root package has 0.187, which Bird's-eye is to move onto. |
 | The editor shows no version | Medium | `RELEASING.md` says so, and the build injects none. |
 | An unused turn key | High | In Walk, Q turns left. The code reads a matching right-turn flag, `e_turn`, that nothing sets. |
 | No real-hardware trial | High | Every check is scripted. Local runs use software drawing. |
@@ -732,7 +719,6 @@ The plan is the newer source. Its decisions are not yet written into [TRANSITION
 - The 2D draw order, the cache rules and the style differences.
 - How a first-person frame is drawn, and how light is baked.
 - What each generator algorithm does, and the pipeline order.
-- The phase 2 store, views and configuration.
 - What each unit test file and each browser script covers.
 
 **Not checked:**

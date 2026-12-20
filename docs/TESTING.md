@@ -213,7 +213,6 @@ The browser scripts drive a real browser through Playwright: Chromium by default
 | [e2e/editor-pack-sewers.cjs](../e2e/editor-pack-sewers.cjs) | `npm run e2e` | The Sewers pump house, the first #46 pack. The wheel, pump, pipe and silt fan appear under Everything else in Sewers and under Usually in other settings in Dungeon, and never under Picks for. It stamps the Sluice pump house, checks that all four pieces are on the map, walks the catwalk in first person at Normal and High, and writes five review images, `e2e/out/pump-house-{tactical,parchment,painted}.png` and `pump-house-walk-{normal,high}.png`. | A failed assertion, a page error, or an exception. |
 | [e2e/editor-settings-new.cjs](../e2e/editor-settings-new.cjs) | `npm run e2e` | Review pictures for every setting added after the base library, found by comparing the settings with `tests/content/base.json`. For each one it generates a map from the seed `gridwalk`, draws level 1 in the three styles, and walks it at Normal and High. It writes `e2e/out/<setting id>-{tactical,parchment,painted}.png` and `<setting id>-walk-{normal,high}.png` for a person to look at. It compares nothing. | A page error, or an exception. |
 | [e2e/site-smoke.cjs](../e2e/site-smoke.cjs) | `npm run e2e` | Builds the website first (`npm run build:site`, which rebuilds `dist/`), then serves `_site/` under `/ttrpg-five-foot-step/`, the path the real site uses. Checks that the editor loads there with its JavaScript from under that path, no request leaves the site, every self-check entry passes (at least one entry), the 3D page loads and `/next/` redirects to the editor. Writes `e2e/out/site-smoke-editor.png`. | A console error or page error, a failed request, a failing self-check entry, a missing `_site/index.html` or `_site/assets/`, or an exception. |
-| [e2e/app-smoke.cjs](../e2e/app-smoke.cjs) | Nothing. The file is kept, but `npm run e2e:app` and its CI step were removed. | The phase 2 app: paint, wall, undo, open samples, switch to 3D, walk forward with the keyboard, open a door, and return to 2D. It prints whether the canvases exist, whether the player moved, and whether undo is enabled after a door opens, but it does not compare those values with anything. | A console error or page error, or an exception (including a button that cannot be found). It does not run a self-check. |
 
 `npm run e2e` is the Chromium run. `npm run e2e:firefox` and `npm run e2e:webkit` run the same phase 1 scripts in the other two browsers.
 
@@ -414,7 +413,6 @@ Every browser script writes into `e2e/out/`, which is gitignored. The folder is 
 | `y2-prebuilts.png`, `y3-ghost.png`, `y4-stamped.png` | The Prebuilt tool's list, the placement ghost, and the stamped result. | prebuilts |
 | `q4-dm-copy.png`, `q4-player-copy.png` | The dungeon sample's busiest level as the DM sees it, and as a player copy. Compare them: the player copy has no secret-door discs, traps, spawn markers or labels. | contact sheets |
 | `q4-dialog-dm.png`, `q4-dialog-player.png` | The two PNG files the real Export dialog downloaded without and with Player copy. | contact sheets |
-| `app-a-2d.png` to `app-g-3d-door-open.png` | The phase 2 app: 2D, edit, samples, 3D overview, walk, and an opened door. Written only by `e2e/app-smoke.cjs`, which no script or CI job runs now. | app smoke (not run) |
 
 The contact sheets for icons, sprites and settings skip the oldest entries on purpose, starting at fixed offsets in the code: the icon sheet skips the first 37 non-edge objects, the sprite sheet skips the first 34 billboard sprites, and the settings sheets skip the first 7 settings. They are built to show recent additions. They do not show the whole catalog. If you change an older icon, look at it another way, for example by opening the editor.
 
@@ -524,7 +522,7 @@ The phase 1 editor is built from nine files, but only four of them are the share
 So when you write new logic, prefer to put the pure part, such as a calculation, a rule or a data transform, in a core file. Keep the DOM part thin. A test that runs in Vitest in a second is cheaper and less flaky than a browser script.
 
 
-Phase 2 code in TypeScript, such as `src/core/nav.ts` and `src/render3d/buildLevel.ts`, is tested directly in Vitest. `tests/core.test.ts` already does this for navigation and the 3D mesh builder.
+TypeScript code such as `src/core/nav.ts` is tested directly in Vitest. `tests/core.test.ts` already does this for navigation.
 
 ### Time-based animation in browser tests
 
@@ -610,7 +608,7 @@ Node 22 is what `.nvmrc` pins, and CI uses it. The package accepts Node 20.19 or
 - The prebuilts script runs the self-check only inside its share-link block.
 - The share-link browser checks run in both ways: page p1 of the prebuilts script sets `window.claude = {}`, so the Share dialog points at the public site, and block 1b repeats them on a plain page, where it points at the page itself. They have not been run on the live site. The screenshot `q1-share-dialog.png` was first shot from this page kind in R1.3 F3, so its reference is confirmed by CI only.
 - First-person walking tests depend on real elapsed time and are not repeatable to the pixel. The exception is the torch flicker and door animation checks in `editor-painted-doors.cjs`, which use a fake clock. They check a wood door on a north edge only, and have not run on Linux CI yet.
-- The 2D and 3D phase 2 views have no browser test. `e2e/app-smoke.cjs` is kept, but no npm script or CI job runs it.
+- The phase 2 React views and `e2e/app-smoke.cjs` were retired in R1.3 F4 (2026-12-20). The phase 1 editor, built by Vite, is the only app, and the browser scripts above cover it.
 - Save, export and mouse capture inside the Claude artifact frame are untested.
 - Whether generated maps are fun to play has not been judged. The map sweep checks that the generated maps of every setting keep the basic rules, and records no known problems since 2026-12-12. The fingerprint matrix pins 105 maps.
 - The map sweep does not check that every room is reachable, that stairs on one level land on a floor cell of the other, or that a generated link reproduces its map from a share link at every size.

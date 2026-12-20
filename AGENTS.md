@@ -7,15 +7,15 @@ Battle map editor with a first-person walkthrough, for a tabletop game master. T
 ## Two apps in one repo
 
 - **Phase 1 editor** (`legacy/`): the finished tool. Four of its nine sections (the data core) are ES modules in `src/core/`, and the other five are plain-JS files in `legacy/` that Vite joins into one module. Vite builds them into `dist/` (an `index.html` and one JavaScript file in `assets/`, all relative paths). This is what gets used at the table, and what the website serves. It is no longer one self-contained file: the owner answered OD-12 on 2026-12-19 with "stop building the one-file copy", so the one-file build is gone. Do not add a framework or an external request to it, and no build step beyond the Vite build.
-- **Phase 2 app** (`src/`): Vite, React, TypeScript, PixiJS (2D), React Three Fiber (3D). A working foundation, far from parity. See `docs/ROADMAP.md` for what is and is not ported.
+- **The TypeScript side** (`src/`): the data core's TypeScript contract (`gridwalk-core.d.ts`), `nav.ts`, and the editor's entry module. The React, PixiJS and React Three Fiber app was retired in R1.3 F4 (nothing in it shipped). `three` stays for Bird's-eye.
 
-Both share one data core: the real ES modules `src/core/model.js`, `library.js`, `history.js` and `generators.js`. The editor's joined module imports from them, and `src/core/gridwalk-core.js` (four hand-written `export ... from` lines, deleted in T11) is the one door the tests and phase 2 reach them through.
+Both share one data core: the real ES modules `src/core/model.js`, `library.js`, `history.js` and `generators.js`. The editor's joined module imports from them, and `src/core/gridwalk-core.js` (four hand-written `export ... from` lines, deleted in T11) is the one door the tests reach them through.
 
 ## Commands
 
 ```
 npm install
-npm run dev            # phase 2 app
+npm run dev            # the editor, served by Vite
 npm test               # vitest: schema, migration, generators, prebuilts, history, collision, generator fingerprints, map sweep, share-link fuzzing, property tests, load order
 npm run coverage       # the same tests with a coverage report in the terminal and in coverage/; it reports only, sets no threshold and is not part of check
 npm run typecheck
@@ -49,8 +49,6 @@ legacy/07-ui.js          panels, dialogs, shortcuts
 legacy/08-io.js          save, load, export, autosave, the in-app self-check
 index.html              the page's HTML and CSS; it loads src/editor/entry.js, which joins the five legacy/ sections
 src/core/                the four core modules + gridwalk-core.js (re-exports) + hand-written types (gridwalk-core.d.ts) + nav.ts
-src/store.ts             zustand store; every edit goes through the op history
-src/render2d/            PixiJS view        src/render3d/   React Three Fiber view
 tests/                   vitest             e2e/            Playwright scripts
 e2e/serve.cjs            the local server every phase 1 browser script opens the editor from
 scripts/fp-ab.baseline   the one word or commit id that npm run fp-ab compares with
@@ -80,7 +78,7 @@ The table in `docs/ROADMAP.md` ("Adding content") lists exactly which tables to 
 - Before calling something done: `npm run check` passes, and for anything visible you have looked at a screenshot. `docs/TESTING.md` says which command to run when, and what a green run does and does not prove.
 - Say what you verified and what you did not. The owner has tried and used the editor quite a bit (2026-12-19), but every browser run an agent makes is scripted, headless and drawn in software, and a change an agent makes has not been tried by a person until the owner tries it; do not claim otherwise.
 - Prefer porting behaviour from `legacy/` over inventing new behaviour in `src/`. The phase 1 file is the reference.
-- **New features go into phase 1 first** (decision D4, settled 2026-12-09 in `docs/TRANSITION.md`). Put their data logic in the shared core modules (`src/core/model.js`, `library.js`, `history.js`, `generators.js`), so the port gets it for free. Each exports the names other files use on its last line. UI and drawing code stays in the `legacy/` files. Phase 2 is paused: keep it building and passing its tests, but do not start phase 2 backlog rows unless the owner asks.
+- **New features go into phase 1 first** (decision D4, settled 2026-12-09 in `docs/TRANSITION.md`). Put their data logic in the shared core modules (`src/core/model.js`, `library.js`, `history.js`, `generators.js`), so the port gets it for free. Each exports the names other files use on its last line. UI and drawing code stays in the `legacy/` files. The React phase 2 app is gone; its backlog rows are closed or changed in scope.
 - Keep `docs/ROADMAP.md` and `docs/SCHEMA.md` current when status or vocabulary changes.
 - **First person** (`docs/FIRST-PERSON.md`): every e2e script that screenshots first person pins detail first with `Gridwalk.Raycaster.setDetail('normal', { adapt: false, rows: 380 })` and waits for `Gridwalk.Raycaster.debug().fade === 0` before the screenshot. Normal detail must stay pixel-identical: run `npm run fp-ab` before and after any first-person change. The one exception is an art-only pull request (decision D12 in `docs/TRANSITION.md`): it lists what it redrew and attaches before and after screenshots at Normal and High. Detail and smooth scaling are browser preferences (`gridwalk.fpDetail`, `gridwalk.fpSmooth`), never map data. Drawing functions for textures and sprites use the 64-unit design grid `T`, never the buffer size `TS`, so they draw correctly at both sizes.
 
