@@ -97,7 +97,7 @@ function serveSite(port) {
       const hasWebGL = await page.evaluate(() => { const c = document.createElement('canvas'); const gl = c.getContext('webgl2') || c.getContext('webgl'); if (gl) gl.getExtension('WEBGL_lose_context')?.loseContext(); return !!gl; });
       const pageErrors = hasWebGL ? errors : errors.filter((e) => !/Error creating WebGL context/.test(e));
       if (!hasWebGL) console.log('3D page: this browser has no WebGL context here, so "Error creating WebGL context" is expected and not counted');
-      check('3D page: no page error and no failed request (the page's script and sample maps load from under the path)', pageErrors.length === 0 && failedRequests.length === 0, { errors, failedRequests, hasWebGL });
+      check('3D page: no page error and no failed request (the page script and the sample maps load from under the path)', pageErrors.length === 0 && failedRequests.length === 0, { errors, failedRequests, hasWebGL });
       await page.screenshot({ path: 'e2e/out/site-smoke-spike3d.png' });
       await page.close();
     }

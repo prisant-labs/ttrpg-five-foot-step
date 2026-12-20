@@ -2001,7 +2001,11 @@ let viewer3d = STUB_3D;
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2); await page.keyboard.press('Escape');
   check('a click on the map clears the ring', !(await ringOn()));
   }
-  check('no console errors', errors.length === 0, errors);
+  // The slice 7 probe asks for a WebGL context. Firefox on CI has none, and it logs a warning when the request fails.
+  // Only then is that one warning expected; every other warning and error still fails the check.
+  const counted = webgl7 ? errors : errors.filter((e) => !/^warning: .*Failed to create WebGL context/.test(e));
+  if (counted.length !== errors.length) console.log('no WebGL here, so the browser\'s "Failed to create WebGL context" warning from the slice 7 probe is not counted');
+  check('no console errors', counted.length === 0, errors);
   await browser.close();
   console.log(failed ? failed + ' check(s) FAILED' : 'all menu checks passed');
   if (failed) process.exitCode = 1;
