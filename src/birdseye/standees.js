@@ -240,7 +240,7 @@ export function batchProps(g, props, flames, lights) {
     e.list.forEach((o, i) => { im.setMatrixAt(i, o.matrixWorld); c.copy(base.boundingSphere.center).applyMatrix4(o.matrixWorld); const r = base.boundingSphere.radius * o.matrixWorld.getMaxScaleOnAxis(); spheres.push([c.x, c.y, c.z, r]); box.expandByPoint(P.set(c.x - r, c.y - r, c.z - r)); box.expandByPoint(P.set(c.x + r, c.y + r, c.z + r));
       if (e.cast && nearLight(c, r)) { o.visible = false; near.push(o); } else if (o.parent) o.parent.remove(o); });
     box.getCenter(c); let rad = 0; for (const s of spheres) rad = Math.max(rad, Math.hypot(s[0] - c.x, s[1] - c.y, s[2] - c.z) + s[3]);
-    geo.boundingSphere = new THREE.Sphere(c.clone(), rad);
+    geo.boundingSphere = new THREE.Sphere(c.clone(), rad); im.boundingSphere = geo.boundingSphere.clone(); /* r151+: an InstancedMesh is culled by its own sphere (the instances are already placed in world coordinates here), not the geometry's */
     im.castShadow = e.cast; im.receiveShadow = e.recv; im.frustumCulled = true; if (e.cast) tiles.push(im);
     g.add(im);
   }
