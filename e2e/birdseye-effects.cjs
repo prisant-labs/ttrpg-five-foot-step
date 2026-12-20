@@ -137,7 +137,7 @@ let failed = 0; const check = (name, ok) => { console.log((ok ? 'PASS ' : 'FAIL 
     check('water, shallows and swamp floors move, and stone does not (' + JSON.stringify(fl) + ')', fl.water === 'moving-water' && fl.shallows === 'moving-shallows' && fl.swamp === 'moving-swamp' && fl.stone === 'still');
     await page.context().close();
   }
-  { // V-4, shader patches: water, shallows, swamp, lava and torch smoke are each a string replacement into a three.js shader chunk. patchChunk (src/birdseye/shaderpatch.js) throws when a needle is missing,
+  { // V-4, shader patches: water, shallows, swamp, lava and torch smoke are each a string replacement into a three.js shader chunk. patchChunk (src/birdseye/shaderpatch.ts) throws when a needle is missing,
     // so a three.js upgrade that renames a chunk fails here (as a page error, or as an effect with no applied patches), not as water that quietly stops moving.
     const W = 12, H = 6, cells = Array.from({ length: H }, (_, y) => Array.from({ length: W }, (_, x) => ({ terrainId: x < 2 ? 'water' : x < 4 ? 'shallows' : x < 6 ? 'swamp' : 'stone', passable: true, difficult: false, note: '' })));
     const put = (id, typeId, x, y) => ({ id, typeId, x, y, rotation: 0, w: 1, h: 1, props: { locked: false, trapDC: null, label: '', linkedLevelId: null, linkedObjectId: null } });
