@@ -11,19 +11,19 @@ import { mix, tex } from "./materials.js";
    depth, and one full-screen pass mutes every colour toward the paper the way the 2D style does (col() in legacy/04-render2d.js), lays the 2D style's
    paper tile under it (anchored to the floor, so it pans and zooms with the map), and draws ink where the depth breaks or bends. Walk keeps today's look.
    Any other style, or none, never reaches this code: inkDraw() then makes main's own single render call. */
-export const PARCHMENT = { dungeon: "e6dbc133291f", ship: "dfe0cf27313a", town: "e9dcbc3a2c1c", village: "ecdfc03d2b18", city: "e2d8c22f2a26", dwarven: "ddd0b62e241c", elven: "e3e2c42a3324", cavern: "ddd0b62e241c", icecave: "e3e9ea26323a", grotto: "dfe3c827332a", mine: "ddd0b62e241c", sewer: "e6dbc133291f", crypt: "e6dbc133291f", castle: "e6dbc133291f", temple: "e6dbc133291f", tavern: "e9dcbc3a2c1c", tower: "e4dccb2d2638", arena: "e2d8c22f2a26", forest: "e3e2c42a3324", jungle: "e3e2c42a3324", swamp: "dcdcc02c3226", desert: "efe2bd4a361c", tundra: "e8ecea2a343c", mountain: "e2ddcf33302b", volcanic: "e0d4c23a2420", farmland: "e9dcbc3a2c1c", graveyard: "dcdccc2a2c2a", road: "e3e2c42a3324", river: "e3e2c42a3324", ruins: "e3e2c42a3324", warcamp: "e9dcbc3a2c1c", coast: "e9e3c82f3a40", island: "e9e3c82f3a40", lair: "ead9b9492f2b", manor: "e9dcbc3a2c1c", cove: "dfe0cf27313a", sky_island: "e3e2c42a3324", giants_hall: "ddd0b62e241c", fey_glade: "e3e2c42a3324", prison: "e6dbc133291f", lighthouse: "e9e3c82f3a40", sunken: "dce5d8294444" }, PARCHMENT_DEFAULT = "e9dfc6" + "33291f"; // paper then ink, each setting's pair from legacy/01-model.js; any other setting gets the 2D style's own fallback (tests/viewer-parchment.test.ts keeps the table in step)
-function styleNow() { try { return JSON.parse(localStorage.getItem("gridwalk.style")); } catch (e) { return null; } }
-export const INK = { style: styleNow(), force: new URLSearchParams(location.search).get("ink"), ok: renderer.capabilities.isWebGL2 || !!renderer.extensions.get("WEBGL_depth_texture"), rt: null, pass: null, v: new THREE.Vector3(), papers: new Map(), bg: new THREE.Color(), size: new THREE.Vector2(), sw: 1, applied: false, world: null, pairFor: null, wallTone: 0.3 }; // ?ink=1 or ?ink=0 overrides the style (tests); never stored
+export const PARCHMENT: Dict = { dungeon: "e6dbc133291f", ship: "dfe0cf27313a", town: "e9dcbc3a2c1c", village: "ecdfc03d2b18", city: "e2d8c22f2a26", dwarven: "ddd0b62e241c", elven: "e3e2c42a3324", cavern: "ddd0b62e241c", icecave: "e3e9ea26323a", grotto: "dfe3c827332a", mine: "ddd0b62e241c", sewer: "e6dbc133291f", crypt: "e6dbc133291f", castle: "e6dbc133291f", temple: "e6dbc133291f", tavern: "e9dcbc3a2c1c", tower: "e4dccb2d2638", arena: "e2d8c22f2a26", forest: "e3e2c42a3324", jungle: "e3e2c42a3324", swamp: "dcdcc02c3226", desert: "efe2bd4a361c", tundra: "e8ecea2a343c", mountain: "e2ddcf33302b", volcanic: "e0d4c23a2420", farmland: "e9dcbc3a2c1c", graveyard: "dcdccc2a2c2a", road: "e3e2c42a3324", river: "e3e2c42a3324", ruins: "e3e2c42a3324", warcamp: "e9dcbc3a2c1c", coast: "e9e3c82f3a40", island: "e9e3c82f3a40", lair: "ead9b9492f2b", manor: "e9dcbc3a2c1c", cove: "dfe0cf27313a", sky_island: "e3e2c42a3324", giants_hall: "ddd0b62e241c", fey_glade: "e3e2c42a3324", prison: "e6dbc133291f", lighthouse: "e9e3c82f3a40", sunken: "dce5d8294444" }, PARCHMENT_DEFAULT = "e9dfc6" + "33291f"; // paper then ink, each setting's pair from legacy/01-model.js; any other setting gets the 2D style's own fallback (tests/viewer-parchment.test.ts keeps the table in step)
+function styleNow() { try { return JSON.parse(localStorage.getItem("gridwalk.style")!); } catch (e) { return null; } }
+export const INK: Dict = { style: styleNow(), force: new URLSearchParams(location.search).get("ink"), ok: renderer.capabilities.isWebGL2 || !!renderer.extensions.get("WEBGL_depth_texture"), rt: null, pass: null, v: new THREE.Vector3(), papers: new Map(), bg: new THREE.Color(), size: new THREE.Vector2(), sw: 1, applied: false, world: null, pairFor: null, wallTone: 0.3 }; // ?ink=1 or ?ink=0 overrides the style (tests); never stored
 export function inkOn() { return INK.ok && !!S.world && S.state.mode !== "walk" && (INK.force != null ? INK.force !== "0" : INK.style === "parchment"); }
 export function inkPair() { const p = (S.world && PARCHMENT[S.world.map.settingId]) || PARCHMENT_DEFAULT; return ["#" + p.slice(0, 6), "#" + p.slice(6)]; }
 window.addEventListener("storage", (ev) => { if (ev.key === "gridwalk.style" || ev.key === null) INK.style = styleNow(); }); // the editor's Style changed in another tab
 /** The 2D style's paper tile (paperTile in legacy/04-render2d.js), from the same seed: soft stains, fibres and grain on the paper colour. */
-function paperTex(hex) {
+function paperTex(hex?: Loose) {
   let t = INK.papers.get(hex); if (t) return t;
-  const S = 256, cv = document.createElement("canvas"); cv.width = cv.height = S; const c = cv.getContext("2d");
+  const S = 256, cv = document.createElement("canvas"); cv.width = cv.height = S; const c = cv.getContext("2d")!;
   c.fillStyle = hex; c.fillRect(0, 0, S, S);
   let seed = 7; const rnd = () => { seed = (Math.imul(seed, 1664525) + 1013904223) | 0; return (seed >>> 0) / 4294967296; };
-  const wrap = (fn) => { for (const ox of [-S, 0, S]) for (const oy of [-S, 0, S]) { c.save(); c.translate(ox, oy); fn(); c.restore(); } };
+  const wrap = (fn?: Loose) => { for (const ox of [-S, 0, S]) for (const oy of [-S, 0, S]) { c.save(); c.translate(ox, oy); fn(); c.restore(); } };
   for (let i = 0; i < 26; i++) { const x = rnd() * S, y = rnd() * S, r = 20 + rnd() * 60, dark = rnd() < 0.6, a = 0.03 + rnd() * 0.05; wrap(() => { const g = c.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, dark ? "rgba(120,90,50," + a + ")" : "rgba(255,250,235," + a * 1.4 + ")"); g.addColorStop(1, "rgba(0,0,0,0)"); c.fillStyle = g; c.fillRect(x - r, y - r, r * 2, r * 2); }); }
   c.lineWidth = 0.6;
   for (let i = 0; i < 260; i++) { const x = rnd() * S, y = rnd() * S, a = rnd() * Math.PI, l = 3 + rnd() * 9, al = 0.05 + rnd() * 0.09, light = rnd() < 0.4; wrap(() => { c.strokeStyle = light ? "rgba(255,252,240," + al + ")" : "rgba(90,70,40," + al + ")"; c.beginPath(); c.moveTo(x, y); c.lineTo(x + Math.cos(a) * l, y + Math.sin(a) * l); c.stroke(); }); }
@@ -70,7 +70,7 @@ function inkSetup() {
       paper: { value: new THREE.Color() }, ink: { value: new THREE.Color() }, camPos: { value: new THREE.Vector3() }, ray: { value: new THREE.Matrix4() } };
     const m = new THREE.ShaderMaterial({ uniforms: u, vertexShader: INK_VS, fragmentShader: INK_FS, depthTest: false, depthWrite: false });
     const q = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), m); q.frustumCulled = false;
-    const sc = new THREE.Scene(); sc.add(q); sc.__quad = true;
+    const sc: Loose = new THREE.Scene(); sc.add(q); sc.__quad = true;
     INK.pass = { u, scene: sc, cam: new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), paperHex: null };
   }
   const u = INK.pass.u; u.tCol.value = rt.texture; u.tDep.value = rt.depthTexture; u.px.value.set(1 / w, 1 / h);
@@ -93,9 +93,9 @@ function inkFrame() {
   renderer.render(P.scene, P.cam);
   renderer.info.autoReset = ar; renderer.autoClear = ac;
 }
-function hexMix(a, b, t) { return "#" + mix(a, b, t).match(/\d+/g).map((v) => (+v).toString(16).padStart(2, "0")).join(""); } // mix() gives "rgb(r,g,b)", but tex() mixes its two colours again and reads only "#rrggbb"
+function hexMix(a?: Loose, b?: Loose, t?: Loose) { return "#" + mix(a, b, t).match(/\d+/g)!.map((v) => (+v).toString(16).padStart(2, "0")).join(""); } // mix() gives "rgb(r,g,b)", but tex() mixes its two colours again and reads only "#rrggbb"
 /** With ink, the walls' faces take the paper's tone (the same blocks or timber pattern, faint, so the light still shapes them); without, their own texture again. */
-function inkApply(on) {
+function inkApply(on?: Loose) {
   INK.applied = on; INK.world = S.world;
   { const root = document.documentElement, [pp, ii] = inkPair(); root.classList.toggle("ink-on", !!(on && S.world)); root.style.setProperty("--ink-paper", pp); root.style.setProperty("--ink-ink", ii); } // the key hints follow the ink
   if (!S.world) return;

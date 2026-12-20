@@ -11,8 +11,8 @@ import { easeBoth, endLift, lifting } from "./lift.js";
  // before the page's own handlers, so the press acts on the final view
 
 /* ---------------- Bird's-eye fly-through and player photo ---------------- */
-export let flight = null, noticeTimer = 0;
-export function notice(message, persistent = false) {
+export let flight: Loose = null, noticeTimer: Loose = 0;
+export function notice(message?: Loose, persistent = false) {
   clearTimeout(noticeTimer);
   $("dioramaStatus").textContent = message;
   if (!persistent && message) noticeTimer = setTimeout(() => { $("dioramaStatus").textContent = ""; }, 2500);
@@ -28,12 +28,12 @@ export function orbitReason() {
   if (state.mode === "walk") return "Switch to Overview first.";
   return "";
 }
-const signedTurn = (angle) => Math.atan2(Math.sin(angle), Math.cos(angle));
-export const limit = (n, lo, hi) => Math.min(hi, Math.max(lo, n));
+const signedTurn = (angle?: Loose) => Math.atan2(Math.sin(angle), Math.cos(angle));
+export const limit = (n?: Loose, lo?: Loose, hi?: Loose) => Math.min(hi, Math.max(lo, n));
 
 /** Label each connected floor once. Walking collision also counts props and lets open doors through,
     so room membership uses floor and the actual map edges instead. */
-function tourRooms(lv) {
+function tourRooms(lv?: Loose) {
   const { w, h, floor } = lv.nav, n = w * h;
   const north = new Uint8Array(w * (h + 1)), west = new Uint8Array((w + 1) * h);
   for (const e of lv.L.edges) {
@@ -47,7 +47,7 @@ function tourRooms(lv) {
     if (!floor[start] || ids[start]) continue;
     let head = 0, tail = 0, sx = 0, sz = 0;
     id++;
-    const visit = (i) => { if (floor[i] && !ids[i]) { ids[i] = id; queue[tail++] = i; } };
+    const visit = (i?: Loose) => { if (floor[i] && !ids[i]) { ids[i] = id; queue[tail++] = i; } };
     visit(start);
     while (head < tail) {
       const i = queue[head++], x = i % w, z = Math.floor(i / w);
@@ -70,7 +70,7 @@ function tourRooms(lv) {
   }
   rooms.sort((a, b) => b.count - a.count || a.id - b.id);
   const remaining = rooms.slice(0, 16), order = [];
-  const start = lv.L.objects.find((o) => o.typeId === "player_start");
+  const start = lv.L.objects.find((o?: Loose) => o.typeId === "player_start");
   let x = state.target.x, z = state.target.z;
   while (remaining.length) {
     let pick = 0, best = Infinity;
@@ -91,12 +91,12 @@ function tourRooms(lv) {
   }
   return { floorCount, total: rooms.length, order, links, left, right, top, bottom };
 }
-function makeTour(lv) {
+function makeTour(lv?: Loose) {
   const { floorCount, total, order, links, left, right, top, bottom } = tourRooms(lv);
   if (!floorCount) return null;
   const glide = 1.5, ease = 0.75;
   const maxLength = (60 - glide - ease) * 6;
-  let curve, length;
+  let curve: Loose, length: Loose;
   while (order.length >= 2) {
     const points = [];
     for (const [i, room] of order.entries()) {
@@ -143,7 +143,7 @@ export function fly() {
   notice("Any key or click stops the fly-through" + (tour.dropped ? " · " + tour.dropped + " rooms skipped" : ""), true);
 }
 /** The path is already evenly spaced. Read just two samples and write the existing orbit pose. */
-export function flyFrame(now) {
+export function flyFrame(now?: Loose) {
   const f = flight;
   if (FX.reduced) { stopFlight(); return; }
   if (!f.hold && f.prev !== null) f.t += limit((now - f.prev) / 1000, 0, 0.1);

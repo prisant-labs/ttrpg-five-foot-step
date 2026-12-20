@@ -23,13 +23,13 @@ import { afterDioramaFrame, beforeDioramaFrame } from "./photo.js";
 const STACKING = new Set(["rug", "round_rug", "ritual_circle", "bloodstain", "cobweb", "lily_pads", "tracks", "rail_track", "bones"]); // the flat M5 pieces that lie on or under other flat parts
 function fitNear() {
   let near = 0.05;
-  if (state.mode !== "walk") { let top = -Infinity, fine = false; for (const lv of S.world.levels) if (lv.group.visible) { top = Math.max(top, lv.group.position.y); if (lv.fine === undefined) lv.fine = lv.L.objects.some((o) => STACKING.has(o.typeId)); fine = fine || lv.fine; } if (fine || lifting) near = Math.min(40, Math.max(0.05, 0.5 * (camera.position.y - top - 5))); }
+  if (state.mode !== "walk") { let top = -Infinity, fine = false; for (const lv of S.world.levels) if (lv.group.visible) { top = Math.max(top, lv.group.position.y); if (lv.fine === undefined) lv.fine = lv.L.objects.some((o?: Loose) => STACKING.has(o.typeId)); fine = fine || lv.fine; } if (fine || lifting) near = Math.min(40, Math.max(0.05, 0.5 * (camera.position.y - top - 5))); }
   near = Math.round(near * 20) / 20; // 0.05 steps: the matrix is rebuilt only when the camera has moved a little
   if (near === camera.near) return;
   camera.near = near; camera.updateProjectionMatrix(); setDepthScale(near / 0.05);
 }
 export let last = performance.now(), fps = 60, frames = 0;
-export function frame(now) {
+export function frame(now?: Loose) {
   requestAnimationFrame(frame);
   const dt = Math.min(0.05, Math.max(0.001, (now - last) / 1000)); last = now; fps += (1 / dt - fps) * 0.06; frames++;
   const w = canvas.clientWidth, h = canvas.clientHeight, pr = Math.min(window.devicePixelRatio || 1, 2);

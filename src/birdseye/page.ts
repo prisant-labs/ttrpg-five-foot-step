@@ -8,14 +8,14 @@ import { S } from "./context.js";
    edge, hinged doors, props from primitives, levels stacked at their true
    elevation. The point is to prove the data model before the phase 2 port.
    ====================================================================== */
-export const $ = (id) => document.getElementById(id);
+export const $ = (id: string): Loose => document.getElementById(id);
 // The editor controls layout, level, light, leave, fly, photo and stop. Only its same-origin frame can drive this page.
 // Layout and level choices are accepted even while the 3D library is loading.
 S.sideBySide = /[?&]levels=side(&|$)/.test(location.search), S.onLevels = null, S.onLevel = null, S.onLightKey = null, S.onLeave = null;
 export const showLevels = () => { document.body.dataset.levels = S.sideBySide ? "side" : "stacked"; if (S.onLevels) S.onLevels(); };
 S.onDiorama = null;
-export const handSnapshot = (() => { try { return /[?&]from=editor(&|$)/.test(location.search) ? JSON.parse(localStorage.getItem("gridwalk.handoff3d")) : null; } catch (e) { return null; } })();
-const snapIds = (() => { try { return JSON.parse(handSnapshot.json).levels.map((lv) => lv.id); } catch (e) { return []; } })();
+export const handSnapshot = (() => { try { return /[?&]from=editor(&|$)/.test(location.search) ? JSON.parse(localStorage.getItem("gridwalk.handoff3d")!) : null; } catch (e) { return null; } })();
+const snapIds = (() => { try { return JSON.parse(handSnapshot.json).levels.map((lv?: Loose) => lv.id); } catch (e) { return []; } })();
 
 window.addEventListener("message", (ev) => {
   const d = ev.data;
