@@ -231,7 +231,7 @@ Each stage must pass its proofs before the next starts. The project already has 
 - Proof: byte-identical output.
 - Effort: S, under an hour. (low)
 
-**1b. Pin the dependency graph in a test.** Turn the Part 2 measurement into a vitest test. It fails if a core file starts using an application section, and it fails if a new cross-section name appears that is not on a short allowlist.
+**1b. Pin the dependency graph in a test. Done on 2026-12-18 (#213).** Turn the Part 2 measurement into a vitest test. It fails if a core file starts using an application section, and it fails if a new cross-section name appears that is not on a short allowlist.
 - Proof: the test passes, and fails on a planted bad reference.
 - Why first: it stops the structure getting worse while the rest of the plan waits.
 - Effort: S. (low)

@@ -4,6 +4,8 @@
 
 > **Corrected after the spike on 2026-12-19.** Spike criterion S-B9 failed as it was run, but not on the import convention: an import with no file extension still resolved after its target was renamed to `.ts`. It failed for two other reasons, which change T0 and the rules below. With `allowJs` off, a typed `.ts` file cannot import an untyped `.js` neighbour (TS7016). With `allowJs` on, one stale `@ts-expect-error` in a test becomes an error (TS2578). The results are in [the spike report](../../../research/2026-12-19-modernization-spike.md).
 
+> **Corrected at the go on 2026-12-19.** Rows GO-10 and GO-12 of [the amendments](amendments-2026-12-18.md) changed this file. Where they differ from the text below, they win.
+
 Plan: [stage R1.6](../../2026-12-13-modernization-run.md#r16-typescript-file-by-file-types-only). Shared rules: [README.md](README.md).
 
 ## Shape
@@ -33,11 +35,11 @@ Plan: [stage R1.6](../../2026-12-13-modernization-run.md#r16-typescript-file-by-
 | T4 | `types/generators` | `src/core/generators.js` | The seeded stream must stay exactly as it is. |
 | T5 | `types/io` | `src/editor/io.js` | |
 | T6 | `types/render2d` | `src/editor/render2d.js` | Large. |
-| T7 | `types/raycaster` | `src/editor/raycaster.js` | Large. |
+| T7 | `types/raycaster` | `src/editor/raycaster.js` | Large. Add no new Editor, UI, IO, `document` or `window` use inside `render()` and its helpers (GO-10, the `render()` rule). |
 | T8 | `types/editor` | `src/editor/editor.js` | |
 | T9 | `types/ui` | `src/editor/ui.js` | The largest. |
 | T10 | `types/main` | `src/editor/main.js` | |
-| T11 | `types/complete` | `src/core/index.ts`, `src/core/nav.ts`, `tsconfig.json`, `tests/backlog-page.test.ts` | Delete `src/core/gridwalk-core.js` and `src/core/gridwalk-core.d.ts`. `index.ts` re-exports the four modules, `types.ts` and `nav`. `nav.ts` imports from `./model` and `./types`. The two import lines in `tests/door-window-types.test.ts` that name `gridwalk-core` name `../src/core`. Turn `allowJs` off. Put back, above the import of `../scripts/backlog-page.mjs` in `tests/backlog-page.test.ts`, the line `// @ts-expect-error TS7016: no declaration file for the .mjs script, by design.` that T0 deleted, because with `allowJs` off that import has no types again. Total the ledger. No test assertion changes. (review of the spike report, 2026-12-19) |
+| T11 | `types/complete` | `src/core/index.ts`, `src/core/nav.ts`, `tsconfig.json`, `tests/backlog-page.test.ts` | Delete `src/core/gridwalk-core.js` and `src/core/gridwalk-core.d.ts`. `index.ts` re-exports the four modules, `types.ts` and `nav`. `nav.ts` imports from `./model` and `./types`. The two import lines in `tests/door-window-types.test.ts` that name `gridwalk-core` name `../src/core`. Turn `allowJs` off. Put back, above the import of `../scripts/backlog-page.mjs` in `tests/backlog-page.test.ts`, the line `// @ts-expect-error TS7016: no declaration file for the .mjs script, by design.` that T0 deleted, because with `allowJs` off that import has no types again. Total the ledger. No test assertion changes. (review of the spike report, 2026-12-19) Point `scripts/gen-ab.mjs` at the TypeScript entry after it deletes `src/core/gridwalk-core.js` (X-3, `gen-ab` per layout). |
 
 ## Brief text
 
@@ -68,12 +70,13 @@ Plan: [stage R1.6](../../2026-12-13-modernization-run.md#r16-typescript-file-by-
 - dependency-cruiser's `js-not-to-ts` rule stays off, or reports without failing, until T11. T1 to T10 leave `.js` files that import renamed `.ts` files on purpose, and the rule bans every such import. T11 may make it a failing check. (spike, 2026-12-19: S-B12)
 - More than 40 suppressions in one file: stop that file. One Opus agent proposes a typing approach for it. Retry once with that approach.
 - T11 will return `VERDICT: ask JP`, because it deletes two files. Stage R1.7 starts while it waits.
+- After T11 merges, one pull request removes `open-pull-requests-limit: 0` from `.github/dependabot.yml`. That ends the Dependabot pause (CI-3). (GO-12, the end of the pause)
 - T11 merges only after F4 (retire the React files) has merged. Until F4, the React files are type-checked and read their types through `src/core/index.ts`.
 - When T10 has merged, the orchestrator opens a one-line pull request that sets `scripts/fp-ab.baseline` back to the word `main`. That ends the freeze and the content pause, and the short report tells the owner so. It does not wait for T11.
 
 ## Checkpoint
 
-After T11, read the spend with the session-report skill and record the frontier share in the state file.
+After T11, read the spend with the session-report skill. Record the three measures of section 4c in the state file: Opus agents launched, Opus and advisor dollars, and advisor calls outside the named roles. (GO-12)
 
 ## Budget
 
