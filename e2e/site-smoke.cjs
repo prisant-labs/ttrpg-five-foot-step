@@ -83,7 +83,10 @@ function serveSite(port) {
       const errors = [], failedRequests = [];
       page.on('pageerror', (e) => errors.push('pageerror: ' + e.message));
       page.on('response', (r) => { if (r.status() >= 400) failedRequests.push(r.status() + ' ' + r.url()); });
-      const res = await page.goto(server.origin + BASE + 'prototypes/spike3d/?embed=1');
+      // The redirect page replaces itself from its head, so page.goto can return null when the new page arrives first (Firefox on CI, 2026-12-20).
+      // Its status is read with a plain request, which runs no script; the navigation below checks where the browser ends up.
+      const res = await page.request.get(server.origin + BASE + 'prototypes/spike3d/?embed=1', { maxRedirects: 0 });
+      await page.goto(server.origin + BASE + 'prototypes/spike3d/?embed=1', { waitUntil: 'commit' });
       await page.waitForURL((u) => u.pathname === BASE + 'birdseye/index.html', { timeout: 10000 }).catch(() => {});
       check('3D page: /ttrpg-five-foot-step/prototypes/spike3d/ redirects to birdseye/index.html and keeps the query string', new URL(page.url()).pathname === BASE + 'birdseye/index.html' && new URL(page.url()).search === '?embed=1', page.url());
       await page.waitForLoadState('load');
