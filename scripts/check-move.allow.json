@@ -20,7 +20,7 @@
         "}"
       ],
       "movedTo": "src/editor/main.js",
-      "reason": "Stage R1.5, S3. Lines 729 to 733 of legacy/08-io.js (the window.Gridwalk assignment and the block that calls start) move unchanged into src/editor/main.js. Line 734, the closing \"})();\" of the function that wraps all nine sections, belongs to no module. The check removes all six lines from the legacy text, and when src/editor/main.js exists it requires the five moved lines to appear there verbatim, in order."
+      "reason": "Stage R1.5, S3. Lines 729 to 733 of legacy/08-io.js (the window.Gridwalk assignment and the block that calls start) move unchanged into src/editor/main.js. Line 734, the closing \"})();\" of the function that wraps all nine sections, belongs to no module. The check removes all six lines from the legacy text and requires the five moved lines to appear verbatim, in order, in src/editor/main.js. It fails when that file does not exist."
     }
   ]
 }

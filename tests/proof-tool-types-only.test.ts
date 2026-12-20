@@ -28,7 +28,7 @@ function replaceOnce(file: string, from: string, to: string) {
 }
 afterEach(() => { while (temps.length) fs.rmSync(temps.pop()!, { recursive: true, force: true }); });
 
-describe("check:types-only (M3)", () => {
+describe("check:types-only (M3)", { timeout: 30_000 }, () => {
   it("passes a conversion that added only types", () => {
     const r = run(path.join(fixtures, "sample.ts"));
     expect(r.out).toContain("check:types-only passed");

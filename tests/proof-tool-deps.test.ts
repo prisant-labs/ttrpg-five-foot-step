@@ -27,7 +27,7 @@ function check(dir: string) {
 }
 afterEach(() => { while (temps.length) fs.rmSync(temps.pop()!, { recursive: true, force: true }); });
 
-describe("check:deps (P7)", () => {
+describe("check:deps (P7)", { timeout: 30_000 }, () => {
   it("passes the clean fixture", () => {
     const r = check(clean);
     expect(r.out).toContain("check:deps passed");

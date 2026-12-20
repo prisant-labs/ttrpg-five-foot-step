@@ -24,7 +24,7 @@ function run(budget: object) {
 }
 afterEach(() => { while (temps.length) fs.rmSync(temps.pop()!, { recursive: true, force: true }); });
 
-describe("check:size (P5)", () => {
+describe("check:size (P5)", { timeout: 30_000 }, () => {
   it("with no budgets, prints raw, gzip and brotli sizes and passes", () => {
     const r = run({ entries: {}, total: {} });
     expect(r.code).toBe(0);

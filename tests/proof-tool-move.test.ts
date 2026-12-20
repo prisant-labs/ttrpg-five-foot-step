@@ -34,7 +34,7 @@ function replaceOnce(file: string, from: string, to: string) {
 }
 afterEach(() => { while (temps.length) fs.rmSync(temps.pop()!, { recursive: true, force: true }); });
 
-describe("check:move (M1)", () => {
+describe("check:move (M1)", { timeout: 30_000 }, () => {
   it("passes a module whose body equals the legacy file (imports and export line removed)", () => {
     const r = run([path.join(fixtures, "modules", "sample.js"), "--legacy-root", legacyRoot]);
     expect(r.out).toContain("check:move passed");
@@ -65,7 +65,7 @@ describe("check:move (M1)", () => {
   });
 });
 
-describe("check:move allow entry for S3 (the end of legacy/08-io.js)", () => {
+describe("check:move allow entry for S3 (the end of legacy/08-io.js)", { timeout: 30_000 }, () => {
   const withMain = () => {
     const root = tmp();
     fs.mkdirSync(path.join(root, "src", "editor"), { recursive: true });

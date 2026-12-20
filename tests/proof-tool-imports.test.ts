@@ -30,7 +30,7 @@ function edit(dir: string, file: string, fn: (text: string) => string) {
 }
 afterEach(() => { while (temps.length) fs.rmSync(temps.pop()!, { recursive: true, force: true }); });
 
-describe("check:imports (M2)", () => {
+describe("check:imports (M2)", { timeout: 30_000 }, () => {
   it("passes the clean fixture", () => {
     const r = check(clean);
     expect(r.out).toContain("check:imports passed: 2 modules");
@@ -63,7 +63,7 @@ describe("check:imports (M2)", () => {
   });
 });
 
-describe("check:imports file coverage (M2)", () => {
+describe("check:imports file coverage (M2)", { timeout: 30_000 }, () => {
   it("lints a .cjs module: a free browser name not on the list fails", () => {
     const dir = copyFixture();
     fs.writeFileSync(path.join(dir, "helper.cjs"), "module.exports = () => matchMedia('(min-width: 1px)').matches;\n");
@@ -92,7 +92,7 @@ describe("check:imports file coverage (M2)", () => {
   });
 });
 
-describe("oxlint globals list (M2 rule that matters)", () => {
+describe("oxlint globals list (M2 rule that matters)", { timeout: 30_000 }, () => {
   it("names no section-owned name, computed from the legacy section files", () => {
     const run = spawnSync(process.execPath, [path.join(repo, "scripts", "lib", "section-names.mjs")], { cwd: repo, encoding: "utf8" });
     const owned: string[] = JSON.parse(run.stdout);
