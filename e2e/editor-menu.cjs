@@ -2002,9 +2002,12 @@ let viewer3d = STUB_3D;
   check('a click on the map clears the ring', !(await ringOn()));
   }
   // The slice 7 probe asks for a WebGL context. Firefox on CI has none, and it logs a warning when the request fails.
-  // Only then is that one warning expected; every other warning and error still fails the check.
-  const counted = webgl7 ? errors : errors.filter((e) => !/^warning: .*Failed to create WebGL context/.test(e));
-  if (counted.length !== errors.length) console.log('no WebGL here, so the browser\'s "Failed to create WebGL context" warning from the slice 7 probe is not counted');
+  // Only then is that warning expected.
+  // Chromium on CI draws WebGL in software. When a screenshot reads the 3D page's canvas back, its GL driver logs a performance note
+  // ("GPU stall due to ReadPixels"). The page did not cause it, so a driver note of the Performance kind is not counted either; a driver error still is.
+  const glPerf = (e) => /^warning: \[\.WebGL-[^\]]*\]GL Driver Message \([^,]*, Performance,/.test(e);
+  const counted = errors.filter((e) => !glPerf(e) && (webgl7 || !/^warning: .*Failed to create WebGL context/.test(e)));
+  if (counted.length !== errors.length) console.log('not counted: ' + (errors.length - counted.length) + ' browser message(s) the page did not cause (a GL driver performance note, or the no-WebGL warning from the slice 7 probe)');
   check('no console errors', counted.length === 0, errors);
   await browser.close();
   console.log(failed ? failed + ' check(s) FAILED' : 'all menu checks passed');
