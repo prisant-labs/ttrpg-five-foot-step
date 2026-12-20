@@ -1,0 +1,5 @@
+{
+  "note": "Budgets for proof P5 (npm run check:size). Empty for now: F3 of stage R1.3 fills it from a measurement of the Vite build plus 15 percent. Format: see the header of scripts/check-size.mjs.",
+  "entries": {},
+  "total": {}
+}

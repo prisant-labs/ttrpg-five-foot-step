@@ -1,0 +1,26 @@
+{
+  "note": "Allow-file for proof M1 (npm run check:move). Written in F1 of stage R1.3 and then frozen: do not edit it except in a pull request of its own. An entry says how a moved legacy file may differ from its module, and why.",
+  "entries": [
+    {
+      "id": "S3-io-tail",
+      "legacy": "legacy/08-io.js",
+      "removeFromEnd": [
+        "window.Gridwalk = { Model, History, Editor, Render2D, Raycaster, Generators, UI, IO, Library };",
+        "{",
+        "  const hot = window.claude && window.claude.hot;",
+        "  if (hot && typeof hot.ready === \"function\") hot.ready(start); else start((hot && hot.data) || {});",
+        "}",
+        "})();"
+      ],
+      "movedLines": [
+        "window.Gridwalk = { Model, History, Editor, Render2D, Raycaster, Generators, UI, IO, Library };",
+        "{",
+        "  const hot = window.claude && window.claude.hot;",
+        "  if (hot && typeof hot.ready === \"function\") hot.ready(start); else start((hot && hot.data) || {});",
+        "}"
+      ],
+      "movedTo": "src/editor/main.js",
+      "reason": "Stage R1.5, S3. Lines 729 to 733 of legacy/08-io.js (the window.Gridwalk assignment and the block that calls start) move unchanged into src/editor/main.js. Line 734, the closing \"})();\" of the function that wraps all nine sections, belongs to no module. The check removes all six lines from the legacy text, and when src/editor/main.js exists it requires the five moved lines to appear there verbatim, in order."
+    }
+  ]
+}

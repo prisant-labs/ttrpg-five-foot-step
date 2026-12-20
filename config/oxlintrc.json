@@ -1,0 +1,35 @@
+{
+  "$schema": "../node_modules/oxlint/configuration_schema.json",
+  "plugins": [],
+  "categories": { "correctness": "off" },
+  "env": { "builtin": true },
+  "globals": {
+    "window": "readonly",
+    "document": "readonly",
+    "navigator": "readonly",
+    "location": "readonly",
+    "history": "readonly",
+    "localStorage": "readonly",
+    "console": "readonly",
+    "performance": "readonly",
+    "crypto": "readonly",
+    "setTimeout": "readonly",
+    "clearTimeout": "readonly",
+    "setInterval": "readonly",
+    "clearInterval": "readonly",
+    "requestAnimationFrame": "readonly",
+    "cancelAnimationFrame": "readonly",
+    "addEventListener": "readonly",
+    "ResizeObserver": "readonly",
+    "URL": "readonly",
+    "Blob": "readonly",
+    "FileReader": "readonly",
+    "Image": "readonly",
+    "ImageData": "readonly",
+    "DOMMatrix": "readonly",
+    "atob": "readonly"
+  },
+  "rules": {
+    "no-undef": "error"
+  }
+}
