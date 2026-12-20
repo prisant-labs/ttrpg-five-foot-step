@@ -2,7 +2,7 @@
 // tests/fingerprints.test.ts and tests/fingerprints-new.test.ts compute the 158 pinned maps from the source, with Node. A DM runs the built bundle
 // (minified, in a browser), and only this script covers that: it computes the same maps through window.Gridwalk.Generators and compares them with
 // tests/fingerprints/generators.json (104 maps: a SHA-256 prefix and five counts each) and tests/fingerprints/settings-new.json (54 maps: a SHA-256 each).
-// It runs against whichever build FFS_E2E_TARGET names (vite, the default: dist/; legacy: dist-legacy/gridwalk.html, until C1). Build first (npm run e2e does).
+// It runs against whichever build FFS_E2E_TARGET names (vite, the only one: dist/). Build first (npm run e2e does).
 // The matrix below is a copy of the two tests' matrices. If a test's matrix changes, change it here too: the key count check (104 and 54) fails when they drift.
 const fs = require('fs');
 const E2E = require('./browser.cjs');

@@ -1,6 +1,6 @@
 # Five Foot Step: technical architecture
 
-**Snapshot:** `main` at commit `2eecc97`, read on 2026-12-14. That is release v0.5.1 plus the work listed under `[Unreleased]` in [CHANGELOG.md](../CHANGELOG.md).
+**Snapshot:** `main` at commit `2eecc97`, read on 2026-12-14. That is release v0.5.1 plus the work listed under `[Unreleased]` in [CHANGELOG.md](../CHANGELOG.md). Stage R1.4 (core first, 2026-12-20) moved the four core files into `src/core/` as ES modules and deleted the one-file build, the generated core copy and `sync-core`. The build, core and command sections below were updated for it; the rest is still the snapshot, and R1.11 rewrites it in full.
 
 This document says how Five Foot Step is built, for a reader who has not seen the code. The companion document, [FEATURES.md](FEATURES.md), says what it does.
 
@@ -19,27 +19,25 @@ This document says how Five Foot Step is built, for a reader who has not seen th
 Five Foot Step is two apps and one viewer that share one save format.
 
 - The **phase 1 editor** is the product. Nine plain JavaScript files and one HTML file are joined end to end into a single HTML file. It has no dependencies, no build tools beyond `cat`, and makes no network requests.
-- The **phase 2 app** is a paused rebuild on Vite, React, TypeScript, PixiJS and React Three Fiber. It is far from parity.
+- The **React phase 2 app** was retired in R1.3 F4. The core modules, their types and `nav.ts` stay in `src/`.
 - The **Bird's-eye viewer** is a separate three.js page. The editor shows it in a frame on the website.
 
-All three read the same map: one plain JSON object with no renderer in it. Four of the nine phase 1 files hold the data logic and touch no page elements. Those four are copied into one generated module, which the phase 2 app and the unit tests import.
+All three read the same map: one plain JSON object with no renderer in it. Four of the nine phase 1 files hold the data logic and touch no page elements. Those four are ES modules in `src/core/`, which the editor and the unit tests import.
 
 ## The shape of the system
 
 ```mermaid
 flowchart TB
-    legacy["<b>legacy/</b><br/>head.html, foot.html and<br/>nine plain-JS sections"]
-    oldcopy["<b>dist-legacy/gridwalk.html</b><br/>the old one-file copy,<br/>deleted in C1"]
-    core["<b>src/core/gridwalk-core.js</b><br/>generated,<br/>never edited by hand"]
+    legacy["<b>legacy/</b><br/>three plain-JS sections<br/>(editor, UI, IO)"]
+    core["<b>src/core/</b><br/>model, library, history and<br/>generators modules"]
     tests["<b>tests/</b><br/>Vitest"]
-    src["<b>src/</b><br/>React, PixiJS and<br/>React Three Fiber"]
+    src["<b>src/</b><br/>core types and nav.ts"]
     dist["<b>dist/</b><br/>the phase 1 editor,<br/>built by Vite"]
     protos["<b>prototypes/</b><br/>Bird's-eye viewer<br/>and Style Lab"]
     site["<b>_site/</b><br/>the website"]
 
-    legacy -- "vite build joins<br/>the nine sections" --> dist
-    legacy -- "build-legacy joins<br/>all eleven files in order" --> oldcopy
-    legacy -- "sync-core copies<br/>four core files" --> core
+    legacy -- "vite build joins<br/>the three sections" --> dist
+    core -- "imported by<br/>the joined module" --> dist
     core --> tests
     core --> src
     dist -- "build-site" --> site
@@ -110,7 +108,7 @@ The reasons come from [HISTORY.md](HISTORY.md).
 | Part | Technology | Version in `package.json` |
 |---|---|---|
 | Phase 1 editor | Plain JavaScript, Canvas 2D, Web Audio. No libraries. | Not applicable |
-| Phase 2 app | React, zustand, PixiJS, three with React Three Fiber | `^19.3.1`, `^5.1.0`, `^8.23.0`, `^0.187.0` with `^9.8.2` |
+| Bird's-eye on the current three.js | three | `^0.187.0` |
 | Bird's-eye viewer | three.js r128, the `three-r128` npm alias (a copy also stays in `prototypes/spike3d/vendor/` until R1.8 BE4) | `0.128.0`, pinned in `package.json` |
 | Build | Vite, TypeScript, a shell script | `^8.4.1`, `^7.1.2` |
 | Unit tests | Vitest, fast-check | `^5.1.2`, `^4.11.0` |
@@ -123,8 +121,8 @@ The reasons come from [HISTORY.md](HISTORY.md).
 | Number | Where | Value | Changes when |
 |---|---|---|---|
 | App version | `package.json` | 0.5.1 | A release is cut. |
-| `SCHEMA_VERSION` | `legacy/01-model.js` | 2 | The shape of saved data changes. |
-| `GENERATOR_VERSION` | `legacy/06-generators.js` | 2 | An existing seed is meant to give a different map. |
+| `SCHEMA_VERSION` | `src/core/model.js` | 2 | The shape of saved data changes. |
+| `GENERATOR_VERSION` | `src/core/generators.js` | 2 | An existing seed is meant to give a different map. |
 
 The editor does not display its version yet.
 
@@ -158,10 +156,8 @@ Section 16 lists these in full. Section 17 describes a proposed plan that would 
 
 | Path | What it holds |
 |---|---|
-| `legacy/` | The phase 1 editor's sources: `head.html`, nine JavaScript sections and `foot.html`. |
-| `src/core/` | The generated core, its hand-written TypeScript contract, and `nav.ts`. |
-| `src/store.ts` | The phase 2 app's one zustand store. |
-| `src/render2d/`, `src/render3d/` | The phase 2 app's PixiJS view and React Three Fiber view. |
+| `legacy/` | The phase 1 editor's three section files that are not modules yet. |
+| `src/core/` | The four core modules, `gridwalk-core.js` (their re-exports), the hand-written TypeScript contract, and `nav.ts`. |
 | `tests/` | Vitest unit tests, with pinned fingerprints, the map sweep and the frozen content list. |
 | `e2e/` | Playwright scripts, and `reference/` screenshots. |
 | `scripts/` | Build, sync, site assembly and comparison helpers. |
@@ -171,11 +167,11 @@ Section 16 lists these in full. Section 17 describes a proposed plan that would 
 | `docs/` | Reference documents, plans, research and learning guides. |
 | `.github/workflows/` | `ci.yml`, `e2e.yml` and `pages.yml`. |
 | `_local/` | Gitignored working notes. Never committed. |
-| `dist/`, `dist-legacy/`, `_site/` | Build output. Gitignored. |
+| `dist/`, `_site/` | Build output. Gitignored. |
 
 ### The phase 1 source files
 
-The page shell `head.html` comes first, then the nine sections, then `foot.html`, which closes the page. The build joins them in this order. Line and byte counts are from 2026-12-14.
+The page shell is `index.html` at the repository root. The nine sections run in the order below: four are modules in `src/core/`, two are modules in `src/editor/` (`04-render2d.js` became `src/editor/render2d.js`, and `05-raycaster.js` became `src/editor/raycaster.js`), and three are files in `legacy/` that the build joins. The raycaster runs before the joined sections, because the joined module imports it. Line and byte counts are from 2026-12-14, before the move, and `head.html` and `foot.html` no longer exist (their content is in `index.html`).
 
 | File | Lines | Bytes | Public object | Role |
 |---|---|---|---|---|
@@ -184,14 +180,14 @@ The page shell `head.html` comes first, then the nine sections, then `foot.html`
 | `01b-library.js` | 154 | 18,630 | `Library` | Prebuilt rooms and scenes, and their recipe language. |
 | `02-history.js` | 109 | 4,441 | `createHistory`, `History` | Undo and redo as ops. |
 | `03-editor.js` | 955 | 57,883 | `Bus`, `Editor` | Editor state, tools, pointer input, selection, clipboard, levels. |
-| `04-render2d.js` | 1,999 | 188,803 | `Render2D` | Canvas 2D drawing: icons, floor patterns, four styles, creature figures. |
-| `05-raycaster.js` | 1,664 | 149,015 | `Raycaster` | First person: textures, pictures of objects, doors, hazards, sound. |
+| `src/editor/render2d.js` (was `04-render2d.js`) | 1,999 | 188,803 | `Render2D` | Canvas 2D drawing: icons, floor patterns, four styles, creature figures. |
+| `src/editor/raycaster.js` (was `05-raycaster.js`) | 1,664 | 149,015 | `Raycaster` | First person: textures, pictures of objects, doors, hazards, sound. |
 | `06-generators.js` | 946 | 91,489 | `Generators` | Seeded generators, sample maps, share links. |
 | `07-ui.js` | 1,784 | 150,289 | `UI` | Panels, dialogs, menus, shortcuts, the Bird's-eye bridge. |
-| `08-io.js` | 422 | 30,432 | `IO`, `start()` | Save, load, export, autosave, standees, self-check, start-up. It ends with `})();`, which closes the wrapper. |
+| `08-io.js` | 422 | 30,432 | `IO`, `start()` | Save, load, export, autosave, standees, self-check, start-up. It ends with `})();`, which closed the wrapper function. The build cuts that line off now, because the joined sections run at the top level of a module. |
 | `foot.html` | 3 | 26 | None | The closing `</script>`, `</body>` and `</html>`. Counted on 2026-12-19. |
 
-The four **core files** are `01-model.js`, `01b-library.js`, `02-history.js` and `06-generators.js`. They touch no page elements, which is why they can run outside a browser.
+The four **core files** are `src/core/model.js` (was `01-model.js`), `library.js` (`01b-library.js`), `history.js` (`02-history.js`) and `generators.js` (`06-generators.js`). They touch no page elements, which is why they can run outside a browser.
 
 ## 2. The data model
 
@@ -205,7 +201,7 @@ Edge   { x, y, side: "n" | "w", type, state, variant }
 Object { id, typeId, x, y, rotation, w, h, props }
 ```
 
-Six rules hold everywhere (high confidence, from `SCHEMA.md` and `legacy/01-model.js`).
+Six rules hold everywhere (high confidence, from `SCHEMA.md` and `src/core/model.js`).
 
 1. **Walls live on edges.** Edge `n` of square (x, y) is the line above it. Edge `w` is the line to its left. There is no south or east side.
 2. **Doors are edges.** The catalog's door entries are stamps that write an edge. No door is ever stored as an object.
@@ -259,7 +255,7 @@ typeId x y [rot] [words]  an object
 
 ### `02-history.js`
 
-`createHistory()` returns the undo engine. The phase 1 editor uses one shared instance, `History`. The phase 2 store makes its own.
+`createHistory()` returns the undo engine. The phase 1 editor uses one shared instance, `History`.
 
 There are seven op types. Each carries a before value `a` and an after value `b`, and `null` means absent.
 
@@ -290,17 +286,11 @@ Section 7 covers it.
 
 `npm run build` makes the editor with Vite into `dist/`: an `index.html` and one JavaScript file in `assets/`, with relative paths. The page loads its script as a module, so it needs the website or a local server and does not open from disk (`file:`).
 
-`scripts/build-legacy.sh` is the old one-file build, kept until C1 deletes it. It is one `cat` command that joins `head.html`, the nine sections and `foot.html`, in order, into `dist-legacy/gridwalk.html`. Nothing uses that file any more, but `npm run check` still builds it and enforces its size budget.
-
-- Nothing is minified, bundled or rewritten. The output is the sources in a row.
-- `head.html` ends by opening a `<script>` tag and a wrapper function with `"use strict"`. `08-io.js` ends by closing the wrapper with `})();`. `foot.html` closes the script tag and the page, so every `.js` file holds only JavaScript.
-- The script then measures the file. It fails the build above 1,500,000 bytes.
-
-Because the output is the sources byte for byte, the built file's size equals the sum of the eleven source files.
+`scripts/vite-sections.mjs` is a Vite plugin. It replaces the empty `src/editor/entry.js` with the joined module: one `import` line for each core module (naming the core names the joined sections use), one `import` line each for `src/editor/render2d.js` (R1.5 S1) and `src/editor/raycaster.js` (R1.5 S2), then `03-editor.js`, `07-ui.js` and `08-io.js` byte for byte, with no wrapper function (a module is strict already), and last the line `export { Editor, IO };`. `08-io.js` loses only its final `})();`, which closed the old wrapper. The export line is there because `src/editor/raycaster.js` imports `Editor` and `IO` from `./entry` and uses them only when a function runs. That is an import cycle, which ES modules allow, because the raycaster never reads them while the page loads. The old one-file build (`build-legacy.sh`, `head.html`, `foot.html`) was deleted in R1.4 C1. `npm run check:size` measures `dist/` against `size-budget.json`.
 
 ### One shared scope
 
-Everything between the wrapper's opening and closing is the body of one function. So every top-level name in every section is visible to every later section.
+Everything the build joins is one module, so every top-level name in the three joined sections is visible to every later one. The four core modules are outside it: the joined module imports the core names it uses at the top.
 
 Eight public objects are made the same way. A section wraps its code in a function and returns the object. `03-editor.js` makes two of them, `Bus` and `Editor`.
 
@@ -362,7 +352,7 @@ window.Gridwalk = { Model, History, Editor, Render2D, Raycaster, Generators, UI,
 
 Every browser script reaches the editor through it. The name keeps the working name Gridwalk on purpose.
 
-## 5. The 2D renderer (`04-render2d.js`)
+## 5. The 2D renderer (`src/editor/render2d.js`)
 
 `Render2D` draws a level with Canvas 2D. Its public surface is `draw`, `drawBackground`, `renderLevel`, `drawOverlay`, `createCache`, `renderToCanvas`, `thumb`, `stamp`, `STYLES`, `ICONS` and a `kit` object of shared shading helpers.
 
@@ -414,7 +404,7 @@ A light source casts 180 rays with `castRay` to find the polygon it can see. Its
 
 `renderToCanvas(map, level, pxPerCell, opts)` draws one level to a new canvas. PNG export and the first-person minimap both use it.
 
-## 6. The first-person renderer (`05-raycaster.js`)
+## 6. The first-person renderer (`src/editor/raycaster.js`)
 
 `Raycaster` is a software raycaster: it computes every pixel on the processor and copies the picture to a canvas. [FIRST-PERSON.md](FIRST-PERSON.md) is the full reference for its detail levels.
 
@@ -427,7 +417,7 @@ A light source casts 180 rays with `castRay` to find the polygon it can see. Its
 
 Flat objects such as rugs are not pictures. Their 2D icon is stamped onto the floor texture of their square.
 
-Key constants (high confidence, `05-raycaster.js` lines 14 to 30):
+Key constants (high confidence, `src/editor/raycaster.js` lines 19 to 35, after its four import lines):
 
 | Constant | Value | Meaning |
 |---|---|---|
@@ -581,46 +571,31 @@ The viewer does not see edits. It shows the map as it was at the last Refresh.
 
 The viewer shares the editor's Reduce motion preference by reading the same storage key. It keeps its own three preferences under `gridwalk.b3d.`.
 
-## 10. The phase 2 app (`src/`)
+## 10. The shared core in `src/`
 
 ### How the core gets there
 
-`scripts/sync-core.mjs` reads the four core files and joins them. It adds a header and one `export` line, which held 63 names on 2026-12-14, and writes `src/core/gridwalk-core.js`. Nothing is wrapped, stripped or rewritten.
+The four core files are ES modules: `src/core/model.js`, `library.js`, `history.js` and `generators.js`. Each imports the names it needs from the others at its top and ends with one `export { ... }` line. `src/core/gridwalk-core.js` is four hand-written `export { ... } from` lines naming the 63 names the old generated copy exported; `src/core/index.ts` re-exports it, and T11 (types complete) deletes it.
 
-- The generated file is committed. Never edit it by hand.
 - `src/core/gridwalk-core.d.ts` is hand-written. It is the TypeScript form of the schema v2 contract.
-- A new public name needs the export list and the `.d.ts` edited.
-- CI runs `sync-core` and fails if the committed file differs.
-
-### The store
-
-`src/store.ts` is one zustand store. The map is a plain object that the history changes in place. A `rev` counter rises after every edit, and views redraw when it changes.
-
-| State | Actions |
-|---|---|
-| `map`, `levelIndex`, `rev`, `view`, `tool`, `terrainId`, `warnings` | `paintCell`, `toggleEdge`, `toggleDoor`, `beginStroke`, `endStroke`, `undo`, `redo`, `generate`, `loadSample`, `importJson`, `exportJson` |
-
-Each editing action builds the same op shapes as phase 1 and runs them through `createHistory()`.
+- A new name that tests or phase 2 use needs a line in `gridwalk-core.js` and the `.d.ts` edited. A new name that only the editor's sections use needs the module's `export` line and `CORE_IMPORTS` in `scripts/vite-sections.mjs`.
 
 ### The views
 
-- **`PixiMapView.tsx`** creates a Pixi application once. It redraws four layers when `map`, `levelIndex` or `rev` changes: floor, grid, objects and walls. Objects are coloured rectangles with a letter.
-- **`buildLevel.ts`** is a pure function that turns a level into floors, walls, windows, doors, boxes for objects, and lights.
-- **`Scene3D.tsx`** renders that with React Three Fiber. It has an orbit mode and a walk mode. Pressing E on a door calls the store's `toggleDoor`, so the change shows in 2D.
+The React store and the PixiJS and React Three Fiber views were deleted in R1.3 F4.
+
 - **`nav.ts`** is the collision test, ported from the phase 1 raycaster as strict TypeScript.
 
 ### Configuration
 
-Vite uses one plugin, `@vitejs/plugin-react`, and `base: "./"`. Relative paths let the build work under any subpath. TypeScript runs in strict mode and emits nothing: `npm run build` is `tsc --noEmit && vite build`.
+Vite uses one plugin, `editorSections()`, and `base: "./"`. Relative paths let the build work under any subpath. TypeScript runs in strict mode and emits nothing: `npm run build` is `tsc --noEmit && vite build`.
 
 ## 11. Building and publishing
 
 | Command | What it does |
 |---|---|
-| `npm run build-legacy` | Builds the old one-file copy and enforces its size budget. It stays in `npm run check` until C1 deletes it. |
-| `npm run sync-core` | Regenerates the core module. |
 | `npm run build` | Type-checks, then builds the phase 1 editor with Vite into `dist/`. |
-| `npm run check` | Type-check, unit tests, both builds, the size check and the import-rule check. Run before every commit. |
+| `npm run check` | Type-check, unit tests, the build, the size check and the import-rule check. Run before every commit. |
 | `npm run build:site` | Runs the Vite build, then assembles `_site/`. |
 
 `scripts/build-site.mjs` assembles `_site/` from the Vite build and a few copies. The editor becomes `index.html` and `assets/`, the Bird's-eye viewer becomes `birdseye/` (its script is in `assets/`, its sample maps in `birdseye/maps/`), and `next/` holds a short page that sends visitors to the editor. The Style Lab keeps its `prototypes/` path. `prototypes/spike3d/` keeps a redirect page to `birdseye/` (and, until R1.8 BE4, its old `vendor/` folder).
@@ -654,7 +629,7 @@ The site is published by `.github/workflows/pages.yml`, which runs only when sta
 
 `e2e/run-suite.cjs` builds the editor, then runs each script in its `SCRIPTS` list with one browser. It keeps going after a failure, so one run lists every failing script.
 
-- Every phase 1 script opens the editor over HTTP from the small local server `e2e/serve.cjs` (port 4791, or `FFS_E2E_PORT`). `e2e/browser.cjs` refuses every `file:` address: `FILE_EXCEPTIONS` is now empty. They serve the Vite build in `dist/`; `FFS_E2E_TARGET=legacy` serves the old one-file copy until C1.
+- Every phase 1 script opens the editor over HTTP from the small local server `e2e/serve.cjs` (port 4791, or `FFS_E2E_PORT`). `e2e/browser.cjs` refuses every `file:` address: `FILE_EXCEPTIONS` is now empty. They serve the Vite build in `dist/`; The one-file copy is gone.
 - Chromium uses Playwright's full Chromium, or the Chrome named by `CHROME_PATH`. The headless shell hangs in first person.
 - `e2e/compare-screenshots.mjs` uses `pixelmatch`. It allows 0.05 percent of pixels to differ, and 0.5 percent for first-person views.
 - References come only from the Linux CI runner. On Windows and macOS the comparison is skipped.
@@ -663,7 +638,7 @@ The site is published by `.github/workflows/pages.yml`, which runs only when sta
 
 | Workflow | Runs on | What it does |
 |---|---|---|
-| `ci.yml` | Every push to `main` and every pull request | Checks the generated core is in sync, then runs `npm run check`. |
+| `ci.yml` | Every push to `main` and every pull request | Runs `npm run check`. |
 | `e2e.yml` | Pull requests that change more than docs, or by hand | Runs the phase 1 scripts in Chromium, Firefox and WebKit, with Chromium and WebKit in two shards each. A gather job compares the Chromium screenshots once, and a separate `fp-ab` job compares first person with the frozen commit. It uploads the screenshots. |
 | `pages.yml` | By hand only | Runs the unit tests and `npm run build:site`, then deploys `_site/` to GitHub Pages. |
 
@@ -681,8 +656,7 @@ These come from [AGENTS.md](../AGENTS.md). The right-hand column says what enfor
 | Walls live on `n` and `w` edges only. | `canonical()` and the map sweep. |
 | Every edit is an op through the history. | Review. |
 | Every object has a 2D icon and, unless it lies flat, a first-person picture. | The self-check and `npm test`. |
-| The generated core matches its sources. | The drift check in `ci.yml`. |
-| The editor stays under its size budget. | `npm run check:size` (the Vite bundle), and `build-legacy.sh` for the old copy until C1. |
+| The editor stays under its size budget. | `npm run check:size` (the Vite bundle). |
 | Normal first person stays pixel-identical. | `npm run fp-ab`. |
 | New content does not change existing maps. | `npm run gen-ab` and the fingerprints. |
 
@@ -701,7 +675,7 @@ The project was built as Gridwalk. These names stay on purpose, because renaming
 | `gridwalk.*` storage keys | Renaming would orphan saved maps and preferences. |
 | The default seed `"gridwalk"` | Renaming would change every default map. |
 | `window.Gridwalk`, `window.__gridwalk3d` | The browser scripts reach the apps through them. |
-| `gridwalk-core.js`, `dist-legacy/gridwalk.html` | Scripts and documents refer to them. The second file goes away with C1. |
+| `gridwalk-core.js` | Scripts and documents refer to it. T11 deletes it. |
 
 ## 16. Known weak spots
 
@@ -710,7 +684,7 @@ The project was built as Gridwalk. These names stay on purpose, because renaming
 | One shared scope | High | No file declares what it uses. A misspelled cross-file name fails only when the code runs. |
 | The core exists twice | High | The four source files and the generated copy. CI catches drift, but only after a push. |
 | Bird's-eye lives in `prototypes/` | High | It ships on the website, yet `npm run check` does not cover it. It has its own tests in `prototypes/spike3d/test/`. |
-| Two three.js versions | High | The viewer uses r128, from 2021. The phase 2 app uses 0.187. |
+| Two three.js versions | High | The viewer uses r128, from 2021. The root package has 0.187, which Bird's-eye is to move onto. |
 | The editor shows no version | Medium | `RELEASING.md` says so, and the build injects none. |
 | An unused turn key | High | In Walk, Q turns left. The code reads a matching right-turn flag, `e_turn`, that nothing sets. |
 | No real-hardware trial | High | Every check is scripted. Local runs use software drawing. |
@@ -733,7 +707,7 @@ The plan is the newer source. Its decisions are not yet written into [TRANSITION
 
 **Checked by reading the code or running it on 2026-12-14 (high confidence):**
 
-- The build script, `sync-core.mjs`, the history engine, the editor's start-up, its state and redraw wiring, and the `Bus` events.
+- The build script, the history engine, the editor's start-up, its state and redraw wiring, and the `Bus` events.
 - The three workflows, the browser-test runner, the screenshot comparison settings and the site assembly.
 - The first-person constants and public surface, the generator's number stream, and the storage keys.
 - The Bird's-eye messages, its keys and its three.js revision.
@@ -745,7 +719,6 @@ The plan is the newer source. Its decisions are not yet written into [TRANSITION
 - The 2D draw order, the cache rules and the style differences.
 - How a first-person frame is drawn, and how light is baked.
 - What each generator algorithm does, and the pipeline order.
-- The phase 2 store, views and configuration.
 - What each unit test file and each browser script covers.
 
 **Not checked:**

@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync, readdirSync } from "node:fs";
-import { CATALOG, CATALOG_BY_ID, COUNTERPART, Generators, Library, SCHEMA_VERSION, SETTINGS, TERRAINS, TERRAIN_BY_ID, buildNav, canStand, createHistory, getCell, getEdge, getSetting, locateObject, makeCell, makeEdge, makeMap, migrate, roundTripOk, serialize, type GridMap } from "../src/core";
-import { buildLevel } from "../src/render3d/buildLevel";
+import { CATALOG, CATALOG_BY_ID, COUNTERPART, Generators, Library, SCHEMA_VERSION, SETTINGS, TERRAINS, TERRAIN_BY_ID, buildNav, canStand, createHistory, getCell, getEdge, locateObject, makeCell, makeEdge, makeMap, migrate, roundTripOk, serialize, type GridMap } from "../src/core";
 import BASE from "./content/base.json";
 
 const json = (m: GridMap) => JSON.stringify(serialize(m));
@@ -124,14 +123,5 @@ describe("navigation and 3D build", () => {
     expect(d).toBeTruthy();
     expect(canStand(buildNav(L), d.x + 0.5, d.y + 0.1)).toBe(false);
     d.state = "open"; expect(canStand(buildNav(L), d.x + 0.5, d.y + 0.1)).toBe(true); d.state = "closed";
-  });
-  it("builds floors, walls, doors and lights for every level of every sample", () => {
-    for (const s of Generators.SAMPLES) { const map = Generators.sample(s.id); for (const L of map.levels) {
-      const mesh = buildLevel(L, getSetting(map.settingId)), cells = L.cells.flat().filter(Boolean).length;
-      expect(mesh.floors.reduce((n, f) => n + f.positions.length / 18, 0)).toBe(cells);
-      expect(mesh.walls.length).toBeGreaterThan(0);
-      expect(mesh.doors.length).toBe(L.edges.filter((e) => e.type === "door").length);
-      for (const b of [...mesh.walls, ...mesh.doors, ...mesh.props]) expect(Number.isFinite(b.x + b.y + b.z + b.sx + b.sy + b.sz)).toBe(true);
-    } }
   });
 });

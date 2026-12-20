@@ -6,7 +6,7 @@ const fs = require('fs'), path = require('path'), vm = require('vm');
 const [bd, ad, out] = process.argv.slice(2, 5).map((p) => path.resolve(p));
 const cat = process.argv[5] ? JSON.parse(fs.readFileSync(process.argv[5], 'utf8')) : (() => {
   const ctx = { console, window: {}, globalThis: {} }; vm.createContext(ctx);
-  vm.runInContext(fs.readFileSync(path.join(__dirname, '..', '..', '..', 'legacy', '01-model.js'), 'utf8') + '\n;globalThis.__C = CATALOG;', ctx);
+  vm.runInContext(fs.readFileSync(path.join(__dirname, '..', '..', '..', 'src', 'core', 'model.js'), 'utf8').replace(/\nexport \{[^}]*\};\s*$/, '\n') + '\n;globalThis.__C = CATALOG;', ctx);
   return ctx.globalThis.__C.map((e) => ({ id: e.typeId, category: e.category }));
 })();
 fs.mkdirSync(out, { recursive: true });

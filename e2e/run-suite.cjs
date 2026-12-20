@@ -5,9 +5,7 @@
 // --shard N/M runs shard N of M (N from 1): script number i (from 0) belongs to shard (i mod M) + 1, so each script is in exactly one shard.
 // A shard does not run the comparison, because it needs every screenshot in one folder: CI gathers the shards' e2e/out and compares once.
 // --list prints the scripts that would run, one per line, and exits without building or running anything.
-// FFS_E2E_TARGET=vite|legacy (default vite) picks the build under test: the Vite build (dist/) or the one-file editor (dist-legacy/gridwalk.html, kept until C1).
-// The first step builds the target: npm run build for Vite, npm run build-legacy only for the legacy target. No script opens a file: page, so nothing else is built.
-// Both targets run the same scripts.
+// FFS_E2E_TARGET=vite is the only build under test (dist/). The first step is npm run build. No script opens a file: page, so nothing else is built.
 const { spawnSync } = require('child_process');
 const argv = process.argv.slice(2);
 const listOnly = argv.includes('--list');
@@ -33,7 +31,7 @@ if (shardText) {
   }
   shard = { index: +m[1], count: +m[2] };
 }
-const target = require('./serve.cjs').target(); // throws on a value other than legacy or vite
+const target = require('./serve.cjs').target(); // throws on a value other than vite
 const env = Object.assign({}, process.env, { E2E_BROWSER: browser, FFS_E2E_TARGET: target });
 // The one list of browser scripts. `npm run e2e` runs this file too (for Chromium), so CI and a local run use the same list.
 // Add a new script on its own line, above your lane's end marker below, so pull requests built in parallel lanes never add at the same place.
@@ -83,7 +81,7 @@ function run(cmd, args) {
   return spawnSync(cmd, args, { env, stdio: 'inherit', shell: cmd === 'npm' }).status === 0;
 }
 // The first step builds the target.
-const steps = target === 'vite' ? ['build'] : ['build-legacy'];
+const steps = ['build'];
 let ok = true;
 const failed = [];
 for (const step of steps) if (ok && !run('npm', ['run', step])) { ok = false; failed.push(step); }
@@ -97,6 +95,6 @@ if (ok) {
     console.log('\nskipped on ' + browser + ': screenshot comparison with e2e/reference (the references are Chromium on Linux)');
   }
 }
-const label = browser + (shard ? ' shard ' + shard.index + '/' + shard.count : '') + (target === 'vite' ? ' (vite build)' : ' (legacy build)');
+const label = browser + (shard ? ' shard ' + shard.index + '/' + shard.count : '') + ' (vite build)';
 console.log('\n' + (failed.length ? 'FAILED on ' + label + ': ' + failed.join(', ') : 'All phase 1 scripts passed on ' + label + '.'));
 process.exit(failed.length ? 1 : 0);

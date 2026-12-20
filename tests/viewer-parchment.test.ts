@@ -4,7 +4,7 @@ import { sectionSource } from "./helpers/section-source";
 
 // The Bird's-eye page (src/birdseye/ink.js) draws the overview in ink when the editor's style is Parchment (#99). It has no access to the
 // editor's settings, so it carries each setting's paper and ink in a table of its own, PARCHMENT. This file keeps that table in step with
-// legacy/01-model.js: a new setting fails here until its row is added, instead of showing the fallback paper in the 3D view.
+// src/core/model.js: a new setting fails here until its row is added, instead of showing the fallback paper in the 3D view.
 const page = sectionSource("Birdseye");
 const render2d = sectionSource("Render2D");
 
@@ -36,7 +36,7 @@ describe("the Bird's-eye page's Parchment table", () => {
   }
 
   it("falls back to the 2D Parchment style's own pair for any other setting", () => {
-    // legacy/04-render2d.js: const p = s.parchment || { paper: "#e9dfc6", ink: "#33291f" }
+    // src/editor/render2d.js: const p = s.parchment || { paper: "#e9dfc6", ink: "#33291f" }
     expect(render2d).toContain('s.parchment || { paper: "#e9dfc6", ink: "#33291f" }');
     expect(fallback).toBe("e9dfc633291f");
   });

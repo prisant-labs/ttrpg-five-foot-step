@@ -11,13 +11,13 @@ export type SectionRole = "Birdseye" | "Model" | "Library" | "History" | "Editor
 const PATHS: Record<SectionRole, string[]> = {
   // Not a section of the editor: the Bird's-eye page's PARCHMENT table. It moved with R1.8 BE1 from the one-file page to the module that holds the ink code.
   Birdseye: ["src/birdseye/ink.js", "prototypes/spike3d/index.html"],
-  Model: ["legacy/01-model.js"],
-  Library: ["legacy/01b-library.js"],
-  History: ["legacy/02-history.js"],
+  Model: ["src/core/model.js"],
+  Library: ["src/core/library.js"],
+  History: ["src/core/history.js"],
   Editor: ["legacy/03-editor.js"],
-  Render2D: ["legacy/04-render2d.js"],
-  Raycaster: ["legacy/05-raycaster.js"],
-  Generators: ["legacy/06-generators.js"],
+  Render2D: ["src/editor/render2d.js"],
+  Raycaster: ["src/editor/raycaster.js"],
+  Generators: ["src/core/generators.js"],
   UI: ["legacy/07-ui.js"],
   IO: ["legacy/08-io.js"],
 };

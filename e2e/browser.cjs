@@ -1,12 +1,11 @@
 // Shared browser launch for the phase 1 scripts (e2e/editor-*.cjs).
 // E2E_BROWSER = chromium (default), firefox or webkit. Chromium keeps the launch the scripts always used.
-// FFS_E2E_TARGET = vite (default) or legacy: the build every script opens at "/". vite is dist/ (npm run build); legacy is dist-legacy/gridwalk.html
-// (npm run build-legacy), kept only until C1 (stage R1.4) deletes it. e2e/serve.cjs reads it; E2E.target tells a script which one it is running against.
+// FFS_E2E_TARGET = vite (the default and the only value): the build every script opens at "/", dist/ (npm run build). e2e/serve.cjs reads it; E2E.target names it.
 // No script opens a file: page (R1.3 F3).
 const pw = require('playwright');
 
 const NAME = (process.env.E2E_BROWSER || 'chromium').toLowerCase();
-const TARGET = require('./serve.cjs').target(); // throws on a value other than legacy or vite
+const TARGET = require('./serve.cjs').target(); // throws on a value other than vite
 if (!['chromium', 'firefox', 'webkit'].includes(NAME)) {
   throw new Error('E2E_BROWSER must be chromium, firefox or webkit, got "' + NAME + '"');
 }
@@ -151,8 +150,8 @@ async function openEditor(page, opts) {
   if (!opts.path || opts.path === '/') await proveBuild(page);
   return res;
 }
-// Prove the build under test: the page at the served root must be the build FFS_E2E_TARGET names. The Vite build loads a module script from assets/ and
-// has no inline script of editor size; the one-file build is the opposite. A mismatch throws, naming the target. An explicitly named editor file
+// Prove the build under test: the page at the served root must be the Vite build. It loads a module script from assets/ and has no inline script of
+// editor size. A mismatch throws, naming the target. An explicitly named editor file
 // (opts.editor, as FP_MOTION_HTML, REPAINT_SEAM_HTML, SEAMS_HTML pass) or FFS_E2E_ROOT is not checked; one line names the file once.
 const BIG_INLINE = 100000;
 let namedNoted = false;
@@ -165,8 +164,8 @@ async function proveBuild(page) {
     moduleAssets: [...document.scripts].filter((s) => s.type === 'module' && (s.getAttribute('src') || '').includes('assets/')).length,
     bigInline: [...document.scripts].filter((s) => !s.src && s.textContent.length > big).length,
   }), BIG_INLINE);
-  const isVite = f.moduleAssets > 0 && f.bigInline === 0, isLegacy = f.moduleAssets === 0 && f.bigInline > 0;
-  if (TARGET === 'vite' ? !isVite : !isLegacy) {
+  const isVite = f.moduleAssets > 0 && f.bigInline === 0;
+  if (!isVite) {
     throw new Error('e2e/browser.cjs: FFS_E2E_TARGET=' + TARGET + ' but the page at the served root is not that build (module scripts from assets/: ' + f.moduleAssets + ', inline scripts over ' + BIG_INLINE + ' characters: ' + f.bigInline + ')');
   }
 }

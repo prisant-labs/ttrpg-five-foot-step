@@ -1,11 +1,11 @@
 // Static server for the phase 1 browser scripts, on 127.0.0.1 only.
-//   /                  the built editor (the Vite build, dist/index.html; or the file a script names in `editor`; with FFS_E2E_TARGET=legacy, dist-legacy/gridwalk.html)
+//   /                  the built editor (the Vite build, dist/index.html; or the file a script names in `editor`)
 //   /<repository path>  any file of the repository at its own path (for example /prototypes/spike3d/index.html)
 // Two settings serve a build folder instead (the Vite build, stage R1.3). In a build folder, / is its index.html and its files (assets/...) are
 // served at their own paths. Every repository file is still served at its own path when the folder has no such file, because editor-menu.cjs and
 // editor-birdseye-photo.cjs load /prototypes/spike3d/.
 //   FFS_E2E_ROOT=<folder>     any build folder
-//   FFS_E2E_TARGET=vite       the folder dist/, the default (FFS_E2E_TARGET=legacy serves dist-legacy/gridwalk.html until C1 deletes it; FFS_E2E_ROOT wins over both)
+//   FFS_E2E_TARGET=vite       the folder dist/, the default and the only target (FFS_E2E_ROOT wins over it)
 //   start({ root })           the same, from code (wins over both)
 //   /favicon.ico        an empty 204 answer, so Chromium's own request is not a console error
 //   /gridwalk.html      the built editor too, when no repository file has that name
@@ -16,18 +16,18 @@ const fs = require('fs');
 const path = require('path');
 
 const REPO = path.resolve(__dirname, '..');
-const BUILT = path.join(REPO, 'dist-legacy', 'gridwalk.html');
 const DEFAULT_PORT = 4791;
-/** The build under test: "vite" (dist/, the default since R1.3 F3) or "legacy" (the one-file editor, kept only until C1). Read by serve.cjs, browser.cjs and run-suite.cjs. */
+/** The build under test: "vite" (dist/), the only one since R1.4 C1 deleted the one-file build. Read by serve.cjs, browser.cjs and run-suite.cjs. */
 function target() {
   const t = (process.env.FFS_E2E_TARGET || 'vite').toLowerCase();
-  if (t !== 'legacy' && t !== 'vite') throw new Error('FFS_E2E_TARGET must be legacy or vite, got "' + process.env.FFS_E2E_TARGET + '"');
+  if (t !== 'vite') throw new Error('FFS_E2E_TARGET must be vite (the one-file build is gone), got "' + process.env.FFS_E2E_TARGET + '"');
   return t;
 }
-/** The build folder to serve at /, or null for the one-file build. */
+/** The build folder to serve at /. */
 function buildRoot() {
   if (process.env.FFS_E2E_ROOT) return path.resolve(process.env.FFS_E2E_ROOT);
-  return target() === 'vite' ? path.join(REPO, 'dist') : null;
+  target();
+  return path.join(REPO, 'dist');
 }
 const TYPES = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.cjs': 'text/javascript; charset=utf-8',
@@ -48,7 +48,7 @@ function start(opts) {
   const root = (opts && opts.root) ? path.resolve(opts.root) : buildRoot();
   if (root && !fs.existsSync(path.join(root, 'index.html'))) return Promise.reject(new Error('e2e server: ' + path.join(root, 'index.html') + ' does not exist. Build it first (npm run build for the vite target).'));
   const explicitEditor = !!(opts && opts.editor);
-  const editor = path.resolve((opts && opts.editor) || (root ? path.join(root, 'index.html') : BUILT));
+  const editor = path.resolve((opts && opts.editor) || path.join(root, 'index.html'));
   const listenPort = port();
   const server = http.createServer((req, res) => {
     let rel;
@@ -92,4 +92,4 @@ function start(opts) {
   });
 }
 
-module.exports = { start, target, buildRoot, DEFAULT_PORT, BUILT, REPO };
+module.exports = { start, target, buildRoot, DEFAULT_PORT, REPO };

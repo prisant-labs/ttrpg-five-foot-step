@@ -1,10 +1,10 @@
-// The browser suite is split into shards in CI, and runs against two builds (FFS_E2E_TARGET=legacy|vite). These checks need no browser:
-// `--list` prints the scripts a run would start. Every script must run exactly once per target and shard set.
+// The browser suite is split into shards in CI, and runs against one build (FFS_E2E_TARGET=vite). These checks need no browser:
+// `--list` prints the scripts a run would start. Every script must run exactly once per shard set.
 import { describe, expect, it } from "vitest";
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 
-const TARGETS = ["legacy", "vite"] as const;
+const TARGETS = ["vite"] as const;
 
 const list = (target: string | undefined, ...args: string[]) =>
   execFileSync(process.execPath, ["e2e/run-suite.cjs", "chromium", ...args, "--list"], {
@@ -51,8 +51,9 @@ describe("run-suite shards", () => {
     expect(() => execFileSync(process.execPath, ["e2e/run-suite.cjs", "chromium", "--shard", "3/2", "--list"], { stdio: "pipe" })).toThrow();
   });
 
-  it("builds with Vite in its first step, and builds the one-file editor only for the legacy target", () => {
-    expect(source).toMatch(/const steps = target === 'vite' \? \['build'\] : \['build-legacy'\];/);
+  it("builds with Vite in its first step, and has no one-file build", () => {
+    expect(source).toContain("const steps = ['build'];");
+    expect(source).not.toContain('build-legacy');
     expect(fs.readFileSync("e2e/serve.cjs", "utf8")).toContain("process.env.FFS_E2E_TARGET || 'vite'");
     expect(fs.readFileSync("e2e/browser.cjs", "utf8")).toContain("require('./serve.cjs').target()");
   });
@@ -69,7 +70,8 @@ describe("run-suite shards", () => {
     }
   });
 
-  it("rejects a target that is neither legacy nor vite", () => {
+  it("rejects a target that is not vite, the one-file build included", () => {
     expect(() => list("webpack")).toThrow();
+    expect(() => list("legacy")).toThrow();
   });
 });

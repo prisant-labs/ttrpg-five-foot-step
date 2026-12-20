@@ -18,9 +18,15 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
       - run: npm ci
-      - name: Generated core is in sync with legacy/
-        run: |
-          npm run sync-core
-          git diff --exit-code src/core/gridwalk-core.js
-      - name: Type-check, unit tests, both builds
+      - name: Type-check, unit tests, build
         run: npm run check
+      - name: Import rules (oxlint)
+        run: npm run check:imports
+      - name: Unused code and dependencies (knip fails on any finding)
+        run: npx knip --reporter compact
+      - name: Two builds give identical hashes
+        run: node scripts/check-build-repro.mjs
+      - name: Syntax of e2e and scripts files
+        run: node scripts/check-syntax.mjs
+      - name: Assemble the website into _site/ (nothing is deployed)
+        run: npm run build:site

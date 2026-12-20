@@ -14,11 +14,11 @@ const pageFile = pos[1] ? path.resolve(pos[1]) : null; // null: the Vite build (
 fs.mkdirSync(outDir, { recursive: true });
 
 // Regression check (#157 review): every object that blocks walking in the editor must be in the viewer's BLOCKS, or Bird's-eye Walk lets the walker pass through it.
-// It reads CATALOG from legacy/01-model.js and the BLOCKS / CONNECTORS / TALL lines from the page being photographed. Runs before the browser starts; a failure exits 1.
+// It reads CATALOG from src/core/model.js and the BLOCKS / CONNECTORS / TALL lines from the page being photographed. Runs before the browser starts; a failure exits 1.
 function checkBlocks() {
   const vm = require('vm'), html = (pageFile ? fs.readFileSync(pageFile, 'utf8') : fs.readdirSync(path.join(root, '..', '..', 'src', 'birdseye')).map((f) => fs.readFileSync(path.join(root, '..', '..', 'src', 'birdseye', f), 'utf8')).join('\n')).replace(/^export /gm, '');
   const cx = { console, window: {}, globalThis: {} }; vm.createContext(cx);
-  vm.runInContext(fs.readFileSync(path.join(root, '..', '..', 'legacy', '01-model.js'), 'utf8') + '\n;globalThis.__C = CATALOG;', cx);
+  vm.runInContext(fs.readFileSync(path.join(root, '..', '..', 'src', 'core', 'model.js'), 'utf8').replace(/\nexport \{[^}]*\};\s*$/, '\n') + '\n;globalThis.__C = CATALOG;', cx);
   const lines = html.split('\n').filter((l) => /^const (BLOCKS|CONNECTORS) = |^\[[^\]]*\]\.forEach\(\(id\) => BLOCKS\.add\(id\)\)|^Object\.assign\(TALL, /.test(l) || /^const TALL = /.test(l));
   const sx = { BLOCKS: null, CONNECTORS: null, TALL: null }; vm.createContext(sx);
   vm.runInContext(lines.join('\n').replace(/^const /gm, 'var ') + '\n;', sx);

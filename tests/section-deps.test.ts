@@ -16,7 +16,7 @@ const lines = (text: string): string[] => text.replace(/\r\n/g, "\n").replace(/\
 
 // The sections that are still joined in legacy/. Stage R1.5 removes one per pull request, and this list shrinks with it.
 // The test fails both ways: a joined section the list does not name, and a name that is no longer joined.
-const STILL_JOINED: Role[] = ["Model", "Library", "History", "Editor", "Render2D", "Raycaster", "Generators", "UI", "IO"];
+const STILL_JOINED: Role[] = ["Editor", "UI", "IO"];
 
 describe("the repository", () => {
   const a = audit(fsSource(REPO));
@@ -78,6 +78,16 @@ describe.each(Object.entries(LAYOUTS))("the %s layout", (_name, peeled) => {
 
 describe("module details", () => {
   const full = LAYOUTS["fully modular"];
+  it("reads a name a peeled module imports from the joined module's own file, ./entry, as owned by the joined section", () => {
+    const files = buildLayout(LAYOUTS["partly peeled"], { plant: { Raycaster: "const planted = Editor.state;\n" } });
+    files["src/editor/entry.js"] = "";
+    files["src/editor/raycaster.js"] = files["src/editor/raycaster.js"].replace(/from "[^"]*03-editor";/, 'from "./entry";');
+    expect(files["src/editor/raycaster.js"]).toContain('import { Editor } from "./entry";');
+    expect(gateOf(files)).toContain("  05-raycaster -> 03-editor: Editor.state");
+    // Used only when a function runs, the same import is not a load-time reference.
+    files["src/editor/raycaster.js"] = files["src/editor/raycaster.js"].replace("const planted = Editor.state;", "function later() { return Editor.state; }");
+    expect(gateOf(files)).toEqual(CLEAN_GATE);
+  });
   it("follows imports that go through a file that re-exports the core", () => {
     const files = buildLayout(full, { viaCore: true, plant: { Render2D: "Object.keys(CATALOG).forEach((k) => { ICONS[k] = 1; });\n" } });
     expect(files["src/editor/render2d.js"]).toContain("gridwalk-core");
