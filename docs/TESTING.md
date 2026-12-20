@@ -96,7 +96,7 @@ The fuzzer was checked against two deliberate bugs in the decoder, and caught bo
 
 `npm run coverage` runs `vitest run --coverage` with the v8 provider and prints a summary of `src/**`, and it writes an HTML report to `coverage/` (gitignored). It sets no threshold, so a low number never fails a build, and `npm run check` does not run it. On 2026-12-19, `src/` had 85.6 percent of its lines covered and `src/core/gridwalk-core.js` 97.2 percent. The React files showed 0 percent, because only the retired `npm run e2e:app` ran them.
 
-`tests/section-deps.test.ts` turns the load-order measurement of the modernization plan into a test. It reads every phase 1 section the way the browser runs it and builds the gate: the list of names that one section reads from another at load time. It checks that the gate equals `tests/section-deps/golden.txt` line for line, and that `STILL_JOINED`, the list of sections still joined into one file, matches the files in both directions. A name that a peeled module imports from `./entry`, the joined module's own file, counts as owned by the joined section that declares it. It also checks that three layouts give the same clean gate from the same code: all nine sections joined (today), some sections moved to modules under `src/core/` and `src/editor/`, and fully modular. In each layout, planted cases change the gate as they should: Render2D reading a Raycaster name at load must change it, and Render2D reading the core name `CATALOG` at load must not.
+`tests/section-deps.test.ts` turns the load-order measurement of the modernization plan into a test. It reads every phase 1 section the way the browser runs it and builds the gate: the list of names that one section reads from another at load time. It checks that the gate equals `tests/section-deps/golden.txt` line for line, and that `STILL_JOINED`, the list of sections still joined into one file, matches the files in both directions. A name that a peeled module imports from `./entry`, the joined module's own file, counts as owned by the joined section that declares it, or, for `IO`, by the module `./entry` exports it from. The audit follows the call to `start()` from `src/editor/main.js` into `src/editor/io.js`, so the gate still shows what `start()` reads at load. It also checks that four layouts give the same clean gate from the same code: all nine sections joined, some sections moved to modules under `src/core/` and `src/editor/`, IO and its bootstrap moved (the state after R1.5 S3), and fully modular. In each layout, planted cases change the gate as they should: Render2D reading a Raycaster name at load must change it, and Render2D reading the core name `CATALOG` at load must not.
 
 `tests/run-suite-shards.test.ts` needs no browser. It checks that `e2e/run-suite.cjs --list` names the whole script list in order when no shard is given, that the shards of each count together run every script exactly once with none empty, and that a bad shard is refused.
 
@@ -164,7 +164,7 @@ Raising a limit is a deliberate decision. Change the number in `size-budget.json
 
 ### In-app self-check
 
-The self-check is a list of thirteen acceptance checks that run inside the phase 1 editor page. The function is `selfCheck()` in [legacy/08-io.js](../legacy/08-io.js). A person can run it from the Help panel (the `?` button) with **Run self-check**. Scripts call it as `Gridwalk.IO.selfCheck()`. Each check returns `{ name, ok, detail }`.
+The self-check is a list of thirteen acceptance checks that run inside the phase 1 editor page. The function is `selfCheck()` in [src/editor/io.js](../src/editor/io.js). A person can run it from the Help panel (the `?` button) with **Run self-check**. Scripts call it as `Gridwalk.IO.selfCheck()`. Each check returns `{ name, ok, detail }`.
 
 | # | Check |
 |---|---|
@@ -290,7 +290,7 @@ Three workflows live in [.github/workflows/](../.github/workflows/).
 
 The browser workflow does not run on a push to `main`. The pull request run is the gate.
 
-**What `knip.json` leaves out, and why.** JSON has no comments, so the reasons live here. The entries are the files something runs by name: the two Vite pages' scripts (`src/editor/entry.js` and `src/birdseye/main.ts`), the scripts, the browser tests and the unit tests. Four files keep exports that nothing imports yet. `src/core/nav.ts` exports `PLAYER_RADIUS`, the walker's collision radius, as part of the core's public surface. `tests/sweep/matrix.mjs` exports `SEEDS` and `SIZES`; that file says to change the matrix there and nowhere else, and a change needs the owner's yes. `tests/helpers/section-source.ts` exports `sectionPath` for the section moves of R1.5 (peel sections). `tests/section-deps/audit.ts` exports the `Ref` type, one row of the load-order audit. Five dependencies are not reported: oxlint and dependency-cruiser run from npm scripts, `three` and `@types/three` are the Bird's-eye dependency (the page imports `three` 0.187 since R1.8 BE2), and `three-r128` is the alias kept only for `b3d-ab`'s r128 baselines until R1.8 BE4 removes it (knip reads that alias as the package `three`). To keep a new export or dependency, add it to `knip.json` and give its reason in this paragraph. `ignoreIssues` also skips unused exports in `src/birdseye/*.ts` (R1.8 BE3): those files became part of the checked project when they became TypeScript, and a few of their exports are read only by the page's browser tests.
+**What `knip.json` leaves out, and why.** JSON has no comments, so the reasons live here. The entries are the files something runs by name: the two Vite pages' scripts (`src/editor/main.js` and `src/birdseye/main.ts`), the scripts, the browser tests and the unit tests. Four files keep exports that nothing imports yet. `src/core/nav.ts` exports `PLAYER_RADIUS`, the walker's collision radius, as part of the core's public surface. `tests/sweep/matrix.mjs` exports `SEEDS` and `SIZES`; that file says to change the matrix there and nowhere else, and a change needs the owner's yes. `tests/helpers/section-source.ts` exports `sectionPath` for the section moves of R1.5 (peel sections). `tests/section-deps/audit.ts` exports the `Ref` type, one row of the load-order audit. Five dependencies are not reported: oxlint and dependency-cruiser run from npm scripts, `three` and `@types/three` are the Bird's-eye dependency (the page imports `three` 0.187 since R1.8 BE2), and `three-r128` is the alias kept only for `b3d-ab`'s r128 baselines until R1.8 BE4 removes it (knip reads that alias as the package `three`). To keep a new export or dependency, add it to `knip.json` and give its reason in this paragraph. `ignoreIssues` also skips unused exports in `src/birdseye/*.ts` (R1.8 BE3): those files became part of the checked project when they became TypeScript, and a few of their exports are read only by the page's browser tests.
 
 ## What a green run proves, and what it does not
 
@@ -518,7 +518,7 @@ The phase 1 editor is built from nine files, but only four of them are the share
 | Where the logic lives | How to test it |
 |---|---|
 | `src/core/model.js`, `library.js`, `history.js`, `generators.js` | Write a Vitest test. It imports the core through `src/core`, the same modules the editor uses. |
-| `legacy/03-editor.js`, `src/editor/render2d.js`, `src/editor/raycaster.js`, `legacy/07-ui.js`, `legacy/08-io.js` | Only a browser test can reach it, because these files need the DOM, a canvas or the page. |
+| `legacy/03-editor.js`, `src/editor/render2d.js`, `src/editor/raycaster.js`, `legacy/07-ui.js`, `src/editor/io.js` | Only a browser test can reach it, because these files need the DOM, a canvas or the page. |
 
 So when you write new logic, prefer to put the pure part, such as a calculation, a rule or a data transform, in a core file. Keep the DOM part thin. A test that runs in Vitest in a second is cheaper and less flaky than a browser script.
 
@@ -537,7 +537,7 @@ The current scripts wait with real time (`waitForTimeout`) and hold keys for fix
 
 ### Add a self-check entry for invariants a save could break
 
-If a rule could be broken by a person's own saved file, and the rule needs the live editor to check, add an entry to `selfCheck()` in `legacy/08-io.js`:
+If a rule could be broken by a person's own saved file, and the rule needs the live editor to check, add an entry to `selfCheck()` in `src/editor/io.js`:
 
 ```js
 check("A short sentence naming the rule", () => {

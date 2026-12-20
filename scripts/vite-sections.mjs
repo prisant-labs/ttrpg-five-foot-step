@@ -1,17 +1,18 @@
 // Vite plugin for the phase 1 editor (stage R1.3, F2; stage R1.4 C1 made the four core files modules). It joins the editor section files of
 // legacy/ that are not modules yet (stage R1.5 peels them one at a time) into one module, in the order below, so they run in one scope as they always have. The model, library, history and generators sections
 // are real modules in src/core/ now, and the joined module imports from them the names the sections use. The section files are not changed.
-// The joined text runs at the top level of the module (a module is strict already, so no wrapper function and no "use strict" are needed): the
-// plugin cuts the "})();" that closes the old wrapper from the end of 08-io.js, and adds the import lines and one export line, because
-// src/editor/entry.js is empty on disk. The export line (JOINED_EXPORTS) lets the peeled modules import the names they use at call time from
-// "./entry", which makes an import cycle that ES modules allow (stage R1.5 S2).
+// The joined text runs at the top level of the module (a module is strict already, so no wrapper function and no "use strict" are needed). The
+// plugin adds the import lines and one export line, because src/editor/entry.js is empty on disk, and it cuts nothing: the "})();" that closed
+// the old wrapper left with 08-io.js (stage R1.5 S3), and the "})();" that ends 07-ui.js closes the UI function, so it stays. The export line
+// (JOINED_EXPORTS) lets the peeled modules import the names they use at call time from "./entry", which makes an import cycle that ES modules
+// allow (stage R1.5 S2). Since S3, src/editor/main.js is the page's entry and the module that runs last (see the comment at its top).
 import fs from "node:fs";
 import path from "node:path";
 
 const ROOT = path.resolve(import.meta.dirname, "..");
 
 /** The editor sections still joined from legacy/, in the order they run. The four core sections are modules in src/core/. */
-const SECTION_FILES = ["legacy/03-editor.js", "legacy/07-ui.js", "legacy/08-io.js"];
+const SECTION_FILES = ["legacy/03-editor.js", "legacy/07-ui.js"];
 
 /** The names the five sections use from each core module (found with check:imports on the joined text; tests/index-html.test.ts keeps it complete). */
 export const CORE_IMPORTS = {
@@ -25,10 +26,15 @@ export const CORE_IMPORTS = {
 export const EDITOR_IMPORTS = {
   render2d: ["Render2D"],
   raycaster: ["Raycaster"],
+  io: ["IO"],
 };
 
-/** The names of the joined sections that peeled modules import from "./entry" (the joined module's own file), for use at call time. Each peel adds the names it needs. */
-export const JOINED_EXPORTS = ["Editor", "IO"];
+/**
+ * The names that peeled modules import from "./entry" (the joined module's own file), for use at call time. Each peel adds the names it needs.
+ * Bus, Editor and UI are declared in the joined sections. IO is imported from ./io (EDITOR_IMPORTS) and exported again, so raycaster.js keeps
+ * the import it had before IO moved (stage R1.5 S3), and dependency-cruiser sees no import cycle between raycaster.js and io.js, as it sees none between raycaster.js and the sections.
+ */
+export const JOINED_EXPORTS = ["Bus", "Editor", "IO", "UI"];
 
 export function sectionFiles() {
   return [...SECTION_FILES];
@@ -49,12 +55,9 @@ export function joinedExportLine() {
   return `export { ${JOINED_EXPORTS.join(", ")} };\n`;
 }
 
-/** The sections still joined, byte for byte, except that 08-io.js loses the "})();" that closed the old wrapper function (there is none now). */
+/** The sections still joined, byte for byte. */
 function joinedBody() {
-  return sectionFiles().map((f) => {
-    const text = fs.readFileSync(path.join(ROOT, f), "utf8");
-    return path.basename(f).startsWith("08") ? text.replace(/\n\}\)\(\);\s*$/, "\n") : text;
-  }).join("");
+  return sectionFiles().map((f) => fs.readFileSync(path.join(ROOT, f), "utf8")).join("");
 }
 
 /** The joined module text: the core imports, the peeled editor modules' imports, the sections still joined at the top level of the module, then the export line. */

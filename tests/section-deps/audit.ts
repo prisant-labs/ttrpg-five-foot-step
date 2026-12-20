@@ -211,9 +211,10 @@ export function audit(source: Source): Audit {
     if (s.top.has(name)) o = s;
     else if (imp) {
       // A peeled module reaches a joined section's name through "./entry": the file on disk is empty, and scripts/vite-sections.mjs fills it with the joined
-      // sections and an export line, so a name imported from it is owned by the joined section that declares it (stage R1.5 S2).
+      // sections and an export line, so a name imported from it is owned by the joined section that declares it (stage R1.5 S2), or, for a name the export
+      // line takes from a peeled module (IO, since stage R1.5 S3), by the peeled module that exports it.
       const target = resolveFile(s.file, imp.spec);
-      o = target && ENTRY_FILES.includes(target) ? joinedOwner.get(imp.imported) || null
+      o = target && ENTRY_FILES.includes(target) ? joinedOwner.get(imp.imported) || sections.find((m) => m.kind === "module" && !m.core && m.exportNames.has(imp.imported)) || null
         : resolveImport(s.file, imp.spec, imp.imported) || (imp.spec.startsWith(".") && !target ? joinedOwner.get(imp.imported) || null : null);
     }
     else if (s.kind === "joined") {
@@ -229,9 +230,14 @@ export function audit(source: Source): Audit {
   const loadRefs: Ref[] = [];
   const anyRefs: (Ref & { loadTime: boolean })[] = [];
   const lineOf = (src: string, pos: number): number => src.slice(0, pos).split("\n").length;
-  for (const s of sections) {
-    const fnByName = new Map<string, Node[]>();
-    const add = (name: string, fn: Node): void => { (fnByName.get(name) || fnByName.set(name, []).get(name)!).push(fn); };
+  // The functions of a section by name, found anywhere in it (indexed once for each section).
+  const fnIndexes = new Map<Section, Map<string, Node[]>>();
+  const fnIndexOf = (sec: Section): Map<string, Node[]> => {
+    let fnByName = fnIndexes.get(sec);
+    if (fnByName) return fnByName;
+    const found = new Map<string, Node[]>();
+    fnByName = found;
+    const add = (name: string, fn: Node): void => { (found.get(name) || found.set(name, []).get(name)!).push(fn); };
     const index = (n: Node): void => {
       if (!n || typeof n !== "object") return;
       if (Array.isArray(n)) { n.forEach(index); return; }
@@ -240,9 +246,15 @@ export function audit(source: Source): Audit {
       if (n.type === "VariableDeclarator" && n.id.type === "Identifier" && isFn(n.init)) add(n.id.name, n.init);
       for (const k of Object.keys(n)) if (k !== "type" && k !== "start" && k !== "end") index(n[k]);
     };
-    index(s.ast);
+    index(sec.ast);
+    fnIndexes.set(sec, found);
+    return found;
+  };
+  for (const s of sections) {
+    // The section whose code the walk is reading. It is `s` except inside a function of another section that the bootstrap calls (see below).
+    let cur: Section = s;
     const followed = new Set<string>();
-    const queue: { name: string; via: string }[] = [];
+    const queue: { name: string; via: string; sec: Section }[] = [];
     const DEFER = new Set(["addEventListener", "on", "setTimeout", "setInterval", "requestAnimationFrame", "then", "catch", "finally", "onApply", "observe", "ready", "snapshot"]);
 
     const walk = (n: Node, scopes: Set<string>[], loadTime: boolean, via: string, parent: Node, key: string | null): void => {
@@ -275,23 +287,33 @@ export function audit(source: Source): Audit {
         }
         const name = n.name;
         for (let i = scopes.length - 1; i >= 1; i--) if (scopes[i].has(name)) return; // shadowed by a function-local name
-        const o = ownerOf(s, name);
-        if (!o || o === s) return;
+        const o = ownerOf(cur, name);
+        // Main and IO carry the one label, 08-io: a name that the bootstrap in main.js takes from the IO module (start) is not a reference to another section.
+        if (!o || o === cur || o.label === cur.label) return;
         let member = "";
         if (parent && parent.type === "MemberExpression" && key === "object" && !parent.computed && parent.property.type === "Identifier") member = parent.property.name;
         // An import that was renamed reports the name the other section exports.
-        const imp = s.imports.get(name);
+        const imp = cur.imports.get(name);
         const shown = imp && imp.imported !== "default" && imp.imported !== "*" ? imp.imported : name;
-        const ref = { from: s.label, to: o.label, name: shown, member, line: lineOf(s.src, n.start), via, file: s.file };
+        const ref = { from: cur.label, to: o.label, name: shown, member, line: lineOf(cur.src, n.start), via, file: cur.file };
         anyRefs.push({ ...ref, loadTime });
         if (loadTime) loadRefs.push(ref);
         return;
       }
       if (n.type === "CallExpression" && loadTime) {
         const c = n.callee;
-        if (c.type === "Identifier" && fnByName.has(c.name) && !followed.has(c.name)) {
+        const fnByName = fnIndexOf(cur);
+        if (c.type === "Identifier" && fnByName.has(c.name) && !followed.has(cur.file + ":" + c.name)) {
           let shadow = false; for (let i = scopes.length - 1; i >= 1; i--) if (scopes[i].has(c.name) && !fnByName.has(c.name)) shadow = true;
-          if (!shadow) { followed.add(c.name); queue.push({ name: c.name, via: (via ? via + " > " : "") + c.name + "()" }); }
+          if (!shadow) { followed.add(cur.file + ":" + c.name); queue.push({ name: c.name, via: (via ? via + " > " : "") + c.name + "()", sec: cur }); }
+        } else if (c.type === "Identifier" && !scopes.slice(1).some((sc) => sc.has(c.name))) {
+          // A call to a function the section imports from the other half of the bootstrap (main.js calls start() of the IO module): follow it into that module.
+          const imp = cur.imports.get(c.name);
+          const target = imp ? ownerOf(cur, c.name) : null;
+          if (imp && target && target !== cur && target.label === cur.label && fnIndexOf(target).has(imp.imported) && !followed.has(target.file + ":" + imp.imported)) {
+            followed.add(target.file + ":" + imp.imported);
+            queue.push({ name: imp.imported, via: (via ? via + " > " : "") + imp.imported + "()", sec: target });
+          }
         }
       }
       for (const k of Object.keys(n)) {
@@ -301,11 +323,12 @@ export function audit(source: Source): Audit {
     };
     walk(s.ast, [s.top], true, "", null, null);
     while (queue.length) {
-      const { name, via } = queue.shift()!;
-      for (const fn of fnByName.get(name)!) {
+      const { name, via, sec } = queue.shift()!;
+      cur = sec;
+      for (const fn of fnIndexOf(sec).get(name)!) {
         const names = new Set<string>(); fn.params.forEach((p: Node) => { const a: string[] = []; patternNames(p, a); a.forEach((x) => names.add(x)); });
         declaredIn(fn.body, names);
-        walk(fn.body, [s.top, names], true, via, fn, "body");
+        walk(fn.body, [sec.top, names], true, via, fn, "body");
       }
     }
   }
