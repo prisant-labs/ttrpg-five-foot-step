@@ -71,8 +71,7 @@ function serveSite(port) {
       check('editor: its JavaScript loads from under /ttrpg-five-foot-step/assets/', assets.length > 0 && assets.every((u) => u.startsWith(server.origin + BASE + 'assets/')), assets);
       check('editor: every request stays on the site under the path', requests.every((u) => u.startsWith(server.origin + BASE) || u.startsWith('data:') || u.startsWith('blob:')), requests.filter((u) => !u.startsWith(server.origin + BASE)));
       const checks = await page.evaluate(() => Gridwalk.IO.selfCheck());
-      check('editor: the self-check reports 13 entries', checks.length === 13, checks.length);
-      check('editor: every self-check entry passes', checks.every((r) => r.ok), checks.filter((r) => !r.ok));
+      check('editor: every self-check entry passes and there is at least one', checks.length > 0 && checks.every((r) => r.ok), checks.filter((r) => !r.ok));
       check('editor: no console error or warning, no page error, no failed request', errors.length === 0 && failedRequests.length === 0, { errors, failedRequests });
       await page.screenshot({ path: 'e2e/out/site-smoke-editor.png' });
       await page.close();

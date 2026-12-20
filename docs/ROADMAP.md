@@ -8,7 +8,7 @@ Five Foot Step is a desktop web tool for a D&D dungeon master: draw a battle map
 
 | Piece | What it is | State |
 |---|---|---|
-| Five Foot Step Map Editor | Phase 1. One self-contained HTML file: 2D editor, first-person raycaster, generators, prebuilt library, save and load | Feature complete for milestones M1 to M5, plus the Painted style, door and hazard interaction, and the content expansion |
+| Five Foot Step Map Editor | Phase 1. A static folder (`index.html` plus `assets/`) served over HTTP, built by Vite; the old one-file copy is still built until C1 deletes it. 2D editor, first-person raycaster, generators, prebuilt library, save and load | Feature complete for milestones M1 to M5, plus the Painted style, door and hazard interaction, and the content expansion |
 | Five Foot Step Style Lab | Prototype comparing six looks for the editor | Done; Painted Realism was taken into the editor |
 | Five Foot Step 3D Spike | three.js viewer for the same save files: overview, cutaway, walk, doors, stairs between levels | Spike, shown on the website as the editor's Bird's-eye view. It has models for most object types; creatures show as standees, and the newest objects as plain blocks |
 | Phase 2 app (`src/`) | Vite, React, TypeScript, PixiJS for 2D, React Three Fiber for 3D | Foundation. Installs, builds, and the repository's tests pass. Not at feature parity with phase 1 |

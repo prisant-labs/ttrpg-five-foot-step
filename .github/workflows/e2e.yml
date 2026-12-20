@@ -216,8 +216,6 @@ jobs:
     name: fp-ab
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    env:
-      FFS_E2E_TARGET: vite
     steps:
       - uses: actions/checkout@v7
         with:
