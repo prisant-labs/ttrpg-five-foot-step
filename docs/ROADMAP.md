@@ -52,11 +52,11 @@ All of these are data entries; none changes the save format.
 
 | To add | Where | Also needed |
 |---|---|---|
-| A floor type | `TERRAINS` in `01-model.js` | A pattern name in `PATTERNS` and a line in `PSPEC` or `TEXNAME` (`04-render2d.js`); a line in `FLOOR_OF` (`05-raycaster.js`) |
-| An object | `CATALOG` in `01-model.js` | An icon in `ICONS` (`04-render2d.js`); a sprite in `SPRITES` (`05-raycaster.js`) unless it lies flat |
-| A prebuilt | `PREFABS` in `01b-library.js` | No other table. The self-check validates it |
-| A wilderness setting | `add(...)` with `wild({...})` in `01-model.js` | No other table. Pick ground, patches, water, sites, flora, scatter, hazards |
-| A built or cave setting | `add(...)` with `bsp_rooms` or `cellular_caves` | Room themes from `ROOMS`, or a dressing from `CAVE_DECOR`, in `06-generators.js` |
+| A floor type | `TERRAINS` in `src/core/model.js` | A pattern name in `PATTERNS` and a line in `PSPEC` or `TEXNAME` (`04-render2d.js`); a line in `FLOOR_OF` (`05-raycaster.js`) |
+| An object | `CATALOG` in `src/core/model.js` | An icon in `ICONS` (`04-render2d.js`); a sprite in `SPRITES` (`05-raycaster.js`) unless it lies flat |
+| A prebuilt | `PREFABS` in `src/core/library.js` | No other table. The self-check validates it |
+| A wilderness setting | `add(...)` with `wild({...})` in `src/core/model.js` | No other table. Pick ground, patches, water, sites, flora, scatter, hazards |
+| A built or cave setting | `add(...)` with `bsp_rooms` or `cellular_caves` | Room themes from `ROOMS`, or a dressing from `CAVE_DECOR`, in `src/core/generators.js` |
 
 A new setting also adds its Parchment paper and ink to the `PARCHMENT` table in `prototypes/spike3d/index.html`, because Bird's-eye draws its ink view from that table. `tests/viewer-parchment.test.ts` fails until the row is there.
 
