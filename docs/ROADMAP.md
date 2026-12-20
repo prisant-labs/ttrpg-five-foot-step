@@ -11,7 +11,7 @@ Five Foot Step is a desktop web tool for a D&D dungeon master: draw a battle map
 | Five Foot Step Map Editor | Phase 1. A static folder (`index.html` plus `assets/`) served over HTTP, built by Vite; the old one-file copy is still built until C1 deletes it. 2D editor, first-person raycaster, generators, prebuilt library, save and load | Feature complete for milestones M1 to M5, plus the Painted style, door and hazard interaction, and the content expansion |
 | Five Foot Step Style Lab | Prototype comparing six looks for the editor | Done; Painted Realism was taken into the editor |
 | Five Foot Step 3D Spike | three.js viewer for the same save files: overview, cutaway, walk, doors, stairs between levels | Spike, shown on the website as the editor's Bird's-eye view. It has models for most object types; creatures show as standees, and the newest objects as plain blocks |
-| Phase 2 app (`src/`) | Vite, React, TypeScript, PixiJS for 2D, React Three Fiber for 3D | Foundation. Installs, builds, and the repository's tests pass. Not at feature parity with phase 1 |
+| Phase 2 app (`src/`) | Vite, React, TypeScript, PixiJS for 2D, React Three Fiber for 3D | Retired in R1.3 F4. The data core and `nav.ts` stay in `src/core/` |
 
 ## Content, in numbers
 
@@ -85,33 +85,9 @@ The `add-content` skill (`.claude/skills/add-content/SKILL.md`) has the full ste
 
 The self-check in the editor (and `npm test` in the repo) fails if an object lacks an icon or a first-person form, if a setting names an unknown floor or object, or if a prebuilt is malformed.
 
-## Phase 2 repo: what is ported and what is not
+## Phase 2 repo: retired
 
-Ported and tested:
-- The whole data core (model, prebuilt library, history, generators, migration) as one generated ES module with a hand-written TypeScript contract
-- Grid collision as strict TypeScript (`src/core/nav.ts`)
-- A PixiJS 2D view with floor, erase, wall, door and window tools, pan, zoom, undo and redo
-- A React Three Fiber 3D view with overview and walk modes and working doors
-- Open and save JSON, the 15 samples, every generator
-
-Not ported yet (the phase 1 file remains the tool to use at the table):
-- Object placement, selection, move, resize, rotate, copy and paste
-- The prebuilt tool (the library data is there; the stamp tool is not)
-- Level add, delete, resize; connector linking UI; stairs travel in 3D
-- The icon set, lighting, and the Parchment and Painted styles in 2D
-- Textures, sprites and hazards in 3D
-- PNG export, autosave
-
-## Suggested order of work
-
-A scored list of 30 further ideas, with experiments and a "do not build" list, is in [research/2026-12-roadmap-research.md](research/2026-12-roadmap-research.md). It is only partly merged into this list and the backlog. Some items have become issues. [#39 (calibrated TV mode)](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/39) came from research item Q3. [#49 (second window and fog reveal)](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/49) came from N1 and N2. [#98 (Bird's-eye lighting)](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/98) and [#99 (ink outline)](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/99) came from the Track C visual techniques. [#100 (plan-to-3D lift)](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/100) came from N5, [#101 (fly-through and photo)](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/101) from N6, and [#102 (ambience)](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/102) from X3.
-
-1. **Try the content at the table.** Nothing here has been used by a person yet. Which settings and prebuilts earn their place, and which objects are missing, is the most useful thing to learn next.
-2. **Your own prebuilts.** Save a selection as a prebuilt, keep a personal library, export and import it. This needs region select in the editor first.
-3. **Port the 2D renderer to Pixi.** Move `legacy/04-render2d.js` onto Pixi: terrain textures as tiling sprites, icons as cached textures, light polygons as masks. This is the largest single piece and the one that makes phase 2 usable.
-4. **Port the editor tools.** `legacy/03-editor.js` is already DOM-light; its selection, clipboard, prebuilt and level operations can become store actions that emit the same ops.
-5. **Convert the core to TypeScript file by file**, starting with `01-model.js`. The tests hold the behaviour still while you do it. Delete `scripts/sync-core.mjs` when the last file is converted.
-6. **Bring the 3D view up to the spike, then past it:** stairs travel, cutaway of upper levels, a model per catalog type, generated textures.
+The React, PixiJS and React Three Fiber app was deleted in R1.3 F4. Its port list and the work-order steps for it (port the 2D renderer to Pixi, port the editor tools, bring the 3D view up to the spike) no longer apply. What remains in `src/` is the generated data core with its TypeScript contract and `nav.ts`. Decision D18 in the modernization plan records why.
 
 ## Ideas held back from this pass
 
@@ -127,7 +103,7 @@ The owner settled the first four on 2026-12-08 and the last two on 2026-12-09. [
 - **First person is for the DM only.** No player version of the first-person view is needed.
 - **The tool stays a map maker,** not a virtual tabletop. The owner's group uses no virtual tabletop, so export to one is not a priority.
 - **The aim is best in class** for this kind of tool.
-- **Phase 1 first (D4).** New features go into the phase 1 editor before the port continues, with their data logic in the shared core files so the port gets it for free. Phase 2 is paused: it still builds and is tested in CI, but its backlog rows wait.
+- **Phase 1 first (D4).** New features go into the phase 1 editor before the port continues, with their data logic in the shared core files so the port gets it for free. The phase 2 app has since been retired (R1.3 F4).
 - **Players see the map mostly on paper (D6):** a printed map or a hand-drawn wet-erase mat, with a TV as a second option. True-scale printing and a mat reference sheet therefore come before the TV mode in [BACKLOG.md](BACKLOG.md).
 - Unreal Engine remains a curiosity track, not a plan. The schema is engine-neutral, so an importer could be written later without changing saves.
 
