@@ -197,30 +197,50 @@ const path = require('path');
   check('fallback: one console warning', fbWarn.length === 1, fbWarn);
   await leave();
 
-  // ---- 7. High-only texture detail (#45 parts 1 and 2). Two copies of the built editor get a small hook that hashes the textures of one setting: as built, and with the
-  // detail stream forced off in texFrom (what Normal and the 128 px fallback get). Detail must change the in-scope 128 px textures (walls, doors, window, floors, ceiling)
-  // and leave every 64 px texture alone. The check that Normal's 64 px textures are unchanged compares every setting's 64 px set, ripple frames included, with a hash list
-  // generated from main (e2e/reference/texture-hashes-64.json). FPD_BUILD points the check at another built editor: the way to prove the check can fail.
+  // ---- 7. High-only texture detail (#45 parts 1 and 2). The check hashes the textures of one setting as built, and with the detail stream forced off in texFrom
+  // (what Normal and the 128 px fallback get). Detail must change the in-scope 128 px textures (walls, doors, window, floors, ceiling) and leave every 64 px texture alone.
+  // The check that Normal's 64 px textures are unchanged compares every setting's 64 px set, ripple frames included, with a hash list generated from main
+  // (e2e/reference/texture-hashes-64.json).
+  // Two ways to get the hashes. (a) The built-in hooks Gridwalk.Raycaster.__ts, __sets64 and __noTexDetail (X-9, High-texture parity), in the source of legacy/05-raycaster.js: the page is
+  // opened over HTTP from whichever build FFS_E2E_TARGET names, so the check runs against the Vite bundle too, where a text patch has no anchors. (b) The older way, for the one-file
+  // build only (target legacy): two copies of the built file get the same hooks by a text patch, and are opened from disk (exception 'fp-detail-parity' in e2e/browser.cjs) and over HTTP.
+  // FPD_BUILD points way (b) at another built one-file editor. To prove the check can fail, build a changed source and run this script against it (docs/TESTING.md).
   {
     const fs = require('fs'), os = require('os');
-    const src = fs.readFileSync(process.env.FPD_BUILD || 'dist-legacy/gridwalk.html', 'utf8'), HOOK = 'return { enter, exit,', DET = 'detail && k !== 1 ?';
-    if (src.split(HOOK).length !== 2 || src.split(DET).length !== 2) check('texture detail: the hook and the detail switch are in the build once each', false, null);
-    else {
-      const hook = 'return { __ts: (id, size) => { const s = textureSet(getSetting(id), size), f = (u) => { let h = 2166136261 >>> 0; for (let i = 0; i < u.length; i++) h = Math.imul(h ^ u[i], 16777619) >>> 0; return h; }, e = (n) => f(s.list[s.edge[n]]); return { wall: e(E_WALL), wood: e(E_WOOD), iron: e(E_IRON), double: e(E_DOUBLE), port: e(E_PORT), window: e(E_WINDOW), arch: e(E_ARCH), stained: e(E_STAINED), curtain: e(E_CURTAIN), stone: f(s.list[s.floor.stone]), planks: f(s.list[s.floor.wood_planks]), ceil: f(s.list[s.ceil]), cobble: f(s.list[s.floor.cobblestone]), water: f(s.list[s.floor.water]), grass: f(s.list[s.floor.grass]) }; },'
-        + ' __sets64: () => { const f = (u) => { let h = 2166136261 >>> 0; for (let i = 0; i < u.length; i++) h = Math.imul(h ^ u[i], 16777619) >>> 0; return h.toString(16); }, out = {}; for (const st of SETTINGS) { const s = textureSet(st, 64), rip = []; for (const fr of s.ripple.values()) rip.push(fr.map(f).join(".")); out[st.settingId] = s.list.map((t) => f(t) + (t.glow ? "g" : "")).join(" ") + " | " + rip.join(" "); } return out; }, enter, exit,';
-      const diff2 = (a, b) => Object.keys(a).filter((k) => JSON.stringify(a[k]) !== JSON.stringify(b[k]));
-      const tmp = (name, text) => { const p = path.join(os.tmpdir(), 'fpdetail-' + name + '.html'); fs.writeFileSync(p, text); return p; };
-      const withDetail = tmp('on', src.replace(HOOK, hook)), without = tmp('off', src.replace(HOOK, hook).replace(DET, 'false ?'));
-      // The copies are opened twice: from disk (exception 'fp-detail-parity' in e2e/browser.cjs: the one-file editor opened as a file: page), and over HTTP, from
-      // copies written under e2e/out/ (gitignored), which the shared server serves like any repository file.
-      const hashes = async (file, over) => { const p = await ctx.newPage(); if (over === 'http') { await E2E.openEditor(p, { path: '/' + path.relative('.', file).split(path.sep).join('/') }); } else { await E2E.gotoFile(p, 'fp-detail-parity', require('url').pathToFileURL(file).href); await p.waitForTimeout(300); } const r = await p.evaluate(() => ({ n: Gridwalk.Raycaster.__ts('dungeon', 64), h: Gridwalk.Raycaster.__ts('dungeon', 128), s64: Gridwalk.Raycaster.__sets64() })); await p.close(); return r; };
-      const on = await hashes(withDetail), off = await hashes(without);
-      // The same check over HTTP: the copies sit in e2e/out/, where the server reaches them.
-      const httpDir = 'e2e/out';
-      const tmpHttp = (name, text) => { const p = path.resolve(httpDir, 'fpdetail-http-' + name + '.html'); fs.writeFileSync(p, text); return p; };
-      const withDetailH = tmpHttp('on', src.replace(HOOK, hook)), withoutH = tmpHttp('off', src.replace(HOOK, hook).replace(DET, 'false ?'));
-      const onH = await hashes(withDetailH, 'http'), offH = await hashes(withoutH, 'http');
-      check('texture detail (http): the hashes of the copies served over HTTP equal those opened from disk', JSON.stringify(onH) === JSON.stringify(on) && JSON.stringify(offH) === JSON.stringify(off), [diff2(onH.s64, on.s64), diff2(offH.h, off.h)]);
+    const diff2 = (a, b) => Object.keys(a).filter((k) => JSON.stringify(a[k]) !== JSON.stringify(b[k]));
+    const pageHashes = (pg) => pg.evaluate(() => ({ n: Gridwalk.Raycaster.__ts('dungeon', 64), h: Gridwalk.Raycaster.__ts('dungeon', 128), s64: Gridwalk.Raycaster.__sets64() }));
+    // (a) the built-in hooks, on two fresh pages: one as built, one with the detail stream forced off before any texture is made.
+    let on = null, off = null;
+    const hp = await ctx.newPage(); await E2E.openEditor(hp);
+    const hasHooks = await hp.evaluate(() => ['__ts', '__sets64', '__noTexDetail'].every((k) => typeof Gridwalk.Raycaster[k] === 'function'));
+    if (hasHooks) { on = await pageHashes(hp); }
+    await hp.close();
+    if (hasHooks) { const hp2 = await ctx.newPage(); await E2E.openEditor(hp2); await hp2.evaluate(() => Gridwalk.Raycaster.__noTexDetail(true)); off = await pageHashes(hp2); await hp2.close(); }
+    // (b) the text patch of the one-file build (target legacy only; F3 retires it).
+    if (E2E.target === 'legacy') {
+      const src = fs.readFileSync(process.env.FPD_BUILD || 'dist-legacy/gridwalk.html', 'utf8'), HOOK = 'return { enter, exit,', DET = 'detail && k !== 1 ?';
+      if (src.split(HOOK).length !== 2 || src.split(DET).length !== 2) check('texture detail: the hook and the detail switch are in the build once each', false, null);
+      else {
+        const hook = 'return { __ts: (id, size) => { const s = textureSet(getSetting(id), size), f = (u) => { let h = 2166136261 >>> 0; for (let i = 0; i < u.length; i++) h = Math.imul(h ^ u[i], 16777619) >>> 0; return h; }, e = (n) => f(s.list[s.edge[n]]); return { wall: e(E_WALL), wood: e(E_WOOD), iron: e(E_IRON), double: e(E_DOUBLE), port: e(E_PORT), window: e(E_WINDOW), arch: e(E_ARCH), stained: e(E_STAINED), curtain: e(E_CURTAIN), stone: f(s.list[s.floor.stone]), planks: f(s.list[s.floor.wood_planks]), ceil: f(s.list[s.ceil]), cobble: f(s.list[s.floor.cobblestone]), water: f(s.list[s.floor.water]), grass: f(s.list[s.floor.grass]) }; },'
+          + ' __sets64: () => { const f = (u) => { let h = 2166136261 >>> 0; for (let i = 0; i < u.length; i++) h = Math.imul(h ^ u[i], 16777619) >>> 0; return h.toString(16); }, out = {}; for (const st of SETTINGS) { const s = textureSet(st, 64), rip = []; for (const fr of s.ripple.values()) rip.push(fr.map(f).join(".")); out[st.settingId] = s.list.map((t) => f(t) + (t.glow ? "g" : "")).join(" ") + " | " + rip.join(" "); } return out; }, enter, exit,';
+        const tmp = (name, text) => { const p = path.join(os.tmpdir(), 'fpdetail-' + name + '.html'); fs.writeFileSync(p, text); return p; };
+        const withDetail = tmp('on', src.replace(HOOK, hook)), without = tmp('off', src.replace(HOOK, hook).replace(DET, 'false ?'));
+        // The copies are opened twice: from disk (exception 'fp-detail-parity' in e2e/browser.cjs: the one-file editor opened as a file: page), and over HTTP, from
+        // copies written under e2e/out/ (gitignored), which the shared server serves like any repository file.
+        const hashes = async (file, over) => { const p = await ctx.newPage(); if (over === 'http') { await E2E.openEditor(p, { path: '/' + path.relative('.', file).split(path.sep).join('/') }); } else { await E2E.gotoFile(p, 'fp-detail-parity', require('url').pathToFileURL(file).href); await p.waitForTimeout(300); } const r = await pageHashes(p); await p.close(); return r; };
+        const onP = await hashes(withDetail), offP = await hashes(without);
+        // The same check over HTTP: the copies sit in e2e/out/, where the server reaches them.
+        const tmpHttp = (name, text) => { const p = path.resolve('e2e/out', 'fpdetail-http-' + name + '.html'); fs.writeFileSync(p, text); return p; };
+        const withDetailH = tmpHttp('on', src.replace(HOOK, hook)), withoutH = tmpHttp('off', src.replace(HOOK, hook).replace(DET, 'false ?'));
+        const onH = await hashes(withDetailH, 'http'), offH = await hashes(withoutH, 'http');
+        check('texture detail (http): the hashes of the copies served over HTTP equal those opened from disk', JSON.stringify(onH) === JSON.stringify(onP) && JSON.stringify(offH) === JSON.stringify(offP), [diff2(onH.s64, onP.s64), diff2(offH.h, offP.h)]);
+        for (const f of [withDetail, without, withDetailH, withoutH]) fs.unlinkSync(f);
+        if (on && off) check('texture detail: the built-in hooks give the same hashes as the text patch', JSON.stringify(on) === JSON.stringify(onP) && JSON.stringify(off) === JSON.stringify(offP), [diff2(on.h, onP.h), diff2(off.h, offP.h)]);
+        else { on = onP; off = offP; } // a build without the built-in hooks (an older one named by FPD_BUILD)
+      }
+    }
+    check('texture detail: the build under test has the hashing hooks (built in, or by the text patch)', !!(on && off), { target: E2E.target, builtIn: hasHooks });
+    if (on && off) {
       const diff = (a, b) => Object.keys(a).filter((k) => a[k] !== b[k]);
       check('texture detail: every 64 px texture is the same with the detail switch on or off', diff(on.n, off.n).length === 0 && diff(on.s64, off.s64).length === 0, [diff(on.n, off.n), diff(on.s64, off.s64)]);
       const changed = diff(on.h, off.h).sort(), want = ['arch', 'ceil', 'cobble', 'curtain', 'double', 'grass', 'iron', 'planks', 'port', 'stained', 'stone', 'wall', 'water', 'window', 'wood'];
@@ -238,7 +258,6 @@ const path = require('path');
         else { const bad = Object.keys(ref).filter((k) => ref[k] !== on.s64[k]); check('texture detail: all ' + Object.keys(ref).length + ' settings\' 64 px texture sets, ripple frames included, equal main\'s', bad.length === 0, bad);
           console.log('Additional setting texture sets:', Object.keys(on.s64).filter((k) => !(k in ref)).join(', ') || 'none'); }
       }
-      for (const f of [withDetail, without, withDetailH, withoutH]) fs.unlinkSync(f);
     }
   }
   console.log('errors: ' + JSON.stringify(errors));

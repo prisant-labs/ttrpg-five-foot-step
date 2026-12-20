@@ -3,12 +3,17 @@
 // Usage, from the repository root:
 //   npm run fp-ab                                  build the baseline named in scripts/fp-ab.baseline ("main", or a commit id), build this checkout's, compare them
 //   node scripts/fp-ab.cjs --ref <git ref>         the same, with another branch, tag or commit as the baseline (wins over the file)
-//   node scripts/fp-ab.cjs <baseline.html> <candidate.html>   compare two built editors as they are (wins over the file)
+//   node scripts/fp-ab.cjs <baseline> <candidate>  compare two built editors as they are (wins over the file); each is a built .html file or a build folder with an index.html
+//   node scripts/fp-ab.cjs --candidate <path>      the baseline as usual, and the candidate is a built .html file or a build folder, for example dist (the Vite build)
+//   add --detail high to any of them to pin High detail where Normal is pinned (Normal stays the default, and is the gate; High is recorded, not a gate)
+// Each build is copied to a temporary folder and served over HTTP with e2e/serve.cjs (start({ root })), never opened from file:, because a Vite build has
+// separate JavaScript files. The test hooks are looked for in every .html and .js file of the build, and after load the page must have a function
+// Gridwalk.Raycaster.__abPrep, or the run stops with an error.
 // scripts/fp-ab.baseline holds one word: "main" (compare with main, as always) or a full or short commit id (compare with that frozen commit).
 // It prints both commit ids it compared, and for each built file whether the test hook was built in or injected.
 // It prints one DIFF block per mismatch and ends with "fp-ab: N identical, M different". It exits 1 on any difference or page error.
 //
-// What it proves. For every sample map, at each of Normal's four row counts (220, 300, 380, 460), it draws the start position at three
+// What it proves. For every sample map, at each of Normal's four row counts (220, 300, 380, 460; with --detail high: High's 300, 460, 640, 720), it draws the start position at three
 // view angles with the view level, and the candidate's first-person canvas matches the baseline's byte for byte (compared by a 32-bit
 // FNV-1a hash of the pixels and the canvas size). The usual result is "60 identical, 0 different": 15 samples x 4 row counts, 4 frames each.
 // The fourth frame looks up (pitch 30 rows) at another Normal row count, steps to the row count under test, and draws without resetting
@@ -35,7 +40,9 @@ const { execFileSync } = require('child_process');
 const fs = require('fs'), os = require('os'), path = require('path'), crypto = require('crypto');
 const ROOT = path.resolve(__dirname, '..');
 const { chromium } = require(require.resolve('playwright', { paths: [ROOT] }));
-const ROWS = [220, 300, 380, 460];
+let ROWS = [220, 300, 380, 460]; // Normal's four row counts
+const ROWS_HIGH = [300, 460, 640, 720]; // four steps of High's ladder at the 780 px view this script pins
+let DETAIL = 'normal';
 const HOOK_AT = 'return { enter, exit,';
 const HOOK_NAME = '__abPrep';
 const BASELINE_FILE = path.join(__dirname, 'fp-ab.baseline');
@@ -62,66 +69,113 @@ function baselineFromFile() {
   if (w !== 'main' && !/^[0-9a-f]{7,40}$/.test(w)) throw new Error('scripts/fp-ab.baseline must hold "main" or a commit id, found "' + w + '"');
   return w;
 }
-/** A copy of a built editor for the page, in the temp folder: the </head> style always, the test hook only when the build lacks it. */
-function patched(file, label) {
-  let s = fs.readFileSync(file, 'utf8');
-  const builtIn = s.includes(HOOK_NAME);
-  if (!builtIn && s.split(HOOK_AT).length !== 2) throw new Error(label + ' (' + file + ') has neither the built-in test hook "' + HOOK_NAME + '" nor the anchor "' + HOOK_AT + '" exactly once, so fp-ab cannot pin its frames');
-  console.log(label + ' test hook: ' + (builtIn ? 'built in' : 'injected at the anchor'));
-  // A status-bar message adds 2 px of padding for about four seconds, which shrinks the view and changes its width at some row counts.
-  // Whether a message is showing when a frame is pinned depends on timing, so the padding is removed in both copies.
-  if (!s.includes('</head>')) throw new Error('no </head> in ' + file);
-  s = s.replace('</head>', '<style>#stTool.flash { padding-top: 0 !important; padding-bottom: 0 !important; } #fpWrap { position: fixed !important; inset: auto !important; left: 0 !important; top: 0 !important; width: 1100px !important; height: 780px !important; }</style></head>');
-  if (!builtIn) s = s.replace(HOOK_AT, 'return { __abPrep: () => { fade = 0; }, __abRows: (rows) => { if (typeof RES !== "undefined" && RES.indexOf(rows) >= 0) { resIdx = RES.indexOf(rows); setResolution(); return true; } return false; }, enter, exit,');
-  const out = path.join(os.tmpdir(), 'fpab-' + crypto.createHash('md5').update(path.resolve(file)).digest('hex').slice(0, 8) + '.html');
-  fs.writeFileSync(out, s); temps.push(out);
+/** The files of a build copied into a new temporary folder: a build folder, or a single .html file (copied as index.html). The page is served from there. */
+function copyBuild(input) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fpab-serve-')); temps.push(dir);
+  if (fs.statSync(input).isDirectory()) fs.cpSync(input, dir, { recursive: true });
+  else fs.copyFileSync(input, path.join(dir, 'index.html'));
+  if (!fs.existsSync(path.join(dir, 'index.html'))) throw new Error(input + ' has no index.html');
+  return dir;
+}
+function listText(dir) {
+  const out = [];
+  for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+    const f = path.join(dir, e.name);
+    if (e.isDirectory()) out.push(...listText(f)); else if (/\.(html|js|mjs)$/i.test(e.name)) out.push(f);
+  }
   return out;
 }
-async function shoot(file, label) {
-  const html = patched(file, label); // before the browser starts, so a refusal leaves no browser running
-  const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || undefined, channel: process.env.CHROME_PATH ? undefined : 'chromium', args: ['--no-sandbox'] });
-  const page = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage();
-  const errs = []; page.on('pageerror', (e) => errs.push(e.message));
-  await page.goto('file://' + html); await page.waitForTimeout(500);
-  await page.keyboard.press('Escape'); await page.waitForTimeout(200); // close the start-up picker; each sample is loaded below
-  const ids = await page.evaluate(() => Gridwalk.Generators.SAMPLES.map((s) => s.id));
-  const res = {};
-  for (const id of ids) {
-    await page.evaluate((i) => Gridwalk.Editor.setMap(Gridwalk.Generators.sample(i)), id); await page.waitForTimeout(150);
-    await page.keyboard.press('Tab'); await page.waitForTimeout(800); // let the entry fade finish
-    for (const rows of ROWS) {
-      res[id + '@' + rows] = await page.evaluate((rows) => {
-        const R = Gridwalk.Raycaster;
-        R.setReduceMotion(true);
-        const pin = (n) => (R.setDetail ? (R.setDetail('normal', { adapt: false, rows: n }), true) : R.__abRows(n));
-        const hash = () => {
-          R.__abPrep(); R.renderOnce();
-          const cv = document.getElementById('fp'), d = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data;
-          let h = 2166136261 >>> 0; for (let i = 0; i < d.length; i++) h = Math.imul(h ^ d[i], 16777619) >>> 0;
-          return cv.width + 'x' + cv.height + ':' + h.toString(16);
-        };
-        if (!pin(rows)) return null;
-        const start = R.debug(), out = [];
-        for (const a of [0, 2.1, 4.2]) { R.poke({ x: start.x, y: start.y, a: start.a + a, pitch: 0, vx: 0, vy: 0 }); out.push(hash()); }
-        // Tilted view carried across a step change: look up at another Normal row count, step to this one, draw without touching the pitch.
-        // This catches a change to what a step does to the pitch, which the level views above cannot see.
-        if (!pin(rows === 380 ? 300 : 380)) return null;
-        R.poke({ x: start.x, y: start.y, a: start.a, pitch: 30, vx: 0, vy: 0 });
-        if (!pin(rows)) return null;
-        out.push('tilt ' + hash());
-        R.poke({ x: start.x, y: start.y, a: start.a, pitch: 0 });
-        return out;
-      }, rows);
-    }
-    await page.keyboard.press('Escape'); await page.waitForTimeout(150);
+/** A served copy of a built editor: the </head> style always; the test hook is looked for in every .html and .js file of the build, and injected at the anchor only when no file has it. */
+function patched(input, label) {
+  const dir = copyBuild(input);
+  const files = listText(dir);
+  const withHook = files.filter((f) => fs.readFileSync(f, 'utf8').includes(HOOK_NAME));
+  const builtIn = withHook.length > 0;
+  if (!builtIn) {
+    const withAnchor = files.filter((f) => fs.readFileSync(f, 'utf8').includes(HOOK_AT));
+    const count = withAnchor.reduce((n, f) => n + fs.readFileSync(f, 'utf8').split(HOOK_AT).length - 1, 0);
+    if (count !== 1) throw new Error(label + ' (' + input + ') has neither the built-in test hook "' + HOOK_NAME + '" in any of its ' + files.length + ' .html/.js files nor the anchor "' + HOOK_AT + '" exactly once (found ' + count + '), so fp-ab cannot pin its frames');
+    const t = fs.readFileSync(withAnchor[0], 'utf8').replace(HOOK_AT, 'return { __abPrep: () => { fade = 0; }, __abRows: (rows) => { if (typeof RES !== "undefined" && RES.indexOf(rows) >= 0) { resIdx = RES.indexOf(rows); setResolution(); return true; } return false; }, enter, exit,');
+    fs.writeFileSync(withAnchor[0], t);
   }
-  await browser.close();
-  return { res, errs };
+  console.log(label + ' test hook: ' + (builtIn ? 'built in (' + path.relative(dir, withHook[0]).replace(/\\/g, '/') + ')' : 'injected at the anchor') + '; build files: ' + files.map((f) => path.relative(dir, f).replace(/\\/g, '/')).join(', '));
+  // A status-bar message adds 2 px of padding for about four seconds, which shrinks the view and changes its width at some row counts.
+  // Whether a message is showing when a frame is pinned depends on timing, so the padding is removed in both copies.
+  const index = path.join(dir, 'index.html');
+  let h = fs.readFileSync(index, 'utf8');
+  if (!h.includes('</head>')) throw new Error('no </head> in ' + input);
+  h = h.replace('</head>', '<style>#stTool.flash { padding-top: 0 !important; padding-bottom: 0 !important; } #fpWrap { position: fixed !important; inset: auto !important; left: 0 !important; top: 0 !important; width: 1100px !important; height: 780px !important; }</style></head>');
+  fs.writeFileSync(index, h);
+  return dir;
+}
+async function shoot(input, label) {
+  const dir = patched(input, label); // before the browser starts, so a refusal leaves no browser running
+  const server = await require('../e2e/serve.cjs').start({ root: dir });
+  let browser;
+  try {
+    browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || undefined, channel: process.env.CHROME_PATH ? undefined : 'chromium', args: ['--no-sandbox'] });
+    const page = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage();
+    const errs = []; page.on('pageerror', (e) => errs.push(e.message));
+    await page.goto(server.url); await page.waitForTimeout(500);
+    const hookAtRun = await page.evaluate(() => !!(window.Gridwalk && window.Gridwalk.Raycaster && typeof window.Gridwalk.Raycaster.__abPrep === 'function'));
+    if (!hookAtRun) throw new Error(label + ': window.Gridwalk.Raycaster.__abPrep is not a function at run time, so fp-ab cannot pin its frames');
+    console.log(label + ' test hook at run time: __abPrep is a function');
+    await page.keyboard.press('Escape'); await page.waitForTimeout(200); // close the start-up picker; each sample is loaded below
+    const ids = await page.evaluate(() => Gridwalk.Generators.SAMPLES.map((s) => s.id));
+    const res = {};
+    for (const id of ids) {
+      await page.evaluate((i) => Gridwalk.Editor.setMap(Gridwalk.Generators.sample(i)), id); await page.waitForTimeout(150);
+      await page.keyboard.press('Tab'); await page.waitForTimeout(800); // let the entry fade finish
+      for (const rows of ROWS) {
+        res[id + '@' + rows] = await page.evaluate(([rows, detail]) => {
+          const R = Gridwalk.Raycaster;
+          R.setReduceMotion(true);
+          const pin = (n) => (R.setDetail ? (R.setDetail(detail, { adapt: false, rows: n }), true) : R.__abRows(n));
+          const hash = () => {
+            R.__abPrep(); R.renderOnce();
+            const cv = document.getElementById('fp'), d = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data;
+            let h = 2166136261 >>> 0; for (let i = 0; i < d.length; i++) h = Math.imul(h ^ d[i], 16777619) >>> 0;
+            return cv.width + 'x' + cv.height + ':' + h.toString(16);
+          };
+          if (!pin(rows)) return null;
+          const start = R.debug(), out = [];
+          for (const a of [0, 2.1, 4.2]) { R.poke({ x: start.x, y: start.y, a: start.a + a, pitch: 0, vx: 0, vy: 0 }); out.push(hash()); }
+          // Tilted view carried across a step change: look up at another row count, step to this one, draw without touching the pitch.
+          // This catches a change to what a step does to the pitch, which the level views above cannot see.
+          if (!pin(rows === 380 ? 300 : 380)) return null;
+          R.poke({ x: start.x, y: start.y, a: start.a, pitch: 30, vx: 0, vy: 0 });
+          if (!pin(rows)) return null;
+          out.push('tilt ' + hash());
+          R.poke({ x: start.x, y: start.y, a: start.a, pitch: 0 });
+          return out;
+        }, [rows, DETAIL]);
+      }
+      await page.keyboard.press('Escape'); await page.waitForTimeout(150);
+    }
+    return { res, errs };
+  } finally {
+    if (browser) await browser.close();
+    await server.close();
+  }
 }
 (async () => {
   const args = process.argv.slice(2);
   let a, b;
-  if (args.length === 2 && !args[0].startsWith('--')) [a, b] = args;
+  const di = args.indexOf('--detail');
+  if (di >= 0) { // --detail high | normal, removed from the arguments before the rest are read
+    if (!['normal', 'high'].includes(args[di + 1])) throw new Error('--detail takes normal or high');
+    DETAIL = args[di + 1]; args.splice(di, 2);
+  }
+  if (DETAIL === 'high') ROWS = ROWS_HIGH;
+  console.log('detail pinned: ' + DETAIL + ' (rows ' + ROWS.join(', ') + ')');
+  const ci = args.indexOf('--candidate');
+  if (ci >= 0 && args[ci + 1]) {
+    const ref = args[0] === '--ref' && args[1] ? args[1] : baselineFromFile();
+    console.log('baseline named by ' + (args[0] === '--ref' ? '--ref' : 'scripts/fp-ab.baseline') + ': ' + ref);
+    a = buildAt(ref);
+    b = path.resolve(args[ci + 1]);
+    console.log('candidate: ' + b);
+  } else if (args.length === 2 && !args[0].startsWith('--')) [a, b] = args;
   else {
     const ref = args[0] === '--ref' && args[1] ? args[1] : baselineFromFile();
     if (args[0] !== '--ref') console.log('baseline named by scripts/fp-ab.baseline: ' + ref);

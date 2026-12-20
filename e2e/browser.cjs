@@ -1,8 +1,12 @@
 // Shared browser launch for the phase 1 scripts (e2e/editor-*.cjs).
 // E2E_BROWSER = chromium (default), firefox or webkit. Chromium keeps the launch the scripts always used.
+// FFS_E2E_TARGET = legacy (default) or vite: the build every script opens at "/". legacy is dist-legacy/gridwalk.html (npm run build-legacy),
+// vite is dist/ (npm run build). e2e/serve.cjs reads it; E2E.target tells a script which one it is running against.
+// The four file: checks of FILE_EXCEPTIONS open the one-file editor from disk under either target, so they need dist-legacy/gridwalk.html built too (F3 retires them).
 const pw = require('playwright');
 
 const NAME = (process.env.E2E_BROWSER || 'chromium').toLowerCase();
+const TARGET = require('./serve.cjs').target(); // throws on a value other than legacy or vite
 if (!['chromium', 'firefox', 'webkit'].includes(NAME)) {
   throw new Error('E2E_BROWSER must be chromium, firefox or webkit, got "' + NAME + '"');
 }
@@ -181,4 +185,4 @@ function ignoreConsole(m) {
   return NAME === 'firefox' && m.type() === 'warning' && /Layout was forced before the page was fully loaded/.test(m.text());
 }
 
-module.exports = { name: NAME, isChromium: NAME === 'chromium', launch, skip, ignoreConsole, openEditor, reloadEditor, ready, serve, url, gotoFile, FILE_EXCEPTIONS, isFileAddress };
+module.exports = { name: NAME, target: TARGET, isChromium: NAME === 'chromium', launch, skip, ignoreConsole, openEditor, reloadEditor, ready, serve, url, gotoFile, FILE_EXCEPTIONS, isFileAddress };
