@@ -1,3 +1,5 @@
+import { CATALOG_BY_ID, clone, edgeValid, effSize, makeCell, makeLevel, makeObject, setEdge } from "./model";
+
 /* ======================================================================
    SECTION: LIBRARY (prebuilt rooms and scenes)
    A prebuilt is a short recipe, not stored geometry: it is built into
@@ -176,3 +178,5 @@ const Library = (() => {
   }
   return { PREFABS, GROUPS, BY_ID, get, toLevel, validate };
 })();
+
+export { Library };

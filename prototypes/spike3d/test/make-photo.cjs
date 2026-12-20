@@ -1,14 +1,21 @@
-// Run after build-legacy and make-every-object.cjs. Every fixture uses the real editor hand-over.
+// Run after npm run build (at the repo root) and make-every-object.cjs. Every fixture uses the real editor hand-over.
 const assert = require('node:assert/strict');
 const fs = require('node:fs'), path = require('node:path');
 const { chromium } = require('playwright');
-const out = path.join(__dirname, 'out'), editor = path.resolve(__dirname, '../../../dist-legacy/gridwalk.html');
+const out = path.join(__dirname, 'out');
+/** Serves the Vite build (dist/, from npm run build at the repo root) at http://five.test/, because the editor hands over only off file: and its module script cannot load from file:. */
+const DIST = path.resolve(__dirname, '../../../dist'), MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2' };
+const serveDist = (route) => {
+  const p = new URL(route.request().url()).pathname, file = path.join(DIST, p === '/' || p === '/gridwalk.html' ? 'index.html' : p.slice(1));
+  if (!file.startsWith(DIST) || !fs.existsSync(file) || !fs.statSync(file).isFile()) return route.fulfill({ status: 404, body: '' });
+  return route.fulfill({ path: file, contentType: MIME[path.extname(file)] || 'application/octet-stream' });
+};
 async function main() {
   fs.mkdirSync(out, { recursive: true });
   const browser = await chromium.launch();
   try {
     const page = await browser.newPage({ reducedMotion: 'no-preference' });
-    await page.route('http://five.test/**', r => r.fulfill({ path: editor, contentType: 'text/html' }));
+    await page.route('http://five.test/**', serveDist);
     await page.goto('http://five.test/'); await page.click('#new-create');
     async function save(name) {
       const hand = await page.evaluate(() => {

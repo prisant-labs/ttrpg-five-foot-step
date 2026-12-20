@@ -70,11 +70,11 @@ const SHOTS = [
   { id: '15-lift-creatures-1.15', map: 'creatures', lift: 1.15, shadows: 1, particles: 1 },
 ];
 const LIFT_VIEW = '322,78,23.9'; // the editor's view for a lift: where its map's top left corner is (CSS px) and px per cell
-/** The creatures fixture (a handoff the editor builds: the map, and a picture for each creature type), made once by prototypes/spike3d/test/make-creatures.cjs from dist-legacy/. */
+/** The creatures fixture (a handoff the editor builds: the map, and a picture for each creature type), made once by prototypes/spike3d/test/make-creatures.cjs from the Vite build in dist/. */
 let creaturesHandoff = null;
 function creaturesFixture() {
   if (creaturesHandoff) return creaturesHandoff;
-  if (!fs.existsSync(path.join(ROOT, 'dist-legacy', 'gridwalk.html'))) throw new Error('b3d-ab: the lift shots need dist-legacy/gridwalk.html. Run npm run build-legacy first.');
+  if (!fs.existsSync(path.join(ROOT, 'dist', 'index.html'))) throw new Error('b3d-ab: the lift shots need the editor in dist/index.html. Run npm run build first.');
   execFileSync(process.execPath, [path.join(ROOT, 'prototypes', 'spike3d', 'test', 'make-creatures.cjs')], { cwd: ROOT, stdio: 'ignore' });
   creaturesHandoff = fs.readFileSync(path.join(ROOT, 'prototypes', 'spike3d', 'test', 'out', 'creatures.handoff.json'), 'utf8');
   return creaturesHandoff;

@@ -8,7 +8,7 @@ Five Foot Step is a desktop web tool for a D&D dungeon master: draw a battle map
 
 | Piece | What it is | State |
 |---|---|---|
-| Five Foot Step Map Editor | Phase 1. A static folder (`index.html` plus `assets/`) served over HTTP, built by Vite; the old one-file copy is still built until C1 deletes it. 2D editor, first-person raycaster, generators, prebuilt library, save and load | Feature complete for milestones M1 to M5, plus the Painted style, door and hazard interaction, and the content expansion |
+| Five Foot Step Map Editor | Phase 1. A static folder (`index.html` plus `assets/`) served over HTTP, built by Vite. 2D editor, first-person raycaster, generators, prebuilt library, save and load | Feature complete for milestones M1 to M5, plus the Painted style, door and hazard interaction, and the content expansion |
 | Five Foot Step Style Lab | Prototype comparing six looks for the editor | Done; Painted Realism was taken into the editor |
 | Five Foot Step 3D Spike | three.js viewer for the same save files: overview, cutaway, walk, doors, stairs between levels | Spike, shown on the website as the editor's Bird's-eye view. It has models for most object types; creatures show as standees, and the newest objects as plain blocks |
 | Phase 2 app (`src/`) | Vite, React, TypeScript, PixiJS for 2D, React Three Fiber for 3D | Retired in R1.3 F4. The data core and `nav.ts` stay in `src/core/` |
@@ -38,7 +38,7 @@ The "Base" column is the frozen base list in `tests/content/base.json` (the rows
 - Save and load JSON (schema v2 with migration), PNG export, autosave
 - Display controls in the top bar: Grid, Light and Below are buttons that light when on, and Style is a picture dropdown. They show their names as labels at 1460 px wide and wider, and as tooltips below that. In Walk and Bird's-eye they turn invisible but keep their place
 - New map: the setting picker opens on start, from File (Pick a setting) and from the map's menu (New map from a setting), with a Blank canvas section and a Style dropdown on its category row
-- Share: the Share dialog offers the link (when the map has one), File (.json) and Image (.png). The link regenerates a generated map from its setting, seed and options (`GENERATOR_VERSION`, `encodeLink`, `decodeLink`, `recoverLink` in the core). The phase 2 app gets the functions through `npm run sync-core` and has no Share button yet
+- Share: the Share dialog offers the link (when the map has one), File (.json) and Image (.png). The link regenerates a generated map from its setting, seed and options (`GENERATOR_VERSION`, `encodeLink`, `decodeLink`, `recoverLink` in the core). The phase 2 app gets the functions from the core modules and has no Share button yet
 
 Dragon's lair is available in the Underground picker. Its cave generator places a hoard on the first level when nine by seven free squares fit. The Dungeon prebuilt group holds its three rooms. Haunted manor, Pirate cove and Sky island are in the Buildings, Sea and shore and Wilderness groups of the setting picker. Each has three stampable scenes, in the Buildings, Outdoors and Nature prebuilt groups respectively. The manor's ground floor opens on a foyer with the grand stair, and on a map of several floors the stairs to the next floor stand beside it.
 
@@ -52,11 +52,11 @@ All of these are data entries; none changes the save format.
 
 | To add | Where | Also needed |
 |---|---|---|
-| A floor type | `TERRAINS` in `01-model.js` | A pattern name in `PATTERNS` and a line in `PSPEC` or `TEXNAME` (`04-render2d.js`); a line in `FLOOR_OF` (`05-raycaster.js`) |
-| An object | `CATALOG` in `01-model.js` | An icon in `ICONS` (`04-render2d.js`); a sprite in `SPRITES` (`05-raycaster.js`) unless it lies flat |
-| A prebuilt | `PREFABS` in `01b-library.js` | No other table. The self-check validates it |
-| A wilderness setting | `add(...)` with `wild({...})` in `01-model.js` | No other table. Pick ground, patches, water, sites, flora, scatter, hazards |
-| A built or cave setting | `add(...)` with `bsp_rooms` or `cellular_caves` | Room themes from `ROOMS`, or a dressing from `CAVE_DECOR`, in `06-generators.js` |
+| A floor type | `TERRAINS` in `src/core/model.js` | A pattern name in `PATTERNS` and a line in `PSPEC` or `TEXNAME` (`04-render2d.js`); a line in `FLOOR_OF` (`05-raycaster.js`) |
+| An object | `CATALOG` in `src/core/model.js` | An icon in `ICONS` (`04-render2d.js`); a sprite in `SPRITES` (`05-raycaster.js`) unless it lies flat |
+| A prebuilt | `PREFABS` in `src/core/library.js` | No other table. The self-check validates it |
+| A wilderness setting | `add(...)` with `wild({...})` in `src/core/model.js` | No other table. Pick ground, patches, water, sites, flora, scatter, hazards |
+| A built or cave setting | `add(...)` with `bsp_rooms` or `cellular_caves` | Room themes from `ROOMS`, or a dressing from `CAVE_DECOR`, in `src/core/generators.js` |
 
 A new setting also adds its Parchment paper and ink to the `PARCHMENT` table in `src/birdseye/ink.js`, because Bird's-eye draws its ink view from that table. `tests/viewer-parchment.test.ts` fails until the row is there.
 
@@ -87,7 +87,7 @@ The self-check in the editor (and `npm test` in the repo) fails if an object lac
 
 ## Phase 2 repo: retired
 
-The React, PixiJS and React Three Fiber app was deleted in R1.3 F4. Its port list and the work-order steps for it (port the 2D renderer to Pixi, port the editor tools, bring the 3D view up to the spike) no longer apply. What remains in `src/` is the generated data core with its TypeScript contract and `nav.ts`. Decision D18 in the modernization plan records why.
+The React, PixiJS and React Three Fiber app was deleted in R1.3 F4. Its port list and the work-order steps for it (port the 2D renderer to Pixi, port the editor tools, bring the 3D view up to the spike) no longer apply. What remains in `src/` is the data core's four modules with their TypeScript contract, `nav.ts`, the editor's entry module and, since R1.8 BE1, the Bird's-eye modules. Decision D18 in the modernization plan records why.
 
 ## Ideas held back from this pass
 

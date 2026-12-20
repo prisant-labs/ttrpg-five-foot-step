@@ -93,7 +93,7 @@ describe("check:imports file coverage (M2)", { timeout: 30_000 }, () => {
 });
 
 describe("oxlint globals list (M2 rule that matters)", { timeout: 30_000 }, () => {
-  it("names no section-owned name, computed from the legacy section files", () => {
+  it("names no section-owned name, computed from the section files (legacy/ and src/core/)", () => {
     const run = spawnSync(process.execPath, [path.join(repo, "scripts", "lib", "section-names.mjs")], { cwd: repo, encoding: "utf8" });
     const owned: string[] = JSON.parse(run.stdout);
     // The computation must see the names the plan calls out, or it is reading the wrong files.

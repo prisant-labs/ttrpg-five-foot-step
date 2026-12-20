@@ -44,14 +44,14 @@ npm install
 npm run check
 ```
 
-`npm run check` runs the type-check, the unit tests, the phase 2 build and the phase 1 build. Then try both apps:
+`npm run check` runs the type-check, the unit tests, the build and the size and import-rule checks. Then try both apps:
 
 ```
 npm run dev              # phase 2 app; open the URL it prints
-npm run build-legacy     # writes dist-legacy/gridwalk.html
+npm run build            # writes the phase 1 editor into dist/ (serve it, for example with npm run preview)
 ```
 
-Open `dist-legacy/gridwalk.html` in a desktop browser. That file is the editor you already know.
+Open the page that `npm run preview` prints in a desktop browser. That is the editor you already know.
 
 Optional, for the browser tests:
 
@@ -81,7 +81,7 @@ Things to decide at this point:
 ## Step 3: optional GitHub setup
 
 - **Issues.** Every row of `docs/BACKLOG.md` has a GitHub issue, created on 2026-12-10 with labels for area, size and priority. The backlog file holds the order and the issues hold the detail. `scripts/create-issues.sh` now refuses to run when the repo has issues, so it cannot create duplicates.
-- **CI.** `.github/workflows/ci.yml` runs on every push to `main` and every pull request, with no setup: it checks the generated core is in sync, then runs `npm run check`.
+- **CI.** `.github/workflows/ci.yml` runs on every push to `main` and every pull request, with no setup: it runs `npm run check`.
 - **Browser tests in CI.** `.github/workflows/e2e.yml` runs on every pull request that changes more than docs, and by hand from the Actions tab. It uploads the screenshots as an `e2e-screenshots` artifact. A green run means nothing crashed; a person still has to look at the pictures (see [TESTING.md](TESTING.md)). It first passed on GitHub on 2026-12-08, in about two and a half minutes.
 - **A public URL for the editor.** `.github/workflows/pages.yml` publishes the site that `npm run build:site` assembles: the phase 1 editor at the site root, a page at `/next/` that sends visitors to the editor, and the prototypes under `/prototypes/`. (Changed on 2026-12-06 from the handoff layout, which put phase 2 at the root and the editor at `/editor/`. Changed again on 2026-12-18: the phase 2 app, which `/next/` used to serve, is no longer published.) Turn it on in the repo's Settings, Pages, Source: GitHub Actions, then run the workflow by hand. As far as I know, Pages on a private repo needs a paid GitHub plan.
 - **Dependabot** is configured to propose updates for npm packages and GitHub Actions weekly. Its npm updates are paused during the modernization run (`open-pull-requests-limit: 0` in `.github/dependabot.yml`). Delete `.github/dependabot.yml` if you do not want the pull requests.
@@ -105,14 +105,13 @@ Habits that will save you trouble:
 - Ask it to run `npm run check` before every commit, and `npm run e2e` when a change is visual.
 - Ask to see screenshots. The contact sheets in `e2e/out/` show every prebuilt and the newer icons, sprites and settings at once. [docs/TESTING.md](TESTING.md) lists which screenshots to look at.
 - Work on a branch and open a pull request for anything larger than a content tweak, so CI runs before it lands on `main`.
-- When it edits `legacy/01-model.js`, `01b-library.js`, `02-history.js` or `06-generators.js`, it must run `npm run sync-core`. CI catches it if it forgets.
 
 Background on how Claude Code uses the file: [How Claude remembers your project](https://code.claude.com/docs/en/memory).
 
 ## What does not come with you
 
 - **The chat itself.** The reasoning behind each decision is summarized in `docs/HISTORY.md`. The conversation is not in the repo.
-- **The published artifacts** (Map Editor, Style Lab, 3D Spike). They stay where they are as snapshots from November 30, 2026 and will not update when the repo changes. The repo can rebuild all three: `npm run build-legacy` for the editor, and the two prototypes are plain HTML in `prototypes/`.
+- **The published artifacts** (Map Editor, Style Lab, 3D Spike). They stay where they are as snapshots from November 30, 2026 and will not update when the repo changes. The repo can rebuild all three: `npm run build` for the editor, and the two prototypes are plain HTML in `prototypes/`.
 - **The "DnD / Map builder" project docs.** They hold a copy of the phase 1 source, the schema reference and the roadmap as of today. From now on the repo is the source of truth. To avoid two copies drifting apart, either delete the source files from the project or treat them as an archive.
 
 ## What is and is not verified
@@ -145,7 +144,7 @@ These came up in the original chat and shape what gets built next. The owner set
 ### Settled on 2026-12-09
 
 5. **Phase 1 first (D4).** New features go into the phase 1 editor, the single file used at the table, before the port to phase 2 continues. The port to phase 2 buys maintainability and real 3D, but it costs weeks in which the table gets nothing new. The owner accepted Claude's recommendation on 2026-12-09. Two rules come with it:
-   - Put a feature's data logic in the shared core files (`legacy/01-model.js`, `01b-library.js`, `02-history.js`, `06-generators.js`), which generate `src/core/gridwalk-core.js`. Phase 2 then gets that logic for free when the port resumes.
+   - Put a feature's data logic in the shared core modules (`src/core/model.js`, `library.js`, `history.js`, `generators.js`), which both apps import. Phase 2 then gets that logic for free when the port resumes.
    - Phase 2 is paused, not abandoned. Its build and tests keep running in CI, so it does not rot. The phase 2 rows in [BACKLOG.md](BACKLOG.md) wait until the owner restarts the port.
 
    Consequence for first person: the graphics-card stage of the quality plan, if it is built, takes route 5a (WebGL2 inside phase 1), not route 5b (the phase 2 3D view). See [research/2026-12-08-first-person-quality-plan.md](research/2026-12-08-first-person-quality-plan.md).
@@ -163,7 +162,7 @@ The owner accepted these six together, to let the art and content work (Bird's-e
 
 11. **Object art stays drawn in code for now (D11).** This is option A of the [object art research report](research/2026-12-10-object-art-options.md). Creatures are built from a small kit of body shapes (standing humanoid, four-legged beast, snake, winged flyer, blob and dragon), each varied by size, colour and one feature. Original hand-drawn path data (option B) and bring-your-own images (option D) stay possible later; neither is started.
 12. **Art pull requests may change Normal first person (D12).** `npm run fp-ab` exists to prove that renderer changes leave Normal untouched, and a new picture for an object or a texture changes Normal by design. A pull request whose only first-person change is art (sprites, textures, or a new door or window look) may therefore end with some frames different, as long as it lists the objects or textures it redrew and attaches before and after screenshots at Normal and High. Every other first-person change still needs `60 identical, 0 different`.
-13. **New content does not change existing maps (D13).** The generators read each setting's `objectPalette` (`legacy/06-generators.js`), so adding an object to an existing setting's list would change maps that people already generate. New objects stay out of existing palettes, themes and prebuilt recipes, and `tests/fingerprints/generators.json` must not change in a content pull request. Changing a generated map still needs the owner's yes under AGENTS.md rule 3.
+13. **New content does not change existing maps (D13).** The generators read each setting's `objectPalette` (`src/core/generators.js`), so adding an object to an existing setting's list would change maps that people already generate. New objects stay out of existing palettes, themes and prebuilt recipes, and `tests/fingerprints/generators.json` must not change in a content pull request. Changing a generated map still needs the owner's yes under AGENTS.md rule 3.
 14. **The wait on High textures is lifted (D14).** The [first-person quality plan](research/2026-12-08-first-person-quality-plan.md) held the new High texture art until the owner had seen High at the table. The owner lifted that wait, and the [High-detail textures (#45)](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/45) have since shipped.
 15. **The size budget is 1,500,000 bytes (D15).** It was 750,000 bytes until 2026-12-12, when the owner raised it. Measured that day, the 700,950-byte editor downloads as about 199 KB compressed, parses and compiles in about 11 ms (88 ms with the CPU slowed four times), and opens in about 289 ms, mostly start-up work and not reading code. The budget stays as a tripwire against accidents such as an embedded picture or a pasted library. Every art and content pull request still reports the editor's size before and after in its description, so the room left is always visible. A pull request that adds more than 25 KB (25,600 bytes) says why in its description.
 16. **One early taste check, then no stops (D16).** Before art is redrawn across the library, one prototype round shows the shading approach on about ten objects and one creature, at Normal and High, in Bird's-eye and on the 2D map. The owner looks once. After that the art work runs to the end without stopping for each pull request, and the owner reviews it before the release.

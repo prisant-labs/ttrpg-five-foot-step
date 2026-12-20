@@ -18,9 +18,5 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
       - run: npm ci
-      - name: Generated core is in sync with legacy/
-        run: |
-          npm run sync-core
-          git diff --exit-code src/core/gridwalk-core.js
-      - name: Type-check, unit tests, both builds
+      - name: Type-check, unit tests, build
         run: npm run check

@@ -2,7 +2,7 @@
 // From the repository root: node e2e/birdseye-effects.cjs [--frames]. Playwright's own Chromium with SwiftShader. Exits 1 on a failed check.
 // Section 4 is the batching guard: the every-object map must draw in few calls (parts of repeated models are instanced), flames must still flicker, and the level switch must still show the right level.
 // It also guards the shadow cost of batching: the batched tiles are frustum culled, torch lights that are off skip their shadow pass, and torch shadows are drawn part by part.
-// Section 9 (#37 part 4) tests the creature standees on a fixture the editor builds (make-creatures.cjs, which needs npm run build-legacy at the repo root).
+// Section 9 (#37 part 4) tests the creature standees on a fixture the editor builds (make-creatures.cjs, which needs npm run build at the repo root).
 // Section 10 (#99) tests the Parchment ink: the page reads the editor's style from localStorage, draws the overview through an offscreen picture and one full-screen pass, and draws exactly what it always did with any other style.
 // With --frames it also prints frame times (average of requestAnimationFrame gaps after a warm-up) for the showcase map and the largest sample map.
 const PORT = Number(process.env.FFS_E2E_PORT) || 8126; // set FFS_E2E_PORT to run beside another script
@@ -146,7 +146,7 @@ let failed = 0; const check = (name, ok) => { console.log((ok ? 'PASS ' : 'FAIL 
   check('picking the first level again shows both', lv.at === 0 && lv.vis[0] && lv.vis[1]);
   await page.context().close();
   { // Baked light (#98 part 3, 2026-12-13): each level with a light source paints the editor's Tactical light into its floors' light map, in the overview only
-    const vm = require('vm'), sb = { console }; vm.createContext(sb); vm.runInContext(fs.readFileSync(path.join(root, '..', '..', 'legacy', '01-model.js'), 'utf8') + '\nthis.Model = Model;', sb); const M = sb.Model;
+    const vm = require('vm'), sb = { console }; vm.createContext(sb); vm.runInContext(fs.readFileSync(path.join(root, '..', '..', 'src', 'core', 'model.js'), 'utf8').replace(/\nexport \{[^}]*\};\s*$/, '\n') + '\nthis.Model = Model;', sb); const M = sb.Model;
     const lit = (p) => p.evaluate(() => Spike.fx.bake().map((b) => b && b.on));
     page = await open('/?embed=1'); await load(page, 'taste-showcase');
     check('the overview lights the floors of a level with a light source', (await lit(page))[0] === true);
@@ -258,7 +258,7 @@ let failed = 0; const check = (name, ok) => { console.log((ok ? 'PASS ' : 'FAIL 
     }
   }
   { // 9. Creature standees (#37 part 4). The editor hands over a picture, w, height and lift for each creature type on the map; the viewer stands each creature up as a plane that faces the camera.
-    // The fixture is built by the editor itself (make-creatures.cjs drives dist-legacy/gridwalk.html), so the handoff is the one the editor builds: 30 creatures, 14 types, every size from Tiny to Gargantuan.
+    // The fixture is built by the editor itself (make-creatures.cjs drives the Vite build in dist/), so the handoff is the one the editor builds: 30 creatures, 14 types, every size from Tiny to Gargantuan.
     require('child_process').execFileSync(process.execPath, [path.join(root, 'test', 'make-creatures.cjs')], { stdio: 'inherit' });
     const payload = JSON.parse(fs.readFileSync(path.join(root, 'test', 'out', 'creatures.handoff.json'), 'utf8')), types = Object.keys(payload.creatures);
     const nopic = JSON.stringify({ ...payload, creatures: Object.fromEntries(types.map((k) => [k, { w: payload.creatures[k].w, height: payload.creatures[k].height, lift: payload.creatures[k].lift }])) });
@@ -450,7 +450,7 @@ let failed = 0; const check = (name, ok) => { console.log((ok ? 'PASS ' : 'FAIL 
       await W.ctx.close(); }
   }
   { // 10. Ink (#99): with the editor's Parchment style (gridwalk.style, JSON-encoded), the overview is drawn like the inked 2D map. Every other style draws exactly what it always did.
-    const vm = require('vm'), SET = (() => { const c = { console, window: {}, globalThis: {} }; vm.createContext(c); vm.runInContext(fs.readFileSync(path.join(root, '..', '..', 'legacy', '01-model.js'), 'utf8') + '\n;globalThis.__S = SETTINGS;', c); return c.globalThis.__S; })();
+    const vm = require('vm'), SET = (() => { const c = { console, window: {}, globalThis: {} }; vm.createContext(c); vm.runInContext(fs.readFileSync(path.join(root, '..', '..', 'src', 'core', 'model.js'), 'utf8').replace(/\nexport \{[^}]*\};\s*$/, '\n') + '\n;globalThis.__S = SETTINGS;', c); return c.globalThis.__S; })();
     // a small fixture: a stone room with one barrel, a wall along its north side and one along its west side (the others are floor next to empty space), no stacking pieces, so the near plane stays at 0.05
     const fixture = (settingId) => { const W = 24, H = 18, cells = Array.from({ length: H }, () => Array.from({ length: W }, () => ({ terrainId: 'stone', passable: true, difficult: false, note: '' })));
       const edges = []; for (let x = 0; x < W; x++) edges.push({ x, y: 0, side: 'n', type: 'wall', state: null, variant: null }); for (let y = 0; y < H; y++) edges.push({ x: 0, y, side: 'w', type: 'wall', state: null, variant: null });

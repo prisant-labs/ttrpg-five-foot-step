@@ -1,3 +1,5 @@
+import { clone, setEdge } from "./model";
+
 /* ======================================================================
    SECTION: HISTORY (undo / redo)
    Op-based: every change is a small { before, after } patch, grouped into
@@ -107,3 +109,5 @@ function createHistory() {
   return api;
 }
 const History = createHistory();
+
+export { createHistory, History };

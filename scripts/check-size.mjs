@@ -9,7 +9,6 @@
 // A key of "entries" is a path under the target, where * matches any run of characters except "/" (build file names carry a hash).
 // Each limit is optional; "raw", "gzip" and "brotli" are in bytes. A budget fails if a file or the total is over a limit, and also if an
 // entry matches no file, because a stale budget would let a renamed bundle grow unchecked.
-// The one-file editor (dist-legacy/gridwalk.html) is measured the same way, but its own budget of 1,500,000 bytes lives in scripts/build-legacy.sh.
 import fs from "node:fs";
 import path from "node:path";
 import zlib from "node:zlib";

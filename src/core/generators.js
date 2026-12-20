@@ -1,3 +1,6 @@
+import { CATALOG_BY_ID, DEFAULT_SIZE, SETTINGS, TERRAIN_BY_ID, canonical, clamp, clampObject, clone, edgeKey, edgeValid, effSize, getCell, getEdge, getSetting, inBounds, makeCell, makeLevel, makeObject, setEdge } from "./model";
+import { Library } from "./library";
+
 /* ======================================================================
    SECTION: GENERATORS
    Seeded starter layouts. A setting names its algorithm and parameters in
@@ -1496,3 +1499,5 @@ const Generators = (() => {
 
   return { run, newMap, sample, SAMPLES, wallOffEmpty, levelChoices, defaultLevels, hashStr, GENERATOR_VERSION, linkProblem, encodeLink, decodeLink, mapFromLink, recoverLink, linkReproduces };
 })();
+
+export { Generators };
