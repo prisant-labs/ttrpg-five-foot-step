@@ -9,7 +9,7 @@ import { drawScene } from "./postfx.js";
 
 /* ---------------- ink (#99): with the editor's Parchment style, the overview is drawn like the inked 2D map ---------------- */
 /* The editor keeps its Style in localStorage (gridwalk.style, JSON-encoded). With "parchment", the overview is drawn into an offscreen picture with its
-   depth, and one full-screen pass mutes every colour toward the paper the way the 2D style does (col() in legacy/04-render2d.js), lays the 2D style's
+   depth, and one full-screen pass mutes every colour toward the paper the way the 2D style does (col() in src/editor/render2d.js), lays the 2D style's
    paper tile under it (anchored to the floor, so it pans and zooms with the map), and draws ink where the depth breaks or bends. Walk keeps today's look.
    Any other style, or none, never reaches this code: inkDraw() then makes main's own single render call. */
 export const PARCHMENT: Dict = { dungeon: "e6dbc133291f", ship: "dfe0cf27313a", town: "e9dcbc3a2c1c", village: "ecdfc03d2b18", city: "e2d8c22f2a26", dwarven: "ddd0b62e241c", elven: "e3e2c42a3324", cavern: "ddd0b62e241c", icecave: "e3e9ea26323a", grotto: "dfe3c827332a", mine: "ddd0b62e241c", sewer: "e6dbc133291f", crypt: "e6dbc133291f", castle: "e6dbc133291f", temple: "e6dbc133291f", tavern: "e9dcbc3a2c1c", tower: "e4dccb2d2638", arena: "e2d8c22f2a26", forest: "e3e2c42a3324", jungle: "e3e2c42a3324", swamp: "dcdcc02c3226", desert: "efe2bd4a361c", tundra: "e8ecea2a343c", mountain: "e2ddcf33302b", volcanic: "e0d4c23a2420", farmland: "e9dcbc3a2c1c", graveyard: "dcdccc2a2c2a", road: "e3e2c42a3324", river: "e3e2c42a3324", ruins: "e3e2c42a3324", warcamp: "e9dcbc3a2c1c", coast: "e9e3c82f3a40", island: "e9e3c82f3a40", lair: "ead9b9492f2b", manor: "e9dcbc3a2c1c", cove: "dfe0cf27313a", sky_island: "e3e2c42a3324", giants_hall: "ddd0b62e241c", fey_glade: "e3e2c42a3324", prison: "e6dbc133291f", lighthouse: "e9e3c82f3a40", sunken: "dce5d8294444" }, PARCHMENT_DEFAULT = "e9dfc6" + "33291f"; // paper then ink, each setting's pair from legacy/01-model.js; any other setting gets the 2D style's own fallback (tests/viewer-parchment.test.ts keeps the table in step)
@@ -18,7 +18,7 @@ export const INK: Dict = { style: styleNow(), force: new URLSearchParams(locatio
 export function inkOn() { return INK.ok && !!S.world && S.state.mode !== "walk" && (INK.force != null ? INK.force !== "0" : INK.style === "parchment"); }
 export function inkPair() { const p = (S.world && PARCHMENT[S.world.map.settingId]) || PARCHMENT_DEFAULT; return ["#" + p.slice(0, 6), "#" + p.slice(6)]; }
 window.addEventListener("storage", (ev) => { if (ev.key === "gridwalk.style" || ev.key === null) INK.style = styleNow(); }); // the editor's Style changed in another tab
-/** The 2D style's paper tile (paperTile in legacy/04-render2d.js), from the same seed: soft stains, fibres and grain on the paper colour. */
+/** The 2D style's paper tile (paperTile in src/editor/render2d.js), from the same seed: soft stains, fibres and grain on the paper colour. */
 function paperTex(hex?: Loose) {
   let t = INK.papers.get(hex); if (t) return t;
   const S = 256, cv = document.createElement("canvas"); cv.width = cv.height = S; const c = cv.getContext("2d")!;

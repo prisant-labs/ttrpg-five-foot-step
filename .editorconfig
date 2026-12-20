@@ -10,11 +10,3 @@ trim_trailing_whitespace = true
 
 [*.md]
 trim_trailing_whitespace = false
-
-# legacy/ is concatenated into one file and checked byte for byte.
-# Leave its whitespace exactly as it is.
-[legacy/**]
-insert_final_newline = unset
-trim_trailing_whitespace = false
-indent_style = unset
-indent_size = unset

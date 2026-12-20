@@ -5,7 +5,7 @@
 // platform layer; these are the paths where such a change breaks the editor without another test noticing.
 // Run `npm run build` first (npm run e2e does). Prints PASS/FAIL lines, writes screenshots to e2e/out/seams-*.png (never compared with
 // references), exits non-zero on any failure. SEAMS_HTML names another built editor file, so a deliberately broken copy can be tested
-// without touching legacy/. E2E_BROWSER picks chromium (default), firefox or webkit.
+// without touching the editor modules in src/editor/. E2E_BROWSER picks chromium (default), firefox or webkit.
 require('fs').mkdirSync('e2e/out', { recursive: true });
 const E2E = require('./browser.cjs');
 const fs = require('fs');

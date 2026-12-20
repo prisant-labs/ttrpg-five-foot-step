@@ -72,7 +72,7 @@ The data core is four ES modules in `src/core/`: `model.js`, `library.js`, `hist
 ## Layout
 
 ```
-src/editor/        Phase 1 editor sources: five modules and the page's entry (legacy/ is empty and goes in R1.5 S6)
+src/editor/        Phase 1 editor sources: five modules and the page's entry (main.js)
 src/core/          The shared data core (four modules) and its TypeScript contract
 tests/             Vitest unit tests, pinned generator fingerprints, the map sweep and the share-link fuzzer
 e2e/               Playwright scripts for the phase 1 editor, the local server they use, and reference/ screenshots

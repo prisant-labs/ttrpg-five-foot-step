@@ -4,7 +4,7 @@ import { createHistory } from "../core/history";
 import { Generators } from "../core/generators";
 import { Render2D } from "./render2d";
 import { UI } from "./ui";
-import { Bus, Editor } from "./entry";
+import { Bus, Editor } from "./editor";
 import { Raycaster } from "./raycaster";
 
 /* ======================================================================

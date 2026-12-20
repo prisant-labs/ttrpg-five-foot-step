@@ -1,7 +1,8 @@
 import { CATALOG, CATALOG_BY_ID, SETTINGS, TERRAINS, castRay, clamp, effSize, flicker, getCell, getEdge, getSetting, locateObject, makeEdge } from "../core/model";
 import { History } from "../core/history";
 import { Render2D } from "./render2d";
-import { Editor, IO } from "./entry";
+import { Editor } from "./editor";
+import { IO } from "./io";
 
 /* ======================================================================
    SECTION: RAYCASTER (first person)
