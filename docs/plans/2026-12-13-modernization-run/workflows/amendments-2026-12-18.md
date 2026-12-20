@@ -49,7 +49,7 @@ Sections 4c, 5.3 and 5b add work that the stage text below does not know about. 
 | F1, amended | R1.3 | `check:deps` and `check:imports` keep their names, so proofs P7 and M2 keep their commands. Behind them run the tools that passed S-B11 and S-B12. Each still has a test that plants a defect. knip is added as a report that fails nothing. | Section 5b |
 | S2 and the raycaster conversion, amended | R1.5 and R1.6 | `render()` and its helpers stay in one module. That module imports nothing from the Editor, UI or IO sections and touches no `document` or `window`. | Section 5b, bin 3 |
 | The end of the Dependabot pause | R1.6, after T11 (types complete) has merged | One pull request removes the Dependabot limit line. K2 no longer does this, because K2 may start long before T11. | CI-3 |
-| K2, amended | R1.10 | `build-and-test` also runs `npm run build:site` without the deploy. knip becomes a check. Finding V-7 below says what must be settled first. | CI-5 |
+| K2, amended | R1.10 | `build-and-test` also runs `npm run build:site` without the deploy. knip becomes a check. Finding V-7 below says what must be settled first. Row GO-16 splits K2 into K2a and K2b. | CI-5 |
 
 **Smaller corrections**
 

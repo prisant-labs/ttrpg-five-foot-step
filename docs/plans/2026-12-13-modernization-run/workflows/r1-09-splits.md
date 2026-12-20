@@ -38,21 +38,23 @@ Shape A, one pull request per invocation. A scout runs once first.
 ## Brief text
 
 **Scout.**
-- GOAL: For each of the six cuts, say whether it is a pure seam.
+- GOAL: For each of the seven cuts, X1 to X7, say whether it is a pure seam. X8 is a one-line change, not a cut, so the scout skips it.
 - A PURE SEAM is a table or a set of stateless helpers. The code to be moved reads no variable that the rest of the file writes, and the rest of the file reads the moved code only through names that can be imported. Moving it does not change the order in which anything runs at load.
 - WHAT TO RETURN: Per cut: pure or not; if not, the variable or the load-order fact that makes it impure, with its line.
 
 **Implementer.**
 - GOAL: Move one table or one set of helpers into its own file. The program is otherwise identical.
 - RULES: Move lines; do not edit them. The icons and sprites use the shading kit and the design grid `T`; import them, do not copy them. Update `.claude/skills/add-content/SKILL.md` and the "Adding content" table in `docs/ROADMAP.md` to name the new file.
-- ALREADY RULED OUT: Any cut the scout marked impure. Reorganizing a table while moving it.
+- ALREADY RULED OUT: Any cut among X1 to X6 that the scout marked impure. Reorganizing a table while moving it.
 - FOR THE FIRST SPLIT THAT RUNS: First add the moved-lines mode to `scripts/check-move.mjs`, with a unit test that plants one edited line and sees the check fail. The proof compares the order of the moved lines. One planted case reorders two initialisations and must fail (V-5, order of moved lines). (GO-19)
 - PROOFS: The moved-lines check: every non-import line of the new file appears in the old file at `main`, and the old file lost exactly those lines. P1 to P7. P4 matters most here: the self-check still finds an icon and a sprite for every object.
+- FOR X8 (the Bird's-eye path): it moves nothing, so the moved-lines check does not apply. GOAL: the one line in `src/editor/ui.ts` that names the Bird's-eye page names the new page, and the redirect at `prototypes/spike3d/index.html` is no longer needed by the editor. PROOFS: a browser test opens Bird's-eye from the editor, sees the map arrive and sees the close message return; P1 to P7.
 
 ## Gates
 
-- An impure seam is skipped. It becomes a line in "Findings to file later", under backlog row "Remaining module splits".
-- The stage ends after six pull requests, or when the budget set at the end of R1.7 is spent.
+- An impure seam among X1 to X6 is skipped. It becomes a line in "Findings to file later", under backlog row "Remaining module splits".
+- X7 is required. If the scout finds its seam impure, the stage stops for the orchestrator before X7 starts, and the report names each Editor, UI, IO, `document` or `window` use that crosses the seam.
+- The stage ends when X7 and X8 have merged and X1 to X6 have run as far as the budget set at the end of R1.7 allows.
 
 ## Budget
 

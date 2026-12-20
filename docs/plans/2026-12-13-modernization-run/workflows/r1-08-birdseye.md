@@ -27,7 +27,7 @@ Shape A, one pull request per invocation, in order BE0 to BE4. A scout runs once
 
 **Scout.**
 - GOAL: A current inventory of `prototypes/spike3d/index.html`.
-- WHAT TO DO: Report the line count; the three.js version and how it is loaded; every use of `outputEncoding`, `.encoding`, `convertSRGBToLinear`, `shadowMap`, `PCFSoftShadowMap`, every light and its intensity; every feature toggle and its key. Search for moving water, lava, ink-outline, lift, photo mode and any post-processing, and say which exist. List the scripts in `prototypes/spike3d/test/` and what each asserts. List every file outside `prototypes/spike3d/` that names `prototypes/spike3d/` or `vendor/three.min.js`, excluding `.claude/worktrees/`. Repeat the search for files that name a path under `legacy/`. List every place that sets colour encoding and every render pass. (GO-14, X-4 and V-4)
+- WHAT TO DO: Report the line count; the three.js version and how it is loaded; every use of `outputEncoding`, `.encoding`, `convertSRGBToLinear`, `shadowMap`, `PCFSoftShadowMap`, every light and its intensity; every feature toggle and its key. Search for moving water, lava, ink-outline, lift, photo mode and any post-processing, and say which exist. List the scripts in `prototypes/spike3d/test/` and what each asserts. List every file outside `prototypes/spike3d/` that names `prototypes/spike3d/` or `vendor/three.min.js`, excluding `.claude/worktrees/`. Repeat the search for files that name a path under `legacy/`. List every place that sets colour encoding and every render pass. (GO-14; X-4, files that name the old page; V-4, water, lava and ink)
 - WHAT TO RETURN: Under 80 lines, with line numbers.
 
 **BE0, harness on r128.** Branch `test/birdseye-harness`.

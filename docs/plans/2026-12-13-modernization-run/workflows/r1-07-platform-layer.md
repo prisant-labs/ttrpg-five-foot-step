@@ -40,7 +40,7 @@ The L0 invocation has nine agents at most. If the challenger returns more than s
 - GOAL: One TypeScript interface that covers every row of the capability table, and a contract test suite that any adapter must pass.
 - RULES: No browser type appears in the interface: no `File`, no `Blob`, no `Window`. Use bytes, text and plain objects. Preferences and the autosave slot are synchronous in the interface, because the editor relies on `localStorage` throwing inside the click when the disk is full. Opening the Bird's-eye window and writing to the clipboard start inside the click that asked, with no `await` first, because Safari refuses them otherwise. Files, the map library and sign-in return promises. The start-up link parser accepts a key it does not know and reports it, so a later optional chunk can claim it. The interface also serves the accounts plan (proposed, not approved) and Run 3 (not approved). Include the library store and the sign-in start and callback as optional types now, with no implementation.
 - DECISION TO WRITE DOWN: The Bird's-eye page keeps `gridwalk.*` keys in `localStorage`. Decide whether `src/birdseye/` is exempt from the `localStorage` rule or routes its storage through the platform layer, and write the decision down. L4's rule follows it.
-- WHY: The web adapter must behave exactly as the editor does today. The desktop adapter comes two runs later and must fit without changing the editor again.
+- WHY: The web adapter must behave exactly as the editor does today. The desktop adapter comes in Run 3 (the desktop app, not approved yet) and must fit without changing the editor again.
 
 **Challenger.**
 - GOAL: Concrete cases where this interface fails on the desktop or changes behaviour on the web.
@@ -50,7 +50,7 @@ The L0 invocation has nine agents at most. If the challenger returns more than s
 **Implementer, L1 to L3.**
 - GOAL: Move the named call sites behind the interface. On the web, nothing changes.
 - RULES: The web adapter contains today's code, moved. The storage keys do not change. `shareBase()` keeps its exact logic on the web. The seam tests in `e2e/editor-seams.cjs` are not to be edited; if one fails, the move changed behaviour.
-- PROOFS: The seam tests. The contract tests in Chromium, Firefox and WebKit. They include a storage stub that throws `QuotaExceededError`, and a spy that shows `window.open` and each clipboard write start before the method returns. P1 to P7.
+- PROOFS: The seam tests in `e2e/editor-seams.cjs`, including G2's cold start from the storage the released 0.6.0 editor wrote (V-3, old autosaves). The contract tests in Chromium, Firefox and WebKit. They include a storage stub that throws `QuotaExceededError`, and a spy that shows `window.open` and each clipboard write start before the method returns. P1 to P7.
 
 **Implementer, L4.**
 - GOAL: `npm run check:deps` fails when a file outside `src/platform/` uses `localStorage`, `navigator.clipboard`, `window.open`, a download link or `location.hash`. The spike found that oxlint's `no-restricted-globals` and `no-restricted-properties` rules enforce this, not dependency-cruiser (S-B11). L4 adds both rules to the oxlint configuration and wires that run into `npm run check:deps`, so proof P7 keeps its command. The rules follow L0's decision about `src/birdseye/`. (GO-13) `src/platform/index.ts` selects the adapter from a build-time value, so the web bundle holds no desktop code.
