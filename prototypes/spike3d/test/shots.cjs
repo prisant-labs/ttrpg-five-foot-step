@@ -3,7 +3,7 @@
 // Every shot uses Reduce motion so the particles and flames hold one pose and the pictures repeat exactly.
 const { chromium } = require('playwright');
 const fs = require('fs'), path = require('path'), http = require('http'), { execSync } = require('child_process');
-const { guard, assertNone } = require('./no-external.cjs');
+const { guard, assertNone } = require('../../../e2e/birdseye-lib/no-external.cjs');
 const root = __dirname.replace(/[\\/]test$/, '');
 const outDir = process.argv[2] || path.join(root, 'test', 'out', 'shots');
 fs.mkdirSync(outDir, { recursive: true }); fs.mkdirSync(path.join(root, 'test', 'out'), { recursive: true });

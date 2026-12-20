@@ -1,0 +1,233 @@
+// A/B check for Bird's-eye (the 3D page): does a change leave every fixed picture pixel for pixel the same? (Proof B1, stage R1.8, BE0.)
+//
+// Usage, from the repository root:
+//   npm run b3d-ab                          the page as it is in the git ref named in scripts/b3d-ab.baseline ("main" or a commit id) against this checkout's page
+//   node scripts/b3d-ab.cjs --ref <ref>     the same, with another branch, tag or commit as the baseline (wins over the file)
+//   node scripts/b3d-ab.cjs --self          this checkout's page against itself, drawn in two separate browsers: the repeatability proof ("the page with itself")
+//   node scripts/b3d-ab.cjs --baseline-dir <folder> --candidate-dir <folder> [--baseline-entry <file>] [--candidate-entry <file>]
+//                                           two builds as they are. A build is a folder that holds the page (entry default index.html) with its vendor/ and maps/ beside it.
+//   add --keep to leave the pictures in e2e/out/b3d-ab/ (they are always written there; this only stops the run from clearing the folder first)
+//
+// What "two builds" means here. Bird's-eye is one static page (prototypes/spike3d/index.html) that loads three.js from vendor/, so there is nothing to compile
+// and a "build" is a folder holding the page. The baseline is the page at a git ref (default: main), taken out with git archive into a temporary folder.
+// The candidate is this checkout's page (index.html, vendor/, maps/ copied to another temporary folder, never test/out). Each folder is served by
+// e2e/serve.cjs on FFS_E2E_PORT (default 4791) and drawn in its own browser, one after the other. When BE1 moves the page into Vite, name its build
+// folder with --candidate-dir and --candidate-entry, and keep the baseline on the BE0 commit. The shots read their maps from this checkout, not from the build.
+//
+// What it draws. Twelve fixed shots across three maps (SHOTS below): the showcase map (shadows and particles each on and off, and Walk), thornwood-hollow
+// (an orbit view, moving water close up, Walk), and a small fixture made in this file with water, shallows, swamp, lava, a torch and a brazier
+// (the water and lava shots, and the ink outline of the Parchment style on the fixture and on thornwood-hollow).
+// Missing from the sample maps: no map has lava, and no map has a lift or Photo mode shot here (lift and Photo are driven by the editor's handoff, so they are
+// not drawn by this script; birdseye-effects.cjs and birdseye-photo.cjs test them). The lava shots therefore use the fixture.
+//
+// How it stays repeatable. Reduce motion is on (the page holds particles, smoke, flames, torch light and the water and lava clock at one fixed time, 6.5).
+// requestAnimationFrame is replaced before the page's script runs by a queue this script steps by hand, always at one timestamp (20000), so no frame depends on
+// the machine's speed. Math.random is replaced by a seeded generator (mulberry32). Each shot is a new browser context with a fresh storage, the same
+// 1280 x 760 window and device pixel ratio 1, and every control is hidden before the picture is taken, so only the 3D canvas is compared.
+// Pictures are compared as PNG bytes first (a hash), and a mismatch is then counted pixel by pixel in the browser.
+//
+// What it does not prove. How the page looks on a real graphics card (it draws with SwiftShader, software rendering), other window sizes, other browsers,
+// motion (every shot is a still frame under Reduce motion), the lift, Photo mode, the editor handoff, or a view nobody pinned.
+// It exits 1 on any difference, any page error, any request to another host, or a picture that is blank.
+const { execFileSync } = require('child_process');
+const fs = require('fs'), os = require('os'), path = require('path'), crypto = require('crypto');
+const ROOT = path.resolve(__dirname, '..');
+const { chromium } = require(require.resolve('playwright', { paths: [ROOT] }));
+const OUT = path.join(ROOT, 'e2e', 'out', 'b3d-ab');
+const BASELINE_FILE = path.join(__dirname, 'b3d-ab.baseline');
+const temps = [];
+
+// ---- the fixed shots -------------------------------------------------------------------------------------------------------------------------------
+const WIDE = { target: [7.6, 0, 3.5], yaw: 1.3, pitch: 1.0, dist: 10.2 }; // the showcase map's wide view, as the art round used
+const FOREST = { target: [15, 0, 15], yaw: -0.7, pitch: 0.9, dist: 30 };
+const POND = { target: [14, 0, 15], yaw: 0.6, pitch: 0.75, dist: 11 };
+const LIQ_WIDE = { target: [12, 0, 7], yaw: 1.2, pitch: 0.95, dist: 22 };
+const LAVA_CLOSE = { target: [17, 0, 6], yaw: 0.5, pitch: 0.7, dist: 9 };
+const WALK_FOREST = { x: 4.5, z: 6.5, a: 0.6, pitch: 0.05 };
+const SHOTS = [
+  { id: '01-showcase-all-on', map: 'taste-showcase', view: WIDE, shadows: 1, particles: 1 },
+  { id: '02-showcase-shadows-off', map: 'taste-showcase', view: WIDE, shadows: 0, particles: 1 },
+  { id: '03-showcase-particles-off', map: 'taste-showcase', view: WIDE, shadows: 1, particles: 0 },
+  { id: '04-showcase-both-off', map: 'taste-showcase', view: WIDE, shadows: 0, particles: 0 },
+  { id: '05-showcase-walk', map: 'taste-showcase', walk: { x: 7.5, z: 5.5, a: -1.0, pitch: 0.05 }, shadows: 1, particles: 1 },
+  { id: '06-forest-orbit', map: 'thornwood-hollow', view: FOREST, shadows: 1, particles: 1 },
+  { id: '07-forest-water-close', map: 'thornwood-hollow', view: POND, shadows: 1, particles: 1 },
+  { id: '08-forest-walk', map: 'thornwood-hollow', walk: WALK_FOREST, shadows: 1, particles: 1 },
+  { id: '09-liquids-water-and-lava', map: 'liquids', view: LIQ_WIDE, shadows: 1, particles: 1 },
+  { id: '10-liquids-lava-close', map: 'liquids', view: LAVA_CLOSE, shadows: 1, particles: 1 },
+  { id: '11-liquids-ink', map: 'liquids', view: LIQ_WIDE, shadows: 1, particles: 1, ink: true },
+  { id: '12-forest-ink', map: 'thornwood-hollow', view: FOREST, shadows: 1, particles: 1, ink: true },
+];
+
+/** A small map made here, so the water, shallows, swamp and lava shots do not depend on any sample map (none has lava). */
+function liquidsMap() {
+  const W = 24, H = 14, cells = [];
+  for (let y = 0; y < H; y++) {
+    const row = [];
+    for (let x = 0; x < W; x++) {
+      const t = y < 2 || y > 11 ? 'stone' : x < 5 ? 'water' : x < 7 ? 'shallows' : x < 9 ? 'swamp' : 'stone';
+      row.push({ terrainId: t, passable: true, difficult: false, note: '' });
+    }
+    cells.push(row);
+  }
+  const edges = [];
+  for (let x = 0; x < W; x++) edges.push({ x, y: 0, side: 'n', type: 'wall', state: null, variant: null });
+  for (let y = 0; y < H; y++) edges.push({ x: 0, y, side: 'w', type: 'wall', state: null, variant: null });
+  const objects = []; let n = 0;
+  const put = (typeId, x, y) => objects.push({ id: 'obj_b3d_' + (n++), typeId, x, y, rotation: 0, w: 1, h: 1, props: { locked: false, trapDC: null, label: '', linkedLevelId: null, linkedObjectId: null } });
+  for (let y = 4; y <= 8; y++) for (let x = 15; x <= 19; x++) put('lava', x, y);
+  put('torch', 12, 2); put('brazier', 12, 10); put('barrel', 21, 3); put('chest', 21, 10);
+  return { schemaVersion: 2, id: 'map_b3d_liquids', name: 'Liquids', settingId: 'dungeon', gridFeetPerCell: 5, seed: 'b3d', levels: [{ id: 'lvl_b3d_0', name: 'Liquids', elevation: 0, width: W, height: H, cells, edges, objects, lighting: { ambient: null, fogColor: null, fogDensity: null, openSky: null } }] };
+}
+function mapBytes(name) {
+  if (name === 'liquids') return Buffer.from(JSON.stringify(liquidsMap()));
+  for (const dir of ['prototypes/spike3d/maps', 'public/birdseye/maps']) {
+    const f = path.join(ROOT, dir, name + '.json');
+    if (fs.existsSync(f)) return fs.readFileSync(f);
+  }
+  throw new Error('b3d-ab: no map file for ' + name + ' in prototypes/spike3d/maps or public/birdseye/maps');
+}
+
+// ---- the two builds --------------------------------------------------------------------------------------------------------------------------------
+function tmp(label) { const d = fs.mkdtempSync(path.join(os.tmpdir(), 'b3dab-' + label + '-')); temps.push(d); return d; }
+function baselineFromFile() {
+  if (!fs.existsSync(BASELINE_FILE)) return 'main';
+  const w = fs.readFileSync(BASELINE_FILE, 'utf8').trim();
+  if (w !== 'main' && !/^[0-9a-f]{7,40}$/.test(w)) throw new Error('scripts/b3d-ab.baseline must hold "main" or a commit id, found "' + w + '"');
+  return w;
+}
+/** The page at a git ref: prototypes/spike3d/{index.html,vendor,maps} taken out with git archive into a temporary folder, returned as that page's folder. */
+function buildAtRef(ref) {
+  const git = (...a) => execFileSync('git', a, { cwd: ROOT, maxBuffer: 256 << 20 });
+  let sha;
+  try { sha = git('rev-parse', '--verify', ref + '^{commit}').toString().trim(); }
+  catch (e) { if (ref !== 'main') throw e; sha = git('rev-parse', '--verify', 'origin/main^{commit}').toString().trim(); }
+  const dir = tmp('base'), tar = path.join(dir, 'page.tar');
+  execFileSync('git', ['archive', '--format=tar', '-o', tar, sha, 'prototypes/spike3d/index.html', 'prototypes/spike3d/vendor', 'prototypes/spike3d/maps'], { cwd: ROOT });
+  execFileSync('tar', ['-xf', 'page.tar'], { cwd: dir }); // a relative name: a tar that reads "C:" as a host name would fail on a drive path
+  fs.rmSync(tar);
+  console.log('baseline: the page at ' + ref + ' (' + sha + ')');
+  return path.join(dir, 'prototypes', 'spike3d');
+}
+/** This checkout's page: index.html, vendor/ and maps/ copied to a temporary folder (so test/out never rides along). */
+function buildHere() {
+  const dir = tmp('cand'), src = path.join(ROOT, 'prototypes', 'spike3d');
+  for (const f of ['index.html', 'vendor', 'maps']) fs.cpSync(path.join(src, f), path.join(dir, f), { recursive: true });
+  const head = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: ROOT }).toString().trim();
+  const dirty = execFileSync('git', ['status', '--porcelain', '--', 'prototypes/spike3d/index.html', 'prototypes/spike3d/vendor', 'prototypes/spike3d/maps', 'src/birdseye', 'public/birdseye'], { cwd: ROOT }).toString().trim() ? ' plus uncommitted changes' : '';
+  console.log('candidate: this checkout at ' + head + dirty);
+  return dir;
+}
+function copyDir(input, label) {
+  const dir = tmp(label); fs.cpSync(path.resolve(input), dir, { recursive: true });
+  return dir;
+}
+
+// ---- drawing one build -----------------------------------------------------------------------------------------------------------------------------
+const INIT = ([ink]) => {
+  // seeded randomness (mulberry32) and a frame queue stepped by hand at one timestamp, installed before the page's own script runs
+  let s = 0x9e3779b9; Math.random = () => { s = (s + 0x6d2b79f5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  if (ink) localStorage.setItem('gridwalk.style', '"parchment"');
+  window.__q = [];
+  window.requestAnimationFrame = (cb) => { window.__q.push(cb); return window.__q.length; };
+  window.__step = (n) => { for (let i = 0; i < n; i++) { const q = window.__q; window.__q = []; for (const cb of q) cb(20000); } };
+};
+async function drawBuild(dir, entry, label, outDir) {
+  const server = await require('../e2e/serve.cjs').start({ root: dir });
+  let browser;
+  const result = { hashes: {}, pngs: {}, errors: [], external: [] };
+  try {
+    browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || undefined, args: ['--no-sandbox', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--enable-webgl'] });
+    for (const shot of SHOTS) {
+      const ctx = await browser.newContext({ viewport: { width: 1280, height: 760 }, reducedMotion: 'reduce', deviceScaleFactor: 1 });
+      try {
+        const pg = await ctx.newPage();
+        pg.on('pageerror', (e) => result.errors.push(shot.id + ' pageerror: ' + e.message));
+        pg.on('console', (m) => { if (m.type() === 'error') result.errors.push(shot.id + ' console: ' + m.text().slice(0, 200)); });
+        await pg.route('**/*', (route) => { const u = new URL(route.request().url()); if (u.hostname === '127.0.0.1' || u.hostname === 'localhost') return route.continue(); result.external.push(route.request().url()); return route.abort(); });
+        await pg.addInitScript(INIT, [!!shot.ink]);
+        await pg.goto(server.url + entry + (entry.includes('?') ? '&' : '?') + 'embed=1&shadows=' + shot.shadows + '&particles=' + shot.particles);
+        await pg.waitForFunction(() => window.Spike && window.Spike.fx, null, { timeout: 30000, polling: 50 });
+        await pg.waitForTimeout(500);
+        await pg.setInputFiles('#file', { name: shot.map + '.json', mimeType: 'application/json', buffer: mapBytes(shot.map) });
+        await pg.waitForTimeout(1500);
+        await pg.evaluate(() => window.__step(4));
+        await pg.evaluate(([shot]) => {
+          const S = Spike.state;
+          Spike.fx.setReduced(true); Spike.fx.setShadows(!!shot.shadows); Spike.fx.setParticles(!!shot.particles);
+          if (shot.walk) { Spike.setMode('walk'); Object.assign(S.P, shot.walk, { vx: 0, vz: 0 }); }
+          else { Spike.setMode('over'); const v = shot.view; S.target.set(v.target[0], v.target[1], v.target[2]); S.yaw = v.yaw; S.pitch = v.pitch; S.dist = v.dist; }
+          window.__step(8);
+        }, [shot]);
+        const info = await pg.evaluate(() => { const i = Spike.info(); return { calls: i.calls, mode: i.mode, ink: Spike.ink.on, clock: Spike.fx.clock }; });
+        if (!info.calls) result.errors.push(shot.id + ': the page drew nothing (0 draw calls)');
+        if (!!shot.ink !== info.ink) result.errors.push(shot.id + ': ink is ' + info.ink + ' but the shot wants ' + !!shot.ink);
+        if (info.clock !== 6.5) result.errors.push(shot.id + ': the water and lava clock is ' + info.clock + ', not the still value 6.5');
+        await pg.evaluate(() => { const gl = document.getElementById('gl'); for (const e of document.body.querySelectorAll('*')) if (e !== gl && !e.contains(gl)) e.style.visibility = 'hidden'; });
+        const png = await pg.screenshot();
+        result.pngs[shot.id] = png;
+        result.hashes[shot.id] = crypto.createHash('sha256').update(png).digest('hex').slice(0, 16);
+        fs.mkdirSync(path.join(outDir, label), { recursive: true });
+        fs.writeFileSync(path.join(outDir, label, shot.id + '.png'), png);
+        console.log(label + ' ' + shot.id + ' ' + result.hashes[shot.id] + ' (' + info.calls + ' draw calls)');
+      } finally { await ctx.close(); }
+    }
+  } finally {
+    if (browser) await browser.close();
+    await server.close();
+  }
+  return result;
+}
+/** Counts the pixels that differ between two PNGs, decoded in a blank page (any channel more than 0), and the largest channel difference. */
+async function diffPixels(a, b) {
+  const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || undefined, args: ['--no-sandbox'] });
+  try {
+    const pg = await browser.newPage();
+    return await pg.evaluate(async ([a, b]) => {
+      const load = async (s) => { const bm = await createImageBitmap(await (await fetch('data:image/png;base64,' + s)).blob()); const c = new OffscreenCanvas(bm.width, bm.height), x = c.getContext('2d'); x.drawImage(bm, 0, 0); return x.getImageData(0, 0, bm.width, bm.height); };
+      const A = await load(a), B = await load(b);
+      if (A.width !== B.width || A.height !== B.height) return { size: [A.width, A.height, B.width, B.height] };
+      let n = 0, max = 0;
+      for (let i = 0; i < A.data.length; i += 4) { let d = 0; for (let k = 0; k < 4; k++) d = Math.max(d, Math.abs(A.data[i + k] - B.data[i + k])); if (d) { n++; if (d > max) max = d; } }
+      return { n, max, of: A.width * A.height };
+    }, [a.toString('base64'), b.toString('base64')]);
+  } finally { await browser.close(); }
+}
+
+(async () => {
+  const args = process.argv.slice(2);
+  const val = (k) => { const i = args.indexOf(k); if (i < 0) return null; if (!args[i + 1] || args[i + 1].startsWith('--')) throw new Error(k + ' needs a value'); return args[i + 1]; };
+  if (!args.includes('--keep')) fs.rmSync(OUT, { recursive: true, force: true });
+  fs.mkdirSync(OUT, { recursive: true });
+  let baseDir, candDir, baseEntry = val('--baseline-entry') || 'index.html', candEntry = val('--candidate-entry') || 'index.html';
+  if (val('--baseline-dir') || val('--candidate-dir')) {
+    if (!(val('--baseline-dir') && val('--candidate-dir'))) throw new Error('--baseline-dir and --candidate-dir go together');
+    baseDir = copyDir(val('--baseline-dir'), 'base'); candDir = copyDir(val('--candidate-dir'), 'cand');
+    console.log('baseline: ' + val('--baseline-dir') + '; candidate: ' + val('--candidate-dir'));
+  } else if (args.includes('--self')) {
+    candDir = buildHere(); baseDir = copyDir(candDir, 'base');
+    console.log('baseline: the same folder, drawn again (--self)');
+  } else {
+    const ref = val('--ref') || baselineFromFile();
+    if (!val('--ref')) console.log('baseline named by scripts/b3d-ab.baseline: ' + ref);
+    baseDir = buildAtRef(ref); candDir = buildHere();
+  }
+  console.log('shots: ' + SHOTS.length + ', window 1280 x 760, software rendering, Reduce motion on, frames stepped by hand');
+  const A = await drawBuild(baseDir, baseEntry, 'baseline', OUT);
+  const B = await drawBuild(candDir, candEntry, 'candidate', OUT);
+  let same = 0, diff = 0;
+  for (const s of SHOTS) {
+    if (A.hashes[s.id] && A.hashes[s.id] === B.hashes[s.id]) { same++; continue; }
+    diff++;
+    const d = A.pngs[s.id] && B.pngs[s.id] ? await diffPixels(A.pngs[s.id], B.pngs[s.id]) : null;
+    console.log('DIFF ' + s.id + '\n  baseline ' + A.hashes[s.id] + '\n  candidate ' + B.hashes[s.id] + '\n  pixels ' + JSON.stringify(d) + ' (pictures in e2e/out/b3d-ab/)');
+  }
+  const errs = [...A.errors.map((e) => 'baseline ' + e), ...B.errors.map((e) => 'candidate ' + e)];
+  const ext = [...A.external, ...B.external];
+  if (errs.length) console.log('page errors:\n  ' + errs.join('\n  '));
+  if (ext.length) console.log('requests to another host:\n  ' + ext.slice(0, 5).join('\n  '));
+  console.log('b3d-ab: ' + same + ' identical, ' + diff + ' different (' + SHOTS.length + ' shots)');
+  process.exitCode = diff || errs.length || ext.length || same + diff !== SHOTS.length ? 1 : 0;
+})().catch((e) => { console.error('FAILED', e.message || e); process.exitCode = 1; }).finally(() => {
+  for (const t of temps) try { fs.rmSync(t, { recursive: true, force: true }); } catch (e) { /* temp files only */ }
+});
