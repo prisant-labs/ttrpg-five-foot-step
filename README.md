@@ -10,7 +10,7 @@ All art is generated in code. The editor makes no network requests and needs no 
 
 | Piece | Where | State |
 |---|---|---|
-| **Phase 1 editor** | `legacy/` | The finished tool. Nine plain-JS sections are built by Vite into a static folder (`index.html` plus `assets/`) with a 2D editor, a first-person view, map generators and a prebuilt-room library. |
+| **Phase 1 editor** | `src/editor/` | The finished tool. Nine sections, each an ES module, are built by Vite into a static folder (`index.html` plus `assets/`) with a 2D editor, a first-person view, map generators and a prebuilt-room library. |
 | **Shared core** | `src/core/` | The data core (four ES modules) and its TypeScript types, which the editor and the unit tests import. The React phase 2 app that once sat beside it was retired. |
 | **Prototypes** | `prototypes/` | The Style Lab, which compares six visual looks, is kept for reference only. The three.js 3D Spike is the Bird's-eye viewer, and it ships on the website. |
 
@@ -73,7 +73,7 @@ The data core is four ES modules in `src/core/`: `model.js`, `library.js`, `hist
 ## Layout
 
 ```
-legacy/            Phase 1 editor sources: the one section that is not a module yet
+src/editor/        Phase 1 editor sources: five modules and the page's entry (legacy/ is empty and goes in R1.5 S6)
 src/core/          The shared data core (four modules) and its TypeScript contract
 tests/             Vitest unit tests, pinned generator fingerprints, the map sweep and the share-link fuzzer
 e2e/               Playwright scripts for the phase 1 editor, the local server they use, and reference/ screenshots

@@ -1,14 +1,14 @@
 // Browser check of the hover cards on the rail's drawing tools (#76) in the phase 1 editor, using real mouse and keyboard input.
 // Run `npm run build` first (npm run e2e does). Prints PASS/FAIL lines, writes screenshots to e2e/out/x-hover-card-*.png, exits non-zero on any failure.
 // Set CHROME_PATH to use an installed Chrome; otherwise Playwright's full Chromium is used. E2E_BROWSER picks firefox or webkit.
-// The card's text is compared with the TOOLS table read from legacy/03-editor.js, so the card and the bar on the map cannot drift apart unnoticed.
+// The card's text is compared with the TOOLS table read from src/editor/editor.js, so the card and the bar on the map cannot drift apart unnoticed.
 const fs = require('fs');
 fs.mkdirSync('e2e/out', { recursive: true });
 const E2E = require('./browser.cjs');
 const path = require('path');
 let failed = 0;
 const check = (name, ok, detail) => { console.log((ok ? 'PASS' : 'FAIL') + ': ' + name + (detail !== undefined && !ok ? ' (' + (typeof detail === 'string' ? detail : JSON.stringify(detail)) + ')' : '')); if (!ok) failed++; };
-const TOOLS = (0, eval)(fs.readFileSync('legacy/03-editor.js', 'utf8').match(/const TOOLS = (\[[\s\S]*?\n\]);/)[1]);
+const TOOLS = (0, eval)(fs.readFileSync('src/editor/editor.js', 'utf8').match(/const TOOLS = (\[[\s\S]*?\n\]);/)[1]);
 const RAIL = ['brush', 'room', 'wall', 'door', 'object', 'prefab'];
 const pickStyle = async (p, id) => { await p.click('#btnStyle'); await p.click('#styleMenu .style-row[data-style="' + id + '"]'); };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));

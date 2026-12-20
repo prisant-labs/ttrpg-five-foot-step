@@ -1,6 +1,6 @@
 // Load-order audit of the editor's sections, as a TypeScript module.
 //
-// It is the plan's tool (docs/plans/2026-12-13-modernization-run/tools/loadtime-audit.mjs) taught three layouts:
+// It is the plan's tool (docs/plans/2026-12-13-modernization-run/tools/loadtime-audit.mjs) taught these layouts (the tests build five of them, tests/section-deps/fixtures.ts):
 //   joined          every section is a file in legacy/ and the build joins them, so they share one global scope
 //   partly peeled   some sections are ES modules (src/core/, src/editor/) and the rest are still joined in legacy/
 //   fully modular   every section is a module, legacy/ is gone, and the bootstrap lives in src/editor/main.js
@@ -33,7 +33,7 @@ export const ROLES: RoleInfo[] = [
   { role: "IO", legacy: "08-io.js", module: "src/editor/io", label: "08-io", core: false },
 ];
 const MAIN_MODULE = "src/editor/main";
-/** The editor's entry module. It is empty on disk; the build fills it with the sections still joined. */
+/** The editor's re-export hub. It is empty on disk; the build fills it with import lines and one export line (scripts/vite-sections.mjs). */
 const ENTRY_FILES = ["src/editor/entry.js", "src/editor/entry.ts"];
 const EXTS = [".js", ".ts"];
 
@@ -212,7 +212,7 @@ export function audit(source: Source): Audit {
     else if (imp) {
       // A peeled module reaches a joined section's name through "./entry": the file on disk is empty, and scripts/vite-sections.mjs fills it with the joined
       // sections and an export line, so a name imported from it is owned by the joined section that declares it (stage R1.5 S2), or, for a name the export
-      // line takes from a peeled module (IO, since stage R1.5 S3), by the peeled module that exports it.
+      // line takes from a peeled module (IO, since stage R1.5 S3; UI, S4; Bus, Editor and TOOLS, S5), by the peeled module that exports it.
       const target = resolveFile(s.file, imp.spec);
       o = target && ENTRY_FILES.includes(target) ? joinedOwner.get(imp.imported) || sections.find((m) => m.kind === "module" && !m.core && m.exportNames.has(imp.imported)) || null
         : resolveImport(s.file, imp.spec, imp.imported) || (imp.spec.startsWith(".") && !target ? joinedOwner.get(imp.imported) || null : null);

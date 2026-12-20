@@ -6,7 +6,7 @@
 // oxlint does the work, through its no-undef rule with `env: { builtin: true }` (JavaScript built-ins only) and an explicit `globals` list.
 // The rule that matters: a name owned by any section is never on that list. History is both a section (src/core/history.js) and a browser
 // class, so a module that forgot `import { History }` would pass if the list held it and then call the browser's History at run time.
-// tests/proof-tool-imports.test.ts computes the section-owned names from legacy/ and src/core/ and fails if the list holds one.
+// tests/proof-tool-imports.test.ts computes the section-owned names from src/core/ and src/editor/ (and legacy/ while a section is left there) and fails if the list holds one.
 //
 // What it skips: src/core/gridwalk-core.js (the hand-written re-export file that T11 deletes; it declares nothing and re-exports the four modules) and the hand-written type file src/core/gridwalk-core.d.ts. Both go away in T11 (types complete).
 // What it cannot see: a name reached through a string, such as window["Editor"].

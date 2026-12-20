@@ -14,26 +14,29 @@ import { buildLayout, LAYOUTS } from "./section-deps/fixtures";
 const REPO = join(dirname(fileURLToPath(import.meta.url)), "..");
 const lines = (text: string): string[] => text.replace(/\r\n/g, "\n").replace(/\n$/, "").split("\n");
 
-// The sections that are still joined in legacy/. Stage R1.5 removes one per pull request, and this list shrinks with it.
+// The sections that are still joined in legacy/. Stage R1.5 removed one per pull request, and this list shrank with it; since S5 it is empty, so the test now checks that no section is joined.
 // The test fails both ways: a joined section the list does not name, and a name that is no longer joined.
-const STILL_JOINED: Role[] = ["Editor"];
+const STILL_JOINED: Role[] = [];
 
 describe("the repository", () => {
   const a = audit(fsSource(REPO));
+  it("holds every section, and the bootstrap, as a module, with no section file left in legacy/ (since R1.5 S5)", () => {
+    expect(Object.entries(a.layout).filter(([, v]) => v.kind !== "module").map(([k]) => k)).toEqual([]);
+    expect(Object.keys(a.layout)).toEqual(["Model", "Library", "History", "Editor", "Render2D", "Raycaster", "Generators", "UI", "IO", "Main"]);
+    expect(a.layout.Editor.file).toBe("src/editor/editor.js");
+  });
   it("has the gate lines of the golden file, line for line", () => {
     expect(a.gate).toEqual(lines(readFileSync(join(REPO, "tests/section-deps/golden.txt"), "utf8")));
   });
-  it("names no top-level name twice among the joined sections", () => {
-    expect(a.warnings).toEqual([]);
-  });
-  it("lists the joined sections, and the list matches the files both ways", () => {
+  // The test "names no top-level name twice among the joined sections" is gone: nothing is joined, and each module has its own scope.
+  it("lists the joined sections (none since R1.5 S5, every section is a module), and the list matches the files both ways", () => {
     const notListed = a.joinedRoles.filter((r) => !STILL_JOINED.includes(r));
     const notJoined = STILL_JOINED.filter((r) => !a.joinedRoles.includes(r));
     expect({ joinedButNotListed: notListed, listedButNotJoined: notJoined }).toEqual({ joinedButNotListed: [], listedButNotJoined: [] });
   });
 });
 
-// The same code in each of the three layouts must give the same gate lines.
+// The same code in each layout must give the same gate lines.
 const CLEAN_GATE = [
   "core -> application sections, at any time: none",
   "load-time references between application sections or inside the core, outside 08-io:",
@@ -82,6 +85,16 @@ describe("module details", () => {
     const files = buildLayout(LAYOUTS["partly peeled"], { plant: { Raycaster: "const planted = Editor.state;\n" } });
     files["src/editor/entry.js"] = "";
     files["src/editor/raycaster.js"] = files["src/editor/raycaster.js"].replace(/from "[^"]*03-editor";/, 'from "./entry";');
+    expect(files["src/editor/raycaster.js"]).toContain('import { Editor } from "./entry";');
+    expect(gateOf(files)).toContain("  05-raycaster -> 03-editor: Editor.state");
+    // Used only when a function runs, the same import is not a load-time reference.
+    files["src/editor/raycaster.js"] = files["src/editor/raycaster.js"].replace("const planted = Editor.state;", "function later() { return Editor.state; }");
+    expect(gateOf(files)).toEqual(CLEAN_GATE);
+  });
+  it("reads Editor from ./entry in the repository's real layout (every section a module), as owned by the Editor module", () => {
+    const files = buildLayout(full, { plant: { Raycaster: "const planted = Editor.state;\n" } });
+    files["src/editor/entry.js"] = "";
+    files["src/editor/raycaster.js"] = files["src/editor/raycaster.js"].replace(/from "[^"]*editor";/, 'from "./entry";');
     expect(files["src/editor/raycaster.js"]).toContain('import { Editor } from "./entry";');
     expect(gateOf(files)).toContain("  05-raycaster -> 03-editor: Editor.state");
     // Used only when a function runs, the same import is not a load-time reference.
