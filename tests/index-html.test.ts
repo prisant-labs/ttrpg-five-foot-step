@@ -1,11 +1,11 @@
-// index.html is the page Vite builds the editor from, and scripts/vite-sections.mjs joins the five editor sections into the module it loads
+// index.html is the page Vite builds the editor from, and scripts/vite-sections.mjs joins the editor sections that are still joined into the module it loads
 // (stage R1.4 C1 removed legacy/head.html and legacy/foot.html, the one-file build's page, so index.html is the only source of the page now).
 import { describe, expect, it } from "vitest";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
-import { CORE_IMPORTS, joinedSections, sectionFiles } from "../scripts/vite-sections.mjs";
+import { CORE_IMPORTS, EDITOR_IMPORTS, joinedSections, sectionFiles } from "../scripts/vite-sections.mjs";
 
 const read = (f: string) => fs.readFileSync(f, "utf8");
 
@@ -17,19 +17,33 @@ describe("index.html", () => {
   });
 });
 
+describe("the peeled editor modules", () => {
+  it("export every name the joined module imports from them", () => {
+    for (const [mod, names] of Object.entries(EDITOR_IMPORTS)) {
+      const src = read(`src/editor/${mod}.js`);
+      const exported = /export \{ ([^}]+) \};\s*$/.exec(src)![1].split(", ");
+      for (const n of names) expect(exported, `${mod}: ${n}`).toContain(n);
+    }
+  });
+});
+
 describe("the joined sections", () => {
-  it("are the five editor files, in the order they run, and all exist", () => {
-    expect(sectionFiles()).toEqual(["legacy/03-editor.js", "legacy/04-render2d.js", "legacy/05-raycaster.js", "legacy/07-ui.js", "legacy/08-io.js"]);
+  it("are the four editor files not yet peeled, in the order they run, and all exist", () => {
+    expect(sectionFiles()).toEqual(["legacy/03-editor.js", "legacy/05-raycaster.js", "legacy/07-ui.js", "legacy/08-io.js"]);
     for (const f of sectionFiles()) expect(fs.existsSync(f), f).toBe(true);
   });
 
-  it("import from the four core modules, then open the wrapper, then hold the five files byte for byte", () => {
+  it("import from the four core modules and the peeled editor modules, then open the wrapper, then hold the four files byte for byte", () => {
     const text = joinedSections();
     const importLines = text.slice(0, text.indexOf('(() => {\n"use strict";\n'));
-    expect(importLines.trim().split("\n").length).toBe(Object.keys(CORE_IMPORTS).length);
+    expect(importLines.trim().split("\n").length).toBe(Object.keys(CORE_IMPORTS).length + Object.keys(EDITOR_IMPORTS).length);
     for (const mod of Object.keys(CORE_IMPORTS)) {
       expect(fs.existsSync(`src/core/${mod}.js`), mod).toBe(true);
       expect(importLines).toContain(`from "../core/${mod}";`);
+    }
+    for (const mod of Object.keys(EDITOR_IMPORTS)) {
+      expect(fs.existsSync(`src/editor/${mod}.js`), mod).toBe(true);
+      expect(importLines).toContain(`from "./${mod}";`);
     }
     expect(text.endsWith(sectionFiles().map(read).join(""))).toBe(true);
   });

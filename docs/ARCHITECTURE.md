@@ -28,7 +28,7 @@ All three read the same map: one plain JSON object with no renderer in it. Four 
 
 ```mermaid
 flowchart TB
-    legacy["<b>legacy/</b><br/>five plain-JS sections<br/>(editor, 2D, first person, UI, IO)"]
+    legacy["<b>legacy/</b><br/>four plain-JS sections<br/>(editor, first person, UI, IO)"]
     core["<b>src/core/</b><br/>model, library, history and<br/>generators modules"]
     tests["<b>tests/</b><br/>Vitest"]
     src["<b>src/</b><br/>core types and nav.ts"]
@@ -36,7 +36,7 @@ flowchart TB
     protos["<b>prototypes/</b><br/>Bird's-eye viewer<br/>and Style Lab"]
     site["<b>_site/</b><br/>the website"]
 
-    legacy -- "vite build joins<br/>the five sections" --> dist
+    legacy -- "vite build joins<br/>the four sections" --> dist
     core -- "imported by<br/>the joined module" --> dist
     core --> tests
     core --> src
@@ -156,7 +156,7 @@ Section 16 lists these in full. Section 17 describes a proposed plan that would 
 
 | Path | What it holds |
 |---|---|
-| `legacy/` | The phase 1 editor's five section files that are not modules yet. |
+| `legacy/` | The phase 1 editor's four section files that are not modules yet. |
 | `src/core/` | The four core modules, `gridwalk-core.js` (their re-exports), the hand-written TypeScript contract, and `nav.ts`. |
 | `tests/` | Vitest unit tests, with pinned fingerprints, the map sweep and the frozen content list. |
 | `e2e/` | Playwright scripts, and `reference/` screenshots. |
@@ -171,7 +171,7 @@ Section 16 lists these in full. Section 17 describes a proposed plan that would 
 
 ### The phase 1 source files
 
-The page shell is `index.html` at the repository root. The nine sections run in the order below: four are modules in `src/core/` and five are files in `legacy/` that the build joins. Line and byte counts are from 2026-12-14, before the move, and `head.html` and `foot.html` no longer exist (their content is in `index.html`).
+The page shell is `index.html` at the repository root. The nine sections run in the order below: four are modules in `src/core/`, one is a module in `src/editor/` (`04-render2d.js` became `src/editor/render2d.js`), and four are files in `legacy/` that the build joins. Line and byte counts are from 2026-12-14, before the move, and `head.html` and `foot.html` no longer exist (their content is in `index.html`).
 
 | File | Lines | Bytes | Public object | Role |
 |---|---|---|---|---|
@@ -180,7 +180,7 @@ The page shell is `index.html` at the repository root. The nine sections run in 
 | `01b-library.js` | 154 | 18,630 | `Library` | Prebuilt rooms and scenes, and their recipe language. |
 | `02-history.js` | 109 | 4,441 | `createHistory`, `History` | Undo and redo as ops. |
 | `03-editor.js` | 955 | 57,883 | `Bus`, `Editor` | Editor state, tools, pointer input, selection, clipboard, levels. |
-| `04-render2d.js` | 1,999 | 188,803 | `Render2D` | Canvas 2D drawing: icons, floor patterns, four styles, creature figures. |
+| `src/editor/render2d.js` (was `04-render2d.js`) | 1,999 | 188,803 | `Render2D` | Canvas 2D drawing: icons, floor patterns, four styles, creature figures. |
 | `05-raycaster.js` | 1,664 | 149,015 | `Raycaster` | First person: textures, pictures of objects, doors, hazards, sound. |
 | `06-generators.js` | 946 | 91,489 | `Generators` | Seeded generators, sample maps, share links. |
 | `07-ui.js` | 1,784 | 150,289 | `UI` | Panels, dialogs, menus, shortcuts, the Bird's-eye bridge. |
@@ -286,11 +286,11 @@ Section 7 covers it.
 
 `npm run build` makes the editor with Vite into `dist/`: an `index.html` and one JavaScript file in `assets/`, with relative paths. The page loads its script as a module, so it needs the website or a local server and does not open from disk (`file:`).
 
-`scripts/vite-sections.mjs` is a Vite plugin. It replaces the empty `src/editor/entry.js` with the joined module: one `import` line for each core module (naming the core names the five sections use), the opener `(() => {` and `"use strict";`, then `03-editor.js`, `04-render2d.js`, `05-raycaster.js`, `07-ui.js` and `08-io.js` byte for byte. `08-io.js` ends by closing the wrapper with `})();`. The old one-file build (`build-legacy.sh`, `head.html`, `foot.html`) was deleted in R1.4 C1. `npm run check:size` measures `dist/` against `size-budget.json`.
+`scripts/vite-sections.mjs` is a Vite plugin. It replaces the empty `src/editor/entry.js` with the joined module: one `import` line for each core module (naming the core names the joined sections use), one `import` line for `src/editor/render2d.js` (R1.5 S1), the opener `(() => {` and `"use strict";`, then `03-editor.js`, `05-raycaster.js`, `07-ui.js` and `08-io.js` byte for byte. `08-io.js` ends by closing the wrapper with `})();`. The old one-file build (`build-legacy.sh`, `head.html`, `foot.html`) was deleted in R1.4 C1. `npm run check:size` measures `dist/` against `size-budget.json`.
 
 ### One shared scope
 
-Everything between the wrapper's opening and closing is the body of one function. So every top-level name in the five joined sections is visible to every later one. The four core modules are outside it: the joined module imports the core names it uses at the top.
+Everything between the wrapper's opening and closing is the body of one function. So every top-level name in the four joined sections is visible to every later one. The four core modules are outside it: the joined module imports the core names it uses at the top.
 
 Eight public objects are made the same way. A section wraps its code in a function and returns the object. `03-editor.js` makes two of them, `Bus` and `Editor`.
 
@@ -352,7 +352,7 @@ window.Gridwalk = { Model, History, Editor, Render2D, Raycaster, Generators, UI,
 
 Every browser script reaches the editor through it. The name keeps the working name Gridwalk on purpose.
 
-## 5. The 2D renderer (`04-render2d.js`)
+## 5. The 2D renderer (`src/editor/render2d.js`)
 
 `Render2D` draws a level with Canvas 2D. Its public surface is `draw`, `drawBackground`, `renderLevel`, `drawOverlay`, `createCache`, `renderToCanvas`, `thumb`, `stamp`, `STYLES`, `ICONS` and a `kit` object of shared shading helpers.
 

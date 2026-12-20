@@ -16,7 +16,7 @@ const lines = (text: string): string[] => text.replace(/\r\n/g, "\n").replace(/\
 
 // The sections that are still joined in legacy/. Stage R1.5 removes one per pull request, and this list shrinks with it.
 // The test fails both ways: a joined section the list does not name, and a name that is no longer joined.
-const STILL_JOINED: Role[] = ["Editor", "Render2D", "Raycaster", "UI", "IO"];
+const STILL_JOINED: Role[] = ["Editor", "Raycaster", "UI", "IO"];
 
 describe("the repository", () => {
   const a = audit(fsSource(REPO));
