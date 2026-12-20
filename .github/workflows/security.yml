@@ -1,0 +1,71 @@
+# Security checks on every pull request: a committed secret, a high-severity npm advisory, or an installed package whose licence is not allowed.
+# Runs on pull requests and by hand. There is no push trigger and no schedule, and the workflow uses no secret.
+name: Security
+
+on:
+  workflow_dispatch:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  secrets:
+    name: secrets
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      # Gitleaks is MIT licensed. Its GitHub Action needs a licence key for organizations, so this job runs the official container image
+      # directly, pinned to an exact version. The image needs no key and no secret.
+      GITLEAKS_IMAGE: ghcr.io/gitleaks/gitleaks:v8.30.1
+      BASE_SHA: ${{ github.event.pull_request.base.sha }}
+      HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+    steps:
+      # Full history, so the scan can walk every commit of the pull request and not only the final tree.
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Scan the commits of the pull request for secrets
+        run: |
+          if [ -n "$BASE_SHA" ]; then
+            range="$BASE_SHA..$HEAD_SHA"
+          else
+            range="--all"
+          fi
+          echo "Scanning git log range: $range"
+          docker run --rm \
+            -v "$GITHUB_WORKSPACE:/repo:ro" \
+            -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0=/repo \
+            "$GITLEAKS_IMAGE" git /repo --log-opts="$range" --redact --verbose --no-banner
+
+  npm-audit:
+    name: npm audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - name: Fail on a high-severity advisory
+        run: npm audit --audit-level=high
+
+  licences:
+    name: licences
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - name: Fail on an installed package whose licence is not allowed
+        run: node scripts/check-licences.mjs

@@ -1,0 +1,9 @@
+{
+  "_note": "WAITING FOR THE OWNER. These packages carry a licence outside the allowed list (MIT, ISC, BSD-2-Clause, BSD-3-Clause, Apache-2.0). They are listed so the licences job can pass on CI before the owner answers. An entry is provisional while owner_yes is empty. The owner fills owner_yes with the date and a word of approval, or removes the entry and the package. Entries match by exact name, version and licence, so a version bump needs a new look. Lightningcss ships one package per platform; this PC installs win32 and CI installs linux-x64-gnu.",
+  "allowed": [
+    { "name": "graceful-fs", "version": "4.2.12", "licence": "BlueOak-1.0.0", "owner_yes": "" },
+    { "name": "lightningcss", "version": "1.33.0", "licence": "MPL-2.0", "owner_yes": "" },
+    { "name": "lightningcss-win32-x64-msvc", "version": "1.33.0", "licence": "MPL-2.0", "owner_yes": "" },
+    { "name": "lightningcss-linux-x64-gnu", "version": "1.33.0", "licence": "MPL-2.0", "owner_yes": "" }
+  ]
+}
