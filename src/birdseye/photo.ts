@@ -169,7 +169,11 @@ function savePhoto(job?: Loose, picture?: Loose, ctx?: Loose) {
       shot = null;
       if (!blob) { refusePhoto("Could not save the photo."); return; }
       blob.arrayBuffer().then((bytes?: Loose) => platform.files.save({ suggestedName: "handout-birdseye-level-" + (job.level + 1) + ".png", mime: "image/png", data: new Uint8Array(bytes) }))
-        .then((out?: Loose) => { if (out.status === "saved") notice("Photo saved"); else if (out.status === "unavailable") refusePhoto("Could not save the photo."); })
+        .then((out?: Loose) => {
+          if (out.status === "saved") notice("Photo saved");
+          else if (out.status === "cancelled") notice("Photo not saved");
+          else refusePhoto("Could not save the photo.");
+        })
         .catch(() => refusePhoto("Could not save the photo."));
     }, "image/png");
   } catch (e) { picture.width = 0; shot = null; refusePhoto("Could not save the photo."); }

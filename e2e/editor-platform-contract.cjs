@@ -206,6 +206,22 @@ async function act(page, spec) {
         r.sync.picker.length === 1 && k.sync.picker.length === 1, { menu: r.sync.picker, key: k.sync.picker });
     });
 
+    add('8b. UTF-16 map file', async () => {
+      // A map saved as UTF-16 with a byte order mark. FileReader honours the mark; File.text() decodes UTF-8 only, so Firefox and WebKit refused it (L2 review).
+      const { page } = await fresh();
+      await dungeonMap(page, 'Wide probe');
+      const json = await ev(page, () => Gridwalk.IO.toJSON(Gridwalk.Editor.state.map));
+      const le = Buffer.from(json, 'utf16le');
+      const names = {};
+      for (const [label, buf] of [['u16le', Buffer.concat([Buffer.from([0xff, 0xfe]), le])], ['u16be', Buffer.concat([Buffer.from([0xfe, 0xff]), Buffer.from(le).swap16()])]]) {
+        await page.click('#btnFile'); await page.click('#btnNew'); await blankMap(page);
+        await page.setInputFiles('#fileInput', { name: label + '.battlemap.json', mimeType: 'application/json', buffer: buf });
+        await page.waitForTimeout(300);
+        names[label] = await ev(page, () => Gridwalk.Editor.state.map.name);
+      }
+      report('8b. A map file saved as UTF-16 (either byte order, with its byte order mark) opens, as it did before L2', names.u16le === 'Wide probe' && names.u16be === 'Wide probe', names);
+    });
+
     add('9. Save', async () => {
       const { page } = await fresh();
       await dungeonMap(page, 'Save probe');

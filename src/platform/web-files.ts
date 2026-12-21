@@ -27,8 +27,22 @@ const REVOKE_AFTER = 2000;
 /** The page's own hidden file input, if it has one: the editor's #fileInput and the Bird's-eye page's #file are both hidden. */
 const INPUT_SELECTOR = "input[type=\"file\"][hidden]";
 
-const read = (file: FileLike): Promise<OpenedFile> =>
-  file.text().then((text): OpenedFile => ({ name: file.name, text }), (): OpenedFile => ({ name: file.name, failed: true }));
+/**
+ * Reads a real file with FileReader.readAsText, as the editor always did: it honours a UTF-16 byte order mark, where File.text() always
+ * decodes UTF-8 (a UTF-16 map then fails to load in Firefox and WebKit). A stand-in without FileReader (the contract rigs) uses text().
+ */
+const read = (file: FileLike): Promise<OpenedFile> => {
+  const failed = (): OpenedFile => ({ name: file.name, failed: true });
+  if (typeof FileReader !== "undefined" && typeof Blob !== "undefined" && file instanceof Blob) {
+    return new Promise<OpenedFile>((resolve) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve({ name: file.name, text: String(reader.result) });
+      reader.onerror = () => resolve(failed());
+      reader.readAsText(file);
+    });
+  }
+  return file.text().then((text): OpenedFile => ({ name: file.name, text }), failed);
+};
 
 /**
  * A fresh files part with its own state (the hosted route, the open picker, the watcher). The app uses the one made at the bottom of this
