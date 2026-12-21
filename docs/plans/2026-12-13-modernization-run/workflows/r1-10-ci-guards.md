@@ -27,7 +27,7 @@ Shape A, one pull request per invocation.
 | K2a | `ci/build-guards` | R1.3 | In `ci.yml`: `check:imports`, knip as a check, and a second build compared with the first, hash by hash. F3 already put `check:size` and `check:deps` into `npm run check`, so K2a does not add them again |
 | K2b | `ci/site-build` | C1 in R1.4, when `build:site` no longer runs the one-file build | In `ci.yml`: `build-and-test` runs `npm run build:site` without the deploy |
 | K3 | `ci/e2e-cleanup` | C1 in R1.4 | In `e2e.yml`: one build target; a cache for Playwright's browsers keyed by version. The `fp-ab` job stays its own job (CI-2, the `fp-ab` job). The Bird's-eye tests join CI in BE4, not here |
-| K4 | `ci/site-layout` | R1.8 | `pages.yml` and `scripts/build-site.mjs` for the new layout: the editor at `/`, Bird's-eye at `/birdseye/`, redirect pages at `/next/` and `/prototypes/spike3d/` |
+| K4 | `ci/site-layout` | R1.8 | `pages.yml` and `scripts/build-site.mjs` for the new layout: the editor at `/`, Bird's-eye at `/birdseye/`, redirect pages at `/next/` and `/prototypes/spike3d/`. Found on 2026-12-21: F3 and BE1 already built this layout in `scripts/build-site.mjs`, and `e2e/site-smoke.cjs` checks all four paths, so K4 only corrects the header comment of `pages.yml` |
 | K5 | `ci/every-object-shards` | BE4 in R1.8 | In `e2e.yml`: the Bird's-eye every-object part runs as three shards (`--shard k/M` in `e2e/birdseye-every-object.cjs` and `e2e/run-birdseye.cjs`), so no browser job passes the run's 20-minute CI rule. Added on 2026-12-21: once BE4 was in main, every code pull request ran the every-object step, which took 18 min 54 s on its last run |
 
 ## Brief text
