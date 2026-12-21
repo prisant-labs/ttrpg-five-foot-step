@@ -2,7 +2,7 @@
 
 This is the save format for Five Foot Step battle maps. It is plain JSON, has no renderer in it, and is the contract between the 2D editor, the first-person view, the 3D view and any future engine (three.js, Unreal, a VTT export).
 
-The TypeScript version of this contract is `src/core/gridwalk-core.d.ts`. The code that enforces it is `canonical()` and `migrate()` in `src/core/model.js`.
+The TypeScript version of this contract is `src/core/gridwalk-core.d.ts`. The code that enforces it is `canonical()` and `migrate()` in `src/core/model.ts`.
 
 The content expansion of November 30, 2026 (more floors, objects, settings and prebuilts) added vocabulary only. The schema is still version 2 and older saves load unchanged.
 
@@ -190,7 +190,7 @@ Each catalog entry also carries `footprint`, `blocksMovement`, `blocksSight`, `i
 
 ### Prebuilts
 
-A prebuilt is a short recipe in `src/core/library.js`, built into ordinary map data when stamped. The generators place the same prebuilts as sites.
+A prebuilt is a short recipe in `src/core/library.ts`, built into ordinary map data when stamped. The generators place the same prebuilts as sites.
 
 - Rooms: Bedroom, Tavern common room, Kitchen, Library, Smithy, Shrine, Throne room, Barracks, Storeroom, Guard post, Wizard's study, Alchemist's lab, Feast table, Hearth hall, Giant's bedchamber
 - Dungeon: Cell block, Treasure vault, Crypt chamber, Trapped corridor, Ritual chamber, Sewer junction, Chasm crossing, Dragon's hoard, Mausoleum, Hatchery, Bone pit, Sleeping hollow, Sluice pump house, Prison guardroom, Exercise yard, Solitary cells, Drowned shrine, Coral garden, Flooded gallery
