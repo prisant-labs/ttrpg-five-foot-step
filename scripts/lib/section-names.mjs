@@ -4,10 +4,10 @@
 // never be accepted as a browser global (proof M2, check:imports).
 // A test (tests/proof-tool-imports.test.ts) uses this to check that config/oxlintrc.json lists no such name.
 //   node scripts/lib/section-names.mjs [<repository root>]    prints the names as a JSON array
-import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseAst } from "rolldown/parseAst";
+import sourceFiles from "./source-files.cjs";
 
 function patternNames(pattern, out) {
   if (!pattern) return;
@@ -34,13 +34,14 @@ export function topLevelNames(source) {
 const CORE_MODULES = ["model", "library", "history", "generators"];
 const EDITOR_MODULES = ["render2d", "raycaster", "io", "ui", "editor"];
 
-/** Every name owned by a section, read from src/core/ and src/editor/ under the repository root. Each file is parsed whole. */
+/** Every name owned by a section, read from src/core/ and src/editor/ under the repository root. Each file is parsed whole. A module is found as .ts or .js (stage R1.6 renames them
+ * one at a time); a .ts file has its types stripped first, so the parse sees JavaScript. */
 export function sectionOwnedNames(root = ".") {
   const owned = new Set();
   for (const [dir, modules] of [["core", CORE_MODULES], ["editor", EDITOR_MODULES]]) {
     for (const m of modules) {
-      const file = path.join(root, "src", dir, m + ".js");
-      if (fs.existsSync(file)) topLevelNames(fs.readFileSync(file, "utf8")).forEach((n) => owned.add(n));
+      const base = path.join(root, "src", dir, m);
+      if (sourceFiles.findSource(base)) topLevelNames(sourceFiles.readSource(base)).forEach((n) => owned.add(n));
     }
   }
   return [...owned].sort();

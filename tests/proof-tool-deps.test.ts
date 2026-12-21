@@ -130,3 +130,61 @@ describe("check:deps (P7)", { timeout: 30_000 }, () => {
     });
   });
 });
+
+// Stage R1.6 renames the editor modules from .js to .ts one at a time, and puts a .d.ts stand-in beside each module that is still a .js file.
+// The allowed cycles (EDITOR_CYCLES) must keep their meaning for a renamed module, and an extensionless import must follow the .js or the .ts file, never the stand-in.
+describe("check:deps (P7) while modules are renamed to .ts (stage R1.6)", { timeout: 30_000 }, () => {
+  /** The four editor modules with extensionless imports (as the real ones write them), each written with the extension given for it. */
+  function putCycles(dir: string, ext: Record<string, string>, extra: Record<string, string[]> = {}) {
+    for (const [mod, targets] of Object.entries(ALLOWED)) {
+      const all = [...targets, ...(extra[mod] ?? [])];
+      put(dir, `src/editor/${mod}.${ext[mod]}`, `${all.map((t) => `import { ${t} } from "./${t}";`).join("\n")}\nexport const ${mod} = () => [${all.join(", ")}];\n`);
+    }
+  }
+  const stub = (mod: string) => `export declare const ${mod}: () => unknown[];\n`;
+
+  it("passes the four allowed cycles when some modules are .ts and a .d.ts stand-in sits beside each .js", () => {
+    const dir = copyFixture();
+    fs.rmSync(path.join(dir, "src/editor/editor.js"));
+    putCycles(dir, { editor: "ts", raycaster: "js", ui: "js", io: "ts" });
+    put(dir, "src/editor/raycaster.d.ts", stub("raycaster"));
+    put(dir, "src/editor/ui.d.ts", stub("ui"));
+    const r = check(dir);
+    expect(r.out).toContain("check:deps passed");
+    expect(r.code).toBe(0);
+  });
+
+  it("still fails editor.ts importing io (a cycle the list does not allow), with rule no-circular-editor", () => {
+    const dir = copyFixture();
+    fs.rmSync(path.join(dir, "src/editor/editor.js"));
+    putCycles(dir, { editor: "ts", raycaster: "ts", ui: "ts", io: "ts" }, { editor: ["io"] });
+    const r = check(dir);
+    expect(r.code).toBe(1);
+    expect(r.out).toContain("no-circular-editor");
+  });
+
+  it("still fails a cycle through render2d.ts, and names the .ts file", () => {
+    const dir = copyFixture();
+    fs.rmSync(path.join(dir, "src/editor/editor.js"));
+    putCycles(dir, { editor: "ts", raycaster: "ts", ui: "ts", io: "ts" });
+    put(dir, "src/editor/render2d.ts", 'import { editor } from "./editor";\nexport const render2d = () => editor;\n');
+    put(dir, "src/editor/raycaster.ts", 'import { editor } from "./editor";\nimport { io } from "./io";\nimport { render2d } from "./render2d";\nexport const raycaster = () => [editor, io, render2d];\n');
+    const r = check(dir);
+    expect(r.code).toBe(1);
+    expect(r.out).toContain("error no-circular: src/editor/");
+    expect(r.out).toContain("src/editor/render2d.ts");
+  });
+
+  it("follows ./render2d to render2d.js, not to the render2d.d.ts stand-in beside it", () => {
+    const dir = copyFixture();
+    fs.rmSync(path.join(dir, "src/editor/editor.js"));
+    putCycles(dir, { editor: "js", raycaster: "js", ui: "js", io: "js" });
+    put(dir, "src/editor/render2d.js", 'import { editor } from "./editor";\nexport const render2d = () => editor;\n');
+    put(dir, "src/editor/render2d.d.ts", stub("render2d"));
+    put(dir, "src/editor/raycaster.js", 'import { editor } from "./editor";\nimport { io } from "./io";\nimport { render2d } from "./render2d";\nexport const raycaster = () => [editor, io, render2d];\n');
+    const r = check(dir);
+    expect(r.code).toBe(1);
+    expect(r.out).toContain("src/editor/render2d.js");
+    expect(r.out).not.toContain("render2d.d.ts");
+  });
+});

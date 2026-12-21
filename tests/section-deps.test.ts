@@ -18,9 +18,10 @@ describe("the repository", () => {
   const a = audit(fsSource(REPO));
   it("holds every section, and the bootstrap, as a module (no section is joined; legacy/ is gone since R1.5 S6)", () => {
     expect(Object.keys(a.layout)).toEqual(["Model", "Library", "History", "Editor", "Render2D", "Raycaster", "Generators", "UI", "IO", "Main"]);
-    expect(Object.values(a.layout).every((v) => /^src\/(core|editor)\/[a-z0-9]+\.js$/.test(v.file))).toBe(true);
-    expect(a.layout.Editor.file).toBe("src/editor/editor.js");
-    expect(a.layout.Main.file).toBe("src/editor/main.js");
+    // A module is a .js file until stage R1.6 renames it to .ts, so the checks below accept either extension.
+    expect(Object.values(a.layout).every((v) => /^src\/(core|editor)\/[a-z0-9]+\.(js|ts)$/.test(v.file))).toBe(true);
+    expect(a.layout.Editor.file).toMatch(/^src\/editor\/editor\.(js|ts)$/);
+    expect(a.layout.Main.file).toMatch(/^src\/editor\/main\.(js|ts)$/);
   });
   it("has the gate lines of the golden file, line for line", () => {
     expect(a.gate).toEqual(lines(readFileSync(join(REPO, "tests/section-deps/golden.txt"), "utf8")));

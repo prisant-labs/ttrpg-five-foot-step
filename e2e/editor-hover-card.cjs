@@ -8,7 +8,8 @@ const E2E = require('./browser.cjs');
 const path = require('path');
 let failed = 0;
 const check = (name, ok, detail) => { console.log((ok ? 'PASS' : 'FAIL') + ': ' + name + (detail !== undefined && !ok ? ' (' + (typeof detail === 'string' ? detail : JSON.stringify(detail)) + ')' : '')); if (!ok) failed++; };
-const TOOLS = (0, eval)(fs.readFileSync('src/editor/editor.js', 'utf8').match(/const TOOLS = (\[[\s\S]*?\n\]);/)[1]);
+const SRC = require('../scripts/lib/source-files.cjs'); // src/editor/editor is read as .ts or .js, whichever it is now (types stripped)
+const TOOLS = SRC.evalConstArray(SRC.readSource('src/editor/editor'), 'TOOLS');
 const RAIL = ['brush', 'room', 'wall', 'door', 'object', 'prefab'];
 const pickStyle = async (p, id) => { await p.click('#btnStyle'); await p.click('#styleMenu .style-row[data-style="' + id + '"]'); };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));

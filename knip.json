@@ -8,6 +8,7 @@
     "src/birdseye/*.ts": ["exports"],
     "tests/sweep/matrix.mjs": ["exports"],
     "tests/helpers/section-source.ts": ["exports"],
+    "scripts/lib/source-files.cjs": ["exports"],
     "tests/section-deps/audit.ts": ["types"],
     "src/core/types.ts": ["types"],
     "src/editor/types.ts": ["types"]

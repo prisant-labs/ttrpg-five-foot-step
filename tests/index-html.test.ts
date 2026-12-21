@@ -4,8 +4,10 @@
 import { describe, expect, it } from "vitest";
 import fs from "node:fs";
 import { parseAst } from "rolldown/parseAst";
+import { moduleNames, readSource, resolveSource } from "./helpers/source-files";
 
 const read = (f: string) => fs.readFileSync(f, "utf8");
+// The editor and core modules are read by name (no extension), so a module renamed from .js to .ts (stage R1.6) is found and its types are stripped.
 
 describe("index.html", () => {
   it("holds exactly one script tag, the module entry (src/editor/main.js, which runs last)", () => {
@@ -22,8 +24,8 @@ describe("the order the editor's modules run in", () => {
   // This walks the import lines the way an ES module loader does (depth first, in the order written, a module runs after the modules it imports, a module already being entered
   // is skipped) and checks the result.
   const text: Record<string, string> = {
-    main: read("src/editor/main.js"), io: read("src/editor/io.js"), ui: read("src/editor/ui.js"), editor: read("src/editor/editor.js"),
-    raycaster: read("src/editor/raycaster.js"), render2d: read("src/editor/render2d.js"),
+    main: readSource("src/editor/main"), io: readSource("src/editor/io"), ui: readSource("src/editor/ui"), editor: readSource("src/editor/editor"),
+    raycaster: readSource("src/editor/raycaster"), render2d: readSource("src/editor/render2d"),
   };
   const importsOf = (name: string, src: Record<string, string>): string[] => {
     const out: string[] = [];
@@ -77,31 +79,32 @@ describe("the order the editor's modules run in", () => {
 
 describe("the editor modules' imports", () => {
   type ImportNode = { type: string; source?: { value: string }; specifiers?: { imported?: { name?: string; value?: string } }[] };
-  const editorFiles = fs.readdirSync("src/editor").filter((f) => /\.js$/.test(f));
-  const exportsOf = (file: string): string[] => {
-    const exportLine = /export \{ ([^}]+) \};\s*$/.exec(read(file));
-    expect(exportLine, `${file} ends with one export line`).not.toBeNull();
+  // The module names in src/editor/ without an extension: .d.ts stand-ins and types.ts are not modules.
+  const editorFiles = moduleNames("src/editor");
+  const exportsOf = (base: string): string[] => {
+    const exportLine = /export \{ ([^}]+) \};\s*$/.exec(readSource(base));
+    expect(exportLine, `${base} ends with one export line`).not.toBeNull();
     return exportLine![1].split(", ");
   };
   const importedNames = (file: string, prefix: string): { module: string; name: string }[] => {
     const out: { module: string; name: string }[] = [];
-    for (const node of parseAst(read(`src/editor/${file}`), { sourceType: "module" }).body as ImportNode[]) {
+    for (const node of parseAst(readSource(`src/editor/${file}`), { sourceType: "module" }).body as ImportNode[]) {
       if (node.type !== "ImportDeclaration" || !node.source!.value.startsWith(prefix)) continue;
       for (const sp of node.specifiers ?? []) out.push({ module: node.source!.value.slice(prefix.length), name: (sp.imported?.name ?? sp.imported?.value)! });
     }
     return out;
   };
   it("are these files, and no hub or plugin is left", () => {
-    expect(editorFiles.sort()).toEqual(["editor.js", "io.js", "main.js", "raycaster.js", "render2d.js", "ui.js"]);
+    expect(editorFiles).toEqual(["editor", "io", "main", "raycaster", "render2d", "ui"]);
     expect(fs.existsSync("scripts/vite-sections.mjs")).toBe(false);
   });
   it("import only names the core modules export (each ends with one export line)", () => {
     let checked = 0, fromModel = 0;
     for (const file of editorFiles) {
       for (const { module, name } of importedNames(file, "../core/")) {
-        expect(exportsOf(`src/core/${module}.js`), `${file} imports ${name} from ../core/${module}`).toContain(name);
+        expect(exportsOf(`src/core/${module}`), `${file} imports ${name} from ../core/${module}`).toContain(name);
         checked++;
-        if (file === "editor.js" && module === "model") fromModel++;
+        if (file === "editor" && module === "model") fromModel++;
       }
     }
     expect(fromModel).toBeGreaterThanOrEqual(35);
@@ -112,8 +115,8 @@ describe("the editor modules' imports", () => {
     const seen = new Set<string>();
     for (const file of editorFiles) {
       for (const { module, name } of importedNames(file, "./")) {
-        expect(fs.existsSync(`src/editor/${module}.js`), `${file} imports ./${module}`).toBe(true);
-        expect(exportsOf(`src/editor/${module}.js`), `${file} imports ${name} from ./${module}`).toContain(name);
+        expect(() => resolveSource(`src/editor/${module}`), `${file} imports ./${module}`).not.toThrow();
+        expect(exportsOf(`src/editor/${module}`), `${file} imports ${name} from ./${module}`).toContain(name);
         seen.add(`${name} from ${module}`);
         checked++;
       }

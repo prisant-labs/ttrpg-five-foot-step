@@ -19,7 +19,11 @@ const EDITOR_CYCLES = {
   ui: ["editor", "io", "raycaster"],
   io: ["editor", "raycaster", "ui"],
 };
-const EDITOR_FOUR = "^src/editor/(" + Object.keys(EDITOR_CYCLES).join("|") + ")\\.js$";
+// Stage R1.6 renames these files from .js to .ts one at a time, so every pattern below accepts either extension. An extensionless import such as "./render2d" resolves to the
+// .js file while it is JavaScript and to the .ts file once it is renamed, and never to a .d.ts stand-in of src/editor/ (dependency-cruiser tries .js before .ts and .d.ts,
+// and a renamed module has no stand-in). tests/proof-tool-deps.test.ts plants a .d.ts beside a .js and checks which one a cycle names.
+const EXT = "\\.(js|ts)$";
+const EDITOR_FOUR = "^src/editor/(" + Object.keys(EDITOR_CYCLES).join("|") + ")" + EXT;
 
 module.exports = {
   forbidden: [
@@ -41,8 +45,8 @@ module.exports = {
       // An import that closes a cycle, written in one of the four editor modules, of a module that EDITOR_CYCLES does not list for it.
       name: "no-circular-" + module,
       severity: "error",
-      from: { path: "^src/editor/" + module + "\\.js$" },
-      to: { circular: true, pathNot: "^src/editor/(" + allowed.join("|") + ")\\.js$" },
+      from: { path: "^src/editor/" + module + EXT },
+      to: { circular: true, pathNot: "^src/editor/(" + allowed.join("|") + ")" + EXT },
     })),
     {
       name: "not-to-unresolvable",
