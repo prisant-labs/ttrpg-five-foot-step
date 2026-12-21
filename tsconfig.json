@@ -15,13 +15,12 @@
     "isolatedModules": true,
     // Only syntax that type stripping can erase (no enum, namespace or parameter properties), so proof M3 (check:types-only) can compare a converted file with its .js.
     "erasableSyntaxOnly": true,
-    // On for the transition only (R1.6 T0 to T10): a converted .ts file must be able to import a .js neighbour that is not converted yet. T11 turns it off.
-    "allowJs": true,
+    // Off since R1.6 T11: no .js file is left in src/, so nothing needs the transition setting that let a .ts file import a .js neighbour.
+    "allowJs": false,
     "noEmit": true,
     "types": ["vite/client", "node"]
   },
   "include": ["src", "tests", "vite.config.ts"],
-  // With allowJs on, include would also pull in .js files. The fixtures are deliberately broken samples for the proof tools, and src/core/gridwalk-core.js
-  // is the runtime twin of gridwalk-core.d.ts (imports resolve to the .d.ts; spike criterion S-B10). T11 deletes both and removes this exclude with allowJs.
-  "exclude": ["tests/fixtures/**/*.js", "src/core/gridwalk-core.js"]
+  // The fixtures are deliberately broken samples for the proof tools. With allowJs off tsc ignores .js files anyway; the exclude keeps any .ts fixture out too.
+  "exclude": ["tests/fixtures/**/*.js"]
 }

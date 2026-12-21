@@ -7,9 +7,9 @@ Battle map editor with a first-person walkthrough, for a tabletop game master. T
 ## Two apps in one repo
 
 - **Phase 1 editor** (`src/editor/`, with the data core in `src/core/`): the finished tool. Four of its nine sections (the data core) are TypeScript modules in `src/core/`, the other five (`editor.ts`, `render2d.ts`, `raycaster.ts`, `io.ts`, `ui.ts`) are TypeScript modules in `src/editor/`, where `main.ts` is the page's entry. R1.6 converted all ten files from JavaScript, and the `.d.ts` stand-ins are gone. The modules import one another directly, with no build plugin and no re-export file, and the `legacy/` folder is gone (R1.5 S6). Vite builds them into `dist/` (an `index.html` and one JavaScript file in `assets/`, all relative paths). This is what gets used at the table, and what the website serves. It is no longer one self-contained file: the owner answered OD-12 on 2026-12-19 with "stop building the one-file copy", so the one-file build is gone. Do not add a framework or an external request to it, and no build step beyond the Vite build.
-- **The TypeScript side** (`src/`): the data core's TypeScript contract (`gridwalk-core.d.ts`), `nav.ts`, and the editor's entry module. The React, PixiJS and React Three Fiber app was retired in R1.3 F4 (nothing in it shipped). `three` stays for Bird's-eye.
+- **The TypeScript side** (`src/`): the data core's shared types (`src/core/types.ts`), `nav.ts`, and the editor's entry module. The React, PixiJS and React Three Fiber app was retired in R1.3 F4 (nothing in it shipped). `three` stays for Bird's-eye.
 
-Both share one data core: the real TypeScript modules `src/core/model.ts`, `library.ts`, `history.ts` and `generators.ts`. The editor's modules import from them, and `src/core/gridwalk-core.js` (four hand-written `export ... from` lines, deleted in T11) is the one door the tests reach them through.
+Both share one data core: the real TypeScript modules `src/core/model.ts`, `library.ts`, `history.ts` and `generators.ts`. The editor's modules import from them, and `src/core/index.ts` (it re-exports the four modules, `types.ts` and `nav.ts`) is the one door the tests reach them through: they import `../src/core`.
 
 ## Commands
 
@@ -49,7 +49,7 @@ src/editor/ui.ts         panels, dialogs, shortcuts  (was legacy/07-ui.js)
 src/editor/io.ts         save, load, export, autosave, the in-app self-check, start()  (was legacy/08-io.js)
 src/editor/main.ts       the page's entry: window.Gridwalk and the call to start(), runs last
 index.html              the page's HTML and CSS; it loads src/editor/main.ts, which imports the editor modules directly
-src/core/                the four core modules + gridwalk-core.js (re-exports) + hand-written types (gridwalk-core.d.ts) + nav.ts
+src/core/                the four core modules + index.ts (re-exports, the tests' door) + types.ts (the shared types) + nav.ts
 tests/                   vitest             e2e/            Playwright scripts
 e2e/serve.cjs            the local server every phase 1 browser script opens the editor from
 scripts/fp-ab.baseline   the one word or commit id that npm run fp-ab compares with
@@ -60,7 +60,7 @@ docs/                    FEATURES.md, ARCHITECTURE.md, SCHEMA.md, ROADMAP.md, TE
 ## Rules that must hold
 
 1. **No copyrighted or official D&D material.** No official art, logos, stat blocks or text. All art is generated in code. Creature names from the D&D System Reference Document or common folklore are fine as map labels; the owner accepted the current names on 2026-12-07. Do not add names the System Reference Document leaves out, such as beholder or mind flayer.
-2. **Saves stay loadable.** The format is schema v2 (`docs/SCHEMA.md`). Adding a floor, object, setting or prebuilt is a new id and needs no version bump. Changing the shape of saved data needs a `SCHEMA_VERSION` bump, one new `MIGRATIONS` entry, an update to `canonical()` and `gridwalk-core.d.ts`, and a migration test. Never edit an old migration.
+2. **Saves stay loadable.** The format is schema v2 (`docs/SCHEMA.md`). Adding a floor, object, setting or prebuilt is a new id and needs no version bump. Changing the shape of saved data needs a `SCHEMA_VERSION` bump, one new `MIGRATIONS` entry, an update to `canonical()` and the types in `src/core/types.ts`, and a migration test. Never edit an old migration.
 3. **Generators are deterministic.** Same setting, seed and options must give a byte-identical map. Use only the seeded stream (`g.r()`, `g.int`, `g.pick`); never `Math.random`, `Date` or `Math.sin`-style hashing. Do not change how an existing generator consumes random numbers unless asked: old seeds should keep their maps.
 4. **Walls live on cell edges** (`n` and `w` sides only), doors are edges, and floor next to empty space counts as a wall. Read "Rules that are easy to get wrong" in `docs/SCHEMA.md` before touching geometry.
 5. **Every edit is an op** through the history, so undo, redo and both renderers stay in step. Do not mutate the map directly from UI code.

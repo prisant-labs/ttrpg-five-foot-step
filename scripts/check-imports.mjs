@@ -8,7 +8,7 @@
 // class, so a module that forgot `import { History }` would pass if the list held it and then call the browser's History at run time.
 // tests/proof-tool-imports.test.ts computes the section-owned names from src/core/ and src/editor/ and fails if the list holds one.
 //
-// What it skips: src/core/gridwalk-core.js (the hand-written re-export file that T11 deletes; it declares nothing and re-exports the four modules) and the hand-written type file src/core/gridwalk-core.d.ts. Both go away in T11 (types complete).
+// What it skips: src/core/gridwalk-core.js and src/core/gridwalk-core.d.ts by exact path. T11 (types complete) deleted both files; the skip stays because tests/proof-tool-imports.test.ts asserts it on fixtures.
 // What it cannot see: a name reached through a string, such as window["Editor"].
 import fs from "node:fs";
 import path from "node:path";

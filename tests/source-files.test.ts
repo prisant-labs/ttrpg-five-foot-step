@@ -7,6 +7,7 @@ import os from "node:os";
 import path from "node:path";
 import { createRequire } from "node:module";
 import * as tsHelper from "./helpers/source-files";
+// @ts-expect-error TS7016: no declaration file for the .mjs script, by design.
 import { sectionOwnedNames } from "../scripts/lib/section-names.mjs";
 
 const cjsHelper = createRequire(import.meta.url)("../scripts/lib/source-files.cjs") as typeof tsHelper & { evalConstArray(text: string, name: string): unknown[] };

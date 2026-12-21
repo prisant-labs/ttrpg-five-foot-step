@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 // The script is plain JavaScript with no type file, so the four functions the tests use are typed here.
+// @ts-expect-error TS7016: no declaration file for the .mjs script, by design.
 import * as page from "../scripts/backlog-page.mjs";
 
 type Row = { rank: number; title: string; size: string; area: string; issue: number; why: string };

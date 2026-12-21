@@ -1,7 +1,7 @@
-// Types only: no runtime code, and no `declare const` or `declare function` (stage R1.6 T11 re-exports this file beside the four modules, so a
+// Types only: no runtime code, and no `declare const` or `declare function` (src/core/index.ts re-exports this file beside the four modules, so a
 // value declaration here would collide with the real one). The map (schema v2), the ops, the core tables' row shapes and the core objects' shapes.
-// Taken from gridwalk-core.d.ts in R1.6 T0, so every name the tests use keeps its type when T11 deletes that file; gridwalk-core.d.ts re-exports
-// these names until then. Change a shape here only together with SCHEMA_VERSION and a migration (AGENTS.md rule 2).
+// Taken from the hand-written gridwalk-core.d.ts in R1.6 T0; T11 deleted that file, so this is the TypeScript form of the schema v2 contract.
+// Change a shape here only together with SCHEMA_VERSION and a migration (AGENTS.md rule 2).
 
 export interface Cell { terrainId: string; passable: boolean; difficult: boolean; note: string }
 export type EdgeSide = "n" | "w";

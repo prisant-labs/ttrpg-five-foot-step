@@ -4,7 +4,6 @@
   "project": ["src/**/*.{ts,tsx,js}", "scripts/**/*.{mjs,cjs}", "e2e/**/*.{cjs,mjs}", "tests/**/*.{ts,mjs}"],
   "ignore": ["tests/fixtures/**"],
   "ignoreIssues": {
-    "src/core/gridwalk-core.js": ["exports"],
     "src/core/nav.ts": ["exports"],
     "src/birdseye/*.ts": ["exports"],
     "tests/sweep/matrix.mjs": ["exports"],

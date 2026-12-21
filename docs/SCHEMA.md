@@ -2,7 +2,7 @@
 
 This is the save format for Five Foot Step battle maps. It is plain JSON, has no renderer in it, and is the contract between the 2D editor, the first-person view, the 3D view and any future engine (three.js, Unreal, a VTT export).
 
-The TypeScript version of this contract is `src/core/gridwalk-core.d.ts`. The code that enforces it is `canonical()` and `migrate()` in `src/core/model.ts`.
+The TypeScript version of this contract is `src/core/types.ts`. The code that enforces it is `canonical()` and `migrate()` in `src/core/model.ts`.
 
 The content expansion of November 30, 2026 (more floors, objects, settings and prebuilts) added vocabulary only. The schema is still version 2 and older saves load unchanged.
 
@@ -243,7 +243,7 @@ Same setting, seed and options always give the same map. `density` and `hazards`
 
 `migrate(raw, warnings?)` upgrades any older save one step at a time through `MIGRATIONS[n]` (n to n + 1), then runs `canonical()`. It throws a readable error for a file that is not a map or that comes from a newer schema.
 
-**To change the schema:** bump `SCHEMA_VERSION`, add one `MIGRATIONS[old]` entry, never edit an old entry, add the field to `canonical()` and to `gridwalk-core.d.ts`, and add a migration test.
+**To change the schema:** bump `SCHEMA_VERSION`, add one `MIGRATIONS[old]` entry, never edit an old entry, add the field to `canonical()` and to the types in `src/core/types.ts`, and add a migration test.
 
 **Adding content does not change the schema.** A new floor, object, setting or prebuilt is a new id. See "Adding content" in the roadmap.
 
