@@ -1,5 +1,5 @@
 // Stage R1.7 (platform layer): the platform contract in Vitest, and the static guards of the layer.
-//   1. The contract (tests/platform-contract.ts) against every rig that runs in Node. L0: the in-memory reference rig.
+//   1. The contract (tests/platform-contract.ts) against every rig that runs in Node: the in-memory reference rig, and (L1 to L3) the web adapter over stand-ins.
 //   2. The contract catches broken adapters: copies of the reference rig that swallow a full disk, await before a pop-up, a clipboard write,
 //      the picker or a download, lose or repeat a held file or link, forget a save's place, mix up two saves in flight, or miss a change made
 //      in another window, each fail the check named for it. These are the planted defects, kept.
@@ -19,22 +19,29 @@ import { memoryRig } from "./helpers/memory-platform";
 import { PAGE_RIGS } from "./helpers/platform-contract-page";
 import { STORAGE_CHECKS, nodeHost } from "./helpers/web-storage-rig";
 import { FILES_CHECKS, nodeFilesHost } from "./helpers/web-files-rig";
+import { nodeMiscHost } from "./helpers/web-misc-rig";
 import { WEB_CHECKS, webRig } from "./helpers/web-rig";
 import { webStorage } from "../src/platform/web-storage";
 import { createWebFiles } from "../src/platform/web-files";
+import { createWebStartupLink, webLinks, webShare } from "../src/platform/web-links";
+import { webApp, webBirdseyeWindow, webClipboard, webPointerLock } from "../src/platform/web-misc";
 import { linkKeys, routeStartupLink, type LinkClaimant } from "../src/platform/startup-link";
 import { Generators } from "../src/core/generators";
 import type { LibraryStore, OpenedFile, Platform, PrefKey, SaveOutcome, SignIn, Unsubscribe } from "../src/platform/types";
 
 const repo = path.resolve(__dirname, "..");
 
-/** The rigs that run in Node. L1 added the web adapter's storage part over a stand-in window and localStorage, L2 adds its files part over a stand-in
-    document (a hidden file input, a download link, the drop zone, URL.createObjectURL); L3 adds stand-ins for window.open and the rest. */
+/** The rigs that run in Node. L1 added the web adapter's storage part over a stand-in window and localStorage, L2 its files part over a stand-in
+    document (a hidden file input, a download link, the drop zone, URL.createObjectURL); L3 adds stand-ins for location, history, navigator and window.open. */
+function webOnStandIns(name: string): ContractRig {
+  const host = nodeHost(); host.install();
+  return webRig(name, host, (calls) => { const files = nodeFilesHost(calls); files.install(); return files; }, (calls) => nodeMiscHost(host, calls));
+}
 const NODE_RIGS: Record<string, () => ContractRig> = {
   memory: () => memoryRig(),
-  web: () => { const host = nodeHost(); host.install(); return webRig("web (stand-in localStorage and document)", host, (calls) => { const files = nodeFilesHost(calls); files.install(); return files; }); },
+  web: () => webOnStandIns("web (stand-in window, localStorage and document)"),
 };
-/** The checks a rig runs: the web adapter has its storage and files parts until L3, so only the storage checks and the files checks that apply to the web. */
+/** The checks a rig runs: the web adapter runs every check but the three held-file checks of a desktop idea (WEB_CHECKS). */
 const RUNS: Record<string, (id: string) => boolean> = { web: WEB_CHECKS };
 
 async function runOne(rig: ContractRig, id: string) {
@@ -62,11 +69,12 @@ describe("the platform contract", () => {
       expect(failed, JSON.stringify(failed)).toEqual([]);
     }
   });
-  it("the web rig runs seven storage checks and eight files checks, and no others", () => {
+  it("the web rig runs seven storage checks, eight files checks, and every other check of the contract", () => {
     expect(CHECKS.filter((c) => STORAGE_CHECKS(c.id)).map((c) => c.id)).toEqual(["prefs.roundtrip", "prefs.full-throws", "autosave.roundtrip", "autosave.full-throws", "prefs.changed-elsewhere", "handoff.full-throws", "handoff.changed-elsewhere"]);
     // The two held-file checks are left out: a file held for start() ("Open with") is a desktop idea. The web part's drop watcher is tested below.
     expect(CHECKS.filter((c) => FILES_CHECKS(c.id)).map((c) => c.id)).toEqual(["files.open-starts-picker", "files.open-cancel", "files.save-starts-download", "files.save-png-bytes", "files.save-blocked", "files.save-handle", "files.save-png-no-handle", "files.save-overlap"]);
-    expect(CHECKS.filter((c) => WEB_CHECKS(c.id)).length).toBe(15);
+    expect(CHECKS.filter((c) => WEB_CHECKS(c.id)).length).toBe(CHECKS.length - 2);
+    expect(CHECKS.filter((c) => !WEB_CHECKS(c.id)).map((c) => c.id)).toEqual(["files.arrivals", "files.held-take"]);
     expect(CHECKS.filter((c) => /^files\./.test(c.id) && !FILES_CHECKS(c.id)).map((c) => c.id)).toEqual(["files.arrivals", "files.held-take"]);
   });
   it("covers every row of the capability table", () => {
@@ -188,6 +196,21 @@ const DEFECTS: { name: string; check: string; detail: RegExp; edit: (p: Platform
   { name: "a second onArrive handler does not replace the first", check: "startup.single-handler", detail: /alone/,
     edit: (p) => { const all = new Set<(raw: string) => void>(); let stop: Unsubscribe | null = null;
       return { startupLink: { ...p.startupLink, onArrive: (h) => { all.add(h); stop ??= p.startupLink.onArrive((raw) => all.forEach((x) => x(raw))); return () => { all.delete(h); }; } } }; } },
+  /* L3: the read end of the hand-over, a refused outside link, the online state */
+  { name: "the hand-over write goes to another slot, so the opened window reads nothing", check: "birdseye.handoff-read", detail: /read null/,
+    edit: (p) => ({ birdseye: { ...p.birdseye, handoff: { ...p.birdseye.handoff, write: (t) => p.autosave.write(t) } } }) },
+  { name: "the hand-over slot keeps only its first text, so a later write never reaches the opened window", check: "birdseye.handoff-read", detail: /a second write was not what the opened window read next/,
+    edit: (p) => { let first = true; return { birdseye: { ...p.birdseye, handoff: { ...p.birdseye.handoff, write: (t) => { if (first) { first = false; p.birdseye.handoff.write(t); } } } } }; } },
+  { name: "openExternal gives true for a link the host refused", check: "links.external-refused", detail: /refused outside link gave true/,
+    edit: (p) => ({ links: { openExternal: (u) => { p.links.openExternal(u); return true; } } }) },
+  { name: "openExternal throws when the host refuses", check: "links.external-refused", detail: /openExternal\(\) threw/,
+    edit: (p) => ({ links: { openExternal: (u) => { if (!p.links.openExternal(u)) throw new Error("blocked"); return true; } } }) },
+  { name: "the online subscription never fires", check: "app.online-change", detail: /heard \[\]/,
+    edit: (p) => ({ app: { ...p.app, onOnlineChange: () => () => {} } }) },
+  { name: "the online subscription keeps firing after unsubscribe", check: "app.online-change", detail: /after it unsubscribed/,
+    edit: (p) => ({ app: { ...p.app, onOnlineChange: (h) => { p.app.onOnlineChange(h); return () => {}; } } }) },
+  { name: "online() never changes", check: "app.online-change", detail: /online\(\) gave true after the host went offline/,
+    edit: (p) => ({ app: { ...p.app, online: () => true } }) },
   /* A6: a preference changed in another window */
   { name: "the preference subscription never fires", check: "prefs.changed-elsewhere", detail: /heard/,
     edit: (p) => ({ prefs: { ...p.prefs, onChangedElsewhere: () => () => {} } }) },
@@ -343,11 +366,119 @@ describe("the web adapter's files part (src/platform/web-files.ts)", () => {
   });
 });
 
+/* ---------------------------------------------------------------- the web adapter's links and window parts: what the contract cannot see */
+
+describe("the web adapter's links and window parts (src/platform/web-links.ts, web-misc.ts)", () => {
+  afterEach(() => { delete (globalThis as { window?: unknown }).window; });
+  /** The stand-in window, with stand-ins for location, history, navigator and window.open on it. */
+  function standIn() {
+    const host = nodeHost(); host.install();
+    const calls: ContractRig["calls"] = [];
+    const misc = nodeMiscHost(host, calls);
+    return { host, calls, misc, win: host.win as Record<string, any> };
+  }
+  it("a link on the address when the page starts is pending and initial, and take() gives it once and clears the address", () => {
+    const { misc, win } = standIn();
+    misc.setAddressHash("#v=2&s=dungeon");
+    const link = createWebStartupLink();
+    expect(link.initial()).toBe("#v=2&s=dungeon");
+    expect(link.pending()).toBe("#v=2&s=dungeon");
+    expect(link.take()).toBe("#v=2&s=dungeon");
+    expect(link.take()).toBeNull();
+    expect(win.location.hash).toBe("");
+    expect(link.initial()).toBe("");
+    link.dispose();
+  });
+  it("an empty fragment (#) is no link", () => {
+    const { misc } = standIn();
+    misc.setAddressHash("#");
+    const link = createWebStartupLink();
+    expect(link.initial()).toBe(""); expect(link.pending()).toBeNull();
+    link.dispose();
+  });
+  it("clear() falls back to assigning location.hash when history.replaceState throws, and never throws", () => {
+    const { misc, win } = standIn();
+    misc.setAddressHash("#share=abc");
+    win.history = { replaceState() { throw new Error("locked down"); } };
+    const link = createWebStartupLink();
+    link.pending();
+    expect(() => link.clear()).not.toThrow();
+    expect(win.location.hash).toBe("");
+    link.dispose();
+  });
+  it("clear() with nothing on the address leaves the history alone", () => {
+    const { win } = standIn();
+    let calls = 0;
+    win.history = { replaceState() { calls++; } };
+    const link = createWebStartupLink();
+    link.clear(); link.take();
+    expect(calls).toBe(0);
+    link.dispose();
+  });
+  it("dispose() stops the listener, so a link pasted afterwards reaches nothing", async () => {
+    const { misc } = standIn();
+    const link = createWebStartupLink();
+    const heard: string[] = [];
+    link.onArrive((raw) => heard.push(raw));
+    link.dispose();
+    await misc.arriveHash("#share=late");
+    expect(heard).toEqual([]);
+  });
+  it("the share address is this page over http(s), and the public site for a file: page or inside the hosted viewer", () => {
+    const { win } = standIn();
+    expect(webShare.base()).toEqual({ url: "https://projects.example/ttrpg-five-foot-step/", publicSite: false });
+    win.claude = {};
+    expect(webShare.base()).toEqual({ url: "https://projects.prisantlabs.com/ttrpg-five-foot-step/", publicSite: true });
+    delete win.claude; win.location.protocol = "file:";
+    expect(webShare.base().publicSite).toBe(true);
+    expect(webBirdseyeWindow.canOpenViewer()).toBe(false);
+    win.location.protocol = "https:";
+    expect(webBirdseyeWindow.canOpenViewer()).toBe(true);
+  });
+  it("an outside link opens a new tab cut off from this page, and only an http(s) address opens", () => {
+    const { calls, misc, win } = standIn();
+    let seen: { opener: unknown } | null = null;
+    const open = win.open as (u: string, n: string) => { opener: unknown } | null;
+    win.open = (u: string, n: string) => { seen = open(u, n); return seen; };
+    expect(webLinks.openExternal("https://example.org/readme")).toBe(true);
+    expect(seen!.opener).toBeNull();
+    expect(calls).toEqual([{ kind: "external-link", detail: "https://example.org/readme" }]);
+    expect(webLinks.openExternal("javascript:alert(1)")).toBe(false);
+    expect(webLinks.openExternal("file:///etc/passwd")).toBe(false);
+    misc.setRefused("external-link", true);
+    expect(webLinks.openExternal("https://example.org/readme")).toBe(false);
+  });
+  it("the clipboard write starts at once, and a missing clipboard is a rejected promise, never a throw", async () => {
+    const { calls, win } = standIn();
+    const p = webClipboard.writeText("hello");
+    expect(calls).toEqual([{ kind: "clipboard-write", detail: "hello" }]);
+    await p;
+    win.navigator = {};
+    let rejected = false;
+    await webClipboard.writeText("x").catch(() => { rejected = true; });
+    expect(rejected).toBe(true);
+  });
+  it("the app facts: the version comes from package.json through the build, the target is web, and online follows navigator.onLine", () => {
+    const { misc } = standIn();
+    expect(webApp.version).toBe(JSON.parse(fs.readFileSync(path.join(repo, "package.json"), "utf8")).version);
+    expect(webApp.target).toBe("web");
+    expect(webApp.online()).toBe(true);
+    misc.setOnline(false);
+    expect(webApp.online()).toBe(false);
+  });
+  it("pointer lock is supported where the browser has the call, and is read when asked, not at import", () => {
+    expect(webPointerLock.supported).toBe(false); // Node: no HTMLElement
+    const g = globalThis as unknown as { HTMLElement?: unknown };
+    g.HTMLElement = function HTMLElement() {}; (g.HTMLElement as { prototype: unknown }).prototype = { requestPointerLock() {} };
+    expect(webPointerLock.supported).toBe(true);
+    delete g.HTMLElement;
+  });
+});
+
 describe("the contract catches broken copies of the web rig", () => {
   /** The web rig with its files part changed by edit. */
   function brokenWeb(edit: (files: Platform["files"]) => Platform["files"]): ContractRig {
-    const host = nodeHost(); host.install();
-    const rig = webRig("web (broken)", host, (calls) => { const f = nodeFilesHost(calls); f.install(); return f; });
+    const rig = webOnStandIns("web (broken)");
     return { ...rig, platform: { ...rig.platform, files: edit(rig.platform.files) } };
   }
   const WEB_DEFECTS: { name: string; check: string; detail: RegExp; edit: (f: Platform["files"]) => Platform["files"] }[] = [

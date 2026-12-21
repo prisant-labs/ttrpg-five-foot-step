@@ -1,6 +1,7 @@
 // Pointer, wheel and keyboard input, and the editor's controls.
 // Part of the Bird's-eye page (src/birdseye/). Lifted from the one-script page prototypes/spike3d/index.html in R1.8 BE1; its code is the same apart from the import and export lines, the shared context S and the lines that S replaces.
 import { S } from "./context.js";
+import { platform } from "../platform/index.js";
 import { $, showLevels } from "./page.js";
 import { canvas } from "./renderer.js";
 import { FX } from "./materials.js";
@@ -10,7 +11,7 @@ import { endLift, leaveLift, lifting } from "./lift.js";
 
 /* ---------------- input ---------------- */
 const ptrs = new Map<Loose, Loose>(); let pinch = 0;
-canvas.addEventListener("pointerdown", (ev: Loose) => { if (state.mode === "walk") { try { const p = canvas.requestPointerLock(); if (p && p.catch) p.catch(() => {}); } catch (e) { /* drag look still works */ } } ptrs.set(ev.pointerId, { x: ev.clientX, y: ev.clientY, b: ev.button }); try { canvas.setPointerCapture(ev.pointerId); } catch (e) { /* fine */ } if (ptrs.size === 2) { const [a, b] = [...ptrs.values()]; pinch = Math.hypot(a.x - b.x, a.y - b.y); } });
+canvas.addEventListener("pointerdown", (ev: Loose) => { if (state.mode === "walk" && platform.pointerLock.supported) { try { const p = canvas.requestPointerLock(); if (p && p.catch) p.catch(() => {}); } catch (e) { /* drag look still works */ } } ptrs.set(ev.pointerId, { x: ev.clientX, y: ev.clientY, b: ev.button }); try { canvas.setPointerCapture(ev.pointerId); } catch (e) { /* fine */ } if (ptrs.size === 2) { const [a, b] = [...ptrs.values()]; pinch = Math.hypot(a.x - b.x, a.y - b.y); } });
 canvas.addEventListener("pointermove", (ev: Loose) => {
   const p = ptrs.get(ev.pointerId), lockedNow = document.pointerLockElement === canvas, dx = lockedNow ? ev.movementX : p ? ev.clientX - p.x : 0, dy = lockedNow ? ev.movementY : p ? ev.clientY - p.y : 0;
   if (p) { p.x = ev.clientX; p.y = ev.clientY; }

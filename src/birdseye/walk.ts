@@ -2,6 +2,7 @@
 // Part of the Bird's-eye page (src/birdseye/). Lifted from the one-script page prototypes/spike3d/index.html in R1.8 BE1; its code is the same apart from the import and export lines, the shared context S and the lines that S replaces.
 import * as THREE from "three";
 import { S } from "./context.js";
+import { platform } from "../platform/index.js";
 import { $ } from "./page.js";
 import { NAMES, RADIUS, WALL_H } from "./data.js";
 import { LIGHT_UNITS, POOL, REACH, TUNE, camera, canvas, fill, hand, hemi, rawColor, scene, sun } from "./renderer.js";
@@ -38,7 +39,7 @@ export function layout() {
   $("bOver").classList.toggle("on", !walk); $("bWalk").classList.toggle("on", walk); $("cross").hidden = !walk; $("bExplode").hidden = walk;
   $("help").textContent = walk ? "WASD move · mouse look (click the view) · Shift run · E doors and stairs · Tab overview · O soft shadows · P particles" : "Drag to orbit · wheel or pinch to zoom · right-drag to pan · Tab to walk · O soft shadows · P particles · L light";
 }
-export function setMode(m?: Loose) { state.mode = m; if (m === "walk") spawn(); else if (document.pointerLockElement === canvas) document.exitPointerLock(); layout(); }
+export function setMode(m?: Loose) { state.mode = m; if (m === "walk") spawn(); else if (platform.pointerLock.supported && document.pointerLockElement === canvas) document.exitPointerLock(); layout(); }
 S.setMode = setMode;
 export function spawn() {
   const lv = S.world.levels[state.level], L = lv.L, ps = L.objects.find((o?: Loose) => o.typeId === "player_start"), P = state.P;

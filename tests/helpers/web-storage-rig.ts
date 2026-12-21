@@ -20,10 +20,10 @@ export interface WebStorageHost {
 const quota = (): Error => new DOMException("The quota has been exceeded.", "QuotaExceededError") as unknown as Error;
 
 /** A stand-in localStorage and window for Node. It is installed as globalThis.window; the adapter reaches window.localStorage inside each call. */
-export function nodeHost(): WebStorageHost & { win: Record<string, unknown>; install(): void; uninstall(): void } {
+export function nodeHost(): WebStorageHost & { win: Record<string, unknown>; install(): void; uninstall(): void; dispatch(type: string, ev?: Record<string, unknown>): void } {
   const map = new Map<string, string>();
   let full = false;
-  const listeners = new Set<(ev: unknown) => void>();
+  const listeners = new Map<string, Set<(ev: unknown) => void>>();
   const area = {
     getItem: (k: string) => (map.has(k) ? map.get(k)! : null),
     setItem: (k: string, v: string) => { if (full) throw quota(); map.set(k, String(v)); },
@@ -32,17 +32,18 @@ export function nodeHost(): WebStorageHost & { win: Record<string, unknown>; ins
   };
   const win: Record<string, unknown> = {
     localStorage: area,
-    addEventListener: (type: string, fn: (ev: unknown) => void) => { if (type === "storage") listeners.add(fn); },
-    removeEventListener: (type: string, fn: (ev: unknown) => void) => { if (type === "storage") listeners.delete(fn); },
+    addEventListener: (type: string, fn: (ev: unknown) => void) => { if (!listeners.has(type)) listeners.set(type, new Set()); listeners.get(type)!.add(fn); },
+    removeEventListener: (type: string, fn: (ev: unknown) => void) => { listeners.get(type)?.delete(fn); },
   };
+  const dispatch = (type: string, ev: Record<string, unknown> = {}) => { for (const fn of [...(listeners.get(type) ?? [])]) fn({ type, ...ev }); };
   return {
-    area, win,
+    area, win, dispatch,
     install() { (globalThis as { window?: unknown }).window = win; },
     uninstall() { delete (globalThis as { window?: unknown }).window; },
     setFull(on) { full = on; },
     put(key, value) { if (value === null) map.delete(key); else map.set(key, value); },
     clear() { map.clear(); },
-    fire(key, a) { for (const fn of [...listeners]) fn({ key, storageArea: a }); },
+    fire(key, a) { dispatch("storage", { key, storageArea: a }); },
   };
 }
 

@@ -1,6 +1,7 @@
 // The page shell: the editor hand-off, the message listener from the editor, and the embed flag.
 // Part of the Bird's-eye page (src/birdseye/). Lifted from the one-script page prototypes/spike3d/index.html in R1.8 BE1; its code is the same apart from the import and export lines, the shared context S and the lines that S replaces.
 import { S } from "./context.js";
+import { platform } from "../platform/index.js";
 
 /* ======================================================================
    Five Foot Step 3D spike. Reads the editor's map JSON (schema v2) unchanged and
@@ -14,7 +15,7 @@ export const $ = (id: string): Loose => document.getElementById(id);
 S.sideBySide = /[?&]levels=side(&|$)/.test(location.search), S.onLevels = null, S.onLevel = null, S.onLightKey = null, S.onLeave = null;
 export const showLevels = () => { document.body.dataset.levels = S.sideBySide ? "side" : "stacked"; if (S.onLevels) S.onLevels(); };
 S.onDiorama = null;
-export const handSnapshot = (() => { try { return /[?&]from=editor(&|$)/.test(location.search) ? JSON.parse(localStorage.getItem("gridwalk.handoff3d")!) : null; } catch (e) { return null; } })();
+export const handSnapshot = (() => { try { return /[?&]from=editor(&|$)/.test(location.search) ? JSON.parse(platform.birdseye.handoff.read()!) : null; } catch (e) { return null; } })();
 const snapIds = (() => { try { return JSON.parse(handSnapshot.json).levels.map((lv?: Loose) => lv.id); } catch (e) { return []; } })();
 
 window.addEventListener("message", (ev) => {
