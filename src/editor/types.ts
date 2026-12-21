@@ -54,7 +54,7 @@ export type Drag =
   | { type: "pan"; px: number; py: number; ox: number; oy: number }
   | { type: "paint"; lastX: number; lastY: number; erase: boolean }
   | { type: "rect"; mode: "paint" | "room"; x0: number; y0: number; x1: number; y1: number; erase: boolean }
-  | { type: "wall"; wx0: number; wy0: number; start: NearestEdge | null; edges: NearestEdge[]; erase: boolean }
+  | { type: "wall"; wx0: number; wy0: number; start: NearestEdge | null; edges: Pick<Edge, "x" | "y" | "side">[]; erase: boolean }
   | { type: "erase"; x0: number; y0: number; x1: number; y1: number; hit: { wx: number; wy: number }; px: number; py: number; moved: boolean }
   | { type: "marquee"; x0: number; y0: number; x1: number; y1: number; cell: HitTarget | null; add: boolean; moved: boolean }
   | { type: "move"; ids: string[]; startCx: number; startCy: number; before: MapObject[]; moved: boolean }
