@@ -68,7 +68,23 @@
       "any": 0,
       "expectError": 0,
       "entries": []
+    },
+    "src/core/generators.ts": {
+      "any": 2,
+      "expectError": 0,
+      "entries": [
+        {
+          "line": 64,
+          "kind": "loose",
+          "reason": "LooseGenParams (declared line 63) in the Algo type: the ALGOS dispatch table passes one params value to whichever algorithm a setting names, and each algorithm reads its own params interface."
+        },
+        {
+          "line": 1498,
+          "kind": "loose",
+          "reason": "LooseLinkInput (declared line 66): linkProblem and recoverLink check untrusted share-link params, where a number may arrive as a numeric string."
+        }
+      ]
     }
   },
-  "total": 10
+  "total": 12
 }
