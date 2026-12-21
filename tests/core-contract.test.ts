@@ -5,14 +5,17 @@
 import { expect, it } from "vitest";
 import type * as Core from "../src/core/gridwalk-core";
 import * as History from "../src/core/history";
+import * as Library from "../src/core/library";
 import * as Model from "../src/core/model";
 
 type Declared<M> = { [K in keyof typeof Core & keyof M]: (typeof Core)[K] };
 
 const history: Declared<typeof History> = History;
+const library: Declared<typeof Library> = Library;
 const model: Declared<typeof Model> = Model;
 
 it("the converted core modules satisfy their declarations in gridwalk-core.d.ts", () => {
   expect(Object.keys(history)).toContain("createHistory");
+  expect(Object.keys(library)).toContain("Library");
   expect(Object.keys(model).length).toBeGreaterThan(50);
 });

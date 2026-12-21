@@ -63,6 +63,11 @@
           "reason": "LooseOldSave: migrate() holds the save as it passes through each schema version."
         }
       ]
+    },
+    "src/core/library.ts": {
+      "any": 0,
+      "expectError": 0,
+      "entries": []
     }
   },
   "total": 10
