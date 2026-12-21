@@ -643,7 +643,7 @@ The site is published by `.github/workflows/pages.yml`, which runs only when sta
 | `e2e.yml` | Pull requests that change more than docs, or by hand | Runs the phase 1 scripts in Chromium, Firefox and WebKit, with Chromium and WebKit in two shards each. A gather job compares the Chromium screenshots once, and a separate `fp-ab` job compares first person with the frozen commit. It uploads the screenshots. |
 | `pages.yml` | By hand only | Runs the unit tests and `npm run build:site`, then deploys `_site/` to GitHub Pages. |
 
-Dependabot proposes weekly updates for GitHub Actions, grouped into one pull request. Its npm updates are paused during the modernization run (`open-pull-requests-limit: 0` in `.github/dependabot.yml`), and the run restores them when it ends.
+Dependabot proposes weekly updates for npm packages and for GitHub Actions, each grouped into one pull request. Its npm updates were paused while the modernization run changed the build, and resumed on 2026-12-21 after stage R1.6 (TypeScript).
 
 ## 14. The rules that constrain the code
 

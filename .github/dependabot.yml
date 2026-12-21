@@ -4,8 +4,6 @@ updates:
     directory: /
     schedule:
       interval: weekly
-    # Paused during the modernization run so package.json stays free; restore the default (5) after it.
-    open-pull-requests-limit: 0
     groups:
       npm:
         patterns: ["*"]
