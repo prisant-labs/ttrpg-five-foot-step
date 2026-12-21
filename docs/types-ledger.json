@@ -121,7 +121,18 @@
           "reason": "FIGS: each member is checked by satisfies Record<string, (P, cr) => void>; crop and the other fields are attached after the literal, so the cast to Record<string, CreatureFigure> is double."
         }
       ]
+    },
+    "src/editor/raycaster.ts": {
+      "any": 0,
+      "expectError": 1,
+      "entries": [
+        {
+          "line": 1964,
+          "kind": "expect-error",
+          "reason": "setDetail compares o.rows > 0 where o.rows may be undefined, and passes it to Math.round; undefined > 0 is false at run time, so Math.round never sees it. One directive masks both errors on the line."
+        }
+      ]
     }
   },
-  "total": 17
+  "total": 18
 }
