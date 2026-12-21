@@ -20,7 +20,7 @@ fs.mkdirSync(outDir, { recursive: true });
 function checkBlocks() {
   const vm = require('vm'), html = (pageFile ? fs.readFileSync(pageFile, 'utf8') : fs.readdirSync(path.join(root, '..', '..', 'src', 'birdseye')).filter((f) => f !== 'types.ts').map((f) => require('module').stripTypeScriptTypes(fs.readFileSync(path.join(root, '..', '..', 'src', 'birdseye', f), 'utf8'), { mode: 'strip' })).join('\n')).replace(/^export /gm, '');
   const cx = { console, window: {}, globalThis: {} }; vm.createContext(cx);
-  vm.runInContext(fs.readFileSync(path.join(root, '..', '..', 'src', 'core', 'model.js'), 'utf8').replace(/\nexport \{[^}]*\};\s*$/, '\n') + '\n;globalThis.__C = CATALOG;', cx);
+  vm.runInContext(require('../scripts/lib/source-files.cjs').readSource(path.join(root, '..', '..', 'src', 'core', 'model')).replace(/\nexport \{[^}]*\};\s*$/, '\n') + '\n;globalThis.__C = CATALOG;', cx);
   const lines = html.split('\n').filter((l) => /^const (BLOCKS|CONNECTORS)\s*= |^\[[^\]]*\]\.forEach\(\(id\) => BLOCKS\.add\(id\)\)|^Object\.assign\(TALL, /.test(l) || /^const TALL\s*= /.test(l));
   const sx = { BLOCKS: null, CONNECTORS: null, TALL: null }; vm.createContext(sx);
   vm.runInContext(lines.join('\n').replace(/^const /gm, 'var ') + '\n;', sx);

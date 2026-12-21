@@ -4,8 +4,41 @@ import { createHistory } from "../core/history";
 import { Generators } from "../core/generators";
 import { Render2D } from "./render2d";
 import { UI } from "./ui";
-import { Bus, Editor } from "./entry";
+import { Bus, Editor } from "./editor";
 import { Raycaster } from "./raycaster";
+import type { CatalogEntry, Cell, Edge, EdgeSide, GridMap, Level, LinkDecoded, LinkParams, MapObject, Op } from "../core/types";
+import type { ExportPngOptions, HostDownloads, IOApi, MatLayout, MatPage, PaperSheet, PlacedStandee, SavedState, SelfCheckResult, StandeeItem, StandeeSize } from "./types";
+
+/** What a mat sheet shows for one thing: a symbol or key row. Fields vary by kind (a tint swatch, a hatch, a shape with a mark), so all but the name are optional. */
+interface MatSymbol { name: string; mark?: string; shape?: string; tint?: string; hatch?: boolean; dest?: string | null }
+/** A row of a section's map key that is not a symbol: a numbered note. dest is the level a connector leads to. */
+interface MatLine { name: string; dest?: string | null }
+/** The key of one object type on a mat sheet. */
+interface MatKey { name: string; shape: string; mark: string }
+interface MatBounds { x: number; y: number; w: number; h: number }
+/** An edge on a sheet, in cells from the section's top left. */
+interface MatEdgeMark { x: number; y: number; side: EdgeSide; symbol: MatSymbol }
+interface MatOccupant { x: number; y: number; keys: MatKey[] }
+/** One printed region of a level: its bounds, what is drawn in it and its key. */
+interface MatSection extends MatBounds {
+  walls: MatEdgeMark[]; marks: MatEdgeMark[]; notes: MatLine[]; legend: MatSymbol[]; badges: Map<string, { x: number; y: number; id: number }>;
+  occupants: Map<string, MatOccupant>; footprints: MatBounds[]; tintById: Map<string, string>;
+}
+/** io.ts narrows the shared MatLayout, whose sections no other file reads, to its own section type. */
+interface MatLayoutSelf extends MatLayout { sections: MatSection[] }
+/** The only fields of a map that a mat page title reads. */
+interface MatTitles { name: string; levels: Pick<Level, "id" | "name" | "elevation">[] }
+/** IO as this file defines it: the shared IOApi plus the members only this file reads. */
+interface IOSelf extends IOApi {
+  init(): void;
+  loadFile(file: File | null | undefined): void;
+  flushAutosave(force?: boolean): void;
+  standeeSize(typeId: string): StandeeSize;
+  matLayout(level: Level, paper: string): MatLayoutSelf;
+  matPages(map: GridMap, levelIndex: number, player: boolean, paper: string): { count: number; layout: MatLayoutSelf; draw(i: number): HTMLCanvasElement };
+  drawMatPage(level: Level, layout: MatLayoutSelf, index: number, map: MatTitles, levelIndex: number, player: boolean): HTMLCanvasElement;
+  matPageFrame(c: CanvasRenderingContext2D, sheet: PaperSheet, title: string, subtitle: string, footer?: string): void;
+}
 
 /* ======================================================================
    SECTION: IO
@@ -16,9 +49,9 @@ import { Raycaster } from "./raycaster";
      2. a normal browser download (page opened as a local file or on a site)
      3. a dialog with the JSON to copy
    ====================================================================== */
-const IO = (() => {
+const IO: IOSelf = (() => {
   const AUTOSAVE_KEY = "gridwalk.autosave.v1";
-  let dirty = false, timer = null, hostDownloads = null, hosted = false, hostPromise = null;
+  let dirty = false, timer: ReturnType<typeof setTimeout> | null = null, hostDownloads: HostDownloads | null = null, hosted = false, hostPromise: Promise<HostDownloads | null> | null = null;
 
   /** Hosted viewer: resolve its download route once, ahead of the first Save click when possible. */
   function probeHost() {
@@ -29,17 +62,17 @@ const IO = (() => {
     return hostPromise;
   }
 
-  const toJSON = (map) => JSON.stringify(serialize(map));
-  const fileName = (map) => ((map.name || "map").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "map") + ".battlemap.json";
+  const toJSON = (map: GridMap) => JSON.stringify(serialize(map));
+  const fileName = (map: Pick<GridMap, "name">) => ((map.name || "map").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "map") + ".battlemap.json";
 
-  function markClean(label) { dirty = false; UI.setSaveStatus(label || "Saved"); }
+  function markClean(label?: string) { dirty = false; UI.setSaveStatus(label || "Saved"); }
   /** Save a blob through whichever route this page has. Resolves true when the file went out. */
-  async function saveBlob(blob, name) {
+  async function saveBlob(blob: Blob, name: string): Promise<boolean | null> {
     probeHost();
     if (hosted) {
       if (!hostDownloads) await Promise.race([hostPromise, new Promise((r) => setTimeout(r, 1500))]);
       if (!hostDownloads) return false;
-      try { await hostDownloads.save({ filename: name, data: blob }); return true; } catch (err) { return err && err.code === "declined" ? null : false; }
+      try { await hostDownloads.save({ filename: name, data: blob }); return true; } catch (err) { return err && (err as { code?: string }).code === "declined" ? null : false; }
     }
     try {
       const url = URL.createObjectURL(blob), a = document.createElement("a");
@@ -50,10 +83,10 @@ const IO = (() => {
   }
   /** PNG of the current level at a chosen number of pixels per cell. With o.player the image is a player copy:
       playerView drops secret doors, hidden traps, DM markers, labels, notes and creatures before anything is drawn. With o.creatures the creatures stay, numbered (a creature's automatic label stays whole, so its label box shows too). */
-  function exportPng(o) {
+  function exportPng(o: ExportPngOptions) {
     const st = Editor.state, L = Editor.level(), player = !!o.player, creatures = player && !!o.creatures;
-    let cv;
-    try { cv = Render2D.renderToCanvas(st.map, player ? playerView(L, { creatures }) : L, o.pxPerCell, { styleId: o.styleId, showGrid: o.showGrid, showLight: st.showLight, labels: player ? creatures : o.labels, dpr: Math.max(1, o.pxPerCell / 40) }); } catch (e) { UI.toast("Could not render the image: " + e.message, "error"); return; }
+    let cv: HTMLCanvasElement;
+    try { cv = Render2D.renderToCanvas(st.map, player ? playerView(L, { creatures }) : L, o.pxPerCell, { styleId: o.styleId, showGrid: o.showGrid, showLight: st.showLight, labels: player ? creatures : o.labels, dpr: Math.max(1, o.pxPerCell / 40) }); } catch (e) { UI.toast("Could not render the image: " + (e as Error).message, "error"); return; }
     // A Player copy goes to the players, so its file name carries neither the map name nor the level name (either can give the plot away).
     const lvIdx = Math.max(0, st.map.levels.indexOf(L)), name = player ? "handout-level-" + (lvIdx + 1) + "-player-" + o.pxPerCell + "px.png" : fileName(st.map).replace(".battlemap.json", "") + "-" + (L.name.toLowerCase().replace(/[^a-z0-9]+/g, "-") || "level") + "-" + o.pxPerCell + "px.png";
     cv.toBlob(async (blob) => {
@@ -65,10 +98,10 @@ const IO = (() => {
     }, "image/png");
   }
   /** Write any edit still waiting on the autosave timer now, so the next map to arrive cannot take its place. Writes nothing when there are no unsaved edits, unless force is true: a clean map (just created, loaded or opened) was never written, so a caller about to replace it forces the write to keep it. */
-  function flushAutosave(force) { clearTimeout(timer); timer = null; if (dirty || force) autosave(); }
+  function flushAutosave(force?: boolean) { clearTimeout(timer!); timer = null; if (dirty || force) autosave(); }
   function markDirty() {
     dirty = true; UI.setSaveStatus("Unsaved changes", true);
-    clearTimeout(timer); timer = setTimeout(autosave, 900);
+    clearTimeout(timer!); timer = setTimeout(autosave, 900);
   }
   function autosave() {
     try { localStorage.setItem(AUTOSAVE_KEY, toJSON(Editor.state.map)); } catch (e) { /* storage is optional */ }
@@ -91,14 +124,14 @@ const IO = (() => {
     let verified = false;
     try { verified = JSON.stringify(serialize(migrate(JSON.parse(json)))) === json; } catch (e) { verified = false; }
     const done = () => { markClean(verified ? "Saved, round trip verified" : "Saved"); UI.toast("Saved " + name + (verified ? ". Round-trip check passed." : ".")); autosave(); };
-    const dump = (why) => UI.openTextDump("Copy your map", why + " Copy the JSON below and keep it in a file named " + name + ". To bring it back, use File, then Open with that file, or copy the JSON and press Ctrl+V on the map.", json);
+    const dump = (why: string) => UI.openTextDump("Copy your map", why + " Copy the JSON below and keep it in a file named " + name + ". To bring it back, use File, then Open with that file, or copy the JSON and press Ctrl+V on the map.", json);
     if (!verified) UI.toast("Round-trip check failed. The file is still written; please report this.", "error");
     probeHost();
     if (hosted) {
       if (!hostDownloads) await Promise.race([hostPromise, new Promise((r) => setTimeout(r, 1500))]);
       if (!hostDownloads) { dump("File downloads are not available in this view."); return; }
       try { await hostDownloads.save({ filename: name, data: json }); done(); } catch (err) {
-        if (err && err.code === "declined") UI.toast("Save cancelled.");
+        if (err && (err as { code?: string }).code === "declined") UI.toast("Save cancelled.");
         else dump("The download did not go through.");
       }
       return;
@@ -112,10 +145,10 @@ const IO = (() => {
     } catch (e) { dump("This browser blocked the download."); }
   }
 
-  function loadText(text, source) {
-    let map; const warnings = [];
+  function loadText(text: string, source?: string): boolean {
+    let map: GridMap; const warnings: string[] = [];
     try { map = migrate(JSON.parse(text), warnings); } catch (e) {
-      UI.toast("Could not load " + (source || "the file") + ". " + (e instanceof SyntaxError ? "It is not valid JSON." : e.message), "error");
+      UI.toast("Could not load " + (source || "the file") + ". " + (e instanceof SyntaxError ? "It is not valid JSON." : (e as Error).message), "error");
       return false;
     }
     Editor.setMap(map);
@@ -124,19 +157,19 @@ const IO = (() => {
     [...new Set(warnings)].slice(0, 3).forEach((w) => UI.toast(w));
     return true;
   }
-  function loadFile(file) {
+  function loadFile(file: File | null | undefined) {
     if (!file) return;
     const reader = new FileReader();
     reader.onload = () => loadText(String(reader.result), file.name);
     reader.onerror = () => UI.toast("Could not read " + file.name + ".", "error");
     reader.readAsText(file);
   }
-  function pickFile() { const input = document.getElementById("fileInput"); input.value = ""; input.click(); }
+  function pickFile() { const input = document.getElementById("fileInput") as HTMLInputElement; input.value = ""; input.click(); }
 
   /** Acceptance checks that can run in the page: shown under "?" and callable from the console. */
-  function selfCheck() {
-    const out = [], map = Editor.state.map;
-    const check = (name, fn) => { try { const r = fn(); out.push({ name, ok: r === true, detail: r === true ? "" : String(r) }); } catch (e) { out.push({ name, ok: false, detail: e.message }); } };
+  function selfCheck(): SelfCheckResult[] {
+    const out: SelfCheckResult[] = [], map = Editor.state.map;
+    const check = (name: string, fn: () => boolean | string) => { try { const r = fn(); out.push({ name, ok: r === true, detail: r === true ? "" : String(r) }); } catch (e) { out.push({ name, ok: false, detail: (e as Error).message }); } };
     check("Save then reload gives an identical map", () => roundTripOk(map) || "serialized output changed after reload");
     check("Sample maps round trip, link both ways, and the first three use every connector type", () => {
       for (const sm of Generators.SAMPLES) {
@@ -153,7 +186,7 @@ const IO = (() => {
         const a = JSON.stringify(Generators.run(s.settingId, "check-42", { levels: 1 })), b = JSON.stringify(Generators.run(s.settingId, "check-42", { levels: 1 })), c = JSON.stringify(Generators.run(s.settingId, "check-43", { levels: 1 }));
         if (a !== b) return s.settingId + " differs between two runs";
         if (a === c) return s.settingId + " ignores the seed";
-        if (!JSON.parse(a).levels.some((L) => L.objects.some((o) => o.typeId === "player_start"))) return s.settingId + " has no player start";
+        if (!JSON.parse(a).levels.some((L: Level) => L.objects.some((o: MapObject) => o.typeId === "player_start"))) return s.settingId + " has no player start";
       }
       return true;
     });
@@ -176,10 +209,11 @@ const IO = (() => {
         if (!K.FIGS[shape]) { bad.push(e.typeId + ": no shape " + shape); continue; }
         if (feat && !(K.FEATS[shape] && K.FEATS[shape][feat])) { bad.push(e.typeId + ": no feature " + feat + " on " + shape); continue; }
         try {
-          const cv = document.createElement("canvas"); cv.width = cv.height = 96; const c = cv.getContext("2d"); c.scale(96 / n, 96 / n);
+          // A fresh canvas always gives a 2D context.
+          const cv = document.createElement("canvas"); cv.width = cv.height = 96; const c = cv.getContext("2d")!; c.scale(96 / n, 96 / n);
           K.figure(c, e.creature, n, n); Render2D.ICONS[e.icon2d](c, n, n);
           Raycaster.spriteCanvas(e.typeId, 64); Raycaster.spriteCanvas(e.typeId, 128);
-        } catch (x) { bad.push(e.typeId + ": " + x.message); }
+        } catch (x) { bad.push(e.typeId + ": " + (x as Error).message); }
       }
       if (K.figFails() > before) bad.push((K.figFails() - before) + " figure(s) threw inside the map's guard");
       return bad.length ? bad.slice(0, 4).join("; ") : true;
@@ -202,7 +236,7 @@ const IO = (() => {
     check("Unversioned (v0) save migrates to v" + SCHEMA_VERSION, () => {
       const old = { name: "Old", settingId: "dungeon", level: { name: "L", width: 3, height: 2, cells: [[{ terrainId: "stone" }, null, null], [null, null, null]], edges: [{ x: 0, y: 0, side: "n", type: "door", open: true }], objects: [] } };
       const m = migrate(old);
-      return (m.schemaVersion === SCHEMA_VERSION && m.levels.length === 1 && m.levels[0].edges[0].state === "open" && m.levels[0].cells[0][0].passable === true) || "unexpected migration result";
+      return (m.schemaVersion === SCHEMA_VERSION && m.levels.length === 1 && m.levels[0].edges[0].state === "open" && m.levels[0].cells[0][0]!.passable === true) || "unexpected migration result";
     });
     check("A player copy hides every secret door, hazard, marker and note", () => {
       const L = makeLevel({ width: 6, height: 4 });
@@ -212,14 +246,14 @@ const IO = (() => {
       L.objects.push(lbl, makeObject("pit", 2, 1), makeObject("monster_spawn", 3, 1), makeObject("note_pin", 4, 1), makeObject("lava", 5, 1), makeObject("boss", 4, 2));
       const before = JSON.stringify(L), P = playerView(L), types = P.objects.map((o) => o.typeId).sort().join(",");
       if (JSON.stringify(L) !== before) return "playerView changed the level it was given";
-      if (P.edges.some((e) => e.type === "secret") || !getEdge(P, 2, 0, "n") || getEdge(P, 2, 0, "n").type !== "wall") return "the secret door was not turned into a wall";
+      if (P.edges.some((e) => e.type === "secret") || !getEdge(P, 2, 0, "n") || getEdge(P, 2, 0, "n")!.type !== "wall") return "the secret door was not turned into a wall";
       if (types !== "chest,lava") return "expected chest and lava to remain, got " + types;
       if (P.objects.some((o) => o.props.label)) return "a label survived";
       if (P.cells.some((row) => row.some((c) => c && c.note))) return "a cell note survived";
         return true;
       });
     check("A share link reproduces its map", () => {
-      for (const [id, o] of [["dungeon", { levels: 1, width: 30, height: 30, density: "normal", hazards: "normal" }], ["ship", { levels: 3, width: 30, height: 15, density: "normal", hazards: "normal" }], ["tower", { levels: 3, width: 24, height: 24, density: "busy", hazards: "none" }], ["village", { levels: 2, width: 40, height: 28, density: "sparse", hazards: "many" }]]) {
+      for (const [id, o] of [["dungeon", { levels: 1, width: 30, height: 30, density: "normal", hazards: "normal" }], ["ship", { levels: 3, width: 30, height: 15, density: "normal", hazards: "normal" }], ["tower", { levels: 3, width: 24, height: 24, density: "busy", hazards: "none" }], ["village", { levels: 2, width: 40, height: 28, density: "sparse", hazards: "many" }]] as [string, Omit<LinkParams, "settingId" | "seed">][]) {
         const p = Object.assign({ settingId: id, seed: "check link" }, o), text = Generators.encodeLink(p), dec = text && Generators.decodeLink("#" + text);
         if (!dec || !dec.ok || !dec.versionMatches) return id + ": the link did not decode";
         const again = Generators.mapFromLink(dec.params), direct = Generators.newMap(id, "check link", o);
@@ -231,7 +265,7 @@ const IO = (() => {
     });
     check("Undo then redo restores the same map", () => {
       const scratch = migrate(serialize(map)), L = scratch.levels[0], before = JSON.stringify(serialize(scratch)), H = createHistory(); // private history, the real one is untouched
-      const ops = [
+      const ops: Op[] = [
         { t: "cell", L: L.id, x: 0, y: 0, a: L.cells[0][0] ? Object.assign({}, L.cells[0][0]) : null, b: makeCell("water") },
         { t: "edge", L: L.id, x: 0, y: 0, side: "n", a: getEdge(L, 0, 0, "n") ? Object.assign({}, getEdge(L, 0, 0, "n")) : null, b: makeEdge(0, 0, "n", "door", "locked", "iron") },
         { t: "obj", L: L.id, id: "obj_selfcheck", idx: L.objects.length, a: null, b: Object.assign(makeObject("barrel", 1, 1, 90), { id: "obj_selfcheck" }) },
@@ -247,9 +281,9 @@ const IO = (() => {
   }
 
   function init() {
-    const input = document.getElementById("fileInput");
+    const input = document.getElementById("fileInput") as HTMLInputElement;
     input.addEventListener("change", () => loadFile(input.files && input.files[0]));
-    const stage = document.getElementById("stage");
+    const stage = document.getElementById("stage") as HTMLElement;
     let depth = 0;
     stage.addEventListener("dragenter", (ev) => { ev.preventDefault(); depth++; stage.classList.add("dropping"); });
     stage.addEventListener("dragover", (ev) => ev.preventDefault());
@@ -264,9 +298,9 @@ const IO = (() => {
 
   /* ---- Printing (#37): a print helper any page of true-size paper can go through, and the creature standee sheet built on it. ----
      Pages are canvases drawn at 300 dots per inch. printPages puts them in #printRoot as images sized in CSS inches, and the @media print rules in head.html show only that. */
-  const PRINT_DPI = 300, PAPERS = { letter: { w: 2550, h: 3300 }, a4: { w: 2480, h: 3508 } };
+  const PRINT_DPI = 300, PAPERS: Record<string, PaperSheet> = { letter: { w: 2550, h: 3300 }, a4: { w: 2480, h: 3508 } };
   /** Record the sheet's physical resolution immediately after the PNG header. */
-  async function pngAtDpi(blob, dpi) {
+  async function pngAtDpi(blob: Blob, dpi: number) {
     const chunk = new Uint8Array(21), fields = new DataView(chunk.buffer);
     const ppm = Math.round(dpi / 0.0254);
     fields.setUint32(0, 9); // data length
@@ -297,15 +331,15 @@ const IO = (() => {
   function clearPrintPages() {
     window.removeEventListener("afterprint", clearPrintPages);
     document.body.classList.remove("printing-sheets");
-    const root = document.getElementById("printRoot");
-    for (const img of root.children) URL.revokeObjectURL(img.src);
+    const root = document.getElementById("printRoot") as HTMLElement;
+    for (const img of root.children) URL.revokeObjectURL((img as HTMLImageElement).src);
     root.replaceChildren();
     document.getElementById("printPage")?.remove();
   }
   /** A sheet canvas as a PNG blob, encoded now, or null if the browser cannot encode it. Chromium's canvas.toBlob encodes
       in the page's idle time and, while the page is busy, waits up to 6.7 seconds a sheet before it forces the encode.
       A sheet is a fixed paper size, so encoding it directly takes a few dozen milliseconds and gives the same bytes. */
-  function sheetPng(cv) {
+  function sheetPng(cv: HTMLCanvasElement): Blob | null {
     try {
       const url = cv.toDataURL("image/png"), comma = url.indexOf(",");
       if (!url.startsWith("data:image/png") || comma < 0) return null;
@@ -315,9 +349,9 @@ const IO = (() => {
     } catch (e) { return null; }
   }
   /** Show canvases as full-sheet images in #printRoot and open the browser's print dialog. paper is "letter" or "a4". Resolves once the dialog has been asked for. */
-  async function printPages(pages, paper) {
-    const root = document.getElementById("printRoot");
-    const imgs = [];
+  async function printPages(pages: HTMLCanvasElement[], paper: string): Promise<void> {
+    const root = document.getElementById("printRoot") as HTMLElement;
+    const imgs: HTMLImageElement[] = [];
     for (const cv of pages) {
       const blob = sheetPng(cv);
       if (!blob) {
@@ -338,7 +372,7 @@ const IO = (() => {
     try { window.print(); } catch (err) { clearPrintPages(); throw err; }
   }
   /** Save canvases as PNG files through the same route as the map image: name-1.png, name-2.png. Resolves true, false (no download route) or null (declined). */
-  async function savePages(pages, base, first = 1) {
+  async function savePages(pages: HTMLCanvasElement[], base: string, first = 1): Promise<boolean | null> {
     for (let i = 0; i < pages.length; i++) {
       const blob = sheetPng(pages[i]);
       if (!blob) return false;
@@ -348,13 +382,14 @@ const IO = (() => {
     return true;
   }
   /** What one standee prints, from the catalog: a base as wide as the creature's footprint (one inch a square) and two panels as big as its first-person billboard (sprite3d.w by height * 1.5 inches). */
-  function standeeSize(typeId) {
-    const e = CATALOG_BY_ID[typeId], n = e.footprint[0], pw = e.sprite3d.w, ph = e.sprite3d.height * 1.5;
+  function standeeSize(typeId: string): StandeeSize {
+    // Only creature types are printed, and every creature row sets sprite3d.w.
+    const e = CATALOG_BY_ID[typeId], n = e.footprint[0], pw = e.sprite3d.w!, ph = e.sprite3d.height * 1.5;
     return { n, pw, ph, w: Math.max(n, pw), h: 2 * SB_TAB + 2 * ph };
   }
   /** The standees to print for a level. counts maps a creature type to how many; each takes the next creature of that type in level order, with its side and its closing number. Any beyond the creatures there carry the next free numbers, as foes. */
-  function standeeItems(level, counts) {
-    const items = [];
+  function standeeItems(level: Level, counts: Record<string, number>): StandeeItem[] {
+    const items: StandeeItem[] = [];
     for (const typeId of Object.keys(counts)) {
       const objs = level.objects.filter((o) => o.typeId === typeId), nums = objs.map((o) => { const m = /(\d+)\s*$/.exec((o.props && o.props.label) || ""); return m ? +m[1] : 0; });
       let top = Math.max(0, ...nums);
@@ -366,10 +401,10 @@ const IO = (() => {
     return items;
   }
   /** Where each standee goes: pages of rows, tallest first, as { item, x, y, w, h } in inches from the sheet's top left. */
-  function standeeLayout(items, paper) {
+  function standeeLayout(items: StandeeItem[], paper: string): PlacedStandee[][] {
     const sheet = PAPERS[paper] || PAPERS.letter, PW = sheet.w / PRINT_DPI, PH = sheet.h / PRINT_DPI;
     const list = items.map((item) => Object.assign({ item }, standeeSize(item.typeId))).sort((a, b) => b.h - a.h);
-    const pages = [[]]; let x = SB_MARGIN, y = SB_MARGIN, rowH = 0;
+    const pages: PlacedStandee[][] = [[]]; let x = SB_MARGIN, y = SB_MARGIN, rowH = 0;
     for (const s of list) {
       if (x > SB_MARGIN && x + s.w > PW - SB_MARGIN) { x = SB_MARGIN; y += rowH + SB_GUTTER; rowH = 0; }
       if (y > SB_MARGIN && y + s.h > PH - SB_MARGIN - 0.2) { pages.push([]); x = SB_MARGIN; y = SB_MARGIN; rowH = 0; }
@@ -378,11 +413,12 @@ const IO = (() => {
     return pages[0].length ? pages : [];
   }
   /** Draw the pages. Each standee is a strip: base tab, a panel with the creature upside down, a dashed fold at the head, the same panel upright, base tab. Folded at the head the two panels stand in a tent, both upright, and the tabs fold under to make the base. Solid lines are cuts, dashed lines are folds. The pictures come from Raycaster.drawSprite, so they are the first-person drawing and nothing is added to the sprite cache. */
-  function standeePages(items, paper) {
+  function standeePages(items: StandeeItem[], paper: string): HTMLCanvasElement[] {
     const sheet = PAPERS[paper] || PAPERS.letter, D = PRINT_DPI, layout = standeeLayout(items, paper);
     return layout.map((placed, pi) => {
       const cv = document.createElement("canvas"); cv.width = sheet.w; cv.height = sheet.h;
-      const c = cv.getContext("2d"); c.fillStyle = "#fff"; c.fillRect(0, 0, cv.width, cv.height);
+      // A fresh canvas always gives a 2D context.
+      const c = cv.getContext("2d")!; c.fillStyle = "#fff"; c.fillRect(0, 0, cv.width, cv.height);
       for (const s of placed) {
         const { item, x, y, n, pw, ph, w } = s, cx = (x + w / 2) * D, tw = n * D, pwp = pw * D, php = ph * D, tab = SB_TAB * D;
         const rows = [[0, tab, tw], [tab, tab + php, pwp], [tab + php, tab + 2 * php, pwp], [tab + 2 * php, 2 * tab + 2 * php, tw]], top = y * D;
@@ -392,7 +428,7 @@ const IO = (() => {
         c.save(); c.translate(cx - pwp / 2, rows[2][0]); Raycaster.drawSprite(c, item.typeId, pwp, php); c.restore();
         // the base tabs: the side colour as a band along the outer edge, then the creature's number. The upper tab is turned so it reads upright once folded.
         const band = tab * 0.34, col = SIDE_COLORS[item.side];
-        for (const [i, flip] of [[0, true], [3, false]]) {
+        for (const [i, flip] of [[0, true], [3, false]] as [number, boolean][]) {
           c.save(); c.translate(cx, rows[i][0] + tab / 2); if (flip) c.rotate(Math.PI);
           c.fillStyle = col; c.fillRect(-tw / 2, tab / 2 - band, tw, band);
           if (item.side !== "foe") { c.strokeStyle = "#fff"; c.lineWidth = band * 0.14; c.setLineDash(item.side === "neutral" ? [band * 0.5, band * 0.35] : []); c.beginPath(); c.moveTo(-tw / 2, tab / 2 - band / 2); c.lineTo(tw / 2, tab / 2 - band / 2); c.stroke(); c.setLineDash([]); }
@@ -415,12 +451,12 @@ const IO = (() => {
   }
 
   /* Mat references use print pixels throughout. Only the prepared level supplies marks and notes. */
-  function colName(index) {
+  function colName(index: number): string {
     let name = "";
     for (let n = index + 1; n > 0; n = Math.floor((n - 1) / 26)) name = String.fromCharCode(65 + (n - 1) % 26) + name;
     return name;
   }
-  function matLevel(level, player) {
+  function matLevel(level: Level, player: boolean): Level {
     if (player) return playerView(level);
     const objects = level.objects.filter((o) => !CATALOG_BY_ID[o.typeId]?.creature);
     return Object.assign({}, level, { objects, cells: level.cells.map((row) => row.slice()) });
@@ -428,25 +464,25 @@ const IO = (() => {
   const MAT_MARGIN = SB_MARGIN * PRINT_DPI, MAT_MIN = 0.3 * PRINT_DPI;
   const MAT_LEFT = MAT_MARGIN + 96, MAT_TOP = MAT_MARGIN + 214, MAT_LINE = 49;
   const MAT_TINTS = ["#d0d0d0", "#d8d8d8", "#e0e0e0", "#e8e8e8", "#f0f0f0", "#f7f7f7"];
-  const MAT_FAMILIES = { hazard: "triangle", light: "diamond", marker: "square", connector: "square" };
-  const MAT_EDGES = { wall: ["", "Wall"], wood: ["D", "Wood door"], iron: ["I", "Iron door"], double: ["DD", "Double door"],
+  const MAT_FAMILIES: Record<string, string> = { hazard: "triangle", light: "diamond", marker: "square", connector: "square" };
+  const MAT_EDGES: Record<string, [string, string]> = { wall: ["", "Wall"], wood: ["D", "Wood door"], iron: ["I", "Iron door"], double: ["DD", "Double door"],
     portcullis: ["#", "Portcullis"], barred: ["=", "Barred door"], curtain: ["~", "Curtain"], archway: ["∩", "Archway"],
     window: ["W", "Window"], slit: ["WS", "Arrow slit"], stained: ["WG", "Stained glass"], secret: ["S", "Secret door"] };
-  function matEdge(e) {
-    const door = e.type === "door", key = door ? (DOOR_VARIANTS.includes(e.variant) ? e.variant : "wood")
-      : e.type === "window" && WINDOW_VARIANTS.includes(e.variant) ? e.variant : e.type;
+  function matEdge(e: Edge) {
+    const door = e.type === "door", key = door ? (DOOR_VARIANTS.includes(e.variant!) ? e.variant! : "wood")
+      : e.type === "window" && WINDOW_VARIANTS.includes(e.variant!) ? e.variant! : e.type;
     const [mark, name] = MAT_EDGES[key] || MAT_EDGES.wall;
     if (door && e.state === "locked") return { mark: mark + "L", name: "Locked " + name.toLowerCase() };
     if (door && e.state === "open" && key !== "archway") return { mark: mark + "′", name: "Open " + name.toLowerCase() };
     return { mark, name };
   }
-  function matTint(id) {
+  function matTint(id: string) {
     const terrain = TERRAIN_BY_ID[id], rgb = parseInt((terrain?.color || "#999999").slice(1), 16);
     const grey = 0.2126 * (rgb >> 16) + 0.7152 * ((rgb >> 8) & 255) + 0.0722 * (rgb & 255);
     return MAT_TINTS[Math.min(5, Math.floor(grey * 6 / 256))];
   }
-  function matObjectKeys(level) {
-    const keys = new Map(), groups = new Map();
+  function matObjectKeys(level: Level) {
+    const keys = new Map<string, MatKey>(), groups = new Map<string, MatKey[]>();
     for (const o of level.objects) {
       if (keys.has(o.typeId)) continue;
       const e = CATALOG_BY_ID[o.typeId], name = e?.name || o.typeId;
@@ -455,29 +491,29 @@ const IO = (() => {
       keys.set(o.typeId, key);
       const family = shape + mark;
       if (!groups.has(family)) groups.set(family, []);
-      groups.get(family).push(key);
+      groups.get(family)!.push(key);
     }
     for (const group of groups.values()) if (group.length > 1) group.forEach((key, i) => { key.mark += i + 1; });
     return keys;
   }
-  const matCoord = (x, y) => colName(x) + (y + 1);
-  const matShort = (str) => {
+  const matCoord = (x: number, y: number) => colName(x) + (y + 1);
+  const matShort = (str: string) => {
     const s = String(str).replace(/\s+/g, " ").trim();
     return s.length > 55 ? s.slice(0, 54) + "…" : s;
   };
 
   // Each section owns its key. Border edges belong on both sheets when a cut runs along the edge.
-  function matSection(level, bounds, edgeIndex, objects, keys) {
-    const { x, y, w, h } = bounds, marks = [], walls = [], notes = [], badges = new Map();
-    const swatches = new Map(), symbols = new Map(), tintById = new Map();
-    const edge = (cx, cy, side, floor, neighbour) => {
+  function matSection(level: Level, bounds: MatBounds, edgeIndex: Map<number, MatSymbol>, objects: MapObject[], keys: Map<string, MatKey>): MatSection {
+    const { x, y, w, h } = bounds, marks: MatEdgeMark[] = [], walls: MatEdgeMark[] = [], notes: MatLine[] = [], badges = new Map<string, { x: number; y: number; id: number }>();
+    const swatches = new Map<string, string[]>(), symbols = new Map<string, MatSymbol>(), tintById = new Map<string, string>();
+    const edge = (cx: number, cy: number, side: EdgeSide, floor: Cell | null | undefined, neighbour: Cell | null | undefined) => {
       const explicit = edgeIndex.get((cy * (level.width + 1) + cx) * 2 + (side === "w" ? 1 : 0));
       if (!explicit && !!floor === !!neighbour) return;
       const symbol = explicit || MAT_WALL, item = { x: cx - x, y: cy - y, side, symbol };
       (symbol.mark ? marks : walls).push(item);
       symbols.set(symbol.name, symbol);
     };
-    const note = (cx, cy, text, dest) => {
+    const note = (cx: number, cy: number, text: string, dest?: string | null) => {
       const id = notes.length + 1, pos = matCoord(cx, cy);
       if (!badges.has(pos)) badges.set(pos, { x: cx - x, y: cy - y, id });
       notes.push({ name: id + ". " + pos + "  " + matShort(text), dest });
@@ -494,27 +530,27 @@ const IO = (() => {
         const tint = matTint(id);
         tintById.set(id, tint);
         if (!swatches.has(tint)) swatches.set(tint, []);
-        swatches.get(tint).push(TERRAIN_BY_ID[id]?.name || id);
+        swatches.get(tint)!.push(TERRAIN_BY_ID[id]?.name || id);
       }
       if (cell.difficult) symbols.set("difficult", { hatch: true, name: "Difficult ground" });
       if (cell.note) note(cx, cy, cell.note);
     }
-    const occupants = new Map(), footprints = [];
+    const occupants = new Map<string, MatOccupant>(), footprints: MatBounds[] = [];
     for (const o of objects) {
       const [ow, oh] = effSize(o), cx = Math.max(x, o.x), cy = Math.max(y, o.y);
       if (cx >= Math.min(x + w, o.x + ow) || cy >= Math.min(y + h, o.y + oh)) continue;
       if (ow > 1 || oh > 1) footprints.push({ x: o.x - x, y: o.y - y, w: ow, h: oh });
       // Repeat the key mark at the first visible square when the rest is on another sheet.
-      const key = keys.get(o.typeId), pos = matCoord(cx, cy);
+      const key = keys.get(o.typeId)!, pos = matCoord(cx, cy);
       symbols.set("object-" + o.typeId, key);
       if (!occupants.has(pos)) occupants.set(pos, { x: cx - x, y: cy - y, keys: [] });
-      occupants.get(pos).keys.push(key);
+      occupants.get(pos)!.keys.push(key);
       if (o.props?.label) note(cx, cy, o.props.label);
       if (CATALOG_BY_ID[o.typeId]?.dmOnly && o.props?.trapDC != null) note(cx, cy, key.name + " DC " + o.props.trapDC);
       if (isConnector(o) && o.props?.linkedLevelId) note(cx, cy, key.name, o.props.linkedLevelId);
     }
     for (const p of occupants.values()) if (p.keys.length > 2) note(x + p.x, y + p.y, p.keys.map((k) => k.name).join(", "));
-    const legend = [];
+    const legend: MatSymbol[] = [];
     for (const [tint, names] of swatches) {
       let line = "";
       for (const name of names) {
@@ -527,14 +563,14 @@ const IO = (() => {
     return Object.assign({}, bounds, { walls, marks, notes, legend, badges, occupants, footprints, tintById });
   }
   const MAT_WALL = { mark: "", name: "Wall" };
-  function matLayout(level, paper) {
+  function matLayout(level: Level, paper: string): MatLayoutSelf {
     const sheet = PAPERS[paper] || PAPERS.letter, width = sheet.w - MAT_MARGIN - MAT_LEFT - 12;
     const bottom = sheet.h - MAT_MARGIN - 66, room = bottom - MAT_TOP - 102;
-    const edgeIndex = new Map(), keys = matObjectKeys(level);
+    const edgeIndex = new Map<number, MatSymbol>(), keys = matObjectKeys(level);
     for (const e of level.edges) edgeIndex.set((e.y * (level.width + 1) + e.x) * 2 + (e.side === "w" ? 1 : 0), matEdge(e));
-    const section = (bounds) => matSection(level, bounds, edgeIndex, level.objects, keys);
+    const section = (bounds: MatBounds) => matSection(level, bounds, edgeIndex, level.objects, keys);
     const maxCols = Math.floor(width / MAT_MIN), maxRows = Math.floor((room - MAT_LINE * 4) / MAT_MIN);
-    let cell = MAT_MIN, sections = [];
+    let cell = MAT_MIN, sections: MatSection[] = [];
     if (level.width <= maxCols && level.height * MAT_MIN <= room) {
       const s = section({ x: 0, y: 0, w: level.width, h: level.height });
       const rows = Math.ceil((s.legend.length + s.notes.length) / 3);
@@ -555,7 +591,7 @@ const IO = (() => {
       });
       cell = Math.max(MAT_MIN, Math.min(...fits));
     }
-    const pages = [];
+    const pages: MatPage[] = [];
     sections.forEach((s, index) => {
       let offset = 0;
       const n = s.legend.length + s.notes.length;
@@ -569,13 +605,13 @@ const IO = (() => {
     return { sheet, cell, sections, pages, count: pages.length };
   }
 
-  function matPageFrame(c, sheet, title, subtitle, footer = "Print at 100% (actual size). This sheet is not to scale.") {
+  function matPageFrame(c: CanvasRenderingContext2D, sheet: PaperSheet, title: string, subtitle: string, footer = "Print at 100% (actual size). This sheet is not to scale.") {
     const x = MAT_MARGIN, width = sheet.w - 2 * x;
     c.fillStyle = "#161616"; c.font = "bold 65px serif"; c.fillText(title, x, x + 51, width);
     c.font = "33px sans-serif"; c.fillText(subtitle, x, x + 114, width);
     c.fillStyle = "#555"; c.font = "31px sans-serif"; c.fillText(footer, x, sheet.h - MAT_MARGIN, width);
   }
-  function matMark(c, key, x, y, size) {
+  function matMark(c: CanvasRenderingContext2D, key: Partial<MatSymbol>, x: number, y: number, size: number) {
     c.save(); c.translate(x, y); c.scale(size, size);
     c.lineWidth = 0.065; c.strokeStyle = "#222"; c.fillStyle = "white"; c.beginPath();
     if (key.tint) { c.fillStyle = key.tint; c.rect(-0.53, -0.4, 1.06, 0.8); }
@@ -598,17 +634,19 @@ const IO = (() => {
     }
     c.restore();
   }
-  function drawMatGrid(c, level, s, cell) {
+  function drawMatGrid(c: CanvasRenderingContext2D, level: Level, s: MatSection, cell: number) {
     const left = MAT_LEFT, top = MAT_TOP;
     c.save(); c.translate(left, top);
     c.font = "bold 32px sans-serif"; c.fillStyle = "#333"; c.textAlign = "center";
     for (let x = 0; x < s.w; x++) c.fillText(colName(s.x + x), (x + 0.5) * cell, -25);
     c.textAlign = "right"; c.textBaseline = "middle";
+    // @ts-expect-error fillText takes text, and the canvas turns the row number into its digits.
     for (let y = 0; y < s.h; y++) c.fillText(s.y + y + 1, -24, (y + 0.5) * cell);
     for (let y = 0; y < s.h; y++) for (let x = 0; x < s.w; x++) {
       const tile = level.cells[s.y + y][s.x + x];
       if (!tile) continue;
-      c.fillStyle = s.tintById.get(tile.terrainId); c.fillRect(x * cell, y * cell, cell, cell);
+      // matSection records a tint for every terrain id it meets in its bounds.
+      c.fillStyle = s.tintById.get(tile.terrainId)!; c.fillRect(x * cell, y * cell, cell, cell);
       if (tile.difficult) matMark(c, { hatch: true }, (x + 0.24) * cell, (y + 0.78) * cell, 36);
     }
     // One lightly hatched outline per object. Clip at the paper cut without inventing an end there.
@@ -629,6 +667,7 @@ const IO = (() => {
     c.stroke();
     c.strokeStyle = "#161616"; c.lineWidth = 8; c.lineCap = "square"; c.beginPath();
     for (const list of [s.walls, s.marks]) for (const e of list) {
+      // @ts-expect-error a boolean added to a number is 1 or 0: the edge runs one cell along its side.
       c.moveTo(e.x * cell, e.y * cell); c.lineTo((e.x + (e.side === "n")) * cell, (e.y + (e.side === "w")) * cell);
     }
     c.stroke();
@@ -638,14 +677,16 @@ const IO = (() => {
         (y + 0.5) * cell, Math.min(76, cell * (keys.length === 1 ? 0.55 : 0.33))));
     }
     c.font = "bold 26px sans-serif"; c.fillStyle = "#161616"; c.textAlign = "right";
+    // @ts-expect-error fillText takes text, and the canvas turns the note number into its digits.
     for (const b of s.badges.values()) c.fillText(b.id, (b.x + 1) * cell - 6, (b.y + 0.22) * cell);
     c.restore();
   }
   // map supplies display names only. A Player handout never draws a name from the map or its levels.
-  function drawMatPage(level, layout, index, map, levelIndex, player) {
+  function drawMatPage(level: Level, layout: MatLayoutSelf, index: number, map: MatTitles, levelIndex: number, player: boolean): HTMLCanvasElement {
     const { sheet, cell, sections, pages } = layout, p = pages[index], s = sections[p.section];
     const cv = document.createElement("canvas"); cv.width = sheet.w; cv.height = sheet.h;
-    const c = cv.getContext("2d"); c.fillStyle = "white"; c.fillRect(0, 0, cv.width, cv.height);
+    // A fresh canvas always gives a 2D context.
+    const c = cv.getContext("2d")!; c.fillStyle = "white"; c.fillRect(0, 0, cv.width, cv.height);
     const title = player ? "Player copy, level " + (levelIndex + 1) + " of " + map.levels.length : map.name + "  /  " + level.name + "  ·  DM copy";
     const cols = s.w === 1 ? "Column " + colName(s.x) : "Columns " + colName(s.x) + "–" + colName(s.x + s.w - 1);
     const rows = s.h === 1 ? "Row " + (s.y + 1) : "Rows " + (s.y + 1) + "–" + (s.y + s.h);
@@ -670,10 +711,10 @@ const IO = (() => {
     }
     return cv;
   }
-  function matPages(map, levelIndex, player, paper) {
+  function matPages(map: GridMap, levelIndex: number, player: boolean, paper: string) {
     const level = matLevel(map.levels[levelIndex], player), layout = matLayout(level, paper);
     const titles = { name: map.name, levels: map.levels.map(({ id, name, elevation }) => ({ id, name, elevation })) };
-    return { count: layout.count, layout, draw: (i) => drawMatPage(level, layout, i, titles, levelIndex, player) };
+    return { count: layout.count, layout, draw: (i: number) => drawMatPage(level, layout, i, titles, levelIndex, player) };
   }
 
   return { init, save, exportPng, noteChange: () => markDirty(), pickFile, loadText, loadFile, markClean, flushAutosave, peekAutosave, restoreAutosave, selfCheck, toJSON, fileName, isDirty: () => dirty,
@@ -689,7 +730,7 @@ function clearLinkHash() {
   try { history.replaceState(null, "", location.pathname + location.search); } catch (e) { try { if (location.hash) location.hash = ""; } catch (e2) { /* a locked-down host: leave it */ } }
 }
 /** Open the map a decoded share link stands for. The link text came from a stranger, so nothing from it is ever read as HTML: names and seeds only reach textContent. */
-function openSharedLink(res, keepOpenMap) {
+function openSharedLink(res: Extract<LinkDecoded, { ok: true }>, keepOpenMap?: boolean) {
   IO.flushAutosave(keepOpenMap); // flush first, so hadAutosave is true when this very call just wrote one
   const hadAutosave = !!IO.peekAutosave();
   Editor.setMap(Generators.mapFromLink(res.params));
@@ -708,12 +749,12 @@ function onLinkHashChange() {
   // A map that was just created, loaded or restored is clean, so it was never autosaved. Write it now (the untouched start-up map is the one exception: it is blank, and writing it would replace a real earlier autosave).
   UI.confirmBox("Open the shared map?", "It replaces the map you have open. Your current map stays in the autosave until you edit the new one.", "Open it", () => openSharedLink(res, !(Editor.state.map === startupMap && !IO.isDirty())));
 }
-let startupMap = null; // the blank map start() makes when nothing else was opened or restored
-function start(saved) {
+let startupMap: GridMap | null = null; // the blank map start() makes when nothing else was opened or restored
+function start(saved?: SavedState): void {
   UI.init();
-  Editor.init(document.getElementById("cv"));
+  Editor.init(document.getElementById("cv") as HTMLCanvasElement);
   IO.init();
-  let opened = false, badLink = null;
+  let opened = false, badLink: string | null = null;
   if (location.hash && location.hash !== "#") {
     const res = Generators.decodeLink(location.hash);
     clearLinkHash();

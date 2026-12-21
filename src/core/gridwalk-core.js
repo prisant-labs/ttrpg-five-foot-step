@@ -1,5 +1,0 @@
-// Hand-written re-exports of the four core modules, exactly the names the generated copy used to export. Goes away in T11 (types complete).
-export { SCHEMA_VERSION, GRID_FEET, DEFAULT_SIZE, MAX_SIZE, TERRAINS, TERRAIN_BY_ID, SETTINGS, SETTING_BY_ID, SETTING_GROUPS, CATALOG, CATALOG_BY_ID, CATEGORIES, COUNTERPART, getSetting, catalogFor, makeCell, makeLevel, makeMap, makeObject, makeEdge, DOOR_VARIANTS, WINDOW_VARIANTS, DOOR_STATES, inBounds, getCell, getEdge, setEdge, edgeValid, edgeKey, nearestEdge, effSize, objectAt, objectLayer, findObject, clampObject, feetBetween, measureSquares, measureFeet, radiusCells, ERASE_MODES, eraseTargets, eraseTargetAt, eraseIsEmpty, canonical, serialize, migrate, roundTripOk, edgeBlocksSight, edgeBlocksMove, castRay, flicker, levelBelow, locateObject, isConnector, clamp, clone, uid, playerView, creatureLabel, isAutoLabel } from "./model";
-export { Library } from "./library";
-export { createHistory } from "./history";
-export { Generators } from "./generators";

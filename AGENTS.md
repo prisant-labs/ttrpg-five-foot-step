@@ -1,15 +1,15 @@
 # Five Foot Step
 
-This file is the canonical agent instructions for the repo. `CLAUDE.md` only imports it. The product is Five Foot Step (repo `ttrpg-five-foot-step`). It was built under the working name Gridwalk, and some internal names keep it on purpose: the `gridwalk.*` localStorage keys (renaming them would orphan saved maps), the default generator seed `"gridwalk"` (renaming it would change every default map), the `window.Gridwalk` and `window.__gridwalk3d` test hooks, and the file name `gridwalk-core.js`. Use Five Foot Step in anything a person reads.
+This file is the canonical agent instructions for the repo. `CLAUDE.md` only imports it. The product is Five Foot Step (repo `ttrpg-five-foot-step`). It was built under the working name Gridwalk, and some internal names keep it on purpose: the `gridwalk.*` localStorage keys (renaming them would orphan saved maps), the default generator seed `"gridwalk"` (renaming it would change every default map), and the `window.Gridwalk` and `window.__gridwalk3d` test hooks. Use Five Foot Step in anything a person reads.
 
 Battle map editor with a first-person walkthrough, for a tabletop game master. The owner is a D&D DM, not a full-time engineer: explain trade-offs plainly and keep changes small and verifiable.
 
 ## Two apps in one repo
 
-- **Phase 1 editor** (`src/editor/`, with the data core in `src/core/`): the finished tool. Four of its nine sections (the data core) are ES modules in `src/core/`, the other five (`editor.js`, `render2d.js`, `raycaster.js`, `io.js`, `ui.js`) are ES modules in `src/editor/`, where `main.js` is the page's entry. Nothing is joined any more: `legacy/` holds no section (the folder goes in R1.5 S6). Vite builds them into `dist/` (an `index.html` and one JavaScript file in `assets/`, all relative paths). This is what gets used at the table, and what the website serves. It is no longer one self-contained file: the owner answered OD-12 on 2026-12-19 with "stop building the one-file copy", so the one-file build is gone. Do not add a framework or an external request to it, and no build step beyond the Vite build.
-- **The TypeScript side** (`src/`): the data core's TypeScript contract (`gridwalk-core.d.ts`), `nav.ts`, and the editor's entry module. The React, PixiJS and React Three Fiber app was retired in R1.3 F4 (nothing in it shipped). `three` stays for Bird's-eye.
+- **Phase 1 editor** (`src/editor/`, with the data core in `src/core/`): the finished tool. Four of its nine sections (the data core) are TypeScript modules in `src/core/`, the other five (`editor.ts`, `render2d.ts`, `raycaster.ts`, `io.ts`, `ui.ts`) are TypeScript modules in `src/editor/`, where `main.ts` is the page's entry. R1.6 converted all ten files from JavaScript, and the `.d.ts` stand-ins are gone. The modules import one another directly, with no build plugin and no re-export file, and the `legacy/` folder is gone (R1.5 S6). Vite builds them into `dist/` (an `index.html` and one JavaScript file in `assets/`, all relative paths). This is what gets used at the table, and what the website serves. It is no longer one self-contained file: the owner answered OD-12 on 2026-12-19 with "stop building the one-file copy", so the one-file build is gone. Do not add a framework or an external request to it, and no build step beyond the Vite build.
+- **The TypeScript side** (`src/`): the data core's shared types (`src/core/types.ts`), `nav.ts`, and the editor's entry module. The React, PixiJS and React Three Fiber app was retired in R1.3 F4 (nothing in it shipped). `three` stays for Bird's-eye.
 
-Both share one data core: the real ES modules `src/core/model.js`, `library.js`, `history.js` and `generators.js`. The editor's modules import from them, and `src/core/gridwalk-core.js` (four hand-written `export ... from` lines, deleted in T11) is the one door the tests reach them through.
+Both share one data core: the real TypeScript modules `src/core/model.ts`, `library.ts`, `history.ts` and `generators.ts`. The editor's modules import from them, and `src/core/index.ts` (it re-exports the four modules, `types.ts` and `nav.ts`) is the one door the tests reach them through: they import `../src/core`.
 
 ## Commands
 
@@ -39,18 +39,18 @@ Browser tests use Playwright. Either `npx playwright install chromium` once, or 
 ## Where things live
 
 ```
-src/core/model.js        schema, floors (TERRAINS), settings (SETTINGS), objects (CATALOG), migrate()
-src/core/library.js      prebuilt rooms and scenes (PREFABS) and their recipe language
-src/core/history.js      undo and redo as before/after ops
-src/editor/editor.js     tools, selection, clipboard, levels, prebuilt stamping  (was legacy/03-editor.js)
-src/editor/render2d.js   Canvas 2D: icons (ICONS), floor patterns, Tactical / Parchment / Painted styles
-src/editor/raycaster.js  first person: textures, sprites (SPRITES), doors, hazards
-src/core/generators.js   seeded map generators and sample maps
-src/editor/ui.js         panels, dialogs, shortcuts  (was legacy/07-ui.js)
-src/editor/io.js         save, load, export, autosave, the in-app self-check, start()  (was legacy/08-io.js)
-src/editor/main.js       the page's entry: window.Gridwalk and the call to start(), runs last
-index.html              the page's HTML and CSS; it loads src/editor/main.js, which imports src/editor/entry.js, a re-export hub the build fills in (R1.5 S6 deletes it)
-src/core/                the four core modules + gridwalk-core.js (re-exports) + hand-written types (gridwalk-core.d.ts) + nav.ts
+src/core/model.ts        schema, floors (TERRAINS), settings (SETTINGS), objects (CATALOG), migrate()
+src/core/library.ts      prebuilt rooms and scenes (PREFABS) and their recipe language
+src/core/history.ts      undo and redo as before/after ops
+src/editor/editor.ts     tools, selection, clipboard, levels, prebuilt stamping  (was legacy/03-editor.js)
+src/editor/render2d.ts   Canvas 2D: icons (ICONS), floor patterns, Tactical / Parchment / Painted styles
+src/editor/raycaster.ts  first person: textures, sprites (SPRITES), doors, hazards
+src/core/generators.ts   seeded map generators and sample maps
+src/editor/ui.ts         panels, dialogs, shortcuts  (was legacy/07-ui.js)
+src/editor/io.ts         save, load, export, autosave, the in-app self-check, start()  (was legacy/08-io.js)
+src/editor/main.ts       the page's entry: window.Gridwalk and the call to start(), runs last
+index.html              the page's HTML and CSS; it loads src/editor/main.ts, which imports the editor modules directly
+src/core/                the four core modules + index.ts (re-exports, the tests' door) + types.ts (the shared types) + nav.ts
 tests/                   vitest             e2e/            Playwright scripts
 e2e/serve.cjs            the local server every phase 1 browser script opens the editor from
 scripts/fp-ab.baseline   the one word or commit id that npm run fp-ab compares with
@@ -61,7 +61,7 @@ docs/                    FEATURES.md, ARCHITECTURE.md, SCHEMA.md, ROADMAP.md, TE
 ## Rules that must hold
 
 1. **No copyrighted or official D&D material.** No official art, logos, stat blocks or text. All art is generated in code. Creature names from the D&D System Reference Document or common folklore are fine as map labels; the owner accepted the current names on 2026-12-07. Do not add names the System Reference Document leaves out, such as beholder or mind flayer.
-2. **Saves stay loadable.** The format is schema v2 (`docs/SCHEMA.md`). Adding a floor, object, setting or prebuilt is a new id and needs no version bump. Changing the shape of saved data needs a `SCHEMA_VERSION` bump, one new `MIGRATIONS` entry, an update to `canonical()` and `gridwalk-core.d.ts`, and a migration test. Never edit an old migration.
+2. **Saves stay loadable.** The format is schema v2 (`docs/SCHEMA.md`). Adding a floor, object, setting or prebuilt is a new id and needs no version bump. Changing the shape of saved data needs a `SCHEMA_VERSION` bump, one new `MIGRATIONS` entry, an update to `canonical()` and the types in `src/core/types.ts`, and a migration test. Never edit an old migration.
 3. **Generators are deterministic.** Same setting, seed and options must give a byte-identical map. Use only the seeded stream (`g.r()`, `g.int`, `g.pick`); never `Math.random`, `Date` or `Math.sin`-style hashing. Do not change how an existing generator consumes random numbers unless asked: old seeds should keep their maps.
 4. **Walls live on cell edges** (`n` and `w` sides only), doors are edges, and floor next to empty space counts as a wall. Read "Rules that are easy to get wrong" in `docs/SCHEMA.md` before touching geometry.
 5. **Every edit is an op** through the history, so undo, redo and both renderers stay in step. Do not mutate the map directly from UI code.
@@ -80,7 +80,7 @@ The table in `docs/ROADMAP.md` ("Adding content") lists exactly which tables to 
 - Before calling something done: `npm run check` passes, and for anything visible you have looked at a screenshot. `docs/TESTING.md` says which command to run when, and what a green run does and does not prove.
 - Say what you verified and what you did not. The owner has tried and used the editor quite a bit (2026-12-19), but every browser run an agent makes is scripted, headless and drawn in software, and a change an agent makes has not been tried by a person until the owner tries it; do not claim otherwise.
 - Prefer porting behaviour from the phase 1 editor (`src/editor/` and `src/core/`) over inventing new behaviour elsewhere in `src/`. The phase 1 editor is the reference.
-- **New features go into phase 1 first** (decision D4, settled 2026-12-09 in `docs/TRANSITION.md`). Put their data logic in the shared core modules (`src/core/model.js`, `library.js`, `history.js`, `generators.js`), so the port gets it for free. Each exports the names other files use on its last line. UI and drawing code stays in the `src/editor/` modules. The React phase 2 app is gone; its backlog rows are closed or changed in scope.
+- **New features go into phase 1 first** (decision D4, settled 2026-12-09 in `docs/TRANSITION.md`). Put their data logic in the shared core modules (`src/core/model.ts`, `library.ts`, `history.ts`, `generators.ts`), so the port gets it for free. Each exports the names other files use on its last line. UI and drawing code stays in the `src/editor/` modules. The React phase 2 app is gone; its backlog rows are closed or changed in scope.
 - Keep `docs/ROADMAP.md` and `docs/SCHEMA.md` current when status or vocabulary changes.
 - **First person** (`docs/FIRST-PERSON.md`): every e2e script that screenshots first person pins detail first with `Gridwalk.Raycaster.setDetail('normal', { adapt: false, rows: 380 })` and waits for `Gridwalk.Raycaster.debug().fade === 0` before the screenshot. Normal detail must stay pixel-identical: run `npm run fp-ab` before and after any first-person change. The one exception is an art-only pull request (decision D12 in `docs/TRANSITION.md`): it lists what it redrew and attaches before and after screenshots at Normal and High. Detail and smooth scaling are browser preferences (`gridwalk.fpDetail`, `gridwalk.fpSmooth`), never map data. Drawing functions for textures and sprites use the 64-unit design grid `T`, never the buffer size `TS`, so they draw correctly at both sizes.
 

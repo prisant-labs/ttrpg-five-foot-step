@@ -66,7 +66,7 @@ const SHOTS = [
   { file: "fp-high-village.png", what: "first person at High detail, 720 rows, at the village start", max: FIRST_PERSON },
 ];
 
-// The first-person top line ("... 63 fps") is right-aligned at the same place in every first-person screenshot (#fpTop in legacy/head.html).
+// The first-person top line ("... 63 fps") is right-aligned at the same place in every first-person screenshot (#fpTop in index.html).
 // This box covers its fps digits, with room for a third digit. The pair comparison covers it in the first-person shots only.
 const FPS_BOX = { x0: 1364, y0: 264, x1: 1420, y1: 298 };
 function covered(png, box) {

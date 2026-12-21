@@ -1,7 +1,77 @@
 import { CATALOG, CATALOG_BY_ID, SETTINGS, TERRAINS, castRay, clamp, effSize, flicker, getCell, getEdge, getSetting, locateObject, makeEdge } from "../core/model";
 import { History } from "../core/history";
 import { Render2D } from "./render2d";
-import { Editor, IO } from "./entry";
+import { Editor } from "./editor";
+import { IO } from "./io";
+import type { Edge, EdgeSide, GridMap, Level, MapObject, Op, Setting } from "../core/types";
+import type { Painter, RaycasterApi, WalkStart } from "./types";
+
+type Ctx = CanvasRenderingContext2D;
+/** A seeded random stream: each call gives a number from 0 up to 1. */
+type Rand = () => number;
+/** A texture: one 32-bit pixel (ABGR) per texel. glow is set on a texture that has glowing texels, stored with alpha 200. */
+type Tex = Uint32Array<ArrayBuffer> & { glow?: boolean };
+/** The options a texture generator reads. GEN_OF and FLOOR_OF hold them as literals, and each generator reads the few it knows. */
+interface GenOpts { rows?: number; cols?: number; offset?: number; band?: number; moss?: number; h?: number; beams?: number; n?: number; s?: number; d?: string; peb?: number; pr?: number; gn?: number; bed?: number; soil?: number; inlay?: string; rough?: number }
+/** Draws one texture or sprite on the 64-unit grid. h is the High-only detail stream (null at 64 px, left out when a sprite is drawn straight into a context). */
+type TexFn = (c: Ctx, h?: Rand | null) => void;
+/** One generator of GEN: colours a and b, the texture's seeded stream r, options o, the detail stream h, and sf for a ceiling. */
+type GenFn = (c: Ctx, a: string, b: string, r: Rand, o: GenOpts, h?: Rand | null, sf?: boolean) => void;
+/** One ground kind of HI_NOISE: the High-only detail of GEN.noise. */
+type NoiseFn = (c: Ctx, h: Rand, o: GenOpts, sf?: boolean) => void;
+/** A glow layer: painted on its own canvas, then stored as texels with alpha 200. */
+type GlowFn = (c: Ctx) => void;
+/** The names of K, the sprite colours. The literal lacks the last four, which Object.assign adds right after it. */
+type KName = "wood" | "woodD" | "woodL" | "stone" | "stoneD" | "iron" | "ironL" | "gold" | "red" | "cloth" | "green" | "greenD" | "fire" | "fireL" | "sand" | "clay" | "hay" | "dark";
+/** The textures of one setting at one pixel size (textureSet). edge is indexed by edge code, floor by terrain id. */
+interface TexSet { list: Tex[]; edge: number[]; floor: Record<string, number>; sky: string[] | null; ceil: number; ripple: Map<number, Tex[]> }
+/** A standing figure in the level being drawn. sx and d are set for each frame before the sprite is drawn. */
+interface Sprite { x: number; y: number; tex: Tex; w: number; h: number; lift: number; bright: boolean; d: number; sx?: number }
+/** A flickering light's own samples of the light grid: which samples, how much each adds, and the swing. */
+interface Flicker { amount: number; phase: number; idx: Int32Array; val: Float32Array }
+/** A level prepared for drawing (prepareAt). rip is set right after the literal, so prepareAt's result always has it. */
+interface Prepared {
+  L: Level; w: number; h: number; ts: number; lr: number; set: TexSet; tex: Tex[]; floor: Int16Array; solid: Uint8Array; eN: Uint8Array; eW: Uint8Array;
+  light: Float32Array; base: Float32Array; flick: Flicker[]; isStatic: boolean; sprites: Sprite[]; conn: Map<number, MapObject>; hazard: Map<number, MapObject>;
+  sky: string[] | null; amb: number; tint: [number, number, number]; fog: [number, number, number]; dens: number; rip?: { idx: number; frames: Tex[] }[];
+}
+/** A door that is swinging, sliding or rising (startDoorAnim). o is how open it looks now. */
+interface Anim { key: string; level: string; x: number; y: number; side: EdgeSide; opening: boolean; from: number; to: number; t0: number; code: number; o: number; away: number }
+/** One leaf of a swinging door, as a segment in the world (leafSegs). */
+interface LeafSeg { ax: number; ay: number; bx: number; by: number; u0: number; u1: number; code: number; fa: number; k: number }
+/** The step controller for High (createStepper). */
+interface Stepper { index: number; push(cost: number, now: number): number; reset(i: number): void; setLadder(next: number[], i: number): void }
+interface StepperOpts { ladder: number[]; index?: number; budget?: number; dropAt?: number; window?: number; coolDown?: number; riseFactor?: number }
+/** Normal's step rule (createLegacyStepper). */
+interface LegacyStepper { index: number; push(cost: number): number }
+/** The entry measurement at High: frames seen so far, and the costs taken after the warm-up. */
+interface EntryMeasure { seen: number; costs: number[] }
+
+/** The members of Raycaster that only tests and the page's own hooks read, on top of what the other modules read (RaycasterApi). */
+interface RaycasterSelf extends RaycasterApi {
+  __abPrep(): void;
+  __abRows(rows: number): boolean;
+  __ts(id: string, size: number): Record<string, number>;
+  __sets64(): Record<string, string>;
+  __sets128(): Record<string, string>;
+  __noTexDetail(on: boolean): void;
+  lightAt(x: number, y: number): number;
+  doorAnims(): { key: string; opening: boolean; progress: number; away: number }[];
+  pinRipple(n?: number | null): void;
+  pinClock(ms?: number | null): void;
+  stepper: (o: StepperOpts) => Stepper;
+  legacyStepper: (o?: { ladder?: number[]; index?: number }) => LegacyStepper;
+  entryRung(lad: number[], index: number, cost: number, budget?: number): number;
+  ladderFor(level: string, viewH: number): number[];
+  debug(): Record<string, unknown>;
+  poke(o: Partial<{ x: number; y: number; a: number; pitch: number; vx: number; vy: number }>): unknown;
+  canStand(x: number, y: number): boolean;
+  renderOnce(): number;
+  use(): void;
+  interact(): void;
+  doorAhead(): (Edge & { dist: number }) | null;
+  hud(): { prompt: string; alert: string };
+}
 
 /* ======================================================================
    SECTION: RAYCASTER (first person)
@@ -13,7 +83,7 @@ import { Editor, IO } from "./entry";
    pixel; objects are billboards (standing) or floor decals (flat).
    Everything is drawn into one pixel buffer; textures are generated in code.
    ====================================================================== */
-const Raycaster = (() => {
+const Raycaster: RaycasterSelf = (() => {
   // T is the 64-unit design grid every drawing below uses. The pixel size of the texture buffers (TS) and the light samples per square (LR) depend on
   // the detail level; each prepared level stores both (lv.ts, lv.lr), and everything that samples a texture or the light grid reads them from there.
   const T = 64, WALL_H = 1.5, EYE = 0.92, FOV = 72 * Math.PI / 180, RADIUS = 0.22, RES = [220, 300, 380, 460];
@@ -25,7 +95,7 @@ const Raycaster = (() => {
   // indexed by edge code; the last five are barred door, curtain, archway, arrow slit, stained glass
   const OPAQUE = [0, 1, 0, 1, 1, 1, 0, 1, 0, 0, 1, 0, 1, 0, 0, 0], BLOCKS = [0, 1, 1, 1, 1, 1, 1, 1, 0, 0, 1, 1, 1, 0, 1, 1], IS_DOOR = [0, 0, 0, 1, 1, 1, 0, 0, 0, 0, 0, 1, 1, 0, 0, 0];
   // Fire-like lights flicker; the amount is the brightness swing either side of normal. Render-only, never saved. Unlisted lights hold steady.
-  const FIRE = 0.18, FLICKER = { torch: FIRE, brazier: FIRE, campfire: FIRE, fireplace: FIRE, bonfire: FIRE, fire: FIRE, candles: FIRE, chandelier: FIRE, forge: FIRE, lava: 0.06 };
+  const FIRE = 0.18, FLICKER: Record<string, number> = { torch: FIRE, brazier: FIRE, campfire: FIRE, fireplace: FIRE, bonfire: FIRE, fire: FIRE, candles: FIRE, chandelier: FIRE, forge: FIRE, lava: 0.06 };
   const DOOR_MS = 250; // how long a door takes to swing, slide or rise
   // A wood, iron, double or barred door swings on a hinge while it opens or closes (see drawLeaves), away from the player, hinged at the end where the 2D map draws
   // the hinge. Once open it is not drawn, as before. SWING is indexed by edge code. PULL: the hinge slides this far in as the leaf turns, so a leaf near 90 degrees
@@ -33,26 +103,26 @@ const Raycaster = (() => {
   const SWING = [0, 0, 0, 1, 1, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0], PULL = 0.05, FADE = 0.3;
   // Water, shallows and swamp ripple: RIPPLE_N prebuilt frames of each texture (frame 0 is the plain texture), one chosen by the frame time. Ice does not ripple.
   const RIPPLE_N = 6, RIPPLE_MS = 190, RIPPLE_IDS = ["water", "shallows", "swamp"];
-  let active = false, map = null, levelIndex = 0, lv = null, texSets = new Map();
+  let active = false, map: GridMap = null!, levelIndex = 0, lv: Prepared | null = null, texSets = new Map<string, TexSet>(); // map: set by enter() before anything reads it
   // The walked level is known by its id. Levels can move in the list or go away (an edit, undo or redo while walking), so levelIndex
   // is only where that id was last found; reconcile() finds it again after every edit. stale: an edit touched the walked level since it was prepared.
-  let levelId = null, stale = false;
+  let levelId: string | null = null, stale = false; // levelId: set by loadLevel(), together with lv
   // Motion state lives out here, not in lv, so the prepare() rebuild after a door toggle does not drop it.
   let reduceMotion = false, tNow = 0; // tNow: the time of the current frame in ms (the rAF timestamp); flicker and door animation both read it
-  const anims = [], animN = new Map(), animW = new Map(); // door animations; animN and animW index the ones on the level being drawn by edge number
+  const anims: Anim[] = [], animN = new Map<number, Anim>(), animW = new Map<number, Anim>(); // door animations; animN and animW index the ones on the level being drawn by edge number
   let aU = 0, aV = 0; // out-values of animHit()
   let ripplePin = -1, clockPin = -1; // test hooks: a ripple frame to hold (0 is the plain texture) or -1; a time in ms to hold the flicker and ripple clock at, or -1
   let leafPx = 0, leafNear = Infinity; // what the door leaves drew in the last frame: pixels, and the nearest depth among them (read through debug())
-  let wrap = null, cv = null, ctx = null, hudTop = null, hudPrompt = null, mini = null, miniBase = null;
-  let W = 0, H = 0, img = null, pix = null, depth = null, focal = 1, resIdx = 2; // resIdx: the step of the ladder below that the view is drawn at
+  let wrap: HTMLDivElement | null = null, cv: HTMLCanvasElement | null = null, ctx: Ctx = null!, hudTop: HTMLDivElement = null!, hudPrompt: HTMLDivElement | null = null, mini: HTMLCanvasElement = null!, miniBase: HTMLCanvasElement | null = null; // ctx, hudTop, hudPrompt, mini: set by build()
+  let W = 0, H = 0, img: ImageData = null!, pix: Uint32Array = null!, depth: Float32Array = null!, focal = 1, resIdx = 2; // img, pix, depth: set by setResolution(), which enter() runs before the first frame // resIdx: the step of the ladder below that the view is drawn at
   const P = { x: 0, y: 0, a: 0, pitch: 0, vx: 0, vy: 0 };
-  const keys = {};
-  let locked = false, passDoors = false, ghost = false, releasing = false, hudMouse = null, raf = 0, last = 0, fps = 60, dragLook = null, fade = 0, alertUntil = 0, lastHazard = null, note = "", noteUntil = 0, hudAlert = null;
+  const keys: Record<string, boolean> = {};
+  let locked = false, passDoors = false, ghost = false, releasing = false, hudMouse: HTMLDivElement | null = null, raf = 0, last = 0, fps = 60, dragLook: { x: number; y: number } | null = null, fade = 0, alertUntil = 0, lastHazard: MapObject | null = null, note = "", noteUntil = 0, hudAlert: HTMLDivElement | null = null; // hudAlert: set by build()
   // Mouse look: "drag" (hold a button on the view and drag; no capture; the default since 2026-12-11) or "lock" (the pointer is captured). A browser
   // preference (gridwalk.fpMouse) that the Walk bar sets, never map data. looked: a drag has turned the view since this walk began.
-  let mouseMode = "drag", looked = false, hudHelp = null;
-  const mixc = (a, b, t) => Render2D.mix(a, b, t);
-  function prng(seed) { let s = (seed | 0) || 1; return () => { s ^= s << 13; s ^= s >>> 17; s ^= s << 5; return ((s >>> 0) % 1000003) / 1000003; }; }
+  let mouseMode: "drag" | "lock" = "drag", looked = false, hudHelp: HTMLDivElement = null!; // hudHelp: set by build(), just before applyMouseText() reads it
+  const mixc = (a: string, b: string, t: number) => Render2D.mix(a, b, t);
+  function prng(seed: number): Rand { let s = (seed | 0) || 1; return () => { s ^= s << 13; s ^= s >>> 17; s ^= s << 5; return ((s >>> 0) % 1000003) / 1000003; }; }
 
   /* ---------------- detail level and resolution steps ----------------
      The view is drawn at a number of rows from a ladder of steps and stretched to fit the screen. Normal uses RES, the four
@@ -66,19 +136,19 @@ const Raycaster = (() => {
   // the step the original rule would keep. RISE: a step up must be predicted to fit in this share of the budget, well clear of DROP.
   const BUDGET = 10, DROP = 13, RISE = 0.75;
   let noTexDetail = false; // test hook only (__noTexDetail): forces the High-only texture detail stream off, as Normal and the 128 px fallback get it
-  let detail = "high", adapt = true, pinRows = 0, smooth = false, ladder = RES, stepper = null, entry = null, loweredSaid = false;
-  const median = (a) => { const s = a.slice().sort((x, y) => x - y), n = s.length; return n % 2 ? s[(n - 1) / 2] : (s[n / 2 - 1] + s[n / 2]) / 2; };
+  let detail: "normal" | "high" = "high", adapt = true, pinRows = 0, smooth = false, ladder = RES, stepper: Stepper | null = null, entry: EntryMeasure | null = null, loweredSaid = false;
+  const median = (a: number[]) => { const s = a.slice().sort((x, y) => x - y), n = s.length; return n % 2 ? s[(n - 1) / 2] : (s[n / 2 - 1] + s[n / 2]) / 2; };
   /** The ladder for a detail level. High: RES_HIGH below the view's height, then the height itself (rounded, at most FULL_MAX, at least the first step). */
-  function ladderFor(level, viewH) {
+  function ladderFor(level: string, viewH: number) {
     if (level !== "high") return RES;
     const full = Math.max(RES[0], Math.min(FULL_MAX, Math.round(viewH) || 0));
     return RES_HIGH.filter((r) => r < full).concat(full);
   }
   /** The index of the highest step at or below rows, or 0. */
-  const stepAtOrBelow = (lad, rows) => { let i = 0; while (i + 1 < lad.length && lad[i + 1] <= rows) i++; return i; };
+  const stepAtOrBelow = (lad: number[], rows: number) => { let i = 0; while (i + 1 < lad.length && lad[i + 1] <= rows) i++; return i; };
   /** Entry measurement: the highest step whose predicted cost fits in the budget, or the lowest step if none does.
       Cost follows pixel count, so a step's cost is predicted as cost * (its rows / the current rows) squared. */
-  function entryRung(lad, index, cost, budget = BUDGET) {
+  function entryRung(lad: number[], index: number, cost: number, budget = BUDGET) {
     let best = 0;
     for (let i = 0; i < lad.length; i++) if (cost * (lad[i] / lad[index]) ** 2 <= budget) best = i;
     return best;
@@ -87,10 +157,10 @@ const Raycaster = (() => {
       push(costMs, nowMs) returns the new step index when it moves one step, or -1. It acts only on a full window of costs and clears the window after
       any move. Down: the median cost is over dropAt. Up: the next step's predicted cost fits in riseFactor * budget, and coolDown ms have passed since the
       last drop, so it does not flip back and forth. */
-  function createStepper({ ladder: lad, index = 0, budget = BUDGET, dropAt = DROP, window: size = 30, coolDown = 5000, riseFactor = RISE }) {
-    const costs = []; let lastDrop = -Infinity;
-    const fit = (i) => Math.max(0, Math.min(lad.length - 1, i | 0));
-    const st = {
+  function createStepper({ ladder: lad, index = 0, budget = BUDGET, dropAt = DROP, window: size = 30, coolDown = 5000, riseFactor = RISE }: StepperOpts): Stepper {
+    const costs: number[] = []; let lastDrop = -Infinity;
+    const fit = (i: number) => Math.max(0, Math.min(lad.length - 1, i | 0));
+    const st: Stepper = {
       index: fit(index),
       push(cost, now) {
         costs.push(cost); if (costs.length > size) costs.shift();
@@ -107,9 +177,9 @@ const Raycaster = (() => {
   }
   /** Normal's step rule, exactly as first person always had it: down one step after 26 frames in a row over 13 ms, up one step after
       241 frames in a row under 5 ms. Pure, like createStepper. One instance lives for the page, so the step carries over between entries. */
-  function createLegacyStepper({ ladder: lad = RES, index = 2 } = {}) {
+  function createLegacyStepper({ ladder: lad = RES, index = 2 }: { ladder?: number[]; index?: number } = {}): LegacyStepper {
     let slow = 0, fast = 0;
-    const st = {
+    const st: LegacyStepper = {
       index: Math.max(0, Math.min(lad.length - 1, index | 0)),
       push(cost) {
         if (cost > 13) { slow++; fast = 0; } else if (cost < 5) { fast++; slow = 0; } else { slow = 0; fast = 0; }
@@ -125,11 +195,11 @@ const Raycaster = (() => {
   /* ---------------- procedural textures ---------------- */
   /** One texture, size x size pixels (default T). The drawing is made on the 64-unit grid and the context is scaled to the real size,
       so a 128 px texture is the same picture with cleaner edges and finer noise, plus the High-only detail a drawing function adds when it is given a second argument (#45). */
-  function texFrom(draw, amt, seed, glow, size, detail) {
+  function texFrom(draw: TexFn, amt: number, seed: number, glow: GlowFn | null | undefined, size?: number, detail?: boolean): Tex {
     if (noTexDetail) detail = false;
     const S = size || T, k = S / T;
     const c0 = document.createElement("canvas"); c0.width = c0.height = S;
-    const c = c0.getContext("2d", { willReadFrequently: true });
+    const c = c0.getContext("2d", { willReadFrequently: true })!; // a canvas just made always has a 2d context
     if (k !== 1) c.scale(k, k);
     // High-only detail (#45): a drawing function that takes a second argument gets a stream of its own, derived from the texture's seed, at
     // 128 px and null at 64 px. The detail never reads the base stream, so the base picture is the same at both sizes.
@@ -138,11 +208,11 @@ const Raycaster = (() => {
     if (amt) for (let i = 0; i < p.length; i += 4) { if (!p[i + 3]) continue; const n = (r() - 0.5) * amt; p[i] += n; p[i + 1] += n; p[i + 2] += n; }
     if (glow) { // glowing texels: painted on their own layer, stored with alpha 200
       const g0 = document.createElement("canvas"); g0.width = g0.height = S;
-      const gc = g0.getContext("2d", { willReadFrequently: true }); if (k !== 1) gc.scale(k, k); glow(gc);
+      const gc = g0.getContext("2d", { willReadFrequently: true })!; if (k !== 1) gc.scale(k, k); glow(gc);
       const q = gc.getImageData(0, 0, S, S).data;
       for (let i = 0; i < p.length; i += 4) if (q[i + 3] >= 128 && p[i + 3] >= 128) { p[i] = q[i]; p[i + 1] = q[i + 1]; p[i + 2] = q[i + 2]; p[i + 3] = 200; }
     }
-    const out = new Uint32Array(d.data.buffer.slice(0));
+    const out: Tex = new Uint32Array(d.data.buffer.slice(0));
     if (glow) out.glow = true;
     return out;
   }
@@ -151,9 +221,9 @@ const Raycaster = (() => {
      Contrast stays low because the raycaster has no mipmaps, and 1 px lines with high contrast would sparkle at a distance: alpha about .3 or less
      on stone, wood and cloth (mostly under .2; the chipped corner is .5 of the joint colour, a shade darker than the stone), and up to .4 on the metal fittings (brass, iron, bronze), where the mark is only a lighter or
      darker shade of the same metal. Tones are the texture's own colours darkened or lightened, plus the brass and iron the doors already use. */
-  const q2 = (v) => Math.round(v * 2) / 2;
+  const q2 = (v: number) => Math.round(v * 2) / 2;
   /** n grain lines of one unit across and a few units long, inside the rectangle, along its long axis (vert: up and down). */
-  const hiLines = (c, h, x, y, w, hh, n, col, vert) => {
+  const hiLines = (c: Ctx, h: Rand, x: number, y: number, w: number, hh: number, n: number, col: string, vert?: boolean) => {
     c.fillStyle = col;
     for (let i = 0; i < n; i++) {
       if (vert) { const len = Math.min(hh, 5 + h() * hh * 0.7); c.fillRect(q2(x + h() * (w - 1)), q2(y + h() * (hh - len)), 1, len); }
@@ -161,34 +231,35 @@ const Raycaster = (() => {
     }
   };
   /** A half-unit edge light on the top and left of a rectangle and edge shade on the bottom and right, inside it. */
-  const hiBevel = (c, x, y, w, hh, la, da) => {
+  const hiBevel = (c: Ctx, x: number, y: number, w: number, hh: number, la: number, da: number) => {
     c.fillStyle = "rgba(255,255,255," + la + ")"; c.fillRect(x, y, w, 0.5); c.fillRect(x, y, 0.5, hh);
     c.fillStyle = "rgba(0,0,0," + da + ")"; c.fillRect(x, y + hh - 0.5, w, 0.5); c.fillRect(x + w - 0.5, y, 0.5, hh);
   };
   /** A nail head or rivet: a one-unit dark dot, centred on x, y. It has no glint: a half-unit glint is one texel and blinks as the camera moves. */
-  const hiRivet = (c, x, y) => {
+  const hiRivet = (c: Ctx, x: number, y: number) => {
     c.fillStyle = "rgba(0,0,0,.3)"; c.fillRect(x - 0.5, y - 0.5, 1, 1);
   };
   /* Part 2 (#45) helpers for the cave, forest, cobble, water and ceiling generators. They follow the same rules: a mark is a whole unit wide or broader, alpha is low
      (0.16 or less; on ceilings, which are seen at grazing angles where a thin mark would blink, 0.1 or less, except 0.14 on the vault's joints), and a mark takes only black, white or the texture's own colours. */
   /** n one-unit specks, dark with alpha da and light with alpha la, inside the rectangle. */
-  const hiGrit = (c, h, x, y, w, hh, n, da, la) => {
+  const hiGrit = (c: Ctx, h: Rand, x: number, y: number, w: number, hh: number, n: number, da: number, la: number) => {
     for (let i = 0; i < n; i++) { c.fillStyle = h() < 0.55 ? "rgba(0,0,0," + da + ")" : "rgba(255,255,255," + la + ")"; c.fillRect(q2(x + h() * (w - 1)), q2(y + h() * (hh - 1)), 1, 1); }
   };
   /** n soft blots of two to six units, dark or light: broad, so they survive minification. */
-  const hiBlots = (c, h, n, al, big) => {
+  const hiBlots = (c: Ctx, h: Rand, n: number, al: number, big?: number) => {
     for (let i = 0; i < n; i++) { c.fillStyle = (h() < 0.5 ? "rgba(0,0,0," : "rgba(255,255,255,") + al + ")"; c.beginPath(); c.ellipse(3 + h() * (T - 6), 3 + h() * (T - 6), 1 + h() * (big || 2), 1 + h() * (big || 2) * 0.7, h() * 3, 0, 7); c.fill(); }
   };
   /** A dome over the ellipse at cx, cy: lit toward the upper left, shaded toward the edge. */
-  const hiDome = (c, cx, cy, rx, ry, rot, la, da) => {
+  const hiDome = (c: Ctx, cx: number, cy: number, rx: number, ry: number, rot: number, la: number, da: number) => {
     const g = c.createRadialGradient(cx - rx * 0.35, cy - ry * 0.4, 0, cx, cy, Math.max(rx, ry) * 1.15);
     g.addColorStop(0, "rgba(255,255,255," + la + ")"); g.addColorStop(0.55, "rgba(255,255,255,0)"); g.addColorStop(1, "rgba(0,0,0," + da + ")");
     c.fillStyle = g; c.beginPath(); c.ellipse(cx, cy, rx, ry, rot, 0, 7); c.fill();
   };
   /** A one-unit wavy line from x, y, l long, bulging by bump. */
-  const hiWave = (c, x, y, l, bump, col) => { c.strokeStyle = col; c.lineWidth = 1; c.beginPath(); c.moveTo(x, y); c.quadraticCurveTo(x + l / 2, y - bump, x + l, y); c.stroke(); };
+  const hiWave = (c: Ctx, x: number, y: number, l: number, bump: number, col: string) => { c.strokeStyle = col; c.lineWidth = 1; c.beginPath(); c.moveTo(x, y); c.quadraticCurveTo(x + l / 2, y - bump, x + l, y); c.stroke(); };
   /** Detail for GEN.noise, by its option d (grit when there is none). sf: a ceiling, which keeps to a few broad, faint marks. */
-  const HI_NOISE = {
+  type NoiseName = "grit" | "blades" | "clumps" | "leaves" | "straw" | "sand" | "snow" | "mud";
+  const HI_NOISE: Record<NoiseName, NoiseFn> = {
     grit(c, h, o, sf) {
       hiGrit(c, h, 0, 0, T, T, sf ? 24 : (o.gn || 70), sf ? 0.06 : 0.1, sf ? 0.04 : 0.07); hiBlots(c, h, sf ? 8 : 6, 0.05);
       for (let i = sf ? 0 : (o.peb || 0); i > 0; i--) { const pr = (o.pr || 1) + h() * (o.pr || 1) * 0.8; hiDome(c, 3 + h() * (T - 6), 3 + h() * (T - 6), pr + 0.5, pr, h() * 3, 0.1, 0.14); }
@@ -214,7 +285,8 @@ const Raycaster = (() => {
       hiGrit(c, h, 0, 0, T, T, 36, 0.09, 0.05);
     },
   };
-  const GEN = {
+  type GenName = "paper" | "blocks" | "hall" | "vaulted" | "fungal" | "spores" | "flowstone" | "stalactites" | "planks" | "timber" | "noise" | "cobble" | "trunks" | "strata" | "water";
+  const GEN: Record<GenName, GenFn> = {
     paper(c, a, b, r, o, h) {
       c.fillStyle = a; c.fillRect(0, 0, T, T);
       for (let x = 0; x < T; x += 16) {
@@ -325,7 +397,7 @@ const Raycaster = (() => {
     flowstone(c, a, b, r, o, h) { // limestone curtains that taper and wander down the wall, over darker rock
       c.fillStyle = mixc(b, "#000000", 0.25); c.fillRect(0, 0, T, T);
       for (let i = 0; i < 70; i++) { c.fillStyle = mixc(b, a, r() * 0.35); const sz = 2 + r() * 5; c.fillRect(r() * T, T * 0.45 + r() * T * 0.55, sz, sz * 0.7); }
-      const st = [], drape = (x0, w0, len, col) => { // one curtain, drawn in short steps so it narrows and drifts
+      const st: [number, number, number][] = [], drape = (x0: number, w0: number, len: number, col: string) => { // one curtain, drawn in short steps so it narrows and drifts
         let x = x0;
         for (let y = 0; y < len; y += 3) {
           const k = y / len, w = Math.max(1.5, w0 * (1 - 0.65 * k * k));
@@ -428,7 +500,7 @@ const Raycaster = (() => {
       c.fillStyle = a; c.fillRect(0, 0, T, T);
       for (let i = 0; i < (o.n || 80); i++) { c.fillStyle = mixc(a, b, r()); c.globalAlpha = 0.55; const s = 1 + r() * (o.s || 5); c.fillRect(r() * T, r() * T, s, s); }
       c.globalAlpha = 1;
-      if (h) { c.save(); HI_NOISE[o.d || "grit"](c, h, o, sf); c.restore(); } // fine grit, or the kind of ground o.d names
+      if (h) { c.save(); HI_NOISE[(o.d || "grit") as NoiseName](c, h, o, sf); c.restore(); } // fine grit, or the kind of ground o.d names
     },
     cobble(c, a, b, r, o, h) {
       c.fillStyle = b; c.fillRect(0, 0, T, T);
@@ -453,12 +525,12 @@ const Raycaster = (() => {
       c.fillStyle = mixc(a, "#000000", 0.35); c.fillRect(0, 0, T, T);
       for (let i = 0; i < 90; i++) { c.fillStyle = mixc(a, r() < 0.5 ? "#000000" : "#9fd08c", r() * 0.4); c.globalAlpha = 0.7; const s = 3 + r() * 7; c.fillRect(r() * T, r() * T * 0.8, s, s); }
       c.globalAlpha = 1;
-      const tk = [];
+      const tk: [number, number][] = [];
       for (let x = 2; x < T; x += 12 + ((r() * 8) | 0)) { const w = 4 + ((r() * 5) | 0); c.fillStyle = b; c.fillRect(x, 0, w, T); c.fillStyle = "rgba(255,255,255,.1)"; c.fillRect(x, 0, 1, T); c.fillStyle = "rgba(0,0,0,.25)"; c.fillRect(x + w - 1, 0, 1, T); tk.push([x, w]); }
       c.fillStyle = mixc(a, "#000000", 0.5); c.fillRect(0, T - 6, T, 6);
       if (h) { // leaf dapples between the trunks, bark grooves and now and then a knot on each trunk, and litter on the ground
         c.save();
-        const onTrunk = (x) => tk.some(([tx, tw]) => x > tx - 2 && x < tx + tw + 1);
+        const onTrunk = (x: number) => tk.some(([tx, tw]) => x > tx - 2 && x < tx + tw + 1);
         for (let i = 0; i < 44; i++) { const x = q2(h() * (T - 3)), y = q2(h() * T * 0.78); c.fillStyle = h() < 0.5 ? "rgba(0,0,0,.1)" : "rgba(159,208,140,.09)"; if (!onTrunk(x)) c.fillRect(x, y, 2, 2); }
         for (const [x, w] of tk) {
           for (let i = 1 + ((w / 3) | 0); i > 0; i--) { const len = 8 + h() * 16; c.fillStyle = "rgba(0,0,0,.14)"; c.fillRect(q2(x + 1 + h() * (w - 3)), q2(h() * (T - 6 - len)), 1, len); }
@@ -496,11 +568,11 @@ const Raycaster = (() => {
         if (o.d === "ice") {
           for (let i = 0; i < 4; i++) {
             let x = h() * T, y = 0; const pl = [[x, y]]; while (y < T) { x += (h() - 0.5) * 8; y += 5 + h() * 8; pl.push([x, y]); }
-            for (const [col, dx] of [["rgba(0,0,0,.1)", 1], ["rgba(255,255,255,.14)", 0]]) { c.strokeStyle = col; c.lineWidth = 1; c.beginPath(); pl.forEach(([px, py], j) => (j ? c.lineTo(px + dx, py) : c.moveTo(px + dx, py))); c.stroke(); }
+            for (const [col, dx] of [["rgba(0,0,0,.1)", 1], ["rgba(255,255,255,.14)", 0]] as [string, number][]) { c.strokeStyle = col; c.lineWidth = 1; c.beginPath(); pl.forEach(([px, py], j) => (j ? c.lineTo(px + dx, py) : c.moveTo(px + dx, py))); c.stroke(); }
           }
           hiGrit(c, h, 0, 0, T, T, 30, 0.06, 0.1); hiBlots(c, h, 8, 0.05, 4);
         } else {
-          for (const [x, y] of wv) for (const [dy, col] of [[-1.5, "rgba(255,255,255,.1)"], [2, "rgba(0,0,0,.1)"]]) {
+          for (const [x, y] of wv) for (const [dy, col] of [[-1.5, "rgba(255,255,255,.1)"], [2, "rgba(0,0,0,.1)"]] as [number, string][]) {
             c.strokeStyle = col; c.lineWidth = 1; c.beginPath(); c.moveTo(x, y + dy); c.quadraticCurveTo(x + 6, y - 4 + dy, x + 12, y + dy); c.quadraticCurveTo(x + 18, y + 4 + dy, x + 24, y + dy); c.stroke();
           }
           hiBlots(c, h, 6, 0.05, 4);
@@ -514,7 +586,7 @@ const Raycaster = (() => {
       }
     },
   };
-  const GEN_OF = { // setting.textures3d gen names -> generator and options
+  const GEN_OF: Record<string, [GenName, GenOpts]> = { // setting.textures3d gen names -> generator and options
     giant_block: ["blocks", { rows: 2, cols: 1, offset: 32 }],
     wallpaper: ["paper", {}],
     stone_block: ["blocks", { rows: 4, cols: 2 }], brick: ["blocks", { rows: 8, cols: 4 }], carved_stone: ["blocks", { rows: 2, cols: 1, band: 1 }], overgrown_stone: ["blocks", { rows: 4, cols: 2, moss: 1 }],
@@ -522,11 +594,11 @@ const Raycaster = (() => {
     rough: ["noise", { n: 110, s: 6 }], packed_dirt: ["noise", { n: 90, s: 4 }], forest_floor: ["noise", { n: 150, s: 3 }], canopy: ["noise", { n: 170, s: 7 }], cobble: ["cobble", {}], sky: ["noise", {}],
     thicket: ["trunks", {}], cliff: ["strata", {}], sandstone: ["strata", { n: 5 }], ice_wall: ["blocks", { rows: 3, cols: 2 }], cave_rock: ["strata", { n: 9, rough: 1 }], fungal: ["fungal", {}], spores: ["spores", {}], flowstone: ["flowstone", {}], stalactites: ["stalactites", {}], dwarven_hall: ["hall", {}], vaulted: ["vaulted", {}], marble_wall: ["blocks", { rows: 2, cols: 1, band: 1 }],
   };
-  const FLOOR_OF = { stone: ["blocks", { rows: 2, cols: 2, offset: 0 }], cobblestone: ["cobble", {}], dirt: ["noise", { n: 90, s: 4, peb: 4 }], grass: ["noise", { n: 170, s: 3, d: "blades" }], wood_planks: ["planks", { h: 1 }], water: ["water", {}], mud: ["noise", { n: 60, s: 8, d: "mud" }], rubble: ["noise", { n: 45, s: 10, peb: 12, pr: 2.5 }],
+  const FLOOR_OF: Record<string, [GenName, GenOpts]> = { stone: ["blocks", { rows: 2, cols: 2, offset: 0 }], cobblestone: ["cobble", {}], dirt: ["noise", { n: 90, s: 4, peb: 4 }], grass: ["noise", { n: 170, s: 3, d: "blades" }], wood_planks: ["planks", { h: 1 }], water: ["water", {}], mud: ["noise", { n: 60, s: 8, d: "mud" }], rubble: ["noise", { n: 45, s: 10, peb: 12, pr: 2.5 }],
     sand: ["noise", { n: 120, s: 3, d: "sand" }], snow: ["noise", { n: 60, s: 5, d: "snow" }], ice: ["water", { d: "ice" }], marble: ["blocks", { rows: 1, cols: 1, offset: 0 }], tile: ["blocks", { rows: 4, cols: 4, offset: 0 }], carpet: ["noise", { n: 200, s: 2, gn: 110 }],
     brick: ["blocks", { rows: 8, cols: 4 }], gravel: ["cobble", { d: "gravel" }], moss: ["noise", { n: 170, s: 3, d: "clumps" }], swamp: ["water", { d: "swamp" }], shallows: ["water", { bed: 1 }], basalt: ["blocks", { rows: 2, cols: 2, offset: 0 }], ash: ["noise", { n: 100, s: 4, gn: 90 }],
     farmland: ["planks", { h: 1, n: 5, soil: 1 }], cave: ["noise", { n: 110, s: 6, peb: 6 }], leaves: ["noise", { n: 190, s: 4, d: "leaves" }], straw: ["noise", { n: 200, s: 3, d: "straw" }] };
-  const GLOW = { // glow layers drawn over some wall and ceiling textures
+  const GLOW: Record<string, (c: Ctx, r: Rand) => void> = { // glow layers drawn over some wall and ceiling textures
     fungal(c, r) { // clusters of shelf fungus: a bright cap edge over a softer body
       for (let k = 0; k < 4; k++) {
         const x0 = 6 + r() * 50, y0 = 12 + r() * 44, hue = r() < 0.7 ? ["#7ff2cf", "#3fae95"] : ["#c3a2ff", "#7c5fc4"];
@@ -542,14 +614,14 @@ const Raycaster = (() => {
       for (let i = 0; i < 22; i++) { c.fillStyle = r() < 0.75 ? "#8ff7d8" : "#c9adff"; const s = r() < 0.2 ? 2 : 1; c.fillRect(r() * T, r() * T, s, s); }
     },
   };
-  const glowOf = (spec, seed) => { if (!GLOW[spec]) return null; const r = prng(seed + 101); return (c) => GLOW[spec](c, r); };
-  function genTex(spec, colors, seed, soft) { // soft: a ceiling, which takes the High-only detail in a broad, faint form (#45 part 2)
+  const glowOf = (spec: string, seed: number): GlowFn | null => { if (!GLOW[spec]) return null; const r = prng(seed + 101); return (c) => GLOW[spec](c, r); };
+  function genTex(spec: string, colors: string[], seed: number, soft?: boolean): TexFn { // soft: a ceiling, which takes the High-only detail in a broad, faint form (#45 part 2)
     const [kind, o] = GEN_OF[spec] || ["noise", {}], r = prng(seed);
     return (c, h) => GEN[kind](c, colors[0], colors[1], r, o, h, soft);
   }
   /** RIPPLE_N frames of a water texture: frame 0 is the texture itself, the others shift its rows and columns by a wave that moves from frame to frame. The shifts wrap,
       so the tile still joins its neighbours, and they are whole texels, so no per-pixel trigonometry happens while drawing. */
-  function rippleFrames(base, S) {
+  function rippleFrames(base: Tex, S: number) {
     const frames = [base], A = 1.1 * S / T, TAU = Math.PI * 2;
     for (let k = 1; k < RIPPLE_N; k++) {
       const ph = TAU * k / RIPPLE_N, out = new Uint32Array(S * S), shx = new Int32Array(S), shy = new Int32Array(S);
@@ -564,12 +636,12 @@ const Raycaster = (() => {
   }
   /** All textures for one setting at one pixel size: index 0 wall, 1 ceiling, 2.. doors and windows, then one floor per terrain.
       Every call builds fresh drawing closures, because several textures share one seeded stream (wall, window, secret door). */
-  function textureSet(setting, size) {
+  function textureSet(setting: Setting, size: number): TexSet {
     const key = setting.settingId + "@" + size;
     let s = texSets.get(key);
     if (s) return s;
     const t3 = setting.textures3d, wallDraw = genTex(t3.wall.gen, t3.wall.colors, 11), doorC = setting.wallPalette.door, doorD = mixc(doorC, "#000000", 0.45);
-    const woodDoor = (c, h) => {
+    const woodDoor = (c: Ctx, h?: Rand | null) => {
       GEN.planks(c, mixc(doorC, "#ffffff", 0.12), doorD, prng(3), { n: 4 }, h); c.fillStyle = "#2b2d33"; c.fillRect(0, 8, T, 4); c.fillRect(0, 50, T, 4); c.fillRect(0, 0, 2, T); c.fillRect(T - 2, 0, 2, T); c.fillStyle = "#c9a23a"; c.fillRect(50, 30, 5, 6);
       if (h) { // High: the iron straps are bevelled and riveted, the lock plate has a keyhole, and the foot of the door is scuffed
         c.save();
@@ -580,8 +652,8 @@ const Raycaster = (() => {
         c.restore();
       }
     };
-    const list = [], add = (draw, amt, seed, glow) => list.push(texFrom(draw, amt, seed, glow, size, true)) - 1;
-    s = { list, edge: [], floor: {}, sky: t3.ceiling.gen === "sky" ? t3.ceiling.colors : null };
+    const list: Tex[] = [], add = (draw: TexFn, amt: number, seed: number, glow?: GlowFn | null) => list.push(texFrom(draw, amt, seed, glow, size, true)) - 1;
+    s = { list, edge: [] as number[], floor: {}, sky: t3.ceiling.gen === "sky" ? t3.ceiling.colors : null } as TexSet; // ceil and ripple are set below, before anything reads them
     const wallGlow = glowOf(t3.wall.gen, 11);
     s.edge[E_WALL] = add(wallDraw, 14, 1, wallGlow);
     s.ceil = add(t3.ceiling.gen === "sky" ? genTex("beams", [mixc(t3.wall.colors[1], "#ffffff", 0.15), t3.wall.colors[1]], 17, true) : genTex(t3.ceiling.gen, t3.ceiling.colors, 17, true), 12, 2, t3.ceiling.gen === "sky" ? null : glowOf(t3.ceiling.gen, 17));
@@ -642,7 +714,7 @@ const Raycaster = (() => {
     // Added after every texture above on purpose: the floors take their noise seed from list.length, and the wall closure shares one stream.
     // The new ones draw from their own seeds, so no existing texture changes.
     const wall2 = genTex(t3.wall.gen, t3.wall.colors, 13);
-    const cut = (c, path) => { c.save(); c.globalCompositeOperation = "destination-out"; c.fillStyle = "#000"; path(c); c.fill(); c.restore(); };
+    const cut = (c: Ctx, path: (c: Ctx) => void) => { c.save(); c.globalCompositeOperation = "destination-out"; c.fillStyle = "#000"; path(c); c.fill(); c.restore(); };
     s.edge[E_BARRED] = add((c, h) => { // a grille of iron bars: the gaps between them are see-through
       c.fillStyle = "#4a4f58"; c.fillRect(0, 0, 3, T); c.fillRect(T - 3, 0, 3, T); for (let x = 7; x < T - 4; x += 8) c.fillRect(x, 0, 3, T);
       c.fillRect(0, 4, T, 5); c.fillRect(0, 30, T, 4); c.fillRect(0, T - 8, T, 5);
@@ -688,7 +760,7 @@ const Raycaster = (() => {
         for (let y = 33 + h() * 4; y < T; y += 9 + h() * 3) { c.fillRect(5, q2(y), 6, 0.5); c.fillRect(53, q2(y), 6, 0.5); }
         c.restore();
       }
-      const arch = (c2) => { c2.beginPath(); c2.moveTo(11, T); c2.lineTo(11, 26); c2.arc(32, 26, 21, Math.PI, 0); c2.lineTo(53, T); c2.closePath(); };
+      const arch = (c2: Ctx) => { c2.beginPath(); c2.moveTo(11, T); c2.lineTo(11, 26); c2.arc(32, 26, 21, Math.PI, 0); c2.lineTo(53, T); c2.closePath(); };
       cut(c, arch);
       c.save(); arch(c); c.strokeStyle = "rgba(0,0,0,.5)"; c.lineWidth = 3; c.stroke(); c.restore();
       c.save(); c.beginPath(); c.arc(32, 26, 22.5, Math.PI * 1.05, Math.PI * 1.95); c.strokeStyle = "rgba(255,255,255,.18)"; c.lineWidth = 1; c.stroke(); c.restore();
@@ -730,24 +802,24 @@ const Raycaster = (() => {
   }
 
   /* ---------------- billboard sprites (front views, 64 x 64, ground at the bottom) ---------------- */
-  const K = { wood: "#a9773f", woodD: "#6b4622", woodL: "#cb9d5f", stone: "#9ea3aa", stoneD: "#6d727a", iron: "#474c55", ironL: "#868d97", gold: "#e6b53c", red: "#a8424a", cloth: "#ece5d3", green: "#3f8f4d", greenD: "#2f7a3d", fire: "#ff8a2a", fireL: "#ffe07a" };
-  const box = (c, x, y, w, h, k) => { c.fillStyle = k; c.fillRect(x, y, w, h); c.fillStyle = "rgba(255,255,255,.16)"; c.fillRect(x, y, w, Math.min(2, h)); c.fillStyle = "rgba(0,0,0,.22)"; c.fillRect(x + w - 2, y, 2, h); c.fillRect(x, y + h - 1, w, 1); };
-  const orb = (c, x, y, r, k) => { c.fillStyle = k; c.beginPath(); c.arc(x, y, r, 0, 7); c.fill(); };
-  const fire = (c, x, y, s) => { c.fillStyle = K.fire; c.beginPath(); c.moveTo(x - s, y); c.quadraticCurveTo(x - s * 1.2, y - s * 1.2, x, y - s * 2.4); c.quadraticCurveTo(x + s * 1.2, y - s * 1.2, x + s, y); c.fill(); c.fillStyle = K.fireL; c.beginPath(); c.moveTo(x - s * 0.5, y); c.quadraticCurveTo(x - s * 0.6, y - s * 0.7, x, y - s * 1.4); c.quadraticCurveTo(x + s * 0.6, y - s * 0.7, x + s * 0.5, y); c.fill(); };
+  const K = { wood: "#a9773f", woodD: "#6b4622", woodL: "#cb9d5f", stone: "#9ea3aa", stoneD: "#6d727a", iron: "#474c55", ironL: "#868d97", gold: "#e6b53c", red: "#a8424a", cloth: "#ece5d3", green: "#3f8f4d", greenD: "#2f7a3d", fire: "#ff8a2a", fireL: "#ffe07a" } as Record<KName, string>; // sand, clay, hay and dark follow in the Object.assign below
+  const box = (c: Ctx, x: number, y: number, w: number, h: number, k: string) => { c.fillStyle = k; c.fillRect(x, y, w, h); c.fillStyle = "rgba(255,255,255,.16)"; c.fillRect(x, y, w, Math.min(2, h)); c.fillStyle = "rgba(0,0,0,.22)"; c.fillRect(x + w - 2, y, 2, h); c.fillRect(x, y + h - 1, w, 1); };
+  const orb = (c: Ctx, x: number, y: number, r: number, k: string) => { c.fillStyle = k; c.beginPath(); c.arc(x, y, r, 0, 7); c.fill(); };
+  const fire = (c: Ctx, x: number, y: number, s: number) => { c.fillStyle = K.fire; c.beginPath(); c.moveTo(x - s, y); c.quadraticCurveTo(x - s * 1.2, y - s * 1.2, x, y - s * 2.4); c.quadraticCurveTo(x + s * 1.2, y - s * 1.2, x + s, y); c.fill(); c.fillStyle = K.fireL; c.beginPath(); c.moveTo(x - s * 0.5, y); c.quadraticCurveTo(x - s * 0.6, y - s * 0.7, x, y - s * 1.4); c.quadraticCurveTo(x + s * 0.6, y - s * 0.7, x + s * 0.5, y); c.fill(); };
   Object.assign(K, { sand: "#c9c2b2", clay: "#b0683c", hay: "#d4b85a", dark: "#34363d" });
-  const pg = (c, k, p) => { c.fillStyle = k; c.beginPath(); c.moveTo(p[0], p[1]); for (let i = 2; i < p.length; i += 2) c.lineTo(p[i], p[i + 1]); c.closePath(); c.fill(); };
-  const ln = (c, k, w, p) => { c.strokeStyle = k; c.lineWidth = w; c.beginPath(); c.moveTo(p[0], p[1]); for (let i = 2; i < p.length; i += 2) c.lineTo(p[i], p[i + 1]); c.stroke(); };
+  const pg = (c: Ctx, k: string, p: number[]) => { c.fillStyle = k; c.beginPath(); c.moveTo(p[0], p[1]); for (let i = 2; i < p.length; i += 2) c.lineTo(p[i], p[i + 1]); c.closePath(); c.fill(); };
+  const ln = (c: Ctx, k: string, w: number, p: number[]) => { c.strokeStyle = k; c.lineWidth = w; c.beginPath(); c.moveTo(p[0], p[1]); for (let i = 2; i < p.length; i += 2) c.lineTo(p[i], p[i + 1]); c.stroke(); };
   /* Shading kit (#95) for sprites: the map icons' ramps (Render2D.kit), with light from above and a little left. Draw on the 64-unit grid T: at High,
      texFrom scales the context, so the same calls draw twice the size. Same arguments as box, orb and pg; f is the form (0 flat, 1 ball, 2 curved face; add 4 for a sunk part, lit from the other side).
      kCyl is an upright cylinder, lit from the left; call kGround last for anything that stands on the floor. */
-  const KIT = Render2D.kit, kb = (c, f, x, y, w, h, k, b, lx, ly) => KIT.body(c, b, f, x, y, w, h, k, lx || 0.4, ly || 0.92, T, 1.1, true);
-  const kRect = (c, x, y, w, h) => () => { c.beginPath(); c.rect(x, y, w, h); };
-  const kBox = (c, x, y, w, h, k, f) => kb(c, f || 0, x, y, w, h, k, kRect(c, x, y, w, h));
-  const kCyl = (c, x, y, w, h, k) => kb(c, 3, x, y, w, h, k, kRect(c, x, y, w, h), 0.97, 0.24);
-  const kOrb = (c, x, y, r, k, f) => kb(c, f == null ? 1 : f, x - r, y - r, r * 2, r * 2, k, () => { c.beginPath(); c.arc(x, y, r, 0, 7); });
-  const kPg = (c, k, p, f) => { const [x, y, w, h] = KIT.bbox(p); kb(c, f || 0, x, y, w, h, k, () => { c.beginPath(); c.moveTo(p[0], p[1]); for (let i = 2; i < p.length; i += 2) c.lineTo(p[i], p[i + 1]); c.closePath(); }); };
-  const kGround = (c) => KIT.ground(c, T);
-  const SPRITES = {
+  const KIT = Render2D.kit, kb = (c: Ctx, f: number, x: number, y: number, w: number, h: number, k: string, b: (pass: number) => void, lx?: number, ly?: number) => KIT.body(c, b, f, x, y, w, h, k, lx || 0.4, ly || 0.92, T, 1.1, true);
+  const kRect = (c: Ctx, x: number, y: number, w: number, h: number) => () => { c.beginPath(); c.rect(x, y, w, h); };
+  const kBox = (c: Ctx, x: number, y: number, w: number, h: number, k: string, f?: number) => kb(c, f || 0, x, y, w, h, k, kRect(c, x, y, w, h));
+  const kCyl = (c: Ctx, x: number, y: number, w: number, h: number, k: string) => kb(c, 3, x, y, w, h, k, kRect(c, x, y, w, h), 0.97, 0.24);
+  const kOrb = (c: Ctx, x: number, y: number, r: number, k: string, f?: number) => kb(c, f == null ? 1 : f, x - r, y - r, r * 2, r * 2, k, () => { c.beginPath(); c.arc(x, y, r, 0, 7); });
+  const kPg = (c: Ctx, k: string, p: number[], f?: number) => { const [x, y, w, h] = KIT.bbox(p); kb(c, f || 0, x, y, w, h, k, () => { c.beginPath(); c.moveTo(p[0], p[1]); for (let i = 2; i < p.length; i += 2) c.lineTo(p[i], p[i + 1]); c.closePath(); }); };
+  const kGround = (c: Ctx) => KIT.ground(c, T);
+  const SPRITES: Record<string, TexFn> = {
     table(c) { kBox(c, 4, 6, 56, 12, K.wood); kBox(c, 8, 18, 6, 46, K.woodD); kBox(c, 50, 18, 6, 46, K.woodD); kGround(c); },
     chair(c) { kBox(c, 18, 2, 28, 34, K.woodD); kBox(c, 16, 34, 32, 8, K.wood); kBox(c, 17, 42, 5, 22, K.woodD); kBox(c, 42, 42, 5, 22, K.woodD); kGround(c); },
     bench(c) { kBox(c, 2, 20, 60, 12, K.wood); kBox(c, 6, 32, 6, 32, K.woodD); kBox(c, 52, 32, 6, 32, K.woodD); kGround(c); },
@@ -796,7 +868,7 @@ const Raycaster = (() => {
     coffin(c) { kBox(c, 2, 30, 60, 34, K.woodD); kBox(c, 2, 26, 60, 6, K.wood, 2); c.fillStyle = K.woodL; c.fillRect(30, 36, 4, 20); c.fillRect(24, 42, 16, 4); kGround(c); },
     sarcophagus(c) { kBox(c, 2, 24, 60, 40, K.stone); kBox(c, 0, 16, 64, 10, K.stoneD, 2); kBox(c, 12, 8, 40, 8, K.sand); },
     lectern(c) { kCyl(c, 28, 26, 8, 38, K.woodD); kBox(c, 18, 60, 28, 4, K.woodD); kPg(c, K.wood, [12, 26, 52, 14, 52, 22, 12, 34], 2); pg(c, K.cloth, [18, 20, 46, 11, 46, 16, 18, 25]); kGround(c); },
-    alchemy_table(c) { kBox(c, 0, 26, 64, 8, K.wood); kBox(c, 4, 34, 6, 30, K.woodD); kBox(c, 54, 34, 6, 30, K.woodD); for (const [x, r, k] of [[14, 8, "#6fd08a"], [34, 6, "#d06fb8"], [52, 9, "#6fa8e0"]]) { box(c, x - 2, 26 - r * 2 - 8, 4, 10, "#cfe8f2"); kOrb(c, x, 26 - r, r, k); } kGround(c); },
+    alchemy_table(c) { kBox(c, 0, 26, 64, 8, K.wood); kBox(c, 4, 34, 6, 30, K.woodD); kBox(c, 54, 34, 6, 30, K.woodD); for (const [x, r, k] of [[14, 8, "#6fd08a"], [34, 6, "#d06fb8"], [52, 9, "#6fa8e0"]] as [number, number, string][]) { box(c, x - 2, 26 - r * 2 - 8, 4, 10, "#cfe8f2"); kOrb(c, x, 26 - r, r, k); } kGround(c); },
     cage(c) { box(c, 4, 2, 56, 6, K.iron); box(c, 4, 58, 56, 6, K.iron); for (let x = 6; x < 58; x += 9) box(c, x, 8, 3, 50, K.ironL); },
     pedestal(c) { kBox(c, 14, 54, 36, 10, K.stoneD); kBox(c, 20, 14, 24, 40, K.stone, 2); kBox(c, 14, 6, 36, 10, K.stone); },
     lever(c) { kBox(c, 18, 48, 28, 16, K.iron); ln(c, K.woodD, 5, [32, 50, 46, 14]); kOrb(c, 46, 12, 7, K.red); kGround(c); },
@@ -821,7 +893,7 @@ const Raycaster = (() => {
     archery_target(c) { ln(c, K.woodD, 4, [14, 64, 26, 30]); ln(c, K.woodD, 4, [50, 64, 38, 30]); kOrb(c, 32, 26, 24, "#faf4e2", 0); orb(c, 32, 26, 17, K.red); orb(c, 32, 26, 10, K.cloth); orb(c, 32, 26, 4, K.gold); kGround(c); },
     training_dummy(c) { kCyl(c, 29, 30, 6, 34, K.woodD); kBox(c, 22, 60, 20, 4, K.woodD); kBox(c, 6, 24, 52, 6, K.wood, 2); kCyl(c, 20, 18, 24, 26, K.hay); kOrb(c, 32, 10, 9, K.hay); orb(c, 32, 30, 4, K.red); kGround(c); },
     ballista(c) { kBox(c, 8, 40, 48, 8, K.wood, 2); kOrb(c, 16, 54, 10, K.woodD, 0); kOrb(c, 48, 54, 10, K.woodD, 0); c.strokeStyle = K.woodD; c.lineWidth = 5; c.beginPath(); c.moveTo(6, 10); c.quadraticCurveTo(32, 34, 58, 10); c.stroke(); kCyl(c, 30, 8, 4, 34, K.ironL); kGround(c); },
-    mine_cart(c) { for (const [x, r, k] of [[22, 7, K.stoneD], [36, 9, K.stone], [46, 6, K.stoneD]]) orb(c, x, 16, r, k); orb(c, 34, 10, 2, K.gold); kPg(c, K.iron, [4, 18, 60, 18, 52, 50, 12, 50]); c.fillStyle = K.ironL; c.fillRect(4, 18, 56, 4); orb(c, 18, 56, 8, "#25282e"); orb(c, 46, 56, 8, "#25282e"); kGround(c); },
+    mine_cart(c) { for (const [x, r, k] of [[22, 7, K.stoneD], [36, 9, K.stone], [46, 6, K.stoneD]] as [number, number, string][]) orb(c, x, 16, r, k); orb(c, 34, 10, 2, K.gold); kPg(c, K.iron, [4, 18, 60, 18, 52, 50, 12, 50]); c.fillStyle = K.ironL; c.fillRect(4, 18, 56, 4); orb(c, 18, 56, 8, "#25282e"); orb(c, 46, 56, 8, "#25282e"); kGround(c); },
     ore_pile(c) { kPg(c, K.dark, [2, 64, 18, 30, 34, 22, 50, 36, 62, 64]); kPg(c, "#5a5d66", [18, 30, 34, 22, 30, 44]); orb(c, 24, 50, 3, K.gold); orb(c, 40, 42, 3, K.gold); orb(c, 48, 56, 2.5, K.gold); kGround(c); },
     totem(c) { kCyl(c, 22, 0, 20, 64, K.woodD); kBox(c, 6, 14, 52, 8, K.wood); for (const y of [8, 44]) { orb(c, 27, y, 3, K.cloth); orb(c, 37, y, 3, K.cloth); } c.fillStyle = K.red; c.fillRect(26, 30, 12, 4); kGround(c); },
     shrine(c) { kBox(c, 20, 36, 24, 28, K.stone); kBox(c, 14, 12, 36, 24, K.stoneD); kPg(c, K.stone, [10, 14, 32, 0, 54, 14]); c.fillStyle = "#1c100a"; c.fillRect(24, 18, 16, 16); fire(c, 32, 33, 4); },
@@ -1066,7 +1138,7 @@ const Raycaster = (() => {
       kGround(c);
     },
     kelp(c) {
-      for (const [x,y,dx,col] of [[9,12,10,"#447d4d"],[29,0,13,"#609958"],[51,7,-11,"#367357"]])
+      for (const [x,y,dx,col] of [[9,12,10,"#447d4d"],[29,0,13,"#609958"],[51,7,-11,"#367357"]] as [number, number, number, string][])
         kPg(c,col,[30,64,x,44,x+dx,25,x,y,x+dx+8,22,x+8,44,38,63],2);
       kGround(c);
     },
@@ -1097,7 +1169,7 @@ const Raycaster = (() => {
     // ---- end #96
     // ---- #46 objects for existing settings: append above the end marker
     sluice_wheel(c) {
-      const R = KIT.ramp("#dc503d"), arc = (a, b, w, k, r) => { c.beginPath(); c.arc(32, 24, r || 20, a, b); c.strokeStyle = k; c.lineWidth = w; c.stroke(); };
+      const R = KIT.ramp("#dc503d"), arc = (a: number, b: number, w: number, k: string, r?: number) => { c.beginPath(); c.arc(32, 24, r || 20, a, b); c.strokeStyle = k; c.lineWidth = w; c.stroke(); };
       kBox(c, 17, 54, 30, 10, K.iron); kBox(c, 24, 47, 16, 8, K.ironL); orb(c, 21, 59, 1.6, K.ironL); orb(c, 43, 59, 1.6, K.ironL);
       kCyl(c, 29, 30, 6, 22, K.ironL);
       for (let i = 0; i < 3; i++) { const a = 0.35 + i * Math.PI / 3, dx = Math.cos(a) * 20, dy = Math.sin(a) * 20, nx = -Math.sin(a) * 1.9, ny = Math.cos(a) * 1.9; kPg(c, "#dc503d", [32 - dx + nx, 24 - dy + ny, 32 + dx + nx, 24 + dy + ny, 32 + dx - nx, 24 + dy - ny, 32 - dx - nx, 24 - dy - ny]); }
@@ -1116,7 +1188,7 @@ const Raycaster = (() => {
       kOrb(c, 30, 9, 3.4, K.gold); kOrb(c, 8, 4, 4.6, K.woodD); kGround(c);
     },
     outfall_pipe(c) {
-      const t = (x) => 22 - 0.257 * (x - 2), b = (x) => 53 + 0.178 * (x - 2);
+      const t = (x: number) => 22 - 0.257 * (x - 2), b = (x: number) => 53 + 0.178 * (x - 2);
       kPg(c, K.clay, [2, 22, 37, 13, 47, 17, 47, 61, 2, 53], 2);
       for (const x of [13, 25]) kPg(c, K.clay, [x, t(x) - 2, x + 4, t(x + 4) - 2, x + 4, b(x + 4) + 2, x, b(x) + 2]);
       ln(c, "#663c29", 2.5, [9, 21, 17, 32, 12, 36, 21, 46]); pg(c, "#2a1a12", [10, 19.6, 17, 18, 14, 24]);
@@ -1130,7 +1202,7 @@ const Raycaster = (() => {
   /* Creatures (#37): the body shape's drawing from Render2D.kit.FIGS, drawn on the 64-unit grid T like every sprite, so it is correct at 64 and 128 px.
      The drawing is squeezed across by a = height / width of the billboard (see sprite3d.w), so that stretching the square texture to the billboard gives it back its true
      proportions; a figure must stay within +-32 / a units of the centre line. A flyer hovers, so it skips the ground contact. */
-  const spritePainter = (c) => ({
+  const spritePainter = (c: Ctx): Painter => ({
     box: (x, y, w, h, k, f) => kBox(c, x, y, w, h, k, f),
     cyl: (x, y, w, h, k) => kb(c, 2, x, y, w, h, k, () => KIT.roundPath(c, x, y, w, h, Math.min(w, h) / 2), 0.97, 0.24),
     orb: (x, y, r, k) => kOrb(c, x, y, r, k),
@@ -1138,19 +1210,19 @@ const Raycaster = (() => {
     bar(x1, y1, x2, y2, w, k) { // a slanted limb or shaft: a round-capped stroke, with a lit edge on the lamp side and a shaded one away from it
       const dx = x2 - x1, dy = y2 - y1, n = Math.hypot(dx, dy) || 1; let nx = -dy / n, ny = dx / n;
       if (nx * -0.4 + ny * -0.92 < 0) { nx = -nx; ny = -ny; }
-      const R = KIT.ramp(k), line = (o, lw, s) => { c.strokeStyle = s; c.lineWidth = lw; c.beginPath(); c.moveTo(x1 + nx * o, y1 + ny * o); c.lineTo(x2 + nx * o, y2 + ny * o); c.stroke(); };
+      const R = KIT.ramp(k), line = (o: number, lw: number, s: string) => { c.strokeStyle = s; c.lineWidth = lw; c.beginPath(); c.moveTo(x1 + nx * o, y1 + ny * o); c.lineTo(x2 + nx * o, y2 + ny * o); c.stroke(); };
       c.save(); c.lineCap = "round"; line(0, w + 1.6, R[4]); line(0, w, k); line(-w * 0.24, w * 0.34, R[3]); line(w * 0.2, w * 0.3, R[0]); c.restore();
     },
     dot: (x, y, r, k) => orb(c, x, y, r, k),
   });
   for (const e of CATALOG) if (e.creature) SPRITES[e.typeId] = (c) => {
-    const a = e.sprite3d.height * WALL_H / e.sprite3d.w;
+    const a = e.sprite3d.height * WALL_H / e.sprite3d.w!; // a creature's sprite3d always has w
     c.save(); c.translate(T / 2, 0); c.scale(a, 1);
-    KIT.FIGS[e.creature.shape](spritePainter(c), e.creature);
-    c.restore(); if (e.creature.shape !== "flyer") kGround(c);
+    KIT.FIGS[e.creature!.shape](spritePainter(c), e.creature!); // the loop only reaches entries that have a creature
+    c.restore(); if (e.creature!.shape !== "flyer") kGround(c);
   };
-  const FULLBRIGHT = { torch: 1, brazier: 1, campfire: 1, lantern: 1, portal: 1, forge: 1, note_pin: 1, monster_spawn: 1, treasure: 1, fire: 1, candles: 1, street_lamp: 1, bonfire: 1, crystal: 1, mushrooms: 1, fireplace: 1, shrine: 1, npc: 1, boss: 1, objective: 1 };
-  const FLOAT = { note_pin: 0.5, monster_spawn: 0.45, treasure: 0.45, npc: 0.45, boss: 0.45, objective: 0.45 };
+  const FULLBRIGHT: Record<string, number> = { torch: 1, brazier: 1, campfire: 1, lantern: 1, portal: 1, forge: 1, note_pin: 1, monster_spawn: 1, treasure: 1, fire: 1, candles: 1, street_lamp: 1, bonfire: 1, crystal: 1, mushrooms: 1, fireplace: 1, shrine: 1, npc: 1, boss: 1, objective: 1 };
+  const FLOAT: Record<string, number> = { note_pin: 0.5, monster_spawn: 0.45, treasure: 0.45, npc: 0.45, boss: 0.45, objective: 0.45 };
   // One pair of lines per lane; a lane edits only its own.
   // #96 lane C (nine new settings)
   Object.assign(FULLBRIGHT, { candelabra: 1, giant_hearth: 1, moonbloom: 1, wisp_light: 1, great_lamp: 1 });
@@ -1159,8 +1231,8 @@ const Raycaster = (() => {
   // #46 lane B (objects for existing settings)
   Object.assign(FULLBRIGHT, {});
   Object.assign(FLOAT, {});
-  const spriteTex = new Map(); // keyed by type and pixel size
-  function spriteFor(typeId, size) {
+  const spriteTex = new Map<string, Tex>(); // keyed by type and pixel size
+  function spriteFor(typeId: string, size?: number): Tex {
     const S = size || T, key = typeId + "@" + S;
     let t = spriteTex.get(key);
     if (!t) { t = texFrom(SPRITES[typeId] || SPRITES.unknown, 8, typeId.length * 13, null, S); spriteTex.set(key, t); }
@@ -1168,7 +1240,7 @@ const Raycaster = (() => {
   }
 
   /* ---------------- level preparation ---------------- */
-  function edgeCode(e) {
+  function edgeCode(e: Pick<Edge, "type" | "state" | "variant">) {
     if (e.type === "wall") return E_WALL;
     if (e.type === "secret") return E_SECRET;
     if (e.type === "window") return e.variant === "slit" ? E_SLIT : e.variant === "stained" ? E_STAINED : E_WINDOW;
@@ -1184,7 +1256,7 @@ const Raycaster = (() => {
   const texSizeNow = () => (hiTexFailed ? T : TEX_SIZE[detail]);
   const lightResNow = () => LIGHT_RES[detail];
   /** Build a level for drawing at the current detail level. If the 128 px textures cannot be made, warn once and use 64 px ones from then on. */
-  function prepare(L) {
+  function prepare(L: Level) {
     const TS = texSizeNow(), LR = lightResNow();
     if (TS === T) return prepareAt(L, T, LR);
     try { return prepareAt(L, TS, LR); } catch (e) {
@@ -1194,9 +1266,9 @@ const Raycaster = (() => {
     }
   }
   /** Build a level with textures of TS pixels and LR light samples per square in each direction. */
-  function prepareAt(L, TS, LR) {
+  function prepareAt(L: Level, TS: number, LR: number): Prepared {
     const setting = getSetting(map.settingId), w = L.width, h = L.height, ts = textureSet(setting, TS);
-    const v = { L, w, h, ts: TS, lr: LR, set: ts, tex: ts.list.slice(), floor: new Int16Array(w * h).fill(-1), solid: new Uint8Array(w * h), eN: new Uint8Array(w * (h + 1)), eW: new Uint8Array((w + 1) * h),
+    const v: Prepared = { L, w, h, ts: TS, lr: LR, set: ts, tex: ts.list.slice(), floor: new Int16Array(w * h).fill(-1), solid: new Uint8Array(w * h), eN: new Uint8Array(w * (h + 1)), eW: new Uint8Array((w + 1) * h),
       light: new Float32Array(w * LR * h * LR), base: new Float32Array(w * LR * h * LR), flick: [], isStatic: false, sprites: [], conn: new Map(), hazard: new Map(),
       sky: (L.lighting.openSky != null ? L.lighting.openSky : !!ts.sky) ? (ts.sky || setting.textures3d.sky || ["#86aed4", "#d3e2ee"]) : null,
       amb: L.lighting.ambient != null ? L.lighting.ambient : setting.lighting.ambient, tint: setting.lighting.tint || [1, 1, 1],
@@ -1204,7 +1276,7 @@ const Raycaster = (() => {
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const c = L.cells[y][x]; if (c) v.floor[y * w + x] = ts.floor[c.terrainId] != null ? ts.floor[c.terrainId] : ts.floor.stone; }
     for (const e of L.edges) { if (e.side === "n") v.eN[e.y * w + e.x] = edgeCode(e); else v.eW[e.y * (w + 1) + e.x] = edgeCode(e); }
     v.rip = []; for (const [idx, frames] of ts.ripple) if (v.floor.includes(idx)) v.rip.push({ idx, frames });
-    const isFloor = (x, y) => x >= 0 && y >= 0 && x < w && y < h && v.floor[y * w + x] >= 0;
+    const isFloor = (x: number, y: number) => x >= 0 && y >= 0 && x < w && y < h && v.floor[y * w + x] >= 0;
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { // floor that meets empty space gets an implicit wall
       if (!isFloor(x, y)) continue;
       if (!isFloor(x, y - 1) && !v.eN[y * w + x]) v.eN[y * w + x] = E_WALL;
@@ -1212,7 +1284,7 @@ const Raycaster = (() => {
       if (!isFloor(x - 1, y) && !v.eW[y * (w + 1) + x]) v.eW[y * (w + 1) + x] = E_WALL;
       if (!isFloor(x + 1, y) && !v.eW[y * (w + 1) + x + 1]) v.eW[y * (w + 1) + x + 1] = E_WALL;
     }
-    const dc = document.createElement("canvas"); dc.width = dc.height = TS; const dctx = dc.getContext("2d", { willReadFrequently: true });
+    const dc = document.createElement("canvas"); dc.width = dc.height = TS; const dctx = dc.getContext("2d", { willReadFrequently: true })!; // a canvas just made always has a 2d context
     for (const o of L.objects) {
       const en = CATALOG_BY_ID[o.typeId], [ew, eh] = effSize(o), kind = en ? en.sprite3d.kind : "billboard";
       for (let y = o.y; y < o.y + eh; y++) for (let x = o.x; x < o.x + ew; x++) {
@@ -1240,22 +1312,22 @@ const Raycaster = (() => {
       const li = en && en.light;
       if (li) { // bake this light into the sub-cell light map, blocked by walls
         const lx = o.x + ew / 2 + 0.013, ly = o.y + eh / 2 + 0.017, r = li.radius, lw = w * LR;
-        const amt = FLICKER[o.typeId] || 0, fi = amt ? [] : null, fv = amt ? [] : null; // a flickering light keeps its own samples instead of going into the base
+        const amt = FLICKER[o.typeId] || 0, fi: number[] | null = amt ? [] : null, fv: number[] | null = amt ? [] : null; // a flickering light keeps its own samples instead of going into the base
         for (let sy = Math.max(0, Math.floor((ly - r) * LR)); sy < Math.min(h * LR, Math.ceil((ly + r) * LR)); sy++) for (let sx = Math.max(0, Math.floor((lx - r) * LR)); sx < Math.min(lw, Math.ceil((lx + r) * LR)); sx++) {
           const px = (sx + 0.5) / LR, py = (sy + 0.5) / LR, dx = px - lx, dy = py - ly, d = Math.hypot(dx, dy);
           if (d >= r || !isFloor(px | 0, py | 0)) continue;
           if (d > 0.3 && castRay(L, lx, ly, dx / d, dy / d, d) < d - 0.36) continue;
           const val = Math.pow(1 - d / r, 1.4) * 0.85;
-          if (fi) { fi.push(sy * lw + sx); fv.push(val); } else v.base[sy * lw + sx] += val;
+          if (fi) { fi.push(sy * lw + sx); fv!.push(val); } else v.base[sy * lw + sx] += val;
         }
-        if (fi && fi.length) v.flick.push({ amount: amt, phase: Math.imul(o.x + 1, 73856093) ^ Math.imul(o.y + 1, 19349663), idx: Int32Array.from(fi), val: Float32Array.from(fv) });
+        if (fi && fi.length) v.flick.push({ amount: amt, phase: Math.imul(o.x + 1, 73856093) ^ Math.imul(o.y + 1, 19349663), idx: Int32Array.from(fi), val: Float32Array.from(fv!) });
       }
     }
     applyLight(v);
     return v;
   }
   /** Rebuild the light the renderer reads: the steady base plus each flickering light times its flicker at the current frame time. Cheap enough to run every frame. */
-  function applyLight(v) {
+  function applyLight(v: Prepared) {
     if (reduceMotion) { if (v.isStatic) return; v.isStatic = true; } else v.isStatic = false;
     const L = v.light, t = (clockPin >= 0 ? clockPin : tNow) / 1000;
     L.set(v.base);
@@ -1268,13 +1340,13 @@ const Raycaster = (() => {
   /* ---------------- door animation ---------------- */
   // The edit and the collision change at once (History op). This only changes how the door is drawn for DOOR_MS: a wood, iron, double or barred door swings on its
   // hinge away from the player (drawLeaves), a curtain draws aside, a portcullis rises. A ray through the open part passes.
-  const easeDoor = (p) => p * p * (3 - 2 * p);
-  const animKey = (levelId, e) => levelId + ":" + e.x + "," + e.y + e.side;
-  const animP = (a, now) => clamp((now - a.t0) / DOOR_MS, 0, 1);
-  const animOpen = (a, now) => a.from + (a.to - a.from) * easeDoor(animP(a, now)); // how open the door looks: 0 closed, 1 open
+  const easeDoor = (p: number) => p * p * (3 - 2 * p);
+  const animKey = (levelId: string, e: Pick<Edge, "x" | "y" | "side">) => levelId + ":" + e.x + "," + e.y + e.side;
+  const animP = (a: Anim, now: number) => clamp((now - a.t0) / DOOR_MS, 0, 1);
+  const animOpen = (a: Anim, now: number) => a.from + (a.to - a.from) * easeDoor(animP(a, now)); // how open the door looks: 0 closed, 1 open
   // Time bases: frames read tNow (the rAF timestamp) and this reads performance.now() (the same clock). A toggle between frames can get a t0 a hair
   // later than the next frame's tNow, so that frame may show progress 0 (animP clamps it); the difference is under one frame and invisible.
-  function startDoorAnim(levelId, e, opening) {
+  function startDoorAnim(levelId: string, e: Edge, opening: boolean) {
     if (reduceMotion) return;
     const key = animKey(levelId, e), old = anims.findIndex((a) => a.key === key), now = performance.now();
     const from = old >= 0 ? animOpen(anims[old], now) : opening ? 0 : 1; // flipping a door mid-motion starts from where it looks to be
@@ -1289,38 +1361,38 @@ const Raycaster = (() => {
     animN.clear(); animW.clear();
     for (let i = anims.length - 1; i >= 0; i--) if (animP(anims[i], tNow) >= 1) anims.splice(i, 1);
     for (const a of anims) {
-      if (a.level !== lv.L.id) continue;
+      if (a.level !== lv!.L.id) continue;
       a.o = animOpen(a, tNow);
-      if (a.side === "n") animN.set(a.y * lv.w + a.x, a); else animW.set(a.y * (lv.w + 1) + a.x, a);
+      if (a.side === "n") animN.set(a.y * lv!.w + a.x, a); else animW.set(a.y * (lv!.w + 1) + a.x, a);
     }
     return animN.size + animW.size;
   }
   /** What a ray meets on an animating door at fraction s along the edge: the door's edge code if the panel is there, 0 if the ray passes. Sets aU (texture column) and aV (texture rows to shift down). */
-  function animHit(a, s) {
+  function animHit(a: Anim, s: number) {
     const o = a.o; aU = s; aV = 0;
     if (SWING[a.code]) return 0; // a swinging door is not on the edge while it turns: drawLeaves draws its leaves
-    if (a.code === E_PORT) { aV = o * lv.ts; return o >= 1 ? 0 : a.code; } // the panel rises: its texture and its lower edge move up together
+    if (a.code === E_PORT) { aV = o * lv!.ts; return o >= 1 ? 0 : a.code; } // the panel rises: its texture and its lower edge move up together
     if (s < o) return 0; // a curtain slides toward the far end; the texture moves with it
     aU = s - o; return a.code;
   }
 
   /* ---------------- movement ---------------- */
-  const standable = (x, y) => x >= 0 && y >= 0 && x < lv.w && y < lv.h && lv.floor[y * lv.w + x] >= 0 && !lv.solid[y * lv.w + x];
-  const blocks = (code) => BLOCKS[code] && !(passDoors && IS_DOOR[code]);
-  function canStand(x, y) {
-    if (ghost) return x >= 0.05 && y >= 0.05 && x <= lv.w - 0.05 && y <= lv.h - 0.05; // walking through walls: anywhere inside the level, empty space included
-    const cx = Math.floor(x), cy = Math.floor(y), w = lv.w;
+  const standable = (x: number, y: number) => x >= 0 && y >= 0 && x < lv!.w && y < lv!.h && lv!.floor[y * lv!.w + x] >= 0 && !lv!.solid[y * lv!.w + x];
+  const blocks = (code: number) => BLOCKS[code] && !(passDoors && IS_DOOR[code]);
+  function canStand(x: number, y: number) {
+    if (ghost) return x >= 0.05 && y >= 0.05 && x <= lv!.w - 0.05 && y <= lv!.h - 0.05; // walking through walls: anywhere inside the level, empty space included
+    const cx = Math.floor(x), cy = Math.floor(y), w = lv!.w;
     if (!standable(cx, cy)) return false;
     const fx = x - cx, fy = y - cy, r = RADIUS;
     const L = fx < r, Rr = fx > 1 - r, U = fy < r, D = fy > 1 - r;
-    if (L && (blocks(lv.eW[cy * (w + 1) + cx]) || !standable(cx - 1, cy))) return false;
-    if (Rr && (blocks(lv.eW[cy * (w + 1) + cx + 1]) || !standable(cx + 1, cy))) return false;
-    if (U && (blocks(lv.eN[cy * w + cx]) || !standable(cx, cy - 1))) return false;
-    if (D && (blocks(lv.eN[(cy + 1) * w + cx]) || !standable(cx, cy + 1))) return false;
+    if (L && (blocks(lv!.eW[cy * (w + 1) + cx]) || !standable(cx - 1, cy))) return false;
+    if (Rr && (blocks(lv!.eW[cy * (w + 1) + cx + 1]) || !standable(cx + 1, cy))) return false;
+    if (U && (blocks(lv!.eN[cy * w + cx]) || !standable(cx, cy - 1))) return false;
+    if (D && (blocks(lv!.eN[(cy + 1) * w + cx]) || !standable(cx, cy + 1))) return false;
     // wall ends at the four corners of the cell
-    const corner = (sx, sy, dx, dy) => {
+    const corner = (sx: number, sy: number, dx: number, dy: number) => {
       const nx = cx + sx, ny = cy + sy, vx = sx < 0 ? cx : cx + 1, vy = sy < 0 ? cy : cy + 1;
-      const a = nx >= 0 && nx <= w - 1 && ny >= 0 && ny < lv.h ? lv.eW[ny * (w + 1) + vx] : 1, b = ny >= 0 && ny <= lv.h - 1 && nx >= 0 && nx < w ? lv.eN[vy * w + nx] : 1;
+      const a = nx >= 0 && nx <= w - 1 && ny >= 0 && ny < lv!.h ? lv!.eW[ny * (w + 1) + vx] : 1, b = ny >= 0 && ny <= lv!.h - 1 && nx >= 0 && nx < w ? lv!.eN[vy * w + nx] : 1;
       return (blocks(a) || blocks(b) || !standable(nx, ny)) && Math.hypot(dx, dy) < r;
     };
     if (L && U && corner(-1, -1, fx, fy)) return false;
@@ -1329,7 +1401,7 @@ const Raycaster = (() => {
     if (Rr && D && corner(1, 1, 1 - fx, 1 - fy)) return false;
     return true;
   }
-  function update(dt) {
+  function update(dt: number) {
     const turn = (keys.ArrowRight || keys.e_turn ? 1 : 0) - (keys.ArrowLeft || keys.q_turn ? 1 : 0);
     P.a += turn * 2.4 * dt;
     const f = (keys.w || keys.ArrowUp ? 1 : 0) - (keys.s || keys.ArrowDown ? 1 : 0), s = (keys.d ? 1 : 0) - (keys.a ? 1 : 0);
@@ -1358,8 +1430,8 @@ const Raycaster = (() => {
   }
   /** The centre of the nearest square the player can stand on, or null if the level has none. */
   function nearestOpenFloor() {
-    let best = null, bd = Infinity;
-    for (let y = 0; y < lv.h; y++) for (let x = 0; x < lv.w; x++) {
+    let best: { x: number; y: number } | null = null, bd = Infinity;
+    for (let y = 0; y < lv!.h; y++) for (let x = 0; x < lv!.w; x++) {
       const d = (x + 0.5 - P.x) ** 2 + (y + 0.5 - P.y) ** 2;
       if (d < bd && canStand(x + 0.5, y + 0.5)) { bd = d; best = { x: x + 0.5, y: y + 0.5 }; }
     }
@@ -1368,7 +1440,7 @@ const Raycaster = (() => {
 
   /* ---------------- rendering ---------------- */
   function setResolution() {
-    const r = wrap.getBoundingClientRect(), aspect = clamp(r.width / Math.max(1, r.height), 0.5, 2.6);
+    const r = wrap!.getBoundingClientRect(), aspect = clamp(r.width / Math.max(1, r.height), 0.5, 2.6);
     const next = ladderFor(detail, r.height); // High's top step follows the view's height, so a resize can change the ladder
     if (next.join() !== ladder.join()) { resIdx = stepAtOrBelow(next, ladder[resIdx]); ladder = next; if (stepper) stepper.setLadder(ladder, resIdx); }
     const oldH = H;
@@ -1376,20 +1448,20 @@ const Raycaster = (() => {
     // Pitch is kept in rows, so on High a step change scales it with the height; otherwise the view would tilt, and a jump to a much smaller
     // step could leave the horizon off the screen. Normal leaves the pitch alone, exactly as before High existed (fp-ab checks this).
     if (detail === "high" && oldH && H !== oldH) P.pitch *= H / oldH;
-    cv.width = W; cv.height = H;
+    cv!.width = W; cv!.height = H;
     img = ctx.createImageData(W, H); pix = new Uint32Array(img.data.buffer); depth = new Float32Array(W * H);
     focal = (W / 2) / Math.tan(FOV / 2);
   }
   function render() {
-    const { w, h, floor, tex, light, eN, eW } = lv, TS = lv.ts, LR = lv.lr, lw = w * LR;
-    applyLight(lv); const nAnim = prepareAnims();
+    const { w, h, floor, tex, light, eN, eW } = lv!, TS = lv!.ts, LR = lv!.lr, lw = w * LR;
+    applyLight(lv!); const nAnim = prepareAnims();
     const dirX = Math.cos(P.a), dirY = Math.sin(P.a), rgtX = -dirY, rgtY = dirX;
-    const horizon = Math.round(H / 2 + P.pitch), amb = lv.amb * 0.85, dens = lv.dens * 0.75;
-    const fr = lv.fog[0], fg = lv.fog[1], fb = lv.fog[2], tr = lv.tint[0], tg = lv.tint[1], tb = lv.tint[2];
+    const horizon = Math.round(H / 2 + P.pitch), amb = lv!.amb * 0.85, dens = lv!.dens * 0.75;
+    const fr = lv!.fog[0], fg = lv!.fog[1], fb = lv!.fog[2], tr = lv!.tint[0], tg = lv!.tint[1], tb = lv!.tint[2];
     depth.fill(Infinity); leafPx = 0; leafNear = Infinity;
     let ftex = tex; // the floor textures for this frame: water-like floors take their ripple frame (frame 0 is the plain texture, so the array is left alone then)
-    if (lv.rip.length) { const rf = rippleNow(); if (rf) { ftex = tex.slice(); for (const r of lv.rip) ftex[r.idx] = r.frames[rf]; } }
-    const ceil = tex[lv.set.ceil], sky = lv.sky ? [Render2D.rgbOf(lv.sky[0]), Render2D.rgbOf(lv.sky[1])] : null;
+    if (lv!.rip!.length) { const rf = rippleNow(); if (rf) { ftex = tex.slice(); for (const r of lv!.rip!) ftex[r.idx] = r.frames[rf]; } }
+    const ceil = tex[lv!.set.ceil], sky = lv!.sky ? [Render2D.rgbOf(lv!.sky[0]), Render2D.rgbOf(lv!.sky[1])] : null;
     // floor and ceiling, one screen row at a time
     for (let y = 0; y < H; y++) {
       const isFloor = y > horizon, p = isFloor ? y - horizon : horizon - y, row = y * W;
@@ -1429,7 +1501,7 @@ const Raycaster = (() => {
         if (cx < 0 || cy < 0 || cx >= w || cy >= h) break;
       }
       for (let k = n - 1; k >= 0; k--) {
-        const t = Math.max(0.02, hitT[k]), tx = tex[lv.set.edge[hitC[k]]], u = (hitU[k] * TS) | 0;
+        const t = Math.max(0.02, hitT[k]), tx = tex[lv!.set.edge[hitC[k]]], u = (hitU[k] * TS) | 0;
         const top = horizon - (WALL_H - EYE) * focal / t, bot = horizon + EYE * focal / t, y0 = Math.max(0, Math.ceil(top)), y1 = Math.min(H - 1, Math.floor(bot));
         const lx = P.x + rdx * (t - 0.04), ly = P.y + rdy * (t - 0.04);
         let m = amb + 0.75 / (1 + t * t * 0.22) + (lx >= 0 && ly >= 0 && lx < w && ly < h ? light[((ly * LR) | 0) * lw + ((lx * LR) | 0)] : 0);
@@ -1450,11 +1522,11 @@ const Raycaster = (() => {
     if (nAnim) drawLeaves(dirX, dirY, rgtX, rgtY, horizon, amb, dens); // swinging door leaves, which write the depth the billboards test
     // billboards, far to near, tested against the wall depth per pixel (which a swinging leaf also writes)
     const det = 1 / (rgtX * dirY - dirX * rgtY);
-    for (const s of lv.sprites) { const dx = s.x - P.x, dy = s.y - P.y; s.d = det * (-rgtY * dx + rgtX * dy); s.sx = det * (dirY * dx - dirX * dy); }
-    lv.sprites.sort((a, b) => b.d - a.d);
-    for (const s of lv.sprites) {
+    for (const s of lv!.sprites) { const dx = s.x - P.x, dy = s.y - P.y; s.d = det * (-rgtY * dx + rgtX * dy); s.sx = det * (dirY * dx - dirX * dy); }
+    lv!.sprites.sort((a, b) => b.d - a.d);
+    for (const s of lv!.sprites) {
       if (s.d < 0.15) continue;
-      const scr = W / 2 + s.sx / s.d * focal, sw = s.w * focal / s.d, sh = s.h * focal / s.d, base = horizon + (EYE - s.lift * WALL_H) * focal / s.d, top = base - sh;
+      const scr = W / 2 + s.sx! / s.d * focal, sw = s.w * focal / s.d, sh = s.h * focal / s.d, base = horizon + (EYE - s.lift * WALL_H) * focal / s.d, top = base - sh;
       const x0 = Math.max(0, Math.ceil(scr - sw / 2)), x1 = Math.min(W - 1, Math.floor(scr + sw / 2)), y0 = Math.max(0, Math.ceil(top)), y1 = Math.min(H - 1, Math.floor(base));
       if (x0 > x1 || y0 > y1) continue;
       let m = s.bright ? 1 : amb + 0.75 / (1 + s.d * s.d * 0.22) + (light[((s.y * LR) | 0) * lw + ((s.x * LR) | 0)] || 0); if (m > 1.15) m = 1.15;
@@ -1481,11 +1553,11 @@ const Raycaster = (() => {
       door hinges at the start of its edge (the west end of a north edge, the north end of a west edge, where the 2D map draws the hinge) and a double door at both
       ends. The hinge slides in by up to PULL as the door opens. At o = 0 a leaf is the whole edge, as the wall pass draws it. Each segment carries its opacity:
       solid until the last FADE of the turn, then down to nothing at 90 degrees, so a door that finishes opening dithers away and one that starts closing dithers in. */
-  function leafSegs(out, a) {
+  function leafSegs(out: LeafSeg[], a: Anim) {
     const x = a.x, y = a.y, n = a.side === "n", o = a.o, code = a.code, th = o * Math.PI / 2, c = Math.cos(th), s = Math.sin(th), h = PULL * s, sn = a.away * s;
     const dbl = code === E_DOUBLE, Lf = dbl ? 0.5 - h : 1 - h, fa = Math.min(1, (1 - o) / FADE);
     if (fa <= 0) return;
-    const add = (hs, dir, u0, u1) => { // hs: the hinge's place along the edge; along is the edge's own axis, across the other one
+    const add = (hs: number, dir: number, u0: number, u1: number) => { // hs: the hinge's place along the edge; along is the edge's own axis, across the other one
       const al = hs + dir * Lf * c, ax = n ? x + hs : x, ay = n ? y : y + hs, bx = n ? x + al : x + Lf * sn, by = n ? y + Lf * sn : y + al;
       out.push({ ax, ay, bx, by, u0, u1, code, fa, k: Math.abs(by - ay) / (Math.hypot(bx - ax, by - ay) || 1) });
     };
@@ -1496,11 +1568,11 @@ const Raycaster = (() => {
       Each leaf is a thin textured quad: per screen column the ray meets its segment, and the strip is drawn as the wall pass draws an edge, with the same light and fog
       and a side shade that follows the leaf's direction. A pixel is drawn only where no wall is nearer, and it writes its depth, so the billboards that follow sort
       against the leaf exactly as they sort against walls. Transparent texels (a barred door's gaps) and dithered-out pixels are skipped. It never touches collision, sight or light. */
-  function drawLeaves(dirX, dirY, rgtX, rgtY, horizon, amb, dens) {
-    const segs = [], w = lv.w, TS = lv.ts, LR = lv.lr, lw = w * LR, light = lv.light, tex = lv.tex;
+  function drawLeaves(dirX: number, dirY: number, rgtX: number, rgtY: number, horizon: number, amb: number, dens: number) {
+    const segs: LeafSeg[] = [], w = lv!.w, TS = lv!.ts, LR = lv!.lr, lw = w * LR, light = lv!.light, tex = lv!.tex;
     for (const m of [animN, animW]) for (const a of m.values()) if (SWING[a.code]) leafSegs(segs, a);
     if (!segs.length) return;
-    const fr = lv.fog[0], fg = lv.fog[1], fb = lv.fog[2], tr = lv.tint[0], tg = lv.tint[1], tb = lv.tint[2], NEAR = 0.02;
+    const fr = lv!.fog[0], fg = lv!.fog[1], fb = lv!.fog[2], tr = lv!.tint[0], tg = lv!.tint[1], tb = lv!.tint[2], NEAR = 0.02;
     for (const sg of segs) {
       const dxA = sg.ax - P.x, dyA = sg.ay - P.y, dxB = sg.bx - P.x, dyB = sg.by - P.y, fa = sg.fa;
       let dA = dxA * dirX + dyA * dirY, lA = dxA * rgtX + dyA * rgtY, dB = dxB * dirX + dyB * dirY, lB = dxB * rgtX + dyB * rgtY;
@@ -1508,7 +1580,7 @@ const Raycaster = (() => {
       if (dA < NEAR) { const k = (NEAR - dA) / (dB - dA); lA += (lB - lA) * k; dA = NEAR; } else if (dB < NEAR) { const k = (NEAR - dB) / (dA - dB); lB += (lA - lB) * k; dB = NEAR; }
       const xa = W / 2 + lA / dA * focal, xb = W / 2 + lB / dB * focal, x0 = Math.max(0, Math.floor(Math.min(xa, xb)) - 1), x1 = Math.min(W - 1, Math.ceil(Math.max(xa, xb)) + 1);
       if (x0 > x1) continue; // off to the side
-      const ex = sg.bx - sg.ax, ey = sg.by - sg.ay, wx = sg.ax - P.x, wy = sg.ay - P.y, tx = tex[lv.set.edge[sg.code]], shade = 0.84 + 0.16 * sg.k;
+      const ex = sg.bx - sg.ax, ey = sg.by - sg.ay, wx = sg.ax - P.x, wy = sg.ay - P.y, tx = tex[lv!.set.edge[sg.code]], shade = 0.84 + 0.16 * sg.k;
       for (let x = x0; x <= x1; x++) {
         const camX = (x + 0.5 - W / 2) / focal, rdx = dirX + rgtX * camX, rdy = dirY + rgtY * camX, den = rdx * ey - rdy * ex;
         if (den > -1e-9 && den < 1e-9) continue;
@@ -1517,7 +1589,7 @@ const Raycaster = (() => {
         const ui = Math.min(TS - 1, Math.max(0, ((sg.u0 + (sg.u1 - sg.u0) * u) * TS) | 0));
         const top = horizon - (WALL_H - EYE) * focal / t, bot = horizon + EYE * focal / t, y0 = Math.max(0, Math.ceil(top)), y1 = Math.min(H - 1, Math.floor(bot));
         const lx = P.x + rdx * (t - 0.04), ly = P.y + rdy * (t - 0.04);
-        let m = amb + 0.75 / (1 + t * t * 0.22) + (lx >= 0 && ly >= 0 && lx < w && ly < lv.h ? light[((ly * LR) | 0) * lw + ((lx * LR) | 0)] : 0);
+        let m = amb + 0.75 / (1 + t * t * 0.22) + (lx >= 0 && ly >= 0 && lx < w && ly < lv!.h ? light[((ly * LR) | 0) * lw + ((lx * LR) | 0)] : 0);
         if (m > 1.15) m = 1.15; m *= shade;
         const fogK = 1 - Math.exp(-dens * t), ar = fr * fogK, ag = fg * fogK, ab = fb * fogK; m = m * (1 - fogK) * 256; const mr = (m * tr) | 0, mg = (m * tg) | 0, mb = (m * tb) | 0;
         const stepV = TS / (bot - top); let v = (y0 - top) * stepV, drew = 0;
@@ -1535,9 +1607,9 @@ const Raycaster = (() => {
     }
   }
   function drawMinimap() {
-    const c = mini.getContext("2d"), S = mini.width, k = S / Math.max(lv.w, lv.h);
+    const c = mini.getContext("2d")!, S = mini.width, k = S / Math.max(lv!.w, lv!.h);
     c.clearRect(0, 0, S, S);
-    if (miniBase) c.drawImage(miniBase, 0, 0, miniBase.width, miniBase.height, 0, 0, lv.w * k, lv.h * k);
+    if (miniBase) c.drawImage(miniBase, 0, 0, miniBase.width, miniBase.height, 0, 0, lv!.w * k, lv!.h * k);
     const px = P.x * k, py = P.y * k;
     c.fillStyle = "rgba(67,217,232,.25)"; c.beginPath(); c.moveTo(px, py); c.arc(px, py, 26, P.a - FOV / 2, P.a + FOV / 2); c.closePath(); c.fill();
     c.fillStyle = "#43d9e8"; c.strokeStyle = "#06222a"; c.lineWidth = 1.5; c.beginPath();
@@ -1546,7 +1618,7 @@ const Raycaster = (() => {
   /** The connector under the player, if any. */
   /** The door on the first edge the player is facing, within arm's reach. */
   function doorAhead() {
-    const dx = Math.cos(P.a), dy = Math.sin(P.a), L = lv.L;
+    const dx = Math.cos(P.a), dy = Math.sin(P.a), L = lv!.L;
     let cx = Math.floor(P.x), cy = Math.floor(P.y);
     const sx = dx > 0 ? 1 : -1, sy = dy > 0 ? 1 : -1, tdx = dx ? Math.abs(1 / dx) : 1e9, tdy = dy ? Math.abs(1 / dy) : 1e9;
     let tx = dx ? (dx > 0 ? cx + 1 - P.x : P.x - cx) * tdx : 1e9, ty = dy ? (dy > 0 ? cy + 1 - P.y : P.y - cy) * tdy : 1e9;
@@ -1560,19 +1632,19 @@ const Raycaster = (() => {
     }
     return null;
   }
-  const doorName = (e) => (e.variant === "portcullis" ? "portcullis" : e.variant === "curtain" ? "curtain" : e.variant + " door");
-  function say(text) { note = text; noteUntil = performance.now() + 1800; }
+  const doorName = (e: Pick<Edge, "variant">) => (e.variant === "portcullis" ? "portcullis" : e.variant === "curtain" ? "curtain" : e.variant + " door");
+  function say(text: string) { note = text; noteUntil = performance.now() + 1800; }
   /** Open or close the door ahead. It is a real map edit: it goes through History, so Undo in the editor reverses it. */
-  function useDoor(hit) {
+  function useDoor(hit: { e: Edge; dist: number }) {
     const e = hit.e;
     if (!levelLive()) return; // never record an edit against a level that is gone or was replaced (interact() reconciles first)
     if (e.state === "locked") { say("Locked " + doorName(e) + ". Unlock it in the editor."); return; }
     if (e.state === "open" && hit.dist < RADIUS + 0.12) { say("Step clear of the doorway to close it."); return; }
     const opening = e.state !== "open", next = makeEdge(e.x, e.y, e.side, "door", opening ? "open" : "closed", e.variant);
-    History.exec(map, { t: "edge", L: lv.L.id, x: e.x, y: e.y, side: e.side, a: Object.assign({}, e), b: next });
+    History.exec(map, { t: "edge", L: lv!.L.id, x: e.x, y: e.y, side: e.side, a: Object.assign({}, e), b: next });
     IO.noteChange();
-    startDoorAnim(lv.L.id, e, opening);
-    lv = prepare(lv.L); stale = false; // edges, light through the doorway and the minimap all follow the new state
+    startDoorAnim(lv!.L.id, e, opening);
+    lv = prepare(lv!.L); stale = false; // edges, light through the doorway and the minimap all follow the new state
     try { miniBase = Render2D.renderToCanvas(map, lv.L, Math.max(3, Math.round(160 / Math.max(lv.w, lv.h))), { labels: false, showLight: false }); } catch (err) { /* minimap is optional */ }
   }
   /** E: a door ahead, else the stairs underfoot. If an edit since the last frame left the walker behind, catch up first (the editor may end the walk). */
@@ -1584,18 +1656,18 @@ const Raycaster = (() => {
   const levelLive = () => !!lv && !stale && map.levels[levelIndex] === lv.L && lv.L.id === levelId;
   /** Stepping onto a hazard announces it once, with its trap DC if it has one. */
   function checkHazard() {
-    const o = lv.hazard.get(Math.floor(P.y) * lv.w + Math.floor(P.x)) || null;
+    const o = lv!.hazard.get(Math.floor(P.y) * lv!.w + Math.floor(P.x)) || null;
     if (o && o !== lastHazard) {
       const en = CATALOG_BY_ID[o.typeId];
-      hudAlert.textContent = (o.props.label || en.name) + (o.props.trapDC != null ? "  \u00b7  DC " + o.props.trapDC : "") + "  \u00b7  hazard";
-      hudAlert.hidden = false; alertUntil = performance.now() + 2600; fade = Math.max(fade, 0.35);
+      hudAlert!.textContent = (o.props.label || en.name) + (o.props.trapDC != null ? "  \u00b7  DC " + o.props.trapDC : "") + "  \u00b7  hazard";
+      hudAlert!.hidden = false; alertUntil = performance.now() + 2600; fade = Math.max(fade, 0.35);
     }
     lastHazard = o;
-    if (!hudAlert.hidden && performance.now() > alertUntil) hudAlert.hidden = true;
+    if (!hudAlert!.hidden && performance.now() > alertUntil) hudAlert!.hidden = true;
   }
-  function connectorHere() { return lv.conn.get(Math.floor(P.y) * lv.w + Math.floor(P.x)) || null; }
+  function connectorHere() { return lv!.conn.get(Math.floor(P.y) * lv!.w + Math.floor(P.x)) || null; }
   function updateHud() {
-    const L = lv.L, o = connectorHere();
+    const L = lv!.L, o = connectorHere();
     hudTop.textContent = L.name + "  ·  " + Math.floor(P.x) + ", " + Math.floor(P.y) + "  ·  " + Math.round(fps) + " fps" + (ghost ? "  ·  walking through walls" : passDoors ? "  ·  walking through doors" : "");
     let msg = "";
     const d = doorAhead();
@@ -1606,8 +1678,8 @@ const Raycaster = (() => {
       msg = loc ? "E  " + name + " to " + loc.level.name : name + ": not linked to another level yet";
     }
     checkHazard();
-    hudPrompt.textContent = msg; hudPrompt.hidden = !msg;
-    hudMouse.hidden = locked || !!dragLook || (mouseMode === "drag" && looked); // follows the pointer lock itself, not a timer
+    hudPrompt!.textContent = msg; hudPrompt!.hidden = !msg;
+    hudMouse!.hidden = locked || !!dragLook || (mouseMode === "drag" && looked); // follows the pointer lock itself, not a timer
   }
   function useConnector() {
     const o = connectorHere(), loc = o && o.props.linkedObjectId ? locateObject(map, o.props.linkedObjectId) : null;
@@ -1621,7 +1693,7 @@ const Raycaster = (() => {
   }
   /** The level button or the Levels panel while walking: walk on level i instead. Stay on the same spot when it has floor there (stairs usually line up),
       otherwise stand at start, which the editor picks with walkStart() on that level. */
-  function goToLevel(i, start) {
+  function goToLevel(i: number, start?: WalkStart | null) {
     if (!active || !map.levels[i]) return false;
     if (i === levelIndex) return true;
     loadLevel(i);
@@ -1629,13 +1701,13 @@ const Raycaster = (() => {
     P.vx = P.vy = 0; lastHazard = null; fade = 1;
     return true;
   }
-  function loadLevel(i) {
+  function loadLevel(i: number) {
     levelIndex = i; levelId = map.levels[i].id; stale = false; lv = prepare(map.levels[i]);
     try { miniBase = Render2D.renderToCanvas(map, map.levels[i], Math.max(3, Math.round(160 / Math.max(lv.w, lv.h))), { labels: false, showLight: false }); } catch (e) { miniBase = null; }
   }
   /** The editor's History listener passes every applied op here while walking. An op that can change what the walked level looks like
       or how it collides marks it stale: an op on it, its replacement or removal, a new set of levels, or a map property (the setting). */
-  function noteOp(op) {
+  function noteOp(op: Op & { L?: string | null }) {
     if (!active) return;
     if (op.L ? op.L === levelId : op.t === "level" ? op.id === levelId : op.t !== "order") stale = true;
   }
@@ -1647,13 +1719,13 @@ const Raycaster = (() => {
     const i = map.levels.findIndex((l) => l.id === levelId);
     if (i < 0) return -1;
     levelIndex = i;
-    if (stale || lv.L !== map.levels[i]) {
+    if (stale || lv!.L !== map.levels[i]) {
       loadLevel(i);
       if (!canStand(P.x, P.y)) { const s = nearestOpenFloor(); if (!s) return -2; P.x = s.x; P.y = s.y; P.vx = P.vy = 0; lastHazard = null; }
     }
     return i;
   }
-  function frame(now) {
+  function frame(now: number) {
     if (!active) return;
     raf = requestAnimationFrame(frame);
     const dt = Math.min(0.05, Math.max(0.001, (now - last) / 1000)); last = now; tNow = now;
@@ -1666,16 +1738,16 @@ const Raycaster = (() => {
     drawMinimap(); updateHud();
   }
   /** Keep the frame rate up. Only frames drawn by frame() come here; renderOnce() never does, so tests that time frames do not move the step. */
-  function adaptTo(cost, now) {
+  function adaptTo(cost: number, now: number) {
     if (detail === "normal") { const n = normalSteps.push(cost); if (n >= 0 && n !== resIdx) { resIdx = n; setResolution(); } return; }
-    let next;
+    let next: number;
     const fromEntry = !!entry;
     if (entry) { // entry measurement, while the view is held dark: skip 3 warm-up frames, take the median of the next 8, jump to the step that fits
       if (++entry.seen <= 3) return;
       entry.costs.push(cost);
       if (entry.costs.length < 8) return;
-      next = entryRung(ladder, resIdx, median(entry.costs)); entry = null; stepper.reset(next);
-    } else next = stepper.push(cost, now);
+      next = entryRung(ladder, resIdx, median(entry.costs)); entry = null; stepper!.reset(next);
+    } else next = stepper!.push(cost, now);
     if (next < 0) return;
     const dropped = next < resIdx && !fromEntry;
     if (next !== resIdx) { resIdx = next; setResolution(); }
@@ -1686,7 +1758,7 @@ const Raycaster = (() => {
       Normal with adaptation: the step its rule reached earlier in this page, as before High existed (380 rows at first).
       High with adaptation: start at 460 rows and measure, with the view held dark so the jump to the measured step is not seen. */
   function startSteps() {
-    ladder = ladderFor(detail, wrap.getBoundingClientRect().height);
+    ladder = ladderFor(detail, wrap!.getBoundingClientRect().height);
     if (detail === "normal") {
       if (pinRows && adapt) normalSteps.index = stepAtOrBelow(ladder, pinRows);
       resIdx = adapt ? normalSteps.index : stepAtOrBelow(ladder, pinRows || START_ROWS.normal);
@@ -1699,7 +1771,7 @@ const Raycaster = (() => {
   }
 
   /* ---------------- input and lifecycle ---------------- */
-  function onKey(ev, down) {
+  function onKey(ev: KeyboardEvent, down: boolean) {
     if (!active) return;
     const k = ev.key.length === 1 ? ev.key.toLowerCase() : ev.key;
     if (ev.ctrlKey || ev.metaKey) return;
@@ -1712,8 +1784,8 @@ const Raycaster = (() => {
     if (k === "q") keys.q_turn = down; else keys[k] = down;
     if (["w", "a", "s", "d", "q", "e", "f", "g", "m", " ", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Shift"].includes(k)) ev.preventDefault();
   }
-  const kd = (ev) => onKey(ev, true), ku = (ev) => onKey(ev, false);
-  function onMouseMove(ev) {
+  const kd = (ev: KeyboardEvent) => onKey(ev, true), ku = (ev: KeyboardEvent) => onKey(ev, false);
+  function onMouseMove(ev: MouseEvent) {
     if (!active) return;
     let dx = 0, dy = 0;
     if (locked) { dx = ev.movementX || 0; dy = ev.movementY || 0; } else if (dragLook) { dx = ev.clientX - dragLook.x; dy = ev.clientY - dragLook.y; dragLook = { x: ev.clientX, y: ev.clientY }; looked = true; } else return;
@@ -1737,7 +1809,7 @@ const Raycaster = (() => {
     try { document.exitPointerLock(); } catch (e) { releasing = false; }
   }
   /** The mouse mode, from the Walk bar or the saved preference. It takes effect at once; Mouse lock captures the pointer at the next click on the view. */
-  function setMouseMode(m) {
+  function setMouseMode(m: string) {
     mouseMode = m === "lock" ? "lock" : "drag";
     applyMouseText();
     if (mouseMode === "drag") releaseMouse();
@@ -1747,14 +1819,14 @@ const Raycaster = (() => {
     hudMouse.innerHTML = (mouseMode === "drag" ? "Hold the mouse button on the view and drag to look around" : "Click the view to look around with the mouse") + "<small>or turn with the \u2190 \u2192 arrow keys</small>";
     hudHelp.textContent = "Shift run \u00b7 \u2190 \u2192 turn \u00b7 F through doors \u00b7 G through walls" + (mouseMode === "drag" ? "" : " \u00b7 M mouse look off and on");
   }
-  function requestLock() { try { const p = cv.requestPointerLock(); if (p && p.catch) p.catch(() => {}); } catch (e) { /* drag to look still works */ } }
+  function requestLock() { try { const p = cv!.requestPointerLock(); if (p && p.catch) p.catch(() => {}); } catch (e) { /* drag to look still works */ } }
   function build() {
     const stage = document.getElementById("stage");
     wrap = document.createElement("div"); wrap.id = "fpWrap"; wrap.hidden = true;
     wrap.innerHTML = '<canvas id="fp" aria-label="First person view"></canvas><div id="fpTop"></div><canvas id="fpMini" width="170" height="170" aria-label="Minimap"></canvas><div id="fpCross"></div><div id="fpAlert" hidden></div><div id="fpPrompt" hidden></div><div id="fpMouse" hidden></div><div id="fpHelp"></div>'; // the bar on the map (ui.js) shows WASD, E, Esc and ?; fpHelp has the rest
-    stage.append(wrap);
-    cv = wrap.querySelector("#fp"); applySmooth(); ctx = cv.getContext("2d"); hudTop = wrap.querySelector("#fpTop"); hudPrompt = wrap.querySelector("#fpPrompt"); hudAlert = wrap.querySelector("#fpAlert"); hudMouse = wrap.querySelector("#fpMouse"); mini = wrap.querySelector("#fpMini");
-    hudHelp = wrap.querySelector("#fpHelp"); applyMouseText();
+    stage!.append(wrap);
+    cv = wrap.querySelector("#fp") as HTMLCanvasElement; applySmooth(); ctx = cv.getContext("2d")!; hudTop = wrap.querySelector("#fpTop") as HTMLDivElement; hudPrompt = wrap.querySelector("#fpPrompt") as HTMLDivElement; hudAlert = wrap.querySelector("#fpAlert") as HTMLDivElement; hudMouse = wrap.querySelector("#fpMouse") as HTMLDivElement; mini = wrap.querySelector("#fpMini") as HTMLCanvasElement;
+    hudHelp = wrap.querySelector("#fpHelp") as HTMLDivElement; applyMouseText();
     cv.addEventListener("mousedown", (ev) => { if (!locked) { if (mouseMode === "lock") requestLock(); dragLook = { x: ev.clientX, y: ev.clientY }; } });
     window.addEventListener("mouseup", () => { dragLook = null; });
     window.addEventListener("mousemove", onMouseMove);
@@ -1765,12 +1837,12 @@ const Raycaster = (() => {
      Nothing is created until Walk starts with the preference on. The noise comes from a local seeded generator. ---- */
   const AMB_FIRE = new Set(["torch", "brazier", "campfire", "forge", "fireplace", "fire", "bonfire", "lava"]), AMB_WATER = new Set(["water", "shallows"]);
   AMB_FIRE.add("giant_hearth"); // the Giant's hall hearth crackles like the other fires
-  const AMB_MIX = { drip: 0.5, wind: 0.4, sea: 0.45, fire: 0.6 }, AMB_MASTER = 0.5;
-  let ambOn = false, ambVol = 0.5, ambCtx = null, ambNodes = null, ambTimer = 0, ambOff = 0, ambLevel = null, ambFires = [], ambSeed = 0x5eed1234;
+  const AMB_MIX: Record<string, number> = { drip: 0.5, wind: 0.4, sea: 0.45, fire: 0.6 }, AMB_MASTER = 0.5;
+  let ambOn = false, ambVol = 0.5, ambCtx: AudioContext | null = null, ambNodes: { master: GainNode; g: Record<string, GainNode>; buf: AudioBuffer } | null = null, ambTimer: number | ReturnType<typeof setInterval> = 0, ambOff: number | ReturnType<typeof setTimeout> = 0, ambLevel: Prepared | null = null, ambFires: { x: number; y: number }[] = [], ambSeed = 0x5eed1234;
   function ambRnd() { ambSeed = (ambSeed + 0x6d2b79f5) | 0; let t = Math.imul(ambSeed ^ (ambSeed >>> 15), 1 | ambSeed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }
   /** What each bed should be doing, 0 to 1: drips under a ceiling, wind under open sky, the sea near water or on a coast, crackling near fire (nothing beyond 6 cells). Works with sound off. */
   function ambTargets() {
-    const z = { drip: 0, wind: 0, sea: 0, fire: 0 };
+    const z: Record<string, number> = { drip: 0, wind: 0, sea: 0, fire: 0 };
     if (!active || !lv) return z;
     const open = !!lv.sky, coast = ["coast", "cove"].includes(map.settingId);
     if (open) z.wind = 1; else z.drip = 1;
@@ -1796,9 +1868,9 @@ const Raycaster = (() => {
     ambCtx = c;
     for (let i = 0; i < d.length; i++) d[i] = ambRnd() * 2 - 1; // one noise buffer, made once; every bed and burst plays a slice of it
     const master = c.createGain(); master.gain.value = 0; master.connect(c.destination);
-    const g = {}, mk = (k) => { g[k] = c.createGain(); g[k].gain.value = 0; g[k].connect(master); return g[k]; };
-    const loop = (type, freq, q, out) => { const s = c.createBufferSource(), f = c.createBiquadFilter(); s.buffer = buf; s.loop = true; f.type = type; f.frequency.value = freq; f.Q.value = q; s.connect(f); f.connect(out); s.start(0, ambRnd() * 1.5); return f; };
-    const swell = (hz, base, depth, out) => { const sw = c.createGain(), o = c.createOscillator(), og = c.createGain(); sw.gain.value = base; sw.connect(out); o.frequency.value = hz; og.gain.value = depth; o.connect(og); og.connect(sw.gain); o.start(); return sw; };
+    const g: Record<string, GainNode> = {}, mk = (k: string) => { g[k] = c.createGain(); g[k].gain.value = 0; g[k].connect(master); return g[k]; };
+    const loop = (type: BiquadFilterType, freq: number, q: number, out: AudioNode) => { const s = c.createBufferSource(), f = c.createBiquadFilter(); s.buffer = buf; s.loop = true; f.type = type; f.frequency.value = freq; f.Q.value = q; s.connect(f); f.connect(out); s.start(0, ambRnd() * 1.5); return f; };
+    const swell = (hz: number, base: number, depth: number, out: AudioNode) => { const sw = c.createGain(), o = c.createOscillator(), og = c.createGain(); sw.gain.value = base; sw.connect(out); o.frequency.value = hz; og.gain.value = depth; o.connect(og); og.connect(sw.gain); o.start(); return sw; };
     loop("lowpass", 140, 0.7, mk("drip")); // room tone under the drips
     loop("lowpass", 500, 0.9, swell(0.07, 0.65, 0.35, mk("wind")));
     loop("lowpass", 900, 0.6, swell(0.11, 0.5, 0.45, mk("sea")));
@@ -1807,16 +1879,18 @@ const Raycaster = (() => {
     return true;
   }
   /** One short filtered noise burst: a drip, or a crackle. */
-  function ambBurst(out, when, type, freq, q, dur, peak) {
-    const c = ambCtx, s = c.createBufferSource(), f = c.createBiquadFilter(), e = c.createGain();
-    s.buffer = ambNodes.buf; f.type = type; f.frequency.value = freq; f.Q.value = q;
+  function ambBurst(out: AudioNode, when: number, type: BiquadFilterType, freq: number, q: number, dur: number, peak: number) {
+    // ambCtx is set: ambBurst is only called from ambTick, which runs while the context exists
+    const c = ambCtx!, s = c.createBufferSource(), f = c.createBiquadFilter(), e = c.createGain();
+    s.buffer = ambNodes!.buf; f.type = type; f.frequency.value = freq; f.Q.value = q;
     e.gain.setValueAtTime(0, when); e.gain.linearRampToValueAtTime(peak, when + 0.002); e.gain.exponentialRampToValueAtTime(0.0001, when + dur);
     s.connect(f); f.connect(e); e.connect(out); s.start(when, ambRnd() * 1.5, dur + 0.05); s.stop(when + dur + 0.05);
   }
   /** A few times a second, not every frame: move each bed toward its target (smoothed, so nothing clicks) and sprinkle new drips and crackles. */
   function ambTick() {
     if (!ambNodes || !active) return;
-    const t = ambTargets(), c = ambCtx, g = ambNodes.g;
+    // ambBuild() sets ambCtx and ambNodes together, so ambCtx is set once ambNodes is
+    const t = ambTargets(), c = ambCtx!, g = ambNodes.g;
     for (const k in g) g[k].gain.setTargetAtTime(t[k] * AMB_MIX[k], c.currentTime, 0.4);
     if (c.state !== "running") return;
     const now = c.currentTime;
@@ -1829,8 +1903,8 @@ const Raycaster = (() => {
     clearTimeout(ambOff);
     try {
       if (!ambCtx && !ambBuild()) return;
-      if (ambCtx.state !== "running") { const p = ambCtx.resume(); if (p && p.catch) p.catch(() => {}); }
-      ambNodes.master.gain.setTargetAtTime(ambVol * AMB_MASTER, ambCtx.currentTime, 0.15);
+      if (ambCtx!.state !== "running") { const p = ambCtx!.resume(); if (p && p.catch) p.catch(() => {}); }
+      ambNodes!.master.gain.setTargetAtTime(ambVol * AMB_MASTER, ambCtx!.currentTime, 0.15);
       ambTick(); clearInterval(ambTimer); ambTimer = setInterval(ambTick, 250);
     } catch (e) { if (window.console) console.warn("Sound could not start.", e); }
   }
@@ -1838,16 +1912,16 @@ const Raycaster = (() => {
   function ambQuiet() {
     clearInterval(ambTimer); ambTimer = 0; clearTimeout(ambOff);
     if (!ambCtx) return;
-    try { ambNodes.master.gain.setTargetAtTime(0, ambCtx.currentTime, 0.08); ambOff = setTimeout(() => { try { ambCtx.suspend(); } catch (e) { /* ignore */ } }, 350); } catch (e) { /* ignore */ }
+    try { ambNodes!.master.gain.setTargetAtTime(0, ambCtx.currentTime, 0.08); ambOff = setTimeout(() => { try { ambCtx!.suspend(); } catch (e) { /* ignore */ } }, 350); } catch (e) { /* ignore */ }
   }
   /** The UI calls this at start-up and when the preference changes. on: sound in Walk; volume: 0 to 100. */
-  function setAmbience(on, volume) {
+  function setAmbience(on: boolean, volume?: number | string | null) {
     if (volume != null) ambVol = Math.max(0, Math.min(100, Number(volume) || 0)) / 100;
     ambOn = !!on;
     if (active) { if (ambOn) ambResume(); else ambQuiet(); }
   }
   document.addEventListener("visibilitychange", () => { if (!active) return; if (document.hidden) ambQuiet(); else ambResume(); });
-  function enter(m, index, start) {
+  function enter(m: GridMap, index: number, start: WalkStart) {
     try {
       if (!wrap) build();
       map = m; texSets = new Map(); // textures follow the map's current setting
@@ -1855,7 +1929,7 @@ const Raycaster = (() => {
       loadLevel(index);
       P.x = start.x; P.y = start.y; P.a = start.angle || 0; P.pitch = 0; P.vx = P.vy = 0; fade = 0.6; looked = false;
       for (const k of Object.keys(keys)) keys[k] = false;
-      wrap.hidden = false; active = true;
+      wrap!.hidden = false; active = true;
       ambResume();
       startSteps(); setResolution();
       window.addEventListener("keydown", kd, true); window.addEventListener("keyup", ku, true);
@@ -1869,24 +1943,25 @@ const Raycaster = (() => {
     active = false; cancelAnimationFrame(raf);
     window.removeEventListener("keydown", kd, true); window.removeEventListener("keyup", ku, true);
     if (document.pointerLockElement === cv) { locked = false; try { document.exitPointerLock(); } catch (e) { /* ignore */ } }
-    locked = false; wrap.hidden = true; ambQuiet();
+    locked = false; wrap!.hidden = true; ambQuiet();
     const i = map.levels.findIndex((l) => l.id === levelId); // the walked level may have moved or gone: never hand the editor a stale index
     Editor.leaveFirstPerson(i >= 0 ? { levelIndex: i, x: P.x, y: P.y } : null);
   }
 
   /** A sprite as a canvas, for the catalog and for tests: 64 px (Normal) unless size asks for 128 (High), whatever the detail level. */
-  function spriteCanvas(typeId, size) { const S = size || T, cv = document.createElement("canvas"); cv.width = cv.height = S; cv.getContext("2d").putImageData(new ImageData(new Uint8ClampedArray(spriteFor(SPRITES[typeId] ? typeId : "unknown", S).buffer.slice(0)), S, S), 0, 0); return cv; }
+  function spriteCanvas(typeId: string, size?: number) { const S = size || T, cv = document.createElement("canvas"); cv.width = cv.height = S; cv.getContext("2d")!.putImageData(new ImageData(new Uint8ClampedArray(spriteFor(SPRITES[typeId] ? typeId : "unknown", S).buffer.slice(0)), S, S), 0, 0); return cv; }
   /** A sprite drawn fresh into a context, pw by ph pixels from its top left (the standee sheet, #37). The texture is square and a creature's drawing is squeezed across it
       (see sprite3d.w), so width and height scale apart: the panel's own shape undoes the squeeze. Nothing is cached. */
-  function drawSprite(c, typeId, pw, ph) { c.save(); c.scale(pw / T, ph / T); (SPRITES[typeId] || SPRITES.unknown)(c, null); c.restore(); }
+  function drawSprite(c: Ctx, typeId: string, pw: number, ph: number) { c.save(); c.scale(pw / T, ph / T); (SPRITES[typeId] || SPRITES.unknown)(c, null); c.restore(); }
   /** Reduce motion on: flicker holds at its mean and doors snap. The UI calls this at start-up and when the setting changes. */
-  function setReduceMotion(on) { reduceMotion = !!on; if (reduceMotion) anims.length = 0; if (lv) { lv.isStatic = false; applyLight(lv); } }
+  function setReduceMotion(on: boolean) { reduceMotion = !!on; if (reduceMotion) anims.length = 0; if (lv) { lv.isStatic = false; applyLight(lv); } }
   /** First-person detail: "normal" (today's four steps) or "high". opts.adapt (default true) lets the step follow the frame cost; opts.rows pins an
       exact row count and turns adaptation off unless opts.adapt says otherwise. The UI calls this at start-up and when the setting changes; tests pin
       rows so screenshots do not depend on machine speed. It applies at once in first person, otherwise at the next entry, and lasts until called again. */
-  function setDetail(level, opts) {
+  function setDetail(level: string, opts?: { adapt?: boolean; rows?: number }) {
     const o = opts || {};
     detail = level === "normal" ? "normal" : "high";
+    // @ts-expect-error o.rows may be undefined; undefined > 0 is false, so Math.round never sees it
     pinRows = o.rows > 0 ? Math.round(o.rows) : 0;
     adapt = o.adapt != null ? !!o.adapt : !pinRows;
     if (active) {
@@ -1896,32 +1971,32 @@ const Raycaster = (() => {
     }
   }
   /** Smooth scaling: blend the stretched pixels (image-rendering auto) instead of keeping them crisp (pixelated, the default). */
-  function setSmooth(on) { smooth = !!on; applySmooth(); }
+  function setSmooth(on: boolean) { smooth = !!on; applySmooth(); }
   function applySmooth() { if (cv) cv.style.imageRendering = smooth ? "auto" : "pixelated"; }
   /** Test hook: the light sample at a map position, as last computed (each drawn frame recomputes it, and turning reduced motion on or off recomputes it at once). */
-  function lightAt(x, y) { if (!lv || x < 0 || y < 0 || x >= lv.w || y >= lv.h) return 0; const LR = lv.lr; return lv.light[((y * LR) | 0) * lv.w * LR + ((x * LR) | 0)]; }
+  function lightAt(x: number, y: number) { if (!lv || x < 0 || y < 0 || x >= lv.w || y >= lv.h) return 0; const LR = lv.lr; return lv.light[((y * LR) | 0) * lv.w * LR + ((x * LR) | 0)]; }
   /** Test hook: hold the water ripple on one frame (0 is the plain texture), or pass null to follow the frame time again. Reduce motion still wins. */
-  function pinRipple(n) { ripplePin = n == null ? -1 : Math.max(0, Math.min(RIPPLE_N - 1, n | 0)); }
+  function pinRipple(n?: number | null) { ripplePin = n == null ? -1 : Math.max(0, Math.min(RIPPLE_N - 1, n | 0)); }
   /** Test hook: hold the clock that torch flicker and the ripple read at one time in ms (door animations keep the real clock), or pass null to follow the frame time again. Screenshots that must match between runs pin it. */
-  function pinClock(ms) { clockPin = ms == null ? -1 : Math.max(0, +ms || 0); if (lv) lv.isStatic = false; }
+  function pinClock(ms?: number | null) { clockPin = ms == null ? -1 : Math.max(0, +ms || 0); if (lv) lv.isStatic = false; }
   /** Test hook: the door animations still running, with progress from 0 to 1 and, for a swinging door, the side its leaf turns to (away: +1 south or east, -1 north or west). */
   function doorAnims() { const now = performance.now(); return anims.filter((a) => animP(a, now) < 1).map((a) => ({ key: a.key, opening: a.opening, progress: +animP(a, now).toFixed(3), away: a.away })); }
   // Test hooks: only scripts/fp-ab.cjs calls these two (freeze the entry fade; pin Normal's row count by RES for a build that has no setDetail()).
   const __abPrep = () => { fade = 0; };
-  const __abRows = (rows) => { if (typeof RES !== "undefined" && RES.indexOf(rows) >= 0) { resIdx = RES.indexOf(rows); setResolution(); return true; } return false; };
+  const __abRows = (rows: number) => { if (typeof RES !== "undefined" && RES.indexOf(rows) >= 0) { resIdx = RES.indexOf(rows); setResolution(); return true; } return false; };
   // Test hooks for e2e/editor-fp-detail.cjs (X-9, High-texture parity): they hash textures and draw nothing. __ts hashes the textures of one setting at one size (FNV-1a over
   // the pixels, per edge, floor and ceiling texture); __sets64 hashes every setting's 64 px set, ripple frames included; __noTexDetail(true) clears the texture cache and forces the
   // High-only detail stream off for the textures made from then on, which is what Normal and the 128 px fallback get. A build made by minifying keeps these names, so the check runs on the Vite build too.
-  const __hash = (u) => { let h = 2166136261 >>> 0; for (let i = 0; i < u.length; i++) h = Math.imul(h ^ u[i], 16777619) >>> 0; return h; };
-  const __ts = (id, size) => { const s = textureSet(getSetting(id), size), e = (n) => __hash(s.list[s.edge[n]]); return { wall: e(E_WALL), wood: e(E_WOOD), iron: e(E_IRON), double: e(E_DOUBLE), port: e(E_PORT), window: e(E_WINDOW), arch: e(E_ARCH), stained: e(E_STAINED), curtain: e(E_CURTAIN), stone: __hash(s.list[s.floor.stone]), planks: __hash(s.list[s.floor.wood_planks]), ceil: __hash(s.list[s.ceil]), cobble: __hash(s.list[s.floor.cobblestone]), water: __hash(s.list[s.floor.water]), grass: __hash(s.list[s.floor.grass]) }; };
-  const __sets64 = () => { const out = {}; for (const st of SETTINGS) { const s = textureSet(st, 64), rip = []; for (const fr of s.ripple.values()) rip.push(fr.map((u) => __hash(u).toString(16)).join(".")); out[st.settingId] = s.list.map((t) => __hash(t).toString(16) + (t.glow ? "g" : "")).join(" ") + " | " + rip.join(" "); } return out; };
-  const __sets128 = () => { const out = {}; for (const st of SETTINGS) { const s = textureSet(st, 128), rip = []; for (const fr of s.ripple.values()) rip.push(fr.map((u) => __hash(u).toString(16)).join(".")); out[st.settingId] = s.list.map((t) => __hash(t).toString(16) + (t.glow ? "g" : "")).join(" ") + " | " + rip.join(" "); } return out; };
-  const __noTexDetail = (on) => { noTexDetail = !!on; texSets.clear(); };
-  return { enter, exit, __abPrep, __abRows, __ts, __sets64, __sets128, __noTexDetail, setReduceMotion, setDetail, setSmooth, setAmbience, lightAt, doorAnims, pinRipple, pinClock, spriteCanvas, drawSprite, hasSprite: (typeId) => !!SPRITES[typeId], isActive: () => active,
-    setMouseMode, releaseMouse, goToLevel, noteOp, reconcile, walked: () => (active && lv ? { id: levelId, name: lv.L.name } : null),
+  const __hash = (u: Uint32Array) => { let h = 2166136261 >>> 0; for (let i = 0; i < u.length; i++) h = Math.imul(h ^ u[i], 16777619) >>> 0; return h; };
+  const __ts = (id: string, size: number) => { const s = textureSet(getSetting(id), size), e = (n: number) => __hash(s.list[s.edge[n]]); return { wall: e(E_WALL), wood: e(E_WOOD), iron: e(E_IRON), double: e(E_DOUBLE), port: e(E_PORT), window: e(E_WINDOW), arch: e(E_ARCH), stained: e(E_STAINED), curtain: e(E_CURTAIN), stone: __hash(s.list[s.floor.stone]), planks: __hash(s.list[s.floor.wood_planks]), ceil: __hash(s.list[s.ceil]), cobble: __hash(s.list[s.floor.cobblestone]), water: __hash(s.list[s.floor.water]), grass: __hash(s.list[s.floor.grass]) }; };
+  const __sets64 = () => { const out: Record<string, string> = {}; for (const st of SETTINGS) { const s = textureSet(st, 64), rip: string[] = []; for (const fr of s.ripple.values()) rip.push(fr.map((u) => __hash(u).toString(16)).join(".")); out[st.settingId] = s.list.map((t) => __hash(t).toString(16) + (t.glow ? "g" : "")).join(" ") + " | " + rip.join(" "); } return out; };
+  const __sets128 = () => { const out: Record<string, string> = {}; for (const st of SETTINGS) { const s = textureSet(st, 128), rip: string[] = []; for (const fr of s.ripple.values()) rip.push(fr.map((u) => __hash(u).toString(16)).join(".")); out[st.settingId] = s.list.map((t) => __hash(t).toString(16) + (t.glow ? "g" : "")).join(" ") + " | " + rip.join(" "); } return out; };
+  const __noTexDetail = (on: boolean) => { noTexDetail = !!on; texSets.clear(); };
+  return { enter, exit, __abPrep, __abRows, __ts, __sets64, __sets128, __noTexDetail, setReduceMotion, setDetail, setSmooth, setAmbience, lightAt, doorAnims, pinRipple, pinClock, spriteCanvas, drawSprite, hasSprite: (typeId: string) => !!SPRITES[typeId], isActive: () => active,
+    setMouseMode, releaseMouse, goToLevel, noteOp, reconcile, walked: () => (active && lv ? { id: levelId!, name: lv.L.name } : null),
     stepper: createStepper, legacyStepper: createLegacyStepper, entryRung, ladderFor, // pure step logic, for tests
     debug: () => ({ W, H, fps, x: P.x, y: P.y, a: P.a, level: levelIndex, levelId, stale, sprites: lv ? lv.sprites.length : 0, locked, mouse: mouseMode, ghost, passDoors, detail, adapt, smooth, ladder: ladder.slice(), rows: pinRows, fade, measuring: !!entry, ambience: { on: ambOn, state: ambCtx ? ambCtx.state : "none", beds: ambTargets() },
-      texSize: active && lv ? lv.ts : texSizeNow(), lightRes: active && lv ? lv.lr : lightResNow(), leaves: { px: leafPx, near: leafNear } }), poke: (o) => Object.assign(P, o), canStand: (x, y) => canStand(x, y), renderOnce: () => { const t = performance.now(); tNow = t; render(); return performance.now() - t; }, use: () => useConnector(), interact: () => interact(), doorAhead: () => { const d = doorAhead(); return d ? Object.assign({ dist: d.dist }, d.e) : null; }, hud: () => ({ prompt: hudPrompt.hidden ? "" : hudPrompt.textContent, alert: hudAlert.hidden ? "" : hudAlert.textContent }) };
+      texSize: active && lv ? lv.ts : texSizeNow(), lightRes: active && lv ? lv.lr : lightResNow(), leaves: { px: leafPx, near: leafNear } }), poke: (o: Partial<typeof P>) => Object.assign(P, o), canStand: (x: number, y: number) => canStand(x, y), renderOnce: () => { const t = performance.now(); tNow = t; render(); return performance.now() - t; }, use: () => useConnector(), interact: () => interact(), doorAhead: () => { const d = doorAhead(); return d ? Object.assign({ dist: d.dist }, d.e) : null; }, hud: () => ({ prompt: hudPrompt!.hidden ? "" : hudPrompt!.textContent, alert: hudAlert!.hidden ? "" : hudAlert!.textContent }) };
 })();
 
 export { Raycaster };

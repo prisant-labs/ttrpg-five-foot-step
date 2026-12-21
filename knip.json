@@ -1,14 +1,17 @@
 {
   "$schema": "https://unpkg.com/knip@6/schema.json",
-  "entry": ["src/editor/main.js", "src/birdseye/main.ts", "scripts/*.{mjs,cjs}", "scripts/lib/section-names.mjs", "e2e/*.{cjs,mjs}", "tests/**/*.test.ts", "tests/section-deps/cli.mjs"],
-  "project": ["src/**/*.{ts,tsx}", "scripts/**/*.{mjs,cjs}", "e2e/**/*.{cjs,mjs}", "tests/**/*.{ts,mjs}"],
+  "entry": ["src/editor/main.ts", "src/birdseye/main.ts", "scripts/*.{mjs,cjs}", "scripts/lib/section-names.mjs", "e2e/*.{cjs,mjs}", "tests/**/*.test.ts", "tests/section-deps/cli.mjs"],
+  "project": ["src/**/*.ts", "scripts/**/*.{mjs,cjs}", "e2e/**/*.{cjs,mjs}", "tests/**/*.{ts,mjs}"],
   "ignore": ["tests/fixtures/**"],
   "ignoreIssues": {
     "src/core/nav.ts": ["exports"],
     "src/birdseye/*.ts": ["exports"],
     "tests/sweep/matrix.mjs": ["exports"],
     "tests/helpers/section-source.ts": ["exports"],
-    "tests/section-deps/audit.ts": ["types"]
+    "scripts/lib/source-files.cjs": ["exports"],
+    "tests/section-deps/audit.ts": ["types"],
+    "src/core/types.ts": ["types"],
+    "src/editor/types.ts": ["types"]
   },
   "ignoreDependencies": ["oxlint", "dependency-cruiser", "three", "@types/three"]
 }

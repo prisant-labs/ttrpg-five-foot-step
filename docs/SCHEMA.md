@@ -2,7 +2,7 @@
 
 This is the save format for Five Foot Step battle maps. It is plain JSON, has no renderer in it, and is the contract between the 2D editor, the first-person view, the 3D view and any future engine (three.js, Unreal, a VTT export).
 
-The TypeScript version of this contract is `src/core/gridwalk-core.d.ts`. The code that enforces it is `canonical()` and `migrate()` in `src/core/model.js`.
+The TypeScript version of this contract is `src/core/types.ts`. The code that enforces it is `canonical()` and `migrate()` in `src/core/model.ts`.
 
 The content expansion of November 30, 2026 (more floors, objects, settings and prebuilts) added vocabulary only. The schema is still version 2 and older saves load unchanged.
 
@@ -190,7 +190,7 @@ Each catalog entry also carries `footprint`, `blocksMovement`, `blocksSight`, `i
 
 ### Prebuilts
 
-A prebuilt is a short recipe in `src/core/library.js`, built into ordinary map data when stamped. The generators place the same prebuilts as sites.
+A prebuilt is a short recipe in `src/core/library.ts`, built into ordinary map data when stamped. The generators place the same prebuilts as sites.
 
 - Rooms: Bedroom, Tavern common room, Kitchen, Library, Smithy, Shrine, Throne room, Barracks, Storeroom, Guard post, Wizard's study, Alchemist's lab, Feast table, Hearth hall, Giant's bedchamber
 - Dungeon: Cell block, Treasure vault, Crypt chamber, Trapped corridor, Ritual chamber, Sewer junction, Chasm crossing, Dragon's hoard, Mausoleum, Hatchery, Bone pit, Sleeping hollow, Sluice pump house, Prison guardroom, Exercise yard, Solitary cells, Drowned shrine, Coral garden, Flooded gallery
@@ -243,7 +243,7 @@ Same setting, seed and options always give the same map. `density` and `hazards`
 
 `migrate(raw, warnings?)` upgrades any older save one step at a time through `MIGRATIONS[n]` (n to n + 1), then runs `canonical()`. It throws a readable error for a file that is not a map or that comes from a newer schema.
 
-**To change the schema:** bump `SCHEMA_VERSION`, add one `MIGRATIONS[old]` entry, never edit an old entry, add the field to `canonical()` and to `gridwalk-core.d.ts`, and add a migration test.
+**To change the schema:** bump `SCHEMA_VERSION`, add one `MIGRATIONS[old]` entry, never edit an old entry, add the field to `canonical()` and to the types in `src/core/types.ts`, and add a migration test.
 
 **Adding content does not change the schema.** A new floor, object, setting or prebuilt is a new id. See "Adding content" in the roadmap.
 

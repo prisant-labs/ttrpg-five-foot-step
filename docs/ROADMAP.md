@@ -52,11 +52,11 @@ All of these are data entries; none changes the save format.
 
 | To add | Where | Also needed |
 |---|---|---|
-| A floor type | `TERRAINS` in `src/core/model.js` | A pattern name in `PATTERNS` and a line in `PSPEC` or `TEXNAME` (`src/editor/render2d.js`); a line in `FLOOR_OF` (`src/editor/raycaster.js`) |
-| An object | `CATALOG` in `src/core/model.js` | An icon in `ICONS` (`src/editor/render2d.js`); a sprite in `SPRITES` (`src/editor/raycaster.js`) unless it lies flat |
-| A prebuilt | `PREFABS` in `src/core/library.js` | No other table. The self-check validates it |
-| A wilderness setting | `add(...)` with `wild({...})` in `src/core/model.js` | No other table. Pick ground, patches, water, sites, flora, scatter, hazards |
-| A built or cave setting | `add(...)` with `bsp_rooms` or `cellular_caves` | Room themes from `ROOMS`, or a dressing from `CAVE_DECOR`, in `src/core/generators.js` |
+| A floor type | `TERRAINS` in `src/core/model.ts` | A pattern name in `PATTERNS` and a line in `PSPEC` or `TEXNAME` (`src/editor/render2d.ts`); a line in `FLOOR_OF` (`src/editor/raycaster.ts`) |
+| An object | `CATALOG` in `src/core/model.ts` | An icon in `ICONS` (`src/editor/render2d.ts`); a sprite in `SPRITES` (`src/editor/raycaster.ts`) unless it lies flat |
+| A prebuilt | `PREFABS` in `src/core/library.ts` | No other table. The self-check validates it |
+| A wilderness setting | `add(...)` with `wild({...})` in `src/core/model.ts` | No other table. Pick ground, patches, water, sites, flora, scatter, hazards |
+| A built or cave setting | `add(...)` with `bsp_rooms` or `cellular_caves` | Room themes from `ROOMS`, or a dressing from `CAVE_DECOR`, in `src/core/generators.ts` |
 
 A new setting also adds its Parchment paper and ink to the `PARCHMENT` table in `src/birdseye/ink.ts`, because Bird's-eye draws its ink view from that table. `tests/viewer-parchment.test.ts` fails until the row is there.
 
@@ -65,7 +65,7 @@ A new setting also adds its Parchment paper and ink to the `PARCHMENT` table in 
 Three lanes add content at the same time (#37 creatures, #46 objects and rooms for existing settings, #96 new settings), so every shared table has a marked block per lane. A lane appends rows only directly above its own end marker, and never edits another lane's lines. That keeps each lane's change in its own lines, so git merges the lanes without conflicts.
 
 - `CATALOG`, `PREFABS`, `ICONS` and `SPRITES` hold two blocks after the original rows: `// ---- #96 new settings: append above the end marker` ... `// ---- end #96`, then the same for `#46`. In `CATALOG`, the creature rows (#37) stay at the very end, below both blocks.
-- `KIT_ICONS` (`src/editor/render2d.js`), `FULLBRIGHT` and `FLOAT` (`src/editor/raycaster.js`) are single statements. After each there is one comment line and one code line per lane (`[].forEach((id) => KIT_ICONS.add(id));`, `Object.assign(FLOAT, {});`). A lane edits only its own line.
+- `KIT_ICONS` (`src/editor/render2d.ts`), `FULLBRIGHT` and `FLOAT` (`src/editor/raycaster.ts`) are single statements. After each there is one comment line and one code line per lane (`[].forEach((id) => KIT_ICONS.add(id));`, `Object.assign(FLOAT, {});`). A lane edits only its own line.
 - `TERRAINS` is append-only, because `textureSet()` seeds floor textures by position. `SETTINGS` is appended to by #96 only, after `island`.
 - The Bird's-eye viewer's tables in `src/birdseye/` (`data.ts`, `models.ts`, `ink.ts`) get the same blocks with #96 pull request 1.
 - A new browser script goes on its own line in the `SCRIPTS` list in `e2e/run-suite.cjs`, which `npm run e2e` runs, above its lane's end marker (`// ---- end lane A`, `B` or `C`), so two lanes never add at the same place.
@@ -88,6 +88,8 @@ The self-check in the editor (and `npm test` in the repo) fails if an object lac
 ## Phase 2 repo: retired
 
 The React, PixiJS and React Three Fiber app was deleted in R1.3 F4. Its port list and the work-order steps for it (port the 2D renderer to Pixi, port the editor tools, bring the 3D view up to the spike) no longer apply. What remains in `src/` is the data core's four modules with their TypeScript contract, `nav.ts`, the editor's entry module and, since R1.8 BE1, the Bird's-eye modules. Decision D18 in the modernization plan records why.
+
+Stage R1.6 (TypeScript) has converted ten files: `model`, `library`, `history` and `generators` in `src/core/`, and `editor`, `render2d`, `raycaster`, `io`, `ui` and `main` in `src/editor/`. They are `.ts` files now. T11 is done and waiting for the owner's merge: it deleted `src/core/gridwalk-core.js` and `gridwalk-core.d.ts` and turned `allowJs` off, so the tests reach the core through `src/core/index.ts`.
 
 ## Ideas held back from this pass
 

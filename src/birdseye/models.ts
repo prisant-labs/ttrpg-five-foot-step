@@ -64,7 +64,6 @@ export const PROPS: Dict = {
     k.cyl(w * 0.7, 0.47, h * 0.38, 0.04, 0.1, C.metal);
     k.cyl(w - 0.4, 0.47, h * 0.62, 0.022, 0.1, C.cloth); k.flame(w - 0.4, 0.57, h * 0.62, 0.028);
   },
-  // @ts-expect-error h is not read in this model; the parameter stays so every model has the same signature
   bookshelf(k: Loose, w: Loose, h: Loose) {
     const z0 = 0.3, z1 = 0.8, r = prng(41), cols = [C.red, C.bookBlue, C.bookGold, C.bookPurple, C.greenD, C.cloth, C.woodL];
     k.box(0.04, 0.06, z0, w - 0.08, 1.4, 0.03, C.shelfBack);
@@ -111,7 +110,6 @@ export const PROPS: Dict = {
     const G = [C.greenD, C.green, C.greenL];
     for (const [x, y, z, s, c, sd] of [[0.5, 1.5, 0.5, 0.5, 1, 3], [0.24, 1.28, 0.44, 0.34, 0, 5], [0.77, 1.3, 0.57, 0.36, 0, 8], [0.46, 1.28, 0.8, 0.3, 0, 12], [0.54, 1.34, 0.2, 0.3, 0, 14], [0.4, 1.86, 0.45, 0.3, 2, 16], [0.67, 1.76, 0.6, 0.26, 2, 21], [0.55, 1.98, 0.5, 0.2, 2, 9]]) k.mesh(lumpy(sd, 1), G[c], x, y, z, s, s * 0.82, s, { facet: true });
   },
-  // @ts-expect-error w and h are not read in this model; the parameters stay so every model has the same signature
   boulder(k: Loose, w: Loose, h: Loose) {
     const S = RAMP.stone;
     k.mesh(lumpy(3, 1), S[2], 1.0, 0.52, 1.0, 0.86, 0.62, 0.78, { facet: true });
@@ -151,7 +149,6 @@ export const PROPS: Dict = {
     k.box(0.32, 0.12, h - 0.14, 0.18, 0.03, 0.03, C.gold, { small: true }); k.box(0.32, 0.28, h - 0.14, 0.18, 0.03, 0.03, C.gold, { small: true });
     k.box(w * 0.4, 0.48, 0.28, 0.36, 0.006, h - 0.56, C.cloth, { flat: true }); k.cyl(w - 0.34, 0.48, h / 2 - 0.06, 0.04, 0.09, C.dark, { low: true, small: true });
   },
-  // @ts-expect-error h is not read in this model; the parameter stays so every model has the same signature
   wardrobe(k: Loose, w: Loose, h: Loose) {
     k.box(0.06, 0, 0.18, w - 0.12, 0.08, 0.64, C.woodD); k.box(0.1, 0.08, 0.22, w - 0.2, 1.3, 0.56, C.woodD); k.box(0.04, 1.38, 0.16, w - 0.08, 0.08, 0.68, C.wood);
     k.box(w / 2 - 0.012, 0.1, 0.78, 0.024, 1.26, 0.012, C.shelfBack, { small: true });
@@ -628,7 +625,6 @@ export const PROPS: Dict = {
   lantern(k: Loose) { k.cyl(0.5, 0, 0.5, 0.03, 1.1, C.iron); k.box(0.4, 1.1, 0.4, 0.2, 0.24, 0.2, 0xffd75e, { emissive: 1.3 }); k.box(0.38, 1.34, 0.38, 0.24, 0.04, 0.24, C.iron); },
   mast(k: Loose) { k.cyl(0.5, 0, 0.5, 0.16, 4.2, C.wood); k.box(-0.6, 3.2, 0.44, 2.2, 0.1, 0.12, C.woodD); },
   wheel(k: Loose) { k.box(0.44, 0, 0.44, 0.12, 0.8, 0.12, C.woodD); k.ring(0.5, 0.95, 0.5, 0.32, C.wood); k.ball(0.5, 0.95, 0.5, 0.06, C.gold); },
-  // @ts-expect-error w is not read in this model; the parameter stays so every model has the same signature
   cannon(k: Loose, w: Loose, h: Loose) { k.box(0.2, 0, h - 0.85, 0.6, 0.24, 0.7, C.wood); k.box(0.36, 0.24, 0.12, 0.28, 0.26, h - 0.4, C.iron); k.cyl(0.18, 0.02, h - 0.5, 0.05, 0.3, C.woodD); k.cyl(0.82, 0.02, h - 0.5, 0.05, 0.3, C.woodD); },
   rigging(k: Loose, w: Loose, h: Loose) { for (let i = 0; i <= 3; i++) k.box(0.1 + i * (w - 0.2) / 3 - 0.01, 0, h / 2 - 0.01, 0.02, 2.6, 0.02, C.rope, { flat: true }); for (let j = 1; j < 6; j++) k.box(0.1, j * 0.42, h / 2 - 0.01, w - 0.2, 0.02, 0.02, C.rope, { flat: true }); },
   gangplank(k: Loose, w: Loose, h: Loose) { k.box(0.18, 0.02, 0.03, w - 0.36, 0.05, h - 0.06, C.woodL); },

@@ -59,8 +59,8 @@ export function buildAO(L?: Loose, edges?: Loose) {
 export const BAKE_P = 8, BAKE_GAIN = 7; // texels per cell (a wall face sits half a texel from a cell edge, so bilinear filtering cannot carry light past it); the gain for floors not in the table
 /* The light map's gain per floor, fitted so the pool adds as much brightness as the Tactical map's pool (a 15 by 15 test room per floor); BAKE_GAIN for any other floor. */
 export const BAKE_GAINS: Dict = { stone: 8, cobblestone: 8.5, dirt: 6.5, grass: 6.5, wood_planks: 12.5, mud: 8.5, rubble: 6.5, tile: 6, gravel: 5, swamp: 8.5, basalt: 11, ash: 6, farmland: 7.5 };
-const seesThrough = (e?: Loose) => !(e && (e.type === "wall" || e.type === "secret" || (e.type === "door" && e.state !== "open" && e.variant !== "portcullis"))); // edgeBlocksSight in legacy/01-model.js, except that a closed barred door stops light here: this page draws every door but the portcullis as a solid panel, so a pool behind one would look wrong
-/** castRay in legacy/01-model.js, over this page's edge map (which also holds the implicit walls where floor meets empty space; the cell test already stops a ray there). */
+const seesThrough = (e?: Loose) => !(e && (e.type === "wall" || e.type === "secret" || (e.type === "door" && e.state !== "open" && e.variant !== "portcullis"))); // edgeBlocksSight in src/core/model.js, except that a closed barred door stops light here: this page draws every door but the portcullis as a solid panel, so a pool behind one would look wrong
+/** castRay in src/core/model.js, over this page's edge map (which also holds the implicit walls where floor meets empty space; the cell test already stops a ray there). */
 function castLight(L?: Loose, edges?: Loose, ox?: Loose, oy?: Loose, dx?: Loose, dy?: Loose, maxDist?: Loose) {
   let cx = Math.floor(ox), cy = Math.floor(oy);
   if (!cellOf(L, cx, cy)) return 0;
@@ -136,7 +136,6 @@ export function buildParticles(emit?: Loose, lights?: Loose) {
   const r = prng(emit.length * 7 + lights.length * 3 + 5), E: Loose = [], Dd: Loose = [], S: Loose = [], rs = prng(emit.length * 13 + 101); // smoke has its own random stream, so embers and dust fall where they always did
   for (const e of emit) for (let i = 0; i < e.n; i++) E.push({ x: e.x + (r() - 0.5) * 0.2, y: e.y, z: e.z + (r() - 0.5) * 0.2, off: r(), sp: 0.16 + r() * 0.2, rise: 0.9 + r() * 1.1, dx: (r() - 0.5) * 0.55, dz: (r() - 0.5) * 0.55, ph: r() * 6.28 });
   for (const l of lights) for (let i = 0; i < 14; i++) { const a = r() * 6.28, d = Math.sqrt(r()) * Math.min(l.r, 1.8); Dd.push({ x: l.x + Math.cos(a) * d, y: 0.2 + r() * 1.3, z: l.z + Math.sin(a) * d, off: r() * 6.28, sp: 0.25 + r() * 0.3 }); }
-  // @ts-expect-error additive is not read in the original either (the blending is always additive); the parameter stays so the signature is the same
   const grp = new THREE.Group(), mk = (n?: Loose, size?: Loose, additive?: Loose) => {
     const geo = new THREE.BufferGeometry(); geo.setAttribute("position", new THREE.Float32BufferAttribute(new Float32Array(n * 3), 3)); geo.setAttribute("color", new THREE.Float32BufferAttribute(new Float32Array(n * 3), 3));
     const p = new THREE.Points(geo, new THREE.PointsMaterial({ size, map: dotTexture(), vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })); p.frustumCulled = false; grp.add(p); return p;

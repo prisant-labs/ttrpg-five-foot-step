@@ -13,7 +13,8 @@ require('fs').mkdirSync('e2e/out', { recursive: true });
 const E2E = require('./browser.cjs');
 const { PNG } = require('pngjs');
 const fs = require('fs'), path = require('path');
-const TOOLS = (0, eval)(fs.readFileSync('src/editor/editor.js', 'utf8').match(/const TOOLS = (\[[\s\S]*?\n\]);/)[1]);
+const SRC = require('../scripts/lib/source-files.cjs'); // src/editor/editor is read as .ts or .js, whichever it is now (types stripped)
+const TOOLS = SRC.evalConstArray(SRC.readSource('src/editor/editor'), 'TOOLS');
 let failed = 0;
 const check = (name, ok, detail) => { console.log((ok ? 'PASS' : 'FAIL') + ': ' + name + (detail !== undefined ? ' (' + (typeof detail === 'string' ? detail : JSON.stringify(detail)) + ')' : '')); if (!ok) failed++; };
 

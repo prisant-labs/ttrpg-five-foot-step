@@ -68,12 +68,12 @@ A map is one plain JSON object. Views never change it directly. A view calls an 
 
 Content is data. A floor, an object, a setting or a prebuilt is a table entry, and adding one does not change the save format. The "Adding content" table in [docs/ROADMAP.md](docs/ROADMAP.md) says which tables to touch.
 
-The data core is four ES modules in `src/core/`: `model.js`, `library.js`, `history.js` and `generators.js`. The editor and the unit tests import the same files, so there is no copy to regenerate.
+The data core is four TypeScript modules in `src/core/`: `model.ts`, `library.ts`, `history.ts` and `generators.ts`. The editor and the unit tests import the same files, so there is no copy to regenerate.
 
 ## Layout
 
 ```
-src/editor/        Phase 1 editor sources: five modules and the page's entry (legacy/ is empty and goes in R1.5 S6)
+src/editor/        Phase 1 editor sources: five TypeScript modules and the page's entry (main.ts)
 src/core/          The shared data core (four modules) and its TypeScript contract
 tests/             Vitest unit tests, pinned generator fingerprints, the map sweep and the share-link fuzzer
 e2e/               Playwright scripts for the phase 1 editor, the local server they use, and reference/ screenshots
