@@ -53,7 +53,7 @@ let failed = 0; const check = (name, ok) => { console.log((ok ? 'PASS ' : 'FAIL 
   // 3. Reduce motion: the editor's own setting wins over the system setting, in both directions.
   page = await open('/?embed=1', { reducedMotion: 'no-preference' }); await page.evaluate(() => localStorage.setItem('gridwalk.reduceMotion', JSON.stringify('on'))); await page.reload(); await page.waitForTimeout(1000);
   check('the editor setting "on" holds the particles still', (await fx(page)).r === true);
-  await page.evaluate(() => { localStorage.setItem('gridwalk.reduceMotion', JSON.stringify('off')); window.dispatchEvent(new StorageEvent('storage', { key: 'gridwalk.reduceMotion' })); });
+  await page.evaluate(() => { localStorage.setItem('gridwalk.reduceMotion', JSON.stringify('off')); window.dispatchEvent(new StorageEvent('storage', { key: 'gridwalk.reduceMotion', storageArea: localStorage })); });
   check('the editor setting "off" lets them move', (await fx(page)).r === false);
   await page.context().close();
   page = await open('/', { reducedMotion: 'reduce' }); check('with no editor setting the system setting is followed', (await fx(page)).r === true);
@@ -509,13 +509,13 @@ let failed = 0; const check = (name, ok) => { console.log((ok ? 'PASS ' : 'FAIL 
       check('?ink=1 turns ink on with Tactical, and ?ink=0 turns it off with Parchment', (await I.pg.evaluate(() => Spike.ink.on)) && !(await J.pg.evaluate(() => Spike.ink.on)) && (await I.pg.evaluate(() => localStorage.getItem('gridwalk.style'))) === '"tactical"'); await I.ctx.close(); await J.ctx.close(); }
     // 2. The editor's Style changes in another tab: a storage event turns ink on and off on a page that runs its own frame loop, with Reduce motion on and off.
     for (const motion of ['reduce', 'no-preference']) {
-      const I = await inkOpen({ raw: '"parchment"', motion }), flip = async (id) => { await I.pg.evaluate((v) => { localStorage.setItem('gridwalk.style', v); window.dispatchEvent(new StorageEvent('storage', { key: 'gridwalk.style', newValue: v })); }, JSON.stringify(id)); await I.pg.waitForTimeout(500); }, on = () => I.pg.evaluate(() => Spike.ink.on);
+      const I = await inkOpen({ raw: '"parchment"', motion }), flip = async (id) => { await I.pg.evaluate((v) => { localStorage.setItem('gridwalk.style', v); window.dispatchEvent(new StorageEvent('storage', { key: 'gridwalk.style', newValue: v, storageArea: localStorage })); }, JSON.stringify(id)); await I.pg.waitForTimeout(500); }, on = () => I.pg.evaluate(() => Spike.ink.on);
       const a = await on(); await flip('tactical'); const b = await on(); await flip('parchment'); const c = await on(); await flip('painted'); const d = await on();
       check('a storage event for gridwalk.style turns ink off and on again, Reduce motion ' + (motion === 'reduce' ? 'on' : 'off') + ' (' + [a, b, c, d].join(', ') + ')', a && !b && c && !d); await I.ctx.close();
     }
     { // after Parchment then Tactical, a frame equals a frame of a page that started in Tactical, byte for byte (so the wall textures are put back too)
       const A = await inkOpen({ raw: '"parchment"', manual: true }), B = await inkOpen({ raw: '"tactical"', manual: true });
-      const was = await A.pg.evaluate(() => Spike.ink.on); await A.pg.evaluate(() => { localStorage.setItem('gridwalk.style', '"tactical"'); window.dispatchEvent(new StorageEvent('storage', { key: 'gridwalk.style' })); }); await step(A.pg, 4); await step(B.pg, 4);
+      const was = await A.pg.evaluate(() => Spike.ink.on); await A.pg.evaluate(() => { localStorage.setItem('gridwalk.style', '"tactical"'); window.dispatchEvent(new StorageEvent('storage', { key: 'gridwalk.style', storageArea: localStorage })); }); await step(A.pg, 4); await step(B.pg, 4);
       for (const [yaw, pitch, dist] of [[-0.7, 0.9, 26], [1.6, 0.55, 14]]) { await aim(A.pg, yaw, pitch, dist); await aim(B.pg, yaw, pitch, dist); const x = await shot(A.pg), y = await shot(B.pg);
         check('after Parchment then Tactical the frame is main\'s own, byte for byte (yaw ' + yaw + ', ink was on before: ' + was + ')', was && x.equals(y)); }
       await A.ctx.close(); await B.ctx.close(); }

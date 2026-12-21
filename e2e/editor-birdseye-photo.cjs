@@ -314,6 +314,36 @@ async function main() {
       } finally { Storage.prototype.setItem = write; }
     });
     assert.deepEqual(tooFull,{opened:false,stored:null},'When the ordinary hand-over cannot fit, leave space for autosave');
+    // R1.7 L1: a Style or Reduce motion change made in the editor's own controls reaches an open Bird's-eye tab through the real storage event
+    // (two pages of one fresh context: the editor, and the viewer in its own tab). The Bird's-eye page hears it through platform.prefs.onChangedElsewhere.
+    {
+      const ctx = await browser.newContext({ viewport: { width: 1280, height: 760 }, reducedMotion: 'no-preference' });
+      try {
+        const ep = await ctx.newPage(), viewerTab = await ctx.newPage();
+        await E2E.openEditor(ep); await ep.click('#new-create');
+        await ep.evaluate(() => Gridwalk.Editor.setMap(Gridwalk.Generators.sample('dungeon')));
+        assert.ok(await ep.evaluate(() => Gridwalk.UI.handoff3d()), 'the hand-over for the second tab');
+        await viewerTab.goto(await E2E.url('/prototypes/spike3d/?from=editor'));
+        await viewerTab.waitForFunction(() => window.Spike && Spike.world && Spike.ink, null, { timeout: 60000 });
+        const inkOn = () => viewerTab.evaluate(() => Spike.ink.on);
+        const settle = async (want) => { try { await viewerTab.waitForFunction((w) => Spike.ink.on === w, want, { timeout: 8000 }); } catch (e) { /* reported by the assert */ } return inkOn(); };
+        await ep.click('#btnStyle'); await ep.click('#styleMenu .style-row[data-style="parchment"]'); await ep.keyboard.press('Escape');
+        assert.equal(await settle(true), true, 'Parchment chosen in the editor turns ink on in the open Bird\'s-eye tab');
+        await ep.click('#btnStyle'); await ep.click('#styleMenu .style-row[data-style="tactical"]'); await ep.keyboard.press('Escape');
+        assert.equal(await settle(false), false, 'Tactical chosen in the editor turns ink off again in the open Bird\'s-eye tab');
+        console.log('PASS a Style change made in the editor reaches an open Bird\'s-eye tab through the storage event');
+        const reduced = () => viewerTab.evaluate(() => Spike.fx.reduced);
+        const settleMotion = async (want) => { try { await viewerTab.waitForFunction((w) => Spike.fx.reduced === w, want, { timeout: 8000 }); } catch (e) { /* reported by the assert */ } return reduced(); };
+        assert.equal(await reduced(), false, 'the viewer starts with motion on (the browser asks for no reduction)');
+        await ep.click('#btnPrefs'); await ep.waitForSelector('#help-reduce-motion');
+        await ep.check('#help-reduce-motion');
+        assert.equal(await settleMotion(true), true, 'Reduce motion switched on in the editor reaches the open Bird\'s-eye tab');
+        await ep.click('#help-reduce-motion-follow');
+        assert.equal(await settleMotion(false), false, 'Follow system setting in the editor reaches the open Bird\'s-eye tab');
+        await ep.keyboard.press('Escape');
+        console.log('PASS a Reduce motion change made in the editor reaches an open Bird\'s-eye tab through the storage event');
+      } finally { await ctx.close().catch(() => {}); }
+    }
   }finally{await browser.close();}
 }
 main().catch(e=>{console.error(e);process.exitCode=1;});

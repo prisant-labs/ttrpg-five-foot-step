@@ -18,7 +18,7 @@ This document says how Five Foot Step is built, for a reader who has not seen th
 
 Five Foot Step is two apps and one viewer that share one save format.
 
-- The **phase 1 editor** is the product. It is ES modules in `src/core/` and `src/editor/` that Vite builds into `dist/`: an `index.html` and one JavaScript file in `assets/`. It has no dependencies at run time beyond that bundle, and makes no network requests. (The one-file build was retired in R1.4 C1, the owner's OD-12 answer on 2026-12-19.)
+- The **phase 1 editor** is the product. It is ES modules in `src/core/` and `src/editor/` that Vite builds into `dist/`: an `index.html` and its JavaScript in `assets/` (the editor's own file, and `platform-*.js`, the platform layer it shares with the Bird's-eye page, since R1.7 L1). It has no dependencies at run time beyond those files, and makes no network requests. (The one-file build was retired in R1.4 C1, the owner's OD-12 answer on 2026-12-19.)
 - The **React phase 2 app** was retired in R1.3 F4. The core modules, their types and `nav.ts` stay in `src/`.
 - The **Bird's-eye viewer** is a separate three.js page. The editor shows it in a frame on the website.
 
@@ -156,6 +156,7 @@ Section 16 lists these in full. Section 17 describes a proposed plan that would 
 | Path | What it holds |
 |---|---|
 | `src/core/` | The four core modules, `index.ts` (their re-exports, with `types.ts` and `nav.ts`), `types.ts` (the shared types) and `nav.ts`. |
+| `src/platform/` | The platform interface (`types.ts`) and the start-up link router (`startup-link.ts`), stage R1.7. See [The platform layer](#the-platform-layer-stage-r17). |
 | `tests/` | Vitest unit tests, with pinned fingerprints, the map sweep and the frozen content list. |
 | `e2e/` | Playwright scripts, and `reference/` screenshots. |
 | `scripts/` | Build, sync, site assembly and comparison helpers. |
@@ -282,7 +283,7 @@ Section 7 covers it.
 
 ### The build
 
-`npm run build` makes the editor with Vite into `dist/`: an `index.html` and one JavaScript file in `assets/`, with relative paths. The page loads its script as a module, so it needs the website or a local server and does not open from disk (`file:`).
+`npm run build` makes the editor with Vite into `dist/`: an `index.html` and its JavaScript in `assets/`, with relative paths. Since R1.7 L1 that is two files: the editor's own (`index-*.js`) and a small shared chunk (`platform-*.js`, under 1 KB) that holds the platform layer, which the Bird's-eye page imports too. `index.html` preloads it with a `modulepreload` link. The page loads its script as a module, so it needs the website or a local server and does not open from disk (`file:`).
 
 The editor modules import one another directly (R1.5 S6 deleted the plugin `scripts/vite-sections.mjs` and the re-export file `src/editor/entry.js` that stood between them). `src/editor/raycaster.ts`, `src/editor/io.ts` and `src/editor/ui.ts` import `Bus`, `Editor`, `TOOLS`, `IO` and `UI` from the module that defines each, and use them only when a function runs, never while the page loads. That makes four import cycles, which ES modules allow: Editor and Raycaster, Editor and UI, UI and IO, Raycaster and IO. `npm run check:deps` sees them and allows exactly them (see "Import rules" in `docs/TESTING.md`). The page loads `src/editor/main.ts` (R1.5 S3), which imports `./io` first. The header comment of `main.ts` states the full order: `io.ts` enters `render2d.ts`, then `ui.ts`; `ui.ts` enters `render2d.ts`, then `editor.ts`, `io.ts` and `raycaster.ts`; and `editor.ts` enters `render2d.ts` and `raycaster.ts` before its own body runs. The order of its import lines, and of the import lines of `src/editor/io.ts`, `src/editor/ui.ts` and `src/editor/editor.ts`, makes the module bodies run in the old order: Render2D, Raycaster, Editor, UI, IO, then the lines of `main.ts`. In `ui.ts` the `./editor` line comes before `./raycaster`, and `editor.ts` enters `./raycaster` before its own body runs. `tests/index-html.test.ts` checks that order. The old one-file build (`build-legacy.sh`, `head.html`, `foot.html`) was deleted in R1.4 C1. `npm run check:size` measures `dist/` against `size-budget.json`.
 
@@ -535,6 +536,70 @@ v=2&s=dungeon&seed=old%20keep&w=30&h=30&l=1&d=normal&z=normal
 - **The self-check** runs 13 checks inside the page against the real tables and renderers.
 
 [FEATURES.md](FEATURES.md) section 14 lists every storage key.
+
+### The platform layer (stage R1.7)
+
+Stage R1.7 (platform layer) gathers every place where the editor reaches the browser behind one interface, `Platform` in [src/platform/types.ts](../src/platform/types.ts). A web adapter will hold today's code, moved, and a desktop adapter can follow in Run 3 (the desktop app, not approved yet) without another change to the editor. The plan is section 2.2 and stage R1.7 of [the modernization plan](plans/2026-12-13-modernization-run.md).
+
+**Where it stands.** L0 added the interface, the start-up link router ([src/platform/startup-link.ts](../src/platform/startup-link.ts)) and the contract tests. L1 (done) moved the preferences, the autosave slot and the Bird's-eye hand-over slot behind the interface: the editor (`ui.ts`, `io.ts`) and the Bird's-eye page (`effects.ts`, `ink.ts`, `materials.ts`, `standees.ts`) now call `platform.prefs`, `platform.autosave` and `platform.birdseye.handoff` from [src/platform/index.ts](../src/platform/index.ts), which exports the web adapter's storage part ([src/platform/web-storage.ts](../src/platform/web-storage.ts)). That part reaches `window.localStorage` inside each call, never at import, so a browser with storage blocked still loads the page, and it reports a change from another window only for `localStorage`. Two storage calls remain outside it: the Bird's-eye page's own hand-over read (`src/birdseye/page.ts`) and its `window.open` belong to L3. L2 moves Open, Save, the PNG export and drag and drop. L3 moves the clipboard, the Bird's-eye window, the share address, the start-up link, outside links and the pointer-lock flag. L4 adds `src/platform/index.ts`, which picks the adapter at build time, a desktop stub, and the oxlint rules that make `npm run check:deps` fail on `localStorage`, `navigator.clipboard`, `window.open`, a download link or `location.hash` outside `src/platform/`.
+
+| Member of `Platform` | Row of the capability table | Calls | On a failure |
+|---|---|---|---|
+| `prefs` | Preferences (`gridwalk.<name>`) | Synchronous, plus `onChangedElsewhere` (a key, or `null` for a clear) | A full disk throws `QuotaExceededError` inside the call |
+| `autosave` | Autosave slot (`gridwalk.autosave.v1`) | Synchronous | The same |
+| `birdseye.handoff` | Open Bird's-eye: the hand-over (`gridwalk.handoff3d`) | Synchronous, plus a "changed in another window" subscription | The same |
+| `birdseye.openWindow` | Open Bird's-eye: the separate tab | Starts before it returns; gives a boolean | `false` for a pop-up blocker |
+| `files.open`, `files.save`, `files.watchArrivals`, `files.takeHeld` | Open, Save, Export a PNG, drag and drop | Promises; the picker and the download start before the call returns; `takeHeld` is synchronous | `save` resolves `unavailable` with a reason |
+| `clipboard.writeText` | Clipboard | Starts before it returns; gives a promise | The promise rejects; it never throws |
+| `share.base` | Public address for share links | Synchronous | - |
+| `startupLink` | Start-up link | `initial`, `clear`, `pending`, `take`, `onArrive` | - |
+| `links.openExternal` | Open an outside link | Starts before it returns | `false` |
+| `pointerLock.supported` | Pointer lock in Walk | A flag | - |
+| `app` | App facts: version, target name, online state | Synchronous | - |
+| `library?`, `signIn?` | The accounts plan (proposed): map library, sign-in | Promises; types only | No adapter implements them in Run 1 |
+
+**The rules the interface keeps.**
+
+- No browser type crosses it. Files cross as a name and text, pictures as PNG bytes in a `Uint8Array`, and the drop zone as an element id. `tests/platform-contract.test.ts` fails if `types.ts` names one.
+- Preferences, the autosave slot and the hand-over are synchronous, and an adapter never swallows a failed write. The hand-over depends on it: it writes a padded copy to probe for space, falls back to a smaller copy when that throws, and shows "This map is too large to hand over directly" inside the click when the smaller copy throws too. Where today's editor ignores a failure (autosave and preferences), it keeps its own `try`/`catch`.
+- Opening the Bird's-eye tab and writing to the clipboard begin inside the call, with no `await` first, because Safari refuses both otherwise. The interface holds the file picker and the download to the same rule: browsers refuse a file picker that starts after the click's activation has run out, and today's Save starts its download inside the click.
+- Everything that waits on the person or the disk returns a promise. `files.save` resolves `saved`, `cancelled` or `unavailable` with one of three reasons, because the editor's copy-the-JSON dialog words each one differently.
+- The hosted-viewer save route (`window.claude`) stays inside the web adapter, dormant. The share address keeps `shareBase()`'s exact logic on the web.
+- A save knows which map it saves. `SaveRequest`, `OpenedFile` and a saved `SaveOutcome` carry an opaque `handle`. A save with no handle asks the person for a place (the web starts a download, which counts as asking). A save with a handle writes to the same place without asking, and `saveAs` asks again. A PNG save is never given a map handle and never returns one. The web adapter returns no handles, so it asks every time, as today. The editor drops the handle when New map, a link or a sample replaces the open map (L2's work), so "Save remembers the place; Save As asks again" cannot save one map over another. Two saves in flight each resolve with their own outcome.
+- A file that arrives while no watcher exists ("Open with" on the desktop, before the page has loaded) is held, and `files.takeHeld()` gives it once, synchronously. It is never delivered to `arrive()`. `takeHeld` was chosen over delivering to the first watcher for two reasons. A delivery would reach the editor after `start()` had already chosen a map. And two watchers registered back to back could lose the file, because the second replaces the first before a delivery runs. `start()` takes the held file right after it decodes the start-up link and opens it like a link, and the link wins when both arrive (L2's work).
+- A start-up link is routed by `routeStartupLink`, the one parser for both adapters. It gives the link to the first claimant that owns one of its keys, and it accepts a link whose keys nobody owns and reports them. An unclaimed link stays pending until something takes it: `startupLink.pending()` shows it and `take()` gives it once and takes it off the address, while `clear()` only takes it off the address. A part that loads later, such as share links in the accounts plan (proposed), takes it. With no optional part, as on the web today, the editor takes the link at start, shows "Could not open that link" and clears the address. A link that arrives while no `onArrive` handler exists is held, and the first handler gets it once. One handler at a time: a second replaces the first, as `watchArrivals` does.
+- Preferences report a change made in another window: `prefs.onChangedElsewhere` gives the key, or `null` when the store was cleared. The Bird's-eye page needs it for Style and Reduce motion (below). The autosave slot and the hand-over slot do not reach it.
+
+**Autosave on a full disk.** Section 2.2 of the plan says the editor shows a notice when `localStorage` is full. That holds for the Bird's-eye hand-over only. Autosave and the preferences show nothing: `autosave()` in `io.ts` (line 107) and the `store` helper in `ui.ts` catch the error and carry on, and the map stays marked unsaved. Acceptance criterion 7's notice therefore applies to the Bird's-eye hand-over, and nowhere else. The contract pins today's behaviour as it is. Showing a notice for autosave and preferences is a change of behaviour, tracked as issue #274 for the owner to decide, and not part of this stage.
+
+**Who imports what.** `config/dependency-cruiser.cjs` holds three rules for the layer, and `npm run check:deps` (P7) runs them:
+
+- `platform-is-a-leaf`: a file in `src/platform/` imports only other files in `src/platform/`. It imports no npm package and nothing from `src/core/`, `src/editor/` or `src/birdseye/`, so either adapter fits under any caller.
+- `platform-adapters-private`: no file outside `src/platform/` imports an adapter (`web*` or `desktop*`). Callers import `index.ts` (from L4), `types.ts` or `startup-link.ts`, so the web bundle carries no desktop code.
+- `core-not-to-platform`: `src/core/` never imports the layer. The core stays free of storage and windows, so generators stay deterministic and the tests reach it in Node.
+
+`src/editor/` and `src/birdseye/` may import the layer, and so may the cloud code of the accounts plan (proposed).
+
+**Decision: the Bird's-eye page goes through the platform layer.** The `localStorage` rule has no exemption for `src/birdseye/`. The page's storage, its file input and drop, its handout download and its pointer lock move behind the interface like the editor's. Decided at L0 on 2026-12-21, for four reasons:
+
+1. The hand-over is one protocol with two ends. The editor writes `gridwalk.handoff3d`, and the page reads it. With both ends on `birdseye.handoff`, a desktop adapter that hands the map to a second app window changes one place, not two.
+2. L4's guard also bans download links, and the page's handout photo (`src/birdseye/photo.ts`) saves through one. Exempting only `localStorage` would not let the page pass the guard. Exempting the whole folder would leave the handout photo to a download link inside a desktop web view, where downloads are not handled the way a browser handles them (medium confidence; Run 3's trial confirms it), and no check would notice.
+3. Section 2.1 of the plan already lists the platform interface as an allowed import of `src/birdseye/`.
+4. One rule with no exemption list is easier to keep than a rule with one.
+
+The cost is small. The Bird's-eye bundle gains the parts of the web adapter it uses, and three pull requests each touch `src/birdseye/` as well as the editor:
+
+- L1 moves the page's preference reads and writes: `gridwalk.style` and `gridwalk.reduceMotion` (`ink.ts`, `materials.ts`) and its own `gridwalk.b3d.<name>` switches (`effects.ts`, `materials.ts`). It also moves the page's two `storage` listeners onto `prefs.onChangedElsewhere`: `src/birdseye/ink.ts:20` (Style) and `src/birdseye/standees.ts:12` (Reduce motion), which apply a change at once while the page is open.
+- L2 moves the page's own file input and drop (`interface.ts`) and the handout PNG download (`photo.ts`).
+- L3 moves the hand-over read (`page.ts`) and gives Walk's pointer lock its flag (`input.ts`, `walk.ts`). It adds a contract check for the read end of the hand-over (see the questions below).
+
+Two things stay where they are. The first is the page's view parameters on `location.search` (`?from=editor`, `?embed=`, `?levels=`, `?lift=`, `?ink=`, `?postfx=`): they are not a row of the capability table, and the guard does not cover them. The second is the messages between the editor and its embedded frame. They pass between two documents inside one page, and a desktop web view runs that the same way.
+
+**Questions the desktop adapter must settle.** These came out of the L0 challenge and the check of it. They need no change to the interface now. Run 3 (the desktop app, not approved yet) must answer each before its adapter claims to pass the contract.
+
+- **The read end of the Bird's-eye hand-over (A9, low).** The contract pins only the editor's write end: `birdseye.handoff.write` and its full-disk throw. Nothing checks that the window `openWindow` opens can read the hand-over slot. `src/birdseye/page.ts:17` reads the slot once at load and turns any failure into `null` with no notice. A desktop second window that cannot see the first window's storage would show an empty viewer, and no test would say why. L3 moves the read onto `birdseye.handoff` and adds a contract check for the read end.
+- **A refusal that arrives late (A10, low).** `openWindow()` and `openExternal()` report a refusal at once, as a boolean. A desktop shell opens windows and the system browser through asynchronous messages, so its adapter may not know of a refusal until after the method has returned. The adapter must choose between returning `true` and reporting a late failure some other way, or doing a synchronous check first. The editor's "blocked the new tab" notice depends on the boolean arriving inside the click.
+- **Silent storage failures (issue #274).** Autosave and the preference helper fail without a notice when storage is full. R1.7 pins today's behaviour, and the change is issue #274. A desktop adapter whose storage can also fail (a locked app-data folder) inherits whatever #274 decides.
 
 ## 9. The Bird's-eye bridge
 

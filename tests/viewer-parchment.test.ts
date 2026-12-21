@@ -43,7 +43,7 @@ describe("the Bird's-eye page's Parchment table", () => {
 
   it("still has the Parchment style in the editor, and reads the style from the key the editor writes", () => {
     expect(render2d).toMatch(/\bparchment\b/);
-    expect(page).toContain('localStorage.getItem("gridwalk.style")');
+    expect(page).toContain('platform.prefs.get("gridwalk.style")'); // R1.7 L1: the page reads the style through the platform layer
     expect(page).toContain('INK.style === "parchment"');
   });
 });

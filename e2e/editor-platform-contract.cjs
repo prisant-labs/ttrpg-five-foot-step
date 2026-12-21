@@ -1,0 +1,323 @@
+// The platform contract in a real browser (stage R1.7, from L0). Two parts:
+//   A. Today's editor, driven through its own buttons, with spies in place of the host: a Storage.prototype.setItem that can throw
+//      QuotaExceededError, window.open, navigator.clipboard.writeText, the file input's click and the download link's click. Each check clicks
+//      with element.click() inside one page.evaluate and reads the spies and the notices in the same call, before any await: a call that
+//      starts after an await shows as zero calls there. These hold the two timing rules (rules 5 and 6 of section 2.2 of the modernization plan,
+//      acceptance criteria 7 and 8) on the code as it is, so every move of L1 to L3 must keep them green.
+//   B. The shared check list of tests/platform-contract.ts, bundled with rolldown from tests/helpers/platform-contract-page.ts and run in a page
+//      served over http, once per rig that file lists (the in-memory reference; from L1 the web adapter's storage part over the page's real localStorage, which runs only the storage checks until L2 and L3 complete it).
+// No real pop-up, clipboard or file chooser is used: permissions differ across Chromium, Firefox and WebKit and across Windows and Linux.
+// Run `npm run build` first (npm run e2e does). Prints PASS/FAIL lines, exits non-zero on any failure. E2E_BROWSER picks chromium (default),
+// firefox or webkit. docs/TESTING.md ("The platform contract") lists the checks and what each pull request of R1.7 makes them prove.
+const E2E = require('./browser.cjs');
+const path = require('path');
+
+let failed = 0;
+const report = (name, ok, detail) => {
+  console.log((ok ? 'PASS' : 'FAIL') + ': ' + name + (ok || detail === undefined ? '' : ' (' + (typeof detail === 'string' ? detail : JSON.stringify(detail)) + ')'));
+  if (!ok) failed++;
+};
+
+// Every gridwalk.* key the editor reads, writes or removes in the session of check 12, sorted. Measured on main at 6385030 in Chromium.
+const EXPECTED_TOUCHED = [
+  'gridwalk.ambience', 'gridwalk.ambienceVolume', 'gridwalk.autosave.v1', 'gridwalk.collapsed', 'gridwalk.fpDetail', 'gridwalk.fpMouse', 'gridwalk.fpSmooth',
+  'gridwalk.handoff3d', 'gridwalk.levels3d', 'gridwalk.libOpen', 'gridwalk.newMapStarter', 'gridwalk.panel', 'gridwalk.reduceMotion', 'gridwalk.style',
+];
+
+// Runs in the page before any of the editor's code, on every navigation. window.__ffs holds the spies' records.
+//   __ffs.full: false, true (every localStorage write throws QuotaExceededError) or a number (a write longer than that throws).
+//   __ffs.openGives: "window" (window.open gives a stand-in window) or "null" (a pop-up blocker).
+function instrument() {
+  const L = window.__ffs = { full: false, openGives: 'window', writes: [], touched: {}, open: [], clip: [], picker: [], downloads: [] };
+  const P = Storage.prototype, set = P.setItem, get = P.getItem, rm = P.removeItem;
+  const mine = (s) => { try { return s === window.localStorage; } catch (e) { return false; } };
+  P.setItem = function (k, v) {
+    if (mine(this)) {
+      L.touched[k] = 1;
+      const f = L.full, text = String(v);
+      if (f === true || (typeof f === 'number' && text.length > f)) { L.writes.push({ k, n: text.length, threw: true }); throw new DOMException('The quota has been exceeded.', 'QuotaExceededError'); }
+      L.writes.push({ k, n: text.length, threw: false });
+    }
+    return set.call(this, k, v);
+  };
+  P.getItem = function (k) { if (mine(this)) L.touched[k] = 1; return get.call(this, k); };
+  P.removeItem = function (k) { if (mine(this)) L.touched[k] = 1; return rm.call(this, k); };
+  window.open = function (url, name) { L.open.push({ url: String(url), name: String(name) }); return L.openGives === 'null' ? null : { closed: false, focus() {} }; };
+  const clip = { writeText(t) { L.clip.push(String(t)); return Promise.resolve(); }, readText() { return Promise.resolve(''); } };
+  try { Object.defineProperty(navigator, 'clipboard', { configurable: true, get: () => clip }); } catch (e) { L.clipSpyFailed = String(e); }
+  const inputClick = HTMLInputElement.prototype.click;
+  HTMLInputElement.prototype.click = function () { if (this.type === 'file') { L.picker.push(this.id || 'file input'); return; } return inputClick.call(this); };
+  const anchorClick = HTMLAnchorElement.prototype.click;
+  HTMLAnchorElement.prototype.click = function () { if (this.download) { L.downloads.push(this.download); return; } return anchorClick.call(this); };
+}
+
+// In the page: clear the records, find the element (selector, and optionally its exact text), click it, and read the records and the notices
+// at once (sync) and again after a zero-length timer (nextTask). keydown: dispatch a key on the focused element instead of a click.
+async function act(page, spec) {
+  return page.evaluate(async (spec) => {
+    const L = window.__ffs;
+    L.writes.length = 0; L.open.length = 0; L.clip.length = 0; L.picker.length = 0; L.downloads.length = 0;
+    const read = () => ({
+      notice: [document.getElementById('stTool').innerText].concat([...document.querySelectorAll('.toast')].map((e) => e.innerText)).join(' | '),
+      frames: document.querySelectorAll('.view3d-frame').length, open: L.open.slice(), clip: L.clip.slice(), picker: L.picker.slice(), downloads: L.downloads.slice(), writes: L.writes.slice(),
+    });
+    if (spec.keydown) {
+      const t = document.activeElement || document.body;
+      t.dispatchEvent(new KeyboardEvent('keydown', Object.assign({ bubbles: true, cancelable: true }, spec.keydown)));
+    } else {
+      const el = [...document.querySelectorAll(spec.sel)].find((e) => !spec.text || e.textContent.trim() === spec.text);
+      if (!el) return { missing: spec.sel + (spec.text ? ' "' + spec.text + '"' : '') };
+      el.click();
+    }
+    const sync = read();
+    await new Promise((r) => setTimeout(r, 0));
+    return { sync, nextTask: read() };
+  }, spec);
+}
+
+(async () => {
+  const browser = await E2E.launch();
+  const open = [];
+  const errors = [];
+  const started = Date.now();
+  try {
+    /** A fresh context with the spies in place, the Bird's-eye viewer address answered by a blank stand-in page, and the editor loaded. */
+    async function fresh(opts) {
+      opts = opts || {};
+      const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+      open.push(ctx);
+      await ctx.addInitScript(instrument);
+      if (opts.init) await ctx.addInitScript(opts.init);
+      await ctx.route((u) => u.pathname.includes('/prototypes/spike3d/'), (r) => r.fulfill({ status: 200, contentType: 'text/html', body: '<!doctype html><title>viewer stand-in</title>' }));
+      const page = await ctx.newPage();
+      page.setDefaultTimeout(10000);
+      page.on('console', (m) => { if (E2E.ignoreConsole(m)) return; if (m.type() === 'error') errors.push(m.type() + ': ' + m.text()); });
+      page.on('pageerror', (e) => errors.push('pageerror: ' + e.message));
+      await E2E.openEditor(page, opts.path ? { path: opts.path } : undefined);
+      const spyProblem = await page.evaluate(() => window.__ffs.clipSpyFailed || null);
+      if (spyProblem) throw new Error('could not put a spy on navigator.clipboard: ' + spyProblem);
+      return { ctx, page };
+    }
+    const ev = (page, fn, arg) => page.evaluate(fn, arg);
+    const setFull = (page, v) => ev(page, (x) => { window.__ffs.full = x; }, v);
+    const dungeonMap = async (page, name) => { await page.click('.setting-card:has-text("Dungeon")'); if (name) await page.fill('#new-name', name); await page.click('#new-create'); await page.waitForTimeout(250); };
+    const blankMap = async (page) => { await page.click('#new-blank'); await page.click('#new-create'); await page.waitForTimeout(250); };
+    async function openBirdseye(page) {
+      const r = await act(page, { sel: '#btnView3d' });
+      await page.waitForSelector('#btnTab3d');
+      return r;
+    }
+    const TOO_LARGE = /too large to hand over directly/;
+
+    const checks = [];
+    const add = (name, fn) => checks.push({ name, fn });
+
+    // ---- Part A: today's editor ----------------------------------------------------------------------------------------------
+
+    add('1. Bird\'s-eye on a full disk', async () => {
+      const { page } = await fresh();
+      await dungeonMap(page, 'Full disk');
+      await setFull(page, true);
+      const r = await act(page, { sel: '#btnView3d' });
+      const handWrites = r.sync.writes.filter((w) => w.k === 'gridwalk.handoff3d');
+      report('1. Criterion 7: on a full disk, Bird\'s-eye shows the "too large to hand over" notice inside the click, opens no view and no window',
+        TOO_LARGE.test(r.sync.notice) && r.sync.frames === 0 && r.sync.open.length === 0 && handWrites.length >= 1 && handWrites.every((w) => w.threw), { notice: r.sync.notice, frames: r.sync.frames, open: r.sync.open.length, handWrites });
+    });
+
+    add('2. New tab on a full disk', async () => {
+      const { page } = await fresh();
+      await dungeonMap(page, 'Full disk tab');
+      await openBirdseye(page);
+      await setFull(page, true);
+      const r = await act(page, { sel: '#btnTab3d' });
+      report('2. Criterion 7: on a full disk, New tab shows the same notice inside the click and calls no window.open',
+        TOO_LARGE.test(r.sync.notice) && r.sync.open.length === 0 && r.sync.writes.some((w) => w.k === 'gridwalk.handoff3d' && w.threw), { notice: r.sync.notice, open: r.sync.open, writes: r.sync.writes });
+    });
+
+    add('3. Bird\'s-eye on a nearly full disk', async () => {
+      const { page } = await fresh();
+      await dungeonMap(page, 'Nearly full');
+      await setFull(page, 512 * 1024); // the padded probe write (512 Ki characters more than the hand-over) throws; the hand-over itself fits
+      const r = await act(page, { sel: '#btnView3d' });
+      const stored = await ev(page, () => { try { return JSON.parse(localStorage.getItem('gridwalk.handoff3d')); } catch (e) { return null; } });
+      const hw = r.sync.writes.filter((w) => w.k === 'gridwalk.handoff3d');
+      const ok = !TOO_LARGE.test(r.sync.notice) && r.sync.frames === 1 && hw.length >= 2 && hw[0].threw && !hw[hw.length - 1].threw
+        && stored && stored.player === null && !('at' in stored) && typeof stored.json === 'string';
+      report('3. Criterion 7: when only the padded probe fails, the smaller hand-over is stored (player null, no at) and the view opens inside the click',
+        ok, { notice: r.sync.notice, frames: r.sync.frames, writes: hw, stored: stored && { player: stored.player, hasAt: 'at' in stored } });
+    });
+
+    add('4. New tab opens inside the click', async () => {
+      const { page } = await fresh();
+      await dungeonMap(page, 'Popup');
+      await openBirdseye(page);
+      const r = await act(page, { sel: '#btnTab3d' });
+      const o = r.sync.open[0];
+      report('4a. Criterion 8: New tab calls window.open before the click handler returns, for the window fivefootstep3d at the viewer address',
+        r.sync.open.length === 1 && o.name === 'fivefootstep3d' && /prototypes\/spike3d\/\?from=editor/.test(o.url), r.sync.open);
+      await ev(page, () => { window.__ffs.openGives = 'null'; });
+      const b = await act(page, { sel: '#btnTab3d' });
+      report('4b. A blocked pop-up gives the "blocked the new tab" notice inside the click', b.sync.open.length === 1 && /blocked the new tab/.test(b.sync.notice), { notice: b.sync.notice });
+    });
+
+    add('5. Copy link', async () => {
+      const { page } = await fresh();
+      await dungeonMap(page, 'Copy link');
+      await page.click('#btnShare');
+      await page.waitForSelector('#share-copy');
+      const link = await ev(page, () => document.getElementById('share-link').value);
+      const r = await act(page, { sel: '#share-copy' });
+      report('5. Criterion 8: Share, Copy link starts the clipboard write before the click handler returns, with the link',
+        !!link && r.sync.clip.length === 1 && r.sync.clip[0] === link, { link: link.slice(0, 60), clip: r.sync.clip.map((c) => c.slice(0, 60)) });
+    });
+
+    add('6. Copy JSON', async () => {
+      const { page } = await fresh();
+      await dungeonMap(page, 'Copy json');
+      await ev(page, () => { URL.createObjectURL = () => { throw new Error('blocked on purpose'); }; }); // Save falls back to the Copy JSON dialog
+      await page.click('#btnSave');
+      await page.waitForSelector('#dump-text');
+      const text = await ev(page, () => document.getElementById('dump-text').value);
+      const r = await act(page, { sel: '#modalRoot button', text: 'Copy JSON' });
+      report('6. Criterion 8: Copy JSON starts the clipboard write before the click handler returns, with the map JSON',
+        !r.missing && r.sync.clip.length === 1 && r.sync.clip[0] === text, r.missing || { clip: r.sync.clip.length, same: r.sync.clip[0] === text });
+    });
+
+    add('7. Ctrl+C', async () => {
+      const { page } = await fresh();
+      await dungeonMap(page, 'Ctrl C');
+      await ev(page, () => Gridwalk.UI.focusMap());
+      await page.keyboard.press('Control+a'); await page.waitForTimeout(100);
+      const n = await ev(page, () => Gridwalk.Editor.selIds().length);
+      const r = await act(page, { keydown: { key: 'c', ctrlKey: true } });
+      let parsed = null; try { parsed = JSON.parse(r.sync.clip[0]); } catch (e) { /* reported */ }
+      report('7. Criterion 8: Ctrl+C starts the clipboard write before the key handler returns, with the selected objects',
+        n > 0 && r.sync.clip.length === 1 && parsed && parsed.gridwalkClipboard === 1 && parsed.objects.length === n, { n, clip: r.sync.clip.length });
+    });
+
+    add('8. File picker', async () => {
+      const { page } = await fresh();
+      await blankMap(page);
+      const r = await act(page, { sel: '#btnLoad' });
+      await ev(page, () => Gridwalk.UI.focusMap());
+      const k = await act(page, { keydown: { key: 'o', ctrlKey: true } });
+      report('8. File, Open and Ctrl+O start the file picker before the handler returns (browsers refuse a picker started after an await)',
+        r.sync.picker.length === 1 && k.sync.picker.length === 1, { menu: r.sync.picker, key: k.sync.picker });
+    });
+
+    add('9. Save', async () => {
+      const { page } = await fresh();
+      await dungeonMap(page, 'Save probe');
+      const r = await act(page, { sel: '#btnSave' });
+      report('9. Save starts the download before the click handler returns, and its "Saved" notice shows before the next task',
+        r.sync.downloads.length === 1 && /^save-probe\.battlemap\.json$/.test(r.sync.downloads[0]) && /Saved save-probe\.battlemap\.json/.test(r.nextTask.notice), { downloads: r.sync.downloads, notice: r.nextTask.notice });
+    });
+
+    add('10. Autosave on a full disk', async () => {
+      const { page } = await fresh();
+      await dungeonMap(page, 'Autosave full');
+      await setFull(page, true);
+      // An edit through the history schedules the autosave 900 ms later; the write throws and the editor carries on, as today.
+      await ev(page, () => { window.__ffs.writes.length = 0; Gridwalk.Editor.selectAll(); Gridwalk.Editor.deleteSelection(); });
+      await page.waitForTimeout(1500);
+      const timer = await ev(page, () => ({ writes: window.__ffs.writes.slice(), dirty: Gridwalk.IO.isDirty(), banner: [...document.querySelectorAll('.toast')].map((e) => e.innerText) }));
+      const flush = await ev(page, () => { window.__ffs.writes.length = 0; try { Gridwalk.IO.flushAutosave(true); return { threw: false, writes: window.__ffs.writes.slice() }; } catch (e) { return { threw: String(e) }; } });
+      const save = await act(page, { sel: '#btnSave' });
+      const triedAuto = (ws) => ws.some((w) => w.k === 'gridwalk.autosave.v1' && w.threw);
+      // Save's autosave write happens in the click today. Once L2 awaits files.save() it happens in the next task. Both are fine; no write at all is not.
+      // nextTask.writes is read after a zero-length timer and still holds everything the first reading saw, so it covers the click and the next task.
+      report('10. Criterion 7 (autosave, as today): on a full disk the autosave write is tried and fails quietly: no notice, no page error, the map stays marked unsaved, and Save still says Saved before the next task',
+        triedAuto(timer.writes) && timer.dirty && timer.banner.length === 0 && flush.threw === false && triedAuto(flush.writes) && triedAuto(save.nextTask.writes) && /Saved autosave-full\.battlemap\.json/.test(save.nextTask.notice),
+        { timer, flush, saveNotice: save.nextTask.notice, saveWrites: save.nextTask.writes });
+    });
+
+    add('11. Preferences on a full disk', async () => {
+      const { page } = await fresh();
+      await dungeonMap(page, 'Prefs full');
+      await setFull(page, true);
+      await page.click('#btnStyle');
+      const r = await act(page, { sel: '#styleMenu .style-row[data-style="parchment"]' });
+      const style = await ev(page, () => Gridwalk.Editor.state.styleId);
+      report('11. On a full disk a preference write (Style) fails quietly and the choice still takes effect',
+        style === 'parchment' && r.sync.writes.some((w) => w.k === 'gridwalk.style' && w.threw), { style, writes: r.sync.writes });
+    });
+
+    add('12. The gridwalk.* keys a session touches', async () => {
+      const { page } = await fresh();
+      await dungeonMap(page, 'Keys');
+      await ev(page, () => { Gridwalk.Editor.selectAll(); Gridwalk.Editor.deleteSelection(); });
+      await page.click('#btnStyle'); await page.click('#styleMenu .style-row[data-style="parchment"]'); await page.keyboard.press('Escape');
+      await page.click('#btnPrefs'); await page.waitForTimeout(250); await page.keyboard.press('Escape'); await page.waitForTimeout(150);
+      await openBirdseye(page);
+      await act(page, { sel: '#btnTab3d' });
+      await page.waitForFunction(() => !!localStorage.getItem('gridwalk.autosave.v1'), null, { timeout: 8000 });
+      const touched = await ev(page, () => Object.keys(window.__ffs.touched).filter((k) => k.startsWith('gridwalk.')).sort());
+      report('12. Criterion 3: a session (start, a map, an edit, Style, Preferences, Bird\'s-eye, New tab, autosave) touches exactly these gridwalk.* keys: ' + EXPECTED_TOUCHED.join(', '),
+        JSON.stringify(touched) === JSON.stringify(EXPECTED_TOUCHED), { touched });
+    });
+
+    add('13. Start-up link', async () => {
+      const { page } = await fresh({ path: '/#share=abc123' });
+      const start = await ev(page, () => ({ notice: [...document.querySelectorAll('.toast')].map((e) => e.innerText).join(' | '), hash: location.hash, href: location.href }));
+      report('13a. A start-up link with a key this build does not know (#share=) gives today\'s notice and leaves the address without it',
+        /Could not open that link: the link is missing “v”\. Starting a new map instead\./.test(start.notice) && start.hash === '' && !/#/.test(start.href), start);
+      await page.click('#new-create'); await page.waitForTimeout(200);
+      await ev(page, () => { document.getElementById('toasts').replaceChildren(); location.hash = '#share=xyz'; });
+      await page.waitForFunction(() => location.hash === '' && /Could not open that link/.test([...document.querySelectorAll('.toast')].map((e) => e.innerText).join(' ')), null, { timeout: 5000 }).catch(() => {});
+      const later = await ev(page, () => ({ notice: [...document.querySelectorAll('.toast')].map((e) => e.innerText).join(' | '), hash: location.hash, dialog: !!document.querySelector('#modalRoot:not([hidden]) .modal') }));
+      report('13b. The same link pasted into the open tab gives the same notice, clears the address and asks nothing', /Could not open that link: the link is missing “v”/.test(later.notice) && later.hash === '' && !later.dialog, later);
+      await ev(page, () => { location.hash = '#' + Gridwalk.Generators.encodeLink({ settingId: 'dungeon', seed: 'linked', width: 30, height: 20, levels: 1, density: 'normal', hazards: 'normal' }); });
+      await page.waitForSelector('#modalRoot .modal h1:has-text("Open the shared map?")', { timeout: 5000 }).catch(() => {});
+      const known = await ev(page, () => ({ title: (document.querySelector('#modalRoot .modal h1') || {}).textContent || '', hash: location.hash, notice: [...document.querySelectorAll('.toast')].map((e) => e.innerText).join(' | ') }));
+      report('13c. A generated-map link pasted into the open tab asks "Open the shared map?" and clears the address', known.title === 'Open the shared map?' && known.hash === '', known);
+    });
+
+    add('14. Share address', async () => {
+      const here = await fresh();
+      await dungeonMap(here.page, 'Here');
+      await here.page.click('#btnShare'); await here.page.waitForSelector('#share-link');
+      const a = await ev(here.page, () => ({ link: document.getElementById('share-link').value, base: location.origin + location.pathname }));
+      const hosted = await fresh({ init: () => { window.claude = {}; } });
+      await dungeonMap(hosted.page, 'Hosted');
+      await hosted.page.click('#btnShare'); await hosted.page.waitForSelector('#share-link');
+      const b = await ev(hosted.page, () => document.getElementById('share-link').value);
+      report('14. The share link points at this page when it is served over http, and at the public site inside the hosted viewer (window.claude)',
+        a.link.startsWith(a.base + '#v=') && b.startsWith('https://projects.prisantlabs.com/ttrpg-five-foot-step/#v='), { a, b: b.slice(0, 70) });
+    });
+
+    // ---- Part B: the shared check list in the page ---------------------------------------------------------------------------
+
+    add('15. The shared contract in the page', async () => {
+      const { rolldown } = await import('rolldown');
+      const bundle = await rolldown({ input: path.join(__dirname, '..', 'tests', 'helpers', 'platform-contract-page.ts'), platform: 'browser', logLevel: 'silent' });
+      const { output } = await bundle.generate({ format: 'iife' });
+      await bundle.close();
+      const ctx = await browser.newContext();
+      open.push(ctx);
+      const base = await E2E.url('/');
+      const host = base.replace(/\/$/, '') + '/__platform-contract.html';
+      await ctx.route(host, (r) => r.fulfill({ status: 200, contentType: 'text/html', body: '<!doctype html><title>platform contract</title><div id="stage"></div>' }));
+      const page = await ctx.newPage();
+      page.on('pageerror', (e) => errors.push('pageerror (contract page): ' + e.message));
+      await page.goto(host);
+      await page.addScriptTag({ content: output[0].code });
+      const rigs = await ev(page, () => window.FFSPlatformContract.rigs);
+      const expected = await ev(page, () => window.FFSPlatformContract.expected);
+      for (const rig of rigs) {
+        const results = await ev(page, (n) => window.FFSPlatformContract.run(n), rig);
+        for (const r of results) report('15. [' + rig + '] ' + r.id + ': ' + r.title, r.ok, r.detail);
+        report('15. [' + rig + '] ran every check it is meant to run (' + results.length + ' of ' + expected[rig] + ')', results.length === expected[rig] && results.length >= 7, { ran: results.length, expected: expected[rig] });
+      }
+    });
+
+    for (const c of checks) {
+      try { await c.fn(); } catch (e) { report(c.name, false, 'threw: ' + String(e && e.message || e).split('\n')[0]); }
+    }
+  } finally {
+    for (const ctx of open) await ctx.close().catch(() => {});
+    await browser.close();
+  }
+  report('no unexpected console errors or page errors', errors.length === 0, errors.slice(0, 5));
+  console.log('platform contract on ' + E2E.name + ': ' + ((Date.now() - started) / 1000).toFixed(1) + ' s');
+  if (failed) { console.log('PLATFORM CONTRACT FAILED: ' + failed); process.exitCode = 1; }
+})().catch((e) => { console.error('FAILED', e); process.exit(1); });

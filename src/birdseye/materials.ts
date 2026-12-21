@@ -3,13 +3,15 @@
 import * as THREE from "three";
 import { S } from "./context.js";
 import { patchChunk, beginPatch } from "./shaderpatch.js";
+import { platform } from "../platform/index.js";
+import type { PrefKey } from "../platform/types.js";
 
 /* Effects: soft contact shadows and particles, each switchable with a button (the bar is hidden inside the editor, so the keys O and P do the same). Preferences are browser settings (URL ?shadows=0 or ?particles=0 wins over the saved choice). */
-function pref(k?: Loose, d?: Loose) { const q = new URLSearchParams(location.search).get(k); if (q != null) return q !== "0"; try { const v = localStorage.getItem("gridwalk.b3d." + k); if (v != null) return v === "1"; } catch (e) { /* storage blocked: use the default */ } return d; }
+function pref(k?: Loose, d?: Loose) { const q = new URLSearchParams(location.search).get(k); if (q != null) return q !== "0"; try { const v = platform.prefs.get(("gridwalk.b3d." + k) as PrefKey); if (v != null) return v === "1"; } catch (e) { /* storage blocked: use the default */ } return d; }
 export const FX: Dict = { ao: pref("shadows", true), particles: pref("particles", true), light: pref("light", true), reduced: false };
 export const motionQuery = window.matchMedia ? window.matchMedia("(prefers-reduced-motion: reduce)") : null;
-// The editor keeps its Reduce motion setting in localStorage ("on", "off", or absent to follow the system) and this page shares its origin, so read it from there.
-export function motionReduced() { let own = null; try { own = JSON.parse(localStorage.getItem("gridwalk.reduceMotion")!); } catch (e) { /* storage blocked or unreadable: follow the system */ } return own === "on" ? true : own === "off" ? false : !!(motionQuery && motionQuery.matches); }
+// The editor keeps its Reduce motion setting in browser storage ("on", "off", or absent to follow the system) and this page shares its origin, so read it from there.
+export function motionReduced() { let own = null; try { own = JSON.parse(platform.prefs.get("gridwalk.reduceMotion")!); } catch (e) { /* storage blocked or unreadable: follow the system */ } return own === "on" ? true : own === "off" ? false : !!(motionQuery && motionQuery.matches); }
 FX.reduced = motionReduced();
 S.flameSink = [];
 const mats = new Map();
