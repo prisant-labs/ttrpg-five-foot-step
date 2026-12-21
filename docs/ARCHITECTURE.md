@@ -18,7 +18,7 @@ This document says how Five Foot Step is built, for a reader who has not seen th
 
 Five Foot Step is two apps and one viewer that share one save format.
 
-- The **phase 1 editor** is the product. It is ES modules in `src/core/` and `src/editor/` that Vite builds into `dist/`: an `index.html` and one JavaScript file in `assets/`. It has no dependencies at run time beyond that bundle, and makes no network requests. (The one-file build was retired in R1.4 C1, the owner's OD-12 answer on 2026-12-19.)
+- The **phase 1 editor** is the product. It is ES modules in `src/core/` and `src/editor/` that Vite builds into `dist/`: an `index.html` and its JavaScript in `assets/` (the editor's own file, and `platform-*.js`, the platform layer it shares with the Bird's-eye page, since R1.7 L1). It has no dependencies at run time beyond those files, and makes no network requests. (The one-file build was retired in R1.4 C1, the owner's OD-12 answer on 2026-12-19.)
 - The **React phase 2 app** was retired in R1.3 F4. The core modules, their types and `nav.ts` stay in `src/`.
 - The **Bird's-eye viewer** is a separate three.js page. The editor shows it in a frame on the website.
 
@@ -283,7 +283,7 @@ Section 7 covers it.
 
 ### The build
 
-`npm run build` makes the editor with Vite into `dist/`: an `index.html` and one JavaScript file in `assets/`, with relative paths. The page loads its script as a module, so it needs the website or a local server and does not open from disk (`file:`).
+`npm run build` makes the editor with Vite into `dist/`: an `index.html` and its JavaScript in `assets/`, with relative paths. Since R1.7 L1 that is two files: the editor's own (`index-*.js`) and a small shared chunk (`platform-*.js`, under 1 KB) that holds the platform layer, which the Bird's-eye page imports too. `index.html` preloads it with a `modulepreload` link. The page loads its script as a module, so it needs the website or a local server and does not open from disk (`file:`).
 
 The editor modules import one another directly (R1.5 S6 deleted the plugin `scripts/vite-sections.mjs` and the re-export file `src/editor/entry.js` that stood between them). `src/editor/raycaster.ts`, `src/editor/io.ts` and `src/editor/ui.ts` import `Bus`, `Editor`, `TOOLS`, `IO` and `UI` from the module that defines each, and use them only when a function runs, never while the page loads. That makes four import cycles, which ES modules allow: Editor and Raycaster, Editor and UI, UI and IO, Raycaster and IO. `npm run check:deps` sees them and allows exactly them (see "Import rules" in `docs/TESTING.md`). The page loads `src/editor/main.ts` (R1.5 S3), which imports `./io` first. The header comment of `main.ts` states the full order: `io.ts` enters `render2d.ts`, then `ui.ts`; `ui.ts` enters `render2d.ts`, then `editor.ts`, `io.ts` and `raycaster.ts`; and `editor.ts` enters `render2d.ts` and `raycaster.ts` before its own body runs. The order of its import lines, and of the import lines of `src/editor/io.ts`, `src/editor/ui.ts` and `src/editor/editor.ts`, makes the module bodies run in the old order: Render2D, Raycaster, Editor, UI, IO, then the lines of `main.ts`. In `ui.ts` the `./editor` line comes before `./raycaster`, and `editor.ts` enters `./raycaster` before its own body runs. `tests/index-html.test.ts` checks that order. The old one-file build (`build-legacy.sh`, `head.html`, `foot.html`) was deleted in R1.4 C1. `npm run check:size` measures `dist/` against `size-budget.json`.
 
