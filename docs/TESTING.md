@@ -597,6 +597,11 @@ A file's `!` and `as` are still listed, with their lines, in its commit message 
 Two patterns the pilot (T1, `history.ts`) settled:
 
 - **A field read before the narrowing.** When the code reads a field that only some members of a union have before it switches on the kind, type the parameter with a local intersection rather than a cast at every use. `history.ts` reads `op.L` before `switch (op.t)`, so it declares `type OpWithLevel = Op & { L?: string | null }`.
+- **A table whose rows gain fields after it** (T3, `model.ts`). `SETTINGS` gets `group` and `kin` in a loop after the literal, so the literal is checked as `satisfies SettingSeed[]` (the row type without those fields) and then cast `as unknown as Setting[]`. That is one double cast, and every row is still checked.
+- **A literal array that needs its literal member types** (T3). Wrap it, `([...] as NearestEdge[]).filter(...)`, so a side stays `"n" | "w"`. That is a single cast; M3 ignores the parentheses.
+- **An argument the code coerces on purpose** (T3). Unary plus on `unknown` or `undefined` does not compile, so an argument that `measureFeet` deliberately coerces with `+` takes a named loose type.
+- **Old saves.** `canonical()`, `migrate()` and `MIGRATIONS` read saves of every age, so they use named loose types (`LooseSave`, `LooseOldSave`) rather than invented types for old schemas.
+- **The declarations the tests see.** Until T11, the tests import the core through `src/core/gridwalk-core.d.ts`, so `tests/core-contract.test.ts` assigns each converted core module to those declarations, and `npm run typecheck` fails if a real signature stops satisfying them. A core conversion adds its module there. T3 found one such drift: the declaration let `setEdge` take an edge with no `type`, which the code would turn into a broken edge, so the declaration was corrected.
 - **One value, a different shape per case.** A value picked before a `switch` whose shape depends on the case (`history.ts`'s `forward ? op.b : op.a`) is the textbook loose type. Indexing an interface by a string key, as a dotted-path walk does, needs `as unknown as Record<string, unknown>`; that is a double cast and counts.
 
 ### How to name a loose type

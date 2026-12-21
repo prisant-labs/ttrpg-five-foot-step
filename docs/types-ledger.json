@@ -17,7 +17,53 @@
           "reason": "The dotted-key walk of a prop op indexes a GridMap or Level by string; interfaces have no index signature, so (level || map) as unknown as Record<string, unknown>."
         }
       ]
+    },
+    "src/core/model.ts": {
+      "any": 8,
+      "expectError": 0,
+      "entries": [
+        {
+          "line": 185,
+          "kind": "double-cast",
+          "reason": "SETTINGS rows are checked with satisfies SettingSeed[]; the cast to Setting[] is double because each row's generator.params has its own exact shape, which Record<string, unknown> cannot be compared with."
+        },
+        {
+          "line": 1063,
+          "kind": "loose",
+          "reason": "LooseFeet: measureFeet coerces its argument with unary plus, so callers may pass a number, a numeric string, null or nothing."
+        },
+        {
+          "line": 1145,
+          "kind": "loose",
+          "reason": "LooseSave: canonical() reads a save of any age, where every field may be missing or the wrong type."
+        },
+        {
+          "line": 1148,
+          "kind": "loose",
+          "reason": "LooseSave: int() reads an unchecked field of a save."
+        },
+        {
+          "line": 1149,
+          "kind": "loose",
+          "reason": "LooseSave: numOrNull() reads an unchecked field of a save."
+        },
+        {
+          "line": 1231,
+          "kind": "loose",
+          "reason": "LooseOldSave: the MIGRATIONS parameter is a save of an older schema, not today's GridMap."
+        },
+        {
+          "line": 1231,
+          "kind": "loose",
+          "reason": "LooseOldSave: the MIGRATIONS return value is a save of the next schema version."
+        },
+        {
+          "line": 1254,
+          "kind": "loose",
+          "reason": "LooseOldSave: migrate() holds the save as it passes through each schema version."
+        }
+      ]
     }
   },
-  "total": 2
+  "total": 10
 }
