@@ -9,7 +9,7 @@ The project has three places where 3D matters, and they accept different things.
 | Place | What it is | What it accepts |
 |---|---|---|
 | **The 3D Spike** (`prototypes/spike3d/`) | The bird's-eye and walk viewer behind the editor's **3D** button | three.js **r128**, loaded as a plain script from `prototypes/spike3d/vendor/three.min.js`, a copy served from the site itself. It has no build step. Add-ons must be the old non-module scripts, which exist only up to r147 |
-| **The phase 1 walkthrough** (`src/editor/raycaster.js`) | The first-person view inside the single-file editor | No packages at all: no dependencies, no network requests, and a 1,500,000-byte size budget (raised on 2026-12-12 from 750,000). Only techniques fit here |
+| **The phase 1 walkthrough** (`src/editor/raycaster.ts`) | The first-person view inside the single-file editor | No packages at all: no dependencies, no network requests, and a 1,500,000-byte size budget (raised on 2026-12-12 from 750,000). Only techniques fit here |
 | **The phase 2 app** (`src/`) | Vite, React, TypeScript and React Three Fiber | Any modern npm package. Paused by decision D4 (phase 1 first) |
 
 Confidence: high. The three constraints come from `AGENTS.md` and from reading the Spike's code.

@@ -23,8 +23,8 @@ The repository has three version numbers. Each one answers a different question.
 | Number | Where it lives | What it answers | When it changes |
 |---|---|---|---|
 | App version | `package.json` `version`, git tags `vX.Y.Z` | Which release of Five Foot Step is this? | Every release, by the rules below |
-| `SCHEMA_VERSION` | `src/core/model.js` | Which shape of saved map is this? | Only when the shape of saved data changes. [SCHEMA.md](SCHEMA.md) and rule 2 in [AGENTS.md](../AGENTS.md) say how |
-| `GENERATOR_VERSION` | `src/core/generators.js` | Will a share link still give the same map? | When an intended change alters what an existing seed generates. [TESTING.md](TESTING.md) says how |
+| `SCHEMA_VERSION` | `src/core/model.ts` | Which shape of saved map is this? | Only when the shape of saved data changes. [SCHEMA.md](SCHEMA.md) and rule 2 in [AGENTS.md](../AGENTS.md) say how |
+| `GENERATOR_VERSION` | `src/core/generators.ts` | Will a share link still give the same map? | When an intended change alters what an existing seed generates. [TESTING.md](TESTING.md) says how |
 
 A change to `SCHEMA_VERSION` or `GENERATOR_VERSION` never bumps the app version by itself. It does decide how far the app version rises at the next release, as the next section describes.
 
