@@ -13,6 +13,10 @@ const { guard, assertNone, hookRenderer, birdseyeServer } = require('./birdseye-
 require('./birdseye-lib/progress.cjs').heartbeat('effects'); // a line every 30 s of silence, so a stall shows in the CI log
 const root = path.resolve(__dirname, '..', 'prototypes', 'spike3d'), mapsDir = path.resolve(__dirname, '..', 'public', 'birdseye', 'maps');
 const types = { json: 'application/json', js: 'text/javascript', html: 'text/html' };
+// A whole-page screenshot waits for the browser to draw a new frame. On the CI runner Chromium draws WebGL in software, about eight times slower
+// than with a GPU, and on 2026-12-20 one capture after the lift test outran Playwright's default 30 s once (the same check passed on the run before).
+// The pictures are compared exactly as before; only the wait for the frame is longer.
+const SHOT_TIMEOUT = 120000;
 const srv = birdseyeServer(PORT); // the Vite build (dist/birdseye/ with dist/assets/); the page's maps are public/birdseye/maps
 let failed = 0; const check = (name, ok) => { console.log((ok ? 'PASS ' : 'FAIL ') + name); if (!ok) failed++; };
 (async () => {
@@ -229,7 +233,7 @@ let failed = 0; const check = (name, ok) => { console.log((ok ? 'PASS ' : 'FAIL 
     };
     const rise = (pg) => pg.evaluate(() => { const w = [], p = []; for (const lv of Spike.world.levels) { for (const o of lv.rise.walls) w.push(o.scale.y); for (const o of lv.rise.props) p.push(o.scale.y); } return { w: [Math.min(...w), Math.max(...w), w.length], p: [Math.min(...p), Math.max(...p), p.length] }; });
     const lstate = (pg) => pg.evaluate(() => ({ on: Spike.lift.on, t: Spike.lift.t, cls: document.documentElement.className, op: document.getElementById('gl').style.opacity }));
-    const still = (pg) => pg.evaluate(() => { const gl = document.getElementById('gl'); for (const e of document.body.querySelectorAll('*')) if (e !== gl && !e.contains(gl)) e.style.visibility = 'hidden'; }).then(() => pg.screenshot());
+    const still = (pg) => pg.evaluate(() => { const gl = document.getElementById('gl'); for (const e of document.body.querySelectorAll('*')) if (e !== gl && !e.contains(gl)) e.style.visibility = 'hidden'; }).then(() => pg.screenshot({ timeout: SHOT_TIMEOUT }));
     // a. the first frame is hidden and the camera is the plan: straight above the editor's centre, at the distance that gives the editor's scale
     let L = await openLift(Q); await L.step(1);
     let st = await lstate(L.pg), g = await L.pg.evaluate(() => { const c = window.__cam, cv = document.getElementById('gl'), lv = Spike.world.levels[Spike.state.level]; return { x: c.position.x, y: c.position.y, z: c.position.z, fov: c.fov, W: cv.clientWidth, H: cv.clientHeight, gx: lv.group.position.x, gy: lv.group.position.y }; });
@@ -491,7 +495,7 @@ let failed = 0; const check = (name, ok) => { console.log((ok ? 'PASS ' : 'FAIL 
     const step = (pg, n, t) => pg.evaluate(([n, t]) => window.__step(n, t), [n || 1, t]);
     const aim = async (pg, yaw, pitch, dist, t) => { await pg.evaluate(([yaw, pitch, dist, t]) => { const S = Spike.state; Spike.setMode('over'); S.target.set(t[0], 0, t[1]); S.yaw = yaw; S.pitch = pitch; S.dist = dist; }, [yaw, pitch, dist, t || [12, 9]]); await step(pg, 4); };
     const hideUi = (pg) => pg.evaluate(() => { const gl = document.getElementById('gl'); for (const e of document.body.querySelectorAll('*')) if (e !== gl && !e.contains(gl)) e.style.visibility = 'hidden'; });
-    const shot = async (pg) => { await hideUi(pg); return pg.screenshot(); };
+    const shot = async (pg) => { await hideUi(pg); return pg.screenshot({ timeout: SHOT_TIMEOUT }); };
     // pixels of the frame just drawn: world points (x, y, z) through the page's camera, and fractions of the canvas (u from the left, v from the top)
     const probe = (pg, pts, fr, rad) => pg.evaluate(([pts, fr, rad]) => { const renderer = window.__r, camera = window.__cam, gl = renderer.getContext(); Spike.ink.draw(); const w = gl.drawingBufferWidth, h = gl.drawingBufferHeight, b = new Uint8Array(4), px = (x, y) => { gl.readPixels(Math.max(0, Math.min(w - 1, x)), Math.max(0, Math.min(h - 1, y)), 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, b); return [b[0], b[1], b[2]]; }, at = (x, y, r) => { const s = [0, 0, 0]; let n = 0; for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) { const c = px(x + i, y + j); s[0] += c[0]; s[1] += c[1]; s[2] += c[2]; n++; } return s.map((v) => Math.round(v / n)); }; // r: the mean of a window, for floors, whose stone texture varies from pixel to pixel
       return { w: pts.map(([x, y, z]) => { const v = new THREE.Vector3(x, y, z).project(camera); return at(Math.round((v.x * 0.5 + 0.5) * w), Math.round((v.y * 0.5 + 0.5) * h), rad || 0); }), f: fr.map(([u, v]) => at(Math.round(u * (w - 1)), Math.round((1 - v) * (h - 1)), 0)) }; }, [pts, fr || [], rad || 0]);
@@ -576,7 +580,7 @@ let failed = 0; const check = (name, ok) => { console.log((ok ? 'PASS ' : 'FAIL 
     const chunk = () => asked.filter((u) => /\/assets\/(EffectComposer|RenderPass|OutputPass|Pass)-/.test(u)).length;
     let s0 = await pf(); check('the seam is off by default: plain frames drawn, no composer, no add-on chunk requested', !s0.on && !s0.ready && s0.c === 0 && s0.p > 0 && chunk() === 0);
     const view = async (v) => pg.evaluate((v) => { Spike.setMode('over'); const S = Spike.state; S.target.set(v.target[0], v.target[1], v.target[2]); S.yaw = v.yaw; S.pitch = v.pitch; S.dist = v.dist; }, v);
-    const shot = async () => { await pg.waitForTimeout(500); return PNG.sync.read(await pg.locator('#gl').screenshot()); };
+    const shot = async () => { await pg.waitForTimeout(500); return PNG.sync.read(await pg.locator('#gl').screenshot({ timeout: SHOT_TIMEOUT })); };
     const diff = (a, b) => { let sum = 0, big = 0; const n = a.width * a.height; for (let i = 0; i < n; i++) { let m = 0; for (let k = 0; k < 3; k++) { const d = Math.abs(a.data[i * 4 + k] - b.data[i * 4 + k]); sum += d; m = Math.max(m, d); } if (m > 8) big++; } return { mean: sum / (n * 3), pct: 100 * big / n }; };
     const views = [{ name: 'overview', go: () => view({ target: [7.6, 0, 3.5], yaw: 1.3, pitch: 1.0, dist: 10.2 }) }, { name: 'walk', go: () => pg.evaluate(() => { Spike.setMode('walk'); Object.assign(Spike.state.P, { x: 7.5, z: 5.5, a: -1.0, pitch: 0.05, vx: 0, vz: 0 }); }) }];
     const drifts = [];
