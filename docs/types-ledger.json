@@ -105,7 +105,23 @@
           "reason": "fillText takes text, and the code passes a note number."
         }
       ]
+    },
+    "src/editor/render2d.ts": {
+      "any": 1,
+      "expectError": 1,
+      "entries": [
+        {
+          "line": 323,
+          "kind": "expect-error",
+          "reason": "kBar: the coral and giant_clam icons pass [0, colour] as the material, so m[0] is the number 0, which the canvas ignores as a stroke colour (a real bug, in docs/types-findings.md)."
+        },
+        {
+          "line": 1387,
+          "kind": "double-cast",
+          "reason": "FIGS: each member is checked by satisfies Record<string, (P, cr) => void>; crop and the other fields are attached after the literal, so the cast to Record<string, CreatureFigure> is double."
+        }
+      ]
     }
   },
-  "total": 15
+  "total": 17
 }
