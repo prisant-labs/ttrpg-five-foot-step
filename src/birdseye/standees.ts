@@ -23,7 +23,7 @@ window.addEventListener("storage", (ev) => { if (ev.key === "gridwalk.reduceMoti
    carry its top into that wall. The lean is shortened so it never reaches a wall or a tall prop behind it: a prop of TALL at least 0.5 cells high, or the stairs up, spiral stairs, ladder, portal
    or geyser (LEAN_TALL). Without the handoff (Load map JSON, a sample) a creature has no entry here and draws as the flat plate of an unknown object, as before.
    With the handoff but no usable picture for its type, it draws a disc in its side colour with a grey pawn whose height follows its footprint. */
-const SIDE_COL: Dict = { foe: 0xc8372d, ally: 0x2f7fd0, neutral: 0xd9a521 }; // the map's ring colours (SIDES in legacy/04-render2d.js): foe red, ally blue, neutral amber
+const SIDE_COL: Dict = { foe: 0xc8372d, ally: 0x2f7fd0, neutral: 0xd9a521 }; // the map's ring colours (SIDES in src/editor/render2d.js): foe red, ally blue, neutral amber
 export const WALL_CELLS = 1.5, TILT_CAP = 1.0, BASE_H = 0.03, BASE_TOP = LAYER.creatureBase + BASE_H, LEAN_MAX = 4;
 /* Props that the lean's TALL rule leaves out (connectors are walked through, hazards mostly lie flat, the hovering markers float) but whose models rise into the space a leaning
    standee sweeps: how high each really stands, in cells, as measured off its model in PROPS (the stairs up and the ladder reach WALL_H, the spiral stairs' post 1.55, the portal's

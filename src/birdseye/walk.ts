@@ -52,7 +52,7 @@ export function updateLights(t?: Loose) {
   const ref = walk ? [P.x, P.z] : [state.target.x, state.target.z];
   const near = walk ? lv.lights.map((l?: Loose) => ({ l, d: Math.hypot(l.x - ref[0], l.z - ref[1]) })).sort((a?: Loose, b?: Loose) => a.d - b.d).slice(0, POOL.length) : [];
   // A light at intensity 0 adds nothing to the picture, so it skips its shadow pass (six cube faces for these): in the overview all of them are off.
-  // The flicker swings between 0.8 and 1.0 around its mean of 0.9. Under Reduce motion it holds at that mean, as first person holds its flicker at the mean (setReduceMotion in legacy/05-raycaster.js).
+  // The flicker swings between 0.8 and 1.0 around its mean of 0.9. Under Reduce motion it holds at that mean, as first person holds its flicker at the mean (setReduceMotion in src/editor/raycaster.js).
   POOL.forEach((pl, i) => { const n = near[i]; if (!n) { pl.intensity = 0; pl.shadow.autoUpdate = false; return; } const l = n.l; pl.position.set(l.x, lv.group.position.y + l.y, l.z); rawColor(pl.color, l.color); pl.distance = l.r * REACH; pl.intensity = 1.25 * (FX.reduced ? 0.9 : 0.9 + 0.1 * Math.sin(t * 11 + l.seed) * Math.sin(t * 7.3 + l.seed * 2)) * Math.max(0, 1 - n.d / 22) * LIGHT_UNITS * TUNE.pool; pl.shadow.autoUpdate = pl.intensity > 0; });
   hand.intensity = (walk && !lv.open ? 0.55 : 0) * LIGHT_UNITS * TUNE.hand; hand.position.copy(camera.position);
 }

@@ -25,7 +25,7 @@ const FLOW_VERT = (s?: Loose, fx?: Loose) => patchChunk(patchChunk(s, "#include 
 const FLOW_FRAG_HEAD = "uniform float uTime;\nvarying vec2 vFlow;\n";
 const WATER_FRAG = FLOW_FRAG_HEAD + "float waterRipple(vec2 p, float t) {\n  float a = sin(p.x * 3.3 + t * 0.55 + sin(p.y * 2.1 - t * 0.35) * 1.4);\n  float b = sin(p.y * 3.9 - t * 0.48 + sin(p.x * 2.6 + t * 0.3) * 1.2);\n  float c = sin((p.x + p.y) * 5.1 + t * 0.7);\n  return (a * b + 0.35 * c) / 1.35;\n}\n";
 const LAVA_FRAG = FLOW_FRAG_HEAD + "float lavaFlow(vec2 p, float t) {\n  vec2 q = p * 2.2 + vec2(t * 0.10, -t * 0.07);\n  q += 0.6 * vec2(sin(q.y * 1.7 + t * 0.25), sin(q.x * 1.5 - t * 0.2));\n  float a = sin(q.x * 1.9) * sin(q.y * 1.7), b = sin((q.x + q.y) * 1.3 + t * 0.15);\n  return clamp(0.5 + 0.35 * a + 0.25 * b, 0.0, 1.0);\n}\n";
-/* The three liquid floors that first person ripples (RIPPLE_IDS in legacy/05-raycaster.js) all move here too, each in its own way. Shallows run the water's own pattern at the same
+/* The three liquid floors that first person ripples (RIPPLE_IDS in src/editor/raycaster.js) all move here too, each in its own way. Shallows run the water's own pattern at the same
    speed and place, so its bands carry on across a shore line, but fainter and with dimmer glints. Swamp runs it at under half the speed and on wider bands, with faint glints and a slow
    dark mottling that averages out, so it reads as still, murky water. Each kind is one material per level, as before, so it adds no draw call. */
 const RIPPLE: Dict = {

@@ -1,13 +1,11 @@
 // Load-order audit of the editor's sections, as a TypeScript module.
 //
-// It is the plan's tool (docs/plans/2026-12-13-modernization-run/tools/loadtime-audit.mjs) taught these layouts (the tests build five of them, tests/section-deps/fixtures.ts):
-//   joined          every section is a file in legacy/ and the build joins them, so they share one global scope
-//   partly peeled   some sections are ES modules (src/core/, src/editor/) and the rest are still joined in legacy/
-//   fully modular   every section is a module, legacy/ is gone, and the bootstrap lives in src/editor/main.js
+// It is the plan's tool (docs/plans/2026-12-13-modernization-run/tools/loadtime-audit.mjs) taught the layout the editor has had since stage R1.5 S6: every section is an ES module
+// (src/core/ for Model, Library, History and Generators; src/editor/ for the rest), and the bootstrap lives in src/editor/main.js. Nothing is joined and legacy/ is gone.
+// (Until S5 the tool also read joined sections in legacy/ and partly peeled layouts. That support went with the plugin that joined them.)
 // A section is identified by its role (Model, Library, ...), never by its path. The gate lines name the roles
-// by their legacy file names, so the same code gives the same gate lines in every layout.
-// In a module a name reaches another section through an import binding. In a joined file it reaches it
-// through the shared global scope, or through an import line that a peeled section left behind.
+// by their old legacy file names (01-model, 05-raycaster, ...), which the golden file keeps.
+// In a module a name reaches another section through an import binding, which the audit resolves to the module that defines the name.
 //
 // The analysis is the plan's: it follows immediately-invoked functions, load-time callbacks and local functions
 // called at load time, and it reads the source with rolldown/parseAst. The full report of the plan's tool
@@ -19,22 +17,20 @@ import { parseAst } from "rolldown/parseAst";
 export type Role = "Model" | "Library" | "History" | "Editor" | "Render2D" | "Raycaster" | "Generators" | "UI" | "IO";
 type SectionRole = Role | "Main";
 
-interface RoleInfo { role: Role; legacy: string; module: string; label: string; core: boolean }
-// Order is the order of the joined build, which the gate's labels keep.
+interface RoleInfo { role: Role; module: string; label: string; core: boolean }
+// Order is the order of the old joined build, which the gate's labels keep.
 export const ROLES: RoleInfo[] = [
-  { role: "Model", legacy: "01-model.js", module: "src/core/model", label: "01-model", core: true },
-  { role: "Library", legacy: "01b-library.js", module: "src/core/library", label: "01b-library", core: true },
-  { role: "History", legacy: "02-history.js", module: "src/core/history", label: "02-history", core: true },
-  { role: "Editor", legacy: "03-editor.js", module: "src/editor/editor", label: "03-editor", core: false },
-  { role: "Render2D", legacy: "04-render2d.js", module: "src/editor/render2d", label: "04-render2d", core: false },
-  { role: "Raycaster", legacy: "05-raycaster.js", module: "src/editor/raycaster", label: "05-raycaster", core: false },
-  { role: "Generators", legacy: "06-generators.js", module: "src/core/generators", label: "06-generators", core: true },
-  { role: "UI", legacy: "07-ui.js", module: "src/editor/ui", label: "07-ui", core: false },
-  { role: "IO", legacy: "08-io.js", module: "src/editor/io", label: "08-io", core: false },
+  { role: "Model", module: "src/core/model", label: "01-model", core: true },
+  { role: "Library", module: "src/core/library", label: "01b-library", core: true },
+  { role: "History", module: "src/core/history", label: "02-history", core: true },
+  { role: "Editor", module: "src/editor/editor", label: "03-editor", core: false },
+  { role: "Render2D", module: "src/editor/render2d", label: "04-render2d", core: false },
+  { role: "Raycaster", module: "src/editor/raycaster", label: "05-raycaster", core: false },
+  { role: "Generators", module: "src/core/generators", label: "06-generators", core: true },
+  { role: "UI", module: "src/editor/ui", label: "07-ui", core: false },
+  { role: "IO", module: "src/editor/io", label: "08-io", core: false },
 ];
 const MAIN_MODULE = "src/editor/main";
-/** The editor's re-export hub. It is empty on disk; the build fills it with import lines and one export line (scripts/vite-sections.mjs). */
-const ENTRY_FILES = ["src/editor/entry.js", "src/editor/entry.ts"];
 const EXTS = [".js", ".ts"];
 
 /** Where the audit reads files from. Paths are relative to the repository root and use forward slashes. */
@@ -53,7 +49,6 @@ interface Section {
   role: SectionRole;
   label: string;
   core: boolean;
-  kind: "joined" | "module";
   file: string;
   src: string;
   ast: Node;
@@ -63,12 +58,10 @@ interface Section {
 }
 export interface Ref { from: string; to: string; name: string; member: string; line: number; via: string; file: string }
 export interface Audit {
-  layout: Record<string, { kind: "joined" | "module"; file: string }>;
-  joinedRoles: Role[];
+  layout: Record<string, { file: string }>;
   gate: string[];
   loadRefs: Ref[];
   anyRefs: (Ref & { loadTime: boolean })[];
-  warnings: string[];
 }
 
 const patternNames = (p: Node, out: string[]): void => {
@@ -135,42 +128,29 @@ function parseSection(src: string, file: string): { ast: Node; top: Set<string>;
   return { ast, top, exportNames, imports };
 }
 
-/** Reads the layout and returns the gate. Throws when a role has no file, or both a joined and a module file. */
+/** Reads the layout and returns the gate. Throws when a role has no module file. */
 export function audit(source: Source): Audit {
-  const warnings: string[] = [];
   const layout: Audit["layout"] = {};
   const sections: Section[] = [];
   const findModule = (stem: string): string | null => { for (const e of EXTS) if (source.exists(stem + e)) return stem + e; return null; };
 
-  const addSection = (role: SectionRole, label: string, core: boolean, kind: "joined" | "module", file: string): void => {
-    let src = source.read(file);
-    // Until the bootstrap moved out, 08-io.js ended with the closing "})();" of the joined build. Cut it when it is there.
-    if (kind === "joined" && role === "IO") { const cut = src.lastIndexOf("})();"); if (cut !== -1) src = src.slice(0, cut); }
+  const addSection = (role: SectionRole, label: string, core: boolean, file: string): void => {
+    const src = source.read(file);
     const p = parseSection(src, file);
-    sections.push({ role, label, core, kind, file, src, ...p });
+    sections.push({ role, label, core, file, src, ...p });
   };
   for (const r of ROLES) {
-    const legacy = source.exists("legacy/" + r.legacy) ? "legacy/" + r.legacy : null;
     const mod = findModule(r.module);
-    if (legacy && mod) throw new Error(`${r.role} exists both joined (${legacy}) and as a module (${mod})`);
-    if (!legacy && !mod) throw new Error(`${r.role} was found neither as legacy/${r.legacy} nor as ${r.module}.js`);
-    layout[r.role] = legacy ? { kind: "joined", file: legacy } : { kind: "module", file: mod! };
-    addSection(r.role, r.label, r.core, legacy ? "joined" : "module", (legacy || mod)!);
+    if (!mod) throw new Error(`${r.role} was not found as ${r.module}.js`);
+    layout[r.role] = { file: mod };
+    addSection(r.role, r.label, r.core, mod);
   }
   const main = findModule(MAIN_MODULE);
   if (main) {
-    if (layout.IO.kind === "joined") throw new Error("src/editor/main exists while IO is still joined: the bootstrap leaves 08-io.js together with IO");
-    layout.Main = { kind: "module", file: main };
-    addSection("Main", "08-io", false, "module", main);
+    layout.Main = { file: main };
+    addSection("Main", "08-io", false, main);
   }
-  const joinedRoles = ROLES.filter((r) => layout[r.role].kind === "joined").map((r) => r.role);
 
-  // Joined sections share one scope: a name owned by any of them is visible in all of them.
-  const joinedOwner = new Map<string, Section>();
-  for (const s of sections) if (s.kind === "joined") for (const n of s.top) {
-    if (joinedOwner.has(n)) warnings.push(`duplicate top-level name ${n}: ${joinedOwner.get(n)!.file}, ${s.file}`);
-    joinedOwner.set(n, s);
-  }
   const byFile = new Map(sections.map((s) => [s.file, s]));
 
   // ---- import resolution ----
@@ -209,19 +189,7 @@ export function audit(source: Source): Audit {
     let o: Section | null = null;
     const imp = s.imports.get(name);
     if (s.top.has(name)) o = s;
-    else if (imp) {
-      // A peeled module reaches a joined section's name through "./entry": the file on disk is empty, and scripts/vite-sections.mjs fills it with the joined
-      // sections and an export line, so a name imported from it is owned by the joined section that declares it (stage R1.5 S2), or, for a name the export
-      // line takes from a peeled module (IO, since stage R1.5 S3; UI, S4; Bus, Editor and TOOLS, S5), by the peeled module that exports it.
-      const target = resolveFile(s.file, imp.spec);
-      o = target && ENTRY_FILES.includes(target) ? joinedOwner.get(imp.imported) || sections.find((m) => m.kind === "module" && !m.core && m.exportNames.has(imp.imported)) || null
-        : resolveImport(s.file, imp.spec, imp.imported) || (imp.spec.startsWith(".") && !target ? joinedOwner.get(imp.imported) || null : null);
-    }
-    else if (s.kind === "joined") {
-      // A name owned by a joined section is in the shared scope. A name owned by an application section that was peeled out reaches the joined file through
-      // the import line scripts/vite-sections.mjs adds at build time (the legacy files themselves are not edited), so it is found by what the module exports.
-      o = joinedOwner.get(name) || sections.find((m) => m.kind === "module" && !m.core && m.exportNames.has(name)) || null;
-    }
+    else if (imp) o = resolveImport(s.file, imp.spec, imp.imported);
     ownerCache.set(key, o);
     return o;
   };
@@ -348,11 +316,11 @@ export function audit(source: Source): Audit {
   for (const r of loadRefs) if (r.from !== "08-io" && !intoCore(r)) { const k = r.from + " -> " + r.to; (cross.get(k) || cross.set(k, new Set()).get(k)!).add(nameOf(r)); }
   for (const [k, set] of [...cross].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) gate.push("  " + k + ": " + [...set].sort().join(", "));
   if (!cross.size) gate.push("  none");
-  // 08-io is the bootstrap. In a modular layout its last lines live in src/editor/main.js, which counts as 08-io here.
+  // 08-io is the bootstrap. Its last lines live in src/editor/main.js, which counts as 08-io here.
   const ioRefs = loadRefs.filter((r) => r.from === "08-io");
   const ioDirect = new Set(ioRefs.filter((r) => !r.via).map((r) => r.file + ":" + r.line));
   const ioCalled = new Set(ioRefs.filter((r) => r.via).map((r) => r.via.split(" > ")[0]));
   gate.push("08-io bootstrap: " + ioDirect.size + " top-level statement line(s) name another section; functions run at load: " + ([...ioCalled].sort().join(", ") || "none"));
 
-  return { layout, joinedRoles, gate, loadRefs, anyRefs, warnings };
+  return { layout, gate, loadRefs, anyRefs };
 }
