@@ -51,7 +51,6 @@ writeFileSync(join(site, "next", "index.html"), `<!doctype html>
 copy("prototypes/style-lab/index.html", "prototypes/style-lab/index.html");
 copy("dist/birdseye", "birdseye");
 copy("prototypes/spike3d/index.html", "prototypes/spike3d/index.html");
-copy("prototypes/spike3d/vendor", "prototypes/spike3d/vendor");
 
 function list(dir, prefix = "") {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {

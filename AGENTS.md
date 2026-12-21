@@ -26,6 +26,7 @@ npm run check          # typecheck + test + build + check:size + check:deps. Run
 npm run fingerprints:update  # rewrite tests/fingerprints/generators.json; only after an owner-requested generator change (rule 3), with a CHANGELOG line. A literal hash in the test (FROZEN_SHA256) refuses it otherwise: docs/TESTING.md has the steps
 npm run sweep:update   # rewrite tests/sweep/known-failures.txt; only when a known generator bug was fixed, never to hide a new one
 npm run build:site     # assemble the GitHub Pages site into _site/ (runs the Vite build first; the editor is dist/ at the site root)
+npm run e2e:birdseye   # the Bird's-eye browser checks in their own CI job, then 16 reference pictures compared with e2e/reference/birdseye/ (Linux only; references accepted from CI: docs/TESTING.md)
 npm run e2e            # browser checks of the phase 1 editor (the Vite build), opened over a local server (needs Chromium, see below); on Linux also compares 18 screenshots with e2e/reference/. Includes e2e/site-smoke.cjs, which builds _site/ and opens it under /ttrpg-five-foot-step/
 npm run screenshots:fetch -- <PR number>  # download a PR's CI screenshots and list those that differ; add --accept to refresh just those references
 npm run screenshots:accept -- <folder>  # refresh all 18 references from a downloaded e2e-screenshots artifact (never from Windows or macOS)

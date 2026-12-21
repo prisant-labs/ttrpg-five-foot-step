@@ -10,19 +10,25 @@
 // Add --accept-all to copy every compared screenshot, as `npm run screenshots:accept` does. Use that after an intended
 // first-person change that still passes, because a passing screenshot has no diff image.
 //
+// Add --birdseye for the Bird's-eye pictures (R1.8 BE4): it downloads the e2e-birdseye artifact of the "e2e (birdseye pictures)" job to _local/ci-shots/pr<NN>/birdseye/,
+// lists the pictures that differ from e2e/reference/birdseye/, the ones that have no reference yet (the first run has none) and the ones whose size changed, and --accept copies all three kinds there.
+// --accept-all copies all sixteen. Example: npm run screenshots:fetch -- 250 --birdseye --accept
+//
 // Look at the diff images it lists before you accept. The download goes to _local/ci-shots/pr<NN>/ (or run-<run id>/
 // with --run), the folder _local/README.md names for CI screenshots, and replaces an earlier download of the same one.
+// Fetching the editor's screenshots clears only the editor's own files in that folder, so an earlier --birdseye download in its birdseye/ subfolder stays.
 // It needs the GitHub CLI (gh), signed in to an account that can read the repository.
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 
-const WORKFLOW = "e2e.yml", ARTIFACT = "e2e-screenshots", REF = "e2e/reference";
-const usage = "Usage: npm run screenshots:fetch [-- <pull request number> | -- --run <run id>] [--accept | --accept-all]";
+const WORKFLOW = "e2e.yml";
+const usage = "Usage: npm run screenshots:fetch [-- <pull request number> | -- --run <run id>] [--birdseye] [--accept | --accept-all]";
 
 const args = process.argv.slice(2);
 const flag = (name) => { const i = args.indexOf(name); if (i < 0) return false; args.splice(i, 1); return true; };
-const accept = flag("--accept"), acceptAll = flag("--accept-all");
+const accept = flag("--accept"), acceptAll = flag("--accept-all"), birdseye = flag("--birdseye");
+const ARTIFACT = birdseye ? "e2e-birdseye" : "e2e-screenshots", REF = birdseye ? "e2e/reference/birdseye" : "e2e/reference";
 let runId = null, folder = null;
 const runAt = args.indexOf("--run");
 if (runAt >= 0) { runId = args[runAt + 1]; args.splice(runAt, 2); }
@@ -55,33 +61,50 @@ if (run.status !== "completed") stop(`Run ${runId} is still ${run.status}. Wait 
 if (run.conclusion === "cancelled") stop(`Run ${runId} was cancelled, usually by a newer push. Fetch the newer run instead.`);
 console.log(`Run ${runId} on ${run.headSha.slice(0, 7)} finished: ${run.conclusion}`);
 
-const dir = path.join("_local", "ci-shots", folder || "run-" + runId);
-fs.rmSync(dir, { recursive: true, force: true });
+const base = path.join("_local", "ci-shots", folder || "run-" + runId);
+const dir = birdseye ? path.join(base, "birdseye") : base; // the editor's pictures replace an earlier download of the same one; the Bird's-eye ones sit beside them
+if (birdseye) fs.rmSync(dir, { recursive: true, force: true });
+else if (fs.existsSync(base)) for (const e of fs.readdirSync(base)) if (e !== "birdseye") fs.rmSync(path.join(base, e), { recursive: true, force: true });
 fs.mkdirSync(dir, { recursive: true });
 gh(["run", "download", runId, "-n", ARTIFACT, "-D", dir]);
 console.log("Downloaded " + ARTIFACT + " to " + dir);
 
 const diffDir = path.join(dir, "diff");
 const differing = fs.existsSync(diffDir) ? fs.readdirSync(diffDir).filter((f) => f.endsWith(".png")).sort() : [];
+// A Bird's-eye picture with no reference yet fails the comparison without a diff image, so it is listed (and accepted) as well.
+const fresh = birdseye ? JSON.parse(fs.readFileSync("e2e/birdseye-shots.json", "utf8")).map((s) => s.file).filter((f) => fs.existsSync(path.join(dir, f)) && !fs.existsSync(path.join(REF, f))) : [];
+// A picture whose size changed also fails the comparison without a diff image (a diff needs two pictures of one size), so it is listed and accepted as well.
+const pngSize = (f) => { const b = fs.readFileSync(f); return b.readUInt32BE(16) + "x" + b.readUInt32BE(20); }; // the IHDR chunk: width, then height
+const resized = birdseye ? JSON.parse(fs.readFileSync("e2e/birdseye-shots.json", "utf8")).map((s) => s.file).filter((f) => fs.existsSync(path.join(dir, f)) && fs.existsSync(path.join(REF, f)) && pngSize(path.join(dir, f)) !== pngSize(path.join(REF, f))) : [];
+if (resized.length) {
+  console.log(`\n${resized.length} picture(s) changed size from their reference image. Look at each one before you accept it:`);
+  for (const f of resized) console.log("  " + path.join(dir, f) + "   was " + pngSize(path.join(REF, f)) + ", now " + pngSize(path.join(dir, f)));
+}
+if (fresh.length) {
+  console.log(`\n${fresh.length} picture(s) have no reference image yet. Look at each one before you accept it:`);
+  for (const f of fresh) console.log("  " + path.join(dir, f));
+}
 if (differing.length) {
   console.log(`\n${differing.length} screenshot(s) differ from their reference images. Look at each diff image (changed pixels in red):`);
   for (const f of differing) console.log("  " + path.join(diffDir, f) + "   new screenshot: " + path.join(dir, f));
-} else {
+} else if (!fresh.length && !resized.length) {
   console.log("\nNo screenshot differs from its reference image.");
   if (run.conclusion === "failure") console.log("The run failed for another reason: read its log before accepting anything. " + run.url);
 }
 
 if (acceptAll) {
   console.log("\nAccepting all compared screenshots:");
-  execFileSync(process.execPath, ["e2e/compare-screenshots.mjs", "--accept", dir], { stdio: "inherit" });
+  execFileSync(process.execPath, ["e2e/compare-screenshots.mjs", ...(birdseye ? ["--set", "birdseye"] : []), "--accept", dir], { stdio: "inherit" });
 } else if (accept) {
-  if (!differing.length) { console.log("\nNothing to accept."); process.exit(0); }
-  console.log("\nAccepting the screenshots that differ:");
-  for (const f of differing) {
+  const toAccept = [...differing, ...fresh, ...resized];
+  if (!toAccept.length) { console.log("\nNothing to accept."); process.exit(0); }
+  console.log("\nAccepting the screenshots that differ" + (fresh.length ? " or are new" : "") + (resized.length ? " or changed size" : "") + ":");
+  for (const f of toAccept) {
     const src = path.join(dir, f);
     if (!fs.existsSync(src)) stop("missing " + src + " in the artifact; accept nothing and read the run's log: " + run.url);
   }
-  for (const f of differing) { fs.copyFileSync(path.join(dir, f), path.join(REF, f)); console.log("accepted " + f); }
-} else if (differing.length) {
-  console.log("\nIf every change is one you meant, run the same command again with --accept, then commit e2e/reference/.");
+  fs.mkdirSync(REF, { recursive: true });
+  for (const f of toAccept) { fs.copyFileSync(path.join(dir, f), path.join(REF, f)); console.log("accepted " + f); }
+} else if (differing.length || fresh.length || resized.length) {
+  console.log("\nIf every change is one you meant, run the same command again with --accept, then commit " + REF + "/.");
 }

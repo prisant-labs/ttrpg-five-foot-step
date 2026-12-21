@@ -35,6 +35,7 @@ Browser tests use Playwright. CI runs them on every pull request that changes mo
 ```
 npx playwright install chromium     # or set CHROME_PATH to an installed Chrome
 npm run e2e                         # phase 1 editor
+npm run e2e:birdseye                # Bird's-eye checks and reference pictures (own CI job)
 ```
 
 They print results and write screenshots to `e2e/out/`, including contact sheets of every prebuilt and of the newer icons, sprites and settings. A green browser run proves that nothing crashed. On Linux, including CI, it also compares 18 stable screenshots with reference images in `e2e/reference/`. A person still has to look at the rest. [docs/TESTING.md](docs/TESTING.md) explains what to run when, what each test proves, and how to download the screenshots from a pull request.

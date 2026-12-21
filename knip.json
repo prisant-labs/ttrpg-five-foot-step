@@ -13,5 +13,5 @@
     "src/core/types.ts": ["types"],
     "src/editor/types.ts": ["types"]
   },
-  "ignoreDependencies": ["oxlint", "dependency-cruiser", "three", "@types/three", "three-r128"]
+  "ignoreDependencies": ["oxlint", "dependency-cruiser", "three", "@types/three"]
 }

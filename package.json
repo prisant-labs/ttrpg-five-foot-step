@@ -21,6 +21,7 @@
     "e2e": "node e2e/run-suite.cjs chromium",
     "e2e:firefox": "node e2e/run-suite.cjs firefox",
     "e2e:webkit": "node e2e/run-suite.cjs webkit",
+    "e2e:birdseye": "node e2e/run-birdseye.cjs",
     "fp-ab": "node scripts/fp-ab.cjs",
     "b3d-ab": "node scripts/b3d-ab.cjs",
     "gen-ab": "node scripts/gen-ab.mjs",
@@ -33,8 +34,7 @@
     "sweep:update": "vitest run tests/map-sweep.test.ts -u"
   },
   "dependencies": {
-    "three": "^0.187.0",
-    "three-r128": "npm:three@0.128.0"
+    "three": "^0.187.0"
   },
   "devDependencies": {
     "@types/node": "^26.6.11",
