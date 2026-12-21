@@ -132,6 +132,11 @@
           "reason": "setDetail compares o.rows > 0 where o.rows may be undefined, and passes it to Math.round; undefined > 0 is false at run time, so Math.round never sees it. One directive masks both errors on the line."
         }
       ]
+    },
+    "src/editor/editor.ts": {
+      "any": 0,
+      "expectError": 0,
+      "entries": []
     }
   },
   "total": 18

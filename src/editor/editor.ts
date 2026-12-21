@@ -5,6 +5,31 @@ import { Generators } from "../core/generators";
 import { Render2D } from "./render2d";
 import { Raycaster } from "./raycaster";
 import { UI } from "./ui";
+import type { BusApi, BusEvent, CellPos, CellRect, ClipboardPayload, Drag, EditorApi, EditorState, HitTarget, Hover, MeasureLine, Overlay, Point, Scene, Selection, Tool, ToolId, WalkStart, GhostObject, PrefabGhost, Dirty, LevelCache } from "./types";
+import type { Cell, DoorState, Edge, EdgeSide, EdgeType, EraseTargets, GenOptions, GridMap, Level, MapObject, NearestEdge, Op } from "../core/types";
+
+// What putEdge takes: an edge's type, and its state and variant when it has them. A catalog door's `edge` and a prebuilt's edge both fit.
+interface EdgeSpec { type: EdgeType; state?: DoorState | null; variant?: string | null }
+// A position on a cell edge. A wall run builds these without a distance, so they are not NearestEdge.
+type EdgePos = Pick<Edge, "x" | "y" | "side">;
+// The drags the helpers below take, by the tool that made them.
+type WallDrag = Extract<Drag, { type: "wall" }>;
+type EraseDrag = Extract<Drag, { type: "erase" }>;
+// cancelDrag reads `before` before it knows which drag it holds; only move, rotate and resize have one.
+type DragWithBefore = Drag & { before?: MapObject[] };
+// Members of the editor that only this file and the test hooks read, beside the shared EditorApi.
+interface EditorSelf extends EditorApi {
+  levelById(id: string): Level | null;
+  changed(): void;
+  centerOn(x: number, y: number): void;
+  stampPrefab(): boolean;
+  badge(): { x: number; y: number; id: string } | null;
+  rotateObject(id: string, dir: number): boolean;
+  putEdge(x: number, y: number, side: EdgeSide, edge: EdgeSpec | null | undefined): void;
+  addObject(o: MapObject): string;
+  removeObject(id: string): void;
+  dirtyAll(): void;
+}
 
 /* ======================================================================
    SECTION: EDITOR
@@ -12,18 +37,18 @@ import { UI } from "./ui";
    History ops. View-only settings (zoom, style, grid, light, ghost) live
    here and are never written into the map.
    ====================================================================== */
-const Bus = (() => {
-  const subs = {};
+const Bus: BusApi = (() => {
+  const subs: Record<string, ((data?: unknown) => void)[]> = {};
   return {
-    on(evt, fn) { (subs[evt] = subs[evt] || []).push(fn); },
-    emit(evt, data) { (subs[evt] || []).forEach((fn) => fn(data)); },
+    on(evt: BusEvent, fn: (data?: unknown) => void) { (subs[evt] = subs[evt] || []).push(fn); },
+    emit(evt: BusEvent, data?: unknown) { (subs[evt] || []).forEach((fn) => fn(data)); },
   };
 })();
 
 /* The order is Select, Measure, Erase (on the map's top left), then Brush, Room, Wall, Door, Object, Prebuilt (the rail). Shortcuts go by key, not by position.
    hint: one sentence, for tooltips and the status bar. keys: the same, as [keys, what it does] pairs for the line along the bottom,
    which draws each "+"-joined part of the keys as a key-cap. Check a pair against the pointer handlers before adding it. */
-const TOOLS = [
+const TOOLS: Tool[] = [
   { id: "select", name: "Select", key: "V", hint: "Click to select, drag to move, drag empty space to box-select. Shift+click adds. Handles resize and rotate.",
     keys: [["Click", "select"], ["Drag", "move"], ["Drag empty", "box-select"], ["Shift+click", "add"]] },
   { id: "measure", name: "Measure", key: "T", hint: "Drag to measure a distance. Shift+drag measures a radius. Esc clears.",
@@ -44,9 +69,9 @@ const TOOLS = [
     keys: [["Click", "stamp"], ["R", "turn"]] },
 ];
 
-const Editor = (() => {
-  const state = {
-    map: null, levelIndex: 0, levelId: null, mode: "2d",
+const Editor: EditorSelf = (() => {
+  const state: EditorState = {
+    map: null!, levelIndex: 0, levelId: null!, mode: "2d",
     tool: "brush", terrainId: "stone", brushSize: 1, wallType: "wall", windowVariant: null, // windowVariant: null (plain), "slit" or "stained"; used when wallType is "window"
     doorTypeId: "door_wood", objectTypeId: "table", placeRotation: 0, prefabId: "campsite", prefabRot: 0,
     eraseMode: "all",  // the Erase tool's drag: "all" | "floor" | "walls" | "objects" (see eraseTargets in the model)
@@ -60,22 +85,22 @@ const Editor = (() => {
     spaceDown: false, altDown: false, zooming: false, clipboard: null, recent: [],
   };
   const ZOOM_MIN = 5, ZOOM_MAX = 128;
-  let canvas = null, ctx = null, cache = null, dpr = 1, cssW = 0, cssH = 0, rafPending = false, needsFit = true;
-  let dirty = "all", zoomAnim = null, settleTimer = null;
-  const pointers = new Map();
-  let pinch = null;
+  let canvas: HTMLCanvasElement | null = null, ctx: CanvasRenderingContext2D | null = null, cache: LevelCache | null = null, dpr = 1, cssW = 0, cssH = 0, rafPending = false, needsFit = true;
+  let dirty: Dirty = "all", zoomAnim: { px: number; py: number; target: number; last: number } | null = null, settleTimer: ReturnType<typeof setTimeout> | null = null;
+  const pointers = new Map<number, Point>();
+  let pinch: { dist: number; mx: number; my: number; view: { ox: number; oy: number; zoom: number } } | null = null;
   const reducedMotion = () => { try { return window.matchMedia("(prefers-reduced-motion: reduce)").matches; } catch (e) { return false; } };
 
   const level = () => state.map.levels[state.levelIndex];
-  const levelById = (id) => state.map.levels.find((l) => l.id === id) || null;
+  const levelById = (id: string) => state.map.levels.find((l) => l.id === id) || null;
   const selIds = () => (state.selection && state.selection.kind === "object" ? state.selection.ids : []);
 
   /* ---- what to repaint in the cached level layer ---- */
-  function dirtyRect(x0, y0, x1, y1) {
+  function dirtyRect(x0: number, y0: number, x1: number, y1: number) {
     if (dirty === "all") return;
     if (!dirty) dirty = { x0, y0, x1, y1 }; else { dirty.x0 = Math.min(dirty.x0, x0); dirty.y0 = Math.min(dirty.y0, y0); dirty.x1 = Math.max(dirty.x1, x1); dirty.y1 = Math.max(dirty.y1, y1); }
   }
-  const dirtyObj = (o) => { const [w, h] = effSize(o); dirtyRect(o.x - 1, o.y - 1, o.x + w, o.y + h); };
+  const dirtyObj = (o: MapObject) => { const [w, h] = effSize(o); dirtyRect(o.x - 1, o.y - 1, o.x + w, o.y + h); };
   const dirtyAll = () => { dirty = "all"; };
   History.onApply = (op) => {
     if (!state.map) return;
@@ -91,14 +116,14 @@ const Editor = (() => {
   function invalidate() {
     if (rafPending || !canvas) return;
     rafPending = true;
-    requestAnimationFrame((now) => { rafPending = false; stepZoom(now); draw(); });
+    requestAnimationFrame((now: number) => { rafPending = false; stepZoom(now); draw(); });
   }
   function draw() {
     if (!ctx || !state.map || state.mode !== "2d") return;
     const sc = scene();
-    cache.present(ctx, canvas.width, canvas.height, sc, dirty, state.zooming);
+    cache!.present(ctx, canvas!.width, canvas!.height, sc, dirty, state.zooming);
     if (!state.zooming || dirty) dirty = null;
-    Render2D.drawOverlay(ctx, canvas.width, canvas.height, sc);
+    Render2D.drawOverlay(ctx, canvas!.width, canvas!.height, sc);
   }
   function fixLevelIndex() {
     if (state.measure && state.measure.levelId !== state.levelId) state.measure = null; // adding, copying or removing a level moves the current level
@@ -110,7 +135,7 @@ const Editor = (() => {
     }
     syncWalk();
   }
-  let historyStep = null; // "undo" or "redo" while one is being applied, for syncWalk's message
+  let historyStep: "undo" | "redo" | null = null; // "undo" or "redo" while one is being applied, for syncWalk's message
   /** While walking, after any edit, undo or redo (fixLevelIndex runs after each): the walker finds its level again by id
       (Raycaster.reconcile), and the editor's current level, which the level button names, follows the walker. If the walked level is gone,
       or changed and has no floor left, Walk ends here, before the walker takes any more input, with a message that says why. */
@@ -123,8 +148,8 @@ const Editor = (() => {
     }
     const back = historyStep === "undo" ? "Redo" : "Undo";
     Raycaster.exit();
-    UI.toast(i === -1 ? was.name + ", the level you were walking, is no longer on the map, so Walk went back to the Map view. " + back + " brings it back."
-      : was.name + " has no floor left to stand on, so Walk went back to the Map view. " + back + " brings the floor back.", "warn");
+    UI.toast(i === -1 ? was!.name + ", the level you were walking, is no longer on the map, so Walk went back to the Map view. " + back + " brings it back."
+      : was!.name + " has no floor left to stand on, so Walk went back to the Map view. " + back + " brings the floor back.", "warn");
   }
   /** Call after any map mutation. */
   function changed() { fixLevelIndex(); validateSelection(); invalidate(); Bus.emit("change"); }
@@ -139,14 +164,14 @@ const Editor = (() => {
   }
   /* ---- the rotate badge: a small turn-arrow just outside the top-right corner of the object the Object tool just placed ---- */
   const BADGE_MS = 8000, BADGE_R = 10, BADGE_HIT = 10; // the click area is the drawn disc, so it takes no more of the map than it shows
-  let badgeTimer = null;
+  let badgeTimer: ReturnType<typeof setTimeout> | null = null;
   function clearJustPlaced() {
     if (badgeTimer) { clearTimeout(badgeTimer); badgeTimer = null; }
     if (!state.justPlaced && !state.badgeHover) return;
     state.justPlaced = null; state.badgeHover = false;
     if (canvas) { updateCursor(); invalidate(); }
   }
-  function setJustPlaced(id) {
+  function setJustPlaced(id: string) {
     if (badgeTimer) clearTimeout(badgeTimer);
     state.justPlaced = { id, levelId: state.levelId, t: Date.now() };
     badgeTimer = setTimeout(clearJustPlaced, BADGE_MS);
@@ -166,26 +191,26 @@ const Editor = (() => {
     return { x: clamp(v.ox + (o.x + side) * v.zoom + 12, r, Math.max(r, cssW - r)), y: clamp(v.oy + o.y * v.zoom - 12, r, Math.max(r, cssH - r)), id: o.id };
   }
   // Alt+click removes, so the badge is out of the way while Alt is held
-  const overBadge = (h, alt) => { const b = !alt && h && badge(); return !!b && Math.hypot(h.px - b.x, h.py - b.y) <= BADGE_HIT; };
+  const overBadge = (h: Hover, alt: boolean) => { const b = !alt && h && badge(); return !!b && Math.hypot(h.px - b.x, h.py - b.y) <= BADGE_HIT; };
   /** Turn one object a quarter turn (dir 1 clockwise, -1 the other way) as one undo step. */
-  function rotateObject(id, dir) {
+  function rotateObject(id: string, dir: number) {
     const L = level();
     if (!findObject(L, id)) return false;
-    inTx("Rotate", () => execObjOn(L, id, (o) => { o.rotation = (o.rotation + (dir < 0 ? 270 : 90)) % 360; }));
+    inTx("Rotate", () => execObjOn(L, id, (o: MapObject) => { o.rotation = (o.rotation + (dir < 0 ? 270 : 90)) % 360; }));
     changed();
     return true;
   }
-  function scene() {
+  function scene(): Scene {
     const L = level(), h = state.hover, d = state.drag;
-    const ov = { selection: state.selection, anchor: state.anchor };
+    const ov: Overlay = { selection: state.selection, anchor: state.anchor };
     if (state.measure && state.measure.levelId === L.id) ov.measure = state.measure;
     const bg = badge();
     if (bg) ov.badge = { x: bg.x * dpr, y: bg.y * dpr, r: BADGE_R * dpr, hover: state.badgeHover && !state.altDown };
     const hd = handles();
-    if (hd) { const k = (p) => ({ x: p.x * dpr, y: p.y * dpr }); ov.handles = { resize: k(hd.resize), stem: k(hd.stem), rotate: k(hd.rotate) }; }
+    if (hd) { const k = (p: Point) => ({ x: p.x * dpr, y: p.y * dpr }); ov.handles = { resize: k(hd.resize), stem: k(hd.stem), rotate: k(hd.rotate) }; }
     if (d && d.type === "rect") ov.rect = { x0: Math.min(d.x0, d.x1), y0: Math.min(d.y0, d.y1), x1: Math.max(d.x0, d.x1), y1: Math.max(d.y0, d.y1), erase: d.erase };
     else if (d && d.type === "marquee") { if (d.moved) ov.marquee = { x0: Math.min(d.x0, d.x1), y0: Math.min(d.y0, d.y1), x1: Math.max(d.x0, d.x1), y1: Math.max(d.y0, d.y1) }; }
-    else if (d && d.type === "wall") { ov.edges = d.edges; ov.erase = d.erase; if (!d.erase) ov.edgeGhosts = d.edges.map((e) => makeEdge(e.x, e.y, e.side, state.wallType, null, state.windowVariant)); }
+    else if (d && d.type === "wall") { ov.edges = d.edges; ov.erase = d.erase; if (!d.erase) ov.edgeGhosts = d.edges.map((e) => makeEdge(e.x, e.y, e.side, state.wallType as EdgeType, null, state.windowVariant)); }
     else if (d && d.type === "erase") { ov.eraseTargets = eraseDragTargets(L, d); if (d.moved) ov.eraseTargets.rect = eraseRect(d); }
     else if (h && !d) {
       const alt = state.altDown;
@@ -196,7 +221,7 @@ const Editor = (() => {
       else if ((state.tool === "wall" || state.tool === "door") && h.edge) {
         ov.edges = [h.edge]; ov.erase = alt || (state.tool === "wall" && state.wallType === "erase");
         if (!ov.erase) { // preview the real thing, not just a line
-          const def = state.tool === "door" ? (CATALOG_BY_ID[state.doorTypeId] || CATALOG_BY_ID.door_wood).edge : { type: state.wallType, variant: state.windowVariant };
+          const def: EdgeSpec = state.tool === "door" ? (CATALOG_BY_ID[state.doorTypeId] || CATALOG_BY_ID.door_wood).edge! : { type: state.wallType as EdgeType, variant: state.windowVariant };
           ov.edgeGhosts = [makeEdge(h.edge.x, h.edge.y, h.edge.side, def.type, def.state, def.variant)];
         }
       } else if (state.tool === "object" && h.inside) {
@@ -204,7 +229,7 @@ const Editor = (() => {
       } else if (state.tool === "prefab" && h.inside) ov.prefab = prefabGhost();
       else if (state.tool === "erase") ov.eraseTargets = eraseTargetAt(L, { wx: h.wx, wy: h.wy });  else if (state.tool === "select" && state.hoverTarget && state.hoverTarget.kind !== "cell" && state.hoverTarget.kind !== "handle") ov.hoverTarget = state.hoverTarget;
     }
-    const round = state.zooming ? (v) => v : Math.round;
+    const round = state.zooming ? (v: number) => v : Math.round;
     return {
       map: state.map, level: L, pxPerCell: state.view.zoom * dpr, originX: round(state.view.ox * dpr), originY: round(state.view.oy * dpr),
       dpr, styleId: state.styleId, showGrid: state.showGrid, showLight: state.showLight, below: state.showGhost ? levelBelow(state.map, L) : null, overlay: ov,
@@ -238,27 +263,27 @@ const Editor = (() => {
   }
   /** The level button covers this many CSS pixels at the top of the canvas. Fitting the map and the Measure label keep clear of it. */
   let insetTop = 0;
-  function setInsetTop(px) { insetTop = Math.max(0, Math.round(px) || 0); invalidate(); }
+  function setInsetTop(px: number) { insetTop = Math.max(0, Math.round(px) || 0); invalidate(); }
   /** Select, Measure and Erase cover this many CSS pixels at the left of the canvas. A fitted map starts to their right. */
   let insetLeft = 0;
-  function setInsetLeft(px) { insetLeft = Math.max(0, Math.round(px) || 0); invalidate(); }
-  function centerOn(x, y) { state.view.ox = cssW / 2 - x * state.view.zoom; state.view.oy = cssH / 2 - y * state.view.zoom; invalidate(); }
+  function setInsetLeft(px: number) { insetLeft = Math.max(0, Math.round(px) || 0); invalidate(); }
+  function centerOn(x: number, y: number) { state.view.ox = cssW / 2 - x * state.view.zoom; state.view.oy = cssH / 2 - y * state.view.zoom; invalidate(); }
   function markZooming() {
-    state.zooming = true; clearTimeout(settleTimer);
+    state.zooming = true; clearTimeout(settleTimer!);
     settleTimer = setTimeout(() => { state.zooming = false; invalidate(); }, 140); // repaint sharp once the zoom settles
   }
-  function applyZoom(px, py, z) {
+  function applyZoom(px: number, py: number, z: number) {
     const v = state.view; z = clamp(z, ZOOM_MIN, ZOOM_MAX);
     v.ox = px - (px - v.ox) / v.zoom * z; v.oy = py - (py - v.oy) / v.zoom * z; v.zoom = z;
     markZooming(); invalidate(); Bus.emit("view");
   }
   /** Ease toward a zoom level around a fixed screen point. */
-  function zoomTo(px, py, target) {
+  function zoomTo(px: number, py: number, target: number) {
     target = clamp(target, ZOOM_MIN, ZOOM_MAX);
     if (reducedMotion()) { applyZoom(px, py, target); return; }
     zoomAnim = { px, py, target, last: performance.now() }; invalidate();
   }
-  function stepZoom(now) {
+  function stepZoom(now: number) {
     const a = zoomAnim;
     if (!a) return;
     const dt = Math.min(64, Math.max(1, now - a.last)); a.last = now;
@@ -266,11 +291,11 @@ const Editor = (() => {
     if (Math.abs(a.target - z) < a.target * 0.004) { z = a.target; zoomAnim = null; }
     applyZoom(a.px, a.py, z);
   }
-  const zoomBy = (factor) => zoomTo(cssW / 2, cssH / 2, (zoomAnim ? zoomAnim.target : state.view.zoom) * factor);
-  const toWorld = (px, py) => ({ wx: (px - state.view.ox) / state.view.zoom, wy: (py - state.view.oy) / state.view.zoom });
+  const zoomBy = (factor: number) => zoomTo(cssW / 2, cssH / 2, (zoomAnim ? zoomAnim.target : state.view.zoom) * factor);
+  const toWorld = (px: number, py: number) => ({ wx: (px - state.view.ox) / state.view.zoom, wy: (py - state.view.oy) / state.view.zoom });
 
   /* ---- map lifecycle ---- */
-  function setMap(map) {
+  function setMap(map: GridMap) {
     if (state.mode === "fp") Raycaster.exit();
     state.map = map; state.levelIndex = Math.max(0, map.levels.findIndex((l) => l.objects.some((o) => o.typeId === "player_start"))); state.levelId = map.levels[state.levelIndex].id; state.selection = null; state.drag = null; state.anchor = null; state.hover = null; state.hoverTarget = null; state.measure = null; clearJustPlaced();
     History.clear(); dirtyAll();
@@ -282,7 +307,7 @@ const Editor = (() => {
   }
   /** The floor goes to the setting's own. The chosen object stays, on a setting change and when a map opens, because the library
       lists every object in every setting; only an unknown id, or a door id, falls back to one the setting offers. */
-  function syncPaletteToSetting(keepObject) {
+  function syncPaletteToSetting(keepObject: boolean) {
     const s = getSetting(state.map.settingId);
     state.terrainId = s.defaultTerrain;
     const cur = CATALOG_BY_ID[state.objectTypeId];
@@ -290,13 +315,13 @@ const Editor = (() => {
     const offered = catalogFor(s.settingId).filter((e) => e.placement !== "edge");
     if (!offered.some((e) => e.typeId === state.objectTypeId)) state.objectTypeId = (offered[0] || CATALOG[6]).typeId;
   }
-  function setSetting(settingId) {
+  function setSetting(settingId: string) {
     if (!SETTING_BY_ID[settingId] || settingId === state.map.settingId) return;
     History.exec(state.map, { t: "prop", L: null, key: "settingId", a: state.map.settingId, b: settingId });
     syncPaletteToSetting(true);
     Bus.emit("tool"); changed();
   }
-  function setLevel(i, keepView) {
+  function setLevel(i: number, keepView?: boolean) {
     if (i < 0 || i >= state.map.levels.length) return;
     cancelDrag();
     const same = state.map.levels[i].width === level().width && state.map.levels[i].height === level().height;
@@ -307,7 +332,7 @@ const Editor = (() => {
   }
 
   /* ---- mutations (all through History) ---- */
-  function paintCell(x, y, erase) {
+  function paintCell(x: number, y: number, erase: boolean) {
     const L = level();
     if (!inBounds(L, x, y)) return;
     const cur = L.cells[y][x];
@@ -315,11 +340,11 @@ const Editor = (() => {
     if (cellsEqual(cur, next)) return;
     History.exec(state.map, { t: "cell", L: L.id, x, y, a: cur ? Object.assign({}, cur) : null, b: next });
   }
-  function stamp(cx, cy, erase) {
+  function stamp(cx: number, cy: number, erase: boolean) {
     const n = state.brushSize, off = Math.floor((n - 1) / 2);
     for (let dy = 0; dy < n; dy++) for (let dx = 0; dx < n; dx++) paintCell(cx - off + dx, cy - off + dy, erase);
   }
-  function stampLine(x0, y0, x1, y1, erase) { // Bresenham, so fast drags leave no gaps
+  function stampLine(x0: number, y0: number, x1: number, y1: number, erase: boolean) { // Bresenham, so fast drags leave no gaps
     const dx = Math.abs(x1 - x0), dy = -Math.abs(y1 - y0), sx = x0 < x1 ? 1 : -1, sy = y0 < y1 ? 1 : -1;
     let err = dx + dy, x = x0, y = y0;
     for (let guard = 0; guard < 2000; guard++) {
@@ -330,7 +355,7 @@ const Editor = (() => {
       if (e2 <= dx) { err += dx; y += sy; }
     }
   }
-  function putEdge(x, y, side, edge) {
+  function putEdge(x: number, y: number, side: EdgeSide, edge: EdgeSpec | null | undefined) {
     const L = level();
     if (!edgeValid(L, x, y, side)) return;
     const cur = getEdge(L, x, y, side);
@@ -338,14 +363,14 @@ const Editor = (() => {
     if (edgesEqual(cur, next)) return;
     History.exec(state.map, { t: "edge", L: L.id, x, y, side, a: cur ? Object.assign({}, cur) : null, b: next });
   }
-  function addObjectTo(L, o) {
+  function addObjectTo(L: Level, o: MapObject) {
     clampObject(L, o);
     History.exec(state.map, { t: "obj", L: L.id, id: o.id, idx: L.objects.length, a: null, b: clone(o) });
     return o.id;
   }
-  const addObject = (o) => addObjectTo(level(), o);
+  const addObject = (o: MapObject) => addObjectTo(level(), o);
   /** Change an object on any level through a mutator; no-op changes are not recorded. */
-  function execObjOn(L, id, mutate) {
+  function execObjOn(L: Level, id: string, mutate: (o: MapObject) => void) {
     const o = L && findObject(L, id);
     if (!o) return false;
     const b = clone(o); mutate(b); clampObject(L, b);
@@ -353,16 +378,16 @@ const Editor = (() => {
     History.exec(state.map, { t: "obj", L: L.id, id, idx: null, a: clone(o), b });
     return true;
   }
-  function updateObject(id, mutate) { if (execObjOn(level(), id, mutate)) changed(); }
-  const clearLink = (x) => { x.props.linkedLevelId = null; x.props.linkedObjectId = null; };
+  function updateObject(id: string, mutate: (o: MapObject) => void) { if (execObjOn(level(), id, mutate)) changed(); }
+  const clearLink = (x: MapObject) => { x.props.linkedLevelId = null; x.props.linkedObjectId = null; };
   /** Break a connector's link on both ends. Call inside a transaction. */
-  function unlinkRaw(L, o) {
+  function unlinkRaw(L: Level, o: MapObject) {
     const pid = o.props.linkedObjectId;
     if (pid) { const loc = locateObject(state.map, pid); if (loc && loc.object.props.linkedObjectId === o.id) execObjOn(loc.level, pid, clearLink); }
     execObjOn(L, o.id, clearLink);
   }
-  function inTx(label, fn) { const own = !History.inTransaction(); if (own) History.begin(label); fn(); if (own) History.commit(); }
-  function removeObject(id) {
+  function inTx(label: string, fn: () => unknown) { const own = !History.inTransaction(); if (own) History.begin(label); fn(); if (own) History.commit(); }
+  function removeObject(id: string) {
     const L = level(), i = L.objects.findIndex((o) => o.id === id);
     if (i < 0) return;
     inTx("Delete object", () => {
@@ -371,7 +396,7 @@ const Editor = (() => {
       History.exec(state.map, { t: "obj", L: L.id, id, idx: j, a: clone(L.objects[j]), b: null });
     });
   }
-  function updateCell(x, y, mutate) {
+  function updateCell(x: number, y: number, mutate: (c: Cell) => void) {
     const L = level(), cur = getCell(L, x, y);
     if (!cur) return;
     const b = Object.assign({}, cur); mutate(b);
@@ -379,30 +404,30 @@ const Editor = (() => {
     History.exec(state.map, { t: "cell", L: L.id, x, y, a: Object.assign({}, cur), b });
     changed();
   }
-  function updateEdge(x, y, side, mutate) {
+  function updateEdge(x: number, y: number, side: EdgeSide, mutate: (e: Edge) => void) {
     const cur = getEdge(level(), x, y, side);
     if (!cur) return;
     const b = Object.assign({}, cur); mutate(b);
     putEdge(x, y, side, b); changed();
   }
   /** Set a property on the map (levelId = null) or on a level. */
-  function setProp(levelId, key, value) {
+  function setProp(levelId: string | null, key: string, value: unknown) {
     const target = levelId ? levelById(levelId) : state.map;
     if (!target) return;
-    let cur = target; for (const k of key.split(".")) cur = cur == null ? undefined : cur[k];
+    let cur: unknown = target; for (const k of key.split(".")) cur = cur == null ? undefined : (cur as Record<string, unknown>)[k];
     if (JSON.stringify(cur) === JSON.stringify(value)) return;
     History.exec(state.map, { t: "prop", L: levelId, key, a: clone(cur === undefined ? null : cur), b: clone(value) });
     changed();
   }
-  function fillRect(x0, y0, x1, y1, erase) { for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) paintCell(x, y, erase); }
-  function buildRoom(x0, y0, x1, y1) {
-    const L = level(), wall = { type: "wall" };
+  function fillRect(x0: number, y0: number, x1: number, y1: number, erase: boolean) { for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) paintCell(x, y, erase); }
+  function buildRoom(x0: number, y0: number, x1: number, y1: number) {
+    const L = level(), wall: EdgeSpec = { type: "wall" };
     fillRect(x0, y0, x1, y1, false);
     for (let x = x0; x <= x1; x++) { if (!getEdge(L, x, y0, "n")) putEdge(x, y0, "n", wall); if (!getEdge(L, x, y1 + 1, "n")) putEdge(x, y1 + 1, "n", wall); }
     for (let y = y0; y <= y1; y++) { if (!getEdge(L, x0, y, "w")) putEdge(x0, y, "w", wall); if (!getEdge(L, x1 + 1, y, "w")) putEdge(x1 + 1, y, "w", wall); }
   }
   /** Remove what an eraseTargets / eraseTargetAt list names, as one undo step. Objects first (removeObject unlinks a connector's partner), then edges, then floor. */
-  function applyErase(t) {
+  function applyErase(t: EraseTargets) {
     if (eraseIsEmpty(t)) return false;
     inTx("Erase", () => {
       for (const id of t.objects) removeObject(id);
@@ -411,9 +436,9 @@ const Editor = (() => {
     });
     return true;
   }
-  const eraseRect = (d) => ({ x0: Math.min(d.x0, d.x1), y0: Math.min(d.y0, d.y1), x1: Math.max(d.x0, d.x1), y1: Math.max(d.y0, d.y1) });
+  const eraseRect = (d: CellRect): CellRect => ({ x0: Math.min(d.x0, d.x1), y0: Math.min(d.y0, d.y1), x1: Math.max(d.x0, d.x1), y1: Math.max(d.y0, d.y1) });
   /** A press that never travelled past the drag threshold is a click: the topmost thing under the pointer. Otherwise the rectangle, under the chosen mode. */
-  const eraseDragTargets = (L, d) => (d.moved ? eraseTargets(L, eraseRect(d), state.eraseMode) : eraseTargetAt(L, d.hit));
+  const eraseDragTargets = (L: Level, d: EraseDrag): EraseTargets => (d.moved ? eraseTargets(L, eraseRect(d), state.eraseMode) : eraseTargetAt(L, d.hit));
   function fillEmptyCells() {
     const L = level(), terrainId = getSetting(state.map.settingId).defaultTerrain;
     History.begin("Fill empty cells");
@@ -422,7 +447,7 @@ const Editor = (() => {
   }
 
   /* ---- levels ---- */
-  function freshLevelCopy(src, name) {
+  function freshLevelCopy(src: Level, name: string) {
     const copy = clone(src); copy.id = uid("lvl"); copy.name = name;
     for (const o of copy.objects) { o.id = uid("obj"); clearLink(o); }
     return copy;
@@ -451,14 +476,14 @@ const Editor = (() => {
     changed(); Bus.emit("map");
     return true;
   }
-  function moveLevel(dir) {
+  function moveLevel(dir: number) {
     const ids = state.map.levels.map((l) => l.id), i = state.levelIndex, j = i + dir;
     if (j < 0 || j >= ids.length) return;
     const next = ids.slice(); [next[i], next[j]] = [next[j], next[i]];
     History.exec(state.map, { t: "order", a: ids, b: next });
     changed(); Bus.emit("map");
   }
-  function resizeLevel(w, h) {
+  function resizeLevel(w: number, h: number) {
     const L = level(); w = clamp(Math.round(w), 1, MAX_SIZE); h = clamp(Math.round(h), 1, MAX_SIZE);
     if (w === L.width && h === L.height) return;
     const b = clone(L); b.width = w; b.height = h;
@@ -470,34 +495,34 @@ const Editor = (() => {
   }
 
   /* ---- connectors ---- */
-  function linkObjects(aId, bId) {
+  function linkObjects(aId: string, bId: string) {
     const A = locateObject(state.map, aId), B = locateObject(state.map, bId);
     if (!A || !B || aId === bId) return;
     History.begin("Link connectors");
-    unlinkRaw(A.level, A.object); unlinkRaw(B.level, findObject(B.level, bId));
-    execObjOn(A.level, aId, (x) => { x.props.linkedLevelId = B.level.id; x.props.linkedObjectId = bId; });
-    execObjOn(B.level, bId, (x) => { x.props.linkedLevelId = A.level.id; x.props.linkedObjectId = aId; });
+    unlinkRaw(A.level, A.object); unlinkRaw(B.level, findObject(B.level, bId)!);
+    execObjOn(A.level, aId, (x: MapObject) => { x.props.linkedLevelId = B.level.id; x.props.linkedObjectId = bId; });
+    execObjOn(B.level, bId, (x: MapObject) => { x.props.linkedLevelId = A.level.id; x.props.linkedObjectId = aId; });
     History.commit(); changed();
   }
-  function unlinkObject(id) {
+  function unlinkObject(id: string) {
     const A = locateObject(state.map, id);
     if (!A) return;
     History.begin("Unlink connector"); unlinkRaw(A.level, A.object); History.commit(); changed();
   }
   /** Place the matching connector at the same cell on another level and link the pair. */
-  function createCounterpart(id, targetLevelId) {
+  function createCounterpart(id: string, targetLevelId: string) {
     const A = locateObject(state.map, id), T = levelById(targetLevelId);
     if (!A || !T || T === A.level) return null;
     const o = makeObject(COUNTERPART[A.object.typeId] || A.object.typeId, A.object.x, A.object.y, A.object.rotation);
     History.begin("Create linked connector");
     unlinkRaw(A.level, A.object);
     addObjectTo(T, o);
-    execObjOn(A.level, id, (x) => { x.props.linkedLevelId = T.id; x.props.linkedObjectId = o.id; });
-    execObjOn(T, o.id, (x) => { x.props.linkedLevelId = A.level.id; x.props.linkedObjectId = id; });
+    execObjOn(A.level, id, (x: MapObject) => { x.props.linkedLevelId = T.id; x.props.linkedObjectId = o.id; });
+    execObjOn(T, o.id, (x: MapObject) => { x.props.linkedLevelId = A.level.id; x.props.linkedObjectId = id; });
     History.commit(); changed();
     return o.id;
   }
-  function gotoObject(id) {
+  function gotoObject(id: string) {
     const loc = locateObject(state.map, id);
     if (!loc) return;
     setLevel(state.map.levels.indexOf(loc.level));
@@ -506,7 +531,7 @@ const Editor = (() => {
   }
 
   /* ---- generators ---- */
-  function generate(seed, opts) {
+  function generate(seed: string | number, opts?: GenOptions) {
     const made = Generators.run(state.map.settingId, seed, opts);
     if (!made) return false;
     History.begin("Generate layout");
@@ -519,7 +544,7 @@ const Editor = (() => {
   }
 
   /* ---- selection and commands ---- */
-  function select(sel) { state.selection = sel; invalidate(); Bus.emit("selection"); }
+  function select(sel: Selection | null) { state.selection = sel; invalidate(); Bus.emit("selection"); }
   function validateSelection() {
     const s = state.selection, L = level();
     if (!s) return;
@@ -528,15 +553,15 @@ const Editor = (() => {
     else if (s.kind === "edge" && !getEdge(L, s.x, s.y, s.side)) { state.selection = null; gone = true; } else if (s.kind === "cell" && !inBounds(L, s.x, s.y)) { state.selection = null; gone = true; }
     if (gone) Bus.emit("selection");
   }
-  function setTool(id) {
+  function setTool(id: string) {
     if (!TOOLS.some((t) => t.id === id)) return;
     cancelDrag();
-    state.tool = id; state.hoverTarget = null; state.measure = null; clearJustPlaced();
+    state.tool = id as ToolId; state.hoverTarget = null; state.measure = null; clearJustPlaced();
     if (id !== "select" && state.selection) { state.selection = null; Bus.emit("selection"); }
     updateCursor(); invalidate(); Bus.emit("tool");
   }
-  function setOption(key, value) { state[key] = value; invalidate(); Bus.emit("tool"); }
-  function pickCatalog(typeId) {
+  function setOption<K extends keyof EditorState>(key: K, value: EditorState[K]) { state[key] = value; invalidate(); Bus.emit("tool"); }
+  function pickCatalog(typeId: string) {
     const e = CATALOG_BY_ID[typeId];
     if (!e) return;
     state.recent = [typeId, ...state.recent.filter((t) => t !== typeId)].slice(0, 6);
@@ -557,16 +582,16 @@ const Editor = (() => {
     changed();
   }
   function copySelection() {
-    const L = level(), objs = selIds().map((id) => findObject(L, id)).filter(Boolean);
+    const L = level(), objs = selIds().map((id) => findObject(L, id)).filter(Boolean) as MapObject[];
     if (!objs.length) return null;
     state.clipboard = { gridwalkClipboard: 1, x0: Math.min(...objs.map((o) => o.x)), y0: Math.min(...objs.map((o) => o.y)), objects: clone(objs) };
     return JSON.stringify(state.clipboard);
   }
   /** Paste objects at the hovered cell, or one cell down-right of where they were copied. */
-  function paste(payload, nudge1) {
+  function paste(payload?: ClipboardPayload | null, nudge1?: boolean) {
     const src = payload || state.clipboard, L = level(), h = state.hover;
     if (!src || !Array.isArray(src.objects) || !src.objects.length) return false;
-    const ax = !nudge1 && h && h.inside ? h.cx : src.x0 + 1, ay = !nudge1 && h && h.inside ? h.cy : src.y0 + 1, ids = [];
+    const ax = !nudge1 && h && h.inside ? h.cx : src.x0 + 1, ay = !nudge1 && h && h.inside ? h.cy : src.y0 + 1, ids: string[] = [];
     History.begin("Paste");
     for (const o of src.objects) {
       if (typeof o.typeId !== "string") continue;
@@ -588,7 +613,7 @@ const Editor = (() => {
     const ids = level().objects.map((o) => o.id);
     select(ids.length ? { kind: "object", ids } : null);
   }
-  function nudge(dx, dy) {
+  function nudge(dx: number, dy: number) {
     const ids = selIds();
     if (ids.length) { inTx("Nudge", () => ids.forEach((id) => execObjOn(level(), id, (o) => { o.x += dx; o.y += dy; }))); changed(); }
     else { state.view.ox -= dx * state.view.zoom * 2; state.view.oy -= dy * state.view.zoom * 2; invalidate(); }
@@ -601,7 +626,7 @@ const Editor = (() => {
     dirtyAll(); Bus.emit("tool"); changed(); Bus.emit("map");
   }
   function cancelDrag() {
-    const d = state.drag;
+    const d: DragWithBefore | null = state.drag;
     if (!d) return false;
     if (d.before) { const L = level(); for (const b of d.before) { const o = findObject(L, b.id); if (o) { dirtyObj(o); Object.assign(o, clone(b)); dirtyObj(o); } } }
     if (History.inTransaction()) History.cancel(state.map);
@@ -616,7 +641,7 @@ const Editor = (() => {
     if (state.justPlaced) { clearJustPlaced(); updateCursor(); invalidate(); return true; }
     return false;
   }
-  function ghostPlacement() {
+  function ghostPlacement(): GhostObject | null {
     const e = CATALOG_BY_ID[state.objectTypeId], L = level(), h = state.hover;
     if (!e || !h) return null;
     const o = { typeId: e.typeId, rotation: state.placeRotation, w: e.footprint[0], h: e.footprint[1], x: 0, y: 0 };
@@ -627,9 +652,9 @@ const Editor = (() => {
   }
 
   /* ---- prebuilts ---- */
-  const ghostCache = new Map();
+  const ghostCache = new Map<string, HTMLCanvasElement>();
   /** Where the prebuilt under the cursor would land, with a rendered preview of it. */
-  function prefabGhost() {
+  function prefabGhost(): PrefabGhost | null {
     const h = state.hover, L = level(), ground = getSetting(state.map.settingId).defaultTerrain, pf = Library.get(state.prefabId, state.prefabRot, ground);
     if (!h || !pf) return null;
     const x = clamp(Math.round(h.wx - pf.w / 2), 0, Math.max(0, L.width - pf.w)), y = clamp(Math.round(h.wy - pf.h / 2), 0, Math.max(0, L.height - pf.h));
@@ -643,7 +668,7 @@ const Editor = (() => {
     }
     return { x, y, w: pf.w, h: pf.h, img, margin: Render2D.STYLES[state.styleId] && Render2D.STYLES[state.styleId].sketch ? 1 : 0, pf };
   }
-  function pickPrefab(id) {
+  function pickPrefab(id: string) {
     if (!Library.BY_ID[id]) return;
     state.prefabId = id; state.prefabRot = 0; setTool("prefab");
   }
@@ -651,16 +676,16 @@ const Editor = (() => {
   function stampPrefab() {
     const gp = prefabGhost(), L = level();
     if (!gp) return false;
-    const pf = gp.pf, x0 = gp.x, y0 = gp.y, covered = (x, y) => { const px = x - x0, py = y - y0; return px >= 0 && py >= 0 && px < pf.w && py < pf.h && !!pf.cells[py][px]; };
+    const pf = gp.pf, x0 = gp.x, y0 = gp.y, covered = (x: number, y: number) => { const px = x - x0, py = y - y0; return px >= 0 && py >= 0 && px < pf.w && py < pf.h && !!pf.cells[py][px]; };
     History.begin("Place " + pf.name);
     for (const o of L.objects.slice()) { const [ew, eh] = effSize(o); let hit = false; for (let y = o.y; y < o.y + eh && !hit; y++) for (let x = o.x; x < o.x + ew; x++) if (covered(x, y)) { hit = true; break; } if (hit) removeObject(o.id); }
     for (let y = 0; y < pf.h; y++) for (let x = 0; x < pf.w; x++) {
       const X = x0 + x, Y = y0 + y;
       if (!pf.cells[y][x] || !inBounds(L, X, Y)) continue;
-      const cur = L.cells[Y][X], next = makeCell(pf.cells[y][x], cur ? cur.note : "");
+      const cur = L.cells[Y][X], next = makeCell(pf.cells[y][x]!, cur ? cur.note : "");
       if (!cellsEqual(cur, next)) History.exec(state.map, { t: "cell", L: L.id, x: X, y: Y, a: cur ? Object.assign({}, cur) : null, b: next });
     }
-    for (const e of pf.edges) putEdge(x0 + e.x, y0 + e.y, e.side, e.type === "none" ? null : e);
+    for (const e of pf.edges) putEdge(x0 + e.x, y0 + e.y, e.side, e.type === "none" ? null : (e as Edge));
     for (const q of pf.objects) {
       const [ew, eh] = effSize(q);
       if (q.x + x0 < 0 || q.y + y0 < 0 || q.x + x0 + ew > L.width || q.y + y0 + eh > L.height) continue;
@@ -673,17 +698,17 @@ const Editor = (() => {
 
   /* ---- first person ---- */
   /** Where a walk starts: a given cell, the selected cell, the player start, the last click, or any floor. */
-  function walkStart(cell) {
-    const L = level(), s = state.selection, ok = (x, y) => !!getCell(L, x, y);
+  function walkStart(cell?: CellPos | null): WalkStart | null {
+    const L = level(), s = state.selection, ok = (x: number, y: number) => !!getCell(L, x, y);
     if (cell && ok(cell.x, cell.y)) return { x: cell.x + 0.5, y: cell.y + 0.5, angle: -Math.PI / 2 };
     if (s && s.kind === "cell" && ok(s.x, s.y)) return { x: s.x + 0.5, y: s.y + 0.5, angle: -Math.PI / 2 };
     const ps = L.objects.find((o) => o.typeId === "player_start");
     if (ps && ok(ps.x, ps.y)) return { x: ps.x + 0.5, y: ps.y + 0.5, angle: (ps.rotation - 90) * Math.PI / 180 };
     if (state.anchor && ok(state.anchor.x, state.anchor.y)) return { x: state.anchor.x + 0.5, y: state.anchor.y + 0.5, angle: -Math.PI / 2 };
-    for (let y = 0; y < L.height; y++) for (let x = 0; x < L.width; x++) if (ok(x, y) && !(objectAt(L, x, y) && (CATALOG_BY_ID[objectAt(L, x, y).typeId] || {}).blocksMovement)) return { x: x + 0.5, y: y + 0.5, angle: 0 };
+    for (let y = 0; y < L.height; y++) for (let x = 0; x < L.width; x++) if (ok(x, y) && !(objectAt(L, x, y) && (CATALOG_BY_ID[objectAt(L, x, y)!.typeId] || {}).blocksMovement)) return { x: x + 0.5, y: y + 0.5, angle: 0 };
     return null;
   }
-  function enterFirstPerson(cell) {
+  function enterFirstPerson(cell?: CellPos | null) {
     cancelDrag();
     const start = walkStart(cell);
     if (!start) return "Paint some floor first: there is nowhere to stand on this level.";
@@ -692,7 +717,7 @@ const Editor = (() => {
     return null;
   }
   /** Called by the raycaster when the walk ends: show the editor where the player stood. */
-  function leaveFirstPerson(at) {
+  function leaveFirstPerson(at: { levelIndex: number; x: number; y: number } | null) {
     state.mode = "2d";
     if (at) {
       if (at.levelIndex !== state.levelIndex) setLevel(at.levelIndex, true);
@@ -703,14 +728,14 @@ const Editor = (() => {
   }
 
   /* ---- pointer input ---- */
-  const pos = (ev) => { const r = canvas.getBoundingClientRect(); return { x: ev.clientX - r.left, y: ev.clientY - r.top }; };
-  function updateHover(p) {
+  const pos = (ev: MouseEvent): Point => { const r = canvas!.getBoundingClientRect(); return { x: ev.clientX - r.left, y: ev.clientY - r.top }; };
+  function updateHover(p: Point) {
     const L = level(), w = toWorld(p.x, p.y), cx = Math.floor(w.wx), cy = Math.floor(w.wy);
     state.hover = { cx, cy, wx: w.wx, wy: w.wy, px: p.x, py: p.y, inside: inBounds(L, cx, cy), edge: nearestEdge(L, w.wx, w.wy) };
     return state.hover;
   }
   /** What the Select tool would act on at the pointer: a handle, an edge, an object or a cell. */
-  function hitTest(h) {
+  function hitTest(h: Hover): HitTarget | null {
     const L = level(), hd = handles();
     if (hd) {
       if (Math.hypot(h.px - hd.rotate.x, h.py - hd.rotate.y) <= 9) return { kind: "handle", which: "rotate", id: hd.o.id };
@@ -731,10 +756,10 @@ const Editor = (() => {
     else if (state.tool === "select") cur = d && (d.type === "move" || d.type === "rotate") ? "grabbing" : d && d.type === "resize" ? "nwse-resize" : !t ? "default" : t.kind === "handle" ? (t.which === "resize" ? "nwse-resize" : "grab") : t.kind === "object" ? "move" : t.kind === "edge" ? "pointer" : "default";
     canvas.style.cursor = cur;
   }
-  function wallRun(L, d, wx, wy) {
+  function wallRun(L: Level, d: WallDrag, wx: number, wy: number) {
     const dx = wx - d.wx0, dy = wy - d.wy0;
     if (Math.max(Math.abs(dx), Math.abs(dy)) < 0.3) return d.start ? [d.start] : [];
-    const out = [];
+    const out: EdgePos[] = [];
     if (Math.abs(dx) >= Math.abs(dy)) { // horizontal run along the grid line nearest the press point
       const y = clamp(Math.round(d.wy0), 0, L.height), a = clamp(Math.floor(d.wx0), 0, L.width - 1), b = clamp(Math.floor(wx), 0, L.width - 1);
       for (let x = Math.min(a, b); x <= Math.max(a, b); x++) out.push({ x, y, side: "n" });
@@ -745,15 +770,15 @@ const Editor = (() => {
     return out;
   }
   /** Live-edit helper for drags: change objects in place and repaint just their surroundings. */
-  function liveEdit(ids, fn) {
+  function liveEdit(ids: string[], fn: (o: MapObject) => void) {
     const L = level(); let any = false;
     for (const id of ids) { const o = findObject(L, id); if (!o) continue; const key = o.x + "," + o.y + "," + o.w + "," + o.h + "," + o.rotation; dirtyObj(o); fn(o); const k2 = o.x + "," + o.y + "," + o.w + "," + o.h + "," + o.rotation; dirtyObj(o); if (key !== k2) any = true; }
     return any;
   }
 
-  function onDown(ev) {
+  function onDown(ev: PointerEvent) {
     if (!state.map || state.mode !== "2d") return;
-    try { canvas.setPointerCapture(ev.pointerId); } catch (e) { /* not fatal */ }
+    try { canvas!.setPointerCapture(ev.pointerId); } catch (e) { /* not fatal */ }
     const p = pos(ev);
     pointers.set(ev.pointerId, p);
     if (pointers.size === 2) { // two fingers: pan + pinch zoom
@@ -772,7 +797,7 @@ const Editor = (() => {
     if (ev.button !== 0) return;
     const L = level(), h = updateHover(p), erase = ev.altKey;
     if (state.tool === "object" && overBadge(h, ev.altKey)) { // a click on the badge turns the object and never places one; Shift turns it the other way
-      const id = state.justPlaced.id;
+      const id = state.justPlaced!.id;
       if (rotateObject(id, ev.shiftKey ? -1 : 1)) setJustPlaced(id);
       state.badgeHover = overBadge(h, ev.altKey); updateCursor(); invalidate(); Bus.emit("hover"); return;
     }
@@ -828,7 +853,7 @@ const Editor = (() => {
       case "select": {
         const hit = hitTest(h), ids = selIds();
         if (hit && hit.kind === "handle") {
-          const o = findObject(L, hit.id), [ew, eh] = effSize(o);
+          const o = findObject(L, hit.id)!, [ew, eh] = effSize(o);
           state.drag = { type: hit.which, ids: [o.id], before: [clone(o)], cx: o.x + ew / 2, cy: o.y + eh / 2, moved: false };
         } else if (hit && hit.kind === "edge") select(hit);
         else if (hit && hit.kind === "object") {
@@ -836,7 +861,7 @@ const Editor = (() => {
           else {
             const moving = ids.includes(hit.id) ? ids.slice() : [hit.id];
             if (!ids.includes(hit.id)) select({ kind: "object", ids: moving });
-            state.drag = { type: "move", ids: moving, startCx: h.cx, startCy: h.cy, before: moving.map((id) => clone(findObject(L, id))), moved: false };
+            state.drag = { type: "move", ids: moving, startCx: h.cx, startCy: h.cy, before: moving.map((id) => clone(findObject(L, id)!)), moved: false };
           }
         } else state.drag = { type: "marquee", x0: h.wx, y0: h.wy, x1: h.wx, y1: h.wy, cell: hit, add: ev.shiftKey, moved: false };
         break;
@@ -845,7 +870,7 @@ const Editor = (() => {
     updateCursor(); invalidate(); Bus.emit("hover");
   }
 
-  function onMove(ev) {
+  function onMove(ev: PointerEvent) {
     if (!state.map || state.mode !== "2d") return;
     const p = pos(ev);
     if (pointers.has(ev.pointerId)) pointers.set(ev.pointerId, p);
@@ -876,7 +901,7 @@ const Editor = (() => {
       else if (d.type === "move") {
         let dx = h.cx - d.startCx, dy = h.cy - d.startCy; // clamp the whole group, so it keeps its shape at the border
         for (const b of d.before) { const [ew, eh] = effSize(b); dx = clamp(dx, -b.x, L.width - ew - b.x); dy = clamp(dy, -b.y, L.height - eh - b.y); }
-        if (liveEdit(d.ids, (o) => { const b = d.before.find((q) => q.id === o.id); o.x = b.x + dx; o.y = b.y + dy; })) { d.moved = true; Bus.emit("change"); }
+        if (liveEdit(d.ids, (o) => { const b = d.before.find((q) => q.id === o.id)!; o.x = b.x + dx; o.y = b.y + dy; })) { d.moved = true; Bus.emit("change"); }
       } else if (d.type === "rotate") {
         const deg = Math.atan2(h.wx - d.cx, -(h.wy - d.cy)) * 180 / Math.PI, rot = ((Math.round(deg / 90) * 90) % 360 + 360) % 360;
         if (liveEdit(d.ids, (o) => { o.rotation = rot; o.x = d.before[0].x; o.y = d.before[0].y; clampObject(L, o); })) Bus.emit("change");
@@ -898,9 +923,9 @@ const Editor = (() => {
     invalidate(); Bus.emit("hover");
   }
 
-  function onUp(ev) {
+  function onUp(ev: PointerEvent) {
     pointers.delete(ev.pointerId);
-    try { canvas.releasePointerCapture(ev.pointerId); } catch (e) { /* not fatal */ }
+    try { canvas!.releasePointerCapture(ev.pointerId); } catch (e) { /* not fatal */ }
     if (pinch) { if (pointers.size < 2) pinch = null; return; }
     const d = state.drag, L = state.map ? level() : null;
     if (!d || !L) return;
@@ -913,11 +938,11 @@ const Editor = (() => {
       History.commit(); changed();
     } else if (d.type === "wall") {
       History.begin(d.erase ? "Erase walls" : "Draw walls");
-      const def = d.erase ? null : { type: state.wallType, variant: state.windowVariant };
+      const def = d.erase ? null : { type: state.wallType as EdgeType, variant: state.windowVariant };
       for (const e of d.edges) putEdge(e.x, e.y, e.side, def);
       History.commit(); changed();
     } else if (d.type === "move" || d.type === "rotate" || d.type === "resize") {
-      const ops = [];
+      const ops: Op[] = [];
       for (const b of d.before) { const o = findObject(L, b.id); if (o && JSON.stringify(o) !== JSON.stringify(b)) ops.push({ t: "obj", L: L.id, id: o.id, idx: null, a: b, b: clone(o) }); }
       if (ops.length) { History.begin(d.type === "move" ? "Move" : d.type === "rotate" ? "Rotate" : "Resize"); ops.forEach((op) => History.record(op)); History.commit(); changed(); }
     } else if (d.type === "marquee") {
@@ -932,14 +957,14 @@ const Editor = (() => {
     updateCursor(); invalidate(); Bus.emit("hover");
   }
 
-  function onWheel(ev) {
+  function onWheel(ev: WheelEvent) {
     ev.preventDefault();
     if (state.mode !== "2d") return;
     const p = pos(ev), unit = ev.deltaMode === 1 ? 32 : 1; // line-mode wheels report small deltas
     zoomTo(p.x, p.y, (zoomAnim ? zoomAnim.target : state.view.zoom) * Math.exp(-ev.deltaY * unit * 0.0015));
   }
 
-  function init(canvasEl) {
+  function init(canvasEl: HTMLCanvasElement) {
     canvas = canvasEl; ctx = canvas.getContext("2d"); cache = Render2D.createCache();
     canvas.addEventListener("pointerdown", onDown);
     canvas.addEventListener("pointermove", onMove);
@@ -948,7 +973,7 @@ const Editor = (() => {
     canvas.addEventListener("pointerleave", () => { if (!state.drag) { state.hover = null; state.hoverTarget = null; invalidate(); Bus.emit("hover"); } });
     canvas.addEventListener("wheel", onWheel, { passive: false });
     canvas.addEventListener("contextmenu", (ev) => ev.preventDefault());
-    if (typeof ResizeObserver !== "undefined") new ResizeObserver(resize).observe(canvas.parentElement);
+    if (typeof ResizeObserver !== "undefined") new ResizeObserver(resize).observe(canvas.parentElement!);
     window.addEventListener("resize", resize);
     resize();
   }
