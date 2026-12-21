@@ -66,6 +66,7 @@ docs/                    FEATURES.md, ARCHITECTURE.md, SCHEMA.md, ROADMAP.md, TE
 4. **Walls live on cell edges** (`n` and `w` sides only), doors are edges, and floor next to empty space counts as a wall. Read "Rules that are easy to get wrong" in `docs/SCHEMA.md` before touching geometry.
 5. **Every edit is an op** through the history, so undo, redo and both renderers stay in step. Do not mutate the map directly from UI code.
 6. **Every object needs both forms:** a 2D icon in `ICONS` and, unless it lies flat, a first-person sprite in `SPRITES`. The self-check and `npm test` fail otherwise.
+7. **Browser calls go through `src/platform/`.** Storage, the clipboard, windows, downloads, file reading, the address hash and the online state are reached only through the `platform` object (`src/platform/index.ts`); `npm run check:deps` fails on `localStorage`, `navigator.clipboard`, `window.open`, a download link, `location.hash` and the rest outside `src/platform/` (`docs/ARCHITECTURE.md`, "The guard").
 
 ## Adding content
 

@@ -1,0 +1,125 @@
+{
+  "$schema": "../node_modules/oxlint/configuration_schema.json",
+  "plugins": [],
+  "categories": {
+    "correctness": "off"
+  },
+  "env": {
+    "builtin": true,
+    "browser": true
+  },
+  "rules": {
+    "no-restricted-globals": [
+      "error",
+      {
+        "name": "localStorage",
+        "message": "Use platform.prefs, platform.autosave or platform.birdseye.handoff from src/platform/."
+      },
+      {
+        "name": "sessionStorage",
+        "message": "Use platform.prefs from src/platform/; the editor keeps no session storage."
+      },
+      {
+        "name": "FileReader",
+        "message": "Use platform.files.open() or platform.files.watchArrivals() from src/platform/."
+      },
+      {
+        "name": "open",
+        "message": "Use platform.birdseye.openWindow() or platform.links.openExternal() from src/platform/."
+      },
+      {
+        "name": "showOpenFilePicker",
+        "message": "Use platform.files.open() from src/platform/."
+      }
+    ],
+    "no-restricted-properties": [
+      "error",
+      {
+        "object": "window",
+        "property": "localStorage",
+        "message": "Use platform.prefs, platform.autosave or platform.birdseye.handoff from src/platform/."
+      },
+      {
+        "object": "window",
+        "property": "sessionStorage",
+        "message": "Use platform.prefs from src/platform/; the editor keeps no session storage."
+      },
+      {
+        "object": "window",
+        "property": "open",
+        "message": "Use platform.birdseye.openWindow() or platform.links.openExternal() from src/platform/."
+      },
+      {
+        "object": "globalThis",
+        "property": "localStorage",
+        "message": "Use platform.prefs, platform.autosave or platform.birdseye.handoff from src/platform/."
+      },
+      {
+        "object": "globalThis",
+        "property": "sessionStorage",
+        "message": "Use platform.prefs from src/platform/; the editor keeps no session storage."
+      },
+      {
+        "object": "globalThis",
+        "property": "open",
+        "message": "Use platform.birdseye.openWindow() or platform.links.openExternal() from src/platform/."
+      },
+      {
+        "object": "self",
+        "property": "localStorage",
+        "message": "Use platform.prefs, platform.autosave or platform.birdseye.handoff from src/platform/."
+      },
+      {
+        "object": "self",
+        "property": "sessionStorage",
+        "message": "Use platform.prefs from src/platform/; the editor keeps no session storage."
+      },
+      {
+        "object": "self",
+        "property": "open",
+        "message": "Use platform.birdseye.openWindow() or platform.links.openExternal() from src/platform/."
+      },
+      {
+        "object": "navigator",
+        "property": "clipboard",
+        "message": "Use platform.clipboard.writeText() from src/platform/."
+      },
+      {
+        "object": "window",
+        "property": "navigator",
+        "message": "Write navigator.userAgent as the bare global; navigator.clipboard is platform.clipboard and navigator.onLine is platform.app.online() in src/platform/."
+      },
+      {
+        "property": "onLine",
+        "message": "Use platform.app.online() or platform.app.onOnlineChange() from src/platform/."
+      },
+      {
+        "object": "location",
+        "property": "hash",
+        "message": "Use platform.startupLink (initial, take, clear, onArrive) from src/platform/."
+      },
+      {
+        "object": "window",
+        "property": "location",
+        "message": "Write location.search or location.origin as the bare global; location.hash is platform.startupLink in src/platform/."
+      },
+      {
+        "object": "window",
+        "property": "history",
+        "message": "Use platform.startupLink.clear() from src/platform/."
+      },
+      {
+        "property": "replaceState",
+        "message": "Use platform.startupLink.clear() from src/platform/."
+      },
+      {
+        "property": "pushState",
+        "message": "Use platform.startupLink from src/platform/."
+      },
+      {
+        "property": "download",
+        "message": "Use platform.files.save() from src/platform/ (a download link is the web adapter's job)."
+      }
+    ]
+  }
+}

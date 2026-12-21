@@ -188,3 +188,75 @@ describe("check:deps (P7) while modules are renamed to .ts (stage R1.6)", { time
     expect(r.out).not.toContain("render2d.d.ts");
   });
 });
+
+// Stage R1.7 L4, the platform guard: oxlint's no-restricted-globals and no-restricted-properties (config/oxlintrc.platform.json) run inside check:deps
+// over src/ except src/platform/. Each browser call L1 to L3 moved behind the Platform interface fails when it is planted outside src/platform/, passes
+// when it is planted inside it, and the uses that stay direct (view parameters, frame messages, window.claude.hot, pointer lock, the print preview) pass.
+describe("check:deps (P7) platform guard (stage R1.7 L4)", { timeout: 30_000 }, () => {
+  const BANNED: [string, string, string][] = [
+    ["localStorage (bare)", 'export const x = localStorage.getItem("x");', "no-restricted-globals"],
+    ["sessionStorage (bare)", 'export const x = sessionStorage.getItem("x");', "no-restricted-globals"],
+    ["FileReader", "export const x = new FileReader();", "no-restricted-globals"],
+    ["open (bare window.open)", 'export const x = open("a", "b");', "no-restricted-globals"],
+    ["showOpenFilePicker", "export const x = showOpenFilePicker();", "no-restricted-globals"],
+    ["window.localStorage", 'export const x = window.localStorage.getItem("x");', "no-restricted-properties"],
+    ["window.sessionStorage", 'export const x = window.sessionStorage.length;', "no-restricted-properties"],
+    ["globalThis.localStorage", 'export const x = globalThis.localStorage.length;', "no-restricted-properties"],
+    ["window.open", 'export const x = window.open("a", "b");', "no-restricted-properties"],
+    ["navigator.clipboard", 'export const x = navigator.clipboard.writeText("t");', "no-restricted-properties"],
+    ["window.navigator.clipboard", 'export const x = window.navigator.clipboard.writeText("t");', "no-restricted-properties"],
+    ["navigator.onLine", "export const x = navigator.onLine;", "no-restricted-properties"],
+    ["window.navigator.onLine", "export const x = window.navigator.onLine;", "no-restricted-properties"],
+    ["location.hash", "export const x = location.hash;", "no-restricted-properties"],
+    ["window.location.hash", "export const x = window.location.hash;", "no-restricted-properties"],
+    ["history.replaceState", 'history.replaceState(null, "", "/");', "no-restricted-properties"],
+    ["history.pushState", 'history.pushState(null, "", "/");', "no-restricted-properties"],
+    ["window.history.replaceState", 'window.history.replaceState(null, "", "/");', "no-restricted-properties"],
+    ["a download link", 'const a = document.createElement("a"); a.download = "map.json"; export const x = a;', "no-restricted-properties"],
+  ];
+  for (const [name, code, rule] of BANNED) {
+    it("fails " + name + " outside src/platform/, with rule " + rule + ", and names src/platform/", () => {
+      const dir = copyFixture();
+      put(dir, "src/editor/plant.js", code + "\n");
+      const r = check(dir);
+      expect(r.code).toBe(1);
+      expect(r.out).toContain(rule);
+      expect(r.out).toContain("src/editor/plant.js");
+      expect(r.out).toContain("src/platform/");
+    });
+  }
+  it("passes every banned use inside src/platform/", () => {
+    const dir = copyFixture();
+    BANNED.forEach(([, code], i) => put(dir, `src/platform/adapter${i}.js`, code + "\n"));
+    const r = check(dir);
+    expect(r.out).toContain("check:deps passed");
+    expect(r.code).toBe(0);
+  });
+  it("passes the uses that stay direct: view parameters, frame messages, window.claude.hot, pointer lock on the canvas, the print preview, a local open()", () => {
+    const dir = copyFixture();
+    put(dir, "src/editor/direct.js", [
+      'export const view = new URLSearchParams(location.search).get("ink");',
+      'export const same = location.origin + location.pathname;',
+      'export function tell(win) { win.postMessage({ type: "x" }, location.origin); }',
+      'window.addEventListener("message", (ev) => { if (ev.source === window.parent) tell(ev.source); });',
+      'export const hot = (window.claude && window.claude.hot) || null;',
+      'export const lock = (canvas) => canvas.requestPointerLock();',
+      'export const preview = (blob) => URL.createObjectURL(blob);',
+      'export const ua = navigator.userAgent;',
+      'export function local(open) { return open(1); }',
+      'export const state = { clipboard: 1, hash: "abc" }; export const c = state.clipboard + state.hash;',
+    ].join("\n") + "\n");
+    const r = check(dir);
+    expect(r.out).toContain("check:deps passed");
+    expect(r.code).toBe(0);
+  });
+  it("still fails an import rule and the guard together in one run, so both are reported", () => {
+    const dir = copyFixture();
+    put(dir, "src/core/plant.js", 'import { Editor } from "../editor/editor.js";\nexport const x = Editor;\n');
+    put(dir, "src/editor/plant.js", 'export const x = localStorage.length;\n');
+    const r = check(dir);
+    expect(r.code).toBe(1);
+    expect(r.out).toContain("core-not-to-editor");
+    expect(r.out).toContain("no-restricted-globals");
+  });
+});

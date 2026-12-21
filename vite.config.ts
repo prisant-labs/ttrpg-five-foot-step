@@ -7,9 +7,13 @@ import { defineConfig } from "vitest/config";
 // The app version for the platform layer (src/platform/web-misc.ts, AppFacts.version), read from package.json when a build or a test run starts.
 const { version } = JSON.parse(readFileSync(resolve(import.meta.dirname, "package.json"), "utf8")) as { version: string };
 
+// The platform adapter this build carries (src/platform/index.ts): "web", or "desktop" for the stub of the desktop app (Run 3, not approved).
+// Set FFS_TARGET=desktop to build the stub; any other value, or none, builds the web app.
+const target = process.env.FFS_TARGET === "desktop" ? "desktop" : "web";
+
 export default defineConfig({
   base: "./",
-  define: { __APP_VERSION__: JSON.stringify(version) },
+  define: { __APP_VERSION__: JSON.stringify(version), __FFS_TARGET__: JSON.stringify(target) },
   // Two pages: the editor (index.html) and the Bird's-eye view (birdseye/index.html, built from src/birdseye/, stage R1.8 BE1). Vite 8 takes a list of
   // html files in the top-level `input` option (build.rolldownOptions.input would override it for the build only), and writes birdseye/index.html under dist/.
   input: {
