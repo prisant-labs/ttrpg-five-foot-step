@@ -3,7 +3,6 @@
 import * as THREE from "three";
 import { S } from "./context.js";
 import { $, embedded } from "./page.js";
-// @ts-expect-error renderer is imported but never read; the import stays as it was
 import { POOL, canvas, renderer, sceneCalls, scene, sun } from "./renderer.js";
 import { FX } from "./materials.js";
 import { buildLevel } from "./build.js";
