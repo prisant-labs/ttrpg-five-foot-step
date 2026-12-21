@@ -1,16 +1,28 @@
 // Photographs every catalog object on test/out/every-object.json, one close-up each, so a colour or model change can be compared object by object.
 // From the repository root: node prototypes/spike3d/test/make-every-object.cjs and npm run build, then
-//   node e2e/birdseye-every-object.cjs <outDir> [page.html] [--style parchment]        page.html defaults to the built page; pass a saved copy of an older one-file page to photograph "before".
+//   node e2e/birdseye-every-object.cjs <outDir> [page.html] [--style parchment] [--shard k/M]        page.html defaults to the built page; pass a saved copy of an older one-file page to photograph "before".
 // --style puts the editor's Style (gridwalk.style) in localStorage, as the editor does: with parchment the page draws the overview in ink (#99), so every object is photographed in ink.
+// --shard k/M (k from 1 to M) photographs only the slots whose position i in the slot list has i % M === k - 1, so M runs together photograph every slot once (CI runs three, e2e.yml). The blocks check runs in every shard;
+// the floor check runs in shard 1 only. With no --shard the script does everything, as before. A malformed value exits 2.
 // Every shot uses Reduce motion, so flames and particles hold one pose and the pictures repeat. Playwright's own Chromium with SwiftShader, never Edge.
 const PORT = Number(process.env.FFS_E2E_PORT) || 8125; // set FFS_E2E_PORT to run beside another script
 const { chromium } = require('playwright');
 const fs = require('fs'), path = require('path'), http = require('http');
 const { guard, assertNone, birdseyeServer } = require('./birdseye-lib/no-external.cjs');
 const { heartbeat, counter } = require('./birdseye-lib/progress.cjs');
+const SHARD_USAGE = 'Usage: node e2e/birdseye-every-object.cjs <outDir> [page.html] [--style <name>] [--shard k/M]   (k and M positive whole numbers, k at most M)';
+const argv = process.argv.slice(2);
+let shard = null; // { k, M } or null for a whole run
+const shi = argv.indexOf('--shard');
+if (shi >= 0) {
+  const m = /^([1-9][0-9]*)\/([1-9][0-9]*)$/.exec(argv[shi + 1] || '');
+  if (!m || Number(m[1]) > Number(m[2])) { console.error('--shard needs a value k/M, such as 1/3. ' + SHARD_USAGE); process.exit(2); }
+  shard = { k: Number(m[1]), M: Number(m[2]) };
+  argv.splice(shi, 2); // the value is not the outDir or page.html argument
+}
 heartbeat('every-object'); // a line every 30 s of silence, so a stall shows in the CI log (the first CI run went 17 minutes without one)
 const root = path.resolve(__dirname, '..', 'prototypes', 'spike3d');
-const si = process.argv.indexOf('--style'), style = si > 0 ? process.argv[si + 1] : null, pos = process.argv.filter((a, i) => i > 1 && !(si > 0 && (i === si || i === si + 1)));
+const si = argv.indexOf('--style'), style = si >= 0 ? argv[si + 1] : null, pos = argv.filter((a, i) => !(si >= 0 && (i === si || i === si + 1)));
 const outDir = path.resolve(pos[0] || path.join(root, 'test', 'out', 'every'));
 const pageFile = pos[1] ? path.resolve(pos[1]) : null; // null: the Vite build (dist/birdseye/, npm run build first), whose source is src/birdseye/*.ts (types stripped before the lines are read)
 fs.mkdirSync(outDir, { recursive: true });
@@ -59,7 +71,9 @@ const KNOWN_GAPS = {
 };
 const LISTED = Object.assign({}, OFF_FLOOR_ON_PURPOSE, KNOWN_GAPS);
 const standing = catalog.filter((e) => e.sprite3d && e.sprite3d.kind === 'billboard' && e.category !== 'creature').map((e) => [e.typeId, e.footprint[0], e.footprint[1]]);
-const slots = JSON.parse(fs.readFileSync(path.join(root, 'test', 'out', 'every-object.slots.json'), 'utf8'));
+const allSlots = JSON.parse(fs.readFileSync(path.join(root, 'test', 'out', 'every-object.slots.json'), 'utf8'));
+const slots = shard ? Object.fromEntries(Object.entries(allSlots).filter((e, i) => i % shard.M === shard.k - 1)) : allSlots;
+if (shard) console.log('shard ' + shard.k + '/' + shard.M + ': photographing ' + Object.keys(slots).length + ' of ' + Object.keys(allSlots).length + ' slots' + (shard.k === 1 ? ', and running the floor check' : ', without the floor check'));
 const types = { json: 'application/json', js: 'text/javascript', html: 'text/html' };
 const srv = pageFile ? http.createServer((req, res) => {
   const u = decodeURIComponent(req.url.split('?')[0]), f = u === '/__page.html' ? pageFile : path.join(root, u);
@@ -96,6 +110,7 @@ function limited(promise, ms, what) {
     tickShot();
   }
   console.log('photographed', Object.keys(slots).length, 'to', outDir, 'style', style, 'ink', await page.evaluate(() => (Spike.ink ? Spike.ink.on : null)), 'calls', await page.evaluate(() => Spike.info().calls), 'errors', JSON.stringify(errors));
+  if (!shard || shard.k === 1) { // the floor check runs in a whole run and in shard 1 only
   // Build each standing model alone, after the photographs, and find its lowest vertex.
   // In batches of ten models, so the log shows progress; each model is still built alone and measured the same way.
   const lows = {}, tickLow = counter('every-object: floor check', Math.ceil(standing.length / 10));
@@ -111,6 +126,7 @@ function limited(promise, ms, what) {
   const fixed = Object.keys(LISTED).filter((id) => id in lows && lows[id] <= 0.02);
   console.log('floor check:', Object.keys(lows).length, 'standing models measured;', Object.keys(OFF_FLOOR_ON_PURPOSE).length, 'above the floor on purpose,', Object.keys(KNOWN_GAPS).length, 'known gaps; sunk into it:', JSON.stringify(Object.fromEntries(Object.entries(lows).filter(([, lo]) => lo < -0.02))));
   if (off.length || fixed.length) { console.error('FAILED floor check. Lowest point more than 0.02 cell above the floor:', JSON.stringify(Object.fromEntries(off)), '| on the list but now on the floor:', JSON.stringify(fixed)); process.exitCode = 1; }
+  }
   assertNone();
   await browser.close(); srv.close();
 })().catch((e) => { console.error('FAILED', e); srv.close(); process.exit(1); });

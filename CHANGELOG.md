@@ -17,6 +17,7 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ### For developers
 
+- The Bird's-eye "every object" browser check now runs as three jobs side by side (`--shard k/M` on `e2e/run-birdseye.cjs`), each photographing every third object, because the one job took 18 minutes 54 seconds and CI must finish within 20 minutes (R1.10 K5).
 - `npm run e2e:birdseye` runs the Bird's-eye browser checks in their own CI jobs, `e2e (birdseye smoke-effects)`, `e2e (birdseye every-object)` and `e2e (birdseye pictures)` (three parts run side by side, so no one job nears its time limit), and compares 16 fixed pictures with references in `e2e/reference/birdseye/` (accepted from CI with `npm run screenshots:fetch -- <pull request number> --birdseye --accept`); the every-object draw-call limit is now 783 (627 measured on three.js 0.187, times 1.25); the `three-r128` alias, the vendored r128 copy and the old `prototypes/spike3d` package and scripts are gone, so `b3d-ab` cannot build a baseline older than #245 (R1.8 BE4).
 - R1.6 T11 (types complete): the core is entered through `src/core/index.ts`; `gridwalk-core.js`, `gridwalk-core.d.ts` and `tests/core-contract.test.ts` are deleted, `allowJs` is off, `gen-ab` picks its entry per ref, and the built editor and Bird's-eye bundles are byte-identical.
 - The docs name the TypeScript files (`model.ts`, `editor.ts` and the rest) wherever they describe the current code, and no longer mention the `.d.ts` stand-ins that R1.6 deleted (R1.6). Mentions that record history are unchanged.
