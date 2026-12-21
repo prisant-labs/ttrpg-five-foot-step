@@ -17,6 +17,8 @@ import { CATALOG, CATALOG_BY_ID, SETTINGS, TERRAINS, TERRAIN_BY_ID, castRay, cla
 type Ctx = CanvasRenderingContext2D;
 // A material: three tones [light, base, shade].
 type Mat = string[];
+// Every name in MAT: thirteen in its literal and seven that Object.assign adds below.
+type MatName = "wood" | "woodDk" | "stone" | "sand" | "metal" | "iron" | "gold" | "red" | "cloth" | "green" | "greenDk" | "greenLt" | "glow" | "ice" | "purple" | "bone" | "hay" | "dark" | "leaf" | "clay";
 // A shape's path builder; the argument picks which of the two strokes a parchment outline draws.
 type Build = (s: number) => void;
 
@@ -24,8 +26,23 @@ type Build = (s: number) => void;
 type KitMat = Mat | [string | number, string];
 type Side = "foe" | "ally" | "neutral";
 // A creature body's measurements (hr, hy, sw, ...). Each shape keeps its own set, and its features add and change fields while they draw (d.pl, d.top, d.wfn, ...).
-type LooseDims = any;
-type FeatFn = (P: Painter, d: LooseDims, front: number) => void;
+// A field with no "?" is always set before anything reads it: by the shape's literal, by a feature's phase -1, or by the shape's own drawing code (by, hx, hy, x0, ...).
+interface HumanoidDims { b: number; hr: number; hy: number; sw: number; sy: number; ww: number; yh: number; ax: number; ay: number; aw: number; lw: number; lx: number; k: string; g: string; u: number }
+interface BeastDims {
+  b: number; bl: number; bh: number; ll: number; lw: number; hr: number; k: string; g: string; sn: number; sh: number; nk: number; ear: number; bc: string; nose: number; n: number;
+  tl: ((P: Painter, d: BeastDims) => void) | null;
+  skip?: number; m: string; by: number; hx: number; hy: number; x0: number; tx: number; ty: number;
+}
+interface SnakeDims { sc: number; hr: number; hx: number; nm: number; tg: number; eye: number; sn: number; wide: number; k: string; g: string; hy: number }
+interface BlobDims { a: number; b: number; k: string; g: string; skip?: number }
+interface FlyerDims {
+  b: number; hr: number; bw: number; bl: number; wx: number; wy: number; top: number; wc: string; hc: string; bk: string; bc: string; lk: string; pl: number; dbl: number; k: string; g: string;
+  nl: number | boolean; lion?: boolean; wfn: ((P: Painter, d: FlyerDims) => void) | null; hy: number; by: number;
+}
+interface DragonDims { b: number; bl: number; bh: number; ll: number; hr: number; wt: number; k: string; g: string; wc: string; nfl: number; x0: number; x1: number; by: number; hx: number; hy: number; tx: number; ty: number }
+type Shape = "humanoid" | "beast" | "snake" | "blob" | "flyer" | "dragon";
+interface ShapeDims { humanoid: HumanoidDims; beast: BeastDims; snake: SnakeDims; blob: BlobDims; flyer: FlyerDims; dragon: DragonDims }
+type FeatFn<D> = (P: Painter, d: D, front: number) => void;
 type PatternFn = (c: Ctx, x: number, y: number, k: string, k2: string) => void;
 type CreatureEntry = CatalogEntry & { creature: CreatureLook };
 type EdgeAt = Pick<Edge, "x" | "y" | "side">;
@@ -90,13 +107,13 @@ const Render2D: Render2DSelf = (() => {
     }
     return m;
   }
-  const MAT: Record<string, string[]> = { // [light, base, shade], lit from the top left
+  const MAT = { // [light, base, shade], lit from the top left
     wood: ["#d6aa6e", "#a9773f", "#74491f"], woodDk: ["#93673a", "#6b4622", "#452b12"], stone: ["#c6cacf", "#9ea3aa", "#6d727a"],
     sand: ["#e6dfce", "#c9c2b2", "#9c9585"], metal: ["#c0c6ce", "#868d97", "#4c525b"], iron: ["#727983", "#474c55", "#25282e"],
     gold: ["#ffe391", "#e6b53c", "#a97a16"], red: ["#d9737a", "#a8424a", "#6f232b"], cloth: ["#fffaf0", "#ece5d3", "#c4baa2"],
     green: ["#77c283", "#3f8f4d", "#205c2c"], greenDk: ["#4f9a5c", "#2f7a3d", "#184a24"], greenLt: ["#96d49d", "#57ab63", "#2f7a3d"],
     glow: ["#fff6c9", "#ffd75e", "#e0a52e"],
-  };
+  } as Record<MatName, Mat>;
 
   const STYLES: Record<string, MapStyle> = {
     tactical: {
@@ -307,11 +324,10 @@ const Render2D: Render2DSelf = (() => {
     if (DETAIL && !SKETCH && !PRINT) { c.lineWidth = wd * 0.3; c.beginPath(); c.moveTo(x1 - LX * o, y1 - LY * o); c.lineTo(x2 - LX * o, y2 - LY * o); c.strokeStyle = m[0]; c.stroke(); }
     c.lineWidth = lw;
   }
-  function kRing(c: Ctx, x: number, y: number, r: number, wd: number, m: KitMat) {
+  function kRing(c: Ctx, x: number, y: number, r: number, wd: number, m: Mat) {
     const lw = c.lineWidth;
     c.lineWidth = wd + lw * 1.6; circ(c, x, y, r, null, INK);
     c.lineWidth = wd; c.beginPath(); c.arc(x, y, r, 0, TAU); c.strokeStyle = col(m[1]); c.stroke();
-    // @ts-expect-error The same [0, colour] material as kBar: m[0] may be the number 0 (a number stroke colour is ignored)
     if (DETAIL && !SKETCH && !PRINT) { const a = Math.atan2(-LY, -LX); c.lineWidth = wd * 0.35; c.beginPath(); c.arc(x, y, r, a - Math.PI / 4, a + Math.PI / 4); c.strokeStyle = m[0]; c.stroke(); }
     c.lineWidth = lw;
   }
@@ -977,8 +993,8 @@ const Render2D: Render2DSelf = (() => {
      box(x, y, w, h, k, f), cyl(x, y, w, h, k), orb(x, y, r, k), pg(points, k, f), bar(x1, y1, x2, y2, w, k) and dot(x, y, r, k), where k is a hex colour.
      One drawing therefore serves both views. FEATS holds each shape's features; a shape calls its feature three times, with front -1 (before anything is
      drawn; it may reshape d), 0 (after the torso, before the arms and head) and 1 (after everything). -1 is truthy, so `if (!front)` means phase 0 alone. ---- */
-  const hairCap = (P: Painter, d: LooseDims, c: string) => { const r = d.hr, y = d.hy; P.pg([-r * 0.98, y - r * 0.05, -r * 0.8, y - r * 0.8, 0, y - r * 1.1, r * 0.8, y - r * 0.8, r * 0.98, y - r * 0.05, r * 0.7, y - r * 0.42, 0, y - r * 0.52, -r * 0.7, y - r * 0.42], c, 2); }; // hair over the forehead
-  const FEATS: Record<string, Record<string, FeatFn>> = { humanoid: {
+  const hairCap = (P: Painter, d: { hr: number; hy: number }, c: string) => { const r = d.hr, y = d.hy; P.pg([-r * 0.98, y - r * 0.05, -r * 0.8, y - r * 0.8, 0, y - r * 1.1, r * 0.8, y - r * 0.8, r * 0.98, y - r * 0.05, r * 0.7, y - r * 0.42, 0, y - r * 0.52, -r * 0.7, y - r * 0.42], c, 2); }; // hair over the forehead
+  const FEATS: { [S in Shape]: Record<string, FeatFn<ShapeDims[S]>> } = { humanoid: {
     ears(P, d, front) { if (!front) for (const s of [-1, 1]) P.pg([s * d.hr * 0.72, d.hy - d.hr * 0.3, s * d.hr * 2.05, d.hy - d.hr * 0.72, s * d.hr * 0.78, d.hy + d.hr * 0.38], d.k, 0); },
     club(P, d, front) { const x = -d.ax; if (!front) P.pg([x - 1.4, d.ay - 5, x + 1.4, d.ay - 4, x - 3, 63.5, x - 14, 60], "#9a6b3c", 2); },
     horns(P, d, front) { if (front === 1) for (const s of [-1, 1]) P.pg([s * d.hr * 0.3, d.hy - d.hr * 0.9, s * d.hr * 0.85, d.hy - d.hr * 0.7, s * d.hr * 1.45, d.hy - d.hr * 1.9], "#ddd5bf", 0); },
@@ -1032,12 +1048,12 @@ const Render2D: Render2DSelf = (() => {
      ear 0 pointed, 1 round, 2 big round, bc belly colour, tl a tail drawing or null, n copies, skip: the feature draws the whole animal) and a feature's phase -1 may reshape it. */
   beast: {
     rat(P, d, front) { // round ears, a long thin pink tail
-      if (front === -1) { d.ear = 2; d.ll = 11; d.hr = 12; d.sn = 1; d.sh = 0.7; d.tl = (P: Painter, d: LooseDims) => { const t = "#d49a96", x = d.bl / 2 - 3, y = d.by + d.bh * 0.45, u = d.bl / 34; P.bar(x, y, x + 8 * u, y + 5 * u, 1.7, t); P.bar(x + 8 * u, y + 5 * u, x + 16 * u, y + 8 * u, 1.5, t); P.bar(x + 16 * u, y + 8 * u, x + 24 * u, y + 5 * u, 1.3, t); }; }
+      if (front === -1) { d.ear = 2; d.ll = 11; d.hr = 12; d.sn = 1; d.sh = 0.7; d.tl = (P: Painter, d: BeastDims) => { const t = "#d49a96", x = d.bl / 2 - 3, y = d.by + d.bh * 0.45, u = d.bl / 34; P.bar(x, y, x + 8 * u, y + 5 * u, 1.7, t); P.bar(x + 8 * u, y + 5 * u, x + 16 * u, y + 8 * u, 1.5, t); P.bar(x + 16 * u, y + 8 * u, x + 24 * u, y + 5 * u, 1.3, t); }; }
       if (front === 1) P.dot(d.x0 + 1, d.hy + d.hr * 0.4, Math.max(1.2, d.hr * 0.2), "#e0a0a0");
     },
     swarm(P, d, front) { FEATS.beast.rat(P, d, front); if (front === -1) d.n = 3; }, // the body three times over, small
     bear(P, d, front) { // a short snout, round ears, a stub of a tail, a hump at the shoulder
-      if (front === -1) { d.sn = 0.55; d.ear = 1; d.tl = (P: Painter, d: LooseDims) => P.orb(d.bl / 2 - 1, d.by + d.bh * 0.3, d.bh * 0.15, d.k); }
+      if (front === -1) { d.sn = 0.55; d.ear = 1; d.tl = (P: Painter, d: BeastDims) => P.orb(d.bl / 2 - 1, d.by + d.bh * 0.3, d.bh * 0.15, d.k); }
       if (!front) P.orb(-d.bl / 2 + d.bh * 0.95, d.by + d.bh * 0.2, d.bh * 0.33, d.k);
     },
     tusks(P, d, front) { // a pig's disc nose, two pale tusks, a bristly ridge down the back
@@ -1055,7 +1071,7 @@ const Render2D: Render2DSelf = (() => {
       if (front === 1) for (const o of [-0.1, 0.45]) P.box(d.hx + d.hr * 0.2, d.hy + d.hr * o, d.hr * 0.5, Math.max(1, d.hr * 0.14), d.g, 0);
     },
     hooves(P, d, front) { // a horse: longer legs, a raised neck, a long head, a mane, a flowing tail, hooves, and a saddle cloth in the garb colour
-      if (front === -1) { d.ll = 22; d.bh = 22; d.lw = 6; d.nk = 7; d.hr = 8.5; d.sn = 1.25; d.bc = mix(d.k, "#ffffff", 0.12); const m = mix(d.k, "#000000", 0.5); d.m = m; d.tl = (P: Painter, d: LooseDims) => { const x = d.bl / 2, y = d.by; P.pg([x - 3, y + 1, x + 6, y + 5, x + 10, y + 24, x + 6, y + 25, x + 2, y + 11, x - 3, y + 9], m, 2); }; }
+      if (front === -1) { d.ll = 22; d.bh = 22; d.lw = 6; d.nk = 7; d.hr = 8.5; d.sn = 1.25; d.bc = mix(d.k, "#ffffff", 0.12); const m = mix(d.k, "#000000", 0.5); d.m = m; d.tl = (P: Painter, d: BeastDims) => { const x = d.bl / 2, y = d.by; P.pg([x - 3, y + 1, x + 6, y + 5, x + 10, y + 24, x + 6, y + 25, x + 2, y + 11, x - 3, y + 9], m, 2); }; }
       if (!front) P.pg([-d.bl * 0.1 - 9, d.by - 0.5, -d.bl * 0.1 + 9, d.by - 0.5, -d.bl * 0.1 + 11, d.by + d.bh * 0.55, -d.bl * 0.1 - 11, d.by + d.bh * 0.55], d.g, 2);
       if (front === 1) {
         for (const x of [-d.bl / 2 + d.lw, d.bl / 2 - d.lw * 1.6]) for (const o of [0, 2]) P.box(x + o - 0.4, 60.5, d.lw + 0.8, 3.5, "#2a2018", 0);
@@ -1064,7 +1080,7 @@ const Render2D: Render2DSelf = (() => {
       }
     },
     beak(P, d, front) { // an owl's head on a bear: a ruff of feathers, a pale face, big round eyes, a hooked beak
-      if (front === -1) { d.sn = 0.3; d.ear = 1; d.nose = 0; d.tl = (P: Painter, d: LooseDims) => P.orb(d.bl / 2 - 1, d.by + d.bh * 0.3, d.bh * 0.15, d.k); }
+      if (front === -1) { d.sn = 0.3; d.ear = 1; d.nose = 0; d.tl = (P: Painter, d: BeastDims) => P.orb(d.bl / 2 - 1, d.by + d.bh * 0.3, d.bh * 0.15, d.k); }
       if (!front) { P.orb(d.hx + d.hr * 0.3, d.hy + d.hr * 0.2, d.hr * 1.4, d.g); P.orb(-d.bl / 2 + d.bh * 0.95, d.by + d.bh * 0.2, d.bh * 0.33, d.k); }
       if (front === 1) {
         const x = d.hx, y = d.hy, r = d.hr;
@@ -1085,7 +1101,7 @@ const Render2D: Render2DSelf = (() => {
       }
     },
     jaws(P, d, front) { // a crocodile: long, low, a thick tail, a ridge of scutes, a long snout with a line of teeth
-      if (front === -1) { d.bl = Math.round(d.bl * 1.1); d.bh = Math.round(d.bh * 0.8); d.ll = 8; d.nk = 2; d.hr = Math.round(d.hr * 0.75); d.sn = 2.6; d.sh = 0.8; d.ear = -1; d.tl = (P: Painter, d: LooseDims) => { const x = d.bl / 2, y = d.by, h = d.bh; P.pg([x - 4, y + 1, x + 14, y + h * 0.3, x + 30, y + h * 0.78, x + 14, y + h * 0.78, x - 4, y + h], d.k, 2); }; }
+      if (front === -1) { d.bl = Math.round(d.bl * 1.1); d.bh = Math.round(d.bh * 0.8); d.ll = 8; d.nk = 2; d.hr = Math.round(d.hr * 0.75); d.sn = 2.6; d.sh = 0.8; d.ear = -1; d.tl = (P: Painter, d: BeastDims) => { const x = d.bl / 2, y = d.by, h = d.bh; P.pg([x - 4, y + 1, x + 14, y + h * 0.3, x + 30, y + h * 0.78, x + 14, y + h * 0.78, x - 4, y + h], d.k, 2); }; }
       if (!front) for (let i = 0; i < 9; i++) { const x = -d.bl / 2 + d.bh * 0.5 + i * (d.bl + 14 - d.bh * 0.5) / 9; P.pg([x, d.by + 1, x + 3, d.by + 1, x + 1.5, d.by - 3], mix(d.k, "#000000", 0.35), 0); }
       if (front === 1) {
         const y = d.hy + d.hr * 0.5, w = d.hx - d.x0 - d.hr * 0.3;
@@ -1188,7 +1204,7 @@ const Render2D: Render2DSelf = (() => {
     fey(P, d, front) { // a tiny winged person: two pairs of dragonfly wings, a small pale face with pointed ears and a cap of hair, in a tunic
       if (front === -1) {
         d.hr = 8; d.bw = 5.5; d.bl = 14; d.top = 9; d.bk = d.g; d.bc = mix(d.g, "#ffffff", 0.3); d.lk = d.k;
-        d.wfn = (P: Painter, d: LooseDims) => {
+        d.wfn = (P: Painter, d: FlyerDims) => {
           const w = mix(d.g, "#ffffff", 0.4), v = mix(d.g, "#000000", 0.35), y = d.by;
           for (const s of [-1, 1]) {
             P.pg([s * 3, y + 3, s * 14, d.wy + 5, s * 44, d.wy, s * 47, d.wy + 9, s * 30, y + 5], w, 0); P.bar(s * 4, y + 3, s * 43, d.wy + 4, 1, v);
@@ -1243,7 +1259,7 @@ const Render2D: Render2DSelf = (() => {
     humanoid(P: Painter, cr: CreatureLook) {
       const b = clamp("TSMLHG".indexOf(cr.size) - 1, 0, 2), [hr, sw, ww, yh, lw, lx, aw] = [[10, 9.5, 8.5, 47, 5.5, 4.2, 4.6], [7, 10, 8.5, 37, 6, 4.2, 4.6], [6.5, 15, 14, 42, 9, 6.5, 7.5]][b];
       const hy = 2 + hr + (b > 1 ? 3 : 0), sy = hy + hr * (b > 1 ? 0.45 : 0.8), ax = sw + aw * 0.15, ay = yh + (b > 1 ? 1 : 4), k = cr.skin, g = cr.garb;
-      const f = FEATS.humanoid[cr.feat] || (() => {}), d: LooseDims = { b, hr, hy, sw, sy, ww, yh, ax, ay, aw, lw, lx, k, g, u: aw / 4.6 };
+      const f = FEATS.humanoid[cr.feat] || (() => {}), d = { b, hr, hy, sw, sy, ww, yh, ax, ay, aw, lw, lx, k, g, u: aw / 4.6 } as HumanoidDims;
       f(P, d, -1);
       for (const s of [-1, 1]) P.cyl(s * d.lx - d.lw / 2, d.yh, d.lw, 64 - d.yh, mix(g, "#000000", 0.3));
       P.pg([-d.sw * 0.45, d.sy - 2, d.sw * 0.45, d.sy - 2, d.sw, d.sy + 4, d.ww, d.yh + 3, -d.ww, d.yh + 3, -d.sw, d.sy + 4], g, 2);
@@ -1259,7 +1275,7 @@ const Render2D: Render2DSelf = (() => {
     /** Four-legged beast in profile, facing the viewer's left. Tiny and Small are low and short, Medium is plain, Large and bigger are heavy. A swarm draws its body three times, small. */
     beast(P: Painter, cr: CreatureLook) {
       const b = clamp("TSMLHG".indexOf(cr.size) - 1, 0, 2), [bl, bh, ll, lw, hr] = [[40, 18, 16, 4.5, 10], [44, 20, 20, 5.5, 9], [52, 28, 18, 9, 11]][b], k = cr.skin, g = cr.garb;
-      const f = FEATS.beast[cr.feat] || (() => {}), d: LooseDims = { b, bl, bh, ll, lw, hr, k, g, sn: 1, sh: 0.9, nk: 0, ear: 0, bc: mix(g, k, 0.25), nose: 1, n: 1, tl: null };
+      const f = FEATS.beast[cr.feat] || (() => {}), d = { b, bl, bh, ll, lw, hr, k, g, sn: 1, sh: 0.9, nk: 0, ear: 0, bc: mix(g, k, 0.25), nose: 1, n: 1, tl: null } as BeastDims;
       f(P, d, -1);
       if (d.skip) return f(P, d, 1);
       const one = (P: Painter) => {
@@ -1287,7 +1303,7 @@ const Render2D: Render2DSelf = (() => {
     /** A coiled snake, front on, with a raised neck: thin when Tiny or Small, plain when Medium, thick when Large and bigger. */
     snake(P: Painter, cr: CreatureLook) {
       const sc = [0.8, 0.8, 1, 1.3, 1.3, 1.3]["TSMLHG".indexOf(cr.size)], k = cr.skin, g = cr.garb;
-      const f = FEATS.snake[cr.feat] || (() => {}), d: LooseDims = { sc, hr: 7.5 * sc, hx: 4 * sc, nm: 1, tg: 1, eye: 1, sn: 1, wide: 0, k, g };
+      const f = FEATS.snake[cr.feat] || (() => {}), d = { sc, hr: 7.5 * sc, hx: 4 * sc, nm: 1, tg: 1, eye: 1, sn: 1, wide: 0, k, g } as SnakeDims;
       f(P, d, -1);
       const h = 8 * sc, hy = (d.hy = 3 + d.hr), ys = [64 - h, 66 - h * 2, 68 - h * 3], yb = ys[2] + h / 2;
       [44, 34, 24].forEach((w, i) => { w *= sc; P.cyl(-w / 2, ys[i], w, h, k); P.cyl(-w * 0.36, ys[i] + h * 0.3, w * 0.72, h * 0.4, g); });
@@ -1303,7 +1319,7 @@ const Render2D: Render2DSelf = (() => {
     },
     /** A blob, front on: a dome of jelly with five bubbles. A feature may draw the whole body instead (the cube, the mimic). */
     blob(P: Painter, cr: CreatureLook) {
-      const f = FEATS.blob[cr.feat] || (() => {}), d: LooseDims = { a: 38, b: 48, k: cr.skin, g: cr.garb };
+      const f = FEATS.blob[cr.feat] || (() => {}), d = { a: 38, b: 48, k: cr.skin, g: cr.garb } as BlobDims;
       f(P, d, -1);
       if (!d.skip) {
         const q = [-d.a - 2, 63];
@@ -1316,7 +1332,7 @@ const Render2D: Render2DSelf = (() => {
     /** A winged flyer, front on, its wings raised in a V: a head, a short body, thin legs, and wings that spread about as wide as the creature is tall. */
     flyer(P: Painter, cr: CreatureLook) {
       const b = clamp("TSMLHG".indexOf(cr.size) - 1, 0, 2), [hr, bw, bl, wx] = [[10, 7, 14, 46], [8, 8, 20, 46], [8, 11, 24, 48]][b], k = cr.skin, g = cr.garb;
-      const f = FEATS.flyer[cr.feat] || (() => {}), d: LooseDims = { b, hr, bw, bl, wx, wy: 3, top: 6, wc: g, hc: k, bk: k, bc: mix(k, "#ffffff", 0.22), lk: mix(k, "#000000", 0.4), pl: 0, dbl: 0, nl: 0, wfn: null, k, g };
+      const f = FEATS.flyer[cr.feat] || (() => {}), d = { b, hr, bw, bl, wx, wy: 3, top: 6, wc: g, hc: k, bk: k, bc: mix(k, "#ffffff", 0.22), lk: mix(k, "#000000", 0.4), pl: 0, dbl: 0, nl: 0, wfn: null, k, g } as FlyerDims;
       f(P, d, -1);
       const hy = (d.hy = d.top + d.hr), by = (d.by = hy + d.hr * 0.55), W = [d.wx * 0.52, d.wy + 8];
       if (d.wfn) d.wfn(P, d);
@@ -1341,7 +1357,7 @@ const Render2D: Render2DSelf = (() => {
     /** A dragon in profile, facing the viewer's left, its wings raised: a wyrmling (Tiny to Medium) is short with a big head, a young one (Large) lean, an adult (Huge) and an ancient (Gargantuan) long in the neck and wing. */
     dragon(P: Painter, cr: CreatureLook) {
       const b = [0, 0, 0, 1, 2, 3]["TSMLHG".indexOf(cr.size)], [bl, bh, ll, hr, wt, nk] = [[38, 21, 8, 9.5, 14, 10], [44, 22, 9, 9, 7, 13], [48, 22, 10, 9.5, 3, 15], [50, 24, 10, 10, 3, 15]][b], k = cr.skin, g = cr.garb;
-      const f = FEATS.dragon[cr.feat] || (() => {}), d: LooseDims = { b, bl, bh, ll, hr, wt, k, g, wc: mix(g, k, 0.3), nfl: 0 };
+      const f = FEATS.dragon[cr.feat] || (() => {}), d = { b, bl, bh, ll, hr, wt, k, g, wc: mix(g, k, 0.3), nfl: 0 } as DragonDims;
       f(P, d, -1);
       const x0 = (d.x0 = 4 - bl / 2), x1 = (d.x1 = 4 + bl / 2), by = (d.by = 64 - ll - bh), hx = (d.hx = x0 - hr * 0.9 - 3), hy = (d.hy = by - nk), dk = mix(k, "#000000", 0.3), tx = (d.tx = 49), ty = (d.ty = by + bh * 0.3);
       const wing = (o: number, c: string, e: string, far?: number) => { // the arm up to the wrist, then fingers fanning back to the rump, with the membrane scalloped between them
@@ -1368,7 +1384,7 @@ const Render2D: Render2DSelf = (() => {
       P.dot(hx - hr * 0.3, hy - hr * 0.1, Math.max(1, hr * 0.2), "#f4d03a"); P.dot(hx - hr * 0.35, hy - hr * 0.1, Math.max(0.6, hr * 0.1), "#1a1418"); P.dot(hx - hr * 1.75, hy + hr * 0.12, Math.max(0.8, hr * 0.1), "#1a1418");
       f(P, d, 1);
     },
-  } as unknown as Record<string, CreatureFigure>;
+  } satisfies Record<string, (P: Painter, cr: CreatureLook) => void> as unknown as Record<string, CreatureFigure>;
   /** What the map token shows of each shape: [k, cx, cy]. The disc's centre is drawing point (cx, cy), at k / 64 of the disc radius a unit, so the ring shows a window 128 / k units across. */
   FIGS.humanoid.crop = [2.8, 0, 21];
   FIGS.beast.crop = [2.3, -22, 27];
@@ -2389,7 +2405,7 @@ const Render2D: Render2DSelf = (() => {
     if (entry.placement === "edge") {
       const s = size * 0.8; c.setTransform(s, 0, 0, s, size * 0.1, size * 0.5);
       c.fillStyle = "rgba(255,255,255,.08)"; c.fillRect(0, -0.5, 1, 1);
-      drawEdge(c, Object.assign({ x: 0, y: 0, side: "n" }, entry.edge) as Edge, pal);
+      drawEdge(c, Object.assign({ x: 0, y: 0, side: "n" as const }, entry.edge) as Edge, pal);
       return;
     }
     const [w, h] = entry.footprint, s = size / (Math.max(w, h) + 0.25);
