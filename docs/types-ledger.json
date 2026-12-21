@@ -137,7 +137,28 @@
       "any": 0,
       "expectError": 0,
       "entries": []
+    },
+    "src/editor/ui.ts": {
+      "any": 1,
+      "expectError": 2,
+      "entries": [
+        {
+          "line": 968,
+          "kind": "double-cast",
+          "reason": "bind() writes value or checked by a computed key on an input, a select or a textarea; no single type holds that write, and single-cast forms fail to compile (the reviewer tried them)."
+        },
+        {
+          "line": 979,
+          "kind": "expect-error",
+          "reason": "numInput puts a number from get() into a text field's value; the browser writes its digits (the T5 pattern, a value of the wrong type that works)."
+        },
+        {
+          "line": 982,
+          "kind": "expect-error",
+          "reason": "the same assignment in the other branch of numInput."
+        }
+      ]
     }
   },
-  "total": 18
+  "total": 21
 }
