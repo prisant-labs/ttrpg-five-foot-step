@@ -156,7 +156,7 @@ Section 16 lists these in full. Section 17 describes a proposed plan that would 
 
 | Path | What it holds |
 |---|---|
-| `src/core/` | The four core modules, `gridwalk-core.js` (their re-exports), the hand-written TypeScript contract, and `nav.ts`. |
+| `src/core/` | The four core modules, `index.ts` (their re-exports, with `types.ts` and `nav.ts`), `types.ts` (the shared types) and `nav.ts`. |
 | `tests/` | Vitest unit tests, with pinned fingerprints, the map sweep and the frozen content list. |
 | `e2e/` | Playwright scripts, and `reference/` screenshots. |
 | `scripts/` | Build, sync, site assembly and comparison helpers. |
@@ -576,10 +576,10 @@ The viewer shares the editor's Reduce motion preference by reading the same stor
 
 ### How the core gets there
 
-The four core files are TypeScript modules: `src/core/model.ts`, `library.ts`, `history.ts` and `generators.ts`. Each imports the names it needs from the others at its top and ends with one `export { ... }` line. `src/core/gridwalk-core.js` is four hand-written `export { ... } from` lines naming the 63 names the old generated copy exported; `src/core/index.ts` re-exports it, and T11 (types complete) deletes it.
+The four core files are TypeScript modules: `src/core/model.ts`, `library.ts`, `history.ts` and `generators.ts`. Each imports the names it needs from the others at its top and ends with one `export { ... }` line. `src/core/index.ts` re-exports the four modules, `types.ts` and `nav.ts`; the tests import it as `../src/core`.
 
-- `src/core/gridwalk-core.d.ts` is hand-written. It is the TypeScript form of the schema v2 contract.
-- A new name that tests or phase 2 use needs a line in `gridwalk-core.js` and the `.d.ts` edited. A new name that only the editor modules use needs the core module's `export` line and an `import` line in the editor module that uses it (`tests/index-html.test.ts` checks that every name an editor module imports from `../core/` is on that export line).
+- `src/core/types.ts` holds the TypeScript form of the schema v2 contract (the map, the ops and the table rows).
+- A new name that the tests use needs only the core module's `export` line, because `index.ts` re-exports each module whole. A new name that only the editor modules use needs the core module's `export` line and an `import` line in the editor module that uses it (`tests/index-html.test.ts` checks that every name an editor module imports from `../core/` is on that export line).
 
 ### The views
 
@@ -676,7 +676,7 @@ The project was built as Gridwalk. These names stay on purpose, because renaming
 | `gridwalk.*` storage keys | Renaming would orphan saved maps and preferences. |
 | The default seed `"gridwalk"` | Renaming would change every default map. |
 | `window.Gridwalk`, `window.__gridwalk3d` | The browser scripts reach the apps through them. |
-| `gridwalk-core.js` | Scripts and documents refer to it. T11 deletes it. |
+| `gridwalk-core.js` | Deleted in R1.6 T11. Scripts and documents now name `src/core/index.ts` or the module itself. |
 
 ## 16. Known weak spots
 

@@ -743,7 +743,7 @@ The backlog in [BACKLOG.md](BACKLOG.md) holds the order. These are the rows clos
 **Checked against the code on 2026-12-14 (high confidence):**
 
 - The tool table, the Map view's key handler, the storage keys and the limits. Each was read in `src/editor/editor.ts` (was `legacy/03-editor.js`), `src/editor/ui.ts` (was `legacy/07-ui.js`), `src/editor/io.ts` (was `legacy/08-io.js`) and `src/editor/raycaster.ts` (was `legacy/05-raycaster.js`).
-- The content totals, the generator names and their level choices, and the sample maps. They were counted by loading `src/core/gridwalk-core.js`. The totals, the nine new settings and the generator table were counted again on 2026-12-15 at `f29fe5c`.
+- The content totals, the generator names and their level choices, and the sample maps. They were counted by loading the core (then entered through `src/core/gridwalk-core.js`, now `src/core/index.ts`). The totals, the nine new settings and the generator table were counted again on 2026-12-15 at `f29fe5c`.
 - The 13 self-check items and the Bird's-eye keys.
 - Which objects have a Bird's-eye model. The viewer's model table was compared with the catalog. Every entry has one except doors, which are wall edges, the creatures, and the four Sewers pump house objects.
 

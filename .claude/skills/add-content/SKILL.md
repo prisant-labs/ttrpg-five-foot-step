@@ -5,7 +5,7 @@ description: Use when adding a floor, object, prebuilt room or scene, or setting
 
 # Adding content to the phase 1 editor
 
-All content is a data entry in `src/core/` (the model, library and generators modules). None of it changes the save format, so none of it needs a `SCHEMA_VERSION` bump. New features go into phase 1 first (decision D4). `src/core/gridwalk-core.js` is four hand-written re-export lines: a new content row needs no change there, but a new exported function does.
+All content is a data entry in `src/core/` (the model, library and generators modules). None of it changes the save format, so none of it needs a `SCHEMA_VERSION` bump. New features go into phase 1 first (decision D4). `src/core/index.ts` re-exports each core module whole (the tests import `../src/core`): neither a new content row nor a new exported function needs a change there.
 
 ## Rules that apply to every kind
 

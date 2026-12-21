@@ -89,7 +89,7 @@ The self-check in the editor (and `npm test` in the repo) fails if an object lac
 
 The React, PixiJS and React Three Fiber app was deleted in R1.3 F4. Its port list and the work-order steps for it (port the 2D renderer to Pixi, port the editor tools, bring the 3D view up to the spike) no longer apply. What remains in `src/` is the data core's four modules with their TypeScript contract, `nav.ts`, the editor's entry module and, since R1.8 BE1, the Bird's-eye modules. Decision D18 in the modernization plan records why.
 
-Stage R1.6 (TypeScript) has converted ten files: `model`, `library`, `history` and `generators` in `src/core/`, and `editor`, `render2d`, `raycaster`, `io`, `ui` and `main` in `src/editor/`. They are `.ts` files now. T11, which deletes `src/core/gridwalk-core.js` and turns `allowJs` off, is waiting for the owner's yes.
+Stage R1.6 (TypeScript) has converted ten files: `model`, `library`, `history` and `generators` in `src/core/`, and `editor`, `render2d`, `raycaster`, `io`, `ui` and `main` in `src/editor/`. They are `.ts` files now. T11 is done and waiting for the owner's merge: it deleted `src/core/gridwalk-core.js` and `gridwalk-core.d.ts` and turned `allowJs` off, so the tests reach the core through `src/core/index.ts`.
 
 ## Ideas held back from this pass
 

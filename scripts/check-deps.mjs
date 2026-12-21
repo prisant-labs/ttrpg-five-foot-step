@@ -5,7 +5,7 @@
 // dependency-cruiser reads the import graph and applies config/dependency-cruiser.cjs: core-not-to-editor (src/core/ must not import
 // src/editor/), no-circular (any import cycle fails, except the four cycles among src/editor/editor.js, raycaster.js, ui.js and io.js that stage R1.5 ruled in;
 // the config lists them as EDITOR_CYCLES, and no-circular-<module> fails any other import that closes a cycle), not-to-unresolvable, and js-not-to-ts
-// (reports only until T11 of stage R1.6, see the config).
+// (reports only, see the config).
 // It exits with the number of error-severity violations, so any violation fails the check. --cwd runs it in another folder, which is how
 // the tests point it at fixtures with their own src/core/ and src/editor/.
 import fs from "node:fs";
