@@ -9,7 +9,7 @@
 //   6. The import rules of src/platform/ in config/dependency-cruiser.cjs fail on planted imports.
 // docs/TESTING.md ("The platform contract") says what each part proves at L0 and after each of L1 to L4.
 import { afterEach, describe, expect, it } from "vitest";
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
