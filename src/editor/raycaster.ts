@@ -106,18 +106,18 @@ const Raycaster: RaycasterSelf = (() => {
   let active = false, map: GridMap = null!, levelIndex = 0, lv: Prepared | null = null, texSets = new Map<string, TexSet>(); // map: set by enter() before anything reads it
   // The walked level is known by its id. Levels can move in the list or go away (an edit, undo or redo while walking), so levelIndex
   // is only where that id was last found; reconcile() finds it again after every edit. stale: an edit touched the walked level since it was prepared.
-  let levelId: string = null!, stale = false; // levelId: set by loadLevel(), together with lv
+  let levelId: string | null = null, stale = false; // levelId: set by loadLevel(), together with lv
   // Motion state lives out here, not in lv, so the prepare() rebuild after a door toggle does not drop it.
   let reduceMotion = false, tNow = 0; // tNow: the time of the current frame in ms (the rAF timestamp); flicker and door animation both read it
   const anims: Anim[] = [], animN = new Map<number, Anim>(), animW = new Map<number, Anim>(); // door animations; animN and animW index the ones on the level being drawn by edge number
   let aU = 0, aV = 0; // out-values of animHit()
   let ripplePin = -1, clockPin = -1; // test hooks: a ripple frame to hold (0 is the plain texture) or -1; a time in ms to hold the flicker and ripple clock at, or -1
   let leafPx = 0, leafNear = Infinity; // what the door leaves drew in the last frame: pixels, and the nearest depth among them (read through debug())
-  let wrap: HTMLDivElement | null = null, cv: HTMLCanvasElement | null = null, ctx: Ctx = null!, hudTop: HTMLDivElement = null!, hudPrompt: HTMLDivElement = null!, mini: HTMLCanvasElement = null!, miniBase: HTMLCanvasElement | null = null; // ctx, hudTop, hudPrompt, mini: set by build()
+  let wrap: HTMLDivElement | null = null, cv: HTMLCanvasElement | null = null, ctx: Ctx = null!, hudTop: HTMLDivElement = null!, hudPrompt: HTMLDivElement | null = null, mini: HTMLCanvasElement = null!, miniBase: HTMLCanvasElement | null = null; // ctx, hudTop, hudPrompt, mini: set by build()
   let W = 0, H = 0, img: ImageData = null!, pix: Uint32Array = null!, depth: Float32Array = null!, focal = 1, resIdx = 2; // img, pix, depth: set by setResolution(), which enter() runs before the first frame // resIdx: the step of the ladder below that the view is drawn at
   const P = { x: 0, y: 0, a: 0, pitch: 0, vx: 0, vy: 0 };
   const keys: Record<string, boolean> = {};
-  let locked = false, passDoors = false, ghost = false, releasing = false, hudMouse: HTMLDivElement | null = null, raf = 0, last = 0, fps = 60, dragLook: { x: number; y: number } | null = null, fade = 0, alertUntil = 0, lastHazard: MapObject | null = null, note = "", noteUntil = 0, hudAlert: HTMLDivElement = null!; // hudAlert: set by build()
+  let locked = false, passDoors = false, ghost = false, releasing = false, hudMouse: HTMLDivElement | null = null, raf = 0, last = 0, fps = 60, dragLook: { x: number; y: number } | null = null, fade = 0, alertUntil = 0, lastHazard: MapObject | null = null, note = "", noteUntil = 0, hudAlert: HTMLDivElement | null = null; // hudAlert: set by build()
   // Mouse look: "drag" (hold a button on the view and drag; no capture; the default since 2026-12-11) or "lock" (the pointer is captured). A browser
   // preference (gridwalk.fpMouse) that the Walk bar sets, never map data. looked: a drag has turned the view since this walk began.
   let mouseMode: "drag" | "lock" = "drag", looked = false, hudHelp: HTMLDivElement = null!; // hudHelp: set by build(), just before applyMouseText() reads it
@@ -258,7 +258,8 @@ const Raycaster: RaycasterSelf = (() => {
   /** A one-unit wavy line from x, y, l long, bulging by bump. */
   const hiWave = (c: Ctx, x: number, y: number, l: number, bump: number, col: string) => { c.strokeStyle = col; c.lineWidth = 1; c.beginPath(); c.moveTo(x, y); c.quadraticCurveTo(x + l / 2, y - bump, x + l, y); c.stroke(); };
   /** Detail for GEN.noise, by its option d (grit when there is none). sf: a ceiling, which keeps to a few broad, faint marks. */
-  const HI_NOISE: Record<string, NoiseFn> = {
+  type NoiseName = "grit" | "blades" | "clumps" | "leaves" | "straw" | "sand" | "snow" | "mud";
+  const HI_NOISE: Record<NoiseName, NoiseFn> = {
     grit(c, h, o, sf) {
       hiGrit(c, h, 0, 0, T, T, sf ? 24 : (o.gn || 70), sf ? 0.06 : 0.1, sf ? 0.04 : 0.07); hiBlots(c, h, sf ? 8 : 6, 0.05);
       for (let i = sf ? 0 : (o.peb || 0); i > 0; i--) { const pr = (o.pr || 1) + h() * (o.pr || 1) * 0.8; hiDome(c, 3 + h() * (T - 6), 3 + h() * (T - 6), pr + 0.5, pr, h() * 3, 0.1, 0.14); }
@@ -284,7 +285,8 @@ const Raycaster: RaycasterSelf = (() => {
       hiGrit(c, h, 0, 0, T, T, 36, 0.09, 0.05);
     },
   };
-  const GEN: Record<string, GenFn> = {
+  type GenName = "paper" | "blocks" | "hall" | "vaulted" | "fungal" | "spores" | "flowstone" | "stalactites" | "planks" | "timber" | "noise" | "cobble" | "trunks" | "strata" | "water";
+  const GEN: Record<GenName, GenFn> = {
     paper(c, a, b, r, o, h) {
       c.fillStyle = a; c.fillRect(0, 0, T, T);
       for (let x = 0; x < T; x += 16) {
@@ -498,7 +500,7 @@ const Raycaster: RaycasterSelf = (() => {
       c.fillStyle = a; c.fillRect(0, 0, T, T);
       for (let i = 0; i < (o.n || 80); i++) { c.fillStyle = mixc(a, b, r()); c.globalAlpha = 0.55; const s = 1 + r() * (o.s || 5); c.fillRect(r() * T, r() * T, s, s); }
       c.globalAlpha = 1;
-      if (h) { c.save(); HI_NOISE[o.d || "grit"](c, h, o, sf); c.restore(); } // fine grit, or the kind of ground o.d names
+      if (h) { c.save(); HI_NOISE[(o.d || "grit") as NoiseName](c, h, o, sf); c.restore(); } // fine grit, or the kind of ground o.d names
     },
     cobble(c, a, b, r, o, h) {
       c.fillStyle = b; c.fillRect(0, 0, T, T);
@@ -584,7 +586,7 @@ const Raycaster: RaycasterSelf = (() => {
       }
     },
   };
-  const GEN_OF: Record<string, [string, GenOpts]> = { // setting.textures3d gen names -> generator and options
+  const GEN_OF: Record<string, [GenName, GenOpts]> = { // setting.textures3d gen names -> generator and options
     giant_block: ["blocks", { rows: 2, cols: 1, offset: 32 }],
     wallpaper: ["paper", {}],
     stone_block: ["blocks", { rows: 4, cols: 2 }], brick: ["blocks", { rows: 8, cols: 4 }], carved_stone: ["blocks", { rows: 2, cols: 1, band: 1 }], overgrown_stone: ["blocks", { rows: 4, cols: 2, moss: 1 }],
@@ -592,7 +594,7 @@ const Raycaster: RaycasterSelf = (() => {
     rough: ["noise", { n: 110, s: 6 }], packed_dirt: ["noise", { n: 90, s: 4 }], forest_floor: ["noise", { n: 150, s: 3 }], canopy: ["noise", { n: 170, s: 7 }], cobble: ["cobble", {}], sky: ["noise", {}],
     thicket: ["trunks", {}], cliff: ["strata", {}], sandstone: ["strata", { n: 5 }], ice_wall: ["blocks", { rows: 3, cols: 2 }], cave_rock: ["strata", { n: 9, rough: 1 }], fungal: ["fungal", {}], spores: ["spores", {}], flowstone: ["flowstone", {}], stalactites: ["stalactites", {}], dwarven_hall: ["hall", {}], vaulted: ["vaulted", {}], marble_wall: ["blocks", { rows: 2, cols: 1, band: 1 }],
   };
-  const FLOOR_OF: Record<string, [string, GenOpts]> = { stone: ["blocks", { rows: 2, cols: 2, offset: 0 }], cobblestone: ["cobble", {}], dirt: ["noise", { n: 90, s: 4, peb: 4 }], grass: ["noise", { n: 170, s: 3, d: "blades" }], wood_planks: ["planks", { h: 1 }], water: ["water", {}], mud: ["noise", { n: 60, s: 8, d: "mud" }], rubble: ["noise", { n: 45, s: 10, peb: 12, pr: 2.5 }],
+  const FLOOR_OF: Record<string, [GenName, GenOpts]> = { stone: ["blocks", { rows: 2, cols: 2, offset: 0 }], cobblestone: ["cobble", {}], dirt: ["noise", { n: 90, s: 4, peb: 4 }], grass: ["noise", { n: 170, s: 3, d: "blades" }], wood_planks: ["planks", { h: 1 }], water: ["water", {}], mud: ["noise", { n: 60, s: 8, d: "mud" }], rubble: ["noise", { n: 45, s: 10, peb: 12, pr: 2.5 }],
     sand: ["noise", { n: 120, s: 3, d: "sand" }], snow: ["noise", { n: 60, s: 5, d: "snow" }], ice: ["water", { d: "ice" }], marble: ["blocks", { rows: 1, cols: 1, offset: 0 }], tile: ["blocks", { rows: 4, cols: 4, offset: 0 }], carpet: ["noise", { n: 200, s: 2, gn: 110 }],
     brick: ["blocks", { rows: 8, cols: 4 }], gravel: ["cobble", { d: "gravel" }], moss: ["noise", { n: 170, s: 3, d: "clumps" }], swamp: ["water", { d: "swamp" }], shallows: ["water", { bed: 1 }], basalt: ["blocks", { rows: 2, cols: 2, offset: 0 }], ash: ["noise", { n: 100, s: 4, gn: 90 }],
     farmland: ["planks", { h: 1, n: 5, soil: 1 }], cave: ["noise", { n: 110, s: 6, peb: 6 }], leaves: ["noise", { n: 190, s: 4, d: "leaves" }], straw: ["noise", { n: 200, s: 3, d: "straw" }] };
@@ -1657,11 +1659,11 @@ const Raycaster: RaycasterSelf = (() => {
     const o = lv!.hazard.get(Math.floor(P.y) * lv!.w + Math.floor(P.x)) || null;
     if (o && o !== lastHazard) {
       const en = CATALOG_BY_ID[o.typeId];
-      hudAlert.textContent = (o.props.label || en.name) + (o.props.trapDC != null ? "  \u00b7  DC " + o.props.trapDC : "") + "  \u00b7  hazard";
-      hudAlert.hidden = false; alertUntil = performance.now() + 2600; fade = Math.max(fade, 0.35);
+      hudAlert!.textContent = (o.props.label || en.name) + (o.props.trapDC != null ? "  \u00b7  DC " + o.props.trapDC : "") + "  \u00b7  hazard";
+      hudAlert!.hidden = false; alertUntil = performance.now() + 2600; fade = Math.max(fade, 0.35);
     }
     lastHazard = o;
-    if (!hudAlert.hidden && performance.now() > alertUntil) hudAlert.hidden = true;
+    if (!hudAlert!.hidden && performance.now() > alertUntil) hudAlert!.hidden = true;
   }
   function connectorHere() { return lv!.conn.get(Math.floor(P.y) * lv!.w + Math.floor(P.x)) || null; }
   function updateHud() {
@@ -1676,7 +1678,7 @@ const Raycaster: RaycasterSelf = (() => {
       msg = loc ? "E  " + name + " to " + loc.level.name : name + ": not linked to another level yet";
     }
     checkHazard();
-    hudPrompt.textContent = msg; hudPrompt.hidden = !msg;
+    hudPrompt!.textContent = msg; hudPrompt!.hidden = !msg;
     hudMouse!.hidden = locked || !!dragLook || (mouseMode === "drag" && looked); // follows the pointer lock itself, not a timer
   }
   function useConnector() {
@@ -1991,10 +1993,10 @@ const Raycaster: RaycasterSelf = (() => {
   const __sets128 = () => { const out: Record<string, string> = {}; for (const st of SETTINGS) { const s = textureSet(st, 128), rip: string[] = []; for (const fr of s.ripple.values()) rip.push(fr.map((u) => __hash(u).toString(16)).join(".")); out[st.settingId] = s.list.map((t) => __hash(t).toString(16) + (t.glow ? "g" : "")).join(" ") + " | " + rip.join(" "); } return out; };
   const __noTexDetail = (on: boolean) => { noTexDetail = !!on; texSets.clear(); };
   return { enter, exit, __abPrep, __abRows, __ts, __sets64, __sets128, __noTexDetail, setReduceMotion, setDetail, setSmooth, setAmbience, lightAt, doorAnims, pinRipple, pinClock, spriteCanvas, drawSprite, hasSprite: (typeId: string) => !!SPRITES[typeId], isActive: () => active,
-    setMouseMode, releaseMouse, goToLevel, noteOp, reconcile, walked: () => (active && lv ? { id: levelId, name: lv.L.name } : null),
+    setMouseMode, releaseMouse, goToLevel, noteOp, reconcile, walked: () => (active && lv ? { id: levelId!, name: lv.L.name } : null),
     stepper: createStepper, legacyStepper: createLegacyStepper, entryRung, ladderFor, // pure step logic, for tests
     debug: () => ({ W, H, fps, x: P.x, y: P.y, a: P.a, level: levelIndex, levelId, stale, sprites: lv ? lv.sprites.length : 0, locked, mouse: mouseMode, ghost, passDoors, detail, adapt, smooth, ladder: ladder.slice(), rows: pinRows, fade, measuring: !!entry, ambience: { on: ambOn, state: ambCtx ? ambCtx.state : "none", beds: ambTargets() },
-      texSize: active && lv ? lv.ts : texSizeNow(), lightRes: active && lv ? lv.lr : lightResNow(), leaves: { px: leafPx, near: leafNear } }), poke: (o: Partial<typeof P>) => Object.assign(P, o), canStand: (x: number, y: number) => canStand(x, y), renderOnce: () => { const t = performance.now(); tNow = t; render(); return performance.now() - t; }, use: () => useConnector(), interact: () => interact(), doorAhead: () => { const d = doorAhead(); return d ? Object.assign({ dist: d.dist }, d.e) : null; }, hud: () => ({ prompt: hudPrompt.hidden ? "" : hudPrompt.textContent, alert: hudAlert.hidden ? "" : hudAlert.textContent }) };
+      texSize: active && lv ? lv.ts : texSizeNow(), lightRes: active && lv ? lv.lr : lightResNow(), leaves: { px: leafPx, near: leafNear } }), poke: (o: Partial<typeof P>) => Object.assign(P, o), canStand: (x: number, y: number) => canStand(x, y), renderOnce: () => { const t = performance.now(); tNow = t; render(); return performance.now() - t; }, use: () => useConnector(), interact: () => interact(), doorAhead: () => { const d = doorAhead(); return d ? Object.assign({ dist: d.dist }, d.e) : null; }, hud: () => ({ prompt: hudPrompt!.hidden ? "" : hudPrompt!.textContent, alert: hudAlert!.hidden ? "" : hudAlert!.textContent }) };
 })();
 
 export { Raycaster };
