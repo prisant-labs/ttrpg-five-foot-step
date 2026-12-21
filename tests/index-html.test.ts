@@ -10,17 +10,17 @@ const read = (f: string) => fs.readFileSync(f, "utf8");
 // The editor and core modules are read by name (no extension), so a module renamed from .js to .ts (stage R1.6) is found and its types are stripped.
 
 describe("index.html", () => {
-  it("holds exactly one script tag, the module entry (src/editor/main.js, which runs last)", () => {
+  it("holds exactly one script tag, the module entry (src/editor/main.ts, which runs last)", () => {
     const index = read("index.html");
     expect(index.split("<script").length - 1).toBe(1);
-    expect(index).toContain('<script type="module" src="/src/editor/main.js"></script>\n');
+    expect(index).toContain('<script type="module" src="/src/editor/main.ts"></script>\n');
   });
 });
 
 describe("the order the editor's modules run in", () => {
   // The bodies of the editor modules must run in the order the nine sections ran in one scope: Render2D, Raycaster, Editor (./editor), UI (./ui),
-  // IO, and then the lines of src/editor/main.js (which build window.Gridwalk and call start). The modules import one another in cycles, and in a cycle the module
-  // entered first runs its body last, so the order depends on the order of the import lines of main.js, io.js, ui.js and editor.js.
+  // IO, and then the lines of src/editor/main.ts (which build window.Gridwalk and call start). The modules import one another in cycles, and in a cycle the module
+  // entered first runs its body last, so the order depends on the order of the import lines of main.ts, io.js, ui.js and editor.js.
   // This walks the import lines the way an ES module loader does (depth first, in the order written, a module runs after the modules it imports, a module already being entered
   // is skipped) and checks the result.
   const text: Record<string, string> = {
@@ -41,7 +41,7 @@ describe("the order the editor's modules run in", () => {
     return order;
   };
   const right = ["render2d", "raycaster", "editor", "ui", "io", "main"];
-  it("is Render2D, Raycaster, Editor, UI, IO, then main.js", () => {
+  it("is Render2D, Raycaster, Editor, UI, IO, then main.ts", () => {
     expect(runOrder("main")).toEqual(right);
   });
   describe("would be wrong if an import line moved", () => {
@@ -59,10 +59,10 @@ describe("the order the editor's modules run in", () => {
       expect(lines.some((l) => l.endsWith(`from "${a}";`)), `${a} is imported`).toBe(true);
       return lines.filter((l) => !l.endsWith(`from "${a}";`)).join("\n");
     };
-    it("main.js entered ./editor before ./io (UI and IO run before the Raycaster and Editor)", () => {
+    it("main.ts entered ./editor before ./io (UI and IO run before the Raycaster and Editor)", () => {
       expect(runOrder("main", { ...text, main: swap(text.main, "./io", "./editor") })).toEqual(["render2d", "ui", "io", "raycaster", "editor", "main"]);
     });
-    it("main.js entered ./ui before ./io", () => {
+    it("main.ts entered ./ui before ./io", () => {
       expect(runOrder("main", { ...text, main: swap(text.main, "./io", "./ui") })).toEqual(["render2d", "io", "raycaster", "editor", "ui", "main"]);
     });
     it("io.js entered ./editor before ./ui", () => {
