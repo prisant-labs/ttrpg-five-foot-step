@@ -1,3 +1,4 @@
+import type { EdgeSide, EdgeType, LibraryApi, Prebuilt, PrebuiltDef, Level } from "./types";
 import { CATALOG_BY_ID, clone, edgeValid, effSize, makeCell, makeLevel, makeObject, setEdge } from "./model";
 
 /* ======================================================================
@@ -16,10 +17,12 @@ import { CATALOG_BY_ID, clone, edgeValid, effSize, makeCell, makeLevel, makeObje
      X x y side                gap: remove whatever is on that edge
      typeId x y [rot] [words]  an object; words: "locked", "dc14", else its label
    ====================================================================== */
-const Library = (() => {
-  const P = (id, name, group, w, h, ops) => ({ id, name, group, w, h, ops });
-  const GROUPS = ["Rooms", "Dungeon", "Buildings", "Outdoors", "Nature"];
-  const PREFABS = [
+// What a recipe step sets on an edge: its type, and for a door its variant and state.
+type EdgePatch = { type: EdgeType | "none"; variant?: string; state?: string };
+const Library: LibraryApi = (() => {
+  const P = (id: string, name: string, group: string, w: number, h: number, ops: string): PrebuiltDef => ({ id, name, group, w, h, ops });
+  const GROUPS: string[] = ["Rooms", "Dungeon", "Buildings", "Outdoors", "Nature"];
+  const PREFABS: PrebuiltDef[] = [
     // ---- Rooms
     P("bedroom", "Bedroom", "Rooms", 5, 4, "F 0 0 4 3 wood_planks; W 0 0 4 3; D 2 3 s; N 2 0 n; bed 0 0; wardrobe 3 0; chest 0 3; rug 1 1 90; candles 4 3"),
     P("tavern_hall", "Tavern common room", "Rooms", 9, 7, "F 0 0 8 6 wood_planks; W 0 0 8 6; D 4 6 s double; N 1 6 s; N 7 6 s; N 0 3 w; counter 0 0; keg_rack 4 0; fireplace 7 0; npc 1 1 0 Barkeep; round_table 1 2; stool 0 2; stool 3 3; stool 1 4; round_table 5 3; stool 7 3; stool 4 4; stool 5 5; stool 6 2; barrel 8 2"),
@@ -107,19 +110,19 @@ const Library = (() => {
     P("pump_house", "Sluice pump house", "Dungeon", 7, 6, "F 0 0 6 5 brick; F 2 0 3 5 water; F 2 3 3 3 brick; W 0 0 6 5; D 0 3 w iron; X 2 0 n; X 3 0 n; X 2 5 s; X 3 5 s; outfall_pipe 0 1; silt_fan 2 1; sluice_wheel 5 3; pump_cylinder 5 1; lantern 6 2"),
     // ---- end #46
   ];
-  const BY_ID = Object.fromEntries(PREFABS.map((p) => [p.id, p]));
-  const cache = new Map();
+  const BY_ID: Record<string, PrebuiltDef> = Object.fromEntries(PREFABS.map((p) => [p.id, p]));
+  const cache = new Map<string, Prebuilt>();
 
-  function parse(def, ground) {
-    const cells = []; for (let y = 0; y < def.h; y++) cells.push(new Array(def.w).fill(null));
-    const edges = new Map(), objects = [];
-    const setE = (x, y, s, e) => { const k = s === "n" ? [x, y, "n"] : s === "s" ? [x, y + 1, "n"] : s === "w" ? [x, y, "w"] : [x + 1, y, "w"]; edges.set(k.join(","), Object.assign({ x: k[0], y: k[1], side: k[2], state: null, variant: null }, e)); };
+  function parse(def: PrebuiltDef, ground: string): Prebuilt {
+    const cells: (string | null)[][] = []; for (let y = 0; y < def.h; y++) cells.push(new Array(def.w).fill(null));
+    const edges = new Map<string, Prebuilt["edges"][number]>(), objects: Prebuilt["objects"] = [];
+    const setE = (x: number, y: number, s: string, e: EdgePatch) => { const k: [number, number, EdgeSide] = s === "n" ? [x, y, "n"] : s === "s" ? [x, y + 1, "n"] : s === "w" ? [x, y, "w"] : [x + 1, y, "w"]; edges.set(k.join(","), Object.assign({ x: k[0], y: k[1], side: k[2], state: null, variant: null }, e)); };
     for (const raw of def.ops.split(";")) {
-      const t = raw.trim().split(/\s+/), n = (i) => Number(t[i]);
+      const t = raw.trim().split(/\s+/), n = (i: number) => Number(t[i]);
       if (!t[0]) continue;
       if (t[0] === "F") { for (let y = n(2); y <= n(4); y++) for (let x = n(1); x <= n(3); x++) cells[y][x] = t[5] === "@" ? ground : t[5]; }
       else if (t[0] === "W") { for (let x = n(1); x <= n(3); x++) { setE(x, n(2), "n", { type: "wall" }); setE(x, n(4), "s", { type: "wall" }); } for (let y = n(2); y <= n(4); y++) { setE(n(1), y, "w", { type: "wall" }); setE(n(3), y, "e", { type: "wall" }); } }
-      else if (t[0] === "L") { const along = t[3] === "n" || t[3] === "s"; for (let i = 0; i < n(4); i++) setE(n(1) + (along ? i : 0), n(2) + (along ? 0 : i), t[3], { type: t[5] || "wall" }); }
+      else if (t[0] === "L") { const along = t[3] === "n" || t[3] === "s"; for (let i = 0; i < n(4); i++) setE(n(1) + (along ? i : 0), n(2) + (along ? 0 : i), t[3], { type: (t[5] || "wall") as EdgeType }); }
       else if (t[0] === "D") setE(n(1), n(2), t[3], { type: "door", variant: t[4] || "wood", state: t[5] || "closed" });
       else if (t[0] === "N") setE(n(1), n(2), t[3], { type: "window" });
       else if (t[0] === "S") setE(n(1), n(2), t[3], { type: "secret" });
@@ -134,36 +137,36 @@ const Library = (() => {
     return { id: def.id, name: def.name, w: def.w, h: def.h, cells, edges: [...edges.values()], objects };
   }
   /** One quarter turn clockwise. */
-  function turn(pf) {
-    const H = pf.h, W = pf.w, cells = [];
-    for (let y = 0; y < W; y++) { const row = []; for (let x = 0; x < H; x++) row.push(pf.cells[H - 1 - x][y]); cells.push(row); }
+  function turn(pf: Prebuilt): Prebuilt {
+    const H = pf.h, W = pf.w, cells: (string | null)[][] = [];
+    for (let y = 0; y < W; y++) { const row: (string | null)[] = []; for (let x = 0; x < H; x++) row.push(pf.cells[H - 1 - x][y]); cells.push(row); }
     const edges = pf.edges.map((e) => Object.assign({}, e, e.side === "n" ? { x: H - e.y, y: e.x, side: "w" } : { x: H - e.y - 1, y: e.x, side: "n" }));
     const objects = pf.objects.map((o) => { const [, eh] = effSize(o), q = clone(o); q.x = H - o.y - eh; q.y = o.x; q.rotation = (o.rotation + 90) % 360; return q; });
     return { id: pf.id, name: pf.name, w: H, h: W, cells, edges, objects };
   }
   /** A prebuilt, built and turned: { w, h, cells[y][x] (terrain id or null), edges[], objects[] }. rot = quarter turns. */
-  function get(id, rot, ground) {
+  function get(id: string, rot?: number, ground?: string): Prebuilt | null {
     const def = BY_ID[id];
     if (!def) return null;
     rot = (((rot || 0) % 4) + 4) % 4; ground = ground || "stone";
     const key = id + "|" + rot + "|" + ground;
     if (!cache.has(key)) { let pf = parse(def, ground); for (let i = 0; i < rot; i++) pf = turn(pf); cache.set(key, pf); }
-    return cache.get(key);
+    return cache.get(key)!;
   }
   /** A stand-alone level holding one prebuilt (thumbnails, previews). */
-  function toLevel(pf) {
+  function toLevel(pf: Prebuilt): Level {
     const L = makeLevel({ name: pf.name, width: pf.w, height: pf.h });
-    for (let y = 0; y < pf.h; y++) for (let x = 0; x < pf.w; x++) if (pf.cells[y][x]) L.cells[y][x] = makeCell(pf.cells[y][x]);
+    for (let y = 0; y < pf.h; y++) for (let x = 0; x < pf.w; x++) if (pf.cells[y][x]) L.cells[y][x] = makeCell(pf.cells[y][x]!);
     for (const e of pf.edges) if (e.type !== "none" && edgeValid(L, e.x, e.y, e.side)) setEdge(L, e.x, e.y, e.side, e);
     pf.objects.forEach((o, i) => { const q = clone(o); q.id = "pf" + i; L.objects.push(q); });
     return L;
   }
   /** Problems in the recipes, as text. Used by the self-check and the tests. */
-  function validate() {
-    const out = [];
+  function validate(): string[] {
+    const out: string[] = [];
     for (const def of PREFABS) {
-      let pf; try { pf = get(def.id, 0, "grass"); } catch (e) { out.push(e.message); continue; }
-      const used = new Set();
+      let pf: Prebuilt; try { pf = get(def.id, 0, "grass")!; } catch (e) { out.push((e as Error).message); continue; }
+      const used = new Set<string>();
       for (const o of pf.objects) {
         const [ew, eh] = effSize(o), en = CATALOG_BY_ID[o.typeId];
         for (let y = o.y; y < o.y + eh; y++) for (let x = o.x; x < o.x + ew; x++) {
