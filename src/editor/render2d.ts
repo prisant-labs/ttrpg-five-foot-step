@@ -1,3 +1,5 @@
+import type { Cell, CatalogEntry, CreatureLook, Edge, EdgeSide, Level, MapObject, Terrain } from "../core/types";
+import type { CreatureFigure, Dirty, IconFn, MapStyle, Painter, Palette, Render2DApi, RenderMap, RenderOptions, Scene, ShadingKit, ThumbEntry } from "./types";
 import { CATALOG, CATALOG_BY_ID, SETTINGS, TERRAINS, TERRAIN_BY_ID, castRay, clamp, effSize, findObject, getCell, getEdge, getSetting, isConnector, measureFeet, measureSquares, objectLayer, radiusCells } from "../core/model";
 
 /* ======================================================================
@@ -12,28 +14,71 @@ import { CATALOG, CATALOG_BY_ID, SETTINGS, TERRAINS, TERRAIN_BY_ID, castRay, cla
    into an offscreen cache (createCache) and only the overlay is redrawn on
    hover, so richer drawing does not cost frame time.
    ====================================================================== */
-const Render2D = (() => {
+type Ctx = CanvasRenderingContext2D;
+// A material: three tones [light, base, shade].
+type Mat = string[];
+// A shape's path builder; the argument picks which of the two strokes a parchment outline draws.
+type Build = (s: number) => void;
+
+// A kit body's material: a MAT row, or the map painter's [0, colour] (only m[1], the base, is read).
+type KitMat = Mat | [string | number, string];
+type Side = "foe" | "ally" | "neutral";
+// A creature body's measurements (hr, hy, sw, ...). Each shape keeps its own set, and its features add and change fields while they draw (d.pl, d.top, d.wfn, ...).
+type LooseDims = any;
+type FeatFn = (P: Painter, d: LooseDims, front: number) => void;
+type PatternFn = (c: Ctx, x: number, y: number, k: string, k2: string) => void;
+type CreatureEntry = CatalogEntry & { creature: CreatureLook };
+type EdgeAt = Pick<Edge, "x" | "y" | "side">;
+// What an object is drawn from: a placed object, or the ghost the Object tool shows (no id or props).
+type ObjectBox = Pick<MapObject, "typeId" | "x" | "y" | "w" | "h" | "rotation"> & Partial<Pick<MapObject, "props">>;
+interface LabelBox { id?: string; x: number; y: number; w: number; h: number }
+// What the level cache last drew: the whole level (with the order its floor types were filled in), or only the view.
+type CacheInfo = { mode: "level"; base: string; z: number; order: string } | { mode: "view"; key: string; base: string; z: number };
+interface Clip { x: number; y: number; w: number; h: number; pad?: number }
+interface KitBuilt { cv: HTMLCanvasElement; tx: number; ty: number; k: number; r: number[] | null; n?: number; pass?: number }
+interface KitNone { cv: null; n?: number; pass?: number }
+type KitEntry = KitBuilt | KitNone;
+interface KitIconOpts { w: number; h: number; rotation?: number; disc?: number; cap?: boolean; alpha?: number }
+
+// The kit members only render2d.ts reads (the shared ShadingKit lists what other files read).
+interface KitSelf extends ShadingKit {
+  band(c: Ctx, build: Build, dx: number, dy: number, w: number, k: string, atop?: boolean): void;
+  bands(c: Ctx, build: Build, list: [number, number, number, string][], atop?: boolean): void;
+  cache: { icons(): string[]; stats(): { entries: number; pixels: number; built: number }; clear(): void; off(v?: boolean): void; probe(v?: boolean): void; edgeHits(): number };
+  mapPainter(c: Ctx, s: number, cx: number, cy: number): Painter;
+}
+// The members only render2d.ts and the tests read, beside the shared Render2DApi.
+interface Render2DSelf extends Render2DApi {
+  drawBackground(c: Ctx, W: number, H: number, scene: Scene): void;
+  renderLevel(c: Ctx, scene: Scene, clip: Clip): void;
+  measureLabel(map: RenderMap, m: { x0: number; y0: number; x1: number; y1: number; radius?: boolean }): string;
+  terrainColor(id: string): string;
+  hash(x: number, y: number, s: number): number;
+  kit: KitSelf;
+}
+
+const Render2D: Render2DSelf = (() => {
   const TAU = Math.PI * 2, WALL_T = 0.16, SIGNAL = "#43d9e8", ERASE = "#ff6b57", LIGHT_REACH = 13;
   const DARK_INK = "#15161a";
   // Pen state for the shape helpers below. Set by usePen() before any drawing.
   let INK = DARK_INK, DETAIL = true, SKETCH = false, PAINT = false, PRINT = false, PAPER = [233, 223, 198], SEED = 0;
 
   /* ---- colour helpers ---- */
-  const rgbOf = (hex) => [parseInt(hex.slice(1, 3), 16), parseInt(hex.slice(3, 5), 16), parseInt(hex.slice(5, 7), 16)];
-  const hexOf = (r, g, b) => "#" + [r, g, b].map((v) => clamp(Math.round(v), 0, 255).toString(16).padStart(2, "0")).join("");
-  const mix = (a, b, t) => { const p = rgbOf(a), q = rgbOf(b); return hexOf(p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t, p[2] + (q[2] - p[2]) * t); };
-  const rgba = (hex, a) => { const p = rgbOf(hex); return "rgba(" + p[0] + "," + p[1] + "," + p[2] + "," + a + ")"; };
-  const tones = (hex) => [mix(hex, "#ffffff", 0.3), hex, mix(hex, "#000000", 0.35)];
-  const printFills = new Map();
-  function printFill(v) {
+  const rgbOf = (hex: string): [number, number, number] => [parseInt(hex.slice(1, 3), 16), parseInt(hex.slice(3, 5), 16), parseInt(hex.slice(5, 7), 16)];
+  const hexOf = (r: number, g: number, b: number) => "#" + [r, g, b].map((v) => clamp(Math.round(v), 0, 255).toString(16).padStart(2, "0")).join("");
+  const mix = (a: string, b: string, t: number) => { const p = rgbOf(a), q = rgbOf(b); return hexOf(p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t, p[2] + (q[2] - p[2]) * t); };
+  const rgba = (hex: string, a: number) => { const p = rgbOf(hex); return "rgba(" + p[0] + "," + p[1] + "," + p[2] + "," + a + ")"; };
+  const tones = (hex: string) => [mix(hex, "#ffffff", 0.3), hex, mix(hex, "#000000", 0.35)];
+  const printFills = new Map<string, string>();
+  function printFill(v: string): string {
     if (v === INK || v === "#ffffff") return v;
     if (typeof v !== "string" || !/^#[0-9a-f]{6}$/i.test(v)) return "#f3f3f3";
     if (!printFills.has(v)) printFills.set(v, mix(v, "#ffffff", 0.85));
-    return printFills.get(v);
+    return printFills.get(v)!;
   }
-  const muted = new Map();
+  const muted = new Map<string, string>();
   /** In parchment mode every solid colour is pulled toward grey and toward the paper. */
-  function col(v) {
+  function col(v: string): string {
     if (PRINT) return printFill(v);
     if (!SKETCH || typeof v !== "string" || v[0] !== "#" || v.length !== 7 || v === INK) return v;
     const key = v + PAPER[0];
@@ -45,7 +90,7 @@ const Render2D = (() => {
     }
     return m;
   }
-  const MAT = { // [light, base, shade], lit from the top left
+  const MAT: Record<string, string[]> = { // [light, base, shade], lit from the top left
     wood: ["#d6aa6e", "#a9773f", "#74491f"], woodDk: ["#93673a", "#6b4622", "#452b12"], stone: ["#c6cacf", "#9ea3aa", "#6d727a"],
     sand: ["#e6dfce", "#c9c2b2", "#9c9585"], metal: ["#c0c6ce", "#868d97", "#4c525b"], iron: ["#727983", "#474c55", "#25282e"],
     gold: ["#ffe391", "#e6b53c", "#a97a16"], red: ["#d9737a", "#a8424a", "#6f232b"], cloth: ["#fffaf0", "#ece5d3", "#c4baa2"],
@@ -53,7 +98,7 @@ const Render2D = (() => {
     glow: ["#fff6c9", "#ffd75e", "#e0a52e"],
   };
 
-  const STYLES = {
+  const STYLES: Record<string, MapStyle> = {
     tactical: {
       name: "Tactical", sketch: false,
       palette(s) {
@@ -78,17 +123,17 @@ const Render2D = (() => {
     name: "Print", print: true,
     palette() { return { outside: "#ffffff", empty: "#ffffff", paper: "#ffffff", ink: "#686868", wall: "#000000", door: "#ffffff", grid: "#c4c6c6" }; },
   };
-  const styleOf = (id) => STYLES[id] || STYLES.tactical;
-  function usePen(style, pal) { PRINT = !!style.print; SKETCH = !!style.sketch; PAINT = !!style.paint; INK = PRINT || SKETCH ? pal.ink : PAINT ? "#1c120a" : DARK_INK; PAPER = rgbOf(pal.paper); }
+  const styleOf = (id?: string) => STYLES[id as string] || STYLES.tactical;
+  function usePen(style: MapStyle, pal: Palette) { PRINT = !!style.print; SKETCH = !!style.sketch; PAINT = !!style.paint; INK = PRINT || SKETCH ? pal.ink : PAINT ? "#1c120a" : DARK_INK; PAPER = rgbOf(pal.paper); }
 
   /* ---- shape helpers (cell units). In parchment mode paths wobble and outlines are stroked twice. ---- */
-  function hash(x, y, s) {
+  function hash(x: number, y: number, s: number) {
     let n = Math.imul(x | 0, 374761393) ^ Math.imul(y | 0, 668265263) ^ Math.imul((s | 0) + 1, 982451653);
     n = Math.imul(n ^ (n >>> 13), 1274126177);
     return ((n ^ (n >>> 16)) >>> 0) / 4294967295;
   }
-  const jit = (a, b, s) => (hash(Math.round(a * 61) + SEED, Math.round(b * 53), s) - 0.5) * 0.05;
-  function pathPts(c, pts, close, s) {
+  const jit = (a: number, b: number, s: number) => (hash(Math.round(a * 61) + SEED, Math.round(b * 53), s) - 0.5) * 0.05;
+  function pathPts(c: Ctx, pts: number[], close: boolean, s: number) {
     const n = pts.length / 2;
     c.beginPath();
     if (!SKETCH) { c.moveTo(pts[0], pts[1]); for (let i = 1; i < n; i++) c.lineTo(pts[i * 2], pts[i * 2 + 1]); if (close) c.closePath(); return; }
@@ -101,7 +146,7 @@ const Render2D = (() => {
     }
     if (close) c.closePath();
   }
-  function roundPath(c, x, y, w, h, r) {
+  function roundPath(c: Ctx, x: number, y: number, w: number, h: number, r: number) {
     r = Math.max(0, Math.min(r, w / 2, h / 2));
     c.beginPath();
     c.moveTo(x + r, y); c.lineTo(x + w - r, y); c.arcTo(x + w, y, x + w, y + r, r);
@@ -109,7 +154,7 @@ const Render2D = (() => {
     c.lineTo(x + r, y + h); c.arcTo(x, y + h, x, y + h - r, r);
     c.lineTo(x, y + r); c.arcTo(x, y, x + r, y, r); c.closePath();
   }
-  function shape(c, build, fill, stroke) {
+  function shape(c: Ctx, build: Build, fill?: string | null, stroke?: string | null) {
     if (PRINT) {
       build(0);
       if (fill) { c.fillStyle = printFill(fill); c.fill(); }
@@ -124,23 +169,23 @@ const Render2D = (() => {
     }
   }
   /** Path builders for a rectangle and a circle; in parchment mode they wobble, and s picks which of the two strokes. */
-  function rectPath(c, x, y, w, h, r, s) { if (SKETCH) pathPts(c, [x, y, x + w, y, x + w, y + h, x, y + h], true, s); else if (r) roundPath(c, x, y, w, h, r); else { c.beginPath(); c.rect(x, y, w, h); } }
-  function circPath(c, x, y, r, s) {
+  function rectPath(c: Ctx, x: number, y: number, w: number, h: number, r: number | null | undefined, s: number) { if (SKETCH) pathPts(c, [x, y, x + w, y, x + w, y + h, x, y + h], true, s); else if (r) roundPath(c, x, y, w, h, r); else { c.beginPath(); c.rect(x, y, w, h); } }
+  function circPath(c: Ctx, x: number, y: number, r: number, s: number) {
     c.beginPath();
     if (SKETCH) { const e = jit(r, x, s + 2) * 1.6; c.ellipse(x + jit(x, y, s) * 0.5, y + jit(y, x, s + 1) * 0.5, r * (1 + e), r * (1 - e), jit(x, r, s + 3) * 30, 0, TAU); } else c.arc(x, y, r, 0, TAU);
   }
-  function rect(c, x, y, w, h, fill, stroke, r) { if (w > 0 && h > 0) shape(c, (s) => rectPath(c, x, y, w, h, r, s), fill, stroke); }
-  function circ(c, x, y, r, fill, stroke) { r = Math.max(0.001, r); shape(c, (s) => circPath(c, x, y, r, s), fill, stroke); }
-  const line = (c, pts, stroke) => shape(c, (s) => pathPts(c, pts, false, s), null, stroke);
-  const poly = (c, pts, fill, stroke) => shape(c, (s) => pathPts(c, pts, true, s), fill, stroke);
-  function wave(c, x, y, len, stroke) {
+  function rect(c: Ctx, x: number, y: number, w: number, h: number, fill?: string | null, stroke?: string | null, r?: number) { if (w > 0 && h > 0) shape(c, (s) => rectPath(c, x, y, w, h, r, s), fill, stroke); }
+  function circ(c: Ctx, x: number, y: number, r: number, fill?: string | null, stroke?: string | null) { r = Math.max(0.001, r); shape(c, (s) => circPath(c, x, y, r, s), fill, stroke); }
+  const line = (c: Ctx, pts: number[], stroke?: string | null) => shape(c, (s) => pathPts(c, pts, false, s), null, stroke);
+  const poly = (c: Ctx, pts: number[], fill?: string | null, stroke?: string | null) => shape(c, (s) => pathPts(c, pts, true, s), fill, stroke);
+  function wave(c: Ctx, x: number, y: number, len: number, stroke: string) {
     const n = Math.max(1, Math.round(len / 0.3)), step = len / n;
     c.beginPath(); c.moveTo(x, y);
     for (let i = 0; i < n; i++) c.quadraticCurveTo(x + step * (i + 0.5), y + (i % 2 ? 0.08 : -0.08), x + step * (i + 1), y);
     c.strokeStyle = col(stroke); c.stroke();
   }
   /** A solid body in a material: base tone, lit top-left edge, shaded bottom-right edge, ink outline. */
-  function block(c, x, y, w, h, m, r) {
+  function block(c: Ctx, x: number, y: number, w: number, h: number, m: Mat, r?: number | null) {
     if (w <= 0 || h <= 0) return;
     r = r == null ? 0.05 : r;
     if (PRINT) { rect(c, x, y, w, h, m[1], INK, r); return; }
@@ -161,7 +206,7 @@ const Render2D = (() => {
     roundPath(c, x, y, w, h, r); c.strokeStyle = INK; c.stroke();
   }
   /** A round body in a material, shaded the same way. */
-  function disc(c, x, y, r, m) {
+  function disc(c: Ctx, x: number, y: number, r: number, m: Mat) {
     if (PRINT) { circ(c, x, y, r, m[1], INK); return; }
     if (SKETCH) {
       circ(c, x, y, r, m[1], INK);
@@ -179,7 +224,7 @@ const Render2D = (() => {
     c.beginPath(); c.arc(x, y, r, 0, TAU); c.strokeStyle = INK; c.stroke();
   }
   /** A thick outlined stroke (logs, rails, yards). */
-  function bar(c, x1, y1, x2, y2, wd, m) {
+  function bar(c: Ctx, x1: number, y1: number, x2: number, y2: number, wd: number, m: Mat) {
     const lw = c.lineWidth;
     c.lineCap = "round";
     c.lineWidth = wd + lw * 1.6; line(c, [x1, y1, x2, y2], INK);
@@ -187,54 +232,54 @@ const Render2D = (() => {
     if (DETAIL && !SKETCH && !PRINT) { c.lineWidth = wd * 0.3; c.beginPath(); c.moveTo(x1 - wd * 0.2, y1 - wd * 0.2); c.lineTo(x2 - wd * 0.2, y2 - wd * 0.2); c.strokeStyle = m[0]; c.stroke(); }
     c.lineWidth = lw;
   }
-  function ring(c, x, y, r, wd, m) {
+  function ring(c: Ctx, x: number, y: number, r: number, wd: number, m: Mat) {
     const lw = c.lineWidth;
     c.lineWidth = wd + lw * 1.6; circ(c, x, y, r, null, INK);
     c.lineWidth = wd; c.beginPath(); c.arc(x, y, r, 0, TAU); c.strokeStyle = col(m[1]); c.stroke();
     if (DETAIL && !SKETCH && !PRINT) { c.lineWidth = wd * 0.35; c.beginPath(); c.arc(x, y, r, Math.PI, Math.PI * 1.5); c.strokeStyle = m[0]; c.stroke(); }
     c.lineWidth = lw;
   }
-  const thin = (c, k, fn) => { const lw = c.lineWidth; c.lineWidth = lw * (k || 0.55); fn(); c.lineWidth = lw; };
+  const thin = (c: Ctx, k: number | undefined, fn: () => void) => { const lw = c.lineWidth; c.lineWidth = lw * (k || 0.55); fn(); c.lineWidth = lw; };
 
   /* ---- shading kit (#95): one ramp rule and one soft lamp from the top left, shared with the first-person sprites (Render2D.kit).
      A redraw swaps block, disc and poly for kBlock, kDisc and kPoly, keeping every coordinate; docs/FIRST-PERSON.md covers the sprite side. ---- */
-  const ramps = new Map();
+  const ramps = new Map<string, string[]>();
   /** Five tones from one base colour: [highlight, lit, base, shade, deep]. Warm light, cool shadow; each step is darker in grey too. */
-  function ramp(k) { let r = ramps.get(k); if (!r) ramps.set(k, r = [mix(k, "#fff8e8", 0.6), mix(k, "#fff3d6", 0.3), k, mix(k, "#1d2238", 0.34), mix(k, "#121320", 0.58)]); return r; }
+  function ramp(k: string): string[] { let r = ramps.get(k); if (!r) ramps.set(k, r = [mix(k, "#fff8e8", 0.6), mix(k, "#fff3d6", 0.3), k, mix(k, "#1d2238", 0.34), mix(k, "#121320", 0.58)]); return r; }
   let LX = 0.707, LY = 0.707; // the direction the map light travels; drawObject turns it into the object's own frame
   /** Bands inside the shape build() makes: for each [dx, dy, w, colour], the shape moved by (dx, dy), stroked w wide, clipped to the original. Moved by its own width, a band lies only on the edges facing away from the move.
       Source-atop (atop, for sprites) keeps the alpha the fill left, so a sprite's edge pixels and silhouette do not change; the map is opaque underneath, so it skips that. One clip serves all the bands. */
-  function bands(c, build, list, atop) {
+  function bands(c: Ctx, build: Build, list: [number, number, number, string][], atop?: boolean) {
     c.save(); build(0); c.clip(); if (atop) c.globalCompositeOperation = "source-atop";
     let px = 0, py = 0;
     for (const [dx, dy, w, k] of list) { c.translate(dx - px, dy - py); px = dx; py = dy; build(0); c.lineWidth = w; c.strokeStyle = k; c.stroke(); }
     c.restore();
   }
-  const band = (c, build, dx, dy, w, k, atop) => bands(c, build, [[dx, dy, w, k]], atop);
-  function bbox(p) { let x = 1e9, y = 1e9, X = -1e9, Y = -1e9; for (let i = 0; i < p.length; i += 2) { x = Math.min(x, p[i]); X = Math.max(X, p[i]); y = Math.min(y, p[i + 1]); Y = Math.max(Y, p[i + 1]); } return [x, y, X - x, Y - y]; }
+  const band = (c: Ctx, build: Build, dx: number, dy: number, w: number, k: string, atop?: boolean) => bands(c, build, [[dx, dy, w, k]], atop);
+  function bbox(p: number[]): [number, number, number, number] { let x = 1e9, y = 1e9, X = -1e9, Y = -1e9; for (let i = 0; i < p.length; i += 2) { x = Math.min(x, p[i]); X = Math.max(X, p[i]); y = Math.min(y, p[i + 1]); Y = Math.max(Y, p[i + 1]); } return [x, y, X - x, Y - y]; }
   /** Fill with light along (lx, ly). Form f (the low two bits): 0 flat, 1 ball, 2 curved across its short side, 3 an upright cylinder (always across its width, however squat).
       Add 4 for a sunk part: the light is reversed. Any other bit is ignored here, so no flag can index past the tables. */
-  function lightFill(c, build, f, x, y, w, h, k, lx, ly) {
+  function lightFill(c: Ctx, build: Build, f: number, x: number, y: number, w: number, h: number, k: string, lx: number, ly: number) {
     if (f & 4) { lx = -lx; ly = -ly; }
     f &= 3;
     const R = ramp(k), cx = x + w / 2, cy = y + h / 2, r = Math.min(w, h) / 2, s = (Math.abs(lx) * w + Math.abs(ly) * h) / 2, sx = lx < 0 ? -w / 2 : w / 2, sy = ly < 0 ? -h / 2 : h / 2;
     const st = [[0, R[1], 0.5, k, 1, R[3]], [0, R[0], 0.4, R[1], 0.8, k, 1, R[3]], [0, k, 0.3, R[1], 0.62, k, 1, R[3]]][f === 3 ? 2 : f];
     const g = f === 1 ? c.createRadialGradient(cx - lx * r * 0.45, cy - ly * r * 0.45, r * 0.05, cx, cy, r) : f > 1 ? (f === 3 || w < h ? c.createLinearGradient(cx - sx, 0, cx + sx, 0) : c.createLinearGradient(0, cy - sy, 0, cy + sy)) : c.createLinearGradient(cx - lx * s, cy - ly * s, cx + lx * s, cy + ly * s);
-    for (let i = 0; i < st.length; i += 2) g.addColorStop(st[i], st[i + 1]);
+    for (let i = 0; i < st.length; i += 2) g.addColorStop(st[i] as number, st[i + 1] as string);
     build(0); c.fillStyle = g; c.fill();
   }
   /** One shaded body: light fill, a soft shadow edge away from the light, a rim toward it, then an inner outline ow wide (0: none). u is 1 on the map, T on a sprite. */
-  function body(c, build, f, x, y, w, h, k, lx, ly, u, ow, atop) {
+  function body(c: Ctx, build: Build, f: number, x: number, y: number, w: number, h: number, k: string, lx: number, ly: number, u: number, ow: number, atop?: boolean) {
     if (f & 4) { lx = -lx; ly = -ly; }
     f &= 3;
     const R = ramp(k), m = Math.min(w, h), d = Math.min(u * 0.05, m * 0.18), e = Math.min(u * 0.03, m * 0.12);
     lightFill(c, build, f, x, y, w, h, k, lx, ly);
-    const list = [[-lx * d, -ly * d, d, rgba(R[4], 0.3)], [lx * e, ly * e, e, rgba(R[0], 0.6)]];
+    const list: [number, number, number, string][] = [[-lx * d, -ly * d, d, rgba(R[4], 0.3)], [lx * e, ly * e, e, rgba(R[0], 0.6)]];
     if (ow) list.push([0, 0, ow * 2, R[3]]);
     bands(c, build, list, atop);
   }
   /** Sprite ground contact: darken the bottom of what is drawn so far (source-atop keeps the silhouette). Call it last. */
-  function ground(c, u) {
+  function ground(c: Ctx, u: number) {
     const g = c.createLinearGradient(0, u * 0.86, 0, u);
     g.addColorStop(0, "rgba(14,12,22,0)"); g.addColorStop(1, "rgba(14,12,22,.4)");
     c.save(); c.globalCompositeOperation = "source-atop"; c.fillStyle = g; c.fillRect(0, 0, u, u); c.restore();
@@ -242,7 +287,7 @@ const Render2D = (() => {
   /** A kit body on the map; m is a MAT entry (only m[1], the base, is read). f: 0 flat, 1 ball, 2 curved, 3 upright cylinder; add 4 for a sunk shape (light reversed: a lid, a hollow),
       8 for a contact shadow on the part beneath, 16 for no ink outline (a part that had none before), 32 for the plain ink outline in Painted (what circ, rect and poly drew;
       without it Painted draws block and disc's softer one). Tactical and Painted shade it; Parchment keeps its muted flat wash with an ink wash on the shadow side. */
-  function kShape(c, build, x, y, w, h, m, f) {
+  function kShape(c: Ctx, build: Build, x: number, y: number, w: number, h: number, m: KitMat, f: number) {
     if (PRINT) { shape(c, build, m[1], INK); return; }
     const k = m[1], s = f & 4 ? -1 : 1, lx = LX * s, ly = LY * s;
     if (f & 8 && DETAIL && !SKETCH && !PRINT) { c.save(); c.translate(LX * 0.04, LY * 0.04); build(0); c.fillStyle = "rgba(0,0,0,.3)"; c.fill(); c.restore(); }
@@ -253,36 +298,38 @@ const Render2D = (() => {
   }
   // The kit's block, disc and poly. Like block and circ, they skip an empty box and keep a radius above 0 (a negative one would throw).
   /** bar and ring for a part drawn beside kit-shaded parts: the same stroke, but the highlight sits on the side the kit's lamp lights, so it follows the turn of the object. At the default turn it draws exactly what bar and ring draw. */
-  function kBar(c, x1, y1, x2, y2, wd, m) {
+  function kBar(c: Ctx, x1: number, y1: number, x2: number, y2: number, wd: number, m: KitMat) {
     const lw = c.lineWidth, o = 0.2 * wd / 0.707;
     c.lineCap = "round";
     c.lineWidth = wd + lw * 1.6; line(c, [x1, y1, x2, y2], INK);
     c.lineWidth = wd; c.beginPath(); c.moveTo(x1, y1); c.lineTo(x2, y2); c.strokeStyle = col(m[1]); c.stroke();
+    // @ts-expect-error coral and giant_clam pass [0, colour] as the material, so m[0] is the number 0 here, which the canvas ignores as a stroke colour
     if (DETAIL && !SKETCH && !PRINT) { c.lineWidth = wd * 0.3; c.beginPath(); c.moveTo(x1 - LX * o, y1 - LY * o); c.lineTo(x2 - LX * o, y2 - LY * o); c.strokeStyle = m[0]; c.stroke(); }
     c.lineWidth = lw;
   }
-  function kRing(c, x, y, r, wd, m) {
+  function kRing(c: Ctx, x: number, y: number, r: number, wd: number, m: KitMat) {
     const lw = c.lineWidth;
     c.lineWidth = wd + lw * 1.6; circ(c, x, y, r, null, INK);
     c.lineWidth = wd; c.beginPath(); c.arc(x, y, r, 0, TAU); c.strokeStyle = col(m[1]); c.stroke();
+    // @ts-expect-error The same [0, colour] material as kBar: m[0] may be the number 0 (a number stroke colour is ignored)
     if (DETAIL && !SKETCH && !PRINT) { const a = Math.atan2(-LY, -LX); c.lineWidth = wd * 0.35; c.beginPath(); c.arc(x, y, r, a - Math.PI / 4, a + Math.PI / 4); c.strokeStyle = m[0]; c.stroke(); }
     c.lineWidth = lw;
   }
-  const kBlock = (c, x, y, w, h, m, r, f) => { if (w > 0 && h > 0) kShape(c, (s) => rectPath(c, x, y, w, h, r == null ? 0.05 : r, s), x, y, w, h, m, f || 0); };
-  const kDisc = (c, x, y, r, m, f) => { r = Math.max(0.001, r); kShape(c, (s) => circPath(c, x, y, r, s), x - r, y - r, r * 2, r * 2, m, f == null ? 1 : f); };
-  const kPoly = (c, p, m, f) => { const [x, y, w, h] = bbox(p); kShape(c, (s) => pathPts(c, p, true, s), x, y, w, h, m, (f || 0) | 32); };
-  function flame(c, x, y, r) {
-    const tear = (px, py, pr) => { c.beginPath(); c.arc(px, py, pr, -Math.PI * 0.2, Math.PI * 1.2); c.lineTo(px, py - pr * 1.7); c.closePath(); };
+  const kBlock = (c: Ctx, x: number, y: number, w: number, h: number, m: KitMat, r?: number | null, f?: number) => { if (w > 0 && h > 0) kShape(c, (s) => rectPath(c, x, y, w, h, r == null ? 0.05 : r, s), x, y, w, h, m, f || 0); };
+  const kDisc = (c: Ctx, x: number, y: number, r: number, m: KitMat, f?: number | null) => { r = Math.max(0.001, r); kShape(c, (s) => circPath(c, x, y, r, s), x - r, y - r, r * 2, r * 2, m, f == null ? 1 : f); };
+  const kPoly = (c: Ctx, p: number[], m: KitMat, f?: number) => { const [x, y, w, h] = bbox(p); kShape(c, (s) => pathPts(c, p, true, s), x, y, w, h, m, (f || 0) | 32); };
+  function flame(c: Ctx, x: number, y: number, r: number) {
+    const tear = (px: number, py: number, pr: number) => { c.beginPath(); c.arc(px, py, pr, -Math.PI * 0.2, Math.PI * 1.2); c.lineTo(px, py - pr * 1.7); c.closePath(); };
     tear(x, y, r); c.fillStyle = col("#ff8a2a"); c.fill(); c.strokeStyle = INK; c.stroke();
     tear(x, y + r * 0.25, r * 0.5); c.fillStyle = col("#ffe07a"); c.fill();
   }
-  function fireDisc(c, x, y, r) {
+  function fireDisc(c: Ctx, x: number, y: number, r: number) {
     if (PRINT || SKETCH) { circ(c, x, y, r, "#f0a040", INK); circ(c, x, y, r * 0.5, "#ffe07a"); return; }
     const g = c.createRadialGradient(x, y, 0, x, y, r);
     g.addColorStop(0, "#fff3b0"); g.addColorStop(0.45, "#ffc24a"); g.addColorStop(0.8, "#ff7a1e"); g.addColorStop(1, "#c93a12");
     c.beginPath(); c.arc(x, y, r, 0, TAU); c.fillStyle = g; c.fill();
   }
-  function stairs(c, w, h, up) {
+  function stairs(c: Ctx, w: number, h: number, up: boolean) {
     const n = Math.max(3, Math.round(h * 4)), x = 0.1, y = 0.06, ww = w - 0.2, hh = h - 0.12;
     for (let i = 0; i < n; i++) { // far end of "up" is the lightest step; far end of "down" sinks into the dark
       const t = i / (n - 1);
@@ -300,10 +347,10 @@ const Render2D = (() => {
   Object.assign(MAT, { ice: ["#eaf7ff", "#b5def0", "#7fb3cf"], purple: ["#c9a3ff", "#8b55d6", "#5a2fa8"], bone: ["#f6f1e2", "#ddd5bf", "#a9a08a"], hay: ["#f0dc8a", "#d4b85a", "#a08530"],
     dark: ["#5a5d66", "#34363d", "#1b1c21"], leaf: ["#d9a55a", "#b07a34", "#7a4f1c"], clay: ["#d99a6a", "#b0683c", "#7a4020"] });
   /** Points of an n-pointed star (or a 2n-gon when r1 is close to r2) round (cx, cy). */
-  function starPts(cx, cy, n, r1, r2, a0) { const p = []; for (let i = 0; i < n * 2; i++) { const a = (a0 || 0) + i * Math.PI / n, r = i % 2 ? r2 : r1; p.push(cx + Math.cos(a) * r, cy + Math.sin(a) * r); } return p; }
-  function spokes(c, cx, cy, n, r0, r1, k, a0) { for (let i = 0; i < n; i++) { const a = (a0 || 0) + i * TAU / n; line(c, [cx + Math.cos(a) * r0, cy + Math.sin(a) * r0, cx + Math.cos(a) * r1, cy + Math.sin(a) * r1], k); } }
-  const badge = (c, w, h, k) => circ(c, w / 2, h / 2, 0.36, k, INK);
-  const ICONS = {
+  function starPts(cx: number, cy: number, n: number, r1: number, r2: number, a0?: number) { const p: number[] = []; for (let i = 0; i < n * 2; i++) { const a = (a0 || 0) + i * Math.PI / n, r = i % 2 ? r2 : r1; p.push(cx + Math.cos(a) * r, cy + Math.sin(a) * r); } return p; }
+  function spokes(c: Ctx, cx: number, cy: number, n: number, r0: number, r1: number, k: string, a0?: number) { for (let i = 0; i < n; i++) { const a = (a0 || 0) + i * TAU / n; line(c, [cx + Math.cos(a) * r0, cy + Math.sin(a) * r0, cx + Math.cos(a) * r1, cy + Math.sin(a) * r1], k); } }
+  const badge = (c: Ctx, w: number, h: number, k: string) => circ(c, w / 2, h / 2, 0.36, k, INK);
+  const ICONS: Record<string, IconFn> = {
     pit(c, w, h) {
       block(c, 0.06, 0.06, w - 0.12, h - 0.12, MAT.stone, 0.12);
       rect(c, 0.17, 0.17, w - 0.34, h - 0.34, "#07070a", INK, 0.08);
@@ -470,7 +517,7 @@ const Render2D = (() => {
       const cx = w / 2, cy = h / 2;
       if (PRINT) {
         // Print: a pink face with a heavy near-black outline and black eyes, so a monster spawn stands out on white paper.
-        const lw = c.lineWidth, face = (build) => { build(); c.fillStyle = "#e6b0aa"; c.fill(); c.strokeStyle = "#161616"; c.stroke(); };
+        const lw = c.lineWidth, face = (build: () => void) => { build(); c.fillStyle = "#e6b0aa"; c.fill(); c.strokeStyle = "#161616"; c.stroke(); };
         c.lineWidth = lw * 1.8;
         face(() => pathPts(c, [cx - 0.32, cy - 0.36, cx - 0.1, cy - 0.2, cx - 0.27, cy - 0.04], true, 0));
         face(() => pathPts(c, [cx + 0.32, cy - 0.36, cx + 0.1, cy - 0.2, cx + 0.27, cy - 0.04], true, 0));
@@ -851,7 +898,7 @@ const Render2D = (() => {
       kBar(c, 0.16, 0.73, 0.78, 0.24, 0.18, MAT.gold); kBar(c, 0.64, 0.35, 0.82, 0.2, 0.28, MAT.iron);
     },
     coral(c) {
-      const m = [0, "#ee795f"];
+      const m: [number, string] = [0, "#ee795f"];
       for (const [x,y,u,v] of [[0.47,0.85,0.52,0.23],[0.48,0.67,0.17,0.44],[0.19,0.47,0.16,0.23],[0.51,0.54,0.8,0.37],[0.79,0.4,0.85,0.18]])
         kBar(c,x,y,u,v,0.14,m);
     },
@@ -912,7 +959,7 @@ const Render2D = (() => {
     },
     silt_fan(c, w, h) {
       // A fan spreading from the pipe's mouth at the left edge: wet dark silt near the source, paler drying tips. Parchment inks the edge with a thin line; Tactical and Painted lay it in as solid tones with a brown edge.
-      const k = SKETCH ? ["#876a3c", "#64462a", "#33240f"] : ["#ead7a6", "#cdac6e", "#9a7845"], fan = (r0, a0, a1, n) => { const p = [0, 0.5 - 0.1 * r0]; for (let i = 0; i <= n; i++) { const a = a0 + (a1 - a0) * i / n, r = r0 * [1, 0.92, 0.98, 0.9][i % 4]; p.push(r * Math.cos(a), 0.5 + r * Math.sin(a)); } p.push(0, 0.5 + 0.1 * r0); return p; }, P = fan(1.8, -0.2, 1, 12);
+      const k = SKETCH ? ["#876a3c", "#64462a", "#33240f"] : ["#ead7a6", "#cdac6e", "#9a7845"], fan = (r0: number, a0: number, a1: number, n: number) => { const p = [0, 0.5 - 0.1 * r0]; for (let i = 0; i <= n; i++) { const a = a0 + (a1 - a0) * i / n, r = r0 * [1, 0.92, 0.98, 0.9][i % 4]; p.push(r * Math.cos(a), 0.5 + r * Math.sin(a)); } p.push(0, 0.5 + 0.1 * r0); return p; }, P = fan(1.8, -0.2, 1, 12);
       c.save(); if (!SKETCH) c.globalAlpha *= 0.65;
       thin(c, SKETCH ? 0.6 : 0.8, () => poly(c, P, k[0], SKETCH ? INK : "rgba(90,62,30,.8)")); poly(c, fan(1.2, -0.15, 0.95, 8), k[1]); poly(c, fan(0.62, -0.1, 0.9, 4), k[2]);
       if (DETAIL) {
@@ -930,8 +977,8 @@ const Render2D = (() => {
      box(x, y, w, h, k, f), cyl(x, y, w, h, k), orb(x, y, r, k), pg(points, k, f), bar(x1, y1, x2, y2, w, k) and dot(x, y, r, k), where k is a hex colour.
      One drawing therefore serves both views. FEATS holds each shape's features; a shape calls its feature three times, with front -1 (before anything is
      drawn; it may reshape d), 0 (after the torso, before the arms and head) and 1 (after everything). -1 is truthy, so `if (!front)` means phase 0 alone. ---- */
-  const hairCap = (P, d, c) => { const r = d.hr, y = d.hy; P.pg([-r * 0.98, y - r * 0.05, -r * 0.8, y - r * 0.8, 0, y - r * 1.1, r * 0.8, y - r * 0.8, r * 0.98, y - r * 0.05, r * 0.7, y - r * 0.42, 0, y - r * 0.52, -r * 0.7, y - r * 0.42], c, 2); }; // hair over the forehead
-  const FEATS = { humanoid: {
+  const hairCap = (P: Painter, d: LooseDims, c: string) => { const r = d.hr, y = d.hy; P.pg([-r * 0.98, y - r * 0.05, -r * 0.8, y - r * 0.8, 0, y - r * 1.1, r * 0.8, y - r * 0.8, r * 0.98, y - r * 0.05, r * 0.7, y - r * 0.42, 0, y - r * 0.52, -r * 0.7, y - r * 0.42], c, 2); }; // hair over the forehead
+  const FEATS: Record<string, Record<string, FeatFn>> = { humanoid: {
     ears(P, d, front) { if (!front) for (const s of [-1, 1]) P.pg([s * d.hr * 0.72, d.hy - d.hr * 0.3, s * d.hr * 2.05, d.hy - d.hr * 0.72, s * d.hr * 0.78, d.hy + d.hr * 0.38], d.k, 0); },
     club(P, d, front) { const x = -d.ax; if (!front) P.pg([x - 1.4, d.ay - 5, x + 1.4, d.ay - 4, x - 3, 63.5, x - 14, 60], "#9a6b3c", 2); },
     horns(P, d, front) { if (front === 1) for (const s of [-1, 1]) P.pg([s * d.hr * 0.3, d.hy - d.hr * 0.9, s * d.hr * 0.85, d.hy - d.hr * 0.7, s * d.hr * 1.45, d.hy - d.hr * 1.9], "#ddd5bf", 0); },
@@ -985,12 +1032,12 @@ const Render2D = (() => {
      ear 0 pointed, 1 round, 2 big round, bc belly colour, tl a tail drawing or null, n copies, skip: the feature draws the whole animal) and a feature's phase -1 may reshape it. */
   beast: {
     rat(P, d, front) { // round ears, a long thin pink tail
-      if (front === -1) { d.ear = 2; d.ll = 11; d.hr = 12; d.sn = 1; d.sh = 0.7; d.tl = (P, d) => { const t = "#d49a96", x = d.bl / 2 - 3, y = d.by + d.bh * 0.45, u = d.bl / 34; P.bar(x, y, x + 8 * u, y + 5 * u, 1.7, t); P.bar(x + 8 * u, y + 5 * u, x + 16 * u, y + 8 * u, 1.5, t); P.bar(x + 16 * u, y + 8 * u, x + 24 * u, y + 5 * u, 1.3, t); }; }
+      if (front === -1) { d.ear = 2; d.ll = 11; d.hr = 12; d.sn = 1; d.sh = 0.7; d.tl = (P: Painter, d: LooseDims) => { const t = "#d49a96", x = d.bl / 2 - 3, y = d.by + d.bh * 0.45, u = d.bl / 34; P.bar(x, y, x + 8 * u, y + 5 * u, 1.7, t); P.bar(x + 8 * u, y + 5 * u, x + 16 * u, y + 8 * u, 1.5, t); P.bar(x + 16 * u, y + 8 * u, x + 24 * u, y + 5 * u, 1.3, t); }; }
       if (front === 1) P.dot(d.x0 + 1, d.hy + d.hr * 0.4, Math.max(1.2, d.hr * 0.2), "#e0a0a0");
     },
     swarm(P, d, front) { FEATS.beast.rat(P, d, front); if (front === -1) d.n = 3; }, // the body three times over, small
     bear(P, d, front) { // a short snout, round ears, a stub of a tail, a hump at the shoulder
-      if (front === -1) { d.sn = 0.55; d.ear = 1; d.tl = (P, d) => P.orb(d.bl / 2 - 1, d.by + d.bh * 0.3, d.bh * 0.15, d.k); }
+      if (front === -1) { d.sn = 0.55; d.ear = 1; d.tl = (P: Painter, d: LooseDims) => P.orb(d.bl / 2 - 1, d.by + d.bh * 0.3, d.bh * 0.15, d.k); }
       if (!front) P.orb(-d.bl / 2 + d.bh * 0.95, d.by + d.bh * 0.2, d.bh * 0.33, d.k);
     },
     tusks(P, d, front) { // a pig's disc nose, two pale tusks, a bristly ridge down the back
@@ -1008,7 +1055,7 @@ const Render2D = (() => {
       if (front === 1) for (const o of [-0.1, 0.45]) P.box(d.hx + d.hr * 0.2, d.hy + d.hr * o, d.hr * 0.5, Math.max(1, d.hr * 0.14), d.g, 0);
     },
     hooves(P, d, front) { // a horse: longer legs, a raised neck, a long head, a mane, a flowing tail, hooves, and a saddle cloth in the garb colour
-      if (front === -1) { d.ll = 22; d.bh = 22; d.lw = 6; d.nk = 7; d.hr = 8.5; d.sn = 1.25; d.bc = mix(d.k, "#ffffff", 0.12); const m = mix(d.k, "#000000", 0.5); d.m = m; d.tl = (P, d) => { const x = d.bl / 2, y = d.by; P.pg([x - 3, y + 1, x + 6, y + 5, x + 10, y + 24, x + 6, y + 25, x + 2, y + 11, x - 3, y + 9], m, 2); }; }
+      if (front === -1) { d.ll = 22; d.bh = 22; d.lw = 6; d.nk = 7; d.hr = 8.5; d.sn = 1.25; d.bc = mix(d.k, "#ffffff", 0.12); const m = mix(d.k, "#000000", 0.5); d.m = m; d.tl = (P: Painter, d: LooseDims) => { const x = d.bl / 2, y = d.by; P.pg([x - 3, y + 1, x + 6, y + 5, x + 10, y + 24, x + 6, y + 25, x + 2, y + 11, x - 3, y + 9], m, 2); }; }
       if (!front) P.pg([-d.bl * 0.1 - 9, d.by - 0.5, -d.bl * 0.1 + 9, d.by - 0.5, -d.bl * 0.1 + 11, d.by + d.bh * 0.55, -d.bl * 0.1 - 11, d.by + d.bh * 0.55], d.g, 2);
       if (front === 1) {
         for (const x of [-d.bl / 2 + d.lw, d.bl / 2 - d.lw * 1.6]) for (const o of [0, 2]) P.box(x + o - 0.4, 60.5, d.lw + 0.8, 3.5, "#2a2018", 0);
@@ -1017,7 +1064,7 @@ const Render2D = (() => {
       }
     },
     beak(P, d, front) { // an owl's head on a bear: a ruff of feathers, a pale face, big round eyes, a hooked beak
-      if (front === -1) { d.sn = 0.3; d.ear = 1; d.nose = 0; d.tl = (P, d) => P.orb(d.bl / 2 - 1, d.by + d.bh * 0.3, d.bh * 0.15, d.k); }
+      if (front === -1) { d.sn = 0.3; d.ear = 1; d.nose = 0; d.tl = (P: Painter, d: LooseDims) => P.orb(d.bl / 2 - 1, d.by + d.bh * 0.3, d.bh * 0.15, d.k); }
       if (!front) { P.orb(d.hx + d.hr * 0.3, d.hy + d.hr * 0.2, d.hr * 1.4, d.g); P.orb(-d.bl / 2 + d.bh * 0.95, d.by + d.bh * 0.2, d.bh * 0.33, d.k); }
       if (front === 1) {
         const x = d.hx, y = d.hy, r = d.hr;
@@ -1038,7 +1085,7 @@ const Render2D = (() => {
       }
     },
     jaws(P, d, front) { // a crocodile: long, low, a thick tail, a ridge of scutes, a long snout with a line of teeth
-      if (front === -1) { d.bl = Math.round(d.bl * 1.1); d.bh = Math.round(d.bh * 0.8); d.ll = 8; d.nk = 2; d.hr = Math.round(d.hr * 0.75); d.sn = 2.6; d.sh = 0.8; d.ear = -1; d.tl = (P, d) => { const x = d.bl / 2, y = d.by, h = d.bh; P.pg([x - 4, y + 1, x + 14, y + h * 0.3, x + 30, y + h * 0.78, x + 14, y + h * 0.78, x - 4, y + h], d.k, 2); }; }
+      if (front === -1) { d.bl = Math.round(d.bl * 1.1); d.bh = Math.round(d.bh * 0.8); d.ll = 8; d.nk = 2; d.hr = Math.round(d.hr * 0.75); d.sn = 2.6; d.sh = 0.8; d.ear = -1; d.tl = (P: Painter, d: LooseDims) => { const x = d.bl / 2, y = d.by, h = d.bh; P.pg([x - 4, y + 1, x + 14, y + h * 0.3, x + 30, y + h * 0.78, x + 14, y + h * 0.78, x - 4, y + h], d.k, 2); }; }
       if (!front) for (let i = 0; i < 9; i++) { const x = -d.bl / 2 + d.bh * 0.5 + i * (d.bl + 14 - d.bh * 0.5) / 9; P.pg([x, d.by + 1, x + 3, d.by + 1, x + 1.5, d.by - 3], mix(d.k, "#000000", 0.35), 0); }
       if (front === 1) {
         const y = d.hy + d.hr * 0.5, w = d.hx - d.x0 - d.hr * 0.3;
@@ -1141,7 +1188,7 @@ const Render2D = (() => {
     fey(P, d, front) { // a tiny winged person: two pairs of dragonfly wings, a small pale face with pointed ears and a cap of hair, in a tunic
       if (front === -1) {
         d.hr = 8; d.bw = 5.5; d.bl = 14; d.top = 9; d.bk = d.g; d.bc = mix(d.g, "#ffffff", 0.3); d.lk = d.k;
-        d.wfn = (P, d) => {
+        d.wfn = (P: Painter, d: LooseDims) => {
           const w = mix(d.g, "#ffffff", 0.4), v = mix(d.g, "#000000", 0.35), y = d.by;
           for (const s of [-1, 1]) {
             P.pg([s * 3, y + 3, s * 14, d.wy + 5, s * 44, d.wy, s * 47, d.wy + 9, s * 30, y + 5], w, 0); P.bar(s * 4, y + 3, s * 43, d.wy + 4, 1, v);
@@ -1193,10 +1240,10 @@ const Render2D = (() => {
   } };
   const FIGS = {
     /** Standing humanoid, front on. Tiny and Small are big-headed and short-legged, Medium is plain, Large and bigger are hulking, with a belly. */
-    humanoid(P, cr) {
+    humanoid(P: Painter, cr: CreatureLook) {
       const b = clamp("TSMLHG".indexOf(cr.size) - 1, 0, 2), [hr, sw, ww, yh, lw, lx, aw] = [[10, 9.5, 8.5, 47, 5.5, 4.2, 4.6], [7, 10, 8.5, 37, 6, 4.2, 4.6], [6.5, 15, 14, 42, 9, 6.5, 7.5]][b];
       const hy = 2 + hr + (b > 1 ? 3 : 0), sy = hy + hr * (b > 1 ? 0.45 : 0.8), ax = sw + aw * 0.15, ay = yh + (b > 1 ? 1 : 4), k = cr.skin, g = cr.garb;
-      const f = FEATS.humanoid[cr.feat] || (() => {}), d = { b, hr, hy, sw, sy, ww, yh, ax, ay, aw, lw, lx, k, g, u: aw / 4.6 };
+      const f = FEATS.humanoid[cr.feat] || (() => {}), d: LooseDims = { b, hr, hy, sw, sy, ww, yh, ax, ay, aw, lw, lx, k, g, u: aw / 4.6 };
       f(P, d, -1);
       for (const s of [-1, 1]) P.cyl(s * d.lx - d.lw / 2, d.yh, d.lw, 64 - d.yh, mix(g, "#000000", 0.3));
       P.pg([-d.sw * 0.45, d.sy - 2, d.sw * 0.45, d.sy - 2, d.sw, d.sy + 4, d.ww, d.yh + 3, -d.ww, d.yh + 3, -d.sw, d.sy + 4], g, 2);
@@ -1210,12 +1257,12 @@ const Render2D = (() => {
       f(P, d, 1);
     },
     /** Four-legged beast in profile, facing the viewer's left. Tiny and Small are low and short, Medium is plain, Large and bigger are heavy. A swarm draws its body three times, small. */
-    beast(P, cr) {
+    beast(P: Painter, cr: CreatureLook) {
       const b = clamp("TSMLHG".indexOf(cr.size) - 1, 0, 2), [bl, bh, ll, lw, hr] = [[40, 18, 16, 4.5, 10], [44, 20, 20, 5.5, 9], [52, 28, 18, 9, 11]][b], k = cr.skin, g = cr.garb;
-      const f = FEATS.beast[cr.feat] || (() => {}), d = { b, bl, bh, ll, lw, hr, k, g, sn: 1, sh: 0.9, nk: 0, ear: 0, bc: mix(g, k, 0.25), nose: 1, n: 1, tl: null };
+      const f = FEATS.beast[cr.feat] || (() => {}), d: LooseDims = { b, bl, bh, ll, lw, hr, k, g, sn: 1, sh: 0.9, nk: 0, ear: 0, bc: mix(g, k, 0.25), nose: 1, n: 1, tl: null };
       f(P, d, -1);
       if (d.skip) return f(P, d, 1);
-      const one = (P) => {
+      const one = (P: Painter) => {
         const by = (d.by = 64 - d.ll - d.bh), hr = d.hr, hx = (d.hx = -d.bl / 2 - hr * 0.3 - d.nk * 0.5), hy = (d.hy = by + hr * 0.2 - d.nk), x0 = (d.x0 = hx - hr * (0.6 + d.sn)), ly = by + d.bh / 2, lx = [-d.bl / 2 + d.lw, d.bl / 2 - d.lw * 1.6];
         if (d.nk) P.pg([hx - hr * 0.4, hy + hr * 0.8, hx + hr * 0.8, hy - hr * 0.6, -d.bl / 2 + d.bh * 0.85, by - 1, -d.bl / 2 + d.bh * 0.2, by + d.bh * 0.6], k, 2);
         for (const [x, c] of [[lx[0] + d.lw * 1.1, 1], [lx[1] - d.lw * 1.1, 1], [lx[0]], [lx[1]]]) P.cyl(x, ly, d.lw, 64 - ly, c ? mix(k, "#000000", 0.25) : k); // the far legs first, darker
@@ -1232,15 +1279,15 @@ const Render2D = (() => {
       };
       if (d.n < 2) return one(P);
       for (const [ox, oy, s] of [[0, -14, 0.5], [-17, 0, 0.55], [16, 0, 0.55]]) { // the back one first
-        const X = (x) => ox + x * s, Y = (y) => 64 + oy + (y - 64) * s;
+        const X = (x: number) => ox + x * s, Y = (y: number) => 64 + oy + (y - 64) * s;
         one({ box: (x, y, w, h, c, m) => P.box(X(x), Y(y), w * s, h * s, c, m), cyl: (x, y, w, h, c) => P.cyl(X(x), Y(y), w * s, h * s, c), orb: (x, y, r, c) => P.orb(X(x), Y(y), r * s, c), dot: (x, y, r, c) => P.dot(X(x), Y(y), r * s, c),
           pg: (q, c, m) => P.pg(q.map((v, i) => (i % 2 ? Y(v) : X(v))), c, m), bar: (x1, y1, x2, y2, w, c) => P.bar(X(x1), Y(y1), X(x2), Y(y2), w * s, c) });
       }
     },
     /** A coiled snake, front on, with a raised neck: thin when Tiny or Small, plain when Medium, thick when Large and bigger. */
-    snake(P, cr) {
+    snake(P: Painter, cr: CreatureLook) {
       const sc = [0.8, 0.8, 1, 1.3, 1.3, 1.3]["TSMLHG".indexOf(cr.size)], k = cr.skin, g = cr.garb;
-      const f = FEATS.snake[cr.feat] || (() => {}), d = { sc, hr: 7.5 * sc, hx: 4 * sc, nm: 1, tg: 1, eye: 1, sn: 1, wide: 0, k, g };
+      const f = FEATS.snake[cr.feat] || (() => {}), d: LooseDims = { sc, hr: 7.5 * sc, hx: 4 * sc, nm: 1, tg: 1, eye: 1, sn: 1, wide: 0, k, g };
       f(P, d, -1);
       const h = 8 * sc, hy = (d.hy = 3 + d.hr), ys = [64 - h, 66 - h * 2, 68 - h * 3], yb = ys[2] + h / 2;
       [44, 34, 24].forEach((w, i) => { w *= sc; P.cyl(-w / 2, ys[i], w, h, k); P.cyl(-w * 0.36, ys[i] + h * 0.3, w * 0.72, h * 0.4, g); });
@@ -1255,8 +1302,8 @@ const Render2D = (() => {
       f(P, d, 1);
     },
     /** A blob, front on: a dome of jelly with five bubbles. A feature may draw the whole body instead (the cube, the mimic). */
-    blob(P, cr) {
-      const f = FEATS.blob[cr.feat] || (() => {}), d = { a: 38, b: 48, k: cr.skin, g: cr.garb };
+    blob(P: Painter, cr: CreatureLook) {
+      const f = FEATS.blob[cr.feat] || (() => {}), d: LooseDims = { a: 38, b: 48, k: cr.skin, g: cr.garb };
       f(P, d, -1);
       if (!d.skip) {
         const q = [-d.a - 2, 63];
@@ -1267,14 +1314,14 @@ const Render2D = (() => {
       f(P, d, 1);
     },
     /** A winged flyer, front on, its wings raised in a V: a head, a short body, thin legs, and wings that spread about as wide as the creature is tall. */
-    flyer(P, cr) {
+    flyer(P: Painter, cr: CreatureLook) {
       const b = clamp("TSMLHG".indexOf(cr.size) - 1, 0, 2), [hr, bw, bl, wx] = [[10, 7, 14, 46], [8, 8, 20, 46], [8, 11, 24, 48]][b], k = cr.skin, g = cr.garb;
-      const f = FEATS.flyer[cr.feat] || (() => {}), d = { b, hr, bw, bl, wx, wy: 3, top: 6, wc: g, hc: k, bk: k, bc: mix(k, "#ffffff", 0.22), lk: mix(k, "#000000", 0.4), pl: 0, dbl: 0, nl: 0, wfn: null, k, g };
+      const f = FEATS.flyer[cr.feat] || (() => {}), d: LooseDims = { b, hr, bw, bl, wx, wy: 3, top: 6, wc: g, hc: k, bk: k, bc: mix(k, "#ffffff", 0.22), lk: mix(k, "#000000", 0.4), pl: 0, dbl: 0, nl: 0, wfn: null, k, g };
       f(P, d, -1);
       const hy = (d.hy = d.top + d.hr), by = (d.by = hy + d.hr * 0.55), W = [d.wx * 0.52, d.wy + 8];
       if (d.wfn) d.wfn(P, d);
       else {
-        const Q = [[d.wx, d.wy], [d.wx * 0.9, by + 2], [d.wx * 0.66, by + 12], [d.wx * 0.36, by + d.bl * 0.7]], tp = [], rb = mix(d.wc, "#000000", 0.4);
+        const Q = [[d.wx, d.wy], [d.wx * 0.9, by + 2], [d.wx * 0.66, by + 12], [d.wx * 0.36, by + d.bl * 0.7]], tp: number[][] = [], rb = mix(d.wc, "#000000", 0.4);
         Q.forEach((p, i) => { tp.push(p); if (d.dbl && i < 3) tp.push([(p[0] + Q[i + 1][0]) / 2, (p[1] + Q[i + 1][1]) / 2]); });
         const edge = tp.flatMap((p, i) => { if (!i) return p; const m = [(tp[i - 1][0] + p[0]) / 2, (tp[i - 1][1] + p[1]) / 2]; return [m[0] + (W[0] - m[0]) * d.pl, m[1] + (W[1] - m[1]) * d.pl, ...p]; });
         for (const s of [-1, 1]) {
@@ -1292,17 +1339,17 @@ const Render2D = (() => {
       f(P, d, 1);
     },
     /** A dragon in profile, facing the viewer's left, its wings raised: a wyrmling (Tiny to Medium) is short with a big head, a young one (Large) lean, an adult (Huge) and an ancient (Gargantuan) long in the neck and wing. */
-    dragon(P, cr) {
+    dragon(P: Painter, cr: CreatureLook) {
       const b = [0, 0, 0, 1, 2, 3]["TSMLHG".indexOf(cr.size)], [bl, bh, ll, hr, wt, nk] = [[38, 21, 8, 9.5, 14, 10], [44, 22, 9, 9, 7, 13], [48, 22, 10, 9.5, 3, 15], [50, 24, 10, 10, 3, 15]][b], k = cr.skin, g = cr.garb;
-      const f = FEATS.dragon[cr.feat] || (() => {}), d = { b, bl, bh, ll, hr, wt, k, g, wc: mix(g, k, 0.3), nfl: 0 };
+      const f = FEATS.dragon[cr.feat] || (() => {}), d: LooseDims = { b, bl, bh, ll, hr, wt, k, g, wc: mix(g, k, 0.3), nfl: 0 };
       f(P, d, -1);
       const x0 = (d.x0 = 4 - bl / 2), x1 = (d.x1 = 4 + bl / 2), by = (d.by = 64 - ll - bh), hx = (d.hx = x0 - hr * 0.9 - 3), hy = (d.hy = by - nk), dk = mix(k, "#000000", 0.3), tx = (d.tx = 49), ty = (d.ty = by + bh * 0.3);
-      const wing = (o, c, e, far) => { // the arm up to the wrist, then fingers fanning back to the rump, with the membrane scalloped between them
-        const sx = x0 + bh * 0.9 + o, sy = by + 2, wx = sx + 5, h = by - wt, w = 22 + b * 3, F = [[wx + w, wt + h * 0.22], [wx + w * 1.12, wt + h * 0.6], [x1 - 4 + o / 2, by + 1]], m = (p, q) => [(p[0] + q[0]) / 2 + (wx - (p[0] + q[0]) / 2) * 0.22, (p[1] + q[1]) / 2 + (wt - (p[1] + q[1]) / 2) * 0.22];
+      const wing = (o: number, c: string, e: string, far?: number) => { // the arm up to the wrist, then fingers fanning back to the rump, with the membrane scalloped between them
+        const sx = x0 + bh * 0.9 + o, sy = by + 2, wx = sx + 5, h = by - wt, w = 22 + b * 3, F = [[wx + w, wt + h * 0.22], [wx + w * 1.12, wt + h * 0.6], [x1 - 4 + o / 2, by + 1]], m = (p: number[], q: number[]) => [(p[0] + q[0]) / 2 + (wx - (p[0] + q[0]) / 2) * 0.22, (p[1] + q[1]) / 2 + (wt - (p[1] + q[1]) / 2) * 0.22];
         P.pg([sx, sy, wx, wt, ...F[0], ...m(F[0], F[1]), ...F[1], ...m(F[1], F[2]), ...F[2]], c, 2);
         P.bar(sx, sy, wx, wt, 2.6, e); if (!far) for (const p of F) P.bar(wx, wt, p[0], p[1], 1.3, e);
       };
-      const leg = (x, w, c, far) => { const y = by + bh * 0.4; if (far) return P.cyl(x - w / 2, y, w, 64 - y, c); if (w > 8) P.orb(x, by + bh * 0.6, bh * 0.3, c); P.cyl(x - w / 2, y, w, 64 - y, c); P.cyl(x - 9, 59, 11.5, 5, c); P.pg([x - 9.5, 60.5, x - 9.5, 63.8, x - 12.5, 63.8], "#2a2420", 0); };
+      const leg = (x: number, w: number, c: string, far?: number) => { const y = by + bh * 0.4; if (far) return P.cyl(x - w / 2, y, w, 64 - y, c); if (w > 8) P.orb(x, by + bh * 0.6, bh * 0.3, c); P.cyl(x - w / 2, y, w, 64 - y, c); P.cyl(x - 9, 59, 11.5, 5, c); P.pg([x - 9.5, 60.5, x - 9.5, 63.8, x - 12.5, 63.8], "#2a2420", 0); };
       wing(7, mix(d.wc, "#000000", 0.25), dk, 1);
       if (!d.nfl) leg(x0 + bh * 0.7 + 7, 7, dk, 1);
       leg(x1 - bh * 0.7 + 6, 9, dk, 1);
@@ -1321,7 +1368,7 @@ const Render2D = (() => {
       P.dot(hx - hr * 0.3, hy - hr * 0.1, Math.max(1, hr * 0.2), "#f4d03a"); P.dot(hx - hr * 0.35, hy - hr * 0.1, Math.max(0.6, hr * 0.1), "#1a1418"); P.dot(hx - hr * 1.75, hy + hr * 0.12, Math.max(0.8, hr * 0.1), "#1a1418");
       f(P, d, 1);
     },
-  };
+  } as unknown as Record<string, CreatureFigure>;
   /** What the map token shows of each shape: [k, cx, cy]. The disc's centre is drawing point (cx, cy), at k / 64 of the disc radius a unit, so the ring shows a window 128 / k units across. */
   FIGS.humanoid.crop = [2.8, 0, 21];
   FIGS.beast.crop = [2.3, -22, 27];
@@ -1335,11 +1382,11 @@ const Render2D = (() => {
   // In a grey print the foe ring comes out about grey 74 and the ally ring about grey 108, so the two still differ where the ally's white line is too thin to print.
   // The figure inside keeps the Print pen's grey: a darker figure drifts past the kit cache's 3-level gate for the biggest creatures drawn from a smaller copy (e2e/editor-kit-cache.cjs).
   const PRINT_BOLD = "#161616", PRINT_SIDES = { foe: "#a8231a", ally: "#3576c4", neutral: "#f2b632" };
-  const sideOf = (o) => { const s = o && o.props && o.props.side; return s === "ally" || s === "neutral" ? s : "foe"; };
-  const creatureR = (cr, w, h) => (cr.size === "T" ? 0.27 : Math.min(w, h) / 2 - 0.07);
+  const sideOf = (o: ObjectBox): Side => { const s = o && o.props && o.props.side; return s === "ally" || s === "neutral" ? s : "foe"; };
+  const creatureR = (cr: CreatureLook, w: number, h: number) => (cr.size === "T" ? 0.27 : Math.min(w, h) / 2 - 0.07);
   /** The map painter: each call draws with the shading kit, in cell units, taking the figure's drawing units through the crop (cx, cy) at scale s. */
-  function mapPainter(c, s, cx, cy) {
-    const X = (x) => (x - cx) * s, Y = (y) => (y - cy) * s;
+  function mapPainter(c: Ctx, s: number, cx: number, cy: number): Painter {
+    const X = (x: number) => (x - cx) * s, Y = (y: number) => (y - cy) * s;
     return {
       box: (x, y, bw, bh, m, f) => kBlock(c, X(x), Y(y), bw * s, bh * s, [0, m], 0.01, f),
       cyl: (x, y, bw, bh, m) => kBlock(c, X(x), Y(y), bw * s, bh * s, [0, m], Math.min(bw, bh) * s / 2, 2),
@@ -1350,25 +1397,25 @@ const Render2D = (() => {
     };
   }
   /** A creature's figure, clipped to its disc and centred in a w x h box, drawn unguarded. Tests and the in-app self-check call it to find a row that throws. */
-  function figure(c, cr, w, h) {
+  function figure(c: Ctx, cr: CreatureLook, w: number, h: number) {
     const R = creatureR(cr, w, h), fig = FIGS[cr.shape], [k, cx, cy] = fig.crop;
     c.save(); c.translate(w / 2, h / 2); c.beginPath(); c.arc(0, 0, R, 0, TAU); c.clip();
     try { thin(c, 0.45, () => fig(mapPainter(c, R * k / 64, cx, cy), cr)); } finally { c.restore(); }
   }
-  let figFails = 0; const figLogged = new Set();
+  let figFails = 0; const figLogged = new Set<string>();
   /** The same, in a guard: a figure that throws would stop the whole map repaint, not one token, so it draws nothing, is counted, and is logged once. */
-  function guardedFigure(c, e, w, h) {
+  function guardedFigure(c: Ctx, e: CreatureEntry, w: number, h: number) {
     try { figure(c, e.creature, w, h); } catch (err) { figFails++; if (!figLogged.has(e.typeId)) { figLogged.add(e.typeId); console.error("creature figure failed: " + e.typeId, err); } }
   }
   /** The token's disc, with its shadow. (0, 0) is the box's centre. */
-  function tokenDisc(c, R, k) {
+  function tokenDisc(c: Ctx, R: number, k: string) {
     const wd = Math.max(0.05, R * 0.13);
     if (PRINT) { circ(c, 0, 0, R, "#ffffff"); return; }
     if (!SKETCH) circ(c, 0.03, 0.05, R + wd / 2, "rgba(0,0,0,.35)");
     circ(c, 0, 0, R, SKETCH ? mix(k, "#ffffff", 0.75) : mix(k, "#15161a", 0.78));
   }
   /** The side ring and the badge with the label's closing number (one or two digits; a longer number shows only in the label box). */
-  function tokenRing(c, R, side, label) {
+  function tokenRing(c: Ctx, R: number, side: Side, label?: string) {
     const ink = INK; if (PRINT) INK = PRINT_BOLD;
     const k = SIDES[side], wd = PRINT ? Math.max(0.06, R * 0.17) : Math.max(0.05, R * 0.13), lw = c.lineWidth, n = /(\d+)\s*$/.exec(label || "");
     c.lineWidth = wd + lw * (PRINT ? (R < 0.3 ? 0.9 : 1.9) : 1.6); circ(c, 0, 0, R, null, INK);
@@ -1379,28 +1426,28 @@ const Render2D = (() => {
     if (side === "ally") { c.lineWidth = wd * 0.32; c.strokeStyle = "#f6f2e8"; c.stroke(); }
     const r = clamp(R * 0.36, 0.15, 0.24), b = R * 0.74, m = c.getTransform(), z = Math.hypot(m.a, m.b), fs = n && n[1].length < 3 ? r * z * (n[1].length > 1 ? 1.05 : 1.3) : 0;
     if (fs >= 6) { // the number is drawn in screen pixels, so it stays sharp; too small to read, the badge is left out
-      c.save(); c.lineWidth = lw; if (PRINT) c.lineWidth = lw * 1.6; circ(c, b, b, r, PRINT ? "#ffffff" : "#f6f2e8", INK); c.translate(b, b); c.scale(1 / z, 1 / z); c.font = "700 " + fs.toFixed(1) + "px system-ui, sans-serif"; c.textAlign = "center"; c.textBaseline = "middle"; c.fillStyle = INK; c.fillText(n[1], 0, fs * 0.06); c.restore();
+      c.save(); c.lineWidth = lw; if (PRINT) c.lineWidth = lw * 1.6; circ(c, b, b, r, PRINT ? "#ffffff" : "#f6f2e8", INK); c.translate(b, b); c.scale(1 / z, 1 / z); c.font = "700 " + fs.toFixed(1) + "px system-ui, sans-serif"; c.textAlign = "center"; c.textBaseline = "middle"; c.fillStyle = INK; c.fillText(n![1], 0, fs * 0.06); c.restore();
     }
     c.lineWidth = lw; INK = ink;
   }
   /** A creature's token as a foe with no badge, drawn whole and straight (no cache): what the palette, the inspector and the self-check use. The map goes through drawCreature. */
   for (const e of CATALOG) if (e.creature) ICONS[e.icon2d] = (c, w, h) => {
-    const R = creatureR(e.creature, w, h);
+    const R = creatureR(e.creature!, w, h);
     c.save(); c.translate(w / 2, h / 2); LX = LY = 0.707;
-    tokenDisc(c, R, SIDES.foe); c.restore(); guardedFigure(c, e, w, h); c.save(); c.translate(w / 2, h / 2); tokenRing(c, R, "foe", ""); c.restore();
+    tokenDisc(c, R, SIDES.foe); c.restore(); guardedFigure(c, e as CreatureEntry, w, h); c.save(); c.translate(w / 2, h / 2); tokenRing(c, R, "foe", ""); c.restore();
   };
-  const typeSeed = (id) => { let h = 7; for (let i = 0; i < id.length; i++) h = (h * 31 + id.charCodeAt(i)) | 0; return Math.abs(h); };
+  const typeSeed = (id: string) => { let h = 7; for (let i = 0; i < id.length; i++) h = (h * 31 + id.charCodeAt(i)) | 0; return Math.abs(h); };
   /** A creature on the map. It stands upright whatever its turn (an upside-down portrait reads as a mistake). Its figure is the part worth caching, and is the same for every creature
       of a type, so that is what goes through the kit cache, under a pen seed fixed by the type; the disc, the ring and the badge differ with the side and the label and are drawn straight.
       The copy holds only the disc the figure is clipped to (disc). On a live frame a figure too big for a copy is copied at a smaller scale and blitted up (cap, see kitCopy):
       drawn straight each frame, a Huge or 4 x 4 figure slowed a pan by several milliseconds. An export and other one-off renders stay sharp (kitSharp). */
-  function drawCreature(c, o, e, alpha) {
+  function drawCreature(c: Ctx, o: ObjectBox, e: CreatureEntry, alpha?: number | null) {
     const [ew, eh] = effSize(o), side = sideOf(o), R = creatureR(e.creature, ew, eh), pos = SEED;
     LX = LY = 0.707;
     c.save(); c.translate(o.x, o.y);
     c.lineWidth = DETAIL ? 0.045 : 0.075; c.lineJoin = "round"; c.lineCap = "round"; c.globalAlpha = alpha == null ? 1 : alpha;
     c.save(); c.translate(ew / 2, eh / 2); tokenDisc(c, R, SIDES[side]); c.restore();
-    if (c.getTransform) { // a ghost (alpha under 1) blits the same copy
+    if ((c as Partial<Ctx>).getTransform) { // a ghost (alpha under 1) blits the same copy
       SEED = typeSeed(e.typeId);
       try { drawKitIcon(c, (g, w, h) => guardedFigure(g, e, w, h), "cr:" + e.typeId, { w: ew, h: eh, rotation: 0, disc: R, cap: true, alpha: alpha == null ? 1 : alpha }); } finally { SEED = pos; }
     } else guardedFigure(c, e, ew, eh);
@@ -1408,12 +1455,12 @@ const Render2D = (() => {
     c.restore();
   }
   // Cast-shadow footprints for standing objects: [insetX, insetY] box, [insetX, -thickness] centred band, or a number = disc inset.
-  const SHADOWS = { table: [0.07, 0.09], chair: [0.2, 0.14], bench: [0.05, -0.34], bed: [0.09, 0.05], chest: [0.13, 0.2], barrel: 0.14, crate: [0.13, 0.13], bookshelf: [0.05, 0.19],
+  const SHADOWS: Record<string, number | [number, number]> = { table: [0.07, 0.09], chair: [0.2, 0.14], bench: [0.05, -0.34], bed: [0.09, 0.05], chest: [0.13, 0.2], barrel: 0.14, crate: [0.13, 0.13], bookshelf: [0.05, 0.19],
     altar: [0.07, 0.13], throne: [0.1, 0.09], counter: [0.04, -0.48], market_stall: [0.08, 0.08], anvil: [0.2, 0.33], forge: [0.07, 0.07], tree: 0.04, rocks: [0.15, 0.25],
     brazier: 0.19, lantern: [0.34, 0.32], mast: 0.2, wheel: 0.16, cannon: [0.2, 0.1], stairs_up: [0.1, 0.06] };
 
   /** Shadow footprint for an object: the table above, or a sensible default for anything that stands up and blocks the way. */
-  function shadowOf(o) {
+  function shadowOf(o: ObjectBox): number | [number, number] | null {
     const e = CATALOG_BY_ID[o.typeId];
     if (!e) return null;
     if (SHADOWS[o.typeId] != null) return SHADOWS[o.typeId];
@@ -1422,7 +1469,7 @@ const Render2D = (() => {
   }
 
   /* ---- terrain ---- */
-  const PATTERNS = {
+  const PATTERNS: Record<string, PatternFn> = {
     flag() { /* flat on purpose */ },
     cobble(c, x, y, k) { for (let i = 0; i < 3; i++) { c.beginPath(); c.arc(x + 0.2 + hash(x, y, i) * 0.6, y + 0.2 + hash(x, y, i + 7) * 0.6, 0.1, 0, TAU); c.strokeStyle = k; c.stroke(); } },
     speck(c, x, y, k) { c.fillStyle = k; for (let i = 0; i < 3; i++) { c.beginPath(); c.arc(x + 0.15 + hash(x, y, i) * 0.7, y + 0.15 + hash(x, y, i + 5) * 0.7, 0.03, 0, TAU); c.fill(); } },
@@ -1453,13 +1500,13 @@ const Render2D = (() => {
   // Paper keeps the hue of the floor under a thin white wash. Each reused terrain
   // pattern gets a different symbol here, so similar tints have a second cue.
   const printFloor = Object.fromEntries(TERRAINS.map(t => [t.terrainId, mix(t.color, "#ffffff", 0.90)]));
-  const printMarks = {
+  const printMarks: Record<string, number[][]> = {
     sand: [[.18,.61, .45,.43, .78,.62]], snow: [[.34,.50,.66,.50],[.50,.34,.50,.66]],
     basalt: [[.25,.63,.50,.34],[.48,.68,.73,.39]], ash: [[.22,.40,.43,.40],[.58,.65,.80,.65]],
     moss: [[.20,.62,.30,.49,.41,.60,.55,.46,.68,.59,.79,.53]], shallows: [[.18,.54,.36,.46,.56,.55,.78,.45]],
     cave: [[.21,.36,.34,.61,.72,.61]], tile: [[.34,.34,.66,.34,.66,.66,.34,.66,.34,.34]],
   };
-  function printMark(c, x, y, terrain) {
+  function printMark(c: Ctx, x: number, y: number, terrain: Terrain) {
     const ink = "#a3a5a5", paths = printMarks[terrain.terrainId];
     c.lineWidth = 0.045;
     if (paths) {
@@ -1477,43 +1524,43 @@ const Render2D = (() => {
       c.stroke();
     } else if (PATTERNS[terrain.pattern]) PATTERNS[terrain.pattern](c, x, y, ink, ink);
   }
-  const terrainColor = (id) => (TERRAIN_BY_ID[id] ? TERRAIN_BY_ID[id].color : "#b04fb0");
-  const WASH = { stone: 0.08, cobblestone: 0.2, wood_planks: 0.4, marble: 0.06, tile: 0.3, snow: 0.05, ice: 0.3, cave: 0.25, gravel: 0.2 }; // how strongly a terrain tints the paper in parchment
+  const terrainColor = (id: string) => (TERRAIN_BY_ID[id] ? TERRAIN_BY_ID[id].color : "#b04fb0");
+  const WASH: Record<string, number> = { stone: 0.08, cobblestone: 0.2, wood_planks: 0.4, marble: 0.06, tile: 0.3, snow: 0.05, ice: 0.3, cave: 0.25, gravel: 0.2 }; // how strongly a terrain tints the paper in parchment
   /** Apply fn inside the frame of one side of a cell edge: local x runs along the edge, local +y points into the cell. */
-  function sideFrame(c, x, y, side, flip, fn) { c.save(); c.translate(x, y); if (side === "w") c.rotate(Math.PI / 2); if (flip) c.scale(1, -1); fn(); c.restore(); }
+  function sideFrame(c: Ctx, x: number, y: number, side: EdgeSide, flip: boolean, fn: () => void) { c.save(); c.translate(x, y); if (side === "w") c.rotate(Math.PI / 2); if (flip) c.scale(1, -1); fn(); c.restore(); }
 
   /* ---- edges ---- */
-  const isArch = (e) => e.type === "door" && e.variant === "archway"; // no door and no wall: nothing is inked across it
-  function edgeFrame(c, e) { c.translate(e.x, e.y); if (e.side === "w") c.rotate(Math.PI / 2); }
+  const isArch = (e: Edge) => e.type === "door" && e.variant === "archway"; // no door and no wall: nothing is inked across it
+  function edgeFrame(c: Ctx, e: EdgeAt) { c.translate(e.x, e.y); if (e.side === "w") c.rotate(Math.PI / 2); }
   /* Print walls are 0.20 of a square thick between two floor cells and PRINT_WALL_OUT thick on the outside, where floor meets empty space,
      so a cave's outline does not drown the map in black. Where a thin wall meets a thick one, each reaches past the corner by the other's
      half thickness, so the corner closes with no notch. PRINT_LV is the level being drawn, so a wall can ask what lies on either side of it. */
   const PRINT_WALL = 0.20, PRINT_WALL_OUT = 0.13;
-  let PRINT_LV = null;
-  const printCell = (lv, x, y) => x >= 0 && y >= 0 && x < lv.width && y < lv.height && !!lv.cells[y][x];
+  let PRINT_LV: Level | null = null;
+  const printCell = (lv: Level, x: number, y: number) => x >= 0 && y >= 0 && x < lv.width && y < lv.height && !!lv.cells[y][x];
   /** How thick the wall on one cell edge is in Print: thick between two floor cells, thin when either side is empty space. */
-  const printThick = (lv, x, y, side) => (printCell(lv, x, y) && (side === "n" ? printCell(lv, x, y - 1) : printCell(lv, x - 1, y)) ? PRINT_WALL : PRINT_WALL_OUT);
+  const printThick = (lv: Level, x: number, y: number, side: EdgeSide) => (printCell(lv, x, y) && (side === "n" ? printCell(lv, x, y - 1) : printCell(lv, x - 1, y)) ? PRINT_WALL : PRINT_WALL_OUT);
   /** The thickness inked on one cell edge in Print, or 0 where nothing is: open floor, or an archway. */
-  function printInk(lv, x, y, side) {
+  function printInk(lv: Level, x: number, y: number, side: EdgeSide) {
     const e = getEdge(lv, x, y, side);
     if (e) return isArch(e) ? 0 : printThick(lv, x, y, side);
     return printCell(lv, x, y) !== (side === "n" ? printCell(lv, x, y - 1) : printCell(lv, x - 1, y)) ? PRINT_WALL_OUT : 0;
   }
   /** How far the wall on cell edge (x, y, side) reaches past its end at vertex (vx, vy), in squares. Past the corner it covers
       the thickest wall that meets it there; with only a wall continuing in line it overlaps a hair; at a dead end it caps its own width. */
-  function printReach(lv, side, vx, vy, atEnd, own) {
+  function printReach(lv: Level, side: EdgeSide, vx: number, vy: number, atEnd: boolean, own: number) {
     const across = side === "n" ? Math.max(printInk(lv, vx, vy, "w"), printInk(lv, vx, vy - 1, "w")) : Math.max(printInk(lv, vx, vy, "n"), printInk(lv, vx - 1, vy, "n"));
     if (across) return across / 2;
     const along = side === "n" ? printInk(lv, atEnd ? vx : vx - 1, vy, "n") : printInk(lv, vx, atEnd ? vy : vy - 1, "w");
     return along ? 0.02 : own / 2;
   }
-  function drawEdge(c, e, pal) {
+  function drawEdge(c: Ctx, e: Edge, pal: Palette) {
     c.save(); edgeFrame(c, e);
     SEED = e.x * 31 + e.y * 17 + (e.side === "w" ? 7 : 0);
     const lv = PRINT ? PRINT_LV : null, T = lv ? printThick(lv, e.x, e.y, e.side) : PRINT ? PRINT_WALL : WALL_T, lw0 = DETAIL ? 0.03 : 0.05;
     // Y squeezes what sits inside the wall (door leaves, bars, a lock) in step with a thin Print wall: 1 at the 0.20 the art was drawn for, and everywhere outside Print.
     const Y = PRINT ? T / 0.20 : 1, A = lv ? printReach(lv, e.side, e.x, e.y, false, T) : T / 2, B = lv ? printReach(lv, e.side, e.x + (e.side === "n" ? 1 : 0), e.y + (e.side === "w" ? 1 : 0), true, T) : T / 2;
-    const seg = (a, b) => {
+    const seg = (a: number, b: number) => {
       if (SKETCH) return;
       c.fillStyle = pal.wall;
       if (!PRINT) { c.fillRect(a, -T / 2, b - a, T); return; }
@@ -1524,7 +1571,7 @@ const Render2D = (() => {
       c.fillRect(l, t, Math.max(1, Math.round(Math.max(p[0], q[0])) - l), Math.max(1, Math.round(Math.max(p[1], q[1])) - t));
       c.restore();
     };
-    const ridge = (a, b) => { if (!SKETCH && !PRINT && DETAIL) { c.fillStyle = "rgba(255,255,255,.11)"; c.fillRect(a, -T * 0.17, b - a, T * 0.34); } };
+    const ridge = (a: number, b: number) => { if (!SKETCH && !PRINT && DETAIL) { c.fillStyle = "rgba(255,255,255,.11)"; c.fillRect(a, -T * 0.17, b - a, T * 0.34); } };
     c.lineWidth = lw0; c.lineJoin = "round";
     if (e.type === "wall") { seg(-A, 1 + B); ridge(-A, 1 + B); } else if (e.type === "secret") {
       seg(-A, 1 + B); ridge(-A, 1 + B);
@@ -1567,7 +1614,7 @@ const Render2D = (() => {
           for (let i = 0; i < 7; i++) rect(c, 0.17 + i * 0.1, -0.07 * Y, 0.04, 0.14 * Y, bm[1], INK);
         }
       } else if (v === "curtain") { // a hanging cloth: wavy folds on a rod; open, it is bunched to one side
-        const cloth = PRINT || SKETCH ? pal.door : "#8a2f3d", fold = (x0, x1, n, amp, w) => {
+        const cloth = PRINT || SKETCH ? pal.door : "#8a2f3d", fold = (x0: number, x1: number, n: number, amp: number, w: number) => {
           const step = (x1 - x0) / n, path = () => { c.beginPath(); c.moveTo(x0, 0); for (let i = 0; i < n; i++) c.quadraticCurveTo(x0 + step * (i + 0.5), i % 2 ? amp : -amp, x0 + step * (i + 1), 0); };
           c.lineCap = "round"; path(); c.lineWidth = w + 0.025; c.strokeStyle = INK; c.stroke();
           path(); c.lineWidth = w; c.strokeStyle = cloth; c.stroke();
@@ -1596,15 +1643,15 @@ const Render2D = (() => {
     }
     c.restore();
   }
-  function strokeEdges(c, edges, color, width) {
+  function strokeEdges(c: Ctx, edges: EdgeAt[], color: string, width: number) {
     c.strokeStyle = color; c.lineWidth = width; c.lineCap = "round";
     c.beginPath();
     for (const e of edges) { c.moveTo(e.x, e.y); if (e.side === "n") c.lineTo(e.x + 1, e.y); else c.lineTo(e.x, e.y + 1); }
     c.stroke(); c.lineCap = "butt";
   }
   /** Parchment walls: one wobbly ink path. Vertices share their jitter so runs join up. */
-  function inkWalls(c, segs, width, seed) {
-    const J = (x, y, k) => (hash(x * 3 + 11, y * 3 + 5, seed + k) - 0.5) * 0.07;
+  function inkWalls(c: Ctx, segs: EdgeAt[], width: number, seed: number) {
+    const J = (x: number, y: number, k: number) => (hash(x * 3 + 11, y * 3 + 5, seed + k) - 0.5) * 0.07;
     c.beginPath();
     for (const e of segs) {
       const dx = e.side === "n" ? 1 : 0, dy = 1 - dx;
@@ -1618,7 +1665,7 @@ const Render2D = (() => {
   }
 
   /* ---- objects ---- */
-  function objectFrame(c, o) { const [ew, eh] = effSize(o); c.translate(o.x + ew / 2, o.y + eh / 2); c.rotate((o.rotation || 0) * Math.PI / 180); c.translate(-o.w / 2, -o.h / 2); }
+  function objectFrame(c: Ctx, o: ObjectBox) { const [ew, eh] = effSize(o); c.translate(o.x + ew / 2, o.y + eh / 2); c.rotate((o.rotation || 0) * Math.PI / 180); c.translate(-o.w / 2, -o.h / 2); }
   /* The kit's redrawn objects cost several clipped strokes each, so each look is drawn once into a small canvas and reused. Every draw of a look goes through that copy, the first one too:
      a look drawn into its own clear canvas and then blitted is not exactly the pixels of the same look drawn straight onto the map, because the browser blends each stroke with what is
      already under it and dithers gradients by position. Most pixels that differ do so by a grey level or two, and a few by far more. One look then has one set of pixels, wherever it
@@ -1639,24 +1686,24 @@ const Render2D = (() => {
   ["dragon_eggs", "great_skull", "portrait", "dust_sheet", "grand_stair", "tall_clock", "harpsichord", "candelabra", "beached_hull", "contraband", "figurehead", "wind_bent_tree", "floating_rock", "mooring_post", "giant_table", "giant_chair", "giant_bed", "giant_tankard", "giant_hearth", "moonbloom", "wisp_light", "living_arch", "briar_throne", "plank_cot", "bucket", "key_rack", "stocks", "great_lamp", "signal_bell", "lobster_pots", "telescope", "coral", "kelp", "giant_clam", "fallen_column"].forEach((id) => KIT_ICONS.add(id));
   // #46 lane B (objects for existing settings)
   ["sluice_wheel", "pump_cylinder", "outfall_pipe"].forEach((id) => KIT_ICONS.add(id));
-  let kitCache = new Map(), kitPx = 0, kitPass = 0, kitKeep = 0, kitSig = "", kitFull = -1, kitBuilt = 0, kitOff = false, kitDirect = false, kitSharp = false, kitProbe = false, kitEdge = 0;
+  let kitCache = new Map<string, KitEntry>(), kitPx = 0, kitPass = 0, kitKeep = 0, kitSig = "", kitFull = -1, kitBuilt = 0, kitOff = false, kitDirect = false, kitSharp = false, kitProbe = false, kitEdge = 0;
   const KIT_PAD = 0.2; // cells of margin (and 2 more pixels) around the object's box in its copy. Measured for every kit icon, style, quarter turn and Parchment pen setting at 5 to 320 px a cell, at its own size and at 3x3: none draws more than 0.05 cell plus 2 pixels past its box (17 px at 320 px a cell; up to 18 px a cell, at most 2 px)
   const KIT_CAP = 12e6, KIT_MAX = 600, KIT_BIG = 160000; // pixels of copies kept (at most about 48 MB), looks kept, and the largest copy (so at least 75 of the largest fit). Measured with 88 kit objects (before the reeds, ladder and stairs_up left the set, which can only lower it), a 2880 x 1800 screen at 256 device px a cell over the forest sample in Parchment holds 8.4 million pixels of looks; at 128 px a cell and below, under 4 million
   /** Test hooks: icons (the kit's object ids), stats (entries, pixels, and built: copies drawn since clear, kept or not), clear, and off (true: build a fresh copy for every draw and keep none; probe(true) counts the copies built since then that have ink in their outermost pixel ring, which means the margin may have cropped the object; edgeHits() reads the count). */
-  const kitCacheTools = { icons: () => [...KIT_ICONS], stats: () => ({ entries: kitCache.size, pixels: kitPx, built: kitBuilt }), clear() { kitCache = new Map(); kitPx = 0; kitBuilt = 0; kitFull = -1; }, off(v) { kitOff = !!v; }, probe(v) { kitProbe = !!v; kitEdge = 0; }, edgeHits: () => kitEdge };
+  const kitCacheTools = { icons: () => [...KIT_ICONS], stats: () => ({ entries: kitCache.size, pixels: kitPx, built: kitBuilt }), clear() { kitCache = new Map(); kitPx = 0; kitBuilt = 0; kitFull = -1; }, off(v?: boolean) { kitOff = !!v; }, probe(v?: boolean) { kitProbe = !!v; kitEdge = 0; }, edgeHits: () => kitEdge };
   /** Room to keep one more look of n pixels? When the cache is full, drops the oldest looks drawn before pass kitKeep until it fits. */
-  function kitRoom(n) {
+  function kitRoom(n: number) {
     const fits = () => kitPx + n <= KIT_CAP && kitCache.size < KIT_MAX;
     if (fits()) return true;
     if (kitFull === kitPass) return false; // this pass already found nothing left to drop
-    for (const [k, v] of kitCache) if (v.pass < kitKeep) { kitCache.delete(k); kitPx -= v.n; if (fits()) return true; }
+    for (const [k, v] of kitCache) if (v.pass! < kitKeep) { kitCache.delete(k); kitPx -= v.n!; if (fits()) return true; }
     kitFull = kitPass; return false;
   }
   const KIT_KMIN = 0.35; // the smallest scale for a creature's figure; a 4 x 4 token at ZOOM_MAX (128 css px a cell) and device pixel ratio 2 needs 0.39
   /** A look's copy at the map's scale and turn: the object's box and KIT_PAD, or with disc, the circle of that radius at the box's centre that the look is clipped to.
       Over KIT_BIG pixels it is null (drawn straight), except with cap (a creature's figure on a live frame): that is copied at the scale k under 1 that fits,
       and blitted up; under KIT_KMIN it is null too. */
-  function kitCopy(icon, w, h, a, b, cc, d, lw, disc, cap) {
+  function kitCopy(icon: IconFn, w: number, h: number, a: number, b: number, cc: number, d: number, lw: number, disc?: number, cap?: boolean): KitBuilt | null {
     const pad = KIT_PAD, px = 2, xs = disc ? [w / 2 - disc, w / 2 + disc] : [-pad, w + pad], ys = disc ? [h / 2 - disc, h / 2 + disc] : [-pad, h + pad];
     let k = 1, tx, ty, W, H;
     for (let pass = 0; ; pass++) {
@@ -1669,7 +1716,7 @@ const Render2D = (() => {
       k = Math.sqrt(KIT_BIG / (W * H)) * 0.97; if (k < KIT_KMIN) return null;
     }
     const cv = document.createElement("canvas"); cv.width = W; cv.height = H; kitBuilt++;
-    const g = cv.getContext("2d"); g.setTransform(a * k, b * k, cc * k, d * k, tx, ty);
+    const g = cv.getContext("2d")!; g.setTransform(a * k, b * k, cc * k, d * k, tx, ty);
     g.lineWidth = lw; g.lineJoin = "round"; g.lineCap = "round"; // what drawObject sets before it calls an icon
     icon(g, w, h);
     if (kitProbe) { // test hook: a copy whose outer pixel ring holds ink may have been cropped
@@ -1686,14 +1733,14 @@ const Render2D = (() => {
     return { cv, tx, ty, k, r };
   }
   /** Draws a look from the cache (or straight). */
-  function drawKitIcon(c, icon, name, o) {
+  function drawKitIcon(c: Ctx, icon: IconFn, name: string, o: KitIconOpts) {
     const M = c.getTransform(), a = M.a, b = M.b, cc = M.c, d = M.d, rel = 1e-6 * (Math.abs(a) + Math.abs(b) + Math.abs(cc) + Math.abs(d));
     if (kitDirect || !((Math.abs(b) < rel && Math.abs(cc) < rel) || (Math.abs(a) < rel && Math.abs(d) < rel))) { icon(c, o.w, o.h); return; }
     const e = Math.round(M.e), f = Math.round(M.f), w = o.w, h = o.h;
     if (SKETCH) SEED = Math.floor(Math.abs(SEED)) % 8;
     const cap = o.cap && !kitSharp; // an export keeps a creature's figure sharp, under its own key
     const key = [o.cap && !cap ? name + "!" : name, PRINT ? 3 : SKETCH ? 1 : PAINT ? 2 : 0, INK, PAPER[0], PAPER[1], PAPER[2], DETAIL ? 1 : 0, w, h, o.rotation || 0, Math.round(a * 1e3), Math.round(b * 1e3), Math.round(cc * 1e3), Math.round(d * 1e3), SKETCH ? SEED : 0].join("|");
-    let ent = kitOff ? undefined : kitCache.get(key);
+    let ent: KitEntry | undefined = kitOff ? undefined : kitCache.get(key);
     if (!ent) {
       ent = kitCopy(icon, w, h, a, b, cc, d, c.lineWidth, o.disc, cap) || { cv: null };
       ent.n = ent.cv ? ent.cv.width * ent.cv.height : 0;
@@ -1704,29 +1751,29 @@ const Render2D = (() => {
     const k = ent.k;
     c.save(); c.setTransform(1, 0, 0, 1, 0, 0); c.globalAlpha = o.alpha == null ? 1 : o.alpha;
     // default smoothing: imageSmoothingQuality "high" tripled the cost of a big blit on a software canvas
-    const r = ent.r;
+    const r = ent.r!;
     if (k >= 1) c.drawImage(ent.cv, e - ent.tx, f - ent.ty);
     else if (r[2] > r[0]) c.drawImage(ent.cv, r[0], r[1], r[2] - r[0], r[3] - r[1], e - (ent.tx - r[0]) / k, f - (ent.ty - r[1]) / k, (r[2] - r[0]) / k, (r[3] - r[1]) / k);
     c.restore();
   }
-  function drawObject(c, o, alpha) {
+  function drawObject(c: Ctx, o: ObjectBox, alpha?: number | null) {
     const entry = CATALOG_BY_ID[o.typeId], a = (o.rotation || 0) * Math.PI / 180, name = entry ? entry.icon2d : "unknown";
     LX = 0.707 * (Math.cos(a) + Math.sin(a)); LY = 0.707 * (Math.cos(a) - Math.sin(a)); // the kit's light stays top left on screen when the object turns
     SEED = o.x * 13 + o.y * 29 + 3;
-    if (entry && entry.creature) { drawCreature(c, o, entry, alpha); return; }
+    if (entry && entry.creature) { drawCreature(c, o, entry as CreatureEntry, alpha); return; }
     c.save(); objectFrame(c, o);
     c.lineWidth = DETAIL ? 0.045 : 0.075; c.lineJoin = "round"; c.lineCap = "round"; c.globalAlpha = alpha == null ? 1 : alpha;
     const icon = ICONS[name] || ICONS.unknown;
-    if (KIT_ICONS.has(name) && ICONS[name] && (alpha == null || alpha === 1) && c.getTransform) drawKitIcon(c, icon, name, o); else icon(c, o.w, o.h);
+    if (KIT_ICONS.has(name) && ICONS[name] && (alpha == null || alpha === 1) && (c as Partial<Ctx>).getTransform) drawKitIcon(c, icon, name, o); else icon(c, o.w, o.h);
     c.restore();
   }
   // Soft shadows (tactical): the same shape drawn in a few growing, faint layers, so the edge fades out instead of stopping.
   // Where the layers overlap the core darkens to about the old hard shadow's strength.
   const FEATHER = 5;
-  function featherFill(c, alpha, spread, drawPath) {
+  function featherFill(c: Ctx, alpha: number, spread: number, drawPath: (spread: number) => void) {
     for (let k = 0; k < FEATHER; k++) { c.beginPath(); drawPath(spread * (1 - k / FEATHER)); c.fillStyle = "rgba(0,0,0," + alpha + ")"; c.fill(); }
   }
-  function drawShadow(c, o) {
+  function drawShadow(c: Ctx, o: ObjectBox) {
     const entry = CATALOG_BY_ID[o.typeId], sh = shadowOf(o);
     if (sh == null) return;
     const ht = (entry.sprite3d && entry.sprite3d.height) || 0.4, off = 0.05 + 0.11 * ht, spread = 0.05 + 0.1 * ht;
@@ -1740,24 +1787,24 @@ const Render2D = (() => {
   }
 
   /* ---- light ---- */
-  function lightPolygon(level, x, y, r) {
+  function lightPolygon(level: Level, x: number, y: number, r: number) {
     if (!getCell(level, Math.floor(x), Math.floor(y))) return null;
-    const pts = [], N = 180;
+    const pts: number[] = [], N = 180;
     for (let i = 0; i < N; i++) { const a = i / N * TAU + 0.0123, dx = Math.cos(a), dy = Math.sin(a), d = castRay(level, x, y, dx, dy, r); pts.push(x + dx * d, y + dy * d); }
     return pts;
   }
-  const lightCentre = (o) => { const [ew, eh] = effSize(o); return [o.x + ew / 2 + 0.013, o.y + eh / 2 + 0.017]; };
+  const lightCentre = (o: MapObject) => { const [ew, eh] = effSize(o); return [o.x + ew / 2 + 0.013, o.y + eh / 2 + 0.017]; };
 
   /* ---- paper texture for parchment (a seamless tile, built once per paper colour) ---- */
-  const papers = new Map();
-  function paperTile(hex) {
+  const papers = new Map<string, HTMLCanvasElement>();
+  function paperTile(hex: string) {
     let t = papers.get(hex);
     if (t) return t;
     const S = 256; t = document.createElement("canvas"); t.width = t.height = S;
-    const c = t.getContext("2d"), [pr, pg, pb] = rgbOf(hex);
+    const c = t.getContext("2d")!, [pr, pg, pb] = rgbOf(hex);
     c.fillStyle = hex; c.fillRect(0, 0, S, S);
     let seed = 7; const rnd = () => { seed = (Math.imul(seed, 1664525) + 1013904223) | 0; return (seed >>> 0) / 4294967296; };
-    const wrap = (fn) => { for (const ox of [-S, 0, S]) for (const oy of [-S, 0, S]) { c.save(); c.translate(ox, oy); fn(); c.restore(); } };
+    const wrap = (fn: () => void) => { for (const ox of [-S, 0, S]) for (const oy of [-S, 0, S]) { c.save(); c.translate(ox, oy); fn(); c.restore(); } };
     for (let i = 0; i < 26; i++) { // soft stains
       const x = rnd() * S, y = rnd() * S, r = 20 + rnd() * 60, dark = rnd() < 0.6, a = 0.03 + rnd() * 0.05;
       wrap(() => { const g = c.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, dark ? "rgba(120,90,50," + a + ")" : "rgba(255,250,235," + a * 1.4 + ")"); g.addColorStop(1, "rgba(0,0,0,0)"); c.fillStyle = g; c.fillRect(x - r, y - r, r * 2, r * 2); });
@@ -1774,34 +1821,34 @@ const Render2D = (() => {
     return t;
   }
   /** Fill the whole canvas behind the level. Parchment paper pans with the map. */
-  function drawBackground(c, W, H, scene) {
+  function drawBackground(c: Ctx, W: number, H: number, scene: Scene) {
     const setting = getSetting(scene.map.settingId), style = styleOf(scene.styleId), pal = style.palette(setting);
     c.setTransform(1, 0, 0, 1, 0, 0); c.globalAlpha = 1; c.globalCompositeOperation = "source-over";
     if (!style.sketch) { c.fillStyle = pal.outside; c.fillRect(0, 0, W, H); return; }
     const ox = ((Math.round(scene.originX) % 256) + 256) % 256, oy = ((Math.round(scene.originY) % 256) + 256) % 256;
-    c.save(); c.translate(ox - 256, oy - 256); c.fillStyle = c.createPattern(paperTile(pal.paper), "repeat"); c.fillRect(0, 0, W + 512, H + 512); c.restore();
+    c.save(); c.translate(ox - 256, oy - 256); c.fillStyle = c.createPattern(paperTile(pal.paper), "repeat")!; c.fillRect(0, 0, W + 512, H + 512); c.restore();
   }
 
   /* ---- generated textures for the Painted style: a 256 px tile covers 4 cells and wraps seamlessly ---- */
-  function vnoise(x, y, per, s) { const xi = Math.floor(x), yi = Math.floor(y), fx = x - xi, fy = y - yi, u = fx * fx * (3 - 2 * fx), v = fy * fy * (3 - 2 * fy), w = (a, b) => hash(((a % per) + per) % per, ((b % per) + per) % per, s); return (w(xi, yi) * (1 - u) + w(xi + 1, yi) * u) * (1 - v) + (w(xi, yi + 1) * (1 - u) + w(xi + 1, yi + 1) * u) * v; }
-  function fbm(u, v, s, sx, sy) { let a = 0, amp = 0.5, f = 4; for (let k = 0; k < 4; k++) { a += vnoise(u * f * (sx || 1), v * f * (sy || 1), f * Math.max(sx || 1, sy || 1), s + k) * amp; amp *= 0.5; f *= 2; } return a / 0.9375; }
-  const TEXNAME = { stone: "stone", cobblestone: "cobble", dirt: "dirt", grass: "grass", wood_planks: "wood", water: "water", mud: "mud", rubble: "rubble", shallows: "shallows", swamp: "swamp",
-    sand: "sand", snow: "snow", ice: "ice", marble: "marble", tile: "tile", carpet: "carpet", brick: "brick", gravel: "gravel", moss: "moss", basalt: "basalt", ash: "ash", farmland: "farmland", cave: "cave", leaves: "leaves", straw: "straw" }, paintTex = {};
+  function vnoise(x: number, y: number, per: number, s: number) { const xi = Math.floor(x), yi = Math.floor(y), fx = x - xi, fy = y - yi, u = fx * fx * (3 - 2 * fx), v = fy * fy * (3 - 2 * fy), w = (a: number, b: number) => hash(((a % per) + per) % per, ((b % per) + per) % per, s); return (w(xi, yi) * (1 - u) + w(xi + 1, yi) * u) * (1 - v) + (w(xi, yi + 1) * (1 - u) + w(xi + 1, yi + 1) * u) * v; }
+  function fbm(u: number, v: number, s: number, sx?: number, sy?: number) { let a = 0, amp = 0.5, f = 4; for (let k = 0; k < 4; k++) { a += vnoise(u * f * (sx || 1), v * f * (sy || 1), f * Math.max(sx || 1, sy || 1), s + k) * amp; amp *= 0.5; f *= 2; } return a / 0.9375; }
+  const TEXNAME: Record<string, string> = { stone: "stone", cobblestone: "cobble", dirt: "dirt", grass: "grass", wood_planks: "wood", water: "water", mud: "mud", rubble: "rubble", shallows: "shallows", swamp: "swamp",
+    sand: "sand", snow: "snow", ice: "ice", marble: "marble", tile: "tile", carpet: "carpet", brick: "brick", gravel: "gravel", moss: "moss", basalt: "basalt", ash: "ash", farmland: "farmland", cave: "cave", leaves: "leaves", straw: "straw" }, paintTex: Record<string, HTMLCanvasElement> = {};
   // Simple painted floors: [base colour, noise strength, kind of marks]
-  const PSPEC = { sand: ["#d6c08a", 0.22, "dots"], snow: ["#e6edf3", 0.12, "dots"], ice: ["#b5d9ea", 0.2, "cracks"], marble: ["#d6d2ca", 0.14, "veins"], tile: ["#b7a288", 0.2, "check"], carpet: ["#96383d", 0.26, "weave"],
+  const PSPEC: Record<string, [string, number, string]> = { sand: ["#d6c08a", 0.22, "dots"], snow: ["#e6edf3", 0.12, "dots"], ice: ["#b5d9ea", 0.2, "cracks"], marble: ["#d6d2ca", 0.14, "veins"], tile: ["#b7a288", 0.2, "check"], carpet: ["#96383d", 0.26, "weave"],
     brick: ["#a06450", 0.26, "brick"], gravel: ["#a39d92", 0.3, "pebbles"], moss: ["#6c8c4e", 0.5, "blades"], basalt: ["#4d4a50", 0.4, "cracks"], ash: ["#8b8682", 0.3, "dots"], farmland: ["#86603c", 0.3, "furrow"],
     cave: ["#7b746c", 0.44, "pebbles"], leaves: ["#8a6a3a", 0.3, "leaf"], straw: ["#c9ab54", 0.3, "straw"] };
-  function paintTexture(name) {
+  function paintTexture(name: string) {
     if (paintTex[name]) return paintTex[name];
-    const S = 256, cv = document.createElement("canvas"); cv.width = cv.height = S; const c = cv.getContext("2d", { willReadFrequently: true });
+    const S = 256, cv = document.createElement("canvas"); cv.width = cv.height = S; const c = cv.getContext("2d", { willReadFrequently: true })!;
     let seed = name.length * 7 + 3; const rnd = () => { seed = (Math.imul(seed, 1664525) + 1013904223) | 0; return (seed >>> 0) / 4294967296; };
-    const wrap = (fn) => { for (const ox of [-S, 0, S]) for (const oy of [-S, 0, S]) { c.save(); c.translate(ox, oy); fn(); c.restore(); } };
+    const wrap = (fn: () => void) => { for (const ox of [-S, 0, S]) for (const oy of [-S, 0, S]) { c.save(); c.translate(ox, oy); fn(); c.restore(); } };
     let amt = 0.3, sx = 1, sy = 1;
     if (name === "stone") {
       c.fillStyle = "#4b4e55"; c.fillRect(0, 0, S, S);
       for (let y = 0; y < 4; y++) for (let x = 0; x < 4; x++) {
         const k = mix("#8b9098", "#a3a59f", rnd()), halves = rnd() < 0.3, vert = rnd() < 0.5;
-        const slab = (px, py, w, h) => { c.fillStyle = mix(k, "#000000", rnd() * 0.12); c.fillRect(px + 1.5, py + 1.5, w - 3, h - 3); c.fillStyle = "rgba(255,255,255,.1)"; c.fillRect(px + 1.5, py + 1.5, w - 3, 1.5); c.fillStyle = "rgba(0,0,0,.16)"; c.fillRect(px + 1.5, py + h - 3, w - 3, 1.5); };
+        const slab = (px: number, py: number, w: number, h: number) => { c.fillStyle = mix(k, "#000000", rnd() * 0.12); c.fillRect(px + 1.5, py + 1.5, w - 3, h - 3); c.fillStyle = "rgba(255,255,255,.1)"; c.fillRect(px + 1.5, py + 1.5, w - 3, 1.5); c.fillStyle = "rgba(0,0,0,.16)"; c.fillRect(px + 1.5, py + h - 3, w - 3, 1.5); };
         if (!halves) slab(x * 64, y * 64, 64, 64); else if (vert) { slab(x * 64, y * 64, 32, 64); slab(x * 64 + 32, y * 64, 32, 64); } else { slab(x * 64, y * 64, 64, 32); slab(x * 64, y * 64 + 32, 64, 32); }
       }
       c.strokeStyle = "rgba(20,20,26,.4)"; c.lineWidth = 1;
@@ -1846,22 +1893,22 @@ const Render2D = (() => {
     if (amt) { const img = c.getImageData(0, 0, S, S), d = img.data; for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) { const k = 1 + (fbm(x / S, y / S, seed & 255, sx, sy) - 0.5) * amt * 2 + (hash(x, y, 9) - 0.5) * 0.06, i = (y * S + x) * 4; d[i] *= k; d[i + 1] *= k; d[i + 2] *= k; } c.putImageData(img, 0, 0); }
     return (paintTex[name] = cv);
   }
-  function paintPattern(c, name) { const p = c.createPattern(paintTexture(name), "repeat"); p.setTransform(new DOMMatrix([4 / 256, 0, 0, 4 / 256, 0, 0])); return p; }
+  function paintPattern(c: Ctx, name: string) { const p = c.createPattern(paintTexture(name), "repeat")!; p.setTransform(new DOMMatrix([4 / 256, 0, 0, 4 / 256, 0, 0])); return p; }
 
   /* ---- the static level: everything except the background and the overlay ---- */
-  function renderLevel(c, scene, clip) {
+  function renderLevel(c: Ctx, scene: Scene, clip: Clip) {
     const { map, level, pxPerCell: z, originX: ox, originY: oy } = scene, dpr = scene.dpr || 1;
     const sig = scene.styleId + "|" + z + "|" + dpr + "|" + map.settingId; // one pass of the kit icon cache; the last pass's looks stay safe when this one draws the same way
     kitPass++; kitKeep = sig === kitSig ? kitPass - 1 : kitPass; kitSig = sig;
     const setting = getSetting(map.settingId), style = styleOf(scene.styleId), pal = style.palette(setting), sk = !!style.sketch, pt = !!style.paint, WT = pt ? 0.2 : WALL_T;
     usePen(style, pal); DETAIL = z >= 18 * dpr; PRINT_LV = level;
-    const sx = (x) => Math.round(ox + x * z), sy = (y) => Math.round(oy + y * z);
+    const sx = (x: number) => Math.round(ox + x * z), sy = (y: number) => Math.round(oy + y * z);
     const world = () => c.setTransform(z, 0, 0, z, ox, oy), device = () => c.setTransform(1, 0, 0, 1, 0, 0);
     const pad = clip.pad || 0; // cells drawn beyond the clip (a repaint): what a neighbouring cell draws or shares across the clip's edge, such as a grid line, must be drawn again
     const x0 = clamp(Math.floor((clip.x - ox) / z) - pad, 0, level.width), x1 = clamp(Math.ceil((clip.x + clip.w - ox) / z) + pad, 0, level.width);
     const y0 = clamp(Math.floor((clip.y - oy) / z) - pad, 0, level.height), y1 = clamp(Math.ceil((clip.y + clip.h - oy) / z) + pad, 0, level.height);
-    const near = (ax0, ay0, ax1, ay1, pad) => ax1 + pad >= x0 && ax0 - pad <= x1 && ay1 + pad >= y0 && ay0 - pad <= y1;
-    const cellAt = (x, y) => (x >= 0 && y >= 0 && x < level.width && y < level.height ? level.cells[y][x] : null);
+    const near = (ax0: number, ay0: number, ax1: number, ay1: number, pad: number) => ax1 + pad >= x0 && ax0 - pad <= x1 && ay1 + pad >= y0 && ay0 - pad <= y1;
+    const cellAt = (x: number, y: number): Cell | null => (x >= 0 && y >= 0 && x < level.width && y < level.height ? level.cells[y][x] : null);
     const px1 = dpr / z;
     device(); c.globalAlpha = 1; c.globalCompositeOperation = "source-over"; c.setLineDash([]);
     if (PRINT) {
@@ -1886,7 +1933,7 @@ const Render2D = (() => {
 
     // 1. floor fills in device pixels (no seams)
     if (pt) { // one textured fill per terrain
-      world(); const byT = {};
+      world(); const byT: Record<string, number[]> = {};
       if (x0 > 0 || y0 > 0 || x1 < level.width || y1 < level.height) { // a repaint: fill the terrains in the order a whole-level draw does (their edges overlap by a hair, so the order shows)
         for (let y = 0; y < level.height; y++) for (let x = 0; x < level.width; x++) { const cl = level.cells[y][x]; if (cl && !byT[cl.terrainId]) byT[cl.terrainId] = []; }
       }
@@ -1907,8 +1954,8 @@ const Render2D = (() => {
     world();
     // 2. soft terrains bleed over their neighbours
     if (z >= 8 * dpr && !pt && !PRINT) {
-      const grads = {};
-      const bleed = (x, y, side, flip, b, hx, hy) => {
+      const grads: Record<string, CanvasGradient> = {};
+      const bleed = (x: number, y: number, side: EdgeSide, flip: boolean, b: Cell, hx: number, hy: number) => {
         const hex = col(terrainColor(b.terrainId)), a = sk ? 0.4 : 0.85;
         const g = grads[hex] || (grads[hex] = (() => { const gr = c.createLinearGradient(0, 0, 0, 0.3); gr.addColorStop(0, rgba(hex, a)); gr.addColorStop(1, rgba(hex, 0)); return gr; })());
         sideFrame(c, x, y, side, flip, () => {
@@ -1922,7 +1969,7 @@ const Render2D = (() => {
         const a = level.cells[y][x];
         if (!a) continue;
         const ra = (TERRAIN_BY_ID[a.terrainId] || {}).blend || 0;
-        const test = (nx, ny, ex, ey, side, flip, k) => {
+        const test = (nx: number, ny: number, ex: number, ey: number, side: EdgeSide, flip: boolean, k: number) => {
           const b = cellAt(nx, ny), rb = b ? (TERRAIN_BY_ID[b.terrainId] || {}).blend || 0 : 0;
           if (b && rb > ra && b.terrainId !== a.terrainId && !getEdge(level, ex, ey, side)) bleed(ex, ey, side, flip, b, x * 4 + k, y);
         };
@@ -1950,7 +1997,7 @@ const Render2D = (() => {
     // 4. tactical depth: darker floor along wall bases and at drops into empty space
     if (!sk && !PRINT) {
       const g = c.createLinearGradient(0, 0, 0, 0.3); g.addColorStop(0, "rgba(0,0,0," + (pt ? 0.5 : 0.3) + ")"); g.addColorStop(1, "rgba(0,0,0,0)");
-      const strip = (x, y, side, flip) => sideFrame(c, x, y, side, flip, () => { c.fillStyle = g; c.fillRect(0, 0, 1, 0.3); });
+      const strip = (x: number, y: number, side: EdgeSide, flip: boolean) => sideFrame(c, x, y, side, flip, () => { c.fillStyle = g; c.fillRect(0, 0, 1, 0.3); });
       for (const e of edgesNear) {
         if (e.type === "door" && e.state === "open") continue;
         if (e.side === "n") { if (cellAt(e.x, e.y)) strip(e.x, e.y, "n", false); if (cellAt(e.x, e.y - 1)) strip(e.x, e.y, "n", true); } else { if (cellAt(e.x - 1, e.y)) strip(e.x, e.y, "w", false); if (cellAt(e.x, e.y)) strip(e.x, e.y, "w", true); }
@@ -1972,7 +2019,7 @@ const Render2D = (() => {
       } else {
         device();
         const lw = Math.max(1, Math.round(dpr)), half = (lw % 2) / 2;
-        c.lineWidth = lw; c.strokeStyle = pal.gridEmpty; c.beginPath();
+        c.lineWidth = lw; c.strokeStyle = pal.gridEmpty!; c.beginPath();
         for (let x = x0; x <= x1; x++) { c.moveTo(sx(x) + half, sy(y0)); c.lineTo(sx(x) + half, sy(y1)); }
         for (let y = y0; y <= y1; y++) { c.moveTo(sx(x0), sy(y) + half); c.lineTo(sx(x1), sy(y) + half); }
         c.stroke();
@@ -2022,8 +2069,8 @@ const Render2D = (() => {
     } else if (!sk && !PRINT) {
       // Each rectangle edge snaps to a whole device pixel, so no edge is part-covered: part-covered edges came out one level
       // different from one draw to the next in the PNG export check.
-      const nx = (x) => (Math.round(ox + x * z) - ox) / z, ny = (y) => (Math.round(oy + y * z) - oy) / z;
-      const box = (l, t, w, h) => c.rect(nx(l), ny(t), nx(l + w) - nx(l), ny(t + h) - ny(t));
+      const nx = (x: number) => (Math.round(ox + x * z) - ox) / z, ny = (y: number) => (Math.round(oy + y * z) - oy) / z;
+      const box = (l: number, t: number, w: number, h: number) => c.rect(nx(l), ny(t), nx(l + w) - nx(l), ny(t + h) - ny(t));
       featherFill(c, 0.06, 0.07, (g) => {
         for (const e of edgesNear) {
           if (e.type === "door" && e.state === "open") continue;
@@ -2033,7 +2080,7 @@ const Render2D = (() => {
       });
     }
     // 8. objects on the floor, then light, then standing objects with their shadows
-    const ov = scene.overlay || {}, byLayer = [[], [], []];
+    const ov = scene.overlay || {}, byLayer: MapObject[][] = [[], [], []];
     for (const o of level.objects) { const [ew, eh] = effSize(o); if (near(o.x, o.y, o.x + ew, o.y + eh, 1)) byLayer[objectLayer(o)].push(o); }
     for (const o of byLayer[0]) drawObject(c, o, 1);
     if (!PRINT && scene.showLight !== false) {
@@ -2060,7 +2107,7 @@ const Render2D = (() => {
     if (PRINT) {
       // Snap both edges of the ink to device pixels, including where two walls meet. A wall is never less than one pixel thick.
       device(); c.fillStyle = "#000000";
-      const wall = (x, y, west) => {
+      const wall = (x: number, y: number, west: boolean) => {
         const side = west ? "w" : "n", hw = printThick(level, x, y, side) / 2;
         const a = printReach(level, side, x, y, false, hw * 2), b = printReach(level, side, west ? x : x + 1, west ? y + 1 : y, true, hw * 2);
         if (west) { const l = sx(x - hw), t = sy(y - a); c.fillRect(l, t, Math.max(1, sx(x + hw) - l), sy(y + 1 + b) - t); }
@@ -2076,7 +2123,7 @@ const Render2D = (() => {
       }
       world();
     } else if (sk) {
-      const segs = edgesNear.filter((e) => !isArch(e)), thinSegs = [];
+      const segs = edgesNear.filter((e) => !isArch(e)), thinSegs: EdgeAt[] = [];
       for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
         if (!level.cells[y][x]) continue;
         if (!cellAt(x, y - 1) && !getEdge(level, x, y, "n")) thinSegs.push({ x, y, side: "n" });
@@ -2089,12 +2136,12 @@ const Render2D = (() => {
       inkWalls(c, segs, Math.max(0.11, 2 * px1), 1);
       c.globalAlpha = 0.45; inkWalls(c, segs, Math.max(0.04, px1), 9); c.globalAlpha = 1;
     } else if (pt) { // textured wall tops with a dark outline and a lit top-left lip
-      const ws = edgesNear.filter((e) => e.type === "wall" || e.type === "secret"), rects = (T, dx, dy) => { c.beginPath(); for (const e of ws) { if (e.side === "n") c.rect(e.x - T / 2 + dx, e.y - T / 2 + dy, 1 + T, T); else c.rect(e.x - T / 2 + dx, e.y - T / 2 + dy, T, 1 + T); } };
+      const ws = edgesNear.filter((e) => e.type === "wall" || e.type === "secret"), rects = (T: number, dx: number, dy: number) => { c.beginPath(); for (const e of ws) { if (e.side === "n") c.rect(e.x - T / 2 + dx, e.y - T / 2 + dy, 1 + T, T); else c.rect(e.x - T / 2 + dx, e.y - T / 2 + dy, T, 1 + T); } };
       c.strokeStyle = "rgba(15,12,10,.9)"; c.lineWidth = 0.035; rects(WT, 0, 0); c.stroke(); c.fillStyle = paintPattern(c, "walltop"); rects(WT - 0.035, 0, 0); c.fill();
       c.save(); rects(WT, 0, 0); c.clip(); c.fillStyle = "rgba(0,0,0,.22)"; rects(WT, 0, 0); c.fill(); c.fillStyle = paintPattern(c, "walltop"); rects(WT, -0.035, -0.04); c.fill(); c.restore();
     } else {
       const hpx = 1.5 * px1, hw = WALL_T + hpx * 2, hl = 1 + WALL_T + hpx * 2, ho = WALL_T / 2 + hpx;
-      c.fillStyle = pal.wallHalo; c.beginPath();
+      c.fillStyle = pal.wallHalo!; c.beginPath();
       for (const e of edgesNear) { if (isArch(e)) continue; if (e.side === "n") c.rect(e.x - ho, e.y - ho, hl, hw); else c.rect(e.x - ho, e.y - ho, hw, hl); }
       c.fill();
       for (const e of edgesNear) if (e.type === "wall") drawEdge(c, e, pal);
@@ -2104,7 +2151,7 @@ const Render2D = (() => {
       const amb = level.lighting.ambient != null ? level.lighting.ambient : setting.lighting.ambient, pdark = clamp((0.8 - amb) * 1.25, 0, 0.62); // kept short of black so the DM can still read unlit rooms
       if (pdark > 0.05) {
         const m = document.createElement("canvas"); m.width = Math.max(1, Math.ceil(clip.w)); m.height = Math.max(1, Math.ceil(clip.h));
-        const mc = m.getContext("2d"); mc.setTransform(z, 0, 0, z, ox - clip.x, oy - clip.y);
+        const mc = m.getContext("2d")!; mc.setTransform(z, 0, 0, z, ox - clip.x, oy - clip.y);
         mc.fillStyle = "rgba(5,7,18," + pdark + ")"; mc.fillRect(0, 0, level.width, level.height); mc.globalCompositeOperation = "destination-out";
         for (const o of level.objects) {
           const li = (CATALOG_BY_ID[o.typeId] || {}).light; if (!li) continue;
@@ -2120,19 +2167,19 @@ const Render2D = (() => {
     for (const o of byLayer[2]) drawObject(c, o, 1);
     void ov;
     // 10. level frame
-    if (sk) { c.strokeStyle = pal.ink; SEED = 99; const f = (m, wd) => { c.lineWidth = Math.max(wd, px1); pathPts(c, [-m, -m, level.width + m, -m, level.width + m, level.height + m, -m, level.height + m], true, 3); c.stroke(); }; f(0.18, 0.05); f(0.3, 0.02); }
+    if (sk) { c.strokeStyle = pal.ink; SEED = 99; const f = (m: number, wd: number) => { c.lineWidth = Math.max(wd, px1); pathPts(c, [-m, -m, level.width + m, -m, level.width + m, level.height + m, -m, level.height + m], true, 3); c.stroke(); }; f(0.18, 0.05); f(0.3, 0.02); }
     else if (PRINT) c.restore();
-    else { device(); c.lineWidth = Math.max(1, Math.round(dpr)); c.strokeStyle = pal.border; c.strokeRect(sx(0) - 0.5, sy(0) - 0.5, sx(level.width) - sx(0) + 1, sy(level.height) - sy(0) + 1); }
+    else { device(); c.lineWidth = Math.max(1, Math.round(dpr)); c.strokeStyle = pal.border!; c.strokeRect(sx(0) - 0.5, sy(0) - 0.5, sx(level.width) - sx(0) + 1, sy(level.height) - sy(0) + 1); }
     device();
   }
 
   /* ---- overlay: selection, hover, previews, handles, labels. Redrawn every frame. ---- */
   /** The Measure tool's label, such as "35 ft · 7 squares" (a radius starts with "Radius "). */
-  function measureLabel(map, m) {
+  function measureLabel(map: RenderMap, m: { x0: number; y0: number; x1: number; y1: number; radius?: boolean }) {
     const sq = measureSquares(m.x0, m.y0, m.x1, m.y1), ft = measureFeet(sq, map.gridFeetPerCell);
     return (m.radius ? "Radius " : "") + ft + " ft · " + sq + (sq === 1 ? " square" : " squares");
   }
-  function drawOverlay(c, W, H, scene) {
+  function drawOverlay(c: Ctx, W: number, H: number, scene: Scene) {
     const { map, level, pxPerCell: z, originX: ox, originY: oy } = scene, dpr = scene.dpr || 1, ov = scene.overlay || {};
     const setting = getSetting(map.settingId), style = styleOf(scene.styleId), pal = style.palette(setting), sk = !!style.sketch;
     usePen(style, pal); DETAIL = z >= 18 * dpr; PRINT_LV = level;
@@ -2240,13 +2287,13 @@ const Render2D = (() => {
       c.font = (sk ? "italic 600 " : "600 ") + fs + "px " + (sk ? "'Iowan Old Style', Palatino, Georgia, serif" : "system-ui, -apple-system, 'Segoe UI', sans-serif");
       c.textAlign = "center"; c.textBaseline = "middle";
       const boxes = level.objects.map((o) => { const [ew, eh] = effSize(o); return { id: o.id, x: ox + o.x * z, y: oy + o.y * z, w: ew * z, h: eh * z }; });
-      const hits = (b, list, skip) => { let n = 0; for (const q of list) if (q.id !== skip && b.x < q.x + q.w && b.x + b.w > q.x && b.y < q.y + q.h && b.y + b.h > q.y) n++; return n; };
+      const hits = (b: LabelBox, list: LabelBox[], skip?: string) => { let n = 0; for (const q of list) if (q.id !== skip && b.x < q.x + q.w && b.x + b.w > q.x && b.y < q.y + q.h && b.y + b.h > q.y) n++; return n; };
       const labelled = level.objects.filter((o) => o.props && o.props.label).sort((a, b) => a.y - b.y || a.x - b.x);
       for (const o of labelled) {
-        const me = boxes.find((b) => b.id === o.id), tw = c.measureText(o.props.label).width + pad * 2, th = fs + pad * 1.4, g = 2 * dpr;
+        const me = boxes.find((b) => b.id === o.id)!, tw = c.measureText(o.props.label).width + pad * 2, th = fs + pad * 1.4, g = 2 * dpr;
         if (me.x + me.w < 0 || me.y + me.h < 0 || me.x > W || me.y > H) continue;
         const cands = [{ x: me.x + me.w / 2 - tw / 2, y: me.y + me.h + g }, { x: me.x + me.w / 2 - tw / 2, y: me.y - th - g }, { x: me.x + me.w + g, y: me.y + me.h / 2 - th / 2 }, { x: me.x - tw - g, y: me.y + me.h / 2 - th / 2 }];
-        let best = null, bestScore = 1e9;
+        let best: LabelBox = null!, bestScore = 1e9;
         for (const cd of cands) { const b = { x: cd.x, y: cd.y, w: tw, h: th }, score = hits(b, placed) * 10 + hits(b, boxes, o.id); if (score < bestScore) { best = b; bestScore = score; } if (!score) break; }
         placed.push(best);
         if (PRINT) { c.lineWidth = 4 * dpr; c.lineJoin = "round"; c.strokeStyle = "#ffffff"; c.strokeText(o.props.label, best.x + tw / 2, best.y + th / 2 + dpr * 0.5); c.fillStyle = "#0a0a0a"; }
@@ -2258,20 +2305,20 @@ const Render2D = (() => {
   }
 
   /** Direct, uncached draw of a whole scene (previews, export, tests). Drawn once, not every frame, so creature figures stay sharp (kitSharp). */
-  function draw(c, W, H, scene) {
+  function draw(c: Ctx, W: number, H: number, scene: Scene) {
     const was = kitSharp; kitSharp = true;
     try { drawBackground(c, W, H, scene); renderLevel(c, scene, { x: 0, y: 0, w: W, h: H }); drawOverlay(c, W, H, scene); } finally { kitSharp = was; }
   }
 
   /** The floor types of a level in the order a whole-level draw fills them in Painted (first seen in reading order). */
-  function terrainOrder(level) {
-    const seen = [];
+  function terrainOrder(level: Level) {
+    const seen: string[] = [];
     for (let y = 0; y < level.height; y++) for (let x = 0; x < level.width; x++) { const cl = level.cells[y][x]; if (cl && seen.indexOf(cl.terrainId) < 0) seen.push(cl.terrainId); }
     return seen.join(",");
   }
   /** Whether two such orders put the floor types they share in a different order. A type only one of them has was painted or painted over entirely
       by the edits being repainted, so all its cells lie inside the repaint; only the shared types' order shows outside it. */
-  function reordered(a, b) {
+  function reordered(a: string | undefined, b: string) {
     const A = a ? a.split(",") : [], B = b ? b.split(",") : [];
     return A.filter((t) => B.includes(t)).join() !== B.filter((t) => A.includes(t)).join();
   }
@@ -2280,13 +2327,13 @@ const Render2D = (() => {
       dirty: null, "all", or a cell rectangle {x0,y0,x1,y1} to repaint. */
   function createCache() {
     const MAX = 3072, M = 1;
-    let cv = null, cc = null, info = null;
-    const ensure = (w, h) => { if (!cv) { cv = document.createElement("canvas"); cc = cv.getContext("2d"); } if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; return true; } return false; };
-    function present(c, W, H, scene, dirty, zooming) {
+    let cv: HTMLCanvasElement = null!, cc: CanvasRenderingContext2D = null!, info: CacheInfo | null = null;
+    const ensure = (w: number, h: number) => { if (!cv) { cv = document.createElement("canvas"); cc = cv.getContext("2d")!; } if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; return true; } return false; };
+    function present(c: Ctx, W: number, H: number, scene: Scene, dirty: Dirty, zooming: boolean) {
       const { level, map, pxPerCell: z } = scene;
       drawBackground(c, W, H, scene);
       const base = [map.id, level.id, level.width, level.height, scene.styleId, scene.showGrid, scene.showLight, map.settingId, scene.below ? scene.below.id : "-", scene.dpr].join("|");
-      const blit = (s) => {
+      const blit = (s: number) => {
         const dx = scene.originX - M * z, dy = scene.originY - M * z;
         if (s === 1) c.drawImage(cv, Math.round(dx), Math.round(dy)); else { c.imageSmoothingEnabled = true; c.drawImage(cv, dx, dy, cv.width * s, cv.height * s); }
       };
@@ -2319,12 +2366,12 @@ const Render2D = (() => {
   }
 
   /** Render one level to a new canvas at a chosen scale (PNG export, minimap). Drawn once, not every frame, so creature figures stay sharp (kitSharp). */
-  function renderToCanvas(map, level, pxPerCell, opts) {
+  function renderToCanvas(map: RenderMap, level: Level, pxPerCell: number, opts?: RenderOptions) {
     opts = opts || {};
     const style = styleOf(opts.styleId), m = style.sketch ? 1 : 0, cv = document.createElement("canvas");
     cv.width = Math.round((level.width + m * 2) * pxPerCell); cv.height = Math.round((level.height + m * 2) * pxPerCell);
     const scene = { map, level, pxPerCell, originX: m * pxPerCell, originY: m * pxPerCell, dpr: opts.dpr || 1, styleId: opts.styleId || "tactical", showGrid: opts.showGrid !== false, showLight: opts.showLight !== false, overlay: {} };
-    const c = cv.getContext("2d"), was = kitSharp; kitSharp = true;
+    const c = cv.getContext("2d")!, was = kitSharp; kitSharp = true;
     try {
       drawBackground(c, cv.width, cv.height, scene); renderLevel(c, scene, { x: 0, y: 0, w: cv.width, h: cv.height });
       if (opts.labels !== false) drawOverlay(c, cv.width, cv.height, scene);
@@ -2333,7 +2380,7 @@ const Render2D = (() => {
   }
 
   /** Draw one catalog entry into a small canvas for the palette (always tactical). */
-  function thumb(canvas, entry, settingId) {
+  function thumb(canvas: HTMLCanvasElement, entry: ThumbEntry, settingId: string) {
     const size = canvas.width, c = canvas.getContext("2d");
     if (!c) return;
     const pal = STYLES.tactical.palette(getSetting(settingId));
@@ -2342,7 +2389,7 @@ const Render2D = (() => {
     if (entry.placement === "edge") {
       const s = size * 0.8; c.setTransform(s, 0, 0, s, size * 0.1, size * 0.5);
       c.fillStyle = "rgba(255,255,255,.08)"; c.fillRect(0, -0.5, 1, 1);
-      drawEdge(c, Object.assign({ x: 0, y: 0, side: "n" }, entry.edge), pal);
+      drawEdge(c, Object.assign({ x: 0, y: 0, side: "n" }, entry.edge) as Edge, pal);
       return;
     }
     const [w, h] = entry.footprint, s = size / (Math.max(w, h) + 0.25);
@@ -2352,7 +2399,7 @@ const Render2D = (() => {
     try { drawShadow(c, o); drawObject(c, o, 1); } finally { kitDirect = false; }
   }
   /** Draw an object top-down into any context (the raycaster uses it for floor decals). */
-  function stamp(c, o) { usePen(STYLES.tactical, STYLES.tactical.palette(SETTINGS[0])); DETAIL = true; drawObject(c, o, 1); }
+  function stamp(c: Ctx, o: MapObject) { usePen(STYLES.tactical, STYLES.tactical.palette(SETTINGS[0])); DETAIL = true; drawObject(c, o, 1); }
 
   return { draw, drawBackground, renderLevel, drawOverlay, measureLabel, createCache, renderToCanvas, thumb, stamp, STYLES, ICONS, terrainColor, hash, mix, rgbOf,
     kit: { ramp, band, bands, bbox, body, ground, roundPath, cache: kitCacheTools, FIGS, FEATS, figure, mapPainter, figFails: () => figFails } };
