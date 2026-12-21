@@ -2,7 +2,7 @@ import { resolve } from "node:path";
 import { defineConfig } from "vitest/config";
 
 // Vite builds the phase 1 editor into dist/ (stage R1.3, F2). index.html is the page
-// shell and loads src/editor/main.js, which imports the editor modules directly (no plugin since R1.5 S6).
+// shell and loads src/editor/main.ts, which imports the editor modules directly (no plugin since R1.5 S6).
 export default defineConfig({
   base: "./",
   // Two pages: the editor (index.html) and the Bird's-eye view (birdseye/index.html, built from src/birdseye/, stage R1.8 BE1). Vite 8 takes a list of

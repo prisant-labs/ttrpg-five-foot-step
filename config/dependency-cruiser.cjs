@@ -9,7 +9,7 @@
 // the pairs make together. Each module uses the others only when a function runs, never while the file loads, which ES modules allow.
 // Stage R1.5 ruled that these cycles are not to be broken while the sections are moved. Stage R1.9 (split at the seams) may break them.
 // Until then they are the only cycles that may exist, and any NEW cycle fails one of two rules:
-//   no-circular             fails every cycle that passes through any file other than the four editor modules, such as render2d.js, main.js, src/core/ or src/birdseye/.
+//   no-circular             fails every cycle that passes through any file other than the four editor modules, such as render2d.js, main.ts, src/core/ or src/birdseye/.
 //   no-circular-<module>    fails an import that closes a cycle when the importing file is one of the four and the imported file is not listed for it in
 //                           EDITOR_CYCLES. So a new import of ./io in editor.js, or of ./ui in raycaster.js, fails, although each of the four may sit in cycles with others.
 // To allow another cycle on purpose, add the import to EDITOR_CYCLES in a pull request that says why, and names the stage that removes it.
