@@ -5,13 +5,23 @@
     "module": "ESNext",
     "moduleResolution": "bundler",
     "strict": true,
-    "noUnusedLocals": true,
-    "noUnusedParameters": true,
+    // Off for the whole repository during stage R1.6 (TypeScript): a conversion may not delete unused code, because that is a runtime edit, and one
+    // tsconfig cannot switch these per folder. The backlog line "Shrink the types ledger and turn the unused-code checks back on" (docs/BACKLOG.md)
+    // turns them back on after T11.
+    "noUnusedLocals": false,
+    "noUnusedParameters": false,
     "noFallthroughCasesInSwitch": true,
     "skipLibCheck": true,
     "isolatedModules": true,
+    // Only syntax that type stripping can erase (no enum, namespace or parameter properties), so proof M3 (check:types-only) can compare a converted file with its .js.
+    "erasableSyntaxOnly": true,
+    // On for the transition only (R1.6 T0 to T10): a converted .ts file must be able to import a .js neighbour that is not converted yet. T11 turns it off.
+    "allowJs": true,
     "noEmit": true,
     "types": ["vite/client", "node"]
   },
-  "include": ["src", "tests", "vite.config.ts"]
+  "include": ["src", "tests", "vite.config.ts"],
+  // With allowJs on, include would also pull in .js files. The fixtures are deliberately broken samples for the proof tools, and src/core/gridwalk-core.js
+  // is the runtime twin of gridwalk-core.d.ts (imports resolve to the .d.ts; spike criterion S-B10). T11 deletes both and removes this exclude with allowJs.
+  "exclude": ["tests/fixtures/**/*.js", "src/core/gridwalk-core.js"]
 }

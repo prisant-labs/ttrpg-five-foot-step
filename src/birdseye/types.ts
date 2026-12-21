@@ -7,8 +7,10 @@
 //   Ctx fields: 17 (every field of the shared context S is Loose).
 //   Null-first variables (declared null, assigned later): 16.
 //   Non-null assertions: 13 (effects.ts 4, ink.ts 3, materials.ts 2, standees.ts 2, build.ts, page.ts and photo.ts 1 each).
-//   Lines with a ts-expect-error directive: 6 (not the 5 an earlier count said). effects.ts 139 and models.ts 67, 114, 154 and 631 each name a parameter that the model does not read but keeps so every model has the same
-//   signature; photo.ts 6 is an import of renderer that is never read and stays as it was.
+//   Lines with a ts-expect-error directive: 0. There were 6, each for a name that is never read: a parameter of effects.ts's mk, and of the bookshelf,
+//   boulder, wardrobe and cannon models (kept so every model has the same signature), and photo.ts's import of renderer. Stage R1.6 T0 turned
+//   noUnusedLocals and noUnusedParameters off for the whole repository, which made the six directives unused (TS2578), so T0 removed those comment lines.
+//   The parameters and the import stay. The backlog line that turns the two checks back on brings the six back.
 declare global {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   type Loose = any;

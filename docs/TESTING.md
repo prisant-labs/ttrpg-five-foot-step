@@ -18,8 +18,9 @@ It runs the type-check, all unit tests (including the generator fingerprints), t
 4. [Fingerprints in depth](#fingerprints-in-depth)
 5. [Screenshots](#screenshots)
 6. [Writing new tests](#writing-new-tests)
-7. [Local setup and troubleshooting](#local-setup-and-troubleshooting)
-8. [Known gaps](#known-gaps)
+7. [Converting a file to TypeScript (stage R1.6)](#converting-a-file-to-typescript-stage-r16)
+8. [Local setup and troubleshooting](#local-setup-and-troubleshooting)
+9. [Known gaps](#known-gaps)
 
 ## What to run when
 
@@ -290,7 +291,7 @@ Three workflows live in [.github/workflows/](../.github/workflows/).
 
 The browser workflow does not run on a push to `main`. The pull request run is the gate.
 
-**What `knip.json` leaves out, and why.** JSON has no comments, so the reasons live here. The entries are the files something runs by name: the two Vite pages' scripts (`src/editor/main.js` and `src/birdseye/main.ts`), the scripts, the browser tests and the unit tests. Four files keep exports that nothing imports yet. `src/core/nav.ts` exports `PLAYER_RADIUS`, the walker's collision radius, as part of the core's public surface. `tests/sweep/matrix.mjs` exports `SEEDS` and `SIZES`; that file says to change the matrix there and nowhere else, and a change needs the owner's yes. `tests/helpers/section-source.ts` exports `sectionPath` for the section moves of R1.5 (peel sections). `tests/section-deps/audit.ts` exports the `Ref` type, one row of the load-order audit. Five dependencies are not reported: oxlint and dependency-cruiser run from npm scripts, `three` and `@types/three` are the Bird's-eye dependency (the page imports `three` 0.187 since R1.8 BE2), and `three-r128` is the alias kept only for `b3d-ab`'s r128 baselines until R1.8 BE4 removes it (knip reads that alias as the package `three`). To keep a new export or dependency, add it to `knip.json` and give its reason in this paragraph. `ignoreIssues` also skips unused exports in `src/birdseye/*.ts` (R1.8 BE3): those files became part of the checked project when they became TypeScript, and a few of their exports are read only by the page's browser tests.
+**What `knip.json` leaves out, and why.** JSON has no comments, so the reasons live here. The entries are the files something runs by name: the two Vite pages' scripts (`src/editor/main.js` and `src/birdseye/main.ts`), the scripts, the browser tests and the unit tests. Four files keep exports that nothing imports yet. `src/core/nav.ts` exports `PLAYER_RADIUS`, the walker's collision radius, as part of the core's public surface. `tests/sweep/matrix.mjs` exports `SEEDS` and `SIZES`; that file says to change the matrix there and nowhere else, and a change needs the owner's yes. `tests/helpers/section-source.ts` exports `sectionPath` for the section moves of R1.5 (peel sections). `tests/section-deps/audit.ts` exports the `Ref` type, one row of the load-order audit. Five dependencies are not reported: oxlint and dependency-cruiser run from npm scripts, `three` and `@types/three` are the Bird's-eye dependency (the page imports `three` 0.187 since R1.8 BE2), and `three-r128` is the alias kept only for `b3d-ab`'s r128 baselines until R1.8 BE4 removes it (knip reads that alias as the package `three`). To keep a new export or dependency, add it to `knip.json` and give its reason in this paragraph. `ignoreIssues` also skips unused exports in `src/birdseye/*.ts` (R1.8 BE3): those files became part of the checked project when they became TypeScript, and a few of their exports are read only by the page's browser tests. It also skips unused exported types in `src/core/types.ts` and `src/editor/types.ts` (R1.6 T0). Those files hold the shared types that the conversions import: `src/core/types.ts` from T1 (history) on, `src/editor/types.ts` from T5 (io) on, so most of their names have no importer yet. T11 (types complete) removes the two entries, and deletes or keeps with a reason any name still unused then.
 
 ## What a green run proves, and what it does not
 
@@ -548,6 +549,60 @@ check("A short sentence naming the rule", () => {
 The function catches thrown errors and reports them as failures. The regression and contact-sheet scripts already fail the run on any failed check, so you need no extra script change. Keep the check fast, because a person can run it from the Help panel.
 
 If the rule needs no browser, write a Vitest test instead.
+
+## Converting a file to TypeScript (stage R1.6)
+
+Stage R1.6 turns each `.js` file under `src/` into a `.ts` file, one pull request per file (T1 to T10), and adds types only. The rules are in [the workflow outline](plans/2026-12-13-modernization-run/workflows/r1-06-typescript.md), and proof M3 (`npm run check:types-only -- <file.ts>`) shows that the file with its types stripped is the program it replaced. T0 set up the shared types and the compiler options, and this section holds the conventions that every conversion follows.
+
+### The shared types and the stand-ins
+
+- `src/core/types.ts` holds the map (schema v2), the ops, the core tables' row shapes, and the shapes of `History`, `Library` and `Generators`. It holds types only, so that T11 can re-export it beside the four core modules. Until T11 deletes `src/core/gridwalk-core.d.ts`, that file re-exports these types, so the names the tests import stay the same.
+- `src/editor/types.ts` holds one interface per editor object: `EditorApi`, `Render2DApi`, `RaycasterApi`, `UIApi`, `IOApi`, `BusApi` and `Tool` (a row of `TOOLS`). Each interface lists the members that another file reads, typed from the member's definition. It also declares the page's globals: `window.Gridwalk`, `window.claude` and `window.webkitAudioContext`.
+- `src/editor/<module>.d.ts` is a stand-in for each editor module that another module imports: `editor`, `render2d`, `raycaster`, `ui`, `io`, and `entry` (the re-export hub, which is empty on disk). TypeScript resolves `./render2d` to `render2d.d.ts` before `render2d.js`, so a converted file sees the shared interface, not types guessed from the JavaScript. Vite, Vitest and dependency-cruiser still load the `.js` file. **The conversion of a module deletes its own stand-in in the same pull request.** `entry.d.ts` goes with `entry.js` in R1.5 S6 (legacy gone).
+- A module's own object is typed with an interface that extends the shared one and adds the members that only that file uses, for example `interface EditorSelf extends EditorApi { ... }` and then `const Editor: EditorSelf = (() => { ... })();`. The annotation is required. Without it, two modules that call each other make TypeScript infer each object's type from the other's, which fails with TS7022. A member may get a narrower type in the extending interface than in the shared one, for example `IOApi.matLayout` returns `sections: unknown[]` and `io.ts` narrows that to its own section type.
+- Convert the four core files (T1 to T4) before the editor files (T5 to T10). A core file that is still JavaScript gives its importers guessed types, such as `never[]` for an empty array. Those guesses cause errors in an editor file that no type annotation in that file can fix.
+- When a file is renamed, the tests that read it by its `.js` path need the new path. These are `tests/index-html.test.ts` and `tests/helpers/section-source.ts`. That edit is part of the conversion pull request.
+
+### Compiler options during the stage
+
+- `allowJs` is on, so that a `.ts` file can import a `.js` neighbour. T11 turns it off. `erasableSyntaxOnly` is on, so `enum`, `namespace` and parameter properties do not compile.
+- `noUnusedLocals` and `noUnusedParameters` are off for the whole repository, because deleting unused code would be a runtime edit. One `tsconfig.json` cannot set them per folder, and `npm run typecheck` reads only that file. The backlog line "Shrink the types ledger and turn the unused-code checks back on" in [BACKLOG.md](BACKLOG.md) turns them back on after T11. Turning them off made six `@ts-expect-error` lines in Bird's-eye unused (TS2578), so T0 removed those comment lines; that backlog line brings them back.
+- `src/core/gridwalk-core.js` and the proof-tool fixtures in `tests/fixtures/` are excluded in `tsconfig.json`, because `allowJs` would otherwise add them to the program. Imports of `./gridwalk-core.js` still resolve to `gridwalk-core.d.ts` (spike criterion S-B10). Run `npx tsc --noEmit --explainFiles` to see which file each import reads.
+
+### What counts as a suppression
+
+The gate "more than 40 suppressions in one file" (stop that file and ask one Opus agent for a typing approach) counts these, per file:
+
+- each line with a `@ts-expect-error` directive;
+- each explicit `any` in a type position, including `any[]` and `Record<string, any>`;
+- each use of a named loose type, which is an alias of `any` (see below), and each double cast `as unknown as T`.
+
+These do not count:
+
+- a parameter, variable or return typed with an interface or type from `src/core/types.ts` or `src/editor/types.ts`;
+- `unknown`;
+- a single `as T` cast;
+- a non-null assertion `!`.
+
+A file's `!` and `as` are still listed in its pull request description, so that a reviewer can find them.
+
+### How to name a loose type
+
+Use a loose type only where the code really takes many shapes, never to skip work. Declare it once, near the top of the file that needs it, as an alias of `any` whose name begins with `Loose` and says what it stands for. Put the reason on the line above the alias:
+
+```ts
+// The hosted viewer's capability objects have no published types; only save() is called.
+type LooseHostNamespace = any;
+```
+
+Do not reuse Bird's-eye's global `Loose` in `src/core` or `src/editor`. A shape that two files share belongs in a `types.ts` file as a precise type, not as a loose one.
+
+### The ledger and the findings
+
+The implementers do not edit these two files. Each implementer returns its entries, and the orchestrator writes them, so that two conversions never edit the same file at once.
+
+- [`docs/types-ledger.json`](types-ledger.json) counts the suppressions. `files` maps a path such as `src/core/history.ts` to `{ "any": <n>, "expectError": <n>, "entries": [...] }`. `any` counts explicit `any`, loose-type uses and double casts, and `expectError` counts `@ts-expect-error` lines. Each entry is `{ "line": <n>, "kind": "any" | "loose" | "double-cast" | "expect-error", "reason": "<one sentence>" }`, in line order. `total` is the sum of `any` and `expectError` over all files. The total may only fall after stage R1.6.
+- [`docs/types-findings.md`](types-findings.md) lists the real bugs that a conversion found and did not fix. Each one gets a row (file, line, what, filed as), and the "filed as" column names the GitHub issue once it exists. Each bug is fixed later, in its own pull request with its own test.
 
 ## Local setup and troubleshooting
 
