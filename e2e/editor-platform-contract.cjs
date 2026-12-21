@@ -5,7 +5,7 @@
 //      starts after an await shows as zero calls there. These hold the two timing rules (rules 5 and 6 of section 2.2 of the modernization plan,
 //      acceptance criteria 7 and 8) on the code as it is, so every move of L1 to L3 must keep them green.
 //   B. The shared check list of tests/platform-contract.ts, bundled with rolldown from tests/helpers/platform-contract-page.ts and run in a page
-//      served over http, once per rig that file lists (L0: the in-memory reference; L1 adds the web adapter).
+//      served over http, once per rig that file lists (the in-memory reference; from L1 the web adapter's storage part over the page's real localStorage, which runs only the storage checks until L2 and L3 complete it).
 // No real pop-up, clipboard or file chooser is used: permissions differ across Chromium, Firefox and WebKit and across Windows and Linux.
 // Run `npm run build` first (npm run e2e does). Prints PASS/FAIL lines, exits non-zero on any failure. E2E_BROWSER picks chromium (default),
 // firefox or webkit. docs/TESTING.md ("The platform contract") lists the checks and what each pull request of R1.7 makes them prove.
@@ -302,10 +302,11 @@ async function act(page, spec) {
       await page.goto(host);
       await page.addScriptTag({ content: output[0].code });
       const rigs = await ev(page, () => window.FFSPlatformContract.rigs);
+      const expected = await ev(page, () => window.FFSPlatformContract.expected);
       for (const rig of rigs) {
         const results = await ev(page, (n) => window.FFSPlatformContract.run(n), rig);
         for (const r of results) report('15. [' + rig + '] ' + r.id + ': ' + r.title, r.ok, r.detail);
-        report('15. [' + rig + '] ran every check (' + results.length + ')', results.length >= 20, results.length);
+        report('15. [' + rig + '] ran every check it is meant to run (' + results.length + ' of ' + expected[rig] + ')', results.length === expected[rig] && results.length >= 7, { ran: results.length, expected: expected[rig] });
       }
     });
 

@@ -6,6 +6,7 @@ import { Render2D } from "./render2d";
 import { UI } from "./ui";
 import { Bus, Editor } from "./editor";
 import { Raycaster } from "./raycaster";
+import { platform } from "../platform/index";
 import type { CatalogEntry, Cell, Edge, EdgeSide, GridMap, Level, LinkDecoded, LinkParams, MapObject, Op } from "../core/types";
 import type { ExportPngOptions, HostDownloads, IOApi, MatLayout, MatPage, PaperSheet, PlacedStandee, SavedState, SelfCheckResult, StandeeItem, StandeeSize } from "./types";
 
@@ -50,7 +51,6 @@ interface IOSelf extends IOApi {
      3. a dialog with the JSON to copy
    ====================================================================== */
 const IO: IOSelf = (() => {
-  const AUTOSAVE_KEY = "gridwalk.autosave.v1";
   let dirty = false, timer: ReturnType<typeof setTimeout> | null = null, hostDownloads: HostDownloads | null = null, hosted = false, hostPromise: Promise<HostDownloads | null> | null = null;
 
   /** Hosted viewer: resolve its download route once, ahead of the first Save click when possible. */
@@ -104,11 +104,11 @@ const IO: IOSelf = (() => {
     clearTimeout(timer!); timer = setTimeout(autosave, 900);
   }
   function autosave() {
-    try { localStorage.setItem(AUTOSAVE_KEY, toJSON(Editor.state.map)); } catch (e) { /* storage is optional */ }
+    try { platform.autosave.write(toJSON(Editor.state.map)); } catch (e) { /* storage is optional */ }
   }
   function peekAutosave() {
     try {
-      const raw = localStorage.getItem(AUTOSAVE_KEY);
+      const raw = platform.autosave.read();
       if (!raw) return null;
       const m = JSON.parse(raw);
       return m && Array.isArray(m.levels) ? { name: String(m.name || "Untitled map"), raw } : null;
