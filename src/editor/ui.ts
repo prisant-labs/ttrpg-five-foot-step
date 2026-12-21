@@ -1632,7 +1632,7 @@ const UI: UISelf = (() => {
     openModal([
       h("h1", { text: title }), h("p", { text: message }), area,
       h("div", { class: "foot" }, btn("Close", closeModal),
-        h("button", { class: "btn primary", type: "button", text: "Copy JSON", "data-autofocus": true, onclick: async () => { try { await navigator.clipboard.writeText(text); toast("Copied. Paste it into a .json file."); } catch (e) { area.focus(); area.select(); toast("Selected for you: press Ctrl+C to copy."); } } })),
+        h("button", { class: "btn primary", type: "button", text: "Copy JSON", "data-autofocus": true, onclick: async () => { try { await platform.clipboard.writeText(text); toast("Copied. Paste it into a .json file."); } catch (e) { area.focus(); area.select(); toast("Selected for you: press Ctrl+C to copy."); } } })),
     ]);
   }
   /** Work out what the Share dialog can honestly offer for the open map. */
@@ -1649,16 +1649,10 @@ const UI: UISelf = (() => {
     if (hash) return { kind: "edited", hash };
     return { kind: "edited", hash: null, reason: mem && Generators.linkProblem(mem) };
   }
-  /** Where a link should point: this page when it is served from the web, else the public site. */
-  function shareBase() {
-    const site = "https://projects.prisantlabs.com/ttrpg-five-foot-step/";
-    if (window.claude || !/^https?:$/.test(location.protocol)) return { url: site, publicSite: true };
-    return { url: location.origin + location.pathname, publicSite: false };
-  }
   function openShare() {
-    const sc = shareCase(), base = shareBase(), link = sc.hash ? base.url + "#" + sc.hash : "";
+    const sc = shareCase(), base = platform.share.base(), link = sc.hash ? base.url + "#" + sc.hash : "";
     const field = h("textarea", { class: "share-link", id: "share-link", readOnly: true, value: link, "aria-label": "Share link" });
-    const copy = async () => { try { await navigator.clipboard.writeText(link); toast("Link copied."); } catch (e) { field.focus(); field.select(); toast("Selected for you: press Ctrl+C to copy."); } };
+    const copy = async () => { try { await platform.clipboard.writeText(link); toast("Link copied."); } catch (e) { field.focus(); field.select(); toast("Selected for you: press Ctrl+C to copy."); } };
     const lines: string[] = [];
     if (sc.kind === "hand") lines.push("This map was drawn by hand, so there is no seed to put in a link. Save the file and send it.");
     else if (sc.kind === "exact") lines.push("Anyone who opens this link gets this exact map.");
@@ -1742,7 +1736,7 @@ const UI: UISelf = (() => {
   }
   platform.birdseye.handoff.onChangedElsewhere(() => { checkStoredPlayer = true; });
   function handoff3d() {
-    if (location.protocol === "file:") { toast("The 3D view works on the website, where the viewer sits next to the editor. Save this map, then load it in the 3D view there."); return false; }
+    if (!platform.birdseye.canOpenViewer()) { toast("The 3D view works on the website, where the viewer sits next to the editor. Save this map, then load it in the 3D view there."); return false; }
     const st = S();
     try {
       const payload: Handoff3d = { at: Date.now(), level: st.levelIndex, json: IO.toJSON(st.map) }, cr = creaturesHandoff(st.map);
@@ -1803,8 +1797,8 @@ const UI: UISelf = (() => {
   }
   function open3dTab() {
     if (!handoff3d()) return;
-    const win = window.open(viewerUrl(false), "fivefootstep3d");
-    if (!win) toast("The browser blocked the new tab. Allow pop-ups for this site and try again.");
+    const opened = platform.birdseye.openWindow(viewerUrl(false), "fivefootstep3d");
+    if (!opened) toast("The browser blocked the new tab. Allow pop-ups for this site and try again.");
   }
   /** Tells the viewer in the frame what the bar chose. Only that frame, on this site, gets it; the page checks the sender too. */
   function send3d(msg: Msg3d) {
@@ -1843,7 +1837,7 @@ const UI: UISelf = (() => {
       else if (lk === "a") { ev.preventDefault(); Editor.selectAll(); }
       else if (lk === "c" || lk === "x") {
         const json = Editor.copySelection();
-        if (json) { ev.preventDefault(); try { const p = navigator.clipboard.writeText(json); if (p && p.catch) p.catch(() => {}); } catch (e) { /* in-app clipboard still works */ } const n = Editor.selIds().length; if (lk === "x") Editor.deleteSelection(); toast((lk === "x" ? "Cut " : "Copied ") + n + (n === 1 ? " object" : " objects") + ". Ctrl+V pastes at the pointer."); }
+        if (json) { ev.preventDefault(); try { platform.clipboard.writeText(json).catch(() => {}); } catch (e) { /* in-app clipboard still works */ } const n = Editor.selIds().length; if (lk === "x") Editor.deleteSelection(); toast((lk === "x" ? "Cut " : "Copied ") + n + (n === 1 ? " object" : " objects") + ". Ctrl+V pastes at the pointer."); }
       } else if (lk === "v") { clearTimeout(pasteTimer!); pasteTimer = setTimeout(() => { if (Editor.paste()) toast("Pasted."); }, 60); } // the paste event normally gets there first
       return;
     }

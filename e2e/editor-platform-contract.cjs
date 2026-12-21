@@ -5,8 +5,8 @@
 //      starts after an await shows as zero calls there. These hold the two timing rules (rules 5 and 6 of section 2.2 of the modernization plan,
 //      acceptance criteria 7 and 8) on the code as it is, so every move of L1 to L3 must keep them green.
 //   B. The shared check list of tests/platform-contract.ts, bundled with rolldown from tests/helpers/platform-contract-page.ts and run in a page
-//      served over http, once per rig that file lists (the in-memory reference, and the web adapter over the page's real localStorage and document:
-//      the storage checks from L1 and the files checks from L2, which leave out the two held-file checks; L3 completes the adapter).
+//      served over http, once per rig that file lists (the in-memory reference, and the web adapter over the page's real window, localStorage and
+//      document, with spies for window.open, navigator.clipboard and navigator.onLine: every check but the two held-file ones, since L3).
 // No real pop-up, clipboard or file chooser is used: permissions differ across Chromium, Firefox and WebKit and across Windows and Linux.
 // Run `npm run build` first (npm run e2e does). Prints PASS/FAIL lines, exits non-zero on any failure. E2E_BROWSER picks chromium (default),
 // firefox or webkit. docs/TESTING.md ("The platform contract") lists the checks and what each pull request of R1.7 makes them prove.

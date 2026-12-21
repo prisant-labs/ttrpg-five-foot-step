@@ -37,6 +37,8 @@ export function memoryRig(name = "memory"): ContractRig {
   const handoffHandlers = new Set<() => void>();
   const prefHandlers = new Set<(key: PrefKey | null) => void>();
   const onlineHandlers = new Set<(online: boolean) => void>();
+  let online = true;
+  let windowOpened = false;
 
   const record = (kind: HostCallKind, detail: string) => { calls.push({ kind, detail }); };
   function write(key: StorageKey, value: string) {
@@ -47,7 +49,7 @@ export function memoryRig(name = "memory"): ContractRig {
   const subscribe = <T>(set: Set<T>, h: T): Unsubscribe => { set.add(h); return () => { set.delete(h); }; };
   function newPlace(fileName: string): string { const handle = "place-" + (++placeCount); places.set(handle, fileName); return handle; }
 
-  const app: AppFacts = { version: "0.0.0", target: "web", online: () => true, onOnlineChange: (h) => subscribe(onlineHandlers, h) };
+  const app: AppFacts = { version: "0.0.0", target: "web", online: () => online, onOnlineChange: (h) => subscribe(onlineHandlers, h) };
   const prefs: SyncStore<PrefKey> = {
     get: (key: PrefKey) => (store.has(key) ? store.get(key)! : null),
     set: (key: PrefKey, value: string) => write(key, value),
@@ -87,6 +89,7 @@ export function memoryRig(name = "memory"): ContractRig {
     openWindow(address, windowName) {
       if (refused.has("open-window")) return false;
       record("open-window", windowName + " " + address);
+      windowOpened = true;
       return true;
     },
   };
@@ -138,6 +141,9 @@ export function memoryRig(name = "memory"): ContractRig {
     setStorageFull(on) { full = on; },
     setRefused(kind, on) { if (on) refused.add(kind); else refused.delete(kind); },
     setNextPick(file) { nextPick = file; },
+    setOnline(on) { online = on; for (const h of [...onlineHandlers]) h(on); },
+    // The window openWindow opened reads the hand-over slot from the same store: the key is the slot's, written by this window's handoff.write.
+    async readHandoffInOpenedWindow() { return windowOpened && store.has(HANDOFF_KEY) ? store.get(HANDOFF_KEY)! : null; },
     setInitialLink(raw) { startLink = raw; pendingLink = raw === "" ? null : raw; pendingFromLaunch = true; },
     async writeElsewhere(key, value) {
       if (value === null) store.delete(key); else store.set(key, value);
@@ -154,7 +160,7 @@ export function memoryRig(name = "memory"): ContractRig {
     },
     reset() {
       store.clear(); calls.length = 0; refused.clear(); full = false; nextPick = null; watcher = null; held = []; startLink = ""; pendingLink = null; pendingFromLaunch = false;
-      linkHandler = null; places.clear(); placeCount = 0; handoffHandlers.clear(); prefHandlers.clear(); onlineHandlers.clear();
+      linkHandler = null; places.clear(); placeCount = 0; handoffHandlers.clear(); prefHandlers.clear(); onlineHandlers.clear(); online = true; windowOpened = false;
     },
   };
 }

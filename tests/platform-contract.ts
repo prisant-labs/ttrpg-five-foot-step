@@ -89,6 +89,10 @@ export interface ContractRig {
   arriveFile(file: { name: string; text: string }): Promise<void>;
   /** A start-up link arrives while the app runs. With no handler it is held. Resolves once it could have been delivered. */
   arriveLink(raw: string): Promise<void>;
+  /** Flip the online state: online() gives it from now on, and every onOnlineChange handler hears it (web: navigator.onLine and the window's online and offline events). */
+  setOnline(online: boolean): void;
+  /** What the window that openWindow() last opened reads from the hand-over slot, or null when it reads nothing or no window was opened. Resolves once it has read. */
+  readHandoffInOpenedWindow(): Promise<string | null>;
   /** Called before every check: storage emptied and not full, no refusals, no calls, no watchers or subscriptions left. */
   reset(): void;
 }
@@ -401,6 +405,20 @@ export const CHECKS: ContractCheck[] = [
     },
   },
   {
+    id: "birdseye.handoff-read", row: "Open Bird's-eye", title: "the window openWindow() opens reads from the hand-over slot what the editor wrote to it",
+    async run(rig) {
+      const b = rig.platform.birdseye;
+      const text = JSON.stringify({ at: 1, level: 0, json: "{\"name\":\"Keep\"}" });
+      b.handoff.write(text);
+      const r = b.openWindow("prototypes/spike3d/?from=editor", "fivefootstep3d");
+      expect(r === true, "openWindow() gave " + json(r) + "; want true");
+      const seen = await within(rig.readHandoffInOpenedWindow(), 2000, "the opened window's read of the hand-over slot");
+      expect(seen === text, "the window openWindow() opened read " + json(seen) + " from the hand-over slot; the editor wrote " + json(text));
+      b.handoff.write(JSON.stringify({ at: 2 }));
+      expect((await rig.readHandoffInOpenedWindow()) === JSON.stringify({ at: 2 }), "a second write was not what the opened window read next");
+    },
+  },
+  {
     id: "birdseye.open-window-refused", row: "Open Bird's-eye", title: "a refused window (a pop-up blocker) gives false and does not throw",
     run(rig) {
       rig.setRefused("open-window", true);
@@ -540,6 +558,16 @@ export const CHECKS: ContractCheck[] = [
     },
   },
   {
+    id: "links.external-refused", row: "Open an outside link", title: "a refused outside link gives false and does not throw",
+    run(rig) {
+      rig.setRefused("external-link", true);
+      let r: unknown;
+      try { r = rig.platform.links.openExternal("https://example.org/five-foot-step"); } catch (e) { fail("openExternal() threw: " + (e as Error).message); }
+      expect(r === false, "a refused outside link gave " + json(r) + "; want false");
+      expect(callsOf(rig, "external-link").length === 0, "a refused outside link was recorded as opened");
+    },
+  },
+  {
     id: "pointer-lock.flag", row: "Pointer lock in Walk", title: "pointerLock.supported is a boolean",
     run(rig) { expect(typeof rig.platform.pointerLock.supported === "boolean", "pointerLock.supported is " + json(rig.platform.pointerLock.supported)); },
   },
@@ -553,6 +581,22 @@ export const CHECKS: ContractCheck[] = [
       const stop = a.onOnlineChange(() => {});
       expect(typeof stop === "function", "onOnlineChange must return an unsubscribe function");
       stop();
+    },
+  },
+  {
+    id: "app.online-change", row: "App facts", title: "online() follows the online state, and an onOnlineChange handler hears each change until it unsubscribes",
+    run(rig) {
+      const a = rig.platform.app;
+      const heard: boolean[] = [];
+      const stop = a.onOnlineChange((on) => heard.push(on));
+      rig.setOnline(false);
+      expect(a.online() === false, "online() gave " + json(a.online()) + " after the host went offline");
+      expect(json(heard) === "[false]", "the handler heard " + json(heard) + " when the host went offline; want [false]: a subscription that never fires leaves the editor blind to a lost connection");
+      rig.setOnline(true);
+      expect(a.online() === true && json(heard) === "[false,true]", "after the host came back online the handler heard " + json(heard) + " and online() gave " + json(a.online()));
+      stop(); stop();
+      rig.setOnline(false);
+      expect(json(heard) === "[false,true]", "the handler heard a change after it unsubscribed (" + json(heard) + ")");
     },
   },
   {

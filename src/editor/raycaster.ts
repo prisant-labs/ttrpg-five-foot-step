@@ -3,6 +3,7 @@ import { History } from "../core/history";
 import { Render2D } from "./render2d";
 import { Editor } from "./editor";
 import { IO } from "./io";
+import { platform } from "../platform/index";
 import type { Edge, EdgeSide, GridMap, Level, MapObject, Op, Setting } from "../core/types";
 import type { Painter, RaycasterApi, WalkStart } from "./types";
 
@@ -1819,7 +1820,7 @@ const Raycaster: RaycasterSelf = (() => {
     hudMouse.innerHTML = (mouseMode === "drag" ? "Hold the mouse button on the view and drag to look around" : "Click the view to look around with the mouse") + "<small>or turn with the \u2190 \u2192 arrow keys</small>";
     hudHelp.textContent = "Shift run \u00b7 \u2190 \u2192 turn \u00b7 F through doors \u00b7 G through walls" + (mouseMode === "drag" ? "" : " \u00b7 M mouse look off and on");
   }
-  function requestLock() { try { const p = cv!.requestPointerLock(); if (p && p.catch) p.catch(() => {}); } catch (e) { /* drag to look still works */ } }
+  function requestLock() { if (!platform.pointerLock.supported) return; try { const p = cv!.requestPointerLock(); if (p && p.catch) p.catch(() => {}); } catch (e) { /* drag to look still works */ } }
   function build() {
     const stage = document.getElementById("stage");
     wrap = document.createElement("div"); wrap.id = "fpWrap"; wrap.hidden = true;

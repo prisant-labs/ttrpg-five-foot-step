@@ -7,6 +7,7 @@ import { UI } from "./ui";
 import { Bus, Editor } from "./editor";
 import { Raycaster } from "./raycaster";
 import { platform } from "../platform/index";
+import { routeStartupLink, type LinkClaimant } from "../platform/startup-link";
 import type { OpenedFile } from "../platform/types";
 import type { CatalogEntry, Cell, Edge, EdgeSide, GridMap, Level, LinkDecoded, LinkParams, MapObject, Op } from "../core/types";
 import type { ExportPngOptions, IOApi, MatLayout, MatPage, PaperSheet, PlacedStandee, SavedState, SelfCheckResult, StandeeItem, StandeeSize } from "./types";
@@ -703,9 +704,12 @@ const IO: IOSelf = (() => {
 /* ======================================================================
    BOOT
    ====================================================================== */
-/** Take the hash off the address bar so a reload does not regenerate the shared map over later edits. replaceState does not fire hashchange. */
-function clearLinkHash() {
-  try { history.replaceState(null, "", location.pathname + location.search); } catch (e) { try { if (location.hash) location.hash = ""; } catch (e2) { /* a locked-down host: leave it */ } }
+/** The parts of the app that open start-up links, and the keys each owns. Only the editor's generated-map links exist today; an optional part (the accounts plan, proposed) adds its own entry. */
+const LINK_CLAIMANTS: readonly LinkClaimant[] = [{ name: "map", keys: ["v", "s", "seed", "w", "h", "l", "d", "z"] }];
+/** What a start-up link says, as the editor reads it today: a link of the map's keys, or one nobody owns, goes to decodeLink, which names what is wrong with it. */
+function decodeStartupLink(raw: string): LinkDecoded {
+  const route = routeStartupLink(raw, LINK_CLAIMANTS);
+  return Generators.decodeLink(route.kind === "none" ? raw : route.raw);
 }
 /** Open the map a decoded share link stands for. The link text came from a stranger, so nothing from it is ever read as HTML: names and seeds only reach textContent. */
 function openSharedLink(res: Extract<LinkDecoded, { ok: true }>, keepOpenMap?: boolean) {
@@ -717,12 +721,10 @@ function openSharedLink(res: Extract<LinkDecoded, { ok: true }>, keepOpenMap?: b
   UI.toast("Opened the shared map “" + Editor.state.map.name + "”. Press Tab on the map to walk it." + (hadAutosave ? " Your previous map is still available: choose File, then New map, then Continue." : ""));
   if (!res.versionMatches) UI.toast("This link was made with an older version of the generator, so the map may differ from what the sender saw.", "warn");
 }
-/** A link pasted into a tab that is already open arrives as a hash change, not a page load. */
-function onLinkHashChange() {
-  const raw = location.hash;
-  if (!raw || raw === "#") return;
-  const res = Generators.decodeLink(raw);
-  clearLinkHash();
+/** A link pasted into a tab that is already open arrives through the platform's onArrive (the web: a hash change), not a page load. */
+function onLinkArrive(raw: string) {
+  const res = decodeStartupLink(raw);
+  platform.startupLink.clear();
   if (!res.ok) { UI.toast("Could not open that link: " + res.reason + ".", "error"); return; }
   // A map that was just created, loaded or restored is clean, so it was never autosaved. Write it now (the untouched start-up map is the one exception: it is blank, and writing it would replace a real earlier autosave).
   UI.confirmBox("Open the shared map?", "It replaces the map you have open. Your current map stays in the autosave until you edit the new one.", "Open it", () => openSharedLink(res, !(Editor.state.map === startupMap && !IO.isDirty())));
@@ -733,9 +735,11 @@ function start(saved?: SavedState): void {
   Editor.init(document.getElementById("cv") as HTMLCanvasElement);
   IO.init();
   let opened = false, badLink: string | null = null;
-  if (location.hash && location.hash !== "#") {
-    const res = Generators.decodeLink(location.hash);
-    clearLinkHash();
+  const startLink = platform.startupLink.pending();
+  if (startLink) {
+    const res = decodeStartupLink(startLink);
+    // No optional part exists to claim a link the editor cannot open, so the editor takes it, shows the reason below, and the address is cleared.
+    platform.startupLink.take();
     if (res.ok) { openSharedLink(res); opened = true; } else badLink = res.reason;
   }
   // A file the app was opened with ("Open with" on a desktop, never on the web) waits in the platform until start() takes it, right after the link: a map start() chooses here
@@ -758,7 +762,8 @@ function start(saved?: SavedState): void {
   if (badLink) UI.toast("Could not open that link: " + badLink + ". Starting a new map instead.", "error");
   IO.watchFiles(); // after the map above is chosen: a file dropped from now on opens like a File, Open
   UI.focusMap(); // does nothing while the new-map dialog is open; closing it hands the keyboard to the map
-  window.addEventListener("hashchange", onLinkHashChange);
+  platform.startupLink.take(); // the start-up link was handled above; taking it before onArrive means a held link reaches the handler only if it arrived after
+  platform.startupLink.onArrive(onLinkArrive);
   const hot = window.claude && window.claude.hot;
   if (hot && typeof hot.snapshot === "function") { try { hot.snapshot(() => ({ map: serialize(Editor.state.map) })); } catch (e) { /* optional */ } }
 }
