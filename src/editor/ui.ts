@@ -7,7 +7,7 @@ import { Bus, Editor, TOOLS } from "./editor";
 import { IO } from "./io";
 import { Raycaster } from "./raycaster";
 import type { Category, CatalogEntry, Cell, Density, DoorState, EdgeType, ObjectProps, Edge, EraseMode, GenOptions, GridMap, HazardLevel, Level, LinkParams, MapObject, Prebuilt, PrebuiltDef, Setting } from "../core/types";
-import type { CellPos, EditorState, Selection, ThumbEntry, Tool, ToolId, UIApi, WallType } from "./types";
+import type { CellPos, ClipboardPayload, EditorState, Selection, ThumbEntry, Tool, ToolId, UIApi, WallType } from "./types";
 
 // The members of UI that only this file (and main.js, the tests and the e2e scripts) use; the others are UIApi's.
 interface UISelf extends UIApi {
@@ -40,6 +40,14 @@ interface StyleThumbs { setting: string | null; byStyle: Record<string, HTMLCanv
 interface View3D { box: HTMLDivElement; frame: HTMLIFrameElement; map: GridMap; levelId: string; ids: string[] }
 /** What the Share dialog can honestly offer for the open map. */
 interface ShareCase { kind: "hand" | "exact" | "edited"; hash?: string | null; reason?: string | null }
+/** The browser preferences kept under gridwalk.<key> in localStorage. */
+type StoreKey = "reduceMotion" | "ambienceVolume" | "fpDetail" | "fpMouse" | "levels3d" | "fpSmooth" | "ambience" | "style" | "panel" | "collapsed" | "libOpen" | "newMapStarter";
+/** The side panels the rail opens, besides a drawing tool's own panel. */
+type SidePanel = "levels" | "setting" | "map";
+type PanelKey = ToolId | SidePanel;
+/** The messages the page sends to the Bird's-eye frame. */
+type Msg3d = { type: "gridwalk:levels"; layout: "side" | "stacked" } | { type: "gridwalk:level"; id: string } | { type: "gridwalk:leave"; view: EditorState["view"] }
+  | { type: "gridwalk:key"; key: string } | { type: "gridwalk:fly" | "gridwalk:photo" | "gridwalk:stop" };
 /** What the 3D viewer is handed through localStorage. at is dropped on the second try, player when it does not fit. */
 interface Handoff3d { at?: number; level: number; json: string; creatures?: Record<string, CreatureHandoff>; player?: string | null }
 // The element $(id) returns: the one PageIds names for a fixed id, else a plain HTMLElement.
@@ -63,7 +71,7 @@ const UI: UISelf = (() => {
       if (k === "class") el.className = v as string;
       else if (k === "text") el.textContent = v as string;
       else if (k.startsWith("on")) el.addEventListener(k.slice(2), v as EventListener);
-      else if (k in el && k !== "list") (el as unknown as Record<string, unknown>)[k] = v;
+      else if (k in el && k !== "list") (el as HTMLElement & Record<string, unknown>)[k] = v;
       else el.setAttribute(k, v === true ? "" : (v as string));
     }
     for (const kid of kids.flat(3)) if (kid != null && kid !== false) el.append((kid as Node).nodeType ? (kid as Node) : document.createTextNode(String(kid)));
@@ -86,7 +94,7 @@ const UI: UISelf = (() => {
   // The library's kinds (Furniture, Doors, ...) and prebuilt groups start folded; the ones opened are kept here (gridwalk.libOpen).
   const libOpen = new Set<string>();
   // localStorage.getItem gives null for a key that is not there, and JSON.parse(null) reads it as the text "null", which is null: the code relies on that.
-  const store = { get(k: string): unknown { try { return JSON.parse(localStorage.getItem("gridwalk." + k) as string); } catch (e) { return null; } }, set(k: string, v: unknown) { try { localStorage.setItem("gridwalk." + k, JSON.stringify(v)); } catch (e) { /* optional */ } }, del(k: string) { try { localStorage.removeItem("gridwalk." + k); } catch (e) { /* optional */ } } };
+  const store = { get(k: StoreKey): unknown { try { return JSON.parse(localStorage.getItem("gridwalk." + k) as string); } catch (e) { return null; } }, set(k: StoreKey, v: unknown) { try { localStorage.setItem("gridwalk." + k, JSON.stringify(v)); } catch (e) { /* optional */ } }, del(k: StoreKey) { try { localStorage.removeItem("gridwalk." + k); } catch (e) { /* optional */ } } };
   // Reduce motion: "on" or "off" in storage once the player chooses; absent means follow the system setting.
   const systemReducesMotion = () => { try { return window.matchMedia("(prefers-reduced-motion: reduce)").matches; } catch (e) { return false; } };
   const ownReduceMotion = () => { const v = store.get("reduceMotion"); return v === "on" || v === "off" ? v : null; };
@@ -559,15 +567,15 @@ const UI: UISelf = (() => {
   /* ---------------- tools: the rail, the quick tools on the map, and the panel ---------------- */
   // The rail holds one item per drawing tool; Select, Measure and Erase sit on the map (docs/plans/2026-12-11-rail-layout.md).
   const DRAW_TOOLS: ToolId[] = ["brush", "room", "wall", "door", "object", "prefab"], QUICK_TOOLS: ToolId[] = ["select", "measure", "erase"];
-  const RAIL_LABEL: Record<string, string> = { object: "Objects", prefab: "Prebuilts" };
-  const PANEL_ITEMS: Record<string, [string, string, string]> = {
+  const RAIL_LABEL: Partial<Record<ToolId, string>> = { object: "Objects", prefab: "Prebuilts" };
+  const PANEL_ITEMS: Record<SidePanel, [string, string, string]> = {
     levels: ["Levels", "M8 2l6 3.3L8 8.6 2 5.3zM2 8.3l6 3.3 6-3.3M2 11.3l6 3.3 6-3.3", "Levels: switch, add, rename, move, duplicate or delete levels, and set each one's elevation and size"],
     setting: ["Setting", "M1.5 13.5l4.5-7 3 4.2 2-2.7 3.5 5.5zM11 5.2a1.6 1.6 0 1 0 0-.1", "Setting for the whole map, every level. Click to change it; nothing you drew is lost."],
     map: ["Map", "M2 4l4-2 4 2 4-2v10l-4 2-4-2-4 2zM6 2v10M10 4v10", "Map: its name, its grid and the starter layout"],
   };
   // What the panel shows: a drawing tool's id, "levels" or "map". Picking Select, Measure or Erase leaves it as it was.
   // lastTool: the tool when the panel last followed it. The editor announces "tool" for options, undo and settings too, not only a new tool.
-  let panel = "brush", railKey = "", lastTool: ToolId | null = null;
+  let panel: PanelKey = "brush", railKey = "", lastTool: ToolId | null = null;
   const panelOpen = () => !$("app").classList.contains("hide-left");
   const awayView = () => S().mode === "fp" || !!view3d;
   /** The panel on screen. In Walk and Bird's-eye a drawing tool's choices cannot be used, so its panel shows Levels instead;
@@ -580,7 +588,7 @@ const UI: UISelf = (() => {
     if (!keep) store.set("panel", open ? "open" : "closed");
     Editor.resize(); renderRail();
   }
-  function openPanel(key: string) { panel = key; setPanelOpen(true); renderPanel(); }
+  function openPanel(key: PanelKey) { panel = key; setPanelOpen(true); renderPanel(); }
   function renderPanel() { renderToolOptions(); renderCatalog(); renderProps(); renderRail(); }
   const railIcon = (d: string) => '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" stroke-linecap="round"><path d="' + d + '"/></svg>';
   /** The hover card for a drawing tool in the rail (#76): its name and key, the hint, and each modifier key, all read from TOOLS so
@@ -673,7 +681,7 @@ const UI: UISelf = (() => {
       if (id === "door") kids.push(h("div", { class: "rail-sep", "aria-hidden": "true" }));
     }
     kids.push(h("div", { class: "rail-sep", "aria-hidden": "true" }));
-    for (const p of ["levels", "setting", "map"]) {
+    for (const p of ["levels", "setting", "map"] as SidePanel[]) {
       const [label, icon, tip] = PANEL_ITEMS[p], isOpen = p !== "setting" && open && shown === p;
       const corner = p === "levels" ? h("span", { class: "badge", text: (st.levelIndex + 1) + "/" + n }) : null;
       kids.push(item({ "data-panel": p, id: "rail-" + p, class: "ri" + (isOpen ? " open" : ""), "aria-expanded": p === "setting" ? "false" : isOpen ? "true" : "false", title: p === "levels" ? tip + ". The map shows level " + (st.levelIndex + 1) + " of " + n + "." : tip }, icon, label, corner));
@@ -695,7 +703,7 @@ const UI: UISelf = (() => {
     if (S().tool !== id || away) pickTool(id);
     setPanelOpen(true); renderPanel();
   }
-  function railPanel(p: string) {
+  function railPanel(p: SidePanel) {
     if (p === "setting") { openSettingPicker(); return; }
     if (shownPanel() === p && panelOpen()) setPanelOpen(false); else openPanel(p);
   }
@@ -1077,10 +1085,10 @@ const UI: UISelf = (() => {
         h("h2", {}, "Cell"),
         h("div", { class: "prop-head" }, h("div", {}, h("strong", { text: "Cell " + s.x + ", " + s.y }), h("small", { text: s.x * feet + " ft east, " + s.y * feet + " ft south of the corner" }))),
         cell ? [
-          fSelect("prop-terrain", "Terrain", TERRAINS.map((t) => [t.terrainId, t.name]), () => (get() || ({} as Cell)).terrainId, (v) => up((c) => { const t = TERRAIN_BY_ID[v]; c.terrainId = v; c.passable = t.passable; c.difficult = t.difficult; })),
-          fCheck("prop-passable", "Passable", () => (get() || ({} as Cell)).passable, (v) => up((c) => { c.passable = v; })),
-          fCheck("prop-difficult", "Difficult", () => (get() || ({} as Cell)).difficult, (v) => up((c) => { c.difficult = v; })),
-          fArea("prop-note", "DM note", () => (get() || ({} as Cell)).note, (v) => up((c) => { c.note = v.trim(); })),
+          fSelect("prop-terrain", "Terrain", TERRAINS.map((t) => [t.terrainId, t.name]), () => (get() || ({} as Partial<Cell>)).terrainId, (v) => up((c) => { const t = TERRAIN_BY_ID[v]; c.terrainId = v; c.passable = t.passable; c.difficult = t.difficult; })),
+          fCheck("prop-passable", "Passable", () => (get() || ({} as Partial<Cell>)).passable, (v) => up((c) => { c.passable = v; })),
+          fCheck("prop-difficult", "Difficult", () => (get() || ({} as Partial<Cell>)).difficult, (v) => up((c) => { c.difficult = v; })),
+          fArea("prop-note", "DM note", () => (get() || ({} as Partial<Cell>)).note, (v) => up((c) => { c.note = v.trim(); })),
           h("div", { class: "btn-row" }, btn("Walk from here", () => goFirstPerson({ x: s.x, y: s.y }), "", "Start first person on this cell"), btn("Erase floor", () => Editor.deleteSelection(), "danger")),
         ] : h("p", { class: "hint", text: "Empty cell. Paint floor here with the Brush (B) or the Room tool (M)." }));
     }
@@ -1497,7 +1505,7 @@ const UI: UISelf = (() => {
       Save pages as PNG is the way out when printing is blocked (a hosted viewer's frame can swallow window.print). */
   function openStandees() {
     IO.clearPrintPages(); // A cancelled print may never have fired afterprint.
-    const L = Editor.level(), types = new Map();
+    const L = Editor.level(), types = new Map<string, number>();
     for (const o of L.objects) { const e = CATALOG_BY_ID[o.typeId]; if (e && e.creature) types.set(o.typeId, (types.get(o.typeId) || 0) + 1); }
     const none = types.size === 0, paper = h("select", { id: "sb-paper" }, [["letter", "Letter (8.5 x 11 in)"], ["a4", "A4"]].map(([v, t]) => h("option", { value: v, text: t })));
     const inputs = [...types].map(([id, n]) => h("input", { id: "sb-n-" + id, type: "number", min: 0, max: 99, value: Math.min(99, n) }));
@@ -1510,7 +1518,7 @@ const UI: UISelf = (() => {
       if (how === "png") {
         const ok = await IO.savePages(pages, IO.fileName(S().map).replace(".battlemap.json", "") + "-standees");
         toast(ok ? "Saved " + pages.length + (pages.length === 1 ? " page." : " pages.") : ok === null ? "Save cancelled." : "Downloads are not available in this view. Use Print instead.", ok === false ? "error" : undefined);
-      } else IO.printPages(pages, paper.value).catch((e) => toast("Could not print: " + e.message, "error"));
+      } else IO.printPages(pages, paper.value).catch((e: Error) => toast("Could not print: " + e.message, "error"));
     };
     const printBtn = h("button", { class: "btn primary", type: "button", id: "sb-print", text: "Print", "data-autofocus": true, onclick: go("print") }), pngBtn = h("button", { class: "btn", type: "button", id: "sb-png", text: "Save pages as PNG", onclick: go("png") });
     const refresh = () => {
@@ -1700,7 +1708,7 @@ const UI: UISelf = (() => {
   let view3d: View3D | null = null;
   for (const type of ["keydown", "pointerdown"]) window.addEventListener(type, (ev) => {
     if (!view3d) return;
-    const fly = (ev.target as Element).closest?.("#btnFly3d");
+    const fly = (ev.target as Partial<Element>).closest?.("#btnFly3d");
     // A keyboard activation toggles via click. Space after a mouse click pans instead, so it still sends stop.
     if (fly && (type === "pointerdown" || (ev as KeyboardEvent).key === "Enter" || ((ev as KeyboardEvent).key === " " && ev.target !== mouseBtn))) return;
     send3d({ type: "gridwalk:stop" });
@@ -1721,7 +1729,7 @@ const UI: UISelf = (() => {
   function retirePlayerCopy() {
     if (!checkStoredPlayer) return;
     try {
-      const hand = JSON.parse(localStorage.getItem(HANDOFF_3D_KEY) as string);
+      const hand: { player?: unknown } | null = JSON.parse(localStorage.getItem(HANDOFF_3D_KEY) as string);
       if (hand && "player" in hand) {
         delete hand.player;
         localStorage.setItem(HANDOFF_3D_KEY, JSON.stringify(hand));
@@ -1796,7 +1804,7 @@ const UI: UISelf = (() => {
     if (!win) toast("The browser blocked the new tab. Allow pop-ups for this site and try again.");
   }
   /** Tells the viewer in the frame what the bar chose. Only that frame, on this site, gets it; the page checks the sender too. */
-  function send3d(msg: unknown) {
+  function send3d(msg: Msg3d) {
     const win = view3d && view3d.frame.contentWindow;
     if (win && location.origin !== "null") win.postMessage(msg, location.origin);
   }
@@ -1876,8 +1884,8 @@ const UI: UISelf = (() => {
     if (st.mode === "fp" || modalOpen() || (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA"))) return;
     clearTimeout(pasteTimer!);
     const text = ev.clipboardData ? ev.clipboardData.getData("text") : "";
-    let data = null; if (text && text.trim().startsWith("{")) { try { data = JSON.parse(text); } catch (e) { data = null; } }
-    if (data && data.gridwalkClipboard) { ev.preventDefault(); if (Editor.paste(data)) toast("Pasted."); }
+    let data: (Partial<ClipboardPayload> & { levels?: unknown; level?: unknown; name?: unknown }) | null = null; if (text && text.trim().startsWith("{")) { try { data = JSON.parse(text); } catch (e) { data = null; } }
+    if (data && data.gridwalkClipboard) { ev.preventDefault(); if (Editor.paste(data as ClipboardPayload)) toast("Pasted."); }
     else if (st.clipboard) { ev.preventDefault(); if (Editor.paste()) toast("Pasted."); }
     else if (data && (Array.isArray(data.levels) || data.level)) { ev.preventDefault(); confirmBox("Load the pasted map?", "The clipboard holds a map called “" + String(data.name || "Untitled") + "”. Loading it replaces the map you have open.", "Load it", () => IO.loadText(text, "the pasted JSON")); }
   }
@@ -1924,7 +1932,7 @@ const UI: UISelf = (() => {
     // The level button on the map: its list switches level; its last line opens the Levels panel.
     $("btnLevel").onclick = () => toggleMenu($("levelPick"), $("btnLevel"), fillLevelPick, true);
     // The rail: a drawing tool picks the tool and opens its panel; Levels and Map open their panels; Setting opens the setting picker.
-    $("rail").onclick = (ev) => { const b = (ev.target as Element).closest<HTMLElement>(".ri"); if (!b) return; if (b.dataset.tool) railTool(b.dataset.tool as ToolId); else railPanel(b.dataset.panel!); };
+    $("rail").onclick = (ev) => { const b = (ev.target as Element).closest<HTMLElement>(".ri"); if (!b) return; if (b.dataset.tool) railTool(b.dataset.tool as ToolId); else railPanel(b.dataset.panel as SidePanel); };
     // Style, in the top bar: its list opens under the button's right edge. G, L and H still toggle Show from the keyboard.
     if (typeof ResizeObserver !== "undefined") new ResizeObserver(() => { if (!$("mapBar").hidden) fitMapKeys(); }).observe($("mapBar"));
     $("btnStyle").onclick = () => toggleMenu($("styleMenu"), $("btnStyle"), fillStyleMenu, true);
