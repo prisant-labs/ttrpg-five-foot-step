@@ -5,7 +5,8 @@
 //      starts after an await shows as zero calls there. These hold the two timing rules (rules 5 and 6 of section 2.2 of the modernization plan,
 //      acceptance criteria 7 and 8) on the code as it is, so every move of L1 to L3 must keep them green.
 //   B. The shared check list of tests/platform-contract.ts, bundled with rolldown from tests/helpers/platform-contract-page.ts and run in a page
-//      served over http, once per rig that file lists (the in-memory reference; from L1 the web adapter's storage part over the page's real localStorage, which runs only the storage checks until L2 and L3 complete it).
+//      served over http, once per rig that file lists (the in-memory reference, and the web adapter over the page's real localStorage and document:
+//      the storage checks from L1 and the files checks from L2, which leave out the two held-file checks; L3 completes the adapter).
 // No real pop-up, clipboard or file chooser is used: permissions differ across Chromium, Firefox and WebKit and across Windows and Linux.
 // Run `npm run build` first (npm run e2e does). Prints PASS/FAIL lines, exits non-zero on any failure. E2E_BROWSER picks chromium (default),
 // firefox or webkit. docs/TESTING.md ("The platform contract") lists the checks and what each pull request of R1.7 makes them prove.
@@ -205,12 +206,100 @@ async function act(page, spec) {
         r.sync.picker.length === 1 && k.sync.picker.length === 1, { menu: r.sync.picker, key: k.sync.picker });
     });
 
+    add('8b. UTF-16 map file', async () => {
+      // A map saved as UTF-16 with a byte order mark. FileReader honours the mark; File.text() decodes UTF-8 only, so Firefox and WebKit refused it (L2 review).
+      const { page } = await fresh();
+      await dungeonMap(page, 'Wide probe');
+      const json = await ev(page, () => Gridwalk.IO.toJSON(Gridwalk.Editor.state.map));
+      const le = Buffer.from(json, 'utf16le');
+      const names = {};
+      for (const [label, buf] of [['u16le', Buffer.concat([Buffer.from([0xff, 0xfe]), le])], ['u16be', Buffer.concat([Buffer.from([0xfe, 0xff]), Buffer.from(le).swap16()])]]) {
+        await page.click('#btnFile'); await page.click('#btnNew'); await blankMap(page);
+        await page.setInputFiles('#fileInput', { name: label + '.battlemap.json', mimeType: 'application/json', buffer: buf });
+        await page.waitForTimeout(300);
+        names[label] = await ev(page, () => Gridwalk.Editor.state.map.name);
+      }
+      report('8b. A map file saved as UTF-16 (either byte order, with its byte order mark) opens, as it did before L2', names.u16le === 'Wide probe' && names.u16be === 'Wide probe', names);
+    });
+
     add('9. Save', async () => {
       const { page } = await fresh();
       await dungeonMap(page, 'Save probe');
       const r = await act(page, { sel: '#btnSave' });
       report('9. Save starts the download before the click handler returns, and its "Saved" notice shows before the next task',
         r.sync.downloads.length === 1 && /^save-probe\.battlemap\.json$/.test(r.sync.downloads[0]) && /Saved save-probe\.battlemap\.json/.test(r.nextTask.notice), { downloads: r.sync.downloads, notice: r.nextTask.notice });
+    });
+
+    add('9b. Hosted viewer save', async () => {
+      // A stand-in window.claude with a downloads namespace, as the hosted viewer has. The adapter still routes a map and a PNG through it, and its failures still give today's notices.
+      const hostInit = () => {
+        const H = window.__host = { saves: [], mode: 'ok', offers: true };
+        window.claude = { use: (name) => Promise.resolve(name === 'downloads' && H.offers ? { save: (f) => {
+          H.saves.push({ filename: f.filename, kind: typeof f.data === 'string' ? 'text' : (f.data && f.data.type) || 'other' });
+          if (H.mode === 'declined') return Promise.reject(Object.assign(new Error('declined'), { code: 'declined' }));
+          return H.mode === 'fail' ? Promise.reject(new Error('the host failed')) : Promise.resolve();
+        } } : null) };
+      };
+      const { page } = await fresh({ init: hostInit });
+      await dungeonMap(page, 'Hosted probe');
+      const inClick = await ev(page, () => { window.__ffs.downloads.length = 0; document.getElementById('btnSave').click(); return { hostCalls: window.__host.saves.length, downloads: window.__ffs.downloads.length }; });
+      await page.waitForTimeout(150);
+      const ok = await ev(page, () => ({ saves: window.__host.saves.slice(), downloads: window.__ffs.downloads.length, notice: document.getElementById('stTool').innerText + ' | ' + [...document.querySelectorAll('.toast')].map((e) => e.innerText).join(' | ') }));
+      report('9b. Inside the hosted viewer, Save goes through window.claude downloads (as text, under the file name), before the click handler returns, and starts no browser download',
+        inClick.hostCalls === 1 && inClick.downloads === 0 && ok.saves.length === 1 && ok.saves[0].filename === 'hosted-probe.battlemap.json' && ok.saves[0].kind === 'text' && ok.downloads === 0 && /Saved hosted-probe\.battlemap\.json/.test(ok.notice), { inClick, ok });
+      await page.click('#btnFile'); await page.click('#btnExport'); await page.selectOption('#exp-ppc', '50');
+      await page.click('#modalRoot .foot button:has-text("Export PNG")');
+      await page.waitForFunction(() => window.__host.saves.length === 2, null, { timeout: 5000 }).catch(() => {});
+      const png = await ev(page, () => window.__host.saves[1] || null);
+      report('9b. Inside the hosted viewer, the PNG export goes through window.claude downloads as a PNG file', !!png && /\.png$/.test(png.filename) && png.kind === 'image/png', png);
+      await ev(page, () => { window.__host.mode = 'declined'; document.getElementById('toasts').replaceChildren(); document.getElementById('btnSave').click(); });
+      await page.waitForTimeout(150);
+      const declined = await ev(page, () => document.getElementById('stTool').innerText + ' | ' + [...document.querySelectorAll('.toast')].map((e) => e.innerText).join(' | '));
+      report('9b. A declined hosted save says "Save cancelled." and shows no dialog', /Save cancelled\./.test(declined) && !(await ev(page, () => !!document.getElementById('dump-text'))), declined);
+      await ev(page, () => { window.__host.mode = 'fail'; document.getElementById('btnSave').click(); });
+      await page.waitForSelector('#dump-text', { timeout: 5000 });
+      const failed = await ev(page, () => document.querySelector('#modalRoot .modal').innerText);
+      report('9b. A failed hosted save gives the Copy JSON dialog with "The download did not go through."', /The download did not go through\./.test(failed), failed.slice(0, 160));
+      const bare = await fresh({ init: () => { window.claude = { use: () => Promise.resolve(null) }; } });
+      await dungeonMap(bare.page, 'No route');
+      await bare.page.click('#btnSave');
+      await bare.page.waitForSelector('#dump-text', { timeout: 5000 });
+      const none = await ev(bare.page, () => document.querySelector('#modalRoot .modal').innerText);
+      report('9b. A hosted viewer with no downloads route gives the Copy JSON dialog with "File downloads are not available in this view."', /File downloads are not available in this view\./.test(none), none.slice(0, 160));
+    });
+
+    add('9c. Bird\'s-eye page Open and drop', async () => {
+      // The Bird's-eye page has its own Open button and takes a dropped map anywhere on the window. Both go through the platform. Chromium only: the page needs WebGL.
+      if (!E2E.isChromium) { E2E.skip('9c. Bird\'s-eye page Open and drop', 'the Bird\'s-eye page runs in Chromium only (WebGL)'); return; }
+      const ctx = await browser.newContext({ viewport: { width: 1280, height: 760 } });
+      open.push(ctx);
+      const page = await ctx.newPage();
+      page.setDefaultTimeout(15000);
+      page.on('pageerror', (e) => errors.push('pageerror (Bird\'s-eye page): ' + e.message));
+      await page.goto(await E2E.url('/prototypes/spike3d/')); // a redirect to the built /birdseye/
+      await page.waitForFunction(() => window.Spike && window.Spike.world && window.Spike.world.map, null, { timeout: 20000 });
+      const sample = await ev(page, () => fetch('maps/gilded-gull.json').then((r) => r.text()));
+      const named = (name) => JSON.stringify(Object.assign(JSON.parse(sample), { name }));
+      const mapName = () => ev(page, () => window.Spike.world.map.name);
+      const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.click('#bLoad', { force: true })]);
+      await chooser.setFiles({ name: 'opened.json', mimeType: 'application/json', buffer: Buffer.from(named('Opened by the button')) });
+      await page.waitForFunction(() => window.Spike.world.map.name === 'Opened by the button').catch(() => {});
+      report('9c. The Bird\'s-eye page\'s Open button opens the file the picker gives', (await mapName()) === 'Opened by the button', await mapName());
+      const res = await page.evaluate((text) => {
+        const dt = new DataTransfer();
+        dt.items.add(new File([text], 'dropped.json', { type: 'application/json' }));
+        const over = new DragEvent('dragover', { dataTransfer: dt, bubbles: true, cancelable: true });
+        document.getElementById('cardTitle').dispatchEvent(over);
+        const drop = new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true });
+        document.getElementById('cardTitle').dispatchEvent(drop);
+        return { dragoverPrevented: over.defaultPrevented, dropPrevented: drop.defaultPrevented };
+      }, named('Dropped on the window'));
+      await page.waitForFunction(() => window.Spike.world.map.name === 'Dropped on the window').catch(() => {});
+      report('9c. A map file dropped anywhere on the Bird\'s-eye window opens, and the browser\'s own handling of the drop is cancelled', (await mapName()) === 'Dropped on the window' && res.dragoverPrevented && res.dropPrevented, { name: await mapName(), res });
+      await page.evaluate(() => { const dt = new DataTransfer(); dt.items.add(new File(['not json'], 'broken.json')); document.body.dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true })); });
+      await page.waitForFunction(() => !document.getElementById('card').hidden).catch(() => {});
+      const card = await ev(page, () => ({ shown: !document.getElementById('card').hidden, title: document.getElementById('cardTitle').textContent }));
+      report('9c. A dropped file that is not a map shows the "not a Five Foot Step map" card, as before', card.shown && /not a Five Foot Step map/.test(card.title), card);
     });
 
     add('10. Autosave on a full disk', async () => {

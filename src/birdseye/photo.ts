@@ -9,6 +9,7 @@ import { buildLevel } from "./build.js";
 import { layout, state } from "./walk.js";
 import { endLift, lifting } from "./lift.js";
 import { flight, fly, flyFrame, limit, notice, orbitReason, stopFlight } from "./fly.js";
+import { platform } from "../platform/index.js";
 
 export let playerMap: Loose = null, photoWorld: Loose = null, dmWorld: Loose = null, shot: Loose = null, coverPending = false;
 export let photoReason = "", buildMs = 0, lookMs = 0, captureCalls = 0;
@@ -167,10 +168,13 @@ function savePhoto(job?: Loose, picture?: Loose, ctx?: Loose) {
       if (job !== shot) return;
       shot = null;
       if (!blob) { refusePhoto("Could not save the photo."); return; }
-      const url = URL.createObjectURL(blob), link = document.createElement("a");
-      link.href = url; link.download = "handout-birdseye-level-" + (job.level + 1) + ".png";
-      document.body.append(link); link.click(); link.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 1000); notice("Photo saved");
+      blob.arrayBuffer().then((bytes?: Loose) => platform.files.save({ suggestedName: "handout-birdseye-level-" + (job.level + 1) + ".png", mime: "image/png", data: new Uint8Array(bytes) }))
+        .then((out?: Loose) => {
+          if (out.status === "saved") notice("Photo saved");
+          else if (out.status === "cancelled") notice("Photo not saved");
+          else refusePhoto("Could not save the photo.");
+        })
+        .catch(() => refusePhoto("Could not save the photo."));
     }, "image/png");
   } catch (e) { picture.width = 0; shot = null; refusePhoto("Could not save the photo."); }
 }

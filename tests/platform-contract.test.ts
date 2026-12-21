@@ -17,21 +17,25 @@ import path from "node:path";
 import { CHECKS, runContract, type ContractRig } from "./platform-contract";
 import { memoryRig } from "./helpers/memory-platform";
 import { PAGE_RIGS } from "./helpers/platform-contract-page";
-import { STORAGE_CHECKS, nodeHost, webStorageRig } from "./helpers/web-storage-rig";
+import { STORAGE_CHECKS, nodeHost } from "./helpers/web-storage-rig";
+import { FILES_CHECKS, nodeFilesHost } from "./helpers/web-files-rig";
+import { WEB_CHECKS, webRig } from "./helpers/web-rig";
 import { webStorage } from "../src/platform/web-storage";
+import { createWebFiles } from "../src/platform/web-files";
 import { linkKeys, routeStartupLink, type LinkClaimant } from "../src/platform/startup-link";
 import { Generators } from "../src/core/generators";
 import type { LibraryStore, OpenedFile, Platform, PrefKey, SaveOutcome, SignIn, Unsubscribe } from "../src/platform/types";
 
 const repo = path.resolve(__dirname, "..");
 
-/** The rigs that run in Node. L1 adds the web adapter's storage part over a stand-in window and localStorage; L2 and L3 add stand-ins for window.open and the rest. */
+/** The rigs that run in Node. L1 added the web adapter's storage part over a stand-in window and localStorage, L2 adds its files part over a stand-in
+    document (a hidden file input, a download link, the drop zone, URL.createObjectURL); L3 adds stand-ins for window.open and the rest. */
 const NODE_RIGS: Record<string, () => ContractRig> = {
   memory: () => memoryRig(),
-  "web storage": () => { const host = nodeHost(); host.install(); return webStorageRig("web storage (stand-in localStorage)", host); },
+  web: () => { const host = nodeHost(); host.install(); return webRig("web (stand-in localStorage and document)", host, (calls) => { const files = nodeFilesHost(calls); files.install(); return files; }); },
 };
-/** The checks a rig runs: the web adapter has only its storage part until L3, so only the storage checks. */
-const RUNS: Record<string, (id: string) => boolean> = { "web storage": STORAGE_CHECKS };
+/** The checks a rig runs: the web adapter has its storage and files parts until L3, so only the storage checks and the files checks that apply to the web. */
+const RUNS: Record<string, (id: string) => boolean> = { web: WEB_CHECKS };
 
 async function runOne(rig: ContractRig, id: string) {
   const [r] = await runContract(rig, (x) => x === id);
@@ -58,8 +62,12 @@ describe("the platform contract", () => {
       expect(failed, JSON.stringify(failed)).toEqual([]);
     }
   });
-  it("the web rig runs seven storage checks and no others", () => {
+  it("the web rig runs seven storage checks and eight files checks, and no others", () => {
     expect(CHECKS.filter((c) => STORAGE_CHECKS(c.id)).map((c) => c.id)).toEqual(["prefs.roundtrip", "prefs.full-throws", "autosave.roundtrip", "autosave.full-throws", "prefs.changed-elsewhere", "handoff.full-throws", "handoff.changed-elsewhere"]);
+    // The two held-file checks are left out: a file held for start() ("Open with") is a desktop idea. The web part's drop watcher is tested below.
+    expect(CHECKS.filter((c) => FILES_CHECKS(c.id)).map((c) => c.id)).toEqual(["files.open-starts-picker", "files.open-cancel", "files.save-starts-download", "files.save-png-bytes", "files.save-blocked", "files.save-handle", "files.save-png-no-handle", "files.save-overlap"]);
+    expect(CHECKS.filter((c) => WEB_CHECKS(c.id)).length).toBe(15);
+    expect(CHECKS.filter((c) => /^files\./.test(c.id) && !FILES_CHECKS(c.id)).map((c) => c.id)).toEqual(["files.arrivals", "files.held-take"]);
   });
   it("covers every row of the capability table", () => {
     const rows = new Set(CHECKS.flatMap((c) => c.row.split(", ")));
@@ -208,6 +216,161 @@ describe("the contract catches broken adapters", () => {
   }
   it("the reference rig passes each of those checks", async () => {
     for (const d of DEFECTS) expect((await runOne(memoryRig(), d.check)).ok, d.check).toBe(true);
+  });
+});
+
+/* ---------------------------------------------------------------- the web adapter's files part: what the contract cannot see */
+
+interface StandInElement { dispatch(type: string, ev?: Record<string, unknown>): void }
+/** A web files part over the stand-in document, with the host that drives it. */
+function webFilesOnStandIn() {
+  const calls: ContractRig["calls"] = [];
+  const host = nodeFilesHost(calls);
+  host.install();
+  const doc = (globalThis as unknown as { document: { getElementById(id: string): StandInElement; body: { children: (StandInElement & { tagName: string })[] } } }).document;
+  const input = () => doc.body.children.find((c) => c.tagName === "INPUT")!;
+  return { calls, host, files: createWebFiles(), stage: doc.getElementById("stage"), input };
+}
+const text = (name: string, body: string) => ({ name, text: () => Promise.resolve(body) });
+const settle = async () => { for (let i = 0; i < 4; i++) await new Promise<void>((r) => setTimeout(r, 0)); };
+
+describe("the web adapter's files part (src/platform/web-files.ts)", () => {
+  afterEach(() => { nodeFilesHost([]).uninstall(); delete (globalThis as { window?: unknown }).window; });
+  it("a drop on the drop zone reaches the watcher once, with the highlight on at dragenter and off at the drop, and the browser's own handling cancelled", async () => {
+    const { files, stage } = webFilesOnStandIn();
+    const got: OpenedFile[] = [], hover: boolean[] = [];
+    files.watchArrivals({ dropZone: "stage", hover: (o) => hover.push(o), arrive: (f) => got.push(f) });
+    const prevented: string[] = [];
+    const ev = (type: string) => ({ preventDefault: () => prevented.push(type), dataTransfer: { files: [text("dropped.battlemap.json", "{}")] } });
+    stage.dispatch("dragenter", ev("dragenter")); stage.dispatch("dragover", ev("dragover")); stage.dispatch("drop", ev("drop"));
+    expect(hover).toEqual([true, false]);
+    expect(prevented).toEqual(["dragenter", "dragover", "drop"]); // a browser opens a dropped file as a page unless dragover and drop are both cancelled
+    await settle();
+    expect(got).toEqual([{ name: "dropped.battlemap.json", text: "{}" }]);
+  });
+  it("the highlight stays on while the drag is inside a child and goes off when the last dragleave arrives", () => {
+    const { files, stage } = webFilesOnStandIn();
+    const hover: boolean[] = [];
+    files.watchArrivals({ dropZone: "stage", hover: (o) => hover.push(o), arrive: () => {} });
+    stage.dispatch("dragenter"); stage.dispatch("dragenter"); stage.dispatch("dragleave");
+    expect(hover).toEqual([true, true]);
+    stage.dispatch("dragleave");
+    expect(hover).toEqual([true, true, false]);
+  });
+  it("a second watcher replaces the first, a stale unsubscribe removes nothing, and after the last unsubscribe a drop goes nowhere and nothing is held", async () => {
+    const { files, stage } = webFilesOnStandIn();
+    const a: OpenedFile[] = [], b: OpenedFile[] = [];
+    const stopA = files.watchArrivals({ dropZone: "stage", arrive: (f) => a.push(f) });
+    const stopB = files.watchArrivals({ dropZone: "stage", arrive: (f) => b.push(f) });
+    const drop = () => stage.dispatch("drop", { dataTransfer: { files: [text("x.json", "{}")] } });
+    drop(); await settle();
+    expect(a.length).toBe(0); expect(b.length).toBe(1);
+    stopA(); drop(); await settle();
+    expect(b.length).toBe(2);
+    stopB(); stopB(); drop(); await settle();
+    expect(b.length).toBe(2); expect(files.takeHeld()).toBeNull();
+  });
+  it("a file that cannot be read arrives as failed, with its name", async () => {
+    const { files, stage } = webFilesOnStandIn();
+    const got: OpenedFile[] = [];
+    files.watchArrivals({ dropZone: "stage", arrive: (f) => got.push(f) });
+    stage.dispatch("drop", { dataTransfer: { files: [{ name: "bad.json", text: () => Promise.reject(new Error("unreadable")) }] } });
+    await settle();
+    expect(got).toEqual([{ name: "bad.json", failed: true }]);
+  });
+  it("a file set on the page's own input with no picker waiting arrives at the watcher, as a drop does", async () => {
+    const { files, input } = webFilesOnStandIn();
+    const got: OpenedFile[] = [];
+    // The page has a hidden file input, as index.html does (#fileInput): the first open() makes one here, so give the watcher the same page.
+    const opened = files.open(); await settle(); await opened;
+    files.watchArrivals({ dropZone: "stage", arrive: (f) => got.push(f) });
+    const el = input() as unknown as { files: unknown; dispatch(t: string): void };
+    el.files = [text("set.json", "{\"a\":1}")]; el.dispatch("change");
+    await settle();
+    expect(got).toEqual([{ name: "set.json", text: "{\"a\":1}" }]);
+  });
+  it("a file picked while open() waits goes to open() and not to the watcher, and a cancel after a pick does not resolve open() twice", async () => {
+    const { files, host, input } = webFilesOnStandIn();
+    const got: OpenedFile[] = [];
+    files.watchArrivals({ dropZone: "stage", arrive: (f) => got.push(f) });
+    host.setNextPick({ name: "keep.json", text: "{}" });
+    const p = files.open();
+    const first = await p;
+    expect(first).toEqual({ name: "keep.json", text: "{}" });
+    (input() as unknown as StandInElement).dispatch("cancel");
+    await settle();
+    expect(got).toEqual([]);
+    expect(await p).toEqual(first);
+  });
+  it("a newer open() settles an older one that never heard a cancel with null", async () => {
+    const { files, host } = webFilesOnStandIn();
+    host.setNextPick(null);
+    const older = files.open();
+    const newer = files.open();
+    // The older one is settled by the newer open() itself, before the host answers either picker (its answers come in a timer).
+    expect(await Promise.race([older, new Promise((r) => setTimeout(() => r("still waiting"), 0))])).toBeNull();
+    expect(await newer).toBeNull();
+  });
+  it("the hosted viewer's route: used when window.claude offers downloads, a decline is cancelled, a failure is host-failed, and no route is no-route", async () => {
+    const host = nodeHost(); host.install();
+    nodeFilesHost([]).install();
+    const saved: { filename: string; data: unknown }[] = [];
+    let behave: "ok" | "declined" | "broken" = "ok";
+    (host.win as { claude?: unknown }).claude = { use: () => Promise.resolve({ save: (f: { filename: string; data: unknown }) => {
+      saved.push(f);
+      if (behave === "declined") return Promise.reject(Object.assign(new Error("declined"), { code: "declined" }));
+      return behave === "broken" ? Promise.reject(new Error("nope")) : Promise.resolve();
+    } }) };
+    const files = createWebFiles();
+    files.watchArrivals({ dropZone: "stage", arrive: () => {} }); // the editor looks the route up here, at start
+    const ok = await files.save({ suggestedName: "keep.battlemap.json", mime: "application/json", data: "{\"name\":\"Keep\"}" });
+    expect(ok).toEqual({ status: "saved" });
+    expect(saved[0].filename).toBe("keep.battlemap.json");
+    expect(saved[0].data).toBe("{\"name\":\"Keep\"}"); // a map goes to the host as text
+    await files.save({ suggestedName: "keep.png", mime: "image/png", data: new Uint8Array([137, 80]) });
+    expect(saved[1].data instanceof Blob && (saved[1].data as Blob).type === "image/png").toBe(true); // a picture goes as a Blob
+    behave = "declined";
+    expect(await files.save({ suggestedName: "x.battlemap.json", mime: "application/json", data: "{}" })).toEqual({ status: "cancelled" });
+    behave = "broken";
+    expect(await files.save({ suggestedName: "x.battlemap.json", mime: "application/json", data: "{}" })).toEqual({ status: "unavailable", reason: "host-failed" });
+    (host.win as { claude?: unknown }).claude = { use: () => Promise.resolve(null) };
+    expect(await createWebFiles().save({ suggestedName: "x.battlemap.json", mime: "application/json", data: "{}" })).toEqual({ status: "unavailable", reason: "no-route" });
+  });
+  it("save() never throws and never rejects, even with no document at all", async () => {
+    delete (globalThis as { document?: unknown }).document;
+    const out = await createWebFiles().save({ suggestedName: "x.battlemap.json", mime: "application/json", data: "{}" });
+    expect(out).toEqual({ status: "unavailable", reason: "blocked" });
+  });
+});
+
+describe("the contract catches broken copies of the web rig", () => {
+  /** The web rig with its files part changed by edit. */
+  function brokenWeb(edit: (files: Platform["files"]) => Platform["files"]): ContractRig {
+    const host = nodeHost(); host.install();
+    const rig = webRig("web (broken)", host, (calls) => { const f = nodeFilesHost(calls); f.install(); return f; });
+    return { ...rig, platform: { ...rig.platform, files: edit(rig.platform.files) } };
+  }
+  const WEB_DEFECTS: { name: string; check: string; detail: RegExp; edit: (f: Platform["files"]) => Platform["files"] }[] = [
+    { name: "a save reports saved when the browser blocked the download", check: "files.save-blocked", detail: /a blocked save gave/,
+      edit: (f) => ({ ...f, save: (r) => f.save(r).then(() => ({ status: "saved" }) as SaveOutcome) }) },
+    { name: "a save invents a place on a host that remembers none", check: "files.save-handle", detail: /cannot remember a place/,
+      edit: (f) => ({ ...f, save: (r) => f.save(r).then((o) => (o.status === "saved" ? { ...o, handle: "place-1" } : o)) }) },
+    { name: "a save awaits before it starts the download", check: "files.save-starts-download", detail: /download had not started/,
+      edit: (f) => ({ ...f, save: (r) => later(() => f.save(r)) }) },
+    { name: "open awaits before it starts the picker", check: "files.open-starts-picker", detail: /picker had not started/,
+      edit: (f) => ({ ...f, open: () => later(() => f.open()) }) },
+    { name: "a PNG save is handed back a map handle", check: "files.save-png-no-handle", detail: /no handle|must be saved with no handle/,
+      edit: (f) => ({ ...f, save: (r) => f.save(r).then((o) => (r.mime === "image/png" && o.status === "saved" ? { ...o, handle: "place-1" } : o)) }) },
+  ];
+  for (const d of WEB_DEFECTS) {
+    it(d.name + " fails " + d.check, async () => {
+      const r = await runOne(brokenWeb(d.edit), d.check);
+      expect(r.ok).toBe(false);
+      expect(r.detail).toMatch(d.detail);
+    });
+  }
+  it("the unbroken web rig passes each of those checks", async () => {
+    for (const d of WEB_DEFECTS) expect((await runOne(brokenWeb((f) => f), d.check)).ok, d.check).toBe(true);
   });
 });
 
