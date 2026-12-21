@@ -8,8 +8,9 @@ import { GEO } from "./geometry.js";
 import { FX, mat, motionReduced } from "./materials.js";
 import { effSize } from "./worldstate.js";
 import { syncFX } from "./effects.js";
+import { platform } from "../platform/index.js";
 
-window.addEventListener("storage", (ev) => { if (ev.key === "gridwalk.reduceMotion" || ev.key === null) { FX.reduced = motionReduced(); if (S.world) for (const lv of S.world.levels) if (lv.parts) lv.parts.at = null; syncFX(); } }); // the editor changed the setting while this page was open
+platform.prefs.onChangedElsewhere((key) => { if (key === "gridwalk.reduceMotion" || key === null) { FX.reduced = motionReduced(); if (S.world) for (const lv of S.world.levels) if (lv.parts) lv.parts.at = null; syncFX(); } }); // the editor changed the setting while this page was open
 
 /* ---------------- creature standees (#37 part 4) ---------------- */
 /* The editor hands over, with a map that holds creatures, one entry per creature type on it: { picture, w, height, lift }. The picture is the 128 pixel

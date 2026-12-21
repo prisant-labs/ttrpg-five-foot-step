@@ -9,6 +9,8 @@ import { LIGHT_UNITS, TUNE } from "./renderer.js";
 import { beginPatch, patchChunk } from "./shaderpatch.js";
 import { FX, MOTION, STILL_TIME, motionQuery, motionReduced, prng } from "./materials.js";
 import { cellOf, effSize } from "./worldstate.js";
+import { platform } from "../platform/index.js";
+import type { PrefKey } from "../platform/types.js";
 
 /* ---------------- soft shadows and particles ---------------- */
 /* Soft contact shadows are baked: soft dark decals lie on the floor along every wall base, up the foot of every wall, and under every solid object.
@@ -166,7 +168,7 @@ export function updateFX(t?: Loose) {
   }
 }
 export function setFX(k?: Loose, on?: Loose) {
-  FX[k] = !!on; try { localStorage.setItem("gridwalk.b3d." + (k === "ao" ? "shadows" : k), on ? "1" : "0"); } catch (e) { /* storage blocked: the choice lasts for this visit */ }
+  FX[k] = !!on; try { platform.prefs.set(("gridwalk.b3d." + (k === "ao" ? "shadows" : k)) as PrefKey, on ? "1" : "0"); } catch (e) { /* storage blocked: the choice lasts for this visit */ }
   if (k === "light") { if (S.world) applyBake(S.state.mode === "walk"); syncFX(); return; }
   if (S.world) for (const lv of S.world.levels) { if (k === "ao") lv.ao.visible = FX.ao; else if (lv.parts) { lv.parts.group.visible = FX.particles; lv.parts.at = null; } }
   syncFX();

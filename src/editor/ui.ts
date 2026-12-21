@@ -6,6 +6,8 @@ import { Render2D } from "./render2d";
 import { Bus, Editor, TOOLS } from "./editor";
 import { IO } from "./io";
 import { Raycaster } from "./raycaster";
+import { platform } from "../platform/index";
+import type { PrefKey } from "../platform/types";
 import type { Category, CatalogEntry, Cell, Density, DoorState, EdgeType, ObjectProps, Edge, EraseMode, GenOptions, GridMap, HazardLevel, Level, LinkParams, MapObject, Prebuilt, PrebuiltDef, Setting } from "../core/types";
 import type { CellPos, ClipboardPayload, EditorState, Selection, ThumbEntry, Tool, ToolId, UIApi, WallType } from "./types";
 
@@ -93,8 +95,9 @@ const UI: UISelf = (() => {
   const collapsed = new Set<string>();
   // The library's kinds (Furniture, Doors, ...) and prebuilt groups start folded; the ones opened are kept here (gridwalk.libOpen).
   const libOpen = new Set<string>();
-  // localStorage.getItem gives null for a key that is not there, and JSON.parse(null) reads it as the text "null", which is null: the code relies on that.
-  const store = { get(k: StoreKey): unknown { try { return JSON.parse(localStorage.getItem("gridwalk." + k) as string); } catch (e) { return null; } }, set(k: StoreKey, v: unknown) { try { localStorage.setItem("gridwalk." + k, JSON.stringify(v)); } catch (e) { /* optional */ } }, del(k: StoreKey) { try { localStorage.removeItem("gridwalk." + k); } catch (e) { /* optional */ } } };
+  // The preference store gives null for a key that is not there, and JSON.parse(null) reads it as the text "null", which is null: the code relies on that.
+  const prefKey = (k: StoreKey) => ("gridwalk." + k) as PrefKey;
+  const store = { get(k: StoreKey): unknown { try { return JSON.parse(platform.prefs.get(prefKey(k)) as string); } catch (e) { return null; } }, set(k: StoreKey, v: unknown) { try { platform.prefs.set(prefKey(k), JSON.stringify(v)); } catch (e) { /* optional */ } }, del(k: StoreKey) { try { platform.prefs.remove(prefKey(k)); } catch (e) { /* optional */ } } };
   // Reduce motion: "on" or "off" in storage once the player chooses; absent means follow the system setting.
   const systemReducesMotion = () => { try { return window.matchMedia("(prefers-reduced-motion: reduce)").matches; } catch (e) { return false; } };
   const ownReduceMotion = () => { const v = store.get("reduceMotion"); return v === "on" || v === "off" ? v : null; };
@@ -1704,7 +1707,7 @@ const UI: UISelf = (() => {
   /* 3D view: the three.js viewer (prototypes/spike3d) shown inside the map area, or in its own tab.
      The map goes over through localStorage, which both pages share because they are on the same site.
      The viewer is a separate page, so this file still loads no library and makes no requests itself. */
-  const HANDOFF_3D_KEY = "gridwalk.handoff3d", VIEWER_3D = "prototypes/spike3d/";
+  const VIEWER_3D = "prototypes/spike3d/";
   let view3d: View3D | null = null;
   for (const type of ["keydown", "pointerdown"]) window.addEventListener(type, (ev) => {
     if (!view3d) return;
@@ -1729,15 +1732,15 @@ const UI: UISelf = (() => {
   function retirePlayerCopy() {
     if (!checkStoredPlayer) return;
     try {
-      const hand: { player?: unknown } | null = JSON.parse(localStorage.getItem(HANDOFF_3D_KEY) as string);
+      const hand: { player?: unknown } | null = JSON.parse(platform.birdseye.handoff.read() as string);
       if (hand && "player" in hand) {
         delete hand.player;
-        localStorage.setItem(HANDOFF_3D_KEY, JSON.stringify(hand));
+        platform.birdseye.handoff.write(JSON.stringify(hand));
       }
       checkStoredPlayer = false;
     } catch (e) { /* storage may be unavailable */ }
   }
-  window.addEventListener("storage", ev => { if (ev.key === HANDOFF_3D_KEY) checkStoredPlayer = true; });
+  platform.birdseye.handoff.onChangedElsewhere(() => { checkStoredPlayer = true; });
   function handoff3d() {
     if (location.protocol === "file:") { toast("The 3D view works on the website, where the viewer sits next to the editor. Save this map, then load it in the 3D view there."); return false; }
     const st = S();
@@ -1746,19 +1749,19 @@ const UI: UISelf = (() => {
       if (cr) payload.creatures = cr;
       payload.player = IO.toJSON({ ...st.map, levels: st.map.levels.map((level) => playerView(level, { creatures: false })) });
       try {
-        const hand = JSON.stringify(payload), saved = localStorage.getItem("gridwalk.autosave.v1");
+        const hand = JSON.stringify(payload), saved = platform.autosave.read();
         // Probe the real store atomically. Legal trailing JSON whitespace reserves the next autosave
         // plus 512 Ki characters (10% of Chromium's localStorage allowance), then gives that space back.
         const reserve = 512 * 1024 + Math.max(0, payload.json.length - (saved ? saved.length : 0));
-        localStorage.setItem(HANDOFF_3D_KEY, hand + " ".repeat(reserve));
-        localStorage.setItem(HANDOFF_3D_KEY, hand);
+        platform.birdseye.handoff.write(hand + " ".repeat(reserve));
+        platform.birdseye.handoff.write(hand);
       } catch (e) {
         // If the ordinary hand-over cannot fit, leave the space for autosave.
         delete payload.player;
-        localStorage.setItem(HANDOFF_3D_KEY, JSON.stringify(payload));
+        platform.birdseye.handoff.write(JSON.stringify(payload));
         delete payload.at;
         payload.player = null;
-        localStorage.setItem(HANDOFF_3D_KEY, JSON.stringify(payload));
+        platform.birdseye.handoff.write(JSON.stringify(payload));
       }
       checkStoredPlayer = true;
       return true;

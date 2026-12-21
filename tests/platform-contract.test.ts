@@ -17,14 +17,21 @@ import path from "node:path";
 import { CHECKS, runContract, type ContractRig } from "./platform-contract";
 import { memoryRig } from "./helpers/memory-platform";
 import { PAGE_RIGS } from "./helpers/platform-contract-page";
+import { STORAGE_CHECKS, nodeHost, webStorageRig } from "./helpers/web-storage-rig";
+import { webStorage } from "../src/platform/web-storage";
 import { linkKeys, routeStartupLink, type LinkClaimant } from "../src/platform/startup-link";
 import { Generators } from "../src/core/generators";
 import type { LibraryStore, OpenedFile, Platform, PrefKey, SaveOutcome, SignIn, Unsubscribe } from "../src/platform/types";
 
 const repo = path.resolve(__dirname, "..");
 
-/** The rigs that run in Node. L1 adds the web adapter here too, over stand-ins for localStorage, window.open and the rest. */
-const NODE_RIGS: Record<string, () => ContractRig> = { memory: () => memoryRig() };
+/** The rigs that run in Node. L1 adds the web adapter's storage part over a stand-in window and localStorage; L2 and L3 add stand-ins for window.open and the rest. */
+const NODE_RIGS: Record<string, () => ContractRig> = {
+  memory: () => memoryRig(),
+  "web storage": () => { const host = nodeHost(); host.install(); return webStorageRig("web storage (stand-in localStorage)", host); },
+};
+/** The checks a rig runs: the web adapter has only its storage part until L3, so only the storage checks. */
+const RUNS: Record<string, (id: string) => boolean> = { "web storage": STORAGE_CHECKS };
 
 async function runOne(rig: ContractRig, id: string) {
   const [r] = await runContract(rig, (x) => x === id);
@@ -35,7 +42,7 @@ async function runOne(rig: ContractRig, id: string) {
 describe("the platform contract", () => {
   for (const [name, make] of Object.entries(NODE_RIGS)) {
     describe("rig: " + name, () => {
-      for (const c of CHECKS) {
+      for (const c of CHECKS.filter((x) => !RUNS[name] || RUNS[name](x.id))) {
         it(c.id + ": " + c.title, async () => {
           const r = await runOne(make(), c.id);
           expect(r.ok, r.detail).toBe(true);
@@ -45,17 +52,58 @@ describe("the platform contract", () => {
   }
   it("every rig the browser page runs also passes in Node, where it can", async () => {
     // The in-memory rig needs no browser; a rig that does (the web adapter's, from L1) is skipped here by name.
-    for (const [name, make] of Object.entries(PAGE_RIGS)) {
+    for (const [name, rig] of Object.entries(PAGE_RIGS)) {
       if (name !== "memory") continue;
-      const failed = (await runContract(make())).filter((r) => !r.ok);
+      const failed = (await runContract(rig.make(), rig.only)).filter((r) => !r.ok);
       expect(failed, JSON.stringify(failed)).toEqual([]);
     }
+  });
+  it("the web rig runs seven storage checks and no others", () => {
+    expect(CHECKS.filter((c) => STORAGE_CHECKS(c.id)).map((c) => c.id)).toEqual(["prefs.roundtrip", "prefs.full-throws", "autosave.roundtrip", "autosave.full-throws", "prefs.changed-elsewhere", "handoff.full-throws", "handoff.changed-elsewhere"]);
   });
   it("covers every row of the capability table", () => {
     const rows = new Set(CHECKS.flatMap((c) => c.row.split(", ")));
     for (const row of ["Preferences", "Autosave slot", "Map library", "Open a map file", "Save a map file", "Export a PNG", "Open Bird's-eye", "Clipboard",
       "Public address for share links", "Start-up link", "Sign-in", "Open an outside link", "Pointer lock in Walk", "App facts"]) expect(rows.has(row), row).toBe(true);
     expect(new Set(CHECKS.map((c) => c.id)).size).toBe(CHECKS.length);
+  });
+});
+
+/* ---------------------------------------------------------------- the web adapter's storage part: what the contract cannot see */
+
+describe("the web adapter's storage part (src/platform/web-storage.ts)", () => {
+  afterEach(() => { delete (globalThis as { window?: unknown }).window; });
+  it("an event from another storage area (sessionStorage) is ignored", () => {
+    const host = nodeHost(); host.install();
+    const heard: unknown[] = [];
+    const stopPrefs = webStorage.prefs.onChangedElsewhere((k) => heard.push(k));
+    const stopSlot = webStorage.birdseye.handoff.onChangedElsewhere(() => heard.push("slot"));
+    host.fire("gridwalk.style", {}); host.fire("gridwalk.handoff3d", {}); host.fire(null, {});
+    expect(heard).toEqual([]);
+    host.fire("gridwalk.style", host.area); host.fire("somebody.else", host.area);
+    expect(heard).toEqual(["gridwalk.style"]);
+    stopPrefs(); stopSlot();
+  });
+  it("blocked storage: reading window.localStorage throws inside each call, never at import", async () => {
+    const host = nodeHost();
+    Object.defineProperty(host.win, "localStorage", { get() { throw new Error("blocked"); } });
+    host.install();
+    const { vi } = await import("vitest");
+    vi.resetModules();
+    const fresh = await import("../src/platform/web-storage"); // would throw here if the module touched localStorage at load
+    expect(() => fresh.webStorage.prefs.get("gridwalk.style")).toThrow("blocked");
+    expect(() => fresh.webStorage.autosave.write("x")).toThrow("blocked");
+    const stop = fresh.webStorage.prefs.onChangedElsewhere(() => { throw new Error("must not be called"); });
+    host.fire("gridwalk.style", host.area); // no window.localStorage to compare with: nothing is ours
+    stop();
+  });
+  it("keys and encodings are the ones the editor wrote before: the slots keep their keys, text goes in and out unchanged", () => {
+    const host = nodeHost(); host.install();
+    expect(webStorage.autosave.key).toBe("gridwalk.autosave.v1");
+    expect(webStorage.birdseye.handoff.key).toBe("gridwalk.handoff3d");
+    webStorage.prefs.set("gridwalk.b3d.shadows", "0"); webStorage.autosave.write("{\"levels\":[]}");
+    expect((host.win.localStorage as { getItem(k: string): string | null }).getItem("gridwalk.b3d.shadows")).toBe("0");
+    expect((host.win.localStorage as { getItem(k: string): string | null }).getItem("gridwalk.autosave.v1")).toBe("{\"levels\":[]}");
   });
 });
 
