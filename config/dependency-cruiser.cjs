@@ -58,7 +58,7 @@ module.exports = {
       // A .js file that imports a .ts file. dependency-cruiser resolves an extensionless import to the .ts file and cannot tell it
       // from an explicit one, so this rule bans every such import. Stage R1.6 leaves .js importers pointing at renamed .ts files on
       // purpose until T11 (the last conversion step), so this rule only reports ("warn") and never fails the check. T11 left it at "warn": no .js file is
-      // left in src/, but two tests in tests/proof-tool-deps.test.ts assert the warning on .js fixtures, so "error" needs a test change (backlog line).
+      // left in src/, so it cannot fire on the real tree; making it "error" would also change two assertions in tests/proof-tool-deps.test.ts.
       name: "js-not-to-ts",
       severity: "warn",
       from: { path: "\\.js$" },

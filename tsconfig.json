@@ -7,7 +7,7 @@
     "strict": true,
     // Off for the whole repository during stage R1.6 (TypeScript): a conversion may not delete unused code, because that is a runtime edit, and one
     // tsconfig cannot switch these per folder. The backlog line "Shrink the types ledger and turn the unused-code checks back on" (docs/BACKLOG.md)
-    // turns them back on after T11.
+    // turns them back on now that T11 has removed the last .js file from src/.
     "noUnusedLocals": false,
     "noUnusedParameters": false,
     "noFallthroughCasesInSwitch": true,

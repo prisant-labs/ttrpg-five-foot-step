@@ -1,6 +1,6 @@
 # Five Foot Step
 
-This file is the canonical agent instructions for the repo. `CLAUDE.md` only imports it. The product is Five Foot Step (repo `ttrpg-five-foot-step`). It was built under the working name Gridwalk, and some internal names keep it on purpose: the `gridwalk.*` localStorage keys (renaming them would orphan saved maps), the default generator seed `"gridwalk"` (renaming it would change every default map), the `window.Gridwalk` and `window.__gridwalk3d` test hooks, and the file name `gridwalk-core.js`. Use Five Foot Step in anything a person reads.
+This file is the canonical agent instructions for the repo. `CLAUDE.md` only imports it. The product is Five Foot Step (repo `ttrpg-five-foot-step`). It was built under the working name Gridwalk, and some internal names keep it on purpose: the `gridwalk.*` localStorage keys (renaming them would orphan saved maps), the default generator seed `"gridwalk"` (renaming it would change every default map), and the `window.Gridwalk` and `window.__gridwalk3d` test hooks. Use Five Foot Step in anything a person reads.
 
 Battle map editor with a first-person walkthrough, for a tabletop game master. The owner is a D&D DM, not a full-time engineer: explain trade-offs plainly and keep changes small and verifiable.
 

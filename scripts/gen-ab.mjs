@@ -9,8 +9,8 @@
 // src/core/ files read through `git show`), and this checkout's. The entry is chosen per tree by which file exists: src/core/gridwalk-core.js
 // when the tree has it (the one generated file before stage R1.4 C1, then four re-export lines), else src/core/index.ts (stage R1.6 T11 deleted
 // the .js entry; index.ts re-exports the four modules, the types and nav). So the same tool reads every layout (row X-3 of the amendments).
-// If either side fails to build or
-// load, or lacks serialize or Generators.newMap, the tool stops with an error (exit 2): a missing export is never read as an equal map.
+// If either side fails to build or load, or lacks serialize or Generators.newMap, the tool stops with an error (exit 2): a missing export is
+// never read as an equal map.
 // For every setting in tests/content/base.json it builds every case of the map-sweep matrix (tests/sweep/matrix.mjs: every level count,
 // ten sizes, three seeds, and the density and hazard options) with both copies, and compares the full JSON.stringify(serialize(map)) text,
 // the same text the fingerprint test hashes. Ids, labels and props count, not only cells and edges. A map that throws is compared by its

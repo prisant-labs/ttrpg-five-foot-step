@@ -72,7 +72,7 @@ describe("check:deps (P7)", { timeout: 30_000 }, () => {
     expect(r.out).toContain("not-to-unresolvable");
   });
 
-  it("reports a .js file that imports a .ts file but does not fail (js-not-to-ts is a warning until T11 of stage R1.6)", () => {
+  it("reports a .js file that imports a .ts file but does not fail (js-not-to-ts is a warning; see config/dependency-cruiser.cjs)", () => {
     const dir = copyFixture();
     put(dir, "src/core/typed.ts", "export const t: number = 1;\n");
     put(dir, "src/editor/plant.js", 'import { t } from "../core/typed";\nexport const x = t;\n');
