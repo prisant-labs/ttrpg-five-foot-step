@@ -84,7 +84,28 @@
           "reason": "LooseLinkInput (declared line 66): linkProblem and recoverLink check untrusted share-link params, where a number may arrive as a numeric string."
         }
       ]
+    },
+    "src/editor/io.ts": {
+      "any": 0,
+      "expectError": 3,
+      "entries": [
+        {
+          "line": 643,
+          "kind": "expect-error",
+          "reason": "fillText takes text, and the code passes a row number, which the canvas turns into its digits."
+        },
+        {
+          "line": 670,
+          "kind": "expect-error",
+          "reason": "A boolean is added to a number in lineTo, so the edge runs one cell or none along its side."
+        },
+        {
+          "line": 680,
+          "kind": "expect-error",
+          "reason": "fillText takes text, and the code passes a note number."
+        }
+      ]
     }
   },
-  "total": 12
+  "total": 15
 }
