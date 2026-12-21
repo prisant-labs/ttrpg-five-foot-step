@@ -119,6 +119,71 @@
       {
         "property": "download",
         "message": "Use platform.files.save() from src/platform/ (a download link is the web adapter's job)."
+      },
+      {
+        "object": "window",
+        "property": "FileReader",
+        "message": "Use platform.files.open() or platform.files.watchArrivals() from src/platform/."
+      },
+      {
+        "object": "window",
+        "property": "showOpenFilePicker",
+        "message": "Use platform.files.open() from src/platform/."
+      },
+      {
+        "object": "self",
+        "property": "FileReader",
+        "message": "Use platform.files.open() or platform.files.watchArrivals() from src/platform/."
+      },
+      {
+        "object": "self",
+        "property": "showOpenFilePicker",
+        "message": "Use platform.files.open() from src/platform/."
+      },
+      {
+        "object": "globalThis",
+        "property": "FileReader",
+        "message": "Use platform.files.open() or platform.files.watchArrivals() from src/platform/."
+      },
+      {
+        "object": "globalThis",
+        "property": "showOpenFilePicker",
+        "message": "Use platform.files.open() from src/platform/."
+      },
+      {
+        "object": "self",
+        "property": "navigator",
+        "message": "Write navigator.userAgent as the bare global; navigator.clipboard is platform.clipboard and navigator.onLine is platform.app.online() in src/platform/."
+      },
+      {
+        "object": "self",
+        "property": "location",
+        "message": "Write location.search or location.origin as the bare global; location.hash is platform.startupLink in src/platform/."
+      },
+      {
+        "object": "self",
+        "property": "history",
+        "message": "Use platform.startupLink.clear() from src/platform/."
+      },
+      {
+        "object": "globalThis",
+        "property": "navigator",
+        "message": "Write navigator.userAgent as the bare global; navigator.clipboard is platform.clipboard and navigator.onLine is platform.app.online() in src/platform/."
+      },
+      {
+        "object": "globalThis",
+        "property": "location",
+        "message": "Write location.search or location.origin as the bare global; location.hash is platform.startupLink in src/platform/."
+      },
+      {
+        "object": "globalThis",
+        "property": "history",
+        "message": "Use platform.startupLink.clear() from src/platform/."
+      },
+      {
+        "object": "document",
+        "property": "location",
+        "message": "Write location.search or location.origin as the bare global; location.hash is platform.startupLink in src/platform/."
       }
     ]
   }

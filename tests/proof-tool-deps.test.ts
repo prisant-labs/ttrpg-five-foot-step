@@ -213,6 +213,25 @@ describe("check:deps (P7) platform guard (stage R1.7 L4)", { timeout: 30_000 }, 
     ["history.pushState", 'history.pushState(null, "", "/");', "no-restricted-properties"],
     ["window.history.replaceState", 'window.history.replaceState(null, "", "/");', "no-restricted-properties"],
     ["a download link", 'const a = document.createElement("a"); a.download = "map.json"; export const x = a;', "no-restricted-properties"],
+    ["self.location.hash", "export const x = self.location.hash;", "no-restricted-properties"],
+    ["globalThis.location.hash", "export const x = globalThis.location.hash;", "no-restricted-properties"],
+    ["document.location.hash", "export const x = document.location.hash;", "no-restricted-properties"],
+    ["self.navigator.clipboard", 'export const x = self.navigator.clipboard.writeText("t");', "no-restricted-properties"],
+    ["globalThis.navigator.clipboard", 'export const x = globalThis.navigator.clipboard.writeText("t");', "no-restricted-properties"],
+    ["new window.FileReader()", "export const x = new window.FileReader();", "no-restricted-properties"],
+    ["new globalThis.FileReader()", "export const x = new globalThis.FileReader();", "no-restricted-properties"],
+    ["new self.FileReader()", "export const x = new self.FileReader();", "no-restricted-properties"],
+    ["window.showOpenFilePicker", "export const x = window.showOpenFilePicker();", "no-restricted-properties"],
+    ["globalThis.showOpenFilePicker", "export const x = globalThis.showOpenFilePicker();", "no-restricted-properties"],
+    ["addEventListener hashchange", 'addEventListener("hashchange", () => {});', "platform-guard"],
+    ["window.addEventListener hashchange", 'window.addEventListener("hashchange", () => {});', "platform-guard"],
+    ["addEventListener online", 'addEventListener("online", () => {});', "platform-guard"],
+    ["addEventListener offline", "window.addEventListener('offline', () => {});", "platform-guard"],
+    ["setAttribute download", 'export const x = document.createElement("a"); x.setAttribute("download", "map.json");', "platform-guard"],
+    ["a disable-next-line comment naming no-restricted-globals", '// oxlint-disable-next-line no-restricted-globals\nexport const x = localStorage.getItem("x");', "no exemption"],
+    ["a bare oxlint-disable block comment", '/* oxlint-disable */\nexport const x = localStorage.getItem("x");', "no exemption"],
+    ["an eslint-disable-next-line comment naming no rule", '// eslint-disable-next-line\nexport const x = localStorage.getItem("x");', "no exemption"],
+    ["an eslint-disable comment naming no-restricted-properties", '/* eslint-disable no-restricted-properties */\nexport const x = 1;', "no exemption"],
   ];
   for (const [name, code, rule] of BANNED) {
     it("fails " + name + " outside src/platform/, with rule " + rule + ", and names src/platform/", () => {
@@ -249,6 +268,21 @@ describe("check:deps (P7) platform guard (stage R1.7 L4)", { timeout: 30_000 }, 
     const r = check(dir);
     expect(r.out).toContain("check:deps passed");
     expect(r.code).toBe(0);
+  });
+  it("passes a disable comment that names another rule, and an object key named download", () => {
+    const dir = copyFixture();
+    put(dir, "src/editor/other.js", '// oxlint-disable-next-line no-unused-vars\nexport const x = { download: 1, online: 2 };\n');
+    const r = check(dir);
+    expect(r.out).toContain("check:deps passed");
+    expect(r.code).toBe(0);
+  });
+  it("labels a parse error as an oxlint error, not as a platform-guard hit", () => {
+    const dir = copyFixture();
+    put(dir, "src/editor/broken.js", "export const x = {;\n");
+    const r = check(dir);
+    expect(r.code).toBe(1);
+    expect(r.out).toContain("error oxlint");
+    expect(r.out).not.toContain("error platform-guard");
   });
   it("still fails an import rule and the guard together in one run, so both are reported", () => {
     const dir = copyFixture();
