@@ -7,8 +7,9 @@ import { UI } from "./ui";
 import { Bus, Editor } from "./editor";
 import { Raycaster } from "./raycaster";
 import { platform } from "../platform/index";
+import type { OpenedFile } from "../platform/types";
 import type { CatalogEntry, Cell, Edge, EdgeSide, GridMap, Level, LinkDecoded, LinkParams, MapObject, Op } from "../core/types";
-import type { ExportPngOptions, HostDownloads, IOApi, MatLayout, MatPage, PaperSheet, PlacedStandee, SavedState, SelfCheckResult, StandeeItem, StandeeSize } from "./types";
+import type { ExportPngOptions, IOApi, MatLayout, MatPage, PaperSheet, PlacedStandee, SavedState, SelfCheckResult, StandeeItem, StandeeSize } from "./types";
 
 /** What a mat sheet shows for one thing: a symbol or key row. Fields vary by kind (a tint swatch, a hatch, a shape with a mark), so all but the name are optional. */
 interface MatSymbol { name: string; mark?: string; shape?: string; tint?: string; hatch?: boolean; dest?: string | null }
@@ -32,7 +33,10 @@ interface MatTitles { name: string; levels: Pick<Level, "id" | "name" | "elevati
 /** IO as this file defines it: the shared IOApi plus the members only this file reads. */
 interface IOSelf extends IOApi {
   init(): void;
-  loadFile(file: File | null | undefined): void;
+  /** Start watching for map files dropped on the map (and files that arrive some other way). start() calls it after it has chosen the first map. */
+  watchFiles(): void;
+  /** Open a file the platform gave: a picked, dropped or held file. False (after a toast) when it cannot be read. */
+  openFile(file: OpenedFile): boolean;
   flushAutosave(force?: boolean): void;
   standeeSize(typeId: string): StandeeSize;
   matLayout(level: Level, paper: string): MatLayoutSelf;
@@ -45,41 +49,28 @@ interface IOSelf extends IOApi {
    SECTION: IO
    Save and load as JSON files. State lives in memory; localStorage is an
    optional autosave only, always inside try/catch.
-   Saving picks the first route that works where the page is running:
+   Saving asks platform.files.save(), which on the web picks the first route that works where the page is running (src/platform/web-files.ts):
      1. hosted viewer with a downloads capability (window.claude)
      2. a normal browser download (page opened as a local file or on a site)
+   and when it says unavailable, this section shows the third route:
      3. a dialog with the JSON to copy
    ====================================================================== */
 const IO: IOSelf = (() => {
-  let dirty = false, timer: ReturnType<typeof setTimeout> | null = null, hostDownloads: HostDownloads | null = null, hosted = false, hostPromise: Promise<HostDownloads | null> | null = null;
-
-  /** Hosted viewer: resolve its download route once, ahead of the first Save click when possible. */
-  function probeHost() {
-    if (!hostPromise && window.claude && typeof window.claude.use === "function") {
-      hosted = true;
-      hostPromise = Promise.resolve(window.claude.use("downloads")).then((ns) => { hostDownloads = ns || null; return hostDownloads; }).catch(() => null);
-    }
-    return hostPromise;
-  }
+  let dirty = false, timer: ReturnType<typeof setTimeout> | null = null;
+  /** Where the open map came from or was last saved, as the platform names it (OpenedFile.handle, SaveOutcome.handle). The web gives none, so this stays null there.
+      The handle belongs to one map: it is dropped when New map, a link, a sample, an autosave or a file replaces the map (the "map" event, below), and save() uses it only while the map it was kept for is still open. A PNG never carries it. */
+  let mapHandle: { map: GridMap; handle: string } | null = null;
 
   const toJSON = (map: GridMap) => JSON.stringify(serialize(map));
   const fileName = (map: Pick<GridMap, "name">) => ((map.name || "map").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "map") + ".battlemap.json";
 
   function markClean(label?: string) { dirty = false; UI.setSaveStatus(label || "Saved"); }
-  /** Save a blob through whichever route this page has. Resolves true when the file went out. */
-  async function saveBlob(blob: Blob, name: string): Promise<boolean | null> {
-    probeHost();
-    if (hosted) {
-      if (!hostDownloads) await Promise.race([hostPromise, new Promise((r) => setTimeout(r, 1500))]);
-      if (!hostDownloads) return false;
-      try { await hostDownloads.save({ filename: name, data: blob }); return true; } catch (err) { return err && (err as { code?: string }).code === "declined" ? null : false; }
-    }
-    try {
-      const url = URL.createObjectURL(blob), a = document.createElement("a");
-      a.href = url; a.download = name; document.body.append(a); a.click(); a.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 2000);
-      return true;
-    } catch (e) { return false; }
+  /** Save a PNG through the platform. Resolves true when the file went out, null when the person declined, false when there is no route (the caller then shows the picture to save by hand). */
+  async function savePng(blob: Blob, name: string): Promise<boolean | null> {
+    let bytes: Uint8Array;
+    try { bytes = new Uint8Array(await blob.arrayBuffer()); } catch (e) { return false; }
+    const out = await platform.files.save({ suggestedName: name, mime: "image/png", data: bytes });
+    return out.status === "saved" ? true : out.status === "cancelled" ? null : false;
   }
   /** PNG of the current level at a chosen number of pixels per cell. With o.player the image is a player copy:
       playerView drops secret doors, hidden traps, DM markers, labels, notes and creatures before anything is drawn. With o.creatures the creatures stay, numbered (a creature's automatic label stays whole, so its label box shows too). */
@@ -91,7 +82,7 @@ const IO: IOSelf = (() => {
     const lvIdx = Math.max(0, st.map.levels.indexOf(L)), name = player ? "handout-level-" + (lvIdx + 1) + "-player-" + o.pxPerCell + "px.png" : fileName(st.map).replace(".battlemap.json", "") + "-" + (L.name.toLowerCase().replace(/[^a-z0-9]+/g, "-") || "level") + "-" + o.pxPerCell + "px.png";
     cv.toBlob(async (blob) => {
       if (!blob) { UI.toast("This browser could not encode an image that large. Try a smaller scale.", "error"); return; }
-      const ok = await saveBlob(blob, name);
+      const ok = await savePng(blob, name);
       if (ok) UI.toast("Exported " + name + " (" + cv.width + " x " + cv.height + " px).");
       else if (ok === null) UI.toast("Export cancelled.");
       else UI.openImage("Save your map image", "Downloads are not available in this view. Right-click or long-press the image to save it as " + name + ".", cv.toDataURL("image/png"));
@@ -126,23 +117,16 @@ const IO: IOSelf = (() => {
     const done = () => { markClean(verified ? "Saved, round trip verified" : "Saved"); UI.toast("Saved " + name + (verified ? ". Round-trip check passed." : ".")); autosave(); };
     const dump = (why: string) => UI.openTextDump("Copy your map", why + " Copy the JSON below and keep it in a file named " + name + ". To bring it back, use File, then Open with that file, or copy the JSON and press Ctrl+V on the map.", json);
     if (!verified) UI.toast("Round-trip check failed. The file is still written; please report this.", "error");
-    probeHost();
-    if (hosted) {
-      if (!hostDownloads) await Promise.race([hostPromise, new Promise((r) => setTimeout(r, 1500))]);
-      if (!hostDownloads) { dump("File downloads are not available in this view."); return; }
-      try { await hostDownloads.save({ filename: name, data: json }); done(); } catch (err) {
-        if (err && (err as { code?: string }).code === "declined") UI.toast("Save cancelled.");
-        else dump("The download did not go through.");
-      }
-      return;
-    }
-    try {
-      const url = URL.createObjectURL(new Blob([json], { type: "application/json" }));
-      const a = document.createElement("a");
-      a.href = url; a.download = name; document.body.append(a); a.click(); a.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 2000);
+    // No await before this call: the platform starts the download inside the click, and browsers refuse one that starts later.
+    const handle = mapHandle && mapHandle.map === map ? mapHandle.handle : undefined;
+    const out = await platform.files.save(handle === undefined ? { suggestedName: name, mime: "application/json", data: json } : { suggestedName: name, mime: "application/json", data: json, handle });
+    if (out.status === "saved") {
+      // Another map can replace this one while the save is in flight (the hosted viewer, a desktop save dialog): then it was not this map that was marked saved.
+      if (Editor.state.map !== map) return;
+      mapHandle = out.handle === undefined ? null : { map, handle: out.handle };
       done();
-    } catch (e) { dump("This browser blocked the download."); }
+    } else if (out.status === "cancelled") UI.toast("Save cancelled.");
+    else dump(out.reason === "no-route" ? "File downloads are not available in this view." : out.reason === "host-failed" ? "The download did not go through." : "This browser blocked the download.");
   }
 
   function loadText(text: string, source?: string): boolean {
@@ -157,14 +141,15 @@ const IO: IOSelf = (() => {
     [...new Set(warnings)].slice(0, 3).forEach((w) => UI.toast(w));
     return true;
   }
-  function loadFile(file: File | null | undefined) {
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => loadText(String(reader.result), file.name);
-    reader.onerror = () => UI.toast("Could not read " + file.name + ".", "error");
-    reader.readAsText(file);
+  /** Open a file the platform gave: a picked, dropped or held file. A file that cannot be read gets the notice the editor always showed. */
+  function openFile(file: OpenedFile): boolean {
+    if ("failed" in file) { UI.toast("Could not read " + file.name + ".", "error"); return false; }
+    if (!loadText(file.text, file.name)) return false;
+    mapHandle = file.handle === undefined ? null : { map: Editor.state.map, handle: file.handle };
+    return true;
   }
-  function pickFile() { const input = document.getElementById("fileInput") as HTMLInputElement; input.value = ""; input.click(); }
+  // The picker starts inside the call (no await before it), so it starts inside the click or the key press. open() never rejects.
+  function pickFile() { platform.files.open().then((file) => { if (file) openFile(file); }); }
 
   /** Acceptance checks that can run in the page: shown under "?" and callable from the console. */
   function selfCheck(): SelfCheckResult[] {
@@ -281,19 +266,12 @@ const IO: IOSelf = (() => {
   }
 
   function init() {
-    const input = document.getElementById("fileInput") as HTMLInputElement;
-    input.addEventListener("change", () => loadFile(input.files && input.files[0]));
-    const stage = document.getElementById("stage") as HTMLElement;
-    let depth = 0;
-    stage.addEventListener("dragenter", (ev) => { ev.preventDefault(); depth++; stage.classList.add("dropping"); });
-    stage.addEventListener("dragover", (ev) => ev.preventDefault());
-    stage.addEventListener("dragleave", () => { depth = Math.max(0, depth - 1); if (!depth) stage.classList.remove("dropping"); });
-    stage.addEventListener("drop", (ev) => {
-      ev.preventDefault(); depth = 0; stage.classList.remove("dropping");
-      loadFile(ev.dataTransfer && ev.dataTransfer.files && ev.dataTransfer.files[0]);
-    });
     Bus.on("change", markDirty);
-    probeHost();
+    Bus.on("map", () => { if (mapHandle && mapHandle.map !== Editor.state.map) mapHandle = null; });
+  }
+  function watchFiles() {
+    const stage = document.getElementById("stage") as HTMLElement;
+    platform.files.watchArrivals({ dropZone: "stage", hover: (over) => stage.classList.toggle("dropping", over), arrive: (file) => { openFile(file); } });
   }
 
   /* ---- Printing (#37): a print helper any page of true-size paper can go through, and the creature standee sheet built on it. ----
@@ -376,7 +354,7 @@ const IO: IOSelf = (() => {
     for (let i = 0; i < pages.length; i++) {
       const blob = sheetPng(pages[i]);
       if (!blob) return false;
-      const ok = await saveBlob(await pngAtDpi(blob, PRINT_DPI), base + "-" + (first + i) + ".png");
+      const ok = await savePng(await pngAtDpi(blob, PRINT_DPI), base + "-" + (first + i) + ".png");
       if (!ok) return ok;
     }
     return true;
@@ -717,7 +695,7 @@ const IO: IOSelf = (() => {
     return { count: layout.count, layout, draw: (i: number) => drawMatPage(level, layout, i, titles, levelIndex, player) };
   }
 
-  return { init, save, exportPng, noteChange: () => markDirty(), pickFile, loadText, loadFile, markClean, flushAutosave, peekAutosave, restoreAutosave, selfCheck, toJSON, fileName, isDirty: () => dirty,
+  return { init, save, exportPng, noteChange: () => markDirty(), pickFile, loadText, openFile, watchFiles, markClean, flushAutosave, peekAutosave, restoreAutosave, selfCheck, toJSON, fileName, isDirty: () => dirty,
     clearPrintPages, printPages, savePages, standeeItems, standeeLayout, standeePages, standeeSize,
     colName, matLevel, matLayout, matPages, drawMatPage, matPageFrame };
 })();
@@ -760,6 +738,13 @@ function start(saved?: SavedState): void {
     clearLinkHash();
     if (res.ok) { openSharedLink(res); opened = true; } else badLink = res.reason;
   }
+  // A file the app was opened with ("Open with" on a desktop, never on the web) waits in the platform until start() takes it, right after the link: a map start() chooses here
+  // can then never be replaced by a file that arrives later. The link wins when both arrive, and the file says so instead of vanishing.
+  const held = platform.files.takeHeld();
+  if (held) {
+    if (opened) UI.toast("Opened the shared link. The file " + held.name + " was not opened: choose File, then Open to load it.", "warn");
+    else opened = IO.openFile(held);
+  }
   let restored = false;
   if (!opened && saved && saved.map) { // a republish while the page was open: carry the working map across
     try { Editor.setMap(migrate(saved.map)); IO.markClean("Restored"); restored = true; } catch (e) { restored = false; }
@@ -771,6 +756,7 @@ function start(saved?: SavedState): void {
     UI.openNewMap(true);
   }
   if (badLink) UI.toast("Could not open that link: " + badLink + ". Starting a new map instead.", "error");
+  IO.watchFiles(); // after the map above is chosen: a file dropped from now on opens like a File, Open
   UI.focusMap(); // does nothing while the new-map dialog is open; closing it hands the keyboard to the map
   window.addEventListener("hashchange", onLinkHashChange);
   const hot = window.claude && window.claude.hot;

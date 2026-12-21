@@ -12,6 +12,7 @@ import { INK, PARCHMENT, inkDraw, inkOn, inkPair } from "./ink.js";
 import { BASE_TOP, TILT_CAP, creatureInfo, loadPictures, readCreatures, standNow } from "./standees.js";
 import { loadMap } from "./build.js";
 import { PATCHES } from "./shaderpatch.js";
+import { platform } from "../platform/index.js";
 import { canStand, doorAhead, interact, layout, setMode, state } from "./walk.js";
 import { LIFT_S, endLift, leaveLift, lifting, startLift } from "./lift.js";
 import { flight, fly, stopFlight } from "./fly.js";
@@ -27,10 +28,10 @@ function accept(data?: Loose, source?: Loose, creatures?: Loose) {
 function need(title?: Loose, text?: Loose) { endLift(); $("card").hidden = false; $("cardTitle").textContent = title; $("cardText").textContent = text; }
 function loadSample(id?: Loose) { fetch("maps/" + id + ".json").then((r) => { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); }).then((d) => accept(d)).catch(() => need("Load a map", "The built-in samples could not be fetched here. Save a map from the Five Foot Step editor and load the JSON file.")); }
 $("selMap").onchange = (ev: Loose) => { if (ev.target.value) loadSample(ev.target.value); ev.target.blur(); };
-$("bLoad").onclick = $("cardBtn").onclick = () => { $("file").value = ""; $("file").click(); };
-$("file").onchange = () => { const f = $("file").files[0]; if (!f) return; f.text().then((t?: Loose) => { let d = null; try { d = JSON.parse(t); } catch (e) { d = null; } accept(d, f.name); }); };
-window.addEventListener("dragover", (ev) => ev.preventDefault());
-window.addEventListener("drop", (ev) => { ev.preventDefault(); const f = ev.dataTransfer && ev.dataTransfer.files[0]; if (f) f.text().then((t) => { let d = null; try { d = JSON.parse(t); } catch (e) { d = null; } accept(d, f.name); }); });
+// Open and drop go through the platform: the picker starts inside the click, and a drop anywhere on the window opens the map (an id the page does not have names the whole window).
+const arrived = (file?: Loose) => { let d = null; if (!("failed" in file)) { try { d = JSON.parse(file.text); } catch (e) { d = null; } } accept(d, file.name); };
+$("bLoad").onclick = $("cardBtn").onclick = () => { platform.files.open().then((file) => { if (file) arrived(file); }); };
+platform.files.watchArrivals({ dropZone: "window", arrive: arrived });
 // THREE and renderer are for the browser tests: three.js is no longer a global, and their pixel probes and renderer hooks need it (e2e/birdseye-lib/no-external.cjs).
 window.Spike = { THREE, get renderer() { return renderer; }, state, setMode, interact, get world() { return S.world; }, canStand: (x?: Loose, z?: Loose) => canStand(S.world.levels[state.level].nav, x, z), doorAhead: () => { const d = doorAhead(); return d ? { state: d.d.e.state, variant: d.d.e.variant, dist: d.dist } : null; }, info: () => ({ fps, calls: sceneCalls(), shadowCalls: SHADOW.calls, tris: renderer.info.render.triangles, level: state.level, mode: state.mode, x: state.P.x, z: state.P.z, y: state.P.y, pointShadows: POOL.filter((l) => l.castShadow && l.shadow.autoUpdate).length }) };
 window.Spike.shadow = SHADOW; // { split, calls }: the point-light shadow split (renderer.ts) can be switched off to measure it

@@ -1,15 +1,8 @@
-// The web adapter's storage part (src/platform/web-storage.ts) wrapped in a contract rig (tests/platform-contract.ts), for L1 of stage R1.7.
-// It runs only the storage checks (prefs.*, autosave.*, handoff.*): files, the Bird's-eye window, the clipboard and links are not in the web
-// adapter until L2 and L3, so the other members of its platform are the in-memory reference's and no check reaches them (runContract's only
-// argument keeps the rest out). Two hosts give the adapter its window:
+// The hosts of the web adapter's storage part (src/platform/web-storage.ts), for stage R1.7. tests/helpers/web-rig.ts wraps them, with the files
+// part's hosts (web-files-rig.ts), in one contract rig. The storage checks are prefs.*, autosave.* and handoff.*. Two hosts give the adapter its window:
 //   nodeHost()  a stand-in window with a stand-in localStorage that can be made full, for Vitest.
 //   pageHost()  the page's real window and localStorage, with Storage.prototype.setItem wrapped so it can throw QuotaExceededError, for the
 //               browser run (e2e/editor-platform-contract.cjs), where the real thing is what has to pass in Chromium, Firefox and WebKit.
-import type { ContractRig } from "../platform-contract";
-import type { Platform } from "../../src/platform/types";
-import { webStorage } from "../../src/platform/web-storage";
-import { memoryRig } from "./memory-platform";
-
 /** The ids of the checks the web storage rig runs. */
 export const STORAGE_CHECKS = (id: string): boolean => /^(prefs|autosave|handoff)\./.test(id);
 
@@ -71,20 +64,5 @@ export function pageHost(): WebStorageHost {
     put(key, value) { if (value === null) window.localStorage.removeItem(key); else window.localStorage.setItem(key, value); },
     clear() { window.localStorage.clear(); },
     fire(key, a) { window.dispatchEvent(new StorageEvent("storage", { key, storageArea: a as Storage })); },
-  };
-}
-
-export function webStorageRig(name: string, host: WebStorageHost): ContractRig {
-  const base = memoryRig(name);
-  const platform: Platform = { ...base.platform, prefs: webStorage.prefs, autosave: webStorage.autosave, birdseye: { ...base.platform.birdseye, handoff: webStorage.birdseye.handoff } };
-  return {
-    ...base,
-    name,
-    platform,
-    remembersPlaces: false,
-    setStorageFull: (on) => host.setFull(on),
-    async writeElsewhere(key, value) { host.put(key, value); host.fire(key, host.area); },
-    async clearElsewhere() { host.clear(); host.fire(null, host.area); },
-    reset() { host.setFull(false); host.clear(); base.reset(); },
   };
 }
