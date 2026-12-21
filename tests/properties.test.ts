@@ -1,6 +1,6 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { describe, it } from "vitest";
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { CATALOG, Generators, SCHEMA_VERSION, SETTINGS, TERRAINS, canonical, clone, createHistory, getCell, getEdge, makeCell, makeEdge, makeLevel, makeObject, migrate, serialize, type GridMap, type Level } from "../src/core";
 
 /**
