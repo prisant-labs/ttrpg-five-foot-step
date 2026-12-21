@@ -1,0 +1,6 @@
+{
+  "schemaVersion": 1,
+  "about": "Suppressions left by stage R1.6 (TypeScript), per converted file. The format and what counts are in docs/TESTING.md, under 'Converting a file to TypeScript'. The orchestrator writes this file from each conversion's return; total is the sum of any and expectError over all files, and it may only fall after R1.6.",
+  "files": {},
+  "total": 0
+}
