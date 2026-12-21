@@ -158,6 +158,11 @@
           "reason": "the same assignment in the other branch of numInput."
         }
       ]
+    },
+    "src/editor/main.ts": {
+      "any": 0,
+      "expectError": 0,
+      "entries": []
     }
   },
   "total": 21
