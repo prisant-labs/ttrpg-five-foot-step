@@ -35,6 +35,29 @@ module.exports = {
       to: { path: "^src/editor/" },
     },
     {
+      // Stage R1.7 (platform layer, docs/ARCHITECTURE.md "The platform layer"): the platform layer is a leaf. A file in src/platform/ imports only
+      // other files of src/platform/, never the editor, the core, the Bird's-eye page or an npm package, so either adapter fits under any caller.
+      name: "platform-is-a-leaf",
+      severity: "error",
+      from: { path: "^src/platform/" },
+      to: { pathNot: "^src/platform/" },
+    },
+    {
+      // The adapters are private to src/platform/: index.ts picks one at build time (L4), so the web bundle carries no desktop code.
+      // Callers import index.ts, types.ts or startup-link.ts, never web*.ts or desktop*.ts.
+      name: "platform-adapters-private",
+      severity: "error",
+      from: { pathNot: "^src/platform/" },
+      to: { path: "^src/platform/(web|desktop)" },
+    },
+    {
+      // The core stays pure data and logic: no storage, no window, so generators stay deterministic and the tests reach it in Node.
+      name: "core-not-to-platform",
+      severity: "error",
+      from: { path: "^src/core/" },
+      to: { path: "^src/platform/" },
+    },
+    {
       // Every cycle that passes through a file other than the four editor modules of EDITOR_CYCLES. via.pathNot matches "some module of the cycle is not one of the four".
       name: "no-circular",
       severity: "error",
