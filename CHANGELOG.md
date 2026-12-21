@@ -17,6 +17,7 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ### For developers
 
+- `src/editor/io.js` is now `io.ts` (R1.6 T5): types only, so with the types stripped it is the same program (`npm run check:types-only`). `IO` is annotated with `IOSelf`, which extends the shared `IOApi`, and `src/editor/io.d.ts` is deleted.
 - `src/core/generators.js` is now `generators.ts` (R1.6 T4): types only, so with the types stripped it is the same program (`npm run check:types-only`). `Generators` is annotated with the shared `GeneratorsApi`, the seeded stream and the level builder have local interfaces, and each generator reads its params through its own small interface. Every generated map is unchanged: `npm run gen-ab` reports 0 different over the whole matrix and the frozen fingerprints test passes.
 - `src/core/history.js` is now `history.ts` (R1.6 T1, the pilot): types only, so with the types stripped it is the same program, which `npm run check:types-only` shows. knip now reads `.js` files under `src/` as project files, so an export used only by a `.js` file counts as used.
 - `src/core/model.js` is now `model.ts` (R1.6 T3): types only, so with the types stripped it is the same program (`npm run check:types-only`). The setting, catalog and terrain tables are checked row by row against the shared row types, and the built page is byte-identical.
