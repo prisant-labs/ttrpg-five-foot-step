@@ -299,7 +299,7 @@ Three workflows live in [.github/workflows/](../.github/workflows/).
 
 The browser workflow does not run on a push to `main`. The pull request run is the gate.
 
-**What `knip.json` leaves out, and why.** JSON has no comments, so the reasons live here. The entries are the files something runs by name: the two Vite pages' scripts (`src/editor/main.js` and `src/birdseye/main.ts`), the scripts, the browser tests and the unit tests. Four files keep exports that nothing imports yet. `src/core/nav.ts` exports `PLAYER_RADIUS`, the walker's collision radius, as part of the core's public surface. `tests/sweep/matrix.mjs` exports `SEEDS` and `SIZES`; that file says to change the matrix there and nowhere else, and a change needs the owner's yes. `tests/helpers/section-source.ts` exports `sectionPath` for the section moves of R1.5 (peel sections). `tests/section-deps/audit.ts` exports the `Ref` type, one row of the load-order audit. Five dependencies are not reported: oxlint and dependency-cruiser run from npm scripts, `three` and `@types/three` are the Bird's-eye dependency (the page imports `three` 0.187 since R1.8 BE2), and `three-r128` is the alias kept only for `b3d-ab`'s r128 baselines until R1.8 BE4 removes it (knip reads that alias as the package `three`). To keep a new export or dependency, add it to `knip.json` and give its reason in this paragraph. `ignoreIssues` also skips unused exports in `src/birdseye/*.ts` (R1.8 BE3): those files became part of the checked project when they became TypeScript, and a few of their exports are read only by the page's browser tests. It also skips unused exported types in `src/core/types.ts` and `src/editor/types.ts` (R1.6 T0). Those files hold the shared types that the conversions import: `src/core/types.ts` from T1 (history) on, `src/editor/types.ts` from T5 (io) on, so most of their names have no importer yet. T11 (types complete) removes the two entries, and deletes or keeps with a reason any name still unused then.
+**What `knip.json` leaves out, and why.** JSON has no comments, so the reasons live here. The entries are the files something runs by name: the two Vite pages' scripts (`src/editor/main.js` and `src/birdseye/main.ts`), the scripts, the browser tests and the unit tests. Four files keep exports that nothing imports yet. `src/core/nav.ts` exports `PLAYER_RADIUS`, the walker's collision radius, as part of the core's public surface. `tests/sweep/matrix.mjs` exports `SEEDS` and `SIZES`; that file says to change the matrix there and nowhere else, and a change needs the owner's yes. `tests/helpers/section-source.ts` exports `sectionPath` for the section moves of R1.5 (peel sections). `tests/section-deps/audit.ts` exports the `Ref` type, one row of the load-order audit. Five dependencies are not reported: oxlint and dependency-cruiser run from npm scripts, `three` and `@types/three` are the Bird's-eye dependency (the page imports `three` 0.187 since R1.8 BE2), and `three-r128` is the alias kept only for `b3d-ab`'s r128 baselines until R1.8 BE4 removes it (knip reads that alias as the package `three`). To keep a new export or dependency, add it to `knip.json` and give its reason in this paragraph. `ignoreIssues` also skips unused exports in `src/birdseye/*.ts` (R1.8 BE3): those files became part of the checked project when they became TypeScript, and a few of their exports are read only by the page's browser tests. Since R1.6 T1 (history), `project` includes `.js` files under `src/`. Without them, knip did not count an import from a `.js` file, so a renamed `.ts` file whose importers were all still JavaScript looked unused (`createHistory` did). With them, knip also checks the editor's `.js` files for unused exports; it found none. `src/core/gridwalk-core.js` is exempt from unused-export reports: it is the four-line re-export door that the tests import through, so most of its names have no importer in `src/`, and T11 (types complete) deletes it together with its entry here. It also skips unused exported types in `src/core/types.ts` and `src/editor/types.ts` (R1.6 T0). Those files hold the shared types that the conversions import: `src/core/types.ts` from T1 (history) on, `src/editor/types.ts` from T5 (io) on, so most of their names have no importer yet. T11 (types complete) removes the two entries, and deletes or keeps with a reason any name still unused then.
 
 ## What a green run proves, and what it does not
 
@@ -583,7 +583,7 @@ The gate "more than 40 suppressions in one file" (stop that file and ask one Opu
 
 - each line with a `@ts-expect-error` directive;
 - each explicit `any` in a type position, including `any[]` and `Record<string, any>`;
-- each use of a named loose type, which is an alias of `any` (see below), and each double cast `as unknown as T`.
+- each use of a named loose type, which is an alias of `any` (see below), and each double cast `as unknown as T`. The `any` in the alias's own declaration is not counted again: a loose type counts once per use, so an alias with one use counts 1.
 
 These do not count:
 
@@ -592,7 +592,12 @@ These do not count:
 - a single `as T` cast;
 - a non-null assertion `!`.
 
-A file's `!` and `as` are still listed in its pull request description, so that a reviewer can find them.
+A file's `!` and `as` are still listed, with their lines, in its commit message and its pull request description, so that a reviewer can find them. Give each `!` the reason it is safe, such as the early return that rules out the empty case.
+
+Two patterns the pilot (T1, `history.ts`) settled:
+
+- **A field read before the narrowing.** When the code reads a field that only some members of a union have before it switches on the kind, type the parameter with a local intersection rather than a cast at every use. `history.ts` reads `op.L` before `switch (op.t)`, so it declares `type OpWithLevel = Op & { L?: string | null }`.
+- **One value, a different shape per case.** A value picked before a `switch` whose shape depends on the case (`history.ts`'s `forward ? op.b : op.a`) is the textbook loose type. Indexing an interface by a string key, as a dotted-path walk does, needs `as unknown as Record<string, unknown>`; that is a double cast and counts.
 
 ### How to name a loose type
 
