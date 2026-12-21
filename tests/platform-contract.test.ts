@@ -1,7 +1,8 @@
 // Stage R1.7 (platform layer): the platform contract in Vitest, and the static guards of the layer.
 //   1. The contract (tests/platform-contract.ts) against every rig that runs in Node. L0: the in-memory reference rig.
 //   2. The contract catches broken adapters: copies of the reference rig that swallow a full disk, await before a pop-up, a clipboard write,
-//      the picker or a download, or lose an early file, each fail the check named for it. These are the planted defects, kept.
+//      the picker or a download, lose or repeat a held file or link, forget a save's place, mix up two saves in flight, or miss a change made
+//      in another window, each fail the check named for it. These are the planted defects, kept.
 //   3. The start-up link router (src/platform/startup-link.ts), including a key this build does not know.
 //   4. The gridwalk.* storage keys named anywhere in src/: the frozen list (acceptance criterion 3).
 //   5. src/platform/types.ts names no browser type.
@@ -18,7 +19,7 @@ import { memoryRig } from "./helpers/memory-platform";
 import { PAGE_RIGS } from "./helpers/platform-contract-page";
 import { linkKeys, routeStartupLink, type LinkClaimant } from "../src/platform/startup-link";
 import { Generators } from "../src/core/generators";
-import type { Platform } from "../src/platform/types";
+import type { LibraryStore, OpenedFile, Platform, PrefKey, SaveOutcome, SignIn, Unsubscribe } from "../src/platform/types";
 
 const repo = path.resolve(__dirname, "..");
 
@@ -60,15 +61,15 @@ describe("the platform contract", () => {
 
 /* ---------------------------------------------------------------- planted defects, kept: each broken adapter fails its check */
 
-/** A copy of the reference rig whose platform is changed by edit. */
-function broken(edit: (p: Platform) => Partial<Platform>): ContractRig {
+/** A copy of the reference rig whose platform is changed by edit, and whose claims about itself are changed by claims. */
+function broken(edit: (p: Platform) => Partial<Platform>, claims: Partial<Pick<ContractRig, "remembersPlaces" | "accounts">> = {}): ContractRig {
   const rig = memoryRig("broken");
-  return { ...rig, platform: { ...rig.platform, ...edit(rig.platform) } };
+  return { ...rig, ...claims, platform: { ...rig.platform, ...edit(rig.platform) } };
 }
 const swallow = (fn: () => void) => { try { fn(); } catch (e) { /* the defect: a full disk goes unnoticed */ } };
 const later = async <T>(fn: () => T): Promise<Awaited<T>> => { await null; return fn() as Awaited<T>; }; // the defect: an await before the host call
 
-const DEFECTS: { name: string; check: string; detail: RegExp; edit: (p: Platform) => Partial<Platform> }[] = [
+const DEFECTS: { name: string; check: string; detail: RegExp; edit: (p: Platform) => Partial<Platform>; claims?: Partial<Pick<ContractRig, "remembersPlaces" | "accounts">> }[] = [
   { name: "prefs.set swallows a full disk", check: "prefs.full-throws", detail: /did not throw/,
     edit: (p) => ({ prefs: { ...p.prefs, set: (k, v) => swallow(() => p.prefs.set(k, v)) } }) },
   { name: "prefs.set returns a promise", check: "prefs.roundtrip", detail: /must return nothing/,
@@ -85,14 +86,74 @@ const DEFECTS: { name: string; check: string; detail: RegExp; edit: (p: Platform
     edit: (p) => ({ files: { ...p.files, open: () => later(() => p.files.open()) } }) },
   { name: "save awaits before the download", check: "files.save-starts-download", detail: /download had not started/,
     edit: (p) => ({ files: { ...p.files, save: (r) => later(() => p.files.save(r)) } }) },
-  { name: "an early file is lost", check: "files.arrivals", detail: /early file/,
-    edit: (p) => ({ files: { ...p.files, watchArrivals: (w) => { let first = true; return p.files.watchArrivals({ ...w, arrive: (f) => { if (first) { first = false; return; } w.arrive(f); } }); } } }) },
+  /* A4, A8: a held file */
+  { name: "takeHeld loses the held file", check: "files.held-take", detail: /two watchers registered back to back must not lose it|takeHeld\(\) gave null/,
+    edit: (p) => ({ files: { ...p.files, takeHeld: () => null } }) },
+  { name: "watchArrivals hands the held file to arrive() in a microtask", check: "files.held-take", detail: /reached arrive\(\) after watchArrivals\(\) returned/,
+    edit: (p) => ({ files: { ...p.files, watchArrivals: (w) => { const stop = p.files.watchArrivals(w); const f = p.files.takeHeld(); if (f) queueMicrotask(() => w.arrive(f)); return stop; } } }) },
+  { name: "a second watcher replaced before the microtask drops the held file", check: "files.held-take", detail: /reached arrive\(\)|must not lose it/,
+    edit: (p) => { let current: unknown = null; return { files: { ...p.files, watchArrivals: (w) => { current = w; const f = p.files.takeHeld(); if (f) queueMicrotask(() => { if (current === w) w.arrive(f); }); return p.files.watchArrivals(w); } } }; } },
+  { name: "takeHeld gives the held file twice", check: "files.held-take", detail: /a second time/,
+    edit: (p) => { let seen: OpenedFile | null = null; return { files: { ...p.files, takeHeld: () => { const f = p.files.takeHeld(); if (f) seen = f; return f ?? seen; } } }; } },
+  { name: "the first watcher keeps receiving files after a second replaced it", check: "files.arrivals", detail: /replaced watcher still received/,
+    edit: (p) => { const all = new Set<(f: OpenedFile) => void>(); let stop: Unsubscribe | null = null;
+      return { files: { ...p.files, watchArrivals: (w) => { all.add(w.arrive); stop ??= p.files.watchArrivals({ dropZone: w.dropZone, arrive: (f) => all.forEach((h) => h(f)) }); return () => { all.delete(w.arrive); }; } } }; } },
+  /* A1: a save's place */
+  { name: "a save with a handle asks for a place again", check: "files.save-handle", detail: /asked for a place again/,
+    edit: (p) => ({ files: { ...p.files, save: (r) => p.files.save({ ...r, handle: undefined }) } }) },
+  { name: "a save with no handle never asks", check: "files.save-handle", detail: /must ask for a place/,
+    edit: (p) => ({ files: { ...p.files, save: () => Promise.resolve({ status: "saved", handle: "place-1" } as SaveOutcome) } }) },
+  { name: "Save As ignores saveAs", check: "files.save-handle", detail: /saveAs must ask/,
+    edit: (p) => ({ files: { ...p.files, save: (r) => p.files.save({ ...r, saveAs: false }) } }) },
+  { name: "open gives no handle", check: "files.save-handle", detail: /open\(\) gave the handle/,
+    edit: (p) => ({ files: { ...p.files, open: () => p.files.open().then((f) => (f && "text" in f ? { name: f.name, text: f.text } : f)) } }) },
+  { name: "a PNG save is given a map handle back", check: "files.save-png-no-handle", detail: /gave no handle|must be saved with no handle/,
+    edit: (p) => ({ files: { ...p.files, save: (r) => p.files.save(r).then((o) => (r.mime === "image/png" && o.status === "saved" ? { ...o, handle: "place-1" } : o)) } }) },
+  { name: "a PNG save with a map handle reuses the place without asking", check: "files.save-png-no-handle", detail: /must still ask for a place/,
+    edit: (p) => ({ files: { ...p.files, save: (r) => (r.mime === "image/png" && r.handle ? Promise.resolve({ status: "saved" } as SaveOutcome) : p.files.save(r)) } }) },
+  /* A5: two saves in flight */
+  { name: "two overlapping saves share one outcome", check: "files.save-overlap", detail: /overlapping saves/,
+    edit: (p) => { let last: SaveOutcome | null = null; return { files: { ...p.files, save: async (r) => { last = await p.files.save(r); await null; return last; } } }; } },
+  /* A2, A3: the start-up link */
+  { name: "initial() always gives an empty link", check: "startup.initial-clear", detail: /initial\(\) gave/,
+    edit: (p) => ({ startupLink: { ...p.startupLink, initial: () => "" } }) },
+  { name: "clear() does nothing", check: "startup.initial-clear", detail: /after clear\(\)/,
+    edit: (p) => ({ startupLink: { ...p.startupLink, clear: () => {} } }) },
+  { name: "clear() drops the pending link", check: "startup.pending-survives", detail: /survive clear\(\)/,
+    edit: (p) => ({ startupLink: { ...p.startupLink, clear: () => { p.startupLink.take(); } } }) },
+  { name: "take() leaves the link pending", check: "startup.pending-survives", detail: /once, then null/,
+    edit: (p) => ({ startupLink: { ...p.startupLink, take: () => p.startupLink.pending() } }) },
+  { name: "take() leaves the link on the address", check: "startup.pending-survives", detail: /off the address/,
+    edit: (p) => { let shown = ""; return { startupLink: { ...p.startupLink, initial: () => { const v = p.startupLink.initial(); if (v !== "") shown = v; return v !== "" ? v : shown; }, clear: () => { shown = ""; p.startupLink.clear(); } } }; } },
+  { name: "a link that arrives with no handler is lost", check: "startup.arrive-held", detail: /exactly once/,
+    edit: (p) => ({ startupLink: { ...p.startupLink, onArrive: (h) => { let first = true; return p.startupLink.onArrive((raw) => { if (first) { first = false; return; } h(raw); }); } } }) },
+  { name: "a held link is delivered twice", check: "startup.arrive-held", detail: /exactly once/,
+    edit: (p) => ({ startupLink: { ...p.startupLink, onArrive: (h) => p.startupLink.onArrive((raw) => { h(raw); h(raw); }) } }) },
+  { name: "a second onArrive handler does not replace the first", check: "startup.single-handler", detail: /alone/,
+    edit: (p) => { const all = new Set<(raw: string) => void>(); let stop: Unsubscribe | null = null;
+      return { startupLink: { ...p.startupLink, onArrive: (h) => { all.add(h); stop ??= p.startupLink.onArrive((raw) => all.forEach((x) => x(raw))); return () => { all.delete(h); }; } } }; } },
+  /* A6: a preference changed in another window */
+  { name: "the preference subscription never fires", check: "prefs.changed-elsewhere", detail: /heard/,
+    edit: (p) => ({ prefs: { ...p.prefs, onChangedElsewhere: () => () => {} } }) },
+  { name: "the preference subscription hears this window's own writes", check: "prefs.changed-elsewhere", detail: /own writes/,
+    edit: (p) => { const hs = new Set<(k: PrefKey | null) => void>(); return { prefs: { ...p.prefs, set: (k, v) => { p.prefs.set(k, v); hs.forEach((h) => h(k)); }, onChangedElsewhere: (h) => { hs.add(h); const stop = p.prefs.onChangedElsewhere(h); return () => { hs.delete(h); stop(); }; } } }; } },
+  { name: "a clear elsewhere is reported with a key, not null", check: "prefs.changed-elsewhere", detail: /give null/,
+    edit: (p) => ({ prefs: { ...p.prefs, onChangedElsewhere: (h) => p.prefs.onChangedElsewhere((k) => h(k ?? "gridwalk.style")) } }) },
+  { name: "the preference subscription hears the hand-over slot", check: "prefs.changed-elsewhere", detail: /slot reached the preference subscriber/,
+    edit: (p) => ({ prefs: { ...p.prefs, onChangedElsewhere: (h) => { const a = p.prefs.onChangedElsewhere(h); const b = p.birdseye.handoff.onChangedElsewhere(() => h("gridwalk.handoff3d" as PrefKey)); return () => { a(); b(); }; } } }) },
+  /* A7: members the rig does not claim, and members that are not what they claim to be */
+  { name: "a Run 1 adapter has a library member", check: "accounts.members", detail: /no Run 1 adapter implements/,
+    edit: (p) => ({ library: { list: () => Promise.resolve([]), get: () => Promise.resolve(null), put: () => Promise.resolve({ status: "saved", localRev: 1 }), remove: () => Promise.resolve() } as LibraryStore }) },
+  { name: "an accounts adapter lacks sign-in", check: "accounts.members", detail: /lacks/, claims: { accounts: true },
+    edit: (p) => ({ library: { list: () => Promise.resolve([]), get: () => Promise.resolve(null), put: () => Promise.resolve({ status: "saved", localRev: 1 }), remove: () => Promise.resolve() } as LibraryStore, signIn: p.signIn }) },
+  { name: "a library list that is not a promise", check: "accounts.members", detail: /must return a promise/, claims: { accounts: true },
+    edit: () => ({ library: { list: () => [] } as unknown as LibraryStore, signIn: { start: () => Promise.resolve(), onCallback: () => () => {} } as SignIn }) },
 ];
 
 describe("the contract catches broken adapters", () => {
   for (const d of DEFECTS) {
     it(d.name + " fails " + d.check, async () => {
-      const r = await runOne(broken(d.edit), d.check);
+      const r = await runOne(broken(d.edit, d.claims), d.check);
       expect(r.ok).toBe(false);
       expect(r.detail).toMatch(d.detail);
     });

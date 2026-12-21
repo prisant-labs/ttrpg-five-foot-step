@@ -545,14 +545,14 @@ Stage R1.7 (platform layer) gathers every place where the editor reaches the bro
 
 | Member of `Platform` | Row of the capability table | Calls | On a failure |
 |---|---|---|---|
-| `prefs` | Preferences (`gridwalk.<name>`) | Synchronous | A full disk throws `QuotaExceededError` inside the call |
+| `prefs` | Preferences (`gridwalk.<name>`) | Synchronous, plus `onChangedElsewhere` (a key, or `null` for a clear) | A full disk throws `QuotaExceededError` inside the call |
 | `autosave` | Autosave slot (`gridwalk.autosave.v1`) | Synchronous | The same |
 | `birdseye.handoff` | Open Bird's-eye: the hand-over (`gridwalk.handoff3d`) | Synchronous, plus a "changed in another window" subscription | The same |
 | `birdseye.openWindow` | Open Bird's-eye: the separate tab | Starts before it returns; gives a boolean | `false` for a pop-up blocker |
-| `files.open`, `files.save`, `files.watchArrivals` | Open, Save, Export a PNG, drag and drop | Promises; the picker and the download start before the call returns | `save` resolves `unavailable` with a reason |
+| `files.open`, `files.save`, `files.watchArrivals`, `files.takeHeld` | Open, Save, Export a PNG, drag and drop | Promises; the picker and the download start before the call returns; `takeHeld` is synchronous | `save` resolves `unavailable` with a reason |
 | `clipboard.writeText` | Clipboard | Starts before it returns; gives a promise | The promise rejects; it never throws |
 | `share.base` | Public address for share links | Synchronous | - |
-| `startupLink` | Start-up link | `initial`, `clear`, `onArrive` | - |
+| `startupLink` | Start-up link | `initial`, `clear`, `pending`, `take`, `onArrive` | - |
 | `links.openExternal` | Open an outside link | Starts before it returns | `false` |
 | `pointerLock.supported` | Pointer lock in Walk | A flag | - |
 | `app` | App facts: version, target name, online state | Synchronous | - |
@@ -565,9 +565,12 @@ Stage R1.7 (platform layer) gathers every place where the editor reaches the bro
 - Opening the Bird's-eye tab and writing to the clipboard begin inside the call, with no `await` first, because Safari refuses both otherwise. The interface holds the file picker and the download to the same rule: browsers refuse a file picker that starts after the click's activation has run out, and today's Save starts its download inside the click.
 - Everything that waits on the person or the disk returns a promise. `files.save` resolves `saved`, `cancelled` or `unavailable` with one of three reasons, because the editor's copy-the-JSON dialog words each one differently.
 - The hosted-viewer save route (`window.claude`) stays inside the web adapter, dormant. The share address keeps `shareBase()`'s exact logic on the web.
-- A file that arrives before the editor watches for files ("Open with" on the desktop) is held for the first watcher. A start-up link is routed by `routeStartupLink`, the one parser for both adapters. It gives the link to the first claimant that owns one of its keys, and it accepts a link whose keys nobody owns and reports them. The editor then keeps today's answer to such a link ("Could not open that link"), and a part that loads later, such as share links in the accounts plan (proposed), can claim it instead.
+- A save knows which map it saves. `SaveRequest`, `OpenedFile` and a saved `SaveOutcome` carry an opaque `handle`. A save with no handle asks the person for a place (the web starts a download, which counts as asking). A save with a handle writes to the same place without asking, and `saveAs` asks again. A PNG save is never given a map handle and never returns one. The web adapter returns no handles, so it asks every time, as today. The editor drops the handle when New map, a link or a sample replaces the open map (L2's work), so "Save remembers the place; Save As asks again" cannot save one map over another. Two saves in flight each resolve with their own outcome.
+- A file that arrives while no watcher exists ("Open with" on the desktop, before the page has loaded) is held, and `files.takeHeld()` gives it once, synchronously. It is never delivered to `arrive()`. `takeHeld` was chosen over delivering to the first watcher for two reasons. A delivery would reach the editor after `start()` had already chosen a map. And two watchers registered back to back could lose the file, because the second replaces the first before a delivery runs. `start()` takes the held file right after it decodes the start-up link and opens it like a link, and the link wins when both arrive (L2's work).
+- A start-up link is routed by `routeStartupLink`, the one parser for both adapters. It gives the link to the first claimant that owns one of its keys, and it accepts a link whose keys nobody owns and reports them. An unclaimed link stays pending until something takes it: `startupLink.pending()` shows it and `take()` gives it once and takes it off the address, while `clear()` only takes it off the address. A part that loads later, such as share links in the accounts plan (proposed), takes it. With no optional part, as on the web today, the editor takes the link at start, shows "Could not open that link" and clears the address. A link that arrives while no `onArrive` handler exists is held, and the first handler gets it once. One handler at a time: a second replaces the first, as `watchArrivals` does.
+- Preferences report a change made in another window: `prefs.onChangedElsewhere` gives the key, or `null` when the store was cleared. The Bird's-eye page needs it for Style and Reduce motion (below). The autosave slot and the hand-over slot do not reach it.
 
-**Autosave on a full disk.** Section 2.2 of the plan says the editor shows a notice when `localStorage` is full. That holds for the Bird's-eye hand-over. Autosave and the preferences show nothing: `autosave()` in `io.ts` and the `store` helper in `ui.ts` catch the error and carry on, and the map stays marked unsaved. The contract pins that behaviour as it is; showing a notice would be a change of behaviour for the owner to decide, not part of this stage.
+**Autosave on a full disk.** Section 2.2 of the plan says the editor shows a notice when `localStorage` is full. That holds for the Bird's-eye hand-over only. Autosave and the preferences show nothing: `autosave()` in `io.ts` (line 107) and the `store` helper in `ui.ts` catch the error and carry on, and the map stays marked unsaved. Acceptance criterion 7's notice therefore applies to the Bird's-eye hand-over, and nowhere else. The contract pins today's behaviour as it is. Showing a notice for autosave and preferences is a change of behaviour, tracked as issue #274 for the owner to decide, and not part of this stage.
 
 **Who imports what.** `config/dependency-cruiser.cjs` holds three rules for the layer, and `npm run check:deps` (P7) runs them:
 
@@ -586,11 +589,17 @@ Stage R1.7 (platform layer) gathers every place where the editor reaches the bro
 
 The cost is small. The Bird's-eye bundle gains the parts of the web adapter it uses, and three pull requests each touch `src/birdseye/` as well as the editor:
 
-- L1 moves the page's preference reads and writes: `gridwalk.style` and `gridwalk.reduceMotion` (`ink.ts`, `materials.ts`) and its own `gridwalk.b3d.<name>` switches (`effects.ts`, `materials.ts`).
+- L1 moves the page's preference reads and writes: `gridwalk.style` and `gridwalk.reduceMotion` (`ink.ts`, `materials.ts`) and its own `gridwalk.b3d.<name>` switches (`effects.ts`, `materials.ts`). It also moves the page's two `storage` listeners onto `prefs.onChangedElsewhere`: `src/birdseye/ink.ts:20` (Style) and `src/birdseye/standees.ts:12` (Reduce motion), which apply a change at once while the page is open.
 - L2 moves the page's own file input and drop (`interface.ts`) and the handout PNG download (`photo.ts`).
-- L3 moves the hand-over read (`page.ts`) and gives Walk's pointer lock its flag (`input.ts`, `walk.ts`).
+- L3 moves the hand-over read (`page.ts`) and gives Walk's pointer lock its flag (`input.ts`, `walk.ts`). It adds a contract check for the read end of the hand-over (see the questions below).
 
 Two things stay where they are. The first is the page's view parameters on `location.search` (`?from=editor`, `?embed=`, `?levels=`, `?lift=`, `?ink=`, `?postfx=`): they are not a row of the capability table, and the guard does not cover them. The second is the messages between the editor and its embedded frame. They pass between two documents inside one page, and a desktop web view runs that the same way.
+
+**Questions the desktop adapter must settle.** These came out of the L0 challenge and the check of it. They need no change to the interface now. Run 3 (the desktop app, not approved yet) must answer each before its adapter claims to pass the contract.
+
+- **The read end of the Bird's-eye hand-over (A9, low).** The contract pins only the editor's write end: `birdseye.handoff.write` and its full-disk throw. Nothing checks that the window `openWindow` opens can read the hand-over slot. `src/birdseye/page.ts:17` reads the slot once at load and turns any failure into `null` with no notice. A desktop second window that cannot see the first window's storage would show an empty viewer, and no test would say why. L3 moves the read onto `birdseye.handoff` and adds a contract check for the read end.
+- **A refusal that arrives late (A10, low).** `openWindow()` and `openExternal()` report a refusal at once, as a boolean. A desktop shell opens windows and the system browser through asynchronous messages, so its adapter may not know of a refusal until after the method has returned. The adapter must choose between returning `true` and reporting a late failure some other way, or doing a synchronous check first. The editor's "blocked the new tab" notice depends on the boolean arriving inside the click.
+- **Silent storage failures (issue #274).** Autosave and the preference helper fail without a notice when storage is full. R1.7 pins today's behaviour, and the change is issue #274. A desktop adapter whose storage can also fail (a locked app-data folder) inherits whatever #274 decides.
 
 ## 9. The Bird's-eye bridge
 

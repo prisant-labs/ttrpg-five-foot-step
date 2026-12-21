@@ -224,9 +224,11 @@ async function act(page, spec) {
       const flush = await ev(page, () => { window.__ffs.writes.length = 0; try { Gridwalk.IO.flushAutosave(true); return { threw: false, writes: window.__ffs.writes.slice() }; } catch (e) { return { threw: String(e) }; } });
       const save = await act(page, { sel: '#btnSave' });
       const triedAuto = (ws) => ws.some((w) => w.k === 'gridwalk.autosave.v1' && w.threw);
+      // Save's autosave write happens in the click today. Once L2 awaits files.save() it happens in the next task. Both are fine; no write at all is not.
+      // nextTask.writes is read after a zero-length timer and still holds everything the first reading saw, so it covers the click and the next task.
       report('10. Criterion 7 (autosave, as today): on a full disk the autosave write is tried and fails quietly: no notice, no page error, the map stays marked unsaved, and Save still says Saved before the next task',
-        triedAuto(timer.writes) && timer.dirty && timer.banner.length === 0 && flush.threw === false && triedAuto(flush.writes) && triedAuto(save.sync.writes) && /Saved autosave-full\.battlemap\.json/.test(save.nextTask.notice),
-        { timer, flush, saveNotice: save.nextTask.notice });
+        triedAuto(timer.writes) && timer.dirty && timer.banner.length === 0 && flush.threw === false && triedAuto(flush.writes) && triedAuto(save.nextTask.writes) && /Saved autosave-full\.battlemap\.json/.test(save.nextTask.notice),
+        { timer, flush, saveNotice: save.nextTask.notice, saveWrites: save.nextTask.writes });
     });
 
     add('11. Preferences on a full disk', async () => {

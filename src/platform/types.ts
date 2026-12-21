@@ -42,6 +42,13 @@ export interface SyncStore<K extends StorageKey = StorageKey> {
   /** Store text under key. Throws (name "QuotaExceededError") when it does not fit. */
   set(key: K, value: string): void;
   remove(key: K): void;
+  /**
+   * Called after another window of the app wrote or removed one of these keys, with the key, or with null when the whole store was cleared
+   * (web: the "storage" event of another tab or frame on the same site, whose key is null for localStorage.clear()). Never called for this
+   * window's own writes. Only preferences reach it: a change of the autosave slot or the hand-over slot does not. The Bird's-eye page needs
+   * it for Style and Reduce motion, which it applies the moment the editor changes them (src/birdseye/ink.ts and standees.ts).
+   */
+  onChangedElsewhere(handler: (key: K | null) => void): Unsubscribe;
 }
 
 /** One fixed key of a SyncStore, for a value that has a single home: the autosave slot and the Bird's-eye hand-over. Same throw rules. */
@@ -60,8 +67,12 @@ export interface WatchedSlot extends SyncSlot {
 
 /* ---------------------------------------------------------------- files: Open, Save, PNG export, drag and drop */
 
-/** A file that was opened, picked or dropped: its name, and its text read as UTF-8, or failed when it could not be read. */
-export type OpenedFile = { name: string; text: string } | { name: string; failed: true };
+/**
+ * A file that was opened, picked or dropped: its name, and its text read as UTF-8, or failed when it could not be read.
+ * handle: where the file lives, as the adapter names it. It is opaque: the editor keeps it beside the open map and gives it back to save().
+ * The web gives none (a download is always a new file). The desktop gives one for a file it can write back to.
+ */
+export type OpenedFile = { name: string; text: string; handle?: string } | { name: string; failed: true };
 
 /** What to save. A map is JSON text; a picture is PNG bytes. */
 export interface SaveRequest {
@@ -69,6 +80,12 @@ export interface SaveRequest {
   suggestedName: string;
   mime: "application/json" | "image/png";
   data: string | Uint8Array;
+  /**
+   * The handle of the map being saved, from OpenedFile.handle or from the last "saved" outcome for this map. With no handle the adapter asks
+   * the person for a place (the web: starts a download, which counts as asking). With a handle it writes to the same place without asking.
+   * Only a map save carries one: a PNG save is never given a map handle, and an adapter that is given one still asks and returns none.
+   */
+  handle?: string;
   /** Desktop: ask for a place even when this map already has one (Save As). The web always offers a download, so it ignores this. */
   saveAs?: boolean;
 }
@@ -79,9 +96,12 @@ export interface SaveRequest {
  *   host-failed  the hosted viewer's download failed ("The download did not go through.")
  *   blocked      the browser refused the download ("This browser blocked the download.")
  * place is where the desktop wrote the file, to show it; the web leaves it out.
+ * handle names that place for the next save of the same map (see SaveRequest.handle). A map save on an adapter that can remember a place
+ * returns it; a PNG save never does. The editor drops the handle when a new map, a link or a sample replaces the open map (L2's work).
+ * Each save resolves with its own outcome: two saves in flight never share one.
  */
 export type SaveOutcome =
-  | { status: "saved"; place?: string }
+  | { status: "saved"; place?: string; handle?: string }
   | { status: "cancelled" }
   | { status: "unavailable"; reason: "no-route" | "host-failed" | "blocked" };
 
@@ -107,10 +127,18 @@ export interface MapFiles {
    */
   save(request: SaveRequest): Promise<SaveOutcome>;
   /**
-   * Watch for files that arrive without a picker. One watcher at a time; a second replaces the first. A file that arrives before any
-   * watcher exists (desktop: "Open with" before the page has loaded) is held and handed to the first watcher, once.
+   * Watch for files that arrive without a picker. One watcher at a time; a second replaces the first (and the first's unsubscribe then does
+   * nothing). A file that arrives while no watcher exists (desktop: "Open with" before the page has loaded) is held, never given to
+   * arrive(): take it with takeHeld().
    */
   watchArrivals(watcher: FileArrivals): Unsubscribe;
+  /**
+   * The next held file, once, or null when none is held (files come back in the order they arrived). Synchronous on purpose: start() takes
+   * it right after it decodes the start-up link and opens it like a link, so the map start() chooses can never be replaced afterwards by a
+   * file that arrives from a callback. Delivering a held file to the first watcher instead would hand it over after start() had already
+   * chosen a map, and two watchers registered back to back could lose it.
+   */
+  takeHeld(): OpenedFile | null;
 }
 
 /* ---------------------------------------------------------------- the Bird's-eye window */
@@ -150,11 +178,28 @@ export interface ShareAddress {
  * Web: location.hash and hashchange. Desktop: a deep link or a command-line argument.
  */
 export interface StartupLinks {
-  /** The link the app was opened with, as written ("#v=2&s=..."), or "" when there is none. */
+  /** The link the app was opened with, as written ("#v=2&s=..."), or "" when there is none (and "" once it is cleared or taken). */
   initial(): string;
-  /** Take the link off the address, so a reload does not open it again. Never throws. */
+  /** Take the link off the address, so a reload does not open it again. Never throws. It does not drop the pending link (see pending()). */
   clear(): void;
-  /** Links that arrive while the app runs (web: a link pasted into an open tab). One call per link, with its raw text. */
+  /**
+   * The link nobody has taken yet, or null: the link the app was opened with, or the newest link that arrived while no handler was
+   * registered. A part of the app that loads later (a share-link part of the accounts plan, proposed) finds an unclaimed link here.
+   * An unclaimed link survives until take(), also after clear().
+   */
+  pending(): string | null;
+  /**
+   * Give the pending link, once, and drop it: the next call gives null. It also takes the link off the address, as clear() does.
+   * A part that handles a link takes it. When no optional part exists (the web today), the editor takes it at start, shows
+   * "Could not open that link" and clears the address.
+   */
+  take(): string | null;
+  /**
+   * Links that arrive while the app runs (web: a link pasted into an open tab). One call per link, with its raw text. One handler at a
+   * time; a second replaces the first, as watchArrivals does. A link that arrives while no handler is registered is held (it becomes
+   * pending) and given once to the first handler registered, in a microtask after onArrive returns; a take() before then takes it instead.
+   * The link the app was opened with is not delivered here: read it with initial() or take() it.
+   */
   onArrive(handler: (raw: string) => void): Unsubscribe;
 }
 
