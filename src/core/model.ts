@@ -7,6 +7,23 @@
      - canonical() / serialize() / migrate()
    ====================================================================== */
 
+import type { CatalogEntry, Category, Cell, DoorState, Edge, EdgeSide, EdgeType, EraseMode, EraseTargets, GridMap, Level, MapObject, NearestEdge, Setting, Terrain } from "./types";
+
+// A save of any age, as canonical() reads it: every field may be missing or the wrong type, and the code checks each one before it uses it.
+type LooseSave = any;
+// A save of an older schema version, as MIGRATIONS and migrate() read it. Its shape is not today's GridMap, and there is one shape per version.
+type LooseOldSave = any;
+// measureFeet turns its second argument into a number with unary plus and takes the default of 5 feet unless the result is positive, so callers may pass a number, a numeric string, null or nothing.
+type LooseFeet = any;
+// A setting row before the module adds `group` and `kin` to it (the block that follows the table does that).
+type SettingSeed = Omit<Setting, "group" | "kin">;
+// The part of a catalog entry that a row names for itself: entry() adds `gen`.
+type SpriteSpec = Omit<CatalogEntry["sprite3d"], "gen">;
+// A creature token's size letter.
+type CreatureSize = NonNullable<CatalogEntry["creature"]>["size"];
+// What setEdge reads from an edge to stamp. Type "none" clears the edge instead (Prebuilt edges use it).
+type EdgeSpec = Partial<Omit<Edge, "type">> & { type: EdgeType | "none" };
+
 const SCHEMA_VERSION = 2; // v2 adds map.seed (generator seed or null) and level.lighting.openSky (true, false, or null = setting default)
 const GRID_FEET = 5;
 const DEFAULT_SIZE = 30;
@@ -15,7 +32,7 @@ const VOID_BRUSH = "__void__"; // editor-only brush id, never written to a save
 
 /* ---- Terrain table (cell.terrainId points here) ----------------------
    APPEND-ONLY: textureSet() in 05-raycaster.js seeds floor textures by position, so an insert would change old maps' first-person floors. */
-const TERRAINS = [
+const TERRAINS: Terrain[] = [
   { terrainId: "stone",       name: "Stone",       passable: true, difficult: false, color: "#8f949d", pattern: "flag", blend: 0 },
   { terrainId: "cobblestone", name: "Cobblestone", passable: true, difficult: false, color: "#a69f92", pattern: "cobble", blend: 0 },
   { terrainId: "dirt",        name: "Dirt",        passable: true, difficult: false, color: "#977650", pattern: "speck", blend: 2 },
@@ -50,6 +67,7 @@ const TERRAIN_BY_ID = Object.fromEntries(TERRAINS.map((t) => [t.terrainId, t]));
    here; no other code changes. M1 uses: name, blurb, defaultTerrain,
    firstLevelName, floorPalette, wallPalette, canvas, objectPalette.
    lighting / textures3d / generator are read by M3 to M5.              */
+// The table's rows are checked against SettingSeed (the satisfies below); the cast is double because each row's generator.params has its own exact shape, which Setting's Record<string, unknown> cannot be compared with.
 const SETTINGS = [
   {
     settingId: "dungeon", name: "Dungeon", blurb: "Stone halls, cells and crypts.",
@@ -164,18 +182,18 @@ const SETTINGS = [
     },
     generator: { algo: "noise_clearings", params: { scale: 7, threshold: 0.48, paths: 3 } },
   },
-];
+] satisfies SettingSeed[] as unknown as Setting[];
 /* ---- More settings ------------------------------------------------------
    Each one starts from an existing pack (its "kin") and overrides what differs,
    so a new landscape is mostly a data entry. `group` sorts the New map dialog. */
 const SETTING_GROUPS = ["Underground", "Buildings", "Settlements", "Wilderness", "Sea and shore"];
 {
-  const GROUP0 = { dungeon: "Underground", ship: "Sea and shore", town: "Settlements", village: "Settlements", city: "Settlements", dwarven: "Underground", elven: "Wilderness" };
+  const GROUP0: Record<string, string> = { dungeon: "Underground", ship: "Sea and shore", town: "Settlements", village: "Settlements", city: "Settlements", dwarven: "Underground", elven: "Wilderness" };
   for (const s of SETTINGS) { s.group = GROUP0[s.settingId]; s.kin = []; }
-  const base = (id) => JSON.parse(JSON.stringify(SETTINGS.find((s) => s.settingId === id)));
-  const add = (id, name, blurb, group, from, o) => { const b = base(from); SETTINGS.push(Object.assign(b, { settingId: id, name, blurb, group, kin: [from].concat(o.kin || []) }, o, { kin: [from].concat(o.kin || []) })); };
-  const sky = (a, b) => ({ gen: "sky", colors: [a, b] });
-  const wild = (p) => ({ algo: "wilds", params: p });
+  const base = (id: string): Setting => JSON.parse(JSON.stringify(SETTINGS.find((s) => s.settingId === id)));
+  const add = (id: string, name: string, blurb: string, group: string, from: string, o: Partial<Setting>) => { const b = base(from); SETTINGS.push(Object.assign(b, { settingId: id, name, blurb, group, kin: [from].concat(o.kin || []) }, o, { kin: [from].concat(o.kin || []) })); };
+  const sky = (a: string, b: string) => ({ gen: "sky", colors: [a, b] });
+  const wild = (p: Record<string, unknown>) => ({ algo: "wilds", params: p });
 
   // Underground
   add("cavern", "Natural caverns", "Winding caves, pools, stalagmites.", "Underground", "dwarven", {
@@ -460,7 +478,7 @@ const SETTING_GROUPS = ["Underground", "Buildings", "Settlements", "Wilderness",
       names: ["Flooded halls", "Drowned vaults", "The deep cistern"] } } });
 }
 const SETTING_BY_ID = Object.fromEntries(SETTINGS.map((s) => [s.settingId, s]));
-const getSetting = (id) => SETTING_BY_ID[id] || SETTINGS[0];
+const getSetting = (id: string): Setting => SETTING_BY_ID[id] || SETTINGS[0];
 
 /* ---- Object catalog ---------------------------------------------------
    CatalogEntry: { typeId, category, name, footprint:[w,h], blocksMovement,
@@ -474,36 +492,36 @@ const getSetting = (id) => SETTING_BY_ID[id] || SETTINGS[0];
    props.side on the object, written only when it is not "foe".
    icon2d is a key into Render2D icons. sprite3d is consumed by M3.
    settings: ["*"] means every setting.                                   */
-const ALL = ["*"];
-const INDOOR = ["dungeon", "town", "village", "city", "dwarven", "elven"];
-const SETTLED = ["town", "village", "city"];
-const bb = (height) => ({ kind: "billboard", height });
-const flat = () => ({ kind: "floor", height: 0 });
-function entry(typeId, category, name, w, h, blocksMovement, blocksSight, sprite, settings, extra) {
+const ALL: string[] = ["*"];
+const INDOOR: string[] = ["dungeon", "town", "village", "city", "dwarven", "elven"];
+const SETTLED: string[] = ["town", "village", "city"];
+const bb = (height: number): SpriteSpec => ({ kind: "billboard", height });
+const flat = (): SpriteSpec => ({ kind: "floor", height: 0 });
+function entry(typeId: string, category: string, name: string, w: number, h: number, blocksMovement: boolean, blocksSight: boolean, sprite: SpriteSpec, settings?: string[], extra?: Partial<CatalogEntry>): CatalogEntry {
   return Object.assign({
     typeId, category, name, footprint: [w, h], blocksMovement, blocksSight,
     icon2d: typeId, sprite3d: Object.assign({ gen: typeId }, sprite), settings: settings || ALL,
   }, extra || {});
 }
 /** Creature size letter: squares a side, and height in walls (the wall is 1). */
-const SIZES = { T: [1, 0.2], S: [1, 0.45], M: [1, 0.75], L: [2, 1], H: [3, 1.3], G: [4, 1.6] };
+const SIZES: Record<CreatureSize, [number, number]> = { T: [1, 0.2], S: [1, 0.45], M: [1, 0.75], L: [2, 1], H: [3, 1.3], G: [4, 1.6] };
 /** How tall each body shape stands for its size: a wolf is lower than a man of the same size. */
-const SHAPE_H = { humanoid: 1, beast: 0.6, snake: 0.7, flyer: 0.8, blob: 0.5, dragon: 0.7 };
+const SHAPE_H: Record<string, number> = { humanoid: 1, beast: 0.6, snake: 0.7, flyer: 0.8, blob: 0.5, dragon: 0.7 };
 /** How wide each shape's drawing is for its height: the first-person billboard is this many times as wide as it is tall. */
-const SHAPE_W = { humanoid: 0.9, beast: 1.6, snake: 1, flyer: 1.6, blob: 1.3, dragon: 1.8 };
+const SHAPE_W: Record<string, number> = { humanoid: 0.9, beast: 1.6, snake: 1, flyer: 1.6, blob: 1.3, dragon: 1.8 };
 /** A creature row. hf and wf replace the shape's height and width factors for one row. 1.5 is the raycaster's WALL_H. */
-const cr = (typeId, name, size, shape, skin, garb, feat, hf, wf) => {
+const cr = (typeId: string, name: string, size: CreatureSize, shape: string, skin: string, garb: string, feat: string, hf?: number, wf?: number): CatalogEntry => {
   const [n, hgt] = SIZES[size], height = hgt * (hf || SHAPE_H[shape]);
   return entry(typeId, "creature", name, n, n, false, false,
     { kind: "billboard", height, w: height * 1.5 * (wf || SHAPE_W[shape]), lift: shape === "flyer" ? 0.25 : 0 }, ALL,
     { creature: { shape, size, skin, garb, feat } });
 };
-const SEE_THROUGH_DOORS = ["portcullis", "barred", "archway"]; // closed, these still let sight through (edgeBlocksSight)
-const door = (typeId, name, type, variant, state) =>
+const SEE_THROUGH_DOORS: (string | null)[] = ["portcullis", "barred", "archway"]; // closed, these still let sight through (edgeBlocksSight)
+const door = (typeId: string, name: string, type: EdgeType, variant: string | null, state: DoorState | null): CatalogEntry =>
   entry(typeId, "door", name, 1, 1, state !== "open", type !== "window" && !SEE_THROUGH_DOORS.includes(variant), { kind: "edge", height: 1 }, ALL,
     { placement: "edge", edge: { type, variant, state } });
 
-const CATALOG = [
+const CATALOG: CatalogEntry[] = [
   // Doors: stamps that write an edge, they are never stored as objects.
   door("door_wood", "Wood door", "door", "wood", "closed"),
   door("door_iron", "Iron door", "door", "iron", "closed"),
@@ -801,32 +819,32 @@ const CATALOG = [
   cr("ancient_red_dragon", "Ancient red dragon", "G", "dragon", "#b23a2a", "#e6a050", "horns"),
 ];
 const CATALOG_BY_ID = Object.fromEntries(CATALOG.map((e) => [e.typeId, e]));
-const CATEGORIES = [
+const CATEGORIES: Category[] = [
   { id: "door", name: "Doors" }, { id: "hazard", name: "Hazards" }, { id: "furniture", name: "Furniture" },
   { id: "decor", name: "Decor" }, { id: "structure", name: "Structures" },
   { id: "terrain", name: "Nature" }, { id: "light", name: "Light" }, { id: "ship", name: "Ships and shore" },
   { id: "connector", name: "Connectors" }, { id: "creature", name: "Creatures" }, { id: "marker", name: "Markers" },
 ];
 /** What a connector usually pairs with on the other level. */
-const COUNTERPART = { stairs_up: "stairs_down", stairs_down: "stairs_up", ladder: "ladder", trapdoor: "ladder", hatch: "ladder", portal: "portal", spiral_stairs: "spiral_stairs", rope: "rope" };
-const isConnector = (o) => !!(o && CATALOG_BY_ID[o.typeId] && CATALOG_BY_ID[o.typeId].connector);
-const DOOR_VARIANTS = ["wood", "iron", "double", "portcullis", "barred", "curtain", "archway"];
+const COUNTERPART: Record<string, string> = { stairs_up: "stairs_down", stairs_down: "stairs_up", ladder: "ladder", trapdoor: "ladder", hatch: "ladder", portal: "portal", spiral_stairs: "spiral_stairs", rope: "rope" };
+const isConnector = (o: MapObject | null): boolean => !!(o && CATALOG_BY_ID[o.typeId] && CATALOG_BY_ID[o.typeId].connector);
+const DOOR_VARIANTS: string[] = ["wood", "iron", "double", "portcullis", "barred", "curtain", "archway"];
 /** Window types live in the edge's variant field. null is the plain window. makeEdge keeps an unknown window type (a newer build's), so it survives a load and save; it draws as a plain window. */
-const WINDOW_VARIANTS = ["slit", "stained"];
-const DOOR_STATES = ["closed", "open", "locked"];
-const EDGE_TYPES = ["wall", "door", "window", "secret"];
+const WINDOW_VARIANTS: string[] = ["slit", "stained"];
+const DOOR_STATES: DoorState[] = ["closed", "open", "locked"];
+const EDGE_TYPES: EdgeType[] = ["wall", "door", "window", "secret"];
 
 /** Catalog entries offered for a setting: entry.settings match, or listed in the setting's objectPalette. */
-function catalogFor(settingId, showAll) {
+function catalogFor(settingId: string, showAll?: boolean): CatalogEntry[] {
   const s = getSetting(settingId);
   const ids = [s.settingId].concat(s.kin || []);
   return CATALOG.filter((e) => showAll || e.settings.includes("*") || ids.some((id) => e.settings.includes(id)) || s.objectPalette.includes(e.typeId));
 }
 
 /* ---- Small utilities -------------------------------------------------- */
-const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
-const clone = (v) => (v == null ? v : JSON.parse(JSON.stringify(v)));
-function uid(prefix) {
+const clamp = (v: number, lo: number, hi: number): number => Math.max(lo, Math.min(hi, v));
+const clone = <T>(v: T): T => (v == null ? v : JSON.parse(JSON.stringify(v)));
+function uid(prefix: string): string {
   let r = "";
   try {
     const a = new Uint32Array(2); crypto.getRandomValues(a);
@@ -836,14 +854,14 @@ function uid(prefix) {
 }
 
 /* ---- Factories -------------------------------------------------------- */
-function makeCell(terrainId, note) {
+function makeCell(terrainId: string, note?: string): Cell {
   const t = TERRAIN_BY_ID[terrainId] || { passable: true, difficult: false };
   return { terrainId, passable: t.passable, difficult: t.difficult, note: note || "" };
 }
-function makeLevel(o) {
+function makeLevel(o?: { name?: string; elevation?: number; width?: number; height?: number }): Level {
   o = o || {};
   const width = o.width || DEFAULT_SIZE, height = o.height || DEFAULT_SIZE;
-  const cells = [];
+  const cells: (Cell | null)[][] = [];
   for (let y = 0; y < height; y++) cells.push(new Array(width).fill(null));
   return {
     id: uid("lvl"), name: o.name || "Level 1", elevation: o.elevation || 0, width, height,
@@ -851,16 +869,16 @@ function makeLevel(o) {
     lighting: { ambient: null, fogColor: null, fogDensity: null, openSky: null },
   };
 }
-function makeMap(o) {
+function makeMap(o?: { name?: string; settingId?: string; width?: number; height?: number; seed?: string }): GridMap {
   o = o || {};
-  const s = getSetting(o.settingId);
+  const s = getSetting(o.settingId!);
   return {
     schemaVersion: SCHEMA_VERSION, id: uid("map"), name: o.name || "Untitled map",
     settingId: s.settingId, gridFeetPerCell: GRID_FEET, seed: o.seed || null,
     levels: [makeLevel({ name: s.firstLevelName, width: o.width, height: o.height })],
   };
 }
-function makeObject(typeId, x, y, rotation) {
+function makeObject(typeId: string, x: number, y: number, rotation?: number): MapObject {
   const e = CATALOG_BY_ID[typeId];
   return {
     id: uid("obj"), typeId, x, y, rotation: rotation || 0,
@@ -870,9 +888,9 @@ function makeObject(typeId, x, y, rotation) {
 }
 
 /* ---- Cells ------------------------------------------------------------ */
-const inBounds = (level, x, y) => x >= 0 && y >= 0 && x < level.width && y < level.height;
-const getCell = (level, x, y) => (inBounds(level, x, y) ? level.cells[y][x] : null);
-const cellsEqual = (a, b) => (!a && !b) || (!!a && !!b && a.terrainId === b.terrainId &&
+const inBounds = (level: Level, x: number, y: number): boolean => x >= 0 && y >= 0 && x < level.width && y < level.height;
+const getCell = (level: Level, x: number, y: number): Cell | null => (inBounds(level, x, y) ? level.cells[y][x] : null);
+const cellsEqual = (a: Cell | null, b: Cell | null): boolean => (!a && !b) || (!!a && !!b && a.terrainId === b.terrainId &&
   a.passable === b.passable && a.difficult === b.difficult && a.note === b.note);
 
 /* ---- Edges ------------------------------------------------------------
@@ -881,12 +899,12 @@ const cellsEqual = (a, b) => (!a && !b) || (!!a && !!b && a.terrainId === b.terr
    y may equal level.height (for "n") and x may equal level.width (for "w")
    so the far borders are addressable. level.edges is the saved, sparse list;
    a per-level lookup index is kept beside it for speed.                    */
-const edgeKey = (x, y, side) => x + "," + y + "," + side;
-const edgeValid = (level, x, y, side) => (side === "n"
+const edgeKey = (x: number, y: number, side: EdgeSide): string => x + "," + y + "," + side;
+const edgeValid = (level: Level, x: number, y: number, side: EdgeSide): boolean => (side === "n"
   ? x >= 0 && x < level.width && y >= 0 && y <= level.height
   : side === "w" && x >= 0 && x <= level.width && y >= 0 && y < level.height);
-const edgeIndexes = new WeakMap();
-function edgeIndex(level) {
+const edgeIndexes = new WeakMap<Level, Map<string, Edge>>();
+function edgeIndex(level: Level): Map<string, Edge> {
   let m = edgeIndexes.get(level);
   if (!m) {
     m = new Map();
@@ -895,9 +913,9 @@ function edgeIndex(level) {
   }
   return m;
 }
-const getEdge = (level, x, y, side) => edgeIndex(level).get(edgeKey(x, y, side)) || null;
+const getEdge = (level: Level, x: number, y: number, side: EdgeSide): Edge | null => edgeIndex(level).get(edgeKey(x, y, side)) || null;
 /** Set or clear (edge = null) one edge. Returns the previous edge or null. */
-function setEdge(level, x, y, side, edge) {
+function setEdge(level: Level, x: number, y: number, side: EdgeSide, edge: EdgeSpec | null): Edge | null {
   const m = edgeIndex(level), k = edgeKey(x, y, side), prev = m.get(k) || null;
   if (prev) level.edges.splice(level.edges.indexOf(prev), 1);
   if (edge && edge.type !== "none") {
@@ -906,33 +924,33 @@ function setEdge(level, x, y, side, edge) {
   } else m.delete(k);
   return prev;
 }
-function makeEdge(x, y, side, type, state, variant) {
+function makeEdge(x: number, y: number, side: EdgeSide, type: EdgeType, state?: DoorState | null, variant?: string | null): Edge {
   const isDoor = type === "door";
   return {
     x, y, side, type,
     // An archway has no door to shut, so it is always open. A window type given to a door falls back to a wood door.
-    state: isDoor ? (variant === "archway" ? "open" : DOOR_STATES.includes(state) ? state : "closed") : null,
-    variant: isDoor ? (WINDOW_VARIANTS.includes(variant) ? "wood" : variant || "wood") : type === "window" && typeof variant === "string" && variant && !DOOR_VARIANTS.includes(variant) ? variant : null,
+    state: isDoor ? (variant === "archway" ? "open" : DOOR_STATES.includes(state!) ? state! : "closed") : null,
+    variant: isDoor ? (WINDOW_VARIANTS.includes(variant!) ? "wood" : variant || "wood") : type === "window" && typeof variant === "string" && variant && !DOOR_VARIANTS.includes(variant) ? variant : null,
   };
 }
-const edgesEqual = (a, b) => (!a && !b) || (!!a && !!b && a.type === b.type && a.state === b.state && a.variant === b.variant);
+const edgesEqual = (a: Edge | null, b: Edge | null): boolean => (!a && !b) || (!!a && !!b && a.type === b.type && a.state === b.state && a.variant === b.variant);
 /** Edge closest to a world point (cell units), or null outside the level. */
-function nearestEdge(level, wx, wy) {
+function nearestEdge(level: Level, wx: number, wy: number): NearestEdge | null {
   const cx = Math.floor(wx), cy = Math.floor(wy);
   if (cx < -1 || cy < -1 || cx > level.width || cy > level.height) return null;
   const fx = wx - cx, fy = wy - cy;
-  const cands = [
+  const cands = ([
     { x: cx, y: cy, side: "n", dist: fy }, { x: cx, y: cy + 1, side: "n", dist: 1 - fy },
     { x: cx, y: cy, side: "w", dist: fx }, { x: cx + 1, y: cy, side: "w", dist: 1 - fx },
-  ].filter((c) => edgeValid(level, c.x, c.y, c.side)).sort((a, b) => a.dist - b.dist);
+  ] as NearestEdge[]).filter((c) => edgeValid(level, c.x, c.y, c.side)).sort((a, b) => a.dist - b.dist);
   return cands[0] || null;
 }
 
 /* ---- Sight and movement across edges (shared by 2D lighting and the raycaster) ---- */
-const edgeBlocksSight = (e) => !!e && (e.type === "wall" || e.type === "secret" || (e.type === "door" && e.state !== "open" && e.variant !== "portcullis" && e.variant !== "barred"));
-const edgeBlocksMove = (e) => !!e && (e.type !== "door" || e.state !== "open");
+const edgeBlocksSight = (e: Edge | null): boolean => !!e && (e.type === "wall" || e.type === "secret" || (e.type === "door" && e.state !== "open" && e.variant !== "portcullis" && e.variant !== "barred"));
+const edgeBlocksMove = (e: Edge | null): boolean => !!e && (e.type !== "door" || e.state !== "open");
 /** Walk a ray (dx,dy normalised) through the grid; returns how far it gets before a sight-blocking edge or empty space. */
-function castRay(level, ox, oy, dx, dy, maxDist) {
+function castRay(level: Level, ox: number, oy: number, dx: number, dy: number, maxDist: number): number {
   let cx = Math.floor(ox), cy = Math.floor(oy);
   if (!getCell(level, cx, cy)) return 0;
   const sx = dx > 0 ? 1 : -1, sy = dy > 0 ? 1 : -1;
@@ -953,18 +971,18 @@ function castRay(level, ox, oy, dx, dy, maxDist) {
   return maxDist;
 }
 /** A hash of two integers to a number in [0, 1). Integer arithmetic only, so it gives the same value on every machine. */
-function hash01(i, seed) {
+function hash01(i: number, seed: number): number {
   let h = Math.imul(i | 0, 0x27d4eb2d) ^ Math.imul(seed | 0, 0x165667b1);
   h = Math.imul(h ^ (h >>> 15), 0x85ebca6b); h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35); h ^= h >>> 16;
   return (h >>> 0) / 4294967296;
 }
-const FLICKER_OCTAVES = [[3.0, 0.5, 0x1b873593], [6.5, 0.3, 0x2c1b3c6d], [11.0, 0.2, 0x297a2d39]]; // [steps per second, weight, seed]; weights sum to 1
+const FLICKER_OCTAVES: [number, number, number][] = [[3.0, 0.5, 0x1b873593], [6.5, 0.3, 0x2c1b3c6d], [11.0, 0.2, 0x297a2d39]]; // [steps per second, weight, seed]; weights sum to 1
 /**
  * A smooth, deterministic flicker for a fire-like light. Returns a brightness multiplier in [1 - amount, 1 + amount] for time t in seconds.
  * Three octaves of value noise, each interpolated with a smoothstep between hashed lattice points. `phase` is any integer; lights with
  * different phases flicker out of step. Amount 0 gives exactly 1. Uses no random source and no clock, so a frame can be reproduced from t alone.
  */
-function flicker(t, phase, amount) {
+function flicker(t: number, phase: number, amount: number): number {
   if (!amount) return 1;
   let v = 0;
   for (const [freq, weight, seed] of FLICKER_OCTAVES) {
@@ -974,27 +992,27 @@ function flicker(t, phase, amount) {
   return 1 + amount * Math.max(-1, Math.min(1, v));
 }
 /** The level directly below: highest elevation that is lower than this one. */
-function levelBelow(map, level) {
-  let best = null;
+function levelBelow(map: GridMap, level: Level): Level | null {
+  let best: Level | null = null;
   for (const L of map.levels) if (L !== level && L.elevation < level.elevation && (!best || L.elevation > best.elevation)) best = L;
   return best;
 }
 /** Find an object anywhere in the map. */
-function locateObject(map, id) {
+function locateObject(map: GridMap, id: string): { level: Level; object: MapObject } | null {
   for (const L of map.levels) { const o = L.objects.find((x) => x.id === id); if (o) return { level: L, object: o }; }
   return null;
 }
 
 /* ---- Objects ---------------------------------------------------------- */
 /** Occupied size in cells after rotation (w,h are stored unrotated). */
-const effSize = (o) => ((o.rotation % 180) !== 0 ? [o.h, o.w] : [o.w, o.h]);
-const objectLayer = (o) => {
+const effSize = (o: Pick<MapObject, "w" | "h" | "rotation">): [number, number] => ((o.rotation % 180) !== 0 ? [o.h, o.w] : [o.w, o.h]);
+const objectLayer = (o: MapObject): 0 | 1 | 2 => {
   const e = CATALOG_BY_ID[o.typeId];
   return !e ? 1 : e.category === "hazard" ? 0 : e.category === "marker" || e.creature ? 2 : 1;
 };
 /** The automatic label for the next creature of a type: its name and one more than the highest closing number among that type
     on the level (plus any not yet placed, in `more`). It never fills a gap, so two creatures in one fight never share a number. */
-function creatureLabel(level, typeId, more) {
+function creatureLabel(level: Level, typeId: string, more?: MapObject[]): string {
   const e = CATALOG_BY_ID[typeId]; let top = 0;
   for (const o of level.objects.concat(more || [])) {
     const n = o.typeId === typeId && /(\d+)\s*$/.exec((o.props && o.props.label) || "");
@@ -1003,11 +1021,11 @@ function creatureLabel(level, typeId, more) {
   return e.name + " " + (top + 1);
 }
 /** True when a label is the automatic form for a creature type: its name, a space and digits. */
-const isAutoLabel = (typeId, label) => { const e = CATALOG_BY_ID[typeId]; return !!(e && e.creature && new RegExp("^" + e.name + " \\d+$").test(label || "")); };
-const findObject = (level, id) => level.objects.find((o) => o.id === id) || null;
+const isAutoLabel = (typeId: string, label: string): boolean => { const e = CATALOG_BY_ID[typeId]; return !!(e && e.creature && new RegExp("^" + e.name + " \\d+$").test(label || "")); };
+const findObject = (level: Level, id: string): MapObject | null => level.objects.find((o) => o.id === id) || null;
 /** Topmost object covering a cell (highest layer, then latest in array). */
-function objectAt(level, cx, cy) {
-  let best = null, bestRank = -1;
+function objectAt(level: Level, cx: number, cy: number): MapObject | null {
+  let best: MapObject | null = null, bestRank = -1;
   level.objects.forEach((o, i) => {
     const [w, h] = effSize(o);
     if (cx >= o.x && cy >= o.y && cx < o.x + w && cy < o.y + h) {
@@ -1017,7 +1035,7 @@ function objectAt(level, cx, cy) {
   });
   return best;
 }
-function clampObject(level, o) {
+function clampObject(level: Level, o: MapObject): MapObject {
   const [w, h] = effSize(o);
   o.x = clamp(o.x, 0, Math.max(0, level.width - w));
   o.y = clamp(o.y, 0, Math.max(0, level.height - h));
@@ -1025,29 +1043,29 @@ function clampObject(level, o) {
 }
 
 /* ---- Distance (simple 5 ft per step, diagonals count as one step) ------ */
-const feetBetween = (map, ax, ay, bx, by) => Math.max(Math.abs(ax - bx), Math.abs(ay - by)) * (map.gridFeetPerCell || GRID_FEET);
+const feetBetween = (map: GridMap, ax: number, ay: number, bx: number, by: number): number => Math.max(Math.abs(ax - bx), Math.abs(ay - by)) * (map.gridFeetPerCell || GRID_FEET);
 
 /* ---- Measure tool: distance in squares and feet --------------------------
    One rule today: every square counts the same, diagonals included (the larger
    of the two side lengths). The rule name is a parameter so that another rule
    (alternating 5 and 10 feet, or straight-line distance) can be added here
    later without touching the editor or the drawing code.                    */
-const MEASURE_RULES = {
+const MEASURE_RULES: Record<string, (dx: number, dy: number) => number> = {
   everySquare: (dx, dy) => Math.max(dx, dy),
 };
 const DEFAULT_MEASURE_RULE = "everySquare";
 /** Squares between two cells (the number of steps from one to the other). */
-function measureSquares(x0, y0, x1, y1, rule) {
-  const f = MEASURE_RULES[rule] || MEASURE_RULES[DEFAULT_MEASURE_RULE];
+function measureSquares(x0: number, y0: number, x1: number, y1: number, rule?: string): number {
+  const f = MEASURE_RULES[rule!] || MEASURE_RULES[DEFAULT_MEASURE_RULE];
   return f(Math.abs(x1 - x0), Math.abs(y1 - y0));
 }
 /** Feet for a number of squares. Pass the map's gridFeetPerCell, or leave it out for 5. */
-function measureFeet(squares, feetPerCell) {
+function measureFeet(squares: number, feetPerCell?: LooseFeet): number {
   return squares * (Number.isFinite(+feetPerCell) && +feetPerCell > 0 ? +feetPerCell : GRID_FEET);
 }
 /** The cells within r squares of (cx, cy), under the same rule, kept inside a width x height map. Rows run top to bottom. */
-function radiusCells(cx, cy, r, width, height, rule) {
-  const out = [];
+function radiusCells(cx: number, cy: number, r: number, width: number, height: number, rule?: string): { x: number; y: number }[] {
+  const out: { x: number; y: number }[] = [];
   for (let y = cy - r; y <= cy + r; y++) {
     for (let x = cx - r; x <= cx + r; x++) {
       if (x < 0 || y < 0 || x >= width || y >= height) continue;
@@ -1071,23 +1089,23 @@ function radiusCells(cx, cy, r, width, height, rule) {
    An edge with floor on one side stays when floor is erased, because it is
    still that floor's wall. One with empty space on both sides is removed, so
    no wall floats in empty space.                                            */
-const ERASE_MODES = ["all", "floor", "walls", "objects"];
+const ERASE_MODES: EraseMode[] = ["all", "floor", "walls", "objects"];
 const ERASE_EDGE_REACH = 0.2; // a click this close to an edge (in cells) picks the edge
-const eraseNothing = () => ({ cells: [], edges: [], objects: [] });
+const eraseNothing = (): EraseTargets => ({ cells: [], edges: [], objects: [] });
 /** What an erase of a rectangle of cells removes: { cells: [{x,y}], edges: [{x,y,side}], objects: [ids] }. Only things that exist are listed. */
-function eraseTargets(level, rect, mode) {
+function eraseTargets(level: Level, rect: { x0: number; y0: number; x1: number; y1: number }, mode: EraseMode): EraseTargets {
   const out = eraseNothing();
   if (!level || !rect) return out;
   if (!ERASE_MODES.includes(mode)) mode = "all";
   const x0 = Math.max(0, Math.min(rect.x0, rect.x1)), x1 = Math.min(level.width - 1, Math.max(rect.x0, rect.x1));
   const y0 = Math.max(0, Math.min(rect.y0, rect.y1)), y1 = Math.min(level.height - 1, Math.max(rect.y0, rect.y1));
   if (!(x0 <= x1 && y0 <= y1)) return out;
-  const inRect = (x, y) => x >= x0 && x <= x1 && y >= y0 && y <= y1;
+  const inRect = (x: number, y: number) => x >= x0 && x <= x1 && y >= y0 && y <= y1;
   const takeCells = mode === "all" || mode === "floor";
   if (takeCells) for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) if (level.cells[y][x]) out.cells.push({ x, y });
   if (mode !== "objects") {
-    const floorAfter = (x, y) => !!getCell(level, x, y) && !(takeCells && inRect(x, y));
-    const touches = (e) => (e.side === "n" ? e.x >= x0 && e.x <= x1 && e.y >= y0 && e.y <= y1 + 1 : e.x >= x0 && e.x <= x1 + 1 && e.y >= y0 && e.y <= y1);
+    const floorAfter = (x: number, y: number) => !!getCell(level, x, y) && !(takeCells && inRect(x, y));
+    const touches = (e: Edge) => (e.side === "n" ? e.x >= x0 && e.x <= x1 && e.y >= y0 && e.y <= y1 + 1 : e.x >= x0 && e.x <= x1 + 1 && e.y >= y0 && e.y <= y1);
     for (const e of level.edges) {
       if (!touches(e)) continue;
       if (mode === "walls") { out.edges.push({ x: e.x, y: e.y, side: e.side }); continue; }
@@ -1105,32 +1123,32 @@ function eraseTargets(level, rect, mode) {
  * ERASE_EDGE_REACH of the pointer, then the floor. Removing a floor cell follows the "floor" rule, so a wall that would be
  * left in empty space goes with it.
  */
-function eraseTargetAt(level, hit) {
+function eraseTargetAt(level: Level, hit: { wx: number; wy: number }): EraseTargets {
   if (!level || !hit || !Number.isFinite(hit.wx) || !Number.isFinite(hit.wy)) return eraseNothing();
   const x = Math.floor(hit.wx), y = Math.floor(hit.wy), fx = hit.wx - x, fy = hit.wy - y;
   const o = inBounds(level, x, y) ? objectAt(level, x, y) : null;
   if (o) return { cells: [], edges: [], objects: [o.id] };
-  const near = [
+  const near = ([
     { x, y, side: "n", dist: fy }, { x, y: y + 1, side: "n", dist: 1 - fy },
     { x, y, side: "w", dist: fx }, { x: x + 1, y, side: "w", dist: 1 - fx },
-  ].filter((c) => c.dist <= ERASE_EDGE_REACH && edgeValid(level, c.x, c.y, c.side) && getEdge(level, c.x, c.y, c.side)).sort((a, b) => a.dist - b.dist);
+  ] as NearestEdge[]).filter((c) => c.dist <= ERASE_EDGE_REACH && edgeValid(level, c.x, c.y, c.side) && getEdge(level, c.x, c.y, c.side)).sort((a, b) => a.dist - b.dist);
   if (near.length) return { cells: [], edges: [{ x: near[0].x, y: near[0].y, side: near[0].side }], objects: [] };
   if (getCell(level, x, y)) return eraseTargets(level, { x0: x, y0: y, x1: x, y1: y }, "floor");
   return eraseNothing();
 }
-const eraseIsEmpty = (t) => !t || (!t.cells.length && !t.edges.length && !t.objects.length);
+const eraseIsEmpty = (t: EraseTargets | null | undefined): boolean => !t || (!t.cells.length && !t.edges.length && !t.objects.length);
 
 /* ---- canonical(): one function defines the saved shape -----------------
    Used by serialize() (in-memory map to plain JSON) and by migrate() (after
    version upgrades). It fills defaults, drops invalid entries and fixes key
    order, so save -> load -> save is byte-identical.                        */
-function canonical(m, warnings) {
-  const warn = (msg) => { if (warnings) warnings.push(msg); };
-  const str = (v, d) => (typeof v === "string" ? v : d);
-  const int = (v, d) => (Number.isFinite(+v) && v !== null && v !== "" ? Math.round(+v) : d);
-  const numOrNull = (v) => (v === null || v === undefined || v === "" || !Number.isFinite(+v) ? null : +v);
+function canonical(m: LooseSave, warnings?: string[]): GridMap {
+  const warn = (msg: string) => { if (warnings) warnings.push(msg); };
+  const str = <D extends string | null>(v: unknown, d: D): string | D => (typeof v === "string" ? v : d);
+  const int = (v: LooseSave, d: number): number => (Number.isFinite(+v) && v !== null && v !== "" ? Math.round(+v) : d);
+  const numOrNull = (v: LooseSave): number | null => (v === null || v === undefined || v === "" || !Number.isFinite(+v) ? null : +v);
   if (m.settingId && !SETTING_BY_ID[m.settingId]) warn('Unknown setting "' + m.settingId + '", using Dungeon.');
-  const out = {
+  const out: GridMap = {
     schemaVersion: SCHEMA_VERSION,
     id: str(m.id, "") || uid("map"),
     name: str(m.name, "") || "Untitled map",
@@ -1140,7 +1158,7 @@ function canonical(m, warnings) {
     levels: [],
   };
   const seenIds = new Set();
-  const freshId = (id, prefix) => {
+  const freshId = (id: unknown, prefix: string): string => {
     let v = str(id, "");
     if (!v || seenIds.has(v)) v = uid(prefix);
     seenIds.add(v); return v;
@@ -1148,7 +1166,7 @@ function canonical(m, warnings) {
   const levels = Array.isArray(m.levels) && m.levels.length ? m.levels : [makeLevel({ name: getSetting(out.settingId).firstLevelName })];
   for (const L of levels) {
     const width = clamp(int(L.width, DEFAULT_SIZE), 1, MAX_SIZE), height = clamp(int(L.height, DEFAULT_SIZE), 1, MAX_SIZE);
-    const level = {
+    const level: Level = {
       id: freshId(L.id, "lvl"), name: str(L.name, "") || "Level", elevation: Number.isFinite(+L.elevation) ? +L.elevation : 0,
       width, height, cells: [], edges: [], objects: [],
       lighting: {
@@ -1160,7 +1178,7 @@ function canonical(m, warnings) {
     };
     for (let y = 0; y < height; y++) {
       const src = Array.isArray(L.cells) && Array.isArray(L.cells[y]) ? L.cells[y] : [];
-      const row = [];
+      const row: (Cell | null)[] = [];
       for (let x = 0; x < width; x++) {
         const c = src[x];
         if (!c || typeof c !== "object" || typeof c.terrainId !== "string") { row.push(null); continue; }
@@ -1174,7 +1192,7 @@ function canonical(m, warnings) {
       }
       level.cells.push(row);
     }
-    const edgeSeen = new Map();
+    const edgeSeen = new Map<string, Edge>();
     for (const e of Array.isArray(L.edges) ? L.edges : []) {
       if (!e || !EDGE_TYPES.includes(e.type)) continue; // "none" and unknown types are simply absent
       const x = int(e.x, -1), y = int(e.y, -1);
@@ -1187,7 +1205,7 @@ function canonical(m, warnings) {
       const ce = CATALOG_BY_ID[o.typeId];
       if (!ce) warn('Unknown object type "' + o.typeId + '" kept as a placeholder.');
       const p = o.props && typeof o.props === "object" ? o.props : {};
-      const obj = {
+      const obj: MapObject = {
         id: freshId(o.id, "obj"), typeId: o.typeId,
         x: int(o.x, 0), y: int(o.y, 0),
         rotation: ((Math.round(int(o.rotation, 0) / 90) * 90) % 360 + 360) % 360,
@@ -1205,12 +1223,12 @@ function canonical(m, warnings) {
 }
 
 /** In-memory map -> plain canonical object ready for JSON.stringify. */
-const serialize = (map) => canonical(map);
+const serialize = (map: GridMap): GridMap => canonical(map);
 
 /* ---- migrate(): keeps older saves loading ------------------------------
    MIGRATIONS[n] upgrades a raw save from schema n to n + 1. Add one entry
    per schema bump; never edit an old one.                                 */
-const MIGRATIONS = {
+const MIGRATIONS: Record<number, (m: LooseOldSave) => LooseOldSave> = {
   // v0 = unversioned pre-release drafts: a single `level`, doors with a boolean `open`.
   0: (m) => {
     if (!Array.isArray(m.levels) && m.level) { m.levels = [m.level]; delete m.level; }
@@ -1231,9 +1249,9 @@ const MIGRATIONS = {
     return m;
   },
 };
-function migrate(raw, warnings) {
+function migrate(raw: unknown, warnings?: string[]): GridMap {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) throw new Error("This file is not a map: expected a JSON object.");
-  let m = clone(raw);
+  let m: LooseOldSave = clone(raw);
   let v = Number.isInteger(m.schemaVersion) ? m.schemaVersion : 0;
   if (v > SCHEMA_VERSION) throw new Error("This map uses schema v" + v + ", but this build only understands up to v" + SCHEMA_VERSION + ". Open it in a newer build.");
   if (v === 0 && !m.levels && !m.level) throw new Error("This file is not a map: it has no levels.");
@@ -1247,8 +1265,8 @@ function migrate(raw, warnings) {
 /** A copy of a level that is safe to show players: no concealed traps or DM markers (catalog dmOnly),
     no DM labels or cell notes, and secret doors drawn as plain wall. Creatures are left out unless opts.creatures is true; a kept
     creature keeps its automatic label ("Goblin 3"), and a label the DM wrote is cut to its closing number. Never changes the level it is given. */
-function playerView(level, opts) {
-  const objects = [], keep = !!(opts && opts.creatures);
+function playerView(level: Level, opts?: { creatures?: boolean }): Level {
+  const objects: MapObject[] = [], keep = !!(opts && opts.creatures);
   for (const o of level.objects) {
     const ce = CATALOG_BY_ID[o.typeId];
     if (ce && (ce.dmOnly || (ce.creature && !keep))) continue;
@@ -1265,7 +1283,7 @@ function playerView(level, opts) {
 }
 
 /** Round-trip check: serialize -> JSON -> migrate -> serialize must be identical. */
-function roundTripOk(map) {
+function roundTripOk(map: GridMap): boolean {
   const a = JSON.stringify(serialize(map));
   const b = JSON.stringify(serialize(migrate(JSON.parse(a))));
   return a === b;

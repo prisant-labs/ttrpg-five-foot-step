@@ -20,7 +20,8 @@ export declare function makeEdge(x: number, y: number, side: EdgeSide, type: Edg
 export declare function inBounds(level: Level, x: number, y: number): boolean;
 export declare function getCell(level: Level, x: number, y: number): Cell | null;
 export declare function getEdge(level: Level, x: number, y: number, side: EdgeSide): Edge | null;
-export declare function setEdge(level: Level, x: number, y: number, side: EdgeSide, edge: Partial<Edge> | null): Edge | null;
+// edge.type is required: setEdge passes it to makeEdge, and type "none" clears the edge (Prebuilt edges use it). Matches model.ts (R1.6 T3).
+export declare function setEdge(level: Level, x: number, y: number, side: EdgeSide, edge: (Partial<Omit<Edge, "type">> & { type: EdgeType | "none" }) | null): Edge | null;
 export declare function edgeValid(level: Level, x: number, y: number, side: EdgeSide): boolean;
 export declare function edgeKey(x: number, y: number, side: EdgeSide): string;
 export declare function nearestEdge(level: Level, wx: number, wy: number): (Pick<Edge, "x" | "y" | "side"> & { dist: number }) | null;
