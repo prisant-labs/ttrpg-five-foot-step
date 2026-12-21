@@ -1,4 +1,12 @@
 import { clone, setEdge } from "./model";
+import type { GridMap, HistoryApi, Level, Op } from "./types";
+
+// An op as applyOp reads it: every kind but "order" and "levels" names a level in L, and the code reads op.L before it looks at op.t.
+type OpWithLevel = Op & { L?: string | null };
+// One undo step: a label and the ops it covers.
+interface Step { label: string; ops: Op[] }
+// applyOp picks op.a or op.b before it looks at op.t, so the value has a different shape in each case of the switch (a cell, an edge, an object, a level, a list of levels or ids, or any value for "prop").
+type LooseOpValue = any;
 
 /* ======================================================================
    SECTION: HISTORY (undo / redo)
@@ -15,33 +23,33 @@ import { clone, setEdge } from "./model";
      { t:"order",  a:[ids], b:[ids] }      reorder levels
      { t:"levels", a:[levels], b:[levels] } replace every level (generators)
    ====================================================================== */
-function createHistory() {
+function createHistory(): HistoryApi {
   const LIMIT = 400;
-  let undoStack = [], redoStack = [], tx = null;
+  let undoStack: Step[] = [], redoStack: Step[] = [], tx: Step | null = null;
 
-  function applyOp(map, op, forward) {
-    const v = forward ? op.b : op.a;
-    const level = op.L ? map.levels.find((l) => l.id === op.L) : null;
+  function applyOp(map: GridMap, op: OpWithLevel, forward: boolean) {
+    const v: LooseOpValue = forward ? op.b : op.a;
+    const level: Level | null | undefined = op.L ? map.levels.find((l) => l.id === op.L) : null;
     if (op.L && !level) return;
     switch (op.t) {
       case "cell":
-        level.cells[op.y][op.x] = v ? Object.assign({}, v) : null;
+        level!.cells[op.y][op.x] = v ? Object.assign({}, v) : null;
         break;
       case "edge":
-        setEdge(level, op.x, op.y, op.side, v);
+        setEdge(level!, op.x, op.y, op.side, v);
         break;
       case "obj": {
-        const i = level.objects.findIndex((o) => o.id === op.id);
+        const i = level!.objects.findIndex((o) => o.id === op.id);
         if (v) {
-          if (i >= 0) level.objects[i] = clone(v);
-          else level.objects.splice(Math.min(op.idx == null ? level.objects.length : op.idx, level.objects.length), 0, clone(v));
-        } else if (i >= 0) level.objects.splice(i, 1);
+          if (i >= 0) level!.objects[i] = clone(v);
+          else level!.objects.splice(Math.min(op.idx == null ? level!.objects.length : op.idx, level!.objects.length), 0, clone(v));
+        } else if (i >= 0) level!.objects.splice(i, 1);
         break;
       }
       case "prop": {
-        let target = level || map;
+        let target = (level || map) as unknown as Record<string, unknown>;
         const path = op.key.split(".");
-        for (let i = 0; i < path.length - 1; i++) target = target[path[i]];
+        for (let i = 0; i < path.length - 1; i++) target = target[path[i]] as Record<string, unknown>;
         target[path[path.length - 1]] = clone(v);
         break;
       }
@@ -62,7 +70,7 @@ function createHistory() {
     if (api.onApply) api.onApply(op);
   }
 
-  const api = {
+  const api: HistoryApi = {
     onApply: null, // optional listener(op): the editor uses it to know what to redraw
     /** Open a transaction. Ops executed until commit() become one undo step. */
     begin(label) { if (tx) api.commit(); tx = { label: label || "Edit", ops: [] }; },
