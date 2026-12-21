@@ -170,18 +170,18 @@ Section 16 lists these in full. Section 17 describes a proposed plan that would 
 
 ### The phase 1 source files
 
-The page shell is `index.html` at the repository root. The nine sections run in the order below, and every one is a module: four in `src/core/`, and five in `src/editor/` (`03-editor.js` became `src/editor/editor.ts`, `04-render2d.js` became `render2d.ts`, `05-raycaster.js` became `raycaster.ts`, `07-ui.js` became `ui.ts`, and `08-io.js` became `io.ts`; R1.6 later renamed `editor.js` to `editor.ts` and converted each file to TypeScript). The `legacy/` folder is gone (deleted in R1.5 S6). The page loads `src/editor/main.ts`, which holds the last lines of the old `08-io.js` and runs after every module. The bodies run in the order Render2D, Raycaster, Editor, UI, IO, then `main.ts`. Line and byte counts of the five rows in `src/editor/` were measured with `wc -lc` on 2026-12-20, at the commit of the pull request that moved the last of them (R1.5 S5), so each of those rows counts the file as it is now, including its import lines and its export line. The other rows (the four core files) are from 2026-12-14, before their move. `head.html` and `foot.html` no longer exist (their content is in `index.html`).
+The page shell is `index.html` at the repository root. The nine sections run in the order below, and every one is a module: four in `src/core/`, and five in `src/editor/` (`03-editor.js` became `src/editor/editor.ts`, `04-render2d.js` became `render2d.ts`, `05-raycaster.js` became `raycaster.ts`, `07-ui.js` became `ui.ts`, and `08-io.js` became `io.ts`; R1.6 later renamed `editor.js` to `editor.ts` and converted each file to TypeScript). The `legacy/` folder is gone (deleted in R1.5 S6). The page loads `src/editor/main.ts`, which holds the last lines of the old `08-io.js` and runs after every module. The bodies run in the order Render2D, Raycaster, Editor, UI, IO, then `main.ts`. Line and byte counts of the five rows in `src/editor/` were measured with `wc -lc` on 2026-12-20, at the commit of the pull request that moved the last of them (R1.5 S5), so each of those rows counts the file as it is now, including its import lines and its export line. The other rows (the four core files) are from 2026-12-14, before their move. The first column names each file as it is today, with its old section name in brackets, and the numbers are the old sections as measured on those dates, not the TypeScript files as they are now. `head.html` and `foot.html` no longer exist (their content is in `index.html`).
 
 | File | Lines | Bytes | Public object | Role |
 |---|---|---|---|---|
 | `head.html` | 650 | 59,035 | None | The page's HTML and CSS, and the opening of the script wrapper. |
-| `01-model.js` | 1,178 | 93,431 | Top-level names, and `Model` | Schema, floors, settings, catalog, edges, sight, migration. |
-| `01b-library.js` | 154 | 18,630 | `Library` | Prebuilt rooms and scenes, and their recipe language. |
-| `02-history.js` | 109 | 4,441 | `createHistory`, `History` | Undo and redo as ops. |
+| `src/core/model.ts` (was `01-model.js`) | 1,178 | 93,431 | Top-level names, and `Model` | Schema, floors, settings, catalog, edges, sight, migration. |
+| `src/core/library.ts` (was `01b-library.js`) | 154 | 18,630 | `Library` | Prebuilt rooms and scenes, and their recipe language. |
+| `src/core/history.ts` (was `02-history.js`) | 109 | 4,441 | `createHistory`, `History` | Undo and redo as ops. |
 | `src/editor/editor.ts` (was `03-editor.js`) | 965 | 58,593 | `Bus`, `Editor`, `TOOLS` | Editor state, tools, pointer input, selection, clipboard, levels. |
 | `src/editor/render2d.ts` (was `04-render2d.js`) | 2,361 | 210,052 | `Render2D` | Canvas 2D drawing: icons, floor patterns, four styles, creature figures. |
 | `src/editor/raycaster.ts` (was `05-raycaster.js`) | 1,927 | 163,663 | `Raycaster` | First person: textures, pictures of objects, doors, hazards, sound. |
-| `06-generators.js` | 946 | 91,489 | `Generators` | Seeded generators, sample maps, share links. |
+| `src/core/generators.ts` (was `06-generators.js`) | 946 | 91,489 | `Generators` | Seeded generators, sample maps, share links. |
 | `src/editor/ui.ts` (was `07-ui.js`) | 1,950 | 161,130 | `UI` | Panels, dialogs, menus, shortcuts, the Bird's-eye bridge. |
 | `src/editor/io.ts` (was `08-io.js`) | 739 | 48,832 | `IO`, `start()` | Save, load, export, autosave, standees, self-check, start-up. Its last lines (the `window.Gridwalk` assignment and the block that calls `start`) moved unchanged into `src/editor/main.ts`, and the `})();` that closed the old wrapper function was dropped. |
 | `foot.html` | 3 | 26 | None | The closing `</script>`, `</body>` and `</html>`. Counted on 2026-12-19. |
@@ -213,7 +213,7 @@ Setting data, catalog data and prebuilts are not stored in a map. A map stores i
 
 ## 3. The shared core
 
-### `01-model.js`
+### `src/core/model.ts` (was `01-model.js`)
 
 It declares its names at the top level of the shared scope, and also gathers them in a `Model` object.
 
@@ -239,7 +239,7 @@ Points worth knowing:
 - **The erase and measure functions are pure.** They report what to remove or how far, and never change the level.
 - **`playerView()` returns a copy.** It drops `dmOnly` objects, creatures unless asked, labels and notes, and turns secret doors into walls.
 
-### `01b-library.js`
+### `src/core/library.ts` (was `01b-library.js`)
 
 A prebuilt is one line of a small recipe language. Steps are separated by `;`.
 
@@ -252,7 +252,7 @@ typeId x y [rot] [words]  an object
 
 `Library.get(id, rot, ground)` parses and turns a recipe, and caches the result. `Library.validate()` reports an object off the floor, two standing objects in one square, a connector inside a prebuilt, or an edge outside it.
 
-### `02-history.js`
+### `src/core/history.ts` (was `02-history.js`)
 
 `createHistory()` returns the undo engine. The phase 1 editor uses one shared instance, `History`.
 
@@ -275,7 +275,7 @@ There are seven op types. Each carries a before value `a` and an after value `b`
 
 Ops are plain JSON. That is why the same log can drive a second renderer, and could later be sent over a network.
 
-### `06-generators.js`
+### `src/core/generators.ts` (was `06-generators.js`)
 
 Section 7 covers it.
 
@@ -285,7 +285,7 @@ Section 7 covers it.
 
 `npm run build` makes the editor with Vite into `dist/`: an `index.html` and one JavaScript file in `assets/`, with relative paths. The page loads its script as a module, so it needs the website or a local server and does not open from disk (`file:`).
 
-The editor modules import one another directly (R1.5 S6 deleted the plugin `scripts/vite-sections.mjs` and the re-export file `src/editor/entry.js` that stood between them). `src/editor/raycaster.ts`, `src/editor/io.ts` and `src/editor/ui.ts` import `Bus`, `Editor`, `TOOLS`, `IO` and `UI` from the module that defines each, and use them only when a function runs, never while the page loads. That makes four import cycles, which ES modules allow: Editor and Raycaster, Editor and UI, UI and IO, Raycaster and IO. `npm run check:deps` sees them and allows exactly them (see "Import rules" in `docs/TESTING.md`). The page loads `src/editor/main.ts` (R1.5 S3), which imports `./io` first. The order of its import lines, and of the import lines of `src/editor/io.ts`, `src/editor/ui.ts` and `src/editor/editor.ts`, makes the module bodies run in the old order: Render2D, Raycaster, Editor, UI, IO, then the lines of `main.js`. In `ui.js` the `./editor` line comes before `./raycaster`, and `editor.js` enters `./raycaster` before its own body runs. `tests/index-html.test.ts` checks that order. The old one-file build (`build-legacy.sh`, `head.html`, `foot.html`) was deleted in R1.4 C1. `npm run check:size` measures `dist/` against `size-budget.json`.
+The editor modules import one another directly (R1.5 S6 deleted the plugin `scripts/vite-sections.mjs` and the re-export file `src/editor/entry.js` that stood between them). `src/editor/raycaster.ts`, `src/editor/io.ts` and `src/editor/ui.ts` import `Bus`, `Editor`, `TOOLS`, `IO` and `UI` from the module that defines each, and use them only when a function runs, never while the page loads. That makes four import cycles, which ES modules allow: Editor and Raycaster, Editor and UI, UI and IO, Raycaster and IO. `npm run check:deps` sees them and allows exactly them (see "Import rules" in `docs/TESTING.md`). The page loads `src/editor/main.ts` (R1.5 S3), which imports `./io` first. The header comment of `main.ts` states the full order: `io.ts` enters `render2d.ts`, then `ui.ts`; `ui.ts` enters `render2d.ts`, then `editor.ts`, `io.ts` and `raycaster.ts`; and `editor.ts` enters `render2d.ts` and `raycaster.ts` before its own body runs. The order of its import lines, and of the import lines of `src/editor/io.ts`, `src/editor/ui.ts` and `src/editor/editor.ts`, makes the module bodies run in the old order: Render2D, Raycaster, Editor, UI, IO, then the lines of `main.ts`. In `ui.ts` the `./editor` line comes before `./raycaster`, and `editor.ts` enters `./raycaster` before its own body runs. `tests/index-html.test.ts` checks that order. The old one-file build (`build-legacy.sh`, `head.html`, `foot.html`) was deleted in R1.4 C1. `npm run check:size` measures `dist/` against `size-budget.json`.
 
 ### One shared scope
 
@@ -481,7 +481,7 @@ Test hooks: `debug`, `renderOnce`, `poke`, `canStand`, `doorAhead`, `hud`, `ligh
 
 Every browser script that screenshots first person first calls `setDetail('normal', { adapt: false, rows: 380 })`. Then it waits for `debug().fade === 0`.
 
-## 7. Generators and share links (`06-generators.js`)
+## 7. Generators and share links (`src/core/generators.ts`, was `06-generators.js`)
 
 ### The number stream
 
