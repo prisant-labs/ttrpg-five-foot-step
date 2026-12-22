@@ -8,7 +8,7 @@
 //   An element the web adapter needs (the drop zone) is named by its id.
 // - Preferences, the autosave slot and the Bird's-eye hand-over slot are synchronous, and a failed write THROWS inside the call. The adapter
 //   never swallows the error: the editor relies on the throw to show its notice inside the click that caused the write (rule 5 of section 2.2
-//   of the modernization plan). Where the editor chooses to ignore a failure today (autosave, preferences), it keeps its own try/catch.
+//   of the modernization plan). Where the editor carries on after a failure (autosave, with a notice; preferences, without one), it keeps its own try/catch.
 // - Opening the Bird's-eye window, writing to the clipboard, starting the file picker and starting a download begin inside the call, before it
 //   returns, with no await first. Safari refuses a pop-up or a clipboard write that starts after an await (rule 6).
 // - Everything that waits on the person or on the disk returns a promise: opening and saving files, the map library, sign-in.
