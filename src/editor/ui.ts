@@ -46,7 +46,7 @@ interface View3D { box: HTMLDivElement; frame: HTMLIFrameElement; map: GridMap; 
 /** What the Share dialog can honestly offer for the open map. */
 interface ShareCase { kind: "hand" | "exact" | "edited"; hash?: string | null; reason?: string | null }
 /** The browser preferences kept under gridwalk.<key> in localStorage. */
-type StoreKey = "reduceMotion" | "ambienceVolume" | "fpDetail" | "fpMouse" | "levels3d" | "fpSmooth" | "ambience" | "style" | "panel" | "collapsed" | "libOpen" | "newMapStarter";
+type StoreKey = "reduceMotion" | "ambienceVolume" | "fpDetail" | "fpMouse" | "levels3d" | "fpSmooth" | "ambience" | "style" | "panel" | "collapsed" | "libOpen" | "newMapStarter" | "readings";
 /** The side panels the rail opens, besides a drawing tool's own panel. */
 type SidePanel = "levels" | "setting" | "map";
 type PanelKey = ToolId | SidePanel;
@@ -105,6 +105,8 @@ const UI: UISelf = (() => {
   const systemReducesMotion = () => { try { return window.matchMedia("(prefers-reduced-motion: reduce)").matches; } catch (e) { return false; } };
   const ownReduceMotion = () => { const v = store.get("reduceMotion"); return v === "on" || v === "off" ? v : null; };
   const reduceMotionOn = () => { const v = ownReduceMotion(); return v ? v === "on" : systemReducesMotion(); };
+  // Speed readings in Walk and Bird's-eye ("on" or "off", absent means off): frames each second and drawing counts. A browser preference.
+  const readingsOn = () => store.get("readings") === "on";
   // First-person detail ("normal" or "high", absent means high) and smooth scaling ("on" or "off", absent means off): browser preferences, never map data.
   // Sound in Walk ("on" or "off", absent means off) and its volume (0 to 100, absent means 50): browser preferences, never map data.
   const ambienceVolPref = () => { const v = store.get("ambienceVolume"); return typeof v === "number" && v >= 0 && v <= 100 ? Math.round(v) : 50; };
@@ -790,7 +792,7 @@ const UI: UISelf = (() => {
       // A square brush, one to three cells a side. The feet follow the map's cell size, which is 5 ft unless a loaded file says otherwise.
       const ft = st.map.gridFeetPerCell || GRID_FEET;
       kids.push(h("div", { class: "opt-row", id: "brushSizeRow" }, h("span", { class: "opt-label", text: "Brush size" }),
-        seg([1, 2, 3].map((n) => [n, n * ft + " ft²", "A " + n * ft + " ft square: " + (n === 1 ? "one cell" : n + " by " + n + " cells") + ". [ and ] change it"]), st.brushSize, (v) => choose("brushSize", v))));
+        seg([1, 2, 3].map((n) => [n, n * ft + " ft", "A " + n * ft + " ft square: " + (n === 1 ? "one cell" : n + " by " + n + " cells") + ". [ and ] change it"]), st.brushSize, (v) => choose("brushSize", v))));
     }
     if (pt === "brush" || pt === "room") {
       kids.push(h("span", { class: "opt-label above", text: "Floor" }));
@@ -1403,15 +1405,17 @@ const UI: UISelf = (() => {
     const auto = IO.peekAutosave();
     const sample = h("select", { id: "new-sample", "aria-label": "Open a sample map" }, [h("option", { value: "", text: "Open a sample map…" })].concat(Generators.SAMPLES.map((sm) => h("option", { value: sm.id, text: sm.name + " (" + sm.blurb + ")" }))));
     sample.onchange = () => { const sm = Generators.SAMPLES.find((x) => x.id === sample.value); if (!sm) return; Editor.setMap(Generators.sample(sm.id)); IO.mapArrived("sample"); IO.markClean("Sample map"); closeModal(); toast(sm.name + ": " + sm.blurb + ". Press Tab on the map to walk it."); };
-    // Each category is a panel with a colour tab; the index above the list jumps to one and lights
-    // the one in view. The last categories cannot scroll to the top, so a click pins its button
+    // Each category is a panel with its colour as a dot, one under another; Blank canvas is a single row above them. The index
+    // above the list jumps to one and lights the one in view. The last categories cannot scroll to the top, so a click pins its button
     // until the list is scrolled by hand.
     const BLANK = "Blank canvas";
     const groups = [{ g: BLANK, mine: [blankCard] }].concat(SETTING_GROUPS.map((g) => ({ g, mine: cards.filter((c, i) => SETTINGS[i].group === g) })).filter((x) => x.mine.length));
     const tint = (g: string) => "--g: " + (GROUP_COLOURS[g] || "var(--muted)");
-    const list = h("div", { class: "picker-settings" }, groups.map(({ g, mine }) =>
-      h("section", { class: "set-panel" + (g === BLANK ? " blank-panel" : ""), "data-group": g, style: tint(g) },
-        h("h2", { class: "set-panel-head" }, g, h("small", { text: g === BLANK ? "an empty grid in any setting" : mine.length + (mine.length === 1 ? " setting" : " settings") })),
+    // Blank canvas has no panel or heading of its own: the row says its name.
+    const list = h("div", { class: "picker-settings" }, groups.map(({ g, mine }) => g === BLANK
+      ? h("section", { class: "blank-panel", "data-group": g, "aria-label": g }, mine)
+      : h("section", { class: "set-panel", "data-group": g, style: tint(g) },
+        h("h2", { class: "set-panel-head" }, h("i"), g, h("small", { text: mine.length + (mine.length === 1 ? " setting" : " settings") })),
         h("div", { class: "settings" }, mine))));
     let pinned: string | null = null;
     const light = (g: string) => index.querySelectorAll<HTMLElement>("button[data-g]").forEach((b) => b.classList.toggle("here", b.dataset.g === g));
@@ -1424,7 +1428,7 @@ const UI: UISelf = (() => {
     const spy = () => {
       if (pinned) return;
       let here = groups[0].g;
-      for (const s of list.querySelectorAll<HTMLElement>(".set-panel")) if (s.offsetTop <= list.scrollTop + 40) here = s.dataset.group!;
+      for (const s of list.querySelectorAll<HTMLElement>("section[data-group]")) if (s.offsetTop <= list.scrollTop + 40) here = s.dataset.group!;
       if (list.scrollTop + list.clientHeight >= list.scrollHeight - 2) here = groups[groups.length - 1].g;
       light(here);
     };
@@ -1477,7 +1481,7 @@ const UI: UISelf = (() => {
       h("h1", { text: "Keyboard shortcuts" }),
       h("p", { text: "Shortcuts work while the pointer is on the map. They pause while you type in a field." }),
       h("dl", { class: "keys" }, SHORTCUTS.map(([what, keys]) => h("div", {}, h("dt", { text: what }), h("dd", { text: keys })))),
-      h("p", { class: "hint", style: "margin-top:12px", text: "First-person detail, smooth scaling and reduce motion are under Preferences, the gear button in the top bar." }),
+      h("p", { class: "hint", style: "margin-top:12px", text: "First-person detail, smooth scaling, speed readings and reduce motion are under Preferences, the gear button in the top bar." }),
       results,
       h("div", { class: "foot" },
         h("div", { class: "left" }, btn("Run self-check", () => results.replaceChildren(...IO.selfCheck().map((r) => h("li", { class: r.ok ? "ok" : "bad", text: r.name + (r.detail ? ": " + r.detail : "") }))), "", "Round-trip, undo/redo, generator and catalog checks"), btn("Preferences…", openPrefs)),
@@ -1501,6 +1505,8 @@ const UI: UISelf = (() => {
     fpDetail.onchange = () => { store.set("fpDetail", fpDetail.value); Raycaster.setDetail(fpDetail.value); };
     const fpSmooth = h("input", { id: "help-fp-smooth", type: "checkbox", checked: store.get("fpSmooth") === "on" });
     fpSmooth.onchange = () => { store.set("fpSmooth", fpSmooth.checked ? "on" : "off"); Raycaster.setSmooth(fpSmooth.checked); };
+    const readings = h("input", { id: "help-readings", type: "checkbox", checked: readingsOn() });
+    readings.onchange = () => { store.set("readings", readings.checked ? "on" : "off"); Raycaster.setReadings(readings.checked); }; // Bird's-eye hears the stored value change itself
     const ambBox = h("input", { id: "help-ambience", type: "checkbox", checked: store.get("ambience") === "on" });
     const ambVol = h("input", { id: "help-ambience-volume", type: "range", min: 0, max: 100, step: 1, value: ambienceVolPref(), "aria-label": "Sound volume", disabled: !ambBox.checked });
     ambBox.onchange = () => { store.set("ambience", ambBox.checked ? "on" : "off"); ambVol.disabled = !ambBox.checked; Raycaster.setAmbience(ambBox.checked, ambVol.value); };
@@ -1512,6 +1518,7 @@ const UI: UISelf = (() => {
       pref("help-fp-detail", "First-person detail", h("small", { text: "High draws first person sharper on a fast computer, and lowers its sharpness on a slow one so walking stays smooth. Normal is the original look." }), fpDetail),
       pref("help-fp-smooth", "Smooth scaling", h("small", { text: "Softens the blocky look of first person. Off keeps the sharp square pixels." }), fpSmooth),
       pref("help-ambience", "Sound in Walk", h("small", { text: "Quiet background sound made by the browser: dripping water underground, wind under open sky, the sea near water, crackling near fire." }), ambVol, ambBox),
+      pref("help-readings", "Show speed readings", h("small", { text: "Adds drawing figures to Walk and Bird's-eye, such as frames each second. They help when a view feels slow." }), readings),
       pref("help-reduce-motion", "Reduce motion", [h("small", { text: "Stops torch flicker and door animation." }), rmNote], rmFollow, rm),
       h("div", { class: "foot" }, h("button", { class: "btn primary", type: "button", text: "Close", "data-autofocus": true, onclick: closeModal })),
     ]);
@@ -1937,7 +1944,7 @@ const UI: UISelf = (() => {
     ((store.get("collapsed") as string[] | null) || []).forEach((id) => collapsed.add(id));
     ((store.get("libOpen") as string[] | null) || []).forEach((id) => libOpen.add(id));
     Raycaster.setReduceMotion(reduceMotionOn());
-    Raycaster.setDetail(fpDetailPref()); Raycaster.setSmooth(store.get("fpSmooth") === "on"); Raycaster.setMouseMode(fpMousePref()); Raycaster.setAmbience(store.get("ambience") === "on", ambienceVolPref());
+    Raycaster.setDetail(fpDetailPref()); Raycaster.setSmooth(store.get("fpSmooth") === "on"); Raycaster.setReadings(readingsOn()); Raycaster.setMouseMode(fpMousePref()); Raycaster.setAmbience(store.get("ambience") === "on", ambienceVolPref());
     try { const mq = window.matchMedia("(prefers-reduced-motion: reduce)"); mq.addEventListener("change", () => { if (!ownReduceMotion()) Raycaster.setReduceMotion(systemReducesMotion()); }); } catch (e) { /* older browsers: the value read at start-up stands */ }
     // The map style is chosen in the top bar's Style list (setStyle) and kept in this browser, not in the map.
     const savedStyle = store.get("style") as string | null; if (savedStyle && Render2D.STYLES[savedStyle]) S().styleId = savedStyle;
@@ -1983,6 +1990,9 @@ const UI: UISelf = (() => {
     renderQuick();
     Editor.setInsetTop($("btnLevel").offsetTop + $("btnLevel").offsetHeight);
     Editor.setInsetLeft($("quickTools").offsetLeft + $("quickTools").offsetWidth);
+    // Zoom out, Fit and Zoom in do what the -, 0 and + keys do. A fitted map also stays out from under them.
+    $("btnZoomOut").onclick = () => Editor.zoomBy(1 / 1.3); $("btnZoomFit").onclick = () => Editor.fitView(); $("btnZoomIn").onclick = () => Editor.zoomBy(1.3);
+    Editor.setCorner($("zoomTools").offsetWidth + 8, $("zoomTools").offsetHeight + 8);
     // The panel button in the top bar opens and closes the panel, as a click on the lit rail item does.
     $("btnLeft").onclick = () => setPanelOpen(!panelOpen());
     $("catalogSearch").addEventListener("input", () => renderCatalog());

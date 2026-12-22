@@ -1018,7 +1018,7 @@ const Raycaster: RaycasterSelf = (() => {
   function connectorHere() { return lv!.conn.get(Math.floor(P.y) * lv!.w + Math.floor(P.x)) || null; }
   function updateHud() {
     const L = lv!.L, o = connectorHere();
-    hudTop.textContent = L.name + "  ·  " + Math.floor(P.x) + ", " + Math.floor(P.y) + "  ·  " + Math.round(fps) + " fps" + (ghost ? "  ·  walking through walls" : passDoors ? "  ·  walking through doors" : "");
+    hudTop.textContent = L.name + "  ·  " + Math.floor(P.x) + ", " + Math.floor(P.y) + (readings ? "  ·  " + Math.round(fps) + " fps" : "") + (ghost ? "  ·  walking through walls" : passDoors ? "  ·  walking through doors" : "");
     let msg = "";
     const d = doorAhead();
     if (performance.now() < noteUntil) msg = note;
@@ -1322,6 +1322,9 @@ const Raycaster: RaycasterSelf = (() => {
   }
   /** Smooth scaling: blend the stretched pixels (image-rendering auto) instead of keeping them crisp (pixelated, the default). */
   function setSmooth(on: boolean) { smooth = !!on; applySmooth(); }
+  /** Speed readings: the top line also says the frames each second. Off unless Preferences turns it on. */
+  let readings = false;
+  function setReadings(on: boolean) { readings = !!on; }
   function applySmooth() { if (cv) cv.style.imageRendering = smooth ? "auto" : "pixelated"; }
   /** Test hook: the light sample at a map position, as last computed (each drawn frame recomputes it, and turning reduced motion on or off recomputes it at once). */
   function lightAt(x: number, y: number) { if (!lv || x < 0 || y < 0 || x >= lv.w || y >= lv.h) return 0; const LR = lv.lr; return lv.light[((y * LR) | 0) * lv.w * LR + ((x * LR) | 0)]; }
@@ -1342,7 +1345,7 @@ const Raycaster: RaycasterSelf = (() => {
   const __sets64 = () => { const out: Record<string, string> = {}; for (const st of SETTINGS) { const s = textureSet(st, 64), rip: string[] = []; for (const fr of s.ripple.values()) rip.push(fr.map((u) => __hash(u).toString(16)).join(".")); out[st.settingId] = s.list.map((t) => __hash(t).toString(16) + (t.glow ? "g" : "")).join(" ") + " | " + rip.join(" "); } return out; };
   const __sets128 = () => { const out: Record<string, string> = {}; for (const st of SETTINGS) { const s = textureSet(st, 128), rip: string[] = []; for (const fr of s.ripple.values()) rip.push(fr.map((u) => __hash(u).toString(16)).join(".")); out[st.settingId] = s.list.map((t) => __hash(t).toString(16) + (t.glow ? "g" : "")).join(" ") + " | " + rip.join(" "); } return out; };
   const __noTexDetail = (on: boolean) => { noTexDetail = !!on; texSets.clear(); };
-  return { enter, exit, __abPrep, __abRows, __ts, __sets64, __sets128, __noTexDetail, setReduceMotion, setDetail, setSmooth, setAmbience, lightAt, doorAnims, pinRipple, pinClock, spriteCanvas, drawSprite, hasSprite: (typeId: string) => !!SPRITES[typeId], isActive: () => active,
+  return { enter, exit, __abPrep, __abRows, __ts, __sets64, __sets128, __noTexDetail, setReduceMotion, setDetail, setSmooth, setReadings, setAmbience, lightAt, doorAnims, pinRipple, pinClock, spriteCanvas, drawSprite, hasSprite: (typeId: string) => !!SPRITES[typeId], isActive: () => active,
     setMouseMode, releaseMouse, goToLevel, noteOp, reconcile, walked: () => (active && lv ? { id: levelId!, name: lv.L.name } : null),
     stepper: createStepper, legacyStepper: createLegacyStepper, entryRung, ladderFor, // pure step logic, for tests
     debug: () => ({ W, H, fps, x: P.x, y: P.y, a: P.a, level: levelIndex, levelId, stale, sprites: lv ? lv.sprites.length : 0, locked, mouse: mouseMode, ghost, passDoors, detail, adapt, smooth, ladder: ladder.slice(), rows: pinRows, fade, measuring: !!entry, ambience: { on: ambOn, state: ambCtx ? ambCtx.state : "none", beds: ambTargets() },

@@ -109,6 +109,8 @@ export interface EditorApi {
   setInsetTop(px: number): void;
   /** CSS pixels Select, Measure and Erase cover at the left of the canvas. */
   setInsetLeft(px: number): void;
+  /** The box the zoom buttons take in the map's lower right corner (width and height from that corner). */
+  setCorner(w: number, h: number): void;
   zoomBy(factor: number): void;
   setMap(map: GridMap): void;
   setSetting(settingId: string): void;
@@ -281,6 +283,8 @@ export interface RaycasterApi {
   /** "normal", or anything else for "high". opts.rows pins a row count; opts.adapt lets the step follow the frame cost. */
   setDetail(level: string, opts?: { adapt?: boolean; rows?: number }): void;
   setSmooth(on: boolean): void;
+  /** Preferences: whether the top line also says the frames each second. */
+  setReadings(on: boolean): void;
   /** volume: 0 to 100, as a number or the text of a range input; null or left out keeps the volume. */
   setAmbience(on: boolean, volume?: number | string | null): void;
   /** A sprite as a canvas: 64 px unless size asks for 128. */

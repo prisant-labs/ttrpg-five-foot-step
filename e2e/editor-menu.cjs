@@ -323,11 +323,11 @@ let viewer3d = STUB_3D;
   // ---- 1h. The gear opens Preferences; first-person detail persists in localStorage.
   await page.click('#btnPrefs'); await page.waitForTimeout(100);
   check('the gear opens Preferences', (await modalTitle()) === 'Preferences', await modalTitle());
-  check('Preferences holds detail, smooth scaling and reduce motion', (await page.locator('#help-fp-detail').count()) === 1 && (await page.locator('#help-fp-smooth').count()) === 1 && (await page.locator('#help-reduce-motion').count()) === 1 && (await page.locator('#help-reduce-motion-follow').count()) === 1 && (await page.locator('#help-reduce-motion-note').count()) === 1);
+  check('Preferences holds detail, smooth scaling, speed readings and reduce motion', (await page.locator('#help-readings').count()) === 1 && (await page.locator('#help-fp-detail').count()) === 1 && (await page.locator('#help-fp-smooth').count()) === 1 && (await page.locator('#help-reduce-motion').count()) === 1 && (await page.locator('#help-reduce-motion-follow').count()) === 1 && (await page.locator('#help-reduce-motion-note').count()) === 1);
   check('detail starts at High', (await page.inputValue('#help-fp-detail')) === 'high');
   await page.selectOption('#help-fp-detail', 'normal');
   check('choosing Normal stores it in this browser', (await G(() => localStorage.getItem('gridwalk.fpDetail'))) === '"normal"' && (await G(() => Gridwalk.Raycaster.debug().detail)) === 'normal');
-  check('the saved map does not carry the preference', !(await G(() => /fpDetail|fpSmooth|reduceMotion/i.test(Gridwalk.IO.toJSON(Gridwalk.Editor.state.map)))));
+  check('the saved map does not carry the preference', !(await G(() => /fpDetail|fpSmooth|reduceMotion|readings/i.test(Gridwalk.IO.toJSON(Gridwalk.Editor.state.map)))));
   await page.screenshot({ path: 'e2e/out/menu-preferences.png' });
   await page.click('#modalRoot button:has-text("Close")');
   await E2E.reloadEditor(page);
@@ -1244,18 +1244,18 @@ let viewer3d = STUB_3D;
   check('Brush shows every floor (and its Erase swatch), and no list', shows.brush.lib === null && shows.brush.swatches.length === floors + 1 && shows.brush.swatches[0] === 'Erase', shows.brush.swatches.length);
   check('Room shows the floors, and no list', shows.room.lib === null && shows.room.swatches.length === floors, shows.room.swatches.length);
   // Brush size sits above the floors, in feet (a square of one, two or three 5 ft cells); Room has no size.
-  check('Brush: the size choices read in feet', JSON.stringify(shows.brush.seg) === JSON.stringify(['5 ft²', '10 ft²', '15 ft²']), shows.brush.seg);
+  check('Brush: the size choices read in feet', JSON.stringify(shows.brush.seg) === JSON.stringify(['5 ft', '10 ft', '15 ft']), shows.brush.seg);
   check('Room: no size choice', !shows.room.seg.length, shows.room.seg);
   await card('brush').click(); await page.waitForTimeout(60);
   check('Brush: the size row is above the floors', await G(() => document.getElementById('brushSizeRow').getBoundingClientRect().bottom <= document.querySelector('#toolOptions .swatches').getBoundingClientRect().top));
   const sizeOn = () => G(() => [Gridwalk.Editor.state.brushSize, document.querySelector('#brushSizeRow .seg button.on').textContent]);
-  await page.locator('#brushSizeRow .seg button', { hasText: '10 ft²' }).click(); await page.waitForTimeout(60);
-  check('Brush: clicking 10 ft² sets a 2-cell brush', JSON.stringify(await sizeOn()) === JSON.stringify([2, '10 ft²']), await sizeOn());
+  await page.locator('#brushSizeRow .seg button', { hasText: '10 ft' }).click(); await page.waitForTimeout(60);
+  check('Brush: clicking 10 ft sets a 2-cell brush', JSON.stringify(await sizeOn()) === JSON.stringify([2, '10 ft']), await sizeOn());
   await page.mouse.move(5, 5); await page.locator('#cv').hover({ position: { x: 300, y: 300 } });
   await page.keyboard.press(']'); await page.waitForTimeout(60);
-  check('Brush: ] moves the mark to 15 ft²', JSON.stringify(await sizeOn()) === JSON.stringify([3, '15 ft²']), await sizeOn());
+  check('Brush: ] moves the mark to 15 ft', JSON.stringify(await sizeOn()) === JSON.stringify([3, '15 ft']), await sizeOn());
   await page.keyboard.press('['); await page.keyboard.press('['); await page.waitForTimeout(60);
-  check('Brush: [ moves the mark back to 5 ft²', JSON.stringify(await sizeOn()) === JSON.stringify([1, '5 ft²']), await sizeOn());
+  check('Brush: [ moves the mark back to 5 ft', JSON.stringify(await sizeOn()) === JSON.stringify([1, '5 ft']), await sizeOn());
   check('Wall shows its four wall types as cards, and no list', shows.wall.lib === null && JSON.stringify(shows.wall.walls) === JSON.stringify(['Wall', 'Window', 'Secret', 'Erase']) && !shows.wall.seg.length, shows.wall);
   check('Door shows the doors as cards, and no list', shows.door.lib === null && shows.door.doors.length === 9 && shows.door.doors.includes('Iron door') && !shows.door.swatches.length, shows.door.doors);
   // C4: the wall cards sit two by two, each picture drawn, and the note under them says what the chosen type does.
@@ -2005,7 +2005,7 @@ let viewer3d = STUB_3D;
     check('the ring shows on a tool button reached by keyboard (' + look + ')', await G(() => { const e = document.activeElement; return e.matches(':focus-visible') && getComputedStyle(e).outlineStyle !== 'none' && parseFloat(getComputedStyle(e).outlineWidth) >= 2; }), await activeId());
     await parkMouse(); await page.keyboard.press('Shift'); // parkMouse moves the pointer only; focus stays
     await page.screenshot({ path: 'e2e/out/tab-focus-tool-' + look + '.png', clip: { x: 0, y: 40, width: 360, height: 420 } });
-    await page.focus('#btnLevel'); await page.keyboard.press('Tab');
+    await page.focus('#btnZoomIn'); await page.keyboard.press('Tab'); // the last control before the map
     check('the map ring shows when Tab reaches the map (' + look + ')', (await mapFocused()) && (await ringOn()));
     await page.screenshot({ path: 'e2e/out/tab-focus-map-' + look + '.png', clip: await ringBox() });
   }

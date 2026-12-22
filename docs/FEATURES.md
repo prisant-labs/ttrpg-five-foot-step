@@ -104,7 +104,7 @@ In Walk and Bird's-eye the drawing tools dim. A click on one goes back to the Ma
 
 The **Pick a setting** dialog opens when the editor starts. It also opens from File, "Pick a setting…", and from the map's menu.
 
-- **Cards.** One Blank canvas card, then one card per setting, grouped as Underground, Buildings, Settlements, Wilderness and Sea and shore. A click chooses a card. A double-click chooses it and creates the map.
+- **Cards.** One small Blank canvas row, then one card per setting, grouped as Underground, Buildings, Settlements, Wilderness and Sea and shore. A click chooses the row or a card. A double-click chooses it and creates the map.
 - **Fields.** Map name, width and height in squares, and a Style dropdown. A new map is 5 to 100 squares on each side, and 30 by default.
 - **Starter layout options.** Seed, Objects (Sparse, Normal, Busy) and Hazards (None, Some, Many). They show only for a generated layout.
 - **Create map** makes a generated starter layout. **Create blank map** makes an empty grid.
@@ -124,6 +124,8 @@ A new map replaces the open map. The dialog says so, and says whether the open m
 6. Undo and Redo.
 7. **File**, **Save**, **Share**, **Preferences** (the gear) and **Help** (`?`). A dot on Save means unsaved changes.
 
+On a narrower window the bar makes room in steps. Long names end in an ellipsis, and their tooltips keep the full text. Under 1200 px the name "Five Foot Step" is hidden. Under 1080 px the map chip's picture is hidden too.
+
 ### The rail and its panel
 
 The rail runs down the left edge. It holds Brush, Room, Wall, Door, Objects and Prebuilts, then Levels, Setting and Map.
@@ -140,6 +142,7 @@ The panel shows, from the top: the selection's properties, the tool's options, a
 
 - **Select**, **Measure** and **Erase** sit on the map's top left.
 - The **level button** sits on the top right. It names the level on screen and opens the list of levels.
+- **Zoom out**, **Fit** and **Zoom in** sit on the lower right. They are hidden in Walk and Bird's-eye.
 - Dropping a map file onto the map loads it.
 
 ### The line along the bottom
@@ -158,7 +161,7 @@ The right part shows messages, the square under the pointer in squares and feet,
 | Style menu | Style in the top bar | The four styles, each drawn in the current setting. |
 | Setting picker | The setting in the top bar, or Setting in the rail | Every setting as a card. A pick changes the whole map's setting in one undo step. |
 | Share | Share in the top bar | Link, File (.json) and Image (.png). |
-| Preferences | The gear | First-person detail, Smooth scaling, Sound in Walk, Reduce motion. |
+| Preferences | The gear | First-person detail, Smooth scaling, Sound in Walk, Show speed readings, Reduce motion. |
 | Help | `?` | The shortcut list, a Run self-check button and a Preferences button. |
 
 Changing the setting keeps everything you drew. It changes the floors and walls offered first, the objects offered first, and the first-person look.
@@ -376,7 +379,7 @@ An object that gives light casts a pool of light around it. The pool stops at wa
 
 ### Zoom and pan
 
-Zoom runs from 5 to 128 pixels per square. `+` and `-` zoom, and `0` fits the map to the window. With nothing selected, the arrow keys pan.
+Zoom runs from 5 to 128 pixels per square. `+` and `-` zoom, and `0` fits the map to the window. The buttons on the map's lower right do the same. With nothing selected, the arrow keys pan.
 
 ### Marks on squares
 
@@ -481,7 +484,7 @@ The bar along the bottom picks the mouse mode. **Hold and drag** is the default:
 - Light from torches and other sources, which walls block. You also carry a small light of your own.
 - Fog that thickens with distance, in the setting's colour.
 - A minimap with your position and view cone.
-- A top line with the level's name, your square and the frame rate.
+- A top line with the level's name and your square. With Show speed readings on, it also names the frame rate.
 
 ### What you can do
 
@@ -644,13 +647,14 @@ Help has a **Run self-check** button. It runs 13 checks inside the page and list
 
 ## 14. Preferences and what the browser remembers
 
-The Preferences dialog holds four settings. They belong to the browser, not to the map.
+The Preferences dialog holds five settings. They belong to the browser, not to the map.
 
 | Setting | Default | Effect |
 |---|---|---|
 | First-person detail | High | High or Normal, as described in section 11. |
 | Smooth scaling | Off | Softens first-person pixels. |
 | Sound in Walk | Off, volume 50 | Background sound, with a volume slider. |
+| Show speed readings | Off | Adds frames per second to Walk's top line, and frames, draw calls and triangles to Bird's-eye. |
 | Reduce motion | Follows the system | Stops flicker, door motion, ripples and the Bird's-eye rise. Walk inside Bird's-eye still swings its doors and glides on stairs, as [#178 (Bird's-eye controls)](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/178) lists. |
 
 The browser also remembers these without a dialog.
@@ -670,6 +674,7 @@ The browser also remembers these without a dialog.
 | Smooth scaling | `gridwalk.fpSmooth` | Off |
 | Sound in Walk and its volume | `gridwalk.ambience`, `gridwalk.ambienceVolume` | Off, 50 |
 | Reduce motion | `gridwalk.reduceMotion` | Follows the system |
+| Show speed readings | `gridwalk.readings` | Off |
 | Bird's-eye levels layout | `gridwalk.levels3d` | Stacked |
 | Bird's-eye light, shadows and particles | `gridwalk.b3d.light`, `gridwalk.b3d.shadows`, `gridwalk.b3d.particles` | On |
 | The map handed to Bird's-eye | `gridwalk.handoff3d` | None |

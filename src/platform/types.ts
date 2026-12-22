@@ -22,13 +22,13 @@ export type Unsubscribe = () => void;
 export type StorageKey = `gridwalk.${string}`;
 
 /**
- * The browser preferences, one key each. The first twelve are the editor's (ui.ts, StoreKey); the editor stores JSON text under them.
- * gridwalk.style and gridwalk.reduceMotion are also read by the Bird's-eye page. gridwalk.b3d.<name> are the Bird's-eye page's own
+ * The browser preferences, one key each. The first thirteen are the editor's (ui.ts, StoreKey); the editor stores JSON text under them.
+ * gridwalk.style, gridwalk.reduceMotion and gridwalk.readings are also read by the Bird's-eye page. gridwalk.b3d.<name> are the Bird's-eye page's own
  * switches ("1" or "0"). Adding a preference is a new name here and a line in tests/platform-contract.test.ts (the frozen key list).
  */
 export type PrefKey =
   | "gridwalk.reduceMotion" | "gridwalk.ambienceVolume" | "gridwalk.fpDetail" | "gridwalk.fpMouse" | "gridwalk.levels3d" | "gridwalk.fpSmooth"
-  | "gridwalk.ambience" | "gridwalk.style" | "gridwalk.panel" | "gridwalk.collapsed" | "gridwalk.libOpen" | "gridwalk.newMapStarter"
+  | "gridwalk.ambience" | "gridwalk.style" | "gridwalk.panel" | "gridwalk.collapsed" | "gridwalk.libOpen" | "gridwalk.newMapStarter" | "gridwalk.readings"
   | `gridwalk.b3d.${string}`;
 
 /**

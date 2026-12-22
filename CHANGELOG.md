@@ -10,6 +10,13 @@ All notable changes to this project are recorded here. The format follows [Keep 
 - **Earlier maps.** The browser now keeps every map you work on, not only the last one. Choose **File**, then **Earlier maps…**, or **Earlier maps…** when you pick a setting. You see a picture of each map, its name, its setting and when you last changed it. Click one to open it. The map you had open is kept too.
 - **Remove** on a map in that list deletes it from the browser, after a question. The editor never removes a map you have edited unless you ask. Of the maps you started, pasted or opened from a link and never edited, it keeps the newest 10.
 - Two browser tabs no longer write over each other's maps. If you change the same map in two tabs, you get both versions in the list.
+- **Zoom buttons.** Zoom out, Fit and Zoom in now sit at the lower right of the map. They do what the -, 0 and + keys do.
+- **Show speed readings.** A new switch in Preferences shows drawing figures, such as frames each second, in Walk and in Bird's-eye. It is off unless you turn it on, and the browser remembers it.
+
+### Changed
+
+- Walk and Bird's-eye no longer show speed and drawing figures over the view. Preferences, then Show speed readings, brings them back.
+- In the setting picker, Blank canvas is now one small row above Underground, so every group lines up down the left side.
 
 ### Seeds changed
 
@@ -17,6 +24,9 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ### Fixed
 
+- On a narrow window, the setting's name no longer prints over the map's name at the top. The names stay apart, a long one ends in "…", and resting the pointer on it shows all of it. Every button stays on screen down to about 940 pixels wide. On the narrowest windows, the name "Five Foot Step" and the small picture beside the map's name make room.
+- The brush sizes now read 5 ft, 10 ft and 15 ft. Before, they read as areas, which was wrong: a 5-foot square is 25 square feet.
+- The coloured stripes down the left of the setting groups and pop-up messages are gone. A small coloured dot shows the group or the kind of message.
 - Starting a second map no longer loses the first. Before, the browser had room for one map: after you started a new map and made one change to it, the earlier map was gone.
 - If the browser cannot keep your map, because its storage is full or blocked, a banner says so and what to do. The editor then asks before it opens another map, as it already did when autosave stopped. When storage works, no new question appears.
 - The questions about a pasted map and a share link, and the note where you pick a setting, now say that your open map stays in the browser only when it does.

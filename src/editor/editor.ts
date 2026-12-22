@@ -188,7 +188,8 @@ const Editor: EditorSelf = (() => {
     if (sx + ew * v.zoom < 0 || sx > cssW || sy + eh * v.zoom < 0 || sy > cssH) return null;
     // anchored to the longer side, so a turn (which swaps the sides) never moves the badge
     const side = Math.max(o.w, o.h);
-    return { x: clamp(v.ox + (o.x + side) * v.zoom + 12, r, Math.max(r, cssW - r)), y: clamp(v.oy + o.y * v.zoom - 12, r, Math.max(r, cssH - r)), id: o.id };
+    const x = clamp(v.ox + (o.x + side) * v.zoom + 12, r, Math.max(r, cssW - r)), y = clamp(v.oy + o.y * v.zoom - 12, r, Math.max(r, cssH - r));
+    return { x, y: corner.w && x > cssW - corner.w - r && y > cssH - corner.h - r ? cssH - corner.h - r : y, id: o.id }; // never under the zoom buttons
   }
   // Alt+click removes, so the badge is out of the way while Alt is held
   const overBadge = (h: Hover, alt: boolean) => { const b = !alt && h && badge(); return !!b && Math.hypot(h.px - b.x, h.py - b.y) <= BADGE_HIT; };
@@ -255,10 +256,17 @@ const Editor: EditorSelf = (() => {
     // object's rotate handle (24 px up, 9 px to click). With no inset this is the old centring.
     // left: room for Select, Measure and Erase (setInsetLeft), the same way.
     const L = level(), pad = 28, top = insetTop ? Math.max(pad, insetTop + 34) : pad, left = insetLeft ? Math.max(pad, insetLeft + 12) : pad;
-    const z = clamp(Math.min((cssW - left - pad) / L.width, (cssH - top - pad) / L.height), ZOOM_MIN, ZOOM_MAX);
-    state.view.zoom = z;
-    state.view.ox = left + Math.round((cssW - left - pad - L.width * z) / 2);
-    state.view.oy = top + Math.round((cssH - top - pad - L.height * z) / 2);
+    const fit = (right: number, bottom: number) => {
+      const z = clamp(Math.min((cssW - left - right) / L.width, (cssH - top - bottom) / L.height), ZOOM_MIN, ZOOM_MAX);
+      return { z, ox: left + Math.round((cssW - left - right - L.width * z) / 2), oy: top + Math.round((cssH - top - bottom - L.height * z) / 2) };
+    };
+    // Only a map that would reach under the zoom buttons (setCorner) makes room for them, beside or below, whichever keeps it larger.
+    let f = fit(pad, pad);
+    if (f.ox + L.width * f.z > cssW - corner.w && f.oy + L.height * f.z > cssH - corner.h) {
+      const beside = fit(Math.max(pad, corner.w), pad), below = fit(pad, Math.max(pad, corner.h));
+      f = beside.z > below.z ? beside : below;
+    }
+    state.view.zoom = f.z; state.view.ox = f.ox; state.view.oy = f.oy;
     invalidate(); Bus.emit("view");
   }
   /** The level button covers this many CSS pixels at the top of the canvas. Fitting the map and the Measure label keep clear of it. */
@@ -267,6 +275,9 @@ const Editor: EditorSelf = (() => {
   /** Select, Measure and Erase cover this many CSS pixels at the left of the canvas. A fitted map starts to their right. */
   let insetLeft = 0;
   function setInsetLeft(px: number) { insetLeft = Math.max(0, Math.round(px) || 0); invalidate(); }
+  /** The box the zoom buttons take in the map's lower right corner, in CSS px from the right and bottom edges (0 with none). */
+  let corner = { w: 0, h: 0 };
+  function setCorner(w: number, h: number) { corner = { w: Math.max(0, Math.round(w) || 0), h: Math.max(0, Math.round(h) || 0) }; invalidate(); }
   function centerOn(x: number, y: number) { state.view.ox = cssW / 2 - x * state.view.zoom; state.view.oy = cssH / 2 - y * state.view.zoom; invalidate(); }
   function markZooming() {
     state.zooming = true; clearTimeout(settleTimer!);
@@ -979,7 +990,7 @@ const Editor: EditorSelf = (() => {
   }
 
   return {
-    state, level, levelById, selIds, init, invalidate, changed, resize, fitView, setInsetTop, setInsetLeft, centerOn, zoomBy, setMap, setSetting, setLevel,
+    state, level, levelById, selIds, init, invalidate, changed, resize, fitView, setInsetTop, setInsetLeft, setCorner, centerOn, zoomBy, setMap, setSetting, setLevel,
     setTool, setOption, pickCatalog, pickPrefab, stampPrefab, select, rotate, deleteSelection, duplicateSelection, copySelection, paste, selectAll, nudge, undo, redo, escape,
     badge, rotateObject, updateObject, updateCell, updateEdge, setProp, fillEmptyCells, updateCursor, putEdge, addObject, removeObject,
     addLevel, duplicateLevel, deleteLevel, moveLevel, resizeLevel, linkObjects, unlinkObject, createCounterpart, gotoObject, generate,
