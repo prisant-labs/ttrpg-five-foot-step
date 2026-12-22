@@ -1,0 +1,50 @@
+import { Render2D } from "./render2d";
+import type { EdgeSide, Level, MapObject } from "../core/types";
+
+type Ctx = CanvasRenderingContext2D;
+/** A seeded random stream: each call gives a number from 0 up to 1. */
+type Rand = () => number;
+/** A texture: one 32-bit pixel (ABGR) per texel. glow is set on a texture that has glowing texels, stored with alpha 200. */
+type Tex = Uint32Array<ArrayBuffer> & { glow?: boolean };
+/** Draws one texture or sprite on the 64-unit grid. h is the High-only detail stream (null at 64 px, left out when a sprite is drawn straight into a context). */
+type TexFn = (c: Ctx, h?: Rand | null) => void;
+/** The names of K, the sprite colours. The literal lacks the last four, which Object.assign adds right after it. */
+type KName = "wood" | "woodD" | "woodL" | "stone" | "stoneD" | "iron" | "ironL" | "gold" | "red" | "cloth" | "green" | "greenD" | "fire" | "fireL" | "sand" | "clay" | "hay" | "dark";
+/** The textures of one setting at one pixel size (textureSet). edge is indexed by edge code, floor by terrain id. */
+interface TexSet { list: Tex[]; edge: number[]; floor: Record<string, number>; sky: string[] | null; ceil: number; ripple: Map<number, Tex[]> }
+/** A standing figure in the level being drawn. sx and d are set for each frame before the sprite is drawn. */
+interface Sprite { x: number; y: number; tex: Tex; w: number; h: number; lift: number; bright: boolean; d: number; sx?: number }
+/** A flickering light's own samples of the light grid: which samples, how much each adds, and the swing. */
+interface Flicker { amount: number; phase: number; idx: Int32Array; val: Float32Array }
+/** A level prepared for drawing (prepareAt). rip is set right after the literal, so prepareAt's result always has it. */
+interface Prepared {
+  L: Level; w: number; h: number; ts: number; lr: number; set: TexSet; tex: Tex[]; floor: Int16Array; solid: Uint8Array; eN: Uint8Array; eW: Uint8Array;
+  light: Float32Array; base: Float32Array; flick: Flicker[]; isStatic: boolean; sprites: Sprite[]; conn: Map<number, MapObject>; hazard: Map<number, MapObject>;
+  sky: string[] | null; amb: number; tint: [number, number, number]; fog: [number, number, number]; dens: number; rip?: { idx: number; frames: Tex[] }[];
+}
+/** A door that is swinging, sliding or rising (startDoorAnim). o is how open it looks now. */
+interface Anim { key: string; level: string; x: number; y: number; side: EdgeSide; opening: boolean; from: number; to: number; t0: number; code: number; o: number; away: number }
+/** One leaf of a swinging door, as a segment in the world (leafSegs). */
+interface LeafSeg { ax: number; ay: number; bx: number; by: number; u0: number; u1: number; code: number; fa: number; k: number }
+
+  // T is the 64-unit design grid every drawing below uses. The pixel size of the texture buffers (TS) and the light samples per square (LR) depend on
+  // the detail level; each prepared level stores both (lv.ts, lv.lr), and everything that samples a texture or the light grid reads them from there.
+  const T = 64, WALL_H = 1.5, EYE = 0.92, FOV = 72 * Math.PI / 180, RADIUS = 0.22, RES = [220, 300, 380, 460];
+  // edge codes: what a ray or the player meets on a cell edge
+  const E_WALL = 1, E_WINDOW = 2, E_WOOD = 3, E_IRON = 4, E_DOUBLE = 5, E_PORT = 6, E_SECRET = 7, E_OPEN = 8, E_LOCKED = 10;
+  const E_BARRED = 11, E_CURTAIN = 12, E_ARCH = 13, E_SLIT = 14, E_STAINED = 15; // added after the first ten so their numbers never moved
+  // indexed by edge code; the last five are barred door, curtain, archway, arrow slit, stained glass
+  const OPAQUE = [0, 1, 0, 1, 1, 1, 0, 1, 0, 0, 1, 0, 1, 0, 0, 0], BLOCKS = [0, 1, 1, 1, 1, 1, 1, 1, 0, 0, 1, 1, 1, 0, 1, 1], IS_DOOR = [0, 0, 0, 1, 1, 1, 0, 0, 0, 0, 0, 1, 1, 0, 0, 0];
+  // Fire-like lights flicker; the amount is the brightness swing either side of normal. Render-only, never saved. Unlisted lights hold steady.
+  const FIRE = 0.18, FLICKER: Record<string, number> = { torch: FIRE, brazier: FIRE, campfire: FIRE, fireplace: FIRE, bonfire: FIRE, fire: FIRE, candles: FIRE, chandelier: FIRE, forge: FIRE, lava: 0.06 };
+  const DOOR_MS = 250; // how long a door takes to swing, slide or rise
+  // A wood, iron, double or barred door swings on a hinge while it opens or closes (see drawLeaves), away from the player, hinged at the end where the 2D map draws
+  // the hinge. Once open it is not drawn, as before. SWING is indexed by edge code. PULL: the hinge slides this far in as the leaf turns, so a leaf near 90 degrees
+  // never lies exactly on a wall line beside the doorway. FADE: the last part of the turn, as a share of 90 degrees, over which the leaf dithers away.
+  const SWING = [0, 0, 0, 1, 1, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0], PULL = 0.05, FADE = 0.3;
+  // Water, shallows and swamp ripple: RIPPLE_N prebuilt frames of each texture (frame 0 is the plain texture), one chosen by the frame time. Ice does not ripple.
+  const RIPPLE_N = 6, RIPPLE_MS = 190, RIPPLE_IDS = ["water", "shallows", "swamp"];
+  const mixc = (a: string, b: string, t: number) => Render2D.mix(a, b, t);
+
+export type { Ctx, KName, Prepared, Rand, Tex, TexFn, TexSet, Anim, LeafSeg };
+export { BLOCKS, DOOR_MS, E_ARCH, E_BARRED, E_CURTAIN, E_DOUBLE, E_IRON, E_LOCKED, E_OPEN, E_PORT, E_SECRET, E_SLIT, E_STAINED, E_WALL, E_WINDOW, E_WOOD, EYE, FADE, FIRE, FLICKER, FOV, IS_DOOR, OPAQUE, PULL, RADIUS, RES, RIPPLE_IDS, RIPPLE_MS, RIPPLE_N, SWING, T, WALL_H, mixc };

@@ -46,6 +46,8 @@ src/core/history.ts      undo and redo as before/after ops
 src/editor/editor.ts     tools, selection, clipboard, levels, prebuilt stamping  (was legacy/03-editor.js)
 src/editor/render2d.ts   Canvas 2D: icons (ICONS), floor patterns, Tactical / Parchment / Painted styles
 src/editor/raycaster.ts  first person: textures, sprites (SPRITES), doors, hazards
+src/editor/fp-render.ts   first person drawing: render() and its helpers, and the state they own; imports only src/core/, fp-shared.ts and render2d.ts, and uses no document or window (a worker must be able to run it; check:deps enforces both)
+src/editor/fp-shared.ts   the types and constants that raycaster.ts and fp-render.ts share (T, the edge codes, the door and ripple constants)
 src/core/generators.ts   seeded map generators and sample maps
 src/editor/ui.ts         panels, dialogs, shortcuts  (was legacy/07-ui.js)
 src/editor/io.ts         save, load, export, autosave, the in-app self-check, start()  (was legacy/08-io.js)

@@ -6,7 +6,7 @@ The short version: first person draws at a chosen number of rows and the browser
 
 ## How a frame is drawn
 
-First person is a software raycaster. Each frame, `render()` fills one `Uint32Array` of pixels (`pix`) that is `W` columns by `H` rows. It paints the ceiling and floor one screen row at a time, casts one ray per column to find walls on cell edges (see-through edges such as doors and windows are drawn back to front), then draws the object sprites from far to near, with lighting and fog applied per pixel. It then copies the pixels to the `#fp` canvas with `putImageData`. The canvas fills the view through CSS, so the browser stretches the small picture to the screen size. The mouse and keyboard, the HUD and the minimap are separate from this and do not depend on the row count.
+First person is a software raycaster. Each frame, `render()` (in [src/editor/fp-render.ts](../src/editor/fp-render.ts) since R1.9 X7; the page, input and loop code stay in `raycaster.ts`) fills one `Uint32Array` of pixels (`pix`) that is `W` columns by `H` rows. It paints the ceiling and floor one screen row at a time, casts one ray per column to find walls on cell edges (see-through edges such as doors and windows are drawn back to front), then draws the object sprites from far to near, with lighting and fog applied per pixel. It then copies the pixels to the `#fp` canvas with `putImageData`. The canvas fills the view through CSS, so the browser stretches the small picture to the screen size. The mouse and keyboard, the HUD and the minimap are separate from this and do not depend on the row count.
 
 Each frame is drawn in this order:
 
@@ -54,7 +54,7 @@ Textures and lighting belong to the detail level. The step controller never chan
 | Normal | 64 px | 2 |
 | High | 128 px | 4 |
 
-The textures are drawn by code. In `src/editor/raycaster.ts`, `T` (64) is the design grid that every drawing function uses, and it never changes. `texFrom()` makes a canvas of `TS` pixels and scales its drawing context by `TS / T` before it draws, so a 128 px texture is the same picture drawn at twice the size: cleaner edges, finer noise, and smoother light and shadow on objects drawn with the shading kit. By itself it adds no new shapes. Floor decals (flat objects stamped onto a cell's floor) are drawn the same way, with one map cell mapped to `TS` pixels.
+The textures are drawn by code. In `src/editor/fp-shared.ts` (where `T` moved from `raycaster.ts` in R1.9 X7), `T` (64) is the design grid that every drawing function uses, and it never changes. `texFrom()` makes a canvas of `TS` pixels and scales its drawing context by `TS / T` before it draws, so a 128 px texture is the same picture drawn at twice the size: cleaner edges, finer noise, and smoother light and shadow on objects drawn with the shading kit. By itself it adds no new shapes. Floor decals (flat objects stamped onto a cell's floor) are drawn the same way, with one map cell mapped to `TS` pixels.
 
 Object sprites follow the same rule. At High each sprite is drawn at twice the size, 128 px, from the same drawing calls on the 64-unit grid `T`. A sprite drawn in `TS` units instead would come out twice as large at High, so sprite code never reads `TS`.
 

@@ -6,40 +6,18 @@ import { IO } from "./io";
 import { platform } from "../platform/index";
 import type { Edge, EdgeSide, GridMap, Level, MapObject, Op, Setting } from "../core/types";
 import type { Painter, RaycasterApi, WalkStart } from "./types";
+import type { Ctx, KName, Prepared, Rand, Tex, TexFn, TexSet } from "./fp-shared";
+import { BLOCKS, E_ARCH, E_BARRED, E_CURTAIN, E_DOUBLE, E_IRON, E_LOCKED, E_OPEN, E_PORT, E_SECRET, E_SLIT, E_STAINED, E_WALL, E_WINDOW, E_WOOD, FIRE, FLICKER, FOV, IS_DOOR, RADIUS, RES, RIPPLE_IDS, RIPPLE_N, T, WALL_H, mixc } from "./fp-shared";
+import { P, W, H, anims, animOpen, animP, applyLight, fade, leafNear, leafPx, lv, reduceMotion, render, allocFrame, setClockPin, setCtx, setFade, setFocal, setLv, setReduceMotionOn, setRipplePin, setTNow, setViewSize } from "./fp-render";
 
-type Ctx = CanvasRenderingContext2D;
-/** A seeded random stream: each call gives a number from 0 up to 1. */
-type Rand = () => number;
-/** A texture: one 32-bit pixel (ABGR) per texel. glow is set on a texture that has glowing texels, stored with alpha 200. */
-type Tex = Uint32Array<ArrayBuffer> & { glow?: boolean };
 /** The options a texture generator reads. GEN_OF and FLOOR_OF hold them as literals, and each generator reads the few it knows. */
 interface GenOpts { rows?: number; cols?: number; offset?: number; band?: number; moss?: number; h?: number; beams?: number; n?: number; s?: number; d?: string; peb?: number; pr?: number; gn?: number; bed?: number; soil?: number; inlay?: string; rough?: number }
-/** Draws one texture or sprite on the 64-unit grid. h is the High-only detail stream (null at 64 px, left out when a sprite is drawn straight into a context). */
-type TexFn = (c: Ctx, h?: Rand | null) => void;
 /** One generator of GEN: colours a and b, the texture's seeded stream r, options o, the detail stream h, and sf for a ceiling. */
 type GenFn = (c: Ctx, a: string, b: string, r: Rand, o: GenOpts, h?: Rand | null, sf?: boolean) => void;
 /** One ground kind of HI_NOISE: the High-only detail of GEN.noise. */
 type NoiseFn = (c: Ctx, h: Rand, o: GenOpts, sf?: boolean) => void;
 /** A glow layer: painted on its own canvas, then stored as texels with alpha 200. */
 type GlowFn = (c: Ctx) => void;
-/** The names of K, the sprite colours. The literal lacks the last four, which Object.assign adds right after it. */
-type KName = "wood" | "woodD" | "woodL" | "stone" | "stoneD" | "iron" | "ironL" | "gold" | "red" | "cloth" | "green" | "greenD" | "fire" | "fireL" | "sand" | "clay" | "hay" | "dark";
-/** The textures of one setting at one pixel size (textureSet). edge is indexed by edge code, floor by terrain id. */
-interface TexSet { list: Tex[]; edge: number[]; floor: Record<string, number>; sky: string[] | null; ceil: number; ripple: Map<number, Tex[]> }
-/** A standing figure in the level being drawn. sx and d are set for each frame before the sprite is drawn. */
-interface Sprite { x: number; y: number; tex: Tex; w: number; h: number; lift: number; bright: boolean; d: number; sx?: number }
-/** A flickering light's own samples of the light grid: which samples, how much each adds, and the swing. */
-interface Flicker { amount: number; phase: number; idx: Int32Array; val: Float32Array }
-/** A level prepared for drawing (prepareAt). rip is set right after the literal, so prepareAt's result always has it. */
-interface Prepared {
-  L: Level; w: number; h: number; ts: number; lr: number; set: TexSet; tex: Tex[]; floor: Int16Array; solid: Uint8Array; eN: Uint8Array; eW: Uint8Array;
-  light: Float32Array; base: Float32Array; flick: Flicker[]; isStatic: boolean; sprites: Sprite[]; conn: Map<number, MapObject>; hazard: Map<number, MapObject>;
-  sky: string[] | null; amb: number; tint: [number, number, number]; fog: [number, number, number]; dens: number; rip?: { idx: number; frames: Tex[] }[];
-}
-/** A door that is swinging, sliding or rising (startDoorAnim). o is how open it looks now. */
-interface Anim { key: string; level: string; x: number; y: number; side: EdgeSide; opening: boolean; from: number; to: number; t0: number; code: number; o: number; away: number }
-/** One leaf of a swinging door, as a segment in the world (leafSegs). */
-interface LeafSeg { ax: number; ay: number; bx: number; by: number; u0: number; u1: number; code: number; fa: number; k: number }
 /** The step controller for High (createStepper). */
 interface Stepper { index: number; push(cost: number, now: number): number; reset(i: number): void; setLadder(next: number[], i: number): void }
 interface StepperOpts { ladder: number[]; index?: number; budget?: number; dropAt?: number; window?: number; coolDown?: number; riseFactor?: number }
@@ -85,44 +63,20 @@ interface RaycasterSelf extends RaycasterApi {
    Everything is drawn into one pixel buffer; textures are generated in code.
    ====================================================================== */
 const Raycaster: RaycasterSelf = (() => {
-  // T is the 64-unit design grid every drawing below uses. The pixel size of the texture buffers (TS) and the light samples per square (LR) depend on
-  // the detail level; each prepared level stores both (lv.ts, lv.lr), and everything that samples a texture or the light grid reads them from there.
-  const T = 64, WALL_H = 1.5, EYE = 0.92, FOV = 72 * Math.PI / 180, RADIUS = 0.22, RES = [220, 300, 380, 460];
   const TEX_SIZE = { normal: 64, high: 128 }, LIGHT_RES = { normal: 2, high: 4 };
   let hiTexFailed = false; // set once if 128 px textures could not be made; High then uses 64 px textures for the rest of the page session
-  // edge codes: what a ray or the player meets on a cell edge
-  const E_WALL = 1, E_WINDOW = 2, E_WOOD = 3, E_IRON = 4, E_DOUBLE = 5, E_PORT = 6, E_SECRET = 7, E_OPEN = 8, E_LOCKED = 10;
-  const E_BARRED = 11, E_CURTAIN = 12, E_ARCH = 13, E_SLIT = 14, E_STAINED = 15; // added after the first ten so their numbers never moved
-  // indexed by edge code; the last five are barred door, curtain, archway, arrow slit, stained glass
-  const OPAQUE = [0, 1, 0, 1, 1, 1, 0, 1, 0, 0, 1, 0, 1, 0, 0, 0], BLOCKS = [0, 1, 1, 1, 1, 1, 1, 1, 0, 0, 1, 1, 1, 0, 1, 1], IS_DOOR = [0, 0, 0, 1, 1, 1, 0, 0, 0, 0, 0, 1, 1, 0, 0, 0];
-  // Fire-like lights flicker; the amount is the brightness swing either side of normal. Render-only, never saved. Unlisted lights hold steady.
-  const FIRE = 0.18, FLICKER: Record<string, number> = { torch: FIRE, brazier: FIRE, campfire: FIRE, fireplace: FIRE, bonfire: FIRE, fire: FIRE, candles: FIRE, chandelier: FIRE, forge: FIRE, lava: 0.06 };
-  const DOOR_MS = 250; // how long a door takes to swing, slide or rise
-  // A wood, iron, double or barred door swings on a hinge while it opens or closes (see drawLeaves), away from the player, hinged at the end where the 2D map draws
-  // the hinge. Once open it is not drawn, as before. SWING is indexed by edge code. PULL: the hinge slides this far in as the leaf turns, so a leaf near 90 degrees
-  // never lies exactly on a wall line beside the doorway. FADE: the last part of the turn, as a share of 90 degrees, over which the leaf dithers away.
-  const SWING = [0, 0, 0, 1, 1, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0], PULL = 0.05, FADE = 0.3;
-  // Water, shallows and swamp ripple: RIPPLE_N prebuilt frames of each texture (frame 0 is the plain texture), one chosen by the frame time. Ice does not ripple.
-  const RIPPLE_N = 6, RIPPLE_MS = 190, RIPPLE_IDS = ["water", "shallows", "swamp"];
-  let active = false, map: GridMap = null!, levelIndex = 0, lv: Prepared | null = null, texSets = new Map<string, TexSet>(); // map: set by enter() before anything reads it
+  let active = false, map: GridMap = null!, levelIndex = 0, texSets = new Map<string, TexSet>(); // map: set by enter() before anything reads it
   // The walked level is known by its id. Levels can move in the list or go away (an edit, undo or redo while walking), so levelIndex
   // is only where that id was last found; reconcile() finds it again after every edit. stale: an edit touched the walked level since it was prepared.
   let levelId: string | null = null, stale = false; // levelId: set by loadLevel(), together with lv
   // Motion state lives out here, not in lv, so the prepare() rebuild after a door toggle does not drop it.
-  let reduceMotion = false, tNow = 0; // tNow: the time of the current frame in ms (the rAF timestamp); flicker and door animation both read it
-  const anims: Anim[] = [], animN = new Map<number, Anim>(), animW = new Map<number, Anim>(); // door animations; animN and animW index the ones on the level being drawn by edge number
-  let aU = 0, aV = 0; // out-values of animHit()
-  let ripplePin = -1, clockPin = -1; // test hooks: a ripple frame to hold (0 is the plain texture) or -1; a time in ms to hold the flicker and ripple clock at, or -1
-  let leafPx = 0, leafNear = Infinity; // what the door leaves drew in the last frame: pixels, and the nearest depth among them (read through debug())
-  let wrap: HTMLDivElement | null = null, cv: HTMLCanvasElement | null = null, ctx: Ctx = null!, hudTop: HTMLDivElement = null!, hudPrompt: HTMLDivElement | null = null, mini: HTMLCanvasElement = null!, miniBase: HTMLCanvasElement | null = null; // ctx, hudTop, hudPrompt, mini: set by build()
-  let W = 0, H = 0, img: ImageData = null!, pix: Uint32Array = null!, depth: Float32Array = null!, focal = 1, resIdx = 2; // img, pix, depth: set by setResolution(), which enter() runs before the first frame // resIdx: the step of the ladder below that the view is drawn at
-  const P = { x: 0, y: 0, a: 0, pitch: 0, vx: 0, vy: 0 };
+  let wrap: HTMLDivElement | null = null, cv: HTMLCanvasElement | null = null, hudTop: HTMLDivElement = null!, hudPrompt: HTMLDivElement | null = null, mini: HTMLCanvasElement = null!, miniBase: HTMLCanvasElement | null = null; // hudTop, hudPrompt, mini: set by build()
+  let resIdx = 2; // resIdx: the step of the ladder below that the view is drawn at
   const keys: Record<string, boolean> = {};
-  let locked = false, passDoors = false, ghost = false, releasing = false, hudMouse: HTMLDivElement | null = null, raf = 0, last = 0, fps = 60, dragLook: { x: number; y: number } | null = null, fade = 0, alertUntil = 0, lastHazard: MapObject | null = null, note = "", noteUntil = 0, hudAlert: HTMLDivElement | null = null; // hudAlert: set by build()
+  let locked = false, passDoors = false, ghost = false, releasing = false, hudMouse: HTMLDivElement | null = null, raf = 0, last = 0, fps = 60, dragLook: { x: number; y: number } | null = null, alertUntil = 0, lastHazard: MapObject | null = null, note = "", noteUntil = 0, hudAlert: HTMLDivElement | null = null; // hudAlert: set by build()
   // Mouse look: "drag" (hold a button on the view and drag; no capture; the default since 2026-12-11) or "lock" (the pointer is captured). A browser
   // preference (gridwalk.fpMouse) that the Walk bar sets, never map data. looked: a drag has turned the view since this walk began.
   let mouseMode: "drag" | "lock" = "drag", looked = false, hudHelp: HTMLDivElement = null!; // hudHelp: set by build(), just before applyMouseText() reads it
-  const mixc = (a: string, b: string, t: number) => Render2D.mix(a, b, t);
   function prng(seed: number): Rand { let s = (seed | 0) || 1; return () => { s ^= s << 13; s ^= s >>> 17; s ^= s << 5; return ((s >>> 0) % 1000003) / 1000003; }; }
 
   /* ---------------- detail level and resolution steps ----------------
@@ -1327,24 +1281,11 @@ const Raycaster: RaycasterSelf = (() => {
     applyLight(v);
     return v;
   }
-  /** Rebuild the light the renderer reads: the steady base plus each flickering light times its flicker at the current frame time. Cheap enough to run every frame. */
-  function applyLight(v: Prepared) {
-    if (reduceMotion) { if (v.isStatic) return; v.isStatic = true; } else v.isStatic = false;
-    const L = v.light, t = (clockPin >= 0 ? clockPin : tNow) / 1000;
-    L.set(v.base);
-    for (const f of v.flick) {
-      const m = reduceMotion ? 1 : flicker(t, f.phase, f.amount), idx = f.idx, val = f.val;
-      for (let i = 0; i < idx.length; i++) L[idx[i]] += val[i] * m;
-    }
-  }
 
   /* ---------------- door animation ---------------- */
   // The edit and the collision change at once (History op). This only changes how the door is drawn for DOOR_MS: a wood, iron, double or barred door swings on its
   // hinge away from the player (drawLeaves), a curtain draws aside, a portcullis rises. A ray through the open part passes.
-  const easeDoor = (p: number) => p * p * (3 - 2 * p);
   const animKey = (levelId: string, e: Pick<Edge, "x" | "y" | "side">) => levelId + ":" + e.x + "," + e.y + e.side;
-  const animP = (a: Anim, now: number) => clamp((now - a.t0) / DOOR_MS, 0, 1);
-  const animOpen = (a: Anim, now: number) => a.from + (a.to - a.from) * easeDoor(animP(a, now)); // how open the door looks: 0 closed, 1 open
   // Time bases: frames read tNow (the rAF timestamp) and this reads performance.now() (the same clock). A toggle between frames can get a t0 a hair
   // later than the next frame's tNow, so that frame may show progress 0 (animP clamps it); the difference is under one frame and invisible.
   function startDoorAnim(levelId: string, e: Edge, opening: boolean) {
@@ -1356,25 +1297,6 @@ const Raycaster: RaycasterSelf = (() => {
     const away = old >= 0 ? anims[old].away : (e.side === "n" ? P.y < e.y : P.x < e.x) ? 1 : -1;
     if (old >= 0) anims.splice(old, 1);
     anims.push({ key, level: levelId, x: e.x, y: e.y, side: e.side, opening, from, to: opening ? 1 : 0, t0: now, code: edgeCode({ type: "door", state: "closed", variant: e.variant }), o: from, away });
-  }
-  /** Before drawing: drop finished animations and index the live ones on this level by edge number. */
-  function prepareAnims() {
-    animN.clear(); animW.clear();
-    for (let i = anims.length - 1; i >= 0; i--) if (animP(anims[i], tNow) >= 1) anims.splice(i, 1);
-    for (const a of anims) {
-      if (a.level !== lv!.L.id) continue;
-      a.o = animOpen(a, tNow);
-      if (a.side === "n") animN.set(a.y * lv!.w + a.x, a); else animW.set(a.y * (lv!.w + 1) + a.x, a);
-    }
-    return animN.size + animW.size;
-  }
-  /** What a ray meets on an animating door at fraction s along the edge: the door's edge code if the panel is there, 0 if the ray passes. Sets aU (texture column) and aV (texture rows to shift down). */
-  function animHit(a: Anim, s: number) {
-    const o = a.o; aU = s; aV = 0;
-    if (SWING[a.code]) return 0; // a swinging door is not on the edge while it turns: drawLeaves draws its leaves
-    if (a.code === E_PORT) { aV = o * lv!.ts; return o >= 1 ? 0 : a.code; } // the panel rises: its texture and its lower edge move up together
-    if (s < o) return 0; // a curtain slides toward the far end; the texture moves with it
-    aU = s - o; return a.code;
   }
 
   /* ---------------- movement ---------------- */
@@ -1417,7 +1339,7 @@ const Raycaster: RaycasterSelf = (() => {
       if (canStand(nx, P.y)) P.x = nx; else P.vx = 0;
       if (canStand(P.x, ny)) P.y = ny; else P.vy = 0;
     }
-    if (fade > 0 && !entry) fade = Math.max(0, fade - dt * 2.5); // held while High measures on entry (entry is only ever set at High)
+    if (fade > 0 && !entry) setFade(Math.max(0, fade - dt * 2.5)); // held while High measures on entry (entry is only ever set at High)
   }
   /** G: walk through walls, doors and empty space. Turning it off inside a wall moves the player to the nearest open floor, or they would be stuck. */
   function toggleGhost() {
@@ -1445,167 +1367,13 @@ const Raycaster: RaycasterSelf = (() => {
     const next = ladderFor(detail, r.height); // High's top step follows the view's height, so a resize can change the ladder
     if (next.join() !== ladder.join()) { resIdx = stepAtOrBelow(next, ladder[resIdx]); ladder = next; if (stepper) stepper.setLadder(ladder, resIdx); }
     const oldH = H;
-    H = !adapt && pinRows ? pinRows : ladder[resIdx]; W = Math.round(H * aspect / 2) * 2;
+    setViewSize(!adapt && pinRows ? pinRows : ladder[resIdx], aspect);
     // Pitch is kept in rows, so on High a step change scales it with the height; otherwise the view would tilt, and a jump to a much smaller
     // step could leave the horizon off the screen. Normal leaves the pitch alone, exactly as before High existed (fp-ab checks this).
     if (detail === "high" && oldH && H !== oldH) P.pitch *= H / oldH;
     cv!.width = W; cv!.height = H;
-    img = ctx.createImageData(W, H); pix = new Uint32Array(img.data.buffer); depth = new Float32Array(W * H);
-    focal = (W / 2) / Math.tan(FOV / 2);
-  }
-  function render() {
-    const { w, h, floor, tex, light, eN, eW } = lv!, TS = lv!.ts, LR = lv!.lr, lw = w * LR;
-    applyLight(lv!); const nAnim = prepareAnims();
-    const dirX = Math.cos(P.a), dirY = Math.sin(P.a), rgtX = -dirY, rgtY = dirX;
-    const horizon = Math.round(H / 2 + P.pitch), amb = lv!.amb * 0.85, dens = lv!.dens * 0.75;
-    const fr = lv!.fog[0], fg = lv!.fog[1], fb = lv!.fog[2], tr = lv!.tint[0], tg = lv!.tint[1], tb = lv!.tint[2];
-    depth.fill(Infinity); leafPx = 0; leafNear = Infinity;
-    let ftex = tex; // the floor textures for this frame: water-like floors take their ripple frame (frame 0 is the plain texture, so the array is left alone then)
-    if (lv!.rip!.length) { const rf = rippleNow(); if (rf) { ftex = tex.slice(); for (const r of lv!.rip!) ftex[r.idx] = r.frames[rf]; } }
-    const ceil = tex[lv!.set.ceil], sky = lv!.sky ? [Render2D.rgbOf(lv!.sky[0]), Render2D.rgbOf(lv!.sky[1])] : null;
-    // floor and ceiling, one screen row at a time
-    for (let y = 0; y < H; y++) {
-      const isFloor = y > horizon, p = isFloor ? y - horizon : horizon - y, row = y * W;
-      if (!isFloor && sky) { const t = clamp(y / Math.max(1, horizon), 0, 1), c = 0xff000000 | ((sky[0][2] + (sky[1][2] - sky[0][2]) * t) << 16) | ((sky[0][1] + (sky[1][1] - sky[0][1]) * t) << 8) | (sky[0][0] + (sky[1][0] - sky[0][0]) * t); pix.fill(c, row, row + W); continue; }
-      if (p < 1) { pix.fill(0xff000000 | (fb << 16) | (fg << 8) | fr, row, row + W); continue; }
-      const dist = (isFloor ? EYE : WALL_H - EYE) * focal / p, fogK = 1 - Math.exp(-dens * dist), inv = 1 - fogK, torch = 0.75 / (1 + dist * dist * 0.22);
-      const ar = fr * fogK, ag = fg * fogK, ab = fb * fogK;
-      let fx = P.x + dist * (dirX + rgtX * (0.5 - W / 2) / focal), fy = P.y + dist * (dirY + rgtY * (0.5 - W / 2) / focal);
-      const sxp = dist * rgtX / focal, syp = dist * rgtY / focal;
-      for (let x = 0; x < W; x++, fx += sxp, fy += syp) {
-        const cx = fx | 0, cy = fy | 0;
-        let ti = -1;
-        if (fx >= 0 && fy >= 0 && cx < w && cy < h) ti = floor[cy * w + cx];
-        if (ti < 0) { pix[row + x] = 0xff000000 | (ab << 16) | (ag << 8) | ar; continue; }
-        const t = isFloor ? ftex[ti] : ceil, c = t[(((fy - cy) * TS) | 0) * TS + (((fx - cx) * TS) | 0)];
-        let m = amb + torch + light[((fy * LR) | 0) * lw + ((fx * LR) | 0)]; if (m > 1.15) m = 1.15;
-        m = m * inv * 256; let mr = (m * tr) | 0, mg = (m * tg) | 0, mb = (m * tb) | 0;
-        if (t.glow && c >>> 24 === 200) mr = mg = mb = (inv * 256) | 0;
-        let r = (((c & 255) * mr) >> 8) + ar, g = ((((c >> 8) & 255) * mg) >> 8) + ag, b = ((((c >> 16) & 255) * mb) >> 8) + ab;
-        if (r > 255) r = 255; if (g > 255) g = 255; if (b > 255) b = 255;
-        pix[row + x] = 0xff000000 | (b << 16) | (g << 8) | r;
-      }
-    }
-    // walls: one ray per column; see-through edges are remembered and drawn back to front
-    const hitT = [0, 0, 0, 0, 0], hitU = [0, 0, 0, 0, 0], hitC = [0, 0, 0, 0, 0], hitS = [0, 0, 0, 0, 0], hitV = [0, 0, 0, 0, 0];
-    for (let x = 0; x < W; x++) {
-      const camX = (x + 0.5 - W / 2) / focal, rdx = dirX + rgtX * camX, rdy = dirY + rgtY * camX;
-      let cx = Math.floor(P.x), cy = Math.floor(P.y), n = 0;
-      const stX = rdx > 0 ? 1 : -1, stY = rdy > 0 ? 1 : -1, dX = rdx !== 0 ? Math.abs(1 / rdx) : 1e30, dY = rdy !== 0 ? Math.abs(1 / rdy) : 1e30;
-      let tX = rdx !== 0 ? (rdx > 0 ? cx + 1 - P.x : P.x - cx) * dX : 1e30, tY = rdy !== 0 ? (rdy > 0 ? cy + 1 - P.y : P.y - cy) * dY : 1e30;
-      for (let i = 0; i < 96; i++) {
-        let code, t, u, side, ei, av = 0;
-        if (tX < tY) { t = tX; side = 0; ei = cy * (w + 1) + (stX > 0 ? cx + 1 : cx); code = eW[ei]; u = P.y + t * rdy; cx += stX; tX += dX; } else { t = tY; side = 1; ei = (stY > 0 ? cy + 1 : cy) * w + cx; code = eN[ei]; u = P.x + t * rdx; cy += stY; tY += dY; }
-        let hu = u - Math.floor(u);
-        if (nAnim) { const a = (side ? animN : animW).get(ei); if (a) { code = animHit(a, hu); hu = aU; av = aV; } } // an animating door overrides what the edge says
-        if (code && code !== E_OPEN && code !== 9) { if (n < 5) { hitT[n] = t; hitU[n] = hu; hitV[n] = av; hitC[n] = code; hitS[n] = side; n++; } if (OPAQUE[code] || n >= 5) break; }
-        if (cx < 0 || cy < 0 || cx >= w || cy >= h) break;
-      }
-      for (let k = n - 1; k >= 0; k--) {
-        const t = Math.max(0.02, hitT[k]), tx = tex[lv!.set.edge[hitC[k]]], u = (hitU[k] * TS) | 0;
-        const top = horizon - (WALL_H - EYE) * focal / t, bot = horizon + EYE * focal / t, y0 = Math.max(0, Math.ceil(top)), y1 = Math.min(H - 1, Math.floor(bot));
-        const lx = P.x + rdx * (t - 0.04), ly = P.y + rdy * (t - 0.04);
-        let m = amb + 0.75 / (1 + t * t * 0.22) + (lx >= 0 && ly >= 0 && lx < w && ly < h ? light[((ly * LR) | 0) * lw + ((lx * LR) | 0)] : 0);
-        if (m > 1.15) m = 1.15; if (hitS[k]) m *= 0.84;
-        const fogK = 1 - Math.exp(-dens * t), ar = fr * fogK, ag = fg * fogK, ab = fb * fogK; m = m * (1 - fogK) * 256; const mr = (m * tr) | 0, mg = (m * tg) | 0, mb = (m * tb) | 0, me = ((1 - fogK) * 256) | 0;
-        const stepV = TS / (bot - top), vOff = hitV[k]; let v = (y0 - top) * stepV;
-        for (let y = y0, idx = y0 * W + x; y <= y1; y++, idx += W, v += stepV) {
-          let vi = (v + vOff) | 0; if (vi >= TS) { if (vOff > 0) break; vi = TS - 1; } // a rising portcullis has nothing below its lifted edge
-          const c = tx[vi * TS + u];
-          if (c >>> 24 < 128) continue;
-          const gl = tx.glow && c >>> 24 === 200;
-          let r = (((c & 255) * (gl ? me : mr)) >> 8) + ar, g = ((((c >> 8) & 255) * (gl ? me : mg)) >> 8) + ag, b = ((((c >> 16) & 255) * (gl ? me : mb)) >> 8) + ab;
-          if (r > 255) r = 255; if (g > 255) g = 255; if (b > 255) b = 255;
-          pix[idx] = 0xff000000 | (b << 16) | (g << 8) | r; depth[idx] = t;
-        }
-      }
-    }
-    if (nAnim) drawLeaves(dirX, dirY, rgtX, rgtY, horizon, amb, dens); // swinging door leaves, which write the depth the billboards test
-    // billboards, far to near, tested against the wall depth per pixel (which a swinging leaf also writes)
-    const det = 1 / (rgtX * dirY - dirX * rgtY);
-    for (const s of lv!.sprites) { const dx = s.x - P.x, dy = s.y - P.y; s.d = det * (-rgtY * dx + rgtX * dy); s.sx = det * (dirY * dx - dirX * dy); }
-    lv!.sprites.sort((a, b) => b.d - a.d);
-    for (const s of lv!.sprites) {
-      if (s.d < 0.15) continue;
-      const scr = W / 2 + s.sx! / s.d * focal, sw = s.w * focal / s.d, sh = s.h * focal / s.d, base = horizon + (EYE - s.lift * WALL_H) * focal / s.d, top = base - sh;
-      const x0 = Math.max(0, Math.ceil(scr - sw / 2)), x1 = Math.min(W - 1, Math.floor(scr + sw / 2)), y0 = Math.max(0, Math.ceil(top)), y1 = Math.min(H - 1, Math.floor(base));
-      if (x0 > x1 || y0 > y1) continue;
-      let m = s.bright ? 1 : amb + 0.75 / (1 + s.d * s.d * 0.22) + (light[((s.y * LR) | 0) * lw + ((s.x * LR) | 0)] || 0); if (m > 1.15) m = 1.15;
-      const fogK = 1 - Math.exp(-dens * s.d), ar = fr * fogK, ag = fg * fogK, ab = fb * fogK; m = m * (1 - fogK) * 256; const mr = (m * tr) | 0, mg = (m * tg) | 0, mb = (m * tb) | 0;
-      for (let x = x0; x <= x1; x++) {
-        const u = Math.min(TS - 1, ((x - (scr - sw / 2)) / sw * TS) | 0);
-        for (let y = y0, idx = y0 * W + x; y <= y1; y++, idx += W) {
-          if (depth[idx] < s.d) continue;
-          const c = s.tex[Math.min(TS - 1, ((y - top) / sh * TS) | 0) * TS + u];
-          if (c >>> 24 < 128) continue;
-          let r = (((c & 255) * mr) >> 8) + ar, g = ((((c >> 8) & 255) * mg) >> 8) + ag, b = ((((c >> 16) & 255) * mb) >> 8) + ab;
-          if (r > 255) r = 255; if (g > 255) g = 255; if (b > 255) b = 255;
-          pix[idx] = 0xff000000 | (b << 16) | (g << 8) | r;
-        }
-      }
-    }
-    if (fade > 0) { const k = (256 * (1 - fade)) | 0; for (let i = 0; i < pix.length; i++) { const c = pix[i]; pix[i] = 0xff000000 | ((((c >> 16) & 255) * k >> 8) << 16) | ((((c >> 8) & 255) * k >> 8) << 8) | ((c & 255) * k >> 8); } }
-    ctx.putImageData(img, 0, 0);
-  }
-  /** The frame time picks the ripple frame; Reduce motion holds frame 0, which is the plain texture. */
-  const rippleNow = () => (reduceMotion ? 0 : ripplePin >= 0 ? ripplePin : Math.floor((clockPin >= 0 ? clockPin : tNow) / RIPPLE_MS) % RIPPLE_N);
-  const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map((n) => (n + 0.5) / 16); // 4 by 4 ordered dither thresholds, for a leaf fading out or in
-  /** Add the leaf or leaves of one swinging door as segments in the world. a.o is how open it looks (0 closed, 1 open) and a.away the side it turns to. A single
-      door hinges at the start of its edge (the west end of a north edge, the north end of a west edge, where the 2D map draws the hinge) and a double door at both
-      ends. The hinge slides in by up to PULL as the door opens. At o = 0 a leaf is the whole edge, as the wall pass draws it. Each segment carries its opacity:
-      solid until the last FADE of the turn, then down to nothing at 90 degrees, so a door that finishes opening dithers away and one that starts closing dithers in. */
-  function leafSegs(out: LeafSeg[], a: Anim) {
-    const x = a.x, y = a.y, n = a.side === "n", o = a.o, code = a.code, th = o * Math.PI / 2, c = Math.cos(th), s = Math.sin(th), h = PULL * s, sn = a.away * s;
-    const dbl = code === E_DOUBLE, Lf = dbl ? 0.5 - h : 1 - h, fa = Math.min(1, (1 - o) / FADE);
-    if (fa <= 0) return;
-    const add = (hs: number, dir: number, u0: number, u1: number) => { // hs: the hinge's place along the edge; along is the edge's own axis, across the other one
-      const al = hs + dir * Lf * c, ax = n ? x + hs : x, ay = n ? y : y + hs, bx = n ? x + al : x + Lf * sn, by = n ? y + Lf * sn : y + al;
-      out.push({ ax, ay, bx, by, u0, u1, code, fa, k: Math.abs(by - ay) / (Math.hypot(bx - ax, by - ay) || 1) });
-    };
-    add(h, 1, 0, dbl ? 0.5 : 1);
-    if (dbl) add(1 - h, -1, 1, 0.5);
-  }
-  /** Draw the leaves of the doors swinging now, after the walls and before the billboards. Only a door that is animating has leaves; an open door is not drawn.
-      Each leaf is a thin textured quad: per screen column the ray meets its segment, and the strip is drawn as the wall pass draws an edge, with the same light and fog
-      and a side shade that follows the leaf's direction. A pixel is drawn only where no wall is nearer, and it writes its depth, so the billboards that follow sort
-      against the leaf exactly as they sort against walls. Transparent texels (a barred door's gaps) and dithered-out pixels are skipped. It never touches collision, sight or light. */
-  function drawLeaves(dirX: number, dirY: number, rgtX: number, rgtY: number, horizon: number, amb: number, dens: number) {
-    const segs: LeafSeg[] = [], w = lv!.w, TS = lv!.ts, LR = lv!.lr, lw = w * LR, light = lv!.light, tex = lv!.tex;
-    for (const m of [animN, animW]) for (const a of m.values()) if (SWING[a.code]) leafSegs(segs, a);
-    if (!segs.length) return;
-    const fr = lv!.fog[0], fg = lv!.fog[1], fb = lv!.fog[2], tr = lv!.tint[0], tg = lv!.tint[1], tb = lv!.tint[2], NEAR = 0.02;
-    for (const sg of segs) {
-      const dxA = sg.ax - P.x, dyA = sg.ay - P.y, dxB = sg.bx - P.x, dyB = sg.by - P.y, fa = sg.fa;
-      let dA = dxA * dirX + dyA * dirY, lA = dxA * rgtX + dyA * rgtY, dB = dxB * dirX + dyB * dirY, lB = dxB * rgtX + dyB * rgtY;
-      if (dA < NEAR && dB < NEAR) continue; // behind the viewer
-      if (dA < NEAR) { const k = (NEAR - dA) / (dB - dA); lA += (lB - lA) * k; dA = NEAR; } else if (dB < NEAR) { const k = (NEAR - dB) / (dA - dB); lB += (lA - lB) * k; dB = NEAR; }
-      const xa = W / 2 + lA / dA * focal, xb = W / 2 + lB / dB * focal, x0 = Math.max(0, Math.floor(Math.min(xa, xb)) - 1), x1 = Math.min(W - 1, Math.ceil(Math.max(xa, xb)) + 1);
-      if (x0 > x1) continue; // off to the side
-      const ex = sg.bx - sg.ax, ey = sg.by - sg.ay, wx = sg.ax - P.x, wy = sg.ay - P.y, tx = tex[lv!.set.edge[sg.code]], shade = 0.84 + 0.16 * sg.k;
-      for (let x = x0; x <= x1; x++) {
-        const camX = (x + 0.5 - W / 2) / focal, rdx = dirX + rgtX * camX, rdy = dirY + rgtY * camX, den = rdx * ey - rdy * ex;
-        if (den > -1e-9 && den < 1e-9) continue;
-        const t = (wx * ey - wy * ex) / den, u = (wx * rdy - wy * rdx) / den;
-        if (t < NEAR || u < 0 || u >= 1) continue;
-        const ui = Math.min(TS - 1, Math.max(0, ((sg.u0 + (sg.u1 - sg.u0) * u) * TS) | 0));
-        const top = horizon - (WALL_H - EYE) * focal / t, bot = horizon + EYE * focal / t, y0 = Math.max(0, Math.ceil(top)), y1 = Math.min(H - 1, Math.floor(bot));
-        const lx = P.x + rdx * (t - 0.04), ly = P.y + rdy * (t - 0.04);
-        let m = amb + 0.75 / (1 + t * t * 0.22) + (lx >= 0 && ly >= 0 && lx < w && ly < lv!.h ? light[((ly * LR) | 0) * lw + ((lx * LR) | 0)] : 0);
-        if (m > 1.15) m = 1.15; m *= shade;
-        const fogK = 1 - Math.exp(-dens * t), ar = fr * fogK, ag = fg * fogK, ab = fb * fogK; m = m * (1 - fogK) * 256; const mr = (m * tr) | 0, mg = (m * tg) | 0, mb = (m * tb) | 0;
-        const stepV = TS / (bot - top); let v = (y0 - top) * stepV, drew = 0;
-        for (let y = y0, idx = y0 * W + x; y <= y1; y++, idx += W, v += stepV) {
-          if (fa < 1 && fa <= BAYER[(x & 3) | ((y & 3) << 2)]) continue;
-          if (depth[idx] < t) continue;
-          const c = tx[Math.min(TS - 1, v | 0) * TS + ui];
-          if (c >>> 24 < 128) continue;
-          let r = (((c & 255) * mr) >> 8) + ar, g = ((((c >> 8) & 255) * mg) >> 8) + ag, b = ((((c >> 16) & 255) * mb) >> 8) + ab;
-          if (r > 255) r = 255; if (g > 255) g = 255; if (b > 255) b = 255;
-          pix[idx] = 0xff000000 | (b << 16) | (g << 8) | r; depth[idx] = t; drew++;
-        }
-        if (drew) { leafPx += drew; if (t < leafNear) leafNear = t; }
-      }
-    }
+    allocFrame();
+    setFocal();
   }
   function drawMinimap() {
     const c = mini.getContext("2d")!, S = mini.width, k = S / Math.max(lv!.w, lv!.h);
@@ -1645,8 +1413,8 @@ const Raycaster: RaycasterSelf = (() => {
     History.exec(map, { t: "edge", L: lv!.L.id, x: e.x, y: e.y, side: e.side, a: Object.assign({}, e), b: next });
     IO.noteChange();
     startDoorAnim(lv!.L.id, e, opening);
-    lv = prepare(lv!.L); stale = false; // edges, light through the doorway and the minimap all follow the new state
-    try { miniBase = Render2D.renderToCanvas(map, lv.L, Math.max(3, Math.round(160 / Math.max(lv.w, lv.h))), { labels: false, showLight: false }); } catch (err) { /* minimap is optional */ }
+    setLv(prepare(lv!.L)); stale = false; // edges, light through the doorway and the minimap all follow the new state
+    try { miniBase = Render2D.renderToCanvas(map, lv!.L, Math.max(3, Math.round(160 / Math.max(lv!.w, lv!.h))), { labels: false, showLight: false }); } catch (err) { /* minimap is optional */ }
   }
   /** E: a door ahead, else the stairs underfoot. If an edit since the last frame left the walker behind, catch up first (the editor may end the walk). */
   function interact() {
@@ -1661,7 +1429,7 @@ const Raycaster: RaycasterSelf = (() => {
     if (o && o !== lastHazard) {
       const en = CATALOG_BY_ID[o.typeId];
       hudAlert!.textContent = (o.props.label || en.name) + (o.props.trapDC != null ? "  \u00b7  DC " + o.props.trapDC : "") + "  \u00b7  hazard";
-      hudAlert!.hidden = false; alertUntil = performance.now() + 2600; fade = Math.max(fade, 0.35);
+      hudAlert!.hidden = false; alertUntil = performance.now() + 2600; setFade(Math.max(fade, 0.35));
     }
     lastHazard = o;
     if (!hudAlert!.hidden && performance.now() > alertUntil) hudAlert!.hidden = true;
@@ -1689,7 +1457,7 @@ const Raycaster: RaycasterSelf = (() => {
     loadLevel(map.levels.indexOf(loc.level));
     P.x = loc.object.x + ew / 2; P.y = loc.object.y + eh / 2;
     if (!canStand(P.x, P.y)) { P.x = loc.object.x + 0.5; P.y = loc.object.y + 0.5; }
-    P.vx = P.vy = 0; fade = 1;
+    P.vx = P.vy = 0; setFade(1);
     Editor.setLevel(levelIndex, true); // the level button on the view names the level being walked
   }
   /** The level button or the Levels panel while walking: walk on level i instead. Stay on the same spot when it has floor there (stairs usually line up),
@@ -1699,12 +1467,12 @@ const Raycaster: RaycasterSelf = (() => {
     if (i === levelIndex) return true;
     loadLevel(i);
     if (!canStand(P.x, P.y) && start) { P.x = start.x; P.y = start.y; P.a = start.angle || 0; }
-    P.vx = P.vy = 0; lastHazard = null; fade = 1;
+    P.vx = P.vy = 0; lastHazard = null; setFade(1);
     return true;
   }
   function loadLevel(i: number) {
-    levelIndex = i; levelId = map.levels[i].id; stale = false; lv = prepare(map.levels[i]);
-    try { miniBase = Render2D.renderToCanvas(map, map.levels[i], Math.max(3, Math.round(160 / Math.max(lv.w, lv.h))), { labels: false, showLight: false }); } catch (e) { miniBase = null; }
+    levelIndex = i; levelId = map.levels[i].id; stale = false; setLv(prepare(map.levels[i]));
+    try { miniBase = Render2D.renderToCanvas(map, map.levels[i], Math.max(3, Math.round(160 / Math.max(lv!.w, lv!.h))), { labels: false, showLight: false }); } catch (e) { miniBase = null; }
   }
   /** The editor's History listener passes every applied op here while walking. An op that can change what the walked level looks like
       or how it collides marks it stale: an op on it, its replacement or removal, a new set of levels, or a map property (the setting). */
@@ -1729,7 +1497,7 @@ const Raycaster: RaycasterSelf = (() => {
   function frame(now: number) {
     if (!active) return;
     raf = requestAnimationFrame(frame);
-    const dt = Math.min(0.05, Math.max(0.001, (now - last) / 1000)); last = now; tNow = now;
+    const dt = Math.min(0.05, Math.max(0.001, (now - last) / 1000)); last = now; setTNow(now);
     update(dt);
     const t0 = performance.now();
     render();
@@ -1768,7 +1536,7 @@ const Raycaster: RaycasterSelf = (() => {
     resIdx = stepAtOrBelow(ladder, pinRows || START_ROWS[detail]);
     stepper = adapt ? createStepper({ ladder, index: resIdx }) : null;
     entry = adapt && !pinRows ? { seen: 0, costs: [] } : null; // with adapt and rows both given, start at those rows and let the stepper move from there
-    if (entry) fade = 1;
+    if (entry) setFade(1);
   }
 
   /* ---------------- input and lifecycle ---------------- */
@@ -1826,7 +1594,7 @@ const Raycaster: RaycasterSelf = (() => {
     wrap = document.createElement("div"); wrap.id = "fpWrap"; wrap.hidden = true;
     wrap.innerHTML = '<canvas id="fp" aria-label="First person view"></canvas><div id="fpTop"></div><canvas id="fpMini" width="170" height="170" aria-label="Minimap"></canvas><div id="fpCross"></div><div id="fpAlert" hidden></div><div id="fpPrompt" hidden></div><div id="fpMouse" hidden></div><div id="fpHelp"></div>'; // the bar on the map (ui.js) shows WASD, E, Esc and ?; fpHelp has the rest
     stage!.append(wrap);
-    cv = wrap.querySelector("#fp") as HTMLCanvasElement; applySmooth(); ctx = cv.getContext("2d")!; hudTop = wrap.querySelector("#fpTop") as HTMLDivElement; hudPrompt = wrap.querySelector("#fpPrompt") as HTMLDivElement; hudAlert = wrap.querySelector("#fpAlert") as HTMLDivElement; hudMouse = wrap.querySelector("#fpMouse") as HTMLDivElement; mini = wrap.querySelector("#fpMini") as HTMLCanvasElement;
+    cv = wrap.querySelector("#fp") as HTMLCanvasElement; applySmooth(); setCtx(cv.getContext("2d")!); hudTop = wrap.querySelector("#fpTop") as HTMLDivElement; hudPrompt = wrap.querySelector("#fpPrompt") as HTMLDivElement; hudAlert = wrap.querySelector("#fpAlert") as HTMLDivElement; hudMouse = wrap.querySelector("#fpMouse") as HTMLDivElement; mini = wrap.querySelector("#fpMini") as HTMLCanvasElement;
     hudHelp = wrap.querySelector("#fpHelp") as HTMLDivElement; applyMouseText();
     cv.addEventListener("mousedown", (ev) => { if (!locked) { if (mouseMode === "lock") requestLock(); dragLook = { x: ev.clientX, y: ev.clientY }; } });
     window.addEventListener("mouseup", () => { dragLook = null; });
@@ -1926,9 +1694,9 @@ const Raycaster: RaycasterSelf = (() => {
     try {
       if (!wrap) build();
       map = m; texSets = new Map(); // textures follow the map's current setting
-      tNow = performance.now(); anims.length = 0;
+      setTNow(performance.now()); anims.length = 0;
       loadLevel(index);
-      P.x = start.x; P.y = start.y; P.a = start.angle || 0; P.pitch = 0; P.vx = P.vy = 0; fade = 0.6; looked = false;
+      P.x = start.x; P.y = start.y; P.a = start.angle || 0; P.pitch = 0; P.vx = P.vy = 0; setFade(0.6); looked = false;
       for (const k of Object.keys(keys)) keys[k] = false;
       wrap!.hidden = false; active = true;
       ambResume();
@@ -1955,7 +1723,7 @@ const Raycaster: RaycasterSelf = (() => {
       (see sprite3d.w), so width and height scale apart: the panel's own shape undoes the squeeze. Nothing is cached. */
   function drawSprite(c: Ctx, typeId: string, pw: number, ph: number) { c.save(); c.scale(pw / T, ph / T); (SPRITES[typeId] || SPRITES.unknown)(c, null); c.restore(); }
   /** Reduce motion on: flicker holds at its mean and doors snap. The UI calls this at start-up and when the setting changes. */
-  function setReduceMotion(on: boolean) { reduceMotion = !!on; if (reduceMotion) anims.length = 0; if (lv) { lv.isStatic = false; applyLight(lv); } }
+  function setReduceMotion(on: boolean) { setReduceMotionOn(!!on); if (reduceMotion) anims.length = 0; if (lv) { lv.isStatic = false; applyLight(lv); } }
   /** First-person detail: "normal" (today's four steps) or "high". opts.adapt (default true) lets the step follow the frame cost; opts.rows pins an
       exact row count and turns adaptation off unless opts.adapt says otherwise. The UI calls this at start-up and when the setting changes; tests pin
       rows so screenshots do not depend on machine speed. It applies at once in first person, otherwise at the next entry, and lasts until called again. */
@@ -1977,13 +1745,13 @@ const Raycaster: RaycasterSelf = (() => {
   /** Test hook: the light sample at a map position, as last computed (each drawn frame recomputes it, and turning reduced motion on or off recomputes it at once). */
   function lightAt(x: number, y: number) { if (!lv || x < 0 || y < 0 || x >= lv.w || y >= lv.h) return 0; const LR = lv.lr; return lv.light[((y * LR) | 0) * lv.w * LR + ((x * LR) | 0)]; }
   /** Test hook: hold the water ripple on one frame (0 is the plain texture), or pass null to follow the frame time again. Reduce motion still wins. */
-  function pinRipple(n?: number | null) { ripplePin = n == null ? -1 : Math.max(0, Math.min(RIPPLE_N - 1, n | 0)); }
+  function pinRipple(n?: number | null) { setRipplePin(n == null ? -1 : Math.max(0, Math.min(RIPPLE_N - 1, n | 0))); }
   /** Test hook: hold the clock that torch flicker and the ripple read at one time in ms (door animations keep the real clock), or pass null to follow the frame time again. Screenshots that must match between runs pin it. */
-  function pinClock(ms?: number | null) { clockPin = ms == null ? -1 : Math.max(0, +ms || 0); if (lv) lv.isStatic = false; }
+  function pinClock(ms?: number | null) { setClockPin(ms == null ? -1 : Math.max(0, +ms || 0)); if (lv) lv.isStatic = false; }
   /** Test hook: the door animations still running, with progress from 0 to 1 and, for a swinging door, the side its leaf turns to (away: +1 south or east, -1 north or west). */
   function doorAnims() { const now = performance.now(); return anims.filter((a) => animP(a, now) < 1).map((a) => ({ key: a.key, opening: a.opening, progress: +animP(a, now).toFixed(3), away: a.away })); }
   // Test hooks: only scripts/fp-ab.cjs calls these two (freeze the entry fade; pin Normal's row count by RES for a build that has no setDetail()).
-  const __abPrep = () => { fade = 0; };
+  const __abPrep = () => { setFade(0); };
   const __abRows = (rows: number) => { if (typeof RES !== "undefined" && RES.indexOf(rows) >= 0) { resIdx = RES.indexOf(rows); setResolution(); return true; } return false; };
   // Test hooks for e2e/editor-fp-detail.cjs (X-9, High-texture parity): they hash textures and draw nothing. __ts hashes the textures of one setting at one size (FNV-1a over
   // the pixels, per edge, floor and ceiling texture); __sets64 hashes every setting's 64 px set, ripple frames included; __noTexDetail(true) clears the texture cache and forces the
@@ -1997,7 +1765,7 @@ const Raycaster: RaycasterSelf = (() => {
     setMouseMode, releaseMouse, goToLevel, noteOp, reconcile, walked: () => (active && lv ? { id: levelId!, name: lv.L.name } : null),
     stepper: createStepper, legacyStepper: createLegacyStepper, entryRung, ladderFor, // pure step logic, for tests
     debug: () => ({ W, H, fps, x: P.x, y: P.y, a: P.a, level: levelIndex, levelId, stale, sprites: lv ? lv.sprites.length : 0, locked, mouse: mouseMode, ghost, passDoors, detail, adapt, smooth, ladder: ladder.slice(), rows: pinRows, fade, measuring: !!entry, ambience: { on: ambOn, state: ambCtx ? ambCtx.state : "none", beds: ambTargets() },
-      texSize: active && lv ? lv.ts : texSizeNow(), lightRes: active && lv ? lv.lr : lightResNow(), leaves: { px: leafPx, near: leafNear } }), poke: (o: Partial<typeof P>) => Object.assign(P, o), canStand: (x: number, y: number) => canStand(x, y), renderOnce: () => { const t = performance.now(); tNow = t; render(); return performance.now() - t; }, use: () => useConnector(), interact: () => interact(), doorAhead: () => { const d = doorAhead(); return d ? Object.assign({ dist: d.dist }, d.e) : null; }, hud: () => ({ prompt: hudPrompt!.hidden ? "" : hudPrompt!.textContent, alert: hudAlert!.hidden ? "" : hudAlert!.textContent }) };
+      texSize: active && lv ? lv.ts : texSizeNow(), lightRes: active && lv ? lv.lr : lightResNow(), leaves: { px: leafPx, near: leafNear } }), poke: (o: Partial<typeof P>) => Object.assign(P, o), canStand: (x: number, y: number) => canStand(x, y), renderOnce: () => { const t = performance.now(); setTNow(t); render(); return performance.now() - t; }, use: () => useConnector(), interact: () => interact(), doorAhead: () => { const d = doorAhead(); return d ? Object.assign({ dist: d.dist }, d.e) : null; }, hud: () => ({ prompt: hudPrompt!.hidden ? "" : hudPrompt!.textContent, alert: hudAlert!.hidden ? "" : hudAlert!.textContent }) };
 })();
 
 export { Raycaster };

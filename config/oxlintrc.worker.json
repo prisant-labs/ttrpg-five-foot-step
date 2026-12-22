@@ -1,0 +1,52 @@
+{
+  "$schema": "../node_modules/oxlint/configuration_schema.json",
+  "plugins": [],
+  "categories": {
+    "correctness": "off"
+  },
+  "env": {
+    "builtin": true,
+    "browser": true
+  },
+  "rules": {
+    "no-restricted-globals": [
+      "error",
+      {
+        "name": "document",
+        "message": "src/editor/fp-render.ts and fp-shared.ts must run in a Web Worker, which has no document. Pass what they need in as an argument or keep it in raycaster.ts (stage R1.9 X7)."
+      },
+      {
+        "name": "window",
+        "message": "src/editor/fp-render.ts and fp-shared.ts must run in a Web Worker, which has no window. Pass what they need in as an argument or keep it in raycaster.ts (stage R1.9 X7)."
+      },
+      {
+        "name": "localStorage",
+        "message": "src/editor/fp-render.ts and fp-shared.ts must run in a Web Worker, which has no localStorage. Pass what they need in as an argument or keep it in raycaster.ts (stage R1.9 X7)."
+      },
+      {
+        "name": "sessionStorage",
+        "message": "src/editor/fp-render.ts and fp-shared.ts must run in a Web Worker, which has no sessionStorage. Pass what they need in as an argument or keep it in raycaster.ts (stage R1.9 X7)."
+      },
+      {
+        "name": "requestAnimationFrame",
+        "message": "src/editor/fp-render.ts and fp-shared.ts must run in a Web Worker, which has no requestAnimationFrame. Pass what they need in as an argument or keep it in raycaster.ts (stage R1.9 X7)."
+      },
+      {
+        "name": "cancelAnimationFrame",
+        "message": "src/editor/fp-render.ts and fp-shared.ts must run in a Web Worker, which has no cancelAnimationFrame. Pass what they need in as an argument or keep it in raycaster.ts (stage R1.9 X7)."
+      },
+      {
+        "name": "Image",
+        "message": "src/editor/fp-render.ts and fp-shared.ts must run in a Web Worker, which has no Image. Pass what they need in as an argument or keep it in raycaster.ts (stage R1.9 X7)."
+      },
+      {
+        "name": "HTMLElement",
+        "message": "src/editor/fp-render.ts and fp-shared.ts must run in a Web Worker, which has no HTMLElement. Pass what they need in as an argument or keep it in raycaster.ts (stage R1.9 X7)."
+      },
+      {
+        "name": "alert",
+        "message": "src/editor/fp-render.ts and fp-shared.ts must run in a Web Worker, which has no alert. Pass what they need in as an argument or keep it in raycaster.ts (stage R1.9 X7)."
+      }
+    ]
+  }
+}
