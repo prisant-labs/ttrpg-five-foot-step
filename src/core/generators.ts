@@ -1440,7 +1440,9 @@ const Generators: GeneratorsSelf = (() => {
      byte-identical. Doors and secret doors both count as ways through. On a broken map it takes one step at a time:
        1. open a route: remove the ordinary furniture on the cheapest way to a connector that is already there;
        2. or else add a linked pair of stairs, or a ladder pair. A floor of solid rock first gets a 3 by 3 chamber;
-       3. or else dig one more square, on a level whose floor plan has no dry square to spare, when every density would dig it too.
+       3. or else dig one more square, when every density would dig it too: on a level whose floor plan has no dry square to spare, or
+          beside a player start that is walled into a place with none.
+     Last, on a floor it has just reached where the party can stand on only a square or two, it clears a way to more room.
      It never removes what isKept names, never opens a wall and never puts a connector on water or on another object. */
   /** What a game master would miss: hazards, markers, creatures, connectors, anything of four squares or more, anything given a label,
       a lock or a trap, whatever a setting's clearLandings keeps, and the loot, set pieces and ways across a gap named here.
@@ -1544,20 +1546,34 @@ const Generators: GeneratorsSelf = (() => {
     b.L.objects = b.L.objects.filter((o) => !remove.has(o));
     return remove.size > 0;
   }
+  /** How many squares of a flood are walkable. */
+  const sizeOf = (piece: Uint8Array) => piece.reduce((n, v) => n + v, 0);
+  /** The separate walkable pieces of a level. */
+  function pieces(nav: Nav, shut: Uint8Array): Uint8Array[] {
+    const done = new Uint8Array(nav.w * nav.h), out: Uint8Array[] = [];
+    for (let c = 0; c < done.length; c++) {
+      if (done[c] || !nav.floor[c] || shut[c]) continue;
+      const piece = flood(nav, [c], shut);
+      piece.forEach((v, i) => { if (v) done[i] = 1; });
+      out.push(piece);
+    }
+    return out;
+  }
   /** The squares walkable from the starts or, when that is none, the largest walkable piece of the level. */
   function pocket(nav: Nav, starts: number[], shut: Uint8Array): Uint8Array {
-    let best = flood(nav, starts, shut);
-    if (best.includes(1)) return best;
-    const done = new Uint8Array(best.length);
-    let most = 0;
-    for (let c = 0; c < done.length; c++) {
-      if (done[c]) continue;
-      const piece = flood(nav, [c], shut);
-      let size = 0;
-      piece.forEach((v, i) => { if (v) { done[i] = 1; size++; } });
-      if (size > most) { most = size; best = piece; }
-    }
-    return best;
+    const near = flood(nav, starts, shut);
+    return near.includes(1) ? near : pieces(nav, shut).reduce((best, p) => (sizeOf(p) > sizeOf(best) ? p : best), near);
+  }
+  /** On a level where the party can stand on only a square or two, remove the ordinary furniture on the cheapest way to a piece of
+      six squares or more, or to the largest piece there is. With no other piece, it takes one more square from the furniture. */
+  function openLanding(b: Builder, nav: Nav, region: Uint8Array, arrivals: number[]): boolean {
+    if (sizeOf(region) > 2) return false;
+    const shut = keptShut(b), roam = flood(nav, arrivals, shut), others = pieces(nav, nav.solid).filter((p) => p.some((v, c) => !!v && !!roam[c] && !region[c]));
+    const enough = Math.min(6, Math.max(0, ...others.map(sizeOf))), room = others.filter((p) => sizeOf(p) >= enough);
+    const goal = Array.from(roam.keys()).filter((c) => roam[c] && !region[c] && (!room.length || room.some((p) => p[c])));
+    const found = cheapestRoute(nav, shut, arrivals, goal), on = standing(b), remove = new Set(found?.steps.flatMap((c) => on[c].filter(blocks)));
+    b.L.objects = b.L.objects.filter((o) => !remove.has(o));
+    return remove.size > 0;
   }
   const isWet = (b: Builder, c: number) => !!WET[b.terrain(c % b.w, Math.floor(c / b.w))];
   interface Spot { x: number; y: number; over: MapObject[] }
@@ -1596,12 +1612,14 @@ const Generators: GeneratorsSelf = (() => {
     linkPair(A, lay(A, best.tA, p), B, lay(B, best.tB, q));
     return true;
   }
-  /** Give a level with no dry square to spare one more, beside its largest piece of floor and with no wall between. Whether and where
-      comes from the floor plan and the player start alone, never from the furniture. mayDig has the last word. */
+  /** Give a level with no dry square to spare one more, beside its largest piece of floor and with no wall between. A level that has one,
+      but not where the player start can walk to, gets it beside the start's own piece. Whether and where comes from the floor plan and
+      the player start alone, never from the furniture. mayDig has the last word. */
   function digSquare(b: Builder, nav: Nav, floorOf: string, mayDig: () => boolean): boolean {
-    const start = b.L.objects.find((o) => o.typeId === "player_start"), under = new Set(start && squaresOf(b, start));
-    if (nav.floor.some((floor, c) => !!floor && !isWet(b, c) && !under.has(c))) return false;
-    const piece = pocket(nav, [], new Uint8Array(nav.floor.length));
+    const start = b.L.objects.find((o) => o.typeId === "player_start"), under = start ? squaresOf(b, start) : [], open = new Uint8Array(nav.floor.length);
+    const spare = (squares: Uint8Array) => squares.some((v, c) => !!v && !isWet(b, c) && !under.includes(c));
+    const piece = spare(nav.floor) ? flood(nav, under, open) : pocket(nav, [], open);
+    if (spare(piece)) return false;
     for (let c = 0; c < piece.length; c++) {
       if (!piece[c]) continue;
       const x = c % b.w, y = (c - x) / b.w;
@@ -1633,19 +1651,23 @@ const Generators: GeneratorsSelf = (() => {
         B.fill(cx - 1, cy - 1, cx + 1, cy + 1, floorOf);
         return true;
       }
-      // A link with a cleared end goes in first and a later pass clears the way to it. Any square of B is taken before one is dug.
-      if (placeLink(A, now[0], B, now[1]) || placeLink(A, cleared[0], B, cleared[1]) || placeLink(A, cleared[0], B, navB.floor)) return true;
+      // A link with a cleared near end goes in first and a later pass clears the way to it. The far end keeps to where the party can walk
+      // on B as it stands, if it can. Any square of B is taken before one is dug.
+      if (placeLink(A, now[0], B, now[1]) || placeLink(A, cleared[0], B, now[1]) || placeLink(A, cleared[0], B, cleared[1]) || placeLink(A, cleared[0], B, navB.floor)) return true;
     }
     return pairs.some(([u, r]) => digSquare(bs[r], walk.navs[r], floorOf, mayDig) || digSquare(bs[u], walk.navs[u], floorOf, mayDig));
   }
   /** Returns true when it changed the map. */
   function linkStranded(bs: Builders, floorOf: string, mayDig: () => boolean): boolean {
-    let changed = false;
+    let changed = false, walk = walkLevels(bs);
+    const before = walk.reached;
     for (let pass = 0; pass < 40; pass++) { // each pass makes one change, and a map is broken in only a few ways
-      const walk = walkLevels(bs);
       if (!walk.reached.size || walk.reached.size === bs.length || !(openRoute(bs, walk) || addLink(bs, walk, floorOf, mayDig))) break;
       changed = true;
+      walk = walkLevels(bs);
     }
+    // only the floors this repair reached: a floor the party could already walk to stays as it was made
+    bs.forEach((b, i) => { while (walk.reached.has(i) && !before.has(i) && openLanding(b, walk.navs[i], walk.region[i], walk.arrivals[i])) walk = walkLevels(bs); });
     return changed;
   }
   /** recoverLink relies on a map having one floor plan at every density and hazard level, but furniture decides which of them are

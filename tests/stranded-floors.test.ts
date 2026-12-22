@@ -8,9 +8,9 @@ import { CATALOG_BY_ID, Generators, effSize, serialize, type GenOptions, type Gr
 type Level = GridMap["levels"][number];
 type Placed = Level["objects"][number];
 
-/** The names of the levels the party cannot get to. It starts on the player start, opens every door and finds every secret door, is
- *  stopped by walls, drops and solid furniture, and takes a linked stair when it can stand on one of its squares. */
-function stranded(map: GridMap): string[] {
+/** The levels the party gets to, and the squares it can stand on there. It starts on the player start, opens every door and finds every
+ *  secret door, is stopped by walls, drops and solid furniture, and takes a linked stair when it can stand on one of its squares. */
+function party(map: GridMap): { reached: Set<number>; walked: Set<number>[] } {
   const covers = (o: Placed) => { const [w, h] = effSize(o); return Array.from({ length: w * h }, (_, i) => [o.x + (i % w), o.y + Math.floor(i / w)]); };
   const navs = map.levels.map((L) => buildNav({ ...L, edges: L.edges.filter((e) => e.type !== "door" && e.type !== "secret") }));
   const walked = map.levels.map(() => new Set<number>()), reached = new Set<number>();
@@ -31,6 +31,11 @@ function stranded(map: GridMap): string[] {
       if (partner) { taken.add(partner.id); arrive(to, partner); }
     }
   }
+  return { reached, walked };
+}
+/** The names of the levels the party cannot get to. */
+function stranded(map: GridMap): string[] {
+  const { reached } = party(map);
   return map.levels.filter((_, i) => !reached.has(i)).map((L) => L.name);
 }
 
@@ -119,6 +124,35 @@ describe("stranded floors: each kind of break", () => {
   });
 });
 
+describe("stranded floors: room to stand on a floor the repair reaches", () => {
+  // the party used to arrive on each of these floors and stand on one square of it, with nothing but ordinary furniture round it
+  const cases: [string, string, number, number, number, string, GenOptions?][] = [
+    ["road", "7f3a", 9, 9, 2, "Caves below"],
+    ["lair", "attack-1", 30, 8, 2, "Lower warrens"],
+    ["tavern", "42", 33, 33, 3, "Smugglers' tunnel", { density: "busy", hazards: "many" }],
+  ];
+  it.each(cases)("%s %s %ix%i, %i levels: %s", (id, seed, width, height, levels, name, more) => {
+    const map = make(id, seed, width, height, levels, more), i = map.levels.findIndex((L) => L.name === name);
+    expect(stranded(map)).toEqual([]);
+    expect(map.levels[i].cells.flat().filter(Boolean).length).toBeGreaterThanOrEqual(12);
+    expect(party(map).walked[i].size).toBeGreaterThanOrEqual(6);
+    checkConnectors(map, id);
+  });
+});
+
+describe("stranded floors: a start walled into one square", () => {
+  it("digs a square beside the start, the same one at every density and hazard level", () => {
+    const plans = new Set<string>();
+    for (const density of ["sparse", "normal", "busy"] as const) for (const hazards of ["none", "normal", "many"] as const) {
+      const map = make("dwarven", "attack-1", 18, 14, 3, { density, hazards });
+      expect(stranded(map), density + " " + hazards).toEqual([]);
+      checkConnectors(map, density + " " + hazards);
+      plans.add(JSON.stringify(map.levels.map((L) => [L.cells, L.edges])));
+    }
+    expect(plans.size).toBe(1);
+  });
+});
+
 describe("stranded floors: what the repair leaves alone", () => {
   // These are the hashes of the maps made before the repair existed. A secret door is a way in, so the first two are not broken.
   it.each([
@@ -136,6 +170,7 @@ describe("stranded floors: what the repair leaves alone", () => {
     ["village", "sweep", 12, 12, 3, {}, "5f3960252d736ad1"],
     ["sky_island", "v21", 40, 30, 2, { density: "busy" }, "0ce1594b64b6bd86"],
     ["forest", "gridwalk", 10, 10, 2, {}, "6b0545db7a57c08f"],
+    ["icecave", "gridwalk", 9, 9, 2, {}, "655fd8ed2fa24ba9"], // the party can stand on two squares of its lower floor, and that is not a break
   ] as [string, string, number, number, number, GenOptions, string][])("a working map is unchanged: %s %s %ix%i", (id, seed, width, height, levels, more, before) => {
     expect(hash(make(id, seed, width, height, levels, more))).toBe(before);
   });
