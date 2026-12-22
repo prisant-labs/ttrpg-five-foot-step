@@ -9,6 +9,7 @@
 // The legacy file is --from <path>, or else the one in legacy/ whose name matches the module's (legacy/04-render2d.js for render2d.js).
 // Any other difference must be listed in scripts/check-move.allow.json, with a reason (see that file). The allow-file is frozen after F1.
 // An allow entry with "movedTo" fails unless that file exists and holds the entry's moved lines verbatim, in order.
+// A second mode, --moved, proves a split: node scripts/check-move.mjs --moved <old file> <new file> [<new file> ...] [--baseline <ref>] [--dedent <n>] [--edits <json file>]. See scripts/lib/moved-lines.mjs.
 // What it cannot see: whether the imports are complete. That is proof M2 (npm run check:imports).
 // Options for tests: --legacy-root <dir> reads legacy files from <dir> instead of git; --allow <file>; --root <dir> is where an allow entry's
 // "movedTo" file is looked up (default: the current folder).
@@ -16,9 +17,13 @@ import fs from "node:fs";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
+import { runMoved } from "./lib/moved-lines.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const repo = path.resolve(here, "..");
+// The moved-lines mode: the lines an old file lost are the lines new files hold (scripts/lib/moved-lines.mjs says what it proves). The M1 mode below is untouched.
+if (process.argv[2] === "--moved") process.exit(runMoved(process.argv.slice(3), { repo, here }));
+
 const fail = (msg, code = 1) => { console.log("check:move FAILED: " + msg); process.exit(code); };
 const usage = () => { console.error("usage: check-move.mjs <module file> [--baseline <ref>] [--from <legacy file>] [--legacy-root <dir>] [--allow <file>] [--root <dir>]"); process.exit(2); };
 

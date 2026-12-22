@@ -4,6 +4,7 @@
 // never be accepted as a browser global (proof M2, check:imports).
 // A test (tests/proof-tool-imports.test.ts) uses this to check that config/oxlintrc.json lists no such name.
 //   node scripts/lib/section-names.mjs [<repository root>]    prints the names as a JSON array
+import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseAst } from "rolldown/parseAst";
@@ -44,6 +45,9 @@ export function sectionOwnedNames(root = ".") {
       if (sourceFiles.findSource(base)) topLevelNames(sourceFiles.readSource(base)).forEach((n) => owned.add(n));
     }
   }
+  // Every file under src/core/tables/ (the object catalog and any table that follows it) is a core module too: model.ts imports its names.
+  const tables = path.join(root, "src", "core", "tables");
+  if (fs.existsSync(tables)) for (const m of sourceFiles.moduleNames(tables)) topLevelNames(sourceFiles.readSource(path.join(tables, m))).forEach((n) => owned.add(n));
   return [...owned].sort();
 }
 

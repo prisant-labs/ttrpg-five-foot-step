@@ -220,7 +220,7 @@ It declares its names at the top level of the shared scope, and also gathers the
 | Group | Names |
 |---|---|
 | Constants | `SCHEMA_VERSION`, `GRID_FEET` (5), `DEFAULT_SIZE` (30), `MAX_SIZE` (200) |
-| Content tables | `TERRAINS`, `SETTINGS`, `SETTING_GROUPS`, `CATALOG`, `CATEGORIES`, and the `_BY_ID` lookups |
+| Content tables | `TERRAINS`, `SETTINGS`, `SETTING_GROUPS`, `CATALOG` (its rows live in `src/core/tables/catalog.ts`, which `model.ts` imports and re-exports), `CATEGORIES`, and the `_BY_ID` lookups |
 | Edge vocabulary | `DOOR_VARIANTS`, `WINDOW_VARIANTS`, `DOOR_STATES`, `COUNTERPART` (connector pairs) |
 | Makers | `makeMap`, `makeLevel`, `makeCell`, `makeObject`, `makeEdge` |
 | Queries | `getCell`, `getEdge`, `nearestEdge`, `objectAt`, `effSize`, `objectLayer`, `levelBelow`, `locateObject` |

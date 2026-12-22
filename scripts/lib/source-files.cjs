@@ -8,6 +8,7 @@
 //     keeps every line and column, so a reader that parses or pattern-matches the text sees plain JavaScript.
 //   - moduleNames lists the modules of a folder as base names without an extension. It skips .d.ts stand-ins and the types-only files (types.ts).
 const fs = require("node:fs");
+const path = require("node:path");
 const { stripTypeScriptTypes } = require("node:module");
 
 const EXTENSIONS = [".ts", ".js"];
@@ -46,6 +47,19 @@ function moduleNames(dir) {
   return [...names].sort();
 }
 
+// The table files of src/core/tables/ that model.ts imports, in the order a vm must see them (model.ts reads their names at load time). A split that adds a table file adds it here.
+const CORE_TABLE_FILES = ["src/core/tables/catalog"];
+
+/**
+ * The text of the core model for a vm that has no module loader: the table files, then model.ts, as JavaScript with every import and export statement removed,
+ * so the names of the tables are plain top-level names in front of model.ts. Three Bird's-eye browser scripts evaluate it. The repo root is found from this file.
+ */
+function readCoreModelText() {
+  const root = path.join(__dirname, "..", "..");
+  const strip = (t) => t.replace(/^import\b[^;]*;[ \t]*$/gm, "").replace(/^export\s*\{[^}]*\};?[ \t]*$/gm, "");
+  return [...CORE_TABLE_FILES, "src/core/model"].map((b) => strip(readSource(path.join(root, b)))).join("\n");
+}
+
 /** Evaluates `const <name> = [ ... ];` from the text of a module and returns the array. Written for TOOLS in src/editor/editor.js; the text must be plain JavaScript (readSource). */
 function evalConstArray(text, name) {
   const m = new RegExp("const " + name + "\\s*=\\s*(\\[[\\s\\S]*?\\n\\])\\s*;").exec(text);
@@ -53,4 +67,4 @@ function evalConstArray(text, name) {
   return (0, eval)(m[1]);
 }
 
-module.exports = { findSource, resolveSource, readSource, moduleNames, evalConstArray };
+module.exports = { CORE_TABLE_FILES, findSource, resolveSource, readSource, moduleNames, evalConstArray, readCoreModelText };
