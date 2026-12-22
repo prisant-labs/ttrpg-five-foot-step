@@ -178,7 +178,7 @@ const save = (name, url) => fs.writeFileSync('e2e/out/' + name, Buffer.from(url.
     return { offTypes: off.objects.map((o) => o.typeId).join(), on: on.objects.map((o) => o.typeId + ':' + (o.props.label || '')).join('|'), untouched: JSON.stringify(L) === before, sameAsWithoutCreatures: same, withDiffers: differ > 500 };
   });
   check('a Player copy drops every creature by default, and the level it came from is not changed', pc.offTypes === 'chest' && pc.untouched, pc);
-  check('with { creatures: true } they stay: "Goblin 3" and "Ogre 12" whole, a new number for a named creature, a note blanked', pc.on === 'goblin:Goblin 3|goblin:1|goblin:2|chest:|ogre:Ogre 12', pc.on);
+  check('with { creatures: true } they stay: "Goblin 3" and "Ogre 12" whole, the same form with a new number for a named creature, a note blanked', pc.on === 'goblin:Goblin 3|goblin:Goblin 1|goblin:Goblin 2|chest:|ogre:Ogre 12', pc.on);
   check('a default Player copy draws exactly the pixels of the map with no creatures in it, and a copy with creatures differs', pc.sameAsWithoutCreatures && pc.withDiffers, pc);
   const dialog = async (player, creatures) => {
     await page.click('#btnFile'); await page.click('#btnExportPlayer'); await page.waitForTimeout(150);

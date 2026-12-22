@@ -226,13 +226,14 @@ const objectLayer = (o: MapObject): 0 | 1 | 2 => {
   const e = CATALOG_BY_ID[o.typeId];
   return !e ? 1 : e.category === "hazard" ? 0 : e.category === "marker" || e.creature ? 2 : 1;
 };
-/** The automatic label for the next creature of a type: its name and one more than the highest closing number among that type
-    on the level (plus any not yet placed, in `more`). It never fills a gap, so two creatures in one fight never share a number. */
+/** The automatic label for the next creature of a type: its name and one more than the highest number among that type's automatic labels
+    on the level (plus any not yet placed, in `more`). It never fills a gap, so two creatures in one fight never share a number.
+    A number in a name the DM wrote does not count ("Locker 41", "Goblin 07"): the next label would carry it on, plus one, to the players. */
 function creatureLabel(level: Level, typeId: string, more?: MapObject[]): string {
   const e = CATALOG_BY_ID[typeId]; let top = 0;
   for (const o of level.objects.concat(more || [])) {
-    const n = o.typeId === typeId && /(\d+)\s*$/.exec((o.props && o.props.label) || "");
-    if (n) top = Math.max(top, +n[1]);
+    const label = (o.typeId === typeId && o.props && o.props.label) || "";
+    if (label.startsWith(e.name + " ") && /^[1-9]\d*$/.test(label.slice(e.name.length + 1))) top = Math.max(top, +label.slice(e.name.length + 1));
   }
   return e.name + " " + (top + 1);
 }
@@ -517,7 +518,7 @@ function publicNumbers(level: Pick<Level, "objects">, named?: NamedCreatures): M
 /** A copy of a level that is safe to show players: no concealed traps or DM markers (catalog dmOnly),
     no object of a type this build does not know (a newer save could hold a hidden creature or trap), no DM labels or cell notes, and secret doors
     drawn as plain wall. Creatures are left out unless opts.creatures is true. A kept creature keeps its automatic label ("Goblin 3"); one the DM
-    named shows the number publicNumbers gives it, or nothing with opts.named "nothing". Never changes the level it is given. */
+    named shows the same form with the number publicNumbers gives it, so it does not stand out, or nothing with opts.named "nothing". Never changes the level it is given. */
 function playerView(level: Level, opts?: { creatures?: boolean; named?: NamedCreatures }): Level {
   const objects: MapObject[] = [], keep = !!(opts && opts.creatures), numbers = publicNumbers(level, opts && opts.named);
   for (const o of level.objects) {
@@ -525,7 +526,7 @@ function playerView(level: Level, opts?: { creatures?: boolean; named?: NamedCre
     if (!ce || ce.dmOnly || (ce.creature && !keep)) continue;
     let label = "";
     const n = ce.creature && numbers.get(o);
-    if (n) label = autoNumber(o.typeId, o.props.label) ? o.props.label : String(n);
+    if (n) label = ce.name + " " + n;
     objects.push(Object.assign({}, o, { props: Object.assign({}, o.props, { label }) }));
   }
   const edges = level.edges.map((e) => (e.type === "secret" ? makeEdge(e.x, e.y, e.side, "wall") : Object.assign({}, e)));

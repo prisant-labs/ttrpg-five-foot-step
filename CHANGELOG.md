@@ -18,7 +18,9 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 - Walk and Bird's-eye no longer show speed and drawing figures over the view. Preferences, then Show speed readings, brings them back.
 - In the setting picker, Blank canvas is now one small row above Underground, so every group lines up down the left side.
-- A label you wrote on a creature no longer puts its closing digits on a Player copy. The creature shows a new number, or nothing, as you choose. An automatic label such as "Goblin 3" stays. A label counts as automatic when it is the creature's name and a number from 1 to 99, so "Goblin 100" and above count as your own (#175).
+- A label you wrote on a creature no longer puts its closing digits on a Player copy. The creature shows its kind and a new number, such as "Goblin 4", or nothing, as you choose. An automatic label such as "Goblin 3" stays. A label counts as automatic when it is the creature's name and a number from 1 to 99, so "Goblin 100" and above count as your own (#175).
+- A new creature no longer counts on from a number in a name you wrote. After a goblin you called "Locker 41", the next goblin was "Goblin 42", and the players could read that. Now it is "Goblin 1" (#175).
+- The standee window says to print the standees again if you add, remove or rename creatures, because their numbers can change (#175).
 - Standees show the same number as the Player copy. Saved standee pages are now named `creature-standees-1.png`, without the map's name (#175).
 
 ### Seeds changed

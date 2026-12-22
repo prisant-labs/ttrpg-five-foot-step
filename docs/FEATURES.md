@@ -304,7 +304,7 @@ Creature tokens are a kind of object, found in the Creatures row of the Object t
 - **Shapes.** Each creature is drawn in code from one of six body shapes: humanoid, beast, snake, blob, flyer or dragon.
 - **Size.** A creature fills squares by its size, from one square up to four squares across.
 - **Side.** A ring shows the side: solid red for a foe, doubled blue for an ally, dashed amber for a neutral creature. Foe is the default.
-- **Numbers.** A new creature gets the next free number, such as "Goblin 4". A badge shows the number when it has one or two digits.
+- **Numbers.** A new creature gets the number after the highest one of its kind on the level, such as "Goblin 4". A number in a name you wrote, such as "Locker 41", does not count. A badge shows the number when it has one or two digits.
 - **On the map.** A token stands upright whichever way the object is turned.
 - **In first person.** You see the whole figure, lit by the room. A flyer hovers above the floor. A giant is scaled down to fit under a ceiling.
 - **In a Player copy.** Creatures are left out unless you tick Creatures. [The Player copy](#the-player-copy) says what a creature you named shows.
@@ -618,8 +618,8 @@ With Creatures ticked, an automatic label such as "Goblin 4" stays whole. An aut
 
 **Creatures you named** decides what such a creature shows instead:
 
-- **Show a number** (the default) gives it the lowest number that no automatic label on the level uses. The number is the same on the picture, the printed pages and the standee.
-- **Show nothing** shows the token with no number and no label.
+- **Show a number** (the default) gives it a label like the others, such as "Goblin 4", so nothing on the picture says that you named it. The number is the lowest one that no automatic label on the level uses. It is the same on the picture, the printed pages and the standee.
+- **Show nothing** shows the token with no number and no label. The other creatures keep theirs, so the players can tell which ones have a name.
 
 The choice is in the picture export, the print window and the standee window. It is one setting, which the browser remembers. It is not part of the map. Your own copy of the map always shows your labels. The numbers are worked out from the map as it is, so print the standees again if you add, delete or rename creatures. A mat sheet and a Bird's-eye photo leave creatures out, so they have no such choice.
 

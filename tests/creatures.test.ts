@@ -66,9 +66,19 @@ describe("numbering", () => {
     L.objects.splice(L.objects.indexOf(top), 1);
     expect(creatureLabel(L, "goblin")).toBe("Goblin 2");
   });
-  it("counts a label the DM wrote that ends in a number, and goes past 99 with the full number", () => {
-    const L = room(); goblin(L, 0, "Grik the chief 7"); goblin(L, 1, "Goblin 99");
+  it("goes past 99 with the full number, and never repeats one there", () => {
+    const L = room(); goblin(L, 1, "Goblin 99");
     expect(creatureLabel(L, "goblin")).toBe("Goblin 100");
+    goblin(L, 2, "Goblin 100");
+    expect(creatureLabel(L, "goblin")).toBe("Goblin 101");
+  });
+  it("never counts on from a number in a name the DM wrote", () => {
+    for (const name of ["Locker 41", "Vault 07", "Goblin 07", "Goblin 0", "Grik the chief 7", "goblin 12", "Goblin  12", "Goblin 3 4729", "4729", "Ogre 5"]) {
+      const L = room(); goblin(L, 0, name);
+      expect(creatureLabel(L, "goblin"), name).toBe("Goblin 1");
+      goblin(L, 1, "Goblin 2");
+      expect(creatureLabel(L, "goblin"), name).toBe("Goblin 3");
+    }
   });
   it("counts objects not yet on the level, as a paste of several does", () => {
     const L = room(); goblin(L, 0, "Goblin 1");
@@ -107,7 +117,7 @@ describe("Player copy and creatures", () => {
   it("keeps them when asked, with an automatic label whole, a new number for a named creature, and every other label blank", () => {
     const P = playerView(level(), { creatures: true });
     expect(P.objects.map((o) => o.typeId)).toEqual(["goblin", "goblin", "goblin", "goblin", "chest"]);
-    expect(P.objects.map((o) => o.props.label)).toEqual(["Goblin 3", "1", "2", "", ""]);
+    expect(P.objects.map((o) => o.props.label)).toEqual(["Goblin 3", "Goblin 1", "Goblin 2", "", ""]);
   });
   it("still drops dmOnly objects when creatures are kept", () => {
     const L = level(); L.objects.push(makeObject("monster_spawn", 5, 0), makeObject("boss", 6, 0));

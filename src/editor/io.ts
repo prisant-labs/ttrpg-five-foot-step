@@ -77,7 +77,7 @@ const IO: IOSelf = (() => {
     return out.status === "saved" ? true : out.status === "cancelled" ? null : false;
   }
   /** PNG of the current level at a chosen number of pixels per cell. With o.player the image is a player copy:
-      playerView drops secret doors, hidden traps, DM markers, labels, notes and creatures before anything is drawn. With o.creatures the creatures stay: an automatic label stays whole, and one the DM named shows a new number, or nothing (o.named). */
+      playerView drops secret doors, hidden traps, DM markers, labels, notes and creatures before anything is drawn. With o.creatures the creatures stay: an automatic label stays whole, and one the DM named shows its kind and a new number, or nothing (o.named). */
   function exportPng(o: ExportPngOptions) {
     const st = Editor.state, L = Editor.level(), player = !!o.player, creatures = player && !!o.creatures;
     let cv: HTMLCanvasElement;
@@ -323,7 +323,7 @@ const IO: IOSelf = (() => {
       const L = makeLevel({ width: 6, height: 4 }); for (let y = 0; y < 4; y++) for (let x = 0; x < 6; x++) L.cells[y][x] = makeCell("stone");
       const a = makeObject("goblin", 1, 1), b = makeObject("goblin", 2, 1); a.props.label = "Goblin 3"; b.props.label = "Grik the chief 7"; L.objects.push(a, b, makeObject("chest", 3, 1));
       const off = playerView(L).objects.map((o) => o.typeId).join(","), on = playerView(L, { creatures: true }).objects.map((o) => o.props.label + "/" + o.typeId).join(",");
-      return (off === "chest" && on === "Goblin 3/goblin,1/goblin,/chest") || "got " + off + " and " + on;
+      return (off === "chest" && on === "Goblin 3/goblin,Goblin 1/goblin,/chest") || "got " + off + " and " + on;
     });
     check("All " + Library.PREFABS.length + " prebuilts build cleanly", () => { const bad = Library.validate(); return bad.length ? bad.slice(0, 4).join("; ") : true; });
     check("Every setting names known terrain and objects", () => {

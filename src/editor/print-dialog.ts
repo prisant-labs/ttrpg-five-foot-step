@@ -271,7 +271,7 @@ function openPrintDialog(kit: PrintDialogKit): void {
         h("div", { class: "name-row" }, h("label", { for: "print-paper" }, "Paper", paper), h("label", { for: "print-orient" }, "Orientation", orient)),
         h("div", { class: "name-row" }, h("label", { for: "print-margin" }, "Margin (inches)", marginIn), h("label", { for: "print-overlap" }, "Overlap (inches)", overlapIn)),
         h("div", { class: "name-row" }, h("label", { class: "check", for: "print-grid" }, grid, "Grid"), h("label", { class: "check", for: "print-player" }, player, "Player copy"), h("label", { class: "check", for: "print-creatures" }, creatures, "Creatures"), named.label),
-        h("p", { class: "hint", text: "Player copy hides secret doors, hidden traps, DM markers, labels, notes and creatures. Tick Creatures to show them. A label such as Goblin\u00a03 stays. A creature you named shows a new number, or nothing, as you\u00a0choose." }),
+        h("p", { class: "hint", text: "Player copy hides secret doors, hidden traps, DM markers, labels, notes and creatures. Tick Creatures to show them. A label such as Goblin\u00a03 stays. A creature you named shows its kind and a new number, or nothing, as you\u00a0choose." }),
         h("div", { class: "name-row" }, h("label", { class: "check", for: "print-skip" }, skip, skipText)),
         total,
         h("p", { class: "hint", text: "In the print window, choose 100 percent or “actual size”, so that one square measures one inch." }))),

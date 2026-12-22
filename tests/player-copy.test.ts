@@ -138,10 +138,10 @@ describe("a creature the DM named", () => {
   const labels = (L: Level, named?: "number" | "nothing") => playerView(L, { creatures: true, named }).objects.map((o) => o.props.label);
   const PRIVATE = ["4729", "4730", "Vault", "combination"];
 
-  it("shows the next free number and never a digit of its label", () => {
+  it("shows its kind and the next free number, as any other creature does, and never a digit of its label", () => {
     const L = room(["goblin", "Vault combination 4729"]);
-    expect(labels(L)).toEqual(["1"]);
-    expect(labels(L, "number")).toEqual(["1"]);
+    expect(labels(L)).toEqual(["Goblin 1"]);
+    expect(labels(L, "number")).toEqual(["Goblin 1"]);
     for (const word of PRIVATE) expect(JSON.stringify(playerView(L, { creatures: true })), word).not.toContain(word);
   });
 
@@ -153,7 +153,7 @@ describe("a creature the DM named", () => {
 
   it("does not repeat a number an automatic label on the level uses, whatever its type, and is the same each time", () => {
     const L = room(["goblin", "Grik"], ["goblin", "Goblin 1"], ["ogre", "Ogre 2"], ["ogre", "Door code 9"], ["goblin", "Nib"]);
-    expect(labels(L)).toEqual(["3", "Goblin 1", "Ogre 2", "4", "5"]);
+    expect(labels(L)).toEqual(["Goblin 3", "Goblin 1", "Ogre 2", "Ogre 4", "Goblin 5"]);
     expect(labels(L)).toEqual(labels(L));
     expect(labels(migrate(JSON.parse(JSON.stringify(serialize({ ...makeMap({ settingId: "dungeon", width: 40, height: 2 }), levels: [L] })))).levels[0])).toEqual(labels(L));
   });
@@ -163,23 +163,28 @@ describe("a creature the DM named", () => {
     expect(labels(room(["hill_giant", "Hill giant 2"]))).toEqual(["Hill giant 2"]);
     // each of these is a name the DM gave: it shows a new number, and with "nothing" it shows nothing
     for (const label of ["Goblin 0", "Goblin 07", "Goblin 100", "Goblin 4729", "goblin 3", "Goblin  3", "Goblin 3 ", " Goblin 3", "Goblin 3 4729", "Goblin -3", "Ogre 3", "Vault 07", "4729", "7", "Goblin", "Grik"]) {
-      expect(labels(room(["goblin", label])), label).toEqual(["1"]);
+      expect(labels(room(["goblin", label])), label).toEqual(["Goblin 1"]);
       expect(labels(room(["goblin", label]), "nothing"), label).toEqual([""]);
     }
     expect(labels(room(["goblin", ""], ["goblin", "   "]))).toEqual(["", ""]); // no label is not a name
   });
 
-  it("never passes on a digit of a label that a later automatic label grew from", () => {
+  it("never passes on a digit of a label through the next creature placed", () => {
     const L = room(["goblin", "Vault combination 4729"]);
     const next = makeObject("goblin", 1, 0); next.id = "c1"; next.props.label = creatureLabel(L, "goblin"); L.objects.push(next);
-    expect(next.props.label).toBe("Goblin 4730"); // the DM's own map counts on from the label, as before
-    expect(labels(L)).toEqual(["1", "2"]);
+    expect(next.props.label).toBe("Goblin 1");
+    expect(labels(L)).toEqual(["Goblin 2", "Goblin 1"]);
     for (const word of PRIVATE) expect(JSON.stringify(playerView(L, { creatures: true })), word).not.toContain(word);
+  });
+
+  it("does not stand out: with a number, every creature's label has the same form", () => {
+    const L = room(["goblin", "Goblin 3"], ["goblin", "Grik"], ["ogre", "The real king 12"], ["ogre", "Ogre 2"]);
+    for (const label of labels(L)) expect(label).toMatch(/^(Goblin|Ogre) [1-9]\d?$/);
   });
 
   it("gives the standees and the map one number: publicNumbers is what both read", () => {
     const L = room(["goblin", "Goblin 0"], ["goblin", "Vault 07"], ["goblin", "Goblin 3"]);
-    expect(labels(L)).toEqual(["1", "2", "Goblin 3"]);
+    expect(labels(L)).toEqual(["Goblin 1", "Goblin 2", "Goblin 3"]);
     expect([...publicNumbers(L).values()]).toEqual([1, 2, 3]);
     expect([...publicNumbers(L, "nothing").values()]).toEqual([null, null, 3]);
   });

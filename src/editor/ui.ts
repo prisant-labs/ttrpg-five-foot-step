@@ -1559,7 +1559,7 @@ const UI: UISelf = (() => {
     openModal([
       h("h1", { text: "Export PNG" }), h("p", { text: "Exports the level you are looking at. One cell is 5 ft, so pick the pixels per cell your table or virtual tabletop\u00a0expects." }),
       h("div", { class: "name-row" }, h("label", { for: "exp-ppc" }, "Scale", ppc), h("label", { for: "exp-style" }, "Style", style), h("label", { class: "check", for: "exp-grid" }, grid, "Grid"), h("label", { class: "check", for: "exp-labels" }, labels, "Labels"), h("label", { class: "check", for: "exp-player" }, player, "Player copy"), h("label", { class: "check", for: "exp-creatures" }, creatures, "Creatures"), named.label),
-      h("p", { class: "hint", text: "Hides secret doors, hidden traps, DM markers, labels, notes and creatures. Tick Creatures to show them. A label such as Goblin\u00a03 stays. A creature you named shows a new number, or nothing, as you\u00a0choose." }),
+      h("p", { class: "hint", text: "Hides secret doors, hidden traps, DM markers, labels, notes and creatures. Tick Creatures to show them. A label such as Goblin\u00a03 stays. A creature you named shows its kind and a new number, or nothing, as you\u00a0choose." }),
       out,
       h("div", { class: "foot" }, btn("Cancel", closeModal), h("button", { class: "btn primary", type: "button", text: "Export PNG", "data-autofocus": true, onclick: () => { IO.exportPng({ pxPerCell: Number(ppc.value), styleId: style.value, showGrid: grid.checked, labels: labels.checked, player: player.checked, creatures: creatures.checked, named: named.value() }); closeModal(); } })),
     ]);
@@ -1598,6 +1598,7 @@ const UI: UISelf = (() => {
       none ? null : h("div", { class: "name-row" }, fields, h("label", { for: "sb-paper" }, "Paper", paper)),
       none ? null : h("div", { class: "name-row" }, named.label),
       none ? null : out,
+      none ? null : h("p", { class: "hint", text: "Print these again if you add, remove or rename creatures. Their numbers can\u00a0change." }),
       h("p", { class: "hint", text: "Print at 100% (actual size). One square is one inch." }),
       h("div", { class: "foot" }, btn("Cancel", closeModal), pngBtn, printBtn),
     ]);

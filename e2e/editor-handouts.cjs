@@ -10,7 +10,7 @@ const check = (name, ok, detail) => { console.log((ok ? 'PASS' : 'FAIL') + ': ' 
 
 /** Anything the DM wrote, or the map or level name. No word or file name that goes to the players may hold one. */
 const SECRET = /4729|4730|8313|5561|6612|9044|Vault|Hidden|Ambush|cellar|combination|Safe|Hoard|Lurker|lurker/i;
-/** The words a creature puts on a picture: a badge or a bare number, or an automatic label. */
+/** The words a creature puts on a picture: the number on its badge, and its label. */
 const creatureWords = (words) => [...new Set(words.filter((w) => /^\d+$|^(Goblin|Ogre)( \d+)?$/.test(w)))].sort().join(',');
 
 (async () => {
@@ -35,7 +35,7 @@ const creatureWords = (words) => [...new Set(words.filter((w) => /^\d+$|^(Goblin
     page.on('console', (m) => { if (m.type() === 'error' && !E2E.ignoreConsole(m)) errors.push(m.text().slice(0, 300)); });
     page.on('pageerror', (e) => errors.push('pageerror: ' + e.message));
     page.on('download', (d) => downloads.push(d));
-    await E2E.openEditor(page); await page.click('#new-create');
+    await E2E.openEditor(page); await page.click('#new-create'); await page.waitForFunction(() => document.getElementById('modalRoot').hidden);
     const G = (fn, a) => page.evaluate(fn, a);
     const forget = () => G(() => { window.__drawn = []; });
     const words = () => G(() => window.__drawn.map((d) => d.t));
@@ -95,7 +95,7 @@ const creatureWords = (words) => [...new Set(words.filter((w) => /^\d+$|^(Goblin
 
     // ---- 2. Both choices, on all three: no private digit, and the same numbers everywhere
     const before = await G(() => Gridwalk.IO.toJSON(Gridwalk.Editor.state.map));
-    const want = { number: { map: '1,2,3,4,5,Goblin 3', tabs: '1,2,3,4,5' }, nothing: { map: '3,Goblin 3', tabs: '3' } };
+    const want = { number: { map: '1,2,3,4,5,Goblin 1,Goblin 2,Goblin 3,Goblin 4,Ogre 5', tabs: '1,2,3,4,5' }, nothing: { map: '3,Goblin 3', tabs: '3' } };
     for (const named of ['number', 'nothing']) {
       const runs = { picture: await exportPicture(named), pages: await printPages(named), standees: await standees(named) };
       for (const [what, run] of Object.entries(runs)) {
@@ -119,6 +119,30 @@ const creatureWords = (words) => [...new Set(words.filter((w) => /^\d+$|^(Goblin
     });
     check('standee and map agree creature by creature, also for "Goblin 0" and "Vault 07"', pairs.every((p) => p.map === p.tabs) && pairs[0].map === 'goblin:3 goblin:1 goblin:2 goblin:4 ogre:5', pairs);
 
+    // with a number, nothing on the picture tells a named creature from the others: every label is a kind and a number
+    const forms = await G(() => Gridwalk.Model.playerView(Gridwalk.Editor.level(), { creatures: true, named: 'number' }).objects.filter((o) => Gridwalk.Model.CATALOG_BY_ID[o.typeId].creature).map((o) => o.props.label));
+    check('with Show a number, a named creature has the same form of label as the others', forms.length === 5 && forms.every((l) => /^(Goblin|Ogre) \d+$/.test(l)), forms);
+
+    // ---- 2b. A private number does not come back through the next creature: a goblin placed by hand, named in its Label field, and a second one placed
+    await G(() => {
+      const { Model: M, Editor } = Gridwalk, map = M.makeMap({ name: 'Lockers', width: 12, height: 9 }), L = map.levels[0];
+      for (let y = 0; y < L.height; y++) for (let x = 0; x < L.width; x++) L.cells[y][x] = M.makeCell('stone');
+      Editor.setMap(map); Editor.pickCatalog('goblin');
+    });
+    const spot = (x, y) => G(([x, y]) => { const v = Gridwalk.Editor.state.view, r = document.getElementById('cv').getBoundingClientRect(); return [r.left + v.ox + (x + 0.5) * v.zoom, r.top + v.oy + (y + 0.5) * v.zoom]; }, [x, y]);
+    await page.waitForTimeout(200);
+    await page.mouse.click(...await spot(3, 3)); await page.waitForTimeout(100);
+    await page.click('#quickTools button[data-tool="select"]'); await page.mouse.click(...await spot(3, 3)); await page.waitForSelector('#prop-label');
+    await page.fill('#prop-label', 'Locker 41'); await page.press('#prop-label', 'Tab');
+    await G(() => { document.activeElement.blur(); Gridwalk.Editor.pickCatalog('goblin'); });
+    await page.mouse.click(...await spot(7, 3)); await page.waitForTimeout(100);
+    const own = await G(() => Gridwalk.Editor.level().objects.map((o) => o.props.label));
+    check('after a goblin named "Locker 41", the next goblin placed is Goblin 1', own.join() === 'Locker 41,Goblin 1', own);
+    const locker = await exportPicture('number');
+    keep('x-handouts-locker', locker);
+    check('and the players see no 41 and no 42', !locker.words.some((w) => /4[12]/.test(w)) && creatureWords(locker.words) === '1,2,Goblin 1,Goblin 2', locker.words);
+    await exportPicture('nothing'); await fixture(); // back to the choice and the map the next part starts from
+
     // ---- 3. One setting, kept in the browser, never in the map
     const kept = await G(() => localStorage.getItem('gridwalk.namedCreatures'));
     const again = { picture: (await exportPicture()).shown, pages: (await printPages()).shown, standees: (await standees()).shown };
@@ -132,6 +156,10 @@ const creatureWords = (words) => [...new Set(words.filter((w) => /^\d+$|^(Goblin
     const dm = await exportPicture(undefined, false);
     for (const label of ['Goblin 3', 'Vault combination 4729', 'Goblin 0', 'Vault 07', 'Safe code 5561', 'Hoard 6612']) check('the DM copy still shows "' + label + '"', dm.words.includes(label), dm.words);
     check('exporting changed nothing in the map', (await G(() => Gridwalk.IO.toJSON(Gridwalk.Editor.state.map))).replace(/"id":"[^"]*"/g, '') === before.replace(/"id":"[^"]*"/g, ''));
+
+    await page.click('#btnFile'); await page.click('#btnStandees'); await page.waitForSelector('#sb-named');
+    check('the standee window says when to print them again', /Print these again if you add, remove or rename creatures\./.test((await page.locator('.modal').innerText()).replace(/\s+/g, ' ')));
+    await closeDialog();
 
     // ---- 5. The dialogs read well: no line that ends in one word
     const runts = () => G(() => {
