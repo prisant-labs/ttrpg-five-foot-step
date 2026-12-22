@@ -1,6 +1,7 @@
 // The frame loop.
 // Part of the Bird's-eye page (src/birdseye/). Lifted from the one-script page prototypes/spike3d/index.html in R1.8 BE1; its code is the same apart from the import and export lines, the shared context S and the lines that S replaces.
 import { S } from "./context.js";
+import { platform } from "../platform/index.js";
 import { $ } from "./page.js";
 import { EYE } from "./data.js";
 import { camera, canvas, renderer, sceneCalls } from "./renderer.js";
@@ -29,6 +30,10 @@ function fitNear() {
   camera.near = near; camera.updateProjectionMatrix(); setDepthScale(near / 0.05);
 }
 export let last = performance.now(), fps = 60, frames = 0;
+/** The editor's Preferences switch "Show speed readings" (gridwalk.readings, off unless set): frames each second, draw calls and triangles under the level's name. */
+const readReadings = () => { try { return JSON.parse(platform.prefs.get("gridwalk.readings")!) === "on"; } catch (e) { return false; } };
+let readings = readReadings();
+platform.prefs.onChangedElsewhere((key) => { if (key === "gridwalk.readings" || key === null) readings = readReadings(); });
 export function frame(now?: Loose) {
   requestAnimationFrame(frame);
   const dt = Math.min(0.05, Math.max(0.001, (now - last) / 1000)); last = now; fps += (1 / dt - fps) * 0.06; frames++;
@@ -51,6 +56,6 @@ export function frame(now?: Loose) {
   updateLights(now / 1000); updateFX(now / 1000); hud(now);
   inkDraw();
   unsettle(); if (lifting && lifting.t === null) lifting.t = 0; // the lift's clock starts after its first frame is drawn (hidden), so the shader compile there costs it nothing
-  if (frames % 12 === 0) { const lv = S.world.levels[state.level], i = renderer.info.render; $("info").textContent = S.world.map.name + "\n" + lv.L.name + " (" + (lv.L.elevation >= 0 ? "+" : "") + lv.L.elevation + " ft)  ·  " + Math.round(fps) + " fps  ·  " + sceneCalls() + " draws  ·  " + Math.round(i.triangles / 1000) + "k tris"; }
+  if (frames % 12 === 0) { const lv = S.world.levels[state.level], i = renderer.info.render; $("info").textContent = S.world.map.name + "\n" + lv.L.name + " (" + (lv.L.elevation >= 0 ? "+" : "") + lv.L.elevation + " ft)" + (readings ? "  ·  " + Math.round(fps) + " fps  ·  " + sceneCalls() + " draws  ·  " + Math.round(i.triangles / 1000) + "k tris" : ""); }
   afterDioramaFrame();
 }

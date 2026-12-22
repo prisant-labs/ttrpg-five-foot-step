@@ -2299,6 +2299,9 @@ const Render2D: Render2DSelf = (() => {
       if (bx + tw > W - 4 * dpr) bx = ex - off - tw;
       if (by < top) by = ey + off;
       bx = clamp(bx, 4 * dpr, Math.max(4 * dpr, W - tw - 4 * dpr)); by = clamp(by, top, Math.max(top, H - th - 4 * dpr));
+      // the zoom buttons cover the lower right corner (scene.safeCorner): a label that would go under them sits just above them
+      const corner = scene.safeCorner;
+      if (corner && corner.w && bx + tw > W - corner.w - 4 * dpr && by + th > H - corner.h - 4 * dpr) by = Math.max(top, H - corner.h - 4 * dpr - th);
       roundPath(c, bx, by, tw, th, 5 * dpr);
       c.fillStyle = sk ? rgba(pal.paper, 0.94) : "rgba(10,13,16,.9)"; c.fill();
       c.lineWidth = 1.5 * dpr; c.strokeStyle = sig; c.stroke();

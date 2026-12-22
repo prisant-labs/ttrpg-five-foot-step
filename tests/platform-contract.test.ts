@@ -631,6 +631,7 @@ const FROZEN_KEYS = [
   "gridwalk.libOpen",
   "gridwalk.newMapStarter",
   "gridwalk.panel",
+  "gridwalk.readings", // Preferences: show speed readings in Walk and Bird's-eye
   "gridwalk.reduceMotion",
   "gridwalk.style",
 ];

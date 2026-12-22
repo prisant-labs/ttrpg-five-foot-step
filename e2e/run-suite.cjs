@@ -73,6 +73,7 @@ const SCRIPTS = [
   'editor-birdseye-path.cjs',
   'editor-earlier-maps.cjs',
   'editor-print.cjs',
+  'editor-small-repairs.cjs',
   // ---- end lane C
 ];
 const toRun = shard ? SCRIPTS.filter((_, i) => i % shard.count === shard.index - 1) : SCRIPTS;

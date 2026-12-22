@@ -10,6 +10,13 @@ All notable changes to this project are recorded here. The format follows [Keep 
 - **Earlier maps.** The browser now keeps every map you work on, not only the last one. Choose **File**, then **Earlier maps…**, or **Earlier maps…** when you pick a setting. You see a picture of each map, its name, its setting and when you last changed it. Click one to open it. The map you had open is kept too.
 - **Remove** on a map in that list deletes it from the browser, after a question. The editor never removes a map you have edited unless you ask. Of the maps you started, pasted or opened from a link and never edited, it keeps the newest 10.
 - Two browser tabs no longer write over each other's maps. If you change the same map in two tabs, you get both versions in the list.
+- **Zoom buttons.** Zoom out, Fit and Zoom in now sit at the lower right of the map. They do what the -, 0 and + keys do.
+- **Show speed readings.** A new switch in Preferences shows drawing figures, such as frames each second, in Walk and in Bird's-eye. It is off unless you turn it on, and the browser remembers it.
+
+### Changed
+
+- Walk and Bird's-eye no longer show speed and drawing figures over the view. Preferences, then Show speed readings, brings them back.
+- In the setting picker, Blank canvas is now one small row above Underground, so every group lines up down the left side.
 
 ### Seeds changed
 
@@ -17,6 +24,11 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ### Fixed
 
+- On a narrow window, the setting's name no longer prints over the map's name at the top. The names stay apart, a long one ends in "…", and resting the pointer on it shows all of it. Every button stays on screen on a window 1000 pixels wide or wider, also at 125 percent zoom. On narrower windows the name "Five Foot Step" and the small picture beside the map's name make room, and then Map, Bird's-eye and Walk show their pictures without the words.
+- On a small window, the category buttons in the setting picker now move the list and light the right category. They stay at the top while you scroll.
+- A few notes in the shortcut list and the Style list no longer end in a line of one word.
+- The brush sizes now read 5 ft, 10 ft and 15 ft. Before, they read as areas, which was wrong: a 5-foot square is 25 square feet.
+- The coloured stripes down the left of the setting groups and pop-up messages are gone. A small coloured dot shows the group or the kind of message.
 - Starting a second map no longer loses the first. Before, the browser had room for one map: after you started a new map and made one change to it, the earlier map was gone.
 - If the browser cannot keep your map, because its storage is full or blocked, a banner says so and what to do. The editor then asks before it opens another map, as it already did when autosave stopped. When storage works, no new question appears.
 - The questions about a pasted map and a share link, and the note where you pick a setting, now say that your open map stays in the browser only when it does.
@@ -25,6 +37,7 @@ All notable changes to this project are recorded here. The format follows [Keep 
 ### For developers
 
 - `Platform` has two new members: `keptMaps` (IndexedDB database `gridwalk-kept-maps` on the web, memory in the desktop stub) and `autosaveMark` (`gridwalk.autosave.kept.v1`, the note that ties the autosave to its kept copy). The rules are in `src/editor/earlier-maps.ts`, which uses no page elements. Saved maps keep schema version 2, and there is no new dependency. The new browser script is `e2e/editor-earlier-maps.cjs`.
+- Speed readings are the browser preference `gridwalk.readings`, which the editor and the Bird's-eye page both read through `src/platform/`. The new browser script is `e2e/editor-small-repairs.cjs`.
 - Every pull request now has a licence check (`scripts/check-licences.mjs`, the third job in `.github/workflows/security.yml`). It fails when an installed package has a licence other than MIT, ISC, BSD or Apache-2.0. The owner approved two more licences for build tools only: MPL-2.0 for `lightningcss` and BlueOak-1.0.0 for `graceful-fs`. Neither tool is in the published editor. The approval covers later versions while the licence stays the same (#231).
 
 ## [0.7.1] - 2026-12-22
