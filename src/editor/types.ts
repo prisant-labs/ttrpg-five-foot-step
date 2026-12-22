@@ -305,7 +305,7 @@ export interface UIApi {
   openImage(title: string, message: string, url: string): void;
   /** onNo: called when the DM says no, by any route (Cancel, Esc, a click outside). */
   confirmBox(title: string, message: string, yes: string, onYes: () => void, loses?: boolean, onNo?: () => void): void;
-  /** Ask before something replaces a map the browser could not keep a copy of (IO.flushAutosave gave false). what starts the sentence: "The shared map". */
+  /** Ask before something replaces a map the browser could not keep a copy of (IO.whenSafe calls its ask). what starts the sentence: "The shared map". */
   askToReplace(what: string, yes: string, onYes: () => void): void;
   /** IO calls this each time its unsaved-changes flag changes. */
   setSaveStatus(text: string, warn?: boolean): void;
@@ -339,6 +339,8 @@ export interface IOApi {
   pickFile(replaceAnyway?: boolean): void;
   /** Write any waiting edit to the autosave now. False when the browser refused it, so the open map's unsaved changes are nowhere but on screen: ask before replacing the map. */
   flushAutosave(force?: boolean): boolean;
+  /** Call this before anything replaces the open map. go runs once the browser has a copy of the DM's changes: at once, or after a short wait for a save on its way. ask runs when it has none. */
+  whenSafe(go: () => void, ask: () => void, force?: boolean): void;
   /** Load a map from JSON text. False (after a toast) when it cannot be read. how: a pasted map is kept from the start, a file from its first edit. */
   loadText(text: string, source?: string, how?: "file" | "pasted"): boolean;
   /** Say how the map on screen came here, right after Editor.setMap: a map that exists nowhere else is kept at once. */

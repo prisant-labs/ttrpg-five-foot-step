@@ -524,7 +524,7 @@ const UI: UISelf = (() => {
     hoverCard.hide(true);
     menuEl = menu; menuAnchor = anchor; menuOpener = opener && opener.tagName === "BUTTON" ? opener : anchor;
     // Focus goes into the menu, so its keys reach it (menuKeys) instead of the editor's shortcuts or the walker.
-    const first = menu.querySelector<HTMLElement>(".setting-card.on") || menu.querySelector<HTMLElement>("button:not([disabled])");
+    const first = menu.querySelector<HTMLElement>(".setting-card.on") || menu.querySelector<HTMLElement>("button:not([disabled]):not([hidden])");
     if (first) first.focus({ preventScroll: true });
   }
   /** Keys while focus is inside an open menu: arrows move between its items, Home and End jump to the ends. Tab, Enter and
@@ -532,7 +532,7 @@ const UI: UISelf = (() => {
       leaving the menu would drop focus on the page, where the next Tab starts Walk. Returns true when it used the key. */
   const MENU_KEYS = new Set(["Tab", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Home", "End", "Enter", " ", "Delete", "Backspace"]);
   function menuKeys(ev: KeyboardEvent) {
-    const k = ev.key, items = [...menuEl!.querySelectorAll<HTMLElement>("button:not([disabled]):not([aria-disabled=\"true\"])")], i = items.indexOf(document.activeElement as HTMLElement);
+    const k = ev.key, items = [...menuEl!.querySelectorAll<HTMLElement>("button:not([disabled]):not([hidden]):not([aria-disabled=\"true\"])")], i = items.indexOf(document.activeElement as HTMLElement);
     if (k === "Tab" && items.length && (ev.shiftKey ? i === 0 : i === items.length - 1)) { items[ev.shiftKey ? items.length - 1 : 0].focus({ preventScroll: true }); return true; }
     if (!items.length || !["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Home", "End"].includes(k)) return false;
     let j = i < 0 ? 0 : i;
@@ -1296,21 +1296,24 @@ const UI: UISelf = (() => {
   }
   /** The earlier maps this browser keeps (earlier-dialog.ts). back: what its Back button reopens. */
   function openEarlier(back?: () => void, replaceAnyway?: boolean) {
-    openEarlierMaps({ h, openModal, closeModal, confirmBox, toast, openMap: (id) => IO.openEarlier(id, replaceAnyway) }, S().styleId, { back });
+    const map = S().map, again = back && (() => { if (!modalOpen() && S().map === map) back(); }); // not over another dialog, or over a map just opened from the list
+    openEarlierMaps({ h, openModal, closeModal, confirmBox, toast, openMap: (id) => IO.openEarlier(id, replaceAnyway) }, S().styleId, { back: again });
   }
   /** Show the two ways to the earlier maps only while there is something to list. */
   function showEarlier() {
     $("btnEarlier").hidden = !Keeper.any();
-    const inPicker = document.getElementById("new-earlier"); if (inPicker) inPicker.hidden = !Keeper.any();
+    const inPicker = document.getElementById("new-earlier"); if (!inPicker) return;
+    inPicker.hidden = !Keeper.any();
+    const row = inPicker.parentElement as HTMLElement; row.hidden = row.children.length === 1 && inPicker.hidden; // an empty row would leave a gap
   }
   /** The New map dialog's line about the open map. It may only promise what is true. */
   function replaceNote(): string {
     const fate = IO.openMapFate();
     return "This replaces the map you have open" + (fate === "kept" ? ". Yours stays in this browser: to go back to it, choose File, then Earlier maps." : fate === "unchanged" ? ", which you have not changed." : ". Save it first if you want to keep it.");
   }
-  function openNewMap(firstRun?: boolean, replaceAnyway?: boolean) {
+  function openNewMap(firstRun?: boolean, replaceAnyway?: boolean, safe?: boolean) {
     // Everything in this dialog replaces the open map. Ask before it opens, not on Create, so an answer never throws away what was typed in it.
-    if (!firstRun && !replaceAnyway && !IO.flushAutosave()) { askToReplace("A new map", "New map anyway", () => openNewMap(false, true)); return; }
+    if (!firstRun && !replaceAnyway && !safe) { IO.whenSafe(() => openNewMap(false, false, true), () => askToReplace("A new map", "New map anyway", () => openNewMap(false, true))); return; }
     let chosen = firstRun ? "dungeon" : getSetting(S().map.settingId).settingId; // the picker offers known settings only
     const name = h("input", { id: "new-name", type: "text", value: "", placeholder: "Untitled map", autocomplete: "off" });
     const width = h("input", { id: "new-width", type: "number", min: 5, max: 100, value: DEFAULT_SIZE }), height = h("input", { id: "new-height", type: "number", min: 5, max: 100, value: DEFAULT_SIZE });
@@ -1448,11 +1451,12 @@ const UI: UISelf = (() => {
           createBtn,
           h("div", { class: "picker-other" },
             h("span", { class: "set-group", text: "Or open" }),
-            auto ? btn("Continue “" + auto.name + "”", () => { closeModal(); IO.restoreAutosave(); }) : null,
+            h("div", { class: "picker-pair" }, auto ? h("button", { class: "btn", type: "button", title: "Continue “" + auto.name + "”", onclick: () => { closeModal(); IO.restoreAutosave(); } }, h("span", { text: "Continue “" + auto.name + "”" })) : null,
+              h("button", { class: "btn", type: "button", id: "new-earlier", text: "Earlier maps…", title: "The maps you worked on before, as pictures", onclick: () => openEarlier(() => openNewMap(firstRun, replaceAnyway), replaceAnyway) })),
             sample,
-            h("div", { class: "picker-pair" }, h("button", { class: "btn", type: "button", id: "new-earlier", hidden: !Keeper.any(), text: "Earlier maps…", title: "The maps you worked on before, as pictures", onclick: () => openEarlier(() => openNewMap(firstRun, replaceAnyway), replaceAnyway) }),
-              btn("Load a file", () => { closeModal(); IO.pickFile(replaceAnyway); }))))),
+            btn("Load a file", () => { closeModal(); IO.pickFile(replaceAnyway); })))),
     ], null, "picker");
+    showEarlier();
     spy();
     void Keeper.refresh(); // another tab may have kept a map since
   }
@@ -1922,8 +1926,7 @@ const UI: UISelf = (() => {
     if (data && data.gridwalkClipboard) { ev.preventDefault(); if (Editor.paste(data as ClipboardPayload)) toast("Pasted."); }
     else if (st.clipboard) { ev.preventDefault(); if (Editor.paste()) toast("Pasted."); }
     else if (data && (Array.isArray(data.levels) || data.level)) { ev.preventDefault(); const load = () => { IO.loadText(text, "the pasted JSON", "pasted"); };
-      if (!IO.flushAutosave()) askToReplace("The pasted map", "Load it anyway", load);
-      else confirmBox("Load the pasted map?", "The clipboard holds a map called “" + String(data.name || "Untitled") + "”. Loading it replaces the map you have open" + ({ kept: ". Yours stays in this browser: to go back to it, choose File, then Earlier maps.", unchanged: ", which you have not changed.", lost: "." })[IO.openMapFate()], "Load it", load);
+      IO.whenSafe(() => confirmBox("Load the pasted map?", "The clipboard holds a map called “" + String(data.name || "Untitled") + "”. Loading it replaces the map you have open" + ({ kept: ". Yours stays in this browser: to go back to it, choose File, then Earlier maps.", unchanged: ", which you have not changed.", lost: "." })[IO.openMapFate()], "Load it", load), () => askToReplace("The pasted map", "Load it anyway", load));
     }
   }
 

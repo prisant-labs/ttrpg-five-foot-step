@@ -1,6 +1,6 @@
 // The earlier maps: starting a second map must not lose the first. Drives the page with real clicks and keys against the real localStorage and
 // IndexedDB: the owner's case (first map edited, and untouched), reload and Continue, two tabs, an autosave left by 0.7.1, storage that is full, blocked,
-// slow or refuses later (for the autosave slot and for the kept maps separately), the list's Remove, and the limit on untouched maps.
+// slow, cleared, or refuses later (for the autosave slot and for the kept maps separately), the list's Remove, and the limit on untouched maps.
 // The rules themselves are tested without a browser in tests/earlier-maps.test.ts.
 // Run `npm run build` first. Prints PASS/FAIL lines and exits non-zero on any failure. E2E_BROWSER picks chromium (default), firefox or webkit.
 // EARLIER_SHOTS names a folder for the screenshots (default e2e/out). EARLIER_ONLY runs the checks whose name matches this pattern.
@@ -108,6 +108,8 @@ function switches(start) {
     const recorded = (page) => until(async () => { const doc = await now(page); return (await stored(page)).some((m) => m.doc === doc); });
     const dialog = (page) => ev(page, () => { const r = document.getElementById('modalRoot'); return { title: r.hidden ? '' : (r.querySelector('h1') || {}).textContent, text: r.hidden ? '' : r.innerText, focus: (document.activeElement || {}).textContent }; });
     const banner = (page) => ev(page, () => [...document.querySelectorAll('.toast')].map((e) => e.textContent).join(' | '));
+    /** Short messages show on the status bar for four seconds. */
+    const flash = (page) => ev(page, () => document.getElementById('status').textContent);
     const status = (page) => ev(page, () => document.getElementById('stSave').textContent);
     async function cards(page) {
       await page.waitForFunction(() => document.querySelector('.kept-card') || /There are no/.test((document.querySelector('.kept-none') || {}).textContent || ''));
@@ -170,7 +172,16 @@ function switches(start) {
       for (let i = 0; i < 3; i++) { await drawRoom(one, i * 60); await recorded(one); await drawRoom(two, i * 60); await recorded(two); }
       const all = await stored(one), l = await now(one), r = await now(two);
       report('3. Two tabs with two maps keep two records, each with its own last edit', all.length === 2 && all.some((m) => m.doc === l) && all.some((m) => m.doc === r), all.map((m) => [m.name, m.rev]));
-      await saved(two);
+      // The two notes about the autosave arrive one after the other: give this tab the text first and the note later.
+      await saved(one); await saved(two);
+      const slotWas = await slot(two), noteKey = 'gridwalk.autosave.kept.v1', note = await ev(two, (k) => localStorage.getItem(k), noteKey);
+      await ev(one, ([k, n]) => { localStorage.setItem(n, localStorage.getItem(n).replace(/"check":"[^"]*"/, '"check":"late"')); }, [SLOT, noteKey]);
+      await ev(one, () => Gridwalk.Editor.setProp(null, 'name', 'Left')); await drawRoom(one, 200); await ev(one, () => { Gridwalk.IO.flushAutosave(); });
+      await ev(one, ([k, v]) => localStorage.setItem(k, v), [noteKey, note]);
+      await pause(1200);
+      const pair = await stored(one);
+      report('3. A tab that reads the autosave before its note arrives makes no second copy', slotWas !== null && pair.length === 2, pair.map((m) => [m.id, m.name, m.rev]));
+      await saved(two); await drawRoom(two, 220); await saved(two); await recorded(two);
       const three = await tab(ctx); await three.click('#modalRoot button:has-text("Continue")'); await closed(three);
       await drawRoom(three, -120); await recorded(three); await drawRoom(two, -180); await recorded(two);
       const after = await stored(one), a = await now(two), b = await now(three);
@@ -295,7 +306,7 @@ function switches(start) {
       report('9. The first map keeps the autosave, and the second does not write over it', (await slot(page)) === first, await slotName(page));
       report('9. The DM hears that the open map is not kept either', /still keeping “First”/.test(await banner(page)) && /autosave is not working/.test(await status(page)), [await banner(page), await status(page)]);
       const list = await fromMenu(page);
-      report('9. The first map is in the list, marked as not stored', list.some((c) => c.name === 'First' && /Only until you close this page/.test(c.text)), list);
+      report('9. The first map is in the list, marked as only in the autosave, because a reload would still offer it', list.some((c) => c.name === 'First' && /Only in the autosave/.test(c.text)), list);
       await page.click(card('First') + ' .kept-open');
       await until(async () => (await dialog(page)).title !== 'Earlier maps');
       report('9. Opening it asks first, because the open map has changes that are kept nowhere', isQuestion(await dialog(page)), await dialog(page));
@@ -317,11 +328,13 @@ function switches(start) {
       report('10. Remove asks, with the keyboard on Cancel', q.title === 'Remove “Go away”?' && q.focus === 'Cancel', q);
       await page.keyboard.press('Enter'); await listed(page);
       const back = await cards(page);
-      report('10. Enter keeps the map, and the list comes back with the keyboard on that map', back.length === 3 && /^Go away/.test((await dialog(page)).focus), (await dialog(page)).focus);
-      await page.click(card('Go away') + ' .kept-remove'); await page.keyboard.press('Escape');
-      report('10. Esc keeps it too, and goes back to the list', await listed(page) && (await cards(page)).length === 3);
+      const place = () => ev(page, () => { const a = document.activeElement, c = a.closest('.kept-card'); return (c ? c.querySelector('strong').textContent : '') + ' ' + a.className; });
+      report('10. Enter keeps the map, and the list comes back with the keyboard on the same Remove', back.length === 3 && /^Go away .*kept-remove/.test(await place()), await place());
+      await page.keyboard.press('Enter'); await page.keyboard.press('Escape');
+      report('10. Esc keeps it too, and goes back to the same place', await listed(page) && (await cards(page)).length === 3 && /^Go away .*kept-remove/.test(await place()), await place());
       await page.click(card('Go away') + ' .kept-remove'); await answer(page, 'Remove'); await listed(page);
       report('10. Yes removes that map and no other', (await cards(page)).map((c) => c.name).join() === 'Open one,Stay' && (await names(page)).join() === 'Open one,Stay', await cards(page));
+      report('10. The keyboard is on the map that took its place, not at the top of the list', /^Stay kept-open/.test(await place()), await place());
       await E2E.reloadEditor(page); await page.waitForSelector('#new-earlier:visible'); await pause(300);
       report('10. It does not come back through Continue or at the next start', !/Go away/.test((await dialog(page)).text) && !(await names(page)).includes('Go away'), await names(page));
     });
@@ -397,7 +410,16 @@ function switches(start) {
       }
       await E2E.reloadEditor(page); await page.waitForSelector('#new-earlier:visible');
       await page.click('#new-earlier'); await cards(page); await answer(page, 'Back');
-      report('14. Back in the list goes back to the picker it was opened from', (await dialog(page)).title === 'Pick a setting', (await dialog(page)).title);
+      report('14. Back in the list goes back to the picker it was opened from', await until(async () => (await dialog(page)).title === 'Pick a setting', 1500), (await dialog(page)).title);
+      await page.click('#new-earlier'); await cards(page); await page.keyboard.press('Escape');
+      report('14. Esc goes back to that picker too', await until(async () => (await dialog(page)).title === 'Pick a setting', 1500), (await dialog(page)).title);
+      await page.click('#new-earlier'); await cards(page); await page.click(card('Cellar') + ' .kept-open'); await closed(page); await pause(200);
+      report('14. Opening a map from there does not bring the picker back', (await openName(page)) === 'Cellar' && (await dialog(page)).title === '', await dialog(page));
+      await ev(page, () => Gridwalk.Editor.setProp(null, 'name', 'The Lost Library of Saint Orrin')); await saved(page);
+      await page.setViewportSize({ width: 1000, height: 700 }); await E2E.reloadEditor(page); await page.waitForSelector('#new-earlier:visible');
+      const at = await ev(page, () => { const box = document.querySelector('.picker-side').getBoundingClientRect(); return [...document.querySelectorAll('.picker-pair .btn')].map((b) => { const r = b.getBoundingClientRect(); return { text: b.textContent, bottom: Math.round(r.bottom), side: Math.round(box.bottom), in: r.bottom <= box.bottom && r.height < 60 && r.right <= box.right + 0.5 && b.scrollWidth <= b.clientWidth + 1 }; }); });
+      report('14. In a window of 1000 by 700, Continue and Earlier maps are both in view without scrolling', at.length === 2 && at.every((b) => b.in), at);
+      await shot('start-1000');
       await page.setViewportSize({ width: 1440, height: 900 });
       const doc = await ev(page, () => Gridwalk.IO.toJSON(Gridwalk.Generators.sample('dungeon')));
       await plant(page, Array.from({ length: 100 }, (_, i) => ({ id: 'many' + i, name: 'Many ' + i, settingId: 'dungeon', rev: 1, changedAt: 1000 + i, untouched: false, doc })));
@@ -408,6 +430,107 @@ function switches(start) {
       report('14. With 106 maps only the pictures in view are drawn', list.length === 106 && first >= 6 && first < 40, { cards: list.length, first });
       await ev(page, () => { const g = document.querySelector('.kept-grid'); g.scrollTop = g.scrollHeight; });
       report('14. Scrolling draws the ones that come into view', await until(() => ev(page, () => [...document.querySelectorAll('.kept-card canvas')].pop().width > 1)), await drawn());
+    });
+
+    add('15. A second map that is only on screen, with a slow store', async () => {
+      const ctx = await context(), page = await tab(ctx);
+      await create(page, 'One'); await recorded(page);
+      await sw(page, { db: 'slow' }); await drawRoom(page); await saved(page);
+      await newMap(page); await create(page, 'Two');
+      for (let i = 0; i < 3; i++) await drawRoom(page, i * 60);
+      const two = await now(page), asked = Date.now();
+      await newMap(page);
+      await until(async () => (await dialog(page)).title !== '', 5000);
+      report('15. New map asks before it replaces a map that is kept nowhere yet, after a bounded wait', isQuestion(await dialog(page)) && Date.now() - asked < 4000, [await dialog(page), Date.now() - asked]);
+      await page.keyboard.press('Enter');
+      report('15. Enter keeps it on screen', (await openName(page)) === 'Two' && (await now(page)) === two, await openName(page));
+      await sw(page, { db: '' }); await recorded(page); await saved(page);
+      await newMap(page); await until(async () => (await dialog(page)).title !== '');
+      report('15. Once the browser has it, New map opens at once and says so', (await dialog(page)).title === 'Pick a setting' && /Yours stays in this browser/.test(await page.locator('.picker-warn').innerText()), (await dialog(page)).title);
+      // The same, but the save lands while the editor waits for it.
+      await create(page, 'Three'); await recorded(page); await sw(page, { db: 'slow' }); await drawRoom(page); await saved(page); await newMap(page);
+      await create(page, 'Four'); await drawRoom(page); const four = await now(page);
+      await newMap(page); await pause(100);
+      report('15. While the save is on its way, nothing is replaced', (await openName(page)) === 'Four' && (await dialog(page)).title === '', await dialog(page));
+      await sw(page, { db: '' }); await until(async () => (await dialog(page)).title !== '');
+      const safe = (await slot(page)) === four || (await stored(page)).some((m) => m.doc === four); // the autosave is enough: it holds this map until the store does
+      report('15. A save that lands in that time needs no question', (await dialog(page)).title === 'Pick a setting' && safe, [(await dialog(page)).title, safe]);
+    });
+
+    add('16. The map on screen is removed or cleared elsewhere', async () => {
+      for (const how of ['removed in another tab', 'storage cleared', 'only the kept maps deleted']) {
+        const ctx = await context(), page = await tab(ctx);
+        await create(page, 'Shared'); await drawRoom(page); await saved(page); await recorded(page);
+        const doc = await now(page);
+        if (how === 'removed in another tab') {
+          const other = await tab(ctx); await create(other, 'Other'); await recorded(other);
+          await fromMenu(other); await other.click(card('Shared') + ' .kept-remove'); await answer(other, 'Remove'); await until(async () => !(await names(other)).includes('Shared'));
+        } else {
+          await ev(page, (n) => new Promise((done) => { const q = indexedDB.deleteDatabase(n); q.onsuccess = q.onerror = () => done(); }), DB);
+          if (how === 'storage cleared') await ev(page, () => localStorage.clear());
+        }
+        await newMap(page); await create(page, 'Next'); await drawRoom(page); await saved(page); await recorded(page);
+        const all = await stored(page);
+        report('16. ' + how + ': the open map is saved again before the next one takes its place', all.filter((m) => m.name === 'Shared' && m.doc === doc).length === 1 && all.some((m) => m.name === 'Next'), await names(page));
+        await ctx.close();
+      }
+    });
+
+    add('17. Blocked storage: back to the map after "New map anyway"', async () => {
+      const page = await fresh({ blocked: true });
+      await create(page, 'Mine'); await drawRoom(page); await saved(page);
+      const mine = await now(page);
+      await newMap(page); await answer(page, 'New map anyway'); await page.click('#modalRoot button:has-text("Continue")'); await closed(page);
+      await newMap(page); if (isQuestion(await dialog(page))) await answer(page, 'New map anyway');
+      else { await create(page, 'Next'); await drawRoom(page); await pause(1300); }
+      report('17. The map the DM went back to keeps the autosave', (await slot(page)) === mine, await slotName(page));
+    });
+
+    add('18. A map the store refused, opened again from the list', async () => {
+      const page = await fresh();
+      await create(page, 'First'); await recorded(page);
+      await sw(page, { db: 'full' }); await drawRoom(page); await saved(page); await pause(200);
+      await newMap(page); await answer(page, 'New map anyway'); await page.keyboard.press('Escape'); // First stays, and is let go
+      await page.waitForFunction(() => document.getElementById('modalRoot').hidden);
+      await drawRoom(page, 60); await saved(page); // the answer no longer counts
+      await sw(page, { db: 'slow' }); await newMap(page); if (isQuestion(await dialog(page))) await answer(page, 'New map anyway');
+      await create(page, 'Second'); await drawRoom(page);
+      const second = await now(page);
+      await newMap(page); await until(async () => (await dialog(page)).title !== ''); await answer(page, 'New map anyway'); await create(page, 'Third');
+      await sw(page, { db: 'full' }); await pause(400);
+      await fromMenu(page); await page.click(card('Second') + ' .kept-open'); await page.waitForFunction(() => Gridwalk.Editor.state.map.name === 'Second');
+      report('18. The status bar says that it has unsaved changes', (await now(page)) === second && /^Unsaved changes/.test(await status(page)) && (await ev(page, () => Gridwalk.IO.isDirty())), await status(page));
+      await newMap(page); await until(async () => (await dialog(page)).title !== '');
+      report('18. New map asks before it replaces it', isQuestion(await dialog(page)), await dialog(page));
+    });
+
+    add('19. A store that worked before and is blocked after a reload', async () => {
+      const page = await fresh();
+      await create(page, 'Alpha'); await drawRoom(page); await saved(page); await recorded(page);
+      const alpha = await now(page);
+      await ev(page, () => sessionStorage.setItem('sw', '{"blocked":true}')); await E2E.reloadEditor(page);
+      await create(page, 'Bravo'); await drawRoom(page); await until(async () => (await banner(page)) !== '');
+      report('19. The map in the autosave is not given up, and the banner names it and both ways out', (await slot(page)) === alpha && /still keeping “Alpha”\. Save this map to a file .* remove “Alpha”\.$/.test(await banner(page)), [await slotName(page), await banner(page)]);
+      await page.click('.toast');
+      const list = await fromMenu(page);
+      report('19. Its card says where it is', list.some((c) => c.name === 'Alpha' && /Only in the autosave/.test(c.text)), list);
+      await page.click(card('Alpha') + ' .kept-remove'); await answer(page, 'Remove');
+      report('19. Remove works as the banner says, and tells the truth', await until(async () => /Removed “Alpha”\. A stored copy may come back once this browser stops blocking storage\./.test(await flash(page))), await flash(page));
+      report('19. The open map then gets the autosave', await until(async () => (await slotName(page)) === 'Bravo') && await until(async () => !/not working/.test(await status(page))), [await slotName(page), await status(page)]);
+    });
+
+    add('20. A share link opened at start', async () => {
+      for (const blocked of [false, true]) {
+        const ctx = await context(), page = await tab(ctx), say = blocked ? ' (storage blocked since)' : '';
+        const hash = await ev(page, () => '#' + Gridwalk.Generators.encodeLink({ settingId: 'dungeon', seed: 'linked', width: 30, height: 20, levels: 1, density: 'normal', hazards: 'normal' }));
+        await create(page, 'Tonight'); await drawRoom(page); await saved(page); await recorded(page);
+        if (blocked) await ev(page, () => sessionStorage.setItem('sw', '{"blocked":true}'));
+        const url = page.url().split('#')[0]; await page.goto('about:blank'); await page.goto(url + hash); await E2E.ready(page);
+        const said = await until(async () => { const t = await flash(page); return /Opened the shared map/.test(t) && t; });
+        report('20. The notice says the previous map is under Earlier maps' + say, /Your previous map is still available: choose File, then Earlier maps\./.test(said), said);
+        await drawRoom(page); await pause(1300);
+        report('20. It is there, also after the shared map was edited' + say, (await fromMenu(page)).some((c) => c.name === 'Tonight'), await dialog(page));
+      }
     });
 
     const only = process.env.EARLIER_ONLY ? new RegExp(process.env.EARLIER_ONLY) : null;

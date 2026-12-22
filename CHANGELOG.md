@@ -7,7 +7,7 @@ All notable changes to this project are recorded here. The format follows [Keep 
 ### Added
 
 - **Earlier maps.** The browser now keeps every map you work on, not only the last one. Choose **File**, then **Earlier maps…**, or **Earlier maps…** when you pick a setting. You see a picture of each map, its name, its setting and when you last changed it. Click one to open it. The map you had open is kept too.
-- **Remove** on a map in that list deletes it from the browser, after a question. The editor never deletes a map you have edited by itself. Of the maps you started, pasted or opened from a link and never edited, it keeps the newest 10.
+- **Remove** on a map in that list deletes it from the browser, after a question. The editor never removes a map you have edited unless you ask. Of the maps you started, pasted or opened from a link and never edited, it keeps the newest 10.
 - Two browser tabs no longer write over each other's maps. If you change the same map in two tabs, you get both versions in the list.
 
 ### Seeds changed

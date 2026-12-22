@@ -475,9 +475,12 @@ kbd { font: 10px/1 var(--font-mono); color: var(--muted); }
 .kept-now { color: var(--brass); font-weight: 600; padding: 4px 0; }
 .modal .kept-remove { padding: 3px 9px; background: none; }
 .picker-other { display: grid; gap: 8px; margin-top: auto; padding-top: 12px; border-top: 1px solid var(--line); }
-.picker-pair { display: flex; gap: 8px; } /* one line for two buttons, so Load a file stays in view on a short window */
-.picker-pair .btn { flex: 1; }
-.modal .picker-pair .btn { padding-left: 6px; padding-right: 6px; }
+/* The two ways back share the first line, so both stay in view on a short window. */
+.picker-pair { display: flex; gap: 8px; }
+.picker-pair .btn { flex: 1; min-width: 0; overflow-wrap: anywhere; text-wrap: balance; }
+.picker-pair .btn span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; } /* a long name is cut; the tooltip has all of it */
+.modal .picker-pair #new-earlier:not(:only-child) { flex: none; padding-left: 9px; padding-right: 9px; }
+@media (max-height: 760px) { .picker-side { gap: 8px; } .picker-other { padding-top: 6px; } }
 @media (max-width: 900px), (orientation: portrait) {
   .modal.picker { height: auto; max-height: 100%; display: block; overflow-y: auto; }
   .picker-body { grid-template-columns: 1fr; }

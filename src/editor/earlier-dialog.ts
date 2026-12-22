@@ -21,8 +21,9 @@ interface DialogKit {
   /** Open a kept map in the editor. */
   openMap(id: string): Promise<void>;
 }
-/** back: reopen the dialog this one was opened from. focus: put the keyboard on this card, or on the first when it is gone. */
-interface DialogOptions { back?: () => void; focus?: string | null }
+/** back: reopen the dialog this one was opened from, unless a map was opened or another dialog is up. focus: the place in the list to put the keyboard on
+    again, on that card's Remove button or on its picture. */
+interface DialogOptions { back?: () => void; focus?: { at: number; remove: boolean } }
 
 const PICTURE = { w: 440, h: 248 };
 
@@ -42,14 +43,15 @@ function drawPicture(cv: HTMLCanvasElement, map: GridMap, styleId: string) {
 function openEarlierMaps(kit: DialogKit, styleId: string, o: DialogOptions = {}): void {
   const { h } = kit, trouble = Keeper.failing();
   const grid = h("div", { class: "kept-grid" }, h("p", { class: "kept-none", text: "Looking for your maps…" }));
-  const close = h("button", { class: "btn", type: "button", text: o.back ? "Back" : "Close", onclick: () => { kit.closeModal(); if (o.back) o.back(); } });
+  let back = o.back; // every way out of the list goes back, except a click on the map that is already open
+  const close = h("button", { class: "btn", type: "button", text: back ? "Back" : "Close", onclick: () => { kit.closeModal(); } });
   kit.openModal([
     h("div", { class: "kept-head" }, h("h1", { text: "Earlier maps" }),
       h("p", { text: trouble === "full" ? "This browser's storage is full, so it cannot keep any more maps. Remove the ones you no longer need. To keep one, open it and save it to a file first."
         : trouble ? "This browser is blocking storage, so it is not keeping your maps. Open each map you need and save it to a file."
         : "This browser keeps the maps you work on, newest first. Click one to open it. To use a map on another computer, save it to a file." })),
     grid, h("div", { class: "foot" }, close),
-  ], null, "kept");
+  ], () => { if (back) setTimeout(back, 0); }, "kept");
 
   const waiting = new Map<HTMLElement, () => Promise<void>>();
   let drawing = false;
@@ -72,22 +74,22 @@ function openEarlierMaps(kit: DialogKit, styleId: string, o: DialogOptions = {})
     if (!grid.isConnected) return;
     if (!maps.length) { grid.replaceChildren(h("p", { class: "kept-none", text: "There are no earlier maps in this browser." })); return; }
     const openId = Keeper.openId(), now = Date.now();
-    grid.replaceChildren(...maps.map((m) => {
+    grid.replaceChildren(...maps.map((m, at) => {
       const isOpen = m.id === openId, name = m.name || "Untitled map", setting = SETTING_BY_ID[m.settingId] ? SETTING_BY_ID[m.settingId].name : "Unknown setting";
       const cv = h("canvas", { width: 1, height: 1, "aria-hidden": "true" });
-      const when = m.unsaved && !isOpen ? "Only until you close this page" : (m.untouched ? "Not edited, made " : "Changed ") + changedWords(m.changedAt, now);
+      const when = m.unsaved && !isOpen ? (m.inSlot ? "Only in the autosave" : "Only until you close this page") : (m.untouched ? "Not edited, made " : "Changed ") + changedWords(m.changedAt, now);
       const small = h("small", { text: when });
       const pick = h("button", { type: "button", class: "kept-open", title: isOpen ? "This is the map you have open" : "Open " + name, onclick: async () => {
-        if (isOpen) { kit.closeModal(); return; }
+        if (isOpen) { back = undefined; kit.closeModal(); return; }
         if (opening) return;
         opening = true;
         try { await kit.openMap(m.id); } finally { opening = false; }
       } }, cv, h("strong", { text: name }), h("span", { class: "kept-setting", text: setting }), small);
       const last = isOpen ? h("span", { class: "kept-now", text: "Open now" }) : h("button", { type: "button", class: "btn small kept-remove", text: "Remove…", "aria-label": "Remove " + name, onclick: () => {
-        const again = (focus: string | null) => openEarlierMaps(kit, styleId, { back: o.back, focus });
+        const again = (remove: boolean) => openEarlierMaps(kit, styleId, { back: o.back, focus: { at, remove } });
         kit.confirmBox("Remove “" + name + "”?", "This deletes the map from this browser, and it cannot be brought back. A file you saved it to is not touched. To keep a copy, choose Cancel, open the map and save it to a file.", "Remove", () => {
-          Keeper.remove(m.id).then(() => { kit.toast("Removed “" + name + "”."); again(null); }, () => { kit.toast("This browser could not remove “" + name + "”. Try again, or reload the page.", "error"); again(m.id); });
-        }, true, () => again(m.id));
+          Keeper.remove(m.id).then((gone) => { kit.toast("Removed “" + name + "”." + (gone === "slot" ? " A stored copy may come back once this browser stops blocking storage." : "")); again(false); }, () => { kit.toast("This browser could not remove “" + name + "”. Try again, or reload the page.", "error"); again(true); });
+        }, true, () => again(true));
       } });
       const card = h("div", { class: "kept-card" + (isOpen ? " on" : ""), "data-kept": m.id }, pick, last);
       waiting.set(card, async () => {
@@ -98,9 +100,9 @@ function openEarlierMaps(kit: DialogKit, styleId: string, o: DialogOptions = {})
       });
       return card;
     }));
-    const cards = [...grid.querySelectorAll<HTMLElement>(".kept-card")], at = cards.find((c) => c.dataset.kept === o.focus) || cards[0];
+    const cards = [...grid.querySelectorAll<HTMLElement>(".kept-card")], at = cards[Math.min(o.focus ? o.focus.at : 0, cards.length - 1)]; // after a removal, the next card has its place
     const active = document.activeElement;
-    if (!active || active === document.body || active === close) { at.querySelector<HTMLElement>(".kept-open")!.focus({ preventScroll: true }); at.scrollIntoView({ block: "nearest" }); }
+    if (!active || active === document.body || active === close) { (o.focus && o.focus.remove && at.querySelector<HTMLElement>(".kept-remove") || at.querySelector<HTMLElement>(".kept-open")!).focus({ preventScroll: true }); at.scrollIntoView({ block: "nearest" }); }
     void drawNext();
   });
 }

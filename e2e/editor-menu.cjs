@@ -662,6 +662,16 @@ let viewer3d = STUB_3D;
   check('the File menu takes focus, and ArrowDown moves to its next item', !!fileFirst && (await focused()) !== fileFirst, [fileFirst, await focused()]);
   await page.keyboard.press('Escape');
   check('arrows inside the File menu do not nudge the selection', (await objPos()) === posBefore);
+  { // On a first visit nothing is kept, so Earlier maps is hidden. The arrows must step over it, both ways.
+    const first = await browser.newContext(), p = await first.newPage();
+    await E2E.openEditor(p); await p.keyboard.press('Escape'); await p.click('#btnFile'); await p.waitForTimeout(100);
+    const at = () => p.evaluate(() => document.activeElement.id), down = [await at()], up = [];
+    for (let i = 0; i < 5; i++) { await p.keyboard.press('ArrowDown'); down.push(await at()); }
+    for (let i = 0; i < 5; i++) { await p.keyboard.press('ArrowUp'); up.push(await at()); }
+    const all = await p.evaluate(() => [...document.querySelectorAll('#fileMenu .mi')].filter((b) => b.offsetParent).map((b) => b.id));
+    check('with nothing kept, the arrows reach every item of the File menu, down and up', !all.includes('btnEarlier') && all.length === 6 && JSON.stringify(down) === JSON.stringify(all) && JSON.stringify(up) === JSON.stringify(all.slice(0, 5).reverse()), [all, down, up]);
+    await first.close();
+  }
   await page.click('#btnSettingPart'); await page.waitForTimeout(150);
   const gridWas = await G(() => Gridwalk.Editor.state.showGrid);
   await page.keyboard.press('g'); await page.waitForTimeout(80);
