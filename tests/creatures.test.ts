@@ -104,10 +104,10 @@ describe("Player copy and creatures", () => {
     expect(playerView(level(), {}).objects.map((o) => o.typeId)).toEqual(["chest"]);
     expect(playerView(level(), { creatures: false }).objects.map((o) => o.typeId)).toEqual(["chest"]);
   });
-  it("keeps them when asked, with an automatic label whole, a written label cut to its number, and every other label blank", () => {
+  it("keeps them when asked, with an automatic label whole, a new number for a named creature, and every other label blank", () => {
     const P = playerView(level(), { creatures: true });
     expect(P.objects.map((o) => o.typeId)).toEqual(["goblin", "goblin", "goblin", "goblin", "chest"]);
-    expect(P.objects.map((o) => o.props.label)).toEqual(["Goblin 3", "7", "", "", ""]);
+    expect(P.objects.map((o) => o.props.label)).toEqual(["Goblin 3", "1", "2", "", ""]);
   });
   it("still drops dmOnly objects when creatures are kept", () => {
     const L = level(); L.objects.push(makeObject("monster_spawn", 5, 0), makeObject("boss", 6, 0));

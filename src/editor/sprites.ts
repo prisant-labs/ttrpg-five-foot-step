@@ -405,7 +405,8 @@ const SPRITES: Record<string, TexFn> = {
 /* Creatures (#37): the body shape's drawing from Render2D.kit.FIGS, drawn on the 64-unit grid T like every sprite, so it is correct at 64 and 128 px.
    The drawing is squeezed across by a = height / width of the billboard (see sprite3d.w), so that stretching the square texture to the billboard gives it back its true
    proportions; a figure must stay within +-32 / a units of the centre line. A flyer hovers, so it skips the ground contact. */
-const spritePainter = (c: Ctx): Painter => ({
+const spritePainter = (c: Ctx, paper?: boolean): Painter => ({
+  paper,
   box: (x, y, w, h, k, f) => kBox(c, x, y, w, h, k, f),
   cyl: (x, y, w, h, k) => kb(c, 2, x, y, w, h, k, () => KIT.roundPath(c, x, y, w, h, Math.min(w, h) / 2), 0.97, 0.24),
   orb: (x, y, r, k) => kOrb(c, x, y, r, k),
@@ -418,11 +419,16 @@ const spritePainter = (c: Ctx): Painter => ({
   },
   dot: (x, y, r, k) => orb(c, x, y, r, k),
 });
-for (const e of CATALOG) if (e.creature) SPRITES[e.typeId] = (c) => {
-  const a = e.sprite3d.height * WALL_H / e.sprite3d.w!; // a creature's sprite3d always has w
-  c.save(); c.translate(T / 2, 0); c.scale(a, 1);
-  KIT.FIGS[e.creature!.shape](spritePainter(c), e.creature!); // the loop only reaches entries that have a creature
-  c.restore(); if (e.creature!.shape !== "flyer") kGround(c);
-};
+/** The creature drawings as a paper standee takes them: without the marks that would sit on its fold line. */
+const PAPER_SPRITES: Record<string, TexFn> = {};
+for (const e of CATALOG) if (e.creature) {
+  const draw = (paper: boolean): TexFn => (c) => {
+    const a = e.sprite3d.height * WALL_H / e.sprite3d.w!; // a creature's sprite3d always has w
+    c.save(); c.translate(T / 2, 0); c.scale(a, 1);
+    KIT.FIGS[e.creature!.shape](spritePainter(c, paper), e.creature!); // the loop only reaches entries that have a creature
+    c.restore(); if (e.creature!.shape !== "flyer") kGround(c);
+  };
+  SPRITES[e.typeId] = draw(false); PAPER_SPRITES[e.typeId] = draw(true);
+}
 
-export { SPRITES, pg };
+export { SPRITES, PAPER_SPRITES, pg };

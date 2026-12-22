@@ -629,6 +629,7 @@ const FROZEN_KEYS = [
   "gridwalk.handoff3d",
   "gridwalk.levels3d",
   "gridwalk.libOpen",
+  "gridwalk.namedCreatures", // what a Player copy and the standees show for a creature the DM named
   "gridwalk.newMapStarter",
   "gridwalk.panel",
   "gridwalk.readings", // Preferences: show speed readings in Walk and Bird's-eye

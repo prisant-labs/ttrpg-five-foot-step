@@ -9,7 +9,7 @@ import type { Painter, RaycasterApi, WalkStart } from "./types";
 import type { Ctx, KName, Prepared, Rand, Tex, TexFn, TexSet } from "./fp-shared";
 import { BLOCKS, E_ARCH, E_BARRED, E_CURTAIN, E_DOUBLE, E_IRON, E_LOCKED, E_OPEN, E_PORT, E_SECRET, E_SLIT, E_STAINED, E_WALL, E_WINDOW, E_WOOD, FIRE, FLICKER, FOV, IS_DOOR, RADIUS, RES, RIPPLE_IDS, RIPPLE_N, T, WALL_H, mixc } from "./fp-shared";
 import { P, W, H, anims, animOpen, animP, applyLight, fade, leafNear, leafPx, lv, reduceMotion, render, allocFrame, setClockPin, setCtx, setFade, setFocal, setLv, setReduceMotionOn, setRipplePin, setTNow, setViewSize } from "./fp-render";
-import { SPRITES, pg } from "./sprites";
+import { PAPER_SPRITES, SPRITES, pg } from "./sprites";
 
 /** The options a texture generator reads. GEN_OF and FLOOR_OF hold them as literals, and each generator reads the few it knows. */
 interface GenOpts { rows?: number; cols?: number; offset?: number; band?: number; moss?: number; h?: number; beams?: number; n?: number; s?: number; d?: string; peb?: number; pr?: number; gn?: number; bed?: number; soil?: number; inlay?: string; rough?: number }
@@ -1302,7 +1302,7 @@ const Raycaster: RaycasterSelf = (() => {
   function spriteCanvas(typeId: string, size?: number) { const S = size || T, cv = document.createElement("canvas"); cv.width = cv.height = S; cv.getContext("2d")!.putImageData(new ImageData(new Uint8ClampedArray(spriteFor(SPRITES[typeId] ? typeId : "unknown", S).buffer.slice(0)), S, S), 0, 0); return cv; }
   /** A sprite drawn fresh into a context, pw by ph pixels from its top left (the standee sheet, #37). The texture is square and a creature's drawing is squeezed across it
       (see sprite3d.w), so width and height scale apart: the panel's own shape undoes the squeeze. Nothing is cached. */
-  function drawSprite(c: Ctx, typeId: string, pw: number, ph: number) { c.save(); c.scale(pw / T, ph / T); (SPRITES[typeId] || SPRITES.unknown)(c, null); c.restore(); }
+  function drawSprite(c: Ctx, typeId: string, pw: number, ph: number) { c.save(); c.scale(pw / T, ph / T); (PAPER_SPRITES[typeId] || SPRITES[typeId] || SPRITES.unknown)(c, null); c.restore(); }
   /** Reduce motion on: flicker holds at its mean and doors snap. The UI calls this at start-up and when the setting changes. */
   function setReduceMotion(on: boolean) { setReduceMotionOn(!!on); if (reduceMotion) anims.length = 0; if (lv) { lv.isStatic = false; applyLight(lv); } }
   /** First-person detail: "normal" (today's four steps) or "high". opts.adapt (default true) lets the step follow the frame cost; opts.rows pins an

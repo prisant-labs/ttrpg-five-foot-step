@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CATALOG, CATALOG_BY_ID, Generators, SETTINGS, getEdge, makeCell, makeLevel, makeMap, makeObject, migrate, playerView, roundTripOk, serialize, setEdge, type GridMap, type Level } from "../src/core";
+import { CATALOG, CATALOG_BY_ID, Generators, SETTINGS, getEdge, creatureLabel, makeCell, makeLevel, makeMap, makeObject, migrate, playerView, publicNumbers, roundTripOk, serialize, setEdge, type GridMap, type Level } from "../src/core";
 
 const json = (m: GridMap) => JSON.stringify(serialize(m));
 const withLevel = (m: GridMap, i: number, L: Level): GridMap => ({ ...m, levels: m.levels.map((x, j) => (j === i ? L : x)) });
@@ -125,5 +125,85 @@ describe("playerView", () => {
     }
     const m = makeMap({ settingId: "dungeon", width: 4, height: 4 });
     expect(roundTripOk(withLevel(m, 0, playerView(m.levels[0])))).toBe(true);
+  });
+});
+
+describe("a creature the DM named", () => {
+  /** A level of creatures in this order, with fixed ids so that a search of the exported text cannot match an id by chance. */
+  const room = (...list: [typeId: string, label: string][]) => {
+    const L = makeLevel({ width: 40, height: 2 });
+    L.objects = list.map(([typeId, label], i) => { const o = makeObject(typeId, i, 0); o.id = "c" + i; o.props.label = label; return o; });
+    return L;
+  };
+  const labels = (L: Level, named?: "number" | "nothing") => playerView(L, { creatures: true, named }).objects.map((o) => o.props.label);
+  const PRIVATE = ["4729", "4730", "Vault", "combination"];
+
+  it("shows the next free number and never a digit of its label", () => {
+    const L = room(["goblin", "Vault combination 4729"]);
+    expect(labels(L)).toEqual(["1"]);
+    expect(labels(L, "number")).toEqual(["1"]);
+    for (const word of PRIVATE) expect(JSON.stringify(playerView(L, { creatures: true })), word).not.toContain(word);
+  });
+
+  it("shows no number and no label when the choice is nothing, while an automatic label stays", () => {
+    const L = room(["goblin", "Vault combination 4729"], ["goblin", "Goblin 3"], ["ogre", "Grik the chief"]);
+    expect(labels(L, "nothing")).toEqual(["", "Goblin 3", ""]);
+    for (const word of [...PRIVATE, "Grik"]) expect(JSON.stringify(playerView(L, { creatures: true, named: "nothing" })), word).not.toContain(word);
+  });
+
+  it("does not repeat a number an automatic label on the level uses, whatever its type, and is the same each time", () => {
+    const L = room(["goblin", "Grik"], ["goblin", "Goblin 1"], ["ogre", "Ogre 2"], ["ogre", "Door code 9"], ["goblin", "Nib"]);
+    expect(labels(L)).toEqual(["3", "Goblin 1", "Ogre 2", "4", "5"]);
+    expect(labels(L)).toEqual(labels(L));
+    expect(labels(migrate(JSON.parse(JSON.stringify(serialize({ ...makeMap({ settingId: "dungeon", width: 40, height: 2 }), levels: [L] })))).levels[0])).toEqual(labels(L));
+  });
+
+  it("counts only the app's own form as automatic: the creature's name, one space and 1 to 99 with no leading zero", () => {
+    for (const label of ["Goblin 1", "Goblin 9", "Goblin 99"]) expect(labels(room(["goblin", label])), label).toEqual([label]);
+    expect(labels(room(["hill_giant", "Hill giant 2"]))).toEqual(["Hill giant 2"]);
+    // each of these is a name the DM gave: it shows a new number, and with "nothing" it shows nothing
+    for (const label of ["Goblin 0", "Goblin 07", "Goblin 100", "Goblin 4729", "goblin 3", "Goblin  3", "Goblin 3 ", " Goblin 3", "Goblin 3 4729", "Goblin -3", "Ogre 3", "Vault 07", "4729", "7", "Goblin", "Grik"]) {
+      expect(labels(room(["goblin", label])), label).toEqual(["1"]);
+      expect(labels(room(["goblin", label]), "nothing"), label).toEqual([""]);
+    }
+    expect(labels(room(["goblin", ""], ["goblin", "   "]))).toEqual(["", ""]); // no label is not a name
+  });
+
+  it("never passes on a digit of a label that a later automatic label grew from", () => {
+    const L = room(["goblin", "Vault combination 4729"]);
+    const next = makeObject("goblin", 1, 0); next.id = "c1"; next.props.label = creatureLabel(L, "goblin"); L.objects.push(next);
+    expect(next.props.label).toBe("Goblin 4730"); // the DM's own map counts on from the label, as before
+    expect(labels(L)).toEqual(["1", "2"]);
+    for (const word of PRIVATE) expect(JSON.stringify(playerView(L, { creatures: true })), word).not.toContain(word);
+  });
+
+  it("gives the standees and the map one number: publicNumbers is what both read", () => {
+    const L = room(["goblin", "Goblin 0"], ["goblin", "Vault 07"], ["goblin", "Goblin 3"]);
+    expect(labels(L)).toEqual(["1", "2", "Goblin 3"]);
+    expect([...publicNumbers(L).values()]).toEqual([1, 2, 3]);
+    expect([...publicNumbers(L, "nothing").values()]).toEqual([null, null, 3]);
+  });
+
+  it("never changes the DM's level", () => {
+    const L = room(["goblin", "Vault combination 4729"]), before = JSON.stringify(L);
+    playerView(L, { creatures: true }); playerView(L, { creatures: true, named: "nothing" }); publicNumbers(L);
+    expect(JSON.stringify(L)).toBe(before);
+    expect(L.objects[0].props.label).toBe("Vault combination 4729");
+  });
+});
+
+describe("an object type this build does not know", () => {
+  it("never reaches a player copy, with creatures off or on, and stays on the DM's map", () => {
+    const L = makeLevel({ width: 6, height: 2 });
+    L.objects = ["chest", "lurker_from_a_newer_save", "goblin"].map((typeId, i) => { const o = makeObject("chest", i, 0); o.typeId = typeId; o.props.label = "Secret " + i; return o; });
+    const m = migrate(JSON.parse(JSON.stringify(serialize({ ...makeMap({ settingId: "dungeon", width: 6, height: 2 }), levels: [L] }))));
+    expect(m.levels[0].objects).toHaveLength(3);
+    expect(playerView(m.levels[0]).objects.map((o) => o.typeId)).toEqual(["chest"]);
+    expect(playerView(m.levels[0], { creatures: false }).objects.map((o) => o.typeId)).toEqual(["chest"]);
+    expect(playerView(m.levels[0], { creatures: true }).objects.map((o) => o.typeId)).toEqual(["chest", "goblin"]);
+    expect(m.levels[0].objects).toHaveLength(3);
+    // a type that only happens to share the name of something every object has is not in the catalog either
+    const odd = makeLevel({ width: 3, height: 1 }); odd.objects = ["constructor", "toString"].map((typeId) => ({ ...makeObject("chest", 0, 0), typeId }));
+    expect(playerView(odd, { creatures: true }).objects).toEqual([]);
   });
 });

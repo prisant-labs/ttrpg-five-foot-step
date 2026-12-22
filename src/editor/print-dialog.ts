@@ -1,4 +1,5 @@
 import { effSize, getEdge, playerView } from "../core/model";
+import type { NamedCreatures } from "../core/model";
 import { Render2D } from "./render2d";
 import { PRINT_MAX_MARGIN, PRINT_MAX_OVERLAP, PRINT_MIN_MARGIN, drawPrintPage, fewerPagesOrientation, planPages, printExtra } from "./print-map";
 import type { PrintOrientation, PrintPage, PrintPageOptions, PrintPaper, PrintPlan, PrintRect } from "./print-map";
@@ -20,6 +21,8 @@ interface PrintDialogKit {
   closeModal(): boolean;
   toast(message: string, kind?: "error" | "warn"): void;
   io: Pick<IOApi, "clearPrintPages" | "fileName" | "printPages" | "savePages">;
+  /** The "Creatures you named" control, which every dialog with Creatures shares. onPick runs after a choice. */
+  namedPick(id: string, onPick: () => void): { label: HTMLLabelElement; pick: HTMLSelectElement; value(): NamedCreatures };
   /** The open map and the level to print. Neither is changed. */
   map: GridMap; level: Level;
   /** The editor's Grid and Light switches, as Export PNG takes them. */
@@ -80,12 +83,13 @@ function openPrintDialog(kit: PrintDialogKit): void {
   const grid = h("input", { id: "print-grid", type: "checkbox", checked: kit.showGrid });
   const player = h("input", { id: "print-player", type: "checkbox" });
   const creatures = h("input", { id: "print-creatures", type: "checkbox", disabled: true }); // off unless ticked: a token could give away an ambush
+  const named = kit.namedPick("print-named", () => { refresh(); paintCards(); });
   const skip = h("input", { id: "print-skip", type: "checkbox" }), skipText = h("span");
   const total = h("p", { id: "print-total", "aria-live": "polite", tabIndex: -1, style: "outline:none" }); // it takes the keyboard while pages are drawn
   const preview = h("canvas", { id: "print-preview", width: 1, height: 1, role: "img", style: "display:block;max-width:100%;margin:0 auto 8px" });
 
   /** The level as it prints. A Player copy goes through playerView, so a hidden trap or secret door never reaches a page. */
-  const shown = (): Level => (player.checked ? playerView(level, { creatures: creatures.checked }) : level);
+  const shown = (): Level => (player.checked ? playerView(level, { creatures: creatures.checked, named: named.value() }) : level);
   const labels = () => (player.checked ? creatures.checked : true);
   const renderMap = (drawn: Level): RenderMap => ({ settingId: map.settingId, gridFeetPerCell: map.gridFeetPerCell, levels: [drawn] }); // no map name goes to the drawing
   function plan(): PrintPlan {
@@ -121,7 +125,7 @@ function openPrintDialog(kit: PrintDialogKit): void {
   function paintPreview(p: PrintPlan, out: Set<PrintPage>) {
     const dpr = Math.min(2, window.devicePixelRatio || 1), tall = Math.max(220, Math.min(500, window.innerHeight - 290));
     const z = Math.min(600 / p.mapW, tall / p.mapH, 48) * dpr, w = Math.max(1, Math.round(p.mapW * z)), ht = Math.max(1, Math.round(p.mapH * z));
-    const key = [style, grid.checked, player.checked, creatures.checked, w, ht, p.extraX, p.extraY].join("|");
+    const key = [style, grid.checked, player.checked, creatures.checked, named.value(), w, ht, p.extraX, p.extraY].join("|");
     if (!base || key !== baseKey) {
       base = document.createElement("canvas"); base.width = w; base.height = ht; baseKey = key;
       drawMap(base, style, shown(), z, 0, 0, dpr, p.extraX, p.extraY);
@@ -165,6 +169,7 @@ function openPrintDialog(kit: PrintDialogKit): void {
     const { p, empty, out, list } = choose();
     orient.value = p.paperW > p.paperH ? "landscape" : "portrait";
     creatures.disabled = !player.checked;
+    named.pick.disabled = !player.checked || !creatures.checked;
     for (const { id, button } of cards) { button.classList.toggle("on", id === style); button.setAttribute("aria-pressed", id === style ? "true" : "false"); }
     skip.disabled = !empty.length;
     skipText.textContent = !empty.length ? "Leave out empty pages (none here)" : "Leave out " + empty.length + (empty.length === 1 ? " empty page" : " empty pages");
@@ -265,8 +270,8 @@ function openPrintDialog(kit: PrintDialogKit): void {
         h("div", { class: "settings print-looks", role: "group", "aria-label": "Map look" }, cards.map((c) => c.button)),
         h("div", { class: "name-row" }, h("label", { for: "print-paper" }, "Paper", paper), h("label", { for: "print-orient" }, "Orientation", orient)),
         h("div", { class: "name-row" }, h("label", { for: "print-margin" }, "Margin (inches)", marginIn), h("label", { for: "print-overlap" }, "Overlap (inches)", overlapIn)),
-        h("div", { class: "name-row" }, h("label", { class: "check", for: "print-grid" }, grid, "Grid"), h("label", { class: "check", for: "print-player" }, player, "Player copy"), h("label", { class: "check", for: "print-creatures" }, creatures, "Creatures")),
-        h("p", { class: "hint", text: "Player copy hides secret doors, hidden traps, DM markers, labels, notes and creatures. Tick Creatures to show them, numbered; a label you wrote on a creature shows only the number it ends with." }),
+        h("div", { class: "name-row" }, h("label", { class: "check", for: "print-grid" }, grid, "Grid"), h("label", { class: "check", for: "print-player" }, player, "Player copy"), h("label", { class: "check", for: "print-creatures" }, creatures, "Creatures"), named.label),
+        h("p", { class: "hint", text: "Player copy hides secret doors, hidden traps, DM markers, labels, notes and creatures. Tick Creatures to show them. A label such as Goblin\u00a03 stays. A creature you named shows a new number, or nothing, as you\u00a0choose." }),
         h("div", { class: "name-row" }, h("label", { class: "check", for: "print-skip" }, skip, skipText)),
         total,
         h("p", { class: "hint", text: "In the print window, choose 100 percent or “actual size”, so that one square measures one inch." }))),

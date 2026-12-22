@@ -1,4 +1,5 @@
 import { CATALOG, CATALOG_BY_ID, CATEGORIES, COUNTERPART, DEFAULT_SIZE, DOOR_STATES, DOOR_VARIANTS, EDGE_TYPES, GRID_FEET, MAX_SIZE, SETTINGS, SETTING_BY_ID, SETTING_GROUPS, TERRAINS, TERRAIN_BY_ID, VOID_BRUSH, catalogFor, clamp, clampObject, edgeKey, feetBetween, findObject, getCell, getEdge, getSetting, isConnector, levelBelow, locateObject, makeCell, makeMap, makeObject, playerView, setEdge } from "../core/model";
+import type { NamedCreatures } from "../core/model";
 import { Library } from "../core/library";
 import { History } from "../core/history";
 import { Generators } from "../core/generators";
@@ -46,7 +47,7 @@ interface View3D { box: HTMLDivElement; frame: HTMLIFrameElement; map: GridMap; 
 /** What the Share dialog can honestly offer for the open map. */
 interface ShareCase { kind: "hand" | "exact" | "edited"; hash?: string | null; reason?: string | null }
 /** The browser preferences kept under gridwalk.<key> in localStorage. */
-type StoreKey = "reduceMotion" | "ambienceVolume" | "fpDetail" | "fpMouse" | "levels3d" | "fpSmooth" | "ambience" | "style" | "panel" | "collapsed" | "libOpen" | "newMapStarter" | "readings";
+type StoreKey = "reduceMotion" | "ambienceVolume" | "fpDetail" | "fpMouse" | "levels3d" | "fpSmooth" | "ambience" | "style" | "panel" | "collapsed" | "libOpen" | "newMapStarter" | "readings" | "namedCreatures";
 /** The side panels the rail opens, besides a drawing tool's own panel. */
 type SidePanel = "levels" | "setting" | "map";
 type PanelKey = ToolId | SidePanel;
@@ -107,6 +108,14 @@ const UI: UISelf = (() => {
   const reduceMotionOn = () => { const v = ownReduceMotion(); return v ? v === "on" : systemReducesMotion(); };
   // Speed readings in Walk and Bird's-eye ("on" or "off", absent means off): frames each second and drawing counts. A browser preference.
   const readingsOn = () => store.get("readings") === "on";
+  /** "Creatures you named": what a Player copy and the standees show for one ("number", the default, or "nothing"). One browser preference for every dialog that asks, never map data.
+      value() reads the control, so a choice holds even where the browser refuses to store it. */
+  function namedPick(id: string, onPick?: () => void) {
+    const pick = h("select", { id }, h("option", { value: "number", text: "Show a number" }), h("option", { value: "nothing", text: "Show nothing" }));
+    pick.value = store.get("namedCreatures") === "nothing" ? "nothing" : "number";
+    pick.onchange = () => { store.set("namedCreatures", pick.value); onPick?.(); };
+    return { pick, label: h("label", { for: id }, "Creatures you named", pick), value: () => pick.value as NamedCreatures };
+  }
   // First-person detail ("normal" or "high", absent means high) and smooth scaling ("on" or "off", absent means off): browser preferences, never map data.
   // Sound in Walk ("on" or "off", absent means off) and its volume (0 to 100, absent means 50): browser preferences, never map data.
   const ambienceVolPref = () => { const v = store.get("ambienceVolume"); return typeof v === "number" && v >= 0 && v <= 100 ? Math.round(v) : 50; };
@@ -1541,16 +1550,18 @@ const UI: UISelf = (() => {
     style.value = st.styleId;
     const grid = h("input", { id: "exp-grid", type: "checkbox", checked: st.showGrid }), labels = h("input", { id: "exp-labels", type: "checkbox", checked: true }), player = h("input", { id: "exp-player", type: "checkbox", checked: asPlayer === true }), out = h("p", { id: "exp-size" });
     const creatures = h("input", { id: "exp-creatures", type: "checkbox", checked: false }); // off unless ticked: a token could give away an ambush
-    player.onchange = () => { labels.disabled = player.checked; creatures.disabled = !player.checked; };
-    labels.disabled = player.checked; creatures.disabled = !player.checked;
+    const named = namedPick("exp-named");
+    const switches = () => { labels.disabled = player.checked; creatures.disabled = !player.checked; named.pick.disabled = !player.checked || !creatures.checked; };
+    player.onchange = creatures.onchange = switches;
+    switches();
     const size = () => { const m = Render2D.STYLES[style.value].sketch ? 2 : 0, p = Number(ppc.value); out.textContent = "Image size: " + (L.width + m) * p + " x " + (L.height + m) * p + " px for " + L.name + "."; };
     ppc.onchange = size; style.onchange = size; size();
     openModal([
-      h("h1", { text: "Export PNG" }), h("p", { text: "Exports the level you are looking at. One cell is 5 ft, so pick the pixels per cell your table or virtual tabletop expects." }),
-      h("div", { class: "name-row" }, h("label", { for: "exp-ppc" }, "Scale", ppc), h("label", { for: "exp-style" }, "Style", style), h("label", { class: "check", for: "exp-grid" }, grid, "Grid"), h("label", { class: "check", for: "exp-labels" }, labels, "Labels"), h("label", { class: "check", for: "exp-player" }, player, "Player copy"), h("label", { class: "check", for: "exp-creatures" }, creatures, "Creatures")),
-      h("p", { class: "hint", text: "Hides secret doors, hidden traps, DM markers, labels, notes and creatures. Tick Creatures to show them, numbered; a label you wrote on a creature shows only the number it ends with." }),
+      h("h1", { text: "Export PNG" }), h("p", { text: "Exports the level you are looking at. One cell is 5 ft, so pick the pixels per cell your table or virtual tabletop\u00a0expects." }),
+      h("div", { class: "name-row" }, h("label", { for: "exp-ppc" }, "Scale", ppc), h("label", { for: "exp-style" }, "Style", style), h("label", { class: "check", for: "exp-grid" }, grid, "Grid"), h("label", { class: "check", for: "exp-labels" }, labels, "Labels"), h("label", { class: "check", for: "exp-player" }, player, "Player copy"), h("label", { class: "check", for: "exp-creatures" }, creatures, "Creatures"), named.label),
+      h("p", { class: "hint", text: "Hides secret doors, hidden traps, DM markers, labels, notes and creatures. Tick Creatures to show them. A label such as Goblin\u00a03 stays. A creature you named shows a new number, or nothing, as you\u00a0choose." }),
       out,
-      h("div", { class: "foot" }, btn("Cancel", closeModal), h("button", { class: "btn primary", type: "button", text: "Export PNG", "data-autofocus": true, onclick: () => { IO.exportPng({ pxPerCell: Number(ppc.value), styleId: style.value, showGrid: grid.checked, labels: labels.checked, player: player.checked, creatures: creatures.checked }); closeModal(); } })),
+      h("div", { class: "foot" }, btn("Cancel", closeModal), h("button", { class: "btn primary", type: "button", text: "Export PNG", "data-autofocus": true, onclick: () => { IO.exportPng({ pxPerCell: Number(ppc.value), styleId: style.value, showGrid: grid.checked, labels: labels.checked, player: player.checked, creatures: creatures.checked, named: named.value() }); closeModal(); } })),
     ]);
   }
   /** File > Print creature standees: pick how many of each creature type on this level, and the paper. Print sends the pages to the browser's print dialog;
@@ -1563,12 +1574,13 @@ const UI: UISelf = (() => {
     const inputs = [...types].map(([id, n]) => h("input", { id: "sb-n-" + id, type: "number", min: 0, max: 99, value: Math.min(99, n) }));
     const fields = [...types.keys()].map((id, i) => h("label", { for: "sb-n-" + id }, CATALOG_BY_ID[id].name, inputs[i]));
     const out = h("p", { id: "sb-total", class: "hint" });
-    const items = () => IO.standeeItems(L, Object.fromEntries(inputs.map((f) => [f.id.slice(5), Math.max(0, Math.min(99, Math.floor(+f.value) || 0))]) as [string, number][]));
+    const named = namedPick("sb-named");
+    const items = () => IO.standeeItems(L, Object.fromEntries(inputs.map((f) => [f.id.slice(5), Math.max(0, Math.min(99, Math.floor(+f.value) || 0))]) as [string, number][]), named.value());
     const go = (how: string) => async () => {
       const list = items(), pages = IO.standeePages(list, paper.value);
       closeModal();
       if (how === "png") {
-        const ok = await IO.savePages(pages, IO.fileName(S().map).replace(".battlemap.json", "") + "-standees");
+        const ok = await IO.savePages(pages, "creature-standees"); // the sheets go on the table, so their names carry neither the map name nor the level name
         toast(ok ? "Saved " + pages.length + (pages.length === 1 ? " page." : " pages.") : ok === null ? "Save cancelled." : "Downloads are not available in this view. Use Print instead.", ok === false ? "error" : undefined);
       } else IO.printPages(pages, paper.value).catch((e: Error) => toast("Could not print: " + e.message, "error"));
     };
@@ -1582,8 +1594,9 @@ const UI: UISelf = (() => {
     if (none) printBtn.disabled = pngBtn.disabled = true; else refresh();
     openModal([
       h("h1", { text: "Print creature standees" }),
-      h("p", { text: none ? "There are no creatures on this level. Place some from the Creatures row of the object picker, then open this again." : "Each creature becomes a paper standee. Cut it out along the solid lines, fold it along the dashed lines, and glue the two base tabs together. Each tab shows the number its creature's label ends with, or a free number. A tab can differ from the map for a label you wrote yourself, or for a creature with no number on the map." }),
+      h("p", { text: none ? "There are no creatures on this level. Place some from the Creatures row of the object picker, then open this again." : "Each creature becomes a paper standee. Cut it out along the solid lines, fold it along the dashed lines, and glue the two base tabs together. A label such as Goblin\u00a03 puts its number on the tabs. A creature you named gets the number a Player copy shows, or none, as you\u00a0choose." }),
       none ? null : h("div", { class: "name-row" }, fields, h("label", { for: "sb-paper" }, "Paper", paper)),
+      none ? null : h("div", { class: "name-row" }, named.label),
       none ? null : out,
       h("p", { class: "hint", text: "Print at 100% (actual size). One square is one inch." }),
       h("div", { class: "foot" }, btn("Cancel", closeModal), pngBtn, printBtn),
@@ -1970,7 +1983,7 @@ const UI: UISelf = (() => {
     menuItem("btnNew", () => openNewMap(false)); menuItem("btnLoad", () => IO.pickFile()); menuItem("btnEarlier", () => openEarlier());
     menuItem("btnExport", () => openExport(false)); menuItem("btnExportPlayer", () => openExport(true)); menuItem("btnStandees", openStandees);
     menuItem("btnMatSheet", openMatSheet);
-    menuItem("btnPrintMap", () => openPrintDialog({ h, openModal, closeModal, toast, io: IO, map: S().map, level: Editor.level(), showGrid: S().showGrid, showLight: S().showLight }));
+    menuItem("btnPrintMap", () => openPrintDialog({ h, openModal, closeModal, toast, io: IO, namedPick, map: S().map, level: Editor.level(), showGrid: S().showGrid, showLight: S().showLight }));
     // The rail's Setting item opens and closes the setting picker, so a press on it must not close the picker first.
     document.addEventListener("pointerdown", (ev) => { if (menuEl && !menuEl.contains(ev.target as Node) && !menuAnchor!.contains(ev.target as Node) && !(menuEl === $("settingMenu") && (ev.target as Element).closest && (ev.target as Element).closest("#rail-setting"))) closeMenu(); }, true);
     window.addEventListener("resize", () => { closeMenu(); hoverCard.hide(true); });

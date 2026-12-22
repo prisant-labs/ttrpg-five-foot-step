@@ -11,12 +11,15 @@ All notable changes to this project are recorded here. The format follows [Keep 
 - **Remove** on a map in that list deletes it from the browser, after a question. The editor never removes a map you have edited unless you ask. Of the maps you started, pasted or opened from a link and never edited, it keeps the newest 10.
 - Two browser tabs no longer write over each other's maps. If you change the same map in two tabs, you get both versions in the list.
 - **Zoom buttons.** Zoom out, Fit and Zoom in now sit at the lower right of the map. They do what the -, 0 and + keys do.
+- **Creatures you named.** A new choice beside Creatures, in the picture export, the print window and the standee window: **Show a number** (the default) or **Show nothing**. It is for a creature whose label you wrote yourself, and the browser remembers it (#175).
 - **Show speed readings.** A new switch in Preferences shows drawing figures, such as frames each second, in Walk and in Bird's-eye. It is off unless you turn it on, and the browser remembers it.
 
 ### Changed
 
 - Walk and Bird's-eye no longer show speed and drawing figures over the view. Preferences, then Show speed readings, brings them back.
 - In the setting picker, Blank canvas is now one small row above Underground, so every group lines up down the left side.
+- A label you wrote on a creature no longer puts its closing digits on a Player copy. The creature shows a new number, or nothing, as you choose. An automatic label such as "Goblin 3" stays. A label counts as automatic when it is the creature's name and a number from 1 to 99, so "Goblin 100" and above count as your own (#175).
+- Standees show the same number as the Player copy. Saved standee pages are now named `creature-standees-1.png`, without the map's name (#175).
 
 ### Seeds changed
 
@@ -24,6 +27,10 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ### Fixed
 
+- A creature label such as "Vault combination 4729" no longer shows 4729 to the players, on a Player copy or on a standee. "Goblin 0" and "Vault 07" now show the same number on the map and on the standee (#175).
+- In an exported picture, a large creature on an outer square keeps its whole ring, and labels along the outer squares stay inside the picture. Other exports are exactly as before (#175).
+- Dragon standees no longer have black claw marks on the fold line (#175).
+- A Player copy now leaves out any object the editor does not know, such as one from a newer version (#175).
 - On a narrow window, the setting's name no longer prints over the map's name at the top. The names stay apart, a long one ends in "…", and resting the pointer on it shows all of it. Every button stays on screen on a window 1000 pixels wide or wider, also at 125 percent zoom. On narrower windows the name "Five Foot Step" and the small picture beside the map's name make room, and then Map, Bird's-eye and Walk show their pictures without the words.
 - On a small window, the category buttons in the setting picker now move the list and light the right category. They stay at the top while you scroll.
 - A few notes in the shortcut list and the Style list no longer end in a line of one word.
@@ -37,6 +44,7 @@ All notable changes to this project are recorded here. The format follows [Keep 
 ### For developers
 
 - `Platform` has two new members: `keptMaps` (IndexedDB database `gridwalk-kept-maps` on the web, memory in the desktop stub) and `autosaveMark` (`gridwalk.autosave.kept.v1`, the note that ties the autosave to its kept copy). The rules are in `src/editor/earlier-maps.ts`, which uses no page elements. Saved maps keep schema version 2, and there is no new dependency. The new browser script is `e2e/editor-earlier-maps.cjs`.
+- What a Player copy and the standees show for a creature comes from one function, `publicNumbers` in `src/core/model.ts`. The choice is the browser preference `gridwalk.namedCreatures`. The new browser script is `e2e/editor-handouts.cjs` (#175).
 - Speed readings are the browser preference `gridwalk.readings`, which the editor and the Bird's-eye page both read through `src/platform/`. The new browser script is `e2e/editor-small-repairs.cjs`.
 - Every pull request now has a licence check (`scripts/check-licences.mjs`, the third job in `.github/workflows/security.yml`). It fails when an installed package has a licence other than MIT, ISC, BSD or Apache-2.0. The owner approved two more licences for build tools only: MPL-2.0 for `lightningcss` and BlueOak-1.0.0 for `graceful-fs`. Neither tool is in the published editor. The approval covers later versions while the licence stays the same (#231).
 
