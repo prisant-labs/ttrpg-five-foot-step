@@ -108,13 +108,8 @@
     },
     "src/editor/render2d.ts": {
       "any": 1,
-      "expectError": 1,
+      "expectError": 0,
       "entries": [
-        {
-          "line": 323,
-          "kind": "expect-error",
-          "reason": "kBar: the coral and giant_clam icons pass [0, colour] as the material, so m[0] is the number 0, which the canvas ignores as a stroke colour (a real bug, in docs/types-findings.md)."
-        },
         {
           "line": 1387,
           "kind": "double-cast",
@@ -165,5 +160,5 @@
       "entries": []
     }
   },
-  "total": 21
+  "total": 20
 }

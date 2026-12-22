@@ -315,15 +315,16 @@ const Render2D: Render2DSelf = (() => {
   }
   // The kit's block, disc and poly. Like block and circ, they skip an empty box and keep a radius above 0 (a negative one would throw).
   /** bar and ring for a part drawn beside kit-shaded parts: the same stroke, but the highlight sits on the side the kit's lamp lights, so it follows the turn of the object. At the default turn it draws exactly what bar and ring draw. */
-  function kBar(c: Ctx, x1: number, y1: number, x2: number, y2: number, wd: number, m: KitMat) {
+  function kBar(c: Ctx, x1: number, y1: number, x2: number, y2: number, wd: number, m: Mat) {
     const lw = c.lineWidth, o = 0.2 * wd / 0.707;
     c.lineCap = "round";
     c.lineWidth = wd + lw * 1.6; line(c, [x1, y1, x2, y2], INK);
     c.lineWidth = wd; c.beginPath(); c.moveTo(x1, y1); c.lineTo(x2, y2); c.strokeStyle = col(m[1]); c.stroke();
-    // @ts-expect-error coral and giant_clam pass [0, colour] as the material, so m[0] is the number 0 here, which the canvas ignores as a stroke colour
     if (DETAIL && !SKETCH && !PRINT) { c.lineWidth = wd * 0.3; c.beginPath(); c.moveTo(x1 - LX * o, y1 - LY * o); c.lineTo(x2 - LX * o, y2 - LY * o); c.strokeStyle = m[0]; c.stroke(); }
     c.lineWidth = lw;
   }
+  /** A material for kBar from one colour: its highlight, then the colour. The other kit parts work out their own light from the colour, so they take [0, colour]. */
+  const barMat = (k: string): Mat => [ramp(k)[0], k];
   function kRing(c: Ctx, x: number, y: number, r: number, wd: number, m: Mat) {
     const lw = c.lineWidth;
     c.lineWidth = wd + lw * 1.6; circ(c, x, y, r, null, INK);
@@ -914,7 +915,7 @@ const Render2D: Render2DSelf = (() => {
       kBar(c, 0.16, 0.73, 0.78, 0.24, 0.18, MAT.gold); kBar(c, 0.64, 0.35, 0.82, 0.2, 0.28, MAT.iron);
     },
     coral(c) {
-      const m: [number, string] = [0, "#ee795f"];
+      const m = barMat("#ee795f");
       for (const [x,y,u,v] of [[0.47,0.85,0.52,0.23],[0.48,0.67,0.17,0.44],[0.19,0.47,0.16,0.23],[0.51,0.54,0.8,0.37],[0.79,0.4,0.85,0.18]])
         kBar(c,x,y,u,v,0.14,m);
     },
@@ -924,8 +925,8 @@ const Render2D: Render2DSelf = (() => {
     },
     giant_clam(c) {
       kPoly(c,[0.09,0.48, 0.15,0.2, 0.34,0.12, 0.5,0.17, 0.7,0.1, 0.89,0.23, 0.93,0.49, 0.59,0.8, 0.4,0.83], [0,"#bd8f9e"]);
-      for (const x of [0.22,0.49,0.77]) kBar(c,0.5,0.71,x,0.25,0.045,[0,"#efd3c1"]);
-      kDisc(c,0.50,0.62,0.16,[0,"#faf2dd"]); kBar(c,0.27,0.8,0.73,0.8,0.12,[0,"#986c87"]);
+      for (const x of [0.22,0.49,0.77]) kBar(c,0.5,0.71,x,0.25,0.045,barMat("#efd3c1"));
+      kDisc(c,0.50,0.62,0.16,[0,"#faf2dd"]); kBar(c,0.27,0.8,0.73,0.8,0.12,barMat("#986c87"));
     },
     fallen_column(c,w,h) {
       kBlock(c,0.09,0.18,w-0.18,h-0.36,MAT.stone,0.13,2);

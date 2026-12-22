@@ -8,6 +8,7 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 - The editor now tells you when autosave stops working because the browser's storage is full or blocked. A banner appears once, and the status bar keeps saying so until autosave works again. Before, it failed without a word, and closing the tab lost your work (#274).
 - Pasting a share link no longer replaces your map when the browser could not keep a copy of it. The editor now asks first, and says that a map you have not saved to a file would be lost. Before, it said the map was kept when it was not (#274).
+- The coral and giant clam icons on the 2D map now show a lighter edge on their branches and ridges, as the other icons do (#254).
 
 ### For developers
 
