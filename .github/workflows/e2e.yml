@@ -51,7 +51,10 @@ jobs:
           key: playwright-${{ runner.os }}-chromium-${{ steps.playwright.outputs.version }}
       # Full Chromium only, because the scripts launch channel "chromium" and the headless shell hangs in first person.
       - name: Install Chromium
-        run: npx playwright install --with-deps --no-shell chromium
+        # Ubuntu's package mirror sometimes stalls for minutes: give up on a stalled download after 20 seconds and try again.
+        run: |
+          printf 'Acquire::Retries "5";\nAcquire::http::Timeout "20";\n' | sudo tee /etc/apt/apt.conf.d/99-stalled-mirror > /dev/null
+          npx playwright install --with-deps --no-shell chromium
       - name: Phase 1 editor, Vite build (Chromium shard ${{ matrix.shard }}/2)
         timeout-minutes: 20
         run: npm run e2e
@@ -92,7 +95,7 @@ jobs:
           - { browser: webkit, shard: 2, shards: 2, artifact: e2e-out-webkit-2 }
     env:
       E2E_SHARD: ${{ matrix.shards > 1 && format('{0}/{1}', matrix.shard, matrix.shards) || '' }}
-    timeout-minutes: 30
+    timeout-minutes: 45 # the tests take about 16 minutes; the rest is room for a slow browser install
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -111,7 +114,10 @@ jobs:
           key: playwright-${{ runner.os }}-${{ matrix.browser }}-${{ steps.playwright.outputs.version }}
       # Firefox and WebKit are Playwright's own builds. WebKit approximates Safari but is not Safari.
       - name: Install ${{ matrix.browser }}
-        run: npx playwright install --with-deps ${{ matrix.browser }}
+        # Ubuntu's package mirror sometimes stalls for minutes: give up on a stalled download after 20 seconds and try again.
+        run: |
+          printf 'Acquire::Retries "5";\nAcquire::http::Timeout "20";\n' | sudo tee /etc/apt/apt.conf.d/99-stalled-mirror > /dev/null
+          npx playwright install --with-deps ${{ matrix.browser }}
       - name: Phase 1 editor (${{ matrix.browser }}, behaviour checks only)
         # Every browser's phase 1 step gets 20 minutes: Firefox and WebKit are slower on the first-person drawing.
         timeout-minutes: 20
@@ -281,7 +287,10 @@ jobs:
       # fp-ab launches Playwright's full Chromium (channel "chromium"), as the browser tests do.
       - if: steps.baseline.outputs.run == 'true'
         name: Install Chromium
-        run: npx playwright install --with-deps --no-shell chromium
+        # Ubuntu's package mirror sometimes stalls for minutes: give up on a stalled download after 20 seconds and try again.
+        run: |
+          printf 'Acquire::Retries "5";\nAcquire::http::Timeout "20";\n' | sudo tee /etc/apt/apt.conf.d/99-stalled-mirror > /dev/null
+          npx playwright install --with-deps --no-shell chromium
       - if: steps.baseline.outputs.run == 'true'
         name: Compare first person with the frozen commit
         timeout-minutes: 10
@@ -346,7 +355,10 @@ jobs:
           key: playwright-${{ runner.os }}-chromium-and-shell-${{ steps.playwright.outputs.version }}
       # Both builds: the Bird's-eye scripts launch the headless shell (Playwright's default) and the editor script launches full Chromium (channel "chromium").
       - name: Install Chromium
-        run: npx playwright install --with-deps chromium
+        # Ubuntu's package mirror sometimes stalls for minutes: give up on a stalled download after 20 seconds and try again.
+        run: |
+          printf 'Acquire::Retries "5";\nAcquire::http::Timeout "20";\n' | sudo tee /etc/apt/apt.conf.d/99-stalled-mirror > /dev/null
+          npx playwright install --with-deps chromium
       - name: Build
         run: npm run build
       - name: Bird's-eye browser checks (${{ matrix.part }}${{ matrix.shard && format(' {0}', matrix.shard) || '' }})

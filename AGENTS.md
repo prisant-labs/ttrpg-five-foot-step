@@ -1,6 +1,6 @@
 # Five Foot Step
 
-This file is the canonical agent instructions for the repo. `CLAUDE.md` only imports it. The product is Five Foot Step (repo `ttrpg-five-foot-step`). It was built under the working name Gridwalk, and some internal names keep it on purpose: the `gridwalk.*` localStorage keys (renaming them would orphan saved maps), the default generator seed `"gridwalk"` (renaming it would change every default map), and the `window.Gridwalk` test hook. Use Five Foot Step in anything a person reads.
+This file is the canonical agent instructions for the repo. `CLAUDE.md` only imports it. The product is Five Foot Step (repo `ttrpg-five-foot-step`). It was built under the working name Gridwalk, and some internal names keep it on purpose: the `gridwalk.*` localStorage keys and the IndexedDB database `gridwalk-kept-maps` (renaming them would orphan saved maps), the default generator seed `"gridwalk"` (renaming it would change every default map), and the `window.Gridwalk` test hook. Use Five Foot Step in anything a person reads.
 
 Battle map editor with a first-person walkthrough, for a tabletop game master. The owner is a D&D DM, not a full-time engineer: explain trade-offs plainly and keep changes small and verifiable.
 
@@ -74,6 +74,8 @@ src/editor/ui.ts         panels, dialogs, shortcuts  (was legacy/07-ui.js)
 src/editor/io.ts         save, load, export, autosave, the in-app self-check, start()  (was legacy/08-io.js)
 src/editor/print-map.ts  true-scale print: the page planner and the drawing of one page (issue #33)
 src/editor/print-dialog.ts  the Print at one inch a square dialog; its caller hands it the dialog and print helpers
+src/editor/earlier-maps.ts  the rules for keeping earlier maps: which maps get a record, and when the autosave slot may be given to another map
+src/editor/earlier-dialog.ts  the Earlier maps list with its picture cards
 src/editor/types.ts      the shared types of the editor modules
 src/editor/main.ts       the page's entry: window.Gridwalk and the call to start(), runs last
 src/platform/            the one door to the browser: index.ts picks the adapter, types.ts is the interface, web-*.ts is the web adapter, desktop.ts is a stub for a desktop app that is not approved
