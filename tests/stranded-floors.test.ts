@@ -39,12 +39,26 @@ const make = (settingId: string, seed: string, width: number, height: number, le
 const hash = (map: GridMap) => createHash("sha256").update(JSON.stringify(serialize(map))).digest("hex").slice(0, 16);
 const sparse: GenOptions = { density: "sparse" };
 
-/** The connector rules every map has to keep: both ends link to each other, on floor, and no new stair sits on water or an object. */
+/** Both ends of every linked pair point at each other. */
 function checkConnectors(map: GridMap, where: string) {
   for (const L of map.levels) for (const o of L.objects.filter((q) => q.props.linkedObjectId)) {
     const other = map.levels.find((l) => l.id === o.props.linkedLevelId)?.objects.find((q) => q.id === o.props.linkedObjectId);
     expect(other?.props.linkedObjectId, where).toBe(o.id);
     expect(other?.props.linkedLevelId, where).toBe(L.id);
+  }
+}
+
+/** Every square under a linked connector is floor, is not water, and holds nothing else. Only for a map whose linked connectors are all
+ *  the repair's own: a generator may put its own stairs in shallows. */
+function checkPlaces(map: GridMap, where: string) {
+  const under = (o: Placed) => { const [w, h] = effSize(o); return Array.from({ length: w * h }, (_, i) => (o.x + (i % w)) + "," + (o.y + Math.floor(i / w))); };
+  for (const L of map.levels) for (const o of L.objects.filter((q) => q.props.linkedObjectId)) {
+    for (const square of under(o)) {
+      const [x, y] = square.split(",").map(Number), cell = L.cells[y]?.[x];
+      expect(cell, where + ": " + o.typeId + " is on floor").toBeTruthy();
+      expect(["water", "shallows"], where + ": " + o.typeId + " is dry").not.toContain(cell?.terrainId);
+      expect(L.objects.filter((q) => under(q).includes(square)).map((q) => q.typeId), where).toEqual([o.typeId]);
+    }
   }
 }
 
@@ -72,6 +86,19 @@ describe("stranded floors: maps named in the issue", () => {
     expect(map.levels).toHaveLength(levels);
     expect(stranded(map)).toEqual([]);
     checkConnectors(map, id);
+  });
+});
+
+describe("stranded floors: where the new stairs go", () => {
+  // none of these had a linked connector before, so every one they have now is the repair's
+  const cases: [string, string, number, number, number][] = [
+    ["elven", "post-repair-1924", 9, 19, 2], ["cove", "gridwalk", 7, 7, 2], ["cove", "gridwalk", 9, 9, 3], ["road", "sweep", 12, 12, 2],
+    ["road", "gridwalk", 5, 5, 2], ["river", "gridwalk", 8, 8, 2], ["forest", "gridwalk", 5, 5, 2], ["swamp", "gridwalk", 10, 10, 2], ["grotto", "gridwalk", 7, 7, 2],
+  ];
+  it.each(cases)("%s %s %ix%i: on dry floor with nothing else there", (id, seed, width, height, levels) => {
+    const map = make(id, seed, width, height, levels);
+    expect(map.levels.flatMap((L) => L.objects).filter((o) => o.props.linkedObjectId).length).toBeGreaterThan(0);
+    checkPlaces(map, id);
   });
 });
 

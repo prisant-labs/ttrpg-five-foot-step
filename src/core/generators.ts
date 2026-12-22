@@ -1443,13 +1443,15 @@ const Generators: GeneratorsSelf = (() => {
        3. or else dig one more square, on a level whose floor plan has no dry square to spare, when every density would dig it too.
      It never removes what isKept names, never opens a wall and never puts a connector on water or on another object. */
   /** What a game master would miss: hazards, markers, creatures, connectors, anything of four squares or more, anything given a label,
-      a lock or a trap, and the loot, set pieces and ways across a gap named here. Everything else is furniture and dressing. */
+      a lock or a trap, whatever a setting's clearLandings keeps, and the loot, set pieces and ways across a gap named here.
+      Everything else is furniture and dressing. */
   const KEPT_CATEGORIES = ["hazard", "marker", "creature"];
   const KEPT_PIECES = [
     "chest", "treasure_pile", "coin_scatter", "contraband",
     "throne", "briar_throne", "altar", "shrine", "sarcophagus", "statue", "fallen_column", "lever", "signal_bell", "telescope",
     "giant_clam", "giant_hearth", "living_arch", "dragon_eggs", "figurehead", "mast", "wheel",
     "gangplank", "bridge", "rope_bridge",
+    ...SETTINGS.flatMap((s) => (s.generator?.params?.clearLandings as ClearLandings | undefined)?.keep || []),
   ];
   function isKept(o: MapObject): boolean {
     const e = CATALOG_BY_ID[o.typeId], [w, h] = effSize(o);
