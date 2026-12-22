@@ -1273,6 +1273,7 @@ const UI: UISelf = (() => {
   /** The hazards a default map of this setting really contains, most common first. Generators are
       deterministic, so this is worked out once per setting, the first time it is chosen. */
   function settingHazards(settingId: string) {
+    if (!Generators.hasGenerator(settingId)) return [];
     if (!hazardNames[settingId]) {
       const map = Generators.newMap(settingId, "gridwalk", { levels: Generators.defaultLevels(settingId), width: DEFAULT_SIZE, height: DEFAULT_SIZE }), count: Record<string, number> = {};
       for (const L of map.levels) for (const q of L.objects) { const en = CATALOG_BY_ID[q.typeId]; if (en && en.category === "hazard") count[en.name] = (count[en.name] || 0) + 1; }
@@ -1358,6 +1359,7 @@ const UI: UISelf = (() => {
     function create() {
       const w = clamp(Math.round(Number(width.value) || DEFAULT_SIZE), 5, 100), hh = clamp(Math.round(Number(height.value) || DEFAULT_SIZE), 5, 100), nm = name.value.trim() || "Untitled map";
       if (!blank) {
+        if (!Generators.hasGenerator(chosen)) { toast("The " + getSetting(chosen).name + " setting has no starter layout. Choose Blank canvas to start from an empty grid.", "error"); return; }
         const sd = seed.value.trim() || String(Math.floor(Math.random() * 1e6));
         const opts = { levels: Generators.defaultLevels(chosen), width: w, height: hh, density: density.value as Density, hazards: hazards.value as HazardLevel };
         Editor.setMap(Generators.newMap(chosen, sd, opts, nm));

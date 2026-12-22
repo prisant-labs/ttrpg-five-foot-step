@@ -4,6 +4,10 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ## [Unreleased]
 
+### For developers
+
+- A setting whose generator names no algorithm no longer crashes the New map dialog. The dialog says that the setting has no starter layout and stays open, `Generators.newMap` throws a plain message, and the new `Generators.hasGenerator` answers the question first. No setting is affected today, and no generated map changes (#253).
+
 ## [0.7.0] - 2026-12-21
 
 This release rebuilds the code under the editor and changes little that a DM sees. The editor no longer comes as one file to open from your disk: open it on the website, or serve a copy from your own computer.
