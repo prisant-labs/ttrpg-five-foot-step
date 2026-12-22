@@ -180,6 +180,17 @@ const only = process.argv[2] || 'all';
   // ship + village first person shots
   for (const id of ['ship', 'village']) { await G((i) => Gridwalk.Editor.setMap(Gridwalk.Generators.sample(i)), id); await page.waitForTimeout(200); await page.keyboard.press('Tab'); await page.waitForTimeout(700); await page.keyboard.down('w'); await page.waitForTimeout(500); await page.keyboard.up('w'); await page.waitForFunction(() => Gridwalk.Raycaster.isActive() && Gridwalk.Raycaster.debug().fade === 0, null, { timeout: 15000 }).catch(() => {}); await page.screenshot({ path: 'e2e/out/d4-fp-' + id + '.png' }); log('fp-' + id, await G(() => Gridwalk.Raycaster.debug())); await page.keyboard.press('Tab'); await page.waitForTimeout(200); }
 
+  // ---------- New map with a setting that names no generator (issue #253): the dialog says so and stays open. No setting is like this today, so the page changes one.
+  await G(() => { const d = Gridwalk.Model.SETTINGS.find((s) => s.settingId === 'tavern'); window.__gen = d.generator; d.generator = { algo: 'none', params: {} }; Gridwalk.UI.openNewMap(); });
+  const beforeName = await G(() => Gridwalk.Editor.state.map.name);
+  await page.click('.setting-card[data-setting="tavern"]'); await page.click('#new-create'); await page.waitForTimeout(200);
+  const noGen = await G(() => ({ open: !document.getElementById('modalRoot').hidden, banner: [...document.querySelectorAll('.toast.error')].map((e) => e.textContent), map: Gridwalk.Editor.state.map.name }));
+  verdict('new-map-no-generator', noGen, noGen.open && noGen.map === beforeName && noGen.banner.length === 1 && /has no starter layout\. Choose Blank canvas/.test(noGen.banner[0]));
+  await G(() => { Gridwalk.Model.SETTINGS.find((s) => s.settingId === 'tavern').generator = window.__gen; document.querySelector('.toast.error').click(); });
+  await page.click('#new-create'); await page.waitForTimeout(300);
+  const withGen = await G(() => ({ open: !document.getElementById('modalRoot').hidden, setting: Gridwalk.Editor.state.map.settingId }));
+  verdict('new-map-with-generator', withGen, !withGen.open && withGen.setting === 'tavern');
+
   // ---------- perf of the cached 2D layer
   log('perf2d', await G(() => {
     const { Editor, Render2D, Generators } = Gridwalk; const m = Generators.sample('dungeon'); Editor.setMap(m);

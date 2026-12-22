@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { readFileSync, readdirSync } from "node:fs";
 import { CATALOG, CATALOG_BY_ID, COUNTERPART, Generators, Library, SCHEMA_VERSION, SETTINGS, TERRAINS, TERRAIN_BY_ID, buildNav, canStand, createHistory, getCell, getEdge, locateObject, makeCell, makeEdge, makeMap, migrate, roundTripOk, serialize, type GridMap } from "../src/core";
 import BASE from "./content/base.json";
@@ -23,6 +23,25 @@ describe("schema", () => {
     const dir = new URL("./fixtures/maps/", import.meta.url), files = readdirSync(dir).filter((f) => f.endsWith(".json"));
     expect(files.length).toBe(Generators.SAMPLES.length);
     for (const f of files) { const m = migrate(JSON.parse(readFileSync(new URL(f, dir), "utf8"))); expect(m.levels.length).toBeGreaterThan(0); expect(roundTripOk(m)).toBe(true); }
+  });
+});
+
+describe("a setting whose generator names no algorithm (issue #253)", () => {
+  const setting = SETTINGS.find((s) => s.settingId === "dungeon")!, real = setting.generator;
+  afterEach(() => { setting.generator = real; });
+  it.each([
+    ["an algorithm that does not exist", { algo: "none", params: {} }],
+    ["no generator at all", undefined],
+  ])("%s: hasGenerator is false and newMap throws a plain message", (_, generator) => {
+    setting.generator = generator as typeof real;
+    expect(Generators.hasGenerator("dungeon")).toBe(false);
+    expect(() => Generators.newMap("dungeon", "x")).toThrow("The Dungeon setting has no map generator");
+    expect(Generators.run("dungeon", "x")).toBeNull();
+    expect(Generators.defaultLevels("dungeon")).toBe(1);
+    expect(Generators.levelChoices("dungeon")).toEqual([1]);
+  });
+  it("every setting today has a generator", () => {
+    expect(SETTINGS.filter((s) => !Generators.hasGenerator(s.settingId)).map((s) => s.settingId)).toEqual([]);
   });
 });
 

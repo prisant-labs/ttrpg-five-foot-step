@@ -1433,6 +1433,8 @@ const Generators: GeneratorsSelf = (() => {
     }
     b.L.objects = objects.filter(o => !remove.has(o));
   }
+  /** Whether a setting names a generator this file has. The New map dialog asks before it generates. */
+  const hasGenerator = (settingId: string): boolean => { const g = getSetting(settingId).generator; return !!(g && ALGOS[g.algo]); };
   /** Build levels for a setting from a seed. Returns { seed, levels } with deterministic ids, or null. */
   function build(settingId: string, seed: string | number, opts?: GenOptions) {
     const setting = getSetting(settingId), algo = ALGOS[setting.generator && setting.generator.algo];
@@ -1456,10 +1458,10 @@ const Generators: GeneratorsSelf = (() => {
     const map = canonical({ id: "tmp", name: "tmp", settingId: getSetting(settingId).settingId, seed: made.seed, levels: made.bs.map((b) => b.L) });
     return { seed: made.seed, levels: map.levels };
   }
-  /** A whole new map from a generator. */
+  /** A whole new map from a generator. Throws an error with a plain message when the setting names no generator this file knows. */
   function newMap(settingId: string, seed: string | number, opts?: GenOptions, name?: string): GridMap {
-    // newMap is called with a setting that names a generator, so build returns a result.
-    const made = build(settingId, seed, opts)!, setting = getSetting(settingId);
+    const made = build(settingId, seed, opts), setting = getSetting(settingId);
+    if (!made) throw new Error("The " + setting.name + " setting has no map generator");
     return canonical({ id: made.g.id("map"), name: name || setting.name + " " + made.seed, settingId: setting.settingId, seed: made.seed, levels: made.bs.map((b) => b.L) });
   }
   const SAMPLES: SampleMap[] = [
@@ -1481,9 +1483,9 @@ const Generators: GeneratorsSelf = (() => {
   ];
   function sample(id: string): GridMap { const s = SAMPLES.find((q) => q.id === id) || SAMPLES[0]; return newMap(s.settingId, s.seed, s.opts, s.name); }
   /** How many levels a setting's generator can make. */
-  const levelChoices = (settingId: string): number[] => ({ bsp_rooms: [1, 2, 3], cellular_caves: [1, 2, 3], roads_and_lots: [1, 2, 3], districts_grid: [1, 2, 3], noise_clearings: [1, 2], hull_template: [3], wilds: [1, 2], tower: [1, 2, 3, 4, 5], arena: [1, 2] }[getSetting(settingId).generator.algo as "wilds"] || [1]);
+  const levelChoices = (settingId: string): number[] => ({ bsp_rooms: [1, 2, 3], cellular_caves: [1, 2, 3], roads_and_lots: [1, 2, 3], districts_grid: [1, 2, 3], noise_clearings: [1, 2], hull_template: [3], wilds: [1, 2], tower: [1, 2, 3, 4, 5], arena: [1, 2] }[getSetting(settingId).generator?.algo as "wilds"] || [1]);
   /** The level count a setting's generator makes when nobody asks for one. */
-  const defaultLevels = (settingId: string): number => ({ hull_template: 3, tower: 3 }[getSetting(settingId).generator.algo as "tower"] || 1);
+  const defaultLevels = (settingId: string): number => ({ hull_template: 3, tower: 3 }[getSetting(settingId).generator?.algo as "tower"] || 1);
 
   /* ---------------- share links ----------------
      A link carries the setting, the seed and the generator options, never the map. Opening it regenerates the map, so a link
@@ -1570,7 +1572,7 @@ const Generators: GeneratorsSelf = (() => {
     return null;
   }
 
-  return { run, newMap, sample, SAMPLES, wallOffEmpty, levelChoices, defaultLevels, hashStr, GENERATOR_VERSION, linkProblem, encodeLink, decodeLink, mapFromLink, recoverLink, linkReproduces };
+  return { run, newMap, hasGenerator, sample, SAMPLES, wallOffEmpty, levelChoices, defaultLevels, hashStr, GENERATOR_VERSION, linkProblem, encodeLink, decodeLink, mapFromLink, recoverLink, linkReproduces };
 })();
 
 export { Generators };

@@ -64,7 +64,9 @@ export interface SampleMap { id: string; name: string; blurb: string; settingId:
 /** The shape of `Generators`. */
 export interface GeneratorsApi {
   run(settingId: string, seed: string | number, opts?: GenOptions): { seed: string; levels: Level[] } | null;
+  /** Throws when the setting names no generator: ask hasGenerator first. */
   newMap(settingId: string, seed: string | number, opts?: GenOptions, name?: string): GridMap;
+  hasGenerator(settingId: string): boolean;
   sample(id: string): GridMap;
   SAMPLES: SampleMap[];
   levelChoices(settingId: string): number[];
