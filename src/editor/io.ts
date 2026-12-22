@@ -38,7 +38,6 @@ interface IOSelf extends IOApi {
   watchFiles(): void;
   /** Open a file the platform gave: a picked, dropped or held file. False (after a toast) when it cannot be read. */
   openFile(file: OpenedFile): boolean;
-  flushAutosave(force?: boolean): boolean;
   /** True from an autosave that failed until one works again. */
   autosaveFailing(): boolean;
   standeeSize(typeId: string): StandeeSize;
@@ -166,8 +165,16 @@ const IO: IOSelf = (() => {
     mapHandle = file.handle === undefined ? null : { map: Editor.state.map, handle: file.handle };
     return true;
   }
+  /** Whether text is a map loadText can open. */
+  function isMap(text: string): boolean { try { migrate(JSON.parse(text)); return true; } catch (e) { return false; } }
+  /** Open a picked or dropped file. It replaces the open map, so ask first when the browser refused to keep the unsaved changes (replaceAnyway: already asked).
+      A file that will not open never asks: openFile says what is wrong with it, and the map stays. */
+  function openChosen(file: OpenedFile, replaceAnyway?: boolean) {
+    if (replaceAnyway || flushAutosave() || "failed" in file || !isMap(file.text)) { openFile(file); return; }
+    UI.askToReplace("The file " + file.name, "Open anyway", () => { openFile(file); });
+  }
   // The picker starts inside the call (no await before it), so it starts inside the click or the key press. open() never rejects.
-  function pickFile() { platform.files.open().then((file) => { if (file) openFile(file); }); }
+  function pickFile(replaceAnyway?: boolean) { platform.files.open().then((file) => { if (file) openChosen(file, replaceAnyway); }); }
 
   /** Acceptance checks that can run in the page: shown under "?" and callable from the console. */
   function selfCheck(): SelfCheckResult[] {
@@ -290,7 +297,7 @@ const IO: IOSelf = (() => {
   }
   function watchFiles() {
     const stage = document.getElementById("stage") as HTMLElement;
-    platform.files.watchArrivals({ dropZone: "stage", hover: (over) => stage.classList.toggle("dropping", over), arrive: (file) => { openFile(file); } });
+    platform.files.watchArrivals({ dropZone: "stage", hover: (over) => stage.classList.toggle("dropping", over), arrive: (file) => { openChosen(file); } });
   }
 
   /* ---- Printing (#37): a print helper any page of true-size paper can go through, and the creature standee sheet built on it. ----
@@ -732,7 +739,7 @@ function decodeStartupLink(raw: string): LinkDecoded {
 /** Open the map a decoded share link stands for. The link text came from a stranger, so nothing from it is ever read as HTML: names and seeds only reach textContent. */
 function openSharedLink(res: Extract<LinkDecoded, { ok: true }>, keepOpenMap?: boolean, openAnyway?: boolean) {
   const kept = IO.flushAutosave(keepOpenMap); // flush first, so hadAutosave is true when this very call just wrote one
-  if (!kept && !openAnyway) { askWithoutCopy(res, keepOpenMap); return; } // the write was refused, so ask again, and say so
+  if (!kept && !openAnyway) { askToOpenLink(res, keepOpenMap); return; } // the write was refused, so ask again, and say so
   const hadAutosave = kept && !!IO.peekAutosave();
   Editor.setMap(Generators.mapFromLink(res.params));
   UI.rememberGen(res.params);
@@ -740,9 +747,9 @@ function openSharedLink(res: Extract<LinkDecoded, { ok: true }>, keepOpenMap?: b
   UI.toast("Opened the shared map “" + Editor.state.map.name + "”. Press Tab on the map to walk it." + (hadAutosave ? " Your previous map is still available: choose File, then New map, then Continue." : ""));
   if (!res.versionMatches) UI.toast("This link was made with an older version of the generator, so the map may differ from what the sender saw.", "warn");
 }
-/** Ask before a link replaces a map the browser could not keep. The map may still be safe in a file, which the editor cannot know, so the text says what is lost if it is not. */
-function askWithoutCopy(res: Extract<LinkDecoded, { ok: true }>, keepOpenMap?: boolean) {
-  UI.confirmBox("Open it without keeping your map?", "The shared map replaces the map you have open, and this browser could not keep a copy of yours. If you have not saved your map to a file, you lose it. To keep it, choose Cancel, save it, then open the link again.", "Open anyway", () => openSharedLink(res, keepOpenMap, true), true);
+/** Ask before a link replaces a map the browser could not keep. */
+function askToOpenLink(res: Extract<LinkDecoded, { ok: true }>, keepOpenMap?: boolean) {
+  UI.askToReplace("The shared map", "Open anyway", () => openSharedLink(res, keepOpenMap, true));
 }
 /** A link pasted into a tab that is already open arrives through the platform's onArrive (the web: a hash change), not a page load. */
 function onLinkArrive(raw: string) {
@@ -751,7 +758,7 @@ function onLinkArrive(raw: string) {
   if (!res.ok) { UI.toast("Could not open that link: " + res.reason + ".", "error"); return; }
   // A map that was just created, loaded or restored is clean, so it was never autosaved. Write it now (the untouched start-up map is the one exception: it is blank, and writing it would replace a real earlier autosave).
   const keep = !(Editor.state.map === startupMap && !IO.isDirty());
-  if (keep && IO.autosaveFailing()) { askWithoutCopy(res, keep); return; } // already known, so do not promise a copy first
+  if (keep && IO.autosaveFailing()) { askToOpenLink(res, keep); return; } // already known, so do not promise a copy first
   UI.confirmBox("Open the shared map?", "It replaces the map you have open. Your current map stays in the autosave until you edit the new one.", "Open it", () => openSharedLink(res, keep));
 }
 let startupMap: GridMap | null = null; // the blank map start() makes when nothing else was opened or restored

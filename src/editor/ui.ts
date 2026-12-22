@@ -1292,7 +1292,9 @@ const UI: UISelf = (() => {
     const n = names.slice(0, 4).map((x) => { x = x.toLowerCase(); return /(water|gas|ice|fire|lava|quicksand|brambles|rocks)$/.test(x) ? x : x + "s"; });
     return n.length < 2 ? n.join("") : n.slice(0, -1).join(", ") + " and " + n[n.length - 1];
   }
-  function openNewMap(firstRun?: boolean) {
+  function openNewMap(firstRun?: boolean, replaceAnyway?: boolean) {
+    // Everything in this dialog replaces the open map. Ask before it opens, not on Create, so an answer never throws away what was typed in it.
+    if (!firstRun && !replaceAnyway && !IO.flushAutosave()) { askToReplace("A new map", "New map anyway", () => openNewMap(false, true)); return; }
     let chosen = firstRun ? "dungeon" : getSetting(S().map.settingId).settingId; // the picker offers known settings only
     const name = h("input", { id: "new-name", type: "text", value: "", placeholder: "Untitled map", autocomplete: "off" });
     const width = h("input", { id: "new-width", type: "number", min: 5, max: 100, value: DEFAULT_SIZE }), height = h("input", { id: "new-height", type: "number", min: 5, max: 100, value: DEFAULT_SIZE });
@@ -1432,7 +1434,7 @@ const UI: UISelf = (() => {
             h("span", { class: "set-group", text: "Or open" }),
             auto ? btn("Continue “" + auto.name + "”", () => { closeModal(); IO.restoreAutosave(); }) : null,
             sample,
-            btn("Load a file", () => { closeModal(); IO.pickFile(); })))),
+            btn("Load a file", () => { closeModal(); IO.pickFile(replaceAnyway); })))),
     ], null, "picker");
     spy();
   }
@@ -1707,6 +1709,10 @@ const UI: UISelf = (() => {
     (loses ? cancel : go).setAttribute("data-autofocus", "true");
     openModal([h("h1", { text: title }), h("p", { text: message }), h("div", { class: "foot" }, cancel, go)]);
   }
+  /** Ask before something replaces a map the browser could not keep. The editor cannot know what is in the DM's files, so the text says what is lost if it is not in one. */
+  function askToReplace(what: string, yes: string, onYes: () => void) {
+    confirmBox("Go on without keeping your map?", what + " replaces the map you have open, and this browser could not keep a copy of yours. You lose anything you have not saved to a file. To keep it, choose Cancel, save your map, then try again.", yes, onYes, true);
+  }
 
   /* ---------------- first person ---------------- */
   /* 3D view: the three.js viewer (the built Bird's-eye page, birdseye/) shown inside the map area, or in its own tab.
@@ -1895,7 +1901,10 @@ const UI: UISelf = (() => {
     let data: (Partial<ClipboardPayload> & { levels?: unknown; level?: unknown; name?: unknown }) | null = null; if (text && text.trim().startsWith("{")) { try { data = JSON.parse(text); } catch (e) { data = null; } }
     if (data && data.gridwalkClipboard) { ev.preventDefault(); if (Editor.paste(data as ClipboardPayload)) toast("Pasted."); }
     else if (st.clipboard) { ev.preventDefault(); if (Editor.paste()) toast("Pasted."); }
-    else if (data && (Array.isArray(data.levels) || data.level)) { ev.preventDefault(); confirmBox("Load the pasted map?", "The clipboard holds a map called “" + String(data.name || "Untitled") + "”. Loading it replaces the map you have open.", "Load it", () => IO.loadText(text, "the pasted JSON")); }
+    else if (data && (Array.isArray(data.levels) || data.level)) { ev.preventDefault(); const load = () => { IO.loadText(text, "the pasted JSON"); };
+      if (!IO.flushAutosave()) askToReplace("The pasted map", "Load it anyway", load);
+      else confirmBox("Load the pasted map?", "The clipboard holds a map called “" + String(data.name || "Untitled") + "”. Loading it replaces the map you have open.", "Load it", load);
+    }
   }
 
   /* ---------------- init ---------------- */
@@ -2005,7 +2014,7 @@ const UI: UISelf = (() => {
     document.addEventListener("click", (ev) => { const b = (ev.target as Element).closest && (ev.target as Element).closest<HTMLButtonElement>("button"); if (b && ev.detail > 0 && !b.closest("#modalRoot") && !(menuEl && menuEl.contains(b))) { mouseBtn = b; setTimeout(() => { const a = document.activeElement; if (!a || a === document.body) focusMap(); }, 0); } }); // a menu or dialog the click opened keeps the keyboard it took
   }
 
-  return { init, focusMap, toast, openNewMap, openHelp, openPrefs, openTextDump, openImage, openShare, confirmBox, closeModal, setSaveStatus, refreshAll, goFirstPerson, rememberGen, handoff3d, creaturesHandoff };
+  return { init, focusMap, toast, openNewMap, openHelp, openPrefs, openTextDump, openImage, openShare, confirmBox, askToReplace, closeModal, setSaveStatus, refreshAll, goFirstPerson, rememberGen, handoff3d, creaturesHandoff };
 })();
 
 export { UI };

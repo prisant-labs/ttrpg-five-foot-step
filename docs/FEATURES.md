@@ -556,6 +556,8 @@ A map that was just created or opened is not autosaved until you edit it.
 
 If the browser's storage is full or blocked, autosave cannot work. The editor shows a banner once, and the status bar says "Unsaved changes, autosave is not working" until it works again. Save the map to a file to keep your changes.
 
+While autosave is not working, the editor asks before anything replaces a map with unsaved changes: New map, Open, a dropped file, a pasted map or a shared link. Cancel keeps your map. When autosave works, nothing asks, because "Continue" brings the old map back.
+
 ### Open
 
 A map opens in five ways:
