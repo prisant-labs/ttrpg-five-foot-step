@@ -22,4 +22,4 @@ These pages are not part of the published website. Adding them would make them p
 
 - **[3D objects](3d-objects/)** has a research report, [docs/research/2026-12-10-3d-objects.md](../research/2026-12-10-3d-objects.md). The report records what was measured and recommended on 2026-12-10, and its evidence files sit in the folder of the same name.
 - **[three.js add-ons](threejs-addons/)** has a research report, [docs/research/2026-12-13-threejs-addons.md](../research/2026-12-13-threejs-addons.md). Its interactive comparison page stays beside the report, at `docs/research/2026-12-13-threejs-addons/index.html`, because the modernization run plan expects the report and its folder together.
-- **Build plans** move to [`docs/plans/`](../plans/) only once the owner approves them.
+- **Build plans** live in [`docs/plans/`](../plans/), either approved or marked proposed.

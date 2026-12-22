@@ -92,9 +92,9 @@ The top bar holds three view buttons: **Map**, **Bird's-eye** and **Walk**.
 
 | View | What it is | How to enter | How to leave |
 |---|---|---|---|
-| Map | The 2D editor. Every drawing tool works here. | The Map button, Esc, or a tool key from another view. | Not applicable. |
+| Map | The 2D editor. Every drawing tool works here. | The Map button, or Esc from another view. | Not applicable. |
 | Walk | First person, drawn by a software raycaster. | The Walk button, or Tab while the map has the keyboard. | Esc or Tab. |
-| Bird's-eye | A 3D overview in a three.js viewer. | The Bird's-eye button, on the website or in a copy served from your own computer. | The Map button, Esc, or a tool key. |
+| Bird's-eye | A 3D overview in a three.js viewer. | The Bird's-eye button, on the website or in a copy served from your own computer. | The Map button or Esc. While you walk inside it with the keyboard in the 3D picture, press Tab before Esc. A tool key works only while the editor has the keyboard. |
 
 Two panel buttons also start Walk. "Walk from here" appears when a floor square is selected. "Walk this level" sits in the Levels panel.
 
@@ -539,9 +539,9 @@ Bird's-eye shows the current map in a three.js viewer, inside the editor where t
 | Tab, after a click on the 3D picture | Walk inside the 3D view, and back to the overview. |
 | W, A, S, D and E, while walking | Move, and open doors or use stairs. |
 | L | Light pools on and off. |
-| O | Soft shadows on and off. |
-| P | Embers and smoke on and off. |
-| Esc, or the Map button | Back to the Map view. |
+| O | Soft shadows on and off, while the 3D picture has the keyboard. |
+| P | Embers and smoke on and off, while the 3D picture has the keyboard. |
+| Esc, or the Map button | Back to the Map view. While you walk with the keyboard in the 3D picture, Esc does nothing: press Tab first. |
 | The level button | Picks the level the cutaway shows. |
 
 **Fly through** takes the DM’s camera over the current level. Use Stacked and switch off Reduce motion to fly. A single hall or open landscape gets a slow lap around the area with floor. The tour keeps up to 16 rooms and skips rooms at the end if the route would take more than 60 seconds. The tour shows the DM's own view, with traps, DM markers and creatures. For players, use Photo. Any key or click stops at the current view. Let the flight finish to glide back to the starting view.

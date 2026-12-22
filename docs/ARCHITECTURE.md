@@ -191,7 +191,7 @@ The page shell is `index.html` at the repository root. The sections run in the o
 | `src/core/library.ts` (was `01b-library.js`) | 185 | 24,007 | `Library` | Prebuilt rooms and scenes, and their recipe language. |
 | `src/core/history.ts` (was `02-history.js`) | 121 | 5,289 | `createHistory`, `History` | Undo and redo as ops. |
 | `src/core/generators.ts` (was `06-generators.js`) | 1,831 | 156,570 | `Generators` | Seeded generators, sample maps, share links. |
-| `src/core/types.ts`, `index.ts`, `nav.ts` | 109, 6, 49 | 9,403, 157, 3,141 | Types, re-exports, `buildNav` and `canStand` | The shared types, the tests' one door to the core, and the collision test. |
+| `src/core/types.ts`, `index.ts`, `nav.ts` | 109, 6, 49 | 9,403, 157, 3,141 | Types, re-exports, `buildNav` and `canStand` | The shared types, the door the tests normally use to reach the core, and the collision test. |
 | `src/editor/editor.ts` (was `03-editor.js`) | 990 | 62,507 | `Bus`, `Editor`, `TOOLS` | Editor state, tools, pointer input, selection, clipboard, levels. |
 | `src/editor/render2d.ts` (was `04-render2d.js`) | 2,424 | 220,741 | `Render2D` | Canvas 2D drawing: icons, floor patterns, four styles, creature figures. |
 | `src/editor/raycaster.ts` (was `05-raycaster.js`) | 1,352 | 111,951 | `Raycaster` | First person: textures, doors, hazards, sound, movement. |
@@ -757,7 +757,7 @@ The site is published by `.github/workflows/pages.yml`, which runs only when sta
 | `ci.yml` | Every push to `main` and every pull request | Runs `npm run check` (which includes knip), then `npm run check:imports`, `node scripts/check-build-repro.mjs`, `node scripts/check-syntax.mjs` and `npm run build:site`. |
 | `e2e.yml` | Pull requests that change more than docs, or by hand | Runs the editor scripts in Chromium, Firefox and WebKit, with Chromium and WebKit in two shards each. A gather job compares the Chromium screenshots once, and a separate `fp-ab` job compares first person with the commit in `scripts/fp-ab.baseline` (it skips while the file says `main`, as it does now). Five Bird's-eye jobs run its checks and compare its 16 pictures. It uploads the screenshots. |
 | `pages.yml` | By hand only | Runs the unit tests and `npm run build:site`, then deploys `_site/` to GitHub Pages. |
-| `security.yml` | Every pull request, or by hand | Scans the pull request's commits for committed secrets with gitleaks, and fails on a high or critical npm advisory. |
+| `security.yml` | Every pull request, or by hand | Scans the pull request's commits for committed secrets with gitleaks, fails on a high or critical npm advisory, and fails on an installed package whose licence is not allowed. |
 
 Dependabot proposes weekly updates for npm packages and for GitHub Actions, each grouped into one pull request. Its npm updates were paused while the modernization run changed the build, and resumed on 2026-12-21 after stage R1.6 (TypeScript).
 
@@ -802,9 +802,9 @@ The project was built as Gridwalk. These names stay on purpose, because renaming
 | Four editor import cycles | High | Editor and Raycaster, Editor and UI, UI and IO, Raycaster and IO. The names are used only when a function runs. `npm run check:deps` allows exactly these and fails any other cycle. |
 | First person runs on the main thread | High | `fp-render.ts` and `fp-shared.ts` are written to run in a Web Worker, and `check:deps` enforces it, but no worker exists yet. |
 | The platform guard has blind spots | Medium | It cannot see a browser feature reached through a string, or one it does not list (see "The guard" in the platform layer section). |
-| The editor shows no version | Medium | `RELEASING.md` says so, and the build injects none. |
+| The editor shows no version | Medium | `RELEASING.md` says so. The build injects the version as `__APP_VERSION__`, but no screen shows it. |
 | An unused turn key | High | In Walk, Q turns left. The code reads a matching right-turn flag, `e_turn`, that nothing sets. |
-| No real-hardware trial | High | Every check is scripted. Local runs use software drawing. |
+| No hands-on trial of agents' changes | High | The owner has tried and used the editor quite a bit (2026-12-19). A change an agent makes is checked by scripts only, until the owner tries it. Local runs use software drawing. |
 | Painted is slower than Tactical | Low | `HISTORY.md` records about 26 ms against 11 ms for a full repaint. The figure is old. |
 
 ## 17. What is proposed, and not approved
