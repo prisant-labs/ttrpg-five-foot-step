@@ -225,7 +225,7 @@ Six rules hold everywhere (high confidence, from `SCHEMA.md` and `src/core/model
 3. **Floor next to empty space counts as a wall** for sight, movement and 3D.
 4. **Connectors link both ways** through `props.linkedLevelId` and `props.linkedObjectId`.
 5. **The saved shape is canonical.** `canonical()` fixes the key order and sorts edges, so save, load, save gives the same bytes.
-6. **Unknown ids are kept.** An unknown floor or object type survives a load, and renderers draw a placeholder.
+6. **Unknown ids are kept.** An unknown setting, floor or object type survives a load and a save. Renderers draw a placeholder for a floor or an object, and Dungeon's look for a setting. Read a setting with `getSetting(id)`, which gives that fallback; `SETTING_BY_ID[id]` is empty for an unknown one.
 
 Setting data, catalog data and prebuilts are not stored in a map. A map stores ids, and the tables give them meaning.
 

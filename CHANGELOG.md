@@ -8,11 +8,13 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 - The editor now tells you when autosave stops working because the browser's storage is full or blocked. A banner appears once, and the status bar keeps saying so until autosave works again. Before, it failed without a word, and closing the tab lost your work (#274).
 - Pasting a share link no longer replaces your map when the browser could not keep a copy of it. The editor now asks first, and says that a map you have not saved to a file would be lost. Before, it said the map was kept when it was not (#274).
+- A map whose setting this version does not know keeps its setting. The editor shows "Unknown setting", draws the map like a dungeon, and saves the setting as it was. Before, it changed the setting to Dungeon, and the next save made that permanent. This can happen when you open a map from a newer version in an older tab (#295).
 - The coral and giant clam icons on the 2D map now show a lighter edge on their branches and ridges, as the other icons do (#254).
 
 ### For developers
 
 - A new workflow, `.github/workflows/security.yml`, runs on every pull request. It fails on a committed secret (gitleaks, over the pull request's commits) and on a high-severity npm advisory (`npm audit --audit-level=high`). A third job that checks licences waits for the owner in #231.
+- `SETTING_BY_ID` has no prototype, so a setting id such as `constructor` is unknown. Before, a map with that setting passed the check, and the editor worked with a setting that had no colours, name or generator (#295).
 - A setting whose generator names no algorithm no longer crashes the New map dialog. The dialog and the Map panel say that the setting has no starter layout, a share link to it is refused with a reason, `Generators.newMap` throws a plain message, and the new `Generators.hasGenerator` answers the question first. No setting is affected today, and no generated map changes (#253).
 
 ## [0.7.0] - 2026-12-21
