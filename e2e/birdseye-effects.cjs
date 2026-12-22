@@ -124,11 +124,15 @@ let failed = 0; const check = (name, ok) => { console.log((ok ? 'PASS ' : 'FAIL 
     // torch light flickers with motion on, and under Reduce motion holds at the flicker's mean, as first person does (2026-12-13; before, it kept flickering)
     // After Tab into Walk the first frames can stall for 0.5 s or more while SwiftShader compiles shaders (2026-12-14: the clock froze through both samples of this check on 5 of 5 runs), so wait until frames are drawing before the first sample.
     await page.waitForFunction(() => { window.__nclk = window.__nclk || 0; const c = Spike.fx.clock; if (c !== window.__lastclk) { window.__lastclk = c; window.__nclk++; } return window.__nclk >= 8; }, null, { polling: 50, timeout: 20000 });
-    const l1 = await page.evaluate(() => Spike.fx.lights()); await page.waitForTimeout(400); const l2 = await page.evaluate(() => Spike.fx.lights());
-    check('walking, the torch lights flicker with motion on', l1.some((v) => v > 0) && JSON.stringify(l1) !== JSON.stringify(l2));
-    await page.evaluate(() => Spike.fx.setReduced(true)); await page.waitForTimeout(300);
-    const r1 = await page.evaluate(() => Spike.fx.lights()); await page.waitForTimeout(700); const r2 = await page.evaluate(() => Spike.fx.lights());
-    check('walking, the torch lights hold steady under Reduce motion', r1.some((v) => v > 0) && JSON.stringify(r1) === JSON.stringify(r2));
+    // Fixed delays do not guarantee a drawn frame (SwiftShader can stall for 0.5 s or more on a busy runner; CI runs 50919627669 and 50930744374), so count frames drawn by the renderer.
+    // Spike.fx.clock stops under Reduce motion, so the renderer's own frame counter is used. Returns false if the frames did not arrive in time.
+    const framesAfter = async (pg, n, minMs) => { const t0 = Date.now(), f0 = await pg.evaluate(() => Spike.renderer.info.render.frame); try { await pg.waitForFunction((t) => Spike.renderer.info.render.frame >= t, f0 + n, { polling: 50, timeout: 30000 }); } catch (e) { return false; } const left = minMs - (Date.now() - t0); if (left > 0) await pg.waitForTimeout(left); return true; };
+    let lit = true; try { await page.waitForFunction(() => Spike.fx.lights().some((v) => v > 0), null, { polling: 50, timeout: 20000 }); } catch (e) { lit = false; console.log('torch lights never lit within 20 s in Walk mode'); }
+    const l1 = await page.evaluate(() => Spike.fx.lights()); const ok1 = await framesAfter(page, 3, 400); const l2 = await page.evaluate(() => Spike.fx.lights());
+    check('walking, the torch lights flicker with motion on', lit && ok1 && l1.some((v) => v > 0) && JSON.stringify(l1) !== JSON.stringify(l2));
+    await page.evaluate(() => Spike.fx.setReduced(true)); const ok2 = await framesAfter(page, 3, 0);
+    const r1 = await page.evaluate(() => Spike.fx.lights()); const ok3 = await framesAfter(page, 5, 700); const r2 = await page.evaluate(() => Spike.fx.lights());
+    check('walking, the torch lights hold steady under Reduce motion', lit && ok2 && ok3 && r1.some((v) => v > 0) && JSON.stringify(r1) === JSON.stringify(r2));
     await page.evaluate(() => Spike.fx.setReduced(false));
   }
   await page.context().close();
