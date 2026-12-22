@@ -70,6 +70,7 @@ const SCRIPTS = [
   'site-smoke.cjs',
   'editor-fingerprints.cjs',
   'editor-platform-contract.cjs',
+  'editor-birdseye-path.cjs',
   // ---- end lane C
 ];
 const toRun = shard ? SCRIPTS.filter((_, i) => i % shard.count === shard.index - 1) : SCRIPTS;
