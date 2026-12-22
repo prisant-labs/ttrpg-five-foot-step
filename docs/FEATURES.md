@@ -705,7 +705,7 @@ No limit on the number of levels was found in the code.
 
 The phase 2 app is a rebuild on Vite, React, TypeScript, PixiJS and React Three Fiber. It was paused by decision D4 (phase 1 first) in [TRANSITION.md](TRANSITION.md). Status note, 2026-12-21: the app was retired and deleted in R1.3 F4 (delete the React app), so it no longer builds or runs, and the table below describes what it had. It was never published: `/next/` on the website is a short page that sends visitors to the editor.
 
-It shares the phase 1 editor's data core, so it reads and writes the same save files and runs the same generators.
+It shared the phase 1 editor's data core, so it read and wrote the same save files and ran the same generators.
 
 | It has | It does not have |
 |---|---|
