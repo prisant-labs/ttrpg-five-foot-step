@@ -1,4 +1,4 @@
-# Security checks on every pull request: a committed secret, or a high-severity npm advisory.
+# Security checks on every pull request: a committed secret, a high-severity npm advisory, or an installed package whose licence is not allowed.
 # Runs on pull requests and by hand. There is no push trigger and no schedule, and the workflow uses no secret.
 name: Security
 
@@ -55,3 +55,17 @@ jobs:
       - run: npm ci
       - name: Fail on a high-severity advisory
         run: npm audit --audit-level=high
+
+  licences:
+    name: licences
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - name: Fail on an installed package whose licence is not allowed
+        run: node scripts/check-licences.mjs
