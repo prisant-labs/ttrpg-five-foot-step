@@ -298,11 +298,14 @@ export interface UIApi {
   focusMap(): void;
   /** "error" and "warn" show a banner; anything else flashes in the status bar. */
   toast(message: string, kind?: "error" | "warn"): void;
-  openNewMap(firstRun?: boolean): void;
+  /** replaceAnyway: the DM already agreed to lose the open map's unsaved changes, so do not ask again. */
+  openNewMap(firstRun?: boolean, replaceAnyway?: boolean): void;
   /** Fallback when the browser will not download: show text to copy. */
   openTextDump(title: string, message: string, text: string): void;
   openImage(title: string, message: string, url: string): void;
   confirmBox(title: string, message: string, yes: string, onYes: () => void, loses?: boolean): void;
+  /** Ask before something replaces a map the browser could not keep a copy of (IO.flushAutosave gave false). what starts the sentence: "The shared map". */
+  askToReplace(what: string, yes: string, onYes: () => void): void;
   /** IO calls this each time its unsaved-changes flag changes. */
   setSaveStatus(text: string, warn?: boolean): void;
   /** The share-link parameters of the last generation, tied to the current map; null forgets them. */
@@ -332,7 +335,9 @@ export interface IOApi {
   exportPng(o: ExportPngOptions): void;
   /** Mark the map as changed (schedules an autosave). */
   noteChange(): void;
-  pickFile(): void;
+  pickFile(replaceAnyway?: boolean): void;
+  /** Write any waiting edit to the autosave now. False when the browser refused it, so the open map's unsaved changes are nowhere but on screen: ask before replacing the map. */
+  flushAutosave(force?: boolean): boolean;
   /** Load a map from JSON text. False (after a toast) when it cannot be read. */
   loadText(text: string, source?: string): boolean;
   markClean(label?: string): void;

@@ -357,6 +357,64 @@ async function act(page, spec) {
       report('10j. When autosave is already failing, the first question says that no copy could be kept', /could not keep a copy of yours/.test(known.text) && !/stays in the autosave/.test(known.text) && known.focus === 'Cancel', known);
     });
 
+    add('10k. Replacing an unsaved map on a full disk', async () => {
+      // Issue #296: every other way to replace the open map asks too, when its unsaved changes are nowhere but on screen. One fresh page per way.
+      const OTHER = 'Other map';
+      const other = async (page) => ev(page, (name) => { const m = JSON.parse(Gridwalk.IO.toJSON(Gridwalk.Generators.sample('ship'))); m.name = name; return JSON.stringify(m); }, OTHER);
+      const pick = async (page, name, text) => { await page.click('#btnFile'); await page.click('#btnLoad'); await page.setInputFiles('#fileInput', { name, mimeType: 'application/json', buffer: Buffer.from(text) }); await page.waitForTimeout(300); };
+      const ways = {
+        'New map': { go: async (page) => { await page.click('#btnFile'); await page.click('#btnNew'); await page.waitForTimeout(200); }, yes: 'New map anyway', says: /^Go on without keeping your map\?\s+A new map replaces/ },
+        'File, Open': { go: async (page) => pick(page, 'other.json', await other(page)), yes: 'Open anyway', says: /The file other\.json replaces/ },
+        'Ctrl+O': { go: async (page) => { await ev(page, () => { Gridwalk.UI.focusMap(); document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'o', ctrlKey: true, bubbles: true, cancelable: true })); }); await page.setInputFiles('#fileInput', { name: 'keyed.json', mimeType: 'application/json', buffer: Buffer.from(await other(page)) }); await page.waitForTimeout(300); }, yes: 'Open anyway', says: /The file keyed\.json replaces/ },
+        'a dropped file': { go: async (page) => { await ev(page, (text) => { const dt = new DataTransfer(); dt.items.add(new File([text], 'dropped.json')); document.getElementById('stage').dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true })); }, await other(page)); await page.waitForTimeout(300); }, yes: 'Open anyway', says: /The file dropped\.json replaces/ },
+        'a pasted map': { go: async (page) => { await ev(page, (text) => { Gridwalk.UI.focusMap(); const e = new Event('paste', { bubbles: true, cancelable: true }); Object.defineProperty(e, 'clipboardData', { value: { getData: () => text } }); document.activeElement.dispatchEvent(e); }, await other(page)); await page.waitForTimeout(200); }, yes: 'Load it anyway', says: /The pasted map replaces/ },
+      };
+      const edited = async (name) => { const { page } = await fresh(); await dungeonMap(page, name); await ev(page, () => Gridwalk.Editor.setProp(null, 'name', 'Edited, not saved')); return page; };
+      const look = (page) => ev(page, () => { const r = document.getElementById('modalRoot'); return { text: r.hidden ? '' : r.innerText, focus: r.hidden ? '' : (document.activeElement || {}).textContent, json: Gridwalk.IO.toJSON(Gridwalk.Editor.state.map), dirty: Gridwalk.IO.isDirty(), undo: Gridwalk.History.sizes().undo, name: Gridwalk.Editor.state.map.name }; });
+      const same = (a, b) => a.json === b.json && b.dirty && a.undo === b.undo;
+      const brief = (o) => Object.assign({}, o, { json: o.json.length });
+      for (const [way, w] of Object.entries(ways)) {
+        const page = await edited('Way');
+        await setFull(page, true); // the edit's own autosave is still waiting, so the question itself has to find out that the write is refused
+        const before = await look(page); await w.go(page); const asked = await look(page);
+        report('10k. ' + way + ' asks before it replaces unsaved changes that could not be autosaved, with the keyboard on Cancel', w.says.test(asked.text) && /You lose anything you have not saved to a file/.test(asked.text) && asked.focus === 'Cancel' && same(before, asked), brief(asked));
+        if (way === 'New map') { await page.setViewportSize({ width: 1280, height: 800 }); await page.screenshot({ path: 'e2e/out/z2-replace-question.png' }); }
+        await page.keyboard.press('Enter'); await page.waitForTimeout(150); const kept = await look(page);
+        report('10l. ' + way + ', Enter: the focused Cancel keeps the map, its unsaved state and its undo history', kept.text === '' && same(before, kept), brief(kept));
+        await w.go(page); await page.click('#modalRoot .foot button:has-text("' + w.yes + '")'); await page.waitForTimeout(300); const gone = await look(page);
+        if (way !== 'New map') { report('10m. ' + way + ', ' + w.yes + ': the other map opens', gone.text === '' && gone.name === OTHER, brief(gone)); continue; }
+        report('10m. New map, New map anyway: the dialog opens, and the map is still there until something is chosen', /Pick a setting/.test(gone.text) && same(before, gone), brief(gone));
+        // The DM has answered: a file opened from this dialog does not ask a second time.
+        await page.click('#modalRoot button:has-text("Load a file")'); await page.setInputFiles('#fileInput', { name: 'other.json', mimeType: 'application/json', buffer: Buffer.from(await other(page)) }); await page.waitForTimeout(300);
+        const once = await look(page); report('10n. Load a file in that dialog does not ask again', once.text === '' && once.name === OTHER, brief(once));
+      }
+      { // A sample map and Continue sit in the same dialog, so the one answer covers them too. Continue brings back the older autosave, the last one the browser took.
+        const page = await edited('Sample'); await page.waitForTimeout(1500); await setFull(page, true); await ev(page, () => Gridwalk.Editor.setProp(null, 'name', 'Newer, not kept'));
+        const answer = async () => { await ways['New map'].go(page); await page.click('#modalRoot .foot button:has-text("New map anyway")'); await page.waitForTimeout(200); };
+        await answer(); await page.click('#modalRoot button:has-text("Continue")'); await page.waitForTimeout(300); const back = await look(page);
+        await ev(page, () => Gridwalk.Editor.setProp(null, 'name', 'Changed again')); await answer(); await page.selectOption('#new-sample', 'ship'); await page.waitForTimeout(300); const sample = await look(page);
+        report('10n. Continue and a sample map in that dialog do not ask again, and Continue brings back the last autosave that worked', back.text === '' && back.name === 'Edited, not saved' && sample.text === '' && sample.name !== 'Changed again', { back: brief(back), sample: brief(sample) });
+      }
+      { // A file that will not open must not ask the DM to give up a map for nothing.
+        const page = await edited('Broken'); await setFull(page, true); const before = await look(page); await pick(page, 'broken.json', '{ not json');
+        const r = await look(page), note = await ev(page, () => [...document.querySelectorAll('.toast.error')].map((e) => e.textContent).join(' '));
+        report('10o. A file that is not a map says so, asks nothing and keeps the map', r.text === '' && same(before, r) && /Could not load broken\.json/.test(note), { r: brief(r), note });
+      }
+      for (const [state, full, clean] of [['when autosave works', false, false], ['when the map has no unsaved changes', true, true]]) {
+        const page = clean ? (await fresh()).page : await edited('Quiet'); if (clean) await dungeonMap(page, 'Quiet'); await setFull(page, full);
+        await ways['New map'].go(page); const dialog = await look(page), slot = await ev(page, () => { const a = Gridwalk.IO.peekAutosave(); return a && a.name; }); await page.keyboard.press('Escape'); await page.waitForTimeout(150);
+        await ways['a dropped file'].go(page); const dropped = await look(page);
+        await ev(page, () => Gridwalk.Editor.setProp(null, 'name', 'Before the paste')); if (clean) await ev(page, () => Gridwalk.IO.markClean()); await ways['a pasted map'].go(page); const pasted = await look(page);
+        report('10p. A pasted map asks only its usual question ' + state, /^Load the pasted map\?/.test(pasted.text) && !/could not keep a copy/.test(pasted.text), pasted.text);
+        report('10p. New map and a dropped file do not ask ' + state, /Pick a setting/.test(dialog.text) && dropped.text === '' && dropped.name === OTHER && (clean || slot === 'Edited, not saved'), { dialog: dialog.text.slice(0, 60), slot, dropped: brief(dropped) });
+      }
+      { // Storage that has recovered: the write works again, so there is nothing to ask.
+        const page = await edited('Recovered'); await setFull(page, true); await page.waitForTimeout(1500); const failing = await ev(page, () => Gridwalk.IO.autosaveFailing()); await setFull(page, false);
+        await ways['New map'].go(page); const r = await look(page);
+        report('10q. After a failure, nothing asks once the browser can write again', failing && /Pick a setting/.test(r.text), { failing, text: r.text.slice(0, 60) });
+      }
+    });
+
     add('11. Preferences on a full disk', async () => {
       const { page } = await fresh();
       await dungeonMap(page, 'Prefs full');
