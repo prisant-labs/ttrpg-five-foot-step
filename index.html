@@ -369,7 +369,7 @@ kbd { font: 10px/1 var(--font-mono); color: var(--muted); }
 /* The setting picker under the map chip: the same cards as New map, drawn small. It scrolls inside itself, so it fits a 1280 x 800 window. */
 .menu.setmenu { width: 580px; max-width: calc(100vw - 16px); max-height: calc(100vh - 62px); display: flex; flex-direction: column; padding: 8px; }
 .setmenu .setcap { color: var(--muted); font-size: 12px; line-height: 1.4; padding: 2px 4px 6px; }
-.setmenu .setcap b { color: var(--text); }
+.setmenu .setcap b { color: var(--text); overflow-wrap: anywhere; }
 .setmenu .setcap ul { margin: 4px 0 0; padding-left: 18px; }
 .setmenu .setcap li.keep { list-style: none; margin: 4px 0 0 -18px; }
 .setmenu .setscroll { overflow-y: auto; overscroll-behavior: contain; min-height: 0; padding-right: 4px; scrollbar-width: thin; }

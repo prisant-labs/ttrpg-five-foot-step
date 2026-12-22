@@ -5,7 +5,7 @@
 //   /next/                     a small redirect page to the editor (the phase 2 app is no longer published)
 //   /prototypes/style-lab/     the Style Lab
 //   /birdseye/                 the Bird's-eye view (the Vite build: dist/birdseye/, with its sample maps; its script is in assets/)
-//   /prototypes/spike3d/       a redirect to /birdseye/ that keeps the query string (the editor still opens this address)
+//   /prototypes/spike3d/       a redirect to /birdseye/ that keeps the query string (for old links; the editor opens /birdseye/ itself)
 //
 // Every page uses relative paths, so the site works under any subpath,
 // such as https://projects.prisantlabs.com/ttrpg-five-foot-step/.

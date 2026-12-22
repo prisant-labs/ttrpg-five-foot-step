@@ -2,13 +2,13 @@
 
 This file is how to start the modernization run, or pick it up again. It holds pointers and prompts only. Every number, estimate and rule lives in [the plan](../2026-12-13-modernization-run.md), so nothing here can drift out of step with it.
 
-**As of 2026-12-18:** the plan was split in two. This run now covers the web modernization (Run 1) and the desktop app (Run 3). Accounts are [a separate plan](../2026-12-18-accounts.md) that waits for the owner's decisions. The owner has not approved either plan. Nothing has started, and no start date is set.
+**As of 2026-12-22:** Run 1 (web modernization) is finished. The owner gave the go on 2026-12-19, and Run 1 shipped as version 0.7.0 on 2026-12-21. Its tracking issue is #203 (modernization run). Run 3 (the desktop app, #308) and the accounts plan (#307) are not approved. Do not paste prompts 0 to 3 for Run 1: the plans are already in docs/plans/ and the run is done. They stay here as the record of how Run 1 was started.
 
 **Where these files are.** They were written under `_local/research/2026-12-modernization-and-accounts/` on the owner's PC. Git ignores that folder, and agents that work in their own worktrees cannot see it. Prompt 1 therefore begins by moving the plans into `docs/plans/` in one documents-only pull request. That step is called the promotion. Prompt 0 does the promotion and nothing else.
 
 ## How to tell where the run is
 
-Check these four, in order. The first one that exists tells you.
+**Run 1 is finished, so do not act on this list.** The state file and the tracking issue still exist, and they record a finished run. Do not use prompt 1 to start Run 1 or prompt 3 to resume it. The list stays as the record of how a session told a new run from a started one.
 
 1. **The live state file**, `_local/runs/<date>-modernization/state.md`. If it exists, the run has started on this PC. Use prompt 3.
 2. **The tracking issue.** Search the repository's issues for the label `run: modernization-2026-12`. If the label or the issue exists, the run has started on some PC. Use prompt 3. It stops and asks you if it finds no live state file on this PC.
@@ -118,7 +118,7 @@ Use this when a long time has passed and you want to know whether the plan still
 ```text
 Do not start the modernization run. Check whether its plan still fits the repository.
 
-Read the modernization plan and its START-HERE.md. They are in docs/plans/ if docs/plans/2026-12-18-accounts.md exists, and otherwise under _local/research/2026-12-modernization-and-accounts/modernization/. Re-measure the "Starting state" table on the current main. Run the load-order audit in docs/plans/2026-12-13-modernization-run/tools/ with --gate, and compare its output with the golden file beside it. Test the outlines r1-00, r1-01 and r1-02 for paths and commands that no longer exist. Use one Haiku scout and one Sonnet reference checker. Change no file.
+Read the modernization plan and its START-HERE.md. They are in docs/plans/ if docs/plans/2026-12-18-accounts.md exists, and otherwise under _local/research/2026-12-modernization-and-accounts/modernization/. Re-measure the "Starting state" table on the current main. Run `npx vitest run tests/section-deps.test.ts`, which compares the load order with `tests/section-deps/golden.txt`. Do not run the old audit script in docs/plans/2026-12-13-modernization-run/tools/, because it reads the deleted `legacy/` folder and crashes. Test the outlines r1-00, r1-01 and r1-02 for paths and commands that no longer exist. Use one Haiku scout and one Sonnet reference checker. Change no file.
 
 Tell me what is stale, whether the load-order gate still matches, and whether the first slice can start as written.
 ```
@@ -135,7 +135,7 @@ The plan was first checked against the code on 2026-12-13, at commit `66fbcdc`. 
 
 ## What never happens without your yes
 
-- Any stage past R1.2, before your answer at the stop.
+- Any stage of Run 3 (the desktop app, #308), which is not approved.
 - A merge that the merge check says to ask about.
 - A tag, a GitHub release or a site publish.
 - A push trigger on `pages.yml`, or a change to the repository's visibility.

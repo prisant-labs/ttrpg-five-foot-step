@@ -1,6 +1,6 @@
 # Five Foot Step: current features and functions
 
-**Snapshot:** written at commit `cdd2d68` on 2026-12-15, the merge of [#192 (small fixes from the review)](https://github.com/prisant-labs/ttrpg-five-foot-step/pull/192). Later pull requests added the Print look, the mat reference sheet and the Below button change before the release. The content totals below were counted one merge before `cdd2d68`, at `f29fe5c`, and #192 added no content. Everything described here shipped in release v0.6.0 on 2026-12-15, at commit `b9f9e4c`.
+**Snapshot:** written at commit `cdd2d68` on 2026-12-15, the merge of [#192 (small fixes from the review)](https://github.com/prisant-labs/ttrpg-five-foot-step/pull/192). Later pull requests added the Print look, the mat reference sheet and the Below button change before the release. The content totals below were counted one merge before `cdd2d68`, at `f29fe5c`, and #192 added no content. Release v0.6.0 on 2026-12-15, at commit `b9f9e4c`, shipped what this file describes, apart from later changes. CHANGELOG.md lists them, such as the removal of the one-file copy and the autosave warnings.
 
 This document says what Five Foot Step does today, for a reader who has not used it. The companion document, [ARCHITECTURE.md](ARCHITECTURE.md), says how it is built.
 
@@ -18,7 +18,7 @@ This document says what Five Foot Step does today, for a reader who has not used
 
 Five Foot Step is a battle map editor for a tabletop game master. You draw a map on a grid of 5 ft squares, or generate one from a seed. Then you walk through it at eye level.
 
-The product is the **phase 1 editor**. It is a static web page with no install and no network requests once loaded. It needs the website or a local server: saving the page to your computer and opening it from there no longer works. All art is drawn in code. A second app, the **phase 2 app**, is a paused rebuild that does much less.
+The product is the **phase 1 editor**. It is a static web page with no install and no network requests once loaded. It needs the website or a local server: saving the page to your computer and opening it from there no longer works. All art is drawn in code. A second app, the React phase 2 app, once sat beside it. It was retired and deleted, so Five Foot Step is one app.
 
 ## What you can do
 
@@ -32,7 +32,7 @@ The product is the **phase 1 editor**. It is a static web page with no install a
 | Generate | Nine seeded generators build dungeons, caves, towns, cities, wilderness, ships, towers and arenas. The same seed always gives the same map. |
 | Look | Four map styles: Tactical, Parchment, Painted, and Print **(beta)**, a white-paper look that saves ink, with thinner walls on the outside of a room or cave. Grid, light and the level below can each be switched off. |
 | Walk | A first-person view with doors, stairs, hazards, lighting, fog and a minimap. |
-| See in 3D | Bird's-eye, a 3D overview of the same map. It works on the website only. |
+| See in 3D | Bird's-eye, a 3D overview of the same map. It works on the website or in a copy served from your own computer, not from a saved page. |
 | Hand out | Export a PNG, with a Player copy that hides secrets. Print creatures as paper standees or a guide for copying a map onto your mat **(new in v0.6.0)**. |
 | Keep and share | Save and open JSON files, autosave in the browser, and share a generated map as a link. |
 
@@ -95,7 +95,7 @@ The top bar holds three view buttons: **Map**, **Bird's-eye** and **Walk**.
 |---|---|---|---|
 | Map | The 2D editor. Every drawing tool works here. | The Map button, Esc, or a tool key from another view. | Not applicable. |
 | Walk | First person, drawn by a software raycaster. | The Walk button, or Tab while the map has the keyboard. | Esc or Tab. |
-| Bird's-eye | A 3D overview in a three.js viewer. | The Bird's-eye button, on the website only. | The Map button, Esc, or a tool key. |
+| Bird's-eye | A 3D overview in a three.js viewer. | The Bird's-eye button, on the website or in a copy served from your own computer. | The Map button, Esc, or a tool key. |
 
 Two panel buttons also start Walk. "Walk from here" appears when a floor square is selected. "Walk this level" sits in the Levels panel.
 
@@ -111,7 +111,7 @@ The **Pick a setting** dialog opens when the editor starts. It also opens from F
 - **Create map** makes a generated starter layout. **Create blank map** makes an empty grid.
 - **Or open.** "Continue" reopens the last autosave, when one exists. "Open a sample map…" lists the sample maps. "Load a file" opens a saved map.
 
-A new map replaces the open map. The dialog warns about that, and it does not ask about unsaved changes.
+A new map replaces the open map. The dialog warns about that, and it does not ask about unsaved changes, unless autosave is not working (see [Autosave](#autosave)).
 
 ## 3. The screen
 
@@ -505,7 +505,7 @@ The map stays live while you walk. If an edit, undo or redo removes the level yo
 
 ## 12. Bird's-eye: the 3D view
 
-Bird's-eye shows the current map in a three.js viewer, inside the editor where the map was. It needs the website, because the editor hands the map over through the site's browser storage. The editor does not open from a local file, so use the website or a local server.
+Bird's-eye shows the current map in a three.js viewer, inside the editor where the map was. It works on the website and in a copy served from your own computer, because the editor hands the map over through the browser's storage for that address.
 
 ### What it shows
 
@@ -555,6 +555,8 @@ The editor writes the map to the browser's storage a moment after each edit. It 
 A map that was just created or opened is not autosaved until you edit it.
 
 If the browser's storage is full or blocked, autosave cannot work. The editor shows a banner once, and the status bar says "Unsaved changes, autosave is not working" until it works again. Save the map to a file to keep your changes.
+
+While autosave is not working, the editor asks before anything replaces a map with unsaved changes: New map, Open, a dropped file, a pasted map or a shared link. Cancel keeps your map. When autosave works, New map, Open and a dropped file go ahead without asking, because "Continue" brings the old map back until you edit the new one. A pasted map and a shared link always ask.
 
 ### Open
 
@@ -614,7 +616,7 @@ The Share dialog offers up to three ways.
 - A generated map that was edited still gets a link, but the link opens the original layout without the edits.
 - When no set of choices reproduces the map, the dialog offers no link and says why.
 - A link made by an older generator opens with a warning that the map may differ.
-- When the editor runs from a local file (the old one-file copy; the current editor does not open from disk), the link points at the public site.
+- A link made in a copy served from your own computer points at that computer, so people on other computers usually cannot open it. Share from the website, or send the map as a file.
 - A link opened in a tab that already holds a map asks before replacing it.
 
 ### The self-check

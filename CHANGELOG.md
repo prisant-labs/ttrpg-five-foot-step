@@ -4,16 +4,32 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ## [Unreleased]
 
+## [0.7.1] - 2026-12-22
+
+This release protects your work. The editor now warns you when it cannot keep a copy of your map, and asks before anything replaces one.
+
+**Highlights**
+
+- When the browser's storage is full or blocked, the editor says that autosave has stopped, and keeps saying so until it works again.
+- New map, Open, a dropped file, a pasted map and a share link ask first when they would replace changes that could not be autosaved.
+- A map from a newer version keeps its setting, even when this version does not know it.
+- The README now takes a new game master from the link to a first map, and says how to keep, open and share one.
+- Generated maps, saved map files and share links are unchanged.
+
 ### Fixed
 
 - The editor now tells you when autosave stops working because the browser's storage is full or blocked. A banner appears once, and the status bar keeps saying so until autosave works again. Before, it failed without a word, and closing the tab lost your work (#274).
 - Pasting a share link no longer replaces your map when the browser could not keep a copy of it. The editor now asks first, and says that a map you have not saved to a file would be lost. Before, it said the map was kept when it was not (#274).
+- New map, Open, a dropped file and a pasted map now ask before they replace unsaved changes that the browser could not autosave. The keyboard starts on Cancel, which keeps your map. Before, the map was replaced without a word and could not be brought back. While autosave works, nothing changes: New map, Open and a dropped file go ahead as before, and a pasted map keeps its usual question (#296).
+- A map whose setting this version does not know keeps its setting. The editor shows "Unknown setting", draws the map like a dungeon, and saves the setting as it was. Before, it changed the setting to Dungeon, and the next save made that permanent. This can happen when you open a map from a newer version in an older tab (#295).
 - The coral and giant clam icons on the 2D map now show a lighter edge on their branches and ridges, as the other icons do (#254).
+- The message after you open a shared link now names the right menu item for getting your previous map back: File, then Pick a setting, then Continue.
 
 ### For developers
 
-- A new workflow, `.github/workflows/security.yml`, runs on every pull request. It fails on a committed secret (gitleaks, over the pull request's commits) and on a high-severity npm advisory (`npm audit --audit-level=high`).
-- `security.yml` also checks licences: it fails when an installed package has a licence other than MIT, ISC, BSD or Apache-2.0 (`scripts/check-licences.mjs`). Two packages carry other licences and are listed in `scripts/check-licences.allow.json` with the owner's yes still empty: `graceful-fs` (BlueOak-1.0.0) and `lightningcss` (MPL-2.0), the latter with each per-platform build the lockfile names (R1.10 K1).
+- The documentation was checked against the code before this release. The README now starts with a first map, and with how to keep, open and share one. Stale statements about the one-file copy, the retired React app and the finished modernization run are gone.
+- A new workflow, `.github/workflows/security.yml`, runs on every pull request. It fails on a committed secret (gitleaks, over the pull request's commits) and on a high-severity npm advisory (`npm audit --audit-level=high`). A third job that checks licences waits for the owner in #231.
+- `SETTING_BY_ID` has no prototype, so a setting id such as `constructor` is unknown. Before, a map with that setting passed the check, and the editor worked with a setting that had no colours, name or generator (#295).
 - A setting whose generator names no algorithm no longer crashes the New map dialog. The dialog and the Map panel say that the setting has no starter layout, a share link to it is refused with a reason, `Generators.newMap` throws a plain message, and the new `Generators.hasGenerator` answers the question first. No setting is affected today, and no generated map changes (#253).
 
 ## [0.7.0] - 2026-12-21
@@ -558,7 +574,8 @@ The first numbered release of Five Foot Step. It covers everything built so far:
 - The CI job is named `build-and-test`.
 - [docs/RELEASING.md](docs/RELEASING.md): how versions are numbered, how this changelog is written, and how a release is cut and published.
 
-[Unreleased]: https://github.com/prisant-labs/ttrpg-five-foot-step/compare/v0.7.0...HEAD
+[Unreleased]: https://github.com/prisant-labs/ttrpg-five-foot-step/compare/v0.7.1...HEAD
+[0.7.1]: https://github.com/prisant-labs/ttrpg-five-foot-step/compare/v0.7.0...v0.7.1
 [0.7.0]: https://github.com/prisant-labs/ttrpg-five-foot-step/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/prisant-labs/ttrpg-five-foot-step/compare/v0.5.1...v0.6.0
 [0.5.1]: https://github.com/prisant-labs/ttrpg-five-foot-step/compare/v0.5.0...v0.5.1

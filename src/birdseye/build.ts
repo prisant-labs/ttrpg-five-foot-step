@@ -85,7 +85,7 @@ export function loadMap(map?: Loose, creatures?: Loose) {
   if (S.lifting) S.endLift(); // a map loaded while the lift plays (Load map JSON): the new map shows as it always did
   if (S.world) { for (const lv of S.world.levels) if (lv.bake) lv.bake.tex.dispose(); scene.remove(S.world.root); }
   setCreatures(creatures); // the creature types handed over with this map, or none (a map from Load map JSON or a sample)
-  const set = SETTINGS[map.settingId] || SETTINGS.dungeon, root = new THREE.Group();
+  const set = (Object.hasOwn(SETTINGS, map.settingId) && SETTINGS[map.settingId]) || SETTINGS.dungeon, root = new THREE.Group();
   const levels = map.levels.map((L?: Loose) => buildLevel(map, L, set));
   levels.forEach((lv?: Loose) => root.add(lv.group));
   scene.add(root);

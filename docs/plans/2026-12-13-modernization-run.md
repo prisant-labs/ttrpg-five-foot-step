@@ -1,6 +1,6 @@
 # Modernization run: one typed codebase for the website and the desktop app
 
-**Status: proposed, not approved.** Written on 2026-12-13, amended on 2026-12-14, and split and re-measured on 2026-12-18. Nothing here is scheduled, and the start date is open. **To start, continue or resume the run, open [START-HERE.md](2026-12-13-modernization-run/START-HERE.md).** No issue, branch or pull request exists for it, and no product code was written.
+**Status: Run 1 shipped as version 0.7.0 on 2026-12-21. Run 3 (the desktop app, #308) is proposed and not approved.** Written on 2026-12-13, amended on 2026-12-14, and split and re-measured on 2026-12-18. The tracking issue for Run 1 is #203 (modernization run). The text below is the plan as it stood before Run 1 started. [START-HERE.md](2026-12-13-modernization-run/START-HERE.md) is the record of how Run 1 was started.
 
 **What changed on 2026-12-18.** Accounts left this plan and became [the accounts plan](2026-12-18-accounts.md), a separate effort with its own approval. This plan now covers two runs: Run 1 (web modernization) and Run 3 (desktop app). Five sections are new: the starting state as re-measured, the corrections stage R1.0 applies, the forecast in section 4c, the measured CI history in section 5.3, and tooling and packages in section 5b. Every other section is copied word for word from the plan at commit `ad7b961`. ["What changed on 2026-12-18"](#what-changed-on-2026-12-18), at the end, lists each difference.
 

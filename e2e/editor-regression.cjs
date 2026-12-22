@@ -200,6 +200,36 @@ const only = process.argv[2] || 'all';
   verdict('map-panel-no-generator', mapPanel, mapPanel.same && mapPanel.banner[0] === 'The Tavern and inn setting has no starter layout.');
   await G(() => document.querySelector('.toast.error').click());
 
+  // ---------- A map whose setting this version does not know (issue #295): the id survives an edit and a save, the page says it is unknown, and every view draws it as a dungeon.
+  // "constructor" is a name every object inherits, so a plain table lookup would find a function.
+  for (const id of ['future_setting', 'constructor']) {
+    const before = errors.length;
+    const loaded = await G((id) => {
+      const m = JSON.parse(Gridwalk.IO.toJSON(Gridwalk.Generators.sample('dungeon'))); m.settingId = id; m.name = 'From a newer version';
+      return Gridwalk.IO.loadText(JSON.stringify(m), 'newer.json');
+    }, id);
+    const said = await G(() => document.getElementById('status').innerText); // a plain notice shows on the line along the bottom
+    verdict('unknown-setting-loads ' + id, said, loaded && said.includes('Unknown setting "' + id + '" kept.'));
+    const saved = await G(() => { Gridwalk.Editor.setProp(null, 'name', 'Edited'); return JSON.parse(Gridwalk.IO.toJSON(Gridwalk.Editor.state.map)); });
+    verdict('unknown-setting-saved ' + id, [saved.name, saved.settingId], saved.name === 'Edited' && saved.settingId === id);
+    await page.click('#btnSettingPart'); await page.waitForTimeout(200);
+    const shown = await G(() => ({ chip: document.getElementById('mapChipSetting').textContent, line: document.getElementById('setcapLine').textContent, on: document.querySelectorAll('#settingMenu .setting-card.on').length }));
+    verdict('unknown-setting-shown ' + id, shown, shown.chip === 'Unknown setting' && shown.line.includes(id) && shown.on === 0);
+    if (id === 'future_setting') await page.screenshot({ path: 'e2e/out/z1-unknown-setting.png' });
+    await page.keyboard.press('Escape');
+    const drawn = await G((id) => Object.keys(Gridwalk.Render2D.STYLES).map((styleId) => { const m = Gridwalk.Editor.state.map, as = (sid) => { const c = Gridwalk.Render2D.renderToCanvas(Object.assign({}, m, { settingId: sid }), m.levels[0], 20, { styleId }); return c.getContext('2d').getImageData(0, 0, c.width, c.height).data; }, a = as(id), b = as('dungeon'); let far = a.length === b.length ? 0 : -1; for (let i = 0; i < a.length; i++) if (Math.abs(a[i] - b[i]) > 8) far++; return far; }), id);
+    verdict('unknown-setting-drawn ' + id, drawn, drawn.length >= 3 && drawn.every((far) => far === 0)); // colour values more than 8 levels from Dungeon's; two GPU draws of one map differ by a level or two
+    await G(() => Gridwalk.UI.focusMap()); await page.keyboard.press('Tab'); await page.waitForTimeout(700);
+    const walk = await G(() => Gridwalk.Raycaster.isActive()); await page.keyboard.press('Escape'); await page.waitForTimeout(300);
+    const bad = errors.slice(before).filter((e) => !/^(warning|verdict failed)/.test(e)); verdict('unknown-setting-walk ' + id, { walk, bad }, walk && !bad.length);
+    const picker = await G(() => { Gridwalk.UI.openNewMap(); const v = document.getElementById('new-setting').value, on = document.querySelector('#modalRoot .setting-card.on'); Gridwalk.UI.closeModal(); return [v, on && on.dataset.setting]; });
+    verdict('unknown-setting-new-map ' + id, picker, picker[0] === 'dungeon' && picker[1] === 'dungeon');
+    // Picking Dungeon by hand is a real change, and undo brings the unknown setting back.
+    const swap = await G(() => { const s = () => Gridwalk.Editor.state.map.settingId, a = s(); Gridwalk.Editor.setSetting('dungeon'); const b = s(); Gridwalk.Editor.undo(); return [a, b, s()]; });
+    verdict('unknown-setting-replaced-and-undone ' + id, swap, swap[0] === id && swap[1] === 'dungeon' && swap[2] === id);
+    await G(() => document.querySelectorAll('.toast').forEach((t) => t.click()));
+  }
+
   // ---------- perf of the cached 2D layer
   log('perf2d', await G(() => {
     const { Editor, Render2D, Generators } = Gridwalk; const m = Generators.sample('dungeon'); Editor.setMap(m);

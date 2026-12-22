@@ -1,6 +1,6 @@
 # Modernization run: supporting files
 
-These files support [the modernization run plan](../2026-12-13-modernization-run.md). The plan is a draft that waits for the owner's approval. Nothing here is scheduled.
+These files support [the modernization run plan](../2026-12-13-modernization-run.md). Run 1 of the plan shipped as version 0.7.0 on 2026-12-21, and these files are its record. Run 3 (the desktop app, #308) is not approved, and nothing for it is scheduled.
 
 | File | What it is | Who reads it |
 |---|---|---|
@@ -18,7 +18,7 @@ These files support [the modernization run plan](../2026-12-13-modernization-run
 
 ## Rules for these files
 
-- No issue is created from the drafts until the owner approves the plan.
+- The Run 1 drafts were posted: tracking issue #203 (modernization run) and its sub-issues exist. No sub-issue is created from the Run 3 or accounts drafts until the owner approves that plan. Issues #308 (desktop app) and #307 (accounts) are proposed records and start nothing.
 - The live state file is a copy under `_local/runs/`. It is never committed.
-- `tools/loadtime-audit.mjs` is a measuring tool for the plan. It is not product code and nothing imports it. Change `tools/loadtime-audit.golden.txt` only in a pull request that says why the load order changed.
+- `tools/loadtime-audit.mjs` is a measuring tool for the plan. It is not product code and nothing imports it. It reads the deleted `legacy/` folder, so it no longer runs. The live load-order gate is `tests/section-deps/golden.txt`, which `tests/section-deps.test.ts` reads. Change that file only in a pull request that says why the load order changed.
 - A stage outline that disagrees with the plan loses. Fix the outline and say so in the short report.

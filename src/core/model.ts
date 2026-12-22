@@ -29,7 +29,9 @@ const VOID_BRUSH = "__void__"; // editor-only brush id, never written to a save
 
 const TERRAIN_BY_ID = Object.fromEntries(TERRAINS.map((t) => [t.terrainId, t]));
 
-const SETTING_BY_ID = Object.fromEntries(SETTINGS.map((s) => [s.settingId, s]));
+/** The settings by id. The table has no prototype, so a name every object inherits ("constructor", "toString") is an unknown setting like any other. */
+const SETTING_BY_ID: Record<string, Setting> = Object.assign(Object.create(null), Object.fromEntries(SETTINGS.map((s) => [s.settingId, s])));
+/** The setting to draw and generate with. An unknown id (a newer version's setting) gives Dungeon; the map keeps its own id. */
 const getSetting = (id: string): Setting => SETTING_BY_ID[id] || SETTINGS[0];
 
 const CATALOG_BY_ID = Object.fromEntries(CATALOG.map((e) => [e.typeId, e]));
@@ -361,12 +363,15 @@ function canonical(m: LooseSave, warnings?: string[]): GridMap {
   const str = <D extends string | null>(v: unknown, d: D): string | D => (typeof v === "string" ? v : d);
   const int = (v: LooseSave, d: number): number => (Number.isFinite(+v) && v !== null && v !== "" ? Math.round(+v) : d);
   const numOrNull = (v: LooseSave): number | null => (v === null || v === undefined || v === "" || !Number.isFinite(+v) ? null : +v);
-  if (m.settingId && !SETTING_BY_ID[m.settingId]) warn('Unknown setting "' + m.settingId + '", using Dungeon.');
+  // An unknown setting is kept, like an unknown floor or object: a newer version made this map, and replacing the id would lose its setting at the next save.
+  const settingId = str(m.settingId, "") || SETTINGS[0].settingId;
+  if (m.settingId && typeof m.settingId !== "string") warn("The setting is not a name, using Dungeon.");
+  if (!SETTING_BY_ID[settingId]) warn('Unknown setting "' + settingId + '" kept. The map looks like a dungeon in this version.');
   const out: GridMap = {
     schemaVersion: SCHEMA_VERSION,
     id: str(m.id, "") || uid("map"),
     name: str(m.name, "") || "Untitled map",
-    settingId: SETTING_BY_ID[m.settingId] ? m.settingId : SETTINGS[0].settingId,
+    settingId,
     gridFeetPerCell: Number.isFinite(+m.gridFeetPerCell) && +m.gridFeetPerCell > 0 ? +m.gridFeetPerCell : GRID_FEET,
     seed: typeof m.seed === "string" && m.seed ? m.seed : null,
     levels: [],
