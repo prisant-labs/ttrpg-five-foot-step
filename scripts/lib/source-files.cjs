@@ -67,4 +67,4 @@ function evalConstArray(text, name) {
   return (0, eval)(m[1]);
 }
 
-module.exports = { findSource, resolveSource, readSource, moduleNames, evalConstArray, readCoreModelText };
+module.exports = { CORE_TABLE_FILES, findSource, resolveSource, readSource, moduleNames, evalConstArray, readCoreModelText };
