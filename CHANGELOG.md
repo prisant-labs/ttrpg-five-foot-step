@@ -6,7 +6,14 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ### Fixed
 
+- The editor now tells you when autosave stops working because the browser's storage is full or blocked. A banner appears once, and the status bar keeps saying so until autosave works again. Before, it failed without a word, and closing the tab lost your work (#274).
+- Pasting a share link no longer replaces your map when the browser could not keep a copy of it. The editor now asks first and says that the map would be lost. Before, it said the map was kept when it was not (#274).
 - The coral and giant clam icons on the 2D map now show a lighter edge on their branches and ridges, as the other icons do (#254).
+
+### For developers
+
+- A new workflow, `.github/workflows/security.yml`, runs on every pull request. It fails on a committed secret (gitleaks, over the pull request's commits) and on a high-severity npm advisory (`npm audit --audit-level=high`). A third job that checks licences waits for the owner in #231.
+- A setting whose generator names no algorithm no longer crashes the New map dialog. The dialog says that the setting has no starter layout and stays open, `Generators.newMap` throws a plain message, and the new `Generators.hasGenerator` answers the question first. No setting is affected today, and no generated map changes (#253).
 
 ## [0.7.0] - 2026-12-21
 

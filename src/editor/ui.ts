@@ -1273,6 +1273,7 @@ const UI: UISelf = (() => {
   /** The hazards a default map of this setting really contains, most common first. Generators are
       deterministic, so this is worked out once per setting, the first time it is chosen. */
   function settingHazards(settingId: string) {
+    if (!Generators.hasGenerator(settingId)) return [];
     if (!hazardNames[settingId]) {
       const map = Generators.newMap(settingId, "gridwalk", { levels: Generators.defaultLevels(settingId), width: DEFAULT_SIZE, height: DEFAULT_SIZE }), count: Record<string, number> = {};
       for (const L of map.levels) for (const q of L.objects) { const en = CATALOG_BY_ID[q.typeId]; if (en && en.category === "hazard") count[en.name] = (count[en.name] || 0) + 1; }
@@ -1358,6 +1359,7 @@ const UI: UISelf = (() => {
     function create() {
       const w = clamp(Math.round(Number(width.value) || DEFAULT_SIZE), 5, 100), hh = clamp(Math.round(Number(height.value) || DEFAULT_SIZE), 5, 100), nm = name.value.trim() || "Untitled map";
       if (!blank) {
+        if (!Generators.hasGenerator(chosen)) { toast("The " + getSetting(chosen).name + " setting has no starter layout. Choose Blank canvas to start from an empty grid.", "error"); return; }
         const sd = seed.value.trim() || String(Math.floor(Math.random() * 1e6));
         const opts = { levels: Generators.defaultLevels(chosen), width: w, height: hh, density: density.value as Density, hazards: hazards.value as HazardLevel };
         Editor.setMap(Generators.newMap(chosen, sd, opts, nm));
@@ -1693,8 +1695,11 @@ const UI: UISelf = (() => {
   function openImage(title: string, message: string, url: string) {
     openModal([h("h1", { text: title }), h("p", { text: message }), h("img", { src: url, alt: "Exported map", style: "max-width:100%;border:1px solid var(--line)" }), h("div", { class: "foot" }, h("button", { class: "btn primary", type: "button", text: "Close", "data-autofocus": true, onclick: closeModal }))]);
   }
-  function confirmBox(title: string, message: string, yes: string, onYes: () => void) {
-    openModal([h("h1", { text: title }), h("p", { text: message }), h("div", { class: "foot" }, btn("Cancel", closeModal), h("button", { class: "btn primary", type: "button", text: yes, "data-autofocus": true, onclick: () => { closeModal(); onYes(); } }))]);
+  /** Ask before something happens. loses: the answer yes loses work, so Cancel is the emphasised button and the keyboard starts on it: a held Enter cannot accept the loss. */
+  function confirmBox(title: string, message: string, yes: string, onYes: () => void, loses?: boolean) {
+    const go = btn(yes, () => { closeModal(); onYes(); }, loses ? null : "primary"), cancel = btn("Cancel", closeModal, loses ? "primary" : null);
+    (loses ? cancel : go).setAttribute("data-autofocus", "true");
+    openModal([h("h1", { text: title }), h("p", { text: message }), h("div", { class: "foot" }, cancel, go)]);
   }
 
   /* ---------------- first person ---------------- */

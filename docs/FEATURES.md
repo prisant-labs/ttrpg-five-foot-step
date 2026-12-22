@@ -554,6 +554,8 @@ The editor writes the map to the browser's storage a moment after each edit. It 
 
 A map that was just created or opened is not autosaved until you edit it.
 
+If the browser's storage is full or blocked, autosave cannot work. The editor shows a banner once, and the status bar says "Unsaved changes, autosave is not working" until it works again. Save the map to a file to keep your changes.
+
 ### Open
 
 A map opens in five ways:

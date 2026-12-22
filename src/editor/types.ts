@@ -302,7 +302,7 @@ export interface UIApi {
   /** Fallback when the browser will not download: show text to copy. */
   openTextDump(title: string, message: string, text: string): void;
   openImage(title: string, message: string, url: string): void;
-  confirmBox(title: string, message: string, yes: string, onYes: () => void): void;
+  confirmBox(title: string, message: string, yes: string, onYes: () => void, loses?: boolean): void;
   /** IO calls this each time its unsaved-changes flag changes. */
   setSaveStatus(text: string, warn?: boolean): void;
   /** The share-link parameters of the last generation, tied to the current map; null forgets them. */
