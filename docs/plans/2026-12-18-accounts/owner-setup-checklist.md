@@ -1,6 +1,6 @@
-# What only the owner can set up, before Run 2
+# What only the owner can set up for the accounts plan (proposed)
 
-Run 1 of [the modernization run](../2026-12-18-accounts.md) needs none of this to be built. Step 0 is the one step worth doing before Run 1 is released, because it can move where browsers keep autosaved maps. Run 2 (accounts on the web) can be built without it, but then real sign-in stays "built, not proven". Each step below says what it unlocks.
+Run 1 of [the modernization run](../2026-12-13-modernization-run.md) needed none of this, and it was released as version 0.7.0 on 2026-12-21. Step 0 was the one step worth doing before that release, because it can move where browsers keep autosaved maps. [The accounts plan](../2026-12-18-accounts.md) (proposed) can be built without it, but then real sign-in stays "built, not proven". Each step below says what it unlocks.
 
 The outside services change their screens often. The names of buttons may differ from what is written here. The addresses to enter do not.
 
@@ -11,6 +11,7 @@ The outside services change their screens often. The names of buttons may differ
 - **Unlocks.** Sign-in that can work at all. This is OD-16 (the editor's address) in the plan.
 - Today the live site answers on `http://` without redirecting to `https://`. A sign-in begun there cannot finish.
 - Today the site shares its host name with five other prisant-labs project sites. A sign-in session sits in browser storage that all of them can read.
+- Note added 2026-12-22: HTTPS is enforced since that day, so `http://` now redirects to `https://`. If you choose to stay, that step is already done. Staying or moving is still your choice.
 - If you choose the editor's own address: add the DNS record your domain host asks for, set the custom domain in this repository's Pages settings, and tick "Enforce HTTPS" when GitHub offers it.
 - If you choose to stay: find where "Enforce HTTPS" is set for the organization's site, and turn it on.
 - Either way, autosaved maps and preferences stored under an `http://` address or an old host name stay behind. Saved files are not affected.
@@ -80,7 +81,7 @@ Stage R2.3 gives you a short list. Each line is one action and what you should s
 
 ## If you skip a step
 
-| Skipped | What Run 2 marks "built, not proven" |
+| Skipped | What the accounts work marks "built, not proven" |
 |---|---|
 | Step 0 | All real sign-in on the live site |
 | Step 2 | All real sign-in, and sync against a real project |
