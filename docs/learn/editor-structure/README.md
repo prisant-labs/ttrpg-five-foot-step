@@ -162,7 +162,7 @@ Minifying would cut the file by roughly half. (low: an estimate) It is not worth
 
 ### 1.8 One source of truth
 
-Before stage R1.5, `sync-core.mjs` copied four section files (`01-model.js`, `01b-library.js`, `02-history.js`, `06-generators.js`) into `src/core/gridwalk-core.js` and added an `export` line listing about 60 names. The `AGENTS.md` rule is "never edit it by hand". CI runs the copy again and fails if the result differs (`.github/workflows/ci.yml`, `git diff --exit-code src/core/gridwalk-core.js`). (high)
+Before stage R1.4 (core first), `sync-core.mjs` copied four section files (`01-model.js`, `01b-library.js`, `02-history.js`, `06-generators.js`) into `src/core/gridwalk-core.js` and added an `export` line listing about 60 names. The `AGENTS.md` rule is "never edit it by hand". CI runs the copy again and fails if the result differs (`.github/workflows/ci.yml`, `git diff --exit-code src/core/gridwalk-core.js`). (high)
 
 That is a workaround for the missing modules. Generated copies are a known source of mistakes: someone edits the copy, forgets to sync, or reviews the wrong file. As real modules, the four core files can be imported by both the editor and phase 2. The copy, the sync command and the CI drift check all go away. The `export` list in `sync-core.mjs` is already the core's public interface, so it becomes `core/index.js` almost unchanged. (high on the facts; medium on how smooth it is)
 
@@ -287,7 +287,7 @@ Steps:
 3. Create `core/index.js`, which re-exports the list then in `sync-core.mjs`.
 4. Point phase 2 (`src/core/index.ts`) and the tests at `core/index.js`. Keep `gridwalk-core.d.ts` as the type description, renamed to match.
 5. The editor's build becomes: bundle (`core/` modules plus the six application sections, still concatenated into one temporary module that imports the core names) → paste between `head.html` and `foot.html`.
-6. Delete the sync script, `src/core/gridwalk-core.js` and the CI drift check. (Done in stage R1.5. The core is entered through `src/core/index.ts`.)
+6. Delete the sync script, `src/core/gridwalk-core.js` and the CI drift check. (Done in the modernization run: C1 in stage R1.4 (#238) deleted the sync script and the drift check, and T11 in stage R1.6 (#266) deleted `src/core/gridwalk-core.js`. The core is entered through `src/core/index.ts`.)
 
 Proofs: the full set in 3.0. The generator fingerprints matter most here, because the generators move. The same code with the same random-number stream must give the same maps, and rule 3 in `AGENTS.md` (generators are deterministic) is checked by the fingerprints.
 
@@ -404,7 +404,7 @@ Decision D4 (phase 1 first) paused phase 2 because porting takes weeks in which 
 - How the build works, where the wrapper opens and closes, and that the old `foot.html` held the closing HTML tags (history, since the one-file build is gone).
 - Section sizes, line counts and the eight namespace objects.
 - The dependency counts in Part 2, as upper bounds, with the `start` false hits removed by hand.
-- How `sync-core.mjs` built the core copy and how CI checked it (history, since R1.5 deleted both).
+- How `sync-core.mjs` built the core copy and how CI checked it (history, since C1 in stage R1.4 (#238) deleted both).
 - Rolldown 1.3.4 (MIT) is installed through Vite, and esbuild 0.28.2 is MIT. Both document IIFE output, and Rolldown documents a circular-dependency check.
 - Load-time and size figures, from decision D15's measurement on 2026-12-12.
 

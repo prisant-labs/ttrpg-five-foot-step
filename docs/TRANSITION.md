@@ -21,7 +21,7 @@ Everything below is detail for those four steps.
 |---|---|
 | `CLAUDE.md` | What Claude Code reads at the start of every session: the two apps, commands, rules, where things live |
 | `README.md` | The same ground for a human reader |
-| The nine section files (then in a folder named `legacy/`, deleted during Run 1) | The phase 1 editor. This is the finished tool. Today it is `src/editor/` and `src/core/` |
+| The nine section files (then in a folder named `legacy/`, emptied by stages R1.4 and R1.5 of the modernization run) | The phase 1 editor. This is the finished tool. Today it is `src/editor/` and `src/core/` |
 | `src/`, `tests/`, `public/` | The phase 2 app (Vite, React, TypeScript, PixiJS, React Three Fiber), its tests and the 15 sample maps. Status note, 2026-12-21: the React app was deleted in R1.3 F4, and the 15 sample maps are in `tests/fixtures/maps/` |
 | `e2e/` | Browser test scripts for both apps |
 | `prototypes/` | The Style Lab and the three.js 3D Spike, kept as reference. Status note, 2026-12-21: the 3D Spike became Bird's-eye (`src/birdseye/`), and `prototypes/spike3d/` keeps only a redirect page and fixture scripts |
