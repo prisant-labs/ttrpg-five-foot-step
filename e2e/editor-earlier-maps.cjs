@@ -263,6 +263,20 @@ function switches(start) {
       report('7. Once the DM removes it, the open map gets the autosave', await until(async () => (await slotName(page)) === 'Third') && await until(async () => !/not working/.test(await status(page))), [await slotName(page), await status(page)]);
     });
 
+    add('7b. The store is blocked, and the map was saved to a file', async () => {
+      const page = await fresh({ blocked: true });
+      await create(page, 'On file'); await drawRoom(page); await saved(page);
+      await until(async () => (await banner(page)) !== ''); await page.click('.toast');
+      const [file] = await Promise.all([page.waitForEvent('download'), page.keyboard.press('Control+s')]);
+      report('7b. The map went to a file', /\.json$/.test(file.suggestedFilename()), file.suggestedFilename());
+      await newMap(page);
+      report('7b. New map asks nothing, because the file has the map', (await dialog(page)).title === 'Pick a setting', (await dialog(page)).title);
+      await create(page, 'Next one'); await drawRoom(page);
+      report('7b. The next map gets the autosave, as in 0.7.1', await until(async () => (await slotName(page)) === 'Next one', 3000), await slotName(page));
+      await pause(1800);
+      report('7b. No banner says the map in the file is at risk', !/On file/.test(await banner(page)), await banner(page));
+    });
+
     add('8. A slow store', async () => {
       const page = await fresh();
       await create(page, 'Old map'); await recorded(page);

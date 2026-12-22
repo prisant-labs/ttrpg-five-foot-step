@@ -312,6 +312,19 @@ describe("a store that kept a map and cannot be opened later", () => {
     b.s.refuse = null; b.tab(); await settle();
     expect((await b.docs()).sort()).toEqual([text("A", 1).doc, text("B", 1).doc]);
   });
+  it("a map saved to a file gives the slot to the next one; an edit after that takes it back", async () => {
+    const b = browser(), t = b.tab();
+    b.s.refuse = "SecurityError";
+    t.show("starter", text("A")); t.edit(text("A", 1)); t.keeper.savedToFile(text("A", 1).doc); await settle();
+    t.edit(text("A", 2)); await settle();
+    t.show("starter", text("B"));
+    expect(t.edit(text("B", 1))).toBe(false); // the file has an older A
+    t.goOn(); t.keeper.savedToFile(text("A", 2).doc); await settle();
+    t.show("starter", text("C"));
+    expect(t.keeper.leftBehind().map((m) => m.name)).not.toContain("A");
+    expect(t.edit(text("C", 1))).toBe(true);
+    expect(b.slot()).toBe(text("C", 1).doc);
+  });
   it("a map that is not in the slot is not reported as removed when the store refuses", async () => {
     const b = browser(), t = b.tab();
     t.show("starter", text("A")); t.edit(text("A", 1)); await settle(); const id = t.keeper.openId()!;

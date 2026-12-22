@@ -47,6 +47,8 @@ interface Track {
   busy: boolean;
   refused: Refusal | null;
   worked: boolean;
+  /** The text the DM saved to a file. The browser no longer has the only copy of it. */
+  filed: string | null;
   /** The DM agreed to go on without this map. */
   letGo: boolean;
   /** The DM removed it while a save was on its way. */
@@ -94,7 +96,7 @@ function changedWords(at: number, now: number): string {
 }
 
 function createKeeper(host: KeeperHost) {
-  const newTrack = (id: string): Track => ({ id, rev: null, kept: null, alias: null, keptUntouched: false, keptAt: 0, want: null, busy: false, refused: null, worked: false, letGo: false, dropped: false, replaced: false });
+  const newTrack = (id: string): Track => ({ id, rev: null, kept: null, alias: null, keptUntouched: false, keptAt: 0, want: null, busy: false, refused: null, worked: false, filed: null, letGo: false, dropped: false, replaced: false });
   /** The open map. recorded: it has a record, or is getting one. */
   let open: { track: Track; recorded: boolean } = { track: newTrack(uid("kept")), recorded: false };
   /** What the slot held when this tab last looked, and whose text that is (null: nothing to protect). */
@@ -230,7 +232,7 @@ function createKeeper(host: KeeperHost) {
       save again. (Trying here would loop, because every answer of the store asks this question.) */
   function slotFree(): boolean {
     const s = look();
-    if (!s.track || s.track === open.track || s.text === released) return true;
+    if (!s.track || s.track === open.track || s.text === released || s.text === s.track.filed) return true;
     return safe(s.track);
   }
   /** The open map's text went into the slot. */
@@ -286,6 +288,9 @@ function createKeeper(host: KeeperHost) {
   /** The DM agreed to go on without a copy of the open map, so the slot may be given to the next one. */
   function letGo() { open.track.letGo = true; if (look().track === open.track) released = slot.text; }
 
+  /** The open map went to a file with this text, so the slot may be given to the next map while it still holds that text. */
+  function savedToFile(doc: string) { open.track.filed = doc; }
+
   /* ---------------- the list ---------------- */
   const openId = () => (open.recorded ? open.track.id : null);
   /** Every earlier map, newest first. A map the store refused is listed too, for as long as this tab has it. */
@@ -324,7 +329,7 @@ function createKeeper(host: KeeperHost) {
     /** At start: make sure the map left in the slot has a record of its own (an autosave from 0.7.1 has none yet), and see what is stored. */
     begin() { const t = look().track; if (t) check(t); void refresh(); },
     onChange(fn: () => void) { listeners.push(fn); },
-    replaced, arrived, opened, touched, keep, standing, inSlot, letGo, slotFree, slotTaken, list, read, remove, refresh, openId,
+    replaced, arrived, opened, touched, keep, standing, inSlot, letGo, savedToFile, slotFree, slotTaken, list, read, remove, refresh, openId,
     /** False for a blank canvas, a sample or a file nobody has edited: there is nothing of the DM's in it. */
     worthKeeping: () => open.recorded,
     failing: (): Refusal | null => failing || open.track.refused,
@@ -336,7 +341,7 @@ function createKeeper(host: KeeperHost) {
     slotName: () => { const m = slot.text && slot.track !== open.track ? readMapText(slot.text) : null; return m ? m.name : ""; },
     /** Maps the DM worked on that were replaced on screen and then refused by the store, or are on their way for too long with no copy in the slot,
         without the DM having agreed to that. */
-    leftBehind: () => [...loose].filter((t) => t.replaced && t.worked && !t.letGo && t.want && (t.refused || (host.now() - t.want.asked >= PATIENCE_MS && !hasSlot(t))))
+    leftBehind: () => [...loose].filter((t) => t.replaced && t.worked && !t.letGo && t.want && t.want.doc !== t.filed && (t.refused || (host.now() - t.want.asked >= PATIENCE_MS && !hasSlot(t))))
       .map((t) => ({ id: t.id, name: t.want!.name, slow: !t.refused })),
   };
 }
