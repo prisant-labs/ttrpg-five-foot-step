@@ -1,10 +1,31 @@
 # Five Foot Step
 
-A battle map editor with a first-person walkthrough, for tabletop game masters. You draw a map on a grid in any of more than 30 settings, drop in prebuilt rooms, or generate a layout from a seed. Then you walk through it at eye level.
+A battle map editor with a first-person walkthrough, for tabletop game masters. You draw a map on a grid in any of more than 40 settings, drop in prebuilt rooms, or generate a layout from a seed. Then you walk through it at eye level.
 
 > **Status: pre-release.** The project was built under the working name Gridwalk, which survives in internal file names and storage keys. Nothing has been play-tested at a real table yet. The site is live at https://projects.prisantlabs.com/ttrpg-five-foot-step/ (see [Website](#website)).
 
 All art is generated in code. The editor makes no network requests and needs no install: open it on the website, or serve the built `dist/` folder from your own computer. The page no longer opens from disk as a single file (see [Quick start](#quick-start)).
+
+## Your first map
+
+You need a current desktop browser and nothing else.
+
+1. Open https://projects.prisantlabs.com/ttrpg-five-foot-step/. The **Pick a setting** window opens.
+2. Click a card, such as **Dungeon**, then click **Create map**. For an empty grid, click the **Blank canvas** card, then **Create blank map**.
+3. Click **Walk** in the top bar to walk the map at eye level. Press **Esc** to come back.
+4. Click **Save** to keep the map as a file.
+
+The **?** button lists every shortcut. [Controls](#controls) says where everything is, and [docs/FEATURES.md](docs/FEATURES.md) describes every feature.
+
+## Keeping, opening and sharing a map
+
+- **Save keeps a map for good.** Click **Save** or press Ctrl+S. The browser downloads a `.battlemap.json` file, and that file is your map.
+- **Autosave is a safety net.** The editor copies your map into the browser a moment after each edit. It keeps one map, the one you edited last. Clearing the browser's data deletes it.
+- **To open a map**, choose **File**, then **Open**, or drop the file on the map. To bring back the autosaved map, choose **File**, then **Pick a setting**, then **Continue**.
+- **To share a map**, click **Share**. A link recreates a generated map without your edits. To share your edits, send the map file or a picture.
+- **If the browser's storage is full or blocked, autosave stops.** A banner says so, and the bar along the bottom keeps saying so. Save the map to a file. Until autosave works again, the editor asks before anything replaces your unsaved changes.
+
+A copy of the editor that you serve from your own computer keeps its own autosave. It cannot see a map that the website autosaved, and a link you share from it usually opens only on your computer.
 
 ## What is in this repo
 
@@ -15,9 +36,11 @@ All art is generated in code. The editor makes no network requests and needs no 
 | **Bird's-eye** | `src/birdseye/` | The three.js 3D viewer, built by Vite into `dist/birdseye/`. It is part of the editor build and the website, runs on three.js from npm and makes no request to another origin. |
 | **Prototypes** | `prototypes/` | The Style Lab, which compares six visual looks, is kept for reference only. `prototypes/spike3d/` keeps a redirect page for old Bird's-eye links and the scripts that build its browser-test fixtures. |
 
-The editor and Bird's-eye share one save format, schema v2 ([docs/SCHEMA.md](docs/SCHEMA.md)). Bird's-eye imports nothing from the data core, and the editor hands it the map. The content library holds more than 20 floors, more than 230 objects including creature tokens, more than 30 settings, more than 45 prebuilt rooms and scenes, and 15 sample maps.
+The editor and Bird's-eye share one save format, schema v2 ([docs/SCHEMA.md](docs/SCHEMA.md)). Bird's-eye imports nothing from the data core, and the editor hands it the map. The content library holds 25 floors, more than 270 objects including creature tokens, more than 40 settings, more than 70 prebuilt rooms and scenes, and 15 sample maps.
 
 ## Quick start
+
+This section is for running your own copy or changing the code. To use the editor, you need only [the website](#your-first-map).
 
 You need Node 22 (`.nvmrc`) and npm.
 
@@ -30,7 +53,7 @@ npm run dev            # the editor on Vite's dev server; open the URL it prints
 npm run build:site     # the whole website into _site/
 ```
 
-`npm run check` includes every test passing and the line `check:size passed: every file is within its budget`, and ends with the import-rule check (`check:deps`). In the editor, the setting picker opens first: click a setting card and **Create map** for a generated starter layout, or the **Blank canvas** card (a section of its own, not one of the settings) for an empty grid. Then press **Tab** to walk it in first person and **Esc** to come back. The **?** button opens the shortcuts. The gear button opens **Preferences**, with the **First-person detail** setting described under Controls below.
+`npm run check` includes every test passing and the line `check:size passed: every file is within its budget`, and ends with knip, the check for unused files, exports and dependencies. In the editor, the setting picker opens first: click a setting card and **Create map** for a generated starter layout, or the **Blank canvas** card (a section of its own, not one of the settings) for an empty grid. Then press **Tab** to walk it in first person and **Esc** to come back. The **?** button opens the shortcuts. The gear button opens **Preferences**, with the **First-person detail** setting described under Controls below.
 
 Browser tests use Playwright. CI runs them on every pull request that changes more than docs, and you can run them yourself:
 
@@ -90,11 +113,11 @@ AGENTS.md          Instructions for coding agents (CLAUDE.md imports it)
 
 ## Controls
 
-**Phase 1 editor:** V select, T measure, X erase, B brush, M room, W wall, D door, O object, P prebuilt, R rotate, Tab to walk (first person), and ? for the full list. The line along the bottom of the window shows the current tool's keys and choices. In first person, use WASD to move and E for doors and stairs. To look around, hold the mouse button on the view and drag, or pick **Mouse lock** in the bar along the bottom to look by moving the mouse.
+**Phase 1 editor:** V select, T measure, X erase, B brush, M room, W wall, D door, O object, P prebuilt, R rotate, Tab to walk (first person, once the map has the keyboard: click the map first, or press the **Walk** button), and ? for the full list. The line along the bottom of the window shows the current tool's keys and choices. In first person, use WASD to move and E for doors and stairs. To look around, hold the mouse button on the view and drag, or pick **Mouse lock** in the bar along the bottom to look by moving the mouse.
 
 **Where things are:** the top bar holds the map's name and setting, the **Map**, **Bird's-eye** and **Walk** views, **File** (Pick a setting for a new map, Open, and the PNG pictures), **Save**, Undo, Redo, **Share** (a link when the map has one, the map as a File (.json), or an Image (.png), with a Player copy that hides secrets), **Preferences** (the gear) and Help (**?**). In the Map view it also holds the **Grid** and **Light** buttons, **Below** once the map has two or more levels, and the **Style** dropdown. A rail down the left edge holds the drawing tools, **Brush**, **Room**, **Wall**, **Door**, **Objects** and **Prebuilts**: click one to pick it and open its floors, walls, doors or list in the panel beside the rail, and click it again to close the panel. Under them, **Levels** opens the list of levels with buttons to rename, move, duplicate or delete one (a right-click on a level does the same), **Setting** opens the setting picker, and **Map** holds the map's name and the starter layout. What you select shows its properties at the top of the panel, and in Walk and Bird's-eye a tool's panel shows the levels instead. **Select**, **Measure** and **Erase** sit on the map's top left, and the level button on its top right names the level on screen and switches it. The line along the bottom of the window shows the current tool's keys and choices. **Measure** (T) reads a distance in feet as you drag, and a radius with Shift+drag. **Erase** (X) removes the top thing under a click, and a drag erases an area of Everything, Floor only, Walls and doors, or Objects only. The **Object** and **Prebuilt** lists fold by kind: click a row to open it, or **Open all** beside the search box. The **Wall** tool's types (Wall, Window, Secret, Erase) and the **Door** tool's doors are picture cards. **Preferences** (the gear button in the top bar) has a **First-person detail** setting. **High**, the default, draws first person sharper on a fast computer and lowers itself on a slow one. **Normal** is the original look. A **Smooth scaling** box softens the blocky pixels. Both are remembered in your browser, not in the map. [docs/FIRST-PERSON.md](docs/FIRST-PERSON.md) explains how it works.
 
-**3D view:** on the website, the editor's **Bird's-eye** view button shows the current map and level in the Bird's-eye viewer, inside the editor where the 2D map was. The viewer has an orbit overview, a cutaway, all levels stacked or side by side, and a walk mode (click the 3D picture, then Tab). The line along the bottom of the window shows its keys: drag to turn, right-drag to pan, and wheel to zoom. It also holds **Levels: Stacked or Side by side** (kept in this browser), **Fly through** (a slow flight over the level), and **Photo** (a miniature picture of the level for your players). It holds **Refresh** (pick up edits made since) and **New tab ↗** (the same view in its own browser tab) as well. The level button on the map's top right picks the level the cutaway shows. The Map button or Esc goes back. The viewer has its own model for most object types. Creatures stand as their own pictures on upright cards, and the newest objects show as plain blocks until their models are drawn. The button needs the website, because the editor hands the map over through the site's browser storage. The editor page does not open from disk at all, so use the website, or a local server such as `npm run preview` after `npm run build`.
+**3D view:** on the website, the editor's **Bird's-eye** view button shows the current map and level in the Bird's-eye viewer, inside the editor where the 2D map was. The viewer has an orbit overview, a cutaway, all levels stacked or side by side, and a walk mode (click the 3D picture, then Tab). The line along the bottom of the window shows its keys: drag to turn, right-drag to pan, and wheel to zoom. It also holds **Levels: Stacked or Side by side** (kept in this browser), **Fly through** (a slow flight over the level), and **Photo** (a miniature picture of the level for your players). It holds **Refresh** (pick up edits made since) and **New tab ↗** (the same view in its own browser tab) as well. The level button on the map's top right picks the level the cutaway shows. The Map button or Esc goes back. The viewer has its own model for most object types. Creatures stand as their own pictures on upright cards, and the newest objects show as plain blocks until their models are drawn. The button needs the editor to be served over http, on the website or on your own computer, because the editor hands the map over through the browser's storage for that address. The editor page does not open from disk at all, so use the website, or a local server such as `npm run preview` after `npm run build`.
 
 ## If something goes wrong
 
@@ -112,9 +135,9 @@ AGENTS.md          Instructions for coding agents (CLAUDE.md imports it)
 
 | Doc | Read it for |
 |---|---|
-| [docs/TRANSITION.md](docs/TRANSITION.md) | Where the project stands and what to do first. Start here. |
+| [docs/TRANSITION.md](docs/TRANSITION.md) | The handoff of 30 November 2026 and its decision table, kept as history. Start with FEATURES.md and ARCHITECTURE.md instead. |
 | [docs/FEATURES.md](docs/FEATURES.md) | What the editor does today: every tool, view, dialog, shortcut and limit, with a dated count of the content |
-| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | How the code is put together: the two apps, the shared core, the renderers, the generators, the build, the tests and the known weak spots |
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | How the code is put together: the editor and Bird's-eye, the shared core, the renderers, the generators, the build, the tests and the known weak spots |
 | [docs/ROADMAP.md](docs/ROADMAP.md) | What is built, and how to add content |
 | [docs/TESTING.md](docs/TESTING.md) | What to run when, what each test layer proves, how to update the generator fingerprints and the map sweep's known failures, and how to compare and refresh screenshots |
 | [docs/FIRST-PERSON.md](docs/FIRST-PERSON.md) | How first person chooses how sharp to draw: the Normal and High detail levels, the step controller, the test hooks, and how to prove Normal is unchanged |

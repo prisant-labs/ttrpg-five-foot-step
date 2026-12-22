@@ -744,7 +744,7 @@ function openSharedLink(res: Extract<LinkDecoded, { ok: true }>, keepOpenMap?: b
   Editor.setMap(Generators.mapFromLink(res.params));
   UI.rememberGen(res.params);
   IO.markClean("Opened from a shared link");
-  UI.toast("Opened the shared map “" + Editor.state.map.name + "”. Press Tab on the map to walk it." + (hadAutosave ? " Your previous map is still available: choose File, then New map, then Continue." : ""));
+  UI.toast("Opened the shared map “" + Editor.state.map.name + "”. Press Tab on the map to walk it." + (hadAutosave ? " Your previous map is still available: choose File, then Pick a setting, then Continue." : ""));
   if (!res.versionMatches) UI.toast("This link was made with an older version of the generator, so the map may differ from what the sender saw.", "warn");
 }
 /** Ask before a link replaces a map the browser could not keep. */

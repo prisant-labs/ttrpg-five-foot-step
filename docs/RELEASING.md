@@ -15,6 +15,7 @@ A release creates a git tag and a GitHub release and republishes the public site
 
 - `git`, Node and npm (the version in `.nvmrc`), and `awk`. Git Bash on Windows has `awk`.
 - The GitHub CLI, `gh`, signed in with write access to the repository.
+- The installed packages. Run `npm ci` once in a fresh clone, and again whenever `package-lock.json` changes, so that `npm run check` in step 3 can run.
 
 ## Three version numbers, three jobs
 
@@ -133,7 +134,7 @@ flowchart TB
    ```
 
    No workflow runs on a tag today.
-6. **Create the GitHub release.** Take its notes from the changelog section. The release carries notes only: no file is built or attached, because the one-file copy of the editor is no longer built (the owner's answer to OD-12, the one-file copy, on 2026-12-19). The DM opens the editor from the website. The notes file goes in `_local/release-notes/`, which git ignores:
+6. **Create the GitHub release.** Take its notes from the changelog section. The release carries notes only: no file is built or attached, because the one-file copy of the editor is no longer built (the owner's answer to OD-12, the one-file copy, on 2026-12-19). The DM opens the editor from the website. The notes file goes in `_local/release-notes/`, which git ignores and a fresh clone does not have. Run `mkdir -p _local/release-notes` first:
 
    ```
    awk '/^## \[X.Y.Z\]/{f=1;next} /^## \[|^\[[^]]*\]: /{f=0} f' CHANGELOG.md > _local/release-notes/notes-vX.Y.Z.md

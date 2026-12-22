@@ -4,7 +4,7 @@ about: Something in the editor does not work as expected
 labels: bug
 ---
 
-**Where did you open the editor?** On the website, or from the single HTML file on your computer
+**Where did you open the editor?** On the website, or from a copy you serve on your own computer
 
 **What happened?**
 

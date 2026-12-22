@@ -8,7 +8,7 @@ Each topic gets its own folder. A topic can mix an interactive HTML page with Ma
 |---|---|
 | [3D objects](3d-objects/) | How objects could look more solid and realistic in the bird's-eye 3D view and the first-person walkthrough. It compares code-built models with model files, shows the four walkthrough approaches, and explains the packages and tools that would help. |
 | [three.js add-ons](threejs-addons/) | What each three.js add-on would change in Bird's-eye, the ideas behind them (passes, scene changes, draw calls, r128 versus r187), and lessons from building the before-and-after comparison page. Readable on GitHub, with a still for each comparison. |
-| [Editor structure](editor-structure/) | How the single-file editor is built today, the ideas behind modules, bundlers and load order, and a staged proposal to move to "modules in, one file out" without changing what a DM downloads. A proposal, not an approved plan. |
+| [Editor structure](editor-structure/) | How the editor was built as one file before the modernization run, the ideas behind modules, bundlers and load order, and the staged proposal that the run carried out on 2026-12-21: TypeScript modules built by Vite into `dist/`. |
 
 ## How to open the pages
 
