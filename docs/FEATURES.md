@@ -304,10 +304,10 @@ Creature tokens are a kind of object, found in the Creatures row of the Object t
 - **Shapes.** Each creature is drawn in code from one of six body shapes: humanoid, beast, snake, blob, flyer or dragon.
 - **Size.** A creature fills squares by its size, from one square up to four squares across.
 - **Side.** A ring shows the side: solid red for a foe, doubled blue for an ally, dashed amber for a neutral creature. Foe is the default.
-- **Numbers.** A new creature gets the next free number, such as "Goblin 4". A badge shows the number when it has one or two digits.
+- **Numbers.** A new creature gets the number after the highest one of its kind on the level, such as "Goblin 4". A number in a name you wrote, such as "Locker 41", does not count. A badge shows the number when it has one or two digits.
 - **On the map.** A token stands upright whichever way the object is turned.
 - **In first person.** You see the whole figure, lit by the room. A flyer hovers above the floor. A giant is scaled down to fit under a ceiling.
-- **In a Player copy.** Creatures are left out unless you tick Creatures in the Export dialog.
+- **In a Player copy.** Creatures are left out unless you tick Creatures. [The Player copy](#the-player-copy) says what a creature you named shows.
 - **In Bird's-eye (new in v0.6.0).** Each creature stands as its own picture on an upright card, over a round base in its side's colour. It turns to face the camera, leans back as you tilt the view toward the top, and stands straight when you walk. A map loaded from a file, rather than opened from the editor, still shows each creature as a flat plate.
 
 Creatures block neither movement nor sight.
@@ -316,7 +316,7 @@ Creatures block neither movement nor sight.
 
 File, "Print creature standees…" lists the creatures on the current level, with a count for each. You choose Letter or A4 paper.
 
-Each standee is one strip that folds into a tent. The base is as wide as the creature, at one inch a square. Each base tab carries a band in the side's colour and the creature's number.
+Each standee is one strip that folds into a tent. The base is as wide as the creature, at one inch a square. Each base tab carries a band in the side's colour and the creature's number. Standees go on the table, so they show the same number as a Player copy. A creature you named gets that new number, or bare tabs when you choose Show nothing. A creature with no label, and any extra standee, gets the next free number. The saved pages are named `creature-standees-<n>.png`, with neither the map's name nor the level's name.
 
 **Print** sends the pages to the printer. **Save pages as PNG** saves each page as a picture at 300 dots per inch, and the picture records that size. Print at 100 percent, or the squares will not be an inch.
 
@@ -608,12 +608,22 @@ File, "Picture of this level (PNG)…" exports the current level.
 | Labels | On or off. |
 | Player copy | Hides what players should not see. |
 | Creatures | Shows creatures in a Player copy. Off by default. |
+| Creatures you named | Show a number (the default) or Show nothing. |
 
 ### The Player copy
 
 A Player copy hides secret doors, which it draws as plain wall. It also hides concealed traps, the DM's markers, labels and notes on squares. It hides creatures unless you tick Creatures.
 
-With Creatures ticked, an automatic label such as "Goblin 4" stays whole. A label you wrote shows only the number it ends with.
+With Creatures ticked, an automatic label such as "Goblin 4" stays whole. An automatic label is the creature's own name, one space and a number from 1 to 99. Every other label counts as a name you gave the creature, such as "Vault key 4729", "Goblin 0", "Goblin 07" or "Goblin 4729". None of it reaches the players.
+
+**Creatures you named** decides what such a creature shows instead:
+
+- **Show a number** (the default) gives it a label like the others, such as "Goblin 4", so nothing on the picture says that you named it. The number is the lowest one that no automatic label on the level uses. It is the same on the picture, the printed pages and the standee.
+- **Show nothing** shows the token with no number and no label. The other creatures keep theirs, so the players can tell which ones have a name.
+
+The choice is in the picture export, the print window and the standee window. It is one setting, which the browser remembers. It is not part of the map. Your own copy of the map always shows your labels. The numbers are worked out from the map as it is, so print the standees again if you add, delete or rename creatures. A mat sheet and a Bird's-eye photo leave creatures out, so they have no such choice.
+
+**Make player handouts with the newest editor.** A map saved by a newer editor can hold objects that an older one does not know. A Player copy leaves such objects out, because one could be a hidden creature or trap. Version 0.7.1 and earlier keep them, so do not use those versions to make a handout from a map saved by a newer one.
 
 A Player copy's file name is `handout-level-<n>-player-<size>px.png`. It leaves out the map's name and the level's name, so a title cannot give the plot away.
 

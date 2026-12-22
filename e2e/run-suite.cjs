@@ -54,6 +54,7 @@ const SCRIPTS = [
   'editor-creatures.cjs',
   // ---- lane A (creatures, #37): add above the end marker
   'editor-standees.cjs',
+  'editor-handouts.cjs',
   // ---- end lane A
   // ---- lane B (Bird's-eye, #46 objects for existing settings): add above the end marker
   'editor-pack-sewers.cjs',

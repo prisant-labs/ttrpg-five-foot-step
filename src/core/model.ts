@@ -226,13 +226,14 @@ const objectLayer = (o: MapObject): 0 | 1 | 2 => {
   const e = CATALOG_BY_ID[o.typeId];
   return !e ? 1 : e.category === "hazard" ? 0 : e.category === "marker" || e.creature ? 2 : 1;
 };
-/** The automatic label for the next creature of a type: its name and one more than the highest closing number among that type
-    on the level (plus any not yet placed, in `more`). It never fills a gap, so two creatures in one fight never share a number. */
+/** The automatic label for the next creature of a type: its name and one more than the highest number among that type's automatic labels
+    on the level (plus any not yet placed, in `more`). It never fills a gap, so two creatures in one fight never share a number.
+    A number in a name the DM wrote does not count ("Locker 41", "Goblin 07"): the next label would carry it on, plus one, to the players. */
 function creatureLabel(level: Level, typeId: string, more?: MapObject[]): string {
   const e = CATALOG_BY_ID[typeId]; let top = 0;
   for (const o of level.objects.concat(more || [])) {
-    const n = o.typeId === typeId && /(\d+)\s*$/.exec((o.props && o.props.label) || "");
-    if (n) top = Math.max(top, +n[1]);
+    const label = (o.typeId === typeId && o.props && o.props.label) || "";
+    if (label.startsWith(e.name + " ") && /^[1-9]\d*$/.test(label.slice(e.name.length + 1))) top = Math.max(top, +label.slice(e.name.length + 1));
   }
   return e.name + " " + (top + 1);
 }
@@ -481,19 +482,51 @@ function migrate(raw: unknown, warnings?: string[]): GridMap {
   return canonical(m, warnings);
 }
 
-/** A copy of a level that is safe to show players: no concealed traps or DM markers (catalog dmOnly),
-    no DM labels or cell notes, and secret doors drawn as plain wall. Creatures are left out unless opts.creatures is true; a kept
-    creature keeps its automatic label ("Goblin 3"), and a label the DM wrote is cut to its closing number. Never changes the level it is given. */
-function playerView(level: Level, opts?: { creatures?: boolean }): Level {
-  const objects: MapObject[] = [], keep = !!(opts && opts.creatures);
+/* ---- What players see of a creature (the Player copy and the paper standees) ---- */
+/** What a creature the DM named shows players: a new number, or nothing at all. A browser preference, never map data. */
+type NamedCreatures = "number" | "nothing";
+
+/** The catalog entry of a type this build knows, or undefined. An object's own name such as "constructor" is not a type. */
+const knownType = (typeId: string) => (Object.prototype.hasOwnProperty.call(CATALOG_BY_ID, typeId) ? CATALOG_BY_ID[typeId] : undefined);
+/** The number in a label that players may read as it stands: the creature's own name, one space and 1 to 99 with no leading zero ("Goblin 3").
+    0 for any other label, which counts as a name the DM gave: "Goblin 0", "Goblin 07", "Goblin 4729" and, on a goblin, "Ogre 3".
+    isAutoLabel is wider, on purpose: it decides which labels a paste renumbers on the DM's own map. */
+function autoNumber(typeId: string, label: string): number {
+  const e = knownType(typeId);
+  if (!e || !e.creature || !label.startsWith(e.name + " ")) return 0;
+  const rest = label.slice(e.name.length + 1);
+  return /^[1-9]\d?$/.test(rest) ? Number(rest) : 0;
+}
+/** The number players see for each labelled creature of a level: the same on a Player copy, its printed pages and its standees, and the same
+    each time for the same level. An automatic label keeps its number. A creature the DM named takes the lowest number no automatic label on the
+    level uses, in the level's object order, never a digit of its label; with named "nothing" it takes none (null). A creature with no label is not listed. */
+function publicNumbers(level: Pick<Level, "objects">, named?: NamedCreatures): Map<MapObject, number | null> {
+  const out = new Map<MapObject, number | null>(), used = new Set<number>();
+  const labelOf = (o: MapObject) => (o.props && o.props.label) || "";
+  for (const o of level.objects) used.add(autoNumber(o.typeId, labelOf(o)));
+  let next = 1;
   for (const o of level.objects) {
-    const ce = CATALOG_BY_ID[o.typeId];
-    if (ce && (ce.dmOnly || (ce.creature && !keep))) continue;
+    const e = knownType(o.typeId), label = labelOf(o);
+    if (!e || !e.creature || !label.trim()) continue;
+    let n = autoNumber(o.typeId, label);
+    if (!n && named !== "nothing") { while (used.has(next)) next++; n = next++; }
+    out.set(o, n || null);
+  }
+  return out;
+}
+
+/** A copy of a level that is safe to show players: no concealed traps or DM markers (catalog dmOnly),
+    no object of a type this build does not know (a newer save could hold a hidden creature or trap), no DM labels or cell notes, and secret doors
+    drawn as plain wall. Creatures are left out unless opts.creatures is true. A kept creature keeps its automatic label ("Goblin 3"); one the DM
+    named shows the same form with the number publicNumbers gives it, so it does not stand out, or nothing with opts.named "nothing". Never changes the level it is given. */
+function playerView(level: Level, opts?: { creatures?: boolean; named?: NamedCreatures }): Level {
+  const objects: MapObject[] = [], keep = !!(opts && opts.creatures), numbers = publicNumbers(level, opts && opts.named);
+  for (const o of level.objects) {
+    const ce = knownType(o.typeId);
+    if (!ce || ce.dmOnly || (ce.creature && !keep)) continue;
     let label = "";
-    if (ce && ce.creature) {
-      const s = (o.props && o.props.label) || "", n = /(\d+)\s*$/.exec(s);
-      label = isAutoLabel(o.typeId, s) ? s : n ? n[1] : "";
-    }
+    const n = ce.creature && numbers.get(o);
+    if (n) label = ce.name + " " + n;
     objects.push(Object.assign({}, o, { props: Object.assign({}, o.props, { label }) }));
   }
   const edges = level.edges.map((e) => (e.type === "secret" ? makeEdge(e.x, e.y, e.side, "wall") : Object.assign({}, e)));
@@ -512,7 +545,8 @@ const Model = {
   SCHEMA_VERSION, GRID_FEET, TERRAINS, TERRAIN_BY_ID, SETTINGS, SETTING_BY_ID, CATALOG, CATALOG_BY_ID, CATEGORIES,
   getSetting, catalogFor, makeCell, makeLevel, makeMap, makeObject, inBounds, getCell, getEdge, setEdge,
   nearestEdge, edgeValid, effSize, objectAt, findObject, clampObject, feetBetween, measureSquares, measureFeet, radiusCells, ERASE_MODES, eraseTargets, eraseTargetAt, eraseIsEmpty, canonical, serialize, migrate, roundTripOk,
-  edgeBlocksSight, edgeBlocksMove, castRay, flicker, levelBelow, locateObject, isConnector, COUNTERPART, playerView, creatureLabel, isAutoLabel,
+  edgeBlocksSight, edgeBlocksMove, castRay, flicker, levelBelow, locateObject, isConnector, COUNTERPART, playerView, publicNumbers, creatureLabel, isAutoLabel,
 };
 
-export { canonical, castRay, CATALOG, CATALOG_BY_ID, catalogFor, CATEGORIES, cellsEqual, clamp, clampObject, clone, COUNTERPART, creatureLabel, DEFAULT_SIZE, DOOR_STATES, DOOR_VARIANTS, EDGE_TYPES, edgeBlocksMove, edgeBlocksSight, edgeKey, edgesEqual, edgeValid, effSize, ERASE_MODES, eraseIsEmpty, eraseTargetAt, eraseTargets, feetBetween, findObject, flicker, getCell, getEdge, getSetting, GRID_FEET, inBounds, isAutoLabel, isConnector, levelBelow, locateObject, makeCell, makeEdge, makeLevel, makeMap, makeObject, MAX_SIZE, measureFeet, measureSquares, migrate, Model, nearestEdge, objectAt, objectLayer, playerView, radiusCells, roundTripOk, SCHEMA_VERSION, serialize, setEdge, SETTING_BY_ID, SETTING_GROUPS, SETTINGS, TERRAIN_BY_ID, TERRAINS, uid, VOID_BRUSH, WINDOW_VARIANTS };
+export { canonical, castRay, CATALOG, CATALOG_BY_ID, catalogFor, CATEGORIES, cellsEqual, clamp, clampObject, clone, COUNTERPART, creatureLabel, DEFAULT_SIZE, DOOR_STATES, DOOR_VARIANTS, EDGE_TYPES, edgeBlocksMove, edgeBlocksSight, edgeKey, edgesEqual, edgeValid, effSize, ERASE_MODES, eraseIsEmpty, eraseTargetAt, eraseTargets, feetBetween, findObject, flicker, getCell, getEdge, getSetting, GRID_FEET, inBounds, isAutoLabel, isConnector, levelBelow, locateObject, makeCell, makeEdge, makeLevel, makeMap, makeObject, MAX_SIZE, measureFeet, measureSquares, migrate, Model, nearestEdge, objectAt, objectLayer, playerView, publicNumbers, radiusCells, roundTripOk, SCHEMA_VERSION, serialize, setEdge, SETTING_BY_ID, SETTING_GROUPS, SETTINGS, TERRAIN_BY_ID, TERRAINS, uid, VOID_BRUSH, WINDOW_VARIANTS };
+export type { NamedCreatures };

@@ -1,4 +1,5 @@
-import { CATALOG, CATALOG_BY_ID, COUNTERPART, DOOR_VARIANTS, SCHEMA_VERSION, SETTINGS, TERRAIN_BY_ID, WINDOW_VARIANTS, effSize, getEdge, isConnector, locateObject, makeCell, makeEdge, makeLevel, makeMap, makeObject, migrate, playerView, roundTripOk, serialize, setEdge } from "../core/model";
+import { CATALOG, CATALOG_BY_ID, COUNTERPART, DOOR_VARIANTS, SCHEMA_VERSION, SETTINGS, TERRAIN_BY_ID, WINDOW_VARIANTS, effSize, getEdge, isConnector, locateObject, makeCell, makeEdge, makeLevel, makeMap, makeObject, migrate, playerView, roundTripOk, publicNumbers, serialize, setEdge } from "../core/model";
+import type { NamedCreatures } from "../core/model";
 import { Library } from "../core/library";
 import { createHistory } from "../core/history";
 import { Generators } from "../core/generators";
@@ -76,11 +77,11 @@ const IO: IOSelf = (() => {
     return out.status === "saved" ? true : out.status === "cancelled" ? null : false;
   }
   /** PNG of the current level at a chosen number of pixels per cell. With o.player the image is a player copy:
-      playerView drops secret doors, hidden traps, DM markers, labels, notes and creatures before anything is drawn. With o.creatures the creatures stay, numbered (a creature's automatic label stays whole, so its label box shows too). */
+      playerView drops secret doors, hidden traps, DM markers, labels, notes and creatures before anything is drawn. With o.creatures the creatures stay: an automatic label stays whole, and one the DM named shows its kind and a new number, or nothing (o.named). */
   function exportPng(o: ExportPngOptions) {
     const st = Editor.state, L = Editor.level(), player = !!o.player, creatures = player && !!o.creatures;
     let cv: HTMLCanvasElement;
-    try { cv = Render2D.renderToCanvas(st.map, player ? playerView(L, { creatures }) : L, o.pxPerCell, { styleId: o.styleId, showGrid: o.showGrid, showLight: st.showLight, labels: player ? creatures : o.labels, dpr: Math.max(1, o.pxPerCell / 40) }); } catch (e) { UI.toast("Could not render the image: " + (e as Error).message, "error"); return; }
+    try { cv = Render2D.renderToCanvas(st.map, player ? playerView(L, { creatures, named: o.named }) : L, o.pxPerCell, { wholeTokens: true, styleId: o.styleId, showGrid: o.showGrid, showLight: st.showLight, labels: player ? creatures : o.labels, dpr: Math.max(1, o.pxPerCell / 40) }); } catch (e) { UI.toast("Could not render the image: " + (e as Error).message, "error"); return; }
     // A Player copy goes to the players, so its file name carries neither the map name nor the level name (either can give the plot away).
     const lvIdx = Math.max(0, st.map.levels.indexOf(L)), name = player ? "handout-level-" + (lvIdx + 1) + "-player-" + o.pxPerCell + "px.png" : fileName(st.map).replace(".battlemap.json", "") + "-" + (L.name.toLowerCase().replace(/[^a-z0-9]+/g, "-") || "level") + "-" + o.pxPerCell + "px.png";
     cv.toBlob(async (blob) => {
@@ -318,11 +319,11 @@ const IO: IOSelf = (() => {
       if (K.figFails() > before) bad.push((K.figFails() - before) + " figure(s) threw inside the map's guard");
       return bad.length ? bad.slice(0, 4).join("; ") : true;
     });
-    check("A player copy hides creatures unless asked, and keeps an automatic label whole", () => {
+    check("A player copy hides creatures unless asked, keeps an automatic label whole and shows no digit of a name", () => {
       const L = makeLevel({ width: 6, height: 4 }); for (let y = 0; y < 4; y++) for (let x = 0; x < 6; x++) L.cells[y][x] = makeCell("stone");
       const a = makeObject("goblin", 1, 1), b = makeObject("goblin", 2, 1); a.props.label = "Goblin 3"; b.props.label = "Grik the chief 7"; L.objects.push(a, b, makeObject("chest", 3, 1));
       const off = playerView(L).objects.map((o) => o.typeId).join(","), on = playerView(L, { creatures: true }).objects.map((o) => o.props.label + "/" + o.typeId).join(",");
-      return (off === "chest" && on === "Goblin 3/goblin,7/goblin,/chest") || "got " + off + " and " + on;
+      return (off === "chest" && on === "Goblin 3/goblin,Goblin 1/goblin,/chest") || "got " + off + " and " + on;
     });
     check("All " + Library.PREFABS.length + " prebuilts build cleanly", () => { const bad = Library.validate(); return bad.length ? bad.slice(0, 4).join("; ") : true; });
     check("Every setting names known terrain and objects", () => {
@@ -491,15 +492,17 @@ const IO: IOSelf = (() => {
     const e = CATALOG_BY_ID[typeId], n = e.footprint[0], pw = e.sprite3d.w!, ph = e.sprite3d.height * 1.5;
     return { n, pw, ph, w: Math.max(n, pw), h: 2 * SB_TAB + 2 * ph };
   }
-  /** The standees to print for a level. counts maps a creature type to how many; each takes the next creature of that type in level order, with its side and its closing number. Any beyond the creatures there carry the next free numbers, as foes. */
-  function standeeItems(level: Level, counts: Record<string, number>): StandeeItem[] {
-    const items: StandeeItem[] = [];
+  /** The standees to print for a level. counts maps a creature type to how many; each takes the next creature of that type in level order, with its side and the number
+      a Player copy shows for it (publicNumbers: none for a named creature when named is "nothing"). A creature with no label, and any beyond the creatures there
+      (as foes), carry the next free numbers. */
+  function standeeItems(level: Level, counts: Record<string, number>, named?: NamedCreatures): StandeeItem[] {
+    const items: StandeeItem[] = [], numbers = publicNumbers(level, named);
     for (const typeId of Object.keys(counts)) {
-      const objs = level.objects.filter((o) => o.typeId === typeId), nums = objs.map((o) => { const m = /(\d+)\s*$/.exec((o.props && o.props.label) || ""); return m ? +m[1] : 0; });
-      let top = Math.max(0, ...nums);
+      const objs = level.objects.filter((o) => o.typeId === typeId);
+      let top = Math.max(0, ...objs.map((o) => numbers.get(o) || 0));
       for (let i = 0; i < Math.max(0, Math.floor(counts[typeId])); i++) {
-        const o = objs[i], s = o && o.props && o.props.side;
-        items.push({ typeId, side: s === "ally" || s === "neutral" ? s : "foe", number: o && nums[i] ? nums[i] : ++top });
+        const o = objs[i], s = o && o.props && o.props.side, mine = o ? numbers.get(o) : undefined;
+        items.push({ typeId, side: s === "ally" || s === "neutral" ? s : "foe", number: mine !== undefined ? mine : ++top });
       }
     }
     return items;
@@ -530,14 +533,15 @@ const IO: IOSelf = (() => {
         // the two panels: the upper one upside down (its feet are at the upper tab), the lower one upright
         c.save(); c.translate(cx, rows[1][0] + php / 2); c.rotate(Math.PI); c.translate(-pwp / 2, -php / 2); Raycaster.drawSprite(c, item.typeId, pwp, php); c.restore();
         c.save(); c.translate(cx - pwp / 2, rows[2][0]); Raycaster.drawSprite(c, item.typeId, pwp, php); c.restore();
-        // the base tabs: the side colour as a band along the outer edge, then the creature's number. The upper tab is turned so it reads upright once folded.
+        // the base tabs: the side colour as a band along the outer edge, then the creature's number, if it has one. The upper tab is turned so it reads upright once folded.
         const band = tab * 0.34, col = SIDE_COLORS[item.side];
         for (const [i, flip] of [[0, true], [3, false]] as [number, boolean][]) {
           c.save(); c.translate(cx, rows[i][0] + tab / 2); if (flip) c.rotate(Math.PI);
           c.fillStyle = col; c.fillRect(-tw / 2, tab / 2 - band, tw, band);
           if (item.side !== "foe") { c.strokeStyle = "#fff"; c.lineWidth = band * 0.14; c.setLineDash(item.side === "neutral" ? [band * 0.5, band * 0.35] : []); c.beginPath(); c.moveTo(-tw / 2, tab / 2 - band / 2); c.lineTo(tw / 2, tab / 2 - band / 2); c.stroke(); c.setLineDash([]); }
           c.fillStyle = "#111"; c.font = "700 " + Math.round(tab * 0.5) + "px sans-serif"; c.textAlign = "center"; c.textBaseline = "middle";
-          c.fillText(String(item.number), 0, -band / 2, tw * 0.9); c.restore();
+          if (item.number !== null) c.fillText(String(item.number), 0, -band / 2, tw * 0.9);
+          c.restore();
         }
         // cut line around the whole strip, then the three folds
         c.strokeStyle = "#000"; c.lineWidth = 3; c.lineJoin = "miter"; c.beginPath();

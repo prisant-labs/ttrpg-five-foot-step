@@ -67,7 +67,8 @@ interface KitSelf extends ShadingKit {
 // A scene for one part of a larger picture (a page of a true-scale print, print-map.ts). bandX and bandY: the squares the picture shows beyond the level's edge, left and right, and top and bottom.
 // The Print look's clip to the level's edge opens by them, so an outer wall keeps its thickness.
 // whole: every object's label is placed as if the whole level were on screen, so two pages that share a strip place the same labels in it, and a label stays inside the level and its band, because paper ends there.
-interface TileScene extends Scene { bandX?: number; bandY?: number; whole?: boolean }
+// wholeTokens: a picture file that ends where the level does (RenderOptions).
+interface TileScene extends Scene { bandX?: number; bandY?: number; whole?: boolean; wholeTokens?: boolean }
 // The members only render2d.ts and the tests read, beside the shared Render2DApi.
 interface Render2DSelf extends Render2DApi {
   drawBackground(c: Ctx, W: number, H: number, scene: Scene): void;
@@ -1371,7 +1372,7 @@ const Render2D: Render2DSelf = (() => {
         P.pg([sx, sy, wx, wt, ...F[0], ...m(F[0], F[1]), ...F[1], ...m(F[1], F[2]), ...F[2]], c, 2);
         P.bar(sx, sy, wx, wt, 2.6, e); if (!far) for (const p of F) P.bar(wx, wt, p[0], p[1], 1.3, e);
       };
-      const leg = (x: number, w: number, c: string, far?: number) => { const y = by + bh * 0.4; if (far) return P.cyl(x - w / 2, y, w, 64 - y, c); if (w > 8) P.orb(x, by + bh * 0.6, bh * 0.3, c); P.cyl(x - w / 2, y, w, 64 - y, c); P.cyl(x - 9, 59, 11.5, 5, c); P.pg([x - 9.5, 60.5, x - 9.5, 63.8, x - 12.5, 63.8], "#2a2420", 0); };
+      const leg = (x: number, w: number, c: string, far?: number) => { const y = by + bh * 0.4; if (far) return P.cyl(x - w / 2, y, w, 64 - y, c); if (w > 8) P.orb(x, by + bh * 0.6, bh * 0.3, c); P.cyl(x - w / 2, y, w, 64 - y, c); P.cyl(x - 9, 59, 11.5, 5, c); if (!P.paper) P.pg([x - 9.5, 60.5, x - 9.5, 63.8, x - 12.5, 63.8], "#2a2420", 0); }; // the claw would be a black mark on a standee's fold line
       wing(7, mix(d.wc, "#000000", 0.25), dk, 1);
       if (!d.nfl) leg(x0 + bh * 0.7 + 7, 7, dk, 1);
       leg(x1 - bh * 0.7 + 6, 9, dk, 1);
@@ -1436,11 +1437,14 @@ const Render2D: Render2DSelf = (() => {
     if (!SKETCH) circ(c, 0.03, 0.05, R + wd / 2, "rgba(0,0,0,.35)");
     circ(c, 0, 0, R, SKETCH ? mix(k, "#ffffff", 0.75) : mix(k, "#15161a", 0.78));
   }
+  /** The side ring's width for a token of radius R, and the width of the dark line under it, for a pen lw wide. */
+  const ringWidth = (R: number) => (PRINT ? Math.max(0.06, R * 0.17) : Math.max(0.05, R * 0.13));
+  const ringUnder = (R: number, lw: number) => ringWidth(R) + lw * (PRINT ? (R < 0.3 ? 0.9 : 1.9) : 1.6);
   /** The side ring and the badge with the label's closing number (one or two digits; a longer number shows only in the label box). */
   function tokenRing(c: Ctx, R: number, side: Side, label?: string) {
     const ink = INK; if (PRINT) INK = PRINT_BOLD;
-    const k = SIDES[side], wd = PRINT ? Math.max(0.06, R * 0.17) : Math.max(0.05, R * 0.13), lw = c.lineWidth, n = /(\d+)\s*$/.exec(label || "");
-    c.lineWidth = wd + lw * (PRINT ? (R < 0.3 ? 0.9 : 1.9) : 1.6); circ(c, 0, 0, R, null, INK);
+    const k = SIDES[side], wd = ringWidth(R), lw = c.lineWidth, n = /(\d+)\s*$/.exec(label || "");
+    c.lineWidth = ringUnder(R, lw); circ(c, 0, 0, R, null, INK);
     c.lineWidth = wd; c.beginPath(); c.arc(0, 0, R, 0, TAU); c.strokeStyle = col(k);
     if (PRINT) c.strokeStyle = PRINT_SIDES[side];
     if (side === "neutral") c.setLineDash([wd * 1.7, wd * 1.2]);
@@ -1459,6 +1463,9 @@ const Render2D: Render2DSelf = (() => {
     tokenDisc(c, R, SIDES.foe); c.restore(); guardedFigure(c, e as CreatureEntry, w, h); c.save(); c.translate(w / 2, h / 2); tokenRing(c, R, "foe", ""); c.restore();
   };
   const typeSeed = (id: string) => { let h = 7; for (let i = 0; i < id.length; i++) h = (h * 31 + id.charCodeAt(i)) | 0; return Math.abs(h); };
+  /** The level of the picture file being drawn, when that picture ends where the level does; null on screen. */
+  let FILE_LEVEL: Pick<Level, "width" | "height"> | null = null;
+  const onOuterSquares = (level: Pick<Level, "width" | "height">, o: ObjectBox) => { const [w, h] = effSize(o); return o.x <= 0 || o.y <= 0 || o.x + w >= level.width || o.y + h >= level.height; };
   /** A creature on the map. It stands upright whatever its turn (an upside-down portrait reads as a mistake). Its figure is the part worth caching, and is the same for every creature
       of a type, so that is what goes through the kit cache, under a pen seed fixed by the type; the disc, the ring and the badge differ with the side and the label and are drawn straight.
       The copy holds only the disc the figure is clipped to (disc). On a live frame a figure too big for a copy is copied at a smaller scale and blitted up (cap, see kitCopy):
@@ -1468,6 +1475,9 @@ const Render2D: Render2DSelf = (() => {
     LX = LY = 0.707;
     c.save(); c.translate(o.x, o.y);
     c.lineWidth = DETAIL ? 0.045 : 0.075; c.lineJoin = "round"; c.lineCap = "round"; c.globalAlpha = alpha == null ? 1 : alpha;
+    // In a picture file, a ring on an outer square must not reach past the level, where the picture ends: the whole token is drawn a little smaller.
+    const reach = R + ringUnder(R, c.lineWidth) / 2, half = Math.min(ew, eh) / 2;
+    if (FILE_LEVEL && reach > half && onOuterSquares(FILE_LEVEL, o)) { c.translate(ew / 2, eh / 2); c.scale(half / reach, half / reach); c.translate(-ew / 2, -eh / 2); }
     c.save(); c.translate(ew / 2, eh / 2); tokenDisc(c, R, SIDES[side]); c.restore();
     if ((c as Partial<Ctx>).getTransform) { // a ghost (alpha under 1) blits the same copy
       SEED = typeSeed(e.typeId);
@@ -2316,15 +2326,18 @@ const Render2D: Render2DSelf = (() => {
       const hits = (b: LabelBox, list: LabelBox[], skip?: string) => { let n = 0; for (const q of list) if (q.id !== skip && b.x < q.x + q.w && b.x + b.w > q.x && b.y < q.y + q.h && b.y + b.h > q.y) n++; return n; };
       const bx = (scene.bandX || 0) * z, by = (scene.bandY || 0) * z, area = scene.whole ? { x0: ox - bx, y0: oy - by, x1: ox + level.width * z + bx, y1: oy + level.height * z + by } : null;
       const labelled = level.objects.filter((o) => o.props && o.props.label).sort((a, b) => a.y - b.y || a.x - b.x);
+      const file = scene.wholeTokens ? { x0: 0, y0: 0, x1: W, y1: H } : null; // a picture file: a label on an outer square stays inside it
       for (const o of labelled) {
+        const inFile = file && onOuterSquares(level, o) ? file : null, within = area || inFile;
         const me = boxes.find((b) => b.id === o.id)!, tw = c.measureText(o.props.label).width + pad * 2, th = fs + pad * 1.4, g = 2 * dpr;
         if (!scene.whole && (me.x + me.w < 0 || me.y + me.h < 0 || me.x > W || me.y > H)) continue;
         const cands = [{ x: me.x + me.w / 2 - tw / 2, y: me.y + me.h + g }, { x: me.x + me.w / 2 - tw / 2, y: me.y - th - g }, { x: me.x + me.w + g, y: me.y + me.h / 2 - th / 2 }, { x: me.x - tw - g, y: me.y + me.h / 2 - th / 2 }];
-        if (area) for (const cd of cands.slice(0, 2)) cd.x = clamp(cd.x, area.x0, Math.max(area.x0, area.x1 - tw)); // above or below, a label slides along the edge
-        if (area) for (const cd of cands.slice(2)) cd.y = clamp(cd.y, area.y0, Math.max(area.y0, area.y1 - th));
-        const cut = (b: LabelBox) => !!area && (b.x < area.x0 || b.y < area.y0 || b.x + b.w > area.x1 || b.y + b.h > area.y1);
+        if (within) for (const cd of cands.slice(0, 2)) cd.x = clamp(cd.x, within.x0, Math.max(within.x0, within.x1 - tw)); // above or below, a label slides along the edge
+        if (within) for (const cd of cands.slice(2)) cd.y = clamp(cd.y, within.y0, Math.max(within.y0, within.y1 - th));
+        const cut = (b: LabelBox) => !!within && (b.x < within.x0 || b.y < within.y0 || b.x + b.w > within.x1 || b.y + b.h > within.y1);
         let best: LabelBox = null!, bestScore = 1e9;
-        for (const cd of cands) { const b = { x: cd.x, y: cd.y, w: tw, h: th }, score = hits(b, placed) * 10 + hits(b, boxes, o.id) + (cut(b) ? 5 : 0); if (score < bestScore) { best = b; bestScore = score; } if (!score) break; }
+        for (const cd of cands) { const b = { x: cd.x, y: cd.y, w: tw, h: th }, score = hits(b, placed) * 10 + hits(b, boxes, o.id) + (cut(b) ? (inFile ? 1000 : 5) : 0); if (score < bestScore) { best = b; bestScore = score; } if (!score) break; }
+        if (inFile) best = { x: clamp(best.x, 0, Math.max(0, W - tw)), y: clamp(best.y, 0, Math.max(0, H - th)), w: tw, h: th }; // for a level so small that no spot fits
         placed.push(best);
         if (PRINT) { c.lineWidth = 4 * dpr; c.lineJoin = "round"; c.strokeStyle = "#ffffff"; c.strokeText(o.props.label, best.x + tw / 2, best.y + th / 2 + dpr * 0.5); c.fillStyle = "#0a0a0a"; }
         else if (sk) { c.lineWidth = 3 * dpr; c.lineJoin = "round"; c.strokeStyle = rgba(pal.paper, 0.85); c.strokeText(o.props.label, best.x + tw / 2, best.y + th / 2); c.fillStyle = pal.ink; }
@@ -2412,12 +2425,13 @@ const Render2D: Render2DSelf = (() => {
     opts = opts || {};
     const style = styleOf(opts.styleId), m = style.sketch ? 1 : 0, cv = document.createElement("canvas");
     cv.width = Math.round((level.width + m * 2) * pxPerCell); cv.height = Math.round((level.height + m * 2) * pxPerCell);
-    const scene = { map, level, pxPerCell, originX: m * pxPerCell, originY: m * pxPerCell, dpr: opts.dpr || 1, styleId: opts.styleId || "tactical", showGrid: opts.showGrid !== false, showLight: opts.showLight !== false, overlay: {} };
+    const scene = { map, level, pxPerCell, originX: m * pxPerCell, originY: m * pxPerCell, dpr: opts.dpr || 1, styleId: opts.styleId || "tactical", showGrid: opts.showGrid !== false, showLight: opts.showLight !== false, overlay: {}, wholeTokens: !!opts.wholeTokens };
     const c = cv.getContext("2d")!, was = kitSharp; kitSharp = true;
+    FILE_LEVEL = opts.wholeTokens && !m ? level : null; // Parchment has a square of margin, so its rings are whole as they are
     try {
       drawBackground(c, cv.width, cv.height, scene); renderLevel(c, scene, { x: 0, y: 0, w: cv.width, h: cv.height });
       if (opts.labels !== false) drawOverlay(c, cv.width, cv.height, scene);
-    } finally { kitSharp = was; }
+    } finally { kitSharp = was; FILE_LEVEL = null; }
     return cv;
   }
 

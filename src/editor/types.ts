@@ -16,6 +16,7 @@ import type {
   LinkParams, MapObject, NearestEdge, Op, Prebuilt, Setting,
 } from "../core/types";
 import type * as ModelModule from "../core/model";
+import type { NamedCreatures } from "../core/model";
 
 /* ====================================================================== Bus (src/editor/editor.js) */
 
@@ -208,7 +209,8 @@ export interface Scene {
 export type Dirty = CellRect | "all" | null;
 /** The editor's cached level layer (createCache). */
 export interface LevelCache { present(c: CanvasRenderingContext2D, W: number, H: number, scene: Scene, dirty: Dirty, zooming: boolean): void; reset(): void }
-export interface RenderOptions { styleId?: string; dpr?: number; showGrid?: boolean; showLight?: boolean; labels?: boolean }
+/** wholeTokens: the picture is a file and ends where the level does, so a creature ring on an outer square is drawn a little smaller and a label there is kept inside. */
+export interface RenderOptions { styleId?: string; dpr?: number; showGrid?: boolean; showLight?: boolean; labels?: boolean; wholeTokens?: boolean }
 /** What thumb() draws: a catalog entry, or a bare edge ({ placement: "edge", edge: { type, variant } }) for the Wall and Door pickers. */
 export type ThumbEntry = CatalogEntryLike | { placement: "edge"; edge: { type: EdgeType; variant?: string | null; state?: Edge["state"] } };
 type CatalogEntryLike = { typeId: string; footprint: [number, number]; placement?: "edge"; edge?: { type: EdgeType; variant: string | null; state: Edge["state"] } };
@@ -220,6 +222,8 @@ export interface Painter {
   pg(points: number[], k: string, f?: number): void;
   bar(x1: number, y1: number, x2: number, y2: number, w: number, k: string): void;
   dot(x: number, y: number, r: number, k: string): void;
+  /** Set for a paper standee, which leaves out marks that would sit on its fold line. */
+  paper?: boolean;
 }
 /** A creature body shape's drawing (Render2D.kit.FIGS), and how its token crops it: [scale, cx, cy]. */
 export interface CreatureFigure { (P: Painter, cr: CreatureLook): void; crop: [number, number, number] }
@@ -324,10 +328,10 @@ export interface UIApi {
 export type PaperId = "letter" | "a4";
 /** A sheet's size in print pixels (300 per inch). */
 export interface PaperSheet { w: number; h: number }
-export interface ExportPngOptions { pxPerCell: number; styleId: string; showGrid: boolean; labels: boolean; player: boolean; creatures: boolean }
+export interface ExportPngOptions { pxPerCell: number; styleId: string; showGrid: boolean; labels: boolean; player: boolean; creatures: boolean; named?: NamedCreatures }
 export interface SelfCheckResult { name: string; ok: boolean; detail: string }
-/** One standee to print: a creature type, its side and its closing number. */
-export interface StandeeItem { typeId: string; side: "foe" | "ally" | "neutral"; number: number }
+/** One standee to print: a creature type, its side and the number on its tabs, or null for bare tabs. */
+export interface StandeeItem { typeId: string; side: "foe" | "ally" | "neutral"; number: number | null }
 /** A standee's size in inches: base n squares wide, panels pw by ph, strip w by h. */
 export interface StandeeSize { n: number; pw: number; ph: number; w: number; h: number }
 /** A standee placed on a page, in inches from the sheet's top left. */
@@ -372,7 +376,7 @@ export interface IOApi {
   /** Save canvases as base-1.png, base-2.png. True, false (no download route) or null (declined). */
   savePages(pages: HTMLCanvasElement[], base: string, first?: number): Promise<boolean | null>;
   /** counts maps a creature type id to how many to print. */
-  standeeItems(level: Level, counts: Record<string, number>): StandeeItem[];
+  standeeItems(level: Level, counts: Record<string, number>, named?: NamedCreatures): StandeeItem[];
   /** Pages of placed standees, tallest first; none when there are no items. */
   standeeLayout(items: StandeeItem[], paper: string): PlacedStandee[][];
   standeePages(items: StandeeItem[], paper: string): HTMLCanvasElement[];

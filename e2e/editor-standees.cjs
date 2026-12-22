@@ -59,7 +59,7 @@ const save = (name, url) => fs.writeFileSync('e2e/out/' + name, Buffer.from(url.
   await G(() => { Gridwalk.Editor.level().objects = []; });
   await openDialog();
   const empty = await G(() => ({ title: document.querySelector('.modal h1').textContent, text: document.querySelector('.modal p').textContent, print: document.getElementById('sb-print').disabled, png: document.getElementById('sb-png').disabled, rows: document.querySelectorAll('.modal input[type=number]').length, hint: document.querySelector('.modal p.hint').textContent }));
-  check('no creature on the level: the dialog says so and Print and Save pages as PNG are disabled', empty.title === 'Print creature standees' && /no creatures on this level/.test(empty.text) && empty.print && empty.png && empty.rows === 0, empty);
+  check('no creature on the level: the dialog says so and Print and Save pages as PNG are disabled', empty.title === 'Print creature\u00a0standees' && /no creatures on this level/.test(empty.text) && empty.print && empty.png && empty.rows === 0, empty);
   check('the actual-size line is there', empty.hint === 'Print at 100% (actual size). One square is one inch.', empty.hint);
   check('no one-word last line (empty dialog)', (await runts()).length === 0, await runts());
   await closeDialog();
@@ -77,7 +77,7 @@ const save = (name, url) => fs.writeFileSync('e2e/out/' + name, Buffer.from(url.
   await fixture([[ids.human, 3, 'ally'], [ids.beast, 2, 'neutral'], [ids.flyer, 2, 'ally'], [ids.dragon, 1]]);
   await openDialog();
   const dlg = await G(() => ({ labels: [...document.querySelectorAll('.modal .name-row label')].map((l) => l.textContent), counts: [...document.querySelectorAll('.modal input[type=number]')].map((i) => +i.value), total: document.getElementById('sb-total').textContent, print: document.getElementById('sb-print').disabled, png: document.getElementById('sb-png').disabled }));
-  check('the dialog lists each creature type with the number on the level as its count (' + dlg.counts.join(', ') + ')', dlg.counts.join() === '3,2,2,1' && dlg.labels.length === 5 && /^Paper/.test(dlg.labels[4]), dlg);
+  check('the dialog lists each creature type with the number on the level as its count (' + dlg.counts.join(', ') + ')', dlg.counts.join() === '3,2,2,1' && dlg.labels.length === 6 && /^Paper/.test(dlg.labels[4]) && /^Creatures you named/.test(dlg.labels[5]), dlg);
   check('the dialog totals the standees and pages ("' + dlg.total + '"), and both buttons work', /^8 standees on \d+ pages?\.$/.test(dlg.total) && !dlg.print && !dlg.png, dlg);
   for (const w of [1280, 390]) {
     await page.setViewportSize({ width: w, height: 800 }); await page.waitForTimeout(100);
@@ -101,7 +101,7 @@ const save = (name, url) => fs.writeFileSync('e2e/out/' + name, Buffer.from(url.
     out.cacheBefore = before; IO.standeePages(items, 'letter'); out.cacheAfter = Render2D.kit.cache.stats().pixels;
     return out;
   }, ids);
-  check('standees take each creature\'s side and closing number (' + info.items.map((i) => i.number + i.side[0]).join(' ') + ')', info.items.map((i) => i.number + i.side[0]).join(' ') === '1f 2a 3f 1f 2n 1f 2a 1f', info.items);
+  check('standees take each creature\'s side and number (' + info.items.map((i) => i.number + i.side[0]).join(' ') + ')', info.items.map((i) => i.number + i.side[0]).join(' ') === '1f 2a 3f 1f 2n 1f 2a 1f', info.items);
   const dsz = info.sizes.ancient_red_dragon, hsz = info.sizes[ids.human];
   check('the ancient red dragon\'s panels are its billboard (' + dsz.pw.toFixed(2) + ' by ' + dsz.ph.toFixed(2) + ' in), on a 4 inch base; a Medium humanoid\'s ' + hsz.pw.toFixed(2) + ' by ' + hsz.ph.toFixed(2) + ' on 1', Math.abs(dsz.pw - 3.02) < 0.1 && Math.abs(dsz.ph - 1.68) < 0.1 && dsz.n === 4 && hsz.n === 1 && Math.abs(hsz.pw - 1.0) < 0.1, info.sizes);
   for (const p of ['letter', 'a4']) {

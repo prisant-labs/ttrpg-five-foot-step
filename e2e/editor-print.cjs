@@ -429,7 +429,7 @@ async function main() {
       return page.evaluate(() => ({ said: document.querySelector('#toasts .toast').textContent, open: !!document.getElementById('print-total'), off: [...document.querySelectorAll('.print-dialog :is(button, input, select):disabled')].map((e) => e.id).join(),
         total: document.getElementById('print-total').textContent, held: document.getElementById('printRoot').childElementCount, printing: document.body.classList.contains('printing-sheets'), focus: document.activeElement.id }));
     };
-    const usable = (v, focus) => v.open && v.off === 'print-creatures,print-skip' && /page/.test(v.total) && !v.held && !v.printing && v.focus === focus;
+    const usable = (v, focus) => v.open && v.off === 'print-creatures,print-named,print-skip' && /page/.test(v.total) && !v.held && !v.printing && v.focus === focus;
     await page.evaluate(() => { window.failSheet = 1; });
     let bad = await after('#print-go');
     check('a sheet the browser cannot encode', /could not encode a page/i.test(bad.said) && usable(bad, 'print-go'), bad);
