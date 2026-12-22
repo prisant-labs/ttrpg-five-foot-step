@@ -399,6 +399,12 @@ async function main() {
     console.log('  30 pages of a 40 by 40 level: ' + ((Date.now() - t0) / 1000).toFixed(1) + ' s');
     const alive = await page.evaluate(() => [window.sheetsAlive, window.biggest]);
     check('all 30 pages print, with one sheet-sized canvas at a time and none larger than a sheet', long.length === 30 && alive[0] === 1 && alive[1] === 2550 * 3300, alive);
+    if (E2E.isChromium) {
+      await page.emulateMedia({ media: 'print' });
+      const pages = ((await page.pdf({ preferCSSPageSize: true, printBackground: true })).toString('latin1').match(/\/Type\s*\/Page(?![s\w])/g) || []).length;
+      check('the browser lays all 30 out as 30 PDF pages', pages === 30, pages);
+      await page.emulateMedia({ media: 'screen' });
+    } else E2E.skip('the 30-page PDF', 'page.pdf() is only supported in headless Chromium');
     await sized(page, 100);
     await open(page);
     s = await state(page);

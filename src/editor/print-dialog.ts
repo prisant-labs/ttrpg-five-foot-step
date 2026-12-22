@@ -33,9 +33,11 @@ const sheetWord = (n: number) => n + (n === 1 ? " page" : " pages");
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** Whether a page's part of the map area holds any floor, object or free-standing wall of the level. extra: the squares the map area has beyond the level on each side.
-    A wall or door beside a floor square is not counted on its own: it prints with that square. */
-function pageHasContent(level: Level, page: PrintPage, extra: number): boolean {
-  const part: PrintRect = page.map, x0 = part.x0 - extra, y0 = part.y0 - extra, x1 = part.x1 - extra, y1 = part.y1 - extra;
+    A wall or door beside a floor square is not counted on its own: it prints with that square. With almost no overlap, an outer wall's outer half can be all that reaches a
+    sheet, and no other sheet has it, so the sheet then counts a little beyond its own edges. */
+function pageHasContent(level: Level, page: PrintPage, extra: number, overlap: number): boolean {
+  const part: PrintRect = page.map, pad = overlap < 0.15 ? 0.15 : 0, shift = extra + pad;
+  const x0 = part.x0 - shift, y0 = part.y0 - shift, x1 = part.x1 - extra + pad, y1 = part.y1 - extra + pad;
   const meets = (ax0: number, ay0: number, ax1: number, ay1: number) => ax0 < x1 && ax1 > x0 && ay0 < y1 && ay1 > y0;
   for (let y = Math.max(0, Math.floor(y0)); y < Math.min(level.height, Math.ceil(y1)); y++) {
     for (let x = Math.max(0, Math.floor(x0)); x < Math.min(level.width, Math.ceil(x1)); x++) if (level.cells[y][x]) return true;
@@ -155,7 +157,7 @@ function openPrintDialog(kit: PrintDialogKit): void {
 
   /** The plan, the pages that will print and the ones left out, as the options stand. */
   function choose() {
-    const p = plan(), drawn = shown(), empty = p.pages.filter((page) => !pageHasContent(drawn, page, p.extra));
+    const p = plan(), drawn = shown(), empty = p.pages.filter((page) => !pageHasContent(drawn, page, p.extra, p.overlap));
     const out = new Set(skip.checked ? empty : []);
     return { p, drawn, empty, out, list: p.pages.filter((page) => !out.has(page)) };
   }
