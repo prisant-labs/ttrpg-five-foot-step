@@ -1,0 +1,281 @@
+import { effSize, getEdge, playerView } from "../core/model";
+import { Render2D } from "./render2d";
+import { PRINT_MAX_MARGIN, PRINT_MAX_OVERLAP, PRINT_MIN_MARGIN, drawPrintPage, fewerPagesOrientation, planPages, printExtra } from "./print-map";
+import type { PrintOrientation, PrintPage, PrintPageOptions, PrintPaper, PrintPlan, PrintRect } from "./print-map";
+import type { GridMap, Level } from "../core/types";
+import type { IOApi, RenderMap } from "./types";
+
+/* ======================================================================
+   SECTION: PRINT AT ONE INCH A SQUARE, THE DIALOG (issue #33)
+   The pages are planned and drawn in print-map.ts. This file holds the
+   options, the preview, and the two ways out: the browser's print dialog
+   and PNG files. It imports nothing that owns a dialog or a file, so that
+   UI can import it without a cycle: the caller hands those in.
+   ====================================================================== */
+
+/** What the dialog takes from its caller. UI owns dialogs and notices, and IO owns the print and save routes. */
+interface PrintDialogKit {
+  h<K extends keyof HTMLElementTagNameMap>(tag: K, attrs?: Record<string, unknown> | null, ...kids: unknown[]): HTMLElementTagNameMap[K];
+  openModal(content: unknown[], onClose?: (() => void) | null, extraClass?: string): void;
+  closeModal(): boolean;
+  toast(message: string, kind?: "error" | "warn"): void;
+  io: Pick<IOApi, "clearPrintPages" | "fileName" | "printPages" | "savePages">;
+  /** The open map and the level to print. Neither is changed. */
+  map: GridMap; level: Level;
+  /** The editor's Grid and Light switches, as Export PNG takes them. */
+  showGrid: boolean; showLight: boolean;
+}
+
+/** The most sheets one Print hands to the browser, which holds them all at once. A 40 by 40 level is 30 sheets at the starting settings. */
+const PRINT_LIMIT = 80;
+const PAPER_NAMES: [PrintPaper, string][] = [["letter", "Letter (8.5 × 11 in)"], ["a4", "A4"]];
+const sheetWord = (n: number) => n + (n === 1 ? " page" : " pages");
+const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/** Whether a page's part of the map area holds any floor, object or free-standing wall of the level.
+    A wall or door beside a floor square is not counted on its own: it prints with that square. With almost no overlap, an outer wall's outer half can be all that reaches a
+    sheet, and no other sheet has it, so the sheet then counts a little beyond its own edges. */
+function pageHasContent(level: Level, page: PrintPage, p: PrintPlan): boolean {
+  const part: PrintRect = page.map, pad = p.overlap < 0.15 ? 0.15 : 0;
+  const x0 = part.x0 - p.extraX - pad, y0 = part.y0 - p.extraY - pad, x1 = part.x1 - p.extraX + pad, y1 = part.y1 - p.extraY + pad;
+  const meets = (ax0: number, ay0: number, ax1: number, ay1: number) => ax0 < x1 && ax1 > x0 && ay0 < y1 && ay1 > y0;
+  for (let y = Math.max(0, Math.floor(y0)); y < Math.min(level.height, Math.ceil(y1)); y++) {
+    for (let x = Math.max(0, Math.floor(x0)); x < Math.min(level.width, Math.ceil(x1)); x++) if (level.cells[y][x]) return true;
+  }
+  const floor = (x: number, y: number) => x >= 0 && y >= 0 && x < level.width && y < level.height && !!level.cells[y][x];
+  return level.objects.some((o) => { const [w, h] = effSize(o); return meets(o.x, o.y, o.x + w, o.y + h); })
+    || level.edges.some((e) => {
+      const north = e.side === "n";
+      if (!getEdge(level, e.x, e.y, e.side) || floor(e.x, e.y) || floor(north ? e.x : e.x - 1, north ? e.y - 1 : e.y)) return false;
+      return north ? meets(e.x, e.y - 0.1, e.x + 1, e.y + 0.1) : meets(e.x - 0.1, e.y, e.x + 0.1, e.y + 1);
+    });
+}
+
+/** A landscape page laid on its side on a portrait sheet. printPages asks the browser for portrait paper, and a sheet printed this way comes out the same, at the same size. */
+function onItsSide(cv: HTMLCanvasElement): HTMLCanvasElement {
+  const out = document.createElement("canvas"); out.width = cv.height; out.height = cv.width;
+  const c = out.getContext("2d")!;
+  c.translate(out.width, 0); c.rotate(Math.PI / 2); c.drawImage(cv, 0, 0);
+  return out;
+}
+
+/** A drawn page as printPages takes it, holding the page's PNG text instead of its canvas of 8 million pixels, so that a long print holds one page's canvas at a time, and for a moment a landscape page's turned copy.
+    printPages reads a page's width, height and toDataURL once each. wanted() false (the dialog was closed) makes it stop before the print dialog opens. */
+function heldPage(cv: HTMLCanvasElement, wanted: () => boolean): HTMLCanvasElement {
+  let url = cv.toDataURL("image/png");
+  const page = { width: cv.width, height: cv.height, toDataURL: () => { if (!wanted()) throw new Error("Cancelled."); const out = url; url = ""; return out; } };
+  return page as unknown as HTMLCanvasElement;
+}
+
+/** File > Print at one inch a square. */
+function openPrintDialog(kit: PrintDialogKit): void {
+  const { h, io, map, level } = kit;
+  io.clearPrintPages(); // A cancelled print may never have fired afterprint.
+
+  let style = "print", margin = 0.4, overlap = 0.5, picked: PrintOrientation | null = null, busy = false;
+  const paper = h("select", { id: "print-paper" }, PAPER_NAMES.map(([v, t]) => h("option", { value: v, text: t })));
+  const orient = h("select", { id: "print-orient" }, h("option", { value: "portrait", text: "Portrait (upright)" }), h("option", { value: "landscape", text: "Landscape (sideways)" }));
+  const marginIn = h("input", { id: "print-margin", type: "number", min: PRINT_MIN_MARGIN, max: PRINT_MAX_MARGIN, step: 0.05, value: margin });
+  const overlapIn = h("input", { id: "print-overlap", type: "number", min: 0, max: PRINT_MAX_OVERLAP, step: 0.05, value: overlap });
+  const grid = h("input", { id: "print-grid", type: "checkbox", checked: kit.showGrid });
+  const player = h("input", { id: "print-player", type: "checkbox" });
+  const creatures = h("input", { id: "print-creatures", type: "checkbox", disabled: true }); // off unless ticked: a token could give away an ambush
+  const skip = h("input", { id: "print-skip", type: "checkbox" }), skipText = h("span");
+  const total = h("p", { id: "print-total", "aria-live": "polite", tabIndex: -1, style: "outline:none" }); // it takes the keyboard while pages are drawn
+  const preview = h("canvas", { id: "print-preview", width: 1, height: 1, role: "img", style: "display:block;max-width:100%;margin:0 auto 8px" });
+
+  /** The level as it prints. A Player copy goes through playerView, so a hidden trap or secret door never reaches a page. */
+  const shown = (): Level => (player.checked ? playerView(level, { creatures: creatures.checked }) : level);
+  const labels = () => (player.checked ? creatures.checked : true);
+  const renderMap = (drawn: Level): RenderMap => ({ settingId: map.settingId, gridFeetPerCell: map.gridFeetPerCell, levels: [drawn] }); // no map name goes to the drawing
+  function plan(): PrintPlan {
+    const input = { width: level.width, height: level.height, extra: printExtra(style), paper: paper.value as PrintPaper, margin, overlap };
+    return planPages({ ...input, orientation: picked || fewerPagesOrientation(input) });
+  }
+
+  /** The level and its band (bandX and bandY squares) in one look at z pixels a square, its corner at ox, oy, with no page lines. */
+  function drawMap(cv: HTMLCanvasElement, styleId: string, drawn: Level, z: number, ox: number, oy: number, dpr: number, bandX: number, bandY: number) {
+    const scene = { map: renderMap(drawn), level: drawn, pxPerCell: z, originX: ox + bandX * z, originY: oy + bandY * z, dpr, styleId, showGrid: grid.checked && z >= 6 * dpr, showLight: kit.showLight, overlay: {}, bandX, bandY };
+    const rect = { x: ox, y: oy, w: (level.width + 2 * bandX) * z, h: (level.height + 2 * bandY) * z };
+    Render2D.drawTile(cv.getContext("2d")!, scene, rect, labels() && z >= 16 * dpr);
+  }
+
+  /* ---- the four looks, each a picture of this level ---- */
+  const cards = Object.keys(Render2D.STYLES).map((id) => {
+    const cv = h("canvas", { width: 200, height: 200, "aria-hidden": "true", style: "aspect-ratio:1" });
+    const button = h("button", { type: "button", class: "setting-card compact", "data-style": id, onclick: () => { style = id; refresh(); } },
+      cv, h("strong", {}, Render2D.STYLES[id].name, id === "print" ? h("span", { class: "beta", text: "Beta" }) : null));
+    return { id, cv, button };
+  });
+  function paintCards() {
+    const drawn = shown();
+    for (const { id, cv } of cards) {
+      const extra = printExtra(id), z = Math.min(cv.width / (level.width + 2 * extra), cv.height / (level.height + 2 * extra));
+      const c = cv.getContext("2d")!; c.clearRect(0, 0, cv.width, cv.height);
+      drawMap(cv, id, drawn, z, (cv.width - (level.width + 2 * extra) * z) / 2, (cv.height - (level.height + 2 * extra) * z) / 2, 2, extra, extra);
+    }
+  }
+
+  /* ---- the preview: the level with the sheets drawn over it ---- */
+  let base: HTMLCanvasElement | null = null, baseKey = "";
+  function paintPreview(p: PrintPlan, out: Set<PrintPage>) {
+    const dpr = Math.min(2, window.devicePixelRatio || 1), tall = Math.max(220, Math.min(500, window.innerHeight - 290));
+    const z = Math.min(600 / p.mapW, tall / p.mapH, 48) * dpr, w = Math.max(1, Math.round(p.mapW * z)), ht = Math.max(1, Math.round(p.mapH * z));
+    const key = [style, grid.checked, player.checked, creatures.checked, w, ht, p.extraX, p.extraY].join("|");
+    if (!base || key !== baseKey) {
+      base = document.createElement("canvas"); base.width = w; base.height = ht; baseKey = key;
+      drawMap(base, style, shown(), z, 0, 0, dpr, p.extraX, p.extraY);
+    }
+    preview.width = w; preview.height = ht; preview.style.width = w / dpr + "px";
+    const c = preview.getContext("2d")!; c.drawImage(base, 0, 0);
+    const line = Math.max(1, dpr);
+    for (const page of p.pages) {
+      const x = page.map.x0 * z, y = page.map.y0 * z, pw = (page.map.x1 - page.map.x0) * z, ph = (page.map.y1 - page.map.y0) * z, left = out.has(page);
+      if (left) { c.fillStyle = "rgba(92,100,106,.86)"; c.fillRect(x, y, pw, ph); }
+      else { // the strips this sheet shares with the one before it
+        c.fillStyle = "rgba(217,168,74,.28)";
+        if (page.col > 0) c.fillRect(x, y, p.overlap * z, ph);
+        if (page.row > 0) c.fillRect(x, y, pw, p.overlap * z);
+      }
+      c.lineWidth = 2 * line; c.strokeStyle = "rgba(10,14,16,.8)"; c.strokeRect(x + line, y + line, pw - 2 * line, ph - 2 * line);
+      c.lineWidth = line; c.strokeStyle = left ? "#aab3b8" : "#f0c265"; c.strokeRect(x + line, y + line, pw - 2 * line, ph - 2 * line);
+    }
+    // The labels go on after every outline, so a neighbouring sheet never crosses one. Each sits in the middle of the part only its own sheet shows.
+    c.textAlign = "center"; c.textBaseline = "middle";
+    for (const page of p.pages) {
+      const x0 = page.map.x0 + (page.col > 0 ? p.overlap : 0), x1 = page.map.x1 - (page.col < p.cols - 1 ? p.overlap : 0);
+      const y0 = page.map.y0 + (page.row > 0 ? p.overlap : 0), y1 = page.map.y1 - (page.row < p.rows - 1 ? p.overlap : 0);
+      const cx = (x0 + x1) / 2 * z, cy = (y0 + y1) / 2 * z, room = Math.min((page.map.x1 - page.map.x0), (page.map.y1 - page.map.y0)) * z;
+      const size = Math.max(8 * dpr, Math.min(14 * dpr, room * 0.2));
+      c.font = "600 " + size + "px system-ui, -apple-system, 'Segoe UI', sans-serif";
+      const tw = c.measureText(page.label).width + size * 0.8;
+      c.fillStyle = "rgba(16,21,24,.72)"; c.fillRect(cx - tw / 2, cy - size * 0.75, tw, size * 1.5);
+      c.fillStyle = out.has(page) ? "#aab3b8" : "#fff"; c.fillText(page.label, cx, cy + size * 0.05);
+    }
+  }
+
+  /** The plan, the pages that will print and the ones left out, as the options stand. */
+  function choose() {
+    const p = plan(), drawn = shown(), empty = p.pages.filter((page) => !pageHasContent(drawn, page, p));
+    const out = new Set(skip.checked ? empty : []);
+    return { p, drawn, empty, out, list: p.pages.filter((page) => !out.has(page)) };
+  }
+
+  function refresh() {
+    const { p, empty, out, list } = choose();
+    orient.value = p.paperW > p.paperH ? "landscape" : "portrait";
+    creatures.disabled = !player.checked;
+    for (const { id, button } of cards) { button.classList.toggle("on", id === style); button.setAttribute("aria-pressed", id === style ? "true" : "false"); }
+    skip.disabled = !empty.length;
+    skipText.textContent = !empty.length ? "Leave out empty pages (none here)" : "Leave out " + empty.length + (empty.length === 1 ? " empty page" : " empty pages");
+    const n = list.length, across = p.cols + " across and " + p.rows + " down";
+    total.textContent = !n ? "Every page is empty, so there is nothing to print."
+      : (out.size ? sheetWord(n) + " to print, of " + p.pages.length + ": " + across + "." : n === 1 ? "1 page." : sheetWord(n) + ": " + across + ".")
+        + (n > PRINT_LIMIT ? " Print takes up to " + PRINT_LIMIT + " pages at a time, so save these as PNG files." : "");
+    printBtn.disabled = !n || n > PRINT_LIMIT; pngBtn.disabled = !n;
+    paintPreview(p, out);
+    preview.setAttribute("aria-label", "The level split into " + sheetWord(p.pages.length) + ": " + p.pages.map((page) => page.label + (out.has(page) ? " (left out)" : "")).join(", "));
+    preview.dataset.pages = p.pages.map((page) => page.label).join(" ");
+    preview.dataset.out = p.pages.filter((page) => out.has(page)).map((page) => page.label).join(" ");
+  }
+
+  /** Draw the pages one at a time and give each to take(), which answers false to stop. The dialog stays open so Cancel, Esc or a click outside it can stop the run. */
+  async function run(take: (cv: HTMLCanvasElement, n: number, p: PrintPlan) => Promise<boolean>, done: () => Promise<void>, stopped: () => string) {
+    if (busy) return;
+    busy = true;
+    const { p, drawn, list } = choose();
+    // Everything a page needs is read now, so it cannot change under the run. Only a DM copy gets the names.
+    const options: Omit<PrintPageOptions, "index"> = { map: renderMap(drawn), level: drawn, plan: p, styleId: style, showGrid: grid.checked, showLight: kit.showLight, labels: labels(), player: player.checked, title: player.checked ? undefined : map.name + " · " + level.name };
+    const fields = [...total.closest(".modal")!.querySelectorAll<HTMLInputElement>("input, select, button")].filter((el) => el.id !== "print-cancel");
+    const were = fields.map((el) => el.disabled), from = document.activeElement as HTMLElement | null;
+    for (const el of fields) el.disabled = true;
+    total.focus({ preventScroll: true }); // the button that was pressed is off now, and a page with no focus loses the keyboard's place. Not Cancel: a held Enter key would press it
+    const open = () => total.isConnected;
+    try {
+      for (let n = 0; n < list.length; n++) {
+        total.textContent = "Drawing page " + (n + 1) + " of " + list.length + "…";
+        await wait(20); // let the browser show the count and take a click on Cancel
+        if (!open()) return kit.toast(stopped());
+        const cv = drawPrintPage({ ...options, index: list[n].index, sheet: { number: n + 1, of: list.length } });
+        try { if (!(await take(cv, n, p))) return; } finally { cv.width = 0; }
+      }
+      await wait(20);
+      if (!open()) return kit.toast(stopped());
+      await done();
+    } catch (e) {
+      if (open()) kit.toast("Could not finish the pages: " + (e as Error).message, "error");
+      else kit.toast(stopped());
+    } finally {
+      busy = false;
+      if (open()) { fields.forEach((el, i) => { el.disabled = were[i]; }); refresh(); from?.focus({ preventScroll: true }); }
+    }
+  }
+
+  function print() {
+    const pages: HTMLCanvasElement[] = [], size = paper.value;
+    void run(async (cv, _n, p) => {
+      const sheet = p.paperW > p.paperH ? onItsSide(cv) : cv;
+      pages.push(heldPage(sheet, () => total.isConnected));
+      sheet.width = 0;
+      return true;
+    }, async () => {
+      total.textContent = "Opening the print dialog…";
+      await io.printPages(pages, size);
+      if (total.isConnected) kit.closeModal();
+    }, () => "Print cancelled.");
+  }
+
+  function savePng() {
+    // A Player copy goes to the players, so its files carry neither the map name nor the level name (either can give the plot away).
+    const at = Math.max(0, map.levels.indexOf(level));
+    const name = player.checked ? "handout-level-" + (at + 1) + "-player-print"
+      : io.fileName(map).replace(".battlemap.json", "") + "-" + (level.name.toLowerCase().replace(/[^a-z0-9]+/g, "-") || "level") + "-print";
+    let saved = 0;
+    void run(async (cv, n) => {
+      if (n && n % 3 === 0) await wait(500); // Give the browser time to start downloads before sending another group.
+      if (!total.isConnected) { kit.toast("Stopped after saving " + sheetWord(saved) + "."); return false; }
+      const ok = await io.savePages([cv], name, n + 1); // the file's number is the page number in its footer
+      if (ok) { saved++; return true; }
+      // savePages answers false both when files cannot be downloaded here and when the browser could not encode the page.
+      if (ok === null) kit.toast(saved ? "Stopped after saving " + sheetWord(saved) + "." : "Save cancelled.");
+      else kit.toast("The browser could not save page " + (n + 1) + ". Use Print instead.", "error");
+      return false;
+    }, async () => { kit.toast("Saved " + sheetWord(saved) + "."); kit.closeModal(); }, () => "Stopped after saving " + sheetWord(saved) + ".");
+  }
+
+  const printBtn = h("button", { class: "btn primary", type: "button", id: "print-go", text: "Print", "data-autofocus": true, onclick: print });
+  const pngBtn = h("button", { class: "btn", type: "button", id: "print-png", text: "Save pages as PNG", onclick: savePng });
+  paper.onchange = refresh;
+  orient.onchange = () => { picked = orient.value as PrintOrientation; refresh(); };
+  // While a number is being typed, the plan brings it into range; leaving the field writes the value used back into it.
+  marginIn.oninput = () => { if (Number.isFinite(marginIn.valueAsNumber)) { margin = marginIn.valueAsNumber; refresh(); } };
+  overlapIn.oninput = () => { if (Number.isFinite(overlapIn.valueAsNumber)) { overlap = overlapIn.valueAsNumber; refresh(); } };
+  marginIn.onchange = () => { margin = plan().margin; marginIn.value = String(Math.round(margin * 100) / 100); refresh(); };
+  overlapIn.onchange = () => { overlap = plan().overlap; overlapIn.value = String(Math.round(overlap * 100) / 100); refresh(); };
+  skip.onchange = refresh;
+  grid.onchange = player.onchange = creatures.onchange = () => { refresh(); paintCards(); };
+
+  kit.openModal([
+    h("h1", { text: "Print at one inch a square" }),
+    h("p", { text: "Prints the level you are looking at, true to size for miniatures. A large level splits over pages that overlap and tape\u00a0together." }),
+    h("div", { class: "print-body" },
+      h("div", { class: "print-view" }, preview,
+        // The last two words of each hint stay together (\u00a0): Firefox has no text-wrap: pretty.
+        h("p", { class: "hint", text: "Each box is one sheet of paper. A shaded strip prints on two sheets, so lay one over the other and tape\u00a0them." })),
+      h("div", { class: "print-opts" },
+        h("div", { class: "settings print-looks", role: "group", "aria-label": "Map look" }, cards.map((c) => c.button)),
+        h("div", { class: "name-row" }, h("label", { for: "print-paper" }, "Paper", paper), h("label", { for: "print-orient" }, "Orientation", orient)),
+        h("div", { class: "name-row" }, h("label", { for: "print-margin" }, "Margin (inches)", marginIn), h("label", { for: "print-overlap" }, "Overlap (inches)", overlapIn)),
+        h("div", { class: "name-row" }, h("label", { class: "check", for: "print-grid" }, grid, "Grid"), h("label", { class: "check", for: "print-player" }, player, "Player copy"), h("label", { class: "check", for: "print-creatures" }, creatures, "Creatures")),
+        h("p", { class: "hint", text: "Player copy hides secret doors, hidden traps, DM markers, labels, notes and creatures. Tick Creatures to show them, numbered; a label you wrote on a creature shows only the number it ends\u00a0with." }),
+        h("div", { class: "name-row" }, h("label", { class: "check", for: "print-skip" }, skip, skipText)),
+        total,
+        h("p", { class: "hint", text: "In the print window, choose 100 percent or “actual size”, so that one square measures one\u00a0inch." }))),
+    h("div", { class: "foot" }, h("button", { class: "btn", type: "button", id: "print-cancel", text: "Cancel", onclick: () => { kit.closeModal(); } }), pngBtn, printBtn),
+  ], null, "print-dialog");
+  if (!preview.isConnected) return; // another dialog that may not be closed yet kept its place
+  paintCards();
+  refresh();
+}
+
+export { openPrintDialog };

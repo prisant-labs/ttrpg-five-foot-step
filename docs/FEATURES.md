@@ -78,7 +78,6 @@ These shipped in release v0.6.0 on 2026-12-15. Each is described in Part 2.
 ## What it does not do
 
 - It is a map maker, not a virtual tabletop. There is no fog of war and no turn tracking. The owner settled this as decision 3 (scope: a map maker) in [TRANSITION.md](TRANSITION.md).
-- It has no true-scale printing yet. That is backlog row 2, [#33 (true-scale print with page tiling)](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/33).
 - A share link works only for a generated map. A hand-drawn map shares as a file. That is [#81 (share any map as a link)](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/81).
 - You cannot save your own prebuilts. That is [#43 (region select and your own prebuilts)](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/43).
 - The owner has tried and used the editor quite a bit (2026-12-19). The checks agents run are scripted, headless and drawn in software, and a change an agent makes has not been tried by a person until the owner tries it.
@@ -317,6 +316,12 @@ File, "Print creature standees…" lists the creatures on the current level, wit
 Each standee is one strip that folds into a tent. The base is as wide as the creature, at one inch a square. Each base tab carries a band in the side's colour and the creature's number.
 
 **Print** sends the pages to the printer. **Save pages as PNG** saves each page as a picture at 300 dots per inch, and the picture records that size. Print at 100 percent, or the squares will not be an inch.
+
+### A level at one inch a square
+
+File, "Print at one inch a square…" prints the level you are looking at, true to size for miniatures. A large level splits over Letter or A4 pages, labelled A1, A2, B1 and so on. Neighbouring pages overlap, so you can tape them into one battle map.
+
+The window shows how the level splits before you print. You choose the look, the paper, the orientation, the margin and the overlap. You can leave out empty pages, and make a Player copy with the same rules as the picture export. **Print** takes up to 80 pages at once, and **Save pages as PNG** has no limit. Nobody has measured a page from a real printer yet.
 
 ## 8. Levels and connectors
 
@@ -749,7 +754,6 @@ The backlog in [BACKLOG.md](BACKLOG.md) holds the order. These are the rows clos
 
 | Feature | Issue |
 |---|---|
-| True-scale printing across tiled pages | [#33 (true-scale print with page tiling)](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/33) |
 | Improvements to the Print look, which shipped as a beta | [#34 (printer-friendly map look)](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/34) |
 | A calibrated full-screen TV mode | [#39 (calibrated TV mode)](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/39) |
 | One-click room dressing and a scatter brush | [#40 (dress this room)](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/40) |
