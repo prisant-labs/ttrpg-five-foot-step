@@ -343,13 +343,18 @@ async function act(page, spec) {
       const paste = async () => { await ev(page, (h) => { location.hash = h; }, LINK); await page.waitForFunction(() => /Open the shared map\?/.test(document.getElementById('modalRoot').innerText)); await page.click('#modalRoot .foot button:has-text("Open it")'); await page.waitForTimeout(200); };
       await paste();
       const asked = await box();
-      report('10g. The link asks a second time, keeps the open map, and puts the keyboard on Cancel', /could not keep a copy of the map you have open/.test(asked.text) && asked.focus === 'Cancel' && asked.map === 'Keep this one', asked);
+      report('10g. The link asks a second time, keeps the open map, and puts the keyboard on Cancel', /could not keep a copy of yours/.test(asked.text) && asked.focus === 'Cancel' && asked.map === 'Keep this one', asked);
       await page.click('#modalRoot .foot button:has-text("Cancel")'); await page.waitForTimeout(200);
       const kept = await box();
       report('10h. Cancel keeps the open map', kept.text === '' && kept.map === 'Keep this one', kept);
-      await paste(); await page.click('#modalRoot .foot button:has-text("Open and lose my map")'); await page.waitForTimeout(300);
+      await paste(); await page.click('#modalRoot .foot button:has-text("Open anyway")'); await page.waitForTimeout(300);
       const opened = await box(), flash = await ev(page, () => document.getElementById('stTool').textContent);
-      report('10i. Choosing to lose it opens the shared map, and no message claims the old map is still available', opened.setting === 'tavern' && opened.map !== 'Keep this one' && /Opened the shared map/.test(flash) && !/still available/.test(flash), { opened, flash });
+      report('10i. Open anyway opens the shared map, and no message claims the old map is still available', opened.setting === 'tavern' && opened.map !== 'Keep this one' && /Opened the shared map/.test(flash) && !/still available/.test(flash), { opened, flash });
+      // Once autosave is known to be failing, the first question already says it: no promise of a copy.
+      await ev(page, () => Gridwalk.IO.noteChange()); await page.waitForTimeout(1500);
+      await ev(page, (h) => { location.hash = h; }, LINK.replace('full-disk', 'second')); await page.waitForTimeout(300);
+      const known = await box();
+      report('10j. When autosave is already failing, the first question says that no copy could be kept', /could not keep a copy of yours/.test(known.text) && !/stays in the autosave/.test(known.text) && known.focus === 'Cancel', known);
     });
 
     add('11. Preferences on a full disk', async () => {
