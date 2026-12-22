@@ -22,6 +22,11 @@ function makeRoot(packages: Pkg[]): string {
   }
   return root;
 }
+// package-lock.json marks a package that only the build uses with "dev": true.
+function writeLock(root: string, dev: Record<string, boolean>): void {
+  const packages = Object.fromEntries(Object.entries(dev).map(([name, isDev]) => [`node_modules/${name}`, isDev ? { dev: true } : {}]));
+  fs.writeFileSync(path.join(root, "package-lock.json"), JSON.stringify({ packages }));
+}
 function writeAllow(root: string, allowed: unknown[]): string {
   const file = path.join(root, "allow.json");
   fs.writeFileSync(file, JSON.stringify({ allowed }));
@@ -79,26 +84,40 @@ describe("check-licences (K1)", { timeout: 30_000 }, () => {
     expect(r.out).toContain("both@1.0.0");
   });
 
-  it("lets an allow-file entry with the exact name, version and licence through, and says it waits for the owner", () => {
+  it("lets an allow-file entry with an empty owner_yes through, and says it waits for the owner", () => {
     const root = makeRoot([fixture[1]]);
-    const allow = writeAllow(root, [{ name: "bad-gpl", version: "2.0.0", licence: "GPL-2.0-only", owner_yes: "" }]);
-    const r = run(root, allow);
+    writeLock(root, { "bad-gpl": true });
+    const r = run(root, writeAllow(root, [{ name: "bad-gpl", licence: "GPL-2.0-only", owner_yes: "" }]));
     expect(r.code).toBe(0);
     expect(r.out).toContain("WAITING FOR OWNER: bad-gpl@2.0.0");
   });
 
-  it("does not let an allow-file entry with a wrong version allow the package", () => {
+  it("lets every version of an approved build tool through while its licence stays the same", () => {
+    for (const version of ["2.0.0", "3.1.0"]) {
+      const root = makeRoot([{ ...fixture[1], version }]);
+      writeLock(root, { "bad-gpl": true });
+      const r = run(root, writeAllow(root, [{ name: "bad-gpl", licence: "GPL-2.0-only", owner_yes: "yes" }]));
+      expect(r.code).toBe(0);
+      expect(r.out).toContain("0 waiting for the owner");
+    }
+  });
+
+  it("fails when an approved build tool changes its licence", () => {
     const root = makeRoot([fixture[1]]);
-    const allow = writeAllow(root, [{ name: "bad-gpl", version: "2.0.1", licence: "GPL-2.0-only", owner_yes: "" }]);
-    const r = run(root, allow);
+    writeLock(root, { "bad-gpl": true });
+    const r = run(root, writeAllow(root, [{ name: "bad-gpl", licence: "MPL-2.0", owner_yes: "yes" }]));
     expect(r.code).toBe(1);
     expect(r.out).toContain("bad-gpl@2.0.0: GPL-2.0-only");
   });
 
-  it("does not let an allow-file entry with a different licence allow the package", () => {
+  it("fails when an approved build tool is no longer a development dependency, or there is no lockfile to say so", () => {
     const root = makeRoot([fixture[1]]);
-    const allow = writeAllow(root, [{ name: "bad-gpl", version: "2.0.0", licence: "MIT", owner_yes: "" }]);
+    const allow = writeAllow(root, [{ name: "bad-gpl", licence: "GPL-2.0-only", owner_yes: "yes" }]);
     expect(run(root, allow).code).toBe(1);
+    writeLock(root, { "bad-gpl": false });
+    const r = run(root, allow);
+    expect(r.code).toBe(1);
+    expect(r.out).toContain("approved for build tools only");
   });
 
   it("exits 2 when there is no node_modules", () => {

@@ -7,8 +7,9 @@
 //
 // Usage: node scripts/check-licences.mjs [--root <dir holding node_modules>] [--allow <allow-file>]
 //
-// The allow-file (scripts/check-licences.allow.json) lists packages by exact name and version. A package is allowed there only when
-// the name, the version and the licence all match what is installed, so a version bump has to be looked at again. An entry whose
+// The allow-file (scripts/check-licences.allow.json) lists the packages the owner approved, by exact name and licence. A later version
+// stays approved while its licence stays the same (the owner's answer of 2026-12-22). The approval covers build tools only: the
+// package must be marked "dev" in package-lock.json, so it fails here if it ever becomes part of the published editor. An entry whose
 // "owner_yes" is empty is waiting for the owner: it keeps the check passing and the script prints a notice for it.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -126,18 +127,26 @@ export function listPackages(nodeModules) {
   return found;
 }
 
+// The folders package-lock.json marks as development-only, as absolute paths. With no lockfile none is, so no allow-file entry applies.
+function buildOnlyDirs(root) {
+  const lock = path.join(root, 'package-lock.json');
+  if (!fs.existsSync(lock)) return new Set();
+  const packages = JSON.parse(fs.readFileSync(lock, 'utf8')).packages ?? {};
+  return new Set(Object.keys(packages).filter((k) => packages[k].dev === true).map((k) => path.join(root, k)));
+}
+
 // Splits packages into passing, waiting-for-owner and failing. Pure, so tests can call it.
 export function check(packages, allowEntries = []) {
   const failures = [];
   const waiting = [];
   for (const p of packages) {
     if (p.licence && expressionAllowed(p.licence)) continue;
-    const entry = allowEntries.find((a) => a.name === p.name && a.version === p.version && a.licence === p.licence);
-    if (entry) {
+    const entry = allowEntries.find((a) => a.name === p.name && a.licence === p.licence);
+    if (entry && p.buildOnly) {
       if (!entry.owner_yes) waiting.push({ ...p, entry });
       continue;
     }
-    failures.push(p);
+    failures.push({ ...p, buildToolsOnly: Boolean(entry) });
   }
   return { failures, waiting };
 }
@@ -160,7 +169,8 @@ function main() {
   if (fs.existsSync(allowPath)) {
     allowEntries = JSON.parse(fs.readFileSync(allowPath, 'utf8')).allowed ?? [];
   }
-  const packages = listPackages(nodeModules);
+  const buildOnly = buildOnlyDirs(root);
+  const packages = listPackages(nodeModules).map((p) => ({ ...p, buildOnly: buildOnly.has(p.dir) }));
   const { failures, waiting } = check(packages, allowEntries);
   for (const w of waiting) {
     console.log(`WAITING FOR OWNER: ${w.name}@${w.version} (${w.licence}) is allowed only provisionally; owner_yes is empty in ${path.basename(allowPath)}`);
@@ -168,7 +178,8 @@ function main() {
   if (failures.length) {
     console.error(`${failures.length} installed package(s) have a licence that is not allowed:`);
     for (const f of failures) {
-      console.error(`  ${f.name}@${f.version}: ${f.licence ?? '(no licence field)'}`);
+      const why = f.buildToolsOnly ? ' (approved for build tools only, and package-lock.json does not mark it as one)' : '';
+      console.error(`  ${f.name}@${f.version}: ${f.licence ?? '(no licence field)'}${why}`);
     }
     console.error(`Allowed: ${[...ALLOWED].join(', ')}, or an SPDX OR expression with at least one allowed side.`);
     process.exit(1);

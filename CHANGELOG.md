@@ -4,6 +4,10 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ## [Unreleased]
 
+### For developers
+
+- Every pull request now has a licence check (`scripts/check-licences.mjs`, the third job in `.github/workflows/security.yml`). It fails when an installed package has a licence other than MIT, ISC, BSD or Apache-2.0. The owner approved two more licences for build tools only: MPL-2.0 for `lightningcss` and BlueOak-1.0.0 for `graceful-fs`. Neither tool is in the published editor. The approval covers later versions while the licence stays the same (#231).
+
 ## [0.7.1] - 2026-12-22
 
 This release protects your work. The editor now warns you when it cannot keep a copy of your map, and asks before anything replaces one.
