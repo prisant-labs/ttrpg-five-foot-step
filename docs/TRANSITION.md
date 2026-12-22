@@ -1,6 +1,8 @@
 # Moving Gridwalk to Claude Code and GitHub
 
-> **Historical.** Gridwalk was the working name; the product is now Five Foot Step, in the repo `prisant-labs/ttrpg-five-foot-step`. The setup steps below (unzip, `git init`, `gh repo create gridwalk`) are already done. The rest of this file still describes the project accurately.
+> **Historical.** Gridwalk was the working name; the product is now Five Foot Step, in the repo `prisant-labs/ttrpg-five-foot-step`. The setup steps below (unzip, `git init`, `gh repo create gridwalk`) are already done. The rest of this file describes the handoff of November 30, 2026.
+>
+> **Status note, 2026-12-21.** Run 1 of the modernization run ([plan](plans/2026-12-13-modernization-run.md)) changed the repository after that handoff. The nine-section folder and the phase 2 React app are gone, the editor is TypeScript modules in `src/editor/` and `src/core/` built by Vite into `dist/`, and Bird's-eye lives in `src/birdseye/`. The file table, the commands and the decisions below keep their original wording as a record. Where one is out of date, a dated status note under it says so.
 
 Written November 30, 2026. This is the handoff from the Claude chat where Gridwalk was built to a normal repository you work on with Claude Code.
 
@@ -19,10 +21,10 @@ Everything below is detail for those four steps.
 |---|---|
 | `CLAUDE.md` | What Claude Code reads at the start of every session: the two apps, commands, rules, where things live |
 | `README.md` | The same ground for a human reader |
-| `legacy/` | The phase 1 editor, in nine source sections. This is the finished tool |
-| `src/`, `tests/`, `public/` | The phase 2 app (Vite, React, TypeScript, PixiJS, React Three Fiber), its tests and the 15 sample maps |
+| The nine section files (then in a folder named `legacy/`, emptied by stages R1.4 and R1.5 of the modernization run) | The phase 1 editor. This is the finished tool. Today it is `src/editor/` and `src/core/` |
+| `src/`, `tests/`, `public/` | The phase 2 app (Vite, React, TypeScript, PixiJS, React Three Fiber), its tests and the 15 sample maps. Status note, 2026-12-21: the React app was deleted in R1.3 F4, and the 15 sample maps are in `tests/fixtures/maps/` |
 | `e2e/` | Browser test scripts for both apps |
-| `prototypes/` | The Style Lab and the three.js 3D Spike, kept as reference |
+| `prototypes/` | The Style Lab and the three.js 3D Spike, kept as reference. Status note, 2026-12-21: the 3D Spike became Bird's-eye (`src/birdseye/`), and `prototypes/spike3d/` keeps only a redirect page and fixture scripts |
 | `scripts/` | Build helpers and `create-issues.sh` |
 | `docs/SCHEMA.md` | The save format and the full vocabulary |
 | `docs/ROADMAP.md` | Status, what is ported, suggested order of work, how to add content |
@@ -47,7 +49,7 @@ npm run check
 `npm run check` runs the type-check, the unit tests, the build and the size and import-rule checks. Then try both apps:
 
 ```
-npm run dev              # phase 2 app; open the URL it prints
+npm run dev              # the editor on Vite's dev server (this was the phase 2 app until R1.3 F4); open the URL it prints
 npm run build            # writes the phase 1 editor into dist/ (serve it, for example with npm run preview)
 ```
 
@@ -111,7 +113,7 @@ Background on how Claude Code uses the file: [How Claude remembers your project]
 ## What does not come with you
 
 - **The chat itself.** The reasoning behind each decision is summarized in `docs/HISTORY.md`. The conversation is not in the repo.
-- **The published artifacts** (Map Editor, Style Lab, 3D Spike). They stay where they are as snapshots from November 30, 2026 and will not update when the repo changes. The repo can rebuild all three: `npm run build` for the editor, and the two prototypes are plain HTML in `prototypes/`.
+- **The published artifacts** (Map Editor, Style Lab, and the 3D Spike, now Bird's-eye). They stay where they are as snapshots from November 30, 2026 and will not update when the repo changes. The repo can rebuild the editor and Bird's-eye with `npm run build`, and the Style Lab is plain HTML in `prototypes/`.
 - **The "DnD / Map builder" project docs.** They hold a copy of the phase 1 source, the schema reference and the roadmap as of today. From now on the repo is the source of truth. To avoid two copies drifting apart, either delete the source files from the project or treat them as an archive.
 
 ## What is and is not verified
@@ -143,7 +145,7 @@ These came up in the original chat and shape what gets built next. The owner set
 
 ### Settled on 2026-12-09
 
-5. **Phase 1 first (D4).** New features go into the phase 1 editor, the single file used at the table, before the port to phase 2 continues. The port to phase 2 buys maintainability and real 3D, but it costs weeks in which the table gets nothing new. The owner accepted Claude's recommendation on 2026-12-09. Two rules come with it:
+5. **Phase 1 first (D4).** New features go into the phase 1 editor, the single file used at the table, before the port to phase 2 continues. The port to phase 2 buys maintainability and real 3D, but it costs weeks in which the table gets nothing new. The owner accepted Claude's recommendation on 2026-12-09. Status note, 2026-12-21: D18 (modernize in place, below) retired the phase 2 app, so the pause and the second rule below no longer apply, and the first rule still does. Two rules came with it:
    - Put a feature's data logic in the shared core modules (`src/core/model.ts`, `library.ts`, `history.ts`, `generators.ts`), which both apps import. Phase 2 then gets that logic for free when the port resumes.
    - Phase 2 is paused, not abandoned. Its build and tests keep running in CI, so it does not rot. The phase 2 rows in [BACKLOG.md](BACKLOG.md) wait until the owner restarts the port.
 
@@ -169,14 +171,14 @@ The owner accepted these six together, to let the art and content work (Bird's-e
 
 ### Settled on 2026-12-13
 
-The owner decided these six while reviewing [the modernization plan](plans/2026-12-13-modernization-run.md). They set the direction of that plan. Nothing here is built yet, and the plan's open decisions (the OD numbers) stay open.
+The owner decided these six while reviewing [the modernization plan](plans/2026-12-13-modernization-run.md). They set the direction of that plan. Status note, 2026-12-21: D17 (the one-file copy is dropped), D18 (modernize in place, no React) and D22 (Bird's-eye moves to Vite and current three.js) are built (Run 1 of the plan). D19 (Supabase backend), D20 (read-only share links and favorites) and D21 (desktop works offline) are not started, because the accounts plan (proposed) and the desktop app are not approved.
 
-17. **The single-file download is no longer a goal (D17).** This reverses "no build step" in [AGENTS.md](../AGENTS.md) and the "Phase 1 stays one file" reasoning in [HISTORY.md](HISTORY.md). Both documents still say the old thing until the run changes them. The 1,500,000-byte budget of D15 (size budget) becomes a bundle-size budget.
-18. **Modernize the phase 1 editor in place, with no React (D18).** The phase 2 code is retired, and only what earns its place is kept. This changes the assumption behind D4 (phase 1 first): there is no later port to wait for. The plan proposes closing or reshaping the four phase 2 backlog rows. Those issues stay open until the owner confirms.
+17. **The single-file download is no longer a goal (D17).** This reverses "no build step" in [AGENTS.md](../AGENTS.md) and the "Phase 1 stays one file" reasoning in [HISTORY.md](HISTORY.md). Both documents still say the old thing until the run changes them. The 1,500,000-byte budget of D15 (size budget) becomes a bundle-size budget. Status note, 2026-12-21: done. The owner answered open decision OD-12 (keep or stop the one-file copy) on 2026-12-19, [HISTORY.md](HISTORY.md) records the reversal, `AGENTS.md` and `size-budget.json` now describe the Vite build, and the one-file build was deleted in R1.4 C1 (the cut-over).
+18. **Modernize the phase 1 editor in place, with no React (D18).** The phase 2 code is retired, and only what earns its place is kept. This changes the assumption behind D4 (phase 1 first): there is no later port to wait for. The plan proposes closing or reshaping the four phase 2 backlog rows. Those issues stay open until the owner confirms. Status note, 2026-12-21: the phase 2 code was deleted in R1.3 F4.
 19. **The backend is Supabase (D19).** Sign-in is by email link, Google or Discord, with no passwords. This is decided but not started. The accounts plan, [docs/plans/2026-12-18-accounts.md](plans/2026-12-18-accounts.md), is not approved, and nothing in it is scheduled.
 20. **Sharing means a read-only share link to any saved map, plus favorites (D20).** Viewers can copy a shared map. A public gallery and sharing with named people are out of scope. This covers [#81 (share any map as a link)](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/81). It is decided but not started, for the same reason as D19, and #81 stays open.
 21. **The desktop app works fully offline with no account (D21).** Accounts stay optional everywhere.
-22. **Bird's-eye moves into the Vite project and upgrades to the current three.js (D22).** It leaves three.js r128 on a CDN for the npm package. The visual add-ons are follow-on work. This is stage R1.8 of the modernization plan.
+22. **Bird's-eye moves into the Vite project and upgrades to the current three.js (D22).** It leaves three.js r128 on a CDN for the npm package. The visual add-ons are follow-on work. This is stage R1.8 (the Bird's-eye move) of the modernization plan. Status note, 2026-12-21: done in R1.8. Bird's-eye runs on three.js 0.187 from npm and makes no request to another origin.
 
 Pricing is undecided. The run builds nothing that depends on it.
 

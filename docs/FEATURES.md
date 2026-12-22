@@ -703,9 +703,9 @@ No limit on the number of levels was found in the code.
 
 ## 17. The phase 2 app
 
-The phase 2 app is a rebuild on Vite, React, TypeScript, PixiJS and React Three Fiber. It is paused by decision D4 (phase 1 first) in [TRANSITION.md](TRANSITION.md). It still builds and passes its tests. It is not published: `/next/` on the website is a short page that sends visitors to the editor.
+The phase 2 app is a rebuild on Vite, React, TypeScript, PixiJS and React Three Fiber. It was paused by decision D4 (phase 1 first) in [TRANSITION.md](TRANSITION.md). Status note, 2026-12-21: the app was retired and deleted in R1.3 F4 (delete the React app), so it no longer builds or runs, and the table below describes what it had. It was never published: `/next/` on the website is a short page that sends visitors to the editor.
 
-It shares the phase 1 editor's data core, so it reads and writes the same save files and runs the same generators.
+It shared the phase 1 editor's data core, so it read and wrote the same save files and ran the same generators.
 
 | It has | It does not have |
 |---|---|
@@ -721,7 +721,7 @@ The right-hand column comes from "Not ported yet" in [ROADMAP.md](ROADMAP.md).
 ## 18. Prototypes
 
 - **Style Lab.** One sample map drawn in six looks. The Painted style came from it. It is kept for reference.
-- **3D Spike.** The three.js viewer that Bird's-eye uses. It can also run on its own and load a saved map.
+- **Bird's-eye.** The three.js viewer, first built as the 3D Spike. It is part of the editor build and can also run on its own at `birdseye/index.html` and load a saved map.
 
 ## 19. Planned work that is not built
 
