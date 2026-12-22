@@ -48,7 +48,7 @@ function moduleNames(dir) {
 }
 
 // The table files of src/core/tables/ that model.ts imports, in the order a vm must see them (model.ts reads their names at load time). A split that adds a table file adds it here.
-const CORE_TABLE_FILES = ["src/core/tables/catalog"];
+const CORE_TABLE_FILES = ["src/core/tables/catalog", "src/core/tables/terrains", "src/core/tables/settings"];
 
 /**
  * The text of the core model for a vm that has no module loader: the table files, then model.ts, as JavaScript with every import and export statement removed,

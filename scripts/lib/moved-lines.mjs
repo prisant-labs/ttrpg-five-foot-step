@@ -44,10 +44,10 @@ import { spawnSync } from "node:child_process";
 import { parseAst } from "rolldown/parseAst";
 
 /** The most states the exact search may hold before the check falls back to the line diff. The catalog split (X1) needs 2,234. */
-export const DEFAULT_BUDGET = 4_000_000;
+const DEFAULT_BUDGET = 4_000_000;
 
 /** Text to lines. One final newline does not make an extra empty line. */
-export function toLines(text) {
+function toLines(text) {
   const lines = text.split("\n");
   if (lines.length && lines[lines.length - 1] === "") lines.pop();
   return lines;
@@ -58,7 +58,7 @@ const show = (s) => (s === undefined ? "(end of text)" : JSON.stringify(s.length
 const stripSpaces = (line, n) => (n > 0 ? line.replace(new RegExp("^ {0," + n + "}"), "") : line);
 
 /** True when text holds nothing but whitespace and comments, as the parser reads it on its own: it must parse and give no statement and no hashbang. */
-export function onlyComments(text) {
+function onlyComments(text) {
   if (text.trim() === "") return true;
   let ast;
   try { ast = parseAst(text, { lang: "ts", sourceType: "module" }); } catch { return false; }
@@ -167,7 +167,7 @@ function dedentProblem(line, inString, d) {
 }
 
 /** A line diff by Myers' algorithm. Returns the indices of a that are deleted and of b that are inserted, both ascending. */
-export function diffLines(a, b) {
+function diffLines(a, b) {
   let pre = 0;
   while (pre < a.length && pre < b.length && a[pre] === b[pre]) pre++;
   let suf = 0;
@@ -215,7 +215,7 @@ const KEEP = 1, DROP = 2, ADD = 3, MOVE = 16, SKIP = 1024;
  * stretch of baseline lines that are moved or dropped as blank, with at least one moved. Returns { ok: true, fate, runs, states }, { ok: false, reach, states } or
  * { over: true, states }. fate[i] is -1 for kept, -2 for dropped, or the body index j.
  */
-export function exactSearch({ baseIds, nowIds, bodyIds, trIds, moveOk, dropKind, addOk, skipOk, cont, budget = DEFAULT_BUDGET }) {
+function exactSearch({ baseIds, nowIds, bodyIds, trIds, moveOk, dropKind, addOk, skipOk, cont, budget = DEFAULT_BUDGET }) {
   const B = baseIds.length, N = nowIds.length, J = bodyIds.length;
   const lens = bodyIds.map((b) => b.length);
   const G = J + 3; // the fate of the line before a continuation line: 0 none, 1 kept, 2 dropped, 3 + j moved to j

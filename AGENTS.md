@@ -39,7 +39,9 @@ Browser tests use Playwright. Either `npx playwright install chromium` once, or 
 ## Where things live
 
 ```
-src/core/model.ts        schema, floors (TERRAINS), settings (SETTINGS), migrate(); imports CATALOG
+src/core/model.ts        schema, migrate(); imports the tables below and re-exports them
+src/core/tables/terrains.ts floors (TERRAINS)
+src/core/tables/settings.ts settings (SETTINGS, SETTING_GROUPS) and the block that adds the newer ones
 src/core/tables/catalog.ts  the object catalog: CATALOG and the helpers that write its rows (entry, bb, flat, cr, door)
 src/core/library.ts      prebuilt rooms and scenes (PREFABS) and their recipe language
 src/core/history.ts      undo and redo as before/after ops
@@ -47,7 +49,7 @@ src/editor/editor.ts     tools, selection, clipboard, levels, prebuilt stamping 
 src/editor/render2d.ts   Canvas 2D: icons (ICONS), floor patterns, Tactical / Parchment / Painted styles
 src/editor/raycaster.ts  first person: textures, doors, hazards, sound, input
 src/editor/sprites.ts    the billboard sprites (SPRITES) and their drawing kit, with the lane blocks (R1.9 X4)
-src/editor/fp-render.ts   first person drawing: render() and its helpers, and the state they own; imports only src/core/, fp-shared.ts and render2d.ts, and uses no document or window (a worker must be able to run it; check:deps enforces both)
+src/editor/fp-render.ts   first person drawing: render() and its helpers, and the state they own; imports only src/core/, fp-shared.ts and render2d.ts, and uses no document or window, also through globalThis or self (a worker must be able to run it; check:deps enforces both, but does not check calls into Render2D: the worker step should move rgbOf and mix into a small colour module)
 src/editor/fp-shared.ts   the types and constants that raycaster.ts and fp-render.ts share (T, the edge codes, the door and ripple constants)
 src/core/generators.ts   seeded map generators and sample maps
 src/editor/ui.ts         panels, dialogs, shortcuts  (was legacy/07-ui.js)

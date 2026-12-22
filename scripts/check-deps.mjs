@@ -13,7 +13,7 @@
 // `platform` (src/platform/index.ts). The one fix for a hit is the interface member the message names. The guard allows no exemption outside
 // src/platform/: an oxlint-disable or eslint-disable comment that names a guard rule, or no rule, fails too. What it cannot see is listed in docs/ARCHITECTURE.md.
 // Third, oxlint reads config/oxlintrc.worker.json (stage R1.9 X7): src/editor/fp-render.ts and fp-shared.ts must not use document, window, localStorage,
-// sessionStorage, requestAnimationFrame, cancelAnimationFrame, Image, HTMLElement or alert, because first person is to run in a Web Worker. The dependency-cruiser
+// sessionStorage, requestAnimationFrame, cancelAnimationFrame, Image, HTMLElement, HTMLCanvasElement, alert, devicePixelRatio, getComputedStyle, matchMedia, innerWidth, innerHeight or screen, bare or through globalThis, self, window and frames, because first person is to run in a Web Worker. The dependency-cruiser
 // rule fp-render-worker-safe holds their imports to src/core/, each other and render2d.ts.
 // Any violation, from any of them, fails the check (exit 1). --cwd runs it in another folder, which is how
 // the tests point it at fixtures with their own src/core/ and src/editor/.
