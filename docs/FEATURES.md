@@ -721,7 +721,7 @@ The right-hand column comes from "Not ported yet" in [ROADMAP.md](ROADMAP.md).
 ## 18. Prototypes
 
 - **Style Lab.** One sample map drawn in six looks. The Painted style came from it. It is kept for reference.
-- **3D Spike.** The three.js viewer that Bird's-eye uses. It can also run on its own and load a saved map.
+- **Bird's-eye.** The three.js viewer, first built as the 3D Spike. It is part of the editor build and can also run on its own at `birdseye/index.html` and load a saved map.
 
 ## 19. Planned work that is not built
 

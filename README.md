@@ -4,17 +4,18 @@ A battle map editor with a first-person walkthrough, for tabletop game masters. 
 
 > **Status: pre-release.** The project was built under the working name Gridwalk, which survives in internal file names and storage keys. Nothing has been play-tested at a real table yet. The site is live at https://projects.prisantlabs.com/ttrpg-five-foot-step/ (see [Website](#website)).
 
-All art is generated in code. The editor makes no network requests and needs no install: it is one HTML file.
+All art is generated in code. The editor makes no network requests and needs no install: open it on the website, or serve the built `dist/` folder from your own computer. The page no longer opens from disk as a single file (see [Quick start](#quick-start)).
 
 ## What is in this repo
 
 | Piece | Where | State |
 |---|---|---|
-| **Phase 1 editor** | `src/editor/` | The finished tool. Nine sections, each an ES module, are built by Vite into a static folder (`index.html` plus `assets/`) with a 2D editor, a first-person view, map generators and a prebuilt-room library. |
-| **Shared core** | `src/core/` | The data core (four ES modules) and its TypeScript types, which the editor and the unit tests import. The React phase 2 app that once sat beside it was retired. |
-| **Prototypes** | `prototypes/` | The Style Lab, which compares six visual looks, is kept for reference only. The three.js 3D Spike is the Bird's-eye viewer, and it ships on the website. |
+| **Phase 1 editor** | `src/editor/` | The finished tool. TypeScript modules are built by Vite into a static folder (`index.html` plus `assets/`) with a 2D editor, a first-person view, map generators and a prebuilt-room library. |
+| **Shared core** | `src/core/` | The data core (four TypeScript modules) and its types, which the editor and the unit tests import. The React phase 2 app that once sat beside it was retired. |
+| **Bird's-eye** | `src/birdseye/` | The three.js 3D viewer, built by Vite into `dist/birdseye/`. It is part of the editor build and the website, runs on three.js from npm and makes no request to another origin. |
+| **Prototypes** | `prototypes/` | The Style Lab, which compares six visual looks, is kept for reference only. `prototypes/spike3d/` keeps a redirect page for old Bird's-eye links and the scripts that build its browser-test fixtures. |
 
-Both apps share one data core and one save format, schema v2 ([docs/SCHEMA.md](docs/SCHEMA.md)). The content library holds more than 20 floors, more than 230 objects including creature tokens, more than 30 settings, more than 45 prebuilt rooms and scenes, and 15 sample maps.
+The editor and Bird's-eye share one data core and one save format, schema v2 ([docs/SCHEMA.md](docs/SCHEMA.md)). The content library holds more than 20 floors, more than 230 objects including creature tokens, more than 30 settings, more than 45 prebuilt rooms and scenes, and 15 sample maps.
 
 ## Quick start
 
@@ -23,7 +24,8 @@ You need Node 22 (`.nvmrc`) and npm.
 ```
 npm ci
 npm run check          # type-check, the unit tests, the Vite build, the size and import-rule checks
-npm run build          # the phase 1 editor into dist/ (index.html + assets/); serve dist/ with any static server, or open it from the site
+npm run build          # the phase 1 editor into dist/ (index.html + assets/)
+npm run preview        # after a build: serve dist/ on a local address, which is how to use your own copy; the page does not open from disk
 npm run dev            # the editor on Vite's dev server; open the URL it prints
 npm run build:site     # the whole website into _site/
 ```
@@ -50,7 +52,7 @@ They print results and write screenshots to `e2e/out/`, including contact sheets
 | `/next/` | A short page that sends visitors to the editor |
 | `/prototypes/style-lab/` | The Style Lab |
 | `/birdseye/` | The Bird's-eye viewer, built by Vite from `src/birdseye/` with its own sample maps (it carries three.js 0.187 inside its script and makes no outside request) |
-| `/prototypes/spike3d/` | A redirect to `/birdseye/` that keeps the query string. The editor still opens this address |
+| `/prototypes/spike3d/` | A redirect to `/birdseye/` that keeps the query string, for old links |
 
 To preview the site locally, serve `_site/` with any static server. For example, `npx serve _site` serves it at a root, which is enough to try every page.
 
@@ -73,12 +75,14 @@ The data core is four TypeScript modules in `src/core/`: `model.ts`, `library.ts
 ## Layout
 
 ```
-src/editor/        Phase 1 editor sources: five TypeScript modules and the page's entry (main.ts)
-src/core/          The shared data core (four modules) and its TypeScript contract
+src/editor/        Phase 1 editor sources: TypeScript modules (editor, render2d, raycaster, sprites, first-person drawing, ui, io) and the page's entry (main.ts)
+src/birdseye/      The Bird's-eye 3D viewer (TypeScript, three.js from npm)
+src/platform/      The only place editor code reaches storage, files, the clipboard, new windows and the address bar
+src/core/          The shared data core (four modules), its tables and its types
 tests/             Vitest unit tests, pinned generator fingerprints, the map sweep and the share-link fuzzer
 e2e/               Playwright scripts for the phase 1 editor, the local server they use, and reference/ screenshots
 tests/fixtures/maps/  The 15 sample maps as JSON, read by the unit tests
-prototypes/        style-lab/ and spike3d/
+prototypes/        style-lab/, and spike3d/ (a redirect page and fixture scripts)
 scripts/           build-site, check-size, create-issues, fp-ab
 docs/              TRANSITION, ROADMAP, TESTING, FIRST-PERSON, SCHEMA, HISTORY, BACKLOG, research/
 AGENTS.md          Instructions for coding agents (CLAUDE.md imports it)
@@ -90,7 +94,7 @@ AGENTS.md          Instructions for coding agents (CLAUDE.md imports it)
 
 **Where things are:** the top bar holds the map's name and setting, the **Map**, **Bird's-eye** and **Walk** views, **File** (Pick a setting for a new map, Open, and the PNG pictures), **Save**, Undo, Redo, **Share** (a link when the map has one, the map as a File (.json), or an Image (.png), with a Player copy that hides secrets), **Preferences** (the gear) and Help (**?**). In the Map view it also holds the **Grid** and **Light** buttons, **Below** once the map has two or more levels, and the **Style** dropdown. A rail down the left edge holds the drawing tools, **Brush**, **Room**, **Wall**, **Door**, **Objects** and **Prebuilts**: click one to pick it and open its floors, walls, doors or list in the panel beside the rail, and click it again to close the panel. Under them, **Levels** opens the list of levels with buttons to rename, move, duplicate or delete one (a right-click on a level does the same), **Setting** opens the setting picker, and **Map** holds the map's name and the starter layout. What you select shows its properties at the top of the panel, and in Walk and Bird's-eye a tool's panel shows the levels instead. **Select**, **Measure** and **Erase** sit on the map's top left, and the level button on its top right names the level on screen and switches it. The line along the bottom of the window shows the current tool's keys and choices. **Measure** (T) reads a distance in feet as you drag, and a radius with Shift+drag. **Erase** (X) removes the top thing under a click, and a drag erases an area of Everything, Floor only, Walls and doors, or Objects only. The **Object** and **Prebuilt** lists fold by kind: click a row to open it, or **Open all** beside the search box. The **Wall** tool's types (Wall, Window, Secret, Erase) and the **Door** tool's doors are picture cards. **Preferences** (the gear button in the top bar) has a **First-person detail** setting. **High**, the default, draws first person sharper on a fast computer and lowers itself on a slow one. **Normal** is the original look. A **Smooth scaling** box softens the blocky pixels. Both are remembered in your browser, not in the map. [docs/FIRST-PERSON.md](docs/FIRST-PERSON.md) explains how it works.
 
-**3D view:** on the website, the editor's **Bird's-eye** view button shows the current map and level in the 3D Spike, inside the editor where the 2D map was: an orbit overview, a cutaway, all levels stacked or side by side, and a walk mode (click the 3D picture, then Tab). The line along the bottom of the window shows its keys (drag to turn, right-drag to pan, wheel to zoom) and holds **Levels: Stacked or Side by side** (kept in this browser), **Fly through** (a slow flight over the level), **Photo** (a miniature picture of the level for your players), **Refresh** (pick up edits made since) and **New tab ↗** (the same view in its own browser tab). The level button on the map's top right picks the level the cutaway shows. The Map button or Esc goes back. The Spike has its own model for most object types. Creatures stand as their own pictures on upright cards, and the newest objects show as plain blocks until their models are drawn. The button needs the website, because the editor hands the map over through the site's browser storage; the editor page does not open from disk at all, so use the website or a local server.
+**3D view:** on the website, the editor's **Bird's-eye** view button shows the current map and level in the Bird's-eye viewer, inside the editor where the 2D map was: an orbit overview, a cutaway, all levels stacked or side by side, and a walk mode (click the 3D picture, then Tab). The line along the bottom of the window shows its keys (drag to turn, right-drag to pan, wheel to zoom) and holds **Levels: Stacked or Side by side** (kept in this browser), **Fly through** (a slow flight over the level), **Photo** (a miniature picture of the level for your players), **Refresh** (pick up edits made since) and **New tab ↗** (the same view in its own browser tab). The level button on the map's top right picks the level the cutaway shows. The Map button or Esc goes back. The viewer has its own model for most object types. Creatures stand as their own pictures on upright cards, and the newest objects show as plain blocks until their models are drawn. The button needs the website, because the editor hands the map over through the site's browser storage; the editor page does not open from disk at all, so use the website, or a local server such as `npm run preview` after `npm run build`.
 
 ## If something goes wrong
 

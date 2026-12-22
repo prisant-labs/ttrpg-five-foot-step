@@ -37,6 +37,8 @@ A record of what was built in the original Claude chat (late November 2026) and 
 
 **Phase 1 stays one file with no dependencies.** It can be emailed, opened from disk, and will still work in ten years. The price is a large file and no modules, which is the reason for phase 2.
 
+**Reversed on 2026-12-19: phase 1 no longer stays one file.** The owner answered open decision OD-12 (stop building the one-file copy) with "stop building the one-file copy", and the build became a normal Vite build into `dist/`. Maintainability came first once the single-file goal was dropped. The owner had already said on 2026-12-13 that the single file no longer mattered, which is decision D17 (the single-file download is no longer a goal) in [TRANSITION.md](TRANSITION.md). The editor is now typed ES modules in `src/editor/` and `src/core/`, and the page does not open from disk: use the website, or serve `dist/` from a local server. The paragraph above stays as it was written, because it records the reasoning of the time.
+
 **Phase 2 wraps the phase 1 core instead of rewriting it.** The model, history and generators were already free of DOM code, so they are concatenated into one ES module and given hand-written types. This kept behaviour identical on day one. The plan is to convert the files to TypeScript one at a time with the tests as a safety net.
 
 **Painted was Claude's choice, not the owner's.** The owner said "do it all" without picking a style from the Style Lab. Painted was built because it changed the most. On 2026-12-08 the owner chose Tactical as the default look, which the code already used.
@@ -60,6 +62,6 @@ A record of what was built in the original Claude chat (late November 2026) and 
 ## Known weak spots
 
 - At 20 by 20 cells the village and city generators could return fewer levels than asked, because no building fit. Fixed since: the generators now repair such a map ([#38 (small-map generator bugs the map sweep found)](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/38)), and `tests/small-maps.test.ts` covers it.
-- The 3D Spike had models for the original 43 object types only; newer ones were plain blocks. Mostly fixed since: it now has models for most object types. Creatures show as standees (#37 part 4), and the newest objects show as plain blocks until their models are drawn.
+- Bird's-eye (built as the 3D Spike) had models for the original 43 object types only; newer ones were plain blocks. Mostly fixed since: it now has models for most object types. Creatures show as standees (#37 part 4), and the newest objects show as plain blocks until their models are drawn.
 - Painted is slower than Tactical (about 26 ms against 11 ms for a full repaint in the last measurement, on software rendering). Hover is unaffected.
 - Inside a Claude artifact frame, file downloads go through a special route that was never exercised on the published page.

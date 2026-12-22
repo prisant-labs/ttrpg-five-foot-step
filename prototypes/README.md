@@ -2,6 +2,16 @@
 
 Two experiments kept for reference. Neither is part of the product, and neither is covered by `npm run check`.
 
+What is in this folder today:
+
+| Path | What it is |
+|---|---|
+| `style-lab/index.html` | The Style Lab, one self-contained page that compares six looks |
+| `spike3d/index.html` | A redirect page to the built Bird's-eye viewer, kept for old bookmarks and for the editor's old address (the editor itself now opens `birdseye/index.html` directly) |
+| `spike3d/test/make-creatures.cjs`, `make-every-object.cjs`, `make-photo.cjs` | Scripts that build the fixtures (hand-over files) for the Bird's-eye browser checks in `e2e/` |
+
+The Bird's-eye viewer itself is not here any more: its code is in `src/birdseye/`.
+
 ## style-lab/
 
 `index.html`, self-contained. One 18 by 12 sample map drawn six ways (Tactical Night, Painted Realism, Module Blue, Arcane Blueprint, 16-bit Tiles, Clay Diorama), each with matching UI colours. Painted Realism was carried into the editor as the Painted style. The others are still there to borrow from.
@@ -12,7 +22,7 @@ Open the file in a browser. No server needed.
 
 A three.js viewer for Five Foot Step save files: orbit overview, cutaway of the chosen level, levels laid side by side, and a walk mode with hinged doors and travel between levels on stairs and ladders. It proved that the save format drives real 3D without changes. It later became the Bird's-eye view of the editor (the phase 2 React Three Fiber app that once ported its approach is gone).
 
-**Where the page lives now.** Since stage R1.8 BE1 the page is no longer the one-file `index.html` in this folder. Its code is a set of TypeScript modules (types only, R1.8 BE3) in `src/birdseye/`, opened through `birdseye/index.html` and built by Vite into `dist/birdseye/`, with its sample maps in `public/birdseye/maps/`. `prototypes/spike3d/index.html` is now only a redirect that carries the query string and hash to `birdseye/index.html`, because the editor still opens the old address. This folder keeps only that redirect page and three fixture scripts in `test/` (`make-creatures.cjs`, `make-every-object.cjs`, `make-photo.cjs`) that the Bird's-eye checks run. R1.8 BE4 deleted the `vendor/` copy of three.js r128, this folder's own `package.json` and lockfile, and the other test scripts. Where the text below says "the page" or names `index.html`, read `src/birdseye/` (the `PARCHMENT` table is in `src/birdseye/ink.ts`). To compare the page with an earlier one pixel for pixel, run `npm run b3d-ab` (see `docs/TESTING.md`).
+**Where the page lives now.** Since stage R1.8 BE1 the page is no longer the one-file `index.html` in this folder. Its code is a set of TypeScript modules (types only, R1.8 BE3) in `src/birdseye/`, opened through `birdseye/index.html` and built by Vite into `dist/birdseye/`, with its sample maps in `public/birdseye/maps/`. `prototypes/spike3d/index.html` is now only a redirect that carries the query string and hash to `birdseye/index.html`, for old bookmarks and links (since R1.9 X8 the editor opens `birdseye/index.html` directly). This folder keeps only that redirect page and three fixture scripts in `test/` (`make-creatures.cjs`, `make-every-object.cjs`, `make-photo.cjs`) that the Bird's-eye checks run. R1.8 BE4 deleted the `vendor/` copy of three.js r128, this folder's own `package.json` and lockfile, and the other test scripts. Where the text below says "the page" or names `index.html`, read `src/birdseye/` (the `PARCHMENT` table is in `src/birdseye/ink.ts`). To compare the page with an earlier one pixel for pixel, run `npm run b3d-ab` (see `docs/TESTING.md`).
 
 Differences from the editor's first-person view:
 

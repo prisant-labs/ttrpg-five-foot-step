@@ -1,16 +1,18 @@
 # How the editor is built, and a plan to build it the modern way
 
-> **Superseded in part on 2026-12-13.** The owner does not need the single-file download, and chose to modernize the editor in place as TypeScript modules in the Vite project ([approaches.md](approaches.md)). The concepts in Part 1 and the measurements in Part 2 still hold. The plan in Part 3 assumes a single-file output, so the run plan replaces it.
+> **Part 3 is done (2026-12-21).** The modernization run ([the modernization run plan](../../plans/2026-12-13-modernization-run.md), Run 1) carried out what Part 3 proposed, and went further: the editor is TypeScript modules in `src/editor/` and `src/core/`, built by Vite into `dist/`. The one-file copy, the section folder and the sync script are gone. Part 3 stays below as the plan as written on 2026-12-13, with status notes. Part 1 teaches ideas that still hold. Part 2 measured the layout before the run.
+
+> **Where the section files went.** The guide names the nine section files of the layout before the run. Today they are: `01-model.js` is `src/core/model.ts`, `01b-library.js` is `src/core/library.ts`, `02-history.js` is `src/core/history.ts`, `06-generators.js` is `src/core/generators.ts`, `03-editor.js` is `src/editor/editor.ts`, `04-render2d.js` is `src/editor/render2d.ts`, `05-raycaster.js` is `src/editor/raycaster.ts` (its sprites and first-person drawing now also live in `src/editor/sprites.ts`, `fp-render.ts` and `fp-shared.ts`), `07-ui.js` is `src/editor/ui.ts`, `08-io.js` is `src/editor/io.ts`, and the HTML and CSS of `head.html` are `index.html`. `src/editor/main.ts` is the page's entry.
 
 Written 2026-12-13. This guide does two things. It teaches the ideas behind how a JavaScript application is put together, using the phase 1 editor as the example. Then it sets out a staged plan to move the editor to current best practice without changing what a DM downloads.
 
-It is a proposal, not an approved plan. Approved build plans live in [`docs/plans/`](../../plans/). Nothing here has been built or run yet, except the measurements in Part 2.
+When it was written, it was a proposal and not an approved plan. Approved build plans live in [`docs/plans/`](../../plans/), and the run plan above carried this one out. The measurements in Part 2 are of the layout before the run.
 
 Confidence marks: **high** means checked in this repo or at a primary source. **Medium** means well-established practice that was not tested here. **Low** means my judgement or estimate.
 
 ## The short version
 
-- **The deliverable was right, until OD-12.** This report argued for keeping one HTML file that opens from disk. The owner superseded that on 2026-12-19 (OD-12): the editor is now a static folder served over HTTP, and the one-file copy is built only until C1 deletes it.
+- **The deliverable was right, until OD-12.** This report argued for keeping one HTML file that opens from disk. The owner superseded that on 2026-12-19 (OD-12, stop building the one-file copy): the editor is now a static folder served over HTTP, and stage R1.4 C1 deleted the one-file copy.
 - **The size is not a problem.** The editor downloads as about 199 KB compressed and opens in about 289 ms. (high, measured 2026-12-12 for decision D15)
 - **The source structure is what falls short of best practice.** The nine source files are glued end to end into one shared scope. Nothing states which part depends on which, and no tool can check it. (high)
 - **The editor is already more modular than it looks.** Eight of the nine sections are self-contained objects (`Editor`, `UI`, `IO` and others) that talk to each other through about 110 named functions. Converting them to real modules is mostly adding `import` and `export` lines. (high, measured)
@@ -27,15 +29,15 @@ Confidence marks: **high** means checked in this repo or at a primary source. **
 
 ### 1.1 What the build did before OD-12
 
-The owner decided on 2026-12-19 (OD-12) to stop building the one-file copy. `npm run build` now makes the editor with Vite into `dist/`, and the page does not open from disk. The one-file build below still exists, and `npm run check` still runs it, until C1 deletes it.
+The owner decided on 2026-12-19 (OD-12) to stop building the one-file copy. `npm run build` now makes the editor with Vite into `dist/`, and the page does not open from disk. The one-file build described below was deleted by stage R1.4 C1, so it is history.
 
-`scripts/build-legacy.sh` runs one command:
+Until C1, a script (`build-legacy.sh`) ran one command:
 
 ```
 cat legacy/head.html legacy/01-model.js ... legacy/08-io.js legacy/foot.html > dist-legacy/gridwalk.html
 ```
 
-`cat` glues the files together in order. The last lines of `legacy/head.html` open a script tag and a wrapper function:
+`cat` glues the files together in order. The last lines of `head.html` (then in the `legacy/` folder) open a script tag and a wrapper function:
 
 ```html
 <script>
@@ -43,7 +45,7 @@ cat legacy/head.html legacy/01-model.js ... legacy/08-io.js legacy/foot.html > d
 "use strict";
 ```
 
-The last line of `legacy/08-io.js` closes the wrapper, and `legacy/foot.html` closes the script tag and the page:
+The last line of `08-io.js` closes the wrapper, and `foot.html` closes the script tag and the page:
 
 ```js
 })();
@@ -142,7 +144,7 @@ The bundler can then report the remaining cycles, which are known and call-time,
 
 ### 1.6 Reproducible builds and reviewable output
 
-Today a reviewer can compare the output file to the sources byte for byte, because the output *is* the sources. The `AGENTS.md` rule against formatters that rewrite `legacy/` exists partly to protect this.
+Today a reviewer can compare the output file to the sources byte for byte, because the output *is* the sources. The `AGENTS.md` rule against formatters that rewrite the editor sources exists partly to protect this. Today the same rule compares the built bundle byte for byte, and `npm run check:move` compares moved modules with the frozen sections.
 
 With a bundler, the output is generated. Best practice treats generated output differently:
 
@@ -160,7 +162,7 @@ Minifying would cut the file by roughly half. (low: an estimate) It is not worth
 
 ### 1.8 One source of truth
 
-`scripts/sync-core.mjs` copies four legacy files (`01-model.js`, `01b-library.js`, `02-history.js`, `06-generators.js`) into `src/core/gridwalk-core.js` and adds an `export` line listing about 60 names. The `AGENTS.md` rule is "never edit it by hand". CI runs the copy again and fails if the result differs (`.github/workflows/ci.yml`, `git diff --exit-code src/core/gridwalk-core.js`). (high)
+Before stage R1.5, `sync-core.mjs` copied four section files (`01-model.js`, `01b-library.js`, `02-history.js`, `06-generators.js`) into `src/core/gridwalk-core.js` and added an `export` line listing about 60 names. The `AGENTS.md` rule is "never edit it by hand". CI runs the copy again and fails if the result differs (`.github/workflows/ci.yml`, `git diff --exit-code src/core/gridwalk-core.js`). (high)
 
 That is a workaround for the missing modules. Generated copies are a known source of mistakes: someone edits the copy, forgets to sync, or reviews the wrong file. As real modules, the four core files can be imported by both the editor and phase 2. The copy, the sync command and the CI drift check all go away. The `export` list in `sync-core.mjs` is already the core's public interface, so it becomes `core/index.js` almost unchanged. (high on the facts; medium on how smooth it is)
 
@@ -168,7 +170,7 @@ That is a workaround for the missing modules. Generated copies are a known sourc
 
 ## Part 2. What was measured (2026-12-13)
 
-The measurements came from two throwaway scripts that read `legacy/`. They match names as whole words, after removing comments and strings. A text scan cannot see when a local variable shadows a top-level name, so the counts are upper bounds. The hand checks below removed the false hits that were found.
+The measurements came from two throwaway scripts that read the section files of the old layout. They match names as whole words, after removing comments and strings. A text scan cannot see when a local variable shadows a top-level name, so the counts are upper bounds. The hand checks below removed the false hits that were found.
 
 ### Sections
 
@@ -193,11 +195,13 @@ The measurements came from two throwaway scripts that read `legacy/`. They match
 3. **`Editor` is the hub.** Other sections use 48 distinct `Editor.something` members. Next come `Raycaster` (14), `Generators` (13), `Render2D` (11), `IO` (10), `UI` (9), `Library` (6) and `Bus` (1). In total, the sections talk to each other through about 112 members. That is the real interface between the parts of the editor. (high as upper bounds)
 4. **There are four mutual dependencies,** all between the application sections: `Editor` and `Raycaster`, `Editor` and `UI`, `UI` and `IO`, and `Raycaster` and `IO`. Each is a call-time reference, such as `Raycaster` calling `IO.noteChange()` or `Editor` calling `UI.toast(...)`. The scan also reported `Editor`–`IO` and `Generators`–`IO` pairs, but both came from local variables named `start` and are false. (high that the four pairs exist, hand-checked; medium that all their references are call-time, which follows from the rule in section 1.5)
 5. **Only one top-level statement reaches across sections:** `window.Gridwalk = { Model, History, Editor, ... }` in `08-io.js`. It runs last and creates the test hook. (high for top-level lines; load-time code inside each section's wrapper was not scanned line by line)
-6. **`08-io.js` was not valid JavaScript on its own,** because it ended with `</script></body></html>`. Stage 1a fixed that on 2026-12-18: the closing tags now live in `legacy/foot.html`, and `08-io.js` ends with `})();`. (high)
+6. **`08-io.js` was not valid JavaScript on its own,** because it ended with `</script></body></html>`. Stage 1a fixed that on 2026-12-18: the closing tags lived in a separate `foot.html`, and `08-io.js` ended with `})();`. (high)
 
 ---
 
 ## Part 3. The plan
+
+**Status (2026-12-21): done by the modernization run.** See [the modernization run plan](../../plans/2026-12-13-modernization-run.md), whose stages R1.3 to R1.6 (the Vite build, real modules and types) did the work of Stages 2 to 5 below. Stage 1a (the foot file) was done by #210 on 2026-12-18, and Stage 1b (pin the dependency graph in a test) was done by #213 (G5, the dependency-graph test) on the same day. The text below is the plan as written on 2026-12-13, kept for the teaching. Its file names are those of the layout before the run.
 
 ### 3.0 The proofs every stage uses
 
@@ -205,14 +209,14 @@ Each stage must pass its proofs before the next starts. The project already has 
 
 | Proof | What it shows | Command |
 |---|---|---|
-| **Byte-identical output** | Nothing at all changed in what the DM downloads. Used while the build is still `cat`. | Hash `dist-legacy/gridwalk.html` before and after (`sha256sum`). Until C1 only |
+| **Byte-identical output** | Nothing at all changed in what the DM downloads. Used while the build is still `cat`. | Hash the old one-file output before and after (`sha256sum`). Possible only until C1 deleted that output |
 | **Unit tests** | Schema, migrations, history, generators and the map sweep behave the same. | `npm test` |
 | **Generator fingerprints** | Every seed still makes the same map. | Part of `npm test`; `tests/fingerprints/generators.json` must not change |
 | **First-person frames** | Normal detail draws pixel-identical frames. | `npm run fp-ab` must print 60 identical, 0 different |
 | **Reference screenshots** | The editor looks the same in 16 key views. | `npm run e2e` (compares on Linux CI) |
 | **In-app self-check** | The app's own checks pass (`selfCheck` in `08-io.js`). | Run by several e2e scripts |
-| **Size budget** | No accidental growth. | `npm run check:size` for the Vite bundle, and `npm run build-legacy` for the old copy until C1 |
-| **Opens from disk** | The `file://` promise held. Dropped by OD-12 (2026-12-19): the editor now needs the website or a local server. | Not checked for the Vite build. `dist-legacy/gridwalk.html` still opens by double-click until C1 |
+| **Size budget** | No accidental growth. | `npm run check:size` for the Vite bundle (the old copy had its own budget until C1) |
+| **Opens from disk** | The `file://` promise held. Dropped by OD-12 (2026-12-19): the editor now needs the website or a local server. | Not checked for the Vite build. The old one-file copy opened by double-click until C1 deleted it |
 
 **Rollback** is the same for every stage: each stage is one or a few pull requests, and reverting the pull request restores the previous build.
 
@@ -220,7 +224,7 @@ Each stage must pass its proofs before the next starts. The project already has 
 
 **Goal:** settle the two rule changes and the timing before any code moves.
 
-1. **Timing.** Start after the art and content run (#103) closes. The run edits `legacy/` in parallel lanes, and this plan touches every file, so running both together would mean constant merge conflicts. (high)
+1. **Timing.** Start after the art and content run (#103) closes. The run edits the section files in parallel lanes, and this plan touches every file, so running both together would mean constant merge conflicts. (high)
 2. **Owner decision A: allow a build step for the editor.** `AGENTS.md` says the editor gets no build step. The new rule would say that the editor's *output* stays one self-contained HTML file with no outside requests, and that its *source* may be ES modules combined by the repo's bundler.
 3. **Owner decision B: how the output is reviewed.** The current practice is byte-for-byte review of concatenated output. The new practice would review the source, with the output checked by the machine proofs in 3.0 plus a determinism check.
 4. Record both decisions in `docs/TRANSITION.md` as numbered decisions, like D4 and D15.
@@ -231,7 +235,7 @@ Each stage must pass its proofs before the next starts. The project already has 
 
 **Goal:** make the code ready for modules while the build is still `cat`. Every step here keeps the output byte-identical, so it is safe even if Stage 0 says no.
 
-**1a. Move the closing tags into a foot file. Done on 2026-12-18 (#210).** Cut `</script>`, `</body>` and `</html>` from the end of `08-io.js` into a new `legacy/foot.html`, and add it to the end of the `cat` line. `08-io.js` keeps `})();`. Every `.js` file then holds only JavaScript.
+**1a. Move the closing tags into a foot file. Done on 2026-12-18 (#210).** Cut `</script>`, `</body>` and `</html>` from the end of `08-io.js` into a new `foot.html`, and add it to the end of the `cat` line. `08-io.js` keeps `})();`. Every `.js` file then holds only JavaScript.
 - Proof: byte-identical output.
 - Effort: S, under an hour. (low)
 
@@ -280,10 +284,10 @@ Effort: S to M, one sitting. (low)
 Steps:
 1. Move the four core files into a folder of their own, for example `core/`, with names that no longer need numbers: `model.js`, `library.js`, `history.js`, `generators.js`. The numbers existed only to set the `cat` order. With imports, the order comes from the dependencies.
 2. Add `export` to each public name and `import` lines at the top of each file.
-3. Create `core/index.js`, which re-exports the list now in `sync-core.mjs`.
+3. Create `core/index.js`, which re-exports the list then in `sync-core.mjs`.
 4. Point phase 2 (`src/core/index.ts`) and the tests at `core/index.js`. Keep `gridwalk-core.d.ts` as the type description, renamed to match.
 5. The editor's build becomes: bundle (`core/` modules plus the six application sections, still concatenated into one temporary module that imports the core names) → paste between `head.html` and `foot.html`.
-6. Delete `scripts/sync-core.mjs`, `src/core/gridwalk-core.js` and the CI drift check.
+6. Delete the sync script, `src/core/gridwalk-core.js` and the CI drift check. (Done in stage R1.5. The core is entered through `src/core/index.ts`.)
 
 Proofs: the full set in 3.0. The generator fingerprints matter most here, because the generators move. The same code with the same random-number stream must give the same maps, and rule 3 in `AGENTS.md` (generators are deterministic) is checked by the fingerprints.
 
@@ -320,14 +324,14 @@ Effort: S to M each, so M to L in total. (low)
 
 - **Cycle check.** Turn the bundler's circular-dependency warnings into a test with an allowlist of the known pairs. A new cycle fails CI.
 - **Determinism check.** CI builds the editor twice and compares the bytes.
-- **Type checking without rewriting.** TypeScript can check plain JavaScript files through JSDoc comments, with `checkJs` turned on per file. It rewrites nothing, so it respects the rule against tools that rewrite `legacy/`. Start with the core, which already has a hand-written type description. (medium: TypeScript 7 in this repo was not tested with `checkJs`)
+- **Type checking without rewriting.** TypeScript can check plain JavaScript files through JSDoc comments, with `checkJs` turned on per file. It rewrites nothing, so it respects the rule against tools that rewrite the editor sources. Start with the core, which already has a hand-written type description. (medium: TypeScript 7 in this repo was not tested with `checkJs`)
 - **Keep the size budget** in the new build script, unchanged.
 
 Effort: S to M. (low)
 
 ### Stage 6. Update the documents
 
-- `AGENTS.md`: the "Two apps in one repo" paragraph, the commands list (`sync-core` goes away), and the two rules from Stage 0.
+- `AGENTS.md`: the "Two apps in one repo" paragraph, the commands list (the sync command went away), and the two rules from Stage 0.
 - `docs/TESTING.md`: the new determinism and cycle checks.
 - `docs/ROADMAP.md` and the `README.md` file map.
 - `CHANGELOG.md`, under "For developers". DMs see no change, which is itself worth saying.
@@ -397,10 +401,10 @@ Decision D4 (phase 1 first) paused phase 2 because porting takes weeks in which 
 ## What is verified and what is not
 
 **Verified (2026-12-13):**
-- How the build works, where the wrapper opens and closes, and that `legacy/foot.html` holds the closing HTML tags.
+- How the build works, where the wrapper opens and closes, and that the old `foot.html` held the closing HTML tags (history, since the one-file build is gone).
 - Section sizes, line counts and the eight namespace objects.
 - The dependency counts in Part 2, as upper bounds, with the `start` false hits removed by hand.
-- How `sync-core.mjs` builds the core copy and how CI checks it.
+- How `sync-core.mjs` built the core copy and how CI checked it (history, since R1.5 deleted both).
 - Rolldown 1.3.4 (MIT) is installed through Vite, and esbuild 0.28.2 is MIT. Both document IIFE output, and Rolldown documents a circular-dependency check.
 - Load-time and size figures, from decision D15's measurement on 2026-12-12.
 
