@@ -581,6 +581,8 @@ let failed = 0; const check = (name, ok) => { console.log((ok ? 'PASS ' : 'FAIL 
     await pg.goto('http://localhost:' + PORT + '/?embed=1'); await pg.waitForTimeout(1000);
     await pg.setInputFiles('#file', path.join(mapsDir, 'taste-showcase.json')); await pg.waitForTimeout(1500);
     const pf = () => pg.evaluate(() => ({ on: Spike.postfx.on, ready: Spike.postfx.ready, c: Spike.postfx.composerFrames, p: Spike.postfx.plainFrames }));
+    // Wait for a frame, not for a time: a software-drawn frame on a busy CI runner can take longer than any short fixed wait (it failed twice on 2026-12-21). No frame in 30 s gives up, and the check after it fails.
+    const drawn = (key, from) => pg.waitForFunction(([key, from]) => Spike.postfx[key] > from, [key, from], { timeout: 30000 }).catch(() => {});
     const chunk = () => asked.filter((u) => /\/assets\/(EffectComposer|RenderPass|OutputPass|Pass)-/.test(u)).length;
     let s0 = await pf(); check('the seam is off by default: plain frames drawn, no composer, no add-on chunk requested', !s0.on && !s0.ready && s0.c === 0 && s0.p > 0 && chunk() === 0);
     const view = async (v) => pg.evaluate((v) => { Spike.setMode('over'); const S = Spike.state; S.target.set(v.target[0], v.target[1], v.target[2]); S.yaw = v.yaw; S.pitch = v.pitch; S.dist = v.dist; }, v);
@@ -596,7 +598,7 @@ let failed = 0; const check = (name, ok) => { console.log((ok ? 'PASS ' : 'FAIL 
       { const inf = await pg.evaluate(() => Spike.info()); check('with the seam on the scene-call count is not negative (' + v.name + ': ' + inf.calls + ' calls, ' + inf.shadowCalls + ' shadow)', inf.calls >= 0 && inf.calls < 100000); }
       await pg.evaluate(() => Spike.postfx.set(false)); await pg.waitForTimeout(300);
       const s2 = await pf(); if (v.name === 'overview') check('turning the seam off disposes the composer (ready is false)', !s2.ready);
-      await pg.waitForTimeout(300); const s3 = await pf(), off2 = await shot();
+      await drawn('plainFrames', s2.p); const s3 = await pf(), off2 = await shot();
       if (v.name === 'overview') check('turning the seam off returns to the plain path (plain frames count up, composer frames stop)', !s2.on && s3.c === s2.c && s3.p > s2.p);
       const d = diff(on, off1), same = diff(off1, off2); drifts.push(v.name + ' ' + d.mean.toFixed(3) + ' (' + d.pct.toFixed(2) + ' percent of pixels over 8)');
       check('the plain picture is the same before and after the seam was on, to within the page\'s own hand-off clock (' + v.name + ', mean ' + same.mean.toFixed(3) + ')', same.mean < 0.1);
@@ -604,7 +606,7 @@ let failed = 0; const check = (name, ok) => { console.log((ok ? 'PASS ' : 'FAIL 
       if (process.env.FFS_E2E_SHOTS) { fs.mkdirSync(path.join(__dirname, 'out'), { recursive: true }); fs.writeFileSync(path.join(__dirname, 'out', 'birdseye-seam-' + v.name + '-on.png'), PNG.sync.write(on)); fs.writeFileSync(path.join(__dirname, 'out', 'birdseye-seam-' + v.name + '-off.png'), PNG.sync.write(off1)); }
     }
     { // on, off, on again: the composer is rebuilt and draws again
-      await pg.evaluate(() => Spike.postfx.set(true)); await pg.waitForTimeout(500); const a = await pf(); await pg.waitForTimeout(300); const b = await pf(), inf = await pg.evaluate(() => Spike.info());
+      const s9 = await pf(); await pg.evaluate(() => Spike.postfx.set(true)); await drawn('composerFrames', s9.c); const a = await pf(); await drawn('composerFrames', a.c); const b = await pf(), inf = await pg.evaluate(() => Spike.info());
       check('on, off, on again: the composer is rebuilt (ready) and draws frames again', a.on && a.ready && b.c > a.c && inf.calls >= 0);
       await pg.evaluate(() => Spike.postfx.set(false)); await pg.waitForTimeout(200); check('and off again leaves no composer', !(await pf()).ready);
     }
