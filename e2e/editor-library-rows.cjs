@@ -1,5 +1,5 @@
 // Browser check of the library's folding rows (#82): a small drawn shape before each group name, and no small pictures on any row.
-// Run `npm run build-legacy` first (npm run e2e does). Prints PASS/FAIL lines, writes pictures of the left panel to e2e/out/library-rows-*.png,
+// Run `npm run build` first (npm run e2e does). Prints PASS/FAIL lines, writes pictures of the left panel to e2e/out/library-rows-*.png,
 // exits non-zero on any failure. Set CHROME_PATH to use an installed Chrome; otherwise Playwright's full Chromium is used.
 require('fs').mkdirSync('e2e/out', { recursive: true });
 const E2E = require('./browser.cjs');

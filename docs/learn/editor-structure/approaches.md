@@ -6,7 +6,7 @@ Confidence marks: **high** means checked in this repo. **Medium** means establis
 
 ## The starting point
 
-| | Phase 1 editor (`legacy/`) | Phase 2 app (`src/`) |
+| | Phase 1 editor (`legacy/` at the time) | Phase 2 app (`src/`) |
 |---|---|---|
 | Size | About 7,640 lines of JavaScript in nine sections (high) | About 670 lines of TypeScript and React (high) |
 | State | Every feature the DM uses: tools, levels, three map styles, Walk, generators, 151 objects, 33 settings, save, share, export | A foundation: it builds and its tests pass, but it is far from parity (`docs/ROADMAP.md`) |

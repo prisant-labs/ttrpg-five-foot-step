@@ -1,0 +1,66 @@
+[
+  {
+    "file": "01-showcase-all-on.png",
+    "what": "the showcase map, wide overview, soft shadows and particles on"
+  },
+  {
+    "file": "02-showcase-shadows-off.png",
+    "what": "the showcase map, soft shadows off"
+  },
+  {
+    "file": "03-showcase-particles-off.png",
+    "what": "the showcase map, particles off"
+  },
+  {
+    "file": "04-showcase-both-off.png",
+    "what": "the showcase map, shadows and particles off"
+  },
+  {
+    "file": "05-showcase-walk.png",
+    "what": "the showcase map in Walk"
+  },
+  {
+    "file": "06-forest-orbit.png",
+    "what": "thornwood-hollow, orbit view"
+  },
+  {
+    "file": "07-forest-water-close.png",
+    "what": "thornwood-hollow, moving water close up"
+  },
+  {
+    "file": "08-forest-walk.png",
+    "what": "thornwood-hollow in Walk"
+  },
+  {
+    "file": "09-liquids-water-and-lava.png",
+    "what": "the liquids fixture: water, shallows, swamp and lava"
+  },
+  {
+    "file": "10-liquids-lava-close.png",
+    "what": "the liquids fixture, lava close up"
+  },
+  {
+    "file": "11-liquids-ink.png",
+    "what": "the liquids fixture with the Parchment ink outline"
+  },
+  {
+    "file": "12-forest-ink.png",
+    "what": "thornwood-hollow with the Parchment ink outline"
+  },
+  {
+    "file": "13-lift-creatures-0.40.png",
+    "what": "the lift (plan to 3D rise) on the creatures fixture at 0.40 s"
+  },
+  {
+    "file": "14-lift-creatures-0.80.png",
+    "what": "the lift on the creatures fixture at 0.80 s"
+  },
+  {
+    "file": "15-lift-creatures-1.15.png",
+    "what": "the lift on the creatures fixture at 1.15 s"
+  },
+  {
+    "file": "16-torch-walk-close.png",
+    "what": "Walk, a torch one cell from a wall (the close point-light case)"
+  }
+]

@@ -1,5 +1,6 @@
 // Walkability on the grid, shared by any first-person view. Ported from the phase 1 raycaster to strict TypeScript.
-import { CATALOG_BY_ID, effSize, type Level } from "./gridwalk-core.js";
+import { CATALOG_BY_ID, effSize } from "./model";
+import type { Level } from "./types";
 
 export interface Nav { w: number; h: number; floor: Uint8Array; solid: Uint8Array; bn: Uint8Array; bw: Uint8Array }
 export const PLAYER_RADIUS = 0.22;

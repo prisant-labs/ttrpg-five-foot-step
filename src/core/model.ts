@@ -1,0 +1,513 @@
+/* ======================================================================
+   SECTION: MODEL
+   Renderer-independent data. Nothing in this section touches the DOM or a
+   canvas, so it ports straight to TypeScript in phase 2.
+     - schema constants, terrain table, setting theme packs, object catalog
+     - pure helpers (cells, edges, objects, distance)
+     - canonical() / serialize() / migrate()
+   ====================================================================== */
+
+import { CATALOG } from "./tables/catalog";
+import { SETTINGS, SETTING_GROUPS } from "./tables/settings";
+import { TERRAINS } from "./tables/terrains";
+import type { CatalogEntry, Category, Cell, DoorState, Edge, EdgeSide, EdgeType, EraseMode, EraseTargets, GridMap, Level, MapObject, NearestEdge, Setting, Terrain } from "./types";
+
+// A save of any age, as canonical() reads it: every field may be missing or the wrong type, and the code checks each one before it uses it.
+type LooseSave = any;
+// A save of an older schema version, as MIGRATIONS and migrate() read it. Its shape is not today's GridMap, and there is one shape per version.
+type LooseOldSave = any;
+// measureFeet turns its second argument into a number with unary plus and takes the default of 5 feet unless the result is positive, so callers may pass a number, a numeric string, null or nothing.
+type LooseFeet = any;
+// What setEdge reads from an edge to stamp. Type "none" clears the edge instead (Prebuilt edges use it).
+type EdgeSpec = Partial<Omit<Edge, "type">> & { type: EdgeType | "none" };
+
+const SCHEMA_VERSION = 2; // v2 adds map.seed (generator seed or null) and level.lighting.openSky (true, false, or null = setting default)
+const GRID_FEET = 5;
+const DEFAULT_SIZE = 30;
+const MAX_SIZE = 200;
+const VOID_BRUSH = "__void__"; // editor-only brush id, never written to a save
+
+const TERRAIN_BY_ID = Object.fromEntries(TERRAINS.map((t) => [t.terrainId, t]));
+
+const SETTING_BY_ID = Object.fromEntries(SETTINGS.map((s) => [s.settingId, s]));
+const getSetting = (id: string): Setting => SETTING_BY_ID[id] || SETTINGS[0];
+
+const CATALOG_BY_ID = Object.fromEntries(CATALOG.map((e) => [e.typeId, e]));
+const CATEGORIES: Category[] = [
+  { id: "door", name: "Doors" }, { id: "hazard", name: "Hazards" }, { id: "furniture", name: "Furniture" },
+  { id: "decor", name: "Decor" }, { id: "structure", name: "Structures" },
+  { id: "terrain", name: "Nature" }, { id: "light", name: "Light" }, { id: "ship", name: "Ships and shore" },
+  { id: "connector", name: "Connectors" }, { id: "creature", name: "Creatures" }, { id: "marker", name: "Markers" },
+];
+/** What a connector usually pairs with on the other level. */
+const COUNTERPART: Record<string, string> = { stairs_up: "stairs_down", stairs_down: "stairs_up", ladder: "ladder", trapdoor: "ladder", hatch: "ladder", portal: "portal", spiral_stairs: "spiral_stairs", rope: "rope" };
+const isConnector = (o: MapObject | null): boolean => !!(o && CATALOG_BY_ID[o.typeId] && CATALOG_BY_ID[o.typeId].connector);
+const DOOR_VARIANTS: string[] = ["wood", "iron", "double", "portcullis", "barred", "curtain", "archway"];
+/** Window types live in the edge's variant field. null is the plain window. makeEdge keeps an unknown window type (a newer build's), so it survives a load and save; it draws as a plain window. */
+const WINDOW_VARIANTS: string[] = ["slit", "stained"];
+const DOOR_STATES: DoorState[] = ["closed", "open", "locked"];
+const EDGE_TYPES: EdgeType[] = ["wall", "door", "window", "secret"];
+
+/** Catalog entries offered for a setting: entry.settings match, or listed in the setting's objectPalette. */
+function catalogFor(settingId: string, showAll?: boolean): CatalogEntry[] {
+  const s = getSetting(settingId);
+  const ids = [s.settingId].concat(s.kin || []);
+  return CATALOG.filter((e) => showAll || e.settings.includes("*") || ids.some((id) => e.settings.includes(id)) || s.objectPalette.includes(e.typeId));
+}
+
+/* ---- Small utilities -------------------------------------------------- */
+const clamp = (v: number, lo: number, hi: number): number => Math.max(lo, Math.min(hi, v));
+const clone = <T>(v: T): T => (v == null ? v : JSON.parse(JSON.stringify(v)));
+function uid(prefix: string): string {
+  let r = "";
+  try {
+    const a = new Uint32Array(2); crypto.getRandomValues(a);
+    r = a[0].toString(36) + a[1].toString(36);
+  } catch (e) { r = Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2); }
+  return prefix + "_" + r.slice(0, 10);
+}
+
+/* ---- Factories -------------------------------------------------------- */
+function makeCell(terrainId: string, note?: string): Cell {
+  const t = TERRAIN_BY_ID[terrainId] || { passable: true, difficult: false };
+  return { terrainId, passable: t.passable, difficult: t.difficult, note: note || "" };
+}
+function makeLevel(o?: { name?: string; elevation?: number; width?: number; height?: number }): Level {
+  o = o || {};
+  const width = o.width || DEFAULT_SIZE, height = o.height || DEFAULT_SIZE;
+  const cells: (Cell | null)[][] = [];
+  for (let y = 0; y < height; y++) cells.push(new Array(width).fill(null));
+  return {
+    id: uid("lvl"), name: o.name || "Level 1", elevation: o.elevation || 0, width, height,
+    cells, edges: [], objects: [],
+    lighting: { ambient: null, fogColor: null, fogDensity: null, openSky: null },
+  };
+}
+function makeMap(o?: { name?: string; settingId?: string; width?: number; height?: number; seed?: string }): GridMap {
+  o = o || {};
+  const s = getSetting(o.settingId!);
+  return {
+    schemaVersion: SCHEMA_VERSION, id: uid("map"), name: o.name || "Untitled map",
+    settingId: s.settingId, gridFeetPerCell: GRID_FEET, seed: o.seed || null,
+    levels: [makeLevel({ name: s.firstLevelName, width: o.width, height: o.height })],
+  };
+}
+function makeObject(typeId: string, x: number, y: number, rotation?: number): MapObject {
+  const e = CATALOG_BY_ID[typeId];
+  return {
+    id: uid("obj"), typeId, x, y, rotation: rotation || 0,
+    w: e ? e.footprint[0] : 1, h: e ? e.footprint[1] : 1,
+    props: { locked: false, trapDC: null, label: "", linkedLevelId: null, linkedObjectId: null },
+  };
+}
+
+/* ---- Cells ------------------------------------------------------------ */
+const inBounds = (level: Level, x: number, y: number): boolean => x >= 0 && y >= 0 && x < level.width && y < level.height;
+const getCell = (level: Level, x: number, y: number): Cell | null => (inBounds(level, x, y) ? level.cells[y][x] : null);
+const cellsEqual = (a: Cell | null, b: Cell | null): boolean => (!a && !b) || (!!a && !!b && a.terrainId === b.terrainId &&
+  a.passable === b.passable && a.difficult === b.difficult && a.note === b.note);
+
+/* ---- Edges ------------------------------------------------------------
+   Edge "n" of cell (x,y) is the line between (x,y-1) and (x,y).
+   Edge "w" of cell (x,y) is the line between (x-1,y) and (x,y).
+   y may equal level.height (for "n") and x may equal level.width (for "w")
+   so the far borders are addressable. level.edges is the saved, sparse list;
+   a per-level lookup index is kept beside it for speed.                    */
+const edgeKey = (x: number, y: number, side: EdgeSide): string => x + "," + y + "," + side;
+const edgeValid = (level: Level, x: number, y: number, side: EdgeSide): boolean => (side === "n"
+  ? x >= 0 && x < level.width && y >= 0 && y <= level.height
+  : side === "w" && x >= 0 && x <= level.width && y >= 0 && y < level.height);
+const edgeIndexes = new WeakMap<Level, Map<string, Edge>>();
+function edgeIndex(level: Level): Map<string, Edge> {
+  let m = edgeIndexes.get(level);
+  if (!m) {
+    m = new Map();
+    for (const e of level.edges) m.set(edgeKey(e.x, e.y, e.side), e);
+    edgeIndexes.set(level, m);
+  }
+  return m;
+}
+const getEdge = (level: Level, x: number, y: number, side: EdgeSide): Edge | null => edgeIndex(level).get(edgeKey(x, y, side)) || null;
+/** Set or clear (edge = null) one edge. Returns the previous edge or null. */
+function setEdge(level: Level, x: number, y: number, side: EdgeSide, edge: EdgeSpec | null): Edge | null {
+  const m = edgeIndex(level), k = edgeKey(x, y, side), prev = m.get(k) || null;
+  if (prev) level.edges.splice(level.edges.indexOf(prev), 1);
+  if (edge && edge.type !== "none") {
+    const e = makeEdge(x, y, side, edge.type, edge.state, edge.variant);
+    level.edges.push(e); m.set(k, e);
+  } else m.delete(k);
+  return prev;
+}
+function makeEdge(x: number, y: number, side: EdgeSide, type: EdgeType, state?: DoorState | null, variant?: string | null): Edge {
+  const isDoor = type === "door";
+  return {
+    x, y, side, type,
+    // An archway has no door to shut, so it is always open. A window type given to a door falls back to a wood door.
+    state: isDoor ? (variant === "archway" ? "open" : DOOR_STATES.includes(state!) ? state! : "closed") : null,
+    variant: isDoor ? (WINDOW_VARIANTS.includes(variant!) ? "wood" : variant || "wood") : type === "window" && typeof variant === "string" && variant && !DOOR_VARIANTS.includes(variant) ? variant : null,
+  };
+}
+const edgesEqual = (a: Edge | null, b: Edge | null): boolean => (!a && !b) || (!!a && !!b && a.type === b.type && a.state === b.state && a.variant === b.variant);
+/** Edge closest to a world point (cell units), or null outside the level. */
+function nearestEdge(level: Level, wx: number, wy: number): NearestEdge | null {
+  const cx = Math.floor(wx), cy = Math.floor(wy);
+  if (cx < -1 || cy < -1 || cx > level.width || cy > level.height) return null;
+  const fx = wx - cx, fy = wy - cy;
+  const cands = ([
+    { x: cx, y: cy, side: "n", dist: fy }, { x: cx, y: cy + 1, side: "n", dist: 1 - fy },
+    { x: cx, y: cy, side: "w", dist: fx }, { x: cx + 1, y: cy, side: "w", dist: 1 - fx },
+  ] as NearestEdge[]).filter((c) => edgeValid(level, c.x, c.y, c.side)).sort((a, b) => a.dist - b.dist);
+  return cands[0] || null;
+}
+
+/* ---- Sight and movement across edges (shared by 2D lighting and the raycaster) ---- */
+const edgeBlocksSight = (e: Edge | null): boolean => !!e && (e.type === "wall" || e.type === "secret" || (e.type === "door" && e.state !== "open" && e.variant !== "portcullis" && e.variant !== "barred"));
+const edgeBlocksMove = (e: Edge | null): boolean => !!e && (e.type !== "door" || e.state !== "open");
+/** Walk a ray (dx,dy normalised) through the grid; returns how far it gets before a sight-blocking edge or empty space. */
+function castRay(level: Level, ox: number, oy: number, dx: number, dy: number, maxDist: number): number {
+  let cx = Math.floor(ox), cy = Math.floor(oy);
+  if (!getCell(level, cx, cy)) return 0;
+  const sx = dx > 0 ? 1 : -1, sy = dy > 0 ? 1 : -1;
+  const tdx = dx !== 0 ? Math.abs(1 / dx) : Infinity, tdy = dy !== 0 ? Math.abs(1 / dy) : Infinity;
+  let tx = dx !== 0 ? (dx > 0 ? cx + 1 - ox : ox - cx) * tdx : Infinity;
+  let ty = dy !== 0 ? (dy > 0 ? cy + 1 - oy : oy - cy) * tdy : Infinity;
+  for (let i = 0; i < 80; i++) {
+    if (tx < ty) {
+      if (tx >= maxDist) return maxDist;
+      if (edgeBlocksSight(getEdge(level, sx > 0 ? cx + 1 : cx, cy, "w")) || !getCell(level, cx + sx, cy)) return tx;
+      cx += sx; tx += tdx;
+    } else {
+      if (ty >= maxDist) return maxDist;
+      if (edgeBlocksSight(getEdge(level, cx, sy > 0 ? cy + 1 : cy, "n")) || !getCell(level, cx, cy + sy)) return ty;
+      cy += sy; ty += tdy;
+    }
+  }
+  return maxDist;
+}
+/** A hash of two integers to a number in [0, 1). Integer arithmetic only, so it gives the same value on every machine. */
+function hash01(i: number, seed: number): number {
+  let h = Math.imul(i | 0, 0x27d4eb2d) ^ Math.imul(seed | 0, 0x165667b1);
+  h = Math.imul(h ^ (h >>> 15), 0x85ebca6b); h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35); h ^= h >>> 16;
+  return (h >>> 0) / 4294967296;
+}
+const FLICKER_OCTAVES: [number, number, number][] = [[3.0, 0.5, 0x1b873593], [6.5, 0.3, 0x2c1b3c6d], [11.0, 0.2, 0x297a2d39]]; // [steps per second, weight, seed]; weights sum to 1
+/**
+ * A smooth, deterministic flicker for a fire-like light. Returns a brightness multiplier in [1 - amount, 1 + amount] for time t in seconds.
+ * Three octaves of value noise, each interpolated with a smoothstep between hashed lattice points. `phase` is any integer; lights with
+ * different phases flicker out of step. Amount 0 gives exactly 1. Uses no random source and no clock, so a frame can be reproduced from t alone.
+ */
+function flicker(t: number, phase: number, amount: number): number {
+  if (!amount) return 1;
+  let v = 0;
+  for (const [freq, weight, seed] of FLICKER_OCTAVES) {
+    const x = t * freq, i = Math.floor(x), f = x - i, k = f * f * (3 - 2 * f), s = seed ^ (phase | 0);
+    v += weight * ((hash01(i, s) * (1 - k) + hash01(i + 1, s) * k) * 2 - 1);
+  }
+  return 1 + amount * Math.max(-1, Math.min(1, v));
+}
+/** The level directly below: highest elevation that is lower than this one. */
+function levelBelow(map: GridMap, level: Level): Level | null {
+  let best: Level | null = null;
+  for (const L of map.levels) if (L !== level && L.elevation < level.elevation && (!best || L.elevation > best.elevation)) best = L;
+  return best;
+}
+/** Find an object anywhere in the map. */
+function locateObject(map: GridMap, id: string): { level: Level; object: MapObject } | null {
+  for (const L of map.levels) { const o = L.objects.find((x) => x.id === id); if (o) return { level: L, object: o }; }
+  return null;
+}
+
+/* ---- Objects ---------------------------------------------------------- */
+/** Occupied size in cells after rotation (w,h are stored unrotated). */
+const effSize = (o: Pick<MapObject, "w" | "h" | "rotation">): [number, number] => ((o.rotation % 180) !== 0 ? [o.h, o.w] : [o.w, o.h]);
+const objectLayer = (o: MapObject): 0 | 1 | 2 => {
+  const e = CATALOG_BY_ID[o.typeId];
+  return !e ? 1 : e.category === "hazard" ? 0 : e.category === "marker" || e.creature ? 2 : 1;
+};
+/** The automatic label for the next creature of a type: its name and one more than the highest closing number among that type
+    on the level (plus any not yet placed, in `more`). It never fills a gap, so two creatures in one fight never share a number. */
+function creatureLabel(level: Level, typeId: string, more?: MapObject[]): string {
+  const e = CATALOG_BY_ID[typeId]; let top = 0;
+  for (const o of level.objects.concat(more || [])) {
+    const n = o.typeId === typeId && /(\d+)\s*$/.exec((o.props && o.props.label) || "");
+    if (n) top = Math.max(top, +n[1]);
+  }
+  return e.name + " " + (top + 1);
+}
+/** True when a label is the automatic form for a creature type: its name, a space and digits. */
+const isAutoLabel = (typeId: string, label: string): boolean => { const e = CATALOG_BY_ID[typeId]; return !!(e && e.creature && new RegExp("^" + e.name + " \\d+$").test(label || "")); };
+const findObject = (level: Level, id: string): MapObject | null => level.objects.find((o) => o.id === id) || null;
+/** Topmost object covering a cell (highest layer, then latest in array). */
+function objectAt(level: Level, cx: number, cy: number): MapObject | null {
+  let best: MapObject | null = null, bestRank = -1;
+  level.objects.forEach((o, i) => {
+    const [w, h] = effSize(o);
+    if (cx >= o.x && cy >= o.y && cx < o.x + w && cy < o.y + h) {
+      const rank = objectLayer(o) * 1e6 + i;
+      if (rank > bestRank) { best = o; bestRank = rank; }
+    }
+  });
+  return best;
+}
+function clampObject(level: Level, o: MapObject): MapObject {
+  const [w, h] = effSize(o);
+  o.x = clamp(o.x, 0, Math.max(0, level.width - w));
+  o.y = clamp(o.y, 0, Math.max(0, level.height - h));
+  return o;
+}
+
+/* ---- Distance (simple 5 ft per step, diagonals count as one step) ------ */
+const feetBetween = (map: GridMap, ax: number, ay: number, bx: number, by: number): number => Math.max(Math.abs(ax - bx), Math.abs(ay - by)) * (map.gridFeetPerCell || GRID_FEET);
+
+/* ---- Measure tool: distance in squares and feet --------------------------
+   One rule today: every square counts the same, diagonals included (the larger
+   of the two side lengths). The rule name is a parameter so that another rule
+   (alternating 5 and 10 feet, or straight-line distance) can be added here
+   later without touching the editor or the drawing code.                    */
+const MEASURE_RULES: Record<string, (dx: number, dy: number) => number> = {
+  everySquare: (dx, dy) => Math.max(dx, dy),
+};
+const DEFAULT_MEASURE_RULE = "everySquare";
+/** Squares between two cells (the number of steps from one to the other). */
+function measureSquares(x0: number, y0: number, x1: number, y1: number, rule?: string): number {
+  const f = MEASURE_RULES[rule!] || MEASURE_RULES[DEFAULT_MEASURE_RULE];
+  return f(Math.abs(x1 - x0), Math.abs(y1 - y0));
+}
+/** Feet for a number of squares. Pass the map's gridFeetPerCell, or leave it out for 5. */
+function measureFeet(squares: number, feetPerCell?: LooseFeet): number {
+  return squares * (Number.isFinite(+feetPerCell) && +feetPerCell > 0 ? +feetPerCell : GRID_FEET);
+}
+/** The cells within r squares of (cx, cy), under the same rule, kept inside a width x height map. Rows run top to bottom. */
+function radiusCells(cx: number, cy: number, r: number, width: number, height: number, rule?: string): { x: number; y: number }[] {
+  const out: { x: number; y: number }[] = [];
+  for (let y = cy - r; y <= cy + r; y++) {
+    for (let x = cx - r; x <= cx + r; x++) {
+      if (x < 0 || y < 0 || x >= width || y >= height) continue;
+      if (measureSquares(cx, cy, x, y, rule) <= r) out.push({ x, y });
+    }
+  }
+  return out;
+}
+
+/* ---- Erase tool: what an erase removes ------------------------------------
+   Pure functions: they list what to remove and never change the level. The
+   editor applies the list through History, so one erase is one undo step.
+   Modes, for a rectangle of cells:
+     all      cells, objects whose anchor (top-left) cell is inside, and edges
+              left with no floor on either side
+     floor    cells, and edges left with no floor on either side
+     walls    every edge inside the rectangle or on its border
+     objects  objects whose anchor cell is inside
+   "Edges inside or on the border" are the n edges at x0..x1, y0..y1+1 and the
+   w edges at x0..x1+1, y0..y1: every edge that touches a cell of the rectangle.
+   An edge with floor on one side stays when floor is erased, because it is
+   still that floor's wall. One with empty space on both sides is removed, so
+   no wall floats in empty space.                                            */
+const ERASE_MODES: EraseMode[] = ["all", "floor", "walls", "objects"];
+const ERASE_EDGE_REACH = 0.2; // a click this close to an edge (in cells) picks the edge
+const eraseNothing = (): EraseTargets => ({ cells: [], edges: [], objects: [] });
+/** What an erase of a rectangle of cells removes: { cells: [{x,y}], edges: [{x,y,side}], objects: [ids] }. Only things that exist are listed. */
+function eraseTargets(level: Level, rect: { x0: number; y0: number; x1: number; y1: number }, mode: EraseMode): EraseTargets {
+  const out = eraseNothing();
+  if (!level || !rect) return out;
+  if (!ERASE_MODES.includes(mode)) mode = "all";
+  const x0 = Math.max(0, Math.min(rect.x0, rect.x1)), x1 = Math.min(level.width - 1, Math.max(rect.x0, rect.x1));
+  const y0 = Math.max(0, Math.min(rect.y0, rect.y1)), y1 = Math.min(level.height - 1, Math.max(rect.y0, rect.y1));
+  if (!(x0 <= x1 && y0 <= y1)) return out;
+  const inRect = (x: number, y: number) => x >= x0 && x <= x1 && y >= y0 && y <= y1;
+  const takeCells = mode === "all" || mode === "floor";
+  if (takeCells) for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) if (level.cells[y][x]) out.cells.push({ x, y });
+  if (mode !== "objects") {
+    const floorAfter = (x: number, y: number) => !!getCell(level, x, y) && !(takeCells && inRect(x, y));
+    const touches = (e: Edge) => (e.side === "n" ? e.x >= x0 && e.x <= x1 && e.y >= y0 && e.y <= y1 + 1 : e.x >= x0 && e.x <= x1 + 1 && e.y >= y0 && e.y <= y1);
+    for (const e of level.edges) {
+      if (!touches(e)) continue;
+      if (mode === "walls") { out.edges.push({ x: e.x, y: e.y, side: e.side }); continue; }
+      const [ax, ay] = e.side === "n" ? [e.x, e.y - 1] : [e.x - 1, e.y]; // the cell on the other side from (e.x, e.y)
+      if (!floorAfter(ax, ay) && !floorAfter(e.x, e.y)) out.edges.push({ x: e.x, y: e.y, side: e.side });
+    }
+    out.edges.sort((a, b) => a.y - b.y || a.x - b.x || (a.side < b.side ? -1 : a.side > b.side ? 1 : 0));
+  }
+  if (mode === "all" || mode === "objects") for (const o of level.objects) if (inRect(o.x, o.y)) out.objects.push(o.id);
+  return out;
+}
+/**
+ * What one click of the Erase tool removes: the topmost thing under the pointer. hit = { wx, wy } is the pointer in cell units
+ * (3.5, 3.5 is the middle of cell 3, 3). An object comes first, then the closest wall, door, window or secret door within
+ * ERASE_EDGE_REACH of the pointer, then the floor. Removing a floor cell follows the "floor" rule, so a wall that would be
+ * left in empty space goes with it.
+ */
+function eraseTargetAt(level: Level, hit: { wx: number; wy: number }): EraseTargets {
+  if (!level || !hit || !Number.isFinite(hit.wx) || !Number.isFinite(hit.wy)) return eraseNothing();
+  const x = Math.floor(hit.wx), y = Math.floor(hit.wy), fx = hit.wx - x, fy = hit.wy - y;
+  const o = inBounds(level, x, y) ? objectAt(level, x, y) : null;
+  if (o) return { cells: [], edges: [], objects: [o.id] };
+  const near = ([
+    { x, y, side: "n", dist: fy }, { x, y: y + 1, side: "n", dist: 1 - fy },
+    { x, y, side: "w", dist: fx }, { x: x + 1, y, side: "w", dist: 1 - fx },
+  ] as NearestEdge[]).filter((c) => c.dist <= ERASE_EDGE_REACH && edgeValid(level, c.x, c.y, c.side) && getEdge(level, c.x, c.y, c.side)).sort((a, b) => a.dist - b.dist);
+  if (near.length) return { cells: [], edges: [{ x: near[0].x, y: near[0].y, side: near[0].side }], objects: [] };
+  if (getCell(level, x, y)) return eraseTargets(level, { x0: x, y0: y, x1: x, y1: y }, "floor");
+  return eraseNothing();
+}
+const eraseIsEmpty = (t: EraseTargets | null | undefined): boolean => !t || (!t.cells.length && !t.edges.length && !t.objects.length);
+
+/* ---- canonical(): one function defines the saved shape -----------------
+   Used by serialize() (in-memory map to plain JSON) and by migrate() (after
+   version upgrades). It fills defaults, drops invalid entries and fixes key
+   order, so save -> load -> save is byte-identical.                        */
+function canonical(m: LooseSave, warnings?: string[]): GridMap {
+  const warn = (msg: string) => { if (warnings) warnings.push(msg); };
+  const str = <D extends string | null>(v: unknown, d: D): string | D => (typeof v === "string" ? v : d);
+  const int = (v: LooseSave, d: number): number => (Number.isFinite(+v) && v !== null && v !== "" ? Math.round(+v) : d);
+  const numOrNull = (v: LooseSave): number | null => (v === null || v === undefined || v === "" || !Number.isFinite(+v) ? null : +v);
+  if (m.settingId && !SETTING_BY_ID[m.settingId]) warn('Unknown setting "' + m.settingId + '", using Dungeon.');
+  const out: GridMap = {
+    schemaVersion: SCHEMA_VERSION,
+    id: str(m.id, "") || uid("map"),
+    name: str(m.name, "") || "Untitled map",
+    settingId: SETTING_BY_ID[m.settingId] ? m.settingId : SETTINGS[0].settingId,
+    gridFeetPerCell: Number.isFinite(+m.gridFeetPerCell) && +m.gridFeetPerCell > 0 ? +m.gridFeetPerCell : GRID_FEET,
+    seed: typeof m.seed === "string" && m.seed ? m.seed : null,
+    levels: [],
+  };
+  const seenIds = new Set();
+  const freshId = (id: unknown, prefix: string): string => {
+    let v = str(id, "");
+    if (!v || seenIds.has(v)) v = uid(prefix);
+    seenIds.add(v); return v;
+  };
+  const levels = Array.isArray(m.levels) && m.levels.length ? m.levels : [makeLevel({ name: getSetting(out.settingId).firstLevelName })];
+  for (const L of levels) {
+    const width = clamp(int(L.width, DEFAULT_SIZE), 1, MAX_SIZE), height = clamp(int(L.height, DEFAULT_SIZE), 1, MAX_SIZE);
+    const level: Level = {
+      id: freshId(L.id, "lvl"), name: str(L.name, "") || "Level", elevation: Number.isFinite(+L.elevation) ? +L.elevation : 0,
+      width, height, cells: [], edges: [], objects: [],
+      lighting: {
+        ambient: numOrNull(L.lighting && L.lighting.ambient),
+        fogColor: L.lighting && typeof L.lighting.fogColor === "string" ? L.lighting.fogColor : null,
+        fogDensity: numOrNull(L.lighting && L.lighting.fogDensity),
+        openSky: L.lighting && typeof L.lighting.openSky === "boolean" ? L.lighting.openSky : null,
+      },
+    };
+    for (let y = 0; y < height; y++) {
+      const src = Array.isArray(L.cells) && Array.isArray(L.cells[y]) ? L.cells[y] : [];
+      const row: (Cell | null)[] = [];
+      for (let x = 0; x < width; x++) {
+        const c = src[x];
+        if (!c || typeof c !== "object" || typeof c.terrainId !== "string") { row.push(null); continue; }
+        const t = TERRAIN_BY_ID[c.terrainId] || { passable: true, difficult: false };
+        row.push({
+          terrainId: c.terrainId,
+          passable: typeof c.passable === "boolean" ? c.passable : t.passable,
+          difficult: typeof c.difficult === "boolean" ? c.difficult : t.difficult,
+          note: str(c.note, ""),
+        });
+      }
+      level.cells.push(row);
+    }
+    const edgeSeen = new Map<string, Edge>();
+    for (const e of Array.isArray(L.edges) ? L.edges : []) {
+      if (!e || !EDGE_TYPES.includes(e.type)) continue; // "none" and unknown types are simply absent
+      const x = int(e.x, -1), y = int(e.y, -1);
+      if (!edgeValid(level, x, y, e.side)) { warn("Dropped an edge outside the level."); continue; }
+      edgeSeen.set(edgeKey(x, y, e.side), makeEdge(x, y, e.side, e.type, e.state, str(e.variant, null)));
+    }
+    level.edges = [...edgeSeen.values()].sort((a, b) => a.y - b.y || a.x - b.x || (a.side < b.side ? -1 : a.side > b.side ? 1 : 0));
+    for (const o of Array.isArray(L.objects) ? L.objects : []) {
+      if (!o || typeof o.typeId !== "string") continue;
+      const ce = CATALOG_BY_ID[o.typeId];
+      if (!ce) warn('Unknown object type "' + o.typeId + '" kept as a placeholder.');
+      const p = o.props && typeof o.props === "object" ? o.props : {};
+      const obj: MapObject = {
+        id: freshId(o.id, "obj"), typeId: o.typeId,
+        x: int(o.x, 0), y: int(o.y, 0),
+        rotation: ((Math.round(int(o.rotation, 0) / 90) * 90) % 360 + 360) % 360,
+        w: clamp(int(o.w, ce ? ce.footprint[0] : 1), 1, 20), h: clamp(int(o.h, ce ? ce.footprint[1] : 1), 1, 20),
+        props: Object.assign({ // known keys first, then any extra keys kept for forward compatibility
+          locked: !!p.locked, trapDC: numOrNull(p.trapDC), label: str(p.label, ""),
+          linkedLevelId: str(p.linkedLevelId, null), linkedObjectId: str(p.linkedObjectId, null),
+        }, Object.fromEntries(Object.entries(p).filter(([k]) => !["locked", "trapDC", "label", "linkedLevelId", "linkedObjectId"].includes(k)))),
+      };
+      level.objects.push(clampObject(level, obj));
+    }
+    out.levels.push(level);
+  }
+  return out;
+}
+
+/** In-memory map -> plain canonical object ready for JSON.stringify. */
+const serialize = (map: GridMap): GridMap => canonical(map);
+
+/* ---- migrate(): keeps older saves loading ------------------------------
+   MIGRATIONS[n] upgrades a raw save from schema n to n + 1. Add one entry
+   per schema bump; never edit an old one.                                 */
+const MIGRATIONS: Record<number, (m: LooseOldSave) => LooseOldSave> = {
+  // v0 = unversioned pre-release drafts: a single `level`, doors with a boolean `open`.
+  0: (m) => {
+    if (!Array.isArray(m.levels) && m.level) { m.levels = [m.level]; delete m.level; }
+    for (const L of m.levels || []) {
+      for (const e of L.edges || []) {
+        if (e && e.type === "door" && e.state == null) e.state = e.open ? "open" : "closed";
+        if (e) delete e.open;
+      }
+    }
+    if (m.gridFeetPerCell == null) m.gridFeetPerCell = GRID_FEET;
+    return m;
+  },
+  // v1 -> v2: maps remember the seed of their generated layout (hand-built maps have none),
+  // and each level can say whether it is open to the sky in first person.
+  1: (m) => {
+    if (m.seed === undefined) m.seed = null;
+    for (const L of m.levels || []) { L.lighting = L.lighting || {}; if (L.lighting.openSky === undefined) L.lighting.openSky = null; }
+    return m;
+  },
+};
+function migrate(raw: unknown, warnings?: string[]): GridMap {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) throw new Error("This file is not a map: expected a JSON object.");
+  let m: LooseOldSave = clone(raw);
+  let v = Number.isInteger(m.schemaVersion) ? m.schemaVersion : 0;
+  if (v > SCHEMA_VERSION) throw new Error("This map uses schema v" + v + ", but this build only understands up to v" + SCHEMA_VERSION + ". Open it in a newer build.");
+  if (v === 0 && !m.levels && !m.level) throw new Error("This file is not a map: it has no levels.");
+  while (v < SCHEMA_VERSION) {
+    m = MIGRATIONS[v](m); v += 1; m.schemaVersion = v;
+    if (warnings) warnings.push("Upgraded save from schema v" + (v - 1) + " to v" + v + ".");
+  }
+  return canonical(m, warnings);
+}
+
+/** A copy of a level that is safe to show players: no concealed traps or DM markers (catalog dmOnly),
+    no DM labels or cell notes, and secret doors drawn as plain wall. Creatures are left out unless opts.creatures is true; a kept
+    creature keeps its automatic label ("Goblin 3"), and a label the DM wrote is cut to its closing number. Never changes the level it is given. */
+function playerView(level: Level, opts?: { creatures?: boolean }): Level {
+  const objects: MapObject[] = [], keep = !!(opts && opts.creatures);
+  for (const o of level.objects) {
+    const ce = CATALOG_BY_ID[o.typeId];
+    if (ce && (ce.dmOnly || (ce.creature && !keep))) continue;
+    let label = "";
+    if (ce && ce.creature) {
+      const s = (o.props && o.props.label) || "", n = /(\d+)\s*$/.exec(s);
+      label = isAutoLabel(o.typeId, s) ? s : n ? n[1] : "";
+    }
+    objects.push(Object.assign({}, o, { props: Object.assign({}, o.props, { label }) }));
+  }
+  const edges = level.edges.map((e) => (e.type === "secret" ? makeEdge(e.x, e.y, e.side, "wall") : Object.assign({}, e)));
+  const cells = level.cells.map((row) => row.map((c) => (c ? Object.assign({}, c, { note: "" }) : c)));
+  return Object.assign({}, level, { cells, edges, objects });
+}
+
+/** Round-trip check: serialize -> JSON -> migrate -> serialize must be identical. */
+function roundTripOk(map: GridMap): boolean {
+  const a = JSON.stringify(serialize(map));
+  const b = JSON.stringify(serialize(migrate(JSON.parse(a))));
+  return a === b;
+}
+
+const Model = {
+  SCHEMA_VERSION, GRID_FEET, TERRAINS, TERRAIN_BY_ID, SETTINGS, SETTING_BY_ID, CATALOG, CATALOG_BY_ID, CATEGORIES,
+  getSetting, catalogFor, makeCell, makeLevel, makeMap, makeObject, inBounds, getCell, getEdge, setEdge,
+  nearestEdge, edgeValid, effSize, objectAt, findObject, clampObject, feetBetween, measureSquares, measureFeet, radiusCells, ERASE_MODES, eraseTargets, eraseTargetAt, eraseIsEmpty, canonical, serialize, migrate, roundTripOk,
+  edgeBlocksSight, edgeBlocksMove, castRay, flicker, levelBelow, locateObject, isConnector, COUNTERPART, playerView, creatureLabel, isAutoLabel,
+};
+
+export { canonical, castRay, CATALOG, CATALOG_BY_ID, catalogFor, CATEGORIES, cellsEqual, clamp, clampObject, clone, COUNTERPART, creatureLabel, DEFAULT_SIZE, DOOR_STATES, DOOR_VARIANTS, EDGE_TYPES, edgeBlocksMove, edgeBlocksSight, edgeKey, edgesEqual, edgeValid, effSize, ERASE_MODES, eraseIsEmpty, eraseTargetAt, eraseTargets, feetBetween, findObject, flicker, getCell, getEdge, getSetting, GRID_FEET, inBounds, isAutoLabel, isConnector, levelBelow, locateObject, makeCell, makeEdge, makeLevel, makeMap, makeObject, MAX_SIZE, measureFeet, measureSquares, migrate, Model, nearestEdge, objectAt, objectLayer, playerView, radiusCells, roundTripOk, SCHEMA_VERSION, serialize, setEdge, SETTING_BY_ID, SETTING_GROUPS, SETTINGS, TERRAIN_BY_ID, TERRAINS, uid, VOID_BRUSH, WINDOW_VARIANTS };

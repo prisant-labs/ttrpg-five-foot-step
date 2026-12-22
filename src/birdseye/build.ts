@@ -1,0 +1,98 @@
+// Building a level and loading a map.
+// Part of the Bird's-eye page (src/birdseye/). Lifted from the one-script page prototypes/spike3d/index.html in R1.8 BE1; its code is the same apart from the import and export lines, the shared context S and the lines that S replaces.
+import * as THREE from "three";
+import { S } from "./context.js";
+import { $ } from "./page.js";
+import { BLOCKS, C, CONNECTORS, FT, HAZARDS, HAZ_TINT, LIGHTS, SETTINGS, T, TALL, TERRAIN, WALL_H } from "./data.js";
+import { scene } from "./renderer.js";
+import { GEO } from "./geometry.js";
+import { FLOOR_KIND, RIPPLE_IDS, mat, mix, moving, tex } from "./materials.js";
+import { PROPS, kit } from "./models.js";
+import { cellOf, effSize } from "./worldstate.js";
+import { BAKE_GAIN, BAKE_GAINS, EMBERS, FLOATING, SMOKE, bakeLight, buildAO, buildParticles } from "./effects.js";
+import { LEAN_TALL, WALL_CELLS, batchProps, buildStand, creatureInfo, creatureProp, setCreatures } from "./standees.js";
+
+export function buildLevel(map?: Loose, L?: Loose, set?: Loose) {
+  const flames: Loose = []; S.flameSink = flames;
+  const g = new THREE.Group(), w = L.width, h = L.height, nav = { w, h, floor: new Uint8Array(w * h), solid: new Uint8Array(w * h), tall: new Float32Array(w * h), bn: new Uint8Array(w * (h + 1)), bw: new Uint8Array((w + 1) * h), conn: new Map(), hazard: new Map() };
+  const open = L.lighting && L.lighting.openSky != null ? L.lighting.openSky : !!set.sky;
+  // floors: one merged mesh per terrain, uv from world position so textures tile across cells
+  const byT: Dict = {}, ceilP = [];
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const c = L.cells[y][x]; if (!c) continue; nav.floor[y * w + x] = 1; (byT[c.terrainId] = byT[c.terrainId] || []).push(x, y); ceilP.push(x, y); }
+  const quads = (list?: Loose, yy?: Loose, up?: Loose) => { const pos = [], uv = [], nor = []; for (let i = 0; i < list.length; i += 2) { const x = list[i], z = list[i + 1], v = up ? [[x, z], [x, z + 1], [x + 1, z + 1], [x, z], [x + 1, z + 1], [x + 1, z]] : [[x, z], [x + 1, z + 1], [x, z + 1], [x, z], [x + 1, z], [x + 1, z + 1]]; for (const [a, b] of v) { pos.push(a, yy, b); uv.push(a / 2, b / 2); nor.push(0, up ? 1 : -1, 0); } } const geo = new THREE.BufferGeometry(); geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2)); geo.setAttribute("normal", new THREE.Float32BufferAttribute(nor, 3)); return geo; };
+  for (const t of Object.keys(byT)) { const col = TERRAIN[t] || "#b04fb0", water = t === "water"; const m = new THREE.MeshStandardMaterial({ map: tex(FLOOR_KIND[t] || "noise", col, mix(col, "#000000", 0.38)), roughness: water ? 0.25 : 0.95, metalness: water ? 0.2 : 0, side: THREE.DoubleSide }); if (RIPPLE_IDS.has(t)) moving(m, t); const me = new THREE.Mesh(quads(byT[t], water ? -0.04 : 0, true), m); me.receiveShadow = true; me.userData.terrain = t; g.add(me); } // water, shallows and swamp move (RIPPLE); only water sits lower
+  let ceiling = null;
+  if (!open) { ceiling = new THREE.Mesh(quads(ceilP, WALL_H, false), new THREE.MeshStandardMaterial({ map: tex("noise", set.wall[1], "#111111"), roughness: 1 })); ceiling.receiveShadow = true; g.add(ceiling); }
+  // edges: explicit ones from the file, plus an implicit wall wherever floor meets empty space
+  const edges = new Map(), ek = (x?: Loose, y?: Loose, s?: Loose) => x + "," + y + "," + s;
+  for (const e of L.edges) edges.set(ek(e.x, e.y, e.side), e);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { if (!L.cells[y][x]) continue; for (const [nx, ny, ex, ey, s] of [[x, y - 1, x, y, "n"], [x, y + 1, x, y + 1, "n"], [x - 1, y, x, y, "w"], [x + 1, y, x + 1, y, "w"]]) if (!cellOf(L, nx, ny) && !edges.has(ek(ex, ey, s))) edges.set(ek(ex, ey, s), { x: ex, y: ey, side: s, type: "wall", implicit: true }); }
+  const segs: Loose = [], glass: Loose = [], doors = new Map();
+  // a piece of wall along an edge: from a to b along it, from y0 to y1 up
+  const piece = (e?: Loose, a?: Loose, b?: Loose, y0?: Loose, y1?: Loose, list?: Loose) => (list || segs).push(e.side === "n" ? [e.x + (a + b) / 2, (y0 + y1) / 2, e.y, b - a, y1 - y0, T] : [e.x, (y0 + y1) / 2, e.y + (a + b) / 2, T, y1 - y0, b - a]);
+  const wallMat = new THREE.MeshStandardMaterial({ map: tex(map.settingId === "town" || map.settingId === "village" ? "timber" : "blocks", set.wall[0], set.wall[1], 1, 1.8), roughness: 0.95 });
+  for (const e of edges.values()) {
+    const blockIdx = () => { if (e.side === "n") nav.bn[e.y * w + e.x] = 1; else nav.bw[e.y * (w + 1) + e.x] = 1; };
+    if (e.type === "wall" || e.type === "secret") { piece(e, -T / 2, 1 + T / 2, 0, WALL_H); blockIdx(); }
+    else if (e.type === "window") { piece(e, -T / 2, 1 + T / 2, 0, 0.75); piece(e, -T / 2, 1 + T / 2, 1.4, WALL_H); piece(e, -T / 2, 0.12, 0.75, 1.4); piece(e, 0.88, 1 + T / 2, 0.75, 1.4); piece(e, 0.12, 0.88, 0.75, 1.4, glass); blockIdx(); }
+    else if (e.type === "door") {
+      const DH = 1.5; piece(e, -T / 2, 0.12, 0, WALL_H); piece(e, 0.88, 1 + T / 2, 0, WALL_H); piece(e, 0.12, 0.88, DH, WALL_H);
+      if (e.variant === "archway") continue; // an archway is always open (the model keeps its state open): an opening framed by the wall, with no leaf, no doors entry and no prompt
+      const frame = new THREE.Group(); frame.position.set(e.x, 0, e.y); if (e.side === "w") frame.rotation.y = -Math.PI / 2;
+      const pivot = new THREE.Group(), port = e.variant === "portcullis"; pivot.position.set(port ? 0.5 : 0.12, 0, 0); frame.add(pivot);
+      if (port) { const k = kit(pivot); for (let i = -2; i <= 2; i++) k.cyl(i * 0.16, 0, 0, 0.025, DH, C.iron); for (const yy of [0.25, 0.8, 1.3]) k.box(-0.38, yy, -0.02, 0.76, 0.04, 0.04, C.iron); }
+      else { const col = e.variant === "iron" ? C.metal : new THREE.Color(set.door).getHex(), k = kit(pivot); k.box(0, 0, -0.035, e.variant === "double" ? 0.37 : 0.76, DH, 0.07, col); k.ball(e.variant === "double" ? 0.3 : 0.66, 0.75, 0.06, 0.035, C.gold); if (e.state === "locked") k.box(0.3, 0.6, 0.035, 0.16, 0.2, 0.03, C.gold);
+        if (e.variant === "double") { const p2 = new THREE.Group(); p2.position.set(0.88, 0, 0); frame.add(p2); const k2 = kit(p2); k2.box(-0.37, 0, -0.035, 0.37, DH, 0.07, col); pivot.userData.twin = p2; } }
+      g.add(frame);
+      const d = { e, pivot, port, open: e.state === "open" ? 1 : 0, target: e.state === "open" ? 1 : 0, idx: e.side === "n" ? e.y * w + e.x : e.y * (w + 1) + e.x };
+      doors.set(ek(e.x, e.y, e.side), d); if (!d.target) blockIdx();
+    }
+  }
+  const inst = (list?: Loose, m?: Loose, cast?: Loose) => { if (!list.length) return; const im = new THREE.InstancedMesh(GEO.box, m, list.length), o3 = new THREE.Object3D(); list.forEach((s?: Loose, i?: Loose) => { o3.position.set(s[0], s[1], s[2]); o3.scale.set(s[3], s[4], s[5]); o3.updateMatrix(); im.setMatrixAt(i, o3.matrix); }); im.castShadow = cast; im.receiveShadow = true; g.add(im); };
+  inst(segs, wallMat, true); inst(glass, mat(0xbfe3f7, { opacity: 0.28 }), false);
+  // props
+  const lights = [], emit = [], props = [], crList = [];
+  for (const o of L.objects) {
+    const [ew, eh] = effSize(o), outer = new THREE.Group(), inner = new THREE.Group();
+    outer.position.set(o.x + ew / 2, 0, o.y + eh / 2); outer.rotation.y = -o.rotation * Math.PI / 180; inner.position.set(-o.w / 2, 0, -o.h / 2); outer.add(inner); g.add(outer); props.push(outer);
+    const cInfo = creatureInfo && creatureInfo.get(o.typeId); if (cInfo) crList.push(o);
+    (cInfo ? (k?: Loose) => creatureProp(k, o, cInfo) : PROPS[o.typeId] || ((k?: Loose, w?: Loose, h?: Loose) => { const t = TALL[o.typeId]; if (t) k.box(0.14, 0, 0.14, w - 0.28, Math.max(0.15, t * 1.5), h - 0.28, HAZARDS.has(o.typeId) ? (HAZ_TINT[o.typeId] || 0xc4503c) : 0xb09c80); else k.box(0.08, 0, 0.08, w - 0.16, 0.03, h - 0.16, HAZARDS.has(o.typeId) ? (HAZ_TINT[o.typeId] || 0xc4503c) : 0xa89f8c); }))(kit(inner), o.w, o.h);
+    const tallH = cInfo ? 0 : LEAN_TALL[o.typeId] || (HAZARDS.has(o.typeId) || CONNECTORS.has(o.typeId) || FLOATING.has(o.typeId) ? 0 : (TALL[o.typeId] || 0) * WALL_CELLS); // how high a prop stands, for the creature standees' lean (a standee never leans into a tall prop behind it)
+    for (let y = o.y; y < o.y + eh; y++) for (let x = o.x; x < o.x + ew; x++) { if (!cellOf(L, x, y)) continue; const i = y * w + x; if (tallH >= 0.5 && tallH > nav.tall[i]) nav.tall[i] = tallH; if (BLOCKS.has(o.typeId)) nav.solid[i] = 1; if (CONNECTORS.has(o.typeId)) nav.conn.set(i, o); if (HAZARDS.has(o.typeId)) nav.hazard.set(i, o); }
+    const li = LIGHTS[o.typeId]; if (li) lights.push({ x: o.x + ew / 2, y: li[2], z: o.y + eh / 2, r: li[0], color: li[1], seed: lights.length * 1.7 });
+    const em = EMBERS[o.typeId]; if (em) emit.push({ x: o.x + ew / 2, y: em[0], z: o.y + eh / 2, n: em[1], smoke: SMOKE[o.typeId] || 0 });
+  }
+  const { near, tiles } = batchProps(g, props, flames, lights);
+  const stand = buildStand(g, crList); // creature standees (#37): the tiles above are built first, so the batching sees only the fallback pawns (a type with a picture adds no prop part, and the base discs are not batched)
+  const ao = buildAO(L, edges); g.add(ao);
+  const bakeT0 = performance.now(), bake: Loose = bakeLight(L, edges), floorMats = [];
+  for (const c of g.children as Loose[]) if (c.userData.terrain) { floorMats.push(c.material); c.material.userData.bakeGain = BAKE_GAINS[c.userData.terrain] || BAKE_GAIN; if (bake) { const p = c.geometry.attributes.position, uv1 = new Float32Array(p.count * 2); for (let i = 0; i < p.count; i++) { uv1[i * 2] = p.getX(i) / w; uv1[i * 2 + 1] = p.getZ(i) / h; } c.geometry.setAttribute("uv1", new THREE.BufferAttribute(uv1, 2)); } }
+  if (bake) bake.buildMs = performance.now() - bakeT0;
+  const parts = buildParticles(emit, lights); if (parts) g.add(parts.group);
+  // What the lift (#100) raises, all direct children of the level group, standing on its floor at y = 0. With the walls: the wall and window
+  // pieces, the door frames and the soft shadow up the walls. With the objects: every prop (batched or not) and the particles. Floors, the
+  // ceiling and the soft shadows on the floor stay put: they are the plan.
+  const rise: Loose = { walls: [], props: [] }, propSet = new Set(props);
+  for (const c of g.children as Loose[]) {
+    if (c.userData.terrain || c === ceiling) continue;
+    if (c === ao) { for (const m of ao.children as Loose[]) if (m.userData.aoWall) rise.walls.push(m); continue; }
+    if (c.isInstancedMesh ? c.material === wallMat || c.material.opacity < 1 : !propSet.has(c) && !(parts && c === parts.group)) rise.walls.push(c); else rise.props.push(c);
+  }
+  return { L, group: g, ceiling, nav, doors, lights, open, baseY: L.elevation * FT, flames, ao, parts, near, tiles, bake, floorMats, rise, stand, wallMat };
+}
+export function loadMap(map?: Loose, creatures?: Loose) {
+  S.resetDiorama();
+  if (S.lifting) S.endLift(); // a map loaded while the lift plays (Load map JSON): the new map shows as it always did
+  if (S.world) { for (const lv of S.world.levels) if (lv.bake) lv.bake.tex.dispose(); scene.remove(S.world.root); }
+  setCreatures(creatures); // the creature types handed over with this map, or none (a map from Load map JSON or a sample)
+  const set = SETTINGS[map.settingId] || SETTINGS.dungeon, root = new THREE.Group();
+  const levels = map.levels.map((L?: Loose) => buildLevel(map, L, set));
+  levels.forEach((lv?: Loose) => root.add(lv.group));
+  scene.add(root);
+  S.world = { map, set, root, levels };
+  S.state.level = Math.max(0, map.levels.findIndex((L?: Loose) => L.objects.some((o?: Loose) => o.typeId === "player_start")));
+  const L = map.levels[S.state.level]; S.state.target.set(L.width / 2, 0, L.height / 2); S.state.dist = Math.max(L.width, L.height) * 1.15;
+  $("levels").replaceChildren(...map.levels.map((lv?: Loose, i?: Loose) => { const b = document.createElement("button"); b.type = "button"; b.textContent = lv.name; b.onclick = () => S.onLevel(i); return b; }));
+  $("card").hidden = true; document.title = map.name + " · Five Foot Step 3D";
+  S.setMode("over");
+}

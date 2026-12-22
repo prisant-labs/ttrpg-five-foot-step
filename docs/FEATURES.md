@@ -18,7 +18,7 @@ This document says what Five Foot Step does today, for a reader who has not used
 
 Five Foot Step is a battle map editor for a tabletop game master. You draw a map on a grid of 5 ft squares, or generate one from a seed. Then you walk through it at eye level.
 
-The product is the **phase 1 editor**. It is one HTML file with no install and no network requests. All art is drawn in code. A second app, the **phase 2 app**, is a paused rebuild that does much less.
+The product is the **phase 1 editor**. It is a static web page with no install and no network requests once loaded. It needs the website or a local server: saving the page to your computer and opening it from there no longer works. All art is drawn in code. A second app, the **phase 2 app**, is a paused rebuild that does much less.
 
 ## What you can do
 
@@ -81,7 +81,7 @@ These shipped in release v0.6.0 on 2026-12-15. Each is described in Part 2.
 - It has no true-scale printing yet. That is backlog row 2, [#33 (true-scale print with page tiling)](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/33).
 - A share link works only for a generated map. A hand-drawn map shares as a file. That is [#81 (share any map as a link)](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/81).
 - You cannot save your own prebuilts. That is [#43 (region select and your own prebuilts)](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/43).
-- Nothing has been tried by a person with a real mouse and graphics card. All checks so far are scripted.
+- The owner has tried and used the editor quite a bit (2026-12-19). The checks agents run are scripted, headless and drawn in software, and a change an agent makes has not been tried by a person until the owner tries it.
 
 ---
 
@@ -505,7 +505,7 @@ The map stays live while you walk. If an edit, undo or redo removes the level yo
 
 ## 12. Bird's-eye: the 3D view
 
-Bird's-eye shows the current map in a three.js viewer, inside the editor where the map was. It needs the website, because the editor hands the map over through the site's browser storage. From a local file, the editor says so and does not open it.
+Bird's-eye shows the current map in a three.js viewer, inside the editor where the map was. It needs the website, because the editor hands the map over through the site's browser storage. The editor does not open from a local file, so use the website or a local server.
 
 ### What it shows
 
@@ -553,6 +553,8 @@ If the browser cannot download, the editor shows the map as text to copy.
 The editor writes the map to the browser's storage a moment after each edit. It does not restore that copy by itself. You bring it back with "Continue" in the Pick a setting dialog.
 
 A map that was just created or opened is not autosaved until you edit it.
+
+If the browser's storage is full or blocked, autosave cannot work. The editor shows a banner once, and the status bar says "Unsaved changes, autosave is not working" until it works again. Save the map to a file to keep your changes.
 
 ### Open
 
@@ -612,7 +614,7 @@ The Share dialog offers up to three ways.
 - A generated map that was edited still gets a link, but the link opens the original layout without the edits.
 - When no set of choices reproduces the map, the dialog offers no link and says why.
 - A link made by an older generator opens with a warning that the map may differ.
-- When the editor runs from a local file, the link points at the public site.
+- When the editor runs from a local file (the old one-file copy; the current editor does not open from disk), the link points at the public site.
 - A link opened in a tab that already holds a map asks before replacing it.
 
 ### The self-check
@@ -703,9 +705,9 @@ No limit on the number of levels was found in the code.
 
 ## 17. The phase 2 app
 
-The phase 2 app is a rebuild on Vite, React, TypeScript, PixiJS and React Three Fiber. It is paused by decision D4 (phase 1 first) in [TRANSITION.md](TRANSITION.md). It still builds and passes its tests. It is not published: `/next/` on the website is a short page that sends visitors to the editor.
+The phase 2 app is a rebuild on Vite, React, TypeScript, PixiJS and React Three Fiber. It was paused by decision D4 (phase 1 first) in [TRANSITION.md](TRANSITION.md). Status note, 2026-12-21: the app was retired and deleted in R1.3 F4 (delete the React app), so it no longer builds or runs, and the table below describes what it had. It was never published: `/next/` on the website is a short page that sends visitors to the editor.
 
-It shares the phase 1 editor's data core, so it reads and writes the same save files and runs the same generators.
+It shared the phase 1 editor's data core, so it read and wrote the same save files and ran the same generators.
 
 | It has | It does not have |
 |---|---|
@@ -721,7 +723,7 @@ The right-hand column comes from "Not ported yet" in [ROADMAP.md](ROADMAP.md).
 ## 18. Prototypes
 
 - **Style Lab.** One sample map drawn in six looks. The Painted style came from it. It is kept for reference.
-- **3D Spike.** The three.js viewer that Bird's-eye uses. It can also run on its own and load a saved map.
+- **Bird's-eye.** The three.js viewer, first built as the 3D Spike. It is part of the editor build and can also run on its own at `birdseye/index.html` and load a saved map.
 
 ## 19. Planned work that is not built
 
@@ -742,8 +744,8 @@ The backlog in [BACKLOG.md](BACKLOG.md) holds the order. These are the rows clos
 
 **Checked against the code on 2026-12-14 (high confidence):**
 
-- The tool table, the Map view's key handler, the storage keys and the limits. Each was read in `legacy/03-editor.js`, `legacy/07-ui.js`, `legacy/08-io.js` and `legacy/05-raycaster.js`.
-- The content totals, the generator names and their level choices, and the sample maps. They were counted by loading `src/core/gridwalk-core.js`. The totals, the nine new settings and the generator table were counted again on 2026-12-15 at `f29fe5c`.
+- The tool table, the Map view's key handler, the storage keys and the limits. Each was read in `src/editor/editor.ts` (was `legacy/03-editor.js`), `src/editor/ui.ts` (was `legacy/07-ui.js`), `src/editor/io.ts` (was `legacy/08-io.js`) and `src/editor/raycaster.ts` (was `legacy/05-raycaster.js`).
+- The content totals, the generator names and their level choices, and the sample maps. They were counted by loading the core (then entered through `src/core/gridwalk-core.js`, now `src/core/index.ts`). The totals, the nine new settings and the generator table were counted again on 2026-12-15 at `f29fe5c`.
 - The 13 self-check items and the Bird's-eye keys.
 - Which objects have a Bird's-eye model. The viewer's model table was compared with the catalog. Every entry has one except doors, which are wall edges, the creatures, and the four Sewers pump house objects.
 

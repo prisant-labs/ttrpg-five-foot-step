@@ -1,0 +1,2007 @@
+import { CATALOG, CATALOG_BY_ID, CATEGORIES, COUNTERPART, DEFAULT_SIZE, DOOR_STATES, DOOR_VARIANTS, EDGE_TYPES, GRID_FEET, MAX_SIZE, SETTINGS, SETTING_GROUPS, TERRAINS, TERRAIN_BY_ID, VOID_BRUSH, catalogFor, clamp, clampObject, edgeKey, feetBetween, findObject, getCell, getEdge, getSetting, isConnector, levelBelow, locateObject, makeCell, makeMap, makeObject, playerView, setEdge } from "../core/model";
+import { Library } from "../core/library";
+import { History } from "../core/history";
+import { Generators } from "../core/generators";
+import { Render2D } from "./render2d";
+import { Bus, Editor, TOOLS } from "./editor";
+import { IO } from "./io";
+import { Raycaster } from "./raycaster";
+import { platform } from "../platform/index";
+import type { PrefKey } from "../platform/types";
+import type { Category, CatalogEntry, Cell, Density, DoorState, EdgeType, ObjectProps, Edge, EraseMode, GenOptions, GridMap, HazardLevel, Level, LinkParams, MapObject, Prebuilt, PrebuiltDef, Setting } from "../core/types";
+import type { CellPos, ClipboardPayload, EditorState, Selection, ThumbEntry, Tool, ToolId, UIApi, WallType } from "./types";
+
+// The members of UI that only this file (and main.js, the tests and the e2e scripts) use; the others are UIApi's.
+interface UISelf extends UIApi {
+  openHelp(): void; openPrefs(): void; openShare(): void; closeModal(): boolean; refreshAll(): void; goFirstPerson(cell?: CellPos | null): void;
+  handoff3d(): boolean; creaturesHandoff(map: GridMap): Record<string, CreatureHandoff> | null;
+}
+/** One creature type as the 3D viewer is handed it: its picture and its billboard dimensions. */
+interface CreatureHandoff { picture: string; w: number | undefined; height: number; lift: number }
+// Every element this file looks up by a fixed id, with the tag index.html gives it. Other ids (built here, or looked up through a variable) are plain HTMLElement.
+interface PageIds {
+  app: HTMLDivElement; btnAddLevel: HTMLButtonElement; btnFile: HTMLButtonElement; btnHelp: HTMLButtonElement; btnLeft: HTMLButtonElement; btnLevel: HTMLButtonElement;
+  btnLevelElev: HTMLElement; btnLevelName: HTMLElement; btnMapMenu: HTMLButtonElement; btnPrefs: HTMLButtonElement; btnRedo: HTMLButtonElement; btnSave: HTMLButtonElement;
+  btnSettingPart: HTMLButtonElement; btnShare: HTMLButtonElement; btnStyle: HTMLButtonElement; btnUndo: HTMLButtonElement; btnView2d: HTMLButtonElement;
+  btnView3d: HTMLButtonElement; btnViewFp: HTMLButtonElement; catalog: HTMLDivElement; catalogCount: HTMLSpanElement; catalogSearch: HTMLInputElement;
+  catalogSection: HTMLElement; catalogTitle: HTMLElement; cv: HTMLCanvasElement; fileMenu: HTMLDivElement; left: HTMLElement; levelActs: HTMLDivElement;
+  levelMenu: HTMLDivElement; levelMenuCap: HTMLDivElement; levelPick: HTMLDivElement; levelProps: HTMLDivElement; levelsSection: HTMLElement;
+  libCloseAll: HTMLButtonElement; libOpenAll: HTMLButtonElement; lvCount: HTMLSpanElement; lvRows: HTMLDivElement; mapBar: HTMLSpanElement; mapChip: HTMLDivElement;
+  mapChipName: HTMLElement; mapChipSetting: HTMLSpanElement; mapChipThumb: HTMLCanvasElement; mapMenu: HTMLDivElement; mapMenuCap: HTMLDivElement;
+  mapMenuSetting: HTMLElement; mapProps: HTMLDivElement; mapSection: HTMLElement; mbChoice: HTMLSpanElement; mbKeys: HTMLSpanElement; mbShow: HTMLSpanElement;
+  mbTool: HTMLSpanElement; modalRoot: HTMLDivElement; nowHow: HTMLParagraphElement; nowOptions: HTMLDivElement; nowSection: HTMLElement; nowTitle: HTMLHeadingElement;
+  optHow: HTMLParagraphElement; optSection: HTMLElement; optTitle: HTMLHeadingElement; props: HTMLDivElement; quickTools: HTMLDivElement; rail: HTMLElement;
+  selSection: HTMLElement; settingMenu: HTMLDivElement; stHover: HTMLSpanElement; stSave: HTMLSpanElement; stTool: HTMLSpanElement; stZoom: HTMLSpanElement;
+  stage: HTMLElement; status: HTMLElement; styleMenu: HTMLDivElement; toasts: HTMLDivElement; toolOptions: HTMLDivElement;
+}
+/** The tool's current choice for the right side of the map bar: either a label, a name and a picture, or a ready-made control (the Erase tool's buttons). */
+interface ToolChoice { key: string; label?: string; name?: string; icon?: () => Node | null; node?: () => HTMLElement }
+/** The Style button's pictures: the map's setting they were drawn for, and one canvas per style. */
+interface StyleThumbs { setting: string | null; byStyle: Record<string, HTMLCanvasElement> }
+/** The open Bird's-eye view: its frame, the map object it was handed, the level it shows, and the ids of the levels it was handed, in order. */
+interface View3D { box: HTMLDivElement; frame: HTMLIFrameElement; map: GridMap; levelId: string; ids: string[] }
+/** What the Share dialog can honestly offer for the open map. */
+interface ShareCase { kind: "hand" | "exact" | "edited"; hash?: string | null; reason?: string | null }
+/** The browser preferences kept under gridwalk.<key> in localStorage. */
+type StoreKey = "reduceMotion" | "ambienceVolume" | "fpDetail" | "fpMouse" | "levels3d" | "fpSmooth" | "ambience" | "style" | "panel" | "collapsed" | "libOpen" | "newMapStarter";
+/** The side panels the rail opens, besides a drawing tool's own panel. */
+type SidePanel = "levels" | "setting" | "map";
+type PanelKey = ToolId | SidePanel;
+/** The messages the page sends to the Bird's-eye frame. */
+type Msg3d = { type: "gridwalk:levels"; layout: "side" | "stacked" } | { type: "gridwalk:level"; id: string } | { type: "gridwalk:leave"; view: EditorState["view"] }
+  | { type: "gridwalk:key"; key: string } | { type: "gridwalk:fly" | "gridwalk:photo" | "gridwalk:stop" };
+/** What the 3D viewer is handed through localStorage. at is dropped on the second try, player when it does not fit. */
+interface Handoff3d { at?: number; level: number; json: string; creatures?: Record<string, CreatureHandoff>; player?: string | null }
+// The element $(id) returns: the one PageIds names for a fixed id, else a plain HTMLElement.
+type PageElement<K extends string> = K extends keyof PageIds ? PageIds[K] : HTMLElement;
+// The attributes h() takes: any name, with the handlers this file passes typed so their event parameter is known.
+interface HAttrs { [name: string]: unknown; onclick?: ((ev: MouseEvent) => void) | null; oncontextmenu?: (ev: MouseEvent) => void; ondblclick?: (ev: MouseEvent) => void; onsubmit?: (ev: SubmitEvent) => void }
+
+/* ======================================================================
+   SECTION: UI
+   DOM panels around the canvas: top bar, tool palette, object catalog,
+   panel and rail, status readout, modals, messages and keyboard
+   shortcuts. The UI reads Editor.state and calls Editor commands; it never
+   edits the map directly.
+   ====================================================================== */
+const UI: UISelf = (() => {
+  const $ = <K extends string>(id: K) => document.getElementById(id) as PageElement<K>;
+  function h<K extends keyof HTMLElementTagNameMap>(tag: K, attrs?: HAttrs | null, ...kids: unknown[]): HTMLElementTagNameMap[K] {
+    const el = document.createElement(tag);
+    for (const [k, v] of Object.entries(attrs || {})) {
+      if (v == null || v === false) continue;
+      if (k === "class") el.className = v as string;
+      else if (k === "text") el.textContent = v as string;
+      else if (k.startsWith("on")) el.addEventListener(k.slice(2), v as EventListener);
+      else if (k in el && k !== "list") (el as HTMLElement & Record<string, unknown>)[k] = v;
+      else el.setAttribute(k, v === true ? "" : (v as string));
+    }
+    for (const kid of kids.flat(3)) if (kid != null && kid !== false) el.append((kid as Node).nodeType ? (kid as Node) : document.createTextNode(String(kid)));
+    return el;
+  }
+  const S = () => Editor.state;
+  const TOOL_ICONS: Record<ToolId, string> = {
+    select: "M3 2l9.5 5-4 1.5L7 13z", brush: "M10.5 2.5l3 3-6.5 6.5-3.5.5.5-3.5z", room: "M3 3h10v10H9.5M6.5 13H3V3",
+    wall: "M2 4h12v8H2zM2 8h12M8 4v4M5 8v4M11 8v4", door: "M4 14V2h8v12M2 14h12M9.6 8.2v.6", object: "M3 5l5-3 5 3v6l-5 3-5-3zM3 5l5 3 5-3M8 8v6",
+    prefab: "M2 7.5l6-4.5 6 4.5V14H2zM6.5 14v-3.5h3V14M2 3h3M3.5 1.5v3",
+    measure: "M2 11.5l9.5-9.5 2.5 2.5L4.5 14zM5 9l1.5 1.5M7 7l1.5 1.5M9 5l1.5 1.5",
+    erase: "M9.5 2.5l4 4-6.5 6.5H4.5l-2-2zM6 6l4 4M7 13h7",
+  };
+  const genPrefs: { density: Density; hazards: HazardLevel } = { density: "normal", hazards: "normal" };
+  /** The share-link parameters of the last generation, tied to the map object it made. Any other way of getting a map (a file, a sample, a blank map) leaves it pointing at an older map object, so it stops counting. */
+  let lastGen: { map: GridMap; params: LinkParams } | null = null;
+  function rememberGen(params: Partial<LinkParams> | null) { lastGen = params ? { map: S().map, params: Object.assign({}, params) as LinkParams } : null; }
+  let catalogKey = "", propsKey = "", binders: (() => void)[] = [], modalCleanup: (() => void) | null = null, saveStatus = { text: "", warn: false }, flash: string | null = null, flashTimer: ReturnType<typeof setTimeout> | null = null, linkLevelChoice: string | null = null;
+  const collapsed = new Set<string>();
+  // The library's kinds (Furniture, Doors, ...) and prebuilt groups start folded; the ones opened are kept here (gridwalk.libOpen).
+  const libOpen = new Set<string>();
+  // The preference store gives null for a key that is not there, and JSON.parse(null) reads it as the text "null", which is null: the code relies on that.
+  const prefKey = (k: StoreKey) => ("gridwalk." + k) as PrefKey;
+  const store = { get(k: StoreKey): unknown { try { return JSON.parse(platform.prefs.get(prefKey(k)) as string); } catch (e) { return null; } }, set(k: StoreKey, v: unknown) { try { platform.prefs.set(prefKey(k), JSON.stringify(v)); } catch (e) { /* optional */ } }, del(k: StoreKey) { try { platform.prefs.remove(prefKey(k)); } catch (e) { /* optional */ } } };
+  // Reduce motion: "on" or "off" in storage once the player chooses; absent means follow the system setting.
+  const systemReducesMotion = () => { try { return window.matchMedia("(prefers-reduced-motion: reduce)").matches; } catch (e) { return false; } };
+  const ownReduceMotion = () => { const v = store.get("reduceMotion"); return v === "on" || v === "off" ? v : null; };
+  const reduceMotionOn = () => { const v = ownReduceMotion(); return v ? v === "on" : systemReducesMotion(); };
+  // First-person detail ("normal" or "high", absent means high) and smooth scaling ("on" or "off", absent means off): browser preferences, never map data.
+  // Sound in Walk ("on" or "off", absent means off) and its volume (0 to 100, absent means 50): browser preferences, never map data.
+  const ambienceVolPref = () => { const v = store.get("ambienceVolume"); return typeof v === "number" && v >= 0 && v <= 100 ? Math.round(v) : 50; };
+  const fpDetailPref = () => (store.get("fpDetail") === "normal" ? "normal" : "high");
+  // Mouse look in Walk: "drag" (the default since 2026-12-11, the owner's choice to try) or "lock". Chosen in the Walk bar; a browser
+  // preference, never map data. A saved choice wins over the default.
+  const fpMousePref = () => (store.get("fpMouse") === "lock" ? "lock" : "drag");
+  const levels3dPref = () => (store.get("levels3d") === "side" ? "side" : "stacked"); // Bird's-eye: levels stacked or side by side
+
+  /* ---------------- top bar ---------------- */
+  /** The Levels panel's list and the level button on the map. The list has one line per level, its elevation on the right. It runs with renderTopbar on every edit,
+      so it only rebuilds the lines when a name, an elevation, the current level or the count changed (an open menu keeps its row). */
+  let levelsKey = "";
+  function renderLevels() {
+    const st = S(), key = st.levelIndex + "|" + st.map.levels.map((L) => L.name + "\u0001" + L.elevation).join("\u0002");
+    if (key === levelsKey) return;
+    levelsKey = key;
+    // The list changed under an open level menu (an undo through it, say): close it, so it never acts on the wrong level.
+    if (menuEl === $("levelMenu")) closeMenu();
+    const elev = (L: Level) => (L.elevation >= 0 ? "+" : "") + L.elevation + " ft";
+    $("lvCount").textContent = String(st.map.levels.length);
+    $("lvRows").replaceChildren(...st.map.levels.map((L, i) => h("button", {
+      class: "lv" + (i === st.levelIndex ? " on" : ""), type: "button", "data-i": String(i), "aria-haspopup": "menu", "aria-expanded": "false", "aria-current": i === st.levelIndex ? "true" : "false",
+      title: L.name + ", " + elev(L) + ". Right-click to rename, move, duplicate or delete it. Double-click to rename.",
+      onclick: () => pickLevel(i),
+      oncontextmenu: (ev) => { ev.preventDefault(); openLevelMenu(i); },
+      ondblclick: () => { Editor.select(null); openPanel("levels"); renderProps(true); const f = $("prop-level-name") as HTMLInputElement; if (f) { f.focus(); f.select(); } },
+    }, h("span", { text: L.name }), h("small", { text: elev(L) }))));
+    const on = $("lvRows").querySelector(".lv.on"); if (on && on.scrollIntoView) on.scrollIntoView({ block: "nearest" });
+    // The level button on the map names the level on screen.
+    const L = st.map.levels[st.levelIndex];
+    $("btnLevelName").textContent = L.name; $("btnLevelElev").textContent = elev(L);
+    $("btnLevel").title = L.name + ", " + elev(L) + ", level " + (st.levelIndex + 1) + " of " + st.map.levels.length + ". Click to switch level or to manage levels.";
+    if (menuEl === $("levelPick")) fillLevelPick();
+    // The Levels panel's buttons act on the current level; the ends of the list and a one-level map turn some off.
+    const n = st.map.levels.length, i = st.levelIndex;
+    for (const b of $("levelActs").querySelectorAll("button")) {
+      const off = (b.dataset.act === "up" && i === 0) || (b.dataset.act === "down" && i === n - 1) || (b.dataset.act === "del" && n < 2);
+      if (off) b.setAttribute("aria-disabled", "true"); else b.removeAttribute("aria-disabled");
+    }
+  }
+  /** The level button's list: one line per level, then Manage levels, which opens the Levels panel. */
+  function fillLevelPick() {
+    const st = S(), elev = (L: Level) => (L.elevation >= 0 ? "+" : "") + L.elevation + " ft";
+    $("levelPick").replaceChildren(...st.map.levels.map((L, i) => h("button", { class: "mi", type: "button", role: "menuitem", "data-i": String(i), "aria-current": i === st.levelIndex ? "true" : "false",
+      onclick: () => { closeMenu(); pickLevel(i); } }, h("span", { text: L.name }), h("small", { text: elev(L) }))),
+      h("hr"), h("button", { class: "mi", type: "button", role: "menuitem", id: "btnManageLevels", text: "Manage levels…", onclick: () => { closeMenu(); openPanel("levels"); } }));
+  }
+  /** The menu for one level. A right-click makes it the current level first (as in the design), so every action works on the current level
+      through the same Editor functions as the Levels panel's buttons. */
+  function openLevelMenu(i: number) {
+    if (i !== S().levelIndex && !pickLevel(i)) return;
+    const row = $("lvRows").querySelector<HTMLElement>('.lv[data-i="' + i + '"]'), menu = $("levelMenu");
+    if (!row) return;
+    closeMenu();
+    const map = S().map, n = map.levels.length, L = map.levels[i];
+    $("levelMenuCap").replaceChildren(h("b", { text: L.name }), " · level " + (i + 1) + " of " + n);
+    menu.dataset.levelId = L.id; // its items act on this level only (levelMenuAction checks it)
+    const set = (act: string, disabled: boolean, why: string) => { const b = menu.querySelector<HTMLElement>('[data-act="' + act + '"]')!; b.setAttribute("aria-disabled", disabled ? "true" : "false"); b.title = disabled ? why : ""; };
+    set("up", i === 0, "This is the top level in the list."); set("down", i === n - 1, "This is the last level in the list.");
+    set("del", n < 2, "A map needs at least one level.");
+    menu.hidden = false;
+    const r = row.getBoundingClientRect(), w = menu.offsetWidth, hh = menu.offsetHeight;
+    menu.style.left = Math.max(8, Math.min(r.right + 6, window.innerWidth - w - 8)) + "px";
+    menu.style.top = Math.max(8, Math.min(r.top, window.innerHeight - hh - 8)) + "px";
+    row.setAttribute("aria-expanded", "true");
+    hoverCard.hide(true);
+    menuEl = menu; menuAnchor = row; menuOpener = row.tabIndex >= 0 ? row : null;
+    // As in toggleMenu: focus goes into the menu, so its keys reach it instead of the editor or the walker
+    const first = menu.querySelector<HTMLElement>('.mi:not([aria-disabled="true"])');
+    if (first) first.focus({ preventScroll: true });
+  }
+  /** A click on a line of the levels list. While walking, the walker goes to that level too, so the list always names the level you
+      see: on the same spot when it has floor there, else where Walk would start on that level. Returns false when it could not go. */
+  function pickLevel(i: number) {
+    if (S().mode !== "fp") { Editor.setLevel(i); return true; }
+    const walked = Raycaster.walked(); // by id: an index can point at another level after a move (Editor.syncWalk keeps both in step)
+    if (walked && S().map.levels[i].id === walked.id) { if (i !== S().levelIndex) Editor.setLevel(i, true); return true; }
+    const from = S().levelIndex;
+    Editor.setLevel(i, true);
+    const start = Editor.walkStart();
+    if (!start) { Editor.setLevel(from, true); toast(Editor.state.map.levels[i].name + " has no floor to stand on yet. Draw some on the Map view first.", "error"); return false; }
+    Raycaster.goToLevel(i, start);
+    return true;
+  }
+  function openRenameLevel() {
+    const L = Editor.level(), id = L.id;
+    const input = h("input", { id: "rename-level", type: "text", value: L.name || "", placeholder: "Level", autocomplete: "off", "data-autofocus": true });
+    const done = () => { closeModal(); Editor.setProp(id, "name", input.value.trim() || "Level"); };
+    openModal([
+      h("h1", { text: "Rename level" }),
+      h("p", { text: "Undo (Ctrl+Z) brings the old name back." }),
+      // A form, so Enter renames by the browser's own submit, as in Rename map.
+      h("form", { class: "name-row", onsubmit: (ev) => { ev.preventDefault(); done(); } }, h("label", { class: "wide", for: "rename-level" }, "Level name", input)),
+      h("div", { class: "foot" }, btn("Cancel", closeModal), h("button", { class: "btn primary", type: "button", id: "rename-level-ok", text: "Rename", onclick: done })),
+    ]);
+    input.select();
+  }
+  function levelMenuAction(act: string) {
+    if (Editor.level().id !== $("levelMenu").dataset.levelId) { toast("That level changed. Right-click it again."); return; } // code review on PR 71
+    levelAct(act);
+  }
+  /** One action on the current level, from its right-click menu or the Levels panel's buttons. */
+  function levelAct(act: string) {
+    if (act === "rename") openRenameLevel();
+    else if (act === "up") Editor.moveLevel(-1);
+    else if (act === "down") Editor.moveLevel(1);
+    else if (act === "dup") Editor.duplicateLevel();
+    else if (act === "del") {
+      // While walking, the menu acts on the walked level (openLevelMenu walks there first), so Walk ends and Editor.syncWalk says why.
+      const name = Editor.level().name, walking = S().mode === "fp";
+      if (Editor.deleteLevel() && !walking) toast("Deleted " + name + ". Undo brings it back.");
+    }
+  }
+  let chipThumbKey = "";
+  function renderTopbar() {
+    const st = S();
+    $("btnUndo").disabled = !History.canUndo(); $("btnRedo").disabled = !History.canRedo();
+    if (view3d && view3d.map !== st.map) { view3d.box.remove(); view3d = null; }
+    for (const [id, on] of [["btnView2d", st.mode === "2d" && !view3d], ["btnView3d", !!view3d], ["btnViewFp", st.mode === "fp"]] as [string, boolean][]) { $(id).classList.toggle("on", on); $(id).setAttribute("aria-pressed", on ? "true" : "false"); }
+    renderMapChip();
+    renderMapBar();
+    renderLevels();
+    renderLeftView();
+    renderRail();
+    renderQuick();
+  }
+  /** The map chip. This runs on every edit, so it only touches the page when the name, setting or style changed. */
+  function renderMapChip() {
+    const st = S(), name = st.map.name || "Untitled map", setting = getSetting(st.map.settingId);
+    if ($("mapChipName").textContent !== name) { $("mapChipName").textContent = name; $("btnMapMenu").title = name + ": rename the map or change its setting"; }
+    const key = setting.settingId + ":" + st.styleId;
+    if (key === chipThumbKey) return;
+    chipThumbKey = key;
+    settingPreview($("mapChipThumb"), setting, st.styleId);
+    $("mapChipSetting").textContent = setting.name;
+    $("btnSettingPart").title = "Setting: " + setting.name + ". One setting covers the whole map and every level. Click to change it; nothing you drew is lost.";
+  }
+  /** The setting picker under the map chip. The map chip's right part, its menu's Change setting and the rail's Setting item
+      all call this. It is one of the drop-down menus (toggleMenu, closeMenu), so a click outside or Esc closes it. */
+  let settingPanelStyle: string | null = null;
+  function openSettingPicker() {
+    // toggleMenu closes the panel when it is already open, so the rail's Setting item works as a toggle too.
+    toggleMenu($("settingMenu"), $("mapChip"), fillSettingPicker);
+    if (menuEl === $("settingMenu")) {
+      $("settingMenu").querySelector(".setscroll")!.scrollTop = 0;
+      const on = $("settingMenu").querySelector(".setting-card.on"); // toggleMenu focused it; show it, as near the top as it can be
+      if (on) on.scrollIntoView({ block: "nearest" });
+    }
+  }
+  /** Fills the panel. The 33 previews are drawn once per map style and kept in the panel, so opening it again draws nothing;
+      only the current setting's mark and the heading line change each time. */
+  function fillSettingPicker() {
+    const st = S(), menu = $("settingMenu"), cur = getSetting(st.map.settingId), n = st.map.levels.length;
+    if (settingPanelStyle !== st.styleId) {
+      settingPanelStyle = st.styleId;
+      const cards = SETTING_GROUPS.map((g) => h("div", {}, h("div", { class: "set-group", text: g }),
+        h("div", { class: "settings" }, SETTINGS.filter((s) => s.group === g).map((s) => settingCard(s, st.styleId, { compact: true, w: 252, h: 126, title: s.name + ": " + s.blurb, onclick: () => pickSetting(s.settingId) })))));
+      menu.replaceChildren(
+        h("div", { class: "setcap" }, h("div", { id: "setcapLine" }),
+          h("ul", {}, ["Floors and walls: the colours and textures", "The objects the library offers first", "The first-person look: light, fog, and the ceiling or sky"].map((t) => h("li", { text: t })), h("li", { class: "keep", text: "Changing it keeps everything you drew, and every object stays in the library." }))),
+        h("div", { class: "setscroll" }, cards));
+    }
+    $("setcapLine").replaceChildren(h("b", { text: cur.name }), " is the setting for the whole map, " + (n === 1 ? "its one level" : "all " + n + " levels") + ". It changes:");
+    menu.querySelectorAll<HTMLElement>(".setting-card").forEach((c) => { const on = c.dataset.setting === cur.settingId; c.classList.toggle("on", on); c.setAttribute("aria-pressed", on ? "true" : "false"); });
+    // scrollTop is reset by openSettingPicker once the panel is shown; a hidden panel ignores it
+  }
+  function pickSetting(settingId: string) {
+    closeMenu();
+    if (settingId === S().map.settingId) return;
+    Editor.setSetting(settingId);
+    toast("The whole map now uses " + getSetting(settingId).name + ". Everything you drew stays. Ctrl+Z undoes it.");
+  }
+
+  /* ---------------- the tool and its keys, on the line along the bottom (menu plan slices 3 and 6; rail layout) ----------------
+     Map view: the tool, its keys as key-caps, the tool's choice, the Show buttons and the Style dropdown.
+     Walk: "Walk", its keys, and the mouse mode. Bird's-eye (slice 7): its keys, the level layout, Refresh and New tab. */
+  // [value, label in the panel, label in the bar, the bar's label when the window is narrow, what a drag removes]
+  const ERASE_CHOICES: [EraseMode, string, string, string, string][] = [
+    ["all", "Everything", "Everything", "All", "Floor, objects, and any wall or door left with no floor beside it"],
+    ["floor", "Floor only", "Floor", "Floor", "Floor, and any wall or door left with no floor beside it. Objects stay"],
+    ["walls", "Walls and doors", "Walls, doors", "Walls", "Every wall, door, window and secret door in the area and on its edge. Floor and objects stay"],
+    ["objects", "Objects only", "Objects", "Objects", "Objects whose top-left square is in the area. Floor, walls and doors stay"],
+  ];
+  const WINDOW_LABELS: Record<string, string> = { "": "Plain window", slit: "Arrow slit", stained: "Stained glass" }; // the window types; the key is the edge's variant ("" is null)
+  const WINDOW_NOTES: Record<string, string> = { "": "A pane of glass in the wall.", slit: "A narrow slit in a thick wall, for arrows.", stained: "Coloured panes held by lead." };
+  const WALL_TYPES: Record<WallType, string> = { wall: "Wall", window: "Window", secret: "Secret", erase: "Erase" }; // the same words as the Wall tool's cards in the panel
+  // The line under the Wall tool's cards. Windows stop walkers but not sight (edgeBlocksSight); player copies draw a secret door as a wall (playerView).
+  const WALL_HINTS: Record<WallType, string> = {
+    wall: "A solid wall along the cell edges you drag over.",
+    window: "A wall you can see through, in first person too. Nobody can walk through it. Pick the kind of window below.",
+    secret: "A secret door. Player copies show it as a plain wall.",
+    erase: "Removes every wall, window, door and secret door along your drag.",
+  };
+  const SHOW_OPTS: { key: "showGrid" | "showLight" | "showGhost"; name: string; k: string; tip: string; icon: string }[] = [
+    { key: "showGrid", name: "Grid", k: "G", tip: "Draw the 5-foot grid lines.", icon: "M2.5 2.5h11v11h-11zM6.2 2.5v11M9.8 2.5v11M2.5 6.2h11M2.5 9.8h11" },
+    { key: "showLight", name: "Light", k: "L", tip: "Draw the glow of torches, braziers and fires.", icon: "M8 1.8c2.4 2.6 3.8 4.4 3.8 6.9a3.8 3.8 0 0 1-7.6 0c0-1.6.8-2.8 1.6-3.6.2 1.3.8 2.1 1.6 2.4C7.2 5.6 7.4 3.7 8 1.8z" },
+    { key: "showGhost", name: "Below", k: "H", tip: "Draw the level below as a faint ghost wherever this level has no floor.", icon: "M8 2l6 3.3L8 8.6 2 5.3zM2 8.3l6 3.3 6-3.3M2 11.3l6 3.3 6-3.3" },
+  ];
+  const STYLE_INFO: Record<string, string> = {
+    tactical: "Clean grid, flat colours. Best for the table.",
+    parchment: "Ink on old paper with a hatched edge. Best for handouts.",
+    painted: "Textured floors and soft shadows. Best on a screen.",
+    print: "White paper, pale floors and black walls. Light pools are off.",
+  };
+  const toolSvg = (id: ToolId) => '<svg class="i" viewBox="0 0 16 16"><path d="' + TOOL_ICONS[id] + '"/></svg>';
+  /** "Shift+drag" becomes two key-caps joined by "+", then what it does. */
+  const keyCaps = (keys: string, plus: () => unknown) => keys.split("+").map((k, i) => [i ? plus() : null, h("kbd", { text: k })]);
+  const keyChip = ([keys, what]: [string, string]) => h("span", {}, keyCaps(keys, () => "+"), what);
+  const hasBelow = () => !!levelBelow(S().map, Editor.level());
+  /** Below only means something when the map has a second level, so with one level the bar does not offer it at all. */
+  const multiLevel = () => S().map.levels.length > 1;
+  /** The tool's current choice for the right side of the bar, or null. key changes whenever what it shows changes. */
+  function toolChoice(st: EditorState): ToolChoice | null {
+    const t = st.tool, thumb = (e: ThumbEntry) => { const cv = h("canvas", { width: 40, height: 40, "aria-hidden": "true" }); Render2D.thumb(cv, e, st.map.settingId); return cv; };
+    if (t === "brush" || t === "room") {
+      if (st.terrainId === VOID_BRUSH) return { key: "void", label: "Floor", name: "Erase floor", icon: () => h("i", { class: "void" }) };
+      const tr = TERRAIN_BY_ID[st.terrainId];
+      return { key: "t:" + st.terrainId, label: "Floor", name: tr ? tr.name : st.terrainId, icon: () => { const i = h("i"); if (tr) i.style.background = tr.color; return i; } };
+    }
+    if (t === "wall") { const wv = st.wallType === "window" ? st.windowVariant || "" : "";
+      return { key: "w:" + st.wallType + ":" + wv + ":" + st.map.settingId, label: "Wall", name: wv ? WINDOW_LABELS[wv] : WALL_TYPES[st.wallType] || st.wallType,
+        icon: () => (st.wallType === "erase" ? h("i", { class: "void" }) : thumb({ placement: "edge", edge: { type: st.wallType, variant: wv || null } })) }; }
+    if (t === "door") { const e = CATALOG_BY_ID[st.doorTypeId]; return e ? { key: "d:" + e.typeId + ":" + st.map.settingId, label: "Door", name: e.name, icon: () => thumb(e) } : null; }
+    if (t === "object") { const e = CATALOG_BY_ID[st.objectTypeId]; return e ? { key: "o:" + e.typeId + ":" + st.placeRotation + ":" + st.map.settingId, label: "Object", name: e.name + (st.placeRotation ? ", " + st.placeRotation + "°" : ""), icon: () => thumb(e) } : null; }
+    if (t === "prefab") { const d = Library.BY_ID[st.prefabId]; return d ? { key: "p:" + d.id, label: "Prebuilt", name: d.name, icon: () => { const s = h("span"); s.innerHTML = toolSvg("prefab"); return s.firstChild; } } : null; }
+    if (t === "erase") return { key: "e:" + st.eraseMode, node: () => { // no label word: the choices say it, and their tooltips say the rest
+      const g = seg(ERASE_CHOICES.map(([v, , bar, narrow, title]) => [v, [h("span", { class: "full", text: bar }), h("span", { class: "short", text: narrow })], "A drag removes: " + title]), st.eraseMode, (v) => Editor.setOption("eraseMode", v));
+      g.setAttribute("aria-label", "A drag removes"); g.id = "mbErase";
+      return g;
+    } };
+    return null;
+  }
+  // The Walk bar's keys: each one is handled by the walker (05-raycaster.js onKey) or, for ?, by the capture listener in init().
+  const WALK_KEYS: [string, string][] = [["WASD", "move"], ["E", "door or stairs"], ["Esc", "back to the map"], ["?", "more keys"]];
+  const WALK_ICON = "M9.5 3.2a1.6 1.6 0 1 0 0-.1M8.6 5.4L6.8 9.6l3 2.2.8 3.2M6.8 9.6L4.6 12l-2.4.8M8.6 5.4L5 6.6 3.6 9M8.6 5.4l2.6 2.8 3 .6"; // as on the Walk button
+  const MOUSE_MODES: [string, string, string, string][] = [
+    ["drag", "Hold and drag", "Drag", "Hold and drag: hold the mouse button on the view and drag to look around. The pointer stays free, so the level button and the controls along the bottom are always one click away."],
+    ["lock", "Mouse lock", "Lock", "Mouse lock: click the view and the mouse turns your head without a button. M frees the mouse again (you need it free to click this bar); Esc goes back to the map."],
+  ];
+  /** The mouse mode is a preference of this browser (gridwalk.fpMouse), not map data, so it is no undo step. */
+  function setMouseMode(m: string) {
+    const v = m === "lock" ? "lock" : "drag";
+    store.set("fpMouse", v); Raycaster.setMouseMode(v);
+    renderMapBar();
+  }
+  function renderWalkBar() {
+    const key = "walk|" + fpMousePref();
+    if (key === mapBarKey) return;
+    mapBarKey = key;
+    $("mapBar").setAttribute("aria-label", "Walk keys and mouse");
+    // Show and Style stay in place in the top bar, so nothing there moves; #app.tools-away makes them invisible.
+    $("mbTool").innerHTML = '<svg class="i" viewBox="0 0 16 16"><path d="' + WALK_ICON + '"/></svg>';
+    $("mbTool").append(h("span", { text: "Walk" }));
+    $("mbTool").title = "Walk: you walk the current level at eye height. Doors open and stairs take you to their level.";
+    $("mbKeys").replaceChildren(...WALK_KEYS.map(keyChip));
+    $("mbKeys").title = "WASD or the arrow keys move, Shift runs, the left and right arrows turn. E opens a door or takes the stairs. F walks through doors, G through walls. Esc or Tab goes back to the map. ? lists every key.";
+    const lockIcon = () => { const s = h("span", { class: "lk", "aria-hidden": "true" }); s.innerHTML = '<svg class="i" viewBox="0 0 16 16"><rect x="3.5" y="7" width="9" height="7" rx="1"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2"/></svg>'; return s; };
+    const g = seg(MOUSE_MODES.map(([v, full, short, tip]) => [v, [v === "lock" ? lockIcon() : null, h("span", { class: "full", text: full }), h("span", { class: "short", text: short })], tip]), fpMousePref(), setMouseMode);
+    g.id = "mbMouse"; g.setAttribute("aria-label", "Mouse");
+    [...(g.children as HTMLCollectionOf<HTMLElement>)].forEach((b, n) => { b.dataset.mouse = MOUSE_MODES[n][0]; b.setAttribute("aria-pressed", b.classList.contains("on") ? "true" : "false"); });
+    $("mbChoice").replaceChildren(h("span", { class: "lbl", text: "Mouse" }), g);
+    $("mbChoice").title = "";
+    fitMapKeys();
+  }
+  // The Bird's-eye bar's keys, as the viewer (the built Bird's-eye page, birdseye/) handles them: a drag orbits, a right-drag pans, the wheel zooms.
+  const BIRD_KEYS: [string, string][] = [["Drag", "turn"], ["Right+drag", "pan"], ["Wheel", "zoom"]];
+  const BIRD_ICON = "M8 2l6 3.5L8 9 2 5.5zM2 8.5L8 12l6-3.5M2 11.5L8 15l6-3.5"; // as on the Bird's-eye button
+  const LEVEL_LAYOUTS: [string, string, string, string][] = [
+    ["stacked", "Stacked", "Stack", "Stacked: the current level with the levels below it, as a cutaway. Pick the level with the level button on the view."],
+    ["side", "Side by side", "Side", "Side by side: every level laid out in a row."],
+  ];
+  /** The level layout is a preference of this browser (gridwalk.levels3d), not map data, so it is no undo step. */
+  function setLevels3d(v: string) {
+    const layout = v === "side" ? "side" : "stacked";
+    store.set("levels3d", layout); send3d({ type: "gridwalk:levels", layout });
+    renderMapBar();
+  }
+  function renderBirdBar() {
+    const st = S();
+    // The levels list picks the 3D level, by id: the page holds the map as it was at Refresh, and the list may have moved on since.
+    if (view3d!.levelId !== st.levelId) { view3d!.levelId = st.levelId; if (view3d!.ids.includes(st.levelId)) send3d({ type: "gridwalk:level", id: st.levelId }); }
+    const stale = st.map.levels.map((l) => l.id).join() !== view3d!.ids.join(); // a level was added, deleted or moved since the page took its snapshot
+    const key = "bird|" + levels3dPref() + "|" + stale;
+    if (key === mapBarKey) return;
+    mapBarKey = key;
+    $("mapBar").setAttribute("aria-label", "Bird's-eye keys and levels");
+    // Show and Style stay in place, invisible (#app.tools-away).
+    $("mbTool").innerHTML = '<svg class="i" viewBox="0 0 16 16"><path d="' + BIRD_ICON + '"/></svg>';
+    $("mbTool").append(h("span", { text: "Bird's-eye" }));
+    $("mbTool").title = "Bird's-eye: the whole map in 3D, as it was when the view opened. Refresh shows your latest edits.";
+    $("mbKeys").replaceChildren(...BIRD_KEYS.map(keyChip));
+    $("mbKeys").title = "Drag to turn the view, right-drag to pan, and the wheel (or a pinch) to zoom. To walk inside the 3D view, click it, then press Tab. Esc or the Map button goes back to the map.";
+    const g = seg(LEVEL_LAYOUTS.map(([v, full, short, tip]) => [v, [h("span", { class: "full", text: full }), h("span", { class: "short", text: short })], tip]), levels3dPref(), setLevels3d);
+    g.id = "mbLevels3d"; g.setAttribute("aria-label", "Levels");
+    [...(g.children as HTMLCollectionOf<HTMLElement>)].forEach((b, n) => { b.dataset.levels = LEVEL_LAYOUTS[n][0]; b.setAttribute("aria-pressed", b.classList.contains("on") ? "true" : "false"); });
+    const refresh = btn(stale ? "Refresh •" : "Refresh", open3d, null, stale ? "Refresh needed: the levels changed (added, deleted or moved) since this view was made, so it may show a different level than the list. Refresh shows your latest edits." : "Refresh: show your latest edits in 3D. The view shows the map as it was when it opened, so edits show after Refresh (or a click on Bird's-eye).");
+    refresh.classList.toggle("needs", stale); refresh.dataset.stale = stale ? "1" : "0";
+    const tab = btn("New tab ↗", open3dTab, null, "Open the bird's-eye view in its own browser tab, for a second screen.");
+    refresh.id = "btnRefresh3d"; tab.id = "btnTab3d";
+    const fly = btn("Fly through", () => send3d({ type: "gridwalk:fly" }), null, "Fly over this level. Press again or use any key to stop.");
+    fly.id = "btnFly3d"; fly.replaceChildren(h("span", { class: "full", text: "Fly through" }), h("span", { class: "short", text: "Fly" }));
+    const photo = btn("Photo", () => send3d({ type: "gridwalk:photo" }), null, "Save a miniature photo of this level for your players.");
+    photo.id = "btnPhoto3d";
+    $("mbChoice").replaceChildren(h("span", { class: "lbl", text: "Levels" }), g, fly, photo, refresh, tab);
+    $("mbChoice").title = "";
+    fitMapKeys();
+  }
+  let mapBarKey = "";
+  /** On a window too narrow for all of a tool's keys, hide whole [keys, what it does] pairs from the end rather than
+      cutting one in half. The bar's tooltip still has the full sentence. Runs after each render and when the bar resizes.
+      A passing message is fitted again here, because the bar's new controls or width change the gap it sits in. */
+  function fitMapKeys() {
+    const k = $("mbKeys"), pairs = [...(k.children as HTMLCollectionOf<HTMLElement>)];
+    for (const p of pairs) p.hidden = false;
+    for (let n = pairs.length - 1; n >= 0 && k.scrollWidth > k.clientWidth; n--) pairs[n].hidden = true;
+    if (flash) fitFlash();
+  }
+  /** Runs with renderTopbar on every edit, so it only touches the page when what it shows changed. */
+  function renderMapBar() {
+    const st = S(), bar = $("mapBar"), walk = !!st.map && st.mode === "fp", bird = !!st.map && !walk && !!view3d, show = walk || bird || (!!st.map && st.mode === "2d");
+    if (bar.hidden === show) bar.hidden = !show;
+    if (!show || walk || bird) { if (menuEl === $("styleMenu")) closeMenu(); }
+    if (walk) { renderWalkBar(); return; }
+    if (bird) { renderBirdBar(); return; }
+    if (!show) return;
+    const choice = toolChoice(st), below = hasBelow();
+    const key = [st.tool, choice ? choice.key : "", st.map.settingId, st.styleId, st.showGrid, st.showLight, st.showGhost, below, multiLevel()].join("|");
+    if (key === mapBarKey) return;
+    mapBarKey = key;
+    bar.setAttribute("aria-label", "Tool and keys");
+    const tool = TOOLS.find((t) => t.id === st.tool)!;
+    $("mbTool").innerHTML = toolSvg(tool.id);
+    $("mbTool").append(h("span", { text: tool.name }));
+    $("mbTool").title = tool.name + " (" + tool.key + "): " + tool.hint;
+    $("mbKeys").replaceChildren(...tool.keys.map(keyChip));
+    $("mbKeys").title = tool.hint;
+    $("mbChoice").replaceChildren(...(!choice ? [] : choice.node ? [choice.node()]
+      : [h("span", { class: "lbl", text: choice.label }), choice.icon ? choice.icon() : null, h("b", { text: choice.name })].filter(Boolean) as Node[]));
+    $("mbChoice").title = choice && !choice.node ? choice.label + ": " + choice.name : "";
+    paintShowAndStyle();
+    fitMapKeys(); // last, once the choice, Show and Style have their widths
+    if (menuEl === $("styleMenu")) fillStyleMenu();
+  }
+
+  /* Show and Style on the map bar (D1). The style's picture is drawn by the real renderer in the map's setting, once per
+     setting, and kept: the button's canvas is a copy of it. */
+  const styleThumbs: StyleThumbs = { setting: null, byStyle: {} };
+  function styleThumb(id: string) {
+    const setting = getSetting(S().map.settingId);
+    if (styleThumbs.setting !== setting.settingId) { styleThumbs.setting = setting.settingId; styleThumbs.byStyle = {}; }
+    if (!styleThumbs.byStyle[id]) { const cv = h("canvas", { width: 160, height: 80 }); settingPreview(cv, setting, id); styleThumbs.byStyle[id] = cv; }
+    return styleThumbs.byStyle[id];
+  }
+  /** Builds the Show buttons (Below only on a map with two or more levels) whenever their number changes, then only moves their marks; paints the Style button's picture and name. */
+  function paintShowAndStyle() {
+    const st = S(), box = $("mbShow"), below = hasBelow();
+    const opts = SHOW_OPTS.filter((o) => o.key !== "showGhost" || multiLevel());
+    if (box.children.length !== opts.length) box.replaceChildren(...opts.map((o) => {
+      const b = h("button", { type: "button", class: "mb-tog", "data-show": o.key, onclick: () => toggleShow(o.key) }, h("span", { text: o.name }));
+      b.insertAdjacentHTML("afterbegin", '<svg class="i" viewBox="0 0 16 16"><path d="' + o.icon + '"/></svg>');
+      return b;
+    }));
+    for (const b of box.children as HTMLCollectionOf<HTMLElement>) {
+      const o = SHOW_OPTS.find((q) => q.key === b.dataset.show)!, off = o.key === "showGhost" && !below, on = !!st[o.key] && !off;
+      b.classList.toggle("on", on); b.setAttribute("aria-pressed", on ? "true" : "false");
+      if (off) b.setAttribute("aria-disabled", "true"); else b.removeAttribute("aria-disabled");
+      b.title = off ? o.name + " (" + o.k + "): nothing to show. There is no level below this one. Add a level below it to see that level here as a faint ghost."
+        : o.name + " (" + o.k + "): " + o.tip + (on ? " On." : " Off.") + " It does not change the map itself.";
+    }
+    const button = $("btnStyle"), cv = button.querySelector("canvas")!, src = styleThumb(st.styleId), c = cv.getContext("2d")!;
+    c.clearRect(0, 0, cv.width, cv.height); c.drawImage(src, 0, 0, cv.width, cv.height);
+    const name = (Render2D.STYLES[st.styleId] || {}).name || st.styleId;
+    button.querySelector(".nm")!.textContent = name;
+    button.title = "Style: " + name + ". " + (STYLE_INFO[st.styleId] || "") + " Click to choose another. It does not change the map itself.";
+  }
+  /** The Style list under the bar's Style button: each style drawn in this map's setting, with when to pick it. A pick closes it. */
+  /** Fills the Style list. It refills while open (G, L or H redraw the bar), so the row that had focus gets it back. */
+  function fillStyleMenu() {
+    const st = S(), setting = getSetting(st.map.settingId), menu = $("styleMenu");
+    const had = menu.contains(document.activeElement) ? (document.activeElement as HTMLElement).dataset.style : null;
+    menu.replaceChildren(...Object.keys(Render2D.STYLES).map((id) => styleRow(id, setting, id === st.styleId, (v: string) => { closeMenu(); setStyle(v); $("btnStyle").focus(); })));
+    if (had) { const row = menu.querySelector<HTMLElement>('[data-style="' + had + '"]'); if (row) row.focus({ preventScroll: true }); }
+  }
+  function toggleShow(key: "showGrid" | "showLight" | "showGhost") {
+    if (key === "showGhost" && (!multiLevel() || !hasBelow())) return;
+    Editor.setOption(key, !S()[key]);
+  }
+  /** The map style is a preference of this browser (gridwalk.style), not map data, so it is no undo step. */
+  function setStyle(id: string) {
+    if (!Render2D.STYLES[id]) return;
+    Editor.setOption("styleId", id); store.set("style", id);
+  }
+
+  /* Drop-down menus under top bar buttons. One is open at a time; a click outside, Esc, a resize or any dialog closes it. */
+  let menuEl: HTMLDivElement | null = null, menuAnchor: HTMLElement | null = null, menuOpener: HTMLElement | null = null; // menuOpener: the button that opened it, which gets focus back on Esc
+  function closeMenu() {
+    if (!menuEl) return false;
+    menuEl.hidden = true; menuAnchor!.setAttribute("aria-expanded", "false");
+    menuEl = null; menuAnchor = null;
+    return true;
+  }
+  /** Open the menu under its button, or close it when it is already open. alignRight lines its right edge up with the button's. */
+  function toggleMenu(menu: HTMLDivElement, anchor: HTMLElement, fill?: () => void, alignRight?: boolean) {
+    if (menuEl === menu) { closeMenu(); return; }
+    closeMenu();
+    const opener = document.activeElement as HTMLElement | null;
+    if (fill) fill();
+    menu.hidden = false;
+    const r = anchor.getBoundingClientRect(), w = menu.offsetWidth;
+    menu.style.left = Math.max(8, Math.min(alignRight ? r.right - w : r.left, window.innerWidth - w - 8)) + "px";
+    menu.style.top = (r.bottom + 6) + "px";
+    anchor.setAttribute("aria-expanded", "true");
+    hoverCard.hide(true);
+    menuEl = menu; menuAnchor = anchor; menuOpener = opener && opener.tagName === "BUTTON" ? opener : anchor;
+    // Focus goes into the menu, so its keys reach it (menuKeys) instead of the editor's shortcuts or the walker.
+    const first = menu.querySelector<HTMLElement>(".setting-card.on") || menu.querySelector<HTMLElement>("button:not([disabled])");
+    if (first) first.focus({ preventScroll: true });
+  }
+  /** Keys while focus is inside an open menu: arrows move between its items, Home and End jump to the ends. Tab, Enter and
+      Space keep their native meaning, except that Tab past the last item (or Shift+Tab before the first) wraps around:
+      leaving the menu would drop focus on the page, where the next Tab starts Walk. Returns true when it used the key. */
+  const MENU_KEYS = new Set(["Tab", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Home", "End", "Enter", " ", "Delete", "Backspace"]);
+  function menuKeys(ev: KeyboardEvent) {
+    const k = ev.key, items = [...menuEl!.querySelectorAll<HTMLElement>("button:not([disabled]):not([aria-disabled=\"true\"])")], i = items.indexOf(document.activeElement as HTMLElement);
+    if (k === "Tab" && items.length && (ev.shiftKey ? i === 0 : i === items.length - 1)) { items[ev.shiftKey ? items.length - 1 : 0].focus({ preventScroll: true }); return true; }
+    if (!items.length || !["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Home", "End"].includes(k)) return false;
+    let j = i < 0 ? 0 : i;
+    if (k === "Home") j = 0;
+    else if (k === "End") j = items.length - 1;
+    else if (menuEl === $("settingMenu") && i >= 0 && (k === "ArrowUp" || k === "ArrowDown")) {
+      // the setting cards sit in a grid: go to the nearest card in the next row up or down
+      const r = items[i].getBoundingClientRect(), cx = r.left + r.width / 2, down = k === "ArrowDown";
+      let best = -1, bestD = Infinity;
+      items.forEach((c, n) => {
+        const q = c.getBoundingClientRect(), dy = down ? q.top - r.bottom : r.top - q.bottom;
+        if (dy < -1) return;
+        const d = Math.round(dy / 8) * 100000 + Math.abs(q.left + q.width / 2 - cx);
+        if (d < bestD) { bestD = d; best = n; }
+      });
+      if (best >= 0) j = best;
+    } else if (k === "ArrowUp" || k === "ArrowLeft") j = Math.max(0, i - 1);
+    else j = Math.min(items.length - 1, i + 1);
+    items[j].focus({ preventScroll: true });
+    items[j].scrollIntoView({ block: "nearest" });
+    return true;
+  }
+  function fillMapMenu() {
+    const map = S().map, n = map.levels.length;
+    $("mapMenuCap").replaceChildren(h("b", { text: map.name || "Untitled map" }), " · " + n + (n === 1 ? " level" : " levels"));
+    $("mapMenuSetting").textContent = getSetting(map.settingId).name;
+  }
+  function openRename() {
+    const input = h("input", { id: "rename-map", type: "text", value: S().map.name || "", placeholder: "Untitled map", autocomplete: "off", "data-autofocus": true });
+    const done = () => { closeModal(); Editor.setProp(null, "name", input.value.trim() || "Untitled map"); };
+    openModal([
+      h("h1", { text: "Rename map" }),
+      h("p", { text: "Saving uses the name as the file name. Undo (Ctrl+Z) brings the old name back." }),
+      // A form, so Enter renames by the browser's own submit. While walking, key events stop before they reach the field.
+      h("form", { class: "name-row", onsubmit: (ev) => { ev.preventDefault(); done(); } }, h("label", { class: "wide", for: "rename-map" }, "Map name", input)),
+      h("div", { class: "foot" }, btn("Cancel", closeModal), h("button", { class: "btn primary", type: "button", id: "rename-map-ok", text: "Rename", onclick: done })),
+    ]);
+    input.select();
+  }
+
+  /* ---------------- tools: the rail, the quick tools on the map, and the panel ---------------- */
+  // The rail holds one item per drawing tool; Select, Measure and Erase sit on the map (docs/plans/2026-12-11-rail-layout.md).
+  const DRAW_TOOLS: ToolId[] = ["brush", "room", "wall", "door", "object", "prefab"], QUICK_TOOLS: ToolId[] = ["select", "measure", "erase"];
+  const RAIL_LABEL: Partial<Record<ToolId, string>> = { object: "Objects", prefab: "Prebuilts" };
+  const PANEL_ITEMS: Record<SidePanel, [string, string, string]> = {
+    levels: ["Levels", "M8 2l6 3.3L8 8.6 2 5.3zM2 8.3l6 3.3 6-3.3M2 11.3l6 3.3 6-3.3", "Levels: switch, add, rename, move, duplicate or delete levels, and set each one's elevation and size"],
+    setting: ["Setting", "M1.5 13.5l4.5-7 3 4.2 2-2.7 3.5 5.5zM11 5.2a1.6 1.6 0 1 0 0-.1", "Setting for the whole map, every level. Click to change it; nothing you drew is lost."],
+    map: ["Map", "M2 4l4-2 4 2 4-2v10l-4 2-4-2-4 2zM6 2v10M10 4v10", "Map: its name, its grid and the starter layout"],
+  };
+  // What the panel shows: a drawing tool's id, "levels" or "map". Picking Select, Measure or Erase leaves it as it was.
+  // lastTool: the tool when the panel last followed it. The editor announces "tool" for options, undo and settings too, not only a new tool.
+  let panel: PanelKey = "brush", railKey = "", lastTool: ToolId | null = null;
+  const panelOpen = () => !$("app").classList.contains("hide-left");
+  const awayView = () => S().mode === "fp" || !!view3d;
+  /** The panel on screen. In Walk and Bird's-eye a drawing tool's choices cannot be used, so its panel shows Levels instead;
+      panel itself keeps the tool, so going back to the Map view brings the tool's panel back. */
+  const shownPanel = () => (awayView() && DRAW_TOOLS.includes(panel as ToolId) ? "levels" : panel);
+  /** Opens or closes the panel. Whether it is open is a preference of this browser (gridwalk.panel), not map data. */
+  function setPanelOpen(open: boolean, keep?: boolean) {
+    if (panelOpen() === open) return;
+    $("app").classList.toggle("hide-left", !open);
+    if (!keep) store.set("panel", open ? "open" : "closed");
+    Editor.resize(); renderRail();
+  }
+  function openPanel(key: PanelKey) { panel = key; setPanelOpen(true); renderPanel(); }
+  function renderPanel() { renderToolOptions(); renderCatalog(); renderProps(); renderRail(); }
+  const railIcon = (d: string) => '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" stroke-linecap="round"><path d="' + d + '"/></svg>';
+  /** The hover card for a drawing tool in the rail (#76): its name and key, the hint, and each modifier key, all read from TOOLS so
+      the bar along the bottom and the card never disagree. It shows 400 ms after the pointer rests on a tool, at once while another
+      card is open, and at once for keyboard focus (:focus-visible). It needs the panel open: the card sits inside the panel, never over the map. With the panel closed the tools keep the browser tooltip (renderRail).
+      The rail is rebuilt on every tool change, so tools are tracked by id. A dismissed card stays shut for that tool (latch) until the
+      pointer or the focus leaves it, so the button the rebuild puts under a resting pointer does not bring the card back. */
+  const hoverCard = (() => {
+    const DELAY = 400;
+    let el: HTMLDivElement | null = null, timer: ReturnType<typeof setTimeout> | 0 = 0, shown: ToolId | null = null, hoverId: ToolId | null = null, focusId: ToolId | null = null, latchP: ToolId | null = null, latchK: ToolId | null = null, pressed = false, muted = false;
+    const idOf = (t: Element | null) => { const b = t && t.closest ? t.closest<HTMLElement>("#rail .ri[data-tool]") : null; return b ? (b.dataset.tool as ToolId) : null; };
+    const btnOf = (id: ToolId) => $("rail").querySelector<HTMLElement>('.ri[data-tool="' + id + '"]');
+    const mayShow = () => panelOpen() && !menuEl && !modalOpen() && !pressed && !Editor.state.drag && !document.hidden;
+    function hide(latch?: boolean) {
+      clearTimeout(timer); timer = 0;
+      if (latch) { latchP = hoverId; latchK = focusId; }
+      if (!el || shown === null) { shown = null; return; }
+      el.hidden = true; shown = null;
+      for (const b of $("rail").querySelectorAll('[aria-describedby="hcard"]')) b.removeAttribute("aria-describedby");
+    }
+    function show(id: ToolId) {
+      const t = TOOLS.find((x) => x.id === id), btn = btnOf(id), left = $("left").getBoundingClientRect();
+      if (!t || !btn || !mayShow() || left.width < 100) return;
+      if (!el) { el = h("div", { id: "hcard", role: "tooltip", hidden: true }); document.body.append(el); }
+      el.replaceChildren(
+        h("div", { class: "hc-head" }, h("span", { class: "hc-icon", innerHTML: railIcon(TOOL_ICONS[id]) }), h("b", { text: t.name }), h("kbd", { text: t.key })),
+        h("p", { text: t.hint }),
+        h("ul", {}, t.keys.map(([keys, what]) => h("li", {}, h("span", { class: "k" }, keyCaps(keys, () => h("span", { class: "hc-plus", text: "+" }))), h("span", { text: what })))));
+      el.hidden = false;
+      for (const b of $("rail").querySelectorAll('[aria-describedby="hcard"]')) b.removeAttribute("aria-describedby");
+      btn.setAttribute("aria-describedby", "hcard");
+      // Inside the panel, beside the tool; kept above the line along the bottom. The arrow stays on the tool.
+      const r = btn.getBoundingClientRect(), bottom = $("status").getBoundingClientRect().top, w = Math.min(258, left.width - 16);
+      el.style.width = w + "px"; el.style.left = (left.left + 8) + "px";
+      const ch = el.offsetHeight, top = Math.max(left.top + 4, Math.min(r.top - 6, bottom - ch - 4));
+      el.style.top = top + "px";
+      el.style.setProperty("--arrow", Math.max(10, Math.min(ch - 20, r.top + r.height / 2 - top - 5)) + "px");
+      shown = id;
+    }
+    function over(ev: PointerEvent) {
+      if (ev.pointerType !== "mouse" && ev.pointerType !== "pen") return;
+      pressed = ev.buttons !== 0;
+      const id = idOf(ev.target as Element | null);
+      if (id === null) { // the gap between two tools keeps an open card; any other rail item closes it
+        if ((ev.target as Element).closest && (ev.target as Element).closest("#rail .ri, #rail .rail-sep")) { hoverId = null; latchP = null; hide(); } else if (shown === null) clearTimeout(timer);
+        return;
+      }
+      hoverId = id;
+      if (id !== latchP) latchP = null; else return;
+      if (shown === id) return;
+      clearTimeout(timer);
+      if (shown !== null) { show(id); return; }
+      if (pressed) return;
+      timer = setTimeout(() => { if (hoverId === id && id !== latchP) show(id); }, DELAY);
+    }
+    function init() {
+      const rail = $("rail"), doc = document;
+      rail.addEventListener("pointerover", over);
+      rail.addEventListener("pointerleave", () => { hoverId = null; latchP = null; hide(); });
+      doc.addEventListener("pointerdown", () => { pressed = true; hide(true); }, true);
+      doc.addEventListener("pointerup", () => { pressed = false; }, true);
+      doc.addEventListener("pointercancel", () => { pressed = false; }, true);
+      doc.addEventListener("keydown", (ev) => { if (ev.key === "Escape") hide(true); }, true);
+      doc.addEventListener("scroll", () => hide(true), true);
+      window.addEventListener("blur", () => { hide(true); pressed = false; });
+      rail.addEventListener("focusin", (ev) => {
+        const id = idOf(ev.target as Element | null);
+        if (id !== focusId) latchK = null;
+        focusId = id;
+        if (id === null) { hide(); return; }
+        if (muted || id === latchK || !(ev.target as Element).matches(":focus-visible")) return;
+        clearTimeout(timer); show(id);
+      });
+      rail.addEventListener("focusout", () => { focusId = null; latchK = null; hide(); });
+    }
+    /** The rail has been rebuilt: the card's tool may be gone, so close it, and keep it shut for the tool under the pointer or focus. */
+    const rebuilt = (restore: () => void) => { hide(true); const k = focusId; muted = true; try { restore(); } finally { muted = false; } latchK = focusId === null ? null : k === focusId ? k : null; };
+    return { init, hide, rebuilt };
+  })();
+  /** The rail. The tool in use is filled in brass; the item whose panel is open has a grey fill. It runs on every edit, so it only rebuilds when that changes. */
+  function renderRail() {
+    const st = S(), open = panelOpen(), n = st.map ? st.map.levels.length : 1, shown = shownPanel(), key = [st.tool, shown, open, st.levelIndex, n].join("|");
+    if (key === railKey) return;
+    railKey = key;
+    const item = (attrs: HAttrs, icon: string, label: string, corner?: HTMLElement | null) => { const b = h("button", Object.assign({ type: "button", class: "ri" }, attrs)); b.innerHTML = railIcon(icon); b.append(h("span", { text: label })); if (corner) b.append(corner); return b; };
+    const kids: HTMLElement[] = [];
+    for (const id of DRAW_TOOLS) {
+      const t = TOOLS.find((x) => x.id === id)!, on = st.tool === id, isOpen = !on && open && shown === id;
+      kids.push(item(Object.assign({ "data-tool": id, class: "ri" + (on ? " on" : isOpen ? " open" : ""), "aria-pressed": on ? "true" : "false" }, open ? {} : { title: (RAIL_LABEL[id] || t.name) + " (" + t.key + "): " + t.hint }), TOOL_ICONS[id], RAIL_LABEL[id] || t.name, h("kbd", { text: t.key })));
+      if (id === "door") kids.push(h("div", { class: "rail-sep", "aria-hidden": "true" }));
+    }
+    kids.push(h("div", { class: "rail-sep", "aria-hidden": "true" }));
+    for (const p of ["levels", "setting", "map"] as SidePanel[]) {
+      const [label, icon, tip] = PANEL_ITEMS[p], isOpen = p !== "setting" && open && shown === p;
+      const corner = p === "levels" ? h("span", { class: "badge", text: (st.levelIndex + 1) + "/" + n }) : null;
+      kids.push(item({ "data-panel": p, id: "rail-" + p, class: "ri" + (isOpen ? " open" : ""), "aria-expanded": p === "setting" ? "false" : isOpen ? "true" : "false", title: p === "levels" ? tip + ". The map shows level " + (st.levelIndex + 1) + " of " + n + "." : tip }, icon, label, corner));
+      if (p === "levels") kids.push(h("div", { class: "rail-sep", "aria-hidden": "true" }));
+    }
+    // A rebuild would drop the keyboard onto the page: give it back to the item that had it (Enter on a rail item re-runs this).
+    const had = $("rail").contains(document.activeElement) && document.activeElement!.matches(".ri") ? (document.activeElement as HTMLElement) : null;
+    const was = had && (had.dataset.tool ? '[data-tool="' + had.dataset.tool + '"]' : '[data-panel="' + had.dataset.panel + '"]');
+    hoverCard.rebuilt(() => {
+      $("rail").replaceChildren(...kids);
+      if (was) { const again = $("rail").querySelector<HTMLElement>(was); if (again) again.focus({ preventScroll: true }); }
+    });
+  }
+  /** A drawing tool's rail item: it picks the tool and opens its panel. On the tool already in use with its panel open, it closes the panel. */
+  function railTool(id: ToolId) {
+    const away = awayView();
+    if (!away && S().tool === id && panel === id && panelOpen()) { setPanelOpen(false); return; }
+    panel = id;
+    if (S().tool !== id || away) pickTool(id);
+    setPanelOpen(true); renderPanel();
+  }
+  function railPanel(p: SidePanel) {
+    if (p === "setting") { openSettingPicker(); return; }
+    if (shownPanel() === p && panelOpen()) setPanelOpen(false); else openPanel(p);
+  }
+  /** Select, Measure and Erase on the map's top left. */
+  function renderQuick() {
+    const st = S(), box = $("quickTools");
+    if (!box.firstChild) box.replaceChildren(...QUICK_TOOLS.map((id) => {
+      const t = TOOLS.find((x) => x.id === id)!, b = h("button", { type: "button", "data-tool": id, title: t.name + " (" + t.key + "): " + t.hint, onclick: () => pickTool(id) });
+      b.innerHTML = toolSvg(id); b.append(h("span", { text: t.name }), h("kbd", { text: t.key }));
+      return b;
+    }));
+    for (const b of box.children as HTMLCollectionOf<HTMLElement>) { const on = st.tool === b.dataset.tool; b.classList.toggle("on", on); b.setAttribute("aria-pressed", on ? "true" : "false"); }
+  }
+  /** The tools draw on the Map view, so in Walk or Bird's-eye a tool first goes back to the map, then picks the tool. */
+  function pickTool(id: ToolId) {
+    if (DRAW_TOOLS.includes(id)) panel = id; // a key or a click for a drawing tool shows its panel, even when it is already in use
+    if (view3d) close3d();
+    if (S().mode === "fp") Raycaster.exit();
+    Editor.setTool(id);
+  }
+  /** Walk and Bird's-eye dim the tools, hide their choices and the library, and show a note. renderTopbar runs this on every view change. */
+  function renderLeftView() {
+    const away = awayView();
+    if ($("app").classList.contains("tools-away") !== away) { $("app").classList.toggle("tools-away", away); if (S().map) renderProps(); } // a tool's panel shows Levels while away
+    if ($("app").classList.contains("birdseye") !== !!view3d) $("app").classList.toggle("birdseye", !!view3d); // marks Bird's-eye on the page; tools-away does the hiding and dimming
+  }
+  function seg<V>(options: [V, unknown, string][], current: V, onPick: (v: V) => void) {
+    return h("div", { class: "seg", role: "group" }, options.map(([value, label, title]) => h("button", { type: "button", class: value === current ? "on" : "", title, onclick: () => onPick(value) }, label)));
+  }
+  /** What to do with each tool, one line in plain words, at the top of the tool's own section. The line along the bottom
+      repeats the keys, but a new DM looks at the panel they just clicked, not at the bottom edge. */
+  const TOOL_HOW: Record<ToolId, string> = {
+    select: "Click something on the map to select it. Its properties show at the top of this panel.",
+    measure: "Drag on the map to read a distance, or Shift+drag for a radius. The line stays until you press Esc, so you can show it to the table.",
+    erase: "Choose what a drag removes, then click one thing or drag over an area on the map.",
+    brush: "Pick a size and a floor, then drag on the map to paint.",
+    room: "Pick a floor, then drag a rectangle on the map. The room gets walls all around.",
+    wall: "Pick a wall type, then click a cell edge or drag along a grid line on the map.",
+    door: "Pick a door, then click a cell edge on the map.",
+    object: "Pick an object from the list below, then click the map to place it. A small turn arrow appears by the object you just placed. Click it to turn the object a quarter turn, or Shift+click to turn it the other way.",
+    prefab: "Pick a prebuilt from the list below, then click the map to stamp it.",
+  };
+  /** The panel's tool sections. Select, Measure or Erase in use gets its own section at the top (#nowSection), with Erase's
+      choices; the drawing tool the panel shows gets the section under it (#optSection). A choice made there while a quick
+      tool is in use also picks the panel's tool, so a floor or a door is never chosen for a tool that is not in use. */
+  function renderToolOptions() {
+    const st = S(), quick = QUICK_TOOLS.includes(st.tool);
+    $("nowSection").hidden = !quick;
+    if (quick) {
+      const q = TOOLS.find((t) => t.id === st.tool)!;
+      $("nowTitle").innerHTML = toolSvg(q.id);
+      $("nowTitle").append(h("span", { text: q.name }), h("small", { text: "in use" }));
+      $("nowHow").textContent = TOOL_HOW[q.id] || q.hint;
+      const now: HTMLElement[] = [];
+      if (st.tool === "erase") {
+        now.push(h("div", { class: "opt-row" }, h("span", { class: "opt-label", text: "A drag removes" })));
+        const choices = seg(ERASE_CHOICES.map(([v, label, , , title]) => [v, label, title]), st.eraseMode, (v) => Editor.setOption("eraseMode", v));
+        choices.classList.add("two");
+        now.push(choices);
+      }
+      $("nowOptions").replaceChildren(...now);
+    }
+    const pt = DRAW_TOOLS.includes(panel as ToolId) ? (panel as ToolId) : null;
+    $("optSection").hidden = !pt;
+    if (!pt) { renderStatus(); return; }
+    const box = $("toolOptions"), setting = getSetting(st.map.settingId), kids: HTMLElement[] = [];
+    const tool = TOOLS.find((t) => t.id === pt)!;
+    const use = (fn: () => void) => () => { if (S().tool !== pt) Editor.setTool(pt); fn(); };
+    const choose = <K extends keyof EditorState>(k: K, v: EditorState[K]) => use(() => Editor.setOption(k, v))();
+    $("optTitle").innerHTML = toolSvg(tool.id);
+    $("optTitle").append(h("span", { text: RAIL_LABEL[tool.id] || tool.name }));
+    $("optHow").textContent = TOOL_HOW[tool.id] || tool.hint;
+    if (pt === "brush") {
+      // A square brush, one to three cells a side. The feet follow the map's cell size, which is 5 ft unless a loaded file says otherwise.
+      const ft = st.map.gridFeetPerCell || GRID_FEET;
+      kids.push(h("div", { class: "opt-row", id: "brushSizeRow" }, h("span", { class: "opt-label", text: "Brush size" }),
+        seg([1, 2, 3].map((n) => [n, n * ft + " ft²", "A " + n * ft + " ft square: " + (n === 1 ? "one cell" : n + " by " + n + " cells") + ". [ and ] change it"]), st.brushSize, (v) => choose("brushSize", v))));
+    }
+    if (pt === "brush" || pt === "room") {
+      kids.push(h("span", { class: "opt-label above", text: "Floor" }));
+      const ordered = [...setting.floorPalette.map((id) => TERRAIN_BY_ID[id]).filter(Boolean), ...TERRAINS.filter((t) => !setting.floorPalette.includes(t.terrainId))];
+      const sw = (id: string, name: string, color: string | null, title: string) => {
+        const b = h("button", { type: "button", class: "swatch" + (st.terrainId === id ? " on" : ""), title, onclick: () => choose("terrainId", id) }, h("i", { class: id === VOID_BRUSH ? "void" : "" }), h("span", { text: name }));
+        if (color) (b.firstChild as HTMLElement).style.background = color;
+        return b;
+      };
+      kids.push(h("div", { class: "swatches" }, pt === "brush" ? sw(VOID_BRUSH, "Erase", null, "Erase floor. The Erase tool (X) set to Floor only does the same over an area") : null, ordered.map((t) => sw(t.terrainId, t.name, t.color, t.name + (t.difficult ? " (difficult terrain)" : "")))));
+    } else if (pt === "wall") {
+      // Two rows of two cards (C4). The edge pictures are drawn by the same code as the door cards and the library's.
+      kids.push(h("div", { class: "cat-grid two edge-cards", role: "group", "aria-label": "Wall type" }, (Object.keys(WALL_TYPES) as WallType[]).map((v) => {
+        let pic: HTMLSpanElement | HTMLCanvasElement;
+        if (v === "erase") { pic = h("span", { class: "card-ico", "aria-hidden": "true" }); pic.innerHTML = toolSvg("erase"); }
+        else { pic = h("canvas", { width: 156, height: 156, "aria-hidden": "true" }); Render2D.thumb(pic as HTMLCanvasElement, { placement: "edge", edge: { type: v } }, st.map.settingId); }
+        const b = h("button", { type: "button", class: "cat-item" + (st.wallType === v ? " on" : ""), "data-wall": v, "aria-pressed": st.wallType === v ? "true" : "false", title: WALL_HINTS[v], onclick: () => choose("wallType", v) }, pic, h("span", { text: WALL_TYPES[v] }));
+        return b;
+      })));
+      kids.push(h("p", { class: "tool-note", id: "wallHint", text: WALL_HINTS[st.wallType] || "" }));
+      if (st.wallType === "window") { // the window type, "Plain window" first; it is stored in the edge's variant
+        kids.push(h("div", { class: "cat-grid edge-cards", role: "group", "aria-label": "Window type" }, Object.keys(WINDOW_LABELS).map((v) => {
+          const pic = h("canvas", { width: 156, height: 156, "aria-hidden": "true" }); Render2D.thumb(pic, { placement: "edge", edge: { type: "window", variant: v || null } }, st.map.settingId);
+          const on = (st.windowVariant || "") === v;
+          return h("button", { type: "button", class: "cat-item" + (on ? " on" : ""), "data-window": v, "aria-pressed": on ? "true" : "false", title: WINDOW_NOTES[v], onclick: () => choose("windowVariant", v || null) }, pic, h("span", { text: WINDOW_LABELS[v] }));
+        })));
+      }
+    } else if (pt === "door") {
+      kids.push(h("div", { class: "cat-grid edge-cards", role: "group", "aria-label": "Door" }, CATALOG.filter((e) => e.placement === "edge").map((e) => {
+        // not the library's cached canvas: a canvas sits in one place, and the library would lose its door pictures
+        const b = catalogItem(e, st.map.settingId, false);
+        b.classList.toggle("on", st.doorTypeId === e.typeId); b.setAttribute("aria-pressed", st.doorTypeId === e.typeId ? "true" : "false");
+        b.title = e.name + ". Click a cell edge on the map to place it; click a door to open or close it.";
+        return b;
+      })));
+    } else if (pt === "object") {
+      const e = CATALOG_BY_ID[st.objectTypeId];
+      kids.push(h("div", { class: "opt-row" }, h("span", { class: "opt-label", text: (e ? e.name : "Nothing") + ", " + st.placeRotation + "°" }), h("button", { class: "btn small", type: "button", onclick: use(() => Editor.rotate()), text: "Rotate (R)" })));
+    } else if (pt === "prefab") {
+      const pf = Library.get(st.prefabId, st.prefabRot, "stone");
+      kids.push(h("div", { class: "opt-row" }, h("span", { class: "opt-label", text: (pf ? pf.name + ", " + pf.w + " x " + pf.h + " cells" : "Nothing") }), h("button", { class: "btn small", type: "button", onclick: use(() => Editor.rotate()), text: "Turn (R)" })));
+    }
+    // The keys show in the line along the bottom (renderMapBar); the line above says the one thing to do first.
+    // The Objects and Prebuilts lists are the library below (renderCatalog).
+    box.replaceChildren(...kids.filter(Boolean));
+    renderStatus();
+  }
+
+  /* ---------------- the library: it follows the tool ----------------
+     The Object tool shows every object, the Prebuilt tool every prebuilt; the other tools show their choices above instead. */
+  const libKind = () => (panel === "object" ? "objects" : panel === "prefab" ? "prefabs" : null);
+  let lastLibKind: string | null = null;
+  // An object's picture depends only on the object and the setting, so the three groups reuse them while you search or collapse.
+  const thumbs: { settingId: string | null; byType: Map<string, HTMLCanvasElement> } = { settingId: null, byType: new Map() };
+  function catalogItem(e: CatalogEntry, settingId: string, reuse: boolean) {
+    if (thumbs.settingId !== settingId) { thumbs.settingId = settingId; for (const id of [...thumbs.byType.keys()]) if (!(CATALOG_BY_ID[id] && CATALOG_BY_ID[id].creature)) thumbs.byType.delete(id); } // a creature's token reads no setting colour, so its picture stays
+    let cv = reuse ? thumbs.byType.get(e.typeId) : null;
+    if (!cv) { cv = h("canvas", { width: 156, height: 156 }); Render2D.thumb(cv, e, settingId); if (reuse) thumbs.byType.set(e.typeId, cv); }
+    const b = h("button", { type: "button", class: "cat-item", title: e.name + " (" + e.footprint.join(" x ") + (e.blocksMovement ? ", blocks movement" : "") + (e.light ? ", gives light" : "") + ")" + (e.hint ? ". " + e.hint : "") + (e.placement === "edge" ? ". Picks the Door tool" : ""), onclick: () => Editor.pickCatalog(e.typeId) }, cv, h("span", { text: e.name }));
+    b.dataset.typeId = e.typeId;
+    return b;
+  }
+  function prefabItem(def: PrebuiltDef, map: GridMap) {
+    const pf = Library.get(def.id, 0, getSetting(map.settingId).defaultTerrain)!, lv = Library.toLevel(pf), px = Math.max(10, Math.min(30, Math.floor(260 / Math.max(pf.w, pf.h * 1.1))));
+    const img = Render2D.renderToCanvas({ settingId: map.settingId, gridFeetPerCell: GRID_FEET, levels: [lv] }, lv, px, { styleId: "tactical", labels: false, showLight: false, showGrid: false });
+    const b = h("button", { type: "button", class: "cat-item pre", title: def.name + " (" + def.w + " x " + def.h + " cells). Click, then click the map to stamp it.", onclick: () => Editor.pickPrefab(def.id) }, img, h("span", { text: def.name }), h("small", { text: def.w + " x " + def.h }));
+    b.dataset.prefabId = def.id;
+    return b;
+  }
+  /** A group heading that folds its group away. The folded groups are kept in this browser (gridwalk.collapsed). While searching, every group is open. */
+  function libHead(id: string, title: string, count: string, open: boolean, group?: string, mark?: string) {
+    const b = h("button", { type: "button", class: "cat-head" + (open ? " open" : ""), "aria-expanded": open ? "true" : "false", onclick: () => { if (collapsed.has(id)) collapsed.delete(id); else collapsed.add(id); store.set("collapsed", [...collapsed]); renderCatalog(); } }, groupMark(mark), h("span", { text: title }), h("small", { text: count }));
+    if (group) b.dataset.group = group;
+    return b;
+  }
+  // A small drawn shape before a group's name (#82). It uses the rail's icon drawing (railIcon), follows the heading's text colour,
+  // and is hidden from screen readers: the name beside it says the same thing. It is an <i>, not a span, so code that reads a heading's name from its span still finds the name. The kinds inside a group get none.
+  const GROUP_MARKS: Record<string, string> = {
+    picks: "M8 2l1.8 3.7 4 .6-2.9 2.8.7 4L8 11.2 4.4 13.1l.7-4L2.2 6.3l4-.6z",
+    rest: "M2.5 2.5h4.5v4.5H2.5zM9 2.5h4.5v4.5H9zM2.5 9h4.5v4.5H2.5zM9 9h4.5v4.5H9z",
+    other: "M2 8h9M8 4.5L11.5 8 8 11.5M14 3v10",
+    Rooms: "M3 3h10v10H3zM3 8.5h2.5",
+    Dungeon: "M3 14V7a5 5 0 0110 0v7M6 14v-4a2 2 0 014 0v4",
+    Buildings: "M2 8l6-5 6 5M4 7v6.5h8V7M7 13.5V10h2v3.5",
+    Outdoors: "M2 13.5L8 3l6 10.5zM8 13.5V9.5",
+    Nature: "M3 13C3 7 7 3 13 3c0 6-4 10-10 10zM3 13l6-6",
+  };
+  const groupMark = (key: string | null | undefined) => (GROUP_MARKS[key as string] ? h("i", { class: "grp-mark", "aria-hidden": "true", innerHTML: railIcon(GROUP_MARKS[key as string]) }) : null);
+  /** One kind as a folding row (H2): its name and its count, with a drawn shape before it when it is a group (mark). Searching opens every row. */
+  function subRow(id: string, name: string, count: string, open: boolean, mark: string | null, ids: string[]) {
+    const b = h("button", { type: "button", class: "sub-head" + (open ? " open" : ""), "data-sub": id, "aria-expanded": open ? "true" : "false",
+      title: (open ? "Fold " : "Open ") + name, onclick: () => { if (libOpen.has(id)) libOpen.delete(id); else libOpen.add(id); store.set("libOpen", [...libOpen]); renderCatalog(); } },
+      groupMark(mark), h("b", { text: name }), h("small", { text: count }));
+    b.dataset.ids = ids.join(" ");
+    return b;
+  }
+  /** Objects in CATEGORIES order, each kind a folding row; kinds the list does not hold are left out. */
+  function byKind(items: CatalogEntry[], settingId: string, gid: string, q: string) {
+    const out: HTMLElement[] = [], known = new Set(CATEGORIES.map((c) => c.id));
+    for (const cat of (CATEGORIES as { id: string | null; name: string }[]).concat([{ id: null, name: "Other" }])) {
+      const some = items.filter((e) => (cat.id ? e.category === cat.id : !known.has(e.category)));
+      if (!some.length) continue;
+      const id = gid + ":" + (cat.id || "other"), open = !!q || libOpen.has(id);
+      out.push(subRow(id, cat.name, String(some.length), open, null, some.map((e) => e.typeId)));
+      if (open) out.push(h("div", { class: "cat-grid", "data-sub": id }, some.map((e) => catalogItem(e, settingId, true))));
+    }
+    return out;
+  }
+  /** Open all: every group and every kind in this list. Close all: every kind folds back to one row; the groups stay open. */
+  function libOpenAll(open: boolean) {
+    const subs = [...$("catalog").querySelectorAll<HTMLElement>(".sub-head")].map((b) => b.dataset.sub!);
+    if (open) { subs.forEach((id) => libOpen.add(id)); [...collapsed].filter((id) => id.startsWith("lib:") || id === "recent").forEach((id) => collapsed.delete(id)); }
+    else subs.forEach((id) => libOpen.delete(id));
+    if (open) { // a folded group hides its kinds, so open the groups first and then their kinds
+      store.set("collapsed", [...collapsed]); renderCatalog();
+      [...$("catalog").querySelectorAll<HTMLElement>(".sub-head")].forEach((b) => libOpen.add(b.dataset.sub!));
+    }
+    store.set("libOpen", [...libOpen]); store.set("collapsed", [...collapsed]); renderCatalog();
+  }
+  function renderCatalog(force?: boolean) {
+    const st = S(), kind = libKind();
+    $("catalogSection").hidden = !kind;
+    if (!kind) return;
+    if (kind !== lastLibKind) { lastLibKind = kind; $("catalogSearch").value = ""; force = true; }
+    const q = $("catalogSearch").value.trim().toLowerCase();
+    const key = [kind, st.map.settingId, q, st.recent.join(","), [...collapsed].join(","), [...libOpen].join(",")].join("|");
+    $("catalogSection").querySelector<HTMLElement>(".lib-all")!.hidden = !!q;
+    if (!force && key === catalogKey) { highlightCatalog(); return; }
+    catalogKey = key;
+    $("catalogTitle").textContent = kind === "prefabs" ? "Prebuilts" : "Objects";
+    $("catalogSearch").placeholder = "Find " + (kind === "prefabs" ? "a prebuilt" : "an object");
+    $("catalogSearch").setAttribute("aria-label", $("catalogSearch").placeholder);
+    const kids: HTMLElement[] = [];
+    if (kind === "prefabs") {
+      const found = Library.PREFABS.filter((d) => !q || d.name.toLowerCase().includes(q) || d.group.toLowerCase().includes(q));
+      for (const gname of Library.GROUPS) {
+        const items = found.filter((d) => d.group === gname), id = "pre:" + gname, open = !!q || libOpen.has(id);
+        if (!items.length) continue;
+        kids.push(subRow(id, gname, String(items.length), open, gname, items.map((d) => d.id)));
+        if (open) kids.push(h("div", { class: "cat-grid pre", "data-sub": id }, items.map((d) => prefabItem(d, st.map))));
+      }
+      if (!found.length) kids.push(h("p", { class: "hint", text: 'No prebuilt matches "' + q + '".' }));
+      $("catalogCount").textContent = q ? found.length + " of " + Library.PREFABS.length : String(Library.PREFABS.length);
+    } else {
+      // Three groups that together hold every object once: the setting's picks (its objectPalette), the rest of what catalogFor
+      // offers this setting, and the objects catalogFor would leave out here. Every object can be placed in every setting.
+      const setting = getSetting(st.map.settingId), match = (e: CatalogEntry) => !q || e.name.toLowerCase().includes(q) || e.category.includes(q);
+      const picks = setting.objectPalette.map((id) => CATALOG_BY_ID[id]).filter(Boolean), pickIds = new Set(picks.map((e) => e.typeId));
+      const offered = new Set(catalogFor(setting.settingId).map((e) => e.typeId));
+      const groups: [string, string, CatalogEntry[], boolean][] = [
+        ["picks", "Picks for " + setting.name, picks, false],
+        ["rest", "Everything else", CATALOG.filter((e) => offered.has(e.typeId) && !pickIds.has(e.typeId)), true],
+        ["other", "Usually in other settings", CATALOG.filter((e) => !offered.has(e.typeId) && !pickIds.has(e.typeId)), true],
+      ];
+      if (!q && st.recent.length) {
+        const open = !collapsed.has("recent"), recent = st.recent.map((id) => CATALOG_BY_ID[id]).filter(Boolean);
+        kids.push(libHead("recent", "Recent", String(recent.length), open, "recent"));
+        if (open) kids.push(h("div", { class: "cat-grid", "data-group": "recent" }, recent.map((e) => catalogItem(e, setting.settingId, false))));
+      }
+      let n = 0;
+      for (const [gid, title, items, kinds] of groups) {
+        const found = items.filter(match), id = "lib:" + gid, open = !!q || !collapsed.has(id);
+        n += found.length;
+        if (q && !found.length) continue;
+        kids.push(libHead(id, title, q ? found.length + " of " + items.length : String(items.length), open, gid, gid));
+        if (open) kids.push(h("div", { class: "lib-group", "data-group": gid }, kinds ? byKind(found, setting.settingId, gid, q) : h("div", { class: "cat-grid" }, found.map((e) => catalogItem(e, setting.settingId, true)))));
+      }
+      if (!n) kids.push(h("p", { class: "hint", text: 'No object matches "' + q + '".' }));
+      $("catalogCount").textContent = q ? n + " of " + CATALOG.length : String(CATALOG.length);
+    }
+    $("catalog").replaceChildren(...kids);
+    highlightCatalog();
+    $("catalogSection").dataset.kind = kind;
+  }
+  function highlightCatalog() {
+    const st = S(), active = panel === "object" ? st.objectTypeId : null;
+    for (const b of $("catalog").querySelectorAll<HTMLElement>(".cat-item")) b.classList.toggle("on", b.dataset.prefabId ? panel === "prefab" && b.dataset.prefabId === st.prefabId : b.dataset.typeId === active);
+    // A folded row that holds the chosen object or prebuilt is outlined, so the choice can be found again.
+    const chosen = panel === "prefab" ? st.prefabId : active;
+    for (const b of $("catalog").querySelectorAll<HTMLElement>(".sub-head:not(.open)")) b.classList.toggle("has-on", !!chosen && b.dataset.ids!.split(" ").includes(chosen));
+  }
+
+  /* ---------------- properties panel ---------------- */
+  function row(label: string, control: Node, id?: string) { return h("div", { class: "field" }, id ? h("label", { for: id, text: label }) : h("span", { class: "flabel", text: label }), control); }
+  function bind(input: HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement, get: () => unknown, prop?: "checked") { binders.push(() => { if (document.activeElement !== input) { const v = get(); (input as unknown as Record<string, unknown>)[prop || "value"] = prop === "checked" ? !!v : (v == null ? "" : v); } }); }
+  function fText(id: string, label: string, get: () => string | undefined, set: (v: string) => void, placeholder?: string) {
+    const input = h("input", { id, type: "text", value: get() || "", autocomplete: "off", placeholder });
+    input.addEventListener("change", () => set(input.value));
+    bind(input, get); return row(label, input, id);
+  }
+  function numInput(id: string, get: () => number | null | undefined, set: (v: number) => void, o?: { min?: number; max?: number; step?: number; placeholder?: string; nullable?: boolean }) {
+    o = o || {};
+    const v0 = get(), input = h("input", { id, type: "number", value: v0 == null ? "" : v0, min: o.min, max: o.max, step: o.step || 1, placeholder: o.placeholder });
+    input.addEventListener("change", () => {
+      // set(null!) is reached only by a field made with nullable (Trap DC), whose setter takes null; the setter type here says number so the other callers need no check.
+      // @ts-expect-error get() is a number (or null), and the field takes the text of it: the browser turns it into digits
+      if (input.value === "") { if (o.nullable) set(null!); else input.value = get(); return; }
+      let v = Number(input.value);
+      // @ts-expect-error the same: get() is a number, and the field takes its digits
+      if (!Number.isFinite(v)) { input.value = get(); return; }
+      v = Math.round(v); if (o.min != null) v = Math.max(o.min, v); if (o.max != null) v = Math.min(o.max, v);
+      set(v);
+    });
+    bind(input, get); return input;
+  }
+  const fNum = (id: string, label: string, get: () => number | null | undefined, set: (v: number) => void, o?: Parameters<typeof numInput>[3]) => row(label, numInput(id, get, set, o), id);
+  function fPair(label: string, a: HTMLElement, b: HTMLElement) { return h("div", { class: "field" }, h("span", { class: "flabel", text: label }), h("div", { class: "pair" }, h("label", { for: a.id }, a.dataset.tag, a), h("label", { for: b.id }, b.dataset.tag, b))); }
+  function fCheck(id: string, label: string, get: () => unknown, set: (v: boolean) => void) { const input = h("input", { id, type: "checkbox", checked: !!get() }); input.addEventListener("change", () => set(input.checked)); bind(input, get, "checked"); return row(label, h("div", {}, input), id); }
+  function fSelect(id: string, label: string, options: [unknown, string][], get: () => string | null | undefined, set: (v: string) => void) {
+    const input = h("select", { id }, options.map(([v, t]) => h("option", { value: v, text: t })));
+    input.value = get() as string; input.addEventListener("change", () => set(input.value));
+    bind(input, get); return row(label, input, id);
+  }
+  function fArea(id: string, label: string, get: () => string | undefined, set: (v: string) => void) { const input = h("textarea", { id, value: get() || "" }); input.addEventListener("change", () => set(input.value)); bind(input, get); return row(label, input, id); }
+  function fOut(label: string, get: () => string) { const out = h("output", { text: get() }); binders.push(() => { out.textContent = get(); }); return row(label, out); }
+  const tagged = (input: HTMLInputElement, tag: string) => { input.dataset.tag = tag; return input; };
+  const titleCase = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+  const btn = (text: string, onclick?: ((ev: MouseEvent) => void) | null, cls?: string | null, title?: string) => h("button", { class: "btn" + (cls ? " " + cls : ""), type: "button", onclick, text, title });
+
+  function selectionKey() {
+    const st = S(), s = st.selection, L = Editor.level();
+    if (!s) return "none";
+    return selKey(st, s, L) + "|" + mapKey(st, L);
+  }
+  const mapKey = (st: EditorState, L: Level) => "map:" + st.map.id + ":" + L.id + ":" + st.map.levels.length + ":" + st.levelIndex + ":" + st.map.settingId + ":" + L.width + "x" + L.height;
+  function selKey(st: EditorState, s: Selection | null, L: Level) {
+    if (!s) return "map:" + st.map.id + ":" + L.id + ":" + st.map.levels.length + ":" + st.levelIndex + ":" + st.map.settingId + ":" + L.width + "x" + L.height;
+    if (s.kind === "object") {
+      if (s.ids.length > 1) return "objects:" + s.ids.length;
+      const o = findObject(L, s.ids[0]);
+      return "object:" + s.ids[0] + ":" + (o ? o.typeId + ":" + o.props.linkedObjectId + ":" + linkLevelChoice + ":" + st.map.levels.length : "");
+    }
+    if (s.kind === "edge") { const e = getEdge(L, s.x, s.y, s.side); return "edge:" + edgeKey(s.x, s.y, s.side) + ":" + (e ? e.type : ""); }
+    return "cell:" + s.x + "," + s.y + ":" + (getCell(L, s.x, s.y) ? 1 : 0);
+  }
+  /** Link controls for a connector: pick the other level, then a connector there (or make a new one). */
+  function linkControls(o: MapObject) {
+    const st = S(), L = Editor.level(), others = st.map.levels.filter((x) => x !== L);
+    if (!others.length) return [h("p", { class: "hint", text: "Add a second level to link this " + CATALOG_BY_ID[o.typeId].name.toLowerCase() + "." }), h("div", { class: "btn-row" }, btn("Add a level", () => Editor.addLevel()))];
+    const linkedLoc = o.props.linkedObjectId ? locateObject(st.map, o.props.linkedObjectId) : null;
+    const target = linkedLoc ? linkedLoc.level : others.find((x) => x.id === linkLevelChoice) || levelBelow(st.map, L) || others[0];
+    const lvSel = h("select", { id: "prop-link-level" }, others.map((x) => h("option", { value: x.id, text: x.name })));
+    lvSel.value = target.id; lvSel.addEventListener("change", () => { linkLevelChoice = lvSel.value; if (linkedLoc) Editor.unlinkObject(o.id); renderProps(true); });
+    const want = COUNTERPART[o.typeId] || o.typeId;
+    const cands = target.objects.filter(isConnector).sort((a, b) => (a.typeId === want ? 0 : 1) - (b.typeId === want ? 0 : 1));
+    const obSel = h("select", { id: "prop-link-object" },
+      h("option", { value: "", text: "Not linked" }),
+      cands.map((c) => h("option", { value: c.id, text: CATALOG_BY_ID[c.typeId].name + " at " + c.x + ", " + c.y + (c.props.linkedObjectId && c.props.linkedObjectId !== o.id ? " (relinks)" : "") })),
+      h("option", { value: "+new", text: "+ New " + CATALOG_BY_ID[want].name.toLowerCase() + " at the same spot" }));
+    obSel.value = linkedLoc ? linkedLoc.object.id : "";
+    obSel.addEventListener("change", () => {
+      if (obSel.value === "+new") { Editor.createCounterpart(o.id, target.id); toast("Linked both ways to a new " + CATALOG_BY_ID[want].name.toLowerCase() + " on " + target.name + "."); }
+      else if (!obSel.value) Editor.unlinkObject(o.id); else { Editor.linkObjects(o.id, obSel.value); toast("Linked both ways."); }
+    });
+    return [row("To level", lvSel, "prop-link-level"), row("Connector", obSel, "prop-link-object"),
+      linkedLoc ? h("div", { class: "btn-row" }, btn("Go to the other end", () => Editor.gotoObject(linkedLoc.object.id))) : h("p", { class: "hint", text: "Pick the other end. Travel works both ways once linked." })];
+  }
+  /** The selection's properties at the top of the panel (#props), and the Map or Levels panel's fields when that panel is open. */
+  function renderProps(force?: boolean) {
+    const st0 = S(), shown = shownPanel(), key = selectionKey() + "|" + shown + "|" + (shown === "map" || shown === "levels" ? mapKey(st0, Editor.level()) : "");
+    if (!force && key === propsKey) { binders.forEach((fn) => fn()); return; }
+    propsKey = key; binders = [];
+    const st = S(), s = st.selection, L = Editor.level(), map = st.map, feet = map.gridFeetPerCell;
+    let body: HTMLElement | null = null;
+    if (s && s.kind === "object" && s.ids.length > 1) {
+      body = h("section", {}, h("h2", {}, "Selection"),
+        h("div", { class: "prop-head" }, h("div", {}, h("strong", { text: s.ids.length + " objects" }), h("small", { text: "Drag to move them together. Ctrl+C copies, Ctrl+V pastes at the pointer." }))),
+        h("div", { class: "btn-row" }, btn("Rotate (R)", () => Editor.rotate()), btn("Duplicate", () => Editor.duplicateSelection()), btn("Delete", () => Editor.deleteSelection(), "danger")));
+    } else if (s && s.kind === "object") {
+      const id = s.ids[0], get = () => findObject(Editor.level(), id) || ({} as MapObject), props = () => get().props || ({} as ObjectProps);
+      const o = get(), e = CATALOG_BY_ID[o.typeId];
+      const cv = h("canvas", { width: 144, height: 144 });
+      if (e) Render2D.thumb(cv, e, map.settingId);
+      const up = (fn: (o: MapObject) => void) => Editor.updateObject(id, fn);
+      body = h("section", {},
+        h("h2", {}, "Object"),
+        h("div", { class: "prop-head" }, cv, h("div", {}, h("strong", { text: e ? e.name : "Unknown: " + o.typeId }), h("small", { text: e ? titleCase(e.category) + ", " + e.footprint.join(" x ") + " cells" : "Not in this build's catalog" }))),
+        fText("prop-label", "Label", () => props().label, (v) => up((x) => { x.props.label = v.trim(); })),
+        fPair("Position", tagged(numInput("prop-x", () => get().x, (v) => up((x) => { x.x = v; }), { min: 0, max: L.width - 1 }), "X"), tagged(numInput("prop-y", () => get().y, (v) => up((x) => { x.y = v; }), { min: 0, max: L.height - 1 }), "Y")),
+        fPair("Size", tagged(numInput("prop-w", () => get().w, (v) => up((x) => { x.w = v; }), { min: 1, max: 20 }), "W"), tagged(numInput("prop-h", () => get().h, (v) => up((x) => { x.h = v; }), { min: 1, max: 20 }), "H")),
+        fSelect("prop-rotation", "Rotation", [[0, "0°"], [90, "90°"], [180, "180°"], [270, "270°"]], () => String(get().rotation || 0), (v) => up((x) => { x.rotation = Number(v); })),
+        e && e.creature ? fSelect("prop-side", "Side", [["foe", "Foe"], ["ally", "Ally"], ["neutral", "Neutral"]], () => (props().side === "ally" || props().side === "neutral" ? props().side : "foe"),
+          (v) => up((x) => { if (v === "foe") delete x.props.side; else x.props.side = v as "ally" | "neutral"; })) : null, // written only when it is not the default, so a map of foes saves no side keys
+        e && e.creature ? null : fCheck("prop-locked", "Locked", () => props().locked, (v) => up((x) => { x.props.locked = v; })),
+        e && e.creature ? null : fNum("prop-trapdc", "Trap DC", () => props().trapDC, (v) => up((x) => { x.props.trapDC = v; }), { min: 1, max: 40, nullable: true, placeholder: "none" }),
+        fOut("Blocks", () => (e ? [e.blocksMovement ? "movement" : null, e.blocksSight ? "sight" : null].filter(Boolean).join(" + ") || "nothing" : "unknown")),
+        e && e.connector ? [h("h3", { text: "Link to another level" }), linkControls(o)] : null,
+        h("div", { class: "btn-row" }, btn("Rotate (R)", () => Editor.rotate()), btn("Duplicate", () => Editor.duplicateSelection()), btn("Delete", () => Editor.deleteSelection(), "danger")));
+    } else if (s && s.kind === "edge") {
+      const get = (): Partial<Edge> => getEdge(Editor.level(), s.x, s.y, s.side) || {}, up = (fn: (e: Edge) => void) => Editor.updateEdge(s.x, s.y, s.side, fn), isDoor = get().type === "door";
+      body = h("section", {},
+        h("h2", {}, "Edge"),
+        h("div", { class: "prop-head" }, h("div", {}, h("strong", { text: titleCase(get().type || "edge") }), h("small", { text: (s.side === "n" ? "North" : "West") + " side of cell " + s.x + ", " + s.y }))),
+        fSelect("prop-edge-type", "Type", EDGE_TYPES.map((t) => [t, titleCase(t)]), () => get().type, (v) => up((x) => { x.type = v as EdgeType; x.variant = null; })),
+        isDoor ? fSelect("prop-edge-variant", "Door", DOOR_VARIANTS.map((t) => [t, titleCase(t)]), () => get().variant, (v) => up((x) => { x.variant = v; })) : null,
+        isDoor && get().variant !== "archway" ? fSelect("prop-edge-state", "State", DOOR_STATES.map((t) => [t, titleCase(t)]), () => get().state, (v) => up((x) => { x.state = v as DoorState; })) : null, // an archway has no door: it is always open
+        get().type === "window" ? fSelect("prop-edge-window", "Window", Object.keys(WINDOW_LABELS).map((v) => [v, WINDOW_LABELS[v]]), () => get().variant || "", (v) => up((x) => { x.variant = v || null; })) : null,
+        h("div", { class: "btn-row" }, btn("Delete", () => Editor.deleteSelection(), "danger")));
+    } else if (s && s.kind === "cell") {
+      const get = () => getCell(Editor.level(), s.x, s.y), up = (fn: (c: Cell) => void) => Editor.updateCell(s.x, s.y, fn), cell = get();
+      body = h("section", {},
+        h("h2", {}, "Cell"),
+        h("div", { class: "prop-head" }, h("div", {}, h("strong", { text: "Cell " + s.x + ", " + s.y }), h("small", { text: s.x * feet + " ft east, " + s.y * feet + " ft south of the corner" }))),
+        cell ? [
+          fSelect("prop-terrain", "Terrain", TERRAINS.map((t) => [t.terrainId, t.name]), () => (get() || ({} as Partial<Cell>)).terrainId, (v) => up((c) => { const t = TERRAIN_BY_ID[v]; c.terrainId = v; c.passable = t.passable; c.difficult = t.difficult; })),
+          fCheck("prop-passable", "Passable", () => (get() || ({} as Partial<Cell>)).passable, (v) => up((c) => { c.passable = v; })),
+          fCheck("prop-difficult", "Difficult", () => (get() || ({} as Partial<Cell>)).difficult, (v) => up((c) => { c.difficult = v; })),
+          fArea("prop-note", "DM note", () => (get() || ({} as Partial<Cell>)).note, (v) => up((c) => { c.note = v.trim(); })),
+          h("div", { class: "btn-row" }, btn("Walk from here", () => goFirstPerson({ x: s.x, y: s.y }), "", "Start first person on this cell"), btn("Erase floor", () => Editor.deleteSelection(), "danger")),
+        ] : h("p", { class: "hint", text: "Empty cell. Paint floor here with the Brush (B) or the Room tool (M)." }));
+    }
+    $("selSection").hidden = !body;
+    $("props").replaceChildren(...(body ? [body] : []));
+    $("mapSection").hidden = shown !== "map"; $("levelsSection").hidden = shown !== "levels";
+    $("mapProps").replaceChildren(); $("levelProps").replaceChildren();
+    if (shown === "map" || shown === "levels") {
+      const lid = L.id, lvl = () => Editor.level(), choices = Generators.levelChoices(map.settingId);
+      const count = () => { let n = 0; for (const r of lvl().cells) for (const c of r) if (c) n++; return n; };
+      const seedIn = h("input", { id: "gen-seed", type: "text", value: map.seed || "", placeholder: "any word or number", autocomplete: "off" });
+      const lvIn = h("select", { id: "gen-levels" }, choices.map((n) => h("option", { value: n, text: n + (n === 1 ? " level" : " levels") })));
+      if (choices.includes(map.levels.length)) lvIn.value = String(map.levels.length);
+      const densIn = h("select", { id: "gen-density" }, [["sparse", "Sparse"], ["normal", "Normal"], ["busy", "Busy"]].map(([v, t]) => h("option", { value: v, text: t }))), hazIn = h("select", { id: "gen-hazards" }, [["none", "None"], ["normal", "Some"], ["many", "Many"]].map(([v, t]) => h("option", { value: v, text: t })));
+      densIn.value = genPrefs.density; hazIn.value = genPrefs.hazards;
+      densIn.onchange = () => { genPrefs.density = densIn.value as Density; }; hazIn.onchange = () => { genPrefs.hazards = hazIn.value as HazardLevel; };
+      const doGen = () => { if (!Generators.hasGenerator(map.settingId)) { noStarter(map.settingId); return; } const seed = seedIn.value.trim() || String(Math.floor(Math.random() * 1e6)), opts = { levels: Number(lvIn.value), width: lvl().width, height: lvl().height, density: densIn.value as Density, hazards: hazIn.value as HazardLevel }; if (Editor.generate(seed, opts)) { rememberGen(Object.assign({ settingId: S().map.settingId, seed }, opts)); IO.noteChange(); toast("Generated a " + getSetting(S().map.settingId).name.toLowerCase() + " layout from seed “" + seed + "”. Undo brings your map back."); } };
+      if (shown === "map") $("mapProps").replaceChildren(h("div", {},
+        h("h2", {}, "Map"),
+        fText("prop-map-name", "Name", () => S().map.name, (v) => Editor.setProp(null, "name", v.trim() || "Untitled map")),
+        fOut("Grid", () => S().map.gridFeetPerCell + " ft per cell"),
+        h("h3", { text: "Starter layout for " + getSetting(map.settingId).name }),
+        row("Seed", seedIn, "gen-seed"), row("Levels", lvIn, "gen-levels"), row("Objects", densIn, "gen-density"), row("Hazards", hazIn, "gen-hazards"),
+        h("div", { class: "btn-row" }, btn("Generate starter layout", doGen, "primary", "Replaces every level. The same seed and setting always give the same map."), btn("New seed", () => { seedIn.value = String(Math.floor(Math.random() * 1e6)); doGen(); })),
+        h("p", { class: "hint", style: "margin-top:12px", text: "Each level's name, elevation and size are in the Levels panel." })));
+      else $("levelProps").replaceChildren(h("div", {},
+        h("h3", { text: "Level " + (st.levelIndex + 1) + " of " + map.levels.length }),
+        fText("prop-level-name", "Name", () => lvl().name, (v) => Editor.setProp(lid, "name", v.trim() || "Level")),
+        fNum("prop-level-elev", "Elevation ft", () => lvl().elevation, (v) => Editor.setProp(lid, "elevation", v), { step: 5 }),
+        fPair("Size (cells)", tagged(numInput("prop-level-w", () => lvl().width, (v) => Editor.resizeLevel(v, lvl().height), { min: 1, max: MAX_SIZE }), "W"), tagged(numInput("prop-level-h", () => lvl().height, (v) => Editor.resizeLevel(lvl().width, v), { min: 1, max: MAX_SIZE }), "H")),
+        fSelect("prop-level-sky", "Overhead", [["", "Setting default"], ["open", "Open sky"], ["closed", "Ceiling"]], () => (lvl().lighting.openSky == null ? "" : lvl().lighting.openSky ? "open" : "closed"), (v) => Editor.setProp(lid, "lighting.openSky", v === "" ? null : v === "open")),
+        fOut("Contents", () => count() + " floor, " + lvl().edges.length + " edges, " + lvl().objects.length + " objects"), // no-break spaces keep each number with its noun when the line wraps
+        h("div", { class: "btn-row" }, btn("Fill empty cells with " + TERRAIN_BY_ID[getSetting(map.settingId).defaultTerrain].name.toLowerCase(), () => Editor.fillEmptyCells()), btn("Walk this level", () => goFirstPerson(), null, "Walk this level at eye height. With the map focused, Tab does the same.")),
+        map.levels.length > 1 ? h("p", { class: "hint", style: "margin-top:12px", text: "The faint blue shapes on empty cells are the level below. Below, in the top bar, turns them on and off." }) : null));
+    }
+  }
+
+  /* ---------------- status readout and messages ---------------- */
+  function renderStatus() {
+    const st = S();
+    if (!st.map) return;
+    const hv = st.hover, d = st.drag, feet = st.map.gridFeetPerCell;
+    let text = "Move over the map to read coordinates";
+    if (d && (d.type === "rect" || (d.type === "erase" && d.moved))) { const w = Math.abs(d.x1 - d.x0) + 1, hh = Math.abs(d.y1 - d.y0) + 1; text = "Area " + w + " x " + hh + " cells (" + w * feet + " x " + hh * feet + " ft)"; }
+    else if (d && d.type === "wall") text = "Wall run " + d.edges.length * feet + " ft";
+    else if (hv && hv.inside) { text = "Cell " + hv.cx + ", " + hv.cy + " · " + hv.cx * feet + " ft, " + hv.cy * feet + " ft"; if (st.anchor) text += " · " + feetBetween(st.map, st.anchor.x, st.anchor.y, hv.cx, hv.cy) + " ft from last click"; }
+    $("stHover").textContent = text;
+    $("stTool").textContent = flash || ""; $("stTool").title = flash || ""; $("stTool").classList.toggle("flash", !!flash);
+    $("stZoom").textContent = Math.round(st.view.zoom) + " px/cell";
+    const hs = History.sizes();
+    $("stSave").textContent = saveStatus.text + (hs.undo ? " · " + hs.undo + " undo" : ""); $("stSave").classList.toggle("warn", saveStatus.warn);
+    if (flash) fitFlash();
+  }
+  /** A passing message floats in the gap between the tool's keys and the save state, so it never covers either.
+      When the gap is too small to read (Bird's-eye's buttons on a narrow window), the message is hidden, which also keeps
+      it from taking clicks. Only passing notes come here: errors and warnings get the banner in toast(). */
+  function fitFlash() {
+    const m = $("stTool"), line = $("status").getBoundingClientRect(), save = $("stSave").getBoundingClientRect();
+    let keysEnd = line.left;
+    for (const el of $("mapBar").children) { const r = el.getBoundingClientRect(); if (r.width) keysEnd = Math.max(keysEnd, r.right); }
+    const room = Math.round(save.left - 18 - keysEnd - 18);
+    m.style.right = Math.round(line.right - save.left + 18) + "px";
+    m.style.maxWidth = Math.max(0, room) + "px";
+    m.style.visibility = room < 120 ? "hidden" : ""; // under about a dozen letters, "A pa…" says nothing
+  }
+  /** IO calls this each time its unsaved-changes flag changes, after setting the flag, so the Save dot reads IO's own flag. */
+  function setSaveStatus(text: string, warn?: boolean) {
+    saveStatus = { text, warn: !!warn }; renderStatus();
+    const dirty = IO.isDirty();
+    $("btnSave").classList.toggle("dirty", dirty);
+    $("btnSave").title = "Save the map as a .battlemap.json file (Ctrl+S). " + (dirty ? "It has unsaved changes." : "No unsaved changes.");
+  }
+  /** Short messages go to the status bar, off the map. Errors get one dismissible banner. */
+  function toast(message: string, kind?: "error" | "warn") {
+    if (kind === "error" || kind === "warn") { // a banner that stays until dismissed or nine seconds pass
+      const el = h("button", { class: "toast " + kind, type: "button", title: "Dismiss", text: message, onclick: () => el.remove() });
+      $("toasts").replaceChildren(el); setTimeout(() => el.remove(), 9000); return;
+    }
+    flash = message; clearTimeout(flashTimer!); flashTimer = setTimeout(() => { flash = null; renderStatus(); }, 4200); renderStatus();
+  }
+
+  /* ---------------- modals ---------------- */
+  function openModal(content: unknown[], onClose?: (() => void) | null, extraClass?: string) {
+    if (modalOpen() && !closeModal()) return;
+    closeMenu(); hoverCard.hide(true);
+    const root = $("modalRoot"), box = h("div", { class: "modal" + (extraClass ? " " + extraClass : ""), role: "dialog", "aria-modal": "true" }, content);
+    root.replaceChildren(box); root.hidden = false;
+    root.onpointerdown = (ev) => { if (ev.target === root) closeModal(); };
+    modalCleanup = onClose || (() => {});
+    const first = box.querySelector<HTMLElement>("[data-autofocus]") || box.querySelector<HTMLElement>("button, input");
+    if (first) { try { first.focus({ preventScroll: true }); } catch (e) { first.focus(); } }
+    box.scrollTop = 0;
+  }
+  function closeModal() {
+    const root = $("modalRoot");
+    if (root.hidden || root.querySelector(".mat-dialog[data-drawing]")) return false;
+    root.hidden = true; root.replaceChildren(); closePopup = null;
+    const fn = modalCleanup; modalCleanup = null; if (fn) fn();
+    if (!document.activeElement || document.activeElement === document.body) focusMap(); // a closed dialog would leave the keyboard on the page body
+    return true;
+  }
+  const modalOpen = () => !$("modalRoot").hidden;
+  /* A 6 x 3 room drawn in a 7 x 3.5-cell window, so the room fills the card and large
+     objects stay inside its walls. The canvas is 7 cells wide at a whole number of pixels per cell. */
+  const CHEVRON = '<svg class="i" viewBox="0 0 16 16"><path d="M4 6l4 4 4-4"/></svg>';
+  /** One row of a Style list: the style drawn in this setting, its name, and when to pick it. */
+  function styleRow(id: string, setting: Setting, on: boolean, onPick: (id: string) => void) {
+    const cv = h("canvas", { width: 160, height: 80, "aria-hidden": "true" });
+    settingPreview(cv, setting, id);
+    return h("button", { type: "button", class: "style-row" + (on ? " on" : ""), "data-style": id, role: "option", "aria-selected": on ? "true" : "false", onclick: () => onPick(id) },
+      cv, h("span", {}, h("span", { class: "style-top" }, h("b", { text: Render2D.STYLES[id].name }), isBetaStyle(id) ? betaTag() : null), h("small", { text: STYLE_INFO[id] || "" })));
+  }
+  /** A style that ships as a beta: the Print look. Its name stays "Print"; the pickers add a small Beta label next to it. */
+  const isBetaStyle = (id: string) => id === "print";
+  const betaTag = () => h("span", { class: "beta", text: "Beta" });
+  /** The text of a style's <option>, where a label cannot hold a span. */
+  const styleOptionText = (id: string) => Render2D.STYLES[id].name + (isBetaStyle(id) ? " (beta)" : "");
+  /** The picker's Style dropdown (A1): a "Style" label outside a button that shows the style's picture and name.
+      The list closes on a pick, a click outside it, or Esc (the window's Esc handler asks closePopup first). */
+  let closePopup: (() => void) | null = null;
+  function styleDropdown(getStyle: () => string, getSetting: () => Setting, onPick: (id: string) => void) {
+    const cv = h("canvas", { width: 96, height: 48, "aria-hidden": "true" }), name = h("span");
+    const list = h("div", { class: "sdd-list", role: "listbox", "aria-label": "Map style" });
+    list.hidden = true;
+    const button = h("button", { type: "button", class: "sdd-btn", id: "new-style", "aria-haspopup": "listbox", "aria-expanded": "false", onclick: () => setOpen(list.hidden) }, cv, name);
+    button.insertAdjacentHTML("beforeend", CHEVRON);
+    const wrap = h("div", { class: "sdd" }, h("span", { class: "sdd-label", text: "Style" }), button, list);
+    const outside = (ev: Event) => { if (!wrap.contains(ev.target as Node)) setOpen(false); };
+    function setOpen(open: string | boolean) {
+      list.hidden = !open; button.setAttribute("aria-expanded", open ? "true" : "false");
+      if (open) {
+        list.replaceChildren(...Object.keys(Render2D.STYLES).map((id) => styleRow(id, getSetting(), id === getStyle(), (v) => { setOpen(false); onPick(v); paint(); button.focus(); })));
+        document.addEventListener("pointerdown", outside, true);
+        closePopup = () => { setOpen(false); button.focus(); };
+        const on = list.querySelector<HTMLElement>(".on"); if (on) on.focus();
+      } else { document.removeEventListener("pointerdown", outside, true); closePopup = null; }
+    }
+    function paint() {
+      const id = getStyle();
+      settingPreview(cv, getSetting(), id);
+      name.replaceChildren(Render2D.STYLES[id].name, ...(isBetaStyle(id) ? [betaTag()] : [])); // replaceChildren would write a null as the text "null"
+      button.title = "Style: " + Render2D.STYLES[id].name + ". " + (STYLE_INFO[id] || "") + " The previews and the new map use it.";
+    }
+    paint();
+    return { el: wrap, paint };
+  }
+  /** The Blank canvas card's picture: an empty grid with a plus in the middle. */
+  function blankPreview(canvas: HTMLCanvasElement) {
+    const c = canvas.getContext("2d")!, w = canvas.width, hh = canvas.height, z = w / 14;
+    c.fillStyle = "#151b1e"; c.fillRect(0, 0, w, hh);
+    c.strokeStyle = "rgba(255,255,255,.09)"; c.lineWidth = 1;
+    for (let x = z; x < w; x += z) { c.beginPath(); c.moveTo(Math.round(x) + 0.5, 0); c.lineTo(Math.round(x) + 0.5, hh); c.stroke(); }
+    for (let y = z; y < hh; y += z) { c.beginPath(); c.moveTo(0, Math.round(y) + 0.5); c.lineTo(w, Math.round(y) + 0.5); c.stroke(); }
+    const cx = w / 2, cy = hh / 2, r = z * 0.9;
+    c.strokeStyle = "#9aa3a8"; c.lineWidth = Math.max(2, w / 200); c.setLineDash([z / 5, z / 6]);
+    c.strokeRect(cx - r, cy - r, 2 * r, 2 * r); c.setLineDash([]);
+    c.beginPath(); c.moveTo(cx - r / 2, cy); c.lineTo(cx + r / 2, cy); c.moveTo(cx, cy - r / 2); c.lineTo(cx, cy + r / 2); c.stroke();
+  }
+  function settingPreview(canvas: HTMLCanvasElement, setting: Setting, styleId?: string) {
+    const map = makeMap({ settingId: setting.settingId, width: 8, height: 5 }), L = map.levels[0];
+    for (let y = 1; y <= 3; y++) for (let x = 1; x <= 6; x++) L.cells[y][x] = makeCell(x >= 5 && setting.floorPalette[1] ? setting.floorPalette[1] : setting.defaultTerrain);
+    Generators.wallOffEmpty(L);
+    setEdge(L, 1, 2, "w", { type: "door", variant: "wood", state: "closed" });
+    const picks = setting.objectPalette.filter((id) => CATALOG_BY_ID[id] && id !== "player_start");
+    [[2, 1], [4, 2], [5, 1]].forEach(([x, y], i) => { if (picks[i]) L.objects.push(clampObject(L, makeObject(picks[i], x, y, 0))); });
+    const z = canvas.width / 7;
+    Render2D.draw(canvas.getContext("2d")!, canvas.width, canvas.height, { map, level: L, pxPerCell: z, originX: -0.5 * z, originY: -0.75 * z, dpr: 2, styleId: styleId || "tactical", showGrid: true, overlay: {} });
+  }
+  /** One setting card: its preview, name and (unless compact) blurb. New map and the setting picker under the chip both build their cards here. */
+  function settingCard(s: Setting, styleId: string, o: { w: number; h: number; compact?: boolean; title: string; onclick: (ev: MouseEvent) => void }) {
+    const cv = h("canvas", { width: o.w, height: o.h });
+    settingPreview(cv, s, styleId);
+    return h("button", { type: "button", class: "setting-card" + (o.compact ? " compact" : ""), "data-setting": s.settingId, title: o.title, onclick: o.onclick }, cv, h("strong", { text: s.name }), o.compact ? null : h("small", { text: s.blurb }));
+  }
+  /* Picker category colours come from the art (stone, timber, plaster, grass, sea), so brass
+     keeps meaning "selected". A group missing here falls back to the muted text colour. */
+  const GROUP_COLOURS: Record<string, string> = { "Underground": "#9a8fb0", "Buildings": "#c48a52", "Settlements": "#c9b27c", "Wilderness": "#74b35c", "Sea and shore": "#4fa3d1" };
+  /** Says that a setting names no generator (Generators.hasGenerator), where a starter layout was asked for. */
+  const noStarter = (settingId: string, then = "") => toast("The " + getSetting(settingId).name + " setting has no starter layout." + then, "error");
+  const hazardNames: Record<string, string[]> = {};
+  /** The hazards a default map of this setting really contains, most common first. Generators are
+      deterministic, so this is worked out once per setting, the first time it is chosen. */
+  function settingHazards(settingId: string) {
+    if (!Generators.hasGenerator(settingId)) return [];
+    if (!hazardNames[settingId]) {
+      const map = Generators.newMap(settingId, "gridwalk", { levels: Generators.defaultLevels(settingId), width: DEFAULT_SIZE, height: DEFAULT_SIZE }), count: Record<string, number> = {};
+      for (const L of map.levels) for (const q of L.objects) { const en = CATALOG_BY_ID[q.typeId]; if (en && en.category === "hazard") count[en.name] = (count[en.name] || 0) + 1; }
+      hazardNames[settingId] = Object.keys(count).sort((a, b) => count[b] - count[a]);
+    }
+    return hazardNames[settingId];
+  }
+  /** "spike traps, deep water and pits": plural for countable hazards, at most four names. */
+  function hazardList(names: string[]) {
+    const n = names.slice(0, 4).map((x) => { x = x.toLowerCase(); return /(water|gas|ice|fire|lava|quicksand|brambles|rocks)$/.test(x) ? x : x + "s"; });
+    return n.length < 2 ? n.join("") : n.slice(0, -1).join(", ") + " and " + n[n.length - 1];
+  }
+  function openNewMap(firstRun?: boolean) {
+    let chosen = firstRun ? "dungeon" : S().map.settingId;
+    const name = h("input", { id: "new-name", type: "text", value: "", placeholder: "Untitled map", autocomplete: "off" });
+    const width = h("input", { id: "new-width", type: "number", min: 5, max: 100, value: DEFAULT_SIZE }), height = h("input", { id: "new-height", type: "number", min: 5, max: 100, value: DEFAULT_SIZE });
+    const seed = h("input", { id: "new-seed", type: "text", placeholder: "Seed (optional)", autocomplete: "off" });
+    const density = h("select", { id: "new-density" }, [["sparse", "Sparse"], ["normal", "Normal objects"], ["busy", "Busy"]].map(([v, t]) => h("option", { value: v, text: t }))), hazards = h("select", { id: "new-hazards" }, [["none", "No hazards"], ["normal", "Some hazards"], ["many", "Many hazards"]].map(([v, t]) => h("option", { value: v, text: t })));
+    density.value = "normal"; hazards.value = "normal";
+    // A setting card makes a starter layout; the Blank canvas card makes an empty grid. The last choice is remembered
+    // (gridwalk.newMapStarter: false means blank), so a DM who starts blank finds the Blank canvas card chosen.
+    let blank = store.get("newMapStarter") === false;
+    const settingSel = h("select", { id: "new-setting" }, SETTING_GROUPS.map((g) => h("optgroup", { label: g }, SETTINGS.filter((s) => s.group === g).map((s) => h("option", { value: s.settingId, text: s.name })))));
+    settingSel.value = chosen;
+    settingSel.onchange = () => { chosen = settingSel.value; syncSide(); };
+    const settingLabel = h("label", { for: "new-setting", title: "The setting decides the floors, walls and objects you are offered, and the first-person look. You can change it later." }, "Setting", settingSel);
+    // One short line under each option, and a fuller tooltip on its label. The size, objects,
+    // hazards and starter lines follow the current choices.
+    const hint = (text: string) => h("small", { class: "picker-hint", text });
+    const sizeHint = hint(""), genHint = hint(""), densHint = hint(""), hazHint = hint("");
+    sizeHint.classList.add("keep"); // the size in feet stays on a short window; see head.html
+    const genOpts = h("div", { class: "picker-gen" }, genHint,
+      h("label", { for: "new-seed", title: "Any word or number. The same seed, setting, size and options always build the same map. The seed is shown after the map is made, so you can rebuild or share it." }, "Seed", seed, hint("The same seed rebuilds the same map. Leave it blank for a new one.")),
+      h("label", { for: "new-density", title: "How much furniture and how many props to place. Doors, stairs and lights are never removed." }, "Objects", density, densHint),
+      h("label", { for: "new-hazards", title: "Traps and dangerous ground, such as pits, webs or thin ice. Each one gets a DC from 11 to 16." }, "Hazards", hazards, hazHint));
+    const chosenCap = h("span", { class: "set-group" }), chosenName = h("strong", { class: "picker-chosen-name" }), chosenBlurb = h("small", { class: "picker-chosen-blurb" });
+    const createBtn = h("button", { class: "btn primary picker-create", type: "button", id: "new-create", text: "Create map", "data-autofocus": true, onclick: () => create() });
+    function syncSide() {
+      const st = getSetting(chosen);
+      chosenCap.textContent = blank ? "Blank canvas" : "Setting";
+      chosenName.textContent = blank ? "Empty grid" : st.name;
+      chosenBlurb.textContent = blank ? "Floors, walls and objects come from the setting you choose below." : st.blurb;
+      settingLabel.hidden = !blank; genOpts.hidden = blank;
+      if (settingSel.value !== chosen) settingSel.value = chosen;
+      createBtn.textContent = blank ? "Create blank map" : "Create map";
+      cards.forEach((c, i) => c.classList.toggle("on", !blank && SETTINGS[i].settingId === chosen));
+      blankCard.classList.toggle("on", blank);
+      if (styleDd) styleDd.paint();
+      const w = Math.round(Number(width.value)), hh = Math.round(Number(height.value));
+      if (w >= 5 && w <= 100 && hh >= 5 && hh <= 100) sizeHint.replaceChildren(h("b", { text: w * GRID_FEET + " × " + hh * GRID_FEET + " ft." }), " Each cell is a " + GRID_FEET + "-foot square.");
+      else sizeHint.textContent = "Sizes run from 5 to 100 cells, so this will be adjusted.";
+      const floors = Generators.defaultLevels(chosen);
+      genHint.textContent = "A starter layout: rooms, doors and objects to start from. Everything stays editable." + (floors > 1 ? " " + st.name + " starts with " + (({ 2: "two", 3: "three", 4: "four" } as Record<number, string>)[floors] || floors) + " floors." : "") + " For an empty grid, choose Blank canvas.";
+      densHint.textContent = ({ sparse: "About half the furniture and props. Doors, stairs, lights and traps all stay.", normal: "The usual furniture and props for this setting.", busy: "The usual furniture and props, plus extra props across each floor." } as Record<string, string>)[density.value];
+      const haz = settingHazards(chosen);
+      hazHint.textContent = ({
+        none: "No traps or dangerous ground.",
+        normal: haz.length ? "This setting places " + (haz.length > 4 ? "hazards such as " : "") + hazardList(haz) + "." : "This setting places no hazards on its own. Choose Many to add pits and spike traps.",
+        many: haz.length ? "Adds more hazards of the kinds this setting uses." : "Adds pits and spike traps.",
+      } as Record<string, string>)[hazards.value];
+    }
+    [width, height].forEach((el) => el.addEventListener("input", syncSide));
+    [density, hazards].forEach((el) => el.addEventListener("change", syncSide));
+    // The previews start in Tactical. The Style dropdown on the category row redraws them in another style, and the
+    // new map then opens in that style; a map made without touching it keeps the current style.
+    let previewStyle = "tactical", styleTouched = false, styleDd: { el: HTMLElement; paint: () => void } | null = null;
+    const choose = (id: string | null) => { if (id === null) blank = true; else { blank = false; chosen = id; } store.set("newMapStarter", !blank); syncSide(); };
+    const cards = SETTINGS.map((s) => {
+      const b = settingCard(s, previewStyle, { w: 560, h: 280, title: "Double-click to create a starter layout", onclick: () => choose(s.settingId) });
+      b.ondblclick = () => { choose(s.settingId); create(); };
+      return b;
+    });
+    const blankCv = h("canvas", { width: 560, height: 280 });
+    blankPreview(blankCv);
+    const blankCard = h("button", { type: "button", class: "setting-card blank-card", id: "new-blank", title: "An empty grid. Double-click to create it in the setting chosen on the right.", onclick: () => choose(null) },
+      blankCv, h("strong", { text: "Blank canvas" }), h("small", { text: "An empty grid. Pick its setting on the right." }));
+    blankCard.ondblclick = () => { choose(null); create(); };
+    styleDd = styleDropdown(() => previewStyle, () => getSetting(chosen), (id) => {
+      if (id === previewStyle) return;
+      previewStyle = id; styleTouched = true;
+      cards.forEach((c, i) => settingPreview(c.querySelector<HTMLCanvasElement>("canvas")!, SETTINGS[i], previewStyle));
+    });
+    function create() {
+      const w = clamp(Math.round(Number(width.value) || DEFAULT_SIZE), 5, 100), hh = clamp(Math.round(Number(height.value) || DEFAULT_SIZE), 5, 100), nm = name.value.trim() || "Untitled map";
+      if (!blank) {
+        if (!Generators.hasGenerator(chosen)) { noStarter(chosen, " Choose Blank canvas to start from an empty grid."); return; }
+        const sd = seed.value.trim() || String(Math.floor(Math.random() * 1e6));
+        const opts = { levels: Generators.defaultLevels(chosen), width: w, height: hh, density: density.value as Density, hazards: hazards.value as HazardLevel };
+        Editor.setMap(Generators.newMap(chosen, sd, opts, nm));
+        rememberGen(Object.assign({ settingId: chosen, seed: sd }, opts));
+        toast("Generated a " + getSetting(chosen).name.toLowerCase() + " starter layout from seed “" + sd + "”. Everything is editable.");
+      } else {
+        Editor.setMap(makeMap({ name: nm, settingId: chosen, width: w, height: hh }));
+        toast("New blank " + getSetting(chosen).name.toLowerCase() + " map, " + w + " x " + hh + " cells. Try the Room tool (M) to start.");
+      }
+      if (styleTouched) { Editor.setOption("styleId", previewStyle); store.set("style", previewStyle); }
+      IO.markClean("New map"); closeModal();
+    }
+    const auto = IO.peekAutosave();
+    const sample = h("select", { id: "new-sample", "aria-label": "Open a sample map" }, [h("option", { value: "", text: "Open a sample map…" })].concat(Generators.SAMPLES.map((sm) => h("option", { value: sm.id, text: sm.name + " (" + sm.blurb + ")" }))));
+    sample.onchange = () => { const sm = Generators.SAMPLES.find((x) => x.id === sample.value); if (!sm) return; Editor.setMap(Generators.sample(sm.id)); IO.markClean("Sample map"); closeModal(); toast(sm.name + ": " + sm.blurb + ". Press Tab on the map to walk it."); };
+    // Each category is a panel with a colour tab; the index above the list jumps to one and lights
+    // the one in view. The last categories cannot scroll to the top, so a click pins its button
+    // until the list is scrolled by hand.
+    const BLANK = "Blank canvas";
+    const groups = [{ g: BLANK, mine: [blankCard] }].concat(SETTING_GROUPS.map((g) => ({ g, mine: cards.filter((c, i) => SETTINGS[i].group === g) })).filter((x) => x.mine.length));
+    const tint = (g: string) => "--g: " + (GROUP_COLOURS[g] || "var(--muted)");
+    const list = h("div", { class: "picker-settings" }, groups.map(({ g, mine }) =>
+      h("section", { class: "set-panel" + (g === BLANK ? " blank-panel" : ""), "data-group": g, style: tint(g) },
+        h("h2", { class: "set-panel-head" }, g, h("small", { text: g === BLANK ? "an empty grid in any setting" : mine.length + (mine.length === 1 ? " setting" : " settings") })),
+        h("div", { class: "settings" }, mine))));
+    let pinned: string | null = null;
+    const light = (g: string) => index.querySelectorAll<HTMLElement>("button[data-g]").forEach((b) => b.classList.toggle("here", b.dataset.g === g));
+    const index = h("nav", { class: "picker-index", "aria-label": "Jump to a category" }, groups.map(({ g, mine }) =>
+      h("button", { type: "button", "data-g": g, style: tint(g), onclick: () => {
+        pinned = g; light(g);
+        const smooth = !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+        list.scrollTo({ top: list.querySelector<HTMLElement>('[data-group="' + g + '"]')!.offsetTop - 2, behavior: smooth ? "smooth" : "auto" });
+      } }, h("i"), g, g === BLANK ? null : h("small", { text: String(mine.length) }))), styleDd.el);
+    const spy = () => {
+      if (pinned) return;
+      let here = groups[0].g;
+      for (const s of list.querySelectorAll<HTMLElement>(".set-panel")) if (s.offsetTop <= list.scrollTop + 40) here = s.dataset.group!;
+      if (list.scrollTop + list.clientHeight >= list.scrollHeight - 2) here = groups[groups.length - 1].g;
+      light(here);
+    };
+    list.addEventListener("scroll", spy, { passive: true });
+    ["wheel", "touchstart", "keydown", "pointerdown"].forEach((ev) => list.addEventListener(ev, () => { pinned = null; }, { passive: true }));
+    syncSide();
+    openModal([
+      h("div", { class: "picker-head" },
+        h("div", {},
+          h("h1", { text: "Pick a setting" }),
+          h("p", { text: "Each setting brings its own floors, walls, objects and first-person look. Double-click a setting to start, or choose one and adjust the options on the right." }),
+          firstRun ? null : h("p", { class: "picker-warn", text: "This replaces the map you have open. Save it first if you want to keep it." }))),
+      h("div", { class: "picker-body" },
+        h("div", { class: "picker-main" }, index, list),
+        h("aside", { class: "picker-side" },
+          h("div", { class: "picker-chosen" }, chosenCap, chosenName, chosenBlurb),
+          settingLabel,
+          h("label", { for: "new-name", title: "The map's title. Saving uses it as the file name, for example untitled-map.battlemap.json." }, "Map name", name, hint("Saving uses this as the file name.")),
+          h("div", { class: "picker-sizebox" },
+            h("div", { class: "picker-size" },
+              h("label", { for: "new-width", title: "How many " + GRID_FEET + "-foot cells wide, from 5 to 100." }, "Width (cells)", width),
+              h("label", { for: "new-height", title: "How many " + GRID_FEET + "-foot cells tall, from 5 to 100." }, "Height (cells)", height)),
+            sizeHint),
+          genOpts,
+          createBtn,
+          h("div", { class: "picker-other" },
+            h("span", { class: "set-group", text: "Or open" }),
+            auto ? btn("Continue “" + auto.name + "”", () => { closeModal(); IO.restoreAutosave(); }) : null,
+            sample,
+            btn("Load a file", () => { closeModal(); IO.pickFile(); })))),
+    ], null, "picker");
+    spy();
+  }
+  const SHORTCUTS: [string, string][] = [
+    ["Select", "V"], ["Measure a distance (Shift+drag for a radius)", "T"], ["Erase: click one thing, drag an area", "X"], ["Brush (paint floor)", "B"], ["Room (floor + walls)", "M"], ["Wall", "W"], ["Door", "D"], ["Object", "O"], ["Prebuilt room or scene", "P"],
+    ["Rotate", "R"], ["Delete selection", "Delete"], ["Copy, cut, paste objects", "Ctrl+C, X, V"], ["Duplicate", "Ctrl+D"], ["Select all objects", "Ctrl+A"], ["Add to selection", "Shift+click"],
+    ["Nudge selection / pan", "Arrow keys"], ["Undo", "Ctrl+Z"], ["Redo", "Ctrl+Y"], ["Save JSON", "Ctrl+S"], ["Open a map file", "Ctrl+O"],
+    ["Erase with any tool", "Alt+drag"], ["Fill rectangle (Brush)", "Shift+drag"], ["Erase floor only (was the Erase brush)", "X, then Floor only"], ["Brush size", "[ and ]"],
+    ["Pan", "Space+drag, right drag"], ["Zoom", "Wheel, + and -"], ["Fit map to window", "0"], ["Grid, light, level below", "G, L, H"],
+    ["Walk view (first person), when the map has the keyboard (click it first)", "Tab"], ["Back to the map from Walk", "Tab or Esc"], ["Move between buttons and fields", "Tab, Shift+Tab"], ["In first person: move, run", "WASD, Shift"], ["In first person: open a door, use stairs", "E"], ["In first person: walk through doors", "F"], ["In first person: walk through walls", "G"],
+    ["In first person: look with the mouse (the Walk bar picks Hold and drag or Mouse lock)", "Drag on the view, or click it"], ["In first person: turn, move", "Arrow keys"], ["In first person, Mouse lock: free the mouse and take it back", "M"],
+    ["Cancel, deselect, leave first person", "Esc"], ["This cheat sheet, also while walking", "?"],
+  ];
+  function openHelp() {
+    const results = h("ul", { class: "checks" });
+    openModal([
+      h("h1", { text: "Keyboard shortcuts" }),
+      h("p", { text: "Shortcuts work while the pointer is on the map. They pause while you type in a field." }),
+      h("dl", { class: "keys" }, SHORTCUTS.map(([what, keys]) => h("div", {}, h("dt", { text: what }), h("dd", { text: keys })))),
+      h("p", { class: "hint", style: "margin-top:12px", text: "First-person detail, smooth scaling and reduce motion are under Preferences, the gear button in the top bar." }),
+      results,
+      h("div", { class: "foot" },
+        h("div", { class: "left" }, btn("Run self-check", () => results.replaceChildren(...IO.selfCheck().map((r) => h("li", { class: r.ok ? "ok" : "bad", text: r.name + (r.detail ? ": " + r.detail : "") }))), "", "Round-trip, undo/redo, generator and catalog checks"), btn("Preferences…", openPrefs)),
+        h("button", { class: "btn primary", type: "button", text: "Close", "data-autofocus": true, onclick: closeModal })),
+    ]);
+  }
+  /** Preferences belong to this browser (gridwalk.* keys), never to the map. The control ids keep their old help- prefix because tests use them. */
+  function openPrefs() {
+    const rm = h("input", { id: "help-reduce-motion", type: "checkbox", checked: reduceMotionOn() }), rmNote = h("small", { id: "help-reduce-motion-note" });
+    const rmFollow = h("button", { class: "btn", type: "button", id: "help-reduce-motion-follow", text: "Follow system setting" });
+    const rmSync = () => {
+      const own = ownReduceMotion();
+      rmNote.textContent = (own ? "Set here. " : "Following your system setting. ") + "Your system setting is currently: reduce motion " + (systemReducesMotion() ? "on" : "off") + ".";
+      rmFollow.hidden = !own;
+    };
+    rm.onchange = () => { store.set("reduceMotion", rm.checked ? "on" : "off"); Raycaster.setReduceMotion(rm.checked); rmSync(); };
+    rmFollow.onclick = () => { store.del("reduceMotion"); rm.checked = reduceMotionOn(); Raycaster.setReduceMotion(rm.checked); rmSync(); };
+    rmSync();
+    const fpDetail = h("select", { id: "help-fp-detail" }, [["high", "High"], ["normal", "Normal"]].map(([v, t]) => h("option", { value: v, text: t })));
+    fpDetail.value = fpDetailPref();
+    fpDetail.onchange = () => { store.set("fpDetail", fpDetail.value); Raycaster.setDetail(fpDetail.value); };
+    const fpSmooth = h("input", { id: "help-fp-smooth", type: "checkbox", checked: store.get("fpSmooth") === "on" });
+    fpSmooth.onchange = () => { store.set("fpSmooth", fpSmooth.checked ? "on" : "off"); Raycaster.setSmooth(fpSmooth.checked); };
+    const ambBox = h("input", { id: "help-ambience", type: "checkbox", checked: store.get("ambience") === "on" });
+    const ambVol = h("input", { id: "help-ambience-volume", type: "range", min: 0, max: 100, step: 1, value: ambienceVolPref(), "aria-label": "Sound volume", disabled: !ambBox.checked });
+    ambBox.onchange = () => { store.set("ambience", ambBox.checked ? "on" : "off"); ambVol.disabled = !ambBox.checked; Raycaster.setAmbience(ambBox.checked, ambVol.value); };
+    ambVol.oninput = () => { store.set("ambienceVolume", Number(ambVol.value)); Raycaster.setAmbience(ambBox.checked, ambVol.value); };
+    const pref = (id: string, name: string, hints: unknown, ...controls: unknown[]) => h("div", { class: "pref" }, h("span", {}, h("label", { for: id, text: name }), hints), h("div", { class: "ctl" }, controls));
+    openModal([
+      h("h1", { text: "Preferences" }),
+      h("p", { text: "These belong to this browser, not to the map. Saving or sharing a map does not carry them." }),
+      pref("help-fp-detail", "First-person detail", h("small", { text: "High draws first person sharper on a fast computer, and lowers its sharpness on a slow one so walking stays smooth. Normal is the original look." }), fpDetail),
+      pref("help-fp-smooth", "Smooth scaling", h("small", { text: "Softens the blocky look of first person. Off keeps the sharp square pixels." }), fpSmooth),
+      pref("help-ambience", "Sound in Walk", h("small", { text: "Quiet background sound made by the browser: dripping water underground, wind under open sky, the sea near water, crackling near fire." }), ambVol, ambBox),
+      pref("help-reduce-motion", "Reduce motion", [h("small", { text: "Stops torch flicker and door animation." }), rmNote], rmFollow, rm),
+      h("div", { class: "foot" }, h("button", { class: "btn primary", type: "button", text: "Close", "data-autofocus": true, onclick: closeModal })),
+    ]);
+  }
+  /** The PNG export dialog. File > Player copy opens it with the Player copy box already ticked. */
+  function openExport(asPlayer?: boolean) {
+    const st = S(), L = Editor.level();
+    const ppc = h("select", { id: "exp-ppc" }, [[32, "32 px per cell"], [50, "50 px per cell"], [70, "70 px per cell (common VTT size)"], [100, "100 px per cell"], [140, "140 px per cell"]].map(([v, t]) => h("option", { value: v, text: t })));
+    ppc.value = "70";
+    const style = h("select", { id: "exp-style" }, Object.entries(Render2D.STYLES).map(([id, s]) => h("option", { value: id, text: styleOptionText(id) })));
+    style.value = st.styleId;
+    const grid = h("input", { id: "exp-grid", type: "checkbox", checked: st.showGrid }), labels = h("input", { id: "exp-labels", type: "checkbox", checked: true }), player = h("input", { id: "exp-player", type: "checkbox", checked: asPlayer === true }), out = h("p", { id: "exp-size" });
+    const creatures = h("input", { id: "exp-creatures", type: "checkbox", checked: false }); // off unless ticked: a token could give away an ambush
+    player.onchange = () => { labels.disabled = player.checked; creatures.disabled = !player.checked; };
+    labels.disabled = player.checked; creatures.disabled = !player.checked;
+    const size = () => { const m = Render2D.STYLES[style.value].sketch ? 2 : 0, p = Number(ppc.value); out.textContent = "Image size: " + (L.width + m) * p + " x " + (L.height + m) * p + " px for " + L.name + "."; };
+    ppc.onchange = size; style.onchange = size; size();
+    openModal([
+      h("h1", { text: "Export PNG" }), h("p", { text: "Exports the level you are looking at. One cell is 5 ft, so pick the pixels per cell your table or virtual tabletop expects." }),
+      h("div", { class: "name-row" }, h("label", { for: "exp-ppc" }, "Scale", ppc), h("label", { for: "exp-style" }, "Style", style), h("label", { class: "check", for: "exp-grid" }, grid, "Grid"), h("label", { class: "check", for: "exp-labels" }, labels, "Labels"), h("label", { class: "check", for: "exp-player" }, player, "Player copy"), h("label", { class: "check", for: "exp-creatures" }, creatures, "Creatures")),
+      h("p", { class: "hint", text: "Hides secret doors, hidden traps, DM markers, labels, notes and creatures. Tick Creatures to show them, numbered; a label you wrote on a creature shows only the number it ends with." }),
+      out,
+      h("div", { class: "foot" }, btn("Cancel", closeModal), h("button", { class: "btn primary", type: "button", text: "Export PNG", "data-autofocus": true, onclick: () => { IO.exportPng({ pxPerCell: Number(ppc.value), styleId: style.value, showGrid: grid.checked, labels: labels.checked, player: player.checked, creatures: creatures.checked }); closeModal(); } })),
+    ]);
+  }
+  /** File > Print creature standees: pick how many of each creature type on this level, and the paper. Print sends the pages to the browser's print dialog;
+      Save pages as PNG is the way out when printing is blocked (a hosted viewer's frame can swallow window.print). */
+  function openStandees() {
+    IO.clearPrintPages(); // A cancelled print may never have fired afterprint.
+    const L = Editor.level(), types = new Map<string, number>();
+    for (const o of L.objects) { const e = CATALOG_BY_ID[o.typeId]; if (e && e.creature) types.set(o.typeId, (types.get(o.typeId) || 0) + 1); }
+    const none = types.size === 0, paper = h("select", { id: "sb-paper" }, [["letter", "Letter (8.5 x 11 in)"], ["a4", "A4"]].map(([v, t]) => h("option", { value: v, text: t })));
+    const inputs = [...types].map(([id, n]) => h("input", { id: "sb-n-" + id, type: "number", min: 0, max: 99, value: Math.min(99, n) }));
+    const fields = [...types.keys()].map((id, i) => h("label", { for: "sb-n-" + id }, CATALOG_BY_ID[id].name, inputs[i]));
+    const out = h("p", { id: "sb-total", class: "hint" });
+    const items = () => IO.standeeItems(L, Object.fromEntries(inputs.map((f) => [f.id.slice(5), Math.max(0, Math.min(99, Math.floor(+f.value) || 0))]) as [string, number][]));
+    const go = (how: string) => async () => {
+      const list = items(), pages = IO.standeePages(list, paper.value);
+      closeModal();
+      if (how === "png") {
+        const ok = await IO.savePages(pages, IO.fileName(S().map).replace(".battlemap.json", "") + "-standees");
+        toast(ok ? "Saved " + pages.length + (pages.length === 1 ? " page." : " pages.") : ok === null ? "Save cancelled." : "Downloads are not available in this view. Use Print instead.", ok === false ? "error" : undefined);
+      } else IO.printPages(pages, paper.value).catch((e: Error) => toast("Could not print: " + e.message, "error"));
+    };
+    const printBtn = h("button", { class: "btn primary", type: "button", id: "sb-print", text: "Print", "data-autofocus": true, onclick: go("print") }), pngBtn = h("button", { class: "btn", type: "button", id: "sb-png", text: "Save pages as PNG", onclick: go("png") });
+    const refresh = () => {
+      const list = items(), pages = IO.standeeLayout(list, paper.value).length;
+      out.textContent = list.length ? list.length + (list.length === 1 ? " standee" : " standees") + " on " + pages + (pages === 1 ? " page." : " pages.") : "Nothing to print: every count is zero.";
+      printBtn.disabled = pngBtn.disabled = !list.length;
+    };
+    inputs.forEach((f) => { f.oninput = refresh; }); paper.onchange = refresh;
+    if (none) printBtn.disabled = pngBtn.disabled = true; else refresh();
+    openModal([
+      h("h1", { text: "Print creature standees" }),
+      h("p", { text: none ? "There are no creatures on this level. Place some from the Creatures row of the object picker, then open this again." : "Each creature becomes a paper standee. Cut it out along the solid lines, fold it along the dashed lines, and glue the two base tabs together. Each tab shows the number its creature's label ends with, or a free number. A tab can differ from the map for a label you wrote yourself, or for a creature with no number on the map." }),
+      none ? null : h("div", { class: "name-row" }, fields, h("label", { for: "sb-paper" }, "Paper", paper)),
+      none ? null : out,
+      h("p", { class: "hint", text: "Print at 100% (actual size). One square is one inch." }),
+      h("div", { class: "foot" }, btn("Cancel", closeModal), pngBtn, printBtn),
+    ]);
+  }
+  function openMatSheet() {
+    IO.clearPrintPages(); // A cancelled print may never have fired afterprint.
+    const map = S().map, paper = h("select", { id: "mat-paper" },
+      h("option", { value: "letter", text: "Letter (8.5 × 11 in)" }), h("option", { value: "a4", text: "A4" }));
+    const player = h("input", { type: "checkbox", id: "mat-player" });
+    const total = h("p", { id: "mat-total", "aria-live": "polite" });
+    const inputs = map.levels.map(() => h("input", { type: "checkbox", checked: true }));
+    const counts = inputs.map(() => h("small"));
+    const rows = map.levels.map((l, i) => h("label", { class: "mat-level" }, inputs[i],
+      h("span", {}, h("strong", { text: l.name }), counts[i])));
+    let pageCounts: number[] = [];
+    const refresh = () => {
+      pageCounts = map.levels.map((l) => IO.matLayout(IO.matLevel(l, player.checked), paper.value).count);
+      pageCounts.forEach((count, i) => {
+        const l = map.levels[i];
+        const cols = l.width === 1 ? "1 column (A)" : l.width + " columns (A to " + IO.colName(l.width - 1) + ")";
+        counts[i].textContent = cols + " by " + l.height + (l.height === 1 ? " row" : " rows") + " · " + pages(count);
+      });
+      sum();
+    };
+    const pages = (n: number) => n + (n === 1 ? " page" : " pages");
+    const selected = () => inputs.map((_, i) => i).filter((i) => inputs[i].checked);
+    const sum = () => {
+      const n = selected().reduce((a, i) => a + pageCounts[i], 0);
+      total.textContent = !n ? "Choose a level to print." : pages(n) + (n > 24
+        ? ". Print handles up to 24 pages. Save the pages as PNG to print from another program, or tick fewer levels."
+        : n >= 12 ? ". This is a large packet. Tick fewer levels for a shorter print run." : " selected.");
+      print.disabled = !n || n > 24; png.disabled = !n;
+    };
+    const go = async (download: boolean) => {
+      const dialog = total.closest(".mat-dialog");
+      if (!dialog || dialog.hasAttribute("data-drawing")) return;
+      const list = selected().map((i) => ({ i, s: IO.matPages(map, i, player.checked, paper.value) }));
+      const n = list.reduce((a, { s }) => a + s.count, 0);
+      if (!n || (!download && n > 24)) return;
+      const base = IO.fileName(map).replace(".battlemap.json", "") + "-mat";
+      dialog.setAttribute("data-drawing", "");
+      for (const field of dialog.querySelectorAll<HTMLInputElement | HTMLSelectElement | HTMLButtonElement>("input, select, button")) field.disabled = true;
+      let drawn = 0;
+      const draw = async (s: ReturnType<typeof IO.matPages>, j: number) => {
+        total.textContent = "Drawing page " + (++drawn) + " of " + n;
+        // Yield to the browser between pages, including before the first print canvas.
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        return s.draw(j);
+      };
+      try {
+        if (!download) {
+          const canvases: HTMLCanvasElement[] = [];
+          try {
+            for (const { s } of list) for (let j = 0; j < s.count; j++) canvases.push(await draw(s, j));
+            await IO.printPages(canvases, paper.value);
+          } finally { for (const cv of canvases) cv.width = 0; }
+          return;
+        }
+        let offset = 0;
+        for (const { s, i } of list) {
+          const name = player.checked ? "handout-mat-level-" + (i + 1) : base;
+          for (let j = 0; j < s.count; j += 3) {
+            // Give the browser time to start downloads before sending another group.
+            if (offset + j > 0) await new Promise((resolve) => setTimeout(resolve, 500));
+            const batch: HTMLCanvasElement[] = [];
+            try {
+              for (let k = j; k < Math.min(j + 3, s.count); k++) batch.push(await draw(s, k));
+              const ok = await IO.savePages(batch, name, (player.checked ? 0 : offset) + j + 1);
+              if (!ok) { toast(ok === null ? "Save cancelled." : "The browser could not save this batch of pages.", "error"); return; }
+            } finally { for (const cv of batch) cv.width = 0; }
+          }
+          offset += s.count;
+        }
+        toast("Saved " + pages(n) + ".");
+      } catch (e) { toast("Could not finish the mat sheet: " + (e as Error).message, "error"); }
+      finally { dialog.removeAttribute("data-drawing"); closeModal(); }
+    };
+    const print = h("button", { id: "mat-print", type: "button", class: "btn primary", text: "Print", onclick: () => go(false) });
+    const png = h("button", { id: "mat-png", type: "button", class: "btn", text: "Save pages as PNG", onclick: () => go(true) });
+    inputs.forEach((input) => { input.onchange = sum; }); paper.onchange = player.onchange = refresh;
+    refresh();
+    openModal([h("h1", {}, "Print mat sheet ", h("span", { class: "beta", text: "Beta" })),
+      h("p", { text: "Copy the grid onto your mat square by square. Large levels print in sections." }),
+      h("fieldset", { class: "mat-levels" }, h("legend", { text: "Levels to print" }), rows),
+      h("div", { class: "name-row" }, h("label", { for: "mat-paper" }, "Paper", paper),
+        h("label", { class: "check", for: "mat-player" }, player, "Player copy")),
+      h("p", { class: "hint", text: "On a Player copy, a secret door prints as plain wall. Hidden traps, DM markers, labels, notes, map names and level names stay off the sheet. Both copies leave creatures\u00a0off." }),
+      total, h("p", { class: "hint", text: "Print at 100% (actual size). This sheet is not to\u00a0scale." }),
+      h("div", { class: "foot" }, btn("Cancel", closeModal), png, print)], null, "mat-dialog");
+  }
+  /** Fallback when the browser will not download: show the JSON to copy. */
+  function openTextDump(title: string, message: string, text: string) {
+    const area = h("textarea", { class: "dump", id: "dump-text", readOnly: true, value: text, "aria-label": "Map JSON" });
+    openModal([
+      h("h1", { text: title }), h("p", { text: message }), area,
+      h("div", { class: "foot" }, btn("Close", closeModal),
+        h("button", { class: "btn primary", type: "button", text: "Copy JSON", "data-autofocus": true, onclick: async () => { try { await platform.clipboard.writeText(text); toast("Copied. Paste it into a .json file."); } catch (e) { area.focus(); area.select(); toast("Selected for you: press Ctrl+C to copy."); } } })),
+    ]);
+  }
+  /** Work out what the Share dialog can honestly offer for the open map. */
+  function shareCase(): ShareCase {
+    const map = S().map;
+    if (!map.seed) return { kind: "hand" };
+    const mem = lastGen && lastGen.map === map && lastGen.params.settingId === map.settingId && lastGen.params.seed === map.seed ? lastGen.params : null;
+    let params = null, exact = false;
+    if (mem && Generators.linkReproduces(mem, map)) { params = mem; exact = true; }
+    else { params = Generators.recoverLink(map); exact = !!params; }
+    if (!params && mem) params = mem;
+    const hash = params ? Generators.encodeLink(params) : null;
+    if (hash && exact) return { kind: "exact", hash };
+    if (hash) return { kind: "edited", hash };
+    return { kind: "edited", hash: null, reason: mem && Generators.linkProblem(mem) };
+  }
+  function openShare() {
+    const sc = shareCase(), base = platform.share.base(), link = sc.hash ? base.url + "#" + sc.hash : "";
+    const field = h("textarea", { class: "share-link", id: "share-link", readOnly: true, value: link, "aria-label": "Share link" });
+    const copy = async () => { try { await platform.clipboard.writeText(link); toast("Link copied."); } catch (e) { field.focus(); field.select(); toast("Selected for you: press Ctrl+C to copy."); } };
+    const lines: string[] = [];
+    if (sc.kind === "hand") lines.push("This map was drawn by hand, so there is no seed to put in a link. Save the file and send it.");
+    else if (sc.kind === "exact") lines.push("Anyone who opens this link gets this exact map.");
+    else if (sc.hash) lines.push("You have edited this map since it was generated. The link opens the original layout without your edits. To share your edits, save the file and send it.");
+    else lines.push("No link can reproduce this map exactly" + (sc.reason ? " (" + sc.reason + ")" : "") + ". To share it, save the file and send it.");
+    // The ways to share (F2 from the 2026-12-11 design round). The link row appears only when a link can be made today;
+    // a link that carries the whole map is planned separately (docs/BACKLOG.md).
+    const ways: { id: string; name: string; size?: string; text: string }[] = [];
+    if (sc.hash) ways.push({ id: "link", name: sc.kind === "exact" ? "Link" : "Link to the original layout", size: "about " + link.length + " characters",
+      text: sc.kind === "exact" ? "Opens this exact map in Five Foot Step, in any browser. Paste it into a chat or an email." : "Opens the layout as it was generated. Your edits are not included." });
+    ways.push({ id: "file", name: "File (.json)", text: "Saves the whole map, with every level and every edit, as a .battlemap.json file. Send it by email or chat. The other person opens it in Five Foot Step with File, then Open, or by dropping it on the map. It keeps secret doors and DM notes, so send it only to someone who may see them." });
+    ways.push({ id: "image", name: "Image (.png)", text: "A picture of the level you are looking at, for a virtual tabletop, a handout or a chat. It cannot be edited. In the next step, tick Player copy to leave out secret doors, hidden traps, DM markers, labels, notes and creatures." });
+    let way = ways[0].id;
+    const go = h("button", { class: "btn primary", type: "button", "data-autofocus": true });
+    const linkBox = h("div", { class: "share-linkbox" }, field, sc.hash && base.publicSite ? h("p", { class: "hint", text: "This link opens the public Five Foot Step site, not the copy of the editor you are using now." }) : null);
+    const rows = ways.map((w) => {
+      const radio = h("input", { type: "radio", name: "share-way", value: w.id, id: "share-" + w.id + "-way", checked: w.id === way });
+      radio.onchange = () => { way = w.id; sync(); };
+      return h("label", { class: "share-way", for: "share-" + w.id + "-way", "data-way": w.id }, radio,
+        h("span", {}, h("b", { text: w.name }), w.size ? h("small", { class: "share-size", text: " (" + w.size + ")" }) : null, h("small", { text: w.text })));
+    });
+    function sync() {
+      rows.forEach((r) => r.classList.toggle("on", r.dataset.way === way));
+      linkBox.hidden = way !== "link";
+      go.id = way === "link" ? "share-copy" : "share-go";
+      go.textContent = ({ link: "Copy link", file: "Save file", image: "Export picture…" } as Record<string, string>)[way];
+      go.onclick = way === "link" ? copy : way === "file" ? () => { closeModal(); IO.save(); } : () => openExport(false);
+    }
+    sync();
+    openModal([
+      h("h1", { text: "Share this map" }),
+      h("div", { id: "share-body", "data-case": sc.kind, "data-has-link": sc.hash ? "yes" : "no" }, lines.map((t) => h("p", { text: t })),
+        h("div", { class: "share-ways", role: "radiogroup", "aria-label": "How to share" }, rows), linkBox),
+      h("div", { class: "foot" }, btn("Close", closeModal), go),
+    ], null, "share");
+    if (sc.hash) field.select();
+  }
+  function openImage(title: string, message: string, url: string) {
+    openModal([h("h1", { text: title }), h("p", { text: message }), h("img", { src: url, alt: "Exported map", style: "max-width:100%;border:1px solid var(--line)" }), h("div", { class: "foot" }, h("button", { class: "btn primary", type: "button", text: "Close", "data-autofocus": true, onclick: closeModal }))]);
+  }
+  /** Ask before something happens. loses: the answer yes loses work, so Cancel is the emphasised button and the keyboard starts on it: a held Enter cannot accept the loss. */
+  function confirmBox(title: string, message: string, yes: string, onYes: () => void, loses?: boolean) {
+    const go = btn(yes, () => { closeModal(); onYes(); }, loses ? null : "primary"), cancel = btn("Cancel", closeModal, loses ? "primary" : null);
+    (loses ? cancel : go).setAttribute("data-autofocus", "true");
+    openModal([h("h1", { text: title }), h("p", { text: message }), h("div", { class: "foot" }, cancel, go)]);
+  }
+
+  /* ---------------- first person ---------------- */
+  /* 3D view: the three.js viewer (the built Bird's-eye page, birdseye/) shown inside the map area, or in its own tab.
+     The map goes over through localStorage, which both pages share because they are on the same site.
+     The viewer is a separate page, so this file still loads no library and makes no requests itself. */
+  const VIEWER_3D = "birdseye/index.html";
+  let view3d: View3D | null = null;
+  for (const type of ["keydown", "pointerdown"]) window.addEventListener(type, (ev) => {
+    if (!view3d) return;
+    const fly = (ev.target as Partial<Element>).closest?.("#btnFly3d");
+    // A keyboard activation toggles via click. Space after a mouse click pans instead, so it still sends stop.
+    if (fly && (type === "pointerdown" || (ev as KeyboardEvent).key === "Enter" || ((ev as KeyboardEvent).key === " " && ev.target !== mouseBtn))) return;
+    send3d({ type: "gridwalk:stop" });
+  }, true);
+  const levelIds = () => S().map.levels.map((l) => l.id);
+  /** One entry per creature type with its 128 px picture and billboard dimensions. Omit the creature field when the map has none. */
+  function creaturesHandoff(map: GridMap) {
+    let out: Record<string, CreatureHandoff> | null = null;
+    for (const L of map.levels) for (const o of L.objects) {
+      const e = CATALOG_BY_ID[o.typeId];
+      if (e && e.creature && !(out && out[o.typeId])) (out || (out = {}))[o.typeId] = { picture: Raycaster.spriteCanvas(o.typeId, 128).toDataURL(), w: e.sprite3d.w, height: e.sprite3d.height, lift: e.sprite3d.lift || 0 };
+    }
+    return out;
+  }
+  // The open viewer has its own snapshot. Once editing resumes, give its optional storage
+  // back before autosave, even if a large paste grows the map beyond the original reserve.
+  let checkStoredPlayer = true, editorMap: GridMap | null = null;
+  function retirePlayerCopy() {
+    if (!checkStoredPlayer) return;
+    try {
+      const hand: { player?: unknown } | null = JSON.parse(platform.birdseye.handoff.read() as string);
+      if (hand && "player" in hand) {
+        delete hand.player;
+        platform.birdseye.handoff.write(JSON.stringify(hand));
+      }
+      checkStoredPlayer = false;
+    } catch (e) { /* storage may be unavailable */ }
+  }
+  platform.birdseye.handoff.onChangedElsewhere(() => { checkStoredPlayer = true; });
+  function handoff3d() {
+    if (!platform.birdseye.canOpenViewer()) { toast("The 3D view works on the website, where the viewer sits next to the editor. Save this map, then load it in the 3D view there."); return false; }
+    const st = S();
+    try {
+      const payload: Handoff3d = { at: Date.now(), level: st.levelIndex, json: IO.toJSON(st.map) }, cr = creaturesHandoff(st.map);
+      if (cr) payload.creatures = cr;
+      payload.player = IO.toJSON({ ...st.map, levels: st.map.levels.map((level) => playerView(level, { creatures: false })) });
+      try {
+        const hand = JSON.stringify(payload), saved = platform.autosave.read();
+        // Probe the real store atomically. Legal trailing JSON whitespace reserves the next autosave
+        // plus 512 Ki characters (10% of Chromium's localStorage allowance), then gives that space back.
+        const reserve = 512 * 1024 + Math.max(0, payload.json.length - (saved ? saved.length : 0));
+        platform.birdseye.handoff.write(hand + " ".repeat(reserve));
+        platform.birdseye.handoff.write(hand);
+      } catch (e) {
+        // If the ordinary hand-over cannot fit, leave the space for autosave.
+        delete payload.player;
+        platform.birdseye.handoff.write(JSON.stringify(payload));
+        delete payload.at;
+        payload.player = null;
+        platform.birdseye.handoff.write(JSON.stringify(payload));
+      }
+      checkStoredPlayer = true;
+      return true;
+    }
+    catch (e) { toast("This map is too large to hand over directly. Save it, then use Load map JSON in the 3D view."); return false; }
+  }
+  /** The viewer's address. It starts in the level layout this browser keeps (levels3dPref), so no message is needed on load.
+      A first open also gets &lift=ox,oy,zoom (where the map sits on screen), so the viewer can rise from the plan the DM is looking at. */
+  const viewerUrl = (embed: boolean, view?: false | EditorState["view"]) => VIEWER_3D + "?from=editor" + (embed ? "&embed=1&t=" + Date.now() : "") + (levels3dPref() === "side" ? "&levels=side" : "") + (view ? "&lift=" + [view.ox, view.oy, view.zoom] : "");
+  function open3d() { // also refreshes the view when it is already open
+    if (S().mode === "fp") Raycaster.exit();
+    if (!handoff3d()) return;
+    const src = viewerUrl(true, !view3d && S().view);
+    if (view3d) { view3d.box.classList.remove("lift"); view3d.frame.src = src; view3d.levelId = S().levelId; view3d.ids = levelIds(); renderMapBar(); toast("3D view refreshed from the map."); return; }
+    // The bar on the map holds what the old bar at the bottom of this view did: Refresh and New tab (renderBirdBar), and the
+    // Map button and Esc go back to the map. The page itself draws no bar here (?embed=1).
+    const frame = h("iframe", { class: "view3d-frame", title: "3D view of this map", src });
+    const box = h("div", { class: "view3d lift" }, frame); // "lift": see-through, so the map stays in view while the viewer loads
+    view3d = { box, frame, map: S().map, levelId: S().levelId, ids: levelIds() }; // ids: the levels the page was handed, in order
+    // A message sent while the page reloads (Refresh) is lost, so say the layout and level again once it has loaded.
+    frame.addEventListener("load", () => { if (view3d && view3d.frame === frame) { send3d({ type: "gridwalk:levels", layout: levels3dPref() }); if (view3d.ids.includes(S().levelId)) send3d({ type: "gridwalk:level", id: S().levelId }); } });
+    $("stage").append(box);
+    renderTopbar();
+    // Only while this frame is still the open view: Map within 50 ms would otherwise hand the keyboard to the leaving frame.
+    setTimeout(() => { if (view3d && view3d.frame === frame) try { frame.focus(); } catch (e) { /* optional */ } }, 50);
+  }
+  /** Back to the map at once. Unless `now` or Reduce motion, the viewer plays its rise backwards for about half a second in a
+      frame that ignores the mouse; the first press or key removes it. */
+  function close3d(now?: number | boolean) {
+    if (!view3d) return;
+    const b = view3d.box, gone = () => b.remove();
+    if (now || reduceMotionOn()) gone();
+    else {
+      send3d({ type: "gridwalk:leave", view: S().view });
+      b.className = "view3d-out"; setTimeout(gone, 550);
+      for (const t of ["pointerdown", "keydown"]) addEventListener(t, gone, { capture: true, once: true });
+    }
+    view3d = null; renderTopbar(); focusMap();
+  }
+  function open3dTab() {
+    if (!handoff3d()) return;
+    const opened = platform.birdseye.openWindow(viewerUrl(false), "fivefootstep3d");
+    if (!opened) toast("The browser blocked the new tab. Allow pop-ups for this site and try again.");
+  }
+  /** Tells the viewer in the frame what the bar chose. Only that frame, on this site, gets it; the page checks the sender too. */
+  function send3d(msg: Msg3d) {
+    const win = view3d && view3d.frame.contentWindow;
+    if (win && location.origin !== "null") win.postMessage(msg, location.origin);
+  }
+  window.addEventListener("message", (ev) => { if (ev.origin === location.origin && ev.data && ev.data.type === "ffs-close-3d") close3d(); });
+  /** The map holds the keyboard when nothing else needs it: Tab on it starts Walk, and the single-letter shortcuts read from it.
+      A focus the page gives it shows no ring; the ring (stage class kbmap) shows only when Tab reached the map. */
+  let tabNav = false, mapSilent = false, mouseBtn: HTMLElement | null = null;
+  function focusMap() {
+    const cv = $("cv"); if (!cv || S().mode === "fp" || modalOpen()) return;
+    mapSilent = true; try { cv.focus({ preventScroll: true }); } catch (e) { /* optional */ } mapSilent = false;
+    $("stage").classList.remove("kbmap");
+  }
+  function goFirstPerson(cell?: CellPos | null) {
+    const st = S();
+    if (st.mode === "fp") { Raycaster.exit(); return; }
+    close3d(1);
+    const err = Editor.enterFirstPerson(cell);
+    if (err) toast(err, "error");
+  }
+
+  /* ---------------- keyboard ---------------- */
+  let pasteTimer: ReturnType<typeof setTimeout> | null = null;
+  function onKeyDown(ev: KeyboardEvent) {
+    const st = S(), t = ev.target as HTMLElement | null, k = ev.key, lk = k.length === 1 ? k.toLowerCase() : k;
+    if (st.mode === "fp") return; // the raycaster owns the keyboard while walking
+    const typing = t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.isContentEditable);
+    if (modalOpen()) { if (k === "Escape") { closeModal(); ev.preventDefault(); } return; }
+    if (ev.ctrlKey || ev.metaKey) {
+      if (lk === "s") { ev.preventDefault(); IO.save(); return; }
+      if (lk === "o") { ev.preventDefault(); IO.pickFile(); return; }
+      if (typing) return; // leave native undo and copy alone inside fields
+      if (lk === "z") { ev.preventDefault(); if (ev.shiftKey) Editor.redo(); else Editor.undo(); } else if (lk === "y") { ev.preventDefault(); Editor.redo(); } else if (lk === "d") { ev.preventDefault(); Editor.duplicateSelection(); }
+      else if (lk === "a") { ev.preventDefault(); Editor.selectAll(); }
+      else if (lk === "c" || lk === "x") {
+        const json = Editor.copySelection();
+        if (json) { ev.preventDefault(); try { platform.clipboard.writeText(json).catch(() => {}); } catch (e) { /* in-app clipboard still works */ } const n = Editor.selIds().length; if (lk === "x") Editor.deleteSelection(); toast((lk === "x" ? "Cut " : "Copied ") + n + (n === 1 ? " object" : " objects") + ". Ctrl+V pastes at the pointer."); }
+      } else if (lk === "v") { clearTimeout(pasteTimer!); pasteTimer = setTimeout(() => { if (Editor.paste()) toast("Pasted."); }, 60); } // the paste event normally gets there first
+      return;
+    }
+    if (view3d && (t === $("btnFly3d") || t === $("btnPhoto3d")) && (k === "Enter" || (k === " " && !ev.defaultPrevented))) return;
+    if (typing) { if (k === "Escape") t!.blur(); return; }
+    if (k === "Alt") { st.altDown = true; Editor.invalidate(); ev.preventDefault(); return; }
+    if (view3d && lk === "l") { if (!ev.repeat) send3d({ type: "gridwalk:key", key: "l" }); ev.preventDefault(); return; } // the 3D light pools: the page reads L itself, but after Refresh or the level list the keyboard is on the editor, so pass it on
+    const tool = TOOLS.find((x) => x.key.toLowerCase() === lk);
+    if (tool) { pickTool(tool.id); ev.preventDefault(); return; } // in Bird's-eye a tool key goes back to the map, as a click on its card does
+    switch (lk) {
+      case "r": Editor.rotate(); break;
+      case "Delete": case "Backspace": Editor.deleteSelection(); break;
+      case "Escape": if (view3d) close3d(); else Editor.escape(); break;
+      case "Tab": if (t !== $("cv") || ev.shiftKey) return; goFirstPerson(); break; // on a button or field, Tab moves between controls; only the map starts Walk
+      case "?": openHelp(); break;
+      case " ": st.spaceDown = true; Editor.updateCursor(); break;
+      case "0": Editor.fitView(); break;
+      case "+": case "=": Editor.zoomBy(1.3); break;
+      case "-": case "_": Editor.zoomBy(1 / 1.3); break;
+      case "g": Editor.setOption("showGrid", !st.showGrid); break;
+      case "l": Editor.setOption("showLight", !st.showLight); break;
+      case "h": if (multiLevel()) Editor.setOption("showGhost", !st.showGhost); break; // one level: nothing to show, so no change
+      case "[": Editor.setOption("brushSize", Math.max(1, st.brushSize - 1)); break;
+      case "]": Editor.setOption("brushSize", Math.min(3, st.brushSize + 1)); break;
+      case "ArrowLeft": Editor.nudge(-1, 0); break;
+      case "ArrowRight": Editor.nudge(1, 0); break;
+      case "ArrowUp": Editor.nudge(0, -1); break;
+      case "ArrowDown": Editor.nudge(0, 1); break;
+      default: return;
+    }
+    ev.preventDefault();
+  }
+  function onKeyUp(ev: KeyboardEvent) {
+    const st = S();
+    if (ev.key === " ") { st.spaceDown = false; Editor.updateCursor(); }
+    if (ev.key === "Alt") { st.altDown = false; Editor.invalidate(); ev.preventDefault(); }
+  }
+  /** Paste: objects copied here (or in another tab), else a whole map as JSON, which asks first. */
+  function onPaste(ev: ClipboardEvent) {
+    const t = ev.target as HTMLElement | null, st = S();
+    if (st.mode === "fp" || modalOpen() || (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA"))) return;
+    clearTimeout(pasteTimer!);
+    const text = ev.clipboardData ? ev.clipboardData.getData("text") : "";
+    let data: (Partial<ClipboardPayload> & { levels?: unknown; level?: unknown; name?: unknown }) | null = null; if (text && text.trim().startsWith("{")) { try { data = JSON.parse(text); } catch (e) { data = null; } }
+    if (data && data.gridwalkClipboard) { ev.preventDefault(); if (Editor.paste(data as ClipboardPayload)) toast("Pasted."); }
+    else if (st.clipboard) { ev.preventDefault(); if (Editor.paste()) toast("Pasted."); }
+    else if (data && (Array.isArray(data.levels) || data.level)) { ev.preventDefault(); confirmBox("Load the pasted map?", "The clipboard holds a map called “" + String(data.name || "Untitled") + "”. Loading it replaces the map you have open.", "Load it", () => IO.loadText(text, "the pasted JSON")); }
+  }
+
+  /* ---------------- init ---------------- */
+  function refreshAll() { propsKey = ""; railKey = ""; linkLevelChoice = null; renderTopbar(); renderToolOptions(); renderCatalog(); renderProps(true); renderStatus(); }
+  function init() {
+    ((store.get("collapsed") as string[] | null) || []).forEach((id) => collapsed.add(id));
+    ((store.get("libOpen") as string[] | null) || []).forEach((id) => libOpen.add(id));
+    Raycaster.setReduceMotion(reduceMotionOn());
+    Raycaster.setDetail(fpDetailPref()); Raycaster.setSmooth(store.get("fpSmooth") === "on"); Raycaster.setMouseMode(fpMousePref()); Raycaster.setAmbience(store.get("ambience") === "on", ambienceVolPref());
+    try { const mq = window.matchMedia("(prefers-reduced-motion: reduce)"); mq.addEventListener("change", () => { if (!ownReduceMotion()) Raycaster.setReduceMotion(systemReducesMotion()); }); } catch (e) { /* older browsers: the value read at start-up stands */ }
+    // The map style is chosen in the top bar's Style list (setStyle) and kept in this browser, not in the map.
+    const savedStyle = store.get("style") as string | null; if (savedStyle && Render2D.STYLES[savedStyle]) S().styleId = savedStyle;
+    $("btnUndo").onclick = () => Editor.undo(); $("btnRedo").onclick = () => Editor.redo();
+    $("btnSave").onclick = () => IO.save(); $("btnShare").onclick = openShare;
+    $("btnHelp").onclick = openHelp; $("btnPrefs").onclick = openPrefs;
+    // The map chip: the left part opens its menu, the right part changes the setting.
+    $("btnMapMenu").onclick = () => toggleMenu($("mapMenu"), $("btnMapMenu"), fillMapMenu);
+    $("btnSettingPart").onclick = openSettingPicker;
+    $("btnFile").onclick = () => toggleMenu($("fileMenu"), $("btnFile"));
+    const menuItem = (id: string, fn: () => void) => { $(id).onclick = () => { closeMenu(); fn(); }; };
+    menuItem("btnRename", openRename); menuItem("btnChangeSetting", openSettingPicker); menuItem("btnNewFromSetting", () => openNewMap(false));
+    menuItem("btnNew", () => openNewMap(false)); menuItem("btnLoad", () => IO.pickFile());
+    menuItem("btnExport", () => openExport(false)); menuItem("btnExportPlayer", () => openExport(true)); menuItem("btnStandees", openStandees);
+    menuItem("btnMatSheet", openMatSheet);
+    // The rail's Setting item opens and closes the setting picker, so a press on it must not close the picker first.
+    document.addEventListener("pointerdown", (ev) => { if (menuEl && !menuEl.contains(ev.target as Node) && !menuAnchor!.contains(ev.target as Node) && !(menuEl === $("settingMenu") && (ev.target as Element).closest && (ev.target as Element).closest("#rail-setting"))) closeMenu(); }, true);
+    window.addEventListener("resize", () => { closeMenu(); hoverCard.hide(true); });
+    hoverCard.init();
+    // The view switcher. Clicking the view you are in does nothing, except Bird's-eye, where it refreshes the 3D view.
+    $("btnView2d").onclick = () => { close3d(); if (S().mode === "fp") Raycaster.exit(); };
+    $("btnView3d").onclick = open3d;
+    $("btnViewFp").onclick = () => { if (S().mode !== "fp") goFirstPerson(); };
+    // The levels list: + Add level, and the level menu's items. A disabled item does nothing.
+    // While walking, the list keeps naming the walker's level: a new level has no floor to stand on yet.
+    $("btnAddLevel").onclick = () => {
+      const name = Editor.addLevel(); // while walking, Editor.syncWalk keeps the list on the walker's level
+      if (S().mode === "fp") toast("Added " + name + ". It has no floor yet: draw some on the Map view, then walk it.");
+      else toast("Added " + name + ". Set its elevation in the Levels panel.");
+    };
+    for (const b of $("levelMenu").querySelectorAll<HTMLElement>(".mi")) b.onclick = () => { if (b.getAttribute("aria-disabled") === "true") return; closeMenu(); levelMenuAction(b.dataset.act!); };
+    for (const b of $("levelActs").querySelectorAll("button")) b.onclick = () => { if (b.getAttribute("aria-disabled") !== "true") levelAct(b.dataset.act!); };
+    // The level button on the map: its list switches level; its last line opens the Levels panel.
+    $("btnLevel").onclick = () => toggleMenu($("levelPick"), $("btnLevel"), fillLevelPick, true);
+    // The rail: a drawing tool picks the tool and opens its panel; Levels and Map open their panels; Setting opens the setting picker.
+    $("rail").onclick = (ev) => { const b = (ev.target as Element).closest<HTMLElement>(".ri"); if (!b) return; if (b.dataset.tool) railTool(b.dataset.tool as ToolId); else railPanel(b.dataset.panel as SidePanel); };
+    // Style, in the top bar: its list opens under the button's right edge. G, L and H still toggle Show from the keyboard.
+    if (typeof ResizeObserver !== "undefined") new ResizeObserver(() => { if (!$("mapBar").hidden) fitMapKeys(); }).observe($("mapBar"));
+    $("btnStyle").onclick = () => toggleMenu($("styleMenu"), $("btnStyle"), fillStyleMenu, true);
+    // A fitted map starts right of the quick tools and below the level button, so neither covers it until you pan or zoom.
+    renderQuick();
+    Editor.setInsetTop($("btnLevel").offsetTop + $("btnLevel").offsetHeight);
+    Editor.setInsetLeft($("quickTools").offsetLeft + $("quickTools").offsetWidth);
+    // The panel button in the top bar opens and closes the panel, as a click on the lit rail item does.
+    $("btnLeft").onclick = () => setPanelOpen(!panelOpen());
+    $("catalogSearch").addEventListener("input", () => renderCatalog());
+    $("libOpenAll").onclick = () => libOpenAll(true); $("libCloseAll").onclick = () => libOpenAll(false);
+    lastTool = S().tool; if (DRAW_TOOLS.includes(lastTool)) panel = lastTool;
+    if (store.get("panel") === "closed") $("app").classList.add("hide-left");
+    else if (window.matchMedia && window.matchMedia("(max-width: 860px)").matches) $("app").classList.add("hide-left"); // a narrow window starts with the map, not remembered
+
+    Bus.on("map", () => {
+      if (editorMap && editorMap !== S().map) retirePlayerCopy();
+      editorMap = S().map;
+      refreshAll(); focusMap();
+    });
+    Bus.on("change", () => { retirePlayerCopy(); renderTopbar(); renderCatalog(); renderProps(); renderStatus(); });
+    Bus.on("selection", () => { linkLevelChoice = null; renderProps(); });
+    // A tool key or a pick from elsewhere switches the panel to that drawing tool; it does not reopen a panel the DM closed.
+    Bus.on("tool", () => {
+      const t = S().tool;
+      if (t !== lastTool) { lastTool = t; if (DRAW_TOOLS.includes(t)) panel = t; }
+      renderTopbar(); renderToolOptions(); renderCatalog(); renderProps();
+    });
+    Bus.on("hover", renderStatus); Bus.on("view", renderStatus);
+    Bus.on("mode", () => { $("app").classList.toggle("walking", S().mode === "fp"); renderTopbar(); if (S().mode !== "fp") focusMap(); });
+    // Which way the keyboard last reached the map: only Tab shows the map's ring (see focusMap).
+    window.addEventListener("keydown", (ev) => { tabNav = ev.key === "Tab"; if (tabNav) mouseBtn = null; else if (ev.key === " " && ev.target === mouseBtn) ev.preventDefault(); }, true); // Space after a mouse click on a button pans; it does not press the button again
+    window.addEventListener("pointerdown", () => { tabNav = false; $("stage").classList.remove("kbmap"); }, true); // a click on the map that already has the keyboard puts the ring away
+    $("cv").addEventListener("focus", () => $("stage").classList.toggle("kbmap", tabNav && !mapSilent));
+    $("cv").addEventListener("blur", () => $("stage").classList.remove("kbmap"));
+
+    // The top bar works in every view, so a menu or dialog can open while walking. This capture listener is added before the
+    // raycaster's own (which it adds on entering first person), so it runs first: Esc closes the menu or dialog instead of
+    // leaving Walk, and while a dialog is open its fields get the keys instead of the walker.
+    window.addEventListener("keydown", (ev) => {
+      if (ev.key === "Escape" && closePopup) { closePopup(); ev.preventDefault(); ev.stopImmediatePropagation(); return; }
+      if (ev.key === "Escape" && (menuEl || modalOpen())) {
+        const back = menuEl && menuEl.contains(document.activeElement) ? menuOpener : null; // Esc from inside a menu hands focus back to its button
+        if (!closeMenu()) closeModal(); else if (back) back.focus();
+        ev.preventDefault(); ev.stopImmediatePropagation(); return;
+      }
+      // While focus is inside an open menu, its navigation keys belong to it: Tab must not start Walk, arrows must not nudge
+      // the selection or move the walker, and Enter, Space and Delete act on the focused item, not the map. Letter shortcuts
+      // (G, L and H beside an open Style list) and Ctrl or Cmd shortcuts (save, undo) still reach the editor.
+      if (menuEl && menuEl.contains(ev.target as Node) && !ev.ctrlKey && !ev.metaKey && MENU_KEYS.has(ev.key)) { if (menuKeys(ev)) ev.preventDefault(); ev.stopImmediatePropagation(); return; }
+      if (S().mode === "fp" && modalOpen()) ev.stopImmediatePropagation();
+      // ? while walking: the walker ignores it, so open the cheat sheet here (the Walk bar says "? more keys"). Mouse lock gives the pointer back first.
+      else if (S().mode === "fp" && ev.key === "?" && !menuEl && !ev.ctrlKey && !ev.metaKey) { Raycaster.releaseMouse(); openHelp(); ev.preventDefault(); ev.stopImmediatePropagation(); }
+    }, true);
+    window.addEventListener("keydown", onKeyDown); window.addEventListener("keyup", onKeyUp); window.addEventListener("paste", onPaste);
+    // Blur also covers a click into the Bird's-eye frame, which the page's own pointerdown listener never sees.
+    window.addEventListener("blur", () => { const st = S(); st.spaceDown = false; st.altDown = false; closeMenu(); });
+    // A click on a button leaves focus there (so Tab and Shift+Tab move on from it, issue 75); single-key shortcuts still work, and Space pans (see mouseBtn).
+    // If the click left nothing focused (the button went away on re-render), the map takes the keyboard.
+    // A press of Enter or Space on a button (detail 0) keeps focus there, so keyboard users stay where they were.
+    // Buttons inside an open menu keep focus (PR 70 review): the Style list closes on a pick, and its keys stay in it while open.
+    document.addEventListener("click", (ev) => { const b = (ev.target as Element).closest && (ev.target as Element).closest<HTMLButtonElement>("button"); if (b && ev.detail > 0 && !b.closest("#modalRoot") && !(menuEl && menuEl.contains(b))) { mouseBtn = b; setTimeout(() => { const a = document.activeElement; if (!a || a === document.body) focusMap(); }, 0); } }); // a menu or dialog the click opened keeps the keyboard it took
+  }
+
+  return { init, focusMap, toast, openNewMap, openHelp, openPrefs, openTextDump, openImage, openShare, confirmBox, closeModal, setSaveStatus, refreshAll, goFirstPerson, rememberGen, handoff3d, creaturesHandoff };
+})();
+
+export { UI };

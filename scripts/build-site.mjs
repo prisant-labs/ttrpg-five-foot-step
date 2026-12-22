@@ -1,10 +1,11 @@
-// Assembles the GitHub Pages site into _site/ from the two builds and the prototypes.
-// Run it through `npm run build:site`, which builds dist/ and dist-legacy/ first.
+// Assembles the GitHub Pages site into _site/ from the Vite build and the prototypes.
+// Run it through `npm run build:site`, which builds dist/ first.
 //
-//   /                          phase 1 editor (dist-legacy/gridwalk.html)
+//   /                          phase 1 editor (the Vite build: dist/index.html and dist/assets/)
 //   /next/                     a small redirect page to the editor (the phase 2 app is no longer published)
 //   /prototypes/style-lab/     the Style Lab
-//   /prototypes/spike3d/       the three.js 3D Spike and its sample maps
+//   /birdseye/                 the Bird's-eye view (the Vite build: dist/birdseye/, with its sample maps; its script is in assets/)
+//   /prototypes/spike3d/       a redirect to /birdseye/ that keeps the query string (the editor still opens this address)
 //
 // Every page uses relative paths, so the site works under any subpath,
 // such as https://projects.prisantlabs.com/ttrpg-five-foot-step/.
@@ -21,14 +22,17 @@ function need(path) {
     process.exit(1);
   }
 }
-need("dist-legacy/gridwalk.html");
+need("dist/index.html");
+need("dist/assets");
+need("dist/birdseye/index.html");
 
 rmSync(site, { recursive: true, force: true });
 mkdirSync(site, { recursive: true });
 
 const copy = (from, to) => cpSync(join(root, from), join(site, to), { recursive: true });
 
-copy("dist-legacy/gridwalk.html", "index.html");
+copy("dist/index.html", "index.html");
+copy("dist/assets", "assets");
 mkdirSync(join(site, "next"), { recursive: true });
 writeFileSync(join(site, "next", "index.html"), `<!doctype html>
 <html lang="en">
@@ -45,15 +49,14 @@ writeFileSync(join(site, "next", "index.html"), `<!doctype html>
 </html>
 `);
 copy("prototypes/style-lab/index.html", "prototypes/style-lab/index.html");
+copy("dist/birdseye", "birdseye");
 copy("prototypes/spike3d/index.html", "prototypes/spike3d/index.html");
-copy("prototypes/spike3d/maps", "prototypes/spike3d/maps");
-copy("prototypes/spike3d/vendor", "prototypes/spike3d/vendor");
 
 function list(dir, prefix = "") {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
     const rel = prefix + entry.name;
     if (entry.isDirectory()) list(join(dir, entry.name), rel + "/");
-    else if (!rel.startsWith("next/assets/") && !rel.includes("/maps/")) console.log("  " + rel);
+    else if (!rel.startsWith("assets/") && !rel.startsWith("next/assets/") && !rel.includes("/maps/")) console.log("  " + rel);
   }
 }
 console.log("Assembled _site/ (asset and map files not listed):");

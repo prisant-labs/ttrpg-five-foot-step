@@ -4,17 +4,18 @@ A battle map editor with a first-person walkthrough, for tabletop game masters. 
 
 > **Status: pre-release.** The project was built under the working name Gridwalk, which survives in internal file names and storage keys. Nothing has been play-tested at a real table yet. The site is live at https://projects.prisantlabs.com/ttrpg-five-foot-step/ (see [Website](#website)).
 
-All art is generated in code. The editor makes no network requests and needs no install: it is one HTML file.
+All art is generated in code. The editor makes no network requests and needs no install: open it on the website, or serve the built `dist/` folder from your own computer. The page no longer opens from disk as a single file (see [Quick start](#quick-start)).
 
 ## What is in this repo
 
 | Piece | Where | State |
 |---|---|---|
-| **Phase 1 editor** | `legacy/` | The finished tool. Nine plain-JS sections are joined into one self-contained HTML file with a 2D editor, a first-person view, map generators and a prebuilt-room library. |
-| **Phase 2 app** | `src/` | A working foundation on Vite, React, TypeScript, PixiJS and React Three Fiber. It is not at feature parity with phase 1; [docs/ROADMAP.md](docs/ROADMAP.md) lists what is ported. |
-| **Prototypes** | `prototypes/` | The Style Lab, which compares six visual looks, is kept for reference only. The three.js 3D Spike is the Bird's-eye viewer, and it ships on the website. |
+| **Phase 1 editor** | `src/editor/` | The finished tool. TypeScript modules are built by Vite into a static folder (`index.html` plus `assets/`) with a 2D editor, a first-person view, map generators and a prebuilt-room library. |
+| **Shared core** | `src/core/` | The data core (four TypeScript modules) and its types, which the editor and the unit tests import. The React phase 2 app that once sat beside it was retired. |
+| **Bird's-eye** | `src/birdseye/` | The three.js 3D viewer, built by Vite into `dist/birdseye/`. It is part of the editor build and the website, runs on three.js from npm and makes no request to another origin. |
+| **Prototypes** | `prototypes/` | The Style Lab, which compares six visual looks, is kept for reference only. `prototypes/spike3d/` keeps a redirect page for old Bird's-eye links and the scripts that build its browser-test fixtures. |
 
-Both apps share one data core and one save format, schema v2 ([docs/SCHEMA.md](docs/SCHEMA.md)). The content library holds more than 20 floors, more than 230 objects including creature tokens, more than 30 settings, more than 45 prebuilt rooms and scenes, and 15 sample maps.
+The editor and Bird's-eye share one save format, schema v2 ([docs/SCHEMA.md](docs/SCHEMA.md)). Bird's-eye imports nothing from the data core, and the editor hands it the map. The content library holds more than 20 floors, more than 230 objects including creature tokens, more than 30 settings, more than 45 prebuilt rooms and scenes, and 15 sample maps.
 
 ## Quick start
 
@@ -22,33 +23,36 @@ You need Node 22 (`.nvmrc`) and npm.
 
 ```
 npm ci
-npm run check          # type-check, the unit tests, both builds
-npm run build-legacy   # phase 1 editor into dist-legacy/gridwalk.html; open it in a desktop browser
-npm run dev            # phase 2 app; open the URL it prints
+npm run check          # type-check, the unit tests, the Vite build, the size and import-rule checks
+npm run build          # the phase 1 editor into dist/ (index.html + assets/)
+npm run preview        # after a build: serve dist/ on a local address, which is how to use your own copy; the page does not open from disk
+npm run dev            # the editor on Vite's dev server; open the URL it prints
 npm run build:site     # the whole website into _site/
 ```
 
-`npm run check` should end with every test passing and the line `dist-legacy/gridwalk.html: ... bytes (budget 1500000)`. In the editor, the setting picker opens first: click a setting card and **Create map** for a generated starter layout, or the **Blank canvas** card (a section of its own, not one of the settings) for an empty grid. Then press **Tab** to walk it in first person and **Esc** to come back. The **?** button opens the shortcuts. The gear button opens **Preferences**, with the **First-person detail** setting described under Controls below.
+`npm run check` includes every test passing and the line `check:size passed: every file is within its budget`, and ends with the import-rule check (`check:deps`). In the editor, the setting picker opens first: click a setting card and **Create map** for a generated starter layout, or the **Blank canvas** card (a section of its own, not one of the settings) for an empty grid. Then press **Tab** to walk it in first person and **Esc** to come back. The **?** button opens the shortcuts. The gear button opens **Preferences**, with the **First-person detail** setting described under Controls below.
 
 Browser tests use Playwright. CI runs them on every pull request that changes more than docs, and you can run them yourself:
 
 ```
 npx playwright install chromium     # or set CHROME_PATH to an installed Chrome
 npm run e2e                         # phase 1 editor
+npm run e2e:birdseye                # Bird's-eye checks and reference pictures (own CI job)
 ```
 
 They print results and write screenshots to `e2e/out/`, including contact sheets of every prebuilt and of the newer icons, sprites and settings. A green browser run proves that nothing crashed. On Linux, including CI, it also compares 18 stable screenshots with reference images in `e2e/reference/`. A person still has to look at the rest. [docs/TESTING.md](docs/TESTING.md) explains what to run when, what each test proves, and how to download the screenshots from a pull request.
 
 ## Website
 
-`npm run build:site` builds the phase 1 editor and assembles one static site in `_site/`. The phase 2 app is not published. Every page uses relative paths, so the site works at a domain root or under a subpath.
+`npm run build:site` builds the phase 1 editor with Vite and assembles one static site in `_site/` (the editor at `/` is `dist/`: an `index.html` and its `assets/` folder). Every page uses relative paths, so the site works at a domain root or under a subpath.
 
 | Path | What is there |
 |---|---|
-| `/` | The phase 1 editor, the tool to use at the table |
+| `/` | The phase 1 editor (the Vite build), the tool to use at the table |
 | `/next/` | A short page that sends visitors to the editor |
 | `/prototypes/style-lab/` | The Style Lab |
-| `/prototypes/spike3d/` | The 3D Spike, which is the Bird's-eye viewer, with its own sample maps (it loads three.js from `vendor/three.min.js` on the same site) |
+| `/birdseye/` | The Bird's-eye viewer, built by Vite from `src/birdseye/` with its own sample maps (it carries three.js 0.187 inside its script and makes no outside request) |
+| `/prototypes/spike3d/` | A redirect to `/birdseye/` that keeps the query string, for old links |
 
 To preview the site locally, serve `_site/` with any static server. For example, `npx serve _site` serves it at a root, which is enough to try every page.
 
@@ -66,21 +70,20 @@ A map is one plain JSON object. Views never change it directly. A view calls an 
 
 Content is data. A floor, an object, a setting or a prebuilt is a table entry, and adding one does not change the save format. The "Adding content" table in [docs/ROADMAP.md](docs/ROADMAP.md) says which tables to touch.
 
-`src/core/gridwalk-core.js` is generated from four files in `legacy/`. After editing `legacy/01-model.js`, `01b-library.js`, `02-history.js` or `06-generators.js`, run `npm run sync-core` so the phase 2 app sees the change. CI fails if the generated file is out of date.
+The data core is four TypeScript modules in `src/core/`: `model.ts`, `library.ts`, `history.ts` and `generators.ts`. The editor and the unit tests import the same files, so there is no copy to regenerate.
 
 ## Layout
 
 ```
-legacy/            Phase 1 editor sources: nine sections plus head.html and foot.html
-src/core/          The shared data core (generated) and its TypeScript contract
-src/store.ts       One zustand store; every edit goes through the op history
-src/render2d/      PixiJS editor view
-src/render3d/      React Three Fiber view
+src/editor/        Phase 1 editor sources: TypeScript modules (editor, render2d, raycaster, sprites, first-person drawing, ui, io) and the page's entry (main.ts)
+src/birdseye/      The Bird's-eye 3D viewer (TypeScript, three.js from npm)
+src/platform/      The only place editor code reaches storage, files, the clipboard, new windows and the address bar
+src/core/          The shared data core (four modules), its tables and its types
 tests/             Vitest unit tests, pinned generator fingerprints, the map sweep and the share-link fuzzer
 e2e/               Playwright scripts for the phase 1 editor, the local server they use, and reference/ screenshots
 tests/fixtures/maps/  The 15 sample maps as JSON, read by the unit tests
-prototypes/        style-lab/ and spike3d/
-scripts/           sync-core, build-legacy, build-site, create-issues, fp-ab
+prototypes/        style-lab/, and spike3d/ (a redirect page and fixture scripts)
+scripts/           build-site, check-size, create-issues, fp-ab
 docs/              TRANSITION, ROADMAP, TESTING, FIRST-PERSON, SCHEMA, HISTORY, BACKLOG, research/
 AGENTS.md          Instructions for coding agents (CLAUDE.md imports it)
 ```
@@ -91,9 +94,7 @@ AGENTS.md          Instructions for coding agents (CLAUDE.md imports it)
 
 **Where things are:** the top bar holds the map's name and setting, the **Map**, **Bird's-eye** and **Walk** views, **File** (Pick a setting for a new map, Open, and the PNG pictures), **Save**, Undo, Redo, **Share** (a link when the map has one, the map as a File (.json), or an Image (.png), with a Player copy that hides secrets), **Preferences** (the gear) and Help (**?**). In the Map view it also holds the **Grid** and **Light** buttons, **Below** once the map has two or more levels, and the **Style** dropdown. A rail down the left edge holds the drawing tools, **Brush**, **Room**, **Wall**, **Door**, **Objects** and **Prebuilts**: click one to pick it and open its floors, walls, doors or list in the panel beside the rail, and click it again to close the panel. Under them, **Levels** opens the list of levels with buttons to rename, move, duplicate or delete one (a right-click on a level does the same), **Setting** opens the setting picker, and **Map** holds the map's name and the starter layout. What you select shows its properties at the top of the panel, and in Walk and Bird's-eye a tool's panel shows the levels instead. **Select**, **Measure** and **Erase** sit on the map's top left, and the level button on its top right names the level on screen and switches it. The line along the bottom of the window shows the current tool's keys and choices. **Measure** (T) reads a distance in feet as you drag, and a radius with Shift+drag. **Erase** (X) removes the top thing under a click, and a drag erases an area of Everything, Floor only, Walls and doors, or Objects only. The **Object** and **Prebuilt** lists fold by kind: click a row to open it, or **Open all** beside the search box. The **Wall** tool's types (Wall, Window, Secret, Erase) and the **Door** tool's doors are picture cards. **Preferences** (the gear button in the top bar) has a **First-person detail** setting. **High**, the default, draws first person sharper on a fast computer and lowers itself on a slow one. **Normal** is the original look. A **Smooth scaling** box softens the blocky pixels. Both are remembered in your browser, not in the map. [docs/FIRST-PERSON.md](docs/FIRST-PERSON.md) explains how it works.
 
-**3D view:** on the website, the editor's **Bird's-eye** view button shows the current map and level in the 3D Spike, inside the editor where the 2D map was: an orbit overview, a cutaway, all levels stacked or side by side, and a walk mode (click the 3D picture, then Tab). The line along the bottom of the window shows its keys (drag to turn, right-drag to pan, wheel to zoom) and holds **Levels: Stacked or Side by side** (kept in this browser), **Fly through** (a slow flight over the level), **Photo** (a miniature picture of the level for your players), **Refresh** (pick up edits made since) and **New tab ↗** (the same view in its own browser tab). The level button on the map's top right picks the level the cutaway shows. The Map button or Esc goes back. The Spike has its own model for most object types. Creatures stand as their own pictures on upright cards, and the newest objects show as plain blocks until their models are drawn. The button needs the website, because the editor hands the map over through the site's browser storage; from a local `gridwalk.html` file, save the map and load it in the Spike instead.
-
-**Phase 2 app:** dragging paints with the chosen tool. Shift+drag or right-drag pans, and the wheel zooms. Ctrl+Z undoes and Ctrl+Shift+Z redoes. In the 3D walk, click to capture the mouse, then use WASD to move, Shift to run and E for doors.
+**3D view:** on the website, the editor's **Bird's-eye** view button shows the current map and level in the Bird's-eye viewer, inside the editor where the 2D map was. The viewer has an orbit overview, a cutaway, all levels stacked or side by side, and a walk mode (click the 3D picture, then Tab). The line along the bottom of the window shows its keys: drag to turn, right-drag to pan, and wheel to zoom. It also holds **Levels: Stacked or Side by side** (kept in this browser), **Fly through** (a slow flight over the level), and **Photo** (a miniature picture of the level for your players). It holds **Refresh** (pick up edits made since) and **New tab ↗** (the same view in its own browser tab) as well. The level button on the map's top right picks the level the cutaway shows. The Map button or Esc goes back. The viewer has its own model for most object types. Creatures stand as their own pictures on upright cards, and the newest objects show as plain blocks until their models are drawn. The button needs the website, because the editor hands the map over through the site's browser storage. The editor page does not open from disk at all, so use the website, or a local server such as `npm run preview` after `npm run build`.
 
 ## If something goes wrong
 
@@ -104,7 +105,7 @@ AGENTS.md          Instructions for coding agents (CLAUDE.md imports it)
 | First person looks too soft, or too blocky | Turn **Smooth scaling** off for crisp square pixels, or on to blend them |
 | The panel beside the rail is missing | Click any item in the rail, or the panel button at the far left of the top bar. A click on the lit rail item closes the panel on purpose, and a window narrower than 860 px starts with the panel closed, because it would cover the map. |
 | The mouse does not turn the view | Hold the mouse button on the view and drag; that is the default, **Hold and drag**. If you picked **Mouse lock** in the bar along the bottom, click the view, and **M** turns mouse look off and on. The arrow keys always turn |
-| `npm run check` fails | Read the first failing line. If it says the generated core is out of date, run `npm run sync-core`. If it is over the size budget, see [docs/TESTING.md](docs/TESTING.md) |
+| `npm run check` fails | Read the first failing line. If it is over the size budget, see [docs/TESTING.md](docs/TESTING.md) |
 | A browser test fails | [docs/TESTING.md](docs/TESTING.md) says what each test proves and how to read its screenshots |
 
 ## Docs
@@ -114,7 +115,7 @@ AGENTS.md          Instructions for coding agents (CLAUDE.md imports it)
 | [docs/TRANSITION.md](docs/TRANSITION.md) | Where the project stands and what to do first. Start here. |
 | [docs/FEATURES.md](docs/FEATURES.md) | What the editor does today: every tool, view, dialog, shortcut and limit, with a dated count of the content |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | How the code is put together: the two apps, the shared core, the renderers, the generators, the build, the tests and the known weak spots |
-| [docs/ROADMAP.md](docs/ROADMAP.md) | What phase 2 has ported, and how to add content |
+| [docs/ROADMAP.md](docs/ROADMAP.md) | What is built, and how to add content |
 | [docs/TESTING.md](docs/TESTING.md) | What to run when, what each test layer proves, how to update the generator fingerprints and the map sweep's known failures, and how to compare and refresh screenshots |
 | [docs/FIRST-PERSON.md](docs/FIRST-PERSON.md) | How first person chooses how sharp to draw: the Normal and High detail levels, the step controller, the test hooks, and how to prove Normal is unchanged |
 | [docs/SCHEMA.md](docs/SCHEMA.md) | The save format and the geometry rules that are easy to get wrong |

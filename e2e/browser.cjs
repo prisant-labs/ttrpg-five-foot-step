@@ -1,8 +1,11 @@
 // Shared browser launch for the phase 1 scripts (e2e/editor-*.cjs).
 // E2E_BROWSER = chromium (default), firefox or webkit. Chromium keeps the launch the scripts always used.
+// FFS_E2E_TARGET = vite (the default and the only value): the build every script opens at "/", dist/ (npm run build). e2e/serve.cjs reads it; E2E.target names it.
+// No script opens a file: page (R1.3 F3).
 const pw = require('playwright');
 
 const NAME = (process.env.E2E_BROWSER || 'chromium').toLowerCase();
+const TARGET = require('./serve.cjs').target(); // throws on a value other than vite
 if (!['chromium', 'firefox', 'webkit'].includes(NAME)) {
   throw new Error('E2E_BROWSER must be chromium, firefox or webkit, got "' + NAME + '"');
 }
@@ -63,15 +66,8 @@ function patchWebkit(browser) {
 // Every phase 1 script opens the editor over HTTP from e2e/serve.cjs. page.goto of every page of every browser (Chromium, Firefox, WebKit),
 // of every context, however the page was made (browser.newPage(), context.newPage(), a popup a page opens later), refuses any address
 // whose scheme is file:, however it was built (a string, pathToFileURL, a URL object, mixed case, stray tabs).
-// The only page loads that may open a file: address are the four named in FILE_EXCEPTIONS, and only through gotoFile(page, id, url).
-// They test the one-file editor opened from disk, which stays the product until the Vite build replaces it. F3 retires them.
-const FILE_EXCEPTIONS = {
-  'fp-modes-requests': 'e2e/editor-fp-modes.cjs: the check that counts network requests of a file: page',
-  'prebuilts-share-link-a': 'e2e/editor-prebuilts-firstperson.cjs: the first Share link check, which expects a file: page to point at the public site (page p1)',
-  'prebuilts-share-link-b': 'e2e/editor-prebuilts-firstperson.cjs: the second Share link check, on the same page p1 (also the source of q1-share-dialog.png)',
-  'fp-detail-parity': 'e2e/editor-fp-detail.cjs: the texture parity check, which opens two patched copies of the built file',
-};
-const rawGoto = new WeakMap();
+// There is no exception: F3 retired the four checks that opened the one-file editor from disk (the owner's answer to OD-12, 2026-12-19).
+const FILE_EXCEPTIONS = {};
 const GUARD = Symbol('fileGuard');
 function isFileAddress(url) {
   const s = String(url).replace(/[\t\n\r]/g, '').replace(/^[\u0000-\u0020]+/, '');
@@ -79,8 +75,7 @@ function isFileAddress(url) {
   try { return new URL(s).protocol === 'file:'; } catch (e) { return false; }
 }
 function refuse(url) {
-  return new Error('e2e/browser.cjs: refusing to open a file: address (' + String(url).slice(0, 120) + '). Open the editor over HTTP with E2E.openEditor(page). '
-    + 'Only the four checks in FILE_EXCEPTIONS (' + Object.keys(FILE_EXCEPTIONS).join(', ') + ') may open a file: page, through E2E.gotoFile(page, id, url).');
+  return new Error('e2e/browser.cjs: refusing to open a file: address (' + String(url).slice(0, 120) + '). Open the editor over HTTP with E2E.openEditor(page). No check may open a file: page.');
 }
 function guardPage(page) {
   if (!page || page[GUARD]) return page;
@@ -88,8 +83,7 @@ function guardPage(page) {
   const orig = page.goto.bind(page);
   page.goto = (url, options) => (isFileAddress(url) ? Promise.reject(refuse(url)) : orig(url, options));
   const frame = page.mainFrame();
-  const origFrame = frame.goto.bind(frame);
-  rawGoto.set(page, origFrame); // page.goto calls frame.goto inside Playwright, so the unguarded one is the frame's
+  const origFrame = frame.goto.bind(frame); // page.goto calls frame.goto inside Playwright, so the frame's goto is guarded too
   frame.goto = (url, options) => (isFileAddress(url) ? Promise.reject(refuse(url)) : origFrame(url, options));
   return page;
 }
@@ -120,18 +114,9 @@ function guardContext(ctx) {
   for (const p of ctx.pages()) guardPage(p);
   return ctx;
 }
-// The only way to open a file: address. `id` must be one of FILE_EXCEPTIONS.
-function gotoFile(page, id, url, options) {
-  if (!Object.prototype.hasOwnProperty.call(FILE_EXCEPTIONS, id)) return Promise.reject(new Error('e2e/browser.cjs: "' + id + '" is not one of the four file: exceptions (' + Object.keys(FILE_EXCEPTIONS).join(', ') + ')'));
-  if (!isFileAddress(url)) return Promise.reject(new Error('e2e/browser.cjs: gotoFile is for file: addresses only; use page.goto for ' + String(url).slice(0, 80)));
-  const orig = rawGoto.get(page);
-  if (!orig) return Promise.reject(new Error('e2e/browser.cjs: this page was not made through a browser from E2E.launch()'));
-  return orig(url, options);
-}
-
 // ---- The server and the editor page --------------------------------------------------------------------------------------------
 // The server starts when a script opens its first page and closes with browser.close(). `editor` names another built file to serve at /
-// (for FP_MOTION_HTML, REPAINT_SEAM_HTML, FPD_BUILD, SEAMS_HTML); it may sit outside the repository.
+// (for FP_MOTION_HTML, REPAINT_SEAM_HTML, SEAMS_HTML); it may sit outside the repository.
 let serverPromise = null, serverEditor;
 function serve(opts) {
   const editor = (opts && opts.editor) ? require('path').resolve(opts.editor) : undefined;
@@ -162,7 +147,27 @@ async function openEditor(page, opts) {
   const base = await serve({ editor: opts.editor });
   const res = await page.goto(base.url.replace(/\/$/, '') + (opts.path || '/'), opts.waitUntil ? { waitUntil: opts.waitUntil } : undefined);
   await ready(page);
+  if (!opts.path || opts.path === '/') await proveBuild(page);
   return res;
+}
+// Prove the build under test: the page at the served root must be the Vite build. It loads a module script from assets/ and has no inline script of
+// editor size. A mismatch throws, naming the target. An explicitly named editor file
+// (opts.editor, as FP_MOTION_HTML, REPAINT_SEAM_HTML, SEAMS_HTML pass) or FFS_E2E_ROOT is not checked; one line names the file once.
+const BIG_INLINE = 100000;
+let namedNoted = false;
+async function proveBuild(page) {
+  if (serverEditor || process.env.FFS_E2E_ROOT) {
+    if (!namedNoted) { namedNoted = true; console.log('build check skipped: the page was opened from ' + (serverEditor || ('FFS_E2E_ROOT=' + process.env.FFS_E2E_ROOT))); }
+    return;
+  }
+  const f = await page.evaluate((big) => ({
+    moduleAssets: [...document.scripts].filter((s) => s.type === 'module' && (s.getAttribute('src') || '').includes('assets/')).length,
+    bigInline: [...document.scripts].filter((s) => !s.src && s.textContent.length > big).length,
+  }), BIG_INLINE);
+  const isVite = f.moduleAssets > 0 && f.bigInline === 0;
+  if (!isVite) {
+    throw new Error('e2e/browser.cjs: FFS_E2E_TARGET=' + TARGET + ' but the page at the served root is not that build (module scripts from assets/: ' + f.moduleAssets + ', inline scripts over ' + BIG_INLINE + ' characters: ' + f.bigInline + ')');
+  }
 }
 // Reload the page and wait until the editor is ready again (replaces page.reload() followed by a fixed wait).
 async function reloadEditor(page) {
@@ -181,4 +186,16 @@ function ignoreConsole(m) {
   return NAME === 'firefox' && m.type() === 'warning' && /Layout was forced before the page was fully loaded/.test(m.text());
 }
 
-module.exports = { name: NAME, isChromium: NAME === 'chromium', launch, skip, ignoreConsole, openEditor, reloadEditor, ready, serve, url, gotoFile, FILE_EXCEPTIONS, isFileAddress };
+// Draw every pixel of the page afresh, before each of the 18 screenshots that CI compares pixel for pixel with e2e/reference/.
+// Chromium keeps what it drew and redraws only the parts that change. A few anti-aliased corners come out one level apart,
+// depending on how their patch was last redrawn. That depends on paint timing, not on the page's state.
+// On 2026-12-19 it gave 28 corner pixels of the Save, Share, Preferences and Help buttons in p5-fp-door.png, and then more in y-fp-tower.png, in the same page state.
+// A temporary rule changes every element's background for two frames and is then removed, and two more frames pass, so the shot shows only the current page.
+// Call it after every other wait and immediately before page.screenshot. Do not use it before a shot that is not compared.
+const repaintAll = (p) => p.evaluate(() => new Promise((resolve) => {
+  const s = document.createElement('style');
+  s.textContent = '*, *::before, *::after { background-color: rgb(1, 2, 3) !important; }';
+  document.head.appendChild(s);
+  requestAnimationFrame(() => requestAnimationFrame(() => { s.remove(); requestAnimationFrame(() => requestAnimationFrame(resolve)); }));
+}));
+module.exports = { repaintAll, name: NAME, target: TARGET, isChromium: NAME === 'chromium', launch, skip, ignoreConsole, openEditor, reloadEditor, ready, serve, url, FILE_EXCEPTIONS, isFileAddress };

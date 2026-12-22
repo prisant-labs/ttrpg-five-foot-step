@@ -1,8 +1,7 @@
-// Browser check of the phase 1 editor. Run `npm run build-legacy` first (npm run e2e does). Prints results and writes screenshots to e2e/out/.
+// Browser check of the phase 1 editor. Run `npm run build` first (npm run e2e does). Prints results and writes screenshots to e2e/out/.
 // Set CHROME_PATH to use an installed Chrome; otherwise Playwright's full Chromium is used (npx playwright install chromium). Not the headless shell: it hangs and grows to about 8 GB in first person on Linux.
 require('fs').mkdirSync('e2e/out', { recursive: true });
 const E2E = require('./browser.cjs');
-const path = require('path');
 (async () => {
   const browser = await E2E.launch();
   const page = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage();
@@ -22,6 +21,7 @@ const path = require('path');
   await page.click('#rail .ri[data-tool="prefab"]'); await page.waitForTimeout(500);
   await page.click('#catalog .sub-head:has-text("Rooms")'); await page.waitForTimeout(200); // the prebuilt groups start folded (H2)
   log('prefab-items', await page.locator('.cat-item.pre').count());
+  await E2E.repaintAll(page);
   await page.screenshot({ path: 'e2e/out/y2-prebuilts.png' });
   await page.click('.cat-item.pre:has-text("Tavern common room")');
   const box = await page.locator('#cv').boundingBox(), before = await G(() => JSON.stringify(Gridwalk.Model.serialize(Gridwalk.Editor.state.map)));
@@ -32,6 +32,7 @@ const path = require('path');
   const after = await G(() => JSON.stringify(Gridwalk.Model.serialize(Gridwalk.Editor.state.map)));
   const stamped = [after !== before, await G(() => Gridwalk.Editor.state.map.levels[0].objects.filter((o) => o.typeId === 'keg_rack').length), await G(() => Gridwalk.History.sizes())];
   verdict('stamped', stamped, stamped[0] === true); // only the first value is a verdict; the count and sizes are measurements
+  await E2E.repaintAll(page);
   await page.screenshot({ path: 'e2e/out/y4-stamped.png', clip: { x: 276, y: 44, width: 896, height: 830 } });
   await page.keyboard.press('Control+z'); await page.waitForTimeout(200);
   const undone = (await G(() => JSON.stringify(Gridwalk.Model.serialize(Gridwalk.Editor.state.map)))) === before;
@@ -53,16 +54,17 @@ const path = require('path');
     await page.keyboard.press('Tab'); await page.waitForTimeout(900);
     await G(() => { const d = Gridwalk.Raycaster.debug(); let best = null; for (let a = 0; a < 6.28; a += 0.4) { let n = 0; while (n < 12 && Gridwalk.Raycaster.canStand(d.x + Math.cos(a) * n * 0.5, d.y + Math.sin(a) * n * 0.5)) n++; if (!best || n > best.n) best = { a, n }; } Gridwalk.Raycaster.poke({ a: best.a }); });
     await page.waitForTimeout(700);
-    await page.waitForFunction(() => Gridwalk.Raycaster.debug().fade === 0, null, { timeout: 15000 }); await page.screenshot({ path: 'e2e/out/y-fp-' + id + '.png' });
+    await page.waitForFunction(() => Gridwalk.Raycaster.debug().fade === 0, null, { timeout: 15000 }); if (id === 'tower') await E2E.repaintAll(page); /* only y-fp-tower.png is compared */ await page.screenshot({ path: 'e2e/out/y-fp-' + id + '.png' });
     log('fp-' + id, await G(() => { const d = Gridwalk.Raycaster.debug(); return [Math.round(d.fps), d.sprites]; }));
     await page.keyboard.press('Escape'); await page.waitForTimeout(250);
   }
   // ---- Q1: share links. Each scenario gets its own browser context, so the autosave and the clipboard stay separate. ----
-  const FILE = require('url').pathToFileURL(path.resolve('dist-legacy/gridwalk.html')).href, SITE = 'https://projects.prisantlabs.com/ttrpg-five-foot-step/';
+  const SITE = 'https://projects.prisantlabs.com/ttrpg-five-foot-step/';
   let failures = 0;
   const check = (name, cond, extra) => { console.log((cond ? 'PASS ' : 'FAIL ') + name + (cond ? '' : ' ' + JSON.stringify(extra))); if (!cond) failures++; };
-  // Every page but p1 opens over HTTP. p1 (opts.file) stays a file: page: it holds the two Share link checks of the one-file editor opened from disk
-  // (exceptions 'prebuilts-share-link-a' and 'prebuilts-share-link-b' in e2e/browser.cjs) and is the source of q1-share-dialog.png.
+  // Every page opens over HTTP. p1 (opts.hosted) is told it runs inside a hosting viewer, the way the editor's own check does (window.claude is set, see shareBase() in
+  // src/editor/ui.js): the Share link then points at the public site and the dialog says so. These are the two Share link checks that a file: page used to hold (R1.3 F3;
+  // the owner's answer to OD-12 ends the one-file copy opened from disk). p1 is the source of q1-share-dialog.png.
   const open = async (hash, setup, opts) => {
     const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } }), pg = await ctx.newPage(), dialogs = [];
     pg.on('console', (m) => { if (m.type() === 'error') errors.push('[q1] ' + m.text().slice(0, 300)); });
@@ -70,9 +72,9 @@ const path = require('path');
     pg.on('dialog', (d) => { dialogs.push(d.message()); d.dismiss(); });
     pg.dialogs = dialogs; pg.ctx = ctx;
     if (setup) await setup(pg);
+    if (opts && opts.hosted) await pg.addInitScript(() => { window.claude = {}; });
     // hash null: no hash at all; hash '': a bare '#'
-    if (opts && opts.file) { await E2E.gotoFile(pg, 'prebuilts-share-link-a', FILE + (hash == null ? '' : '#' + hash)); await pg.waitForTimeout(500); }
-    else await E2E.openEditor(pg, { path: '/' + (hash == null ? '' : '#' + hash) });
+    await E2E.openEditor(pg, { path: '/' + (hash == null ? '' : '#' + hash) });
     return pg;
   };
   // the map as the link rule compares it: everything except id and name
@@ -86,7 +88,7 @@ const path = require('path');
 
   // 1. a link opened as the page loads: non-default setting and seed, written by hand
   const LINK1 = 'v=2&s=crypt&seed=old%20keep&w=28&h=24&l=2&d=busy&z=many';
-  const p1 = await open(LINK1, null, { file: true });
+  const p1 = await open(LINK1, null, { hosted: true });
   check('link: map equals the regenerated map', (await shapeIn(p1)) === (await shapeOfLink(p1, LINK1)));
   check('link: Gridwalk.IO.toJSON of the open map equals the core regeneration, id and name included', await p1.evaluate((h) => Gridwalk.IO.toJSON(Gridwalk.Editor.state.map) === Gridwalk.IO.toJSON(Gridwalk.Generators.mapFromLink(Gridwalk.Generators.decodeLink('#' + h).params)), LINK1));
   check('link: the map is the crypt, two levels, seed "old keep"', JSON.stringify(await p1.evaluate(() => { const m = Gridwalk.Editor.state.map; return [m.settingId, m.levels.length, m.seed, m.levels[0].width, m.levels[0].height]; })) === JSON.stringify(['crypt', 2, 'old keep', 28, 24]));
@@ -95,10 +97,11 @@ const path = require('path');
   check('link: the address bar has no hash left', !(await p1.evaluate(() => location.href)).includes('#'));
   const s1 = await openShare(p1);
   check('share: exact case with a link', s1.kase === 'exact' && s1.hasLink === 'yes', s1);
-  check('share: on file: the link points at the public site', s1.link === SITE + '#' + LINK1, s1.link);
-  // the second Share link check of the file: page (exception 'prebuilts-share-link-b'): the public-site wording, on the same page
+  check('share: in a hosting viewer the link points at the public site', s1.link === SITE + '#' + LINK1, s1.link);
+  // the second Share link check: the public-site wording, on the same page
   check('share: says it opens the public site', /public Five Foot Step site/.test(s1.text), s1.text);
   check('share: says anyone gets this exact map', /Anyone who opens this link gets this exact map\./.test(s1.text), s1.text);
+  await E2E.repaintAll(p1);
   await p1.screenshot({ path: 'e2e/out/q1-share-dialog.png' });
   await p1.click('#share-copy');
   await p1.waitForFunction(() => /Link copied|Selected for you/.test(document.getElementById('stTool').textContent), null, { timeout: 5000 }).catch(() => {}); // the toast comes after the clipboard answers

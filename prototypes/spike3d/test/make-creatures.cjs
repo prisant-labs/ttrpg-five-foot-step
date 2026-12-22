@@ -1,13 +1,20 @@
 // Writes test/out/creatures.handoff.json (not committed): the creature fixture for the standees (#37 part 4), built the way the editor builds a handoff.
-// The editor itself (dist-legacy/gridwalk.html, from npm run build-legacy at the repo root) makes the map and calls UI.handoff3d(), and this script saves what that put in
+// The editor itself (the Vite build in dist/, from npm run build at the repo root) makes the map and calls UI.handoff3d(), and this script saves what that put in
 // localStorage "gridwalk.handoff3d": { at, level, json, creatures }. The map holds 30 creatures of 14 types in a 30 by 22 stone room, every size from Tiny to Gargantuan, all three sides,
 // one hovering (the catalog has no flyer yet, so the kobold's sprite3d.lift is set in the page, as the editor's own creature test does), and several in front of a wall: along the north wall
 // (the camera at yaw pi/2 looks at them from the south), and along a partition at y = 12. test/effects.cjs section 9 and the picture script read the file; the plain map is its json.
-// From the repo root: npm run build-legacy; then from this folder: node test/make-creatures.cjs
+// From the repo root: npm run build; then from this folder: node test/make-creatures.cjs
 const { chromium } = require('playwright');
 const fs = require('fs'), path = require('path');
-const root = __dirname.replace(/[\\/]test$/, ''), FILE = path.resolve(root, '..', '..', 'dist-legacy', 'gridwalk.html');
-if (!fs.existsSync(FILE)) { console.error('dist-legacy/gridwalk.html is missing: run npm run build-legacy at the repo root first'); process.exit(1); }
+const root = __dirname.replace(/[\\/]test$/, '');
+/** Serves the Vite build (dist/, from npm run build at the repo root) at http://five.test/, because the editor hands over only off file: and its module script cannot load from file:. */
+const DIST = path.resolve(root, '..', '..', 'dist'), MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2' };
+const serveDist = (route) => {
+  const p = new URL(route.request().url()).pathname, file = path.join(DIST, p === '/' || p === '/gridwalk.html' ? 'index.html' : p.slice(1));
+  if (!file.startsWith(DIST) || !fs.existsSync(file) || !fs.statSync(file).isFile()) return route.fulfill({ status: 404, body: '' });
+  return route.fulfill({ path: file, contentType: MIME[path.extname(file)] || 'application/octet-stream' });
+};
+if (!fs.existsSync(path.join(DIST, 'index.html'))) { console.error('dist/index.html is missing: run npm run build at the repo root first'); process.exit(1); }
 // [type, x, y, side]: foe is the default side and is not written
 const PLACE = [
   ['rat', 1, 0, 'foe'], ['goblin', 3, 0, 'ally'], ['kobold', 5, 0, 'neutral'], ['orc', 7, 0, 'foe'], ['skeleton', 9, 0, 'ally'], ['wolf', 11, 0, 'neutral'], ['giant_poisonous_snake', 13, 0, 'foe'],
@@ -21,7 +28,7 @@ const PLACE = [
   const browser = await chromium.launch({ args: ['--no-sandbox'] }); // Playwright's own Chromium, never Edge
   try {
     const ctx = await browser.newContext({ viewport: { width: 1200, height: 800 } });
-    await ctx.route('http://five.test/**', (route) => route.fulfill({ path: FILE, contentType: 'text/html' })); // the editor hands over only off file:
+    await ctx.route('http://five.test/**', serveDist); // the editor hands over only off file:
     const page = await ctx.newPage(), errors = [];
     page.on('pageerror', (e) => errors.push(e.message));
     await page.goto('http://five.test/gridwalk.html'); await page.waitForTimeout(400); await page.click('#new-create');

@@ -1,4 +1,4 @@
-// Browser check of the barred, curtain and archway doors and the arrow slit and stained glass windows (issue #48). Run `npm run build-legacy` first (npm run e2e does).
+// Browser check of the barred, curtain and archway doors and the arrow slit and stained glass windows (issue #48). Run `npm run build` first (npm run e2e does).
 // Writes e2e/out/x-doors-{tactical,parchment,painted}.png (the 2D look), x-doors-fp-normal.png and x-doors-fp-high.png (first person), and checks sight, movement and the E key.
 // Section 5 opens Bird's-eye over the shared http server and checks an archway in Walk (x-birdseye-archway-overview.png, x-birdseye-archway-walk.png).
 // Set CHROME_PATH to use an installed Chrome; otherwise Playwright's full Chromium is used (npx playwright install chromium).
@@ -141,18 +141,18 @@ const path = require('path'), fs = require('fs');
   });
   check('edge panel: archway has no State, a window shows its type, a barred door shows State', !panel.arch.state && panel.arch.door === 'archway' && panel.win.window === 'stained' && panel.bar.state && panel.bar.door === 'barred', panel);
 
-  // 5. Bird's-eye Walk (prototypes/spike3d, over http): an archway is an open stone frame. No leaf, no prompt, E changes nothing, and the walker passes.
+  // 5. Bird's-eye Walk (birdseye/, the Vite build, over http): an archway is an open stone frame. No leaf, no prompt, E changes nothing, and the walker passes.
   {
     const bpage = await (await browser.newContext({ viewport: { width: 1200, height: 800 } })).newPage();
     const berrors = []; bpage.on('pageerror', (e) => berrors.push(e.message));
     try {
-      await bpage.goto(await E2E.url('/prototypes/spike3d/index.html'));
+      await bpage.goto(await E2E.url('/birdseye/index.html'));
       // Chromium must start Bird's-eye. Firefox and WebKit skip this section, with a skip line, only if it does not start:
       // on the Linux CI runner Firefox's Bird's-eye did not start within 30 s (docs/TESTING.md, Known differences between browsers).
       const started = await bpage.waitForFunction(() => window.Spike && window.Spike.world, null, { timeout: 30000 }).then(() => true, (e) => { if (E2E.isChromium) throw e; return false; });
       if (!started) E2E.skip("Bird's-eye archway walk (section 5)", "Bird's-eye did not start within 30 s");
       else {
-      const m = JSON.parse(fs.readFileSync(path.join(process.cwd(), 'prototypes/spike3d/maps/st-orrins-rest.json'), 'utf8')), L = m.levels[0];
+      const m = JSON.parse(fs.readFileSync(path.join(process.cwd(), 'public/birdseye/maps/st-orrins-rest.json'), 'utf8')), L = m.levels[0];
       m.levels = [L]; L.width = 6; L.height = 5;
       L.cells = Array.from({ length: 5 }, () => Array.from({ length: 6 }, () => ({ terrainId: 'stone' })));
       L.edges = [{ x: 3, y: 2, side: 'w', type: 'door', state: 'open', variant: 'archway' }]; L.objects = [];

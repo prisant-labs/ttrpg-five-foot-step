@@ -1,7 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { readFileSync, readdirSync } from "node:fs";
-import { CATALOG, CATALOG_BY_ID, COUNTERPART, Generators, Library, SCHEMA_VERSION, SETTINGS, TERRAINS, TERRAIN_BY_ID, buildNav, canStand, createHistory, getCell, getEdge, getSetting, locateObject, makeCell, makeEdge, makeMap, migrate, roundTripOk, serialize, type GridMap } from "../src/core";
-import { buildLevel } from "../src/render3d/buildLevel";
+import { CATALOG, CATALOG_BY_ID, COUNTERPART, Generators, Library, SCHEMA_VERSION, SETTINGS, TERRAINS, TERRAIN_BY_ID, buildNav, canStand, createHistory, getCell, getEdge, locateObject, makeCell, makeEdge, makeMap, migrate, roundTripOk, serialize, type GridMap } from "../src/core";
 import BASE from "./content/base.json";
 
 const json = (m: GridMap) => JSON.stringify(serialize(m));
@@ -24,6 +23,28 @@ describe("schema", () => {
     const dir = new URL("./fixtures/maps/", import.meta.url), files = readdirSync(dir).filter((f) => f.endsWith(".json"));
     expect(files.length).toBe(Generators.SAMPLES.length);
     for (const f of files) { const m = migrate(JSON.parse(readFileSync(new URL(f, dir), "utf8"))); expect(m.levels.length).toBeGreaterThan(0); expect(roundTripOk(m)).toBe(true); }
+  });
+});
+
+describe("a setting whose generator names no algorithm (issue #253)", () => {
+  const setting = SETTINGS.find((s) => s.settingId === "dungeon")!, real = setting.generator;
+  afterEach(() => { setting.generator = real; });
+  it.each([
+    ["an algorithm that does not exist", { algo: "none", params: {} }],
+    ["no generator at all", undefined],
+  ])("%s: hasGenerator is false and newMap throws a plain message", (_, generator) => {
+    setting.generator = generator as typeof real;
+    expect(Generators.hasGenerator("dungeon")).toBe(false);
+    expect(() => Generators.newMap("dungeon", "x")).toThrow("The Dungeon setting has no map generator");
+    expect(Generators.run("dungeon", "x")).toBeNull();
+    expect(Generators.defaultLevels("dungeon")).toBe(1);
+    expect(Generators.levelChoices("dungeon")).toEqual([1]);
+    const link = { settingId: "dungeon", seed: "x", width: 24, height: 20, levels: 1, density: "normal", hazards: "normal" } as const;
+    expect(Generators.linkProblem(link)).toBe("the setting has no map generator");
+    expect(Generators.decodeLink("v=2&s=dungeon&seed=x&w=24&h=20&l=1&d=normal&z=normal")).toEqual({ ok: false, reason: "the setting has no map generator" });
+  });
+  it("every setting today has a generator", () => {
+    expect(SETTINGS.filter((s) => !Generators.hasGenerator(s.settingId)).map((s) => s.settingId)).toEqual([]);
   });
 });
 
@@ -124,14 +145,5 @@ describe("navigation and 3D build", () => {
     expect(d).toBeTruthy();
     expect(canStand(buildNav(L), d.x + 0.5, d.y + 0.1)).toBe(false);
     d.state = "open"; expect(canStand(buildNav(L), d.x + 0.5, d.y + 0.1)).toBe(true); d.state = "closed";
-  });
-  it("builds floors, walls, doors and lights for every level of every sample", () => {
-    for (const s of Generators.SAMPLES) { const map = Generators.sample(s.id); for (const L of map.levels) {
-      const mesh = buildLevel(L, getSetting(map.settingId)), cells = L.cells.flat().filter(Boolean).length;
-      expect(mesh.floors.reduce((n, f) => n + f.positions.length / 18, 0)).toBe(cells);
-      expect(mesh.walls.length).toBeGreaterThan(0);
-      expect(mesh.doors.length).toBe(L.edges.filter((e) => e.type === "door").length);
-      for (const b of [...mesh.walls, ...mesh.doors, ...mesh.props]) expect(Number.isFinite(b.x + b.y + b.z + b.sx + b.sy + b.sz)).toBe(true);
-    } }
   });
 });

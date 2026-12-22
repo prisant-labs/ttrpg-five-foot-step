@@ -1,5 +1,5 @@
 // Browser check of the printable creature standees in the phase 1 editor (#37): File > Print creature standees, the dialog, the pages it draws and the print helper.
-// Run `npm run build-legacy` first (npm run e2e does). Prints PASS/FAIL lines, writes the pages to e2e/out/, exits non-zero on any failure.
+// Run `npm run build` first (npm run e2e does). Prints PASS/FAIL lines, writes the pages to e2e/out/, exits non-zero on any failure.
 // window.print is stubbed in every page, so no print dialog can open. Chromium software canvas, as e2e/editor-creatures.cjs.
 require('fs').mkdirSync('e2e/out', { recursive: true });
 const E2E = require('./browser.cjs');

@@ -1,0 +1,164 @@
+{
+  "schemaVersion": 1,
+  "about": "Suppressions left by stage R1.6 (TypeScript), per converted file. The format and what counts are in docs/TESTING.md, under 'Converting a file to TypeScript'. The orchestrator writes this file from each conversion's return; total is the sum of any and expectError over all files, and it may only fall after R1.6.",
+  "files": {
+    "src/core/history.ts": {
+      "any": 2,
+      "expectError": 0,
+      "entries": [
+        {
+          "line": 31,
+          "kind": "loose",
+          "reason": "LooseOpValue: applyOp picks op.a or op.b before it switches on op.t, so the value is a cell, an edge, an object, a level, a list, or any value for a prop op."
+        },
+        {
+          "line": 50,
+          "kind": "double-cast",
+          "reason": "The dotted-key walk of a prop op indexes a GridMap or Level by string; interfaces have no index signature, so (level || map) as unknown as Record<string, unknown>."
+        }
+      ]
+    },
+    "src/core/model.ts": {
+      "any": 8,
+      "expectError": 0,
+      "entries": [
+        {
+          "line": 185,
+          "kind": "double-cast",
+          "reason": "SETTINGS rows are checked with satisfies SettingSeed[]; the cast to Setting[] is double because each row's generator.params has its own exact shape, which Record<string, unknown> cannot be compared with."
+        },
+        {
+          "line": 1063,
+          "kind": "loose",
+          "reason": "LooseFeet: measureFeet coerces its argument with unary plus, so callers may pass a number, a numeric string, null or nothing."
+        },
+        {
+          "line": 1145,
+          "kind": "loose",
+          "reason": "LooseSave: canonical() reads a save of any age, where every field may be missing or the wrong type."
+        },
+        {
+          "line": 1148,
+          "kind": "loose",
+          "reason": "LooseSave: int() reads an unchecked field of a save."
+        },
+        {
+          "line": 1149,
+          "kind": "loose",
+          "reason": "LooseSave: numOrNull() reads an unchecked field of a save."
+        },
+        {
+          "line": 1231,
+          "kind": "loose",
+          "reason": "LooseOldSave: the MIGRATIONS parameter is a save of an older schema, not today's GridMap."
+        },
+        {
+          "line": 1231,
+          "kind": "loose",
+          "reason": "LooseOldSave: the MIGRATIONS return value is a save of the next schema version."
+        },
+        {
+          "line": 1254,
+          "kind": "loose",
+          "reason": "LooseOldSave: migrate() holds the save as it passes through each schema version."
+        }
+      ]
+    },
+    "src/core/library.ts": {
+      "any": 0,
+      "expectError": 0,
+      "entries": []
+    },
+    "src/core/generators.ts": {
+      "any": 2,
+      "expectError": 0,
+      "entries": [
+        {
+          "line": 64,
+          "kind": "loose",
+          "reason": "LooseGenParams (declared line 63) in the Algo type: the ALGOS dispatch table passes one params value to whichever algorithm a setting names, and each algorithm reads its own params interface."
+        },
+        {
+          "line": 1498,
+          "kind": "loose",
+          "reason": "LooseLinkInput (declared line 66): linkProblem and recoverLink check untrusted share-link params, where a number may arrive as a numeric string."
+        }
+      ]
+    },
+    "src/editor/io.ts": {
+      "any": 0,
+      "expectError": 3,
+      "entries": [
+        {
+          "line": 643,
+          "kind": "expect-error",
+          "reason": "fillText takes text, and the code passes a row number, which the canvas turns into its digits."
+        },
+        {
+          "line": 670,
+          "kind": "expect-error",
+          "reason": "A boolean is added to a number in lineTo, so the edge runs one cell or none along its side."
+        },
+        {
+          "line": 680,
+          "kind": "expect-error",
+          "reason": "fillText takes text, and the code passes a note number."
+        }
+      ]
+    },
+    "src/editor/render2d.ts": {
+      "any": 1,
+      "expectError": 0,
+      "entries": [
+        {
+          "line": 1387,
+          "kind": "double-cast",
+          "reason": "FIGS: each member is checked by satisfies Record<string, (P, cr) => void>; crop and the other fields are attached after the literal, so the cast to Record<string, CreatureFigure> is double."
+        }
+      ]
+    },
+    "src/editor/raycaster.ts": {
+      "any": 0,
+      "expectError": 1,
+      "entries": [
+        {
+          "line": 1964,
+          "kind": "expect-error",
+          "reason": "setDetail compares o.rows > 0 where o.rows may be undefined, and passes it to Math.round; undefined > 0 is false at run time, so Math.round never sees it. One directive masks both errors on the line."
+        }
+      ]
+    },
+    "src/editor/editor.ts": {
+      "any": 0,
+      "expectError": 0,
+      "entries": []
+    },
+    "src/editor/ui.ts": {
+      "any": 1,
+      "expectError": 2,
+      "entries": [
+        {
+          "line": 968,
+          "kind": "double-cast",
+          "reason": "bind() writes value or checked by a computed key on an input, a select or a textarea; no single type holds that write, and single-cast forms fail to compile (the reviewer tried them)."
+        },
+        {
+          "line": 979,
+          "kind": "expect-error",
+          "reason": "numInput puts a number from get() into a text field's value; the browser writes its digits (the T5 pattern, a value of the wrong type that works)."
+        },
+        {
+          "line": 982,
+          "kind": "expect-error",
+          "reason": "the same assignment in the other branch of numInput."
+        }
+      ]
+    },
+    "src/editor/main.ts": {
+      "any": 0,
+      "expectError": 0,
+      "entries": []
+    }
+  },
+  "total": 20
+}

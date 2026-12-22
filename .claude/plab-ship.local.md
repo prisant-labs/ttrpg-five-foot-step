@@ -2,7 +2,7 @@
 human: README.md, CHANGELOG.md, docs/FEATURES.md, docs/releases/*, docs/learn/*
 technical: docs/ARCHITECTURE.md, docs/ROADMAP.md, docs/SCHEMA.md, docs/TESTING.md, docs/FIRST-PERSON.md, docs/RELEASING.md, docs/HISTORY.md, docs/BACKLOG.md, docs/TRANSITION.md, docs/plans/*, docs/research/*, docs/backlog/*, docs/ideas/*
 agentic: AGENTS.md, CLAUDE.md, .claude/skills/*, .claude/plab-ship.local.md
-not-docs: tests/*, e2e/*, legacy/*, src/*, scripts/*, prototypes/*, public/*, .github/*
+not-docs: tests/*, e2e/*, src/*, scripts/*, config/*, prototypes/*, public/*, birdseye/*, index.html, .github/*
 ---
 
 # Documentation map for /plab-ship

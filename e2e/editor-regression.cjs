@@ -1,4 +1,4 @@
-// Browser check of the phase 1 editor. Run `npm run build-legacy` first (npm run e2e does). Prints results and writes screenshots to e2e/out/.
+// Browser check of the phase 1 editor. Run `npm run build` first (npm run e2e does). Prints results and writes screenshots to e2e/out/.
 // Set CHROME_PATH to use an installed Chrome; otherwise Playwright's full Chromium is used (npx playwright install chromium). Not the headless shell: it hangs and grows to about 8 GB in first person on Linux.
 require('fs').mkdirSync('e2e/out', { recursive: true });
 const E2E = require('./browser.cjs');
@@ -18,6 +18,7 @@ const only = process.argv[2] || 'all';
   // A verdict the script prints also fails the run when it is false: the failure goes into errors, which sets the exit code at the end. The printed line is unchanged.
   const verdict = (name, value, ok) => { log(name, value); if (!ok) { console.error('VERDICT FAILED: ' + name + ': ' + JSON.stringify(value)); errors.push('verdict failed: ' + name); } };
   const G = (fn, arg) => page.evaluate(fn, arg);
+  await E2E.repaintAll(page);
   await page.screenshot({ path: 'e2e/out/a1-picker.png' });
   await page.click('#new-blank'); await page.click('#new-create'); await page.waitForTimeout(200);
   const box = await page.locator('#cv').boundingBox();
@@ -123,6 +124,7 @@ const only = process.argv[2] || 'all';
     const json = await G((i) => { const m = Gridwalk.Generators.sample(i); Gridwalk.Editor.setMap(m); return JSON.stringify(Gridwalk.Model.serialize(m)); }, id);
     fs.writeFileSync('e2e/out/sample-' + id + '.json', json);
     await page.waitForTimeout(250);
+    if (id === 'dungeon') await E2E.repaintAll(page); // b-dungeon-tactical.png is compared; the ship and village shots are not
     await page.screenshot({ path: 'e2e/out/b-' + id + '-tactical.png' });
   }
   await pickStyle(page, 'parchment'); await page.waitForTimeout(300);
@@ -135,7 +137,7 @@ const only = process.argv[2] || 'all';
   await page.screenshot({ path: 'e2e/out/b-dungeon-tactical-zoom.png' });
   await page.keyboard.press('0'); await page.waitForTimeout(200);
   // other settings
-  for (const s of ['dwarven', 'elven', 'city', 'town']) { await G((sid) => Gridwalk.Editor.setMap(Gridwalk.Generators.newMap(sid, 'shot-1', { levels: 1 })), s); await page.waitForTimeout(250); await page.screenshot({ path: 'e2e/out/c-' + s + '.png', clip: { x: 276, y: 44, width: 896, height: 830 } }); }
+  for (const s of ['dwarven', 'elven', 'city', 'town']) { await G((sid) => Gridwalk.Editor.setMap(Gridwalk.Generators.newMap(sid, 'shot-1', { levels: 1 })), s); await page.waitForTimeout(250); if (s === 'dwarven') await E2E.repaintAll(page); /* only c-dwarven.png is compared */ await page.screenshot({ path: 'e2e/out/c-' + s + '.png', clip: { x: 276, y: 44, width: 896, height: 830 } }); }
 
   // ---------- export PNG
   await G(() => Gridwalk.Editor.setMap(Gridwalk.Generators.sample('dungeon')));
@@ -151,6 +153,7 @@ const only = process.argv[2] || 'all';
   log('fp', await G(() => Object.assign({ mode: Gridwalk.Editor.state.mode }, Gridwalk.Raycaster.debug())));
   // The view fades in on entry and on a level change; a slow machine may still be fading after a fixed wait.
   await page.waitForFunction(() => Gridwalk.Raycaster.debug().fade === 0, null, { timeout: 15000 }); 
+  await E2E.repaintAll(page);
   await page.screenshot({ path: 'e2e/out/d1-fp-start.png' });
   const p0 = await G(() => Gridwalk.Raycaster.debug());
   await page.keyboard.down('w'); await page.waitForTimeout(700); await page.keyboard.up('w');
@@ -168,6 +171,7 @@ const only = process.argv[2] || 'all';
   await page.waitForTimeout(600);
   // The view fades in on entry and on a level change; a slow machine may still be fading after a fixed wait.
   await page.waitForFunction(() => Gridwalk.Raycaster.debug().fade === 0, null, { timeout: 15000 }); 
+  await E2E.repaintAll(page);
   await page.screenshot({ path: 'e2e/out/d3-fp-level2.png' });
   log('render-ms', await G(() => { let t = 0; for (let i = 0; i < 40; i++) t += Gridwalk.Raycaster.renderOnce(); const d = Gridwalk.Raycaster.debug(); return [(t / 40).toFixed(2), d.W + 'x' + d.H]; }));
   await page.keyboard.press('Escape'); await page.waitForTimeout(300);
@@ -175,6 +179,26 @@ const only = process.argv[2] || 'all';
   verdict('back-in-editor', back, back[0] === '2d' && back[2] === false);
   // ship + village first person shots
   for (const id of ['ship', 'village']) { await G((i) => Gridwalk.Editor.setMap(Gridwalk.Generators.sample(i)), id); await page.waitForTimeout(200); await page.keyboard.press('Tab'); await page.waitForTimeout(700); await page.keyboard.down('w'); await page.waitForTimeout(500); await page.keyboard.up('w'); await page.waitForFunction(() => Gridwalk.Raycaster.isActive() && Gridwalk.Raycaster.debug().fade === 0, null, { timeout: 15000 }).catch(() => {}); await page.screenshot({ path: 'e2e/out/d4-fp-' + id + '.png' }); log('fp-' + id, await G(() => Gridwalk.Raycaster.debug())); await page.keyboard.press('Tab'); await page.waitForTimeout(200); }
+
+  // ---------- New map with a setting that names no generator (issue #253): the dialog says so and stays open. No setting is like this today, so the page changes one.
+  await G(() => { const d = Gridwalk.Model.SETTINGS.find((s) => s.settingId === 'tavern'); window.__gen = d.generator; d.generator = { algo: 'none', params: {} }; Gridwalk.UI.openNewMap(); });
+  const beforeName = await G(() => Gridwalk.Editor.state.map.name);
+  await page.click('.setting-card[data-setting="tavern"]'); await page.click('#new-create'); await page.waitForTimeout(200);
+  const noGen = await G(() => ({ open: !document.getElementById('modalRoot').hidden, banner: [...document.querySelectorAll('.toast.error')].map((e) => e.textContent), map: Gridwalk.Editor.state.map.name }));
+  verdict('new-map-no-generator', noGen, noGen.open && noGen.map === beforeName && noGen.banner.length === 1 && /has no starter layout\. Choose Blank canvas/.test(noGen.banner[0]));
+  // A share link to such a setting is refused, not opened and crashed.
+  await G(() => { document.querySelector('.toast.error').click(); location.hash = 'v=2&s=tavern&seed=x&w=24&h=20&l=1&d=normal&z=normal'; }); await page.waitForTimeout(300);
+  const noGenLink = await G(() => ({ banner: [...document.querySelectorAll('.toast.error')].map((e) => e.textContent), map: Gridwalk.Editor.state.map.name }));
+  verdict('link-no-generator', noGenLink, noGenLink.map === beforeName && noGenLink.banner[0] === 'Could not open that link: the setting has no map generator.');
+  await G(() => { Gridwalk.Model.SETTINGS.find((s) => s.settingId === 'tavern').generator = window.__gen; document.querySelector('.toast.error').click(); });
+  await page.click('#new-create'); await page.waitForTimeout(300);
+  const withGen = await G(() => ({ open: !document.getElementById('modalRoot').hidden, setting: Gridwalk.Editor.state.map.settingId }));
+  verdict('new-map-with-generator', withGen, !withGen.open && withGen.setting === 'tavern');
+  // The Map panel's Generate button says so too, and leaves the map alone.
+  await page.click('#rail-map');
+  const mapPanel = await G(() => { const d = Gridwalk.Model.SETTINGS.find((s) => s.settingId === 'tavern'), before = Gridwalk.IO.toJSON(Gridwalk.Editor.state.map); d.generator = { algo: 'none', params: {} }; try { [...document.querySelectorAll('#mapProps button')].find((b) => b.textContent === 'Generate starter layout').click(); } finally { d.generator = window.__gen; } return { banner: [...document.querySelectorAll('.toast.error')].map((e) => e.textContent), same: before === Gridwalk.IO.toJSON(Gridwalk.Editor.state.map) }; });
+  verdict('map-panel-no-generator', mapPanel, mapPanel.same && mapPanel.banner[0] === 'The Tavern and inn setting has no starter layout.');
+  await G(() => document.querySelector('.toast.error').click());
 
   // ---------- perf of the cached 2D layer
   log('perf2d', await G(() => {

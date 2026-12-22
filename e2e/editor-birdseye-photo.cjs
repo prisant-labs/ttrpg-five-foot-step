@@ -1,7 +1,8 @@
-// Exercise the editor bar and the real local viewer together. Build dist-legacy first.
+// Exercise the editor bar and the real local viewer together. Build the Vite editor first (npm run build).
 const assert = require('node:assert/strict');
 const fs = require('node:fs'), path = require('node:path');
 const E2E = require('./browser.cjs');
+require('./birdseye-lib/progress.cjs').heartbeat('editor-birdseye-photo'); // a line every 30 s of silence, so a stall shows in the CI log
 
 async function main() {
   const browser = await E2E.launch(['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--enable-webgl']);
@@ -9,7 +10,7 @@ async function main() {
     const page = await browser.newPage({ viewport: { width: 1280, height: 760 }, reducedMotion: 'no-preference', acceptDownloads: true });
     const output = path.resolve('e2e/out');
     fs.mkdirSync(output, {recursive:true});
-    // The editor, /prototypes/spike3d/ and every repository file come from the shared server (e2e/serve.cjs), which replaced the routed stand-in host five.test.
+    // The editor, /prototypes/spike3d/ (a redirect to the built /birdseye/) and every repository file come from the shared server (e2e/serve.cjs), which replaced the routed stand-in host five.test.
     await page.addInitScript(() => {
       if (parent === window) { window.__posted = []; return; }
       addEventListener('message', e => { if(e.origin === location.origin && e.source === parent) parent.__posted.push(e.data.type); });
@@ -250,12 +251,35 @@ async function main() {
     await page.waitForTimeout(650);
     assert.equal(laterFiles,0,'Refresh and leave discard a queued photo');
     console.log('PASS flight stops on level, layout, Refresh and leave, and a queued photo is discarded on Refresh or leave');
+    // The whole round trip with the real page (R1.8 BE4): open Bird's-eye from the editor, wait until the page reports the map it was handed (the gridwalk.handoff3d
+    // hand-over, read as Spike.world), press Esc inside the page, and see the page's ffs-close-3d message reach the editor and close the view. The map must not change on the way.
+    {
+      const mapShape = () => page.evaluate(() => { const m = Gridwalk.Editor.state.map; return { id: m.id, levels: m.levels.length, width: m.levels[0].width, height: m.levels[0].height }; });
+      const mapBefore = await map(), shapeSent = await mapShape();
+      await page.evaluate(() => { window.__closeMessages = []; window.__frameWindow = null; window.addEventListener('message', ev => { if (ev.data && ev.data.type === 'ffs-close-3d') window.__closeMessages.push({ origin: ev.origin, fromFrame: !!window.__frameWindow && ev.source === window.__frameWindow }); }); });
+      frame = await open(); // clicks Bird's-eye, then waits until Spike.world exists in the framed page
+      assert.match(frame.url(), /\/birdseye\/index\.html\?/, 'the editor opened the redirect page, which led to the built Bird\u2019s-eye page: ' + frame.url());
+      assert.match(frame.url(), /from=editor/);
+      assert.match(frame.url(), /embed=1/);
+      const arrived = await frame.evaluate(() => { const m = Spike.world.map; return { id: m.id, levels: m.levels.length, width: m.levels[0].width, height: m.levels[0].height }; });
+      assert.deepEqual(arrived, shapeSent, 'the map that arrived in the page is the editor\u2019s map');
+      assert.equal(await page.evaluate(() => window.__closeMessages.length), 0, 'no close message before Esc');
+      await page.evaluate(() => { window.__frameWindow = document.querySelector('.view3d iframe').contentWindow; }); // kept now, because the editor removes the iframe as soon as it closes the view
+      await frame.evaluate(() => window.focus()); // the key goes to the framed page, as it does when a DM has just used the 3D view
+      await page.keyboard.press('Escape');
+      await waitClosed();
+      const closeMessages = await page.evaluate(() => window.__closeMessages);
+      assert.deepEqual(closeMessages, [{ origin: await page.evaluate(() => location.origin), fromFrame: true }], 'one ffs-close-3d message came back, from the editor\u2019s own origin and from the Bird\u2019s-eye frame\u2019s window');
+      assert.equal(await page.locator('.view3d').count(), 0, 'the 3D view is gone');
+      assert.equal(await map(), mapBefore, 'opening and closing Bird\u2019s-eye left the map as it was');
+      console.log('PASS Bird\u2019s-eye opens from the editor, the map arrives in the page (' + arrived.levels + ' level, ' + arrived.width + ' by ' + arrived.height + ' cells), and Esc in the page sends ffs-close-3d, which closes the view');
+    }
     if (E2E.isChromium) {
       for (const name of ['st-orrins-rest','greywatch-keep','thornwood-hollow','gen-crypt']) {
         if (name === 'gen-crypt') {
           await page.evaluate(() => Gridwalk.Editor.setMap(Gridwalk.Generators.newMap('crypt','gridwalk',{width:30,height:30,levels:1},'crypt')));
         } else {
-          const raw = fs.readFileSync(path.join('prototypes/spike3d/maps',name+'.json'),'utf8');
+          const raw = fs.readFileSync(path.join('public/birdseye/maps',name+'.json'),'utf8');
           assert.ok(await page.evaluate(raw => Gridwalk.IO.loadText(raw,'fixture'),raw));
         }
         frame = await open();
@@ -290,6 +314,36 @@ async function main() {
       } finally { Storage.prototype.setItem = write; }
     });
     assert.deepEqual(tooFull,{opened:false,stored:null},'When the ordinary hand-over cannot fit, leave space for autosave');
+    // R1.7 L1: a Style or Reduce motion change made in the editor's own controls reaches an open Bird's-eye tab through the real storage event
+    // (two pages of one fresh context: the editor, and the viewer in its own tab). The Bird's-eye page hears it through platform.prefs.onChangedElsewhere.
+    {
+      const ctx = await browser.newContext({ viewport: { width: 1280, height: 760 }, reducedMotion: 'no-preference' });
+      try {
+        const ep = await ctx.newPage(), viewerTab = await ctx.newPage();
+        await E2E.openEditor(ep); await ep.click('#new-create');
+        await ep.evaluate(() => Gridwalk.Editor.setMap(Gridwalk.Generators.sample('dungeon')));
+        assert.ok(await ep.evaluate(() => Gridwalk.UI.handoff3d()), 'the hand-over for the second tab');
+        await viewerTab.goto(await E2E.url('/prototypes/spike3d/?from=editor'));
+        await viewerTab.waitForFunction(() => window.Spike && Spike.world && Spike.ink, null, { timeout: 60000 });
+        const inkOn = () => viewerTab.evaluate(() => Spike.ink.on);
+        const settle = async (want) => { try { await viewerTab.waitForFunction((w) => Spike.ink.on === w, want, { timeout: 8000 }); } catch (e) { /* reported by the assert */ } return inkOn(); };
+        await ep.click('#btnStyle'); await ep.click('#styleMenu .style-row[data-style="parchment"]'); await ep.keyboard.press('Escape');
+        assert.equal(await settle(true), true, 'Parchment chosen in the editor turns ink on in the open Bird\'s-eye tab');
+        await ep.click('#btnStyle'); await ep.click('#styleMenu .style-row[data-style="tactical"]'); await ep.keyboard.press('Escape');
+        assert.equal(await settle(false), false, 'Tactical chosen in the editor turns ink off again in the open Bird\'s-eye tab');
+        console.log('PASS a Style change made in the editor reaches an open Bird\'s-eye tab through the storage event');
+        const reduced = () => viewerTab.evaluate(() => Spike.fx.reduced);
+        const settleMotion = async (want) => { try { await viewerTab.waitForFunction((w) => Spike.fx.reduced === w, want, { timeout: 8000 }); } catch (e) { /* reported by the assert */ } return reduced(); };
+        assert.equal(await reduced(), false, 'the viewer starts with motion on (the browser asks for no reduction)');
+        await ep.click('#btnPrefs'); await ep.waitForSelector('#help-reduce-motion');
+        await ep.check('#help-reduce-motion');
+        assert.equal(await settleMotion(true), true, 'Reduce motion switched on in the editor reaches the open Bird\'s-eye tab');
+        await ep.click('#help-reduce-motion-follow');
+        assert.equal(await settleMotion(false), false, 'Follow system setting in the editor reaches the open Bird\'s-eye tab');
+        await ep.keyboard.press('Escape');
+        console.log('PASS a Reduce motion change made in the editor reaches an open Bird\'s-eye tab through the storage event');
+      } finally { await ctx.close().catch(() => {}); }
+    }
   }finally{await browser.close();}
 }
 main().catch(e=>{console.error(e);process.exitCode=1;});

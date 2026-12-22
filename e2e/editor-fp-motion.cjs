@@ -1,4 +1,4 @@
-// Browser check of the first-person motion: doors that swing on a hinge and water that ripples (issue #48). Run `npm run build-legacy` first (npm run e2e does).
+// Browser check of the first-person motion: doors that swing on a hinge and water that ripples (issue #48). Run `npm run build` first (npm run e2e does).
 // Writes e2e/out/x-hinge-normal.png, x-hinge-high.png (a wood door, a double door and a barred door opened from the west and from the east, seen from where the opener
 // stands, at 0, 25, 50, 75, 90 and 100 percent open) and x-ripple-normal.png, x-ripple-high.png (deep water and shallows at three moments, then the same with Reduce
 // motion on). It checks that an open door changes neither movement, sight nor light and draws nothing, that a door opened with E ends exactly as one loaded open, that

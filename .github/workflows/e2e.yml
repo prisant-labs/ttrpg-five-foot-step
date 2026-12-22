@@ -1,4 +1,4 @@
-# Browser tests for the phase 1 editor: run on pull requests that change more than docs, or by hand from the Actions tab.
+# Browser tests for the phase 1 editor, and the Bird's-eye job (R1.8 BE4): run on pull requests that change more than docs, or by hand from the Actions tab.
 name: Browser tests
 
 on:
@@ -16,8 +16,9 @@ permissions:
   contents: read
 
 jobs:
-  # Chromium runs as shards so the step stays well inside its limit and later stages can run the suite twice. A shard runs its share of the
-  # scripts in e2e/run-suite.cjs (E2E_SHARD, "N/M") and uploads its screenshots under its own name. The gather job compares them once.
+  # Chromium runs as shards so the step stays well inside its limit. A shard runs its share of the scripts in e2e/run-suite.cjs (E2E_SHARD,
+  # "N/M") against the Vite build (run-suite builds dist/ first) and uploads its screenshots under its own
+  # name. The gather job compares them with e2e/reference/ once.
   chromium:
     name: e2e (chromium ${{ matrix.shard }}/2)
     runs-on: ubuntu-latest
@@ -36,10 +37,22 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
       - run: npm ci
+      # Playwright's own CI page does not recommend caching browsers: restoring the cache takes about as long as downloading them, and the
+      # system packages that --with-deps installs cannot be cached. This cache is kept anyway, keyed by the installed Playwright version
+      # (read from package-lock.json) and the OS, so a new Playwright release gets fresh browsers. The install step below still runs every
+      # time: with the browsers cached it skips the download and installs only the system packages.
+      - name: Read the Playwright version
+        id: playwright
+        run: echo "version=$(node -p "require('./package-lock.json').packages['node_modules/playwright'].version")" >> "$GITHUB_OUTPUT"
+      - name: Cache Playwright's browsers
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-chromium-${{ steps.playwright.outputs.version }}
       # Full Chromium only, because the scripts launch channel "chromium" and the headless shell hangs in first person.
       - name: Install Chromium
         run: npx playwright install --with-deps --no-shell chromium
-      - name: Phase 1 editor (Chromium shard ${{ matrix.shard }}/2)
+      - name: Phase 1 editor, Vite build (Chromium shard ${{ matrix.shard }}/2)
         timeout-minutes: 20
         run: npm run e2e
       - name: Upload screenshots
@@ -52,8 +65,20 @@ jobs:
           if-no-files-found: warn
           # A rerun of a failed shard (gh run rerun --failed) uploads the same name again.
           overwrite: true
+      - name: Record the commit tested
+        if: ${{ !cancelled() }}
+        env:
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          {
+            echo "### Commit tested"
+            echo
+            echo "Checked out (git rev-parse HEAD): \`$(git rev-parse HEAD)\`"
+            echo "Pull request head (github.event.pull_request.head.sha): \`${PR_HEAD_SHA:-none, not a pull request run}\`"
+            echo
+          } >> "$GITHUB_STEP_SUMMARY"
 
-  # Firefox and WebKit run the behaviour checks only. WebKit is sharded like Chromium; Firefox stays one job.
+  # Firefox and WebKit run the behaviour checks only, against the Vite build. WebKit is sharded like Chromium; Firefox stays one job.
   other:
     name: e2e (${{ matrix.browser }}${{ matrix.shards > 1 && format(' {0}/{1}', matrix.shard, matrix.shards) || '' }})
     runs-on: ubuntu-latest
@@ -75,6 +100,15 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
       - run: npm ci
+      # Browser cache, keyed as in the Chromium job.
+      - name: Read the Playwright version
+        id: playwright
+        run: echo "version=$(node -p "require('./package-lock.json').packages['node_modules/playwright'].version")" >> "$GITHUB_OUTPUT"
+      - name: Cache Playwright's browsers
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ matrix.browser }}-${{ steps.playwright.outputs.version }}
       # Firefox and WebKit are Playwright's own builds. WebKit approximates Safari but is not Safari.
       - name: Install ${{ matrix.browser }}
         run: npx playwright install --with-deps ${{ matrix.browser }}
@@ -98,9 +132,12 @@ jobs:
           ARTIFACT_URL: ${{ steps.upload.outputs.artifact-url }}
           ARTIFACT_NAME: ${{ matrix.artifact }}
           BROWSER: ${{ matrix.browser }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
           {
             echo "## Browser test screenshots ($BROWSER)"
+            echo
+            echo "Commit tested: \`$(git rev-parse HEAD)\` (pull request head: \`${PR_HEAD_SHA:-none, not a pull request run}\`)"
             echo
             if [ -n "$ARTIFACT_URL" ]; then
               echo "Download the screenshots: [$ARTIFACT_NAME]($ARTIFACT_URL) (kept 14 days)."
@@ -121,7 +158,7 @@ jobs:
   # diff/ folder (the artifact name and folder scripts/fetch-screenshots.mjs needs). It runs when a shard failed, and fails then too.
   gather:
     name: e2e (chromium screenshots)
-    needs: chromium
+    needs: [chromium]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -154,9 +191,12 @@ jobs:
       - name: Job summary
         env:
           ARTIFACT_URL: ${{ steps.upload.outputs.artifact-url }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
           {
             echo "## Browser test screenshots (Chromium)"
+            echo
+            echo "Commit tested: \`$(git rev-parse HEAD)\` (pull request head: \`${PR_HEAD_SHA:-none, not a pull request run}\`)"
             echo
             if [ -n "$ARTIFACT_URL" ]; then
               echo "Download the screenshots: [e2e-screenshots]($ARTIFACT_URL) (kept 14 days)."
@@ -185,7 +225,7 @@ jobs:
       - name: Fail when a shard or the comparison failed
         if: ${{ needs.chromium.result != 'success' || steps.compare.outcome != 'success' }}
         run: |
-          echo "Chromium shards: ${{ needs.chromium.result }}; screenshot comparison: ${{ steps.compare.outcome }}"
+          echo "Chromium shards: ${{ needs.chromium.result }}; reference comparison: ${{ steps.compare.outcome }}"
           exit 1
 
   # First person at Normal detail must draw the same pixels as the commit frozen in scripts/fp-ab.baseline. While that file says main, there is
@@ -199,6 +239,16 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
+      - name: Record the commit tested
+        env:
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          {
+            echo "### Commit tested"
+            echo
+            echo "Checked out (git rev-parse HEAD): \`$(git rev-parse HEAD)\` (pull request head: \`${PR_HEAD_SHA:-none, not a pull request run}\`)"
+            echo
+          } >> "$GITHUB_STEP_SUMMARY"
       - name: Read the baseline
         id: baseline
         run: |
@@ -217,6 +267,17 @@ jobs:
           cache: npm
       - if: steps.baseline.outputs.run == 'true'
         run: npm ci
+      # Browser cache, keyed as in the Chromium job.
+      - if: steps.baseline.outputs.run == 'true'
+        name: Read the Playwright version
+        id: playwright
+        run: echo "version=$(node -p "require('./package-lock.json').packages['node_modules/playwright'].version")" >> "$GITHUB_OUTPUT"
+      - if: steps.baseline.outputs.run == 'true'
+        name: Cache Playwright's browsers
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-chromium-${{ steps.playwright.outputs.version }}
       # fp-ab launches Playwright's full Chromium (channel "chromium"), as the browser tests do.
       - if: steps.baseline.outputs.run == 'true'
         name: Install Chromium
@@ -225,3 +286,114 @@ jobs:
         name: Compare first person with the frozen commit
         timeout-minutes: 10
         run: npm run fp-ab
+
+  # Bird's-eye (R1.8 BE4): its own jobs, because its checks need both Chromium builds (the headless shell and full Chromium).
+  # The first run put every check in one job and hit its 30-minute step limit: the effects checks took 11 minutes on the runner, and the every-object script then went silent for 17 minutes
+  # (2026-12-20). So the checks run as parts side by side, each its own job (matrix `part`, which node e2e/run-birdseye.cjs --part <name> runs; `npm run e2e:birdseye` still runs all of them):
+  #   smoke-effects  birdseye-smoke.cjs and birdseye-effects.cjs: the page loads and walks, the switches, batching and draw-call limit, the standees, the Parchment ink
+  #   every-object   birdseye-every-object.cjs: the viewer and editor agree on what blocks and how tall things are, and a close-up of every catalog object. It runs as three shards (matrix `shard`, 1/3 to 3/3),
+  #                  each photographing every third slot; the blocks check runs in all three and the floor check in shard 1 only
+  #   pictures       editor-birdseye-photo.cjs (the open and close test), the sixteen fixed pictures (scripts/b3d-ab.cjs --draw into e2e/out/birdseye/) and their comparison with e2e/reference/birdseye/
+  # Only the pictures part uploads e2e-birdseye (whatever happens, so a failing run still gives the pictures to accept: npm run screenshots:fetch -- <pull request number> --birdseye, see docs/TESTING.md).
+  # A missing reference fails the part. The comparison cannot be skipped here: CI=true makes compare-screenshots.mjs refuse a skip.
+  # Every part prints a line at least every 40 seconds (e2e/birdseye-lib/progress.cjs) and the run-birdseye runner prints how long each script took, so the next timeout comes from a log.
+  # Timeouts: the step limit is more than twice the longest time seen on the runner (smoke-effects 12 minutes in the first run). The every-object step alone took 18 minutes 54 seconds (195 close-ups at about 5.8 seconds each,
+  # drawn in software, plus a 4 second floor check), which broke the 20-minute rule for CI, so it is split into three shards of about 65 close-ups, about 7 minutes each, with a 15 minute step limit.
+  # The job limit adds the setup (install, browsers, build) and the upload.
+  birdseye:
+    name: e2e (birdseye ${{ matrix.part }}${{ matrix.shard && format(' {0}', matrix.shard) || '' }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - part: smoke-effects
+            step_timeout: 30
+            job_timeout: 40
+          - part: every-object
+            shard: 1/3
+            step_timeout: 15
+            job_timeout: 25
+          - part: every-object
+            shard: 2/3
+            step_timeout: 15
+            job_timeout: 25
+          - part: every-object
+            shard: 3/3
+            step_timeout: 15
+            job_timeout: 25
+          - part: pictures
+            step_timeout: 15
+            job_timeout: 25
+    timeout-minutes: ${{ matrix.job_timeout }}
+    env:
+      SCREENSHOTS: compare
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      # Browser cache, keyed by the installed Playwright version as in the Chromium job. The key has its own name because this job installs both Chromium builds, and the Chromium job installs only the full one.
+      - name: Read the Playwright version
+        id: playwright
+        run: echo "version=$(node -p "require('./package-lock.json').packages['node_modules/playwright'].version")" >> "$GITHUB_OUTPUT"
+      - name: Cache Playwright's browsers
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-chromium-and-shell-${{ steps.playwright.outputs.version }}
+      # Both builds: the Bird's-eye scripts launch the headless shell (Playwright's default) and the editor script launches full Chromium (channel "chromium").
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+      - name: Build
+        run: npm run build
+      - name: Bird's-eye browser checks (${{ matrix.part }}${{ matrix.shard && format(' {0}', matrix.shard) || '' }})
+        timeout-minutes: ${{ matrix.step_timeout }}
+        run: npm run e2e:birdseye -- --no-build --part ${{ matrix.part }}${{ matrix.shard && format(' --shard {0}', matrix.shard) || '' }}
+      - name: Upload the pictures
+        id: upload
+        if: ${{ !cancelled() && matrix.part == 'pictures' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: e2e-birdseye
+          path: e2e/out/birdseye/
+          retention-days: 14
+          if-no-files-found: warn
+          overwrite: true
+      - name: Job summary
+        if: ${{ !cancelled() && matrix.part == 'pictures' }}
+        env:
+          ARTIFACT_URL: ${{ steps.upload.outputs.artifact-url }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          {
+            echo "## Bird's-eye pictures"
+            echo
+            echo "Commit tested: \`$(git rev-parse HEAD)\` (pull request head: \`${PR_HEAD_SHA:-none, not a pull request run}\`)"
+            echo
+            if [ -n "$ARTIFACT_URL" ]; then
+              echo "Download the pictures: [e2e-birdseye]($ARTIFACT_URL) (kept 14 days)."
+            else
+              echo "No picture artifact was uploaded on this run. Check the Upload the pictures step."
+            fi
+            echo
+            echo "PNG files produced:"
+            echo
+            if ls e2e/out/birdseye/*.png >/dev/null 2>&1; then
+              for f in e2e/out/birdseye/*.png; do echo "- $(basename "$f")"; done
+            else
+              echo "- none"
+            fi
+            echo
+            if ls e2e/out/birdseye/diff/*.png >/dev/null 2>&1; then
+              echo "### Pictures that differ from their reference images"
+              echo
+              echo "Each is in the artifact's diff/ folder, with changed pixels in red. If every change was meant, refresh the references with npm run screenshots:fetch -- <pull request number> --birdseye --accept."
+              echo
+              for f in e2e/out/birdseye/diff/*.png; do echo "- $(basename "$f")"; done
+            else
+              echo "No picture differs from its reference image (a picture with no reference yet fails without a diff image: read the log)."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"

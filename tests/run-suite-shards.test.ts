@@ -1,10 +1,17 @@
-// The browser suite is split into shards in CI. These checks need no browser: `--list` prints the scripts a run would start.
+// The browser suite is split into shards in CI, and runs against one build (FFS_E2E_TARGET=vite). These checks need no browser:
+// `--list` prints the scripts a run would start. Every script must run exactly once per shard set.
 import { describe, expect, it } from "vitest";
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 
-const list = (...args: string[]) =>
-  execFileSync(process.execPath, ["e2e/run-suite.cjs", "chromium", ...args, "--list"], { encoding: "utf8" })
+const TARGETS = ["vite"] as const;
+
+const list = (target: string | undefined, ...args: string[]) =>
+  execFileSync(process.execPath, ["e2e/run-suite.cjs", "chromium", ...args, "--list"], {
+    encoding: "utf8",
+    stdio: ["ignore", "pipe", "pipe"],
+    env: { ...process.env, ...(target ? { FFS_E2E_TARGET: target } : { FFS_E2E_TARGET: "" }) },
+  })
     .split(/\r?\n/)
     .filter(Boolean);
 
@@ -14,22 +21,57 @@ const block = /const SCRIPTS = \[([\s\S]*?)\n\];/.exec(source)![1];
 const declared = [...block.matchAll(/^\s*'([^']+)',/gm)].map((m) => m[1]);
 
 describe("run-suite shards", () => {
-  it("lists the whole SCRIPTS list in order with no shard", () => {
+  it("lists the whole SCRIPTS list in order with no shard, and no target means the Vite build", () => {
     expect(declared.length).toBeGreaterThan(20);
-    expect(list()).toEqual(declared);
+    expect(list(undefined)).toEqual(declared);
   });
 
-  for (let count = 1; count <= 4; count++) {
-    it(`${count} shard(s) together run every script exactly once, none empty`, () => {
-      const parts = Array.from({ length: count }, (_, i) => list("--shard", `${i + 1}/${count}`));
-      for (const part of parts) expect(part.length).toBeGreaterThan(0);
-      const all = parts.flat();
-      expect(all.length).toBe(declared.length);
-      expect([...all].sort()).toEqual([...declared].sort());
+  it("names every script file of e2e/ that a run starts, and each file exists", () => {
+    expect(new Set(declared).size).toBe(declared.length);
+    for (const s of declared) expect(fs.existsSync("e2e/" + s), s).toBe(true);
+    expect(declared).toContain("editor-fingerprints.cjs");
+  });
+
+  for (const target of TARGETS) {
+    it(`target ${target}: the whole list in order with no shard`, () => {
+      expect(list(target)).toEqual(declared);
     });
+    for (let count = 1; count <= 4; count++) {
+      it(`target ${target}: ${count} shard(s) together run every script exactly once, none empty`, () => {
+        const parts = Array.from({ length: count }, (_, i) => list(target, "--shard", `${i + 1}/${count}`));
+        for (const part of parts) expect(part.length).toBeGreaterThan(0);
+        const all = parts.flat();
+        expect(all.length).toBe(declared.length);
+        expect([...all].sort()).toEqual([...declared].sort());
+      });
+    }
   }
 
   it("rejects a bad shard", () => {
     expect(() => execFileSync(process.execPath, ["e2e/run-suite.cjs", "chromium", "--shard", "3/2", "--list"], { stdio: "pipe" })).toThrow();
+  });
+
+  it("builds with Vite in its first step, and has no one-file build", () => {
+    expect(source).toContain("const steps = ['build'];");
+    expect(source).not.toContain('build-legacy');
+    expect(fs.readFileSync("e2e/serve.cjs", "utf8")).toContain("process.env.FFS_E2E_TARGET || 'vite'");
+    expect(fs.readFileSync("e2e/browser.cjs", "utf8")).toContain("require('./serve.cjs').target()");
+  });
+
+  it("no browser script opens a file: page, and the file-address exceptions are gone", () => {
+    const browser = fs.readFileSync("e2e/browser.cjs", "utf8");
+    expect(browser).toContain("const FILE_EXCEPTIONS = {};");
+    expect(browser).not.toContain("gotoFile");
+    for (const s of fs.readdirSync("e2e").filter((n) => /\.(cjs|mjs)$/.test(n))) {
+      const text = fs.readFileSync("e2e/" + s, "utf8");
+      // The shared helper and its guard test name gotoFile and pathToFileURL, to refuse and to test the refusal. No other script may use either.
+      if (s !== "editor-file-guard.cjs" && s !== "browser.cjs") expect(text, s).not.toMatch(/gotoFile|pathToFileURL/);
+      expect(text, s).not.toMatch(/Run \`npm run build-legacy\` first/);
+    }
+  });
+
+  it("rejects a target that is not vite, the one-file build included", () => {
+    expect(() => list("webpack")).toThrow();
+    expect(() => list("legacy")).toThrow();
   });
 });
