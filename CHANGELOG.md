@@ -4,6 +4,10 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ## [Unreleased]
 
+### For developers
+
+- A new workflow, `.github/workflows/security.yml`, runs on every pull request. It fails on a committed secret (gitleaks, over the pull request's commits) and on a high-severity npm advisory (`npm audit --audit-level=high`). A third job that checks licences waits for the owner in #231.
+
 ## [0.7.0] - 2026-12-21
 
 This release rebuilds the code under the editor and changes little that a DM sees. The editor no longer comes as one file to open from your disk: open it on the website, or serve a copy from your own computer.
