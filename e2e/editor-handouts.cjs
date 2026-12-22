@@ -185,6 +185,11 @@ const creatureWords = (words) => [...new Set(words.filter((w) => /^\d+$|^(Goblin
         const found = await runts();
         check(name + ' dialog at ' + width + ' px: no line ends in one word', found.length === 0, found);
         await page.screenshot({ path: 'e2e/out/x-handouts-dialog-' + name + '-' + width + '.png' });
+        if (width === 390) { // fonts differ by system, so one width proves little
+          const swept = [];
+          for (let w = 330; w <= 760; w += 10) { await page.setViewportSize({ width: w, height: 800 }); for (const r of await runts()) if (!swept.includes(r)) swept.push(r); }
+          check(name + ' dialog from 330 to 760 px: no line ends in one word', swept.length === 0, swept);
+        }
         await closeDialog();
       }
       await page.setViewportSize({ width: 1280, height: 800 });
