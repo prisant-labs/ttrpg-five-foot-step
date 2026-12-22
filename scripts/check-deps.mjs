@@ -6,7 +6,13 @@
 // src/editor/), no-circular (any import cycle fails, except the four cycles among src/editor/editor.js, raycaster.js, ui.js and io.js that stage R1.5 ruled in;
 // the config lists them as EDITOR_CYCLES, and no-circular-<module> fails any other import that closes a cycle), not-to-unresolvable, and js-not-to-ts
 // (reports only, see the config).
-// It exits with the number of error-severity violations, so any violation fails the check. --cwd runs it in another folder, which is how
+// Second, oxlint reads config/oxlintrc.platform.json (stage R1.7 L4, the platform guard): a file under src/ but outside src/platform/ must not
+// call localStorage, sessionStorage, navigator.clipboard, window.open, a download link (.download), location.hash, history.replaceState or pushState,
+// FileReader or navigator.onLine, also through self, globalThis and (for location) document. Text scans add what the rule form cannot see:
+// addEventListener("hashchange" | "online" | "offline") and setAttribute("download"). Those calls live in src/platform/ and are reached through
+// `platform` (src/platform/index.ts). The one fix for a hit is the interface member the message names. The guard allows no exemption outside
+// src/platform/: an oxlint-disable or eslint-disable comment that names a guard rule, or no rule, fails too. What it cannot see is listed in docs/ARCHITECTURE.md.
+// Any violation, from either tool, fails the check (exit 1). --cwd runs it in another folder, which is how
 // the tests point it at fixtures with their own src/core/ and src/editor/.
 import fs from "node:fs";
 import path from "node:path";
@@ -17,6 +23,22 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const repo = path.resolve(here, "..");
 const DEPCRUISE = path.join(repo, "node_modules", "dependency-cruiser", "bin", "dependency-cruiser.mjs");
 const CONFIG = path.join(repo, "config", "dependency-cruiser.cjs");
+const OXLINT = path.join(repo, "node_modules", "oxlint", "bin", "oxlint");
+const PLATFORM_CONFIG = path.join(repo, "config", "oxlintrc.platform.json");
+const MODULE_FILE = /\.(js|mjs|cjs|ts|mts|cts|tsx)$/;
+const PLATFORM_DIR = "src/platform"; // exempt: the adapters are where the browser calls live
+
+/** Every module file under a path (a file or a folder), as absolute paths, without the files of src/platform/. */
+function expand(abs) {
+  if (!fs.existsSync(abs)) return [];
+  if (fs.statSync(abs).isFile()) return MODULE_FILE.test(abs) ? [abs] : [];
+  return fs.readdirSync(abs, { withFileTypes: true }).flatMap((e) => {
+    const p = path.join(abs, e.name);
+    const rel = path.relative(cwd, p).split(path.sep).join("/");
+    if (rel === PLATFORM_DIR || rel.startsWith(PLATFORM_DIR + "/")) return [];
+    return e.isDirectory() ? (e.name === "node_modules" ? [] : expand(p)) : MODULE_FILE.test(e.name) ? [p] : [];
+  });
+}
 
 const argv = process.argv.slice(2);
 let cwd = process.cwd();
@@ -35,5 +57,52 @@ const run = spawnSync(process.execPath, [...args, "--", ...dirs], { cwd, encodin
 process.stdout.write(run.stdout || "");
 process.stderr.write(run.stderr || "");
 if (run.error || run.status === null) { console.error("check:deps: dependency-cruiser did not run: " + (run.error && run.error.message)); process.exit(2); }
-console.log(run.status === 0 ? "check:deps passed" : "check:deps FAILED");
-process.exit(run.status === 0 ? 0 : 1);
+
+// The platform guard. Runs after dependency-cruiser and does not depend on its result, so one run shows every kind of violation.
+const files = [...new Set(dirs.flatMap((d) => expand(path.resolve(cwd, d))))].sort();
+let guardFailed = false;
+const rel = (p) => path.relative(cwd, p).split(path.sep).join("/");
+// Text scans: what the oxlint rule form cannot express. Comments are scanned too, on purpose: a disable comment is a comment.
+const SCANS = [
+  [/addEventListener\s*\(\s*(["'`])(hashchange|online|offline)\1/g, (m) => 'addEventListener("' + m[2] + '"): use platform.startupLink.onArrive() or platform.app.onOnlineChange()'],
+  [/setAttribute\s*\(\s*(["'`])download\1/g, () => 'setAttribute("download"): use platform.files.save() (a download link is the web adapter\'s job)'],
+];
+const DISABLE = /(?:\/\/|\/\*)\s*(?:oxlint|eslint)-disable(?:-next-line|-line)?\b([^\n]*)/g;
+const scanHits = [];
+for (const file of files) {
+  const text = fs.readFileSync(file, "utf8");
+  const lineOf = (i) => text.slice(0, i).split("\n").length;
+  for (const m of text.matchAll(DISABLE)) {
+    const named = m[1].replace(/\*\/.*$/, "").split(/\s--\s|\s--$/)[0].trim();
+    if (named === "" || /no-restricted-(globals|properties)/.test(named))
+      scanHits.push(rel(file) + ":" + lineOf(m.index) + ": disable comment: the guard allows no exemption outside src/platform/ (" + m[0].trim() + ")");
+  }
+  for (const [re, say] of SCANS) for (const m of text.matchAll(re)) scanHits.push(rel(file) + ":" + lineOf(m.index) + ": " + say(m));
+}
+if (scanHits.length) {
+  guardFailed = true;
+  console.log("error platform-guard: a browser call or exemption outside src/platform/ (docs/ARCHITECTURE.md, \"The platform layer\"):");
+  for (const l of scanHits) console.log("  " + l);
+}
+if (files.length) {
+  const lint = spawnSync(process.execPath, [OXLINT, "-c", PLATFORM_CONFIG, "--no-ignore", "-f", "unix", ...files], { cwd, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
+  if (lint.status !== 0 && lint.status !== 1) { console.error("check:deps: oxlint did not run (exit " + lint.status + ")\n" + (lint.stderr || lint.error || "")); process.exit(2); }
+  if (lint.status === 1) {
+    guardFailed = true;
+    const lines = (lint.stdout || "").split("\n").filter((l) => /\[(Error|Warning)\//.test(l)).map((l) => rel(l) || l);
+    const guard = lines.filter((l) => /no-restricted-(globals|properties)/.test(l));
+    const other = lines.filter((l) => !guard.includes(l));
+    if (guard.length) {
+      console.log("error platform-guard: a browser call outside src/platform/ (docs/ARCHITECTURE.md, \"The platform layer\"):");
+      for (const l of guard) console.log("  " + l);
+      console.log("  Use the `platform` object from src/platform/index.ts: prefs, autosave, files, birdseye, clipboard, share, startupLink, links, app.");
+    }
+    if (other.length || !guard.length) {
+      console.log("error oxlint: oxlint reported a problem that is not a platform-guard rule (a parse error, for example):");
+      for (const l of other.length ? other : [(lint.stdout || "").trim()]) console.log("  " + l);
+    }
+  }
+}
+const failed = run.status !== 0 || guardFailed;
+console.log(failed ? "check:deps FAILED" : "check:deps passed");
+process.exit(failed ? 1 : 0);
