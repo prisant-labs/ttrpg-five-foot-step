@@ -21,13 +21,16 @@ This release rebuilds the code under the editor and changes little that a DM see
 ### Changed
 
 - Bird's-eye now runs on a current version of three.js, the 3D library it is built on, instead of one from 2021. three.js now comes from npm and is built into the page. As in 0.6.0, Bird's-eye makes no request to another website, so a copy served from your own computer works with no internet connection. The lights were re-tuned so scenes keep the look they had before; the maps, models, controls and effects are unchanged.
-- The editor no longer comes as one file that you open from your disk. It looks and works the same on the website. To use it, open the website at https://projects.prisantlabs.com/ttrpg-five-foot-step/, or serve a copy from your own computer: run `npm run build`, then `npm run preview`, and open the address it prints. Saving the editor page and opening it from the saved copy no longer works.
 - The website's /next/ preview page now sends visitors to the editor on the main page.
 - The source code is now public on GitHub, at https://github.com/prisant-labs/ttrpg-five-foot-step. The README now credits the System Reference Document 5.1 for the creature names.
 
 ### Fixed
 
 - A short message along the bottom of the window, such as "Generated a dungeon starter layout", no longer covers the Bird's-eye buttons. Right after you opened Bird's-eye, it could sit over Fly through, Photo and the buttons beside them for a few seconds, and a click there missed the button. The message now moves aside when the bar changes or the window narrows, and it is hidden when there is too little room to read it. Errors and warnings still show in their own banner.
+
+### Removed
+
+- The editor no longer comes as one file that you open from your disk. It looks and works the same on the website. To use it, open the website at https://projects.prisantlabs.com/ttrpg-five-foot-step/, or serve a copy from your own computer: run `npm run build`, then `npm run preview`, and open the address it prints. Saving the editor page and opening it from the saved copy no longer works.
 
 ### For developers
 
