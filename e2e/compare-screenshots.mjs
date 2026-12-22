@@ -68,6 +68,7 @@ const SHOTS = [
 
 // The first-person top line ("... 63 fps") is right-aligned at the same place in every first-person screenshot (#fpTop in index.html).
 // This box covers its fps digits, with room for a third digit. The pair comparison covers it in the first-person shots only.
+// The digits show only with Preferences, Show speed readings on; the compared shots leave it off, so the box covers the end of the cell numbers.
 const FPS_BOX = { x0: 1364, y0: 264, x1: 1420, y1: 298 };
 function covered(png, box) {
   const c = Buffer.from(png.data);

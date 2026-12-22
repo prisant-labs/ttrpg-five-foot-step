@@ -59,6 +59,8 @@ const topBar = () => {
     check(tag + 'every category starts at the same left edge, one under another', p.boxes.length === 6 && new Set(p.boxes.map((b) => b.left)).size === 1 && new Set(p.boxes.map((b) => b.width)).size === 1 && p.boxes.every((b, i) => i === 0 || b.top >= p.boxes[i - 1].bottom), p.boxes);
     check(tag + 'Blank canvas is a small row above Underground, with no heading of its own', p.boxes[0].g === 'Blank canvas' && p.boxes[1].g === 'Underground' && p.row <= 48 && !p.heading, { row: p.row });
     check(tag + 'the row holds a small picture, the name and the sentence on one line', p.picture[0] > 40 && p.picture[0] <= 72 && p.oneLine && p.inRow, p);
+    const edges = await G(() => [...document.querySelectorAll('.set-panel')].map((s) => { const c = getComputedStyle(s), d = s.querySelector('.set-panel-head i').getBoundingClientRect(); return { left: c.borderLeftWidth + ' ' + c.borderLeftColor, top: c.borderTopWidth + ' ' + c.borderTopColor, dot: d.width }; }));
+    check(tag + 'every category panel has the same edge on every side, and a small dot by its name', edges.length === 5 && edges.every((e) => e.left === e.top && e.dot > 6 && e.dot <= 12), edges);
     await park();
     await page.screenshot({ path: 'e2e/out/repairs-picker-' + w + '.png' });
     const pills = await G(() => [...document.querySelectorAll('.picker-index button[data-g]')].map((b) => b.dataset.g));
@@ -106,7 +108,11 @@ const topBar = () => {
     const out = [], walk = (rules) => {
       for (const r of rules) {
         if (r.cssRules && !r.selectorText) walk(r.cssRules);
-        else if (r.selectorText) { const w = parseFloat(r.style.borderLeftWidth); if (w >= 2 && !/::before/.test(r.selectorText)) out.push(r.selectorText + ' ' + r.style.borderLeftWidth); }
+        else if (r.selectorText && !/::before/.test(r.selectorText)) {
+          // The rule's text, not r.style: a shorthand that holds var() reads back as an empty longhand.
+          const m = /border-(?:left|inline-start)(?:-width)?:\s*([\d.]+)px/.exec(r.cssText);
+          if (m && +m[1] >= 2) out.push(r.selectorText + ' ' + m[1] + 'px');
+        }
       }
     };
     for (const s of document.styleSheets) walk(s.cssRules);
@@ -148,6 +154,18 @@ const topBar = () => {
     await park();
     await page.screenshot({ path: 'e2e/out/repairs-map-' + w + '.png' });
   }
+  await page.click('#rail .ri[data-tool="object"]'); await settle();
+  await G(() => Gridwalk.Editor.setOption('objectTypeId', 'barrel'));
+  const at = await G(() => { const b = document.getElementById('cv').getBoundingClientRect(), v = Gridwalk.Editor.state.view; return { x: b.left + v.ox + 2.5 * v.zoom, y: b.top + v.oy + 2.5 * v.zoom }; });
+  await page.mouse.click(at.x, at.y); await settle();
+  const badge = await G(() => { // pan so the arrow's own place would be in the very corner
+    const v = Gridwalk.Editor.state.view, b = document.getElementById('cv').getBoundingClientRect(), z = document.getElementById('zoomTools').getBoundingClientRect();
+    v.ox = b.width - 30 - 3 * v.zoom; v.oy = b.height - 2 - 2 * v.zoom; Gridwalk.Editor.invalidate();
+    const at = Gridwalk.Editor.badge();
+    return at && { x: at.x, y: at.y, zoomLeft: z.left - b.left, zoomTop: z.top - b.top };
+  });
+  check('the rotate arrow never sits under the zoom buttons', !!badge && (badge.x < badge.zoomLeft - 9 || badge.y <= badge.zoomTop - 9), badge);
+  await page.click('#rail .ri[data-tool="brush"]'); await page.click('#btnZoomFit'); await settle();
   const fitted = await zoom();
   await page.click('#btnZoomIn'); await page.waitForTimeout(500);
   const bigger = await zoom();
@@ -188,6 +206,7 @@ const topBar = () => {
   if (webgl) {
     await page.click('#btnView3d');
     check("by default Bird's-eye names the map and level, with no frame or drawing figures", await birdWait(false), await birdInfo());
+    check("the zoom buttons are hidden in Bird's-eye", !(await page.isVisible('#zoomTools')));
   } else E2E.skip("the Bird's-eye readings", 'the browser has no WebGL context');
   await page.click('#btnPrefs');
   check('the Preferences switch starts off', !(await page.isChecked('#help-readings')));
@@ -197,9 +216,11 @@ const topBar = () => {
   await page.click('.modal .foot .btn.primary');
   if (webgl) {
     check("the switch reaches the open Bird's-eye view", await birdWait(true), await birdInfo());
+    await page.screenshot({ path: 'e2e/out/repairs-birdseye-readings.png' });
     await page.click('#btnView2d'); await page.waitForTimeout(700);
   }
   check('with the switch on, Walk shows the frame figure', /\d+ fps/.test(await walkLine()));
+  await page.screenshot({ path: 'e2e/out/repairs-walk-readings.png' });
   await page.click('#btnView2d'); await page.waitForTimeout(200);
   await E2E.reloadEditor(page);
   await page.keyboard.press('Escape'); // the start-up picker
