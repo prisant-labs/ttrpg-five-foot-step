@@ -21,7 +21,7 @@ All content is a data entry in `src/core/` (the model, library and generators mo
 
 ## A floor
 
-1. Add an entry to `TERRAINS` in `src/core/model.ts`. Copy the shape of a neighbour: `terrainId`, `name`, `passable`, `difficult`, `color`, `pattern`, `blend`.
+1. Add an entry to `TERRAINS` in `src/core/tables/terrains.ts`. Copy the shape of a neighbour: `terrainId`, `name`, `passable`, `difficult`, `color`, `pattern`, `blend`.
 2. In `src/editor/render2d.ts`, give the 2D view a pattern: either use an existing name from `PATTERNS`, or add a line in `PSPEC` (or `TEXNAME` when the floor reuses a named texture).
 3. In `src/editor/raycaster.ts`, add a line for the floor in `FLOOR_OF` so first person has a floor texture.
 4. A floor is offered in a setting only when that setting's `floorPalette` lists it. D13 says do not add it to an existing setting. A new setting may list it.
@@ -93,7 +93,7 @@ A creature is one row at the end of `CATALOG` in `src/core/tables/catalog.ts`, w
 
 ## A setting
 
-1. Settings are data entries in `src/core/model.ts`. Core settings sit in the `SETTINGS` array. Most newer ones are made with `add(id, name, blurb, group, from, o)` in the block after `SETTING_GROUPS`, which copies the setting `from` (its kin) and applies the overrides in `o`.
+1. Settings are data entries in `src/core/tables/settings.ts`. Core settings sit in the `SETTINGS` array. Most newer ones are made with `add(id, name, blurb, group, from, o)` in the block after `SETTING_GROUPS`, which copies the setting `from` (its kin) and applies the overrides in `o`.
 2. Choose a `group` from `SETTING_GROUPS`. Fill in `defaultTerrain`, `floorPalette`, `wallPalette`, `canvas`, `objectPalette`, lighting and the 3D textures.
 3. The `generator` field decides how maps are made. For a wilderness, use `wild({...})` (ground, patches, water, sites, flora, scatter, hazards). For a built or cave setting, use `bsp_rooms` or `cellular_caves`, with room themes from `ROOMS` or a dressing from `CAVE_DECOR` in `src/core/generators.ts`.
 4. A new setting's own `objectPalette` may list new objects. That is how new objects reach maps without changing old ones.
