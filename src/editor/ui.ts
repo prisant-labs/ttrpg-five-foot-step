@@ -1108,7 +1108,7 @@ const UI: UISelf = (() => {
       const densIn = h("select", { id: "gen-density" }, [["sparse", "Sparse"], ["normal", "Normal"], ["busy", "Busy"]].map(([v, t]) => h("option", { value: v, text: t }))), hazIn = h("select", { id: "gen-hazards" }, [["none", "None"], ["normal", "Some"], ["many", "Many"]].map(([v, t]) => h("option", { value: v, text: t })));
       densIn.value = genPrefs.density; hazIn.value = genPrefs.hazards;
       densIn.onchange = () => { genPrefs.density = densIn.value as Density; }; hazIn.onchange = () => { genPrefs.hazards = hazIn.value as HazardLevel; };
-      const doGen = () => { const seed = seedIn.value.trim() || String(Math.floor(Math.random() * 1e6)), opts = { levels: Number(lvIn.value), width: lvl().width, height: lvl().height, density: densIn.value as Density, hazards: hazIn.value as HazardLevel }; if (Editor.generate(seed, opts)) { rememberGen(Object.assign({ settingId: S().map.settingId, seed }, opts)); IO.noteChange(); toast("Generated a " + getSetting(S().map.settingId).name.toLowerCase() + " layout from seed “" + seed + "”. Undo brings your map back."); } };
+      const doGen = () => { if (!Generators.hasGenerator(map.settingId)) { noStarter(map.settingId); return; } const seed = seedIn.value.trim() || String(Math.floor(Math.random() * 1e6)), opts = { levels: Number(lvIn.value), width: lvl().width, height: lvl().height, density: densIn.value as Density, hazards: hazIn.value as HazardLevel }; if (Editor.generate(seed, opts)) { rememberGen(Object.assign({ settingId: S().map.settingId, seed }, opts)); IO.noteChange(); toast("Generated a " + getSetting(S().map.settingId).name.toLowerCase() + " layout from seed “" + seed + "”. Undo brings your map back."); } };
       if (shown === "map") $("mapProps").replaceChildren(h("div", {},
         h("h2", {}, "Map"),
         fText("prop-map-name", "Name", () => S().map.name, (v) => Editor.setProp(null, "name", v.trim() || "Untitled map")),
@@ -1269,6 +1269,8 @@ const UI: UISelf = (() => {
   /* Picker category colours come from the art (stone, timber, plaster, grass, sea), so brass
      keeps meaning "selected". A group missing here falls back to the muted text colour. */
   const GROUP_COLOURS: Record<string, string> = { "Underground": "#9a8fb0", "Buildings": "#c48a52", "Settlements": "#c9b27c", "Wilderness": "#74b35c", "Sea and shore": "#4fa3d1" };
+  /** Says that a setting names no generator (Generators.hasGenerator), where a starter layout was asked for. */
+  const noStarter = (settingId: string, then = "") => toast("The " + getSetting(settingId).name + " setting has no starter layout." + then, "error");
   const hazardNames: Record<string, string[]> = {};
   /** The hazards a default map of this setting really contains, most common first. Generators are
       deterministic, so this is worked out once per setting, the first time it is chosen. */
@@ -1359,7 +1361,7 @@ const UI: UISelf = (() => {
     function create() {
       const w = clamp(Math.round(Number(width.value) || DEFAULT_SIZE), 5, 100), hh = clamp(Math.round(Number(height.value) || DEFAULT_SIZE), 5, 100), nm = name.value.trim() || "Untitled map";
       if (!blank) {
-        if (!Generators.hasGenerator(chosen)) { toast("The " + getSetting(chosen).name + " setting has no starter layout. Choose Blank canvas to start from an empty grid.", "error"); return; }
+        if (!Generators.hasGenerator(chosen)) { noStarter(chosen, " Choose Blank canvas to start from an empty grid."); return; }
         const sd = seed.value.trim() || String(Math.floor(Math.random() * 1e6));
         const opts = { levels: Generators.defaultLevels(chosen), width: w, height: hh, density: density.value as Density, hazards: hazards.value as HazardLevel };
         Editor.setMap(Generators.newMap(chosen, sd, opts, nm));
