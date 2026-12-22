@@ -277,6 +277,17 @@ function switches(start) {
       report('7b. No banner says the map in the file is at risk', !/On file/.test(await banner(page)), await banner(page));
     });
 
+    add('7c. The File menu while the first map is being kept', async () => {
+      const page = await fresh({ db: 'slow' });
+      await create(page, 'First'); await page.click('#btnFile');
+      const rows = () => ev(page, () => [...document.querySelectorAll('#fileMenu .mi')].filter((b) => b.offsetParent).map((b) => b.id + '@' + Math.round(b.getBoundingClientRect().top)).join(' '));
+      const before = await rows();
+      await sw(page, { db: '' }); await recorded(page); await pause(200);
+      report('7c. No row moves while the menu is open', !/btnEarlier/.test(before) && (await rows()) === before, [before, await rows()]);
+      await page.keyboard.press('Escape');
+      report('7c. Earlier maps is there the next time the menu opens', (await fromMenu(page)).some((c) => c.name === 'First'));
+    });
+
     add('8. A slow store', async () => {
       const page = await fresh();
       await create(page, 'Old map'); await recorded(page);

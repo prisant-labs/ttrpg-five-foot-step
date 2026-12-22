@@ -257,19 +257,20 @@ function openPrintDialog(kit: PrintDialogKit): void {
 
   kit.openModal([
     h("h1", { text: "Print at one inch a square" }),
-    h("p", { text: "Prints the level you are looking at, true to size for miniatures. A large level splits over pages that overlap and tape together." }),
+    h("p", { text: "Prints the level you are looking at, true to size for miniatures. A large level splits over pages that overlap and tape\u00a0together." }),
     h("div", { class: "print-body" },
       h("div", { class: "print-view" }, preview,
-        h("p", { class: "hint", text: "Each box is one sheet of paper. A shaded strip prints on two sheets, so lay one over the other and tape them." })),
+        // The last two words of each hint stay together (\u00a0): Firefox has no text-wrap: pretty.
+        h("p", { class: "hint", text: "Each box is one sheet of paper. A shaded strip prints on two sheets, so lay one over the other and tape\u00a0them." })),
       h("div", { class: "print-opts" },
         h("div", { class: "settings print-looks", role: "group", "aria-label": "Map look" }, cards.map((c) => c.button)),
         h("div", { class: "name-row" }, h("label", { for: "print-paper" }, "Paper", paper), h("label", { for: "print-orient" }, "Orientation", orient)),
         h("div", { class: "name-row" }, h("label", { for: "print-margin" }, "Margin (inches)", marginIn), h("label", { for: "print-overlap" }, "Overlap (inches)", overlapIn)),
         h("div", { class: "name-row" }, h("label", { class: "check", for: "print-grid" }, grid, "Grid"), h("label", { class: "check", for: "print-player" }, player, "Player copy"), h("label", { class: "check", for: "print-creatures" }, creatures, "Creatures")),
-        h("p", { class: "hint", text: "Player copy hides secret doors, hidden traps, DM markers, labels, notes and creatures. Tick Creatures to show them, numbered; a label you wrote on a creature shows only the number it ends with." }),
+        h("p", { class: "hint", text: "Player copy hides secret doors, hidden traps, DM markers, labels, notes and creatures. Tick Creatures to show them, numbered; a label you wrote on a creature shows only the number it ends\u00a0with." }),
         h("div", { class: "name-row" }, h("label", { class: "check", for: "print-skip" }, skip, skipText)),
         total,
-        h("p", { class: "hint", text: "In the print window, choose 100 percent or “actual size”, so that one square measures one inch." }))),
+        h("p", { class: "hint", text: "In the print window, choose 100 percent or “actual size”, so that one square measures one\u00a0inch." }))),
     h("div", { class: "foot" }, h("button", { class: "btn", type: "button", id: "print-cancel", text: "Cancel", onclick: () => { kit.closeModal(); } }), pngBtn, printBtn),
   ], null, "print-dialog");
   if (!preview.isConnected) return; // another dialog that may not be closed yet kept its place

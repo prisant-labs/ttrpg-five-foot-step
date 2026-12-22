@@ -509,6 +509,7 @@ const UI: UISelf = (() => {
     if (!menuEl) return false;
     menuEl.hidden = true; menuAnchor!.setAttribute("aria-expanded", "false");
     menuEl = null; menuAnchor = null;
+    $("btnEarlier").hidden = !Keeper.any();
     return true;
   }
   /** Open the menu under its button, or close it when it is already open. alignRight lines its right edge up with the button's. */
@@ -1302,7 +1303,7 @@ const UI: UISelf = (() => {
   }
   /** Show the two ways to the earlier maps only while there is something to list. */
   function showEarlier() {
-    $("btnEarlier").hidden = !Keeper.any();
+    if (menuEl !== $("fileMenu")) $("btnEarlier").hidden = !Keeper.any(); // no row may move under the pointer: closeMenu catches up
     const inPicker = document.getElementById("new-earlier"); if (!inPicker) return;
     inPicker.hidden = !Keeper.any();
     const row = inPicker.parentElement as HTMLElement; row.hidden = row.children.length === 1 && inPicker.hidden; // an empty row would leave a gap

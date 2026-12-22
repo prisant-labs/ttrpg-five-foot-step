@@ -297,6 +297,10 @@ async function main() {
     await page.keyboard.press('Escape'); await open(page);
     await page.screenshot({ path: out + 'x-print-390.png' });
     const narrow = await page.evaluate(runts);
+    const swept = []; // fonts differ by system, so one width proves little
+    for (let w = 340; w <= 460; w += 10) { await page.setViewportSize({ width: w, height: 800 }); for (const r of await page.evaluate(runts)) if (!swept.includes(r)) swept.push(r); }
+    await page.setViewportSize({ width: 390, height: 800 });
+    check('from 340 to 460 wide there is no one-word last line', !swept.length, swept);
     check('at 390 wide there is no one-word last line and nothing scrolls sideways', !narrow.length && await page.evaluate(() => { const b = document.querySelector('.print-dialog'); return b.scrollWidth - b.clientWidth <= 0; }), narrow);
     await page.setViewportSize({ width: 1100, height: 750 });
 
