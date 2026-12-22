@@ -388,6 +388,8 @@ async function main() {
     await page.selectOption('#print-orient', 'portrait');
     check('18 by 22 squares are nine upright Letter sheets', (await state(page)).total === '9 pages: 3 across and 3 down.', (await state(page)).total);
     await printNow(page);
+    const full = await edgeInk(page);
+    check('the outer 0.3 inch of a full sheet is blank too', full.length === 9 && full.every((n) => n === 0), full);
     const nine = await nineChecks(page), mid = await gridGaps(page, 4);
     check('the strip two sheets share is the same picture on both, all 12 strips', nine.strips.length === 12 && nine.strips.every((v) => v.differ < 0.002 && !v.plain), nine.strips);
     // Sheet B2 starts 2160 dots across and 2880 down the map area, and the band before the level is 45: a grid line lies at 120 + 45 - 2160 + 300 k, which is 105 past a whole square, and at 285 down.
