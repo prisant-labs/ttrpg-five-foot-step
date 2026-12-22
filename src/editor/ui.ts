@@ -367,7 +367,7 @@ const UI: UISelf = (() => {
     $("mbChoice").title = "";
     fitMapKeys();
   }
-  // The Bird's-eye bar's keys, as the viewer (prototypes/spike3d) handles them: a drag orbits, a right-drag pans, the wheel zooms.
+  // The Bird's-eye bar's keys, as the viewer (the built Bird's-eye page, birdseye/) handles them: a drag orbits, a right-drag pans, the wheel zooms.
   const BIRD_KEYS: [string, string][] = [["Drag", "turn"], ["Right+drag", "pan"], ["Wheel", "zoom"]];
   const BIRD_ICON = "M8 2l6 3.5L8 9 2 5.5zM2 8.5L8 12l6-3.5M2 11.5L8 15l6-3.5"; // as on the Bird's-eye button
   const LEVEL_LAYOUTS: [string, string, string, string][] = [
@@ -1698,10 +1698,10 @@ const UI: UISelf = (() => {
   }
 
   /* ---------------- first person ---------------- */
-  /* 3D view: the three.js viewer (prototypes/spike3d) shown inside the map area, or in its own tab.
+  /* 3D view: the three.js viewer (the built Bird's-eye page, birdseye/) shown inside the map area, or in its own tab.
      The map goes over through localStorage, which both pages share because they are on the same site.
      The viewer is a separate page, so this file still loads no library and makes no requests itself. */
-  const VIEWER_3D = "prototypes/spike3d/";
+  const VIEWER_3D = "birdseye/index.html";
   let view3d: View3D | null = null;
   for (const type of ["keydown", "pointerdown"]) window.addEventListener(type, (ev) => {
     if (!view3d) return;
