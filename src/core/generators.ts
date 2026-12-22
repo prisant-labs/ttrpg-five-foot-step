@@ -1825,7 +1825,7 @@ const Generators: GeneratorsSelf = (() => {
     return null;
   }
 
-  return { run, newMap, hasGenerator, sample, SAMPLES, wallOffEmpty, levelChoices, defaultLevels, hashStr, GENERATOR_VERSION, linkProblem, encodeLink, decodeLink, mapFromLink, recoverLink, linkReproduces };
+  return { run, newMap, hasGenerator, sample, SAMPLES, wallOffEmpty, levelChoices, defaultLevels, hashStr, GENERATOR_VERSION, KEPT_PIECES, linkProblem, encodeLink, decodeLink, mapFromLink, recoverLink, linkReproduces };
 })();
 
 export { Generators };

@@ -39,6 +39,12 @@ describe("share link: encode and decode", () => {
     expect(ok(withKey("v", "4")).versionMatches).toBe(false);
     expect(ok(withKey("v", "banana")).versionMatches).toBe(false);
   });
+  it("can always say whether a version 2 link matches, for every setting and level count it opens", () => {
+    for (const { settingId } of SETTINGS) for (const levels of G.levelChoices(settingId)) {
+      const r = G.decodeLink(`v=2&s=${settingId}&seed=a&w=12&h=12&l=${levels}&d=normal&z=normal`);
+      if (r.ok) expect(typeof r.versionMatches).toBe("boolean");
+    }
+  });
   it("rejects an unknown setting, including names that exist on every object", () => {
     for (const s of ["nope", "", "constructor", "__proto__", "toString", "Dungeon"]) expect(reason(withKey("s", s)), s).toMatch(/setting/);
   });

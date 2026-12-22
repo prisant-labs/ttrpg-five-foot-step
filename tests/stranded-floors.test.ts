@@ -185,6 +185,9 @@ describe("stranded floors: what the repair leaves alone", () => {
     expect(stranded(map)).not.toEqual([]);
   });
 
+  it("names only objects that are in the catalog", () => {
+    expect(Generators.KEPT_PIECES.filter((id) => !CATALOG_BY_ID[id])).toEqual([]); // a misspelled id would protect nothing
+  });
   it("keeps a rowboat, and finds the party another way", () => {
     const map = Generators.newMap("swamp", "t3", { width: 30, height: 30, levels: 2, density: "normal", hazards: "normal" });
     expect(map.levels[0].objects.filter((o) => o.typeId === "rowboat")).toHaveLength(2); // main has the same two
