@@ -161,11 +161,11 @@ Section 16 lists these in full. Section 17 says what is proposed and not approve
 | `index.html` | The editor page's HTML and CSS. It loads `src/editor/main.ts`. |
 | `birdseye/index.html` | The Bird's-eye page. It loads `src/birdseye/main.ts`. |
 | `src/core/` | The four core modules, `index.ts` (their re-exports, with `types.ts` and `nav.ts`), `types.ts` (the shared types), `nav.ts`, and `tables/` (`terrains.ts`, `settings.ts` and `catalog.ts`, the rows `model.ts` imports). |
-| `src/editor/` | The editor modules (`editor.ts`, `render2d.ts`, `raycaster.ts`, `fp-render.ts`, `fp-shared.ts`, `sprites.ts`, `ui.ts`, `io.ts`), their shared types (`types.ts`) and the page entry (`main.ts`). |
+| `src/editor/` | The editor modules (`editor.ts`, `render2d.ts`, `raycaster.ts`, `fp-render.ts`, `fp-shared.ts`, `sprites.ts`, `ui.ts`, `io.ts`, `earlier-maps.ts`, `earlier-dialog.ts`), their shared types (`types.ts`) and the page entry (`main.ts`). |
 | `src/birdseye/` | The 23 Bird's-eye modules, TypeScript, with three.js from npm. |
 | `public/birdseye/maps/` | The eight Bird's-eye sample maps, copied to `birdseye/maps/` by the build. |
 | `config/` | The rules for dependency-cruiser and oxlint. `size-budget.json` and `knip.json` sit at the repository root. |
-| `src/platform/` | The platform interface (`types.ts`), the start-up link router (`startup-link.ts`), the web adapter (`web-storage.ts`, `web-files.ts`, `web-links.ts`, `web-misc.ts`), the desktop stub (`desktop.ts`) and `index.ts`, which picks one at build time, stage R1.7. See [The platform layer](#the-platform-layer-stage-r17). |
+| `src/platform/` | The platform interface (`types.ts`), the start-up link router (`startup-link.ts`), the web adapter (`web-storage.ts`, `web-kept-maps.ts`, `web-files.ts`, `web-links.ts`, `web-misc.ts`), the save rule both adapters share (`kept-rule.ts`), the desktop stub (`desktop.ts`) and `index.ts`, which picks one at build time, stage R1.7. See [The platform layer](#the-platform-layer-stage-r17). |
 | `tests/` | Vitest unit tests, with pinned fingerprints, the map sweep and the frozen content list. |
 | `e2e/` | Playwright scripts, and `reference/` screenshots. |
 | `scripts/` | The proof tools (`check-*.mjs`, `fp-ab.cjs`, `b3d-ab.cjs`, `gen-ab.mjs`), site assembly, and the screenshot and backlog helpers. |
@@ -200,6 +200,8 @@ The page shell is `index.html` at the repository root. The sections run in the o
 | `src/editor/fp-shared.ts` (R1.9 X7) | 50 | 5,429 | Types and constants | The types (`Tex`, `TexSet`, `Prepared`, `Anim` and others) and constants (`T`, `WALL_H`, the edge codes, `DOOR_MS`, `RIPPLE_N` and others) that `raycaster.ts` and `fp-render.ts` share. Same import limits as `fp-render.ts`. |
 | `src/editor/ui.ts` (was `07-ui.js`) | 2,000 | 173,554 | `UI` | Panels, dialogs, menus, shortcuts, the Bird's-eye bridge. |
 | `src/editor/io.ts` (was `08-io.js`) | 771 | 55,633 | `IO`, `start()` | Save, load, export, autosave, standees, self-check, start-up. |
+| `src/editor/earlier-maps.ts` | 346 | 20,295 | `Keeper`, `createKeeper` | Which maps the browser keeps, and when the autosave slot may be given to another map. It touches no `document` or `window`, so Vitest runs it. |
+| `src/editor/earlier-dialog.ts` | 110 | 7,844 | `openEarlierMaps` | The Earlier maps dialog: the picture cards and Remove. |
 | `src/editor/main.ts` | 21 | 1,764 | `window.Gridwalk` | The last lines of the old `08-io.js`: the `window.Gridwalk` assignment and the call to `start()`. The `})();` that closed the old wrapper function was dropped. |
 | `src/editor/types.ts` | 388 | 24,721 | Types | One interface per editor object, and the page's globals. |
 | `src/platform/` | 775 in 8 files | - | `platform` | See [The platform layer](#the-platform-layer-stage-r17). |
@@ -558,6 +560,7 @@ v=3&s=dungeon&seed=old%20keep&w=30&h=30&l=1&d=normal&z=normal
 
 - **Save** writes `JSON.stringify(serialize(map))` and then checks the round trip. It tries a hosted viewer's download route, then a browser download, then a dialog with the text to copy.
 - **Autosave** writes to `localStorage` under `gridwalk.autosave.v1`, 900 milliseconds after the last change. It is restored only on request.
+- **Earlier maps** are kept in IndexedDB, one record for each map. See [Earlier maps](#earlier-maps).
 - **Preferences** go through one small `store` helper that prefixes keys with `gridwalk.` and stores JSON. Every storage call is wrapped, so a browser that blocks storage still works.
 - **A hosted viewer.** The code checks for `window.claude` and `window.claude.hot`. When present, they provide downloads and carry the working map across a republish.
 - **The self-check** runs 13 checks inside the page against the real tables and renderers.
@@ -574,6 +577,8 @@ Stage R1.7 (platform layer) gathers every place where the editor reaches the bro
 |---|---|---|---|
 | `prefs` | Preferences (`gridwalk.<name>`) | Synchronous, plus `onChangedElsewhere` (a key, or `null` for a clear) | A full disk throws `QuotaExceededError` inside the call |
 | `autosave` | Autosave slot (`gridwalk.autosave.v1`) | Synchronous | The same |
+| `autosaveMark` | The note beside the slot (`gridwalk.autosave.kept.v1`): which kept map the slot's text belongs to | Synchronous | The same |
+| `keptMaps` | Earlier maps (IndexedDB `gridwalk-kept-maps` on the web) | `list`, `get`, `put`, `remove`: promises | The promise rejects; a full disk gives `QuotaExceededError` |
 | `birdseye.handoff` | Open Bird's-eye: the hand-over (`gridwalk.handoff3d`) | Synchronous, plus a "changed in another window" subscription | The same |
 | `birdseye.openWindow` | Open Bird's-eye: the separate tab | Starts before it returns; gives a boolean | `false` for a pop-up blocker |
 | `files.open`, `files.save`, `files.watchArrivals`, `files.takeHeld` | Open, Save, Export a PNG, drag and drop | Promises; the picker and the download start before the call returns; `takeHeld` is synchronous | `save` resolves `unavailable` with a reason |
@@ -597,7 +602,22 @@ Stage R1.7 (platform layer) gathers every place where the editor reaches the bro
 - A start-up link is routed by `routeStartupLink`, the one parser for both adapters. It gives the link to the first claimant that owns one of its keys, and it accepts a link whose keys nobody owns and reports them. An unclaimed link stays pending until something takes it: `startupLink.pending()` shows it and `take()` gives it once and takes it off the address, while `clear()` only takes it off the address. A part that loads later, such as share links in the accounts plan (proposed), takes it. With no optional part, as on the web today, the editor takes the link at start, shows "Could not open that link" and clears the address. A link that arrives while no `onArrive` handler exists is held, and the first handler gets it once. One handler at a time: a second replaces the first, as `watchArrivals` does.
 - Preferences report a change made in another window: `prefs.onChangedElsewhere` gives the key, or `null` when the store was cleared. The Bird's-eye page needs it for Style and Reduce motion (below). The autosave slot and the hand-over slot do not reach it.
 
-**Autosave on a full disk.** The editor tells the DM when autosave fails, whether the storage is full or blocked (issue #274, silent autosave failure). `autosave()` in `io.ts` catches the error the platform throws. While the map has unsaved changes, it shows one banner, and the status bar says "Unsaved changes, autosave is not working" until a write succeeds. The banner shows again only after autosave has worked in between. `flushAutosave()` returns false when its write was refused. Everything that replaces the open map uses that answer: a pasted share link, New map, Open, a dropped file and a pasted map (issue #296). When it is false, `UI.askToReplace()` asks first, with the keyboard on Cancel. New map asks before its dialog opens, so nothing typed there is lost. `loadText()` and `openFile()` never ask: their callers do. A new way to replace the map must call `flushAutosave()` first too. A preference that cannot be saved still shows nothing, because the choice takes effect for the visit and no work is lost.
+**Autosave on a full disk.** The editor tells the DM when autosave fails, whether the storage is full or blocked (issue #274, silent autosave failure). `autosave()` in `io.ts` catches the error the platform throws. While the map has unsaved changes, it shows one banner, and the status bar says "Unsaved changes, autosave is not working" until a write succeeds. The banner shows again only after autosave has worked in between. `flushAutosave()` returns false when the DM's changes are kept nowhere. Everything that replaces the open map goes through `IO.whenSafe()`, which uses that answer: a pasted share link, New map, Open, an earlier map, a dropped file and a pasted map (issue #296). It goes on at once when the answer is true. When a save is on its way it waits for it, at most 1.5 seconds. Otherwise `UI.askToReplace()` asks first, with the keyboard on Cancel. New map asks before its dialog opens, so nothing typed there is lost. `loadText()` and `openFile()` never ask: their callers do. A new way to replace the map must go through `whenSafe()` too. A preference that cannot be saved still shows nothing, because the choice takes effect for the visit and no work is lost.
+
+#### Earlier maps
+
+The browser keeps every map the DM works on (`src/editor/earlier-maps.ts`). Before this, the autosave slot held one map, so the first edit of a new map wrote over the earlier one. The rules are:
+
+- **The slot is given to another map only when the map in it is safe.** Safe means that the store has confirmed the same text, or that the DM answered "go on" to `askToReplace()`. Until then the new map's autosave waits. If the wait passes 1.5 seconds, a banner and the status bar say so. A page closed in that time loses at most the new map's last edits.
+- **The store is asked again when a map leaves the screen.** Another tab may have removed the map, or the browser's data may have been cleared. A map the store no longer has is saved again, before the slot is given away.
+- **What gets a record.** Any map does at its first edit. A starter layout, a share-link map and a pasted map get one at once, marked as untouched. A blank canvas, a sample and an opened file do not until they are edited. Only the newest 10 untouched maps stay. Nothing else is removed unless the DM asks.
+- **One record for each open map, with a revision.** A save names the revision it started from. When another tab has saved since, the save becomes a new record, so neither version is lost (`src/platform/kept-rule.ts`).
+- **After a reload.** `autosaveMark` holds the record's id, its revision and a checksum of the slot's text. "Continue" uses the record only when all three still fit. At start the slot's text is compared with the store, and a text the store does not have is copied into it. That covers an autosave from 0.7.1, and a page that closed between the two writes. The slot and its note are two writes, so a tab that finds a text without its note looks again after 150 milliseconds before it treats the text as a new map.
+- **A map saved to a file.** The slot may go to the next map while it still holds exactly the text that went to the file. One more edit takes that back. A reload forgets it.
+- **When the store refuses.** `Keeper` lists the map from memory and tries again at the next autosave. `flushAutosave()` returns false, so the questions of issue #296 appear. A map nobody agreed to lose keeps the slot, even across a reload, and the next map is then not autosaved. The banner names the map in the slot and both ways out: save to a file, or remove that map. This also holds for a map the store confirmed before it stopped opening, because nobody can tell whether the store still has it. Remove then clears the slot only. A refused map opened from the list counts as unsaved.
+- **Opening writes nothing.** A kept map opens through `migrate()`. A map from a newer version is not rewritten until the DM edits it.
+
+Stage R2.1 of the accounts plan (proposed) would take this store over.
 
 **Who imports what.** `config/dependency-cruiser.cjs` holds three rules for the layer, and `npm run check:deps` (P7) runs them:
 

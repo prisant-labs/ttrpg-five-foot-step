@@ -9,12 +9,14 @@
 import type { BirdseyeBridge, PrefKey, StorageKey, SyncSlot, SyncStore, Unsubscribe, WatchedSlot } from "./types";
 
 const AUTOSAVE_KEY = "gridwalk.autosave.v1";
+const AUTOSAVE_MARK_KEY = "gridwalk.autosave.kept.v1";
 const HANDOFF_KEY = "gridwalk.handoff3d";
 
 /** The storage members of the Platform interface that exist at L1. */
 interface StoragePlatform {
   readonly prefs: SyncStore<PrefKey>;
   readonly autosave: SyncSlot;
+  readonly autosaveMark: SyncSlot;
   readonly birdseye: Pick<BirdseyeBridge, "handoff">;
 }
 
@@ -39,7 +41,7 @@ const prefs: SyncStore<PrefKey> = {
   remove: (key) => { store().removeItem(key); },
   onChangedElsewhere: (handler) => watch((key) => {
     if (key === null) handler(null);
-    else if (key.startsWith("gridwalk.") && key !== AUTOSAVE_KEY && key !== HANDOFF_KEY) handler(key as PrefKey);
+    else if (key.startsWith("gridwalk.") && key !== AUTOSAVE_KEY && key !== AUTOSAVE_MARK_KEY && key !== HANDOFF_KEY) handler(key as PrefKey);
   }),
 };
 
@@ -54,4 +56,4 @@ const handoff: WatchedSlot = {
   onChangedElsewhere: (handler) => watch((key) => { if (key === HANDOFF_KEY || key === null) handler(); }),
 };
 
-export const webStorage: StoragePlatform = { prefs, autosave: slot(AUTOSAVE_KEY), birdseye: { handoff } };
+export const webStorage: StoragePlatform = { prefs, autosave: slot(AUTOSAVE_KEY), autosaveMark: slot(AUTOSAVE_MARK_KEY), birdseye: { handoff } };

@@ -20,12 +20,12 @@ The **?** button lists every shortcut. [Controls](#controls) says where everythi
 ## Keeping, opening and sharing a map
 
 - **Save keeps a map for good.** Click **Save** or press Ctrl+S. The browser downloads a `.battlemap.json` file, and that file is your map.
-- **Autosave is a safety net.** The editor copies your map into the browser a moment after each edit. It keeps one map, the one you edited last. Clearing the browser's data deletes it.
-- **To open a map**, choose **File**, then **Open**, or drop the file on the map. To bring back the autosaved map, choose **File**, then **Pick a setting**, then **Continue**.
+- **Autosave is a safety net.** The editor copies your map into the browser a moment after each edit. It also keeps the maps you worked on before, so a new map does not cost you the last one. Clearing the browser's data deletes them all.
+- **To open a map**, choose **File**, then **Open**, or drop the file on the map. To go back to a map you worked on before, choose **File**, then **Earlier maps**, and click its picture. When you come back to the editor, **Continue** opens the map you edited last.
 - **To share a map**, click **Share**. A link recreates a generated map without your edits. To share your edits, send the map file or a picture.
-- **If the browser's storage is full or blocked, autosave stops.** A banner says so, and the bar along the bottom keeps saying so. Save the map to a file. Until autosave works again, the editor asks before anything replaces your unsaved changes.
+- **If the browser's storage is full or blocked, the editor cannot keep your maps.** A banner says so and what to do. Save the map to a file. Until storage works again, the editor asks before anything replaces your unsaved changes.
 
-A copy of the editor that you serve from your own computer keeps its own autosave. It cannot see a map that the website autosaved, and a link you share from it usually opens only on your computer.
+A copy of the editor that you serve from your own computer keeps its own autosave and its own earlier maps. It cannot see a map that the website kept, and a link you share from it usually opens only on your computer.
 
 ## What is in this repo
 

@@ -6,9 +6,10 @@ import { Render2D } from "./render2d";
 import { UI } from "./ui";
 import { Bus, Editor } from "./editor";
 import { Raycaster } from "./raycaster";
+import { Keeper, PATIENCE_MS } from "./earlier-maps";
 import { platform } from "../platform/index";
 import { routeStartupLink, type LinkClaimant } from "../platform/startup-link";
-import type { OpenedFile } from "../platform/types";
+import type { KeptMap, OpenedFile } from "../platform/types";
 import type { CatalogEntry, Cell, Edge, EdgeSide, GridMap, Level, LinkDecoded, LinkParams, MapObject, Op } from "../core/types";
 import type { ExportPngOptions, IOApi, MatLayout, MatPage, PaperSheet, PlacedStandee, SavedState, SelfCheckResult, StandeeItem, StandeeSize } from "./types";
 
@@ -92,27 +93,99 @@ const IO: IOSelf = (() => {
   }
   /** Write any edit still waiting on the autosave timer now, so the next map to arrive cannot take its place. Writes nothing when there are no unsaved edits, unless force is true: a clean map (just created, loaded or opened) was never written, so a caller about to replace it forces the write to keep it. False when a write was tried and failed. */
   function flushAutosave(force?: boolean): boolean { clearTimeout(timer!); timer = null; return dirty || force ? autosave() : true; }
+  let waiter: ((last: boolean) => void) | null = null, waitTimer: ReturnType<typeof setTimeout> | null = null;
+  /** Go on with something that replaces the open map once the browser has a copy of it, and ask first when it cannot. A save on its way gets a moment
+      to land, because until then the map is only on screen. In a healthy browser that is a few milliseconds. force: see flushAutosave. */
+  function whenSafe(go: () => void, ask: () => void, force?: boolean) {
+    const map = Editor.state.map;
+    clearTimeout(waitTimer!); waiter = null;
+    const attempt = (last: boolean) => {
+      const safe = Editor.state.map === map && flushAutosave(force);
+      if (Editor.state.map === map && !safe && !last && lastText !== null && Keeper.standing(lastText) === "pending" && !autosaveFailing) { waiter = attempt; return; }
+      clearTimeout(waitTimer!); waiter = null;
+      if (Editor.state.map === map) { if (safe) go(); else ask(); }
+    };
+    waitTimer = setTimeout(() => { if (waiter) waiter(true); }, PATIENCE_MS);
+    attempt(false);
+  }
   function markDirty() {
-    dirty = true; showUnsaved();
+    dirty = true; Keeper.touched(); showUnsaved();
     clearTimeout(timer!); timer = setTimeout(autosave, 900);
   }
   /** True from an autosave that failed until one works again. The status bar says so for as long as it lasts, and the banner shows once. */
   let autosaveFailing = false;
   const showUnsaved = () => UI.setSaveStatus(autosaveFailing ? "Unsaved changes, autosave is not working" : "Unsaved changes", true);
-  /** Write the open map to the autosave slot. False when the browser refused: its storage is full or blocked. The DM hears of it only while the map has unsaved changes, because a map just saved to a file is safe. */
+  /** The text of the open map at its last autosave, and the timer that runs while the autosave slot still holds the only copy of another map. */
+  let lastText: string | null = null, slotTimer: ReturnType<typeof setTimeout> | null = null, waitingForSlot = false;
+  /** True when autosaveFailing is about that wait, not about a refused write: then a kept map ends it too. */
+  let heldUp = false;
+  /** The notices already shown about maps the browser could not keep: one for the browser, and one for each map left behind. */
+  let toldRefused = false; const toldLeft = new Set<string>();
+  const textOf = (map: GridMap) => ({ doc: toJSON(map), name: map.name || "Untitled map", settingId: map.settingId });
+  function worksAgain() { if (autosaveFailing) { autosaveFailing = heldUp = false; if (dirty) showUnsaved(); } }
+  /** Keep the open map in two places: with the earlier maps (Keeper, which answers later) and in the autosave slot (at once).
+      The slot is left alone while it holds the only copy of another map; keptChanged() writes it once that copy is safe.
+      False when the DM would lose unsaved changes by replacing the map now: the slot was refused, or the earlier maps cannot take it. The DM hears of
+      a refusal only while the map has unsaved changes, because a map just saved to a file is safe. */
   function autosave(): boolean {
-    let failure: unknown = null;
-    try { platform.autosave.write(toJSON(Editor.state.map)); } catch (e) { failure = e || true; }
-    if (!failure) {
-      if (autosaveFailing) { autosaveFailing = false; if (dirty) showUnsaved(); }
-      return true;
+    if (!dirty && !Keeper.worthKeeping()) return true; // a blank canvas, a sample or a file nobody has edited
+    const text = textOf(Editor.state.map);
+    lastText = text.doc;
+    Keeper.keep(text);
+    clearTimeout(slotTimer!); waitingForSlot = !Keeper.slotFree();
+    if (waitingForSlot) {
+      slotTimer = setTimeout(tellRefusals, PATIENCE_MS + 50);
+      const now = Keeper.standing(text.doc);
+      return now === "kept" || (now === "pending" && !dirty); // on its way is not kept: until it lands, these changes are only on screen (whenSafe waits for it)
     }
-    if (dirty && !autosaveFailing) {
-      autosaveFailing = true; showUnsaved();
+    let failure: unknown = null;
+    try { platform.autosave.write(text.doc); } catch (e) { failure = e || true; }
+    if (!failure) {
+      Keeper.slotTaken(text.doc); worksAgain();
+      return !dirty || Keeper.standing(text.doc) !== "refused";
+    }
+    if (dirty && (!autosaveFailing || heldUp)) {
+      autosaveFailing = true; heldUp = false; showUnsaved();
       const full = (failure as { name?: unknown }).name === "QuotaExceededError";
       UI.toast((full ? "Autosave has stopped, because this browser's storage is full." : "Autosave is not working, because this browser is blocking storage.") + " Save the map to a file to keep your changes.", "error");
     }
     return false;
+  }
+  /** The earlier maps answered: a save landed or was refused. Write the slot if it was waiting for that, then say what the DM has to know. */
+  function keptChanged() {
+    if (waitingForSlot && Keeper.slotFree()) autosave();
+    tellRefusals();
+    if (waiter) waiter(false);
+  }
+  /** Tell the DM, once, when this browser cannot keep a map. A refused autosave has its own notice (autosave, above) and wins. */
+  function tellRefusals() {
+    const now = lastText === null ? "kept" : Keeper.standing(lastText), full = Keeper.failing() === "full";
+    if (heldUp && now === "kept") worksAgain();
+    if (dirty && waitingForSlot && (now === "refused" || now === "slow") && !autosaveFailing) { // nowhere but on screen
+      autosaveFailing = heldUp = true; showUnsaved();
+      const other = "“" + Keeper.slotName() + "”";
+      UI.toast(now === "slow" ? "This browser is slow to store " + other + ", so your changes to this map are not kept yet. Save this map to a file to be safe."
+        : "Autosave is not working for this map, because this browser has room for only one map and is still keeping " + other + ". Save this map to a file to keep your changes, or choose File, then Earlier maps, and remove " + other + ".", "error");
+    }
+    const left = Keeper.leftBehind().filter((m) => !toldLeft.has(m.id));
+    if (left.length && !autosaveFailing) {
+      left.forEach((m) => toldLeft.add(m.id)); toldRefused = true;
+      UI.toast("This browser " + (left[0].slow ? "is slow to store “" + left[0].name + "”." : "could not store “" + left[0].name + "”, because " + (full ? "its storage is full" : "it is blocking storage") + ".") + " It is still under File, then Earlier maps, until you close this page. Open it there and save it to a file.", "error");
+    }
+    if (!Keeper.failing()) toldRefused = false;
+    else if (dirty && now === "refused" && !toldRefused && !autosaveFailing) {
+      toldRefused = true;
+      UI.toast(full ? "This browser's storage is full, so it will not keep this map once you open another. Save this map to a file, or make room: choose File, then Earlier maps, and remove some."
+        : "This browser will not keep this map once you open another, because it is blocking storage. Save this map to a file first.", "error");
+    }
+  }
+  /** What becomes of the open map when another one replaces it: kept under Earlier maps, unchanged (nothing of the DM's is in it), or lost. */
+  function openMapFate(): "kept" | "unchanged" | "lost" {
+    if (!dirty && !Keeper.worthKeeping()) return "unchanged";
+    const text = textOf(Editor.state.map);
+    Keeper.keep(text); // an edit may still be waiting for its autosave
+    const now = autosaveFailing || Keeper.failing() ? "refused" : Keeper.standing(text.doc);
+    return now === "kept" || (now === "pending" && Keeper.inSlot(text.doc)) ? "kept" : "lost"; // on its way and nowhere else: promise nothing yet
   }
   function peekAutosave() {
     try {
@@ -124,14 +197,14 @@ const IO: IOSelf = (() => {
   }
   function restoreAutosave() {
     const a = peekAutosave();
-    if (a) loadText(a.raw, "autosave");
+    if (a) loadText(a.raw, "autosave", "continued");
   }
 
   async function save() {
     const map = Editor.state.map, json = toJSON(map), name = fileName(map);
     let verified = false;
     try { verified = JSON.stringify(serialize(migrate(JSON.parse(json)))) === json; } catch (e) { verified = false; }
-    const done = () => { markClean(verified ? "Saved, round trip verified" : "Saved"); UI.toast("Saved " + name + (verified ? ". Round-trip check passed." : ".")); autosave(); };
+    const done = () => { markClean(verified ? "Saved, round trip verified" : "Saved"); UI.toast("Saved " + name + (verified ? ". Round-trip check passed." : ".")); if (toJSON(map) === json) Keeper.savedToFile(json); autosave(); };
     const dump = (why: string) => UI.openTextDump("Copy your map", why + " Copy the JSON below and keep it in a file named " + name + ". To bring it back, use File, then Open with that file, or copy the JSON and press Ctrl+V on the map.", json);
     if (!verified) UI.toast("Round-trip check failed. The file is still written; please report this.", "error");
     // No await before this call: the platform starts the download inside the click, and browsers refuse one that starts later.
@@ -146,17 +219,32 @@ const IO: IOSelf = (() => {
     else dump(out.reason === "no-route" ? "File downloads are not available in this view." : out.reason === "host-failed" ? "The download did not go through." : "This browser blocked the download.");
   }
 
-  function loadText(text: string, source?: string): boolean {
+  /** how: "pasted" and "continued" (the autosave) are kept from the start; a file is kept from its first edit. A kept map passes its record. */
+  function loadText(text: string, source?: string, how: "file" | "pasted" | "continued" | KeptMap = "file"): boolean {
     let map: GridMap; const warnings: string[] = [];
     try { map = migrate(JSON.parse(text), warnings); } catch (e) {
       UI.toast("Could not load " + (source || "the file") + ". " + (e instanceof SyntaxError ? "It is not valid JSON." : (e as Error).message), "error");
       return false;
     }
     Editor.setMap(map);
-    markClean(source === "autosave" ? "Restored autosave" : "Loaded");
+    if (typeof how === "string") mapArrived(how, text); else Keeper.opened(how, textOf(map));
+    if (typeof how !== "string" && Keeper.unstored()) { dirty = true; showUnsaved(); timer = setTimeout(autosave, 900); } // the store never took it, so its changes can still be lost
+    else markClean(source === "autosave" ? "Restored autosave" : "Loaded");
     UI.toast("Loaded “" + map.name + "”: " + map.levels.length + " level" + (map.levels.length === 1 ? "" : "s") + ".");
     [...new Set(warnings)].slice(0, 3).forEach((w) => UI.toast(w));
     return true;
+  }
+  /** Say how the map now on screen came here, right after Editor.setMap. A starter layout, a linked and a pasted map exist nowhere else, so they are kept at once. */
+  function mapArrived(how: Parameters<typeof Keeper.arrived>[0], raw?: string) { Keeper.arrived(how, () => textOf(Editor.state.map), raw); }
+  /** Open one of the earlier maps. The open map is kept first, by the same rules as for a file; the list stays on screen when the map will not open. */
+  async function openEarlier(id: string, replaceAnyway?: boolean): Promise<void> {
+    let kept: KeptMap | null;
+    try { kept = await Keeper.read(id); } catch (e) { UI.toast("This browser could not read that map just now. Try again, or reload the page.", "error"); return; }
+    if (!kept) { UI.toast("That map is no longer in this browser. It may have been removed in another tab.", "error"); return; }
+    const from = kept, name = "“" + from.name + "”";
+    try { migrate(JSON.parse(from.doc)); } catch (e) { UI.toast("Could not open " + name + ". " + (e instanceof SyntaxError ? "It is damaged." : (e as Error).message) + " It stays in the list.", "error"); return; }
+    const go = () => { UI.closeModal(); loadText(from.doc, name, from); };
+    if (replaceAnyway) go(); else whenSafe(go, () => UI.askToReplace("The map " + name, "Open anyway", go));
   }
   /** Open a file the platform gave: a picked, dropped or held file. A file that cannot be read gets the notice the editor always showed. */
   function openFile(file: OpenedFile): boolean {
@@ -170,8 +258,9 @@ const IO: IOSelf = (() => {
   /** Open a picked or dropped file. It replaces the open map, so ask first when the browser refused to keep the unsaved changes (replaceAnyway: already asked).
       A file that will not open never asks: openFile says what is wrong with it, and the map stays. */
   function openChosen(file: OpenedFile, replaceAnyway?: boolean) {
-    if (replaceAnyway || flushAutosave() || "failed" in file || !isMap(file.text)) { openFile(file); return; }
-    UI.askToReplace("The file " + file.name, "Open anyway", () => { openFile(file); });
+    const go = () => { openFile(file); };
+    if (replaceAnyway || "failed" in file || !isMap(file.text)) go();
+    else whenSafe(go, () => UI.askToReplace("The file " + file.name, "Open anyway", go));
   }
   // The picker starts inside the call (no await before it), so it starts inside the click or the key press. open() never rejects.
   function pickFile(replaceAnyway?: boolean) { platform.files.open().then((file) => { if (file) openChosen(file, replaceAnyway); }); }
@@ -293,7 +382,18 @@ const IO: IOSelf = (() => {
 
   function init() {
     Bus.on("change", markDirty);
-    Bus.on("map", () => { if (mapHandle && mapHandle.map !== Editor.state.map) mapHandle = null; });
+    let shown: GridMap | null = null;
+    Bus.on("map", () => {
+      if (mapHandle && mapHandle.map !== Editor.state.map) mapHandle = null;
+      if (shown === Editor.state.map) return;
+      shown = Editor.state.map; Keeper.replaced();
+      // What was waiting belonged to the map before this one, which Keeper still has.
+      clearTimeout(timer!); clearTimeout(slotTimer!); timer = slotTimer = null; waitingForSlot = false; lastText = null;
+      if (heldUp) autosaveFailing = heldUp = false;
+      setTimeout(tellRefusals, PATIENCE_MS + 200); // a save of the map before this one may be taking too long
+    });
+    Keeper.onChange(keptChanged);
+    Keeper.begin();
   }
   function watchFiles() {
     const stage = document.getElementById("stage") as HTMLElement;
@@ -721,7 +821,7 @@ const IO: IOSelf = (() => {
     return { count: layout.count, layout, draw: (i: number) => drawMatPage(level, layout, i, titles, levelIndex, player) };
   }
 
-  return { init, save, exportPng, noteChange: () => markDirty(), pickFile, loadText, openFile, watchFiles, markClean, flushAutosave, autosaveFailing: () => autosaveFailing, peekAutosave, restoreAutosave, selfCheck, toJSON, fileName, isDirty: () => dirty,
+  return { init, save, exportPng, noteChange: () => markDirty(), pickFile, loadText, openFile, watchFiles, markClean, flushAutosave, whenSafe, autosaveFailing: () => autosaveFailing, mapArrived, openEarlier, openMapFate, letGo: () => Keeper.letGo(), peekAutosave, restoreAutosave, selfCheck, toJSON, fileName, isDirty: () => dirty,
     clearPrintPages, printPages, savePages, standeeItems, standeeLayout, standeePages, standeeSize,
     colName, matLevel, matLayout, matPages, drawMatPage, matPageFrame };
 })();
@@ -738,13 +838,22 @@ function decodeStartupLink(raw: string): LinkDecoded {
 }
 /** Open the map a decoded share link stands for. The link text came from a stranger, so nothing from it is ever read as HTML: names and seeds only reach textContent. */
 function openSharedLink(res: Extract<LinkDecoded, { ok: true }>, keepOpenMap?: boolean, openAnyway?: boolean) {
-  const kept = IO.flushAutosave(keepOpenMap); // flush first, so hadAutosave is true when this very call just wrote one
-  if (!kept && !openAnyway) { askToOpenLink(res, keepOpenMap); return; } // the write was refused, so ask again, and say so
-  const hadAutosave = kept && !!IO.peekAutosave();
+  if (!openAnyway) { IO.whenSafe(() => showSharedMap(res, true, keepOpenMap), () => askToOpenLink(res, keepOpenMap), keepOpenMap); return; } // when the browser cannot keep the open map, ask again, and say so
+  const kept = IO.flushAutosave(keepOpenMap); // try once more; the DM's answer still stands
+  IO.letGo();
+  showSharedMap(res, kept, keepOpenMap);
+}
+/** kept: the browser has a copy of the map this one replaces. */
+function showSharedMap(res: Extract<LinkDecoded, { ok: true }>, kept: boolean, keepOpenMap?: boolean) {
+  // At start no map is open yet, so the previous map is the one in the autosave. Earlier maps lists that one too, whether the store has it or not, and
+  // Continue stops leading to it at the first edit of the shared map.
+  const auto = kept ? IO.peekAutosave() : null, fate = keepOpenMap && kept ? IO.openMapFate() : null;
+  const back = fate === "kept" || (auto && keepOpenMap === undefined) ? "Earlier maps" : auto && fate === "lost" && auto.raw === IO.toJSON(Editor.state.map) ? "Pick a setting, then Continue" : null;
   Editor.setMap(Generators.mapFromLink(res.params));
+  IO.mapArrived("link");
   UI.rememberGen(res.params);
   IO.markClean("Opened from a shared link");
-  UI.toast("Opened the shared map “" + Editor.state.map.name + "”. Press Tab on the map to walk it." + (hadAutosave ? " Your previous map is still available: choose File, then Pick a setting, then Continue." : ""));
+  UI.toast("Opened the shared map “" + Editor.state.map.name + "”. Press Tab on the map to walk it." + (back ? " Your previous map is still available: choose File, then " + back + "." : ""));
   if (!res.versionMatches) UI.toast("This link was made with an older version of the generator, so the map may differ from what the sender saw.", "warn");
 }
 /** Ask before a link replaces a map the browser could not keep. */
@@ -759,7 +868,7 @@ function onLinkArrive(raw: string) {
   // A map that was just created, loaded or restored is clean, so it was never autosaved. Write it now (the untouched start-up map is the one exception: it is blank, and writing it would replace a real earlier autosave).
   const keep = !(Editor.state.map === startupMap && !IO.isDirty());
   if (keep && IO.autosaveFailing()) { askToOpenLink(res, keep); return; } // already known, so do not promise a copy first
-  UI.confirmBox("Open the shared map?", "It replaces the map you have open. Your current map stays in the autosave until you edit the new one.", "Open it", () => openSharedLink(res, keep));
+  IO.whenSafe(() => { const fate = IO.openMapFate(); UI.confirmBox("Open the shared map?", "It replaces the map you have open" + (fate === "kept" ? ". Yours stays in this browser: to go back to it, choose File, then Earlier maps." : fate === "unchanged" ? ", which you have not changed." : ". Save yours to a file first if you want to keep it."), "Open it", () => openSharedLink(res, keep)); }, () => askToOpenLink(res, keep));
 }
 let startupMap: GridMap | null = null; // the blank map start() makes when nothing else was opened or restored
 function start(saved?: SavedState): void {
@@ -783,7 +892,7 @@ function start(saved?: SavedState): void {
   }
   let restored = false;
   if (!opened && saved && saved.map) { // a republish while the page was open: carry the working map across
-    try { Editor.setMap(migrate(saved.map)); IO.markClean("Restored"); restored = true; } catch (e) { restored = false; }
+    try { Editor.setMap(migrate(saved.map)); IO.mapArrived("restored"); IO.markClean("Restored"); restored = true; } catch (e) { restored = false; }
   }
   if (!opened && !restored) {
     Editor.setMap(makeMap({ settingId: "dungeon" }));

@@ -4,9 +4,10 @@
 // check that fails. It runs in Node (Vitest) and in a browser page (e2e/editor-platform-contract.cjs). Nothing in src/ imports it.
 // It models the desktop end of the interface where the two ends differ: it remembers where a map was saved (remembersPlaces is true), so the
 // handle rules of MapFiles.save are exercised. The web adapter's rig (L1 on) sets remembersPlaces to false.
+import { copyId, keptPut, newestFirst } from "../../src/platform/kept-rule";
 import type { ContractRig, HostCall, HostCallKind } from "../platform-contract";
 import type {
-  AppFacts, BirdseyeBridge, ClipboardWriter, FileArrivals, MapFiles, OpenedFile, OutsideLinks, Platform, PointerLockFlag, PrefKey, SaveOutcome, ShareAddress,
+  AppFacts, BirdseyeBridge, ClipboardWriter, FileArrivals, KeptMap, KeptMaps, MapFiles, OpenedFile, OutsideLinks, Platform, PointerLockFlag, PrefKey, SaveOutcome, ShareAddress,
   StartupLinks, StorageKey, SyncSlot, SyncStore, Unsubscribe, WatchedSlot,
 } from "../../src/platform/types";
 
@@ -18,10 +19,12 @@ function quotaError(): Error {
 }
 
 const AUTOSAVE_KEY = "gridwalk.autosave.v1";
+const AUTOSAVE_MARK_KEY = "gridwalk.autosave.kept.v1";
 const HANDOFF_KEY = "gridwalk.handoff3d";
 
 export function memoryRig(name = "memory"): ContractRig {
   const store = new Map<string, string>();
+  const kept = new Map<string, KeptMap>();
   const calls: HostCall[] = [];
   const refused = new Set<HostCallKind>();
   let full = false;
@@ -125,11 +128,22 @@ export function memoryRig(name = "memory"): ContractRig {
     },
   };
   const pointerLock: PointerLockFlag = { supported: false };
-  const platform: Platform = { app, prefs, autosave: slot(AUTOSAVE_KEY), files, birdseye, clipboard, share, startupLink, links, pointerLock };
+  const keptMaps: KeptMaps = {
+    list: async () => [...kept.values()].map(({ doc, ...info }) => info).sort(newestFirst),
+    get: async (id) => (kept.has(id) ? { ...kept.get(id)! } : null),
+    put: async (draft, expectRev) => {
+      if (full) throw quotaError(); // inside an async function: the promise rejects
+      const { write: record, result } = keptPut(kept.get(draft.id) ?? null, draft, expectRev, copyId);
+      if (record) kept.set(record.id, record);
+      return result;
+    },
+    remove: async (id, expectRev) => (expectRev === undefined || kept.get(id)?.rev === expectRev) && kept.delete(id),
+  };
+  const platform: Platform = { app, prefs, autosave: slot(AUTOSAVE_KEY), autosaveMark: slot(AUTOSAVE_MARK_KEY), keptMaps, files, birdseye, clipboard, share, startupLink, links, pointerLock };
 
   function heardElsewhere(key: StorageKey | null) {
     if (key === HANDOFF_KEY || key === null) for (const h of [...handoffHandlers]) h();
-    if (key !== HANDOFF_KEY && key !== AUTOSAVE_KEY) for (const h of [...prefHandlers]) h(key as PrefKey | null);
+    if (key !== HANDOFF_KEY && key !== AUTOSAVE_KEY && key !== AUTOSAVE_MARK_KEY) for (const h of [...prefHandlers]) h(key as PrefKey | null);
   }
 
   return {
@@ -137,6 +151,7 @@ export function memoryRig(name = "memory"): ContractRig {
     platform,
     calls,
     remembersPlaces: true,
+    fillsUp: true,
     accounts: false,
     setStorageFull(on) { full = on; },
     setRefused(kind, on) { if (on) refused.add(kind); else refused.delete(kind); },
@@ -159,7 +174,7 @@ export function memoryRig(name = "memory"): ContractRig {
       else { pendingLink = raw; pendingFromLaunch = false; }
     },
     reset() {
-      store.clear(); calls.length = 0; refused.clear(); full = false; nextPick = null; watcher = null; held = []; startLink = ""; pendingLink = null; pendingFromLaunch = false;
+      store.clear(); kept.clear(); calls.length = 0; refused.clear(); full = false; nextPick = null; watcher = null; held = []; startLink = ""; pendingLink = null; pendingFromLaunch = false;
       linkHandler = null; places.clear(); placeCount = 0; handoffHandlers.clear(); prefHandlers.clear(); onlineHandlers.clear(); online = true; windowOpened = false;
     },
   };

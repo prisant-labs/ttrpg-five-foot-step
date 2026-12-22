@@ -19,9 +19,9 @@ const report = (name, ok, detail) => {
   if (!ok) failed++;
 };
 
-// Every gridwalk.* key the editor reads, writes or removes in the session of check 12, sorted. Measured on main at 6385030 in Chromium.
+// Every gridwalk.* key the editor reads, writes or removes in the session of check 12, sorted. Measured on main at 6385030 in Chromium; gridwalk.autosave.kept.v1 came with the earlier maps.
 const EXPECTED_TOUCHED = [
-  'gridwalk.ambience', 'gridwalk.ambienceVolume', 'gridwalk.autosave.v1', 'gridwalk.collapsed', 'gridwalk.fpDetail', 'gridwalk.fpMouse', 'gridwalk.fpSmooth',
+  'gridwalk.ambience', 'gridwalk.ambienceVolume', 'gridwalk.autosave.kept.v1', 'gridwalk.autosave.v1', 'gridwalk.collapsed', 'gridwalk.fpDetail', 'gridwalk.fpMouse', 'gridwalk.fpSmooth',
   'gridwalk.handoff3d', 'gridwalk.levels3d', 'gridwalk.libOpen', 'gridwalk.newMapStarter', 'gridwalk.panel', 'gridwalk.reduceMotion', 'gridwalk.style',
 ];
 

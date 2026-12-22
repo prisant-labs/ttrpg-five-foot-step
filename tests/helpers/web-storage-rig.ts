@@ -57,6 +57,11 @@ export function pageHost(): WebStorageHost {
       if ((window as unknown as { __ffsFull?: boolean }).__ffsFull && this === window.localStorage) throw quota();
       return set.call(this, k, v);
     };
+    const put = IDBObjectStore.prototype.put; // the same switch for the kept maps' database
+    IDBObjectStore.prototype.put = function (this: IDBObjectStore, value: unknown, key?: IDBValidKey) {
+      if ((window as unknown as { __ffsFull?: boolean }).__ffsFull) throw quota();
+      return key === undefined ? put.call(this, value) : put.call(this, value, key);
+    };
     proto.__ffsWrapped = true;
   }
   return {
