@@ -1,5 +1,6 @@
 import { CATALOG_BY_ID, DEFAULT_SIZE, SETTINGS, TERRAIN_BY_ID, canonical, clamp, clampObject, clone, edgeKey, edgeValid, effSize, getCell, getEdge, getSetting, inBounds, makeCell, makeLevel, makeObject, setEdge } from "./model";
 import { Library } from "./library";
+import { buildNav, type Nav } from "./nav";
 import type { CatalogEntry, Cell, Density, DoorState, Edge, EdgeSide, EdgeType, GenOptions, GeneratorsApi, GridMap, HazardLevel, Level, LinkDecoded, LinkParams, MapObject, ObjectProps, SampleMap, Setting } from "./types";
 
 // The seeded stream every generator draws from: r, int, pick, chance and shuffle consume it, id names things from it.
@@ -1433,10 +1434,231 @@ const Generators: GeneratorsSelf = (() => {
     }
     b.L.objects = objects.filter(o => !remove.has(o));
   }
+  /* ---------------- stranded floors (issue #174) ----------------
+     A party should be able to walk from the start to every level. This runs after every random draw and after clearLandings, and draws
+     no random number. It changes only a broken map, one with a level the walk below never reaches, so every other map stays
+     byte-identical. Doors and secret doors both count as ways through. On a broken map it takes one step at a time:
+       1. open a route: remove the ordinary furniture on the cheapest way to a connector that is already there;
+       2. or else add a linked pair of stairs, or a ladder pair. A floor of solid rock first gets a 3 by 3 chamber;
+       3. or else dig one more square, on a level whose floor plan has no dry square to spare, when every density would dig it too.
+     It never removes what isKept names, never opens a wall and never puts a connector on water or on another object. */
+  /** What a game master would miss: hazards, markers, creatures, connectors, anything of four squares or more, anything given a label,
+      a lock or a trap, and the loot, set pieces and ways across a gap named here. Everything else is furniture and dressing. */
+  const KEPT_CATEGORIES = ["hazard", "marker", "creature"];
+  const KEPT_PIECES = [
+    "chest", "treasure_pile", "coin_scatter", "contraband",
+    "throne", "briar_throne", "altar", "shrine", "sarcophagus", "statue", "fallen_column", "lever", "signal_bell", "telescope",
+    "giant_clam", "giant_hearth", "living_arch", "dragon_eggs", "figurehead", "mast", "wheel",
+    "gangplank", "bridge", "rope_bridge",
+  ];
+  function isKept(o: MapObject): boolean {
+    const e = CATALOG_BY_ID[o.typeId], [w, h] = effSize(o);
+    return !!e.connector || KEPT_CATEGORIES.includes(e.category) || KEPT_PIECES.includes(o.typeId) || w * h >= 4 || !!(o.props.label || o.props.trapDC || o.props.locked);
+  }
+  /** The squares of a level that an object stands on, as indexes into the level's grid. */
+  function squaresOf(b: Builder, o: Pick<MapObject, "x" | "y" | "w" | "h" | "rotation">): number[] {
+    const [w, h] = effSize(o), out: number[] = [];
+    for (let y = o.y; y < o.y + h; y++) for (let x = o.x; x < o.x + w; x++) if (inBounds(b.L, x, y)) out.push(y * b.w + x);
+    return out;
+  }
+  /** The objects on each square of a level. */
+  function standing(b: Builder): MapObject[][] {
+    const on: MapObject[][] = Array.from({ length: b.w * b.h }, () => []);
+    for (const o of b.L.objects) for (const c of squaresOf(b, o)) on[c].push(o);
+    return on;
+  }
+  const blocks = (o: MapObject) => CATALOG_BY_ID[o.typeId].blocksMovement;
+  /** The squares that stay shut after all the furniture is cleared away. */
+  const keptShut = (b: Builder) => Uint8Array.from(standing(b), (on) => (on.some((o) => blocks(o) && isKept(o)) ? 1 : 0));
+  /** The squares next to c with no wall and no drop in between. */
+  function beside(nav: Nav, c: number): number[] {
+    const x = c % nav.w, y = (c - x) / nav.w, out: number[] = [];
+    if (!nav.bn[c] && y > 0) out.push(c - nav.w);
+    if (!nav.bn[c + nav.w] && y + 1 < nav.h) out.push(c + nav.w);
+    if (!nav.bw[y * (nav.w + 1) + x] && x > 0) out.push(c - 1);
+    if (!nav.bw[y * (nav.w + 1) + x + 1] && x + 1 < nav.w) out.push(c + 1);
+    return out;
+  }
+  /** 1 for every square walkable from the starts. */
+  function flood(nav: Nav, starts: number[], shut: Uint8Array): Uint8Array {
+    const seen = new Uint8Array(nav.w * nav.h), queue = starts.slice();
+    for (let k = 0; k < queue.length; k++) {
+      const c = queue[k];
+      if (seen[c] || !nav.floor[c] || shut[c]) continue;
+      seen[c] = 1;
+      queue.push(...beside(nav, c));
+    }
+    return seen;
+  }
+  /** The walk from the player start through every door and linked connector: the levels it reaches, and where it goes on each. */
+  function walkLevels(bs: Builders) {
+    const navs = bs.map((b) => buildNav({ ...b.L, edges: b.L.edges.filter((e) => e.type !== "door" && e.type !== "secret") }));
+    const region: Uint8Array[] = bs.map((b) => new Uint8Array(b.w * b.h)), arrivals: number[][] = bs.map(() => []), reached = new Set<number>();
+    const at = new Map<string, { i: number; o: MapObject }>(), work: number[] = [], used = new Set<string>();
+    bs.forEach((b, i) => { for (const o of b.L.objects) at.set(o.id, { i, o }); });
+    const arrive = (i: number, o: MapObject) => { arrivals[i].push(...squaresOf(bs[i], o)); reached.add(i); work.push(i); };
+    bs.forEach((b, i) => { for (const o of b.L.objects) if (o.typeId === "player_start" && !reached.size) arrive(i, o); });
+    while (work.length) {
+      const i = work.pop()!;
+      region[i] = flood(navs[i], arrivals[i], navs[i].solid);
+      for (const o of bs[i].L.objects) {
+        const to = at.get(o.props.linkedObjectId || "");
+        if (to && !used.has(to.o.id) && squaresOf(bs[i], o).some((c) => region[i][c])) { used.add(to.o.id); arrive(to.i, to.o); }
+      }
+    }
+    return { navs, region, arrivals, reached, at };
+  }
+  type Walk = ReturnType<typeof walkLevels>;
+  /** The way from the squares in from to one in to that crosses the fewest furnished squares, never a shut one. */
+  function cheapestRoute(nav: Nav, shut: Uint8Array, from: number[], to: number[]): { cost: number; steps: number[] } | null {
+    const dist = new Float64Array(nav.w * nav.h).fill(Infinity), prev = new Int32Array(nav.w * nav.h).fill(-1), goal = new Set(to), buckets: number[][] = [[], []];
+    for (const c of from) if (nav.floor[c] && !shut[c]) { dist[c] = nav.solid[c]; buckets[nav.solid[c]].push(c); }
+    for (let d = 0; d < buckets.length; d++) for (let k = 0; k < buckets[d].length; k++) {
+      const c = buckets[d][k];
+      if (dist[c] !== d) continue;
+      if (goal.has(c)) { const steps: number[] = []; for (let s = c; s >= 0; s = prev[s]) steps.push(s); return { cost: d, steps }; }
+      for (const m of beside(nav, c)) {
+        const next = d + nav.solid[m];
+        if (nav.floor[m] && !shut[m] && next < dist[m]) { dist[m] = next; prev[m] = c; (buckets[next] ||= []).push(m); }
+      }
+    }
+    return null;
+  }
+  /** Remove the furniture between the walk and a connector that leads on to a level it has not reached. */
+  function openRoute(bs: Builders, walk: Walk): boolean {
+    let best: { cost: number; steps: number[]; i: number } | null = null;
+    for (let u = 0; u < bs.length; u++) {
+      if (walk.reached.has(u)) continue;
+      for (const o of bs[u].L.objects) {
+        const near = walk.at.get(o.props.linkedObjectId || "");
+        if (!near || !walk.reached.has(near.i)) continue;
+        const walked = walk.region[near.i], from = walk.arrivals[near.i].concat(Array.from(walked.keys()).filter((c) => walked[c]));
+        const found = cheapestRoute(walk.navs[near.i], keptShut(bs[near.i]), from, squaresOf(bs[near.i], near.o));
+        if (found && (!best || found.cost < best.cost)) best = { ...found, i: near.i };
+      }
+    }
+    if (!best) return false;
+    const b = bs[best.i], on = standing(b), remove = new Set(best.steps.flatMap((c) => on[c].filter(blocks)));
+    b.L.objects = b.L.objects.filter((o) => !remove.has(o));
+    return remove.size > 0;
+  }
+  /** The squares walkable from the starts or, when that is none, the largest walkable piece of the level. */
+  function pocket(nav: Nav, starts: number[], shut: Uint8Array): Uint8Array {
+    let best = flood(nav, starts, shut);
+    if (best.includes(1)) return best;
+    const done = new Uint8Array(best.length);
+    let most = 0;
+    for (let c = 0; c < done.length; c++) {
+      if (done[c]) continue;
+      const piece = flood(nav, [c], shut);
+      let size = 0;
+      piece.forEach((v, i) => { if (v) { done[i] = 1; size++; } });
+      if (size > most) { most = size; best = piece; }
+    }
+    return best;
+  }
+  const isWet = (b: Builder, c: number) => !!WET[b.terrain(c % b.w, Math.floor(c / b.w))];
+  interface Spot { x: number; y: number; over: MapObject[] }
+  /** Where a connector of this type fits inside mask: dry ground, no edge across it and nothing kept under it. over is what it would remove. */
+  function linkSpots(b: Builder, mask: Uint8Array, typeId: string): Spot[] {
+    const [w, h] = CATALOG_BY_ID[typeId].footprint, on = standing(b), out: Spot[] = [];
+    for (let y = 0; y + h <= b.h; y++) for (let x = 0; x + w <= b.w; x++) {
+      const squares = squaresOf(b, { x, y, w, h, rotation: 0 });
+      if (!squares.every((c) => mask[c] && !isWet(b, c)) || (h > 1 && b.hasEdge(x, y + 1, "n"))) continue;
+      const over = [...new Set(squares.flatMap((c) => on[c]))];
+      if (!over.some(isKept)) out.push({ x, y, over });
+    }
+    return out;
+  }
+  /** The spots that remove the least, and how much that is. */
+  function cheapest(spots: Spot[]): { cost: number; spots: Spot[] } {
+    const cost = Math.min(...spots.map((s) => s.over.length));
+    return { cost, spots: spots.filter((s) => s.over.length === cost) };
+  }
+  /** Join level A, which the walk reaches, to level B with a new pair, inside the two masks. It takes the pair that removes the
+      least, stairs before a ladder, with its two ends as close together as they can be. */
+  function placeLink(A: Builder, maskA: Uint8Array, B: Builder, maskB: Uint8Array): boolean {
+    const down = A.L.elevation > B.L.elevation;
+    let best: { cost: number; tA: string; tB: string; a: Spot[]; b: Spot[] } | null = null;
+    for (const [top, bottom] of [["stairs_down", "stairs_up"], ["ladder", "ladder"]]) {
+      const tA = down ? top : bottom, tB = down ? bottom : top, a = cheapest(linkSpots(A, maskA, tA)), b = cheapest(linkSpots(B, maskB, tB));
+      if (a.spots.length && b.spots.length && (!best || a.cost + b.cost < best.cost)) best = { cost: a.cost + b.cost, tA, tB, a: a.spots, b: b.spots };
+    }
+    if (!best) return false;
+    let p = best.a[0], q = best.b[0], gap = Infinity;
+    for (const s of best.a) {
+      for (const t of best.b) { const d = Math.abs(s.x - t.x) + Math.abs(s.y - t.y); if (d < gap) { gap = d; p = s; q = t; } }
+      if (!gap) break;
+    }
+    const lay = (b: Builder, typeId: string, s: Spot) => { b.L.objects = b.L.objects.filter((o) => !s.over.includes(o)); return b.put(typeId, s.x, s.y, 0, null, true)!; };
+    linkPair(A, lay(A, best.tA, p), B, lay(B, best.tB, q));
+    return true;
+  }
+  /** Give a level with no dry square to spare one more, beside its largest piece of floor and with no wall between. Whether and where
+      comes from the floor plan and the player start alone, never from the furniture. mayDig has the last word. */
+  function digSquare(b: Builder, nav: Nav, floorOf: string, mayDig: () => boolean): boolean {
+    const start = b.L.objects.find((o) => o.typeId === "player_start"), under = new Set(start && squaresOf(b, start));
+    if (nav.floor.some((floor, c) => !!floor && !isWet(b, c) && !under.has(c))) return false;
+    const piece = pocket(nav, [], new Uint8Array(nav.floor.length));
+    for (let c = 0; c < piece.length; c++) {
+      if (!piece[c]) continue;
+      const x = c % b.w, y = (c - x) / b.w;
+      for (const [nx, ny, ex, ey, side] of [[x + 1, y, x + 1, y, "w"], [x - 1, y, x, y, "w"], [x, y + 1, x, y + 1, "n"], [x, y - 1, x, y, "n"]] as [number, number, number, number, EdgeSide][]) {
+        if (!inBounds(b.L, nx, ny) || b.floor(nx, ny) || b.hasEdge(ex, ey, side)) continue;
+        if (!mayDig()) return false;
+        b.set(nx, ny, isWet(b, c) ? floorOf : b.terrain(x, y));
+        return true;
+      }
+    }
+    return false;
+  }
+  /** One change that brings a level the walk has not reached closer, trying the nearest such level first. */
+  function addLink(bs: Builders, walk: Walk, floorOf: string, mayDig: () => boolean): boolean {
+    const pairs: [number, number][] = [];
+    for (let u = 0; u < bs.length; u++) if (!walk.reached.has(u)) for (const r of walk.reached) pairs.push([u, r]);
+    pairs.sort(([u, r], [v, s]) => Math.abs(u - r) - Math.abs(v - s) || u - v || r - s);
+    // the two ends of a new link: A the walk reaches, B it does not. now: the squares each end has as the map stands.
+    // cleared: those A would have with the furniture gone, and any square of B
+    const ends = ([u, r]: [number, number]) => {
+      const A = bs[r], B = bs[u], linked = B.L.objects.filter((o) => o.props.linkedObjectId).flatMap((o) => squaresOf(B, o));
+      return { A, B, navB: walk.navs[u], now: [walk.region[r], pocket(walk.navs[u], linked, walk.navs[u].solid)],
+        cleared: [flood(walk.navs[r], walk.arrivals[r], keptShut(A)), pocket(walk.navs[u], linked, keptShut(B))] };
+    };
+    for (const pair of pairs) {
+      const { A, B, navB, now, cleared } = ends(pair);
+      if (!B.L.cells.some((row) => row.some(Boolean))) { // solid rock: carve a chamber, and link it on the next pass
+        const cx = clamp(B.w >> 1, 1, B.w - 2), cy = clamp(B.h >> 1, 1, B.h - 2);
+        B.fill(cx - 1, cy - 1, cx + 1, cy + 1, floorOf);
+        return true;
+      }
+      // A link with a cleared end goes in first and a later pass clears the way to it. Any square of B is taken before one is dug.
+      if (placeLink(A, now[0], B, now[1]) || placeLink(A, cleared[0], B, cleared[1]) || placeLink(A, cleared[0], B, navB.floor)) return true;
+    }
+    return pairs.some(([u, r]) => digSquare(bs[r], walk.navs[r], floorOf, mayDig) || digSquare(bs[u], walk.navs[u], floorOf, mayDig));
+  }
+  /** Returns true when it changed the map. */
+  function linkStranded(bs: Builders, floorOf: string, mayDig: () => boolean): boolean {
+    let changed = false;
+    for (let pass = 0; pass < 40; pass++) { // each pass makes one change, and a map is broken in only a few ways
+      const walk = walkLevels(bs);
+      if (!walk.reached.size || walk.reached.size === bs.length || !(openRoute(bs, walk) || addLink(bs, walk, floorOf, mayDig))) break;
+      changed = true;
+    }
+    return changed;
+  }
+  /** recoverLink relies on a map having one floor plan at every density and hazard level, but furniture decides which of them are
+      broken. True when all nine, each digging as it needs to, end with the same floors: only then does any of them dig. */
+  function digsAgree(settingId: string, seed: string, opts: GenOptions): boolean {
+    const plans = new Set<string>();
+    for (const density of LINK_DENSITIES as Density[]) for (const hazards of LINK_HAZARDS as HazardLevel[])
+      plans.add(JSON.stringify(build(settingId, seed, { ...opts, density, hazards }, true)!.bs.map((b) => b.L.cells)));
+    return plans.size === 1;
+  }
   /** Whether a setting names a generator this file has. The New map dialog asks before it generates. */
   const hasGenerator = (settingId: string): boolean => { const g = getSetting(settingId).generator; return !!(g && ALGOS[g.algo]); };
-  /** Build levels for a setting from a seed. Returns { seed, levels } with deterministic ids, or null. */
-  function build(settingId: string, seed: string | number, opts?: GenOptions) {
+  /** Build levels for a setting from a seed. Returns { seed, levels } with deterministic ids, or null. repaired is true when
+      linkStranded changed the map, which decodeLink asks about. digFreely is for digsAgree. */
+  function build(settingId: string, seed: string | number, opts?: GenOptions, digFreely?: boolean) {
     const setting = getSetting(settingId), algo = ALGOS[setting.generator && setting.generator.algo];
     if (!algo) return null;
     seed = String(seed == null || seed === "" ? "gridwalk" : seed);
@@ -1450,7 +1672,9 @@ const Generators: GeneratorsSelf = (() => {
       clearLandings(b, landings);
       if (b.feasts) for (const feast of b.feasts) fitFeast(b, feast);
     }
-    return { g, seed, bs };
+    const floorOf = (setting.generator.params as { floors?: string[] } | undefined)?.floors?.[0] || (setting.generator.algo === "wilds" ? "cave" : "stone");
+    const repaired = bs.length > 1 && linkStranded(bs, floorOf, () => !!digFreely || digsAgree(settingId, String(seed), opts || {}));
+    return { g, seed, bs, repaired };
   }
   function run(settingId: string, seed: string | number, opts?: GenOptions) {
     const made = build(settingId, seed, opts);
@@ -1491,8 +1715,10 @@ const Generators: GeneratorsSelf = (() => {
      A link carries the setting, the seed and the generator options, never the map. Opening it regenerates the map, so a link
      is only honest while the generators give the same output for the same inputs. */
   /** Bump this whenever an intended change alters what an existing seed generates (the same change that needs `npm run fingerprints:update`).
-      A link made under an older number still opens, with a warning that the map may differ. 2: small maps that broke a rule are repaired (issue #38). */
-  const GENERATOR_VERSION = 2;
+      A link made under an older number still opens, with a warning that the map may differ. 2: small maps that broke a rule are repaired (issue #38).
+      3: a map with a level the party could not reach is repaired (issue #174). A version 2 link to any other map still matches (decodeLink);
+      the next bump ends that, so take that rule out then. */
+  const GENERATOR_VERSION = 3;
   const LINK_KEYS = ["v", "s", "seed", "w", "h", "l", "d", "z"], LINK_DENSITIES = ["sparse", "normal", "busy"], LINK_HAZARDS = ["none", "normal", "many"];
   const LINK_MIN_SIZE = 5, LINK_MAX_SIZE = 100, LINK_MAX_SEED = 64;
   const isWholeNumber = (v: unknown) => typeof v === "number" ? Number.isInteger(v) : /^\d+$/.test(String(v));
@@ -1538,7 +1764,9 @@ const Generators: GeneratorsSelf = (() => {
     const params = { settingId: got.s, seed: got.seed, width: /^\d+$/.test(got.w) ? +got.w : NaN, height: /^\d+$/.test(got.h) ? +got.h : NaN, levels: /^\d+$/.test(got.l) ? +got.l : NaN, density: got.d as Density, hazards: got.z as HazardLevel };
     const why = linkProblem(params);
     if (why) return bad(why);
-    return { ok: true, params, versionMatches: got.v === String(GENERATOR_VERSION) };
+    // A version 2 link differs only where linkStranded acts, and only building the map tells. A getter, so it is built only for a caller that asks.
+    const matches = () => got.v === String(GENERATOR_VERSION) || (GENERATOR_VERSION === 3 && got.v === "2" && !build(params.settingId, params.seed, params)!.repaired);
+    return { ok: true, params, get versionMatches() { return matches(); } };
   }
   /** The map a link stands for. */
   function mapFromLink(p: LinkParams): GridMap {

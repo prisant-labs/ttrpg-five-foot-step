@@ -414,6 +414,8 @@ At Normal, the Objects and Hazards options change nothing. That is why an old se
 
 Every generated map gets exactly one player start. Small maps that used to break a rule are repaired after generation **(new in v0.6.0)**. That repair changed some seeds, which the changelog lists under "Seeds changed".
 
+A generated map with two or more levels is also repaired when a party could not walk from the start to every level. A secret door counts as a way through. The repair removes ordinary furniture from the way, or adds a pair of stairs or ladders. A floor of solid rock gets a small chamber, and a floor with no dry square can get one more. It never removes hazards, markers, creatures, loot or set pieces. A map that already worked is not touched. A few very small or crowded maps cannot be repaired this way, and the party still cannot reach every level.
+
 ### Sample maps
 
 | Sample | Setting | Levels |
@@ -615,7 +617,7 @@ The Share dialog offers up to three ways.
 
 - A generated map that was edited still gets a link, but the link opens the original layout without the edits.
 - When no set of choices reproduces the map, the dialog offers no link and says why.
-- A link made by an older generator opens with a warning that the map may differ.
+- A link made by an older generator opens with a warning that the map may differ. A link from generator version 2 warns only when its map really changed.
 - A link made in a copy served from your own computer points at that computer, so people on other computers usually cannot open it. Share from the website, or send the map as a file.
 - A link opened in a tab that already holds a map asks before replacing it.
 
