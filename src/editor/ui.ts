@@ -1594,7 +1594,7 @@ const UI: UISelf = (() => {
     if (none) printBtn.disabled = pngBtn.disabled = true; else refresh();
     openModal([
       h("h1", { text: "Print creature standees" }),
-      h("p", { text: none ? "There are no creatures on this level. Place some from the Creatures row of the object picker, then open this again." : "Each creature becomes a paper standee. Cut it out along the solid lines, fold it along the dashed lines, and glue the two base tabs together. A label such as Goblin\u00a03 puts its number on the tabs. A creature you named gets the number a Player copy shows, or none, as you\u00a0choose." }),
+      h("p", { text: none ? "There are no creatures on this level. Place some from the Creatures row of the object picker, then open this again." : "Each creature becomes a paper standee. Cut it out along the solid lines, fold it along the dashed lines, and glue the two base tabs together. A label such as Goblin\u00a03 puts its number on the tabs. A creature you named gets the number a Player copy shows, or none, as you choose. A creature with no label gets a free\u00a0number." }),
       none ? null : h("div", { class: "name-row" }, fields, h("label", { for: "sb-paper" }, "Paper", paper)),
       none ? null : h("div", { class: "name-row" }, named.label),
       none ? null : out,

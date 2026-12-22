@@ -17,12 +17,13 @@ const creatureWords = (words) => [...new Set(words.filter((w) => /^\d+$|^(Goblin
   const browser = await E2E.launch(['--disable-gpu', '--disable-accelerated-2d-canvas']);
   try {
     const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, reducedMotion: 'reduce', acceptDownloads: true });
-    // every piece of text drawn on a canvas, with the box it covers there
+    // every piece of text drawn on a canvas, with the box it covers there, except on the editor's own map, which draws the DM's labels and may repaint at any moment
     await ctx.addInitScript(() => {
       window.__drawn = [];
       for (const method of ['fillText', 'strokeText']) {
         const real = CanvasRenderingContext2D.prototype[method];
         CanvasRenderingContext2D.prototype[method] = function (text, x, y, max) {
+          if (this.canvas.id === 'cv') return max === undefined ? real.call(this, text, x, y) : real.call(this, text, x, y, max);
           const t = String(text), m = this.getTransform(), w = this.measureText(t).width, size = parseFloat((/([\d.]+)px/.exec(this.font) || [0, 10])[1]);
           const left = this.textAlign === 'center' ? x - w / 2 : this.textAlign === 'right' ? x - w : x;
           window.__drawn.push({ t, W: this.canvas.width, x0: left * m.a + m.e, x1: (left + w) * m.a + m.e, y0: (y - size / 2) * m.d + m.f, y1: (y + size / 2) * m.d + m.f, H: this.canvas.height });
