@@ -4,16 +4,26 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ## [Unreleased]
 
+### Added
+
+- **Earlier maps.** The browser now keeps every map you work on, not only the last one. Choose **File**, then **Earlier maps…**, or **Earlier maps…** when you pick a setting. You see a picture of each map, its name, its setting and when you last changed it. Click one to open it. The map you had open is kept too.
+- **Remove** on a map in that list deletes it from the browser, after a question. The editor never deletes a map you have edited by itself. Of the maps you started, pasted or opened from a link and never edited, it keeps the newest 10.
+- Two browser tabs no longer write over each other's maps. If you change the same map in two tabs, you get both versions in the list.
+
 ### Seeds changed
 
 - **Some generated maps with two or more levels now come out differently**, in every setting that offers a second level. Only maps that were broken before changed: maps with a level the party could not walk to. Every map that worked before is exactly as it was, and maps you have saved do not change. A share link made with version 0.6.0 or later warns that the map may differ only if that map really changed. Older links warn as they did (#174).
 
 ### Fixed
 
+- Starting a second map no longer loses the first. Before, the browser had room for one map: after you started a new map and made one change to it, the earlier map was gone.
+- If the browser cannot keep your map, because its storage is full or blocked, a banner says so and what to do. The editor then asks before it opens another map, as it already did when autosave stopped. When storage works, no new question appears.
+- The questions about a pasted map and a share link, and the note where you pick a setting, now say that your open map stays in the browser only when it does.
 - A generated map with two or more levels now gives the party a way from the start to every level. Before, some maps had a floor nobody could walk to, mostly small maps. The generator now moves ordinary furniture out of the way, or adds stairs or a ladder, and on a very small map it may carve a little more floor. It never removes traps, markers, creatures, loot or set pieces, and it leaves a map whose stairs are behind a secret door as it was. A few very small or crowded maps still have a level the party cannot reach (#174).
 
 ### For developers
 
+- `Platform` has two new members: `keptMaps` (IndexedDB database `gridwalk-kept-maps` on the web, memory in the desktop stub) and `autosaveMark` (`gridwalk.autosave.kept.v1`, the note that ties the autosave to its kept copy). The rules are in `src/editor/earlier-maps.ts`, which uses no page elements. Saved maps keep schema version 2, and there is no new dependency. The new browser script is `e2e/editor-earlier-maps.cjs`.
 - Every pull request now has a licence check (`scripts/check-licences.mjs`, the third job in `.github/workflows/security.yml`). It fails when an installed package has a licence other than MIT, ISC, BSD or Apache-2.0. The owner approved two more licences for build tools only: MPL-2.0 for `lightningcss` and BlueOak-1.0.0 for `graceful-fs`. Neither tool is in the published editor. The approval covers later versions while the licence stays the same (#231).
 
 ## [0.7.1] - 2026-12-22

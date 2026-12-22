@@ -4,14 +4,31 @@
 // stores keep their values in memory. It touches no browser API, so the guard (npm run check:deps) needs no exemption for it beyond src/platform/.
 // src/platform/index.ts picks this adapter or the web one at build time; a web build drops this file, and the bundle search in docs/TESTING.md
 // looks for DESKTOP_STUB_MARKER to prove it.
-import type { Platform, PrefKey, StorageKey, SyncSlot, SyncStore, WatchedSlot } from "./types";
+import { copyId, keptPut, newestFirst } from "./kept-rule";
+import type { KeptMap, KeptMaps, Platform, PrefKey, StorageKey, SyncSlot, SyncStore, WatchedSlot } from "./types";
 
 /** The one string that identifies this adapter in a bundle. A web build must not contain it. */
 export const DESKTOP_STUB_MARKER = "ffs-desktop-stub";
 
 const AUTOSAVE_KEY = "gridwalk.autosave.v1";
+const AUTOSAVE_MARK_KEY = "gridwalk.autosave.kept.v1";
 const HANDOFF_KEY = "gridwalk.handoff3d";
 const none = () => {};
+
+/** Kept maps in memory, by the same rule as the web's store. */
+function memoryKeptMaps(): KeptMaps {
+  const maps = new Map<string, KeptMap>();
+  return {
+    list: async () => [...maps.values()].map(({ doc, ...info }) => info).sort(newestFirst),
+    get: async (id) => (maps.has(id) ? { ...maps.get(id)! } : null),
+    put: async (draft, expectRev) => {
+      const { write, result } = keptPut(maps.get(draft.id) ?? null, draft, expectRev, copyId);
+      if (write) maps.set(write.id, write);
+      return result;
+    },
+    remove: async (id, expectRev) => (expectRev === undefined || maps.get(id)?.rev === expectRev) && maps.delete(id),
+  };
+}
 
 /** A fresh stub with its own empty stores. The app uses createDesktopStub().platform when the build target is "desktop". */
 export function createDesktopStub(): Platform {
@@ -33,6 +50,8 @@ export function createDesktopStub(): Platform {
     app: { version: "0.0.0-" + DESKTOP_STUB_MARKER, target: "desktop", online: () => true, onOnlineChange: () => none },
     prefs,
     autosave: slot(AUTOSAVE_KEY),
+    autosaveMark: slot(AUTOSAVE_MARK_KEY),
+    keptMaps: memoryKeptMaps(),
     files: {
       open: () => Promise.resolve(null),
       save: () => Promise.resolve({ status: "unavailable", reason: "no-route" }),

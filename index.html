@@ -458,7 +458,26 @@ kbd { font: 10px/1 var(--font-mono); color: var(--muted); }
 .blank-panel .settings { grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); }
 .setting-card.blank-card canvas { outline: 1px dashed var(--muted); outline-offset: -1px; }
 .picker-create { padding: 10px 14px; font-size: 15px; }
+/* Earlier maps: picture cards in a list that scrolls, between a fixed head and foot. The open map is outlined, and its label is brass. */
+.modal.kept { width: min(1080px, 100%); display: flex; flex-direction: column; overflow: hidden; }
+.kept-head p { max-width: 78ch; }
+.kept-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); grid-auto-rows: max-content; gap: 12px; align-content: start; min-height: 0; overflow-y: auto; padding: 2px 8px 2px 2px; scrollbar-width: thin; }
+.kept-none { grid-column: 1 / -1; }
+.kept-card { position: relative; background: var(--raised); border: 1px solid var(--line); border-radius: 6px; overflow: hidden; display: grid; grid-template-rows: 1fr auto; }
+.kept-card:hover { border-color: var(--muted); }
+.kept-card.on { border-color: var(--brass); box-shadow: 0 0 0 1px var(--brass); }
+.kept-open { display: grid; gap: 3px; align-content: start; background: none; border: 0; padding: 0; text-align: left; min-width: 0; }
+.kept-open:focus-visible { outline-offset: -3px; }
+.kept-open canvas { width: 100%; height: auto; aspect-ratio: 440 / 248; display: block; background: #151b1e; border-bottom: 1px solid var(--line); }
+.kept-open strong { font: 600 16px/1.2 var(--font-display); padding: 5px 10px 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.kept-open small, .kept-setting { color: var(--muted); font-size: 12.5px; line-height: 1.3; padding: 0 10px; text-wrap: pretty; }
+.kept-card > .btn, .kept-now { justify-self: start; margin: 7px 10px 10px; font-size: 12px; line-height: 1.4; }
+.kept-now { color: var(--brass); font-weight: 600; padding: 4px 0; }
+.modal .kept-remove { padding: 3px 9px; background: none; }
 .picker-other { display: grid; gap: 8px; margin-top: auto; padding-top: 12px; border-top: 1px solid var(--line); }
+.picker-pair { display: flex; gap: 8px; } /* one line for two buttons, so Load a file stays in view on a short window */
+.picker-pair .btn { flex: 1; }
+.modal .picker-pair .btn { padding-left: 6px; padding-right: 6px; }
 @media (max-width: 900px), (orientation: portrait) {
   .modal.picker { height: auto; max-height: 100%; display: block; overflow-y: auto; }
   .picker-body { grid-template-columns: 1fr; }
@@ -649,6 +668,7 @@ kbd { font: 10px/1 var(--font-mono); color: var(--muted); }
 <div id="fileMenu" class="menu" role="menu" aria-label="File" hidden>
   <button id="btnNew" class="mi" type="button" role="menuitem" title="Start a new map from a setting. It replaces the map you have open.">Pick a setting…<small>new map</small></button>
   <button id="btnLoad" class="mi" type="button" role="menuitem" title="Open a saved .battlemap.json file">Open…<small>Ctrl+O</small></button>
+  <button id="btnEarlier" class="mi" type="button" role="menuitem" title="The maps you worked on before, as pictures" hidden>Earlier maps…</button>
   <hr>
   <button id="btnExport" class="mi" type="button" role="menuitem" title="Export the level you are looking at as a PNG image">Picture of this level (PNG)…</button>
   <button id="btnExportPlayer" class="mi" type="button" role="menuitem" title="Export a PNG without secret doors, hidden traps, DM markers, labels, notes or creatures">Player copy (PNG)…</button>

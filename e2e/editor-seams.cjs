@@ -26,6 +26,7 @@ const sameStore = (a, b) => same(Object.entries(a).sort(), Object.entries(b).sor
 // The gridwalk.* keys the editor writes in the session that check 8 plays, sorted. A key added, renamed or dropped by a later stage fails here.
 const EXPECTED_SESSION_KEYS = [
   'gridwalk.ambience',
+  'gridwalk.autosave.kept.v1',
   'gridwalk.autosave.v1',
   'gridwalk.collapsed',
   'gridwalk.libOpen',
@@ -258,26 +259,30 @@ const EXPECTED_SESSION_KEYS = [
   });
 
   // 9. Cold start from the storage the released 0.6.0 editor wrote
+  // The one key start-up may add is the note that ties the autosave to its kept copy: an autosave from an older version is copied to the kept
+  // maps at start, so that a new map cannot cost it. The autosave itself and every preference must stay as they were.
+  const KEPT_NOTE = 'gridwalk.autosave.kept.v1';
+  const withoutNote = (store) => Object.fromEntries(Object.entries(store).filter(([k]) => k !== KEPT_NOTE));
   add('9. Cold start from 0.6.0 storage', async () => {
     const seed = JSON.parse(fs.readFileSync(STORAGE_060_FILE, 'utf8'));
     // The values go in before any of the editor's own code runs, once: a reload inside the page would keep what the build wrote since.
     const { page } = await fresh({ init: { arg: seed, fn: (values) => { if (sessionStorage.getItem('seams.seeded')) return; sessionStorage.setItem('seams.seeded', '1'); for (const k of Object.keys(values)) localStorage.setItem(k, values[k]); } } });
-    const at = await storageKeys(page);
+    const at = withoutNote(await storageKeys(page));
     const untouched = sameStore(at, seed);                                                   // nothing written, nothing dropped, by start-up
     const offered = await page.locator('#modalRoot button:has-text("Continue")').innerText().catch(() => '');
     const blankOn = await ev(page, () => document.getElementById('new-blank').classList.contains('on'));
     await page.click('#modalRoot button:has-text("Continue")'); await page.waitForTimeout(400);
     const restored = await ev(page, () => ({ map: JSON.parse(JSON.stringify(Gridwalk.Model.serialize(Gridwalk.Editor.state.map))), clean: !Gridwalk.IO.isDirty() }));
     const want = JSON.parse(seed['gridwalk.autosave.v1']);
-    const afterContinue = await storageKeys(page);
+    const afterContinue = withoutNote(await storageKeys(page));
     await page.click('#rail .ri[data-tool="object"]'); await page.waitForTimeout(300);
     const cat = await ev(page, () => ({ heads: [...document.querySelectorAll('#catalog .cat-head')].map((b) => b.dataset.group + ':' + b.getAttribute('aria-expanded')), open: document.querySelector('#catalog .sub-head[data-sub="rest:door"]') && document.querySelector('#catalog .sub-head[data-sub="rest:door"]').getAttribute('aria-expanded') }));
     await page.click('#btnPrefs'); await page.waitForTimeout(250);
     const snd = await ev(page, () => ({ on: document.getElementById('help-ambience').checked, vol: document.getElementById('help-ambience-volume').value }));
     await page.keyboard.press('Escape'); await page.waitForTimeout(150);
-    const final = await storageKeys(page);
-    const ok = untouched && /Cold start map/.test(offered) && blankOn && same(restored.map, want) && restored.clean && sameStore(afterContinue, seed) && cat.heads.includes('picks:false') && cat.open === 'true' && snd.on && snd.vol === '30' && sameStore(final, seed);
-    report('9. A cold start from the 0.6.0 autosave and preferences restores the same map and the same preferences, and writes nothing', ok, { untouched, offered, blankOn, mapSame: same(restored.map, want), clean: restored.clean, afterContinueSame: sameStore(afterContinue, seed), cat, snd, finalSame: sameStore(final, seed) });
+    const all = await storageKeys(page), final = withoutNote(all), noted = KEPT_NOTE in all;
+    const ok = untouched && /Cold start map/.test(offered) && blankOn && same(restored.map, want) && restored.clean && sameStore(afterContinue, seed) && cat.heads.includes('picks:false') && cat.open === 'true' && snd.on && snd.vol === '30' && sameStore(final, seed) && noted;
+    report('9. A cold start from the 0.6.0 autosave and preferences restores the same map and the same preferences, and writes only the note about the kept copy', ok, { noted, untouched, offered, blankOn, mapSame: same(restored.map, want), clean: restored.clean, afterContinueSame: sameStore(afterContinue, seed), cat, snd, finalSame: sameStore(final, seed) });
     await page.screenshot({ path: 'e2e/out/seams-9-cold-start.png' });
   });
 

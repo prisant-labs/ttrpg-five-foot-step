@@ -6,6 +6,8 @@ import { Render2D } from "./render2d";
 import { Bus, Editor, TOOLS } from "./editor";
 import { IO } from "./io";
 import { Raycaster } from "./raycaster";
+import { Keeper } from "./earlier-maps";
+import { openEarlierMaps } from "./earlier-dialog";
 import { platform } from "../platform/index";
 import type { PrefKey } from "../platform/types";
 import type { Category, CatalogEntry, Cell, Density, DoorState, EdgeType, ObjectProps, Edge, EraseMode, GenOptions, GridMap, HazardLevel, Level, LinkParams, MapObject, Prebuilt, PrebuiltDef, Setting } from "../core/types";
@@ -20,7 +22,7 @@ interface UISelf extends UIApi {
 interface CreatureHandoff { picture: string; w: number | undefined; height: number; lift: number }
 // Every element this file looks up by a fixed id, with the tag index.html gives it. Other ids (built here, or looked up through a variable) are plain HTMLElement.
 interface PageIds {
-  app: HTMLDivElement; btnAddLevel: HTMLButtonElement; btnFile: HTMLButtonElement; btnHelp: HTMLButtonElement; btnLeft: HTMLButtonElement; btnLevel: HTMLButtonElement;
+  app: HTMLDivElement; btnAddLevel: HTMLButtonElement; btnEarlier: HTMLButtonElement; btnFile: HTMLButtonElement; btnHelp: HTMLButtonElement; btnLeft: HTMLButtonElement; btnLevel: HTMLButtonElement;
   btnLevelElev: HTMLElement; btnLevelName: HTMLElement; btnMapMenu: HTMLButtonElement; btnPrefs: HTMLButtonElement; btnRedo: HTMLButtonElement; btnSave: HTMLButtonElement;
   btnSettingPart: HTMLButtonElement; btnShare: HTMLButtonElement; btnStyle: HTMLButtonElement; btnUndo: HTMLButtonElement; btnView2d: HTMLButtonElement;
   btnView3d: HTMLButtonElement; btnViewFp: HTMLButtonElement; catalog: HTMLDivElement; catalogCount: HTMLSpanElement; catalogSearch: HTMLInputElement;
@@ -1292,6 +1294,20 @@ const UI: UISelf = (() => {
     const n = names.slice(0, 4).map((x) => { x = x.toLowerCase(); return /(water|gas|ice|fire|lava|quicksand|brambles|rocks)$/.test(x) ? x : x + "s"; });
     return n.length < 2 ? n.join("") : n.slice(0, -1).join(", ") + " and " + n[n.length - 1];
   }
+  /** The earlier maps this browser keeps (earlier-dialog.ts). back: what its Back button reopens. */
+  function openEarlier(back?: () => void, replaceAnyway?: boolean) {
+    openEarlierMaps({ h, openModal, closeModal, confirmBox, toast, openMap: (id) => IO.openEarlier(id, replaceAnyway) }, S().styleId, { back });
+  }
+  /** Show the two ways to the earlier maps only while there is something to list. */
+  function showEarlier() {
+    $("btnEarlier").hidden = !Keeper.any();
+    const inPicker = document.getElementById("new-earlier"); if (inPicker) inPicker.hidden = !Keeper.any();
+  }
+  /** The New map dialog's line about the open map. It may only promise what is true. */
+  function replaceNote(): string {
+    const fate = IO.openMapFate();
+    return "This replaces the map you have open" + (fate === "kept" ? ". Yours stays in this browser: to go back to it, choose File, then Earlier maps." : fate === "unchanged" ? ", which you have not changed." : ". Save it first if you want to keep it.");
+  }
   function openNewMap(firstRun?: boolean, replaceAnyway?: boolean) {
     // Everything in this dialog replaces the open map. Ask before it opens, not on Create, so an answer never throws away what was typed in it.
     if (!firstRun && !replaceAnyway && !IO.flushAutosave()) { askToReplace("A new map", "New map anyway", () => openNewMap(false, true)); return; }
@@ -1370,11 +1386,11 @@ const UI: UISelf = (() => {
         if (!Generators.hasGenerator(chosen)) { noStarter(chosen, " Choose Blank canvas to start from an empty grid."); return; }
         const sd = seed.value.trim() || String(Math.floor(Math.random() * 1e6));
         const opts = { levels: Generators.defaultLevels(chosen), width: w, height: hh, density: density.value as Density, hazards: hazards.value as HazardLevel };
-        Editor.setMap(Generators.newMap(chosen, sd, opts, nm));
+        Editor.setMap(Generators.newMap(chosen, sd, opts, nm)); IO.mapArrived("starter");
         rememberGen(Object.assign({ settingId: chosen, seed: sd }, opts));
         toast("Generated a " + getSetting(chosen).name.toLowerCase() + " starter layout from seed “" + sd + "”. Everything is editable.");
       } else {
-        Editor.setMap(makeMap({ name: nm, settingId: chosen, width: w, height: hh }));
+        Editor.setMap(makeMap({ name: nm, settingId: chosen, width: w, height: hh })); IO.mapArrived("blank");
         toast("New blank " + getSetting(chosen).name.toLowerCase() + " map, " + w + " x " + hh + " cells. Try the Room tool (M) to start.");
       }
       if (styleTouched) { Editor.setOption("styleId", previewStyle); store.set("style", previewStyle); }
@@ -1382,7 +1398,7 @@ const UI: UISelf = (() => {
     }
     const auto = IO.peekAutosave();
     const sample = h("select", { id: "new-sample", "aria-label": "Open a sample map" }, [h("option", { value: "", text: "Open a sample map…" })].concat(Generators.SAMPLES.map((sm) => h("option", { value: sm.id, text: sm.name + " (" + sm.blurb + ")" }))));
-    sample.onchange = () => { const sm = Generators.SAMPLES.find((x) => x.id === sample.value); if (!sm) return; Editor.setMap(Generators.sample(sm.id)); IO.markClean("Sample map"); closeModal(); toast(sm.name + ": " + sm.blurb + ". Press Tab on the map to walk it."); };
+    sample.onchange = () => { const sm = Generators.SAMPLES.find((x) => x.id === sample.value); if (!sm) return; Editor.setMap(Generators.sample(sm.id)); IO.mapArrived("sample"); IO.markClean("Sample map"); closeModal(); toast(sm.name + ": " + sm.blurb + ". Press Tab on the map to walk it."); };
     // Each category is a panel with a colour tab; the index above the list jumps to one and lights
     // the one in view. The last categories cannot scroll to the top, so a click pins its button
     // until the list is scrolled by hand.
@@ -1416,7 +1432,7 @@ const UI: UISelf = (() => {
         h("div", {},
           h("h1", { text: "Pick a setting" }),
           h("p", { text: "Each setting brings its own floors, walls, objects and first-person look. Double-click a setting to start, or choose one and adjust the options on the right." }),
-          firstRun ? null : h("p", { class: "picker-warn", text: "This replaces the map you have open. Save it first if you want to keep it." }))),
+          firstRun ? null : h("p", { class: "picker-warn", text: replaceNote() }))),
       h("div", { class: "picker-body" },
         h("div", { class: "picker-main" }, index, list),
         h("aside", { class: "picker-side" },
@@ -1434,9 +1450,11 @@ const UI: UISelf = (() => {
             h("span", { class: "set-group", text: "Or open" }),
             auto ? btn("Continue “" + auto.name + "”", () => { closeModal(); IO.restoreAutosave(); }) : null,
             sample,
-            btn("Load a file", () => { closeModal(); IO.pickFile(replaceAnyway); })))),
+            h("div", { class: "picker-pair" }, h("button", { class: "btn", type: "button", id: "new-earlier", hidden: !Keeper.any(), text: "Earlier maps…", title: "The maps you worked on before, as pictures", onclick: () => openEarlier(() => openNewMap(firstRun, replaceAnyway), replaceAnyway) }),
+              btn("Load a file", () => { closeModal(); IO.pickFile(replaceAnyway); }))))),
     ], null, "picker");
     spy();
+    void Keeper.refresh(); // another tab may have kept a map since
   }
   const SHORTCUTS: [string, string][] = [
     ["Select", "V"], ["Measure a distance (Shift+drag for a radius)", "T"], ["Erase: click one thing, drag an area", "X"], ["Brush (paint floor)", "B"], ["Room (floor + walls)", "M"], ["Wall", "W"], ["Door", "D"], ["Object", "O"], ["Prebuilt room or scene", "P"],
@@ -1703,15 +1721,17 @@ const UI: UISelf = (() => {
   function openImage(title: string, message: string, url: string) {
     openModal([h("h1", { text: title }), h("p", { text: message }), h("img", { src: url, alt: "Exported map", style: "max-width:100%;border:1px solid var(--line)" }), h("div", { class: "foot" }, h("button", { class: "btn primary", type: "button", text: "Close", "data-autofocus": true, onclick: closeModal }))]);
   }
-  /** Ask before something happens. loses: the answer yes loses work, so Cancel is the emphasised button and the keyboard starts on it: a held Enter cannot accept the loss. */
-  function confirmBox(title: string, message: string, yes: string, onYes: () => void, loses?: boolean) {
-    const go = btn(yes, () => { closeModal(); onYes(); }, loses ? null : "primary"), cancel = btn("Cancel", closeModal, loses ? "primary" : null);
+  /** Ask before something happens. loses: the answer yes loses work, so Cancel is the emphasised button and the keyboard starts on it: a held Enter cannot accept the loss.
+      onNo runs after any other way out, unless another dialog has taken this one's place. */
+  function confirmBox(title: string, message: string, yes: string, onYes: () => void, loses?: boolean, onNo?: () => void) {
+    let said = false;
+    const go = btn(yes, () => { said = true; closeModal(); onYes(); }, loses ? null : "primary"), cancel = btn("Cancel", closeModal, loses ? "primary" : null);
     (loses ? cancel : go).setAttribute("data-autofocus", "true");
-    openModal([h("h1", { text: title }), h("p", { text: message }), h("div", { class: "foot" }, cancel, go)]);
+    openModal([h("h1", { text: title }), h("p", { text: message }), h("div", { class: "foot" }, cancel, go)], onNo && (() => { if (!said) setTimeout(() => { if (!modalOpen()) onNo(); }, 0); }));
   }
   /** Ask before something replaces a map the browser could not keep. The editor cannot know what is in the DM's files, so the text says what is lost if it is not in one. */
   function askToReplace(what: string, yes: string, onYes: () => void) {
-    confirmBox("Go on without keeping your map?", what + " replaces the map you have open, and this browser could not keep a copy of yours. You lose anything you have not saved to a file. To keep it, choose Cancel, save your map, then try again.", yes, onYes, true);
+    confirmBox("Go on without keeping your map?", what + " replaces the map you have open, and this browser could not keep a copy of yours. You lose anything you have not saved to a file. To keep it, choose Cancel, save your map, then try again.", yes, () => { IO.letGo(); onYes(); }, true);
   }
 
   /* ---------------- first person ---------------- */
@@ -1901,9 +1921,9 @@ const UI: UISelf = (() => {
     let data: (Partial<ClipboardPayload> & { levels?: unknown; level?: unknown; name?: unknown }) | null = null; if (text && text.trim().startsWith("{")) { try { data = JSON.parse(text); } catch (e) { data = null; } }
     if (data && data.gridwalkClipboard) { ev.preventDefault(); if (Editor.paste(data as ClipboardPayload)) toast("Pasted."); }
     else if (st.clipboard) { ev.preventDefault(); if (Editor.paste()) toast("Pasted."); }
-    else if (data && (Array.isArray(data.levels) || data.level)) { ev.preventDefault(); const load = () => { IO.loadText(text, "the pasted JSON"); };
+    else if (data && (Array.isArray(data.levels) || data.level)) { ev.preventDefault(); const load = () => { IO.loadText(text, "the pasted JSON", "pasted"); };
       if (!IO.flushAutosave()) askToReplace("The pasted map", "Load it anyway", load);
-      else confirmBox("Load the pasted map?", "The clipboard holds a map called “" + String(data.name || "Untitled") + "”. Loading it replaces the map you have open.", "Load it", load);
+      else confirmBox("Load the pasted map?", "The clipboard holds a map called “" + String(data.name || "Untitled") + "”. Loading it replaces the map you have open" + ({ kept: ". Yours stays in this browser: to go back to it, choose File, then Earlier maps.", unchanged: ", which you have not changed.", lost: "." })[IO.openMapFate()], "Load it", load);
     }
   }
 
@@ -1923,10 +1943,11 @@ const UI: UISelf = (() => {
     // The map chip: the left part opens its menu, the right part changes the setting.
     $("btnMapMenu").onclick = () => toggleMenu($("mapMenu"), $("btnMapMenu"), fillMapMenu);
     $("btnSettingPart").onclick = openSettingPicker;
-    $("btnFile").onclick = () => toggleMenu($("fileMenu"), $("btnFile"));
+    $("btnFile").onclick = () => { toggleMenu($("fileMenu"), $("btnFile")); void Keeper.refresh(); };
+    Keeper.onChange(showEarlier);
     const menuItem = (id: string, fn: () => void) => { $(id).onclick = () => { closeMenu(); fn(); }; };
     menuItem("btnRename", openRename); menuItem("btnChangeSetting", openSettingPicker); menuItem("btnNewFromSetting", () => openNewMap(false));
-    menuItem("btnNew", () => openNewMap(false)); menuItem("btnLoad", () => IO.pickFile());
+    menuItem("btnNew", () => openNewMap(false)); menuItem("btnLoad", () => IO.pickFile()); menuItem("btnEarlier", () => openEarlier());
     menuItem("btnExport", () => openExport(false)); menuItem("btnExportPlayer", () => openExport(true)); menuItem("btnStandees", openStandees);
     menuItem("btnMatSheet", openMatSheet);
     // The rail's Setting item opens and closes the setting picker, so a press on it must not close the picker first.

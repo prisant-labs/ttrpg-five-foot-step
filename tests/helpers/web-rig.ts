@@ -5,9 +5,10 @@
 // pageFilesHost() and pageMiscHost() are the page's real window, document and localStorage with spies, for the browser run
 // (e2e/editor-platform-contract.cjs) in Chromium, Firefox and WebKit.
 import type { ContractRig } from "../platform-contract";
-import type { MapFiles, Platform, StartupLinks } from "../../src/platform/types";
+import type { KeptMaps, MapFiles, Platform, StartupLinks } from "../../src/platform/types";
 import { webStorage } from "../../src/platform/web-storage";
 import { createWebFiles } from "../../src/platform/web-files";
+import { createWebKeptMaps } from "../../src/platform/web-kept-maps";
 import { createWebStartupLink, webLinks, webShare } from "../../src/platform/web-links";
 import { webApp, webBirdseyeWindow, webClipboard, webPointerLock } from "../../src/platform/web-misc";
 import { memoryRig } from "./memory-platform";
@@ -17,6 +18,9 @@ import type { WebMiscHost } from "./web-misc-rig";
 
 /** The ids of the checks the web rig runs: every check but the files checks that need a file held for start() (see FILES_CHECKS). */
 export const WEB_CHECKS = (id: string): boolean => !/^files\./.test(id) || FILES_CHECKS(id);
+
+/** The checks the web rig runs in Node, which has no IndexedDB: every check but the kept maps' (kept.*). The browser run has the real one. */
+export const WEB_NODE_CHECKS = (id: string): boolean => WEB_CHECKS(id) && !/^kept\./.test(id);
 
 /** The web adapter's rig. Each make... is given the rig's list of host calls, so a host records into the same list the checks read. */
 export function webRig(
@@ -33,6 +37,11 @@ export function webRig(
     watchArrivals: (watcher) => current.watchArrivals(watcher),
     takeHeld: () => current.takeHeld(),
   };
+  // A database of its own for each check, because a reset is synchronous and emptying a database is not. The browser context goes away with them.
+  let run = 0;
+  const freshKept = () => createWebKeptMaps("contract-kept-maps-" + (++run));
+  let kept: KeptMaps = freshKept();
+  const keptPart: KeptMaps = { list: () => kept.list(), get: (id) => kept.get(id), put: (draft, rev) => kept.put(draft, rev), remove: (id, rev) => kept.remove(id, rev) };
   /** A fresh start-up link part that has begun, as the editor's start() begins it: it reads the address bar and listens from here on. */
   const freshLink = () => { const link = createWebStartupLink(); link.pending(); return link; };
   let link = freshLink();
@@ -43,6 +52,8 @@ export function webRig(
     app: webApp,
     prefs: webStorage.prefs,
     autosave: webStorage.autosave,
+    autosaveMark: webStorage.autosaveMark,
+    keptMaps: keptPart,
     files: filesPart,
     birdseye: { ...webStorage.birdseye, ...webBirdseyeWindow },
     clipboard: webClipboard,
@@ -67,6 +78,6 @@ export function webRig(
     readHandoffInOpenedWindow: async () => misc.readInOpenedWindow(webStorage.birdseye.handoff.key),
     async writeElsewhere(key, value) { host.put(key, value); host.fire(key, host.area); },
     async clearElsewhere() { host.clear(); host.fire(null, host.area); },
-    reset() { host.setFull(false); host.clear(); base.reset(); files.reset(); misc.reset(); current = createWebFiles(); newLink(); },
+    reset() { host.setFull(false); host.clear(); base.reset(); files.reset(); misc.reset(); current = createWebFiles(); kept = freshKept(); newLink(); },
   };
 }

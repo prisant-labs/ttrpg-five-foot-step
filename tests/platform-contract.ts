@@ -10,7 +10,7 @@
 // backing storage full, refusals (a pop-up blocker, a denied clipboard, a blocked download), the next file the picker returns, and pushes
 // from outside (another window writing storage, a dropped file, a link arriving). docs/TESTING.md ("The platform contract") says what runs when.
 import type {
-  FileArrivals, LibraryPutResult, LibraryRecord, OpenedFile, Platform, PrefKey, SaveOutcome, SaveRequest, SignInCallback, StorageKey,
+  FileArrivals, KeptMap, KeptMapDraft, KeptMapInfo, KeptPutResult, LibraryPutResult, LibraryRecord, OpenedFile, Platform, PrefKey, SaveOutcome, SaveRequest, SignInCallback, StorageKey,
 } from "../src/platform/types";
 
 // The shape of the interface, checked by tsc (npm run typecheck). Each row of the capability table is the member named here, and the type
@@ -20,13 +20,20 @@ type Same<A, B> = (<T>() => T extends A ? 1 : 2) extends (<T>() => T extends B ?
 type Holds<T extends true> = T;
 type Stop = () => void;
 type InterfaceShape = [
-  Holds<Same<keyof Platform, "app" | "prefs" | "autosave" | "files" | "birdseye" | "clipboard" | "share" | "startupLink" | "links" | "pointerLock" | "library" | "signIn">>,
+  Holds<Same<keyof Platform, "app" | "prefs" | "autosave" | "autosaveMark" | "keptMaps" | "files" | "birdseye" | "clipboard" | "share" | "startupLink" | "links" | "pointerLock" | "library" | "signIn">>,
   Holds<Same<Platform["app"], { readonly version: string; readonly target: "web" | "desktop"; online(): boolean; onOnlineChange(handler: (online: boolean) => void): Stop }>>,
   Holds<Same<Platform["prefs"], {
     get(key: PrefKey): string | null; set(key: PrefKey, value: string): void; remove(key: PrefKey): void;
     onChangedElsewhere(handler: (key: PrefKey | null) => void): Stop;
   }>>,
   Holds<Same<Platform["autosave"], { readonly key: StorageKey; read(): string | null; write(text: string): void }>>,
+  Holds<Same<Platform["autosaveMark"], { readonly key: StorageKey; read(): string | null; write(text: string): void }>>,
+  Holds<Same<Platform["keptMaps"], {
+    list(): Promise<KeptMapInfo[]>; get(id: string): Promise<KeptMap | null>;
+    put(draft: KeptMapDraft, expectRev: number | null): Promise<KeptPutResult>; remove(id: string, expectRev?: number): Promise<boolean>;
+  }>>,
+  Holds<Same<KeptMap, { id: string; name: string; settingId: string; rev: number; changedAt: number; untouched: boolean; doc: string }>>,
+  Holds<Same<KeptPutResult, { id: string; rev: number; copied: boolean }>>,
   Holds<Same<Platform["files"], {
     open(): Promise<OpenedFile | null>; save(request: SaveRequest): Promise<SaveOutcome>;
     watchArrivals(watcher: FileArrivals): Stop; takeHeld(): OpenedFile | null;
@@ -71,6 +78,8 @@ export interface ContractRig {
   readonly remembersPlaces: boolean;
   /** True where the adapter implements the accounts plan's members (proposed): library and signIn. False for every Run 1 adapter. */
   readonly accounts: boolean;
+  /** False where the backing storage cannot fill up (the desktop stub keeps values in memory). */
+  readonly fillsUp: boolean;
   /** Host calls in the order the adapter made them. */
   readonly calls: HostCall[];
   /** While true, every write to the backing storage fails the way a full disk does (an error named QuotaExceededError). */
@@ -135,6 +144,17 @@ const mapRequest = (extra: Partial<SaveRequest> = {}): SaveRequest => ({ suggest
 const pngRequest = (extra: Partial<SaveRequest> = {}): SaveRequest => ({ suggestedName: "keep-level-1-50px.png", mime: "image/png", data: new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]), ...extra });
 const prompts = (rig: ContractRig) => callsOf(rig, "save-prompt").length;
 
+const keptDraft = (extra: Partial<KeptMapDraft> = {}): KeptMapDraft => ({ id: "a", name: "Keep", settingId: "castle", doc: "{\"levels\":[1]}", changedAt: 1000, untouched: false, ...extra });
+/** Run fn, whose promise must reject; give back what it rejected with. A throw inside the call is a failure: the caller only watches the promise. */
+async function rejectedBy(fn: () => Promise<unknown>, what: string): Promise<unknown> {
+  let p: Promise<unknown>;
+  try { p = fn(); } catch (e) { return fail(what + " threw inside the call; it must return a promise that rejects"); }
+  expect(isThenable(p), what + " must return a promise");
+  let gave: unknown;
+  try { gave = await within(p, 5000, what); } catch (e) { return e; }
+  return fail(what + " resolved with " + json(gave) + "; a failure must reject, never be swallowed");
+}
+
 const DROP = { name: "dropped.battlemap.json", text: "{\"name\":\"Dropped\"}" };
 
 export const CHECKS: ContractCheck[] = [
@@ -185,6 +205,79 @@ export const CHECKS: ContractCheck[] = [
       rig.setStorageFull(false);
       expect(isQuota(e), "autosave.write threw " + json((e as { name?: unknown })?.name) + ", not QuotaExceededError");
       expect(a.read() === "old", "the old autosave must survive the failed write, got " + json(a.read()));
+    },
+  },
+  {
+    id: "autosave.mark", row: "Autosave slot", title: "the note beside the autosave slot is gridwalk.autosave.kept.v1, is synchronous, throws on a full disk, and reaches no preference subscriber",
+    async run(rig) {
+      const m = rig.platform.autosaveMark;
+      expect(m.key === "gridwalk.autosave.kept.v1", "the key is " + json(m.key));
+      expect(m.read() === null, "an empty note must read as null");
+      m.write("one");
+      expect(m.read() === "one" && rig.platform.autosave.read() === null, "the note must read back, and leave the slot alone");
+      const heard: unknown[] = [], stop = rig.platform.prefs.onChangedElsewhere((k) => { heard.push(k); });
+      await rig.writeElsewhere("gridwalk.autosave.kept.v1", "two");
+      stop();
+      expect(heard.length === 0, "a change of the note reached the preference subscriber (heard " + json(heard) + ")");
+      if (!rig.fillsUp) return;
+      rig.setStorageFull(true);
+      const e = thrownBy(() => m.write("three"), "autosaveMark.write on a full disk");
+      rig.setStorageFull(false);
+      expect(isQuota(e), "autosaveMark.write threw " + json((e as { name?: unknown })?.name));
+    },
+  },
+
+  /* ---------------- kept maps: promises, and a save whose starting revision is gone becomes a copy */
+  {
+    id: "kept.roundtrip", row: "Earlier maps", title: "put, get, list and remove a kept map; the list is newest first and carries no map text",
+    async run(rig) {
+      const k = rig.platform.keptMaps;
+      expect(json(await k.list()) === "[]", "an empty store must list nothing");
+      expect(await k.get("a") === null, "an unknown id must give null");
+      const one = await k.put(keptDraft(), null), two = await k.put(keptDraft({ id: "b", name: "Newer", changedAt: 2000, untouched: true, doc: "{\"levels\":[2]}" }), null);
+      expect(one.id === "a" && one.rev === 1 && !one.copied && two.id === "b", "the first saves gave " + json([one, two]));
+      const again = await k.put(keptDraft({ doc: "{\"levels\":[3]}", changedAt: 1500 }), one.rev);
+      expect(again.id === "a" && again.rev === 2 && !again.copied, "a save from the stored revision gave " + json(again));
+      const got = await k.get("a");
+      expect(!!got && got.doc === "{\"levels\":[3]}" && got.rev === 2 && got.name === "Keep" && got.settingId === "castle" && got.changedAt === 1500 && got.untouched === false, "get gave " + json(got));
+      const list = await k.list();
+      expect(json(list.map((m) => m.id)) === "[\"b\",\"a\"]", "the list must be newest first, got " + json(list.map((m) => m.id)));
+      expect(list.every((m) => !("doc" in m)) && list[0].untouched === true, "the list must carry no map text, got " + json(list));
+      expect(await k.remove("a", 1) === false && !!(await k.get("a")), "a removal that names an old revision must remove nothing");
+      expect(await k.remove("a") === true && await k.get("a") === null && await k.remove("a") === false, "remove must delete the map, once");
+      expect((await k.list()).length === 1, "removing one map must leave the other");
+    },
+  },
+  {
+    id: "kept.gone-revision", row: "Earlier maps", title: "a save whose starting revision is gone becomes a copy and overwrites nothing; the same text again writes nothing",
+    async run(rig) {
+      const k = rig.platform.keptMaps;
+      await k.put(keptDraft(), null); await k.put(keptDraft({ doc: "theirs" }), 1);
+      const mine = await k.put(keptDraft({ doc: "mine" }), 1);
+      expect(mine.copied && mine.id !== "a" && mine.rev === 1, "a save from revision 1 of a map at revision 2 gave " + json(mine));
+      expect((await k.get("a"))?.doc === "theirs", "the other window's version was overwritten: " + json(await k.get("a")));
+      expect((await k.get(mine.id))?.doc === "mine", "the copy holds " + json(await k.get(mine.id)));
+      const fresh = await k.put(keptDraft({ doc: "new" }), null);
+      expect(fresh.copied && fresh.id !== "a", "a first save under an id that is taken gave " + json(fresh));
+      const same = await k.put(keptDraft({ doc: "theirs", changedAt: 9000 }), null);
+      expect(!same.copied && same.id === "a" && same.rev === 2 && (await k.get("a"))?.changedAt === 1000, "the same text again gave " + json(same) + "; it must write nothing");
+      await k.remove("a");
+      const back = await k.put(keptDraft({ doc: "after removal" }), 2);
+      expect(back.copied && back.id !== "a", "a save of a removed map gave " + json(back));
+    },
+  },
+  {
+    id: "kept.full-rejects", row: "Earlier maps", title: "on a full disk, put rejects with QuotaExceededError and keeps the old text",
+    async run(rig) {
+      const k = rig.platform.keptMaps;
+      await k.put(keptDraft(), null);
+      rig.setStorageFull(true);
+      const e = await rejectedBy(() => k.put(keptDraft({ doc: "bigger" }), 1), "keptMaps.put on a full disk");
+      rig.setStorageFull(false);
+      expect(isQuota(e), "keptMaps.put rejected with " + json((e as { name?: unknown })?.name) + ", not QuotaExceededError");
+      const got = await k.get("a");
+      expect(!!got && got.doc === "{\"levels\":[1]}" && got.rev === 1, "the old text must survive the failed save, got " + json(got));
+      expect((await k.put(keptDraft({ doc: "bigger" }), 1)).rev === 2, "a save must work again once there is room");
     },
   },
   {

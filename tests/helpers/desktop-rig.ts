@@ -11,6 +11,7 @@ import { memoryRig } from "./memory-platform";
 export const DESKTOP_SKIPPED: Record<string, string> = {
   "prefs.full-throws": "the stub keeps values in memory, which is never full",
   "autosave.full-throws": "the stub keeps values in memory, which is never full",
+  "kept.full-rejects": "the stub keeps values in memory, which is never full",
   "handoff.full-throws": "the stub keeps values in memory, which is never full",
   "prefs.changed-elsewhere": "the stub is one window, so no other window can write",
   "handoff.changed-elsewhere": "the stub is one window, so no other window can write",
@@ -45,6 +46,8 @@ export function desktopRig(name = "desktop stub"): ContractRig {
     app: { version: current.app.version, target: current.app.target, online: () => current.app.online(), onOnlineChange: (h) => current.app.onOnlineChange(h) },
     prefs: { get: (k) => current.prefs.get(k), set: (k, v) => current.prefs.set(k, v), remove: (k) => current.prefs.remove(k), onChangedElsewhere: (h) => current.prefs.onChangedElsewhere(h) },
     autosave: { get key() { return current.autosave.key; }, read: () => current.autosave.read(), write: (t) => current.autosave.write(t) },
+    autosaveMark: { get key() { return current.autosaveMark.key; }, read: () => current.autosaveMark.read(), write: (t) => current.autosaveMark.write(t) },
+    keptMaps: { list: () => current.keptMaps.list(), get: (id) => current.keptMaps.get(id), put: (d, r) => current.keptMaps.put(d, r), remove: (id, r) => current.keptMaps.remove(id, r) },
     files: { open: () => current.files.open(), save: (r) => current.files.save(r), watchArrivals: (w) => current.files.watchArrivals(w), takeHeld: () => current.files.takeHeld() },
     birdseye: {
       handoff: { get key() { return current.birdseye.handoff.key; }, read: () => current.birdseye.handoff.read(), write: (t) => current.birdseye.handoff.write(t), onChangedElsewhere: (h) => current.birdseye.handoff.onChangedElsewhere(h) },
@@ -59,5 +62,5 @@ export function desktopRig(name = "desktop stub"): ContractRig {
     links: { openExternal: (u) => current.links.openExternal(u) },
     pointerLock: { get supported() { return current.pointerLock.supported; } },
   };
-  return { ...base, name, platform, remembersPlaces: false, reset() { base.reset(); current = createDesktopStub(); } };
+  return { ...base, name, platform, remembersPlaces: false, fillsUp: false, reset() { base.reset(); current = createDesktopStub(); } };
 }

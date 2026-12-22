@@ -20,11 +20,12 @@ import { PAGE_RIGS } from "./helpers/platform-contract-page";
 import { STORAGE_CHECKS, nodeHost } from "./helpers/web-storage-rig";
 import { FILES_CHECKS, nodeFilesHost } from "./helpers/web-files-rig";
 import { nodeMiscHost } from "./helpers/web-misc-rig";
-import { WEB_CHECKS, webRig } from "./helpers/web-rig";
+import { WEB_CHECKS, WEB_NODE_CHECKS, webRig } from "./helpers/web-rig";
 import { DESKTOP_CHECKS, DESKTOP_SKIPPED, desktopRig } from "./helpers/desktop-rig";
 import { DESKTOP_STUB_MARKER, createDesktopStub } from "../src/platform/desktop";
 import { webStorage } from "../src/platform/web-storage";
 import { createWebFiles } from "../src/platform/web-files";
+import { createWebKeptMaps } from "../src/platform/web-kept-maps";
 import { createWebStartupLink, webLinks, webShare } from "../src/platform/web-links";
 import { webApp, webBirdseyeWindow, webClipboard, webPointerLock } from "../src/platform/web-misc";
 import { linkKeys, routeStartupLink, type LinkClaimant } from "../src/platform/startup-link";
@@ -45,7 +46,7 @@ const NODE_RIGS: Record<string, () => ContractRig> = {
   desktop: () => desktopRig(),
 };
 /** The checks a rig runs: the web adapter runs every check but the three held-file checks of a desktop idea (WEB_CHECKS). */
-const RUNS: Record<string, (id: string) => boolean> = { web: WEB_CHECKS, desktop: DESKTOP_CHECKS };
+const RUNS: Record<string, (id: string) => boolean> = { web: WEB_NODE_CHECKS, desktop: DESKTOP_CHECKS };
 
 async function runOne(rig: ContractRig, id: string) {
   const [r] = await runContract(rig, (x) => x === id);
@@ -72,8 +73,9 @@ describe("the platform contract", () => {
       expect(failed, JSON.stringify(failed)).toEqual([]);
     }
   });
-  it("the web rig runs seven storage checks, eight files checks, and every other check of the contract", () => {
-    expect(CHECKS.filter((c) => STORAGE_CHECKS(c.id)).map((c) => c.id)).toEqual(["prefs.roundtrip", "prefs.full-throws", "autosave.roundtrip", "autosave.full-throws", "prefs.changed-elsewhere", "handoff.full-throws", "handoff.changed-elsewhere"]);
+  it("the web rig runs eight storage checks, eight files checks, and every other check of the contract", () => {
+    expect(CHECKS.filter((c) => STORAGE_CHECKS(c.id)).map((c) => c.id)).toEqual(["prefs.roundtrip", "prefs.full-throws", "autosave.roundtrip", "autosave.full-throws", "autosave.mark", "prefs.changed-elsewhere", "handoff.full-throws", "handoff.changed-elsewhere"]);
+    expect(CHECKS.filter((c) => WEB_CHECKS(c.id) && !WEB_NODE_CHECKS(c.id)).map((c) => c.id)).toEqual(["kept.roundtrip", "kept.gone-revision", "kept.full-rejects"]); // the browser run has these
     // The two held-file checks are left out: a file held for start() ("Open with") is a desktop idea. The web part's drop watcher is tested below.
     expect(CHECKS.filter((c) => FILES_CHECKS(c.id)).map((c) => c.id)).toEqual(["files.open-starts-picker", "files.open-cancel", "files.save-starts-download", "files.save-png-bytes", "files.save-blocked", "files.save-handle", "files.save-png-no-handle", "files.save-overlap"]);
     expect(CHECKS.filter((c) => WEB_CHECKS(c.id)).length).toBe(CHECKS.length - 2);
@@ -83,7 +85,7 @@ describe("the platform contract", () => {
   it("the desktop stub rig (L4) runs the checks that need no host, and every skipped check names a real check and a reason", () => {
     const ids = new Set(CHECKS.map((c) => c.id));
     for (const [id, why] of Object.entries(DESKTOP_SKIPPED)) { expect(ids.has(id), id).toBe(true); expect(why.length, id).toBeGreaterThan(10); }
-    expect(CHECKS.filter((c) => DESKTOP_CHECKS(c.id)).map((c) => c.id)).toEqual(["prefs.roundtrip", "autosave.roundtrip", "files.open-cancel", "birdseye.open-window-refused", "clipboard.refused",
+    expect(CHECKS.filter((c) => DESKTOP_CHECKS(c.id)).map((c) => c.id)).toEqual(["prefs.roundtrip", "autosave.roundtrip", "autosave.mark", "kept.roundtrip", "kept.gone-revision", "files.open-cancel", "birdseye.open-window-refused", "clipboard.refused",
       "share.base", "links.external-refused", "pointer-lock.flag", "app.facts", "accounts.members"]);
     expect(Object.keys(DESKTOP_SKIPPED).length + CHECKS.filter((c) => DESKTOP_CHECKS(c.id)).length).toBe(CHECKS.length);
   });
@@ -103,7 +105,7 @@ describe("the platform contract", () => {
   });
   it("covers every row of the capability table", () => {
     const rows = new Set(CHECKS.flatMap((c) => c.row.split(", ")));
-    for (const row of ["Preferences", "Autosave slot", "Map library", "Open a map file", "Save a map file", "Export a PNG", "Open Bird's-eye", "Clipboard",
+    for (const row of ["Preferences", "Autosave slot", "Earlier maps", "Map library", "Open a map file", "Save a map file", "Export a PNG", "Open Bird's-eye", "Clipboard",
       "Public address for share links", "Start-up link", "Sign-in", "Open an outside link", "Pointer lock in Walk", "App facts"]) expect(rows.has(row), row).toBe(true);
     expect(new Set(CHECKS.map((c) => c.id)).size).toBe(CHECKS.length);
   });
@@ -136,6 +138,13 @@ describe("the web adapter's storage part (src/platform/web-storage.ts)", () => {
     const stop = fresh.webStorage.prefs.onChangedElsewhere(() => { throw new Error("must not be called"); });
     host.fire("gridwalk.style", host.area); // no window.localStorage to compare with: nothing is ours
     stop();
+  });
+  it("a missing or blocked IndexedDB rejects each call of the kept maps, and nothing is opened at import", async () => {
+    const host = nodeHost(); host.install(); // no indexedDB in this window
+    const missing = createWebKeptMaps();
+    for (const call of [() => missing.list(), () => missing.get("a"), () => missing.remove("a")]) await expect(call()).rejects.toThrow();
+    Object.defineProperty(host.win, "indexedDB", { get() { throw new Error("blocked"); } });
+    await expect(createWebKeptMaps().list()).rejects.toThrow("blocked");
   });
   it("keys and encodings are the ones the editor wrote before: the slots keep their keys, text goes in and out unchanged", () => {
     const host = nodeHost(); host.install();
@@ -174,6 +183,15 @@ const DEFECTS: { name: string; check: string; detail: RegExp; edit: (p: Platform
     edit: (p) => ({ files: { ...p.files, open: () => later(() => p.files.open()) } }) },
   { name: "save awaits before the download", check: "files.save-starts-download", detail: /download had not started/,
     edit: (p) => ({ files: { ...p.files, save: (r) => later(() => p.files.save(r)) } }) },
+  /* the kept maps */
+  { name: "a save of a kept map swallows a full disk", check: "kept.full-rejects", detail: /never be swallowed/,
+    edit: (p) => ({ keptMaps: { ...p.keptMaps, put: (d, r) => p.keptMaps.put(d, r).catch(() => ({ id: d.id, rev: r ?? 1, copied: false })) } }) },
+  { name: "a save from an old revision overwrites the other window's version", check: "kept.gone-revision", detail: /gave|overwritten/,
+    edit: (p) => ({ keptMaps: { ...p.keptMaps, put: async (d, r) => p.keptMaps.put(d, (await p.keptMaps.get(d.id))?.rev ?? r) } }) },
+  { name: "a removal ignores the revision it names", check: "kept.roundtrip", detail: /must remove nothing/,
+    edit: (p) => ({ keptMaps: { ...p.keptMaps, remove: (id) => p.keptMaps.remove(id) } }) },
+  { name: "the note beside the autosave goes into the autosave slot", check: "autosave.mark", detail: /leave the slot alone/,
+    edit: (p) => ({ autosaveMark: { key: "gridwalk.autosave.kept.v1", read: () => p.autosave.read(), write: (t) => p.autosave.write(t) } }) },
   /* A4, A8: a held file */
   { name: "takeHeld loses the held file", check: "files.held-take", detail: /two watchers registered back to back must not lose it|takeHeld\(\) gave null/,
     edit: (p) => ({ files: { ...p.files, takeHeld: () => null } }) },
@@ -601,6 +619,7 @@ const FROZEN_KEYS = [
   "gridwalk.",
   "gridwalk.ambience",
   "gridwalk.ambienceVolume",
+  "gridwalk.autosave.kept.v1", // which kept map the autosave belongs to (the lost-map fix)
   "gridwalk.autosave.v1",
   "gridwalk.b3d.",
   "gridwalk.collapsed",

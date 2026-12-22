@@ -65,6 +65,41 @@ export interface WatchedSlot extends SyncSlot {
   onChangedElsewhere(handler: () => void): Unsubscribe;
 }
 
+/* ---------------------------------------------------------------- kept maps: the maps the DM had open before this one */
+
+/** What the list of kept maps shows about one map. */
+export interface KeptMapInfo {
+  id: string;
+  name: string;
+  settingId: string;
+  /** Rises with every save of this map. */
+  rev: number;
+  /** When the map was last changed, in milliseconds since 1970. For an untouched map: when it arrived. */
+  changedAt: number;
+  /** True for a generated, linked or pasted map nobody has edited yet. Only these are ever removed without the DM asking. */
+  untouched: boolean;
+}
+/** A kept map with its text: the JSON the editor saves. The store never looks inside it. */
+export interface KeptMap extends KeptMapInfo { doc: string }
+export type KeptMapDraft = Omit<KeptMap, "rev">;
+/** Where a save went. copied: the revision it started from was gone, so it became a new map with this id and nothing was overwritten. */
+export interface KeptPutResult { id: string; rev: number; copied: boolean }
+
+/**
+ * The maps this browser keeps besides the open one. Web: IndexedDB. Desktop stub: memory. Every method returns a promise, and rejects when the store is
+ * missing, blocked or full (name "QuotaExceededError"); an adapter swallows nothing. A resolved put is on disk.
+ * This is not the "library" member below: that one belongs to the accounts plan, which is not approved.
+ */
+export interface KeptMaps {
+  /** Every kept map without its text, newest first. */
+  list(): Promise<KeptMapInfo[]>;
+  get(id: string): Promise<KeptMap | null>;
+  /** expectRev is the revision the caller started from, or null for a map that was never kept (src/platform/kept-rule.ts). */
+  put(draft: KeptMapDraft, expectRev: number | null): Promise<KeptPutResult>;
+  /** Delete a map for good. With expectRev, only while it is still at that revision. Resolves true when it deleted something. */
+  remove(id: string, expectRev?: number): Promise<boolean>;
+}
+
 /* ---------------------------------------------------------------- files: Open, Save, PNG export, drag and drop */
 
 /**
@@ -275,6 +310,10 @@ export interface Platform {
   readonly prefs: SyncStore<PrefKey>;
   /** The autosave slot: gridwalk.autosave.v1, synchronous. */
   readonly autosave: SyncSlot;
+  /** Beside the slot: which kept map the slot's text belongs to (gridwalk.autosave.kept.v1). Synchronous, with the slot's throw rules. */
+  readonly autosaveMark: SyncSlot;
+  /** The maps kept besides the open one. */
+  readonly keptMaps: KeptMaps;
   /** Open a map file, save a map file, export a PNG, drag and drop. */
   readonly files: MapFiles;
   /** Open Bird's-eye: the hand-over slot and the separate window. */
