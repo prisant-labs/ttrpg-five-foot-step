@@ -27,7 +27,7 @@
     "gen-ab": "node scripts/gen-ab.mjs",
     "screenshots:accept": "node e2e/compare-screenshots.mjs --accept",
     "screenshots:fetch": "node scripts/fetch-screenshots.mjs",
-    "check": "npm run typecheck && npm test && npm run build && npm run check:size && npm run check:deps",
+    "check": "npm run typecheck && npm test && npm run build && npm run check:size && npm run check:deps && knip --reporter compact",
     "build:site": "npm run build && node scripts/build-site.mjs",
     "fingerprints:update": "vitest run tests/fingerprints.test.ts -u",
     "fingerprints-new:update": "vitest run tests/fingerprints-new.test.ts -u",

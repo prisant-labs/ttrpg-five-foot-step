@@ -1,6 +1,6 @@
 # Releasing Five Foot Step
 
-Five Foot Step is a battle map editor with a first-person walkthrough, for a tabletop game master. This document says how it gets a version number, how the changelog is written, and how a release is cut and published. It is for the owner and for agents working in this repository. It applies to the whole repository. The release notes are written mainly for the phase 1 editor, because that is the tool used at the table.
+Five Foot Step is a battle map editor with a first-person walkthrough, for a tabletop game master. This document says how it gets a version number, how the changelog is written, and how a release is cut and published. It is for the owner and for agents working in this repository. It applies to the whole repository. The release notes are written mainly for the editor, because that is the tool used at the table.
 
 A release creates a git tag and a GitHub release and republishes the public site. Each of those steps needs the owner's yes. Running `/plab-ship --release` counts as that yes for one run. Preparing a release (steps 1 to 3 below) needs no yes, so agents may prepare one and then stop.
 
@@ -119,7 +119,7 @@ flowchart TB
    - Update the comparison links at the bottom.
    - Bump the version with `npm version X.Y.Z --no-git-tag-version`. This updates `package.json` and `package-lock.json` together and creates no tag. Skip it when `package.json` already holds the new version, as it did for 0.1.0.
 3. **Check and open the pull request.**
-   - Run `npm run check`. It should end with every test passing and both builds written.
+   - Run `npm run check`. It should end with every test passing, the build written, the size and dependency checks passing and knip finding nothing unused. If the release changes first person, or follows work that touched it, also run `node scripts/fp-ab.cjs --ref <the previous release's tag or commit>` and put both commit ids it prints, and the line `60 identical, 0 different`, in the pull request. A run with no `--ref` compares `main` with the checkout, and on the release branch that can compare the editor with itself.
    - Open a pull request titled `chore(release): release vX.Y.Z`. That title is how the merge check and `/plab-ship` recognise a release.
 4. **Merge.** The merge check answers `VERDICT: ask JP` for a release pull request. The owner's yes, or `/plab-ship --release`, answers that ask and no other. If the date on the version heading is no longer today, correct it on the branch before merging.
 5. **Tag the merge commit.** Find the merge commit, then tag it and push the tag:
@@ -133,7 +133,7 @@ flowchart TB
    ```
 
    No workflow runs on a tag today.
-6. **Create the GitHub release.** Take its notes from the changelog section. The notes file goes in `_local/release-notes/`, which git ignores:
+6. **Create the GitHub release.** Take its notes from the changelog section. The release carries notes only: no file is built or attached, because the one-file copy of the editor is no longer built (the owner's answer to OD-12, the one-file copy, on 2026-12-19). The DM opens the editor from the website. The notes file goes in `_local/release-notes/`, which git ignores:
 
    ```
    awk '/^## \[X.Y.Z\]/{f=1;next} /^## \[|^\[[^]]*\]: /{f=0} f' CHANGELOG.md > _local/release-notes/notes-vX.Y.Z.md
