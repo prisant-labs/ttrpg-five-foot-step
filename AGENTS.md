@@ -39,7 +39,9 @@ Browser tests use Playwright. Either `npx playwright install chromium` once, or 
 ## Where things live
 
 ```
-src/core/model.ts        schema, floors (TERRAINS), settings (SETTINGS), migrate(); imports CATALOG
+src/core/model.ts        schema, migrate(); imports the tables below and re-exports them
+src/core/tables/terrains.ts floors (TERRAINS)
+src/core/tables/settings.ts settings (SETTINGS, SETTING_GROUPS) and the block that adds the newer ones
 src/core/tables/catalog.ts  the object catalog: CATALOG and the helpers that write its rows (entry, bb, flat, cr, door)
 src/core/library.ts      prebuilt rooms and scenes (PREFABS) and their recipe language
 src/core/history.ts      undo and redo as before/after ops
