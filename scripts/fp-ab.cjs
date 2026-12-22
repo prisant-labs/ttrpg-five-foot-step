@@ -7,7 +7,7 @@
 //   node scripts/fp-ab.cjs --candidate <path>      the baseline as usual, and the candidate is a built .html file or a build folder you name, built or not by you (nothing is rebuilt)
 //   The candidate is the Vite build of this checkout (dist/) unless --candidate names another. R1.3 F3: the one-file build is no longer built here.
 //   A baseline commit that has scripts/build-legacy.sh is built the old way (the one-file editor, in a temporary folder). A newer commit, which has no such script, is built with
-//   Vite (npm run build of that commit) in a temporary git worktree, and its dist/ is compared. The frozen commit in scripts/fp-ab.baseline has the script, so it builds as before.
+//   Vite (npm run build of that commit) in a temporary git worktree, and its dist/ is compared. A frozen commit in scripts/fp-ab.baseline that still has the script is built that way. While the file holds main, the baseline is built with Vite.
 //   add --detail high to any of them to pin High detail where Normal is pinned (Normal stays the default, and is the gate; High is recorded, not a gate)
 // Each build is copied to a temporary folder and served over HTTP with e2e/serve.cjs (start({ root })), never opened from file:, because a Vite build has
 // separate JavaScript files. The test hooks are looked for in every .html and .js file of the build, and after load the page must have a function

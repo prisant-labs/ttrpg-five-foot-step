@@ -11,9 +11,11 @@ All notable changes to this project are recorded here. The format follows [Keep 
 - New map, Open, a dropped file and a pasted map now ask before they replace unsaved changes that the browser could not autosave. The keyboard starts on Cancel, which keeps your map. Before, the map was replaced without a word and could not be brought back. While autosave works, nothing changes: New map, Open and a dropped file go ahead as before, and a pasted map keeps its usual question (#296).
 - A map whose setting this version does not know keeps its setting. The editor shows "Unknown setting", draws the map like a dungeon, and saves the setting as it was. Before, it changed the setting to Dungeon, and the next save made that permanent. This can happen when you open a map from a newer version in an older tab (#295).
 - The coral and giant clam icons on the 2D map now show a lighter edge on their branches and ridges, as the other icons do (#254).
+- The message after you open a shared link now names the right menu item for getting your previous map back: File, then Pick a setting, then Continue.
 
 ### For developers
 
+- The documentation was checked against the code before this release. The README now starts with a first map, and with how to keep, open and share one. Stale statements about the one-file copy, the retired React app and the finished modernization run are gone.
 - A new workflow, `.github/workflows/security.yml`, runs on every pull request. It fails on a committed secret (gitleaks, over the pull request's commits) and on a high-severity npm advisory (`npm audit --audit-level=high`). A third job that checks licences waits for the owner in #231.
 - `SETTING_BY_ID` has no prototype, so a setting id such as `constructor` is unknown. Before, a map with that setting passed the check, and the editor worked with a setting that had no colours, name or generator (#295).
 - A setting whose generator names no algorithm no longer crashes the New map dialog. The dialog and the Map panel say that the setting has no starter layout, a share link to it is refused with a reason, `Generators.newMap` throws a plain message, and the new `Generators.hasGenerator` answers the question first. No setting is affected today, and no generated map changes (#253).

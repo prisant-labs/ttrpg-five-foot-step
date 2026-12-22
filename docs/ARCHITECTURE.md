@@ -123,7 +123,7 @@ The reasons come from [HISTORY.md](HISTORY.md).
 
 | Number | Where | Value | Changes when |
 |---|---|---|---|
-| App version | `package.json` | 0.6.0 | A release is cut. |
+| App version | `package.json` | Read `version` in `package.json` (0.7.0 at the v0.7.0 release) | A release is cut. |
 | `SCHEMA_VERSION` | `src/core/model.ts` | 2 | The shape of saved data changes. |
 | `GENERATOR_VERSION` | `src/core/generators.ts` | 2 | An existing seed is meant to give a different map. |
 
@@ -173,7 +173,7 @@ Section 16 lists these in full. Section 17 says what is proposed and not approve
 | `prototypes/style-lab/` | The Style Lab, one self-contained page. |
 | `tests/fixtures/maps/` | The sample maps as JSON, read by `tests/core.test.ts`. |
 | `docs/` | Reference documents, plans, research and learning guides. |
-| `.github/workflows/` | `ci.yml`, `e2e.yml` and `pages.yml`. |
+| `.github/workflows/` | `ci.yml`, `e2e.yml`, `pages.yml` and `security.yml`. |
 | `_local/` | Gitignored working notes. Never committed. |
 | `dist/`, `_site/` | Build output. Gitignored. |
 
@@ -233,7 +233,7 @@ Setting data, catalog data and prebuilts are not stored in a map. A map stores i
 
 ### `src/core/model.ts` (was `01-model.js`)
 
-It exports its names on one `export` line at the bottom, and also gathers them in a `Model` object.
+It exports its names on one `export` line at the bottom. A `Model` object gathers most of them, and `window.Gridwalk.Model` is that object. Names such as `makeEdge`, `objectLayer`, `DEFAULT_SIZE` and `DOOR_VARIANTS` are on the export line only.
 
 | Group | Names |
 |---|---|
@@ -244,7 +244,7 @@ It exports its names on one `export` line at the bottom, and also gathers them i
 | Queries | `getCell`, `getEdge`, `nearestEdge`, `objectAt`, `effSize`, `objectLayer`, `levelBelow`, `locateObject` |
 | Sight and movement | `edgeBlocksSight`, `edgeBlocksMove`, `castRay` |
 | Tools' data logic | `measureSquares`, `measureFeet`, `radiusCells`, `eraseTargets`, `eraseTargetAt`, `creatureLabel` |
-| Save and load | `canonical`, `serialize`, `migrate`, `MIGRATIONS`, `roundTripOk` |
+| Save and load | `canonical`, `serialize`, `migrate`, `roundTripOk` (the `MIGRATIONS` table itself is private to `model.ts`) |
 | Player copy | `playerView` |
 | Light | `flicker`, a deterministic function with no clock and no random source |
 
@@ -259,7 +259,7 @@ Points worth knowing:
 
 ### `src/core/library.ts` (was `01b-library.js`)
 
-A prebuilt is one line of a small recipe language. Steps are separated by `;`.
+A prebuilt is one line of a small recipe language. Steps are separated by `;`. This block shows only the main forms. [SCHEMA.md](SCHEMA.md) lists all of them, including `L`, `N`, `S` and `X` for wall runs, windows, secret doors and gaps.
 
 ```
 F x0 y0 x1 y1 terrain     fill floor
@@ -301,7 +301,7 @@ Section 7 covers it.
 
 ### The build
 
-`npm run build` makes the editor with Vite into `dist/`: an `index.html` and its JavaScript in `assets/`, with relative paths. Since R1.7 L1 that is two files: the editor's own (`index-*.js`) and a small shared chunk (`platform-*.js`, about 3 KB since R1.7 L2) that holds the platform layer, which the Bird's-eye page imports too. `index.html` preloads it with a `modulepreload` link. The page loads its script as a module, so it needs the website or a local server and does not open from disk (`file:`).
+`npm run build` makes the editor with Vite into `dist/`: an `index.html` and its JavaScript in `assets/`, with relative paths. Since R1.7 L1 that is two files: the editor's own (`index-*.js`) and a small shared chunk (`platform-*.js`, about 5 KB) that holds the platform layer, which the Bird's-eye page imports too. `index.html` preloads it with a `modulepreload` link. The page loads its script as a module, so it needs the website or a local server and does not open from disk (`file:`).
 
 The editor modules import one another directly (R1.5 S6 deleted the plugin `scripts/vite-sections.mjs` and the re-export file `src/editor/entry.js` that stood between them). `src/editor/raycaster.ts`, `src/editor/io.ts` and `src/editor/ui.ts` import `Bus`, `Editor`, `TOOLS`, `IO` and `UI` from the module that defines each, and use them only when a function runs, never while the page loads. That makes four import cycles, which ES modules allow: Editor and Raycaster, Editor and UI, UI and IO, Raycaster and IO. `npm run check:deps` sees them and allows exactly them (see "Import rules" in `docs/TESTING.md`). The page loads `src/editor/main.ts` (R1.5 S3), which imports `./io` first. The header comment of `main.ts` states the full order: `io.ts` enters `render2d.ts`, then `ui.ts`; `ui.ts` enters `render2d.ts`, then `editor.ts`, `io.ts` and `raycaster.ts`; and `editor.ts` enters `render2d.ts` and `raycaster.ts` before its own body runs. The order of its import lines, and of the import lines of `src/editor/io.ts`, `src/editor/ui.ts` and `src/editor/editor.ts`, makes the module bodies run in the old order: Render2D, Raycaster, Editor, UI, IO, then the lines of `main.ts`. In `ui.ts` the `./editor` line comes before `./raycaster`, and `editor.ts` enters `./raycaster` before its own body runs. `tests/index-html.test.ts` checks that order. The old one-file build (`build-legacy.sh`, `head.html`, `foot.html`) was deleted in R1.4 C1. `npm run check:size` measures `dist/` against `size-budget.json`.
 
@@ -346,7 +346,7 @@ The link text is treated as untrusted. Names and seeds from a link reach the pag
 | `Render2D` | Drawing a level and its overlay onto a canvas. It holds no editor state. |
 | `Raycaster` | The walker's position, the first-person buffers and its own key handler while walking. |
 
-`Editor` emits seven events on `Bus`: `change`, `hover`, `map`, `mode`, `selection`, `tool` and `view`. `UI` listens to all seven. `IO` listens to `change`, to schedule the autosave.
+`Editor` emits seven events on `Bus`: `change`, `hover`, `map`, `mode`, `selection`, `tool` and `view`. `UI` listens to all seven. `IO` listens to `change`, to schedule the autosave, and to `map`, to forget the place where the open map was saved when another map replaces it.
 
 View-only state never enters the map. Zoom, style, grid, light, the Measure line and the turn arrow all live in `Editor.state`.
 
@@ -400,7 +400,7 @@ Medium confidence: read by a helper agent from the numbered comments in `renderL
 
 ### Styles
 
-A style is a view setting chosen by `scene.styleId`. `STYLES` holds `tactical`, `parchment` and `painted`. Every drawing helper reads a small set of pen variables that `usePen()` sets from the style and the setting's palette.
+A style is a view setting chosen by `scene.styleId`. `STYLES` holds `tactical`, `parchment`, `painted` and `print`. Print is a beta look with white paper, pale floors and black walls, and with light pools off. The list below describes the first three. Every drawing helper reads a small set of pen variables that `usePen()` sets from the style and the setting's palette.
 
 - **Tactical** draws flat colours, a device-pixel grid, feathered shadows and additive light pools.
 - **Parchment** draws a paper tile, wobbled double-stroked ink, a dashed grid and cross-hatching. It draws no darkness.
@@ -521,7 +521,7 @@ Generators never use `Math.random`, the clock or trigonometry. Noise comes from 
 
 ### The pipeline
 
-`build()` runs four steps in order.
+`build()` runs four steps in order, then a fifth for the settings that ask for it. That step, `clearLandings`, runs after `repair`. It clears blocking objects off the route from the player start to each linked connector, and it draws no random number. The "Settings" section of [SCHEMA.md](SCHEMA.md) lists the settings that use it.
 
 1. **The algorithm.** A setting names one of nine in `generator.algo`, with parameters in `generator.params`.
 2. **`applyOptions`.** It applies the Objects and Hazards choices to the finished layout. At Normal for both, it returns without drawing a number.
@@ -634,7 +634,7 @@ Two things stay where they are. The first is the page's view parameters on `loca
 
 The Bird's-eye viewer is `birdseye/index.html`, a second Vite page whose script is built from the modules in `src/birdseye/` and imports three.js 0.187 (`three`). The 23 modules are TypeScript since R1.8 BE3: `src/birdseye/types.ts` holds the shared types, most parameters of the lifted code are typed `Loose` (an alias of `any`), and with the types stripped each file is the same program as before (`npm run check:types-only`). It makes no outside request.
 
-The page has an add-on seam, `src/birdseye/postfx.ts`, for three.js's post-processing passes. It is off by default: the frame loop makes the plain `renderer.render(scene, camera)` call, no `EffectComposer` exists, and nothing extra is downloaded. Turned on, the scene is drawn through an `EffectComposer` with a `RenderPass` and an `OutputPass`, loaded by a dynamic `import()` of `three/addons/postprocessing/` the first time, which Vite builds as separate chunks in `dist/assets/`. Turn it on with `Spike.postfx.set(true)` in a test or with `?postfx=1` on the page's address; it is never map data and never saved in localStorage. The Parchment ink pass and Photo mode draw without it. The `RenderPass` goes through `renderer.render`, so the page's `shadowMap.render` override runs inside it unchanged. With the seam on, `renderer.info.render` describes only the composer's last draw, so the on-screen draw and triangle counts are not meaningful then. `prototypes/spike3d/index.html` is a redirect to it that keeps the query string, and the editor still opens that address.
+The page has an add-on seam, `src/birdseye/postfx.ts`, for three.js's post-processing passes. It is off by default: the frame loop makes the plain `renderer.render(scene, camera)` call, no `EffectComposer` exists, and nothing extra is downloaded. Turned on, the scene is drawn through an `EffectComposer` with a `RenderPass` and an `OutputPass`, loaded by a dynamic `import()` of `three/addons/postprocessing/` the first time, which Vite builds as separate chunks in `dist/assets/`. Turn it on with `Spike.postfx.set(true)` in a test or with `?postfx=1` on the page's address; it is never map data and never saved in localStorage. The Parchment ink pass and Photo mode draw without it. The `RenderPass` goes through `renderer.render`, so the page's `shadowMap.render` override runs inside it unchanged. With the seam on, `renderer.info.render` describes only the composer's last draw, so the on-screen draw and triangle counts are not meaningful then. `prototypes/spike3d/index.html` is a redirect to it that keeps the query string. The editor has opened `birdseye/index.html` itself since R1.9 X8 (moving the editor's Bird's-eye address), so only old links use the redirect.
 
 ### Handing over the map
 
@@ -735,6 +735,7 @@ The site is published by `.github/workflows/pages.yml`, which runs only when sta
 | `ci.yml` | Every push to `main` and every pull request | Runs `npm run check` (which includes knip), then `npm run check:imports`, `node scripts/check-build-repro.mjs`, `node scripts/check-syntax.mjs` and `npm run build:site`. |
 | `e2e.yml` | Pull requests that change more than docs, or by hand | Runs the editor scripts in Chromium, Firefox and WebKit, with Chromium and WebKit in two shards each. A gather job compares the Chromium screenshots once, and a separate `fp-ab` job compares first person with the commit in `scripts/fp-ab.baseline` (it skips while the file says `main`, as it does now). Five Bird's-eye jobs run its checks and compare its 16 pictures. It uploads the screenshots. |
 | `pages.yml` | By hand only | Runs the unit tests and `npm run build:site`, then deploys `_site/` to GitHub Pages. |
+| `security.yml` | Every pull request, or by hand | Scans the pull request's commits for committed secrets with gitleaks, and fails on a high or critical npm advisory. |
 
 Dependabot proposes weekly updates for npm packages and for GitHub Actions, each grouped into one pull request. Its npm updates were paused while the modernization run changed the build, and resumed on 2026-12-21 after stage R1.6 (TypeScript).
 
@@ -795,7 +796,7 @@ Two later pieces are proposals, and nothing in them is scheduled or approved. Ru
 **Checked on 2026-12-21 for this update (high confidence):**
 
 - The list of files, and every line and byte count in the source table, with `wc` on the tree at `712ca20`.
-- The versions in `package.json`, the scripts in it, `vite.config.ts`, `knip.json`, `size-budget.json` and the three workflows.
+- The versions in `package.json`, the scripts in it, `vite.config.ts`, `knip.json`, `size-budget.json` and the three workflows that existed at `712ca20` (`security.yml` was added later and is described from its own file).
 - `npm test`: 774 tests in 32 files passed. `npm run build` and `node scripts/check-size.mjs` gave the sizes above.
 
 **Checked by reading the code or running it on 2026-12-14 (high confidence), and not re-read since:**

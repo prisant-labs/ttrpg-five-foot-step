@@ -3,7 +3,7 @@
 #   /birdseye/               the Bird's-eye view (the Vite build, dist/birdseye/)
 #   /next/                   a page that sends visitors to the editor (the phase 2 app is not published)
 #   /prototypes/style-lab/   Style Lab
-#   /prototypes/spike3d/     a redirect to /birdseye/ that keeps the query string (the editor still opens this address)
+#   /prototypes/spike3d/     a redirect to /birdseye/ that keeps the query string (it keeps old Bird's-eye links working; the editor opens /birdseye/ itself)
 # The layout is made by scripts/build-site.mjs and checked by e2e/site-smoke.cjs (R1.10 K4).
 #
 # LIVE at https://projects.prisantlabs.com/ttrpg-five-foot-step/ since 2026-12-07 (public; the repo has been public too since 2026-12-18).

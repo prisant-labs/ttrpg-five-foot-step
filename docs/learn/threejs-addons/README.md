@@ -1,11 +1,11 @@
 # How the three.js add-ons work, and what each would change in Bird's-eye
 
-Written 2026-12-14. This guide teaches the ideas behind the three.js add-ons that could improve Bird's-eye, the 3D view in `prototypes/spike3d/index.html`. Each idea comes with a still taken from an interactive comparison page.
+Written 2026-12-14. This guide teaches the ideas behind the three.js add-ons that could improve Bird's-eye, the 3D view built from `src/birdseye/`, whose page is `birdseye/index.html`. Each idea comes with a still taken from an interactive comparison page.
 
 - **The interactive page** is [docs/research/2026-12-13-threejs-addons/index.html](../../research/2026-12-13-threejs-addons/index.html). Open it from a clone in a desktop browser, with an internet connection. Drag the round handle to compare the two halves.
 - **The research report** is [docs/research/2026-12-13-threejs-addons.md](../../research/2026-12-13-threejs-addons.md). It records the full survey, the packages, the upgrade costs and the sources, as checked on 2026-12-13. This guide does not repeat it; it explains the ideas.
 
-Nothing here is approved or built. The add-ons are a follow-on to the modernization run ([docs/plans/2026-12-13-modernization-run.md](../../plans/2026-12-13-modernization-run.md)), which upgrades three.js first.
+Nothing here is approved or built. The add-ons are a follow-on to the modernization run ([docs/plans/2026-12-13-modernization-run.md](../../plans/2026-12-13-modernization-run.md)), which upgraded three.js first and shipped in 0.7.0.
 
 Confidence marks: **high** means checked in this repo or by running the page. **Medium** means well-established practice that was not measured here. **Low** means judgement.
 
@@ -15,7 +15,7 @@ Confidence marks: **high** means checked in this repo or by running the page. **
 - **Their cost depends on screen size, not map size.** A 4K TV costs more than a laptop; a big map costs the same as a small one. (medium)
 - **Some add-ons change the scene instead.** The sky, environment light, moving water, ink lines and labels are objects or materials added to the 3D world. (high)
 - **A few add-ons change behaviour, not looks.** Clicking, smooth camera moves and instancing make the view more useful or faster. A still picture cannot show them well. (high)
-- **Bird's-eye runs three.js r128 today.** Thirteen of the fifteen comparisons work on r128. Ambient occlusion has only a weaker r128 version, and the pixel look needs the upgrade to r187. (high)
+- **Bird's-eye ran three.js r128 when this guide was written, and has run r187 (0.187) since 0.7.0.** Thirteen of the fifteen comparisons worked on r128. Ambient occlusion had only a weaker r128 version, and the pixel look needed the upgrade to r187. (high)
 - **A correct effect can still be invisible.** Several comparisons first looked identical on both sides, even though the effect was working. Part 4 explains why and what fixed it. (high)
 
 ---
@@ -71,7 +71,7 @@ Three settings change how the same scene looks. They are the main reason the r18
 
 ### 1.5 r128 versus r187
 
-Bird's-eye loads three.js r128 from a public server today. The current release is r187. Every add-on on the comparison page exists in r187. The badge next to each title says whether it also exists in r128.
+When this guide was written, Bird's-eye loaded three.js r128 from a public server. Since 0.7.0 it runs r187 from npm, bundled into the page. Every add-on on the comparison page exists in r187. The badge next to each title says whether it also exists in r128.
 
 - **Works on r128 today:** bloom, sky, colour grading, moving water, environment light, labels, clicking, outlines, tilt-shift, depth of field, ink lines, smooth camera moves and instancing. (high: the files exist in r128; the wide-line files for the ink comparison were checked on jsDelivr on 2026-12-14)
 - **Needs the upgrade:** `GTAOPass` (steadier ambient occlusion) and `RenderPixelatedPass` (the pixel look). The r128 alternatives, `SAOPass` and `SSAOPass`, shimmer more while the camera moves. (high)
@@ -303,7 +303,7 @@ Gotchas met while building the page on r187 (high, all hit and fixed):
 - **Normal map:** a texture that tilts how each pixel of a surface responds to light, without changing its shape.
 - **Tone mapping:** squeezing very bright values into the range a screen can show.
 - **Raycaster:** code that finds what an invisible line from the camera hits.
-- **r128, r187:** three.js release numbers. Bird's-eye uses r128; r187 is current.
+- **r128, r187:** three.js release numbers. Bird's-eye used r128 until 0.7.0 and uses r187 now.
 
 ## What is verified and what is not
 
