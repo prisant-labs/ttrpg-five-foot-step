@@ -4,6 +4,18 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ## [Unreleased]
 
+## [0.7.1] - 2026-12-22
+
+This release protects your work. The editor now warns you when it cannot keep a copy of your map, and asks before anything replaces one.
+
+**Highlights**
+
+- When the browser's storage is full or blocked, the editor says that autosave has stopped, and keeps saying so until it works again.
+- New map, Open, a dropped file, a pasted map and a share link ask first when they would replace changes that could not be autosaved.
+- A map from a newer version keeps its setting, even when this version does not know it.
+- The README now takes a new game master from the link to a first map, and says how to keep, open and share one.
+- Generated maps, saved map files and share links are unchanged.
+
 ### Fixed
 
 - The editor now tells you when autosave stops working because the browser's storage is full or blocked. A banner appears once, and the status bar keeps saying so until autosave works again. Before, it failed without a word, and closing the tab lost your work (#274).
@@ -562,7 +574,8 @@ The first numbered release of Five Foot Step. It covers everything built so far:
 - The CI job is named `build-and-test`.
 - [docs/RELEASING.md](docs/RELEASING.md): how versions are numbered, how this changelog is written, and how a release is cut and published.
 
-[Unreleased]: https://github.com/prisant-labs/ttrpg-five-foot-step/compare/v0.7.0...HEAD
+[Unreleased]: https://github.com/prisant-labs/ttrpg-five-foot-step/compare/v0.7.1...HEAD
+[0.7.1]: https://github.com/prisant-labs/ttrpg-five-foot-step/compare/v0.7.0...v0.7.1
 [0.7.0]: https://github.com/prisant-labs/ttrpg-five-foot-step/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/prisant-labs/ttrpg-five-foot-step/compare/v0.5.1...v0.6.0
 [0.5.1]: https://github.com/prisant-labs/ttrpg-five-foot-step/compare/v0.5.0...v0.5.1
