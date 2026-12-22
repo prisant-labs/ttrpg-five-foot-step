@@ -1,5 +1,6 @@
-// Browser check of six small interface repairs: the top bar on a narrow window, the brush size labels, no coloured left stripes, the speed
-// readings switch, the zoom buttons on the map, and the Blank canvas row in the setting picker.
+// Browser check of small interface repairs: the top bar on a narrow window, the brush size labels, no coloured left stripes, the speed
+// readings switch, the zoom buttons on the map (and the Measure label that keeps clear of them), the Blank canvas row in the setting picker, the
+// picker's category buttons on a narrow window, and no one-word last line in the picker, the shortcut list and the Style list.
 // Run `npm run build` first (npm run e2e does). Prints PASS/FAIL lines, writes pictures to e2e/out/repairs-*.png, exits non-zero on any failure.
 // Set CHROME_PATH to use an installed Chrome; otherwise Playwright's full Chromium is used.
 require('fs').mkdirSync('e2e/out', { recursive: true });
@@ -29,6 +30,25 @@ const topBar = () => {
     nameWidth: name.clientWidth, nameCut: name.scrollWidth > name.clientWidth, settingWidth: set.clientWidth,
     nameTitle: document.getElementById('btnMapMenu').title, settingTitle: document.getElementById('btnSettingPart').title,
   };
+};
+
+/** Every text on screen under a root whose last line is one word. A no-break space holds two words together, so they count as two.
+    A line that its own box cuts off (a long map name on the Continue button) is not on screen, so it does not count. */
+const runts = (sel) => {
+  const blocks = new Map(), found = [], walk = document.createTreeWalker(document.querySelector(sel), NodeFilter.SHOW_TEXT);
+  for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+    if (!n.textContent.trim() || n.parentElement.closest('select,[hidden]')) continue;
+    let b = n.parentElement; while (getComputedStyle(b).display === 'inline') b = b.parentElement;
+    for (const m of n.textContent.matchAll(/[^ \t\n]+/g)) {
+      const r = document.createRange(); r.setStart(n, m.index); r.setEnd(n, m.index + m[0].length);
+      const box = [...r.getClientRects()].filter((x) => x.width > 0).pop(); if (!box) continue;
+      const clip = b.getBoundingClientRect(); if (getComputedStyle(b).overflowY === 'hidden' && box.top > clip.bottom - 4) continue;
+      const words = blocks.get(b) || blocks.set(b, []).get(b), last = words[words.length - 1];
+      if (last && Math.abs(last.top - box.top) < box.height * 0.6) last.n += m[0].split('\u00a0').length; else words.push({ top: box.top, n: m[0].split('\u00a0').length, w: m[0] });
+    }
+  }
+  for (const [b, lines] of blocks) if (lines.length > 1 && lines[lines.length - 1].n === 1) found.push(lines[lines.length - 1].w + ' <- ' + b.textContent.trim().slice(0, 60));
+  return found;
 };
 
 (async () => {
@@ -236,6 +256,140 @@ const topBar = () => {
     await page.click('#btnView2d'); await page.waitForTimeout(700);
   }
   check('and so does Walk', !FIGURES.test(await walkLine()));
+
+  // ---- 7. The top bar under 1000 px (a 1000 or 1100 px window at 125 percent zoom), and which name gives way first.
+  await G(() => { const m = Gridwalk.Generators.sample('dungeon'); m.name = 'The Sunken Keep'; Gridwalk.Editor.setMap(m); }); await settle(); // three levels, so the Below button shows
+  const LONG_SETTING = 'Dwarven landscape';
+  const useSetting = (name) => G((n) => Gridwalk.Editor.setSetting(Gridwalk.Model.SETTINGS.find((s) => s.name === n).settingId), name);
+  for (const w of [800, 880, 960]) {
+    await size(w, 560);
+    for (const setting of ['Dungeon', LONG_SETTING]) {
+      await useSetting(setting); await settle();
+      const t = await G(topBar);
+      check(w + ' px, ' + setting + ', a level below: every top bar button is in the window, and the map\'s name can be read', t.overflow <= 0 && t.height === 43 && !t.overlap && !t.away.length && t.namesApart && t.nameWidth >= (ON_WINDOWS ? 80 : 45), t);
+    }
+    await page.screenshot({ path: 'e2e/out/repairs-topbar-' + w + '-below.png', clip: { x: 0, y: 0, width: w, height: 44 } });
+    const views = await G(() => [...document.querySelectorAll('#topbar .seg.view button')].map((b) => ({ name: b.textContent.trim(), icon: b.querySelector('svg').getBoundingClientRect().width, read: getComputedStyle(b.querySelector('span')).display !== 'none' })));
+    check(w + ' px: Map, Bird\'s-eye and Walk are pictures that still have their names for a screen reader', views.map((v) => v.name).join() === "Map,Bird's-eye,Walk" && views.every((v) => v.icon >= 14 && v.read), views);
+  }
+  await page.click('#btnPrefs'); await page.waitForSelector('#help-readings');
+  check('at 960 px a click on the gear opens Preferences', await page.isVisible('#help-readings'));
+  await page.keyboard.press('Escape');
+  for (const w of [1100, 1280, 1359]) {
+    await size(w, 800);
+    const cut = await G(async () => {
+      const E = Gridwalk.Editor, out = [];
+      E.setMap(Gridwalk.Model.makeMap({ name: 'Untitled map', width: 10, height: 10 }));
+      for (const s of Gridwalk.Model.SETTINGS) {
+        E.setSetting(s.settingId); await new Promise((r) => requestAnimationFrame(r));
+        const e = document.getElementById('mapChipSetting'), free = [...document.querySelectorAll('#topbar .grow')].reduce((a, g) => a + g.getBoundingClientRect().width, 0);
+        if (e.scrollWidth > e.clientWidth && free > 2) out.push(s.name + ' with ' + Math.round(free) + ' px free');
+      }
+      return out;
+    });
+    check(w + ' px: no setting name is cut while the bar has room', cut.length === 0, cut);
+  }
+  for (const w of [1200, 1280, 1359]) {
+    await size(w, 800);
+    await G(() => { const m = Gridwalk.Generators.sample('dungeon'); m.name = 'The Sunken Keep'; Gridwalk.Editor.setMap(m); }); await useSetting(LONG_SETTING); await settle();
+    const t = await G(topBar), brand = await G(() => document.querySelector('.brand').getBoundingClientRect().width);
+    check(w + ' px, a long setting name and a level below: the map\'s name is whole, and the product\'s name has made room', normalName(t) && brand === 0, { name: t.nameWidth, cut: t.nameCut, brand });
+  }
+
+  // ---- 8. The Measure label keeps clear of the zoom buttons, wherever the drag ends near them.
+  await size(1440, 900);
+  await G(() => { // the box of the last distance label drawn on the map, in window pixels
+    const real = CanvasRenderingContext2D.prototype.fillText;
+    CanvasRenderingContext2D.prototype.fillText = function (text, x, y, ...rest) {
+      if (this.canvas.id === 'cv' && / ft/.test(text) && /square/.test(text)) {
+        const b = this.canvas.getBoundingClientRect(), k = this.canvas.width / b.width, w = this.measureText(text).width / k + 16;
+        window.__label = { text, left: b.left + x / k - w / 2, right: b.left + x / k + w / 2, top: b.top + y / k - 11.5, bottom: b.top + y / k + 11.5 };
+      }
+      return real.call(this, text, x, y, ...rest);
+    };
+    Gridwalk.Editor.setMap(Gridwalk.Generators.sample('dungeon'));
+  });
+  await settle();
+  for (let i = 0; i < 3; i++) { await page.click('#btnZoomIn'); await page.waitForTimeout(250); }
+  await page.click('#quickTools button[data-tool="measure"]'); await settle();
+  const zb = await page.locator('#zoomTools').boundingBox(), covered = [];
+  let seen = 0;
+  await page.mouse.move(zb.x - 200, zb.y - 120); await page.mouse.down();
+  for (const dx of [-150, -90, -40, -4, 30, 60, 100]) for (const dy of [-30, -4, 12, 26, 44]) {
+    await G(() => { window.__label = null; });
+    await page.mouse.move(zb.x + dx, zb.y + dy); await settle();
+    const l = await G(() => window.__label); if (!l) continue;
+    seen++;
+    if (l.right > zb.x && l.left < zb.x + zb.width && l.bottom > zb.y && l.top < zb.y + zb.height) covered.push({ dx, dy, text: l.text });
+    if (l.left < 0 || l.right > 1440 || l.bottom > zb.y + zb.height + 8) covered.push({ dx, dy, offScreen: true });
+    if (dx === -4 && dy === 26) await page.screenshot({ path: 'e2e/out/repairs-measure-corner.png', clip: { x: zb.x - 320, y: zb.y - 160, width: 320 + zb.width + 8, height: 160 + zb.height + 8 } });
+  }
+  await page.mouse.up(); await settle();
+  check('the Measure label is never under the zoom buttons (' + seen + ' places near them)', seen >= 25 && covered.length === 0, covered);
+  await page.click('#rail .ri[data-tool="brush"]');
+
+  // ---- 9. The setting picker again: the small Blank canvas picture, the category buttons on a narrow window, and short last lines.
+  await G(() => { Gridwalk.Editor.setMap(Gridwalk.Generators.sample('dungeon')); Gridwalk.Editor.setProp(null, 'name', 'Goblin warren under the mill'); });
+  await page.waitForTimeout(1800); // the autosave, so that the picker offers Continue
+  await E2E.reloadEditor(page); await page.waitForSelector('#new-blank'); await park(); await settle();
+  const small = (await page.locator('#new-blank canvas').screenshot({ path: 'e2e/out/repairs-blank-picture.png' })).toString('base64');
+  const pic = await G(async (data) => { // what is on screen, at the size it is on screen
+    const im = new Image(); im.src = 'data:image/png;base64,' + data; await im.decode();
+    const c = document.createElement('canvas'); c.width = im.width; c.height = im.height; const g = c.getContext('2d'); g.drawImage(im, 0, 0);
+    const W = im.width, H = im.height, d = g.getImageData(0, 0, W, H).data, lum = (x, y) => { const i = (y * W + x) * 4; return 0.3 * d[i] + 0.59 * d[i + 1] + 0.11 * d[i + 2]; };
+    const all = []; for (let y = 3; y < H - 3; y++) for (let x = 3; x < W - 3; x++) all.push(lum(x, y));
+    const ground = all.slice().sort((a, b) => a - b)[Math.floor(all.length * 0.2)];
+    // a grid line shows as a column that is clearly lighter than the ground from top to bottom
+    let lines = 0, was = false;
+    for (let x = 3; x < W - 3; x++) { let low = 255; for (let y = 3; y < H - 3; y++) low = Math.min(low, lum(x, y)); const on = low > ground + 12; if (on && !was) lines++; was = on; }
+    let plus = 0; for (let y = Math.floor(H / 2) - 1; y <= Math.floor(H / 2) + 1; y++) for (let x = Math.floor(W / 2) - 1; x <= Math.floor(W / 2) + 1; x++) plus = Math.max(plus, lum(x, y));
+    return { W, H, ground: Math.round(ground), lines, plus: Math.round(plus) };
+  }, small);
+  check('the small Blank canvas picture shows a grid and a bright plus', pic.lines >= 4 && pic.plus > pic.ground + 90, pic);
+  for (const [w, h] of [[1440, 900], [1000, 700], [800, 560]]) {
+    await size(w, h);
+    const found = await G(runts, '#modalRoot');
+    check(w + ' px: no text in the setting picker ends in a one-word line', found.length === 0 && (await page.locator('.picker-pair button', { hasText: 'Goblin warren' }).count()) === 1, found);
+  }
+  for (const [w, h] of [[800, 560], [880, 600]]) {
+    await size(w, h);
+    const tag = w + 'x' + h + ' picker: ';
+    await page.keyboard.press('Escape'); await page.click('#btnFile'); await page.click('#btnNew'); await page.waitForSelector('#new-blank'); await settle();
+    const where = () => G(() => {
+      const m = document.querySelector('.modal.picker').getBoundingClientRect(), nav = document.querySelector('.picker-index').getBoundingClientRect();
+      return { lit: [...document.querySelectorAll('.picker-index button.here')].map((b) => b.dataset.g).join(), nav: nav.top >= m.top - 1 && nav.bottom <= m.bottom,
+        tops: Object.fromEntries([...document.querySelectorAll('.picker-settings section[data-group]')].map((s) => [s.dataset.group, Math.round(s.getBoundingClientRect().top - nav.bottom)])), room: m.bottom - nav.bottom };
+    });
+    const first = await where();
+    check(tag + 'Blank canvas is lit when the dialog opens', first.lit === 'Blank canvas', first);
+    const jumps = [];
+    for (const g of ['Buildings', 'Wilderness', 'Sea and shore', 'Underground', 'Settlements', 'Blank canvas']) {
+      await page.click('.picker-index button[data-g="' + g + '"]'); await page.waitForTimeout(120);
+      const at = await where(); jumps.push({ g, lit: at.lit, top: at.tops[g], ok: at.lit === g && at.nav && at.tops[g] >= -3 && at.tops[g] < Math.min(60, at.room) });
+      if (g === 'Wilderness') await page.screenshot({ path: 'e2e/out/repairs-picker-narrow-' + w + '.png' });
+    }
+    check(tag + 'each category button brings its category into view, lights it, and stays on screen', jumps.every((j) => j.ok), jumps);
+    { // a scroll by hand, not by a button
+      const box = await page.locator('.modal.picker').boundingBox();
+      await page.mouse.move(box.x + 200, box.y + box.height - 60); await page.mouse.wheel(0, first.tops.Settlements); await page.waitForTimeout(500);
+      const at = await where(), best = Object.entries(at.tops).filter(([, top]) => top <= 60).pop()[0];
+      check(tag + 'a scroll by hand lights the category in view', at.lit === best && best !== 'Blank canvas', { lit: at.lit, best });
+    }
+  }
+  await page.keyboard.press('Escape');
+  for (const [w, h] of [[1440, 900], [1000, 700], [800, 560]]) {
+    await size(w, h);
+    await page.click('#btnHelp'); await page.waitForSelector('.keys'); await settle();
+    const help = await G(runts, '#modalRoot');
+    check(w + ' px: no line of the shortcut list ends in one word', help.length === 0, help);
+    await page.screenshot({ path: 'e2e/out/repairs-help-' + w + '.png' });
+    await page.keyboard.press('Escape');
+    await page.click('#btnStyle'); await page.waitForSelector('#styleMenu .style-row'); await settle();
+    const styles = await G(runts, '#styleMenu');
+    check(w + ' px: no note in the Style list ends in one word', styles.length === 0, styles);
+    await page.screenshot({ path: 'e2e/out/repairs-styles-' + w + '.png' });
+    await page.keyboard.press('Escape');
+  }
 
   // Chromium in software logs a driver performance note when a screenshot reads the 3D canvas back; the page did not cause it.
   const counted = errors.filter((e) => !/GL Driver Message \([^,]*, Performance,/.test(e));

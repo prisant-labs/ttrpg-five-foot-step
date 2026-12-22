@@ -24,7 +24,9 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ### Fixed
 
-- On a narrow window, the setting's name no longer prints over the map's name at the top. The names stay apart, a long one ends in "…", and resting the pointer on it shows all of it. Every button stays on screen on a window 1000 pixels wide or wider. On the narrowest windows, the name "Five Foot Step" and the small picture beside the map's name make room.
+- On a narrow window, the setting's name no longer prints over the map's name at the top. The names stay apart, a long one ends in "…", and resting the pointer on it shows all of it. Every button stays on screen on a window 1000 pixels wide or wider, also at 125 percent zoom. On narrower windows the name "Five Foot Step" and the small picture beside the map's name make room, and then Map, Bird's-eye and Walk show their pictures without the words.
+- On a small window, the category buttons in the setting picker now move the list and light the right category. They stay at the top while you scroll.
+- A few notes in the shortcut list and the Style list no longer end in a line of one word.
 - The brush sizes now read 5 ft, 10 ft and 15 ft. Before, they read as areas, which was wrong: a 5-foot square is 25 square feet.
 - The coloured stripes down the left of the setting groups and pop-up messages are gone. A small coloured dot shows the group or the kind of message.
 - Starting a second map no longer loses the first. Before, the browser had room for one map: after you started a new map and made one change to it, the earlier map was gone.

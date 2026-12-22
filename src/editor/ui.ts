@@ -1247,17 +1247,15 @@ const UI: UISelf = (() => {
     paint();
     return { el: wrap, paint };
   }
-  /** The Blank canvas card's picture: an empty grid with a plus in the middle. */
+  /** The Blank canvas row's picture: an empty grid with a plus in its middle square. It shows at 64 by 32 px, half its drawn size, so the lines are few and bold. */
   function blankPreview(canvas: HTMLCanvasElement) {
-    const c = canvas.getContext("2d")!, w = canvas.width, hh = canvas.height, z = w / 14;
-    c.fillStyle = "#151b1e"; c.fillRect(0, 0, w, hh);
-    c.strokeStyle = "rgba(255,255,255,.09)"; c.lineWidth = 1;
-    for (let x = z; x < w; x += z) { c.beginPath(); c.moveTo(Math.round(x) + 0.5, 0); c.lineTo(Math.round(x) + 0.5, hh); c.stroke(); }
-    for (let y = z; y < hh; y += z) { c.beginPath(); c.moveTo(0, Math.round(y) + 0.5); c.lineTo(w, Math.round(y) + 0.5); c.stroke(); }
-    const cx = w / 2, cy = hh / 2, r = z * 0.9;
-    c.strokeStyle = "#9aa3a8"; c.lineWidth = Math.max(2, w / 200); c.setLineDash([z / 5, z / 6]);
-    c.strokeRect(cx - r, cy - r, 2 * r, 2 * r); c.setLineDash([]);
-    c.beginPath(); c.moveTo(cx - r / 2, cy); c.lineTo(cx + r / 2, cy); c.moveTo(cx, cy - r / 2); c.lineTo(cx, cy + r / 2); c.stroke();
+    canvas.width = 128; canvas.height = 64;
+    const c = canvas.getContext("2d")!;
+    c.fillStyle = "#151b1e"; c.fillRect(0, 0, 128, 64);
+    c.fillStyle = "#4b565c";
+    for (let x = 14; x < 128; x += 20) c.fillRect(x - 1, 0, 2, 64);
+    for (let y = 22; y < 62; y += 20) c.fillRect(0, y - 1, 128, 2);
+    c.fillStyle = "#e6e2d6"; c.fillRect(56, 30, 16, 4); c.fillRect(62, 24, 4, 16);
   }
   function settingPreview(canvas: HTMLCanvasElement, setting: Setting, styleId?: string) {
     const map = makeMap({ settingId: setting.settingId, width: 8, height: 5 }), L = map.levels[0];
@@ -1376,7 +1374,7 @@ const UI: UISelf = (() => {
       b.ondblclick = () => { choose(s.settingId); create(); };
       return b;
     });
-    const blankCv = h("canvas", { width: 560, height: 280 });
+    const blankCv = h("canvas");
     blankPreview(blankCv);
     const blankCard = h("button", { type: "button", class: "setting-card blank-card", id: "new-blank", title: "An empty grid. Double-click to create it in the setting chosen on the right.", onclick: () => choose(null) },
       blankCv, h("strong", { text: "Blank canvas" }), h("small", { text: "An empty grid. Pick its setting on the right." }));
@@ -1418,22 +1416,31 @@ const UI: UISelf = (() => {
         h("h2", { class: "set-panel-head" }, h("i"), g, h("small", { text: mine.length + (mine.length === 1 ? " setting" : " settings") })),
         h("div", { class: "settings" }, mine))));
     let pinned: string | null = null;
+    // What scrolls: the list, or the whole dialog on a narrow window, where the category buttons stay on top of the list.
+    const dialog = () => list.closest<HTMLElement>(".modal")!;
+    const scroller = () => (window.getComputedStyle(list).overflowY === "visible" ? dialog() : list);
+    /** How far down to scroll for a category to start at the top. */
+    const topOf = (s: HTMLElement, box: HTMLElement) => s.getBoundingClientRect().top - box.getBoundingClientRect().top - box.clientTop + box.scrollTop - (box === list ? 2 : index.offsetHeight + 8);
     const light = (g: string) => index.querySelectorAll<HTMLElement>("button[data-g]").forEach((b) => b.classList.toggle("here", b.dataset.g === g));
     const index = h("nav", { class: "picker-index", "aria-label": "Jump to a category" }, groups.map(({ g, mine }) =>
       h("button", { type: "button", "data-g": g, style: tint(g), onclick: () => {
         pinned = g; light(g);
         const smooth = !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-        list.scrollTo({ top: list.querySelector<HTMLElement>('[data-group="' + g + '"]')!.offsetTop - 2, behavior: smooth ? "smooth" : "auto" });
+        const box = scroller();
+        box.scrollTo({ top: topOf(list.querySelector<HTMLElement>('[data-group="' + g + '"]')!, box), behavior: smooth ? "smooth" : "auto" });
       } }, h("i"), g, g === BLANK ? null : h("small", { text: String(mine.length) }))), styleDd.el);
     const spy = () => {
       if (pinned) return;
       let here = groups[0].g;
-      for (const s of list.querySelectorAll<HTMLElement>("section[data-group]")) if (s.offsetTop <= list.scrollTop + 40) here = s.dataset.group!;
-      if (list.scrollTop + list.clientHeight >= list.scrollHeight - 2) here = groups[groups.length - 1].g;
+      const box = scroller();
+      for (const s of list.querySelectorAll<HTMLElement>("section[data-group]")) if (topOf(s, box) <= box.scrollTop + 38) here = s.dataset.group!;
+      if (box.scrollTop + box.clientHeight >= box.scrollHeight - 2) here = groups[groups.length - 1].g;
       light(here);
     };
-    list.addEventListener("scroll", spy, { passive: true });
-    ["wheel", "touchstart", "keydown", "pointerdown"].forEach((ev) => list.addEventListener(ev, () => { pinned = null; }, { passive: true }));
+    const follow = (box: HTMLElement) => {
+      box.addEventListener("scroll", spy, { passive: true });
+      ["wheel", "touchstart", "keydown", "pointerdown"].forEach((ev) => box.addEventListener(ev, () => { if (scroller() === box) pinned = null; }, { passive: true }));
+    };
     syncSide();
     openModal([
       h("div", { class: "picker-head" },
@@ -1461,7 +1468,9 @@ const UI: UISelf = (() => {
             sample,
             btn("Load a file", () => { closeModal(); IO.pickFile(replaceAnyway); })))),
     ], null, "picker");
+    if (!list.isConnected) return; // a dialog that is still drawing stays open, and this one did not open
     showEarlier();
+    follow(list); follow(dialog());
     spy();
     void Keeper.refresh(); // another tab may have kept a map since
   }

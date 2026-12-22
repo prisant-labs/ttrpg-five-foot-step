@@ -201,6 +201,8 @@ export interface Scene {
   overlay: Overlay;
   /** Device pixels under the level button; overlay labels keep below it. */
   safeTop?: number;
+  /** The box under the zoom buttons, in device pixels from the lower right corner; the Measure label keeps out of it. */
+  safeCorner?: { w: number; h: number };
 }
 /** The region to repaint in the cached level layer: a rectangle of cells, "all", or nothing. */
 export type Dirty = CellRect | "all" | null;

@@ -235,6 +235,7 @@ const Editor: EditorSelf = (() => {
       map: state.map, level: L, pxPerCell: state.view.zoom * dpr, originX: round(state.view.ox * dpr), originY: round(state.view.oy * dpr),
       dpr, styleId: state.styleId, showGrid: state.showGrid, showLight: state.showLight, below: state.showGhost ? levelBelow(state.map, L) : null, overlay: ov,
       safeTop: Math.round(insetTop * dpr), // device pixels under the level button; overlay labels keep below it
+      safeCorner: { w: Math.round(corner.w * dpr), h: Math.round(corner.h * dpr) },
     };
   }
 
@@ -275,7 +276,7 @@ const Editor: EditorSelf = (() => {
   /** Select, Measure and Erase cover this many CSS pixels at the left of the canvas. A fitted map starts to their right. */
   let insetLeft = 0;
   function setInsetLeft(px: number) { insetLeft = Math.max(0, Math.round(px) || 0); invalidate(); }
-  /** The box the zoom buttons take in the map's lower right corner, in CSS px from the right and bottom edges (0 with none). */
+  /** The box the zoom buttons take in the map's lower right corner, in CSS px from the right and bottom edges (0 with none). A fitted map, the rotate arrow and the Measure label keep clear of it. */
   let corner = { w: 0, h: 0 };
   function setCorner(w: number, h: number) { corner = { w: Math.max(0, Math.round(w) || 0), h: Math.max(0, Math.round(h) || 0) }; invalidate(); }
   function centerOn(x: number, y: number) { state.view.ox = cssW / 2 - x * state.view.zoom; state.view.oy = cssH / 2 - y * state.view.zoom; invalidate(); }

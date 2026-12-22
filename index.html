@@ -25,7 +25,7 @@
   color-scheme: dark;
 }
 * { box-sizing: border-box; }
-/* No one-word last lines in running text (browsers without text-wrap: pretty wrap as before). */
+/* No one-word last lines in running text. Firefox has no text-wrap: pretty: it wraps as before, but for the short texts in the @supports rule below the shortcut list's styles. */
 p, .tool-note, .hint { text-wrap: pretty; }
 /* A read-only value, such as a level's contents, wraps evenly so no word sits alone on its last line. */
 .field output { text-wrap: balance; }
@@ -49,11 +49,12 @@ button { cursor: pointer; }
 .grow { flex: 1 1 auto; }
 /* Groups with overflow: hidden (.seg) would otherwise shrink under their buttons and overlap; the bar scrolls instead. */
 #topbar > *:not(.grow) { flex-shrink: 0; }
-/* ...except the map chip: on a narrow window its map name gives up width first and ends in an ellipsis; only when the name is down to
-   its floor does the setting's name shorten too. Neither ever prints over the other. Under the chip's own floor the bar scrolls. */
+/* ...except the map chip, which gives up width in three steps when the bar is full: first the setting's name shortens to about ten letters
+   (its button's 116 px basis; it grows back to its whole name whenever there is room), then the map's name down to its floor, then the
+   setting's name again. Neither ever prints over the other. Under the chip's own floor the bar scrolls. */
 #topbar > #mapChip { flex-shrink: 1; min-width: 150px; }
 #topbar #btnMapMenu { flex: 0 10000 auto; min-width: 94px; overflow: hidden; }
-#topbar #btnSettingPart { flex: 0 1 auto; min-width: 0; }
+#topbar #btnSettingPart { flex: 1 1 116px; min-width: 0; max-width: max-content; }
 #topbar button, .btn { background: var(--raised); border: 1px solid var(--line); border-radius: 4px; padding: 5px 10px; }
 #topbar button:hover:not([disabled]), .btn:hover:not([disabled]) { border-color: var(--muted); }
 #topbar button[disabled], .btn[disabled], button[aria-disabled="true"] { opacity: .45; cursor: not-allowed; }
@@ -69,7 +70,7 @@ svg.i { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-widt
 .mapchip b { font: 600 14px/1.2 var(--font-display); max-width: 170px; min-width: 2em; overflow: hidden; text-overflow: ellipsis; }
 #topbar .mapchip .setpart { border-left: 1px solid var(--line); padding: 2px 8px 2px 9px; color: var(--muted); font-size: 12px; gap: 5px; }
 #topbar .mapchip .setpart:hover { color: var(--text); }
-.setpart span { max-width: 130px; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.setpart span { max-width: 170px; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .setpart svg { flex: none; }
 .seg.view button { display: inline-flex; align-items: center; gap: 5px; padding: 5px 12px; }
 /* The lit view is bold. A hidden bold copy of each label holds its width, so switching views never moves the bar by a pixel. */
@@ -77,17 +78,17 @@ svg.i { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-widt
 .seg.view button span::after { content: attr(data-label); font-weight: 600; height: 0; overflow: hidden; visibility: hidden; }
 #btnSave .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--brass-ink); visibility: hidden; }
 #btnSave.dirty .dot { visibility: visible; }
-/* Narrow windows: the bar gives way in three steps, so the map's name stays readable and every button stays in the window.
-   Under 1360 px it closes up, under 1200 px the product's name goes (the browser tab has it), and under 1080 px the chip's picture goes
-   (the Style button beside it shows the setting). Both names keep their full text in their tooltips. */
+/* Narrow windows: the bar gives way in four steps, so the map's name stays readable and every button stays in the window, down to 800 px
+   (a 1000 px window at 125 percent zoom). Under 1360 px it closes up and the product's name goes (the browser tab has it). Under 1080 px the
+   chip's picture goes (the Style button beside it shows the setting). Under 1000 px Map, Bird's-eye and Walk are pictures only; their names
+   stay for a screen reader. Under 900 px the small arrows of File and the setting go. Both names keep their full text in their tooltips. */
 @media (max-width: 1359px) {
+  .brand { display: none; }
   #topbar { gap: 6px; }
   #topbar .seg.view button { padding: 5px 8px; }
-  .setpart span { max-width: 96px; }
   .mb-show { gap: 2px; }
   #topbar #btnFile, #topbar #btnSave { padding: 5px 8px; }
 }
-@media (max-width: 1199px) { .brand { display: none; } }
 @media (max-width: 1079px) {
   #topbar { gap: 4px; }
   .mapchip { min-height: 29px; }
@@ -97,6 +98,12 @@ svg.i { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-widt
   #topbar #mapChip { min-width: 140px; }
   #topbar #btnMapMenu { padding-left: 9px; min-width: 46px; }
 }
+@media (max-width: 999px) {
+  #topbar .seg.view button { padding: 5px 7px; }
+  .seg.view button span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  #topbar .vsep { display: none; }
+}
+@media (max-width: 899px) { #topbar #btnFile svg, #topbar .setpart svg { display: none; } #topbar #btnSettingPart { flex-basis: 88px; } }
 /* drop-down menus under top bar buttons (File, the map chip) */
 .menu { position: fixed; z-index: 12; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 14px 40px rgba(0,0,0,.6); padding: 6px; min-width: 220px; }
 .menu .mi { display: flex; align-items: center; gap: 10px; width: 100%; background: transparent; border: 0; border-radius: 5px; padding: 7px 9px; text-align: left; white-space: nowrap; }
@@ -441,7 +448,7 @@ kbd { font: 10px/1 var(--font-mono); color: var(--muted); }
 .style-row canvas { width: 80px; height: 40px; border-radius: 4px; display: block; }
 .style-top { display: flex; align-items: center; }
 .style-row b { display: block; font-weight: 600; font-size: 13px; }
-.style-row small { display: block; color: var(--muted); font-size: 11.5px; line-height: 1.3; }
+.style-row small { display: block; color: var(--muted); font-size: 11.5px; line-height: 1.3; text-wrap: pretty; }
 .picker-body { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 20px; min-height: 0; }
 .picker-main { display: grid; grid-template-rows: auto minmax(0, 1fr); min-height: 0; }
 .picker-settings { overflow-y: auto; min-height: 0; padding-right: 8px; position: relative; }
@@ -516,12 +523,17 @@ kbd { font: 10px/1 var(--font-mono); color: var(--muted); }
 @media (max-width: 900px), (orientation: portrait) {
   .modal.picker { height: auto; max-height: 100%; display: block; overflow-y: auto; }
   .picker-body { grid-template-columns: 1fr; }
+  /* The dialog scrolls here, not the list, so the category buttons stay at its top (-20px: over the dialog's padding). */
+  .picker-main { display: block; }
+  .picker-index { position: sticky; top: -20px; z-index: 2; background: var(--panel); padding-top: 8px; }
   .picker-settings { overflow: visible; padding-right: 0; }
   .picker-side { border-left: 0; padding-left: 0; overflow: visible; }
 }
 .keys { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 2px 24px; margin: 0; }
 .keys div { display: flex; justify-content: space-between; gap: 12px; padding: 4px 0; border-bottom: 1px solid var(--line); }
-.keys dt { color: var(--text); } .keys dd { margin: 0; font-family: var(--font-mono); font-size: 12px; color: var(--brass); white-space: nowrap; }
+.keys dt { color: var(--text); text-wrap: pretty; } .keys dd { margin: 0; font-family: var(--font-mono); font-size: 12px; color: var(--brass); white-space: nowrap; }
+/* Firefox has no text-wrap: pretty. Lines of even length are its way to leave no word alone at the end of these short texts. */
+@supports not (text-wrap: pretty) { .modal p, .setting-card strong, .setting-card small, .picker-side .picker-hint, .style-row small, .keys dt { text-wrap: balance; } }
 .checks { list-style: none; padding: 0; margin: 12px 0 0; display: grid; gap: 4px; font-family: var(--font-mono); font-size: 12px; }
 .checks .ok::before { content: "PASS  "; color: #6fd08c; } .checks .bad::before { content: "FAIL  "; color: var(--danger); }
 .modal textarea.dump { width: 100%; height: 220px; font: 11px/1.3 var(--font-mono); }

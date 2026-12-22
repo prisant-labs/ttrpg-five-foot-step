@@ -124,7 +124,7 @@ A new map replaces the open map. The dialog says so, and says whether the open m
 6. Undo and Redo.
 7. **File**, **Save**, **Share**, **Preferences** (the gear) and **Help** (`?`). A dot on Save means unsaved changes.
 
-On a narrower window the bar makes room in steps. Long names end in an ellipsis, and their tooltips keep the full text. Under 1200 px the name "Five Foot Step" is hidden. Under 1080 px the map chip's picture is hidden too.
+On a narrower window the bar makes room in steps. Long names end in an ellipsis, and their tooltips keep the full text. The setting's name shortens before the map's name does. Under 1360 px the name "Five Foot Step" is hidden. Under 1080 px the map chip's picture is hidden too. Under 1000 px Map, Bird's-eye and Walk show their pictures without the words. Under 900 px the small arrows on File and on the setting are hidden. Every button stays in the window down to 800 px, which is a 1000 px window at 125 percent zoom.
 
 ### The rail and its panel
 
@@ -142,7 +142,7 @@ The panel shows, from the top: the selection's properties, the tool's options, a
 
 - **Select**, **Measure** and **Erase** sit on the map's top left.
 - The **level button** sits on the top right. It names the level on screen and opens the list of levels.
-- **Zoom out**, **Fit** and **Zoom in** sit on the lower right. They are hidden in Walk and Bird's-eye.
+- **Zoom out**, **Fit** and **Zoom in** sit on the lower right. They are hidden in Walk and Bird's-eye. The Measure label moves above them when it would sit under them.
 - Dropping a map file onto the map loads it.
 
 ### The line along the bottom
