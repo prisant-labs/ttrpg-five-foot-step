@@ -8,9 +8,9 @@ Battle map editor with a first-person walkthrough, for a tabletop game master. T
 
 The repository holds one app: the Five Foot Step editor, which includes the Bird's-eye view. The React, PixiJS and React Three Fiber app was retired in R1.3 F4 (retire the React app), because nothing in it shipped.
 
-- **The editor** is TypeScript modules in `src/core/` (the data core), `src/editor/` (the editor itself, where `main.ts` is the page's entry) and `src/platform/` (the one door to the browser). Vite builds them into `dist/`: the editor's `index.html`, its JavaScript in `assets/`, and the Bird's-eye page in `dist/birdseye/`, all with relative paths. This is what gets used at the table, and what the website serves. The modules import one another directly, with no build plugin and no re-export file. The old `legacy` folder is gone (R1.5 S6).
+- **The editor** is TypeScript modules in `src/core/` (the data core), `src/editor/` (the editor itself, where `main.ts` is the page's entry) and `src/platform/` (the one door to the browser). Vite builds them into `dist/`. The build holds the editor's `index.html`, its JavaScript in `assets/`, and the Bird's-eye page in `dist/birdseye/`, all with relative paths. The DM uses this build at the table, and the website serves it. The modules import one another directly, with no build plugin and no re-export file. The old `legacy` folder is gone (R1.5 S6).
 - **Bird's-eye** is the 3D view of a map. Its modules are in `src/birdseye/`, its page is `birdseye/index.html`, and its sample maps are in `public/birdseye/maps/`. It runs on `three` from npm, bundled by Vite, and makes no request to another origin.
-- **The owner answered OD-12 (the one-file copy) on 2026-12-19** with "stop building the one-file copy", so there is no single-file build. The editor is opened from the website. Do not add a framework to it, and do not add a request to another origin without a switch the owner has approved.
+- **The owner answered OD-12 (the one-file copy) on 2026-12-19** with "stop building the one-file copy". There is no single-file build, so the editor is opened from the website. Do not add a framework to it, and do not add a request to another origin without a switch the owner has approved.
 
 Both views share one data core: the TypeScript modules `src/core/model.ts`, `library.ts`, `history.ts` and `generators.ts`, with the tables `model.ts` imports in `src/core/tables/`. `src/core/index.ts` re-exports the four modules, `types.ts` and `nav.ts`. It is the one door the tests reach the core through: they import `../src/core`.
 
@@ -19,6 +19,7 @@ Both views share one data core: the TypeScript modules `src/core/model.ts`, `lib
 ```
 npm install
 npm run dev            # the editor, served by Vite
+npm run preview        # serves the built dist/ with vite preview
 npm test               # vitest: schema, migration, generators, prebuilts, history, collision, generator fingerprints, map sweep, share-link fuzzing, property tests, the platform contract, the proof tools. docs/TESTING.md has the current counts
 npm run coverage       # the same tests with a coverage report in the terminal and in coverage/; it reports only, sets no threshold and is not part of check
 npm run typecheck      # tsc --noEmit over every file
@@ -26,7 +27,7 @@ npm run build          # tsc --noEmit, then the Vite build into dist/ (the edito
 npm run check:size     # measures dist/ against size-budget.json (limits = a measurement plus 15 percent; a limit is raised on purpose, in a pull request that says why)
 npm run check:deps     # the import rules of src/ (dependency-cruiser), the platform guard and the first-person worker guard (oxlint)
 npm run check:imports  # oxlint: every name a module uses is declared, imported or a built-in. CI runs it; npm run check does not
-npm run check:move     # proof M1: a moved or split file keeps its body byte for byte, checked against a baseline commit (--moved checks a split); check:types-only is the matching proof for a conversion to TypeScript (M3)
+npm run check:move     # proof M1, the plain form: it proved the R1.5 moves and needs a baseline that still has legacy/, so it fails on main. A new split uses node scripts/check-move.mjs --moved <old file> <new file>...; check:types-only is the matching proof for a conversion to TypeScript (M3)
 npm run knip           # unused files, exports and dependencies, report only (--no-exit-code); the knip step inside npm run check fails on any finding
 npm run check          # typecheck + test + build + check:size + check:deps + knip. Run before every commit.
 npm run fingerprints:update  # rewrite tests/fingerprints/generators.json; only after an owner-requested generator change (rule 3), with a CHANGELOG line. A literal hash in the test (FROZEN_SHA256) refuses it otherwise: docs/TESTING.md has the steps
@@ -45,7 +46,7 @@ npm run gen-ab         # generates every base setting over the whole map-sweep m
 npm run backlog:page   # rebuild the backlog page from docs/BACKLOG.md
 ```
 
-CI also runs `npm run check:imports`, `node scripts/check-build-repro.mjs` (two builds must give identical hashes) and `node scripts/check-syntax.mjs` (`node --check` on every file under `e2e/` and `scripts/`), none of which is part of `npm run check`.
+CI also runs four commands that are not part of `npm run check`. They are `npm run build:site`, `npm run check:imports`, and `node scripts/check-build-repro.mjs` (two builds must give identical hashes). The fourth is `node scripts/check-syntax.mjs` (`node --check` on every file under `e2e/` and `scripts/`).
 
 Browser tests use Playwright. Either `npx playwright install chromium` once, or set `CHROME_PATH` to an installed Chrome. They print results and write screenshots to `e2e/out/`; look at the screenshots when a change is visual. Every browser script opens the editor from a local server (`e2e/serve.cjs`, port 4791), which serves the Vite build in `dist/`. No script opens a `file:` page: `FILE_EXCEPTIONS` in `e2e/browser.cjs` is empty, and `e2e/editor-file-guard.cjs` proves every `file:` address is refused. Set `FFS_E2E_PORT` to give a script another port, so two different scripts can run at once. Set `FFS_E2E_SOFTWARE=1` to draw on the CPU for a local pixel comparison.
 
@@ -66,7 +67,7 @@ src/core/types.ts        the shared types of the data core; nav.ts holds buildNa
 src/editor/editor.ts     tools, selection, clipboard, levels, prebuilt stamping  (was legacy/03-editor.js)
 src/editor/render2d.ts   Canvas 2D: icons (ICONS), floor patterns, Tactical / Parchment / Painted styles
 src/editor/raycaster.ts  first person: textures, doors, hazards, sound, input
-src/editor/fp-render.ts  first person drawing: render() and its helpers, and the state they own; imports only src/core/, fp-shared.ts and render2d.ts, and uses no document or window, also through globalThis or self (a worker must be able to run it; check:deps enforces both, but does not check calls into Render2D: the worker step should move rgbOf and mix into a small colour module)
+src/editor/fp-render.ts  first person drawing: render() and its helpers, and the state they own (see below the block)
 src/editor/fp-shared.ts  the types and constants that raycaster.ts and fp-render.ts share (T, the edge codes, the door and ripple constants)
 src/editor/sprites.ts    the billboard sprites (SPRITES) and their drawing kit, with the lane blocks (R1.9 X4)
 src/editor/ui.ts         panels, dialogs, shortcuts  (was legacy/07-ui.js)
@@ -82,8 +83,10 @@ e2e/serve.cjs            the local server every browser script opens the editor 
 scripts/                 the proof tools (check-*.mjs, fp-ab, b3d-ab, gen-ab), build-site.mjs and the CI helpers
 scripts/fp-ab.baseline   the one word or commit id that npm run fp-ab compares with
 config/                  dependency-cruiser and oxlint rules; size-budget.json and knip.json sit at the root
-docs/                    FEATURES.md, ARCHITECTURE.md, SCHEMA.md, ROADMAP.md, TESTING.md, FIRST-PERSON.md, RELEASING.md, HISTORY.md, BACKLOG.md, TRANSITION.md, research/ (dated reports), plans/ (approved build plans), learn/ (living learning guides)
+docs/                    FEATURES.md, ARCHITECTURE.md, SCHEMA.md, ROADMAP.md, TESTING.md, FIRST-PERSON.md, RELEASING.md, HISTORY.md, BACKLOG.md, TRANSITION.md, research/ (dated reports), plans/ (build plans, approved or marked proposed), learn/ (living learning guides)
 ```
+
+`src/editor/fp-render.ts` imports only `src/core/`, `fp-shared.ts` and `render2d.ts`. It uses no `document` or `window`, also not through `globalThis` or `self`, because a worker must be able to run it. `npm run check:deps` enforces both rules. It does not check calls into Render2D, so the worker step should move `rgbOf` and `mix` into a small colour module.
 
 ## Rules that must hold
 
@@ -106,7 +109,7 @@ The table in `docs/ROADMAP.md` ("Adding content") lists exactly which tables to 
 ## Working agreements
 
 - Before calling something done: `npm run check` passes, and for anything visible you have looked at a screenshot. `docs/TESTING.md` says which command to run when, and what a green run does and does not prove.
-- Say what you verified and what you did not. The owner has tried and used the editor quite a bit (2026-12-19), but every browser run an agent makes is scripted, headless and drawn in software, and a change an agent makes has not been tried by a person until the owner tries it; do not claim otherwise.
+- Say what you verified and what you did not. The owner has tried and used the editor quite a bit (2026-12-19). Every browser run an agent makes is scripted, headless and drawn in software. A change an agent makes has not been tried by a person until the owner tries it, so do not claim otherwise.
 - **There is one editor, so new features go into it** (decision D4, new features go into the editor first, settled 2026-12-09 in `docs/TRANSITION.md`; section 1.7 of the modernization plan replaced its wording after the React app was retired). Put data logic in the shared core modules (`src/core/model.ts`, `library.ts`, `history.ts`, `generators.ts`), each of which exports the names other files use. UI and drawing code stays in the `src/editor/` modules. Browser features go through `src/platform/` (rule 7).
 - Keep `docs/ROADMAP.md` and `docs/SCHEMA.md` current when status or vocabulary changes.
 - **First person** (`docs/FIRST-PERSON.md`): every e2e script that screenshots first person pins detail first with `Gridwalk.Raycaster.setDetail('normal', { adapt: false, rows: 380 })` and waits for `Gridwalk.Raycaster.debug().fade === 0` before the screenshot. Normal detail must stay pixel-identical: run `npm run fp-ab` before and after any first-person change. The one exception is an art-only pull request (decision D12 in `docs/TRANSITION.md`): it lists what it redrew and attaches before and after screenshots at Normal and High. Detail and smooth scaling are browser preferences (`gridwalk.fpDetail`, `gridwalk.fpSmooth`), never map data. Drawing functions for textures and sprites use the 64-unit design grid `T`, never the buffer size `TS`, so they draw correctly at both sizes.

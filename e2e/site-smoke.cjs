@@ -2,7 +2,7 @@
 // It builds the site, serves _site/ at /ttrpg-five-foot-step/ from a small server of its own (Pages serves a project site under its repository
 // name, so a page that used a root-relative address would work on a plain local server and break there), and checks:
 //   1. the editor at /ttrpg-five-foot-step/ loads with no console error or page error, its assets come from under that path, and its self-check passes;
-//   2. the 3D page at /ttrpg-five-foot-step/birdseye/ loads with no page error, and /ttrpg-five-foot-step/prototypes/spike3d/ (the address the editor opens) redirects to it with its query string;
+//   2. the 3D page at /ttrpg-five-foot-step/birdseye/ loads with no page error, and /ttrpg-five-foot-step/prototypes/spike3d/ (the old address, which only redirects, for bookmarks, since R1.9 X8) redirects to it with its query string;
 //   3. /ttrpg-five-foot-step/next/ redirects to the editor.
 // It does not publish anything. The port comes from FFS_E2E_PORT (default 4791), like the other scripts; the server refuses a taken port.
 // Prints PASS/FAIL lines, exits non-zero on any failure.

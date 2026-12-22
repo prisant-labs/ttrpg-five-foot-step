@@ -144,7 +144,7 @@ The editor does not display its version yet.
 
 ## The main weaknesses
 
-- Four editor modules import one another in cycles (Editor and Raycaster, Editor and UI, UI and IO, Raycaster and IO). The dependency check allows exactly those and fails any other cycle.
+- Four editor modules import one another in cycles (Editor and Raycaster, Editor and UI, UI and IO, Raycaster and IO). The dependency check allows those four pairs and two more imports that close the longer cycles they make together (`io` imports `editor`, and `ui` imports `raycaster`), and it fails any other cycle.
 - First-person drawing is ready for a Web Worker (`fp-render.ts` touches no page globals) but still runs on the main thread.
 - The owner has tried and used the editor quite a bit (2026-12-19), but a change an agent makes has not been tried by a person until the owner tries it.
 
@@ -758,7 +758,7 @@ These come from [AGENTS.md](../AGENTS.md). The right-hand column says what enfor
 Three conventions protect byte-level checks.
 
 - **Line endings are LF**, set in `.gitattributes`. The build-determinism check and the proof tools compare bytes.
-- **No formatter or linter rewrites the moved editor files.** `npm run check:move` compared each moved file with its old text byte for byte, read from git at the freeze commit (the `legacy` folder was deleted in R1.5 S6), and its `--moved` mode proves that a split kept every line.
+- **No formatter or linter rewrites the moved editor files.** `npm run check:move` compared each moved file with its old text byte for byte, read from git at the freeze commit (the `legacy` folder was deleted in R1.5 S6), and its `--moved` mode proves that a split kept every line. The plain form needs a baseline that still has `legacy/`, so a new split uses `node scripts/check-move.mjs --moved <old file> <new file>...`.
 - **New content rows go in marked blocks.** Each parallel work lane appends above its own end marker, so lanes merge without conflicts.
 
 ## 15. Names kept from the working name
