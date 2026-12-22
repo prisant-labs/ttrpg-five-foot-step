@@ -5,7 +5,7 @@ description: Use when adding a floor, object, prebuilt room or scene, or setting
 
 # Adding content to the editor
 
-All content is a data entry in `src/core/`: the tables in `src/core/tables/` (`terrains.ts`, `settings.ts`, `catalog.ts`), the prebuilts in `library.ts` and the generators. None of it changes the save format, so none of it needs a `SCHEMA_VERSION` bump. There is one editor, so a new feature goes into it (decision D4, new features go into the editor first). `src/core/index.ts` re-exports each core module whole (the tests import `../src/core`): neither a new content row nor a new exported function needs a change there.
+All content is a data entry in `src/core/`: the tables in `src/core/tables/` (`terrains.ts`, `settings.ts`, `catalog.ts`), the prebuilts in `library.ts` and the generators. None of it changes the save format, so none of it needs a `SCHEMA_VERSION` bump. There is one editor, so a new feature goes into it (decision D4, new features go into the editor first). `src/core/index.ts` re-exports each core module whole (the tests normally import `../src/core`): neither a new content row nor a new exported function needs a change there.
 
 ## Rules that apply to every kind
 

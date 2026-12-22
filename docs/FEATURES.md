@@ -94,7 +94,7 @@ The top bar holds three view buttons: **Map**, **Bird's-eye** and **Walk**.
 |---|---|---|---|
 | Map | The 2D editor. Every drawing tool works here. | The Map button, or Esc from another view. | Not applicable. |
 | Walk | First person, drawn by a software raycaster. | The Walk button, or Tab while the map has the keyboard. | Esc or Tab. |
-| Bird's-eye | A 3D overview in a three.js viewer. | The Bird's-eye button, on the website or in a copy served from your own computer. | The Map button or Esc. While you walk inside it with the keyboard in the 3D picture, press Tab before Esc. A tool key works only while the editor has the keyboard. |
+| Bird's-eye | A 3D overview in a three.js viewer. | The Bird's-eye button, on the website or in a copy served from your own computer. | The Map button or Esc. The 3D picture has the keyboard when the view opens, and after you click it. While you walk inside it with the keyboard there, press Tab before Esc. A tool key, such as B for Brush, leaves only after you click outside the picture. |
 
 Two panel buttons also start Walk. "Walk from here" appears when a floor square is selected. "Walk this level" sits in the Levels panel.
 
@@ -516,6 +516,8 @@ The map stays live while you walk. If an edit, undo or redo removes the level yo
 ## 12. Bird's-eye: the 3D view
 
 Bird's-eye shows the current map in a three.js viewer, inside the editor where the map was. It works on the website and in a copy served from your own computer, because the editor hands the map over through the browser's storage for that address.
+
+The 3D picture has the keyboard when the view opens, and after you click it.
 
 ### What it shows
 

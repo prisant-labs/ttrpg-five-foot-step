@@ -804,7 +804,7 @@ The project was built as Gridwalk. These names stay on purpose, because renaming
 | The platform guard has blind spots | Medium | It cannot see a browser feature reached through a string, or one it does not list (see "The guard" in the platform layer section). |
 | The editor shows no version | Medium | `RELEASING.md` says so. The build injects the version as `__APP_VERSION__`, but no screen shows it. |
 | An unused turn key | High | In Walk, Q turns left. The code reads a matching right-turn flag, `e_turn`, that nothing sets. |
-| No hands-on trial of agents' changes | High | The owner has tried and used the editor quite a bit (2026-12-19). A change an agent makes is checked by scripts only, until the owner tries it. Local runs use software drawing. |
+| No hands-on trial of agents' changes | High | The owner has tried and used the editor quite a bit (2026-12-19). A change an agent makes is checked by scripts only, until the owner tries it. Local Chromium runs use the PC's graphics card unless a script or `FFS_E2E_SOFTWARE=1` asks for software drawing. |
 | Painted is slower than Tactical | Low | `HISTORY.md` records about 26 ms against 11 ms for a full repaint. The figure is old. |
 
 ## 17. What is proposed, and not approved
