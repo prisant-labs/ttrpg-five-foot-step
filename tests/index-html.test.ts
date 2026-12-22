@@ -26,7 +26,7 @@ describe("the order the editor's modules run in", () => {
   const text: Record<string, string> = {
     main: readSource("src/editor/main"), io: readSource("src/editor/io"), ui: readSource("src/editor/ui"), editor: readSource("src/editor/editor"),
     raycaster: readSource("src/editor/raycaster"), render2d: readSource("src/editor/render2d"),
-    "fp-shared": readSource("src/editor/fp-shared"), "fp-render": readSource("src/editor/fp-render"),
+    "fp-shared": readSource("src/editor/fp-shared"), "fp-render": readSource("src/editor/fp-render"), sprites: readSource("src/editor/sprites"),
   };
   const importsOf = (name: string, src: Record<string, string>): string[] => {
     const out: string[] = [];
@@ -41,7 +41,7 @@ describe("the order the editor's modules run in", () => {
     visit(first);
     return order;
   };
-  const right = ["render2d", "fp-shared", "fp-render", "raycaster", "editor", "ui", "io", "main"];
+  const right = ["render2d", "fp-shared", "fp-render", "sprites", "raycaster", "editor", "ui", "io", "main"];
   it("is Render2D, Raycaster, Editor, UI, IO, then main.ts", () => {
     expect(runOrder("main")).toEqual(right);
   });
@@ -61,19 +61,19 @@ describe("the order the editor's modules run in", () => {
       return lines.filter((l) => !l.endsWith(`from "${a}";`)).join("\n");
     };
     it("main.ts entered ./editor before ./io (UI and IO run before the Raycaster and Editor)", () => {
-      expect(runOrder("main", { ...text, main: swap(text.main, "./io", "./editor") })).toEqual(["render2d", "ui", "io", "fp-shared", "fp-render", "raycaster", "editor", "main"]);
+      expect(runOrder("main", { ...text, main: swap(text.main, "./io", "./editor") })).toEqual(["render2d", "ui", "io", "fp-shared", "fp-render", "sprites", "raycaster", "editor", "main"]);
     });
     it("main.ts entered ./ui before ./io", () => {
-      expect(runOrder("main", { ...text, main: swap(text.main, "./io", "./ui") })).toEqual(["render2d", "io", "fp-shared", "fp-render", "raycaster", "editor", "ui", "main"]);
+      expect(runOrder("main", { ...text, main: swap(text.main, "./io", "./ui") })).toEqual(["render2d", "io", "fp-shared", "fp-render", "sprites", "raycaster", "editor", "ui", "main"]);
     });
     it("io.js entered ./editor before ./ui", () => {
-      expect(runOrder("main", { ...text, io: swap(text.io, "./ui", "./editor") })).toEqual(["render2d", "fp-shared", "fp-render", "raycaster", "ui", "editor", "io", "main"]);
+      expect(runOrder("main", { ...text, io: swap(text.io, "./ui", "./editor") })).toEqual(["render2d", "fp-shared", "fp-render", "sprites", "raycaster", "ui", "editor", "io", "main"]);
     });
     it("ui.js entered ./raycaster before ./editor", () => {
-      expect(runOrder("main", { ...text, ui: swap(text.ui, "./editor", "./raycaster") })).toEqual(["render2d", "editor", "fp-shared", "fp-render", "raycaster", "ui", "io", "main"]);
+      expect(runOrder("main", { ...text, ui: swap(text.ui, "./editor", "./raycaster") })).toEqual(["render2d", "editor", "fp-shared", "fp-render", "sprites", "raycaster", "ui", "io", "main"]);
     });
     it("editor.js stopped entering ./raycaster", () => {
-      expect(runOrder("main", { ...text, editor: drop(text.editor, "./raycaster") })).toEqual(["render2d", "editor", "fp-shared", "fp-render", "raycaster", "ui", "io", "main"]);
+      expect(runOrder("main", { ...text, editor: drop(text.editor, "./raycaster") })).toEqual(["render2d", "editor", "fp-shared", "fp-render", "sprites", "raycaster", "ui", "io", "main"]);
     });
   });
 });
@@ -96,7 +96,7 @@ describe("the editor modules' imports", () => {
     return out;
   };
   it("are these files, and no hub or plugin is left", () => {
-    expect(editorFiles).toEqual(["editor", "fp-render", "fp-shared", "io", "main", "raycaster", "render2d", "ui"]);
+    expect(editorFiles).toEqual(["editor", "fp-render", "fp-shared", "io", "main", "raycaster", "render2d", "sprites", "ui"]);
     expect(fs.existsSync("scripts/vite-sections.mjs")).toBe(false);
   });
   it("import only names the core modules export (each ends with one export line)", () => {

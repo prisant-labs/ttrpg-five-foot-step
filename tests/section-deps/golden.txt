@@ -1,4 +1,4 @@
 core -> application sections, at any time: none
 load-time references between application sections or inside the core, outside 08-io:
-  05-raycaster -> 04-render2d: Render2D.kit
+  none
 08-io bootstrap: 1 top-level statement line(s) name another section; functions run at load: start()

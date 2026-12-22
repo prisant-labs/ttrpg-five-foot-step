@@ -233,7 +233,7 @@ The self-check is a list of thirteen acceptance checks that run inside the phase
 | 12 | A share link reproduces its map: for a few settings, encode, decode, regenerate and compare, and check that `recoverLink` finds the link again. |
 | 13 | Undo then redo restores the same map, using a private history that leaves the real one untouched. |
 
-The self-check exists for the cases the Vitest suite cannot reach. Checks 1, 4 and 13 start from the map that is open in the page, so they run inside the real editor. Checks 5 and 6 need the editor's `ICONS` and `SPRITES` tables, which live in browser-only files (`src/editor/render2d.ts` and `src/editor/raycaster.ts`). That is why AGENTS.md rule 6 says the self-check fails when an object lacks a 2D icon or a first-person form.
+The self-check exists for the cases the Vitest suite cannot reach. Checks 1, 4 and 13 start from the map that is open in the page, so they run inside the real editor. Checks 5 and 6 need the editor's `ICONS` and `SPRITES` tables, which live in browser-only files (`src/editor/render2d.ts` and `src/editor/sprites.ts`). That is why AGENTS.md rule 6 says the self-check fails when an object lacks a 2D icon or a first-person form.
 
 The self-check is a feature of the editor.
 
