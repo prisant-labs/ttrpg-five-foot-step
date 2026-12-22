@@ -76,11 +76,13 @@ Each layer catches a different kind of mistake. They are listed from fastest and
 
 `npm test` runs Vitest over the files in `tests/`. On 2026-12-21, after stage R1.9 (splits), it ran 32 files and 774 tests. On 2026-12-19, at the end of the first slice of the modernization run, it ran 20 files and 385 tests. On 2026-12-14, with the creature kit (#37), it ran 13 files and 225 tests, after the per-lane content rules of #96 made `tests/core.test.ts` 23 tests; `tests/creatures.test.ts` holds 20 of them (see below). On 2026-12-21 a full run took between 34 and 47 seconds on the owner's Windows PC, depending on what else was running. On 2026-12-08 there were 7 files and 102 tests, and each of these counts was taken then: `core` 16, `fingerprints` 1, `flicker` 6, `map-sweep` 34, `player-copy` 12, `share-link` 29 and `share-link-fuzz` 4. Some paragraphs below were written when the suite was smaller and give older counts. The tests import the shared data core through `src/core`, so they exercise the same code the editor runs.
 
-`tests/core.test.ts` has five `describe` blocks:
+`tests/core.test.ts` has seven `describe` blocks:
 
 | Block | Tests | What it checks |
 |---|---|---|
 | `schema` | 5 | The schema version is 2. A new map round trips. Save, load, save gives identical text for every sample. Unversioned and v1 saves migrate up to the current version. Every file in `tests/fixtures/maps/` loads, and the file count equals the number of samples. |
+| `a setting whose generator names no algorithm` | 3 | Such a setting (issue #253) gives a plain message and no crash: `newMap`, the level choices and a share link all handle it. |
+| `a setting this version does not know` | 6 | An unknown setting (issue #295) is kept through load, edit and save, with a warning, also when its name is one every object inherits. A missing or damaged setting becomes Dungeon. No share link is offered. |
 | `generators` | 4 | The same seed and setting give the same map for every setting, and a different seed gives a different map. Every setting generates at sizes 20, 30 and 44 with exactly one player start and every object on a floor cell (a gangplank is exempt). Density and hazard options are deterministic, and the default option values change nothing. Samples link every connector both ways, and the first three samples cover every connector type. |
 | `content` | 2 + 2 per table | Each of the four tables (floors, objects, prebuilts, settings) starts with exactly the ids in `tests/content/base.json`, in order, and has no duplicate id. No total is pinned. Every setting names only known floors and objects. Every prebuilt builds cleanly, four quarter turns bring it back, and a turned prebuilt keeps all its objects on floor cells. |
 | `history` | 1 | Undo and redo restore the exact map, byte for byte, after a brush stroke and a door edit. `tests/properties.test.ts` extends this to generated runs of edits (see below). |
