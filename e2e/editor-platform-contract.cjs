@@ -89,7 +89,7 @@ async function act(page, spec) {
       open.push(ctx);
       await ctx.addInitScript(instrument);
       if (opts.init) await ctx.addInitScript(opts.init);
-      await ctx.route((u) => u.pathname.includes('/prototypes/spike3d/'), (r) => r.fulfill({ status: 200, contentType: 'text/html', body: '<!doctype html><title>viewer stand-in</title>' }));
+      await ctx.route((u) => u.pathname.endsWith('/birdseye/index.html'), (r) => r.fulfill({ status: 200, contentType: 'text/html', body: '<!doctype html><title>viewer stand-in</title>' }));
       const page = await ctx.newPage();
       page.setDefaultTimeout(10000);
       page.on('console', (m) => { if (E2E.ignoreConsole(m)) return; if (m.type() === 'error') errors.push(m.type() + ': ' + m.text()); });
@@ -155,7 +155,7 @@ async function act(page, spec) {
       const r = await act(page, { sel: '#btnTab3d' });
       const o = r.sync.open[0];
       report('4a. Criterion 8: New tab calls window.open before the click handler returns, for the window fivefootstep3d at the viewer address',
-        r.sync.open.length === 1 && o.name === 'fivefootstep3d' && /prototypes\/spike3d\/\?from=editor/.test(o.url), r.sync.open);
+        r.sync.open.length === 1 && o.name === 'fivefootstep3d' && /(^|\/)birdseye\/index\.html\?from=editor/.test(o.url), r.sync.open);
       await ev(page, () => { window.__ffs.openGives = 'null'; });
       const b = await act(page, { sel: '#btnTab3d' });
       report('4b. A blocked pop-up gives the "blocked the new tab" notice inside the click', b.sync.open.length === 1 && /blocked the new tab/.test(b.sync.notice), { notice: b.sync.notice });

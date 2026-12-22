@@ -3,7 +3,7 @@
 // Set CHROME_PATH to use an installed Chrome; otherwise Playwright's full Chromium is used.
 //
 // The page is served over HTTP by the shared server (e2e/serve.cjs), because the Bird's-eye view hands the map over through localStorage and
-// refuses to open from a file:// page. The 3D viewer itself is replaced by a stub page (a route on that server's /prototypes/spike3d/): the real
+// refuses to open from a file:// page. The 3D viewer itself is replaced by a stub page (a route on that server's /birdseye/): the real
 // one loads the built page, three.js included, and this script checks the editor's top bar, not the viewer.
 //
 // One section per slice of the menu plan. Later slices add their own sections; keep each one starting from a known state.
@@ -19,18 +19,18 @@ let failed = 0;
 const check = (name, ok, detail) => { console.log((ok ? 'PASS' : 'FAIL') + ': ' + name + (detail !== undefined ? ' (' + (typeof detail === 'string' ? detail : JSON.stringify(detail)) + ')' : '')); if (!ok) failed++; };
 
 const STUB_3D = '<!DOCTYPE html><html><head><meta charset="utf-8"><title>3D viewer stub</title></head><body style="margin:0;background:#1c2428;color:#94a2a5;font:14px system-ui;display:grid;place-items:center;height:100vh">Stub for the 3D viewer (e2e/editor-menu.cjs)'
-  // like the real viewer (prototypes/spike3d), Esc inside the embedded page asks the editor to close it
+  // like the real viewer (birdseye/), Esc inside the embedded page asks the editor to close it
   + '<script>addEventListener("keydown", (ev) => { if (ev.key === "Escape") parent.postMessage({ type: "ffs-close-3d" }, location.origin); });</' + 'script></body></html>';
-// Slice 7 swaps in the real viewer page, to check that it takes the bar's messages. Since R1.8 BE1 the real page at /prototypes/spike3d/ is a
-// redirect to /birdseye/ (the Vite build in dist/, which the shared server serves), so slice 7 shows the real Bird's-eye page, three.js included.
-const REAL_3D = fs.readFileSync(path.resolve('prototypes/spike3d/index.html'));
+// Slice 7 swaps in the real viewer page, to check that it takes the bar's messages. Since R1.9 X8 the editor opens /birdseye/index.html (the Vite build in dist/, which the shared server serves)
+// itself, so slice 7 lets that request through and shows the real Bird's-eye page, three.js included.
+const REAL_3D = null;
 let viewer3d = STUB_3D;
 
 (async () => {
   const browser = await E2E.launch();
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, acceptDownloads: true });
-  // Every file under /prototypes/spike3d/ answers with the current viewer page (the stub, or the real page in slice 7), as the script's own server used to.
-  await ctx.route('**/prototypes/spike3d/**', (r) => r.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body: viewer3d }));
+  // Every file under /birdseye/ answers with the stub viewer page, except in slice 7, where the real page and its files come from the server.
+  await ctx.route('**/birdseye/**', (r) => viewer3d === REAL_3D ? r.continue() : r.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body: viewer3d }));
   const page = await ctx.newPage();
   // Records every call that opens the editor's file input, so Firefox can fall back to proof of activation (see askForFile).
   await page.addInitScript(() => {
@@ -181,7 +181,7 @@ let viewer3d = STUB_3D;
   await page.keyboard.press('Escape'); await page.waitForFunction(() => !Gridwalk.Raycaster.isActive(), null, { timeout: 15000 });
   check('Esc still leaves Walk', (await mode()) === '2d');
   await page.click('#btnView3d'); await page.waitForSelector('.view3d iframe'); await page.waitForTimeout(400);
-  check("Bird's-eye opens the 3D view and lights its button", JSON.stringify(await onView()) === '["btnView3d"]' && (await page.locator('.view3d iframe').getAttribute('src')).startsWith('prototypes/spike3d/'), await onView());
+  check("Bird's-eye opens the 3D view and lights its button", JSON.stringify(await onView()) === '["btnView3d"]' && (await page.locator('.view3d iframe').getAttribute('src')).startsWith('birdseye/index.html?from=editor&embed=1'), await onView());
   const barBird = await grabBar('#topbar', 'menu-topbar-birdseye.png');
   await page.screenshot({ path: 'e2e/out/menu-birdseye-page.png' });
   const mb = sameBar(barMap, barBird, mask);
@@ -1711,7 +1711,7 @@ let viewer3d = STUB_3D;
 
   // ======================================================================
   // Slice 7: the bar in Bird's-eye. Its keys, then Levels (Stacked or Side by side), Refresh and New tab.
-  // The bar drives the real viewer page (prototypes/spike3d, which redirects to birdseye/) through postMessage, and the page takes the messages: <body data-levels>.
+  // The bar drives the real viewer page (birdseye/index.html) through postMessage, and the page takes the messages: <body data-levels>.
   // ======================================================================
   // The real page draws with WebGL, and a browser without it (Firefox on CI) cannot, so slice 7 is skipped there, as e2e/editor-birdseye-photo.cjs does.
   const webgl7 = await page.evaluate(() => { const probe = document.createElement('canvas'), gl = probe.getContext('webgl2') || probe.getContext('webgl'); if (gl) gl.getExtension('WEBGL_lose_context')?.loseContext(); return !!gl; });
@@ -1730,7 +1730,7 @@ let viewer3d = STUB_3D;
     display: getComputedStyle(document.getElementById('btnStyle')).visibility !== 'hidden',
     oldBar: document.querySelectorAll('.view3d-bar').length,
   }));
-  const frame3d = () => page.frames().find((f) => /(prototypes\/spike3d|birdseye)\//.test(f.url()));
+  const frame3d = () => page.frames().find((f) => /birdseye\/index\.html/.test(f.url()));
   const pageLevels = () => G(() => { const f = document.querySelector('.view3d iframe'); return f ? f.contentDocument.body.dataset.levels : null; });
   // The page hears the editor's messages a moment later, and WebKit on a busy CI runner can take longer than a fixed wait. So a check that
   // expects a change first waits up to 5 s for it; a check that expects nothing to change keeps its short fixed wait.
@@ -1814,7 +1814,7 @@ let viewer3d = STUB_3D;
   const [popup] = await Promise.all([ctx.waitForEvent('page'), page.click('#btnTab3d')]);
   await popup.waitForLoadState('load'); await popup.waitForFunction(() => !!document.body.dataset.levels, null, { timeout: 15000 });
   const pop = { url: popup.url(), levels: await popup.evaluate(() => document.body.dataset.levels), bar: await popup.evaluate(() => getComputedStyle(document.getElementById('bar')).display) };
-  check('New tab opens the 3D page from the editor, in its own tab, side by side', /(prototypes\/spike3d\/|birdseye\/index\.html)\?from=editor/.test(pop.url) && !/embed=1/.test(pop.url) && /levels=side/.test(pop.url) && pop.levels === 'side', pop);
+  check('New tab opens the 3D page from the editor, in its own tab, side by side', /\/birdseye\/index\.html\?from=editor/.test(pop.url) && !/embed=1/.test(pop.url) && /levels=side/.test(pop.url) && pop.levels === 'side', pop);
   check('in its own tab the page keeps its own bar', pop.bar !== 'none', pop);
   await popup.close();
   check("Bird's-eye stays open in the editor", (await page.locator('.view3d').count()) === 1);
