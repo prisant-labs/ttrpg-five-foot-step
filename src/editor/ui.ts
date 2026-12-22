@@ -6,6 +6,7 @@ import { Render2D } from "./render2d";
 import { Bus, Editor, TOOLS } from "./editor";
 import { IO } from "./io";
 import { Raycaster } from "./raycaster";
+import { openPrintDialog } from "./print-dialog";
 import { Keeper } from "./earlier-maps";
 import { openEarlierMaps } from "./earlier-dialog";
 import { platform } from "../platform/index";
@@ -1953,6 +1954,7 @@ const UI: UISelf = (() => {
     menuItem("btnNew", () => openNewMap(false)); menuItem("btnLoad", () => IO.pickFile()); menuItem("btnEarlier", () => openEarlier());
     menuItem("btnExport", () => openExport(false)); menuItem("btnExportPlayer", () => openExport(true)); menuItem("btnStandees", openStandees);
     menuItem("btnMatSheet", openMatSheet);
+    menuItem("btnPrintMap", () => openPrintDialog({ h, openModal, closeModal, toast, io: IO, map: S().map, level: Editor.level(), showGrid: S().showGrid, showLight: S().showLight }));
     // The rail's Setting item opens and closes the setting picker, so a press on it must not close the picker first.
     document.addEventListener("pointerdown", (ev) => { if (menuEl && !menuEl.contains(ev.target as Node) && !menuAnchor!.contains(ev.target as Node) && !(menuEl === $("settingMenu") && (ev.target as Element).closest && (ev.target as Element).closest("#rail-setting"))) closeMenu(); }, true);
     window.addEventListener("resize", () => { closeMenu(); hoverCard.hide(true); });

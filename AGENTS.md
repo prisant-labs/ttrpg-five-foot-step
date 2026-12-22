@@ -72,6 +72,8 @@ src/editor/fp-shared.ts  the types and constants that raycaster.ts and fp-render
 src/editor/sprites.ts    the billboard sprites (SPRITES) and their drawing kit, with the lane blocks (R1.9 X4)
 src/editor/ui.ts         panels, dialogs, shortcuts  (was legacy/07-ui.js)
 src/editor/io.ts         save, load, export, autosave, the in-app self-check, start()  (was legacy/08-io.js)
+src/editor/print-map.ts  true-scale print: the page planner and the drawing of one page (issue #33)
+src/editor/print-dialog.ts  the Print at one inch a square dialog; its caller hands it the dialog and print helpers
 src/editor/types.ts      the shared types of the editor modules
 src/editor/main.ts       the page's entry: window.Gridwalk and the call to start(), runs last
 src/platform/            the one door to the browser: index.ts picks the adapter, types.ts is the interface, web-*.ts is the web adapter, desktop.ts is a stub for a desktop app that is not approved

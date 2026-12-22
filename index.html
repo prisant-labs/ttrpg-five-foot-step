@@ -545,6 +545,19 @@ kbd { font: 10px/1 var(--font-mono); color: var(--muted); }
 .mat-level { display: flex; gap: 10px; align-items: center; padding: 5px 0; }
 .mat-level small { display: block; color: var(--muted); }
 /* Only a standee or mat sheet print hides the editor. Each sheet image is sized in inches and includes its own margin. */
+/* Print at one inch a square: the preview beside the options (src/editor/print-dialog.ts). */
+.modal.print-dialog { width: min(1060px, 100%); padding-bottom: 0; }
+.print-dialog h1 + p { max-width: none; margin-bottom: 12px; }
+.print-body { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 18px; align-items: start; }
+.print-view .hint, .print-opts .hint { line-height: 1.35; margin-bottom: 8px; }
+.print-looks { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; margin-bottom: 10px; }
+.print-looks strong .beta { display: block; width: max-content; margin: 2px 0 0; }
+.print-opts .name-row { margin-bottom: 9px; gap: 12px; }
+.print-opts .name-row label.check { display: inline-flex; }
+.print-opts input[type="number"] { width: 108px; }
+.modal #print-total { color: var(--text); font-weight: 600; margin-bottom: 6px; text-wrap: pretty; }
+.print-dialog .foot { position: sticky; bottom: 0; background: var(--panel); margin-top: 0; padding: 10px 0 16px; }
+@media (max-width: 860px) { .print-body { grid-template-columns: minmax(0, 1fr); } }
 #printRoot { display: none; }
 @media print {
   body.printing-sheets { height: auto; overflow: visible; background: #fff; }
@@ -677,6 +690,7 @@ kbd { font: 10px/1 var(--font-mono); color: var(--muted); }
   <button id="btnExportPlayer" class="mi" type="button" role="menuitem" title="Export a PNG without secret doors, hidden traps, DM markers, labels, notes or creatures">Player copy (PNG)…</button>
   <button id="btnStandees" class="mi" type="button" role="menuitem" title="Print the creatures on this level as paper standees, one inch to a square">Print creature standees…</button>
   <button id="btnMatSheet" class="mi" type="button" role="menuitem" title="Print a square-by-square guide for drawing your battle mat">Print mat sheet… <span class="beta">Beta</span></button>
+  <button id="btnPrintMap" class="mi" type="button" role="menuitem" title="Print the level you are looking at at one inch a square, over as many pages as it needs">Print at one inch a square…</button>
 </div>
 <input id="fileInput" type="file" accept=".json,application/json" hidden>
 <script type="module" src="/src/editor/main.ts"></script>

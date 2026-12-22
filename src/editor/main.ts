@@ -13,11 +13,8 @@ import { Render2D } from "./render2d";
 import { Raycaster } from "./raycaster";
 import { Editor } from "./editor";
 import { UI } from "./ui";
-import { openPrintDialog } from "./print-dialog";
 
 window.Gridwalk = { Model, History, Editor, Render2D, Raycaster, Generators, UI, IO, Library };
-// The Print dialog (issue #33). The File menu has no row for it yet, so the browser check opens it from here and hands it what a caller hands it.
-Object.assign(window.Gridwalk, { openPrintDialog });
 {
   const hot = window.claude && window.claude.hot;
   if (hot && typeof hot.ready === "function") hot.ready(start); else start((hot && hot.data) || {});

@@ -161,7 +161,7 @@ Section 16 lists these in full. Section 17 says what is proposed and not approve
 | `index.html` | The editor page's HTML and CSS. It loads `src/editor/main.ts`. |
 | `birdseye/index.html` | The Bird's-eye page. It loads `src/birdseye/main.ts`. |
 | `src/core/` | The four core modules, `index.ts` (their re-exports, with `types.ts` and `nav.ts`), `types.ts` (the shared types), `nav.ts`, and `tables/` (`terrains.ts`, `settings.ts` and `catalog.ts`, the rows `model.ts` imports). |
-| `src/editor/` | The editor modules (`editor.ts`, `render2d.ts`, `raycaster.ts`, `fp-render.ts`, `fp-shared.ts`, `sprites.ts`, `ui.ts`, `io.ts`, `earlier-maps.ts`, `earlier-dialog.ts`), their shared types (`types.ts`) and the page entry (`main.ts`). |
+| `src/editor/` | The editor modules (`editor.ts`, `render2d.ts`, `raycaster.ts`, `fp-render.ts`, `fp-shared.ts`, `sprites.ts`, `ui.ts`, `io.ts`, `print-map.ts`, `print-dialog.ts`, `earlier-maps.ts`, `earlier-dialog.ts`), their shared types (`types.ts`) and the page entry (`main.ts`). |
 | `src/birdseye/` | The 23 Bird's-eye modules, TypeScript, with three.js from npm. |
 | `public/birdseye/maps/` | The eight Bird's-eye sample maps, copied to `birdseye/maps/` by the build. |
 | `config/` | The rules for dependency-cruiser and oxlint. `size-budget.json` and `knip.json` sit at the repository root. |
@@ -200,6 +200,8 @@ The page shell is `index.html` at the repository root. The sections run in the o
 | `src/editor/fp-shared.ts` (R1.9 X7) | 50 | 5,429 | Types and constants | The types (`Tex`, `TexSet`, `Prepared`, `Anim` and others) and constants (`T`, `WALL_H`, the edge codes, `DOOR_MS`, `RIPPLE_N` and others) that `raycaster.ts` and `fp-render.ts` share. Same import limits as `fp-render.ts`. |
 | `src/editor/ui.ts` (was `07-ui.js`) | 2,000 | 173,554 | `UI` | Panels, dialogs, menus, shortcuts, the Bird's-eye bridge. |
 | `src/editor/io.ts` (was `08-io.js`) | 771 | 55,633 | `IO`, `start()` | Save, load, export, autosave, standees, self-check, start-up. |
+| `src/editor/print-map.ts` (issue #33) | 194 | 13,675 | `planPages`, `drawPrintPage` and others | True-scale print: splits a level into Letter or A4 pages at one inch a square and draws one page at 300 dots per inch. |
+| `src/editor/print-dialog.ts` (issue #33) | 280 | 20,761 | `openPrintDialog` | The Print dialog: options, page preview, Print and Save pages as PNG. It imports no module that owns a dialog or a file, so its caller hands it those. |
 | `src/editor/earlier-maps.ts` | 346 | 20,295 | `Keeper`, `createKeeper` | Which maps the browser keeps, and when the autosave slot may be given to another map. It touches no `document` or `window`, so Vitest runs it. |
 | `src/editor/earlier-dialog.ts` | 110 | 7,844 | `openEarlierMaps` | The Earlier maps dialog: the picture cards and Remove. |
 | `src/editor/main.ts` | 21 | 1,764 | `window.Gridwalk` | The last lines of the old `08-io.js`: the `window.Gridwalk` assignment and the call to `start()`. The `})();` that closed the old wrapper function was dropped. |

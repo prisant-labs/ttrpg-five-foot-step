@@ -1,6 +1,5 @@
 // Print at one inch a square (issue #33): the dialog, its preview, the pages it prints and saves, and the printed scale. Run after npm run build.
-// Every print call is stubbed. The File menu has no row for the dialog yet, so this script adds one that calls Gridwalk.openPrintDialog with what UI would
-// hand it, and adds the dialog's CSS. Delete ROW, CSS and addRow() when index.html and ui.ts carry them.
+// Every print call is stubbed, so no print window opens.
 const fs = require('node:fs');
 const zlib = require('node:zlib');
 const { createHash } = require('node:crypto');
@@ -11,50 +10,6 @@ let failures = 0;
 function check(name, ok, detail) {
   console.log((ok ? 'PASS' : 'FAIL') + ': ' + name, ok || detail === undefined ? '' : JSON.stringify(detail));
   if (!ok) failures++;
-}
-
-const ROW = '<button id="btnPrintMap" class="mi" type="button" role="menuitem" title="Print the level you are looking at at one inch a square, over as many pages as it needs">Print at one inch a square…</button>';
-const CSS = `
-.modal.print-dialog { width: min(1060px, 100%); padding-bottom: 0; }
-.print-dialog h1 + p { max-width: none; margin-bottom: 12px; }
-.print-body { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 18px; align-items: start; }
-.print-view .hint, .print-opts .hint { line-height: 1.35; margin-bottom: 8px; }
-.print-looks { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; margin-bottom: 10px; }
-.print-looks strong .beta { display: block; width: max-content; margin: 2px 0 0; }
-.print-opts .name-row { margin-bottom: 9px; gap: 12px; }
-.print-opts .name-row label.check { display: inline-flex; }
-.print-opts input[type="number"] { width: 108px; }
-.modal #print-total { color: var(--text); font-weight: 600; margin-bottom: 6px; text-wrap: pretty; }
-.print-dialog .foot { position: sticky; bottom: 0; background: var(--panel); margin-top: 0; padding: 10px 0 16px; }
-@media (max-width: 860px) { .print-body { grid-template-columns: minmax(0, 1fr); } }
-`;
-
-/** Add the menu row and the CSS. The row does what ui.ts's line will do. openModal is private to UI, so it borrows the box of a confirm box: every way of closing stays UI's own. */
-async function addRow(page) {
-  await page.addStyleTag({ content: CSS });
-  await page.evaluate((row) => {
-    const h = (tag, attrs, ...kids) => {
-      const el = document.createElement(tag);
-      for (const [k, v] of Object.entries(attrs || {})) {
-        if (v == null || v === false) continue;
-        if (k === 'class') el.className = v; else if (k === 'text') el.textContent = v; else if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
-        else if (k in el && k !== 'list') el[k] = v; else el.setAttribute(k, v === true ? '' : v);
-      }
-      for (const kid of kids.flat(3)) if (kid != null && kid !== false) el.append(kid.nodeType ? kid : document.createTextNode(String(kid)));
-      return el;
-    };
-    const G = window.Gridwalk;
-    document.getElementById('btnMatSheet').insertAdjacentHTML('afterend', row);
-    document.getElementById('btnPrintMap').onclick = () => G.openPrintDialog({
-      h,
-      openModal(content, _onClose, cls) {
-        G.UI.confirmBox('', '', '', () => {});
-        const box = document.querySelector('#modalRoot .modal'); box.className = 'modal ' + cls; box.replaceChildren(...content);
-        box.querySelector('[data-autofocus]').focus({ preventScroll: true });
-      },
-      closeModal: () => G.UI.closeModal(), toast: G.UI.toast, io: G.IO, map: G.Editor.state.map, level: G.Editor.level(), showGrid: G.Editor.state.showGrid, showLight: G.Editor.state.showLight,
-    });
-  }, ROW);
 }
 
 /** 30 by 22 squares with a room in two corners and one lone thing on four other sheets, so which sheets are empty is known by hand (Letter, upright, 0.4 margin, 0.5 overlap, Print look). */
@@ -260,7 +215,6 @@ async function main() {
     page.on('download', (d) => downloads.push(d));
     await E2E.openEditor(page);
     await page.click('#new-create');
-    await addRow(page);
     const focused = () => page.evaluate(() => document.activeElement && (document.activeElement.id || document.activeElement.tagName));
     const editorState = () => page.evaluate(() => { const { IO, History } = window.Gridwalk; return JSON.stringify({ json: IO.toJSON(window.Gridwalk.Editor.state.map), ...History.sizes(), dirty: IO.isDirty() }); });
 
