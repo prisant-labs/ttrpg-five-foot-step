@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { readFileSync, readdirSync } from "node:fs";
-import { CATALOG, CATALOG_BY_ID, COUNTERPART, Generators, Library, SCHEMA_VERSION, SETTINGS, TERRAINS, TERRAIN_BY_ID, buildNav, canStand, createHistory, getCell, getEdge, locateObject, makeCell, makeEdge, makeMap, migrate, roundTripOk, serialize, type GridMap } from "../src/core";
+import { CATALOG, CATALOG_BY_ID, COUNTERPART, Generators, Library, SCHEMA_VERSION, SETTINGS, TERRAINS, TERRAIN_BY_ID, buildNav, canStand, createHistory, getCell, getEdge, getSetting, locateObject, makeCell, makeEdge, makeMap, migrate, roundTripOk, serialize, type GridMap } from "../src/core";
 import BASE from "./content/base.json";
 
 const json = (m: GridMap) => JSON.stringify(serialize(m));
@@ -45,6 +45,31 @@ describe("a setting whose generator names no algorithm (issue #253)", () => {
   });
   it("every setting today has a generator", () => {
     expect(SETTINGS.filter((s) => !Generators.hasGenerator(s.settingId)).map((s) => s.settingId)).toEqual([]);
+  });
+});
+
+describe("a setting this version does not know (issue #295)", () => {
+  // A name every object inherits must count as unknown too, or a plain lookup finds a function.
+  const save = (settingId: unknown) => { const m = JSON.parse(JSON.stringify(serialize(Generators.newMap("tavern", "keep-me", { levels: 1 })))); m.settingId = settingId; return m; };
+  it.each(["future_setting", "constructor", "toString", "__proto__"])("keeps the setting %s through load, edit and save, and says so", (id) => {
+    const warnings: string[] = [], map = migrate(save(id), warnings);
+    expect(map.settingId).toBe(id);
+    expect(warnings).toEqual(['Unknown setting "' + id + '" kept. The map looks like a dungeon in this version.']);
+    const h = createHistory(); h.exec(map, { t: "prop", L: null, key: "name", a: map.name, b: "Edited" });
+    const again = migrate(JSON.parse(JSON.stringify(serialize(map))));
+    expect([again.settingId, again.name]).toEqual([id, "Edited"]);
+    expect(roundTripOk(map)).toBe(true);
+    expect(getSetting(id).settingId).toBe("dungeon"); // what the map is drawn and generated with
+  });
+  it("gives a save with no usable setting Dungeon, and warns only when the value is damaged", () => {
+    for (const [id, n] of [[undefined, 0], [null, 0], ["", 0], [5, 1], [{}, 1]] as [unknown, number][]) {
+      const warnings: string[] = [];
+      expect(migrate(save(id), warnings).settingId, JSON.stringify(id)).toBe("dungeon");
+      expect(warnings.length, JSON.stringify(id)).toBe(n);
+    }
+  });
+  it("offers no share link for a map with an unknown setting", () => {
+    expect(Generators.recoverLink(migrate(save("future_setting")))).toBeNull();
   });
 });
 

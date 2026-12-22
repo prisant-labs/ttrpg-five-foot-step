@@ -18,7 +18,7 @@ export const PARCHMENT: Dict = { dungeon: "e6dbc133291f", ship: "dfe0cf27313a", 
 function styleNow() { try { return JSON.parse(platform.prefs.get("gridwalk.style")!); } catch (e) { return null; } }
 export const INK: Dict = { style: styleNow(), force: new URLSearchParams(location.search).get("ink"), ok: renderer.capabilities.isWebGL2 || !!renderer.extensions.get("WEBGL_depth_texture"), rt: null, pass: null, v: new THREE.Vector3(), papers: new Map(), bg: new THREE.Color(), size: new THREE.Vector2(), sw: 1, applied: false, world: null, pairFor: null, wallTone: 0.3 }; // ?ink=1 or ?ink=0 overrides the style (tests); never stored
 export function inkOn() { return INK.ok && !!S.world && S.state.mode !== "walk" && (INK.force != null ? INK.force !== "0" : INK.style === "parchment"); }
-export function inkPair() { const p = (S.world && PARCHMENT[S.world.map.settingId]) || PARCHMENT_DEFAULT; return ["#" + p.slice(0, 6), "#" + p.slice(6)]; }
+export function inkPair() { const id = S.world && S.world.map.settingId, p = (Object.hasOwn(PARCHMENT, id) && PARCHMENT[id]) || PARCHMENT_DEFAULT; return ["#" + p.slice(0, 6), "#" + p.slice(6)]; }
 platform.prefs.onChangedElsewhere((key) => { if (key === "gridwalk.style" || key === null) INK.style = styleNow(); }); // the editor's Style changed in another tab
 /** The 2D style's paper tile (paperTile in src/editor/render2d.js), from the same seed: soft stains, fibres and grain on the paper colour. */
 function paperTex(hex?: Loose) {

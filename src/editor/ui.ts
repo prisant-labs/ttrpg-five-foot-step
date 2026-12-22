@@ -1,4 +1,4 @@
-import { CATALOG, CATALOG_BY_ID, CATEGORIES, COUNTERPART, DEFAULT_SIZE, DOOR_STATES, DOOR_VARIANTS, EDGE_TYPES, GRID_FEET, MAX_SIZE, SETTINGS, SETTING_GROUPS, TERRAINS, TERRAIN_BY_ID, VOID_BRUSH, catalogFor, clamp, clampObject, edgeKey, feetBetween, findObject, getCell, getEdge, getSetting, isConnector, levelBelow, locateObject, makeCell, makeMap, makeObject, playerView, setEdge } from "../core/model";
+import { CATALOG, CATALOG_BY_ID, CATEGORIES, COUNTERPART, DEFAULT_SIZE, DOOR_STATES, DOOR_VARIANTS, EDGE_TYPES, GRID_FEET, MAX_SIZE, SETTINGS, SETTING_BY_ID, SETTING_GROUPS, TERRAINS, TERRAIN_BY_ID, VOID_BRUSH, catalogFor, clamp, clampObject, edgeKey, feetBetween, findObject, getCell, getEdge, getSetting, isConnector, levelBelow, locateObject, makeCell, makeMap, makeObject, playerView, setEdge } from "../core/model";
 import { Library } from "../core/library";
 import { History } from "../core/history";
 import { Generators } from "../core/generators";
@@ -229,16 +229,18 @@ const UI: UISelf = (() => {
     renderRail();
     renderQuick();
   }
+  /** The name of the map's setting. A setting from a newer version has no name here, and the map only borrows Dungeon's look, so it is not called Dungeon. */
+  const settingName = (map: GridMap) => (SETTING_BY_ID[map.settingId] ? getSetting(map.settingId).name : "Unknown setting");
   /** The map chip. This runs on every edit, so it only touches the page when the name, setting or style changed. */
   function renderMapChip() {
     const st = S(), name = st.map.name || "Untitled map", setting = getSetting(st.map.settingId);
     if ($("mapChipName").textContent !== name) { $("mapChipName").textContent = name; $("btnMapMenu").title = name + ": rename the map or change its setting"; }
-    const key = setting.settingId + ":" + st.styleId;
+    const key = st.map.settingId + ":" + st.styleId, known = !!SETTING_BY_ID[st.map.settingId];
     if (key === chipThumbKey) return;
     chipThumbKey = key;
     settingPreview($("mapChipThumb"), setting, st.styleId);
-    $("mapChipSetting").textContent = setting.name;
-    $("btnSettingPart").title = "Setting: " + setting.name + ". One setting covers the whole map and every level. Click to change it; nothing you drew is lost.";
+    $("mapChipSetting").textContent = settingName(st.map);
+    $("btnSettingPart").title = (known ? "Setting: " + setting.name : "Unknown setting: " + st.map.settingId + ". It looks like " + setting.name + " in this version") + ". One setting covers the whole map and every level. Click to change it; nothing you drew is lost.";
   }
   /** The setting picker under the map chip. The map chip's right part, its menu's Change setting and the rail's Setting item
       all call this. It is one of the drop-down menus (toggleMenu, closeMenu), so a click outside or Esc closes it. */
@@ -265,8 +267,10 @@ const UI: UISelf = (() => {
           h("ul", {}, ["Floors and walls: the colours and textures", "The objects the library offers first", "The first-person look: light, fog, and the ceiling or sky"].map((t) => h("li", { text: t })), h("li", { class: "keep", text: "Changing it keeps everything you drew, and every object stays in the library." }))),
         h("div", { class: "setscroll" }, cards));
     }
-    $("setcapLine").replaceChildren(h("b", { text: cur.name }), " is the setting for the whole map, " + (n === 1 ? "its one level" : "all " + n + " levels") + ". It changes:");
-    menu.querySelectorAll<HTMLElement>(".setting-card").forEach((c) => { const on = c.dataset.setting === cur.settingId; c.classList.toggle("on", on); c.setAttribute("aria-pressed", on ? "true" : "false"); });
+    const known = !!SETTING_BY_ID[st.map.settingId];
+    if (!known) $("setcapLine").replaceChildren("This version does not know the map's setting, ", h("b", { text: st.map.settingId }), ". It draws the map like " + cur.name + ", and saving keeps the setting. Choosing one below replaces it for the whole map. It changes:");
+    else $("setcapLine").replaceChildren(h("b", { text: cur.name }), " is the setting for the whole map, " + (n === 1 ? "its one level" : "all " + n + " levels") + ". It changes:");
+    menu.querySelectorAll<HTMLElement>(".setting-card").forEach((c) => { const on = c.dataset.setting === st.map.settingId; c.classList.toggle("on", on); c.setAttribute("aria-pressed", on ? "true" : "false"); });
     // scrollTop is reset by openSettingPicker once the panel is shown; a hidden panel ignores it
   }
   function pickSetting(settingId: string) {
@@ -552,7 +556,7 @@ const UI: UISelf = (() => {
   function fillMapMenu() {
     const map = S().map, n = map.levels.length;
     $("mapMenuCap").replaceChildren(h("b", { text: map.name || "Untitled map" }), " · " + n + (n === 1 ? " level" : " levels"));
-    $("mapMenuSetting").textContent = getSetting(map.settingId).name;
+    $("mapMenuSetting").textContent = settingName(map);
   }
   function openRename() {
     const input = h("input", { id: "rename-map", type: "text", value: S().map.name || "", placeholder: "Untitled map", autocomplete: "off", "data-autofocus": true });
@@ -1289,7 +1293,7 @@ const UI: UISelf = (() => {
     return n.length < 2 ? n.join("") : n.slice(0, -1).join(", ") + " and " + n[n.length - 1];
   }
   function openNewMap(firstRun?: boolean) {
-    let chosen = firstRun ? "dungeon" : S().map.settingId;
+    let chosen = firstRun ? "dungeon" : getSetting(S().map.settingId).settingId; // the picker offers known settings only
     const name = h("input", { id: "new-name", type: "text", value: "", placeholder: "Untitled map", autocomplete: "off" });
     const width = h("input", { id: "new-width", type: "number", min: 5, max: 100, value: DEFAULT_SIZE }), height = h("input", { id: "new-height", type: "number", min: 5, max: 100, value: DEFAULT_SIZE });
     const seed = h("input", { id: "new-seed", type: "text", placeholder: "Seed (optional)", autocomplete: "off" });
