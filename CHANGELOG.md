@@ -4,9 +4,23 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-21
+
+This release rebuilds the code under the editor and changes little that a DM sees. The editor no longer comes as one file to open from your disk: open it on the website, or serve a copy from your own computer.
+
+**Highlights**
+
+- The editor is no longer one file that you save and open from your disk. Open it at https://projects.prisantlabs.com/ttrpg-five-foot-step/, or run `npm run build` and then `npm run preview` in a copy of the repository.
+- Bird's-eye runs on a current version of three.js, with its lights re-tuned so scenes keep the look they had.
+- A short message along the bottom of the window no longer covers the Bird's-eye buttons.
+- The source code is public on GitHub, and the README credits the System Reference Document 5.1 for the creature names.
+- Generated maps, saved map files, share links and your browser's saved settings and autosave are unchanged, and Walk draws the same pictures at Normal detail.
+
+[Read the full v0.7.0 release notes](https://github.com/prisant-labs/ttrpg-five-foot-step/blob/v0.7.0/docs/releases/v0.7.0.md), with the checks behind "unchanged" and a checklist for the owner.
+
 ### Changed
 
-- Bird's-eye now runs on a current version of three.js, the 3D library it is built on, instead of one from 2021. three.js is now bundled into the page from npm, so Bird's-eye works offline and the page makes no request to another website. The lights were re-tuned so scenes keep the look they had before; the maps, models, controls and effects are unchanged.
+- Bird's-eye now runs on a current version of three.js, the 3D library it is built on, instead of one from 2021. three.js now comes from npm and is built into the page. As in 0.6.0, Bird's-eye makes no request to another website, so a copy served from your own computer works with no internet connection. The lights were re-tuned so scenes keep the look they had before; the maps, models, controls and effects are unchanged.
 - The editor no longer comes as one file that you open from your disk. It looks and works the same on the website. To use it, open the website at https://projects.prisantlabs.com/ttrpg-five-foot-step/, or serve a copy from your own computer: run `npm run build`, then `npm run preview`, and open the address it prints. Saving the editor page and opening it from the saved copy no longer works.
 - The website's /next/ preview page now sends visitors to the editor on the main page.
 - The source code is now public on GitHub, at https://github.com/prisant-labs/ttrpg-five-foot-step. The README now credits the System Reference Document 5.1 for the creature names.
@@ -529,7 +543,8 @@ The first numbered release of Five Foot Step. It covers everything built so far:
 - The CI job is named `build-and-test`.
 - [docs/RELEASING.md](docs/RELEASING.md): how versions are numbered, how this changelog is written, and how a release is cut and published.
 
-[Unreleased]: https://github.com/prisant-labs/ttrpg-five-foot-step/compare/v0.6.0...HEAD
+[Unreleased]: https://github.com/prisant-labs/ttrpg-five-foot-step/compare/v0.7.0...HEAD
+[0.7.0]: https://github.com/prisant-labs/ttrpg-five-foot-step/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/prisant-labs/ttrpg-five-foot-step/compare/v0.5.1...v0.6.0
 [0.5.1]: https://github.com/prisant-labs/ttrpg-five-foot-step/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/prisant-labs/ttrpg-five-foot-step/compare/v0.4.0...v0.5.0
