@@ -53,7 +53,7 @@ All of these are data entries; none changes the save format.
 | To add | Where | Also needed |
 |---|---|---|
 | A floor type | `TERRAINS` in `src/core/model.ts` | A pattern name in `PATTERNS` and a line in `PSPEC` or `TEXNAME` (`src/editor/render2d.ts`); a line in `FLOOR_OF` (`src/editor/raycaster.ts`) |
-| An object | `CATALOG` in `src/core/tables/catalog.ts` | An icon in `ICONS` (`src/editor/render2d.ts`); a sprite in `SPRITES` (`src/editor/raycaster.ts`) unless it lies flat |
+| An object | `CATALOG` in `src/core/tables/catalog.ts` | An icon in `ICONS` (`src/editor/render2d.ts`); a sprite in `SPRITES` (`src/editor/sprites.ts`) unless it lies flat |
 | A prebuilt | `PREFABS` in `src/core/library.ts` | No other table. The self-check validates it |
 | A wilderness setting | `add(...)` with `wild({...})` in `src/core/model.ts` | No other table. Pick ground, patches, water, sites, flora, scatter, hazards |
 | A built or cave setting | `add(...)` with `bsp_rooms` or `cellular_caves` | Room themes from `ROOMS`, or a dressing from `CAVE_DECOR`, in `src/core/generators.ts` |
@@ -64,7 +64,7 @@ A new setting also adds its Parchment paper and ink to the `PARCHMENT` table in 
 
 Three lanes add content at the same time (#37 creatures, #46 objects and rooms for existing settings, #96 new settings), so every shared table has a marked block per lane. A lane appends rows only directly above its own end marker, and never edits another lane's lines. That keeps each lane's change in its own lines, so git merges the lanes without conflicts.
 
-- `CATALOG`, `PREFABS`, `ICONS` and `SPRITES` hold two blocks after the original rows: `// ---- #96 new settings: append above the end marker` ... `// ---- end #96`, then the same for `#46`. In `CATALOG`, the creature rows (#37) stay at the very end, below both blocks.
+- `CATALOG`, `PREFABS`, `ICONS` and `SPRITES` (`src/editor/sprites.ts`) hold two blocks after the original rows: `// ---- #96 new settings: append above the end marker` ... `// ---- end #96`, then the same for `#46`. In `CATALOG`, the creature rows (#37) stay at the very end, below both blocks.
 - `KIT_ICONS` (`src/editor/render2d.ts`), `FULLBRIGHT` and `FLOAT` (`src/editor/raycaster.ts`) are single statements. After each there is one comment line and one code line per lane (`[].forEach((id) => KIT_ICONS.add(id));`, `Object.assign(FLOAT, {});`). A lane edits only its own line.
 - `TERRAINS` is append-only, because `textureSet()` seeds floor textures by position. `SETTINGS` is appended to by #96 only, after `island`.
 - The Bird's-eye viewer's tables in `src/birdseye/` (`data.ts`, `models.ts`, `ink.ts`) get the same blocks with #96 pull request 1.

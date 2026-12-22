@@ -13,11 +13,11 @@ All content is a data entry in `src/core/` (the model, library and generators mo
 2. Add new ids. Never rename or change an existing id, because saved maps refer to them.
 3. D11: all art is drawn in code. Add no image files, no bundled art packs and no external requests. Texture and sprite drawing functions use the 64-unit design grid `T`, never the buffer size `TS`.
 4. D13: new content must not change existing maps. Do not add a new object to any existing setting's `objectPalette`, to any existing room theme in `ROOMS`, to `CAVE_DECOR`, or to any existing prebuilt recipe. Any content pull request leaves `tests/fingerprints/generators.json` and `tests/sweep/known-failures.txt` unchanged (`git diff --exit-code origin/main -- tests/fingerprints/generators.json tests/sweep/known-failures.txt` prints nothing); if either changes, you touched a generator by accident. A literal hash in `tests/fingerprints.test.ts` refuses a quiet `fingerprints:update`, and `npm run gen-ab` must print `0 different`.
-5. Every object needs a 2D icon in `ICONS` and, unless it lies flat, a first-person sprite in `SPRITES`. The in-app self-check and `npm test` fail otherwise.
+5. Every object needs a 2D icon in `ICONS` and, unless it lies flat, a first-person sprite in `SPRITES` (`src/editor/sprites.ts`). The in-app self-check and `npm test` fail otherwise.
 6. Use no `Math.random`, `Date` or `Math.sin`-style hashing in anything a generator calls or an icon draws.
 7. Rows go in your lane's marked block, directly above its end marker, and never among the original rows. In `CATALOG` (`src/core/tables/catalog.ts`), `PREFABS` (`src/core/library.ts`), `ICONS` (`src/editor/render2d.ts`) and `SPRITES` (`src/editor/raycaster.ts`) the blocks are `// ---- #96 new settings: append above the end marker` ... `// ---- end #96`, and the same for `#46` (objects and rooms for existing settings); creature rows (#37) stay at the very end of `CATALOG`. `KIT_ICONS`, `FULLBRIGHT` and `FLOAT` are single statements, so each has one comment line and one code line per lane (`[].forEach((id) => KIT_ICONS.add(id));`, `Object.assign(FLOAT, {});`) after the statement; edit only your own lane's line. `TERRAINS` is append-only (`textureSet()` seeds floor textures by position), and `SETTINGS` takes new settings after `island`. A new browser script goes on its own line in `SCRIPTS` in `e2e/run-suite.cjs`, above your lane's `// ---- end lane A`, `B` or `C` marker.
    `tests/content/base.json` freezes the original floor, object, prebuilt and setting ids. `tests/core.test.ts` checks each table starts with exactly that list and that ids are unique, and pins no total, so there is no count to raise. Pin your own additions in your own test file (creatures: `tests/creatures.test.ts`). Do not write a total into docs prose or a heading.
-8. Change `src/editor/raycaster.ts` beyond a new `SPRITES` or `FLOOR_OF` entry only under the first-person rule in `AGENTS.md`.
+8. Change `src/editor/raycaster.ts` beyond a new `FLOOR_OF` entry (or a `SPRITES` entry in `src/editor/sprites.ts`) only under the first-person rule in `AGENTS.md`.
 
 ## A floor
 
@@ -30,7 +30,7 @@ All content is a data entry in `src/core/` (the model, library and generators mo
 
 1. Add an entry to `CATALOG` in `src/core/tables/catalog.ts` with `entry(typeId, category, name, w, h, blocksMovement, blocksSight, sprite, settings, extra)`. `sprite` is `bb(height)` for an object that stands up, or `flat()` for one that lies on the floor (a decal). The category must be an id in `CATEGORIES`; a new category also needs an entry there. Leaving `settings` unset offers the object in every setting's picker, which is allowed. Adding it to an existing setting's `objectPalette` is not (D13).
 2. Draw the map icon in `ICONS` in `src/editor/render2d.ts`, keyed by the `typeId`. It must look right in the Tactical, Parchment and Painted styles. Use the shading kit (next section) unless the object is a decal.
-3. Draw the first-person sprite in `SPRITES` in `src/editor/raycaster.ts`, keyed by the `typeId` (the `sprite3d.gen` name), with the kit's sprite helpers. A `flat()` object gets no sprite: first person stamps its map icon on the floor with `Render2D.stamp`.
+3. Draw the first-person sprite in `SPRITES` in `src/editor/sprites.ts`, keyed by the `typeId` (the `sprite3d.gen` name), with the kit's sprite helpers. A `flat()` object gets no sprite: first person stamps its map icon on the floor with `Render2D.stamp`.
 4. Optional: a Bird's-eye model (last section). Without one, Bird's-eye draws the object as a plain box or a flat plate.
 
 ## Drawing an object with the shading kit (Look A, chosen by the owner on 2026-12-12)
@@ -40,7 +40,7 @@ The kit lights every part from one soft lamp: from the top left on the map, and 
 | Where | Helpers | Arguments |
 |---|---|---|
 | Map icon, `ICONS` in `src/editor/render2d.ts` | `kBlock(c, x, y, w, h, m, r, f)`, `kDisc(c, x, y, r, m, f)`, `kPoly(c, p, m, f)` | Drop-ins for `block`, `disc` and `poly`, with the same coordinates in cells. `m` is a `MAT` entry such as `MAT.wood`, or a one-off pair such as the basin water's `[0, "#8fc8ea"]`; only `m[1]`, the base, is read. `r` is the corner radius (default 0.05). |
-| Sprite, `SPRITES` in `src/editor/raycaster.ts` | `kBox(c, x, y, w, h, k, f)`, `kCyl(c, x, y, w, h, k)`, `kOrb(c, x, y, r, k, f)`, `kPg(c, k, p, f)`, then `kGround(c)` last | Drop-ins for `box`, `orb` and `pg`, on the 64-unit grid `T`. `k` is a base colour, normally from the sprite table `K` (`K.wood`, `K.woodD`, `K.stone`, `K.iron`, `K.gold`, `K.red`, `K.cloth`, `K.clay`). `kGround(c)` darkens the bottom so a standing object meets the floor; leave it out for a hanging or floating one. |
+| Sprite, `SPRITES` in `src/editor/sprites.ts` | `kBox(c, x, y, w, h, k, f)`, `kCyl(c, x, y, w, h, k)`, `kOrb(c, x, y, r, k, f)`, `kPg(c, k, p, f)`, then `kGround(c)` last | Drop-ins for `box`, `orb` and `pg`, on the 64-unit grid `T`. `k` is a base colour, normally from the sprite table `K` (`K.wood`, `K.woodD`, `K.stone`, `K.iron`, `K.gold`, `K.red`, `K.cloth`, `K.clay`). `kGround(c)` darkens the bottom so a standing object meets the floor; leave it out for a hanging or floating one. |
 
 | Form `f` | Shading | Use it for |
 |---|---|---|
@@ -58,7 +58,7 @@ The kit lights every part from one soft lamp: from the top left on the map, and 
 - **Variation.** For irregular detail use `hash(x, y, s)` with fixed arguments. A kit icon must not vary with the object's position or `SEED`: the cache key leaves position out. In Parchment the key does include `SEED` modulo 8 (the pen wobble), so Parchment keeps up to eight copies of a look and builds more of them than the other styles.
 - **Redrawing an existing sprite.** Keep its average brightness within 8 grey levels of the old one at 64 and 128 px. "Shaded sprites" in `docs/FIRST-PERSON.md` lists the sprites that needed a gentler form, a colour outside `K` or no `kGround` to hold that; add yours.
 
-Worked example, the chest (`src/editor/render2d.ts`, then `src/editor/raycaster.ts`). It shows a body, two straps with no outline (16), a lid curved across its short side (2) and a latch with a contact shadow (8):
+Worked example, the chest (`src/editor/render2d.ts`, then `src/editor/sprites.ts`). It shows a body, two straps with no outline (16), a lid curved across its short side (2) and a latch with a contact shadow (8):
 
 ```js
 chest(c, w, h) {

@@ -45,7 +45,8 @@ src/core/library.ts      prebuilt rooms and scenes (PREFABS) and their recipe la
 src/core/history.ts      undo and redo as before/after ops
 src/editor/editor.ts     tools, selection, clipboard, levels, prebuilt stamping  (was legacy/03-editor.js)
 src/editor/render2d.ts   Canvas 2D: icons (ICONS), floor patterns, Tactical / Parchment / Painted styles
-src/editor/raycaster.ts  first person: textures, sprites (SPRITES), doors, hazards
+src/editor/raycaster.ts  first person: textures, doors, hazards, sound, input
+src/editor/sprites.ts    the billboard sprites (SPRITES) and their drawing kit, with the lane blocks (R1.9 X4)
 src/editor/fp-render.ts   first person drawing: render() and its helpers, and the state they own; imports only src/core/, fp-shared.ts and render2d.ts, and uses no document or window (a worker must be able to run it; check:deps enforces both)
 src/editor/fp-shared.ts   the types and constants that raycaster.ts and fp-render.ts share (T, the edge codes, the door and ripple constants)
 src/core/generators.ts   seeded map generators and sample maps
@@ -68,7 +69,7 @@ docs/                    FEATURES.md, ARCHITECTURE.md, SCHEMA.md, ROADMAP.md, TE
 3. **Generators are deterministic.** Same setting, seed and options must give a byte-identical map. Use only the seeded stream (`g.r()`, `g.int`, `g.pick`); never `Math.random`, `Date` or `Math.sin`-style hashing. Do not change how an existing generator consumes random numbers unless asked: old seeds should keep their maps.
 4. **Walls live on cell edges** (`n` and `w` sides only), doors are edges, and floor next to empty space counts as a wall. Read "Rules that are easy to get wrong" in `docs/SCHEMA.md` before touching geometry.
 5. **Every edit is an op** through the history, so undo, redo and both renderers stay in step. Do not mutate the map directly from UI code.
-6. **Every object needs both forms:** a 2D icon in `ICONS` and, unless it lies flat, a first-person sprite in `SPRITES`. The self-check and `npm test` fail otherwise.
+6. **Every object needs both forms:** a 2D icon in `ICONS` and, unless it lies flat, a first-person sprite in `SPRITES` (`src/editor/sprites.ts`). The self-check and `npm test` fail otherwise.
 7. **Browser calls go through `src/platform/`.** Storage, the clipboard, windows, downloads, file reading, the address hash and the online state are reached only through the `platform` object (`src/platform/index.ts`); `npm run check:deps` fails on `localStorage`, `navigator.clipboard`, `window.open`, a download link, `location.hash` and the rest outside `src/platform/` (`docs/ARCHITECTURE.md`, "The guard").
 
 ## Adding content
