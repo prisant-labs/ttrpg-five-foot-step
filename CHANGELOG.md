@@ -4,6 +4,10 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ## [Unreleased]
 
+### Fixed
+
+- The coral and giant clam icons on the 2D map now show a lighter edge on their branches and ridges, as the other icons do (#254).
+
 ## [0.7.0] - 2026-12-21
 
 This release rebuilds the code under the editor and changes little that a DM sees. The editor no longer comes as one file to open from your disk: open it on the website, or serve a copy from your own computer.
