@@ -64,10 +64,14 @@ interface KitSelf extends ShadingKit {
   cache: { icons(): string[]; stats(): { entries: number; pixels: number; built: number }; clear(): void; off(v?: boolean): void; probe(v?: boolean): void; edgeHits(): number };
   mapPainter(c: Ctx, s: number, cx: number, cy: number): Painter;
 }
+// A scene for one part of a larger picture (a page of a true-scale print, print-map.ts). bleed: squares the Print look's clip to the level's edge opens by, so an outer wall keeps its full thickness.
+// whole: every object's label is placed as if the whole level were on screen, so two pages that share a strip place the same labels in it.
+interface TileScene extends Scene { bleed?: number; whole?: boolean }
 // The members only render2d.ts and the tests read, beside the shared Render2DApi.
 interface Render2DSelf extends Render2DApi {
   drawBackground(c: Ctx, W: number, H: number, scene: Scene): void;
   renderLevel(c: Ctx, scene: Scene, clip: Clip): void;
+  drawTile(c: Ctx, scene: TileScene, clip: Clip, labels: boolean): void;
   measureLabel(map: RenderMap, m: { x0: number; y0: number; x1: number; y1: number; radius?: boolean }): string;
   terrainColor(id: string): string;
   hash(x: number, y: number, s: number): number;
@@ -1913,7 +1917,7 @@ const Render2D: Render2DSelf = (() => {
   function paintPattern(c: Ctx, name: string) { const p = c.createPattern(paintTexture(name), "repeat")!; p.setTransform(new DOMMatrix([4 / 256, 0, 0, 4 / 256, 0, 0])); return p; }
 
   /* ---- the static level: everything except the background and the overlay ---- */
-  function renderLevel(c: Ctx, scene: Scene, clip: Clip) {
+  function renderLevel(c: Ctx, scene: TileScene, clip: Clip) {
     const { map, level, pxPerCell: z, originX: ox, originY: oy } = scene, dpr = scene.dpr || 1;
     const sig = scene.styleId + "|" + z + "|" + dpr + "|" + map.settingId; // one pass of the kit icon cache; the last pass's looks stay safe when this one draws the same way
     kitPass++; kitKeep = sig === kitSig ? kitPass - 1 : kitPass; kitSig = sig;
@@ -1929,7 +1933,8 @@ const Render2D: Render2DSelf = (() => {
     const px1 = dpr / z;
     device(); c.globalAlpha = 1; c.globalCompositeOperation = "source-over"; c.setLineDash([]);
     if (PRINT) {
-      c.save(); c.beginPath(); c.rect(sx(0), sy(0), sx(level.width) - sx(0), sy(level.height) - sy(0)); c.clip();
+      const bl = Math.round((scene.bleed || 0) * z);
+      c.save(); c.beginPath(); c.rect(sx(0) - bl, sy(0) - bl, sx(level.width) - sx(0) + 2 * bl, sy(level.height) - sy(0) + 2 * bl); c.clip();
     }
     if (pt) { world(); c.fillStyle = paintPattern(c, "rock"); c.fillRect(0, 0, level.width, level.height); device(); }
     else if (!sk) { c.fillStyle = pal.empty; c.fillRect(sx(0), sy(0), sx(level.width) - sx(0), sy(level.height) - sy(0)); }
@@ -2196,7 +2201,7 @@ const Render2D: Render2DSelf = (() => {
     const sq = measureSquares(m.x0, m.y0, m.x1, m.y1), ft = measureFeet(sq, map.gridFeetPerCell);
     return (m.radius ? "Radius " : "") + ft + " ft · " + sq + (sq === 1 ? " square" : " squares");
   }
-  function drawOverlay(c: Ctx, W: number, H: number, scene: Scene) {
+  function drawOverlay(c: Ctx, W: number, H: number, scene: TileScene) {
     const { map, level, pxPerCell: z, originX: ox, originY: oy } = scene, dpr = scene.dpr || 1, ov = scene.overlay || {};
     const setting = getSetting(map.settingId), style = styleOf(scene.styleId), pal = style.palette(setting), sk = !!style.sketch;
     usePen(style, pal); DETAIL = z >= 18 * dpr; PRINT_LV = level;
@@ -2308,7 +2313,7 @@ const Render2D: Render2DSelf = (() => {
       const labelled = level.objects.filter((o) => o.props && o.props.label).sort((a, b) => a.y - b.y || a.x - b.x);
       for (const o of labelled) {
         const me = boxes.find((b) => b.id === o.id)!, tw = c.measureText(o.props.label).width + pad * 2, th = fs + pad * 1.4, g = 2 * dpr;
-        if (me.x + me.w < 0 || me.y + me.h < 0 || me.x > W || me.y > H) continue;
+        if (!scene.whole && (me.x + me.w < 0 || me.y + me.h < 0 || me.x > W || me.y > H)) continue;
         const cands = [{ x: me.x + me.w / 2 - tw / 2, y: me.y + me.h + g }, { x: me.x + me.w / 2 - tw / 2, y: me.y - th - g }, { x: me.x + me.w + g, y: me.y + me.h / 2 - th / 2 }, { x: me.x - tw - g, y: me.y + me.h / 2 - th / 2 }];
         let best: LabelBox = null!, bestScore = 1e9;
         for (const cd of cands) { const b = { x: cd.x, y: cd.y, w: tw, h: th }, score = hits(b, placed) * 10 + hits(b, boxes, o.id); if (score < bestScore) { best = b; bestScore = score; } if (!score) break; }
@@ -2325,6 +2330,18 @@ const Render2D: Render2DSelf = (() => {
   function draw(c: Ctx, W: number, H: number, scene: Scene) {
     const was = kitSharp; kitSharp = true;
     try { drawBackground(c, W, H, scene); renderLevel(c, scene, { x: 0, y: 0, w: W, h: H }); drawOverlay(c, W, H, scene); } finally { kitSharp = was; }
+  }
+
+  /** Draw one rectangle (clip, in device pixels) of a scene whose origin is shifted: the background over the clip, the level inside it and, with labels, the object labels.
+      A page of a true-scale print is one such rectangle. Drawn once, so creature figures stay sharp (kitSharp). The labels of the whole level are placed whatever the rectangle, so neighbouring pages agree. */
+  function drawTile(c: Ctx, scene: TileScene, clip: Clip, labels: boolean) {
+    const was = kitSharp; kitSharp = true;
+    try {
+      c.save(); c.beginPath(); c.rect(clip.x, clip.y, clip.w, clip.h); c.clip();
+      drawBackground(c, clip.x + clip.w, clip.y + clip.h, scene); renderLevel(c, scene, clip);
+      if (labels) drawOverlay(c, clip.x + clip.w, clip.y + clip.h, { ...scene, whole: true });
+      c.restore();
+    } finally { kitSharp = was; }
   }
 
   /** The floor types of a level in the order a whole-level draw fills them in Painted (first seen in reading order). */
@@ -2418,7 +2435,7 @@ const Render2D: Render2DSelf = (() => {
   /** Draw an object top-down into any context (the raycaster uses it for floor decals). */
   function stamp(c: Ctx, o: MapObject) { usePen(STYLES.tactical, STYLES.tactical.palette(SETTINGS[0])); DETAIL = true; drawObject(c, o, 1); }
 
-  return { draw, drawBackground, renderLevel, drawOverlay, measureLabel, createCache, renderToCanvas, thumb, stamp, STYLES, ICONS, terrainColor, hash, mix, rgbOf,
+  return { draw, drawBackground, renderLevel, drawTile, drawOverlay, measureLabel, createCache, renderToCanvas, thumb, stamp, STYLES, ICONS, terrainColor, hash, mix, rgbOf,
     kit: { ramp, band, bands, bbox, body, ground, roundPath, cache: kitCacheTools, FIGS, FEATS, figure, mapPainter, figFails: () => figFails } };
 })();
 
