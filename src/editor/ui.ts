@@ -1697,8 +1697,11 @@ const UI: UISelf = (() => {
   function openImage(title: string, message: string, url: string) {
     openModal([h("h1", { text: title }), h("p", { text: message }), h("img", { src: url, alt: "Exported map", style: "max-width:100%;border:1px solid var(--line)" }), h("div", { class: "foot" }, h("button", { class: "btn primary", type: "button", text: "Close", "data-autofocus": true, onclick: closeModal }))]);
   }
-  function confirmBox(title: string, message: string, yes: string, onYes: () => void) {
-    openModal([h("h1", { text: title }), h("p", { text: message }), h("div", { class: "foot" }, btn("Cancel", closeModal), h("button", { class: "btn primary", type: "button", text: yes, "data-autofocus": true, onclick: () => { closeModal(); onYes(); } }))]);
+  /** Ask before something happens. loses: the answer yes loses work, so Cancel is the emphasised button and the keyboard starts on it: a held Enter cannot accept the loss. */
+  function confirmBox(title: string, message: string, yes: string, onYes: () => void, loses?: boolean) {
+    const go = btn(yes, () => { closeModal(); onYes(); }, loses ? null : "primary"), cancel = btn("Cancel", closeModal, loses ? "primary" : null);
+    (loses ? cancel : go).setAttribute("data-autofocus", "true");
+    openModal([h("h1", { text: title }), h("p", { text: message }), h("div", { class: "foot" }, cancel, go)]);
   }
 
   /* ---------------- first person ---------------- */

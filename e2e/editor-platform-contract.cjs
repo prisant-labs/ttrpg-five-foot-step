@@ -306,18 +306,55 @@ async function act(page, spec) {
       const { page } = await fresh();
       await dungeonMap(page, 'Autosave full');
       await setFull(page, true);
-      // An edit through the history schedules the autosave 900 ms later; the write throws and the editor carries on, as today.
-      await ev(page, () => { window.__ffs.writes.length = 0; Gridwalk.Editor.selectAll(); Gridwalk.Editor.deleteSelection(); });
-      await page.waitForTimeout(1500);
-      const timer = await ev(page, () => ({ writes: window.__ffs.writes.slice(), dirty: Gridwalk.IO.isDirty(), banner: [...document.querySelectorAll('.toast')].map((e) => e.innerText) }));
-      const flush = await ev(page, () => { window.__ffs.writes.length = 0; try { Gridwalk.IO.flushAutosave(true); return { threw: false, writes: window.__ffs.writes.slice() }; } catch (e) { return { threw: String(e) }; } });
-      const save = await act(page, { sel: '#btnSave' });
+      // An edit through the history schedules the autosave 900 ms later. The write throws, and the editor says so (issue #274).
+      const note = (text) => ev(page, (text) => { const L = Gridwalk.Editor.level(); for (let y = 0; y < L.height; y++) for (let x = 0; x < L.width; x++) if (L.cells[y][x]) { window.__ffs.writes.length = 0; Gridwalk.Editor.updateCell(x, y, (c) => { c.note = text; }); return; } }, text);
+      const look = () => ev(page, () => ({ writes: window.__ffs.writes.slice(), dirty: Gridwalk.IO.isDirty(), banner: [...document.querySelectorAll('.toast')].map((e) => e.className + ': ' + e.textContent), status: document.getElementById('stSave').textContent }));
       const triedAuto = (ws) => ws.some((w) => w.k === 'gridwalk.autosave.v1' && w.threw);
-      // Save's autosave write happens in the click today. Once L2 awaits files.save() it happens in the next task. Both are fine; no write at all is not.
+      const FULL = /^toast error: Autosave has stopped, because this browser's storage is full\. Save the map to a file/, OFF = /^Unsaved changes, autosave is not working/;
+      await note('one'); await page.waitForTimeout(1500);
+      const first = await look();
+      report('10a. On a full disk a failed autosave shows one banner, the status bar says autosave is not working, and the map stays marked unsaved',
+        triedAuto(first.writes) && first.dirty && first.banner.length === 1 && FULL.test(first.banner[0]) && OFF.test(first.status), first);
+      await ev(page, () => document.querySelector('.toast').click());
+      await note('two'); await page.waitForTimeout(1500);
+      const second = await look();
+      report('10b. The next edit tries again and shows no second banner, and the status bar still says so', triedAuto(second.writes) && second.banner.length === 0 && OFF.test(second.status), second);
+      await setFull(page, false); await note('three'); await page.waitForTimeout(1500);
+      const well = await look();
+      report('10c. Once a write works, the status bar goes back to Unsaved changes', well.dirty && well.banner.length === 0 && /^Unsaved changes( ·|$)/.test(well.status) && well.writes.some((w) => w.k === 'gridwalk.autosave.v1' && !w.threw), well);
+      await setFull(page, true); await note('four'); await page.waitForTimeout(1500);
+      const again = await look();
+      report('10d. A later failure shows the banner again', again.banner.length === 1 && FULL.test(again.banner[0]), again);
+      await ev(page, () => document.querySelector('.toast').click());
+      const flush = await ev(page, () => { window.__ffs.writes.length = 0; try { return { gave: Gridwalk.IO.flushAutosave(true), writes: window.__ffs.writes.slice() }; } catch (e) { return { threw: String(e) }; } });
+      report('10e. flushAutosave does not throw, and gives false for a refused write', flush.gave === false && triedAuto(flush.writes), flush);
       // nextTask.writes is read after a zero-length timer and still holds everything the first reading saw, so it covers the click and the next task.
-      report('10. Criterion 7 (autosave, as today): on a full disk the autosave write is tried and fails quietly: no notice, no page error, the map stays marked unsaved, and Save still says Saved before the next task',
-        triedAuto(timer.writes) && timer.dirty && timer.banner.length === 0 && flush.threw === false && triedAuto(flush.writes) && triedAuto(save.nextTask.writes) && /Saved autosave-full\.battlemap\.json/.test(save.nextTask.notice),
-        { timer, flush, saveNotice: save.nextTask.notice, saveWrites: save.nextTask.writes });
+      const save = await act(page, { sel: '#btnSave' });
+      report('10f. Save still says Saved before the next task: the file is safe, so the refused autosave behind it says nothing',
+        triedAuto(save.nextTask.writes) && /Saved autosave-full\.battlemap\.json/.test(save.nextTask.notice) && !/Autosave/.test(save.nextTask.notice), { notice: save.nextTask.notice, writes: save.nextTask.writes });
+    });
+
+    add('10g. A pasted link on a full disk', async () => {
+      const { page } = await fresh();
+      await dungeonMap(page, 'Keep this one');
+      await setFull(page, true);
+      const LINK = 'v=2&s=tavern&seed=full-disk&w=24&h=20&l=1&d=normal&z=normal';
+      const box = () => ev(page, () => { const r = document.getElementById('modalRoot'); return { text: r.hidden ? '' : r.innerText, focus: r.hidden ? '' : (document.activeElement || {}).textContent, map: Gridwalk.Editor.state.map.name, setting: Gridwalk.Editor.state.map.settingId }; });
+      const paste = async () => { await ev(page, (h) => { location.hash = h; }, LINK); await page.waitForFunction(() => /Open the shared map\?/.test(document.getElementById('modalRoot').innerText)); await page.click('#modalRoot .foot button:has-text("Open it")'); await page.waitForTimeout(200); };
+      await paste();
+      const asked = await box();
+      report('10g. The link asks a second time, keeps the open map, and puts the keyboard on Cancel', /could not keep a copy of yours/.test(asked.text) && asked.focus === 'Cancel' && asked.map === 'Keep this one', asked);
+      await page.click('#modalRoot .foot button:has-text("Cancel")'); await page.waitForTimeout(200);
+      const kept = await box();
+      report('10h. Cancel keeps the open map', kept.text === '' && kept.map === 'Keep this one', kept);
+      await paste(); await page.click('#modalRoot .foot button:has-text("Open anyway")'); await page.waitForTimeout(300);
+      const opened = await box(), flash = await ev(page, () => document.getElementById('stTool').textContent);
+      report('10i. Open anyway opens the shared map, and no message claims the old map is still available', opened.setting === 'tavern' && opened.map !== 'Keep this one' && /Opened the shared map/.test(flash) && !/still available/.test(flash), { opened, flash });
+      // Once autosave is known to be failing, the first question already says it: no promise of a copy.
+      await ev(page, () => Gridwalk.IO.noteChange()); await page.waitForTimeout(1500);
+      await ev(page, (h) => { location.hash = h; }, LINK.replace('full-disk', 'second')); await page.waitForTimeout(300);
+      const known = await box();
+      report('10j. When autosave is already failing, the first question says that no copy could be kept', /could not keep a copy of yours/.test(known.text) && !/stays in the autosave/.test(known.text) && known.focus === 'Cancel', known);
     });
 
     add('11. Preferences on a full disk', async () => {

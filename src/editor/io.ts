@@ -38,7 +38,9 @@ interface IOSelf extends IOApi {
   watchFiles(): void;
   /** Open a file the platform gave: a picked, dropped or held file. False (after a toast) when it cannot be read. */
   openFile(file: OpenedFile): boolean;
-  flushAutosave(force?: boolean): void;
+  flushAutosave(force?: boolean): boolean;
+  /** True from an autosave that failed until one works again. */
+  autosaveFailing(): boolean;
   standeeSize(typeId: string): StandeeSize;
   matLayout(level: Level, paper: string): MatLayoutSelf;
   matPages(map: GridMap, levelIndex: number, player: boolean, paper: string): { count: number; layout: MatLayoutSelf; draw(i: number): HTMLCanvasElement };
@@ -89,14 +91,29 @@ const IO: IOSelf = (() => {
       else UI.openImage("Save your map image", "Downloads are not available in this view. Right-click or long-press the image to save it as " + name + ".", cv.toDataURL("image/png"));
     }, "image/png");
   }
-  /** Write any edit still waiting on the autosave timer now, so the next map to arrive cannot take its place. Writes nothing when there are no unsaved edits, unless force is true: a clean map (just created, loaded or opened) was never written, so a caller about to replace it forces the write to keep it. */
-  function flushAutosave(force?: boolean) { clearTimeout(timer!); timer = null; if (dirty || force) autosave(); }
+  /** Write any edit still waiting on the autosave timer now, so the next map to arrive cannot take its place. Writes nothing when there are no unsaved edits, unless force is true: a clean map (just created, loaded or opened) was never written, so a caller about to replace it forces the write to keep it. False when a write was tried and failed. */
+  function flushAutosave(force?: boolean): boolean { clearTimeout(timer!); timer = null; return dirty || force ? autosave() : true; }
   function markDirty() {
-    dirty = true; UI.setSaveStatus("Unsaved changes", true);
+    dirty = true; showUnsaved();
     clearTimeout(timer!); timer = setTimeout(autosave, 900);
   }
-  function autosave() {
-    try { platform.autosave.write(toJSON(Editor.state.map)); } catch (e) { /* storage is optional */ }
+  /** True from an autosave that failed until one works again. The status bar says so for as long as it lasts, and the banner shows once. */
+  let autosaveFailing = false;
+  const showUnsaved = () => UI.setSaveStatus(autosaveFailing ? "Unsaved changes, autosave is not working" : "Unsaved changes", true);
+  /** Write the open map to the autosave slot. False when the browser refused: its storage is full or blocked. The DM hears of it only while the map has unsaved changes, because a map just saved to a file is safe. */
+  function autosave(): boolean {
+    let failure: unknown = null;
+    try { platform.autosave.write(toJSON(Editor.state.map)); } catch (e) { failure = e || true; }
+    if (!failure) {
+      if (autosaveFailing) { autosaveFailing = false; if (dirty) showUnsaved(); }
+      return true;
+    }
+    if (dirty && !autosaveFailing) {
+      autosaveFailing = true; showUnsaved();
+      const full = (failure as { name?: unknown }).name === "QuotaExceededError";
+      UI.toast((full ? "Autosave has stopped, because this browser's storage is full." : "Autosave is not working, because this browser is blocking storage.") + " Save the map to a file to keep your changes.", "error");
+    }
+    return false;
   }
   function peekAutosave() {
     try {
@@ -697,7 +714,7 @@ const IO: IOSelf = (() => {
     return { count: layout.count, layout, draw: (i: number) => drawMatPage(level, layout, i, titles, levelIndex, player) };
   }
 
-  return { init, save, exportPng, noteChange: () => markDirty(), pickFile, loadText, openFile, watchFiles, markClean, flushAutosave, peekAutosave, restoreAutosave, selfCheck, toJSON, fileName, isDirty: () => dirty,
+  return { init, save, exportPng, noteChange: () => markDirty(), pickFile, loadText, openFile, watchFiles, markClean, flushAutosave, autosaveFailing: () => autosaveFailing, peekAutosave, restoreAutosave, selfCheck, toJSON, fileName, isDirty: () => dirty,
     clearPrintPages, printPages, savePages, standeeItems, standeeLayout, standeePages, standeeSize,
     colName, matLevel, matLayout, matPages, drawMatPage, matPageFrame };
 })();
@@ -713,14 +730,19 @@ function decodeStartupLink(raw: string): LinkDecoded {
   return Generators.decodeLink(route.kind === "none" ? raw : route.raw);
 }
 /** Open the map a decoded share link stands for. The link text came from a stranger, so nothing from it is ever read as HTML: names and seeds only reach textContent. */
-function openSharedLink(res: Extract<LinkDecoded, { ok: true }>, keepOpenMap?: boolean) {
-  IO.flushAutosave(keepOpenMap); // flush first, so hadAutosave is true when this very call just wrote one
-  const hadAutosave = !!IO.peekAutosave();
+function openSharedLink(res: Extract<LinkDecoded, { ok: true }>, keepOpenMap?: boolean, openAnyway?: boolean) {
+  const kept = IO.flushAutosave(keepOpenMap); // flush first, so hadAutosave is true when this very call just wrote one
+  if (!kept && !openAnyway) { askWithoutCopy(res, keepOpenMap); return; } // the write was refused, so ask again, and say so
+  const hadAutosave = kept && !!IO.peekAutosave();
   Editor.setMap(Generators.mapFromLink(res.params));
   UI.rememberGen(res.params);
   IO.markClean("Opened from a shared link");
   UI.toast("Opened the shared map “" + Editor.state.map.name + "”. Press Tab on the map to walk it." + (hadAutosave ? " Your previous map is still available: choose File, then New map, then Continue." : ""));
   if (!res.versionMatches) UI.toast("This link was made with an older version of the generator, so the map may differ from what the sender saw.", "warn");
+}
+/** Ask before a link replaces a map the browser could not keep. The map may still be safe in a file, which the editor cannot know, so the text says what is lost if it is not. */
+function askWithoutCopy(res: Extract<LinkDecoded, { ok: true }>, keepOpenMap?: boolean) {
+  UI.confirmBox("Open it without keeping your map?", "The shared map replaces the map you have open, and this browser could not keep a copy of yours. If you have not saved your map to a file, you lose it. To keep it, choose Cancel, save it, then open the link again.", "Open anyway", () => openSharedLink(res, keepOpenMap, true), true);
 }
 /** A link pasted into a tab that is already open arrives through the platform's onArrive (the web: a hash change), not a page load. */
 function onLinkArrive(raw: string) {
@@ -728,7 +750,9 @@ function onLinkArrive(raw: string) {
   platform.startupLink.clear();
   if (!res.ok) { UI.toast("Could not open that link: " + res.reason + ".", "error"); return; }
   // A map that was just created, loaded or restored is clean, so it was never autosaved. Write it now (the untouched start-up map is the one exception: it is blank, and writing it would replace a real earlier autosave).
-  UI.confirmBox("Open the shared map?", "It replaces the map you have open. Your current map stays in the autosave until you edit the new one.", "Open it", () => openSharedLink(res, !(Editor.state.map === startupMap && !IO.isDirty())));
+  const keep = !(Editor.state.map === startupMap && !IO.isDirty());
+  if (keep && IO.autosaveFailing()) { askWithoutCopy(res, keep); return; } // already known, so do not promise a copy first
+  UI.confirmBox("Open the shared map?", "It replaces the map you have open. Your current map stays in the autosave until you edit the new one.", "Open it", () => openSharedLink(res, keep));
 }
 let startupMap: GridMap | null = null; // the blank map start() makes when nothing else was opened or restored
 function start(saved?: SavedState): void {
