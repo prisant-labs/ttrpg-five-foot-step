@@ -24,6 +24,14 @@
 //   rule d  The only lines added to the old file are import declarations in its leading import block (each from one of the new files without renaming, or only repeating
 //           names the old file imported from that module at the baseline), blank lines inside that block, and the edits listed in the --edits file. A side-effect import,
 //           or an import line that also holds code, is never removed. Lines added to a new file outside its import and export blocks must be listed too.
+//           The old file's value imports of modules other than the new files keep the order the baseline first imported those modules in, because a module runs where
+//           it is first imported. Type-only imports, which the build erases, may move.
+//
+// What it does not prove: that the program behaves as before. The moved code now runs when its new module is first imported, not where it stood. It does not look at
+// comment lines of a new file outside its body (before, between or after its imports and exports), at a missing last newline, at a line whose meaning changes because
+// the line before it lost its semicolon (automatic semicolon insertion), or at a relative path in a moved import() or new URL(), which would now resolve from the new
+// file's folder. The type check, check:imports, the tests and the browser checks cover those. Its property tests generate repeated lines, two new files and dedents,
+// but no strings or comments; the example tests cover those.
 //
 // The --edits file is a JSON array. An entry for the old file is { "line": <line number at the baseline>, "now": <exact text>, "becomes": [<exact new lines>], "why": <reason> }.
 // An entry for a new file is { "file": <path as given>, "added": [<exact lines>], "why": <reason>, "at": <optional line number in that new file of the first added line> }.
@@ -475,6 +483,23 @@ export function checkMoved({ oldName, oldBase, oldNow, news, dedent = 0, dedentF
     } else if (repeatsBaseline(known, oldName, n.node)) ok = true;
     else fail("d", `${oldName} gained import line(s) at line ${n.sl + 1} from ${JSON.stringify(spec)}, which is not one of the new files, does not only repeat names it imported from that module at the baseline, and is not listed in the edits file`);
     nowOk.set(n, ok);
+  }
+
+  // ---- rule d, order: a module runs where it is first imported, so the old file's value imports of modules other than the new files keep the baseline's
+  // order (R1.9 X1, third review: a value import dropped and re-added after a side-effect import passed). Type-only imports are erased by the build and may move.
+  const valueImport = (n) => n.node.importKind !== "type";
+  const baseRank = new Map();
+  for (const n of impBase.nodes.filter(valueImport)) {
+    const key = resolveSpec(oldName, n.node.source.value);
+    if (!baseRank.has(key)) baseRank.set(key, baseRank.size);
+  }
+  let lastRank = -1, lastSpec = null;
+  for (const n of impNow.nodes.filter(valueImport)) {
+    const spec = n.node.source.value, key = resolveSpec(oldName, spec);
+    if (isNewFile(oldName, spec) || !baseRank.has(key)) continue;
+    const rank = baseRank.get(key);
+    if (rank < lastRank) fail("d", `${oldName} line ${n.sl + 1} imports from ${JSON.stringify(spec)} after an import from ${JSON.stringify(lastSpec)}, but the baseline imported ${JSON.stringify(spec)} first; the old file's value imports keep the baseline's order, because a module runs where it is first imported`);
+    else { lastRank = rank; lastSpec = spec; }
   }
 
   // ---- the fates the search may give: which baseline lines may be dropped, which lines of the old file now may be added, which body lines may be skipped

@@ -604,4 +604,31 @@ describe("check:move --moved", { timeout: 30_000 }, () => {
       });
     });
   });
+
+  describe("third review findings (R1.9 X1)", () => {
+    const passes = (r: { out: string; code: number | null }) => { expect(r.out).toContain("check:move --moved passed"); expect(r.code).toBe(0); };
+    const fails = (r: { out: string; code: number | null }, rule?: string) => { expect(r.code).toBe(1); if (rule) expect(r.out).toContain(`rule ${rule}:`); };
+    // The old file's imports, a split that moves y() out, and the new file that holds it.
+    const OLD3 = ['import "./polyfill";', 'import { a } from "./a";', 'import type { T } from "./t";', "a();", "y();", "export { a };"];
+    const NEW3 = ["y();"];
+    describe("1. the old file's value imports keep the baseline's order", () => {
+      it("passes the split with the imports in their baseline order", () => {
+        passes(run({ old: OLD3, now: ['import "./polyfill";', 'import { a } from "./a";', 'import type { T } from "./t";', "a();", "export { a };"], news: [NEW3] }));
+      });
+      it("rule d: fails a value import moved after a side-effect import that the baseline put before it", () => {
+        fails(run({ old: ['import { a } from "./a";', 'import "./polyfill";', "a();", "y();", "export { a };"], now: ['import "./polyfill";', 'import { a } from "./a";', "a();", "export { a };"], news: [NEW3] }), "d");
+      });
+      it("rule d: fails two value imports that swap places, with no side-effect import", () => {
+        const old = ['import { a } from "./a";', 'import { b } from "./b";', "a(b);", "y();", "export { a };"];
+        fails(run({ old, now: ['import { b } from "./b";', 'import { a } from "./a";', "a(b);", "export { a };"], news: [NEW3] }), "d");
+      });
+      it("rule d: fails the swap when the moved import is written with its extension", () => {
+        const old = ['import { a } from "./a";', 'import { b } from "./b";', "a(b);", "y();", "export { a };"];
+        fails(run({ old, now: ['import { b } from "./b";', 'import { a } from "./a.ts";', "a(b);", "export { a };"], news: [NEW3] }), "d");
+      });
+      it("passes a type-only import that moves before the value imports", () => {
+        passes(run({ old: OLD3, now: ['import type { T } from "./t";', 'import "./polyfill";', 'import { a } from "./a";', "a();", "export { a };"], news: [NEW3] }));
+      });
+    });
+  });
 });
