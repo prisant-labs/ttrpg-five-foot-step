@@ -1451,11 +1451,11 @@ const Generators: GeneratorsSelf = (() => {
     "throne", "briar_throne", "altar", "shrine", "sarcophagus", "statue", "fallen_column", "lever", "signal_bell", "telescope",
     "giant_clam", "giant_hearth", "living_arch", "dragon_eggs", "figurehead", "mast", "wheel",
     "gangplank", "bridge", "rope_bridge",
-    ...SETTINGS.flatMap((s) => (s.generator?.params?.clearLandings as ClearLandings | undefined)?.keep || []),
   ];
   function isKept(o: MapObject): boolean {
     const e = CATALOG_BY_ID[o.typeId], [w, h] = effSize(o);
-    return !!e.connector || KEPT_CATEGORIES.includes(e.category) || KEPT_PIECES.includes(o.typeId) || w * h >= 4 || !!(o.props.label || o.props.trapDC || o.props.locked);
+    return !!e.connector || KEPT_CATEGORIES.includes(e.category) || KEPT_PIECES.includes(o.typeId) || w * h >= 4 || !!(o.props.label || o.props.trapDC || o.props.locked)
+      || SETTINGS.some((s) => (s.generator?.params?.clearLandings as ClearLandings | undefined)?.keep?.includes(o.typeId));
   }
   /** The squares of a level that an object stands on, as indexes into the level's grid. */
   function squaresOf(b: Builder, o: Pick<MapObject, "x" | "y" | "w" | "h" | "rotation">): number[] {
