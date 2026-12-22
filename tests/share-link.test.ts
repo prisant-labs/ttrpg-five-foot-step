@@ -13,9 +13,9 @@ const withKey = (key: string, value: string) => good.split("&").map((p) => (p.st
 const without = (key: string) => good.split("&").filter((p) => !p.startsWith(key + "=")).join("&");
 
 describe("share link: encode and decode", () => {
-  it("has a generator version of 2", () => expect(G.GENERATOR_VERSION).toBe(2));
+  it("has a generator version of 3", () => expect(G.GENERATOR_VERSION).toBe(3));
   it("writes the keys in a fixed order with the seed percent-encoded", () => {
-    expect(G.encodeLink(params("dungeon", { levels: 1 }))).toBe("v=2&s=dungeon&seed=old%20keep&w=30&h=30&l=1&d=normal&z=normal");
+    expect(G.encodeLink(params("dungeon", { levels: 1 }))).toBe("v=3&s=dungeon&seed=old%20keep&w=30&h=30&l=1&d=normal&z=normal");
   });
   it("round trips every setting at every level count it offers", () => {
     for (const s of SETTINGS) for (const levels of G.levelChoices(s.settingId)) {
@@ -36,8 +36,14 @@ describe("share link: encode and decode", () => {
   it("reports versionMatches false for another generator version", () => {
     const r = ok(withKey("v", "0")); expect(r.versionMatches).toBe(false); expect(r.params.settingId).toBe("dungeon");
     expect(ok(withKey("v", "1")).versionMatches).toBe(false); // a link made before the small-map repairs (issue #38)
-    expect(ok(withKey("v", "3")).versionMatches).toBe(false);
+    expect(ok(withKey("v", "4")).versionMatches).toBe(false);
     expect(ok(withKey("v", "banana")).versionMatches).toBe(false);
+  });
+  it("can always say whether a version 2 link matches, for every setting and level count it opens", () => {
+    for (const { settingId } of SETTINGS) for (const levels of G.levelChoices(settingId)) {
+      const r = G.decodeLink(`v=2&s=${settingId}&seed=a&w=12&h=12&l=${levels}&d=normal&z=normal`);
+      if (r.ok) expect(typeof r.versionMatches).toBe("boolean");
+    }
   });
   it("rejects an unknown setting, including names that exist on every object", () => {
     for (const s of ["nope", "", "constructor", "__proto__", "toString", "Dungeon"]) expect(reason(withKey("s", s)), s).toMatch(/setting/);

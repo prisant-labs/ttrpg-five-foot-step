@@ -4,6 +4,14 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ## [Unreleased]
 
+### Seeds changed
+
+- **Some generated maps with two or more levels now come out differently**, in every setting that offers a second level. Only maps that were broken before changed: maps with a level the party could not walk to. Every map that worked before is exactly as it was, and maps you have saved do not change. A share link made with version 0.6.0 or later warns that the map may differ only if that map really changed. Older links warn as they did (#174).
+
+### Fixed
+
+- A generated map with two or more levels now gives the party a way from the start to every level. Before, some maps had a floor nobody could walk to, mostly small maps. The generator now moves ordinary furniture out of the way, or adds stairs or a ladder, and on a very small map it may carve a little more floor. It never removes traps, markers, creatures, loot or set pieces, and it leaves a map whose stairs are behind a secret door as it was. A few very small or crowded maps still have a level the party cannot reach (#174).
+
 ### For developers
 
 - Every pull request now has a licence check (`scripts/check-licences.mjs`, the third job in `.github/workflows/security.yml`). It fails when an installed package has a licence other than MIT, ISC, BSD or Apache-2.0. The owner approved two more licences for build tools only: MPL-2.0 for `lightningcss` and BlueOak-1.0.0 for `graceful-fs`. Neither tool is in the published editor. The approval covers later versions while the licence stays the same (#231).

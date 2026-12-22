@@ -98,11 +98,13 @@ Each layer catches a different kind of mistake. They are listed from fastest and
 
 `tests/door-window-types.test.ts` covers the barred door, curtain, archway, arrow slit and stained glass window. It checks that every new variant survives `canonical` and the loader byte for byte, that an unknown window variant loads as a plain window, that `makeEdge` keeps an archway open whatever state it is given, and that sight and movement across each new edge match the rules in `docs/SCHEMA.md`.
 
+`tests/stranded-floors.test.ts` covers the repair of a level the party cannot reach (#174). It walks each map with its own rules, and checks that working maps and secret-door maps stay the same, that protected pieces stay, and that a version 2 link warns only when its map changed.
+
 `tests/share-link.test.ts` covers the seed share link, a separate file added after the counts above were written. It checks the core functions in `src/core/generators.ts`:
 
 - `encodeLink` and `decodeLink` round trip for every setting and every level count the setting offers. Every rejection case fails with a reason: an unknown setting (including names such as `constructor`), an empty seed, a seed over 64 characters, a size outside 5 to 100 or not a whole number, a level count the setting does not offer, an unknown density or hazard value, missing or repeated keys, and a damaged percent code.
 - `encodeLink` returns null for any parameters `decodeLink` would reject, so no code path can write a link that fails to open.
-- `versionMatches` is false when the link was made under another `GENERATOR_VERSION`.
+- `versionMatches` is false when the link was made under another `GENERATOR_VERSION`. The one exception is a version 2 link, which matches unless the stranded-floor repair (#174) changed its map.
 - `mapFromLink` gives the same map as `newMap` with the same inputs.
 - `recoverLink` finds the options that regenerate a generated map exactly (ship, a multi-level setting, a small village whose cellar the small-map repairs add), ignoring only the map `id` and `name`. It returns null after a one-cell edit, for a hand-drawn map, for a level wider than 100 cells, and for a sample made with connector linking. It never calls `Math.random` or `Date.now`.
 - A seed that contains markup such as `<img src=x onerror=alert(1)>` survives as plain text.

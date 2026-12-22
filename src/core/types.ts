@@ -74,6 +74,8 @@ export interface GeneratorsApi {
   wallOffEmpty(level: Level): void;
   /** Bumped when an intended change alters what an existing seed generates. A link made under another number still opens, with a warning. */
   GENERATOR_VERSION: number;
+  /** Catalog ids the stranded-floor repair never removes, on top of the kinds it always keeps. */
+  KEPT_PIECES: readonly string[];
   /** A plain-language reason these params cannot go in a link, or null when they can. */
   linkProblem(params: Partial<LinkParams> | null | undefined): string | null;
   /** The text after the "#" for these params, or null when they are not valid for a link. Every non-null result decodes. */
