@@ -541,7 +541,7 @@ Bird's-eye shows the current map in a three.js viewer, inside the editor where t
 | L | Light pools on and off. |
 | O | Soft shadows on and off, while the 3D picture has the keyboard. |
 | P | Embers and smoke on and off, while the 3D picture has the keyboard. |
-| Esc, or the Map button | Back to the Map view. While you walk with the keyboard in the 3D picture, Esc does nothing: press Tab first. |
+| Esc, or the Map button | Back to the Map view. While you walk with the keyboard in the 3D picture, Esc does not go back: press Tab first. |
 | The level button | Picks the level the cutaway shows. |
 
 **Fly through** takes the DM’s camera over the current level. Use Stacked and switch off Reduce motion to fly. A single hall or open landscape gets a slow lap around the area with floor. The tour keeps up to 16 rooms and skips rooms at the end if the route would take more than 60 seconds. The tour shows the DM's own view, with traps, DM markers and creatures. For players, use Photo. Any key or click stops at the current view. Let the flight finish to glide back to the starting view.

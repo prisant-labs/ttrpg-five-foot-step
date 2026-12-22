@@ -757,7 +757,7 @@ The site is published by `.github/workflows/pages.yml`, which runs only when sta
 | `ci.yml` | Every push to `main` and every pull request | Runs `npm run check` (which includes knip), then `npm run check:imports`, `node scripts/check-build-repro.mjs`, `node scripts/check-syntax.mjs` and `npm run build:site`. |
 | `e2e.yml` | Pull requests that change more than docs, or by hand | Runs the editor scripts in Chromium, Firefox and WebKit, with Chromium and WebKit in two shards each. A gather job compares the Chromium screenshots once, and a separate `fp-ab` job compares first person with the commit in `scripts/fp-ab.baseline` (it skips while the file says `main`, as it does now). Five Bird's-eye jobs run its checks and compare its 16 pictures. It uploads the screenshots. |
 | `pages.yml` | By hand only | Runs the unit tests and `npm run build:site`, then deploys `_site/` to GitHub Pages. |
-| `security.yml` | Every pull request, or by hand | Scans the pull request's commits for committed secrets with gitleaks, fails on a high or critical npm advisory, and fails on an installed package whose licence is not allowed. |
+| `security.yml` | Every pull request, or by hand | Scans the pull request's commits for committed secrets with gitleaks, and fails on a high or critical npm advisory. It also fails on an installed package whose licence is not allowed. |
 
 Dependabot proposes weekly updates for npm packages and for GitHub Actions, each grouped into one pull request. Its npm updates were paused while the modernization run changed the build, and resumed on 2026-12-21 after stage R1.6 (TypeScript).
 
