@@ -111,7 +111,7 @@ The **Pick a setting** dialog opens when the editor starts. It also opens from F
 - **Create map** makes a generated starter layout. **Create blank map** makes an empty grid.
 - **Or open.** "Continue" reopens the last autosave, when one exists. "Open a sample map…" lists the sample maps. "Load a file" opens a saved map.
 
-A new map replaces the open map. The dialog warns about that, and it does not ask about unsaved changes.
+A new map replaces the open map. The dialog warns about that, and it does not ask about unsaved changes, unless autosave is not working (see [Autosave](#autosave)).
 
 ## 3. The screen
 
@@ -556,7 +556,7 @@ A map that was just created or opened is not autosaved until you edit it.
 
 If the browser's storage is full or blocked, autosave cannot work. The editor shows a banner once, and the status bar says "Unsaved changes, autosave is not working" until it works again. Save the map to a file to keep your changes.
 
-While autosave is not working, the editor asks before anything replaces a map with unsaved changes: New map, Open, a dropped file, a pasted map or a shared link. Cancel keeps your map. When autosave works, nothing asks, because "Continue" brings the old map back.
+While autosave is not working, the editor asks before anything replaces a map with unsaved changes: New map, Open, a dropped file, a pasted map or a shared link. Cancel keeps your map. When autosave works, New map, Open and a dropped file go ahead without asking, because "Continue" brings the old map back. A pasted map and a shared link always ask.
 
 ### Open
 

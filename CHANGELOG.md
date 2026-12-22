@@ -8,7 +8,7 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 - The editor now tells you when autosave stops working because the browser's storage is full or blocked. A banner appears once, and the status bar keeps saying so until autosave works again. Before, it failed without a word, and closing the tab lost your work (#274).
 - Pasting a share link no longer replaces your map when the browser could not keep a copy of it. The editor now asks first, and says that a map you have not saved to a file would be lost. Before, it said the map was kept when it was not (#274).
-- New map, Open, a dropped file and a pasted map now ask before they replace unsaved changes that the browser could not autosave. The keyboard starts on Cancel, which keeps your map. Before, the map was replaced without a word and could not be brought back. Nothing asks while autosave works (#296).
+- New map, Open, a dropped file and a pasted map now ask before they replace unsaved changes that the browser could not autosave. The keyboard starts on Cancel, which keeps your map. Before, the map was replaced without a word and could not be brought back. While autosave works, nothing changes: New map, Open and a dropped file go ahead as before, and a pasted map keeps its usual question (#296).
 - A map whose setting this version does not know keeps its setting. The editor shows "Unknown setting", draws the map like a dungeon, and saves the setting as it was. Before, it changed the setting to Dungeon, and the next save made that permanent. This can happen when you open a map from a newer version in an older tab (#295).
 - The coral and giant clam icons on the 2D map now show a lighter edge on their branches and ridges, as the other icons do (#254).
 
