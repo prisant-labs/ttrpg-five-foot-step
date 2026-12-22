@@ -1,16 +1,14 @@
 // Writes test/out/every-object.json (not committed; the site build copies maps/, and this map is large): one of every object in the editor's catalog, each in its own 4 by 4 slot, plus every door stamp.
 // Run from this folder: node test/make-every-object.cjs <catalog.json>. The catalog file is the output of the inventory script
-// (an array of { id, category, w, h }); with no argument the script reads it from the editor's model module directly: src/core/model.ts once stage R1.6 has
-// converted it (its types stripped by Node's module.stripTypeScriptTypes), otherwise src/core/model.js.
+// (an array of { id, category, w, h }); with no argument the script reads it from the editor's core directly: src/core/tables/catalog.ts and src/core/model.ts,
+// through readCoreModelText in scripts/lib/source-files.cjs (types stripped by Node's module.stripTypeScriptTypes).
 // Creatures (#37) are left out until the viewer has a creature fixture of its own: their 4 by 4 slots would let Huge and Gargantuan plates overlap.
 // The map follows the editor's schema v2 so the page loads it like any saved map. test/every-object.cjs photographs it.
 const fs = require('fs'), path = require('path'), vm = require('vm');
 function catalog() {
   if (process.argv[2]) return JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));
   const ctx = { console, window: {}, globalThis: {} }; vm.createContext(ctx);
-  const base = path.join(__dirname, '..', '..', '..', 'src', 'core', 'model');
-  const text = fs.existsSync(base + '.ts') ? require('node:module').stripTypeScriptTypes(fs.readFileSync(base + '.ts', 'utf8'), { mode: 'strip' }) : fs.readFileSync(base + '.js', 'utf8');
-  vm.runInContext(text.replace(/\nexport \{[^}]*\};\s*$/, '\n') + '\n;globalThis.__C = CATALOG;', ctx);
+  vm.runInContext(require('../../../scripts/lib/source-files.cjs').readCoreModelText() + '\n;globalThis.__C = CATALOG;', ctx); // the catalog table file, then model.ts, types stripped and imports and exports removed
   return ctx.globalThis.__C.map((e) => ({ id: e.typeId, category: e.category, w: e.footprint[0], h: e.footprint[1], edge: e.edge || null }));
 }
 const cat = catalog(), things = cat.filter((e) => e.category !== 'door' && e.category !== 'creature'), doors = cat.filter((e) => e.category === 'door');

@@ -53,7 +53,7 @@ All of these are data entries; none changes the save format.
 | To add | Where | Also needed |
 |---|---|---|
 | A floor type | `TERRAINS` in `src/core/model.ts` | A pattern name in `PATTERNS` and a line in `PSPEC` or `TEXNAME` (`src/editor/render2d.ts`); a line in `FLOOR_OF` (`src/editor/raycaster.ts`) |
-| An object | `CATALOG` in `src/core/model.ts` | An icon in `ICONS` (`src/editor/render2d.ts`); a sprite in `SPRITES` (`src/editor/raycaster.ts`) unless it lies flat |
+| An object | `CATALOG` in `src/core/tables/catalog.ts` | An icon in `ICONS` (`src/editor/render2d.ts`); a sprite in `SPRITES` (`src/editor/raycaster.ts`) unless it lies flat |
 | A prebuilt | `PREFABS` in `src/core/library.ts` | No other table. The self-check validates it |
 | A wilderness setting | `add(...)` with `wild({...})` in `src/core/model.ts` | No other table. Pick ground, patches, water, sites, flora, scatter, hazards |
 | A built or cave setting | `add(...)` with `bsp_rooms` or `cellular_caves` | Room themes from `ROOMS`, or a dressing from `CAVE_DECOR`, in `src/core/generators.ts` |

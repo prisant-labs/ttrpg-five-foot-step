@@ -39,7 +39,8 @@ Browser tests use Playwright. Either `npx playwright install chromium` once, or 
 ## Where things live
 
 ```
-src/core/model.ts        schema, floors (TERRAINS), settings (SETTINGS), objects (CATALOG), migrate()
+src/core/model.ts        schema, floors (TERRAINS), settings (SETTINGS), migrate(); imports CATALOG
+src/core/tables/catalog.ts  the object catalog: CATALOG and the helpers that write its rows (entry, bb, flat, cr, door)
 src/core/library.ts      prebuilt rooms and scenes (PREFABS) and their recipe language
 src/core/history.ts      undo and redo as before/after ops
 src/editor/editor.ts     tools, selection, clipboard, levels, prebuilt stamping  (was legacy/03-editor.js)
@@ -72,7 +73,7 @@ docs/                    FEATURES.md, ARCHITECTURE.md, SCHEMA.md, ROADMAP.md, TE
 
 New objects stay out of existing settings' object palettes, themes and prebuilt recipes, so existing maps do not change (decision D13 in `docs/TRANSITION.md`); `tests/fingerprints/generators.json` must not change in a content pull request. Object art stays drawn in code (D11). Each art or content pull request states the editor's size before and after (D15). A pull request that adds more than 25 KB to the editor says why in its description.
 
-Rows go in your lane's marked block, directly above its end marker (`// ---- end #96`, `// ---- end #46`; creatures stay at the very end of `CATALOG`), and one-statement tables (`KIT_ICONS`, `FULLBRIGHT`, `FLOAT`) get one line per lane. `TERRAINS` is append-only. `tests/content/base.json` freezes the original ids, so counts are not pinned in `tests/core.test.ts`: pin your own additions in your own test file. A new browser script goes on its own line in `e2e/run-suite.cjs`. See "Adding content" in `docs/ROADMAP.md`.
+Rows go in your lane's marked block, directly above its end marker (`// ---- end #96`, `// ---- end #46`; creatures stay at the very end of `CATALOG`, which lives in `src/core/tables/catalog.ts`), and one-statement tables (`KIT_ICONS`, `FULLBRIGHT`, `FLOAT`) get one line per lane. `TERRAINS` is append-only. `tests/content/base.json` freezes the original ids, so counts are not pinned in `tests/core.test.ts`: pin your own additions in your own test file. A new browser script goes on its own line in `e2e/run-suite.cjs`. See "Adding content" in `docs/ROADMAP.md`.
 
 The table in `docs/ROADMAP.md` ("Adding content") lists exactly which tables to touch for a floor, object, prebuilt or setting. After adding: `npm run check`, then `npm run e2e` and look at `e2e/out/x-icons-*.png`, `x-sprites.png`, `x-prefabs.png` and `x-settings-*.png`.
 
