@@ -125,7 +125,7 @@ The reasons come from [HISTORY.md](HISTORY.md).
 |---|---|---|---|
 | App version | `package.json` | Read `version` in `package.json` (0.7.0 at the v0.7.0 release) | A release is cut. |
 | `SCHEMA_VERSION` | `src/core/model.ts` | 2 | The shape of saved data changes. |
-| `GENERATOR_VERSION` | `src/core/generators.ts` | 2 | An existing seed is meant to give a different map. |
+| `GENERATOR_VERSION` | `src/core/generators.ts` | 3 | An existing seed is meant to give a different map. |
 
 The editor does not display its version yet.
 
@@ -190,7 +190,7 @@ The page shell is `index.html` at the repository root. The sections run in the o
 | `src/core/tables/catalog.ts` (R1.9 X2) | 346 | 27,949 | `CATALOG` | The object catalog, and the helpers that write its rows (`entry`, `bb`, `flat`, `cr`, `door`). |
 | `src/core/library.ts` (was `01b-library.js`) | 185 | 24,007 | `Library` | Prebuilt rooms and scenes, and their recipe language. |
 | `src/core/history.ts` (was `02-history.js`) | 121 | 5,289 | `createHistory`, `History` | Undo and redo as ops. |
-| `src/core/generators.ts` (was `06-generators.js`) | 1,576 | 138,284 | `Generators` | Seeded generators, sample maps, share links. |
+| `src/core/generators.ts` (was `06-generators.js`) | 1,831 | 156,557 | `Generators` | Seeded generators, sample maps, share links. |
 | `src/core/types.ts`, `index.ts`, `nav.ts` | 109, 6, 49 | 9,403, 157, 3,141 | Types, re-exports, `buildNav` and `canStand` | The shared types, the tests' one door to the core, and the collision test. |
 | `src/editor/editor.ts` (was `03-editor.js`) | 990 | 62,507 | `Bus`, `Editor`, `TOOLS` | Editor state, tools, pointer input, selection, clipboard, levels. |
 | `src/editor/render2d.ts` (was `04-render2d.js`) | 2,424 | 220,741 | `Render2D` | Canvas 2D drawing: icons, floor patterns, four styles, creature figures. |
@@ -539,7 +539,7 @@ A shared `builder` wraps one level while it is drawn. It offers `fill`, `put`, `
 A link carries the generator's inputs, never the map.
 
 ```
-v=2&s=dungeon&seed=old%20keep&w=30&h=30&l=1&d=normal&z=normal
+v=3&s=dungeon&seed=old%20keep&w=30&h=30&l=1&d=normal&z=normal
 ```
 
 | Function | What it does |
@@ -552,7 +552,7 @@ v=2&s=dungeon&seed=old%20keep&w=30&h=30&l=1&d=normal&z=normal
 
 `decodeLink` ignores unknown keys, so an older build can read a newer link. It fails on a duplicate key, a missing key or bad encoding.
 
-`GENERATOR_VERSION` rides in every link as `v`. Bump it only when an existing seed is meant to give a different map.
+`GENERATOR_VERSION` rides in every link as `v`. Bump it only when an existing seed is meant to give a different map. A version 2 link warns only when the stranded-floor repair (#174) changed its map.
 
 ## 8. Saving, storage and the hosted viewer (`src/editor/io.ts`, `src/editor/ui.ts`)
 

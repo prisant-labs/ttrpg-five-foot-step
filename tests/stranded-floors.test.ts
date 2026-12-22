@@ -185,6 +185,11 @@ describe("stranded floors: what the repair leaves alone", () => {
     expect(stranded(map)).not.toEqual([]);
   });
 
+  it("keeps a rowboat, and finds the party another way", () => {
+    const map = Generators.newMap("swamp", "t3", { width: 30, height: 30, levels: 2, density: "normal", hazards: "normal" });
+    expect(map.levels[0].objects.filter((o) => o.typeId === "rowboat")).toHaveLength(2); // main has the same two
+    expect(party(map).reached.size).toBe(2);
+  });
   it("keeps the loot that stands in the way", () => {
     const map = make("village", "gridwalk", 6, 6, 3);
     expect(stranded(map)).toEqual([]);

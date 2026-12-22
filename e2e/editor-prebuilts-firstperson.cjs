@@ -87,7 +87,7 @@ const E2E = require('./browser.cjs');
   const hashOf = (link) => link.slice(link.indexOf('#') + 1);
 
   // 1. a link opened as the page loads: non-default setting and seed, written by hand
-  const LINK1 = 'v=2&s=crypt&seed=old%20keep&w=28&h=24&l=2&d=busy&z=many';
+  const LINK1 = 'v=3&s=crypt&seed=old%20keep&w=28&h=24&l=2&d=busy&z=many';
   const p1 = await open(LINK1, null, { hosted: true });
   check('link: map equals the regenerated map', (await shapeIn(p1)) === (await shapeOfLink(p1, LINK1)));
   check('link: Gridwalk.IO.toJSON of the open map equals the core regeneration, id and name included', await p1.evaluate((h) => Gridwalk.IO.toJSON(Gridwalk.Editor.state.map) === Gridwalk.IO.toJSON(Gridwalk.Generators.mapFromLink(Gridwalk.Generators.decodeLink('#' + h).params)), LINK1));
@@ -178,7 +178,7 @@ const E2E = require('./browser.cjs');
   await p4.ctx.close();
 
   // 5. same-tab paste: setting the hash on an open page asks first
-  const LINK5 = 'v=2&s=tavern&seed=pasted&w=24&h=20&l=1&d=normal&z=normal';
+  const LINK5 = 'v=3&s=tavern&seed=pasted&w=24&h=20&l=1&d=normal&z=normal';
   const p5 = await open();
   await p5.click('.setting-card:has-text("Dungeon")'); await p5.click('#new-create'); await p5.waitForTimeout(400);
   const before5 = await shapeIn(p5), id5 = await p5.evaluate(() => Gridwalk.Editor.state.map.id), auto5 = () => p5.evaluate(() => { const r = localStorage.getItem('gridwalk.autosave.v1'); return r ? JSON.parse(r).id : null; });

@@ -1451,7 +1451,7 @@ const Generators: GeneratorsSelf = (() => {
   const KEPT_PIECES = [
     "chest", "treasure_pile", "coin_scatter", "contraband",
     "throne", "briar_throne", "altar", "shrine", "sarcophagus", "statue", "fallen_column", "lever", "signal_bell", "telescope",
-    "giant_clam", "giant_hearth", "living_arch", "dragon_eggs", "figurehead", "mast", "wheel",
+    "giant_clam", "obelisk", "totem", "well", "rowboat", "giant_hearth", "living_arch", "dragon_eggs", "figurehead", "mast", "wheel",
     "gangplank", "bridge", "rope_bridge",
   ];
   function isKept(o: MapObject): boolean {
