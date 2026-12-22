@@ -2,7 +2,7 @@
 
 This is the save format for Five Foot Step battle maps. It is plain JSON, has no renderer in it, and is the contract between the 2D editor, the first-person view, the 3D view and any future engine (three.js, Unreal, a VTT export).
 
-The TypeScript version of this contract is `src/core/types.ts`. The code that enforces it is `canonical()` and `migrate()` in `src/core/model.ts`.
+The TypeScript version of this contract is `src/core/types.ts`. The code that enforces it is `canonical()` and `migrate()` in `src/core/model.ts`. The content tables the ids refer to are in `src/core/tables/` (`terrains.ts`, `settings.ts` and `catalog.ts`), and the prebuilt recipes are in `src/core/library.ts`.
 
 The content expansion of November 30, 2026 (more floors, objects, settings and prebuilts) added vocabulary only. The schema is still version 2 and older saves load unchanged.
 

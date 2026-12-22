@@ -1,11 +1,11 @@
 ---
 name: add-content
-description: Use when adding a floor, object, prebuilt room or scene, or setting to the Five Foot Step phase 1 editor. Lists the tables to touch, how to draw art with the shading kit, the checks to run and the content rules.
+description: Use when adding a floor, object, prebuilt room or scene, or setting to the Five Foot Step editor. Lists the tables to touch, how to draw art with the shading kit, the checks to run and the content rules.
 ---
 
-# Adding content to the phase 1 editor
+# Adding content to the editor
 
-All content is a data entry in `src/core/` (the model, library and generators modules). None of it changes the save format, so none of it needs a `SCHEMA_VERSION` bump. New features go into phase 1 first (decision D4). `src/core/index.ts` re-exports each core module whole (the tests import `../src/core`): neither a new content row nor a new exported function needs a change there.
+All content is a data entry in `src/core/`: the tables in `src/core/tables/` (`terrains.ts`, `settings.ts`, `catalog.ts`), the prebuilts in `library.ts` and the generators. None of it changes the save format, so none of it needs a `SCHEMA_VERSION` bump. There is one editor, so a new feature goes into it (decision D4, new features go into the editor first). `src/core/index.ts` re-exports each core module whole (the tests import `../src/core`): neither a new content row nor a new exported function needs a change there.
 
 ## Rules that apply to every kind
 
@@ -106,7 +106,7 @@ Run these from the repository root. Measure first: `npm run build` and then `npm
 
 | Command | When | What it proves | What it does not prove |
 |---|---|---|---|
-| `npm run check` | Every change, before every commit | The type check, every unit test (the frozen base list and unique ids, the self-check rules, generator fingerprints, map sweep), the build and the size limit pass: the data is valid, every object has both forms, old maps are unchanged and the editor fits | That the art looks right |
+| `npm run check` | Every change, before every commit | The type check, every unit test (the frozen base list and unique ids, the self-check rules, generator fingerprints, map sweep), the build, the size limit, the import and platform rules and knip pass: the data is valid, every object has both forms, old maps are unchanged and the editor fits | That the art looks right |
 | `npm run e2e` | Anything visible. It needs Playwright's Chromium (`npx playwright install chromium`) or `CHROME_PATH`; never start Microsoft Edge | Nothing throws in a browser; it writes the contact sheets, runs the kit cache check and, on Linux only, compares the screenshots with `e2e/reference/` (`npm run e2e` runs the list in `e2e/run-suite.cjs`) | The look. The compare is skipped on Windows and macOS |
 | Open `e2e/out/x-icons-new-tactical.png`, `x-icons-new-parchment.png`, `x-icons-new-painted.png`, `x-sprites-new.png`, `x-prefabs-new.png` and `x-settings-*.png` | Anything visible | Only your own eyes check the art. Name the sheets you opened in your report | The growing sheets (`*-new*`) show every non-creature row and prebuilt added after the base list, and are drawn only when there is something to show. The icon sheet slots each icon by its footprint and repeats the icons at 13.5 px a cell, magnified: judge a small icon there. The sprite sheet draws each at its true billboard size. They are not compared by CI. The three compared sheets (`x-icons-tactical`, `x-sprites`, `x-prefabs`) stop at the last base row (`player_start`) and the last base prebuilt (`dock`), so they must not change; an older object you redraw shows there, but look at it in the editor too. The sheets also skip the first 37 icons, 34 sprites and 7 settings |
 | `node e2e/editor-kit-cache.cjs` | An icon in `KIT_ICONS`. `npm run e2e` runs it too; alone, run `npm run build` first | Every `KIT_ICONS` id draws the same pixels from the cache as with the cache bypassed (3 styles, 2 zooms, 4 turns), no copy is cropped, the cache stays within 600 looks and 12,000,000 pixels, and a pan zoomed far in on the forest builds at most 6 copies a frame. Each new id adds looks: if the pan fails, measure the screen's peak cache pixels (`Render2D.kit.cache.stats().pixels`) before raising `KIT_CAP` | Chromium only; Firefox and WebKit skip it |
