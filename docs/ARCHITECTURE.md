@@ -796,7 +796,7 @@ Two later pieces are proposals, and nothing in them is scheduled or approved. Ru
 **Checked on 2026-12-21 for this update (high confidence):**
 
 - The list of files, and every line and byte count in the source table, with `wc` on the tree at `712ca20`.
-- The versions in `package.json`, the scripts in it, `vite.config.ts`, `knip.json`, `size-budget.json` and the three workflows.
+- The versions in `package.json`, the scripts in it, `vite.config.ts`, `knip.json`, `size-budget.json` and the three workflows that existed at `712ca20` (`security.yml` was added later and is described from its own file).
 - `npm test`: 774 tests in 32 files passed. `npm run build` and `node scripts/check-size.mjs` gave the sizes above.
 
 **Checked by reading the code or running it on 2026-12-14 (high confidence), and not re-read since:**
