@@ -64,9 +64,10 @@ interface KitSelf extends ShadingKit {
   cache: { icons(): string[]; stats(): { entries: number; pixels: number; built: number }; clear(): void; off(v?: boolean): void; probe(v?: boolean): void; edgeHits(): number };
   mapPainter(c: Ctx, s: number, cx: number, cy: number): Painter;
 }
-// A scene for one part of a larger picture (a page of a true-scale print, print-map.ts). bleed: squares the Print look's clip to the level's edge opens by, so an outer wall keeps its full thickness.
-// whole: every object's label is placed as if the whole level were on screen, so two pages that share a strip place the same labels in it.
-interface TileScene extends Scene { bleed?: number; whole?: boolean }
+// A scene for one part of a larger picture (a page of a true-scale print, print-map.ts). bandX and bandY: the squares the picture shows beyond the level's edge, left and right, and top and bottom.
+// The Print look's clip to the level's edge opens by them, so an outer wall keeps its thickness.
+// whole: every object's label is placed as if the whole level were on screen, so two pages that share a strip place the same labels in it, and a label stays inside the level and its band, because paper ends there.
+interface TileScene extends Scene { bandX?: number; bandY?: number; whole?: boolean }
 // The members only render2d.ts and the tests read, beside the shared Render2DApi.
 interface Render2DSelf extends Render2DApi {
   drawBackground(c: Ctx, W: number, H: number, scene: Scene): void;
@@ -1933,8 +1934,8 @@ const Render2D: Render2DSelf = (() => {
     const px1 = dpr / z;
     device(); c.globalAlpha = 1; c.globalCompositeOperation = "source-over"; c.setLineDash([]);
     if (PRINT) {
-      const bl = Math.round((scene.bleed || 0) * z);
-      c.save(); c.beginPath(); c.rect(sx(0) - bl, sy(0) - bl, sx(level.width) - sx(0) + 2 * bl, sy(level.height) - sy(0) + 2 * bl); c.clip();
+      const bx = Math.round((scene.bandX || 0) * z), by = Math.round((scene.bandY || 0) * z);
+      c.save(); c.beginPath(); c.rect(sx(0) - bx, sy(0) - by, sx(level.width) - sx(0) + 2 * bx, sy(level.height) - sy(0) + 2 * by); c.clip();
     }
     if (pt) { world(); c.fillStyle = paintPattern(c, "rock"); c.fillRect(0, 0, level.width, level.height); device(); }
     else if (!sk) { c.fillStyle = pal.empty; c.fillRect(sx(0), sy(0), sx(level.width) - sx(0), sy(level.height) - sy(0)); }
@@ -2310,13 +2311,17 @@ const Render2D: Render2DSelf = (() => {
       c.textAlign = "center"; c.textBaseline = "middle";
       const boxes = level.objects.map((o) => { const [ew, eh] = effSize(o); return { id: o.id, x: ox + o.x * z, y: oy + o.y * z, w: ew * z, h: eh * z }; });
       const hits = (b: LabelBox, list: LabelBox[], skip?: string) => { let n = 0; for (const q of list) if (q.id !== skip && b.x < q.x + q.w && b.x + b.w > q.x && b.y < q.y + q.h && b.y + b.h > q.y) n++; return n; };
+      const bx = (scene.bandX || 0) * z, by = (scene.bandY || 0) * z, area = scene.whole ? { x0: ox - bx, y0: oy - by, x1: ox + level.width * z + bx, y1: oy + level.height * z + by } : null;
       const labelled = level.objects.filter((o) => o.props && o.props.label).sort((a, b) => a.y - b.y || a.x - b.x);
       for (const o of labelled) {
         const me = boxes.find((b) => b.id === o.id)!, tw = c.measureText(o.props.label).width + pad * 2, th = fs + pad * 1.4, g = 2 * dpr;
         if (!scene.whole && (me.x + me.w < 0 || me.y + me.h < 0 || me.x > W || me.y > H)) continue;
         const cands = [{ x: me.x + me.w / 2 - tw / 2, y: me.y + me.h + g }, { x: me.x + me.w / 2 - tw / 2, y: me.y - th - g }, { x: me.x + me.w + g, y: me.y + me.h / 2 - th / 2 }, { x: me.x - tw - g, y: me.y + me.h / 2 - th / 2 }];
+        if (area) for (const cd of cands.slice(0, 2)) cd.x = clamp(cd.x, area.x0, Math.max(area.x0, area.x1 - tw)); // above or below, a label slides along the edge
+        if (area) for (const cd of cands.slice(2)) cd.y = clamp(cd.y, area.y0, Math.max(area.y0, area.y1 - th));
+        const cut = (b: LabelBox) => !!area && (b.x < area.x0 || b.y < area.y0 || b.x + b.w > area.x1 || b.y + b.h > area.y1);
         let best: LabelBox = null!, bestScore = 1e9;
-        for (const cd of cands) { const b = { x: cd.x, y: cd.y, w: tw, h: th }, score = hits(b, placed) * 10 + hits(b, boxes, o.id); if (score < bestScore) { best = b; bestScore = score; } if (!score) break; }
+        for (const cd of cands) { const b = { x: cd.x, y: cd.y, w: tw, h: th }, score = hits(b, placed) * 10 + hits(b, boxes, o.id) + (cut(b) ? 5 : 0); if (score < bestScore) { best = b; bestScore = score; } if (!score) break; }
         placed.push(best);
         if (PRINT) { c.lineWidth = 4 * dpr; c.lineJoin = "round"; c.strokeStyle = "#ffffff"; c.strokeText(o.props.label, best.x + tw / 2, best.y + th / 2 + dpr * 0.5); c.fillStyle = "#0a0a0a"; }
         else if (sk) { c.lineWidth = 3 * dpr; c.lineJoin = "round"; c.strokeStyle = rgba(pal.paper, 0.85); c.strokeText(o.props.label, best.x + tw / 2, best.y + th / 2); c.fillStyle = pal.ink; }

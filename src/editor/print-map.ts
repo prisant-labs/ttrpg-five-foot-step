@@ -10,13 +10,17 @@ import type { RenderMap } from "./types";
    ====================================================================== */
 
 /** Dots per inch of every page, the same as PRINT_DPI in io.ts. */
-export const PRINT_MAP_DPI = 300;
+const PRINT_MAP_DPI = 300;
 /** The paper in dots at 300 per inch: the same sheets as PAPERS in io.ts, so printPages sizes a page canvas to the paper. */
-export const PRINT_PAPER: Record<PrintPaper, { w: number; h: number }> = { letter: { w: 2550, h: 3300 }, a4: { w: 2480, h: 3508 } };
-/** The smallest margin, in inches: the standee sheet keeps the same distance from a printer's own unprintable edge. A smaller request is raised to this. */
-export const PRINT_MIN_MARGIN = 0.3;
+const PRINT_PAPER: Record<PrintPaper, { w: number; h: number }> = { letter: { w: 2550, h: 3300 }, a4: { w: 2480, h: 3508 } };
+/** Nothing is drawn within this many dots of the paper's edge (0.3 inch): many printers cannot reach further out. The standee sheet keeps the same distance. */
+const EDGE = 90;
+/** The smallest margin, in inches: the unprintable edge and a tenth of an inch for the alignment ticks. A smaller request is raised to this. */
+const PRINT_MIN_MARGIN = 0.4;
+/** The bottom margin in dots is never under this (half an inch): the footer sits there, below the ticks. */
+const FOOT_MARGIN = 150;
 /** The largest margin and overlap the planner accepts, in inches. A larger request is lowered to these, and an overlap to at most half a sheet's printable width. */
-export const PRINT_MAX_MARGIN = 2, PRINT_MAX_OVERLAP = 2;
+const PRINT_MAX_MARGIN = 2, PRINT_MAX_OVERLAP = 2;
 
 export type PrintPaper = "letter" | "a4";
 export type PrintOrientation = "portrait" | "landscape";
@@ -24,7 +28,7 @@ export type PrintOrientation = "portrait" | "landscape";
 /** What the planner needs to know. width and height are the level's size in squares. */
 export interface PrintPlanInput {
   width: number; height: number;
-  /** Squares the look draws beyond the level's edge on each side: 1 for Parchment (its frame), a little for walls in the others. See printExtra. */
+  /** Squares the look draws beyond the level's edge on each side: 1 for Parchment (its frame), a little for walls in the others. See printExtra. The planner uses less where the whole band would cost a sheet. */
   extra: number;
   paper: PrintPaper; orientation: PrintOrientation;
   /** Inches. At least PRINT_MIN_MARGIN. */
@@ -33,7 +37,7 @@ export interface PrintPlanInput {
   overlap: number;
 }
 
-/** A rectangle of the map area, in inches from its top left corner. The map area is the level plus extra squares on every side. */
+/** A rectangle of the map area, in inches from its top left corner. The map area is the level and the band around it. */
 export interface PrintRect { x0: number; y0: number; x1: number; y1: number }
 
 export interface PrintPage {
@@ -52,11 +56,13 @@ export interface PrintPlan {
   pages: PrintPage[]; cols: number; rows: number;
   /** The paper as it lies, in inches. */
   paperW: number; paperH: number;
-  /** The values used after clamping and snapping to whole dots, in inches. */
-  margin: number; overlap: number; extra: number;
-  /** The map area in inches: the level plus extra on each side. */
+  /** The values used after clamping and snapping to whole dots, in inches. marginBottom is the margin, or half an inch when that is more. */
+  margin: number; marginBottom: number; overlap: number;
+  /** The band around the level that prints, in inches: on the left and right, and at the top and bottom. */
+  extraX: number; extraY: number;
+  /** The map area in inches: the level and its band. */
   mapW: number; mapH: number;
-  /** The printable part of one sheet (the paper less both margins), in inches. */
+  /** The part of one sheet the map can use (the paper less its margins), in inches. */
   printW: number; printH: number;
   /** The canvas size of one page, in dots. */
   canvasW: number; canvasH: number;
@@ -67,13 +73,15 @@ const dots = (inches: number) => Math.round(inches * DPI);
 const inch = (d: number) => d / DPI;
 const clampNum = (v: number, lo: number, hi: number) => (v < lo ? lo : v > hi ? hi : v);
 
-/** The columns or rows of one axis, in dots. total: the map area's length. printable: one sheet's length less both margins. overlap: the dots two neighbours share.
-    A map that fits is one page, centred. Otherwise page k starts at k * (printable - overlap) and the last page shows what is left, which makes the fewest pages that cover it. */
-function splitAxis(total: number, printable: number, overlap: number): { from: number; to: number; at: number }[] {
-  if (total <= printable) return [{ from: 0, to: total, at: Math.floor((printable - total) / 2) }];
-  const step = printable - overlap, n = 1 + Math.ceil((total - printable) / step), out = [];
-  for (let k = 0; k < n; k++) out.push({ from: k * step, to: Math.min(total, k * step + printable), at: 0 });
-  return out;
+/** The columns or rows of one axis, in dots. level: the length of the level's squares. extra: the band wanted on each side. printable: the length one sheet can show. overlap: the dots two neighbours share.
+    The level alone sets the number of sheets. Where those sheets cannot also hold the whole band, the band gets narrower: no sheet prints only because of it.
+    A map that fits is one page, centred. Otherwise page k starts at k * (printable - overlap) and the last page shows what is left. */
+function splitAxis(level: number, extra: number, printable: number, overlap: number): { total: number; extra: number; parts: { from: number; to: number; at: number }[] } {
+  const step = printable - overlap, n = level <= printable ? 1 : 1 + Math.ceil((level - printable) / step);
+  const band = Math.min(extra, Math.floor((printable + (n - 1) * step - level) / 2)), total = level + 2 * band, parts = [];
+  if (n === 1) parts.push({ from: 0, to: total, at: Math.floor((printable - total) / 2) });
+  else for (let k = 0; k < n; k++) parts.push({ from: k * step, to: Math.min(total, k * step + printable), at: 0 });
+  return { total, extra: band, parts };
 }
 
 /** A row's letter: 0 is A, 25 is Z, 26 is AA. */
@@ -83,17 +91,17 @@ function rowLetters(row: number): string {
   return s;
 }
 
-/** Split a level over sheets. Nothing here draws. Every point of the map area is on at least one page; two neighbours share exactly the overlap; and the page count is the least that does it.
-    Inputs outside their range are brought into it (margin 0.3 to 2 inches, overlap 0 to 2 inches and at most half the printable width or height); the plan reports the values it used. */
-export function planPages(inp: PrintPlanInput): PrintPlan {
+/** Split a level over sheets. Nothing here draws. Every point of the map area is on at least one page; two neighbours share exactly the overlap; and the page count is the least that shows every square of the level.
+    Inputs outside their range are brought into it (margin 0.4 to 2 inches, overlap 0 to 2 inches and at most half the printable width or height); the plan reports the values it used. */
+function planPages(inp: PrintPlanInput): PrintPlan {
   const sheet = PRINT_PAPER[inp.paper] || PRINT_PAPER.letter, land = inp.orientation === "landscape";
   const pw = land ? sheet.h : sheet.w, ph = land ? sheet.w : sheet.h;
   const marginD = dots(clampNum(Number.isFinite(inp.margin) ? inp.margin : PRINT_MIN_MARGIN, PRINT_MIN_MARGIN, PRINT_MAX_MARGIN));
   const extraD = Math.max(0, dots(Number.isFinite(inp.extra) ? inp.extra : 0));
-  const printW = pw - 2 * marginD, printH = ph - 2 * marginD;
+  const bottomD = Math.max(marginD, FOOT_MARGIN), printW = pw - 2 * marginD, printH = ph - marginD - bottomD;
   const overlapD = clampNum(dots(Number.isFinite(inp.overlap) ? inp.overlap : 0), 0, Math.min(dots(PRINT_MAX_OVERLAP), Math.floor(Math.min(printW, printH) / 2)));
-  const mapW = Math.max(1, Math.floor(inp.width)) * DPI + 2 * extraD, mapH = Math.max(1, Math.floor(inp.height)) * DPI + 2 * extraD;
-  const cols = splitAxis(mapW, printW, overlapD), rows = splitAxis(mapH, printH, overlapD), pages: PrintPage[] = [];
+  const across = splitAxis(Math.max(1, Math.floor(inp.width)) * DPI, extraD, printW, overlapD), down = splitAxis(Math.max(1, Math.floor(inp.height)) * DPI, extraD, printH, overlapD);
+  const cols = across.parts, rows = down.parts, pages: PrintPage[] = [];
   rows.forEach((r, row) => cols.forEach((c, col) => {
     pages.push({
       index: row * cols.length + col, label: rowLetters(row) + (col + 1), col, row,
@@ -102,20 +110,20 @@ export function planPages(inp: PrintPlanInput): PrintPlan {
     });
   }));
   return {
-    pages, cols: cols.length, rows: rows.length, paperW: inch(pw), paperH: inch(ph), margin: inch(marginD), overlap: inch(overlapD), extra: inch(extraD),
-    mapW: inch(mapW), mapH: inch(mapH), printW: inch(printW), printH: inch(printH), canvasW: pw, canvasH: ph,
+    pages, cols: cols.length, rows: rows.length, paperW: inch(pw), paperH: inch(ph), margin: inch(marginD), marginBottom: inch(bottomD), overlap: inch(overlapD),
+    extraX: inch(across.extra), extraY: inch(down.extra), mapW: inch(across.total), mapH: inch(down.total), printW: inch(printW), printH: inch(printH), canvasW: pw, canvasH: ph,
   };
 }
 
 /** The orientation that needs fewer pages for this map and sheet. The planner never picks one by itself. A tie goes to the way the map is shaped: landscape when it is wider than tall. */
-export function fewerPagesOrientation(inp: Omit<PrintPlanInput, "orientation">): PrintOrientation {
+function fewerPagesOrientation(inp: Omit<PrintPlanInput, "orientation">): PrintOrientation {
   const p = planPages({ ...inp, orientation: "portrait" }).pages.length, l = planPages({ ...inp, orientation: "landscape" }).pages.length;
   return l < p || (l === p && inp.width > inp.height) ? "landscape" : "portrait";
 }
 
 /** Squares a look draws beyond the level's edge: Parchment draws its frame and rough edge in the square around the level (the same margin renderToCanvas adds), and the other looks
     draw the outer wall's outer half and its halo, which are under a fifth of a square. */
-export function printExtra(styleId: string): number { return styleId === "parchment" ? 1 : 0.15; }
+function printExtra(styleId: string): number { return styleId === "parchment" ? 1 : 0.15; }
 
 /** What drawPrintPage needs beyond the plan. level is drawn as given: for a Player copy the caller passes playerView(level), so a hidden trap or secret door never reaches a page. */
 export interface PrintPageOptions {
@@ -127,23 +135,25 @@ export interface PrintPageOptions {
   player?: boolean;
   /** The map's name, shown in the footer of a DM copy. */
   title?: string;
+  /** Which of the sheets being printed this is, from 1, and how many there are. Left out, the footer counts every page of the plan. */
+  sheet?: { number: number; of: number };
 }
 
-const MARK = "#8a8a8a", FOOT_PX = 26, TICK_GAP = 8, TICK_LEN = 30;
+const MARK = "#8a8a8a", FOOT_PX = 26, TICK_GAP = 6, TICK_LEN = 24;
 
 /** Draw one page: a canvas of the paper's size at 300 dots per inch. Only this page's rectangle of the map is drawn, by shifting the scene's origin and clipping, so memory is one sheet.
     Outside the map's rectangle there is paper, with only small grey marks: where the neighbouring pages line up, the page's label and number, and a one-inch ruler to check the printed size. */
-export function drawPrintPage(o: PrintPageOptions): HTMLCanvasElement {
+function drawPrintPage(o: PrintPageOptions): HTMLCanvasElement {
   const { plan } = o, page = plan.pages[o.index];
   if (!page) throw new Error("There is no page " + o.index + " in this plan.");
   const cv = document.createElement("canvas"); cv.width = plan.canvasW; cv.height = plan.canvasH;
   const c = cv.getContext("2d")!;
   c.fillStyle = "#ffffff"; c.fillRect(0, 0, cv.width, cv.height);
   // The map's rectangle on the paper, and the scene's origin that puts the level's top left corner where the plan says (the extra squares come first).
-  const cx = dots(page.paper.x), cy = dots(page.paper.y), cw = dots(page.map.x1 - page.map.x0), ch = dots(page.map.y1 - page.map.y0), extraD = dots(plan.extra);
+  const cx = dots(page.paper.x), cy = dots(page.paper.y), cw = dots(page.map.x1 - page.map.x0), ch = dots(page.map.y1 - page.map.y0);
   const scene = {
-    map: o.map, level: o.level, pxPerCell: DPI, originX: cx + extraD - dots(page.map.x0), originY: cy + extraD - dots(page.map.y0),
-    dpr: Math.max(1, DPI / 40), styleId: o.styleId, showGrid: o.showGrid, showLight: o.showLight, overlay: {}, bleed: plan.extra,
+    map: o.map, level: o.level, pxPerCell: DPI, originX: cx + dots(plan.extraX) - dots(page.map.x0), originY: cy + dots(plan.extraY) - dots(page.map.y0),
+    dpr: Math.max(1, DPI / 40), styleId: o.styleId, showGrid: o.showGrid, showLight: o.showLight, overlay: {}, bandX: plan.extraX, bandY: plan.extraY,
   };
   Render2D.drawTile(c, scene, { x: cx, y: cy, w: cw, h: ch }, o.labels);
   c.setTransform(1, 0, 0, 1, 0, 0); c.globalAlpha = 1; c.globalCompositeOperation = "source-over"; c.setLineDash([]);
@@ -151,9 +161,10 @@ export function drawPrintPage(o: PrintPageOptions): HTMLCanvasElement {
   return cv;
 }
 
-/** The small grey marks, all outside the map's rectangle. */
+/** The small grey marks: all outside the map's rectangle, and none in the paper's outer 0.3 inch. */
 function drawMarks(c: CanvasRenderingContext2D, o: PrintPageOptions, cx: number, cy: number, cw: number, ch: number) {
   const { plan } = o, page = plan.pages[o.index], W = plan.canvasW, H = plan.canvasH, marginD = dots(plan.margin), ovD = dots(plan.overlap);
+  c.save(); c.beginPath(); c.rect(EDGE, EDGE, W - 2 * EDGE, H - 2 * EDGE); c.clip(); // an accent or a tail in a map's name may be taller than the footer's line
   c.strokeStyle = MARK; c.fillStyle = MARK; c.lineWidth = 2; c.lineCap = "butt";
   // Ticks beside the map's edges: at its own corners, and where the neighbouring pages' edges lie on this page (the next page's left edge, the previous page's right edge).
   const xs = [cx, cx + cw], ys = [cy, cy + ch];
@@ -166,15 +177,18 @@ function drawMarks(c: CanvasRenderingContext2D, o: PrintPageOptions, cx: number,
   for (const y of ys) { c.moveTo(cx - TICK_GAP, y); c.lineTo(cx - TICK_GAP - TICK_LEN, y); c.moveTo(cx + cw + TICK_GAP, y); c.lineTo(cx + cw + TICK_GAP + TICK_LEN, y); }
   c.stroke();
   // The footer sits in the bottom margin, below any tick: on the left the page, on the right the size check.
-  const base = H - marginD + 40 + FOOT_PX * 0.8, mid = base - FOOT_PX * 0.3;
+  const base = H - dots(plan.marginBottom) + FOOT_MARGIN - EDGE - 7, mid = base - 8;
   c.font = FOOT_PX + "px system-ui, -apple-system, 'Segoe UI', sans-serif"; c.textBaseline = "alphabetic";
   const rulerX1 = W - marginD, rulerX0 = rulerX1 - DPI, note = "Print at 100% (actual size)";
   c.textAlign = "right"; c.fillText(note, rulerX0 - 16, base);
   c.beginPath(); c.moveTo(rulerX0, mid); c.lineTo(rulerX1, mid); c.moveTo(rulerX0, mid - 8); c.lineTo(rulerX0, mid + 8); c.moveTo(rulerX1, mid - 8); c.lineTo(rulerX1, mid + 8); c.stroke();
-  let left = page.label + "  \u00b7  Page " + (page.index + 1) + " of " + plan.pages.length;
+  let left = page.label + "  \u00b7  Page " + (o.sheet ? o.sheet.number : page.index + 1) + " of " + (o.sheet ? o.sheet.of : plan.pages.length);
   if (!o.player && o.title) left += "  \u00b7  " + o.title;
   const room = rulerX0 - 16 - c.measureText(note).width - 40 - marginD;
   c.textAlign = "left";
   while (left.length > 1 && c.measureText(left).width > room) left = left.slice(0, -2) + "\u2026";
   c.fillText(left, marginD, base);
+  c.restore();
 }
+
+export { PRINT_MAP_DPI, PRINT_PAPER, PRINT_MIN_MARGIN, PRINT_MAX_MARGIN, PRINT_MAX_OVERLAP, planPages, fewerPagesOrientation, printExtra, drawPrintPage };

@@ -29,9 +29,9 @@ describe("planPages: one page", () => {
     const p = plan.pages[0];
     expect(p.label).toBe("A1");
     expect(p.map).toEqual({ x0: 0, y0: 0, x1: 6, y1: 8 });
-    // 7.7 by 10.2 inches printable: 1.7 spare across and 2.2 down, so the map is centred.
+    // 7.7 by 10.1 inches printable (the bottom margin is at least half an inch, for the footer): 1.7 spare across and 2.1 down, so the map is centred.
     expect(p.paper.x).toBeCloseTo(0.4 + 0.85, 9);
-    expect(p.paper.y).toBeCloseTo(0.4 + 1.1, 9);
+    expect(p.paper.y).toBeCloseTo(0.4 + 1.05, 9);
   });
   it("keeps a map on one page exactly when it fits the printable area", () => {
     const fits = planPages({ width: 7, height: 10, extra: 0, paper: "letter", orientation: "portrait", margin: 0.5, overlap: 0.5 });
@@ -132,9 +132,9 @@ describe("planPages: properties", () => {
   it("never makes a needless page: one fewer column or row could not cover the map", () => {
     run("no needless page", inputs, (i) => {
       const plan = planPages(i), pw = dots(plan.printW), ph = dots(plan.printH), ov = dots(plan.overlap);
-      // n sheets reach pw + (n - 1) * (pw - ov); with one fewer sheet the map must not be reached.
-      if (plan.cols > 1) expect(pw + (plan.cols - 2) * (pw - ov)).toBeLessThan(dots(plan.mapW));
-      if (plan.rows > 1) expect(ph + (plan.rows - 2) * (ph - ov)).toBeLessThan(dots(plan.mapH));
+      // n sheets reach pw + (n - 1) * (pw - ov); with one fewer sheet the squares of the level must not be reached. The band around the level is no reason for a sheet.
+      if (plan.cols > 1) expect(pw + (plan.cols - 2) * (pw - ov)).toBeLessThan(i.width * D);
+      if (plan.rows > 1) expect(ph + (plan.rows - 2) * (ph - ov)).toBeLessThan(i.height * D);
       if (plan.cols === 1) expect(dots(plan.mapW)).toBeLessThanOrEqual(pw);
       if (plan.rows === 1) expect(dots(plan.mapH)).toBeLessThanOrEqual(ph);
       // And the last page of a row or column always shows something no earlier page shows.
@@ -147,12 +147,12 @@ describe("planPages: properties", () => {
 
   it("keeps every drawn rectangle inside the margins of the sheet", () => {
     run("inside margins", inputs, (i) => {
-      const plan = planPages(i), m = dots(plan.margin);
+      const plan = planPages(i), m = dots(plan.margin), low = dots(plan.marginBottom);
       expect(plan.margin).toBeGreaterThanOrEqual(PRINT_MIN_MARGIN);
       for (const p of plan.pages) {
         const x = dots(p.paper.x), y = dots(p.paper.y), w = dots(p.map.x1 - p.map.x0), h = dots(p.map.y1 - p.map.y0);
         expect(x).toBeGreaterThanOrEqual(m); expect(y).toBeGreaterThanOrEqual(m);
-        expect(x + w).toBeLessThanOrEqual(plan.canvasW - m); expect(y + h).toBeLessThanOrEqual(plan.canvasH - m);
+        expect(x + w).toBeLessThanOrEqual(plan.canvasW - m); expect(y + h).toBeLessThanOrEqual(plan.canvasH - low);
       }
     });
   });
@@ -169,9 +169,47 @@ describe("planPages: properties", () => {
   });
 
   it("matches a hand count for a 40 by 40 level on Letter", () => {
-    // 7.7 by 10.2 inches printable at a 0.4 margin and 0.5 overlap: columns 40 -> 1 + ceil(32.3 / 7.2) = 6, rows 40 -> 1 + ceil(29.8 / 9.7) = 5.
+    // 7.7 by 10.1 inches printable at a 0.4 margin and 0.5 overlap: columns 40 -> 1 + ceil(32.3 / 7.2) = 6, rows 40 -> 1 + ceil(29.9 / 9.6) = 5.
     const plan = planPages({ width: 40, height: 40, extra: 0, paper: "letter", orientation: "portrait", margin: 0.4, overlap: 0.5 });
     expect([plan.cols, plan.rows, plan.pages.length]).toEqual([6, 5, 30]);
+  });
+});
+
+describe("planPages: the band around the level", () => {
+  const best = (width: number, height: number, look: string, paper: "letter" | "a4", bare = false) => {
+    const input = { width, height, extra: bare ? 0 : printExtra(look), paper, margin: 0.4, overlap: 0.5 };
+    return planPages({ ...input, orientation: fewerPagesOrientation(input) });
+  };
+  it("does not cost a level that fits one sheet a second one", () => {
+    // Letter upright prints 10.1 inches: 10 squares and 0.05 on each side. Letter prints 7.7 across and A4 7.47: 6 squares and what is left of Parchment's frame.
+    for (const look of ["tactical", "painted", "print"]) for (const [w, h] of [[7, 10], [10, 7]]) expect(best(w, h, look, "letter").pages, `${look} ${w}x${h}`).toHaveLength(1);
+    for (const paper of ["letter", "a4"] as const) expect(best(6, 8, "parchment", paper).pages, paper).toHaveLength(1);
+    expect(best(10, 10, "print", "letter").pages).toHaveLength(2);
+    const p = best(7, 10, "print", "letter");
+    expect([p.extraX, p.extraY]).toEqual([0.15, 0.05]);
+  });
+  it("never adds a sheet to what the level alone needs, for every square level on both papers", () => {
+    for (let n = 1; n <= 100; n++) for (const look of ["print", "parchment"]) for (const paper of ["letter", "a4"] as const) expect(best(n, n, look, paper).pages.length, `${n} ${look} ${paper}`).toBe(best(n, n, look, paper, true).pages.length);
+  });
+  it("shows every square whole, and squares no earlier sheet shows on the last sheet of each row and column", () => {
+    run("squares", inputs, (i) => {
+      const plan = planPages(i), ex = dots(plan.extraX), ey = dots(plan.extraY), row = plan.pages.filter((p) => p.row === 0).map(rect), col = plan.pages.filter((p) => p.col === 0).map(rect);
+      const covered = (parts: { a: number; b: number }[], from: number, to: number) => { let at = from; for (const q of parts) if (q.a <= at && q.b > at) at = q.b; return at >= to; };
+      for (let x = 0; x < i.width; x++) expect(covered(row.map((r) => ({ a: r.x0, b: r.x1 })), ex + x * D, ex + (x + 1) * D), `column ${x}`).toBe(true);
+      for (let y = 0; y < i.height; y++) expect(covered(col.map((r) => ({ a: r.y0, b: r.y1 })), ey + y * D, ey + (y + 1) * D), `row ${y}`).toBe(true);
+      if (row.length > 1) expect(row[row.length - 2].x1).toBeLessThan(ex + i.width * D);
+      if (col.length > 1) expect(col[col.length - 2].y1).toBeLessThan(ey + i.height * D);
+    });
+  });
+  it("keeps the whole band unless one more dot on each side would need another sheet", () => {
+    run("band", inputs, (i) => {
+      const plan = planPages(i), pw = dots(plan.printW), ph = dots(plan.printH), ov = dots(plan.overlap), asked = dots(i.extra);
+      expect(dots(plan.mapW)).toBe(i.width * D + 2 * dots(plan.extraX)); expect(dots(plan.mapH)).toBe(i.height * D + 2 * dots(plan.extraY));
+      for (const [got, len, n, print] of [[dots(plan.extraX), i.width, plan.cols, pw], [dots(plan.extraY), i.height, plan.rows, ph]]) {
+        expect(got).toBeLessThanOrEqual(asked);
+        if (got < asked) expect(len * D + 2 * (got + 1)).toBeGreaterThan(print + (n - 1) * (print - ov));
+      }
+    });
   });
 });
 

@@ -32,12 +32,12 @@ const PAPER_NAMES: [PrintPaper, string][] = [["letter", "Letter (8.5 × 11 in)"]
 const sheetWord = (n: number) => n + (n === 1 ? " page" : " pages");
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-/** Whether a page's part of the map area holds any floor, object or free-standing wall of the level. extra: the squares the map area has beyond the level on each side.
+/** Whether a page's part of the map area holds any floor, object or free-standing wall of the level.
     A wall or door beside a floor square is not counted on its own: it prints with that square. With almost no overlap, an outer wall's outer half can be all that reaches a
     sheet, and no other sheet has it, so the sheet then counts a little beyond its own edges. */
-function pageHasContent(level: Level, page: PrintPage, extra: number, overlap: number): boolean {
-  const part: PrintRect = page.map, pad = overlap < 0.15 ? 0.15 : 0, shift = extra + pad;
-  const x0 = part.x0 - shift, y0 = part.y0 - shift, x1 = part.x1 - extra + pad, y1 = part.y1 - extra + pad;
+function pageHasContent(level: Level, page: PrintPage, p: PrintPlan): boolean {
+  const part: PrintRect = page.map, pad = p.overlap < 0.15 ? 0.15 : 0;
+  const x0 = part.x0 - p.extraX - pad, y0 = part.y0 - p.extraY - pad, x1 = part.x1 - p.extraX + pad, y1 = part.y1 - p.extraY + pad;
   const meets = (ax0: number, ay0: number, ax1: number, ay1: number) => ax0 < x1 && ax1 > x0 && ay0 < y1 && ay1 > y0;
   for (let y = Math.max(0, Math.floor(y0)); y < Math.min(level.height, Math.ceil(y1)); y++) {
     for (let x = Math.max(0, Math.floor(x0)); x < Math.min(level.width, Math.ceil(x1)); x++) if (level.cells[y][x]) return true;
@@ -59,7 +59,7 @@ function onItsSide(cv: HTMLCanvasElement): HTMLCanvasElement {
   return out;
 }
 
-/** A drawn page as printPages takes it, holding the page's PNG text instead of its canvas of 8 million pixels, so that a long print never holds more than one canvas.
+/** A drawn page as printPages takes it, holding the page's PNG text instead of its canvas of 8 million pixels, so that a long print holds one page's canvas at a time, and for a moment a landscape page's turned copy.
     printPages reads a page's width, height and toDataURL once each. wanted() false (the dialog was closed) makes it stop before the print dialog opens. */
 function heldPage(cv: HTMLCanvasElement, wanted: () => boolean): HTMLCanvasElement {
   let url = cv.toDataURL("image/png");
@@ -81,7 +81,7 @@ function openPrintDialog(kit: PrintDialogKit): void {
   const player = h("input", { id: "print-player", type: "checkbox" });
   const creatures = h("input", { id: "print-creatures", type: "checkbox", disabled: true }); // off unless ticked: a token could give away an ambush
   const skip = h("input", { id: "print-skip", type: "checkbox" }), skipText = h("span");
-  const total = h("p", { id: "print-total", "aria-live": "polite" });
+  const total = h("p", { id: "print-total", "aria-live": "polite", tabIndex: -1, style: "outline:none" }); // it takes the keyboard while pages are drawn
   const preview = h("canvas", { id: "print-preview", width: 1, height: 1, role: "img", style: "display:block;max-width:100%;margin:0 auto 8px" });
 
   /** The level as it prints. A Player copy goes through playerView, so a hidden trap or secret door never reaches a page. */
@@ -93,11 +93,10 @@ function openPrintDialog(kit: PrintDialogKit): void {
     return planPages({ ...input, orientation: picked || fewerPagesOrientation(input) });
   }
 
-  /** The whole map area of one look, drawn to fit w by h pixels, with no page lines. */
-  function drawMap(cv: HTMLCanvasElement, styleId: string, drawn: Level, z: number, ox: number, oy: number, dpr: number) {
-    const extra = printExtra(styleId);
-    const scene = { map: renderMap(drawn), level: drawn, pxPerCell: z, originX: ox + extra * z, originY: oy + extra * z, dpr, styleId, showGrid: grid.checked && z >= 6 * dpr, showLight: kit.showLight, overlay: {}, bleed: extra };
-    const rect = { x: ox, y: oy, w: (level.width + 2 * extra) * z, h: (level.height + 2 * extra) * z };
+  /** The level and its band (bandX and bandY squares) in one look at z pixels a square, its corner at ox, oy, with no page lines. */
+  function drawMap(cv: HTMLCanvasElement, styleId: string, drawn: Level, z: number, ox: number, oy: number, dpr: number, bandX: number, bandY: number) {
+    const scene = { map: renderMap(drawn), level: drawn, pxPerCell: z, originX: ox + bandX * z, originY: oy + bandY * z, dpr, styleId, showGrid: grid.checked && z >= 6 * dpr, showLight: kit.showLight, overlay: {}, bandX, bandY };
+    const rect = { x: ox, y: oy, w: (level.width + 2 * bandX) * z, h: (level.height + 2 * bandY) * z };
     Render2D.drawTile(cv.getContext("2d")!, scene, rect, labels() && z >= 16 * dpr);
   }
 
@@ -113,7 +112,7 @@ function openPrintDialog(kit: PrintDialogKit): void {
     for (const { id, cv } of cards) {
       const extra = printExtra(id), z = Math.min(cv.width / (level.width + 2 * extra), cv.height / (level.height + 2 * extra));
       const c = cv.getContext("2d")!; c.clearRect(0, 0, cv.width, cv.height);
-      drawMap(cv, id, drawn, z, (cv.width - (level.width + 2 * extra) * z) / 2, (cv.height - (level.height + 2 * extra) * z) / 2, 2);
+      drawMap(cv, id, drawn, z, (cv.width - (level.width + 2 * extra) * z) / 2, (cv.height - (level.height + 2 * extra) * z) / 2, 2, extra, extra);
     }
   }
 
@@ -122,10 +121,10 @@ function openPrintDialog(kit: PrintDialogKit): void {
   function paintPreview(p: PrintPlan, out: Set<PrintPage>) {
     const dpr = Math.min(2, window.devicePixelRatio || 1), tall = Math.max(220, Math.min(500, window.innerHeight - 290));
     const z = Math.min(600 / p.mapW, tall / p.mapH, 48) * dpr, w = Math.max(1, Math.round(p.mapW * z)), ht = Math.max(1, Math.round(p.mapH * z));
-    const key = [style, grid.checked, player.checked, creatures.checked, w, ht].join("|");
+    const key = [style, grid.checked, player.checked, creatures.checked, w, ht, p.extraX, p.extraY].join("|");
     if (!base || key !== baseKey) {
       base = document.createElement("canvas"); base.width = w; base.height = ht; baseKey = key;
-      drawMap(base, style, shown(), z, 0, 0, dpr);
+      drawMap(base, style, shown(), z, 0, 0, dpr, p.extraX, p.extraY);
     }
     preview.width = w; preview.height = ht; preview.style.width = w / dpr + "px";
     const c = preview.getContext("2d")!; c.drawImage(base, 0, 0);
@@ -157,7 +156,7 @@ function openPrintDialog(kit: PrintDialogKit): void {
 
   /** The plan, the pages that will print and the ones left out, as the options stand. */
   function choose() {
-    const p = plan(), drawn = shown(), empty = p.pages.filter((page) => !pageHasContent(drawn, page, p.extra, p.overlap));
+    const p = plan(), drawn = shown(), empty = p.pages.filter((page) => !pageHasContent(drawn, page, p));
     const out = new Set(skip.checked ? empty : []);
     return { p, drawn, empty, out, list: p.pages.filter((page) => !out.has(page)) };
   }
@@ -181,23 +180,24 @@ function openPrintDialog(kit: PrintDialogKit): void {
   }
 
   /** Draw the pages one at a time and give each to take(), which answers false to stop. The dialog stays open so Cancel, Esc or a click outside it can stop the run. */
-  async function run(take: (cv: HTMLCanvasElement, page: PrintPage, n: number, p: PrintPlan) => Promise<boolean>, done: () => Promise<void>, stopped: () => string) {
+  async function run(take: (cv: HTMLCanvasElement, n: number, p: PrintPlan) => Promise<boolean>, done: () => Promise<void>, stopped: () => string) {
     if (busy) return;
     busy = true;
     const { p, drawn, list } = choose();
     // Everything a page needs is read now, so it cannot change under the run. Only a DM copy gets the names.
     const options: Omit<PrintPageOptions, "index"> = { map: renderMap(drawn), level: drawn, plan: p, styleId: style, showGrid: grid.checked, showLight: kit.showLight, labels: labels(), player: player.checked, title: player.checked ? undefined : map.name + " · " + level.name };
     const fields = [...total.closest(".modal")!.querySelectorAll<HTMLInputElement>("input, select, button")].filter((el) => el.id !== "print-cancel");
-    const were = fields.map((el) => el.disabled);
+    const were = fields.map((el) => el.disabled), from = document.activeElement as HTMLElement | null;
     for (const el of fields) el.disabled = true;
+    total.focus({ preventScroll: true }); // the button that was pressed is off now, and a page with no focus loses the keyboard's place. Not Cancel: a held Enter key would press it
     const open = () => total.isConnected;
     try {
       for (let n = 0; n < list.length; n++) {
         total.textContent = "Drawing page " + (n + 1) + " of " + list.length + "…";
         await wait(20); // let the browser show the count and take a click on Cancel
         if (!open()) return kit.toast(stopped());
-        const cv = drawPrintPage({ ...options, index: list[n].index });
-        try { if (!(await take(cv, list[n], n, p))) return; } finally { cv.width = 0; }
+        const cv = drawPrintPage({ ...options, index: list[n].index, sheet: { number: n + 1, of: list.length } });
+        try { if (!(await take(cv, n, p))) return; } finally { cv.width = 0; }
       }
       await wait(20);
       if (!open()) return kit.toast(stopped());
@@ -207,13 +207,13 @@ function openPrintDialog(kit: PrintDialogKit): void {
       else kit.toast(stopped());
     } finally {
       busy = false;
-      if (open()) { fields.forEach((el, i) => { el.disabled = were[i]; }); refresh(); }
+      if (open()) { fields.forEach((el, i) => { el.disabled = were[i]; }); refresh(); from?.focus({ preventScroll: true }); }
     }
   }
 
   function print() {
     const pages: HTMLCanvasElement[] = [], size = paper.value;
-    void run(async (cv, _page, _n, p) => {
+    void run(async (cv, _n, p) => {
       const sheet = p.paperW > p.paperH ? onItsSide(cv) : cv;
       pages.push(heldPage(sheet, () => total.isConnected));
       sheet.width = 0;
@@ -231,12 +231,14 @@ function openPrintDialog(kit: PrintDialogKit): void {
     const name = player.checked ? "handout-level-" + (at + 1) + "-player-print"
       : io.fileName(map).replace(".battlemap.json", "") + "-" + (level.name.toLowerCase().replace(/[^a-z0-9]+/g, "-") || "level") + "-print";
     let saved = 0;
-    void run(async (cv, page, n) => {
+    void run(async (cv, n) => {
       if (n && n % 3 === 0) await wait(500); // Give the browser time to start downloads before sending another group.
       if (!total.isConnected) { kit.toast("Stopped after saving " + sheetWord(saved) + "."); return false; }
-      const ok = await io.savePages([cv], name, page.index + 1); // the file's number is the page number in its footer
+      const ok = await io.savePages([cv], name, n + 1); // the file's number is the page number in its footer
       if (ok) { saved++; return true; }
-      kit.toast(ok === null ? "Save cancelled." : "Downloads are not available in this view. Use Print instead.", ok === false ? "error" : undefined);
+      // savePages answers false both when files cannot be downloaded here and when the browser could not encode the page.
+      if (ok === null) kit.toast(saved ? "Stopped after saving " + sheetWord(saved) + "." : "Save cancelled.");
+      else kit.toast("The browser could not save page " + (n + 1) + ". Use Print instead.", "error");
       return false;
     }, async () => { kit.toast("Saved " + sheetWord(saved) + "."); kit.closeModal(); }, () => "Stopped after saving " + sheetWord(saved) + ".");
   }
