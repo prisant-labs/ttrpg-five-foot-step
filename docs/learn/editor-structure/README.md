@@ -1,8 +1,8 @@
 # How the editor is built, and a plan to build it the modern way
 
-> **Part 3 is done (2026-12-21).** The modernization run ([the modernization run plan](../../plans/2026-12-13-modernization-run.md), Run 1) carried out what Part 3 proposed, and went further: the editor is TypeScript modules in `src/editor/` and `src/core/`, built by Vite into `dist/`. The one-file copy, the section folder and the sync script are gone. Part 3 stays below as the plan as written on 2026-12-13, with status notes. Part 1 teaches ideas that still hold. Part 2 measured the layout before the run.
+> **Part 3 is done (2026-12-21).** The modernization run ([the modernization run plan](../../plans/2026-12-13-modernization-run.md), Run 1) carried out what Part 3 proposed and went further. The editor is TypeScript modules in `src/editor/` and `src/core/`, built by Vite into `dist/`. The one-file copy, the section folder and the sync script are gone. Part 3 stays below as the plan written on 2026-12-13, with status notes. Part 1 teaches ideas that still hold. Part 2 measured the layout before the run.
 
-> **Where the section files went.** The guide names the nine section files of the layout before the run. Today they are: `01-model.js` is `src/core/model.ts`, `01b-library.js` is `src/core/library.ts`, `02-history.js` is `src/core/history.ts`, `06-generators.js` is `src/core/generators.ts`, `03-editor.js` is `src/editor/editor.ts`, `04-render2d.js` is `src/editor/render2d.ts`, `05-raycaster.js` is `src/editor/raycaster.ts` (its sprites and first-person drawing now also live in `src/editor/sprites.ts`, `fp-render.ts` and `fp-shared.ts`), `07-ui.js` is `src/editor/ui.ts`, `08-io.js` is `src/editor/io.ts`, and the HTML and CSS of `head.html` are `index.html`. `src/editor/main.ts` is the page's entry.
+> **Where the section files went.** The guide names the nine section files of the layout before the run. Today they map as follows. `01-model.js` is `src/core/model.ts`, `01b-library.js` is `src/core/library.ts`, `02-history.js` is `src/core/history.ts`, `06-generators.js` is `src/core/generators.ts`. `03-editor.js` is `src/editor/editor.ts`, `04-render2d.js` is `src/editor/render2d.ts`, `05-raycaster.js` is `src/editor/raycaster.ts`, and its sprites and first-person drawing now also live in `src/editor/sprites.ts`, `fp-render.ts` and `fp-shared.ts`. `07-ui.js` is `src/editor/ui.ts`. `08-io.js` is `src/editor/io.ts`. The HTML and CSS of `head.html` are `index.html`. `src/editor/main.ts` is the page's entry.
 
 Written 2026-12-13. This guide does two things. It teaches the ideas behind how a JavaScript application is put together, using the phase 1 editor as the example. Then it sets out a staged plan to move the editor to current best practice without changing what a DM downloads.
 
@@ -201,7 +201,7 @@ The measurements came from two throwaway scripts that read the section files of 
 
 ## Part 3. The plan
 
-**Status (2026-12-21): done by the modernization run.** See [the modernization run plan](../../plans/2026-12-13-modernization-run.md), whose stages R1.3 to R1.6 (the Vite build, real modules and types) did the work of Stages 2 to 5 below. Stage 1a (the foot file) was done by #210 on 2026-12-18, and Stage 1b (pin the dependency graph in a test) was done by #213 (G5, the dependency-graph test) on the same day. The text below is the plan as written on 2026-12-13, kept for the teaching. Its file names are those of the layout before the run.
+**Status (2026-12-21): done by the modernization run.** See [the modernization run plan](../../plans/2026-12-13-modernization-run.md), whose stages R1.3 to R1.6 (the Vite build, real modules and types) did the work of Stages 2 to 5 below. Stage 1a (the foot file) was done by #210 on 2026-12-18. Stage 1b (pin the dependency graph in a test) was done by #213 (G5, the dependency-graph test) on 2026-12-19. Stage 1c (split the two largest sections) was done in part by R1.9 (module splits). R1.9 moved the object, floor and setting tables, the first-person drawing code and the sprites into their own files. It skipped the icons, textures and dialogs (`docs/BACKLOG.md`, "Remaining module splits"). The text below is the plan as written on 2026-12-13, kept for the teaching. Its file names are those of the layout before the run.
 
 ### 3.0 The proofs every stage uses
 
@@ -239,7 +239,7 @@ Each stage must pass its proofs before the next starts. The project already has 
 - Proof: byte-identical output.
 - Effort: S, under an hour. (low)
 
-**1b. Pin the dependency graph in a test. Done on 2026-12-18 (#213).** Turn the Part 2 measurement into a vitest test. It fails if a core file starts using an application section, and it fails if a new cross-section name appears that is not on a short allowlist.
+**1b. Pin the dependency graph in a test. Done on 2026-12-19 (#213).** Turn the Part 2 measurement into a vitest test. It fails if a core file starts using an application section, and it fails if a new cross-section name appears that is not on a short allowlist.
 - Proof: the test passes, and fails on a planted bad reference.
 - Why first: it stops the structure getting worse while the rest of the plan waits.
 - Effort: S. (low)

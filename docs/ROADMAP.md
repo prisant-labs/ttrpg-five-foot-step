@@ -10,7 +10,7 @@ Five Foot Step is a desktop web tool for a D&D dungeon master: draw a battle map
 |---|---|---|
 | Five Foot Step Map Editor | Phase 1. A static folder (`index.html` plus `assets/`) served over HTTP, built by Vite. 2D editor, first-person raycaster, generators, prebuilt library, save and load | Feature complete for milestones M1 to M5, plus the Painted style, door and hazard interaction, and the content expansion |
 | Five Foot Step Style Lab | Prototype comparing six looks for the editor | Done; Painted Realism was taken into the editor |
-| Bird's-eye (`src/birdseye/`, first built as the 3D Spike) | three.js viewer for the same save files: overview, cutaway, walk, doors, stairs between levels | Done and shipped. It is part of the editor build (`dist/birdseye/`) and of the website, runs on three.js from npm and makes no request to another origin. It has models for most object types; creatures show as standees, and the newest objects as plain blocks |
+| Bird's-eye (`src/birdseye/`, first built as the 3D Spike) | three.js viewer for the same save files: overview, cutaway, walk, doors, stairs between levels | Shipped in 0.6.0; its move to current three.js and offline bundling ships with the next release. It is part of the editor build (`dist/birdseye/`) and of the website, runs on three.js from npm and makes no request to another origin. It has models for most object types; creatures show as standees, and the newest objects as plain blocks |
 | Phase 2 app (`src/`) | Vite, React, TypeScript, PixiJS for 2D, React Three Fiber for 3D | Retired in R1.3 F4. The data core and `nav.ts` stay in `src/core/` |
 
 ## Content, in numbers
@@ -89,7 +89,7 @@ The self-check in the editor (and `npm test` in the repo) fails if an object lac
 
 The React, PixiJS and React Three Fiber app was deleted in R1.3 F4. Its port list and the work-order steps for it (port the 2D renderer to Pixi, port the editor tools, bring the 3D view up to the spike) no longer apply. What remains in `src/` is the data core's four modules and their types (with `nav.ts`), the editor's modules, the platform layer and, since R1.8 BE1, the Bird's-eye modules. Decision D18 in the modernization plan records why.
 
-Stage R1.6 (TypeScript) is done: every module of `src/core/` and `src/editor/` is a `.ts` file. T11 deleted `src/core/gridwalk-core.js` and `gridwalk-core.d.ts` and turned `allowJs` off, so the tests reach the core through `src/core/index.ts`.
+Stage R1.6 (TypeScript) is done: every module of `src/core/` and `src/editor/` is a `.ts` file. T11 (the last conversion step) deleted `src/core/gridwalk-core.js` and `gridwalk-core.d.ts` and turned `allowJs` off, so the tests reach the core through `src/core/index.ts`.
 
 ## Ideas held back from this pass
 
