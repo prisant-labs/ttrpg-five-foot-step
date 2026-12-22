@@ -1,5 +1,5 @@
 // Stage R1.7 (platform layer): the platform contract in Vitest, and the static guards of the layer.
-//   1. The contract (tests/platform-contract.ts) against every rig that runs in Node: the in-memory reference rig, and (L1 to L3) the web adapter over stand-ins.
+//   1. The contract (tests/platform-contract.ts) against every rig that runs in Node: the in-memory reference rig, the web adapter over stand-ins (L1 to L3), and the desktop stub (L4: ten checks, the rest need a host).
 //   2. The contract catches broken adapters: copies of the reference rig that swallow a full disk, await before a pop-up, a clipboard write,
 //      the picker or a download, lose or repeat a held file or link, forget a save's place, mix up two saves in flight, or miss a change made
 //      in another window, each fail the check named for it. These are the planted defects, kept.
@@ -21,6 +21,8 @@ import { STORAGE_CHECKS, nodeHost } from "./helpers/web-storage-rig";
 import { FILES_CHECKS, nodeFilesHost } from "./helpers/web-files-rig";
 import { nodeMiscHost } from "./helpers/web-misc-rig";
 import { WEB_CHECKS, webRig } from "./helpers/web-rig";
+import { DESKTOP_CHECKS, DESKTOP_SKIPPED, desktopRig } from "./helpers/desktop-rig";
+import { DESKTOP_STUB_MARKER, createDesktopStub } from "../src/platform/desktop";
 import { webStorage } from "../src/platform/web-storage";
 import { createWebFiles } from "../src/platform/web-files";
 import { createWebStartupLink, webLinks, webShare } from "../src/platform/web-links";
@@ -40,9 +42,10 @@ function webOnStandIns(name: string): ContractRig {
 const NODE_RIGS: Record<string, () => ContractRig> = {
   memory: () => memoryRig(),
   web: () => webOnStandIns("web (stand-in window, localStorage and document)"),
+  desktop: () => desktopRig(),
 };
 /** The checks a rig runs: the web adapter runs every check but the three held-file checks of a desktop idea (WEB_CHECKS). */
-const RUNS: Record<string, (id: string) => boolean> = { web: WEB_CHECKS };
+const RUNS: Record<string, (id: string) => boolean> = { web: WEB_CHECKS, desktop: DESKTOP_CHECKS };
 
 async function runOne(rig: ContractRig, id: string) {
   const [r] = await runContract(rig, (x) => x === id);
@@ -76,6 +79,27 @@ describe("the platform contract", () => {
     expect(CHECKS.filter((c) => WEB_CHECKS(c.id)).length).toBe(CHECKS.length - 2);
     expect(CHECKS.filter((c) => !WEB_CHECKS(c.id)).map((c) => c.id)).toEqual(["files.arrivals", "files.held-take"]);
     expect(CHECKS.filter((c) => /^files\./.test(c.id) && !FILES_CHECKS(c.id)).map((c) => c.id)).toEqual(["files.arrivals", "files.held-take"]);
+  });
+  it("the desktop stub rig (L4) runs the checks that need no host, and every skipped check names a real check and a reason", () => {
+    const ids = new Set(CHECKS.map((c) => c.id));
+    for (const [id, why] of Object.entries(DESKTOP_SKIPPED)) { expect(ids.has(id), id).toBe(true); expect(why.length, id).toBeGreaterThan(10); }
+    expect(CHECKS.filter((c) => DESKTOP_CHECKS(c.id)).map((c) => c.id)).toEqual(["prefs.roundtrip", "autosave.roundtrip", "files.open-cancel", "birdseye.open-window-refused", "clipboard.refused",
+      "share.base", "links.external-refused", "pointer-lock.flag", "app.facts", "accounts.members"]);
+    expect(Object.keys(DESKTOP_SKIPPED).length + CHECKS.filter((c) => DESKTOP_CHECKS(c.id)).length).toBe(CHECKS.length);
+  });
+  it("the desktop stub says target desktop, carries the marker, and refuses what it cannot do", async () => {
+    const p = desktopRig().platform;
+    expect(p.app.target).toBe("desktop");
+    expect(createDesktopStub().app.version).toContain(DESKTOP_STUB_MARKER);
+    expect(await p.files.save({ suggestedName: "a.json", mime: "application/json", data: "{}" })).toEqual({ status: "unavailable", reason: "no-route" });
+    expect(p.birdseye.openWindow("x/", "w")).toBe(false);
+    expect(p.links.openExternal("https://example.com/")).toBe(false);
+    p.prefs.set("gridwalk.style", "\"tactical\""); expect(p.prefs.get("gridwalk.style")).toBe("\"tactical\"");
+  });
+  it("src/platform/index.ts picks the web adapter when the build sets no target", async () => {
+    const { platform } = await import("../src/platform/index");
+    expect(platform.app.target).toBe("web");
+    expect(platform.app.version).not.toContain(DESKTOP_STUB_MARKER);
   });
   it("covers every row of the capability table", () => {
     const rows = new Set(CHECKS.flatMap((c) => c.row.split(", ")));
