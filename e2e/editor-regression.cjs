@@ -186,10 +186,19 @@ const only = process.argv[2] || 'all';
   await page.click('.setting-card[data-setting="tavern"]'); await page.click('#new-create'); await page.waitForTimeout(200);
   const noGen = await G(() => ({ open: !document.getElementById('modalRoot').hidden, banner: [...document.querySelectorAll('.toast.error')].map((e) => e.textContent), map: Gridwalk.Editor.state.map.name }));
   verdict('new-map-no-generator', noGen, noGen.open && noGen.map === beforeName && noGen.banner.length === 1 && /has no starter layout\. Choose Blank canvas/.test(noGen.banner[0]));
+  // A share link to such a setting is refused, not opened and crashed.
+  await G(() => { document.querySelector('.toast.error').click(); location.hash = 'v=2&s=tavern&seed=x&w=24&h=20&l=1&d=normal&z=normal'; }); await page.waitForTimeout(300);
+  const noGenLink = await G(() => ({ banner: [...document.querySelectorAll('.toast.error')].map((e) => e.textContent), map: Gridwalk.Editor.state.map.name }));
+  verdict('link-no-generator', noGenLink, noGenLink.map === beforeName && noGenLink.banner[0] === 'Could not open that link: the setting has no map generator.');
   await G(() => { Gridwalk.Model.SETTINGS.find((s) => s.settingId === 'tavern').generator = window.__gen; document.querySelector('.toast.error').click(); });
   await page.click('#new-create'); await page.waitForTimeout(300);
   const withGen = await G(() => ({ open: !document.getElementById('modalRoot').hidden, setting: Gridwalk.Editor.state.map.settingId }));
   verdict('new-map-with-generator', withGen, !withGen.open && withGen.setting === 'tavern');
+  // The Map panel's Generate button says so too, and leaves the map alone.
+  await page.click('#rail-map');
+  const mapPanel = await G(() => { const d = Gridwalk.Model.SETTINGS.find((s) => s.settingId === 'tavern'), before = Gridwalk.IO.toJSON(Gridwalk.Editor.state.map); d.generator = { algo: 'none', params: {} }; try { [...document.querySelectorAll('#mapProps button')].find((b) => b.textContent === 'Generate starter layout').click(); } finally { d.generator = window.__gen; } return { banner: [...document.querySelectorAll('.toast.error')].map((e) => e.textContent), same: before === Gridwalk.IO.toJSON(Gridwalk.Editor.state.map) }; });
+  verdict('map-panel-no-generator', mapPanel, mapPanel.same && mapPanel.banner[0] === 'The Tavern and inn setting has no starter layout.');
+  await G(() => document.querySelector('.toast.error').click());
 
   // ---------- perf of the cached 2D layer
   log('perf2d', await G(() => {

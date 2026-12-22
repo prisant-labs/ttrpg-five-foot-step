@@ -39,6 +39,9 @@ describe("a setting whose generator names no algorithm (issue #253)", () => {
     expect(Generators.run("dungeon", "x")).toBeNull();
     expect(Generators.defaultLevels("dungeon")).toBe(1);
     expect(Generators.levelChoices("dungeon")).toEqual([1]);
+    const link = { settingId: "dungeon", seed: "x", width: 24, height: 20, levels: 1, density: "normal", hazards: "normal" } as const;
+    expect(Generators.linkProblem(link)).toBe("the setting has no map generator");
+    expect(Generators.decodeLink("v=2&s=dungeon&seed=x&w=24&h=20&l=1&d=normal&z=normal")).toEqual({ ok: false, reason: "the setting has no map generator" });
   });
   it("every setting today has a generator", () => {
     expect(SETTINGS.filter((s) => !Generators.hasGenerator(s.settingId)).map((s) => s.settingId)).toEqual([]);

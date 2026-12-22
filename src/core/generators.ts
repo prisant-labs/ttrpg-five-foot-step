@@ -1500,6 +1500,7 @@ const Generators: GeneratorsSelf = (() => {
   function linkProblem(p: LooseLinkInput): string | null {
     if (!p || typeof p !== "object") return "no settings in the link";
     if (typeof p.settingId !== "string" || !SETTINGS.some((s) => s.settingId === p.settingId)) return "unknown setting";
+    if (!hasGenerator(p.settingId)) return "the setting has no map generator";
     if (typeof p.seed !== "string" || p.seed === "") return "empty seed";
     if (p.seed.length > LINK_MAX_SEED) return "seed longer than " + LINK_MAX_SEED + " characters";
     // Half of a surrogate pair cannot be percent-encoded, so encodeLink could never write such a seed back out. Found by tests/share-link-fuzz.test.ts.
