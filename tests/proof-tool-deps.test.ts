@@ -294,3 +294,58 @@ describe("check:deps (P7) platform guard (stage R1.7 L4)", { timeout: 30_000 }, 
     expect(r.out).toContain("no-restricted-globals");
   });
 });
+
+// Stage R1.9 X7 (review): the worker guard of src/editor/fp-render.ts and fp-shared.ts (config/oxlintrc.worker.json, run by check:deps) refuses the
+// page-only globals bare, through globalThis, self, window and frames, and through a cast. Each plant is one line added to a clean fp-render.ts.
+describe("check:deps (P7) worker guard (stage R1.9 X7)", { timeout: 30_000 }, () => {
+  const PLANTS: [string, string][] = [
+    ["globalThis.document", "export const x = globalThis.document;"],
+    ["(self as any).document", "export const x = (self as any).document;"],
+    ["devicePixelRatio", "export const x = devicePixelRatio;"],
+    ["getComputedStyle", "export const x = getComputedStyle;"],
+    ["HTMLCanvasElement", "export const x = HTMLCanvasElement;"],
+    ["window.matchMedia", "export const x = window.matchMedia;"],
+    ["frames.alert", "export const x = frames.alert;"],
+    ["document (bare)", "export const x = document;"],
+  ];
+  function withRender(body: string, extra?: (dir: string) => void) {
+    const dir = copyFixture();
+    put(dir, "src/editor/fp-render.ts", body + "\n");
+    extra?.(dir);
+    return dir;
+  }
+  it("passes a clean fp-render.ts", () => {
+    const r = check(withRender("export const x = 1;"));
+    expect(r.out).toContain("check:deps passed");
+    expect(r.code).toBe(0);
+  });
+  for (const [name, code] of PLANTS) {
+    it("fails on " + name + " in fp-render.ts, with rule fp-render-worker-safe", () => {
+      const r = check(withRender(code));
+      expect(r.code).toBe(1);
+      expect(r.out).toContain("fp-render-worker-safe");
+      expect(r.out).toContain("src/editor/fp-render.ts");
+    });
+  }
+  it("fails on the same plant in fp-shared.ts", () => {
+    const dir = copyFixture();
+    put(dir, "src/editor/fp-shared.ts", "export const x = globalThis.document;\n");
+    const r = check(dir);
+    expect(r.code).toBe(1);
+    expect(r.out).toContain("fp-render-worker-safe");
+  });
+  it("fails on a disable comment in fp-render.ts", () => {
+    const r = check(withRender("// oxlint-disable-next-line no-restricted-globals\nexport const x = document;"));
+    expect(r.code).toBe(1);
+    expect(r.out).toContain("no exemption");
+  });
+  it("does NOT fail a call into Render2D: the guard cannot see it, so the worker step must move rgbOf and mix into a colour module", () => {
+    // A property rule on Render2D would also refuse Render2D.rgbOf and Render2D.mix, which render() needs. So this passes, on purpose.
+    // docs/ARCHITECTURE.md ("First person in a worker") says so. If this starts failing, the colour module has landed: change the test to expect a failure.
+    const dir = withRender('import { Render2D } from "./render2d";\nexport const x = Render2D.renderToCanvas();', (d) =>
+      put(d, "src/editor/render2d.ts", "export const Render2D = { rgbOf: () => 0, mix: () => 0, renderToCanvas: () => 0 };\n"));
+    const r = check(dir);
+    expect(r.out).toContain("check:deps passed");
+    expect(r.code).toBe(0);
+  });
+});
