@@ -12,7 +12,7 @@ The repository holds one app: the Five Foot Step editor, which includes the Bird
 - **Bird's-eye** is the 3D view of a map. Its modules are in `src/birdseye/`, its page is `birdseye/index.html`, and its sample maps are in `public/birdseye/maps/`. It runs on `three` from npm, bundled by Vite, and makes no request to another origin.
 - **The owner answered OD-12 (the one-file copy) on 2026-12-19** with "stop building the one-file copy". There is no single-file build, so the editor is opened from the website. Do not add a framework to it, and do not add a request to another origin without a switch the owner has approved.
 
-Both views share one data core: the TypeScript modules `src/core/model.ts`, `library.ts`, `history.ts` and `generators.ts`, with the tables `model.ts` imports in `src/core/tables/`. `src/core/index.ts` re-exports the four modules, `types.ts` and `nav.ts`. Tests normally reach the core through it, by importing `../src/core`.
+Both views share one data core: the TypeScript modules `src/core/model.ts`, `library.ts`, `history.ts` and `generators.ts`, with the tables `model.ts` imports in `src/core/tables/`. `src/core/index.ts` re-exports the four modules, `types.ts` and `nav.ts`. It is the one door the tests reach the core through: they import `../src/core`.
 
 ## Commands
 
@@ -62,7 +62,7 @@ src/core/tables/catalog.ts   the object catalog: CATALOG and the helpers that wr
 src/core/library.ts      prebuilt rooms and scenes (PREFABS) and their recipe language
 src/core/history.ts      undo and redo as before/after ops
 src/core/generators.ts   seeded map generators and sample maps
-src/core/index.ts        re-exports the core, types.ts and nav.ts: normally the tests' door
+src/core/index.ts        re-exports the core, types.ts and nav.ts: the tests' one door
 src/core/types.ts        the shared types of the data core; nav.ts holds buildNav and canStand
 src/editor/editor.ts     tools, selection, clipboard, levels, prebuilt stamping  (was legacy/03-editor.js)
 src/editor/render2d.ts   Canvas 2D: icons (ICONS), floor patterns, Tactical / Parchment / Painted styles
