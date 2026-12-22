@@ -169,6 +169,7 @@ const IO: IOSelf = (() => {
     });
     check("Same seed and setting give the same map, for all " + SETTINGS.length + " settings", () => {
       for (const s of SETTINGS) {
+        if (!Generators.hasGenerator(s.settingId)) return s.settingId + " names no map generator";
         const a = JSON.stringify(Generators.run(s.settingId, "check-42", { levels: 1 })), b = JSON.stringify(Generators.run(s.settingId, "check-42", { levels: 1 })), c = JSON.stringify(Generators.run(s.settingId, "check-43", { levels: 1 }));
         if (a !== b) return s.settingId + " differs between two runs";
         if (a === c) return s.settingId + " ignores the seed";
