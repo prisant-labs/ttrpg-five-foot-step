@@ -1,0 +1,222 @@
+[
+  {
+    "line": 107,
+    "now": "  let active = false, map: GridMap = null!, levelIndex = 0, lv: Prepared | null = null, texSets = new Map<string, TexSet>(); // map: set by enter() before anything reads it",
+    "becomes": [
+      "  let active = false, map: GridMap = null!, levelIndex = 0, texSets = new Map<string, TexSet>(); // map: set by enter() before anything reads it"
+    ],
+    "why": "lv is declared in fp-render.ts as `let lv: Prepared | null = null;`"
+  },
+  {
+    "line": 117,
+    "now": "  let wrap: HTMLDivElement | null = null, cv: HTMLCanvasElement | null = null, ctx: Ctx = null!, hudTop: HTMLDivElement = null!, hudPrompt: HTMLDivElement | null = null, mini: HTMLCanvasElement = null!, miniBase: HTMLCanvasElement | null = null; // ctx, hudTop, hudPrompt, mini: set by build()",
+    "becomes": [
+      "  let wrap: HTMLDivElement | null = null, cv: HTMLCanvasElement | null = null, hudTop: HTMLDivElement = null!, hudPrompt: HTMLDivElement | null = null, mini: HTMLCanvasElement = null!, miniBase: HTMLCanvasElement | null = null; // hudTop, hudPrompt, mini: set by build()"
+    ],
+    "why": "ctx moves to fp-render.ts, with its setter setCtx; the comment follows ctx out"
+  },
+  {
+    "line": 118,
+    "now": "  let W = 0, H = 0, img: ImageData = null!, pix: Uint32Array = null!, depth: Float32Array = null!, focal = 1, resIdx = 2; // img, pix, depth: set by setResolution(), which enter() runs before the first frame // resIdx: the step of the ladder below that the view is drawn at",
+    "becomes": [
+      "  let resIdx = 2; // resIdx: the step of the ladder below that the view is drawn at"
+    ],
+    "why": "six view lets move to fp-render.ts; resIdx stays"
+  },
+  {
+    "line": 121,
+    "now": "  let locked = false, passDoors = false, ghost = false, releasing = false, hudMouse: HTMLDivElement | null = null, raf = 0, last = 0, fps = 60, dragLook: { x: number; y: number } | null = null, fade = 0, alertUntil = 0, lastHazard: MapObject | null = null, note = \"\", noteUntil = 0, hudAlert: HTMLDivElement | null = null; // hudAlert: set by build()",
+    "becomes": [
+      "  let locked = false, passDoors = false, ghost = false, releasing = false, hudMouse: HTMLDivElement | null = null, raf = 0, last = 0, fps = 60, dragLook: { x: number; y: number } | null = null, alertUntil = 0, lastHazard: MapObject | null = null, note = \"\", noteUntil = 0, hudAlert: HTMLDivElement | null = null; // hudAlert: set by build()"
+    ],
+    "why": "fade moves to fp-render.ts; an importer cannot assign it, so it is set through setFade"
+  },
+  {
+    "line": 1420,
+    "now": "    if (fade > 0 && !entry) fade = Math.max(0, fade - dt * 2.5); // held while High measures on entry (entry is only ever set at High)",
+    "becomes": [
+      "    if (fade > 0 && !entry) setFade(Math.max(0, fade - dt * 2.5)); // held while High measures on entry (entry is only ever set at High)"
+    ],
+    "why": "an importer cannot assign fade"
+  },
+  {
+    "line": 1448,
+    "now": "    H = !adapt && pinRows ? pinRows : ladder[resIdx]; W = Math.round(H * aspect / 2) * 2;",
+    "becomes": [
+      "    setViewSize(!adapt && pinRows ? pinRows : ladder[resIdx], aspect);"
+    ],
+    "why": "H and W are assigned in fp-render.ts, same two statements in the same order"
+  },
+  {
+    "line": 1453,
+    "now": "    img = ctx.createImageData(W, H); pix = new Uint32Array(img.data.buffer); depth = new Float32Array(W * H);",
+    "becomes": [
+      "    allocFrame();"
+    ],
+    "why": "the three assignments move into allocFrame, unchanged"
+  },
+  {
+    "line": 1454,
+    "now": "    focal = (W / 2) / Math.tan(FOV / 2);",
+    "becomes": [
+      "    setFocal();"
+    ],
+    "why": "focal is assigned in fp-render.ts, same expression"
+  },
+  {
+    "line": 1648,
+    "now": "    lv = prepare(lv!.L); stale = false; // edges, light through the doorway and the minimap all follow the new state",
+    "becomes": [
+      "    setLv(prepare(lv!.L)); stale = false; // edges, light through the doorway and the minimap all follow the new state"
+    ],
+    "why": "lv assignment goes through setLv"
+  },
+  {
+    "line": 1649,
+    "now": "    try { miniBase = Render2D.renderToCanvas(map, lv.L, Math.max(3, Math.round(160 / Math.max(lv.w, lv.h))), { labels: false, showLight: false }); } catch (err) { /* minimap is optional */ }",
+    "becomes": [
+      "    try { miniBase = Render2D.renderToCanvas(map, lv!.L, Math.max(3, Math.round(160 / Math.max(lv!.w, lv!.h))), { labels: false, showLight: false }); } catch (err) { /* minimap is optional */ }"
+    ],
+    "why": "tsc no longer narrows lv after the assignment, so it needs the same ! its neighbours use"
+  },
+  {
+    "line": 1664,
+    "now": "      hudAlert!.hidden = false; alertUntil = performance.now() + 2600; fade = Math.max(fade, 0.35);",
+    "becomes": [
+      "      hudAlert!.hidden = false; alertUntil = performance.now() + 2600; setFade(Math.max(fade, 0.35));"
+    ],
+    "why": "fade assignment"
+  },
+  {
+    "line": 1692,
+    "now": "    P.vx = P.vy = 0; fade = 1;",
+    "becomes": [
+      "    P.vx = P.vy = 0; setFade(1);"
+    ],
+    "why": "fade assignment"
+  },
+  {
+    "line": 1702,
+    "now": "    P.vx = P.vy = 0; lastHazard = null; fade = 1;",
+    "becomes": [
+      "    P.vx = P.vy = 0; lastHazard = null; setFade(1);"
+    ],
+    "why": "fade assignment"
+  },
+  {
+    "line": 1706,
+    "now": "    levelIndex = i; levelId = map.levels[i].id; stale = false; lv = prepare(map.levels[i]);",
+    "becomes": [
+      "    levelIndex = i; levelId = map.levels[i].id; stale = false; setLv(prepare(map.levels[i]));"
+    ],
+    "why": "lv assignment goes through setLv"
+  },
+  {
+    "line": 1707,
+    "now": "    try { miniBase = Render2D.renderToCanvas(map, map.levels[i], Math.max(3, Math.round(160 / Math.max(lv.w, lv.h))), { labels: false, showLight: false }); } catch (e) { miniBase = null; }",
+    "becomes": [
+      "    try { miniBase = Render2D.renderToCanvas(map, map.levels[i], Math.max(3, Math.round(160 / Math.max(lv!.w, lv!.h))), { labels: false, showLight: false }); } catch (e) { miniBase = null; }"
+    ],
+    "why": "same narrowing loss as the line 1649 edit"
+  },
+  {
+    "line": 1732,
+    "now": "    const dt = Math.min(0.05, Math.max(0.001, (now - last) / 1000)); last = now; tNow = now;",
+    "becomes": [
+      "    const dt = Math.min(0.05, Math.max(0.001, (now - last) / 1000)); last = now; setTNow(now);"
+    ],
+    "why": "tNow assignment"
+  },
+  {
+    "line": 1771,
+    "now": "    if (entry) fade = 1;",
+    "becomes": [
+      "    if (entry) setFade(1);"
+    ],
+    "why": "fade assignment"
+  },
+  {
+    "line": 1829,
+    "now": "    cv = wrap.querySelector(\"#fp\") as HTMLCanvasElement; applySmooth(); ctx = cv.getContext(\"2d\")!; hudTop = wrap.querySelector(\"#fpTop\") as HTMLDivElement; hudPrompt = wrap.querySelector(\"#fpPrompt\") as HTMLDivElement; hudAlert = wrap.querySelector(\"#fpAlert\") as HTMLDivElement; hudMouse = wrap.querySelector(\"#fpMouse\") as HTMLDivElement; mini = wrap.querySelector(\"#fpMini\") as HTMLCanvasElement;",
+    "becomes": [
+      "    cv = wrap.querySelector(\"#fp\") as HTMLCanvasElement; applySmooth(); setCtx(cv.getContext(\"2d\")!); hudTop = wrap.querySelector(\"#fpTop\") as HTMLDivElement; hudPrompt = wrap.querySelector(\"#fpPrompt\") as HTMLDivElement; hudAlert = wrap.querySelector(\"#fpAlert\") as HTMLDivElement; hudMouse = wrap.querySelector(\"#fpMouse\") as HTMLDivElement; mini = wrap.querySelector(\"#fpMini\") as HTMLCanvasElement;"
+    ],
+    "why": "ctx assignment"
+  },
+  {
+    "line": 1929,
+    "now": "      tNow = performance.now(); anims.length = 0;",
+    "becomes": [
+      "      setTNow(performance.now()); anims.length = 0;"
+    ],
+    "why": "tNow assignment; anims.length = 0 is a field write and stays"
+  },
+  {
+    "line": 1931,
+    "now": "      P.x = start.x; P.y = start.y; P.a = start.angle || 0; P.pitch = 0; P.vx = P.vy = 0; fade = 0.6; looked = false;",
+    "becomes": [
+      "      P.x = start.x; P.y = start.y; P.a = start.angle || 0; P.pitch = 0; P.vx = P.vy = 0; setFade(0.6); looked = false;"
+    ],
+    "why": "fade assignment"
+  },
+  {
+    "line": 1958,
+    "now": "  function setReduceMotion(on: boolean) { reduceMotion = !!on; if (reduceMotion) anims.length = 0; if (lv) { lv.isStatic = false; applyLight(lv); } }",
+    "becomes": [
+      "  function setReduceMotion(on: boolean) { setReduceMotionOn(!!on); if (reduceMotion) anims.length = 0; if (lv) { lv.isStatic = false; applyLight(lv); } }"
+    ],
+    "why": "the read right after the call sees the new value through the live binding"
+  },
+  {
+    "line": 1980,
+    "now": "  function pinRipple(n?: number | null) { ripplePin = n == null ? -1 : Math.max(0, Math.min(RIPPLE_N - 1, n | 0)); }",
+    "becomes": [
+      "  function pinRipple(n?: number | null) { setRipplePin(n == null ? -1 : Math.max(0, Math.min(RIPPLE_N - 1, n | 0))); }"
+    ],
+    "why": "ripplePin assignment"
+  },
+  {
+    "line": 1982,
+    "now": "  function pinClock(ms?: number | null) { clockPin = ms == null ? -1 : Math.max(0, +ms || 0); if (lv) lv.isStatic = false; }",
+    "becomes": [
+      "  function pinClock(ms?: number | null) { setClockPin(ms == null ? -1 : Math.max(0, +ms || 0)); if (lv) lv.isStatic = false; }"
+    ],
+    "why": "clockPin assignment"
+  },
+  {
+    "line": 1986,
+    "now": "  const __abPrep = () => { fade = 0; };",
+    "becomes": [
+      "  const __abPrep = () => { setFade(0); };"
+    ],
+    "why": "fade assignment; fp-ab pins frames through this hook"
+  },
+  {
+    "line": 2000,
+    "now": "      texSize: active && lv ? lv.ts : texSizeNow(), lightRes: active && lv ? lv.lr : lightResNow(), leaves: { px: leafPx, near: leafNear } }), poke: (o: Partial<typeof P>) => Object.assign(P, o), canStand: (x: number, y: number) => canStand(x, y), renderOnce: () => { const t = performance.now(); tNow = t; render(); return performance.now() - t; }, use: () => useConnector(), interact: () => interact(), doorAhead: () => { const d = doorAhead(); return d ? Object.assign({ dist: d.dist }, d.e) : null; }, hud: () => ({ prompt: hudPrompt!.hidden ? \"\" : hudPrompt!.textContent, alert: hudAlert!.hidden ? \"\" : hudAlert!.textContent }) };",
+    "becomes": [
+      "      texSize: active && lv ? lv.ts : texSizeNow(), lightRes: active && lv ? lv.lr : lightResNow(), leaves: { px: leafPx, near: leafNear } }), poke: (o: Partial<typeof P>) => Object.assign(P, o), canStand: (x: number, y: number) => canStand(x, y), renderOnce: () => { const t = performance.now(); setTNow(t); render(); return performance.now() - t; }, use: () => useConnector(), interact: () => interact(), doorAhead: () => { const d = doorAhead(); return d ? Object.assign({ dist: d.dist }, d.e) : null; }, hud: () => ({ prompt: hudPrompt!.hidden ? \"\" : hudPrompt!.textContent, alert: hudAlert!.hidden ? \"\" : hudAlert!.textContent }) };"
+    ],
+    "why": "tNow assignment"
+  },
+  {
+    "file": "src/editor/fp-render.ts",
+    "added": [
+      "let lv: Prepared | null = null; // the level being drawn: set by loadLevel(), together with levelId, through setLv",
+      "let ctx: Ctx = null!; // set by build(), through setCtx",
+      "let W = 0, H = 0, img: ImageData = null!, pix: Uint32Array = null!, depth: Float32Array = null!, focal = 1; // set by setResolution() through setViewSize, allocFrame and setFocal",
+      "let fade = 0; // set through setFade",
+      "function setLv(v: Prepared | null): void { lv = v; }",
+      "function setCtx(c: Ctx): void { ctx = c; }",
+      "function setFade(v: number): void { fade = v; }",
+      "function setTNow(v: number): void { tNow = v; }",
+      "function setReduceMotionOn(v: boolean): void { reduceMotion = v; }",
+      "function setRipplePin(v: number): void { ripplePin = v; }",
+      "function setClockPin(v: number): void { clockPin = v; }",
+      "function setViewSize(h: number, aspect: number): void { H = h; W = Math.round(H * aspect / 2) * 2; }",
+      "function allocFrame(): void { img = ctx.createImageData(W, H); pix = new Uint32Array(img.data.buffer); depth = new Float32Array(W * H); }",
+      "function setFocal(): void { focal = (W / 2) / Math.tan(FOV / 2); }"
+    ],
+    "why": "Where render() and its helpers moved, the state they own now lives in their module: four split lets, and one setter or helper for each assignment that an importer cannot make (an imported binding cannot be assigned)."
+  }
+]

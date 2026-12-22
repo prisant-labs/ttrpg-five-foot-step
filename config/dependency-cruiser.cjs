@@ -58,6 +58,16 @@ module.exports = {
       to: { path: "^src/platform/" },
     },
     {
+      // Stage R1.9 X7 (plan section 5b bin 3, "first person in a Web Worker"; amendment GO-10): render() and its helpers live in fp-render.ts, and the types and
+      // constants they share with raycaster.ts live in fp-shared.ts. Those two files must be able to run in a worker, so each may import only src/core/, the other of the
+      // two, and render2d.ts (for rgbOf and mix). Allowlist form: a new import, of ./ui or ./io or anything else, fails at once. config/oxlintrc.worker.json adds the
+      // browser globals a worker lacks (check:deps runs both).
+      name: "fp-render-worker-safe",
+      severity: "error",
+      from: { path: "^src/editor/fp-(render|shared)\\.ts$" },
+      to: { pathNot: "^src/(core/|editor/(fp-render|fp-shared|render2d)\\.ts$)" },
+    },
+    {
       // Every cycle that passes through a file other than the four editor modules of EDITOR_CYCLES. via.pathNot matches "some module of the cycle is not one of the four".
       name: "no-circular",
       severity: "error",

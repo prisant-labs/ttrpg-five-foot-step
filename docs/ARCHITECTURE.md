@@ -180,7 +180,9 @@ The page shell is `index.html` at the repository root. The nine sections run in 
 | `src/core/history.ts` (was `02-history.js`) | 109 | 4,441 | `createHistory`, `History` | Undo and redo as ops. |
 | `src/editor/editor.ts` (was `03-editor.js`) | 965 | 58,593 | `Bus`, `Editor`, `TOOLS` | Editor state, tools, pointer input, selection, clipboard, levels. |
 | `src/editor/render2d.ts` (was `04-render2d.js`) | 2,361 | 210,052 | `Render2D` | Canvas 2D drawing: icons, floor patterns, four styles, creature figures. |
-| `src/editor/raycaster.ts` (was `05-raycaster.js`) | 1,927 | 163,663 | `Raycaster` | First person: textures, pictures of objects, doors, hazards, sound. |
+| `src/editor/raycaster.ts` (was `05-raycaster.js`) | 1,771 | 153,428 | `Raycaster` | First person: textures, pictures of objects, doors, hazards, sound, movement. Counted on 2026-12-21, after R1.9 X7 took `render()` out. |
+| `src/editor/fp-render.ts` (R1.9 X7) | 214 | 17,826 | `render`, `P`, `W`, `H` and the setters | `render()`, the door-animation and light helpers it calls, and the state they own. It imports only `src/core/`, `fp-shared.ts` and `render2d.ts`, and touches no `document` or `window`. |
+| `src/editor/fp-shared.ts` (R1.9 X7) | 50 | 5,429 | Types and constants | The types (`Tex`, `TexSet`, `Prepared`, `Anim` and others) and constants (`T`, `WALL_H`, the edge codes, `DOOR_MS`, `RIPPLE_N` and others) that `raycaster.ts` and `fp-render.ts` share. Same import limits as `fp-render.ts`. |
 | `src/core/generators.ts` (was `06-generators.js`) | 946 | 91,489 | `Generators` | Seeded generators, sample maps, share links. |
 | `src/editor/ui.ts` (was `07-ui.js`) | 1,950 | 161,130 | `UI` | Panels, dialogs, menus, shortcuts, the Bird's-eye bridge. |
 | `src/editor/io.ts` (was `08-io.js`) | 739 | 48,832 | `IO`, `start()` | Save, load, export, autosave, standees, self-check, start-up. Its last lines (the `window.Gridwalk` assignment and the block that calls `start`) moved unchanged into `src/editor/main.ts`, and the `})();` that closed the old wrapper function was dropped. |
@@ -416,7 +418,7 @@ A light source casts 180 rays with `castRay` to find the polygon it can see. Its
 
 Flat objects such as rugs are not pictures. Their 2D icon is stamped onto the floor texture of their square.
 
-Key constants (high confidence, `src/editor/raycaster.ts` lines 19 to 35, after its four import lines):
+Key constants (high confidence; since R1.9 X7 they are declared in `src/editor/fp-shared.ts`):
 
 | Constant | Value | Meaning |
 |---|---|---|
@@ -470,6 +472,15 @@ Opening a door runs a real `edge` op through `History`. That is why editor Undo 
 ### Sound
 
 Sound is optional and off by default. Four noise-based beds are built with Web Audio and mixed by where the walker stands. There are no sound files.
+
+### First person in a worker (R1.9 X7)
+
+Plan section 5b bin 3 (amendment GO-10) is to move the drawing of first person into a Web Worker. The first step is to make that possible: `render()` and every helper it calls live in `src/editor/fp-render.ts`, and the types and constants they share with `raycaster.ts` live in `src/editor/fp-shared.ts`. `raycaster.ts` keeps the page side: the canvas, the HUD, input, the loop, sound, and the loading of a level. Two rules keep the two files worker-safe, and `npm run check:deps` enforces both.
+
+- **Imports.** The dependency-cruiser rule `fp-render-worker-safe` (in `config/dependency-cruiser.cjs`) lets `fp-render.ts` and `fp-shared.ts` import only `src/core/`, each other and `render2d.ts`. It is an allowlist, so a new import of `./ui`, `./io` or `./editor` fails at once.
+- **Globals.** The oxlint config `config/oxlintrc.worker.json` forbids `document`, `window`, `localStorage`, `sessionStorage`, `requestAnimationFrame`, `cancelAnimationFrame`, `Image`, `HTMLElement`, `HTMLCanvasElement`, `alert`, `devicePixelRatio`, `getComputedStyle`, `matchMedia`, `innerWidth`, `innerHeight` and `screen` in those two files. It also refuses the page-only names (`document`, `window`, the storage objects, `devicePixelRatio`, `getComputedStyle`, `matchMedia`, `alert`, `requestAnimationFrame`) reached as a property of `globalThis`, `self`, `window` or `frames`, and any `oxlint-disable` or `eslint-disable` comment that names those rules. Calls into `Render2D` are not checked, because a property rule would also refuse `rgbOf` and `mix`, which `render()` needs; the worker step should move `rgbOf` and `mix` into a small colour module so that this hole closes.
+
+State that `render()` owns (`lv`, `ctx`, `W`, `H`, `fade`, `tNow`, `reduceMotion`, the pins and the door animations) is declared in `fp-render.ts`. An importing module cannot assign an imported binding, so `raycaster.ts` changes those values through setter functions (`setLv`, `setFade`, `setTNow` and so on). Reading them stays plain. `fp-render.ts` imports `render2d.ts` only for `rgbOf` and `mix`. Importing `render2d.ts` touches no `document` or `window` when it loads (they appear only inside functions that are called later), so the import is safe in a worker. A later step can move `rgbOf` and `mix` into a small colour module so the worker bundle does not carry the whole 2D renderer.
 
 ### Public surface
 

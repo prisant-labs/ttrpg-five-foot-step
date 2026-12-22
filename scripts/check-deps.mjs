@@ -12,7 +12,10 @@
 // addEventListener("hashchange" | "online" | "offline") and setAttribute("download"). Those calls live in src/platform/ and are reached through
 // `platform` (src/platform/index.ts). The one fix for a hit is the interface member the message names. The guard allows no exemption outside
 // src/platform/: an oxlint-disable or eslint-disable comment that names a guard rule, or no rule, fails too. What it cannot see is listed in docs/ARCHITECTURE.md.
-// Any violation, from either tool, fails the check (exit 1). --cwd runs it in another folder, which is how
+// Third, oxlint reads config/oxlintrc.worker.json (stage R1.9 X7): src/editor/fp-render.ts and fp-shared.ts must not use document, window, localStorage,
+// sessionStorage, requestAnimationFrame, cancelAnimationFrame, Image, HTMLElement, HTMLCanvasElement, alert, devicePixelRatio, getComputedStyle, matchMedia, innerWidth, innerHeight or screen, bare or through globalThis, self, window and frames, because first person is to run in a Web Worker. The dependency-cruiser
+// rule fp-render-worker-safe holds their imports to src/core/, each other and render2d.ts.
+// Any violation, from any of them, fails the check (exit 1). --cwd runs it in another folder, which is how
 // the tests point it at fixtures with their own src/core/ and src/editor/.
 import fs from "node:fs";
 import path from "node:path";
@@ -25,6 +28,8 @@ const DEPCRUISE = path.join(repo, "node_modules", "dependency-cruiser", "bin", "
 const CONFIG = path.join(repo, "config", "dependency-cruiser.cjs");
 const OXLINT = path.join(repo, "node_modules", "oxlint", "bin", "oxlint");
 const PLATFORM_CONFIG = path.join(repo, "config", "oxlintrc.platform.json");
+const WORKER_CONFIG = path.join(repo, "config", "oxlintrc.worker.json");
+const WORKER_FILES = ["src/editor/fp-render.ts", "src/editor/fp-shared.ts"]; // stage R1.9 X7: these two must run in a Web Worker
 const MODULE_FILE = /\.(js|mjs|cjs|ts|mts|cts|tsx)$/;
 const PLATFORM_DIR = "src/platform"; // exempt: the adapters are where the browser calls live
 
@@ -101,6 +106,19 @@ if (files.length) {
       console.log("error oxlint: oxlint reported a problem that is not a platform-guard rule (a parse error, for example):");
       for (const l of other.length ? other : [(lint.stdout || "").trim()]) console.log("  " + l);
     }
+  }
+}
+// The worker guard (stage R1.9 X7). fp-render.ts and fp-shared.ts may not use the globals a Web Worker lacks (config/oxlintrc.worker.json); the import side is the
+// dependency-cruiser rule fp-render-worker-safe. Runs only on those two files, when they are among the files checked.
+const workerFiles = files.filter((f) => WORKER_FILES.includes(rel(f)));
+if (workerFiles.length) {
+  const lint = spawnSync(process.execPath, [OXLINT, "-c", WORKER_CONFIG, "--no-ignore", "-f", "unix", ...workerFiles], { cwd, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
+  if (lint.status !== 0 && lint.status !== 1) { console.error("check:deps: oxlint did not run for the worker guard (exit " + lint.status + ")\n" + (lint.stderr || lint.error || "")); process.exit(2); }
+  if (lint.status === 1) {
+    guardFailed = true;
+    const lines = (lint.stdout || "").split("\n").filter((l) => /\[(Error|Warning)\//.test(l)).map((l) => rel(l) || l);
+    console.log("error fp-render-worker-safe: a browser global in a file that must run in a Web Worker (docs/ARCHITECTURE.md, \"First person in a worker\"):");
+    for (const l of lines.length ? lines : [(lint.stdout || "").trim()]) console.log("  " + l);
   }
 }
 const failed = run.status !== 0 || guardFailed;
