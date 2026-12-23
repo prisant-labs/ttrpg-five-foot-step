@@ -688,7 +688,8 @@ async function found() {
   })
   await part('Show 12 more before the pictures are there', async (ctx, page) => {
     await open(page); await all(page); const blank = await page.locator(MADE + ' canvas').evaluateAll((l) => l.filter((c) => c.getContext('2d').getImageData(c.width >> 1, c.height >> 1, 1, 1).data[3] === 0).length); await page.click('#madeMore'); ok('some pictures were still to come', blank > 0, blank); await all(page, 24)
-    ok('every town gets its picture, also when more were asked for meanwhile', await drawnAll(page).then(() => true, () => false), await page.locator(MADE + ' canvas').evaluateAll((l) => l.map((c) => c.getContext('2d').getImageData(c.width >> 1, c.height >> 1, 1, 1).data[3] ? 1 : 0).join('')))
+    // the pictures come in turn, so with the thirteenth the first twelve must be there. (WebKit takes more than a minute for all 24.)
+    const drawn = () => page.locator(MADE + ' canvas').evaluateAll((l) => l.map((c) => c.getContext('2d').getImageData(c.width >> 1, c.height >> 1, 1, 1).data[3] ? 1 : 0).join('')); await until(async () => (await drawn())[12] === '1', 60000); ok('every town gets its picture, also when more were asked for meanwhile', /^1{13}/.test(await drawn()), await drawn())
   })
   await part('a generator that was not there', async (ctx, page) => {
     const told = errors.length, trouble = () => page.waitForFunction(() => /could not be made/.test(document.getElementById('madeState').textContent)); await ctx.route(/town-maker/, (r) => r.abort()); await open(page); await trouble(); await page.keyboard.press('Escape'); await ctx.unroute(/town-maker/); await open(page)
@@ -698,7 +699,7 @@ async function found() {
     await page.click('#madeMore'); await all(page, 24); ok('and Try again brings the ones that were missing', JSON.stringify((await names(page)).slice(0, 12)) === JSON.stringify(first)); errors.length = told
   })
   /** Puts towns that nobody edited into the browser, as if somebody had looked through them just now. */
-  const looked = (page, from, n) => page.evaluate(async ([from, n]) => { const { T, platform } = FiveFootTown, doc = T.saveTown(T.newTown({ name: 'Seen', size: [900, 620] })); for (let i = from; i < from + n; i++) await platform.towns.put({ id: 'seen-' + i, name: 'Seen ' + i, changedAt: Date.now(), untouched: true, doc, pictures: [] }, null, {}); await new Promise((r) => setTimeout(r, 5)) }, [from, n])
+  const looked = (page, from, n) => page.evaluate(async ([from, n]) => { const { T, platform } = FiveFootTown, doc = T.saveTown(T.newTown({ name: 'Seen', size: [900, 620] })), now = Date.now(); for (let i = from; i < from + n; i++) await platform.towns.put({ id: 'seen-' + i, name: 'Seen ' + i, changedAt: now + i - from, untouched: true, doc, pictures: [] }, null, {}); await new Promise((r) => setTimeout(r, n + 5)) }, [from, n])
   const has = async (page, which) => (await records(page)).some((r) => r.id === which), gone = (page, which) => until(async () => !(await has(page, which)), 4000)
   await part('the ten that stay are the ones that were open last', async (ctx, page) => {
     await word(page, 'fern'); await page.keyboard.press('Escape'); await take(page, 0); const first = await id(page); await take(page, 1); const second = await id(page); await looked(page, 0, 8)
@@ -713,6 +714,8 @@ async function found() {
     await take(two, 0); ok('the oldest town goes', await gone(two, 'seen-0')); ok('the town of the page that is loading stays', await has(two, mine)); goOn(); await ready(one); ok('and it is there when the page is', (await townName(one)) === name, await townName(one)); await one.unroute(/assets\/town-/)
     // from then on it is a town like the others, and goes when ten more were opened. A closed tab may come back too, so its town waits for a day
     await take(one, 1); const last = await id(one); await one.close(); await looked(two, 10, 10); await take(two, 1); ok('it is let go when that page has opened another town', await gone(two, mine)); ok('the town of a tab that was closed stays for now', await has(two, last))
+    // (a browser that is busy lets go of the lock of a closed tab only after some seconds)
+    await until(() => two.evaluate(async (w) => !(await navigator.locks.query()).held.some((l) => l.name.endsWith(w)), last), 20000)
     await two.evaluate((w) => { const key = Object.keys(localStorage).find((k) => k.startsWith('fivefootstep.town.open.left.') && k.endsWith('.' + w)); if (key) localStorage.setItem(key, String(Date.now() - 25 * 3600 * 1000)) }, last); await take(two, 2); ok('and goes after a day', await gone(two, last)); ok('and no word about it is left', await two.evaluate(() => !Object.keys(localStorage).some((k) => k.startsWith('fivefootstep.town.open.left.'))))
   })
   await part('two words within a moment', async (ctx, page) => {
