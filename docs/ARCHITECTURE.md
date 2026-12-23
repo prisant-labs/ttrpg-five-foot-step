@@ -681,11 +681,13 @@ Both sides accept a message only from their own origin.
 | Editor to viewer | `gridwalk:levels` | Stacked or side by side. |
 | Editor to viewer | `gridwalk:level` | Which level the cutaway shows. |
 | Editor to viewer | `gridwalk:key` | The L key, when the editor holds the keyboard. |
-| Editor to viewer | `gridwalk:leave` | Play the closing motion. |
+| Editor to viewer | `gridwalk:leave` | Play the closing motion. Sent again with a new view, it re-aims the motion. The editor sends it once today. |
 | Editor to viewer | `gridwalk:fly` | Toggle the flight over the current level. |
 | Editor to viewer | `gridwalk:photo` | Request a PNG of this level’s Player copy. |
 | Editor to viewer | `gridwalk:stop` | Stop the flight at its current pose. The lift keeps its usual behaviour. |
 | Viewer to editor | `ffs-close-3d` | Esc was pressed while not walking. |
+
+An inline script in `birdseye/index.html` keeps the keys and messages that arrive before the 3D code (`window.early`). `page.ts` takes the messages and `input.ts` takes the keys once there is a map.
 
 The viewer does not see edits. It shows the map as it was at the last Refresh.
 

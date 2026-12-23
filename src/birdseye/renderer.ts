@@ -2,12 +2,24 @@
 // Part of the Bird's-eye page (src/birdseye/). Lifted from the one-script page prototypes/spike3d/index.html in R1.8 BE1; its code is the same apart from the import and export lines, the shared context S and the lines that S replaces.
 import * as THREE from "three";
 import { S } from "./context.js";
-import { $ } from "./page.js";
+import { $, embedded, toMap } from "./page.js";
 
  // the height of a slab that starts at base and ends at top, rounded so it is the number that was written before the table existed
 
 /* ---------------- renderer and shared assets ---------------- */
-export const canvas = $("gl"), renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+export const canvas = $("gl"), renderer = start();
+/** Without WebGL the page cannot run at all, so it says how to get back to the map (#178), and the error stops the modules after this one. */
+function start() {
+  try { return new THREE.WebGLRenderer({ canvas, antialias: true }); } catch (e) {
+    const button = $("cardBtn");
+    window.early.keydown = null; document.documentElement.classList.toggle("lift", window.early.left); // the page must not show a map behind it that does not answer
+    canvas.hidden = $("bar").hidden = true; $("card").hidden = false; $("cardTitle").textContent = "This browser cannot show\u00a03D";
+    $("cardText").textContent = "Bird’s-eye needs 3D drawing (WebGL), which is missing or switched off here. Your map is safe. " + (embedded ? "Press Esc or this button to go back to\u00a0it." : "Close this tab to go back to\u00a0it.");
+    button.textContent = "Back to the\u00a0map"; button.hidden = !embedded; button.onclick = toMap;
+    if (embedded) window.addEventListener("keydown", (ev) => { if (ev.key === "Escape") toMap(); });
+    throw e;
+  }
+}
 renderer.outputColorSpace = THREE.SRGBColorSpace; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; // r182 deprecated PCFSoftShadowMap: PCFShadowMap is soft there too
 export const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(70, 1, 0.05, 300);
 /* Light units. r128 (useLegacyLights, the default then) multiplied every light by PI inside the shader; r155 removed that, so each intensity written in r128 terms is scaled by PI here. */
