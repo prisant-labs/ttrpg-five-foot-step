@@ -1,0 +1,57 @@
+{
+  "$schema": "../node_modules/oxlint/configuration_schema.json",
+  "plugins": [],
+  "categories": {
+    "correctness": "off"
+  },
+  "env": {
+    "builtin": true,
+    "browser": true
+  },
+  "rules": {
+    "no-restricted-globals": [
+      "error",
+      {
+        "name": "document",
+        "message": "src/town/core/ is data and geometry that runs without a page: it has no document. Pass what it needs in as an argument, or keep the code in the interface."
+      },
+      {
+        "name": "window",
+        "message": "src/town/core/ is data and geometry that runs without a page: it has no window. Pass what it needs in as an argument, or keep the code in the interface."
+      }
+    ],
+    "no-restricted-properties": [
+      "error",
+      {
+        "object": "globalThis",
+        "property": "document",
+        "message": "src/town/core/ is data and geometry that runs without a page: it has no document. Reaching it through globalThis is refused too."
+      },
+      {
+        "object": "globalThis",
+        "property": "window",
+        "message": "src/town/core/ is data and geometry that runs without a page: it has no window. Reaching it through globalThis is refused too."
+      },
+      {
+        "object": "self",
+        "property": "document",
+        "message": "src/town/core/ is data and geometry that runs without a page: it has no document. Reaching it through self is refused too."
+      },
+      {
+        "object": "self",
+        "property": "window",
+        "message": "src/town/core/ is data and geometry that runs without a page: it has no window. Reaching it through self is refused too."
+      },
+      {
+        "object": "window",
+        "property": "document",
+        "message": "src/town/core/ is data and geometry that runs without a page: it has no document. Reaching it through window is refused too."
+      },
+      {
+        "object": "window",
+        "property": "window",
+        "message": "src/town/core/ is data and geometry that runs without a page: it has no window. Reaching it through window is refused too."
+      }
+    ]
+  }
+}

@@ -1,0 +1,111 @@
+// The town being edited and its history. Every edit is one step, and undo and redo put back exactly what was there, the order of the lists included.
+//
+//   const store = createStore(doc)
+//   store.edit('Move the inn', (e) => e.put('buildings', { ...inn, x: 40 }))   one step, however many changes it makes
+//   store.undo(); store.redo()
+//
+// A document is never changed in place: store.doc is a new object after every step, and lists and entries that did not change are the same objects
+// as before. The drawing code relies on this to know what it can keep.
+import { LISTS } from './kinds'
+import { entryProblem, newTown } from './document'
+import type { ListName, TownDocument, TownEntry, TownLists, TownSettings } from './types'
+
+/** One change of a step. before null = added at index `at`; after null = removed from it. With `key` it is the town's name, style or size. */
+export type Change =
+  | { list: ListName; at: number; before: TownEntry | null; after: TownEntry | null; key?: undefined }
+  | { key: keyof TownSettings; before: unknown; after: unknown; list?: undefined }
+export interface Step { label: string; changes: Change[] }
+/** What the function given to store.edit() is handed. */
+export interface TownEdit {
+  readonly doc: TownDocument
+  get<L extends ListName>(list: L, id: string): TownLists[L] | undefined
+  newId(word: string): string
+  add<L extends ListName>(list: L, o: TownLists[L], index?: number): TownLists[L]
+  put<L extends ListName>(list: L, o: TownLists[L]): TownLists[L]
+  remove(list: ListName, id: string): boolean
+  set<K extends keyof TownSettings>(key: K, value: TownSettings[K]): void
+}
+export interface StoreEvent { why: 'edit' | 'undo' | 'redo' | 'replace'; label: string; doc: TownDocument; step: Step | null }
+export interface Store {
+  readonly doc: TownDocument
+  edit(label: string, fn: (e: TownEdit) => void): TownDocument
+  newId(word: string): string
+  undo(): string | null
+  redo(): string | null
+  readonly canUndo: string | null
+  readonly canRedo: string | null
+  replace(next: TownDocument): void
+  listen(f: (event: StoreEvent) => void): () => void
+  find(id: string): { list: ListName; item: TownEntry } | null
+}
+
+const freeze = <T>(o: T): T => { if (o && typeof o === 'object' && !Object.isFrozen(o)) { Object.freeze(o); for (const v of Object.values(o)) freeze(v) } return o }
+
+export function createStore(start: TownDocument = newTown(), { limit = 300 }: { limit?: number } = {}): Store {
+  let doc = freeze({ ...start }), past: Step[] = [], future: Step[] = [], count = 0
+  const listeners = new Set<(event: StoreEvent) => void>()
+  const tell = (why: StoreEvent['why'], label: string, step: Step | null) => { for (const f of listeners) f({ why, label, doc, step }) }
+
+  // a step is a list of changes: { list, at, before, after }. before null = added at index `at`; after null = removed from it; both = replaced there.
+  // { key, before, after } is a change to the town's own name, style or size.
+  function apply(d: TownDocument, changes: Change[], back: boolean): TownDocument {
+    const out = { ...d }, copied = new Set<ListName>(), seq = back ? changes.slice().reverse() : changes
+    for (const ch of seq) {
+      const from = back ? ch.after : ch.before, to = back ? ch.before : ch.after
+      if (ch.key) { (out as object as Record<string, unknown>)[ch.key] = to; continue }
+      if (!copied.has(ch.list)) { (out as object as Record<string, unknown>)[ch.list] = out[ch.list].slice(); copied.add(ch.list) }
+      const L = out[ch.list] as TownEntry[]
+      if (from === null) L.splice(ch.at, 0, to as TownEntry)
+      else if (to === null) L.splice(ch.at, 1)
+      else L[ch.at] = to as TownEntry
+    }
+    for (const l of copied) Object.freeze(out[l])
+    return Object.freeze(out)
+  }
+
+  /** An id that no entry has ever had in this town, undone and removed ones included. */
+  function newId(word: string): string {
+    const used = new Set<string>(); for (const l of LISTS) for (const o of doc[l]) used.add(o.id)
+    for (const st of [...past, ...future]) for (const ch of st.changes) { if ((ch.before as TownEntry | null)?.id) used.add((ch.before as TownEntry).id); if ((ch.after as TownEntry | null)?.id) used.add((ch.after as TownEntry).id) }
+    let id: string; do id = `${word}-${(++count).toString(36)}`; while (used.has(id))
+    return id
+  }
+
+  /** One edit. `fn` gets { doc, add, put, remove, set, get, newId } and may call them any number of times; they all become one step.
+   *  When fn throws, nothing changes. When nothing changed in the end, no step is made. Returns the new document. */
+  function edit(label: string, fn: (e: TownEdit) => void): TownDocument {
+    const changes: Change[] = [], fresh: string[] = []
+    let cur = doc
+    const run = (ch: Change) => { cur = apply(cur, [ch], false); changes.push(ch) }
+    const check = (list: ListName, o: TownEntry) => { const bad = entryProblem(list, o); if (bad) throw new Error(`${label}: ${list} entry ${o?.id} ${bad}`) }
+    const at = (list: ListName, id: string) => (cur[list] as TownEntry[]).findIndex((o) => o.id === id)
+    fn({
+      get doc() { return cur },
+      get: <L extends ListName>(list: L, id: string) => (cur[list] as TownLists[L][]).find((o) => o.id === id),
+      newId: (word: string) => { let id: string; do id = newId(word); while (fresh.includes(id)); fresh.push(id); return id },
+      add<L extends ListName>(list: L, o: TownLists[L], index?: number) { check(list, o); if (LISTS.some((l) => at(l, o.id) >= 0)) throw new Error(`${label}: the id ${o.id} is taken`); run({ list, at: index ?? cur[list].length, before: null, after: freeze(o) }); return o },
+      put<L extends ListName>(list: L, o: TownLists[L]) { const i = at(list, o.id); if (i < 0) throw new Error(`${label}: there is no ${o.id} in ${list}`); check(list, o); const before = cur[list][i] as TownLists[L]; if (before === o || JSON.stringify(before) === JSON.stringify(o)) return before; run({ list, at: i, before, after: freeze(o) }); return o },
+      remove(list, id) { const i = at(list, id); if (i < 0) return false; run({ list, at: i, before: cur[list][i], after: null }); for (const n of cur.names.filter((q) => q.of === id)) run({ list: 'names', at: at('names', n.id), before: n, after: null }); return true },
+      set(key: keyof TownSettings, value: unknown) { if (!['name', 'style', 'size'].includes(key)) throw new Error('A town has no ' + key); if (JSON.stringify(cur[key]) !== JSON.stringify(value)) run({ key, before: cur[key], after: freeze(value) }) },
+    })
+    if (!changes.length) return doc
+    const step = { label, changes }
+    past.push(step); if (past.length > limit) past.shift()
+    future = []; doc = cur; tell('edit', label, step); return doc
+  }
+
+  return {
+    get doc() { return doc },
+    edit, newId,
+    undo() { const st = past.pop(); if (!st) return null; future.push(st); doc = apply(doc, st.changes, true); tell('undo', st.label, st); return st.label },
+    redo() { const st = future.pop(); if (!st) return null; past.push(st); doc = apply(doc, st.changes, false); tell('redo', st.label, st); return st.label },
+    /** What the two buttons would do: a label, or null when there is nothing. */
+    get canUndo() { return past.at(-1)?.label ?? null },
+    get canRedo() { return future.at(-1)?.label ?? null },
+    /** Puts another town in place, for "open" and "new". The history starts again. */
+    replace(next) { doc = freeze({ ...next }); past = []; future = []; tell('replace', 'Open', null) },
+    /** f({ why, label, doc, step }) runs after every change. Returns a function that stops it. */
+    listen(f) { listeners.add(f); return () => listeners.delete(f) },
+    find(id) { for (const l of LISTS) { const o = (doc[l] as TownEntry[]).find((q) => q.id === id); if (o) return { list: l, item: o } } return null },
+  }
+}

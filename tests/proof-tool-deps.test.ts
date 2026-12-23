@@ -349,3 +349,52 @@ describe("check:deps (P7) worker guard (stage R1.9 X7)", { timeout: 30_000 }, ()
     expect(r.code).toBe(0);
   });
 });
+
+// The town core (src/town/core/) is the data of the town editor. It may not import the battle map editor, the Bird's-eye page or the platform layer
+// (rule town-core-is-headless in config/dependency-cruiser.cjs), and may not use document or window (config/oxlintrc.town.json). Each plant is one
+// file added to the clean fixture, so the only difference between a pass and a fail is that file.
+describe("check:deps (P7) town core guard", { timeout: 30_000 }, () => {
+  function withTown(body: string) {
+    const dir = copyFixture();
+    put(dir, "src/editor/thing.ts", "export const thing = 1;\n");
+    put(dir, "src/birdseye/thing.ts", "export const thing = 1;\n");
+    put(dir, "src/platform/thing.ts", "export const thing = 1;\n");
+    put(dir, "src/town/core/other.ts", "export const other = 1;\n");
+    put(dir, "src/town/core/plant.ts", body + "\n");
+    return check(dir);
+  }
+  it("passes a town core file that imports only its own folder, and a comment or a value that says document", () => {
+    const r = withTown('import { other } from "./other";\n// The town document.\nexport const x = { document: other, window: 2 };\nexport const y = x.document + x.window;');
+    expect(r.out).toContain("check:deps passed");
+    expect(r.code).toBe(0);
+  });
+  for (const folder of ["editor", "birdseye", "platform"]) {
+    it("fails on an import from src/town/core/ into src/" + folder + "/, with rule town-core-is-headless", () => {
+      const r = withTown('import { thing } from "../../' + folder + '/thing";\nexport const x = thing;');
+      expect(r.code).toBe(1);
+      expect(r.out).toContain("error town-core-is-headless: src/town/core/plant.ts");
+    });
+  }
+  const PLANTS: [string, string][] = [
+    ["document", "export const x = document;"],
+    ["window", "export const x = window;"],
+    ["globalThis.document", "export const x = globalThis.document;"],
+    ["self.window", "export const x = self.window;"],
+    ["window.document", "export const x = window.document;"],
+  ];
+  for (const [name, code] of PLANTS) {
+    it("fails on " + name + " in src/town/core/, with rule town-core-is-headless", () => {
+      const r = withTown(code);
+      expect(r.code).toBe(1);
+      expect(r.out).toContain("error town-core-is-headless");
+      expect(r.out).toContain("src/town/core/plant.ts");
+    });
+  }
+  it("leaves document and window alone outside src/town/core/", () => {
+    const dir = copyFixture();
+    put(dir, "src/town/interface.ts", "export const x = document.title + window.name;\n");
+    const r = check(dir);
+    expect(r.out).toContain("check:deps passed");
+    expect(r.code).toBe(0);
+  });
+});

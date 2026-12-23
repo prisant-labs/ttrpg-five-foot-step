@@ -15,6 +15,8 @@
 // Third, oxlint reads config/oxlintrc.worker.json (stage R1.9 X7): src/editor/fp-render.ts and fp-shared.ts must not use document, window, localStorage,
 // sessionStorage, requestAnimationFrame, cancelAnimationFrame, Image, HTMLElement, HTMLCanvasElement, alert, devicePixelRatio, getComputedStyle, matchMedia, innerWidth, innerHeight or screen, bare or through globalThis, self, window and frames, because first person is to run in a Web Worker. The dependency-cruiser
 // rule fp-render-worker-safe holds their imports to src/core/, each other and render2d.ts.
+// Fourth, oxlint reads config/oxlintrc.town.json: no file of src/town/core/ may use document or window, bare or through globalThis, self or window.
+// The dependency-cruiser rule town-core-is-headless keeps it from importing src/editor/, src/birdseye/ or src/platform/.
 // Any violation, from any of them, fails the check (exit 1). --cwd runs it in another folder, which is how
 // the tests point it at fixtures with their own src/core/ and src/editor/.
 import fs from "node:fs";
@@ -30,6 +32,8 @@ const OXLINT = path.join(repo, "node_modules", "oxlint", "bin", "oxlint");
 const PLATFORM_CONFIG = path.join(repo, "config", "oxlintrc.platform.json");
 const WORKER_CONFIG = path.join(repo, "config", "oxlintrc.worker.json");
 const WORKER_FILES = ["src/editor/fp-render.ts", "src/editor/fp-shared.ts"]; // stage R1.9 X7: these two must run in a Web Worker
+const TOWN_CONFIG = path.join(repo, "config", "oxlintrc.town.json");
+const TOWN_CORE = "src/town/core/"; // the town editor's data and geometry: no document, no window
 const MODULE_FILE = /\.(js|mjs|cjs|ts|mts|cts|tsx)$/;
 const PLATFORM_DIR = "src/platform"; // exempt: the adapters are where the browser calls live
 
@@ -118,6 +122,19 @@ if (workerFiles.length) {
     guardFailed = true;
     const lines = (lint.stdout || "").split("\n").filter((l) => /\[(Error|Warning)\//.test(l)).map((l) => rel(l) || l);
     console.log("error fp-render-worker-safe: a browser global in a file that must run in a Web Worker (docs/ARCHITECTURE.md, \"First person in a worker\"):");
+    for (const l of lines.length ? lines : [(lint.stdout || "").trim()]) console.log("  " + l);
+  }
+}
+// The town guard. The town core may not use document or window (config/oxlintrc.town.json); the import side is the dependency-cruiser rule
+// town-core-is-headless. A disable comment that names the rule, or no rule, already fails in the scan above.
+const townFiles = files.filter((f) => rel(f).startsWith(TOWN_CORE));
+if (townFiles.length) {
+  const lint = spawnSync(process.execPath, [OXLINT, "-c", TOWN_CONFIG, "--no-ignore", "-f", "unix", ...townFiles], { cwd, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
+  if (lint.status !== 0 && lint.status !== 1) { console.error("check:deps: oxlint did not run for the town guard (exit " + lint.status + ")\n" + (lint.stderr || lint.error || "")); process.exit(2); }
+  if (lint.status === 1) {
+    guardFailed = true;
+    const lines = (lint.stdout || "").split("\n").filter((l) => /\[(Error|Warning)\//.test(l)).map((l) => rel(l) || l);
+    console.log("error town-core-is-headless: document or window in src/town/core/, which must run without a page:");
     for (const l of lines.length ? lines : [(lint.stdout || "").trim()]) console.log("  " + l);
   }
 }

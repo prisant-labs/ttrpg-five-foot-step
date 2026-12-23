@@ -58,6 +58,15 @@ module.exports = {
       to: { path: "^src/platform/" },
     },
     {
+      // The town core (src/town/core/) is the data of the town editor: its document, its history and the geometry of editing. It must run in Node
+      // and in a worker, and stay deterministic, so it imports nothing of the battle map editor, the Bird's-eye page or the browser's door.
+      // config/oxlintrc.town.json adds the two page globals, document and window, which an import rule cannot see (check:deps runs both).
+      name: "town-core-is-headless",
+      severity: "error",
+      from: { path: "^src/town/core/" },
+      to: { path: "^src/(editor|birdseye|platform)/" },
+    },
+    {
       // Stage R1.9 X7 (plan section 5b bin 3, "first person in a Web Worker"; amendment GO-10): render() and its helpers live in fp-render.ts, and the types and
       // constants they share with raycaster.ts live in fp-shared.ts. Those two files must be able to run in a worker, so each may import only src/core/, the other of the
       // two, and render2d.ts (for rgbOf and mix). Allowlist form: a new import, of ./ui or ./io or anything else, fails at once. config/oxlintrc.worker.json adds the
