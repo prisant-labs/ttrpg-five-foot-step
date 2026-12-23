@@ -18,10 +18,11 @@
 // RUN_MAX is twice the fix's run, and at least 8 pixels. With the creature level (30 more edits: 870 in all) the longest runs are 4, 3, 15, 5, 4 and 3 in the same order,
 // and the creature level sets the longest in four of the six categories.
 // Tolerance kept for issue 182, measured on 2026-12-23 (software canvas, Chromium, Windows) over 417 edits of more kinds (walls, doors, erased and filled cells,
-// deleted objects) at 13.5, 21.7, 32 and 64 px a cell, and at 47.3 with dpr 2. The longest runs are in Parchment, on the level frame's ink lines: 27 px at 64 px a cell and
-// 21 at 47.3. Each is the half-covered pixel row along one edge of a dark line, up to 97 levels, and reads as the same line. Tactical, Painted and Print stay at
-// 4 px or less. Outside the repainted rectangle a whole-level draw itself changes a little after an edit (Tactical at most 12 levels; runs of 16 levels or more stay at
-// 7 px or less in every style). Repeated draws of one sheet differ by up to 3 levels on a GPU canvas (RTX 3070 Ti) and not at all in software.
+// deleted objects) at 13.5, 21.7, 32 and 64 px a cell, and at 47.3 with dpr 2. The longest runs are in Parchment: 27 px at 64 px a cell and 21 at 47.3, up to 97
+// levels. The two looked at (64 px) were on the level frame's ink lines, along one half-covered edge of a dark line, and read as the same line. Tactical, Painted and
+// Print stay at 4 px or less. Outside the repainted rectangle a whole-level draw itself changes a little after an edit: in Tactical, Painted and Print by 2 levels at
+// most, and in Parchment by up to 94 levels, in runs of 7 px or less of 16 levels or more. The cause was not traced. Repeated draws of one sheet differ by up to
+// 3 levels on a GPU canvas (RTX 3070 Ti) and not at all in software.
 // Creatures (#37) are drawn by the same repaint: the ring stroke and the cached figure of a token that straddles the edge of a repaint rectangle. The samples hold no
 // creature (the generators never place one), so one more map is built here: a room with tokens of every size standing close together, mixed sides, numbered. It runs
 // under the same RUN_MAX limits.
