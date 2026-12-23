@@ -31,6 +31,8 @@ function switches(start) {
   if (S.blocked) IDBFactory.prototype.open = () => { throw new DOMException('The operation is insecure.', 'SecurityError'); };
 }
 
+// This stands in for Firefox on Linux: the wide DejaVu letters that CI has (Verdana and Bookman where they are missing), and no text-wrap: pretty. A heading keeps text-wrap: balance, which Firefox has.
+const WIDE = '* { letter-spacing: .02em !important; } h1, h2, strong { font-family: "DejaVu Serif", "Bookman Old Style", serif !important; } p, small, span, .btn { font-family: "DejaVu Sans", Verdana, sans-serif !important; } p, small, span, .sample-card strong { text-wrap: wrap !important; }';
 /** What is wrong with Home (or the question over it) at this width: a text whose last line is one word (a no-break space holds two words together, so they
     count as two), and anything wider than its box or outside the window. A line that its own box cuts off with "…" is on purpose. */
 const faults = () => {
@@ -89,7 +91,7 @@ const faults = () => {
     }
     const asked = async (page, what) => {
       await titled(page, 'Go on without keeping your map?');
-      const q = await ev(page, () => ({ title: document.querySelector('#modalRoot h1')?.textContent, text: document.querySelector('#modalRoot p')?.textContent, focus: document.activeElement.textContent }));
+      const q = await ev(page, () => ({ title: document.querySelector('#modalRoot h1')?.textContent.replace(/\u00a0/g, ' '), text: document.querySelector('#modalRoot p')?.textContent, focus: document.activeElement.textContent }));
       return q.title === 'Go on without keeping your map?' && q.focus === 'Cancel' && q.text.startsWith(what + ' replaces the map you have open') ? true : q;
     };
     async function create(page, name, setting = 'dungeon') {
@@ -323,8 +325,6 @@ const faults = () => {
     });
 
     add('9. Every width', async () => {
-      // The second pass stands in for Firefox on Linux: wider letters (Verdana is as wide as the DejaVu Sans that CI has), and no text-wrap: pretty. A heading keeps text-wrap: balance, which Firefox has.
-      const WIDE = '* { letter-spacing: .02em !important; } p, small, span, .btn { font-family: Verdana, "DejaVu Sans", sans-serif !important; } p, small, span, .sample-card strong { text-wrap: wrap !important; }';
       const states = [['no maps', {}, 0], ['no maps, storage blocked', { blocked: true }, 0], ['maps', {}, 7], ['maps, storage full', { db: 'full' }, 7]];
       for (const [name, start, n] of states) {
         const page = await fresh(start);
@@ -429,8 +429,12 @@ const faults = () => {
         await page.setViewportSize({ width: w, height: h }); await home(page); await pause(200);
         const at = await ev(page, () => { const b = document.querySelector('.home-body'), r = document.querySelector('.home-body h2').getBoundingClientRect(); return { by: b.scrollTop, seen: r.top >= b.getBoundingClientRect().top }; });
         report('16. Home opens at the top, ' + w + 'x' + h, at.by === 0 && at.seen, at);
-        const cut = await ev(page, () => [...document.querySelectorAll('.kept-card strong')].slice(0, 3).filter((s) => s.scrollWidth > s.clientWidth + 1 || s.scrollHeight > s.clientHeight + 2).map((s) => s.textContent));
+        const names = () => ev(page, () => [...document.querySelectorAll('.kept-card strong')].slice(0, 3).filter((s) => s.scrollWidth > s.clientWidth + 1 || s.scrollHeight > s.clientHeight + 2).map((s) => s.textContent));
+        const cut = await names();
         report('16. Ordinary names are whole, ' + w + 'x' + h, cut.length === 0, cut);
+        const style = await page.addStyleTag({ content: WIDE }), cutWide = await names();
+        report('16. Ordinary names are whole, wider letters, ' + w + 'x' + h, cutWide.length === 0, cutWide);
+        await style.evaluate((s) => s.remove());
         if (h < 844) await page.screenshot({ path: SHOTS + '/home-opens-' + w + 'x' + h + '.png' });
         await page.keyboard.press('Escape');
       }

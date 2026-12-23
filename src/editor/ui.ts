@@ -1787,7 +1787,7 @@ const UI: UISelf = (() => {
   }
   /** Ask before something replaces a map the browser could not keep. The editor cannot know what is in the DM's files, so the text says what is lost if it is not in one. */
   function askToReplace(what: string, yes: string, onYes: () => void) {
-    confirmBox("Go on without keeping your map?", what + " replaces the map you have open, and this browser could not keep a copy of yours. You lose anything you have not saved to a file. To keep it, choose Cancel, save your map, then try\u00a0again.", yes, () => { IO.letGo(); onYes(); }, true);
+    confirmBox("Go on without keeping your\u00a0map?", what + " replaces the map you have open, and this browser could not keep a copy of yours. You lose anything you have not saved to a file. To keep it, choose Cancel, save your map, then try\u00a0again.", yes, () => { IO.letGo(); onYes(); }, true);
   }
 
   /* ---------------- first person ---------------- */
