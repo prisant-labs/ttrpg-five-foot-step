@@ -438,9 +438,13 @@ const faults = () => {
         if (h < 844) await page.screenshot({ path: SHOTS + '/home-opens-' + w + 'x' + h + '.png' });
         await page.keyboard.press('Escape');
       }
+      for (const wide of [false, true]) { // with the wide letters a card is taller than the space it scrolls in
+      if (wide) await page.addStyleTag({ content: WIDE + ' .kept-card strong { min-height: 2.4em; }' });
       await page.setViewportSize({ width: 844, height: 390 }); await home(page); const last = page.locator('.kept-remove').last(), name = await last.getAttribute('aria-label');
       await last.click(); await page.keyboard.press('Escape'); await titled(page, 'Home');
-      report('16. Back from the question, the same Remove button has the keyboard and is in view', await until(() => ev(page, (n) => { const a = document.activeElement, r = a.getBoundingClientRect(), b = document.querySelector('.home-body').getBoundingClientRect(); return a.getAttribute('aria-label') === n && r.top >= b.top - 1 && r.bottom <= b.bottom + 1; }, name)), await focus(page));
+      report('16. Back from the question, the same Remove button has the keyboard and is in view' + (wide ? ', wider letters' : ''), await until(() => ev(page, (n) => { const a = document.activeElement, r = a.getBoundingClientRect(), b = document.querySelector('.home-body').getBoundingClientRect(); return a.getAttribute('aria-label') === n && r.top >= b.top - 1 && r.bottom <= b.bottom + 1; }, name)), await focus(page));
+      await page.keyboard.press('Escape');
+      }
     });
 
     const only = process.env.HOME_ONLY ? new RegExp(process.env.HOME_ONLY) : null;

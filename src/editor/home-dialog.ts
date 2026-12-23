@@ -151,7 +151,11 @@ function openHome(kit: HomeKit, styleId: string, o: HomeOptions = {}): void {
     }));
     waiting = pictures.concat(waiting); // the DM's own maps come before the samples
     const cards = [...grid.querySelectorAll<HTMLElement>(".kept-card")], at = cards[Math.min(o.focus ? o.focus.at : 0, cards.length - 1)]; // after a removal, the next card has its place
-    if (at && (o.focus || document.activeElement === start || document.activeElement === document.body)) { (o.focus && o.focus.remove && at.querySelector<HTMLElement>(".kept-remove") || at.querySelector<HTMLElement>(".kept-open")!).focus({ preventScroll: true }); if (o.focus) at.scrollIntoView({ block: "nearest" }); } // Home itself opens at the top
+    if (at && (o.focus || document.activeElement === start || document.activeElement === document.body)) {
+      const to = o.focus && o.focus.remove && at.querySelector<HTMLElement>(".kept-remove") || at.querySelector<HTMLElement>(".kept-open")!;
+      to.focus({ preventScroll: true });
+      if (o.focus) { at.scrollIntoView({ block: "nearest" }); to.scrollIntoView({ block: "nearest" }); } // the button too: in a short window a card is taller than the space
+    } // Home itself opens at the top
     void drawNext();
   });
 }
