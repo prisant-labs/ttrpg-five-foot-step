@@ -45,6 +45,7 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ### For developers
 
+- The data code of the town editor prototype is in `src/town/core/`, as TypeScript. No page uses it, so the built app does not change. Its tests are in `tests/town/`. The file format is a proposal in `docs/plans/2026-12-22-town-file-format.md`, not approved.
 - `Platform` has two new members: `keptMaps` (IndexedDB database `gridwalk-kept-maps` on the web, memory in the desktop stub) and `autosaveMark` (`gridwalk.autosave.kept.v1`, the note that ties the autosave to its kept copy). The rules are in `src/editor/earlier-maps.ts`, which uses no page elements. Saved maps keep schema version 2, and there is no new dependency. The new browser script is `e2e/editor-earlier-maps.cjs`.
 - What a Player copy and the standees show for a creature comes from one function, `publicNumbers` in `src/core/model.ts`. The choice is the browser preference `gridwalk.namedCreatures`. The new browser script is `e2e/editor-handouts.cjs` (#175).
 - Speed readings are the browser preference `gridwalk.readings`, which the editor and the Bird's-eye page both read through `src/platform/`. The new browser script is `e2e/editor-small-repairs.cjs`.
