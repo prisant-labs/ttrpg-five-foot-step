@@ -91,7 +91,7 @@ function render() {
     if (!isFloor && sky) { const t = clamp(y / Math.max(1, horizon), 0, 1), c = 0xff000000 | ((sky[0][2] + (sky[1][2] - sky[0][2]) * t) << 16) | ((sky[0][1] + (sky[1][1] - sky[0][1]) * t) << 8) | (sky[0][0] + (sky[1][0] - sky[0][0]) * t); pix.fill(c, row, row + W); continue; }
     if (p < 1) { pix.fill(0xff000000 | (fb << 16) | (fg << 8) | fr, row, row + W); continue; }
     const dist = (isFloor ? EYE : WALL_H - EYE) * focal / p, fogK = 1 - Math.exp(-dens * dist), inv = 1 - fogK, torch = 0.75 / (1 + dist * dist * 0.22);
-    const ar = fr * fogK, ag = fg * fogK, ab = fb * fogK, q = far ? (farMix(TS * dist / focal) + ROWS[y & 7]) >> 4 : 0, S = TS >> q, rtex = far ? far[q] : ftex, ceil = rtex[lv!.set.ceil];
+    const ar = fr * fogK, ag = fg * fogK, ab = fb * fogK, q = far ? (farMix(TS * dist / focal) + ROWS[p & 7]) >> 4 : 0, S = TS >> q, rtex = far ? far[q] : ftex, ceil = rtex[lv!.set.ceil];
     let fx = P.x + dist * (dirX + rgtX * (0.5 - W / 2) / focal), fy = P.y + dist * (dirY + rgtY * (0.5 - W / 2) / focal);
     const sxp = dist * rgtX / focal, syp = dist * rgtY / focal;
     for (let x = 0; x < W; x++, fx += sxp, fy += syp) {
