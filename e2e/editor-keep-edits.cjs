@@ -571,6 +571,8 @@ function watchSlot(key) {
     const thing = (page, id) => ev(page, (id) => { const o = Gridwalk.Editor.state.map.levels[0].objects.find((q) => q.id === 'obj_' + id); return o ? { x: o.x, y: o.y, label: o.props.label, dc: o.props.trapDC } : null; }, id);
     const chosen = (page) => ev(page, () => { const q = Gridwalk.Editor.state.selection; return q && q.kind === 'object' ? q.ids.join() : null; });
     const pressAt = async (page, x, y) => { const p = await at(page, x, y); await page.mouse.click(p[0], p[1]); };
+    /** The page has drawn a frame and run what was waiting, so an event that the last press caused has been heard. */
+    const settle = (page) => ev(page, () => new Promise((r) => requestAnimationFrame(() => setTimeout(r))));
     const dragOver = async (page, x0, y0, x1, y1, button = 'left') => { const a = await at(page, x0, y0), b = await at(page, x1, y1); await page.mouse.move(a[0], a[1]); await page.mouse.down({ button }); await page.mouse.move(b[0], b[1], { steps: 4 }); await page.mouse.up({ button }); };
 
     add('16. A press on the map right after a level\'s size is typed', async () => {
@@ -590,7 +592,7 @@ function watchSlot(key) {
         await ev(page, (text) => { Gridwalk.IO.loadText(text, 'the board', 'pasted'); Gridwalk.Editor.setTool('select'); }, text);
         await tool(page); await page.click('#rail-levels'); if (!(await page.locator('#prop-level-w').isVisible())) await page.click('#rail-levels');
         await page.click('#prop-level-' + side); await retype(page, size);
-        await ev(page, (id) => { window.__told = false; document.getElementById(id).addEventListener('change', () => { window.__told = true; }); }, 'prop-level-' + side); await press(page);
+        await ev(page, (id) => { window.__told = false; document.getElementById(id).addEventListener('change', () => { window.__told = true; }); }, 'prop-level-' + side); await press(page); await settle(page);
         // Firefox and WebKit do not report a field that goes away when a creature is selected, so the level keeps its size there, as on main (see 16b)
         if (/^Select/.test(what) && !(await ev(page, () => window.__told))) {
           report('16. After a level\'s size is typed, ' + what, await right(page), await found(page));
@@ -619,7 +621,7 @@ function watchSlot(key) {
           window.addEventListener('pointerup', () => { window.__up = true; }, { once: true }); // after the editor's own listener on the document
           return document.activeElement === el && el.value;
         }, id);
-        await press(page); await page.waitForFunction(() => window.__up);
+        await press(page); await page.waitForFunction(() => window.__up); await settle(page);
         const told = await ev(page, () => window.__told.join()), found = await shape(), picked = await chosen(page), name = ' (' + what + ', ' + how + ')';
         if (told === 'the browser') report('16b. The browser itself reports the field that went away, and the editor does not repeat it' + name, typed === value);
         else report('16b. The level and the label stay as they were, and the creature is selected' + name, typed === value && told === '' && found === '30,30,4,Old' && picked === 'obj_Bee', [typed, told, found, picked]);
