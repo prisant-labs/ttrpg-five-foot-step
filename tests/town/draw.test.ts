@@ -54,8 +54,8 @@ describe("the styles", () => {
 });
 
 describe("the drawing code", () => {
-  it("has one door with the view, the picture and the thumbnail", () => {
-    expect(Object.keys(draw).sort()).toEqual(["createTownView", "drawThumb", "drawTown"]);
+  it("has one door with the view, the picture (also in steps) and the thumbnail", () => {
+    expect(Object.keys(draw).sort()).toEqual(["createTownView", "drawThumb", "drawTown", "drawTownSteps"]);
   });
 
   it("takes no chance and no time of day: a town is painted from its own numbers", () => {
