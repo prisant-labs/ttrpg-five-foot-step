@@ -829,9 +829,6 @@ const Raycaster: RaycasterSelf = (() => {
       return prepareAt(L, T, LR);
     }
   }
-  // The floor textures with a flat object stamped on them, from the last level prepared, by square and object. Opening a door prepares the level again, and stamping six
-  // ripple frames for each flat object on water every time would make the walk stutter. under is the floor it was stamped on: another floor or size is stamped afresh. exit() lets them go.
-  let decalCache = new Map<string, { under: Tex; frames: Tex[] }>();
   /** Build a level with textures of TS pixels and LR light samples per square in each direction. */
   function prepareAt(L: Level, TS: number, LR: number): Prepared {
     const setting = getSetting(map.settingId), w = L.width, h = L.height, ts = textureSet(setting, TS);
@@ -851,7 +848,7 @@ const Raycaster: RaycasterSelf = (() => {
       if (!isFloor(x - 1, y) && !v.eW[y * (w + 1) + x]) v.eW[y * (w + 1) + x] = E_WALL;
       if (!isFloor(x + 1, y) && !v.eW[y * (w + 1) + x + 1]) v.eW[y * (w + 1) + x + 1] = E_WALL;
     }
-    const decals: typeof decalCache = new Map(), dc = document.createElement("canvas"); dc.width = dc.height = TS; const dctx = dc.getContext("2d", { willReadFrequently: true })!; // a canvas just made always has a 2d context
+    const dc = document.createElement("canvas"); dc.width = dc.height = TS; const dctx = dc.getContext("2d", { willReadFrequently: true })!; // a canvas just made always has a 2d context
     for (const o of L.objects) {
       const en = CATALOG_BY_ID[o.typeId], [ew, eh] = effSize(o), kind = en ? en.sprite3d.kind : "billboard";
       for (let y = o.y; y < o.y + eh; y++) for (let x = o.x; x < o.x + ew; x++) {
@@ -861,17 +858,10 @@ const Raycaster: RaycasterSelf = (() => {
         if (en && en.connector) v.conn.set(i, o);
         if (en && en.category === "hazard") v.hazard.set(i, o);
         if (kind === "floor") { // stamp the 2D icon onto this cell's floor texture
-          const stamped = (under: Tex): Tex => {
-            const base = new ImageData(new Uint8ClampedArray(under.buffer.slice(0)), TS, TS);
-            dctx.setTransform(1, 0, 0, 1, 0, 0); dctx.putImageData(base, 0, 0); dctx.setTransform(TS, 0, 0, TS, -x * TS, -y * TS); // one map cell fills the TS x TS texture
-            Render2D.stamp(dctx, o);
-            return new Uint32Array(dctx.getImageData(0, 0, TS, TS).data.buffer.slice(0));
-          };
-          const ui = v.floor[i], under = v.tex[ui], wet = TS > T ? v.rip.find((r) => r.idx === ui) : undefined, key = x + "," + y + JSON.stringify(o), old = decalCache.get(key);
-          const frames = old && old.under === under && old.frames.length === (wet ? RIPPLE_N : 1) ? old.frames : (wet ? wet.frames : [under]).map(stamped);
-          decals.set(key, { under, frames });
-          v.floor[i] = v.tex.push(frames[0]) - 1;
-          if (wet) v.rip.push({ idx: v.floor[i], frames }); // High: the water goes on moving beneath a flat object (#180). At Normal it holds still there, as it always has
+          const base = new ImageData(new Uint8ClampedArray(v.tex[v.floor[i]].buffer.slice(0)), TS, TS);
+          dctx.setTransform(1, 0, 0, 1, 0, 0); dctx.putImageData(base, 0, 0); dctx.setTransform(TS, 0, 0, TS, -x * TS, -y * TS); // one map cell fills the TS x TS texture
+          Render2D.stamp(dctx, o);
+          v.tex.push(new Uint32Array(dctx.getImageData(0, 0, TS, TS).data.buffer.slice(0))); v.floor[i] = v.tex.length - 1;
         }
       }
       if (kind === "billboard") {
@@ -897,10 +887,9 @@ const Raycaster: RaycasterSelf = (() => {
         if (fi && fi.length) v.flick.push({ amount: amt, phase: Math.imul(o.x + 1, 73856093) ^ Math.imul(o.y + 1, 19349663), idx: Int32Array.from(fi), val: Float32Array.from(fv!) });
       }
     }
-    decalCache = decals;
     if (TS > T) { // High: smaller copies of what this level draws, for far walls and floors (farMix). A texture it does not draw keeps its place in the list
       const used = new Set<number>([ts.ceil, ...ts.edge.filter((i) => i != null), ...(ts.cracks || []), ...v.floor]);
-      v.rip = v.rip.filter((r) => used.has(r.idx)); // a floor wholly under flat objects, or a decal under another, is not drawn
+      v.rip = v.rip.filter((r) => used.has(r.idx)); // a floor wholly under flat objects is not drawn
       v.small = [0, 1, 2].map((q) => v.tex.map((t, i) => (used.has(i) ? shrink(t)[q] : t)));
       v.ripSmall = [0, 1, 2].map((q) => v.rip!.map((r) => r.frames.map((f) => shrink(f)[q])));
     }
@@ -1339,7 +1328,7 @@ const Raycaster: RaycasterSelf = (() => {
     window.removeEventListener("keydown", kd, true); window.removeEventListener("keyup", ku, true);
     if (document.pointerLockElement === cv) { locked = false; try { document.exitPointerLock(); } catch (e) { /* ignore */ } }
     locked = false; wrap!.hidden = true; ambQuiet();
-    setLv(null); ambLevel = null; decalCache.clear(); texSets.clear(); // the pictures of a level are many megabytes: the next walk makes its own
+    setLv(null); ambLevel = null; texSets.clear(); // the pictures of a level are many megabytes: the next walk makes its own
     const i = map.levels.findIndex((l) => l.id === levelId); // the walked level may have moved or gone: never hand the editor a stale index
     Editor.leaveFirstPerson(i >= 0 ? { levelIndex: i, x: P.x, y: P.y } : null);
   }

@@ -4,7 +4,7 @@
 // motion on). It checks that an open door changes neither movement, sight nor light and draws nothing, that a door opened with E ends exactly as one loaded open, that
 // a leaf turns away from whoever opens or closes it on both kinds of edge, that it thins out at the end of opening instead of vanishing, that billboards sort against a
 // turning leaf, that Reduce motion snaps a door open or shut and holds the ripple still, and that nothing logs an error. At High it also checks that far walls, floors, gates and a
-// curtain's hem hold still in a slow walk, that a far wall keeps its bricks and never changes in one step as the player walks up to it, that neighbouring timber walls differ, and that water moves beneath flat objects (#180); x-strafe-high.png shows a slow strafe.
+// curtain's hem hold still in a slow walk, that a far wall keeps its bricks and never changes in one step as the player walks up to it, and that neighbouring timber walls differ (#180); x-strafe-high.png shows a slow strafe.
 // Detail is pinned as AGENTS.md asks, the clock is paused (page.clock), and the ripple is held with Raycaster.pinRipple, so every picture is repeatable.
 // Environment, for the before pictures taken from an older build: FP_MOTION_HTML (the editor file), FP_MOTION_PREFIX (output path prefix) and FP_MOTION_PICS_ONLY=1 (skip the checks).
 // Set E2E_BROWSER to firefox or webkit to run it there (e2e/browser.cjs). For Chromium, set CHROME_PATH to use an installed Chrome; otherwise Playwright's full Chromium is used (npx playwright install chromium).
@@ -258,7 +258,7 @@ const PREFIX = process.env.FP_MOTION_PREFIX || 'e2e/out/x-', PICS_ONLY = process
     const hall = async (o) => {
       await G((o) => {
         const { Model, Editor } = Gridwalk, map = Model.makeMap({ settingId: o.setting, width: 16, height: 14 }), L = map.levels[0];
-        for (let y = 0; y < 14; y++) for (let x = 0; x < 16; x++) { L.cells[y][x] = Model.makeCell(o.floor || 'stone'); if (o.flat) L.objects.push(Model.makeObject(o.flat, x, y, 0)); }
+        for (let y = 0; y < 14; y++) for (let x = 0; x < 16; x++) L.cells[y][x] = Model.makeCell('stone');
         for (let x = 0; x < 16; x++) { Model.setEdge(L, x, 0, 'n', { type: 'wall' }); if (o.edge) Model.setEdge(L, x, 2, 'n', o.edge); }
         L.lighting.ambient = 0.6; L.lighting.fogDensity = 0.02; Editor.setMap(map);
       }, o);
@@ -325,15 +325,6 @@ const PREFIX = process.env.FP_MOTION_PREFIX || 'e2e/out/x-', PICS_ONLY = process
     const tH = await pairs('high'), tN = await pairs('normal');
     check('High: no two neighbouring timber walls show the same plaster crack', tH.every((k) => k > 20), tH);
     check('Normal: every timber wall square is the same picture, as before', tN.every((k) => k === 0), tN);
-    // Water beneath flat objects: lily pads on every square, looking down. The water between them moves at High. It holds still with Reduce motion, and at Normal, as before.
-    const wet = async (level) => { await hall({ setting: 'cavern', floor: 'water', flat: 'lily_pads', level }); const h = []; for (const [n, reduce] of [[0, false], [3, false], [3, true]]) { await G(([n, r]) => { Gridwalk.Raycaster.setReduceMotion(r); Gridwalk.Raycaster.pinRipple(n); }, [n, reduce]); await pose({ x: 8, y: 7, a: 0, pitch: -200 }); h.push((await grab()).hash); }
-      // preparing the level again (as a door does) keeps the same pictures
-      h.push(await G(() => { const R = Gridwalk.Raycaster; R.setReduceMotion(false); R.pinRipple(3); R.noteOp({ t: 'edge', L: R.debug().levelId }); R.reconcile(); return 0; })); await pose({ x: 8, y: 7, a: 0, pitch: -200 }); h[3] = (await grab()).hash; await G(() => Gridwalk.Raycaster.pinRipple(0)); await leave(); return h; };
-    const wH = await wet('high'), wN = await wet('normal');
-    check('High: water moves beneath flat objects', wH[0] !== wH[1], wH);
-    check('High: it holds still there with Reduce motion on', wH[0] === wH[2], wH);
-    check('High: it is the same after the level is prepared again', wH[1] === wH[3], wH);
-    check('Normal: water beneath flat objects holds still, as before', wN[0] === wN[1], wN);
     // The strafe to look at: a forest wall at 220 rows, six steps of a quarter pixel.
     await hall({ setting: 'forest' }); await G(() => Gridwalk.Raycaster.setDetail('high', { adapt: false, rows: 220 })); const st = [];
     for (let i = 0; i < 6; i++) { await pose({ x: 7.5 + i * 0.0085, y: 8, a: -Math.PI / 2 }); st.push(['step ' + (i + 1), (await grab()).url]); }

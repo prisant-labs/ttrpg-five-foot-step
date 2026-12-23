@@ -39,10 +39,9 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ### Fixed
 
-- In Walk at High detail, walls and floors in the distance sparkle much less as you move. Normal detail looks exactly as before (#180).
+- In Walk at High detail, many walls and floors in the distance sparkle less as you move. In our measurements a far stone floor changed about a third less. Some walls, such as sewer brick and cave rock, changed hardly at all. So did timber walls when Walk draws a sharp picture. Normal detail looks exactly as before (#180).
 - In Walk at High detail, the crack in the plaster of a timber wall no longer repeats on every square (#180).
-- In Walk at High detail, water keeps moving beneath flat objects such as a fishing net, lily pads or a silt fan (#180).
-- In Walk at High detail, an archway has a narrow, faint stone frame. Before, the lines between its stones ran out into the wall and looked like cracks (#180).
+- In Walk at High detail, an archway has a narrow, faint stone frame. Before, the lines between its stones ran out into the wall and looked like cracks. In the distance, archways are not steadier than before, and at some distances they flicker more (#180).
 - In Walk at High detail, the bars of a portcullis and the hem of a curtain flicker less as you move (#180).
 - A double click with the Object tool puts one object or creature down. Before, it put two on the same square.
 - On a floor painted with the Brush, a Player copy no longer shows where a secret door on the outer edge is, also where that floor meets a room with walls. Before, the door became the only wall drawn there. A secret door left in empty space, after the Brush took the floor away, is not on the Player copy either.

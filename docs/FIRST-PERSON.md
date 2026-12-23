@@ -111,7 +111,7 @@ Steadiness and crispness pull against each other. The first version of the copie
 
 The column mix costs time. In paired runs on a shared computer, the city at 460 rows took about 4 percent longer than before (2 to 7 in seven runs) and a town about 3 percent. Dungeon, forest, swamp and sewer did not get slower. At 720 rows the six maps were within 3 percent.
 
-A flat object on water keeps six pictures of its square at High, with their smaller copies, which is about half a megabyte for each square. A hall with lily pads on all 224 squares takes about 125 MB while walking. `exit()` lets the level's pictures go, so nothing is kept after the walk.
+`exit()` lets the level's pictures go, so nothing is kept after the walk.
 
 ### Marks that repeated or read as cracks (#180)
 
@@ -210,7 +210,7 @@ The leaf pass runs only while a door swings, and only for that door's leaves. A 
 
 `debug().leaves` reports what the leaf pass drew in the last frame: `px`, the number of leaf pixels, and `near`, the nearest depth among them (`Infinity` when none). `doorAnims()` reports each running animation's `away`. The e2e script reads both.
 
-**Water.** Water, shallows and swamp show a gentle ripple. `rippleFrames()` builds `RIPPLE_N` (6) frames of each of those textures when the texture set is built. Frame 0 is the texture itself, byte for byte. The others shift the rows and columns by a travelling wave, in whole texels and wrapping at the tile edge, so the tile still joins its neighbours and nothing does trigonometry while drawing. `render()` picks a frame from the frame time (`floor(tNow / 190) % 6`, so one loop takes about 1.1 s) and swaps those textures into a copy of the texture list for that frame; frame 0 leaves the list alone. Ice shares the water drawing but is not in `RIPPLE_IDS`, so it never moves. A floor decal stamped on a water square (a flat object) is its own texture. At High it is stamped on all six frames, so the water moves beneath it (#180). At Normal it is stamped on frame 0 alone and holds still. Stamped floors are kept from one preparing of the level to the next (`decalCache`), because opening a door prepares the level again. Reduce motion holds frame 0.
+**Water.** Water, shallows and swamp show a gentle ripple. `rippleFrames()` builds `RIPPLE_N` (6) frames of each of those textures when the texture set is built. Frame 0 is the texture itself, byte for byte. The others shift the rows and columns by a travelling wave, in whole texels and wrapping at the tile edge, so the tile still joins its neighbours and nothing does trigonometry while drawing. `render()` picks a frame from the frame time (`floor(tNow / 190) % 6`, so one loop takes about 1.1 s) and swaps those textures into a copy of the texture list for that frame; frame 0 leaves the list alone. Ice shares the water drawing but is not in `RIPPLE_IDS`, so it never moves. A floor decal stamped on a water square (a flat object) is its own texture and does not ripple. Reduce motion holds frame 0.
 
 At High the frames are 128 px and cost about 64 KB each, three textures with five extra frames each, built once per setting and size.
 
