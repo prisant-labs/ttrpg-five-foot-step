@@ -208,6 +208,11 @@ describe("towns that the page made", () => {
     const b = browser(), t = b.tab(); await look(t, 1, 2); const got = await t.keeper.openKept([...b.kept.keys()][0]);
     t.keeper.changed({ ...got!.doc, name: "Typed" }); t.keeper.changed(got!.doc); await t.keeper.settled(); expect(untouched(b)).toEqual(["Made 02"]);
   });
+  it("count as edited also when the store stood still during the edit and the page closed", async () => {
+    const b = browser(), t = b.tab(); await look(t, 1, 2); const got = await t.keeper.openKept([...b.kept.keys()][0]); b.trouble.hold = new Promise(() => {});
+    t.keeper.changed({ ...got!.doc, name: "Typed" }); t.keeper.changed(got!.doc); expect([t.keeper.leaving(), b.slots.size]).toEqual([true, 1]); t.close(); b.trouble.hold = null;
+    await b.tab().keeper.start(); expect(untouched(b)).toEqual(["Made 02"]); expect(names(b)).toEqual(["Made 01", "Made 02"]);
+  });
   it("are edited towns when one is opened again from the list and changed there", async () => {
     const b = browser(), t = b.tab(); await look(t, 1, 3); const id = [...b.kept.values()].find((k) => k.town.name === "Made 01")!.town.id;
     await t.keeper.openKept(id); expect(untouched(b)).toHaveLength(3); t.keeper.changed({ ...made(1), name: "Taken up" }); await look(t, 4, 20); expect(names(b)).toContain("Taken up"); expect(untouched(b)).toHaveLength(UNEDITED);
