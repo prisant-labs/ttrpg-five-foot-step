@@ -75,10 +75,15 @@ describe("numbering", () => {
   it("never counts on from a number in a name the DM wrote", () => {
     for (const name of ["Locker 41", "Vault 07", "Goblin 07", "Goblin 0", "Grik the chief 7", "goblin 12", "Goblin  12", "Goblin 3 4729", "4729", "Ogre 5"]) {
       const L = room(); goblin(L, 0, name);
-      expect(creatureLabel(L, "goblin"), name).toBe("Goblin 1");
+      expect(creatureLabel(L, "goblin"), name).toBe("Goblin 2"); // players see the named goblin as Goblin 1
       goblin(L, 1, "Goblin 2");
       expect(creatureLabel(L, "goblin"), name).toBe("Goblin 3");
     }
+  });
+  it("skips the number players see for a creature the DM named, of its own type only", () => {
+    const L = room(); goblin(L, 0, "Boss Grik"); goblin(L, 1, "Nib");
+    expect(creatureLabel(L, "goblin")).toBe("Goblin 3");
+    expect(creatureLabel(L, "wolf")).toBe("Wolf 1");
   });
   it("counts objects not yet on the level, as a paste of several does", () => {
     const L = room(); goblin(L, 0, "Goblin 1");

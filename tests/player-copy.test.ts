@@ -83,6 +83,48 @@ describe("playerView", () => {
     expect(getEdge(P, 0, 0, "n")?.type).toBe("wall");
   });
 
+  describe("a secret door on the edge of a floor", () => {
+    /** A level of 9 by 9 with a floor of 5 by 5 in the middle (squares 2 to 6), as the Brush paints it: no wall is drawn. */
+    const floor = () => { const L = makeLevel({ width: 9, height: 9 }); for (let y = 2; y < 7; y++) for (let x = 2; x < 7; x++) L.cells[y][x] = makeCell("stone"); return L; };
+    const walls = (L: Level) => { for (let i = 2; i < 7; i++) { setEdge(L, i, 2, "n", { type: "wall" }); setEdge(L, i, 7, "n", { type: "wall" }); setEdge(L, 2, i, "w", { type: "wall" }); setEdge(L, 7, i, "w", { type: "wall" }); } return L; };
+    const OUTER = [[4, 2, "n"], [2, 2, "n"], [6, 7, "n"], [2, 4, "w"], [7, 6, "w"]] as [number, number, "n" | "w"][];
+
+    it("is left out when no wall is drawn there, so the picture is that of a floor that never had it", () => {
+      for (const [x, y, side] of OUTER) {
+        const L = floor(); setEdge(L, x, y, side, { type: "secret" });
+        expect(playerView(L), [x, y, side].join()).toEqual(playerView({ ...L, edges: [] }));
+        expect(getEdge(L, x, y, side)?.type).toBe("secret");
+      }
+    });
+    it("is a wall when the edge beside it is drawn, also round a corner and past a door or another secret door", () => {
+      for (const [x, y, side] of OUTER) {
+        const L = walls(floor()); setEdge(L, x, y, side, { type: "secret" });
+        expect(getEdge(playerView(L), x, y, side)?.type, [x, y, side].join()).toBe("wall"); expect(playerView(L).edges).toHaveLength(20);
+      }
+      const L = walls(floor()); setEdge(L, 4, 2, "n", { type: "secret" }); setEdge(L, 3, 2, "n", { type: "door" }); setEdge(L, 5, 2, "n", { type: "secret" });
+      expect(playerView(L).edges.map((e) => e.type).sort().join()).toBe("door," + Array(19).fill("wall").join());
+      const one = makeLevel({ width: 3, height: 3 }); one.cells[1][1] = makeCell("stone"); // one square with walls round it: only walls round a corner touch the door
+      for (const [x, y, side] of [[1, 2, "n"], [1, 1, "w"], [2, 1, "w"]] as const) setEdge(one, x, y, side, { type: "wall" });
+      setEdge(one, 1, 1, "n", { type: "secret" });
+      expect(getEdge(playerView(one), 1, 1, "n")?.type).toBe("wall");
+    });
+    it("is left out beside a plain door, another secret door, or a wall inside the room, which are no wall of the outline", () => {
+      const L = floor(); setEdge(L, 4, 2, "n", { type: "secret" }); setEdge(L, 5, 2, "n", { type: "secret" }); setEdge(L, 3, 2, "n", { type: "door" });
+      expect(playerView(L).edges.map((e) => e.type)).toEqual(["door"]);
+      const T = floor(); setEdge(T, 4, 2, "w", { type: "wall" }); setEdge(T, 4, 2, "n", { type: "secret" });
+      expect(playerView(T).edges.map((e) => [e.x, e.y, e.side, e.type].join())).toEqual(["4,2,w,wall"]);
+    });
+    it("counts the end of the map as empty space", () => {
+      const L = makeLevel({ width: 3, height: 3 }); for (const row of L.cells) row.fill(makeCell("stone"));
+      setEdge(L, 1, 0, "n", { type: "secret" }); setEdge(L, 3, 1, "w", { type: "secret" });
+      expect(playerView(L).edges).toEqual([]);
+    });
+    it("stays a wall between two floors, where taking it out would open the way", () => {
+      const L = floor(); setEdge(L, 4, 4, "n", { type: "secret" });
+      expect(getEdge(playerView(L), 4, 4, "n")?.type).toBe("wall");
+    });
+  });
+
   it("removes labels and notes but keeps other object properties and every other level field", () => {
     const L = makeLevel({ width: 3, height: 3, name: "Cellar", elevation: -10 });
     L.cells[1][1] = makeCell("stone", "Trapdoor under the rug");
@@ -151,9 +193,9 @@ describe("a creature the DM named", () => {
     for (const word of [...PRIVATE, "Grik"]) expect(JSON.stringify(playerView(L, { creatures: true, named: "nothing" })), word).not.toContain(word);
   });
 
-  it("does not repeat a number an automatic label on the level uses, whatever its type, and is the same each time", () => {
+  it("does not repeat a number an automatic label of its type uses, counts each type on its own, and is the same each time", () => {
     const L = room(["goblin", "Grik"], ["goblin", "Goblin 1"], ["ogre", "Ogre 2"], ["ogre", "Door code 9"], ["goblin", "Nib"]);
-    expect(labels(L)).toEqual(["Goblin 3", "Goblin 1", "Ogre 2", "Ogre 4", "Goblin 5"]);
+    expect(labels(L)).toEqual(["Goblin 2", "Goblin 1", "Ogre 2", "Ogre 1", "Goblin 3"]);
     expect(labels(L)).toEqual(labels(L));
     expect(labels(migrate(JSON.parse(JSON.stringify(serialize({ ...makeMap({ settingId: "dungeon", width: 40, height: 2 }), levels: [L] })))).levels[0])).toEqual(labels(L));
   });
@@ -172,9 +214,29 @@ describe("a creature the DM named", () => {
   it("never passes on a digit of a label through the next creature placed", () => {
     const L = room(["goblin", "Vault combination 4729"]);
     const next = makeObject("goblin", 1, 0); next.id = "c1"; next.props.label = creatureLabel(L, "goblin"); L.objects.push(next);
-    expect(next.props.label).toBe("Goblin 1");
-    expect(labels(L)).toEqual(["Goblin 2", "Goblin 1"]);
+    expect(next.props.label).toBe("Goblin 2");
+    expect(labels(L)).toEqual(["Goblin 1", "Goblin 2"]);
     for (const word of PRIVATE) expect(JSON.stringify(playerView(L, { creatures: true })), word).not.toContain(word);
+  });
+
+  it("shows the only creature of its type as number 1, named or not", () => {
+    const others: [string, string][] = [["goblin", "Goblin 1"], ["goblin", "Goblin 2"], ["goblin", "Goblin 3"], ["wolf", "Wolf 1"]];
+    expect(labels(room(...others, ["ogre", "The traitor"]))).toEqual(labels(room(...others, ["ogre", "Ogre 1"])));
+  });
+
+  it("keeps the number of every creature when more are placed, so two pictures of one fight do not point at the named one", () => {
+    const kinds = ["goblin", "ogre", "wolf"], random = (n: number) => { let s = n; return () => (s = (s * 48271) % 2147483647) / 2147483647; };
+    for (let n = 1; n <= 40; n++) {
+      const r = random(n), L = room(["goblin", "Boss Grik"]);
+      for (let i = 1; i < 25; i++) {
+        const before = labels(L), typeId = kinds[Math.floor(r() * 3)], o = makeObject(typeId, i, 1); o.props.label = creatureLabel(L, typeId); L.objects.push(o);
+        const after = labels(L);
+        expect(after.slice(0, -1), n + " after " + o.props.label).toEqual(before);
+        expect(after[after.length - 1]).toBe(o.props.label); // the DM's label for it is what players see
+        if (r() < 0.3) o.props.label = "Named " + i; // the DM names it: it is the newest of its type, so its number stays too
+        expect(labels(L)).toEqual(after);
+      }
+    }
   });
 
   it("does not stand out: with a number, every creature's label has the same form", () => {

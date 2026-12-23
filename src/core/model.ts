@@ -228,11 +228,13 @@ const objectLayer = (o: MapObject): 0 | 1 | 2 => {
 };
 /** The automatic label for the next creature of a type: its name and one more than the highest number among that type's automatic labels
     on the level (plus any not yet placed, in `more`). It never fills a gap, so two creatures in one fight never share a number.
-    A number in a name the DM wrote does not count ("Locker 41", "Goblin 07"): the next label would carry it on, plus one, to the players. */
+    A number in a name the DM wrote does not count ("Locker 41", "Goblin 07"): the next label would carry it on, plus one, to the players.
+    The number players see for such a creature does count (publicNumbers): if the next one took it, only the named creature would get a new number, which points at it. */
 function creatureLabel(level: Level, typeId: string, more?: MapObject[]): string {
-  const e = CATALOG_BY_ID[typeId]; let top = 0;
-  for (const o of level.objects.concat(more || [])) {
-    const label = (o.typeId === typeId && o.props && o.props.label) || "";
+  const e = CATALOG_BY_ID[typeId], mine = level.objects.concat(more || []).filter((o) => o.typeId === typeId); let top = 0;
+  for (const n of publicNumbers({ objects: mine }).values()) top = Math.max(top, n || 0);
+  for (const o of mine) {
+    const label = (o.props && o.props.label) || "";
     if (label.startsWith(e.name + " ") && /^[1-9]\d*$/.test(label.slice(e.name.length + 1))) top = Math.max(top, +label.slice(e.name.length + 1));
   }
   return e.name + " " + (top + 1);
@@ -516,26 +518,51 @@ function autoNumber(typeId: string, label: string): number {
   return /^[1-9]\d?$/.test(rest) ? Number(rest) : 0;
 }
 /** The number players see for each labelled creature of a level: the same on a Player copy, its printed pages and its standees, and the same
-    each time for the same level. An automatic label keeps its number. A creature the DM named takes the lowest number no automatic label on the
-    level uses, in the level's object order, never a digit of its label; with named "nothing" it takes none (null). A creature with no label is not listed. */
+    each time for the same level. An automatic label keeps its number. A creature the DM named takes the lowest number no automatic label of its own
+    type on the level uses, in the level's object order, never a digit of its label; with named "nothing" it takes none (null). A creature with no label is not listed.
+    Each type counts on its own, as automatic labels do: a lone "Ogre 4" beside "Wolf 1" would show that the DM named the ogre. */
 function publicNumbers(level: Pick<Level, "objects">, named?: NamedCreatures): Map<MapObject, number | null> {
-  const out = new Map<MapObject, number | null>(), used = new Set<number>();
+  const out = new Map<MapObject, number | null>(), used = new Map<string, Set<number>>();
   const labelOf = (o: MapObject) => (o.props && o.props.label) || "";
-  for (const o of level.objects) used.add(autoNumber(o.typeId, labelOf(o)));
-  let next = 1;
+  const usedBy = (typeId: string) => { let s = used.get(typeId); if (!s) used.set(typeId, s = new Set()); return s; };
+  for (const o of level.objects) usedBy(o.typeId).add(autoNumber(o.typeId, labelOf(o)));
   for (const o of level.objects) {
     const e = knownType(o.typeId), label = labelOf(o);
     if (!e || !e.creature || !label.trim()) continue;
     let n = autoNumber(o.typeId, label);
-    if (!n && named !== "nothing") { while (used.has(next)) next++; n = next++; }
+    if (!n && named !== "nothing") { const taken = usedBy(o.typeId); n = 1; while (taken.has(n)) n++; taken.add(n); }
     out.set(o, n || null);
   }
   return out;
 }
 
+/** The secret doors a Player copy leaves out: those on the edge of a floor whose own edge has no drawn wall, such as one painted with the Brush. Floor beside
+    empty space counts as a wall already, so nothing opens, and a wall drawn there would be the only one in the picture and show where the door is.
+    Such a door stays, as a wall, when the edge beside it is drawn: walls are looked for from both its ends, past any doors, windows and other secret doors. */
+function bareSecrets(level: Level): Set<Edge> {
+  const out = new Set<Edge>(), floor = (x: number, y: number) => !!getCell(level, x, y);
+  /** How many of the two squares beside an edge have floor. 1 is the outline of a floor. */
+  const sides = (x: number, y: number, side: EdgeSide) => Number(floor(x, y)) + Number(side === "n" ? floor(x, y - 1) : floor(x - 1, y));
+  for (const e of level.edges) {
+    if (e.type !== "secret" || sides(e.x, e.y, e.side) !== 1) continue;
+    const seen = new Set<Edge>([e]), todo: Edge[] = [e]; let wall = false;
+    for (let at = todo.pop(); at && !wall; at = todo.pop()) {
+      for (const [vx, vy] of [[at.x, at.y], at.side === "n" ? [at.x + 1, at.y] : [at.x, at.y + 1]]) {
+        for (const [x, y, side] of [[vx - 1, vy, "n"], [vx, vy, "n"], [vx, vy - 1, "w"], [vx, vy, "w"]] as [number, number, EdgeSide][]) {
+          const next = getEdge(level, x, y, side);
+          if (!next || seen.has(next) || sides(x, y, side) !== 1) continue;
+          seen.add(next); todo.push(next);
+          if (next.type === "wall") wall = true;
+        }
+      }
+    }
+    if (!wall) out.add(e);
+  }
+  return out;
+}
 /** A copy of a level that is safe to show players: no concealed traps or DM markers (catalog dmOnly),
     no object of a type this build does not know (a newer save could hold a hidden creature or trap), no DM labels or cell notes, and secret doors
-    drawn as plain wall. Creatures are left out unless opts.creatures is true. A kept creature keeps its automatic label ("Goblin 3"); one the DM
+    drawn as plain wall, or left out where no wall is drawn (bareSecrets). Creatures are left out unless opts.creatures is true. A kept creature keeps its automatic label ("Goblin 3"); one the DM
     named shows the same form with the number publicNumbers gives it, so it does not stand out, or nothing with opts.named "nothing". Never changes the level it is given. */
 function playerView(level: Level, opts?: { creatures?: boolean; named?: NamedCreatures }): Level {
   const objects: MapObject[] = [], keep = !!(opts && opts.creatures), numbers = publicNumbers(level, opts && opts.named);
@@ -547,7 +574,8 @@ function playerView(level: Level, opts?: { creatures?: boolean; named?: NamedCre
     if (n) label = ce.name + " " + n;
     objects.push(Object.assign({}, o, { props: Object.assign({}, o.props, { label }) }));
   }
-  const edges = level.edges.map((e) => (e.type === "secret" ? makeEdge(e.x, e.y, e.side, "wall") : Object.assign({}, e)));
+  const bare = bareSecrets(level);
+  const edges = level.edges.filter((e) => !bare.has(e)).map((e) => (e.type === "secret" ? makeEdge(e.x, e.y, e.side, "wall") : Object.assign({}, e)));
   const cells = level.cells.map((row) => row.map((c) => (c ? Object.assign({}, c, { note: "" }) : c)));
   return Object.assign({}, level, { cells, edges, objects });
 }
