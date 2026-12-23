@@ -513,8 +513,8 @@ function watchSlot(key) {
       const old = await labels(), press = async () => { const p = await at(page, 5, 12); await page.mouse.click(p[0], p[1]); await page.waitForFunction(() => document.getElementById('prop-label').value === 'Goblin 2'); };
       await first(); await page.click('#prop-label'); await retype(page, 'Zorbo'); await EARLY['Ctrl+S'](page); await retype(page, 'Goblin 1'); await press();
       report('14d. The old name typed back after Ctrl+S is the one that stays', old === 'Goblin 1,Goblin 2' && (await labels()) === old, [old, await labels()]);
-      await first(); await page.click('#prop-label'); await retype(page, 'Zorbo'); await press();
-      report('14d. A new name is taken', (await labels()) === 'Zorbo,Goblin 2', await labels());
+      await first(); await page.click('#prop-label'); await retype(page, 'Grik'); await press();
+      report('14d. A new name is taken', (await labels()) === 'Grik,Goblin 2', await labels());
     });
 
     /** A full map on screen, saved, and a second tab that continues it, deletes everything, saves that and closes. */

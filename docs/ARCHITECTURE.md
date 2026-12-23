@@ -191,7 +191,7 @@ The page shell is `index.html` at the repository root. The sections run in the o
 | `src/core/library.ts` (was `01b-library.js`) | 185 | 24,007 | `Library` | Prebuilt rooms and scenes, and their recipe language. |
 | `src/core/history.ts` (was `02-history.js`) | 135 | 6,024 | `createHistory`, `History` | Undo and redo as ops. |
 | `src/core/generators.ts` (was `06-generators.js`) | 1,831 | 156,570 | `Generators` | Seeded generators, sample maps, share links. |
-| `src/core/types.ts`, `index.ts`, `nav.ts` | 109, 6, 49 | 9,403, 157, 3,141 | Types, re-exports, `buildNav` and `canStand` | The shared types, the door the tests normally use to reach the core, and the collision test. |
+| `src/core/types.ts`, `index.ts`, `nav.ts` | 113, 6, 49 | 9,722, 157, 3,141 | Types, re-exports, `buildNav` and `canStand` | The shared types, the door the tests normally use to reach the core, and the collision test. |
 | `src/editor/editor.ts` (was `03-editor.js`) | 990 | 62,507 | `Bus`, `Editor`, `TOOLS` | Editor state, tools, pointer input, selection, clipboard, levels. |
 | `src/editor/render2d.ts` (was `04-render2d.js`) | 2,424 | 220,741 | `Render2D` | Canvas 2D drawing: icons, floor patterns, four styles, creature figures. |
 | `src/editor/raycaster.ts` (was `05-raycaster.js`) | 1,352 | 111,951 | `Raycaster` | First person: textures, doors, hazards, sound, movement. |
