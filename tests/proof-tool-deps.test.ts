@@ -350,8 +350,8 @@ describe("check:deps (P7) worker guard (stage R1.9 X7)", { timeout: 30_000 }, ()
   });
 });
 
-// The town core (src/town/core/) is the data of the town editor. It may not import the battle map editor, the Bird's-eye page or the platform layer
-// (rule town-core-is-headless in config/dependency-cruiser.cjs), and may not use document or window (config/oxlintrc.town.json). Each plant is one
+// The town core (src/town/core/) is the data of the town editor. It may import only its own folder (rule town-core-is-headless in
+// config/dependency-cruiser.cjs), and may not use the page, the network, the clock or Math.random (config/oxlintrc.town.json). Each plant is one
 // file added to the clean fixture, so the only difference between a pass and a fail is that file.
 describe("check:deps (P7) town core guard", { timeout: 30_000 }, () => {
   function withTown(body: string) {
@@ -359,6 +359,8 @@ describe("check:deps (P7) town core guard", { timeout: 30_000 }, () => {
     put(dir, "src/editor/thing.ts", "export const thing = 1;\n");
     put(dir, "src/birdseye/thing.ts", "export const thing = 1;\n");
     put(dir, "src/platform/thing.ts", "export const thing = 1;\n");
+    put(dir, "src/core/thing.ts", "export const thing = 1;\n");
+    put(dir, "src/town/draw/thing.ts", "export const thing = 1;\n");
     put(dir, "src/town/core/other.ts", "export const other = 1;\n");
     put(dir, "src/town/core/plant.ts", body + "\n");
     return check(dir);
@@ -368,19 +370,47 @@ describe("check:deps (P7) town core guard", { timeout: 30_000 }, () => {
     expect(r.out).toContain("check:deps passed");
     expect(r.code).toBe(0);
   });
-  for (const folder of ["editor", "birdseye", "platform"]) {
-    it("fails on an import from src/town/core/ into src/" + folder + "/, with rule town-core-is-headless", () => {
-      const r = withTown('import { thing } from "../../' + folder + '/thing";\nexport const x = thing;');
+  const IMPORTS: [string, string][] = [
+    ["src/editor/", "../../editor/thing"],
+    ["src/birdseye/", "../../birdseye/thing"],
+    ["src/platform/", "../../platform/thing"],
+    ["src/core/", "../../core/thing"],
+    ["another town folder", "../draw/thing"],
+    ["an npm package", "three"],
+    ["a Node module", "node:fs"],
+  ];
+  for (const [what, from] of IMPORTS) {
+    it("fails on an import from src/town/core/ of " + what + ", with rule town-core-is-headless", () => {
+      const r = withTown('import * as thing from "' + from + '";\nexport const x = thing;');
       expect(r.code).toBe(1);
       expect(r.out).toContain("error town-core-is-headless: src/town/core/plant.ts");
     });
   }
+  it("passes arithmetic, and a variable of its own that shares a name with a global", () => {
+    const r = withTown("export const x = (top: number) => Math.sin(top) + Math.floor(Math.hypot(top, 1));");
+    expect(r.out).toContain("check:deps passed");
+    expect(r.code).toBe(0);
+  });
   const PLANTS: [string, string][] = [
     ["document", "export const x = document;"],
     ["window", "export const x = window;"],
     ["globalThis.document", "export const x = globalThis.document;"],
     ["self.window", "export const x = self.window;"],
     ["window.document", "export const x = window.document;"],
+    ["top.document", "export const x = (top as any).document;"],
+    ["globalThis", "export const x = (globalThis as any).navigator;"],
+    ["navigator", "export const x = navigator.userAgent;"],
+    ["Image", "export const x = new Image();"],
+    ["a canvas element", "export const x = (c: unknown) => c instanceof HTMLCanvasElement;"],
+    ["requestAnimationFrame", "export const x = requestAnimationFrame;"],
+    ["fetch", 'export const x = () => fetch("https://example.org");'],
+    ["Math.random", "export const x = Math.random();"],
+    ["random taken out of Math", "export const { random: x } = Math;"],
+    ["Date.now", "export const x = Date.now();"],
+    ["new Date", "export const x = new Date();"],
+    ["performance", "export const x = performance.now();"],
+    ["crypto", "export const x = crypto.randomUUID();"],
+    ["a timer", "export const x = () => setTimeout(() => 1, 1);"],
   ];
   for (const [name, code] of PLANTS) {
     it("fails on " + name + " in src/town/core/, with rule town-core-is-headless", () => {

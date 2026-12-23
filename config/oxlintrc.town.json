@@ -13,44 +13,127 @@
       "error",
       {
         "name": "document",
-        "message": "src/town/core/ is data and geometry that runs without a page: it has no document. Pass what it needs in as an argument, or keep the code in the interface."
+        "message": "src/town/core/ is data and geometry that runs without a page, in Node or a worker: it does not use document. Pass what it needs in as an argument, or keep the code in the interface."
       },
       {
         "name": "window",
-        "message": "src/town/core/ is data and geometry that runs without a page: it has no window. Pass what it needs in as an argument, or keep the code in the interface."
+        "message": "src/town/core/ is data and geometry that runs without a page, in Node or a worker: it does not use window. Pass what it needs in as an argument, or keep the code in the interface."
+      },
+      {
+        "name": "self",
+        "message": "src/town/core/ is data and geometry that runs without a page, in Node or a worker: it does not use self. Pass what it needs in as an argument, or keep the code in the interface."
+      },
+      {
+        "name": "globalThis",
+        "message": "src/town/core/ is data and geometry that runs without a page, in Node or a worker: it does not use globalThis. Pass what it needs in as an argument, or keep the code in the interface."
+      },
+      {
+        "name": "top",
+        "message": "src/town/core/ is data and geometry that runs without a page, in Node or a worker: it does not use top. Pass what it needs in as an argument, or keep the code in the interface."
+      },
+      {
+        "name": "parent",
+        "message": "src/town/core/ is data and geometry that runs without a page, in Node or a worker: it does not use parent. Pass what it needs in as an argument, or keep the code in the interface."
+      },
+      {
+        "name": "frames",
+        "message": "src/town/core/ is data and geometry that runs without a page, in Node or a worker: it does not use frames. Pass what it needs in as an argument, or keep the code in the interface."
+      },
+      {
+        "name": "navigator",
+        "message": "src/town/core/ is data and geometry that runs without a page, in Node or a worker: it does not use navigator. Pass what it needs in as an argument, or keep the code in the interface."
+      },
+      {
+        "name": "location",
+        "message": "src/town/core/ is data and geometry that runs without a page, in Node or a worker: it does not use location. Pass what it needs in as an argument, or keep the code in the interface."
+      },
+      {
+        "name": "screen",
+        "message": "src/town/core/ is data and geometry that runs without a page, in Node or a worker: it does not use screen. Pass what it needs in as an argument, or keep the code in the interface."
+      },
+      {
+        "name": "Image",
+        "message": "src/town/core/ is data and geometry that runs without a page, in Node or a worker: it does not use Image. Pass what it needs in as an argument, or keep the code in the interface."
+      },
+      {
+        "name": "HTMLElement",
+        "message": "src/town/core/ is data and geometry that runs without a page, in Node or a worker: it does not use HTMLElement. Pass what it needs in as an argument, or keep the code in the interface."
+      },
+      {
+        "name": "HTMLCanvasElement",
+        "message": "src/town/core/ is data and geometry that runs without a page, in Node or a worker: it does not use HTMLCanvasElement. Pass what it needs in as an argument, or keep the code in the interface."
+      },
+      {
+        "name": "requestAnimationFrame",
+        "message": "src/town/core/ is data and geometry that runs without a page, in Node or a worker: it does not use requestAnimationFrame. Pass what it needs in as an argument, or keep the code in the interface."
+      },
+      {
+        "name": "cancelAnimationFrame",
+        "message": "src/town/core/ is data and geometry that runs without a page, in Node or a worker: it does not use cancelAnimationFrame. Pass what it needs in as an argument, or keep the code in the interface."
+      },
+      {
+        "name": "getComputedStyle",
+        "message": "src/town/core/ is data and geometry that runs without a page, in Node or a worker: it does not use getComputedStyle. Pass what it needs in as an argument, or keep the code in the interface."
+      },
+      {
+        "name": "matchMedia",
+        "message": "src/town/core/ is data and geometry that runs without a page, in Node or a worker: it does not use matchMedia. Pass what it needs in as an argument, or keep the code in the interface."
+      },
+      {
+        "name": "devicePixelRatio",
+        "message": "src/town/core/ is data and geometry that runs without a page, in Node or a worker: it does not use devicePixelRatio. Pass what it needs in as an argument, or keep the code in the interface."
+      },
+      {
+        "name": "innerWidth",
+        "message": "src/town/core/ is data and geometry that runs without a page, in Node or a worker: it does not use innerWidth. Pass what it needs in as an argument, or keep the code in the interface."
+      },
+      {
+        "name": "innerHeight",
+        "message": "src/town/core/ is data and geometry that runs without a page, in Node or a worker: it does not use innerHeight. Pass what it needs in as an argument, or keep the code in the interface."
+      },
+      {
+        "name": "alert",
+        "message": "src/town/core/ is data and geometry that runs without a page, in Node or a worker: it does not use alert. Pass what it needs in as an argument, or keep the code in the interface."
+      },
+      {
+        "name": "fetch",
+        "message": "src/town/core/ is data and geometry that runs without a page, in Node or a worker: it does not use fetch. Pass what it needs in as an argument, or keep the code in the interface."
+      },
+      {
+        "name": "XMLHttpRequest",
+        "message": "src/town/core/ is data and geometry that runs without a page, in Node or a worker: it does not use XMLHttpRequest. Pass what it needs in as an argument, or keep the code in the interface."
+      },
+      {
+        "name": "WebSocket",
+        "message": "src/town/core/ is data and geometry that runs without a page, in Node or a worker: it does not use WebSocket. Pass what it needs in as an argument, or keep the code in the interface."
+      },
+      {
+        "name": "Date",
+        "message": "src/town/core/ is data and geometry that runs without a page, in Node or a worker: it does not use Date, so that the same town is always worked out the same way."
+      },
+      {
+        "name": "performance",
+        "message": "src/town/core/ is data and geometry that runs without a page, in Node or a worker: it does not use performance, so that the same town is always worked out the same way."
+      },
+      {
+        "name": "crypto",
+        "message": "src/town/core/ is data and geometry that runs without a page, in Node or a worker: it does not use crypto, so that the same town is always worked out the same way."
+      },
+      {
+        "name": "setTimeout",
+        "message": "src/town/core/ is data and geometry that runs without a page, in Node or a worker: it does not use setTimeout, so that the same town is always worked out the same way."
+      },
+      {
+        "name": "setInterval",
+        "message": "src/town/core/ is data and geometry that runs without a page, in Node or a worker: it does not use setInterval, so that the same town is always worked out the same way."
       }
     ],
     "no-restricted-properties": [
       "error",
       {
-        "object": "globalThis",
-        "property": "document",
-        "message": "src/town/core/ is data and geometry that runs without a page: it has no document. Reaching it through globalThis is refused too."
-      },
-      {
-        "object": "globalThis",
-        "property": "window",
-        "message": "src/town/core/ is data and geometry that runs without a page: it has no window. Reaching it through globalThis is refused too."
-      },
-      {
-        "object": "self",
-        "property": "document",
-        "message": "src/town/core/ is data and geometry that runs without a page: it has no document. Reaching it through self is refused too."
-      },
-      {
-        "object": "self",
-        "property": "window",
-        "message": "src/town/core/ is data and geometry that runs without a page: it has no window. Reaching it through self is refused too."
-      },
-      {
-        "object": "window",
-        "property": "document",
-        "message": "src/town/core/ is data and geometry that runs without a page: it has no document. Reaching it through window is refused too."
-      },
-      {
-        "object": "window",
-        "property": "window",
-        "message": "src/town/core/ is data and geometry that runs without a page: it has no window. Reaching it through window is refused too."
+        "object": "Math",
+        "property": "random",
+        "message": "src/town/core/ is data and geometry that runs without a page, in Node or a worker: it does not use Math.random, so that the same town is always worked out the same way."
       }
     ]
   }

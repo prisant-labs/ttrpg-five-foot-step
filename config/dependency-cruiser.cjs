@@ -59,12 +59,13 @@ module.exports = {
     },
     {
       // The town core (src/town/core/) is the data of the town editor: its document, its history and the geometry of editing. It must run in Node
-      // and in a worker, and stay deterministic, so it imports nothing of the battle map editor, the Bird's-eye page or the browser's door.
-      // config/oxlintrc.town.json adds the two page globals, document and window, which an import rule cannot see (check:deps runs both).
+      // and in a worker, and stay deterministic. Allowlist form: it imports its own folder and nothing else, so no import can bring a page in.
+      // config/oxlintrc.town.json refuses the globals of a page, the network, the clock and Math.random, which an import rule cannot see
+      // (check:deps runs both). Neither sees a global reached by another name, or Math.sin used as a source of chance.
       name: "town-core-is-headless",
       severity: "error",
       from: { path: "^src/town/core/" },
-      to: { path: "^src/(editor|birdseye|platform)/" },
+      to: { pathNot: "^src/town/core/" },
     },
     {
       // Stage R1.9 X7 (plan section 5b bin 3, "first person in a Web Worker"; amendment GO-10): render() and its helpers live in fp-render.ts, and the types and
