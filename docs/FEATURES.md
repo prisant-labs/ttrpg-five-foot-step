@@ -1,6 +1,6 @@
 # Five Foot Step: current features and functions
 
-**Snapshot:** written at commit `cdd2d68` on 2026-12-15, the merge of [#192 (small fixes from the review)](https://github.com/prisant-labs/ttrpg-five-foot-step/pull/192). Later pull requests added the Print look, the mat reference sheet and the Below button change before the release. The content totals below were counted one merge before `cdd2d68`, at `f29fe5c`, and #192 added no content. Release v0.6.0 on 2026-12-15, at commit `b9f9e4c`, shipped what this file describes, apart from later changes. CHANGELOG.md lists them, such as the removal of the one-file copy and the autosave warnings. [Earlier maps](#earlier-maps) and the autosave text were added on 2026-12-22.
+**Snapshot:** written at commit `cdd2d68` on 2026-12-15, the merge of [#192 (small fixes from the review)](https://github.com/prisant-labs/ttrpg-five-foot-step/pull/192). Later pull requests added the Print look, the mat reference sheet and the Below button change before the release. The content totals below were counted one merge before `cdd2d68`, at `f29fe5c`, and #192 added no content. Release v0.6.0 on 2026-12-15, at commit `b9f9e4c`, shipped what this file describes, apart from later changes. CHANGELOG.md lists them, such as the removal of the one-file copy and the autosave warnings. [Home](#home) and the autosave text were added on 2026-12-22.
 
 This document says what Five Foot Step does today, for a reader who has not used it. The companion document, [ARCHITECTURE.md](ARCHITECTURE.md), says how it is built.
 
@@ -576,7 +576,7 @@ Choose File, "Home…". Home fills the window. "Earlier maps…" in the Pick a s
 
 - **New map** opens the Pick a setting dialog. **Open a file** opens a saved map.
 - **Your maps.** The browser keeps the maps you work on, not only the last one. Each has a picture, its name, its setting and when you last changed it, newest first. A click opens the map. The map you had open is kept too. With no maps yet, one sentence says that they will appear here.
-- **Sample maps.** Each sample has a picture. A click opens it. On a wide window the samples are beside your maps. On a narrow one they are below, and a "Sample maps" button goes to them.
+- **Sample maps.** Each sample has a picture. A click opens it. On a wide window the samples are beside your maps. On a narrow one they are below, and a "Sample maps" button goes to them. With the keyboard, that button is the stop before your first map at any width.
 - **What is kept.** Every map from your first edit. A starter layout, a map from a shared link and a pasted map are kept at once and say "Not edited". Of those, only the newest 10 stay. A blank canvas, a sample map and an opened file are not kept until you edit them.
 - **Remove** deletes a map from the browser, after a question. The open map has no Remove. The editor never removes a map you have edited unless you ask.
 - **Two tabs.** Each tab's map is kept. If you change the same map in two tabs, you get both versions.

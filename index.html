@@ -503,7 +503,7 @@ kbd { font: 10px/1 var(--font-mono); color: var(--muted); }
 .home-row { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px 12px; }
 .home-acts { display: flex; gap: 8px; margin-bottom: 10px; }
 .home-body { display: grid; grid-template-columns: minmax(0, 1fr) clamp(300px, 26vw, 380px); gap: 20px; min-height: 0; border-top: 1px solid var(--line); padding-top: 14px; }
-.home-body section { display: flex; flex-direction: column; min-height: 0; min-width: 0; }
+.home-body section { position: relative; display: flex; flex-direction: column; min-height: 0; min-width: 0; }
 .home-body section + section { border-left: 1px solid var(--line); padding-left: 20px; }
 .home-body p { max-width: none; }
 .home-body p.warn { color: var(--brass); }
@@ -523,7 +523,10 @@ kbd { font: 10px/1 var(--font-mono); color: var(--muted); }
 .kept-card > .btn, .kept-now { justify-self: start; margin: 7px 10px 10px; font-size: 12px; line-height: 1.4; }
 .kept-now { color: var(--brass); font-weight: 600; padding: 4px 0; }
 .modal .kept-remove { padding: 3px 9px; background: none; }
-.home-jump, .home.empty .kept-grid { display: none; }
+.home.empty .home-jump, .home.empty .kept-grid { display: none; }
+/* Sample maps: on a wide window the samples are in view, so this button shows only when Tab reaches it. It saves tabbing through every map. */
+.modal .home-jump { position: absolute; right: 8px; top: -6px; }
+.home-jump:not(:focus) { opacity: 0; pointer-events: none; }
 .home.empty .home-body { display: block; overflow-y: auto; }
 .home.empty section + section { border: 0; padding: 8px 0 0; }
 .home.empty .home-samples { grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); }
@@ -553,7 +556,7 @@ kbd { font: 10px/1 var(--font-mono); color: var(--muted); }
   .modal.home { padding: 14px; }
   .home .home-body { display: block; overflow-y: auto; }
   .home .home-body section + section { border: 0; padding: 12px 0 0; }
-  .home:not(.empty) .home-jump { display: block; margin-bottom: 6px; }
+  .modal .home-row .home-jump { position: static; opacity: 1; pointer-events: auto; margin-bottom: 6px; }
   .kept-grid { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); }
   .kept-grid, .home-samples { overflow: visible; }
 }

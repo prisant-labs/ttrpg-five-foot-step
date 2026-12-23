@@ -265,11 +265,15 @@ const faults = () => {
       await page.keyboard.press('Enter'); await page.waitForSelector('.kept-card');
       report('7. The keyboard starts on the newest map', await until(async () => /^The Gilded Flagon kept-open/.test(await focus(page))), await focus(page));
       const walk = [];
-      for (const k of ['Shift+Tab', 'Shift+Tab', 'Tab', 'Tab', 'Tab', 'Tab']) { await page.keyboard.press(k); walk.push((await focus(page)).replace(/btn small /, '')); }
-      report('7. Tab goes from the buttons to the maps, card by card', walk.join() === 'home-file,home-new,home-file,The Gilded Flagon kept-open,The Gilded Flagon kept-remove,Crypt of the Pale King kept-open', walk);
+      for (const k of ['Shift+Tab', 'Shift+Tab', 'Shift+Tab', 'Tab', 'Tab', 'Tab', 'Tab', 'Tab']) { await page.keyboard.press(k); walk.push((await focus(page)).replace(/^btn small home-/, 'home-').replace(/btn small /, '')); }
+      report('7. Tab goes from the buttons to the maps, card by card', walk.join() === 'home-jump,home-file,home-new,home-file,home-jump,The Gilded Flagon kept-open,The Gilded Flagon kept-remove,Crypt of the Pale King kept-open', walk);
       await page.keyboard.press('Enter'); await closed(page);
       report('7. Enter opens a map and hands the keyboard to it', (await openName(page)) === 'Crypt of the Pale King' && (await focus(page)) === 'cv', [await openName(page), await focus(page)]);
-      await home(page); await page.focus(sample('tower')); await page.keyboard.press('Space'); await closed(page);
+      const shows = () => ev(page, () => getComputedStyle(document.querySelector('.home-jump')).opacity);
+      await home(page); const before = await shows();
+      await page.focus('.home-jump'); const on = await shows(); await page.keyboard.press('Enter');
+      report('7. On a wide window the Sample maps button shows when the keyboard reaches it, and goes to the first sample', before === '0' && on === '1' && /^The Sunken Keep/.test(await focus(page)), [before, on, await focus(page)]);
+      await page.focus(sample('tower')); await page.keyboard.press('Space'); await closed(page);
       report('7. Space opens a sample', (await openName(page)) === 'The Leaning Spire', await openName(page));
       await home(page); await page.keyboard.press('Escape');
       report('7. Esc closes Home, and the map has the keyboard', (await title(page)) === '' && (await focus(page)) === 'cv', await focus(page));
@@ -304,8 +308,8 @@ const faults = () => {
     });
 
     add('9. Every width', async () => {
-      // The second pass stands in for Firefox on Linux: wider letters, and no text-wrap: pretty. A heading keeps text-wrap: balance, which Firefox has.
-      const WIDE = '* { letter-spacing: .035em !important; } p, small, span, .sample-card strong { text-wrap: wrap !important; }';
+      // The second pass stands in for Firefox on Linux: wider letters (Verdana is as wide as the DejaVu Sans that CI has), and no text-wrap: pretty. A heading keeps text-wrap: balance, which Firefox has.
+      const WIDE = '* { letter-spacing: .02em !important; } p, small, span, .btn { font-family: Verdana, "DejaVu Sans", sans-serif !important; } p, small, span, .sample-card strong { text-wrap: wrap !important; }';
       const states = [['no maps', {}, 0], ['no maps, storage blocked', { blocked: true }, 0], ['maps', {}, 7], ['maps, storage full', { db: 'full' }, 7]];
       for (const [name, start, n] of states) {
         const page = await fresh(start);
