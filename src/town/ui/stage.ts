@@ -511,7 +511,7 @@ function wheel(e: WheelEvent) {
   const p = at(e), corner = D?.kind === 'box' ? feet(D.a) : null
   A.town.zoomAt(Math.exp(-e.deltaY * .0015), p[0], p[1]); if (!D) return
   if (corner && D.kind === 'box') D.a = px(...corner)
-  if (D.kind === 'handle' && D.turn) {
+  if (D.kind === 'handle' && D.role === 'turn') {
     // a turn is measured round the middle of the thing on the screen, and the middle has just moved: take hold again from here
     const o = D.next ?? D.item; D.drag = T.startHandle(D.list, o, { role: 'turn', x: p[0], y: p[1] } as T.Handle, view(), p[0], p[1]); D.turn = turnFrom(D.list, o, p)
   }

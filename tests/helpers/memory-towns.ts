@@ -1,5 +1,5 @@
 // The town store of the platform layer in memory (KeptTowns in src/platform/types.ts), with the same rule for a save as the browser's (kept-rule.ts), and
-// the checks that every such store must pass. tests/town/keeper.test.ts runs them on the memory store, and e2e/town-editor.cjs on the browser's own.
+// the checks that every such store must pass. tests/platform-contract.test.ts runs them on the memory store, and e2e/town-editor.cjs on the browser's own.
 import { keptPut, newestFirst } from "../../src/platform/kept-rule";
 import type { KeptTown, KeptTownDraft, KeptTowns, TownPictures } from "../../src/platform/types";
 

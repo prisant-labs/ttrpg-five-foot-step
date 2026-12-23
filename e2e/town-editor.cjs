@@ -7,6 +7,8 @@
 //   4. No line of text on the screen ends in a single leftover word, in every panel, card and dialog, at three window sizes.
 // Run `npm run build` first. Prints PASS/FAIL lines and exits non-zero on any failure. E2E_BROWSER picks chromium (default), firefox or webkit.
 // TOWN_SHOTS names a folder for the screenshots (default e2e/out). TOWN_ONLY runs the parts whose name matches this pattern (tools, keeping, battle, words).
+// TOWN_WIDE=1 makes every letter a little wider and turns off the browser's own tidying of last lines, as a computer with other letters might. It is stricter
+// than what anybody sees, so it is not part of a normal run.
 const fs = require('fs')
 const path = require('path')
 const E2E = require('./browser.cjs')
@@ -92,6 +94,9 @@ const townName = (page) => page.evaluate(() => FiveFootTown.store.doc.name)
 /** Gives the town another name by its box in the top bar. */
 async function rename(page, name) { await page.click('#pathTown'); await page.fill('#pathName', name); await page.keyboard.press('Enter'); await page.waitForFunction((n) => FiveFootTown.store.doc.name === n, name) }
 const fileMenu = async (page, item) => { await page.click('#btnFile'); await page.locator('.menu button', { hasText: item }).click() }
+
+/** Are there leftover words on the page now? For the notices that only come when something is wrong. */
+async function tidy(page, what) { await page.addScriptTag({ content: findRunts.toString() }); for (const r of await page.evaluate((s) => findRunts(s), COPY)) ok(what + ': no leftover word', false, r) }
 
 /** The hands that work one page. */
 function hands(page) {
@@ -381,7 +386,7 @@ async function tools(size) {
   await ctx.close()
 }
 
-/** The town store's own checks, the ones that tests/town/keeper.test.ts runs in Node, on this browser's IndexedDB. */
+/** The town store's own checks, the ones that tests/platform-contract.test.ts runs in Node, on this browser's IndexedDB. */
 async function storeChecks(page) {
   const { rolldown } = await import('rolldown'), at = (p) => JSON.stringify(path.resolve(__dirname, '..', p))
   const entry = `import { TOWN_STORE_CHECKS } from ${at('tests/helpers/memory-towns.ts')}; import { createWebKeptTowns } from ${at('src/platform/web-towns.ts')}
@@ -406,6 +411,8 @@ async function keeping() {
     await page.waitForFunction(() => [...document.querySelectorAll('.town canvas')].every((c) => { const d = c.getContext('2d').getImageData(180, 112, 1, 1).data; return d[3] === 255 })); await page.screenshot({ path: `${SHOTS}/town-your-towns.png` })
     await page.locator('.town-open', { hasText: 'Millford' }).click(); await page.waitForFunction(() => FiveFootTown.store.doc.name === 'Millford'); ok('a click opens a town', (await page.evaluate(() => FiveFootTown.T.saveTown(FiveFootTown.store.doc))) === before)
     const next = await tab(ctx); ok('a new tab opens the town that was changed last', (await townName(next)) === 'Saltmarsh End'); await next.close(); await page.reload(); await ready(page); ok('a reload stays with the town of this tab', (await townName(page)) === 'Millford')
+    await list(page); { const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.click('#listFile')]); await chooser.setFiles({ name: 'x.json', mimeType: 'application/json', buffer: Buffer.from(before.replace('"Millford"', '"From a file"')) }) } await page.waitForFunction(() => FiveFootTown.store.doc.name === 'From a file'); ok('the list opens a town file too, and keeps nothing before its first change', (await list(page)).length === 2)
+    await page.click('#listNew'); await page.waitForFunction(() => FiveFootTown.store.doc.name === 'New town'); ok('and starts a new town', (await list(page)).length === 2); await page.locator('.town-open', { hasText: 'Millford' }).click(); await page.waitForFunction(() => FiveFootTown.store.doc.name === 'Millford')
     await list(page); await page.getByRole('button', { name: 'Remove Saltmarsh End' }).click(); await page.locator('.modal').getByRole('button', { name: 'Cancel' }).click(); await page.waitForSelector('.town'); ok('Cancel removes nothing', (await page.locator('.town').count()) === 2)
     await page.getByRole('button', { name: 'Remove Saltmarsh End' }).click(); await page.click('#removeYes'); await page.waitForFunction(() => document.querySelectorAll('.town').length === 1); ok('Remove removes that one', (await page.locator('.town strong').innerText()) === 'Millford')
     await ctx.close()
@@ -417,7 +424,7 @@ async function keeping() {
   }
   { // ---- two tabs change the same town
     const ctx = await context(), one = await tab(ctx); await rename(one, 'Start'); await kept(one); const two = await tab(ctx); ok('the second tab has the same town', (await townName(two)) === 'Start')
-    await rename(two, 'From two'); await kept(two); await one.bringToFront(); await rename(one, 'From one'); await kept(one); ok('the tab that was second to save says that both are kept', /both versions are kept/.test(await one.locator('#toast').innerText()))
+    await rename(two, 'From two'); await kept(two); await one.bringToFront(); await rename(one, 'From one'); await kept(one); ok('the tab that was second to save says that both are kept', /both versions are kept/.test(await one.locator('#toast').innerText())); await tidy(one, 'the notice of two tabs')
     ok('both versions are in the list', JSON.stringify((await list(one)).sort()) === JSON.stringify(['From one', 'From two'])); await ctx.close()
   }
   { // ---- a full store
@@ -426,6 +433,10 @@ async function keeping() {
     await fileMenu(page, 'New town'); await page.waitForSelector('#leaveSave'); ok('leaving a town that is kept nowhere asks first', (await townName(page)) === 'No room'); const [file] = await Promise.all([page.waitForEvent('download'), page.click('#leaveSave')])
     await page.waitForFunction(() => FiveFootTown.store.doc.name === 'New town'); ok('and can save it to a file on the way', file.suggestedFilename() === 'no-room.town.json')
     await rename(page, 'Room again'); await page.waitForSelector('#keptWhy'); await page.evaluate(() => __set({ db: '' })); await rename(page, 'Kept again'); await kept(page); ok('when there is room again the warning goes away', (await status(page)) === 'Kept in this browser' && (await page.locator('#btnSave .dot').isHidden())); await ctx.close()
+  }
+  { // ---- a store that takes the town and never answers
+    const ctx = await context({ db: 'slow' }), page = await tab(ctx); await rename(page, 'Waiting'); await page.waitForSelector('#keptWhy', { timeout: 9000 }); ok('a browser that does not answer is told as that', /no answer/.test(await status(page)) && /does not answer/.test(await page.locator('#toast').innerText())); await tidy(page, 'the notice of no answer')
+    await page.click('#keptWhy'); await tidy(page, 'why there is no answer'); await ctx.close()
   }
   { // ---- no storage at all, as in some private windows
     const ctx = await context({ blocked: true }), page = await tab(ctx); ok('the page works with storage blocked', (await townName(page)) === 'Larkweir'); await rename(page, 'Nowhere'); await page.waitForSelector('#keptWhy'); await page.click('#keptWhy'); ok('the warning explains itself', /does not let the page keep/.test(await page.locator('.modal p').innerText())); await page.keyboard.press('Escape')
@@ -436,7 +447,7 @@ async function keeping() {
     const ctx = await context(), page = await tab(ctx), { sketch, choose, doc, tool } = hands(page); await tool('i'); await choose('#addPicture', [await sketch('one', 400, 300), await sketch('two', 300, 300)]); await page.waitForFunction(() => FiveFootTown.store.doc.traces.length === 2); await kept(page)
     const had = await doc(); await page.reload(); await ready(page); ok('trace pictures are there after a reload', JSON.stringify((await doc()).traces) === JSON.stringify(had.traces) && !had.traces[0].src.startsWith('picture:'))
     await page.evaluate(() => new Promise((done, fail) => { const r = indexedDB.open('fivefootstep-kept-towns'); r.onerror = fail; r.onsuccess = () => { const s = r.result.transaction('pictures', 'readwrite').objectStore('pictures'); s.getAllKeys().onsuccess = (e) => { s.delete(e.target.result[0]).onsuccess = () => { r.result.close(); done() } } } }))
-    await page.reload(); await ready(page); const now = await doc(); ok('a town opens although one of its pictures is gone, and says so', now.traces.length === 2 && now.traces.filter((t, i) => t.src !== had.traces[i].src).length === 1 && /One trace picture of this town is gone/.test(await page.locator('#toast').innerText()), now.traces.length)
+    await page.reload(); await ready(page); const now = await doc(); ok('a town opens although one of its pictures is gone, and says so', now.traces.length === 2 && now.traces.filter((t, i) => t.src !== had.traces[i].src).length === 1 && /One trace picture of this town is gone/.test(await page.locator('#toast').innerText()), now.traces.length); await tidy(page, 'the notice of a lost picture')
     await page.screenshot({ path: `${SHOTS}/town-lost-picture.png` }); await ctx.close()
   }
 }
@@ -451,7 +462,7 @@ async function battle() {
   const first = await opens('#btnInside'); ok('the button under an inn opens the battle map editor with an inn', first.got.setting === 'tavern' && first.got.seed === 'inn-heron-and-hook' && first.got.path.endsWith('/index.html') && !first.got.path.includes('town'), { ...first.got, text: '' })
   await first.map.waitForTimeout(500); await first.map.screenshot({ path: `${SHOTS}/town-battle-map.png` }); await first.map.close()
   await page.keyboard.press('ArrowRight'); const again = await opens('#cardInside'); ok('the button on its card opens the same map, also after the inn was moved', again.got.text === first.got.text && again.got.text.length > 1000); await again.map.close()
-  await page.evaluate(() => { window.open = () => null }); await page.click('#cardInside'); ok('a browser that refuses the new tab gets a word about it', /did not open a new tab/.test(await page.locator('#toast').innerText()))
+  await page.evaluate(() => { window.open = () => null }); await page.click('#cardInside'); ok('a browser that refuses the new tab gets a word about it', /did not open a new tab/.test(await page.locator('#toast').innerText())); await tidy(page, 'the notice of a refused tab')
   await ctx.close()
 }
 
@@ -465,6 +476,7 @@ async function words(size) {
   const pickIn = async (list, id) => { await page.click('[data-tool="places"]'); await F(([list, id]) => { const S = FiveFootTown.S; S.sel = [{ list, id }]; S.details = false }, [list, id]); await page.click('[data-tool="select"]') }
   const esc = () => page.keyboard.press('Escape')
   ok(at + ': the search for leftover words finds one that is there', await F(() => { const p = document.createElement('p'); p.style.cssText = 'position:fixed;top:0;width:60px;text-wrap:wrap'; p.textContent = 'one two three four fivefivefive'; document.body.append(p); const n = findRunts('p').filter((r) => r.last === 'fivefivefive').length; p.remove(); return n === 1 }))
+  if (process.env.TOWN_WIDE) await page.addStyleTag({ content: '* { text-wrap: wrap !important; letter-spacing: .35px !important }' })
   await settle(); await look('first'); await shot('first-' + at)
   ok(at + ': every tool of the rail is on the screen', await F(() => { const r = document.querySelector('#rail [data-tool="erase"]').getBoundingClientRect(); return r.bottom <= document.getElementById('rail').getBoundingClientRect().bottom }))
   for (const k of ['1', '2', '3', '4', '5', 'o', 'i', 't', 'x']) { await tool(k); await look('tool ' + k) }
@@ -472,11 +484,14 @@ async function words(size) {
   await tool('4'); for (const s of ['rect', 'poly', 'circle', 'free']) { await page.click(`.choice[data-value="${s}"]`); await look('woods ' + s) }
   await tool('5'); for (const s of ['poly', 'circle', 'free', 'rect']) { await page.click(`.choice[data-value="${s}"]`); await look('field ' + s) }
   await tool('o'); for (const g of await page.locator('.fold').all()) await g.click(); await look('all objects'); await page.click('#allOnMap'); await look('all on this map')
+  // a picked card has heavier letters, so each one is looked at while it is picked
+  for (const id of await F(() => Object.keys(FiveFootTown.T.OBJECTS))) { await page.locator(`#objResults .card[data-kind="${id}"]`).last().click(); for (const r of await F((s) => findRunts(s), COPY)) ok(`${at}, picked ${id}: no leftover word`, false, r) }
   for (const word of ['zzzz qqqq', 'a', 'barn', 'hedge', 'bridge', 'field', 'house', 'water', 'wood', 'road', 'shop', 'fence', 'wall', 'garden']) { await page.fill('#objSearch', word); await look('search ' + word) }
   await page.fill('#objSearch', ''); await page.click('[data-tool="places"]'); await look('places'); await page.fill('#placeSearch', 'nothing like this'); await look('no such place'); await page.fill('#placeSearch', ''); await page.click('[data-tool="setting"]'); await look('setting')
   const some = await F(() => { const d = FiveFootTown.store.doc, first = new Map(); for (const l of ['buildings', 'objects', 'roads', 'waters', 'fields', 'woods', 'walls']) for (const o of d[l]) { const k = l + (l === 'buildings' ? o.kind : l === 'fields' ? o.shape.type : ''); if (!first.has(k)) first.set(k, [l, o.id]) } return [...first.values()] })
   for (const [list, id] of some) { await pickIn(list, id); await look('card ' + id); await page.locator('#card .more').click(); await look('details ' + id) }
   await page.locator('#card').getByRole('button', { name: 'Lock', exact: true }).click(); await look('locked'); await page.keyboard.press('Control+z')
+  { await tool('v'); await F(() => FiveFootTown.town.fit()); const shape = await F(() => FiveFootTown.store.doc.buildings.length); for (const key of ['3', 'o']) { await tool(key); const b = await page.locator('#map').boundingBox(); await page.mouse.click(b.x + b.width * .93, b.y + b.height * (key === '3' ? .42 : .55)); await page.waitForTimeout(60) } ok(at + ': a click places a thing at this size', (await F(() => FiveFootTown.store.doc.buildings.length)) === shape + 1); await page.keyboard.press('Control+z'); await page.keyboard.press('Control+z') }
   await tool('v'); await page.keyboard.press('Control+a'); await look('everything selected'); await esc(); await esc()
   await tool('i'); await choose('#addPicture', [await sketch('the-old-survey-of-the-mill-yard', 400, 300), await sketch('b', 300, 300)]); await page.waitForFunction(() => FiveFootTown.store.doc.traces.length === 2); await look('two pictures'); await page.click('#trueSize'); await look('true size'); await esc(); await page.locator('.trace.on [data-do="lock"]').click(); await look('locked picture')
   await choose('#addPicture', [await sketch('a-very-long-strip-of-a-picture-scan', 3000, 2)]); await page.waitForFunction(() => /long and thin/.test(document.getElementById('toast').textContent)); await look('a strip')

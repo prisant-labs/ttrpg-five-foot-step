@@ -16,6 +16,7 @@ import os from "node:os";
 import path from "node:path";
 import { CHECKS, runContract, type ContractRig } from "./platform-contract";
 import { memoryRig } from "./helpers/memory-platform";
+import { TOWN_STORE_CHECKS, memoryTowns } from "./helpers/memory-towns";
 import { PAGE_RIGS } from "./helpers/platform-contract-page";
 import { STORAGE_CHECKS, nodeHost } from "./helpers/web-storage-rig";
 import { FILES_CHECKS, nodeFilesHost } from "./helpers/web-files-rig";
@@ -636,6 +637,12 @@ const FROZEN_KEYS = [
   "gridwalk.reduceMotion",
   "gridwalk.style",
 ];
+
+/** The town editor has a door of its own (src/platform/town.ts), so its store is no member of Platform. The same checks run on each browser's IndexedDB in
+    e2e/town-editor.cjs, and so do the texts a closing page leaves behind, the picture picker, dropped files and the way to a battle map. */
+describe("the town store (KeptTowns), in memory", () => {
+  for (const c of TOWN_STORE_CHECKS) it(c.title, async () => { expect(await c.run(memoryTowns().towns)).toEqual(c.expect); });
+});
 
 describe("the gridwalk.* storage keys", () => {
   it("src/ names exactly the frozen list of keys", () => {

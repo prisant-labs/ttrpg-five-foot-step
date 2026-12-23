@@ -68,8 +68,10 @@ function drawCard(cv: HTMLCanvasElement, doc: TownDocument) {
   drawTown(cv.getContext('2d')!, { ...doc, traces: [] }, { scale, dpr: 1, originX: (w - WIDE / scale) / 2, originY: (ht - HIGH / scale) / 2, width: WIDE, height: HIGH }, doc.style)
 }
 
+/** The other two ways to another town, which the list offers as well. They are handed in, because the module that has them stands on this one. */
+interface Other { newTown(): void; pickFile(): void }
 /** The list of the towns in this browser. Pictures are drawn one at a time and only for the cards in view, so that a long list opens at once. */
-export function openTowns(at = 0): void {
+export function openTowns(other: Other, at = 0): void {
   const grid = h('div', { class: 'towns' }, h('p', { class: 'hint', text: 'Looking for your towns…' })), waiting = new Map<HTMLElement, () => Promise<void>>(); let drawing = false
   async function drawNext() {
     if (drawing || !grid.isConnected) return
@@ -83,11 +85,12 @@ export function openTowns(at = 0): void {
     const now = t.id === keeper.openId, cv = h('canvas', { width: WIDE, height: HIGH, 'aria-hidden': 'true' }), small = h('small', { text: 'Changed ' + ago(t.changedAt, Date.now()) })
     const el = h('div', { class: 'town' + (now ? ' on' : ''), 'data-town': t.id },
       h('button', { type: 'button', class: 'town-open', title: now ? 'This is the town you have open' : 'Open ' + t.name, onclick: () => { closeModal(); if (!now) void leave(() => void open(t)) } }, cv, h('strong', { text: t.name }), small),
-      now ? h('span', { class: 'town-now', text: 'Open now' }) : button('Remove…', () => remove(t, i), { class: 'danger', 'aria-label': 'Remove ' + t.name }))
+      now ? h('span', { class: 'town-now', text: 'Open now' }) : button('Remove…', () => remove(t, i, other), { class: 'danger', 'aria-label': 'Remove ' + t.name }))
     waiting.set(el, async () => { try { const doc = await keeper.look(t.id); if (doc && grid.isConnected) drawCard(cv, doc) } catch { small.textContent = 'This version cannot open it' } })
     return el
   }
-  openModal('Your towns', h('p', { text: 'This browser keeps every town you change. Click one to open it. To use a town on another computer, save it to a\u00a0file.' }), grid, h('div', { class: 'foot' }, button('Close', closeModal))).classList.add('wide-box')
+  openModal('Your towns', h('p', { text: 'This browser keeps every town you change. Click one to open it. To use a town on another computer, save it to a\u00a0file.' }), grid,
+    h('div', { class: 'foot' }, button('New town', () => { closeModal(); other.newTown() }, { id: 'listNew' }), button('Open a town file…', () => { closeModal(); other.pickFile() }, { id: 'listFile' }), h('span', { class: 'grow' }), button('Close', closeModal))).classList.add('wide-box')
   keeper.list().then((towns) => {
     if (!grid.isConnected) return
     if (!towns.length) return nothing('There are no towns here yet. A town is kept from the first change you make to it.')
@@ -100,8 +103,8 @@ async function open(t: KeptTownInfo) {
     showTown(got.doc); sayLost(got.lost)
   } catch { toast(`${t.name} could not be opened. It is still in this browser.`) }
 }
-function remove(t: KeptTownInfo, i: number) {
-  const back = () => openTowns(i)
+function remove(t: KeptTownInfo, i: number, other: Other) {
+  const back = () => openTowns(other, i)
   openModal(`Remove ${t.name}?`, h('p', { text: 'This deletes the town from this browser, and it cannot be brought back. A file you saved it to is not touched.' }),
     h('div', { class: 'foot' }, button('Cancel', back), button('Remove', () => { keeper.remove(t.id).then(() => toast(`Removed ${t.name}.`), () => toast(`This browser could not remove ${t.name}. Try again.`)).finally(back) }, { class: 'danger', id: 'removeYes' })))
 }

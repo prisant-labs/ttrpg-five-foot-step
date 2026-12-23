@@ -7,7 +7,7 @@ import type { TownDocument } from "../../src/town/core";
 import { AGAIN, PATIENCE, createKeeper } from "../../src/town/keep/keeper";
 import type { KeepState } from "../../src/town/keep/keeper";
 import { checksum, pack, unpack } from "../../src/town/keep/pack";
-import { TOWN_STORE_CHECKS, memoryTowns } from "../helpers/memory-towns";
+import { memoryTowns } from "../helpers/memory-towns";
 import { openSample } from "./helpers";
 
 const FRAME = "data:image/png;base64,RlJBTUU=", PNG = (s: string) => "data:image/png;base64," + s;
@@ -38,10 +38,6 @@ function browser() {
 const settle = () => new Promise((r) => { setTimeout(r, 0); });
 const named = (name: string): TownDocument => ({ ...newTown({ name, size: [1000, 700] }) });
 const names = (b: ReturnType<typeof browser>) => [...b.kept.values()].map((k) => k.town.name).sort();
-
-describe("the town store in memory", () => {
-  for (const c of TOWN_STORE_CHECKS) it(c.title, async () => { expect(await c.run(memoryTowns().towns)).toEqual(c.expect); });
-});
 
 describe("a town as it is kept", () => {
   it("comes back exactly, with its pictures beside the text", () => {
