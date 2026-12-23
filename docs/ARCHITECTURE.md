@@ -709,9 +709,17 @@ The React store and the PixiJS and React Three Fiber views were deleted in R1.3 
 
 - **`nav.ts`** is the collision test, ported from the raycaster as strict TypeScript.
 
+### The town editor (a beta)
+
+The town editor is a page of its own, `town/index.html`, which loads `src/town/main.ts`. Nothing links to it, and it is not on the website. It shares no file with the battle map editor's build. Its import rules are `town-keep-is-headless`, `town-page-imports-town-only` and `nothing-imports-the-town` in `config/dependency-cruiser.cjs`.
+
+- **The generator.** `src/town/generate/` turns a seed and a few choices into an ordinary town document. It uses only `src/town/core/`, never the drawing code, and runs without a page.
+- **The New town window** is `src/town/ui/new-town.ts`. Making a town takes up to half a second in one piece, so a worker does it (`town-maker.ts`, a file of its own in the build). `maker.ts` is the queue in front of the worker. The page draws the pictures itself, about 10 milliseconds at a time (`picture.ts`), because not every browser can draw in a worker. Closing the window ends the worker.
+- **What is kept.** `src/town/keep/keeper.ts` keeps every town that somebody changed. A town from the New town window is kept at once and marked `untouched` in the store's record. The newest ten of those stay. The store looks and deletes in one transaction (`prune` in `src/platform/web-towns.ts`), and a browser lock for each tab says which towns are open, so an open or edited town is never removed. A browser without locks removes none. The word and the choices are not kept anywhere.
+
 ### Configuration
 
-Vite uses no plugin (R1.5 S6 deleted the one that joined the sections). `vite.config.ts` sets `base: "./"`, so relative paths let the build work under any subpath, and builds two pages: `index.html` and `birdseye/index.html`. It defines `__APP_VERSION__`, read from `package.json`, and `__FFS_TARGET__`, which picks the platform adapter: `web`, or `desktop` for a stub of an app that is not approved. TypeScript runs in strict mode and emits nothing: `npm run build` is `tsc --noEmit && vite build`.
+Vite uses no plugin (R1.5 S6 deleted the one that joined the sections). `vite.config.ts` sets `base: "./"`, so relative paths let the build work under any subpath, and builds two pages, `index.html` and `birdseye/index.html`. The town page is built in a pass of its own (`environments.town`) into the same `dist/`. It defines `__APP_VERSION__`, read from `package.json`, and `__FFS_TARGET__`, which picks the platform adapter: `web`, or `desktop` for a stub of an app that is not approved. TypeScript runs in strict mode and emits nothing: `npm run build` is `tsc --noEmit && vite build`.
 
 ## 11. Building and publishing
 

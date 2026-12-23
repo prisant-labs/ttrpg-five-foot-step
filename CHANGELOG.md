@@ -70,7 +70,11 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ### For developers
 
-- The data code of the town editor prototype is in `src/town/core/`, as TypeScript. No page uses it, so the built app does not change. Its tests are in `tests/town/`. The file format is a proposal in `docs/plans/2026-12-22-town-file-format.md`, not approved.
+- The data code of the town editor is in `src/town/core/`, as TypeScript. Only the town editor's own page uses it. Its tests are in `tests/town/`. The file format is a proposal in `docs/plans/2026-12-22-town-file-format.md`, not approved.
+- The town editor has a page of its own, `town/index.html`, as a beta. Nothing links to it, and `scripts/build-site.mjs` leaves it out of the website. It keeps towns in its own browser store, and the battle map editor's files did not change by one byte.
+- The town generator is in `src/town/generate/`. The same seed and choices give the same town in every browser. Only the town editor's page uses it, in a worker that loads when its New town window opens. Its tests make and check 2,000 towns.
+- `src/town/core/exact.ts` has sines, angles and lengths that come out the same in every browser. The town generator and the core files it builds on use them.
+- File, New town in the town editor opens a window with pictures to choose from and a grid of generated towns. The browser keeps the newest ten generated towns that nobody edited (`UNEDITED` in `src/town/keep/keeper.ts`). The new browser script is `e2e/town-editor.cjs`.
 - `Platform` has two new members: `keptMaps` (IndexedDB database `gridwalk-kept-maps` on the web, memory in the desktop stub) and `autosaveMark` (`gridwalk.autosave.kept.v1`, the note that ties the autosave to its kept copy). The rules are in `src/editor/earlier-maps.ts`, which uses no page elements. Saved maps keep schema version 2, and there is no new dependency. The new browser script is `e2e/editor-earlier-maps.cjs`.
 - Home is `src/editor/home-dialog.ts`. It replaces no map itself: `ui.ts` hands it every way to open one, and each goes through `IO.whenSafe()`. A sample map now opens through one function, `openSample` in `ui.ts`, for Home and the picker. The new browser script is `e2e/editor-home.cjs`. The size limit of `index.html` went up.
 - What a Player copy and the standees show for a creature comes from one function, `publicNumbers` in `src/core/model.ts`. The choice is the browser preference `gridwalk.namedCreatures`. The new browser script is `e2e/editor-handouts.cjs` (#175).

@@ -429,7 +429,7 @@ async function keeping() {
   }
   { // ---- two tabs change the same town
     const ctx = await context(), one = await tab(ctx); await rename(one, 'Start'); await kept(one); const two = await tab(ctx); ok('the second tab has the same town', (await townName(two)) === 'Start')
-    await rename(two, 'From two'); await kept(two); await one.bringToFront(); await rename(one, 'From one'); await kept(one); ok('the tab that was second to save says that both are kept', /both versions are kept/.test(await one.locator('#toast').innerText())); await tidy(one, 'the notice of two tabs')
+    await rename(two, 'From two'); await kept(two); await one.bringToFront(); await rename(one, 'From one'); await kept(one); ok('the tab that was second to save says that both are kept', await until(() => one.locator('#toast').innerText().then((s) => /both versions are kept/.test(s)).catch(() => false))); await tidy(one, 'the notice of two tabs')
     ok('both versions are in the list', JSON.stringify((await list(one)).sort()) === JSON.stringify(['From one', 'From two'])); await ctx.close()
   }
   { // ---- a full store
@@ -541,7 +541,8 @@ async function mishaps() {
     const d = JSON.parse(await fileOf(page)); ok('every entry of a file begins with its id', ['roads', 'waters', 'woods', 'fields'].every((l) => d[l].length === 1 && Object.keys(d[l][0])[0] === 'id'), ['roads', 'waters', 'woods', 'fields'].map((l) => Object.keys(d[l][0] ?? {})[0]))
   })
 }
-async function until(fn, ms = 8000) { const end = Date.now() + ms; while (!(await fn()) && Date.now() < end) await new Promise((r) => setTimeout(r, 40)) }
+/** Waits until something is so, and says whether it came to that. */
+async function until(fn, ms = 8000) { const end = Date.now() + ms; let so = false; while (!(so = await fn()) && Date.now() < end) await new Promise((r) => setTimeout(r, 40)); return !!so }
 
 async function battle() {
   const ctx = await context(), page = await tab(ctx); await page.click('#showInn')
