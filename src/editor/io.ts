@@ -97,7 +97,7 @@ const IO: IOSelf = (() => {
     }, "image/png");
   }
   /** Write any edit still waiting on the autosave timer now, so the next map to arrive cannot take its place. Writes nothing when there are no unsaved edits, unless force is true: a clean map (just created, loaded or opened) was never written, so a caller about to replace it forces the write to keep it. False when a write was tried and failed. */
-  function flushAutosave(force?: boolean): boolean { stopTimer(); return dirty || force ? autosave() : true; }
+  function flushAutosave(force?: boolean): boolean { stopTimer(); return dirty || force || halfTyped() ? autosave() : true; }
   function stopTimer() { clearTimeout(timer!); timer = null; unsavedSince = null; }
   /** Save soon. More edits put it off, but not for ever. */
   function saveSoon() {
@@ -112,53 +112,30 @@ const IO: IOSelf = (() => {
     autosave(); saveCost = performance.now() - t;
   }
   /* ---- A save in the middle of typing ----
-     A field tells the map its text when the DM leaves it. Ctrl+S, a page that closes and a map that is replaced cannot wait for that, so they tell the map
-     early. Typing may go on after that. The early step is then taken back first, so the map, Undo and Redo are as if nobody had saved in between. */
-  type Field = HTMLInputElement | HTMLTextAreaElement;
-  /** The field that told the map early, what it said, and the way to take that step back. It counts until the DM leaves the field. */
-  let early: { map: GridMap; el: Field; said: string; takeBack: () => boolean } | null = null;
-  /** This field is about to tell the map again. If its text is another one now, take the early step back. True: the screen has to follow. */
-  function takeBackEarly(el: Field): boolean {
-    const e = early;
-    if (!e || e.el !== el || el.value === e.said) return false;
-    early = null;
-    return e.map === Editor.state.map && e.takeBack();
+     A field tells the map its text when the DM leaves it. A save cannot wait for that, so it reads the field as well. The map on screen, Undo, Redo and the
+     field know nothing of it. */
+  /** The field whose text the last save took in. The next key in it makes that save an old one (init). */
+  let took: Element | null = null;
+  /** The field that is typed in now, when a save takes it in. A number may be half typed, so only Ctrl+S takes one, and every save after that until the next key. */
+  function typed(numbers?: boolean) { const el = Editor.state.mode === "2d" ? UI.typing() : null; return el && (el.type !== "number" || numbers || el === took) ? el : null; }
+  /** The open map with that field's text in it. Null when the text changes nothing: the old name typed back, or a seed. */
+  const textWith = (el: NonNullable<ReturnType<typeof typed>>) => { const map = Editor.state.map; return Bus.hush(() => History.tentative(map, () => UI.tell(el), () => textOf(map))); };
+  /** The open map as the DM sees it, with the text that is still being typed. */
+  function textNow(numbers?: boolean) {
+    const el = typed(numbers), was = took, text = el && textWith(el);
+    took = text && el;
+    if (took && took !== was) markDirty();
+    return text || textOf(Editor.state.map);
   }
-  /** Tell the map what is typed so far, and leave the keyboard in the field. An emptied field says nothing until the DM leaves it: a new text may be on its
-      way, and until then the old one is worth keeping. textOnly: see UI.commitField. */
-  function tellEarly(textOnly?: boolean) {
-    const el = document.activeElement as Field | null, map = Editor.state.map;
-    if (!el || typeof el.value !== "string" || (textOnly && el.type === "number")) return;
-    const back = takeBackEarly(el), takeBack = el.value.trim() ? History.tentative(map, () => UI.commitField(textOnly)) : null;
-    if (takeBack) { const now = document.activeElement as Field; early = { map, el: now, said: now.value, takeBack }; } // the panel may have been drawn again
-    if (back) Editor.changed();
-  }
-  /** The browser knows nothing of an early step. With the old text typed back, it lets the DM leave the field without a word, so the field speaks up here. */
-  function watchTyping() {
-    let back = false;
-    document.addEventListener("change", (ev) => { back = takeBackEarly(ev.target as Field); }, true); // before the field tells the map
-    document.addEventListener("change", () => { if (back) Editor.changed(); back = false; }); // and after it
-    // A press on the map leaves the field first. It may select something else, and then the panel is drawn again, and Firefox and Safari drop the field without a word.
-    document.addEventListener("pointerdown", (ev) => { const el = document.activeElement as HTMLElement | null; if (el && el.matches("input, textarea") && ev.target === document.getElementById("cv")) el.blur(); }, true);
-    document.addEventListener("focusout", (ev) => {
-      const e = early;
-      if (!e || ev.target !== e.el || document.activeElement === e.el) return; // the window lost the keyboard, and the DM is still in the field
-      if (e.map === Editor.state.map && e.el.value !== e.said) e.el.dispatchEvent(new window.Event("change", { bubbles: true }));
-      else if (e.el.type === "number") Bus.emit("selection"); // the panel shows the number again as the map took it: 99 is 29 on a level 30 wide
-      early = null;
-    });
-  }
+  /** Something is typed that no save has taken in yet. */
+  const halfTyped = () => { const el = typed(); return !!el && el !== took && !!textWith(el); };
   /** The page is being hidden or closed, and may not come back: save what is not saved yet, with a name or a note that is still being typed. */
-  function leaving() {
-    tellEarly(true);
-    if (timer !== null || waitingForSlot || autosaveFailing || Keeper.onItsWay()) autosave();
-  }
+  function leaving() { if (timer !== null || waitingForSlot || autosaveFailing || Keeper.onItsWay() || halfTyped()) autosave(); }
   let waiter: ((last: boolean) => void) | null = null, waitTimer: ReturnType<typeof setTimeout> | null = null;
   /** Go on with something that replaces the open map once the browser has a copy of it, and ask first when it cannot. A save on its way gets a moment
       to land, because until then the map is only on screen. In a healthy browser that is a few milliseconds. force: see flushAutosave. wanted: false once the DM
       has left the dialog the choice was made in, and then neither happens. */
   function whenSafe(go: () => void, ask: () => void, force?: boolean, wanted?: () => boolean) {
-    tellEarly(true); // Ctrl+O and a dropped file leave the keyboard in the field
     const map = Editor.state.map;
     clearTimeout(waitTimer!); waiter = null;
     const attempt = (last: boolean) => {
@@ -190,9 +167,8 @@ const IO: IOSelf = (() => {
       False when the DM would lose unsaved changes by replacing the map now: the slot was refused, or the earlier maps cannot take it. The DM hears of
       a refusal only while the map has unsaved changes, because a map just saved to a file is safe. */
   function autosave(): boolean {
-    stopTimer();
-    if (!Keeper.worthKeeping()) return true; // a blank canvas, a sample or a file nobody has edited, or a text that another tab has gone on from
-    const text = textOf(Editor.state.map);
+    const text = textNow(); stopTimer();
+    if (!Keeper.worthKeeping()) return true; // a blank canvas, a sample or a file nobody has edited, or an older text of a map (Keeper, settle)
     lastText = text.doc;
     Keeper.keep(text);
     clearTimeout(slotTimer!); waitingForSlot = !Keeper.slotFree();
@@ -246,7 +222,7 @@ const IO: IOSelf = (() => {
   /** What becomes of the open map when another one replaces it: kept under Earlier maps, unchanged (nothing of the DM's is in it), or lost. */
   function openMapFate(): "kept" | "unchanged" | "lost" {
     if (!Keeper.worthKeeping()) return "unchanged";
-    const text = textOf(Editor.state.map);
+    const text = textNow();
     Keeper.keep(text); // an edit may still be waiting for its autosave
     const now = autosaveFailing || Keeper.failing() ? "refused" : Keeper.standing(text.doc);
     return now === "kept" || (now === "pending" && Keeper.inSlot(text.doc)) ? "kept" : "lost"; // on its way and nowhere else: promise nothing yet
@@ -281,11 +257,10 @@ const IO: IOSelf = (() => {
   }
 
   async function save() {
-    tellEarly();
-    const map = Editor.state.map, json = toJSON(map), name = fileName(map);
+    const map = Editor.state.map, text = textNow(true), json = text.doc, name = fileName(text);
     let verified = false;
     try { verified = JSON.stringify(serialize(migrate(JSON.parse(json)))) === json; } catch (e) { verified = false; }
-    const done = () => { markClean(verified ? "Saved, round trip verified" : "Saved"); UI.toast("Saved " + name + (verified ? ". Round-trip check passed." : ".")); if (toJSON(map) === json) Keeper.savedToFile(json); autosave(); };
+    const done = () => { markClean(verified ? "Saved, round trip verified" : "Saved"); UI.toast("Saved " + name + (verified ? ". Round-trip check passed." : ".")); if (textNow().doc === json) Keeper.savedToFile(json); autosave(); };
     const dump = (why: string) => UI.openTextDump("Copy your map", why + " Copy the JSON below and keep it in a file named " + name + ". To bring it back, use File, then Open with that file, or copy the JSON and press Ctrl+V on the map.", json);
     if (!verified) UI.toast("Round-trip check failed. The file is still written; please report this.", "error");
     // No await before this call: the platform starts the download inside the click, and browsers refuse one that starts later.
@@ -471,7 +446,7 @@ const IO: IOSelf = (() => {
       if (shown === Editor.state.map) return;
       shown = Editor.state.map; Keeper.replaced();
       // What was waiting belonged to the map before this one, which Keeper still has.
-      stopTimer(); clearTimeout(slotTimer!); slotTimer = null; waitingForSlot = false; lastText = null;
+      stopTimer(); clearTimeout(slotTimer!); slotTimer = null; waitingForSlot = false; lastText = null; took = null;
       if (heldUp) autosaveFailing = heldUp = false;
       setTimeout(tellRefusals, PATIENCE_MS + 200); // a save of the map before this one may be taking too long
     });
@@ -480,7 +455,7 @@ const IO: IOSelf = (() => {
     // A closed tab may say only the first of these, and a phone or a crash may say no more after it.
     document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") leaving(); });
     window.addEventListener("pagehide", leaving);
-    watchTyping();
+    document.addEventListener("input", (ev) => { if (took && ev.target === took) { took = null; markDirty(); } }, true);
   }
   function watchFiles() {
     const stage = document.getElementById("stage") as HTMLElement;

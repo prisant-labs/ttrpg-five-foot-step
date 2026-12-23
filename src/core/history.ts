@@ -108,19 +108,15 @@ function createHistory(): HistoryApi {
       return step.label;
     },
     clear() { undoStack = []; redoStack = []; tx = null; },
-    /** Run fn, and give a way to take back the one step it makes as if it had never been made: Redo has again what it had before. That works for as long as
-        the step is the last one, and says false when it is not. Null when fn makes no step. */
-    tentative(map, fn) {
-      const redo = redoStack, was = undoStack[undoStack.length - 1];
-      fn();
-      const step = undoStack[undoStack.length - 1];
-      if (!step || step === was) return null;
-      return () => {
-        if (undoStack[undoStack.length - 1] !== step || redoStack.length) return false;
-        undoStack.pop(); for (let i = step.ops.length - 1; i >= 0; i--) applyOp(map, step.ops[i], false);
-        redoStack = redo;
-        return true;
-      };
+    /** What read() gives while change() counts. The step is taken back before anybody sees it, so the map, Undo and Redo stay as they were. Null when change()
+        makes no step, and in the middle of a transaction. */
+    tentative(map, change, read) {
+      if (tx) return null;
+      const undo = undoStack.slice(), redo = redoStack, last = undo[undo.length - 1];
+      try { change(); return undoStack[undoStack.length - 1] === last ? null : read(); } finally {
+        while (undoStack.length && undoStack[undoStack.length - 1] !== last) { const { ops } = undoStack.pop()!; for (let i = ops.length - 1; i >= 0; i--) applyOp(map, ops[i], false); }
+        undoStack = undo; redoStack = redo;
+      }
     },
     canUndo: () => undoStack.length > 0 || !!(tx && tx.ops.length),
     canRedo: () => redoStack.length > 0,

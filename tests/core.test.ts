@@ -156,23 +156,25 @@ describe("history", () => {
     h.undo(m); h.undo(m); expect(json(m)).toBe(before);
     h.redo(m); h.redo(m); expect(json(m)).toBe(after);
   });
-  it("a tentative step is taken back as if it had never been made, with what Redo had", () => {
+  it("a tentative step counts for one look at the map only: the map, Undo and Redo are then what they were", () => {
     const m = makeMap({}), h = createHistory(), name = (b: string) => h.exec(m, { t: "prop", L: null, key: "name", a: m.name, b });
-    name("One"); name("Two"); h.undo(m);
-    const back = h.tentative(m, () => name("Half"))!;
-    expect([m.name, h.sizes()]).toEqual(["Half", { undo: 2, redo: 0 }]);
-    expect(back()).toBe(true);
-    expect([m.name, h.sizes()]).toEqual(["One", { undo: 1, redo: 1 }]);
-    h.redo(m); expect(m.name).toBe("Two");
-    expect(back()).toBe(false); // once
-    expect(h.tentative(m, () => {})).toBe(null);
+    for (const steps of [0, 2, 400]) { // no step yet, a few, and as many as the history holds
+      h.clear(); m.name = "Zero"; for (let i = 1; i <= steps; i++) name("Step " + i);
+      if (steps) h.undo(m);
+      const was = JSON.stringify(serialize(m)), sizes = h.sizes();
+      expect(h.tentative(m, () => { name("Half"); name("Half typed"); }, () => m.name)).toBe("Half typed");
+      expect([JSON.stringify(serialize(m)), h.sizes()]).toEqual([was, sizes]);
+      expect(() => h.tentative(m, () => name("Half"), () => { throw new Error("no"); })).toThrow("no");
+      expect([JSON.stringify(serialize(m)), h.sizes()]).toEqual([was, sizes]);
+      if (steps) { h.redo(m); expect(m.name).toBe("Step " + steps); h.undo(m); h.undo(m); h.redo(m); expect(JSON.stringify(serialize(m))).toBe(was); }
+    }
   });
-  it("a tentative step stays when it is not the last one, or was undone", () => {
+  it("a tentative change that is no step gives nothing, and neither does one in the middle of a stroke", () => {
     const m = makeMap({}), h = createHistory(), name = (b: string) => h.exec(m, { t: "prop", L: null, key: "name", a: m.name, b });
-    const first = h.tentative(m, () => name("Half"))!; name("Later");
-    expect([first(), m.name]).toEqual([false, "Later"]);
-    const second = h.tentative(m, () => name("Half again"))!; h.undo(m);
-    expect([second(), m.name, h.canRedo()]).toEqual([false, "Later", true]);
+    expect(h.tentative(m, () => {}, () => m.name)).toBe(null);
+    h.begin("Stroke"); name("One");
+    expect(h.tentative(m, () => name("Half"), () => m.name)).toBe(null);
+    h.commit(); expect([m.name, h.sizes()]).toEqual(["One", { undo: 1, redo: 0 }]);
   });
 });
 

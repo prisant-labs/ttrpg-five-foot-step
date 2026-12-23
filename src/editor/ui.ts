@@ -1008,12 +1008,8 @@ const UI: UISelf = (() => {
   function bind(input: HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement, get: () => unknown, prop?: "checked") { binders.push(() => { if (document.activeElement !== input) { const v = get(); (input as unknown as Record<string, unknown>)[prop || "value"] = prop === "checked" ? !!v : (v == null ? "" : v); } }); }
   function fText(id: string, label: string, get: () => string | undefined, set: (v: string) => void, placeholder?: string) {
     const input = h("input", { id, type: "text", value: get() || "", autocomplete: "off", placeholder });
-    input.addEventListener("change", () => set(input.value)); enterLeaves(input);
+    input.addEventListener("change", () => set(input.value));
     bind(input, get); return row(label, input, id);
-  }
-  /** Enter ends the typing: the field tells the map, as it does whenever it is left, and the next key is a shortcut again. */
-  function enterLeaves(input: HTMLInputElement) {
-    input.addEventListener("keydown", (ev) => { if (ev.key !== "Enter" || ev.isComposing) return; ev.preventDefault(); input.blur(); focusMap(); });
   }
   /** The panel's field that was typed in and has not told the map yet: a field does that when it is left. */
   let typedIn: HTMLInputElement | HTMLTextAreaElement | null = null;
@@ -1022,13 +1018,17 @@ const UI: UISelf = (() => {
     if (ev.type === "change") { if (t === typedIn) typedIn = null; } // the file picker reports a change too, while a field still waits
     else if (t.closest("#props, #mapProps, #levelProps") && (t.tagName === "TEXTAREA" || (t.tagName === "INPUT" && (t as HTMLInputElement).type !== "checkbox"))) typedIn = t as HTMLInputElement;
   }
-  /** Tell the map what is typed so far, and leave the keyboard in the field. A level's width and height always wait until the field is left: a 4 on the way to 40
-      would cut the level. textOnly: no other number either. */
-  function commitField(textOnly?: boolean) {
+  /** That field, while the keyboard is in it. Not a level's width or height: a 4 on the way to 40 would cut the level. Not an emptied field: a new text may be
+      on its way, and until then the old one is worth keeping. */
+  function typing() { const el = typedIn; return el && document.activeElement === el && el.value.trim() && !/^prop-level-[wh]$/.test(el.id) ? el : null; }
+  function tell(el: NonNullable<typeof typedIn>) { el.dispatchEvent(new window.Event("change")); typedIn = el; }
+  /** A press on the map may select something else, and the panel is then drawn again. Firefox and Safari drop the field without a word when that happens, so it
+      tells the map here, once the press is over. A field that went away before the press stays silent: the map may show another level by now. */
+  function pressDropped(ev: Event) {
     const el = typedIn;
-    if (!el || !el.isConnected || document.activeElement !== el || /^prop-level-[wh]$/.test(el.id) || (textOnly && el.type === "number")) return;
-    el.dispatchEvent(new window.Event("change", { bubbles: true }));
-    if (!el.isConnected && el.id) document.getElementById(el.id)?.focus({ preventScroll: true }); // the panel was drawn again
+    if (!el || el.isConnected) return;
+    typedIn = null;
+    if (ev.type === "pointerup" && ev.target === $("cv")) el.dispatchEvent(new window.Event("change"));
   }
   function numInput(id: string, get: () => number | null | undefined, set: (v: number) => void, o?: { min?: number; max?: number; step?: number; placeholder?: string; nullable?: boolean }) {
     o = o || {};
@@ -1043,7 +1043,7 @@ const UI: UISelf = (() => {
       v = Math.round(v); if (o.min != null) v = Math.max(o.min, v); if (o.max != null) v = Math.min(o.max, v);
       set(v);
     });
-    enterLeaves(input); bind(input, get); return input;
+    bind(input, get); return input;
   }
   const fNum = (id: string, label: string, get: () => number | null | undefined, set: (v: number) => void, o?: Parameters<typeof numInput>[3]) => row(label, numInput(id, get, set, o), id);
   function fPair(label: string, a: HTMLElement, b: HTMLElement) { return h("div", { class: "field" }, h("span", { class: "flabel", text: label }), h("div", { class: "pair" }, h("label", { for: a.id }, a.dataset.tag, a), h("label", { for: b.id }, b.dataset.tag, b))); }
@@ -2137,6 +2137,7 @@ const UI: UISelf = (() => {
       else if (S().mode === "fp" && ev.key === "?" && !menuEl && !ev.ctrlKey && !ev.metaKey) { Raycaster.releaseMouse(); openHelp(); ev.preventDefault(); ev.stopImmediatePropagation(); }
     }, true);
     document.addEventListener("input", noteTyping, true); document.addEventListener("change", noteTyping, true);
+    window.addEventListener("pointerdown", pressDropped, true); document.addEventListener("pointerup", pressDropped);
     window.addEventListener("keydown", onKeyDown); window.addEventListener("keyup", onKeyUp); window.addEventListener("paste", onPaste);
     // Blur also covers a click into the Bird's-eye frame, which the page's own pointerdown listener never sees.
     window.addEventListener("blur", () => { const st = S(); st.spaceDown = false; st.altDown = false; closeMenu(); });
@@ -2147,7 +2148,7 @@ const UI: UISelf = (() => {
     document.addEventListener("click", (ev) => { const b = (ev.target as Element).closest && (ev.target as Element).closest<HTMLButtonElement>("button"); if (b && ev.detail > 0 && !b.closest("#modalRoot") && !(menuEl && menuEl.contains(b))) { mouseBtn = b; setTimeout(() => { const a = document.activeElement; if (!a || a === document.body) focusMap(); }, 0); } }); // a menu or dialog the click opened keeps the keyboard it took
   }
 
-  return { init, focusMap, toast, openNewMap, openHelp, openPrefs, openTextDump, openImage, openShare, confirmBox, askToReplace, closeModal, setSaveStatus, refreshAll, goFirstPerson, rememberGen, handoff3d, creaturesHandoff, commitField };
+  return { init, focusMap, toast, openNewMap, openHelp, openPrefs, openTextDump, openImage, openShare, confirmBox, askToReplace, closeModal, setSaveStatus, refreshAll, goFirstPerson, rememberGen, handoff3d, creaturesHandoff, typing, tell };
 })();
 
 export { UI };

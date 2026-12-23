@@ -1,7 +1,7 @@
 // No edit is lost: steady work is saved while it goes on, a page that is closed, reloaded or hidden saves first, a name or a note that is still being typed
-// counts and leaves nothing behind when the old text is typed back, work taken back with Undo or Escape stays back after a reload, and a browser whose storage is full opens the newest text and adds no copies at
-// each visit. Two tabs with the same map do not lose the later work while the kept maps are full or blocked, nor the map on screen when another one replaces it. Then the keyboard: Enter in a field gives it back to the map, and
-// Undo and Redo work by key in Walk. Real clicks and keys, the real localStorage (really filled to its limit) and the real IndexedDB.
+// is saved and leaves the map on screen alone, work taken back with Undo or Escape stays back after a reload, and a browser whose storage is full opens the newest text and adds no copies at
+// each visit. Two tabs with the same map do not lose the later work while the kept maps are full or blocked, nor the map on screen when another one replaces it, and a look at Home changes nothing. Then the mouse and the keyboard:
+// a press on the map lands where the pointer is while a field is typed in, and Undo and Redo work by key in Walk. Real clicks and keys, the real localStorage (really filled to its limit) and the real IndexedDB.
 // The rules about which maps are kept are in tests/earlier-maps.test.ts and e2e/editor-earlier-maps.cjs.
 // Run `npm run build` first. Prints PASS/FAIL lines and exits non-zero on any failure. E2E_BROWSER picks chromium (default), firefox or webkit.
 // KEEP_ONLY runs the checks whose name matches this pattern.
@@ -153,8 +153,9 @@ function watchSlot(key) {
       report('1c. Hiding it again writes nothing more', (await ev(page, () => window.__saves.length)) === 0);
       await selectGoblin(page); await page.click('#prop-label'); await pause(1200); const steps = await undos(page); await hide(page);
       report('1c. A field nobody typed in makes no change', (await undos(page)) === steps);
-      await page.keyboard.press('End'); await page.keyboard.type(' Zorbo'); await hide(page);
+      const plain = await now(page); await page.keyboard.press('End'); await page.keyboard.type(' Zorbo'); await hide(page);
       report('1c. A name that is still being typed is saved too, and the keyboard stays in the field', /Zorbo/.test(await slot(page)) && (await ev(page, () => document.activeElement.id)) === 'prop-label');
+      report('1c. The map on screen and Undo know nothing of that', (await now(page)) === plain && (await undos(page)) === steps);
       await page.keyboard.type(' the Bold'); await page.keyboard.press('Tab');
       report('1c. The rest of the name can be typed after that', (await ev(page, () => Gridwalk.Editor.level().objects.at(-1).props.label)).endsWith(' Zorbo the Bold'));
     });
@@ -175,8 +176,11 @@ function watchSlot(key) {
         const file = await download(page, () => page.keyboard.press('Control+s'));
         await until(async () => /verified/.test(await status(page)));
         const here = await ev(page, () => { const a = document.activeElement; return { id: a.id, caret: a.selectionStart, value: a.value }; });
-        report('2. Ctrl+S saves ' + what + ' that is still being typed', file.text.includes(JSON.stringify(text)) && file.text === (await now(page)), file.name);
+        const saved = file.text.includes(JSON.stringify(text)), kept = (await slot(page)) === file.text;
         report('2. The keyboard is still in the field after it, at the same place (' + what + ')', '#' + here.id === id && here.value === text && here.caret === text.length, here);
+        const steps = await undos(page); await page.keyboard.press('Tab');
+        report('2. Ctrl+S saves ' + what + ' that is still being typed, in the file and in the browser', saved && kept, [file.name, saved, kept]);
+        report('2. Leaving the field tells the map the same, in one step (' + what + ')', (await now(page)) === file.text && (await undos(page)) === steps + 1, await undos(page) - steps);
         return file;
       };
       await field('#prop-label', 'Zorbo', 'a label');
@@ -187,8 +191,6 @@ function watchSlot(key) {
       await page.click('#rail-map');
       const file = await field('#prop-map-name', 'After', 'the map\'s name');
       report('2. The file is named after the new name', file.name === 'after.battlemap.json', file.name);
-      const steps = await undos(page); await page.keyboard.press('Tab');
-      report('2. Leaving the field after that adds no second step', (await undos(page)) === steps);
     });
 
     add('2c. A number that is still being typed', async () => {
@@ -223,10 +225,12 @@ function watchSlot(key) {
       await create(page, 'Others'); await selectGoblin(page);
       await page.click('#prop-x'); await page.keyboard.press('Control+a'); await page.keyboard.type('9');
       let file = await download(page, () => page.keyboard.press('Control+s'));
-      report('2d. Ctrl+S saves a creature\'s position that is still being typed', JSON.parse(file.text).levels[0].objects.at(-1).x === 9 && file.text === (await now(page)));
+      report('2d. Ctrl+S saves a creature\'s position that is still being typed', JSON.parse(file.text).levels[0].objects.at(-1).x === 9 && (await slot(page)) === file.text);
+      await page.keyboard.press('Tab');
+      report('2d. Leaving the field puts the creature there', (await now(page)) === file.text);
       await page.click('#rail-levels'); await page.click('#prop-level-elev'); await page.keyboard.press('Control+a'); await page.keyboard.type('15');
       file = await download(page, () => page.keyboard.press('Control+s'));
-      report('2d. Ctrl+S saves a level\'s elevation that is still being typed', JSON.parse(file.text).levels[0].elevation === 15 && file.text === (await now(page)), JSON.parse(file.text).levels[0].elevation);
+      report('2d. Ctrl+S saves a level\'s elevation that is still being typed', JSON.parse(file.text).levels[0].elevation === 15 && (await slot(page)) === file.text, JSON.parse(file.text).levels[0].elevation);
     });
 
     add('2b. Ctrl+O while typing', async () => {
@@ -476,7 +480,8 @@ function watchSlot(key) {
         const before = await now(page), steps = await undos(page);
         await page.click(id); const was = await page.inputValue(id);
         await retype(page, text); await EARLY[how](page);
-        report('14. The half-typed text is saved' + name, (await now(page)) !== before && await until(async () => (await slot(page)) === (await now(page))));
+        const half = await slot(page);
+        report('14. The half-typed text is saved, and the map on screen is as it was' + name, half !== before && half.includes(what === 'a position' ? '"x":9' : JSON.stringify(text)) && (await now(page)) === before && (await undos(page)) === steps);
         await retype(page, was); const said = await page.inputValue(id); await page.keyboard.press('Tab');
         report('14. With the old text typed back, the map has the old text and no step more' + name, said === was && (await now(page)) === before && (await undos(page)) === steps, [said, await page.inputValue(id), (await now(page)) === before, await undos(page) - steps]);
         report('14. So has the autosave' + name, await until(async () => (await slot(page)) === before));
@@ -548,20 +553,7 @@ function watchSlot(key) {
       report('15b. Continue opens the map that was on screen, and the kept maps get it', (await now(again)) === text && await until(async () => (await stored(again)).some((m) => m.doc === text)), [await things(again), await brief(again)]);
     });
 
-    add('6. Enter in a field', async () => {
-      const page = await tab(await context());
-      await create(page, 'Enter'); await selectGoblin(page);
-      await page.click('#prop-label'); await page.keyboard.press('Control+a'); await page.keyboard.type('Snik'); await page.keyboard.press('Enter'); await page.keyboard.press('b');
-      const s = await ev(page, () => ({ tool: Gridwalk.Editor.state.tool, label: Gridwalk.Editor.level().objects.at(-1).props.label, focus: document.activeElement.id }));
-      report('6. After Enter in Label, B picks the Brush and the name stays as typed', s.tool === 'brush' && s.label === 'Snik' && s.focus === 'cv', s);
-      await page.keyboard.press('Control+z');
-      report('6. One Undo takes the name back, and the goblin stays', (await ev(page, () => Gridwalk.Editor.level().objects.at(-1).props.label)) === 'Goblin 1');
-      await ev(page, () => { const o = Gridwalk.Editor.level().objects.at(-1); Gridwalk.Editor.setTool('select'); Gridwalk.Editor.select({ kind: 'object', ids: [o.id] }); });
-      await page.click('#prop-x'); await page.keyboard.press('Control+a'); await page.keyboard.type('5'); await page.keyboard.press('Enter'); await page.keyboard.press('b');
-      const n = await ev(page, () => ({ tool: Gridwalk.Editor.state.tool, x: Gridwalk.Editor.level().objects.at(-1).x }));
-      report('6. A number field does the same', n.tool === 'brush' && n.x === 5, n);
-    });
-
+    // ---- As on main. Each of these went wrong for a while, because a save or a press in the middle of typing changed more than the save. ----
     /** A level of 30 by 30 with two goblins, a chest and stairs, and two more levels. Nothing else is on it, so every square is known. */
     async function board(page) {
       await create(page, 'Any');
@@ -575,6 +567,87 @@ function watchSlot(key) {
       });
       await recorded(page);
     }
+    const choose = (page, id) => ev(page, (id) => { Gridwalk.Editor.setTool('select'); Gridwalk.Editor.select({ kind: 'object', ids: ['obj_' + id] }); }, id);
+    const thing = (page, id) => ev(page, (id) => { const o = Gridwalk.Editor.state.map.levels[0].objects.find((q) => q.id === 'obj_' + id); return o ? { x: o.x, y: o.y, label: o.props.label, dc: o.props.trapDC } : null; }, id);
+    const chosen = (page) => ev(page, () => { const q = Gridwalk.Editor.state.selection; return q && q.kind === 'object' ? q.ids.join() : null; });
+    const pressAt = async (page, x, y) => { const p = await at(page, x, y); await page.mouse.click(p[0], p[1]); };
+    const dragOver = async (page, x0, y0, x1, y1, button = 'left') => { const a = await at(page, x0, y0), b = await at(page, x1, y1); await page.mouse.move(a[0], a[1]); await page.mouse.down({ button }); await page.mouse.move(b[0], b[1], { steps: 4 }); await page.mouse.up({ button }); };
+
+    add('16. A press on the map right after a level\'s size is typed', async () => {
+      const added = (page) => ev(page, () => Gridwalk.Editor.level().objects.filter((o) => !/^obj_(Old|Bee|Box|stairs)$/.test(o.id)).map((o) => o.x + ',' + o.y).join());
+      const PRESS = {
+        'the Objects tool places on that square': ['w', '50', (page) => ev(page, () => Gridwalk.Editor.pickCatalog('goblin')), (page) => pressAt(page, 18, 14), async (page) => (await added(page)) === '18,14', added],
+        'the same with a height': ['h', '50', (page) => ev(page, () => Gridwalk.Editor.pickCatalog('goblin')), (page) => pressAt(page, 18, 14), async (page) => (await added(page)) === '18,14', added],
+        'the Brush paints that square': ['w', '50', (page) => ev(page, () => { Gridwalk.Editor.setTool('brush'); Gridwalk.Editor.setOption('terrainId', 'grass'); }), (page) => pressAt(page, 18, 14), async (page) => (await grass(page)) === '18,14', (page) => grass(page)],
+        'the Room tool builds there': ['w', '50', (page) => ev(page, () => Gridwalk.Editor.setTool('room')), (page) => pressAt(page, 18, 14), async (page) => (await walls(page)) === '18,14n 18,14w 18,15n 19,14w', (page) => walls(page)],
+        'Erase takes the chest under the pointer': ['w', '20', (page) => ev(page, () => Gridwalk.Editor.setTool('erase')), (page) => pressAt(page, 8, 16), async (page) => (await thing(page, 'Box')) === null, (page) => thing(page, 'Box')],
+        'Select takes the goblin under the pointer': ['w', '50', async () => {}, (page) => pressAt(page, 12, 12), async (page) => (await chosen(page)) === 'obj_Bee', chosen],
+      };
+      const grass = (page) => ev(page, () => { const out = []; Gridwalk.Editor.level().cells.forEach((row, y) => row.forEach((c, x) => { if (c && c.terrainId === 'grass') out.push(x + ',' + y); })); return out.join(); });
+      const walls = (page) => ev(page, () => Gridwalk.Editor.level().edges.map((e) => e.x + ',' + e.y + e.side).sort().join(' '));
+      const page = await tab(await context()); await board(page); const text = await now(page);
+      for (const [what, [side, size, tool, press, right, found]] of Object.entries(PRESS)) {
+        await ev(page, (text) => { Gridwalk.IO.loadText(text, 'the board', 'pasted'); Gridwalk.Editor.setTool('select'); }, text);
+        await tool(page); await page.click('#rail-levels'); if (!(await page.locator('#prop-level-w').isVisible())) await page.click('#rail-levels');
+        await page.click('#prop-level-' + side); await retype(page, size); await press(page);
+        const took = await until(() => ev(page, ([side, size]) => Gridwalk.Editor.level()[side === 'w' ? 'width' : 'height'] === Number(size), [side, size]), 3000);
+        report('16. After a level\'s size is typed, ' + what, await right(page), await found(page));
+        report('16. And the level gets its size (' + what + ')', took);
+      }
+    });
+
+    add('17. A creature that is typed about, and then dragged', async () => {
+      const page = await tab(await context()); await board(page);
+      await choose(page, 'Old'); await page.click('#prop-x'); await retype(page, '10'); await dragOver(page, 8, 12, 8, 8);
+      const o = await thing(page, 'Old');
+      report('17. The drag wins over the typed number, and the creature stays selected', o.x === 8 && o.y === 8 && (await chosen(page)) === 'obj_Old', [o, await chosen(page)]);
+    });
+
+    add('18. Moving the map with the middle or right button while typing', async () => {
+      for (const button of ['middle', 'right']) {
+        const page = await tab(await context()); await board(page); const steps = await undos(page);
+        await choose(page, 'Old'); await page.click('#prop-label'); await retype(page, 'Zorr'); const from = await at(page, 0, 0);
+        await dragOver(page, 20, 20, 23, 23, button); const to = await at(page, 0, 0);
+        await page.keyboard.press('Backspace'); await page.keyboard.type('bed');
+        const field = await ev(page, () => [document.activeElement.id, document.activeElement.value, Gridwalk.Editor.state.tool].join());
+        report('18. The map moves, and the typing goes on in the field (' + button + ' button)', to[0] !== from[0] && field === 'prop-label,Zorbed,select', field);
+        await page.keyboard.press('Tab'); const o = await thing(page, 'Old');
+        report('18. The creature is still there, with the whole name, in one step (' + button + ' button)', !!o && o.label === 'Zorbed' && (await undos(page)) === steps + 1, o);
+      }
+    });
+
+    add('19. A number after Ctrl+S', async () => {
+      const CASES = [['a position typed back', 'Old', '#prop-x', '9', '8', (o) => o.x === 8], ['a trap DC cleared again', 'Box', '#prop-trapdc', '15', '', (o) => o.dc == null], ['a position left as it was saved', 'Old', '#prop-x', '9', null, (o) => o.x === 9]];
+      for (const [what, id, field, first, then, right] of CASES) for (const way of ['reload', 'another file']) {
+        const page = await tab(await context()), name = ' (' + what + ', ' + way + ')'; await board(page);
+        await choose(page, id); await page.click(field); await retype(page, first);
+        const file = await download(page, () => page.keyboard.press('Control+s')); await until(async () => (await slot(page)) === file.text);
+        if (then !== null) await retype(page, then);
+        if (way === 'reload') { await E2E.reloadEditor(page); await goOn(page); } else {
+          const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.keyboard.press('Control+o')]);
+          await chooser.setFiles({ name: 'other.json', mimeType: 'application/json', buffer: Buffer.from(file.text.replace('"name":"Board"', '"name":"Other"')) });
+          await page.waitForFunction(() => Gridwalk.Editor.state.map.name === 'Other');
+        }
+        const of = (text) => { const o = JSON.parse(text).levels[0].objects.find((q) => q.id === 'obj_' + id); return { x: o.x, dc: o.props.trapDC }; };
+        const seen = async () => (way === 'reload' ? [of(await now(page))] : (await stored(page)).filter((m) => m.name === 'Board').map((m) => of(m.doc)));
+        report('19. What the field said last is what the browser keeps' + name, await until(async () => { const all = await seen(); return all.length === 1 && right(all[0]); }, 3000), await seen());
+      }
+    });
+
+    add('20. The panel after Ctrl+S in the middle of typing', async () => {
+      const page = await tab(await context()); await board(page);
+      await page.click('#rail-levels'); await page.click('#prop-level-name'); await retype(page, 'Cel'); await EARLY['Ctrl+S'](page); await retype(page, 'Upper');
+      await page.click('#lvRows .lv >> nth=1');
+      report('20. With the old level name typed back, one click opens another level', await until(() => ev(page, () => Gridwalk.Editor.level().name === 'Lower'), 2000), await ev(page, () => Gridwalk.Editor.level().name));
+      await page.click('#lvRows .lv >> nth=0'); await page.waitForFunction(() => Gridwalk.Editor.level().name === 'Upper');
+      await choose(page, 'stairs'); const levels = await ev(page, () => [...document.getElementById('prop-link-level').options].map((o) => o.value)), first = await page.inputValue('#prop-link-level'), other = levels.find((v) => v !== first);
+      await page.selectOption('#prop-link-level', other); await page.click('#prop-x'); await retype(page, '21'); await EARLY['Ctrl+S'](page); await page.keyboard.press('Tab');
+      const s = await ev(page, () => [document.getElementById('prop-link-level').value, document.activeElement.id]);
+      report('20. The level chosen for the stairs stays, and Tab goes to the next field', levels.length === 2 && s.join() === other + ',prop-y', s);
+      await choose(page, 'Old'); await page.click('#prop-label'); await retype(page, 'Zorr'); await page.keyboard.press('Enter'); await page.keyboard.press('Backspace'); await page.keyboard.press('Tab');
+      const o = await thing(page, 'Old');
+      report('20. Backspace right after Enter corrects the name, and the creature is still there', !!o && o.label === 'Zor', o);
+    });
 
     for (const [room, act] of [['room to spare', 'adds a goblin'], ['room to spare', 'empties the map'], ['a full autosave', 'adds a goblin']]) add('21. Home in the older of two tabs, with ' + room + ', after the other tab ' + act, async () => {
       const name = ' (' + room + ', the other tab ' + act + ')', ctx = await context(), page = await tab(ctx);

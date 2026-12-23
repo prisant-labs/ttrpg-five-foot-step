@@ -25,6 +25,8 @@ export type BusEvent = "change" | "hover" | "map" | "mode" | "selection" | "tool
 export interface BusApi {
   on(evt: BusEvent, fn: (data?: unknown) => void): void;
   emit(evt: BusEvent, data?: unknown): void;
+  /** Run fn, and tell nobody what it does: for a change that is taken back before it returns (IO, textNow). */
+  hush<T>(fn: () => T): T;
 }
 
 /* ====================================================================== TOOLS (src/editor/editor.js) */
@@ -319,8 +321,10 @@ export interface UIApi {
   askToReplace(what: string, yes: string, onYes: () => void): void;
   /** IO calls this each time its unsaved-changes flag changes. */
   setSaveStatus(text: string, warn?: boolean): void;
-  /** Tell the map what is typed so far in the panel's field that has the keyboard, and leave the keyboard there. Never a level's width or height, which could cut the level. textOnly: a name or a note, and no number at all. */
-  commitField(textOnly?: boolean): void;
+  /** The panel's field with the keyboard in it, when the DM typed there and the map has not heard of it. Null for an emptied field, and for a level's width or height, which could cut the level. */
+  typing(): HTMLInputElement | HTMLTextAreaElement | null;
+  /** Let that field tell the map its text, as it does when it is left. It still counts as not told. */
+  tell(field: HTMLInputElement | HTMLTextAreaElement): void;
   /** The share-link parameters of the last generation, tied to the current map; null forgets them. */
   rememberGen(params: Partial<LinkParams> | null): void;
 }
