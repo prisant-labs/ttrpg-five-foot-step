@@ -7,7 +7,7 @@ import { mapFor, openBattleMap } from './battle-map'
 import type { Attrs, Kid } from './dom'
 import type { Item } from './app'
 
-export const button = (label: string, onclick: () => void, attrs: Attrs = {}) => h('button', { type: 'button', onclick, ...attrs, class: 'btn' + (attrs.class ? ' ' + attrs.class : '') }, label)
+export const button = (label: string, onclick: (e: MouseEvent) => void, attrs: Attrs = {}) => h('button', { type: 'button', onclick, ...attrs, class: 'btn' + (attrs.class ? ' ' + attrs.class : '') }, label)
 export const choices = <V extends string | number>(cls: string, list: [value: V, text: string, ...Kid[]][], current: V, onPick: (value: V) => void, label: string) => h('div', { class: 'choices ' + cls, role: 'group', 'aria-label': label }, list.map(([value, text, ...kids]) => h('button', { type: 'button', class: 'choice' + (value === current ? ' on' : ''), 'aria-pressed': value === current ? 'true' : 'false', 'data-value': value, onclick: () => onPick(value) }, ...kids, h('span', { text }))))
 const row = (label: string, ...kids: Kid[]) => h('div', { class: 'row' }, h('span', { class: 'lab', text: label }), ...kids)
 

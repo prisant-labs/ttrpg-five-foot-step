@@ -3,6 +3,7 @@
 // The towns are made in a worker (maker.ts, town-maker.ts) and drawn here in steps of a few milliseconds, so the page answers all the time. Every town has
 // a seed: the typed word and its place in the grid. Without a word, a chance one stands in. Neither the word nor the choices go into the town's file.
 // What was chosen and made stays until the page is closed: whoever opens a town and does not like it finds the same grid again.
+// Whoever works the window with the keyboard keeps their place: when the towns change, the first of the new ones has the keyboard as soon as it is there.
 import * as T from '../core'
 import { h, openModal, closeModal, whenGone, tie } from './dom'
 import { S, store } from './app'
@@ -22,9 +23,9 @@ const WIDE = 360, HIGH = 240
 interface One { made: Made; picture: HTMLCanvasElement | null }
 const chance = () => 'chance ' + [...crypto.getRandomValues(new Uint32Array(2))].map((n) => n.toString(36)).join('')
 /** The towns for one word and one set of choices: the first `most`, or as many of them as are made by now. null is a seed that no town came of. */
-interface Grid { key: string; seed: string; wishes: Wishes; most: number; towns: (One | null)[] }
-/** What this page remembers of the window. The word and the choices may be ahead of the grid for a moment, while somebody types or picks. */
-const mem = { wishes: noWishes(), farm: 50, word: '', chance: chance(), grid: { key: '', seed: '', wishes: noWishes(), most: SOME, towns: [] } as Grid }
+interface List { key: string; seed: string; wishes: Wishes; most: number; towns: (One | null)[] }
+/** What this page remembers of the window. The word and the choices may be ahead of the list for a moment, while somebody types or picks. */
+const mem = { wishes: noWishes(), farm: 50, word: '', chance: chance(), list: { key: '', seed: '', wishes: noWishes(), most: SOME, towns: [] } as List }
 
 // ---- the pictures on the choices ---------------------------------------------------------------------------------------
 type Spot = 'whole' | 'middle' | 'bridge' | 'quay' | 'mine' | 'square' | 'mill'
@@ -75,7 +76,9 @@ export function openNewTown(): void {
   const inTurn = (draw: () => Promise<unknown>) => { turn = turn.then(draw).catch((e) => console.error(e)) }
 
   // ---- the choices
-  const changed = (wait: number) => { clearTimeout(timer); sayAll(); timer = window.setTimeout(() => void show(), wait) }
+  const changed = (wait: number) => { clearTimeout(timer); sayAll(); timer = window.setTimeout(follow, wait) }
+  /** The towns follow the word and the choices, unless they have already. */
+  const follow = () => { clearTimeout(timer); if (timer) { timer = 0; void show() } }
   const tile = (what: Group, id: string, name: string, note: string) => h('label', { class: 'pick', title: note },
     h('input', { type: 'radio', name: 'new-' + what, value: id, checked: mem.wishes[what] === id, class: what === 'size' && mem.wishes[what] === id ? 'first' : '', onchange: () => { mem.wishes = wish(mem.wishes, what, id); changed(150) } }),
     h('canvas', { width: TILE[0], height: TILE[1], 'aria-hidden': 'true', 'data-tile': `${what}-${id}` }), h('span', { text: tie(name) }))
@@ -84,7 +87,9 @@ export function openNewTown(): void {
   const amount = h('output', {}), any = h('input', { type: 'checkbox', id: 'farmAny', checked: mem.wishes.farmland === 'surprise', onchange: () => { mem.wishes = { ...mem.wishes, farmland: any.checked ? 'surprise' : mem.farm }; changed(0) } })
   const farm = h('input', { type: 'range', id: 'farm', min: 0, max: 100, value: mem.farm, 'aria-label': 'Farmland', oninput: () => { mem.farm = +farm.value; mem.wishes = { ...mem.wishes, farmland: mem.farm }; any.checked = false; changed(250) } })
   const wishes = h('div', { class: 'wishes' }, groups, h('fieldset', {}, h('legend', {}, 'Farmland', amount), farm, h('label', { class: 'tick' }, any, 'Surprise me'), h('p', { class: 'hint', text: 'More farmland adds fields and lanes. The town itself stays as it is.' })))
-  const word = h('input', { type: 'text', id: 'newWord', value: mem.word, maxlength: 60, autocomplete: 'off', spellcheck: 'false', placeholder: 'Any word', oninput: () => { mem.word = word.value; changed(400) } })
+  const word = h('input', { type: 'text', id: 'newWord', value: mem.word, maxlength: 60, autocomplete: 'off', spellcheck: 'false', placeholder: 'Any word', oninput: () => { mem.word = word.value; changed(400) },
+    // whoever leaves the box goes to the towns of this word, and never to one of the word before
+    onkeydown: (e: KeyboardEvent) => { if (e.key === 'Tab' || e.key === 'Enter') follow() } })
   // Safari does not count an arrow key in a row of choices as the keyboard (:focus-visible), so the window remembers it
   wishes.addEventListener('keydown', () => wishes.classList.add('keys')); wishes.addEventListener('pointerdown', () => wishes.classList.remove('keys'))
   function sayAll() { dry.hidden = !clash(mem.wishes); amount.textContent = farmWords(mem.wishes.farmland); farm.setAttribute('aria-valuetext', farmWords(mem.wishes.farmland)); farm.classList.toggle('open', mem.wishes.farmland === 'surprise') }
@@ -92,26 +97,35 @@ export function openNewTown(): void {
   // ---- the towns
   /** The place of the first town that the worker did not bring, or null when nothing went wrong. */
   let missing: number | null = null
-  const grid = h('div', { class: 'made', id: 'made' }), state = h('p', { id: 'madeState', role: 'status' }), more = button(`Show ${SOME} more`, () => { if (more.dataset.busy) return; const { grid } = mem, from = missing ?? grid.most; if (missing === null) grid.most += SOME; void fill(from) }, { id: 'madeMore', class: 'block' })
+  const grid = h('div', { class: 'made', id: 'made', role: 'group', 'aria-label': 'Towns to choose from' }), state = h('p', { id: 'madeState', role: 'status' }), more = button(`Show ${SOME} more`, (e) => { if (more.dataset.busy) return; const { list } = mem, from = missing ?? list.most; if (missing === null) list.most += SOME; void fill(from, e.detail === 0) }, { id: 'madeMore', class: 'block' })
   const spots = (n: number) => Array.from({ length: n }, () => h('div', { class: 'newtown wait', 'aria-hidden': 'true' }))
   /** Shows the towns for the word and the choices as they are now. */
   function show(): Promise<void> {
-    const seed = tidyWord(mem.word) || mem.chance, { wishes } = mem, key = JSON.stringify([seed, wishes]); if (key !== mem.grid.key) mem.grid = { key, seed, wishes, most: SOME, towns: [] }
-    grid.replaceChildren(more); grid.scrollTop = 0; return fill(0)
+    const seed = tidyWord(mem.word) || mem.chance, { wishes } = mem, key = JSON.stringify([seed, wishes]); if (key !== mem.list.key) mem.list = { key, seed, wishes, most: SOME, towns: [] }
+    const here = grid.contains(document.activeElement); grid.replaceChildren(more); grid.scrollTop = 0; grid.tabIndex = 0; if (here) grid.focus({ preventScroll: true })
+    return fill(0)
   }
-  /** Makes the towns of the grid from this place on. It asks for the word and the choices that the grid began with, so one grid never holds the towns of two words. */
-  async function fill(from: number): Promise<void> {
-    const mine = ++run, wanted = () => open && mine === run, { seed, wishes, towns, most } = mem.grid, places = spots(most - from); missing = null
+  /** Makes the towns of the list from this place on. It asks for the word and the choices that the list began with, so one grid never holds the towns of two words.
+   *  `keys`: somebody asked for more with the keyboard, and it goes on to the first of them. While there is no town yet, the grid itself holds the keyboard. */
+  async function fill(from: number, keys = false): Promise<void> {
+    const mine = ++run, wanted = () => open && mine === run, { seed, wishes, towns, most } = mem.list, places = spots(most - from); missing = null; let first = true
+    /** The keyboard goes to the first thing that comes, if it was waiting for that. (Safari gives the grid the keyboard for a click with the mouse on a button in it, so the grid alone does not say that somebody waits.) */
+    const arrived = (el: HTMLElement) => {
+      if (!first) return; first = false
+      const at = document.activeElement, waits = at === grid && grid.tabIndex === 0 || keys && at === more; grid.tabIndex = -1
+      if (waits) { el.focus({ preventScroll: true }); el.scrollIntoView({ block: 'nearest' }) }
+    }
     more.before(...places); state.textContent = 'Making towns…'; more.dataset.busy = '1'; more.hidden = !from && document.activeElement !== more; more.textContent = 'Making more towns…'
     for (let i = from; i < most; i++) {
       if (towns[i] === undefined) {
         const got = await maker.ask(seedFor(seed, i), wishes, wanted); if (got === 'dropped' || !wanted()) return
-        if (got === 'broken') return trouble(places.slice(i - from), i)
+        if (got === 'broken') { trouble(places.slice(i - from), i); return arrived(more) }
         towns[i] = got === 'none' ? null : { made: got, picture: null }
       }
-      const one = towns[i], spot = places[i - from]; if (one) spot.replaceWith(townTile(one)); else spot.remove()
+      const one = towns[i], spot = places[i - from]; if (!one) { spot.remove(); continue }
+      const el = townTile(one); spot.replaceWith(el); arrived(el)
     }
-    state.textContent = 'Click a town to open it.'; delete more.dataset.busy; more.hidden = false; more.textContent = `Show ${SOME} more`
+    state.textContent = 'Click a town to open it.'; delete more.dataset.busy; more.hidden = false; more.textContent = `Show ${SOME} more`; arrived(more)
   }
   /** The worker did not load, or it died. What is there stays, and the rest can be asked for again, here or when the window opens the next time. */
   function trouble(left: HTMLElement[], from: number) {
