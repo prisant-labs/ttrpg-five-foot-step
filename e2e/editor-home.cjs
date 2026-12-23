@@ -7,6 +7,7 @@
 // HOME_SHOTS names a folder for the screenshots (default e2e/out). HOME_ONLY runs the checks whose name matches this pattern. HOME_STEP is the sweep's step in pixels (10).
 const fs = require('fs');
 const E2E = require('./browser.cjs');
+const { WIDE, sweep } = require('./text-fit.cjs');
 const SHOTS = (process.env.HOME_SHOTS || 'e2e/out').replace(/[\\/]$/, '');
 const STEP = Number(process.env.HOME_STEP) || 10;
 const DB = 'gridwalk-kept-maps';
@@ -30,28 +31,6 @@ function switches(start) {
   };
   if (S.blocked) IDBFactory.prototype.open = () => { throw new DOMException('The operation is insecure.', 'SecurityError'); };
 }
-
-// This stands in for Firefox on Linux: the wide DejaVu letters that CI has (Verdana and Bookman where they are missing), and no text-wrap: pretty. A heading keeps text-wrap: balance, which Firefox has.
-const WIDE = '* { letter-spacing: .02em !important; } h1, h2, strong { font-family: "DejaVu Serif", "Bookman Old Style", serif !important; } p, small, span, .btn { font-family: "DejaVu Sans", Verdana, sans-serif !important; } p, small, span, .sample-card strong { text-wrap: wrap !important; }';
-/** What is wrong with Home (or the question over it) at this width: a text whose last line is one word (a no-break space holds two words together, so they
-    count as two), and anything wider than its box or outside the window. A line that its own box cuts off with "…" is on purpose. */
-const faults = () => {
-  const root = document.querySelector('#modalRoot .modal'), blocks = new Map(), found = [], walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
-  for (let n = walk.nextNode(); n; n = walk.nextNode()) {
-    if (!n.textContent.trim()) continue;
-    let b = n.parentElement; while (getComputedStyle(b).display === 'inline') b = b.parentElement;
-    for (const m of n.textContent.matchAll(/[^ \t\n]+/g)) {
-      const r = document.createRange(); r.setStart(n, m.index); r.setEnd(n, m.index + m[0].length);
-      const box = [...r.getClientRects()].filter((x) => x.width > 0).pop(); if (!box) continue;
-      const words = blocks.get(b) || blocks.set(b, []).get(b), last = words[words.length - 1], many = m[0].split('\u00a0').length;
-      if (last && Math.abs(last.top - box.top) < box.height * 0.6) last.n += many; else words.push({ top: box.top, n: many, w: m[0] });
-    }
-  }
-  for (const [b, lines] of blocks) if (lines.length > 1 && lines[lines.length - 1].n === 1) found.push('one word: ' + lines[lines.length - 1].w + ' <- ' + b.textContent.trim().slice(0, 60));
-  for (const el of root.querySelectorAll('.home-row, .home-body, section, .kept-grid, .home-samples, p, h1, h2, .foot')) if (el.offsetParent && el.scrollWidth > el.clientWidth + 1 && getComputedStyle(el).display !== 'inline') found.push('too wide: ' + (el.className || el.tagName));
-  for (const el of root.querySelectorAll('button')) { const r = el.getBoundingClientRect(); if (r.width && (r.left < 0 || r.right > window.innerWidth)) found.push('off the side: ' + el.textContent.slice(0, 40)); }
-  return found;
-};
 
 (async () => {
   const browser = await E2E.launch();
@@ -336,10 +315,8 @@ const faults = () => {
         if (start.db) windows.push(['the question', async () => { await home(page); await page.click(sample('road')); await titled(page, 'Go on without keeping your map?'); }]);
         for (const [what, show] of windows) for (const wide of [false, true]) {
           await page.setViewportSize({ width: 1440, height: 900 }); await show();
-          const style = wide ? await page.addStyleTag({ content: WIDE }) : null, seen = [];
-          for (let w = 330; w <= 1440; w += STEP) { await page.setViewportSize({ width: w, height: 800 }); for (const f of await ev(page, faults)) if (!seen.some((s) => s.endsWith(f))) seen.push(w + ' px, ' + f); }
+          const seen = await sweep(page, { wide, step: STEP });
           report('9. ' + what + ' reads well from 330 to 1440 px wide: ' + name + (wide ? ', wider letters' : ''), seen.length === 0, seen.slice(0, 8));
-          if (style) await style.evaluate((s) => s.remove());
           await page.keyboard.press('Escape'); if (what === 'Remove') { await titled(page, 'Home'); await page.keyboard.press('Escape'); }
         }
       }
