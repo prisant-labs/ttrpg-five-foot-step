@@ -345,7 +345,7 @@ const plain = (s) => (s || '').replace(/\s+/g, ' ').trim();
           await page.keyboard.press('Tab'); await settle(page);
           const s = await ev(page, () => {
             const a = document.activeElement, m = document.querySelector('#modalRoot .modal'); if (!a || a === document.body || a === document.documentElement) return { name: '-' };
-            const name = a.id || a.dataset.style || a.textContent.trim().slice(0, 20) || a.className; if (!m.contains(a)) return { name, away: true };
+            const name = a.id || a.dataset.style || a.textContent.trim().slice(0, 20) || a.className; if (!m.contains(a)) return { name, away: true }; if (a === m) return { name: '-' }; // Firefox stops on a window that scrolls
             const again = a === window.firstStop; window.firstStop = window.firstStop || a;
             const r = a.getBoundingClientRect(), foot = m.querySelector('.foot'), b = m.getBoundingClientRect(), low = Math.min(innerHeight, b.bottom, foot.contains(a) ? 1e9 : foot.getBoundingClientRect().top);
             return { name, again, hidden: r.top < Math.max(0, b.top) - 1 || r.bottom > low + 1 };
