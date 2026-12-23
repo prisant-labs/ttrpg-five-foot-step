@@ -1,0 +1,118 @@
+// One short, direct test for each rule of the store, the file and the hand's edits that the other tests reach only by chance, or not at all.
+import { describe, expect, it } from "vitest";
+import { LISTS, buildScene, copyItems, createStore, faceRoad, hitAt, loadTown, newBuilding, newTown, newTrace, overlaps, removeItems, traceAt, turnedTo } from "../../src/town/core";
+import type { Building, Store, Wall } from "../../src/town/core";
+import { PNG, openSample, sampleText, sampleTrace } from "./helpers";
+
+type Loose = Record<string, any>; // a parsed file that the test is about to change, so no type can describe it
+
+const wall = (id: string, more: Partial<Wall> = {}): Wall => ({ id, kind: "town", line: [[10, 10], [90, 90]], ...more });
+const withWall = (id: string, more: Partial<Wall> = {}): Store => {
+  const s = createStore(newTown());
+  s.edit("a", (e) => e.add("walls", wall(id, more)));
+  return s;
+};
+const house = (id: string, x: number, y: number): Building => ({ id, ...newBuilding(newTown(), "house", x, y, { free: true }) });
+
+describe("ids", () => {
+  it("are not given again after the edit that used one is undone", () => {
+    const s = withWall("w-1");
+    s.undo();
+    expect(s.newId("w")).not.toBe("w-1");
+  });
+
+  it("are not given again while the step that removed one can still be undone", () => {
+    const s = withWall("w-1");
+    removeItems(s, ["w-1"]);
+    expect(s.newId("w")).not.toBe("w-1");
+  });
+
+  it("cannot be taken twice, in the same list or in another", () => {
+    const s = withWall("x");
+    expect(() => s.edit("same list", (e) => e.add("walls", wall("x")))).toThrow("the id x is taken");
+    expect(() => s.edit("other list", (e) => e.add("roads", { id: "x", kind: "lane", line: [[1, 1], [50, 50]] }))).toThrow("the id x is taken");
+  });
+
+  it("cannot be in two lists of one file", () => {
+    const whole: Loose = { ...JSON.parse(sampleText), traces: [sampleTrace()] };
+    for (const list of LISTS.slice(1)) {
+      const d: Loose = structuredClone(whole);
+      d[list][0].id = d.roads[0].id;
+      expect(() => loadTown(JSON.stringify(d)), list).toThrow("is in it twice");
+    }
+  });
+});
+
+describe("limits", () => {
+  it("keeps the last 300 steps to undo, and no more", () => {
+    const s = createStore(newTown());
+    for (let i = 0; i < 310; i++) s.edit("name " + i, (e) => e.set("name", "n" + i));
+    let undone = 0;
+    while (s.undo() !== null) undone++;
+    expect(undone).toBe(300);
+    expect(s.doc.name).toBe("n9");
+  });
+
+  it("opens a line of 5000 points and refuses one of 5001", () => {
+    const file = (n: number) => JSON.stringify({ ...newTown(), walls: [{ id: "w", kind: "town", line: Array.from({ length: n }, (_, i) => [i / 10, 1]) }] });
+    expect(loadTown(file(5000)).walls[0].line).toHaveLength(5000);
+    expect(() => loadTown(file(5001))).toThrow("has a damaged line");
+  });
+});
+
+describe("locked things", () => {
+  it("stay when they are deleted, unless the delete is forced", () => {
+    const s = withWall("w", { locked: true });
+    removeItems(s, ["w"]);
+    expect(s.doc.walls).toHaveLength(1);
+    removeItems(s, ["w"], { force: true });
+    expect(s.doc.walls).toHaveLength(0);
+  });
+
+  it("are copied without their lock", () => {
+    const s = withWall("w", { locked: true });
+    const [copy] = copyItems(s, ["w"]);
+    expect(s.find(copy)!.item).not.toHaveProperty("locked");
+  });
+
+  it("include trace pictures, which a click then passes over", () => {
+    const doc = { ...newTown(), traces: [{ id: "t", ...newTrace(PNG, [200, 100], 500, 500, 200), locked: true }] };
+    expect(traceAt(doc, 500, 500)).toBeNull();
+    expect(traceAt(doc, 500, 500, true)).toBe("t");
+  });
+});
+
+describe("the hand's edits", () => {
+  it("do not copy the name of a thing when the name alone is copied", () => {
+    const s = withWall("w");
+    s.edit("n", (e) => e.add("names", { id: "n", text: "North wall", of: "w" }));
+    expect(copyItems(s, ["n"])).toEqual([]);
+    expect(s.doc.names).toHaveLength(1);
+  });
+
+  it("warn about a house that stands on another, and not about one that stands apart", () => {
+    const doc = { ...newTown(), buildings: [house("a", 100, 100), house("far", 600, 600)] };
+    expect(overlaps(doc, house("b", 105, 102))).toEqual(["a"]);
+    expect(overlaps(doc, house("b", 300, 300))).toEqual([]);
+  });
+
+  it("move a new house back off the road that it turns to face", () => {
+    const doc = { ...newTown(), roads: [{ id: "r", kind: "lane" as const, line: [[0, 100], [600, 100]] as [number, number][] }] };
+    const before = house("b", 300, 108), after = faceRoad(doc, before);
+    expect(after.y).toBeGreaterThan(before.y + 5);
+    // the front of the house keeps clear of the lane's edge, which is 5 feet from its middle
+    expect(after.y - after.depth / 2 - 105).toBeGreaterThanOrEqual(3);
+  });
+
+  it("keep a turned angle between -180 and 180", () => {
+    const b = house("b", 100, 100);
+    expect(turnedTo("buildings", b, 370).angle).toBe(10);
+    expect(turnedTo("buildings", b, -270).angle).toBe(90);
+    expect(Math.abs(turnedTo("buildings", b, 900).angle)).toBeLessThanOrEqual(180);
+  });
+
+  it("find the thing that was clicked on the sample town", () => {
+    const scene = buildScene(openSample()), b = scene.buildings[0];
+    expect(hitAt(scene, b.x, b.y)).toEqual({ list: "buildings", id: b.id });
+  });
+});
