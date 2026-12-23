@@ -4,8 +4,9 @@
 // Sections: A Reduce motion, B the way back on a slow machine, C leaving before the view has started, D keys and messages while it loads, E the level below at high zoom,
 // F the wheel over the departing view, G the L, O and P keys, H doors and stairs under Reduce motion, I the status message, J a browser that cannot draw 3D.
 //
-// Section B only approximates a slow computer. It hands the page its frames by hand, 200 ms apart, or no frames at all. A computer that really draws that slowly also
-// delays messages, timers and the browser's own fading, and no headless run shows that.
+// Section B only approximates a slow computer. It hands the page its frames by hand, 200 or 125 ms apart, or no frames at all. A computer that really draws that slowly also
+// delays messages, timers and the browser's own fading. This script does not show that: only a recording of the screen does.
+// B4 and B5 read the length of the fade that the page asks for; how it looks on a slow machine is not checked here.
 // Section F stands in for the editor: it sends the message that the editor would send while the wheel turns.
 const E2E = require('./browser.cjs');
 const fs = require('fs'), path = require('path');
@@ -106,6 +107,12 @@ const POLL = { timeout: 30000, polling: 50 }; // a frame whose frames are steppe
       const trace = await m.evaluate(() => new Promise((done) => { const cv = document.getElementById('gl'), t0 = performance.now(), v = Gridwalk_view(), out = []; function Gridwalk_view() { return { ...parent.Gridwalk.Editor.state.view }; } Spike.lift.leave(v); const tick = () => { const at = performance.now() - t0; out.push([Math.round(at), +(+getComputedStyle(cv).opacity).toFixed(2)]); if (at < 800) requestAnimationFrame(tick); else done(out); }; tick(); }));
       check('B3 held before: at the speed of this machine the view starts solid, only ever fades, and is gone in the end', trace[0][1] === 1 && trace.at(-1)[1] === 0 && trace.every((q, i) => !i || q[1] <= trace[i - 1][1]), trace);
       await k.ctx.close();
+      // The fade that the page asks the browser for, after 90 frames this many ms apart. A fade shorter than a frame looks like a cut.
+      for (const [name, ms, least, most, end] of [['B4 at eight frames a second the fade lasts at least two frames', 125, 250, 300, 500], ['B5 (guards the new fade; the old build has none) at sixty frames a second it stays short', 16, 90, 95, 451]]) {
+        const u = await fresh(use, null, () => { window.__manual = true; }), n = await u.ready(await u.ownFrame('lift')); await n.evaluate((step) => __frames(90, step), ms); await u.leave(); await n.waitForFunction(() => Spike.lift.back, null, POLL);
+        const fade = await n.evaluate(() => { const a = document.getElementById('gl').getAnimations()[0], q = a && a.effect.getTiming(); return q ? { lasts: Math.round(q.duration), ends: Math.round(q.delay + q.duration) } : null; });
+        check(name + ', and it ends before the editor takes the view away after 550 ms', !!fade && fade.lasts >= least && fade.lasts <= most && fade.ends <= end, fade); await u.ctx.close();
+      }
     });
 
     await section('C', 'Back to the map before the 3D view has started', async (use) => {
@@ -152,6 +159,13 @@ const POLL = { timeout: 30000, polling: 50 }; // a frame whose frames are steppe
         const go = await e.gate('**/assets/birdseye-*.js'); await e.page.click('#btnRefresh3d'); await sleep(400);
         const on = await e.page.evaluate(() => document.activeElement.tagName); await e.page.keyboard.press('l'); go(); const f = await e.ready(await e.frameOf()); await sleep(300);
         check('D6 L pressed during Refresh, with the keyboard on the editor (' + on + '), is applied after the reload', on !== 'IFRAME' && (await fx(f)).light === false, { on, st: await fx(f) }); await e.ctx.close(); }
+      { const e = await fresh(use, null, () => { const M = Gridwalk.Model, L = Gridwalk.Editor.state.map.levels[0]; L.objects.push(M.makeObject('goblin', 9, 6)); window.__holdPictures = true; });
+        await e.page.click('#btnView3d'); const f = await e.frameOf(); await f.waitForFunction(() => window.Spike && document.body.dataset.level, null, POLL); const early = await f.evaluate(() => !Spike.world);
+        await e.page.evaluate(() => { Gridwalk.Editor.setLevel(1); }); await sleep(100); await e.page.evaluate(() => { window.__holdPictures = false; }); await e.ready(f); await sleep(200);
+        const at = await f.evaluate(() => Spike.state.level); check('D7 a level chosen while the creature pictures load is the level the view opens on', early && at === 1, { early, at }); await e.ctx.close(); }
+      { const e = await fresh(use), f = await held(e, async () => { await e.page.click('#btnFly3d'); await e.page.click('#btnPhoto3d'); await e.page.locator('.view3d iframe').focus(); }); await e.ready(f); await sleep(1800);
+        const st = await f.evaluate(() => ({ lift: Spike.lift.on, said: document.getElementById('dioramaStatus').textContent, mode: Spike.state.mode }));
+        check('D8 held before: Fly through and Photo pressed while the 3D code is still arriving are left out, and the view opens whole', !st.lift && st.said === '' && st.mode === 'over' && !e.errors.length, { st, errors: e.errors }); await e.ctx.close(); }
     });
 
     await section('E', 'The level below lines up with the editor\'s map', async (use) => {
@@ -185,8 +199,8 @@ const POLL = { timeout: 30000, polling: 50 }; // a frame whose frames are steppe
       check('F2 held before: told the new view, the way back carries on and ends on the map as it is now', t1 === t0 && miss.t === 0 && miss.far < 0.5, { t0, t1, miss });
       await e.ctx.close();
       const g = await fresh(use), h = await g.ready(await g.ownFrame('')); await sleep(400);
-      const fade = () => h.evaluate(() => document.getElementById('gl').style.transition);
-      await g.leave(); await h.waitForFunction(() => Spike.lift.back, null, POLL); await sleep(200); const one = await fade(); await g.leave(); await sleep(400); const two = await fade(), late = await look(h);
+      const fade = () => h.evaluate(() => document.getElementById('gl').getAnimations().map((a) => a.startTime).join());
+      await g.leave(); await h.waitForFunction(() => Spike.lift.back, null, POLL); await sleep(200); const one = await fade(); await g.leave(); await sleep(50); const two = await fade(); await sleep(400); const late = await look(h);
       check('F3 (guards the new fade; the old build has none) a second message late in the way back does not start the fade again', !!one && one === two && late.seen === 0, { one, two, late }); await g.ctx.close();
     });
 
@@ -247,6 +261,12 @@ const POLL = { timeout: 30000, polling: 50 }; // a frame whose frames are steppe
       const own = await tab.evaluate(() => ({ shown: !document.getElementById('card').hidden, text: document.getElementById('cardText').textContent, button: !document.getElementById('cardBtn').hidden, bar: getComputedStyle(document.getElementById('bar')).display }));
       check('J5 in its own tab the card says to close the tab, with no button or bar that does nothing', own.shown && /tab/.test(own.text) && !own.button && own.bar === 'none', own); await tab.screenshot({ path: path.join(OUT, 'no-3d-tab.png') });
       await g.ctx.close();
+      { const e = await fresh(use, null, () => { window.__noGL = true; }); await e.page.click('#btnView3d'); const f = await e.frameOf(); await f.waitForFunction(() => !document.getElementById('card').hidden, null, POLL); await e.page.waitForFunction(() => document.activeElement.tagName === 'IFRAME');
+        await e.page.keyboard.press('Tab'); const on = await f.evaluate(() => document.activeElement.id); await e.page.keyboard.press('Enter'); await sleep(900);
+        check('J6 Tab reaches the button of the card, and Enter goes back to the map', on === 'cardBtn' && (await e.page.locator('.view3d, .view3d-out').count()) === 0, on); await e.ctx.close(); }
+      { const e = await fresh(use), tab = await e.ctx.newPage(); await tab.route('**/birdseye/maps/*.json', (r) => r.abort()); await tab.goto(await E2E.url('/birdseye/index.html')); await tab.waitForFunction(() => window.Spike && !document.getElementById('card').hidden, null, POLL);
+        const seq = []; while (seq.length < 14 && seq.at(-1) !== 'cardBtn') { await tab.keyboard.press('Tab'); seq.push(await tab.evaluate(() => document.activeElement.id)); }
+        check('J7 on the card that asks for a map, Tab reaches its button', seq.at(-1) === 'cardBtn', seq); await e.ctx.close(); }
     });
   } finally {
     await browser.close();

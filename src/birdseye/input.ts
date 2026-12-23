@@ -2,7 +2,7 @@
 // Part of the Bird's-eye page (src/birdseye/). Lifted from the one-script page prototypes/spike3d/index.html in R1.8 BE1; its code is the same apart from the import and export lines, the shared context S and the lines that S replaces.
 import { S } from "./context.js";
 import { platform } from "../platform/index.js";
-import { $, showLevels, takeMessages } from "./page.js";
+import { $, handSnapshot, showLevels, takeMessages } from "./page.js";
 import { canvas } from "./renderer.js";
 import { FX } from "./materials.js";
 import { setFX, syncFX } from "./effects.js";
@@ -43,7 +43,7 @@ window.addEventListener("keydown", (ev) => key(ev, true)); window.addEventListen
 window.addEventListener("blur", () => { state.keys = {}; });
 $("bOver").onclick = () => setMode("over"); $("bWalk").onclick = () => setMode("walk");
 S.onLevels = () => { if (lifting && !lifting.back && (state.explode > 1) !== S.sideBySide) endLift(); state.explode = S.sideBySide ? 3 : 1; /* a real change of layout ends the lift (the editor's echo of the same layout on load does not) */ $("bExplode").textContent = S.sideBySide ? "Stack" : "Explode"; if (S.world) layout(); };
-S.onLevel = (i?: Loose) => { if (!S.world || i < 0 || i >= S.world.levels.length) return; if (lifting && !lifting.back && i !== state.level) endLift(); state.level = i; /* another level ends the lift: its plan pose was the old level's (the editor's echo of the same level on load does not) */ if (state.mode === "walk") spawn(); layout(); };
+S.onLevel = (i?: Loose) => { if (!S.world && handSnapshot) handSnapshot.level = i; /* chosen while the creature pictures load: the map opens on it */ if (!S.world || i < 0 || i >= S.world.levels.length) return; if (lifting && !lifting.back && i !== state.level) endLift(); state.level = i; /* another level ends the lift: its plan pose was the old level's (the editor's echo of the same level on load does not) */ if (state.mode === "walk") spawn(); layout(); };
 S.onLevels();
 $("bAO").onclick = () => setFX("ao", !FX.ao); $("bFX").onclick = () => setFX("particles", !FX.particles); $("bLT").onclick = () => setFX("light", !FX.light); S.onKey = (k: string) => { if (!Object.hasOwn(SWITCHES, k)) return; if (lifting && !lifting.back) endLift(); flip(k); }; S.onLeave = leaveLift; syncFX(); takeMessages(); // a key pressed in the editor is a key too: it skips the lift
 $("bExplode").onclick = () => { S.sideBySide = !S.sideBySide; showLevels(); };
