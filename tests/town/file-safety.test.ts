@@ -32,6 +32,9 @@ function refusal(text: string): string {
 const rect = { type: "rect", x: 100, y: 100, length: 50, depth: 40, angle: 0 };
 const damaged = (what: string, why: string) => `This town file is damaged: ${what} ${why}. Nothing was changed.`;
 
+/** The same reason for every list but the trace pictures: no thing stands more than 60,000 feet from the corner of the map. */
+const FAR = "lies much too far outside the map";
+
 /** For each list, the reasons its first entry can be refused for, and a change that causes each one. */
 const ENTRY_CASES: Record<ListName, [string, (o: Loose) => void][]> = {
   roads: [
@@ -39,11 +42,13 @@ const ENTRY_CASES: Record<ListName, [string, (o: Loose) => void][]> = {
     ["has a damaged line", (o) => { o.line = [[1, 2]]; }],
     ["has a width that is not usable", (o) => { o.width = 0; }],
     ["has a crossing this version does not know", (o) => { o.crossing = "ferry"; }],
+    [FAR, (o) => { o.line = [[0, 0], [60001, 0]]; }],
   ],
   waters: [
     ["does not say whether it adds or erases water", (o) => { delete o.op; }],
     ["has a damaged line", (o) => { o.line = []; }],
     ["has a width that is not usable", (o) => { o.width = 5000; }],
+    [FAR, (o) => { o.line = [[0, -60001]]; }],
   ],
   buildings: [
     ["is a kind this version does not know", (o) => { o.kind = "castle"; }],
@@ -52,6 +57,7 @@ const ENTRY_CASES: Record<ListName, [string, (o: Loose) => void][]> = {
     ["has a number of floors that is not usable", (o) => { o.storeys = 7; }],
     ["has a roof this version does not know", (o) => { o.roof = "gold"; }],
     ["has no usable door", (o) => { o.door = "x"; }],
+    [FAR, (o) => { o.y = 60001; }],
   ],
   woods: [
     ["has no shape", (o) => { delete o.shape; }],
@@ -62,27 +68,33 @@ const ENTRY_CASES: Record<ListName, [string, (o: Loose) => void][]> = {
     ["has a shape this version does not know", (o) => { o.shape = { type: "star" }; }],
     ["does not say whether it plants or clears", (o) => { o.op = "burn"; }],
     ["has a mix of trees that is not usable", (o) => { o.conifer = 2; }],
+    [FAR, (o) => { o.shape = { type: "brush", line: [[1, 1], [60001, 1]], width: 20 }; }],
+    [FAR, (o) => { o.shape = { ...rect, x: -60001 }; }],
   ],
   fields: [
     ["has a crop this version does not know", (o) => { o.crop = "rice"; }],
     ["has no shape", (o) => { o.shape = null; }],
     ["has an edge this version does not know", (o) => { o.edge = "moat"; }],
     ["has rows that point nowhere", (o) => { o.rows = "north"; }],
+    [FAR, (o) => { o.shape = { type: "poly", points: [[1, 1], [60001, 1], [1, 50]] }; }],
   ],
   walls: [
     ["is a kind this version does not know", (o) => { o.kind = "glass"; }],
     ["has a damaged line", (o) => { o.line = [[1, 1], [1e7, 1]]; }],
+    [FAR, (o) => { o.line = [[1, 1], [900000, 1]]; }],
   ],
   objects: [
     ["is a kind this version does not know", (o) => { o.kind = "dragon-statue"; }],
     ["has no usable place", (o) => { o.angle = null; }],
     ["has a size that is not usable", (o) => { o.scale = 50; }],
     ["has a colour that is not usable", (o) => { o.colour = 1.5; }],
+    [FAR, (o) => { o.x = 60001; }],
   ],
   names: [
     ["has no usable text", (o) => { o.text = "x".repeat(201); }],
     ["belongs to nothing", (o) => { o.of = 4; }],
     ["has no usable place", (o) => { delete o.of; delete o.x; }],
+    [FAR, (o) => { delete o.of; o.x = 60001; o.y = 1; }],
   ],
   traces: [
     ["has no picture in it", (o) => { o.src = "https://example.org/map.png"; }],
@@ -138,7 +150,7 @@ describe("every refusal of loadTown", () => {
   it("has a test for every message that document.ts can give", () => {
     const source = readFileSync(new URL("../../src/town/core/document.ts", import.meta.url), "utf8");
     const whole = [...source.matchAll(/fail\((?:'((?:[^'\\]|\\.)*)'|`([^`]*)`)\)/g)].map((m) => m[1] ?? m[2]);
-    const reasons = [...source.matchAll(/'((?:has|is|does|needs|belongs) [^']*)'/g)].map((m) => m[1]);
+    const reasons = [...source.matchAll(/'((?:has|is|does|needs|belongs|lies) [^']*)'/g)].map((m) => m[1]);
     expect(whole.length).toBeGreaterThan(8);
     expect(reasons.length).toBeGreaterThan(20);
     const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -156,6 +168,17 @@ describe("a file from a newer version", () => {
   it("is turned away for its version before anything else in it is judged", () => {
     const newer = { format: "five-foot-step-town", version: 2, name: 9, somethingNew: true };
     expect(refusal(JSON.stringify(newer))).toBe("This town was saved by a newer version of Five Foot Step. Update the app and open it again. Nothing was changed.");
+  });
+});
+
+describe("a thing far outside the map", () => {
+  it("is kept at exactly 60,000 feet, and a trace picture may stand anywhere", () => {
+    const d = whole();
+    d.walls[0].line = [[-60000, 0], [0, 60000]];
+    d.traces[0].x = 90000;
+    const town = loadTown(JSON.stringify(d));
+    expect(town.walls[0].line[1]).toEqual([0, 60000]);
+    expect(town.traces[0].x).toBe(90000);
   });
 });
 

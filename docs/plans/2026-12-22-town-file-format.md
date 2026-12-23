@@ -80,6 +80,7 @@ The points below compare this with an unpublished draft of a shared place file. 
 | A line has at most 5000 points | New version | A shortened line goes somewhere else. |
 | A name has at most 200 characters | Kept, shown cut short | The text is not lost. |
 | Every number is under one million | New version | Nothing this large can be drawn safely. |
+| Nothing but a trace picture stands more than 60,000 feet from the corner of the map | New version | The map cannot be worked out in good time. |
 
 A tree mix and the strength of a trace picture run from 0 to 1 by their meaning. A value outside that is damage.
 

@@ -6,8 +6,8 @@
 //   const h = handleAt(hs, px, py)
 //   const drag = startHandle('buildings', inn, h, view, px, py)
 //   const next = drag(px, py, { shift, alt })            the changed item, ready for e.put(); nothing is stored until the interface does that
-import { rad, deg, toLocal, toWorld, tidyAngle, round1, clamp, tidyPoint, segDist } from './geometry'
-import { cornersOf, centreOf, boxOf, turnShape, moveCorner, addCorner, edgeAt } from './shapes'
+import { rad, deg, toLocal, toWorld, tidyAngle, round1, clamp, tidyPoint, segDist, nearest } from './geometry'
+import { cornersOf, centreOf, boxOf, outlineOf, turnShape, moveCorner, addCorner, edgeAt } from './shapes'
 import { OBJECTS } from './catalog'
 import { BUILDING_MIN, BUILDING_MAX } from './kinds'
 import type { Building, CircleShape, Drag, DragKeys, Field, FreeShape, Handle, ListName, Point, PolyShape, Rect, RectShape, Road, TownEntry, TownObject, Trace, View, Wall, WaterStroke, Wood } from './types'
@@ -63,6 +63,7 @@ export function handlesFor(list: ListName, o: TownEntry, view: View): Handle[] {
   }
   pts.forEach((p, i) => { const [x, y] = toScreen(view, ...p); out.push({ role: 'point', i, x, y, turn: 0, ...(!closed && (i === 0 || i === pts.length - 1) ? { end: true } : {}) }) })
   midpoints(pts, closed)
+  if ((o as Partial<Shaped>).shape?.type === 'free') { const ring = outlineOf((o as Shaped).shape as FreeShape), line = ring.concat([ring[0]]); for (const h of out) if (h.role !== 'turn') { const [wx, wy] = toFeet(view, h.x, h.y), at = nearest(line, wx, wy), [x, y] = toScreen(view, at.x, at.y); h.off = [h.x - x, h.y - y]; h.x = x; h.y = y } }
   return out
   function midpoints(p: Point[], ring: boolean) {
     for (let i = 0; i + (ring ? 0 : 1) < p.length; i++) { const a = p[i], b = p[(i + 1) % p.length], [x0, y0] = toScreen(view, ...a), [x1, y1] = toScreen(view, ...b); if (Math.hypot(x1 - x0, y1 - y0) > 46) out.push({ role: 'add', i, x: (x0 + x1) / 2, y: (y0 + y1) / 2, turn: deg(Math.atan2(y1 - y0, x1 - x0)) }) }
@@ -84,7 +85,7 @@ export function turnedTo<T extends TownEntry>(list: ListName, o: T, angle: numbe
  *           proportions unless Shift is held, an object always keeps them, and a circle grows from its middle.
  *  Point:   moves that corner of a shape or that point of a line. Alt on a corner of a rectangular field lets that one corner go free. */
 export function startHandle<T extends TownEntry>(list: ListName, o: T, h: Handle, view: View, sx: number, sy: number): Drag<T> {
-  const f = frameOf(list, o), grab = [h.x - sx, h.y - sy]                       // the pointer rarely lands on the exact middle of a handle
+  const f = frameOf(list, o), grab = [h.x - sx + (h.off?.[0] ?? 0), h.y - sy + (h.off?.[1] ?? 0)]     // the pointer rarely lands on the exact middle of a handle
   if (h.role === 'turn') {
     const [cx, cy] = toScreen(view, ...(f ? [f.x, f.y] as Point : centreOf((o as Shaped).shape))), from = deg(Math.atan2(sy - cy, sx - cx)), a0 = f ? f.angle : 0
     return (x: number, y: number, { shift }: DragKeys = {}) => { let a = a0 + deg(Math.atan2(y - cy, x - cx)) - from; if (shift) a = Math.round(a / SNAP) * SNAP; return turnedTo(list, o, a) }

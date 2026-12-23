@@ -2,9 +2,9 @@
 // catalogue test are not ported: they check that each object has a drawing, and the drawing code is not ported.
 import { test } from "vitest";
 import assert from "node:assert/strict";
-import { loadTown, newTown, rectFromDrag, circleFromDrag, polyFromClicks, freeFromHand, brushFromHand, outlineOf, boxOf, inShape, turnShape, moveCorner, addCorner, removeCorner, handlesFor, handleAt, startHandle, turnedTo, newBuilding, faceRoad, newRoad, snapToRoad, buildScene, hitAt, inBox, OBJECTS, OBJECT_GROUPS, findObjects, BUILDINGS, ROADS, ROAD_ORDER } from "../../src/town/core";
-import type { Building, CircleShape, CrossingChoice, Field, Road, RoadKind, Shape, TownDocument, TownObject, Trace, View } from "../../src/town/core";
-import { corners, polyArea, toWorld, rad } from "../../src/town/core/geometry";
+import { loadTown, newTown, rectFromDrag, circleFromDrag, polyFromClicks, freeFromHand, brushFromHand, outlineOf, boxOf, inShape, turnShape, moveCorner, addCorner, removeCorner, longSide, handlesFor, handleAt, startHandle, turnedTo, newBuilding, faceRoad, newRoad, snapToRoad, buildScene, hitAt, inBox, OBJECTS, OBJECT_GROUPS, findObjects, BUILDINGS, ROADS, ROAD_ORDER, removeItems, createStore } from "../../src/town/core";
+import type { Building, CircleShape, CrossingChoice, Field, Point, Road, RoadKind, Shape, TownDocument, TownObject, Trace, View } from "../../src/town/core";
+import { corners, evenly, nearest, polyArea, toWorld, rad } from "../../src/town/core/geometry";
 import { changedBoxes } from "../../src/town/core/scene";
 import { openSample } from "./helpers";
 
@@ -227,4 +227,63 @@ test("Alt on the corner handle of a rectangular field frees that one corner, and
     near(free.shape.points[i][0], corners(rect)[i][0], 0.1);
     near(free.shape.points[i][1], corners(rect)[i][1], 0.1);
   }
+});
+
+/** A line drawn by a steady hand through these corners, a point every 6 feet. It stops a few feet short of where it began. */
+const drawnBy = (ring: Point[]): Point[] => evenly(ring.concat([ring[0]]), 6).slice(0, -1);
+/** The farthest that the outline of a shape strays from the line that was drawn. */
+const stray = (s: Shape, drawn: Point[]) => Math.max(...outlineOf(s)!.map(([x, y]) => nearest(drawn.concat([drawn[0]]), x, y).d));
+
+test("a freehand shape with corners keeps its straight sides, and each sharp corner has at most two handles", () => {
+  const yard: Point[] = [[100, 100], [300, 100], [300, 220], [100, 220]], bent: Point[] = [[100, 100], [300, 100], [300, 180], [200, 180], [200, 300], [100, 300]];
+  for (const ring of [yard, bent]) {
+    const line = drawnBy(ring), s = freeFromHand(line)!;
+    assert.ok(s.points.length <= ring.length * 2, `${s.points.length} handles`);
+    assert.ok(stray(s, line) < 8, `strays ${stray(s, line)} feet`);
+    // (a corner is rounded between its two handles, which stand 11 feet from it at most)
+    // in the middle of each side, away from the rounded corners, the outline lies within 2 feet of the side
+    for (const [i, a] of ring.entries()) {
+      const b = ring[(i + 1) % ring.length], ringOf = outlineOf(s)!;
+      assert.ok(nearest(ringOf.concat([ringOf[0]]), (a[0] + b[0]) / 2, (a[1] + b[1]) / 2).d < 2, `side ${i}`);
+    }
+  }
+});
+
+test("a round freehand shape has handles that are evenly spread, and its outline runs where the hand did", () => {
+  const line = Array.from({ length: 80 }, (_, i): Point => [400 + Math.cos((i / 80) * Math.PI * 2) * 90, 300 + Math.sin((i / 80) * Math.PI * 2) * 60]), s = freeFromHand(line)!;
+  assert.ok(s.points.length >= 8 && s.points.length <= 16, String(s.points.length));
+  const gaps = s.points.map((p, i) => Math.hypot(p[0] - s.points[(i + 1) % s.points.length][0], p[1] - s.points[(i + 1) % s.points.length][1]));
+  assert.ok(Math.max(...gaps) < Math.min(...gaps) * 2, gaps.join());
+  assert.ok(stray(s, line) < 7);
+});
+
+test("the furrows of a freehand field follow the long side of the whole shape, at any angle", () => {
+  for (const angle of [0, 30, 75]) {
+    const s = freeFromHand(drawnBy(corners({ x: 400, y: 300, length: 200, depth: 90, angle })))!, off = Math.abs(((longSide(s) - angle + 270) % 180) - 90);
+    assert.ok(off <= 1, `${longSide(s)} for ${angle}`);
+  }
+});
+
+test("the handles of a freehand shape sit on its outline, and picking one up moves nothing", () => {
+  const f: Field = { id: "f", crop: "wheat", edge: "none", rows: 0, shape: { type: "free", points: [[300, 300], [420, 290], [430, 400], [310, 410]] } }, ring = outlineOf(f.shape)!;
+  for (const v of VIEWS.slice(1)) {
+    const hs = handlesFor("fields", f, v).filter((h) => h.role !== "turn");
+    assert.equal(hs.filter((h) => h.role === "point").length, 4);
+    for (const h of hs) near(nearest(ring.concat([ring[0]]), h.x / v.scale + v.originX, h.y / v.scale + v.originY).d, 0, 0.01);
+    for (const h of hs.filter((q) => q.role === "point")) assert.deepEqual(startHandle("fields", f, h, v, h.x + 3, h.y - 2)(h.x + 3, h.y - 2).shape, f.shape);
+  }
+});
+
+test("the search finds things by the words a game master would try", () => {
+  const found = (word: string) => findObjects(word).flatMap((g) => g.items.map((o) => o.id));
+  for (const [word, id] of [["rubbish", "midden"], ["horse", "trough"], ["catapult", "ballista"], ["torch", "brazier"], ["corpse", "graves"]]) assert.ok(found(word).includes(id), word);
+});
+
+test("taking away an earlier road marks a highway as changed, because its set stones are picked by its place in the list", () => {
+  const roads: Road[] = [{ id: "a", kind: "lane", line: [[50, 50], [200, 50]] }, { id: "b", kind: "highway", line: [[100, 700], [900, 700]] }, { id: "c", kind: "lane", line: [[100, 900], [900, 900]] }];
+  const store = createStore({ ...newTown(), roads }), A = buildScene(store.doc);
+  removeItems(store, ["a"]);
+  const boxes = changedBoxes(A, buildScene(store.doc)).map((q) => q.box);
+  assert.ok(boxes.some((b) => b[1] < 700 && b[3] > 700), "the highway");
+  assert.ok(!boxes.some((b) => b[1] < 900 && b[3] > 900), "the lane draws the same marks");
 });

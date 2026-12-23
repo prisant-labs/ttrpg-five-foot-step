@@ -44,6 +44,10 @@ export function shapeProblem(s: Unchecked | null | undefined): string | null {
   if (s.type === 'brush') return line(s.line, 1) && within(s.width, 1, 1000) ? null : 'has a damaged brush stroke'
   return 'has a shape this version does not know'
 }
+/** No thing stands farther than this from the map's corner, ten times the largest map. A line that ran to 900,000 feet stopped the page from answering. */
+const FAR_OUT = 10 * MAX_SIZE
+const tooFar = (o: Unchecked) => { const s = (o.shape ?? o) as Unchecked, list = (o.line ?? s.points ?? s.line ?? [[s.x, s.y]]) as Point[]; return list.some((p) => Math.abs(p[0]) > FAR_OUT || Math.abs(p[1]) > FAR_OUT) }
+
 const CHECK: Record<ListName, (o: Unchecked) => string | null> = {
   roads: (o) => !has(ROADS, o.kind) ? 'is a kind this version does not know' : !line(o.line, 2) ? 'has a damaged line' : o.width !== undefined && !within(o.width, 1, 200) ? 'has a width that is not usable' : o.crossing !== undefined && !['bridge', 'ford'].includes(o.crossing as string) ? 'has a crossing this version does not know' : null,
   waters: (o) => !['add', 'erase'].includes(o.op as string) ? 'does not say whether it adds or erases water' : !line(o.line, 1) ? 'has a damaged line' : !within(o.width, 1, 1000) ? 'has a width that is not usable' : null,
@@ -74,7 +78,7 @@ export function loadTown(text: string): TownDocument {
       if (!o || typeof o !== 'object' || Array.isArray(o) || typeof o.id !== 'string' || !o.id) fail(`This town file is damaged: ${what} cannot be read. Nothing was changed.`)
       if (seen.has(o.id as string)) fail(`This town file is damaged: ${what} is in it twice. Nothing was changed.`)
       seen.add(o.id as string)
-      const bad = CHECK[l](o); if (bad) fail(`This town file is damaged: ${what} ${bad}. Nothing was changed.`)
+      const bad = entryProblem(l, o as object as TownEntry); if (bad) fail(`This town file is damaged: ${what} ${bad}. Nothing was changed.`)
     })
     ;(out as object as Unchecked)[l] = d[l]
   }
@@ -82,4 +86,4 @@ export function loadTown(text: string): TownDocument {
   return out
 }
 /** The first thing wrong with one entry of a list, or null. The store uses it so that a bad entry can never get in. */
-export const entryProblem = (list: ListName, o: TownEntry) => CHECK[list](o as object as Unchecked)
+export const entryProblem = (list: ListName, o: TownEntry) => CHECK[list](o as object as Unchecked) ?? (list !== 'traces' && tooFar(o as object as Unchecked) ? 'lies much too far outside the map' : null)

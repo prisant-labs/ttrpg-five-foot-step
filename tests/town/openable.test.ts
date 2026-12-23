@@ -1,7 +1,7 @@
 // The store takes no edit that would give a town which cannot be saved and opened again, undo puts back exactly what was there, and a file that
 // opens can be drawn. The prototype's core breaks each of these, so here the port behaves differently from it on purpose.
 import { describe, expect, it } from "vitest";
-import { buildScene, createStore, loadTown, nameItem, newTown, removeItems, saveTown } from "../../src/town/core";
+import { buildScene, createStore, loadTown, moveItems, nameItem, newTown, removeItems, saveTown } from "../../src/town/core";
 import type { Store, TownDocument, TownEdit, Wall } from "../../src/town/core";
 
 const wall: Wall = { id: "w", kind: "town", line: [[1, 1], [90, 90]] };
@@ -46,6 +46,13 @@ describe("an edit that would make a town that cannot be opened", () => {
     refuses(s, () => nameItem(s, "ghost", "X"), "has nothing to belong to");
     nameItem(s, "w", "North wall");
     refuses(s, () => nameItem(s, s.doc.names[0].id, "A name of the name"), "has nothing to belong to");
+  });
+
+  it("refuses to move a thing more than 60,000 feet from the corner of the map, as the file check does", () => {
+    const s = withWall();
+    refuses(s, () => moveItems(s, ["w"], 0, 59911), "lies much too far outside the map");
+    moveItems(s, ["w"], 0, 59910);
+    opens(s.doc);
   });
 
   it("takes a name that is given before its thing, within one step", () => {
@@ -104,8 +111,12 @@ describe("an entry added at a place that the list does not have", () => {
 });
 
 describe("a file that opens", () => {
-  it("can be drawn when a wall in it is far longer than the map", () => {
-    const town = loadTown(JSON.stringify({ ...newTown(), walls: [{ id: "w", kind: "stone", line: [[0, 0], [900000, 0]] }] }));
+  it("can be worked out when a wall in it is as long as a file may have it", () => {
+    const town = loadTown(JSON.stringify({ ...newTown(), walls: [{ id: "w", kind: "stone", line: [[-60000, -60000], [60000, 60000]] }] }));
     expect(() => buildScene(town)).not.toThrow();
+  });
+
+  it("does not need that limit: a longer wall that never came from a file can be worked out as well", () => {
+    expect(() => buildScene({ ...newTown(), walls: [{ id: "w", kind: "stone", line: [[0, 0], [900000, 0]] }] })).not.toThrow();
   });
 });

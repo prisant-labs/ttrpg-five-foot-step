@@ -22,10 +22,10 @@ export const OBJECT_GROUPS: ObjectGroup[] = [
   G('yard', 'Yard', [
     ['well', 'Well', 7, 7, 7, 'water bucket'], ['washing-line', 'Washing line', 16, 3, 6, 'laundry clothes'], ['woodpile', 'Woodpile', 9, 4, 4, 'logs firewood'],
     ['chopping-block', 'Chopping block', 5, 4, 2, 'axe wood'], ['anvil', 'Anvil and forge', 9, 7, 4, 'smith blacksmith'], ['oven', 'Bread oven', 8, 8, 7, 'baker kiln'],
-    ['vat', 'Tanning vat', 9, 9, 2, 'dye tannery'], ['dovecote', 'Dovecote', 9, 9, 16, 'birds pigeons'], ['midden', 'Dung heap', 9, 7, 3, 'muck compost'],
+    ['vat', 'Tanning vat', 9, 9, 2, 'dye tannery'], ['dovecote', 'Dovecote', 9, 9, 16, 'birds pigeons'], ['midden', 'Dung heap', 9, 7, 3, 'muck compost rubbish refuse garbage'],
   ]),
   G('farm', 'Farm', [
-    ['haystack', 'Haystack', 11, 11, 10, 'straw hay'], ['trough', 'Trough', 8, 3, 2, 'water animals'], ['coop', 'Chicken coop', 9, 6, 6, 'hens birds'],
+    ['haystack', 'Haystack', 11, 11, 10, 'straw hay'], ['trough', 'Trough', 8, 3, 2, 'water animals horse cow cattle'], ['coop', 'Chicken coop', 9, 6, 6, 'hens birds'],
     ['pigsty', 'Pigsty', 18, 13, 5, 'pigs pen'], ['sheepfold', 'Sheepfold', 24, 18, 4, 'sheep pen'], ['scarecrow', 'Scarecrow', 5, 2, 7, 'field'],
     ['plough', 'Plough', 9, 4, 3, 'plow tool'], ['beehives', 'Beehives', 12, 4, 4, 'bees honey'],
   ]),
@@ -36,12 +36,12 @@ export const OBJECT_GROUPS: ObjectGroup[] = [
   ]),
   G('defence', 'Defence', [
     ['watchtower', 'Watchtower', 14, 14, 28, 'guard lookout'], ['gatehouse', 'Gatehouse', 34, 20, 26, 'gate wall town'], ['wall-tower', 'Wall tower', 20, 20, 26, 'round turret'],
-    ['barricade', 'Barricade', 14, 4, 4, 'spikes blockade'], ['ballista', 'Ballista', 11, 9, 5, 'siege weapon'], ['brazier', 'Brazier', 4, 4, 4, 'fire light'],
+    ['barricade', 'Barricade', 14, 4, 4, 'spikes blockade'], ['ballista', 'Ballista', 11, 9, 5, 'siege weapon cannon catapult'], ['brazier', 'Brazier', 4, 4, 4, 'fire light torch'],
     ['dummies', 'Training dummies', 12, 5, 6, 'practice guards'], ['sentry-box', 'Sentry box', 5, 5, 9, 'guard'],
   ]),
   G('holy', 'Holy and ruin', [
     ['stone-circle', 'Stone circle', 34, 34, 7, 'henge standing stones'], ['standing-stone', 'Standing stone', 5, 3, 10, 'menhir'], ['altar', 'Altar', 9, 5, 4, 'shrine'],
-    ['shrine', 'Wayside shrine', 6, 6, 10, 'lantern'], ['graves', 'Graves', 20, 14, 3, 'cemetery tombstones churchyard'], ['statue', 'Statue', 8, 8, 14, 'monument hero'],
+    ['shrine', 'Wayside shrine', 6, 6, 10, 'lantern'], ['graves', 'Graves', 20, 14, 3, 'cemetery tombstones churchyard corpse dead body burial'], ['statue', 'Statue', 8, 8, 14, 'monument hero'],
     ['ruined-wall', 'Ruined wall', 24, 5, 7, 'broken stones'], ['rubble', 'Rubble', 12, 9, 2, 'stones debris'],
   ]),
   G('trees', 'Trees', [

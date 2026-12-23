@@ -116,7 +116,8 @@ function* build(list: Road[], size: Point): Steps<RoadNet> {
     for (let i = 0, k = 0; i < r.line.length - 1; i += 30, k++) {
       const line = r.line.slice(i, i + 31), box = growBox(boundsOf(line), r.hw + 2), met = others.filter((o) => boxesTouch(box, growBox(o.box, o.hw + 2)))
       const by = met.map((o) => o.id + (o.level < r.level ? '<' : '>') + o.width + hashNumbers(o.line.filter((p) => Math.abs(p[0] - (box[0] + box[2]) / 2) < 90 + o.hw && Math.abs(p[1] - (box[1] + box[3]) / 2) < 90 + o.hw)))
-      r.parts.push({ id: r.id + '/' + k, box, sig: [r.kind, r.width, hashNumbers([line, r.half.slice(i, i + 31)]), i === 0 ? r.ends.start?.kind + 's' : '', i + 31 >= r.line.length ? r.ends.end?.kind + 'e' : '', ...by].join(',') })
+      // (the set stones of a highway are also picked by the road's place in the list, which changes when an earlier road is deleted)
+      r.parts.push({ id: r.id + '/' + k, box, sig: [r.kind, r.width, hashNumbers([line, r.half.slice(i, i + 31)]), i === 0 ? r.ends.start?.kind + 's' : '', i + 31 >= r.line.length ? r.ends.end?.kind + 'e' : '', r.kind === 'highway' ? 'n' + r.n : '', ...by].join(',') })
     }
     yield
   }

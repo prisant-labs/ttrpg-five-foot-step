@@ -86,6 +86,8 @@ export interface Handle {
   stem?: Point;
   /** For "point": it is one of the two ends of a line. */
   end?: boolean;
+  /** For a freehand shape: how far, in CSS pixels, the handle was moved from its own point to sit on the drawn outline. */
+  off?: Point;
 }
 export interface DragKeys { shift?: boolean; alt?: boolean }
 /** What a drag gives: the changed item as it would be at this screen point. Nothing is stored. */
