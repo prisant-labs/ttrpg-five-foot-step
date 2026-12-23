@@ -16,6 +16,8 @@ The town core is in `src/town/core/`, and no page uses it yet. The format can ch
 | Units | Keep feet, with the origin at the top left corner. |
 | Ids | Never give an id twice, also after saving and opening again. |
 | Version and migrations | Use one version number, a list of migrations, and a written rule for raising the number. |
+| Looks after an update | Store which rules draw the water, the road curves and the trees. |
+| Nine lists or one | Keep the nine lists, and export to another tool when one needs it. |
 | Keeping automatically | Use the rules of Earlier maps, in a store of its own. |
 
 ## What the format is today
@@ -117,6 +119,8 @@ Removing before drawing also removes the traces of a secret. A secret house then
 
 **Recommendation.** Keep this, and write it into `docs/SCHEMA.md`. A battle map square is 5 feet, so no conversion factor belongs in the file.
 
+**Why.** All the geometry, the limits and the sample town are already in feet. A second unit would need a conversion in every reader, for no gain.
+
 **What a game master notices.** Nothing.
 
 ## 7. Ids
@@ -140,19 +144,46 @@ Removing before drawing also removes the traces of a secret. A secret house then
 - Add a list of migrations, one for each step, with a test for each. Never change a migration after it is published. This is the rule that battle maps follow.
 - Freeze version 1 on the day the first published version can save a town.
 
+**Why.** One number is easy to check. Raising it locks older copies out, so it should happen only when that protects a town. Tested migrations are how battle maps have kept opening.
+
 **What a game master notices.** Old towns always open. A town that an old copy cannot read says to update the app.
 
-## 9. Trees and paths that stay where they are
+## 9. A saved town that looks the same after an update
 
-**Today.** Trees, chimneys, shrubs and footpaths are worked out from ids and positions. A later change to that code would move them in every saved town.
+**Today.** The file holds what was drawn, and code works out how it looks.
 
-**Recommendation.** Store a number, `detail`, that says which rules worked out these things. Keep the old rules for old towns. The draft stores the generator's version for the same reason.
+- Water strokes are joined into one shore. The code closes gaps of up to 10 feet and fills thin islands.
+- A road's points become a smooth curve, and widths blend where two roads meet end to end.
+- Trees, chimneys, shrubs and footpaths are worked out from ids and positions.
 
-**Why.** Battle maps promise that an old seed keeps its map. A town that a game master has described to players should not change either.
+A later change to any of this code would change every saved town. The prototype's notes also leave straight roads and sharp corners undecided. Today a clicked road is one curve through its points, and it can bow far from a straight line.
+
+**Recommendation.**
+
+- Store a number, `detail`, that says which rules drew the water, the roads and the small things. Keep the old rules for old towns.
+- Decide about straight roads before version 1. Allow `"straight": true` on a road, and keep the curve as the normal road.
+
+The draft stores the generator's version for the same reason as `detail`.
+
+**Why.** Battle maps promise that an old seed keeps its map. A town that a game master has described to players should not change either. A shore that moves can put a house in the water. A road with sharp corners cannot be saved until the file can say so.
+
+**What a game master notices.** A town looks the same next year. A road can have sharp corners where the game master wants them.
 
 **Cost.** The old rules must stay in the app for as long as old towns can be opened.
 
-**What a game master notices.** Nothing, which is the point.
+## 10. Nine lists, or one list of features
+
+This is the most costly choice to change after a town has been saved.
+
+**Today.** The town has nine lists, one for each kind of thing, and each list has its own fields. The draft has one list of features, each with a kind and a shape: a point, a line or an area. The draft also has a revision number that rises with each accepted change.
+
+**Recommendation.** Keep the nine lists. Do not make the town file the shared file. Write an export when another tool needs one. Add no revision number yet.
+
+**Why.** The store, the history, the file's checks and the tests all work list by list. Each list has its own required fields, which one list would have to check by kind. An export can be written at any time, because every entry has an id and every distance is in feet. A height or a revision number can be added later without a new version.
+
+**What a game master notices.** Nothing now. Later there would be an export for the other tool.
+
+**The cost of the other choice.** One list means rewriting much of the ported core now. Changing after people have saved towns also needs a migration.
 
 ## Two faults to fix before version 1
 
@@ -171,7 +202,7 @@ The checks also do not look at `closed` on water, `hidden` or `name` on a trace 
 2. A blank town, a sample or an opened file is kept from its first edit. A town that arrives any other way is kept at once.
 3. The newest ten towns that nobody edited are kept. An edited town is removed only when the game master asks.
 4. When two tabs change one town, both versions are kept.
-5. The app does not leave a town until it is stored. When the browser refuses, the app says so and offers to save a file.
+5. The app does not give up the only copy of a town. When the browser refuses to store it, the app says so and tells you to save a file.
 6. No question appears when nothing is wrong.
 
 **Recommendation: a store of its own, with the same code for its rules.** `createWebKeptMaps` in `src/platform/web-kept-maps.ts` already takes a database name, and `src/platform/kept-rule.ts` does not care what a text holds.
@@ -198,7 +229,11 @@ The battle maps' autosave slot is in the browser's small storage, which holds ab
    Recommended: yes. At least the file and the Player copy must understand them from the first day.
 4. **Should a trace picture ever appear in a Player copy?**
    Recommended: never. It is often your own sketch with your own notes.
-5. **If the drawing of trees improves later, should your old towns keep their old trees?**
+5. **If the drawing of water, roads or trees improves later, should your old towns keep their old look?**
    Recommended: yes, as your old battle map seeds keep their maps.
 6. **Should towns have their own list, apart from Earlier maps?**
    Recommended: yes, their own list. One window with two headings could come later.
+7. **Should you be able to draw a road with straight parts and sharp corners?**
+   Recommended: yes, as a choice for each road. A curve stays the normal road.
+8. **Must another tool read a town file exactly as it is, or is an export enough?**
+   Recommended: an export is enough. The town file can then stay simple for this app.
