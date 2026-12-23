@@ -34,14 +34,14 @@ body.embed #bar { display: none; }
 #prompt { position: absolute; left: 50%; bottom: 64px; transform: translateX(-50%); background: rgba(16,21,24,.88); border: 1px solid var(--brass); border-radius: 5px; padding: 7px 14px; font-weight: 600; white-space: nowrap; }
 #alert { position: absolute; left: 50%; top: 24%; transform: translateX(-50%); background: rgba(120,24,16,.9); border: 1px solid #ff9a7a; border-radius: 5px; padding: 8px 16px; font-weight: 700; white-space: nowrap; }
 #cross { position: absolute; left: 50%; top: 50%; width: 6px; height: 6px; margin: -3px 0 0 -3px; border-radius: 50%; border: 1px solid rgba(255,255,255,.7); }
-#card { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 18px 20px; max-width: min(92vw, 440px); text-align: center; }
+#card { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 18px 20px; width: max-content; max-width: min(92vw, 440px); text-align: center; }
 #card h2 { font: 600 20px/1.2 var(--display); margin: 0 0 6px; }
 #card p { margin: 0 0 12px; color: var(--muted); }
 /* The plan-to-3D lift (#100). Opened from the editor's Map view (&lift= in the address), the page starts see-through, so the editor's map stays on
    screen until the first 3D frame is drawn and the 3D view fades in over it. The text over the view waits for the end of the lift. */
 html.lift body { background: transparent; }
 html.lift #gl { opacity: 0; }
-html.lift #info, html.lift #help { visibility: hidden; }
+html.lift #info, html.lift #help, html.lift #card { visibility: hidden; }
 /* With the Parchment ink on, the key hints take the setting's ink colour with a paper halo, so they read on the pale paper (cream with a black halo is 1.4:1 there). Tactical keeps the cream. */
 html.ink-on #info, html.ink-on #help { color: var(--ink-ink); text-shadow: 0 0 2px var(--ink-paper), 0 0 4px var(--ink-paper), 0 0 8px var(--ink-paper); }
 #photoCover { position: absolute; inset: 0; pointer-events: none; opacity: 0; }
@@ -49,7 +49,14 @@ html.ink-on #info, html.ink-on #help { color: var(--ink-ink); text-shadow: 0 0 2
 #dioramaStatus:empty { display: none; }
 @media (max-width: 1200px) { #bFly span { display: none; } }
 </style>
-<script>if (/[?&]embed=1(&|$)/.test(location.search) && /[?&]lift=/.test(location.search)) document.documentElement.classList.add("lift");</script>
+<script>
+// Runs before the 3D code arrives (#178). early keeps the keys and messages sent meanwhile; early.left: the editor is back on its map, so this page stays see-through.
+var early = { message: [], keydown: [], left: !!(window.frameElement && frameElement.closest(".view3d-out")) };
+const seeThrough = () => document.documentElement.classList.add("lift");
+if (early.left || /[?&]embed=1(&|$)/.test(location.search) && /[?&]lift=/.test(location.search)) seeThrough();
+addEventListener("message", (e) => { if (!early.message) return; early.message.push(e); if (e.source === parent && e.data && e.data.type === "gridwalk:leave") { early.left = true; seeThrough(); } });
+addEventListener("keydown", (e) => { if (!early.keydown) return; if (!e.repeat) early.keydown.push(e); if (e.key === "Tab") e.preventDefault(); if (e.key === "Escape") parent.postMessage({ type: "ffs-close-3d" }, location.origin); });
+</script>
 </head>
 <body>
 <canvas id="gl" aria-label="3D view of the map"></canvas>

@@ -1,0 +1,256 @@
+// Bird's-eye keeps working while the view changes (#178). The real editor and the built Bird's-eye page run together (npm run build first).
+// From the repository root: node e2e/birdseye-view-change.cjs [--only <letter>[,<letter>]]. FFS_E2E_PORT moves it off its default port, and FFS_E2E_ROOT serves another build
+// folder. On the build from before #178 every check fails except those marked "held before", all of section I (the message was fixed earlier, in #171), and the D1 lines about the keyboard.
+// Sections: A Reduce motion, B the way back on a slow machine, C leaving before the view has started, D keys and messages while it loads, E the level below at high zoom,
+// F the wheel over the departing view, G the L, O and P keys, H doors and stairs under Reduce motion, I the status message, J a browser that cannot draw 3D.
+//
+// Section B only approximates a slow computer. It hands the page its frames by hand, 200 ms apart, or no frames at all. A computer that really draws that slowly also
+// delays messages, timers and the browser's own fading, and no headless run shows that.
+// Section F stands in for the editor: it sends the message that the editor would send while the wheel turns.
+const E2E = require('./browser.cjs');
+const fs = require('fs'), path = require('path');
+require('./birdseye-lib/progress.cjs').heartbeat('view-change'); // a line every 30 s of silence, so a stall shows in the CI log
+const OUT = path.resolve(__dirname, 'out', 'birdseye-view-change');
+const onlyAt = process.argv.indexOf('--only'), only = onlyAt > 0 ? process.argv[onlyAt + 1].toUpperCase().split(',') : null;
+
+let failed = 0;
+const check = (name, ok, detail) => { console.log((ok ? 'PASS ' : 'FAIL ') + name + (ok || detail === undefined ? '' : ' ' + JSON.stringify(detail))); if (!ok) failed++; };
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const POLL = { timeout: 30000, polling: 50 }; // a frame whose frames are stepped by hand never runs a check that waits for an animation frame
+
+(async () => {
+  fs.mkdirSync(OUT, { recursive: true });
+  const browser = await E2E.launch(['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--enable-webgl']);
+  try {
+    /** An editor with the two-level test map. gate(name) holds every request for that file until the returned function is called. */
+    async function editor(opts) {
+      const ctx = await browser.newContext({ viewport: { width: 1280, height: 760 }, reducedMotion: 'no-preference', ...opts }), page = await ctx.newPage();
+      page.setDefaultTimeout(30000);
+      const errors = []; page.on('pageerror', (e) => errors.push(e.message));
+      await page.addInitScript(() => {
+        if (parent === window) return;
+        if (parent.__manual) { const q = []; let k = 1000; window.requestAnimationFrame = (cb) => q.push(cb); window.__frames = (n, ms) => { for (let i = 0; i < n; i++) { k += ms; for (const cb of q.splice(0)) cb(k); } }; }
+        if (parent.__noGL) { const get = HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.getContext = function (type, ...a) { return /webgl/.test(type) ? null : get.call(this, type, ...a); }; }
+        if (parent.__holdPictures) { const d = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, 'src'); Object.defineProperty(HTMLImageElement.prototype, 'src', { ...d, set(v) { const t = setInterval(() => { if (!parent.__holdPictures) { clearInterval(t); d.set.call(this, v); } }, 20); } }); }
+      });
+      await E2E.openEditor(page); await page.click('#new-create');
+      await page.evaluate(() => {
+        const { Model: M, Editor } = Gridwalk, map = M.makeMap({ settingId: 'dungeon', width: 24, height: 16 });
+        map.levels.push(M.makeLevel({ name: 'Cellar', elevation: -15, width: 24, height: 16 }));
+        const [top, low] = map.levels;
+        for (let y = 5; y < 11; y++) for (let x = 8; x < 16; x++) top.cells[y][x] = M.makeCell('stone');
+        for (let y = 0; y < 16; y++) for (let x = 0; x < 24; x++) low.cells[y][x] = M.makeCell('wood_planks');
+        M.setEdge(top, 11, 8, 'w', { type: 'door', state: 'closed', variant: 'wood' });
+        const start = M.makeObject('player_start', 10, 8, 90), down = M.makeObject('stairs_down', 13, 6), up = M.makeObject('stairs_up', 13, 6);
+        Object.assign(down.props, { linkedLevelId: low.id, linkedObjectId: up.id }); Object.assign(up.props, { linkedLevelId: top.id, linkedObjectId: down.id });
+        top.objects.push(start, down); low.objects.push(up);
+        Editor.setMap(map);
+      });
+      const gates = {};
+      const gate = async (glob) => { let open; const wait = new Promise((r) => { open = r; }); await page.route(glob, async (route) => { await wait; await route.continue().catch(() => {}); }); gates[glob] = open; return open; };
+      const frameOf = async () => (await (await page.waitForSelector('.view3d iframe, .view3d-out iframe', { state: 'attached' })).contentFrame());
+      const ready = async (f) => { await f.waitForFunction(() => window.Spike && Spike.world, null, POLL); return f; };
+      /** The page in a frame that the editor does not manage, so nothing removes it after a leave message. It sits where the editor's own frame does. */
+      const ownFrame = async (query) => {
+        await page.evaluate((q) => { if (!Gridwalk.UI.handoff3d()) throw Error('no hand-over'); const v = Gridwalk.Editor.state.view, box = document.createElement('div'), f = document.createElement('iframe'); box.className = 'view3d lift'; f.className = 'view3d-frame'; f.src = 'birdseye/index.html?from=editor&embed=1' + (q === 'lift' ? '&lift=' + [v.ox, v.oy, v.zoom] : q || ''); box.append(f); document.getElementById('stage').append(box); }, query);
+        return frameOf();
+      };
+      const post = (msg) => page.evaluate((m) => document.querySelector('.view3d iframe, .view3d-out iframe').contentWindow.postMessage(m, location.origin), msg);
+      const leave = () => page.evaluate(() => document.querySelector('.view3d iframe, .view3d-out iframe').contentWindow.postMessage({ type: 'gridwalk:leave', view: { ...Gridwalk.Editor.state.view } }, location.origin));
+      return { ctx, page, errors, gate, ownFrame, frameOf, ready, post, leave };
+    }
+    const look = (f) => f.evaluate(() => {
+      const ys = Spike.world ? Spike.world.levels.flatMap((l) => [...l.rise.walls, ...l.rise.props]).map((o) => o.scale.y) : [];
+      return { on: Spike.lift.on, back: Spike.lift.back, t: Spike.lift.t, cls: document.documentElement.className, seen: +getComputedStyle(document.getElementById('gl')).opacity, low: Math.min(...ys), high: Math.max(...ys) };
+    });
+    const section = async (letter, title, fn) => {
+      if (only && !only.includes(letter)) return;
+      console.log('\n' + letter + '. ' + title);
+      let ed = null;
+      try { await fn(async (opts) => (ed = await editor(opts))); } catch (e) { check(letter + ' ran to its end', false, String(e.message || e).slice(0, 300)); }
+      if (ed) await ed.ctx.close().catch(() => {});
+    };
+    const fresh = async (use, opts, before) => { const e = await use(opts); if (before) await e.page.evaluate(before); return e; };
+
+    await section('A', 'Reduce motion switched on while the view is moving', async (use) => {
+      for (const how of ['the editor setting', 'the system setting']) {
+        const turnOn = async (e) => { if (how === 'the editor setting') await e.page.evaluate(() => localStorage.setItem('gridwalk.reduceMotion', '"on"')); else await e.page.emulateMedia({ reducedMotion: 'reduce' }); };
+        let e = await fresh(use, null, () => { window.__manual = true; }), f = await e.ready(await e.ownFrame('lift'));
+        await f.evaluate(() => { __frames(1, 16); Spike.lift.at(0.5); __frames(1, 16); }); const mid = await look(f);
+        await turnOn(e); await f.waitForFunction(() => Spike.fx.reduced, null, POLL); const st = await look(f);
+        check('A1 ' + how + ' on mid-rise ends the rise at once, at full height', mid.on && mid.low < 1 && !st.on && st.cls === '' && st.seen === 1 && st.low === 1 && st.high === 1, { mid, st });
+        const pose = await f.evaluate(() => { const lk = Spike.THREE.PerspectiveCamera.prototype.lookAt; let cam; Spike.THREE.PerspectiveCamera.prototype.lookAt = function (...a) { cam = this; return lk.apply(this, a); }; __frames(1, 16); const s = Spike.state; return Math.abs(cam.position.y - (Spike.world.levels[s.level].group.position.y + s.dist * Math.sin(s.pitch))); });
+        check('A2 ' + how + ': the next frame shows the settled camera', pose < 1e-9, pose);
+        await e.ctx.close();
+        e = await fresh(use, null, () => { window.__manual = true; }); f = await e.ready(await e.ownFrame('lift'));
+        await f.evaluate(() => __frames(90, 16)); await e.leave(); await f.waitForFunction(() => Spike.lift.back, null, POLL); await f.evaluate(() => __frames(3, 16));
+        await turnOn(e); await f.waitForFunction(() => Spike.fx.reduced, null, POLL); await f.evaluate(() => __frames(1, 16)); const out = await look(f);
+        check('A3 ' + how + ' on during the way back shows the map at once', !out.on && out.seen === 0 && out.cls === 'lift', out);
+        await e.ctx.close();
+      }
+    });
+
+    await section('B', 'The way back on a slow machine (an approximation: frames 200 ms apart, or none)', async (use) => {
+      const e = await fresh(use, null, () => { window.__manual = true; }), f = await e.ready(await e.ownFrame('lift'));
+      await f.evaluate(() => __frames(90, 16)); await e.leave(); await f.waitForFunction(() => Spike.lift.back, null, POLL);
+      const first = await look(f), t = await f.evaluate(() => { __frames(2, 200); return Spike.lift.t; }); // the editor takes the frame away 550 ms after the message
+      check('B1 at five frames a second, the second frame of the way back lies flat as the plan', first.on && t <= 0.15, { t });
+      await e.ctx.close();
+      const g = await fresh(use, null, () => { window.__manual = true; }), h = await g.ready(await g.ownFrame('lift'));
+      await h.evaluate(() => __frames(90, 16)); await g.leave(); await h.waitForFunction(() => Spike.lift.back, null, POLL); const start = await look(h);
+      // The editor's page keeps asking for frames, so the browser goes on painting while the 3D view draws nothing.
+      const seen = await g.page.evaluate(() => new Promise((done) => { const f = document.querySelector('.view3d iframe'), cv = f.contentDocument.getElementById('gl'), t0 = performance.now(), out = []; const tick = () => { out.push(+(+f.contentWindow.getComputedStyle(cv).opacity).toFixed(2)); if (performance.now() - t0 < 600) requestAnimationFrame(tick); else done(out); }; tick(); }));
+      check('B2 with no 3D frame drawn at all, the 3D view still fades out over the map', start.on && seen.at(-1) === 0, { start, seen });
+      await g.ctx.close();
+      const k = await fresh(use, null, null), m = await k.ready(await k.ownFrame('')); await sleep(500);
+      const trace = await m.evaluate(() => new Promise((done) => { const cv = document.getElementById('gl'), t0 = performance.now(), v = Gridwalk_view(), out = []; function Gridwalk_view() { return { ...parent.Gridwalk.Editor.state.view }; } Spike.lift.leave(v); const tick = () => { const at = performance.now() - t0; out.push([Math.round(at), +(+getComputedStyle(cv).opacity).toFixed(2)]); if (at < 800) requestAnimationFrame(tick); else done(out); }; tick(); }));
+      check('B3 held before: at the speed of this machine the view starts solid, only ever fades, and is gone in the end', trace[0][1] === 1 && trace.at(-1)[1] === 0 && trace.every((q, i) => !i || q[1] <= trace[i - 1][1]), trace);
+      await k.ctx.close();
+    });
+
+    await section('C', 'Back to the map before the 3D view has started', async (use) => {
+      const watch = (f) => f.evaluate(() => new Promise((done) => { const cv = document.getElementById('gl'), t0 = performance.now(); let seen = 0, on = false; const tick = () => { seen = Math.max(seen, +getComputedStyle(cv).opacity); on = on || !!(window.Spike && Spike.lift.on); if (performance.now() - t0 < 2500) setTimeout(tick, 10); else done({ seen, on, started: !!window.Spike }); }; tick(); }));
+      { const e = await fresh(use), go = await e.gate('**/assets/birdseye-*.js'), f = await e.ownFrame('lift');
+        await f.waitForFunction(() => document.getElementById('gl'), null, POLL); await e.leave(); await sleep(100); go();
+        const r = await watch(f); check('C1 leaving while the 3D code is still arriving: the view never appears over the map', r.started && r.seen === 0 && !r.on, r); await e.ctx.close(); }
+      { const e = await fresh(use), go = await e.gate('**/birdseye/index.html*'); await e.ownFrame('lift');
+        await e.page.evaluate(() => { document.querySelector('.view3d').className = 'view3d-out'; }); await e.leave(); await sleep(100); go();
+        const f = await e.frameOf(); await f.waitForFunction(() => document.getElementById('gl'), null, POLL);
+        const r = await watch(f); check('C2 leaving before the page itself has arrived: the view never appears over the map', r.started && r.seen === 0 && !r.on, r); await e.ctx.close(); }
+      { const e = await fresh(use, null, () => { const M = Gridwalk.Model, L = Gridwalk.Editor.state.map.levels[0]; L.objects.push(M.makeObject('goblin', 9, 6)); window.__holdPictures = true; }), f = await e.ownFrame('lift');
+        await f.waitForFunction(() => window.Spike, null, POLL); await e.leave(); await sleep(200); const early = await f.evaluate(() => !Spike.world);
+        await e.page.evaluate(() => { window.__holdPictures = false; });
+        const r = await watch(f); check('C3 leaving while the creature pictures load: the view never appears over the map', early && r.seen === 0 && !r.on, { early, ...r }); await e.ctx.close(); }
+      { const e = await fresh(use), go = await e.gate('**/assets/birdseye-*.js'), f = await e.ownFrame(''); // no &lift=, as after Refresh: that page starts with a dark background
+        await f.waitForFunction(() => document.getElementById('gl'), null, POLL); await e.leave(); await sleep(100);
+        const back = await f.evaluate(() => getComputedStyle(document.body).backgroundColor); go();
+        check('C5 leaving while Refresh is loading: the page turns see-through at once, so the map shows', back === 'rgba(0, 0, 0, 0)', back); await e.ctx.close(); }
+      { const e = await fresh(use), go = await e.gate('**/assets/birdseye-*.js'); await e.page.click('#btnView3d'); const f = await e.frameOf(); await f.waitForFunction(() => document.getElementById('gl'), null, POLL);
+        await e.page.click('#btnView2d'); go(); await sleep(900);
+        check('C4 held before: in the editor, Map then removes the frame and the map has the keyboard', await e.page.evaluate(() => !document.querySelector('.view3d, .view3d-out') && document.activeElement === document.getElementById('cv') && Gridwalk.Editor.state.mode === '2d')); await e.ctx.close(); }
+    });
+
+    await section('D', 'Keys pressed while Bird\'s-eye is loading', async (use) => {
+      const fx = (f) => f.evaluate(() => ({ light: Spike.fx.light, o: Spike.fx.shadows, p: Spike.fx.particles, mode: Spike.state.mode }));
+      const held = async (e, press) => { const go = await e.gate('**/assets/birdseye-*.js'); await e.page.click('#btnView3d'); const f = await e.frameOf(); await f.waitForFunction(() => document.getElementById('gl'), null, POLL); await e.page.waitForFunction(() => document.activeElement.tagName === 'IFRAME'); await press(f); go(); return f; };
+      for (const [key, want] of [['l', { light: false }], ['o', { o: false }], ['p', { p: false }], ['Tab', { mode: 'walk' }]]) {
+        const e = await fresh(use), f = await held(e, () => e.page.keyboard.press(key)); await e.ready(f); await sleep(300); const st = await fx(f);
+        check('D1 ' + key + ' pressed while the 3D code is still arriving works once the view is there', Object.keys(want).every((k) => st[k] === want[k]), st);
+        check('D1 ' + key + ': no page error, and the keyboard stays with the view', !e.errors.length && (await e.page.evaluate(() => document.activeElement.tagName)) === 'IFRAME', e.errors);
+        await e.ctx.close();
+      }
+      { const e = await fresh(use), f = await held(e, async () => { await e.page.keyboard.press('l'); await e.page.keyboard.press('l'); }); await e.ready(f); await sleep(200); check('D2 held before: L pressed twice while loading leaves the light as it was', (await fx(f)).light === true); await e.ctx.close(); }
+      { const e = await fresh(use), f = await held(e, async () => { await e.page.keyboard.press('w'); await e.page.keyboard.press('Alt+l'); await e.page.keyboard.press('Shift+L'); await e.page.keyboard.press('Control+l'); }); await e.ready(f); await sleep(200); check('D3 held before: W, Alt+L, Shift+L and Ctrl+L pressed while loading change nothing', await f.evaluate(() => Spike.fx.light && Spike.state.mode === 'over' && !Object.values(Spike.state.keys).some(Boolean))); await e.ctx.close(); }
+      { const e = await fresh(use), go = await e.gate('**/assets/birdseye-*.js'); await e.page.click('#btnView3d'); const f = await e.frameOf(); await f.waitForFunction(() => document.getElementById('gl'), null, POLL); await sleep(150);
+        await e.page.keyboard.press('Escape'); await sleep(200); check('D4 Esc pressed while loading goes back to the map at once', (await e.page.locator('.view3d').count()) === 0); go(); await e.ctx.close(); }
+      { const e = await fresh(use, null, () => { const M = Gridwalk.Model, L = Gridwalk.Editor.state.map.levels[0]; L.objects.push(M.makeObject('goblin', 9, 6)); window.__holdPictures = true; });
+        await e.page.click('#btnView3d'); const f = await e.frameOf(); await f.waitForFunction(() => window.Spike, null, POLL); await sleep(150); await e.page.keyboard.press('Tab'); await e.page.keyboard.press('l'); await sleep(100);
+        await e.page.evaluate(() => { window.__holdPictures = false; }); await e.ready(f); await sleep(300); const st = await fx(f);
+        check('D5 Tab and L pressed while the creature pictures load both work, with no page error', st.mode === 'walk' && !st.light && !e.errors.length, { st, errors: e.errors }); await e.ctx.close(); }
+      // Refresh: the editor's button has the keyboard, and the editor passes L on.
+      { const e = await fresh(use); await e.page.click('#btnView3d'); await e.ready(await e.frameOf()); await sleep(1500);
+        const go = await e.gate('**/assets/birdseye-*.js'); await e.page.click('#btnRefresh3d'); await sleep(400);
+        const on = await e.page.evaluate(() => document.activeElement.tagName); await e.page.keyboard.press('l'); go(); const f = await e.ready(await e.frameOf()); await sleep(300);
+        check('D6 L pressed during Refresh, with the keyboard on the editor (' + on + '), is applied after the reload', on !== 'IFRAME' && (await fx(f)).light === false, { on, st: await fx(f) }); await e.ctx.close(); }
+    });
+
+    await section('E', 'The level below lines up with the editor\'s map', async (use) => {
+      for (const zoom of [128, 48, 5]) {
+        const e = await fresh(use, null, () => { window.__manual = true; });
+        await e.page.evaluate((z) => { const st = Gridwalk.Editor.state, r = document.getElementById('cv').getBoundingClientRect(); st.view.zoom = z; st.view.ox = Math.round(r.width / 2 - 8 * z); st.view.oy = Math.round(r.height / 2 - 5 * z); Gridwalk.Editor.invalidate(); }, zoom);
+        const f = await e.ready(await e.ownFrame('lift'));
+        const worst = await f.evaluate((z) => {
+          const T = Spike.THREE, r = Spike.renderer, draw = r.render.bind(r), v = { ...parent.Gridwalk.Editor.state.view }, cv = document.getElementById('gl'), W = cv.clientWidth, H = cv.clientHeight, out = {};
+          r.render = (s, c) => { const o = draw(s, c); for (const [name, i] of [['this level', 0], ['the level below', 1]]) { let far = 0; const g = Spike.world.levels[i].group; for (const [sx, sy] of [[0, 0], [W, 0], [0, H], [W, H]]) { const p = new T.Vector3((sx - v.ox) / v.zoom, 0, (sy - v.oy) / v.zoom).applyMatrix4(g.matrixWorld).project(c); far = Math.max(far, Math.hypot((p.x + 1) / 2 * W - sx, (1 - p.y) / 2 * H - sy)); } out[name] = +far.toFixed(2); } return o; };
+          __frames(1, 16); out.first = { ...out }; Spike.lift.at(0.15); __frames(1, 16); return { first: out.first, fading: { a: out['this level'], b: out['the level below'] } };
+        }, zoom);
+        check('E1 at ' + zoom + ' px a cell, the level below is within half a pixel of the editor\'s at the stage corners', worst.first['the level below'] < 0.5 && worst.fading.b < 0.5, worst);
+        check('E2 at ' + zoom + ' px a cell, held before: so is the chosen level', worst.first['this level'] < 0.5, worst);
+        if (zoom === 128) { await f.evaluate(() => { Spike.lift.at(0.15); __frames(1, 16); document.getElementById('gl').style.opacity = '1'; }); await e.page.screenshot({ path: path.join(OUT, 'below-3d.png') }); await e.page.evaluate(() => { document.querySelector('.view3d').style.visibility = 'hidden'; }); await e.page.screenshot({ path: path.join(OUT, 'below-map.png') }); await e.page.evaluate(() => { document.querySelector('.view3d').style.visibility = ''; }); }
+        const end = await f.evaluate(() => { Spike.lift.skip(); __frames(2, 16); return Spike.world.levels.map((l) => [l.group.position.x, l.group.position.z, l.group.scale.x, l.group.scale.y, l.group.scale.z]); });
+        check('E3 at ' + zoom + ' px a cell, held before: after the rise every level stands where it belongs, at its own size', end.every((q) => q.join() === '0,0,1,1,1'), end);
+        await e.ctx.close();
+      }
+    });
+
+    await section('F', 'The wheel over the departing view', async (use) => {
+      const e = await fresh(use, null, () => { window.__manual = true; }), f = await e.ready(await e.ownFrame('lift'));
+      await f.evaluate(() => __frames(90, 16)); await e.page.evaluate(() => { document.querySelector('.view3d').className = 'view3d-out'; }); await e.leave(); await f.waitForFunction(() => Spike.lift.back, null, POLL); await f.evaluate(() => __frames(8, 16));
+      const before = await e.page.evaluate(() => ({ ...Gridwalk.Editor.state.view })), t0 = await f.evaluate(() => Spike.lift.t);
+      const box = await e.page.locator('#cv').boundingBox(); await e.page.mouse.move(box.x + 300, box.y + 200); await e.page.mouse.wheel(0, -300);
+      for (let last = 0, z = -1; z !== last || z === before.zoom;) { last = z; await sleep(150); z = await e.page.evaluate(() => Gridwalk.Editor.state.view.zoom); } // the map eases to the new zoom
+      const view = await e.page.evaluate(() => ({ ...Gridwalk.Editor.state.view })); check('F1 held before: the wheel reaches the map under the departing view', view.zoom > before.zoom, { before, view });
+      const t1 = await f.evaluate(() => Spike.lift.t); await e.leave(); await sleep(100);
+      const miss = await f.evaluate((v) => { const T = Spike.THREE, r = Spike.renderer, draw = r.render.bind(r), cv = document.getElementById('gl'), W = cv.clientWidth, H = cv.clientHeight; let far = 0; r.render = (s, c) => { const o = draw(s, c); far = 0; for (const [sx, sy] of [[0, 0], [W, 0], [0, H], [W, H]]) { const p = new T.Vector3((sx - v.ox) / v.zoom, Spike.world.levels[0].group.position.y, (sy - v.oy) / v.zoom).project(c); far = Math.max(far, Math.hypot((p.x + 1) / 2 * W - sx, (1 - p.y) / 2 * H - sy)); } return o; }; __frames(40, 16); return { far, t: Spike.lift.t }; }, view);
+      check('F2 held before: told the new view, the way back carries on and ends on the map as it is now', t1 === t0 && miss.t === 0 && miss.far < 0.5, { t0, t1, miss });
+      await e.ctx.close();
+      const g = await fresh(use), h = await g.ready(await g.ownFrame('')); await sleep(400);
+      const fade = () => h.evaluate(() => document.getElementById('gl').style.transition);
+      await g.leave(); await h.waitForFunction(() => Spike.lift.back, null, POLL); await sleep(200); const one = await fade(); await g.leave(); await sleep(400); const two = await fade(), late = await look(h);
+      check('F3 a second message late in the way back does not start the fade again', !!one && one === two && late.seen === 0, { one, two, late }); await g.ctx.close();
+    });
+
+    await section('G', 'The L, O and P keys', async (use) => {
+      const e = await fresh(use); await e.page.click('#btnView3d'); const f = await e.ready(await e.frameOf()); await sleep(1500);
+      const fx = () => f.evaluate(() => [Spike.fx.light, Spike.fx.shadows, Spike.fx.particles].join());
+      await e.page.keyboard.press('Shift+L'); check('G1 Shift+L leaves the light pools alone', (await fx()) === 'true,true,true', await fx()); await f.evaluate(() => Spike.fx.setLight(true));
+      await e.page.keyboard.press('Alt+l'); check('G2 held before: Alt+L leaves the light pools alone', (await fx()) === 'true,true,true', await fx()); await f.evaluate(() => Spike.fx.setLight(true));
+      await e.page.keyboard.press('l'); check('G3 held before: plain L switches them', (await fx()) === 'false,true,true', await fx());
+      for (const [k, want] of [['l', 'true,true,true'], ['o', 'true,false,true'], ['p', 'true,false,false'], ['x', 'true,false,false']]) { await e.post({ type: 'gridwalk:key', key: k }); await sleep(100); check('G4 ' + (k === 'l' ? 'held before: ' : '') + 'the message for ' + k + ' from the editor gives light, shadows, particles = ' + want, (await fx()) === want, await fx()); }
+      await e.ctx.close();
+    });
+
+    await section('H', 'Doors and stairs under Reduce motion, in Walk', async (use) => {
+      for (const reduced of [true, false]) {
+        const e = await fresh(use, { reducedMotion: reduced ? 'reduce' : 'no-preference' }, () => { window.__manual = true; }), f = await e.ready(await e.ownFrame(''));
+        const d = await f.evaluate(() => { __frames(2, 16); Spike.setMode('walk'); __frames(1, 16); const door = [...Spike.world.levels[0].doors.values()][0]; Spike.interact(); __frames(1, 16); const one = door.open; __frames(60, 16); return { target: door.target, one, end: door.open, turn: door.pivot.rotation.y }; });
+        check(reduced ? 'H1 the door is fully open one frame after E' : 'H1 held before: with motion on the door swings, and ends open', d.target === 1 && d.end === 1 && (reduced ? d.one === 1 : d.one > 0 && d.one < 0.2), d);
+        const s = await f.evaluate(() => { const P = Spike.state.P; P.x = 13.5; P.z = 6.5; Spike.interact(); const going = !!Spike.state.travel; __frames(1, 16); const one = { level: Spike.state.level, y: P.y, going: !!Spike.state.travel }; __frames(80, 16); return { going, one, end: Spike.state.level, y: P.y, lowY: Spike.world.levels[1].baseY }; });
+        check(reduced ? 'H2 the stairs put you on the other level in one frame' : 'H2 held before: with motion on the stairs glide, and arrive', s.going && s.end === 1 && s.y === s.lowY && (reduced ? s.one.level === 1 && !s.one.going : s.one.level === 0 && s.one.going), s);
+        await e.ctx.close();
+      }
+    });
+
+    await section('I', 'The status message and the Fly through and Photo buttons', async (use) => {
+      for (const width of [1280, 900, 700, 390]) {
+        const e = await fresh(use, { viewport: { width, height: 700 } }); await e.page.click('#btnView3d'); await e.ready(await e.frameOf()); await sleep(300);
+        await e.page.evaluate(() => Gridwalk.UI.toast('3D view refreshed from the map.')); await sleep(100);
+        const hit = await e.page.evaluate(() => ['btnFly3d', 'btnPhoto3d'].map((id) => { const b = document.getElementById(id); b.scrollIntoView({ block: 'nearest', inline: 'nearest' }); const r = b.getBoundingClientRect(), pts = [[0.5, 0.5], [0.1, 0.5], [0.9, 0.5]].map(([a, c]) => document.elementFromPoint(r.left + r.width * a, r.top + r.height * c)); return pts.every((q) => q && b.contains(q)) ? 'free' : id + ' under ' + pts.map((q) => q && (q.id || q.className || q.tagName)).join('/'); }));
+        check('I1 at ' + width + ' px wide a passing message covers neither button', hit.every((q) => q === 'free'), hit);
+        await e.page.click('#btnPhoto3d'); const f = await e.frameOf(); await sleep(60);
+        const over = await e.page.evaluate(() => { const bar = document.getElementById('mapBar').getBoundingClientRect(), fr = document.querySelector('.view3d iframe'), s = fr.contentDocument.getElementById('dioramaStatus'), r = s.getBoundingClientRect(), at = fr.getBoundingClientRect(); return { text: s.textContent, gap: bar.top - (at.top + r.bottom), clicks: getComputedStyle(s).pointerEvents }; });
+        check('I2 at ' + width + ' px wide the view\'s own message sits above the bar', !!over.text && over.gap >= 0, over);
+        if (width === 700) await e.page.screenshot({ path: path.join(OUT, 'message-700.png') });
+        await e.ctx.close();
+        // The page in its own tab: its bar wraps in a narrow window.
+        const g = await fresh(use, { viewport: { width, height: 700 } }); await g.page.evaluate(() => Gridwalk.UI.handoff3d()); const tab = await g.ctx.newPage(); await tab.goto(await E2E.url('/birdseye/index.html?from=editor')); await tab.waitForFunction(() => window.Spike && Spike.world, null, POLL);
+        await tab.evaluate(() => Spike.photo.take()); const own = await tab.evaluate(() => { const s = document.getElementById('dioramaStatus').getBoundingClientRect(), b = ['bFly', 'bPhoto'].map((id) => document.getElementById(id).getBoundingClientRect()); return { text: document.getElementById('dioramaStatus').textContent, free: b.every((r) => r.bottom <= s.top || r.top >= s.bottom || r.right <= s.left || r.left >= s.right) }; });
+        check('I3 at ' + width + ' px wide, in its own tab, the message covers neither button', own.text && own.free, own);
+        await g.ctx.close();
+      }
+    });
+
+    await section('J', 'A browser that cannot draw 3D', async (use) => {
+      for (const width of [1280, 390]) {
+        const e = await fresh(use, { viewport: { width, height: 760 } }, () => { window.__noGL = true; }); await e.page.click('#btnView3d'); const f = await e.frameOf(); await f.waitForFunction(() => document.readyState === 'complete' && document.getElementById('card'), null, POLL); await sleep(500);
+        const c = await f.evaluate(() => { const s = (id) => document.getElementById(id), r = s('card').getBoundingClientRect(); return { shown: !s('card').hidden && r.width > 0, title: s('cardTitle').textContent, text: s('cardText').textContent, button: s('cardBtn').textContent, cls: document.documentElement.className, back: getComputedStyle(document.body).backgroundColor }; });
+        check('J1 at ' + width + ' px wide a card says how to go back to the map', c.shown && /map/i.test(c.text) && /Esc/.test(c.text), c);
+        check('J2 at ' + width + ' px wide the page is not see-through, so nobody takes the picture behind it for the working map', c.cls === '' && c.back !== 'rgba(0, 0, 0, 0)', c);
+        await e.page.screenshot({ path: path.join(OUT, 'no-3d-' + width + '.png') });
+        await f.locator('#cardBtn').click({ timeout: 3000 }).catch(() => {}); await sleep(900); check('J3 at ' + width + ' px wide its button goes back to the map', (await e.page.locator('.view3d, .view3d-out').count()) === 0);
+        if (!(await e.page.locator('.view3d').count())) await e.page.click('#btnView3d'); await (await e.frameOf()).waitForFunction(() => document.readyState === 'complete', null, POLL); await sleep(500);
+        await e.page.locator('.view3d iframe').focus(); await e.page.keyboard.press('Escape'); await sleep(900); check('J4 at ' + width + ' px wide Esc in the view goes back to the map', (await e.page.locator('.view3d, .view3d-out').count()) === 0);
+        await e.ctx.close();
+      }
+      const g = await fresh(use); await g.page.evaluate(() => Gridwalk.UI.handoff3d()); const tab = await g.ctx.newPage(); await tab.addInitScript(() => { const get = HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.getContext = function (type, ...a) { return /webgl/.test(type) ? null : get.call(this, type, ...a); }; });
+      await tab.goto(await E2E.url('/birdseye/index.html?from=editor')); await sleep(500);
+      const own = await tab.evaluate(() => ({ shown: !document.getElementById('card').hidden, text: document.getElementById('cardText').textContent, button: !document.getElementById('cardBtn').hidden, bar: getComputedStyle(document.getElementById('bar')).display }));
+      check('J5 in its own tab the card says to close the tab, with no button or bar that does nothing', own.shown && /tab/.test(own.text) && !own.button && own.bar === 'none', own); await tab.screenshot({ path: path.join(OUT, 'no-3d-tab.png') });
+      await g.ctx.close();
+    });
+  } finally {
+    await browser.close();
+  }
+  console.log(failed ? '\n' + failed + ' check(s) failed' : '\nall checks passed');
+  process.exit(failed ? 1 : 0);
+})().catch((e) => { console.error(e); process.exit(1); });

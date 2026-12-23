@@ -1,7 +1,7 @@
 // Runs the Bird's-eye browser checks, then draws the sixteen reference pictures and compares them with e2e/reference/birdseye/. `npm run e2e:birdseye` runs this file.
 // Usage: node e2e/run-birdseye.cjs [--no-build] [--list] [--part <name> [--shard k/M]]
 // With no --part it runs every step below, in order (what `npm run e2e:birdseye` does on a PC). --part runs one of the three parts the CI job runs side by side, as three jobs
-// (.github/workflows/e2e.yml, matrix `part`): smoke-effects (steps 1 and 2), every-object (step 3), pictures (steps 4 to 6, the part that uploads e2e-birdseye). --list names the steps, of one part with --part.
+// (.github/workflows/e2e.yml, matrix `part`): smoke-effects (steps 1 and 2), every-object (step 3), pictures (steps 4 to 7, the part that uploads e2e-birdseye). --list names the steps, of one part with --part.
 // --shard k/M (only with --part every-object) photographs one share of the every-object slots: slot i belongs to shard (i mod M) + 1, so M runs together photograph every slot once, and the floor check runs in shard 1 only.
 // CI runs three, 1/3 to 3/3, as three jobs (e2e.yml), because the one every-object step took 18 minutes 54 seconds. With no --shard every step runs once, whole.
 // It builds the editor and Bird's-eye page first (npm run build, into dist/), unless --no-build says the build is already there (the CI job builds in its own step).
@@ -10,10 +10,11 @@
 //   2. birdseye-effects.cjs          switches, batching and the draw-call limit, standees, the Parchment ink, the post-processing seam (about 5 minutes locally)
 //   3. birdseye-every-object.cjs     the viewer and editor agree on what blocks and how tall things are; one close-up of every catalog object (to e2e/out/birdseye-every-object/)
 //   4. editor-birdseye-photo.cjs     the editor bar and the real page together: the hand-over, Photo, Fly, and opening Bird's-eye, seeing the map arrive and seeing the close message return
-//   5. scripts/b3d-ab.cjs --draw     draws the sixteen fixed pictures from this checkout's build into e2e/out/birdseye/ (the folder the CI job uploads)
-//   6. compare-screenshots.mjs --set birdseye   compares those pictures with e2e/reference/birdseye/ (Linux only; skipped elsewhere unless SCREENSHOTS=compare; a missing reference fails)
+//   5. birdseye-view-change.cjs      keys, messages, Reduce motion and the way back while the view opens, loads or closes (#178; about 2 minutes locally)
+//   6. scripts/b3d-ab.cjs --draw     draws the sixteen fixed pictures from this checkout's build into e2e/out/birdseye/ (the folder the CI job uploads)
+//   7. compare-screenshots.mjs --set birdseye   compares those pictures with e2e/reference/birdseye/ (Linux only; skipped elsewhere unless SCREENSHOTS=compare; a missing reference fails)
 // birdseye-photo.cjs is not run: it compares today's page with a saved copy of an older one-file page and loads the deleted vendor/three.min.js, so it cannot run on the Vite page (docs/TESTING.md says what replaced it).
-// Browsers: Playwright's own Chromium, the headless shell for steps 1 to 3 and 5, and full Chromium (channel "chromium") for step 4. Never installed Edge.
+// Browsers: Playwright's own Chromium, the headless shell for steps 1 to 3 and 6, and full Chromium (channel "chromium") for steps 4 and 5. Never installed Edge.
 // FFS_E2E_PORT moves every script off its default port. The scripts run one at a time, so one port is enough.
 const { spawnSync } = require('child_process');
 const path = require('path');
@@ -38,6 +39,7 @@ const STEPS = [
   { name: 'birdseye-effects.cjs', args: ['e2e/birdseye-effects.cjs'] },
   { name: 'birdseye-every-object.cjs', args: ['e2e/birdseye-every-object.cjs', 'e2e/out/birdseye-every-object'], before: ['prototypes/spike3d/test/make-every-object.cjs'] },
   { name: 'editor-birdseye-photo.cjs', args: ['e2e/editor-birdseye-photo.cjs'] },
+  { name: 'birdseye-view-change.cjs', args: ['e2e/birdseye-view-change.cjs'] },
   { name: 'b3d-ab.cjs --draw ' + SHOTS_DIR, args: ['scripts/b3d-ab.cjs', '--draw', SHOTS_DIR] },
   { name: 'compare-screenshots.mjs --set birdseye', args: ['e2e/compare-screenshots.mjs', '--set', 'birdseye'] },
 ];
@@ -45,7 +47,7 @@ const STEPS = [
 const PARTS = {
   'smoke-effects': [STEPS[0].name, STEPS[1].name],
   'every-object': [STEPS[2].name],
-  'pictures': [STEPS[3].name, STEPS[4].name, STEPS[5].name],
+  'pictures': [STEPS[3].name, STEPS[4].name, STEPS[5].name, STEPS[6].name],
 };
 if (partName && !PARTS[partName]) { console.error('Unknown part "' + partName + '". The parts are: ' + Object.keys(PARTS).join(', ') + '.'); process.exit(2); }
 if (shard && partName !== 'every-object') { console.error('--shard goes only with --part every-object. ' + USAGE); process.exit(2); }

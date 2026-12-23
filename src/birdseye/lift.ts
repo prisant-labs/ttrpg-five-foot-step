@@ -12,8 +12,8 @@ import { state } from "./walk.js";
    north up, with the walls and objects pressed flat. It fades in over the editor's map; then the camera turns and tilts to the usual overview while
    the walls grow up from their edges and the objects pop up. Nothing is rebuilt and nothing is made: the lift sets scale.y on the level groups' own
    children (lv.rise) and places the camera, and when it ends every scale goes back to exactly 1 and the camera to main's own code, so every later frame
-   is main's. Any press, wheel or key skips to the end. Under Reduce motion it never starts. */
-export const LIFT_S = 1.2, BACK_S = 0.45, FLAT = 0.05, SINK = 0.25; // FLAT: the height walls and objects start at, as a share of their own (never 0: a matrix with no height breaks the lighting). BACK_S: the way back, the same motion played backwards. SINK: in the plan, each other level lies this far under the one before it, deeper than anything pressed flat stands
+   is main's. Any press, wheel or key skips to the end. Under Reduce motion it never starts, and switching Reduce motion on ends it. */
+export const LIFT_S = 1.2, BACK_S = 0.45, FLAT = 0.05, SINK = 0.25, FADE = 0.25; // FLAT: the height walls and objects start at, as a share of their own (never 0: a matrix with no height breaks the lighting). BACK_S: the way back, the same motion played backwards. SINK: in the plan, each other level lies this far under the one before it, deeper than anything pressed flat stands. FADE: seconds of the lift in which the 3D view fades in
 S.liftView = (() => { const m = /[?&]lift=([^&,]+),([^&,]+),([^&,]+)(&|$)/.exec(location.search), v = m ? [+m[1], +m[2], +m[3]] : null; return embedded && v && v.every(Number.isFinite) && v[2] > 0 ? { ox: v[0], oy: v[1], zoom: v[2] } : null; })(); // the editor's view: where its map's top left corner is (CSS px) and px per cell
 export let lifting: Loose = null;
 Object.defineProperty(S, "lifting", { get: () => lifting, configurable: true, enumerable: true }); // live: the old page's one variable, read by other modules as S.lifting. { t: seconds into the lift (null before its first frame is drawn), prev: the last frame's time, from: the plan pose, hold: the clock is pinned (tests), back: playing backwards to the plan }
@@ -23,27 +23,36 @@ function liftSet(sw?: Loose, sp?: Loose) { INK.sw = sw; for (const lv of S.world
 /** The other levels on show (the ones under this level when stacked, all of them side by side) lie just under this level's floor in the plan (a level
     above it, just over), one SINK further per level, and settle to their own heights as the walls grow (s from 0 to 1). Then the plan matches the
     editor, which draws the level below at the same scale as this one. The heights are put back right after each draw (unsettle),
-    so between draws, and for every line of main's code that reads them, each level stands where main put it. */
-let settled = false; // each level keeps its own height in lv.ownY while it is moved, so a frame makes no new objects
+    so between draws, and for every line of main's code that reads them, each level stands where main put it, at its own size. */
+let settled = false, drawn = 0; // each level keeps its own place in lv.own while it is moved. drawn: the time of the last frame
 function settle(s?: Loose) {
-  const cy = S.world.levels[state.level].group.position.y; settled = true;
-  for (let i = 0; i < S.world.levels.length; i++) { const lv = S.world.levels[i], k = Math.abs(i - state.level), p = lv.group.position; lv.ownY = p.y; if (k && lv.group.visible) { const y0 = cy + Math.sign(p.y - cy) * SINK * k; p.y = y0 + (p.y - y0) * s; } } // a level above starts just above, so none passes through this one
+  const cy = S.world.levels[state.level].group.position.y, f = lifting.from; settled = true;
+  for (let i = 0; i < S.world.levels.length; i++) { const lv = S.world.levels[i], k = Math.abs(i - state.level), p = lv.group.position; (lv.own ||= p.clone()).copy(p); if (k && lv.group.visible) {
+    const sink = Math.sign(p.y - cy) * SINK * k, y0 = cy + sink, grow = Math.max(0.01, 1 - (1 - s) * sink / f.d); p.y = y0 + (p.y - y0) * s; // a level above starts just above, so none passes through this one
+    p.x = f.x + (p.x - f.x) * grow; p.z = f.z + (p.z - f.z) * grow; lv.group.scale.set(grow, 1, grow); // a level further down looks smaller (36 px off at a stage corner at the closest zoom), so it is drawn larger about the camera's centre until the walls have grown (#178)
+  } }
 }
-export function unsettle() { if (settled) for (const lv of S.world.levels) lv.group.position.y = lv.ownY; settled = false; }
-export function endLift() { if (lifting && S.world) { liftSet(1, 1); scene.updateMatrixWorld(); } lifting = null; canvas.style.opacity = ""; document.documentElement.classList.remove("lift"); }
+export function unsettle(now: number) { if (settled) for (const lv of S.world.levels) { lv.group.position.copy(lv.own); lv.group.scale.set(1, 1, 1); } settled = false; drawn = now; }
+/** Ends the rise in the overview at full height. A way back ends hidden instead, because the editor already shows its map ("none" also stops a fade that is running). */
+export function endLift() { const back = lifting && lifting.back; if (lifting && S.world) { liftSet(1, 1); scene.updateMatrixWorld(); } lifting = null; canvas.style.transition = "none"; canvas.style.opacity = back ? "0" : ""; if (!back) document.documentElement.classList.remove("lift"); }
 S.endLift = endLift; // updateMatrixWorld: a press that ends the lift then picks against full heights
 export function startLift() { if (S.liftView && !FX.reduced && S.world && state.mode !== "walk") { lifting = { t: null, prev: null, from: null, hold: false, back: false }; liftSet(FLAT, FLAT); } else endLift(); }
 /** The editor is going back to its map ({ type: "gridwalk:leave", view }): the page turns see-through again and plays the lift backwards to the editor's
     plan, fading out at the end, while the editor keeps the frame on show (and out of the way of the mouse) for a moment. In Walk, under Reduce motion,
-    or without a usable view, it just turns see-through at once, so the map shows straight away. */
+    or without a usable view, it just turns see-through at once, so the map shows straight away. The editor may send the message again with a new view
+    (the wheel turned meanwhile): the way back then ends there. The browser itself runs the fade, so it finishes in time even when few frames are drawn (#178). */
 export function leaveLift(v?: Loose) {
-  const ok = v && [v.ox, v.oy, v.zoom].every(Number.isFinite) && v.zoom > 0, play = S.world && ok && !FX.reduced && state.mode !== "walk";
-  if (!play) canvas.style.opacity = "0"; else if (!lifting) canvas.style.opacity = "1"; // set before the class, whose own rule hides the canvas, so the 3D view never blinks off (a lift still playing has set it already)
+  const ok = v && [v.ox, v.oy, v.zoom].every(Number.isFinite) && v.zoom > 0, play = S.world && ok && !FX.reduced && state.mode !== "walk", again = lifting && lifting.back, t = lifting ? lifting.t || 0 : LIFT_S, st = canvas.style;
+  window.early.left = true;
+  if (!play) { st.transition = "none"; st.opacity = "0"; } else if (!lifting) st.opacity = "1"; // set before the class, whose own rule hides the canvas, so the 3D view never blinks off (a lift still playing has set it already)
   document.documentElement.classList.add("lift");
-  if (!play) return;
+  if (!play) { lifting = null; return; }
   S.liftView = { ox: v.ox, oy: v.oy, zoom: v.zoom };
-  if (lifting) { lifting.back = true; lifting.from = null; lifting.hold = false; if (lifting.t === null) lifting.t = 0; }
-  else lifting = { t: LIFT_S, prev: null, from: null, hold: false, back: true };
+  if (again) { lifting.from = null; return; }
+  lifting = { t, prev: drawn, from: null, hold: false, back: true }; // from the last frame's time: on a slow machine the message has waited for that frame
+  const k = BACK_S / LIFT_S, waited = Math.min(0.2, Math.max(0, (performance.now() - drawn) / 1000));
+  void canvas.offsetWidth; // the browser takes in the opacity above, so the fade starts from it
+  st.transition = "opacity " + Math.min(t, FADE) * k + "s linear " + (Math.max(0, t - FADE) * k - waited) + "s"; st.opacity = "0";
 }
 /** The camera straight above the editor's centre, at the editor's scale (a cell on the floor covers zoom CSS pixels), with north up. Pitch stays a hair under
     straight down because lookAt has no up direction there. The tilt is a perspective skew, not a shortening: at 0.02 radians it moved the plan's edges by about 5.8 px at the top and bottom of a 1250 by 822 stage (up to 20 px on 2500 by 1300), at any zoom. At 1e-4 radians the measured worst error is 0.05 to 0.10 px. */
@@ -55,8 +64,8 @@ function planPose() {
     Returns false once the lift is over; the caller then places the camera exactly as main does. */
 export function liftFrame(now?: Loose, tx?: Loose, ty?: Loose, tz?: Loose, dist?: Loose) {
   const L = lifting;
-  // the lift's own clock: real time between frames, at most 0.1 s a frame (the frame loop's own step stops at 0.05 s, which would stretch the lift on a slow machine)
-  if (L.t !== null && !L.hold && L.prev !== null) L.t = Math.max(0, L.t + (L.back ? -LIFT_S / BACK_S : 1) * Math.min(0.1, Math.max(0, (now - L.prev) / 1000))); // backwards it stops at the plan
+  // the lift's own clock: real time between frames, at most 0.1 s a frame (the frame loop's own step stops at 0.05 s, which would stretch the lift on a slow machine). The way back takes up to 0.25 s a frame, because the editor removes the page after 0.55 s
+  if (L.t !== null && !L.hold && L.prev !== null) L.t = Math.max(0, L.t + (L.back ? -LIFT_S / BACK_S : 1) * Math.min(L.back ? 0.25 : 0.1, Math.max(0, (now - L.prev) / 1000))); // backwards it stops at the plan
   L.prev = now;
   if (!L.from) L.from = planPose();
   if (L.t >= LIFT_S && !L.back) { endLift(); return false; }
@@ -67,7 +76,7 @@ export function liftFrame(now?: Loose, tx?: Loose, ty?: Loose, tz?: Loose, dist?
   const sw = easeOut(ramp(0.2, 0.85, t));
   liftSet(FLAT + (1 - FLAT) * sw, FLAT + (1 - FLAT) * popOut(ramp(0.45, 1.05, t)));
   settle(sw);
-  canvas.style.opacity = L.t === null ? "0" : String(ramp(0, 0.25, t));
+  if (!L.back) canvas.style.opacity = L.t === null ? "0" : String(ramp(0, FADE, t));
   return true;
 }
 for (const type of ["pointerdown", "wheel", "keydown"]) window.addEventListener(type, () => { if (lifting && !lifting.back) endLift(); }, true);

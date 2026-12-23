@@ -2,12 +2,12 @@
 // Part of the Bird's-eye page (src/birdseye/). Lifted from the one-script page prototypes/spike3d/index.html in R1.8 BE1; its code is the same apart from the import and export lines, the shared context S and the lines that S replaces.
 import * as THREE from "three";
 import { S } from "./context.js";
-import { $, embedded, handSnapshot } from "./page.js";
+import { $, embedded, handSnapshot, toMap } from "./page.js";
 import { LIGHTS } from "./data.js";
 import { LIGHT_UNITS, POOL, SHADOW, TUNE, applyTune, renderer, sceneCalls } from "./renderer.js";
 import { FX, MOTION } from "./materials.js";
 import { PROPS, kit } from "./models.js";
-import { FLOATING, setFX, syncFX } from "./effects.js";
+import { FLOATING, setFX, setReduced } from "./effects.js";
 import { INK, PARCHMENT, inkDraw, inkOn, inkPair } from "./ink.js";
 import { BASE_TOP, TILT_CAP, creatureInfo, loadPictures, readCreatures, standNow } from "./standees.js";
 import { loadMap } from "./build.js";
@@ -18,6 +18,7 @@ import { LIFT_S, endLift, leaveLift, lifting, startLift } from "./lift.js";
 import { flight, fly, stopFlight } from "./fly.js";
 import { buildMs, captureCalls, lookMs, miniature, photoReason, photoWorld, readPlayer, takePhoto } from "./photo.js";
 import { fps, frame } from "./frame.js";
+import { takeKeys } from "./input.js";
 import { POSTFX, setPostfx } from "./postfx.js";
 
 /* ---------------- loading ---------------- */
@@ -25,11 +26,11 @@ function accept(data?: Loose, source?: Loose, creatures?: Loose) {
   if (!data || !Array.isArray(data.levels) || !data.levels.length || !Array.isArray(data.levels[0].cells)) { need("That file is not a Five Foot Step map", "Expected the JSON the editor saves: an object with a levels array. " + (source || "")); return; }
   try { loadMap(data, creatures); } catch (e: Loose) { need("Could not build that map", e.message); }
 }
-function need(title?: Loose, text?: Loose) { endLift(); $("card").hidden = false; $("cardTitle").textContent = title; $("cardText").textContent = text; }
-function loadSample(id?: Loose) { fetch("maps/" + id + ".json").then((r) => { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); }).then((d) => accept(d)).catch(() => need("Load a map", "The built-in samples could not be fetched here. Save a map from the Five Foot Step editor and load the JSON file.")); }
+function need(title?: Loose, text?: Loose) { window.early.keydown = null; endLift(); $("card").hidden = false; $("cardTitle").textContent = title; $("cardText").textContent = text; }
+function loadSample(id?: Loose) { fetch("maps/" + id + ".json").then((r) => { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); }).then((d) => { accept(d); takeKeys(); }).catch(() => need("Load a map", "The built-in samples could not be fetched here. Save a map from the Five Foot Step editor and load the JSON file.")); }
 $("selMap").onchange = (ev: Loose) => { if (ev.target.value) loadSample(ev.target.value); ev.target.blur(); };
 // Open and drop go through the platform: the picker starts inside the click, and a drop anywhere on the window opens the map (an id the page does not have names the whole window).
-const arrived = (file?: Loose) => { let d = null; if (!("failed" in file)) { try { d = JSON.parse(file.text); } catch (e) { d = null; } } accept(d, file.name); };
+const arrived = (file?: Loose) => { let d = null; if (!("failed" in file)) { try { d = JSON.parse(file.text); } catch (e) { d = null; } } accept(d, file.name); takeKeys(); };
 $("bLoad").onclick = $("cardBtn").onclick = () => { platform.files.open().then((file) => { if (file) arrived(file); }); };
 platform.files.watchArrivals({ dropZone: "window", arrive: arrived });
 // THREE and renderer are for the browser tests: three.js is no longer a global, and their pixel probes and renderer hooks need it (e2e/birdseye-lib/no-external.cjs).
@@ -59,7 +60,7 @@ window.Spike.lift = { get on() { return !!lifting; }, get t() { return lifting ?
 // The creature standees' test hooks: info() lists the types handed over (in cells), now is the overview's lean and turn of the last frame, levels() gives each level's standee meshes and contact shadows.
 window.Spike.stand = { now: standNow, TILT_CAP, BASE_TOP, info: () => (creatureInfo ? [...creatureInfo.entries()].map(([id, e]) => ({ id, w: e.w, h: e.h, lift: e.lift, tiny: e.tiny, picture: !!e.mat })) : null), levels: () => S.world.levels.map((lv?: Loose) => (lv.stand ? { types: lv.stand.types.map((t?: Loose) => ({ id: t.info.id, im: t.im, n: t.n, xz: t.xz, info: t.info })), shadow: lv.stand.shadow, bases: lv.stand.bases } : null)) };
 window.Spike.fx = { get light() { return FX.light; }, setLight: (on?: Loose) => setFX("light", on), table: () => LIGHTS, rays: (i?: Loose) => S.world.levels[i].bake && S.world.levels[i].bake.rays(), bake: () => S.world.levels.map((lv?: Loose) => (lv.bake ? { w: lv.bake.cv.width, h: lv.bake.cv.height, drawMs: +lv.bake.ms.toFixed(2), buildMs: +lv.bake.buildMs.toFixed(2), on: lv.floorMats.some((m?: Loose) => !!m.lightMap) } : null)),
-  get shadows() { return FX.ao; }, get particles() { return FX.particles; }, get reduced() { return FX.reduced; }, setShadows: (on?: Loose) => setFX("ao", on), setParticles: (on?: Loose) => setFX("particles", on), setReduced: (on?: Loose) => { FX.reduced = !!on; if (S.world) for (const lv of S.world.levels) if (lv.parts) lv.parts.at = null; syncFX(); },
+  get shadows() { return FX.ao; }, get particles() { return FX.particles; }, get reduced() { return FX.reduced; }, setShadows: (on?: Loose) => setFX("ao", on), setParticles: (on?: Loose) => setFX("particles", on), setReduced: (on?: Loose) => setReduced(!!on),
   get clock() { return MOTION.time.value; }, // the time that water, lava and smoke are drawn at: moves every frame, or stays at STILL_TIME under Reduce motion
   lights: () => POOL.map((l) => l.intensity / LIGHT_UNITS), // the pooled torch lights' brightness this frame: they flicker with motion on and hold at the mean under Reduce motion
   floors: () => { const lv = S.world.levels[state.level]; const o: Dict = {}; for (const c of lv.group.children) if (c.userData.terrain) o[c.userData.terrain] = Object.prototype.hasOwnProperty.call(c.material, "customProgramCacheKey") ? c.material.customProgramCacheKey() : "still"; return o; }, // each floor terrain's material: "still" or "moving-<kind>"
@@ -68,7 +69,7 @@ window.Spike.fx = { get light() { return FX.light; }, setLight: (on?: Loose) => 
 window.Spike.ink = { get on() { return inkOn(); }, get sw() { return INK.sw; }, get style() { return INK.style; }, pair: () => inkPair(), get webgl2() { return renderer.capabilities.isWebGL2; }, get target() { return INK.rt ? { w: INK.rt.width, h: INK.rt.height, samples: INK.rt.samples || 0, depthType: INK.rt.depthTexture.type } : null; }, table: () => PARCHMENT, draw: inkDraw }; // test hook; draw is one whole frame, as frame() makes it
 // Inside the editor (?embed=1): let Esc in the overview hand control back. (The bar is hidden near the top, before the three.js check.)
 if (embedded) {
-  window.addEventListener("keydown", (ev) => { if (ev.key === "Escape" && state.mode !== "walk" && window.parent !== window) window.parent.postMessage({ type: "ffs-close-3d" }, location.origin); });
+  window.addEventListener("keydown", (ev) => { if (ev.key === "Escape" && state.mode !== "walk" && window.parent !== window) toMap(); });
 }
 function fromEditor() {
   if (!/[?&]from=editor(&|$)/.test(location.search)) return false;
@@ -78,10 +79,11 @@ function fromEditor() {
   if (!$("selMap").querySelector('option[value=""]')) $("selMap").prepend(new Option("From the editor", ""));
   $("selMap").value = "";
   const open = (cr?: Loose) => {
+    if (window.early.left) return; // the editor went back to its map while this page was loading (#178): it is about to be removed
     accept(data, "(from the editor)", cr);
     if (S.world && S.world.map === data) readPlayer(handoff, data);
     if (S.world && Number.isInteger(handoff.level) && handoff.level >= 0 && handoff.level < S.world.levels.length) { state.level = handoff.level; layout(); }
-    startLift(); // only a first open from the Map view carries &lift= (Refresh and New tab do not)
+    takeKeys(); startLift(); // only a first open from the Map view carries &lift= (Refresh and New tab do not)
   };
   const cr = readCreatures(handoff.creatures); // a map with creatures waits for their pictures to decode (a few milliseconds); any other map opens at once, as it always did
   if (cr) loadPictures(cr).then(() => open(cr)); else open(null);
