@@ -34,7 +34,7 @@ The product is the **phase 1 editor**. It is a static web page with no install a
 | Walk | A first-person view with doors, stairs, hazards, lighting, fog and a minimap. |
 | See in 3D | Bird's-eye, a 3D overview of the same map. It works on the website or in a copy served from your own computer, not from a saved page. |
 | Hand out | Export a PNG, with a Player copy that hides secrets. Print creatures as paper standees or a guide for copying a map onto your mat **(new in v0.6.0)**. |
-| Keep and share | Save and open JSON files, autosave in the browser, go back to earlier maps, and share a generated map as a link. |
+| Keep and share | Save and open JSON files, autosave in the browser, go back to earlier maps from Home, and share a generated map as a link. |
 
 ## Content on 2026-12-15
 
@@ -108,7 +108,7 @@ The **Pick a setting** dialog opens when the editor starts. It also opens from F
 - **Fields.** Map name, width and height in squares, and a Style dropdown. A new map is 5 to 100 squares on each side, and 30 by default.
 - **Starter layout options.** Seed, Objects (Sparse, Normal, Busy) and Hazards (None, Some, Many). They show only for a generated layout.
 - **Create map** makes a generated starter layout. **Create blank map** makes an empty grid.
-- **Or open.** "Continue" reopens the last autosave, when one exists. "Earlier maps…" shows the maps this browser keeps, when there are any. "Open a sample map…" lists the sample maps. "Load a file" opens a saved map.
+- **Or open.** "Continue" reopens the last autosave, when one exists. "Earlier maps…" opens [Home](#home), when this browser keeps any maps. "Open a sample map…" lists the sample maps. "Load a file" opens a saved map.
 
 A new map replaces the open map. The dialog says so, and says whether the open map stays in the browser. It does not ask about unsaved changes, unless the browser cannot keep them (see [Autosave](#autosave)).
 
@@ -155,7 +155,7 @@ The right part shows messages, the square under the pointer in squares and feet,
 
 | Name | Opens from | What it holds |
 |---|---|---|
-| File menu | File in the top bar | Pick a setting (new map), Open, Earlier maps (when there are any), Picture of this level (PNG), Player copy (PNG), Print creature standees, Print mat sheet (labeled Beta). |
+| File menu | File in the top bar | Pick a setting (new map), Open, Home (your maps and the sample maps as pictures), Picture of this level (PNG), Player copy (PNG), Print creature standees, Print mat sheet (labeled Beta). |
 | Map menu | The map name in the top bar | Rename map, Change setting, New map from a setting. |
 | Level menu | A right-click on a level | Rename, Move up, Move down, Duplicate, Delete level. |
 | Style menu | Style in the top bar | The four styles, each drawn in the current setting. |
@@ -568,13 +568,15 @@ A map that was just created or opened is not autosaved until you edit it.
 
 If the browser's storage is full or blocked, autosave cannot work. The editor shows a banner once, and the status bar says "Unsaved changes, autosave is not working" until it works again. Save the map to a file to keep your changes.
 
-When the browser cannot keep your map, the editor asks before anything replaces unsaved changes: New map, Open, an earlier map, a dropped file, a pasted map or a shared link. Cancel keeps your map. When storage works, New map, Open, an earlier map and a dropped file go ahead without asking, because the old map is under Earlier maps. A pasted map and a shared link always ask.
+When the browser cannot keep your map, the editor asks before anything replaces unsaved changes: New map, Open, an earlier map, a dropped file, a pasted map or a shared link. Cancel keeps your map. When storage works, New map, Open, an earlier map and a dropped file go ahead without asking, because the old map is in Home. A sample map opened from Home follows the same rule. A pasted map and a shared link always ask.
 
-### Earlier maps
+### Home
 
-The browser keeps the maps you work on, not only the last one. Choose File, "Earlier maps…", or "Earlier maps…" in the Pick a setting dialog. Both show only when there is a map to list.
+Choose File, "Home…". Home fills the window. "Earlier maps…" in the Pick a setting dialog opens it too, when there is a map to list. The editor still starts with the Pick a setting dialog.
 
-- **The list** has a picture of each map, its name, its setting and when you last changed it, newest first. A click opens the map. The map you had open is kept too.
+- **New map** opens the Pick a setting dialog. **Open a file** opens a saved map.
+- **Your maps.** The browser keeps the maps you work on, not only the last one. Each has a picture, its name, its setting and when you last changed it, newest first. A click opens the map. The map you had open is kept too. With no maps yet, one sentence says that they will appear here.
+- **Sample maps.** Each sample has a picture. A click opens it. On a wide window the samples are beside your maps. On a narrow one they are below, and a "Sample maps" button goes to them.
 - **What is kept.** Every map from your first edit. A starter layout, a map from a shared link and a pasted map are kept at once and say "Not edited". Of those, only the newest 10 stay. A blank canvas, a sample map and an opened file are not kept until you edit them.
 - **Remove** deletes a map from the browser, after a question. The open map has no Remove. The editor never removes a map you have edited unless you ask.
 - **Two tabs.** Each tab's map is kept. If you change the same map in two tabs, you get both versions.
