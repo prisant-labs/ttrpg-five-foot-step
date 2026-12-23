@@ -1024,7 +1024,9 @@ const Render2D: Render2DSelf = (() => {
       const x = d.ax, y = d.ay, n = Math.min(20, 62 - y);
       if (!front) { P.pg([x + 0.5, y - n, x + 4.5, y - n * 0.6, x + 6, y, x + 4.5, y + n * 0.6, x + 0.5, y + n, x + 2.6, y + n * 0.55, x + 3.6, y, x + 2.6, y - n * 0.55], "#8a5a2c", 0); P.box(x + 0.2, y - n, 0.9, n * 2, "#e6dfce", 0); }
     },
-    shield(P, d, front) { if (front === 1) { const r = 6.5 * d.u, x = d.ax - 1, y = d.ay - 5 * d.u; P.orb(x, y, r, mix(d.g, "#ffffff", 0.18)); P.orb(x, y, r * 0.38, "#c8ced6"); } },
+    shield(P, d, front) { // a knight's long shield with a pale cross, on the side away from the number badge, which covers the token's lower right
+      if (front === 1) { const x = 3 - d.ax, y = d.sy + 5, k = "#2f4a7a", w = "#ece6d2"; P.pg([x - 9, y + 1.5, x, y, x + 9, y + 1.5, x + 9, y + 13, x + 5, y + 20, x, y + 24, x - 5, y + 20, x - 9, y + 13], k, 2); P.box(x - 1.8, y + 2.5, 3.6, 18, w, 0); P.box(x - 7, y + 7, 14, 3.6, w, 0); }
+    },
     staff(P, d, front) { const x = -d.ax; if (!front) { P.box(x - 1.1, 9, 2.2, 55, "#8a5a2c", 0); P.orb(x, 6, 4, "#a8d8f0"); } },
     claws(P, d, front) { if (front === 1) for (const s of [-1, 1]) for (const o of [-0.5, 0, 0.5]) { const x = s * d.ax + o * d.aw, y = d.ay + d.aw * 0.4; P.pg([x - 0.9, y, x + 0.9, y, x, y + 4.5 * d.u], "#2a2420", 0); } },
     bones(P, d, front) {
