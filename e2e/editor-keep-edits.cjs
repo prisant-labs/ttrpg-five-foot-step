@@ -185,6 +185,25 @@ function watchSlot(key) {
       report('2. Leaving the field after that adds no second step', (await undos(page)) === steps);
     });
 
+    add('2c. A number that is still being typed', async () => {
+      const page = await tab(await context());
+      await create(page, 'Numbers'); await recorded(page); await page.click('#rail-levels');
+      const width = () => ev(page, () => Gridwalk.Editor.level().width), was = await width(), steps = await undos(page);
+      await page.click('#prop-level-w'); await page.keyboard.press('Control+a'); await page.keyboard.type('1');
+      await ev(page, () => window.dispatchEvent(new Event('pagehide')));
+      report('2c. A page that closes does not cut the level to a half-typed width', (await width()) === was && (await undos(page)) === steps, await width());
+      await page.keyboard.type('2'); await download(page, () => page.keyboard.press('Control+s'));
+      report('2c. Ctrl+S takes the number, as a click on Save does', (await width()) === 12 && (await undos(page)) === steps + 1, [await width(), await undos(page)]);
+      await page.keyboard.press('Tab');
+      report('2c. Leaving the field after that adds no second step', (await undos(page)) === steps + 1);
+      const text = await now(page);
+      await page.click('#prop-level-w'); await page.keyboard.press('Control+a'); await page.keyboard.type('6');
+      const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.keyboard.press('Control+o')]);
+      await chooser.setFiles({ name: 'other.json', mimeType: 'application/json', buffer: Buffer.from(text.replace('"name":"Numbers"', '"name":"Other"')) });
+      await page.waitForFunction(() => Gridwalk.Editor.state.map.name === 'Other'); await pause(500);
+      report('2c. Opening a file does not cut the map it replaces', (await stored(page)).some((m) => m.name === 'Numbers' && m.doc === text), await brief(page));
+    });
+
     add('2b. Ctrl+O while typing', async () => {
       const page = await tab(await context());
       await create(page, 'First'); await selectGoblin(page); await recorded(page);

@@ -121,7 +121,7 @@ const IO: IOSelf = (() => {
       to land, because until then the map is only on screen. In a healthy browser that is a few milliseconds. force: see flushAutosave. wanted: false once the DM
       has left the dialog the choice was made in, and then neither happens. */
   function whenSafe(go: () => void, ask: () => void, force?: boolean, wanted?: () => boolean) {
-    UI.commitField(); // Ctrl+O and a dropped file leave the keyboard in the field
+    UI.commitField(true); // Ctrl+O and a dropped file leave the keyboard in the field
     const map = Editor.state.map;
     clearTimeout(waitTimer!); waiter = null;
     const attempt = (last: boolean) => {

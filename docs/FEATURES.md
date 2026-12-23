@@ -24,7 +24,7 @@ The product is the **phase 1 editor**. It is a static web page with no install a
 
 | Area | What the editor does |
 |---|---|
-| Start a map | Pick one of the settings for a generated starter layout, or start from a blank canvas. You can also open a sample map, a saved file, the last autosave or a map you worked on before. |
+| Start a map | Pick one of the settings for a generated starter layout, or start from a blank canvas. You can also open a sample map, a saved file, the map you had open last or a map you worked on before. |
 | Draw | Nine tools: Select, Measure, Erase, Brush, Room, Wall, Door, Object and Prebuilt. Every change can be undone, up to 400 steps. |
 | Furnish | Place objects from a searchable library, and stamp prebuilt rooms and scenes that stay fully editable. |
 | Populate | Place creature tokens with a foe, ally or neutral ring and an automatic number **(new in v0.6.0)**. |
@@ -108,7 +108,7 @@ The **Pick a setting** dialog opens when the editor starts. It also opens from F
 - **Fields.** Map name, width and height in squares, and a Style dropdown. A new map is 5 to 100 squares on each side, and 30 by default.
 - **Starter layout options.** Seed, Objects (Sparse, Normal, Busy) and Hazards (None, Some, Many). They show only for a generated layout.
 - **Create map** makes a generated starter layout. **Create blank map** makes an empty grid.
-- **Or open.** "Continue" reopens the last autosave, when one exists. "Earlier maps…" opens [Home](#home), when this browser keeps any maps. "Open a sample map…" lists the sample maps. "Load a file" opens a saved map.
+- **Or open.** "Continue" reopens the map you worked on last, when this browser has one. "Earlier maps…" opens [Home](#home), when this browser keeps any maps. "Open a sample map…" lists the sample maps. "Load a file" opens a saved map.
 
 A new map replaces the open map. The dialog says so, and says whether the open map stays in the browser. It does not ask about unsaved changes, unless the browser cannot keep them (see [Autosave](#autosave)).
 
