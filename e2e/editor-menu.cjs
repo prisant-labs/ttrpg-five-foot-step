@@ -1818,13 +1818,17 @@ let viewer3d = STUB_3D;
     const before = await lt(); await page.keyboard.press('l'); await page.waitForTimeout(300); const after = await lt();
     check('after Refresh, L toggles the 3D light pools and leaves the Tactical light overlay alone', after.e === before.e && (before.v === null || after.v === !before.v), { before, after }); // v is null where this test's server has no three.js, so the page cannot answer; the overlay check still holds
     await page.keyboard.press('l'); await page.waitForTimeout(300);
-    // The keys the editor passes on, read at the frame's own message event, so this holds where the page draws no 3D (#178). Messages arrive in order, so once P is there, nothing
-    // that Alt+L or Shift+L sent is still on its way.
+    // The keys the editor passes on, read at the frame's own message event, so this holds where the page draws no 3D (#178). Messages arrive in order, so once the last key is
+    // there, nothing that an earlier key sent is still on its way.
     await G(() => { window.__sent = []; document.querySelector('.view3d iframe').contentWindow.addEventListener('message', (e) => { if (e.data && e.data.type === 'gridwalk:key') window.__sent.push(e.data.key); }); });
-    const tool = await G(() => Gridwalk.Editor.state.tool); for (const k of ['Alt+l', 'Shift+L', 'o', 'p']) await page.keyboard.press(k);
-    await page.waitForFunction(() => window.__sent.includes('p'), null, { timeout: 5000 }).catch(() => {});
+    const tool = await G(() => Gridwalk.Editor.state.tool);
+    const press = async (keys, n) => { await G(() => { window.__sent.length = 0; }); for (const k of keys) await page.keyboard.press(k); await page.waitForFunction((m) => window.__sent.length >= m, n, { timeout: 5000 }).catch(() => {}); return G(() => window.__sent.join()); };
+    const plain = await press(['Alt+l', 'Shift+L', 'l', 'l', 'l', 'l'], 4); // four times L leaves the light as it was; Alt+L or Shift+L passed on would make it five or six
+    await G(() => new Promise((r) => { const w = document.querySelector('.view3d iframe').contentWindow; w.addEventListener('message', (e) => { if (e.data === 'last') r(); }); w.postMessage('last', location.origin); }));
+    check('after Refresh, Alt+L and Shift+L send the 3D page nothing', (await G(() => window.__sent.join())) === 'l,l,l,l', plain);
+    await press(['o', 'p'], 2);
     const kept = await G(() => ({ sent: window.__sent.join(), open: !!document.querySelector('.view3d'), tool: Gridwalk.Editor.state.tool }));
-    check('after Refresh, O and P go to the 3D page and pick no tool, and Alt+L and Shift+L do nothing', kept.sent === 'o,p' && kept.open && kept.tool === tool, kept);
+    check('after Refresh, O and P go to the 3D page and pick no tool', kept.sent === 'o,p' && kept.open && kept.tool === tool, kept);
     if (kept.open) { await page.keyboard.press('o'); await page.keyboard.press('p'); } // both switches back as they were
     else { await page.click('#btnView3d'); await until3d('levels', 'side'); }
   }

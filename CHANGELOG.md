@@ -72,7 +72,7 @@ All notable changes to this project are recorded here. The format follows [Keep 
 - On a slow computer, the way back from Bird's-eye now fades into the map instead of cutting to it (#178).
 - **A Bird's-eye photo never shows an older map.** Bird's-eye keeps the map as it was when you opened it. If a door had become secret since then, a photo for your players still showed the door, both from a tab of its own and inside the editor. Now, once the map has changed or you have opened another one, Photo saves nothing. It asks you to press Refresh, or New tab for a view in its own tab.
 - Keys you press while the 3D view is loading or refreshing now work: L, O, P, Tab and Esc. Esc works from the very first moment. The others can still be missed before the view has begun to load (#178).
-- In Bird's-eye, O and P now always switch the soft shadows and the particles. Before, after a click on Refresh or on the level list, they closed the view and picked the Objects or Prebuilts tool. Alt or Shift with L, O or P does nothing there (#178).
+- In Bird's-eye, O and P now always switch the soft shadows and the particles. Before, after a click on Refresh or on the level list, they closed the view and picked the Objects or Prebuilts tool. Shift+L and Alt+L do nothing there (#178).
 - If you turn the wheel while Bird's-eye is closing, the 3D picture now moves along with the map under it (#178).
 - A level you choose while Bird's-eye is loading is now the level it opens on (#178).
 - Switching on Reduce motion while Bird's-eye is rising settles it at once. In Walk inside Bird's-eye, doors and stairs now respect Reduce motion too (#178).

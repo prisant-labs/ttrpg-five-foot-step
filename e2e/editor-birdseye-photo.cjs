@@ -13,7 +13,8 @@ async function main() {
     // The editor, /prototypes/spike3d/ (a redirect to the built /birdseye/) and every repository file come from the shared server (e2e/serve.cjs), which replaced the routed stand-in host five.test.
     await page.addInitScript(() => {
       if (parent === window) { window.__posted = []; return; }
-      addEventListener('message', e => { if(e.origin === location.origin && e.source === parent) parent.__posted.push(e.data.type); });
+      // The browser can keep the window of the empty first page for the real one, and then this script has run in it twice. Each message still counts once.
+      addEventListener('message', e => { if(e.__counted) { parent.__twice = true; return; } e.__counted = true; if(e.origin === location.origin && e.source === parent) parent.__posted.push(e.data.type); });
     });
     await E2E.openEditor(page); await page.click('#new-create');
     await page.evaluate(() => Gridwalk.Editor.setMap(Gridwalk.Generators.sample('dungeon')));
@@ -138,6 +139,7 @@ async function main() {
       await fly(frame,false);
       console.log('PASS editor bar fits at',width,'px',JSON.stringify(size));
     }
+    if (await page.evaluate(() => !!window.__twice)) console.log('NOTE: the message counter ran twice in the frame; each message was counted once');
     async function keyStops(key, label, message) {
       await page.evaluate(() => { __posted.length = 0; });
       await page.keyboard.press(key);
@@ -326,18 +328,24 @@ async function main() {
           for (let y = 2; y < 6; y++) for (let x = 1; x < 9; x++) L.cells[y][x] = Model.makeCell('stone');
           for (let y = 2; y < 6; y++) Model.setEdge(L, 5, y, 'w', { type: 'wall' });
           Model.setEdge(L, 5, 3, 'w', { type: 'door', state: 'closed', variant: 'wood' });
+          m.levels.push(Model.makeLevel({ name: 'Cellar', elevation: -15, width: 10, height: 8 })); m.levels[1].cells[3][3] = Model.makeCell('stone');
           Editor.setMap(m);
         });
         const ready = (f) => f.waitForFunction(() => window.Spike?.world, null, { timeout: 60000, polling: 100 });
         const inner = async () => { const f = await (await ep.waitForSelector('.view3d iframe')).contentFrame(); await ready(f); return f; };
         const newTab = async () => { const [tab] = await Promise.all([ctx.waitForEvent('page'), ep.click('#btnTab3d')]); await ready(tab); return tab; };
-        /** Presses Photo and gives 'saved', or the reason the view gave. It waits for whichever comes. */
+        /** Presses Photo and gives 'saved', or what the view said instead. It reads only messages written after the press, so an earlier refusal cannot answer for this one,
+            and a refusal counts only while no file has come from any page. */
+        let files = 0; ep.on('download', () => files++); ctx.on('page', (p) => p.on('download', () => files++));
         const photo = async (from, view, press) => {
           await view.waitForFunction(() => !Spike.lift.on, null, { polling: 100 });
-          const file = from.waitForEvent('download', { timeout: 60000 }).then(() => 'saved', () => 'nothing came');
+          await view.evaluate(() => { const s = document.getElementById('dioramaStatus'); window.__said = []; if (!window.__listens) { window.__listens = true; new MutationObserver(() => { if (s.textContent) window.__said.push(s.textContent); }).observe(s, { childList: true, characterData: true, subtree: true }); } });
+          const before = files, file = from.waitForEvent('download', { timeout: 60000 }).then(() => 'saved', () => 'no file came');
           await press();
-          const said = view.waitForFunction(() => Spike.photo.reason, null, { timeout: 60000, polling: 100 }).then((h) => h.jsonValue(), () => 'nothing came');
-          return Promise.race([file, said]);
+          const said = await (await view.waitForFunction(() => window.__said[0], null, { timeout: 60000, polling: 100 })).jsonValue();
+          if (said === 'Saving photo…') return file;
+          assert.equal(files, before, 'no file came with the refusal: ' + said);
+          return said;
         };
         const fromTab = (tab) => photo(tab, tab, () => tab.click('#bPhoto'));
         const fromEditor = (f) => photo(ep, f, () => ep.click('#btnPhoto3d'));
@@ -353,6 +361,12 @@ async function main() {
         view = await refresh(); await sees(tab);
         assert.equal(await fromTab(tab), 'saved', 'with no edit since, a tab of its own saves its photo, also after a Refresh in the editor');
         assert.equal(await fromEditor(view), 'saved', 'with no edit since, the view in the editor saves its photo');
+        // Another level, another layout and back: choices about the view, not changes of the map.
+        const pick = async (i) => { await ep.click('#btnLevel'); await ep.click('#levelPick [data-i="' + i + '"]'); await view.waitForFunction((n) => Spike.state.level === n, i, { polling: 100 }); };
+        await pick(1); await ep.click('#mbLevels3d [data-levels="side"]'); await view.waitForFunction(() => Spike.state.explode > 1, null, { polling: 100 });
+        await ep.click('#mbLevels3d [data-levels="stacked"]'); await view.waitForFunction(() => Spike.state.explode === 1, null, { polling: 100 });
+        assert.equal(await fromEditor(view), 'saved', 'a choice of level or layout is no change of the map'); await pick(0);
+        assert.equal(files, 3, 'three photos, three files');
         await secret(); assert.equal(await door(), 'secret'); await sees(tab); await sees(view);
         const late = { tab: await fromTab(tab), editor: await fromEditor(view) };
         console.log('Photo after the door became secret:', JSON.stringify(late));
