@@ -2,8 +2,8 @@
 // the battle maps (src/editor/earlier-maps.ts):
 // 1. Every town is kept, and not only the last one.
 // 2. A blank town, the sample or an opened file is kept from its first edit. A town that the page made itself (New town) is kept at once.
-// 3. An edited town is removed only when the game master asks. Of the made towns that nobody edited, the newest ten are kept. An older one goes when the next
-//    one is made, but never while it is open, here or in another tab. Any change counts as an edit, also another name, and also one that was taken back.
+// 3. An edited town is removed only when the game master asks. Of the made towns that nobody edited, the ten that were made or opened last are kept. Another
+//    one goes when the next one is made, but never while it is open, here or in another tab. Any change counts as an edit, also another name, and also one that was taken back.
 // 4. When two tabs change one town, both versions are kept: the store turns the later one into a copy (src/platform/kept-rule.ts).
 // 5. The only copy of a town is never given up without a word. When the browser refuses to keep it, the page says so.
 //
@@ -76,7 +76,7 @@ export function createKeeper(host: KeeperHost, hear: Hearers) {
         answered = true; town.id = r.id; town.rev = r.rev; town.kept = doc; town.marked = untouched; town.sent = null; town.stored = new Set(Object.keys(pictures))
         if (town === open) remember(town)
         // (a made town that somebody edited before is there already: this is the same one once more, and not another tab's)
-        if (made) void prune(); else if (r.copied) { const there = await towns.get(was).then((t) => !!t, () => true); if (town === open) hear.copied(there ? 'changed' : 'removed') }
+        if (made) void opened(town).then(prune); else if (r.copied) { const there = await towns.get(was).then((t) => !!t, () => true); if (town === open) hear.copied(there ? 'changed' : 'removed') }
       } catch (e) {
         answered = true; town.sent = null
         say(town, (e as { name?: unknown } | null)?.name === 'QuotaExceededError' ? 'full' : 'refused')
@@ -88,6 +88,8 @@ export function createKeeper(host: KeeperHost, hear: Hearers) {
   }
   function start(town: Open) { if (!town.running && behind(town)) town.running = save(town).finally(() => { town.running = null }) }
 
+  /** A made town that nobody edited is on the page again, also when the store had it already: it is the last one to go now. (A store that refuses only forgets that.) */
+  const opened = (town: Open) => towns.opened(town.id, host.now()).catch(() => {})
   /** Removes the made towns that are one too many. Without an answer to which towns are open, none is removed. */
   async function prune(): Promise<void> {
     const everywhere = await host.openTown.everywhere(); if (!everywhere) return
@@ -96,7 +98,7 @@ export function createKeeper(host: KeeperHost, hear: Hearers) {
   }
 
   /** Another town is on the page now. (A text that the last one left behind stays where it is.) */
-  function take(town: Open) { open = town; wanted = null; left = false; slot = host.newId(); remember(open); say(open, town.state) }
+  function take(town: Open) { open = town; wanted = null; left = false; slot = host.newId(); remember(open); say(open, town.state); if (town.untouched && town.rev !== null) void opened(town) }
   /** A town of the store, ready to be taken. Null when it is gone. */
   async function fetchKept(id: string): Promise<Found | null> {
     wanted = id; const found = await towns.get(id); if (!found) return null

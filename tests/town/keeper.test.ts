@@ -195,6 +195,14 @@ describe("towns that the page made", () => {
   it("stay for the newest ten, and an older one goes", async () => {
     const b = browser(), t = b.tab(); await look(t, 1, UNEDITED); expect(names(b)).toEqual(upTo(1, 10)); await look(t, 11, 13); expect(names(b)).toEqual(upTo(4, 13));
   });
+  it("stay when they were opened again a moment ago, in the window, from the list or by a reload", async () => {
+    const b = browser(), t = b.tab(), idOf = (n: number) => [...b.kept.values()].find((k) => k.town.name === made(n).name)!.town.id; await look(t, 1, 10);
+    await look(t, 1, 1); await look(t, 11, 11); expect(names(b)).toEqual(["Made 01", ...upTo(3, 11)]);
+    await t.keeper.openKept(idOf(3)); await look(t, 12, 12); expect(names(b)).toEqual(["Made 01", "Made 03", ...upTo(5, 12)]);
+    // the list still says when a town was made, and a town that was only looked at is still unedited and has the same revision
+    const one = [...b.kept.values()].find((k) => k.town.name === "Made 01")!.town; expect([one.untouched, one.rev, one.changedAt < one.openedAt!]).toEqual([true, 1, true]);
+    const two = b.tab({ open: idOf(5) }); await two.keeper.start(); await settle(); two.close(); await look(t, 13, 13); expect(names(b)).toEqual(["Made 01", "Made 03", "Made 05", ...upTo(7, 13)]);
+  });
   it("are never removed once somebody edited or renamed them", async () => {
     const b = browser(), t = b.tab(); await look(t, 1, 1); t.keeper.changed({ ...made(1), name: "My own name" }); await look(t, 2, 2);
     t.keeper.changed({ ...made(2), style: "ink" } as TownDocument); await look(t, 3, 30); expect(names(b)).toEqual([...upTo(2, 2), ...upTo(21, 30), "My own name"]); expect(untouched(b)).toEqual(upTo(21, 30));

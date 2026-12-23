@@ -115,7 +115,7 @@ export function openTowns(other: Other, at = 0): void {
     })
     return el
   }
-  openModal('Your towns', h('p', { text: `This browser keeps every town you change, and the newest ${UNEDITED} of those it made for you. Click one to open it. To use a town on another computer, save it to a\u00a0file.` }), grid,
+  openModal('Your towns', h('p', { text: `This browser keeps every town you change, and the ${UNEDITED} it made for you that you opened last. Click one to open it. To use a town on another computer, save it to a\u00a0file.` }), grid,
     h('div', { class: 'foot' }, button('New town…', () => { closeModal(); other.newTown() }, { id: 'listNew' }), button('Open a town file…', () => { closeModal(); other.pickFile() }, { id: 'listFile' }), h('span', { class: 'grow' }), button('Close', closeModal))).classList.add('wide-box')
   keeper.list().then((towns) => {
     if (!grid.isConnected) return

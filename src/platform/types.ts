@@ -182,6 +182,8 @@ export interface MapFiles {
 export interface KeptTownInfo extends Omit<KeptMapInfo, "settingId"> {
   /** The keys of the trace pictures that the town's text names. The pictures themselves are stored apart from the text. */
   pictures: string[];
+  /** When a town that nobody edited was last opened again. Missing when it was not. */
+  openedAt?: number;
 }
 /** A kept town with its text, in which each trace picture is a key and not the picture. The store never looks inside the text. */
 export interface KeptTown extends KeptTownInfo { doc: string }
@@ -200,10 +202,12 @@ export interface KeptTowns {
   get(id: string): Promise<{ town: KeptTown; pictures: TownPictures } | null>;
   /** One write for the text and its pictures: both are kept, or neither. A picture that is already there is not written again, and one the town no longer names is removed. */
   put(draft: KeptTownDraft, expectRev: number | null, pictures: TownPictures): Promise<KeptPutResult>;
+  /** Somebody opened this town again. Only written down for a town that nobody edited (untouched), and nothing else about it changes. */
+  opened(id: string, at: number): Promise<void>;
   /** Delete a town and its pictures for good. Resolves true when it deleted something. */
   remove(id: string): Promise<boolean>;
-  /** Of the towns that nobody has edited (untouched), keep the newest `most` and delete the older ones, but never one whose id is in `spare`. Looking and
-   *  deleting is one step, so a town that another window edits at the same moment is never deleted. Resolves with the ids of the deleted towns. */
+  /** Of the towns that nobody has edited (untouched), keep the `most` that were made or opened last and delete the others, but never one whose id is in `spare`.
+   *  Looking and deleting is one step, so a town that another window edits at the same moment is never deleted. Resolves with the ids of the deleted towns. */
   prune(most: number, spare: string[]): Promise<string[]>;
 }
 

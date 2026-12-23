@@ -13,8 +13,9 @@ const LEFTOVER = "fivefootstep.town.leftover.";
 const OPEN_TOWN = "fivefootstep.town.open";
 const OPEN_LOCK = OPEN_TOWN + ".";
 
-/** The towns that are one too many (KeptTowns.prune): untouched, older than the newest `most` of those, and not to be spared. */
-export const tooMany = (all: KeptTownInfo[], most: number, spare: string[]): string[] => all.filter((t) => t.untouched).sort(newestFirst).slice(most).map((t) => t.id).filter((id) => !spare.includes(id));
+const lastSeen = (t: KeptTownInfo) => t.openedAt ?? t.changedAt;
+/** The towns that are one too many (KeptTowns.prune): untouched, not among the `most` of those that were made or opened last, and not to be spared. */
+export const tooMany = (all: KeptTownInfo[], most: number, spare: string[]): string[] => all.filter((t) => t.untouched).sort((a, b) => lastSeen(b) - lastSeen(a)).slice(most).map((t) => t.id).filter((id) => !spare.includes(id));
 
 type Ask = <R>(request: IDBRequest<R>, then: (result: R) => void) => void;
 interface Stores { info: IDBObjectStore; docs: IDBObjectStore; pictures: IDBObjectStore; ask: Ask }
@@ -86,6 +87,7 @@ export function createWebKeptTowns(name = NAME): KeptTowns {
         for (const key of wanted) if (!there.has(key) && given[key] !== undefined) s.pictures.put(given[key], [write.id, key]);
       });
     })),
+    opened: (id, at) => run<void>("readwrite", (s) => s.ask(s.info.get(id) as IDBRequest<KeptTownInfo | undefined>, (i) => { if (i?.untouched) s.info.put({ ...i, openedAt: at }); })),
     remove: (id) => run<boolean>("readwrite", (s, done) => s.ask(s.info.getKey(id), (key) => {
       if (key !== undefined) erase(s, id);
       done(key !== undefined);

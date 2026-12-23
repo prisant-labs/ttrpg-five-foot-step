@@ -21,6 +21,7 @@ export function memoryTowns() {
       }
       return result;
     },
+    async opened(id, at) { await ready(); const k = kept.get(id); if (k?.town.untouched) k.town = { ...k.town, openedAt: at }; },
     async remove(id) { await ready(); return kept.delete(id); },
     async prune(most, spare) { await ready(); const ids = tooMany([...kept.values()].map((k) => k.town), most, spare); for (const id of ids) kept.delete(id); return ids; },
   };
@@ -58,6 +59,12 @@ export const TOWN_STORE_CHECKS: { title: string; run(towns: KeptTowns): Promise<
     { title: "prunes the oldest towns that nobody edited, and only those", expect: [["n2", "n1"], ["n5", "n4", "n3", "old"], null, "text of old", []], async run(t) {
       await t.put(draft("old", "text of old", 0), null, {}); for (let i = 1; i <= 5; i++) await t.put({ ...draft("n" + i, "new " + i, i), untouched: true }, null, {});
       return [await t.prune(3, []), (await t.list()).map((i) => i.id), await t.get("n1"), (await t.get("old"))?.town.doc, await t.prune(3, [])];
+    } },
+    { title: "prunes by when a town was opened last, and says that only of towns that nobody edited", expect: [["n2"], ["n3", "n1", "old"], 1, 1, false, null], async run(t) {
+      await t.put(draft("old", "text of old", 0), null, {}); for (let i = 1; i <= 3; i++) await t.put({ ...draft("n" + i, "new " + i, i), untouched: true }, null, {});
+      await t.opened("n1", 9); await t.opened("old", 9); await t.opened("nothing", 9);
+      const gone = await t.prune(2, []), all = await t.list(), n1 = all.find((i) => i.id === "n1");
+      return [gone, all.map((i) => i.id), n1?.changedAt, n1?.rev, all.some((i) => i.id === "old" && i.openedAt !== undefined), await t.get("nothing")];
     } },
     { title: "never prunes a town that is to be spared, or one that was edited a moment ago", expect: [["n3"], ["n1", "n4", "n2"]], async run(t) {
       for (let i = 1; i <= 4; i++) await t.put({ ...draft("n" + i, "new " + i, i), untouched: true }, null, {});
