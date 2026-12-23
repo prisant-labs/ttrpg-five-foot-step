@@ -596,7 +596,7 @@ const Raycaster: RaycasterSelf = (() => {
     return frames;
   }
   /** A texture at half size: each texel is the mean of the four it covers. A texel stays see-through unless at least two of the four are drawn, and glows when at least two glow,
-      so the holes in a gate and the glow of a fungus keep their size. */
+      so the holes in a gate keep their size and a far fungus still glows. */
   function halve(t: Tex): Tex {
     const S = Math.sqrt(t.length), h = S >> 1, out: Tex = new Uint32Array(h * h); if (t.glow) out.glow = true;
     for (let y = 0; y < h; y++) for (let x = 0; x < h; x++) {
@@ -605,7 +605,8 @@ const Raycaster: RaycasterSelf = (() => {
         const a = c >>> 24, cr = c & 255, cg = (c >> 8) & 255, cb = (c >> 16) & 255; if (a < 128) continue;
         n++; r += cr; g += cg; b += cb; if (t.glow && a === 200) { gn++; gr += cr; gg += cg; gb += cb; }
       }
-      out[y * h + x] = gn > 1 ? ((200 << 24) | ((gb / gn) << 16) | ((gg / gn) << 8) | (gr / gn)) >>> 0 : n > 1 ? ((255 << 24) | ((b / n) << 16) | ((g / n) << 8) | (r / n)) >>> 0 : 0;
+      const lit = (all: number, glow: number) => (glow + (all - glow) * 0.4) / n; // a texel half on a glow is dimmer, so far fungus does not look larger. The rest counts at 0.4, as rock in a dim cave
+      out[y * h + x] = gn > 1 ? ((200 << 24) | (lit(b, gb) << 16) | (lit(g, gg) << 8) | lit(r, gr)) >>> 0 : n > 1 ? ((255 << 24) | ((b / n) << 16) | ((g / n) << 8) | (r / n)) >>> 0 : 0;
     }
     return out;
   }
