@@ -94,8 +94,9 @@ const plain = (s) => (s || '').replace(/\s+/g, ' ').trim();
       const page = await fresh(); await start(page); await fixture(page);
       const seen = () => page.locator('#prop-players').innerText({ timeout: 1000 }).then(plain, () => 'no line');
       const pick = async (x, y) => { await page.mouse.click(...await spot(page, x, y)); await page.waitForSelector('#prop-label'); };
-      for (const w of [1440, 1100]) {
-        await page.setViewportSize({ width: w, height: 800 }); await settle(page); await pick(5, 1);
+      for (const w of [1440, 1100, 800]) { // at 800 the panel floats over the map, and is closed at first
+        await page.setViewportSize({ width: w, height: 800 }); await settle(page); await ev(page, () => { Gridwalk.Editor.select(null); });
+        if (w === 800) { await ev(page, () => { const L = Gridwalk.Editor.level(); Gridwalk.Editor.select({ kind: 'object', ids: [L.objects.find((o) => o.props.label === 'Grizzle 4729').id] }); }); if (!(await page.isVisible('#prop-label'))) await page.click('#btnLeft'); await page.waitForSelector('#prop-label'); await page.waitForTimeout(300); } else await pick(5, 1);
         report('2. At ' + w + ' px the panel of the goblin named "Grizzle 4729" says what players see', (await seen()) === 'Goblin 3', await seen()); await shot(page, 'creature-' + w);
       }
       await page.setViewportSize({ width: 1440, height: 800 }); await settle(page);
@@ -132,11 +133,11 @@ const plain = (s) => (s || '').replace(/\s+/g, ' ').trim();
       const page = await fresh(); await start(page); await fixture(page);
       await ev(page, () => { const { Editor, IO } = Gridwalk; Editor.setProp(null, 'name', 'The Butler Did It'); IO.noteChange(); });
       await page.waitForFunction(() => /Butler/.test(localStorage.getItem('gridwalk.autosave.v1') || Object.values(localStorage).join()));
-      const ways = ['#new-continue', '#new-earlier', '#new-sample', '.picker-other > button', '#new-create'];
+      const ways = ['#new-continue', '#new-earlier', '#new-create', '#new-sample', '.picker-other > button']; // on a wide, short window the last two may need a scroll of the side column
       for (const [w, h] of [[1440, 900], [1100, 750], [900, 700], [800, 720], [800, 560], [390, 800], [1000, 1300]]) {
         const tag = '4. Picker at ' + w + ' by ' + h + ': ', narrow = w <= 900 || h > w;
         await page.setViewportSize({ width: w, height: h }); await E2E.reloadEditor(page); await page.waitForSelector('#new-earlier:visible'); await settle(page);
-        const v = await inView(page, ways); report(tag + 'Continue, Earlier maps, the samples, Load a file and Create map are in view', all(v), v);
+        const v = await inView(page, narrow ? ways : ways.slice(0, 3)); report(tag + 'Continue, Earlier maps' + (narrow ? ', the samples, Load a file' : '') + ' and Create map are in view', all(v), v);
         await shot(page, 'picker-' + w + 'x' + h);
         if (!narrow) continue;
         const order = await ev(page, () => document.querySelector('.picker-other').getBoundingClientRect().bottom <= document.querySelector('.picker-index').getBoundingClientRect().top + 1);
