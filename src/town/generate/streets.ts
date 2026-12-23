@@ -1,6 +1,6 @@
 // The roads of a new town. First the road that the town's reason needs, then the green or the square, then the lanes to the places round about,
 // and last the lanes and streets that cut the ground near the middle into blocks that houses can stand round.
-import { sin, cos } from '../core/exact'
+import { sin, cos, hypot } from '../core/exact'
 import { stream, nearest, pointAt, lineLength, roundLine, evenly, tidyPoint, rad, clamp, noise2, polyCentroid, polyArea as areaOf, simplify, inPoly } from '../core/geometry'
 import type { Stream } from '../core/geometry'
 import type { CrossingChoice, Point, Road, RoadKind, Shape } from '../core/types'
@@ -154,9 +154,12 @@ export function layStreets(seed: string, c: TownChoices, land: Land, ground: Gro
     const line = ease([...lead, ...path], planned ? 5 : 6), end = onWays(line[line.length - 1]); if (end.d > 40) return null
     return lay(role, kind, width, joinTo(line, end.w.line), more.crossing)
   }
-  let mill = millSite(q, c, land, radius); let hill: Point | null = null, mine: Point | null = null
+  const siteFree = (x: number, y: number) => { const n = onWays([x, y]); if (n.d < n.w.hw + 27) return false; for (let i = -24; i <= 24; i += 8) for (let j = -24; j <= 24; j += 8) if (ground.at(x + i, y + j) & OPEN) return false; return true }
+  let mill = millSite(q, c, land, radius, siteFree); let hill: Point | null = null, mine: Point | null = null
   if (mill) { const front: Point = [mill.x + mill.nx * 27, mill.y + mill.ny * 27], end = onWays(front); if (end.d > 20 && !reach('mill', 'lane', 8, front, [go(front, [mill.nx, mill.ny], 0)])) mill = null }
   if (c.reason === 'mill' && !mill) return null
+  // the streets that come later go round the mill
+  const pastMill = (x: number, y: number, by = 30) => !mill || hypot(x - mill.x, y - mill.y) > by; if (mill) router.close((x, y) => !pastMill(x, y, 26))
   const high = (lo: number, hi: number, avoid: Point[]) => { let best = null as Point | null, bv = -1; for (let k = 0; k < 160; k++) { const x = q.range(90, W - 90), y = q.range(90, H - 90), d = gapTo([x, y], C); if (d < lo || d > hi || !land.dry(x, y, 21) || land.barred(x, y) || avoid.some((p) => gapTo(p, [x, y]) < 190) || onWays([x, y]).d < 60) continue; const v = land.height(x, y); if (v > bv) { bv = v; best = [x, y] } } return best }
   if (c.reason === 'mine') { mine = high(radius + 70, radius + 330, []); if (!mine || !reach('mine', 'lane', 11, mine)) return null }
   if (q() < pick(.35, .55, .75)) { hill = high(radius + 60, radius + 420, mine ? [mine] : []); if (hill && !reach('hill', 'path', 5, hill)) hill = null }
@@ -184,20 +187,12 @@ export function layStreets(seed: string, c: TownChoices, land: Land, ground: Gro
   // ---- blocks near the middle ---------------------------------------------------------------------------------------------
   if (planned) grid()
   blocks()
-  // a lane that came later may have taken a corner of the green, so its grass is drawn in to the verge again
-  if (middle && !middle.paved) {
-    const mid = polyCentroid(middle.ring), was = middle.ring, free = (p: Point) => { const n = onWays(p); return n.d > n.w.hw + 2.5 && !(quay && inPoly(quay.ring, ...p)) }
-    if (!evenly(was.concat([was[0]]), 3).every(free)) {
-      let pull = was; for (let k = 0; k < 24 && !evenly(pull.concat([pull[0]]), 3).every(free); k++) pull = pull.map((p, i): Point => { const a = pull[(i + pull.length - 1) % pull.length], z = pull[(i + 1) % pull.length], clear = evenly([a, p, z], 3).every(free); return clear ? p : go(mid, [p[0] - mid[0], p[1] - mid[1]], .93) })
-      pull = pull.map(tidyPoint); middle = evenly(pull.concat([pull[0]]), 3).every(free) && areaOf(pull) > 500 ? { shape: { type: 'poly', points: pull }, ring: pull, paved: false } : null
-    }
-  }
   return { ways, middle, quay, radius, mill, mine, hill, gates }
 
   /** Straight streets beside and across the main road. */
   function grid() {
     const du = pick(104, 122, 138) * q.range(.94, 1.08), dv = pick(86, 96, 104) * q.range(.95, 1.1), nu = pick(1, 1, 2), nv = pick(1, 1, 2), n: Point = [-axis[1], axis[0]], at = (i: number, j: number): Point => [C[0] + axis[0] * i * du + n[0] * j * dv, C[1] + axis[1] * i * du + n[1] * j * dv]
-    const ok = (p: Point, z: Point) => evenly([p, z], 10).every(([x, y]) => land.dry(x, y, 20) && !land.barred(x, y) && x > 45 && y > 45 && x < W - 45 && y < H - 45 && (ground.at(x, y) & OPEN) === 0) && gapTo(C, p) < radius * 1.12 && gapTo(C, z) < radius * 1.12
+    const ok = (p: Point, z: Point) => evenly([p, z], 10).every(([x, y]) => pastMill(x, y) && land.dry(x, y, 20) && !land.barred(x, y) && x > 45 && y > 45 && x < W - 45 && y < H - 45 && (ground.at(x, y) & OPEN) === 0) && gapTo(C, p) < radius * 1.12 && gapTo(C, z) < radius * 1.12
     // the streets that run beside the main road
     const runs: [number, number, number][] = []
     for (let j = -nv; j <= nv; j++) { if (!j) continue; let lo = 0, hi = 0; while (lo > -nu && ok(at(lo, j), at(lo - 1, j))) lo--; while (hi < nu && ok(at(hi, j), at(hi + 1, j))) hi++; if (hi > lo) runs.push([j, lo, hi]) }
@@ -210,7 +205,7 @@ export function layStreets(seed: string, c: TownChoices, land: Land, ground: Gro
       lay('street', c.size === 'town' && i === 0 ? 'street' : 'lane', c.size === 'town' ? (i === 0 ? 12 : 11) : 9, corners([m.x, m.y], at(i, j)))
     }
     for (const [j, lo, hi] of runs) lay('street', 'lane', c.size === 'town' ? 11 : 9, corners(at(lo, j), at(hi, j)))
-    function okFrom(p: Point, z: Point, fromMain: boolean) { return evenly([p, z], 10).every(([x, y], k) => (land.dry(x, y, 20) && !land.barred(x, y) && x > 45 && y > 45 && x < W - 45 && y < H - 45 && (middle?.paved || (ground.at(x, y) & OPEN) === 0)) || (fromMain && k === 0)) }
+    function okFrom(p: Point, z: Point, fromMain: boolean) { return evenly([p, z], 10).every(([x, y], k) => (pastMill(x, y) && land.dry(x, y, 20) && !land.barred(x, y) && x > 45 && y > 45 && x < W - 45 && y < H - 45 && (middle?.paved || (ground.at(x, y) & OPEN) === 0)) || (fromMain && k === 0)) }
   }
 
   /** Lanes through the widest ground that no road reaches yet, each from one road to another, so that there are ways round and not only ways out. */
@@ -224,7 +219,7 @@ export function layStreets(seed: string, c: TownChoices, land: Land, ground: Gro
       const { p } = spots[best]; spots[best].d = 0
       const tries: { at: Point; w: Way; d: number }[] = []; for (const w of ways) { if (w.role === 'hill') continue; for (let i = 0; i < w.line.length; i += 3) { const z = w.line[i], d = gapTo(z, p); if (d > 215 || !land.dry(...z, 21) || z[0] < 30 || z[1] < 30 || z[0] > W - 30 || z[1] > H - 30) continue; const busy = ways.reduce((n, o) => n + (gapTo(o.line[0], z) < 34 || gapTo(o.line[o.line.length - 1], z) < 34 ? 46 : 0), 0); tries.push({ at: z, w, d: d + busy }) } }
       tries.sort((x, y) => x.d - y.d || x.at[0] - y.at[0] || x.at[1] - y.at[1])
-      const clear = (from: Point, to: Point, w: Way) => { const l = evenly([from, to], 7); return l.every((r, i) => (land.dry(...r, 18) && !land.barred(...r) || i > l.length - 3) && (i > l.length - 2 || (ground.at(...r) & OPEN) === 0) && (gapTo(r, to) < 22 || onWays(r).d > 17)) && square(from, to, w) }
+      const clear = (from: Point, to: Point, w: Way) => { const l = evenly([from, to], 7); return l.every((r, i) => pastMill(...r) && (land.dry(...r, 18) && !land.barred(...r) || i > l.length - 3) && (i > l.length - 2 || (ground.at(...r) & OPEN) === 0) && (gapTo(r, to) < 22 || onWays(r).d > 17)) && square(from, to, w) }
       const square = (from: Point, to: Point, w: Way) => { const t = rad(nearest(w.line, ...to).angle), l = gapTo(from, to) || 1; return Math.abs((to[0] - from[0]) / l * -sin(t) + (to[1] - from[1]) / l * cos(t)) > .62 }
       const one = tries.find((t) => clear(p, t.at, t.w)); if (!one) continue
       const v: Point = [p[0] - one.at[0], p[1] - one.at[1]], vl = gapTo(p, one.at) || 1
@@ -237,6 +232,15 @@ export function layStreets(seed: string, c: TownChoices, land: Land, ground: Gro
     }
   }
 }
+/** The green once more, when every road lies where it will be drawn. A lane that came later, or the rounding of a join, may have taken a corner of it. So its grass
+ *  is drawn in to the verge again, or given up when too little is left. `lines` are the roads as they will be drawn, each with half its width. */
+export function trimGreen(streets: Streets, lines: { line: Point[]; hw: number }[]): void {
+  const { middle, quay } = streets; if (!middle || middle.paved) return
+  const mid = polyCentroid(middle.ring), near = lines.map((l) => ({ at: indexed(l.line), hw: l.hw })), free = (p: Point) => near.every((l) => { const n = nearestIn(l.at, p[0], p[1], l.hw + 3); return !n || n.d > l.hw + 2 }) && !(quay && inPoly(quay.ring, ...p)), whole = (r: Point[]) => evenly(r.concat([r[0]]), 3).every(free)
+  if (whole(middle.ring)) return
+  let pull = middle.ring; for (let k = 0; k < 24 && !whole(pull); k++) pull = pull.map((p, i): Point => { const a = pull[(i + pull.length - 1) % pull.length], z = pull[(i + 1) % pull.length]; return evenly([a, p, z], 3).every(free) ? p : go(mid, [p[0] - mid[0], p[1] - mid[1]], .93) })
+  pull = pull.map(tidyPoint); streets.middle = whole(pull) && areaOf(pull) > 500 ? { shape: { type: 'poly', points: pull }, ring: pull, paved: false } : null
+}
 /** The same line with its inner corners rounded, and its ends where they were. */
 const soften = (l: Point[]) => ease(l, 5, 1.2)
 /** A shape's outline with a point about every 4 feet. */
@@ -246,17 +250,17 @@ function ringOf(s: Shape): Point[] {
   return p
 }
 /** Where a mill stands: at the water, a short walk from the middle. Without running water it stands on open ground and has no wheel. */
-function millSite(q: Stream, c: TownChoices, land: Land, radius: number): Streets['mill'] {
+function millSite(q: Stream, c: TownChoices, land: Land, radius: number, free: (x: number, y: number) => boolean): Streets['mill'] {
   const must = c.reason === 'mill', on = land.river ?? land.brook, [W, H] = land.size; if (!must && (!on || q() > .7)) return null
   if (on) {
     const m = nearest(on.line, ...land.centre), long = lineLength(on.line)
     for (let k = 0; k < 40; k++) {
       const s = m.s + (q() < .5 ? -1 : 1) * q.range(must ? 90 : 130, must ? 210 : 260) * (radius / 260 + .25), p = pointAt(on.line, clamp(s, 20, long - 20)), a = rad(p.angle); let n: Point = [-sin(a), cos(a)]; if ((land.centre[0] - p.x) * n[0] + (land.centre[1] - p.y) * n[1] < 0) n = [-n[0], -n[1]]
       if (p.x < 110 || p.y < 110 || p.x > W - 110 || p.y > H - 110) continue
-      for (let out = on.hw + 14; out < on.hw + 26; out += 1) { const x = p.x + n[0] * out, y = p.y + n[1] * out; let ok = true; for (let i = -20; i <= 20 && ok; i += 5) for (const d of [-13, 13]) if (land.water.depth(x + cos(a) * i + n[0] * d, y + sin(a) * i + n[1] * d) > -1.6) ok = false; if (ok && !land.barred(x + n[0] * 27, y + n[1] * 27)) return { x, y, angle: p.angle, nx: n[0], ny: n[1], wheel: out < on.hw + 21, on: on.hw } }
+      for (let out = on.hw + 14; out < on.hw + 26; out += 1) { const x = p.x + n[0] * out, y = p.y + n[1] * out; let ok = true; for (let i = -20; i <= 20 && ok; i += 5) for (const d of [-13, 13]) if (land.water.depth(x + cos(a) * i + n[0] * d, y + sin(a) * i + n[1] * d) > -1.6) ok = false; if (ok && !land.barred(x + n[0] * 27, y + n[1] * 27) && free(x, y)) return { x, y, angle: p.angle, nx: n[0], ny: n[1], wheel: out < on.hw + 21, on: on.hw } }
     }
   }
   if (!must) return null
-  for (let k = 0; k < 60; k++) { const t = q() * Math.PI * 2, d = q.range(120, 200) * (radius / 260 + .3), x = land.centre[0] + cos(t) * d, y = land.centre[1] + sin(t) * d; if (x > 80 && y > 80 && x < W - 80 && y < H - 80 && land.dry(x, y, 21) && !land.barred(x, y)) { const n: Point = [-cos(t), -sin(t)]; return { x, y, angle: t * 180 / Math.PI + 90, nx: n[0], ny: n[1], wheel: false, on: 0 } } }
+  for (let k = 0; k < 160; k++) { const t = q() * Math.PI * 2, d = q.range(120, 200) * (radius / 260 + .3), x = land.centre[0] + cos(t) * d, y = land.centre[1] + sin(t) * d; if (x > 80 && y > 80 && x < W - 80 && y < H - 80 && land.dry(x, y, 21) && !land.barred(x, y) && free(x, y)) { const n: Point = [-cos(t), -sin(t)]; return { x, y, angle: t * 180 / Math.PI + 90, nx: n[0], ny: n[1], wheel: false, on: 0 } } }
   return null
 }

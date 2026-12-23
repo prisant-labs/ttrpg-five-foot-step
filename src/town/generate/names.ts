@@ -2,7 +2,7 @@
 import { stream } from '../core/geometry'
 import type { ReasonId, WaterId } from './options'
 
-export const TOWN_FIRST = ['Alder', 'Amber', 'Barley', 'Barrow', 'Birch', 'Bramble', 'Briar', 'Brindle', 'Cinder', 'Clover', 'Cobble', 'Cress', 'Dapple', 'Dunnock', 'Elver', 'Fallow', 'Fennel', 'Finch', 'Gannet', 'Garn', 'Gorse', 'Hazel', 'Heron', 'Hollin', 'Kestle', 'Lantern', 'Linnet', 'Mallow', 'Marl', 'Nettle', 'Oat', 'Osier', 'Otter', 'Pebble', 'Plover', 'Quill', 'Reed', 'Rowan', 'Sedge', 'Sorrel', 'Sparrow', 'Tallow', 'Tansy', 'Teasel', 'Thistle', 'Thrush', 'Umber', 'Wicker', 'Withy', 'Wren', 'Yarrow']
+export const TOWN_FIRST = ['Alder', 'Amber', 'Barley', 'Burnet', 'Birch', 'Bramble', 'Briar', 'Brindle', 'Cinder', 'Clover', 'Cobble', 'Cress', 'Dapple', 'Dunnock', 'Elver', 'Fallow', 'Fennel', 'Finch', 'Gannet', 'Garn', 'Gorse', 'Hazel', 'Heron', 'Hollin', 'Kestle', 'Lantern', 'Linnet', 'Mallow', 'Marl', 'Nettle', 'Oat', 'Osier', 'Otter', 'Pebble', 'Plover', 'Quill', 'Reed', 'Rowan', 'Sedge', 'Sorrel', 'Sparrow', 'Tallow', 'Tansy', 'Teasel', 'Thistle', 'Thrush', 'Umber', 'Wicker', 'Withy', 'Wren', 'Yarrow']
 export const TOWN_LAST = {
   crossing: ['ford', 'bridge', 'way', 'cross'], harbour: ['haven', 'quay', 'staithe', 'strand'], mine: ['delf', 'pits', 'scar', 'lode'], market: ['stow', 'market', 'fair', 'stead'], mill: ['mill', 'weir', 'race', 'grist'],
   any: ['ley', 'wick', 'ham', 'thorpe', 'den', 'combe', 'worth', 'ton'],

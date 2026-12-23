@@ -16,7 +16,7 @@ import { makeLand } from './land'
 import type { Land } from './land'
 import { makeGround, WATER } from './ground'
 import type { Ground } from './ground'
-import { layStreets } from './streets'
+import { layStreets, trimGreen } from './streets'
 import type { Streets } from './streets'
 import { buildPlots } from './plots'
 import type { Plots, Purpose } from './plots'
@@ -41,7 +41,7 @@ function grow(seed: string, c: TownChoices): TownDocument {
   const { land, ground, streets, wall, plots } = begun, { size } = land, namer = makeNamer(seed, c.reason, c.water), names: Omit<TownName, 'id'>[] = [], things = layYards(seed, c, land, ground, streets, plots)
   let { roads, net } = begun
   const farmland = layGardens(seed, c, ground, plots, net); layFields(seed, c, land, ground, streets, net, farmland)
-  if (trimLanes(streets, plots, farmland, size)) ({ roads, net } = joinRoads(streets, size))
+  if (trimLanes(streets, plots, farmland, size)) { ({ roads, net } = joinRoads(streets, size)); trimGreen(streets, net.roads) }
   const woods = layWoods(seed, c, land, ground, streets); dress(seed, c, land, ground, streets, net, plots, farmland, wall, things)
 
   const town = newTown({ name: namer.town, size }), numbered = <T extends object>(word: string, list: T[]) => list.map((o, i) => ({ id: `${word}-${(i + 1).toString(36)}`, ...o })), call = (of: string, text: string) => names.push({ text, of })
@@ -88,9 +88,10 @@ function begin(seed: string, c: TownChoices) {
   const land = makeLand(seed, c), ground = wetGround(land), streets = layStreets(seed, c, land, ground); if (!streets) return null
   if ((c.reason === 'harbour' && !streets.quay) || (c.reason === 'market' && !streets.middle?.paved)) return null
   streets.ways.forEach((w, i) => { w.road.id = 'road-' + (i + 1).toString(36) })
-  const { roads, net } = joinRoads(streets, land.size), wall = makeWall(seed, c, land, streets, net, ground); if (c.walls === 'walls' && !wall) return null
+  const { roads, net } = joinRoads(streets, land.size); trimGreen(streets, net.roads)
+  const wall = makeWall(seed, c, land, streets, net, ground); if (c.walls === 'walls' && !wall) return null
   const plots = buildPlots(seed, c, land, ground, streets, net, wall?.ring ?? null), has = (what: Purpose) => plots.built.some((o) => o.purpose === what)
-  if ((c.reason === 'mill' && !has('mill')) || (c.size !== 'hamlet' && !has('inn'))) return null
+  if ((c.reason === 'mill' && !has('mill')) || (c.size !== 'hamlet' && !(has('inn') && has('temple')))) return null
   return { land, ground, streets, roads, net, wall, plots }
 }
 /** The ground of a new land, with its water marked. */

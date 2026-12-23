@@ -5,9 +5,9 @@ import type { TownDocument } from "../../../src/town/core";
 /** Every way to fill in the choices: 3 sizes, 5 reasons, 4 waters, with and without a wall, old or planned. */
 export const EVERY: TownWishes[] = SIZES.flatMap((s) => REASONS.flatMap((r) => WATER_CHOICES.flatMap((w) => WALL_CHOICES.flatMap((k) => LAYOUTS.map((l) => ({ size: s.id, reason: r.id, water: w.id, walls: k.id, layout: l.id }))))));
 
-/** What town number i is asked to be. First every way to fill in the choices, with little and much farmland in turn; after that surprises, most of them small places, because a small place is quick to make. */
+/** What town number i is asked to be. First every way to fill in the choices, with little and much farmland in turn, shifted by one every four so that each amount meets every wall and layout; after that surprises, most of them small places, because a small place is quick to make. */
 export function wishesOf(i: number): TownWishes {
-  if (i < EVERY.length) return { ...EVERY[i], farmland: [0, 35, 70, 100][i % 4] };
+  if (i < EVERY.length) return { ...EVERY[i], farmland: [0, 35, 70, 100][(i + (i >> 2)) % 4] };
   const size: SizeId = i % 6 === 0 ? "town" : i % 6 < 3 ? "village" : "hamlet";
   return { size };
 }

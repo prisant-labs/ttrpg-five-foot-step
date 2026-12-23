@@ -99,6 +99,17 @@ describe("the names", { timeout: 120_000 }, () => {
     expect(all.filter((n) => refused.has(hash(n)))).toEqual([]);
   });
 
+  it("gives none of them to a brook, a sea, a temple, a shop, a street or a road either", () => {
+    const seen = new Set<string>();
+    for (let i = 0; i < 2500; i++) {
+      const n = makeNamer(`every-${i}`, REASONS[i % 5].id, "river");
+      for (const say of Object.values(n)) for (let k = 0; k < 2; k++) seen.add(typeof say === "function" ? say() : say);
+    }
+    expect(seen.size).toBeGreaterThan(3000);
+    // a road, a farm or a mill is named after a place or a family, so the name is also looked up without its last word
+    expect([...seen].filter((n) => refused.has(hash(n)) || refused.has(hash(n.replace(/ \S+$/, ""))))).toEqual([]);
+  });
+
   it("does not give one word to two inns, or one trade to two shops, of a town", () => {
     for (let i = 0; i < 60; i++) {
       const n = makeNamer(`names-${i}`, "market", "dry"), inns = [n.inn(), n.inn(), n.inn()].flatMap((t) => t.replace(/^The /, "").split(/ & | /)), trades = [n.shop(), n.shop(), n.shop(), n.shop()].map((t) => t.replace(/^\S+ /, ""));
@@ -109,12 +120,13 @@ describe("the names", { timeout: 120_000 }, () => {
 });
 
 describe("the time it takes", { timeout: 120_000 }, () => {
-  // A person waits for it, so it has a ceiling. The ceiling is far above what it takes (about a third of a second), because a build server can be slow and busy.
-  it("makes a small town in under four seconds", { timeout: 120_000 }, () => {
-    for (let i = 0; i < 5; i++) {
+  // A person waits for it, so it has a ceiling. The ceiling is far above what it takes (a third of a second, or two seconds at worst), because a build server can be slow and busy.
+  it("makes even the slowest small town in under ten seconds", { timeout: 120_000 }, () => {
+    // the last is the slowest of the 2,000: a mill on dry land, for which several lands are tried
+    for (const [seed, wishes] of [...[0, 1, 2, 3, 4].map((i) => [`time-${i}`, { size: "town", walls: "walls", farmland: 100 }]), ["sweep-237", { size: "town", reason: "mill", water: "dry", walls: "none", layout: "planned", farmland: 35 }]] as [string, TownWishes][]) {
       let best = Infinity;
-      for (let k = 0; k < 3; k++) { const from = performance.now(); generateTown(`time-${i}`, { size: "town", walls: "walls", farmland: 100 }); best = Math.min(best, performance.now() - from); }
-      expect(best, `time-${i}`).toBeLessThan(4000);
+      for (let k = 0; k < 3; k++) { const from = performance.now(); generateTown(seed, wishes); best = Math.min(best, performance.now() - from); }
+      expect(best, seed).toBeLessThan(10_000);
     }
   });
 });
