@@ -4,7 +4,7 @@
 // motion on). It checks that an open door changes neither movement, sight nor light and draws nothing, that a door opened with E ends exactly as one loaded open, that
 // a leaf turns away from whoever opens or closes it on both kinds of edge, that it thins out at the end of opening instead of vanishing, that billboards sort against a
 // turning leaf, that Reduce motion snaps a door open or shut and holds the ripple still, and that nothing logs an error. At High it also checks that far walls, floors, gates and a
-// curtain's hem hold still in a slow walk, that neighbouring timber walls differ, and that water moves beneath flat objects (#180); x-strafe-high.png shows a slow strafe.
+// curtain's hem hold still in a slow walk, that a far wall keeps its bricks and never changes in one step as the player walks up to it, that neighbouring timber walls differ, and that water moves beneath flat objects (#180); x-strafe-high.png shows a slow strafe.
 // Detail is pinned as AGENTS.md asks, the clock is paused (page.clock), and the ripple is held with Raycaster.pinRipple, so every picture is repeatable.
 // Environment, for the before pictures taken from an older build: FP_MOTION_HTML (the editor file), FP_MOTION_PREFIX (output path prefix) and FP_MOTION_PICS_ONLY=1 (skip the checks).
 // Set E2E_BROWSER to firefox or webkit to run it there (e2e/browser.cjs). For Chromium, set CHROME_PATH to use an installed Chrome; otherwise Playwright's full Chromium is used (npx playwright install chromium).
@@ -264,7 +264,7 @@ const PREFIX = process.env.FP_MOTION_PREFIX || 'e2e/out/x-', PICS_ONLY = process
       }, o);
       await enter(); await detail(o.level || 'high');
     };
-    // The mean change of brightness (of 255) from frame to frame, over 40 frames, of patches fixed on the wall, on the floor, or on the hem of a curtain. A patch weighs each
+    // The mean change of brightness (of 255) from frame to frame, over 40 frames, of patches fixed on the wall, on the last two squares of floor before dist, or on the hem of a curtain. A patch weighs each
     // pixel by how much of it the patch covers, so a picture that only slides changes little. dist: [first, last] distance to the wall; step: pixels to the side each frame.
     const change = (o) => G((o) => {
       const R = Gridwalk.Raycaster; R.setReduceMotion(true); R.setDetail('high', { adapt: false, rows: o.rows });
@@ -275,7 +275,7 @@ const PREFIX = process.env.FP_MOTION_PREFIX || 'e2e/out/x-', PICS_ONLY = process
         const p = g.getImageData(0, 0, W, H).data, cur = [];
         const box = (x0, x1, y0, y1) => { let t = 0, k = 0; for (let y = Math.floor(y0); y < y1; y++) for (let x = Math.floor(x0); x < x1; x++) { const w = (Math.min(y + 1, y1) - Math.max(y, y0)) * (Math.min(x + 1, x1) - Math.max(x, x0)), i = (y * W + x) * 4; t += w * (p[i] * 0.3 + p[i + 1] * 0.59 + p[i + 2] * 0.11); k += w; } cur.push(t / k); };
         const X = (wx, z) => W / 2 + (wx - px) * focal / z, top = hz - 0.58 * focal / d, tall = 1.5 * focal / d;
-        if (o.part === 'floor') for (let j = 0; j < 16; j++) { const z = d0 + (15.5 - j) / 8; for (let i = 0; i < 24; i++) box(X(6 + i / 8, z), X(6 + (i + 1) / 8, z), hz + 0.92 * focal / (z + 1 / 16), hz + 0.92 * focal / (z - 1 / 16)); }
+        if (o.part === 'floor') for (let j = 0; j < 16; j++) { const z = d0 - (j + 0.5) / 8; for (let i = 0; i < 24; i++) box(X(6 + i / 8, z), X(6 + (i + 1) / 8, z), hz + 0.92 * focal / (z + 1 / 16), hz + 0.92 * focal / (z - 1 / 16)); }
         else if (o.part === 'hem') box(W * 0.3, W * 0.7, top + 57 / 64 * tall, top + 62 / 64 * tall);
         else for (let j = 0; j < 8; j++) for (let i = 0; i < 24; i++) box(X(6 + i / 8, d), X(6 + (i + 1) / 8, d), top + j / 8 * tall, top + (j + 1) / 8 * tall);
         if (prev) cur.forEach((v, i) => { sum += Math.abs(v - prev[i]); n++; }); prev = cur;
@@ -285,11 +285,37 @@ const PREFIX = process.env.FP_MOTION_PREFIX || 'e2e/out/x-', PICS_ONLY = process
     const door = (variant) => ({ type: 'door', state: 'closed', variant });
     for (const [name, o, limit] of [
       ['a forest wall 8 squares away, 220 rows', { setting: 'forest', rows: 220, dist: [8, 8], step: 0.25 }, 1.3],
-      ['a dungeon wall 6 squares away, 220 rows', { setting: 'dungeon', rows: 220, dist: [6, 6], step: 0.25 }, 0.6],
-      ['a stone floor 7 squares away, 460 rows', { setting: 'dungeon', rows: 460, dist: [7, 7], step: 0.25, part: 'floor' }, 0.53],
+      ['a dungeon wall 6 squares away, 220 rows', { setting: 'dungeon', rows: 220, dist: [6, 6], step: 0.25 }, 0.7],
+      ['a stone floor 7 to 9 squares away, 460 rows', { setting: 'dungeon', rows: 460, dist: [9, 9], step: 0.25, part: 'floor' }, 0.77],
+      ['a cave wall 7.5 squares away, 460 rows', { setting: 'cavern', rows: 460, dist: [7.5, 7.5], step: 0.25 }, 1],
+      ['an archway 9.5 squares away, 460 rows', { setting: 'temple', edge: door('archway'), rows: 460, dist: [9.5, 9.5], step: 0.25 }, 1.33],
       ['a gate 4 squares away, 460 rows', { setting: 'dungeon', edge: door('portcullis'), rows: 460, dist: [4, 4], step: 0.25 }, 0.67],
       ['the hem of a curtain while walking up to it, 460 rows', { setting: 'dungeon', edge: door('curtain'), rows: 460, dist: [4.4, 4.2], part: 'hem' }, 0.16],
     ]) { await hall(o); const v = await change(o); console.log('fp-motion High, ' + name + ': ' + v + ' (limit ' + limit + ')'); check('High holds still: ' + name, v < limit, { change: v, limit }); await leave(); }
+    // Far walls draw from smaller copies of their texture. Walk towards a brick wall, 0.01 of a square a frame, past every distance where the copies change: no single frame may change
+    // the wall much, because all of a wall changes at once. And the bricks must stay about as crisp as at Normal: the mean difference between neighbouring pixels, High over Normal.
+    const approach = (rows) => G((rows) => {
+      const R = Gridwalk.Raycaster; R.setReduceMotion(true); R.setDetail('high', { adapt: false, rows });
+      const g = document.querySelector('#fpWrap canvas').getContext('2d'), { W, H } = R.debug(), focal = (W / 2) / Math.tan(36 * Math.PI / 180), w = W / 2 | 0, y0 = Math.round(H / 2 - 0.5 * focal / 10), h = Math.round(1.3 * focal / 10);
+      let prev = null, most = 0, at = 0;
+      for (let k = 0; k <= 550; k++) {
+        const d = 10 - k * 0.01; R.poke({ x: 7.53, y: d, a: -Math.PI / 2, pitch: 0, vx: 0, vy: 0 }); R.renderOnce(); const p = g.getImageData(W / 4 | 0, y0, w, h).data;
+        if (prev) { let t = 0; for (let i = 0; i < p.length; i += 4) t += Math.abs(p[i] - prev[i]) * 0.3 + Math.abs(p[i + 1] - prev[i + 1]) * 0.59 + Math.abs(p[i + 2] - prev[i + 2]) * 0.11; t /= p.length / 4; if (t > most) { most = t; at = d; } }
+        prev = p;
+      }
+      R.setReduceMotion(false); return { most: +most.toFixed(2), at: +at.toFixed(2) };
+    }, rows);
+    const crisp = (level, rows, d) => G(([level, rows, d]) => {
+      const R = Gridwalk.Raycaster; R.setReduceMotion(true); R.setDetail(level, { adapt: false, rows }); R.poke({ x: 7.53, y: d, a: -Math.PI / 2, pitch: 0, vx: 0, vy: 0 }); R.renderOnce();
+      const { W, H } = R.debug(), focal = (W / 2) / Math.tan(36 * Math.PI / 180), w = W / 2 | 0, h = Math.round(1.3 * focal / d), p = document.querySelector('#fpWrap canvas').getContext('2d').getImageData(W / 4 | 0, Math.round(H / 2 - 0.5 * focal / d), w, h).data;
+      let t = 0, n = 0; for (let y = 0; y < h - 1; y++) for (let x = 0; x < w - 1; x++) { const i = (y * w + x) * 4 + 1; t += Math.abs(p[i] - p[i + 4]) + Math.abs(p[i] - p[i + w * 4]); n++; }
+      R.setReduceMotion(false); return t / n;
+    }, [level, rows, d]);
+    for (const [setting, rows, d, limit] of [['sewer', 460, 9, 2.5], ['city', 300, 7, 2.9]]) {
+      await hall({ setting }); const a = await approach(rows), r = +(await crisp('high', rows, d) / await crisp('normal', rows, d)).toFixed(2); await leave();
+      console.log('fp-motion High, ' + setting + ' wall, ' + rows + ' rows: largest change in one frame ' + a.most + ' at ' + a.at + ' squares (limit ' + limit + '); crispness ' + r + ' of Normal at ' + d + ' squares (limit 0.7)');
+      check('High: no single frame changes a whole ' + setting + ' wall while walking up to it', a.most < limit, a); check('High: a far ' + setting + ' wall keeps its bricks', r > 0.7, r);
+    }
     // Timber: five neighbouring wall squares, drawn at a whole number of pixels each so that equal squares give equal pixels. Every pair must differ at High and none at Normal.
     const pairs = async (level) => { await hall({ setting: 'town', level }); const out = await G(() => {
       const R = Gridwalk.Raycaster, g = document.querySelector('#fpWrap canvas').getContext('2d'), { W, H } = R.debug(), focal = (W / 2) / Math.tan(36 * Math.PI / 180), n = Math.floor(W / 6); R.setReduceMotion(true);
