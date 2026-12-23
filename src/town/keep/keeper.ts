@@ -66,7 +66,8 @@ export function createKeeper(host: KeeperHost, hear: Hearers) {
         const r = await towns.put({ id: town.id, name: doc.name, changedAt: host.now(), untouched: false, doc: text, pictures: Object.keys(pictures) }, town.rev, pictures)
         const was = town.id
         answered = true; town.id = r.id; town.rev = r.rev; town.kept = doc; town.sent = null; town.stored = new Set(Object.keys(pictures))
-        if (town === open) { remember(town); if (r.copied) void towns.get(was).then((t) => hear.copied(t ? 'changed' : 'removed'), () => hear.copied('changed')) }
+        if (town === open) remember(town)
+        if (r.copied) { const there = await towns.get(was).then((t) => !!t, () => true); if (town === open) hear.copied(there ? 'changed' : 'removed') }
       } catch (e) {
         answered = true; town.sent = null
         say(town, (e as { name?: unknown } | null)?.name === 'QuotaExceededError' ? 'full' : 'refused')

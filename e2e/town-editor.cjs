@@ -486,7 +486,7 @@ async function mishaps() {
     for (const [name, odd] of [['Wrapped', src.slice(0, 90) + '\n' + src.slice(90)], ['Quoted', src.slice(0, 90) + '"' + src.slice(90)], ['Slashed', src.slice(0, 90) + '\\' + src.slice(90)]]) {
       await open(page, JSON.stringify({ ...d, name, traces: [{ ...d.traces[0], src: odd }] }), name); await tool('3'); await click(300, 300); await kept(page); const before = await fileOf(page); await page.reload(); await ready(page); ok('a town with an odd picture opens again: ' + name, (await fileOf(page)) === before, await townName(page))
     }
-    errors.splice(told, Infinity, ...errors.slice(told).filter((e) => !/ERR_INVALID_URL/.test(e)))      // the browser's own word about a picture that it cannot draw
+    errors.splice(told, Infinity, ...errors.slice(told).filter((e) => !/ERR_INVALID_URL|Data URL decoding failed/.test(e)))      // the browser's own word about a picture that it cannot draw
   })
   await part('a town that cannot be read', async (ctx, page) => {
     await blank(page, 'Aldermere'); await page.evaluate(() => new Promise((done) => { const r = indexedDB.open('fivefootstep-kept-towns'); r.onsuccess = () => { const t = r.result.transaction('docs', 'readwrite'), s = t.objectStore('docs'); s.getAllKeys().onsuccess = (e) => s.put('{"broken', e.target.result[0]); t.oncomplete = () => { r.result.close(); done() } } }))
