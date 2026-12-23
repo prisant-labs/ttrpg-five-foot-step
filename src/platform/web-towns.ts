@@ -112,14 +112,18 @@ export const webLeftovers: LeftoverSlots = {
 };
 
 /** What a page writes down when it goes, beside the lock below: a page that is loaded again has no lock until its script runs, and its town must still be
- *  there then. Nobody can know whether a page that goes will come back, so this counts for a day. It costs one more kept town for each tab that was closed. */
+ *  there then. Nobody can know whether a page that goes will come back, so this counts for a day. It costs one more kept town for each tab that was closed.
+ *  Each tab has a note of its own, because two tabs may have the same town open. The tab remembers the name of its note over a reload. */
 const left = {
-  write(id: string) { window.localStorage.setItem(LEFT_OPEN + id, String(Date.now())); },
-  forget(id: string) { try { window.localStorage.removeItem(LEFT_OPEN + id); } catch (e) { /* no storage, and so nothing to forget */ } },
+  write(id: string) {
+    left.forget(); const key = LEFT_OPEN + crypto.getRandomValues(new Uint32Array(1))[0].toString(36) + "." + id;
+    window.localStorage.setItem(key, String(Date.now())); window.sessionStorage.setItem(LEFT_OPEN, key);
+  },
+  forget() { const key = window.sessionStorage.getItem(LEFT_OPEN); if (key !== null) { window.localStorage.removeItem(key); window.sessionStorage.removeItem(LEFT_OPEN); } },
   /** The towns of the last day. What is older is thrown away. */
   list(): string[] {
     const store = window.localStorage, keys = Array.from({ length: store.length }, (_, i) => store.key(i)).filter((k): k is string => !!k && k.startsWith(LEFT_OPEN));
-    return keys.flatMap((k) => { if (Math.abs(Date.now() - Number(store.getItem(k))) < A_DAY) return [k.slice(LEFT_OPEN.length)]; store.removeItem(k); return []; });
+    return keys.flatMap((k) => { if (Math.abs(Date.now() - Number(store.getItem(k))) < A_DAY) return [k.slice(k.indexOf(".", LEFT_OPEN.length) + 1)]; store.removeItem(k); return []; });
   },
 };
 
@@ -131,20 +135,20 @@ function hold(id: string) {
   let over = false, free = () => {};
   held = { id, letGo() { over = true; free(); } };
   // shared, because two tabs may have the same town open. The lock is held until the promise is settled.
-  navigator.locks?.request(OPEN_LOCK + id, { mode: "shared" }, () => new Promise<void>((done) => { free = done; left.forget(id); if (over) done(); })).catch(() => { /* a page that may not use locks: everywhere() says so */ });
+  navigator.locks?.request(OPEN_LOCK + id, { mode: "shared" }, () => new Promise<void>((done) => {
+    free = done; if (over) done();
+    try { left.forget(); } catch (e) { /* no storage, and so no note */ }
+  })).catch(() => { /* a page that may not use locks: everywhere() says so */ });
 }
 export const webOpenTown: OpenTown = {
   read: () => window.sessionStorage.getItem(OPEN_TOWN),
-  write(text) {
-    hold(text);
-    const was = window.sessionStorage.getItem(OPEN_TOWN); if (was !== null && was !== text) left.forget(was); // this tab went on to another town
-    window.sessionStorage.setItem(OPEN_TOWN, text);
-  },
+  write(text) { hold(text); window.sessionStorage.setItem(OPEN_TOWN, text); },
   leaving: left.write,
   async everywhere() {
     try {
-      const { held: now = [], pending = [] } = await navigator.locks.query();
-      return [...left.list(), ...[...now, ...pending].flatMap(({ name }) => name?.startsWith(OPEN_LOCK) ? [name.slice(OPEN_LOCK.length)] : [])];
+      // the notes are read before and after the locks, because a page may swap one for the other at this very moment
+      const before = left.list(), { held: now = [], pending = [] } = await navigator.locks.query();
+      return [...before, ...left.list(), ...[...now, ...pending].flatMap(({ name }) => name?.startsWith(OPEN_LOCK) ? [name.slice(OPEN_LOCK.length)] : [])];
     } catch (e) { return null; }
   },
 };
