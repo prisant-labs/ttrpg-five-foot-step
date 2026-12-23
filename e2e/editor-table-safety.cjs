@@ -57,7 +57,7 @@ const plain = (s) => (s || '').replace(/\s+/g, ' ').trim();
         return [q, r.width > 0 && r.top >= Math.max(0, m.top) - 1 && r.bottom <= Math.min(innerHeight, m.bottom) + 1 && !!hit && (el.contains(hit) || hit.contains(el))];
       }));
     }, list);
-    const all = (o) => Object.values(o).every(Boolean);
+    const all = (o) => Object.values(o).every(Boolean), CONTINUE = '.picker-pair > button[title^="Continue"]';
     const checks = [], add = (name, fn) => checks.push({ name, fn });
     const start = async (page) => { await page.click('#new-create'); await closed(page); };
 
@@ -133,7 +133,7 @@ const plain = (s) => (s || '').replace(/\s+/g, ' ').trim();
       const page = await fresh(); await start(page); await fixture(page);
       await ev(page, () => { const { Editor, IO } = Gridwalk; Editor.setProp(null, 'name', 'The Butler Did It'); IO.noteChange(); });
       await page.waitForFunction(() => /Butler/.test(localStorage.getItem('gridwalk.autosave.v1') || Object.values(localStorage).join()));
-      const ways = ['#new-continue', '#new-earlier', '#new-create', '#new-sample', '.picker-other > button']; // on a wide, short window the last two may need a scroll of the side column
+      const ways = [CONTINUE, '#new-earlier', '#new-create', '#new-sample', '.picker-other > button']; // on a wide, short window the last two may need a scroll of the side column
       for (const [w, h] of [[1440, 900], [1100, 750], [900, 700], [800, 720], [800, 560], [390, 800], [1000, 1300]]) {
         const tag = '4. Picker at ' + w + ' by ' + h + ': ', narrow = w <= 900 || h > w;
         await page.setViewportSize({ width: w, height: h }); await E2E.reloadEditor(page); await page.waitForSelector('#new-earlier:visible'); await settle(page);
@@ -153,7 +153,7 @@ const plain = (s) => (s || '').replace(/\s+/g, ' ').trim();
       }
       const words = await ev(page, () => { const m = document.querySelector('.modal.picker'); return m.textContent + ' ' + [...m.querySelectorAll('[title]')].map((e) => e.title).join(' '); });
       report('4. No text of the picker says "on the right"', !/on the.right/.test(words), (/.{40}on the.right.{10}/.exec(words) || [])[0]);
-      await page.setViewportSize({ width: 800, height: 720 }); await E2E.reloadEditor(page); await page.waitForSelector('#new-continue'); await page.click('#new-continue'); await closed(page);
+      await page.setViewportSize({ width: 800, height: 720 }); await E2E.reloadEditor(page); await page.waitForSelector(CONTINUE); await page.click(CONTINUE); await closed(page);
       report('4. Continue at 800 by 720 opens the map', (await ev(page, () => Gridwalk.Editor.state.map.name)) === 'The Butler Did It');
     });
 
@@ -243,14 +243,14 @@ const plain = (s) => (s || '').replace(/\s+/g, ' ').trim();
     add('9. Every width', async () => {
       const page = await fresh(); await page.dblclick('.picker .setting-card:has(strong:text-is("Dungeon"))'); await closed(page);
       const share = async () => { await page.click('#btnShare'); await page.waitForSelector('#share-body'); };
-      const windows = [
+      const windows = [ // the picker comes first: the fixture replaces the map from code while an edit waits to be saved, and New map would then ask first
+        ['the setting picker', async () => { await page.click('#btnFile'); await page.click('#btnNew'); await page.waitForSelector('#new-create'); }, '.picker-head, .picker-other > :not(.picker-pair), .picker-make, .blank-card'],
         ['Share, a link that gives this map', share],
         ['Share, an edited map', async () => { await fixture(page); await ev(page, () => Gridwalk.Editor.setProp(null, 'seed', 'x')).catch(() => {}); await share(); }],
         ['Export PNG', () => file(page, '#btnExport', '#exp-player')], ['Export PNG, Player copy', () => file(page, '#btnExportPlayer', '#exp-player')],
         ['Print at one inch a square', () => file(page, '#btnPrintMap', '#print-preview')], ['the same, Player copy', async () => { await file(page, '#btnPrintMap', '#print-preview'); await page.check('#print-player'); }],
         ['Creature standees', () => file(page, '#btnStandees', '#sb-named')], ['Creature standees, none', async () => { await fixture(page, []); await page.click('#btnFile'); await page.click('#btnStandees'); await page.waitForSelector('.modal'); }],
         ['Mat sheet', () => file(page, '#btnMatSheet', '#mat-player')],
-        ['the setting picker', async () => { await page.click('#btnFile'); await page.click('#btnNew'); await page.waitForSelector('#new-create'); }, '.picker-head, .picker-other > :not(.picker-pair), .picker-make, .blank-card'],
       ];
       for (const [what, show, only] of windows) {
         await page.setViewportSize({ width: 1440, height: 900 }); await show();
