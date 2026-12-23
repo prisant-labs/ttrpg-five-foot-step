@@ -47,12 +47,13 @@ interface LeafSeg { ax: number; ay: number; bx: number; by: number; u0: number; 
   const SWING = [0, 0, 0, 1, 1, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0], PULL = 0.05, FADE = 0.3;
   // Water, shallows and swamp ripple: RIPPLE_N prebuilt frames of each texture (frame 0 is the plain texture), one chosen by the frame time. Ice does not ripple.
   const RIPPLE_N = 6, RIPPLE_MS = 190, RIPPLE_IDS = ["water", "shallows", "swamp"];
-  // At High a texture has more texels than a far wall or floor has pixels, and picking one texel per pixel then makes it sparkle as the player moves. farStep() says which
-  // smaller copy to draw from (0 the texture itself, 1 half size, 2 quarter size) for r, the texels that one pixel covers.
-  const farStep = (r: number) => (r < FAR[0] ? 0 : r < FAR[1] ? 1 : 2), FAR = [1.3, 2.6];
+  // At High a texture has more texels than a far wall or floor has pixels, and picking one texel per pixel then makes it sparkle as the player moves. farMix() says which copies
+  // of it to draw from, for r, the texels that one pixel covers. The answer is in sixteenths: 0 is the texture itself, 16 its half-size copy, 32 its quarter-size copy, and a number
+  // between them mixes two neighbours. A copy is mixed in slowly, because a whole wall lies at one distance and would change in one step (#180).
+  const farMix = (r: number) => (r <= 1 ? 0 : r < 2 ? ((r - 1) * 16) | 0 : r < 4 ? 16 + (((r - 2) * 8) | 0) : 32);
   // Which version of a timber wall a cell takes: along is its place along the wall, across the wall's own line. No version stands beside itself.
   const CRACK_ROW = [0, 1, 2, 1, 3, 1, 0, 3, 1, 2, 1, 0, 1, 3, 2, 1], crackAt = (along: number, across: number) => CRACK_ROW[(along + 5 * across) & 15];
   const mixc = (a: string, b: string, t: number) => Render2D.mix(a, b, t);
 
 export type { Ctx, KName, Prepared, Rand, Tex, TexFn, TexSet, Anim, LeafSeg };
-export { BLOCKS, DOOR_MS, E_ARCH, E_BARRED, E_CURTAIN, E_DOUBLE, E_IRON, E_LOCKED, E_OPEN, E_PORT, E_SECRET, E_SLIT, E_STAINED, E_WALL, E_WINDOW, E_WOOD, EYE, FADE, FIRE, FLICKER, FOV, IS_DOOR, OPAQUE, PULL, RADIUS, RES, RIPPLE_IDS, RIPPLE_MS, RIPPLE_N, SWING, T, WALL_H, crackAt, farStep, mixc };
+export { BLOCKS, DOOR_MS, E_ARCH, E_BARRED, E_CURTAIN, E_DOUBLE, E_IRON, E_LOCKED, E_OPEN, E_PORT, E_SECRET, E_SLIT, E_STAINED, E_WALL, E_WINDOW, E_WOOD, EYE, FADE, FIRE, FLICKER, FOV, IS_DOOR, OPAQUE, PULL, RADIUS, RES, RIPPLE_IDS, RIPPLE_MS, RIPPLE_N, SWING, T, WALL_H, crackAt, farMix, mixc };

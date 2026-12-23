@@ -730,9 +730,8 @@ const Raycaster: RaycasterSelf = (() => {
       if (h) { // High: a narrow stone frame round the opening, wedge stones in the arch and courses in the jambs. The joints run from the opening to the frame's outer edge and stop
         // there: a line that ended in the open wall read as a crack (#180). Drawn before the cut, so the opening stays clear.
         c.save();
-        const frame = (r: number, w: number, col: string) => { c.strokeStyle = col; c.lineWidth = w; c.beginPath(); c.moveTo(32 - r, T); c.lineTo(32 - r, 26); c.arc(32, 26, r, Math.PI, 0); c.lineTo(32 + r, T); c.stroke(); };
-        frame(23.75, 2.5, "rgba(255,255,255,.1)"); frame(25.5, 1, "rgba(0,0,0,.24)");
-        c.strokeStyle = "rgba(0,0,0,.24)"; c.lineWidth = 1;
+        c.strokeStyle = "rgba(255,255,255,.1)"; c.lineWidth = 2.5; c.beginPath(); c.moveTo(8.25, T); c.lineTo(8.25, 26); c.arc(32, 26, 23.75, Math.PI, 0); c.lineTo(55.75, T); c.stroke(); // no dark line round it: that flickered as the player moved
+        c.strokeStyle = "rgba(0,0,0,.16)"; c.lineWidth = 1;
         for (let k = 1; k < 10; k++) {
           if (k === 5) continue;
           const an = Math.PI * (1 + k / 10), cs = Math.cos(an), sn = Math.sin(an);
@@ -740,7 +739,7 @@ const Raycaster: RaycasterSelf = (() => {
         }
         // The courses fall on the wall's own rows of blocks. A wall with no rows (timber, rock, trees) has a course every 8 units.
         const [kind, o] = GEN_OF[t3.wall.gen] || ["noise", {}], rows = kind === "blocks" ? o.rows || 4 : kind === "hall" ? 3 : 8;
-        c.fillStyle = "rgba(0,0,0,.24)";
+        c.fillStyle = "rgba(0,0,0,.16)";
         for (let k = 1; k < rows; k++) { const y = q2(k * T / rows - 0.5); if (y > 27) { c.fillRect(7, y, 4, 1); c.fillRect(53, y, 4, 1); } }
         c.restore();
       }
@@ -831,7 +830,7 @@ const Raycaster: RaycasterSelf = (() => {
     }
   }
   // The floor textures with a flat object stamped on them, from the last level prepared, by square and object. Opening a door prepares the level again, and stamping six
-  // ripple frames for each flat object on water every time would make the walk stutter. under is the floor it was stamped on: another floor or size is stamped afresh.
+  // ripple frames for each flat object on water every time would make the walk stutter. under is the floor it was stamped on: another floor or size is stamped afresh. exit() lets them go.
   let decalCache = new Map<string, { under: Tex; frames: Tex[] }>();
   /** Build a level with textures of TS pixels and LR light samples per square in each direction. */
   function prepareAt(L: Level, TS: number, LR: number): Prepared {
@@ -899,7 +898,7 @@ const Raycaster: RaycasterSelf = (() => {
       }
     }
     decalCache = decals;
-    if (TS > T) { // High: smaller copies of what this level draws, for far walls and floors (farStep). A texture it does not draw keeps its place in the list
+    if (TS > T) { // High: smaller copies of what this level draws, for far walls and floors (farMix). A texture it does not draw keeps its place in the list
       const used = new Set<number>([ts.ceil, ...ts.edge.filter((i) => i != null), ...(ts.cracks || []), ...v.floor]);
       v.rip = v.rip.filter((r) => used.has(r.idx)); // a floor wholly under flat objects, or a decal under another, is not drawn
       v.small = [0, 1, 2].map((q) => v.tex.map((t, i) => (used.has(i) ? shrink(t)[q] : t)));
@@ -1098,7 +1097,7 @@ const Raycaster: RaycasterSelf = (() => {
     return true;
   }
   function loadLevel(i: number) {
-    levelIndex = i; levelId = map.levels[i].id; stale = false; setLv(prepare(map.levels[i]));
+    levelIndex = i; levelId = map.levels[i].id; stale = false; ambLevel = null; setLv(prepare(map.levels[i]));
     try { miniBase = Render2D.renderToCanvas(map, map.levels[i], Math.max(3, Math.round(160 / Math.max(lv!.w, lv!.h))), { labels: false, showLight: false }); } catch (e) { miniBase = null; }
   }
   /** The editor's History listener passes every applied op here while walking. An op that can change what the walked level looks like
@@ -1340,6 +1339,7 @@ const Raycaster: RaycasterSelf = (() => {
     window.removeEventListener("keydown", kd, true); window.removeEventListener("keyup", ku, true);
     if (document.pointerLockElement === cv) { locked = false; try { document.exitPointerLock(); } catch (e) { /* ignore */ } }
     locked = false; wrap!.hidden = true; ambQuiet();
+    setLv(null); ambLevel = null; decalCache.clear(); texSets.clear(); // the pictures of a level are many megabytes: the next walk makes its own
     const i = map.levels.findIndex((l) => l.id === levelId); // the walked level may have moved or gone: never hand the editor a stale index
     Editor.leaveFirstPerson(i >= 0 ? { levelIndex: i, x: P.x, y: P.y } : null);
   }

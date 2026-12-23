@@ -1,7 +1,7 @@
 import { clamp, flicker } from "../core/model";
 import { Render2D } from "./render2d";
-import { DOOR_MS, EYE, E_DOUBLE, E_OPEN, E_PORT, E_WALL, FADE, FOV, OPAQUE, PULL, RIPPLE_MS, RIPPLE_N, SWING, WALL_H, crackAt, farStep } from "./fp-shared";
-import type { Anim, Ctx, LeafSeg, Prepared } from "./fp-shared";
+import { DOOR_MS, EYE, E_ARCH, E_DOUBLE, E_OPEN, E_PORT, E_WALL, FADE, FOV, OPAQUE, PULL, RIPPLE_MS, RIPPLE_N, SWING, T, WALL_H, crackAt, farMix } from "./fp-shared";
+import type { Anim, Ctx, LeafSeg, Prepared, Tex } from "./fp-shared";
 
 let reduceMotion = false, tNow = 0; // tNow: the time of the current frame in ms (the rAF timestamp); flicker and door animation both read it
 const anims: Anim[] = [], animN = new Map<number, Anim>(), animW = new Map<number, Anim>(); // door animations; animN and animW index the ones on the level being drawn by edge number
@@ -56,6 +56,23 @@ function animHit(a: Anim, s: number) {
   if (s < o) return 0; // a curtain slides toward the far end; the texture moves with it
   aU = s - o; return a.code;
 }
+const col: Tex = new Uint32Array(2 * T); // out-value of mixCol()
+/** Column u of texture a (S texels wide), mixed with f sixteenths of its next smaller copy b. It is mixed before the pixels are drawn, so the drawing loop stays as fast as it is at Normal.
+    Each texel of b covers two rows of a, and d2 and d8 are its share, worked out once for both. */
+function mixCol(a: Tex, b: Tex, S: number, u: number, f: number): Tex {
+  for (let v = 0, i = u, j = u >> 1; v < S; v += 2, i += 2 * S, j += S >> 1) {
+    const d = b[j] | 0, d2 = Math.imul(d & 0xff00ff, f), d8 = Math.imul(d & 0xff00, f);
+    col[v] = blend(a[i] | 0, d, d2, d8, f); col[v + 1] = blend(a[i + S] | 0, d, d2, d8, f);
+  }
+  return col;
+}
+/** Texel c with f sixteenths of texel d mixed in. A glowing or see-through texel does not mix with a plain one: the nearer copy's texel is drawn. */
+const blend = (c: number, d: number, d2: number, d8: number, f: number) => ((c ^ d) >>> 24 ? (f < 8 ? c : d)
+  : (c & 0xff000000) | ((Math.imul(c & 0xff00ff, 16 - f) + d2 >> 4) & 0xff00ff) | ((Math.imul(c & 0xff00, 16 - f) + d8 >> 4) & 0xff00));
+const ROWS = [1, 9, 5, 13, 3, 11, 7, 15]; // where two copies meet on a floor, each row draws from one of them, and the share of rows shifts with the distance
+/** Which copies a wall or door at distance t draws from (farMix). A texture is stretched over WALL_H squares of height, so a wall changes copy later than a floor does. A see-through edge
+    other than an archway stops at half size, where its bars still fall on whole texels. An archway is mostly wall and must look like the wall beside it. */
+const wallMix = (TS: number, t: number, code: number) => Math.min(farMix(TS * t / focal / WALL_H), OPAQUE[code] || code === E_ARCH ? 32 : 16);
 function render() {
   const { w, h, floor, tex, light, eN, eW } = lv!, TS = lv!.ts, LR = lv!.lr, lw = w * LR;
   applyLight(lv!); const nAnim = prepareAnims();
@@ -65,7 +82,7 @@ function render() {
   depth.fill(Infinity); leafPx = 0; leafNear = Infinity;
   let ftex = tex; // the floor textures for this frame: water-like floors take their ripple frame (frame 0 is the plain texture, so the array is left alone then)
   if (lv!.rip!.length) { const rf = rippleNow(); if (rf) { ftex = tex.slice(); for (const r of lv!.rip!) ftex[r.idx] = r.frames[rf]; } }
-  const small = lv!.small, far = small && [ftex, small[1], small[2]]; // High only: the smaller copies a far floor row, ceiling row or wall column draws from (farStep)
+  const small = lv!.small, far = small && [ftex, small[1], small[2]]; // High only: the smaller copies a far floor row, ceiling row or wall column draws from (farMix)
   if (far && ftex !== tex) for (let q = 1; q < 3; q++) { far[q] = far[q].slice(); lv!.rip!.forEach((r, n) => { far[q][r.idx] = lv!.ripSmall![q][n][rippleNow()]; }); }
   const sky = lv!.sky ? [Render2D.rgbOf(lv!.sky[0]), Render2D.rgbOf(lv!.sky[1])] : null;
   // floor and ceiling, one screen row at a time
@@ -74,7 +91,7 @@ function render() {
     if (!isFloor && sky) { const t = clamp(y / Math.max(1, horizon), 0, 1), c = 0xff000000 | ((sky[0][2] + (sky[1][2] - sky[0][2]) * t) << 16) | ((sky[0][1] + (sky[1][1] - sky[0][1]) * t) << 8) | (sky[0][0] + (sky[1][0] - sky[0][0]) * t); pix.fill(c, row, row + W); continue; }
     if (p < 1) { pix.fill(0xff000000 | (fb << 16) | (fg << 8) | fr, row, row + W); continue; }
     const dist = (isFloor ? EYE : WALL_H - EYE) * focal / p, fogK = 1 - Math.exp(-dens * dist), inv = 1 - fogK, torch = 0.75 / (1 + dist * dist * 0.22);
-    const ar = fr * fogK, ag = fg * fogK, ab = fb * fogK, q = far ? farStep(TS * dist / focal) : 0, S = TS >> q, rtex = far ? far[q] : ftex, ceil = rtex[lv!.set.ceil];
+    const ar = fr * fogK, ag = fg * fogK, ab = fb * fogK, q = far ? (farMix(TS * dist / focal) + ROWS[y & 7]) >> 4 : 0, S = TS >> q, rtex = far ? far[q] : ftex, ceil = rtex[lv!.set.ceil];
     let fx = P.x + dist * (dirX + rgtX * (0.5 - W / 2) / focal), fy = P.y + dist * (dirY + rgtY * (0.5 - W / 2) / focal);
     const sxp = dist * rgtX / focal, syp = dist * rgtY / focal;
     for (let x = 0; x < W; x++, fx += sxp, fy += syp) {
@@ -107,9 +124,9 @@ function render() {
       if (cx < 0 || cy < 0 || cx >= w || cy >= h) break;
     }
     for (let k = n - 1; k >= 0; k--) {
-      const t = Math.max(0.02, hitT[k]), code = hitC[k], q = small ? Math.min(farStep(TS * t / focal), OPAQUE[code] ? 2 : 1) : 0, S = TS >> q; // a see-through edge stops at half size, where its bars still fall on whole texels
+      const t = Math.max(0.02, hitT[k]), code = hitC[k], mix = small ? wallMix(TS, t, code) : 0, q = mix >> 4, f = mix & 15, S = TS >> q;
       let ti = lv!.set.edge[code]; if (cracks && code === E_WALL) { const r = hitS[k] ? w : w + 1, a = hitE[k] % r, b = (hitE[k] / r) | 0; ti = cracks[hitS[k] ? crackAt(a, b) : crackAt(b, a)]; } // edges are numbered r to a row
-      const tx = (small ? small[q] : tex)[ti], u = (hitU[k] * S) | 0;
+      const whole = (small ? small[q] : tex)[ti], glow = whole.glow, tx = f ? mixCol(whole, small![q + 1][ti], S, (hitU[k] * S) | 0, f) : whole, u = f ? 0 : (hitU[k] * S) | 0, sv = f ? 1 : S; // sv: texels from one row to the next
       const top = horizon - (WALL_H - EYE) * focal / t, bot = horizon + EYE * focal / t, y0 = Math.max(0, Math.ceil(top)), y1 = Math.min(H - 1, Math.floor(bot));
       const lx = P.x + rdx * (t - 0.04), ly = P.y + rdy * (t - 0.04);
       let m = amb + 0.75 / (1 + t * t * 0.22) + (lx >= 0 && ly >= 0 && lx < w && ly < h ? light[((ly * LR) | 0) * lw + ((lx * LR) | 0)] : 0);
@@ -118,9 +135,9 @@ function render() {
       const stepV = S / (bot - top), vOff = hitV[k] * S / TS; let v = (y0 - top) * stepV;
       for (let y = y0, idx = y0 * W + x; y <= y1; y++, idx += W, v += stepV) {
         let vi = (v + vOff) | 0; if (vi >= S) { if (vOff > 0) break; vi = S - 1; } // a rising portcullis has nothing below its lifted edge
-        const c = tx[vi * S + u];
+        const c = tx[vi * sv + u];
         if (c >>> 24 < 128) continue;
-        const gl = tx.glow && c >>> 24 === 200;
+        const gl = glow && c >>> 24 === 200;
         let r = (((c & 255) * (gl ? me : mr)) >> 8) + ar, g = ((((c >> 8) & 255) * (gl ? me : mg)) >> 8) + ag, b = ((((c >> 16) & 255) * (gl ? me : mb)) >> 8) + ab;
         if (r > 255) r = 255; if (g > 255) g = 255; if (b > 255) b = 255;
         pix[idx] = 0xff000000 | (b << 16) | (g << 8) | r; depth[idx] = t;
@@ -194,8 +211,8 @@ function drawLeaves(dirX: number, dirY: number, rgtX: number, rgtY: number, hori
       if (den > -1e-9 && den < 1e-9) continue;
       const t = (wx * ey - wy * ex) / den, u = (wx * rdy - wy * rdx) / den;
       if (t < NEAR || u < 0 || u >= 1) continue;
-      const q = small ? Math.min(farStep(TS * t / focal), OPAQUE[sg.code] ? 2 : 1) : 0, S = TS >> q, tx = small ? small[q][ti] : tex[ti]; // the same copy the wall pass draws this door from
-      const ui = Math.min(S - 1, Math.max(0, ((sg.u0 + (sg.u1 - sg.u0) * u) * S) | 0));
+      const mix = small ? wallMix(TS, t, sg.code) : 0, q = mix >> 4, f = mix & 15, S = TS >> q, whole = (small ? small[q] : tex)[ti], uw = Math.min(S - 1, Math.max(0, ((sg.u0 + (sg.u1 - sg.u0) * u) * S) | 0));
+      const tx = f ? mixCol(whole, small![q + 1][ti], S, uw, f) : whole, ui = f ? 0 : uw, sv = f ? 1 : S; // the same copies the wall pass draws this door from
       const top = horizon - (WALL_H - EYE) * focal / t, bot = horizon + EYE * focal / t, y0 = Math.max(0, Math.ceil(top)), y1 = Math.min(H - 1, Math.floor(bot));
       const lx = P.x + rdx * (t - 0.04), ly = P.y + rdy * (t - 0.04);
       let m = amb + 0.75 / (1 + t * t * 0.22) + (lx >= 0 && ly >= 0 && lx < w && ly < lv!.h ? light[((ly * LR) | 0) * lw + ((lx * LR) | 0)] : 0);
@@ -205,7 +222,7 @@ function drawLeaves(dirX: number, dirY: number, rgtX: number, rgtY: number, hori
       for (let y = y0, idx = y0 * W + x; y <= y1; y++, idx += W, v += stepV) {
         if (fa < 1 && fa <= BAYER[(x & 3) | ((y & 3) << 2)]) continue;
         if (depth[idx] < t) continue;
-        const c = tx[Math.min(S - 1, v | 0) * S + ui];
+        const c = tx[Math.min(S - 1, v | 0) * sv + ui];
         if (c >>> 24 < 128) continue;
         let r = (((c & 255) * mr) >> 8) + ar, g = ((((c >> 8) & 255) * mg) >> 8) + ag, b = ((((c >> 16) & 255) * mb) >> 8) + ab;
         if (r > 255) r = 255; if (g > 255) g = 255; if (b > 255) b = 255;
