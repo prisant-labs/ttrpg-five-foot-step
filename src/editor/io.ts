@@ -872,7 +872,7 @@ function onLinkArrive(raw: string) {
   // A map that was just created, loaded or restored is clean, so it was never autosaved. Write it now (the untouched start-up map is the one exception: it is blank, and writing it would replace a real earlier autosave).
   const keep = !(Editor.state.map === startupMap && !IO.isDirty());
   if (keep && IO.autosaveFailing()) { askToOpenLink(res, keep); return; } // already known, so do not promise a copy first
-  IO.whenSafe(() => { const fate = IO.openMapFate(); UI.confirmBox("Open the shared map?", "It replaces the map you have open" + (fate === "kept" ? ". Yours stays in this browser: to go back to it, choose File, then Home." : fate === "unchanged" ? ", which you have not changed." : ". Save yours to a file first if you want to keep it."), "Open it", () => openSharedLink(res, keep)); }, () => askToOpenLink(res, keep));
+  IO.whenSafe(() => { const fate = IO.openMapFate(); UI.confirmBox("Open the shared map?", "It replaces the map you have open" + (fate === "kept" ? ". Yours stays in this browser: to go back to it, choose File, then\u00a0Home." : fate === "unchanged" ? ", which you have not changed." : ". Save yours to a file first if you want to keep it."), "Open it", () => openSharedLink(res, keep)); }, () => askToOpenLink(res, keep));
 }
 let startupMap: GridMap | null = null; // the blank map start() makes when nothing else was opened or restored
 function start(saved?: SavedState): void {

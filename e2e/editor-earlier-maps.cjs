@@ -385,7 +385,7 @@ function switches(start) {
       await pause(400);
       report('12. A blank canvas, a sample and an opened file that nobody edited are not kept', (await stored(page)).length === 0, await names(page));
       await drawRoom(page); await recorded(page); await newMap(page);
-      report('12. New map opens at once, and says the map stays', (await dialog(page)).title === 'Pick a setting' && /Yours stays in this browser: to go back to it, choose File, then Home\./.test(await page.locator('.picker-warn').innerText()), await page.locator('.picker-warn').innerText());
+      report('12. New map opens at once, and says the map stays', (await dialog(page)).title === 'Pick a setting' && /Yours stays in this browser: to go back to it, choose File, then\sHome\./.test(await page.locator('.picker-warn').innerText()), await page.locator('.picker-warn').innerText());
       await page.keyboard.press('Escape');
       await ev(page, (text) => { Gridwalk.UI.focusMap(); const e = new Event('paste', { bubbles: true, cancelable: true }); Object.defineProperty(e, 'clipboardData', { value: { getData: () => text } }); document.activeElement.dispatchEvent(e); }, other.replace('From a file', 'Pasted one'));
       report('12. A pasted map asks its usual question, and says the open map stays', (await dialog(page)).title === 'Load the pasted map?' && /Yours stays in this browser/.test((await dialog(page)).text), await dialog(page));
@@ -393,7 +393,7 @@ function switches(start) {
       report('12. The pasted map is kept at once', await until(async () => (await stored(page)).some((m) => m.name === 'Pasted one' && m.untouched)), await names(page));
       await ev(page, () => { location.hash = '#' + Gridwalk.Generators.encodeLink({ settingId: 'dungeon', seed: 'linked', width: 30, height: 20, levels: 1, density: 'normal', hazards: 'normal' }); });
       await page.waitForSelector('#modalRoot h1:has-text("Open the shared map?")');
-      report('12. The share-link question says the open map stays', /Yours stays in this browser: to go back to it, choose File, then Home\./.test((await dialog(page)).text), (await dialog(page)).text);
+      report('12. The share-link question says the open map stays', /Yours stays in this browser: to go back to it, choose File, then\sHome\./.test((await dialog(page)).text), (await dialog(page)).text);
       await answer(page, 'Open it');
       report('12. The linked map is kept at once', await until(async () => (await stored(page)).filter((m) => m.untouched).length === 2), await names(page));
       report('12. No banner was shown', (await banner(page)) === '', await banner(page));
@@ -552,7 +552,7 @@ function switches(start) {
         if (blocked) await ev(page, () => sessionStorage.setItem('sw', '{"blocked":true}'));
         const url = page.url().split('#')[0]; await page.goto('about:blank'); await page.goto(url + hash); await E2E.ready(page);
         const said = await until(async () => { const t = await flash(page); return /Opened the shared map/.test(t) && t; });
-        report('20. The notice says the previous map is under Home' + say, /Your previous map is still available: choose File, then Home\./.test(said), said);
+        report('20. The notice says the previous map is under Home' + say, /Your previous map is still available: choose File, then\sHome\./.test(said), said);
         await drawRoom(page); await pause(1300);
         report('20. It is there, also after the shared map was edited' + say, (await fromMenu(page)).some((c) => c.name === 'Tonight'), await dialog(page));
       }

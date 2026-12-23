@@ -309,9 +309,10 @@ const faults = () => {
       const states = [['no maps', {}, 0], ['no maps, storage blocked', { blocked: true }, 0], ['maps', {}, 7], ['maps, storage full', { db: 'full' }, 7]];
       for (const [name, start, n] of states) {
         const page = await fresh(start);
-        if (n) { await sw(page, { db: '' }); await plant(page, n); await sw(page, start); await E2E.reloadEditor(page); await page.keyboard.press('Escape'); await page.click('#btnFile'); await page.click('#btnNew'); await create(page, 'The open map'); if (start.db) { await drawRoom(page); await until(() => ev(page, () => !!document.querySelector('.toast'))); } } else await page.keyboard.press('Escape');
+        if (n) { await sw(page, { db: '' }); await plant(page, n); await sw(page, start); await E2E.reloadEditor(page); await page.keyboard.press('Escape'); await page.click('#btnFile'); await page.click('#btnNew'); await create(page, 'The open map'); if (start.db) { await drawRoom(page); await until(() => ev(page, () => !!document.querySelector('.toast'))); await page.click('.toast'); } } else await page.keyboard.press('Escape');
         for (const [w, h] of n ? [[1440, 900], [1100, 750], [390, 844]] : []) { await page.setViewportSize({ width: w, height: h }); await home(page); await pause(900); await page.screenshot({ path: SHOTS + '/home-maps' + (start.db ? '-full' : '') + '-' + w + '.png' }); await page.keyboard.press('Escape'); }
         const windows = [['Home', () => home(page)]];
+        if (n) windows.push(['the picker, which says where the open map stays', async () => { await page.click('#btnFile'); await page.click('#btnNew'); await titled(page, start.db ? 'Go on without keeping your map?' : 'Pick a setting'); await ev(page, () => { for (const el of document.querySelectorAll('.picker-body')) el.remove(); }); }]);
         if (n && !start.db) windows.push(['Remove', async () => { await home(page); await page.click(card('Harbour district') + ' .kept-remove'); }]);
         if (start.db) windows.push(['the question', async () => { await home(page); await page.click(sample('road')); await titled(page, 'Go on without keeping your map?'); }]);
         for (const [what, show] of windows) for (const wide of [false, true]) {

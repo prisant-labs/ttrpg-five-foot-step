@@ -1324,7 +1324,7 @@ const UI: UISelf = (() => {
   /** The New map dialog's line about the open map. It may only promise what is true. */
   function replaceNote(): string {
     const fate = IO.openMapFate();
-    return "This replaces the map you have open" + (fate === "kept" ? ". Yours stays in this browser: to go back to it, choose File, then Home." : fate === "unchanged" ? ", which you have not changed." : ". Save it first if you want to keep it.");
+    return "This replaces the map you have open" + (fate === "kept" ? ". Yours stays in this browser: to go back to it, choose File, then\u00a0Home." : fate === "unchanged" ? ", which you have not changed." : ". Save it first if you want to keep it.");
   }
   function openNewMap(firstRun?: boolean, replaceAnyway?: boolean, safe?: boolean) {
     // Everything in this dialog replaces the open map. Ask before it opens, not on Create, so an answer never throws away what was typed in it.
@@ -1460,7 +1460,7 @@ const UI: UISelf = (() => {
       h("div", { class: "picker-head" },
         h("div", {},
           h("h1", { text: "Pick a setting" }),
-          h("p", { text: "Each setting brings its own floors, walls, objects and first-person look. Double-click a setting to start, or choose one and adjust the options on the right." }),
+          h("p", { text: "Each setting brings its own floors, walls, objects and first-person look. Double-click a setting to start, or choose one and adjust the options on the\u00a0right." }),
           firstRun ? null : h("p", { class: "picker-warn", text: replaceNote() }))),
       h("div", { class: "picker-body" },
         h("div", { class: "picker-main" }, index, list),
@@ -1962,7 +1962,7 @@ const UI: UISelf = (() => {
     if (data && data.gridwalkClipboard) { ev.preventDefault(); if (Editor.paste(data as ClipboardPayload)) toast("Pasted."); }
     else if (st.clipboard) { ev.preventDefault(); if (Editor.paste()) toast("Pasted."); }
     else if (data && (Array.isArray(data.levels) || data.level)) { ev.preventDefault(); const load = () => { IO.loadText(text, "the pasted JSON", "pasted"); };
-      IO.whenSafe(() => confirmBox("Load the pasted map?", "The clipboard holds a map called “" + String(data.name || "Untitled") + "”. Loading it replaces the map you have open" + ({ kept: ". Yours stays in this browser: to go back to it, choose File, then Home.", unchanged: ", which you have not changed.", lost: "." })[IO.openMapFate()], "Load it", load), () => askToReplace("The pasted map", "Load it anyway", load));
+      IO.whenSafe(() => confirmBox("Load the pasted map?", "The clipboard holds a map called “" + String(data.name || "Untitled") + "”. Loading it replaces the map you have open" + ({ kept: ". Yours stays in this browser: to go back to it, choose File, then\u00a0Home.", unchanged: ", which you have not changed.", lost: "." })[IO.openMapFate()], "Load it", load), () => askToReplace("The pasted map", "Load it anyway", load));
     }
   }
 
