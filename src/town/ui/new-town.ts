@@ -21,8 +21,10 @@ const SOME = 12
 const WIDE = 360, HIGH = 240
 interface One { made: Made; picture: HTMLCanvasElement | null }
 const chance = () => 'chance ' + [...crypto.getRandomValues(new Uint32Array(2))].map((n) => n.toString(36)).join('')
-/** What this page remembers of the window. `towns` belongs to `key`, the word and the choices; null is a seed that no town came of. */
-const mem = { wishes: noWishes(), farm: 50, word: '', chance: chance(), key: '', most: SOME, towns: [] as (One | null)[] }
+/** The towns for one word and one set of choices: the first `most`, or as many of them as are made by now. null is a seed that no town came of. */
+interface Grid { key: string; seed: string; wishes: Wishes; most: number; towns: (One | null)[] }
+/** What this page remembers of the window. The word and the choices may be ahead of the grid for a moment, while somebody types or picks. */
+const mem = { wishes: noWishes(), farm: 50, word: '', chance: chance(), grid: { key: '', seed: '', wishes: noWishes(), most: SOME, towns: [] } as Grid }
 
 // ---- the pictures on the choices ---------------------------------------------------------------------------------------
 type Spot = 'whole' | 'middle' | 'bridge' | 'quay' | 'mine' | 'square' | 'mill'
@@ -88,15 +90,18 @@ export function openNewTown(): void {
   function sayAll() { dry.hidden = !clash(mem.wishes); amount.textContent = farmWords(mem.wishes.farmland); farm.setAttribute('aria-valuetext', farmWords(mem.wishes.farmland)); farm.classList.toggle('open', mem.wishes.farmland === 'surprise') }
 
   // ---- the towns
-  const grid = h('div', { class: 'made', id: 'made' }), state = h('p', { id: 'madeState', role: 'status' }), more = button(`Show ${SOME} more`, () => { if (more.dataset.busy) return; const from = mem.most; mem.most += SOME; void fill(from) }, { id: 'madeMore', class: 'block' })
+  /** The place of the first town that the worker did not bring, or null when nothing went wrong. */
+  let missing: number | null = null
+  const grid = h('div', { class: 'made', id: 'made' }), state = h('p', { id: 'madeState', role: 'status' }), more = button(`Show ${SOME} more`, () => { if (more.dataset.busy) return; const { grid } = mem, from = missing ?? grid.most; if (missing === null) grid.most += SOME; void fill(from) }, { id: 'madeMore', class: 'block' })
   const spots = (n: number) => Array.from({ length: n }, () => h('div', { class: 'newtown wait', 'aria-hidden': 'true' }))
   /** Shows the towns for the word and the choices as they are now. */
   function show(): Promise<void> {
-    const key = JSON.stringify([tidyWord(mem.word) || mem.chance, mem.wishes]); if (key !== mem.key) Object.assign(mem, { key, most: SOME, towns: [] })
+    const seed = tidyWord(mem.word) || mem.chance, { wishes } = mem, key = JSON.stringify([seed, wishes]); if (key !== mem.grid.key) mem.grid = { key, seed, wishes, most: SOME, towns: [] }
     grid.replaceChildren(more); grid.scrollTop = 0; return fill(0)
   }
+  /** Makes the towns of the grid from this place on. It asks for the word and the choices that the grid began with, so one grid never holds the towns of two words. */
   async function fill(from: number): Promise<void> {
-    const mine = ++run, wanted = () => open && mine === run, seed = tidyWord(mem.word) || mem.chance, { wishes, towns, most } = mem, places = spots(most - from)
+    const mine = ++run, wanted = () => open && mine === run, { seed, wishes, towns, most } = mem.grid, places = spots(most - from); missing = null
     more.before(...places); state.textContent = 'Making towns…'; more.dataset.busy = '1'; more.hidden = !from && document.activeElement !== more; more.textContent = 'Making more towns…'
     for (let i = from; i < most; i++) {
       if (towns[i] === undefined) {
@@ -108,11 +113,10 @@ export function openNewTown(): void {
     }
     state.textContent = 'Click a town to open it.'; delete more.dataset.busy; more.hidden = false; more.textContent = `Show ${SOME} more`
   }
-  /** The worker did not load, or it died. What is there stays, and the rest can be asked for again. */
+  /** The worker did not load, or it died. What is there stays, and the rest can be asked for again, here or when the window opens the next time. */
   function trouble(left: HTMLElement[], from: number) {
     for (const el of left) el.remove()
-    state.textContent = 'The towns could not be made. Check that you are online.'; delete more.dataset.busy; more.hidden = false; more.textContent = 'Try again'
-    mem.most = from
+    state.textContent = 'The towns could not be made. Check that you are online.'; delete more.dataset.busy; more.hidden = false; more.textContent = 'Try again'; missing = from
   }
   function townTile(one: One) {
     const { made } = one, cv = h('canvas', { width: WIDE, height: HIGH, 'aria-hidden': 'true' }), wanted = () => open && cv.isConnected
