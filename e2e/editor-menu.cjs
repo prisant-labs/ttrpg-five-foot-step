@@ -1840,8 +1840,10 @@ let viewer3d = STUB_3D;
       document.getElementById('btnView2d').click(); window.setTimeout = later;
     });
     const box = await page.locator('#cv').boundingBox(); await page.mouse.move(box.x + 300, box.y + 300); await page.mouse.wheel(0, -200);
-    await page.waitForFunction(() => window.__left.length > 1 && window.__left.at(-1) !== window.__left[0] && window.__left.at(-1) === Gridwalk.Editor.state.view.zoom, null, { timeout: 5000 }).catch(() => {});
-    const way = await G(() => ({ told: window.__left, now: Gridwalk.Editor.state.view.zoom, held: !!window.__gone, frame: document.querySelectorAll('.view3d-out').length }));
+    // The zoom eases over several frames and each message arrives a little after its step. So this waits until the zoom has held still for ten looks, and reads both in that same look.
+    const wayNow = () => ({ told: window.__left, now: Gridwalk.Editor.state.view.zoom, held: !!window.__gone, frame: document.querySelectorAll('.view3d-out').length });
+    await G(`window.__wayNow = ${wayNow}`);
+    const way = await page.waitForFunction(() => { const v = window.__wayNow(); window.__still = v.now === window.__was ? (window.__still || 0) + 1 : 0; window.__was = v.now; return window.__still >= 10 && v.told.length > 1 && v.told.at(-1) !== v.told[0] && v.told.at(-1) === v.now && v; }, null, { timeout: 5000 }).then((h) => h.jsonValue()).catch(() => G(wayNow));
     check('a wheel turn on the way back tells the leaving 3D page where the map is now', way.held && way.frame === 1 && way.told.length > 1 && way.told.at(-1) === way.now && way.now !== way.told[0], way);
     await G(() => window.__gone()); check('and the leaving frame is gone once its time is up', (await page.locator('.view3d-out').count()) === 0);
     let go; const wait = new Promise((r) => { go = r; }), hold = async (route) => { await wait; await route.continue().catch(() => {}); };
