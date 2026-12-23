@@ -129,10 +129,10 @@ const UI: UISelf = (() => {
       comparing = false;
       const map = S().map, L = Editor.level(), before = numbered, now = publicNumbers(L);
       numbered = { map, level: L.id, seen: new Map([...now].map(([o, n]) => [o.id, { label: o.props.label, n }])) };
-      if (!before || before.map !== map || before.level !== L.id || namedPref() === "nothing") return;
+      if (!before || before.map !== map || before.level !== L.id) return;
       const moved = [...now].filter(([o, n]) => { const was = before.seen.get(o.id); return was && o.props.label.trim() && was.label === o.props.label && was.n !== n; });
       const short = (s: string) => (s.length > 24 ? s.slice(0, 23).trim() + "…" : s), said = moved.slice(0, 2).map(([o, n]) => short(o.props.label) + " as " + playersSee(o, n)), more = moved.length - said.length;
-      if (said.length) toast("Players now see " + (more ? said.join(", ") + " and " + more + " more with a new number." : said.join(" and ") + "."));
+      if (said.length && namedPref() === "number") toast("Players now see " + (more ? said.join(", ") + " and " + more + " more with a new number." : said.join(" and ") + "."));
     });
   }
   // First-person detail ("normal" or "high", absent means high) and smooth scaling ("on" or "off", absent means off): browser preferences, never map data.
