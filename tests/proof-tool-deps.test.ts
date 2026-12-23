@@ -420,7 +420,41 @@ describe("check:deps (P7) town core guard", { timeout: 30_000 }, () => {
       expect(r.out).toContain("src/town/core/plant.ts");
     });
   }
-  it("leaves document and window alone outside src/town/core/", () => {
+  // the generator (src/town/generate/) may also import the core, and keeps to the same globals
+  function withGenerator(body: string) {
+    const dir = copyFixture();
+    for (const f of ["src/editor/thing.ts", "src/town/draw/thing.ts", "src/town/core/thing.ts", "src/town/generate/thing.ts"]) put(dir, f, "export const thing = 1;\n");
+    put(dir, "src/town/generate/plant.ts", body + "\n");
+    return check(dir);
+  }
+  it("passes a generator file that imports the town core and its own folder", () => {
+    const r = withGenerator('import { thing } from "../core/thing";\nimport { thing as own } from "./thing";\nexport const x = thing + own;');
+    expect(r.out).toContain("check:deps passed");
+    expect(r.code).toBe(0);
+  });
+  for (const [what, from] of [["the drawing code", "../draw/thing"], ["src/editor/", "../../editor/thing"], ["an npm package", "three"], ["a Node module", "node:crypto"]]) {
+    it("fails on an import from src/town/generate/ of " + what + ", with rule town-generate-is-headless", () => {
+      const r = withGenerator('import * as thing from "' + from + '";\nexport const x = thing;');
+      expect(r.code).toBe(1);
+      expect(r.out).toContain("error town-generate-is-headless: src/town/generate/plant.ts");
+    });
+  }
+  for (const [name, code] of PLANTS.filter(([n]) => ["document", "fetch", "Math.random", "Date.now"].includes(n))) {
+    it("fails on " + name + " in src/town/generate/", () => {
+      const r = withGenerator(code);
+      expect(r.code).toBe(1);
+      expect(r.out).toContain("src/town/generate/plant.ts");
+    });
+  }
+  it("fails when the town core imports the generator", () => {
+    const dir = copyFixture();
+    put(dir, "src/town/generate/thing.ts", "export const thing = 1;\n");
+    put(dir, "src/town/core/plant.ts", 'export { thing } from "../generate/thing";\n');
+    const r = check(dir);
+    expect(r.code).toBe(1);
+    expect(r.out).toContain("error town-core-is-headless: src/town/core/plant.ts");
+  });
+  it("leaves document and window alone outside src/town/core/ and src/town/generate/", () => {
     const dir = copyFixture();
     put(dir, "src/town/interface.ts", "export const x = document.title + window.name;\n");
     const r = check(dir);

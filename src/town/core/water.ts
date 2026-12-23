@@ -9,6 +9,7 @@
 // The steps: (1) keep the smallest distance to any stroke; (2) close gaps narrower than 10 feet between strokes, which removes slivers and rounds the
 // corner where a stream joins a river; (3) take out what was erased, in the order it was drawn; (4) trace the outline, dropping scraps of land that
 // nobody asked for: small ones, and long thin ones that are narrower than the water beside them; (5) measure every spot's true distance to that outline, which gives smooth depth with no lines inside.
+import { hypot } from './exact'
 import { makeGrid, copyGrid, stampLine, stampFill, contours, sample, blocks, FAR } from './grid'
 import { drain, boundsOf, roundLine, evenly, signedArea, inPoly, crossAt, polyArea, lineLength, nearest, tidyLine, clickedLine, boxesTouch, growBox } from './geometry'
 import type { Grid, GridBlock } from './grid'
@@ -33,7 +34,7 @@ export function loopOf(line: Point[], width: number): Point[] | null {
   for (let i = 0; i + 2 < n && !best; i++) for (let j = n - 2; j > i + 2; j--) if (crossAt(p[i], p[i + 1], p[j], p[j + 1])) { best = [i, j + 1]; break }
   if (!best) {   // no crossing: the end came back close to the start
     let d = near, at = null as [number, number] | null
-    for (let i = 0; i < n * .35; i++) for (let j = n - 1; j > n * .65; j--) { const q = Math.hypot(p[i][0] - p[j][0], p[i][1] - p[j][1]) + (i + n - 1 - j) * .4; if (q < d) { d = q; at = [i, j] } }
+    for (let i = 0; i < n * .35; i++) for (let j = n - 1; j > n * .65; j--) { const q = hypot(p[i][0] - p[j][0], p[i][1] - p[j][1]) + (i + n - 1 - j) * .4; if (q < d) { d = q; at = [i, j] } }
     best = at
   }
   if (!best) return null

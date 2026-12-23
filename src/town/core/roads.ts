@@ -2,6 +2,7 @@
 //
 // A road is kept as a few points. buildRoads() works out everything the styles need: the smooth line, the width along it, which surface lies on top where
 // two roads meet, and the stretches where a line drawn along the road (a kerb, a rut) must stop because another road's surface is there.
+import { hypot } from './exact'
 import { ROADS } from './kinds'
 import { drain, roundLine, evenly, tidyLine, clickedLine, tidyPoint, nearest, lineLength, boundsOf, growBox, boxesTouch, smoothstep, lerp, hashNumbers } from './geometry'
 import { makeGrid, stampLine, FAR } from './grid'
@@ -21,7 +22,7 @@ export function snapToRoad(roads: Road[], x: number, y: number, reach = 10, skip
   for (const r of roads) {
     if (r.id === skip) continue
     const line = roundLine(r.line, 4), hw = roadWidth(r) / 2, b = growBox(boundsOf(line), hw + reach); if (x < b[0] || x > b[2] || y < b[1] || y > b[3]) continue
-    for (const [at, e] of [['start', line[0]], ['end', line.at(-1)]] as [Snap['at'], Point][]) { const d = Math.hypot(e[0] - x, e[1] - y); if (d < hw + reach && (!best || d - 6 < best.d)) best = { road: r.id, at, x: e[0], y: e[1], d: d - 6 } }
+    for (const [at, e] of [['start', line[0]], ['end', line.at(-1)]] as [Snap['at'], Point][]) { const d = hypot(e[0] - x, e[1] - y); if (d < hw + reach && (!best || d - 6 < best.d)) best = { road: r.id, at, x: e[0], y: e[1], d: d - 6 } }
     const n = nearest(line, x, y); if (n.d < hw + reach && (!best || n.d < best.d)) best = { road: r.id, at: 'side', x: n.x, y: n.y, d: n.d }
   }
   return best
@@ -33,7 +34,7 @@ export function roadFrom(points: Point[], kind: RoadKind, roads: Road[] = [], { 
   if (line.length < 2) return null
   const a = snapToRoad(roads, ...line[0], reach), b = snapToRoad(roads, ...line.at(-1)!, reach)
   // points of the stroke that lie on the other road's surface, just before the join, are dropped, so the join does not hook
-  const drop = (s: Snap | null, fromStart: boolean) => { if (!s) return; const o = roads.find((r) => r.id === s.road)!, hw = roadWidth(o) / 2 + 4; if (clicked) { line[fromStart ? 0 : line.length - 1] = [s.x, s.y]; return } while (line.length > 2) { const p = fromStart ? line[0] : line.at(-1)!; if (Math.hypot(p[0] - s.x, p[1] - s.y) > hw) break; if (fromStart) line.shift(); else line.pop() } if (fromStart) line.unshift([s.x, s.y]); else line.push([s.x, s.y]) }
+  const drop = (s: Snap | null, fromStart: boolean) => { if (!s) return; const o = roads.find((r) => r.id === s.road)!, hw = roadWidth(o) / 2 + 4; if (clicked) { line[fromStart ? 0 : line.length - 1] = [s.x, s.y]; return } while (line.length > 2) { const p = fromStart ? line[0] : line.at(-1)!; if (hypot(p[0] - s.x, p[1] - s.y) > hw) break; if (fromStart) line.shift(); else line.pop() } if (fromStart) line.unshift([s.x, s.y]); else line.push([s.x, s.y]) }
   drop(a, true); drop(b, false)
   line = clicked ? clickedLine(line) : line.map(tidyPoint); return line.length < 2 || lineLength(line) < 8 ? null : { kind, line, ...(width && width !== ROADS[kind].width ? { width } : {}) }
 }
@@ -81,14 +82,14 @@ function* build(list: Road[], size: Point): Steps<RoadNet> {
   // two roads that run on into one another at their ends are rounded as one line, so the join does not kink, and their widths run into one another
   for (let i = 0; i < roads.length; i++) for (let j = i + 1; j < roads.length; j++) for (const ea of ['start', 'end'] as const) for (const eb of ['start', 'end'] as const) {
     const A = roads[i], B = roads[j], pa = ea === 'end' ? A.src.line.at(-1)! : A.src.line[0], pb = eb === 'end' ? B.src.line.at(-1)! : B.src.line[0]
-    if (used.has(A.id + ea) || used.has(B.id + eb) || Math.hypot(pa[0] - pb[0], pa[1] - pb[1]) > 3) continue
+    if (used.has(A.id + ea) || used.has(B.id + eb) || hypot(pa[0] - pb[0], pa[1] - pb[1]) > 3) continue
     used.add(A.id + ea); used.add(B.id + eb)
     const mean = (A.width + B.width) / 2; A.ends[ea] = { with: B.id, width: mean, kind: B.kind }; B.ends[eb] = { with: A.id, width: mean, kind: A.kind }
     const first = ea === 'end' ? A.src.line : A.src.line.slice().reverse(), second = eb === 'start' ? B.src.line : B.src.line.slice().reverse()
     const k = 3, tailA = first.slice(-k - 1), headB = second.slice(0, k + 1), joint = roundLine(tailA.concat(headB.slice(1)), STEP), at = first.at(-1)!
-    let m = 0, bd = Infinity; joint.forEach((p, q) => { const d = Math.hypot(p[0] - at[0], p[1] - at[1]); if (d < bd) { bd = d; m = q } })
+    let m = 0, bd = Infinity; joint.forEach((p, q) => { const d = hypot(p[0] - at[0], p[1] - at[1]); if (d < bd) { bd = d; m = q } })
     // only the last stretch of each line is replaced by the shared curve
-    const blend = (R: RoadModel, end: 'start' | 'end', part: Point[]) => { const L = end === 'end' ? R.line : R.line.slice().reverse(), q = part[0]; let c = 0, cd = Infinity; L.forEach((p, z) => { const d = Math.hypot(p[0] - q[0], p[1] - q[1]); if (d < cd) { cd = d; c = z } }); const out = evenly(L.slice(0, c).concat(part), STEP); R.line = end === 'end' ? out : out.reverse() }
+    const blend = (R: RoadModel, end: 'start' | 'end', part: Point[]) => { const L = end === 'end' ? R.line : R.line.slice().reverse(), q = part[0]; let c = 0, cd = Infinity; L.forEach((p, z) => { const d = hypot(p[0] - q[0], p[1] - q[1]); if (d < cd) { cd = d; c = z } }); const out = evenly(L.slice(0, c).concat(part), STEP); R.line = end === 'end' ? out : out.reverse() }
     blend(A, ea, joint.slice(0, m + 1)); blend(B, eb, joint.slice(m).reverse())
   }
   yield
@@ -136,14 +137,14 @@ function* build(list: Road[], size: Point): Steps<RoadNet> {
 /** A line along a road: a kerb keeps its distance from the edge where the road narrows, a rut keeps its share of the width. */
 function beside(r: RoadModel, off: number): Point[] {
   const g = Math.sign(off), kerb = Math.abs(off) > r.hw * .6
-  return r.line.map((p, i): Point => { const a = r.line[Math.max(0, i - 1)], b = r.line[Math.min(r.line.length - 1, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, w = kerb ? g * (r.half[i] - (r.hw - Math.abs(off))) : off * r.half[i] / r.hw; return [p[0] - (b[1] - a[1]) / l * w, p[1] + (b[0] - a[0]) / l * w] })
+  return r.line.map((p, i): Point => { const a = r.line[Math.max(0, i - 1)], b = r.line[Math.min(r.line.length - 1, i + 1)], l = hypot(b[0] - a[0], b[1] - a[1]) || 1, w = kerb ? g * (r.half[i] - (r.hw - Math.abs(off))) : off * r.half[i] / r.hw; return [p[0] - (b[1] - a[1]) / l * w, p[1] + (b[0] - a[0]) / l * w] })
 }
 /** Cuts a line into the runs that show: [{ line, s }] with `s` the feet along the road where the run starts, so that a dashed line keeps its rhythm. */
 function openRuns(line: Point[], r: RoadModel, mouths: boolean, busy: boolean): Run[] {
   if (!busy) return [{ line, s: 0 }]
   const out: Run[] = []; let cur = null as Run | null, s = 0
   for (let i = 0; i < line.length; i++) {
-    if (i) s += Math.hypot(line[i][0] - line[i - 1][0], line[i][1] - line[i - 1][1])
+    if (i) s += hypot(line[i][0] - line[i - 1][0], line[i][1] - line[i - 1][1])
     if (r.hidden(line[i][0], line[i][1], mouths)) { if (cur?.line.length! > 1) out.push(cur!); cur = null } else { cur ??= { line: [], s }; cur.line.push(line[i]) }
   }
   if (cur?.line.length! > 1) out.push(cur!)
@@ -164,7 +165,7 @@ export function buildCrossings(roads: RoadNet, water: WaterModel): Crossing[] {
       const ends = i0 <= 1 || i1 >= n - 2, open = r.src.crossing
       const kind: Crossing['kind'] = ends ? 'landing' : open === 'ford' ? 'ford' : open === 'bridge' ? (r.kind === 'street' || r.kind === 'highway' ? 'stone' : 'timber') : r.kind === 'street' || r.kind === 'highway' ? 'stone' : feet < (r.kind === 'path' ? 26 : 14) ? 'ford' : 'timber'
       // on to the land as far as the deck needs for its corners to clear a slanting bank
-      const on = (kind === 'ford' ? 1 : 3) + r.hw * .5; let p = i0, q = i1; const pad = Math.ceil(on / STEP), dry = (i: number) => { const t = r.line[Math.min(n - 1, i + 1)], b = r.line[Math.max(0, i - 1)], l = Math.hypot(t[0] - b[0], t[1] - b[1]) || 1, nx = -(t[1] - b[1]) / l * r.hw, ny = (t[0] - b[0]) / l * r.hw, [x, y] = r.line[i]; return water.depth(x + nx, y + ny) < -1.5 && water.depth(x - nx, y - ny) < -1.5 }
+      const on = (kind === 'ford' ? 1 : 3) + r.hw * .5; let p = i0, q = i1; const pad = Math.ceil(on / STEP), dry = (i: number) => { const t = r.line[Math.min(n - 1, i + 1)], b = r.line[Math.max(0, i - 1)], l = hypot(t[0] - b[0], t[1] - b[1]) || 1, nx = -(t[1] - b[1]) / l * r.hw, ny = (t[0] - b[0]) / l * r.hw, [x, y] = r.line[i]; return water.depth(x + nx, y + ny) < -1.5 && water.depth(x - nx, y - ny) < -1.5 }
       for (let z = 0; z < 14 && p > 0 && !dry(p); z++) p--; for (let z = 0; z < 14 && q < n - 1 && !dry(q); z++) q++
       p = Math.max(0, p - pad); q = Math.min(n - 1, q + pad)
       const line = r.line.slice(p, q + 1); if (line.length < 2) return

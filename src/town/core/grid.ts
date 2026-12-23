@@ -1,6 +1,7 @@
 // A distance grid: for every 2 feet of the town, how far that spot is from the edge of something (the water, or the roads). Less than 0 is inside.
 // Shapes are joined by keeping the smaller distance, so any number of overlapping strokes gives one outline and nothing inside it.
 // Pure functions on typed arrays: no DOM, no drawing.
+import { hypot } from './exact'
 import { lerp } from './geometry'
 import type { Box, Point } from './types'
 
@@ -21,7 +22,7 @@ export function sample(g: Grid, x: number, y: number) {
   return lerp(lerp(v[k], v[k + 1], fu), lerp(v[k + g.w], v[k + g.w + 1], fu), fw)
 }
 /** The way downhill at a point (towards the inside), as a unit vector. */
-export function slope(g: Grid, x: number, y: number): Point { const e = g.cell, dx = sample(g, x + e, y) - sample(g, x - e, y), dy = sample(g, x, y + e) - sample(g, x, y - e), l = Math.hypot(dx, dy) || 1; return [-dx / l, -dy / l] }
+export function slope(g: Grid, x: number, y: number): Point { const e = g.cell, dx = sample(g, x + e, y) - sample(g, x - e, y), dy = sample(g, x, y + e) - sample(g, x, y - e), l = hypot(dx, dy) || 1; return [-dx / l, -dy / l] }
 
 /** Stamp a thick line into a grid: each cell within `reach` feet of the line's edge keeps the smaller of what it had and (distance to the line - half). `half` may be a number or one number per point. */
 export function stampLine(g: Grid, line: Point[], half: number | number[], reach: number) {

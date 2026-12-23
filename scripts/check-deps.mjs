@@ -34,7 +34,7 @@ const PLATFORM_CONFIG = path.join(repo, "config", "oxlintrc.platform.json");
 const WORKER_CONFIG = path.join(repo, "config", "oxlintrc.worker.json");
 const WORKER_FILES = ["src/editor/fp-render.ts", "src/editor/fp-shared.ts"]; // stage R1.9 X7: these two must run in a Web Worker
 const TOWN_CONFIG = path.join(repo, "config", "oxlintrc.town.json");
-const TOWN_CORE = "src/town/core/"; // the town editor's data and geometry: no page, no network, no clock, no Math.random
+const TOWN_HEADLESS = ["src/town/core/", "src/town/generate/"]; // the town editor's data and geometry, and the town generator: no page, no network, no clock, no Math.random
 const MODULE_FILE = /\.(js|mjs|cjs|ts|mts|cts|tsx)$/;
 const PLATFORM_DIR = "src/platform"; // exempt: the adapters are where the browser calls live
 
@@ -126,16 +126,16 @@ if (workerFiles.length) {
     for (const l of lines.length ? lines : [(lint.stdout || "").trim()]) console.log("  " + l);
   }
 }
-// The town guard. The town core may not use the page, the network, the clock or Math.random (config/oxlintrc.town.json); the import side is the
-// dependency-cruiser rule town-core-is-headless. A disable comment that names the rule, or no rule, already fails in the scan above.
-const townFiles = files.filter((f) => rel(f).startsWith(TOWN_CORE));
+// The town guard. The town core and the town generator may not use the page, the network, the clock or Math.random (config/oxlintrc.town.json); the import side is the
+// dependency-cruiser rules town-core-is-headless and town-generate-is-headless. A disable comment that names the rule, or no rule, already fails in the scan above.
+const townFiles = files.filter((f) => TOWN_HEADLESS.some((d) => rel(f).startsWith(d)));
 if (townFiles.length) {
   const lint = spawnSync(process.execPath, [OXLINT, "-c", TOWN_CONFIG, "--no-ignore", "-f", "unix", ...townFiles], { cwd, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
   if (lint.status !== 0 && lint.status !== 1) { console.error("check:deps: oxlint did not run for the town guard (exit " + lint.status + ")\n" + (lint.stderr || lint.error || "")); process.exit(2); }
   if (lint.status === 1) {
     guardFailed = true;
     const lines = (lint.stdout || "").split("\n").filter((l) => /\[(Error|Warning)\//.test(l)).map((l) => rel(l) || l);
-    console.log("error town-core-is-headless: a page, network, clock or random global in src/town/core/, which must run without a page:");
+    console.log("error town-core-is-headless: a page, network, clock or random global in src/town/core/ or src/town/generate/, which must run without a page:");
     for (const l of lines.length ? lines : [(lint.stdout || "").trim()]) console.log("  " + l);
   }
 }
