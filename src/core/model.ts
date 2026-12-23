@@ -360,18 +360,22 @@ const eraseIsEmpty = (t: EraseTargets | null | undefined): boolean => !t || (!t.
    version upgrades). It fills defaults, drops invalid entries and fixes key
    order, so save -> load -> save is byte-identical.                        */
 
-/** A copy of a value with the keys of every plain object sorted by code unit, at every depth, so that every computer writes the same text.
+/** How many levels of lists and objects in an unknown value canonical() sorts. Sorting calls itself once for each level, so without a stop a very
+    deep value ends in a stack overflow, and a file that opened before would no longer open. Anything deeper is kept as it arrived. */
+const SORT_DEPTH = 100;
+/** A copy of a value with the keys of every plain object sorted by code unit, down to SORT_DEPTH, so that every computer writes the same text.
     Arrays keep their order. Object.fromEntries defines each key, so "__proto__" stays an ordinary key. JavaScript itself lists whole-number keys first. */
-function sortKeys(v: unknown): unknown {
-  if (Array.isArray(v)) return v.map(sortKeys);
-  if (!v || typeof v !== "object" || Object.getPrototypeOf(v) !== Object.prototype) return v;
-  return Object.fromEntries(Object.keys(v).sort().map((k) => [k, sortKeys((v as Record<string, unknown>)[k])]));
+function sortKeys(v: unknown, depth: number): unknown {
+  if (depth > SORT_DEPTH || !v || typeof v !== "object") return v;
+  if (Array.isArray(v)) return v.map((x) => sortKeys(x, depth + 1));
+  if (Object.getPrototypeOf(v) !== Object.prototype) return v;
+  return Object.fromEntries(Object.keys(v).sort().map((k) => [k, sortKeys((v as Record<string, unknown>)[k], depth + 1)]));
 }
 /** An object's props as they are saved: the known keys in their own order, then every other key, sorted by name. None is dropped. */
 function withExtraProps(known: MapObject["props"], p: Record<string, unknown>): MapObject["props"] {
   const extra = Object.keys(p).filter((k) => !Object.prototype.hasOwnProperty.call(known, k)).sort();
   // Not Object.assign: it would take a key named "__proto__" as the new object's prototype, and the key would be lost.
-  return extra.length ? (Object.fromEntries([...Object.entries(known), ...extra.map((k) => [k, sortKeys(p[k])])]) as MapObject["props"]) : known;
+  return extra.length ? (Object.fromEntries([...Object.entries(known), ...extra.map((k) => [k, sortKeys(p[k], 1)])]) as MapObject["props"]) : known;
 }
 function canonical(m: LooseSave, warnings?: string[]): GridMap {
   const warn = (msg: string) => { if (warnings) warnings.push(msg); };
