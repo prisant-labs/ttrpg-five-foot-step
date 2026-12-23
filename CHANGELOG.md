@@ -52,6 +52,14 @@ All notable changes to this project are recorded here. The format follows [Keep 
 - If the browser cannot keep your map, because its storage is full or blocked, a banner says so and what to do. The editor then asks before it opens another map, as it already did when autosave stopped. When storage works, no new question appears.
 - The questions about a pasted map and a share link, and the note where you pick a setting, now say that your open map stays in the browser only when it does.
 - A generated map with two or more levels now gives the party a way from the start to every level. Before, some maps had a floor nobody could walk to, mostly small maps. The generator now moves ordinary furniture out of the way, or adds stairs or a ladder, and on a very small map it may carve a little more floor. It never removes traps, markers, creatures, loot or set pieces, and it leaves a map whose stairs are behind a secret door as it was. A few very small or crowded maps still have a level the party cannot reach (#174).
+- Going back to the map while Bird's-eye is still opening no longer makes the 3D view appear over your map (#178).
+- On a slow computer, the way back from Bird's-eye now fades into the map instead of cutting to it (#178).
+- Keys you press while the 3D view is loading or refreshing now work: L, O, P, Tab and Esc. In the very first moment, before the view has begun to load, they can still be missed (#178).
+- A level you choose while Bird's-eye is loading is now the level it opens on (#178).
+- Switching on Reduce motion while Bird's-eye is rising settles it at once. In Walk inside Bird's-eye, doors and stairs now respect Reduce motion too (#178).
+- When you zoom in close and open Bird's-eye, the level below now lines up with your map (#178).
+- Shift+L no longer switches the light pools by accident while the 3D picture has the keyboard (#178).
+- If your browser cannot draw 3D, Bird's-eye now says so and takes you back to your map (#178).
 
 ### For developers
 
@@ -61,6 +69,8 @@ All notable changes to this project are recorded here. The format follows [Keep 
 - What a Player copy and the standees show for a creature comes from one function, `publicNumbers` in `src/core/model.ts`. The choice is the browser preference `gridwalk.namedCreatures`. The new browser script is `e2e/editor-handouts.cjs` (#175).
 - Speed readings are the browser preference `gridwalk.readings`, which the editor and the Bird's-eye page both read through `src/platform/`. The new browser script is `e2e/editor-small-repairs.cjs`.
 - Every pull request now has a licence check (`scripts/check-licences.mjs`, the third job in `.github/workflows/security.yml`). It fails when an installed package has a licence other than MIT, ISC, BSD or Apache-2.0. The owner approved two more licences for build tools only: MPL-2.0 for `lightningcss` and BlueOak-1.0.0 for `graceful-fs`. Neither tool is in the published editor. The approval covers later versions while the licence stays the same (#231).
+- A saved map now lists the object keys this version does not know in a fixed order, sorted by name, so equal maps give equal text. Nested values are sorted 100 levels deep. A key named `__proto__` is no longer lost (#297).
+- The file round trip check in `e2e/editor-regression.cjs` waits for the loaded map instead of 300 ms, and says so when a file does not load (#298).
 
 ## [0.7.1] - 2026-12-22
 

@@ -177,4 +177,6 @@ export function syncFX() {
   $("bAO").setAttribute("aria-pressed", String(FX.ao)); $("bFX").setAttribute("aria-pressed", String(FX.particles)); $("bLT").setAttribute("aria-pressed", String(FX.light));
   $("bFX").title = FX.reduced ? "Particles hold still because Reduce motion is on" : "Embers and smoke above fires, and dust motes in the light";
 }
-if (motionQuery) { const fn = () => { FX.reduced = motionReduced(); if (S.world) for (const lv of S.world.levels) if (lv.parts) lv.parts.at = null; syncFX(); }; if (motionQuery.addEventListener) motionQuery.addEventListener("change", fn); else if (motionQuery.addListener) motionQuery.addListener(fn); }
+/** Reduce motion went on or off while the page was open, by the system or by the editor's setting (standees.ts). On also ends a rise or a way back that is playing. */
+export function setReduced(on = motionReduced()) { FX.reduced = on; if (on && S.lifting) S.endLift(); if (S.world) for (const lv of S.world.levels) if (lv.parts) lv.parts.at = null; syncFX(); }
+if (motionQuery) motionQuery.addEventListener("change", () => setReduced());

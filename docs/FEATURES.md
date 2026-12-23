@@ -501,7 +501,7 @@ The bar along the bottom picks the mouse mode. **Hold and drag** is the default:
 - Fire-like lights flicker.
 - Water, shallows and swamp ripple **(new in v0.6.0)**.
 - **Sound in Walk (new in v0.6.0)** is off by default. It plays dripping water underground, wind under open sky, the sea near water and a crackle near fire. The browser makes the sound itself, with no sound files.
-- **Reduce motion** stops the flicker, the ripple and the door motion in this first-person Walk. In Walk inside Bird's-eye, the door swing and the stair glide still move. That is a known gap, listed in [#178 (Bird's-eye controls)](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/178).
+- **Reduce motion** stops the flicker, the ripple and the door motion in this first-person Walk. In Walk inside Bird's-eye it stops the door swing and the stair glide too.
 
 ### Detail
 
@@ -547,6 +547,8 @@ The 3D picture has the keyboard when the view opens, and after you click it.
 | P | Embers and smoke on and off, while the 3D picture has the keyboard. |
 | Esc, or the Map button | Back to the Map view. While you walk with the keyboard in the 3D picture, Esc does not go back: press Tab first. |
 | The level button | Picks the level the cutaway shows. |
+
+You can press L, O, P, Tab or Esc once the view has begun to load. If the browser cannot draw 3D, a card says so and takes you back to the map.
 
 **Fly through** takes the DM’s camera over the current level. Use Stacked and switch off Reduce motion to fly. A single hall or open landscape gets a slow lap around the area with floor. The tour keeps up to 16 rooms and skips rooms at the end if the route would take more than 60 seconds. The tour shows the DM's own view, with traps, DM markers and creatures. For players, use Photo. Any key or click stops at the current view. Let the flight finish to glide back to the starting view.
 
@@ -672,7 +674,7 @@ The Preferences dialog holds five settings. They belong to the browser, not to t
 | Smooth scaling | Off | Softens first-person pixels. |
 | Sound in Walk | Off, volume 50 | Background sound, with a volume slider. |
 | Show speed readings | Off | Adds frames per second to Walk's top line, and frames, draw calls and triangles to Bird's-eye. |
-| Reduce motion | Follows the system | Stops flicker, door motion, ripples and the Bird's-eye rise. Walk inside Bird's-eye still swings its doors and glides on stairs, as [#178 (Bird's-eye controls)](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/178) lists. |
+| Reduce motion | Follows the system | Stops flicker, door motion, ripples and the Bird's-eye rise. In Walk inside Bird's-eye, doors open and stairs arrive at once. Switched on while the view is rising, it settles the view straight away. |
 
 The browser also remembers these without a dialog.
 
