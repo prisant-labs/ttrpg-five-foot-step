@@ -90,6 +90,8 @@ Each layer catches a different kind of mistake. They are listed from fastest and
 
 `tests/earlier-maps.test.ts` (31 tests) checks the rules of Earlier maps against a store that can be slow, full or blocked: which maps get a record, when the autosave slot may be given to another map, a reload, an autosave from 0.7.1, two tabs, a map the store no longer has, Remove, and the limit of 10 untouched maps.
 
+
+`tests/town/fingerprints.test.ts` pins how a town looks: its trees, chimneys, roads, walls and shores, for the sample town and two odd towns. The text of `tests/town/fingerprints.json` is frozen by a literal hash in the test, and the comment there gives the steps for an intended change.
 `tests/fingerprints.test.ts` is a separate file with one test. The section 'Generator fingerprints' below explains it.
 
 `tests/creatures.test.ts` (20 tests, added with #37) covers the creature vocabulary: the creatures sit at the end of the catalog, with the right number of each shape in a Creatures category on layer 2, sizes set the footprint, no creature blocks movement or sight, no creature is in any setting's palette, ids are new and lower case, a map of creatures round trips, a foe saves no `side` key, the sample and generated maps hold no creature, the numbering rule (highest plus one, never a gap, past 99, one undo) and `playerView` with and without `{ creatures: true }`.
