@@ -1,6 +1,6 @@
 // The land that the town lives from: gardens behind the houses, furlongs of narrow strips along the lanes, pastures, orchards, and the woods that are left over.
-import { stream, noise2, lerp, tidyPoint, tidyAngle, simplify, signedArea, polyArea, evenly, rad, deg, toWorld, round1, clamp } from '../core/geometry'
-import { makeGrid, contours } from '../core/grid'
+import { stream, noise2, lerp, tidyPoint, tidyAngle, simplify, signedArea, polyArea, evenly, rad, deg, toWorld, round1, clamp, rectsOverlap } from '../core/geometry'
+import { makeGrid, contours, sample } from '../core/grid'
 import type { RoadNet } from '../core/roads'
 import type { Crop, Field, FieldEdge, Point, Wood } from '../core/types'
 import type { Land } from './land'
@@ -12,7 +12,7 @@ import type { TownChoices } from './options'
 
 export interface Farmland { fields: Omit<Field, 'id'>[]; gardens: { x: number; y: number; angle: number; length: number; depth: number }[]; orchards: Point[][]; pastures: Point[][] }
 
-export function layGardens(seed: string, c: TownChoices, ground: Ground, plots: Plots, size: Point): Farmland {
+export function layGardens(seed: string, c: TownChoices, ground: Ground, plots: Plots, net: RoadNet): Farmland {
   const q = stream(seed + '/gardens'), out: Farmland = { fields: [], gardens: [], orchards: [], pastures: [] }, edge: FieldEdge = q.pick(['fence', 'fence', 'hedge'] as FieldEdge[])
   for (const o of plots.built) {
     if (!['home', 'farmhouse', 'inn', 'tavern'].includes(o.purpose) || q() > lerp(.42, .78, clamp(o.out, 0, 1))) continue
@@ -21,12 +21,12 @@ export function layGardens(seed: string, c: TownChoices, ground: Ground, plots: 
     for (const [s, d, w, l] of [[q.range(-3, 3), 1, wide + q.range(-2, 6), q.range(24, 44)], [q.range(-3, 3), 1, wide - 2, q.range(16, 22)], [q() < .5 ? 1 : -1, 0, q.range(15, 24), into + q.range(-3, 6)]]) {
       const x = d ? b.x + a[0] * s + back[0] * (into / 2 + l / 2 + 2.5) : b.x + a[0] * s * (wide / 2 + w / 2 + 2.5) + back[0] * 3, y = d ? b.y + a[1] * s + back[1] * (into / 2 + l / 2 + 2.5) : b.y + a[1] * s * (wide / 2 + w / 2 + 2.5) + back[1] * 3
       const r = { x: round1(x), y: round1(y), length: round1(w), depth: round1(l), angle }, ring = ([[-w / 2, -l / 2], [w / 2, -l / 2], [w / 2, l / 2], [-w / 2, l / 2]] as Point[]).map(([u, v]) => toWorld(r, u, v))
-      if (ground.hits(ring, ANY & ~BUILT) || ground.hits(ring.map(([px, py]): Point => [px + (x - px) * .16, py + (y - py) * .16]), BUILT)) continue
+      if (ground.hits(ring, ANY & ~BUILT) || evenly(ring.concat([ring[0]]), 3).some((p) => net.grid !== null && sample(net.grid, ...p) < 1.5) || plots.built.some((o) => Math.abs(o.b.x - x) < 70 && Math.abs(o.b.y - y) < 70 && rectsOverlap(o.b, r, 1.6))) continue
       const z = q(), crop: Crop = z < .34 ? 'veg' : z < .5 ? 'herbs' : z < .62 ? 'beans' : z < .8 ? 'meadow' : z < .9 ? 'fallow' : 'orchard'
       out.fields.push({ shape: { type: 'rect', ...r }, crop: crop === 'orchard' && w * l < 900 ? 'meadow' : crop, edge: q() < .82 ? edge : 'none', rows: q() < .5 ? angle : tidyAngle(angle + 90) }); out.gardens.push(r); ground.markArea(ring, FIELD); break
     }
   }
-  void size; return out
+  return out
 }
 
 /** Fields along the lanes, nearest the town first, until the share of the land that was asked for is under the plough. */

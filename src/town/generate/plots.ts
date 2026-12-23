@@ -1,6 +1,6 @@
 // The buildings of a new town. The ones with a purpose take the places that suit them, then houses fill the frontages from the middle outwards:
 // wall to wall at the centre, further apart and further back from the road towards the edge. Farms stand by themselves beyond.
-import { stream, nearest, rad, deg, tidyAngle, round1, corners, rectsOverlap, lerp, clamp, noise2, inPoly, evenly, signedArea } from '../core/geometry'
+import { stream, nearest, rad, deg, tidyAngle, round1, corners, rectsOverlap, lerp, clamp, noise2, inPoly, evenly, signedArea, inRect, boundsOf } from '../core/geometry'
 import { sample } from '../core/grid'
 import type { Stream } from '../core/geometry'
 import type { RoadNet } from '../core/roads'
@@ -18,7 +18,7 @@ export interface Built { b: Building; purpose: Purpose; back: Point; out: number
 interface Front { pts: Point[]; nx: number[]; ny: number[]; way: Way | null; square: boolean }
 export interface Plots { built: Built[]; farms: { x: number; y: number; angle: number; yard: Point[] }[] }
 
-const STEP = 4
+const STEP = 4, DOOR: Record<DoorSide, number> = { s: 90, n: -90, e: 0, w: 180 }
 
 export function makeFronts(streets: Streets, net: RoadNet): Front[] {
   const fronts: Front[] = []
@@ -44,13 +44,20 @@ export function buildPlots(seed: string, c: TownChoices, land: Land, ground: Gro
   const palette = c.reason === 'mine' ? PALETTE[2] : q.pick(c.size === 'town' ? PALETTE.filter((_, i) => i !== 1) : PALETTE)
   const roofFor = (poor: number): Roof => { let r = q() * 100; for (const [k, w] of palette) { r -= w; if (r < 0) return k !== 'thatch' && q() < poor * .4 ? 'thatch' : k } return palette[0][0] }
 
+  const spaces = [streets.middle, streets.quay].filter((o) => o !== null).map((o) => ({ ring: o.ring, box: boundsOf(o.ring) }))
+  if (streets.mine) { const [x, y] = streets.mine, ring = Array.from({ length: 16 }, (_, i): Point => [x + Math.cos(i / 8 * Math.PI) * 52, y + Math.sin(i / 8 * Math.PI) * 52]); spaces.push({ ring, box: boundsOf(ring) }) }
+  /** The ground just outside a building's door. */
+  const step = (b: Building): Point => { const a = rad(b.angle + DOOR[b.door]), d = (b.door === 'e' || b.door === 'w' ? b.length : b.depth) / 2 + 4; return [b.x + Math.cos(a) * d, b.y + Math.sin(a) * d] }
   /** Can a building stand here? Dry, on the map, off every road, square and wall, and `gap` feet from its neighbours. */
   const fits = (b: Building, gap: number, road = 2.2) => {
     const ring = corners(b, .5); if (ring.some(([x, y]) => x < 16 || y < 16 || x > W - 16 || y > H - 16)) return false
-    const r = Math.hypot(b.length, b.depth) / 2
+    const r = Math.hypot(b.length, b.depth) / 2, door = step(b)
+    // nobody builds across a neighbour's door
+    if (water.depth(...door) > -1) return false
+    for (const o of built) if (Math.hypot(o.b.x - b.x, o.b.y - b.y) < r + Math.hypot(o.b.length, o.b.depth) / 2 + 8 && (inRect(b, ...step(o.b), 1.2) || inRect(o.b, ...door, 1.2))) return false
     for (const o of built) if (Math.hypot(o.b.x - b.x, o.b.y - b.y) < r + Math.hypot(o.b.length, o.b.depth) / 2 + gap && rectsOverlap(b, o.b, gap)) return false
     const a = rad(b.angle), cs = Math.cos(a), sn = Math.sin(a), nu = Math.max(2, Math.ceil(b.length / 5)), nv = Math.max(2, Math.ceil(b.depth / 5))
-    for (let i = 0; i <= nu; i++) for (let j = 0; j <= nv; j++) { const u = (i / nu - .5) * (b.length + 1), v = (j / nv - .5) * (b.depth + 1), x = b.x + u * cs - v * sn, y = b.y + u * sn + v * cs; if (roadAt(x, y) < road || water.depth(x, y) > -1.5) return false }
+    for (let i = 0; i <= nu; i++) for (let j = 0; j <= nv; j++) { const u = (i / nu - .5) * (b.length + 1), v = (j / nv - .5) * (b.depth + 1), x = b.x + u * cs - v * sn, y = b.y + u * sn + v * cs; if (roadAt(x, y) < road || water.depth(x, y) > -1.5) return false; for (const s of spaces) if (x > s.box[0] && x < s.box[2] && y > s.box[1] && y < s.box[3] && inPoly(s.ring, x, y)) return false }
     return !ground.hits(ring, OPEN | WALL | KEPT)
   }
   const put = (b: Building, purpose: Purpose, back: Point, out: number) => { const o = { b, purpose, back, out }; built.push(o); ground.markArea(corners(b, 2.5), BUILT); return o }
@@ -87,7 +94,7 @@ export function buildPlots(seed: string, c: TownChoices, land: Land, ground: Gro
   for (let i = 0, n = pick(built.some((o) => o.purpose === 'inn') ? 0 : 1, 1, 2); i < n; i++) settle('tavern', 'tavern', 38, 24, { roof: roofFor(.2), storeys: 2 }, 4, (x, y, f) => (onMain(f) || f.square || f.way?.role === 'quay') ? Math.abs(from(heart, x, y) - radius * (.35 + i * .3)) : null, 3)
   settle('smithy', 'smithy', 30, 21, { roof: palette[0][0] === 'thatch' ? 'shingle' : 'slate', storeys: 1 }, 5, (x, y, f) => onMain(f) ? Math.abs(from(heart, x, y) - radius * .62) : null, 5)
   const trade = c.reason === 'market' ? 2 : 0; for (let i = 0, n = pick(0, 2, 6) + (c.size === 'hamlet' ? 0 : trade); i < n; i++) settle('shop', 'shop', q.int(24, 30), q.int(19, 23), { roof: roofFor(0), storeys: 2, gable: q() < .35 }, 2.6, (x, y, f) => inside(x, y) && (f.square || onMain(f) || f.way?.role === 'quay') ? atHeart(f, x, y) : null, 1.2)
-  if (streets.mine) { const p = streets.mine; for (const [k, l, d] of [['granary', 28, 20], ['shed', 20, 13], ['smithy', 28, 20], ['shed', 17, 12]] as [BuildingKind, number, number][]) settle('minehouse', k, l, d, { roof: 'shingle', storeys: k === 'granary' ? 2 : 1 }, 6, (x, y, f) => f.way?.role === 'mine' && from(p, x, y) > 34 && from(p, x, y) < 190 ? from(p, x, y) : null, 6) }
+  if (streets.mine) { const p = streets.mine; for (const [k, l, d] of [['granary', 28, 20], ['shed', 20, 13], ['smithy', 28, 20], ['shed', 17, 12]] as [BuildingKind, number, number][]) settle('minehouse', k, l, d, { roof: 'shingle', storeys: k === 'granary' ? 2 : 1 }, 6, (x, y, f) => f.way?.role === 'mine' && from(p, x, y) > 66 && from(p, x, y) < 230 ? from(p, x, y) : null, 6) }
   if (streets.hill && q() < .55) { const p = streets.hill, ruin = q() < .6, b: Building = { id: '', kind: ruin ? 'ruin' : 'tower', x: round1(p[0]), y: round1(p[1]), length: 25, depth: 25, angle: tidyAngle(q.range(-40, 40)), roof: 'none', storeys: 3, door: 's' }; for (const by of [22, 30, 38]) { const n = nearest(streets.ways.find((w) => w.role === 'hill')!.line.slice(0, 6), ...p), a = rad(n.angle + 180), o = { ...b, x: round1(p[0] + Math.cos(a) * by), y: round1(p[1] + Math.sin(a) * by), angle: tidyAngle(n.angle - 90) }; if (fits(o, 4)) { o.id = id(); put(o, 'tower', [Math.cos(a), Math.sin(a)], 2); break } } }
 
   // ---- farms, by themselves on the lanes outside -------------------------------------------------------------------------
@@ -133,14 +140,24 @@ export function buildPlots(seed: string, c: TownChoices, land: Land, ground: Gro
     next(wide + (t < .5 ? (q() < .14 ? q.range(7, 13) : q.range(.8, 3)) : lerp(3, 24, clamp((t - .4) / .9, 0, 1)) * q.range(.5, 1.7) + (q() < t * .22 ? 34 : 0)))
   }
   backs(q, built, fits, put, id, roofFor)
-  return { built, farms }
+  return { built: reached(), farms }
+
+  /** The buildings whose doors can be walked to from the main road. A house walled in by its neighbours is left out. */
+  function reached(): Built[] {
+    const S = 4, w = Math.ceil(W / S), h = Math.ceil(H / S), seen = new Uint8Array(w * h), shut = new Uint8Array(w * h), start = net.roads[0].line.find(([x, y]) => x > 8 && y > 8 && x < W - 8 && y < H - 8)!
+    for (const { b } of built) { const r = Math.hypot(b.length, b.depth) / 2; for (let j = Math.max(0, Math.floor((b.y - r) / S)); j <= Math.min(h - 1, Math.floor((b.y + r) / S)); j++) for (let i = Math.max(0, Math.floor((b.x - r) / S)); i <= Math.min(w - 1, Math.floor((b.x + r) / S)); i++) if (inRect(b, (i + .5) * S, (j + .5) * S)) shut[j * w + i] = 1 }
+    const open = (i: number, j: number) => { const k = j * w + i; if (shut[k]) return false; const x = (i + .5) * S, y = (j + .5) * S; return roadAt(x, y) < 0 || (water.depth(x, y) < 0 && (ground.at(x, y) & WALL) === 0) }
+    const todo = [Math.floor(start[1] / S) * w + Math.floor(start[0] / S)]; seen[todo[0]] = 1
+    while (todo.length) { const k = todo.pop()!, i = k % w, j = (k - i) / w; for (const [a, b] of [[i + 1, j], [i - 1, j], [i, j + 1], [i, j - 1]]) if (a >= 0 && b >= 0 && a < w && b < h && !seen[b * w + a] && open(a, b)) { seen[b * w + a] = 1; todo.push(b * w + a) } }
+    return built.filter(({ b }) => { const [x, y] = step(b); return seen[Math.floor(y / S) * w + Math.floor(x / S)] === 1 })
+  }
 }
 /** Behind the houses: a wing on a larger house, a shed at the end of a yard. */
 function backs(q: Stream, built: Built[], fits: (b: Building, gap: number, road?: number) => boolean, put: (b: Building, p: Purpose, back: Point, out: number) => Built, id: () => string, roofFor: (poor: number) => Roof) {
   for (const o of built.slice()) {
     if (!['home', 'inn', 'tavern', 'shop'].includes(o.purpose)) continue
     const { b, back } = o, a: Point = [-back[1], back[0]], gable = b.door === 'e', into = gable ? b.length : b.depth, wide = gable ? b.depth : b.length, side = q() < .5 ? 1 : -1, base = gable ? b.angle - 90 : b.angle
-    const set = (kind: BuildingKind, long: number, deep: number, s: number, d: number, turn: number, roof: Roof, storeys: number, gap: number, purpose: Purpose) => { const e: Building = { id: '', kind, x: round1(b.x + a[0] * s + back[0] * d), y: round1(b.y + a[1] * s + back[1] * d), length: round1(long), depth: round1(deep), angle: tidyAngle(base + turn), roof, storeys, door: turn ? 'e' : 's' }; if (!fits(e, gap)) return false; e.id = id(); put(e, purpose, back, o.out); return true }
+    const set = (kind: BuildingKind, long: number, deep: number, s: number, d: number, turn: number, roof: Roof, storeys: number, gap: number, purpose: Purpose) => { const e: Building = { id: '', kind, x: round1(b.x + a[0] * s + back[0] * d), y: round1(b.y + a[1] * s + back[1] * d), length: round1(long), depth: round1(deep), angle: tidyAngle(base + turn), roof, storeys, door: turn ? (side > 0 === (a[0] * Math.cos(rad(base)) + a[1] * Math.sin(rad(base)) > 0) ? 's' : 'n') : 's' }; if (!fits(e, gap)) return false; e.id = id(); put(e, purpose, back, o.out); return true }
     if (o.purpose !== 'home' || (b.storeys > 1 && q() < .3)) { const l = o.purpose === 'home' ? q.range(12, 17) : q.range(18, 26), d = Math.min(wide * .5, q.range(11, 15)); if (set(b.kind === 'house' || b.kind === 'cottage' ? 'cottage' : 'shed', l, d, side * (wide - d) / 2, into / 2 + l / 2 + .4, 90, b.roof, 1, .2, 'wing')) continue }
     if (q() < .2) set('shed', q.range(10, 15), q.range(8, 10), side * q.range(0, wide * .4), into / 2 + q.range(12, 26), 0, roofFor(.5), 1, 2.5, 'shed')
   }

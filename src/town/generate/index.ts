@@ -6,7 +6,6 @@
 // leaves the steps that do not depend on it as they were.
 import { newTown } from '../core/document'
 import { buildRoads } from '../core/roads'
-import { nearest, polyCentroid } from '../core/geometry'
 import type { TownDocument, TownName } from '../core/types'
 import { settleChoices } from './options'
 import type { TownChoices, TownWishes } from './options'
@@ -35,7 +34,7 @@ function grow(seed: string, c: TownChoices): TownDocument {
   streets.ways.forEach((w, i) => { w.road.id = 'road-' + (i + 1).toString(36) })
   const roads = streets.ways.map((w) => w.road), net = buildRoads(roads, size), wall = makeWall(seed, c, land, streets, net, ground)
   const plots = buildPlots(seed, c, land, ground, streets, net, wall?.ring ?? null), things = layYards(seed, c, land, ground, streets, plots)
-  const farmland = layGardens(seed, c, ground, plots, size); layFields(seed, c, land, ground, streets, net, farmland)
+  const farmland = layGardens(seed, c, ground, plots, net); layFields(seed, c, land, ground, streets, net, farmland)
   const woods = layWoods(seed, c, land, ground, streets); dress(seed, c, land, ground, streets, net, plots, farmland, wall, things)
 
   const town = newTown({ name: namer.town, size }), numbered = <T extends object>(word: string, list: T[]) => list.map((o, i) => ({ id: `${word}-${(i + 1).toString(36)}`, ...o })), call = (of: string, text: string) => names.push({ text, of })
@@ -69,6 +68,6 @@ function grow(seed: string, c: TownChoices): TownDocument {
     else if (o.purpose === 'store' && streets.quay && !barnNamed) { barnNamed = true; call(id, 'The Warehouse') }
   }
   if (things.hillMark) { const o = town.objects.find((z) => z.kind === things.hillMark!.kind && z.x === things.hillMark!.x && z.y === things.hillMark!.y); if (o) call(o.id, `${hill} ${({ 'stone-circle': 'Stones', watchtower: 'Tower', shrine: 'Shrine' } as Record<string, string>)[o.kind]}`) }
-  town.names = numbered('name', names); void nearest; void polyCentroid
+  town.names = numbered('name', names);
   return town
 }

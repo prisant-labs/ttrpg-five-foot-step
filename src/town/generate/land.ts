@@ -2,6 +2,7 @@
 // A town file has no heights. The hills here only decide where the water runs from, where the mine is dug, where woods stand and how the roads bend.
 import { stream, noise2, nearest, pointAt, lineLength, clamp, smoothstep, tidyPoint, lerp, rad } from '../core/geometry'
 import { buildWater, strokeLine } from '../core/water'
+import { makeGrid, sample, stampLine } from '../core/grid'
 import type { WaterModel } from '../core/water'
 import type { Point, WaterStroke } from '../core/types'
 import type { TownChoices } from './options'
@@ -82,7 +83,7 @@ export function makeLand(seed: string, c: TownChoices): Land {
   } else if (c.water === 'pond') {
     const lake = c.reason === 'harbour', r = lake ? q.range(.27, .34) * least : q.range(30, 44) * (.7 + .3 * k), n: Point = [-way[1], way[0]]
     if (lake) centre = [centre[0] + n[0] * .1 * least, centre[1] + n[1] * .1 * least]
-    const far = r + (lake ? q.range(110, 140) * k : c.reason === 'market' ? 150 * k : 30), x = centre[0] - n[0] * far, y = centre[1] - n[1] * far, wobble = noise2(seed + '/pond', 1), ring: Point[] = [], N = lake ? 16 : 11, long = q.range(1.05, 1.3), lie = rad(turn)
+    const far = r + (lake ? q.range(110, 140) * k : c.reason === 'market' || c.size === 'town' ? 150 * k : 30), x = centre[0] - n[0] * far, y = centre[1] - n[1] * far, wobble = noise2(seed + '/pond', 1), ring: Point[] = [], N = lake ? 16 : 11, long = q.range(1.05, 1.3), lie = rad(turn)
     for (let i = 0; i <= N; i++) { const a = (i % N) / N * Math.PI * 2, s = r * (.86 + wobble(i % N, 3) * .3), u = Math.cos(a) * s * long, v = Math.sin(a) * s; ring.push(tidyPoint([x + u * Math.cos(lie) - v * Math.sin(lie), y + u * Math.sin(lie) + v * Math.cos(lie)])) }
     waters.push({ id: 'pond-1', op: 'add', line: ring, width: 8, closed: true }); pond = { id: 'pond-1', x, y, r }; inland = n
     if (withBrook) { const lean = rad(q.range(-40, 40)), d: Point = [-n[0] * Math.cos(lean) + n[1] * Math.sin(lean), -n[1] * Math.cos(lean) - n[0] * Math.sin(lean)], e = toEdge(size, [clamp(x, 1, W - 1), clamp(y, 1, H - 1)], ...d); if (Math.hypot(e[0] - x, e[1] - y) > r + 90) brook = course('brook-1', meander(seed + '/brook', [e[0] + d[0] * 90, e[1] + d[1] * 90], [x + d[0] * r * .7, y + d[1] * r * .7], 34, 58), Math.round(q.range(7, 10))) }
@@ -90,16 +91,18 @@ export function makeLand(seed: string, c: TownChoices): Land {
   centre = tidyPoint([clamp(centre[0], W * .26, W * .74), clamp(centre[1], H * .28, H * .72)])
 
   const water = buildWater(waters, size), hills = noise2(seed + '/hills', 430), knolls = noise2(seed + '/knolls', 170), tilt = q() * Math.PI * 2, tx = Math.cos(tilt) / W, ty = Math.sin(tilt) / H
-  const valley = river ? river.line.filter((_, i) => i % 8 === 0) : null
+  // how far a place is from the river and from the brook, in coarse squares
+  const awayFrom = (line: Point[], cell: number, reach: number) => { const g = makeGrid([-40, -40, W + 40, H + 40], reach, cell); stampLine(g, line, 0, reach); return (x: number, y: number) => Math.min(reach, sample(g, x, y)) }
+  const valley = river ? awayFrom(river.line.filter((_, i) => i % 8 === 0), 24, 320) : null, toRiver = river ? awayFrom(river.line, 4, 60) : null, toBrook = brook ? awayFrom(brook.line, 4, 40) : null
   const height = (x: number, y: number) => {
     let h = hills(x, y) * .6 + knolls(x, y) * .22 + (.5 + (x - W / 2) * tx + (y - H / 2) * ty) * .3
-    if (valley) h *= lerp(.35, 1, smoothstep(30, 300, nearest(valley, x, y).d)); else if (pond) h *= lerp(.35, 1, smoothstep(pond.r, pond.r + 220, Math.hypot(x - pond.x, y - pond.y))); else if (sea) h *= lerp(.3, 1, smoothstep(0, 1, ((x - centre[0]) * inland[0] + (y - centre[1]) * inland[1] + 150) / 500))
+    if (valley) h *= lerp(.35, 1, smoothstep(30, 300, valley(x, y))); else if (pond) h *= lerp(.35, 1, smoothstep(pond.r, pond.r + 220, Math.hypot(x - pond.x, y - pond.y))); else if (sea) h *= lerp(.3, 1, smoothstep(0, 1, ((x - centre[0]) * inland[0] + (y - centre[1]) * inland[1] + 150) / 500))
     return clamp(h, 0, 1)
   }
   const barred = (x: number, y: number) => {
-    if (river && nearest(river.line, x, y).d < river.hw + 16) return true
+    if (river && toRiver!(x, y) < river.hw + 16) return true
     if (water.depth(x, y) < -16) return false
-    return !(brook && nearest(brook.line, x, y).d < brook.hw + 18 && !(pond && Math.hypot(x - pond.x, y - pond.y) < pond.r * 1.35 + 14) && !(sea && water.depth(x, y) > brook.hw + 3))
+    return !(brook && toBrook!(x, y) < brook.hw + 18 && !(pond && Math.hypot(x - pond.x, y - pond.y) < pond.r * 1.35 + 14) && !(sea && water.depth(x, y) > brook.hw + 3))
   }
   return { size, centre, waters, water, river, brook, pond, sea, inland, height, barred, dry: (x, y, margin = 8) => water.depth(x, y) < -Math.min(margin, 21) }
 }

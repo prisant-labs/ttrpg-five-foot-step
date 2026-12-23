@@ -1,5 +1,6 @@
 // The small things that make a town look lived in: stalls, wells, boats, hay, carts, gravestones and single trees. Each is an ordinary object of the catalogue.
 import { stream, noise2, nearest, rad, deg, round1, tidyAngle, tidyPoint, polyCentroid, polyBounds, inPoly, pointAt, lineLength, toWorld, clamp } from '../core/geometry'
+import type { Sized } from '../core/geometry'
 import { sample } from '../core/grid'
 import { OBJECTS } from '../core/catalog'
 import type { RoadNet } from '../core/roads'
@@ -47,7 +48,7 @@ export function layYards(seed: string, c: TownChoices, land: Land, ground: Groun
   }
   for (const f of plots.farms) {
     // a trodden yard between the house and the barns, with the hay and the muck round it
-    const m = polyCentroid(f.yard); if (f.yard.every(inMap) && !ground.hits(f.yard, ANY & ~BUILT)) { out.fields.push({ shape: { type: 'poly', points: f.yard.map(tidyPoint) }, crop: 'yard', edge: 'none', rows: 0 }); ground.markArea(f.yard, OPEN) }
+    const m = polyCentroid(f.yard); if (f.yard.every(inMap) && !ground.hits(f.yard, ANY & ~BUILT) && plots.built.every((o) => Math.hypot(o.b.x - m[0], o.b.y - m[1]) > 90 || !touches(o.b, f.yard))) { out.fields.push({ shape: { type: 'poly', points: f.yard.map(tidyPoint) }, crop: 'yard', edge: 'none', rows: 0 }); ground.markArea(f.yard, OPEN) }
     for (const [kind, n, r] of [['haystack', q.int(1, 3), 6.5], ['midden', 1, 5.5], ['trough', 1, 5], [q.pick(['pigsty', 'coop', 'sheepfold', 'dovecote']), 1, 0], [q.pick(['handcart', 'plough', 'wagon']), 1, 0]] as [string, number, number][]) { const k = OBJECTS[kind], R = r || Math.max(k.length, k.depth) / 2 + 1; for (let i = 0; i < n; i++) for (let t = 0; t < 14; t++) { const w = q() * Math.PI * 2, d = q.range(24, 64), x = m[0] + Math.cos(w) * d, y = m[1] + Math.sin(w) * d; if (room(x, y, R)) { put(kind, x, y, f.angle + q.pick([0, 90]) + q.range(-9, 9)); break } } }
   }
   if (streets.mine) {
@@ -65,14 +66,18 @@ export function layYards(seed: string, c: TownChoices, land: Land, ground: Groun
     const { bank, out: rear } = streets.quay, n = bank.length, w = land.water, seaside = !land.river
     for (let i = 2, k = 0; i < n - 2; i += 3, k++) {
       const [x, y] = bank[i], [ox, oy] = rear[Math.min(i, rear.length - 1)], l = Math.hypot(ox - x, oy - y) || 1, nx = (x - ox) / l, ny = (y - oy) / l, face = deg(Math.atan2(ny, nx))
+      if (w.depth(x - nx * 9, y - ny * 9) > -3 || plots.built.some((o) => Math.hypot(o.b.x - x, o.b.y - y) < 26)) continue
       if (k % 2 === 0 && (seaside || land.river!.hw > 17)) { put('landing', x + nx * 12, y + ny * 12, face); const s = q() < .5 ? 1 : -1, kind = seaside ? q.pick(['fishing-boat', 'fishing-boat', 'rowing-boat']) : q.pick(['rowing-boat', 'fishing-boat']), bx = x + nx * 15 - ny * 10 * s, by = y + ny * 15 + nx * 10 * s; if (w.depth(bx + nx * 8, by + ny * 8) > 3) put(kind, bx, by, face) }
-      else { const kind = k % 4 === 1 && k < 6 ? 'crane' : q.pick(['crates', 'barrels', 'mooring', 'sacks']), into = kind === 'crane' ? 9 : kind === 'mooring' ? 4 : 9; put(kind, x - nx * into, y - ny * into, kind === 'crane' ? face : face + 90) }
+      else { const kind = k % 4 === 1 && k < 6 ? 'crane' : q.pick(['crates', 'barrels', 'mooring', 'sacks']), into = 9; if (w.depth(x - nx * into, y - ny * into) > -4) continue; put(kind, x - nx * into, y - ny * into, kind === 'crane' ? face : face + 90) }
     }
     if (seaside && land.sea) for (let i = 0; i < 4; i++) { const [x, y] = bank[q.int(0, n - 1)], px = x - land.inland[0] * q.range(50, 110) + q.range(-50, 50), py = y - land.inland[1] * q.range(50, 110) + q.range(-50, 50); if (px > 20 && py > 20 && px < W - 20 && py < H - 20 && w.depth(px, py) > 14) put(q.pick(['fishing-boat', 'rowing-boat']), px, py, q.range(0, 360)) }
     const [x, y] = rear[rear.length - 1], [sx, sy] = rear[0]; for (const [px, py] of [[x, y], [sx, sy]]) for (let t = 0; t < 10; t++) { const zx = px + q.range(-34, 34), zy = py + q.range(-34, 34); if (room(zx, zy, 8)) { put('fish-racks', zx, zy, q.range(0, 180)); break } }
   }
   return out
 }
+
+/** Does any of a building lie in an area? */
+const touches = (b: Sized, area: Point[]) => { for (let i = 0; i <= 8; i++) for (let j = 0; j <= 6; j++) if (inPoly(area, ...toWorld(b, (i / 8 - .5) * (b.length + 1), (j / 6 - .5) * (b.depth + 1)))) return true; return false }
 
 /** The middle of the town, the roadside, and the single trees. */
 export function dress(seed: string, c: TownChoices, land: Land, ground: Ground, streets: Streets, net: RoadNet, plots: Plots, farmland: Farmland, wall: TownWall | null, out: Dressing) {
@@ -105,8 +110,8 @@ export function dress(seed: string, c: TownChoices, land: Land, ground: Ground, 
   const joints = streets.ways.filter((w) => w.role === 'farm' || w.role === 'far' || w.role === 'mine' || w.role === 'bridge'); for (const w of joints.slice(0, pick(1, 2, 3))) { const line = net.byId.get(w.road.id)!.line; for (const off of [w.hw + 5, -w.hw - 5]) { const p = beside(line, lineLength(line) - 22, off); if (free(p.x, p.y, 2, ROAD)) { put('signpost', p.x, p.y, p.angle); break } } }
   for (let i = 0, n = pick(1, 2, 4); i < n; i++) { const w = q.pick(streets.ways.filter((o) => o.role !== 'hill' && o.role !== 'green')), line = net.byId.get(w.road.id)!.line, p = beside(line, q.range(.1, .9) * lineLength(line), (w.hw > 6 ? w.hw - 4.5 : 0) * (q() < .5 ? 1 : -1)); if (p.x > 30 && p.y > 30 && p.x < W - 30 && p.y < H - 30 && land.dry(p.x, p.y, 21) && ground.free(p.x, p.y, 6, KEPT | BUILT | WALL)) put(q.pick(['wagon', 'handcart', 'wagon']), p.x, p.y, p.angle + (q() < .5 ? 180 : 0)) }
   if (wall) {
-    for (const t of wall.towers) if (wall.kind === 'town') put('wall-tower', t[0], t[1], 0, .85, undefined, true)
-    for (const g of wall.gates) { const a = rad(g.angle), by = g.half + (wall.kind === 'town' ? 11 : 8); if (g.half > 14) continue; for (const s of [1, -1]) { const x = g.x + Math.cos(a) * by * s, y = g.y + Math.sin(a) * by * s; if (roadAt(x, y) < (wall.kind === 'town' ? 5 : 3) || !land.dry(x, y, 6)) continue; if (wall.kind === 'town') put('wall-tower', x, y, 0, .8); else if (s === 1) { const n: Point = [x - C[0], y - C[1]], l = Math.hypot(...n); put('sentry-box', x - n[0] / l * 6, y - n[1] / l * 6, g.angle) } } }
+    for (const t of wall.towers) if (wall.kind === 'town' && ground.free(t[0], t[1], 7, BUILT)) put('wall-tower', t[0], t[1], 0, .85, undefined, true)
+    for (const g of wall.gates) { const a = rad(g.angle), by = g.half + (wall.kind === 'town' ? 11 : 8); if (g.half > 14) continue; for (const s of [1, -1]) { const x = g.x + Math.cos(a) * by * s, y = g.y + Math.sin(a) * by * s; if (roadAt(x, y) < (wall.kind === 'town' ? 5 : 3) || !land.dry(x, y, 6) || !ground.free(x, y, wall.kind === 'town' ? 8 : 3, BUILT)) continue; if (wall.kind === 'town') put('wall-tower', x, y, 0, .8); else if (s === 1) { const n: Point = [x - C[0], y - C[1]], l = Math.hypot(...n); put('sentry-box', x - n[0] / l * 6, y - n[1] / l * 6, g.angle) } } }
   }
   for (const r of farmland.pastures) if (q() < .55) { const [x, y] = polyCentroid(r); put(q.pick(['trough', 'sheepfold', 'haystack']), x, y, q.range(-30, 30)) }
 

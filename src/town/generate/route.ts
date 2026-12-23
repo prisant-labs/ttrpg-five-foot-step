@@ -1,7 +1,8 @@
 // Finding the way for a road: the cheapest line over the land. Water that needs a bridge is closed, slopes and wet banks cost more, and a road that is
 // already there costs less, so that lanes join one another as real ones do.
-import { noise2, evenly, simplify, tidyPoint, clamp, nearest } from '../core/geometry'
-import type { Point } from '../core/types'
+import { noise2, evenly, simplify, tidyPoint, clamp, nearest, boundsOf, lineLength } from '../core/geometry'
+import type { Nearest } from '../core/geometry'
+import type { Box, Point } from '../core/types'
 import type { Land } from './land'
 
 const CELL = 10
@@ -14,7 +15,7 @@ export interface Router {
   /** Tells the router that a road lies here now. Where the road is a bridge, later roads can use it too. */
   add(line: Point[], half: number): void
   /** Closes a piece of ground to every later road. */
-  close(x: number, y: number, radius: number): void
+  close(where: (x: number, y: number) => boolean): void
 }
 /** A line of many small steps made into a line for a road: smooth, and of few points. The two ends stay where they are. */
 export function ease(line: Point[], passes = 6, tol = 1.6): Point[] {
@@ -25,8 +26,9 @@ export function ease(line: Point[], passes = 6, tol = 1.6): Point[] {
 
 export function makeRouter(land: Land, seed: string, wander: number): Router {
   const [W, H] = land.size, w = Math.ceil(W / CELL), h = Math.ceil(H / CELL), base = new Float64Array(w * h), road = new Uint8Array(w * h), n = noise2(seed + '/way', 120), m = noise2(seed + '/way/fine', 46)
+  const high = Float64Array.from({ length: w * h }, (_, k) => land.height((k % w + .5) * CELL, (Math.floor(k / w) + .5) * CELL)), highAt = (i: number, j: number) => high[clamp(j, 0, h - 1) * w + clamp(i, 0, w - 1)]
   for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
-    const x = (i + .5) * CELL, y = (j + .5) * CELL, slope = Math.sqrt((land.height(x + 14, y) - land.height(x - 14, y)) ** 2 + (land.height(x, y + 14) - land.height(x, y - 14)) ** 2)
+    const x = (i + .5) * CELL, y = (j + .5) * CELL, slope = Math.sqrt((highAt(i + 1, j) - highAt(i - 1, j)) ** 2 + (highAt(i, j + 1) - highAt(i, j - 1)) ** 2) * 1.4
     base[j * w + i] = land.barred(x, y) ? Infinity : 1 + wander * ((n(x, y) * 1.5 + m(x, y) * .9)) + slope * 5 + (land.dry(x, y, 3) ? land.dry(x, y, 20) ? 0 : 1.1 : 7)
   }
   const cellOf = ([x, y]: Point) => clamp(Math.floor(y / CELL), 0, h - 1) * w + clamp(Math.floor(x / CELL), 0, w - 1), mid = (k: number): Point => [(k % w + .5) * CELL, (Math.floor(k / w) + .5) * CELL]
@@ -64,8 +66,17 @@ export function makeRouter(land: Land, seed: string, wander: number): Router {
     add(line, half) {
       const p = evenly(line, 5); for (const [x, y] of p) { const r = Math.ceil((half + 42) / CELL), i0 = Math.floor(x / CELL), j0 = Math.floor(y / CELL); for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) { const a = i0 + i, b = j0 + j; if (a < 0 || b < 0 || a >= w || b >= h) continue; const d = Math.sqrt(((a + .5) * CELL - x) ** 2 + ((b + .5) * CELL - y) ** 2), k = b * w + a; if (d < Math.max(half, 6)) { road[k] = 2; if (base[k] === Infinity) base[k] = 1 } else if (d < half + 36 && !road[k]) road[k] = 1 } }
     },
-    close(x, y, radius) { for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) if (((i + .5) * CELL - x) ** 2 + ((j + .5) * CELL - y) ** 2 < radius * radius) base[j * w + i] = Infinity },
+    close(where) { for (let k = 0; k < w * h; k++) if (road[k] !== 2 && where(...mid(k))) base[k] = Infinity },
   }
+}
+/** A long line in short pieces, each with its box, so that the nearest point of it is found without walking all of it. */
+export interface Indexed { line: Point[]; parts: { part: Point[]; from: number; box: Box }[] }
+export function indexed(line: Point[]): Indexed { const parts: Indexed['parts'] = []; let from = 0; for (let i = 0; i < line.length - 1; i += 12) { const part = line.slice(i, i + 13); parts.push({ part, from, box: boundsOf(part) }); from += lineLength(part) } return { line, parts } }
+/** nearest() for a line in pieces. Nothing is given when the line is not nearer than `than`. `s` counts from the start of the whole line. */
+export function nearestIn(l: Indexed, x: number, y: number, than = Infinity): Nearest | null {
+  let best = null as Nearest | null, d = than
+  for (const { part, from, box } of l.parts) { const dx = Math.max(0, box[0] - x, x - box[2]), dy = Math.max(0, box[1] - y, y - box[3]); if (dx * dx + dy * dy >= d * d) continue; const n = nearest(part, x, y); if (n.d < d) { d = n.d; best = { ...n, s: n.s + from } } }
+  return best
 }
 /** A lane's last stretch laid exactly onto the road that it joins. */
 export function joinTo(line: Point[], other: Point[]): Point[] { const e = line[line.length - 1], n = nearest(other, e[0], e[1]), out = line.slice(0, -1); while (out.length > 1 && Math.hypot(out[out.length - 1][0] - n.x, out[out.length - 1][1] - n.y) < 16) out.pop(); out.push([n.x, n.y]); return out }

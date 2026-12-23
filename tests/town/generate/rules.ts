@@ -78,7 +78,9 @@ export function checkTown(text: string): Checked {
   for (const b of scene.buildings) {
     const i = Math.floor(b.door.outX / C), j = Math.floor(b.door.outY / C); let ok = false; for (let a = -1; a <= 1; a++) for (let c = -1; c <= 1; c++) if (state[(j + c) * w + i + a] === 1) ok = true;
     if (!ok) say("every building is reached from the main road", b.id);
-    if (scene.roadDist(b.door.outX, b.door.outY) > 80 || (scene.roadDist(b.door.outX, b.door.outY) > 26 && !roads.roads.some((r) => nearest(r.line, b.door.outX, b.door.outY).d - r.hw < 90) && !scene.squares.some((s) => near(s.area, b.door.outX, b.door.outY) < 40))) if (!["tower", "ruin"].includes(b.kind)) say("every building stands near a road", b.id);
+const far = Math.min(...roads.roads.map((r) => nearest(r.line, b.door.outX, b.door.outY).d - r.hw), ...scene.squares.map((q) => near(q.area, b.door.outX, b.door.outY)));
+    const yard = ["barn", "shed", "granary"].includes(b.kind) && scene.buildings.some((o) => o.use === "house" && Math.hypot(o.x - b.x, o.y - b.y) < 70); // a barn stands in its farm's yard
+    if (far > 80 && !yard && !["tower", "ruin"].includes(b.kind)) say("every building stands near a road", b.id);
   }
 
   // ---- names ----
