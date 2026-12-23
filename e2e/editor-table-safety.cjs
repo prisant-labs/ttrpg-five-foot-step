@@ -355,10 +355,11 @@ const plain = (s) => (s || '').replace(/\s+/g, ' ').trim();
         await ev(page, () => { delete window.firstStop; });
         return { stops, hidden: [...hidden], away: [...away] };
       };
-      for (const [w, h] of [[1920, 480], [1024, 480], [861, 480], [600, 480], [600, 720], [390, 720], [330, 720], [330, 480]]) {
+      for (const [w, h, long] of [[1920, 480], [1024, 480], [861, 480], [600, 480], [600, 720], [390, 720], [330, 720], [330, 480], [330, 480, 'the lone-wall line'], [600, 480, 'the lone-wall line']]) {
+        if (long) await ev(page, () => { const { Model: M, Editor } = Gridwalk, L = Editor.level(); for (const x of [5, 7]) M.setEdge(L, x, 4, 'n', null); }); // the line beside the buttons is then twice as long
         await page.setViewportSize({ width: w, height: h }); await file(page, '#btnPrintMap', '#print-preview'); await page.check('#print-player'); await page.check('#print-creatures');
         await page.focus('#print-player'); const got = await walk();
-        report('10. Print at ' + w + ' by ' + h + ': every field that Tab reaches is in view, above the buttons', got.stops >= 12 && !got.hidden.length && !got.away.length, got);
+        report('10. Print at ' + w + ' by ' + h + (long ? ' with ' + long : '') + ': every field that Tab reaches is in view, above the buttons', got.stops >= 12 && !got.hidden.length && !got.away.length, got);
         if (h === 480 && w < 700) { await page.focus('#print-margin'); await shot(page, 'print-margin-' + w); }
         await page.keyboard.press('Escape'); await closed(page);
       }
