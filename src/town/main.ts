@@ -194,9 +194,10 @@ async function boot() {
   addEventListener('keydown', keydown)
   addEventListener('keyup', (e) => { if (e.key === ' ') { S.space = false; canvas.style.cursor = 'default' } })
   addEventListener('blur', () => { S.space = false })
-  // a page that closes first takes over what is half done: a road that is being laid point by point, and what stands in a box that is being typed in.
+  // a page that closes first takes over what is half done, as it does when another town is opened (leave in ui/towns.ts).
   // (Not when it is only hidden: a road that is being laid must still be there when the game master comes back from another tab.)
-  for (const n of ['beforeunload', 'pagehide']) addEventListener(n, () => { finishStroke(); const at = document.activeElement; if (at instanceof HTMLElement && at.matches('input, select, textarea')) at.blur(); takeName() })
+  A.finish = () => { finishStroke(); const at = document.activeElement; if (at instanceof HTMLElement && at.matches('input, select, textarea')) at.blur(); takeName() }
+  for (const n of ['beforeunload', 'pagehide']) addEventListener(n, () => A.finish())
   // then it leaves its town behind for the next one. It asks only when something would then be kept nowhere
   townPlatform.onLeaving(() => { keeper.leaving() })
   addEventListener('beforeunload', (e) => { if (S.dirty && !keeper.leaving()) e.preventDefault() })

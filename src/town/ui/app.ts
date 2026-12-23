@@ -54,9 +54,9 @@ function forgiving(raw: T.Store): T.Store {
 }
 export const store = forgiving(T.createStore(larkweir()))
 /** What the modules ask of one another without importing one another. main.ts fills it in when the page starts. */
-interface Actions { town: TownView; setTool(id: ToolId): void; render(): void; redraw(): void; strokeChanged(): void; refreshGhost(): void; cancelStroke(): void; measureText(): string }
+interface Actions { town: TownView; setTool(id: ToolId): void; render(): void; redraw(): void; strokeChanged(): void; refreshGhost(): void; cancelStroke(): void; measureText(): string; /** Takes over what is half done: a road that is being laid point by point, and what stands in a box that is being typed in. */ finish(): void }
 const nothing = () => {}
-export const A: Actions = { town: null as unknown as TownView, setTool: nothing, render: nothing, redraw: nothing, strokeChanged: nothing, refreshGhost: nothing, cancelStroke: nothing, measureText: () => '' }
+export const A: Actions = { town: null as unknown as TownView, setTool: nothing, render: nothing, redraw: nothing, strokeChanged: nothing, refreshGhost: nothing, cancelStroke: nothing, measureText: () => '', finish: nothing }
 
 // ---- selection ---------------------------------------------------------------------------------------------------------
 export const itemsOf = (sel: Pick[] = S.sel): Item[] => sel.flatMap(({ list, id }) => { const item = (store.doc[list] as T.TownEntry[]).find((o) => o.id === id); return item ? [{ list, id, item } as Item] : [] })

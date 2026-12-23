@@ -48,11 +48,15 @@ function sayLost(lost: number): void { if (lost) toast(lost === 1 ? 'One trace p
 export function sayUnread(name: string | null, lost = 0): void { if (name === null) sayLost(lost); else toast(`${called(name)} could not be opened. It is still in this browser, under File, Your\u00a0towns.`) }
 export function showTown(doc: TownDocument): void { A.cancelStroke(); S.dirty = false; store.replace(doc); select([]); A.town.fit(); A.redraw() }
 
-/** Goes on to another town. It asks only when this one has changes that are kept nowhere. */
+/** Goes on to another town. What is half done on this one is finished first, as when the page closes. It asks only when this one has changes that are kept nowhere. */
 export async function leave(then: () => void): Promise<void> {
-  if (S.dirty) {
+  A.finish()
+  while (S.dirty) {
     const wait = 'Keeping your town\u00a0first…', slow = setTimeout(() => toast(wait, 8000), 500), safe = await keeper.settled(); clearTimeout(slow); untoast(wait)
+    // a road that was begun while the page waited belongs to this town too, and is then kept in another round
+    const { doc } = store; A.finish()
     if (!safe) return ask(then)
+    if (store.doc === doc) break
   }
   then()
 }
