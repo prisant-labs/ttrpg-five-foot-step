@@ -57,7 +57,7 @@ export function layYards(seed: string, c: TownChoices, land: Land, ground: Groun
     out.mineYard = { shape: { type: 'free', points: pts }, crop: 'yard', edge: 'none', rows: 0 }; ground.markArea(pts, OPEN)
     put('crane', x, y, q.range(0, 180), .9); for (let i = 0, t = q() * 6; i < 9; i++) { t += Math.PI * 2 / 9; const r = q.range(24, 50), px = x + Math.cos(t) * r, py = y + Math.sin(t) * r; if (room(px, py, 6, OPEN)) put(i % 3 === 2 ? q.pick(['crates', 'handcart', 'woodpile', 'brazier']) : 'rubble', px, py, q.range(0, 180), i % 3 === 2 ? 1 : round1(q.range(.9, 1.6))) }
   }
-  if (streets.hill && !plots.built.some((o) => o.purpose === 'tower')) { const [x, y] = streets.hill, w = streets.ways.find((o) => o.role === 'hill')!, n = nearest(w.line.slice(0, 6), x, y), kind = q.pick(['stone-circle', 'stone-circle', 'watchtower', 'shrine']), by = OBJECTS[kind].length / 2 + 3, t = rad(n.angle + 180), px = x + Math.cos(t) * by, py = y + Math.sin(t) * by; if (room(px, py, by - 2)) out.hillMark = put(kind, px, py, n.angle - 90) }
+  if (streets.hill && !plots.built.some((o) => o.purpose === 'tower')) { const [x, y] = streets.hill, w = streets.ways.find((o) => o.role === 'hill')!, n = nearest(w.line.slice(0, 6), x, y), kind = q.pick(['stone-circle', 'stone-circle', 'watchtower', 'shrine']), half = OBJECTS[kind].length / 2, by = half + 9, t = rad(n.angle + 180), px = x + Math.cos(t) * by, py = y + Math.sin(t) * by; if (inMap([px, py]) && room(px, py, half)) out.hillMark = put(kind, px, py, n.angle - 90); else put('standing-stone', x + Math.cos(t) * 5, y + Math.sin(t) * 5, n.angle) }
   if (streets.mill) {
     const m = streets.mill, b = plots.built.find((o) => o.purpose === 'mill')
     if (b && m.wheel) { const by = -(12 + 3.4), a = rad(m.angle); put('water-wheel', m.x + m.nx * by, m.y + m.ny * by, m.angle); if (land.river || m.on > 0) { const wide = m.on * 2 + 5, s = clamp(round1(wide / 40), .3, 2), up = 24, r = (land.river ?? land.brook)!, p = nearest(r.line, m.x - Math.cos(a) * up, m.y - Math.sin(a) * up); if (streets.ways.every((w) => nearest(w.line, p.x, p.y).d > w.hw + 14)) put('weir', p.x, p.y, p.angle + 90, s) } }
@@ -86,7 +86,7 @@ export function dress(seed: string, c: TownChoices, land: Land, ground: Ground, 
   const free = (x: number, y: number, r: number, but = 0) => ground.free(x, y, r, ANY & ~but), main = net.byId.get(streets.ways[0].road.id)!
   const m = streets.middle
   if (m && m.paved) {
-    const [mx, my] = polyCentroid(m.ring), n = nearest(main.line, mx, my), t = rad(n.angle), a: Point = [Math.cos(t), Math.sin(t)], u: Point = [-a[1], a[0]], half = (kind: string) => Math.max(OBJECTS[kind].length, OBJECTS[kind].depth) / 2, big = c.reason === 'market' ? 1 : .55
+    const [mx, my] = polyCentroid(m.ring), n = nearest(main.line, mx, my), t = rad(n.angle), a: Point = [Math.cos(t), Math.sin(t)], u: Point = [-a[1], a[0]], half = (kind: string) => Math.max(OBJECTS[kind].length, OBJECTS[kind].depth) / 2, big = c.reason === 'market' ? 1 : .72
     const well = (x: number, y: number, r: number) => inPoly(m.ring, x, y) && Array.from({ length: 8 }, (_, i) => i / 8 * Math.PI * 2).every((w) => inPoly(m.ring, x + Math.cos(w) * (r + 3), y + Math.sin(w) * (r + 3))) && ground.free(x, y, r, KEPT | BUILT)
     const way = nearest(main.line, mx, my), clearWay = streets.ways[0].hw + 1, centre = q.pick(c.size === 'town' ? ['fountain', 'market-cross', 'statue'] : ['market-cross', 'well'])
     for (const d of [0, 20, -20, 26, -26, 32, -32]) { const x = way.x + u[0] * d + a[0] * 4, y = way.y + u[1] * d + a[1] * 4; if (Math.abs(d) >= clearWay + half(centre) - 2 && well(x, y, half(centre))) { put(centre, x, y, n.angle); break } }
@@ -110,19 +110,28 @@ export function dress(seed: string, c: TownChoices, land: Land, ground: Ground, 
   const joints = streets.ways.filter((w) => w.role === 'farm' || w.role === 'far' || w.role === 'mine' || w.role === 'bridge'); for (const w of joints.slice(0, pick(1, 2, 3))) { const line = net.byId.get(w.road.id)!.line; for (const off of [w.hw + 5, -w.hw - 5]) { const p = beside(line, lineLength(line) - 22, off); if (free(p.x, p.y, 2, ROAD)) { put('signpost', p.x, p.y, p.angle); break } } }
   for (let i = 0, n = pick(1, 2, 4); i < n; i++) { const w = q.pick(streets.ways.filter((o) => o.role !== 'hill' && o.role !== 'green')), line = net.byId.get(w.road.id)!.line, p = beside(line, q.range(.1, .9) * lineLength(line), (w.hw > 6 ? w.hw - 4.5 : 0) * (q() < .5 ? 1 : -1)); if (p.x > 30 && p.y > 30 && p.x < W - 30 && p.y < H - 30 && land.dry(p.x, p.y, 21) && ground.free(p.x, p.y, 6, KEPT | BUILT | WALL)) put(q.pick(['wagon', 'handcart', 'wagon']), p.x, p.y, p.angle + (q() < .5 ? 180 : 0)) }
   if (wall) {
-    for (const t of wall.towers) if (wall.kind === 'town' && ground.free(t[0], t[1], 7, BUILT)) put('wall-tower', t[0], t[1], 0, .85, undefined, true)
+    for (const t of wall.towers) if (wall.kind === 'town' && ground.free(t[0], t[1], 7, BUILT) && !wall.gates.some((g) => Math.hypot(g.x - t[0], g.y - t[1]) < g.half + 38)) put('wall-tower', t[0], t[1], 0, .85, undefined, true)
     for (const g of wall.gates) { const a = rad(g.angle), by = g.half + (wall.kind === 'town' ? 11 : 8); if (g.half > 14) continue; for (const s of [1, -1]) { const x = g.x + Math.cos(a) * by * s, y = g.y + Math.sin(a) * by * s; if (roadAt(x, y) < (wall.kind === 'town' ? 5 : 3) || !land.dry(x, y, 6) || !ground.free(x, y, wall.kind === 'town' ? 8 : 3, BUILT)) continue; if (wall.kind === 'town') put('wall-tower', x, y, 0, .8); else if (s === 1) { const n: Point = [x - C[0], y - C[1]], l = Math.hypot(...n); put('sentry-box', x - n[0] / l * 6, y - n[1] / l * 6, g.angle) } } }
   }
   for (const r of farmland.pastures) if (q() < .55) { const [x, y] = polyCentroid(r); put(q.pick(['trough', 'sheepfold', 'haystack']), x, y, q.range(-30, 30)) }
 
-  // single trees: fruit trees in the gardens, willows by the water, and the rest in loose groups on open ground and along the lanes
-  const loose = noise2(seed + '/trees', 90), pines = c.reason === 'mine' ? .55 : .24, n = Math.round(W * H / 10500)
+  // trees: fruit trees in the gardens, willows along the water, a row beside a road, thick hedges with a tree here and there, and small groves.
+  // Few stand quite alone, because a tree seeds others beside it and people leave trees where they cannot plough.
+  const pines = c.reason === 'mine' ? .55 : .2, land2 = W * H, solid = WATER | BUILT | OPEN | FIELD | WOOD | KEPT | WALL, broad = (r: number) => round1(q.range(.62, 1.2) * r)
+  const plant = (kind: string, x: number, y: number, scale: number, room = 8, uses = solid) => { if (x < 6 || y < 6 || x > W - 6 || y > H - 6 || !ground.free(x, y, room, uses) || roadAt(x, y) < 7 * scale || land.water.depth(x, y) > -5) return false; put(kind, x, y, 0, scale, undefined, false); ground.markSpot(x, y, 5, KEPT); return true }
   for (const g of farmland.gardens) if (q() < .3) { const [x, y] = toWorld(g, (q() < .5 ? -1 : 1) * (g.length / 2 - 5), (q() < .5 ? -1 : 1) * (g.depth / 2 - 5)); if (ground.free(x, y, 5, BUILT | KEPT | ROAD)) put('apple', x, y, 0, round1(q.range(.6, .9))) }
-  for (let i = 0, made = 0; i < n * 14 && made < n; i++) {
-    const x = q.range(8, W - 8), y = q.range(8, H - 8), wet = land.water.depth(x, y); if (!ground.free(x, y, 8, WATER | BUILT | OPEN | FIELD | WOOD | KEPT | WALL) || roadAt(x, y) < 9 || wet > -7) continue
-    const shore = wet > -21; if (!shore && loose(x, y) < .52 && q() < .8) continue
-    put(shore && q() < .75 ? 'willow' : q() < pines ? 'pine' : 'oak', x, y, 0, round1(q.range(.65, 1.25)), undefined, false); ground.markSpot(x, y, 10, KEPT); made++
+  for (const w of [land.river, land.brook]) if (w) for (let s = q.range(0, 90), long = lineLength(w.line); s < long; s += q() < .55 ? q.range(16, 30) : q.range(80, 230)) { const side = q() < .5 ? 1 : -1, p = beside(w.line, s, side * (w.hw + q.range(10, 17))); plant(q() < .8 ? 'willow' : 'oak', p.x, p.y, round1(q.range(.55, .95)), 7) }
+  // one stretch or two of a road out of town has trees planted along it
+  const outer = streets.ways.filter((w) => w.role === 'main' || w.role === 'far'); for (let i = 0, k = pick(1, 1, 2); i < k; i++) { const w = q.pick(outer), line = net.byId.get(w.road.id)!.line, long = lineLength(line), from = long * q.range(.1, .5), both = q() < .5, gap = q.range(30, 40), kind = q() < pines * .5 ? 'pine' : 'oak', size = q.range(.7, .95); for (let s = from; s < Math.min(long, from + q.range(190, 330)); s += gap) for (const side of both ? [1, -1] : [1]) { const p = beside(line, s, side * (w.hw + 10)); if (Math.hypot(p.x - C[0], p.y - C[1]) > streets.radius * .8) plant(kind, p.x, p.y, round1(size * q.range(.9, 1.1)), 5, solid & ~FIELD) } }
+  // trees in the hedges of the pastures and orchards
+  for (const r of [...farmland.pastures, ...farmland.orchards]) { const ring = r.concat([r[0]]), long = lineLength(ring); for (let s = q.range(0, 60); s < long; s += q.range(26, 110)) { const p = pointAt(ring, s); if (q() < .62) plant(q() < pines ? 'pine' : 'oak', p.x, p.y, broad(.85), 3, solid & ~FIELD) } }
+  // groves: one kind of tree leads in each, thick in the middle and thin at the rim
+  const loose = noise2(seed + '/trees', 260); for (let i = 0, made = 0, groves = Math.round(land2 / 62000); i < groves * 30 && made < groves; i++) {
+    const x = q.range(10, W - 10), y = q.range(10, H - 10); if (loose(x, y) < .42 && q() < .8) continue
+    if (!ground.free(x, y, 24, solid) || Math.hypot(x - C[0], y - C[1]) < streets.radius * .75) continue
+    const lead = q() < pines ? 'pine' : 'oak', count = q.int(3, 11), wide = 9 + count * 3.1, long = q.range(1, 1.9), lie = q() * Math.PI; made++
+    for (let k = 0; k < count * 3 && count; k++) { const d = Math.sqrt(q()) * (.4 + q() * .6), t = q() * Math.PI * 2, u = Math.cos(t) * d * wide * long, v = Math.sin(t) * d * wide; plant(q() < .86 ? lead : lead === 'oak' ? 'pine' : 'oak', x + u * Math.cos(lie) - v * Math.sin(lie), y + u * Math.sin(lie) + v * Math.cos(lie), broad(1), 6.5) }
+    for (let k = 0; k < 3; k++) { const t = q() * Math.PI * 2, bx = x + Math.cos(t) * (wide * long + 8), by = y + Math.sin(t) * (wide + 8); if (ground.free(bx, by, 3.5, ANY)) put('bush', bx, by, 0, round1(q.range(.7, 1.3)), undefined, false) }
   }
-  for (let i = 0, k = Math.round(n * .35); i < k; i++) { const x = q.range(8, W - 8), y = q.range(8, H - 8); if (ground.free(x, y, 3.5, ANY)) put('bush', x, y, 0, round1(q.range(.7, 1.3)), undefined, false) }
-  void FIELD
+  for (let i = 0, k = Math.round(land2 / 48000); i < k; i++) plant(q() < pines ? 'pine' : 'oak', q.range(10, W - 10), q.range(10, H - 10), broad(1.1), 14)
 }

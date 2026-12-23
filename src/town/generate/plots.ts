@@ -93,7 +93,7 @@ export function buildPlots(seed: string, c: TownChoices, land: Land, ground: Gro
   if (c.size !== 'hamlet' || q() < .7) settle('inn', 'inn', pick(40, 46, 52), pick(24, 26, 28), { roof: roofFor(0) === 'thatch' ? 'tile' : palette[0][0], storeys: 2 }, 5, (x, y, f) => onMain(f) || f.square ? from(heart, x, y) * .7 + (f.square ? 20 : 0) : null, 4)
   for (let i = 0, n = pick(built.some((o) => o.purpose === 'inn') ? 0 : 1, 1, 2); i < n; i++) settle('tavern', 'tavern', 38, 24, { roof: roofFor(.2), storeys: 2 }, 4, (x, y, f) => (onMain(f) || f.square || f.way?.role === 'quay') ? Math.abs(from(heart, x, y) - radius * (.35 + i * .3)) : null, 3)
   settle('smithy', 'smithy', 30, 21, { roof: palette[0][0] === 'thatch' ? 'shingle' : 'slate', storeys: 1 }, 5, (x, y, f) => onMain(f) ? Math.abs(from(heart, x, y) - radius * .62) : null, 5)
-  const trade = c.reason === 'market' ? 2 : 0; for (let i = 0, n = pick(0, 2, 6) + (c.size === 'hamlet' ? 0 : trade); i < n; i++) settle('shop', 'shop', q.int(24, 30), q.int(19, 23), { roof: roofFor(0), storeys: 2, gable: q() < .35 }, 2.6, (x, y, f) => inside(x, y) && (f.square || onMain(f) || f.way?.role === 'quay') ? atHeart(f, x, y) : null, 1.2)
+  const trade = c.reason === 'market' ? 2 : 0; for (let i = 0, n = pick(0, 2, 6) + (c.size === 'hamlet' ? 0 : trade); i < n; i++) settle('shop', 'shop', q.int(24, 30), q.int(19, 23), { roof: roofFor(0), storeys: 2, gable: q() < .35 }, 2.6, (x, y, f) => inside(x, y) && (f.square || onMain(f) || f.way?.role === 'quay') && from(heart, x, y) < radius * .62 ? atHeart(f, x, y) : null, 1.2)
   if (streets.mine) { const p = streets.mine; for (const [k, l, d] of [['granary', 28, 20], ['shed', 20, 13], ['smithy', 28, 20], ['shed', 17, 12]] as [BuildingKind, number, number][]) settle('minehouse', k, l, d, { roof: 'shingle', storeys: k === 'granary' ? 2 : 1 }, 6, (x, y, f) => f.way?.role === 'mine' && from(p, x, y) > 66 && from(p, x, y) < 230 ? from(p, x, y) : null, 6) }
   if (streets.hill && q() < .55) { const p = streets.hill, ruin = q() < .6, b: Building = { id: '', kind: ruin ? 'ruin' : 'tower', x: round1(p[0]), y: round1(p[1]), length: 25, depth: 25, angle: tidyAngle(q.range(-40, 40)), roof: 'none', storeys: 3, door: 's' }; for (const by of [22, 30, 38]) { const n = nearest(streets.ways.find((w) => w.role === 'hill')!.line.slice(0, 6), ...p), a = rad(n.angle + 180), o = { ...b, x: round1(p[0] + Math.cos(a) * by), y: round1(p[1] + Math.sin(a) * by), angle: tidyAngle(n.angle - 90) }; if (fits(o, 4)) { o.id = id(); put(o, 'tower', [Math.cos(a), Math.sin(a)], 2); break } } }
 
@@ -123,7 +123,7 @@ export function buildPlots(seed: string, c: TownChoices, land: Land, ground: Gro
   const far = (x: number, y: number) => { let v = Infinity; for (const [p, more] of pull) v = Math.min(v, from(p, x, y) / radius + more); return v + (inside(x, y) ? 0 : .55) }
   const cost = (f: Front, i: number) => { const [x, y] = f.pts[i], w = f.way; return far(x, y) + (crowd(x, y) - .5) * (planned() ? .12 : .42) + (f.square ? -.25 : !w ? 0 : w.role === 'main' ? -.14 : w.role === 'hill' ? 9 : w.role === 'farm' || w.role === 'far' || w.role === 'mill' ? .16 : 0) }
   function planned() { return c.layout === 'planned' }
-  interface Row { f: Front; i: number; by: number; v: number }
+  interface Row { f: Front; i: number; by: number; v: number; last?: Building }
   const rows: Row[] = []
   for (const f of fronts) { let best = 0, bv = Infinity; for (let i = 0; i < f.pts.length; i += 3) { const v = cost(f, i); if (v < bv) { bv = v; best = i } } rows.push({ f, i: best, by: 1, v: bv }, { f, i: best, by: -1, v: bv }) }
   for (let homes = 0, guard = 0; homes < want && guard < 9000; guard++) {
@@ -134,10 +134,16 @@ export function buildPlots(seed: string, c: TownChoices, land: Land, ground: Gro
     const rich = clamp(1.05 - t + (q() - .5) * .5, 0, 1), gable = t < .7 && q() < (c.size === 'town' ? .34 : .16), small = q() < lerp(.15, .72, clamp(t, 0, 1)), kind: BuildingKind = small ? 'cottage' : 'house'
     const long = gable ? q.range(23, 32) : small ? q.range(18, 26) : q.range(22, 33), deep = gable ? q.range(16, 20) : small ? q.range(14.5, 17.5) : q.range(17, 22), wide = gable ? deep : long
     const o = onFront(f, r.i + r.by * Math.round(wide / 2 / STEP), kind, long, deep, lerp(2.6, 11, clamp(t, 0, 1)) * q.range(.85, planned() ? 1.05 : 1.45) + (q() < .06 + t * .1 ? 8 : 0), { roof: roofFor(small ? .35 + t * .4 : 0), storeys: small ? 1 : rich > .8 && q() < .4 ? 3 : 2, gable })
-    if (!o || !fits(o.b, t < .55 ? .7 : 3)) { next(4); continue }
-    o.b.id = id(); put(o.b, 'home', o.back, t); homes++
+    if (!o || !fits(o.b, t < .72 ? .5 : 3)) { next(4); continue }
+    // near the middle a house is moved up until it all but touches the one before it, except where an alley goes through
+    const alley = q() < .13, close = t < (c.size === 'town' ? .72 : .5) && !alley, was = r.last
+    if (close && was && Math.hypot(was.x - o.b.x, was.y - o.b.y) < 60) {
+      const tx = o.back[1], ty = -o.back[0], to = (was.x - o.b.x) * tx + (was.y - o.b.y) * ty > 0 ? 1 : -1
+      for (let k = 0; k < 14; k++) { const near = { ...o.b, x: round1(o.b.x + tx * to), y: round1(o.b.y + ty * to) }; if (!fits(near, .5)) break; o.b = near }
+    }
+    o.b.id = id(); put(o.b, 'home', o.back, t); homes++; r.last = o.b
     // the gap to the next house: an alley at the most in the middle, a garden or an empty plot outside
-    next(wide + (t < .5 ? (q() < .14 ? q.range(7, 13) : q.range(.8, 3)) : lerp(3, 24, clamp((t - .4) / .9, 0, 1)) * q.range(.5, 1.7) + (q() < t * .22 ? 34 : 0)))
+    next(wide + (close ? .8 : t < .72 ? q.range(6, 12) : lerp(3, 24, clamp((t - .4) / .9, 0, 1)) * q.range(.5, 1.7) + (q() < t * .22 ? 34 : 0)))
   }
   backs(q, built, fits, put, id, roofFor)
   return { built: reached(), farms }

@@ -29,7 +29,7 @@ export function makeRouter(land: Land, seed: string, wander: number): Router {
   const high = Float64Array.from({ length: w * h }, (_, k) => land.height((k % w + .5) * CELL, (Math.floor(k / w) + .5) * CELL)), highAt = (i: number, j: number) => high[clamp(j, 0, h - 1) * w + clamp(i, 0, w - 1)]
   for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
     const x = (i + .5) * CELL, y = (j + .5) * CELL, slope = Math.sqrt((highAt(i + 1, j) - highAt(i - 1, j)) ** 2 + (highAt(i, j + 1) - highAt(i, j - 1)) ** 2) * 1.4
-    base[j * w + i] = land.barred(x, y) ? Infinity : 1 + wander * ((n(x, y) * 1.5 + m(x, y) * .9)) + slope * 5 + (land.dry(x, y, 3) ? land.dry(x, y, 20) ? 0 : 1.1 : 7)
+    base[j * w + i] = land.barred(x, y) ? Infinity : 1 + wander * ((n(x, y) * 1.5 + m(x, y) * .9)) + slope * 5 + (land.dry(x, y, 3) ? land.dry(x, y, 20) ? 0 : 1.1 : 7) + 2.6 * Math.max(0, 1 - Math.min(x, y, W - x, H - y) / 95)
   }
   const cellOf = ([x, y]: Point) => clamp(Math.floor(y / CELL), 0, h - 1) * w + clamp(Math.floor(x / CELL), 0, w - 1), mid = (k: number): Point => [(k % w + .5) * CELL, (Math.floor(k / w) + .5) * CELL]
   /** The nearest open square, for an end that lies a little too near the water. */

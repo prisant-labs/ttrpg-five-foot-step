@@ -163,7 +163,7 @@ export function layStreets(seed: string, c: TownChoices, land: Land, ground: Gro
     }
   }
   // roads and farm lanes into the widest open gaps between the ways that leave the town
-  for (let i = 0, n = pick(2, 4, 6); i < n; i++) {
+  for (let i = 0, n = pick(2, 4, 6) + Math.round(Math.max(0, c.farmland - 45) / 22); i < n; i++) {
     const R = radius + 90, hit: number[] = []; for (let t = 0; t < 360; t += 6) { const p = go(C, turnBy([1, 0], t), R); if (p[0] < 20 || p[1] < 20 || p[0] > W - 20 || p[1] > H - 20 || !land.dry(...p, 20) || onWays(p).d < 26) hit.push(t) }
     let best = -1, wide = 0; if (!hit.length) { best = q() * 360; wide = 360 } hit.forEach((t, k) => { const next = k + 1 < hit.length ? hit[k + 1] : hit[0] + 360, g = next - t; if (g > wide) { wide = g; best = t + g * q.range(.36, .64) } })
     if (wide < 34) break

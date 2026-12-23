@@ -83,8 +83,8 @@ export function makeLand(seed: string, c: TownChoices): Land {
   } else if (c.water === 'pond') {
     const lake = c.reason === 'harbour', r = lake ? q.range(.27, .34) * least : q.range(30, 44) * (.7 + .3 * k), n: Point = [-way[1], way[0]]
     if (lake) centre = [centre[0] + n[0] * .1 * least, centre[1] + n[1] * .1 * least]
-    const far = r + (lake ? q.range(110, 140) * k : c.reason === 'market' || c.size === 'town' ? 150 * k : 30), x = centre[0] - n[0] * far, y = centre[1] - n[1] * far, wobble = noise2(seed + '/pond', 1), ring: Point[] = [], N = lake ? 16 : 11, long = q.range(1.05, 1.3), lie = rad(turn)
-    for (let i = 0; i <= N; i++) { const a = (i % N) / N * Math.PI * 2, s = r * (.86 + wobble(i % N, 3) * .3), u = Math.cos(a) * s * long, v = Math.sin(a) * s; ring.push(tidyPoint([x + u * Math.cos(lie) - v * Math.sin(lie), y + u * Math.sin(lie) + v * Math.cos(lie)])) }
+    const far = r + (lake ? q.range(110, 140) * k : c.reason === 'market' || c.size === 'town' ? 150 * k : 30), x = centre[0] - n[0] * far, y = centre[1] - n[1] * far, wobble = noise2(seed + '/pond', .95), ring: Point[] = [], N = lake ? 16 : 11, long = q.range(1.05, 1.3), lie = rad(turn)
+    for (let i = 0; i <= N; i++) { const a = (i % N) / N * Math.PI * 2, s = r * (.8 + wobble(5 + Math.cos(a), 5 + Math.sin(a)) * .42), u = Math.cos(a) * s * long, v = Math.sin(a) * s; ring.push(tidyPoint([x + u * Math.cos(lie) - v * Math.sin(lie), y + u * Math.sin(lie) + v * Math.cos(lie)])) }
     waters.push({ id: 'pond-1', op: 'add', line: ring, width: 8, closed: true }); pond = { id: 'pond-1', x, y, r }; inland = n
     if (withBrook) { const lean = rad(q.range(-40, 40)), d: Point = [-n[0] * Math.cos(lean) + n[1] * Math.sin(lean), -n[1] * Math.cos(lean) - n[0] * Math.sin(lean)], e = toEdge(size, [clamp(x, 1, W - 1), clamp(y, 1, H - 1)], ...d); if (Math.hypot(e[0] - x, e[1] - y) > r + 90) brook = course('brook-1', meander(seed + '/brook', [e[0] + d[0] * 90, e[1] + d[1] * 90], [x + d[0] * r * .7, y + d[1] * r * .7], 34, 58), Math.round(q.range(7, 10))) }
   } else inland = [-way[1], way[0]]
