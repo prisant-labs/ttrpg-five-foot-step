@@ -32,8 +32,8 @@ export function makeWall(seed: string, c: TownChoices, land: Land, streets: Stre
       // from bank to bank: the longest dry stretch, carried on into the water at both ends
       let top = 0, at = -1; for (let i = 0; i < N; i++) { if (wet[i] || !wet[(i + N - 1) % N]) continue; let k = 0; while (k < N && !wet[(i + k) % N]) k++; if (k > top) { top = k; at = i } }
       if (top < 20) continue
-      // up to three steps out, but never over a narrow water and up on the other bank
-      const out = (from: number, by: number) => { let k = 0; while (k < 3 && wet[(from + by * (k + 1) + N * 2) % N]) k++; return k }, a = out(at, -1), z = out(at + top - 1, 1)
+      // up to three steps out, until it stands in the water, but never over a narrow water and up on the other bank
+      const out = (from: number, by: number) => { let k = 0; const at = (n: number) => (from + by * n + N * 2) % N; while (k < 3 && wet[at(k + 1)] && (k === 0 || land.water.depth(...whole[at(k)]) < 1)) k++; return k }, a = out(at, -1), z = out(at + top - 1, 1)
       line = simplify(Array.from({ length: top + a + z }, (_, k) => whole[(at + N - a + k) % N]), 9)
     }
     line = line.map(tidyPoint)

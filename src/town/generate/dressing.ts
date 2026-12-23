@@ -47,7 +47,6 @@ export function layYards(seed: string, c: TownChoices, land: Land, ground: Groun
     else if (o.purpose === 'store' || o.purpose === 'warehouse') near(q() < .5 ? 'crates' : 'sacks', sides, b.angle)
     else if (o.purpose === 'home') { const z = q(); if (z < .1) near('woodpile', [[0, D + 5], [L + 7, 3]], b.angle); else if (z < .16) near('washing-line', [[0, D + 13], [0, D + 20]], b.angle + q.range(-8, 8)); else if (z < .19) near('oven', [[L * .4, D + 9]], b.angle); else if (z < .23) near('coop', [[0, D + 9]], b.angle) }
   }
-  plots.farms.forEach((f, i) => layFarmyard(seed, land, ground, plots, f, i + 1, out))
   if (streets.mine) {
     // a file has no pit head of its own, so the mine is a yard of broken ground with a hoist and heaps of stone. It has one of three plans
     const { at: [x, y], plan, lie } = streets.mine, q = stream(seed + '/mine/things'), n = noise2(seed + '/mine', 1), at = (u: number, v: number): Point => toWorld({ x, y, angle: lie }, u, v)
@@ -55,14 +54,15 @@ export function layYards(seed: string, c: TownChoices, land: Land, ground: Groun
     if (plan === 'two') { out.mineYard = pit(-26, 0, 23, 27, 1); out.minePit = pit(28, 4, 19, 21, 3) } else out.mineYard = plan === 'long' ? pit(0, 0, 47, 23, 1) : pit(0, 0, 40, 40, 1)
     if (plan === 'long') {
       // a cutting with the hoist at one end and the stone tipped in a bank along one side
-      put('crane', ...at(-26, 0), lie, .9); const side = q() < .5 ? 1 : -1; for (let i = 0; i < 6; i++) { const p = at(-40 + i * 17 + q.range(-3, 3), side * q.range(29, 35)); if (room(...p, 6, OPEN)) put('rubble', ...p, q.range(0, 180), round1(q.range(1.1, 1.7))) }
+      put('crane', ...at(-26, 0), lie, .9); const side = q() < .5 ? 1 : -1; for (let i = 0; i < 6; i++) { const p = at(-40 + i * 17 + q.range(-3, 3), side * q.range(29, 35)); if (room(...p, 9, OPEN)) put('rubble', ...p, q.range(0, 180), round1(q.range(1.1, 1.7))) }
       for (const [kind, u] of [['handcart', 4], ['crates', 20], ['woodpile', 34]] as [string, number][]) { const p = at(u, -side * q.range(8, 14)); if (room(...p, 5, OPEN)) put(kind, ...p, lie + q.range(-20, 20)) }
     } else if (plan === 'two') {
       put('crane', ...at(-26, 0), q.range(0, 180), .9); put('crane', ...at(28, 4), q.range(0, 180), .75); const heaps: Point[] = [[1, -20], [2, 22], [-32, 38], [-24, -38], [33, -26], [36, 34], [-52, 14]]
-      heaps.forEach(([u, v], i) => { const p = at(u + q.range(-3, 3), v + q.range(-3, 3)); if (room(...p, 6, OPEN)) put(i % 4 === 1 ? q.pick(['handcart', 'crates', 'brazier']) : 'rubble', ...p, q.range(0, 180), i % 4 === 1 ? 1 : round1(q.range(.9, 1.5))) })
+      heaps.forEach(([u, v], i) => { const p = at(u + q.range(-3, 3), v + q.range(-3, 3)); if (room(...p, 8, OPEN)) put(i % 4 === 1 ? q.pick(['handcart', 'crates', 'brazier']) : 'rubble', ...p, q.range(0, 180), i % 4 === 1 ? 1 : round1(q.range(.9, 1.5))) })
     } else put('crane', x, y, q.range(0, 180), .9)
-    if (plan === 'round') for (let i = 0, t = q() * 6; i < 9; i++) { t += Math.PI * 2 / 9; const r = q.range(24, 50), px = x + cos(t) * r, py = y + sin(t) * r; if (room(px, py, 6, OPEN)) put(i % 3 === 2 ? q.pick(['crates', 'handcart', 'woodpile', 'brazier']) : 'rubble', px, py, q.range(0, 180), i % 3 === 2 ? 1 : round1(q.range(.9, 1.6))) }
+    if (plan === 'round') for (let i = 0, t = q() * 6; i < 9; i++) { t += Math.PI * 2 / 9; const r = q.range(24, 50), px = x + cos(t) * r, py = y + sin(t) * r; if (room(px, py, 8, OPEN)) put(i % 3 === 2 ? q.pick(['crates', 'handcart', 'woodpile', 'brazier']) : 'rubble', px, py, q.range(0, 180), i % 3 === 2 ? 1 : round1(q.range(.9, 1.6))) }
   }
+  plots.farms.forEach((f, i) => layFarmyard(seed, land, ground, plots, f, i + 1, out))
   if (streets.hill && !plots.built.some((o) => o.purpose === 'tower')) { const [x, y] = streets.hill, w = streets.ways.find((o) => o.role === 'hill')!, n = nearest(w.line.slice(0, 6), x, y), kind = q.pick(['stone-circle', 'stone-circle', 'watchtower', 'shrine']), half = OBJECTS[kind].length / 2, by = half + 9, t = rad(n.angle + 180), px = x + cos(t) * by, py = y + sin(t) * by; if (inMap([px, py]) && room(px, py, half)) out.hillMark = put(kind, px, py, n.angle - 90); else for (const [d, r] of [[5, 3], [5, 1.5], [9, 1.5], [14, 1.5]]) if (ground.free(x + cos(t) * d, y + sin(t) * d, r, BUILT | WATER | OPEN | WALL) && inMap([x + cos(t) * d, y + sin(t) * d]) && offRoad(x + cos(t) * d, y + sin(t) * d)) { put('standing-stone', x + cos(t) * d, y + sin(t) * d, n.angle); break } }
   if (streets.mill) {
     const m = streets.mill, b = plots.built.find((o) => o.purpose === 'mill')
