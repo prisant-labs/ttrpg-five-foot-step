@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { loadTown } from "../../src/town/core";
 import type { TownDocument, Trace } from "../../src/town/core";
 
-export const sampleText = readFileSync(new URL("./larkweir.json", import.meta.url), "utf8");
+export const sampleText = readFileSync(new URL("../../src/town/sample/larkweir.json", import.meta.url), "utf8");
 export const openSample = (): TownDocument => loadTown(sampleText);
 
 /** A picture that is nothing but the first bytes of a PNG: enough for the file's rules, which do not decode it. */

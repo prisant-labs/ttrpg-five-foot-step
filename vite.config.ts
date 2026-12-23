@@ -27,6 +27,13 @@ export default defineConfig({
     // No module preload polyfill: the page has no dynamic import to preload, and the polyfill would add text to the bundle for nothing.
     modulePreload: { polyfill: false },
   },
+  environments: {
+    town: {
+      consumer: "client",
+      build: { outDir: "dist", emptyOutDir: false, copyPublicDir: false, rolldownOptions: { input: { town: resolve(import.meta.dirname, "town/index.html") } } },
+    },
+  },
+  builder: { async buildApp(builder) { await builder.build(builder.environments.client); await builder.build(builder.environments.town); } },
   test: {
     environment: "node",
     include: ["tests/**/*.test.ts"],

@@ -176,6 +176,67 @@ export interface MapFiles {
   takeHeld(): OpenedFile | null;
 }
 
+/* ---------------------------------------------------------------- the town editor: its own store, files and links (src/platform/town.ts) */
+
+/** What the list of kept towns shows about one town. */
+export interface KeptTownInfo extends Omit<KeptMapInfo, "settingId"> {
+  /** The keys of the trace pictures that the town's text names. The pictures themselves are stored apart from the text. */
+  pictures: string[];
+}
+/** A kept town with its text, in which each trace picture is a key and not the picture. The store never looks inside the text. */
+export interface KeptTown extends KeptTownInfo { doc: string }
+export type KeptTownDraft = Omit<KeptTown, "rev">;
+/** Trace pictures as data addresses, by their keys. */
+export type TownPictures = Record<string, string>;
+
+/**
+ * The towns this browser keeps, in a store of their own beside the battle maps'. The rules are those of KeptMaps: the same promise when a method
+ * resolves, the same errors, the same copy when another window got there first (src/platform/kept-rule.ts).
+ */
+export interface KeptTowns {
+  /** Every kept town without its text, newest first. */
+  list(): Promise<KeptTownInfo[]>;
+  /** A town with those of its pictures that are there. A missing picture is left out, so a town always opens. */
+  get(id: string): Promise<{ town: KeptTown; pictures: TownPictures } | null>;
+  /** One write for the text and its pictures: both are kept, or neither. A picture that is already there is not written again, and one the town no longer names is removed. */
+  put(draft: KeptTownDraft, expectRev: number | null, pictures: TownPictures): Promise<KeptPutResult>;
+  /** Delete a town and its pictures for good. Resolves true when it deleted something. */
+  remove(id: string): Promise<boolean>;
+}
+
+/**
+ * Texts that a closing page leaves behind, one for each page. The store above answers later, and a page that closes cannot wait for it. Synchronous.
+ * Every method can throw where storage is blocked, and write also throws when the text does not fit.
+ */
+export interface LeftoverSlots {
+  list(): { key: string; text: string }[];
+  write(key: string, text: string): void;
+  remove(key: string): void;
+}
+
+/** A picture that was picked or dropped: its name, its type as the browser gives it, and its bytes, or failed when it could not be read. */
+export type PictureFile = { name: string; mime: string; bytes: Uint8Array } | { name: string; failed: true };
+
+export interface TownFiles extends Pick<MapFiles, "open" | "save"> {
+  /** Ask the person for pictures. The picker starts before the call returns. Resolves with an empty list when the person cancels. Never rejects. */
+  pickPictures(): Promise<PictureFile[]>;
+  /** Files dropped anywhere on the page, all of one drop together: pictures as bytes and everything else as text. */
+  watchDrops(arrive: (pictures: PictureFile[], others: OpenedFile[]) => void): Unsubscribe;
+}
+
+/** What the town editor asks of the browser. Its own door (src/platform/town.ts), so the battle map editor's build does not carry it. */
+export interface TownPlatform {
+  readonly towns: KeptTowns;
+  readonly leftovers: LeftoverSlots;
+  /** Which town this tab has open, for a reload. Each tab has its own, and it is gone when the tab closes. */
+  readonly openTown: Pick<SyncSlot, "read" | "write">;
+  readonly files: TownFiles;
+  /** Open the battle map editor in a new tab with a share link (the text after the "#"). Returns false when the browser refused the tab. */
+  openBattleMap(link: string): boolean;
+  /** Call handler when this page may be about to close or be hidden, the last moment a text can be left behind. */
+  onLeaving(handler: () => void): Unsubscribe;
+}
+
 /* ---------------------------------------------------------------- the Bird's-eye window */
 
 export interface BirdseyeBridge {
