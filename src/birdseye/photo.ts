@@ -2,7 +2,7 @@
 // Part of the Bird's-eye page (src/birdseye/). Lifted from the one-script page prototypes/spike3d/index.html in R1.8 BE1; its code is the same apart from the import and export lines, the shared context S and the lines that S replaces.
 import * as THREE from "three";
 import { S } from "./context.js";
-import { $, embedded } from "./page.js";
+import { $, embedded, handSnapshot } from "./page.js";
 import { POOL, canvas, renderer, sceneCalls, scene, sun } from "./renderer.js";
 import { FX } from "./materials.js";
 import { buildLevel } from "./build.js";
@@ -16,8 +16,21 @@ export let photoReason = "", buildMs = 0, lookMs = 0, captureCalls = 0;
 S.rawCapture = null; S.observeRaw = false; S.failCapture = false;
 const editorOnly = "For a player photo, open this map from the editor.";
 let sourceReason = editorOnly;
+const reopen = embedded ? "Refresh Bird’s-eye in the editor." : "Press New tab in the editor again.";
+/** True once the map in the editor is not the one this page was handed. The page keeps its own copy, so a door that has since become secret would still be a door
+    on a photo for the players. The editor takes the Player copy out of the hand-over at the first edit or change of map (retirePlayerCopy in ui.ts), and writes a new
+    one when it hands a map over again. So the page looks when it hears of a write and before each photo, and what it has once seen stays true until it is loaded
+    again. A hand-over it cannot read counts as changed. The time in the hand-over is left out: the same map handed over again is no change. */
+let changed = false;
+function mapChanged() {
+  if (!changed) try {
+    const now = JSON.parse(platform.birdseye.handoff.read()!);
+    changed = now.json !== handSnapshot.json || now.player !== handSnapshot.player;
+  } catch (e) { changed = true; }
+  return changed;
+}
+if (handSnapshot) platform.birdseye.handoff.onChangedElsewhere(mapChanged);
 export function readPlayer(hand?: Loose, map?: Loose) {
-  const reopen = embedded ? "Refresh Bird’s-eye in the editor." : "Press New tab in the editor again.";
   sourceReason = "This hand-over has no Player copy. " + reopen;
   if (hand.player === null) sourceReason = "This map is too large for a player photo in this browser. Use Export with the Player copy.";
   if (!hand.player) return;
@@ -29,7 +42,7 @@ export function readPlayer(hand?: Loose, map?: Loose) {
   } catch (e) { /* the DM can still use the overview */ }
 }
 function photoProblem() {
-  return orbitReason() || (!playerMap ? sourceReason : "") || (S.sideBySide ? "The photo shows one level, as the Player copy does. Switch Levels to Stacked." : "");
+  return orbitReason() || (!playerMap ? sourceReason : mapChanged() ? "The map in the editor has changed since this view opened. " + reopen : "") || (S.sideBySide ? "The photo shows one level, as the Player copy does. Switch Levels to Stacked." : "");
 }
 function refusePhoto(reason?: Loose) { photoReason = reason; notice(reason); }
 function swapRoot(next?: Loose) {

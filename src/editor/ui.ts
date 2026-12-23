@@ -1845,6 +1845,7 @@ const UI: UISelf = (() => {
      The viewer is a separate page, so this file still loads no library and makes no requests itself. */
   const VIEWER_3D = "birdseye/index.html";
   let view3d: View3D | null = null;
+  let leaving: Window | null = null; // the frame that is playing its way back to the map; the wheel can still move the map under it
   for (const type of ["keydown", "pointerdown"]) window.addEventListener(type, (ev) => {
     if (!view3d) return;
     const fly = (ev.target as Partial<Element>).closest?.("#btnFly3d");
@@ -1922,16 +1923,23 @@ const UI: UISelf = (() => {
     $("stage").append(box);
     renderTopbar();
     // Only while this frame is still the open view: Map within 50 ms would otherwise hand the keyboard to the leaving frame.
-    setTimeout(() => { if (view3d && view3d.frame === frame) try { frame.focus(); } catch (e) { /* optional */ } }, 50);
+    // It waits for the page itself: until then the keyboard stays in the editor, so Esc still goes back to the map.
+    const start = document.activeElement, hand = () => {
+      if (!view3d || view3d.frame !== frame) return;
+      const page = frame.contentDocument, at = document.activeElement;
+      if (!page || page.URL === "about:blank") setTimeout(hand, 50);
+      else if (at === start || at === document.body || at === $("cv")) try { frame.focus(); } catch (e) { /* optional */ }
+    };
+    setTimeout(hand, 50);
   }
   /** Back to the map at once. Unless `now` or Reduce motion, the viewer plays its rise backwards for about half a second in a
       frame that ignores the mouse; the first press or key removes it. */
   function close3d(now?: number | boolean) {
     if (!view3d) return;
-    const b = view3d.box, gone = () => b.remove();
+    const b = view3d.box, win = view3d.frame.contentWindow, gone = () => { b.remove(); if (leaving === win) leaving = null; };
     if (now || reduceMotionOn()) gone();
     else {
-      send3d({ type: "gridwalk:leave", view: S().view });
+      send3d({ type: "gridwalk:leave", view: S().view }); leaving = win;
       b.className = "view3d-out"; setTimeout(gone, 550);
       for (const t of ["pointerdown", "keydown"]) addEventListener(t, gone, { capture: true, once: true });
     }
@@ -1989,7 +1997,7 @@ const UI: UISelf = (() => {
     if (view3d && (t === $("btnFly3d") || t === $("btnPhoto3d")) && (k === "Enter" || (k === " " && !ev.defaultPrevented))) return;
     if (typing) { if (k === "Escape") t!.blur(); return; }
     if (k === "Alt") { st.altDown = true; Editor.invalidate(); ev.preventDefault(); return; }
-    if (view3d && lk === "l") { if (!ev.repeat) send3d({ type: "gridwalk:key", key: "l" }); ev.preventDefault(); return; } // the 3D light pools: the page reads L itself, but after Refresh or the level list the keyboard is on the editor, so pass it on
+    if (view3d && (lk === "l" || lk === "o" || lk === "p")) { if (!ev.repeat && !ev.altKey && !ev.shiftKey) send3d({ type: "gridwalk:key", key: lk }); ev.preventDefault(); return; } // the 3D light pools, soft shadows and particles: the page reads these keys itself, but after Refresh or the level list the keyboard is on the editor, so pass them on. Alt and Shift with one do nothing
     const tool = TOOLS.find((x) => x.key.toLowerCase() === lk);
     if (tool) { pickTool(tool.id); ev.preventDefault(); return; } // in Bird's-eye a tool key goes back to the map, as a click on its card does
     switch (lk) {
@@ -2110,7 +2118,7 @@ const UI: UISelf = (() => {
       if (t !== lastTool) { lastTool = t; if (DRAW_TOOLS.includes(t)) panel = t; }
       renderTopbar(); renderToolOptions(); renderCatalog(); renderProps();
     });
-    Bus.on("hover", renderStatus); Bus.on("view", renderStatus);
+    Bus.on("hover", renderStatus); Bus.on("view", () => { renderStatus(); if (leaving && location.origin !== "null") leaving.postMessage({ type: "gridwalk:leave", view: S().view } satisfies Msg3d, location.origin); }); // so the departing 3D view ends on the map as it is now
     Bus.on("mode", () => { $("app").classList.toggle("walking", S().mode === "fp"); renderTopbar(); if (S().mode !== "fp") focusMap(); });
     // Which way the keyboard last reached the map: only Tab shows the map's ring (see focusMap).
     window.addEventListener("keydown", (ev) => { tabNav = ev.key === "Tab"; if (tabNav) mouseBtn = null; else if (ev.key === " " && ev.target === mouseBtn) ev.preventDefault(); }, true); // Space after a mouse click on a button pans; it does not press the button again
