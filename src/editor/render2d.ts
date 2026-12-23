@@ -1001,6 +1001,8 @@ const Render2D: Render2DSelf = (() => {
      One drawing therefore serves both views. FEATS holds each shape's features; a shape calls its feature three times, with front -1 (before anything is
      drawn; it may reshape d), 0 (after the torso, before the arms and head) and 1 (after everything). -1 is truthy, so `if (!front)` means phase 0 alone. ---- */
   const hairCap = (P: Painter, d: { hr: number; hy: number }, c: string) => { const r = d.hr, y = d.hy; P.pg([-r * 0.98, y - r * 0.05, -r * 0.8, y - r * 0.8, 0, y - r * 1.1, r * 0.8, y - r * 0.8, r * 0.98, y - r * 0.05, r * 0.7, y - r * 0.42, 0, y - r * 0.52, -r * 0.7, y - r * 0.42], c, 2); }; // hair over the forehead
+  /** A body of jelly standing on the ground: t is its outline from left to right, each point an x and a height. */
+  const jelly = (P: Painter, k: string, t: number[]) => P.pg(t.map((v, i) => (i % 2 ? 63 - v : v)), k, 2);
   const FEATS: { [S in Shape]: Record<string, FeatFn<ShapeDims[S]>> } = { humanoid: {
     ears(P, d, front) { if (!front) for (const s of [-1, 1]) P.pg([s * d.hr * 0.72, d.hy - d.hr * 0.3, s * d.hr * 2.05, d.hy - d.hr * 0.72, s * d.hr * 0.78, d.hy + d.hr * 0.38], d.k, 0); },
     club(P, d, front) { const x = -d.ax; if (!front) P.pg([x - 1.4, d.ay - 5, x + 1.4, d.ay - 4, x - 3, 63.5, x - 14, 60], "#9a6b3c", 2); },
@@ -1131,19 +1133,40 @@ const Render2D: Render2DSelf = (() => {
         P.dot(x, y, r * 0.28, "#12060e");
       }
     },
-    naga(P, d, front) { // a woman's face on a broad head, with a wide crest behind it and hair over it
-      if (front === -1) { d.hr *= 1.2; d.tg = d.eye = d.sn = 0; d.wide = 1; d.hx = 0; }
-      const x = d.hx, y = d.hy, r = d.hr;
-      if (!front) P.pg([x - r * 2, y + r * 1.1, x - r * 1.5, y - r * 0.5, x - r * 0.6, y - r * 1.2, x + r * 0.6, y - r * 1.2, x + r * 1.5, y - r * 0.5, x + r * 2, y + r * 1.1], d.g, 2);
+    naga(P, d, front) { // a cobra: a wide hood with a banded throat, a wedge of a head, slit eyes, fangs and a long forked tongue
+      if (front === -1) { d.hr *= 1.1; d.tg = d.eye = d.sn = 0; d.hx = 0; }
+      const y = d.hy, r = d.hr, dk = mix(d.k, "#000000", 0.45);
+      if (!front) {
+        P.pg([0, y - r * 0.9, -r * 1.1, y - r * 0.4, -r * 1.65, y + r * 0.2, -r * 1.85, y + r * 0.9, -r * 1.55, y + r * 1.8, -r * 0.6, y + r * 2.8, r * 0.6, y + r * 2.8, r * 1.55, y + r * 1.8, r * 1.85, y + r * 0.9, r * 1.65, y + r * 0.2, r * 1.1, y - r * 0.4], d.k, 2);
+        P.pg([-r * 0.62, y + r * 0.6, r * 0.62, y + r * 0.6, r * 0.5, y + r * 2.8, -r * 0.5, y + r * 2.8], d.g, 0);
+        for (let i = 0; i < 4; i++) P.box(-r * 0.55, y + r * (1.1 + i * 0.47), r * 1.1, r * 0.13, dk, 0);
+      }
       if (front === 1) {
-        P.pg([x - r * 1.08, y - r * 0.05, x - r * 0.88, y - r * 0.8, x, y - r * 1.1, x + r * 0.88, y - r * 0.8, x + r * 1.08, y - r * 0.05, x + r * 0.7, y - r * 0.42, x, y - r * 0.52, x - r * 0.7, y - r * 0.42], d.g, 2);
-        for (const s of [-1, 1]) { P.orb(x + s * r * 0.42, y, r * 0.2, "#f6f2e8"); P.dot(x + s * r * 0.42, y + r * 0.02, r * 0.1, "#1a1418"); }
-        P.dot(x, y + r * 0.27, Math.max(0.8, r * 0.07), mix(d.k, "#000000", 0.4)); P.box(x - r * 0.3, y + r * 0.52, r * 0.6, Math.max(1, r * 0.1), "#3a1e1a");
+        P.pg([-r * 0.62, y - r * 0.85, r * 0.62, y - r * 0.85, r * 1.12, y - r * 0.1, r * 0.8, y + r * 0.62, r * 0.36, y + r * 1.1, -r * 0.36, y + r * 1.1, -r * 0.8, y + r * 0.62, -r * 1.12, y - r * 0.1], d.k, 2);
+        P.pg([-r * 0.1, y + r * 1.05, r * 0.1, y + r * 1.05, r * 0.1, y + r * 1.75, r * 0.5, y + r * 2.3, 0, y + r * 1.95, -r * 0.5, y + r * 2.3, -r * 0.1, y + r * 1.75], "#c8372d", 0);
+        for (const s of [-1, 1]) {
+          P.pg([s * r * 0.24, y + r * 0.08, s * r * 0.4, y - r * 0.32, s * r * 0.92, y - r * 0.4, s * r * 0.72, y + r * 0.05], "#f4d03a", 0); P.pg([s * r * 0.5, y - r * 0.36, s * r * 0.64, y - r * 0.38, s * r * 0.56, y + r * 0.06], "#1a1418", 0);
+          P.pg([s * r * 0.3, y + r * 0.86, s * r * 0.54, y + r * 0.78, s * r * 0.4, y + r * 1.5], "#f6f1e2", 0); P.dot(s * r * 0.18, y + r * 0.62, Math.max(0.8, r * 0.08), "#1a1418");
+        }
       }
     },
   },
   /* The blob (front on): a dome of jelly with bubbles in it. Its shape builds d (a half width, b height of the dome, skip: the feature draws the whole animal). */
   blob: {
+    arms(P, d, front) { // the ochre jelly: a mound that rears up in two thick, round-headed arms, one higher than the other
+      if (front === -1) d.skip = 1;
+      if (front === 1) {
+        jelly(P, d.k, [-37, 0, -36, 10, -32, 17, -31, 28, -29, 36, -24, 41, -18, 42, -13, 39, -10, 32, -9, 25, -6, 21, -2, 22, 0, 30, 1, 44, 4, 53, 9, 57, 15, 57, 20, 53, 23, 45, 24, 32, 27, 23, 32, 17, 36, 9, 37, 0]);
+        for (const [x, y, r] of [[-22, 30, 4.4], [11, 15, 4.6], [14, 31, 3], [-25, 49, 3], [-7, 52, 4], [18, 50, 4.8]]) P.orb(x, y, r, d.g);
+      }
+    },
+    puddle(P, d, front) { // the gray ooze: a wide, flat pool with one low swell in it and drops beside it
+      if (front === -1) d.skip = 1;
+      if (front === 1) {
+        jelly(P, d.k, [-39, 0, -38, 6, -33, 9, -26, 11, -21, 17, -16, 23, -10, 25, -4, 23, 1, 16, 6, 11, 12, 11, 17, 14, 22, 15, 27, 12, 32, 8, 38, 6, 39, 0]);
+        for (const [x, y, r] of [[-10, 48, 4.4], [-27, 57, 2.4], [3, 56, 3.2], [21, 55, 2.8]]) P.orb(x, y, r, d.g);
+      }
+    },
     cube(P, d, front) { // a tall rounded block of jelly with a skull and a bone inside (lighter tones stand for see-through, since a sprite cannot be)
       if (front === -1) d.skip = 1;
       if (front === 1) {
