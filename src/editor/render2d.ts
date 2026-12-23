@@ -39,7 +39,7 @@ interface FlyerDims {
   b: number; hr: number; bw: number; bl: number; wx: number; wy: number; top: number; wc: string; hc: string; bk: string; bc: string; lk: string; pl: number; dbl: number; k: string; g: string;
   nl: number | boolean; lion?: boolean; skip?: number; wfn: ((P: Painter, d: FlyerDims) => void) | null; hy: number; by: number;
 }
-interface DragonDims { b: number; bl: number; bh: number; ll: number; hr: number; wt: number; k: string; g: string; wc: string; nfl: number; x0: number; x1: number; by: number; hx: number; hy: number; tx: number; ty: number }
+interface DragonDims { b: number; bl: number; bh: number; ll: number; hr: number; wt: number; k: string; g: string; wc: string; nfl: number; nsn?: number; x0: number; x1: number; by: number; hx: number; hy: number; tx: number; ty: number }
 type Shape = "humanoid" | "beast" | "snake" | "blob" | "flyer" | "dragon";
 interface ShapeDims { humanoid: HumanoidDims; beast: BeastDims; snake: SnakeDims; blob: BlobDims; flyer: FlyerDims; dragon: DragonDims }
 type FeatFn<D> = (P: Painter, d: D, front: number) => void;
@@ -1320,7 +1320,7 @@ const Render2D: Render2DSelf = (() => {
       if (front === 1) { hairCap(P, d, h); P.box(-d.hr * 0.1, d.hy + d.hr * 0.12, d.hr * 0.2, d.hr * 0.22, mix(d.k, "#000000", 0.15), 0); }
     },
   },
-  /* The dragon (profile, facing the viewer's left, wings raised behind). Its shape builds d (b build 0 to 3, bl body length, bh body height, ll leg length, hr head radius, wt the wing's top, nfl 1 for no front legs,
+  /* The dragon (profile, facing the viewer's left, wings raised behind). Its shape builds d (b build 0 to 3, bl body length, bh body height, ll leg length, hr head radius, wt the wing's top, nfl 1 for no front legs, nsn 1 for a feature that draws the snout, jaw and eye itself,
      x0 and x1 the body's ends, by its top, hx and hy the head, tx and ty the tail's tip, wc wing colour). */
   dragon: {
     horns(P, d, front) { // two swept-back horns
@@ -1338,6 +1338,37 @@ const Render2D: Render2DSelf = (() => {
       if (front === 1) {
         const c = mix(d.g, "#000000", 0.3), a = [d.hx + d.hr * 0.8, d.hy - d.hr * 0.7], m = [d.x0 + d.bh * 0.9 + 3, d.by - 1], z = [d.x1 - 3, d.by - 1];
         for (let i = 0; i < 9; i++) { const t = i / 8, [p, q, u] = t < 0.5 ? [a, m, t * 2] : [m, z, t * 2 - 1], x = p[0] + (q[0] - p[0]) * u, y = p[1] + (q[1] - p[1]) * u; P.pg([x - 2.2, y + 1.5, x + 2.2, y + 1.5, x + 0.8, y - 5], c, 0); }
+      }
+    },
+    maw(P, d, front) { // the black dragon: no horns, a small flat skull and a long mouth held wide open, with teeth above and below
+      if (front === -1) { d.hr = 8; d.nsn = 1; }
+      if (front === 1) {
+        const x = d.hx, y = d.hy, r = d.hr, t = "#f6f1e2";
+        P.pg([x - r * 0.2, y + r * 0.1, x - r * 1.7, y + r * 0.2, x - r * 1.5, y + r * 1.5, x, y + r * 1.0], "#7a2430", 0);
+        P.pg([x + r * 0.4, y + r * 0.5, x - r * 0.5, y + r * 0.85, x - r * 1.8, y + r * 1.75, x - r * 1.95, y + r * 2.15, x - r * 1.4, y + r * 2.15, x - r * 0.2, y + r * 1.5, x + r * 0.6, y + r * 1.0], mix(d.k, "#ffffff", 0.1), 2);
+        P.pg([x + r * 0.2, y - r * 0.85, x - r * 0.9, y - r * 0.75, x - r * 1.75, y - r * 0.8, x - r * 2.15, y - r * 0.55, x - r * 2.2, y - r * 0.05, x - r * 1.2, y + r * 0.1, x - r * 0.1, y + r * 0.35], mix(d.k, "#ffffff", 0.1), 2);
+        for (const u of [0.75, 1.25, 1.8]) { P.pg([x - r * (u - 0.16), y + r * 0.08, x - r * (u + 0.16), y + r * 0.04, x - r * u, y + r * 0.62], t, 0); P.pg([x - r * (u - 0.25), y + r * (0.62 + u * 0.55), x - r * (u + 0.05), y + r * (0.72 + u * 0.55), x - r * (u - 0.02), y + r * (0.12 + u * 0.55)], t, 0); }
+        P.dot(x - r * 0.35, y - r * 0.35, r * 0.24, "#f4d03a"); P.dot(x - r * 0.4, y - r * 0.35, r * 0.12, "#1a1418"); P.dot(x - r * 1.95, y - r * 0.5, r * 0.11, "#1a1418");
+      }
+    },
+    sail(P, d, front) { // the green dragon: no horns, and a tall sail on ribs that runs from the brow down the neck to the back
+      if (!front) {
+        const x = d.hx, y = d.hy, r = d.hr, ex = d.x0 + d.bh * 0.95, T = [[x + r * 0.1, y - r * 1.4], [x + r * 1.15, y - r * 1.55], [x + r * 2.1, y - r * 1.15], [x + r * 2.8, y - r * 0.15]], B = [[x + r * 0.1, y - r * 0.5], [x + r * 0.7, y], [x + r * 1.3, y + r * 0.6], [x + r * 2, y + r * 1.2]], q: number[] = [];
+        T.forEach((p, i) => { if (i) { const o = T[i - 1]; q.push((o[0] + p[0]) / 2 - r * 0.12, (o[1] + p[1]) / 2 + r * 0.4); } q.push(p[0], p[1]); });
+        P.pg([B[0][0] - r * 0.5, B[0][1], ...q, ex, d.by + 2, B[2][0], B[2][1] + r * 0.4], d.g, 2);
+        T.forEach((p, i) => P.bar(B[i][0], B[i][1], p[0], p[1], 1.4, mix(d.k, "#000000", 0.25)));
+      }
+    },
+    antlers(P, d, front) { // the gold dragon: branched antlers, and long whiskers and a beard under the jaw
+      const x = d.hx, y = d.hy, r = d.hr, a = "#efe4c8", b = "#b9a67e";
+      if (front === 1) {
+        for (const [o, c] of [[r * 0.45, b], [0, a]] as [number, string][]) {
+          const px = x + r * 0.15 + o, py = y - r * 0.75;
+          P.bar(px, py, px + r * 0.75, py - r * 0.42, 2.4, c); P.bar(px + r * 0.75, py - r * 0.42, px + r * 2.1, py - r * 0.6, 2.1, c);
+          P.bar(px + r * 0.6, py - r * 0.35, px + r * 0.35, py - r * 0.8, 1.8, c); P.bar(px + r * 1.3, py - r * 0.5, px + r * 1.75, py + r * 0.1, 1.8, c);
+        }
+        P.pg([x - r * 0.75, y + r * 0.95, x + r * 0.1, y + r * 0.95, x - r * 0.05, y + r * 1.7, x - r * 0.3, y + r * 1.5, x - r * 0.5, y + r * 2.3, x - r * 0.65, y + r * 1.6], d.g, 2);
+        P.bar(x - r * 1.6, y + r * 0.35, x - r * 1.75, y + r * 1.3, 1.3, a); P.bar(x - r * 1.75, y + r * 1.3, x - r * 1.35, y + r * 2.2, 1.2, a);
       }
     },
     stinger(P, d, front) { // the front legs are its wings; the tail ends in a barb
@@ -1469,11 +1500,13 @@ const Render2D: Render2DSelf = (() => {
       f(P, d, 0);
       wing(0, d.wc, k);
       P.pg([hx + hr * 0.3, hy - hr * 0.7, hx + hr * 0.9 + (x0 - hx) * 0.45, hy + (by - hy) * 0.45 - hr * 0.55, x0 + bh * 0.9, by + 1, x0 + bh * 0.3, by + bh * 0.5, hx + (x0 - hx) * 0.3, hy + (by - hy) * 0.5 + hr * 0.4, hx - hr * 0.1, hy + hr * 0.95], k, 2);
-      P.pg([hx - hr * 1.5, hy + hr * 0.45, hx + hr * 0.2, hy + hr * 0.7, hx + hr * 0.5, hy + hr * 1.0, hx - hr * 0.6, hy + hr * 1.0], mix(k, "#000000", 0.18), 2);
+      if (!d.nsn) P.pg([hx - hr * 1.5, hy + hr * 0.45, hx + hr * 0.2, hy + hr * 0.7, hx + hr * 0.5, hy + hr * 1.0, hx - hr * 0.6, hy + hr * 1.0], mix(k, "#000000", 0.18), 2);
       P.orb(hx, hy, hr, k);
-      P.pg([hx, hy - hr * 0.5, hx - hr * 1.9, hy + hr * 0.1, hx - hr * 1.85, hy + hr * 0.5, hx, hy + hr * 0.85], mix(k, "#000000", 0.06), 2);
-      P.pg([hx - hr * 1.4, hy + hr * 0.5, hx - hr * 1.15, hy + hr * 0.5, hx - hr * 1.3, hy + hr * 0.85], "#f6f1e2", 0);
-      P.dot(hx - hr * 0.3, hy - hr * 0.1, Math.max(1, hr * 0.2), "#f4d03a"); P.dot(hx - hr * 0.35, hy - hr * 0.1, Math.max(0.6, hr * 0.1), "#1a1418"); P.dot(hx - hr * 1.75, hy + hr * 0.12, Math.max(0.8, hr * 0.1), "#1a1418");
+      if (!d.nsn) {
+        P.pg([hx, hy - hr * 0.5, hx - hr * 1.9, hy + hr * 0.1, hx - hr * 1.85, hy + hr * 0.5, hx, hy + hr * 0.85], mix(k, "#000000", 0.06), 2);
+        P.pg([hx - hr * 1.4, hy + hr * 0.5, hx - hr * 1.15, hy + hr * 0.5, hx - hr * 1.3, hy + hr * 0.85], "#f6f1e2", 0);
+        P.dot(hx - hr * 0.3, hy - hr * 0.1, Math.max(1, hr * 0.2), "#f4d03a"); P.dot(hx - hr * 0.35, hy - hr * 0.1, Math.max(0.6, hr * 0.1), "#1a1418"); P.dot(hx - hr * 1.75, hy + hr * 0.12, Math.max(0.8, hr * 0.1), "#1a1418");
+      }
       f(P, d, 1);
     },
   } satisfies Record<string, (P: Painter, cr: CreatureLook) => void> as unknown as Record<string, CreatureFigure>;
