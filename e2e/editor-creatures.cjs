@@ -71,6 +71,37 @@ const save = (name, url) => fs.writeFileSync('e2e/out/' + name, Buffer.from(url.
     return { thrown: thrown > 0, first: differ(first, healthy), second: differ(second, healthy), before, after: K.cache.stats().entries };
   });
   check('a figure that fails once is drawn whole by the next redraw, with the other copies kept in the cache', retry.thrown && retry.first > 0 && retry.second === 0 && retry.before > 0 && retry.after >= retry.before + 2, retry);
+  // The editor draws the map through the picture of the level it keeps (createCache().present), which an idle frame or a pan only copies. A figure that failed must come back there too,
+  // whole, with no edit; an edit whose repaint edge cuts the token must not leave half of it; and a painter that always fails must not have the whole level drawn on every frame.
+  const keptPic = await G(() => {
+    const { Model, Render2D } = Gridwalk, K = Render2D.kit, fig = K.FIGS.humanoid, err = console.error, out = [], W = 1320, H = 420;
+    for (const [px, dpr, mode] of [[32, 1, 'level'], [128, 1, 'view']]) for (const styleId of ['tactical', 'parchment', 'painted', 'print']) { // 40 squares at 128 px pass the kept picture's 3,072 px, so only the view is kept
+      const map = Model.makeMap({ settingId: 'dungeon', width: 40, height: 12 }), L = map.levels[0]; for (let y = 0; y < 12; y++) for (let x = 0; x < 40; x++) L.cells[y][x] = Model.makeCell('stone');
+      const o = Model.makeObject('hill_giant', 4, 0); o.w = o.h = 3; L.objects.push(o);
+      const cv = document.createElement('canvas'); cv.width = W; cv.height = H; const c = cv.getContext('2d');
+      const scene = (dx) => ({ map, level: L, pxPerCell: px, originX: dx, originY: 0, dpr, styleId, showGrid: true, showLight: false, below: null, overlay: {} });
+      const token = (dx) => c.getImageData(4 * px + dx, 0, 3 * px, 3 * px).data; // the token's box
+      const wrong = (a, b) => { let left = 0, right = 0; for (let i = 0; i < a.length; i += 4) if (Math.abs(a[i] - b[i]) + Math.abs(a[i + 1] - b[i + 1]) + Math.abs(a[i + 2] - b[i + 2]) > 24) { if ((i / 4) % (3 * px) < 1.5 * px) left++; else right++; } return [left, right]; };
+      Render2D.createCache().present(c, W, H, scene(0), 'all', false); const good = token(0);
+      let calls = 0, fails = 0; // the painter throws while fails is over 0
+      K.FIGS.humanoid = Object.assign((P, cr) => { calls++; if (fails > 0) { fails--; throw new Error('test'); } fig(P, cr); }, { crop: fig.crop }); console.error = () => {};
+      try {
+        const run = (n, steps) => { K.cache.clear(); calls = 0; fails = n; const cache = Render2D.createCache(); return steps.map(([dirty, dx, before]) => { if (before) before(); cache.present(c, W, H, scene(dx), dirty, false); return wrong(token(dx), good); }); };
+        const grass = () => { L.cells[1][18] = Model.makeCell('grass'); }, stone = () => { L.cells[1][18] = Model.makeCell('stone'); }; // 18 less the 13 squares a repaint reaches is 5: its edge cuts the token
+        const cut = { x0: 18, y0: 1, x1: 18, y1: 1 };
+        const idle = run(1, [['all', 0], [null, 0]]), pan = run(1, [['all', 0], [null, 9]]), edit = run(1, [['all', 0], [cut, 0, grass]]); stone();
+        const late = run(0, [['all', 0], [cut, 0, () => { K.cache.clear(); fails = 1; grass(); }], [null, 0]]); stone();
+        const always = run(1e9, Array.from({ length: 10 }, (_, i) => [i ? null : 'all', 0])), tries = calls;
+        out.push({ at: styleId + ' ' + mode, blank: idle[0], idle: idle[1], pan: pan[1], edit: edit[1], failedInEdit: late[1], late: late[2], tries, always: always[9] });
+      } finally { K.FIGS.humanoid = fig; console.error = err; }
+    }
+    return out;
+  });
+  const whole = (p) => p[0] + p[1] === 0, blankTok = (p) => p[0] > 100 && p[1] > 100;
+  const keptBad = (fn) => keptPic.filter((r) => !fn(r));
+  check('a creature that fails once is whole again on the next frame of the kept map: idle, after a pan, and after an edit whose repaint edge cuts its token (four styles, kept level and kept view)', keptPic.length === 8 && keptBad((r) => blankTok(r.blank) && whole(r.idle) && whole(r.pan) && whole(r.edit)).length === 0, keptBad((r) => blankTok(r.blank) && whole(r.idle) && whole(r.pan) && whole(r.edit)));
+  check('a creature that fails while an edit is repainted is whole again on the next frame', keptBad((r) => r.failedInEdit[0] + r.failedInEdit[1] > 100 && whole(r.late)).length === 0, keptBad((r) => r.failedInEdit[0] + r.failedInEdit[1] > 100 && whole(r.late)));
+  check('a creature that always fails is tried three times, not on every frame', keptBad((r) => r.tries === 3 && blankTok(r.always)).length === 0, keptBad((r) => r.tries === 3 && blankTok(r.always)));
 
   // ---- 2. A token stands upright: the same pixels at every turn, in three styles
   const rot = await G(() => {

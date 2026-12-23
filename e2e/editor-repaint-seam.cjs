@@ -20,7 +20,8 @@
 // Tolerance kept for issue 182, measured on 2026-12-23 (software canvas, Chromium, Windows) over 417 edits of more kinds (walls, doors, erased and filled cells,
 // deleted objects) at 13.5, 21.7, 32 and 64 px a cell, and at 47.3 with dpr 2. The longest runs are in Parchment: 27 px at 64 px a cell and 21 at 47.3, up to 97
 // levels. The two looked at (64 px) were on the level frame's ink lines, along one half-covered edge of a dark line, and read as the same line. Tactical, Painted and
-// Print stay at 4 px or less. Outside the repainted rectangle a whole-level draw itself changes a little after an edit: in Tactical, Painted and Print by 2 levels at
+// Print stayed at 4 px or less in those edits. A repaint edge that cuts a big creature's token gives longer runs: with one Hill giant (1 x 1 to 6 x 6) and one painted floor square,
+// at 32, 47.3 and 64 px a cell, up to 8 px in Tactical and Painted, 13 in Print and 11 in Parchment. Outside the repainted rectangle a whole-level draw itself changes a little after an edit: in Tactical, Painted and Print by 2 levels at
 // most, and in Parchment by up to 94 levels, in runs of 7 px or less of 16 levels or more. The cause was not traced. Repeated draws of one sheet differ by up to
 // 3 levels on a GPU canvas (RTX 3070 Ti) and not at all in software.
 // Creatures (#37) are drawn by the same repaint: the ring stroke and the cached figure of a token that straddles the edge of a repaint rectangle. The samples hold no

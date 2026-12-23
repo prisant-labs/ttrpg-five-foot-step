@@ -141,6 +141,24 @@ const check = (name, ok, detail) => { console.log((ok ? 'PASS' : 'FAIL') + ': ' 
   });
   check('a 4 x 4 creature is drawn once and reused through a pan at device pixel ratio 2.5 and higher, up to 128 css px a cell', big.every((r) => r.draws === 1 && r.built === 1 && r.pixels > 0 && r.pixels <= 5e5), big);
 
+  // The smaller copy is for a creature of 4 x 4 at most. A resized larger one, which can reach that size on any screen, is drawn straight and stays as sharp as its export.
+  const huge = await page.evaluate(() => {
+    const { Model, Render2D } = Gridwalk, K = Render2D.kit.cache, out = [];
+    for (const [n, dpr] of [[9, 1], [12, 1], [6, 1.5], [5, 2], [6, 2]]) for (const styleId of ['tactical', 'parchment', 'painted', 'print']) {
+      const px = 128 * dpr, map = Model.makeMap({ settingId: 'dungeon', width: n, height: n }), L = map.levels[0]; for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) L.cells[y][x] = Model.makeCell('stone');
+      const o = Model.makeObject('ancient_red_dragon', 0, 0); o.w = o.h = n; L.objects.push(o);
+      const m = Render2D.STYLES[styleId].sketch ? px : 0, at = m + n * px / 2, r = Math.floor(n * px * 0.3), S = 2 * r; // the middle of the token, inside its ring
+      const px4 = (cv) => cv.getContext('2d').getImageData(at - r, at - r, S, S).data;
+      const lum = (d, i) => 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2], sharp = (d) => { let g = 0; for (let y = 0; y < S - 1; y++) for (let x = 0; x < S - 1; x++) { const i = (y * S + x) * 4; g += Math.abs(lum(d, i) - lum(d, i + 4)) + Math.abs(lum(d, i) - lum(d, i + S * 4)); } return g; };
+      const ref = Render2D.renderToCanvas(map, L, px, { styleId, dpr, labels: false, showLight: false }), cv = document.createElement('canvas'); cv.width = ref.width; cv.height = ref.height;
+      K.clear(); Render2D.createCache().present(cv.getContext('2d'), cv.width, cv.height, { map, level: L, pxPerCell: px, originX: m, originY: m, dpr, styleId, showGrid: true, showLight: false, below: null, overlay: {} }, 'all', false);
+      out.push({ n, dpr, styleId, ratio: +(sharp(px4(cv)) / sharp(px4(ref))).toFixed(3), pixels: K.stats().pixels });
+    }
+    return out;
+  });
+  const hugeBad = huge.filter((r) => Math.abs(r.ratio - 1) > 0.01 || r.pixels !== 0);
+  check('a creature resized past 4 x 4 whose copy would be under the smallest scale stays as sharp on the map as in its export (5 sizes, four styles)', huge.length === 20 && hugeBad.length === 0, hugeBad);
+
   // 1g. A creature that fits a full-size copy is the same drawing on the map and in an export, so an export keeps no second copy (issue 183).
   const one = await page.evaluate(() => {
     const { Model, Render2D } = Gridwalk, K = Render2D.kit.cache, map = Model.makeMap({ settingId: 'dungeon', width: 8, height: 8 }), L = map.levels[0];
