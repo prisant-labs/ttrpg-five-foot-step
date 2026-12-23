@@ -61,7 +61,7 @@ All notable changes to this project are recorded here. The format follows [Keep 
 - While you work without a pause, the editor now saves about every two seconds. Before, it waited for a pause, so steady work could go unsaved for a long time.
 - Ctrl+S now also saves a name, a note or a number that you are still typing. Before, the file did not have it. A level's width or height counts only when you leave the field, so a 4 on the way to 40 does not cut the level.
 - A name or a note that you are still typing is also kept when you close the page or open another map. A field you have emptied counts when you leave it, so the old text is still there if you close the page first.
-- In Firefox and Safari, a name you had just typed was lost when you clicked another object on the map. It is kept now.
+- In Firefox and Safari, a name you had just typed was lost when you clicked another object on the map. It is kept now. A level's width or height, and a field you have emptied, keep their old value there.
 - When the browser's storage is almost full, **Continue** now opens your newest version of the map. Before, it could open an older one.
 - Work you bring back with Undo stays back when you close or reload the page right after it. The same holds for a drag you cancel with Escape.
 - If the browser cannot tell which of two versions of a map is newer, it keeps both. **Continue** opens one of them, and the other is in Home. This can happen when the browser's storage is full.

@@ -1018,9 +1018,11 @@ const UI: UISelf = (() => {
     if (ev.type === "change") { if (t === typedIn) typedIn = null; } // the file picker reports a change too, while a field still waits
     else if (t.closest("#props, #mapProps, #levelProps") && (t.tagName === "TEXTAREA" || (t.tagName === "INPUT" && (t as HTMLInputElement).type !== "checkbox"))) typedIn = t as HTMLInputElement;
   }
-  /** That field, while the keyboard is in it. Not a level's width or height: a 4 on the way to 40 would cut the level. Not an emptied field: a new text may be
-      on its way, and until then the old one is worth keeping. */
-  function typing() { const el = typedIn; return el && document.activeElement === el && el.value.trim() && !/^prop-level-[wh]$/.test(el.id) ? el : null; }
+  /** Whether the editor may speak for a field that was not left. Not for a level's width or height: a 4 on the way to 40 would cut the level. Not for an emptied
+      field: a new text may be on its way, and until then the old one is worth keeping. */
+  const speaksFor = (el: NonNullable<typeof typedIn>) => !!el.value.trim() && !/^prop-level-[wh]$/.test(el.id);
+  /** That field, while the keyboard is in it. */
+  function typing() { const el = typedIn; return el && document.activeElement === el && speaksFor(el) ? el : null; }
   function tell(el: NonNullable<typeof typedIn>) { el.dispatchEvent(new window.Event("change")); typedIn = el; }
   /** A press on the map may select something else, and the panel is then drawn again. Firefox and Safari drop the field without a word when that happens, so it
       tells the map here, once the press is over. A field that went away before the press stays silent: the map may show another level by now. */
@@ -1028,7 +1030,7 @@ const UI: UISelf = (() => {
     const el = typedIn;
     if (!el || el.isConnected) return;
     typedIn = null;
-    if (ev.type === "pointerup" && ev.target === $("cv")) el.dispatchEvent(new window.Event("change"));
+    if (ev.type === "pointerup" && ev.target === $("cv") && speaksFor(el)) el.dispatchEvent(new window.Event("change"));
   }
   function numInput(id: string, get: () => number | null | undefined, set: (v: number) => void, o?: { min?: number; max?: number; step?: number; placeholder?: string; nullable?: boolean }) {
     o = o || {};

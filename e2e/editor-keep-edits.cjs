@@ -589,10 +589,40 @@ function watchSlot(key) {
       for (const [what, [side, size, tool, press, right, found]] of Object.entries(PRESS)) {
         await ev(page, (text) => { Gridwalk.IO.loadText(text, 'the board', 'pasted'); Gridwalk.Editor.setTool('select'); }, text);
         await tool(page); await page.click('#rail-levels'); if (!(await page.locator('#prop-level-w').isVisible())) await page.click('#rail-levels');
-        await page.click('#prop-level-' + side); await retype(page, size); await press(page);
+        await page.click('#prop-level-' + side); await retype(page, size);
+        await ev(page, (id) => { window.__told = false; document.getElementById(id).addEventListener('change', () => { window.__told = true; }); }, 'prop-level-' + side); await press(page);
+        // Firefox and WebKit do not report a field that goes away when a creature is selected, so the level keeps its size there, as on main (see 16b)
+        if (/^Select/.test(what) && !(await ev(page, () => window.__told))) {
+          report('16. After a level\'s size is typed, ' + what, await right(page), await found(page));
+          report('16. And the level keeps the size it had (' + what + ')', (await ev(page, () => Gridwalk.Editor.level().width)) === 30); continue;
+        }
         const took = await until(() => ev(page, ([side, size]) => Gridwalk.Editor.level()[side === 'w' ? 'width' : 'height'] === Number(size), [side, size]), 3000);
         report('16. After a level\'s size is typed, ' + what, await right(page), await found(page));
         report('16. And the level gets its size (' + what + ')', took);
+      }
+    });
+
+    // The press selects a creature, so the panel is drawn again and the field goes away with the keyboard in it. Chromium reports the change itself (a trusted
+    // event), as on main. Firefox and WebKit report nothing, and the editor must then not speak for a level's size or for an emptied field.
+    add('16b. A creature is pressed while a level\'s size is half typed or a label is emptied', async () => {
+      const page = await tab(await context()); await board(page); const text = await now(page);
+      const PRESS = { 'a click': (page) => pressAt(page, 12, 12), 'a drag': (page) => dragOver(page, 12, 12, 14, 14) };
+      const shape = () => ev(page, () => { const L = Gridwalk.Editor.level(), o = L.objects.find((q) => q.id === 'obj_Old'); return [L.width, L.height, L.objects.length, o && o.props.label].join(); });
+      for (const [what, id, value] of [['width', '#prop-level-w', '4'], ['height', '#prop-level-h', '4'], ['label', '#prop-label', '']]) for (const [how, press] of Object.entries(PRESS)) {
+        await ev(page, (text) => { Gridwalk.IO.loadText(text, 'the board', 'pasted'); Gridwalk.Editor.setTool('select'); }, text);
+        if (what === 'label') await choose(page, 'Old');
+        else { await ev(page, () => Gridwalk.Editor.select(null)); if (!(await page.locator(id).isVisible())) await page.click('#rail-levels'); }
+        await page.click(id); await retype(page, value);
+        const typed = await ev(page, (id) => {
+          const el = document.querySelector(id); window.__told = []; window.__up = false;
+          el.addEventListener('change', (e) => window.__told.push(e.isTrusted ? 'the browser' : 'the editor'));
+          window.addEventListener('pointerup', () => { window.__up = true; }, { once: true }); // after the editor's own listener on the document
+          return document.activeElement === el && el.value;
+        }, id);
+        await press(page); await page.waitForFunction(() => window.__up);
+        const told = await ev(page, () => window.__told.join()), found = await shape(), picked = await chosen(page), name = ' (' + what + ', ' + how + ')';
+        if (told === 'the browser') report('16b. The browser itself reports the field that went away, and the editor does not repeat it' + name, typed === value);
+        else report('16b. The level and the label stay as they were, and the creature is selected' + name, typed === value && told === '' && found === '30,30,4,Old' && picked === 'obj_Bee', [typed, told, found, picked]);
       }
     });
 
