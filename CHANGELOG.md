@@ -69,7 +69,6 @@ All notable changes to this project are recorded here. The format follows [Keep 
 - If your browser cannot draw 3D, Bird's-eye now says so and takes you back to your map (#178).
 - If a creature's drawing fails once, the creature now comes back whole as soon as you move the map or change something on it. Before, it stayed blank at that zoom (#183).
 - When you change a wall or a door and choose Undo, the corner where it meets another one looks as it did before. Before, a few dots there could change (#182).
-- On a very sharp screen (250 percent scaling or more), moving around a map up close is quicker with 4 by 4 creatures on screen. The editor now reuses their drawing, which looks a little softer there than before (#183).
 
 ### For developers
 

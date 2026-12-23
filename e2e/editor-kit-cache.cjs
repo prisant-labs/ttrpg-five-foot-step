@@ -85,9 +85,9 @@ const check = (name, ok, detail) => { console.log((ok ? 'PASS' : 'FAIL') + ': ' 
   check('no creature copy has ink on its outer pixel ring', c.edgeBad.length === 0, c.edgeBad.slice(0, 8));
 
   // 1c. A live frame against the figure drawn sharp. A Hill giant at 3 x 3 and resized to 4 x 4, and the Gargantuan Purple worm at 4 x 4, four styles, at device px a cell where its copy fits
-  // (k = 1), where it is copied smaller and blitted up (k from 0.95 down to 0.39, the last a 4 x 4 at 128 css px and dpr 2), and where the copy that fits would fall
-  // under the floor KIT_KMIN, so a bigger copy is made at KIT_KMIN (400, a little over 128 css px at dpr 3). Measured inside 0.8 of the token's radius: sharpness is the mean
-  // absolute luminance step between neighbouring pixels, the measure of the #143 review. With k = 1, the live figure must be the
+  // (k = 1), where it is copied smaller and blitted up (k from 0.95 down to 0.39, the last a 4 x 4 at 128 css px and dpr 2), and where k would fall
+  // under the floor KIT_KMIN, so the figure is drawn straight (400, a little over 128 css px at dpr 3). Measured inside 0.8 of the token's radius: sharpness is the mean
+  // absolute luminance step between neighbouring pixels, the measure of the #143 review. With k = 1 or drawn straight, the live figure must be the
   // reference's pixels within 1 level on average. Blitted up, it must keep at least 0.6 of the reference's sharpness (the build measured 0.72 to 0.99 for these zooms; over every zoom and style, live figures keep 0.69 to 0.99)
   // and differ by at most 3 levels on average (it measures up to 2.1), so a figure in the wrong place, or blurred further, fails. Drawn twice with the
   // cache and once with it bypassed, the live frames must match exactly. And where a full-size copy would pass KIT_BIG, the export must keep no copy
@@ -107,14 +107,14 @@ const check = (name, ok, detail) => { console.log((ok ? 'PASS' : 'FAIL') + ': ' 
       const live = () => { const cv = document.createElement('canvas'); cv.width = ref.width; cv.height = ref.height; Render2D.createCache().present(cv.getContext('2d'), cv.width, cv.height, { map, level: L, pxPerCell: px, originX: m0, originY: m0, dpr, styleId: style, showGrid: true, showLight: false, below: null, overlay: {} }, null, false); return lumOf(cv); };
       K.clear(); const a = live(), b = live(); K.off(true); const z = live(); K.off(false);
       let same = 0; for (let i = 0; i < a.d.length; i++) if (a.d[i] !== b.d[i] || a.d[i] !== z.d[i]) same++;
-      const A = lumOf(ref), side = Math.ceil((n - 0.14) * px) + 6, k = side * side <= 160000 ? 1 : Math.max(0.35, Math.sqrt(160000 / (side * side)) * 0.97);
+      const A = lumOf(ref), side = Math.ceil((n - 0.14) * px) + 6, k = side * side <= 160000 ? 1 : Math.sqrt(160000 / (side * side)) * 0.97;
       out.push({ id, n, px, style, k: +k.toFixed(2), ratio: +(sharp(a, cx, R) / sharp(A, cx, R)).toFixed(3), mad: +mad(A, a, cx, R).toFixed(2), repeatDiffers: same, refPixels });
     }
     return out;
   });
-  const lvBad = (rows) => rows.filter((r) => r.repeatDiffers || (r.k < 1 && r.refPixels !== 0) || (r.k === 1 ? (r.mad > 1 || Math.abs(r.ratio - 1) > 0.02) : (r.ratio < 0.6 || r.mad > 3)));
+  const lvBad = (rows) => rows.filter((r) => r.repeatDiffers || (r.k < 1 && r.refPixels !== 0) || ((r.k === 1 || r.k < 0.35) ? (r.mad > 1 || Math.abs(r.ratio - 1) > 0.02) : (r.ratio < 0.6 || r.mad > 3)));
   const hill = lv.filter((r) => r.id === 'hill_giant'), worm = lv.filter((r) => r.id === 'purple_worm'), drag = lv.filter((r) => r.id === 'ancient_red_dragon');
-  check('a Hill giant on a live frame matches its sharp export drawing (an export keeps no smaller copy): exact where its copy fits, and blitted up keeps at least 0.6 of the sharpness and is within 3 levels on average (3 x 3 and 4 x 4, four styles, 100 to 400 device px a cell; worst ratio ' + Math.min(...hill.map((r) => r.ratio)) + ', worst difference ' + Math.max(...hill.map((r) => r.mad)) + ')', lvBad(hill).length === 0 && hill.length === 40, lvBad(hill).slice(0, 8));
+  check('a Hill giant on a live frame matches its sharp export drawing (an export keeps no smaller copy): exact where its copy fits or it is drawn straight, and blitted up keeps at least 0.6 of the sharpness and is within 3 levels on average (3 x 3 and 4 x 4, four styles, 100 to 400 device px a cell; worst ratio ' + Math.min(...hill.map((r) => r.ratio)) + ', worst difference ' + Math.max(...hill.map((r) => r.mad)) + ')', lvBad(hill).length === 0 && hill.length === 40, lvBad(hill).slice(0, 8));
   // 1d. The same gates for the first real Gargantuan creature, the Purple worm (4 x 4), at the same zooms.
   check('a Purple worm on a live frame matches its sharp export drawing under the same gates (4 x 4, four styles, 100 to 400 device px a cell; worst ratio ' + Math.min(...worm.map((r) => r.ratio)) + ', worst difference ' + Math.max(...worm.map((r) => r.mad)) + ')', lvBad(worm).length === 0 && worm.length === 20, lvBad(worm).slice(0, 8));
   // 1e. The same gates for the Ancient red dragon, the largest dragon (Gargantuan, 4 x 4), at the same zooms.
@@ -122,44 +122,7 @@ const check = (name, ok, detail) => { console.log((ok ? 'PASS' : 'FAIL') + ': ' 
   console.log('ancient red dragon, copied smaller and blitted up (sharpness ratio against the export, difference in levels): ' + drag.filter((r) => r.k < 1).map((r) => r.style + '@' + r.px + ' k ' + r.k + ' ratio ' + r.ratio + ' mad ' + r.mad).join('; '));
   console.log('purple worm, copied smaller and blitted up (sharpness ratio against the export, difference in levels): ' + worm.filter((r) => r.k < 1).map((r) => r.style + '@' + r.px + ' k ' + r.k + ' ratio ' + r.ratio + ' mad ' + r.mad).join('; '));
 
-  // 1f. A 4 x 4 creature at device pixel ratio 2.5 and above 114 css px a cell (issue 183): a pan builds its copy once and reuses it.
-  const big = await page.evaluate(() => {
-    const { Model, Render2D } = Gridwalk, K = Render2D.kit, out = [];
-    const map = Model.makeMap({ settingId: 'dungeon', width: 30, height: 20 }), L = map.levels[0];
-    for (let y = 0; y < 20; y++) for (let x = 0; x < 30; x++) L.cells[y][x] = Model.makeCell('stone');
-    const o = Model.makeObject('hill_giant', 1, 1); o.w = o.h = 4; L.objects.push(o);
-    const cv = document.createElement('canvas'); cv.width = 1600; cv.height = 1000; const fig = K.FIGS.humanoid;
-    for (const [css, dpr] of [[115, 2.5], [128, 2.5], [128, 3], [128, 4]]) {
-      let draws = 0; K.FIGS.humanoid = Object.assign((P, cr) => { draws++; fig(P, cr); }, { crop: fig.crop });
-      try {
-        K.cache.clear(); const cache = Render2D.createCache();
-        for (let f = 0; f < 6; f++) cache.present(cv.getContext('2d'), 1600, 1000, { map, level: L, pxPerCell: css * dpr, originX: -f * 7, originY: -f * 5, dpr, styleId: 'tactical', showGrid: true, showLight: false, below: null, overlay: {} }, null, false);
-      } finally { K.FIGS.humanoid = fig; }
-      out.push({ css, dpr, draws, built: K.cache.stats().built, pixels: K.cache.stats().pixels });
-    }
-    return out;
-  });
-  check('a 4 x 4 creature is drawn once and reused through a pan at device pixel ratio 2.5 and higher, up to 128 css px a cell', big.every((r) => r.draws === 1 && r.built === 1 && r.pixels > 0 && r.pixels <= 5e5), big);
-
-  // The smaller copy is for a creature of 4 x 4 at most. A resized larger one, which can reach that size on any screen, is drawn straight and stays as sharp as its export.
-  const huge = await page.evaluate(() => {
-    const { Model, Render2D } = Gridwalk, K = Render2D.kit.cache, out = [];
-    for (const [n, dpr] of [[9, 1], [12, 1], [6, 1.5], [5, 2], [6, 2]]) for (const styleId of ['tactical', 'parchment', 'painted', 'print']) {
-      const px = 128 * dpr, map = Model.makeMap({ settingId: 'dungeon', width: n, height: n }), L = map.levels[0]; for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) L.cells[y][x] = Model.makeCell('stone');
-      const o = Model.makeObject('ancient_red_dragon', 0, 0); o.w = o.h = n; L.objects.push(o);
-      const m = Render2D.STYLES[styleId].sketch ? px : 0, at = m + n * px / 2, r = Math.floor(n * px * 0.3), S = 2 * r; // the middle of the token, inside its ring
-      const px4 = (cv) => cv.getContext('2d').getImageData(at - r, at - r, S, S).data;
-      const lum = (d, i) => 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2], sharp = (d) => { let g = 0; for (let y = 0; y < S - 1; y++) for (let x = 0; x < S - 1; x++) { const i = (y * S + x) * 4; g += Math.abs(lum(d, i) - lum(d, i + 4)) + Math.abs(lum(d, i) - lum(d, i + S * 4)); } return g; };
-      const ref = Render2D.renderToCanvas(map, L, px, { styleId, dpr, labels: false, showLight: false }), cv = document.createElement('canvas'); cv.width = ref.width; cv.height = ref.height;
-      K.clear(); Render2D.createCache().present(cv.getContext('2d'), cv.width, cv.height, { map, level: L, pxPerCell: px, originX: m, originY: m, dpr, styleId, showGrid: true, showLight: false, below: null, overlay: {} }, 'all', false);
-      out.push({ n, dpr, styleId, ratio: +(sharp(px4(cv)) / sharp(px4(ref))).toFixed(3), pixels: K.stats().pixels });
-    }
-    return out;
-  });
-  const hugeBad = huge.filter((r) => Math.abs(r.ratio - 1) > 0.01 || r.pixels !== 0);
-  check('a creature resized past 4 x 4 whose copy would be under the smallest scale stays as sharp on the map as in its export (5 sizes, four styles)', huge.length === 20 && hugeBad.length === 0, hugeBad);
-
-  // 1g. A creature that fits a full-size copy is the same drawing on the map and in an export, so an export keeps no second copy (issue 183).
+  // 1f. A creature that fits a full-size copy is the same drawing on the map and in an export, so an export keeps no second copy (issue 183).
   const one = await page.evaluate(() => {
     const { Model, Render2D } = Gridwalk, K = Render2D.kit.cache, map = Model.makeMap({ settingId: 'dungeon', width: 8, height: 8 }), L = map.levels[0];
     for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) L.cells[y][x] = Model.makeCell('stone');

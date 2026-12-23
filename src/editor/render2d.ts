@@ -1705,9 +1705,9 @@ const Render2D: Render2DSelf = (() => {
      stands and however often it is drawn.
      The copy is the object's own pixels (drawn at the same scale and turn, its origin on a whole device pixel) and is blitted at a whole pixel. In Parchment the pen wobble depends on where
      an object stands; here it takes one of eight settings, so a look is shared by the objects that share one. A turn that is not a quarter turn, or a look whose copy would be over KIT_BIG
-     pixels, is drawn straight onto the map. The one exception is a creature's figure (kitCopy's cap): over KIT_BIG on a live frame, it is copied at a smaller scale, never under
-     KIT_KMIN, and blitted up at a fractional position; it is drawn straight only in an export, or where KIT_KMIN is not small enough (kitCopy). A copy whose painter threw is never kept, so
-     the next draw tries again. Which path a look gets depends only on the look and the render, never on what the cache holds.
+     pixels, is drawn straight onto the map. The one exception is a creature's figure (kitCopy's cap): over KIT_BIG on a live frame, it is copied at a smaller scale and blitted up,
+     at a fractional position; drawn straight, it is drawn only under KIT_KMIN or in an export. Which path a look gets depends only on the look and the render, never on what the cache holds.
+     A copy whose painter threw is never kept, so the next draw tries again.
      The cache keeps at most KIT_CAP pixels of copies and KIT_MAX looks. Each renderLevel call is one pass. A look drawn in this pass is never dropped, and neither is one drawn in the pass
      before when that pass had the same style, scale, device pixel ratio and setting (the frame before in a pan, not a zoom). When a new copy does not fit, the oldest of the other looks are dropped to make
      room; if that is not enough, the copy serves its one draw and is not kept. So a pan zoomed far in, whose screen holds more looks than fit, keeps the ones that fit and builds the
@@ -1722,7 +1722,7 @@ const Render2D: Render2DSelf = (() => {
   ["sluice_wheel", "pump_cylinder", "outfall_pipe"].forEach((id) => KIT_ICONS.add(id));
   let kitCache = new Map<string, KitEntry>(), kitPx = 0, kitPass = 0, kitKeep = 0, kitSig = "", kitFull = -1, kitBuilt = 0, kitOff = false, kitDirect = false, kitSharp = false, kitProbe = false, kitEdge = 0;
   const KIT_PAD = 0.2; // cells of margin (and 2 more pixels) around the object's box in its copy. Measured for every kit icon, style, quarter turn and Parchment pen setting at 5 to 320 px a cell, at its own size and at 3x3: none draws more than 0.05 cell plus 2 pixels past its box (17 px at 320 px a cell; up to 18 px a cell, at most 2 px)
-  const KIT_CAP = 12e6, KIT_MAX = 600, KIT_BIG = 160000; // pixels of copies kept (at most about 48 MB), looks kept, and the largest copy of anything but a creature's figure (so at least 75 of those fit). Measured with 88 kit objects (before the reeds, ladder and stairs_up left the set, which can only lower it), a 2880 x 1800 screen at 256 device px a cell over the forest sample in Parchment holds 8.4 million pixels of looks; at 128 px a cell and below, under 4 million
+  const KIT_CAP = 12e6, KIT_MAX = 600, KIT_BIG = 160000; // pixels of copies kept (at most about 48 MB), looks kept, and the largest copy (so at least 75 of the largest fit). Measured with 88 kit objects (before the reeds, ladder and stairs_up left the set, which can only lower it), a 2880 x 1800 screen at 256 device px a cell over the forest sample in Parchment holds 8.4 million pixels of looks; at 128 px a cell and below, under 4 million
   /** Test hooks: icons (the kit's object ids), stats (entries, pixels, and built: copies drawn since clear, kept or not), clear, and off (true: build a fresh copy for every draw and keep none; probe(true) counts the copies built since then that have ink in their outermost pixel ring, which means the margin may have cropped the object; edgeHits() reads the count). */
   const kitCacheTools = { icons: () => [...KIT_ICONS], stats: () => ({ entries: kitCache.size, pixels: kitPx, built: kitBuilt }), clear() { kitCache = new Map(); kitPx = 0; kitBuilt = 0; kitFull = -1; }, off(v?: boolean) { kitOff = !!v; }, probe(v?: boolean) { kitProbe = !!v; kitEdge = 0; }, edgeHits: () => kitEdge };
   /** Room to keep one more look of n pixels? When the cache is full, drops the oldest looks drawn before pass kitKeep until it fits. */
@@ -1733,11 +1733,7 @@ const Render2D: Render2DSelf = (() => {
     for (const [k, v] of kitCache) if (v.pass! < kitKeep) { kitCache.delete(k); kitPx -= v.n!; if (fits()) return true; }
     kitFull = kitPass; return false;
   }
-  // The smallest scale a creature's figure is copied at, and the largest such copy. A 4 x 4 figure needs under KIT_KMIN to fit KIT_BIG above 285 device px a cell (114 css px at
-  // device pixel ratio 2.5). Drawn straight there, two of them added about 25 ms to a pan frame (software canvas, 2026-12-23), so its copy stays at KIT_KMIN and is bigger instead:
-  // 481,000 pixels at ZOOM_MAX (128 css px a cell) and device pixel ratio 4. A creature resized past 4 x 4 can need that on any screen, and a 12 x 12 one then kept only 0.59 of its
-  // export's sharpness (2026-12-23), so those are still drawn straight.
-  const KIT_KMIN = 0.35, KIT_HUGE = 5e5;
+  const KIT_KMIN = 0.35; // the smallest scale for a creature's figure; a 4 x 4 token at ZOOM_MAX (128 css px a cell) and device pixel ratio 2 needs 0.39
   /** Where a look's copy at scale k puts the drawing's origin, and its size: [tx, ty, W, H]. The box is the object's and KIT_PAD, or with disc, the circle of that radius at the box's centre. */
   function kitSize(w: number, h: number, a: number, b: number, cc: number, d: number, k: number, disc?: number): [number, number, number, number] {
     const pad = KIT_PAD, px = 2, xs = disc ? [w / 2 - disc, w / 2 + disc] : [-pad, w + pad], ys = disc ? [h / 2 - disc, h / 2 + disc] : [-pad, h + pad];
@@ -1746,17 +1742,16 @@ const Render2D: Render2DSelf = (() => {
     const tx = -Math.floor(x0 - px), ty = -Math.floor(y0 - px);
     return [tx, ty, Math.ceil(x1 + px) + tx + 1, Math.ceil(y1 + px) + ty + 1];
   }
-  /** A look's copy at the map's scale and turn (kitSize). Over KIT_BIG pixels it is null (drawn straight), except with cap (a creature's figure on a live frame):
-      that is copied at the scale k under 1 that fits, never under KIT_KMIN, and blitted up. Where KIT_KMIN does not fit, a figure of 4 x 4 cells or less gets the bigger copy, up to
-      KIT_HUGE pixels; a larger one is null too. */
+  /** A look's copy at the map's scale and turn: the object's box and KIT_PAD, or with disc, the circle of that radius at the box's centre that the look is clipped to.
+      Over KIT_BIG pixels it is null (drawn straight), except with cap (a creature's figure on a live frame): that is copied at the scale k under 1 that fits,
+      and blitted up; under KIT_KMIN it is null too. */
   function kitCopy(icon: IconFn, w: number, h: number, a: number, b: number, cc: number, d: number, lw: number, disc?: number, cap?: boolean): KitBuilt | null {
     let k = 1, [tx, ty, W, H] = kitSize(w, h, a, b, cc, d, k, disc);
     if (W * H > KIT_BIG) {
       if (!cap) return null;
-      k = Math.sqrt(KIT_BIG / (W * H)) * 0.97;
-      if (k < KIT_KMIN) { if (Math.max(w, h) > 4) return null; k = KIT_KMIN; }
+      k = Math.sqrt(KIT_BIG / (W * H)) * 0.97; if (k < KIT_KMIN) return null;
       [tx, ty, W, H] = kitSize(w, h, a, b, cc, d, k, disc);
-      if (W * H > KIT_HUGE) return null;
+      if (W * H > KIT_BIG) return null;
     }
     const cv = document.createElement("canvas"); cv.width = W; cv.height = H; kitBuilt++;
     const g = cv.getContext("2d")!; g.setTransform(a * k, b * k, cc * k, d * k, tx, ty);
