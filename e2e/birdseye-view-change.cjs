@@ -201,9 +201,16 @@ const POLL = { timeout: 30000, polling: 50 }; // a frame whose frames are steppe
       check('F2 held before: told the new view, the way back carries on and ends on the map as it is now', t1 === t0 && miss.t === 0 && miss.far < 0.5, { t0, t1, miss });
       await e.ctx.close();
       const g = await fresh(use), h = await g.ready(await g.ownFrame('')); await sleep(400);
-      const fade = () => h.evaluate(() => document.getElementById('gl').getAnimations().map((a) => a.startTime).join());
-      await g.leave(); await h.waitForFunction(() => Spike.lift.back, null, POLL); await sleep(200); const one = await fade(); await g.leave(); await sleep(50); const two = await fade(); await sleep(400); const late = await look(h);
-      check('F3 (guards the new fade; the old build has none) a second message late in the way back does not start the fade again', !!one && one === two && late.seen === 0, { one, two, late }); await g.ctx.close();
+      // Counts the fades the page starts, instead of reading the running ones at a fixed time: on a slow machine a fade can be over, or still show, at any such time.
+      await h.evaluate(() => {
+        const gl = document.getElementById('gl'), start = gl.animate; window.__fades = 0; window.__leaves = 0;
+        gl.animate = function (...a) { window.__fades++; return start.apply(this, a); };
+        window.addEventListener('message', (ev) => { if (ev.data && ev.data.type === 'gridwalk:leave') window.__leaves++; }); // runs after the page's own listener, so the page has acted on the message
+      });
+      const told = async (n) => { await g.leave(); await h.waitForFunction((k) => window.__leaves === k, n, POLL); return h.evaluate(() => window.__fades); };
+      const one = await told(1); await sleep(200); const two = await told(2);
+      const gone = await h.waitForFunction(() => getComputedStyle(document.getElementById('gl')).opacity === '0', null, POLL).then(() => true, () => false), late = await look(h);
+      check('F3 (guards the new fade; the old build has none) a second message late in the way back does not start the fade again, and the view still goes', one === 1 && two === 1 && gone, { one, two, gone, late }); await g.ctx.close();
     });
 
     await section('G', 'The L, O and P keys', async (use) => {
