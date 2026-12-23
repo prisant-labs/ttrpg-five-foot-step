@@ -8,8 +8,8 @@
 //   4. The New town window: pictures to choose from, towns made in a worker while the page answers, a click that opens one, and the newest ten that stay.
 //   5. No line of text on the screen ends in a single leftover word, in every panel, card and dialog, at three window sizes.
 // Run `npm run build` first. Prints PASS/FAIL lines and exits non-zero on any failure. E2E_BROWSER picks chromium (default), firefox or webkit.
-// TOWN_SHOTS names a folder for the screenshots (default e2e/out). TOWN_ONLY runs the parts whose name matches this pattern (tools, keeping, mishaps, battle, making, words).
-// TOWN_PART does the same for the pieces of mishaps, and TOWN_TIMES=1 prints how long each piece took.
+// TOWN_SHOTS names a folder for the screenshots (default e2e/out). TOWN_ONLY runs the parts whose name matches this pattern (tools, keeping, mishaps, battle, making, found, words).
+// TOWN_PART does the same for the pieces of mishaps and found, and TOWN_TIMES=1 prints how long each piece took.
 // TOWN_WIDE=1 makes every letter a little wider and turns off the browser's own tidying of last lines, as a computer with other letters might. It is stricter
 // than what anybody sees, so it is not part of a normal run.
 const fs = require('fs')
@@ -462,13 +462,15 @@ async function closing(page, stay) {
   await page.close({ runBeforeUnload: true }); await until(() => page.isClosed() || stay && asked); page.off('dialog', heard); return asked
 }
 
+/** One piece of a part, in a browser of its own. When it fails half way, the others still run. */
+const part = async (name, run) => { if (process.env.TOWN_PART && !new RegExp(process.env.TOWN_PART).test(name)) return; const t = Date.now(), ctx = await context(); try { await run(ctx, await tab(ctx)) } catch (e) { ok(name + ' ran to its end', false, e.message.split('\n').slice(0, 4).join(' ')) } finally { await ctx.close() } if (process.env.TOWN_TIMES) console.log('  ' + name + ' ' + (Date.now() - t) + ' ms') }
+
 /** Things that go wrong, or are only half done when the page closes. */
 async function mishaps() {
   const toastText = (page) => page.evaluate(() => { const t = document.getElementById('toast'); return t.hidden ? '' : t.textContent.replace(/\u00a0/g, ' ') }), status = (page) => page.locator('#stKept').innerText()
   const blank = async (page, name) => { await emptyTown(page); await page.waitForFunction(() => !FiveFootTown.store.doc.buildings.length); if (name) { await rename(page, name); await kept(page) } }
   const open = async (page, text, name) => { const [chooser] = await Promise.all([page.waitForEvent('filechooser'), fileMenu(page, 'Open a town file')]); await chooser.setFiles({ name: 'a.town.json', mimeType: 'application/json', buffer: Buffer.from(text) }); await page.waitForFunction((n) => FiveFootTown.store.doc.name === n, name) }
   const fileOf = (page) => page.evaluate(() => FiveFootTown.T.saveTown(FiveFootTown.store.doc)), list = async (page) => { await fileMenu(page, 'Your towns'); await page.waitForSelector('.town') }
-  const part = async (name, run) => { if (process.env.TOWN_PART && !new RegExp(process.env.TOWN_PART).test(name)) return; const t = Date.now(), ctx = await context(); try { await run(ctx, await tab(ctx)) } catch (e) { ok(name + ' ran to its end', false, e.message.split('\n').slice(0, 4).join(' ')) } finally { await ctx.close() } if (process.env.TOWN_TIMES) console.log('  ' + name + ' ' + (Date.now() - t) + ' ms') }
 
   await part('pictures on their way', async (ctx, page) => {
     const { sketch, choose, tool, doc } = hands(page); await blank(page, 'With scans'); await tool('i'); await page.evaluate(() => __set({ db: 'slow', room: 3000 }))
@@ -558,6 +560,14 @@ async function battle() {
   await ctx.close()
 }
 
+// ---- the New town window, as the checks work it
+const MADE = 'button.newtown', tiles = (page) => page.locator(MADE), all = (page, n = 12) => page.waitForFunction((n) => document.querySelectorAll('button.newtown').length === n && !/Making/.test(document.getElementById('madeState').textContent), n, { timeout: 60000, polling: 50 })
+const drawnAll = (page) => page.waitForFunction(() => [...document.querySelectorAll('.new-box canvas')].every((c) => c.getContext('2d').getImageData(c.width >> 1, c.height >> 1, 1, 1).data[3] === 255), null, { timeout: 60000, polling: 100 })
+const names = (page) => page.locator(MADE + ' strong').allInnerTexts(), about = (page) => page.locator(MADE + ' small').evaluateAll((l) => l.map((e) => e.textContent.replace(/\u00a0/g, ' ')))
+const pick = (page, what, id) => page.locator(`input[name="new-${what}"][value="${id}"]`).check({ force: true }), focus = (page) => page.evaluate(() => { const a = document.activeElement; return a.id || a.name || a.className || a.tagName }), records = (page) => page.evaluate(async () => (await FiveFootTown.keeper.list()).map((t) => ({ id: t.id, name: t.name, untouched: t.untouched })))
+const calm = async (page) => { await page.waitForTimeout(500); await all(page) }, open = (page) => fileMenu(page, 'New town')
+/** Opens the town at place i of the window, and gives its name. */
+const take = async (page, i) => { await open(page); await tiles(page).nth(i).waitFor(); const n = (await names(page))[i], was = await page.evaluate(() => FiveFootTown.keeper.openId); await tiles(page).nth(i).click(); await page.waitForFunction((w) => FiveFootTown.keeper.openId !== w, was); await kept(page); return n }
 /** Watches the workers of a page: how many run now, and how many towns were asked for. Runs in the page before its own code. */
 function watchWorkers() {
   const Real = window.Worker; window.__workers = { alive: 0, asked: 0 }
@@ -565,11 +575,6 @@ function watchWorkers() {
 }
 /** The New town window: pictures to choose from, towns made in a worker, and a click that opens one. The rules without a browser are in tests/town/new-town.test.ts. */
 async function making() {
-  const MADE = 'button.newtown', tiles = (page) => page.locator(MADE), all = (page, n = 12) => page.waitForFunction((n) => document.querySelectorAll('button.newtown').length === n && !/Making/.test(document.getElementById('madeState').textContent), n, { timeout: 60000, polling: 50 })
-  const drawnAll = (page) => page.waitForFunction(() => [...document.querySelectorAll('.new-box canvas')].every((c) => c.getContext('2d').getImageData(c.width >> 1, c.height >> 1, 1, 1).data[3] === 255), null, { timeout: 60000, polling: 100 })
-  const names = (page) => page.locator(MADE + ' strong').allInnerTexts(), about = (page) => page.locator(MADE + ' small').evaluateAll((l) => l.map((e) => e.textContent.replace(/\u00a0/g, ' ')))
-  const pick = (page, what, id) => page.locator(`input[name="new-${what}"][value="${id}"]`).check({ force: true }), focus = (page) => page.evaluate(() => { const a = document.activeElement; return a.id || a.name || a.className || a.tagName }), records = (page) => page.evaluate(async () => (await FiveFootTown.keeper.list()).map((t) => ({ id: t.id, name: t.name, untouched: t.untouched })))
-  const calm = async (page) => { await page.waitForTimeout(500); await all(page) }, open = (page) => fileMenu(page, 'New town')
   const fresh = async (start) => { const ctx = await context(start); await ctx.addInitScript(watchWorkers); return ctx }
   { // ---- the window, its pictures and its words, and how long the page stands still
     const ctx = await fresh(), page = await tab(ctx), { F, tool, selItem } = hands(page), loads = []; page.on('request', (r) => { if (/town-maker/.test(r.url())) loads.push(r.url()) })
@@ -621,7 +626,7 @@ async function making() {
     await ctx.close()
   }
   { // ---- nothing that is open is lost, and the newest ten that nobody edited stay, in two tabs
-    const ctx = await fresh(), one = await tab(ctx), take = async (page, i) => { await open(page); await tiles(page).nth(i).waitFor(); const n = (await names(page))[i], was = await page.evaluate(() => FiveFootTown.keeper.openId); await tiles(page).nth(i).click(); await page.waitForFunction((w) => FiveFootTown.keeper.openId !== w, was); await kept(page); return n }
+    const ctx = await fresh(), one = await tab(ctx)
     await rename(one, 'Drawn by hand'); const asked = []; one.on('dialog', (d) => { asked.push(d.type()); void d.dismiss() }); await open(one); await one.fill('#newWord', 'one'); await calm(one); await one.keyboard.press('Escape')
     const first = await take(one, 0), id = await one.evaluate(() => FiveFootTown.keeper.openId); ok('the town that was open is kept, and nothing was asked', (await records(one)).some((r) => r.name === 'Drawn by hand' && !r.untouched) && !asked.length && (await one.locator('#modalRoot').isHidden()))
     const two = await tab(ctx); await open(two); await two.fill('#newWord', 'two'); await calm(two); await two.keyboard.press('Escape'); const edited = await take(two, 0); await rename(two, 'Taken up'); await kept(two); void edited
@@ -637,6 +642,93 @@ async function making() {
     const off = await fresh(), p = await tab(off), told = errors.length; await off.route(/town-maker/, (r) => r.abort()); await open(p); await p.waitForFunction(() => /could not be made/.test(document.getElementById('madeState').textContent)); ok('a generator that does not load is told in plain words, and the empty town is still there', (await p.locator('#newEmpty').isEnabled()) && (await tiles(p).count()) === 0 && (await p.locator('.newtown.wait').count()) === 0); await tidy(p, 'the word about a generator that does not load')
     await off.unroute(/town-maker/); await p.click('#madeMore'); await all(p); ok('and it can be asked again', (await tiles(p).count()) === 12); errors.length = told; await off.close()
   }
+}
+
+/** What a second tester found on 2026-12-23. Each piece failed on the page before it was repaired. */
+async function found() {
+  const file = (page) => page.evaluate(() => FiveFootTown.T.saveTown(FiveFootTown.store.doc)), undo = (page) => page.evaluate(() => FiveFootTown.store.canUndo), id = (page) => page.evaluate(() => FiveFootTown.keeper.openId)
+  const middle = async (thing) => { const r = await thing.boundingBox(); return [r.x + r.width / 2, r.y + r.height / 2] }, list = async (page) => { await fileMenu(page, 'Your towns'); await page.waitForSelector('.town') }
+  /** Two clicks on one spot, as quick as a hand makes them. */
+  const twice = async (page, [x, y]) => { await page.mouse.move(x, y); for (const clickCount of [1, 2]) { await page.mouse.down({ clickCount }); await page.waitForTimeout(30); await page.mouse.up({ clickCount }); if (clickCount === 1) await page.waitForTimeout(90) } }
+  const word = async (page, text) => { await open(page); await page.fill('#newWord', text); await calm(page) }
+  /** What has the keyboard: the place of a town in the window, or else a name. */
+  const at = (page) => page.evaluate(() => { const a = document.activeElement, i = [...document.querySelectorAll('button.newtown')].indexOf(a); return i < 0 ? a.id || a.name || a.tagName : i })
+
+  await part('a double click in the New town window', async (ctx, page) => {
+    const { tool, click } = hands(page); await word(page, 'fern'); await page.keyboard.press('Escape')
+    for (const [i, key] of ['3', 'o', 'x', 'v', '3', 'x'].entries()) {
+      await tool(key); await open(page); const was = await id(page), spot = await middle(tiles(page).nth(i)); await twice(page, spot); await page.waitForFunction((w) => FiveFootTown.keeper.openId !== w, was); await page.waitForTimeout(300); await kept(page)
+      const now = await id(page); ok(`a double click on a town opens it and changes nothing, with the tool ${key}`, !(await undo(page)) && (await records(page)).find((r) => r.id === now).untouched, await undo(page))
+    }
+    // the page does not hold back a click that is meant: at once in another place, or a moment later in the same one
+    await tool('v'); await page.keyboard.press('Escape'); await tool('3'); await open(page); const spot = await middle(tiles(page).nth(8)); const was = await id(page); await page.mouse.click(...spot); await page.waitForFunction((w) => FiveFootTown.keeper.openId !== w, was)
+    const houses = () => page.evaluate(() => FiveFootTown.store.doc.buildings.length), free = await page.evaluate(() => { const { T, store } = FiveFootTown, scene = T.buildScene(store.doc), [w, h] = store.doc.size; for (let x = 60; x < w; x += 20) for (let y = 60; y < h; y += 20) if (!T.hitAt(scene, x, y, 30, .5)) return [x, y] })
+    const had = await houses(); await click(...free); ok('a click in another place counts at once', (await houses()) === had + 1, [had, await houses(), free])
+  })
+  await part('a double click in the list and in a menu', async (ctx, page) => {
+    const { tool } = hands(page); await rename(page, 'My own town'); await kept(page); const mine = await file(page)
+    for (const key of ['3', 'x', 'o', 'v']) {
+      await fileMenu(page, 'Open the sample'); await page.waitForFunction(() => FiveFootTown.store.doc.name === 'Larkweir'); await tool(key); await list(page); await twice(page, await middle(page.locator('.town-open', { hasText: 'My own town' }).first().locator('canvas'))); await page.waitForFunction(() => FiveFootTown.store.doc.name === 'My own town'); await page.waitForTimeout(400)
+      ok(`a double click in the list opens a town and changes nothing, with the tool ${key}`, (await file(page)) === mine && !(await undo(page)), await undo(page)); if (await undo(page)) { await page.keyboard.press('Control+z'); await kept(page) }
+    }
+    await tool('3'); await page.click('#btnFile'); await twice(page, await middle(page.locator('.menu button', { hasText: 'Open the sample' }))); await page.waitForTimeout(400); ok('a double click in the menu changes nothing on the map under it', (await townName(page)) === 'Larkweir' && !(await undo(page)), await undo(page))
+    await list(page); await page.locator('.town-open', { hasText: 'My own town' }).first().click(); await page.waitForFunction(() => FiveFootTown.store.doc.name === 'My own town'); await tool('3'); await open(page); await twice(page, await middle(page.locator('#newEmpty'))); await page.waitForFunction(() => FiveFootTown.store.doc.name === 'New town'); await page.waitForTimeout(300); ok('a double click on the empty town leaves it empty', !(await undo(page)), await undo(page))
+  })
+  await part('a road half drawn when another town is opened', async (ctx, page) => {
+    const { tool, click, F } = hands(page), roads = (which) => F(async (which) => (await FiveFootTown.keeper.look(which)).roads.length, which), lay = async () => { await tool('1'); for (const x of [200, 420, 640, 860]) await click(x, 300 + x % 3 * 60) }
+    await emptyTown(page); await rename(page, 'Mine'); await kept(page); const mine = await id(page); let had = 0
+    const back = async () => { await list(page); await page.locator('.town-open', { hasText: 'Mine' }).click(); await page.waitForFunction(() => FiveFootTown.store.doc.name === 'Mine') }
+    for (const [name, go] of [['a generated town', async () => { await open(page); await tiles(page).first().click() }], ['the sample', () => fileMenu(page, 'Open the sample')], ['an empty town', () => emptyTown(page)]]) {
+      await lay(); ok('four points are laid', (await F(() => FiveFootTown.S.stroke?.points.length)) === 4); await go(); await page.waitForFunction(() => FiveFootTown.store.doc.name !== 'Mine'); await page.waitForTimeout(200); const now = await roads(mine); ok('a road half drawn is finished and kept when somebody opens ' + name, now === had + 1, [had, now]); had = now; await back()
+    }
+    await tool('1'); await lay(); await open(page); await page.keyboard.press('Escape'); ok('a look into the New town window leaves the road as it is', (await F(() => FiveFootTown.S.stroke?.points.length)) === 4); await page.keyboard.press('Escape'); ok('and Escape still takes it away', !(await F(() => !!FiveFootTown.S.stroke)) && (await roads(mine)) === had)
+    // a road that is begun while the page waits for the browser to keep the town
+    await F(() => __set({ db: 'slow' })); await rename(page, 'Mine too'); await fileMenu(page, 'Open the sample'); await lay(); await F(() => __set({ db: '' })); await page.waitForFunction(() => FiveFootTown.store.doc.name === 'Larkweir'); await page.waitForTimeout(200); ok('and a road that was begun while the page was waiting is kept too', (await roads(mine)) === had + 1, [had, await roads(mine)])
+  })
+  await part('Show 12 more before the pictures are there', async (ctx, page) => {
+    await open(page); await all(page); const blank = await page.locator(MADE + ' canvas').evaluateAll((l) => l.filter((c) => c.getContext('2d').getImageData(c.width >> 1, c.height >> 1, 1, 1).data[3] === 0).length); await page.click('#madeMore'); ok('some pictures were still to come', blank > 0, blank); await all(page, 24)
+    ok('every town gets its picture, also when more were asked for meanwhile', await drawnAll(page).then(() => true, () => false), await page.locator(MADE + ' canvas').evaluateAll((l) => l.map((c) => c.getContext('2d').getImageData(c.width >> 1, c.height >> 1, 1, 1).data[3] ? 1 : 0).join('')))
+  })
+  await part('a generator that was not there', async (ctx, page) => {
+    const told = errors.length, trouble = () => page.waitForFunction(() => /could not be made/.test(document.getElementById('madeState').textContent)); await ctx.route(/town-maker/, (r) => r.abort()); await open(page); await trouble(); await page.keyboard.press('Escape'); await ctx.unroute(/town-maker/); await open(page)
+    ok('the window makes its towns when it is opened again', await page.waitForFunction(() => document.querySelectorAll('button.newtown').length === 12, null, { timeout: 30000 }).then(() => true, () => false), await page.locator('#madeState').innerText())
+    // it goes missing in the middle of the second twelve
+    await word(page.keyboard.press('Escape') && page, 'fern'); const first = await names(page); await page.keyboard.press('Escape'); await ctx.route(/town-maker/, (r) => r.abort()); await open(page); await page.click('#madeMore'); await trouble(); ok('the towns that were there stay', JSON.stringify(await names(page)) === JSON.stringify(first)); await ctx.unroute(/town-maker/)
+    await page.click('#madeMore'); await all(page, 24); ok('and Try again brings the ones that were missing', JSON.stringify((await names(page)).slice(0, 12)) === JSON.stringify(first)); errors.length = told
+  })
+  await part('the ten that stay are the ones that were open last', async (ctx, page) => {
+    await word(page, 'fern'); await page.click('#madeMore'); await all(page, 24); await page.keyboard.press('Escape'); const ids = []; for (let i = 0; i < 10; i++) { await take(page, i); ids.push(await id(page)) }
+    const there = async (n) => (await records(page)).some((r) => r.id === ids[n]), more = async (i) => { await take(page, i); ids.push(await id(page)); await page.waitForFunction(async () => (await FiveFootTown.keeper.list()).length <= 10, null, { timeout: 5000 }).catch(() => {}) }
+    await take(page, 0); await more(10); ok('a town that was opened again in the window stays, and the next one goes', (await there(0)) && !(await there(1)), (await records(page)).map((r) => ids.indexOf(r.id)))
+    await list(page); await page.locator(`[data-town="${ids[2]}"] .town-open`).click(); await page.waitForFunction((w) => FiveFootTown.keeper.openId === w, ids[2]); await kept(page); await more(11); ok('and so does one that was opened again from the list', (await there(2)) && !(await there(3)) && (await there(0)), (await records(page)).map((r) => ids.indexOf(r.id)))
+    await list(page); const says = (await page.locator('.modal > p').innerText()).replace(/\u00a0/g, ' '); ok('the list says which ones stay', /the 10 it made for you that you opened last/.test(says), says); await tidy(page, 'the list with its new words')
+  })
+  await part('a page that is being loaded again', async (ctx, one) => {
+    const name = await (async () => { await word(one, 'fern'); await one.keyboard.press('Escape'); return take(one, 0) })(), mine = await id(one), two = await tab(ctx); await word(two, 'thimble'); await two.keyboard.press('Escape'); const ids = []; for (let i = 0; i < 10; i++) { await take(two, i); ids.push(await id(two)) }
+    const has = async (which) => (await records(two)).some((r) => r.id === which), gone = (which) => until(async () => !(await has(which)), 4000)
+    // its script takes long to come, and meanwhile the other tab opens one more town
+    let let_go; const gate = new Promise((go) => { let_go = go }); await one.route(/assets\/town-(?!maker)/, async (r) => { await gate; await r.continue() }); await one.reload({ waitUntil: 'commit' }); await one.waitForTimeout(300)
+    await take(two, 10); ids.push(await id(two)); ok('the oldest town goes', await gone(ids[0])); ok('the town of the page that is loading stays', await has(mine)); let_go(); await ready(one); ok('and it is there when the page is', (await townName(one)) === name, await townName(one)); await one.unroute(/assets\/town-/)
+    await take(one, 1); await take(two, 11); ok('it is let go when that page opens another town', await gone(mine))
+  })
+  await part('two words within a moment', async (ctx, page) => {
+    await word(page, 'fern'); await page.click('#madeMore'); await all(page, 24); const right = await names(page), next = await tab(ctx); await word(next, 'fern')
+    // one letter more, a click, and the letter is gone again, all of it before the window has followed
+    await next.evaluate(() => { const w = document.getElementById('newWord'), type = (v) => { w.value = v; w.dispatchEvent(new Event('input')) }; type('ferns'); document.getElementById('madeMore').click(); type('fern') }); await next.waitForTimeout(600); if ((await tiles(next).count()) <= 12 && !(await next.evaluate(() => document.getElementById('madeMore').dataset.busy))) await next.click('#madeMore'); await all(next, 24)
+    const got = await names(next); ok('one grid holds the towns of one word', JSON.stringify(got) === JSON.stringify(right), got.map((n, i) => n === right[i] ? 1 : 0).join(''))
+  })
+  await part('the place of the keyboard', async (ctx, page) => {
+    const key = (k) => page.keyboard.press(k); await open(page); await all(page); await page.focus('#newWord'); await page.keyboard.type('fern', { delay: 30 }); await key('Tab'); await page.waitForTimeout(60); await key('Enter'); await page.waitForTimeout(100); ok('Enter right after a new word opens no town of the old one', (await page.locator('.new-box').count()) === 1 && (await townName(page)) === 'Larkweir', await townName(page))
+    if (!(await page.locator('.new-box').count())) { await open(page); await page.focus('#newWord'); await page.keyboard.type('s', { delay: 30 }); await key('Tab') }
+    await calm(page); ok('the first of the new towns has the keyboard', (await at(page)) === 0, await at(page))
+    await page.focus('#madeMore'); await key('Enter'); await all(page, 24); ok('after Show 12 more the first of those has it', (await at(page)) === 12, await at(page))
+    ok('and it can be seen', await page.evaluate(() => { const r = document.activeElement.getBoundingClientRect(), g = document.getElementById('made').getBoundingClientRect(); return r.top >= g.top - 1 && r.bottom <= g.bottom + 1 })); await page.screenshot({ path: `${SHOTS}/town-new-more-by-keys.png` })
+    // with the mouse the towns stay where they are
+    await page.keyboard.press('Escape'); await word(page, 'plover'); await page.locator('#madeMore').scrollIntoViewIfNeeded(); const top = () => page.evaluate(() => document.getElementById('made').scrollTop), was = await top(); await page.click('#madeMore'); await all(page, 24); ok('with the mouse the grid stays where it is', (await top()) === was, [was, await top()])
+    // Tab while the towns of a word are still being made
+    await page.focus('#newWord'); await page.keyboard.type('s'); await page.waitForTimeout(430); await key('Tab'); await all(page); ok('Tab goes to the towns also while they are being made', (await at(page)) === 0, await at(page))
+    { const told = errors.length; await key('Escape'); await ctx.route(/town-maker/, (r) => r.abort()); await open(page); await page.focus('#newWord'); await page.keyboard.type('t'); await key('Tab'); await page.waitForFunction(() => /could not be made/.test(document.getElementById('madeState').textContent)); ok('and to Try again when none could be made', (await at(page)) === 'madeMore', await at(page)); errors.length = told }
+  })
 }
 
 /** Goes through the page with everything open that can be, and looks for a last line of one word. */
@@ -691,7 +783,7 @@ async function words(size) {
 ;(async () => {
   browser = await E2E.launch(); fs.mkdirSync(SHOTS, { recursive: true })
   try {
-    for (const [name, run] of [['tools', () => tools(SIZES[0])], ['keeping', keeping], ['mishaps', mishaps], ['battle', battle], ['making', making], ...SIZES.map((s) => ['words ' + s.join('x'), () => words(s)])]) {
+    for (const [name, run] of [['tools', () => tools(SIZES[0])], ['keeping', keeping], ['mishaps', mishaps], ['battle', battle], ['making', making], ['found', found], ...SIZES.map((s) => ['words ' + s.join('x'), () => words(s)])]) {
       if (!ONLY.test(name)) continue
       const before = failed, t = Date.now()
       try { await run() } catch (e) { ok(name + ' ran to its end', false, e.message.split('\n').slice(0, 5).join(' ') + ' ' + (e.stack.match(/town-editor\.cjs:\d+/g) || []).slice(0, 3)) }
