@@ -10,11 +10,11 @@
 //   2. birdseye-effects.cjs          switches, batching and the draw-call limit, standees, the Parchment ink, the post-processing seam (about 5 minutes locally)
 //   3. birdseye-every-object.cjs     the viewer and editor agree on what blocks and how tall things are; one close-up of every catalog object (to e2e/out/birdseye-every-object/)
 //   4. editor-birdseye-photo.cjs     the editor bar and the real page together: the hand-over, Photo, Fly, and opening Bird's-eye, seeing the map arrive and seeing the close message return
-//   5. birdseye-view-change.cjs      keys, messages, Reduce motion and the way back while the view opens, loads or closes (#178; about 2 minutes locally)
-//   6. scripts/b3d-ab.cjs --draw     draws the sixteen fixed pictures from this checkout's build into e2e/out/birdseye/ (the folder the CI job uploads)
-//   7. compare-screenshots.mjs --set birdseye   compares those pictures with e2e/reference/birdseye/ (Linux only; skipped elsewhere unless SCREENSHOTS=compare; a missing reference fails)
+//   5. scripts/b3d-ab.cjs --draw     draws the sixteen fixed pictures from this checkout's build into e2e/out/birdseye/ (the folder the CI job uploads)
+//   6. compare-screenshots.mjs --set birdseye   compares those pictures with e2e/reference/birdseye/ (Linux only; skipped elsewhere unless SCREENSHOTS=compare; a missing reference fails)
+//   7. birdseye-view-change.cjs      keys, messages, Reduce motion and the way back while the view opens, loads or closes (#178; about 2 minutes locally). Last, so a stall here cannot cost the pictures
 // birdseye-photo.cjs is not run: it compares today's page with a saved copy of an older one-file page and loads the deleted vendor/three.min.js, so it cannot run on the Vite page (docs/TESTING.md says what replaced it).
-// Browsers: Playwright's own Chromium, the headless shell for steps 1 to 3 and 6, and full Chromium (channel "chromium") for steps 4 and 5. Never installed Edge.
+// Browsers: Playwright's own Chromium, the headless shell for steps 1 to 3 and 5, and full Chromium (channel "chromium") for steps 4 and 7. Never installed Edge.
 // FFS_E2E_PORT moves every script off its default port. The scripts run one at a time, so one port is enough.
 const { spawnSync } = require('child_process');
 const path = require('path');
@@ -39,9 +39,9 @@ const STEPS = [
   { name: 'birdseye-effects.cjs', args: ['e2e/birdseye-effects.cjs'] },
   { name: 'birdseye-every-object.cjs', args: ['e2e/birdseye-every-object.cjs', 'e2e/out/birdseye-every-object'], before: ['prototypes/spike3d/test/make-every-object.cjs'] },
   { name: 'editor-birdseye-photo.cjs', args: ['e2e/editor-birdseye-photo.cjs'] },
-  { name: 'birdseye-view-change.cjs', args: ['e2e/birdseye-view-change.cjs'] },
   { name: 'b3d-ab.cjs --draw ' + SHOTS_DIR, args: ['scripts/b3d-ab.cjs', '--draw', SHOTS_DIR] },
   { name: 'compare-screenshots.mjs --set birdseye', args: ['e2e/compare-screenshots.mjs', '--set', 'birdseye'] },
+  { name: 'birdseye-view-change.cjs', args: ['e2e/birdseye-view-change.cjs'] },
 ];
 // The parts of the CI job (e2e.yml, matrix `part`): each is a list of step names above. Together they are every step, once and in order.
 const PARTS = {

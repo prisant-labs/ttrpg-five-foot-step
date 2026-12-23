@@ -1,6 +1,6 @@
 // Bird's-eye keeps working while the view changes (#178). The real editor and the built Bird's-eye page run together (npm run build first).
 // From the repository root: node e2e/birdseye-view-change.cjs [--only <letter>[,<letter>]]. FFS_E2E_PORT moves it off its default port, and FFS_E2E_ROOT serves another build
-// folder. On the build from before #178 every check fails except those marked "held before", all of section I (the message was fixed earlier, in #171), and the D1 lines about the keyboard.
+// folder. On the build from before #178 every check fails except those marked "held before", all of section I (commit 26c1997 had fixed the message), and the D1 lines about the keyboard.
 // Sections: A Reduce motion, B the way back on a slow machine, C leaving before the view has started, D keys and messages while it loads, E the level below at high zoom,
 // F the wheel over the departing view, G the L, O and P keys, H doors and stairs under Reduce motion, I the status message, J a browser that cannot draw 3D.
 //
@@ -109,7 +109,7 @@ const POLL = { timeout: 30000, polling: 50 }; // a frame whose frames are steppe
     });
 
     await section('C', 'Back to the map before the 3D view has started', async (use) => {
-      const watch = (f) => f.evaluate(() => new Promise((done) => { const cv = document.getElementById('gl'), t0 = performance.now(); let seen = 0, on = false; const tick = () => { seen = Math.max(seen, +getComputedStyle(cv).opacity); on = on || !!(window.Spike && Spike.lift.on); if (performance.now() - t0 < 2500) setTimeout(tick, 10); else done({ seen, on, started: !!window.Spike }); }; tick(); }));
+      const watch = (f) => f.evaluate(() => new Promise((done) => { const cv = document.getElementById('gl'), t0 = performance.now(); let seen = 0, on = false, since = 0; const tick = () => { seen = Math.max(seen, +getComputedStyle(cv).opacity); on = on || !!(window.Spike && Spike.lift.on); if (!since && window.Spike) since = performance.now(); if (since ? performance.now() - since < 2000 : performance.now() - t0 < 30000) setTimeout(tick, 10); else done({ seen, on, started: !!window.Spike }); }; tick(); }));
       { const e = await fresh(use), go = await e.gate('**/assets/birdseye-*.js'), f = await e.ownFrame('lift');
         await f.waitForFunction(() => document.getElementById('gl'), null, POLL); await e.leave(); await sleep(100); go();
         const r = await watch(f); check('C1 leaving while the 3D code is still arriving: the view never appears over the map', r.started && r.seen === 0 && !r.on, r); await e.ctx.close(); }
@@ -187,7 +187,7 @@ const POLL = { timeout: 30000, polling: 50 }; // a frame whose frames are steppe
       const g = await fresh(use), h = await g.ready(await g.ownFrame('')); await sleep(400);
       const fade = () => h.evaluate(() => document.getElementById('gl').style.transition);
       await g.leave(); await h.waitForFunction(() => Spike.lift.back, null, POLL); await sleep(200); const one = await fade(); await g.leave(); await sleep(400); const two = await fade(), late = await look(h);
-      check('F3 a second message late in the way back does not start the fade again', !!one && one === two && late.seen === 0, { one, two, late }); await g.ctx.close();
+      check('F3 (guards the new fade; the old build has none) a second message late in the way back does not start the fade again', !!one && one === two && late.seen === 0, { one, two, late }); await g.ctx.close();
     });
 
     await section('G', 'The L, O and P keys', async (use) => {
