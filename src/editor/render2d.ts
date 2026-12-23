@@ -2454,7 +2454,8 @@ const Render2D: Render2DSelf = (() => {
       c.font = (sk ? "italic 600 " : "600 ") + fs + "px " + (sk ? "'Iowan Old Style', Palatino, Georgia, serif" : "system-ui, -apple-system, 'Segoe UI', sans-serif");
       c.textAlign = "center"; c.textBaseline = "middle";
       const boxes = level.objects.map((o) => { const [ew, eh] = effSize(o); return { id: o.id, x: ox + o.x * z, y: oy + o.y * z, w: ew * z, h: eh * z }; });
-      const hits = (b: LabelBox, list: LabelBox[], skip?: string) => { let n = 0; for (const q of list) if (q.id !== skip && b.x < q.x + q.w && b.x + b.w > q.x && b.y < q.y + q.h && b.y + b.h > q.y) n++; return n; };
+      const hits = (b: LabelBox, list: LabelBox[], skip?: string) => { let n = 0; for (const q of list) if ((skip === undefined || q.id !== skip) && b.x < q.x + q.w && b.x + b.w > q.x && b.y < q.y + q.h && b.y + b.h > q.y) n++; return n; };
+      const air = sk || PRINT ? fs * 0.3 : 0; // Parchment and Print draw a label with no box behind it, so two labels side by side need a clear space between them
       const bx = (scene.bandX || 0) * z, by = (scene.bandY || 0) * z, area = scene.whole ? { x0: ox - bx, y0: oy - by, x1: ox + level.width * z + bx, y1: oy + level.height * z + by } : null;
       const labelled = level.objects.filter((o) => o.props && o.props.label).sort((a, b) => a.y - b.y || a.x - b.x);
       const file = scene.wholeTokens ? { x0: 0, y0: 0, x1: W, y1: H } : null; // a picture file: a label on an outer square stays inside it
@@ -2467,7 +2468,7 @@ const Render2D: Render2DSelf = (() => {
         if (within) for (const cd of cands.slice(2)) cd.y = clamp(cd.y, within.y0, Math.max(within.y0, within.y1 - th));
         const cut = (b: LabelBox) => !!within && (b.x < within.x0 || b.y < within.y0 || b.x + b.w > within.x1 || b.y + b.h > within.y1);
         let best: LabelBox = null!, bestScore = 1e9;
-        for (const cd of cands) { const b = { x: cd.x, y: cd.y, w: tw, h: th }, score = hits(b, placed) * 10 + hits(b, boxes, o.id) + (cut(b) ? (inFile ? 1000 : 5) : 0); if (score < bestScore) { best = b; bestScore = score; } if (!score) break; }
+        for (const cd of cands) { const b = { x: cd.x, y: cd.y, w: tw, h: th }, score = hits({ x: b.x - air, y: b.y, w: b.w + air * 2, h: b.h }, placed) * 10 + hits(b, boxes, o.id) + (cut(b) ? (inFile ? 1000 : 5) : 0); if (score < bestScore) { best = b; bestScore = score; } if (!score) break; }
         if (inFile) best = { x: clamp(best.x, 0, Math.max(0, W - tw)), y: clamp(best.y, 0, Math.max(0, H - th)), w: tw, h: th }; // for a level so small that no spot fits
         placed.push(best);
         if (PRINT) { c.lineWidth = 4 * dpr; c.lineJoin = "round"; c.strokeStyle = "#ffffff"; c.strokeText(o.props.label, best.x + tw / 2, best.y + th / 2 + dpr * 0.5); c.fillStyle = "#0a0a0a"; }
