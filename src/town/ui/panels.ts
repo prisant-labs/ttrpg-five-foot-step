@@ -40,7 +40,7 @@ const WATER_WORDS = { brook: 'A thin run of water that a child could jump.', str
 
 const panel: Record<ToolId, () => Kid[]> = {
   select: () => { const inn = anInn(); return [sec(title('select'), how('Click a thing to select it. Drag it to move it. Drag open ground to draw a box round several things.'), hint('Look around with the right mouse button, or hold Space and drag. The wheel zooms.')),
-    S.sel.length || !inn ? null : sec(h('h3', { text: 'Try this' }), how('Every building opens a battle map that fits it. Start with the inn.'), h('div', { class: 'acts' }, button('Show me the inn', () => goTo(inn.id), { id: 'showInn' })))] },
+    S.sel.length || !inn ? null : sec(h('h3', { text: 'Try this' }), how('Every building opens a battle map. Start with the inn.'), h('div', { class: 'acts' }, button('Show me the inn', () => goTo(inn.id), { id: 'showInn' })))] },
 
   road: () => {
     const o = S.opts

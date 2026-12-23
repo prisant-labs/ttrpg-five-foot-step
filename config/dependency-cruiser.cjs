@@ -76,6 +76,28 @@ module.exports = {
       to: { pathNot: "^src/town/(core|draw)/" },
     },
     {
+      // Keeping towns (src/town/keep/) is a set of rules that the tests run in Node. The browser is handed to it, so of the platform layer it sees the types only.
+      name: "town-keep-is-headless",
+      severity: "error",
+      from: { path: "^src/town/keep/" },
+      to: { pathNot: "^src/(town/(core|keep)/|platform/types\\.ts$)" },
+    },
+    {
+      // The town editor's page (src/town/main.ts and src/town/ui/) stands on the town's own folders and on its own door to the browser (src/platform/town.ts).
+      // Allowlist form: the battle map editor, its core and its door (src/platform/index.ts) stay out, and so does every library.
+      name: "town-page-imports-town-only",
+      severity: "error",
+      from: { path: "^src/town/(main\\.ts$|ui/)" },
+      to: { pathNot: "^src/(town/|platform/(town|types)\\.ts$)" },
+    },
+    {
+      // The other way round: nothing outside src/town/ imports the town editor, so the battle map editor and Bird's-eye never carry it.
+      name: "nothing-imports-the-town",
+      severity: "error",
+      from: { path: "^src/", pathNot: "^src/(town/|platform/(town|web-towns)\\.ts$)" },
+      to: { path: "^src/(town/|platform/(town|web-towns)\\.ts$)" },
+    },
+    {
       // Stage R1.9 X7 (plan section 5b bin 3, "first person in a Web Worker"; amendment GO-10): render() and its helpers live in fp-render.ts, and the types and
       // constants they share with raycaster.ts live in fp-shared.ts. Those two files must be able to run in a worker, so each may import only src/core/, the other of the
       // two, and render2d.ts (for rgbOf and mix). Allowlist form: a new import, of ./ui or ./io or anything else, fails at once. config/oxlintrc.worker.json adds the

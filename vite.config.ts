@@ -27,13 +27,19 @@ export default defineConfig({
     // No module preload polyfill: the page has no dynamic import to preload, and the polyfill would add text to the bundle for nothing.
     modulePreload: { polyfill: false },
   },
+  // The town editor (town/index.html, a beta that nothing links to) is a third page, built in a pass of its own after the other two and into the same dist/.
+  // In one pass, Vite moves code that pages share into files of their own, so a change to the town page could change the battle map editor's files.
+  // Apart, it cannot. `npm run dev` serves all three pages without any of this.
   environments: {
     town: {
       consumer: "client",
       build: { outDir: "dist", emptyOutDir: false, copyPublicDir: false, rolldownOptions: { input: { town: resolve(import.meta.dirname, "town/index.html") } } },
     },
   },
-  builder: { async buildApp(builder) { await builder.build(builder.environments.client); await builder.build(builder.environments.town); } },
+  builder: {
+    // The order matters: the first pass empties dist/.
+    async buildApp(builder) { for (const name of ["client", "town"]) await builder.build(builder.environments[name]); },
+  },
   test: {
     environment: "node",
     include: ["tests/**/*.test.ts"],

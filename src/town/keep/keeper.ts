@@ -145,4 +145,3 @@ export function createKeeper(host: KeeperHost, hear: Hearers) {
     },
   }
 }
-export type Keeper = ReturnType<typeof createKeeper>

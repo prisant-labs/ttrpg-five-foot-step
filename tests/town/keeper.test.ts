@@ -116,6 +116,12 @@ describe("a page that closes before the browser has answered", () => {
     b.small.full = 2000; b.trouble.hold = new Promise(() => {}); t.keeper.changed({ ...named("After"), traces: [big] }); expect(t.keeper.leaving()).toBe(true); b.trouble.hold = null;
     const got = await b.tab(t.memory).keeper.start(); expect([got?.doc.name, got?.lost, got?.doc.traces[0].src === big.src]).toEqual(["After", 0, true]);
   });
+  it("gives the pictures to a copy too, when another tab has changed the town in the meantime", async () => {
+    const b = browser(), big = picture("t1", PNG("A".repeat(4000))), t = b.tab(); t.keeper.begin(); t.keeper.changed({ ...named("Before"), traces: [big] }); await t.keeper.settled();
+    b.small.full = 2000; b.trouble.hold = new Promise(() => {}); t.keeper.changed({ ...named("Mine"), traces: [big] }); t.keeper.leaving(); b.trouble.hold = null;
+    const left = [...b.slots]; b.slots.clear(); const other = b.tab(); await other.keeper.start(); other.keeper.changed({ ...named("Theirs"), traces: [big] }); await other.keeper.settled(); for (const [k, v] of left) b.slots.set(k, v);
+    const got = await b.tab(t.memory).keeper.start(); expect([got?.doc.name, got?.lost, names(b)]).toEqual(["Mine", 0, ["Mine", "Theirs"]]);
+  });
   it("opens what was left behind while the store refuses, and lets go of it only when the store has it", async () => {
     const b = browser(), { t } = await closing(b, named("After")); b.trouble.error = new Error("broken");
     const next = b.tab(t.memory); expect((await next.keeper.start())?.doc.name).toBe("After"); await settle(); expect([next.keeper.state, b.slots.size]).toEqual(["refused", 1]);

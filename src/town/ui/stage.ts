@@ -129,7 +129,7 @@ export function cancelStroke() {
   if (D?.kind === 'pan') { const pan = D; letGo(); D = pan } else letGo()
   if (had) A.strokeChanged()
 }
-const addThing = <L extends T.ListName>(label: string, list: L, word: string, entry: Omit<T.TownLists[NoInfer<L>], 'id'>, choose?: boolean) => { let id = ''; store.edit(label, (e) => { id = e.newId(word); e.add(list, { id, ...entry } as unknown as T.TownLists[L]) }); if (choose) select([{ list, id }], { fresh: true }) }
+const addThing = <L extends T.ListName>(label: string, list: L, word: string, entry: Omit<T.TownLists[NoInfer<L>], 'id'>, choose?: boolean) => { let id = ''; store.edit(label, (e) => { id = e.newId(word); e.add(list, { ...entry, id } as unknown as T.TownLists[L]) }); if (choose) select([{ list, id }], { fresh: true }) }
 function commitLine(points: T.Point[], clicked: boolean) {
   A.town.draft(null)
   if (points.length < 2) return

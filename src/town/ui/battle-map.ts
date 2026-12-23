@@ -16,9 +16,9 @@ const PLACES: Record<BuildingKind, Place> = {
 }
 export const mapFor = (b: Pick<Building, 'kind'>): Place => PLACES[b.kind]
 
-/** The text after the "#" of a share link. The same building gives the same text every time, wherever it stands and whatever it is called. */
+/** The text after the "#" of a share link. Most ids begin with the kind already (inn-2), and then it is not said twice. The same building gives the same text every time, wherever it stands and whatever it is called. */
 export function linkFor(b: Pick<Building, 'kind' | 'id'>): string {
-  const p = mapFor(b), seed = `${b.kind}-${b.id}`.replace(/[^\w-]/g, '_').slice(0, 64)
+  const p = mapFor(b), seed = (b.id.startsWith(b.kind + '-') ? b.id : `${b.kind}-${b.id}`).replace(/[^\w-]/g, '_').slice(0, 64)
   return `v=3&s=${p.setting}&seed=${seed}&w=${p.size[0]}&h=${p.size[1]}&l=${p.levels ?? 1}&d=normal&z=none`
 }
 export function openBattleMap(b: Pick<Building, 'kind' | 'id'>): void { if (!townPlatform.openBattleMap(linkFor(b))) toast('The browser did not open a new tab. Allow pop-ups for this page and try\u00a0again.') }

@@ -18,6 +18,6 @@ describe("the battle map of a building", () => {
     expect(Generators.mapFromLink((Generators.decodeLink(linkFor({ kind, id: "one" })) as { params: Parameters<typeof Generators.mapFromLink>[0] }).params)?.levels.length).toBe(mapFor({ kind }).levels ?? 1);
   });
   it("is the same every time for one building, and another one for the next", () => {
-    expect(linkFor({ kind: "inn", id: "inn-1" })).toBe("v=3&s=tavern&seed=inn-inn-1&w=21&h=14&l=1&d=normal&z=none"); expect(linkFor({ kind: "inn", id: "inn-1" })).not.toBe(linkFor({ kind: "inn", id: "inn-2" }));
+    expect(linkFor({ kind: "inn", id: "inn-1" })).toBe("v=3&s=tavern&seed=inn-1&w=21&h=14&l=1&d=normal&z=none"); expect(linkFor({ kind: "inn", id: "heron" })).toContain("&seed=inn-heron&"); expect(linkFor({ kind: "inn", id: "inn-1" })).not.toBe(linkFor({ kind: "inn", id: "inn-2" }));
   });
 });
