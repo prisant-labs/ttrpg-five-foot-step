@@ -40,7 +40,7 @@ function switches(start) {
 function findRunts(sel, root) {
   const out = [];
   for (const el of (root || document).querySelectorAll(sel)) {
-    if (!el.offsetParent || getComputedStyle(el).visibility === 'hidden') continue;
+    if (!el.getClientRects().length || getComputedStyle(el).visibility === 'hidden') continue;
     const words = [];
     const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
     let n;
@@ -464,6 +464,7 @@ async function words(size) {
     const cut = await F(() => [...document.querySelectorAll('#topbar button, #topbar span, #stKept')].filter((e) => e.offsetParent && (e.getBoundingClientRect().right > innerWidth || e.getBoundingClientRect().left < 0)).map((e) => e.id || e.textContent)); if (cut.length) ok(`${at}, ${name}: the bars fit the window`, false, cut) }
   const pickIn = async (list, id) => { await page.click('[data-tool="places"]'); await F(([list, id]) => { const S = FiveFootTown.S; S.sel = [{ list, id }]; S.details = false }, [list, id]); await page.click('[data-tool="select"]') }
   const esc = () => page.keyboard.press('Escape')
+  ok(at + ': the search for leftover words finds one that is there', await F(() => { const p = document.createElement('p'); p.style.cssText = 'position:fixed;top:0;width:60px;text-wrap:wrap'; p.textContent = 'one two three four fivefivefive'; document.body.append(p); const n = findRunts('p').filter((r) => r.last === 'fivefivefive').length; p.remove(); return n === 1 }))
   await settle(); await look('first'); await shot('first-' + at)
   ok(at + ': every tool of the rail is on the screen', await F(() => { const r = document.querySelector('#rail [data-tool="erase"]').getBoundingClientRect(); return r.bottom <= document.getElementById('rail').getBoundingClientRect().bottom }))
   for (const k of ['1', '2', '3', '4', '5', 'o', 'i', 't', 'x']) { await tool(k); await look('tool ' + k) }

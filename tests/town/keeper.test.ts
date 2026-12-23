@@ -1,5 +1,6 @@
 // Keeping towns without asking: src/town/keep/. The browser is a stand-in here (tests/helpers/memory-towns.ts), so each test can make it slow, full or
 // shut. e2e/town-editor.cjs does the same things in the real browsers.
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { newTown, saveTown } from "../../src/town/core";
 import type { TownDocument } from "../../src/town/core";
@@ -136,4 +137,8 @@ it("passes over a kept town that this version cannot open", async () => {
   const b = browser(), t = b.tab(); t.keeper.begin(); t.keeper.changed(named("Good")); await t.keeper.settled();
   await b.towns.put({ id: "new", name: "From the future", changedAt: 1e9, untouched: false, doc: pack(named("X")).text.replace('"version": 1', '"version": 99'), pictures: [] }, null, {});
   expect((await b.tab().keeper.start())?.doc.name).toBe("Good"); expect(names(b)).toContain("From the future");
+});
+it("keeps its things under names that will not change, and that the battle map editor does not take for its own", () => {
+  const source = readFileSync(new URL("../../src/platform/web-towns.ts", import.meta.url), "utf8");
+  expect([...source.matchAll(/^const [A-Z_]+ = "([^"]+)";/gm)].map((m) => m[1])).toEqual(["fivefootstep-kept-towns", "fivefootstep.town.leftover.", "fivefootstep.town.open"]);
 });

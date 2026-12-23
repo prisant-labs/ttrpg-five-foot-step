@@ -288,7 +288,7 @@ function up(e: PointerEvent) {
 }
 function done(d: Hand, p: Spot, e: PointerEvent) {
   switch (d.kind) {
-    case 'pan': if (d.clear && dist(p, d.start) < DRAG_AFTER) select([]); break
+    case 'pan': if (dist(p, d.start) >= DRAG_AFTER) break; if (d.clear) select([]); else if (d.button === 2) rightClick(p); break
     case 'handle': {
       // (when the thing was changed or removed while it was held, there is nothing left to turn or resize)
       const next = d.next; if (next && store.find(d.item.id)?.item === d.item) { const label = d.role === 'turn' ? 'Turn' : d.role === 'corner' ? 'Resize' : d.role === 'add' ? 'Add a corner' : 'Reshape'; store.edit(label, (ed) => ed.put(d.list, next)) }
@@ -355,11 +355,10 @@ function dbl(e: MouseEvent) {
   if (T.handleAt(handles(), p[0], p[1])?.role === 'point') return
   const next = T.withPointAt<T.TownEntry>(q.list, q.item, ...feet(p), Math.max(8, 10 / view().scale)); if (next) store.edit('Add a point', (ed) => ed.put(q.list, next))
 }
-function context(e: MouseEvent) {
-  e.preventDefault()
-  if (D?.kind === 'pan') return
-  const p = at(e), hd = T.handleAt(handles(), p[0], p[1]); if (hd?.role !== 'point') return
-  const q = handled(); if (!q) return
+/** A right click that did not drag the map takes away the point under it. (It waits for the button to come up, and not for the browser's own word for a
+ *  right click: some browsers give that one when the button goes down, before anybody can know whether it is a drag.) */
+function rightClick(p: Spot) {
+  const hd = T.handleAt(handles(), p[0], p[1]), q = handled(); if (hd?.role !== 'point' || !q) return
   const next = T.withoutPoint(q.list, q.item, hd.i!)
   if (next) store.edit('Remove a point', (ed) => ed.put(q.list, next)); else toast('It needs the points it has left.')
 }
@@ -522,7 +521,7 @@ export function wireStage() {
   const c = $('map')
   c.addEventListener('pointerdown', onDown); c.addEventListener('pointermove', onMove); c.addEventListener('pointerup', onUp); c.addEventListener('pointercancel', onCancel)
   c.addEventListener('pointerleave', () => { if (!D) { hideGhost(); S.hover = null; if (S.stroke?.hover) { S.stroke.hover = null; showStroke() } coords(); A.redraw() } })
-  c.addEventListener('dblclick', dbl); c.addEventListener('contextmenu', context)
+  c.addEventListener('dblclick', dbl); c.addEventListener('contextmenu', (e) => e.preventDefault())
   c.addEventListener('wheel', wheel, { passive: false })
   c.addEventListener('mousedown', (e) => { if (e.button === 1) e.preventDefault() })
 }

@@ -32,7 +32,8 @@ mkdirSync(site, { recursive: true });
 const copy = (from, to) => cpSync(join(root, from), join(site, to), { recursive: true });
 
 copy("dist/index.html", "index.html");
-copy("dist/assets", "assets");
+// The town editor (dist/town/) is not published, so its script stays out as well. When it is to be published, copy dist/town and drop this filter.
+cpSync(join(root, "dist/assets"), join(site, "assets"), { recursive: true, filter: (from) => !/[\\/]town-[^\\/]*\.js$/.test(from) });
 mkdirSync(join(site, "next"), { recursive: true });
 writeFileSync(join(site, "next", "index.html"), `<!doctype html>
 <html lang="en">
