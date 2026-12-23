@@ -33,7 +33,7 @@ export function layGardens(seed: string, c: TownChoices, ground: Ground, plots: 
 
 /** Fields along the lanes, nearest the town first, until the share of the land that was asked for is under the plough. */
 export function layFields(seed: string, c: TownChoices, land: Land, ground: Ground, streets: Streets, net: RoadNet, out: Farmland) {
-  const q = stream(seed + '/fields'), [W, H] = land.size, C = land.centre, share = lerp(.008, .4, c.farmland / 100), goal = W * H * share, stony = c.reason === 'mine' || q() < .22, hedge: FieldEdge = stony ? 'wall' : q() < .75 ? 'hedge' : 'fence'
+  const q = stream(seed + '/fields'), [W, H] = land.size, C = land.centre, share = lerp(.008, .31, c.farmland / 100), goal = W * H * share, stony = c.reason === 'mine' || q() < .22, hedge: FieldEdge = stony ? 'wall' : q() < .75 ? 'hedge' : 'fence'
   interface Side { pts: Point[]; n: Point[]; v: number; depth: number }
   const sides: Side[] = []; let laid = 0
   // The land is worked in three great fields that take turns: one in winter wheat, one in barley and beans, one resting. So most strips near one another

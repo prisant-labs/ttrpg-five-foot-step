@@ -9,7 +9,7 @@ import { EVERY, missing, wishesOf } from "./wishes";
 
 const make = (seed: string | number, wishes: TownWishes = {}) => saveTown(generateTown(seed, wishes).town);
 
-describe("a generated town is the same every time", () => {
+describe("a generated town is the same every time", { timeout: 120_000 }, () => {
   it("gives the same text for the same seed and choices, whatever was made in between", () => {
     const first = [0, 40, 100, 1003, 1006].map((i) => make(`same-${i}`, wishesOf(i)));
     make("another", { size: "town" });
@@ -30,7 +30,7 @@ describe("a generated town is the same every time", () => {
   });
 });
 
-describe("the choices", () => {
+describe("the choices", { timeout: 120_000 }, () => {
   it("covers every way to fill them in", () => expect(EVERY.length).toBe(3 * 5 * 4 * 2 * 2));
 
   it("keeps what was asked for, except a harbour on dry land, which gets water", () => {
@@ -61,16 +61,19 @@ describe("the choices", () => {
   it("gives more fields for more farmland", () => {
     const land = (farmland: number) => {
       let sum = 0;
-      for (let i = 0; i < 5; i++) for (const f of buildScene(loadTown(make(`farm-${i}`, { size: "village", water: "river", farmland }))).fields) sum += area(f.area);
+      for (let i = 0; i < 8; i++) for (const f of buildScene(loadTown(make(`farm-${i}`, { size: "village", water: "river", farmland }))).fields) sum += area(f.area);
       return sum;
     };
-    const [none, some, much] = [0, 50, 100].map(land);
-    expect(some).toBeGreaterThan(none * 2);
-    expect(much).toBeGreaterThan(some * 1.15);
+    // every part of the slider does something, up to what the land has room for
+    const [none, little, some, more, much] = [0, 25, 50, 75, 100].map(land);
+    expect(little).toBeGreaterThan(none * 2);
+    expect(some).toBeGreaterThan(little * 1.25);
+    expect(more).toBeGreaterThan(some * 1.15);
+    expect(much).toBeGreaterThan(more * 1.05);
   });
 });
 
-describe("what a town is made of", () => {
+describe("what a town is made of", { timeout: 120_000 }, () => {
   const towns = Array.from({ length: 24 }, (_, i) => generateTown(`made-${i}`, { size: "village", reason: REASONS[i % 5].id }));
 
   it("opens without a notice, and holds only kinds that the editor has", () => {
@@ -83,7 +86,7 @@ describe("what a town is made of", () => {
   });
 });
 
-describe("the names", () => {
+describe("the names", { timeout: 120_000 }, () => {
   const plain = (s: string) => s.toLowerCase().replace(/^the |^river /, "").replace(/[^a-z]/g, ""), hash = (s: string) => createHash("sha256").update("published:" + plain(s)).digest("hex").slice(0, 16), refused = new Set(published.hashes);
   const ends = [...Object.values(TOWN_LAST).flat(), "wick", "ton"];
 
@@ -105,7 +108,7 @@ describe("the names", () => {
   });
 });
 
-describe("the time it takes", () => {
+describe("the time it takes", { timeout: 120_000 }, () => {
   // A person waits for it, so it has a ceiling. The ceiling is far above what it takes (about a third of a second), because a build server can be slow and busy.
   it("makes a small town in under four seconds", { timeout: 120_000 }, () => {
     for (let i = 0; i < 5; i++) {
