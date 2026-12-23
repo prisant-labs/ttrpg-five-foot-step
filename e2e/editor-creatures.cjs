@@ -270,6 +270,35 @@ const save = (name, url) => fs.writeFileSync('e2e/out/' + name, Buffer.from(url.
   });
   check('no creature sprite has ink on its outermost column at 64 or 128 px (' + edge.n + ' sprites)', edge.bad.length === 0, edge.bad);
 
+  // ---- 9b. The pieces of issue 177 tell apart without colour. Walk: the outlines alone (alpha) of each pair differ. Map: the knight's shield shows beside the number badge, and
+  // two long labels two squares apart do not touch. Only shapes are measured here. Whether a person can name each piece is a matter for the contact sheets.
+  const apart = await G(() => {
+    const { Model, Render2D, Raycaster } = Gridwalk, out = { outline: {}, shield: {}, labels: {} };
+    const mask = (id) => { const d = Raycaster.spriteCanvas(id, 128).getContext('2d').getImageData(0, 0, 128, 128).data, m = []; for (let i = 3; i < d.length; i += 4) m.push(d[i] >= 64); return m; };
+    for (const [a, b] of [['winter_wolf', 'polar_bear'], ['ochre_jelly', 'gray_ooze'], ['stirge', 'bat'], ['bat', 'imp'], ['stirge', 'imp'], ['adult_red_dragon', 'adult_black_dragon'], ['adult_red_dragon', 'adult_green_dragon'], ['adult_black_dragon', 'adult_green_dragon'], ['adult_gold_dragon', 'adult_silver_dragon']]) {
+      const p = mask(a), q = mask(b); let differ = 0, any = 0; for (let i = 0; i < p.length; i++) { if (p[i] !== q[i]) differ++; if (p[i] || q[i]) any++; } out.outline[a + '/' + b] = +(100 * differ / any).toFixed(1);
+    }
+    const room = (w, objs) => { const map = Model.makeMap({ settingId: 'dungeon', width: w, height: 5 }), L = map.levels[0]; for (let y = 0; y < 5; y++) for (let x = 0; x < w; x++) L.cells[y][x] = Model.makeCell('stone'); L.objects = objs.map(([id, x, label]) => { const o = Model.makeObject(id, x, 2); o.props.label = label; return o; }); return [map, L]; };
+    const cr = Model.CATALOG_BY_ID.knight.creature, feat = cr.feat;
+    for (const styleId of ['tactical', 'parchment', 'painted', 'print']) for (const z of [27, 40, 64]) { // the share of the disc that the shield changes, with the badge drawn over it
+      const [map, L] = room(5, [['knight', 2, 'Knight 3']]), shot = () => { Render2D.kit.cache.clear(); const cv = Render2D.renderToCanvas(map, L, z, { styleId, showLight: false, labels: false }); return cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data; };
+      const a = shot(); cr.feat = ''; let b; try { b = shot(); } finally { cr.feat = feat; Render2D.kit.cache.clear(); }
+      let n = 0; for (let i = 0; i < a.length; i += 4) if (Math.abs(a[i] - b[i]) + Math.abs(a[i + 1] - b[i + 1]) + Math.abs(a[i + 2] - b[i + 2]) > 30) n++; out.shield[styleId + ' ' + z] = +(100 * n / (Math.PI * (0.43 * z) ** 2)).toFixed(1);
+    }
+    const P = CanvasRenderingContext2D.prototype, fill = P.fillText;
+    for (const styleId of ['tactical', 'parchment', 'painted', 'print']) for (const name of ['Hobgoblin', 'Giant poisonous snake']) {
+      const id = name === 'Hobgoblin' ? 'hobgoblin' : 'giant_poisonous_snake', [map, L] = room(13, [[id, 5, name + ' 1'], [id, 7, name + ' 2']]), boxes = [];
+      P.fillText = function (t, x, y, ...r) { if (t.startsWith(name)) { const w = this.measureText(t).width, h = parseFloat(/([\d.]+)px/.exec(this.font)[1]); boxes.push({ x0: x - w / 2, x1: x + w / 2, y0: y - h / 2, y1: y + h / 2 }); } return fill.call(this, t, x, y, ...r); };
+      try { Render2D.renderToCanvas(map, L, 27, { styleId, showLight: false }); } finally { P.fillText = fill; }
+      const [a, b] = boxes; out.labels[styleId + ' ' + name] = boxes.length === 2 && (a.x1 + 3 < b.x0 || b.x1 + 3 < a.x0 || a.y1 < b.y0 || b.y1 < a.y0);
+    }
+    return out;
+  });
+  console.log('issue 177: percent of the outline that differs in Walk ' + JSON.stringify(apart.outline) + '; percent of the disc that the shield changes ' + JSON.stringify(apart.shield));
+  check('in Walk the outlines of each look-alike pair of issue 177 differ (at least 4 percent of the area they cover)', Object.values(apart.outline).every((v) => v >= 4), apart.outline);
+  check('the knight\'s shield changes at least 12 percent of its token with a number badge on it, at 27, 40 and 64 px, in four styles', Object.values(apart.shield).every((v) => v >= 12), apart.shield);
+  check('two long labels two squares apart at 27 px a square do not touch, in four styles', Object.values(apart.labels).every(Boolean), apart.labels);
+
   // ---- 10. Raycaster.drawSprite into a canvas of a set size
   const ds = await G(() => {
     const R = Gridwalk.Raycaster, e = Gridwalk.Model.CATALOG_BY_ID.goblin, out = { fn: typeof R.drawSprite };
