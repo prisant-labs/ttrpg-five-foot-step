@@ -26,7 +26,7 @@ export const WATER_CHOICES: Row<WaterId>[] = [
   { id: 'pond', name: 'Pond', note: 'A pond, or a lake when there is a harbour.' }, { id: 'dry', name: 'Dry land', note: 'Only wells.' },
 ]
 export const WALL_CHOICES: Row<WallsId>[] = [{ id: 'none', name: 'No walls', note: 'Open to the fields.' }, { id: 'walls', name: 'Walls', note: 'A stone wall round a town, a palisade round a smaller place.' }]
-export const LAYOUTS: Row<LayoutId>[] = [{ id: 'winding', name: 'Old and winding', note: 'Lanes that grew by themselves.' }, { id: 'planned', name: 'Planned', note: 'Straight streets that someone laid out.' }]
+export const LAYOUTS: Row<LayoutId>[] = [{ id: 'winding', name: 'Winding', note: 'Old lanes that grew by themselves.' }, { id: 'planned', name: 'Planned', note: 'Straight streets that someone laid out.' }]
 
 /** Can these two be had together? Only a harbour on dry land cannot. */
 export const fitsTogether = (reason: ReasonId, water: WaterId) => !(reason === 'harbour' && water === 'dry')
