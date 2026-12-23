@@ -3,7 +3,8 @@
 // stands, at 0, 25, 50, 75, 90 and 100 percent open) and x-ripple-normal.png, x-ripple-high.png (deep water and shallows at three moments, then the same with Reduce
 // motion on). It checks that an open door changes neither movement, sight nor light and draws nothing, that a door opened with E ends exactly as one loaded open, that
 // a leaf turns away from whoever opens or closes it on both kinds of edge, that it thins out at the end of opening instead of vanishing, that billboards sort against a
-// turning leaf, that Reduce motion snaps a door open or shut and holds the ripple still, and that nothing logs an error.
+// turning leaf, that Reduce motion snaps a door open or shut and holds the ripple still, and that nothing logs an error. At High it also checks that far walls, floors, gates and a
+// curtain's hem hold still in a slow walk, that neighbouring timber walls differ, and that water moves beneath flat objects (#180); x-strafe-high.png shows a slow strafe.
 // Detail is pinned as AGENTS.md asks, the clock is paused (page.clock), and the ripple is held with Raycaster.pinRipple, so every picture is repeatable.
 // Environment, for the before pictures taken from an older build: FP_MOTION_HTML (the editor file), FP_MOTION_PREFIX (output path prefix) and FP_MOTION_PICS_ONLY=1 (skip the checks).
 // Set E2E_BROWSER to firefox or webkit to run it there (e2e/browser.cjs). For Chromium, set CHROME_PATH to use an installed Chrome; otherwise Playwright's full Chromium is used (npx playwright install chromium).
@@ -252,6 +253,65 @@ const PREFIX = process.env.FP_MOTION_PREFIX || 'e2e/out/x-', PICS_ONLY = process
     const pair = async (spec) => { await scene({ spec, stack: true }); await enter(); await detail('normal'); await G(() => Gridwalk.Raycaster.setReduceMotion(true)); const out = []; for (let k = 0; k < 6; k++) { await pose({ x: 2.9, y: 2.5, a: Math.PI + (k - 3) * 0.013 }); out.push((await grab()).hash); } await G(() => Gridwalk.Raycaster.setReduceMotion(false)); await leave(); return out.join(); };
     const none = await pair({}), withDoor = await pair({ type: 'door', variant: 'wood', state: 'open' });
     check('two billboards on one square draw the same with an open door behind the viewer', none === withDoor, [none, withDoor]);
+    // ---------- 11. High detail holds still (issue #180, shimmer and repeated marks). One hall, 16 by 14, with even light and little fog. The wall under test is the north wall,
+    // or, with an edge given, a row of that door across the hall two squares south of it. The limits lie between what main drew before #180 and what it draws now.
+    const hall = async (o) => {
+      await G((o) => {
+        const { Model, Editor } = Gridwalk, map = Model.makeMap({ settingId: o.setting, width: 16, height: 14 }), L = map.levels[0];
+        for (let y = 0; y < 14; y++) for (let x = 0; x < 16; x++) { L.cells[y][x] = Model.makeCell(o.floor || 'stone'); if (o.flat) L.objects.push(Model.makeObject(o.flat, x, y, 0)); }
+        for (let x = 0; x < 16; x++) { Model.setEdge(L, x, 0, 'n', { type: 'wall' }); if (o.edge) Model.setEdge(L, x, 2, 'n', o.edge); }
+        L.lighting.ambient = 0.6; L.lighting.fogDensity = 0.02; Editor.setMap(map);
+      }, o);
+      await enter(); await detail(o.level || 'high');
+    };
+    // The mean change of brightness (of 255) from frame to frame, over 40 frames, of patches fixed on the wall, on the floor, or on the hem of a curtain. A patch weighs each
+    // pixel by how much of it the patch covers, so a picture that only slides changes little. dist: [first, last] distance to the wall; step: pixels to the side each frame.
+    const change = (o) => G((o) => {
+      const R = Gridwalk.Raycaster; R.setReduceMotion(true); R.setDetail('high', { adapt: false, rows: o.rows });
+      const g = document.querySelector('#fpWrap canvas').getContext('2d'), { W, H } = R.debug(), focal = (W / 2) / Math.tan(36 * Math.PI / 180), hz = Math.round(H / 2), N = 40, [d0, d1] = o.dist, wall = o.edge ? 2 : 0;
+      let prev = null, sum = 0, n = 0;
+      for (let f = 0; f <= N; f++) {
+        const d = d0 + (d1 - d0) * f / N, px = 7.5 + f * (o.step || 0) * d0 / focal; R.poke({ x: px, y: wall + d, a: -Math.PI / 2, pitch: 0, vx: 0, vy: 0 }); R.renderOnce();
+        const p = g.getImageData(0, 0, W, H).data, cur = [];
+        const box = (x0, x1, y0, y1) => { let t = 0, k = 0; for (let y = Math.floor(y0); y < y1; y++) for (let x = Math.floor(x0); x < x1; x++) { const w = (Math.min(y + 1, y1) - Math.max(y, y0)) * (Math.min(x + 1, x1) - Math.max(x, x0)), i = (y * W + x) * 4; t += w * (p[i] * 0.3 + p[i + 1] * 0.59 + p[i + 2] * 0.11); k += w; } cur.push(t / k); };
+        const X = (wx, z) => W / 2 + (wx - px) * focal / z, top = hz - 0.58 * focal / d, tall = 1.5 * focal / d;
+        if (o.part === 'floor') for (let j = 0; j < 16; j++) { const z = d0 + (15.5 - j) / 8; for (let i = 0; i < 24; i++) box(X(6 + i / 8, z), X(6 + (i + 1) / 8, z), hz + 0.92 * focal / (z + 1 / 16), hz + 0.92 * focal / (z - 1 / 16)); }
+        else if (o.part === 'hem') box(W * 0.3, W * 0.7, top + 57 / 64 * tall, top + 62 / 64 * tall);
+        else for (let j = 0; j < 8; j++) for (let i = 0; i < 24; i++) box(X(6 + i / 8, d), X(6 + (i + 1) / 8, d), top + j / 8 * tall, top + (j + 1) / 8 * tall);
+        if (prev) cur.forEach((v, i) => { sum += Math.abs(v - prev[i]); n++; }); prev = cur;
+      }
+      R.setReduceMotion(false); return +(sum / n).toFixed(3);
+    }, o);
+    const door = (variant) => ({ type: 'door', state: 'closed', variant });
+    for (const [name, o, limit] of [
+      ['a forest wall 8 squares away, 220 rows', { setting: 'forest', rows: 220, dist: [8, 8], step: 0.25 }, 1.3],
+      ['a dungeon wall 6 squares away, 220 rows', { setting: 'dungeon', rows: 220, dist: [6, 6], step: 0.25 }, 0.6],
+      ['a stone floor 7 squares away, 460 rows', { setting: 'dungeon', rows: 460, dist: [7, 7], step: 0.25, part: 'floor' }, 0.53],
+      ['a gate 4 squares away, 460 rows', { setting: 'dungeon', edge: door('portcullis'), rows: 460, dist: [4, 4], step: 0.25 }, 0.67],
+      ['the hem of a curtain while walking up to it, 460 rows', { setting: 'dungeon', edge: door('curtain'), rows: 460, dist: [4.4, 4.2], part: 'hem' }, 0.16],
+    ]) { await hall(o); const v = await change(o); console.log('fp-motion High, ' + name + ': ' + v + ' (limit ' + limit + ')'); check('High holds still: ' + name, v < limit, { change: v, limit }); await leave(); }
+    // Timber: five neighbouring wall squares, drawn at a whole number of pixels each so that equal squares give equal pixels. Every pair must differ at High and none at Normal.
+    const pairs = async (level) => { await hall({ setting: 'town', level }); const out = await G(() => {
+      const R = Gridwalk.Raycaster, g = document.querySelector('#fpWrap canvas').getContext('2d'), { W, H } = R.debug(), focal = (W / 2) / Math.tan(36 * Math.PI / 180), n = Math.floor(W / 6); R.setReduceMotion(true);
+      R.poke({ x: 7 + 0.5 / n, y: focal / n, a: -Math.PI / 2, pitch: 0, vx: 0, vy: 0 }); R.renderOnce(); const p = new Uint32Array(g.getImageData(0, 0, W, H).data.buffer), res = [], x0 = W / 2 - 2 * n;
+      for (let c = 0; c < 4; c++) { let k = 0; for (let y = 0; y < Math.round(H / 2) + 0.9 * n; y++) for (let x = 2; x < n - 2; x++) if (p[y * W + x0 + c * n + x] !== p[y * W + x0 + (c + 1) * n + x]) k++; res.push(k); }
+      R.setReduceMotion(false); return res; }); await leave(); return out; };
+    const tH = await pairs('high'), tN = await pairs('normal');
+    check('High: no two neighbouring timber walls show the same plaster crack', tH.every((k) => k > 20), tH);
+    check('Normal: every timber wall square is the same picture, as before', tN.every((k) => k === 0), tN);
+    // Water beneath flat objects: lily pads on every square, looking down. The water between them moves at High. It holds still with Reduce motion, and at Normal, as before.
+    const wet = async (level) => { await hall({ setting: 'cavern', floor: 'water', flat: 'lily_pads', level }); const h = []; for (const [n, reduce] of [[0, false], [3, false], [3, true]]) { await G(([n, r]) => { Gridwalk.Raycaster.setReduceMotion(r); Gridwalk.Raycaster.pinRipple(n); }, [n, reduce]); await pose({ x: 8, y: 7, a: 0, pitch: -200 }); h.push((await grab()).hash); }
+      // preparing the level again (as a door does) keeps the same pictures
+      h.push(await G(() => { const R = Gridwalk.Raycaster; R.setReduceMotion(false); R.pinRipple(3); R.noteOp({ t: 'edge', L: R.debug().levelId }); R.reconcile(); return 0; })); await pose({ x: 8, y: 7, a: 0, pitch: -200 }); h[3] = (await grab()).hash; await G(() => Gridwalk.Raycaster.pinRipple(0)); await leave(); return h; };
+    const wH = await wet('high'), wN = await wet('normal');
+    check('High: water moves beneath flat objects', wH[0] !== wH[1], wH);
+    check('High: it holds still there with Reduce motion on', wH[0] === wH[2], wH);
+    check('High: it is the same after the level is prepared again', wH[1] === wH[3], wH);
+    check('Normal: water beneath flat objects holds still, as before', wN[0] === wN[1], wN);
+    // The strafe to look at: a forest wall at 220 rows, six steps of a quarter pixel.
+    await hall({ setting: 'forest' }); await G(() => Gridwalk.Raycaster.setDetail('high', { adapt: false, rows: 220 })); const st = [];
+    for (let i = 0; i < 6; i++) { await pose({ x: 7.5 + i * 0.0085, y: 8, a: -Math.PI / 2 }); st.push(['step ' + (i + 1), (await grab()).url]); }
+    save('strafe-high.png', await sheet(st, 3, 460)); await leave();
   }
   check('no console errors', errors.length === 0, errors);
   await browser.close();
