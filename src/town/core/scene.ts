@@ -20,7 +20,9 @@ export interface Tree { id: string; x: number; y: number; r: number; kind: TreeK
 export interface ObjectModel { id: string; kind: string; x: number; y: number; angle: number; scale: number; length: number; depth: number; height: number; colour?: number; row: CatalogObject; src: TownObject; box: Box; sig: string }
 export interface Door { x: number; y: number; angle: number; side: DoorSide; outX: number; outY: number }
 export type BuiltBuilding = Omit<Building, 'door'> & { use: BuildingUse; temple: boolean; corners: Point[]; ridge: Point[]; door: Door; height: { eaves: number; ridge: number }; chimney: Point | null; src: Building; box: Box; sig: string }
-export interface FieldPart { id: string; crop: Crop; rows: number; edge: FieldEdge; area: Point[]; box: Box; smooth: boolean; src: Field; sig: string; rims?: Point[][] }
+/** How big a field is, where its middle is and which way its rows run. The drawing code works it out once and keeps it on the field. */
+export interface FieldSpan { x: number; y: number; R: number; angle: number }
+export interface FieldPart { id: string; crop: Crop; rows: number; edge: FieldEdge; area: Point[]; box: Box; smooth: boolean; src: Field; sig: string; rims?: Point[][]; span?: FieldSpan }
 export interface Gate { x: number; y: number; angle: number }
 export interface WallPart { id: string; kind: WallKind; width: number; height: number; runs: Point[][]; whole: boolean; gates: Gate[]; box: Box; sig: string; line: Point[]; roads: RoadNet; water: WaterModel }
 export interface Footpath { id: string; b: BuiltBuilding; pts: Point[] | null; w: number; spot: { x: number; y: number; r: number; big: boolean }; box: Box; sig: string }

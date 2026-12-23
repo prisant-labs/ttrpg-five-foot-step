@@ -68,6 +68,14 @@ module.exports = {
       to: { pathNot: "^src/town/core/" },
     },
     {
+      // The town's drawing code (src/town/draw/) turns a town into a picture. It uses the browser's canvas, so it is not headless, but it knows nothing of
+      // the interface that is around it, of the battle map editor or of a library. Allowlist form: its own folder and the town core, and nothing else.
+      name: "town-draw-imports-town-core-only",
+      severity: "error",
+      from: { path: "^src/town/draw/" },
+      to: { pathNot: "^src/town/(core|draw)/" },
+    },
+    {
       // Stage R1.9 X7 (plan section 5b bin 3, "first person in a Web Worker"; amendment GO-10): render() and its helpers live in fp-render.ts, and the types and
       // constants they share with raycaster.ts live in fp-shared.ts. Those two files must be able to run in a worker, so each may import only src/core/, the other of the
       // two, and render2d.ts (for rgbOf and mix). Allowlist form: a new import, of ./ui or ./io or anything else, fails at once. config/oxlintrc.worker.json adds the

@@ -1,4 +1,4 @@
-// The catalogue of town objects: rows of data. The drawing of each one is not ported yet: the prototype keeps it in draw/objects.js, under the same id.
+// The catalogue of town objects: rows of data. The drawing of each one is in ../draw/objects.ts, under the same id.
 // row: id, name, length and depth in feet, height in feet, and words the search box should also find it by.
 import type { ObjectKind } from './types'
 

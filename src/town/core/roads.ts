@@ -63,7 +63,14 @@ export interface RoadModel {
   sides?: Map<string, Run[]>
   parts: RoadPart[]
 }
-export interface RoadNet { roads: RoadModel[]; order: RoadModel[]; grid: Grid | null; byId: Map<string, RoadModel> }
+export interface RoadNet {
+  roads: RoadModel[]
+  order: RoadModel[]
+  grid: Grid | null
+  byId: Map<string, RoadModel>
+  /** The outline of all roads together at so many feet from their edges. The drawing code works it out once and keeps it here. */
+  verge?: Map<number, Point[][]>
+}
 const memo = new WeakMap<Road[], Map<string, RoadNet>>()
 export const buildRoads = (list: Road[], size: Point): RoadNet => drain(roadSteps(list, size))
 export function* roadSteps(list: Road[], size: Point): Steps<RoadNet> { const key = size.join('x'); let per = memo.get(list); if (!per) memo.set(list, per = new Map()); if (!per.has(key)) per.set(key, yield* build(list, size)); return per.get(key)! }

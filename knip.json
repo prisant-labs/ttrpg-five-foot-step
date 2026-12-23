@@ -7,6 +7,7 @@
     "src/core/nav.ts": ["exports"],
     "src/birdseye/*.ts": ["exports"],
     "src/town/core/*.ts": ["exports", "types"],
+    "src/town/draw/*.ts": ["exports", "types"],
     "tests/sweep/matrix.mjs": ["exports"],
     "tests/helpers/section-source.ts": ["exports"],
     "scripts/lib/source-files.cjs": ["exports"],

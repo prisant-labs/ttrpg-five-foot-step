@@ -428,3 +428,41 @@ describe("check:deps (P7) town core guard", { timeout: 30_000 }, () => {
     expect(r.code).toBe(0);
   });
 });
+
+// The town's drawing code (src/town/draw/) may import the town core and its own folder, and nothing else (rule town-draw-imports-town-core-only in
+// config/dependency-cruiser.cjs). It draws on the browser's canvas, so the page globals that the town core may not touch are allowed here.
+describe("check:deps (P7) town drawing guard", { timeout: 30_000 }, () => {
+  function withDraw(body: string) {
+    const dir = copyFixture();
+    for (const f of ["src/editor/thing.ts", "src/birdseye/thing.ts", "src/platform/thing.ts", "src/core/thing.ts", "src/town/thing.ts", "src/town/ui/thing.ts", "src/town/core/thing.ts", "src/town/draw/thing.ts"]) put(dir, f, "export const thing = 1;\n");
+    put(dir, "src/town/draw/plant.ts", body + "\n");
+    return check(dir);
+  }
+  it("passes a drawing file that imports the town core and its own folder, and uses the canvas", () => {
+    const r = withDraw('import { thing } from "../core/thing";\nimport { thing as own } from "./thing";\nexport const x = () => [thing, own, new OffscreenCanvas(1, 1), document.createElement("canvas"), requestAnimationFrame];');
+    expect(r.out).toContain("check:deps passed");
+    expect(r.code).toBe(0);
+  });
+  const IMPORTS: [string, string][] = [
+    ["src/editor/", "../../editor/thing"],
+    ["src/birdseye/", "../../birdseye/thing"],
+    ["src/platform/", "../../platform/thing"],
+    ["src/core/", "../../core/thing"],
+    ["a file of src/town/ itself", "../thing"],
+    ["another town folder", "../ui/thing"],
+    ["an npm package", "three"],
+    ["a Node module", "node:fs"],
+  ];
+  for (const [what, from] of IMPORTS) {
+    it("fails on an import from src/town/draw/ of " + what + ", with rule town-draw-imports-town-core-only", () => {
+      const r = withDraw('import * as thing from "' + from + '";\nexport const x = thing;');
+      expect(r.code).toBe(1);
+      expect(r.out).toContain("error town-draw-imports-town-core-only: src/town/draw/plant.ts");
+    });
+  }
+  it("fails on a type that is imported from another folder", () => {
+    const r = withDraw('import type { thing } from "../../editor/thing";\nexport type X = typeof thing;');
+    expect(r.code).toBe(1);
+    expect(r.out).toContain("error town-draw-imports-town-core-only: src/town/draw/plant.ts");
+  });
+});

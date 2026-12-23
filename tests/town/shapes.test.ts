@@ -1,5 +1,5 @@
-// Shapes, handles, new things, the catalogue and what a click finds. Ported from the town editor prototype's shapes.test.mjs. Two assertions of the
-// catalogue test are not ported: they check that each object has a drawing, and the drawing code is not ported.
+// Shapes, handles, new things, the catalogue and what a click finds. Ported from the town editor prototype's shapes.test.mjs. That each object
+// of the catalogue has a drawing is checked in draw.test.ts.
 import { test } from "vitest";
 import assert from "node:assert/strict";
 import { loadTown, newTown, rectFromDrag, circleFromDrag, polyFromClicks, freeFromHand, brushFromHand, outlineOf, boxOf, inShape, turnShape, moveCorner, addCorner, removeCorner, longSide, handlesFor, handleAt, startHandle, turnedTo, newBuilding, faceRoad, newRoad, snapToRoad, buildScene, hitAt, inBox, OBJECTS, OBJECT_GROUPS, findObjects, BUILDINGS, ROADS, ROAD_ORDER, removeItems, createStore } from "../../src/town/core";
