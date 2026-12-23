@@ -163,7 +163,7 @@ const POLL = { timeout: 30000, polling: 50 }; // a frame whose frames are steppe
         await e.page.click('#btnView3d'); const f = await e.frameOf(); await f.waitForFunction(() => window.Spike && document.body.dataset.level, null, POLL); const early = await f.evaluate(() => !Spike.world);
         await e.page.evaluate(() => { Gridwalk.Editor.setLevel(1); }); await sleep(100); await e.page.evaluate(() => { window.__holdPictures = false; }); await e.ready(f); await sleep(200);
         const at = await f.evaluate(() => Spike.state.level); check('D7 a level chosen while the creature pictures load is the level the view opens on', early && at === 1, { early, at }); await e.ctx.close(); }
-      { const e = await fresh(use), f = await held(e, async () => { await e.page.click('#btnFly3d'); await e.page.click('#btnPhoto3d'); await e.page.locator('.view3d iframe').focus(); }); await e.ready(f); await sleep(1800);
+      { const e = await fresh(use), f = await held(e, async () => { await e.page.click('#btnFly3d'); await e.page.click('#btnPhoto3d'); await e.page.locator('.view3d iframe').focus(); }); await e.ready(f); await f.waitForFunction(() => !Spike.lift.on, null, POLL); await sleep(100);
         const st = await f.evaluate(() => ({ lift: Spike.lift.on, said: document.getElementById('dioramaStatus').textContent, mode: Spike.state.mode }));
         check('D8 held before: Fly through and Photo pressed while the 3D code is still arriving are left out, and the view opens whole', !st.lift && st.said === '' && st.mode === 'over' && !e.errors.length, { st, errors: e.errors }); await e.ctx.close(); }
     });
