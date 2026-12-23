@@ -590,6 +590,22 @@ const Raycaster: RaycasterSelf = (() => {
     }
     return frames;
   }
+  /** A texture at half size: each texel is the mean of the four it covers. A texel stays see-through unless at least two of the four are drawn, and glows when at least two glow,
+      so the holes in a gate and the glow of a fungus keep their size. */
+  function halve(t: Tex): Tex {
+    const S = Math.sqrt(t.length), h = S >> 1, out: Tex = new Uint32Array(h * h); if (t.glow) out.glow = true;
+    for (let y = 0; y < h; y++) for (let x = 0; x < h; x++) {
+      const i = y * 2 * S + x * 2; let n = 0, r = 0, g = 0, b = 0, gn = 0, gr = 0, gg = 0, gb = 0;
+      for (const c of [t[i], t[i + 1], t[i + S], t[i + S + 1]]) {
+        const a = c >>> 24, cr = c & 255, cg = (c >> 8) & 255, cb = (c >> 16) & 255; if (a < 128) continue;
+        n++; r += cr; g += cg; b += cb; if (t.glow && a === 200) { gn++; gr += cr; gg += cg; gb += cb; }
+      }
+      out[y * h + x] = gn > 1 ? ((200 << 24) | ((gb / gn) << 16) | ((gg / gn) << 8) | (gr / gn)) >>> 0 : n > 1 ? ((255 << 24) | ((b / n) << 16) | ((g / n) << 8) | (r / n)) >>> 0 : 0;
+    }
+    return out;
+  }
+  const smallOf = new WeakMap<Tex, Tex[]>(); // the smaller copies of a texture, made once: [itself, half size, quarter size]
+  function shrink(t: Tex): Tex[] { let s = smallOf.get(t); if (!s) { const half = halve(t); s = [t, half, halve(half)]; smallOf.set(t, s); } return s; }
   /** All textures for one setting at one pixel size: index 0 wall, 1 ceiling, 2.. doors and windows, then one floor per terrain.
       Every call builds fresh drawing closures, because several textures share one seeded stream (wall, window, secret door). */
   function textureSet(setting: Setting, size: number): TexSet {
@@ -858,6 +874,11 @@ const Raycaster: RaycasterSelf = (() => {
         }
         if (fi && fi.length) v.flick.push({ amount: amt, phase: Math.imul(o.x + 1, 73856093) ^ Math.imul(o.y + 1, 19349663), idx: Int32Array.from(fi), val: Float32Array.from(fv!) });
       }
+    }
+    if (TS > T) { // High: smaller copies of what this level draws, for far walls and floors (farStep). A texture it does not draw keeps its place in the list
+      const used = new Set<number>([ts.ceil, ...ts.edge.filter((i) => i != null), ...v.floor]);
+      v.small = [0, 1, 2].map((q) => v.tex.map((t, i) => (used.has(i) ? shrink(t)[q] : t)));
+      v.ripSmall = [0, 1, 2].map((q) => v.rip!.map((r) => r.frames.map((f) => shrink(f)[q])));
     }
     applyLight(v);
     return v;
