@@ -35,13 +35,10 @@ export function generateTown(seed: string | number, wishes: TownWishes = {}): { 
 }
 
 function grow(seed: string, c: TownChoices): TownDocument {
-  // now and then the land leaves no way for the road, the mill or the mine that the town lives from, and then the next land is tried
-  let tried = 0, land = makeLand(seed, c), ground = wetGround(land), laid = layStreets(seed, c, land, ground)
-  while (!laid) { if (++tried > 60) throw new Error('No land was found that this town can stand on.'); const again = `${seed}/land ${tried}`; land = makeLand(again, c); ground = wetGround(land); laid = layStreets(again, c, land, ground) }
-  const streets = laid, { size } = land, namer = makeNamer(seed, c.reason, c.water), names: Omit<TownName, 'id'>[] = []
-  streets.ways.forEach((w, i) => { w.road.id = 'road-' + (i + 1).toString(36) })
-  let { roads, net } = joinRoads(streets, size); const wall = makeWall(seed, c, land, streets, net, ground)
-  const plots = buildPlots(seed, c, land, ground, streets, net, wall?.ring ?? null), things = layYards(seed, c, land, ground, streets, plots)
+  // now and then the land leaves no room for the road, the mill or the quay that the town lives from, or for its wall. Then other land is tried
+  let begun = begin(seed, c); for (let n = 1; !begun; n++) { if (n > 60) throw new Error('No land was found that this town can stand on.'); begun = begin(`${seed}/land ${n}`, c) }
+  const { land, ground, streets, wall, plots } = begun, { size } = land, namer = makeNamer(seed, c.reason, c.water), names: Omit<TownName, 'id'>[] = [], things = layYards(seed, c, land, ground, streets, plots)
+  let { roads, net } = begun
   const farmland = layGardens(seed, c, ground, plots, net); layFields(seed, c, land, ground, streets, net, farmland)
   if (trimLanes(streets, plots, farmland, size)) ({ roads, net } = joinRoads(streets, size))
   const woods = layWoods(seed, c, land, ground, streets); dress(seed, c, land, ground, streets, net, plots, farmland, wall, things)
@@ -85,6 +82,16 @@ function grow(seed: string, c: TownChoices): TownDocument {
   return town
 }
 
+/** The land with its roads, its wall and its houses. Nothing is given when something that was asked for found no room. */
+function begin(seed: string, c: TownChoices) {
+  const land = makeLand(seed, c), ground = wetGround(land), streets = layStreets(seed, c, land, ground); if (!streets) return null
+  if ((c.reason === 'harbour' && !streets.quay) || (c.reason === 'market' && !streets.middle?.paved)) return null
+  streets.ways.forEach((w, i) => { w.road.id = 'road-' + (i + 1).toString(36) })
+  const { roads, net } = joinRoads(streets, land.size), wall = makeWall(seed, c, land, streets, net, ground); if (c.walls === 'walls' && !wall) return null
+  const plots = buildPlots(seed, c, land, ground, streets, net, wall?.ring ?? null), has = (what: Purpose) => plots.built.some((o) => o.purpose === what)
+  if ((c.reason === 'mill' && !has('mill')) || (c.size !== 'hamlet' && !has('inn'))) return null
+  return { land, ground, streets, roads, net, wall, plots }
+}
 /** The ground of a new land, with its water marked. */
 function wetGround(land: Land): Ground {
   const [W, H] = land.size, ground = makeGround(land.size)

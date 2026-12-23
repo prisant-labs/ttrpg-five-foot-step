@@ -63,12 +63,18 @@ export function layYards(seed: string, c: TownChoices, land: Land, ground: Groun
     if (b && m.wheel) { const by = -(12 + 3.4), a = rad(m.angle); put('water-wheel', m.x + m.nx * by, m.y + m.ny * by, m.angle); if (land.river || m.on > 0) { const wide = m.on * 2 + 5, s = clamp(round1(wide / 40), .3, 2), up = 24, r = (land.river ?? land.brook)!, p = nearest(r.line, m.x - Math.cos(a) * up, m.y - Math.sin(a) * up); if (streets.ways.every((w) => nearest(w.line, p.x, p.y).d > w.hw + 14)) put('weir', p.x, p.y, p.angle + 90, s) } }
   }
   if (streets.quay) {
-    const { bank, out: rear } = streets.quay, n = bank.length, w = land.water, seaside = !land.river
+    const { bank, out: rear } = streets.quay, n = bank.length, w = land.water, seaside = !land.river, face = (nx: number, ny: number) => deg(Math.atan2(ny, nx))
     for (let i = 2, k = 0; i < n - 2; i += 3, k++) {
-      const [x, y] = bank[i], [ox, oy] = rear[Math.min(i, rear.length - 1)], l = Math.hypot(ox - x, oy - y) || 1, nx = (x - ox) / l, ny = (y - oy) / l, face = deg(Math.atan2(ny, nx))
+      const [x, y] = bank[i], [ox, oy] = rear[Math.min(i, rear.length - 1)], l = Math.hypot(ox - x, oy - y) || 1, nx = (x - ox) / l, ny = (y - oy) / l, facing = face(nx, ny)
       if (w.depth(x - nx * 9, y - ny * 9) > -3 || plots.built.some((o) => Math.hypot(o.b.x - x, o.b.y - y) < 26)) continue
-      if (k % 2 === 0 && (seaside || land.river!.hw > 17)) { put('landing', x + nx * 12, y + ny * 12, face); const s = q() < .5 ? 1 : -1, kind = seaside ? q.pick(['fishing-boat', 'fishing-boat', 'rowing-boat']) : q.pick(['rowing-boat', 'fishing-boat']), bx = x + nx * 15 - ny * 10 * s, by = y + ny * 15 + nx * 10 * s; if (w.depth(bx + nx * 8, by + ny * 8) > 3) put(kind, bx, by, face) }
-      else { const kind = k % 4 === 1 && k < 6 ? 'crane' : q.pick(['crates', 'barrels', 'mooring', 'sacks']), into = 9; if (w.depth(x - nx * into, y - ny * into) > -4) continue; put(kind, x - nx * into, y - ny * into, kind === 'crane' ? face : face + 90) }
+      if (k % 2 === 0 && (seaside || land.river!.hw > 17)) { put('landing', x + nx * 12, y + ny * 12, facing); const s = q() < .5 ? 1 : -1, kind = seaside ? q.pick(['fishing-boat', 'fishing-boat', 'rowing-boat']) : q.pick(['rowing-boat', 'fishing-boat']), bx = x + nx * 15 - ny * 10 * s, by = y + ny * 15 + nx * 10 * s; if (w.depth(bx + nx * 8, by + ny * 8) > 3) put(kind, bx, by, facing) }
+      else { const kind = k % 4 === 1 && k < 6 ? 'crane' : q.pick(['crates', 'barrels', 'mooring', 'sacks']), into = 9; if (w.depth(x - nx * into, y - ny * into) > -4) continue; put(kind, x - nx * into, y - ny * into, kind === 'crane' ? facing : facing + 90) }
+    }
+    // on a narrow river there is no room for a landing stage, so the boats lie along the bank
+    if (!out.objects.some((o) => o.kind === 'landing')) for (let i = 1, k = 0; i < n - 1 && k < 3; i++) {
+      const [x, y] = bank[i], [ox, oy] = rear[Math.min(i, rear.length - 1)], l = Math.hypot(ox - x, oy - y) || 1, nx = (x - ox) / l, ny = (y - oy) / l, by = [9, 7, 5.5, 4].find((v) => w.depth(x + nx * v, y + ny * v) > 2.5 && w.depth(x + nx * (v + 3), y + ny * (v + 3)) > 1)
+      if (by === undefined || x < 20 || y < 20 || x > W - 20 || y > H - 20) continue
+      put('rowing-boat', x + nx * by, y + ny * by, face(nx, ny) + 90); k++; i += 3
     }
     if (seaside && land.sea) for (let i = 0; i < 4; i++) { const [x, y] = bank[q.int(0, n - 1)], px = x - land.inland[0] * q.range(50, 110) + q.range(-50, 50), py = y - land.inland[1] * q.range(50, 110) + q.range(-50, 50); if (px > 20 && py > 20 && px < W - 20 && py < H - 20 && w.depth(px, py) > 14) put(q.pick(['fishing-boat', 'rowing-boat']), px, py, q.range(0, 360)) }
     const [x, y] = rear[rear.length - 1], [sx, sy] = rear[0]; for (const [px, py] of [[x, y], [sx, sy]]) for (let t = 0; t < 10; t++) { const zx = px + q.range(-34, 34), zy = py + q.range(-34, 34); if (room(zx, zy, 8)) { put('fish-racks', zx, zy, q.range(0, 180)); break } }
@@ -92,6 +98,8 @@ export function dress(seed: string, c: TownChoices, land: Land, ground: Ground, 
     for (const d of [0, 20, -20, 26, -26, 32, -32]) { const x = way.x + u[0] * d + a[0] * 4, y = way.y + u[1] * d + a[1] * 4; if (Math.abs(d) >= clearWay + half(centre) - 2 && well(x, y, half(centre))) { put(centre, x, y, n.angle); break } }
     // stalls stand in rows on both sides of the way through
     const colours = [q.int(0, 4), q.int(0, 4), q.int(0, 4)]; for (const row of [-1, 1, -2, 2, -3, 3]) for (let s = -120; s <= 120; s += 15.5) { const d = (clearWay + 9 + (Math.abs(row) - 1) * 17) * Math.sign(row), x = mx + a[0] * (s + (row % 2) * 3) + u[0] * d, y = my + a[1] * (s + (row % 2) * 3) + u[1] * d; const p = nearest(main.line, x, y); if (p.d < clearWay + 6 || !well(x, y, 6) || q() > big * (Math.abs(row) > 1 ? .75 : 1)) continue; const goods = q() < .12; put(goods ? q.pick(['crates', 'barrels', 'sacks', 'handcart']) : 'stall', x + q.range(-1, 1), y + q.range(-1, 1), n.angle + (row > 0 ? 180 : 0) + q.range(-5, 5), 1, goods ? undefined : q.pick(colours)) }
+    // a small market still has its few stalls, wherever there is room for them
+    if (c.reason === 'market') for (let i = 0, k = out.objects.filter((o) => o.kind === 'stall').length; i < 300 && k < 3; i++) { const x = mx + q.range(-60, 60), y = my + q.range(-60, 60); if (inPoly(m.ring, x, y) && nearest(m.ring, x, y).d > 5 && nearest(main.line, x, y).d > clearWay + 4 && ground.free(x, y, 4.5, KEPT | BUILT)) { put('stall', x, y, n.angle + q.range(-8, 8), 1, q.pick(colours)); k++ } }
     if (q() < .5) for (let i = 0; i < 20; i++) { const [x, y] = q.pick(m.ring), px = x + (mx - x) * .14, py = y + (my - y) * .14; if (well(px, py, 4) && roadAt(px, py) > 5) { put(q.pick(['notice-board', 'stocks', 'well']), px, py, n.angle); break } }
   } else if (m) {
     const [mx, my] = polyCentroid(m.ring), box = polyBounds(m.ring), spot = (r: number): Point | null => { for (let i = 0; i < 40; i++) { const x = q.range(box[0], box[2]), y = q.range(box[1], box[3]); if (inPoly(m.ring, x, y) && land.dry(x, y, r + 2) && ground.free(x, y, r, KEPT | ROAD | BUILT)) return [x, y] } return null }
