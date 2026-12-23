@@ -29,6 +29,11 @@ interface PrintDialogKit {
   showGrid: boolean; showLight: boolean;
 }
 
+/** Which copy a picture or a print is, in one sentence for the line beside its buttons. labels: the DM copy shows labels, which Export PNG can leave out. */
+const copyLine = (player: boolean, labels: boolean) => (player ? "This is the Player copy, without\u00a0secrets." : "This is the DM copy, with secret doors, traps" + (labels ? ", labels" : "") + " and\u00a0notes.");
+/** What the Player copy box does, for the windows that have one with Creatures beside it. */
+const PLAYER_HINT = "Player copy hides secret doors, hidden traps, DM markers, labels, notes and creatures. Tick Creatures to show them. A label such as Goblin\u00a03 stays. A creature you named shows its kind and a new number, or nothing, as you\u00a0choose.";
+
 /** The most sheets one Print hands to the browser, which holds them all at once. A 40 by 40 level is 30 sheets at the starting settings. */
 const PRINT_LIMIT = 80;
 const PAPER_NAMES: [PrintPaper, string][] = [["letter", "Letter (8.5 × 11 in)"], ["a4", "A4"]];
@@ -84,7 +89,9 @@ function openPrintDialog(kit: PrintDialogKit): void {
   const player = h("input", { id: "print-player", type: "checkbox" });
   const creatures = h("input", { id: "print-creatures", type: "checkbox", disabled: true }); // off unless ticked: a token could give away an ambush
   const named = kit.namedPick("print-named", () => { refresh(); paintCards(); });
-  const skip = h("input", { id: "print-skip", type: "checkbox" }), skipText = h("span");
+  const skip = h("input", { id: "print-skip", type: "checkbox" }), skipText = h("span"); // ticked while there is an empty page, until the DM unticks it
+  let skipEmpty = true;
+  const copy = h("p", { id: "print-copy", class: "copy-line", "aria-live": "polite" }); // beside Print, so it is in view however far the window has scrolled
   const total = h("p", { id: "print-total", "aria-live": "polite", tabIndex: -1, style: "outline:none" }); // it takes the keyboard while pages are drawn
   const preview = h("canvas", { id: "print-preview", width: 1, height: 1, role: "img", style: "display:block;max-width:100%;margin:0 auto 8px" });
 
@@ -161,7 +168,7 @@ function openPrintDialog(kit: PrintDialogKit): void {
   /** The plan, the pages that will print and the ones left out, as the options stand. */
   function choose() {
     const p = plan(), drawn = shown(), empty = p.pages.filter((page) => !pageHasContent(drawn, page, p));
-    const out = new Set(skip.checked ? empty : []);
+    const out = new Set(skipEmpty ? empty : []);
     return { p, drawn, empty, out, list: p.pages.filter((page) => !out.has(page)) };
   }
 
@@ -171,7 +178,8 @@ function openPrintDialog(kit: PrintDialogKit): void {
     creatures.disabled = !player.checked;
     named.pick.disabled = !player.checked || !creatures.checked;
     for (const { id, button } of cards) { button.classList.toggle("on", id === style); button.setAttribute("aria-pressed", id === style ? "true" : "false"); }
-    skip.disabled = !empty.length;
+    copy.textContent = copyLine(player.checked, true); copy.classList.toggle("dm", !player.checked);
+    skip.disabled = !empty.length; skip.checked = skipEmpty && !!empty.length;
     skipText.textContent = !empty.length ? "Leave out empty pages (none here)" : "Leave out " + empty.length + (empty.length === 1 ? " empty page" : " empty pages");
     const n = list.length, across = p.cols + " across and " + p.rows + " down";
     total.textContent = !n ? "Every page is empty, so there is nothing to print."
@@ -257,12 +265,15 @@ function openPrintDialog(kit: PrintDialogKit): void {
   overlapIn.oninput = () => { if (Number.isFinite(overlapIn.valueAsNumber)) { overlap = overlapIn.valueAsNumber; refresh(); } };
   marginIn.onchange = () => { margin = plan().margin; marginIn.value = String(Math.round(margin * 100) / 100); refresh(); };
   overlapIn.onchange = () => { overlap = plan().overlap; overlapIn.value = String(Math.round(overlap * 100) / 100); refresh(); };
-  skip.onchange = refresh;
+  skip.onchange = () => { skipEmpty = skip.checked; refresh(); };
   grid.onchange = player.onchange = creatures.onchange = () => { refresh(); paintCards(); };
 
   kit.openModal([
     h("h1", { text: "Print at one inch a square" }),
     h("p", { text: "Prints the level you are looking at, true to size for miniatures. A large level splits over pages that overlap and tape\u00a0together." }),
+    // Above the preview at every width: which copy prints matters more than how it looks, and a narrow window shows only its top.
+    h("div", { class: "name-row print-who" }, h("label", { class: "check", for: "print-player" }, player, "Player copy"), h("label", { class: "check", for: "print-creatures" }, creatures, "Creatures"), named.label),
+    h("p", { class: "hint", text: PLAYER_HINT }),
     h("div", { class: "print-body" },
       h("div", { class: "print-view" }, preview,
         // The last two words of each hint stay together (\u00a0): Firefox has no text-wrap: pretty.
@@ -271,16 +282,14 @@ function openPrintDialog(kit: PrintDialogKit): void {
         h("div", { class: "settings print-looks", role: "group", "aria-label": "Map look" }, cards.map((c) => c.button)),
         h("div", { class: "name-row" }, h("label", { for: "print-paper" }, "Paper", paper), h("label", { for: "print-orient" }, "Orientation", orient)),
         h("div", { class: "name-row" }, h("label", { for: "print-margin" }, "Margin (inches)", marginIn), h("label", { for: "print-overlap" }, "Overlap (inches)", overlapIn)),
-        h("div", { class: "name-row" }, h("label", { class: "check", for: "print-grid" }, grid, "Grid"), h("label", { class: "check", for: "print-player" }, player, "Player copy"), h("label", { class: "check", for: "print-creatures" }, creatures, "Creatures"), named.label),
-        h("p", { class: "hint", text: "Player copy hides secret doors, hidden traps, DM markers, labels, notes and creatures. Tick Creatures to show them. A label such as Goblin\u00a03 stays. A creature you named shows its kind and a new number, or nothing, as you\u00a0choose." }),
-        h("div", { class: "name-row" }, h("label", { class: "check", for: "print-skip" }, skip, skipText)),
+        h("div", { class: "name-row" }, h("label", { class: "check", for: "print-grid" }, grid, "Grid"), h("label", { class: "check", for: "print-skip" }, skip, skipText)),
         total,
         h("p", { class: "hint", text: "In the print window, choose 100 percent or “actual size”, so that one square measures one\u00a0inch." }))),
-    h("div", { class: "foot" }, h("button", { class: "btn", type: "button", id: "print-cancel", text: "Cancel", onclick: () => { kit.closeModal(); } }), pngBtn, printBtn),
+    h("div", { class: "foot" }, copy, h("button", { class: "btn", type: "button", id: "print-cancel", text: "Cancel", onclick: () => { kit.closeModal(); } }), pngBtn, printBtn),
   ], null, "print-dialog");
   if (!preview.isConnected) return; // another dialog that may not be closed yet kept its place
   paintCards();
   refresh();
 }
 
-export { openPrintDialog };
+export { PLAYER_HINT, copyLine, openPrintDialog };

@@ -88,6 +88,9 @@ const Editor: EditorSelf = (() => {
   let canvas: HTMLCanvasElement | null = null, ctx: CanvasRenderingContext2D | null = null, cache: LevelCache | null = null, dpr = 1, cssW = 0, cssH = 0, rafPending = false, needsFit = true;
   let dirty: Dirty = "all", zoomAnim: { px: number; py: number; target: number; last: number } | null = null, settleTimer: ReturnType<typeof setTimeout> | null = null;
   const pointers = new Map<number, Point>();
+  // The Object tool's last press that put something down, so the second press of a double click does not put another one on top of it.
+  const TWICE_MS = 700, TWICE_PX = 4;
+  let putDown: { id: string; px: number; py: number; t: number } | null = null;
   let pinch: { dist: number; mx: number; my: number; view: { ox: number; oy: number; zoom: number } } | null = null;
   const reducedMotion = () => { try { return window.matchMedia("(prefers-reduced-motion: reduce)").matches; } catch (e) { return false; } };
 
@@ -839,12 +842,15 @@ const Editor: EditorSelf = (() => {
         break;
       case "object":
         if (erase) { const o = objectAt(L, h.cx, h.cy); if (o) { removeObject(o.id); changed(); } } else if (h.inside) {
-          const g = ghostPlacement();
-          if (g) {
+          const g = ghostPlacement(), last = putDown && findObject(L, putDown.id), now = performance.now(), creature = !!g && !!CATALOG_BY_ID[g.typeId]?.creature;
+          if (g && last && last.typeId === g.typeId && now - putDown!.t < TWICE_MS && ((last.x === g.x && last.y === g.y) || Math.hypot(h.px - putDown!.px, h.py - putDown!.py) <= TWICE_PX)) {
+            putDown!.t = now;
+            if (!creature) setJustPlaced(last.id); // the press took its rotate badge away
+          } else if (g) {
             const n = makeObject(g.typeId, g.x, g.y, g.rotation);
-            if (CATALOG_BY_ID[g.typeId] && CATALOG_BY_ID[g.typeId].creature) n.props.label = creatureLabel(L, g.typeId); // the label is part of the placing op, so one undo removes both
-            addObject(n); changed();
-            if (!(CATALOG_BY_ID[g.typeId] && CATALOG_BY_ID[g.typeId].creature)) setJustPlaced(n.id);
+            if (creature) n.props.label = creatureLabel(L, g.typeId); // the label is part of the placing op, so one undo removes both
+            addObject(n); changed(); putDown = { id: n.id, px: h.px, py: h.py, t: now };
+            if (!creature) setJustPlaced(n.id);
           }
         }
         break;

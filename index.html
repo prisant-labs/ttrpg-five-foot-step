@@ -385,6 +385,9 @@ kbd { font: 10px/1 var(--font-mono); color: var(--muted); }
 .modal p { color: var(--muted); margin: 0 0 14px; max-width: 65ch; }
 .modal .foot { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; margin-top: 16px; }
 .modal .foot .left { margin-right: auto; display: flex; gap: 8px; flex-wrap: wrap; }
+/* Which copy a picture or a print is, beside its buttons. The DM copy, which shows the secrets, is brass. */
+.modal .foot .copy-line { flex: 1 1 240px; margin: 0 auto 0 0; align-self: center; color: var(--text); text-wrap: pretty; }
+.modal .foot .copy-line.dm { color: var(--brass); }
 .modal .btn { padding: 7px 14px; }
 .name-row { display: flex; gap: 10px; flex-wrap: wrap; align-items: end; margin-bottom: 14px; }
 .name-row label { display: grid; gap: 4px; color: var(--muted); font-size: 12px; }
@@ -452,7 +455,7 @@ kbd { font: 10px/1 var(--font-mono); color: var(--muted); }
 .picker-body { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 20px; min-height: 0; }
 .picker-main { display: grid; grid-template-rows: auto minmax(0, 1fr); min-height: 0; }
 .picker-settings { overflow-y: auto; min-height: 0; padding-right: 8px; position: relative; }
-.picker .settings { grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 10px; }
+.picker .settings { grid-template-columns: repeat(auto-fill, minmax(min(250px, 100%), 1fr)); gap: 10px; }
 /* category index and panels; --g is the category colour, set inline from GROUP_COLOURS */
 .picker-index { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 0 8px 10px 0; margin-bottom: 10px; border-bottom: 1px solid var(--line); }
 .picker-index button[data-g] { display: inline-flex; align-items: center; gap: 7px; background: var(--raised); border: 1px solid var(--line); border-radius: 999px; padding: 5px 12px 5px 10px; font-size: 13px; }
@@ -464,7 +467,7 @@ kbd { font: 10px/1 var(--font-mono); color: var(--muted); }
 @media (max-width: 1400px) { .picker-index { gap: 5px; } .picker-index button[data-g] { padding: 4px 9px 4px 8px; gap: 6px; font-size: 12.5px; } .sdd { gap: 6px; } .sdd-btn canvas { width: 40px; height: 20px; } }
 .set-panel { background: rgba(255,255,255,.018); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px 12px; margin: 0 0 14px; }
 /* overrides the global panel h2 (small, spaced capitals, count pushed right) */
-.set-panel-head { display: flex; justify-content: flex-start; align-items: baseline; gap: 10px; margin: 0 0 10px; font: 600 20px/1.1 var(--font-display); letter-spacing: 0; text-transform: none; color: var(--text); }
+.set-panel-head { display: flex; flex-wrap: wrap; justify-content: flex-start; align-items: baseline; gap: 2px 10px; margin: 0 0 10px; font: 600 20px/1.1 var(--font-display); letter-spacing: 0; text-transform: none; color: var(--text); }
 .set-panel-head small { font: 500 12px/1 var(--font-body); letter-spacing: 0; text-transform: none; color: var(--muted); }
 /* the category's colour is the small dot before its name, as on the category buttons */
 .set-panel-head i { width: 10px; height: 10px; border-radius: 50%; background: var(--g); align-self: center; flex: none; }
@@ -496,6 +499,7 @@ kbd { font: 10px/1 var(--font-mono); color: var(--muted); }
 .picker .blank-card canvas { width: 64px; height: 32px; flex: none; border: 0; border-radius: 3px; outline: 1px dashed var(--muted); outline-offset: -1px; }
 .picker .blank-card strong { padding: 0; flex: none; white-space: nowrap; }
 .picker .blank-card small { padding: 0; min-width: 0; }
+.picker-make { display: grid; }
 .picker-create { padding: 10px 14px; font-size: 15px; }
 /* Home: the DM's maps as picture cards on the left, the sample maps beside them on the right, each a list that scrolls, between a fixed head and foot.
    The open map is outlined, and its label is brass. With no maps, or on a narrow window, the two lists are one page under each other. */
@@ -547,12 +551,19 @@ kbd { font: 10px/1 var(--font-mono); color: var(--muted); }
 @media (max-height: 760px) { .picker-side { gap: 8px; } .picker-other { padding-top: 6px; } }
 @media (max-width: 900px), (orientation: portrait) {
   .modal.picker { height: auto; max-height: 100%; display: block; overflow-y: auto; }
-  .picker-body { grid-template-columns: 1fr; }
+  /* One column: the ways back to a map, the settings, then the chosen setting's options. .picker-side has no box of its own here, so its parts take their places in that column. */
+  .picker-body { display: flex; flex-direction: column; gap: 12px; }
+  .picker-side { display: contents; }
+  .picker-other { order: -1; grid-template-columns: repeat(2, minmax(0, 1fr)); margin: 0; padding: 0 0 12px; border-top: 0; border-bottom: 1px solid var(--line); }
+  .picker-other > .set-group, .picker-other > .picker-pair { grid-column: 1 / -1; }
+  .picker-other > .set-group { margin: 0; }
+  /* Create map stays at the bottom of the window (-16px: over the dialog's padding). A field that the keyboard reaches scrolls clear of it. */
+  .modal.picker { scroll-padding-bottom: 76px; }
+  .picker-make { position: sticky; bottom: -16px; z-index: 2; margin-bottom: -16px; padding: 10px 0 16px; background: var(--panel); }
   /* The dialog scrolls here, not the list, so the category buttons stay at its top (-20px: over the dialog's padding). */
   .picker-main { display: block; }
   .picker-index { position: sticky; top: -20px; z-index: 2; background: var(--panel); padding-top: 8px; }
   .picker-settings { overflow: visible; padding-right: 0; }
-  .picker-side { border-left: 0; padding-left: 0; overflow: visible; }
   .modal.home { padding: 14px; }
   .home .home-body { display: block; overflow-y: auto; }
   .home .home-body section + section { border: 0; padding: 12px 0 0; }
@@ -564,6 +575,7 @@ kbd { font: 10px/1 var(--font-mono); color: var(--muted); }
 }
 @media (max-width: 480px) { .modal h1 { font-size: 21px; overflow-wrap: anywhere; } }
 .keys { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 2px 24px; margin: 0; }
+#sb-pairs { max-height: 24vh; overflow-y: auto; margin-bottom: 14px; }
 .keys div { display: flex; justify-content: space-between; gap: 12px; padding: 4px 0; border-bottom: 1px solid var(--line); }
 .keys dt { color: var(--text); text-wrap: pretty; } .keys dd { margin: 0; font-family: var(--font-mono); font-size: 12px; color: var(--brass); white-space: nowrap; }
 /* Firefox has no text-wrap: pretty. Lines of even length are its way to leave no word alone at the end of these short texts. */
@@ -633,11 +645,12 @@ kbd { font: 10px/1 var(--font-mono); color: var(--muted); }
 .print-view .hint, .print-opts .hint { line-height: 1.35; margin-bottom: 8px; }
 .print-looks { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; margin-bottom: 10px; }
 .print-looks strong .beta { display: block; width: max-content; margin: 2px 0 0; }
-.print-opts .name-row { margin-bottom: 9px; gap: 12px; }
-.print-opts .name-row label.check { display: inline-flex; }
+.print-dialog .name-row { margin-bottom: 9px; gap: 12px; }
+.print-who + .hint { max-width: none; margin-bottom: 12px; line-height: 1.35; }
+.print-dialog .name-row label.check { display: inline-flex; }
 .print-opts input[type="number"] { width: 108px; }
 .modal #print-total { color: var(--text); font-weight: 600; margin-bottom: 6px; text-wrap: pretty; }
-.print-dialog .foot { position: sticky; bottom: 0; background: var(--panel); margin-top: 0; padding: 10px 0 16px; }
+.print-dialog .foot { position: sticky; bottom: 0; background: var(--panel); margin: 0 -4px; padding: 10px 4px 16px; } /* wide enough to cover the outline of the chosen look as it scrolls behind */
 @media (max-width: 860px) { .print-body { grid-template-columns: minmax(0, 1fr); } }
 #printRoot { display: none; }
 @media print {

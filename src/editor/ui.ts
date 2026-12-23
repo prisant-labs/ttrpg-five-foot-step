@@ -1,4 +1,4 @@
-import { CATALOG, CATALOG_BY_ID, CATEGORIES, COUNTERPART, DEFAULT_SIZE, DOOR_STATES, DOOR_VARIANTS, EDGE_TYPES, GRID_FEET, MAX_SIZE, SETTINGS, SETTING_BY_ID, SETTING_GROUPS, TERRAINS, TERRAIN_BY_ID, VOID_BRUSH, catalogFor, clamp, clampObject, edgeKey, feetBetween, findObject, getCell, getEdge, getSetting, isConnector, levelBelow, locateObject, makeCell, makeMap, makeObject, playerView, setEdge } from "../core/model";
+import { CATALOG, CATALOG_BY_ID, CATEGORIES, COUNTERPART, DEFAULT_SIZE, DOOR_STATES, DOOR_VARIANTS, EDGE_TYPES, GRID_FEET, MAX_SIZE, SETTINGS, SETTING_BY_ID, SETTING_GROUPS, TERRAINS, TERRAIN_BY_ID, VOID_BRUSH, catalogFor, clamp, clampObject, edgeKey, feetBetween, findObject, getCell, getEdge, getSetting, isConnector, levelBelow, locateObject, makeCell, makeMap, makeObject, playerView, publicNumbers, setEdge } from "../core/model";
 import type { NamedCreatures } from "../core/model";
 import { Library } from "../core/library";
 import { History } from "../core/history";
@@ -7,7 +7,7 @@ import { Render2D } from "./render2d";
 import { Bus, Editor, TOOLS } from "./editor";
 import { IO } from "./io";
 import { Raycaster } from "./raycaster";
-import { openPrintDialog } from "./print-dialog";
+import { PLAYER_HINT, copyLine, openPrintDialog } from "./print-dialog";
 import { Keeper } from "./earlier-maps";
 import { openHome } from "./home-dialog";
 import { platform } from "../platform/index";
@@ -110,12 +110,15 @@ const UI: UISelf = (() => {
   const readingsOn = () => store.get("readings") === "on";
   /** "Creatures you named": what a Player copy and the standees show for one ("number", the default, or "nothing"). One browser preference for every dialog that asks, never map data.
       value() reads the control, so a choice holds even where the browser refuses to store it. */
+  const namedPref = (): NamedCreatures => (store.get("namedCreatures") === "nothing" ? "nothing" : "number");
   function namedPick(id: string, onPick?: () => void) {
     const pick = h("select", { id }, h("option", { value: "number", text: "Show a number" }), h("option", { value: "nothing", text: "Show nothing" }));
-    pick.value = store.get("namedCreatures") === "nothing" ? "nothing" : "number";
-    pick.onchange = () => { store.set("namedCreatures", pick.value); onPick?.(); };
+    pick.value = namedPref();
+    pick.onchange = () => { store.set("namedCreatures", pick.value); renderProps(); onPick?.(); }; // the creature's panel says what players see
     return { pick, label: h("label", { for: id }, "Creatures you named", pick), value: () => pick.value as NamedCreatures };
   }
+  /** The label players see for a creature, from its number in publicNumbers. */
+  const playersSee = (o: MapObject, n: number | null | undefined) => (n ? CATALOG_BY_ID[o.typeId].name + " " + n : "No label");
   // First-person detail ("normal" or "high", absent means high) and smooth scaling ("on" or "off", absent means off): browser preferences, never map data.
   // Sound in Walk ("on" or "off", absent means off) and its volume (0 to 100, absent means 50): browser preferences, never map data.
   const ambienceVolPref = () => { const v = store.get("ambienceVolume"); return typeof v === "number" && v >= 0 && v <= 100 ? Math.round(v) : 50; };
@@ -1016,7 +1019,7 @@ const UI: UISelf = (() => {
     bind(input, get); return row(label, input, id);
   }
   function fArea(id: string, label: string, get: () => string | undefined, set: (v: string) => void) { const input = h("textarea", { id, value: get() || "" }); input.addEventListener("change", () => set(input.value)); bind(input, get); return row(label, input, id); }
-  function fOut(label: string, get: () => string) { const out = h("output", { text: get() }); binders.push(() => { out.textContent = get(); }); return row(label, out); }
+  function fOut(label: string, get: () => string, id?: string) { const out = h("output", { id, text: get() }); binders.push(() => { out.textContent = get(); }); return row(label, out); }
   const tagged = (input: HTMLInputElement, tag: string) => { input.dataset.tag = tag; return input; };
   const titleCase = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
   const btn = (text: string, onclick?: ((ev: MouseEvent) => void) | null, cls?: string | null, title?: string) => h("button", { class: "btn" + (cls ? " " + cls : ""), type: "button", onclick, text, title });
@@ -1080,6 +1083,7 @@ const UI: UISelf = (() => {
         h("h2", {}, "Object"),
         h("div", { class: "prop-head" }, cv, h("div", {}, h("strong", { text: e ? e.name : "Unknown: " + o.typeId }), h("small", { text: e ? titleCase(e.category) + ", " + e.footprint.join(" x ") + " cells" : "Not in this build's catalog" }))),
         fText("prop-label", "Label", () => props().label, (v) => up((x) => { x.props.label = v.trim(); })),
+        e && e.creature ? fOut("Players see", () => playersSee(get(), publicNumbers(Editor.level(), namedPref()).get(get())), "prop-players") : null, // on a Player copy that shows creatures
         fPair("Position", tagged(numInput("prop-x", () => get().x, (v) => up((x) => { x.x = v; }), { min: 0, max: L.width - 1 }), "X"), tagged(numInput("prop-y", () => get().y, (v) => up((x) => { x.y = v; }), { min: 0, max: L.height - 1 }), "Y")),
         fPair("Size", tagged(numInput("prop-w", () => get().w, (v) => up((x) => { x.w = v; }), { min: 1, max: 20 }), "W"), tagged(numInput("prop-h", () => get().h, (v) => up((x) => { x.h = v; }), { min: 1, max: 20 }), "H")),
         fSelect("prop-rotation", "Rotation", [[0, "0°"], [90, "90°"], [180, "180°"], [270, "270°"]], () => String(get().rotation || 0), (v) => up((x) => { x.rotation = Number(v); })),
@@ -1126,7 +1130,7 @@ const UI: UISelf = (() => {
       const densIn = h("select", { id: "gen-density" }, [["sparse", "Sparse"], ["normal", "Normal"], ["busy", "Busy"]].map(([v, t]) => h("option", { value: v, text: t }))), hazIn = h("select", { id: "gen-hazards" }, [["none", "None"], ["normal", "Some"], ["many", "Many"]].map(([v, t]) => h("option", { value: v, text: t })));
       densIn.value = genPrefs.density; hazIn.value = genPrefs.hazards;
       densIn.onchange = () => { genPrefs.density = densIn.value as Density; }; hazIn.onchange = () => { genPrefs.hazards = hazIn.value as HazardLevel; };
-      const doGen = () => { if (!Generators.hasGenerator(map.settingId)) { noStarter(map.settingId); return; } const seed = seedIn.value.trim() || String(Math.floor(Math.random() * 1e6)), opts = { levels: Number(lvIn.value), width: lvl().width, height: lvl().height, density: densIn.value as Density, hazards: hazIn.value as HazardLevel }; if (Editor.generate(seed, opts)) { rememberGen(Object.assign({ settingId: S().map.settingId, seed }, opts)); IO.noteChange(); toast("Generated a " + getSetting(S().map.settingId).name.toLowerCase() + " layout from seed “" + seed + "”. Undo brings your map back."); } };
+      const doGen = () => { if (!Generators.hasGenerator(map.settingId)) { noStarter(map.settingId); return; } const seed = seedIn.value.trim() || String(Math.floor(Math.random() * 1e6)), opts = { levels: Number(lvIn.value), width: lvl().width, height: lvl().height, density: densIn.value as Density, hazards: hazIn.value as HazardLevel }; if (Editor.generate(seed, opts)) { rememberGen(Object.assign({ settingId: S().map.settingId, seed }, opts)); IO.noteChange(); toast("Undo brings your map back. Generated a new layout for " + getSetting(S().map.settingId).name + ", seed “" + seed + "”."); } };
       if (shown === "map") $("mapProps").replaceChildren(h("div", {},
         h("h2", {}, "Map"),
         fText("prop-map-name", "Name", () => S().map.name, (v) => Editor.setProp(null, "name", v.trim() || "Untitled map")),
@@ -1340,7 +1344,7 @@ const UI: UISelf = (() => {
   /** The New map dialog's line about the open map. It may only promise what is true. */
   function replaceNote(): string {
     const fate = IO.openMapFate();
-    return "This replaces the map you have open" + (fate === "kept" ? ". Yours stays in this browser: to go back to it, choose File, then\u00a0Home." : fate === "unchanged" ? ", which you have not changed." : ". Save it first if you want to keep it.");
+    return "This replaces the map you have open" + (fate === "kept" ? ". Yours stays in this browser: to go back to it, choose File, then\u00a0Home." : fate === "unchanged" ? ", which you have not\u00a0changed." : ". Save it first if you want to keep\u00a0it.");
   }
   function openNewMap(firstRun?: boolean, replaceAnyway?: boolean, safe?: boolean) {
     // Everything in this dialog replaces the open map. Ask before it opens, not on Create, so an answer never throws away what was typed in it.
@@ -1406,8 +1410,8 @@ const UI: UISelf = (() => {
     });
     const blankCv = h("canvas");
     blankPreview(blankCv);
-    const blankCard = h("button", { type: "button", class: "setting-card blank-card", id: "new-blank", title: "An empty grid. Double-click to create it in the setting chosen on the right.", onclick: () => choose(null) },
-      blankCv, h("strong", { text: "Blank canvas" }), h("small", { text: "An empty grid. Pick its setting on the right." }));
+    const blankCard = h("button", { type: "button", class: "setting-card blank-card", id: "new-blank", title: "An empty grid. Double-click to create it in the setting chosen among the other options.", onclick: () => choose(null) },
+      blankCv, h("strong", { text: "Blank canvas" }), h("small", { text: "An empty grid. Pick its setting with the other\u00a0options." }));
     blankCard.ondblclick = () => { choose(null); create(); };
     styleDd = styleDropdown(() => previewStyle, () => getSetting(chosen), (id) => {
       if (id === previewStyle) return;
@@ -1422,7 +1426,7 @@ const UI: UISelf = (() => {
         const opts = { levels: Generators.defaultLevels(chosen), width: w, height: hh, density: density.value as Density, hazards: hazards.value as HazardLevel };
         Editor.setMap(Generators.newMap(chosen, sd, opts, nm)); IO.mapArrived("starter");
         rememberGen(Object.assign({ settingId: chosen, seed: sd }, opts));
-        toast("Generated a " + getSetting(chosen).name.toLowerCase() + " starter layout from seed “" + sd + "”. Everything is editable.");
+        toast("Generated a starter layout for " + getSetting(chosen).name + " from seed “" + sd + "”. Everything is editable.");
       } else {
         Editor.setMap(makeMap({ name: nm, settingId: chosen, width: w, height: hh })); IO.mapArrived("blank");
         toast("New blank " + getSetting(chosen).name.toLowerCase() + " map, " + w + " x " + hh + " cells. Try the Room tool (M) to start.");
@@ -1476,7 +1480,7 @@ const UI: UISelf = (() => {
       h("div", { class: "picker-head" },
         h("div", {},
           h("h1", { text: "Pick a setting" }),
-          h("p", { text: "Each setting brings its own floors, walls, objects and first-person look. Double-click a setting to start, or choose one and adjust the options on the\u00a0right." }),
+          h("p", { text: "Each setting brings its own floors, walls, objects and first-person look. Double-click a setting to start, or choose one and set its options before you create the\u00a0map." }),
           firstRun ? null : h("p", { class: "picker-warn", text: replaceNote() }))),
       h("div", { class: "picker-body" },
         h("div", { class: "picker-main" }, index, list),
@@ -1490,7 +1494,7 @@ const UI: UISelf = (() => {
               h("label", { for: "new-height", title: "How many " + GRID_FEET + "-foot cells tall, from 5 to 100." }, "Height (cells)", height)),
             sizeHint),
           genOpts,
-          createBtn,
+          h("div", { class: "picker-make" }, createBtn),
           h("div", { class: "picker-other" },
             h("span", { class: "set-group", text: "Or open" }),
             h("div", { class: "picker-pair" }, auto ? h("button", { class: "btn", type: "button", title: "Continue “" + auto.name + "”", onclick: () => { closeModal(); IO.restoreAutosave(); } }, h("span", { text: "Continue “" + auto.name + "”" })) : null,
@@ -1572,17 +1576,18 @@ const UI: UISelf = (() => {
     const grid = h("input", { id: "exp-grid", type: "checkbox", checked: st.showGrid }), labels = h("input", { id: "exp-labels", type: "checkbox", checked: true }), player = h("input", { id: "exp-player", type: "checkbox", checked: asPlayer === true }), out = h("p", { id: "exp-size" });
     const creatures = h("input", { id: "exp-creatures", type: "checkbox", checked: false }); // off unless ticked: a token could give away an ambush
     const named = namedPick("exp-named");
-    const switches = () => { labels.disabled = player.checked; creatures.disabled = !player.checked; named.pick.disabled = !player.checked || !creatures.checked; };
-    player.onchange = creatures.onchange = switches;
+    const copy = h("p", { id: "exp-copy", class: "copy-line", "aria-live": "polite" });
+    const switches = () => { copy.textContent = copyLine(player.checked, labels.checked); copy.classList.toggle("dm", !player.checked); labels.disabled = player.checked; creatures.disabled = !player.checked; named.pick.disabled = !player.checked || !creatures.checked; };
+    player.onchange = creatures.onchange = labels.onchange = switches;
     switches();
-    const size = () => { const m = Render2D.STYLES[style.value].sketch ? 2 : 0, p = Number(ppc.value); out.textContent = "Image size: " + (L.width + m) * p + " x " + (L.height + m) * p + " px for " + L.name + "."; };
+    const size = () => { const m = Render2D.STYLES[style.value].sketch ? 2 : 0, p = Number(ppc.value); out.textContent = "Image size: " + (L.width + m) * p + " x " + (L.height + m) * p + " px for " + L.name + "."; out.textContent = out.textContent!.replace(/ (\S+)$/, "\u00a0$1"); }; // the last two words stay together
     ppc.onchange = size; style.onchange = size; size();
     openModal([
       h("h1", { text: "Export PNG" }), h("p", { text: "Exports the level you are looking at. One cell is 5 ft, so pick the pixels per cell your table or virtual tabletop\u00a0expects." }),
       h("div", { class: "name-row" }, h("label", { for: "exp-ppc" }, "Scale", ppc), h("label", { for: "exp-style" }, "Style", style), h("label", { class: "check", for: "exp-grid" }, grid, "Grid"), h("label", { class: "check", for: "exp-labels" }, labels, "Labels"), h("label", { class: "check", for: "exp-player" }, player, "Player copy"), h("label", { class: "check", for: "exp-creatures" }, creatures, "Creatures"), named.label),
-      h("p", { class: "hint", text: "Hides secret doors, hidden traps, DM markers, labels, notes and creatures. Tick Creatures to show them. A label such as Goblin\u00a03 stays. A creature you named shows its kind and a new number, or nothing, as you\u00a0choose." }),
+      h("p", { class: "hint", text: PLAYER_HINT }),
       out,
-      h("div", { class: "foot" }, btn("Cancel", closeModal), h("button", { class: "btn primary", type: "button", text: "Export PNG", "data-autofocus": true, onclick: () => { IO.exportPng({ pxPerCell: Number(ppc.value), styleId: style.value, showGrid: grid.checked, labels: labels.checked, player: player.checked, creatures: creatures.checked, named: named.value() }); closeModal(); } })),
+      h("div", { class: "foot" }, copy, btn("Cancel", closeModal), h("button", { class: "btn primary", type: "button", text: "Export PNG", "data-autofocus": true, onclick: () => { IO.exportPng({ pxPerCell: Number(ppc.value), styleId: style.value, showGrid: grid.checked, labels: labels.checked, player: player.checked, creatures: creatures.checked, named: named.value() }); closeModal(); } })),
     ]);
   }
   /** File > Print creature standees: pick how many of each creature type on this level, and the paper. Print sends the pages to the browser's print dialog;
@@ -1606,21 +1611,25 @@ const UI: UISelf = (() => {
       } else IO.printPages(pages, paper.value).catch((e: Error) => toast("Could not print: " + e.message, "error"));
     };
     const printBtn = h("button", { class: "btn primary", type: "button", id: "sb-print", text: "Print", "data-autofocus": true, onclick: go("print") }), pngBtn = h("button", { class: "btn", type: "button", id: "sb-png", text: "Save pages as PNG", onclick: go("png") });
+    // The creatures the DM named, each with what players see for it, so "I hit Goblin 6" can be found on the DM's map.
+    const own = [...publicNumbers(L)].filter(([o, n]) => o.props.label !== playersSee(o, n)).map(([o]) => ({ o, seen: h("dd") }));
     const refresh = () => {
+      const numbers = publicNumbers(L, named.value()); for (const { o, seen } of own) seen.textContent = playersSee(o, numbers.get(o));
       const list = items(), pages = IO.standeeLayout(list, paper.value).length;
       out.textContent = list.length ? list.length + (list.length === 1 ? " standee" : " standees") + " on " + pages + (pages === 1 ? " page." : " pages.") : "Nothing to print: every count is zero.";
       printBtn.disabled = pngBtn.disabled = !list.length;
     };
-    inputs.forEach((f) => { f.oninput = refresh; }); paper.onchange = refresh;
+    inputs.forEach((f) => { f.oninput = refresh; }); paper.onchange = refresh; named.pick.addEventListener("change", refresh);
     if (none) printBtn.disabled = pngBtn.disabled = true; else refresh();
     openModal([
       h("h1", { text: "Print creature\u00a0standees" }),
-      h("p", { text: none ? "There are no creatures on this level. Place some from the Creatures row of the object picker, then open this again." : "Each creature becomes a paper standee. Cut it out along the solid lines, fold it along the dashed lines, and glue the two base tabs together. A label such as Goblin\u00a03 puts its number on the tabs. A creature you named gets the number a Player copy shows, or none, as you choose. A creature with no label gets a free\u00a0number." }),
+      h("p", { text: none ? "There are no creatures on this level. Place some from the Creatures row of the object picker, then open this\u00a0again." : "Each creature becomes a paper standee. Cut it out along the solid lines, fold it along the dashed lines, and glue the two base tabs together. A label such as Goblin\u00a03 puts its number on the tabs. A creature you named gets the number a Player copy shows, or none, as you choose. A creature with no label gets a free\u00a0number." }),
       none ? null : h("div", { class: "name-row" }, fields, h("label", { for: "sb-paper" }, "Paper", paper)),
       none ? null : h("div", { class: "name-row" }, named.label),
+      own.length ? [h("p", { class: "hint", text: "Creatures you named, and what players\u00a0see:" }), h("dl", { class: "keys", id: "sb-pairs" }, own.map(({ o, seen }) => h("div", {}, h("dt", { text: o.props.label }), seen)))] : null,
       none ? null : out,
       none ? null : h("p", { class: "hint", text: "Print these again if you add, remove or rename creatures. Their numbers can\u00a0change." }),
-      h("p", { class: "hint", text: "Print at 100% (actual size). One square is one inch." }),
+      h("p", { class: "hint", text: "Print at 100% (actual size). One square is one\u00a0inch." }),
       h("div", { class: "foot" }, btn("Cancel", closeModal), pngBtn, printBtn),
     ]);
   }
@@ -1640,7 +1649,7 @@ const UI: UISelf = (() => {
       pageCounts.forEach((count, i) => {
         const l = map.levels[i];
         const cols = l.width === 1 ? "1 column (A)" : l.width + " columns (A to " + IO.colName(l.width - 1) + ")";
-        counts[i].textContent = cols + " by " + l.height + (l.height === 1 ? " row" : " rows") + " · " + pages(count);
+        counts[i].textContent = cols + " by " + l.height + (l.height === 1 ? " row" : " rows") + " · " + pages(count).replace(" ", "\u00a0");
       });
       sum();
     };
@@ -1702,7 +1711,7 @@ const UI: UISelf = (() => {
     inputs.forEach((input) => { input.onchange = sum; }); paper.onchange = player.onchange = refresh;
     refresh();
     openModal([h("h1", {}, "Print mat sheet ", h("span", { class: "beta", text: "Beta" })),
-      h("p", { text: "Copy the grid onto your mat square by square. Large levels print in sections." }),
+      h("p", { text: "Copy the grid onto your mat square by square. Large levels print in\u00a0sections." }),
       h("fieldset", { class: "mat-levels" }, h("legend", { text: "Levels to print" }), rows),
       h("div", { class: "name-row" }, h("label", { for: "mat-paper" }, "Paper", paper),
         h("label", { class: "check", for: "mat-player" }, player, "Player copy")),
@@ -1738,20 +1747,21 @@ const UI: UISelf = (() => {
     const field = h("textarea", { class: "share-link", id: "share-link", readOnly: true, value: link, "aria-label": "Share link" });
     const copy = async () => { try { await platform.clipboard.writeText(link); toast("Link copied."); } catch (e) { field.focus(); field.select(); toast("Selected for you: press Ctrl+C to copy."); } };
     const lines: string[] = [];
-    if (sc.kind === "hand") lines.push("This map was drawn by hand, so there is no seed to put in a link. Save the file and send it.");
-    else if (sc.kind === "exact") lines.push("Anyone who opens this link gets this exact map.");
-    else if (sc.hash) lines.push("You have edited this map since it was generated. The link opens the original layout without your edits. To share your edits, save the file and send it.");
-    else lines.push("No link can reproduce this map exactly" + (sc.reason ? " (" + sc.reason + ")" : "") + ". To share it, save the file and send it.");
+    if (sc.kind === "hand") lines.push("This map was drawn by hand, so there is no seed to put in a link. Save the file and send\u00a0it.");
+    else if (sc.kind === "exact") lines.push("Anyone who opens this link gets this exact\u00a0map.");
+    else if (sc.hash) lines.push("You have edited this map since it was generated. The link opens the original layout without your edits. To share your edits, save the file and send\u00a0it.");
+    else lines.push("No link can reproduce this map exactly" + (sc.reason ? " (" + sc.reason + ")" : "") + ". To share it, save the file and send\u00a0it.");
     // The ways to share (F2 from the 2026-12-11 design round). The link row appears only when a link can be made today;
     // a link that carries the whole map is planned separately (docs/BACKLOG.md).
+    const secrets = " It shows secret doors, traps and labels, so send it only to someone who may see\u00a0them."; // the link opens the DM's map: nothing on it is hidden
     const ways: { id: string; name: string; size?: string; text: string }[] = [];
     if (sc.hash) ways.push({ id: "link", name: sc.kind === "exact" ? "Link" : "Link to the original layout", size: "about " + link.length + " characters",
-      text: sc.kind === "exact" ? "Opens this exact map in Five Foot Step, in any browser. Paste it into a chat or an email." : "Opens the layout as it was generated. Your edits are not included." });
-    ways.push({ id: "file", name: "File (.json)", text: "Saves the whole map, with every level and every edit, as a .battlemap.json file. Send it by email or chat. The other person opens it in Five Foot Step with File, then Open, or by dropping it on the map. It keeps secret doors and DM notes, so send it only to someone who may see them." });
-    ways.push({ id: "image", name: "Image (.png)", text: "A picture of the level you are looking at, for a virtual tabletop, a handout or a chat. It cannot be edited. In the next step, tick Player copy to leave out secret doors, hidden traps, DM markers, labels, notes and creatures." });
+      text: (sc.kind === "exact" ? "Opens this exact map in Five Foot Step, in any browser. Paste it into a chat or an email." : "Opens the layout as it was generated. Your edits are not included.") + secrets });
+    ways.push({ id: "file", name: "File (.json)", text: "Saves the whole map, with every level and every edit, as a .battlemap.json file. Send it by email or chat. The other person opens it in Five Foot Step with File, then Open, or by dropping it on the map. It keeps secret doors and DM notes, so send it only to someone who may see\u00a0them." });
+    ways.push({ id: "image", name: "Image (.png)", text: "A picture of the level you are looking at, for a virtual tabletop, a handout or a chat. It cannot be edited. In the next step, tick Player copy to leave out secret doors, hidden traps, DM markers, labels, notes and\u00a0creatures." });
     let way = ways[0].id;
     const go = h("button", { class: "btn primary", type: "button", "data-autofocus": true });
-    const linkBox = h("div", { class: "share-linkbox" }, field, sc.hash && base.publicSite ? h("p", { class: "hint", text: "This link opens the public Five Foot Step site, not the copy of the editor you are using now." }) : null);
+    const linkBox = h("div", { class: "share-linkbox" }, field, sc.hash && base.publicSite ? h("p", { class: "hint", text: "This link opens the public Five Foot Step site, not the copy of the editor you are using\u00a0now." }) : null);
     const rows = ways.map((w) => {
       const radio = h("input", { type: "radio", name: "share-way", value: w.id, id: "share-" + w.id + "-way", checked: w.id === way });
       radio.onchange = () => { way = w.id; sync(); };
