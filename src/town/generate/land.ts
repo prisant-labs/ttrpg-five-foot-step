@@ -55,12 +55,14 @@ export function toEdge(size: Point, [x, y]: Point, dx: number, dy: number): Poin
 export function makeLand(seed: string, c: TownChoices): Land {
   const size = SIZE[c.size], [W, H] = size, q = stream(seed + '/land'), least = Math.min(W, H), k = { hamlet: .8, village: .92, town: 1 }[c.size]
   const waters: WaterStroke[] = []; let river: Course | null = null, brook: Course | null = null, pond: Land['pond'] = null, sea: Land['sea'] = null
-  let centre: Point = [W * q.range(.45, .55), H * q.range(.45, .55)], inland: Point
+  // most places lie near the middle of their map, and one in three well to one side of it. A lake needs the room itself
+  const p = stream(seed + '/place'), aside = p() < .34 && !(c.water === 'pond' && c.reason === 'harbour'), shift = (near: number, far: number) => (aside ? p.range(near, far) : p.range(0, near)) * (p() < .5 ? -1 : 1)
+  let centre: Point = [W * (.5 + shift(.05, .17)), H * (.5 + shift(.05, .13))], inland: Point
   const course = (id: string, line: Point[], width: number): Course => { const s: WaterStroke = { id, op: 'add', line, width }; waters.push(s); return { id, line: strokeLine(s), hw: width / 2 } }
   const withBrook = q() < (c.reason === 'mill' ? 1 : .6), turn = q() * 360, way: Point = [cos(rad(turn)), sin(rad(turn))]
 
   if (c.water === 'river') {
-    const width = Math.round(q.range(30, 50) * k), n: Point = [-way[1], way[0]], off = q.range(.05, .13) * least * (q() < .5 ? -1 : 1), P: Point = [W / 2 + n[0] * off, H / 2 + n[1] * off], far = hypot(W, H) / 2 + 160
+    const width = Math.round(q.range(30, 50) * k), n: Point = [-way[1], way[0]], off = (aside ? p.range(.16, .24) : q.range(.05, .13)) * least * (q() < .5 ? -1 : 1), P: Point = [W / 2 + n[0] * off, H / 2 + n[1] * off], far = hypot(W, H) / 2 + 160
     const line = onMap(meander(seed + '/river', [P[0] - way[0] * far, P[1] - way[1] * far], [P[0] + way[0] * far, P[1] + way[1] * far], q.range(60, 115) * k, 120), size, 60)
     river = course('river-1', line, width)
     // the town stands on the side with more room
@@ -73,7 +75,7 @@ export function makeLand(seed: string, c: TownChoices): Land {
       if (hypot(end[0] - at.x, end[1] - at.y) > 150) brook = course('brook-1', meander(seed + '/brook', [end[0] + d[0] / l * 90, end[1] + d[1] / l * 90], [at.x, at.y], 34, 62), Math.round(q.range(8, 12)))
     }
   } else if (c.water === 'coast') {
-    const side = q.int(0, 3), wide = side === 0 || side === 2, A = wide ? W : H, D = wide ? H : W, share = q.range(.2, .27) * (wide ? 1.12 : .95), slope = q.range(-.16, .16), mid = A * q.range(.42, .58)
+    const side = q.int(0, 3), wide = side === 0 || side === 2, A = wide ? W : H, D = wide ? H : W, share = q.range(.2, .27) * (wide ? 1.12 : .95), slope = q.range(-.16, .16), mid = A * (.5 + shift(.08, .2))
     const broad = noise2(seed + '/shore', 240), fine = noise2(seed + '/shore/fine', 80), deep = (a: number) => clamp(D * (share + slope * (a / A - .5)) + (broad(a, 0) - .5) * 110 + (fine(a, 0) - .5) * 34 + 42 * (1 - smoothstep(30, 190, Math.abs(a - mid))), 50, D * .42)
     const put = (a: number, d: number): Point => tidyPoint(side === 0 ? [a, d] : side === 2 ? [a, H - d] : side === 3 ? [d, a] : [W - d, a]), line: Point[] = []
     for (let a = -110; a <= A + 110; a += 34) line.push(put(a, deep(a)))

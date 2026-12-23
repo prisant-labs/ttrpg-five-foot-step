@@ -2,8 +2,10 @@
 // name is an entry of the town file, so all of it can be moved, changed or deleted by hand. No page, no network, no clock and no Math.random.
 //
 // It thinks in the order that a town grows in: the land, then what the town lives from, then the roads that this needs, then a green or a market, then
-// houses along the roads, then the fields, the woods, the wall and the names. Each step has its own stream of the seed, so that a change to one choice
-// leaves the steps that do not depend on it as they were.
+// houses along the roads, then the fields, the woods, the wall and the names. Each step has its own stream of the seed.
+//
+// The farmland slider is worked last of all. More of it adds farm lanes, one farm and fields round a town that stands already, and every building, square, green
+// and street stays where it was. The other choices (the size, the reason, the water, the wall, the layout) shape the town itself, so another one gives another town.
 import { hypot } from '../core/exact'
 import { newTown } from '../core/document'
 import { evenly, lineLength, nearest, pointAt, polyCentroid, roundLine, tidyPoint } from '../core/geometry'
@@ -18,12 +20,12 @@ import { makeGround, WATER } from './ground'
 import type { Ground } from './ground'
 import { layStreets, trimGreen } from './streets'
 import type { Streets } from './streets'
-import { buildPlots } from './plots'
-import type { Plots, Purpose } from './plots'
+import { buildPlots, HOMES } from './plots'
+import type { Built, Plots, Purpose } from './plots'
 import { makeWall } from './walls'
 import { layFields, layGardens, layWoods } from './farmland'
 import type { Farmland } from './farmland'
-import { dress, layYards } from './dressing'
+import { dress, layFarmyard, layYards } from './dressing'
 import { makeNamer } from './names'
 
 export { settleChoices, fitsTogether, SIZES, REASONS, WATER_CHOICES, WALL_CHOICES, LAYOUTS } from './options'
@@ -40,8 +42,12 @@ function grow(seed: string, c: TownChoices): TownDocument {
   let begun = begin(seed, c); for (let n = 1; !begun; n++) { if (n > 60) throw new Error('No land was found that this town can stand on.'); begun = begin(`${seed}/land ${n}`, c) }
   const { land, ground, streets, wall, plots } = begun, { size } = land, namer = makeNamer(seed, c.reason, c.water), names: Omit<TownName, 'id'>[] = [], things = layYards(seed, c, land, ground, streets, plots)
   let { roads, net } = begun
-  const farmland = layGardens(seed, c, ground, plots, net); layFields(seed, c, land, ground, streets, net, farmland)
-  if (trimLanes(streets, plots, farmland, size)) { ({ roads, net } = joinRoads(streets, size)); trimGreen(streets, net.roads) }
+  const farmland = layGardens(seed, ground, plots, plots.built.slice(), net), late = new Set<Built>()
+  // what much farmland needs besides fields: more lanes to reach them by, and one more farm
+  const lanes = streets.ways.length; streets.spread(Math.round(Math.max(0, c.farmland - 45) / 22)); if (streets.ways.length > lanes) { numberRoads(streets); ({ roads, net } = joinRoads(streets, size)) }
+  if (c.farmland > 65) { const more = plots.another(net); if (more) { for (const o of more.built) late.add(o); layFarmyard(seed, land, ground, plots, more.farm, plots.farms.length, things); layGardens(seed + '/another', ground, plots, more.built, net, farmland) } }
+  layFields(seed, c, land, ground, streets, net, farmland)
+  if (trimLanes(streets, plots, farmland, land)) { ({ roads, net } = joinRoads(streets, size)); trimGreen(streets, net.roads) }
   const woods = layWoods(seed, c, land, ground, streets); dress(seed, c, land, ground, streets, net, plots, farmland, wall, things)
 
   const town = newTown({ name: namer.town, size }), numbered = <T extends object>(word: string, list: T[]) => list.map((o, i) => ({ id: `${word}-${(i + 1).toString(36)}`, ...o })), call = (of: string, text: string) => names.push({ text, of })
@@ -56,8 +62,8 @@ function grow(seed: string, c: TownChoices): TownDocument {
   if (land.pond) call(land.pond.id, c.reason === 'harbour' ? namer.lake() : namer.pond())
   if (land.sea) names.push({ text: namer.sea(), x: Math.round(land.sea.name[0]), y: Math.round(land.sea.name[1]) })
   if (streets.middle) open(streets.middle.shape, streets.middle.paved ? 'square' : 'meadow', streets.middle.paved ? namer.square() : namer.green())
-  if (streets.quay) open(streets.quay.shape, 'square', `${namer.town} Quay`)
-  if (things.mineYard) { open(things.mineYard.shape, 'yard', namer.mine()) }
+  if (streets.quay) open(streets.quay.shape, 'square', /quay$/.test(namer.town) ? 'The Quay' : `${namer.town} Quay`)
+  if (things.mineYard) open(things.mineYard.shape, 'yard', namer.mine()); if (things.minePit) open(things.minePit.shape, 'yard', '')
   const count: Record<string, number> = {}, nth = (k: string) => (count[k] = (count[k] ?? 0) + 1)
   for (const w of streets.ways) {
     const n = nth(w.role), { id } = w.road
@@ -67,16 +73,16 @@ function grow(seed: string, c: TownChoices): TownDocument {
     else if (w.role === 'farm') call(id, namer.farmLane()); else if (w.role === 'street' && (n % 3 !== 0 || c.size !== 'town')) call(id, namer.street())
   }
   // the places that everyone knows are named first. A shop, a tavern or a farm is named only where its name does not lie across another
-  const hill = namer.hill(), per = size[0] / 1000, boxes: [number, number, number, number][] = []; let farms = 0, stores = 0, shops = 0
+  const hill = namer.hill(), per = size[0] / 1000, boxes: [number, number, number, number][] = []; let farms = 0, stores = 0, shops = 0; const first = (o: Built) => late.has(o) ? 1 : 0
   const claim = (text: string, x: number, y: number, must = false) => { const w = (text.length * 5.2 + 12) * per, h = 17 * per, b: [number, number, number, number] = [x - w / 2, y - h / 2, x + w / 2, y + h / 2]; if (!must && boxes.some((o) => b[0] < o[2] && b[2] > o[0] && b[1] < o[3] && b[3] > o[1])) return false; boxes.push(b); return true }
   for (const f of town.fields) { const n = names.find((z) => z.of === f.id); if (n && (f.shape.type === 'poly' || f.shape.type === 'free')) claim(n.text, ...polyCentroid(f.shape.points), true) }
-  const RANK: Partial<Record<Purpose, number>> = { temple: 0, hall: 0, inn: 0, mill: 0, tower: 0, tavern: 1, smithy: 2, farmhouse: 3, store: 4, shop: 5 }
-  for (const o of plots.built.filter((z) => RANK[z.purpose] !== undefined).sort((x, y) => RANK[x.purpose]! - RANK[y.purpose]!)) {
+  const RANK: Partial<Record<Purpose, number>> = { temple: 0, hall: 0, inn: 0, mill: 0, tower: 0, tavern: 1, smithy: 2, farmhouse: 3, warehouse: 4, shop: 5 }
+  for (const o of plots.built.filter((z) => RANK[z.purpose] !== undefined).sort((x, y) => first(x) - first(y) || RANK[x.purpose]! - RANK[y.purpose]!)) {
     const { id, x, y } = o.b, known = RANK[o.purpose] === 0, tell = (text: string) => { const free = claim(text, x, y, known); if (free) call(id, text); return free }
     if (o.purpose === 'inn' || o.purpose === 'tavern') tell(namer.inn()); else if (o.purpose === 'temple') tell(namer.temple()); else if (o.purpose === 'hall') tell(c.size === 'town' ? 'Guild Hall' : 'Reeve\'s Hall')
     else if (o.purpose === 'smithy') tell(namer.smithy()); else if (o.purpose === 'mill') tell(namer.mill()); else if (o.purpose === 'tower') tell(`${hill} Tower`)
     else if (o.purpose === 'shop') { if (shops < 4 && tell(namer.shop())) shops++ } else if (o.purpose === 'farmhouse') { if (farms < 4 && tell(namer.farm())) farms++ }
-    else if (streets.quay && !stores && tell('The Warehouse')) stores++
+    else if (!stores && tell('The Warehouse')) stores++
   }
   if (things.hillMark) { const o = town.objects.find((z) => z.kind === things.hillMark!.kind && z.x === things.hillMark!.x && z.y === things.hillMark!.y); if (o) call(o.id, `${hill} ${({ 'stone-circle': 'Stones', watchtower: 'Tower', shrine: 'Shrine' } as Record<string, string>)[o.kind]}`) }
   town.names = numbered('name', names);
@@ -87,13 +93,20 @@ function grow(seed: string, c: TownChoices): TownDocument {
 function begin(seed: string, c: TownChoices) {
   const land = makeLand(seed, c), ground = wetGround(land), streets = layStreets(seed, c, land, ground); if (!streets) return null
   if ((c.reason === 'harbour' && !streets.quay) || (c.reason === 'market' && !streets.middle?.paved)) return null
-  streets.ways.forEach((w, i) => { w.road.id = 'road-' + (i + 1).toString(36) })
+  numberRoads(streets)
   const { roads, net } = joinRoads(streets, land.size); trimGreen(streets, net.roads)
   const wall = makeWall(seed, c, land, streets, net, ground); if (c.walls === 'walls' && !wall) return null
   const plots = buildPlots(seed, c, land, ground, streets, net, wall?.ring ?? null), has = (what: Purpose) => plots.built.some((o) => o.purpose === what)
   if ((c.reason === 'mill' && !has('mill')) || (c.size !== 'hamlet' && !(has('inn') && has('temple')))) return null
+  // a place that is much too small for what was asked, or a wall that goes round almost nobody, is no good either
+  if (plots.built.filter((o) => HOMES.includes(o.purpose)).length < FEWEST[c.size] || plots.held < .55) return null
+  // the lane that was laid for a mill is a lane like any other when no mill found room there
+  if (!has('mill')) for (const w of streets.ways) if (w.role === 'mill') w.role = 'street'
   return { land, ground, streets, roads, net, wall, plots }
 }
+/** The fewest homes of a place, the farms apart. */
+const FEWEST: Record<TownChoices['size'], number> = { hamlet: 7, village: 28, town: 70 }
+const numberRoads = (streets: Streets) => streets.ways.forEach((w, i) => { w.road.id = 'road-' + (i + 1).toString(36) })
 /** The ground of a new land, with its water marked. */
 function wetGround(land: Land): Ground {
   const [W, H] = land.size, ground = makeGround(land.size)
@@ -118,7 +131,7 @@ function joinRoads(streets: Streets, size: [number, number]): { roads: Road[]; n
   return { roads, net }
 }
 /** A lane that runs on past the last house or field that it serves is cut short there. */
-function trimLanes(streets: Streets, plots: Plots, farmland: Farmland, [W, H]: [number, number]): boolean {
+function trimLanes(streets: Streets, plots: Plots, farmland: Farmland, { size: [W, H], dry }: Land): boolean {
   const fields = farmland.fields.flatMap((f) => f.shape.type === 'poly' ? [f.shape.points.concat([f.shape.points[0]])] : []); let any = false
   for (const w of streets.ways) if (w.role === 'farm' || w.role === 'street') for (const back of [false, true]) {
     const line = back ? w.line.slice().reverse() : w.line, e = line[0], long = lineLength(line), others = streets.ways.filter((o) => o !== w)
@@ -129,7 +142,8 @@ function trimLanes(streets: Streets, plots: Plots, farmland: Farmland, [W, H]: [
     }
     const cut = s - 8; if (cut < 16 || long - cut < 45) continue
     // the last stretch keeps its old course: points of the old curve take the place of the ones that bent it
-    const near = evenly(line, 3), at = Math.round(cut / 3), course: Point[] = []; for (let i = at; i < Math.min(near.length, at + 21); i += 4) course.push(tidyPoint(near[i]))
+    const near = evenly(line, 3), at = Math.round(cut / 3); if (!dry(...near[at], 12)) continue      // not on a bridge or in a ford
+    const course: Point[] = []; for (let i = at; i < Math.min(near.length, at + 21); i += 4) course.push(tidyPoint(near[i]))
     const last = nearest(line, ...course[course.length - 1]).s, own = back ? w.road.line.slice().reverse() : w.road.line, kept = course.concat(own.filter((p, i) => i === own.length - 1 || nearest(line, ...p).s > last + 8))
     const now = roundLine(kept, 4); if (now.some((p) => nearest(line, ...p).d > 1.4)) continue
     w.road = { ...w.road, line: back ? kept.reverse() : kept }; w.line = back ? now.reverse() : now; any = true

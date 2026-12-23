@@ -4,6 +4,7 @@ import { generateTown, settleChoices, fitsTogether, REASONS, SIZES, WATER_CHOICE
 import type { TownWishes } from "../../../src/town/generate";
 import { FAMILY, INN_FIRST, INN_LAST, RIVERS, TOWN_FIRST, TOWN_LAST, makeNamer } from "../../../src/town/generate/names";
 import { loadTown, saveTown, buildScene, BUILDINGS, OBJECTS } from "../../../src/town/core";
+import { polyBounds } from "../../../src/town/core/geometry";
 import published from "./published-names.json";
 import { EVERY, missing, wishesOf } from "./wishes";
 
@@ -18,6 +19,11 @@ describe("a generated town is the same every time", { timeout: 120_000 }, () => 
 
   it("gives another town for another seed", () => {
     expect(new Set(Array.from({ length: 12 }, (_, i) => make(`other-${i}`, { size: "hamlet" }))).size).toBe(12);
+  });
+
+  it("gives another town for another emoji", () => {
+    const words = [..."\u{1F409}\u{1F432}\u{1F3F0}\u{1F984}\u{1F600}\u{1F608}\u{1F480}\u{1F47B}"];
+    expect(new Set(words.map((word) => make(word, { size: "hamlet", reason: "crossing", water: "dry", farmland: 40 }))).size).toBe(8);
   });
 
   it("takes a number for a seed, and treats it as its text", () => expect(make(42, { size: "hamlet" })).toBe(make("42", { size: "hamlet" })));
@@ -73,8 +79,40 @@ describe("the choices", { timeout: 120_000 }, () => {
   });
 });
 
+describe("the farmland slider", { timeout: 120_000 }, () => {
+  const places: TownWishes[] = [
+    { size: "village", reason: "crossing", water: "river", walls: "none", layout: "winding" }, { size: "hamlet", reason: "mill", water: "river" }, { size: "village", reason: "market", water: "dry", layout: "planned" },
+    { size: "town", reason: "harbour", water: "coast", walls: "walls" }, { size: "village", reason: "mine", water: "pond" },
+  ];
+
+  it("leaves every building, square and street name of the town where it was", () => {
+    let more = 0;
+    places.forEach((wishes, i) => { for (const seed of [`slide-${i}`, `slide-${i + 10}`]) {
+      const at = (farmland: number) => { const { town } = generateTown(seed, { ...wishes, farmland }), called = (id: string) => town.names.find((n) => n.of === id)?.text ?? ""; return { town, name: town.name, buildings: town.buildings.map((b) => JSON.stringify([b, called(b.id)])), squares: town.fields.filter((f) => f.crop === "square").map((f) => JSON.stringify(f.shape)), roads: town.roads.map((r) => `${r.id} ${r.kind} ${called(r.id)}`) }; };
+      const few = at(20);
+      for (const farmland of [0, 60, 66, 100]) {
+        const now = at(farmland);
+        // more farmland may add lanes and a farm, at the end of the lists. It moves and renames nothing
+        const [less, most] = farmland < 20 ? [now, few] : [few, now];
+        expect(most.name).toBe(less.name); expect(most.buildings.slice(0, less.buildings.length), `${seed}, ${farmland}`).toEqual(less.buildings);
+        expect(most.squares).toEqual(less.squares); expect(most.roads.slice(0, less.roads.length)).toEqual(less.roads);
+        if (farmland === 100) more += most.roads.length - less.roads.length;
+      }
+    } });
+    expect(more).toBeGreaterThan(10);
+  });
+});
+
 describe("what a town is made of", { timeout: 120_000 }, () => {
   const towns = Array.from({ length: 24 }, (_, i) => generateTown(`made-${i}`, { size: "village", reason: REASONS[i % 5].id }));
+
+  it("does not dig every mine to one plan", () => {
+    const plans = Array.from({ length: 12 }, (_, i) => generateTown(`dig-${i}`, { size: "village", reason: "mine", water: "dry", walls: "none" }).town).map((t) => {
+      const mine = t.fields.find((f) => f.id === t.names.find((n) => / Mine$/.test(n.text))!.of)!, box = polyBounds((mine.shape as { points: [number, number][] }).points), [w, h] = [box[2] - box[0], box[3] - box[1]], hoists = t.objects.filter((o) => o.kind === "crane").length;
+      return hoists > 1 ? "two pits" : area((mine.shape as { points: [number, number][] }).points) > 3600 || Math.abs(w - h) < 14 ? "round" : "long";
+    });
+    expect(new Set(plans).size, plans.join(", ")).toBe(3);
+  });
 
   it("opens without a notice, and holds only kinds that the editor has", () => {
     for (const { town, choices } of towns) {

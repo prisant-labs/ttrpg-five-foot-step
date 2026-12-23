@@ -2,7 +2,7 @@
 // src/town/generate/: a rule that used the generator's own idea of a road or a shore would only prove that the generator agrees with itself.
 import { OBJECTS, ROADS, WALLS, buildScene, loadTown, outlineOf, saveTown } from "../../../src/town/core";
 import type { AreaShape, Point, Scene, TownDocument } from "../../../src/town/core";
-import { corners, nearest, rectsOverlap, segCross, toWorld } from "../../../src/town/core/geometry";
+import { corners, inRect, nearest, rectsOverlap, segCross, segDist, toWorld } from "../../../src/town/core/geometry";
 
 /** The fields that version 1 of the town file has. A generated town may hold nothing else, or an editor could not change it. */
 const FIELDS: Record<string, string[]> = {
@@ -10,6 +10,12 @@ const FIELDS: Record<string, string[]> = {
   woods: ["id", "shape", "op", "conifer"], fields: ["id", "shape", "crop", "edge", "rows"], walls: ["id", "kind", "line"], objects: ["id", "kind", "x", "y", "angle", "scale", "colour"], names: ["id", "text", "of", "x", "y"], traces: [],
 };
 const AFLOAT = new Set(["rowing-boat", "fishing-boat", "barge", "landing", "water-wheel", "weir"]);
+
+const BOATS = new Set(["rowing-boat", "fishing-boat", "barge"]), BESIDE = new Set(["standing-stone", "signpost", "milestone"]);
+/** The buildings that people live in. */
+export const LIVED_IN = new Set(["house", "cottage", "shop", "inn", "tavern"]);
+/** The least share of the homes that a wall holds. The farms outside count as homes too. */
+const HELD = 0.5;
 
 /** Points all over a rectangle, about `step` feet apart, its corners included. */
 function spots(b: { x: number; y: number; length: number; depth: number; angle: number }, step: number): Point[] {
@@ -71,22 +77,63 @@ export function checkTown(text: string): Checked {
   for (let grew = true; grew; ) { grew = false; for (const r of roads.roads) if (!joined.has(r.id) && roads.roads.some((o) => joined.has(o.id) && touch(r, o))) { joined.add(r.id); grew = true; } }
   for (const r of roads.roads) if (!joined.has(r.id)) say("every road is reached from the main road", r.id);
   if (ROADS[doc.roads[0].kind].rank < 1) say("the first road is the main road", doc.roads[0].kind);
-  // on foot: from the main road over roads, bridges and dry open ground, in squares of 4 feet, not through a house or a wall
-  const C = 4, w = Math.ceil(W / C), h = Math.ceil(H / C), state = new Uint8Array(w * h), walk = (x: number, y: number) => scene.onRoad(x, y) || (scene.depth(x, y) < 0 && !scene.builtAt(x, y) && !doc.walls.some((l) => nearest(l.line, x, y).d < WALLS[l.kind].width / 2 && !gateAt(x, y)));
-  const gateAt = (x: number, y: number) => scene.roadDist(x, y) < 3, start = roads.byId.get(doc.roads[0].id)!.line.find((p) => onMap(p, -8))!, todo = [Math.floor(start[1] / C) * w + Math.floor(start[0] / C)]; state[todo[0]] = 1;
-  while (todo.length) { const k = todo.pop()!, i = k % w, j = (k - i) / w; for (const [a, b] of [[i + 1, j], [i - 1, j], [i, j + 1], [i, j - 1]]) { if (a < 0 || b < 0 || a >= w || b >= h) continue; const z = b * w + a; if (state[z]) continue; state[z] = walk((a + 0.5) * C, (b + 0.5) * C) ? 1 : 2; if (state[z] === 1) todo.push(z); } }
+  // on foot: from the main road over roads, bridges and dry open ground, in squares of 1 foot, for a person who is 2 feet wide. Houses and walls stop them, and a road leads through a wall
+  const w = Math.ceil(W), h = Math.ceil(H), shut = new Uint8Array(w * h), SIDE = 0.9, onFoot = (box: [number, number, number, number], f: (x: number, y: number) => boolean) => { for (let j = Math.max(0, Math.floor(box[1])); j < Math.min(h, Math.ceil(box[3])); j++) for (let i = Math.max(0, Math.floor(box[0])); i < Math.min(w, Math.ceil(box[2])); i++) if (!shut[j * w + i] && f(i + 0.5, j + 0.5)) shut[j * w + i] = 1; };
+  if (doc.waters.length) onFoot([0, 0, W, H], (x, y) => scene.depth(x, y) > 0 && !scene.onRoad(x, y));
+  for (const l of doc.walls) { const half = WALLS[l.kind].width / 2 + SIDE; for (let k = 1; k < l.line.length; k++) { const [[ax, ay], [bx, by]] = [l.line[k - 1], l.line[k]]; onFoot([Math.min(ax, bx) - half, Math.min(ay, by) - half, Math.max(ax, bx) + half, Math.max(ay, by) + half], (x, y) => segDist(x, y, ax, ay, bx, by) < half && scene.roadDist(x, y) >= 3); } }
+  for (const b of doc.buildings) { const r = Math.hypot(b.length, b.depth) / 2 + 2; onFoot([b.x - r, b.y - r, b.x + r, b.y + r], (x, y) => inRect(b, x, y, SIDE)); }
+  const reached = flood(shut, w, h, roads.byId.get(doc.roads[0].id)!.line.filter((p) => onMap(p, -8)).slice(0, 1));
   for (const b of scene.buildings) {
-    const i = Math.floor(b.door.outX / C), j = Math.floor(b.door.outY / C); let ok = false; for (let a = -1; a <= 1; a++) for (let c = -1; c <= 1; c++) if (state[(j + c) * w + i + a] === 1) ok = true;
+    const i = Math.floor(b.door.outX), j = Math.floor(b.door.outY); let ok = false; for (let a = -2; a <= 2; a++) for (let c = -2; c <= 2; c++) if (i + a >= 0 && i + a < w && reached[(j + c) * w + i + a]) ok = true;
     if (!ok) say("every building is reached from the main road", b.id);
 const far = Math.min(...roads.roads.map((r) => nearest(r.line, b.door.outX, b.door.outY).d - r.hw), ...scene.squares.map((q) => near(q.area, b.door.outX, b.door.outY)));
     const yard = ["barn", "shed", "granary"].includes(b.kind) && scene.buildings.some((o) => o.use === "house" && Math.hypot(o.x - b.x, o.y - b.y) < 70); // a barn stands in its farm's yard
     if (far > 80 && !yard && !["tower", "ruin"].includes(b.kind)) say("every building stands near a road", b.id);
   }
 
+  // ---- no road lies hidden under another ----
+  for (const a of roads.roads) for (const b of roads.roads) {
+    if (a === b) continue;
+    let run = 0, most = 0; for (let i = 0; i < a.line.length; i += 2) { const [x, y] = a.line[i], under = x > b.box[0] - b.hw && x < b.box[2] + b.hw && y > b.box[1] - b.hw && y < b.box[3] + b.hw && nearest(b.line, x, y).d < b.hw; run = under ? run + 4 : 0; most = Math.max(most, run); }
+    if (most > 60) say("no road lies under another", `${a.id} runs inside ${b.id} for ${most} feet`);
+  }
+  // ---- two bridges over the river do not stand side by side ----
+  const spans = scene.crossings.filter((c) => c.kind !== "landing" && c.water > 18);
+  spans.forEach((a, i) => { for (const b of spans.slice(i + 1)) { const d = Math.hypot(a.x - b.x, a.y - b.y); if (d < 150 && !a.line.some(([x, y]) => nearest(b.line, x, y).d < b.hw)) say("bridges stand well apart", `${a.road} and ${b.road} are ${Math.round(d)} feet apart`); } });
+
+  // ---- a wall is whole, and goes round the town ----
+  for (const l of doc.walls) {
+    const [a, z] = [l.line[0], l.line[l.line.length - 1]];
+    if (Math.hypot(a[0] - z[0], a[1] - z[1]) > 2 && ![a, z].every(([x, y]) => scene.depth(x, y) > -4)) say("a wall closes on itself or ends at the water", l.id);
+  }
+  if (doc.walls.length) {
+    // whoever comes over land from the edge of the map, and may use neither a gate nor a bridge, gets to few of the homes. A wall with a gap lets them in everywhere
+    shut.fill(0); if (doc.waters.length) onFoot([0, 0, W, H], (x, y) => scene.depth(x, y) > 0);
+    for (const l of doc.walls) for (let k = 1; k < l.line.length; k++) { const [[ax, ay], [bx, by]] = [l.line[k - 1], l.line[k]]; onFoot([Math.min(ax, bx) - 4, Math.min(ay, by) - 4, Math.max(ax, bx) + 4, Math.max(ay, by) + 4], (x, y) => segDist(x, y, ax, ay, bx, by) < 4); }
+    const homes = doc.buildings.filter((b) => LIVED_IN.has(b.kind)), rim: Point[] = []; for (let x = 0; x < w; x++) rim.push([x, 0], [x, h - 1]); for (let y = 0; y < h; y++) rim.push([0, y], [w - 1, y]);
+    const outside = flood(shut, w, h, rim), held = homes.filter((b) => !outside[Math.floor(b.y) * w + Math.floor(b.x)]).length;
+    if (held < homes.length * HELD) say("a wall holds most homes", `${held} of ${homes.length}`);
+  }
+
+  // ---- things that stand beside a road stand beside it, and no boat lies on another ----
+  for (const o of doc.objects) if (BESIDE.has(o.kind) && scene.roadDist(o.x, o.y) < 1) say("stones and signposts stand beside the road", `${o.id} (${o.kind})`);
+  const boats = doc.objects.filter((o) => BOATS.has(o.kind)).map((o) => ({ ...o, length: OBJECTS[o.kind].length * o.scale, depth: OBJECTS[o.kind].depth * o.scale }));
+  boats.forEach((a, i) => { for (const b of boats.slice(i + 1)) if (rectsOverlap(a, b)) say("no boat lies on another", `${a.id} and ${b.id}`); });
+
   // ---- names ----
+  const called = (text: RegExp) => doc.names.filter((n) => text.test(n.text)), mill = doc.buildings.some((b) => b.kind === "mill"), quay = called(/ Quay$/).map((n) => scene.squares.find((f) => f.id === n.of)).find((f) => f), alike = doc.names.find((n) => /(\w{4,}) \1$/i.test(n.text));
+  if (called(/^Mill Lane$/).length && !mill) say("names fit what they name", "Mill Lane in a town without a mill");
+  if (alike) say("names fit what they name", alike.text);
+  for (const n of called(/^The Warehouse$/)) { const b = doc.buildings.find((o) => o.id === n.of); if (!b || !quay || near(quay.area, b.x, b.y) > 60) say("names fit what they name", "The Warehouse is not at the quay"); }
   const texts = doc.names.map((n) => n.text); if (new Set(texts).size !== texts.length) say("no name comes twice", texts.filter((t, i) => texts.indexOf(t) !== i).join(", "));
   if (!doc.name) say("the town has a name", "none");
   return { doc, scene, problems };
 }
 function inside(p: Point[], x: number, y: number) { let r = false; for (let i = 0, j = p.length - 1; i < p.length; j = i++) if (p[i][1] > y !== p[j][1] > y && x < ((p[j][0] - p[i][0]) * (y - p[i][1])) / (p[j][1] - p[i][1]) + p[i][0]) r = !r; return r; }
+/** Every square that can be walked to from these places, step by step, over squares that are not shut. */
+function flood(shut: Uint8Array, w: number, h: number, from: Point[]): Uint8Array {
+  const seen = new Uint8Array(w * h), todo: number[] = []; for (const [x, y] of from) { const k = Math.floor(y) * w + Math.floor(x); if (!shut[k] && !seen[k]) { seen[k] = 1; todo.push(k); } }
+  while (todo.length) { const k = todo.pop()!, i = k % w; for (const z of [i ? k - 1 : -1, i < w - 1 ? k + 1 : -1, k - w, k + w]) if (z >= 0 && z < w * h && !seen[z] && !shut[z]) { seen[z] = 1; todo.push(z); } }
+  return seen;
+}
 const near = (area: Point[], x: number, y: number) => nearest(area.concat([area[0]]), x, y).d;

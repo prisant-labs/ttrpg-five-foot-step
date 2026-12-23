@@ -1,19 +1,20 @@
 // The roads of a new town. First the road that the town's reason needs, then the green or the square, then the lanes to the places round about,
 // and last the lanes and streets that cut the ground near the middle into blocks that houses can stand round.
 import { sin, cos, hypot } from '../core/exact'
-import { stream, nearest, pointAt, lineLength, roundLine, evenly, tidyPoint, rad, clamp, noise2, polyCentroid, polyArea as areaOf, simplify, inPoly } from '../core/geometry'
+import { stream, nearest, pointAt, lineLength, boundsOf, roundLine, evenly, tidyPoint, rad, clamp, noise2, polyCentroid, polyArea as areaOf, simplify, inPoly } from '../core/geometry'
 import type { Stream } from '../core/geometry'
 import type { CrossingChoice, Point, Road, RoadKind, Shape } from '../core/types'
 import { toEdge } from './land'
 import type { Land } from './land'
 import { ease, indexed, joinTo, makeRouter, nearestIn } from './route'
 import type { Indexed } from './route'
-import { OPEN, ROAD } from './ground'
+import { BUILT, FIELD, KEPT, OPEN, ROAD, WALL } from './ground'
 import type { Ground } from './ground'
 import type { TownChoices } from './options'
 
 type Role = 'main' | 'street' | 'lane' | 'green' | 'quay' | 'farm' | 'mill' | 'mine' | 'hill' | 'bridge' | 'far'
-export interface Way { road: Road; role: Role; line: Point[]; hw: number; index: Indexed }
+/** `late`: laid for more farmland, when the rest of the town stood already. */
+export interface Way { road: Road; role: Role; line: Point[]; hw: number; index: Indexed; late?: boolean }
 interface Place { x: number; y: number; angle: number; nx: number; ny: number }
 /** An open space that houses face: a square or a green. */
 interface OpenSpace { shape: Shape; ring: Point[]; paved: boolean }
@@ -24,10 +25,13 @@ export interface Streets {
   /** How far the crowded part of the town reaches. */
   radius: number
   mill: (Place & { wheel: boolean; on: number }) | null
-  mine: Point | null
+  /** `plan`: a round pit, a long cutting, or two pits side by side. `lie` is the way that the long side runs. */
+  mine: { at: Point; plan: 'round' | 'long' | 'two'; lie: number } | null
   hill: Point | null
   /** Where the main road leaves the map, for signposts. */
   gates: Point[]
+  /** Lays up to `count` farm lanes more, over ground that nothing uses yet. Nothing that is there already moves for them. */
+  spread(count: number): void
 }
 
 const RADIUS = { hamlet: 135, village: 215, town: 300 }
@@ -39,15 +43,37 @@ const gapTo = (a: Point, b: Point) => Math.sqrt((a[0] - b[0]) ** 2 + (a[1] - b[1
 export function layStreets(seed: string, c: TownChoices, land: Land, ground: Ground): Streets | null {
   const { size, centre: C } = land, [W, H] = size, q = stream(seed + '/roads'), planned = c.layout === 'planned', router = makeRouter(land, seed, planned ? .25 : 1.15), radius = RADIUS[c.size]
   const ways: Way[] = [], gates: Point[] = [], pick = <T>(byHamlet: T, byVillage: T, byTown: T) => c.size === 'hamlet' ? byHamlet : c.size === 'village' ? byVillage : byTown
-  const lay = (role: Role, kind: RoadKind, width: number, by: Point[], crossing?: CrossingChoice): Way | null => {
-    const tidy = by.map(tidyPoint).filter((p, i, l) => !i || gapTo(p, l[i - 1]) > 1); if (tidy.length < 2 || lineLength(tidy) < 14) return null
+  const lay = (role: Role, kind: RoadKind, width: number, by: Point[], crossing?: CrossingChoice, hold?: Point): Way | null => {
+    const own = role === 'main' || role === 'green' ? by : unstack(by, width / 2, hold); if (!own) return null
+    const tidy = own.map(tidyPoint).filter((p, i, l) => !i || gapTo(p, l[i - 1]) > 1); if (tidy.length < 2 || lineLength(tidy) < 14) return null
     const line = roundLine(tidy, 4)
     // a road meets water at a bridge or a ford that goes from bank to bank, or not at all
     let start = -1; for (let i = 0; i <= line.length; i++) {
       const wet = i < line.length && !land.dry(...line[i], width / 2 + 1); if (wet && start < 0) start = i; if (wet || start < 0) continue
       const [x, y] = line[(start + i - 1) >> 1]; if (start === 0 || i === line.length || (!crossing && !(land.brook && nearest(land.brook.line, x, y).d < land.brook.hw + 3))) return null; start = -1
     }
+    // nor does it only clip the tip of a brook, where there is nothing to bridge
+    if (land.brook) { let run = 0; for (const [x, y] of evenly(line, 2).concat([line[0]])) { if (land.water.depth(x, y) > 0) { run++; continue } if (run > 0 && run < 4) return null; run = 0 } }
     const way: Way = { road: { id: '', kind, line: tidy, width, ...(crossing ? { crossing } : {}) }, role, line, hw: width / 2, index: indexed(line) }; ways.push(way); router.add(way.line, way.hw); ground.markLine(way.line, way.hw + 3, ROAD); return way
+  }
+  /** A new road that runs along inside an older one, or half over its edge, is cut there, and ends on it. Of the two ends that are left the one with `hold` in it stays, or the longer one.
+   *  Otherwise the game master who deletes the one road would find the other lying under it. */
+  const unstack = (by: Point[], half: number, hold?: Point): Point[] | null => {
+    let own = by
+    for (let pass = 0; pass < 5; pass++) {
+      const l = roundLine(own, 4), box = boundsOf(l); let worst = null as { w: Way; from: number; to: number } | null
+      for (const w of ways) {
+        const b = boundsOf(w.line), by = w.hw + half; if (b[0] > box[2] + by || b[2] < box[0] - by || b[1] > box[3] + by || b[3] < box[1] - by) continue
+        let from = -1; for (let i = 0; i <= l.length; i++) { const on = i < l.length && nearestIn(w.index, l[i][0], l[i][1], w.hw + half * .75) !== null; if (on && from < 0) from = i; if (on || from < 0) continue; if (i - from > (worst ? worst.to - worst.from : 0)) worst = { w, from, to: i - 1 }; from = -1 }
+      }
+      if (!worst || lineLength(l.slice(worst.from, worst.to + 1)) < 36) return own
+      const { w, from, to } = worst, head = lineLength(l.slice(0, from + 1)), tail = lineLength(l.slice(to)), first = hold && Math.max(head, tail) > 24 ? (nearest(l, ...hold).s <= head && head > 24) || tail <= 24 : head >= tail; if ((first ? head : tail) <= 24) return null
+      // the end runs on a little way as it goes over to the middle of the other road, as a real turning does
+      const ahead = first ? 1 : -1, last = first ? from : to, on = nearest(w.line, ...l[last]), further = nearest(w.line, ...l[clamp(last + ahead * 3, 0, l.length - 1)]).s, to2 = pointAt(w.line, clamp(on.s + Math.sign(further - on.s) * w.hw * .7, 0, lineLength(w.line))), end: Point = [to2.x, to2.y], cut = first ? head : head + lineLength(l.slice(from, to + 1))
+      const kept = own.filter((p) => { const s = nearest(l, ...p).s; return first ? s < cut - 14 : s > cut + 14 }), near = pointAt(l, first ? Math.max(0, cut - 12) : cut + 12); if (first) kept.push([near.x, near.y], end); else kept.unshift(end, [near.x, near.y])
+      own = kept
+    }
+    return null
   }
   const onWays = (p: Point, not?: Way) => { let best = null as { w: Way; d: number; x: number; y: number; s: number } | null; for (const w of ways) if (w !== not) { const n = nearestIn(w.index, p[0], p[1], best ? best.d : Infinity); if (n) best = { w, d: n.d, x: n.x, y: n.y, s: n.s } } return best! }
   /** The edge of the map in a direction from a place, on dry ground, turning a little at a time until there is some. */
@@ -142,52 +168,68 @@ export function layStreets(seed: string, c: TownChoices, land: Land, ground: Gro
       if (pts.length > 3 && !out.some((p) => !land.dry(...p, 6))) {
         const shape: Shape = { type: 'poly', points: pts }; quay = { shape, ring: pts, paved: true, bank: smooth, out }
         const m = out[out.length >> 1], o = smooth[out.length >> 1], l = gapTo(m, o), back = go(m, [(m[0] - o[0]) / l, (m[1] - o[1]) / l], 14)
-        const path = router.find(back, C, { join: true }); if (path) { const e = ease([go(m, [(o[0] - m[0]) / l, (o[1] - m[1]) / l], 12), ...path], 4), n2 = onWays(e[e.length - 1]); if (n2.d > 14 || lineLength(e) > 24) lay('quay', pick('lane', 'street', 'street'), pick(9, 11, 13), joinTo(e, n2.w.line)) }
+        const path = router.find(back, C, { join: true }); if (path) { const e = ease([go(m, [(o[0] - m[0]) / l, (o[1] - m[1]) / l], 12), ...path], 4), n2 = onWays(e[e.length - 1]); if (n2.d > 14 || lineLength(e) > 24) lay('quay', pick('lane', 'street', 'street'), pick(9, 11, 13), joinTo(e, n2.w.line), undefined, e[0]) }
         ground.markArea(quay.ring, OPEN)
       }
     }
   }
 
   // ---- the places round about that need a road ---------------------------------------------------------------------------
-  const reach = (role: Role, kind: RoadKind, width: number, from: Point, lead: Point[] = [], more: { crossing?: CrossingChoice; kink?: number } = {}): Way | null => {
+  const reach = (role: Role, kind: RoadKind, width: number, from: Point, lead: Point[] = [], more: { crossing?: CrossingChoice; hold?: Point; fits?: (line: Point[]) => boolean } = {}): Way | null => {
     const path = router.find(from, C, { join: true }); if (!path) return null
     const line = ease([...lead, ...path], planned ? 5 : 6), end = onWays(line[line.length - 1]); if (end.d > 40) return null
-    return lay(role, kind, width, joinTo(line, end.w.line), more.crossing)
+    const whole = joinTo(line, end.w.line); if (more.fits && !more.fits(whole)) return null
+    return lay(role, kind, width, whole, more.crossing, more.hold ?? line[0])
   }
   const siteFree = (x: number, y: number) => { const n = onWays([x, y]); if (n.d < n.w.hw + 27) return false; for (let i = -24; i <= 24; i += 8) for (let j = -24; j <= 24; j += 8) if (ground.at(x + i, y + j) & OPEN) return false; return true }
-  let mill = millSite(q, c, land, radius, siteFree); let hill: Point | null = null, mine: Point | null = null
+  let mill = millSite(q, c, land, radius, siteFree); let hill: Point | null = null, mine: Streets['mine'] = null
   if (mill) { const front: Point = [mill.x + mill.nx * 27, mill.y + mill.ny * 27], end = onWays(front); if (end.d > 20 && !reach('mill', 'lane', 8, front, [go(front, [mill.nx, mill.ny], 0)])) mill = null }
   if (c.reason === 'mill' && !mill) return null
   // the streets that come later go round the mill
   const pastMill = (x: number, y: number, by = 30) => !mill || hypot(x - mill.x, y - mill.y) > by; if (mill) router.close((x, y) => !pastMill(x, y, 26))
   const high = (lo: number, hi: number, avoid: Point[]) => { let best = null as Point | null, bv = -1; for (let k = 0; k < 160; k++) { const x = q.range(90, W - 90), y = q.range(90, H - 90), d = gapTo([x, y], C); if (d < lo || d > hi || !land.dry(x, y, 21) || land.barred(x, y) || avoid.some((p) => gapTo(p, [x, y]) < 190) || onWays([x, y]).d < 60) continue; const v = land.height(x, y); if (v > bv) { bv = v; best = [x, y] } } return best }
-  if (c.reason === 'mine') { mine = high(radius + 70, radius + 330, []); if (!mine || !reach('mine', 'lane', 11, mine)) return null }
-  if (q() < pick(.35, .55, .75)) { hill = high(radius + 60, radius + 420, mine ? [mine] : []); if (hill && !reach('hill', 'path', 5, hill)) hill = null }
+  if (c.reason === 'mine') { const at = high(radius + 70, radius + 330, []), way = at && reach('mine', 'lane', 11, at); if (!at || !way) return null; const plan = q.pick(['round', 'long', 'two'] as const), roomy = Array.from({ length: 12 }, (_, i) => go(at, turnBy([1, 0], i * 30), 56)).every((p) => land.dry(...p, 6)); mine = { at, plan: roomy ? plan : 'round', lie: pointAt(way.line, 30).angle + 90 } }
 
   // a second way over the river, for the fields on the other bank
   const far: Point = [-inland[0], -inland[1]]
   if (land.river && (!bridged || (c.size === 'town' && q() < .75))) {
-    const r = land.river, long = lineLength(r.line), s = clamp(near.s + (bridged ? q.range(230, 330) : q.range(0, 90)) * (q() < .5 ? 1 : -1), 90, long - 90), p = pointAt(r.line, s)
-    if (p.x > 90 && p.y > 90 && p.x < W - 90 && p.y < H - 90) {
-      const deck = over(s, C), g = gateFrom(deck[4], far, 40), out = g && router.find(g.at, deck[4])
-      if (out) { const w = reach('bridge', 'lane', 10, deck[0], [beyond(g!), ...out.slice(0, -1), ...deck.slice(1).reverse()], { crossing: r.hw < 19 && q() < .45 ? 'ford' : 'bridge' }); if (w) gates.push(g!.at) }
+    const r = land.river, long = lineLength(r.line), s = clamp(near.s + (bridged ? q.range(230, 330) : q.range(0, 90)) * (q() < .5 ? 1 : -1), 90, long - 90), p = pointAt(r.line, s), first = pointAt(r.line, near.s)
+    // never two bridges side by side
+    if (p.x > 90 && p.y > 90 && p.x < W - 90 && p.y < H - 90 && (!bridged || gapTo([p.x, p.y], [first.x, first.y]) > 200)) {
+      // on the far bank it runs to the edge of the map, or to the first road that it comes to
+      const deck = over(s, C), g = gateFrom(deck[4], far, 40), out = g && router.find(deck[4], g.at, { join: true })
+      if (out) { const e = out[out.length - 1], met = gapTo(e, g!.at) > 1 && onWays(e), w = reach('bridge', 'lane', 10, deck[0], [...(met ? joinTo(out, met.w.line) : [...out, beyond(g!)]).slice(1).reverse(), ...deck.slice(1).reverse()], { crossing: r.hw < 19 && q() < .45 ? 'ford' : 'bridge', hold: [p.x, p.y] }); if (w && !met) gates.push(g!.at) }
     }
   }
   // roads and farm lanes into the widest open gaps between the ways that leave the town
-  for (let i = 0, n = pick(2, 4, 6) + Math.round(Math.max(0, c.farmland - 45) / 22); i < n; i++) {
+  const outward = (q: Stream, i: number, fits?: (line: Point[]) => boolean): boolean => {
     const R = radius + 90, hit: number[] = []; for (let t = 0; t < 360; t += 6) { const p = go(C, turnBy([1, 0], t), R); if (p[0] < 20 || p[1] < 20 || p[0] > W - 20 || p[1] > H - 20 || !land.dry(...p, 20) || onWays(p).d < 26) hit.push(t) }
     let best = -1, wide = 0; if (!hit.length) { best = q() * 360; wide = 360 } hit.forEach((t, k) => { const next = k + 1 < hit.length ? hit[k + 1] : hit[0] + 360, g = next - t; if (g > wide) { wide = g; best = t + g * q.range(.36, .64) } })
-    if (wide < 34) break
-    const d = turnBy([1, 0], best), through = i === 0 && c.size === 'town' || q() < .3
-    if (through) { const g = gateFrom(go(C, d, 60), d, 12); if (g) { const w = reach('far', i === 0 && c.size === 'town' ? 'highway' : 'lane', i === 0 && c.size === 'town' ? 20 : 10, g.at, [beyond(g)], { crossing: 'bridge' }); if (w) { gates.push(g.at); continue } } }
+    if (wide < 34) return false
+    const d = turnBy([1, 0], best), through = i === 0 && c.size === 'town' || q() < .3, was = ways.length
+    if (through) { const g = gateFrom(go(C, d, 60), d, 12); if (g) { const w = reach('far', i === 0 && c.size === 'town' ? 'highway' : 'lane', i === 0 && c.size === 'town' ? 20 : 10, g.at, [beyond(g)], { crossing: 'bridge', hold: g.at, fits }); if (w) { gates.push(g.at); return true } } }
     let end: Point | null = null; for (let s = radius + q.range(120, 260); s > radius * .7 && !end; s -= 24) { const p = go(C, d, s); if (p[0] > 60 && p[1] > 60 && p[0] < W - 60 && p[1] < H - 60 && land.dry(...p, 21) && !land.barred(...p) && onWays(p).d > 55) end = p }
-    if (end) reach('farm', 'lane', 8, end)
+    if (end) reach('farm', 'lane', 8, end, [], { fits })
+    return fits === undefined || ways.length > was
   }
+  for (let i = 0; i < pick(2, 4, 6) && outward(q, i); i++);
+  // a footpath to the high ground comes after them, so that no lane ends on it
+  if (q() < pick(.35, .55, .75)) { hill = high(radius + 60, radius + 420, mine ? [mine.at] : []); if (hill && !reach('hill', 'path', 5, hill)) hill = null }
 
   // ---- blocks near the middle ---------------------------------------------------------------------------------------------
   if (planned) grid()
   blocks()
-  return { ways, middle, quay, radius, mill, mine, hill, gates }
+  return { ways, middle, quay, radius, mill, mine, hill, gates, spread }
+
+  /** The farm lanes that much farmland needs. The town stands by now, so they keep to open ground, and each has a stream of its own: more farmland adds lanes and changes none. */
+  function spread(count: number) {
+    if (count <= 0) return
+    const taken = BUILT | KEPT | WALL | OPEN | FIELD; router.close((x, y) => !ground.free(x, y, 10, taken))
+    const ends = ways.flatMap((w) => [w.line[0], w.line[w.line.length - 1]])
+    // it joins a road along its side. At the very end of one the two would be rounded into one line, and that would move the older road
+    const fits = (line: Point[]) => { const e = line[line.length - 1]; return onWays(e).w.role !== 'hill' && ends.every((z) => gapTo(z, e) > 40) && evenly(line, 5).every((p) => ground.free(...p, 6, BUILT | KEPT | WALL | FIELD)) }
+    for (let i = 0, made = 0; i < count * 4 && made < count; i++) { const was = ways.length; if (outward(stream(`${seed}/more lanes/${i}`), i + 1, fits)) { made++; for (const w of ways.slice(was)) w.late = true } }
+  }
 
   /** Straight streets beside and across the main road. */
   function grid() {

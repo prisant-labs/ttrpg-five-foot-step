@@ -59,6 +59,7 @@ export function makeRouter(land: Land, seed: string, wander: number): Router {
     if (g[t] === Infinity) return null
     const cells: number[] = []; for (let k = t; k >= 0; k = back[k]) cells.push(k); cells.reverse()
     if (join) { const i = cells.findIndex((k) => road[k] === 2); if (i >= 0) cells.length = i + 1 }
+    if (join && cells.length < 2) return null      // it stands on a road already
     const out = cells.map(mid); out[0] = from; if (!join || road[cells[cells.length - 1]] !== 2) out[out.length - 1] = to
     return out.length < 2 ? [from, to] : out
   }

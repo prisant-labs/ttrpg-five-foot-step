@@ -14,7 +14,7 @@ export const smoothstep = (a: number, b: number, v: number) => { const t = clamp
 export const angleDiff = (a: number, b: number) => ((a - b + 540) % 360) - 180
 
 // ---- the seeded stream -------------------------------------------------------------------------------------------
-export const hash = (s: unknown) => { let h = 2166136261; for (const c of String(s)) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return h >>> 0 }
+export const hash = (s: unknown) => { let h = 2166136261; for (const c of String(s)) h = Math.imul(h ^ c.codePointAt(0)!, 16777619); return h >>> 0 }
 /**
  * stream(seed) -> r. r() is a number in [0,1). The same seed always gives the same numbers.
  * r.range(a,b) a float, r.int(a,b) an integer a..b inclusive, r.pick(list), r.chance(p), r.gauss() roughly -1..1 bell.
@@ -172,7 +172,8 @@ export function rectHitsLine(b: Sized, line: Point[], halfWidth: number, grow = 
 // ---- added for the town editor -----------------------------------------------------------------------------------
 /** Runs a job that works in small steps to its end, and gives its result. The renderer runs the same jobs a few milliseconds at a time. */
 export function drain<T>(steps: Steps<T>): T { for (;;) { const s = steps.next(); if (s.done) return s.value } }
-export const round1 = (v: number) => Math.round(v * 10) / 10
+/** To a tenth. (The + 0 turns a minus zero into a plain one, as a saved file has it.) */
+export const round1 = (v: number) => Math.round(v * 10) / 10 + 0
 export const round2 = (v: number) => Math.round(v * 100) / 100
 export const tidyPoint = (p: readonly number[]): Point => [round1(p[0]), round1(p[1])]
 /** An angle in -180..180, to a tenth of a degree. */

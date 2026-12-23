@@ -8,14 +8,15 @@ import type { Land } from './land'
 import { ANY, BUILT, FIELD, KEPT, OPEN, ROAD, WALL, WATER, WOOD } from './ground'
 import type { Ground } from './ground'
 import type { Streets } from './streets'
-import type { Plots } from './plots'
+import type { Built, Plots } from './plots'
 import type { TownChoices } from './options'
 
 export interface Farmland { fields: Omit<Field, 'id'>[]; gardens: { x: number; y: number; angle: number; length: number; depth: number }[]; orchards: Point[][]; pastures: Point[][] }
 
-export function layGardens(seed: string, c: TownChoices, ground: Ground, plots: Plots, net: RoadNet): Farmland {
-  const q = stream(seed + '/gardens'), out: Farmland = { fields: [], gardens: [], orchards: [], pastures: [] }, edge: FieldEdge = q.pick(['fence', 'fence', 'hedge'] as FieldEdge[])
-  for (const o of plots.built) {
+/** Gardens for these buildings. `out` holds the farmland so far. */
+export function layGardens(seed: string, ground: Ground, plots: Plots, some: Built[], net: RoadNet, out: Farmland = { fields: [], gardens: [], orchards: [], pastures: [] }): Farmland {
+  const q = stream(seed + '/gardens'), edge: FieldEdge = q.pick(['fence', 'fence', 'hedge'] as FieldEdge[])
+  for (const o of some) {
     if (!['home', 'farmhouse', 'inn', 'tavern'].includes(o.purpose) || q() > .86) continue
     const { b, back } = o, gable = b.door === 'e', into = gable ? b.length : b.depth, wide = gable ? b.depth : b.length, angle = tidyAngle(gable ? b.angle - 90 : b.angle), a: Point = [cos(rad(angle)), sin(rad(angle))], first = q() < .5 ? 1 : -1, w = wide + q.range(-3, 4), long = q.range(26, 46)
     // behind the house, as deep as there is room for, and beside it if there is none

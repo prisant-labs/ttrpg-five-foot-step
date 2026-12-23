@@ -32,7 +32,9 @@ export function makeWall(seed: string, c: TownChoices, land: Land, streets: Stre
       // from bank to bank: the longest dry stretch, carried on into the water at both ends
       let top = 0, at = -1; for (let i = 0; i < N; i++) { if (wet[i] || !wet[(i + N - 1) % N]) continue; let k = 0; while (k < N && !wet[(i + k) % N]) k++; if (k > top) { top = k; at = i } }
       if (top < 20) continue
-      line = simplify(Array.from({ length: top + 4 }, (_, k) => whole[(at + N - 2 + k) % N]), 9)
+      // up to three steps out, but never over a narrow water and up on the other bank
+      const out = (from: number, by: number) => { let k = 0; while (k < 3 && wet[(from + by * (k + 1) + N * 2) % N]) k++; return k }, a = out(at, -1), z = out(at + top - 1, 1)
+      line = simplify(Array.from({ length: top + a + z }, (_, k) => whole[(at + N - a + k) % N]), 9)
     }
     line = line.map(tidyPoint)
     // a wall that a road runs along would be one long gap, so of the sizes the one with the least of that is taken

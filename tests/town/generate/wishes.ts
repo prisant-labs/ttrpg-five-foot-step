@@ -1,6 +1,10 @@
 import { LAYOUTS, REASONS, SIZES, WALL_CHOICES, WATER_CHOICES } from "../../../src/town/generate";
 import type { SizeId, TownChoices, TownWishes } from "../../../src/town/generate";
 import type { TownDocument } from "../../../src/town/core";
+import { LIVED_IN } from "./rules";
+
+/** The fewest buildings that people live in, for a place to be the size that it was asked to be. */
+const HOMES: Record<SizeId, number> = { hamlet: 10, village: 30, town: 70 };
 
 /** Every way to fill in the choices: 3 sizes, 5 reasons, 4 waters, with and without a wall, old or planned. */
 export const EVERY: TownWishes[] = SIZES.flatMap((s) => REASONS.flatMap((r) => WATER_CHOICES.flatMap((w) => WALL_CHOICES.flatMap((k) => LAYOUTS.map((l) => ({ size: s.id, reason: r.id, water: w.id, walls: k.id, layout: l.id }))))));
@@ -24,6 +28,7 @@ export function missing(town: TownDocument, c: TownChoices): string[] {
   need(town.walls.length === (c.walls === "walls" ? 1 : 0), c.walls === "walls" ? "wall" : "reason for the wall");
   if (c.water !== "dry") need(water({ river: "river", coast: "sea", pond: "pond" }[c.water]), c.water);
   else need(town.waters.length === 0, "dry land");
+  const homes = town.buildings.filter((b) => LIVED_IN.has(b.kind)).length; if (homes < HOMES[c.size]) out.push(`a ${c.size} has only ${homes} homes`);
   if (c.size !== "hamlet") need(kinds.has("inn") && kinds.has("temple"), "inn and temple");
   return out;
 }
