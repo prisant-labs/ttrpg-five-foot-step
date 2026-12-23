@@ -62,6 +62,24 @@ export function toast(text: string, least = 2600): void { const t = $('toast'); 
 /** Takes a message away before its time, unless another one stands there already. */
 export function untoast(text: string): void { const t = $('toast'); if (t.textContent === text) t.hidden = true }
 
+// ---- the second click of a double click ----------------------------------------------------------------------------------
+// The first click on a town closes the window, and the second one would then land on what lay behind it: with the Erase tool it would delete a part of the
+// town. So a press is dropped when it follows a click that opened or closed a dialog, or closed a menu, at once and in the same spot. A click in another
+// place always counts. Each dropped press begins the time anew, for a hand that clicks five times.
+const AT_ONCE = 700, SPOT = 24, FINGER = 40      // milliseconds since the last click, and pixels from it
+/** Counts the dialogs that opened or closed and the menus that closed. */
+let turns = 0, dropping = false, last = { at: -Infinity, x: 0, y: 0, turns: 0 }
+const drop = (e: Event) => { e.preventDefault(); e.stopImmediatePropagation() }
+// (the time is the browser's own for the event, because the page may stand still between the two clicks while a large town opens)
+addEventListener('pointerdown', (e) => {
+  dropping = (dropping || last.turns !== turns) && e.timeStamp - last.at < AT_ONCE && Math.hypot(e.clientX - last.x, e.clientY - last.y) < (e.pointerType === 'mouse' ? SPOT : FINGER)
+  last = { at: e.timeStamp, x: e.clientX, y: e.clientY, turns }; if (dropping) drop(e)
+}, true)
+addEventListener('pointerup', (e) => { last.at = e.timeStamp }, true)
+addEventListener('keydown', () => { last.at = -Infinity }, true)      // a key in between: the next click is meant
+// what the browser makes of a dropped press is dropped with it. A click with the count 0 came from the keyboard or from the page itself.
+for (const n of ['mousedown', 'click', 'dblclick'] as const) addEventListener(n, (e) => { if (dropping && e.detail) drop(e) }, true)
+
 // ---- one menu at a time ------------------------------------------------------------------------------------------------
 let menu: HTMLElement | null = null, menuOwner: HTMLElement | null = null
 export const menuOpen = () => !!menu
@@ -70,7 +88,7 @@ export function closeMenu({ back: home = true }: { back?: boolean } = {}): boole
   if (!menu) return false
   // (Safari takes the keyboard away from the menu when the mouse clicks in it, and gives it to nothing)
   const at = document.activeElement, had = home && (!at || at === document.body || menu.contains(at)), owner = menuOwner
-  menu.remove(); menu = null; owner?.setAttribute('aria-expanded', 'false'); menuOwner = null
+  menu.remove(); menu = null; turns++; owner?.setAttribute('aria-expanded', 'false'); menuOwner = null
   if (had) owner?.focus({ preventScroll: true })
   return true
 }
@@ -96,9 +114,9 @@ let back: HTMLElement | null = null, atEnd: (() => void) | null = null
 export function whenGone(fn: () => void): void { atEnd = fn }
 function gone() { const fn = atEnd; atEnd = null; fn?.() }
 export const modalOpen = () => !$('modalRoot').hidden
-export function closeModal(): boolean { const root = $('modalRoot'); if (root.hidden) return false; gone(); $('app').inert = false; root.hidden = true; root.replaceChildren(); back?.focus?.({ preventScroll: true }); back = null; return true }
+export function closeModal(): boolean { const root = $('modalRoot'); if (root.hidden) return false; turns++; gone(); $('app').inert = false; root.hidden = true; root.replaceChildren(); back?.focus?.({ preventScroll: true }); back = null; return true }
 export function openModal(title: string, ...kids: Kid[]): HTMLElement {
-  closeMenu(); gone(); const root = $('modalRoot'); if (root.hidden) back = document.activeElement as HTMLElement | null
+  closeMenu(); turns++; gone(); const root = $('modalRoot'); if (root.hidden) back = document.activeElement as HTMLElement | null
   const box = h('div', { class: 'modal', role: 'dialog', 'aria-modal': 'true', 'aria-label': title }, h('h1', { text: title }), ...kids)
   root.replaceChildren(box); root.hidden = false; $('app').inert = true;   // the page behind takes no keys and no clicks while the dialog is open
   (box.querySelector<HTMLElement>('.first, .foot .primary, button') ?? box).focus({ preventScroll: true }); return box
