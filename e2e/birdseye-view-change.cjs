@@ -111,7 +111,9 @@ const POLL = { timeout: 30000, polling: 50 }; // a frame whose frames are steppe
       for (const [name, ms, least, most, end] of [['B4 at eight frames a second the fade lasts at least two frames', 125, 250, 300, 500], ['B5 (guards the new fade; the old build has none) at sixty frames a second it stays short', 16, 90, 95, 451]]) {
         const u = await fresh(use, null, () => { window.__manual = true; }), n = await u.ready(await u.ownFrame('lift')); await n.evaluate((step) => __frames(90, step), ms); await u.leave(); await n.waitForFunction(() => Spike.lift.back, null, POLL);
         const fade = await n.evaluate(() => { const a = document.getElementById('gl').getAnimations()[0], q = a && a.effect.getTiming(); return q ? { lasts: Math.round(q.duration), ends: Math.round(q.delay + q.duration) } : null; });
-        check(name + ', and it ends before the editor takes the view away after 550 ms', !!fade && fade.lasts >= least && fade.lasts <= most && fade.ends <= end, fade); await u.ctx.close();
+        check(name + ', and it ends before the editor takes the view away after 550 ms', !!fade && fade.lasts >= least && fade.lasts <= most && fade.ends <= end, fade);
+        if (ms === 125) { const t = await n.evaluate(() => { __frames(1, 125); return Spike.lift.t; }); check('B6 at eight frames a second the first frame of the way back is more than half way, so the view is flat while it fades', t < 0.6, t); }
+        await u.ctx.close();
       }
     });
 
