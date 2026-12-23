@@ -662,7 +662,7 @@ const Raycaster: RaycasterSelf = (() => {
       c.fillStyle = "#3d4148"; for (let x = 4; x < T; x += 12) c.fillRect(x, 0, 4, T); for (let y = 6; y < T; y += 18) c.fillRect(0, y, T, 3); c.fillStyle = "#6d737c"; for (let x = 4; x < T; x += 12) c.fillRect(x, 0, 1, T);
       if (h) { // High: each bar is rounded (a shaded far edge), the cross bars are bevelled, the crossings are riveted, and the iron is pitted; the gaps stay clear
         c.save();
-        for (let x = 4; x < T; x += 12) { c.fillStyle = "rgba(0,0,0,.3)"; c.fillRect(x + 3.5, 0, 0.5, T); c.fillStyle = "rgba(255,255,255,.1)"; c.fillRect(x + 1, 0, 1, T); }
+        for (let x = 4; x < T; x += 12) { c.fillStyle = "rgba(0,0,0,.18)"; c.fillRect(x + 3, 0, 1, T); c.fillStyle = "rgba(255,255,255,.1)"; c.fillRect(x + 1, 0, 1, T); } // the shade is a whole unit wide: at half a unit it came and went on far gates (#180)
         for (let y = 6; y < T; y += 18) { hiBevel(c, 0, y, T, 3, 0.14, 0.28); for (let x = 4; x < T; x += 12) hiRivet(c, x + 2, y + 1.5); }
         for (let i = 0; i < 14; i++) { c.fillStyle = "rgba(0,0,0,.12)"; c.fillRect(q2(4 + ((h() * 5) | 0) * 12 + 0.5 + h() * 2.5), q2(h() * (T - 1)), 0.5, 0.5 + ((h() * 3) | 0) * 0.5); }
         c.restore();
@@ -715,21 +715,27 @@ const Raycaster: RaycasterSelf = (() => {
         }
         c.fillStyle = "rgba(0,0,0,.18)"; c.fillRect(0, 7, T, 1);
         for (let x = 6; x < T; x += 12) { c.fillStyle = "rgba(0,0,0,.3)"; c.fillRect(x, 0, 1.5, 7); c.fillStyle = "rgba(255,255,255,.2)"; c.fillRect(x - 1, 2, 1, 4); }
-        c.fillStyle = "rgba(255,255,255,.14)"; for (let x = 1; x < T; x += 4) c.fillRect(x, T - 5, 2, 0.5);
+        c.fillStyle = "rgba(255,255,255,.07)"; for (let x = 1; x < T; x += 4) c.fillRect(x, T - 5, 2, 1); // a whole unit high and faint: at half a unit the hem flickered as the player walked up to it (#180)
         c.restore();
       }
     }, 8, 42);
     s.edge[E_ARCH] = add((c, h) => { // a stone arch: the opening is clear to the floor
       wall2(c, h);
-      if (h) { // High: the arch is built of wedge stones and the jambs of courses; drawn before the cut, so the opening stays clear
-        c.save(); c.strokeStyle = "rgba(0,0,0,.22)"; c.lineWidth = 0.5;
+      if (h) { // High: a narrow stone frame round the opening, wedge stones in the arch and courses in the jambs. The joints run from the opening to the frame's outer edge and stop
+        // there: a line that ended in the open wall read as a crack (#180). Drawn before the cut, so the opening stays clear.
+        c.save();
+        const frame = (r: number, w: number, col: string) => { c.strokeStyle = col; c.lineWidth = w; c.beginPath(); c.moveTo(32 - r, T); c.lineTo(32 - r, 26); c.arc(32, 26, r, Math.PI, 0); c.lineTo(32 + r, T); c.stroke(); };
+        frame(23.75, 2.5, "rgba(255,255,255,.1)"); frame(25.5, 1, "rgba(0,0,0,.24)");
+        c.strokeStyle = "rgba(0,0,0,.24)"; c.lineWidth = 1;
         for (let k = 1; k < 10; k++) {
           if (k === 5) continue;
           const an = Math.PI * (1 + k / 10), cs = Math.cos(an), sn = Math.sin(an);
-          c.beginPath(); c.moveTo(32 + 21.5 * cs, 26 + 21.5 * sn); c.lineTo(32 + 29 * cs, 26 + 29 * sn); c.stroke();
+          c.beginPath(); c.moveTo(32 + 21.5 * cs, 26 + 21.5 * sn); c.lineTo(32 + 25 * cs, 26 + 25 * sn); c.stroke();
         }
-        c.fillStyle = "rgba(0,0,0,.2)";
-        for (let y = 33 + h() * 4; y < T; y += 9 + h() * 3) { c.fillRect(5, q2(y), 6, 0.5); c.fillRect(53, q2(y), 6, 0.5); }
+        // The courses fall on the wall's own rows of blocks. A wall with no rows (timber, rock, trees) has a course every 8 units.
+        const [kind, o] = GEN_OF[t3.wall.gen] || ["noise", {}], rows = kind === "blocks" ? o.rows || 4 : kind === "hall" ? 3 : 8;
+        c.fillStyle = "rgba(0,0,0,.24)";
+        for (let k = 1; k < rows; k++) { const y = q2(k * T / rows - 0.5); if (y > 27) { c.fillRect(7, y, 4, 1); c.fillRect(53, y, 4, 1); } }
         c.restore();
       }
       const arch = (c2: Ctx) => { c2.beginPath(); c2.moveTo(11, T); c2.lineTo(11, 26); c2.arc(32, 26, 21, Math.PI, 0); c2.lineTo(53, T); c2.closePath(); };
@@ -737,7 +743,6 @@ const Raycaster: RaycasterSelf = (() => {
       c.save(); arch(c); c.strokeStyle = "rgba(0,0,0,.5)"; c.lineWidth = 3; c.stroke(); c.restore();
       c.save(); c.beginPath(); c.arc(32, 26, 22.5, Math.PI * 1.05, Math.PI * 1.95); c.strokeStyle = "rgba(255,255,255,.18)"; c.lineWidth = 1; c.stroke(); c.restore();
       c.fillStyle = "rgba(0,0,0,.3)"; c.fillRect(31, 1, 2, 4); // the keystone's joint
-      if (h) { c.save(); c.beginPath(); c.arc(32, 26, 24.5, Math.PI * 1.05, Math.PI * 1.95); c.strokeStyle = "rgba(0,0,0,.14)"; c.lineWidth = 0.5; c.stroke(); c.restore(); } // a moulding under the arch
     }, 12, 43);
     s.edge[E_SLIT] = add((c, h) => { // a narrow slit: a thin see-through sliver
       wall2(c, h);
