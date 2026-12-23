@@ -81,7 +81,7 @@ jobs:
             echo
           } >> "$GITHUB_STEP_SUMMARY"
 
-  # Firefox and WebKit run the behaviour checks only, against the Vite build. WebKit is sharded like Chromium; Firefox stays one job.
+  # Firefox and WebKit run the behaviour checks only, against the Vite build. Both are sharded like Chromium. Firefox was one job until 2026-12-23, when its 35 scripts passed its 20 minute limit.
   other:
     name: e2e (${{ matrix.browser }}${{ matrix.shards > 1 && format(' {0}/{1}', matrix.shard, matrix.shards) || '' }})
     runs-on: ubuntu-latest
@@ -90,7 +90,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { browser: firefox, shard: 1, shards: 1, artifact: e2e-screenshots-firefox }
+          - { browser: firefox, shard: 1, shards: 2, artifact: e2e-out-firefox-1 }
+          - { browser: firefox, shard: 2, shards: 2, artifact: e2e-out-firefox-2 }
           - { browser: webkit, shard: 1, shards: 2, artifact: e2e-out-webkit-1 }
           - { browser: webkit, shard: 2, shards: 2, artifact: e2e-out-webkit-2 }
     env:

@@ -248,7 +248,7 @@ function switches(start) {
       const q = await dialog(page);
       report('7. New map asks first', isQuestion(q), q);
       await answer(page, 'New map anyway');
-      report('7. The picker does not promise to keep the map', /Save it first if you want to keep it/.test(await page.locator('.picker-warn').innerText()), await page.locator('.picker-warn').innerText());
+      report('7. The picker does not promise to keep the map', /Save it first if you want to keep\sit/.test(await page.locator('.picker-warn').innerText()), await page.locator('.picker-warn').innerText());
       await create(page, 'Second'); await drawRoom(page);
       report('7. After "New map anyway" the second map gets the autosave, as in 0.7.1', await saved(page) && (await slotName(page)) === 'Second', await slotName(page));
       // A reload, and a new map without Continue: nobody agreed to lose "Second".

@@ -67,7 +67,7 @@ async function main() {
     const fields = page.locator('.mat-level input');
     check('all levels ticked with mat sizes and counts, DM copy first', await fields.count() === 2 && await fields.nth(0).isChecked()
       && await fields.nth(1).isChecked() && !await page.locator('#mat-player').isChecked()
-      && (await page.locator('.mat-level small').allTextContents()).join('/') === '12 columns (A to L) by 10 rows · 1 page/10 columns (A to J) by 8 rows · 1 page'
+      && (await page.locator('.mat-level small').allTextContents()).join('/') === '12 columns (A to L) by 10 rows · 1\u00a0page/10 columns (A to J) by 8 rows · 1\u00a0page'
       && await page.locator('#mat-total').innerText() === '2 pages selected.');
     for (const w of [1280, 390]) {
       await page.setViewportSize({ width: w, height: 800 });
@@ -152,7 +152,7 @@ async function main() {
 
     await page.evaluate(() => Gridwalk.Editor.setMap(Gridwalk.Model.makeMap({width: 1, height: 1})));
     await open();
-    check('a single square has singular mat dimensions', await page.locator('.mat-level small').innerText() === '1 column (A) by 1 row · 1 page');
+    check('a single square has singular mat dimensions', await page.locator('.mat-level small').innerText() === '1 column (A) by 1 row · 1\u00a0page');
     const subtitle = await page.evaluate(() => {
       const proto = CanvasRenderingContext2D.prototype, original = proto.fillText, lines = [];
       try {

@@ -60,7 +60,7 @@ const save = (name, url) => fs.writeFileSync('e2e/out/' + name, Buffer.from(url.
   await openDialog();
   const empty = await G(() => ({ title: document.querySelector('.modal h1').textContent, text: document.querySelector('.modal p').textContent, print: document.getElementById('sb-print').disabled, png: document.getElementById('sb-png').disabled, rows: document.querySelectorAll('.modal input[type=number]').length, hint: document.querySelector('.modal p.hint').textContent }));
   check('no creature on the level: the dialog says so and Print and Save pages as PNG are disabled', empty.title === 'Print creature\u00a0standees' && /no creatures on this level/.test(empty.text) && empty.print && empty.png && empty.rows === 0, empty);
-  check('the actual-size line is there', empty.hint === 'Print at 100% (actual size). One square is one inch.', empty.hint);
+  check('the actual-size line is there', empty.hint === 'Print at 100% (actual size). One square is one\u00a0inch.', empty.hint);
   check('no one-word last line (empty dialog)', (await runts()).length === 0, await runts());
   await closeDialog();
 

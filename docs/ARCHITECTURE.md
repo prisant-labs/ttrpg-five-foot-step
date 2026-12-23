@@ -201,7 +201,7 @@ The page shell is `index.html` at the repository root. The sections run in the o
 | `src/editor/ui.ts` (was `07-ui.js`) | 2,000 | 173,554 | `UI` | Panels, dialogs, menus, shortcuts, the Bird's-eye bridge. |
 | `src/editor/io.ts` (was `08-io.js`) | 771 | 55,633 | `IO`, `start()` | Save, load, export, autosave, standees, self-check, start-up. |
 | `src/editor/print-map.ts` (issue #33) | 194 | 13,675 | `planPages`, `drawPrintPage` and others | True-scale print: splits a level into Letter or A4 pages at one inch a square and draws one page at 300 dots per inch. |
-| `src/editor/print-dialog.ts` (issue #33) | 280 | 20,761 | `openPrintDialog` | The Print dialog: options, page preview, Print and Save pages as PNG. It imports no module that owns a dialog or a file, so its caller hands it those. |
+| `src/editor/print-dialog.ts` (issue #33) | 302 | 22,965 | `openPrintDialog`, `showCopy` | The Print dialog: options, page preview, Print and Save pages as PNG. It imports no module that owns a dialog or a file, so its caller hands it those. |
 | `src/editor/earlier-maps.ts` | 346 | 20,295 | `Keeper`, `createKeeper` | Which maps the browser keeps, and when the autosave slot may be given to another map. It touches no `document` or `window`, so Vitest runs it. |
 | `src/editor/home-dialog.ts` | 159 | 11,890 | `openHome` | Home: the kept maps as picture cards with Remove, New map, Open a file and the sample maps. It replaces no map itself: `ui.ts` hands it every way to open one. |
 | `src/editor/main.ts` | 21 | 1,764 | `window.Gridwalk` | The last lines of the old `08-io.js`: the `window.Gridwalk` assignment and the call to `start()`. The `})();` that closed the old wrapper function was dropped. |
@@ -249,7 +249,7 @@ It exports its names on one `export` line at the bottom. A `Model` object gather
 | Sight and movement | `edgeBlocksSight`, `edgeBlocksMove`, `castRay` |
 | Tools' data logic | `measureSquares`, `measureFeet`, `radiusCells`, `eraseTargets`, `eraseTargetAt`, `creatureLabel` |
 | Save and load | `canonical`, `serialize`, `migrate`, `roundTripOk` (the `MIGRATIONS` table itself is private to `model.ts`) |
-| Player copy | `playerView` |
+| Player copy | `playerView`, `loneSecrets`, `publicNumbers` |
 | Light | `flicker`, a deterministic function with no clock and no random source |
 
 Points worth knowing:
@@ -259,7 +259,8 @@ Points worth knowing:
 - **`canonical()` defines the one saved shape.** It fills defaults, drops invalid entries, clamps sizes and sorts edges. It keeps `props` keys it does not know.
 - **`migrate()` upgrades one version at a time** through `MIGRATIONS[n]`, then runs `canonical()`. It refuses a file that is not a map, and a save from a newer schema.
 - **The erase and measure functions are pure.** They report what to remove or how far, and never change the level.
-- **`playerView()` returns a copy.** It drops `dmOnly` objects, creatures unless asked, labels and notes, and turns secret doors into walls.
+- **`playerView()` returns a copy.** It drops `dmOnly` objects, creatures unless asked, labels and notes, and turns secret doors into walls. On an outline where no wall is drawn, it leaves the secret door out, because floor beside empty space is a wall already. `bareSecrets` decides this by following the outline of the door's own floor both ways. `loneSecrets()` counts the secret doors between two floors that no drawn wall touches: these stay as a lone wall, and the picture and print windows say so.
+- **`publicNumbers()` and `creatureLabel()` go together.** The first numbers the creatures the DM named, each within its own type, and with them the creatures of that type that have no label. The second skips those numbers, so that a new creature never moves one.
 
 ### `src/core/library.ts` (was `01b-library.js`)
 

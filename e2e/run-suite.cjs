@@ -76,6 +76,7 @@ const SCRIPTS = [
   'editor-print.cjs',
   'editor-small-repairs.cjs',
   'editor-home.cjs',
+  'editor-table-safety.cjs',
   // ---- end lane C
 ];
 const toRun = shard ? SCRIPTS.filter((_, i) => i % shard.count === shard.index - 1) : SCRIPTS;
