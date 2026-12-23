@@ -1,6 +1,6 @@
 // No edit is lost: steady work is saved while it goes on, a page that is closed, reloaded or hidden saves first, a name or a note that is still being typed
-// counts, work taken back with Undo or Escape stays back after a reload, and a browser whose storage is full opens the newest text and adds no copies at
-// each visit. Two tabs with the same map do not lose the later work while the kept maps are full or blocked. Then the keyboard: Enter in a field gives it back to the map, and
+// counts and leaves nothing behind when the old text is typed back, work taken back with Undo or Escape stays back after a reload, and a browser whose storage is full opens the newest text and adds no copies at
+// each visit. Two tabs with the same map do not lose the later work while the kept maps are full or blocked, nor the map on screen when another one replaces it. Then the keyboard: Enter in a field gives it back to the map, and
 // Undo and Redo work by key in Walk. Real clicks and keys, the real localStorage (really filled to its limit) and the real IndexedDB.
 // The rules about which maps are kept are in tests/earlier-maps.test.ts and e2e/editor-earlier-maps.cjs.
 // Run `npm run build` first. Prints PASS/FAIL lines and exits non-zero on any failure. E2E_BROWSER picks chromium (default), firefox or webkit.
@@ -107,6 +107,8 @@ function watchSlot(key) {
       return ev(page, () => [...document.querySelectorAll('.kept-card')].map((c) => ({ text: c.innerText.replace(/\s+/g, ' '), on: c.classList.contains('on') })));
     }
     const home = async (page) => { await page.click('#btnFile'); await page.click('#btnHome'); return cards(page); };
+    /** The page says that it is hidden, as when the DM goes to another tab. */
+    const hide = (page) => ev(page, () => { Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'hidden' }); Object.defineProperty(document, 'hidden', { configurable: true, value: true }); document.dispatchEvent(new Event('visibilitychange')); delete document.visibilityState; delete document.hidden; });
     const download = async (page, act) => { const [file] = await Promise.all([page.waitForEvent('download'), act()]); return { name: file.suggestedFilename(), text: fs.readFileSync(await file.path(), 'utf8') }; };
 
     const checks = [];
@@ -139,20 +141,19 @@ function watchSlot(key) {
 
     add('1c. The page is hidden', async () => {
       const page = await tab(await context());
-      const hide = () => ev(page, () => { Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'hidden' }); Object.defineProperty(document, 'hidden', { configurable: true, value: true }); document.dispatchEvent(new Event('visibilitychange')); delete document.visibilityState; delete document.hidden; });
-      await hide();
+      await hide(page);
       report('1c. Hiding a page where nothing was done writes nothing', (await slot(page)) === null && (await stored(page)).length === 0);
       await create(page, 'Hidden'); await recorded(page);
-      await hide();
+      await hide(page);
       report('1c. Hiding a map nobody changed does not take the autosave', (await slot(page)) === null);
-      await place(page, 1); await hide();
+      await place(page, 1); await hide(page);
       report('1c. Hiding the page saves an edit at once', (await slot(page)) === (await now(page)));
       await recorded(page); await pause(200);
-      await ev(page, () => { window.__saves.length = 0; }); await hide(); await hide();
+      await ev(page, () => { window.__saves.length = 0; }); await hide(page); await hide(page);
       report('1c. Hiding it again writes nothing more', (await ev(page, () => window.__saves.length)) === 0);
-      await selectGoblin(page); await page.click('#prop-label'); await pause(1200); const steps = await undos(page); await hide();
+      await selectGoblin(page); await page.click('#prop-label'); await pause(1200); const steps = await undos(page); await hide(page);
       report('1c. A field nobody typed in makes no change', (await undos(page)) === steps);
-      await page.keyboard.press('End'); await page.keyboard.type(' Zorbo'); await hide();
+      await page.keyboard.press('End'); await page.keyboard.type(' Zorbo'); await hide(page);
       report('1c. A name that is still being typed is saved too, and the keyboard stays in the field', /Zorbo/.test(await slot(page)) && (await ev(page, () => document.activeElement.id)) === 'prop-label');
       await page.keyboard.type(' the Bold'); await page.keyboard.press('Tab');
       report('1c. The rest of the name can be typed after that', (await ev(page, () => Gridwalk.Editor.level().objects.at(-1).props.label)).endsWith(' Zorbo the Bold'));
@@ -312,7 +313,8 @@ function watchSlot(key) {
       await one.click('.kept-card .kept-open'); await closed(one);
       report('3b. A click on it opens the newer text', await until(async () => (await now(one)) === newer, 2000));
       list = await home(one);
-      report('3b. Now it is the open one, and there is still one map', list.length === 1 && list[0].on, list);
+      report('3b. Now it is the open one, and the text that was on screen here is kept beside it, once', list.length === 2 && list.filter((c) => c.on).length === 1 && (await docsOf(one)) === JSON.stringify([older, newer].sort()), list);
+      report('3b. Continue would open the newer one', await until(async () => (await slot(one)) === newer));
     });
 
     /** The autosave holds the text on screen, the store has it, and the note says so. */
@@ -458,6 +460,91 @@ function watchSlot(key) {
       report('13b. The button then names the map of the other tab', await until(async () => (await page.locator('#new-continue').count()) === 1 && (await page.locator('#new-continue').textContent()) === 'Continue “Other”'));
       if (await page.locator('#new-continue').count()) await goOn(page);
       report('13b. A second click opens that one as it is', (await now(page)) === text);
+    });
+
+    /** Select the first square that has a floor. */
+    const selectFloor = (page) => ev(page, () => { const L = Gridwalk.Editor.level(); for (let y = 0; y < L.height; y++) for (let x = 0; x < L.width; x++) if (L.cells[y][x]) { Gridwalk.Editor.setTool('select'); Gridwalk.Editor.select({ kind: 'cell', x, y }); return; } });
+    const nameField = async (page) => { await ev(page, () => Gridwalk.Editor.select(null)); if (!(await page.locator('#prop-map-name').isVisible())) await page.click('#rail-map'); };
+    const EARLY = { 'Ctrl+S': (page) => download(page, () => page.keyboard.press('Control+s')), 'a hidden page': hide };
+    /** Type this in place of what the field says. Real keys. */
+    const retype = async (page, text) => { await page.keyboard.press('Control+a'); if (text) await page.keyboard.type(text); else await page.keyboard.press('Delete'); };
+    for (const [what, id, show, text] of [['a label', '#prop-label', selectGoblin, 'Zorbo'], ['a position', '#prop-x', selectGoblin, '9'], ['a note', '#prop-note', selectFloor, 'secret'], ['the map\'s name', '#prop-map-name', nameField, 'Other']])
+      for (const how of Object.keys(EARLY).slice(0, what === 'a position' ? 1 : 2)) add('14. The old text typed back after ' + how + ' (' + what + ')', async () => {
+        const name = ' (' + what + ', ' + how + ')', page = await tab(await context());
+        await create(page, 'Back'); await place(page, 1); await show(page); await settled(page);
+        const before = await now(page), steps = await undos(page);
+        await page.click(id); const was = await page.inputValue(id);
+        await retype(page, text); await EARLY[how](page);
+        report('14. The half-typed text is saved' + name, (await now(page)) !== before && await until(async () => (await slot(page)) === (await now(page))));
+        await retype(page, was); const said = await page.inputValue(id); await page.keyboard.press('Tab');
+        report('14. With the old text typed back, the map has the old text and no step more' + name, said === was && (await now(page)) === before && (await undos(page)) === steps, [said, await page.inputValue(id), (await now(page)) === before, await undos(page) - steps]);
+        report('14. So has the autosave' + name, await until(async () => (await slot(page)) === before));
+      });
+    add('14b. Redo after a letter that is typed and taken away again', async () => {
+      for (const how of Object.keys(EARLY)) {
+        const page = await tab(await context());
+        await create(page, 'Redo'); await place(page, 2); const all = await goblins(page), text = await now(page);
+        await page.keyboard.press('Control+z'); await page.keyboard.press('Control+z'); const none = await goblins(page);
+        await nameField(page); await page.click('#prop-map-name'); await page.keyboard.press('End'); await page.keyboard.type('x'); await EARLY[how](page);
+        await page.keyboard.press('Backspace'); await page.keyboard.press('Escape'); await ev(page, () => Gridwalk.UI.focusMap());
+        await page.keyboard.press('Control+y'); await page.keyboard.press('Control+y');
+        report('14b. Redo still brings the work back after ' + how, none === all - 2 && (await goblins(page)) === all && (await now(page)) === text, [none, await goblins(page), all]);
+      }
+    });
+    add('14c. A field that is emptied to type something new, and the page closes', async () => {
+      const ctx = await context(); let page = await tab(ctx);
+      await create(page, 'Keep it'); await selectGoblin(page); await settled(page); const text = await now(page);
+      for (const [id, show] of [['#prop-label', null], ['#prop-map-name', nameField]]) {
+        if (show) await show(page);
+        await page.click(id); await retype(page, ''); const empty = (await page.inputValue(id)) === '';
+        await page.close(); page = await tab(ctx); await goOn(page);
+        report('14c. The old text is still there (' + id + ')', empty && (await now(page)) === text);
+        if (!show) await ev(page, () => { const o = Gridwalk.Editor.level().objects.at(-1); Gridwalk.Editor.setTool('select'); Gridwalk.Editor.select({ kind: 'object', ids: [o.id] }); });
+      }
+      await nameField(page); await page.click('#prop-map-name'); await retype(page, ''); await page.keyboard.press('Tab');
+      report('14c. A field that is left empty counts', (await ev(page, () => Gridwalk.Editor.state.map.name)) === 'Untitled map');
+    });
+    // Firefox and WebKit say nothing when a field goes away with the keyboard in it.
+    add('14d. A click on another creature while a name is being typed', async () => {
+      const page = await tab(await context());
+      await create(page, 'Two'); await place(page, 2);
+      const labels = () => ev(page, () => Gridwalk.Editor.level().objects.filter((o) => o.typeId === 'goblin').slice(-2).map((o) => o.props.label).join());
+      const first = () => ev(page, () => { const o = Gridwalk.Editor.level().objects.filter((x) => x.typeId === 'goblin').at(-2); Gridwalk.Editor.setTool('select'); Gridwalk.Editor.select({ kind: 'object', ids: [o.id] }); });
+      const old = await labels(), press = async () => { const p = await at(page, 5, 12); await page.mouse.click(p[0], p[1]); await page.waitForFunction(() => document.getElementById('prop-label').value === 'Goblin 2'); };
+      await first(); await page.click('#prop-label'); await retype(page, 'Zorbo'); await EARLY['Ctrl+S'](page); await retype(page, 'Goblin 1'); await press();
+      report('14d. The old name typed back after Ctrl+S is the one that stays', old === 'Goblin 1,Goblin 2' && (await labels()) === old, [old, await labels()]);
+      await first(); await page.click('#prop-label'); await retype(page, 'Zorbo'); await press();
+      report('14d. A new name is taken', (await labels()) === 'Zorbo,Goblin 2', await labels());
+    });
+
+    /** A full map on screen, saved, and a second tab that continues it, deletes everything, saves that and closes. */
+    async function emptiedElsewhere(ctx) {
+      const page = await tab(ctx); await create(page, 'Full'); await place(page, 1); const ready = await settled(page), text = await now(page);
+      const other = await tab(ctx); await goOn(other); await ev(other, () => Gridwalk.UI.focusMap()); await other.keyboard.press('v'); await other.keyboard.press('Control+a'); await other.keyboard.press('Delete');
+      const empty = await settled(other), gone = await now(other); await other.close();
+      return { page, text, gone, ok: ready && empty && (await now(page)) === text && gone !== text && (await docsOf(page)) === JSON.stringify([gone]) };
+    }
+    const look = async (page) => { await home(page); await page.keyboard.press('Escape'); await closed(page); };
+    const NEXT = {
+      'a new map': async (page) => { await page.click('#btnFile'); await page.click('#btnNew'); await create(page, 'Next'); },
+      'a sample map': async (page) => { await home(page); await page.click('.sample-card .kept-open'); await closed(page); },
+    };
+    for (const next of Object.keys(NEXT)) for (const looked of [true, false]) add('15. Another tab empties the map on screen, and ' + next + ' replaces it' + (looked ? ' after a look at Home' : ''), async () => {
+      const name = ' (' + next + (looked ? ', after a look at Home)' : ')'), ctx = await context(), { page, text, gone, ok } = await emptiedElsewhere(ctx);
+      if (looked) await look(page);
+      report('15. The look changes nothing' + name, ok && (await now(page)) === text && (await docsOf(page)) === JSON.stringify([gone]));
+      await NEXT[next](page); await place(page, 1); await settled(page); const last = await now(page); await page.close();
+      const again = await tab(ctx);
+      report('15. The map that was on screen is kept beside the emptied one and the next one' + name, (await docsOf(again)) === JSON.stringify([text, gone, last].sort()), await brief(again));
+    });
+    add('15b. The same, and the kept maps are full by then', async () => {
+      const ctx = await refusable(await context()), { page, text, ok } = await emptiedElsewhere(ctx);
+      await look(page); await refuse(page, 'full');
+      await NEXT['a new map'](page); await place(page, 1);
+      report('15b. The editor says that it does not keep the next map', ok && await until(async () => /not working/.test(await status(page))), await status(page));
+      await page.close();
+      const again = await tab(ctx, async (p) => { await p.goto(await E2E.url('/birdseye/maps/gilded-gull.json')); await refuse(p, null); }); await goOn(again); // the kept maps work again before the editor starts
+      report('15b. Continue opens the map that was on screen, and the kept maps get it', (await now(again)) === text && await until(async () => (await stored(again)).some((m) => m.doc === text)), [await things(again), await brief(again)]);
     });
 
     add('6. Enter in a field', async () => {

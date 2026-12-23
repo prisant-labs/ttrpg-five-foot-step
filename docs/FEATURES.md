@@ -570,7 +570,7 @@ If the browser cannot download, the editor shows the map as text to copy.
 
 ### Autosave
 
-The editor writes the map to the browser's storage a moment after each edit, and about every two seconds while you keep working. It also saves at once when you close the page or go to another tab, with a name or a note that you are still typing. It does not restore that copy by itself. You bring it back with "Continue" in the Pick a setting dialog. Continue opens the newest version this browser has.
+The editor writes the map to the browser's storage a moment after each edit, and about every two seconds while you keep working. It also saves at once when you close the page or go to another tab, with a name or a note that you are still typing. A field you have emptied counts when you leave it, so until then the old text is kept. It does not restore that copy by itself. You bring it back with "Continue" in the Pick a setting dialog. Continue opens the newest version this browser has.
 
 A map that was just created or opened is not autosaved until you edit it.
 
@@ -587,8 +587,8 @@ Choose File, "Home…". Home fills the window. "Earlier maps…" in the Pick a s
 - **Sample maps.** Each sample has a picture. A click opens it. On a wide window the samples are beside your maps. On a narrow one they are below, and a "Sample maps" button goes to them. With the keyboard, that button is the stop before your first map at any width.
 - **What is kept.** Every map from your first edit. A starter layout, a map from a shared link and a pasted map are kept at once and say "Not edited". Of those, only the newest 10 stay. A blank canvas, a sample map and an opened file are not kept until you edit them.
 - **Remove** deletes a map from the browser, after a question. The open map has no Remove. The editor never removes a map you have edited unless you ask.
-- **Two tabs.** Each tab's map is kept. If you change the same map in two tabs, you get both versions. If you changed it only in the other tab, Home here shows that newer version, and a click opens it.
-- **When storage is full or blocked,** a banner says so. A map that could not be stored says "Only until you close this page" or "Only in the autosave". Open it and save it to a file. Home may also show one older version of a map beside the newest one, because the editor keeps both when it cannot tell which is newer.
+- **Two tabs.** Each tab's map is kept. If you change the same map in two tabs, you get both versions. If you changed it only in the other tab, Home here shows that newer version, and a click opens it. The version that was on your screen here is kept too, as a map of its own, when you open that one or any other map.
+- **When storage is full or blocked,** a banner says so. A map that could not be stored says "Only until you close this page" or "Only in the autosave". Open it and save it to a file. The browser then has room for one map only, the first one you worked on, so a second map is lost when you close the page. Home may also show one older version of a map beside the newest one, because the editor keeps both when it cannot tell which is newer.
 - **When the browser is slow,** Home says "Looking for your maps…" until it has the list. A card you clicked says "Keeping your map first…" or "Opening…" while it waits. Esc or Close calls it off.
 
 The maps stay in this browser, on this computer. Clearing the browser's data deletes them. To keep a map for good, save it to a file.
@@ -738,7 +738,7 @@ Zoom, the Grid, Light and Below switches, and the Measure line are not remembere
 | Esc | Close a menu or dialog. Otherwise clear the measurement, cancel a drag, or clear the selection. |
 | `?` | Open the shortcut list. |
 
-On a Mac, Cmd works in place of Ctrl. While you type in a field, only Ctrl+S, Ctrl+O, Enter and Esc act. Ctrl+S saves what you have typed so far, except a level's width or height, which counts when you leave the field. Enter in a name or number field ends the typing, and the next key is a shortcut again. In a DM note, Enter starts a new line.
+On a Mac, Cmd works in place of Ctrl. While you type in a field, only Ctrl+S, Ctrl+O, Enter and Esc act. Ctrl+S saves what you have typed so far, except a level's width or height and a field you have emptied. Those count when you leave the field. Enter in a name or number field ends the typing, and the next key is a shortcut again. In a DM note, Enter starts a new line.
 
 Walk's keys are in section 11, and Bird's-eye's keys are in section 12.
 

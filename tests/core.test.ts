@@ -156,6 +156,24 @@ describe("history", () => {
     h.undo(m); h.undo(m); expect(json(m)).toBe(before);
     h.redo(m); h.redo(m); expect(json(m)).toBe(after);
   });
+  it("a tentative step is taken back as if it had never been made, with what Redo had", () => {
+    const m = makeMap({}), h = createHistory(), name = (b: string) => h.exec(m, { t: "prop", L: null, key: "name", a: m.name, b });
+    name("One"); name("Two"); h.undo(m);
+    const back = h.tentative(m, () => name("Half"))!;
+    expect([m.name, h.sizes()]).toEqual(["Half", { undo: 2, redo: 0 }]);
+    expect(back()).toBe(true);
+    expect([m.name, h.sizes()]).toEqual(["One", { undo: 1, redo: 1 }]);
+    h.redo(m); expect(m.name).toBe("Two");
+    expect(back()).toBe(false); // once
+    expect(h.tentative(m, () => {})).toBe(null);
+  });
+  it("a tentative step stays when it is not the last one, or was undone", () => {
+    const m = makeMap({}), h = createHistory(), name = (b: string) => h.exec(m, { t: "prop", L: null, key: "name", a: m.name, b });
+    const first = h.tentative(m, () => name("Half"))!; name("Later");
+    expect([first(), m.name]).toEqual([false, "Later"]);
+    const second = h.tentative(m, () => name("Half again"))!; h.undo(m);
+    expect([second(), m.name, h.canRedo()]).toEqual([false, "Later", true]);
+  });
 });
 
 describe("navigation and 3D build", () => {
