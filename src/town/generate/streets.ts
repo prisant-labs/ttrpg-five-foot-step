@@ -130,10 +130,12 @@ export function layStreets(seed: string, c: TownChoices, land: Land, ground: Gro
   if (c.reason === 'harbour') {
     let ring: Point[] = [], at = -1, bd = Infinity
     const shift = go(C, along, bridged ? radius * .42 * (q() < .5 ? 1 : -1) : 0)
-    for (const r of land.water.rings) r.forEach((p, i) => { const d = gapTo(p, shift); if (d < bd && p[0] > 60 && p[1] > 60 && p[0] < W - 60 && p[1] < H - 60) { bd = d; ring = r; at = i } })
+    // boats need the sea, the lake or the river, and not the brook that runs into it
+    const shallow = (p: Point) => land.brook !== null && nearest(land.brook.line, ...p).d < land.brook.hw + 14
+    for (const r of land.water.rings) r.forEach((p, i) => { const d = gapTo(p, shift); if (d < bd && !shallow(p) && p[0] > 60 && p[1] > 60 && p[0] < W - 60 && p[1] < H - 60) { bd = d; ring = r; at = i } })
     if (at >= 0) {
       const half = pick(38, 58, 88), n = ring.length, bank: Point[] = [ring[at]]
-      for (const by of [1, -1]) { let s = 0; for (let i = at; s < half; i += by) { const p = ring[(i + n * 4) % n], z = ring[(i + by + n * 4) % n]; s += gapTo(p, z); if (z[0] < 24 || z[1] < 24 || z[0] > W - 24 || z[1] > H - 24) break; if (by > 0) bank.push(z); else bank.unshift(z) } }
+      for (const by of [1, -1]) { let s = 0; for (let i = at; s < half; i += by) { const p = ring[(i + n * 4) % n], z = ring[(i + by + n * 4) % n]; s += gapTo(p, z); if (z[0] < 24 || z[1] < 24 || z[0] > W - 24 || z[1] > H - 24 || shallow(z)) break; if (by > 0) bank.push(z); else bank.unshift(z) } }
       const line = ease(bank, 10, 1), smooth = evenly(line, 8), out: Point[] = [], deep = pick(20, 26, 32)
       smooth.forEach((p, i) => { const s = smooth[Math.max(0, i - 2)], e = smooth[Math.min(smooth.length - 1, i + 2)], l = gapTo(s, e) || 1; let n: Point = [-(e[1] - s[1]) / l, (e[0] - s[0]) / l]; if (land.water.depth(p[0] + n[0] * 10, p[1] + n[1] * 10) > 0) n = [-n[0], -n[1]]; out.push(go(p, n, deep)); smooth[i] = go(p, n, -2) })
       const pts = simplify(smooth, 1).concat(simplify(out, 1.6).reverse()).map(tidyPoint)

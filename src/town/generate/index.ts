@@ -108,7 +108,7 @@ function joinRoads(streets: Streets, size: [number, number]): { roads: Road[]; n
     for (const w of streets.ways) for (const end of [0, -1]) {
       const e = w.line.at(end)!, other = streets.ways.find((o) => o !== w && nearest(o.line, e[0], e[1]).d < 1); if (!other) continue
       if ([other.line[0], other.line.at(-1)!].some((p) => hypot(p[0] - e[0], p[1] - e[1]) < 3)) continue
-      const n = nearest(net.byId.get(other.road.id)!.line, e[0], e[1]); if (n.d < other.hw - 1) continue
+      const own = w.road.line.at(end)!, n = nearest(net.byId.get(other.road.id)!.line, own[0], own[1]); if (n.d < other.hw - 1) continue
       const line = w.road.line.slice(); line[end ? line.length - 1 : 0] = tidyPoint([n.x, n.y]); w.road = { ...w.road, line }; moved = true
     }
     if (!moved) break
