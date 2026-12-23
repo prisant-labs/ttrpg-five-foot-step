@@ -4,7 +4,7 @@ import { generateTown, settleChoices, fitsTogether, REASONS, SIZES, WATER_CHOICE
 import type { TownWishes } from "../../../src/town/generate";
 import { FAMILY, INN_FIRST, INN_LAST, RIVERS, TOWN_FIRST, TOWN_LAST, makeNamer } from "../../../src/town/generate/names";
 import { loadTown, saveTown, buildScene, BUILDINGS, OBJECTS } from "../../../src/town/core";
-import { polyBounds } from "../../../src/town/core/geometry";
+import { nearest, polyBounds, roundLine } from "../../../src/town/core/geometry";
 import published from "./published-names.json";
 import { EVERY, missing, wishesOf } from "./wishes";
 
@@ -85,10 +85,10 @@ describe("the farmland slider", { timeout: 120_000 }, () => {
     { size: "town", reason: "harbour", water: "coast", walls: "walls" }, { size: "village", reason: "mine", water: "pond" },
   ];
 
-  it("leaves every building, square and street name of the town where it was", () => {
+  it("leaves every building, square, green and street of the town where it was, and at most trims the loose end of a farm lane", () => {
     let more = 0;
-    places.forEach((wishes, i) => { for (const seed of [`slide-${i}`, `slide-${i + 10}`]) {
-      const at = (farmland: number) => { const { town } = generateTown(seed, { ...wishes, farmland }), called = (id: string) => town.names.find((n) => n.of === id)?.text ?? ""; return { town, name: town.name, buildings: town.buildings.map((b) => JSON.stringify([b, called(b.id)])), squares: town.fields.filter((f) => f.crop === "square").map((f) => JSON.stringify(f.shape)), roads: town.roads.map((r) => `${r.id} ${r.kind} ${called(r.id)}`) }; };
+    places.forEach((wishes, i) => { for (const seed of [`slide-${i}`, `slide-${i + 10}`, `slide-${i + 20}`]) {
+      const at = (farmland: number) => { const { town } = generateTown(seed, { ...wishes, farmland }), called = (id: string) => town.names.find((n) => n.of === id)?.text ?? ""; return { town, name: town.name, buildings: town.buildings.map((b) => JSON.stringify([b, called(b.id)])), squares: town.fields.filter((f) => f.crop === "square" || (f.crop === "meadow" && called(f.id))).map((f) => JSON.stringify(f.shape)), roads: town.roads.map((r) => `${r.id} ${r.kind} ${called(r.id)}`) }; };
       const few = at(20);
       for (const farmland of [0, 60, 66, 100]) {
         const now = at(farmland);
@@ -96,6 +96,14 @@ describe("the farmland slider", { timeout: 120_000 }, () => {
         const [less, most] = farmland < 20 ? [now, few] : [few, now];
         expect(most.name).toBe(less.name); expect(most.buildings.slice(0, less.buildings.length), `${seed}, ${farmland}`).toEqual(less.buildings);
         expect(most.squares).toEqual(less.squares); expect(most.roads.slice(0, less.roads.length)).toEqual(less.roads);
+        less.town.roads.forEach((road, k) => {
+          const now = most.town.roads[k]; if (JSON.stringify(road) === JSON.stringify(now)) return;
+          // a farm lane ends at the last field that it serves, so its loose end moves along its own course. The end that joins another road stays
+          const [a, b] = [roundLine(road.line, 4), roundLine(now.line, 4)], [short, long] = a.length < b.length ? [a, b] : [b, a], far = (i: number) => Math.hypot(a.at(i)![0] - b.at(i)![0], a.at(i)![1] - b.at(i)![1]), loose = far(0) > far(-1) ? 0 : -1, who = `${seed}, ${farmland}, ${road.id} ${less.roads[k]}`;
+          expect(road.kind, who).toBe("lane"); expect(Math.min(far(0), far(-1)), who).toBeLessThan(0.2);
+          expect(Math.max(...short.map(([x, y]) => nearest(long, x, y).d)), who).toBeLessThan(2);
+          for (const other of [less, most]) { const e = other.town.roads[k].line.at(loose)!; for (const r of other.town.roads) if (r.id !== road.id) expect(nearest(roundLine(r.line, 4), e[0], e[1]).d, `${who} joins ${r.id} there`).toBeGreaterThan(3); }
+        });
         if (farmland === 100) more += most.roads.length - less.roads.length;
       }
     } });
