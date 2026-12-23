@@ -39,7 +39,7 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ### Fixed
 
-- In Walk at High detail, many walls and floors in the distance sparkle less as you move. In our measurements a far stone floor changed about a third less. Some walls, such as sewer brick and cave rock, changed hardly at all. So did timber walls when Walk draws a sharp picture. Normal detail looks exactly as before (#180).
+- In Walk at High detail, many walls and floors in the distance sparkle less as you move. In our measurements a far stone floor changed about a third less. Some walls, such as sewer brick and cave rock, changed hardly at all. So did timber walls when Walk draws a sharp picture. The change is largest when Walk draws a coarser picture, and small when it draws a very sharp one. Normal detail looks exactly as before (#180).
 - In Walk at High detail, the crack in the plaster of a timber wall no longer repeats on every square (#180).
 - In Walk at High detail, an archway has a narrow, faint stone frame. Before, the lines between its stones ran out into the wall and looked like cracks. In the distance, archways are not steadier than before, and at some distances they flicker more (#180).
 - In Walk at High detail, the bars of a portcullis and the hem of a curtain flicker less as you move (#180).

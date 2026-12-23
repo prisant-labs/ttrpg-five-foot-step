@@ -109,6 +109,8 @@ An archway is the one scene that is less steady than before. Over distances from
 
 Steadiness and crispness pull against each other. The first version of the copies switched at once, from 1.3 and 2.6 texels a pixel. It was steadier (0.36 for the dungeon wall at 220 rows), but brick joints smeared, and a whole wall changed in one frame as the player walked up to it: 5.4 of 255 for sewer brick, where the other frames change less than 1 on average. The largest frame of that walk is now 1.6. Crispness is the mean difference between neighbouring pixels, as a share of Normal's: sewer brick at 9 cells and 460 rows has 0.90, where the first version had 0.44. Large plain blocks are the softest, at about 0.7 (giant's hall).
 
+At 300 rows or fewer, which High uses only on a slow computer, a wall more than about 8 squares away falls below 0.7 of Normal's crispness (dungeon: 0.60 at 9 squares and 0.53 at 11).
+
 The column mix costs time. In paired runs on a shared computer, the city at 460 rows took about 4 percent longer than before (2 to 7 in seven runs) and a town about 3 percent. Dungeon, forest, swamp and sewer did not get slower. At 720 rows the six maps were within 3 percent.
 
 `exit()` lets the level's pictures go, so nothing is kept after the walk.
