@@ -233,7 +233,7 @@ An archway has no state, because it is always open.
 
 ### Undo and redo
 
-Every edit is an undo step: Ctrl+Z undoes, and Ctrl+Y or Ctrl+Shift+Z redoes. A whole brush stroke, a stamped prebuilt or a generated layout is one step. The editor keeps the last 400 steps.
+Every edit is an undo step: Ctrl+Z undoes, and Ctrl+Y or Ctrl+Shift+Z redoes. The keys work in the Map view and in Walk. A whole brush stroke, a stamped prebuilt or a generated layout is one step. The editor keeps the last 400 steps.
 
 Opening a door while walking is also an edit, so Undo closes it again.
 
@@ -472,6 +472,8 @@ Walk picks its starting square in this order of preference:
 | F | Walk through doors, on and off. |
 | G | Walk through walls and empty space, on and off. |
 | M | In Mouse lock, free the mouse and take it back. |
+| Ctrl+Z | Undo. |
+| Ctrl+Y, Ctrl+Shift+Z | Redo. |
 | `?` | The shortcut list. |
 | Esc or Tab | Back to the Map view. |
 
@@ -562,7 +564,7 @@ If the browser cannot download, the editor shows the map as text to copy.
 
 ### Autosave
 
-The editor writes the map to the browser's storage a moment after each edit. It does not restore that copy by itself. You bring it back with "Continue" in the Pick a setting dialog.
+The editor writes the map to the browser's storage a moment after each edit, and about every two seconds while you keep working. It also saves at once when you close the page or go to another tab, with a name or a note that you are still typing. It does not restore that copy by itself. You bring it back with "Continue" in the Pick a setting dialog. Continue opens the newest version this browser has.
 
 A map that was just created or opened is not autosaved until you edit it.
 
@@ -579,7 +581,7 @@ Choose File, "Home…". Home fills the window. "Earlier maps…" in the Pick a s
 - **Sample maps.** Each sample has a picture. A click opens it. On a wide window the samples are beside your maps. On a narrow one they are below, and a "Sample maps" button goes to them. With the keyboard, that button is the stop before your first map at any width.
 - **What is kept.** Every map from your first edit. A starter layout, a map from a shared link and a pasted map are kept at once and say "Not edited". Of those, only the newest 10 stay. A blank canvas, a sample map and an opened file are not kept until you edit them.
 - **Remove** deletes a map from the browser, after a question. The open map has no Remove. The editor never removes a map you have edited unless you ask.
-- **Two tabs.** Each tab's map is kept. If you change the same map in two tabs, you get both versions.
+- **Two tabs.** Each tab's map is kept. If you change the same map in two tabs, you get both versions. If you changed it only in the other tab, Home here shows that newer version, and a click opens it.
 - **When storage is full or blocked,** a banner says so. A map that could not be stored says "Only until you close this page" or "Only in the autosave". Open it and save it to a file.
 - **When the browser is slow,** Home says "Looking for your maps…" until it has the list. A card you clicked says "Keeping your map first…" or "Opening…" while it waits. Esc or Close calls it off.
 
@@ -724,7 +726,7 @@ Zoom, the Grid, Light and Below switches, and the Measure line are not remembere
 | Esc | Close a menu or dialog. Otherwise clear the measurement, cancel a drag, or clear the selection. |
 | `?` | Open the shortcut list. |
 
-On a Mac, Cmd works in place of Ctrl. While you type in a field, only Ctrl+S, Ctrl+O and Esc act.
+On a Mac, Cmd works in place of Ctrl. While you type in a field, only Ctrl+S, Ctrl+O, Enter and Esc act. Ctrl+S saves what you have typed so far. Enter in a name or number field ends the typing, and the next key is a shortcut again. In a DM note, Enter starts a new line.
 
 Walk's keys are in section 11, and Bird's-eye's keys are in section 12.
 

@@ -319,6 +319,8 @@ export interface UIApi {
   askToReplace(what: string, yes: string, onYes: () => void): void;
   /** IO calls this each time its unsaved-changes flag changes. */
   setSaveStatus(text: string, warn?: boolean): void;
+  /** Tell the map what is typed so far in the panel's field that has the keyboard, and leave the keyboard there. textOnly: a name or a note, not a number. */
+  commitField(textOnly?: boolean): void;
   /** The share-link parameters of the last generation, tied to the current map; null forgets them. */
   rememberGen(params: Partial<LinkParams> | null): void;
 }
@@ -364,7 +366,8 @@ export interface IOApi {
   markClean(label?: string): void;
   /** The autosaved map's name and text, or null. */
   peekAutosave(): { name: string; raw: string } | null;
-  restoreAutosave(): void;
+  /** Open the map in the autosave, or the newer text of it that the browser keeps. It closes the dialog it was chosen in; wanted: see whenSafe. */
+  restoreAutosave(wanted?: () => boolean): void;
   selfCheck(): SelfCheckResult[];
   toJSON(map: GridMap): string;
   /** "<name>.battlemap.json". Reads only map.name. */

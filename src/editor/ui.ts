@@ -989,8 +989,26 @@ const UI: UISelf = (() => {
   function bind(input: HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement, get: () => unknown, prop?: "checked") { binders.push(() => { if (document.activeElement !== input) { const v = get(); (input as unknown as Record<string, unknown>)[prop || "value"] = prop === "checked" ? !!v : (v == null ? "" : v); } }); }
   function fText(id: string, label: string, get: () => string | undefined, set: (v: string) => void, placeholder?: string) {
     const input = h("input", { id, type: "text", value: get() || "", autocomplete: "off", placeholder });
-    input.addEventListener("change", () => set(input.value));
+    input.addEventListener("change", () => set(input.value)); enterLeaves(input);
     bind(input, get); return row(label, input, id);
+  }
+  /** Enter ends the typing: the field tells the map, as it does whenever it is left, and the next key is a shortcut again. */
+  function enterLeaves(input: HTMLInputElement) {
+    input.addEventListener("keydown", (ev) => { if (ev.key !== "Enter" || ev.isComposing) return; ev.preventDefault(); input.blur(); focusMap(); });
+  }
+  /** The panel's field that was typed in and has not told the map yet: a field does that when it is left. */
+  let typedIn: HTMLInputElement | HTMLTextAreaElement | null = null;
+  function noteTyping(ev: Event) {
+    const t = ev.target as HTMLElement;
+    if (ev.type === "change") { if (t === typedIn) typedIn = null; } // the file picker reports a change too, while a field still waits
+    else if (t.closest("#props, #mapProps, #levelProps") && (t.tagName === "TEXTAREA" || (t.tagName === "INPUT" && (t as HTMLInputElement).type !== "checkbox"))) typedIn = t as HTMLInputElement;
+  }
+  /** Tell the map what is typed so far, and leave the keyboard in the field. textOnly: not a half-typed number, which could cut a level to size. */
+  function commitField(textOnly?: boolean) {
+    const el = typedIn;
+    if (!el || !el.isConnected || document.activeElement !== el || (textOnly && el.type === "number")) return;
+    el.dispatchEvent(new window.Event("change", { bubbles: true }));
+    if (!el.isConnected && el.id) document.getElementById(el.id)?.focus({ preventScroll: true }); // the panel was drawn again
   }
   function numInput(id: string, get: () => number | null | undefined, set: (v: number) => void, o?: { min?: number; max?: number; step?: number; placeholder?: string; nullable?: boolean }) {
     o = o || {};
@@ -1005,7 +1023,7 @@ const UI: UISelf = (() => {
       v = Math.round(v); if (o.min != null) v = Math.max(o.min, v); if (o.max != null) v = Math.min(o.max, v);
       set(v);
     });
-    bind(input, get); return input;
+    enterLeaves(input); bind(input, get); return input;
   }
   const fNum = (id: string, label: string, get: () => number | null | undefined, set: (v: number) => void, o?: Parameters<typeof numInput>[3]) => row(label, numInput(id, get, set, o), id);
   function fPair(label: string, a: HTMLElement, b: HTMLElement) { return h("div", { class: "field" }, h("span", { class: "flabel", text: label }), h("div", { class: "pair" }, h("label", { for: a.id }, a.dataset.tag, a), h("label", { for: b.id }, b.dataset.tag, b))); }
@@ -1331,8 +1349,10 @@ const UI: UISelf = (() => {
     Editor.setMap(Generators.sample(sm.id)); IO.mapArrived("sample"); IO.markClean("Sample map"); closeModal();
     toast(sm.name + ": " + sm.blurb + ". Press Tab on the map to walk it.");
   }
-  /** Show the picker's Earlier maps button only while there is something to list. */
+  /** Show the picker's Earlier maps button only while there is something to list, and name the map that Continue opens. */
   function showEarlier() {
+    const go = document.getElementById("new-continue"), auto = go && IO.peekAutosave();
+    if (go && auto) go.title = go.firstElementChild!.textContent = "Continue “" + auto.name + "”";
     const inPicker = document.getElementById("new-earlier"); if (!inPicker) return;
     inPicker.hidden = !Keeper.any();
     const row = inPicker.parentElement as HTMLElement; row.hidden = row.children.length === 1 && inPicker.hidden; // an empty row would leave a gap
@@ -1493,7 +1513,7 @@ const UI: UISelf = (() => {
           createBtn,
           h("div", { class: "picker-other" },
             h("span", { class: "set-group", text: "Or open" }),
-            h("div", { class: "picker-pair" }, auto ? h("button", { class: "btn", type: "button", title: "Continue “" + auto.name + "”", onclick: () => { closeModal(); IO.restoreAutosave(); } }, h("span", { text: "Continue “" + auto.name + "”" })) : null,
+            h("div", { class: "picker-pair" }, auto ? h("button", { class: "btn", type: "button", id: "new-continue", title: "Continue “" + auto.name + "”", onclick: () => IO.restoreAutosave(whileOpen()) }, h("span", { text: "Continue “" + auto.name + "”" })) : null,
               h("button", { class: "btn", type: "button", id: "new-earlier", text: "Earlier maps…", title: "The maps you worked on before, as pictures", onclick: () => openHomeScreen(() => openNewMap(firstRun, replaceAnyway), replaceAnyway) })),
             sample,
             btn("Load a file", () => { closeModal(); IO.pickFile(replaceAnyway); })))),
@@ -1919,8 +1939,11 @@ const UI: UISelf = (() => {
   let pasteTimer: ReturnType<typeof setTimeout> | null = null;
   function onKeyDown(ev: KeyboardEvent) {
     const st = S(), t = ev.target as HTMLElement | null, k = ev.key, lk = k.length === 1 ? k.toLowerCase() : k;
-    if (st.mode === "fp") return; // the raycaster owns the keyboard while walking
     const typing = t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.isContentEditable);
+    if (st.mode === "fp") { // the raycaster owns the keyboard while walking, except for Undo and Redo, whose buttons work there too
+      if ((ev.ctrlKey || ev.metaKey) && !typing && (lk === "z" || lk === "y")) { ev.preventDefault(); if (lk === "y" || ev.shiftKey) Editor.redo(); else Editor.undo(); }
+      return;
+    }
     if (modalOpen()) { if (k === "Escape") { closeModal(); ev.preventDefault(); } return; }
     if (ev.ctrlKey || ev.metaKey) {
       if (lk === "s") { ev.preventDefault(); IO.save(); return; }
@@ -2084,6 +2107,7 @@ const UI: UISelf = (() => {
       // ? while walking: the walker ignores it, so open the cheat sheet here (the Walk bar says "? more keys"). Mouse lock gives the pointer back first.
       else if (S().mode === "fp" && ev.key === "?" && !menuEl && !ev.ctrlKey && !ev.metaKey) { Raycaster.releaseMouse(); openHelp(); ev.preventDefault(); ev.stopImmediatePropagation(); }
     }, true);
+    document.addEventListener("input", noteTyping, true); document.addEventListener("change", noteTyping, true);
     window.addEventListener("keydown", onKeyDown); window.addEventListener("keyup", onKeyUp); window.addEventListener("paste", onPaste);
     // Blur also covers a click into the Bird's-eye frame, which the page's own pointerdown listener never sees.
     window.addEventListener("blur", () => { const st = S(); st.spaceDown = false; st.altDown = false; closeMenu(); });
@@ -2094,7 +2118,7 @@ const UI: UISelf = (() => {
     document.addEventListener("click", (ev) => { const b = (ev.target as Element).closest && (ev.target as Element).closest<HTMLButtonElement>("button"); if (b && ev.detail > 0 && !b.closest("#modalRoot") && !(menuEl && menuEl.contains(b))) { mouseBtn = b; setTimeout(() => { const a = document.activeElement; if (!a || a === document.body) focusMap(); }, 0); } }); // a menu or dialog the click opened keeps the keyboard it took
   }
 
-  return { init, focusMap, toast, openNewMap, openHelp, openPrefs, openTextDump, openImage, openShare, confirmBox, askToReplace, closeModal, setSaveStatus, refreshAll, goFirstPerson, rememberGen, handoff3d, creaturesHandoff };
+  return { init, focusMap, toast, openNewMap, openHelp, openPrefs, openTextDump, openImage, openShare, confirmBox, askToReplace, closeModal, setSaveStatus, refreshAll, goFirstPerson, rememberGen, handoff3d, creaturesHandoff, commitField };
 })();
 
 export { UI };

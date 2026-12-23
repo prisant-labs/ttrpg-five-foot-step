@@ -394,7 +394,7 @@ async function act(page, spec) {
         const answer = async () => { await ways['New map'].go(page); await page.click('#modalRoot .foot button:has-text("New map anyway")'); await page.waitForTimeout(200); };
         await answer(); await page.click('#modalRoot button:has-text("Continue")'); await page.waitForTimeout(300); const back = await look(page);
         await ev(page, () => Gridwalk.Editor.setProp(null, 'name', 'Changed again')); await answer(); await page.selectOption('#new-sample', 'ship'); await page.waitForTimeout(300); const sample = await look(page);
-        report('10n. Continue and a sample map in that dialog do not ask again, and Continue brings back the last autosave that worked', back.text === '' && back.name === 'Edited, not saved' && sample.text === '' && sample.name !== 'Changed again', { back: brief(back), sample: brief(sample) });
+        report('10n. Continue and a sample map in that dialog do not ask again, and Continue brings back the newest text, which the kept maps took', back.text === '' && back.name === 'Newer, not kept' && sample.text === '' && sample.name !== 'Changed again', { back: brief(back), sample: brief(sample) });
       }
       { // A file that will not open must not ask the DM to give up a map for nothing.
         const page = await edited('Broken'); await setFull(page, true); const before = await look(page); await pick(page, 'broken.json', '{ not json');
