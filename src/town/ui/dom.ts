@@ -55,7 +55,12 @@ let toastTimer = 0
 /** The last two words of a name stay together, so that a name never leaves one word alone on a line. Long pairs are left to break, or they would not fit. */
 export const tie = (text: string): string => { const m = /^(.*\S)\s+(\S+)\s+(\S+)$/.exec(text) ?? /^()(\S+)\s+(\S+)$/.exec(text); return m && m[2].length + m[3].length < 18 ? (m[1] ? m[1] + ' ' : '') + m[2] + '\u00a0' + m[3] : text }
 
-export function toast(text: string): void { const t = $('toast'); t.textContent = text; t.hidden = false; clearTimeout(toastTimer); toastTimer = window.setTimeout(() => { t.hidden = true }, Math.max(2600, text.length * 55)) }
+/** A town's name, as a sentence or a dialog says it. A file may hold a name of any length, or none. */
+export const called = (name: string, most = 60): string => { const t = name.trim(); return !t ? 'Unnamed town' : t.length > most ? t.slice(0, most - 1).trimEnd() + '…' : t }
+/** The passing message. It stays as long as it takes to read, and never longer than ten seconds. */
+export function toast(text: string, least = 2600): void { const t = $('toast'); t.textContent = text = text.replace('….', '…'); t.hidden = false; clearTimeout(toastTimer); toastTimer = window.setTimeout(() => { t.hidden = true }, Math.min(10000, Math.max(least, text.length * 55))) }
+/** Takes a message away before its time, unless another one stands there already. */
+export function untoast(text: string): void { const t = $('toast'); if (t.textContent === text) t.hidden = true }
 
 // ---- one menu at a time ------------------------------------------------------------------------------------------------
 let menu: HTMLElement | null = null, menuOwner: HTMLElement | null = null

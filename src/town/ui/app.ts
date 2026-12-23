@@ -49,7 +49,7 @@ export const S: State = {
 }
 /** The store refuses an edit that a town file could not hold, such as a field two miles long. Nothing has changed then, and the page says so. */
 function forgiving(raw: T.Store): T.Store {
-  const edit: T.Store['edit'] = (label, fn) => { try { return raw.edit(label, fn) } catch (e) { console.error(e); toast('That is too large or too far away for a town, so nothing was\u00a0changed.'); return raw.doc } }
+  const edit: T.Store['edit'] = (label, fn, how) => { try { return raw.edit(label, fn, how) } catch (e) { console.error(e); toast('That is too large or too far away for a town, so nothing was\u00a0changed.'); return raw.doc } }
   return Object.create(raw, { edit: { value: edit } }) as T.Store
 }
 export const store = forgiving(T.createStore(larkweir()))
@@ -144,7 +144,16 @@ export function turnBy(deg: number): void {
   if (!items.length) { if (locked()) toast('It is locked. Unlock it first, then turn it.'); return }
   store.edit('Turn', (e) => { for (const { list, item } of items) { if ('angle' in item) e.put(list, T.turnedTo<T.TownEntry>(list, item, item.angle + deg)); else if ('shape' in item) e.put(list, T.turnedTo<T.TownEntry>(list, item, item.shape.type === 'rect' ? item.shape.angle + deg : deg)) } })
 }
-export function nudge(dx: number, dy: number): void { const items = itemsOf(); if (items.length) T.moveItems(store, items.map((q) => q.id), dx, dy) }
+/** The last move by an arrow key: the town after it, what was moved and when. */
+let nudged: { doc: T.TownDocument; ids: string; at: number } | null = null
+const TOGETHER = 500      // milliseconds between two presses that still belong together
+/** Moves what is selected by an arrow key. While the key is held, or pressed again soon, it all stays one step for undo. */
+export function nudge(dx: number, dy: number, held = false): void {
+  const items = itemsOf(); if (!items.length) return
+  const ids = items.map((q) => q.id).join(), now = performance.now(), join = nudged?.doc === store.doc && nudged.ids === ids && (held || now - nudged.at < TOGETHER)
+  store.edit(items.length > 1 ? `Move ${items.length} things` : 'Move', (e) => { for (const { list, item } of items) if (!item.locked) e.put(list, T.moved<T.TownEntry>(item, dx, dy)) }, { join })
+  nudged = { doc: store.doc, ids, at: now }
+}
 export function change(label: string, patch: Record<string, unknown>): void { const q = one(); if (q) T.changeItem(store, q.list, q.id, patch as Partial<T.TownEntry>, label) }
 export function rename(id: string, text: string): void { if (text.trim() !== nameOf(id)) T.nameItem(store, id, text.trim()) }
 /** Selects a thing by its id and moves the view to it. */

@@ -266,11 +266,13 @@ export function createTownView(canvas: HTMLCanvasElement, { doc, style = 'painte
 
 /** Draws a part of a town in one go on any canvas, for a picture to save or print. view = { scale, dpr, originX, originY, width, height }. It is painted in
  *  the same squares as the view on the screen, so it is the same picture to the last pixel. Trace pictures are not in it. */
-export function drawTown(c: Ctx, doc: TownDocument, view: DrawView, style: StyleId = 'painted', { names = false, whole = false }: { names?: boolean; whole?: boolean } = {}): void {
-  const st = STYLE[style], scene = drain(sceneSteps(doc)); c.save(); c.setTransform(1, 0, 0, 1, 0, 0); c.fillStyle = st.PAPER; c.fillRect(0, 0, view.width * view.dpr, view.height * view.dpr); c.restore()
+export const drawTown = (c: Ctx, doc: TownDocument, view: DrawView, style: StyleId = 'painted', how: { names?: boolean; whole?: boolean } = {}): void => drain(drawTownSteps(c, doc, view, style, how))
+/** The same picture in small steps, so that whoever asks for it can leave the page free in between. */
+export function* drawTownSteps(c: Ctx, doc: TownDocument, view: DrawView, style: StyleId = 'painted', { names = false, whole = false }: { names?: boolean; whole?: boolean } = {}): Steps<void> {
+  const st = STYLE[style], scene = yield* sceneSteps(doc); c.save(); c.setTransform(1, 0, 0, 1, 0, 0); c.fillStyle = st.PAPER; c.fillRect(0, 0, view.width * view.dpr, view.height * view.dpr); c.restore()
   const S = view.scale * view.dpr, px = Math.round(view.originX * S), py = Math.round(view.originY * S), W = Math.round(view.width * view.dpr), H = Math.round(view.height * view.dpr)
-  if (whole || view.single) drain(st.paint(c, scene, view)); else for (let j = Math.max(0, Math.floor(py / TILE)); j * TILE < Math.min(py + H, doc.size[1] * S); j++) for (let i = Math.max(0, Math.floor(px / TILE)); i * TILE < Math.min(px + W, doc.size[0] * S); i++) {
-    const t = makeCanvas(TILE, TILE), g = t.getContext('2d')!; g.fillStyle = st.PAPER; g.fillRect(0, 0, TILE, TILE); drain(inSteps(st.paint(g, scene, { scale: view.scale, dpr: view.dpr, originX: i * TILE / S, originY: j * TILE / S, width: TILE / view.dpr, height: TILE / view.dpr }), g)); c.save(); c.setTransform(1, 0, 0, 1, 0, 0); c.drawImage(t, i * TILE - px, j * TILE - py); c.restore(); free(t)
+  if (whole || view.single) yield* st.paint(c, scene, view); else for (let j = Math.max(0, Math.floor(py / TILE)); j * TILE < Math.min(py + H, doc.size[1] * S); j++) for (let i = Math.max(0, Math.floor(px / TILE)); i * TILE < Math.min(px + W, doc.size[0] * S); i++) {
+    const t = makeCanvas(TILE, TILE), g = t.getContext('2d')!; g.fillStyle = st.PAPER; g.fillRect(0, 0, TILE, TILE); yield* inSteps(st.paint(g, scene, { scale: view.scale, dpr: view.dpr, originX: i * TILE / S, originY: j * TILE / S, width: TILE / view.dpr, height: TILE / view.dpr }), g); c.save(); c.setTransform(1, 0, 0, 1, 0, 0); c.drawImage(t, i * TILE - px, j * TILE - py); c.restore(); free(t)
   }
   if (names) { c.save(); c.setTransform(view.dpr, 0, 0, view.dpr, 0, 0); for (const n of layoutNames(scene, view.scale, view.dpr, st.TYPE)) c.drawImage(n.cv, Math.round((n.x - view.originX) * view.scale + n.dx), Math.round((n.y - view.originY) * view.scale + n.dy), n.cv.width / view.dpr, n.cv.height / view.dpr); c.restore() }
 }

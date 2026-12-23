@@ -20,10 +20,14 @@ export function pack(doc: TownDocument): Packed {
   const traces = doc.traces.map((t) => { const key = keyOf(t); pictures[key] = t.src; return { ...t, src: 'picture:' + key } })
   return { text: saveTown({ ...doc, traces }), pictures }
 }
-/** The town again. A picture that is not there becomes the empty frame, so that a lost picture never keeps a town from opening. `lost` counts them.
- *  (The text is searched and not parsed twice: inside a name every quotation mark has a backslash before it, so this pattern stands only where a picture is named.) */
+/** The kept text with its pictures put back: the text of a town file. It does not have to be a town that this version can open.
+ *  (The text is searched and not parsed: inside a name every quotation mark has a backslash before it, so this pattern stands only where a picture is named.
+ *  A picture that another program wrote may hold a line break or a quotation mark, so it goes in as JSON writes it.) */
+export function asFile(text: string, pictures: Record<string, string>, emptyFrame: string, lose = () => {}): string {
+  return text.replace(/"src":"picture:([0-9a-z]+-[0-9a-z]+)"/g, (_, key: string) => { const src = Object.hasOwn(pictures, key) ? pictures[key] : null; if (src === null) lose(); return '"src":' + JSON.stringify(src ?? emptyFrame) })
+}
+/** The town again. A picture that is not there becomes the empty frame, so that a lost picture never keeps a town from opening. `lost` counts them. */
 export function unpack(text: string, pictures: Record<string, string>, emptyFrame: string): { doc: TownDocument; lost: number } {
   let lost = 0
-  const whole = text.replace(/"src":"picture:([0-9a-z]+-[0-9a-z]+)"/g, (_, key: string) => { const src = Object.hasOwn(pictures, key) ? pictures[key] : null; if (src === null) lost++; return `"src":"${src ?? emptyFrame}"` })
-  return { doc: loadTown(whole), lost }
+  return { doc: loadTown(asFile(text, pictures, emptyFrame, () => { lost++ })), lost }
 }

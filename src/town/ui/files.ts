@@ -1,6 +1,6 @@
 // Town files and pictures of the map: what goes out to the computer and what comes in from it.
 import * as T from '../core'
-import { h, toast, openModal, closeModal } from './dom'
+import { h, toast, openModal, closeModal, called } from './dom'
 import { store, larkweir } from './app'
 import { button } from './card'
 import { download, slug } from './save'
@@ -25,7 +25,7 @@ export function openFile(file: OpenedFile): void {
   // there is no limit on the size: whatever Save can write must open again, and a town with many trace pictures is large
   try { if ('failed' in file) throw new Error('not read'); doc = T.loadTown(file.text) }
   catch (e) { openModal('That file did not open', h('p', { text: e instanceof T.TownFileError ? e.message : 'The file could not be read. Nothing was changed.' }), h('div', { class: 'foot' }, button('Close', closeModal, { class: 'primary' }))); return }
-  void leave(() => { showTown(doc); keeper.begin(); toast(`Opened ${doc.name}.`) })
+  void leave(() => { showTown(doc); keeper.begin(); toast(`Opened ${called(doc.name)}.`) })
 }
 
 export function openKeys(): void {

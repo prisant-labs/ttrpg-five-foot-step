@@ -117,7 +117,7 @@ export function card(): HTMLElement | null {
     const inside = button('Open a battle map', () => openBattleMap(o), { class: 'primary block', id: 'cardInside' })
     body.append(common(inside, unlock, !o.locked && button('Turn to the road', () => { const now = store.find(id)?.item as T.Building | undefined; if (!now) return
       const next = T.faceRoad(store.doc, now, { clear: false }); if (next === now) return toast('There is no road near enough to face.'); store.edit('Turn to the road', (e) => e.put('buildings', next)) }, { 'data-do': 'face' }), !o.locked && dup(), !o.locked && del()))
-    body.append(h('p', { class: 'hint', text: `It opens ${mapFor(o).what} in a new tab, the same one each time. What you change there is kept there, under Earlier maps.` }))
+    body.append(h('p', { class: 'hint', text: `It opens ${mapFor(o).what} in a new tab, as an example. Its size, floors and name do not follow your town\u00a0yet.` }), h('p', { class: 'hint', text: 'Each click opens the same map afresh. A map that you change is kept in the battle map\u00a0editor.' }))
     if (T.overlaps(store.doc, o).length) body.append(h('p', { class: 'warn', text: 'It overlaps another building.' }))
     body.append(more())
     if (S.details) body.append(

@@ -29,3 +29,26 @@ describe("undo and redo over random edits", () => {
     core.loadTown(texts[texts.length - 1]);
   });
 });
+
+describe("a step that is joined to the one before it", () => {
+  /** A town with one cottage, and a way to move it east. */
+  function cottage(limit?: number) {
+    const store = core.createStore(core.newTown(), limit ? { limit } : {}); store.edit("Place", (e) => e.add("buildings", { id: "b", ...core.newBuilding(store.doc, "cottage", 100, 100) }));
+    const east = (by: number, join: boolean) => store.edit("Move", (e) => { const b = e.get("buildings", "b")!; e.put("buildings", core.moved(b, by, 0)); }, { join });
+    return { store, east, x: () => store.doc.buildings[0]?.x };
+  }
+  it("is undone and redone together with it", () => {
+    const { store, east, x } = cottage(); for (let i = 0; i < 334; i++) east(1, i > 0); expect(x()).toBe(434);
+    store.undo(); expect(x()).toBe(100); store.redo(); expect(x()).toBe(434); store.undo(); store.undo(); expect([x(), store.canUndo, store.trimmed]).toEqual([undefined, null, false]);
+  });
+  it("is no step at all when it goes back to where it began", () => {
+    const { store, east, x } = cottage(); east(5, false); east(-5, true); expect([x(), store.canUndo]).toEqual([100, "Place"]); store.undo(); expect(x()).toBeUndefined(); store.redo(); expect(x()).toBe(100);
+  });
+  it("stays a step of its own after something was added, and after an undo", () => {
+    const { store, east, x } = cottage(); east(1, true); store.undo(); expect(x()).toBe(100);      // it did not swallow the placing
+    east(1, true); expect([x(), store.canRedo]).toEqual([101, null]); store.undo(); expect(x()).toBe(100);
+  });
+  it("knows when the oldest steps are no longer kept", () => {
+    const { store, east } = cottage(10); for (let i = 0; i < 9; i++) east(1, false); expect(store.trimmed).toBe(false); east(1, false); expect(store.trimmed).toBe(true); store.replace(core.newTown()); expect(store.trimmed).toBe(false);
+  });
+});

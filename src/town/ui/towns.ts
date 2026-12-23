@@ -1,10 +1,10 @@
 // Your towns: the page's side of keeping towns in this browser. The rules are in ../keep/keeper.ts. Here are the words on the screen, the list with its
 // pictures, and the one question that is asked: when a town that is kept nowhere is about to be left.
-import { $, h, toast, openModal, closeModal } from './dom'
+import { $, h, toast, openModal, closeModal, called, untoast } from './dom'
 import { S, store, A, select } from './app'
 import { button } from './card'
-import { save } from './save'
-import { drawTown } from '../draw'
+import { save, download, slug } from './save'
+import { drawTownSteps } from '../draw'
 import { createKeeper } from '../keep/keeper'
 import { townPlatform } from '../../platform/town'
 import type { KeepState } from '../keep/keeper'
@@ -40,16 +40,24 @@ function explain() {
 export const keeper = createKeeper({
   towns: townPlatform.towns, leftovers: townPlatform.leftovers, openTown: townPlatform.openTown, emptyFrame: emptyFrame(),
   now: () => Date.now(), newId: () => 'town_' + crypto.getRandomValues(new Uint32Array(3)).join('_'), wait: (ms) => new Promise((r) => { setTimeout(r, ms) }),
-}, { state: showState, copied: () => toast('Another tab changed this town too, so both versions are kept. Both are under File, Your\u00a0towns.') })
+}, { state: showState, copied: (why) => toast(why === 'removed' ? 'Another tab removed this town. Your version is kept, under File, Your\u00a0towns.' : 'Another tab changed this town too, so both versions are kept. Both are under File, Your\u00a0towns.') })
 
 /** Says that trace pictures are missing. The town opens all the same, with an empty frame for each. */
-export function sayLost(lost: number): void { if (lost) toast(lost === 1 ? 'One trace picture of this town is gone. An empty frame shows where it lay.' : `${lost} trace pictures of this town are gone. Empty frames show where they lay.`) }
+function sayLost(lost: number): void { if (lost) toast(lost === 1 ? 'One trace picture of this town is gone. An empty frame shows where it lay.' : `${lost} trace pictures of this town are gone. Empty frames show where they lay.`) }
+/** What there is to say when the page has opened: that the last town could not be read, or else that the one on the page has lost pictures. */
+export function sayUnread(name: string | null, lost = 0): void { if (name === null) sayLost(lost); else toast(`${called(name)} could not be opened. It is still in this browser, under File, Your\u00a0towns.`) }
 export function showTown(doc: TownDocument): void { A.cancelStroke(); S.dirty = false; store.replace(doc); select([]); A.town.fit(); A.redraw() }
 
 /** Goes on to another town. It asks only when this one has changes that are kept nowhere. */
 export async function leave(then: () => void): Promise<void> {
-  if (!S.dirty || await keeper.settled()) return then()
-  openModal('Leave this town?', h('p', { text: `The changes in ${store.doc.name} are not kept in this browser and not saved to a file. They will be lost.` }),
+  if (S.dirty) {
+    const wait = 'Keeping your town\u00a0first…', slow = setTimeout(() => toast(wait, 8000), 500), safe = await keeper.settled(); clearTimeout(slow); untoast(wait)
+    if (!safe) return ask(then)
+  }
+  then()
+}
+function ask(then: () => void) {
+  openModal('Leave this town?', h('p', { text: `The changes in ${called(store.doc.name)} are not kept in this browser and not saved to a file. They will be lost.` }),
     h('div', { class: 'foot' }, button('Cancel', closeModal), button('Go on without them', () => { closeModal(); then() }, { class: 'danger', id: 'leaveAnyway' }), button('Save to a file first', () => { closeModal(); void save().then((ok) => { if (ok) then() }) }, { class: 'primary', id: 'leaveSave' })))
 }
 
@@ -63,10 +71,18 @@ function ago(then: number, now: number): string {
   const d = new Date(then); return `on ${d.getDate()} ${MONTHS[d.getMonth()]} ${d.getFullYear()}`
 }
 const WIDE = 360, HIGH = 225
-function drawCard(cv: HTMLCanvasElement, doc: TownDocument) {
-  const [w, ht] = doc.size, scale = Math.min(WIDE / w, HIGH / ht); cv.width = WIDE; cv.height = HIGH
-  drawTown(cv.getContext('2d')!, { ...doc, traces: [] }, { scale, dpr: 1, originX: (w - WIDE / scale) / 2, originY: (ht - HIGH / scale) / 2, width: WIDE, height: HIGH }, doc.style)
+/** A few milliseconds of drawing at a time, with the page free in between: a town of 300 houses takes two seconds. False when the list was closed meanwhile. */
+async function drawCard(cv: HTMLCanvasElement, doc: TownDocument): Promise<boolean> {
+  const [w, ht] = doc.size, scale = Math.min(WIDE / w, HIGH / ht), pic = h('canvas', { width: WIDE, height: HIGH })
+  const steps = drawTownSteps(pic.getContext('2d')!, { ...doc, traces: [] }, { scale, dpr: 1, originX: (w - WIDE / scale) / 2, originY: (ht - HIGH / scale) / 2, width: WIDE, height: HIGH }, doc.style)
+  for (let done = false; !done;) { for (const end = performance.now() + 10; !done && performance.now() < end;) done = !!steps.next().done; if (!done) await new Promise((r) => { setTimeout(r, 0) }); if (!cv.isConnected) return false }
+  cv.getContext('2d')!.drawImage(pic, 0, 0); drawn.set(cv.dataset.pic!, pic); if (drawn.size > 60) drawn.delete(drawn.keys().next().value!)
+  return true
 }
+/** The pictures that this page has drawn, by town and revision: a list that is opened again shows them at once. */
+const drawn = new Map<string, HTMLCanvasElement>()
+/** The store calls a second version by this name (copyId in src/platform/kept-rule.ts). */
+const COPY = 'copy_'
 
 /** The other two ways to another town, which the list offers as well. They are handed in, because the module that has them stands on this one. */
 interface Other { newTown(): void; pickFile(): void }
@@ -81,12 +97,20 @@ export function openTowns(other: Other, at = 0): void {
   }
   grid.addEventListener('scroll', () => void drawNext(), { passive: true })
   const nothing = (text: string) => grid.replaceChildren(h('p', { class: 'hint', text }))
-  function card(t: KeptTownInfo, i: number) {
-    const now = t.id === keeper.openId, cv = h('canvas', { width: WIDE, height: HIGH, 'aria-hidden': 'true' }), small = h('small', { text: 'Changed ' + ago(t.changedAt, Date.now()) })
+  function card(t: KeptTownInfo, i: number, all: KeptTownInfo[]) {
+    const now = t.id === keeper.openId, name = called(t.name), key = t.id + ':' + t.rev, cv = h('canvas', { width: WIDE, height: HIGH, 'aria-hidden': 'true', 'data-pic': key }), when = ago(t.changedAt, Date.now())
+    // two versions of one town have the same name, so the one that came second says what it is
+    const second = t.id.startsWith(COPY) && all.some((q) => q !== t && q.name === t.name), small = h('small', { text: second ? 'A second version, changed ' + when : 'Changed ' + when })
+    const act = now ? h('span', { class: 'town-now', text: 'Open now' }) : button('Remove…', () => remove(t, i, other), { class: 'danger', 'aria-label': 'Remove ' + name })
     const el = h('div', { class: 'town' + (now ? ' on' : ''), 'data-town': t.id },
-      h('button', { type: 'button', class: 'town-open', title: now ? 'This is the town you have open' : 'Open ' + t.name, onclick: () => { closeModal(); if (!now) void leave(() => void open(t)) } }, cv, h('strong', { text: t.name }), small),
-      now ? h('span', { class: 'town-now', text: 'Open now' }) : button('Remove…', () => remove(t, i, other), { class: 'danger', 'aria-label': 'Remove ' + t.name }))
-    waiting.set(el, async () => { try { const doc = await keeper.look(t.id); if (doc && grid.isConnected) drawCard(cv, doc) } catch { small.textContent = 'This version cannot open it' } })
+      h('button', { type: 'button', class: 'town-open', title: now ? 'This is the town you have open' : 'Open ' + name, onclick: () => { closeModal(); if (!now) void leave(() => void open(t)) } }, cv, h('strong', { text: name }), small), act)
+    const had = drawn.get(key); if (had) { cv.getContext('2d')!.drawImage(had, 0, 0); return el }
+    waiting.set(el, async () => {
+      try { const doc = await keeper.look(t.id); if (doc && cv.isConnected) await drawCard(cv, doc) } catch {
+        // its text is still there, and a later version may read it: the game master can put it in a safe place
+        small.textContent = 'This version cannot open it'; act.before(button('Save to a file', () => void rescue(t), { 'aria-label': `Save ${name} to a file` }))
+      }
+    })
     return el
   }
   openModal('Your towns', h('p', { text: 'This browser keeps every town you change. Click one to open it. To use a town on another computer, save it to a\u00a0file.' }), grid,
@@ -97,14 +121,18 @@ export function openTowns(other: Other, at = 0): void {
     grid.replaceChildren(...towns.map(card)); const first = grid.querySelectorAll<HTMLElement>('.town-open')[Math.min(at, towns.length - 1)]; first.focus({ preventScroll: true }); first.scrollIntoView({ block: 'nearest' }); void drawNext()
   }, () => { if (grid.isConnected) nothing('This browser does not let the page keep towns, so there is nothing to show. Save your town to a file.') })
 }
+async function rescue(t: KeptTownInfo) {
+  const text = await keeper.text(t.id).catch(() => null)
+  if (text === null) toast(`This browser did not give ${called(t.name)} back. Try again.`); else await download({ suggestedName: slug(t.name) + '.town.json', mime: 'application/json', data: text })
+}
 async function open(t: KeptTownInfo) {
   try {
-    const got = await keeper.openKept(t.id); if (!got) return toast(`${t.name} is no longer in this browser. Another tab removed it.`)
+    const got = await keeper.openKept(t.id); if (!got) return toast(`${called(t.name)} is no longer in this browser. Another tab removed it.`)
     showTown(got.doc); sayLost(got.lost)
-  } catch { toast(`${t.name} could not be opened. It is still in this browser.`) }
+  } catch { toast(`${called(t.name)} could not be opened. It is still in this browser.`) }
 }
 function remove(t: KeptTownInfo, i: number, other: Other) {
   const back = () => openTowns(other, i)
-  openModal(`Remove ${t.name}?`, h('p', { text: 'This deletes the town from this browser, and it cannot be brought back. A file you saved it to is not touched.' }),
-    h('div', { class: 'foot' }, button('Cancel', back), button('Remove', () => { keeper.remove(t.id).then(() => toast(`Removed ${t.name}.`), () => toast(`This browser could not remove ${t.name}. Try again.`)).finally(back) }, { class: 'danger', id: 'removeYes' })))
+  openModal(`Remove ${called(t.name)}?`, h('p', { text: 'This deletes the town from this browser, and it cannot be brought back. A file you saved it to is not touched.' }),
+    h('div', { class: 'foot' }, button('Cancel', back), button('Remove', () => { keeper.remove(t.id).then(() => toast(`Removed ${called(t.name)}.`), () => toast(`This browser could not remove ${called(t.name)}. Try again.`)).finally(back) }, { class: 'danger', id: 'removeYes' })))
 }

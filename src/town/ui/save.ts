@@ -6,7 +6,7 @@ import { button } from './card'
 import { townPlatform } from '../../platform/town'
 import type { SaveRequest } from '../../platform/types'
 
-export const slug = (name: string) => name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'town'
+export const slug = (name: string) => name.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 80).replace(/^-|-$/g, '') || 'town'
 /** Gives a file to the browser and says how it went. Resolves true when it is on its way to the downloads. */
 export async function download(request: SaveRequest): Promise<boolean> {
   const got = await townPlatform.files.save(request)

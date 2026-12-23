@@ -4,9 +4,9 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { newTown, saveTown } from "../../src/town/core";
 import type { TownDocument } from "../../src/town/core";
-import { AGAIN, PATIENCE, createKeeper } from "../../src/town/keep/keeper";
+import { AGAIN, PATIENCE, SOON, createKeeper } from "../../src/town/keep/keeper";
 import type { KeepState } from "../../src/town/keep/keeper";
-import { checksum, pack, unpack } from "../../src/town/keep/pack";
+import { asFile, checksum, pack, unpack } from "../../src/town/keep/pack";
 import { memoryTowns } from "../helpers/memory-towns";
 import { openSample } from "./helpers";
 
@@ -17,7 +17,7 @@ function browser() {
   const store = memoryTowns(), slots = new Map<string, string>(), small = { full: 0, blocked: false };
   let id = 0, clock = 1000;
   function tab(memory = { open: null as string | null }) {
-    const states: KeepState[] = [], waits: { ms: number; go: () => void }[] = []; let copied = 0;
+    const states: KeepState[] = [], copies: string[] = [], waits: { ms: number; go: () => void }[] = [];
     const guard = () => { if (small.blocked) throw new Error("blocked"); };
     const keeper = createKeeper({
       towns: store.towns, emptyFrame: FRAME, now: () => ++clock, newId: () => "id" + ++id,
@@ -28,10 +28,10 @@ function browser() {
         write: (k, t) => { guard(); if (small.full && t.length > small.full) throw new DOMException("full", "QuotaExceededError"); slots.set(k, t); },
         remove: (k) => { guard(); slots.delete(k); },
       },
-    }, { state: (s) => states.push(s), copied: () => { copied++; } });
+    }, { state: (s) => states.push(s), copied: (why) => copies.push(why) });
     /** Lets the waits of this length run out. */
     const pass = async (ms: number) => { for (const w of waits.splice(0).filter((q) => q.ms === ms || (waits.push(q), false))) w.go(); await settle(); };
-    return { keeper, memory, states, pass, get copied() { return copied; } };
+    return { keeper, memory, states, copies, pass };
   }
   return { ...store, slots, small, tab };
 }
@@ -70,8 +70,26 @@ describe("keeping a town", () => {
   it("keeps both versions when two tabs change one town", async () => {
     const b = browser(), one = b.tab(); one.keeper.begin(); one.keeper.changed(named("Start")); await one.keeper.settled();
     const two = b.tab(); await two.keeper.start(); two.keeper.changed(named("From two")); await two.keeper.settled();
-    one.keeper.changed(named("From one")); await one.keeper.settled(); expect([names(b), one.copied, two.copied]).toEqual([["From one", "From two"], 1, 0]);
-    one.keeper.changed(named("From one again")); await one.keeper.settled(); expect([names(b), one.copied]).toEqual([["From one again", "From two"], 1]);
+    one.keeper.changed(named("From one")); await one.keeper.settled(); expect([names(b), one.copies, two.copies]).toEqual([["From one", "From two"], ["changed"], []]);
+    one.keeper.changed(named("From one again")); await one.keeper.settled(); expect([names(b), one.copies]).toEqual([["From one again", "From two"], ["changed"]]);
+  });
+  it("tells a town that another tab removed from one that another tab changed", async () => {
+    const b = browser(), one = b.tab(); one.keeper.begin(); one.keeper.changed(named("Start")); await one.keeper.settled();
+    await b.tab().keeper.remove(one.keeper.openId); one.keeper.changed(named("Mine")); await one.keeper.settled(); expect([names(b), one.copies]).toEqual([["Mine"], ["removed"]]);
+  });
+  it("takes back the word that a town is kept when a save lasts, also when it is many short saves in a row", async () => {
+    const b = browser(), t = b.tab(); t.keeper.begin(); t.keeper.changed(named("A")); await t.keeper.settled(); await t.pass(SOON); expect(t.states.at(-1)).toBe("kept");
+    t.states.length = 0; t.keeper.changed(named("Quick")); await t.keeper.settled(); await t.pass(SOON); expect(t.states).toEqual(["kept"]);      // a short save says nothing new
+    let go = () => {}; b.trouble.hold = new Promise((r) => { go = r; }); t.states.length = 0; t.keeper.changed(named("B")); await settle(); expect(t.states).toEqual([]);
+    let second = () => {}; const hold = new Promise<void>((r) => { second = r; }); t.keeper.changed(named("C")); b.trouble.hold = hold; go(); await settle(); expect([t.states, t.keeper.safe]).toEqual([[], false]);      // B is there, C is on its way
+    await t.pass(SOON); expect(t.states).toEqual(["keeping"]); second(); await settle(); expect(t.states).toEqual(["keeping", "kept"]);
+  });
+  it("says at once that it is keeping when a picture is on its way, and never says it over a warning", async () => {
+    const b = browser(), t = b.tab(), one = { ...named("A"), traces: [picture("t1", PNG("AAAA"))] }; t.keeper.begin(); t.keeper.changed(named("A")); await t.keeper.settled();
+    t.states.length = 0; t.keeper.changed(one); expect(t.states).toEqual(["keeping"]); await t.keeper.settled();
+    t.states.length = 0; t.keeper.changed({ ...one, name: "B" }); expect(t.states).toEqual([]); await t.keeper.settled();      // the store has that picture already
+    b.trouble.error = new DOMException("full", "QuotaExceededError"); t.keeper.changed(named("C")); await t.keeper.settled();
+    b.trouble.error = null; b.trouble.hold = new Promise(() => {}); t.states.length = 0; t.keeper.changed({ ...one, traces: [picture("t2", PNG("BBBB"))] }); await t.pass(SOON); expect([t.states, t.keeper.state]).toEqual([[], "full"]);
   });
   it("says that the browser is full, offers the town again by itself, and then says that it is kept", async () => {
     const b = browser(), t = b.tab(); t.keeper.begin(); b.trouble.error = new DOMException("full", "QuotaExceededError");
@@ -113,6 +131,13 @@ describe("a page that closes before the browser has answered", () => {
     b.small.full = 2000; b.trouble.hold = new Promise(() => {}); t.keeper.changed({ ...named("After"), traces: [big] }); expect(t.keeper.leaving()).toBe(true); b.trouble.hold = null;
     const got = await b.tab(t.memory).keeper.start(); expect([got?.doc.name, got?.lost, got?.doc.traces[0].src === big.src]).toEqual(["After", 0, true]);
   });
+  it("asks when a picture had to be left out that the store never had, and only then", async () => {
+    const b = browser(), old = picture("t1", PNG("A".repeat(4000))), fresh = picture("t2", PNG("B".repeat(4000))), small = picture("t3", PNG("CCCC")), t = b.tab();
+    t.keeper.begin(); t.keeper.changed({ ...named("Before"), traces: [old] }); await t.keeper.settled(); b.small.full = 2000; b.trouble.hold = new Promise(() => {});
+    t.keeper.changed({ ...named("After"), traces: [old, fresh] }); expect(t.keeper.leaving()).toBe(false); expect(b.slots.size).toBe(1);      // the town itself is left behind all the same
+    t.keeper.changed({ ...named("After"), traces: [old, small] }); expect(t.keeper.leaving()).toBe(true); b.trouble.hold = null;      // room for the one that only this page has
+    const got = await b.tab(t.memory).keeper.start(); expect([got?.lost, got?.doc.traces.map((q) => q.src)]).toEqual([0, [old.src, small.src]]);
+  });
   it("gives the pictures to a copy too, when another tab has changed the town in the meantime", async () => {
     const b = browser(), big = picture("t1", PNG("A".repeat(4000))), t = b.tab(); t.keeper.begin(); t.keeper.changed({ ...named("Before"), traces: [big] }); await t.keeper.settled();
     b.small.full = 2000; b.trouble.hold = new Promise(() => {}); t.keeper.changed({ ...named("Mine"), traces: [big] }); t.keeper.leaving(); b.trouble.hold = null;
@@ -129,6 +154,25 @@ describe("a page that closes before the browser has answered", () => {
   });
 });
 
+it("opens a kept town whose picture holds a line break, a quotation mark or a backslash", async () => {
+  const src = PNG('QUJD\nREVG"\\R0hJ'), doc = { ...named("Wrapped"), traces: [picture("t1", src)] }, p = pack(doc), back = unpack(p.text, p.pictures, FRAME); expect([back.lost, back.doc]).toEqual([0, doc]);
+  const b = browser(), t = b.tab(); t.keeper.begin(); t.keeper.changed(doc); await t.keeper.settled(); const next = b.tab(t.memory); expect((await next.keeper.start())?.doc).toEqual(doc); expect(next.keeper.unread).toBeNull();
+});
+describe("a kept town that cannot be opened", () => {
+  const damage = (b: ReturnType<typeof browser>, id: string, doc: string) => { const k = b.kept.get(id)!; b.kept.set(id, { ...k, town: { ...k.town, doc } }); };
+  it("is named when it is the one that the page should have shown", async () => {
+    const b = browser(), t = b.tab(); t.keeper.begin(); t.keeper.changed(named("Aldermere")); await t.keeper.settled(); damage(b, t.keeper.openId, '{"broken');
+    const alone = b.tab(t.memory); expect(await alone.keeper.start()).toBeNull(); expect(alone.keeper.unread).toBe("Aldermere");
+    const u = b.tab(); u.keeper.begin(); u.keeper.changed(named("Good")); await u.keeper.settled();
+    const fresh = b.tab(); expect((await fresh.keeper.start())?.doc.name).toBe("Good"); expect(fresh.keeper.unread).toBeNull();      // the newest town opens, so nothing is amiss
+    const same = b.tab({ open: t.keeper.openId }); expect((await same.keeper.start())?.doc.name).toBe("Good"); expect(same.keeper.unread).toBe("Aldermere"); expect(names(b)).toContain("Aldermere");
+  });
+  it("can still be written to a file, as it is and with its pictures", async () => {
+    const b = browser(), t = b.tab(), doc = { ...named("Later"), traces: [picture("t1", PNG("AAAA"))] }; t.keeper.begin(); t.keeper.changed(doc); await t.keeper.settled(); const id = t.keeper.openId, text = b.kept.get(id)!.town.doc;
+    damage(b, id, text.replace('"version": 1', '"version": 99')); expect(await t.keeper.text(id)).toBe(saveTown(doc).replace('"version": 1', '"version": 99'));
+    damage(b, id, '{"broken'); expect([await t.keeper.text(id), await t.keeper.text("nothing")]).toEqual(['{"broken', null]); expect(asFile("{}", {}, FRAME)).toBe("{}");
+  });
+});
 it("passes over a kept town that this version cannot open", async () => {
   const b = browser(), t = b.tab(); t.keeper.begin(); t.keeper.changed(named("Good")); await t.keeper.settled();
   await b.towns.put({ id: "new", name: "From the future", changedAt: 1e9, untouched: false, doc: pack(named("X")).text.replace('"version": 1', '"version": 99'), pictures: [] }, null, {});

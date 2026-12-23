@@ -1,6 +1,6 @@
 // Wires the page together: the town on the screen, the top bar, the rail, the line along the bottom and the keys.
 import * as T from './core'
-import { $, h, icon, toast, openMenu, closeMenu, menuOpen, modalOpen, closeModal, tie } from './ui/dom'
+import { $, h, icon, toast, openMenu, closeMenu, menuOpen, modalOpen, closeModal, tie, called } from './ui/dom'
 import { keepFocus } from './ui/focus'
 import { S, store, A, select, remove, duplicate, copy, cut, paste, turnBy, nudge, larkweir } from './ui/app'
 import { render as renderPanel, TOOLS } from './ui/panels'
@@ -13,7 +13,7 @@ import { sliderHeld, cancelSlider } from './ui/card'
 import { crop } from './ui/thumbs'
 import { save } from './ui/save'
 import { openKeys, savePicture, newTown, openSample, pickFile, openFile } from './ui/files'
-import { keeper, openTowns, sayLost, showDot } from './ui/towns'
+import { keeper, openTowns, sayUnread, showDot } from './ui/towns'
 
 /** The rail from top to bottom: a tool, a small heading, or null for a line. */
 const RAIL: (ToolId | { heading: string } | null)[] = ['select', { heading: 'Ground features' }, 'road', 'water', 'building', 'woods', 'field', null, 'objects', 'trace', 'places', 'setting', null, 'measure', 'erase']
@@ -37,7 +37,7 @@ function renderRail() {
 function renderTop() {
   const doc = store.doc, path = $('path'), undo = $<HTMLButtonElement>('btnUndo'), redo = $<HTMLButtonElement>('btnRedo')
   const refocus = keepFocus([path], () => $('map'))
-  path.replaceChildren(h('button', { type: 'button', id: 'pathTown', title: `${doc.name}. Click to rename the town.`, onclick: renameTown }, doc.name))
+  path.replaceChildren(h('button', { type: 'button', id: 'pathTown', title: `${called(doc.name, 200)}. Click to rename the town.`, onclick: renameTown }, called(doc.name, 200)))
   refocus()
   $('btnGrid').classList.toggle('on', S.grid); $('btnGrid').setAttribute('aria-pressed', S.grid ? 'true' : 'false')
   const style = T.STYLES.find((s) => s.id === doc.style)!
@@ -48,17 +48,19 @@ function renderTop() {
   const s = S.stroke
   undo.disabled = !(s || store.canUndo); redo.disabled = !(s ? s.gone.length : store.canRedo)
   if (s) { undo.title = 'Take back the last point (Ctrl+Z)'; redo.title = s.gone.length ? 'Put the point back (Ctrl+Y)' : 'Nothing to put back' }
-  else undo.title = store.canUndo ? `Undo: ${store.canUndo} (Ctrl+Z)` : 'Nothing to undo'
+  else undo.title = store.canUndo ? `Undo: ${store.canUndo} (Ctrl+Z)` : store.trimmed ? 'Older steps are no longer kept' : 'Nothing to undo'
   if (!s) redo.title = store.canRedo ? `Redo: ${store.canRedo} (Ctrl+Y)` : 'Nothing to redo'
   showDot()
-  document.title = `${doc.name} - Five Foot Step towns (beta)`
+  document.title = `${called(doc.name)} - Five Foot Step towns (beta)`
 }
 
+/** The town takes the name that stands in the box of the top bar. False when there is no box or no new name in it. */
+function takeName(): boolean { const v = ($('pathName') as HTMLInputElement | null)?.value.trim(); if (!v || v === store.doc.name) return false; store.edit('Rename the town', (e) => e.set('name', v)); return true }
 /** The town's name in the top bar becomes a box to type in. Enter or a click elsewhere keeps what is typed, and Escape puts the old name back. */
 function renameTown() {
   const box = h('input', { type: 'text', id: 'pathName', value: store.doc.name, maxlength: 40, 'aria-label': 'Town name' })
   // (a moment later, because the box is still being left when it is told of it)
-  box.addEventListener('blur', () => setTimeout(() => { const v = box.value.trim(); if (v && v !== store.doc.name) store.edit('Rename the town', (e) => e.set('name', v)); else renderTop() }, 0))
+  box.addEventListener('blur', () => setTimeout(() => { if (!takeName()) renderTop() }, 0))
   box.addEventListener('keydown', (e) => { if (e.key === 'Escape') box.value = store.doc.name })
   $('pathTown').replaceWith(box); box.focus(); box.select()
 }
@@ -106,7 +108,7 @@ function stepBack() {
 const zoom = (f: number) => A.town.zoomAt(f)
 const fit = () => A.town.fit()
 function toggleGrid() { S.grid = !S.grid; renderTop(); A.redraw() }
-function undo() { if (S.stroke) return popStroke(); cancelStroke(); if (!store.undo()) toast('There is nothing to undo.') }
+function undo() { if (S.stroke) return popStroke(); cancelStroke(); if (!store.undo()) toast(store.trimmed ? 'Older steps are no longer kept.' : 'There is nothing to undo.') }
 function redo() { if (S.stroke) return unpopStroke(); cancelStroke(); if (!store.redo()) toast('There is nothing to redo.') }
 
 function keydown(e: KeyboardEvent) {
@@ -149,7 +151,7 @@ function keydown(e: KeyboardEvent) {
     if (S.sel.length) turnBy(e.shiftKey ? -15 : 15)
     else if (S.tool === 'objects') { S.opts.objectAngle = ((S.opts.objectAngle ?? 0) + (e.shiftKey ? -45 : 45) + 360) % 360; refreshGhost() }
     else return
-  } else if (k.startsWith('Arrow')) { if (!S.sel.length) return; const n = e.shiftKey ? 10 : 1; nudge(k === 'ArrowLeft' ? -n : k === 'ArrowRight' ? n : 0, k === 'ArrowUp' ? -n : k === 'ArrowDown' ? n : 0) }
+  } else if (k.startsWith('Arrow')) { if (!S.sel.length) return; const n = e.shiftKey ? 10 : 1; nudge(k === 'ArrowLeft' ? -n : k === 'ArrowRight' ? n : 0, k === 'ArrowUp' ? -n : k === 'ArrowDown' ? n : 0, e.repeat) }
   else return
   e.preventDefault()
 }
@@ -191,7 +193,10 @@ async function boot() {
   addEventListener('keydown', keydown)
   addEventListener('keyup', (e) => { if (e.key === ' ') { S.space = false; canvas.style.cursor = 'default' } })
   addEventListener('blur', () => { S.space = false })
-  // a page that closes leaves its town behind for the next one. It asks only when the town would then be kept nowhere
+  // a page that closes first takes over what is half done: a road that is being laid point by point, and what stands in a box that is being typed in.
+  // (Not when it is only hidden: a road that is being laid must still be there when the game master comes back from another tab.)
+  for (const n of ['beforeunload', 'pagehide']) addEventListener(n, () => { finishStroke(); const at = document.activeElement; if (at instanceof HTMLElement && at.matches('input, select, textarea')) at.blur(); takeName() })
+  // then it leaves its town behind for the next one. It asks only when something would then be kept nowhere
   townPlatform.onLeaving(() => { keeper.leaving() })
   addEventListener('beforeunload', (e) => { if (S.dirty && !keeper.leaving()) e.preventDefault() })
   // a picture dropped on the page goes to the trace layer, and a town file is opened
@@ -201,7 +206,7 @@ async function boot() {
     if (others.length) openFile(others[0])
   })
   wireStage(); watchBoxes(); render(); document.body.classList.remove('starting')
-  if (got) sayLost(got.lost)
+  sayUnread(keeper.unread, got?.lost)
   // for the checks: a look at what the page holds
   ;(window as Window & { FiveFootTown?: unknown }).FiveFootTown = { S, store, town, T, keeper, platform: townPlatform }
 }

@@ -28,12 +28,13 @@ export interface TownEdit {
 export interface StoreEvent { why: 'edit' | 'undo' | 'redo' | 'replace'; label: string; doc: TownDocument; step: Step | null }
 export interface Store {
   readonly doc: TownDocument
-  edit(label: string, fn: (e: TownEdit) => void): TownDocument
+  edit(label: string, fn: (e: TownEdit) => void, how?: { join?: boolean }): TownDocument
   newId(word: string): string
   undo(): string | null
   redo(): string | null
   readonly canUndo: string | null
   readonly canRedo: string | null
+  readonly trimmed: boolean
   replace(next: TownDocument): void
   listen(f: (event: StoreEvent) => void): () => void
   find(id: string): { list: ListName; item: TownEntry } | null
@@ -41,8 +42,16 @@ export interface Store {
 
 const freeze = <T>(o: T): T => { if (o && typeof o === 'object' && !Object.isFrozen(o)) { Object.freeze(o); for (const v of Object.values(o)) freeze(v) } return o }
 
+/** Two steps as one, when both only change things that stay in their places in the lists. Null when either adds or removes something, or changes the town itself.
+ *  What ends as it began is left out, so that there and back again is no step. */
+function joined(first: Change[], then: Change[]): Change[] | null {
+  const by = new Map<string, Change & { list: ListName }>()
+  for (const ch of [...first, ...then]) { if (!ch.list || !ch.before || !ch.after) return null; const key = ch.list + ch.at, was = by.get(key); by.set(key, was ? { ...was, after: ch.after } : ch) }
+  return [...by.values()].filter((ch) => JSON.stringify(ch.before) !== JSON.stringify(ch.after))
+}
+
 export function createStore(start: TownDocument = newTown(), { limit = 300 }: { limit?: number } = {}): Store {
-  let doc = freeze({ ...start }), past: Step[] = [], future: Step[] = [], count = 0
+  let doc = freeze({ ...start }), past: Step[] = [], future: Step[] = [], count = 0, trimmed = false
   const listeners = new Set<(event: StoreEvent) => void>()
   const tell = (why: StoreEvent['why'], label: string, step: Step | null) => { for (const f of listeners) f({ why, label, doc, step }) }
 
@@ -74,8 +83,9 @@ export function createStore(start: TownDocument = newTown(), { limit = 300 }: { 
 
   /** One edit. `fn` gets { doc, add, put, remove, set, get, newId } and may call them any number of times; they all become one step.
    *  The store refuses what the file would be refused for, so that a town it made can always be opened again.
-   *  When fn throws or the step is refused, nothing changes. When nothing changed in the end, no step is made. Returns the new document. */
-  function edit(label: string, fn: (e: TownEdit) => void): TownDocument {
+   *  When fn throws or the step is refused, nothing changes. When nothing changed in the end, no step is made. Returns the new document.
+   *  `join` makes one step of this edit and the last one, where that can be done, so that a key that is held is undone at once. */
+  function edit(label: string, fn: (e: TownEdit) => void, { join = false }: { join?: boolean } = {}): TownDocument {
     const changes: Change[] = [], fresh: string[] = []
     let cur = doc
     const run = (ch: Change) => { cur = apply(cur, [ch], false); changes.push(ch) }
@@ -105,8 +115,10 @@ export function createStore(start: TownDocument = newTown(), { limit = 300 }: { 
       if (name?.of !== undefined && !LISTS.some((l) => l !== 'names' && at(l, name.of!) >= 0)) throw new Error(`${label}: the name "${name.text.slice(0, 40)}" has nothing to belong to`)
     }
     if (!changes.length) return doc
-    const step = { label, changes }
-    past.push(step); if (past.length > limit) past.shift()
+    const both = join && past.length && !future.length ? joined(past.at(-1)!.changes, changes) : null, step = { label, changes: both ?? changes }
+    if (both) past.pop()
+    if (step.changes.length) past.push(step)
+    if (past.length > limit) { past.shift(); trimmed = true }
     future = []; doc = cur; tell('edit', label, step); return doc
   }
 
@@ -118,8 +130,10 @@ export function createStore(start: TownDocument = newTown(), { limit = 300 }: { 
     /** What the two buttons would do: a label, or null when there is nothing. */
     get canUndo() { return past.at(-1)?.label ?? null },
     get canRedo() { return future.at(-1)?.label ?? null },
+    /** Have the oldest steps been given up, because there were more than the limit? Then undoing everything does not come back to the start. */
+    get trimmed() { return trimmed },
     /** Puts another town in place, for "open" and "new". The history starts again. */
-    replace(next) { doc = freeze({ ...next }); past = []; future = []; tell('replace', 'Open', null) },
+    replace(next) { doc = freeze({ ...next }); past = []; future = []; trimmed = false; tell('replace', 'Open', null) },
     /** f({ why, label, doc, step }) runs after every change. Returns a function that stops it. */
     listen(f) { listeners.add(f); return () => listeners.delete(f) },
     find(id) { for (const l of LISTS) { const o = (doc[l] as TownEntry[]).find((q) => q.id === id); if (o) return { list: l, item: o } } return null },
