@@ -40,6 +40,10 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ### Fixed
 
+- In Walk at High detail, many walls and floors in the distance sparkle less as you move. In our measurements a far stone floor changed about a third less. Some walls, such as sewer brick and cave rock, changed hardly at all. So did timber walls when Walk draws a sharp picture. The change is largest when Walk draws a coarser picture, and small when it draws a very sharp one. Normal detail looks exactly as before (#180).
+- In Walk at High detail, the crack in the plaster of a timber wall no longer repeats on every square (#180).
+- In Walk at High detail, an archway has a narrow, faint stone frame. Before, the lines between its stones ran out into the wall and looked like cracks. In the distance, archways are not steadier than before, and at some distances they flicker more (#180).
+- In Walk at High detail, the bars of a portcullis and the hem of a curtain flicker less as you move (#180).
 - A double click with the Object tool puts one object or creature down. Before, it put two on the same square.
 - On a floor painted with the Brush, a Player copy no longer shows where a secret door on the outer edge is, also where that floor meets a room with walls. Before, the door became the only wall drawn there. A secret door left in empty space, after the Brush took the floor away, is not on the Player copy either.
 - The Tab key stays inside an open window. Before, it went on to the buttons of the page behind it.
@@ -77,9 +81,12 @@ All notable changes to this project are recorded here. The format follows [Keep 
 - When you zoom in close and open Bird's-eye, the level below now lines up with your map (#178).
 - Shift+L no longer switches the light pools by accident while the 3D picture has the keyboard (#178).
 - If your browser cannot draw 3D, Bird's-eye now says so and takes you back to your map (#178).
+- If a creature's drawing fails once, the creature now comes back whole as soon as you move the map or change something on it. Before, it stayed blank at that zoom (#183).
+- When you change a wall or a door and choose Undo, the corner where it meets another one looks as it did before. Before, a few dots there could change (#182).
 
 ### For developers
 
+- At High, a prepared level holds each texture at half and quarter size too, and `render()` picks or mixes them for each wall column and floor row (`farMix` in `src/editor/fp-shared.ts`). Leaving Walk lets the pictures of the level go. `docs/FIRST-PERSON.md` has the rules and the measurements. The portcullis, curtain and archway textures changed at 128 px in every setting, and the four timber settings gained three wall versions (#180).
 - `Platform` has two new members: `keptMaps` (IndexedDB database `gridwalk-kept-maps` on the web, memory in the desktop stub) and `autosaveMark` (`gridwalk.autosave.kept.v1`, the note that ties the autosave to its kept copy). The rules are in `src/editor/earlier-maps.ts`, which uses no page elements. Saved maps keep schema version 2, and there is no new dependency. The new browser script is `e2e/editor-earlier-maps.cjs`.
 - Autosave has a latest moment as well as a pause (`saveSoon()` in `io.ts`), and runs on `visibilitychange` and `pagehide`. A save in the middle of typing reads the field as well (`textNow()` in `io.ts`), but never a level's width or height. The map on screen, Undo and Redo stay as they are (`History.tentative()`). `IO.restoreAutosave()` waits up to 1.5 seconds for the kept maps to say whether they have a newer text. A kept map has a new optional field, `texts`: checksums that find the record of an autosave with no note beside it, and say when the autosave had no room for a newer text. The note names the one writing of the autosave it belongs to, so a text that Undo put back is not taken for an older one. The new browser script is `e2e/editor-keep-edits.cjs`.
 - Home is `src/editor/home-dialog.ts`. It replaces no map itself: `ui.ts` hands it every way to open one, and each goes through `IO.whenSafe()`. A sample map now opens through one function, `openSample` in `ui.ts`, for Home and the picker. The new browser script is `e2e/editor-home.cjs`. The size limit of `index.html` went up.

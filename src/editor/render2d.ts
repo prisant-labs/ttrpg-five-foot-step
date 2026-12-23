@@ -1469,7 +1469,8 @@ const Render2D: Render2DSelf = (() => {
   /** A creature on the map. It stands upright whatever its turn (an upside-down portrait reads as a mistake). Its figure is the part worth caching, and is the same for every creature
       of a type, so that is what goes through the kit cache, under a pen seed fixed by the type; the disc, the ring and the badge differ with the side and the label and are drawn straight.
       The copy holds only the disc the figure is clipped to (disc). On a live frame a figure too big for a copy is copied at a smaller scale and blitted up (cap, see kitCopy):
-      drawn straight each frame, a Huge or 4 x 4 figure slowed a pan by several milliseconds. An export and other one-off renders stay sharp (kitSharp). */
+      drawn straight each frame, a Huge or 4 x 4 figure slowed a pan by several milliseconds. An export and other one-off renders stay sharp (kitSharp), and use the map's copy
+      where that one is full size. */
   function drawCreature(c: Ctx, o: ObjectBox, e: CreatureEntry, alpha?: number | null) {
     const [ew, eh] = effSize(o), side = sideOf(o), R = creatureR(e.creature, ew, eh), pos = SEED;
     LX = LY = 0.707;
@@ -1706,6 +1707,7 @@ const Render2D: Render2DSelf = (() => {
      an object stands; here it takes one of eight settings, so a look is shared by the objects that share one. A turn that is not a quarter turn, or a look whose copy would be over KIT_BIG
      pixels, is drawn straight onto the map. The one exception is a creature's figure (kitCopy's cap): over KIT_BIG on a live frame, it is copied at a smaller scale and blitted up,
      at a fractional position; drawn straight, it is drawn only under KIT_KMIN or in an export. Which path a look gets depends only on the look and the render, never on what the cache holds.
+     A copy whose painter threw is never kept, so the next draw tries again.
      The cache keeps at most KIT_CAP pixels of copies and KIT_MAX looks. Each renderLevel call is one pass. A look drawn in this pass is never dropped, and neither is one drawn in the pass
      before when that pass had the same style, scale, device pixel ratio and setting (the frame before in a pan, not a zoom). When a new copy does not fit, the oldest of the other looks are dropped to make
      room; if that is not enough, the copy serves its one draw and is not kept. So a pan zoomed far in, whose screen holds more looks than fit, keeps the ones that fit and builds the
@@ -1732,20 +1734,24 @@ const Render2D: Render2DSelf = (() => {
     kitFull = kitPass; return false;
   }
   const KIT_KMIN = 0.35; // the smallest scale for a creature's figure; a 4 x 4 token at ZOOM_MAX (128 css px a cell) and device pixel ratio 2 needs 0.39
+  /** Where a look's copy at scale k puts the drawing's origin, and its size: [tx, ty, W, H]. The box is the object's and KIT_PAD, or with disc, the circle of that radius at the box's centre. */
+  function kitSize(w: number, h: number, a: number, b: number, cc: number, d: number, k: number, disc?: number): [number, number, number, number] {
+    const pad = KIT_PAD, px = 2, xs = disc ? [w / 2 - disc, w / 2 + disc] : [-pad, w + pad], ys = disc ? [h / 2 - disc, h / 2 + disc] : [-pad, h + pad];
+    let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+    for (const x of xs) for (const y of ys) { const X = k * (a * x + cc * y), Y = k * (b * x + d * y); x0 = Math.min(x0, X); x1 = Math.max(x1, X); y0 = Math.min(y0, Y); y1 = Math.max(y1, Y); }
+    const tx = -Math.floor(x0 - px), ty = -Math.floor(y0 - px);
+    return [tx, ty, Math.ceil(x1 + px) + tx + 1, Math.ceil(y1 + px) + ty + 1];
+  }
   /** A look's copy at the map's scale and turn: the object's box and KIT_PAD, or with disc, the circle of that radius at the box's centre that the look is clipped to.
       Over KIT_BIG pixels it is null (drawn straight), except with cap (a creature's figure on a live frame): that is copied at the scale k under 1 that fits,
       and blitted up; under KIT_KMIN it is null too. */
   function kitCopy(icon: IconFn, w: number, h: number, a: number, b: number, cc: number, d: number, lw: number, disc?: number, cap?: boolean): KitBuilt | null {
-    const pad = KIT_PAD, px = 2, xs = disc ? [w / 2 - disc, w / 2 + disc] : [-pad, w + pad], ys = disc ? [h / 2 - disc, h / 2 + disc] : [-pad, h + pad];
-    let k = 1, tx, ty, W, H;
-    for (let pass = 0; ; pass++) {
-      let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
-      for (const x of xs) for (const y of ys) { const X = k * (a * x + cc * y), Y = k * (b * x + d * y); x0 = Math.min(x0, X); x1 = Math.max(x1, X); y0 = Math.min(y0, Y); y1 = Math.max(y1, Y); }
-      x0 -= px; y0 -= px; x1 += px; y1 += px;
-      tx = -Math.floor(x0); ty = -Math.floor(y0); W = Math.ceil(x1) + tx + 1; H = Math.ceil(y1) + ty + 1;
-      if (W * H <= KIT_BIG) break;
-      if (!cap || pass) return null;
+    let k = 1, [tx, ty, W, H] = kitSize(w, h, a, b, cc, d, k, disc);
+    if (W * H > KIT_BIG) {
+      if (!cap) return null;
       k = Math.sqrt(KIT_BIG / (W * H)) * 0.97; if (k < KIT_KMIN) return null;
+      [tx, ty, W, H] = kitSize(w, h, a, b, cc, d, k, disc);
+      if (W * H > KIT_BIG) return null;
     }
     const cv = document.createElement("canvas"); cv.width = W; cv.height = H; kitBuilt++;
     const g = cv.getContext("2d")!; g.setTransform(a * k, b * k, cc * k, d * k, tx, ty);
@@ -1770,13 +1776,16 @@ const Render2D: Render2DSelf = (() => {
     if (kitDirect || !((Math.abs(b) < rel && Math.abs(cc) < rel) || (Math.abs(a) < rel && Math.abs(d) < rel))) { icon(c, o.w, o.h); return; }
     const e = Math.round(M.e), f = Math.round(M.f), w = o.w, h = o.h;
     if (SKETCH) SEED = Math.floor(Math.abs(SEED)) % 8;
-    const cap = o.cap && !kitSharp; // an export keeps a creature's figure sharp, under its own key
-    const key = [o.cap && !cap ? name + "!" : name, PRINT ? 3 : SKETCH ? 1 : PAINT ? 2 : 0, INK, PAPER[0], PAPER[1], PAPER[2], DETAIL ? 1 : 0, w, h, o.rotation || 0, Math.round(a * 1e3), Math.round(b * 1e3), Math.round(cc * 1e3), Math.round(d * 1e3), SKETCH ? SEED : 0].join("|");
+    const cap = o.cap && !kitSharp; // an export keeps a creature's figure sharp:
+    let sharp = false; // under its own key only where the map's copy is a smaller one; where the full copy fits, the two are one drawing
+    if (o.cap && !cap) { const [, , W, H] = kitSize(w, h, a, b, cc, d, 1, o.disc); sharp = W * H > KIT_BIG; }
+    const key = [sharp ? name + "!" : name, PRINT ? 3 : SKETCH ? 1 : PAINT ? 2 : 0, INK, PAPER[0], PAPER[1], PAPER[2], DETAIL ? 1 : 0, w, h, o.rotation || 0, Math.round(a * 1e3), Math.round(b * 1e3), Math.round(cc * 1e3), Math.round(d * 1e3), SKETCH ? SEED : 0].join("|");
     let ent: KitEntry | undefined = kitOff ? undefined : kitCache.get(key);
     if (!ent) {
+      const fails = figFails; // a copy whose painter threw is blank or half drawn: it serves this one draw and is not kept
       ent = kitCopy(icon, w, h, a, b, cc, d, c.lineWidth, o.disc, cap) || { cv: null };
       ent.n = ent.cv ? ent.cv.width * ent.cv.height : 0;
-      if (!kitOff && kitRoom(ent.n)) { kitCache.set(key, ent); kitPx += ent.n; }
+      if (!kitOff && figFails === fails && kitRoom(ent.n)) { kitCache.set(key, ent); kitPx += ent.n; }
     }
     ent.pass = kitPass;
     if (!ent.cv) { c.setTransform(a, b, cc, d, e, f); icon(c, w, h); return; }
@@ -2026,7 +2035,9 @@ const Render2D: Render2DSelf = (() => {
       }
       c.lineCap = "butt";
     }
-    const edgesNear = level.edges.filter((e) => near(e.x, e.y, e.x + 1, e.y + 1, 1));
+    // Walls and doors that meet at a corner overlap there, so the order they are drawn in shows. It is the order a saved map holds them in, whatever order edits left the list in: an Undo
+    // puts an edge back at the end (issue 182).
+    const edgesNear = level.edges.filter((e) => near(e.x, e.y, e.x + 1, e.y + 1, 1)).sort((a, b) => a.y - b.y || a.x - b.x || (a.side < b.side ? -1 : 1));
     // 4. tactical depth: darker floor along wall bases and at drops into empty space
     if (!sk && !PRINT) {
       const g = c.createLinearGradient(0, 0, 0, 0.3); g.addColorStop(0, "rgba(0,0,0," + (pt ? 0.5 : 0.3) + ")"); g.addColorStop(1, "rgba(0,0,0,0)");
@@ -2379,9 +2390,14 @@ const Render2D: Render2DSelf = (() => {
   }
 
   /** Offscreen cache of the static level. Level-sized while it fits; otherwise viewport-sized.
-      dirty: null, "all", or a cell rectangle {x0,y0,x1,y1} to repaint. */
+      dirty: null, "all", or a cell rectangle {x0,y0,x1,y1} to repaint.
+      A creature's figure that threw (guardedFigure) leaves a hole in the kept picture, which no later frame would repaint. So the next two frames that happen anyway draw the whole
+      level again, never only a rectangle, whose edge could leave half a figure. A painter that always throws then costs two draws, not one for every frame. */
   function createCache() {
-    const MAX = 3072, M = 1;
+    const MAX = 3072, M = 1, RETRIES = 2;
+    let holed = false, retries = 0; // whether the kept picture misses a figure, and the whole draws made for that since the last picture with none missing
+    /** Runs one draw of the kept picture and notes whether a figure threw in it. A repaint that went well does not clear the note: the hole may lie outside its rectangle. */
+    const keep = (whole: boolean, paint: () => void) => { const fails = figFails; paint(); if (figFails !== fails) holed = true; else if (whole) { holed = false; retries = 0; } };
     let cv: HTMLCanvasElement = null!, cc: CanvasRenderingContext2D = null!, info: CacheInfo | null = null;
     const ensure = (w: number, h: number) => { if (!cv) { cv = document.createElement("canvas"); cc = cv.getContext("2d")!; } if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; return true; } return false; };
     function present(c: Ctx, W: number, H: number, scene: Scene, dirty: Dirty, zooming: boolean) {
@@ -2393,18 +2409,19 @@ const Render2D: Render2DSelf = (() => {
         if (s === 1) c.drawImage(cv, Math.round(dx), Math.round(dy)); else { c.imageSmoothingEnabled = true; c.drawImage(cv, dx, dy, cv.width * s, cv.height * s); }
       };
       if (zooming && !dirty && info && info.mode === "level" && info.base === base) { blit(z / info.z); return; }
-      const fits = (Math.max(level.width, level.height) + 2 * M) * z <= MAX;
+      const fits = (Math.max(level.width, level.height) + 2 * M) * z <= MAX, again = holed && retries < RETRIES;
+      if (again) retries++;
       if (fits) {
         const sc2 = Object.assign({}, scene, { originX: Math.round(M * z), originY: Math.round(M * z) });
         const order = styleOf(scene.styleId).paint ? terrainOrder(level) : ""; // the fills of two floor types overlap by a hair, so a new order of the types already there needs the whole level drawn again
         const fresh = !info || info.mode !== "level" || info.base !== base || info.z !== z || reordered(info.order, order);
         const resized = ensure(Math.ceil((level.width + 2 * M) * z), Math.ceil((level.height + 2 * M) * z));
-        if (fresh || resized || dirty === "all") { cc.setTransform(1, 0, 0, 1, 0, 0); cc.clearRect(0, 0, cv.width, cv.height); renderLevel(cc, sc2, { x: 0, y: 0, w: cv.width, h: cv.height }); }
+        if (fresh || resized || dirty === "all" || again) { cc.setTransform(1, 0, 0, 1, 0, 0); cc.clearRect(0, 0, cv.width, cv.height); keep(true, () => renderLevel(cc, sc2, { x: 0, y: 0, w: cv.width, h: cv.height })); }
         else if (dirty) { // the browser draws a stroke that crosses the clip a shade differently from the same stroke unclipped, so a repaint keeps faint scattered pixels (issue 127)
           const x = Math.floor(sc2.originX + (dirty.x0 - LIGHT_REACH) * z), y = Math.floor(sc2.originY + (dirty.y0 - LIGHT_REACH) * z);
           const w = Math.ceil((dirty.x1 - dirty.x0 + 1 + LIGHT_REACH * 2) * z), h = Math.ceil((dirty.y1 - dirty.y0 + 1 + LIGHT_REACH * 2) * z);
           cc.save(); cc.setTransform(1, 0, 0, 1, 0, 0); cc.beginPath(); cc.rect(x, y, w, h); cc.clip(); cc.clearRect(x, y, w, h);
-          renderLevel(cc, sc2, { x, y, w, h, pad: 1 }); cc.restore();
+          keep(false, () => renderLevel(cc, sc2, { x, y, w, h, pad: 1 })); cc.restore();
         }
         info = { mode: "level", base, z, order };
         const sx0 = scene.originX - sc2.originX, sy0 = scene.originY - sc2.originY;
@@ -2412,7 +2429,7 @@ const Render2D: Render2DSelf = (() => {
       } else { // zoomed in past the cache budget: only a few cells are visible, render the viewport
         const key = base + "|" + z + "|" + scene.originX + "|" + scene.originY;
         const resized = ensure(W, H);
-        if (resized || dirty || !info || info.mode !== "view" || info.key !== key) { cc.setTransform(1, 0, 0, 1, 0, 0); cc.clearRect(0, 0, W, H); renderLevel(cc, scene, { x: 0, y: 0, w: W, h: H }); }
+        if (resized || dirty || !info || info.mode !== "view" || info.key !== key || again) { cc.setTransform(1, 0, 0, 1, 0, 0); cc.clearRect(0, 0, W, H); keep(true, () => renderLevel(cc, scene, { x: 0, y: 0, w: W, h: H })); }
         info = { mode: "view", key, base, z };
         c.drawImage(cv, 0, 0);
       }

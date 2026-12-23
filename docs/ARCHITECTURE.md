@@ -416,7 +416,7 @@ A style is a view setting chosen by `scene.styleId`. `STYLES` holds `tactical`, 
 
 - `ICONS` maps an icon name to a function that draws inside the object's footprint. Every icon is drawn in code.
 - The **shading kit** is a set of shared helpers that shade a shape as if lit from the top left. `KIT_ICONS` lists the objects drawn with it.
-- **The kit cache.** Each kit icon's look is drawn once into a small canvas and copied from there. The cache keeps up to 12,000,000 pixels.
+- **The kit cache.** Each kit icon's look is drawn once into a small canvas and copied from there. The cache keeps up to 12,000,000 pixels. A creature's figure that is too big for one copy (160,000 pixels) is copied at a smaller scale, never under 0.35, and blitted up; where that scale is not small enough, the figure is drawn straight. A copy whose painter threw is not kept, and the kept picture of the level is then drawn whole again on the next frame, at most twice in a row.
 - **Creature figures** are built from six body-shape functions in `FIGS`, with features from `FEATS`. The first-person renderer draws the same figures through a different painter.
 
 ### Light on the map
