@@ -202,17 +202,17 @@ export function layStreets(seed: string, c: TownChoices, land: Land, ground: Gro
     }
   }
   // roads and farm lanes into the widest open gaps between the ways that leave the town
-  const outward = (q: Stream, i: number, fits?: (line: Point[]) => boolean): boolean => {
+  const outward = (i: number): boolean => {
     const R = radius + 90, hit: number[] = []; for (let t = 0; t < 360; t += 6) { const p = go(C, turnBy([1, 0], t), R); if (p[0] < 20 || p[1] < 20 || p[0] > W - 20 || p[1] > H - 20 || !land.dry(...p, 20) || onWays(p).d < 26) hit.push(t) }
     let best = -1, wide = 0; if (!hit.length) { best = q() * 360; wide = 360 } hit.forEach((t, k) => { const next = k + 1 < hit.length ? hit[k + 1] : hit[0] + 360, g = next - t; if (g > wide) { wide = g; best = t + g * q.range(.36, .64) } })
     if (wide < 34) return false
-    const d = turnBy([1, 0], best), through = i === 0 && c.size === 'town' || q() < .3, was = ways.length
-    if (through) { const g = gateFrom(go(C, d, 60), d, 12); if (g) { const w = reach('far', i === 0 && c.size === 'town' ? 'highway' : 'lane', i === 0 && c.size === 'town' ? 20 : 10, g.at, [beyond(g)], { crossing: 'bridge', hold: g.at, fits }); if (w) { gates.push(g.at); return true } } }
+    const d = turnBy([1, 0], best), through = i === 0 && c.size === 'town' || q() < .3
+    if (through) { const g = gateFrom(go(C, d, 60), d, 12); if (g) { const w = reach('far', i === 0 && c.size === 'town' ? 'highway' : 'lane', i === 0 && c.size === 'town' ? 20 : 10, g.at, [beyond(g)], { crossing: 'bridge', hold: g.at }); if (w) { gates.push(g.at); return true } } }
     let end: Point | null = null; for (let s = radius + q.range(120, 260); s > radius * .7 && !end; s -= 24) { const p = go(C, d, s); if (p[0] > 60 && p[1] > 60 && p[0] < W - 60 && p[1] < H - 60 && land.dry(...p, 21) && !land.barred(...p) && onWays(p).d > 55) end = p }
-    if (end) reach('farm', 'lane', 8, end, [], { fits })
-    return fits === undefined || ways.length > was
+    if (end) reach('farm', 'lane', 8, end)
+    return true
   }
-  for (let i = 0; i < pick(2, 4, 6) && outward(q, i); i++);
+  for (let i = 0; i < pick(2, 4, 6) && outward(i); i++);
   // a footpath to the high ground comes after them, so that no lane ends on it
   if (q() < pick(.35, .55, .75)) { hill = high(radius + 60, radius + 420, mine ? [mine.at] : []); if (hill && !reach('hill', 'path', 5, hill)) hill = null }
 
@@ -228,7 +228,12 @@ export function layStreets(seed: string, c: TownChoices, land: Land, ground: Gro
     const ends = ways.flatMap((w) => [w.line[0], w.line[w.line.length - 1]])
     // it joins a road along its side. At the very end of one the two would be rounded into one line, and that would move the older road
     const fits = (line: Point[]) => { const e = line[line.length - 1]; return onWays(e).w.role !== 'hill' && ends.every((z) => gapTo(z, e) > 40) && evenly(line, 5).every((p) => ground.free(...p, 6, BUILT | KEPT | WALL | FIELD)) }
-    for (let i = 0, made = 0; i < count * 4 && made < count; i++) { const was = ways.length; if (outward(stream(`${seed}/more lanes/${i}`), i + 1, fits)) { made++; for (const w of ways.slice(was)) w.late = true } }
+    for (let i = 0; i < count; i++) {
+      // each goes to the emptiest ground there is: the spot that lies farthest from every road
+      const p = stream(`${seed}/more lanes/${i}`), spots: { at: Point; d: number }[] = []
+      for (let k = 0; k < 160; k++) { const at: Point = [p.range(70, W - 70), p.range(70, H - 70)]; if (land.dry(...at, 21) && !land.barred(...at) && ground.free(...at, 16, taken | ROAD)) spots.push({ at, d: Math.min(onWays(at).d, 300) }) }
+      spots.sort((a, b) => b.d - a.d || a.at[0] - b.at[0]); for (const { at, d } of spots.slice(0, 12)) if (d > 95) { const w = reach('farm', 'lane', 8, at, [], { fits }); if (w) { w.late = true; break } }
+    }
   }
 
   /** Straight streets beside and across the main road. */

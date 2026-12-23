@@ -41,10 +41,10 @@ export function layFields(seed: string, c: TownChoices, land: Land, ground: Grou
   // hold the same crop, with a few of something else among them.
   const start = q() * 360, great = (x: number, y: number) => (Math.floor((((deg(atan2(y - C[1], x - C[0])) - start) % 360 + 360) % 360) / 120)), GREAT: [Crop, Crop][] = [['wheat', 'barley'], ['barley', 'beans'], ['fallow', 'fallow']], ODD: Crop[] = ['wheat', 'barley', 'beans', 'fallow', 'flax', 'veg']
   const wander = noise2(seed + '/fields/where', 260), grass = noise2(seed + '/fields/grass', 210), blocked = ANY, inMap = (p: Point) => p[0] > 9 && p[1] > 9 && p[0] < W - 9 && p[1] < H - 9
-  // first the broad furlongs, and when more land is wanted than they can take, smaller pieces between them
-  for (const small of [false, true]) {
+  // first the broad furlongs, and when more land is wanted than they can take, smaller pieces between them, as often as it takes to find most of what is left
+  for (const size of [0, 1, 1, 2, 2]) {
     if (laid >= goal) break
-    sides.length = 0; const least = small ? 38 : 66, plot = small ? 2300 : 4600
+    sides.length = 0; const small = size > 0, least = [66, 38, 30][size], plot = [4600, 2300, 1500][size]
     for (const w of streets.ways) {
       if (w.role === 'hill') continue
       const m = net.byId.get(w.road.id); if (!m) continue
@@ -86,7 +86,7 @@ export function layFields(seed: string, c: TownChoices, land: Land, ground: Grou
     }
     ground.markArea(ringOf(deep), FIELD); laid += area
     // the next furlong begins where this one ends, past a strip of grass for turning the plough
-    if (s.depth < 5) { const f = pts.map((p) => back(p, deep + 9)); sides.push({ pts: f, n: f.map(() => v), v: s.v + .16 + q() * .22, depth: s.depth + 1 }) }
+    if (s.depth < (plot < 4600 ? 8 : 5)) { const f = pts.map((p) => back(p, deep + 9)); sides.push({ pts: f, n: f.map(() => v), v: s.v + .16 + q() * .22, depth: s.depth + 1 }) }
   }
   }
   /** The smoothed outline can cut the inside of a bend, so it is measured again against the edge of the road itself. */
