@@ -52,11 +52,25 @@ const save = (name, url) => fs.writeFileSync('e2e/out/' + name, Buffer.from(url.
       const map = Model.makeMap({ settingId: 'dungeon', width: 6, height: 6 }), L = map.levels[0]; for (let y = 0; y < 6; y++) for (let x = 0; x < 6; x++) L.cells[y][x] = Model.makeCell('stone'); L.objects.push(Model.makeObject('goblin', 1, 1), Model.makeObject('ogre', 3, 3));
       Render2D.renderToCanvas(map, L, 40, { styleId: 'tactical', showLight: false }); mapOk = true;
       selfBad = Gridwalk.IO.selfCheck().filter((r) => !r.ok).map((r) => r.name);
-    } finally { K.FEATS.humanoid.ears = saved; console.error = err; K.cache.clear(); }
+    } finally { K.FEATS.humanoid.ears = saved; console.error = err; }
     return { mapOk, added: K.figFails() - before, logged, selfBad };
   });
   check('a figure that throws leaves the map drawing, is counted and logged once per type, and fails the self-check', guard.mapOk && guard.added >= 1 && guard.logged >= 1 && guard.selfBad.some((n) => /creature/i.test(n)), guard);
-  await G(() => Gridwalk.Render2D.kit.cache.clear());
+  const retry = await G(() => { // a figure that throws once is drawn again by the next redraw, and the cache keeps what it held (issue 183)
+    const { Model, Render2D } = Gridwalk, K = Render2D.kit, saved = K.FEATS.humanoid.ears, err = console.error;
+    const map = Model.makeMap({ settingId: 'dungeon', width: 6, height: 6 }), L = map.levels[0]; for (let y = 0; y < 6; y++) for (let x = 0; x < 6; x++) L.cells[y][x] = Model.makeCell('stone');
+    L.objects.push(Model.makeObject('goblin', 1, 1), Model.makeObject('chest', 3, 3));
+    const draw = () => Array.from(Render2D.renderToCanvas(map, L, 47, { styleId: 'tactical', showLight: false, labels: false }).getContext('2d').getImageData(0, 0, 282, 282).data);
+    const differ = (a, b) => a.reduce((n, v, i) => n + (v !== b[i] ? 1 : 0), 0);
+    K.cache.off(true); const healthy = draw(); K.cache.off(false); // drawn with no copy read or kept
+    const before = K.cache.stats().entries;
+    let thrown = 0; console.error = () => {};
+    K.FEATS.humanoid.ears = (P, d, front) => { if (!thrown++) throw new Error('once'); return saved(P, d, front); };
+    let first, second;
+    try { first = draw(); second = draw(); } finally { K.FEATS.humanoid.ears = saved; console.error = err; }
+    return { thrown: thrown > 0, first: differ(first, healthy), second: differ(second, healthy), before, after: K.cache.stats().entries };
+  });
+  check('a figure that fails once is drawn whole by the next redraw, with the other copies kept in the cache', retry.thrown && retry.first > 0 && retry.second === 0 && retry.before > 0 && retry.after >= retry.before + 2, retry);
 
   // ---- 2. A token stands upright: the same pixels at every turn, in three styles
   const rot = await G(() => {
