@@ -24,6 +24,14 @@ export interface Namer {
   town: string; river(): string; brook(): string; sea(): string; pond(): string; lake(): string; inn(): string; shop(): string; smithy(): string; mill(): string; farm(): string; temple(): string; square(): string; highStreet(): string; green(): string
   street(): string; farmLane(): string; awayRoad(): string; hill(): string; mine(): string
 }
+/** The New town window shows the towns of one word side by side, as `bramble 1`, `bramble 2` and so on, and no two of them may have one name. A town cannot see its neighbours,
+ *  so each word lays the first halves of the names in an order of its own, and the number says which one is this town's. That gives as many towns in a row as there are first
+ *  halves. The round after that has other second halves. A seed without a number has no neighbours and gets nothing here. */
+function turnOf(seed: string): { first: string; round: number; ends: ReturnType<typeof stream> } | null {
+  const [, word, number] = /^(.*\D)(\d+)$/s.exec(seed) ?? []; if (!number) return null
+  const r = stream(`${word}/name/town order`), order = TOWN_FIRST.slice(), n = Number(number); for (let i = order.length - 1; i > 0; i--) { const j = r.int(0, i); [order[i], order[j]] = [order[j], order[i]] }
+  const first = order[n % order.length]; return { first, round: Math.floor(n / order.length), ends: stream(`${word}/name/town end/${first}`) }
+}
 /** All the names of one town. No name is given twice. */
 export function makeNamer(seed: string, reason: ReasonId, water: WaterId): Namer {
   const used = new Set<string>(), q = (what: string) => stream(`${seed}/name/${what}`), streams = new Map<string, ReturnType<typeof stream>>()
@@ -32,8 +40,8 @@ export function makeNamer(seed: string, reason: ReasonId, water: WaterId): Namer
   const fresh = (what: string, make: (r: ReturnType<typeof stream>) => string): string => { const r = roll(what); let n = ''; for (let i = 0; i < 40; i++) { n = make(r); if (!used.has(n)) break } used.add(n); return n }
   /** The same, and no word of the list comes back in another name of the town: not two shops of one trade, nor a Second Spoon beside a Second Plough. */
   const words = new Set<string>(), apart = (what: string, make: (r: ReturnType<typeof stream>) => [string, string[]]): string => { const r = roll(what); let n: [string, string[]] = ['', []]; for (let i = 0; i < 60; i++) { n = make(r); if (!used.has(n[0]) && !n[1].some((w) => words.has(w))) break } used.add(n[0]); for (const w of n[1]) words.add(w); return n[0] }
-  const place = (r: ReturnType<typeof stream>, ends: string[]) => { const last = r.pick(ends), first = r.pick(TOWN_FIRST); return last === 'market' ? first + ' Market' : first[first.length - 1] === last[0] && last !== 'ton' ? first + r.pick(['ton', 'wick']) : first + last }
-  const ends = r0(roll('town')) < .62 ? TOWN_LAST[reason].filter((e) => !(e === 'bridge' || e === 'ford' || e === 'weir' || e === 'race') || water === 'river') : TOWN_LAST.any, town = fresh('town', (r) => place(r, ends))
+  const joined = (first: string, last: string, r: ReturnType<typeof stream>) => last === 'market' ? first + ' Market' : first[first.length - 1] === last[0] && last !== 'ton' ? first + r.pick(['ton', 'wick']) : first + last, place = (r: ReturnType<typeof stream>, ends: string[]) => { const last = r.pick(ends); return joined(r.pick(TOWN_FIRST), last, r) }
+  const ends = r0(roll('town')) < .62 ? TOWN_LAST[reason].filter((e) => !(e === 'bridge' || e === 'ford' || e === 'weir' || e === 'race') || water === 'river') : TOWN_LAST.any, turn = turnOf(seed), town = fresh('town', (r) => turn ? joined(turn.first, ends[(turn.ends.int(0, ends.length - 1) + turn.round) % ends.length], turn.ends) : place(r, ends))
   const family = (what: string, make: (n: string) => string) => apart(what, (r) => { const f = r.pick(FAMILY); return [make(f + '\'s'), [f]] })
   return {
     town, river: () => fresh('river', (r) => 'River ' + r.pick(RIVERS)), brook: () => fresh('brook', (r) => r.pick(BROOKS) + (r() < .7 ? ' Brook' : ' Beck')), sea: () => fresh('sea', (r) => r.pick(SEAS)), pond: () => fresh('pond', (r) => r.pick(PONDS)), lake: () => fresh('lake', (r) => r.pick(LAKES) + r.pick([' Mere', ' Water'])),

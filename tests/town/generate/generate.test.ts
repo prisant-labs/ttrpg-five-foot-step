@@ -156,6 +156,15 @@ describe("the names", { timeout: 120_000 }, () => {
     expect([...seen].filter((n) => refused.has(hash(n)) || refused.has(hash(n.replace(/ \S+$/, ""))))).toEqual([]);
   });
 
+  it("gives no two towns of one word the same name, up to 48 of them side by side", () => {
+    // the seeds are the ones that the New town window makes of a word (seedFor in src/town/ui/wishes.ts)
+    for (let word = 0; word < 60; word++) for (const wishes of [{}, { reason: "mill" }, { reason: "crossing", water: "dry" }, { size: "hamlet", water: "coast" }] as TownWishes[]) {
+      const names = Array.from({ length: 48 }, (_, i) => { const seed = `old mill ${word} ${i + 1}`, c = settleChoices(seed, wishes); return makeNamer(seed, c.reason, c.water).town; });
+      expect(new Set(names).size, `old mill ${word}: ${names.filter((n, i) => names.indexOf(n) !== i).join(", ")}`).toBe(48);
+    }
+    expect(generateTown("old mill 3", { size: "hamlet" }).town.name).toBe(makeNamer("old mill 3", settleChoices("old mill 3", { size: "hamlet" }).reason, settleChoices("old mill 3", { size: "hamlet" }).water).town);
+  });
+
   it("does not give one word to two inns, or one trade to two shops, of a town", () => {
     for (let i = 0; i < 60; i++) {
       const n = makeNamer(`names-${i}`, "market", "dry"), inns = [n.inn(), n.inn(), n.inn()].flatMap((t) => t.replace(/^The /, "").split(/ & | /)), trades = [n.shop(), n.shop(), n.shop(), n.shop()].map((t) => t.replace(/^\S+ /, ""));
