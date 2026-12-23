@@ -108,7 +108,7 @@ The **Pick a setting** dialog opens when the editor starts. It also opens from F
 - **Fields.** Map name, width and height in squares, and a Style dropdown. A new map is 5 to 100 squares on each side, and 30 by default.
 - **Starter layout options.** Seed, Objects (Sparse, Normal, Busy) and Hazards (None, Some, Many). They show only for a generated layout.
 - **Create map** makes a generated starter layout. **Create blank map** makes an empty grid.
-- **Or open.** "Continue" reopens the map you worked on last, when this browser has one. "Earlier maps…" opens [Home](#home), when this browser keeps any maps. "Open a sample map…" lists the sample maps. "Load a file" opens a saved map.
+- **Or open.** "Continue" reopens the map you worked on last, when this browser has one. If you have removed that map in another tab, it says so. "Earlier maps…" opens [Home](#home), when this browser keeps any maps. "Open a sample map…" lists the sample maps. "Load a file" opens a saved map.
 
 On a window 900 px wide or narrower, or taller than it is wide, the dialog is one column. "Or open" comes first, then the settings, then the options of the chosen setting. Create map stays in view at the bottom.
 
@@ -738,7 +738,7 @@ Zoom, the Grid, Light and Below switches, and the Measure line are not remembere
 | Esc | Close a menu or dialog. Otherwise clear the measurement, cancel a drag, or clear the selection. |
 | `?` | Open the shortcut list. |
 
-On a Mac, Cmd works in place of Ctrl. While you type in a field, only Ctrl+S, Ctrl+O, Enter and Esc act. Ctrl+S saves what you have typed so far. Enter in a name or number field ends the typing, and the next key is a shortcut again. In a DM note, Enter starts a new line.
+On a Mac, Cmd works in place of Ctrl. While you type in a field, only Ctrl+S, Ctrl+O, Enter and Esc act. Ctrl+S saves what you have typed so far, except a level's width or height, which counts when you leave the field. Enter in a name or number field ends the typing, and the next key is a shortcut again. In a DM note, Enter starts a new line.
 
 Walk's keys are in section 11, and Bird's-eye's keys are in section 12.
 

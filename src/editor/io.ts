@@ -222,11 +222,14 @@ const IO: IOSelf = (() => {
       return m && Array.isArray(m.levels) ? { name: newer ? newer.name : String(m.name || "Untitled map"), raw } : null;
     } catch (e) { return null; }
   }
+  const GONE = "That map is no longer in this browser. It may have been removed in another\u00a0tab.";
   /** The Continue that waits for the store to say whether it has a newer text than the autosave. */
   let goOn: ((last: boolean) => void) | null = null;
-  function restoreAutosave(wanted?: () => boolean) {
+  async function restoreAutosave(wanted?: () => boolean): Promise<void> {
     const a = peekAutosave();
-    if (!a) return;
+    const gone = !a || await Keeper.namedGone();
+    if (wanted && !wanted()) return;
+    if (!a || gone) { UI.toast(GONE, "error"); void Keeper.refresh(); return; } // the list may be shorter too
     const attempt = (last: boolean) => {
       const newer = Keeper.newest(a.raw);
       if (newer === undefined && !last) { goOn = attempt; return; }
@@ -282,7 +285,7 @@ const IO: IOSelf = (() => {
     let kept: KeptMap | null;
     try { kept = await Keeper.read(id); } catch (e) { UI.toast("This browser could not read that map just now. Try again, or reload the page.", "error"); return; }
     if (wanted && !wanted()) return;
-    if (!kept) { UI.toast("That map is no longer in this browser. It may have been removed in another tab.", "error"); return; }
+    if (!kept) { UI.toast(GONE, "error"); return; }
     const from = kept, name = "“" + from.name + "”";
     try { migrate(JSON.parse(from.doc)); } catch (e) { UI.toast("Could not open " + name + ". " + (e instanceof SyntaxError ? "It is damaged." : (e as Error).message) + " It stays in the list.", "error"); return; }
     const go = () => { UI.closeModal(); loadText(from.doc, name, from); };

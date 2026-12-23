@@ -364,6 +364,15 @@ function createKeeper(host: KeeperHost) {
     const m = t.want || readMapText(t.kept!);
     return m && { id: t.id, doc: m.doc, name: m.name, settingId: m.settingId, rev: t.rev || 0, changedAt: t.want ? t.want.changedAt : t.keptAt, untouched: t.want ? t.want.untouched : t.keptUntouched };
   }
+  /** The map in the slot when the Continue button got its name. */
+  let named: Track | null = null;
+  function continueNamed() { named = look().track; }
+  /** The map that Continue names was removed in another tab, and the slot holds another map since. False when nobody can tell: then Continue goes on. */
+  function namedGone(): Promise<boolean> {
+    const t = named;
+    if (!t || look().track === t) return Promise.resolve(false);
+    return new Promise((tell) => { host.later(() => tell(false), PATIENCE_MS); read(t.id).then((r) => tell(!r), () => tell(false)); });
+  }
   /** The open map's text went into the slot. */
   function slotTaken(doc: string) {
     slot = { text: doc, track: open.track, write: uid("w") }; released = null;
@@ -466,7 +475,7 @@ function createKeeper(host: KeeperHost) {
     /** At start: make sure the map left in the slot has a record of its own (an autosave from 0.7.1 has none yet), and see what is stored. */
     begin() { const t = look().track; if (t) check(t); void refresh(); },
     onChange(fn: () => void) { listeners.push(fn); },
-    replaced, arrived, opened, touched, keep, standing, inSlot, letGo, savedToFile, slotFree, slotTaken, newest, list, read, remove, refresh, openId,
+    replaced, arrived, opened, touched, keep, standing, inSlot, letGo, savedToFile, slotFree, slotTaken, newest, continueNamed, namedGone, list, read, remove, refresh, openId,
     /** False for a blank canvas, a sample or a file nobody has edited: there is nothing of the DM's in it. */
     worthKeeping: () => open.recorded,
     failing: (): Refusal | null => failing || open.track.refused,

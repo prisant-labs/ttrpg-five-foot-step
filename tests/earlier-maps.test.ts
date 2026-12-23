@@ -720,6 +720,25 @@ describe("opening and removing a kept map", () => {
     b.tab(); await settle();
     expect((await b.k.list()).map((m) => m.name)).toEqual(["B"]);
   });
+  it("the map that Continue names is gone when another tab removed it and went on with its own; not when it is only edited there, or when the store does not answer", async () => {
+    const b = browser(), one = b.tab();
+    one.show("starter", text("A")); one.edit(text("A", 1)); await settle(); one.close();
+    const start = b.tab(), other = b.tab(), late = b.tab(); await settle();
+    for (const t of [start, late]) t.keeper.continueNamed();
+    expect(await start.keeper.namedGone()).toBe(false);
+    b.s.later = [];
+    other.goOn(); other.edit(text("A", 2)); await settle();
+    expect(await start.keeper.namedGone()).toBe(false);
+    other.show("starter", text("B")); await settle(); other.edit(text("B", 1)); await settle();
+    expect(b.slot()).toBe(text("B", 1).doc);
+    expect(await start.keeper.namedGone()).toBe(false); // the map is still kept
+    await other.keeper.remove((await b.k.list()).find((m) => m.name === "A")!.id);
+    expect(await start.keeper.namedGone()).toBe(true);
+    b.s.hold = true; b.s.later = [];
+    const answer = late.keeper.namedGone(); await settle();
+    b.s.later.filter((x) => x.ms === PATIENCE_MS).forEach((x) => x.fn());
+    expect(await answer).toBe(false);
+  });
   it("a map removed while its save is on its way does not come back", async () => {
     const b = browser(), t = b.tab();
     b.s.hold = true;

@@ -1022,10 +1022,11 @@ const UI: UISelf = (() => {
     if (ev.type === "change") { if (t === typedIn) typedIn = null; } // the file picker reports a change too, while a field still waits
     else if (t.closest("#props, #mapProps, #levelProps") && (t.tagName === "TEXTAREA" || (t.tagName === "INPUT" && (t as HTMLInputElement).type !== "checkbox"))) typedIn = t as HTMLInputElement;
   }
-  /** Tell the map what is typed so far, and leave the keyboard in the field. textOnly: not a half-typed number, which could cut a level to size. */
+  /** Tell the map what is typed so far, and leave the keyboard in the field. A level's width and height always wait until the field is left: a 4 on the way to 40
+      would cut the level. textOnly: no other number either. */
   function commitField(textOnly?: boolean) {
     const el = typedIn;
-    if (!el || !el.isConnected || document.activeElement !== el || (textOnly && el.type === "number")) return;
+    if (!el || !el.isConnected || document.activeElement !== el || /^prop-level-[wh]$/.test(el.id) || (textOnly && el.type === "number")) return;
     el.dispatchEvent(new window.Event("change", { bubbles: true }));
     if (!el.isConnected && el.id) document.getElementById(el.id)?.focus({ preventScroll: true }); // the panel was drawn again
   }
@@ -1369,10 +1370,12 @@ const UI: UISelf = (() => {
     Editor.setMap(Generators.sample(sm.id)); IO.mapArrived("sample"); IO.markClean("Sample map"); closeModal();
     toast(sm.name + ": " + sm.blurb + ". Press Tab on the map to walk it.");
   }
-  /** Show the picker's Earlier maps button only while there is something to list, and name the map that Continue opens. */
+  /** Show the picker's Earlier maps button only while there is something to list, and name the map that Continue opens. With no map to continue, because
+      another tab removed it, that button goes. */
   function showEarlier() {
     const go = document.getElementById("new-continue"), auto = go && IO.peekAutosave();
-    if (go && auto) go.title = go.firstElementChild!.textContent = "Continue “" + auto.name + "”";
+    if (go && auto) { go.title = go.firstElementChild!.textContent = "Continue “" + auto.name + "”"; Keeper.continueNamed(); }
+    else if (go) { if (document.activeElement === go) $("new-create").focus({ preventScroll: true }); go.remove(); }
     const inPicker = document.getElementById("new-earlier"); if (!inPicker) return;
     inPicker.hidden = !Keeper.any();
     const row = inPicker.parentElement as HTMLElement; row.hidden = row.children.length === 1 && inPicker.hidden; // an empty row would leave a gap
@@ -1533,7 +1536,7 @@ const UI: UISelf = (() => {
           h("div", { class: "picker-make" }, createBtn),
           h("div", { class: "picker-other" },
             h("span", { class: "set-group", text: "Or open" }),
-            h("div", { class: "picker-pair" }, auto ? h("button", { class: "btn", type: "button", id: "new-continue", title: "Continue “" + auto.name + "”", onclick: () => IO.restoreAutosave(whileOpen()) }, h("span", { text: "Continue “" + auto.name + "”" })) : null,
+            h("div", { class: "picker-pair" }, auto ? h("button", { class: "btn", type: "button", id: "new-continue", title: "Continue “" + auto.name + "”", onclick: () => { void IO.restoreAutosave(whileOpen()); showEarlier(); } }, h("span", { text: "Continue “" + auto.name + "”" })) : null,
               h("button", { class: "btn", type: "button", id: "new-earlier", text: "Earlier maps…", title: "The maps you worked on before, as pictures", onclick: () => openHomeScreen(() => openNewMap(firstRun, replaceAnyway), replaceAnyway) })),
             sample,
             btn("Load a file", () => { closeModal(); IO.pickFile(replaceAnyway); })))),

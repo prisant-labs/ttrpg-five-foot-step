@@ -197,16 +197,35 @@ function watchSlot(key) {
       await page.click('#prop-level-w'); await page.keyboard.press('Control+a'); await page.keyboard.type('1');
       await ev(page, () => window.dispatchEvent(new Event('pagehide')));
       report('2c. A page that closes does not cut the level to a half-typed width', (await width()) === was && (await undos(page)) === steps, await width());
-      await page.keyboard.type('2'); await download(page, () => page.keyboard.press('Control+s'));
-      report('2c. Ctrl+S takes the number, as a click on Save does', (await width()) === 12 && (await undos(page)) === steps + 1, [await width(), await undos(page)]);
-      await page.keyboard.press('Tab');
-      report('2c. Leaving the field after that adds no second step', (await undos(page)) === steps + 1);
+      await page.keyboard.press('Control+a'); await page.keyboard.type(String(was)); await page.keyboard.press('Tab');
+      const size = (text) => { const L = JSON.parse(text).levels[0]; return [L.width, L.height, L.objects.length]; };
+      for (const [id, side] of [['#prop-level-w', 'width'], ['#prop-level-h', 'height']]) {
+        const before = await now(page), n = await undos(page), [w, h, all] = size(before);
+        await page.click(id); await page.keyboard.press('Control+a'); await page.keyboard.type('4');
+        const file = await download(page, () => page.keyboard.press('Control+s'));
+        await page.waitForFunction(() => /verified/.test(document.getElementById('stSave').textContent));
+        report('2c. Ctrl+S on a half-typed ' + side + ' does not cut the level, on screen or in the file', all > 5 && file.text === before && (await now(page)) === before && (await undos(page)) === n, [size(before), size(file.text), size(await now(page))]);
+        const here = await ev(page, () => [document.activeElement.id, document.activeElement.value]);
+        await page.keyboard.type('0'); await page.keyboard.press('Tab');
+        report('2c. The ' + side + ' can be typed to the end after that: one step, and nothing is cut', here.join() === id.slice(1) + ',4' && size(await now(page)).join() === (side === 'width' ? [40, h, all] : [w, 40, all]).join() && (await undos(page)) === n + 1, [here, size(await now(page)), await undos(page) - n]);
+      }
       const text = await now(page);
       await page.click('#prop-level-w'); await page.keyboard.press('Control+a'); await page.keyboard.type('6');
       const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.keyboard.press('Control+o')]);
       await chooser.setFiles({ name: 'other.json', mimeType: 'application/json', buffer: Buffer.from(text.replace('"name":"Numbers"', '"name":"Other"')) });
       await page.waitForFunction(() => Gridwalk.Editor.state.map.name === 'Other'); await pause(500);
       report('2c. Opening a file does not cut the map it replaces', (await stored(page)).some((m) => m.name === 'Numbers' && m.doc === text), await brief(page));
+    });
+
+    add('2d. Ctrl+S takes every other number that is still being typed', async () => {
+      const page = await tab(await context());
+      await create(page, 'Others'); await selectGoblin(page);
+      await page.click('#prop-x'); await page.keyboard.press('Control+a'); await page.keyboard.type('9');
+      let file = await download(page, () => page.keyboard.press('Control+s'));
+      report('2d. Ctrl+S saves a creature\'s position that is still being typed', JSON.parse(file.text).levels[0].objects.at(-1).x === 9 && file.text === (await now(page)));
+      await page.click('#rail-levels'); await page.click('#prop-level-elev'); await page.keyboard.press('Control+a'); await page.keyboard.type('15');
+      file = await download(page, () => page.keyboard.press('Control+s'));
+      report('2d. Ctrl+S saves a level\'s elevation that is still being typed', JSON.parse(file.text).levels[0].elevation === 15 && file.text === (await now(page)), JSON.parse(file.text).levels[0].elevation);
     });
 
     add('2b. Ctrl+O while typing', async () => {
@@ -406,6 +425,38 @@ function watchSlot(key) {
       const last = await now(other), kept = await until(async () => { const docs = (await stored(other)).map((m) => m.doc); return docs.includes(text) && docs.includes(last); });
       report('12. What the first tab had on screen is kept beside the work of the second (' + then + ')', ready && back && emptied !== text && kept, await brief(other));
       report('12. The text that was taken back adds no map (' + then + ')', (await stored(other)).length === 2, await brief(other));
+    });
+
+    /** A saved map, a tab whose start window offers to continue it, and a second tab with a map of its own that then removes the first map in Home. */
+    async function removedElsewhere() {
+      const ctx = await context(), first = await tab(ctx);
+      await create(first, 'Gone'); await place(first, 1); const ready = await settled(first); await first.close();
+      const page = await tab(ctx), other = await tab(ctx), shown = await page.locator('#new-continue').textContent();
+      await create(other, 'Other'); await home(other);
+      await other.locator('.kept-card', { hasText: 'Gone' }).locator('button', { hasText: 'Remove' }).click();
+      await other.locator('#modalRoot .foot button', { hasText: 'Remove' }).click();
+      const removed = await until(async () => !(await slot(other)) && !(await stored(other)).some((m) => m.name === 'Gone'));
+      return { page, other, ok: ready && removed && shown === 'Continue “Gone”' };
+    }
+    const banner = (page) => until(() => ev(page, () => { const t = document.querySelector('.toast'); return t && t.textContent.replace(/\u00a0/g, ' '); }));
+    const GONE = 'That map is no longer in this browser. It may have been removed in another tab.';
+    add('13. Continue on a map that another tab removed', async () => {
+      const { page, ok } = await removedElsewhere();
+      await page.click('#new-continue'); const said = await banner(page);
+      report('13. Continue says that the map is gone', ok && said === GONE, [ok, said]);
+      report('13. The button is gone, and the window is still there', await until(async () => (await page.locator('#new-continue').count()) === 0) && await page.locator('#new-create').isVisible());
+      await page.screenshot({ path: 'e2e/out/keep-continue-gone.png' });
+      await create(page, 'Next');
+      report('13. A new map can be started from there, and the removed one does not come back', await until(async () => (await stored(page)).some((m) => m.name === 'Next')) && !(await stored(page)).some((m) => m.name === 'Gone'), await brief(page));
+    });
+    add('13b. The same, and the other tab has gone on with its own map', async () => {
+      const { page, other, ok } = await removedElsewhere();
+      await other.keyboard.press('Escape'); await closed(other); await place(other, 1); const saved = await settled(other), text = await now(other);
+      await page.click('#new-continue'); const said = await banner(page);
+      report('13b. Continue says that the map it named is gone, and opens no other map in its place', ok && saved && said === GONE && await page.locator('#new-create').isVisible(), [ok, saved, said]);
+      report('13b. The button then names the map of the other tab', await until(async () => (await page.locator('#new-continue').count()) === 1 && (await page.locator('#new-continue').textContent()) === 'Continue “Other”'));
+      if (await page.locator('#new-continue').count()) await goOn(page);
+      report('13b. A second click opens that one as it is', (await now(page)) === text);
     });
 
     add('6. Enter in a field', async () => {
