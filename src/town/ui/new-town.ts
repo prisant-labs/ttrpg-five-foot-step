@@ -69,7 +69,7 @@ function paintTiles(box: HTMLElement) {
 export function openNewTown(): void {
   let run = 0, timer = 0, open = true, turn: Promise<unknown> = Promise.resolve()
   const maker = createMaker(() => new Worker(new URL('./town-maker.ts', import.meta.url), { type: 'module' })), here = () => open
-  /** One picture is drawn at a time. */
+  /** One picture is drawn at a time, and only while its place is on the screen. (A picture does not end with the run that made its town: more towns may be asked for meanwhile.) */
   const inTurn = (draw: () => Promise<unknown>) => { turn = turn.then(draw).catch((e) => console.error(e)) }
 
   // ---- the choices
@@ -104,7 +104,7 @@ export function openNewTown(): void {
         if (got === 'broken') return trouble(places.slice(i - from), i)
         towns[i] = got === 'none' ? null : { made: got, picture: null }
       }
-      const one = towns[i], spot = places[i - from]; if (one) spot.replaceWith(townTile(one, wanted)); else spot.remove()
+      const one = towns[i], spot = places[i - from]; if (one) spot.replaceWith(townTile(one)); else spot.remove()
     }
     state.textContent = 'Click a town to open it.'; delete more.dataset.busy; more.hidden = false; more.textContent = `Show ${SOME} more`
   }
@@ -114,8 +114,8 @@ export function openNewTown(): void {
     state.textContent = 'The towns could not be made. Check that you are online.'; delete more.dataset.busy; more.hidden = false; more.textContent = 'Try again'
     mem.most = from
   }
-  function townTile(one: One, wanted: () => boolean) {
-    const { made } = one, cv = h('canvas', { width: WIDE, height: HIGH, 'aria-hidden': 'true' })
+  function townTile(one: One) {
+    const { made } = one, cv = h('canvas', { width: WIDE, height: HIGH, 'aria-hidden': 'true' }), wanted = () => open && cv.isConnected
     const el = h('button', { type: 'button', class: 'newtown', onclick: () => take(made) }, cv, h('strong', { text: made.name }), h('small', { text: about(made.choices) }))
     if (one.picture) cv.getContext('2d')!.drawImage(one.picture, 0, 0)
     else inTurn(async () => { if (!wanted()) return; const doc = T.loadTown(made.text); if (await drawPicture(cv, doc, around(doc, [doc.size[0] / 2, doc.size[1] / 2], Infinity, WIDE / HIGH), wanted)) { one.picture = cv; cv.dataset.drawn = '1' } })
