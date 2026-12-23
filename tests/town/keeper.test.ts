@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { newTown, saveTown } from "../../src/town/core";
 import type { TownDocument } from "../../src/town/core";
-import { AGAIN, PATIENCE, SOON, createKeeper } from "../../src/town/keep/keeper";
+import { AGAIN, PATIENCE, SOON, UNEDITED, createKeeper } from "../../src/town/keep/keeper";
 import type { KeepState } from "../../src/town/keep/keeper";
 import { asFile, checksum, pack, unpack } from "../../src/town/keep/pack";
 import { memoryTowns } from "../helpers/memory-towns";
@@ -15,14 +15,17 @@ const picture = (id: string, src: string) => ({ id, src, name: id, x: 100, y: 10
 /** One browser, with as many tabs as a test opens. */
 function browser() {
   const store = memoryTowns(), slots = new Map<string, string>(), small = { full: 0, blocked: false };
+  /** The tabs that are not closed, and whether this browser can tell which towns they have open. */
+  const tabs = new Set<{ open: string | null }>(), locks = { known: true };
   let id = 0, clock = 1000;
   function tab(memory = { open: null as string | null }) {
+    tabs.add(memory);
     const states: KeepState[] = [], copies: string[] = [], waits: { ms: number; go: () => void }[] = [];
     const guard = () => { if (small.blocked) throw new Error("blocked"); };
     const keeper = createKeeper({
       towns: store.towns, emptyFrame: FRAME, now: () => ++clock, newId: () => "id" + ++id,
       wait: (ms) => new Promise((go) => { waits.push({ ms, go }); }),
-      openTown: { read: () => { guard(); return memory.open; }, write: (t) => { guard(); memory.open = t; } },
+      openTown: { read: () => { guard(); return memory.open; }, write: (t) => { guard(); memory.open = t; }, everywhere: async () => locks.known ? [...tabs].flatMap((m) => m.open ?? []) : null },
       leftovers: {
         list: () => { guard(); return [...slots].map(([key, text]) => ({ key, text })); },
         write: (k, t) => { guard(); if (small.full && t.length > small.full) throw new DOMException("full", "QuotaExceededError"); slots.set(k, t); },
@@ -31,9 +34,9 @@ function browser() {
     }, { state: (s) => states.push(s), copied: (why) => copies.push(why) });
     /** Lets the waits of this length run out. */
     const pass = async (ms: number) => { for (const w of waits.splice(0).filter((q) => q.ms === ms || (waits.push(q), false))) w.go(); await settle(); };
-    return { keeper, memory, states, copies, pass };
+    return { keeper, memory, states, copies, pass, close: () => { tabs.delete(memory); } };
   }
-  return { ...store, slots, small, tab };
+  return { ...store, slots, small, locks, tab };
 }
 const settle = () => new Promise((r) => { setTimeout(r, 0); });
 const named = (name: string): TownDocument => ({ ...newTown({ name, size: [1000, 700] }) });
@@ -177,6 +180,74 @@ it("passes over a kept town that this version cannot open", async () => {
   const b = browser(), t = b.tab(); t.keeper.begin(); t.keeper.changed(named("Good")); await t.keeper.settled();
   await b.towns.put({ id: "new", name: "From the future", changedAt: 1e9, untouched: false, doc: pack(named("X")).text.replace('"version": 1', '"version": 99'), pictures: [] }, null, {});
   expect((await b.tab().keeper.start())?.doc.name).toBe("Good"); expect(names(b)).toContain("From the future");
+});
+describe("towns that the page made", () => {
+  const made = (n: number) => named("Made " + String(n).padStart(2, "0"));
+  /** Opens made towns one after the other, as somebody does who looks through them. */
+  const look = async (t: ReturnType<ReturnType<typeof browser>["tab"]>, from: number, to: number) => { for (let n = from; n <= to; n++) { t.keeper.made(made(n)); await t.keeper.settled(); await settle(); } };
+  const untouched = (b: ReturnType<typeof browser>) => [...b.kept.values()].filter((k) => k.town.untouched).map((k) => k.town.name).sort();
+  const upTo = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, i) => made(from + i).name);
+
+  it("are kept at once, and are there after a reload", async () => {
+    const b = browser(), t = b.tab(); t.keeper.made(made(1)); expect(t.keeper.safe).toBe(false); expect(await t.keeper.settled()).toBe(true);
+    expect([names(b), untouched(b), t.keeper.state, t.copies]).toEqual([["Made 01"], ["Made 01"], "kept", []]); expect((await b.tab(t.memory).keeper.start())?.doc.name).toBe("Made 01");
+  });
+  it("stay for the newest ten, and an older one goes", async () => {
+    const b = browser(), t = b.tab(); await look(t, 1, UNEDITED); expect(names(b)).toEqual(upTo(1, 10)); await look(t, 11, 13); expect(names(b)).toEqual(upTo(4, 13));
+  });
+  it("are never removed once somebody edited or renamed them", async () => {
+    const b = browser(), t = b.tab(); await look(t, 1, 1); t.keeper.changed({ ...made(1), name: "My own name" }); await look(t, 2, 2);
+    t.keeper.changed({ ...made(2), style: "ink" } as TownDocument); await look(t, 3, 30); expect(names(b)).toEqual([...upTo(2, 2), ...upTo(21, 30), "My own name"]); expect(untouched(b)).toEqual(upTo(21, 30));
+  });
+  it("count as edited also when the edit was taken back, whether the store had them by then or not", async () => {
+    for (const first of [true, false]) {
+      const b = browser(), t = b.tab(), doc = made(1); t.keeper.made(doc); if (first) await t.keeper.settled();
+      t.keeper.changed({ ...doc, name: "Typed" }); t.keeper.changed(doc); expect(t.keeper.safe).toBe(false); await t.keeper.settled(); expect(untouched(b)).toEqual([]);
+      await look(t, 2, 20); expect(names(b)).toContain("Made 01");
+    }
+    const b = browser(), t = b.tab(); await look(t, 1, 2); const got = await t.keeper.openKept([...b.kept.keys()][0]);
+    t.keeper.changed({ ...got!.doc, name: "Typed" }); t.keeper.changed(got!.doc); await t.keeper.settled(); expect(untouched(b)).toEqual(["Made 02"]);
+  });
+  it("are edited towns when one is opened again from the list and changed there", async () => {
+    const b = browser(), t = b.tab(); await look(t, 1, 3); const id = [...b.kept.values()].find((k) => k.town.name === "Made 01")!.town.id;
+    await t.keeper.openKept(id); expect(untouched(b)).toHaveLength(3); t.keeper.changed({ ...made(1), name: "Taken up" }); await look(t, 4, 20); expect(names(b)).toContain("Taken up"); expect(untouched(b)).toHaveLength(UNEDITED);
+  });
+  it("leave every other town alone: the ones that somebody drew, opened or changed", async () => {
+    const b = browser(), t = b.tab(); for (let i = 0; i < 12; i++) { t.keeper.begin(); t.keeper.changed(named("Drawn " + i)); await t.keeper.settled(); }
+    await look(t, 1, 15); expect(names(b).filter((n) => n.startsWith("Drawn"))).toHaveLength(12); expect(untouched(b)).toEqual(upTo(6, 15));
+  });
+  it("stay while they are open in another tab, which can go on with them", async () => {
+    const b = browser(), one = b.tab(), two = b.tab(); await look(one, 1, 1); await look(two, 2, 20); expect(untouched(b)).toEqual(["Made 01", ...upTo(11, 20)]);
+    one.keeper.changed({ ...made(1), name: "Went on" }); await one.keeper.settled(); expect([one.copies, names(b).includes("Went on"), names(b).includes("Made 01")]).toEqual([[], true, false]);
+  });
+  it("may go when the tab that had them open is closed", async () => {
+    const b = browser(), one = b.tab(), two = b.tab(); await look(one, 1, 1); one.close(); await look(two, 2, 12); expect(names(b)).toEqual(upTo(3, 12));
+  });
+  it("are not removed by one tab while another tab edits them, also when it has just closed", async () => {
+    const b = browser(), one = b.tab(), two = b.tab(); await look(one, 1, 1); await look(two, 2, 11);
+    // the edit goes to the store and the tab is gone at once, so nobody holds the town any more
+    one.keeper.changed({ ...made(1), name: "Last word" }); one.close(); two.keeper.made(made(12)); await two.keeper.settled(); await settle(); expect(names(b)).toEqual([...["Last word"], ...upTo(3, 12)].sort());
+  });
+  it("two tabs that look through towns at the same time never leave fewer than ten, nor lose what is open", async () => {
+    const b = browser(), one = b.tab(), two = b.tab(); await Promise.all([look(one, 1, 25), look(two, 31, 55)]);
+    expect(untouched(b).length).toBeGreaterThanOrEqual(UNEDITED); expect(untouched(b).length).toBeLessThanOrEqual(UNEDITED + 1); expect(names(b)).toEqual(expect.arrayContaining(["Made 25", "Made 55"]));
+  });
+  it("are all kept when the browser cannot tell which ones are open", async () => {
+    const b = browser(), t = b.tab(); b.locks.known = false; await look(t, 1, 14); expect(names(b)).toHaveLength(14);
+  });
+  it("are kept once when the same town is made twice, and an edited one is not touched by it", async () => {
+    const b = browser(), t = b.tab(); await look(t, 1, 1); await look(t, 1, 1); expect(names(b)).toEqual(["Made 01"]);
+    t.keeper.changed({ ...made(1), size: [900, 700] }); await look(t, 1, 1); expect([names(b), untouched(b), t.copies]).toEqual([["Made 01", "Made 01"], ["Made 01"], []]);
+    t.keeper.changed({ ...made(1), name: "The second" }); await t.keeper.settled(); expect([names(b), untouched(b), t.copies]).toEqual([["Made 01", "The second"], [], []]);
+  });
+  it("are left behind by a page that closes at once, and are still unedited then", async () => {
+    const b = browser(), t = b.tab(); b.trouble.hold = new Promise(() => {}); t.keeper.made(made(1)); await settle(); expect([t.keeper.leaving(), b.slots.size]).toEqual([true, 1]); t.close(); b.trouble.hold = null;
+    const next = b.tab(); expect((await next.keeper.start())?.doc.name).toBe("Made 01"); expect([untouched(b), b.slots.size]).toEqual([["Made 01"], 0]);
+    const later = b.tab(); later.keeper.made(made(2)); later.keeper.changed({ ...made(2), name: "Edited" }); later.keeper.leaving(); await b.tab().keeper.start(); expect(untouched(b)).toEqual(["Made 01"]);
+  });
+  it("are told as not kept when the browser refuses them, and none is removed then", async () => {
+    const b = browser(), t = b.tab(); await look(t, 1, 10); b.trouble.error = new DOMException("full", "QuotaExceededError"); t.keeper.made(made(11)); expect(await t.keeper.settled()).toBe(false); expect([t.keeper.state, b.kept.size]).toEqual(["full", 10]);
+  });
 });
 it("keeps its things under names that will not change, and that the battle map editor does not take for its own", () => {
   const source = readFileSync(new URL("../../src/platform/web-towns.ts", import.meta.url), "utf8");

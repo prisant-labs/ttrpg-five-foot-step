@@ -1,6 +1,7 @@
 // The town store of the platform layer in memory (KeptTowns in src/platform/types.ts), with the same rule for a save as the browser's (kept-rule.ts), and
 // the checks that every such store must pass. tests/platform-contract.test.ts runs them on the memory store, and e2e/town-editor.cjs on the browser's own.
 import { keptPut, newestFirst } from "../../src/platform/kept-rule";
+import { tooMany } from "../../src/platform/web-towns";
 import type { KeptTown, KeptTownDraft, KeptTowns, TownPictures } from "../../src/platform/types";
 
 export function memoryTowns() {
@@ -21,6 +22,7 @@ export function memoryTowns() {
       return result;
     },
     async remove(id) { await ready(); return kept.delete(id); },
+    async prune(most, spare) { await ready(); const ids = tooMany([...kept.values()].map((k) => k.town), most, spare); for (const id of ids) kept.delete(id); return ids; },
   };
   return { towns, kept, trouble };
 }
@@ -52,6 +54,16 @@ export const TOWN_STORE_CHECKS: { title: string; run(towns: KeptTowns): Promise<
     { title: "removes one town and only its own pictures", expect: [true, false, null, { p1: "data:one" }], async run(t) {
       await t.put(draft("a", "1", 1, ["p1"]), null, { p1: "data:one" }); await t.put(draft("ab", "2", 1, ["p1"]), null, { p1: "data:one" });
       return [await t.remove("a"), await t.remove("a"), await t.get("a"), (await t.get("ab"))?.pictures];
+    } },
+    { title: "prunes the oldest towns that nobody edited, and only those", expect: [["n2", "n1"], ["n5", "n4", "n3", "old"], null, "text of old", []], async run(t) {
+      await t.put(draft("old", "text of old", 0), null, {}); for (let i = 1; i <= 5; i++) await t.put({ ...draft("n" + i, "new " + i, i), untouched: true }, null, {});
+      return [await t.prune(3, []), (await t.list()).map((i) => i.id), await t.get("n1"), (await t.get("old"))?.town.doc, await t.prune(3, [])];
+    } },
+    { title: "never prunes a town that is to be spared, or one that was edited a moment ago", expect: [["n3"], ["n1", "n4", "n2"]], async run(t) {
+      for (let i = 1; i <= 4; i++) await t.put({ ...draft("n" + i, "new " + i, i), untouched: true }, null, {});
+      // the edit is on its way when the pruning is asked for: the store takes them one after the other
+      const [, gone] = await Promise.all([t.put(draft("n1", "edited", 9), 1, {}), t.prune(1, ["n2"])]);
+      return [gone, (await t.list()).map((i) => i.id)];
     } },
   ];
 })();

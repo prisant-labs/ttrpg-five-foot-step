@@ -202,6 +202,15 @@ export interface KeptTowns {
   put(draft: KeptTownDraft, expectRev: number | null, pictures: TownPictures): Promise<KeptPutResult>;
   /** Delete a town and its pictures for good. Resolves true when it deleted something. */
   remove(id: string): Promise<boolean>;
+  /** Of the towns that nobody has edited (untouched), keep the newest `most` and delete the older ones, but never one whose id is in `spare`. Looking and
+   *  deleting is one step, so a town that another window edits at the same moment is never deleted. Resolves with the ids of the deleted towns. */
+  prune(most: number, spare: string[]): Promise<string[]>;
+}
+
+/** Which town each tab has open. */
+export interface OpenTown extends Pick<SyncSlot, "read" | "write"> {
+  /** The ids of the towns that are open now, in every tab of this browser. Resolves with null when the browser cannot tell. Never rejects. */
+  everywhere(): Promise<string[] | null>;
 }
 
 /**
@@ -228,8 +237,8 @@ export interface TownFiles extends Pick<MapFiles, "open" | "save"> {
 export interface TownPlatform {
   readonly towns: KeptTowns;
   readonly leftovers: LeftoverSlots;
-  /** Which town this tab has open, for a reload. Each tab has its own, and it is gone when the tab closes. */
-  readonly openTown: Pick<SyncSlot, "read" | "write">;
+  /** Which town this tab has open, for a reload. Each tab has its own, and it is gone when the tab closes. The other tabs can see it as well (everywhere). */
+  readonly openTown: OpenTown;
   readonly files: TownFiles;
   /** Open the battle map editor in a new tab with a share link (the text after the "#"). Returns false when the browser refused the tab. */
   openBattleMap(link: string): boolean;

@@ -6,11 +6,15 @@
 // move out of web-kept-maps.ts, and the battle map editor's files would change for a page that is not part of the app yet.
 // Three object stores: "info" holds what the list shows, "docs" the town texts, and "pictures" the trace pictures, by [town, picture key].
 import { copyId, keptPut, newestFirst } from "./kept-rule";
-import type { KeptPutResult, KeptTown, KeptTownInfo, KeptTowns, LeftoverSlots, OpenedFile, PictureFile, TownFiles, TownPictures, TownPlatform, Unsubscribe } from "./types";
+import type { KeptPutResult, KeptTown, KeptTownInfo, KeptTowns, LeftoverSlots, OpenedFile, OpenTown, PictureFile, TownFiles, TownPictures, TownPlatform, Unsubscribe } from "./types";
 
 const NAME = "fivefootstep-kept-towns";
 const LEFTOVER = "fivefootstep.town.leftover.";
 const OPEN_TOWN = "fivefootstep.town.open";
+const OPEN_LOCK = OPEN_TOWN + ".";
+
+/** The towns that are one too many (KeptTowns.prune): untouched, older than the newest `most` of those, and not to be spared. */
+export const tooMany = (all: KeptTownInfo[], most: number, spare: string[]): string[] => all.filter((t) => t.untouched).sort(newestFirst).slice(most).map((t) => t.id).filter((id) => !spare.includes(id));
 
 type Ask = <R>(request: IDBRequest<R>, then: (result: R) => void) => void;
 interface Stores { info: IDBObjectStore; docs: IDBObjectStore; pictures: IDBObjectStore; ask: Ask }
@@ -61,6 +65,7 @@ export function createWebKeptTowns(name = NAME): KeptTowns {
     });
   /** Every picture of one town: an array sorts after any text, so [id, []] is past the last key. */
   const picturesOf = (id: string) => IDBKeyRange.bound([id], [id, []]);
+  const erase = ({ info, docs, pictures }: Stores, id: string) => { info.delete(id); docs.delete(id); pictures.delete(picturesOf(id)); };
   return {
     list: () => run<KeptTownInfo[]>("readonly", ({ info, ask }, done) => ask(info.getAll() as IDBRequest<KeptTownInfo[]>, (all) => done(all.sort(newestFirst)))),
     get: (id) => run<{ town: KeptTown; pictures: TownPictures } | null>("readonly", (s, done) => read(s, id, (town) => {
@@ -81,9 +86,14 @@ export function createWebKeptTowns(name = NAME): KeptTowns {
         for (const key of wanted) if (!there.has(key) && given[key] !== undefined) s.pictures.put(given[key], [write.id, key]);
       });
     })),
-    remove: (id) => run<boolean>("readwrite", ({ info, docs, pictures, ask }, done) => ask(info.getKey(id), (key) => {
-      if (key !== undefined) { info.delete(id); docs.delete(id); pictures.delete(picturesOf(id)); }
+    remove: (id) => run<boolean>("readwrite", (s, done) => s.ask(s.info.getKey(id), (key) => {
+      if (key !== undefined) erase(s, id);
       done(key !== undefined);
+    })),
+    prune: (most, spare) => run<string[]>("readwrite", (s, done) => s.ask(s.info.getAll() as IDBRequest<KeptTownInfo[]>, (all) => {
+      const ids = tooMany(all, most, spare);
+      for (const id of ids) erase(s, id);
+      done(ids);
     })),
   };
 }
@@ -97,9 +107,25 @@ export const webLeftovers: LeftoverSlots = {
   remove(key) { window.localStorage.removeItem(LEFTOVER + key); },
 };
 
-export const webOpenTown: TownPlatform["openTown"] = {
+/** The lock that says which town this tab has open. The browser lets go of it by itself when the tab closes, also after a crash. */
+let held: { id: string; letGo(): void } | null = null;
+function hold(id: string) {
+  if (held?.id === id) return;
+  held?.letGo();
+  let over = false, free = () => {};
+  held = { id, letGo() { over = true; free(); } };
+  // shared, because two tabs may have the same town open. The lock is held until the promise is settled.
+  navigator.locks?.request(OPEN_LOCK + id, { mode: "shared" }, () => new Promise<void>((done) => { free = done; if (over) done(); })).catch(() => { /* a page that may not use locks: everywhere() says so */ });
+}
+export const webOpenTown: OpenTown = {
   read: () => window.sessionStorage.getItem(OPEN_TOWN),
-  write(text) { window.sessionStorage.setItem(OPEN_TOWN, text); },
+  write(text) { hold(text); window.sessionStorage.setItem(OPEN_TOWN, text); },
+  async everywhere() {
+    try {
+      const { held: now = [], pending = [] } = await navigator.locks.query();
+      return [...now, ...pending].flatMap(({ name }) => name?.startsWith(OPEN_LOCK) ? [name.slice(OPEN_LOCK.length)] : []);
+    } catch (e) { return null; }
+  },
 };
 
 const asPicture = (file: File): Promise<PictureFile> => file.arrayBuffer().then((b): PictureFile => ({ name: file.name, mime: file.type, bytes: new Uint8Array(b) }), (): PictureFile => ({ name: file.name, failed: true }));
