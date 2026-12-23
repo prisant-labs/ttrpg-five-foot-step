@@ -58,6 +58,14 @@ module.exports = {
       to: { path: "^src/platform/" },
     },
     {
+      // The town generator (src/town/generate/) makes an ordinary town document. It may use the town core and its own folder and nothing else: not the drawing
+      // code, not the page and not a package. The core never imports it (the rule below). config/oxlintrc.town.json refuses the same globals here.
+      name: "town-generate-is-headless",
+      severity: "error",
+      from: { path: "^src/town/generate/" },
+      to: { pathNot: "^src/town/(core|generate)/" },
+    },
+    {
       // The town core (src/town/core/) is the data of the town editor: its document, its history and the geometry of editing. It must run in Node
       // and in a worker, and stay deterministic. Allowlist form: it imports its own folder and nothing else, so no import can bring a page in.
       // config/oxlintrc.town.json refuses the globals of a page, the network, the clock and Math.random, which an import rule cannot see
@@ -66,14 +74,6 @@ module.exports = {
       severity: "error",
       from: { path: "^src/town/core/" },
       to: { pathNot: "^src/town/core/" },
-    },
-    {
-      // The town generator (src/town/generate/) makes an ordinary town document. It may use the town core and its own folder and nothing else: not the drawing
-      // code, not the page and not a package. The core never imports it (the rule above). config/oxlintrc.town.json refuses the same globals here.
-      name: "town-generate-is-headless",
-      severity: "error",
-      from: { path: "^src/town/generate/" },
-      to: { pathNot: "^src/town/(core|generate)/" },
     },
     {
       // Stage R1.9 X7 (plan section 5b bin 3, "first person in a Web Worker"; amendment GO-10): render() and its helpers live in fp-render.ts, and the types and
