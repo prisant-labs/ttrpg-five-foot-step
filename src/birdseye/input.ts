@@ -2,7 +2,7 @@
 // Part of the Bird's-eye page (src/birdseye/). Lifted from the one-script page prototypes/spike3d/index.html in R1.8 BE1; its code is the same apart from the import and export lines, the shared context S and the lines that S replaces.
 import { S } from "./context.js";
 import { platform } from "../platform/index.js";
-import { $, showLevels } from "./page.js";
+import { $, handSnapshot, showLevels, takeMessages } from "./page.js";
 import { canvas } from "./renderer.js";
 import { FX } from "./materials.js";
 import { setFX, syncFX } from "./effects.js";
@@ -25,23 +25,26 @@ const up = (ev?: Loose) => { ptrs.delete(ev.pointerId); pinch = 0; };
 canvas.addEventListener("pointerup", up); canvas.addEventListener("pointercancel", up);
 canvas.addEventListener("wheel", (ev: Loose) => { ev.preventDefault(); if (state.mode !== "walk") state.dist = Math.max(4, Math.min(120, state.dist * Math.exp(ev.deltaY * 0.0012))); }, { passive: false });
 canvas.addEventListener("contextmenu", (ev: Loose) => ev.preventDefault());
+const SWITCHES: Dict = { l: "light", o: "ao", p: "particles" }, flip = (k: string) => setFX(SWITCHES[k], !FX[SWITCHES[k]]);
 function key(ev?: Loose, down?: Loose) {
+  if (window.early.keydown) return; // no map yet: the key waits for takeKeys
   if (ev.target && /INPUT|SELECT|TEXTAREA/.test(ev.target.tagName)) return;
   const k = ev.key.length === 1 ? ev.key.toLowerCase() : ev.key;
-  if (down && k === "Tab") { ev.preventDefault(); setMode(state.mode === "walk" ? "over" : "walk"); return; }
-  if (down && !ev.repeat && !ev.ctrlKey && !ev.metaKey && !ev.altKey && k === "l") { setFX("light", !FX.light); return; }
-  if (down && !ev.repeat && !ev.ctrlKey && !ev.metaKey && !ev.altKey && (k === "o" || k === "p")) { setFX(k === "o" ? "ao" : "particles", !FX[k === "o" ? "ao" : "particles"]); return; } // work in the overview and in walk mode
+  if (down && k === "Tab") { if (!S.world) return; /* a card asks for a map: Tab moves to its button */ ev.preventDefault(); setMode(state.mode === "walk" ? "over" : "walk"); return; }
+  if (down && !ev.repeat && !ev.ctrlKey && !ev.metaKey && !ev.altKey && SWITCHES[k] && !(k === "l" && ev.shiftKey)) { flip(k); return; } // work in the overview and in walk mode, where Shift may be held to run (so only L refuses it)
   if (state.mode !== "walk") return;
   if (down && k === "e" && !ev.repeat) interact();
   state.keys[k] = down;
   if (["w", "a", "s", "d", "e", " ", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(k)) ev.preventDefault();
 }
+/** The keys pressed while the page was loading act once there is a map. The walking keys are left out: their release may have gone by. */
+export function takeKeys() { const keys = window.early.keydown; if (!S.world || !keys) return; window.early.keydown = null; for (const ev of keys) if (/^(Tab|[lop])$/i.test(ev.key)) key(ev, true); }
 window.addEventListener("keydown", (ev) => key(ev, true)); window.addEventListener("keyup", (ev) => key(ev, false));
 window.addEventListener("blur", () => { state.keys = {}; });
 $("bOver").onclick = () => setMode("over"); $("bWalk").onclick = () => setMode("walk");
 S.onLevels = () => { if (lifting && !lifting.back && (state.explode > 1) !== S.sideBySide) endLift(); state.explode = S.sideBySide ? 3 : 1; /* a real change of layout ends the lift (the editor's echo of the same layout on load does not) */ $("bExplode").textContent = S.sideBySide ? "Stack" : "Explode"; if (S.world) layout(); };
-S.onLevel = (i?: Loose) => { if (!S.world || i < 0 || i >= S.world.levels.length) return; if (lifting && !lifting.back && i !== state.level) endLift(); state.level = i; /* another level ends the lift: its plan pose was the old level's (the editor's echo of the same level on load does not) */ if (state.mode === "walk") spawn(); layout(); };
+S.onLevel = (i?: Loose) => { if (!S.world && handSnapshot) handSnapshot.level = i; /* chosen while the creature pictures load: the map opens on it */ if (!S.world || i < 0 || i >= S.world.levels.length) return; if (lifting && !lifting.back && i !== state.level) endLift(); state.level = i; /* another level ends the lift: its plan pose was the old level's (the editor's echo of the same level on load does not) */ if (state.mode === "walk") spawn(); layout(); };
 S.onLevels();
-$("bAO").onclick = () => setFX("ao", !FX.ao); $("bFX").onclick = () => setFX("particles", !FX.particles); $("bLT").onclick = () => setFX("light", !FX.light); S.onLightKey = () => { if (lifting && !lifting.back) endLift(); setFX("light", !FX.light); }; S.onLeave = leaveLift; syncFX(); // the L key pressed in the editor is a key too: it skips the lift
+$("bAO").onclick = () => setFX("ao", !FX.ao); $("bFX").onclick = () => setFX("particles", !FX.particles); $("bLT").onclick = () => setFX("light", !FX.light); S.onKey = (k: string) => { if (!Object.hasOwn(SWITCHES, k)) return; if (lifting && !lifting.back) endLift(); flip(k); }; S.onLeave = leaveLift; syncFX(); takeMessages(); // a key pressed in the editor is a key too: it skips the lift
 $("bExplode").onclick = () => { S.sideBySide = !S.sideBySide; showLevels(); };
 document.addEventListener("click", (ev) => { const b = (ev.target as Loose).closest && (ev.target as Loose).closest("button, select"); if (b && b.tagName === "BUTTON") b.blur(); });

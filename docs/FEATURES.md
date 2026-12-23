@@ -1,6 +1,6 @@
 # Five Foot Step: current features and functions
 
-**Snapshot:** written at commit `cdd2d68` on 2026-12-15, the merge of [#192 (small fixes from the review)](https://github.com/prisant-labs/ttrpg-five-foot-step/pull/192). Later pull requests added the Print look, the mat reference sheet and the Below button change before the release. The content totals below were counted one merge before `cdd2d68`, at `f29fe5c`, and #192 added no content. Release v0.6.0 on 2026-12-15, at commit `b9f9e4c`, shipped what this file describes, apart from later changes. CHANGELOG.md lists them, such as the removal of the one-file copy and the autosave warnings. [Earlier maps](#earlier-maps) and the autosave text were added on 2026-12-22.
+**Snapshot:** written at commit `cdd2d68` on 2026-12-15, the merge of [#192 (small fixes from the review)](https://github.com/prisant-labs/ttrpg-five-foot-step/pull/192). Later pull requests added the Print look, the mat reference sheet and the Below button change before the release. The content totals below were counted one merge before `cdd2d68`, at `f29fe5c`, and #192 added no content. Release v0.6.0 on 2026-12-15, at commit `b9f9e4c`, shipped what this file describes, apart from later changes. CHANGELOG.md lists them, such as the removal of the one-file copy and the autosave warnings. [Home](#home) and the autosave text were added on 2026-12-22.
 
 This document says what Five Foot Step does today, for a reader who has not used it. The companion document, [ARCHITECTURE.md](ARCHITECTURE.md), says how it is built.
 
@@ -34,7 +34,7 @@ The product is the **phase 1 editor**. It is a static web page with no install a
 | Walk | A first-person view with doors, stairs, hazards, lighting, fog and a minimap. |
 | See in 3D | Bird's-eye, a 3D overview of the same map. It works on the website or in a copy served from your own computer, not from a saved page. |
 | Hand out | Export a PNG, with a Player copy that hides secrets. Print creatures as paper standees or a guide for copying a map onto your mat **(new in v0.6.0)**. |
-| Keep and share | Save and open JSON files, autosave in the browser, go back to earlier maps, and share a generated map as a link. |
+| Keep and share | Save and open JSON files, autosave in the browser, go back to earlier maps from Home, and share a generated map as a link. |
 
 ## Content on 2026-12-15
 
@@ -108,7 +108,9 @@ The **Pick a setting** dialog opens when the editor starts. It also opens from F
 - **Fields.** Map name, width and height in squares, and a Style dropdown. A new map is 5 to 100 squares on each side, and 30 by default.
 - **Starter layout options.** Seed, Objects (Sparse, Normal, Busy) and Hazards (None, Some, Many). They show only for a generated layout.
 - **Create map** makes a generated starter layout. **Create blank map** makes an empty grid.
-- **Or open.** "Continue" reopens the last autosave, when one exists. "Earlier maps…" shows the maps this browser keeps, when there are any. "Open a sample map…" lists the sample maps. "Load a file" opens a saved map.
+- **Or open.** "Continue" reopens the last autosave, when one exists. "Earlier maps…" opens [Home](#home), when this browser keeps any maps. "Open a sample map…" lists the sample maps. "Load a file" opens a saved map.
+
+On a window 900 px wide or narrower, or taller than it is wide, the dialog is one column. "Or open" comes first, then the settings, then the options of the chosen setting. Create map stays in view at the bottom.
 
 A new map replaces the open map. The dialog says so, and says whether the open map stays in the browser. It does not ask about unsaved changes, unless the browser cannot keep them (see [Autosave](#autosave)).
 
@@ -155,7 +157,7 @@ The right part shows messages, the square under the pointer in squares and feet,
 
 | Name | Opens from | What it holds |
 |---|---|---|
-| File menu | File in the top bar | Pick a setting (new map), Open, Earlier maps (when there are any), Picture of this level (PNG), Player copy (PNG), Print creature standees, Print mat sheet (labeled Beta). |
+| File menu | File in the top bar | Pick a setting (new map), Open, Home (your maps and the sample maps as pictures), Picture of this level (PNG), Player copy (PNG), Print creature standees, Print mat sheet (labeled Beta). |
 | Map menu | The map name in the top bar | Rename map, Change setting, New map from a setting. |
 | Level menu | A right-click on a level | Rename, Move up, Move down, Duplicate, Delete level. |
 | Style menu | Style in the top bar | The four styles, each drawn in the current setting. |
@@ -223,7 +225,7 @@ Pasting the text of a whole saved map offers to load it instead.
 | Selection | Fields |
 |---|---|
 | One object | Label, position, size, rotation, Locked, Trap DC (1 to 40). A read-only line says what it blocks. |
-| One creature | Label, position, size, rotation, and Side: Foe, Ally or Neutral. |
+| One creature | Label, position, size, rotation, and Side: Foe, Ally or Neutral. A read-only line, "Players see", gives the label a Player copy shows for it, such as "Goblin 6". |
 | One connector | The object fields, plus "Link to another level". |
 | Several objects | Rotate, Duplicate and Delete buttons. |
 | A wall, door or window | Type. A door adds its kind and its state: closed, open or locked. A window adds its kind. |
@@ -244,6 +246,8 @@ Opening a door while walking is also an edit, so Undo closes it again.
 Each floor type has a colour, a pattern, and flags for passable and difficult. The Brush and Room panels list them. [SCHEMA.md](SCHEMA.md) names every floor.
 
 ### Objects
+
+Click a square to put the chosen object down. A double click puts down one, not two. To put a second one on the same square, wait a moment or turn it first.
 
 The Object tool's panel lists every object in three groups.
 
@@ -304,7 +308,7 @@ Creature tokens are a kind of object, found in the Creatures row of the Object t
 - **Shapes.** Each creature is drawn in code from one of six body shapes: humanoid, beast, snake, blob, flyer or dragon.
 - **Size.** A creature fills squares by its size, from one square up to four squares across.
 - **Side.** A ring shows the side: solid red for a foe, doubled blue for an ally, dashed amber for a neutral creature. Foe is the default.
-- **Numbers.** A new creature gets the number after the highest one of its kind on the level, such as "Goblin 4". A number in a name you wrote, such as "Locker 41", does not count. A badge shows the number when it has one or two digits.
+- **Numbers.** A new creature gets the number after the highest one of its kind on the level, such as "Goblin 4". A number in a name you wrote, such as "Locker 41", does not count. The number players see for that creature does, so a new creature never takes it. A badge shows the number when it has one or two digits.
 - **On the map.** A token stands upright whichever way the object is turned.
 - **In first person.** You see the whole figure, lit by the room. A flyer hovers above the floor. A giant is scaled down to fit under a ceiling.
 - **In a Player copy.** Creatures are left out unless you tick Creatures. [The Player copy](#the-player-copy) says what a creature you named shows.
@@ -316,7 +320,7 @@ Creatures block neither movement nor sight.
 
 File, "Print creature standees…" lists the creatures on the current level, with a count for each. You choose Letter or A4 paper.
 
-Each standee is one strip that folds into a tent. The base is as wide as the creature, at one inch a square. Each base tab carries a band in the side's colour and the creature's number. Standees go on the table, so they show the same number as a Player copy. A creature you named gets that new number, or bare tabs when you choose Show nothing. A creature with no label, and any extra standee, gets the next free number. The saved pages are named `creature-standees-<n>.png`, with neither the map's name nor the level's name.
+Each standee is one strip that folds into a tent. The base is as wide as the creature, at one inch a square. Each base tab carries a band in the side's colour and the creature's number. Standees go on the table, so they show the same number as a Player copy. A creature you named gets that new number, or bare tabs when you choose Show nothing. A creature with no label, and any extra standee, gets a free number. The window lists the creatures you named, each with what players see for it. The saved pages are named `creature-standees-<n>.png`, with neither the map's name nor the level's name.
 
 **Print** sends the pages to the printer. **Save pages as PNG** saves each page as a picture at 300 dots per inch, and the picture records that size. Print at 100 percent, or the squares will not be an inch.
 
@@ -324,7 +328,7 @@ Each standee is one strip that folds into a tent. The base is as wide as the cre
 
 File, "Print at one inch a square…" prints the level you are looking at, true to size for miniatures. A large level splits over Letter or A4 pages, labelled A1, A2, B1 and so on. Neighbouring pages overlap, so you can tape them into one battle map.
 
-The window shows how the level splits before you print. You choose the look, the paper, the orientation, the margin and the overlap. You can leave out empty pages, and make a Player copy with the same rules as the picture export. **Print** takes up to 80 pages at once, and **Save pages as PNG** has no limit. Nobody has measured a page from a real printer yet.
+The window shows how the level splits before you print. You choose the look, the paper, the orientation, the margin and the overlap. Empty pages are left out unless you untick that box. The window opens on the DM copy, and you can make a Player copy with the same rules as the picture export. A line beside the buttons always says which of the two will print, and whether a secret door still shows on the Player copy. **Print** takes up to 80 pages at once, and **Save pages as PNG** has no limit. Nobody has measured a page from a real printer yet.
 
 ## 8. Levels and connectors
 
@@ -499,7 +503,7 @@ The bar along the bottom picks the mouse mode. **Hold and drag** is the default:
 - Fire-like lights flicker.
 - Water, shallows and swamp ripple **(new in v0.6.0)**.
 - **Sound in Walk (new in v0.6.0)** is off by default. It plays dripping water underground, wind under open sky, the sea near water and a crackle near fire. The browser makes the sound itself, with no sound files.
-- **Reduce motion** stops the flicker, the ripple and the door motion in this first-person Walk. In Walk inside Bird's-eye, the door swing and the stair glide still move. That is a known gap, listed in [#178 (Bird's-eye controls)](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/178).
+- **Reduce motion** stops the flicker, the ripple and the door motion in this first-person Walk. In Walk inside Bird's-eye it stops the door swing and the stair glide too.
 
 ### Detail
 
@@ -546,6 +550,8 @@ The 3D picture has the keyboard when the view opens, and after you click it.
 | Esc, or the Map button | Back to the Map view. While you walk with the keyboard in the 3D picture, Esc does not go back: press Tab first. |
 | The level button | Picks the level the cutaway shows. |
 
+You can press L, O, P, Tab or Esc once the view has begun to load. If the browser cannot draw 3D, a card says so and takes you back to the map.
+
 **Fly through** takes the DM’s camera over the current level. Use Stacked and switch off Reduce motion to fly. A single hall or open landscape gets a slow lap around the area with floor. The tour keeps up to 16 rooms and skips rooms at the end if the route would take more than 60 seconds. The tour shows the DM's own view, with traps, DM markers and creatures. For players, use Photo. Any key or click stops at the current view. Let the flight finish to glide back to the starting view.
 
 **Photo** saves a miniature PNG of the current level, sharp across the middle with softer foreground and background. Open the map from the editor and choose Stacked. The handout uses the editor’s Player copy with creatures off. Secret doors look like walls. An enclosed room behind a secret door still shows from above, with its floor, furniture and lights, as it does in the editor's Player copy. If the browser has too little room for a photo, use Export with the Player copy. The filename contains only the level number, for example `handout-birdseye-level-1.png`.
@@ -568,17 +574,20 @@ A map that was just created or opened is not autosaved until you edit it.
 
 If the browser's storage is full or blocked, autosave cannot work. The editor shows a banner once, and the status bar says "Unsaved changes, autosave is not working" until it works again. Save the map to a file to keep your changes.
 
-When the browser cannot keep your map, the editor asks before anything replaces unsaved changes: New map, Open, an earlier map, a dropped file, a pasted map or a shared link. Cancel keeps your map. When storage works, New map, Open, an earlier map and a dropped file go ahead without asking, because the old map is under Earlier maps. A pasted map and a shared link always ask.
+When the browser cannot keep your map, the editor asks before anything replaces unsaved changes: New map, Open, an earlier map, a dropped file, a pasted map or a shared link. Cancel keeps your map. When storage works, New map, Open, an earlier map and a dropped file go ahead without asking, because the old map is in Home. A sample map opened from Home follows the same rule. A pasted map and a shared link always ask. A double click never answers a question that it brought up.
 
-### Earlier maps
+### Home
 
-The browser keeps the maps you work on, not only the last one. Choose File, "Earlier maps…", or "Earlier maps…" in the Pick a setting dialog. Both show only when there is a map to list.
+Choose File, "Home…". Home fills the window. "Earlier maps…" in the Pick a setting dialog opens it too, when there is a map to list. The editor still starts with the Pick a setting dialog.
 
-- **The list** has a picture of each map, its name, its setting and when you last changed it, newest first. A click opens the map. The map you had open is kept too.
+- **New map** opens the Pick a setting dialog. **Open a file** opens a saved map.
+- **Your maps.** The browser keeps the maps you work on, not only the last one. Each has a picture, its name, its setting and when you last changed it, newest first. A click opens the map. The map you had open is kept too. With no maps yet, one sentence says that they will appear here.
+- **Sample maps.** Each sample has a picture. A click opens it. On a wide window the samples are beside your maps. On a narrow one they are below, and a "Sample maps" button goes to them. With the keyboard, that button is the stop before your first map at any width.
 - **What is kept.** Every map from your first edit. A starter layout, a map from a shared link and a pasted map are kept at once and say "Not edited". Of those, only the newest 10 stay. A blank canvas, a sample map and an opened file are not kept until you edit them.
 - **Remove** deletes a map from the browser, after a question. The open map has no Remove. The editor never removes a map you have edited unless you ask.
 - **Two tabs.** Each tab's map is kept. If you change the same map in two tabs, you get both versions.
 - **When storage is full or blocked,** a banner says so. A map that could not be stored says "Only until you close this page" or "Only in the autosave". Open it and save it to a file.
+- **When the browser is slow,** Home says "Looking for your maps…" until it has the list. A card you clicked says "Keeping your map first…" or "Opening…" while it waits. Esc or Close calls it off.
 
 The maps stay in this browser, on this computer. Clearing the browser's data deletes them. To keep a map for good, save it to a file.
 
@@ -612,15 +621,21 @@ File, "Picture of this level (PNG)…" exports the current level.
 | Creatures | Shows creatures in a Player copy. Off by default. |
 | Creatures you named | Show a number (the default) or Show nothing. |
 
+A line beside the Export PNG button says which copy the picture is: the DM copy, or the Player copy. It also says when a secret door still shows on the Player copy.
+
 ### The Player copy
 
-A Player copy hides secret doors, which it draws as plain wall. It also hides concealed traps, the DM's markers, labels and notes on squares. It hides creatures unless you tick Creatures.
+A Player copy hides secret doors. It draws one as plain wall, or leaves it out on the outer edge of a floor that has no walls drawn there. A wall drawn there would be the only one, and would show where the door is. The same holds for a secret door in empty space.
+
+One kind of secret door still shows: a door between two pieces of floor with no wall drawn at either end. Leaving it out would open the way, so the Player copy draws it as a lone wall. The line beside the button then says so. Draw walls beside the door to hide it.
+
+A Player copy also hides concealed traps, the DM's markers, labels and notes on squares. It hides creatures unless you tick Creatures.
 
 With Creatures ticked, an automatic label such as "Goblin 4" stays whole. An automatic label is the creature's own name, one space and a number from 1 to 99. Every other label counts as a name you gave the creature, such as "Vault key 4729", "Goblin 0", "Goblin 07" or "Goblin 4729". None of it reaches the players.
 
 **Creatures you named** decides what such a creature shows instead:
 
-- **Show a number** (the default) gives it a label like the others, such as "Goblin 4", so nothing on the picture says that you named it. The number is the lowest one that no automatic label on the level uses. It is the same on the picture, the printed pages and the standee.
+- **Show a number** (the default) gives it a label like the others, such as "Goblin 4", so nothing on the picture says that you named it. The number is the lowest one that no automatic label of the same kind on the level uses. Placing more creatures does not change it. Deleting or renaming one can, and the message line then says what players see. It is the same on the picture, the printed pages and the standee. The creatures of that kind without a label get a number too, so the one you named is not the only one with a number.
 - **Show nothing** shows the token with no number and no label. The other creatures keep theirs, so the players can tell which ones have a name.
 
 The choice is in the picture export, the print window and the standee window. It is one setting, which the browser remembers. It is not part of the map. Your own copy of the map always shows your labels. The numbers are worked out from the map as it is, so print the standees again if you add, delete or rename creatures. A mat sheet and a Bird's-eye photo leave creatures out, so they have no such choice.
@@ -643,7 +658,7 @@ The Share dialog offers up to three ways.
 
 | Way | What it shares | When it is offered |
 |---|---|---|
-| Link | The setting, seed, size, levels, Objects and Hazards choices. Opening the link generates the map again. | Only for a generated map. |
+| Link | The setting, seed, size, levels, Objects and Hazards choices. Opening the link generates the map again, secrets included. | Only for a generated map. |
 | File (.json) | The whole map, secrets included. | Always. |
 | Image (.png) | A picture of one level, through the Export dialog. | Always. |
 
@@ -667,7 +682,7 @@ The Preferences dialog holds five settings. They belong to the browser, not to t
 | Smooth scaling | Off | Softens first-person pixels. |
 | Sound in Walk | Off, volume 50 | Background sound, with a volume slider. |
 | Show speed readings | Off | Adds frames per second to Walk's top line, and frames, draw calls and triangles to Bird's-eye. |
-| Reduce motion | Follows the system | Stops flicker, door motion, ripples and the Bird's-eye rise. Walk inside Bird's-eye still swings its doors and glides on stairs, as [#178 (Bird's-eye controls)](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/178) lists. |
+| Reduce motion | Follows the system | Stops flicker, door motion, ripples and the Bird's-eye rise. In Walk inside Bird's-eye, doors open and stairs arrive at once. Switched on while the view is rising, it settles the view straight away. |
 
 The browser also remembers these without a dialog.
 

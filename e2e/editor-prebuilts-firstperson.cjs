@@ -100,7 +100,7 @@ const E2E = require('./browser.cjs');
   check('share: in a hosting viewer the link points at the public site', s1.link === SITE + '#' + LINK1, s1.link);
   // the second Share link check: the public-site wording, on the same page
   check('share: says it opens the public site', /public Five Foot Step site/.test(s1.text), s1.text);
-  check('share: says anyone gets this exact map', /Anyone who opens this link gets this exact map\./.test(s1.text), s1.text);
+  check('share: says anyone gets this exact map', /Anyone who opens this link gets this exact\smap\./.test(s1.text), s1.text);
   await E2E.repaintAll(p1);
   await p1.screenshot({ path: 'e2e/out/q1-share-dialog.png' });
   await p1.click('#share-copy');
@@ -112,7 +112,7 @@ const E2E = require('./browser.cjs');
   const s1b = await openShare(p1);
   check('share: edited case after changing one cell', s1b.kase === 'edited' && s1b.hasLink === 'yes', s1b);
   check('share: the edited link still opens the original layout', hashOf(s1b.link) === LINK1, s1b.link);
-  check('share: edited wording', /edited this map since it was generated.*without your edits.*save the file and send it/s.test(s1b.text), s1b.text);
+  check('share: edited wording', /edited this map since it was generated.*without your edits.*save the file and send\sit/s.test(s1b.text), s1b.text);
   await p1.screenshot({ path: 'e2e/out/q1-share-dialog-edited.png' });
   await closeModal(p1);
   // undo the edit: the map matches the link again, so it is exact again
@@ -131,7 +131,7 @@ const E2E = require('./browser.cjs');
     check('http share: exact case with a link', sh1.kase === 'exact' && sh1.hasLink === 'yes', sh1);
     check('http share: the link points at the page itself (the local server), not at the public site', sh1.link === (await E2E.url('/')) + '#' + LINK1, sh1.link);
     check('http share: no public-site note', !/public Five Foot Step site/.test(sh1.text), sh1.text);
-    check('http share: says anyone gets this exact map', /Anyone who opens this link gets this exact map\./.test(sh1.text), sh1.text);
+    check('http share: says anyone gets this exact map', /Anyone who opens this link gets this exact\smap\./.test(sh1.text), sh1.text);
     await ph.ctx.close();
   }
 

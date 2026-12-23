@@ -38,6 +38,7 @@ The "Base" column is the frozen base list in `tests/content/base.json` (the rows
 - Save and load JSON (schema v2 with migration), PNG export, autosave
 - Display controls in the top bar: Grid, Light and Below are buttons that light when on, and Style is a picture dropdown. They show their names as labels at 1460 px wide and wider, and as tooltips below that. In Walk and Bird's-eye they turn invisible but keep their place
 - New map: the setting picker opens on start, from File (Pick a setting) and from the map's menu (New map from a setting), with a Blank canvas section and a Style dropdown on its category row
+- Home, from File: the maps this browser keeps and the sample maps as pictures, with New map and Open a file
 - Share: the Share dialog offers the link (when the map has one), File (.json) and Image (.png). The link regenerates a generated map from its setting, seed and options (`GENERATOR_VERSION`, `encodeLink`, `decodeLink`, `recoverLink` in the core).
 
 Dragon's lair is available in the Underground picker. Its cave generator places a hoard on the first level when nine by seven free squares fit. The Dungeon prebuilt group holds its three rooms. Haunted manor, Pirate cove and Sky island are in the Buildings, Sea and shore and Wilderness groups of the setting picker. Each has three stampable scenes, in the Buildings, Outdoors and Nature prebuilt groups respectively. The manor's ground floor opens on a foyer with the grand stair, and on a map of several floors the stairs to the next floor stand beside it.

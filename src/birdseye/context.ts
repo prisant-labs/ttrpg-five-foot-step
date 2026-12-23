@@ -7,7 +7,7 @@ export const S: Ctx = {
   onDiorama: undefined,
   onLevels: undefined,
   onLevel: undefined,
-  onLightKey: undefined,
+  onKey: undefined,
   onLeave: undefined,
   sideBySide: undefined,
   observeRaw: undefined,

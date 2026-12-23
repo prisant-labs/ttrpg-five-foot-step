@@ -20,7 +20,8 @@ const fixture = (page, clean) => page.evaluate((clean) => {
   for (let y = 17; y <= 20; y++) for (let x = 24; x <= 28; x++) L.cells[y][x] = M.makeCell('stone');   // sheets B4 B5 C4 C5
   L.cells[3][4] = M.makeCell('water', clean ? '' : 'A false bottom');
   L.edges.push({ x: 10, y: 2, side: 'w', type: 'wall' });                                              // sheet A2: a wall with no floor
-  L.edges.push({ x: 3, y: 1, side: 'n', type: clean ? 'wall' : 'secret' });
+  L.edges.push({ x: 3, y: 3, side: 'n', type: clean ? 'wall' : 'secret' });                            // between two floors: a wall on a Player copy
+  if (!clean) L.edges.push({ x: 3, y: 1, side: 'n', type: 'secret' });                                 // on the outline, where no wall is drawn: nothing on a Player copy
   const chest = M.makeObject('chest', 5, 2); if (!clean) chest.props.label = 'The missing crown';
   L.objects.push(chest, M.makeObject('barrel', 20, 12));                                               // sheet B3
   if (!clean) {
@@ -222,11 +223,13 @@ async function main() {
     await fixture(page);
     await open(page);
     let s = await state(page);
-    check('starts on Letter, 0.4 inch margin, 0.5 overlap, the Print look, the DM copy, nothing left out', s.paper === 'letter' && s.margin === '0.4' && s.overlap === '0.5' && s.style === 'print'
-      && !s.player && !s.creatures && s.creaturesOff && !s.skip, s);
+    check('starts on Letter, 0.4 inch margin, 0.5 overlap, the Print look, the DM copy, the empty pages left out', s.paper === 'letter' && s.margin === '0.4' && s.overlap === '0.5' && s.style === 'print'
+      && !s.player && !s.creatures && s.creaturesOff && s.skip && s.out.length === 6, s);
+    check('Print has the keyboard when the dialog opens', await focused() === 'print-go');
+    await page.uncheck('#print-skip'); // the counts below are of every page
+    s = await state(page);
     check('starts upright, the way that needs fewer pages for this map (15 against 16)', s.orient === 'portrait' && s.total === '15 pages: 5 across and 3 down.', s);
     check('the preview names every page', s.pages.join() === 'A1,A2,A3,A4,A5,B1,B2,B3,B4,B5,C1,C2,C3,C4,C5' && !s.out.length, s.pages);
-    check('Print has the keyboard when the dialog opens', await focused() === 'print-go');
     check('the four looks are pictures, Print marked Beta', (await page.$$eval('.print-looks button', (b) => b.map((x) => [x.dataset.style, !!x.querySelector('canvas'), x.textContent])))
       .every(([id, pic, text]) => pic && (id === 'print') === text.endsWith('Beta')) && await page.locator('.print-looks button').count() === 4);
     await page.screenshot({ path: out + 'x-print-1440.png' });
@@ -265,7 +268,7 @@ async function main() {
     // ---- leaving out empty pages ----
     s = await state(page);
     check('the DM copy offers to leave out its 6 empty pages', s.skipText === 'Leave out 6 empty pages' && !s.out.length, s);
-    await page.click('#print-skip');
+    await page.check('#print-skip');
     s = await state(page);
     check('left out: the count and the names', s.out.join() === 'A3,A4,A5,C1,C2,C3' && s.total === '9 pages to print, of 15: 5 across and 3 down.', s);
     const grey = await page.evaluate(() => {
@@ -383,7 +386,7 @@ async function main() {
     // ---- the Player copy: the same bytes as a map that never had the secrets ----
     const playerPages = async (clean, extra) => {
       await fixture(page, clean); await open(page);
-      await page.click('#print-player'); await page.click('#print-skip');
+      await page.click('#print-player');
       if (extra) await extra();
       await page.evaluate(() => { window.words = []; });
       return { sheets: await printNow(page), words: await page.evaluate(() => window.words) };
@@ -393,7 +396,7 @@ async function main() {
     check('no word on a Player page names the map, the level or a secret', secret.words.length > 0 && !secret.words.some((w) => /Hidden|Vault|Ambush|crown|false bottom/i.test(w)), secret.words);
     const seen = await playerPages(false, () => page.click('#print-creatures'));
     check('with Creatures ticked, Player pages still name no secret and no trap', seen.sheets.length === 8 && !seen.words.some((w) => /Hidden|Vault|Ambush|crown|false bottom|DC/i.test(w)), seen.words);
-    await fixture(page); await open(page); await page.click('#print-skip');
+    await fixture(page); await open(page);
     await page.evaluate(() => { window.words = []; });
     const dm = await printNow(page), dmWords = await page.evaluate(() => window.words);
     check('with pages left out, the footers count only the sheets that print', dmWords.filter((w) => /Page \d+ of/.test(w)).map((w) => /^(\w+) .*Page (\d+ of \d+)/.exec(w).slice(1).join(' ')).join()
@@ -409,11 +412,11 @@ async function main() {
       return Promise.all(downloads.map(async (d) => { const b = fs.readFileSync(await d.path()); return { name: d.suggestedFilename(), w: b.readUInt32BE(16), h: b.readUInt32BE(20), dpi: b.toString('ascii', 37, 41) === 'pHYs' && b.readUInt32BE(41) === 11811 }; }));
     };
     const before = await editorState();
-    await open(page); await page.click('#print-skip');
+    await open(page);
     let files = await saved();
     check('DM files: the map and level names, numbered as the page footers are, at 300 dpi', files.map((f) => f.name).join() === [1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => 'hidden-vault-ambush-print-' + n + '.png').join()
       && files.every((f) => f.w === 2550 && f.h === 3300 && f.dpi), files);
-    await open(page); await page.click('#print-player'); await page.selectOption('#print-orient', 'landscape'); await page.click('#print-skip');
+    await open(page); await page.click('#print-player'); await page.selectOption('#print-orient', 'landscape');
     files = await saved();
     check('Player files carry no name, and a landscape file stays landscape', files.length > 1 && files.every((f) => /^handout-level-1-player-print-\d+\.png$/.test(f.name) && f.w === 3300 && f.h === 2550 && f.dpi), files);
     check('printing and saving leave the map, its history and the unsaved flag alone', (await editorState()) === before, { before: before.slice(-120), after: (await editorState()).slice(-120) });

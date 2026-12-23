@@ -108,7 +108,13 @@ const only = process.argv[2] || 'all';
   const [dl] = await Promise.all([page.waitForEvent('download'), page.click('#btnSave')]);
   const file = path.resolve('e2e/out/' + dl.suggestedFilename()); await dl.saveAs(file);
   await page.click('#btnFile'); await page.click('#btnNew'); await page.click('#new-create');
-  await page.setInputFiles('#fileInput', file); await page.waitForTimeout(300);
+  // Opening a file takes a moment. The page's own signal that it has loaded is the save status "Loaded", set once the loaded map is on screen.
+  // The new map made just above says "New map" and has another id, so it cannot be mistaken for the loaded one. A file that never loads fails here.
+  const newId = await G(() => Gridwalk.Editor.state.map.id);
+  await page.setInputFiles('#fileInput', file);
+  const notLoaded = await page.waitForFunction((id) => document.getElementById('stSave').textContent.startsWith('Loaded') && Gridwalk.Editor.state.map.id !== id, newId, { timeout: 15000 })
+    .then(() => null, (e) => e.message.split('\n')[0]);
+  if (notLoaded) verdict('file-loaded', 'The file did not load. The save status says "' + (await G(() => document.getElementById('stSave').textContent)) + '". ' + notLoaded, false);
   const fileSame = (await G(() => Gridwalk.IO.toJSON(Gridwalk.Editor.state.map))) === full;
   verdict('file-roundtrip-identical', fileSame, fileSame);
 

@@ -70,6 +70,7 @@ describe("playerView", () => {
 
   it("turns each secret door into a plain wall on the same edge and keeps other edges", () => {
     const L = makeLevel({ width: 5, height: 5 });
+    L.cells[0][1] = makeCell("stone"); L.cells[1][1] = makeCell("stone"); // floor on both sides of the secret door
     setEdge(L, 1, 1, "n", { type: "secret" });
     setEdge(L, 2, 2, "w", { type: "door", state: "locked", variant: "iron" });
     setEdge(L, 3, 3, "n", { type: "window" });
@@ -81,6 +82,104 @@ describe("playerView", () => {
     expect(getEdge(P, 2, 2, "w")).toEqual({ x: 2, y: 2, side: "w", type: "door", state: "locked", variant: "iron" });
     expect(getEdge(P, 3, 3, "n")?.type).toBe("window");
     expect(getEdge(P, 0, 0, "n")?.type).toBe("wall");
+  });
+
+  describe("a secret door on the edge of a floor", () => {
+    /** A level of 9 by 9 with a floor of 5 by 5 in the middle (squares 2 to 6), as the Brush paints it: no wall is drawn. */
+    const floor = () => { const L = makeLevel({ width: 9, height: 9 }); for (let y = 2; y < 7; y++) for (let x = 2; x < 7; x++) L.cells[y][x] = makeCell("stone"); return L; };
+    const walls = (L: Level) => { for (let i = 2; i < 7; i++) { setEdge(L, i, 2, "n", { type: "wall" }); setEdge(L, i, 7, "n", { type: "wall" }); setEdge(L, 2, i, "w", { type: "wall" }); setEdge(L, 7, i, "w", { type: "wall" }); } return L; };
+    const OUTER = [[4, 2, "n"], [2, 2, "n"], [6, 7, "n"], [2, 4, "w"], [7, 6, "w"]] as [number, number, "n" | "w"][];
+
+    it("is left out when no wall is drawn there, so the picture is that of a floor that never had it", () => {
+      for (const [x, y, side] of OUTER) {
+        const L = floor(); setEdge(L, x, y, side, { type: "secret" });
+        expect(playerView(L), [x, y, side].join()).toEqual(playerView({ ...L, edges: [] }));
+        expect(getEdge(L, x, y, side)?.type).toBe("secret");
+      }
+    });
+    it("is a wall when the edge beside it is drawn, also round a corner and past a door or another secret door", () => {
+      for (const [x, y, side] of OUTER) {
+        const L = walls(floor()); setEdge(L, x, y, side, { type: "secret" });
+        expect(getEdge(playerView(L), x, y, side)?.type, [x, y, side].join()).toBe("wall"); expect(playerView(L).edges).toHaveLength(20);
+      }
+      const L = walls(floor()); setEdge(L, 4, 2, "n", { type: "secret" }); setEdge(L, 3, 2, "n", { type: "door" }); setEdge(L, 5, 2, "n", { type: "secret" });
+      expect(playerView(L).edges.map((e) => e.type).sort().join()).toBe("door," + Array(19).fill("wall").join());
+      const one = makeLevel({ width: 3, height: 3 }); one.cells[1][1] = makeCell("stone"); // one square with walls round it: only walls round a corner touch the door
+      for (const [x, y, side] of [[1, 2, "n"], [1, 1, "w"], [2, 1, "w"]] as const) setEdge(one, x, y, side, { type: "wall" });
+      setEdge(one, 1, 1, "n", { type: "secret" });
+      expect(getEdge(playerView(one), 1, 1, "n")?.type).toBe("wall");
+    });
+    it("is left out beside a plain door, another secret door, or a wall inside the room, which are no wall of the outline", () => {
+      const L = floor(); setEdge(L, 4, 2, "n", { type: "secret" }); setEdge(L, 5, 2, "n", { type: "secret" }); setEdge(L, 3, 2, "n", { type: "door" });
+      expect(playerView(L).edges.map((e) => e.type)).toEqual(["door"]);
+      const T = floor(); setEdge(T, 4, 2, "w", { type: "wall" }); setEdge(T, 4, 2, "n", { type: "secret" });
+      expect(playerView(T).edges.map((e) => [e.x, e.y, e.side, e.type].join())).toEqual(["4,2,w,wall"]);
+    });
+    it("counts the end of the map as empty space", () => {
+      const L = makeLevel({ width: 3, height: 3 }); for (const row of L.cells) row.fill(makeCell("stone"));
+      setEdge(L, 1, 0, "n", { type: "secret" }); setEdge(L, 3, 1, "w", { type: "secret" });
+      expect(playerView(L).edges).toEqual([]);
+    });
+    describe("beside walls that belong to other floor", () => {
+      type E = [number, number, "n" | "w"];
+      const paint = (L: Level, x0: number, y0: number, x1: number, y1: number) => { for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) L.cells[y][x] = makeCell("stone"); };
+      /** A room as the Room tool draws it: its floor, and a wall on every edge of it that is still free. */
+      const drawn = (L: Level, x0: number, y0: number, x1: number, y1: number) => {
+        paint(L, x0, y0, x1, y1); const wall = (x: number, y: number, side: "n" | "w") => { if (!getEdge(L, x, y, side)) setEdge(L, x, y, side, { type: "wall" }); };
+        for (let x = x0; x <= x1; x++) { wall(x, y0, "n"); wall(x, y1 + 1, "n"); } for (let y = y0; y <= y1; y++) { wall(x0, y, "w"); wall(x1 + 1, y, "w"); }
+      };
+      const level = () => makeLevel({ width: 16, height: 12 });
+      /** What the Player copy has where the secret door is. When it is left out, the copy must be that of the same level without the door. */
+      const shows = (build: (L: Level) => void, ...doors: E[]) => {
+        const L = level(); build(L); const bare = level(); build(bare); for (const [x, y, side] of doors) { setEdge(bare, x, y, side, null); setEdge(L, x, y, side, { type: "secret" }); }
+        const P = playerView(L), got = doors.map(([x, y, side]) => getEdge(P, x, y, side)?.type || "none");
+        if (got.every((t) => t === "none")) expect(P.edges).toEqual(playerView(bare).edges);
+        return got.join();
+      };
+      /** A drawn room (1,2 to 5,6) with a brushed corridor from its right side (6,4 to `to`,4). open: the way between them is open; without it the room's wall is still there. */
+      const corridor = (to: number, open: boolean) => (L: Level) => { drawn(L, 1, 2, 5, 6); paint(L, 6, 4, to, 4); if (open) setEdge(L, 6, 4, "w", null); };
+
+      it("is left out on a brushed corridor, on its first square beside a drawn room as on the others", () => {
+        for (const open of [true, false]) for (const at of [[6, 4, "n"], [6, 5, "n"], [7, 4, "n"], [12, 5, "n"], [13, 4, "w"]] as E[]) expect(shows(corridor(12, open), at), at.join() + open).toBe("none");
+        for (const open of [true, false]) for (const at of [[6, 4, "n"], [6, 5, "n"], [7, 4, "w"]] as E[]) expect(shows(corridor(6, open), at), "one square " + at.join() + open).toBe("none");
+        expect(shows(corridor(12, true), [6, 4, "n"], [7, 4, "n"])).toBe("none,none");
+      });
+      it("is left out on a corridor of one square between two drawn rooms, and is a wall once that corridor is drawn", () => {
+        for (const open of [true, false]) {
+          const link = (L: Level) => { corridor(6, open)(L); drawn(L, 7, 2, 11, 6); if (open) setEdge(L, 7, 4, "w", null); };
+          expect(shows(link, [6, 4, "n"])).toBe("none"); expect(shows(link, [6, 5, "n"])).toBe("none");
+          expect(shows((L) => { link(L); setEdge(L, 6, 5, "n", { type: "wall" }); }, [6, 4, "n"])).toBe("wall");
+        }
+      });
+      it("is left out on a brushed floor that touches a drawn room at a corner only, and is a wall on that room", () => {
+        const touch = (L: Level) => { drawn(L, 1, 1, 4, 4); paint(L, 5, 5, 9, 9); };
+        for (const at of [[5, 5, "n"], [5, 5, "w"]] as E[]) expect(shows(touch, at), at.join()).toBe("none");
+        for (const at of [[4, 5, "n"], [5, 4, "w"]] as E[]) expect(shows(touch, at), at.join()).toBe("wall");
+      });
+      it("is left out beside one drawn wall on a brushed floor", () => {
+        expect(shows((L) => { paint(L, 2, 2, 8, 8); setEdge(L, 4, 2, "n", { type: "wall" }); }, [5, 2, "n"])).toBe("none");
+      });
+      it("is a wall in the wall of a drawn room, also beside a brushed corridor or a brushed floor, where a gap would show it", () => {
+        for (const open of [true, false]) for (const at of [[6, 3, "w"], [6, 5, "w"], [6, 2, "w"], [5, 2, "n"]] as E[]) expect(shows(corridor(12, open), at), at.join() + open).toBe("wall");
+        const beside = (L: Level) => { drawn(L, 1, 2, 5, 6); paint(L, 6, 2, 10, 6); };
+        expect(shows(beside, [5, 2, "n"])).toBe("wall"); expect(shows(beside, [6, 2, "n"])).toBe("none");
+        expect(shows((L) => { beside(L); drawn(L, 5, 2, 5, 6); }, [5, 2, "n"])).toBe("wall"); // a drawn strip one square wide, with brushed floor beside it
+      });
+      it("is a wall at an inner corner of a drawn room", () => {
+        const ell = (L: Level) => { paint(L, 1, 1, 4, 4); paint(L, 1, 5, 8, 8); for (let y = 0; y <= 12; y++) for (let x = 0; x <= 16; x++) for (const side of ["n", "w"] as const) { const a = !!L.cells[y]?.[x], b = side === "n" ? !!L.cells[y - 1]?.[x] : !!L.cells[y]?.[x - 1]; if (a !== b) setEdge(L, x, y, side, { type: "wall" }); } };
+        for (const at of [[5, 4, "w"], [5, 5, "n"], [8, 5, "n"], [1, 1, "n"]] as E[]) expect(shows(ell, at), at.join()).toBe("wall");
+      });
+      it("with no floor on either side is left out, unless it stands in a line of drawn walls", () => {
+        expect(shows(() => {}, [5, 5, "n"])).toBe("none"); // what is left after the Brush took the floor away
+        expect(shows((L) => { setEdge(L, 4, 5, "n", { type: "wall" }); }, [5, 5, "n"])).toBe("none");
+        const line = (L: Level) => { for (let x = 2; x < 9; x++) setEdge(L, x, 5, "n", { type: "wall" }); };
+        expect(shows(line, [5, 5, "n"])).toBe("wall"); expect(shows(line, [5, 5, "n"], [6, 5, "n"])).toBe("wall,wall");
+      });
+    });
+    it("stays a wall between two floors, where taking it out would open the way", () => {
+      const L = floor(); setEdge(L, 4, 4, "n", { type: "secret" });
+      expect(getEdge(playerView(L), 4, 4, "n")?.type).toBe("wall");
+    });
   });
 
   it("removes labels and notes but keeps other object properties and every other level field", () => {
@@ -151,9 +250,9 @@ describe("a creature the DM named", () => {
     for (const word of [...PRIVATE, "Grik"]) expect(JSON.stringify(playerView(L, { creatures: true, named: "nothing" })), word).not.toContain(word);
   });
 
-  it("does not repeat a number an automatic label on the level uses, whatever its type, and is the same each time", () => {
+  it("does not repeat a number an automatic label of its type uses, counts each type on its own, and is the same each time", () => {
     const L = room(["goblin", "Grik"], ["goblin", "Goblin 1"], ["ogre", "Ogre 2"], ["ogre", "Door code 9"], ["goblin", "Nib"]);
-    expect(labels(L)).toEqual(["Goblin 3", "Goblin 1", "Ogre 2", "Ogre 4", "Goblin 5"]);
+    expect(labels(L)).toEqual(["Goblin 2", "Goblin 1", "Ogre 2", "Ogre 1", "Goblin 3"]);
     expect(labels(L)).toEqual(labels(L));
     expect(labels(migrate(JSON.parse(JSON.stringify(serialize({ ...makeMap({ settingId: "dungeon", width: 40, height: 2 }), levels: [L] })))).levels[0])).toEqual(labels(L));
   });
@@ -172,9 +271,38 @@ describe("a creature the DM named", () => {
   it("never passes on a digit of a label through the next creature placed", () => {
     const L = room(["goblin", "Vault combination 4729"]);
     const next = makeObject("goblin", 1, 0); next.id = "c1"; next.props.label = creatureLabel(L, "goblin"); L.objects.push(next);
-    expect(next.props.label).toBe("Goblin 1");
-    expect(labels(L)).toEqual(["Goblin 2", "Goblin 1"]);
+    expect(next.props.label).toBe("Goblin 2");
+    expect(labels(L)).toEqual(["Goblin 1", "Goblin 2"]);
     for (const word of PRIVATE) expect(JSON.stringify(playerView(L, { creatures: true })), word).not.toContain(word);
+  });
+
+  it("shows the only creature of its type as number 1, named or not", () => {
+    const others: [string, string][] = [["goblin", "Goblin 1"], ["goblin", "Goblin 2"], ["goblin", "Goblin 3"], ["wolf", "Wolf 1"]];
+    expect(labels(room(...others, ["ogre", "The traitor"]))).toEqual(labels(room(...others, ["ogre", "Ogre 1"])));
+  });
+
+  it("keeps the number of every creature when more are placed, so two pictures of one fight do not point at the named one", () => {
+    const kinds = ["goblin", "ogre", "wolf"], random = (n: number) => { let s = n; return () => (s = (s * 48271) % 2147483647) / 2147483647; };
+    for (let n = 1; n <= 40; n++) {
+      const r = random(n), L = room(["goblin", "Boss Grik"]);
+      for (let i = 1; i < 25; i++) {
+        const before = labels(L), typeId = kinds[Math.floor(r() * 3)], o = makeObject(typeId, i, 1); o.props.label = creatureLabel(L, typeId); L.objects.push(o);
+        const after = labels(L);
+        expect(after.slice(0, -1), n + " after " + o.props.label).toEqual(before);
+        expect(after[after.length - 1]).toBe(o.props.label); // the DM's label for it is what players see
+        if (r() < 0.3) o.props.label = "Named " + i; // the DM names it: it is the newest of its type, so its number stays too
+        expect(labels(L)).toEqual(after);
+      }
+    }
+  });
+
+  it("is not the only one of its kind with a number: beside it, a creature with no label gets one too, in the level's order", () => {
+    const L = room(["goblin", ""], ["goblin", "  "], ["goblin", "Grik"], ["goblin", ""], ["wolf", ""]);
+    expect(labels(L)).toEqual(["Goblin 1", "Goblin 2", "Goblin 3", "Goblin 4", ""]); // no wolf is named
+    expect(labels(L, "nothing")).toEqual(["", "", "", "", ""]);
+    expect(creatureLabel(L, "goblin")).toBe("Goblin 5");
+    expect(labels(room(["goblin", ""], ["goblin", "Goblin 1"], ["goblin", "Grik"]))).toEqual(["Goblin 2", "Goblin 1", "Goblin 3"]);
+    expect(labels(room(["goblin", ""], ["goblin", "Goblin 1"]))).toEqual(["", "Goblin 1"]);
   });
 
   it("does not stand out: with a number, every creature's label has the same form", () => {

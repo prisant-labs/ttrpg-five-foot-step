@@ -95,7 +95,7 @@ const creatureWords = (words) => [...new Set(words.filter((w) => /^\d+$|^(Goblin
 
     // ---- 2. Both choices, on all three: no private digit, and the same numbers everywhere
     const before = await G(() => Gridwalk.IO.toJSON(Gridwalk.Editor.state.map));
-    const want = { number: { map: '1,2,3,4,5,Goblin 1,Goblin 2,Goblin 3,Goblin 4,Ogre 5', tabs: '1,2,3,4,5' }, nothing: { map: '3,Goblin 3', tabs: '3' } };
+    const want = { number: { map: '1,2,3,4,Goblin 1,Goblin 2,Goblin 3,Goblin 4,Ogre 1', tabs: '1,2,3,4' }, nothing: { map: '3,Goblin 3', tabs: '3' } };
     for (const named of ['number', 'nothing']) {
       const runs = { picture: await exportPicture(named), pages: await printPages(named), standees: await standees(named) };
       for (const [what, run] of Object.entries(runs)) {
@@ -117,7 +117,7 @@ const creatureWords = (words) => [...new Set(words.filter((w) => /^\d+$|^(Goblin
         return { named, map: map.join(' '), tabs: tabs.join(' ') };
       });
     });
-    check('standee and map agree creature by creature, also for "Goblin 0" and "Vault 07"', pairs.every((p) => p.map === p.tabs) && pairs[0].map === 'goblin:3 goblin:1 goblin:2 goblin:4 ogre:5', pairs);
+    check('standee and map agree creature by creature, also for "Goblin 0" and "Vault 07"', pairs.every((p) => p.map === p.tabs) && pairs[0].map === 'goblin:3 goblin:1 goblin:2 goblin:4 ogre:1', pairs);
 
     // with a number, nothing on the picture tells a named creature from the others: every label is a kind and a number
     const forms = await G(() => Gridwalk.Model.playerView(Gridwalk.Editor.level(), { creatures: true, named: 'number' }).objects.filter((o) => Gridwalk.Model.CATALOG_BY_ID[o.typeId].creature).map((o) => o.props.label));
@@ -137,7 +137,7 @@ const creatureWords = (words) => [...new Set(words.filter((w) => /^\d+$|^(Goblin
     await G(() => { document.activeElement.blur(); Gridwalk.Editor.pickCatalog('goblin'); });
     await page.mouse.click(...await spot(7, 3)); await page.waitForTimeout(100);
     const own = await G(() => Gridwalk.Editor.level().objects.map((o) => o.props.label));
-    check('after a goblin named "Locker 41", the next goblin placed is Goblin 1', own.join() === 'Locker 41,Goblin 1', own);
+    check('after a goblin named "Locker 41", which players see as Goblin 1, the next goblin placed is Goblin 2', own.join() === 'Locker 41,Goblin 2', own);
     const locker = await exportPicture('number');
     keep('x-handouts-locker', locker);
     check('and the players see no 41 and no 42', !locker.words.some((w) => /4[12]/.test(w)) && creatureWords(locker.words) === '1,2,Goblin 1,Goblin 2', locker.words);

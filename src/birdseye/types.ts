@@ -17,7 +17,7 @@ declare global {
   /** A table whose keys are looked up by a string that comes from map data. */
   type Dict = Record<string, Loose>;
   /** The test hook that e2e scripts and the editor read (interface.ts). */
-  interface Window { Spike: Loose }
+  interface Window { Spike: Loose; /** The keys and messages from before the 3D code could take them (the inline script of birdseye/index.html). A list is null once it has been taken. */ early: { message: MessageEvent[] | null; keydown: KeyboardEvent[] | null; left: boolean } }
 }
 
 /** The shared context S (src/birdseye/context.ts). Every field is Loose: the field holds a world, a state object or a function that a later module assigns. */
@@ -27,7 +27,7 @@ export interface Ctx {
   onDiorama: Loose;
   onLevels: Loose;
   onLevel: Loose;
-  onLightKey: Loose;
+  onKey: Loose;
   onLeave: Loose;
   sideBySide: Loose;
   observeRaw: Loose;

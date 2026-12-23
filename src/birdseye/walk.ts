@@ -102,7 +102,7 @@ export function interact() {
 }
 export function step(dt?: Loose) {
   const P = state.P, K = state.keys, lv = S.world.levels[state.level];
-  if (state.travel) { const tr = state.travel; tr.t = Math.min(1, tr.t + dt / 0.9); const e = tr.t * tr.t * (3 - 2 * tr.t); P.x = tr.from.x + (tr.to.x - tr.from.x) * e; P.z = tr.from.z + (tr.to.z - tr.from.z) * e; P.y = tr.from.y + (tr.to.y - tr.from.y) * e; if (tr.t >= 1) { state.level = tr.level; state.travel = null; if (!canStand(S.world.levels[state.level].nav, P.x, P.z)) { P.x = Math.floor(P.x) + 0.5; P.z = Math.floor(P.z) + 0.5; } P.vx = P.vz = 0; layout(); } return; }
+  if (state.travel) { const tr = state.travel; tr.t = FX.reduced ? 1 : Math.min(1, tr.t + dt / 0.9); const e = tr.t * tr.t * (3 - 2 * tr.t); P.x = tr.from.x + (tr.to.x - tr.from.x) * e; P.z = tr.from.z + (tr.to.z - tr.from.z) * e; P.y = tr.from.y + (tr.to.y - tr.from.y) * e; if (tr.t >= 1) { state.level = tr.level; state.travel = null; if (!canStand(S.world.levels[state.level].nav, P.x, P.z)) { P.x = Math.floor(P.x) + 0.5; P.z = Math.floor(P.z) + 0.5; } P.vx = P.vz = 0; layout(); } return; }
   P.a += ((K.ArrowRight ? 1 : 0) - (K.ArrowLeft ? 1 : 0)) * 2.4 * dt;
   const f = (K.w || K.ArrowUp ? 1 : 0) - (K.s || K.ArrowDown ? 1 : 0), s = (K.d ? 1 : 0) - (K.a ? 1 : 0), sp = K.Shift ? 5.6 : 3.3, ca = Math.cos(P.a), sa = Math.sin(P.a);
   let tx = ca * f - sa * s, tz = sa * f + ca * s; const m = Math.hypot(tx, tz); if (m) { tx = tx / m * sp; tz = tz / m * sp; }
