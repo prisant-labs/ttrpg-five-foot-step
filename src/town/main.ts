@@ -12,7 +12,8 @@ import { addFile, picturesWeigh, picked, LARGE } from './ui/trace'
 import { sliderHeld, cancelSlider } from './ui/card'
 import { crop } from './ui/thumbs'
 import { save } from './ui/save'
-import { openKeys, savePicture, newTown, openSample, pickFile, openFile } from './ui/files'
+import { openKeys, savePicture, openSample, pickFile, openFile } from './ui/files'
+import { openNewTown } from './ui/new-town'
 import { keeper, openTowns, sayUnread, showDot } from './ui/towns'
 
 /** The rail from top to bottom: a tool, a small heading, or null for a line. */
@@ -187,7 +188,7 @@ async function boot() {
   $('btnGrid').onclick = toggleGrid
   $('btnStyle').onclick = () => openMenu($('btnStyle'), ...T.STYLES.map((s) => h('button', { type: 'button', class: 'stylecard' + (store.doc.style === s.id ? ' on' : ''), 'data-style': s.id, onclick: () => { closeMenu(); store.edit('Change the style to ' + s.name, (e) => e.set('style', s.id)) } }, crop('menu', styleSample, s.id, 500, 330, 230), h('span', {}, h('b', { text: s.name }), h('small', { text: s.note })))))
   const item = (text: string, key: string, act: () => unknown) => h('button', { type: 'button', class: 'mi', onclick: () => { closeMenu(); act() } }, text, key ? h('small', { text: key }) : null)
-  $('btnFile').onclick = () => openMenu($('btnFile'), item('New town', '', newTown), item('Your towns…', '', () => openTowns({ newTown: () => void newTown(), pickFile: () => void pickFile() })), item('Open a town file…', 'Ctrl+O', pickFile), h('hr'), item('Save the town to a file', 'Ctrl+S', save), item('Save a picture of the map', 'PNG', savePicture), h('hr'), item('Open the sample, Larkweir', '', openSample), item('Keys', '?', openKeys))
+  $('btnFile').onclick = () => openMenu($('btnFile'), item('New town…', '', openNewTown), item('Your towns…', '', () => openTowns({ newTown: openNewTown, pickFile: () => void pickFile() })), item('Open a town file…', 'Ctrl+O', pickFile), h('hr'), item('Save the town to a file', 'Ctrl+S', save), item('Save a picture of the map', 'PNG', savePicture), h('hr'), item('Open the sample, Larkweir', '', openSample), item('Keys', '?', openKeys))
   $('btnSave').onclick = () => void save()
   $('zIn').onclick = () => zoom(1.3); $('zOut').onclick = () => zoom(1 / 1.3); $('zFit').onclick = fit
   addEventListener('keydown', keydown)

@@ -68,7 +68,8 @@ export const menuOpen = () => !!menu
 /** The keyboard goes back to the button that opened the menu, unless it has already gone somewhere else. */
 export function closeMenu({ back: home = true }: { back?: boolean } = {}): boolean {
   if (!menu) return false
-  const had = home && menu.contains(document.activeElement), owner = menuOwner
+  // (Safari takes the keyboard away from the menu when the mouse clicks in it, and gives it to nothing)
+  const at = document.activeElement, had = home && (!at || at === document.body || menu.contains(at)), owner = menuOwner
   menu.remove(); menu = null; owner?.setAttribute('aria-expanded', 'false'); menuOwner = null
   if (had) owner?.focus({ preventScroll: true })
   return true
@@ -90,11 +91,14 @@ addEventListener('keydown', (e) => {
 }, true)
 
 // ---- one dialog at a time ----------------------------------------------------------------------------------------------
-let back: HTMLElement | null = null
+let back: HTMLElement | null = null, atEnd: (() => void) | null = null
+/** What there is to stop when the dialog that has just been opened is gone, however it goes: closed, or another one in its place. */
+export function whenGone(fn: () => void): void { atEnd = fn }
+function gone() { const fn = atEnd; atEnd = null; fn?.() }
 export const modalOpen = () => !$('modalRoot').hidden
-export function closeModal(): boolean { const root = $('modalRoot'); if (root.hidden) return false; $('app').inert = false; root.hidden = true; root.replaceChildren(); back?.focus?.({ preventScroll: true }); back = null; return true }
+export function closeModal(): boolean { const root = $('modalRoot'); if (root.hidden) return false; gone(); $('app').inert = false; root.hidden = true; root.replaceChildren(); back?.focus?.({ preventScroll: true }); back = null; return true }
 export function openModal(title: string, ...kids: Kid[]): HTMLElement {
-  closeMenu(); const root = $('modalRoot'); if (root.hidden) back = document.activeElement as HTMLElement | null
+  closeMenu(); gone(); const root = $('modalRoot'); if (root.hidden) back = document.activeElement as HTMLElement | null
   const box = h('div', { class: 'modal', role: 'dialog', 'aria-modal': 'true', 'aria-label': title }, h('h1', { text: title }), ...kids)
   root.replaceChildren(box); root.hidden = false; $('app').inert = true;   // the page behind takes no keys and no clicks while the dialog is open
   (box.querySelector<HTMLElement>('.first, .foot .primary, button') ?? box).focus({ preventScroll: true }); return box

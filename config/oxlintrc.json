@@ -27,7 +27,17 @@
     "Image": "readonly",
     "ImageData": "readonly",
     "DOMMatrix": "readonly",
-    "atob": "readonly"
+    "atob": "readonly",
+    "removeEventListener": "readonly",
+    "devicePixelRatio": "readonly",
+    "innerWidth": "readonly",
+    "HTMLElement": "readonly",
+    "HTMLInputElement": "readonly",
+    "Event": "readonly",
+    "OffscreenCanvas": "readonly",
+    "Worker": "readonly",
+    "MessageChannel": "readonly",
+    "postMessage": "readonly"
   },
   "rules": {
     "no-undef": "error"

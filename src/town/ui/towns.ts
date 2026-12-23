@@ -4,8 +4,8 @@ import { $, h, toast, openModal, closeModal, called, untoast } from './dom'
 import { S, store, A, select } from './app'
 import { button } from './card'
 import { save, download, slug } from './save'
-import { drawTownSteps } from '../draw'
-import { createKeeper } from '../keep/keeper'
+import { drawPicture, whole } from './picture'
+import { createKeeper, UNEDITED } from '../keep/keeper'
 import { townPlatform } from '../../platform/town'
 import type { KeepState } from '../keep/keeper'
 import type { TownDocument } from '../core'
@@ -71,12 +71,10 @@ function ago(then: number, now: number): string {
   const d = new Date(then); return `on ${d.getDate()} ${MONTHS[d.getMonth()]} ${d.getFullYear()}`
 }
 const WIDE = 360, HIGH = 225
-/** A few milliseconds of drawing at a time, with the page free in between: a town of 300 houses takes two seconds. False when the list was closed meanwhile. */
+/** False when the list was closed meanwhile. */
 async function drawCard(cv: HTMLCanvasElement, doc: TownDocument): Promise<boolean> {
-  const [w, ht] = doc.size, scale = Math.min(WIDE / w, HIGH / ht), pic = h('canvas', { width: WIDE, height: HIGH })
-  const steps = drawTownSteps(pic.getContext('2d')!, { ...doc, traces: [] }, { scale, dpr: 1, originX: (w - WIDE / scale) / 2, originY: (ht - HIGH / scale) / 2, width: WIDE, height: HIGH }, doc.style)
-  for (let done = false; !done;) { for (const end = performance.now() + 10; !done && performance.now() < end;) done = !!steps.next().done; if (!done) await new Promise((r) => { setTimeout(r, 0) }); if (!cv.isConnected) return false }
-  cv.getContext('2d')!.drawImage(pic, 0, 0); drawn.set(cv.dataset.pic!, pic); if (drawn.size > 60) drawn.delete(drawn.keys().next().value!)
+  if (!await drawPicture(cv, doc, whole(doc), () => cv.isConnected)) return false
+  const pic = h('canvas', { width: WIDE, height: HIGH }); pic.getContext('2d')!.drawImage(cv, 0, 0); drawn.set(cv.dataset.pic!, pic); if (drawn.size > 60) drawn.delete(drawn.keys().next().value!)
   return true
 }
 /** The pictures that this page has drawn, by town and revision: a list that is opened again shows them at once. */
@@ -100,7 +98,7 @@ export function openTowns(other: Other, at = 0): void {
   function card(t: KeptTownInfo, i: number, all: KeptTownInfo[]) {
     const now = t.id === keeper.openId, name = called(t.name), key = t.id + ':' + t.rev, cv = h('canvas', { width: WIDE, height: HIGH, 'aria-hidden': 'true', 'data-pic': key }), when = ago(t.changedAt, Date.now())
     // two versions of one town have the same name, so the one that came second says what it is
-    const second = t.id.startsWith(COPY) && all.some((q) => q !== t && q.name === t.name), small = h('small', { text: second ? 'A second version, changed ' + when : 'Changed ' + when })
+    const second = t.id.startsWith(COPY) && all.some((q) => q !== t && q.name === t.name), small = h('small', { text: t.untouched ? 'Not changed yet, made ' + when : second ? 'A second version, changed ' + when : 'Changed ' + when })
     const act = now ? h('span', { class: 'town-now', text: 'Open now' }) : button('Remove…', () => remove(t, i, other), { class: 'danger', 'aria-label': 'Remove ' + name })
     const el = h('div', { class: 'town' + (now ? ' on' : ''), 'data-town': t.id },
       h('button', { type: 'button', class: 'town-open', title: now ? 'This is the town you have open' : 'Open ' + name, onclick: () => { closeModal(); if (!now) void leave(() => void open(t)) } }, cv, h('strong', { text: name }), small), act)
@@ -113,8 +111,8 @@ export function openTowns(other: Other, at = 0): void {
     })
     return el
   }
-  openModal('Your towns', h('p', { text: 'This browser keeps every town you change. Click one to open it. To use a town on another computer, save it to a\u00a0file.' }), grid,
-    h('div', { class: 'foot' }, button('New town', () => { closeModal(); other.newTown() }, { id: 'listNew' }), button('Open a town file…', () => { closeModal(); other.pickFile() }, { id: 'listFile' }), h('span', { class: 'grow' }), button('Close', closeModal))).classList.add('wide-box')
+  openModal('Your towns', h('p', { text: `This browser keeps every town you change, and the newest ${UNEDITED} of those it made for you. Click one to open it. To use a town on another computer, save it to a\u00a0file.` }), grid,
+    h('div', { class: 'foot' }, button('New town…', () => { closeModal(); other.newTown() }, { id: 'listNew' }), button('Open a town file…', () => { closeModal(); other.pickFile() }, { id: 'listFile' }), h('span', { class: 'grow' }), button('Close', closeModal))).classList.add('wide-box')
   keeper.list().then((towns) => {
     if (!grid.isConnected) return
     if (!towns.length) return nothing('There are no towns here yet. A town is kept from the first change you make to it.')

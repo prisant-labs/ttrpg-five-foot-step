@@ -17,6 +17,7 @@ export function savePicture(): void {
     cv.toBlob((b) => { if (!b) return toast('The browser could not make the picture.'); void b.arrayBuffer().then((bytes) => download({ suggestedName: slug(doc.name) + '.png', mime: 'image/png', data: new Uint8Array(bytes) })) }, 'image/png')
   }, 30)
 }
+/** The empty town of the New town window. */
 export const newTown = () => leave(() => { showTown(T.newTown({ name: 'New town', size: [1400, 875] })); keeper.begin(); toast('A blank canvas. Draw a road or some water to begin.') })
 export const openSample = () => leave(() => { showTown(larkweir()); keeper.begin() })
 export async function pickFile(): Promise<void> { const file = await townPlatform.files.open(); if (file) openFile(file) }

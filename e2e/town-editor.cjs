@@ -5,9 +5,10 @@
 //      trace picture that is gone. Then the list of your towns. The rules themselves are tested without a browser in tests/town/keeper.test.ts.
 //      Then what a tester found on 2026-12-22: closing with pictures or a road half done, towns that cannot be read, odd names, long lists, a held key.
 //   3. "Open a battle map" on a building opens the real battle map editor in a new tab, and the same building always opens the same map.
-//   4. No line of text on the screen ends in a single leftover word, in every panel, card and dialog, at three window sizes.
+//   4. The New town window: pictures to choose from, towns made in a worker while the page answers, a click that opens one, and the newest ten that stay.
+//   5. No line of text on the screen ends in a single leftover word, in every panel, card and dialog, at three window sizes.
 // Run `npm run build` first. Prints PASS/FAIL lines and exits non-zero on any failure. E2E_BROWSER picks chromium (default), firefox or webkit.
-// TOWN_SHOTS names a folder for the screenshots (default e2e/out). TOWN_ONLY runs the parts whose name matches this pattern (tools, keeping, mishaps, battle, words).
+// TOWN_SHOTS names a folder for the screenshots (default e2e/out). TOWN_ONLY runs the parts whose name matches this pattern (tools, keeping, mishaps, battle, making, words).
 // TOWN_PART does the same for the pieces of mishaps, and TOWN_TIMES=1 prints how long each piece took.
 // TOWN_WIDE=1 makes every letter a little wider and turns off the browser's own tidying of last lines, as a computer with other letters might. It is stricter
 // than what anybody sees, so it is not part of a normal run.
@@ -72,7 +73,7 @@ function findRunts(sel, root) {
   }
   return out;
 }
-const COPY = 'p, li, li small, small, span, h1, h2, h3, b, strong, label, button.btn, button.choice, button.more, button.fold, button.mi, #toast, #card .head strong, #keptWhy'
+const COPY = 'p, li, li small, small, span, h1, h2, h3, b, strong, label, legend, button.btn, button.choice, button.more, button.fold, button.mi, #toast, #card .head strong, #keptWhy'
 
 let browser
 const errors = [], outside = []
@@ -96,6 +97,8 @@ const townName = (page) => page.evaluate(() => FiveFootTown.store.doc.name)
 /** Gives the town another name by its box in the top bar. */
 async function rename(page, name) { await page.click('#pathTown'); await page.fill('#pathName', name); await page.keyboard.press('Enter'); await page.waitForFunction((n) => FiveFootTown.store.doc.name === n, name) }
 const fileMenu = async (page, item) => { await page.click('#btnFile'); await page.locator('.menu button', { hasText: item }).click() }
+/** An empty town, by the New town window. */
+const emptyTown = async (page) => { await fileMenu(page, 'New town'); await page.click('#newEmpty') }
 
 /** Are there leftover words on the page now? For the notices that only come when something is wrong. */
 async function tidy(page, what) { await page.addScriptTag({ content: findRunts.toString() }); for (const r of await page.evaluate((s) => findRunts(s), COPY)) ok(what + ': no leftover word', false, r) }
@@ -170,7 +173,7 @@ async function tools(size) {
   await shot('inn'); await tool('v'); await page.keyboard.press('Escape')
 
   // ---- a blank canvas
-  await F(() => FiveFootTown.town.fit()); await menu('New town'); await page.waitForFunction(() => FiveFootTown.store.doc.name === 'New town')
+  await F(() => FiveFootTown.town.fit()); await emptyTown(page); await page.waitForFunction(() => FiveFootTown.store.doc.name === 'New town')
   ok('a new town is empty', (await doc()).roads.length === 0 && (await doc()).buildings.length === 0)
   await F(() => FiveFootTown.town.fit()); await settle()
 
@@ -408,13 +411,13 @@ async function keeping() {
     await rename(page, 'Millford'); await kept(page); ok('the line at the bottom says that the town is kept', (await status(page)) === 'Kept in this browser')
     const before = await page.evaluate(() => FiveFootTown.T.saveTown(FiveFootTown.store.doc)); await page.reload(); await ready(page)
     ok('after a reload the town is there exactly as it was', (await page.evaluate(() => FiveFootTown.T.saveTown(FiveFootTown.store.doc))) === before); ok('and nothing was asked or announced', (await page.locator('#toast').isHidden()) && (await page.locator('#modalRoot').isHidden()))
-    await fileMenu(page, 'New town'); await rename(page, 'Saltmarsh End'); await kept(page); ok('both towns are in the list, the newest first', JSON.stringify(await list(page)) === JSON.stringify(['Saltmarsh End', 'Millford']))
+    await emptyTown(page); await rename(page, 'Saltmarsh End'); await kept(page); ok('both towns are in the list, the newest first', JSON.stringify(await list(page)) === JSON.stringify(['Saltmarsh End', 'Millford']))
     ok('the open town says so and has no Remove', (await page.locator('.town.on .town-now').innerText()) === 'Open now' && (await page.locator('.town.on .btn').count()) === 0)
     await page.waitForFunction(() => [...document.querySelectorAll('.town canvas')].every((c) => { const d = c.getContext('2d').getImageData(180, 112, 1, 1).data; return d[3] === 255 })); await page.screenshot({ path: `${SHOTS}/town-your-towns.png` })
     await page.locator('.town-open', { hasText: 'Millford' }).click(); await page.waitForFunction(() => FiveFootTown.store.doc.name === 'Millford'); ok('a click opens a town', (await page.evaluate(() => FiveFootTown.T.saveTown(FiveFootTown.store.doc))) === before)
     const next = await tab(ctx); ok('a new tab opens the town that was changed last', (await townName(next)) === 'Saltmarsh End'); await next.close(); await page.reload(); await ready(page); ok('a reload stays with the town of this tab', (await townName(page)) === 'Millford')
     await list(page); { const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.click('#listFile')]); await chooser.setFiles({ name: 'x.json', mimeType: 'application/json', buffer: Buffer.from(before.replace('"Millford"', '"From a file"')) }) } await page.waitForFunction(() => FiveFootTown.store.doc.name === 'From a file'); ok('the list opens a town file too, and keeps nothing before its first change', (await list(page)).length === 2)
-    await page.click('#listNew'); await page.waitForFunction(() => FiveFootTown.store.doc.name === 'New town'); ok('and starts a new town', (await list(page)).length === 2); await page.locator('.town-open', { hasText: 'Millford' }).click(); await page.waitForFunction(() => FiveFootTown.store.doc.name === 'Millford')
+    await page.click('#listNew'); await page.click('#newEmpty'); await page.waitForFunction(() => FiveFootTown.store.doc.name === 'New town'); ok('and starts a new town', (await list(page)).length === 2); await page.locator('.town-open', { hasText: 'Millford' }).click(); await page.waitForFunction(() => FiveFootTown.store.doc.name === 'Millford')
     await list(page); await page.getByRole('button', { name: 'Remove Saltmarsh End' }).click(); await page.locator('.modal').getByRole('button', { name: 'Cancel' }).click(); await page.waitForSelector('.town'); ok('Cancel removes nothing', (await page.locator('.town').count()) === 2)
     await page.getByRole('button', { name: 'Remove Saltmarsh End' }).click(); await page.click('#removeYes'); await page.waitForFunction(() => document.querySelectorAll('.town').length === 1); ok('Remove removes that one', (await page.locator('.town strong').innerText()) === 'Millford')
     await ctx.close()
@@ -432,7 +435,7 @@ async function keeping() {
   { // ---- a full store
     const ctx = await context({ db: 'full' }), page = await tab(ctx); await rename(page, 'No room'); await page.waitForSelector('#keptWhy'); ok('a full browser is told at once, in plain words', /no room left/.test(await page.locator('#toast').innerText()) && /Not kept/.test(await status(page)), await status(page))
     ok('Save shows its dot', await page.locator('#btnSave .dot').isVisible()); await page.screenshot({ path: `${SHOTS}/town-not-kept.png` })
-    await fileMenu(page, 'New town'); await page.waitForSelector('#leaveSave'); ok('leaving a town that is kept nowhere asks first', (await townName(page)) === 'No room'); const [file] = await Promise.all([page.waitForEvent('download'), page.click('#leaveSave')])
+    await emptyTown(page); await page.waitForSelector('#leaveSave'); ok('leaving a town that is kept nowhere asks first', (await townName(page)) === 'No room'); const [file] = await Promise.all([page.waitForEvent('download'), page.click('#leaveSave')])
     await page.waitForFunction(() => FiveFootTown.store.doc.name === 'New town'); ok('and can save it to a file on the way', file.suggestedFilename() === 'no-room.town.json')
     await rename(page, 'Room again'); await page.waitForSelector('#keptWhy'); await page.evaluate(() => __set({ db: '' })); await rename(page, 'Kept again'); await kept(page); ok('when there is room again the warning goes away', (await status(page)) === 'Kept in this browser' && (await page.locator('#btnSave .dot').isHidden())); await ctx.close()
   }
@@ -462,7 +465,7 @@ async function closing(page, stay) {
 /** Things that go wrong, or are only half done when the page closes. */
 async function mishaps() {
   const toastText = (page) => page.evaluate(() => { const t = document.getElementById('toast'); return t.hidden ? '' : t.textContent.replace(/\u00a0/g, ' ') }), status = (page) => page.locator('#stKept').innerText()
-  const blank = async (page, name) => { await fileMenu(page, 'New town'); await page.waitForFunction(() => !FiveFootTown.store.doc.buildings.length); if (name) { await rename(page, name); await kept(page) } }
+  const blank = async (page, name) => { await emptyTown(page); await page.waitForFunction(() => !FiveFootTown.store.doc.buildings.length); if (name) { await rename(page, name); await kept(page) } }
   const open = async (page, text, name) => { const [chooser] = await Promise.all([page.waitForEvent('filechooser'), fileMenu(page, 'Open a town file')]); await chooser.setFiles({ name: 'a.town.json', mimeType: 'application/json', buffer: Buffer.from(text) }); await page.waitForFunction((n) => FiveFootTown.store.doc.name === n, name) }
   const fileOf = (page) => page.evaluate(() => FiveFootTown.T.saveTown(FiveFootTown.store.doc)), list = async (page) => { await fileMenu(page, 'Your towns'); await page.waitForSelector('.town') }
   const part = async (name, run) => { if (process.env.TOWN_PART && !new RegExp(process.env.TOWN_PART).test(name)) return; const t = Date.now(), ctx = await context(); try { await run(ctx, await tab(ctx)) } catch (e) { ok(name + ' ran to its end', false, e.message.split('\n').slice(0, 4).join(' ')) } finally { await ctx.close() } if (process.env.TOWN_TIMES) console.log('  ' + name + ' ' + (Date.now() - t) + ' ms') }
@@ -478,7 +481,7 @@ async function mishaps() {
   })
   await part('a long save', async (ctx, page) => {
     await blank(page, 'Slow'); await page.evaluate(() => __set({ db: 'slow' })); await rename(page, 'Slower'); await page.waitForTimeout(700); ok('the bar says that it is keeping when a save lasts', (await status(page)) === 'Keeping…', await status(page))
-    await fileMenu(page, 'New town'); await page.waitForTimeout(900); ok('leaving a town says that it is being kept first', (await toastText(page)) === 'Keeping your town first…', await toastText(page)); await tidy(page, 'the notice of waiting')
+    await emptyTown(page); await page.waitForTimeout(900); ok('leaving a town says that it is being kept first', (await toastText(page)) === 'Keeping your town first…', await toastText(page)); await tidy(page, 'the notice of waiting')
     await page.evaluate(() => __set({ db: '' })); await page.waitForFunction(() => FiveFootTown.store.doc.name === 'New town'); ok('and then goes on, and the notice is gone', /blank canvas/.test(await toastText(page)), await toastText(page))
   })
   await part('odd pictures', async (ctx, page) => {
@@ -554,6 +557,84 @@ async function battle() {
   await ctx.close()
 }
 
+/** Watches the workers of a page: how many run now, and how many towns were asked for. Runs in the page before its own code. */
+function watchWorkers() {
+  const Real = window.Worker; window.__workers = { alive: 0, asked: 0 }
+  window.Worker = class extends Real { constructor(...a) { super(...a); __workers.alive++ } postMessage(...a) { __workers.asked++; return super.postMessage(...a) } terminate() { __workers.alive--; return super.terminate() } }
+}
+/** The New town window: pictures to choose from, towns made in a worker, and a click that opens one. The rules without a browser are in tests/town/new-town.test.ts. */
+async function making() {
+  const MADE = 'button.newtown', tiles = (page) => page.locator(MADE), all = (page, n = 12) => page.waitForFunction((n) => document.querySelectorAll('button.newtown').length === n && !/Making/.test(document.getElementById('madeState').textContent), n, { timeout: 60000, polling: 50 })
+  const drawnAll = (page) => page.waitForFunction(() => [...document.querySelectorAll('.new-box canvas')].every((c) => c.getContext('2d').getImageData(c.width >> 1, c.height >> 1, 1, 1).data[3] === 255), null, { timeout: 60000, polling: 100 })
+  const names = (page) => page.locator(MADE + ' strong').allInnerTexts(), about = (page) => page.locator(MADE + ' small').evaluateAll((l) => l.map((e) => e.textContent.replace(/\u00a0/g, ' ')))
+  const pick = (page, what, id) => page.locator(`input[name="new-${what}"][value="${id}"]`).check({ force: true }), focus = (page) => page.evaluate(() => { const a = document.activeElement; return a.id || a.name || a.className || a.tagName }), records = (page) => page.evaluate(async () => (await FiveFootTown.keeper.list()).map((t) => ({ id: t.id, name: t.name, untouched: t.untouched })))
+  const calm = async (page) => { await page.waitForTimeout(500); await all(page) }, open = (page) => fileMenu(page, 'New town')
+  const fresh = async (start) => { const ctx = await context(start); await ctx.addInitScript(watchWorkers); return ctx }
+  { // ---- the window, its pictures and its words, and how long the page stands still
+    const ctx = await fresh(), page = await tab(ctx), { F } = hands(page), loads = []; page.on('request', (r) => { if (/town-maker/.test(r.url())) loads.push(r.url()) })
+    await F(() => FiveFootTown.town.settled()); ok('the town generator is not loaded with the page', !loads.length && (await F(() => __workers.alive)) === 0)
+    await F(() => { let last = performance.now(); window.__gap = 0; const beat = () => { const now = performance.now(); window.__gap = Math.max(window.__gap, now - last); last = now; setTimeout(beat, 0) }; beat() })
+    const t = Date.now(); await open(page); ok('the keyboard starts in the first choice', (await focus(page)) === 'new-size'); ok('the page behind takes no keys and no clicks', await F(() => document.getElementById('app').inert))
+    await tiles(page).first().waitFor(); const one = Date.now() - t; await all(page); const made = Date.now() - t; await drawnAll(page); console.log(`  the first town after ${one} ms, twelve after ${made} ms, every picture after ${Date.now() - t} ms, the page stood still for at most ${Math.round(await F(() => __gap))} ms`)
+    ok('the page answers while towns are made and drawn', (await F(() => __gap)) < 400, await F(() => __gap)); ok('the generator is loaded when the window opens', (await F(() => __workers.alive)) === 1 && loads.length === 1, loads)
+    const flat = await page.locator('.new-box canvas').evaluateAll((l) => l.filter((c) => { const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data, seen = new Set(); for (let i = 0; i < d.length; i += 404) seen.add(d[i] + d[i + 1] * 256 + d[i + 2] * 65536); return seen.size < 20 }).length); ok('every choice and every town has a picture', flat === 0 && (await page.locator('.pick canvas').count()) === 21, flat)
+    ok('every group has a Surprise me, and it is chosen at first', (await page.locator('.pick input:checked').evaluateAll((l) => l.map((e) => e.value).join())) === 'surprise,surprise,surprise,surprise,surprise' && (await page.locator('#farmAny').isChecked()))
+    await page.screenshot({ path: `${SHOTS}/town-new.png` })
+    // Escape stops everything, the keyboard goes home, and the same towns are there when the window opens again
+    const was = await names(page); await page.click('#madeMore'); await page.waitForTimeout(60); await page.keyboard.press('Escape'); ok('Escape closes the window and gives the keyboard back', (await page.locator('#modalRoot').isHidden()) && (await focus(page)) === 'btnFile' && !(await F(() => document.getElementById('app').inert)))
+    const asked = await F(() => __workers.asked); ok('the worker is ended with the window', (await F(() => __workers.alive)) === 0); await page.waitForTimeout(700); ok('and no more towns are asked for', (await F(() => __workers.asked)) === asked); ok('looking at towns keeps nothing and changes nothing', (await records(page)).length === 0 && (await townName(page)) === 'Larkweir')
+    await open(page); await page.waitForTimeout(100); ok('the same towns are there at once when the window opens again', JSON.stringify((await names(page)).slice(0, 12)) === JSON.stringify(was)); await all(page, 24); ok('Show 12 more adds to them', JSON.stringify((await names(page)).slice(0, 12)) === JSON.stringify(was))
+    ok('the towns differ', new Set(await about(page)).size > 6)
+    // a click, while towns are still being drawn
+    await F(() => { window.__gap = 0 }); const name = (await names(page))[2], at = await F(() => { const t = performance.now(); document.querySelectorAll('button.newtown')[2].click(); return new Promise((done) => { const see = () => FiveFootTown.store.doc.name !== 'Larkweir' ? done(performance.now() - t) : setTimeout(see, 0); see() }) }); await F(() => FiveFootTown.town.settled()); console.log(`  a click opened a town after ${Math.round(at)} ms, and the page stood still for at most ${Math.round(await F(() => __gap))} ms`)
+    ok('a click on a town opens it at once', (await townName(page)) === name && at < 600, at); ok('and the window is gone, with its worker', (await page.locator('#modalRoot').isHidden()) && (await F(() => __workers.alive)) === 0); await kept(page); ok('the town is kept at once, as one that nobody edited', JSON.stringify((await records(page)).map((r) => [r.name, r.untouched])) === JSON.stringify([[name, true]]))
+    const file = await F(() => FiveFootTown.T.saveTown(FiveFootTown.store.doc)); ok('its file says nothing of a word or of choices', !/seed|wish|surprise|choice|chance|farmland/i.test(file)); await page.screenshot({ path: `${SHOTS}/town-new-opened.png` })
+    await page.reload(); await ready(page); ok('after a reload it is there exactly as it was', (await F(() => FiveFootTown.T.saveTown(FiveFootTown.store.doc))) === file); await rename(page, 'My town'); await kept(page); ok('a new name makes it a town that somebody edited', JSON.stringify((await records(page)).map((r) => [r.name, r.untouched])) === JSON.stringify([['My town', false]]))
+    await ctx.close()
+  }
+  { // ---- words, choices and the farmland slider
+    const ctx = await fresh(), page = await tab(ctx), { F } = hands(page); await open(page); await page.fill('#newWord', 'bramble'); await calm(page); const first = await names(page); const asked = await F(() => __workers.asked)
+    await page.fill('#newWord', ' Bramble'); await page.waitForTimeout(700); ok('the same word, typed another way, gives the same towns, and nothing is made again', JSON.stringify(await names(page)) === JSON.stringify(first) && (await F(() => __workers.asked)) - asked <= 12)
+    await page.fill('#newWord', 'thimble'); await calm(page); ok('another word gives other towns', JSON.stringify(await names(page)) !== JSON.stringify(first))
+    const next = await tab(ctx); await open(next); await next.fill('#newWord', 'BRAMBLE'); await calm(next); ok('the word gives the same towns in another tab', JSON.stringify(await names(next)) === JSON.stringify(first)); await next.close()
+    for (const [what, id] of [['size', 'village'], ['reason', 'harbour'], ['water', 'coast'], ['walls', 'walls'], ['layout', 'planned']]) await pick(page, what, id); await calm(page)
+    ok('every town has what was chosen', (await about(page)).length === 12 && (await about(page)).every((a) => a === 'Village, a harbour, coast, walls'), (await about(page))[0]); await page.screenshot({ path: `${SHOTS}/town-new-chosen.png` })
+    ok('there is no word about water while the choices fit', await page.locator('.wishes .hint', { hasText: 'needs water' }).isHidden()); await pick(page, 'water', 'dry'); await calm(page); ok('a harbour on dry land gets water, and the window says so', (await page.locator('.wishes .hint', { hasText: 'needs water' }).isVisible()) && (await about(page)).every((a) => /harbour, (river|coast|pond),/.test(a)))
+    // the slider: the same towns, with other fields
+    await pick(page, 'reason', 'market'); await calm(page); const slide = async (v) => { await page.locator('#farm').fill(String(v)); await calm(page) }, plain = await names(page)
+    await slide(0); ok('moving the farmland slider takes Surprise me off', !(await page.locator('#farmAny').isChecked()) && (await page.locator('.wishes output').innerText()) === 'Almost none'); const little = await names(page); await slide(100); ok('the slider leaves the towns the same', JSON.stringify(await names(page)) === JSON.stringify(little) && JSON.stringify(little) === JSON.stringify(plain), await names(page))
+    await tiles(page).first().click(); await page.waitForFunction(() => FiveFootTown.store.doc.name !== 'Larkweir'); const much = await F(() => { const d = FiveFootTown.store.doc; return [d.fields.length, JSON.stringify(d.buildings.slice(0, 20).map((b) => [b.kind, b.x, b.y]))] })
+    await open(page); ok('the window comes back with the word and the choices', (await page.inputValue('#newWord')) === 'thimble' && (await page.locator('.pick input:checked').evaluateAll((l) => l.map((e) => e.value).join())) === 'village,market,dry,walls,planned'); await slide(0); await tiles(page).first().click(); await page.waitForFunction((n) => FiveFootTown.store.doc.fields.length < n, much[0]); ok('and more farmland is more fields round the same houses', (await F(() => JSON.stringify(FiveFootTown.store.doc.buildings.slice(0, 20).map((b) => [b.kind, b.x, b.y])))) === much[1])
+    await ctx.close()
+  }
+  { // ---- with the keyboard only
+    const ctx = await fresh(), page = await tab(ctx), { F } = hands(page), key = (k) => page.keyboard.press(k); await page.focus('#btnFile'); await key('Enter'); await key('Enter'); await page.waitForSelector('.new-box'); await all(page)
+    await key('ArrowRight'); ok('an arrow key goes to the next choice', (await page.locator('.pick input:checked').first().inputValue()) === 'hamlet'); ok('and the choice shows where the keyboard is', await F(() => getComputedStyle(document.activeElement.closest('.pick')).outlineStyle !== 'none')); await page.screenshot({ path: `${SHOTS}/town-new-keys.png` }); await calm(page); ok('and the towns follow', (await about(page)).every((a) => a.startsWith('Hamlet,')))
+    const way = []; for (let i = 0; i < 9; i++) { await key('Tab'); way.push(await focus(page)) } ok('Tab goes through the choices, the farmland, the word and then the towns', way.join() === 'new-reason,new-water,new-walls,new-layout,farm,farmAny,newWord,newtown,newtown', way)
+    await page.focus('#newWord'); await page.keyboard.type('fern'); await key('Enter'); await calm(page); ok('letters in the word are not shortcuts', (await F(() => FiveFootTown.S.tool)) === 'select' && (await page.inputValue('#newWord')) === 'fern')
+    await key('Tab'); await key('Tab'); const name = (await names(page))[1]; await key('Enter'); await page.waitForFunction((n) => FiveFootTown.store.doc.name === n, name); ok('Enter opens the town that has the keyboard', true); await kept(page)
+    await open(page); await page.focus('#newEmpty'); await key('Enter'); await page.waitForFunction(() => FiveFootTown.store.doc.name === 'New town'); ok('the empty town is one clear choice, as before', (await F(() => { const d = FiveFootTown.store.doc; return d.buildings.length + d.roads.length + d.waters.length })) === 0 && /blank canvas/.test(await page.locator('#toast').innerText())); ok('and it is not kept before its first change', (await records(page)).length === 1)
+    await ctx.close()
+  }
+  { // ---- nothing that is open is lost, and the newest ten that nobody edited stay, in two tabs
+    const ctx = await fresh(), one = await tab(ctx), take = async (page, i) => { await open(page); await tiles(page).nth(i).waitFor(); const n = (await names(page))[i], was = await page.evaluate(() => FiveFootTown.keeper.openId); await tiles(page).nth(i).click(); await page.waitForFunction((w) => FiveFootTown.keeper.openId !== w, was); await kept(page); return n }
+    await rename(one, 'Drawn by hand'); const asked = []; one.on('dialog', (d) => { asked.push(d.type()); void d.dismiss() }); await open(one); await one.fill('#newWord', 'one'); await calm(one); await one.keyboard.press('Escape')
+    const first = await take(one, 0), id = await one.evaluate(() => FiveFootTown.keeper.openId); ok('the town that was open is kept, and nothing was asked', (await records(one)).some((r) => r.name === 'Drawn by hand' && !r.untouched) && !asked.length && (await one.locator('#modalRoot').isHidden()))
+    const two = await tab(ctx); await open(two); await two.fill('#newWord', 'two'); await calm(two); await two.keyboard.press('Escape'); const edited = await take(two, 0); await rename(two, 'Taken up'); await kept(two); void edited
+    for (let i = 1; i < 12; i++) await take(two, i)
+    await two.waitForFunction(async () => (await FiveFootTown.keeper.list()).filter((t) => t.untouched).length <= 11); let now = await records(two); ok('of the towns that nobody edited the newest ten stay, and the one that the other tab has open', now.filter((r) => r.untouched).length === 11 && now.some((r) => r.id === id), now); ok('an edited town is never removed', now.some((r) => r.name === 'Taken up' && !r.untouched) && now.some((r) => r.name === 'Drawn by hand'))
+    await one.bringToFront(); await rename(one, first + ' again'); await kept(one); now = await records(one); ok('the other tab goes on with its town, and there is one of it', now.filter((r) => r.id === id && !r.untouched && r.name === first + ' again').length === 1 && !now.some((r) => r.name === first && !r.untouched) && (await one.locator('#toast').isHidden()))
+    await fileMenu(one, 'Your towns'); await one.waitForSelector('.town'); ok('the list says which towns were never changed', (await one.locator('.town small', { hasText: 'Not changed yet, made' }).count()) === 10); await tidy(one, 'the list with made towns'); await one.screenshot({ path: `${SHOTS}/town-new-list.png` })
+    await ctx.close()
+  }
+  { // ---- a browser that keeps nothing, and a generator that does not load
+    const ctx = await fresh({ blocked: true }), page = await tab(ctx); await open(page); await tiles(page).nth(1).waitFor(); await tiles(page).first().click(); await page.waitForSelector('#keptWhy'); ok('a town that cannot be kept says so', /does not let the page keep/.test(await page.locator('#toast').innerText()))
+    const name = await townName(page); await open(page); await tiles(page).nth(1).click(); await page.waitForSelector('#leaveSave'); ok('and the only copy of it is not given up without a word', (await townName(page)) === name); await page.click('#leaveAnyway'); await page.waitForFunction((n) => FiveFootTown.store.doc.name !== n, name); await ctx.close()
+    const off = await fresh(), p = await tab(off), told = errors.length; await off.route(/town-maker/, (r) => r.abort()); await open(p); await p.waitForFunction(() => /could not be made/.test(document.getElementById('madeState').textContent)); ok('a generator that does not load is told in plain words, and the empty town is still there', (await p.locator('#newEmpty').isEnabled()) && (await tiles(p).count()) === 0 && (await p.locator('.newtown.wait').count()) === 0); await tidy(p, 'the word about a generator that does not load')
+    await off.unroute(/town-maker/); await p.click('#madeMore'); await all(p); ok('and it can be asked again', (await tiles(p).count()) === 12); errors.length = told; await off.close()
+  }
+}
+
 /** Goes through the page with everything open that can be, and looks for a last line of one word. */
 async function words(size) {
   const ctx = await context(undefined, size), page = await tab(ctx), { F, sketch, choose, tool, settle, shot } = hands(page), at = size.join('x')
@@ -585,12 +666,20 @@ async function words(size) {
   await choose('#addPicture', [await sketch('a-very-long-strip-of-a-picture-scan', 3000, 2)]); await page.waitForFunction(() => /long and thin/.test(document.getElementById('toast').textContent)); await look('a strip')
   await page.click('#btnStyle'); await look('styles'); await esc(); await page.click('#btnFile'); await look('file menu'); if (size[0] < 1000) await shot('file-menu-' + at); await esc(); await page.keyboard.press('?'); await look('keys'); await esc()
   await fileMenu(page, 'Your towns'); await page.waitForSelector('.town'); await look('your towns'); await esc()
-  await fileMenu(page, 'New town'); await look('blank'); await tool('o'); await look('objects, blank'); await page.click('[data-tool="places"]'); await look('places, blank'); await tool('i'); await look('trace, blank'); await tool('v'); await look('select, blank'); await rename(page, 'A town with a rather long name'); await kept(page); await look('a long name')
+  // the New town window: every sentence that can stand in it, and nothing cut off
+  await fileMenu(page, 'New town'); await look('new town, at first'); const inside = () => F(() => { const box = document.querySelector('.new-box').getBoundingClientRect(), out = []
+    for (const e of document.querySelectorAll('.new-box h1, .new-box p, .new-box label, .new-box span, .new-box legend, .new-box output, .new-box small, .new-box strong, .new-box button, .new-box input, .new-box .newbody')) { if (!e.getClientRects().length) continue; const r = e.getBoundingClientRect(); if (r.left < box.left || r.right > box.right || e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).display !== 'inline') out.push(e.textContent.slice(0, 40) || e.id) }
+    const foot = document.querySelector('.new-box .foot').getBoundingClientRect(); if (box.top < 0 || box.bottom > innerHeight || foot.bottom > box.bottom) out.push('the window itself'); return out })
+  for (const word of ['', 'bramble', 'a word']) { await page.fill('#newWord', word); await page.waitForTimeout(450); await page.waitForFunction(() => document.querySelectorAll('button.newtown').length === 12 && /Click/.test(document.getElementById('madeState').textContent), null, { timeout: 60000 }); await look('new town, ' + (word || 'by chance')); const cut = await inside(); if (cut.length) ok(at + ', new town: nothing is cut off', false, cut) }
+  for (const v of [0, 20, 50, 80, 100]) { await page.locator('#farm').fill(String(v)); await look('farmland ' + v) }
+  for (const [what, id] of [['reason', 'harbour'], ['water', 'dry']]) { await page.locator(`input[name="new-${what}"][value="${id}"]`).check({ force: true }) } await look('a harbour on dry land'); { const cut = await inside(); ok(at + ', new town: nothing is cut off', !cut.length, cut) }
+  await page.waitForFunction(() => document.querySelectorAll('button.newtown').length === 12 && [...document.querySelectorAll('.new-box canvas')].every((c) => c.getContext('2d').getImageData(c.width >> 1, c.height >> 1, 1, 1).data[3] === 255), null, { timeout: 60000, polling: 100 }); await shot('new-' + at)
+  await page.click('#newEmpty'); await look('blank'); await tool('o'); await look('objects, blank'); await page.click('[data-tool="places"]'); await look('places, blank'); await tool('i'); await look('trace, blank'); await tool('v'); await look('select, blank'); await rename(page, 'A town with a rather long name'); await kept(page); await look('a long name')
   await fileMenu(page, 'Your towns'); await page.waitForSelector('.town .btn'); await look('two towns'); await page.locator('.town .btn').first().click(); await look('remove?'); await esc()
   await F(async () => { const put = (id, doc) => FiveFootTown.platform.towns.put({ id, name: 'A town with a rather long name', changedAt: 1e12, untouched: false, doc, pictures: [] }, null, {}); await put('copy_1', FiveFootTown.T.saveTown(FiveFootTown.store.doc)); await put('broken', '{') })
   await fileMenu(page, 'Your towns'); await page.waitForFunction(() => /cannot open it/.test(document.querySelector('.towns').textContent) && /second version/.test(document.querySelector('.towns').textContent)); await look('a second version, and a town that cannot be opened'); await shot('odd-cards-' + at); await esc()
   // every sentence that shows only when something is wrong
-  await F(() => __set({ db: 'full', slot: true })); await rename(page, 'Full'); await page.waitForSelector('#keptWhy'); await look('full'); await page.click('#keptWhy'); await look('why it is not kept'); await esc(); await fileMenu(page, 'New town'); await page.waitForSelector('#leaveSave'); await look('leave this town?'); await page.click('#leaveAnyway')
+  await F(() => __set({ db: 'full', slot: true })); await rename(page, 'Full'); await page.waitForSelector('#keptWhy'); await look('full'); await page.click('#keptWhy'); await look('why it is not kept'); await esc(); await emptyTown(page); await page.waitForSelector('#leaveSave'); await look('leave this town?'); await page.click('#leaveAnyway')
   const other = await tab(await context({ blocked: true }, size)); await other.addScriptTag({ content: findRunts.toString() }); await rename(other, 'Shut'); await other.waitForSelector('#keptWhy'); for (const r of await other.evaluate((s) => findRunts(s), COPY)) ok(at + ', blocked: no leftover word', false, r); await fileMenu(other, 'Your towns'); await other.waitForTimeout(300); for (const r of await other.evaluate((s) => findRunts(s), COPY)) ok(at + ', blocked list: no leftover word', false, r); await other.context().close()
   ok(at + ': looked at the whole page', looks > 60, looks); await ctx.close()
 }
@@ -598,7 +687,7 @@ async function words(size) {
 ;(async () => {
   browser = await E2E.launch(); fs.mkdirSync(SHOTS, { recursive: true })
   try {
-    for (const [name, run] of [['tools', () => tools(SIZES[0])], ['keeping', keeping], ['mishaps', mishaps], ['battle', battle], ...SIZES.map((s) => ['words ' + s.join('x'), () => words(s)])]) {
+    for (const [name, run] of [['tools', () => tools(SIZES[0])], ['keeping', keeping], ['mishaps', mishaps], ['battle', battle], ['making', making], ...SIZES.map((s) => ['words ' + s.join('x'), () => words(s)])]) {
       if (!ONLY.test(name)) continue
       const before = failed, t = Date.now()
       try { await run() } catch (e) { ok(name + ' ran to its end', false, e.message.split('\n').slice(0, 5).join(' ') + ' ' + (e.stack.match(/town-editor\.cjs:\d+/g) || []).slice(0, 3)) }

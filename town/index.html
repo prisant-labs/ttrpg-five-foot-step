@@ -209,6 +209,51 @@ input[type=search] { width: 100%; }
 .town-open small { color: var(--muted); padding: 0 4px; }
 .town .btn { font-size: 12px; padding: 3px 8px; }
 .town-now { color: var(--brass); font-size: 12px; padding: 4px 4px; }
+/* the New town window: the choices on the left, the towns on the right, and each scrolls by itself */
+.modal.new-box { width: min(1320px, 100%); height: min(calc(100vh - 32px), 1040px); display: grid; grid-template: auto auto minmax(0, 1fr) auto / minmax(0, 1fr); overflow: hidden; padding: 14px 18px; }
+.new-box h1 { margin-bottom: 4px; }
+.new-box > p { margin-bottom: 10px; }
+.newbody { display: grid; grid-template-columns: 312px minmax(0, 1fr); gap: 16px; min-height: 0; }
+@media (min-width: 1240px) { .newbody { grid-template-columns: 364px minmax(0, 1fr); gap: 20px; } }
+.wishes, .made { overflow-y: auto; scrollbar-width: thin; min-height: 0; padding: 3px; }
+.wishes { padding-right: 9px; }
+.wishes fieldset { border: 0; margin: 0 0 14px; padding: 0; min-width: 0; }
+.wishes legend { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; width: 100%; padding: 0; margin-bottom: 5px; font: 600 15px/1.25 var(--font-display); }
+.wishes legend output { font: 12px var(--font-body); color: var(--muted); }
+.modal .hint { margin: 6px 0 0; }
+.picks { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.picks.four { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px; }
+.pick { position: relative; display: block; overflow: hidden; background: var(--raised); border: 1px solid var(--line); border-radius: 6px; cursor: pointer; }
+.pick input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
+.pick canvas { display: block; width: 100%; height: auto; aspect-ratio: 8 / 5; background: #2c353a; }
+.pick span { display: block; padding: 4px 1px 5px; font-size: 11.5px; line-height: 1.2; text-align: center; white-space: nowrap; }
+.picks.four .pick span { font-size: 11px; }
+.pick:hover { border-color: var(--muted); }
+.pick:has(:checked) { border-color: var(--brass); box-shadow: 0 0 0 1px var(--brass); }
+.pick:has(:checked) span { color: var(--brass); -webkit-text-stroke: .3px currentColor; }
+.pick:has(:focus-visible), .wishes.keys .pick:focus-within { outline: 2px solid var(--signal); outline-offset: 2px; }
+#farm { display: block; width: 100%; margin: 4px 0; accent-color: var(--brass); }
+#farm.open { opacity: .5; }
+.tick { display: inline-flex; align-items: center; gap: 7px; cursor: pointer; }
+.tick input { width: 15px; height: 15px; margin: 0; accent-color: var(--brass); }
+.results { display: flex; flex-direction: column; min-height: 0; min-width: 0; }
+.wordrow { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 9px; padding: 0 3px 8px; }
+.wordrow label { font: 600 15px/1.25 var(--font-display); }
+.wordrow input { flex: 0 1 180px; }
+.wordrow small { color: var(--muted); font-size: 12px; }
+.made { flex: 1 1 auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(212px, 1fr)); gap: 10px; align-content: start; }
+.made > .btn { grid-column: 1 / -1; padding: 9px; }
+.newtown { display: grid; align-content: start; gap: 2px; text-align: left; background: var(--raised); border: 1px solid var(--line); border-radius: 7px; padding: 5px 5px 7px; min-width: 0; }
+.newtown:hover { border-color: var(--brass); }
+.newtown canvas { width: 100%; height: auto; aspect-ratio: 3 / 2; border-radius: 4px; background: #2c353a; display: block; margin-bottom: 4px; }
+.newtown strong { font: 600 15px/1.25 var(--font-display); padding: 0 4px; }
+.newtown small { color: var(--muted); padding: 0 4px; line-height: 1.35; }
+.newtown.wait { opacity: .55; }
+.newtown.wait::before { content: ""; aspect-ratio: 3 / 2; border-radius: 4px; background: #2c353a; }
+.newtown.wait::after { content: ""; height: 41px; }
+.new-box .foot { align-items: center; margin-top: 10px; }
+#madeState { flex: 1 1 0; margin: 0; }
+
 /* until the first town is there, the page is only its frame */
 #opening { position: absolute; inset: 0; display: none; place-items: center; color: var(--muted); }
 .starting #opening { display: grid; }
