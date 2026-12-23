@@ -62,7 +62,7 @@ MapObject {
 }
 ```
 
-`canonical()` keeps every props key it does not know, with its value. It has done so since the first commit. That is why `side` needs no `SCHEMA_VERSION` bump: it is written only when it is not the default, so a map of foes saves the same bytes as before. A value other than `"ally"` or `"neutral"`, such as one written by a newer build, is kept and drawn as a foe. A creature's closing number, such as the 4 in "Goblin 4", is not a field: it is read from `label`.
+`canonical()` keeps every props key it does not know, with its value. It has done so since the first commit, except for a key named `__proto__` (see below). That is why `side` needs no `SCHEMA_VERSION` bump: it is written only when it is not the default, so a map of foes saves the same bytes as before. A value other than `"ally"` or `"neutral"`, such as one written by a newer build, is kept and drawn as a foe. A creature's closing number, such as the 4 in "Goblin 4", is not a field: it is read from `label`.
 
 **The order of the keys in `props` is fixed.**
 
