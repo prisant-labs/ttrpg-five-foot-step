@@ -37,7 +37,7 @@ interface SnakeDims { sc: number; hr: number; hx: number; nm: number; tg: number
 interface BlobDims { a: number; b: number; k: string; g: string; skip?: number }
 interface FlyerDims {
   b: number; hr: number; bw: number; bl: number; wx: number; wy: number; top: number; wc: string; hc: string; bk: string; bc: string; lk: string; pl: number; dbl: number; k: string; g: string;
-  nl: number | boolean; lion?: boolean; wfn: ((P: Painter, d: FlyerDims) => void) | null; hy: number; by: number;
+  nl: number | boolean; lion?: boolean; skip?: number; wfn: ((P: Painter, d: FlyerDims) => void) | null; hy: number; by: number;
 }
 interface DragonDims { b: number; bl: number; bh: number; ll: number; hr: number; wt: number; k: string; g: string; wc: string; nfl: number; x0: number; x1: number; by: number; hx: number; hy: number; tx: number; ty: number }
 type Shape = "humanoid" | "beast" | "snake" | "blob" | "flyer" | "dragon";
@@ -1067,6 +1067,25 @@ const Render2D: Render2DSelf = (() => {
       if (front === -1) { d.sn = 0.55; d.ear = 1; d.tl = (P: Painter, d: BeastDims) => P.orb(d.bl / 2 - 1, d.by + d.bh * 0.3, d.bh * 0.15, d.k); }
       if (!front) P.orb(-d.bl / 2 + d.bh * 0.95, d.by + d.bh * 0.2, d.bh * 0.33, d.k);
     },
+    polar(P, d, front) { // a polar bear: a small, long head on a long raised neck, a big black nose, no hump, and wide paws with black claws
+      if (front === -1) { d.bl = 49; d.nk = 5; d.hr = 9.5; d.sn = 0.95; d.sh = 0.95; d.ear = 1; d.nose = 0; d.tl = (P: Painter, d: BeastDims) => P.orb(d.bl / 2 - 1, d.by + d.bh * 0.3, d.bh * 0.13, d.k); }
+      if (front === 1) {
+        const r = d.hr, y = d.hy;
+        P.orb(d.x0 + r * 0.12, y + r * 0.35, r * 0.36, "#1a1418"); P.bar(d.x0 + r * 0.3, y + r * 0.92, d.hx - r * 0.35, y + r * 0.72, 0.9, "#1a1418");
+        for (const x of [-d.bl / 2 + d.lw, d.bl / 2 - d.lw * 1.6]) { P.cyl(x - 4, 57.5, d.lw + 5, 6.5, d.k); if (!P.paper) for (const o of [0, 2.6, 5.2]) P.pg([x - 4.5 + o, 61, x - 2.7 + o, 61, x - 5 + o, 63.8], "#1a1418", 0); }
+      }
+    },
+    frost(P, d, front) { // a winter wolf: a spiky ruff round the neck, shards of ice down the back, two sharp ears, a fang and a brush of a tail
+      const x = d.hx, y = d.hy, r = d.hr, ice = "#7fb2d2";
+      if (front === -1) { d.sn = 1.15; d.sh = 0.75; d.hr = 10; d.tl = (P: Painter, d: BeastDims) => { const x = d.bl / 2, y = d.by; P.pg([x - 3, y + 2, x + 7, y - 2, x + 17, y + 3, x + 24, y + 13, x + 14, y + 12, x + 12, y + 16, x + 6, y + 11, x - 3, y + 10], d.k, 2); }; }
+      if (!front) {
+        for (const [a, h] of [[-9, 13], [-1, 16], [8, 12], [16, 9], [23, 6]]) P.pg([a - 4, d.by + 2, a + 4, d.by + 2, a + 4.5, d.by - h], ice, 0);
+        const q: number[] = [], cx = x + r * 0.9, cy = y + r * 0.4; for (let i = 0; i < 15; i++) { const a = -0.8 + i * 0.24, l = r * (i % 2 ? 1.35 : 2.05); q.push(cx + Math.cos(a) * l, cy + Math.sin(a) * l); }
+        P.pg(q, mix(d.g, "#6f8ea2", 0.45), 2);
+        P.pg([x + r * 0.45, y - r * 0.7, x + r * 1.2, y - r * 1.75, x + r * 1.3, y - r * 0.2], mix(d.k, "#000000", 0.2), 0);
+      }
+      if (front === 1) P.pg([d.x0 + r * 0.45, y + r * 0.72, d.x0 + r * 0.8, y + r * 0.72, d.x0 + r * 0.6, y + r * 1.25], "#f6f1e2", 0);
+    },
     tusks(P, d, front) { // a pig's disc nose, two pale tusks, a bristly ridge down the back
       if (front === -1) d.sn = 0.8;
       if (!front) { const n = 7, w = (d.bl - d.bh * 0.6) / n; for (let i = 0; i < n; i++) { const x = -d.bl / 2 + d.bh * 0.5 + i * w; P.pg([x, d.by + 2, x + w * 0.5, d.by - 4, x + w, d.by + 2], d.g, 0); } }
@@ -1196,7 +1215,7 @@ const Render2D: Render2DSelf = (() => {
   },
   /* The flyer (front on, wings raised in a V). Its shape builds d (hr head radius, top the gap above the head, bw body half width, bl body length, wx the wing reach, wy the height of the wing tips,
      wc wing colour, hc head colour, bk body colour, bc belly colour, lk leg colour, pl how far the wing's trailing edge scallops in, dbl 1 for twice the points on it (a feathered edge),
-     wfn the wings drawn instead, nl 1 for no legs). */
+     wfn the wings drawn instead, nl 1 for no legs, skip: the feature draws the whole animal). */
   flyer: {
     bat(P, d, front) { // scalloped leathery wings, big ears, two small fangs
       if (front === -1) { d.pl = 0.34; d.top = 12; }
@@ -1217,7 +1236,7 @@ const Render2D: Render2DSelf = (() => {
         for (const s of [-1, 1]) P.dot(s * r * 0.14, y + r * 0.2, Math.max(0.7, r * 0.07), "#3a2a1c");
       }
     },
-    horns(P, d, front) { // small horns, a stern brow, two fangs and a thin tail with a spade tip: the imp and the gargoyle
+    horns(P, d, front) { // small horns, a stern brow, two fangs and a thin tail with a spade tip: the gargoyle
       if (front === -1) { d.pl = 0.3; d.top = 11; }
       if (!front) { const x = d.bw * 0.3, y = d.by + d.bl - 2, ex = x + d.bw * 2.8, ey = y + 2; P.bar(x, y, x + d.bw * 1.6, y + 7, 1.8, d.k); P.bar(x + d.bw * 1.6, y + 7, ex, ey, 1.6, d.k); P.pg([ex - 1.5, ey - 3.5, ex + 4.5, ey + 0.5, ex - 0.5, ey + 3.5], d.k, 0); }
       if (front === 1) {
@@ -1229,9 +1248,49 @@ const Render2D: Render2DSelf = (() => {
         }
       }
     },
-    nose(P, d, front) { // a stirge: a small head on a round dark body, and a long pale needle
-      if (front === -1) { d.pl = 0.3; d.top = 8; d.hr = 8; d.bw = 8; d.bl = 15; }
-      if (front === 1) P.pg([-1.6, d.hy + d.hr * 0.15, 1.6, d.hy + d.hr * 0.15, 0.5, d.hy + d.hr * 3.1, -0.5, d.hy + d.hr * 3.1], "#e8c8c0", 0);
+    nose(P, d, front) { // a stirge, side on: a swollen body on thin hooked legs, two narrow blades of wing swept back, and a long pale needle
+      if (front === -1) d.skip = 1;
+      if (front === 1) {
+        const w = mix(d.k, "#ffffff", 0.45), v = mix(d.g, "#000000", 0.3);
+        P.pg([2, 24, -6, 8, -20, 1, -23, 6, -13, 18, -2, 28], mix(w, "#000000", 0.2), 0); P.bar(0, 25, -20, 3, 1.2, v);
+        P.pg([6, 24, 14, 8, 36, 2, 46, 7, 34, 18, 14, 29], w, 0); P.bar(9, 25, 42, 7, 1.3, v); P.bar(10, 26, 32, 16, 1, v);
+        for (const [x, u] of [[1, -7], [7, -1], [13, 6], [18, 13]]) { P.bar(x, 40, x + u * 0.8, 50, 1.6, d.g); P.bar(x + u * 0.8, 50, x + u * 0.8 - 3, 60, 1.4, d.g); }
+        P.bar(-13, 23, -26, 47, 3.2, "#f3dfcf");
+        P.orb(9, 33, 12, d.k); P.orb(12, 36, 7, "#d8564a"); P.orb(-9, 21, 7.5, d.k); P.orb(-11.5, 19.5, 2.6, "#f4d03a"); P.dot(-12, 19.5, 1.2, "#1a1418");
+      }
+    },
+    flit(P, d, front) { // a small bat: wide scalloped wings held level, a small furry body, and ears as tall as its head
+      if (front === -1) d.skip = 1;
+      if (front === 1) {
+        const v = mix(d.g, "#000000", 0.4), m = mix(d.k, "#ffffff", 0.25);
+        for (const s of [-1, 1]) {
+          P.pg([4, 24, 15, 9, 30, 8, 46, 20, 40, 34, 33, 28, 26, 39, 19, 32, 12, 41, 5, 38].map((v, i) => (i % 2 ? v : v * s)), d.g, 2);
+          P.bar(s * 16, 11, s * 26, 37, 1.2, v);
+          P.pg([s * 1, 19, s * 5, 1.5, s * 10, 7, s * 10.5, 22], d.k, 0); P.pg([s * 3.5, 17, s * 6, 6.5, s * 8, 17], "#d89aa0", 0);
+          P.bar(s * 3, 42, s * 4, 49, 1.8, v);
+        }
+        P.cyl(-7, 26, 14, 20, d.k); P.orb(0, 24, 10.5, d.k); P.orb(0, 27, 3.6, m);
+        for (const s of [-1, 1]) { P.dot(s * 3.8, 21.5, 1.5, "#1a1418"); P.pg([s * 0.8, 29.5, s * 2.6, 29.5, s * 1.7, 33], "#f6f1e2", 0); }
+        P.dot(0, 25.4, 1.2, "#1a1418");
+      }
+    },
+    imp(P, d, front) { // a little devil on two legs: long curled horns, wide ears, a grin, small ragged wings behind and a spade tail curling up
+      if (front === -1) d.skip = 1;
+      if (front === 1) {
+        const b = "#ece0c0", y = 21;
+        for (const s of [-1, 1]) { P.pg([4, 36, 13, 24, 31, 18, 27, 27, 30, 35, 22, 34, 19, 42, 13, 38, 5, 43].map((v, i) => (i % 2 ? v : v * s)), d.g, 2); P.bar(s * 13, 25, s * 29, 19, 1.4, mix(d.g, "#000000", 0.35)); }
+        P.bar(-2, 47, -13, 53, 2.4, d.k); P.bar(-13, 53, -21, 48, 2.2, d.k); P.bar(-21, 48, -20, 41, 2, d.k); P.pg([-25, 43, -20, 34, -15.5, 42, -20, 41], d.k, 0);
+        for (const s of [-1, 1]) { P.bar(s * 3, 48, s * 5, 59, 3.4, d.k); P.pg([s * 2, 59, s * 11, 63, s * 2, 63], mix(d.k, "#000000", 0.3), 0); }
+        P.cyl(-6.5, 30, 13, 20, d.k); P.cyl(-3.5, 34, 7, 13, mix(d.k, "#ffffff", 0.25));
+        for (const s of [-1, 1]) {
+          P.bar(s * 6, 34, s * 12, 41, 2.8, d.k); P.bar(s * 12, 41, s * 7, 46, 2.6, d.k);
+          P.pg([s * 7, y - 2, s * 20, y - 7, s * 8, y + 5], d.k, 0);
+          P.pg([s * 2, y - 8, s * 8, y - 5, s * 14, y - 11, s * 13, y - 20, s * 9, y - 13], b, 0);
+        }
+        P.orb(0, y, 10, d.k);
+        for (const s of [-1, 1]) P.pg([s * 1.2, y + 0.5, s * 6.5, y - 4, s * 6.5, y + 1.2], "#f4d03a", 0);
+        P.pg([-6, y + 3.4, 6, y + 3.4, 3.4, y + 7.4, -3.4, y + 7.4], "#f6f1e2", 0); P.box(-5, y + 4.9, 10, 0.8, "#3a1e1a", 0);
+      }
     },
     fey(P, d, front) { // a tiny winged person: two pairs of dragonfly wings, a small pale face with pointed ears and a cap of hair, in a tunic
       if (front === -1) {
@@ -1366,6 +1425,7 @@ const Render2D: Render2DSelf = (() => {
       const b = clamp("TSMLHG".indexOf(cr.size) - 1, 0, 2), [hr, bw, bl, wx] = [[10, 7, 14, 46], [8, 8, 20, 46], [8, 11, 24, 48]][b], k = cr.skin, g = cr.garb;
       const f = FEATS.flyer[cr.feat] || (() => {}), d = { b, hr, bw, bl, wx, wy: 3, top: 6, wc: g, hc: k, bk: k, bc: mix(k, "#ffffff", 0.22), lk: mix(k, "#000000", 0.4), pl: 0, dbl: 0, nl: 0, wfn: null, k, g } as FlyerDims;
       f(P, d, -1);
+      if (d.skip) return f(P, d, 1);
       const hy = (d.hy = d.top + d.hr), by = (d.by = hy + d.hr * 0.55), W = [d.wx * 0.52, d.wy + 8];
       if (d.wfn) d.wfn(P, d);
       else {
@@ -1424,6 +1484,8 @@ const Render2D: Render2DSelf = (() => {
   FIGS.blob.crop = [1.65, 0, 37];
   FIGS.flyer.crop = [2.3, 0, 28];
   FIGS.dragon.crop = [1.85, -17, 24];
+  // Three Tiny flyers show another part than their shape does, because a Tiny token is only about 20 px wide at 40 px a square: the stirge and the bat whole, the imp's face close up. Their ink is thinner too, or it would fill the picture.
+  const FEAT_CROP: Record<string, [number, number, number]> = { nose: [1.8, 3, 27], flit: [1.65, 0, 25], imp: [3, 0, 19] };
   // A token's ring colour by side, with a line pattern that says it again in Parchment and in a grey print: foe solid, ally doubled, neutral dashed.
   const SIDES = { foe: "#c8372d", ally: "#2f7fd0", neutral: "#d9a521" };
   // Print draws the token's outline, side ring and badge in near black and darker colours, so they read on paper: foe a solid dark red, ally a mid blue with a white line down it, neutral light amber dashes on black.
@@ -1446,9 +1508,9 @@ const Render2D: Render2DSelf = (() => {
   }
   /** A creature's figure, clipped to its disc and centred in a w x h box, drawn unguarded. Tests and the in-app self-check call it to find a row that throws. */
   function figure(c: Ctx, cr: CreatureLook, w: number, h: number) {
-    const R = creatureR(cr, w, h), fig = FIGS[cr.shape], [k, cx, cy] = fig.crop;
+    const R = creatureR(cr, w, h), fig = FIGS[cr.shape], own = FEAT_CROP[cr.feat], [k, cx, cy] = own || fig.crop;
     c.save(); c.translate(w / 2, h / 2); c.beginPath(); c.arc(0, 0, R, 0, TAU); c.clip();
-    try { thin(c, 0.45, () => fig(mapPainter(c, R * k / 64, cx, cy), cr)); } finally { c.restore(); }
+    try { thin(c, own ? 0.25 : 0.45, () => fig(mapPainter(c, R * k / 64, cx, cy), cr)); } finally { c.restore(); }
   }
   let figFails = 0; const figLogged = new Set<string>();
   /** The same, in a guard: a figure that throws would stop the whole map repaint, not one token, so it draws nothing, is counted, and is logged once. */
