@@ -517,18 +517,20 @@ function autoNumber(typeId: string, label: string): number {
   const rest = label.slice(e.name.length + 1);
   return /^[1-9]\d?$/.test(rest) ? Number(rest) : 0;
 }
-/** The number players see for each labelled creature of a level: the same on a Player copy, its printed pages and its standees, and the same
+/** The number players see for the creatures of a level: the same on a Player copy, its printed pages and its standees, and the same
     each time for the same level. An automatic label keeps its number. A creature the DM named takes the lowest number no automatic label of its own
-    type on the level uses, in the level's object order, never a digit of its label; with named "nothing" it takes none (null). A creature with no label is not listed.
+    type on the level uses, in the level's object order, never a digit of its label; with named "nothing" it takes none (null). A creature with no label takes a number in the same way when the DM named one of its type,
+    or the named one would be the only one with a number. Otherwise it is not listed.
     Each type counts on its own, as automatic labels do: a lone "Ogre 4" beside "Wolf 1" would show that the DM named the ogre. */
 function publicNumbers(level: Pick<Level, "objects">, named?: NamedCreatures): Map<MapObject, number | null> {
   const out = new Map<MapObject, number | null>(), used = new Map<string, Set<number>>();
   const labelOf = (o: MapObject) => (o.props && o.props.label) || "";
   const usedBy = (typeId: string) => { let s = used.get(typeId); if (!s) used.set(typeId, s = new Set()); return s; };
-  for (const o of level.objects) usedBy(o.typeId).add(autoNumber(o.typeId, labelOf(o)));
+  const hasNamed = new Set<string>(); // the types with a creature that gets a new number because the DM named it
+  for (const o of level.objects) { const n = autoNumber(o.typeId, labelOf(o)); usedBy(o.typeId).add(n); if (!n && named !== "nothing" && labelOf(o).trim()) hasNamed.add(o.typeId); }
   for (const o of level.objects) {
     const e = knownType(o.typeId), label = labelOf(o);
-    if (!e || !e.creature || !label.trim()) continue;
+    if (!e || !e.creature || !(label.trim() || hasNamed.has(o.typeId))) continue;
     let n = autoNumber(o.typeId, label);
     if (!n && named !== "nothing") { const taken = usedBy(o.typeId); n = 1; while (taken.has(n)) n++; taken.add(n); }
     out.set(o, n || null);
@@ -536,33 +538,56 @@ function publicNumbers(level: Pick<Level, "objects">, named?: NamedCreatures): M
   return out;
 }
 
-/** The secret doors a Player copy leaves out: those on the edge of a floor whose own edge has no drawn wall, such as one painted with the Brush. Floor beside
-    empty space counts as a wall already, so nothing opens, and a wall drawn there would be the only one in the picture and show where the door is.
-    Such a door stays, as a wall, when the edge beside it is drawn: walls are looked for from both its ends, past any doors, windows and other secret doors. */
-function bareSecrets(level: Level): Set<Edge> {
-  const out = new Set<Edge>(), floor = (x: number, y: number) => !!getCell(level, x, y);
-  /** How many of the two squares beside an edge have floor. 1 is the outline of a floor. */
-  const sides = (x: number, y: number, side: EdgeSide) => Number(floor(x, y)) + Number(side === "n" ? floor(x, y - 1) : floor(x - 1, y));
-  for (const e of level.edges) {
-    if (e.type !== "secret" || sides(e.x, e.y, e.side) !== 1) continue;
-    const seen = new Set<Edge>([e]), todo: Edge[] = [e]; let wall = false;
-    for (let at = todo.pop(); at && !wall; at = todo.pop()) {
-      for (const [vx, vy] of [[at.x, at.y], at.side === "n" ? [at.x + 1, at.y] : [at.x, at.y + 1]]) {
-        for (const [x, y, side] of [[vx - 1, vy, "n"], [vx, vy, "n"], [vx, vy - 1, "w"], [vx, vy, "w"]] as [number, number, EdgeSide][]) {
-          const next = getEdge(level, x, y, side);
-          if (!next || seen.has(next) || sides(x, y, side) !== 1) continue;
-          seen.add(next); todo.push(next);
-          if (next.type === "wall") wall = true;
-        }
-      }
-    }
-    if (!wall) out.add(e);
+/** How many of the two squares beside an edge have floor. 1 is the outline of a floor, which counts as a wall whether one is drawn or not. */
+const floorSides = (L: Level, x: number, y: number, side: EdgeSide): number => Number(!!getCell(L, x, y)) + Number(!!(side === "n" ? getCell(L, x, y - 1) : getCell(L, x - 1, y)));
+/** Whether a drawn wall touches one end of an edge, looking along its line past any doors, windows and secret doors. end 0 is the left or upper end, 1 the other. */
+function wallAtEnd(L: Level, e: Edge, end: 0 | 1): boolean {
+  for (let at: Edge | null = e; at;) {
+    const north: boolean = at.side === "n", x: number = at.x + (north ? end : 0), y: number = at.y + (north ? 0 : end), self: Edge = at;
+    if (([[x - 1, y, "n"], [x, y, "n"], [x, y - 1, "w"], [x, y, "w"]] as [number, number, EdgeSide][]).some(([ex, ey, side]) => { const o = getEdge(L, ex, ey, side); return o !== self && o?.type === "wall"; })) return true;
+    at = north ? getEdge(L, end ? x : x - 1, y, "n") : getEdge(L, x, end ? y : y - 1, "w");
   }
-  return out;
+  return false;
 }
+/** Whether a secret door on the outline of a floor stands in a drawn wall. From the door the outline is followed both ways, past doors, windows and other secret doors,
+    to the first edge that says so: a wall, or an edge with nothing drawn. A way also ends, with no answer, where the outline turns into another part of the floor (a corridor
+    meets a room there, and may be drawn in another way) or meets a wall across the floor. One edge with nothing drawn is a no. With no answer from either way, the other side of the floor decides. */
+function inDrawnWall(L: Level, e: Edge): boolean {
+  type V = [number, number];
+  const plus = (a: V, b: V): V => [a[0] + b[0], a[1] + b[1]], minus = (a: V): V => [-a[0], -a[1]], floor = (c: V) => !!getCell(L, c[0], c[1]);
+  /** The edge of square c that a step along q crosses to enter it. */
+  const entry = (c: V, q: V) => (q[0] ? getEdge(L, q[0] > 0 ? c[0] : c[0] + 1, c[1], "w") : getEdge(L, c[0], q[1] > 0 ? c[1] : c[1] + 1, "n"));
+  const into: V = e.side === "n" ? [0, 1] : [1, 0], low = floor([e.x, e.y]), home: V = low ? [e.x, e.y] : plus([e.x, e.y], minus(into)), inward = low ? into : minus(into);
+  const along: V = [inward[1], inward[0]]; let wall = false;
+  for (const way of [along, minus(along)]) {
+    let c = home, q = inward, d = way, at: Edge | null = e;
+    do {
+      const next = plus(c, d);
+      if (!floor(next)) { const turn = d; d = q; q = minus(turn); } // round the corner of its own square
+      else if (entry(c, minus(d)) || floor(plus(next, minus(q)))) break;
+      else c = next;
+      at = entry(c, q);
+      if (!at) return false;
+      if (at.type === "wall") { wall = true; break; }
+    } while (at !== e);
+  }
+  if (wall) return true;
+  let c = home; while (!entry(c, minus(inward)) && floor(plus(c, inward))) c = plus(c, inward);
+  return !!entry(c, minus(inward));
+}
+/** The secret doors a Player copy leaves out, because a wall drawn there would be the only one in the picture and show where the door is: those on the outline of a floor
+    that has no drawn wall there, such as one painted with the Brush, and those with no floor on either side that stand in no line of walls. Nothing opens: floor beside empty space is a wall already. */
+function bareSecrets(level: Level): Set<Edge> {
+  return new Set(level.edges.filter((e) => {
+    const sides = e.type === "secret" ? floorSides(level, e.x, e.y, e.side) : 2;
+    return sides === 1 ? !inDrawnWall(level, e) : sides === 0 && !(wallAtEnd(level, e, 0) && wallAtEnd(level, e, 1));
+  }));
+}
+/** How many secret doors a Player copy still shows as a wall that stands alone: between two squares of floor, with no drawn wall at either end. Leaving such a door out would open the way. */
+const loneSecrets = (level: Level): number => level.edges.filter((e) => e.type === "secret" && floorSides(level, e.x, e.y, e.side) === 2 && !wallAtEnd(level, e, 0) && !wallAtEnd(level, e, 1)).length;
 /** A copy of a level that is safe to show players: no concealed traps or DM markers (catalog dmOnly),
     no object of a type this build does not know (a newer save could hold a hidden creature or trap), no DM labels or cell notes, and secret doors
-    drawn as plain wall, or left out where no wall is drawn (bareSecrets). Creatures are left out unless opts.creatures is true. A kept creature keeps its automatic label ("Goblin 3"); one the DM
+    drawn as plain wall, or left out where that would be the only wall (bareSecrets; loneSecrets counts those that must stay). Creatures are left out unless opts.creatures is true. A kept creature keeps its automatic label ("Goblin 3"); one the DM
     named shows the same form with the number publicNumbers gives it, so it does not stand out, or nothing with opts.named "nothing". Never changes the level it is given. */
 function playerView(level: Level, opts?: { creatures?: boolean; named?: NamedCreatures }): Level {
   const objects: MapObject[] = [], keep = !!(opts && opts.creatures), numbers = publicNumbers(level, opts && opts.named);
@@ -591,8 +616,8 @@ const Model = {
   SCHEMA_VERSION, GRID_FEET, TERRAINS, TERRAIN_BY_ID, SETTINGS, SETTING_BY_ID, CATALOG, CATALOG_BY_ID, CATEGORIES,
   getSetting, catalogFor, makeCell, makeLevel, makeMap, makeObject, inBounds, getCell, getEdge, setEdge,
   nearestEdge, edgeValid, effSize, objectAt, findObject, clampObject, feetBetween, measureSquares, measureFeet, radiusCells, ERASE_MODES, eraseTargets, eraseTargetAt, eraseIsEmpty, canonical, serialize, migrate, roundTripOk,
-  edgeBlocksSight, edgeBlocksMove, castRay, flicker, levelBelow, locateObject, isConnector, COUNTERPART, playerView, publicNumbers, creatureLabel, isAutoLabel,
+  edgeBlocksSight, edgeBlocksMove, castRay, flicker, levelBelow, locateObject, isConnector, COUNTERPART, playerView, loneSecrets, publicNumbers, creatureLabel, isAutoLabel,
 };
 
-export { canonical, castRay, CATALOG, CATALOG_BY_ID, catalogFor, CATEGORIES, cellsEqual, clamp, clampObject, clone, COUNTERPART, creatureLabel, DEFAULT_SIZE, DOOR_STATES, DOOR_VARIANTS, EDGE_TYPES, edgeBlocksMove, edgeBlocksSight, edgeKey, edgesEqual, edgeValid, effSize, ERASE_MODES, eraseIsEmpty, eraseTargetAt, eraseTargets, feetBetween, findObject, flicker, getCell, getEdge, getSetting, GRID_FEET, inBounds, isAutoLabel, isConnector, levelBelow, locateObject, makeCell, makeEdge, makeLevel, makeMap, makeObject, MAX_SIZE, measureFeet, measureSquares, migrate, Model, nearestEdge, objectAt, objectLayer, playerView, publicNumbers, radiusCells, roundTripOk, SCHEMA_VERSION, serialize, setEdge, SETTING_BY_ID, SETTING_GROUPS, SETTINGS, TERRAIN_BY_ID, TERRAINS, uid, VOID_BRUSH, WINDOW_VARIANTS };
+export { canonical, castRay, CATALOG, CATALOG_BY_ID, catalogFor, CATEGORIES, cellsEqual, clamp, clampObject, clone, COUNTERPART, creatureLabel, DEFAULT_SIZE, DOOR_STATES, DOOR_VARIANTS, EDGE_TYPES, edgeBlocksMove, edgeBlocksSight, edgeKey, edgesEqual, edgeValid, effSize, ERASE_MODES, eraseIsEmpty, eraseTargetAt, eraseTargets, feetBetween, findObject, flicker, getCell, getEdge, getSetting, GRID_FEET, inBounds, isAutoLabel, isConnector, levelBelow, locateObject, loneSecrets, makeCell, makeEdge, makeLevel, makeMap, makeObject, MAX_SIZE, measureFeet, measureSquares, migrate, Model, nearestEdge, objectAt, objectLayer, playerView, publicNumbers, radiusCells, roundTripOk, SCHEMA_VERSION, serialize, setEdge, SETTING_BY_ID, SETTING_GROUPS, SETTINGS, TERRAIN_BY_ID, TERRAINS, uid, VOID_BRUSH, WINDOW_VARIANTS };
 export type { NamedCreatures };

@@ -1,4 +1,4 @@
-import { CATALOG, CATALOG_BY_ID, CATEGORIES, COUNTERPART, DEFAULT_SIZE, DOOR_STATES, DOOR_VARIANTS, EDGE_TYPES, GRID_FEET, MAX_SIZE, SETTINGS, SETTING_BY_ID, SETTING_GROUPS, TERRAINS, TERRAIN_BY_ID, VOID_BRUSH, catalogFor, clamp, clampObject, edgeKey, feetBetween, findObject, getCell, getEdge, getSetting, isConnector, levelBelow, locateObject, makeCell, makeMap, makeObject, playerView, publicNumbers, setEdge } from "../core/model";
+import { CATALOG, CATALOG_BY_ID, CATEGORIES, COUNTERPART, DEFAULT_SIZE, DOOR_STATES, DOOR_VARIANTS, EDGE_TYPES, GRID_FEET, MAX_SIZE, SETTINGS, SETTING_BY_ID, SETTING_GROUPS, TERRAINS, TERRAIN_BY_ID, VOID_BRUSH, catalogFor, clamp, clampObject, edgeKey, feetBetween, findObject, getCell, getEdge, getSetting, isConnector, levelBelow, locateObject, loneSecrets, makeCell, makeMap, makeObject, playerView, publicNumbers, setEdge } from "../core/model";
 import type { NamedCreatures } from "../core/model";
 import { Library } from "../core/library";
 import { History } from "../core/history";
@@ -7,7 +7,7 @@ import { Render2D } from "./render2d";
 import { Bus, Editor, TOOLS } from "./editor";
 import { IO } from "./io";
 import { Raycaster } from "./raycaster";
-import { PLAYER_HINT, copyLine, openPrintDialog } from "./print-dialog";
+import { PLAYER_HINT, openPrintDialog, showCopy } from "./print-dialog";
 import { Keeper } from "./earlier-maps";
 import { openHome } from "./home-dialog";
 import { platform } from "../platform/index";
@@ -119,6 +119,22 @@ const UI: UISelf = (() => {
   }
   /** The label players see for a creature, from its number in publicNumbers. */
   const playersSee = (o: MapObject, n: number | null | undefined) => (n ? CATALOG_BY_ID[o.typeId].name + " " + n : "No label");
+  /* A creature the DM named has no number of its own in the map, so deleting or renaming another one can change the number players see for it. The status line then
+     says so, as two pictures of one fight would show it. An action emits several changes, so the numbers are compared once, when it is over. */
+  let numbered: { map: GridMap; level: string; seen: Map<string, { label: string; n: number | null }> } | null = null, comparing = false;
+  function compareNumbers() {
+    if (comparing) return;
+    comparing = true;
+    void Promise.resolve().then(() => {
+      comparing = false;
+      const map = S().map, L = Editor.level(), before = numbered, now = publicNumbers(L);
+      numbered = { map, level: L.id, seen: new Map([...now].map(([o, n]) => [o.id, { label: o.props.label, n }])) };
+      if (!before || before.map !== map || before.level !== L.id || namedPref() === "nothing") return;
+      const moved = [...now].filter(([o, n]) => { const was = before.seen.get(o.id); return was && o.props.label.trim() && was.label === o.props.label && was.n !== n; });
+      const short = (s: string) => (s.length > 24 ? s.slice(0, 23).trim() + "…" : s), said = moved.slice(0, 2).map(([o, n]) => short(o.props.label) + " as " + playersSee(o, n)), more = moved.length - said.length;
+      if (said.length) toast("Players now see " + (more ? said.join(", ") + " and " + more + " more with a new number." : said.join(" and ") + "."));
+    });
+  }
   // First-person detail ("normal" or "high", absent means high) and smooth scaling ("on" or "off", absent means off): browser preferences, never map data.
   // Sound in Walk ("on" or "off", absent means off) and its volume (0 to 100, absent means 50): browser preferences, never map data.
   const ambienceVolPref = () => { const v = store.get("ambienceVolume"); return typeof v === "number" && v >= 0 && v <= 100 ? Math.round(v) : 50; };
@@ -1216,7 +1232,7 @@ const UI: UISelf = (() => {
     if (modalOpen() && !closeModal()) return;
     closeMenu(); hoverCard.hide(true);
     const root = $("modalRoot"), box = h("div", { class: "modal" + (extraClass ? " " + extraClass : ""), role: "dialog", "aria-modal": "true" }, content);
-    root.replaceChildren(box); root.hidden = false; guardTwice();
+    root.replaceChildren(box); root.hidden = false; $("app").inert = true; guardTwice(); // inert: Tab stays out of the page behind the window
     root.onpointerdown = (ev) => { if (ev.target === root) closeModal(); };
     modalCleanup = onClose || (() => {});
     const first = box.querySelector<HTMLElement>("[data-autofocus]") || box.querySelector<HTMLElement>("button, input");
@@ -1226,7 +1242,7 @@ const UI: UISelf = (() => {
   function closeModal() {
     const root = $("modalRoot");
     if (root.hidden || root.querySelector(".mat-dialog[data-drawing]")) return false;
-    guardTwice(); root.hidden = true; root.replaceChildren(); closePopup = null;
+    guardTwice(); root.hidden = true; $("app").inert = false; root.replaceChildren(); closePopup = null;
     const fn = modalCleanup; modalCleanup = null; if (fn) fn();
     if (!document.activeElement || document.activeElement === document.body) focusMap(); // a closed dialog would leave the keyboard on the page body
     return true;
@@ -1576,8 +1592,8 @@ const UI: UISelf = (() => {
     const grid = h("input", { id: "exp-grid", type: "checkbox", checked: st.showGrid }), labels = h("input", { id: "exp-labels", type: "checkbox", checked: true }), player = h("input", { id: "exp-player", type: "checkbox", checked: asPlayer === true }), out = h("p", { id: "exp-size" });
     const creatures = h("input", { id: "exp-creatures", type: "checkbox", checked: false }); // off unless ticked: a token could give away an ambush
     const named = namedPick("exp-named");
-    const copy = h("p", { id: "exp-copy", class: "copy-line", "aria-live": "polite" });
-    const switches = () => { copy.textContent = copyLine(player.checked, labels.checked); copy.classList.toggle("dm", !player.checked); labels.disabled = player.checked; creatures.disabled = !player.checked; named.pick.disabled = !player.checked || !creatures.checked; };
+    const copy = h("p", { id: "exp-copy", class: "copy-line", "aria-live": "polite" }), lone = loneSecrets(L);
+    const switches = () => { showCopy(copy, player.checked, labels.checked, lone); labels.disabled = player.checked; creatures.disabled = !player.checked; named.pick.disabled = !player.checked || !creatures.checked; };
     player.onchange = creatures.onchange = labels.onchange = switches;
     switches();
     const size = () => { const m = Render2D.STYLES[style.value].sketch ? 2 : 0, p = Number(ppc.value); out.textContent = "Image size: " + (L.width + m) * p + " x " + (L.height + m) * p + " px for " + L.name + "."; out.textContent = out.textContent!.replace(/ (\S+)$/, "\u00a0$1"); }; // the last two words stay together
@@ -1588,7 +1604,7 @@ const UI: UISelf = (() => {
       h("p", { class: "hint", text: PLAYER_HINT }),
       out,
       h("div", { class: "foot" }, copy, btn("Cancel", closeModal), h("button", { class: "btn primary", type: "button", text: "Export PNG", "data-autofocus": true, onclick: () => { IO.exportPng({ pxPerCell: Number(ppc.value), styleId: style.value, showGrid: grid.checked, labels: labels.checked, player: player.checked, creatures: creatures.checked, named: named.value() }); closeModal(); } })),
-    ]);
+    ], null, "export-dialog");
   }
   /** File > Print creature standees: pick how many of each creature type on this level, and the paper. Print sends the pages to the browser's print dialog;
       Save pages as PNG is the way out when printing is blocked (a hosted viewer's frame can swallow window.print). */
@@ -1612,7 +1628,7 @@ const UI: UISelf = (() => {
     };
     const printBtn = h("button", { class: "btn primary", type: "button", id: "sb-print", text: "Print", "data-autofocus": true, onclick: go("print") }), pngBtn = h("button", { class: "btn", type: "button", id: "sb-png", text: "Save pages as PNG", onclick: go("png") });
     // The creatures the DM named, each with what players see for it, so "I hit Goblin 6" can be found on the DM's map.
-    const own = [...publicNumbers(L)].filter(([o, n]) => o.props.label !== playersSee(o, n)).map(([o]) => ({ o, seen: h("dd") }));
+    const own = [...publicNumbers(L)].filter(([o, n]) => o.props.label.trim() && o.props.label !== playersSee(o, n)).map(([o]) => ({ o, seen: h("dd") }));
     const refresh = () => {
       const numbers = publicNumbers(L, named.value()); for (const { o, seen } of own) seen.textContent = playersSee(o, numbers.get(o));
       const list = items(), pages = IO.standeeLayout(list, paper.value).length;
@@ -2058,10 +2074,10 @@ const UI: UISelf = (() => {
     Bus.on("map", () => {
       if (editorMap && editorMap !== S().map) retirePlayerCopy();
       editorMap = S().map;
-      refreshAll(); focusMap();
+      refreshAll(); focusMap(); compareNumbers();
     });
-    Bus.on("change", () => { retirePlayerCopy(); renderTopbar(); renderCatalog(); renderProps(); renderStatus(); });
-    Bus.on("selection", () => { linkLevelChoice = null; renderProps(); });
+    Bus.on("change", () => { retirePlayerCopy(); compareNumbers(); renderTopbar(); renderCatalog(); renderProps(); renderStatus(); });
+    Bus.on("selection", () => { linkLevelChoice = null; renderProps(); compareNumbers(); }); // a change of level is a selection
     // A tool key or a pick from elsewhere switches the panel to that drawing tool; it does not reopen a panel the DM closed.
     Bus.on("tool", () => {
       const t = S().tool;

@@ -88,7 +88,7 @@ const Editor: EditorSelf = (() => {
   let canvas: HTMLCanvasElement | null = null, ctx: CanvasRenderingContext2D | null = null, cache: LevelCache | null = null, dpr = 1, cssW = 0, cssH = 0, rafPending = false, needsFit = true;
   let dirty: Dirty = "all", zoomAnim: { px: number; py: number; target: number; last: number } | null = null, settleTimer: ReturnType<typeof setTimeout> | null = null;
   const pointers = new Map<number, Point>();
-  // The Object tool's last press that put something down, so the second press of a double click does not put another one on top of it.
+  // The Object tool's last press that put something down, so the second press of a double click does not put another one on top of it. A press with another turn, or 0.7 seconds after the first, does.
   const TWICE_MS = 700, TWICE_PX = 4;
   let putDown: { id: string; px: number; py: number; t: number } | null = null;
   let pinch: { dist: number; mx: number; my: number; view: { ox: number; oy: number; zoom: number } } | null = null;
@@ -843,8 +843,7 @@ const Editor: EditorSelf = (() => {
       case "object":
         if (erase) { const o = objectAt(L, h.cx, h.cy); if (o) { removeObject(o.id); changed(); } } else if (h.inside) {
           const g = ghostPlacement(), last = putDown && findObject(L, putDown.id), now = performance.now(), creature = !!g && !!CATALOG_BY_ID[g.typeId]?.creature;
-          if (g && last && last.typeId === g.typeId && now - putDown!.t < TWICE_MS && ((last.x === g.x && last.y === g.y) || Math.hypot(h.px - putDown!.px, h.py - putDown!.py) <= TWICE_PX)) {
-            putDown!.t = now;
+          if (g && last && last.typeId === g.typeId && last.rotation === g.rotation && now - putDown!.t < TWICE_MS && ((last.x === g.x && last.y === g.y) || Math.hypot(h.px - putDown!.px, h.py - putDown!.py) <= TWICE_PX)) {
             if (!creature) setJustPlaced(last.id); // the press took its rotate badge away
           } else if (g) {
             const n = makeObject(g.typeId, g.x, g.y, g.rotation);

@@ -247,7 +247,7 @@ Each floor type has a colour, a pattern, and flags for passable and difficult. T
 
 ### Objects
 
-Click a square to put the chosen object down. A double click puts down one, not two.
+Click a square to put the chosen object down. A double click puts down one, not two. To put a second one on the same square, wait a moment or turn it first.
 
 The Object tool's panel lists every object in three groups.
 
@@ -320,7 +320,7 @@ Creatures block neither movement nor sight.
 
 File, "Print creature standees…" lists the creatures on the current level, with a count for each. You choose Letter or A4 paper.
 
-Each standee is one strip that folds into a tent. The base is as wide as the creature, at one inch a square. Each base tab carries a band in the side's colour and the creature's number. Standees go on the table, so they show the same number as a Player copy. A creature you named gets that new number, or bare tabs when you choose Show nothing. A creature with no label, and any extra standee, gets the next free number. The window lists the creatures you named, each with what players see for it. The saved pages are named `creature-standees-<n>.png`, with neither the map's name nor the level's name.
+Each standee is one strip that folds into a tent. The base is as wide as the creature, at one inch a square. Each base tab carries a band in the side's colour and the creature's number. Standees go on the table, so they show the same number as a Player copy. A creature you named gets that new number, or bare tabs when you choose Show nothing. A creature with no label, and any extra standee, gets a free number. The window lists the creatures you named, each with what players see for it. The saved pages are named `creature-standees-<n>.png`, with neither the map's name nor the level's name.
 
 **Print** sends the pages to the printer. **Save pages as PNG** saves each page as a picture at 300 dots per inch, and the picture records that size. Print at 100 percent, or the squares will not be an inch.
 
@@ -328,7 +328,7 @@ Each standee is one strip that folds into a tent. The base is as wide as the cre
 
 File, "Print at one inch a square…" prints the level you are looking at, true to size for miniatures. A large level splits over Letter or A4 pages, labelled A1, A2, B1 and so on. Neighbouring pages overlap, so you can tape them into one battle map.
 
-The window shows how the level splits before you print. You choose the look, the paper, the orientation, the margin and the overlap. Empty pages are left out unless you untick that box. The window opens on the DM copy, and you can make a Player copy with the same rules as the picture export. A line beside the buttons always says which of the two will print. **Print** takes up to 80 pages at once, and **Save pages as PNG** has no limit. Nobody has measured a page from a real printer yet.
+The window shows how the level splits before you print. You choose the look, the paper, the orientation, the margin and the overlap. Empty pages are left out unless you untick that box. The window opens on the DM copy, and you can make a Player copy with the same rules as the picture export. A line beside the buttons always says which of the two will print, and whether a secret door still shows on the Player copy. **Print** takes up to 80 pages at once, and **Save pages as PNG** has no limit. Nobody has measured a page from a real printer yet.
 
 ## 8. Levels and connectors
 
@@ -621,17 +621,21 @@ File, "Picture of this level (PNG)…" exports the current level.
 | Creatures | Shows creatures in a Player copy. Off by default. |
 | Creatures you named | Show a number (the default) or Show nothing. |
 
-A line beside the Export PNG button says which copy the picture is: the DM copy, or the Player copy.
+A line beside the Export PNG button says which copy the picture is: the DM copy, or the Player copy. It also says when a secret door still shows on the Player copy.
 
 ### The Player copy
 
-A Player copy hides secret doors. It draws one as plain wall, or leaves it out on the outer edge of a floor that has no walls drawn there. A wall drawn there would be the only one, and would show where the door is. It also hides concealed traps, the DM's markers, labels and notes on squares. It hides creatures unless you tick Creatures.
+A Player copy hides secret doors. It draws one as plain wall, or leaves it out on the outer edge of a floor that has no walls drawn there. A wall drawn there would be the only one, and would show where the door is. The same holds for a secret door in empty space.
+
+One kind of secret door still shows: a door between two pieces of floor with no wall drawn at either end. Leaving it out would open the way, so the Player copy draws it as a lone wall. The line beside the button then says so. Draw walls beside the door to hide it.
+
+A Player copy also hides concealed traps, the DM's markers, labels and notes on squares. It hides creatures unless you tick Creatures.
 
 With Creatures ticked, an automatic label such as "Goblin 4" stays whole. An automatic label is the creature's own name, one space and a number from 1 to 99. Every other label counts as a name you gave the creature, such as "Vault key 4729", "Goblin 0", "Goblin 07" or "Goblin 4729". None of it reaches the players.
 
 **Creatures you named** decides what such a creature shows instead:
 
-- **Show a number** (the default) gives it a label like the others, such as "Goblin 4", so nothing on the picture says that you named it. The number is the lowest one that no automatic label of the same kind on the level uses. Placing more creatures does not change it. It is the same on the picture, the printed pages and the standee.
+- **Show a number** (the default) gives it a label like the others, such as "Goblin 4", so nothing on the picture says that you named it. The number is the lowest one that no automatic label of the same kind on the level uses. Placing more creatures does not change it. Deleting or renaming one can, and the message line then says what players see. It is the same on the picture, the printed pages and the standee. The creatures of that kind without a label get a number too, so the one you named is not the only one with a number.
 - **Show nothing** shows the token with no number and no label. The other creatures keep theirs, so the players can tell which ones have a name.
 
 The choice is in the picture export, the print window and the standee window. It is one setting, which the browser remembers. It is not part of the map. Your own copy of the map always shows your labels. The numbers are worked out from the map as it is, so print the standees again if you add, delete or rename creatures. A mat sheet and a Bird's-eye photo leave creatures out, so they have no such choice.
