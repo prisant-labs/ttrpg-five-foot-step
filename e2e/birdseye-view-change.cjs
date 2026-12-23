@@ -261,10 +261,10 @@ const POLL = { timeout: 30000, polling: 50 }; // a frame whose frames are steppe
       const own = await tab.evaluate(() => ({ shown: !document.getElementById('card').hidden, text: document.getElementById('cardText').textContent, button: !document.getElementById('cardBtn').hidden, bar: getComputedStyle(document.getElementById('bar')).display }));
       check('J5 in its own tab the card says to close the tab, with no button or bar that does nothing', own.shown && /tab/.test(own.text) && !own.button && own.bar === 'none', own); await tab.screenshot({ path: path.join(OUT, 'no-3d-tab.png') });
       await g.ctx.close();
-      { const e = await fresh(use, null, () => { window.__noGL = true; }); await e.page.click('#btnView3d'); const f = await e.frameOf(); await f.waitForFunction(() => !document.getElementById('card').hidden, null, POLL); await e.page.waitForFunction(() => document.activeElement.tagName === 'IFRAME');
+      { const e = await fresh(use, null, () => { window.__noGL = true; }); await e.page.click('#btnView3d'); const f = await e.frameOf(); await f.waitForFunction(() => document.getElementById('card')?.hidden === false, null, POLL); await e.page.waitForFunction(() => document.activeElement.tagName === 'IFRAME');
         await e.page.keyboard.press('Tab'); const on = await f.evaluate(() => document.activeElement.id); await e.page.keyboard.press('Enter'); await sleep(900);
         check('J6 Tab reaches the button of the card, and Enter goes back to the map', on === 'cardBtn' && (await e.page.locator('.view3d, .view3d-out').count()) === 0, on); await e.ctx.close(); }
-      { const e = await fresh(use), tab = await e.ctx.newPage(); await tab.route('**/birdseye/maps/*.json', (r) => r.abort()); await tab.goto(await E2E.url('/birdseye/index.html')); await tab.waitForFunction(() => window.Spike && !document.getElementById('card').hidden, null, POLL);
+      { const e = await fresh(use), tab = await e.ctx.newPage(); await tab.route('**/birdseye/maps/*.json', (r) => r.abort()); await tab.goto(await E2E.url('/birdseye/index.html')); await tab.waitForFunction(() => window.Spike && document.getElementById('card')?.hidden === false, null, POLL);
         const seq = []; while (seq.length < 14 && seq.at(-1) !== 'cardBtn') { await tab.keyboard.press('Tab'); seq.push(await tab.evaluate(() => document.activeElement.id)); }
         check('J7 on the card that asks for a map, Tab reaches its button', seq.at(-1) === 'cardBtn', seq); await e.ctx.close(); }
     });
