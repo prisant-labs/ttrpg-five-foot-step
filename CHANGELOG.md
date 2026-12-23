@@ -6,7 +6,7 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ### Added
 
-- **Print at one inch a square.** File, then Print at one inch a square, prints the level you are looking at true to size for miniatures. A large level splits over Letter or A4 pages that overlap and are labelled A1, A2, B1, so you can tape them into one battle map. A preview shows the pages first. You can leave out empty pages, make a Player copy without secrets, or save the pages as PNG files. In the print window, choose 100 percent or "actual size" (#33).
+- **Print at one inch a square.** File, then Print at one inch a square, prints the level you are looking at true to size for miniatures. A large level splits over Letter or A4 pages that overlap and are labelled A1, A2, B1, so you can tape them into one battle map. A preview shows the pages first. Empty pages are left out unless you ask for them. You can make a Player copy without secrets, or save the pages as PNG files. In the print window, choose 100 percent or "actual size" (#33).
 - **Home.** Choose **File**, then **Home…**, to see all your maps as pictures, newest first, with their settings and when you last changed them. **New map**, **Open a file** and pictures of the sample maps are beside them. Click a picture to open that map.
 - **Your maps are kept.** The browser now keeps every map you work on, not only the last one, and Home shows them. The map you had open is kept too. **Earlier maps…**, when you pick a setting, also opens Home.
 - **Remove** on a map in Home deletes it from the browser, after a question. The editor never removes a map you have edited unless you ask. Of the maps you started, pasted or opened from a link and never edited, it keeps the newest 10.
@@ -15,21 +15,32 @@ All notable changes to this project are recorded here. The format follows [Keep 
 - **Creatures you named.** A new choice beside Creatures, in the picture export, the print window and the standee window: **Show a number** (the default) or **Show nothing**. It is for a creature whose label you wrote yourself, and the browser remembers it (#175).
 - **Show speed readings.** A new switch in Preferences shows drawing figures, such as frames each second, in Walk and in Bird's-eye. It is off unless you turn it on, and the browser remembers it.
 
+- **Players see.** Select a creature, and its panel now says what the players see for it, such as "Goblin 6". The standee window lists every creature you named with that label.
+- The window for Print at one inch a square and the picture window say which copy you are about to make, beside the button: "This is the DM copy, with secret doors, traps, labels and notes." or "This is the Player copy, without secrets."
+
 ### Changed
 
 - Walk and Bird's-eye no longer show speed and drawing figures over the view. Preferences, then Show speed readings, brings them back.
 - In the setting picker, Blank canvas is now one small row above Underground, so every group lines up down the left side.
-- A label you wrote on a creature no longer puts its closing digits on a Player copy. The creature shows its kind and a new number, such as "Goblin 4", or nothing, as you choose. An automatic label such as "Goblin 3" stays. A label counts as automatic when it is the creature's name and a number from 1 to 99, so "Goblin 100" and above count as your own (#175).
-- A new creature no longer counts on from a number in a name you wrote. After a goblin you called "Locker 41", the next goblin was "Goblin 42", and the players could read that. Now it is "Goblin 1" (#175).
+- A label you wrote on a creature no longer puts its closing digits on a Player copy. The creature shows its kind and a new number, such as "Goblin 4", or nothing, as you choose. Each kind counts on its own, and placing more creatures never changes that number, so it does not point at the creature you named. An automatic label such as "Goblin 3" stays (#175).
+- On a Player copy, a label counts as automatic when it is the creature's name and a number from 1 to 99. "Goblin 100" and above get a new number there. On your own map the numbers still go on: after "Goblin 100" comes "Goblin 101" (#175).
+- A new creature no longer counts on from a number in a name you wrote. After a goblin you called "Locker 41", the next goblin was "Goblin 42", and the players could read that. Now it is "Goblin 2", because the players see your named goblin as Goblin 1 (#175).
+- On a narrow or upright window, the setting picker shows **Continue**, **Load a file** and the sample maps above the settings. **Create map** stays in view at the bottom. Before, all of them were below 42 settings.
+- After you generate a new layout, the message starts with "Undo brings your map back.", so a small window no longer cuts that part off.
+- The Share window says that a link shows secret doors, traps and labels. Before, only the file choice had that warning.
 - The standee window says to print the standees again if you add, remove or rename creatures, because their numbers can change (#175).
 - Standees show the same number as the Player copy. Saved standee pages are now named `creature-standees-1.png`, without the map's name (#175).
 
 ### Seeds changed
 
-- **Some generated maps with two or more levels now come out differently**, in every setting that offers a second level. Only maps that were broken before changed: maps with a level the party could not walk to. Every map that worked before is exactly as it was, and maps you have saved do not change. A share link made with version 0.6.0 or later warns that the map may differ only if that map really changed. Older links warn as they did (#174).
+- **Some generated maps with two or more levels now come out differently**, in almost every setting that offers a second level. Only maps that were broken before changed: maps with a level the party could not walk to. Every map that worked before is exactly as it was, and maps you have saved do not change. A share link made with version 0.6.0 or later warns that the map may differ only if that map really changed. Older links warn as they did (#174).
 
 ### Fixed
 
+- A double click with the Object tool puts one object or creature down. Before, it put two on the same square.
+- On a floor painted with the Brush, a Player copy no longer shows where a secret door on the outer edge is. Before, the door became the only wall drawn there.
+- The picture window no longer says "Hides secret doors" while it is about to export them. The sentence now says that Player copy does that.
+- In the Share, standee and mat sheet windows, no line ends in one leftover word at any width.
 - A creature label such as "Vault combination 4729" no longer shows 4729 to the players, on a Player copy or on a standee. "Goblin 0" and "Vault 07" now show the same number on the map and on the standee (#175).
 - In an exported picture, a large creature on an outer square keeps its whole ring, and labels along the outer squares stay inside the picture. Other exports are exactly as before (#175).
 - Dragon standees no longer have black claw marks on the fold line (#175).
@@ -58,6 +69,7 @@ All notable changes to this project are recorded here. The format follows [Keep 
 - `Platform` has two new members: `keptMaps` (IndexedDB database `gridwalk-kept-maps` on the web, memory in the desktop stub) and `autosaveMark` (`gridwalk.autosave.kept.v1`, the note that ties the autosave to its kept copy). The rules are in `src/editor/earlier-maps.ts`, which uses no page elements. Saved maps keep schema version 2, and there is no new dependency. The new browser script is `e2e/editor-earlier-maps.cjs`.
 - Home is `src/editor/home-dialog.ts`. It replaces no map itself: `ui.ts` hands it every way to open one, and each goes through `IO.whenSafe()`. A sample map now opens through one function, `openSample` in `ui.ts`, for Home and the picker. The new browser script is `e2e/editor-home.cjs`. The size limit of `index.html` went up.
 - What a Player copy and the standees show for a creature comes from one function, `publicNumbers` in `src/core/model.ts`. The choice is the browser preference `gridwalk.namedCreatures`. The new browser script is `e2e/editor-handouts.cjs` (#175).
+- `publicNumbers` counts within a creature's own type, and `creatureLabel` skips the numbers it gives. `playerView` leaves out a secret door on an outline with no drawn wall beside it (`bareSecrets` in `src/core/model.ts`). The new browser script is `e2e/editor-table-safety.cjs`. It shares its check for one-word last lines with `e2e/editor-home.cjs`, in `e2e/text-fit.cjs`.
 - Speed readings are the browser preference `gridwalk.readings`, which the editor and the Bird's-eye page both read through `src/platform/`. The new browser script is `e2e/editor-small-repairs.cjs`.
 - Every pull request now has a licence check (`scripts/check-licences.mjs`, the third job in `.github/workflows/security.yml`). It fails when an installed package has a licence other than MIT, ISC, BSD or Apache-2.0. The owner approved two more licences for build tools only: MPL-2.0 for `lightningcss` and BlueOak-1.0.0 for `graceful-fs`. Neither tool is in the published editor. The approval covers later versions while the licence stays the same (#231).
 - A saved map now lists the object keys this version does not know in a fixed order, sorted by name, so equal maps give equal text. Nested values are sorted 100 levels deep. A key named `__proto__` is no longer lost (#297).
