@@ -1,4 +1,4 @@
-import { effSize, getEdge, playerView } from "../core/model";
+import { effSize, getEdge, loneSecrets, playerView } from "../core/model";
 import type { NamedCreatures } from "../core/model";
 import { Render2D } from "./render2d";
 import { PRINT_MAX_MARGIN, PRINT_MAX_OVERLAP, PRINT_MIN_MARGIN, drawPrintPage, fewerPagesOrientation, planPages, printExtra } from "./print-map";
@@ -29,8 +29,14 @@ interface PrintDialogKit {
   showGrid: boolean; showLight: boolean;
 }
 
-/** Which copy a picture or a print is, in one sentence for the line beside its buttons. labels: the DM copy shows labels, which Export PNG can leave out. */
-const copyLine = (player: boolean, labels: boolean) => (player ? "This is the Player copy, without\u00a0secrets." : "This is the DM copy, with secret doors, traps" + (labels ? ", labels" : "") + " and\u00a0notes.");
+/** The line beside the buttons that says which copy a picture or a print is. It is brass when the picture gives a secret away.
+    labels: the DM copy shows labels, which Export PNG can leave out. lone: the secret doors that a Player copy shows as a wall on its own (loneSecrets). */
+function showCopy(line: HTMLElement, player: boolean, labels: boolean, lone: number): void {
+  line.textContent = !player ? "This is the DM copy, with secret doors, traps" + (labels ? ", labels" : "") + " and\u00a0notes."
+    : !lone ? "This is the Player copy, without\u00a0secrets."
+    : "This is the Player copy, but " + (lone === 1 ? "a secret door shows as a lone wall. Draw walls beside it to hide\u00a0it." : lone + " secret doors show as lone walls. Draw walls beside them to hide\u00a0them.");
+  line.classList.toggle("dm", !player || lone > 0);
+}
 /** What the Player copy box does, for the windows that have one with Creatures beside it. */
 const PLAYER_HINT = "Player copy hides secret doors, hidden traps, DM markers, labels, notes and creatures. Tick Creatures to show them. A label such as Goblin\u00a03 stays. A creature you named shows its kind and a new number, or nothing, as you\u00a0choose.";
 
@@ -91,6 +97,7 @@ function openPrintDialog(kit: PrintDialogKit): void {
   const named = kit.namedPick("print-named", () => { refresh(); paintCards(); });
   const skip = h("input", { id: "print-skip", type: "checkbox" }), skipText = h("span"); // ticked while there is an empty page, until the DM unticks it
   let skipEmpty = true;
+  const lone = loneSecrets(level);
   const copy = h("p", { id: "print-copy", class: "copy-line", "aria-live": "polite" }); // beside Print, so it is in view however far the window has scrolled
   const total = h("p", { id: "print-total", "aria-live": "polite", tabIndex: -1, style: "outline:none" }); // it takes the keyboard while pages are drawn
   const preview = h("canvas", { id: "print-preview", width: 1, height: 1, role: "img", style: "display:block;max-width:100%;margin:0 auto 8px" });
@@ -178,7 +185,7 @@ function openPrintDialog(kit: PrintDialogKit): void {
     creatures.disabled = !player.checked;
     named.pick.disabled = !player.checked || !creatures.checked;
     for (const { id, button } of cards) { button.classList.toggle("on", id === style); button.setAttribute("aria-pressed", id === style ? "true" : "false"); }
-    copy.textContent = copyLine(player.checked, true); copy.classList.toggle("dm", !player.checked);
+    showCopy(copy, player.checked, true, lone);
     skip.disabled = !empty.length; skip.checked = skipEmpty && !!empty.length;
     skipText.textContent = !empty.length ? "Leave out empty pages (none here)" : "Leave out " + empty.length + (empty.length === 1 ? " empty page" : " empty pages");
     const n = list.length, across = p.cols + " across and " + p.rows + " down";
@@ -292,4 +299,4 @@ function openPrintDialog(kit: PrintDialogKit): void {
   refresh();
 }
 
-export { PLAYER_HINT, copyLine, openPrintDialog };
+export { PLAYER_HINT, openPrintDialog, showCopy };

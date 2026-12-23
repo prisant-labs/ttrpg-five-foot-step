@@ -1,11 +1,12 @@
 // What reaches the table, and what a narrow window hides: the words that say whether a DM copy or a Player copy will print or be saved, the warning on a share link,
-// the number players see for a creature the DM named, a secret door on the edge of a brushed floor, a double click with the Object tool, the ways back in the setting
-// picker on a narrow window, and every width from 330 to 1440 px for one-word last lines, once more with wider letters.
+// the number players see for a creature the DM named and the message when it changes, a secret door on the edge of a brushed floor, beside another room and with no wall
+// near it, a double click with the Object tool, the ways back in the setting picker on a narrow window, the Tab key in small windows, and every width from 330 to 1440 px
+// for one-word last lines, once more with wider letters.
 // Real clicks and keys in the built editor. Run `npm run build` first. Prints PASS/FAIL lines and exits non-zero on any failure. E2E_BROWSER picks chromium (default), firefox or webkit.
 // TABLE_SHOTS names a folder for the screenshots (default e2e/out). TABLE_ONLY runs the checks whose name matches this pattern. TABLE_STEP is the sweep's step in pixels (6).
 const fs = require('fs');
 const E2E = require('./browser.cjs');
-const { sweep } = require('./text-fit.cjs');
+const { WIDE, sweep } = require('./text-fit.cjs');
 const SHOTS = (process.env.TABLE_SHOTS || 'e2e/out').replace(/[\\/]$/, '');
 const STEP = Number(process.env.TABLE_STEP) || 6;
 
@@ -38,11 +39,11 @@ const plain = (s) => (s || '').replace(/\s+/g, ' ').trim();
     const closed = (page) => page.waitForFunction(() => document.getElementById('modalRoot').hidden);
     const file = async (page, item, ready) => { await page.click('#btnFile'); await page.click(item); await page.waitForSelector(ready); await settle(page); };
     const shot = (page, name) => page.screenshot({ path: SHOTS + '/table-' + name + '.png' });
-    /** A 14 by 9 floor with a secret door, a trap, a note, two goblins with automatic labels, and one goblin and one ogre the DM named. */
+    /** A 14 by 9 floor with a secret door in a piece of wall, a trap, a note, two goblins with automatic labels, and one goblin and one ogre the DM named. */
     const fixture = (page, only) => ev(page, (only) => {
       const { Model: M, Editor } = Gridwalk, map = M.makeMap({ name: 'The Butler Did It', width: 14, height: 9 }), L = map.levels[0]; L.name = 'Ambush';
       for (let y = 0; y < 9; y++) for (let x = 0; x < 14; x++) L.cells[y][x] = M.makeCell('stone');
-      L.cells[4][4].note = 'Poison in the wine'; M.setEdge(L, 6, 4, 'n', { type: 'secret' });
+      L.cells[4][4].note = 'Poison in the wine'; M.setEdge(L, 6, 4, 'n', { type: 'secret' }); for (const x of [5, 7]) M.setEdge(L, x, 4, 'n', { type: 'wall' });
       for (const [type, x, y, label] of only || [['pit', 2, 6, ''], ['goblin', 1, 1, 'Goblin 1'], ['goblin', 3, 1, 'Goblin 2'], ['goblin', 5, 1, 'Grizzle 4729'], ['ogre', 9, 5, 'The traitor']]) { const o = M.makeObject(type, x, y); o.props.label = label; L.objects.push(o); }
       Editor.setMap(map); Editor.setTool('select');
     }, only);
@@ -103,7 +104,14 @@ const plain = (s) => (s || '').replace(/\s+/g, ' ').trim();
       await pick(9, 5); report('2. The one ogre, named "The traitor", is Ogre 1', (await seen()) === 'Ogre 1', await seen());
       await pick(1, 1); report('2. Goblin 1 is Goblin 1', (await seen()) === 'Goblin 1', await seen());
       await page.fill('#prop-label', ''); await page.press('#prop-label', 'Tab');
-      report('2. A creature with no label: "No label"', (await seen()) === 'No label', await seen());
+      report('2. A goblin with no label shows a number too, so that the named goblin is not the only one with one', (await seen()) === 'Goblin 1', await seen());
+      await ev(page, () => { const { Editor } = Gridwalk; Editor.select({ kind: 'object', ids: [Editor.level().objects.find((o) => o.props.label === 'The traitor').id] }); });
+      await page.fill('#prop-label', ''); await page.press('#prop-label', 'Tab');
+      report('2. With no named ogre, an ogre with no label: "No label"', (await seen()) === 'No label', await seen());
+      await page.fill('#prop-label', 'The traitor'); await page.press('#prop-label', 'Tab');
+      await file(page, '#btnStandees', '#sb-named');
+      report('2. The standee window lists the creatures with a name, not the goblin without a label', (await ev(page, () => [...document.querySelectorAll('#sb-pairs dt')].map((d) => d.textContent))).join() === 'Grizzle 4729,The traitor');
+      await page.keyboard.press('Escape'); await closed(page); await pick(1, 1);
       await page.fill('#prop-label', 'Boss Grik'); await page.press('#prop-label', 'Tab');
       report('2. The line follows the label at once', (await seen()) === 'Goblin 1', await seen());
       await pick(5, 1); // the same creature is selected while the choice changes in a window
@@ -116,6 +124,9 @@ const plain = (s) => (s || '').replace(/\s+/g, ' ').trim();
       report('2. With Show nothing it says "No label" for each', JSON.stringify(await pairs()) === JSON.stringify(want.map(([n]) => [n, 'No label'])), await pairs());
       await page.keyboard.press('Escape'); await closed(page);
       report('2. and so does the panel, once the window closes', (await seen()) === 'No label', await seen());
+      await fixture(page, [['goblin', 1, 1, ''], ['goblin', 3, 1, ''], ['goblin', 5, 1, 'Grik'], ['goblin', 7, 1, '']]);
+      const both = await ev(page, () => { const { Model, IO, Editor } = Gridwalk, L = Editor.level(); return { picture: Model.playerView(L, { creatures: true }).objects.map((o) => o.props.label).join(), tabs: IO.standeeItems(L, { goblin: 4 }).map((i) => 'Goblin ' + i.number).join() }; });
+      report('2. Of four goblins of which one is named, the picture and the standees number all four, alike', both.picture === 'Goblin 1,Goblin 2,Goblin 3,Goblin 4' && both.tabs === both.picture, both);
       await fixture(page, [['goblin', 1, 1, 'Goblin 1']]); await file(page, '#btnStandees', '#sb-named');
       report('2. With no named creature there is no list', !(await page.locator('#sb-pairs').count()));
     });
@@ -127,6 +138,29 @@ const plain = (s) => (s || '').replace(/\s+/g, ' ').trim();
       const first = await labels();
       await place('wolf', 6, 3); const wolf = await labels(); await place('goblin', 9, 3); const goblin = await labels();
       report('3. A wolf and a goblin placed by hand leave the number of the named goblin alone', first.join() === 'Goblin 1' && wolf.join() === 'Goblin 1,Wolf 1' && goblin.join() === 'Goblin 1,Wolf 1,Goblin 2', { first, wolf, goblin });
+    });
+
+    add('3b. A named creature gets another number', async () => {
+      const page = await fresh(); await start(page); const said = () => page.innerText('#stTool').then(plain);
+      const drop = async (...labels) => { await ev(page, (labels) => { const { Editor } = Gridwalk; Gridwalk.UI.toast('-'); Editor.select({ kind: 'object', ids: Editor.level().objects.filter((o) => labels.includes(o.props.label)).map((o) => o.id) }); document.getElementById('cv').focus(); }, labels); await page.keyboard.press('Delete'); await settle(page); };
+      const goblins = (...labels) => fixture(page, labels.map((l, i) => ['goblin', 1 + 2 * i, 1, l]));
+      await goblins('Goblin 1', 'Goblin 2', 'Grik'); await drop('Goblin 1');
+      report('3b. After Goblin 1 is deleted, the status line says what players see for Grik', (await said()) === 'Players now see Grik as Goblin 1.', await said());
+      await shot(page, 'renumbered');
+      await page.keyboard.press('Control+z'); await settle(page);
+      report('3b. and after Undo, that it is back', (await said()) === 'Players now see Grik as Goblin 3.', await said());
+      await drop('Goblin 2');
+      await ev(page, () => Gridwalk.UI.toast('-')); await page.keyboard.press('Control+z'); await settle(page);
+      await goblins('Ann', 'Bob', 'Cy', 'Dee'); await drop('Ann');
+      report('3b. It names two and counts the rest', (await said()) === 'Players now see Bob as Goblin 1, Cy as Goblin 2 and 1 more with a new number.', await said());
+      await goblins('Goblin 1', 'Goblin 2', 'Grik', 'Goblin 4'); await drop('Goblin 1', 'Goblin 2');
+      report('3b. Two deleted at once give one message, with the number that holds', (await said()) === 'Players now see Grik as Goblin 1.', await said());
+      await goblins('Goblin 1', 'Grik', 'Goblin 3'); await ev(page, () => { const { Editor } = Gridwalk; Gridwalk.UI.toast('-'); Editor.updateObject(Editor.level().objects[2].id, (o) => { o.props.label = 'Goblin 2'; }); }); await settle(page);
+      report('3b. It also speaks when another goblin takes the number', (await said()) === 'Players now see Grik as Goblin 3.', await said());
+      await goblins('Goblin 1', 'Grik'); await ev(page, () => { Gridwalk.UI.toast('-'); Gridwalk.Editor.pickCatalog('goblin'); }); await page.mouse.click(...await spot(page, 9, 5)); await settle(page);
+      report('3b. It says nothing when a goblin is placed', (await said()) === '-', await said());
+      await goblins('Goblin 1', 'Goblin 2', 'Grik'); await ev(page, () => { localStorage.setItem('gridwalk.namedCreatures', 'nothing'); }); await file(page, '#btnStandees', '#sb-named'); await page.selectOption('#sb-named', 'nothing'); await page.keyboard.press('Escape'); await closed(page);
+      await drop('Goblin 1'); report('3b. It says nothing when named creatures show nothing', (await said()) === '-', await said());
     });
 
     add('4. The setting picker', async () => {
@@ -175,6 +209,15 @@ const plain = (s) => (s || '').replace(/\s+/g, ' ').trim();
       report('5. A later click on the same square still puts one there', (await things()) === 'goblin@3,3 goblin@4,3 goblin@4,3', await things());
       await ev(page, () => Gridwalk.Editor.pickCatalog('wolf')); await page.mouse.click(...await spot(page, 4, 3)); await settle(page);
       report('5. A quick click with another kind puts that down', (await things()).endsWith('wolf@4,3'), await things());
+    });
+
+    add('5b. More clicks with the Object tool', async () => {
+      const page = await fresh(); await start(page); await fixture(page, []); await ev(page, () => { window.at = 0; performance.now = () => window.at; Gridwalk.Editor.pickCatalog('chest'); }); await settle(page);
+      const p = await spot(page, 3, 3), click = async (t) => { await ev(page, (t) => { window.at = t; }, t); await page.mouse.click(p[0] + 5, p[1] + 5); }, turns = () => ev(page, () => Gridwalk.Editor.level().objects.map((o) => o.rotation).join());
+      for (const t of [10000, 10300, 10600]) await click(t); const three = await turns(); await click(10900);
+      report('5b. Clicks that go on after 0.7 seconds put the next one down', three === '0' && (await turns()) === '0,0', [three, await turns()]);
+      await fixture(page, []); await ev(page, () => Gridwalk.Editor.pickCatalog('chest')); await click(20000); await page.keyboard.press('r'); await click(20200);
+      report('5b. A quick click after R puts the turned one down', (await turns()) === '0,90', await turns());
     });
 
     add('6. Words after a new layout', async () => {
@@ -240,16 +283,50 @@ const plain = (s) => (s || '').replace(/\s+/g, ' ').trim();
       report('8. In a room drawn with walls, the door is the wall that was there', cleanRoom.other === 24 && !cleanRoom.secret && madeRoom.secret === 1 && Object.keys(roomPics).every((k) => roomPics[k] === madePics[k]) , { cleanRoom, madeRoom });
     });
 
+    add('8b. A secret door beside walls of another room', async () => {
+      const page = await fresh(1280, 900); await start(page);
+      const drag = async (a, b, mod) => { const p = await spot(page, ...a), q = await spot(page, ...b); if (mod) await page.keyboard.down(mod); await page.mouse.move(...p); await page.mouse.down(); await page.mouse.move(...q, { steps: 4 }); await page.mouse.up(); if (mod) await page.keyboard.up(mod); await settle(page); };
+      const blank = async () => { await ev(page, () => { const { Model: M, Editor } = Gridwalk; Editor.setMap(M.makeMap({ name: 'X', width: 14, height: 9 })); document.getElementById('cv').focus(); }); await settle(page); };
+      const secret = async (x, y) => { await page.keyboard.press('w'); await ev(page, () => Gridwalk.Editor.setOption('wallType', 'secret')); await drag([x - 0.4, y - 0.5], [x + 0.4, y - 0.5]); };
+      const pictures = () => ev(page, () => { const { Render2D, Model, Editor } = Gridwalk, L = Model.playerView(Editor.level()); return { secret: Editor.level().edges.filter((e) => e.type === 'secret').length, pics: Object.keys(Render2D.STYLES).map((styleId) => Render2D.renderToCanvas(Editor.state.map, L, 70, { wholeTokens: true, styleId, showGrid: true, showLight: true, labels: false }).toDataURL()) }; });
+      const same = async (name, draw, x, y) => {
+        await blank(); await draw(); const clean = await pictures(); if (name.includes('corridor')) await shot(page, 'corridor-clean'); await secret(x, y); const made = await pictures();
+        report('8b. ' + name, made.secret === 1 && !clean.secret && clean.pics.length === 4 && clean.pics.every((p, i) => p === made.pics[i]), { secret: made.secret, differ: clean.pics.filter((p, i) => p !== made.pics[i]).length });
+      };
+      await same('On the first square of a brushed corridor beside a drawn room, no style of the Player copy shows it', async () => { await page.keyboard.press('m'); await drag([1, 2], [5, 6]); await page.keyboard.press('b'); await drag([6, 4], [12, 4], 'Shift'); }, 6, 4);
+      await same('nor where a brushed floor touches a drawn room at a corner', async () => { await page.keyboard.press('m'); await drag([1, 1], [4, 4]); await page.keyboard.press('b'); await drag([5, 5], [9, 7], 'Shift'); }, 5, 5);
+      await blank(); await page.keyboard.press('b'); await drag([2, 3], [9, 6], 'Shift'); await secret(5, 3);
+      await page.keyboard.press('b'); const paint = await ev(page, () => { const was = Gridwalk.Editor.state.terrainId; Gridwalk.Editor.setOption('terrainId', '__void__'); return was; }); await drag([2, 3], [9, 3], 'Shift'); await ev(page, (t) => Gridwalk.Editor.setOption('terrainId', t), paint);
+      const left = await ev(page, () => { const { Model, Editor } = Gridwalk, L = Editor.level(); return { floor: L.cells.flat().filter(Boolean).length, dm: L.edges.map((e) => e.type).join(), players: Model.playerView(L).edges.length }; });
+      report('8b. A door left in empty space by the Brush is not on the Player copy', left.floor === 24 && left.dm === 'secret' && left.players === 0, left);
+    });
+
+    add('8c. A secret door that shows as a lone wall', async () => {
+      const page = await fresh(); await start(page);
+      const doors = (n, walls) => ev(page, ([n, walls]) => { const { Model: M, Editor } = Gridwalk, map = M.makeMap({ name: 'X', width: 14, height: 9 }), L = map.levels[0]; for (let y = 1; y < 8; y++) for (let x = 1; x < 13; x++) L.cells[y][x] = M.makeCell(y < 4 ? 'stone' : 'dirt'); for (let i = 0; i < n; i++) M.setEdge(L, 3 + 4 * i, 4, 'n', { type: 'secret' }); if (walls) for (const x of [2, 4]) M.setEdge(L, x, 4, 'n', { type: 'wall' }); Editor.setMap(map); }, [n, walls]);
+      const ONE = 'This is the Player copy, but a secret door shows as a lone wall. Draw walls beside it to hide it.', TWO = 'This is the Player copy, but 2 secret doors show as lone walls. Draw walls beside them to hide them.';
+      for (const [w, h] of [[1440, 900], [390, 800]]) {
+        await page.setViewportSize({ width: w, height: h });
+        for (const [n, walls, want] of [[1, false, ONE], [2, false, TWO], [1, true, PLAYER_LINE], [0, false, PLAYER_LINE]]) {
+          await doors(n, walls); const got = [];
+          for (const [item, box, line] of [['#btnExport', '#exp-player', '#exp-copy'], ['#btnPrintMap', '#print-player', '#print-copy']]) { await file(page, item, box); got.push(plain(await page.innerText(line))); await page.check(box); got.push(plain(await page.innerText(line))); if (n === 1 && !walls) await shot(page, 'lone' + item.slice(4) + '-' + w); await page.keyboard.press('Escape'); await closed(page); }
+          report('8c. At ' + w + ' px with ' + n + ' such door(s)' + (walls ? ' and walls beside it' : '') + ', the picture and the print window say what players see', got.join('|') === [DM_LINE, want, DM_LINE, want].join('|'), got);
+        }
+      }
+    });
+
     add('9. Every width', async () => {
       const page = await fresh(); await page.dblclick('.picker .setting-card:has(strong:text-is("Dungeon"))'); await closed(page);
       const share = async () => { await page.click('#btnShare'); await page.waitForSelector('#share-body'); };
+      const lone = (n) => ev(page, (n) => { const { Model: M, Editor } = Gridwalk, map = M.makeMap({ name: 'X', width: 14, height: 9 }), L = map.levels[0]; for (const row of L.cells) for (let x = 0; x < 14; x++) row[x] = M.makeCell('stone'); for (let i = 0; i < n; i++) M.setEdge(L, 3 + 4 * i, 4, 'n', { type: 'secret' }); Editor.setMap(map); }, n);
       const windows = [ // the picker comes first: the fixture replaces the map from code while an edit waits to be saved, and New map would then ask first
         ['the setting picker', async () => { await page.click('#btnFile'); await page.click('#btnNew'); await page.waitForSelector('#new-create'); }, '.picker-head, .picker-other > :not(.picker-pair), .picker-make, .blank-card'],
         ['Share, a link that gives this map', share],
         ['Share, an edited map', async () => { await fixture(page); await ev(page, () => Gridwalk.Editor.setProp(null, 'seed', 'x')).catch(() => {}); await share(); }],
         ['Export PNG', () => file(page, '#btnExport', '#exp-player')], ['Export PNG, Player copy', () => file(page, '#btnExportPlayer', '#exp-player')],
         ['Print at one inch a square', () => file(page, '#btnPrintMap', '#print-preview')], ['the same, Player copy', async () => { await file(page, '#btnPrintMap', '#print-preview'); await page.check('#print-player'); }],
-        ['Creature standees', () => file(page, '#btnStandees', '#sb-named')], ['Creature standees, none', async () => { await fixture(page, []); await page.click('#btnFile'); await page.click('#btnStandees'); await page.waitForSelector('.modal'); }],
+        ['Export PNG, a lone secret door', async () => { await lone(1); await file(page, '#btnExportPlayer', '#exp-player'); }], ['Print, two lone secret doors', async () => { await lone(2); await file(page, '#btnPrintMap', '#print-preview'); await page.check('#print-player'); }],
+        ['Creature standees', async () => { await fixture(page); await file(page, '#btnStandees', '#sb-named'); }], ['Creature standees, none', async () => { await fixture(page, []); await page.click('#btnFile'); await page.click('#btnStandees'); await page.waitForSelector('.modal'); }],
         ['Mat sheet', () => file(page, '#btnMatSheet', '#mat-player')],
       ];
       for (const [what, show, only] of windows) {
@@ -257,6 +334,56 @@ const plain = (s) => (s || '').replace(/\s+/g, ' ').trim();
         for (const wide of [false, true]) { const seen = await sweep(page, { wide, only, step: STEP }); report('9. ' + what + ' reads well from 330 to 1440 px wide' + (wide ? ', wider letters' : ''), seen.length === 0, seen.slice(0, 8)); }
         await page.setViewportSize({ width: 1440, height: 900 }); await page.keyboard.press('Escape'); await closed(page);
       }
+    });
+
+    add('10. Small windows', async () => {
+      const page = await fresh(); await start(page); await fixture(page);
+      /** Walks through the open window with Tab, once round. Names each stop that is not wholly in view, or outside the window. */
+      const walk = async () => {
+        const hidden = new Set(), away = new Set(); let stops = 0;
+        for (let i = 0; i < 40; i++) {
+          await page.keyboard.press('Tab'); await settle(page);
+          const s = await ev(page, () => {
+            const a = document.activeElement, m = document.querySelector('#modalRoot .modal'); if (!a || a === document.body || a === document.documentElement) return { name: '-' };
+            const name = a.id || a.dataset.style || a.textContent.trim().slice(0, 20) || a.className; if (!m.contains(a)) return { name, away: true }; if (a === m) return { name: '-' }; // Firefox stops on a window that scrolls
+            const again = a === window.firstStop; window.firstStop = window.firstStop || a;
+            const r = a.getBoundingClientRect(), foot = m.querySelector('.foot'), b = m.getBoundingClientRect(), low = Math.min(innerHeight, b.bottom, foot.contains(a) ? 1e9 : foot.getBoundingClientRect().top);
+            return { name, again, hidden: r.top < Math.max(0, b.top) - 1 || r.bottom > low + 1 };
+          });
+          if (s.again) break; if (s.name === '-') continue; stops++; if (s.away) away.add(s.name); else if (s.hidden) hidden.add(s.name);
+        }
+        await ev(page, () => { delete window.firstStop; });
+        return { stops, hidden: [...hidden], away: [...away] };
+      };
+      for (const [w, h, long] of [[1920, 480], [1024, 480], [861, 480], [600, 480], [600, 720], [390, 720], [330, 720], [330, 480], [330, 480, 'the lone-wall line'], [600, 480, 'the lone-wall line']]) {
+        if (long) await ev(page, () => { const { Model: M, Editor } = Gridwalk, L = Editor.level(); for (const x of [5, 7]) M.setEdge(L, x, 4, 'n', null); }); // the line beside the buttons is then twice as long
+        await page.setViewportSize({ width: w, height: h }); await file(page, '#btnPrintMap', '#print-preview'); await page.check('#print-player'); await page.check('#print-creatures');
+        await page.focus('#print-player'); const got = await walk();
+        report('10. Print at ' + w + ' by ' + h + (long ? ' with ' + long : '') + ': every field that Tab reaches is in view, above the buttons', got.stops >= 12 && !got.hidden.length && !got.away.length, got);
+        if (h === 480 && w < 700) { await page.focus('#print-margin'); await shot(page, 'print-margin-' + w); }
+        await page.keyboard.press('Escape'); await closed(page);
+      }
+      for (const [w, h] of [[330, 480], [390, 480], [600, 400], [1440, 900]]) {
+        await page.setViewportSize({ width: w, height: h }); await file(page, '#btnExport', '#exp-player');
+        const v = await inView(page, ['#exp-copy', '.modal .foot .primary']); report('10. Export PNG at ' + w + ' by ' + h + ' opens with the DM copy line and its button in view', all(v), v);
+        await shot(page, 'export-' + w + 'x' + h);
+        await page.check('#exp-player'); await page.check('#exp-creatures'); await page.focus('#exp-player'); const got = await walk();
+        report('10. and Tab hides nothing behind the buttons', got.stops >= 7 && !got.hidden.length && !got.away.length, got);
+        await page.keyboard.press('Escape'); await closed(page);
+      }
+      await page.setViewportSize({ width: 1440, height: 900 });
+      for (const [what, item, ready] of [['Creature standees', '#btnStandees', '#sb-named'], ['Mat sheet', '#btnMatSheet', '#mat-player']]) {
+        await file(page, item, ready); const got = await walk(); report('10. ' + what + ': Tab stays in the window', got.stops > 2 && !got.away.length, got); await page.keyboard.press('Escape'); await closed(page);
+      }
+      await page.focus('#btnFile'); await page.keyboard.press('Tab');
+      report('10. Once the window is closed, Tab moves through the page again', await ev(page, () => !!document.activeElement.closest('#app')));
+      await page.click('#btnFile'); await page.click('#btnNew'); await page.waitForSelector('#new-create'); const wide = [];
+      for (const letters of [false, true]) {
+        const style = letters ? await page.addStyleTag({ content: WIDE }) : null;
+        for (let w = 330; w <= 900; w += w < 430 ? 5 : 30) { await page.setViewportSize({ width: w, height: 800 }); wide.push(...await ev(page, (w) => { const c = document.getElementById('new-blank'), b = c.getBoundingClientRect(); return [...c.children].filter((k) => { const r = document.createRange(); r.selectNodeContents(k); return [r, k].some((q) => { const x = q.getBoundingClientRect(); return x.right > b.right || x.bottom > b.bottom; }); }).map((k) => w + ' ' + k.tagName); }, w)); if (w === 330 && !letters) { await page.locator('#new-blank').scrollIntoViewIfNeeded(); await shot(page, 'blank-330'); } }
+        if (style) await style.evaluate((s) => s.remove());
+      }
+      report('10. The Blank canvas card holds its text at every narrow width, also with wider letters', !wide.length, wide);
     });
 
     const only = process.env.TABLE_ONLY ? new RegExp(process.env.TABLE_ONLY) : null;
