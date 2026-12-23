@@ -307,14 +307,15 @@ function watchSlot(key) {
       const ctx = await context(), one = await tab(ctx);
       await create(one, 'Shared'); await drawRoom(one); await recorded(one); await until(async () => (await slot(one)) === (await now(one)));
       const two = await tab(ctx); await goOn(two); await drawRoom(two, 8); await recorded(two);
-      const newer = await now(two), older = await now(one);
+      const newer = await now(two), older = await now(one); await two.close();
       let list = await home(one);
-      report('3b. The other tab\'s newer text is not called open here', older !== newer && list.length === 1 && !list[0].on, list);
-      await one.click('.kept-card .kept-open'); await closed(one);
-      report('3b. A click on it opens the newer text', await until(async () => (await now(one)) === newer, 2000));
+      report('3b. Home in the older tab still calls the map the open one, with no Remove', older !== newer && list.length === 1 && list[0].on && !(await one.locator('.kept-remove').count()), list);
+      await one.keyboard.press('Escape'); await closed(one); await NEXT['a new map'](one); await recorded(one);
+      report('3b. Once another map is open, both versions are kept', await until(async () => { const docs = (await stored(one)).map((m) => m.doc); return docs.length === 3 && docs.includes(older) && docs.includes(newer); }), await brief(one));
       list = await home(one);
-      report('3b. Now it is the open one, and the text that was on screen here is kept beside it, once', list.length === 2 && list.filter((c) => c.on).length === 1 && (await docsOf(one)) === JSON.stringify([older, newer].sort()), list);
-      report('3b. Continue would open the newer one', await until(async () => (await slot(one)) === newer));
+      report('3b. Home lists both, and either can be opened', list.length === 3 && list.filter((c) => !c.on && /^Shared/.test(c.text)).length === 2, list);
+      await one.click('.kept-card:not(.on) .kept-open'); await closed(one);
+      report('3b. A click opens one of them', await until(async () => [older, newer].includes(await now(one))));
     });
 
     /** The autosave holds the text on screen, the store has it, and the note says so. */
@@ -559,6 +560,51 @@ function watchSlot(key) {
       await page.click('#prop-x'); await page.keyboard.press('Control+a'); await page.keyboard.type('5'); await page.keyboard.press('Enter'); await page.keyboard.press('b');
       const n = await ev(page, () => ({ tool: Gridwalk.Editor.state.tool, x: Gridwalk.Editor.level().objects.at(-1).x }));
       report('6. A number field does the same', n.tool === 'brush' && n.x === 5, n);
+    });
+
+    /** A level of 30 by 30 with two goblins, a chest and stairs, and two more levels. Nothing else is on it, so every square is known. */
+    async function board(page) {
+      await create(page, 'Any');
+      await ev(page, () => {
+        const { Model, IO, Editor, History } = Gridwalk, m = Model.makeMap({ name: 'Board', width: 30, height: 30 });
+        for (const [name, elevation] of [['Lower', -10], ['Cellar', -20]]) m.levels.push(Model.makeLevel({ name, elevation, width: 20, height: 20 }));
+        for (const L of m.levels) L.cells = L.cells.map((row) => row.map(() => Model.makeCell('stone')));
+        for (const [type, x, y, label] of [['goblin', 8, 12, 'Old'], ['goblin', 12, 12, 'Bee'], ['chest', 8, 16, 'Box'], ['stairs_down', 20, 20, '']]) m.levels[0].objects.push(Object.assign(Model.makeObject(type, x, y, 0), { id: 'obj_' + (label || 'stairs') }));
+        m.levels[0].objects.forEach((o) => { o.props.label = o.id === 'obj_stairs' ? '' : o.id.slice(4); }); m.levels[0].name = 'Upper';
+        IO.loadText(JSON.stringify(Model.serialize(m)), 'the board', 'pasted'); History.clear(); Editor.setTool('select');
+      });
+      await recorded(page);
+    }
+
+    for (const [room, act] of [['room to spare', 'adds a goblin'], ['room to spare', 'empties the map'], ['a full autosave', 'adds a goblin']]) add('21. Home in the older of two tabs, with ' + room + ', after the other tab ' + act, async () => {
+      const name = ' (' + room + ', the other tab ' + act + ')', ctx = await context(), page = await tab(ctx);
+      await create(page, 'Twice'); await place(page, 1); const ready = await settled(page), text = await now(page);
+      if (room !== 'room to spare') await fill(page, 0);
+      const other = await tab(ctx); await goOn(other);
+      if (act === 'adds a goblin') await place(other, 1, 0, 14); else { await ev(other, () => Gridwalk.UI.focusMap()); await other.keyboard.press('v'); await other.keyboard.press('Control+a'); await other.keyboard.press('Delete'); }
+      const theirs = await recorded(other), newer = await now(other); await other.close();
+      await page.click('#btnFile'); await page.click('#btnNew'); await page.waitForSelector('#new-create'); await page.keyboard.press('Escape'); await closed(page);
+      const here = await until(async () => (await slot(page)) === text), list = await home(page);
+      report('21. The map on screen is the open one, and nothing offers to remove it' + name, ready && theirs && here && newer !== text && list.length === 1 && list[0].on && !(await page.locator('.kept-remove').count()), [ready, theirs, here, list]);
+      if (await page.locator('.kept-remove').count()) { await page.click('.kept-remove'); await page.click('#modalRoot .foot button:has-text("Remove")'); await page.waitForSelector('.modal.home'); }
+      await page.keyboard.press('Escape'); await closed(page); await page.close();
+      const again = await tab(ctx);
+      report('21. The next start has both versions' + name, await until(async () => { const all = [await slot(again), ...(await stored(again)).map((m) => m.doc)]; return all.includes(text) && all.includes(newer); }, 4000), await brief(again));
+      if (await again.locator('#new-continue').count()) await goOn(again);
+      report('21. Continue opens the one that was on screen here' + name, (await now(again)) === text);
+    });
+
+    for (const looked of [true, false]) add('22. A shared link over a pasted map that another tab changed' + (looked ? ', after a look at Home' : ''), async () => {
+      const name = looked ? ' (after a look at Home)' : '', ctx = await context(), page = await tab(ctx);
+      await board(page); const text = await now(page), other = await tab(ctx);
+      await other.click('#new-earlier'); await cards(other); await other.click('.kept-card:has-text("Board") .kept-open'); await closed(other); const same = (await now(other)) === text;
+      await ev(other, () => Gridwalk.UI.focusMap()); await other.keyboard.press('Control+a'); await other.keyboard.press('Delete'); const theirs = await recorded(other), newer = await now(other); await other.close();
+      if (looked) await look(page);
+      await ev(page, () => { location.hash = '#' + Gridwalk.Generators.encodeLink({ settingId: 'dungeon', seed: 'linked', width: 30, height: 20, levels: 1, density: 'normal', hazards: 'normal' }); });
+      await page.click('#modalRoot button:has-text("Open it")'); await page.waitForFunction(() => /linked/.test(Gridwalk.Editor.state.map.name) || Gridwalk.Editor.state.map.seed === 'linked'); await page.close();
+      const again = await tab(ctx); await goOn(again);
+      report('22. Continue opens the map as it was on screen' + name, same && theirs && newer !== text && (await now(again)) === text, [same, theirs, await things(again)]);
+      report('22. The other tab\'s version is kept as well' + name, (await stored(again)).some((m) => m.doc === newer), await brief(again));
     });
 
     add('7. Undo and Redo by key in Walk', async () => {

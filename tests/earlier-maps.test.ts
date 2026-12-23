@@ -208,6 +208,18 @@ describe("after a reload", () => {
     t.goOn(); t.edit(text("A", 3)); await settle();
     expect(await b.docs()).toEqual([text("A", 3).doc]);
   });
+  it("a new map that is edited and closed before the tab hears that its first text was stored stays one map, with the edit", async () => {
+    for (const how of ["starter", "pasted"] as const) {
+      const b = browser(), first = b.tab();
+      b.s.silent = true; first.show(how, text("A")); await settle(); first.edit(text("A", 1)); await settle(); first.close(); b.s.silent = false;
+      expect(await b.docs()).toEqual([text("A").doc]);
+      const t = b.tab(); await settle();
+      expect((await b.k.list()).map((m) => m.untouched)).toEqual([false]);
+      expect([await b.docs(), t.goOn()]).toEqual([[text("A", 1).doc], text("A", 1).doc]);
+      t.edit(text("A", 2)); await settle();
+      expect(await b.docs()).toEqual([text("A", 2).doc]);
+    }
+  });
   it("an autosave from 0.7.1, with no mark, gets a record at start, once", async () => {
     const b = browser();
     b.platform.autosave.write(text("Old", 1).doc);
@@ -357,7 +369,7 @@ describe("a slot too full for the newest text", () => {
     b.s.hold = true;
     const t = b.tab(); await settle(); expect(t.goOn()).toBe(text("A", 1).doc); await b.release();
     await t.keeper.list();
-    expect([t.keeper.worthKeeping(), t.keeper.onlyHere()]).toEqual([false, false]);
+    expect(t.keeper.worthKeeping()).toBe(false);
     t.show("starter", text("B")); await settle();
     expect((await b.docs()).sort()).toEqual([text("A", 3).doc, text("B").doc]);
   });
@@ -589,30 +601,33 @@ describe("the open map was changed in another tab", () => {
     const two = b.tab(); await settle(); two.goOn(); two.edit(text("A", 2)); await settle();
     return { b, one, two };
   }
-  /** What io.ts does before another map replaces the open one: the text on screen is saved when it is nowhere else. Nothing here is unsaved work of this tab. */
-  const leave = (t: ReturnType<ReturnType<typeof browser>["tab"]>, m: ReturnType<typeof text>) => { if (t.keeper.onlyHere()) t.save(m); };
-  it("the list does not call it the open one, and it can be opened; the text that was on screen is kept beside it, once, and is as old as it was", async () => {
-    const { b, one, two } = await shared();
-    const list = await one.keeper.list(), id = list[0].id, was = (await b.k.get(id))!.changedAt;
-    expect(list.length).toBe(1);
-    expect(one.keeper.openId()).not.toBe(id);
-    expect(two.keeper.openId()).toBe(id);
-    expect([one.keeper.wentOn(id), one.keeper.wentOn("another")]).toEqual([true, false]);
-    b.s.now += 60_000;
-    const from = (await one.keeper.read(id))!; leave(one, text("A", 1)); one.keeper.replaced(); one.keeper.opened(from, text("A", 2)); await settle();
-    expect(one.keeper.openId()).toBe(id);
-    one.edit(text("A", 3)); await settle();
-    expect((await b.docs()).sort()).toEqual([text("A", 1).doc, text("A", 3).doc]);
-    expect((await b.k.list()).find((m) => m.id !== id)!.changedAt).toBe(was);
-    for (let i = 0; i < 3; i++) { await one.keeper.list(); expect(one.keeper.onlyHere()).toBe(false); }
-    expect((await b.docs()).length).toBe(2);
+  /** What io.ts does before another map replaces the open one. The map was edited here, so its text on screen goes to the autosave once more. */
+  const leave = (t: ReturnType<ReturnType<typeof browser>["tab"]>, m: ReturnType<typeof text>) => { t.save(m); };
+  it("a look at the list changes nothing: the map stays the open one, so it cannot be removed here, and the autosave keeps the text on screen", async () => {
+    for (const newMapFirst of [true, false]) { // New map and Escape write the text on screen into the autosave again
+      const { b, one, two } = await shared(); two.close();
+      if (newMapFirst) one.save(text("A", 1));
+      const slot = b.slot(), list = await one.keeper.list(), id = list[0].id;
+      expect([list.length, one.keeper.openId(), await one.keeper.remove(id)]).toEqual([1, id, false]);
+      await one.keeper.list(); await settle(); one.close();
+      expect([newMapFirst, b.slot()]).toEqual([newMapFirst, slot]);
+      const next = b.tab(); await settle();
+      expect(next.goOn()).toBe(text("A", newMapFirst ? 1 : 2).doc);
+      expect((await b.docs()).sort()).toEqual((newMapFirst ? [1, 2] : [2]).map((n) => text("A", n).doc));
+    }
   });
-  it("a look at the list keeps nothing by itself, and closing the tab after it adds no map", async () => {
-    const { b, one } = await shared();
-    await one.keeper.list(); await settle(); one.close();
-    const next = b.tab(); await settle();
-    expect(next.goOn()).toBe(text("A", 2).doc);
-    expect(await b.docs()).toEqual([text("A", 2).doc]);
+  it("a pasted map that nobody edited here: a share link still puts it into the autosave, after a look at the list as well", async () => {
+    for (const looked of [true, false]) {
+      const b = browser(), one = b.tab();
+      one.show("pasted", text("A")); await settle();
+      const two = b.tab(); await settle(); two.keeper.replaced(); two.keeper.opened((await two.keeper.read((await two.keeper.list())[0].id))!, text("A")); two.edit(text("A", 2)); await settle(); two.close();
+      if (looked) await one.keeper.list();
+      expect([looked, one.keeper.worthKeeping(), one.save(text("A")), b.slot()]).toEqual([looked, true, true, text("A").doc]); // io.ts forces this save for a link
+      one.show("link", text("L")); await settle(); one.close();
+      const next = b.tab(); await settle();
+      expect(next.goOn()).toBe(text("A").doc);
+      expect(await b.docs()).toEqual(expect.arrayContaining([text("A").doc, text("A", 2).doc]));
+    }
   });
   for (const looked of [true, false]) for (const how of ["starter", "blank", "sample", "file"] as const) it("the text on screen becomes a map of its own when another map replaces it (" + how + (looked ? ", after a look at the list)" : ")"), async () => {
     const { b, one, two } = await shared(); two.close();
@@ -650,14 +665,21 @@ describe("the open map was changed in another tab", () => {
     leave(one, text("A", 1)); one.show("starter", text("B")); await settle(); one.edit(text("B", 1)); await settle();
     expect((await b.docs()).sort()).toEqual([text("A", 1).doc, text("A", 5).doc, text("B", 1).doc]);
   });
-  it("a map nobody edited in this tab or before needs no copy", async () => {
+  it("the page closes right after a share link was opened: the new map, which nobody edited, does not push the pasted one out of the autosave", async () => {
     const b = browser(), one = b.tab();
-    one.show("starter", text("A")); await settle(); one.save(text("A")); await settle();
-    const two = b.tab(); await settle(); two.goOn(); two.edit(text("A", 2)); await settle();
-    await one.keeper.list();
-    expect([one.keeper.worthKeeping(), one.keeper.onlyHere()]).toEqual([false, false]);
-    leave(one, text("A")); one.show("starter", text("B")); await settle();
-    expect((await b.docs()).sort()).toEqual([text("A", 2).doc, text("B").doc]);
+    one.show("pasted", text("A")); await settle();
+    const two = b.tab(); await settle(); two.keeper.replaced(); two.keeper.opened((await two.keeper.read((await two.keeper.list())[0].id))!, text("A")); two.edit(text("A", 2)); await settle(); two.close();
+    one.save(text("A")); one.show("link", text("L"));
+    if (one.keeper.onItsWay()) one.save(text("L")); // io.ts, leaving
+    one.close(); expect(b.slot()).toBe(text("A").doc);
+    const next = b.tab(); await settle();
+    expect([next.goOn(), (await b.docs()).includes(text("A", 2).doc)]).toEqual([text("A").doc, true]);
+  });
+  it("with no other map in the autosave, a new map that nobody edited goes there when the page closes at once", async () => {
+    const b = browser(), one = b.tab();
+    one.show("pasted", text("A"));
+    expect(one.keeper.onItsWay()).toBe(true); one.save(text("A")); one.close();
+    const next = b.tab(); await settle(); expect(next.goOn()).toBe(text("A").doc);
   });
   it("an edit made here just before the list opens is still kept, as a map of its own", async () => {
     const { b, one } = await shared();
@@ -668,13 +690,14 @@ describe("the open map was changed in another tab", () => {
     expect((await b.docs()).sort()).toEqual([text("A", 2).doc, text("A", 7).doc]);
     expect((await b.k.list()).every((m) => !m.untouched)).toBe(true);
   });
-  it("an edit the store refused is listed beside the other tab's text, each under its own id", async () => {
-    const { b, one } = await shared();
-    b.s.refuse = "QuotaExceededError"; one.edit(text("A", 7)); await settle();
-    b.s.refuse = null;
-    const list = await one.keeper.list();
-    expect(new Set(list.map((m) => m.id)).size).toBe(2);
-    expect((await Promise.all(list.map((m) => one.keeper.read(m.id)))).map((m) => m!.doc).sort()).toEqual([text("A", 2).doc, text("A", 7).doc]);
+  it("the map was opened here and not edited, so nothing is saved before another one replaces it: the store then gets the text on screen", async () => {
+    for (const looked of [true, false]) {
+      const { b, one, two } = await shared(); one.close();
+      const third = b.tab(); await settle(); third.goOn(); two.edit(text("A", 5)); await settle(); two.close();
+      if (looked) await third.keeper.list();
+      third.show("sample", text("B")); await settle();
+      expect((await b.docs()).sort()).toEqual([text("A", 2).doc, text("A", 5).doc]);
+    }
   });
 });
 

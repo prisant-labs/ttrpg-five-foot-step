@@ -97,7 +97,7 @@ const IO: IOSelf = (() => {
     }, "image/png");
   }
   /** Write any edit still waiting on the autosave timer now, so the next map to arrive cannot take its place. Writes nothing when there are no unsaved edits, unless force is true: a clean map (just created, loaded or opened) was never written, so a caller about to replace it forces the write to keep it. False when a write was tried and failed. */
-  function flushAutosave(force?: boolean): boolean { stopTimer(); return dirty || force || Keeper.onlyHere() ? autosave() : true; }
+  function flushAutosave(force?: boolean): boolean { stopTimer(); return dirty || force ? autosave() : true; }
   function stopTimer() { clearTimeout(timer!); timer = null; unsavedSince = null; }
   /** Save soon. More edits put it off, but not for ever. */
   function saveSoon() {
@@ -323,9 +323,9 @@ const IO: IOSelf = (() => {
     try { kept = await Keeper.read(id); } catch (e) { UI.toast("This browser could not read that map just now. Try again, or reload the page.", "error"); return; }
     if (wanted && !wanted()) return;
     if (!kept) { UI.toast(GONE, "error"); return; }
-    const from = kept, name = "“" + from.name + "”", newer = Keeper.wentOn(id);
+    const from = kept, name = "“" + from.name + "”";
     try { migrate(JSON.parse(from.doc)); } catch (e) { UI.toast("Could not open " + name + ". " + (e instanceof SyntaxError ? "It is damaged." : (e as Error).message) + " It stays in the list.", "error"); return; }
-    const go = () => { UI.closeModal(); if (loadText(from.doc, name, from) && newer) autosave(); }; // Continue leads to the newer text, and not to the one it replaces
+    const go = () => { UI.closeModal(); loadText(from.doc, name, from); };
     if (replaceAnyway) go(); else whenSafe(go, () => UI.askToReplace("The map " + name, "Open anyway", go), false, wanted);
   }
   /** Open a file the platform gave: a picked, dropped or held file. A file that cannot be read gets the notice the editor always showed. */
