@@ -10,7 +10,7 @@ import type { KeptMap, KeptMapInfo, KeptMaps, SyncSlot } from "../platform/types
    given to another map only once the map in it is safely recorded.
 
    This file holds the rules and touches no page element. io.ts writes the
-   slot and shows the notices, and earlier-dialog.ts draws the list.
+   slot and shows the notices, and home-dialog.ts draws the list.
 
    Words used here:
      track   one map as this tab knows it: its record, the text that is

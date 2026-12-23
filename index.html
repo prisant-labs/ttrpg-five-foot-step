@@ -497,22 +497,47 @@ kbd { font: 10px/1 var(--font-mono); color: var(--muted); }
 .picker .blank-card strong { padding: 0; flex: none; white-space: nowrap; }
 .picker .blank-card small { padding: 0; min-width: 0; }
 .picker-create { padding: 10px 14px; font-size: 15px; }
-/* Earlier maps: picture cards in a list that scrolls, between a fixed head and foot. The open map is outlined, and its label is brass. */
-.modal.kept { width: min(1080px, 100%); display: flex; flex-direction: column; overflow: hidden; }
-.kept-head p { max-width: 78ch; }
-.kept-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); grid-auto-rows: max-content; gap: 12px; align-content: start; min-height: 0; overflow-y: auto; padding: 2px 8px 2px 2px; scrollbar-width: thin; }
-.kept-none { grid-column: 1 / -1; }
-.kept-card { position: relative; background: var(--raised); border: 1px solid var(--line); border-radius: 6px; overflow: hidden; display: grid; grid-template-rows: 1fr auto; }
-.kept-card:hover { border-color: var(--muted); }
+/* Home: the DM's maps as picture cards on the left, the sample maps beside them on the right, each a list that scrolls, between a fixed head and foot.
+   The open map is outlined, and its label is brass. With no maps, or on a narrow window, the two lists are one page under each other. */
+.modal.home { width: min(1480px, 100%); height: min(1120px, 100%); display: grid; grid-template-rows: auto minmax(0, 1fr) auto; overflow: hidden; }
+.home-row { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px 12px; }
+.home-acts { display: flex; gap: 8px; margin-bottom: 10px; }
+.home-body { display: grid; grid-template-columns: minmax(0, 1fr) clamp(300px, 26vw, 380px); gap: 20px; min-height: 0; border-top: 1px solid var(--line); padding-top: 14px; }
+.home-body section { position: relative; display: flex; flex-direction: column; min-height: 0; min-width: 0; }
+.home-body section + section { border-left: 1px solid var(--line); padding-left: 20px; }
+.home-body p { max-width: none; }
+.home-body p.warn { color: var(--brass); }
+.kept-grid, .home-samples { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); grid-auto-rows: max-content; gap: 12px; align-content: start; min-height: 0; overflow-y: auto; padding: 2px 8px 2px 2px; scrollbar-width: thin; }
+.home-samples { grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); }
+.kept-card, .sample-card { position: relative; background: var(--raised); border: 1px solid var(--line); border-radius: 6px; overflow: hidden; display: grid; grid-template-rows: 1fr auto; }
+.kept-card:hover, .sample-card:hover { border-color: var(--muted); }
 .kept-card.on { border-color: var(--brass); box-shadow: 0 0 0 1px var(--brass); }
 .kept-open { display: grid; gap: 3px; align-content: start; background: none; border: 0; padding: 0; text-align: left; min-width: 0; }
 .kept-open:focus-visible { outline-offset: -3px; }
 .kept-open canvas { width: 100%; height: auto; aspect-ratio: 440 / 248; display: block; background: #151b1e; border-bottom: 1px solid var(--line); }
-.kept-open strong { font: 600 16px/1.2 var(--font-display); padding: 5px 10px 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.kept-open small, .kept-setting { color: var(--muted); font-size: 12.5px; line-height: 1.3; padding: 0 10px; text-wrap: pretty; }
+.kept-open strong { font: 600 16px/1.2 var(--font-display); padding: 5px 10px 0; overflow: hidden; text-overflow: ellipsis; }
+.kept-card strong { white-space: nowrap; }
+.kept-open small, .kept-setting { color: var(--muted); font-size: 12.5px; line-height: 1.3; padding: 0 10px; }
+.sample-card .kept-open { padding-bottom: 9px; }
+.sample-card strong { font-size: 14.5px; }
 .kept-card > .btn, .kept-now { justify-self: start; margin: 7px 10px 10px; font-size: 12px; line-height: 1.4; }
 .kept-now { color: var(--brass); font-weight: 600; padding: 4px 0; }
 .modal .kept-remove { padding: 3px 9px; background: none; }
+.home.empty .home-jump, .home.empty .kept-grid { display: none; }
+/* Sample maps: on a wide window the samples are in view, so this button shows only when Tab reaches it. It saves tabbing through every map. */
+.modal .home-jump { position: absolute; right: 8px; top: -6px; }
+.home-jump:not(:focus) { opacity: 0; pointer-events: none; }
+.home.empty .home-body { display: block; overflow-y: auto; }
+.home.empty section + section { border: 0; padding: 8px 0 0; }
+.home.empty .home-samples { grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); }
+/* Where two sample cards do not fit side by side beside the maps, each one is a row: its picture, then its name. */
+@media (max-width: 1400px), (orientation: portrait) {
+  .home:not(.empty) .home-samples { grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 8px; }
+  .home:not(.empty) .sample-card .kept-open { grid-template-columns: 96px minmax(0, 1fr); align-content: stretch; padding: 0; min-height: 58px; }
+  .home:not(.empty) .sample-card canvas { grid-row: 1 / 3; align-self: stretch; object-fit: cover; border: 0; }
+  .home:not(.empty) .sample-card strong { align-self: end; }
+  .home:not(.empty) .sample-card small { padding-bottom: 5px; }
+}
 .picker-other { display: grid; gap: 8px; margin-top: auto; padding-top: 12px; border-top: 1px solid var(--line); }
 /* The two ways back share the first line, so both stay in view on a short window. */
 .picker-pair { display: flex; gap: 8px; }
@@ -528,7 +553,16 @@ kbd { font: 10px/1 var(--font-mono); color: var(--muted); }
   .picker-index { position: sticky; top: -20px; z-index: 2; background: var(--panel); padding-top: 8px; }
   .picker-settings { overflow: visible; padding-right: 0; }
   .picker-side { border-left: 0; padding-left: 0; overflow: visible; }
+  .modal.home { padding: 14px; }
+  .home .home-body { display: block; overflow-y: auto; }
+  .home .home-body section + section { border: 0; padding: 12px 0 0; }
+  .modal .home-row .home-jump { position: static; opacity: 1; pointer-events: auto; margin-bottom: 6px; }
+  .kept-grid { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+  .kept-grid, .home-samples { overflow: visible; }
+  .kept-grid:empty { min-height: 100vh; } /* until the maps are here, the samples wait below the window, so they do not move under a finger */
+  .kept-card strong { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; font-size: 14.5px; }
 }
+@media (max-width: 480px) { .modal h1 { font-size: 21px; overflow-wrap: anywhere; } }
 .keys { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 2px 24px; margin: 0; }
 .keys div { display: flex; justify-content: space-between; gap: 12px; padding: 4px 0; border-bottom: 1px solid var(--line); }
 .keys dt { color: var(--text); text-wrap: pretty; } .keys dd { margin: 0; font-family: var(--font-mono); font-size: 12px; color: var(--brass); white-space: nowrap; }
@@ -736,7 +770,7 @@ kbd { font: 10px/1 var(--font-mono); color: var(--muted); }
 <div id="fileMenu" class="menu" role="menu" aria-label="File" hidden>
   <button id="btnNew" class="mi" type="button" role="menuitem" title="Start a new map from a setting. It replaces the map you have open.">Pick a setting…<small>new map</small></button>
   <button id="btnLoad" class="mi" type="button" role="menuitem" title="Open a saved .battlemap.json file">Open…<small>Ctrl+O</small></button>
-  <button id="btnEarlier" class="mi" type="button" role="menuitem" title="The maps you worked on before, as pictures" hidden>Earlier maps…</button>
+  <button id="btnHome" class="mi" type="button" role="menuitem" title="Your maps as pictures, with New map and the sample maps">Home…</button>
   <hr>
   <button id="btnExport" class="mi" type="button" role="menuitem" title="Export the level you are looking at as a PNG image">Picture of this level (PNG)…</button>
   <button id="btnExportPlayer" class="mi" type="button" role="menuitem" title="Export a PNG without secret doors, hidden traps, DM markers, labels, notes or creatures">Player copy (PNG)…</button>

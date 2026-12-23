@@ -7,8 +7,9 @@ All notable changes to this project are recorded here. The format follows [Keep 
 ### Added
 
 - **Print at one inch a square.** File, then Print at one inch a square, prints the level you are looking at true to size for miniatures. A large level splits over Letter or A4 pages that overlap and are labelled A1, A2, B1, so you can tape them into one battle map. A preview shows the pages first. You can leave out empty pages, make a Player copy without secrets, or save the pages as PNG files. In the print window, choose 100 percent or "actual size" (#33).
-- **Earlier maps.** The browser now keeps every map you work on, not only the last one. Choose **File**, then **Earlier maps…**, or **Earlier maps…** when you pick a setting. You see a picture of each map, its name, its setting and when you last changed it. Click one to open it. The map you had open is kept too.
-- **Remove** on a map in that list deletes it from the browser, after a question. The editor never removes a map you have edited unless you ask. Of the maps you started, pasted or opened from a link and never edited, it keeps the newest 10.
+- **Home.** Choose **File**, then **Home…**, to see all your maps as pictures, newest first, with their settings and when you last changed them. **New map**, **Open a file** and pictures of the sample maps are beside them. Click a picture to open that map.
+- **Your maps are kept.** The browser now keeps every map you work on, not only the last one, and Home shows them. The map you had open is kept too. **Earlier maps…**, when you pick a setting, also opens Home.
+- **Remove** on a map in Home deletes it from the browser, after a question. The editor never removes a map you have edited unless you ask. Of the maps you started, pasted or opened from a link and never edited, it keeps the newest 10.
 - Two browser tabs no longer write over each other's maps. If you change the same map in two tabs, you get both versions in the list.
 - **Zoom buttons.** Zoom out, Fit and Zoom in now sit at the lower right of the map. They do what the -, 0 and + keys do.
 - **Creatures you named.** A new choice beside Creatures, in the picture export, the print window and the standee window: **Show a number** (the default) or **Show nothing**. It is for a creature whose label you wrote yourself, and the browser remembers it (#175).
@@ -38,6 +39,7 @@ All notable changes to this project are recorded here. The format follows [Keep 
 - A few notes in the shortcut list and the Style list no longer end in a line of one word.
 - The brush sizes now read 5 ft, 10 ft and 15 ft. Before, they read as areas, which was wrong: a 5-foot square is 25 square feet.
 - The coloured stripes down the left of the setting groups and pop-up messages are gone. A small coloured dot shows the group or the kind of message.
+- A double click in Home does one thing. If the first click brings up a question about losing a map, the second cannot answer it by accident. If the first opens a map, the second does not draw on it.
 - Starting a second map no longer loses the first. Before, the browser had room for one map: after you started a new map and made one change to it, the earlier map was gone.
 - If the browser cannot keep your map, because its storage is full or blocked, a banner says so and what to do. The editor then asks before it opens another map, as it already did when autosave stopped. When storage works, no new question appears.
 - The questions about a pasted map and a share link, and the note where you pick a setting, now say that your open map stays in the browser only when it does.
@@ -46,6 +48,7 @@ All notable changes to this project are recorded here. The format follows [Keep 
 ### For developers
 
 - `Platform` has two new members: `keptMaps` (IndexedDB database `gridwalk-kept-maps` on the web, memory in the desktop stub) and `autosaveMark` (`gridwalk.autosave.kept.v1`, the note that ties the autosave to its kept copy). The rules are in `src/editor/earlier-maps.ts`, which uses no page elements. Saved maps keep schema version 2, and there is no new dependency. The new browser script is `e2e/editor-earlier-maps.cjs`.
+- Home is `src/editor/home-dialog.ts`. It replaces no map itself: `ui.ts` hands it every way to open one, and each goes through `IO.whenSafe()`. A sample map now opens through one function, `openSample` in `ui.ts`, for Home and the picker. The new browser script is `e2e/editor-home.cjs`. The size limit of `index.html` went up.
 - What a Player copy and the standees show for a creature comes from one function, `publicNumbers` in `src/core/model.ts`. The choice is the browser preference `gridwalk.namedCreatures`. The new browser script is `e2e/editor-handouts.cjs` (#175).
 - Speed readings are the browser preference `gridwalk.readings`, which the editor and the Bird's-eye page both read through `src/platform/`. The new browser script is `e2e/editor-small-repairs.cjs`.
 - Every pull request now has a licence check (`scripts/check-licences.mjs`, the third job in `.github/workflows/security.yml`). It fails when an installed package has a licence other than MIT, ISC, BSD or Apache-2.0. The owner approved two more licences for build tools only: MPL-2.0 for `lightningcss` and BlueOak-1.0.0 for `graceful-fs`. Neither tool is in the published editor. The approval covers later versions while the licence stays the same (#231).
