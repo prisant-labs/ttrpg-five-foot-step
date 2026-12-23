@@ -12,7 +12,7 @@ import { P, W, H, anims, animOpen, animP, applyLight, fade, leafNear, leafPx, lv
 import { PAPER_SPRITES, SPRITES, pg } from "./sprites";
 
 /** The options a texture generator reads. GEN_OF and FLOOR_OF hold them as literals, and each generator reads the few it knows. */
-interface GenOpts { rows?: number; cols?: number; offset?: number; band?: number; moss?: number; h?: number; beams?: number; n?: number; s?: number; d?: string; peb?: number; pr?: number; gn?: number; bed?: number; soil?: number; inlay?: string; rough?: number }
+interface GenOpts { rows?: number; cols?: number; offset?: number; band?: number; moss?: number; h?: number; beams?: number; n?: number; s?: number; d?: string; peb?: number; pr?: number; gn?: number; bed?: number; soil?: number; inlay?: string; rough?: number; crack?: number }
 /** One generator of GEN: colours a and b, the texture's seeded stream r, options o, the detail stream h, and sf for a ceiling. */
 type GenFn = (c: Ctx, a: string, b: string, r: Rand, o: GenOpts, h?: Rand | null, sf?: boolean) => void;
 /** One ground kind of HI_NOISE: the High-only detail of GEN.noise. */
@@ -241,6 +241,8 @@ const Raycaster: RaycasterSelf = (() => {
       hiGrit(c, h, 0, 0, T, T, 36, 0.09, 0.05);
     },
   };
+  // The versions of the timber wall's plaster crack (GenOpts.crack): down the left panel, none, low on the right panel, and high on the right panel.
+  const CRACKS: ([number, number, number, number, number] | null)[] = [[8, 14, 8, 3, 12], null, [38, 6, 30, 2, 9], [48, 8, 8, 2, 8]];
   type GenName = "paper" | "blocks" | "hall" | "vaulted" | "fungal" | "spores" | "flowstone" | "stalactites" | "planks" | "timber" | "noise" | "cobble" | "trunks" | "strata" | "water";
   const GEN: Record<GenName, GenFn> = {
     paper(c, a, b, r, o, h) {
@@ -446,9 +448,12 @@ const Raycaster: RaycasterSelf = (() => {
         }
         for (const [x, y] of [[2.5, 2.5], [T - 2.5, 2.5], [2.5, T - 3], [T - 2.5, T - 3], [32, 2.5], [32, T - 3], [6.9, 53.8], [27.1, 10.2], [57.1, 53.8], [36.9, 10.2]]) hiRivet(c, x, y);
         for (let i = 0; i < 16; i++) { c.fillStyle = h() < 0.6 ? "rgba(0,0,0,.07)" : "rgba(255,255,255,.06)"; c.fillRect(q2(5 + h() * 22), q2(5 + h() * 52), 0.5 + ((h() * 2) | 0) * 0.5, 0.5); }
-        let cx = q2(8 + h() * 14), cy = 8; c.strokeStyle = "rgba(0,0,0,.14)"; c.lineWidth = 0.5; c.beginPath(); c.moveTo(cx, cy);
-        for (let i = 0; i < 3; i++) { cx += (h() - 0.5) * 4; cy += 12; c.lineTo(cx, cy); }
-        c.stroke();
+        const ck = CRACKS[o.crack || 0]; // where the crack starts, how far that may move, and its steps
+        if (ck) {
+          let cx = q2(ck[0] + h() * ck[1]), cy = ck[2]; c.strokeStyle = "rgba(0,0,0,.14)"; c.lineWidth = 0.5; c.beginPath(); c.moveTo(cx, cy);
+          for (let i = 0; i < ck[3]; i++) { cx += (h() - 0.5) * 4; cy += ck[4]; c.lineTo(cx, cy); }
+          c.stroke();
+        }
         c.restore();
       }
     },
@@ -571,9 +576,9 @@ const Raycaster: RaycasterSelf = (() => {
     },
   };
   const glowOf = (spec: string, seed: number): GlowFn | null => { if (!GLOW[spec]) return null; const r = prng(seed + 101); return (c) => GLOW[spec](c, r); };
-  function genTex(spec: string, colors: string[], seed: number, soft?: boolean): TexFn { // soft: a ceiling, which takes the High-only detail in a broad, faint form (#45 part 2)
+  function genTex(spec: string, colors: string[], seed: number, soft?: boolean, crack?: number): TexFn { // soft: a ceiling, which takes the High-only detail in a broad, faint form (#45 part 2)
     const [kind, o] = GEN_OF[spec] || ["noise", {}], r = prng(seed);
-    return (c, h) => GEN[kind](c, colors[0], colors[1], r, o, h, soft);
+    return (c, h) => GEN[kind](c, colors[0], colors[1], r, crack ? { ...o, crack } : o, h, soft);
   }
   /** RIPPLE_N frames of a water texture: frame 0 is the texture itself, the others shift its rows and columns by a wave that moves from frame to frame. The shifts wrap,
       so the tile still joins its neighbours, and they are whole texels, so no per-pixel trigonometry happens while drawing. */
@@ -774,6 +779,8 @@ const Raycaster: RaycasterSelf = (() => {
         c.restore();
       }
     }, 8, 45);
+    // High: every wall cell shares one texture, so a crack in the plaster showed again on every cell (#180). A timber wall gets a version for each entry of CRACKS, alike but for the crack.
+    if (size > T && t3.wall.gen === "timber_frame") s.cracks = CRACKS.map((_, i) => (i ? add(genTex(t3.wall.gen, t3.wall.colors, 11, false, i), 14, 1, wallGlow) : s!.edge[E_WALL]));
     texSets.set(key, s);
     return s;
   }
@@ -822,6 +829,9 @@ const Raycaster: RaycasterSelf = (() => {
       return prepareAt(L, T, LR);
     }
   }
+  // The floor textures with a flat object stamped on them, from the last level prepared, by square and object. Opening a door prepares the level again, and stamping six
+  // ripple frames for each flat object on water every time would make the walk stutter. under is the floor it was stamped on: another floor or size is stamped afresh.
+  let decalCache = new Map<string, { under: Tex; frames: Tex[] }>();
   /** Build a level with textures of TS pixels and LR light samples per square in each direction. */
   function prepareAt(L: Level, TS: number, LR: number): Prepared {
     const setting = getSetting(map.settingId), w = L.width, h = L.height, ts = textureSet(setting, TS);
@@ -841,7 +851,7 @@ const Raycaster: RaycasterSelf = (() => {
       if (!isFloor(x - 1, y) && !v.eW[y * (w + 1) + x]) v.eW[y * (w + 1) + x] = E_WALL;
       if (!isFloor(x + 1, y) && !v.eW[y * (w + 1) + x + 1]) v.eW[y * (w + 1) + x + 1] = E_WALL;
     }
-    const dc = document.createElement("canvas"); dc.width = dc.height = TS; const dctx = dc.getContext("2d", { willReadFrequently: true })!; // a canvas just made always has a 2d context
+    const decals: typeof decalCache = new Map(), dc = document.createElement("canvas"); dc.width = dc.height = TS; const dctx = dc.getContext("2d", { willReadFrequently: true })!; // a canvas just made always has a 2d context
     for (const o of L.objects) {
       const en = CATALOG_BY_ID[o.typeId], [ew, eh] = effSize(o), kind = en ? en.sprite3d.kind : "billboard";
       for (let y = o.y; y < o.y + eh; y++) for (let x = o.x; x < o.x + ew; x++) {
@@ -851,10 +861,17 @@ const Raycaster: RaycasterSelf = (() => {
         if (en && en.connector) v.conn.set(i, o);
         if (en && en.category === "hazard") v.hazard.set(i, o);
         if (kind === "floor") { // stamp the 2D icon onto this cell's floor texture
-          const base = new ImageData(new Uint8ClampedArray(v.tex[v.floor[i]].buffer.slice(0)), TS, TS);
-          dctx.setTransform(1, 0, 0, 1, 0, 0); dctx.putImageData(base, 0, 0); dctx.setTransform(TS, 0, 0, TS, -x * TS, -y * TS); // one map cell fills the TS x TS texture
-          Render2D.stamp(dctx, o);
-          v.tex.push(new Uint32Array(dctx.getImageData(0, 0, TS, TS).data.buffer.slice(0))); v.floor[i] = v.tex.length - 1;
+          const stamped = (under: Tex): Tex => {
+            const base = new ImageData(new Uint8ClampedArray(under.buffer.slice(0)), TS, TS);
+            dctx.setTransform(1, 0, 0, 1, 0, 0); dctx.putImageData(base, 0, 0); dctx.setTransform(TS, 0, 0, TS, -x * TS, -y * TS); // one map cell fills the TS x TS texture
+            Render2D.stamp(dctx, o);
+            return new Uint32Array(dctx.getImageData(0, 0, TS, TS).data.buffer.slice(0));
+          };
+          const ui = v.floor[i], under = v.tex[ui], wet = TS > T ? v.rip.find((r) => r.idx === ui) : undefined, key = x + "," + y + JSON.stringify(o), old = decalCache.get(key);
+          const frames = old && old.under === under && old.frames.length === (wet ? RIPPLE_N : 1) ? old.frames : (wet ? wet.frames : [under]).map(stamped);
+          decals.set(key, { under, frames });
+          v.floor[i] = v.tex.push(frames[0]) - 1;
+          if (wet) v.rip.push({ idx: v.floor[i], frames }); // High: the water goes on moving beneath a flat object (#180). At Normal it holds still there, as it always has
         }
       }
       if (kind === "billboard") {
@@ -880,8 +897,10 @@ const Raycaster: RaycasterSelf = (() => {
         if (fi && fi.length) v.flick.push({ amount: amt, phase: Math.imul(o.x + 1, 73856093) ^ Math.imul(o.y + 1, 19349663), idx: Int32Array.from(fi), val: Float32Array.from(fv!) });
       }
     }
+    decalCache = decals;
     if (TS > T) { // High: smaller copies of what this level draws, for far walls and floors (farStep). A texture it does not draw keeps its place in the list
-      const used = new Set<number>([ts.ceil, ...ts.edge.filter((i) => i != null), ...v.floor]);
+      const used = new Set<number>([ts.ceil, ...ts.edge.filter((i) => i != null), ...(ts.cracks || []), ...v.floor]);
+      v.rip = v.rip.filter((r) => used.has(r.idx)); // a floor wholly under flat objects, or a decal under another, is not drawn
       v.small = [0, 1, 2].map((q) => v.tex.map((t, i) => (used.has(i) ? shrink(t)[q] : t)));
       v.ripSmall = [0, 1, 2].map((q) => v.rip!.map((r) => r.frames.map((f) => shrink(f)[q])));
     }

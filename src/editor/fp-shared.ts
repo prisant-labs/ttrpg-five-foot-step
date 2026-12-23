@@ -11,7 +11,7 @@ type TexFn = (c: Ctx, h?: Rand | null) => void;
 /** The names of K, the sprite colours. The literal lacks the last four, which Object.assign adds right after it. */
 type KName = "wood" | "woodD" | "woodL" | "stone" | "stoneD" | "iron" | "ironL" | "gold" | "red" | "cloth" | "green" | "greenD" | "fire" | "fireL" | "sand" | "clay" | "hay" | "dark";
 /** The textures of one setting at one pixel size (textureSet). edge is indexed by edge code, floor by terrain id. */
-interface TexSet { list: Tex[]; edge: number[]; floor: Record<string, number>; sky: string[] | null; ceil: number; ripple: Map<number, Tex[]> }
+interface TexSet { list: Tex[]; edge: number[]; floor: Record<string, number>; sky: string[] | null; ceil: number; ripple: Map<number, Tex[]>; /** High only: the versions of a timber wall, which differ in their plaster crack alone. A wall cell takes one by its place on the map (crackAt). */ cracks?: number[] }
 /** A standing figure in the level being drawn. sx and d are set for each frame before the sprite is drawn. */
 interface Sprite { x: number; y: number; tex: Tex; w: number; h: number; lift: number; bright: boolean; d: number; sx?: number }
 /** A flickering light's own samples of the light grid: which samples, how much each adds, and the swing. */
@@ -50,7 +50,9 @@ interface LeafSeg { ax: number; ay: number; bx: number; by: number; u0: number; 
   // At High a texture has more texels than a far wall or floor has pixels, and picking one texel per pixel then makes it sparkle as the player moves. farStep() says which
   // smaller copy to draw from (0 the texture itself, 1 half size, 2 quarter size) for r, the texels that one pixel covers.
   const farStep = (r: number) => (r < FAR[0] ? 0 : r < FAR[1] ? 1 : 2), FAR = [1.3, 2.6];
+  // Which version of a timber wall a cell takes: along is its place along the wall, across the wall's own line. No version stands beside itself.
+  const CRACK_ROW = [0, 1, 2, 1, 3, 1, 0, 3, 1, 2, 1, 0, 1, 3, 2, 1], crackAt = (along: number, across: number) => CRACK_ROW[(along + 5 * across) & 15];
   const mixc = (a: string, b: string, t: number) => Render2D.mix(a, b, t);
 
 export type { Ctx, KName, Prepared, Rand, Tex, TexFn, TexSet, Anim, LeafSeg };
-export { BLOCKS, DOOR_MS, E_ARCH, E_BARRED, E_CURTAIN, E_DOUBLE, E_IRON, E_LOCKED, E_OPEN, E_PORT, E_SECRET, E_SLIT, E_STAINED, E_WALL, E_WINDOW, E_WOOD, EYE, FADE, FIRE, FLICKER, FOV, IS_DOOR, OPAQUE, PULL, RADIUS, RES, RIPPLE_IDS, RIPPLE_MS, RIPPLE_N, SWING, T, WALL_H, farStep, mixc };
+export { BLOCKS, DOOR_MS, E_ARCH, E_BARRED, E_CURTAIN, E_DOUBLE, E_IRON, E_LOCKED, E_OPEN, E_PORT, E_SECRET, E_SLIT, E_STAINED, E_WALL, E_WINDOW, E_WOOD, EYE, FADE, FIRE, FLICKER, FOV, IS_DOOR, OPAQUE, PULL, RADIUS, RES, RIPPLE_IDS, RIPPLE_MS, RIPPLE_N, SWING, T, WALL_H, crackAt, farStep, mixc };

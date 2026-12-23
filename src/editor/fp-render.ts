@@ -1,6 +1,6 @@
 import { clamp, flicker } from "../core/model";
 import { Render2D } from "./render2d";
-import { DOOR_MS, EYE, E_DOUBLE, E_OPEN, E_PORT, FADE, FOV, OPAQUE, PULL, RIPPLE_MS, RIPPLE_N, SWING, WALL_H, farStep } from "./fp-shared";
+import { DOOR_MS, EYE, E_DOUBLE, E_OPEN, E_PORT, E_WALL, FADE, FOV, OPAQUE, PULL, RIPPLE_MS, RIPPLE_N, SWING, WALL_H, crackAt, farStep } from "./fp-shared";
 import type { Anim, Ctx, LeafSeg, Prepared } from "./fp-shared";
 
 let reduceMotion = false, tNow = 0; // tNow: the time of the current frame in ms (the rAF timestamp); flicker and door animation both read it
@@ -92,7 +92,7 @@ function render() {
     }
   }
   // walls: one ray per column; see-through edges are remembered and drawn back to front
-  const hitT = [0, 0, 0, 0, 0], hitU = [0, 0, 0, 0, 0], hitC = [0, 0, 0, 0, 0], hitS = [0, 0, 0, 0, 0], hitV = [0, 0, 0, 0, 0];
+  const hitT = [0, 0, 0, 0, 0], hitU = [0, 0, 0, 0, 0], hitC = [0, 0, 0, 0, 0], hitS = [0, 0, 0, 0, 0], hitV = [0, 0, 0, 0, 0], hitE = [0, 0, 0, 0, 0], cracks = lv!.set.cracks;
   for (let x = 0; x < W; x++) {
     const camX = (x + 0.5 - W / 2) / focal, rdx = dirX + rgtX * camX, rdy = dirY + rgtY * camX;
     let cx = Math.floor(P.x), cy = Math.floor(P.y), n = 0;
@@ -103,12 +103,13 @@ function render() {
       if (tX < tY) { t = tX; side = 0; ei = cy * (w + 1) + (stX > 0 ? cx + 1 : cx); code = eW[ei]; u = P.y + t * rdy; cx += stX; tX += dX; } else { t = tY; side = 1; ei = (stY > 0 ? cy + 1 : cy) * w + cx; code = eN[ei]; u = P.x + t * rdx; cy += stY; tY += dY; }
       let hu = u - Math.floor(u);
       if (nAnim) { const a = (side ? animN : animW).get(ei); if (a) { code = animHit(a, hu); hu = aU; av = aV; } } // an animating door overrides what the edge says
-      if (code && code !== E_OPEN && code !== 9) { if (n < 5) { hitT[n] = t; hitU[n] = hu; hitV[n] = av; hitC[n] = code; hitS[n] = side; n++; } if (OPAQUE[code] || n >= 5) break; }
+      if (code && code !== E_OPEN && code !== 9) { if (n < 5) { hitT[n] = t; hitU[n] = hu; hitV[n] = av; hitC[n] = code; hitS[n] = side; hitE[n] = ei; n++; } if (OPAQUE[code] || n >= 5) break; }
       if (cx < 0 || cy < 0 || cx >= w || cy >= h) break;
     }
     for (let k = n - 1; k >= 0; k--) {
       const t = Math.max(0.02, hitT[k]), code = hitC[k], q = small ? Math.min(farStep(TS * t / focal), OPAQUE[code] ? 2 : 1) : 0, S = TS >> q; // a see-through edge stops at half size, where its bars still fall on whole texels
-      const tx = (small ? small[q] : tex)[lv!.set.edge[code]], u = (hitU[k] * S) | 0;
+      let ti = lv!.set.edge[code]; if (cracks && code === E_WALL) { const r = hitS[k] ? w : w + 1, a = hitE[k] % r, b = (hitE[k] / r) | 0; ti = cracks[hitS[k] ? crackAt(a, b) : crackAt(b, a)]; } // edges are numbered r to a row
+      const tx = (small ? small[q] : tex)[ti], u = (hitU[k] * S) | 0;
       const top = horizon - (WALL_H - EYE) * focal / t, bot = horizon + EYE * focal / t, y0 = Math.max(0, Math.ceil(top)), y1 = Math.min(H - 1, Math.floor(bot));
       const lx = P.x + rdx * (t - 0.04), ly = P.y + rdy * (t - 0.04);
       let m = amb + 0.75 / (1 + t * t * 0.22) + (lx >= 0 && ly >= 0 && lx < w && ly < h ? light[((ly * LR) | 0) * lw + ((lx * LR) | 0)] : 0);
