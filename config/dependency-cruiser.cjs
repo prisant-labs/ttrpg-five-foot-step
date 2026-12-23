@@ -76,6 +76,14 @@ module.exports = {
       to: { pathNot: "^src/town/core/" },
     },
     {
+      // The battle map of a building (src/town/interiors/) is made of the battle map core's own floors and objects, so this one folder of the town reads that core:
+      // its model and its types, and not the generators, which would come into the town page with it. Otherwise it is as headless as the town core.
+      name: "town-interiors-is-headless",
+      severity: "error",
+      from: { path: "^src/town/interiors/" },
+      to: { pathNot: "^src/(town/(core|interiors)/|core/(model|types)\\.ts$)" },
+    },
+    {
       // The town's drawing code (src/town/draw/) turns a town into a picture. It uses the browser's canvas, so it is not headless, but it knows nothing of
       // the interface that is around it, of the battle map editor or of a library. Allowlist form: its own folder and the town core, and nothing else.
       name: "town-draw-imports-town-core-only",

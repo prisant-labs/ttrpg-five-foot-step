@@ -1,0 +1,135 @@
+// The battle map of a building (src/town/interiors/): over many sizes, ids and doors it must be a map that the battle map editor opens unchanged, that a
+// party can walk from the door to the highest floor, and that has the outline, the floors and the door of the building in the town.
+import { createHash } from "node:crypto";
+import { describe, expect, it } from "vitest";
+import { CATALOG_BY_ID, COUNTERPART, canonical, effSize, migrate } from "../../src/core/model";
+import type { Edge, GridMap, Level, MapObject } from "../../src/core/types";
+import { BUILDINGS } from "../../src/town/core";
+import type { BuildingKind, DoorSide } from "../../src/town/core";
+import { stream } from "../../src/town/core/geometry";
+import { AROUND, FRONT, buildingMap, floorsOf, footprint } from "../../src/town/interiors";
+import type { Inside } from "../../src/town/interiors";
+
+const kinds = Object.keys(BUILDINGS) as BuildingKind[], DOORS: DoorSide[] = ["s", "e", "n", "w"], CLOCKWISE: DoorSide[] = ["s", "w", "n", "e"];
+const plain = (kind: BuildingKind, more: Partial<Inside> = {}): Inside => ({ kind, id: kind + "-1", length: BUILDINGS[kind].length, depth: BUILDINGS[kind].depth, storeys: BUILDINGS[kind].storeys, door: "s", angle: 0, ...more });
+/** Things that lie flat under others, or hang above them. */
+const FLAT = ["rug", "round_rug", "chandelier"];
+const at = (L: Level, x: number, y: number) => (x < 0 || y < 0 || x >= L.width || y >= L.height ? null : L.cells[y][x]);
+const covers = (o: MapObject) => { const [w, h] = effSize(o), out: [number, number][] = []; for (let y = o.y; y < o.y + h; y++) for (let x = o.x; x < o.x + w; x++) out.push([x, y]); return out; };
+const lines = (L: Level) => new Map(L.edges.map((e) => [`${e.x},${e.y},${e.side}`, e]));
+const between = (x: number, y: number, dx: number, dy: number) => (dx ? `${dx > 0 ? x + 1 : x},${y},w` : `${x},${dy > 0 ? y + 1 : y},n`);
+const STEPS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+
+/** Every square that a person can come to from the player start: through doors that are not locked, round what blocks the way, and by stairs. */
+function reached(map: GridMap): Set<string> {
+  const edges = map.levels.map(lines), solid = map.levels.map((L) => new Set(L.objects.filter((o) => CATALOG_BY_ID[o.typeId].blocksMovement).flatMap(covers).map(String)));
+  const start = map.levels[0].objects.filter((o) => o.typeId === "player_start"); expect(start.length).toBe(1);
+  const seen = new Set<string>(), todo: [number, number, number][] = [[0, start[0].x, start[0].y]];
+  for (let p = todo.pop(); p; p = todo.pop()) {
+    const [l, x, y] = p, L = map.levels[l], k = p.join(); if (seen.has(k) || !at(L, x, y) || solid[l].has(`${x},${y}`)) continue;
+    seen.add(k);
+    for (const [dx, dy] of STEPS) { const e = edges[l].get(between(x, y, dx, dy)); if (!e || (e.type === "door" && e.state !== "locked")) todo.push([l, x + dx, y + dy]); }
+    for (const o of L.objects) if (o.props.linkedObjectId && covers(o).some(([a, b]) => a === x && b === y)) { const to = map.levels.findIndex((q) => q.id === o.props.linkedLevelId); for (const [a, b] of covers(map.levels[to].objects.find((q) => q.id === o.props.linkedObjectId)!)) todo.push([to, a, b]); }
+  }
+  return seen;
+}
+const box = (edges: Edge[]) => ({ x0: Math.min(...edges.map((e) => e.x)), y0: Math.min(...edges.map((e) => e.y)), x1: Math.max(...edges.map((e) => (e.side === "n" ? e.x + 1 : e.x))), y1: Math.max(...edges.map((e) => (e.side === "w" ? e.y + 1 : e.y))) });
+
+/** What is wrong with a building's map, in words. */
+function faults(b: Inside, spoil?: (map: GridMap) => void): string[] {
+  const map = buildingMap(b, "The Test House"); spoil?.(map);
+  const text = JSON.stringify(map), out: string[] = [], warnings: string[] = [], say = (s: string) => { if (out.length < 5) out.push(`${JSON.stringify(b)}: ${s}`); };
+  if (JSON.stringify(migrate(JSON.parse(text), warnings)) !== text || JSON.stringify(canonical(map)) !== text) say("migrate or canonical changes it");
+  if (warnings.length) say(warnings[0]);
+  if (map.levels.length !== floorsOf(b)) say("has " + map.levels.length + " floors");
+  const seen = reached(map);
+  map.levels.forEach((L, l) => {
+    const edge = lines(L), solid = new Set(L.objects.filter((o) => CATALOG_BY_ID[o.typeId].blocksMovement).flatMap(covers).map(String)), standing = new Map<string, string>();
+    if (L.elevation !== l || L.width !== map.levels[0].width || L.height !== map.levels[0].height) say("floor " + l + " does not lie over the one below");
+    L.cells.forEach((row, y) => row.forEach((c, x) => { if (c && !solid.has(`${x},${y}`) && !seen.has(`${l},${x},${y}`)) say(`nobody can walk to ${x},${y} on floor ${l}`); }));
+    const stairs = new Set(L.objects.filter((o) => CATALOG_BY_ID[o.typeId].connector).flatMap(covers).map(String));
+    const doorways = new Set(L.edges.filter((e) => e.type === "door").flatMap((e) => [`${e.x},${e.y}`, e.side === "n" ? `${e.x},${e.y - 1}` : `${e.x - 1},${e.y}`]));
+    for (const o of L.objects) {
+      const squares = covers(o), [w, h] = effSize(o);
+      for (const [x, y] of squares) {
+        if (!at(L, x, y)) say(`${o.typeId} is off the floor`);
+        if (FLAT.includes(o.typeId)) continue;
+        if (standing.has(`${x},${y}`)) say(`${o.typeId} stands in ${standing.get(`${x},${y}`)}`);
+        standing.set(`${x},${y}`, o.typeId);
+        if (doorways.has(`${x},${y}`)) say(`${o.typeId} stands in a door`);
+        if ((x > o.x && edge.has(`${x},${y},w`)) || (y > o.y && edge.has(`${x},${y},n`))) say(`${o.typeId} stands in a wall`);
+      }
+      if (FLAT.includes(o.typeId) && squares.some(([x, y]) => stairs.has(`${x},${y}`) && o.typeId !== "chandelier")) say(`${o.typeId} lies on a stair`);
+      if (o.w !== CATALOG_BY_ID[o.typeId].footprint[0] || o.h !== CATALOG_BY_ID[o.typeId].footprint[1] || w * h !== squares.length) say(`${o.typeId} has another size`);
+      if (CATALOG_BY_ID[o.typeId].connector) { const to = map.levels.find((q) => q.id === o.props.linkedLevelId)?.objects.find((q) => q.id === o.props.linkedObjectId); if (!to || to.props.linkedObjectId !== o.id || !([] as string[]).concat(COUNTERPART[o.typeId] as string | string[]).includes(to.typeId) || to.x !== o.x || to.y !== o.y) say(`${o.typeId} leads nowhere`); }
+    }
+  });
+  // the outline
+  const G = map.levels[0], [w, h] = footprint(b), o = box(G.edges), edge = lines(G);
+  if (o.x1 - o.x0 !== w || o.y1 - o.y0 !== h) say(`is ${o.x1 - o.x0} by ${o.y1 - o.y0} squares and not ${w} by ${h}`);
+  const outer: string[] = []; for (let x = o.x0; x < o.x1; x++) outer.push(`${x},${o.y0},n`, `${x},${o.y1},n`); for (let y = o.y0; y < o.y1; y++) outer.push(`${o.x0},${y},w`, `${o.x1},${y},w`);
+  const there = outer.filter((k) => edge.has(k)).length; if (b.kind === "ruin" ? there < outer.length * .6 : there !== outer.length) say(`has ${outer.length - there} gaps in its outer wall`);
+  for (const L of map.levels.slice(1)) L.cells.forEach((row, y) => row.forEach((c, x) => { if (c && (x < o.x0 || y < o.y0 || x >= o.x1 || y >= o.y1)) say("an upper floor hangs over the yard"); }));
+  // the front door: on the side where the town draws it, in the middle, with the wide strip of ground before it
+  const side = CLOCKWISE[(CLOCKWISE.indexOf(b.door) + Math.round((b.angle ?? 0) / 90) + 8) % 4], room = { s: G.height - o.y1, n: o.y0, w: o.x0, e: G.width - o.x1 };
+  for (const s of DOORS) if (room[s] !== (s === side ? FRONT : AROUND)) say(`has ${room[s]} squares of ground on side ${s}, and its front is ${side}`);
+  const mid = [0, 1].map((k) => { const n = side === "s" || side === "n" ? w : h, m = (n - 1) / 2 + (k ? .5 : -.5) * (n % 2 ? 0 : 1); return side === "s" ? `${o.x0 + m},${o.y1},n` : side === "n" ? `${o.x0 + m},${o.y0},n` : side === "w" ? `${o.x0},${o.y0 + m},w` : `${o.x1},${o.y0 + m},w`; });
+  if (!mid.some((k) => edge.get(k)?.type === "door")) say("has no door in the middle of side " + side);
+  return out;
+}
+
+describe("the battle map of a building", () => {
+  it.each(kinds)("%s: opens unchanged, can be walked from the door to every room and floor, and has the building's outline", (kind) => {
+    const list: Inside[] = [];
+    for (const door of DOORS) for (const angle of [0, 90, 200, -61]) list.push(plain(kind, { door, angle, id: kind + door + angle }));
+    for (const length of [8, 11, 16, 21, 26, 33, 41, 52, 66]) for (const depth of [8, 13, 18, 24, 31, 44]) list.push(plain(kind, { length, depth, storeys: 1 + ((length + depth) % 6), id: `n${length}-${depth}`, door: DOORS[(length + depth) % 4] }));
+    const q = stream("many:" + kind); for (let i = 0; i < 90; i++) list.push(plain(kind, { id: "b" + i, length: q.range(8, 90), depth: q.range(8, 70), storeys: q.int(1, 6), door: q.pick(DOORS), angle: q.range(-180, 180), roof: q.chance(.5) ? "none" : "tile" }));
+    list.push(plain(kind, { length: 240, depth: 240, storeys: 2 }), plain(kind, { length: 240, depth: 8, storeys: 3, door: "e" }), plain(kind, { length: 8, depth: 240, storeys: 6 }));
+    expect(list.flatMap((b) => faults(b)).slice(0, 8)).toEqual([]);
+  }, 120000);
+
+  it("the check above finds a fault that is put in", () => {
+    const b = plain("inn"), L = (m: GridMap) => m.levels[0], spoiled = (fn: (m: GridMap) => void) => faults(b, fn).join("\n");
+    expect(faults(b)).toEqual([]);
+    expect(spoiled((m) => { const d = L(m).edges.find((e) => e.type === "door" && e.variant === "wood")!; d.type = "wall"; d.state = d.variant = null; })).toBe(""); // the kitchen has a second door
+    expect(spoiled((m) => { for (const d of L(m).edges) if (d.type === "door") d.state = "locked"; })).toContain("nobody can walk to");
+    expect(spoiled((m) => { L(m).objects.find((o) => o.typeId === "stairs_up")!.props.linkedObjectId = null; })).toMatch(/leads nowhere|nobody can walk/);
+    expect(spoiled((m) => { L(m).edges.splice(L(m).edges.findIndex((e) => e.type === "window"), 1); })).toContain("gaps in its outer wall");
+    expect(spoiled((m) => { const t = L(m).objects.find((o) => o.typeId === "counter")!; t.x -= 1; t.y -= 1; })).toMatch(/stands in/);
+    expect(spoiled((m) => { m.levels[1].objects.push({ ...m.levels[1].objects[0] }); })).toContain("changes it");
+  });
+  it("is the same every time, wherever the building stands, and another one for the next building", () => {
+    for (const kind of kinds) {
+      const one = JSON.stringify(buildingMap(plain(kind))), place = { ...plain(kind), x: 5, y: 700, locked: true };
+      expect(JSON.stringify(buildingMap(place))).toBe(one);
+      expect(JSON.stringify(buildingMap(plain(kind, { id: "other" })))).not.toBe(one);
+    }
+  });
+  it("has a name, no seed, and a note with its name in every room", () => {
+    const map = buildingMap(plain("inn"), "The Copper Kettle"), notes = map.levels.map((L) => L.cells.flat().flatMap((c) => c?.note ? [c.note] : []));
+    expect([map.name, map.seed, buildingMap(plain("inn")).name]).toEqual(["The Copper Kettle", null, "Inn"]);
+    expect(notes[0]).toEqual(expect.arrayContaining(["Common room", "Kitchen"])); expect(notes[1].filter((n) => /^Guest room \d$/.test(n)).length).toBeGreaterThan(3);
+  });
+  it("keeps the bytes of its maps", () => {
+    const pins = Object.fromEntries(kinds.map((kind) => [kind, createHash("sha256").update(DOORS.map((door, i) => JSON.stringify(buildingMap(plain(kind, { door, id: "pin-" + i, length: BUILDINGS[kind].length + 9 * i, angle: 40 * i })))).join("\n")).digest("hex").slice(0, 16)]));
+    expect(pins).toEqual(PINS);
+  });
+});
+
+// A change to a layout, a recipe or a stream changes these on purpose. Nothing else may. Look at the maps of every kind before you write new ones.
+const PINS: Record<BuildingKind, string> = {
+  barn: "768de44003f94a82",
+  cottage: "1fb6978623f50864",
+  granary: "97ae9ecaf7c96cc3",
+  hall: "ee4a6989891667a8",
+  house: "8aaf1d36a792bd7e",
+  inn: "79b41dc0ada25b60",
+  mill: "8c2e9ec1661ac663",
+  ruin: "4afd506f1b411401",
+  shed: "b19dad62effe199c",
+  shop: "2860fbe788495959",
+  smithy: "f33e891584826a2b",
+  tavern: "18da0861d024a5cc",
+  temple: "dc2238c0e1b939ed",
+  tower: "0c44da605dfa3b36",
+};

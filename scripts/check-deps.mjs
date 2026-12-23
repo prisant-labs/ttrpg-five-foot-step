@@ -34,7 +34,7 @@ const PLATFORM_CONFIG = path.join(repo, "config", "oxlintrc.platform.json");
 const WORKER_CONFIG = path.join(repo, "config", "oxlintrc.worker.json");
 const WORKER_FILES = ["src/editor/fp-render.ts", "src/editor/fp-shared.ts"]; // stage R1.9 X7: these two must run in a Web Worker
 const TOWN_CONFIG = path.join(repo, "config", "oxlintrc.town.json");
-const TOWN_HEADLESS = ["src/town/core/", "src/town/generate/"]; // the town editor's data and geometry, and the town generator: no page, no network, no clock, no Math.random
+const TOWN_HEADLESS = ["src/town/core/", "src/town/generate/", "src/town/interiors/"]; // the town editor's data and geometry, the town generator and the battle maps of buildings: no page, no network, no clock, no Math.random
 const MODULE_FILE = /\.(js|mjs|cjs|ts|mts|cts|tsx)$/;
 const PLATFORM_DIR = "src/platform"; // exempt: the adapters are where the browser calls live
 
