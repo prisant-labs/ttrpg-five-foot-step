@@ -62,7 +62,19 @@ MapObject {
 }
 ```
 
-`canonical()` keeps any props key it does not know, unchanged, and has done so since the first commit. That is why `side` needs no `SCHEMA_VERSION` bump: it is written only when it is not the default, so a map of foes saves the same bytes as before. A value other than `"ally"` or `"neutral"`, such as one written by a newer build, is kept and drawn as a foe. A creature's closing number, such as the 4 in "Goblin 4", is not a field: it is read from `label`.
+`canonical()` keeps every props key it does not know, with its value, and has done so since the first commit. That is why `side` needs no `SCHEMA_VERSION` bump: it is written only when it is not the default, so a map of foes saves the same bytes as before. A value other than `"ally"` or `"neutral"`, such as one written by a newer build, is kept and drawn as a foe. A creature's closing number, such as the 4 in "Goblin 4", is not a field: it is read from `label`.
+
+**The order of the keys in `props` is fixed.**
+
+- The five keys that `canonical()` knows come first: `locked`, `trapDC`, `label`, `linkedLevelId`, `linkedObjectId`.
+- Every other key follows, `side` included, sorted by name in plain code-unit order. So `Zed` comes before `alpha`, and every computer writes the same text.
+- A value that is an object is sorted the same way, at every depth. A list keeps its order, and the objects inside it are sorted too.
+- A key that is a whole number from 0 to 4294967294, such as `7` or `10`, is the exception. JavaScript always lists it first, in number order, so it is written ahead of `locked`. Keys such as `01`, `-1` and `1.5` are ordinary names.
+- A key named `__proto__` is an ordinary name, and it is kept.
+
+Version 0.7.1 and earlier wrote the unknown keys in the order in which they arrived, and lost a key named `__proto__`. A file with two or more unknown keys on one object may therefore list them in another order after its next save. This needs no `SCHEMA_VERSION` bump.
+
+Only `props` keeps unknown keys. `canonical()` drops an unknown key on the map, a level, its lighting, a cell, an edge or an object.
 
 ## Rules that are easy to get wrong
 
