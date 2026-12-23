@@ -106,19 +106,19 @@ function switches(start) {
     /** The open map reached the autosave slot; the open map reached the store. */
     const saved = (page) => until(async () => (await slot(page)) === (await now(page)));
     const recorded = (page) => until(async () => { const doc = await now(page); return (await stored(page)).some((m) => m.doc === doc); });
-    const dialog = (page) => ev(page, () => { const r = document.getElementById('modalRoot'); return { title: r.hidden ? '' : (r.querySelector('h1') || {}).textContent, text: r.hidden ? '' : r.innerText, focus: (document.activeElement || {}).textContent }; });
+    const dialog = (page) => ev(page, () => { const r = document.getElementById('modalRoot'); return { title: r.hidden ? '' : ((r.querySelector('h1') || {}).textContent || '').replace(/\u00a0/g, ' '), text: r.hidden ? '' : r.innerText, focus: (document.activeElement || {}).textContent }; });
     const banner = (page) => ev(page, () => [...document.querySelectorAll('.toast')].map((e) => e.textContent).join(' | '));
     /** Short messages show on the status bar for four seconds. */
     const flash = (page) => ev(page, () => document.getElementById('status').textContent);
     const status = (page) => ev(page, () => document.getElementById('stSave').textContent);
     async function cards(page) {
-      await page.waitForFunction(() => document.querySelector('.kept-card') || /There are no/.test((document.querySelector('.kept-none') || {}).textContent || ''));
-      return ev(page, () => [...document.querySelectorAll('.kept-card')].map((c) => ({ name: c.querySelector('strong').textContent, text: c.innerText.replace(/\s+/g, ' '), on: c.classList.contains('on') })));
+      await page.waitForFunction(() => document.querySelector('.kept-card') || document.querySelector('.modal.home.empty'));
+      return ev(page, () => [...document.querySelectorAll('.kept-card')].map((c) => ({ name: c.querySelector('strong').textContent.replace(/\u00a0/g, ' '), text: c.innerText.replace(/\s+/g, ' '), on: c.classList.contains('on') })));
     }
-    const fromMenu = async (page) => { await page.click('#btnFile'); await page.waitForSelector('#btnEarlier:visible', { timeout: 3000 }); await page.click('#btnEarlier'); return cards(page); };
+    const fromMenu = async (page) => { await page.click('#btnFile'); await page.click('#btnHome'); return cards(page); };
     const card = (name) => '.kept-card:has(strong:text-is("' + name + '"))';
     const answer = (page, text) => page.click('#modalRoot .foot button:has-text("' + text + '")');
-    const listed = (page) => until(async () => (await dialog(page)).title === 'Earlier maps');
+    const listed = (page) => until(async () => (await dialog(page)).title === 'Home');
     const isQuestion = (q) => q.title === 'Go on without keeping your map?' && q.focus === 'Cancel';
 
     const checks = [];
@@ -220,7 +220,7 @@ function switches(start) {
       await newMap(page); await create(page, 'Too much'); await recorded(page);
       await sw(page, { db: 'full' }); await drawRoom(page);
       await until(async () => (await banner(page)) !== '');
-      report('6. One banner says the storage is full and what to do', (await banner(page)) === 'This browser\'s storage is full, so it will not keep this map once you open another. Save this map to a file, or make room: choose File, then Earlier maps, and remove some.', await banner(page));
+      report('6. One banner says the storage is full and what to do', (await banner(page)) === 'This browser\'s storage is full, so it will not keep this map once you open another. Save this map to a file, or make room: choose File, then Home, and remove some.', await banner(page));
       await page.click('.toast'); await drawRoom(page, 90); await saved(page); await pause(200);
       report('6. The next edit says nothing more, and still goes into the autosave', (await banner(page)) === '' && (await slotName(page)) === 'Too much', [await banner(page), await slotName(page)]);
       await newMap(page);
@@ -283,9 +283,9 @@ function switches(start) {
       const rows = () => ev(page, () => [...document.querySelectorAll('#fileMenu .mi')].filter((b) => b.offsetParent).map((b) => b.id + '@' + Math.round(b.getBoundingClientRect().top)).join(' '));
       const before = await rows();
       await sw(page, { db: '' }); await recorded(page); await pause(200);
-      report('7c. No row moves while the menu is open', !/btnEarlier/.test(before) && (await rows()) === before, [before, await rows()]);
+      report('7c. No row moves while the menu is open', /btnHome/.test(before) && (await rows()) === before, [before, await rows()]);
       await page.keyboard.press('Escape');
-      report('7c. Earlier maps is there the next time the menu opens', (await fromMenu(page)).some((c) => c.name === 'First'));
+      report('7c. Home lists the map the next time the menu opens', (await fromMenu(page)).some((c) => c.name === 'First'));
     });
 
     add('8. A slow store', async () => {
@@ -326,14 +326,14 @@ function switches(start) {
       report('9. The new map opened without a question or a banner', (await banner(page)) === '', await banner(page));
       await sw(page, { db: 'full' }); // the write that was on its way is undone, and every retry fails
       await until(async () => (await banner(page)) !== '');
-      report('9. The banner names the map that could not be stored and says where it is', /^This browser could not store “First”, because .* It is still under File, then Earlier maps, until you close this page\. Open it there and save it to a file\.$/.test(await banner(page)), await banner(page));
+      report('9. The banner names the map that could not be stored and says where it is', /^This browser could not store “First”, because .* It is still under File, then Home, until you close this page\. Open it there and save it to a file\.$/.test(await banner(page)), await banner(page));
       await drawRoom(page); await pause(1400);
       report('9. The first map keeps the autosave, and the second does not write over it', (await slot(page)) === first, await slotName(page));
       report('9. The DM hears that the open map is not kept either', /still keeping “First”/.test(await banner(page)) && /autosave is not working/.test(await status(page)), [await banner(page), await status(page)]);
       const list = await fromMenu(page);
       report('9. The first map is in the list, marked as only in the autosave, because a reload would still offer it', list.some((c) => c.name === 'First' && /Only in the autosave/.test(c.text)), list);
       await page.click(card('First') + ' .kept-open');
-      await until(async () => (await dialog(page)).title !== 'Earlier maps');
+      await until(async () => (await dialog(page)).title !== 'Home');
       report('9. Opening it asks first, because the open map has changes that are kept nowhere', isQuestion(await dialog(page)), await dialog(page));
       await answer(page, 'Open anyway'); await closed(page);
       report('9. It opens whole', (await now(page)) === first);
@@ -353,7 +353,7 @@ function switches(start) {
       report('10. Remove asks, with the keyboard on Cancel', q.title === 'Remove “Go away”?' && q.focus === 'Cancel', q);
       await page.keyboard.press('Enter'); await listed(page);
       const back = await cards(page);
-      const place = () => ev(page, () => { const a = document.activeElement, c = a.closest('.kept-card'); return (c ? c.querySelector('strong').textContent : '') + ' ' + a.className; });
+      const place = () => ev(page, () => { const a = document.activeElement, c = a.closest('.kept-card'); return (c ? c.querySelector('strong').textContent.replace(/\u00a0/g, ' ') : '') + ' ' + a.className; });
       report('10. Enter keeps the map, and the list comes back with the keyboard on the same Remove', back.length === 3 && /^Go away .*kept-remove/.test(await place()), await place());
       await page.keyboard.press('Enter'); await page.keyboard.press('Escape');
       report('10. Esc keeps it too, and goes back to the same place', await listed(page) && (await cards(page)).length === 3 && /^Go away .*kept-remove/.test(await place()), await place());
@@ -377,7 +377,7 @@ function switches(start) {
       await pause(300);
       report('12. A first visit shows no Earlier maps button', !(await page.isVisible('#new-earlier')));
       await page.click('#new-blank'); await page.click('#new-create'); await page.click('#btnFile'); await pause(200);
-      report('12. The File menu has no Earlier maps while nothing is kept', !(await page.isVisible('#btnEarlier')));
+      report('12. The File menu has Home also while nothing is kept', await page.isVisible('#btnHome'));
       await page.keyboard.press('Escape');
       const other = await ev(page, () => { const m = JSON.parse(Gridwalk.IO.toJSON(Gridwalk.Generators.sample('ship'))); m.name = 'From a file'; return JSON.stringify(m); });
       await newMap(page); await page.selectOption('#new-sample', 'ship'); await closed(page);
@@ -385,7 +385,7 @@ function switches(start) {
       await pause(400);
       report('12. A blank canvas, a sample and an opened file that nobody edited are not kept', (await stored(page)).length === 0, await names(page));
       await drawRoom(page); await recorded(page); await newMap(page);
-      report('12. New map opens at once, and says the map stays', (await dialog(page)).title === 'Pick a setting' && /Yours stays in this browser: to go back to it, choose File, then Earlier maps\./.test(await page.locator('.picker-warn').innerText()), await page.locator('.picker-warn').innerText());
+      report('12. New map opens at once, and says the map stays', (await dialog(page)).title === 'Pick a setting' && /Yours stays in this browser: to go back to it, choose File, then\sHome\./.test(await page.locator('.picker-warn').innerText()), await page.locator('.picker-warn').innerText());
       await page.keyboard.press('Escape');
       await ev(page, (text) => { Gridwalk.UI.focusMap(); const e = new Event('paste', { bubbles: true, cancelable: true }); Object.defineProperty(e, 'clipboardData', { value: { getData: () => text } }); document.activeElement.dispatchEvent(e); }, other.replace('From a file', 'Pasted one'));
       report('12. A pasted map asks its usual question, and says the open map stays', (await dialog(page)).title === 'Load the pasted map?' && /Yours stays in this browser/.test((await dialog(page)).text), await dialog(page));
@@ -393,7 +393,7 @@ function switches(start) {
       report('12. The pasted map is kept at once', await until(async () => (await stored(page)).some((m) => m.name === 'Pasted one' && m.untouched)), await names(page));
       await ev(page, () => { location.hash = '#' + Gridwalk.Generators.encodeLink({ settingId: 'dungeon', seed: 'linked', width: 30, height: 20, levels: 1, density: 'normal', hazards: 'normal' }); });
       await page.waitForSelector('#modalRoot h1:has-text("Open the shared map?")');
-      report('12. The share-link question says the open map stays', /Yours stays in this browser: to go back to it, choose File, then Earlier maps\./.test((await dialog(page)).text), (await dialog(page)).text);
+      report('12. The share-link question says the open map stays', /Yours stays in this browser: to go back to it, choose File, then\sHome\./.test((await dialog(page)).text), (await dialog(page)).text);
       await answer(page, 'Open it');
       report('12. The linked map is kept at once', await until(async () => (await stored(page)).filter((m) => m.untouched).length === 2), await names(page));
       report('12. No banner was shown', (await banner(page)) === '', await banner(page));
@@ -552,7 +552,7 @@ function switches(start) {
         if (blocked) await ev(page, () => sessionStorage.setItem('sw', '{"blocked":true}'));
         const url = page.url().split('#')[0]; await page.goto('about:blank'); await page.goto(url + hash); await E2E.ready(page);
         const said = await until(async () => { const t = await flash(page); return /Opened the shared map/.test(t) && t; });
-        report('20. The notice says the previous map is under Earlier maps' + say, /Your previous map is still available: choose File, then Earlier maps\./.test(said), said);
+        report('20. The notice says the previous map is under Home' + say, /Your previous map is still available: choose File, then\sHome\./.test(said), said);
         await drawRoom(page); await pause(1300);
         report('20. It is there, also after the shared map was edited' + say, (await fromMenu(page)).some((c) => c.name === 'Tonight'), await dialog(page));
       }

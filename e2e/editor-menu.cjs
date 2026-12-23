@@ -255,9 +255,8 @@ let viewer3d = STUB_3D;
   // ---- 1f. File menu: new map, Open, level and Player PNGs, creature standees, mat sheet.
   await page.click('#btnFile');
   check('File opens its menu', await visible('#fileMenu'));
-  await page.waitForSelector('#btnEarlier:visible'); // the edits above made this map one of the kept maps
   const items = (await page.locator('#fileMenu .mi').allInnerTexts()).map((t) => t.replace(/\s+/g, ' ').trim());
-  check('File menu items', JSON.stringify(items) === JSON.stringify(['Pick a setting… new map', 'Open… Ctrl+O', 'Earlier maps…', 'Picture of this level (PNG)…', 'Player copy (PNG)…', 'Print creature standees…', 'Print mat sheet… BETA', 'Print at one inch a square…']), items); // the Beta label is shown in capitals by CSS
+  check('File menu items', JSON.stringify(items) === JSON.stringify(['Pick a setting… new map', 'Open… Ctrl+O', 'Home…', 'Picture of this level (PNG)…', 'Player copy (PNG)…', 'Print creature standees…', 'Print mat sheet… BETA', 'Print at one inch a square…']), items); // the Beta label is shown in capitals by CSS
   await page.click('#btnNew'); await page.waitForTimeout(200);
   check('Pick a setting opens the picker, which says it replaces the open map (B1)', (await modalTitle()) === 'Pick a setting' && /replaces the map you have open/.test(await page.locator('.picker-warn').innerText()) && (await page.locator('.setting-card').count()) > 30 && !(await visible('#fileMenu')), await modalTitle());
   await page.keyboard.press('Escape');
@@ -662,14 +661,14 @@ let viewer3d = STUB_3D;
   check('the File menu takes focus, and ArrowDown moves to its next item', !!fileFirst && (await focused()) !== fileFirst, [fileFirst, await focused()]);
   await page.keyboard.press('Escape');
   check('arrows inside the File menu do not nudge the selection', (await objPos()) === posBefore);
-  { // On a first visit nothing is kept, so Earlier maps is hidden. The arrows must step over it, both ways.
+  { // On a first visit nothing is kept. Home is there all the same, and the arrows reach every item, both ways.
     const first = await browser.newContext(), p = await first.newPage();
     await E2E.openEditor(p); await p.keyboard.press('Escape'); await p.click('#btnFile'); await p.waitForTimeout(100);
     const at = () => p.evaluate(() => document.activeElement.id), down = [await at()], up = [];
-    for (let i = 0; i < 6; i++) { await p.keyboard.press('ArrowDown'); down.push(await at()); }
-    for (let i = 0; i < 6; i++) { await p.keyboard.press('ArrowUp'); up.push(await at()); }
+    for (let i = 0; i < 7; i++) { await p.keyboard.press('ArrowDown'); down.push(await at()); }
+    for (let i = 0; i < 7; i++) { await p.keyboard.press('ArrowUp'); up.push(await at()); }
     const all = await p.evaluate(() => [...document.querySelectorAll('#fileMenu .mi')].filter((b) => b.offsetParent).map((b) => b.id));
-    check('with nothing kept, the arrows reach every item of the File menu, down and up', !all.includes('btnEarlier') && all.length === 7 && JSON.stringify(down) === JSON.stringify(all) && JSON.stringify(up) === JSON.stringify(all.slice(0, 6).reverse()), [all, down, up]);
+    check('with nothing kept, the arrows reach every item of the File menu, down and up', all.includes('btnHome') && all.length === 8 && JSON.stringify(down) === JSON.stringify(all) && JSON.stringify(up) === JSON.stringify(all.slice(0, 7).reverse()), [all, down, up]);
     await first.close();
   }
   await page.click('#btnSettingPart'); await page.waitForTimeout(150);

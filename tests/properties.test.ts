@@ -15,10 +15,11 @@ import { CATALOG, Generators, SCHEMA_VERSION, SETTINGS, TERRAINS, canonical, clo
 const FIXED_SEED = 20261219;
 const SEED = process.env.FC_SEED ? Number(process.env.FC_SEED) : process.env.CI ? FIXED_SEED : Math.floor(Math.random() * 2 ** 31);
 
-/** Runs a property with the run's seed. On failure the error says which seed to replay. */
-function check<T>(name: string, arb: fc.Arbitrary<T>, predicate: (v: T) => void, numRuns = 120) {
+/** Runs a property with the run's seed. On failure the error says which seed to replay.
+    fc.assert() reports a failure as a rejected promise, so it is awaited here, and each test awaits check(). */
+async function check<T>(name: string, arb: fc.Arbitrary<T>, predicate: (v: T) => void, numRuns = 120) {
   try {
-    fc.assert(fc.property(arb, (v) => { predicate(v); }), { seed: SEED, numRuns });
+    await fc.assert(fc.property(arb, (v) => { predicate(v); }), { seed: SEED, numRuns });
   } catch (e) {
     const err = e as Error;
     err.message = `Property "${name}" failed with seed ${SEED}. Replay: FC_SEED=${SEED} npx vitest run tests/properties.test.ts\n\n${err.message}`;
@@ -144,6 +145,28 @@ function rng(seed: number) {
   return () => { a = (a + 0x6d2b79f5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 }
 
+/* ---- unknown props keys: keys a newer version might write, including the awkward ones ----
+   Parsed from JSON text, so that "__proto__" is an ordinary key here, as it is in a loaded file. */
+const UNKNOWN_PROPS = '{"zeta":1,"é":1,"Zed":"upper","side":"ally","10":"ten","toString":"t","__proto__":{"b":1,"a":2},"01":"x","constructor":"c","-1":"y","7":"seven",' +
+  '"alpha":{"b":{"y":1,"__proto__":{"q":1},"x":2},"a":[{"d":1,"c":2},"z","a"],"10":1,"9":2}}';
+/* What canonical() must write for them. Whole-number keys come first in number order, because JavaScript lists them so.
+   Then come the five known keys, then the other keys by code unit. Nested objects follow the same order, and arrays keep theirs. */
+const UNKNOWN_FIRST = '{"7":"seven","10":"ten","locked":';
+const UNKNOWN_LAST = ',"-1":"y","01":"x","Zed":"upper","__proto__":{"a":2,"b":1},"alpha":{"9":2,"10":1,"a":[{"c":2,"d":1},"z","a"],"b":{"__proto__":{"q":1},"x":2,"y":1}},"constructor":"c","side":"ally","toString":"t","zeta":1,"é":1}';
+
+/** A saved copy of the map with the unknown keys on the first object and on some others, and the objects that got them. */
+function withUnknownProps(m: GridMap, rnd: () => number) {
+  const saved = JSON.parse(canon(m)) as GridMap, marked = new Set<string>();
+  if (!saved.levels[0].objects.length) saved.levels[0].objects.push(makeObject("chest", 1, 1));
+  for (const L of saved.levels) for (const o of L.objects) {
+    if (marked.size && rnd() >= 0.4) continue;
+    // Object.fromEntries, not Object.assign: assigning "__proto__" would change the prototype and add no key.
+    o.props = Object.fromEntries([...Object.entries(JSON.parse(UNKNOWN_PROPS)), ...Object.entries(o.props)]) as typeof o.props;
+    marked.add(o.id);
+  }
+  return { saved, marked };
+}
+
 describe("property: migrate()", () => {
   const v1Files: [string, unknown][] = [["e2e/fixtures/v1-save.battlemap.json", JSON.parse(readFileSync(new URL("../e2e/fixtures/v1-save.battlemap.json", import.meta.url), "utf8"))]];
   // Any other save in the repository that still says schemaVersion 1 joins the list.
@@ -170,8 +193,8 @@ describe("property: migrate()", () => {
     return { m, dropLighting };
   });
 
-  it("brings generated version 1 maps to exactly the version 2 map they came from, and a second pass changes nothing", () => {
-    check("migrate", v2Source, ({ m, dropLighting }) => {
+  it("brings generated version 1 maps to exactly the version 2 map they came from, and a second pass changes nothing", async () => {
+    await check("migrate", v2Source, ({ m, dropLighting }) => {
       const want = canon(m);
       // Undo what MIGRATIONS[1] adds: the seed and the openSky field, and set the version back.
       const v1 = JSON.parse(want);
@@ -188,16 +211,31 @@ describe("property: migrate()", () => {
 describe("property: canonical()", () => {
   const mapAfterEdits = fc.tuple(anySetting, edits).map(([settingId, list]) => { const m = baseMap(settingId); runEdits(m, list); return m; });
 
-  it("gives the same text whatever the key order of every object", () => {
-    check("canonical key order", fc.tuple(mapAfterEdits, fc.integer({ min: 0, max: 2 ** 31 })), ([m, shuffleSeed]) => {
+  it("gives the same text whatever the key order of every object", async () => {
+    await check("canonical key order", fc.tuple(mapAfterEdits, fc.integer({ min: 0, max: 2 ** 31 })), ([m, shuffleSeed]) => {
       const want = canon(m), shuffled = shuffleKeys(JSON.parse(want), rng(shuffleSeed));
       const got = text(canonical(shuffled));
       if (got !== want) throw new Error("canonical() output depends on key order (shuffle seed " + shuffleSeed + ")");
+
+      // The same with unknown keys in some objects' props. canonical() keeps every one and writes them in a fixed order.
+      const { saved, marked } = withUnknownProps(m, rng(shuffleSeed + 1));
+      const out = canonical(shuffleKeys(saved, rng(shuffleSeed + 2)) as GridMap);
+      let seen = 0;
+      for (const o of out.levels.flatMap((L) => L.objects)) {
+        if (!marked.has(o.id)) continue;
+        seen++;
+        const props = text(o.props);
+        if (!props.startsWith(UNKNOWN_FIRST) || !props.endsWith(UNKNOWN_LAST)) throw new Error("unknown props keys are lost or out of order (shuffle seed " + shuffleSeed + "):\n" + props);
+        if (Object.getPrototypeOf(o.props) !== Object.prototype) throw new Error('a "__proto__" key changed the prototype of props');
+      }
+      if (seen !== marked.size) throw new Error("expected " + marked.size + " objects with unknown keys, found " + seen);
+      if (text(canonical(saved)) !== text(out)) throw new Error("canonical() output depends on the order of unknown keys (shuffle seed " + shuffleSeed + ")");
+      if (canon(migrate(JSON.parse(text(out)))) !== text(out)) throw new Error("unknown keys do not survive a save and a load unchanged");
     });
   });
 
-  it("gives the same text after a save and a load", () => {
-    check("canonical save and load", mapAfterEdits, (m) => {
+  it("gives the same text after a save and a load", async () => {
+    await check("canonical save and load", mapAfterEdits, (m) => {
       const saved = canon(m), loaded = migrate(JSON.parse(saved));
       if (text(serialize(loaded)) !== saved) throw new Error("serialize(load(save(map))) differs from save(map)");
       if (text(canonical(JSON.parse(saved))) !== saved) throw new Error("canonical() of a saved map changes it");
@@ -206,8 +244,8 @@ describe("property: canonical()", () => {
 });
 
 describe("property: undo and redo", () => {
-  it("undoing every step gives the starting map, and redoing every step gives the end map", () => {
-    check("undo and redo", fc.tuple(anySetting, edits), ([settingId, list]) => {
+  it("undoing every step gives the starting map, and redoing every step gives the end map", async () => {
+    await check("undo and redo", fc.tuple(anySetting, edits), ([settingId, list]) => {
       const m = baseMap(settingId), start = canon(m), h = runEdits(m, list), end = canon(m), steps = h.sizes().undo;
       for (let i = 0; i < steps; i++) h.undo(m);
       if (canon(m) !== start) throw new Error("after " + steps + " undos the map is not the starting map");

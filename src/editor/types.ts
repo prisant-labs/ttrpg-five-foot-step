@@ -350,13 +350,13 @@ export interface IOApi {
   /** Write any waiting edit to the autosave now. False when the browser refused it, so the open map's unsaved changes are nowhere but on screen: ask before replacing the map. */
   flushAutosave(force?: boolean): boolean;
   /** Call this before anything replaces the open map. go runs once the browser has a copy of the DM's changes: at once, or after a short wait for a save on its way. ask runs when it has none. */
-  whenSafe(go: () => void, ask: () => void, force?: boolean): void;
+  whenSafe(go: () => void, ask: () => void, force?: boolean, wanted?: () => boolean): void;
   /** Load a map from JSON text. False (after a toast) when it cannot be read. how: a pasted map is kept from the start, a file from its first edit. */
   loadText(text: string, source?: string, how?: "file" | "pasted"): boolean;
   /** Say how the map on screen came here, right after Editor.setMap: a map that exists nowhere else is kept at once. */
   mapArrived(how: "starter" | "link" | "blank" | "sample" | "restored"): void;
   /** Open one of the earlier maps, by its id. Asks first when the open map cannot be kept. */
-  openEarlier(id: string, replaceAnyway?: boolean): Promise<void>;
+  openEarlier(id: string, replaceAnyway?: boolean, wanted?: () => boolean): Promise<void>;
   /** What becomes of the open map when another replaces it: kept under Earlier maps, unchanged (nothing in it to lose), or lost unless it is saved to a file. */
   openMapFate(): "kept" | "unchanged" | "lost";
   /** The DM agreed to go on without keeping the open map. */
