@@ -56,8 +56,11 @@ export function layoutNames(scene: Scene, scale: number, dpr: number, T: Letteri
       // of the clear places, one that is plainly nearer its own building than any other is taken first, so that a name is not read as the neighbour's
       const mine = standing(house, T.lean).map((v) => v * scale) as Box
       spot = places.find((p) => { const r = around(p), own = gap(r, mine); return scene.buildings.every((z, i) => z.id === house.id || gap(r, built![i]) > own + 6) }) ?? places[0]
+      // In a crowded place with no clear ground, the name stays off its own door and covers as little of the roofs round it as it can
+      const covered = (p: Point) => built!.reduce((sum, o) => { const r = around(p); return sum + Math.max(0, Math.min(r[2], o[2]) - Math.max(r[0], o[0])) * Math.max(0, Math.min(r[3], o[3]) - Math.max(r[1], o[1])) }, 0)
+      spot ??= spots.filter((p) => !toward(p)).concat(past).filter((p) => free(p) && within(around(p))).map((p): [area: number, p: Point] => [covered(p), p]).sort((x, y) => x[0] - y[0])[0]?.[1]
     }
-    // with no clear ground anywhere, the name takes the first place that is free of other names, as for everything else
+    // every other name, and a building's name with no other place left, takes the first place that is free of other names
     spot ??= spots.find(free)
     if (spot) { const [dx, dy] = spot, box = around(spot); used.push(box); out.push(picture(q.n, box, scale, dpr, (k) => { k.font = font; k.textAlign = 'center'; k.textBaseline = 'middle'; k.lineJoin = 'round'; k.strokeStyle = T.halo; k.lineWidth = Math.max(4, px * .3); k.strokeText(text, x + dx, y + dy); k.fillStyle = T.ink; k.fillText(text, x + dx, y + dy) }, at)) }
   }
