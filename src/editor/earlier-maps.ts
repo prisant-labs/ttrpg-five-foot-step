@@ -15,13 +15,19 @@ import type { KeptMap, KeptMapInfo, KeptMaps, SyncSlot } from "../platform/types
    Words used here:
      track   one map as this tab knows it: its record, the text that is
              confirmed there, and the text still on its way.
-     texts   checksums in each record of its text and of the slot's text it grew
-             from. They find the record when the mark could not be written, and
-             show that the slot holds an older text of that map.
+     write   one writing of the slot, with an id of its own. An Undo puts a text
+             back that the slot held before, so the text alone does not say
+             whether the slot is older than the record. The write does.
+     texts   what each record says about its texts: the checksum of its own, and,
+             only when the slot did not take that text, the checksum of the
+             older text still in the slot with its write. They find the record
+             when the mark could not be written, and show that the slot holds an
+             older text of that map.
      mark    a small note beside the slot that says which record the slot's
-             text belongs to. It carries a checksum of that text, so a mark
-             left over from another text (a failed write, an older version of
-             the editor in another tab) counts for nothing.
+             text belongs to, and which write it was. It carries a checksum of
+             that text, so a mark left over from another text (an older version
+             of the editor in another tab) counts for nothing.
+   When the order of two texts is not clear, both are kept.
    ====================================================================== */
 
 /** How a map reached the screen. A starter, linked or pasted map exists nowhere else, so it is kept at once; the others are kept from their first edit. */
@@ -48,8 +54,9 @@ interface Track {
   /** The newest text the store has not confirmed. */
   want: Want | null;
   busy: boolean;
-  /** A text found in the slot whose record is not known yet. It is looked up in the store before anything is saved, so it is never stored twice. */
-  unplaced: string | null;
+  /** A text found in the slot whose record is not known yet, and its write (null: no note says which). It is looked up in the store before anything is
+      saved, so it is never stored twice. */
+  unplaced: { doc: string; write: string | null } | null;
   /** The store has not said yet whether it has a newer text of this map than the slot. */
   asking: boolean;
   refused: Refusal | null;
@@ -63,7 +70,9 @@ interface Track {
   /** It was on screen in this tab, and is not any more. */
   replaced: boolean;
 }
-interface Mark { id: string; rev: number | null; check: string; kept: boolean; untouched: boolean; at: number }
+interface Mark { id: string; rev: number | null; check: string; kept: boolean; untouched: boolean; at: number; write?: string }
+/** What the slot held when this tab last looked, whose text that is (null: nothing to protect), and the write that put it there. */
+interface Slot { text: string | null; track: Track | null; write: string }
 interface KeeperHost { store: KeptMaps; slot: SyncSlot; mark: SyncSlot; now(): number; later(fn: () => void, ms: number): void }
 
 /** Untouched starter, linked and pasted maps kept at most. Maps the DM worked on have no limit. */
@@ -72,6 +81,8 @@ const UNTOUCHED_LIMIT = 10;
 const PATIENCE_MS = 1500;
 /** Another tab writes the slot and then its mark. A reader that lands between the two looks again after this long. */
 const SETTLE_MS = 150;
+/** Every mark is written this long, padded with spaces. A mark that is replaced then needs no more room than the one before it, also in a full browser. */
+const MARK_LENGTH = 200;
 
 /** A checksum of a text (cyrb53) with its length. It tells texts apart; it is not a security hash. */
 function checksum(text: string): string {
@@ -108,8 +119,7 @@ function createKeeper(host: KeeperHost) {
   let open: { track: Track; recorded: boolean } = { track: newTrack(uid("kept")), recorded: false };
   /** The DM changed the open map, and keep() has not been given that text yet. */
   let unseen = false;
-  /** What the slot held when this tab last looked, and whose text that is (null: nothing to protect). */
-  let slot: { text: string | null; track: Track | null } = { text: null, track: null };
+  let slot: Slot = { text: null, track: null, write: "" };
   /** The slot text the DM agreed to lose. */
   let released: string | null = null;
   /** Every track with a text the store has not confirmed: the open map, the slot's, and maps already replaced on screen. */
@@ -129,8 +139,10 @@ function createKeeper(host: KeeperHost) {
     sums.unshift([text, checksum(text)]); sums.length = Math.min(sums.length, 2);
     return sums[0][1];
   }
-  /** What a record says about its texts. The slot's text is an older one of the same map: a text goes to the store first, and to the slot after that. */
-  const textsOf = (t: Track, doc: string) => (slot.track === t && slot.text !== null && slot.text !== doc ? [sum(doc), sum(slot.text)] : [sum(doc)]);
+  const olderText = (text: string, write: string) => sum(text) + "#" + write;
+  /** What a record says about its texts. Asked only after the slot had its turn (pump), so a slot of this map with another text did not take this one, and
+      its text is older. Not when a newer text than this one was asked for meanwhile: then the slot may hold that. */
+  const textsOf = (t: Track, w: Want) => (t.want === w && slot.text !== w.doc && hasSlot(t) ? [sum(w.doc), olderText(slot.text!, slot.write)] : [sum(w.doc)]);
   /** The store has this map's newest text. */
   const safe = (t: Track) => t.kept !== null && !t.want && !t.busy;
 
@@ -163,10 +175,24 @@ function createKeeper(host: KeeperHost) {
     }
     if (!t.want) loose.delete(t);
   }
-  /** The record that holds this text, or that grew from it. The newest one, when there are more. */
-  async function findText(doc: string): Promise<KeptMap | null> {
-    const c = sum(doc), info = (await host.store.list()).find((m) => m.texts && m.texts.includes(c)), r = info ? await host.store.get(info.id) : null;
-    return r && (r.doc === doc || (r.texts && r.texts.includes(c))) ? r : null;
+  /** The record that holds this slot text, or a newer one that grew from it. Null when the slot's text is to be saved: as the next revision of the track's
+      record, or as a map of its own when that record has moved on (kept-rule.ts). */
+  async function findText(t: Track, doc: string, write: string | null): Promise<KeptMap | null> {
+    const own = await host.store.get(t.id);
+    if (own && (own.doc === doc || own.rev === t.rev)) return own.doc === doc ? own : null; // the slot was written after this revision (an Undo, or an edit)
+    const all = await host.store.list(), older = (m: KeptMapInfo) => (m.texts && m.texts[1]) || "";
+    const same = all.find((m) => m.texts && m.texts[0] === sum(doc));
+    const newer = all.find((m) => (write === null ? older(m).startsWith(olderText(doc, "")) : older(m) === olderText(doc, write)));
+    if (newer && (write !== null || t !== open.track)) {
+      // With no note, the slot may have been written again after that record. The newer text is the one to open, and this one is kept beside it, once (two tabs give it the same id).
+      if (write === null && !same) await host.store.put({ ...readMapText(doc)!, id: "kept_" + sum(doc), changedAt: newer.changedAt, untouched: false, texts: [sum(doc)] }, null);
+      const r = await host.store.get(newer.id);
+      if (r && older(r) === older(newer)) return r;
+    }
+    const r = same ? await host.store.get(same.id) : null;
+    if (r && r.doc === doc) return r;
+    if (newer && t === open.track) { t.id = uid("kept"); t.rev = null; } // it is on screen: a map of its own, and the next edits go there
+    return null;
   }
   /** Ask the store whether it still has this track's map, and save the map again when it does not: another tab removed it, or the browser's data was
       cleared. A store that cannot answer is not trusted either. The slot is not given away while the answer is on its way. */
@@ -174,11 +200,13 @@ function createKeeper(host: KeeperHost) {
     if (t.busy || t.want || t.kept === null) return;
     t.busy = t.asking = true; loose.add(t);
     host.store.get(t.id).then((was) => {
-      const doc = t.kept!, rev = t.rev || 0;
-      if (was && was.doc !== doc && was.rev > rev) { settle(t, was, doc); return true; } // a revision only grows from the one before it
-      if (was && (was.doc === doc || was.rev === rev)) { t.rev = was.rev; return true; }
-      if (was) t.id = uid("kept"); // a map that was removed and kept again: this text is not one of its older ones
-      t.rev = null; t.unplaced = doc;
+      const doc = t.kept!, rev = t.rev || 0, inSlot = holds(t, slot.text) && hasSlot(t), moved = !!was && was.doc !== doc && was.rev > rev;
+      // A revision only grows from the one before it. But the slot may have been written with this text again after that.
+      if (moved && (!inSlot || (was!.texts || []).includes(olderText(slot.text!, slot.write)))) { settle(t, was!, doc); return true; }
+      if (was && !moved && (was.doc === doc || was.rev === rev)) { t.rev = was.rev; return true; }
+      if (was && !moved) t.id = uid("kept"); // a map that was removed and kept again: this text is not one of its older ones
+      if (!moved) t.rev = null;
+      t.unplaced = { doc, write: inSlot ? slot.write : null };
       return false;
     }, () => false).then((there) => {
       t.busy = t.asking = false;
@@ -198,12 +226,13 @@ function createKeeper(host: KeeperHost) {
       const w: Want = t.want;
       try {
         if (t.unplaced !== null) {
-          const from = t.unplaced, r = await findText(from);
+          const { doc, write } = t.unplaced, r = await findText(t, doc, write);
           t.unplaced = null; t.asking = false;
-          if (r) { failing = null; settle(t, r, from); }
+          if (r) { failing = null; settle(t, r, doc); }
           continue;
         }
-        const r = await host.store.put({ id: t.id, name: w.name, settingId: w.settingId, doc: w.doc, changedAt: w.changedAt, untouched: w.untouched, texts: textsOf(t, w.doc) }, t.rev);
+        await null; // io.ts writes the slot right after keep(), and textsOf() has to know whether it took the text
+        const r = await host.store.put({ id: t.id, name: w.name, settingId: w.settingId, doc: w.doc, changedAt: w.changedAt, untouched: w.untouched, texts: textsOf(t, w) }, t.rev);
         t.id = r.id; t.rev = r.rev; if (t.kept !== w.doc) t.alias = null;
         t.kept = w.doc; t.keptUntouched = w.untouched; t.keptAt = w.changedAt; t.refused = null;
         failing = null; stored = Math.max(1, stored); arrived = arrived || w.untouched;
@@ -237,50 +266,62 @@ function createKeeper(host: KeeperHost) {
 
   /* ---------------- the slot ---------------- */
   const readSlot = () => { try { return host.slot.read(); } catch (e) { return null; } };
-  /** The slot still holds this track's text (another tab may have written it since). */
-  const hasSlot = (t: Track) => slot.track === t && slot.text !== null && readSlot() === slot.text;
-  function readMark(text: string): Mark | null {
+  const rawMark = () => { try { return host.mark.read(); } catch (e) { return null; } };
+  /** The slot still holds this track's text (another tab may have written it since, also with the same text again). */
+  const hasSlot = (t: Track) => slot.track === t && slot.text !== null && readSlot() === slot.text && !writtenAgain();
+  function readMark(text: string, not?: string): Mark | null {
     try {
-      const m = JSON.parse(host.mark.read() || "null");
-      return m && typeof m.id === "string" && m.check === sum(text) ? m : null;
+      const m = JSON.parse(rawMark() || "null");
+      return m && typeof m.id === "string" && (!not || (m.write && m.write !== not)) && m.check === sum(text) ? m : null;
     } catch (e) { return null; }
   }
-  function writeMark(m: Mark | null) { try { host.mark.write(m ? JSON.stringify(m) : ""); } catch (e) { /* without its mark, the slot's text is looked up in the store at the next start (findText) */ } }
-  /** The slot's track has just been saved: say so beside the slot, unless another tab has written the slot since. */
+  /** Another tab put the text back that this tab saw in the slot before: an Undo there. What this tab knows about that text is out of date. */
+  const writtenAgain = () => !!slot.track && !!readMark(slot.text!, slot.write);
+  /** Without its mark, the slot's text is looked up in the store at the next start (findText). A mark left from an earlier write of the same text would say
+      that the slot is older than it is, so it goes when the new one has no room. */
+  function writeMark(m: Mark | null) {
+    try { host.mark.write(m ? JSON.stringify(m).padEnd(MARK_LENGTH) : ""); } catch (e) { if (m && rawMark()) writeMark(null); }
+  }
+  /** The slot's track has just been saved: say so beside the slot, unless another tab has written the slot since. When that save was an earlier text than
+      the slot's, the new revision counts: it says that the slot was written after it. */
   function markSlot(t: Track) {
-    if (!hasSlot(t) || !holds(t, slot.text)) return;
-    writeMark({ id: t.id, rev: t.rev, check: sum(slot.text!), kept: true, untouched: t.keptUntouched, at: host.now() });
+    const kept = holds(t, slot.text);
+    if (!hasSlot(t) || (!kept && (!t.want || t.want.doc !== slot.text))) return;
+    writeMark({ id: t.id, rev: t.rev, check: sum(slot.text!), kept, untouched: kept ? t.keptUntouched : !t.worked, at: host.now(), write: slot.write });
   }
   /** A text this tab did not write (left from last time, or written by another tab): find its record, or make one. */
-  function adopt(m: MapText): Track {
-    const t = newTrack("slot_" + sum(m.doc)), mark = readMark(m.doc);
+  function adopt(m: MapText, mark: Mark | null): Track {
+    const t = newTrack("slot_" + sum(m.doc));
     t.worked = true;
     if (mark) { tie(t, m, mark); return t; }
     t.busy = t.asking = true; // so it is not free, and saves nothing yet
     host.later(() => {
       const late = readMark(m.doc);
       t.busy = t.asking = false;
-      if (late) tie(t, m, late);
-      else if (t === open.track || readSlot() === m.doc) place(t, m, false, host.now());
-      else if (slot.track === t) slot = { text: null, track: null }; // the other tab has moved on, and it keeps its own map
+      if (late) { if (slot.track === t && late.write) slot.write = late.write; tie(t, m, late); }
+      else if (t === open.track || readSlot() === m.doc) place(t, m, false, host.now(), null);
+      else if (slot.track === t) slot = { text: null, track: null, write: "" }; // the other tab has moved on, and it keeps its own map
       changed();
     }, SETTLE_MS);
     return t;
   }
   /** Nobody has confirmed that the store has this text: find it there, or save it. */
-  function place(t: Track, m: MapText, untouched: boolean, at: number) {
-    t.unplaced = m.doc; t.asking = true;
+  function place(t: Track, m: MapText, untouched: boolean, at: number, write: string | null) {
+    t.unplaced = { doc: m.doc, write }; t.asking = true;
     if (t.want) void pump(t); else save(t, m, untouched, at);
   }
   /** The mark says which record the slot's text belongs to. */
   function tie(t: Track, m: MapText, mark: Mark) {
     t.id = mark.id; t.rev = mark.rev;
     if (t !== open.track) t.worked = !mark.untouched;
-    if (mark.kept) { t.kept = m.doc; t.keptUntouched = mark.untouched; t.keptAt = mark.at; if (t.want) void pump(t); } else place(t, m, !t.worked, mark.at);
+    if (mark.kept) { t.kept = m.doc; t.keptUntouched = mark.untouched; t.keptAt = mark.at; if (t.want) void pump(t); } else place(t, m, !t.worked, mark.at, mark.write || null);
   }
   function look() {
     const text = readSlot();
-    if (text !== slot.text) { const m = text ? readMapText(text) : null; slot = { text, track: m && adopt(m) }; }
+    if (text !== slot.text || writtenAgain()) {
+      const m = text ? readMapText(text) : null, mark = m && readMark(m.doc);
+      slot = { text, track: m && adopt(m, mark), write: (mark && mark.write) || uid("w") };
+    }
     return slot;
   }
   /** May the open map's text go into the slot now? Not while the slot holds the only copy of another map. It only looks: keep() is what tries a refused
@@ -302,9 +343,9 @@ function createKeeper(host: KeeperHost) {
   }
   /** The open map's text went into the slot. */
   function slotTaken(doc: string) {
-    slot = { text: doc, track: open.track }; released = null;
+    slot = { text: doc, track: open.track, write: uid("w") }; released = null;
     const t = open.track, kept = holds(t, doc) && !t.want;
-    writeMark({ id: t.id, rev: t.rev, check: sum(doc), kept, untouched: !t.worked, at: host.now() });
+    writeMark({ id: t.id, rev: t.rev, check: sum(doc), kept, untouched: !t.worked, at: host.now(), write: slot.write });
   }
 
   /* ---------------- the open map ---------------- */
@@ -391,7 +432,7 @@ function createKeeper(host: KeeperHost) {
     if (t) { if (!t.busy) t.want = null; loose.delete(t); }
     const s = look();
     if (s.track && s.track.id === id) { // its copy in the slot goes too, or Continue would bring it back
-      try { host.slot.write(""); writeMark(null); slot = { text: "", track: null }; } catch (e) { /* storage is blocked, so there is no slot to clear */ }
+      try { host.slot.write(""); writeMark(null); slot = { text: "", track: null, write: "" }; } catch (e) { /* storage is blocked, so there is no slot to clear */ }
     }
     retry(); // there may be room now
     await refresh();

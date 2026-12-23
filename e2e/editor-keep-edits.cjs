@@ -1,5 +1,6 @@
 // No edit is lost: steady work is saved while it goes on, a page that is closed, reloaded or hidden saves first, a name or a note that is still being typed
-// counts, and a browser whose storage is full opens the newest text and adds no copies. Then the keyboard: Enter in a field gives it back to the map, and
+// counts, work taken back with Undo or Escape stays back after a reload, and a browser whose storage is full opens the newest text and adds no copies at
+// each visit. Then the keyboard: Enter in a field gives it back to the map, and
 // Undo and Redo work by key in Walk. Real clicks and keys, the real localStorage (really filled to its limit) and the real IndexedDB.
 // The rules about which maps are kept are in tests/earlier-maps.test.ts and e2e/editor-earlier-maps.cjs.
 // Run `npm run build` first. Prints PASS/FAIL lines and exits non-zero on any failure. E2E_BROWSER picks chromium (default), firefox or webkit.
@@ -87,6 +88,7 @@ function watchSlot(key) {
       };
     }), DB);
     const recorded = (page) => until(async () => { const doc = await now(page); return (await stored(page)).some((m) => m.doc === doc); });
+    const docsOf = async (page) => JSON.stringify((await stored(page)).map((m) => m.doc).sort());
     const brief = async (page) => (await stored(page)).map((m) => [m.id, m.name, m.rev, m.doc.length]);
     async function goOn(page) { await page.click('#modalRoot .picker-pair button:has-text("Continue")'); await closed(page); }
     /** Fill localStorage to its real limit, and then leave this many characters free. */
@@ -97,6 +99,9 @@ function watchSlot(key) {
       localStorage.setItem(key, text.slice(0, text.length - free));
       return text.length;
     }, free);
+    /** Keep the kept maps busy from this tab until release(): a write that does not end holds up every read and write of the same database, in every tab. */
+    const hog = (page) => ev(page, (name) => new Promise((ok) => { const rq = indexedDB.open(name); rq.onsuccess = () => { const db = rq.result, tx = db.transaction(['info', 'docs'], 'readwrite'), s = tx.objectStore('info'); tx.oncomplete = () => db.close(); const spin = () => { if (!window.__stop) s.count().onsuccess = spin; }; spin(); ok(); }; }), DB);
+    const release = (page) => ev(page, () => { window.__stop = true; });
     async function cards(page) {
       await page.waitForFunction(() => document.querySelector('.kept-card') || document.querySelector('.modal.home.empty'));
       return ev(page, () => [...document.querySelectorAll('.kept-card')].map((c) => ({ text: c.innerText.replace(/\s+/g, ' '), on: c.classList.contains('on') })));
@@ -240,22 +245,23 @@ function watchSlot(key) {
       report('3. The next edit goes on in the same map', (await stored(page)).length === 1, await brief(page));
     });
 
+    // With no note, nobody can say whether the autosave is older than the store or was put back by an Undo. So its text is kept beside the newest one, once.
     add('4. The note beside the autosave cannot be written', async () => {
-      const { page, edited } = await crowded(60);
+      const { page, old, edited } = await crowded(60);
       report('4. There is no note', (await ev(page, (k) => localStorage.getItem(k), NOTE)) === null);
-      const counts = [], before = JSON.stringify(await brief(page));
-      for (let i = 0; i < 5; i++) { await E2E.reloadEditor(page); await pause(500); counts.push((await stored(page)).length); }
-      report('4. Five visits that change nothing add nothing', counts.every((n) => n === 1) && JSON.stringify(await brief(page)) === before, counts);
-      await goOn(page);
-      report('4. Continue opens the newest text', (await now(page)) === edited);
+      await E2E.reloadEditor(page);
+      report('4. The next visit keeps the older text of the autosave beside the newest one', await until(async () => (await docsOf(page)) === JSON.stringify([old, edited].sort())), await brief(page));
+      const counts = [], opened = [], before = JSON.stringify((await brief(page)).sort());
+      for (let i = 0; i < 5; i++) { await E2E.reloadEditor(page); await goOn(page); opened.push((await now(page)) === edited); counts.push((await stored(page)).length); } // Continue waits for the store's answer
+      report('4. Five more visits that change nothing add nothing', JSON.stringify((await brief(page)).sort()) === before, counts);
+      report('4. Continue opens the newest text each time', opened.every(Boolean), opened);
     });
 
     add('3c. The kept maps do not answer', async () => {
       const ctx = await context(), busy = await tab(ctx);
       await create(busy, 'Slow'); await drawRoom(busy); await recorded(busy); await until(async () => (await slot(busy)) === (await now(busy)));
       const text = await now(busy);
-      // A write that does not end holds up every read of the same database, in this tab and in the other.
-      await ev(busy, (name) => new Promise((ok) => { const rq = indexedDB.open(name); rq.onsuccess = () => { const s = rq.result.transaction(['info', 'docs'], 'readwrite').objectStore('info'); const spin = () => { if (!window.__stop) s.count().onsuccess = spin; }; spin(); ok(); }; }), DB);
+      await hog(busy);
       const page = await tab(ctx), asked = Date.now();
       await page.click('#new-continue'); await closed(page);
       const took = Date.now() - asked, said = await ev(page, () => [...document.querySelectorAll('.toast')].map((e) => e.textContent.replace(/\u00a0/g, ' ')).join());
@@ -273,7 +279,7 @@ function watchSlot(key) {
         if (typeof last !== 'number' || last < 2) bad.push([w, last]);
       }
       report('3c. That message fits every width, with no one-word last line', bad.length === 0, bad);
-      await ev(busy, () => { window.__stop = true; });
+      await release(busy);
       report('3c. Once the browser answers, the map is still one record', await until(async () => (await stored(page)).length === 1) && (await stored(page))[0].doc === text, await brief(page));
     });
 
@@ -288,6 +294,77 @@ function watchSlot(key) {
       report('3b. A click on it opens the newer text', await until(async () => (await now(one)) === newer, 2000));
       list = await home(one);
       report('3b. Now it is the open one, and there is still one map', list.length === 1 && list[0].on, list);
+    });
+
+    /** The autosave holds the text on screen, the store has it, and the note says so. */
+    const settled = (page) => until(async () => { const doc = await now(page); return (await slot(page)) === doc && (await stored(page)).some((m) => m.doc === doc) && /"kept":true/.test(await ev(page, (k) => localStorage.getItem(k), NOTE)); }, 15000);
+    const things = (page) => ev(page, () => Gridwalk.Editor.level().objects.length);
+    /** A saved map, all of it deleted, and that saved too. Gives the text and the number of objects from before. */
+    async function emptied(page) {
+      await create(page, 'Keep'); await place(page, 1); const ready = await settled(page), text = await now(page), all = await things(page);
+      await ev(page, () => Gridwalk.UI.focusMap()); await page.keyboard.press('v'); await page.keyboard.press('Control+a'); await page.keyboard.press('Delete');
+      report('8. Everything is deleted, and that is saved', ready && all > 1 && (await things(page)) === 0 && await settled(page) && (await stored(page)).length === 1, [ready, all, await things(page), await brief(page)]);
+      return { text, all };
+    }
+    /** After a reload: Continue opens this text, Home lists one map, and the next edit goes on in it. */
+    async function back(page, n, how, text) {
+      await goOn(page);
+      report(n + ' Continue opens the map as it was on screen: ' + how, (await now(page)) === text, await things(page));
+      const one = await until(async () => (await docsOf(page)) === JSON.stringify([text]), 15000), list = await home(page);
+      report(n + ' It is the only map, in the store and in Home: ' + how, one && list.length === 1 && list[0].on, [await brief(page), list]);
+      await page.keyboard.press('Escape'); await closed(page); await drawRoom(page, 2);
+      report(n + ' The next edit goes on in it: ' + how, await settled(page) && (await stored(page)).length === 1, await brief(page));
+    }
+    for (const how of ['closed', 'reloaded', 'left for another page']) add('8. Undo, and the page is ' + how + ' at once', async () => {
+      const ctx = await context(); let page = await tab(ctx);
+      const { text } = await emptied(page);
+      await page.keyboard.press('Control+z');
+      report('8. Undo brings it back on screen: ' + how, (await now(page)) === text);
+      if (how === 'closed') { await page.close(); page = await tab(ctx); } else if (how === 'reloaded') await E2E.reloadEditor(page);
+      else { await page.goto('about:blank'); await E2E.openEditor(page); }
+      await back(page, '8.', how, text);
+    });
+
+    for (const how of ['refuses', 'does not answer']) add('8b. Undo while the store ' + how, async () => {
+      const ctx = await context(), busy = how === 'refuses' ? null : await tab(ctx), page = await tab(ctx);
+      const { text } = await emptied(page);
+      if (busy) await hog(busy); else await ev(page, () => { IDBObjectStore.prototype.put = () => { throw new DOMException('full', 'QuotaExceededError'); }; });
+      await page.keyboard.press('Control+z');
+      report('8b. The autosave takes the Undo while the store ' + how, await until(async () => (await slot(page)) === text));
+      if (!busy) report('8b. The store still has the emptied map', (await stored(page)).length === 1 && (await stored(page))[0].doc !== text, await brief(page));
+      await E2E.reloadEditor(page); if (busy) await release(busy);
+      await back(page, '8b.', 'the store ' + how, text);
+    });
+
+    add('9. A long drag, Escape and a reload', async () => {
+      const page = await tab(await context());
+      await create(page, 'Drag'); await place(page, 1); const ready = await settled(page), text = await now(page);
+      await ev(page, () => { Gridwalk.Editor.select(null); Gridwalk.Editor.setTool('select'); });
+      const from = await at(page, 4, 12); await page.mouse.move(from[0], from[1]); await page.mouse.down();
+      let i = 0;
+      const saved = await until(async () => { const p = await at(page, 6 + (i++ % 3), 13); await page.mouse.move(p[0], p[1]); const doc = await slot(page); return doc !== text && (await stored(page)).some((m) => m.doc === doc); }, 20000);
+      report('9. A long drag is saved while it goes on', ready && saved, await brief(page));
+      await page.keyboard.press('Escape'); await page.mouse.up();
+      report('9. Escape puts the goblin back', (await now(page)) === text);
+      await E2E.reloadEditor(page);
+      await back(page, '9.', 'after a drag that was cancelled', text);
+    });
+
+    // 0.7.1 knows no note and no store: it only writes the autosave. The old tab is a page of the same address that does the same.
+    add('10. A tab from 0.7.1 beside a new one', async () => {
+      const ctx = await context(), page = await tab(ctx), old = await ctx.newPage();
+      await old.goto(await E2E.url('/birdseye/maps/gilded-gull.json'));
+      const write = (doc) => ev(old, ([k, v]) => localStorage.setItem(k, v), [SLOT, doc]);
+      await create(page, 'M1'); await drawRoom(page); const ready = await settled(page), m1 = await now(page), o1 = m1.replace('"name":"M1"', '"name":"O1"');
+      await write(o1); await drawRoom(page, 8); const both = await settled(page), m2 = await now(page);
+      report('10. The new tab saves its own map after the old one saved another text', ready && both && (await docsOf(page)) === JSON.stringify([o1, m2].sort()), await brief(page));
+      await write(m1); await old.close(); await page.close(); // Undo in the old tab
+      const next = await tab(ctx); await goOn(next);
+      report('10. Continue opens what the old tab had on screen after an Undo', (await now(next)) === m1);
+      const three = JSON.stringify([m1, o1, m2].sort());
+      report('10. All three texts are kept', await until(async () => (await docsOf(next)) === three, 15000), await brief(next));
+      for (let i = 0; i < 2; i++) { await E2E.reloadEditor(next); await goOn(next); }
+      report('10. Two more visits add nothing', (await docsOf(next)) === three && (await now(next)) === m1, await brief(next));
     });
 
     add('6. Enter in a field', async () => {
