@@ -710,6 +710,9 @@ async function found() {
     let let_go; const gate = new Promise((go) => { let_go = go }); await one.route(/assets\/town-(?!maker)/, async (r) => { await gate; await r.continue() }); await one.reload({ waitUntil: 'commit' }); await one.waitForTimeout(300)
     await take(two, 10); ids.push(await id(two)); ok('the oldest town goes', await gone(ids[0])); ok('the town of the page that is loading stays', await has(mine)); let_go(); await ready(one); ok('and it is there when the page is', (await townName(one)) === name, await townName(one)); await one.unroute(/assets\/town-/)
     await take(one, 1); await take(two, 11); ok('it is let go when that page opens another town', await gone(mine))
+    // a closed tab may come back too, so its town waits for a day
+    const last = await id(one); await one.close(); await open(two); await two.click('#madeMore'); await all(two, 24); await two.keyboard.press('Escape'); for (let i = 12; i < 23; i++) await take(two, i); await two.waitForTimeout(500); ok('the town of a tab that was closed stays for now', await has(last))
+    await two.evaluate((w) => { const key = 'fivefootstep.town.open.left.' + w; if (localStorage.getItem(key)) localStorage.setItem(key, String(Date.now() - 25 * 3600 * 1000)) }, last); await take(two, 23); ok('and goes after a day', await gone(last)); ok('and no word about it is left', await two.evaluate(() => !Object.keys(localStorage).some((k) => k.startsWith('fivefootstep.town.open.left.'))))
   })
   await part('two words within a moment', async (ctx, page) => {
     await word(page, 'fern'); await page.click('#madeMore'); await all(page, 24); const right = await names(page), next = await tab(ctx); await word(next, 'fern')

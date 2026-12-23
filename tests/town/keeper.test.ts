@@ -16,8 +16,8 @@ const picture = (id: string, src: string) => ({ id, src, name: id, x: 100, y: 10
 function browser() {
   const store = memoryTowns(), slots = new Map<string, string>(), small = { full: 0, blocked: false };
   /** The tabs that are not closed, and whether this browser can tell which towns they have open. */
-  const tabs = new Set<{ open: string | null }>(), locks = { known: true };
-  let id = 0, clock = 1000;
+  const tabs = new Set<{ open: string | null }>(), locks = { known: true }, left = new Set<string>();
+  let id = 0, clock = 1000, onLeft = () => {};
   function tab(memory = { open: null as string | null }) {
     tabs.add(memory);
     const states: KeepState[] = [], copies: string[] = [], waits: { ms: number; go: () => void }[] = [];
@@ -25,7 +25,7 @@ function browser() {
     const keeper = createKeeper({
       towns: store.towns, emptyFrame: FRAME, now: () => ++clock, newId: () => "id" + ++id,
       wait: (ms) => new Promise((go) => { waits.push({ ms, go }); }),
-      openTown: { read: () => { guard(); return memory.open; }, write: (t) => { guard(); memory.open = t; }, everywhere: async () => locks.known ? [...tabs].flatMap((m) => m.open ?? []) : null },
+      openTown: { read: () => { guard(); return memory.open; }, write: (t) => { guard(); memory.open = t; left.delete(t); }, leaving: (t) => { guard(); left.add(t); onLeft(); }, everywhere: async () => locks.known ? [...left, ...[...tabs].flatMap((m) => m.open ?? [])] : null },
       leftovers: {
         list: () => { guard(); return [...slots].map(([key, text]) => ({ key, text })); },
         write: (k, t) => { guard(); if (small.full && t.length > small.full) throw new DOMException("full", "QuotaExceededError"); slots.set(k, t); },
@@ -36,7 +36,7 @@ function browser() {
     const pass = async (ms: number) => { for (const w of waits.splice(0).filter((q) => q.ms === ms || (waits.push(q), false))) w.go(); await settle(); };
     return { keeper, memory, states, copies, pass, close: () => { tabs.delete(memory); } };
   }
-  return { ...store, slots, small, locks, tab };
+  return { ...store, slots, small, locks, tab, onLeft: (f: () => void) => { onLeft = f; } };
 }
 const settle = () => new Promise((r) => { setTimeout(r, 0); });
 const named = (name: string): TownDocument => ({ ...newTown({ name, size: [1000, 700] }) });
@@ -235,6 +235,16 @@ describe("towns that the page made", () => {
   });
   it("may go when the tab that had them open is closed", async () => {
     const b = browser(), one = b.tab(), two = b.tab(); await look(one, 1, 1); one.close(); await look(two, 2, 12); expect(names(b)).toEqual(upTo(3, 12));
+  });
+  it("stay while the page that has them open is loaded again", async () => {
+    const b = browser(), one = b.tab(), two = b.tab(); await look(one, 1, 1); await look(two, 2, 11);
+    // from here until the page has its town again, no tab holds it
+    one.keeper.leaving(); one.close(); await look(two, 12, 14); expect(names(b)).toEqual(["Made 01", ...upTo(5, 14)]);
+    const again = b.tab(one.memory); expect((await again.keeper.start())?.doc.name).toBe("Made 01"); await look(again, 15, 15); await look(two, 16, 16); await look(two, 17, 25); expect(names(b)).not.toContain("Made 01");
+  });
+  it("leave no word behind when somebody had edited them, because such a town is never removed", async () => {
+    const b = browser(), t = b.tab(); let said = 0; await look(t, 1, 1); t.keeper.changed({ ...made(1), name: "Mine" }); await t.keeper.settled(); const { leaving } = t.keeper; b.onLeft(() => { said++; }); leaving(); expect(said).toBe(0);
+    await look(t, 2, 2); t.keeper.leaving(); expect(said).toBe(1);
   });
   it("are not removed by one tab while another tab edits them, also when it has just closed", async () => {
     const b = browser(), one = b.tab(), two = b.tab(); await look(one, 1, 1); await look(two, 2, 11);

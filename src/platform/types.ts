@@ -213,7 +213,10 @@ export interface KeptTowns {
 
 /** Which town each tab has open. */
 export interface OpenTown extends Pick<SyncSlot, "read" | "write"> {
-  /** The ids of the towns that are open now, in every tab of this browser. Resolves with null when the browser cannot tell. Never rejects. */
+  /** The page of this town is about to close, or to be loaded again. Until it has the town again, or for a day, the town counts as open. Can throw. */
+  leaving(id: string): void;
+  /** The ids of the towns that are open now, in every tab of this browser, and of those that a page left a moment ago (leaving). Resolves with null when
+   *  the browser cannot tell. Never rejects. */
   everywhere(): Promise<string[] | null>;
 }
 

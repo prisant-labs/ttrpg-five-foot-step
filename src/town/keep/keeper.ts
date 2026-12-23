@@ -172,6 +172,8 @@ export function createKeeper(host: KeeperHost, hear: Hearers) {
     /** The page may close now. Leaves behind what the store has not answered for. Gives false when something would then be kept nowhere:
      *  the town, or a trace picture that does not fit beside it and that the store has not confirmed. */
     leaving(): boolean {
+      // a town that the store may remove must still be there when this page is only loaded again
+      if (open.untouched || open.marked) attempt(() => host.openTown.leaving(open.id), undefined)
       if (!open.now || !behind(open)) return true
       const { text, pictures } = pack(open.now), record: Leftover = { id: open.id, rev: open.rev, at: host.now(), name: open.now.name, text, pictures, sent: open.sent, untouched: open.untouched }
       // with its pictures if they fit in the small storage, or else with those that only this page has, and else without any
