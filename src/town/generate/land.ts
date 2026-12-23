@@ -1,5 +1,6 @@
 // The land under a new town: its water, how high the ground lies, and the spot that the town grows from.
 // A town file has no heights. The hills here only decide where the water runs from, where the mine is dug, where woods stand and how the roads bend.
+import { sin, cos, hypot } from '../core/exact'
 import { stream, noise2, nearest, pointAt, lineLength, clamp, smoothstep, tidyPoint, lerp, rad } from '../core/geometry'
 import { buildWater, strokeLine } from '../core/water'
 import { makeGrid, sample, stampLine } from '../core/grid'
@@ -7,7 +8,7 @@ import type { WaterModel } from '../core/water'
 import type { Point, WaterStroke } from '../core/types'
 import type { TownChoices } from './options'
 
-export interface Course { id: string; line: Point[]; hw: number }
+interface Course { id: string; line: Point[]; hw: number }
 export interface Land {
   size: Point
   centre: Point
@@ -33,7 +34,7 @@ const SIZE: Record<TownChoices['size'], Point> = { hamlet: [900, 620], village: 
 
 /** A line from one place to another that wanders like water. Its two ends stay where they are. */
 function meander(seed: string, from: Point, to: Point, amount: number, step: number): Point[] {
-  const long = Math.hypot(to[0] - from[0], to[1] - from[1]), n = Math.max(2, Math.round(long / step)), ux = (to[0] - from[0]) / long, uy = (to[1] - from[1]) / long
+  const long = hypot(to[0] - from[0], to[1] - from[1]), n = Math.max(2, Math.round(long / step)), ux = (to[0] - from[0]) / long, uy = (to[1] - from[1]) / long
   const broad = noise2(seed + '/broad', step * 3.1), fine = noise2(seed + '/fine', step * 1.3), out: Point[] = []
   for (let i = 0; i <= n; i++) {
     const s = long * i / n, hold = smoothstep(0, .16, i / n) * smoothstep(0, .16, 1 - i / n), side = ((broad(s, 0) - .5) * 2.2 + (fine(s, 0) - .5) * .7) * amount * hold
@@ -56,20 +57,20 @@ export function makeLand(seed: string, c: TownChoices): Land {
   const waters: WaterStroke[] = []; let river: Course | null = null, brook: Course | null = null, pond: Land['pond'] = null, sea: Land['sea'] = null
   let centre: Point = [W * q.range(.45, .55), H * q.range(.45, .55)], inland: Point
   const course = (id: string, line: Point[], width: number): Course => { const s: WaterStroke = { id, op: 'add', line, width }; waters.push(s); return { id, line: strokeLine(s), hw: width / 2 } }
-  const withBrook = q() < (c.reason === 'mill' ? 1 : .6), turn = q() * 360, way: Point = [Math.cos(rad(turn)), Math.sin(rad(turn))]
+  const withBrook = q() < (c.reason === 'mill' ? 1 : .6), turn = q() * 360, way: Point = [cos(rad(turn)), sin(rad(turn))]
 
   if (c.water === 'river') {
-    const width = Math.round(q.range(30, 50) * k), n: Point = [-way[1], way[0]], off = q.range(.05, .13) * least * (q() < .5 ? -1 : 1), P: Point = [W / 2 + n[0] * off, H / 2 + n[1] * off], far = Math.hypot(W, H) / 2 + 160
+    const width = Math.round(q.range(30, 50) * k), n: Point = [-way[1], way[0]], off = q.range(.05, .13) * least * (q() < .5 ? -1 : 1), P: Point = [W / 2 + n[0] * off, H / 2 + n[1] * off], far = hypot(W, H) / 2 + 160
     const line = onMap(meander(seed + '/river', [P[0] - way[0] * far, P[1] - way[1] * far], [P[0] + way[0] * far, P[1] + way[1] * far], q.range(60, 115) * k, 120), size, 60)
     river = course('river-1', line, width)
     // the town stands on the side with more room
-    const x = nearest(river.line, W / 2, H / 2), a = rad(x.angle), m: Point = [-Math.sin(a), Math.cos(a)], side = (W / 2 - x.x) * m[0] + (H / 2 - x.y) * m[1] >= 0 ? 1 : -1, gap = width / 2 + (c.reason === 'crossing' || c.reason === 'harbour' ? q.range(78, 100) : q.range(105, 145)) * (.55 + .45 * k)
+    const x = nearest(river.line, W / 2, H / 2), a = rad(x.angle), m: Point = [-sin(a), cos(a)], side = (W / 2 - x.x) * m[0] + (H / 2 - x.y) * m[1] >= 0 ? 1 : -1, gap = width / 2 + (c.reason === 'crossing' || c.reason === 'harbour' ? q.range(78, 100) : q.range(105, 145)) * (.55 + .45 * k)
     inland = [m[0] * side, m[1] * side]; centre = [x.x + inland[0] * gap, x.y + inland[1] * gap]
     if (withBrook) {
       // a brook comes down from the edge of the map and joins the river, well away from the middle of the town
       const long = lineLength(river.line), up = q() < .5 ? -1 : 1, at = pointAt(river.line, clamp(x.s + up * q.range(.2, .3) * W, 60, long - 60)), bank = q() < .5 ? 1 : -1
-      const lean = q.range(-25, 25), d: Point = [m[0] * bank * Math.cos(rad(lean)) + Math.cos(a) * up * .75, m[1] * bank * Math.cos(rad(lean)) + Math.sin(a) * up * .75], l = Math.hypot(...d), end = toEdge(size, [clamp(at.x, 1, W - 1), clamp(at.y, 1, H - 1)], d[0] / l, d[1] / l)
-      if (Math.hypot(end[0] - at.x, end[1] - at.y) > 150) brook = course('brook-1', meander(seed + '/brook', [end[0] + d[0] / l * 90, end[1] + d[1] / l * 90], [at.x, at.y], 34, 62), Math.round(q.range(8, 12)))
+      const lean = q.range(-25, 25), d: Point = [m[0] * bank * cos(rad(lean)) + cos(a) * up * .75, m[1] * bank * cos(rad(lean)) + sin(a) * up * .75], l = hypot(...d), end = toEdge(size, [clamp(at.x, 1, W - 1), clamp(at.y, 1, H - 1)], d[0] / l, d[1] / l)
+      if (hypot(end[0] - at.x, end[1] - at.y) > 150) brook = course('brook-1', meander(seed + '/brook', [end[0] + d[0] / l * 90, end[1] + d[1] / l * 90], [at.x, at.y], 34, 62), Math.round(q.range(8, 12)))
     }
   } else if (c.water === 'coast') {
     const side = q.int(0, 3), wide = side === 0 || side === 2, A = wide ? W : H, D = wide ? H : W, share = q.range(.2, .27) * (wide ? 1.12 : .95), slope = q.range(-.16, .16), mid = A * q.range(.42, .58)
@@ -84,25 +85,25 @@ export function makeLand(seed: string, c: TownChoices): Land {
     const lake = c.reason === 'harbour', r = lake ? q.range(.27, .34) * least : q.range(30, 44) * (.7 + .3 * k), n: Point = [-way[1], way[0]]
     if (lake) centre = [centre[0] + n[0] * .1 * least, centre[1] + n[1] * .1 * least]
     const far = r + (lake ? q.range(110, 140) * k : c.reason === 'market' || c.size === 'town' ? 150 * k : 30), x = centre[0] - n[0] * far, y = centre[1] - n[1] * far, wobble = noise2(seed + '/pond', .95), ring: Point[] = [], N = lake ? 16 : 11, long = q.range(1.05, 1.3), lie = rad(turn)
-    for (let i = 0; i <= N; i++) { const a = (i % N) / N * Math.PI * 2, s = r * (.8 + wobble(5 + Math.cos(a), 5 + Math.sin(a)) * .42), u = Math.cos(a) * s * long, v = Math.sin(a) * s; ring.push(tidyPoint([x + u * Math.cos(lie) - v * Math.sin(lie), y + u * Math.sin(lie) + v * Math.cos(lie)])) }
+    for (let i = 0; i <= N; i++) { const a = (i % N) / N * Math.PI * 2, s = r * (.8 + wobble(5 + cos(a), 5 + sin(a)) * .42), u = cos(a) * s * long, v = sin(a) * s; ring.push(tidyPoint([x + u * cos(lie) - v * sin(lie), y + u * sin(lie) + v * cos(lie)])) }
     waters.push({ id: 'pond-1', op: 'add', line: ring, width: 8, closed: true }); pond = { id: 'pond-1', x, y, r }; inland = n
-    if (withBrook) { const lean = rad(q.range(-40, 40)), d: Point = [-n[0] * Math.cos(lean) + n[1] * Math.sin(lean), -n[1] * Math.cos(lean) - n[0] * Math.sin(lean)], e = toEdge(size, [clamp(x, 1, W - 1), clamp(y, 1, H - 1)], ...d); if (Math.hypot(e[0] - x, e[1] - y) > r + 90) brook = course('brook-1', meander(seed + '/brook', [e[0] + d[0] * 90, e[1] + d[1] * 90], [x + d[0] * r * .7, y + d[1] * r * .7], 34, 58), Math.round(q.range(7, 10))) }
+    if (withBrook) { const lean = rad(q.range(-40, 40)), d: Point = [-n[0] * cos(lean) + n[1] * sin(lean), -n[1] * cos(lean) - n[0] * sin(lean)], e = toEdge(size, [clamp(x, 1, W - 1), clamp(y, 1, H - 1)], ...d); if (hypot(e[0] - x, e[1] - y) > r + 90) brook = course('brook-1', meander(seed + '/brook', [e[0] + d[0] * 90, e[1] + d[1] * 90], [x + d[0] * r * .7, y + d[1] * r * .7], 34, 58), Math.round(q.range(7, 10))) }
   } else inland = [-way[1], way[0]]
   centre = tidyPoint([clamp(centre[0], W * .26, W * .74), clamp(centre[1], H * .28, H * .72)])
 
-  const water = buildWater(waters, size), hills = noise2(seed + '/hills', 430), knolls = noise2(seed + '/knolls', 170), tilt = q() * Math.PI * 2, tx = Math.cos(tilt) / W, ty = Math.sin(tilt) / H
+  const water = buildWater(waters, size), hills = noise2(seed + '/hills', 430), knolls = noise2(seed + '/knolls', 170), tilt = q() * Math.PI * 2, tx = cos(tilt) / W, ty = sin(tilt) / H
   // how far a place is from the river and from the brook, in coarse squares
   const awayFrom = (line: Point[], cell: number, reach: number) => { const g = makeGrid([-40, -40, W + 40, H + 40], reach, cell); stampLine(g, line, 0, reach); return (x: number, y: number) => Math.min(reach, sample(g, x, y)) }
   const valley = river ? awayFrom(river.line.filter((_, i) => i % 8 === 0), 24, 320) : null, toRiver = river ? awayFrom(river.line, 4, 60) : null, toBrook = brook ? awayFrom(brook.line, 4, 40) : null
   const height = (x: number, y: number) => {
     let h = hills(x, y) * .6 + knolls(x, y) * .22 + (.5 + (x - W / 2) * tx + (y - H / 2) * ty) * .3
-    if (valley) h *= lerp(.35, 1, smoothstep(30, 300, valley(x, y))); else if (pond) h *= lerp(.35, 1, smoothstep(pond.r, pond.r + 220, Math.hypot(x - pond.x, y - pond.y))); else if (sea) h *= lerp(.3, 1, smoothstep(0, 1, ((x - centre[0]) * inland[0] + (y - centre[1]) * inland[1] + 150) / 500))
+    if (valley) h *= lerp(.35, 1, smoothstep(30, 300, valley(x, y))); else if (pond) h *= lerp(.35, 1, smoothstep(pond.r, pond.r + 220, hypot(x - pond.x, y - pond.y))); else if (sea) h *= lerp(.3, 1, smoothstep(0, 1, ((x - centre[0]) * inland[0] + (y - centre[1]) * inland[1] + 150) / 500))
     return clamp(h, 0, 1)
   }
   const barred = (x: number, y: number) => {
     if (river && toRiver!(x, y) < river.hw + 16) return true
     if (water.depth(x, y) < -16) return false
-    return !(brook && toBrook!(x, y) < brook.hw + 18 && !(pond && Math.hypot(x - pond.x, y - pond.y) < pond.r * 1.35 + 14) && !(sea && water.depth(x, y) > brook.hw + 3))
+    return !(brook && toBrook!(x, y) < brook.hw + 18 && !(pond && hypot(x - pond.x, y - pond.y) < pond.r * 1.35 + 14) && !(sea && water.depth(x, y) > brook.hw + 3))
   }
   return { size, centre, waters, water, river, brook, pond, sea, inland, height, barred, dry: (x, y, margin = 8) => water.depth(x, y) < -Math.min(margin, 21) }
 }

@@ -1,5 +1,6 @@
 // The roads of a new town. First the road that the town's reason needs, then the green or the square, then the lanes to the places round about,
 // and last the lanes and streets that cut the ground near the middle into blocks that houses can stand round.
+import { sin, cos } from '../core/exact'
 import { stream, nearest, pointAt, lineLength, roundLine, evenly, tidyPoint, rad, clamp, noise2, polyCentroid, polyArea as areaOf, simplify, inPoly } from '../core/geometry'
 import type { Stream } from '../core/geometry'
 import type { CrossingChoice, Point, Road, RoadKind, Shape } from '../core/types'
@@ -11,11 +12,11 @@ import { OPEN, ROAD } from './ground'
 import type { Ground } from './ground'
 import type { TownChoices } from './options'
 
-export type Role = 'main' | 'street' | 'lane' | 'green' | 'quay' | 'farm' | 'mill' | 'mine' | 'hill' | 'bridge' | 'far'
+type Role = 'main' | 'street' | 'lane' | 'green' | 'quay' | 'farm' | 'mill' | 'mine' | 'hill' | 'bridge' | 'far'
 export interface Way { road: Road; role: Role; line: Point[]; hw: number; index: Indexed }
-export interface Place { x: number; y: number; angle: number; nx: number; ny: number }
+interface Place { x: number; y: number; angle: number; nx: number; ny: number }
 /** An open space that houses face: a square or a green. */
-export interface OpenSpace { shape: Shape; ring: Point[]; paved: boolean }
+interface OpenSpace { shape: Shape; ring: Point[]; paved: boolean }
 export interface Streets {
   ways: Way[]
   middle: OpenSpace | null
@@ -30,7 +31,7 @@ export interface Streets {
 }
 
 const RADIUS = { hamlet: 135, village: 215, town: 300 }
-const turnBy = ([x, y]: Point, a: number): Point => [x * Math.cos(rad(a)) - y * Math.sin(rad(a)), x * Math.sin(rad(a)) + y * Math.cos(rad(a))]
+const turnBy = ([x, y]: Point, a: number): Point => [x * cos(rad(a)) - y * sin(rad(a)), x * sin(rad(a)) + y * cos(rad(a))]
 const go = (p: Point, d: Point, s: number): Point => [p[0] + d[0] * s, p[1] + d[1] * s]
 const gapTo = (a: Point, b: Point) => Math.sqrt((a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2)
 
@@ -57,7 +58,7 @@ export function layStreets(seed: string, c: TownChoices, land: Land, ground: Gro
   }
   const beyond = (g: { at: Point; out: Point }) => go(g.at, g.out, 95)
   /** The straight piece over the river at a place on its line, from bank to bank, starting on the town's side. */
-  const over = (s: number, from: Point): Point[] => { const r = land.river!, m = pointAt(r.line, s), a = rad(m.angle), n: Point = [-Math.sin(a), Math.cos(a)], side = (from[0] - m.x) * n[0] + (from[1] - m.y) * n[1] >= 0 ? 1 : -1, by = r.hw + 26; return [by, by * .5, 0, -by * .5, -by].map((d) => go([m.x, m.y], n, d * side)) }
+  const over = (s: number, from: Point): Point[] => { const r = land.river!, m = pointAt(r.line, s), a = rad(m.angle), n: Point = [-sin(a), cos(a)], side = (from[0] - m.x) * n[0] + (from[1] - m.y) * n[1] >= 0 ? 1 : -1, by = r.hw + 26; return [by, by * .5, 0, -by * .5, -by].map((d) => go([m.x, m.y], n, d * side)) }
 
   // ---- the main road ------------------------------------------------------------------------------------------------
   const { inland } = land, bridged = !!land.river && (c.reason === 'crossing' || planned || q() < .7), along: Point = [-inland[1], inland[0]]
@@ -95,7 +96,7 @@ export function layStreets(seed: string, c: TownChoices, land: Land, ground: Gro
 
   // ---- the green or the square ----------------------------------------------------------------------------------------
   let middle: OpenSpace | null = null
-  const tangent = rad(atC.angle), a: Point = [Math.cos(tangent), Math.sin(tangent)]
+  const tangent = rad(atC.angle), a: Point = [cos(tangent), sin(tangent)]
   const wantSquare = c.reason === 'market' || c.size === 'town' || (c.size === 'village' && q() < (planned ? .55 : .3) && !land.pond), away: Point = land.pond && !wantSquare && c.reason !== 'harbour' ? [land.pond.x - C[0], land.pond.y - C[1]] : bridged ? (q() < .5 ? a : [-a[0], -a[1]]) : inland
   const u: Point = (() => { const n: Point = [-a[1], a[0]], s = bridged ? (q() < .5 ? 1 : -1) : away[0] * n[0] + away[1] * n[1] >= 0 ? 1 : -1; return [n[0] * s, n[1] * s] })()
   const world = (s: number, t: number): Point => [C[0] + a[0] * s + u[0] * t, C[1] + a[1] * s + u[1] * t]
@@ -103,14 +104,14 @@ export function layStreets(seed: string, c: TownChoices, land: Land, ground: Gro
     const big = c.reason === 'market' ? 1.18 : 1, L = pick(38, 52, 74) * big * q.range(.9, 1.12), D = pick(28, 36, 50) * big * q.range(.9, 1.1), shift = planned ? 0 : q.range(-.12, .3) * D, n = noise2(seed + '/square', 1), pts: Point[] = []
     if (planned) pts.push(world(-L, -D), world(L, -D), world(L, D), world(-L, D))
     // an old market place is where the road grew wide: broad at one end and narrow at the other
-    else for (let i = 0, wedge = q.range(-.3, .3); i < 11; i++) { const t = i / 11 * Math.PI * 2, r = .88 + n(i, 0) * .24, x = Math.cos(t); pts.push(world(x * L * r, shift + Math.sin(t) * D * r * (1 + x * wedge))) }
+    else for (let i = 0, wedge = q.range(-.3, .3); i < 11; i++) { const t = i / 11 * Math.PI * 2, r = .88 + n(i, 0) * .24, x = cos(t); pts.push(world(x * L * r, shift + sin(t) * D * r * (1 + x * wedge))) }
     const shape: Shape = { type: planned ? 'poly' : 'free', points: pts.map(tidyPoint) }
     if (pts.every((p) => land.dry(...p, 12) && land.dry((p[0] + C[0]) / 2, (p[1] + C[1]) / 2, 12))) middle = { shape, ring: ringOf(shape), paved: true }
   } else if (c.size !== 'hamlet' || q() < .75 || land.pond) {
     // a lane leaves the main road, runs round the green, and comes back to it
     const pond = land.pond && c.reason !== 'harbour' ? land.pond : null, r = pond ? pond.r * 1.18 + 24 : pick(30, 42, 46) * q.range(.9, 1.15), G: Point = pond ? [pond.x, pond.y] : world(0, r + 6), stretch = pond ? 1 : q.range(1, 1.45)
     const arc: Point[] = []; if (planned && !pond) arc.push(world(-r * stretch, 0), world(-r * stretch, r * .5), world(-r * stretch, r * 1.75), world(-r * stretch * .8, r * 1.9), world(r * stretch * .8, r * 1.9), world(r * stretch, r * 1.75), world(r * stretch, r * .5), world(r * stretch, 0))
-    else { arc.push(world(-r * stretch - 40, 0)); for (let t = -72; t <= 72; t += 36) arc.push([G[0] + (a[0] * Math.sin(rad(t)) * stretch + u[0] * Math.cos(rad(t))) * r, G[1] + (a[1] * Math.sin(rad(t)) * stretch + u[1] * Math.cos(rad(t))) * r]); arc.push(world(r * stretch + 40, 0)) }
+    else { arc.push(world(-r * stretch - 40, 0)); for (let t = -72; t <= 72; t += 36) arc.push([G[0] + (a[0] * sin(rad(t)) * stretch + u[0] * cos(rad(t))) * r, G[1] + (a[1] * sin(rad(t)) * stretch + u[1] * cos(rad(t))) * r]); arc.push(world(r * stretch + 40, 0)) }
     const m = ways[0].line, e0 = nearest(m, ...arc[0]), e1 = nearest(m, ...arc[arc.length - 1]), line: Point[] = [[e0.x, e0.y], ...arc.slice(1, -1), [e1.x, e1.y]]
     if (e0.d < 40 && e1.d < 40 && line.slice(1, -1).every(([x, y]) => land.dry(x, y, 9) && x > 30 && y > 30 && x < W - 30 && y < H - 30) && lineLength(line) > 60) {
       const loop = lay('green', 'lane', pick(8, 9, 10), line); if (loop) {
@@ -222,7 +223,7 @@ export function layStreets(seed: string, c: TownChoices, land: Land, ground: Gro
       const tries: { at: Point; w: Way; d: number }[] = []; for (const w of ways) { if (w.role === 'hill') continue; for (let i = 0; i < w.line.length; i += 3) { const z = w.line[i], d = gapTo(z, p); if (d > 215 || !land.dry(...z, 21) || z[0] < 30 || z[1] < 30 || z[0] > W - 30 || z[1] > H - 30) continue; const busy = ways.reduce((n, o) => n + (gapTo(o.line[0], z) < 34 || gapTo(o.line[o.line.length - 1], z) < 34 ? 46 : 0), 0); tries.push({ at: z, w, d: d + busy }) } }
       tries.sort((x, y) => x.d - y.d || x.at[0] - y.at[0] || x.at[1] - y.at[1])
       const clear = (from: Point, to: Point, w: Way) => { const l = evenly([from, to], 7); return l.every((r, i) => (land.dry(...r, 18) && !land.barred(...r) || i > l.length - 3) && (i > l.length - 2 || (ground.at(...r) & OPEN) === 0) && (gapTo(r, to) < 22 || onWays(r).d > 17)) && square(from, to, w) }
-      const square = (from: Point, to: Point, w: Way) => { const t = rad(nearest(w.line, ...to).angle), l = gapTo(from, to) || 1; return Math.abs((to[0] - from[0]) / l * -Math.sin(t) + (to[1] - from[1]) / l * Math.cos(t)) > .62 }
+      const square = (from: Point, to: Point, w: Way) => { const t = rad(nearest(w.line, ...to).angle), l = gapTo(from, to) || 1; return Math.abs((to[0] - from[0]) / l * -sin(t) + (to[1] - from[1]) / l * cos(t)) > .62 }
       const one = tries.find((t) => clear(p, t.at, t.w)); if (!one) continue
       const v: Point = [p[0] - one.at[0], p[1] - one.at[1]], vl = gapTo(p, one.at) || 1
       const two = tries.find((t) => { const l = gapTo(t.at, p) || 1; return ((t.at[0] - p[0]) * v[0] + (t.at[1] - p[1]) * v[1]) / l / vl > .35 && gapTo(t.at, one.at) > 60 && clear(p, t.at, t.w) })
@@ -237,7 +238,7 @@ export function layStreets(seed: string, c: TownChoices, land: Land, ground: Gro
 /** The same line with its inner corners rounded, and its ends where they were. */
 const soften = (l: Point[]) => ease(l, 5, 1.2)
 /** A shape's outline with a point about every 4 feet. */
-export function ringOf(s: Shape): Point[] {
+function ringOf(s: Shape): Point[] {
   if (s.type !== 'poly' && s.type !== 'free') return []
   let p = s.points; if (s.type === 'free') for (let k = 0; k < 2; k++) { const o: Point[] = []; for (let i = 0; i < p.length; i++) { const a = p[i], b = p[(i + 1) % p.length]; o.push([a[0] * .75 + b[0] * .25, a[1] * .75 + b[1] * .25], [a[0] * .25 + b[0] * .75, a[1] * .25 + b[1] * .75]) } p = o }
   return p
@@ -248,12 +249,12 @@ function millSite(q: Stream, c: TownChoices, land: Land, radius: number): Street
   if (on) {
     const m = nearest(on.line, ...land.centre), long = lineLength(on.line)
     for (let k = 0; k < 40; k++) {
-      const s = m.s + (q() < .5 ? -1 : 1) * q.range(must ? 90 : 130, must ? 210 : 260) * (radius / 260 + .25), p = pointAt(on.line, clamp(s, 20, long - 20)), a = rad(p.angle); let n: Point = [-Math.sin(a), Math.cos(a)]; if ((land.centre[0] - p.x) * n[0] + (land.centre[1] - p.y) * n[1] < 0) n = [-n[0], -n[1]]
+      const s = m.s + (q() < .5 ? -1 : 1) * q.range(must ? 90 : 130, must ? 210 : 260) * (radius / 260 + .25), p = pointAt(on.line, clamp(s, 20, long - 20)), a = rad(p.angle); let n: Point = [-sin(a), cos(a)]; if ((land.centre[0] - p.x) * n[0] + (land.centre[1] - p.y) * n[1] < 0) n = [-n[0], -n[1]]
       if (p.x < 110 || p.y < 110 || p.x > W - 110 || p.y > H - 110) continue
-      for (let out = on.hw + 14; out < on.hw + 26; out += 1) { const x = p.x + n[0] * out, y = p.y + n[1] * out; let ok = true; for (let i = -20; i <= 20 && ok; i += 5) for (const d of [-13, 13]) if (land.water.depth(x + Math.cos(a) * i + n[0] * d, y + Math.sin(a) * i + n[1] * d) > -1.6) ok = false; if (ok && !land.barred(x + n[0] * 27, y + n[1] * 27)) return { x, y, angle: p.angle, nx: n[0], ny: n[1], wheel: out < on.hw + 21, on: on.hw } }
+      for (let out = on.hw + 14; out < on.hw + 26; out += 1) { const x = p.x + n[0] * out, y = p.y + n[1] * out; let ok = true; for (let i = -20; i <= 20 && ok; i += 5) for (const d of [-13, 13]) if (land.water.depth(x + cos(a) * i + n[0] * d, y + sin(a) * i + n[1] * d) > -1.6) ok = false; if (ok && !land.barred(x + n[0] * 27, y + n[1] * 27)) return { x, y, angle: p.angle, nx: n[0], ny: n[1], wheel: out < on.hw + 21, on: on.hw } }
     }
   }
   if (!must) return null
-  for (let k = 0; k < 60; k++) { const t = q() * Math.PI * 2, d = q.range(120, 200) * (radius / 260 + .3), x = land.centre[0] + Math.cos(t) * d, y = land.centre[1] + Math.sin(t) * d; if (x > 80 && y > 80 && x < W - 80 && y < H - 80 && land.dry(x, y, 21) && !land.barred(x, y)) { const n: Point = [-Math.cos(t), -Math.sin(t)]; return { x, y, angle: t * 180 / Math.PI + 90, nx: n[0], ny: n[1], wheel: false, on: 0 } } }
+  for (let k = 0; k < 60; k++) { const t = q() * Math.PI * 2, d = q.range(120, 200) * (radius / 260 + .3), x = land.centre[0] + cos(t) * d, y = land.centre[1] + sin(t) * d; if (x > 80 && y > 80 && x < W - 80 && y < H - 80 && land.dry(x, y, 21) && !land.barred(x, y)) { const n: Point = [-cos(t), -sin(t)]; return { x, y, angle: t * 180 / Math.PI + 90, nx: n[0], ny: n[1], wheel: false, on: 0 } } }
   return null
 }

@@ -68,6 +68,14 @@ module.exports = {
       to: { pathNot: "^src/town/core/" },
     },
     {
+      // The town generator (src/town/generate/) makes an ordinary town document. It may use the town core and its own folder and nothing else: not the drawing
+      // code, not the page and not a package. The core never imports it (the rule above). config/oxlintrc.town.json refuses the same globals here.
+      name: "town-generate-is-headless",
+      severity: "error",
+      from: { path: "^src/town/generate/" },
+      to: { pathNot: "^src/town/(core|generate)/" },
+    },
+    {
       // Stage R1.9 X7 (plan section 5b bin 3, "first person in a Web Worker"; amendment GO-10): render() and its helpers live in fp-render.ts, and the types and
       // constants they share with raycaster.ts live in fp-shared.ts. Those two files must be able to run in a worker, so each may import only src/core/, the other of the
       // two, and render2d.ts (for rgbOf and mix). Allowlist form: a new import, of ./ui or ./io or anything else, fails at once. config/oxlintrc.worker.json adds the

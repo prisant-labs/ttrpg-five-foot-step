@@ -4,6 +4,7 @@
 // It thinks in the order that a town grows in: the land, then what the town lives from, then the roads that this needs, then a green or a market, then
 // houses along the roads, then the fields, the woods, the wall and the names. Each step has its own stream of the seed, so that a change to one choice
 // leaves the steps that do not depend on it as they were.
+import { hypot } from '../core/exact'
 import { newTown } from '../core/document'
 import { evenly, lineLength, nearest, pointAt, polyCentroid, roundLine, tidyPoint } from '../core/geometry'
 import { buildRoads } from '../core/roads'
@@ -26,7 +27,7 @@ import { dress, layYards } from './dressing'
 import { makeNamer } from './names'
 
 export { settleChoices, fitsTogether, SIZES, REASONS, WATER_CHOICES, WALL_CHOICES, LAYOUTS } from './options'
-export type { TownChoices, TownWishes, SizeId, ReasonId, WaterId, WallsId, LayoutId } from './options'
+export type { TownChoices, TownWishes, SizeId } from './options'
 
 /** A new town. The same seed and wishes always give the same town, down to the last character of its file. */
 export function generateTown(seed: string | number, wishes: TownWishes = {}): { town: TownDocument; choices: TownChoices } {
@@ -106,7 +107,7 @@ function joinRoads(streets: Streets, size: [number, number]): { roads: Road[]; n
     let moved = false
     for (const w of streets.ways) for (const end of [0, -1]) {
       const e = w.line.at(end)!, other = streets.ways.find((o) => o !== w && nearest(o.line, e[0], e[1]).d < 1); if (!other) continue
-      if ([other.line[0], other.line.at(-1)!].some((p) => Math.hypot(p[0] - e[0], p[1] - e[1]) < 3)) continue
+      if ([other.line[0], other.line.at(-1)!].some((p) => hypot(p[0] - e[0], p[1] - e[1]) < 3)) continue
       const n = nearest(net.byId.get(other.road.id)!.line, e[0], e[1]); if (n.d < other.hw - 1) continue
       const line = w.road.line.slice(); line[end ? line.length - 1 : 0] = tidyPoint([n.x, n.y]); w.road = { ...w.road, line }; moved = true
     }
@@ -122,7 +123,7 @@ function trimLanes(streets: Streets, plots: Plots, farmland: Farmland, [W, H]: [
     const line = back ? w.line.slice().reverse() : w.line, e = line[0], long = lineLength(line), others = streets.ways.filter((o) => o !== w)
     if (e[0] < 12 || e[1] < 12 || e[0] > W - 12 || e[1] > H - 12) continue
     let s = 0; for (; s < long; s += 5) {
-      const { x, y } = pointAt(line, s); if (others.some((o) => nearest(o.line, x, y).d < o.hw + w.hw + 3) || plots.built.some((o) => Math.hypot(o.b.x - x, o.b.y - y) < o.b.length / 2 + 36)) break
+      const { x, y } = pointAt(line, s); if (others.some((o) => nearest(o.line, x, y).d < o.hw + w.hw + 3) || plots.built.some((o) => hypot(o.b.x - x, o.b.y - y) < o.b.length / 2 + 36)) break
       if (w.role === 'farm' && fields.some((f) => nearest(f, x, y).d < 14)) { s -= 30; break }
     }
     const cut = s - 8; if (cut < 16 || long - cut < 45) continue

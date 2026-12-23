@@ -1,4 +1,5 @@
 // The land that the town lives from: gardens behind the houses, furlongs of narrow strips along the lanes, pastures, orchards, and the woods that are left over.
+import { sin, cos, atan2, hypot } from '../core/exact'
 import { stream, noise2, lerp, tidyPoint, tidyAngle, simplify, signedArea, polyArea, evenly, rad, deg, toWorld, round1, clamp, rectsOverlap } from '../core/geometry'
 import { makeGrid, contours, sample } from '../core/grid'
 import type { RoadNet } from '../core/roads'
@@ -16,7 +17,7 @@ export function layGardens(seed: string, c: TownChoices, ground: Ground, plots: 
   const q = stream(seed + '/gardens'), out: Farmland = { fields: [], gardens: [], orchards: [], pastures: [] }, edge: FieldEdge = q.pick(['fence', 'fence', 'hedge'] as FieldEdge[])
   for (const o of plots.built) {
     if (!['home', 'farmhouse', 'inn', 'tavern'].includes(o.purpose) || q() > .86) continue
-    const { b, back } = o, gable = b.door === 'e', into = gable ? b.length : b.depth, wide = gable ? b.depth : b.length, angle = tidyAngle(gable ? b.angle - 90 : b.angle), a: Point = [Math.cos(rad(angle)), Math.sin(rad(angle))], first = q() < .5 ? 1 : -1, w = wide + q.range(-3, 4), long = q.range(26, 46)
+    const { b, back } = o, gable = b.door === 'e', into = gable ? b.length : b.depth, wide = gable ? b.depth : b.length, angle = tidyAngle(gable ? b.angle - 90 : b.angle), a: Point = [cos(rad(angle)), sin(rad(angle))], first = q() < .5 ? 1 : -1, w = wide + q.range(-3, 4), long = q.range(26, 46)
     // behind the house, as deep as there is room for, and beside it if there is none
     const tries: [number, number, number][] = []; for (let l = long; l >= 13; l -= 6) tries.push([0, w, l]); for (const s of [first, -first]) for (const z of [22, 15]) tries.push([s, z, into + q.range(-4, 3)])
     for (const [s, wd, l] of tries) {
@@ -37,7 +38,7 @@ export function layFields(seed: string, c: TownChoices, land: Land, ground: Grou
   const sides: Side[] = []; let laid = 0
   // The land is worked in three great fields that take turns: one in winter wheat, one in barley and beans, one resting. So most strips near one another
   // hold the same crop, with a few of something else among them.
-  const start = q() * 360, great = (x: number, y: number) => (Math.floor((((deg(Math.atan2(y - C[1], x - C[0])) - start) % 360 + 360) % 360) / 120)), GREAT: [Crop, Crop][] = [['wheat', 'barley'], ['barley', 'beans'], ['fallow', 'fallow']], ODD: Crop[] = ['wheat', 'barley', 'beans', 'fallow', 'flax', 'veg']
+  const start = q() * 360, great = (x: number, y: number) => (Math.floor((((deg(atan2(y - C[1], x - C[0])) - start) % 360 + 360) % 360) / 120)), GREAT: [Crop, Crop][] = [['wheat', 'barley'], ['barley', 'beans'], ['fallow', 'fallow']], ODD: Crop[] = ['wheat', 'barley', 'beans', 'fallow', 'flax', 'veg']
   const wander = noise2(seed + '/fields/where', 260), grass = noise2(seed + '/fields/grass', 210), blocked = ANY, inMap = (p: Point) => p[0] > 9 && p[1] > 9 && p[0] < W - 9 && p[1] < H - 9
   // first the broad furlongs, and when more land is wanted than they can take, smaller pieces between them
   for (const small of [false, true]) {
@@ -49,8 +50,8 @@ export function layFields(seed: string, c: TownChoices, land: Land, ground: Grou
       const line = evenly(m.line, 10)
       for (const side of [1, -1]) for (let i = 0; i + 6 < line.length;) {
         const n = small ? q.int(6, 10) : q.int(9, 17), part = line.slice(i, i + n + 1); i += n; if (part.length < 6) continue
-        const pts: Point[] = [], ns: Point[] = []; part.forEach((p, k) => { const a = part[Math.max(0, k - 2)], b = part[Math.min(part.length - 1, k + 2)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, nx = -(b[1] - a[1]) / l * side, ny = (b[0] - a[0]) / l * side; ns.push([nx, ny]); pts.push([p[0] + nx * (w.hw + 7), p[1] + ny * (w.hw + 7)]) })
-        const mid = pts[pts.length >> 1], d = Math.hypot(mid[0] - C[0], mid[1] - C[1]) / streets.radius; sides.push({ pts, n: ns, v: d + wander(...mid) * 1.1, depth: 0 })
+        const pts: Point[] = [], ns: Point[] = []; part.forEach((p, k) => { const a = part[Math.max(0, k - 2)], b = part[Math.min(part.length - 1, k + 2)], l = hypot(b[0] - a[0], b[1] - a[1]) || 1, nx = -(b[1] - a[1]) / l * side, ny = (b[0] - a[0]) / l * side; ns.push([nx, ny]); pts.push([p[0] + nx * (w.hw + 7), p[1] + ny * (w.hw + 7)]) })
+        const mid = pts[pts.length >> 1], d = hypot(mid[0] - C[0], mid[1] - C[1]) / streets.radius; sides.push({ pts, n: ns, v: d + wander(...mid) * 1.1, depth: 0 })
       }
     }
     till(least, plot)
@@ -58,8 +59,8 @@ export function layFields(seed: string, c: TownChoices, land: Land, ground: Grou
   function till(least: number, plot: number) { for (let guard = 0; laid < goal && sides.length && guard < 700; guard++) {
     let k = 0; sides.forEach((s, i) => { if (s.v < sides[k].v) k = i }); const s = sides.splice(k, 1)[0]
     // one direction for the whole block, so that its strips lie side by side, and its front follows the road
-    const m = s.n.length >> 1, dir: Point = [(s.n[0][0] + s.n[m][0] * 2 + s.n[s.n.length - 1][0]) / 4, (s.n[0][1] + s.n[m][1] * 2 + s.n[s.n.length - 1][1]) / 4], dl = Math.hypot(...dir) || 1, d: Point = [dir[0] / dl, dir[1] / dl]
-    const lean = s.depth ? 0 : q.range(-5, 5), v: Point = [d[0] * Math.cos(rad(lean)) - d[1] * Math.sin(rad(lean)), d[0] * Math.sin(rad(lean)) + d[1] * Math.cos(rad(lean))]
+    const m = s.n.length >> 1, dir: Point = [(s.n[0][0] + s.n[m][0] * 2 + s.n[s.n.length - 1][0]) / 4, (s.n[0][1] + s.n[m][1] * 2 + s.n[s.n.length - 1][1]) / 4], dl = hypot(...dir) || 1, d: Point = [dir[0] / dl, dir[1] / dl]
+    const lean = s.depth ? 0 : q.range(-5, 5), v: Point = [d[0] * cos(rad(lean)) - d[1] * sin(rad(lean)), d[0] * sin(rad(lean)) + d[1] * cos(rad(lean))]
     // the longest run of the front that is open, at the greatest depth that is open too
     let pts = s.pts; while (pts.length > 4 && !clearAt(pts[0], v, least - 6)) pts = pts.slice(1); while (pts.length > 4 && !clearAt(pts[pts.length - 1], v, least - 6)) pts = pts.slice(0, -1)
     if (pts.length < (least < 50 ? 6 : 7)) continue
@@ -67,13 +68,13 @@ export function layFields(seed: string, c: TownChoices, land: Land, ground: Grou
     while (deep > least && (ground.hits(ringOf(deep), blocked) || !pts.every((z) => inMap(back(z, deep))))) deep -= 9
     if (deep <= least) { if (pts.length > 13) { const half = pts.length >> 1; for (const part of [pts.slice(0, half), pts.slice(half)]) sides.push({ pts: part, n: part.map(() => d), v: s.v + .05, depth: s.depth }) } continue }
     const area = polyArea(ringOf(deep)); if (area < plot) continue
-    const z = grass(...pts[pts.length >> 1]) + q.range(-.13, .13), use: 'strips' | 'pasture' | 'orchard' | 'meadow' = z < .52 ? 'strips' : z < .66 ? 'pasture' : z < .72 && s.v < 2 ? 'orchard' : z < .86 ? 'pasture' : 'meadow', [lead, second] = GREAT[great(...back(pts[pts.length >> 1], deep / 2))], rows = tidyAngle(deg(Math.atan2(v[1], v[0])))
+    const z = grass(...pts[pts.length >> 1]) + q.range(-.13, .13), use: 'strips' | 'pasture' | 'orchard' | 'meadow' = z < .52 ? 'strips' : z < .66 ? 'pasture' : z < .72 && s.v < 2 ? 'orchard' : z < .86 ? 'pasture' : 'meadow', [lead, second] = GREAT[great(...back(pts[pts.length >> 1], deep / 2))], rows = tidyAngle(deg(atan2(v[1], v[0])))
     if (use === 'strips') {
       // each strip is a share of the front: one household's piece of the great field
       const n = Math.max(1, Math.round((pts.length - 1) / q.range(2.3, 3.1))), theme = q() < .78 ? lead : second; let from = 0
       for (let i = 0; i < n; i++) {
         const to = i === n - 1 ? pts.length - 1 : Math.round((pts.length - 1) * (i + 1) / n); if (to <= from) continue
-        const f = pts.slice(from, to + 1), uneven = q.range(-7, 0), l = Math.hypot(f[f.length - 1][0] - f[0][0], f[f.length - 1][1] - f[0][1]) || 1, t: Point = [(f[f.length - 1][0] - f[0][0]) / l * .8, (f[f.length - 1][1] - f[0][1]) / l * .8]
+        const f = pts.slice(from, to + 1), uneven = q.range(-7, 0), l = hypot(f[f.length - 1][0] - f[0][0], f[f.length - 1][1] - f[0][1]) || 1, t: Point = [(f[f.length - 1][0] - f[0][0]) / l * .8, (f[f.length - 1][1] - f[0][1]) / l * .8]
         const inner = f.map((p, j): Point => j === 0 ? [p[0] + t[0], p[1] + t[1]] : j === f.length - 1 ? [p[0] - t[0], p[1] - t[1]] : p), poly = simplify(inner, 1).concat(simplify(inner, 1).reverse().map((p) => back(p, deep + uneven))).map(tidyPoint)
         if (!clearOfRoads(poly)) { from = to; continue }
         out.fields.push({ shape: { type: 'poly', points: poly }, crop: q() < .82 ? theme : q() < .6 ? second : q.pick(ODD), edge: 'none', rows }); from = to
@@ -98,7 +99,7 @@ export function layWoods(seed: string, c: TownChoices, land: Land, ground: Groun
   const uses = WATER | ROAD | BUILT | OPEN | FIELD | WALL | KEPT, conifer = Math.round(clamp((c.reason === 'mine' ? .55 : .25) + q.range(-.2, .3), 0, 1) * 20) / 20, share = lerp(.3, .13, c.farmland / 100) * q.range(.75, 1.2)
   for (let j = 0; j < g.h; j++) for (let i = 0; i < g.w; i++) {
     const x = clamp(g.x0 + i * cell, 6, W - 6), y = clamp(g.y0 + j * cell, 6, H - 6), k = j * g.w + i; if (!ground.free(x, y, 13, uses) && !(x <= 20 || y <= 20 || x >= W - 20 || y >= H - 20) || (ground.at(x, y) & uses)) continue
-    const rim = Math.min(x, y, W - x, H - y), near = Math.hypot(x - C[0], y - C[1]) / streets.radius
+    const rim = Math.min(x, y, W - x, H - y), near = hypot(x - C[0], y - C[1]) / streets.radius
     const v = -(broad(x, y) + fine(x, y) * .22 + land.height(x, y) * .45 + (rim < 130 ? (1 - rim / 130) * .28 : 0) - (near < 1.35 ? (1.35 - near) * 1.6 : 0)); g.v[k] = v; open.push(v)
   }
   if (!open.length) return []

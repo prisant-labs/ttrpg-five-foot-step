@@ -5,8 +5,8 @@ import { checkTown } from "./rules";
 import { missing, wishesOf } from "./wishes";
 
 /** How many towns the sweep makes and checks. They are shared out over the files sweep-1 to sweep-8, so that Vitest runs them side by side. */
-export const TOWNS = 2000;
-export const PARTS = 8;
+const TOWNS = 2000;
+const PARTS = 8;
 
 /** Makes one share of the towns and holds each of them to the rules of rules.ts. A failure names the seed and the choices, so that town can be made again. */
 export function sweepTowns(part: number): void {

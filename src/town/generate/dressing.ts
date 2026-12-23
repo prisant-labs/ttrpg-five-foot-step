@@ -1,4 +1,5 @@
 // The small things that make a town look lived in: stalls, wells, boats, hay, carts, gravestones and single trees. Each is an ordinary object of the catalogue.
+import { sin, cos, atan2, hypot } from '../core/exact'
 import { stream, noise2, nearest, rad, deg, round1, tidyAngle, tidyPoint, polyCentroid, polyBounds, inPoly, inRect, pointAt, lineLength, toWorld, clamp } from '../core/geometry'
 import type { Sized } from '../core/geometry'
 import { sample } from '../core/grid'
@@ -14,7 +15,7 @@ import type { Plots } from './plots'
 import type { TownWall } from './walls'
 import type { TownChoices } from './options'
 
-export type Thing = Omit<TownObject, 'id'>
+type Thing = Omit<TownObject, 'id'>
 /** What stands where, and what of it has a name. */
 export interface Dressing { objects: Thing[]; fields: Omit<Field, 'id'>[]; mineYard: Omit<Field, 'id'> | null; hillMark: Thing | null }
 
@@ -48,31 +49,31 @@ export function layYards(seed: string, c: TownChoices, land: Land, ground: Groun
   }
   for (const f of plots.farms) {
     // a trodden yard between the house and the barns, with the hay and the muck round it
-    const m = polyCentroid(f.yard); if (f.yard.every(inMap) && !ground.hits(f.yard, ANY & ~BUILT) && plots.built.every((o) => Math.hypot(o.b.x - m[0], o.b.y - m[1]) > 90 || !touches(o.b, f.yard))) { out.fields.push({ shape: { type: 'poly', points: f.yard.map(tidyPoint) }, crop: 'yard', edge: 'none', rows: 0 }); ground.markArea(f.yard, OPEN) }
-    for (const [kind, n, r] of [['haystack', q.int(1, 3), 6.5], ['midden', 1, 5.5], ['trough', 1, 5], [q.pick(['pigsty', 'coop', 'sheepfold', 'dovecote']), 1, 0], [q.pick(['handcart', 'plough', 'wagon']), 1, 0]] as [string, number, number][]) { const k = OBJECTS[kind], R = r || Math.max(k.length, k.depth) / 2 + 1; for (let i = 0; i < n; i++) for (let t = 0; t < 14; t++) { const w = q() * Math.PI * 2, d = q.range(24, 64), x = m[0] + Math.cos(w) * d, y = m[1] + Math.sin(w) * d; if (room(x, y, R)) { put(kind, x, y, f.angle + q.pick([0, 90]) + q.range(-9, 9)); break } } }
+    const m = polyCentroid(f.yard); if (f.yard.every(inMap) && !ground.hits(f.yard, ANY & ~BUILT) && plots.built.every((o) => hypot(o.b.x - m[0], o.b.y - m[1]) > 90 || !touches(o.b, f.yard))) { out.fields.push({ shape: { type: 'poly', points: f.yard.map(tidyPoint) }, crop: 'yard', edge: 'none', rows: 0 }); ground.markArea(f.yard, OPEN) }
+    for (const [kind, n, r] of [['haystack', q.int(1, 3), 6.5], ['midden', 1, 5.5], ['trough', 1, 5], [q.pick(['pigsty', 'coop', 'sheepfold', 'dovecote']), 1, 0], [q.pick(['handcart', 'plough', 'wagon']), 1, 0]] as [string, number, number][]) { const k = OBJECTS[kind], R = r || Math.max(k.length, k.depth) / 2 + 1; for (let i = 0; i < n; i++) for (let t = 0; t < 14; t++) { const w = q() * Math.PI * 2, d = q.range(24, 64), x = m[0] + cos(w) * d, y = m[1] + sin(w) * d; if (room(x, y, R)) { put(kind, x, y, f.angle + q.pick([0, 90]) + q.range(-9, 9)); break } } }
   }
   if (streets.mine) {
     // a file has no pit head of its own, so the mine is a yard of broken ground with a hoist and heaps of stone
-    const [x, y] = streets.mine, n = noise2(seed + '/mine', 1), pts: Point[] = []; for (let i = 0; i < 10; i++) { const t = i / 10 * Math.PI * 2, r = 40 * (.82 + n(i, 1) * .34); pts.push(tidyPoint([x + Math.cos(t) * r, y + Math.sin(t) * r])) }
+    const [x, y] = streets.mine, n = noise2(seed + '/mine', 1), pts: Point[] = []; for (let i = 0; i < 10; i++) { const t = i / 10 * Math.PI * 2, r = 40 * (.82 + n(i, 1) * .34); pts.push(tidyPoint([x + cos(t) * r, y + sin(t) * r])) }
     out.mineYard = { shape: { type: 'free', points: pts }, crop: 'yard', edge: 'none', rows: 0 }; ground.markArea(pts, OPEN)
-    put('crane', x, y, q.range(0, 180), .9); for (let i = 0, t = q() * 6; i < 9; i++) { t += Math.PI * 2 / 9; const r = q.range(24, 50), px = x + Math.cos(t) * r, py = y + Math.sin(t) * r; if (room(px, py, 6, OPEN)) put(i % 3 === 2 ? q.pick(['crates', 'handcart', 'woodpile', 'brazier']) : 'rubble', px, py, q.range(0, 180), i % 3 === 2 ? 1 : round1(q.range(.9, 1.6))) }
+    put('crane', x, y, q.range(0, 180), .9); for (let i = 0, t = q() * 6; i < 9; i++) { t += Math.PI * 2 / 9; const r = q.range(24, 50), px = x + cos(t) * r, py = y + sin(t) * r; if (room(px, py, 6, OPEN)) put(i % 3 === 2 ? q.pick(['crates', 'handcart', 'woodpile', 'brazier']) : 'rubble', px, py, q.range(0, 180), i % 3 === 2 ? 1 : round1(q.range(.9, 1.6))) }
   }
-  if (streets.hill && !plots.built.some((o) => o.purpose === 'tower')) { const [x, y] = streets.hill, w = streets.ways.find((o) => o.role === 'hill')!, n = nearest(w.line.slice(0, 6), x, y), kind = q.pick(['stone-circle', 'stone-circle', 'watchtower', 'shrine']), half = OBJECTS[kind].length / 2, by = half + 9, t = rad(n.angle + 180), px = x + Math.cos(t) * by, py = y + Math.sin(t) * by; if (inMap([px, py]) && room(px, py, half)) out.hillMark = put(kind, px, py, n.angle - 90); else put('standing-stone', x + Math.cos(t) * 5, y + Math.sin(t) * 5, n.angle) }
+  if (streets.hill && !plots.built.some((o) => o.purpose === 'tower')) { const [x, y] = streets.hill, w = streets.ways.find((o) => o.role === 'hill')!, n = nearest(w.line.slice(0, 6), x, y), kind = q.pick(['stone-circle', 'stone-circle', 'watchtower', 'shrine']), half = OBJECTS[kind].length / 2, by = half + 9, t = rad(n.angle + 180), px = x + cos(t) * by, py = y + sin(t) * by; if (inMap([px, py]) && room(px, py, half)) out.hillMark = put(kind, px, py, n.angle - 90); else put('standing-stone', x + cos(t) * 5, y + sin(t) * 5, n.angle) }
   if (streets.mill) {
     const m = streets.mill, b = plots.built.find((o) => o.purpose === 'mill')
-    if (b && m.wheel) { const by = -(12 + 3.4), a = rad(m.angle); put('water-wheel', m.x + m.nx * by, m.y + m.ny * by, m.angle); if (land.river || m.on > 0) { const wide = m.on * 2 + 5, s = clamp(round1(wide / 40), .3, 2), up = 24, r = (land.river ?? land.brook)!, p = nearest(r.line, m.x - Math.cos(a) * up, m.y - Math.sin(a) * up); if (streets.ways.every((w) => nearest(w.line, p.x, p.y).d > w.hw + 14)) put('weir', p.x, p.y, p.angle + 90, s) } }
+    if (b && m.wheel) { const by = -(12 + 3.4), a = rad(m.angle); put('water-wheel', m.x + m.nx * by, m.y + m.ny * by, m.angle); if (land.river || m.on > 0) { const wide = m.on * 2 + 5, s = clamp(round1(wide / 40), .3, 2), up = 24, r = (land.river ?? land.brook)!, p = nearest(r.line, m.x - cos(a) * up, m.y - sin(a) * up); if (streets.ways.every((w) => nearest(w.line, p.x, p.y).d > w.hw + 14)) put('weir', p.x, p.y, p.angle + 90, s) } }
   }
   if (streets.quay) {
-    const { bank, out: rear } = streets.quay, n = bank.length, w = land.water, seaside = !land.river, face = (nx: number, ny: number) => deg(Math.atan2(ny, nx))
+    const { bank, out: rear } = streets.quay, n = bank.length, w = land.water, seaside = !land.river, face = (nx: number, ny: number) => deg(atan2(ny, nx))
     for (let i = 2, k = 0; i < n - 2; i += 3, k++) {
-      const [x, y] = bank[i], [ox, oy] = rear[Math.min(i, rear.length - 1)], l = Math.hypot(ox - x, oy - y) || 1, nx = (x - ox) / l, ny = (y - oy) / l, facing = face(nx, ny)
-      if (w.depth(x - nx * 9, y - ny * 9) > -3 || plots.built.some((o) => Math.hypot(o.b.x - x, o.b.y - y) < 26)) continue
+      const [x, y] = bank[i], [ox, oy] = rear[Math.min(i, rear.length - 1)], l = hypot(ox - x, oy - y) || 1, nx = (x - ox) / l, ny = (y - oy) / l, facing = face(nx, ny)
+      if (w.depth(x - nx * 9, y - ny * 9) > -3 || plots.built.some((o) => hypot(o.b.x - x, o.b.y - y) < 26)) continue
       if (k % 2 === 0 && (seaside || land.river!.hw > 17)) { put('landing', x + nx * 12, y + ny * 12, facing); const s = q() < .5 ? 1 : -1, kind = seaside ? q.pick(['fishing-boat', 'fishing-boat', 'rowing-boat']) : q.pick(['rowing-boat', 'fishing-boat']), bx = x + nx * 15 - ny * 10 * s, by = y + ny * 15 + nx * 10 * s; if (w.depth(bx + nx * 8, by + ny * 8) > 3) put(kind, bx, by, facing) }
       else { const kind = k % 4 === 1 && k < 6 ? 'crane' : q.pick(['crates', 'barrels', 'mooring', 'sacks']), into = 9; if (w.depth(x - nx * into, y - ny * into) > -4) continue; put(kind, x - nx * into, y - ny * into, kind === 'crane' ? facing : facing + 90) }
     }
     // on a narrow river there is no room for a landing stage, so the boats lie along the bank
     if (!out.objects.some((o) => o.kind === 'landing')) for (let i = 1, k = 0; i < n - 1 && k < 3; i++) {
-      const [x, y] = bank[i], [ox, oy] = rear[Math.min(i, rear.length - 1)], l = Math.hypot(ox - x, oy - y) || 1, nx = (x - ox) / l, ny = (y - oy) / l, by = [9, 7, 5.5, 4].find((v) => w.depth(x + nx * v, y + ny * v) > 2.5 && w.depth(x + nx * (v + 3), y + ny * (v + 3)) > 1)
+      const [x, y] = bank[i], [ox, oy] = rear[Math.min(i, rear.length - 1)], l = hypot(ox - x, oy - y) || 1, nx = (x - ox) / l, ny = (y - oy) / l, by = [9, 7, 5.5, 4].find((v) => w.depth(x + nx * v, y + ny * v) > 2.5 && w.depth(x + nx * (v + 3), y + ny * (v + 3)) > 1)
       if (by === undefined || x < 20 || y < 20 || x > W - 20 || y > H - 20) continue
       put('rowing-boat', x + nx * by, y + ny * by, face(nx, ny) + 90); k++; i += 3
     }
@@ -92,8 +93,8 @@ export function dress(seed: string, c: TownChoices, land: Land, ground: Ground, 
   const free = (x: number, y: number, r: number, but = 0) => ground.free(x, y, r, ANY & ~but), main = net.byId.get(streets.ways[0].road.id)!
   const m = streets.middle
   if (m && m.paved) {
-    const [mx, my] = polyCentroid(m.ring), n = nearest(main.line, mx, my), t = rad(n.angle), a: Point = [Math.cos(t), Math.sin(t)], u: Point = [-a[1], a[0]], half = (kind: string) => Math.max(OBJECTS[kind].length, OBJECTS[kind].depth) / 2, big = c.reason === 'market' ? 1 : .72
-    const well = (x: number, y: number, r: number) => inPoly(m.ring, x, y) && Array.from({ length: 8 }, (_, i) => i / 8 * Math.PI * 2).every((w) => inPoly(m.ring, x + Math.cos(w) * (r + 3), y + Math.sin(w) * (r + 3))) && ground.free(x, y, r, KEPT | BUILT)
+    const [mx, my] = polyCentroid(m.ring), n = nearest(main.line, mx, my), t = rad(n.angle), a: Point = [cos(t), sin(t)], u: Point = [-a[1], a[0]], half = (kind: string) => Math.max(OBJECTS[kind].length, OBJECTS[kind].depth) / 2, big = c.reason === 'market' ? 1 : .72
+    const well = (x: number, y: number, r: number) => inPoly(m.ring, x, y) && Array.from({ length: 8 }, (_, i) => i / 8 * Math.PI * 2).every((w) => inPoly(m.ring, x + cos(w) * (r + 3), y + sin(w) * (r + 3))) && ground.free(x, y, r, KEPT | BUILT)
     const way = nearest(main.line, mx, my), clearWay = streets.ways[0].hw + 1, centre = q.pick(c.size === 'town' ? ['fountain', 'market-cross', 'statue'] : ['market-cross', 'well'])
     for (const d of [0, 20, -20, 26, -26, 32, -32]) { const x = way.x + u[0] * d + a[0] * 4, y = way.y + u[1] * d + a[1] * 4; if (Math.abs(d) >= clearWay + half(centre) - 2 && well(x, y, half(centre))) { put(centre, x, y, n.angle); break } }
     // stalls stand in rows on both sides of the way through
@@ -104,11 +105,11 @@ export function dress(seed: string, c: TownChoices, land: Land, ground: Ground, 
   } else if (m) {
     const [mx, my] = polyCentroid(m.ring), box = polyBounds(m.ring), spot = (r: number): Point | null => { for (let i = 0; i < 40; i++) { const x = q.range(box[0], box[2]), y = q.range(box[1], box[3]); if (inPoly(m.ring, x, y) && land.dry(x, y, r + 2) && ground.free(x, y, r, KEPT | ROAD | BUILT)) return [x, y] } return null }
     for (const [kind, r, chance] of [['well', 4, land.pond ? .4 : 1], ['bench', 4, .7], ['notice-board', 4, .5], ['stocks', 4, .25], ['bench', 4, .4]] as [string, number, number][]) if (q() < chance) { const p = spot(r); if (p) put(kind, ...p, q.range(-90, 90)) }
-    for (let i = 0, n = pick(2, 4, 5); i < n; i++) { const p = spot(8); if (p) put(land.pond && land.pond.r < 90 && Math.hypot(p[0] - land.pond.x, p[1] - land.pond.y) < land.pond.r * 1.5 ? 'willow' : 'oak', ...p, 0, round1(q.range(.7, 1.15))) }
+    for (let i = 0, n = pick(2, 4, 5); i < n; i++) { const p = spot(8); if (p) put(land.pond && land.pond.r < 90 && hypot(p[0] - land.pond.x, p[1] - land.pond.y) < land.pond.r * 1.5 ? 'willow' : 'oak', ...p, 0, round1(q.range(.7, 1.15))) }
   } else for (let i = 0; i < 60; i++) { const x = C[0] + q.range(-60, 60), y = C[1] + q.range(-60, 60); if (free(x, y, 5)) { put('well', x, y); break } }
 
   // beside the roads: lamps where the houses stand close, a signpost where a road leaves, a stone to count the miles by
-  const beside = (line: Point[], s: number, off: number) => { const p = pointAt(line, s), a = rad(p.angle); return { x: p.x - Math.sin(a) * off, y: p.y + Math.cos(a) * off, angle: p.angle } }
+  const beside = (line: Point[], s: number, off: number) => { const p = pointAt(line, s), a = rad(p.angle); return { x: p.x - sin(a) * off, y: p.y + cos(a) * off, angle: p.angle } }
   for (const w of streets.ways) {
     const line = net.byId.get(w.road.id)!.line, long = lineLength(line)
     if (c.size !== 'hamlet' && (w.road.kind === 'street')) for (let s = 30, k = 0; s < long - 20; s += 74, k++) { const p = beside(line, s, (w.hw + 1.9) * (k % 2 ? 1 : -1)); if (roadAt(p.x, p.y) > 1.2 && land.dry(p.x, p.y, 16) && ground.free(p.x, p.y, 1.6, BUILT | KEPT | WALL | WATER)) put('lamp', p.x, p.y, 0, 1) }
@@ -117,8 +118,8 @@ export function dress(seed: string, c: TownChoices, land: Land, ground: Ground, 
   const joints = streets.ways.filter((w) => w.role === 'farm' || w.role === 'far' || w.role === 'mine' || w.role === 'bridge'); for (const w of joints.slice(0, pick(1, 2, 3))) { const line = net.byId.get(w.road.id)!.line; for (const off of [w.hw + 5, -w.hw - 5]) { const p = beside(line, lineLength(line) - 22, off); if (free(p.x, p.y, 2, ROAD)) { put('signpost', p.x, p.y, p.angle); break } } }
   for (let i = 0, n = pick(1, 2, 4); i < n; i++) { const w = q.pick(streets.ways.filter((o) => o.role !== 'hill' && o.role !== 'green')), line = net.byId.get(w.road.id)!.line, p = beside(line, q.range(.1, .9) * lineLength(line), (w.hw > 6 ? w.hw - 4.5 : 0) * (q() < .5 ? 1 : -1)); if (p.x > 30 && p.y > 30 && p.x < W - 30 && p.y < H - 30 && land.dry(p.x, p.y, 21) && ground.free(p.x, p.y, 6, KEPT | BUILT | WALL)) put(q.pick(['wagon', 'handcart', 'wagon']), p.x, p.y, p.angle + (q() < .5 ? 180 : 0)) }
   if (wall) {
-    for (const t of wall.towers) if (wall.kind === 'town' && ground.free(t[0], t[1], 7, BUILT) && !wall.gates.some((g) => Math.hypot(g.x - t[0], g.y - t[1]) < g.half + 38)) put('wall-tower', t[0], t[1], 0, .85, undefined, true)
-    for (const g of wall.gates) { const a = rad(g.angle), by = g.half + (wall.kind === 'town' ? 11 : 8); if (g.half > 14) continue; for (const s of [1, -1]) { const x = g.x + Math.cos(a) * by * s, y = g.y + Math.sin(a) * by * s; if (roadAt(x, y) < (wall.kind === 'town' ? 5 : 3) || !land.dry(x, y, 6) || !ground.free(x, y, wall.kind === 'town' ? 8 : 3, BUILT)) continue; if (wall.kind === 'town') put('wall-tower', x, y, 0, .8); else if (s === 1) { const n: Point = [x - C[0], y - C[1]], l = Math.hypot(...n); put('sentry-box', x - n[0] / l * 6, y - n[1] / l * 6, g.angle) } } }
+    for (const t of wall.towers) if (wall.kind === 'town' && ground.free(t[0], t[1], 7, BUILT) && !wall.gates.some((g) => hypot(g.x - t[0], g.y - t[1]) < g.half + 38)) put('wall-tower', t[0], t[1], 0, .85, undefined, true)
+    for (const g of wall.gates) { const a = rad(g.angle), by = g.half + (wall.kind === 'town' ? 11 : 8); if (g.half > 14) continue; for (const s of [1, -1]) { const x = g.x + cos(a) * by * s, y = g.y + sin(a) * by * s; if (roadAt(x, y) < (wall.kind === 'town' ? 5 : 3) || !land.dry(x, y, 6) || !ground.free(x, y, wall.kind === 'town' ? 8 : 3, BUILT)) continue; if (wall.kind === 'town') put('wall-tower', x, y, 0, .8); else if (s === 1) { const n: Point = [x - C[0], y - C[1]], l = hypot(...n); put('sentry-box', x - n[0] / l * 6, y - n[1] / l * 6, g.angle) } } }
   }
   for (const r of farmland.pastures) if (q() < .55) {
     // near a hedge or a corner, where it is out of the way of the plough and out of the wind
@@ -133,16 +134,16 @@ export function dress(seed: string, c: TownChoices, land: Land, ground: Ground, 
   for (const g of farmland.gardens) if (q() < .3) { const [x, y] = toWorld(g, (q() < .5 ? -1 : 1) * (g.length / 2 - 5), (q() < .5 ? -1 : 1) * (g.depth / 2 - 5)); if (ground.free(x, y, 5, BUILT | KEPT | ROAD)) put('apple', x, y, 0, round1(q.range(.6, .9))) }
   for (const w of [land.river, land.brook]) if (w) for (let s = q.range(0, 90), long = lineLength(w.line); s < long; s += q() < .55 ? q.range(16, 30) : q.range(80, 230)) { const side = q() < .5 ? 1 : -1, p = beside(w.line, s, side * (w.hw + q.range(10, 17))); plant(q() < .8 ? 'willow' : 'oak', p.x, p.y, round1(q.range(.55, .95)), 7) }
   // one stretch or two of a road out of town has trees planted along it
-  const outer = streets.ways.filter((w) => w.role === 'main' || w.role === 'far'); for (let i = 0, k = pick(1, 1, 2); i < k; i++) { const w = q.pick(outer), line = net.byId.get(w.road.id)!.line, long = lineLength(line), from = long * q.range(.1, .5), both = q() < .5, gap = q.range(30, 40), kind = q() < pines * .5 ? 'pine' : 'oak', size = q.range(.7, .95); for (let s = from; s < Math.min(long, from + q.range(190, 330)); s += gap) for (const side of both ? [1, -1] : [1]) { const p = beside(line, s, side * (w.hw + 10)); if (Math.hypot(p.x - C[0], p.y - C[1]) > streets.radius * .8) plant(kind, p.x, p.y, round1(size * q.range(.9, 1.1)), 5, solid & ~FIELD) } }
+  const outer = streets.ways.filter((w) => w.role === 'main' || w.role === 'far'); for (let i = 0, k = pick(1, 1, 2); i < k; i++) { const w = q.pick(outer), line = net.byId.get(w.road.id)!.line, long = lineLength(line), from = long * q.range(.1, .5), both = q() < .5, gap = q.range(30, 40), kind = q() < pines * .5 ? 'pine' : 'oak', size = q.range(.7, .95); for (let s = from; s < Math.min(long, from + q.range(190, 330)); s += gap) for (const side of both ? [1, -1] : [1]) { const p = beside(line, s, side * (w.hw + 10)); if (hypot(p.x - C[0], p.y - C[1]) > streets.radius * .8) plant(kind, p.x, p.y, round1(size * q.range(.9, 1.1)), 5, solid & ~FIELD) } }
   // trees in the hedges of the pastures and orchards
   for (const r of [...farmland.pastures, ...farmland.orchards]) { const ring = r.concat([r[0]]), long = lineLength(ring); for (let s = q.range(0, 60); s < long; s += q.range(26, 110)) { const p = pointAt(ring, s); if (q() < .62) plant(q() < pines ? 'pine' : 'oak', p.x, p.y, broad(.85), 3, solid & ~FIELD) } }
   // groves: one kind of tree leads in each, thick in the middle and thin at the rim
   const loose = noise2(seed + '/trees', 260); for (let i = 0, made = 0, groves = Math.round(land2 / 62000); i < groves * 30 && made < groves; i++) {
     const x = q.range(10, W - 10), y = q.range(10, H - 10); if (loose(x, y) < .42 && q() < .8) continue
-    if (!ground.free(x, y, 24, solid) || Math.hypot(x - C[0], y - C[1]) < streets.radius * .75) continue
+    if (!ground.free(x, y, 24, solid) || hypot(x - C[0], y - C[1]) < streets.radius * .75) continue
     const lead = q() < pines ? 'pine' : 'oak', count = q.int(3, 11), wide = 9 + count * 3.1, long = q.range(1, 1.9), lie = q() * Math.PI; made++
-    for (let k = 0; k < count * 3 && count; k++) { const d = Math.sqrt(q()) * (.4 + q() * .6), t = q() * Math.PI * 2, u = Math.cos(t) * d * wide * long, v = Math.sin(t) * d * wide; plant(q() < .86 ? lead : lead === 'oak' ? 'pine' : 'oak', x + u * Math.cos(lie) - v * Math.sin(lie), y + u * Math.sin(lie) + v * Math.cos(lie), broad(1), 6.5) }
-    for (let k = 0; k < 3; k++) { const t = q() * Math.PI * 2, bx = x + Math.cos(t) * (wide * long + 8), by = y + Math.sin(t) * (wide + 8); if (ground.free(bx, by, 3.5, ANY)) put('bush', bx, by, 0, round1(q.range(.7, 1.3)), undefined, false) }
+    for (let k = 0; k < count * 3 && count; k++) { const d = Math.sqrt(q()) * (.4 + q() * .6), t = q() * Math.PI * 2, u = cos(t) * d * wide * long, v = sin(t) * d * wide; plant(q() < .86 ? lead : lead === 'oak' ? 'pine' : 'oak', x + u * cos(lie) - v * sin(lie), y + u * sin(lie) + v * cos(lie), broad(1), 6.5) }
+    for (let k = 0; k < 3; k++) { const t = q() * Math.PI * 2, bx = x + cos(t) * (wide * long + 8), by = y + sin(t) * (wide + 8); if (ground.free(bx, by, 3.5, ANY)) put('bush', bx, by, 0, round1(q.range(.7, 1.3)), undefined, false) }
   }
   for (let i = 0, k = Math.round(land2 / 48000); i < k; i++) plant(q() < pines ? 'pine' : 'oak', q.range(10, W - 10), q.range(10, H - 10), broad(1.1), 14)
 }

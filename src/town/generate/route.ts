@@ -1,5 +1,6 @@
 // Finding the way for a road: the cheapest line over the land. Water that needs a bridge is closed, slopes and wet banks cost more, and a road that is
 // already there costs less, so that lanes join one another as real ones do.
+import { hypot } from '../core/exact'
 import { noise2, evenly, simplify, tidyPoint, clamp, nearest, boundsOf, lineLength } from '../core/geometry'
 import type { Nearest } from '../core/geometry'
 import type { Box, Point } from '../core/types'
@@ -79,4 +80,4 @@ export function nearestIn(l: Indexed, x: number, y: number, than = Infinity): Ne
   return best
 }
 /** A lane's last stretch laid exactly onto the road that it joins. */
-export function joinTo(line: Point[], other: Point[]): Point[] { const e = line[line.length - 1], n = nearest(other, e[0], e[1]), out = line.slice(0, -1); while (out.length > 1 && Math.hypot(out[out.length - 1][0] - n.x, out[out.length - 1][1] - n.y) < 16) out.pop(); out.push([n.x, n.y]); return out }
+export function joinTo(line: Point[], other: Point[]): Point[] { const e = line[line.length - 1], n = nearest(other, e[0], e[1]), out = line.slice(0, -1); while (out.length > 1 && hypot(out[out.length - 1][0] - n.x, out[out.length - 1][1] - n.y) < 16) out.pop(); out.push([n.x, n.y]); return out }

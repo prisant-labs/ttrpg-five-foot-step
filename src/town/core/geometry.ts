@@ -1,5 +1,6 @@
 // Shared geometry and the seeded stream. Pure functions: no DOM, no drawing, nothing about looks.
 // Everything is in feet, x east, y south. Angles are degrees; 0 points east and 90 points south (the screen's own sense).
+import { sin, cos, atan2, hypot } from './exact'
 import type { Box, Point, Steps } from './types'
 
 
@@ -48,13 +49,13 @@ export function noise2(seed: unknown, size = 40): (x: number, y: number) => numb
 }
 
 // ---- points, lines and polygons ----------------------------------------------------------------------------------
-export const dist = (ax: number, ay: number, bx: number, by: number) => Math.hypot(bx - ax, by - ay)
-export const lineLength = (l: Point[]) => l.reduce((n, p, i) => i ? n + Math.hypot(p[0] - l[i - 1][0], p[1] - l[i - 1][1]) : 0, 0)
+export const dist = (ax: number, ay: number, bx: number, by: number) => hypot(bx - ax, by - ay)
+export const lineLength = (l: Point[]) => l.reduce((n, p, i) => i ? n + hypot(p[0] - l[i - 1][0], p[1] - l[i - 1][1]) : 0, 0)
 
 /** Distance from a point to a segment. */
 export function segDist(px: number, py: number, ax: number, ay: number, bx: number, by: number) {
   const l = (bx - ax) ** 2 + (by - ay) ** 2 || 1, t = clamp(((px - ax) * (bx - ax) + (py - ay) * (by - ay)) / l, 0, 1)
-  return Math.hypot(px - (ax + (bx - ax) * t), py - (ay + (by - ay) * t))
+  return hypot(px - (ax + (bx - ax) * t), py - (ay + (by - ay) * t))
 }
 /** A line of one point gives `d: Infinity` and nothing else. */
 export interface Nearest { d: number; x: number; y: number; angle: number; s: number; seg: number }
@@ -63,8 +64,8 @@ export function nearest(line: Point[], x: number, y: number): Nearest {
   let best = { d: Infinity } as Nearest, run = 0
   for (let i = 1; i < line.length; i++) {
     const [ax, ay] = line[i - 1], [bx, by] = line[i], l2 = (bx - ax) ** 2 + (by - ay) ** 2 || 1, len = Math.sqrt(l2)
-    const t = clamp(((x - ax) * (bx - ax) + (y - ay) * (by - ay)) / l2, 0, 1), px = ax + (bx - ax) * t, py = ay + (by - ay) * t, d = Math.hypot(x - px, y - py)
-    if (d < best.d) best = { d, x: px, y: py, angle: deg(Math.atan2(by - ay, bx - ax)), s: run + t * len, seg: i - 1 }
+    const t = clamp(((x - ax) * (bx - ax) + (y - ay) * (by - ay)) / l2, 0, 1), px = ax + (bx - ax) * t, py = ay + (by - ay) * t, d = hypot(x - px, y - py)
+    if (d < best.d) best = { d, x: px, y: py, angle: deg(atan2(by - ay, bx - ax)), s: run + t * len, seg: i - 1 }
     run += len
   }
   return best
@@ -73,8 +74,8 @@ export function nearest(line: Point[], x: number, y: number): Nearest {
 export function pointAt(line: Point[], s: number): { x: number; y: number; angle: number } {
   let run = 0
   for (let i = 1; i < line.length; i++) {
-    const [ax, ay] = line[i - 1], [bx, by] = line[i], len = Math.hypot(bx - ax, by - ay)
-    if (run + len >= s || i === line.length - 1) { const t = len ? clamp((s - run) / len, 0, 1) : 0; return { x: ax + (bx - ax) * t, y: ay + (by - ay) * t, angle: deg(Math.atan2(by - ay, bx - ax)) } }
+    const [ax, ay] = line[i - 1], [bx, by] = line[i], len = hypot(bx - ax, by - ay)
+    if (run + len >= s || i === line.length - 1) { const t = len ? clamp((s - run) / len, 0, 1) : 0; return { x: ax + (bx - ax) * t, y: ay + (by - ay) * t, angle: deg(atan2(by - ay, bx - ax)) } }
     run += len
   }
   return { x: line[0][0], y: line[0][1], angle: 0 }
@@ -90,7 +91,7 @@ export function smooth(pts: Point[], spacing = 12): Point[] {
   if (pts.length < 3) return resample(pts, spacing)
   const out: Point[] = [], p = (i: number) => pts[clamp(i, 0, pts.length - 1)]
   for (let i = 0; i < pts.length - 1; i++) {
-    const a = p(i - 1), b = p(i), c = p(i + 1), d = p(i + 2), n = Math.max(2, Math.ceil(Math.hypot(c[0] - b[0], c[1] - b[1]) / 4))
+    const a = p(i - 1), b = p(i), c = p(i + 1), d = p(i + 2), n = Math.max(2, Math.ceil(hypot(c[0] - b[0], c[1] - b[1]) / 4))
     for (let k = 0; k < n; k++) {
       const t = k / n, t2 = t * t, t3 = t2 * t, f = (u0: number, u1: number, u2: number, u3: number) => .5 * (2 * u1 + (-u0 + u2) * t + (2 * u0 - 5 * u1 + 4 * u2 - u3) * t2 + (-u0 + 3 * u1 - 3 * u2 + u3) * t3)
       out.push([f(a[0], b[0], c[0], d[0]), f(a[1], b[1], c[1], d[1])])
@@ -104,7 +105,7 @@ export function offsetLine(line: Point[], d: number): Point[] {
   const out: Point[] = []
   for (let i = 0; i < line.length; i++) {
     const a = line[Math.max(0, i - 1)], b = line[Math.min(line.length - 1, i + 1)]
-    let tx = b[0] - a[0], ty = b[1] - a[1]; const l = Math.hypot(tx, ty) || 1; tx /= l; ty /= l
+    let tx = b[0] - a[0], ty = b[1] - a[1]; const l = hypot(tx, ty) || 1; tx /= l; ty /= l
     out.push([line[i][0] - ty * d, line[i][1] + tx * d])
   }
   return out
@@ -136,9 +137,9 @@ export interface Placed { x: number; y: number; angle?: number }
 /** A placed thing with a size. */
 export interface Sized extends Placed { length: number; depth: number }
 /** Local (u along length, v across depth) to world, for any rect-like { x, y, angle }. */
-export const toWorld = (b: Placed, u: number, v: number): Point => { const a = rad(b.angle || 0), c = Math.cos(a), s = Math.sin(a); return [b.x + u * c - v * s, b.y + u * s + v * c] }
+export const toWorld = (b: Placed, u: number, v: number): Point => { const a = rad(b.angle || 0), c = cos(a), s = sin(a); return [b.x + u * c - v * s, b.y + u * s + v * c] }
 /** World to local (u, v). */
-export const toLocal = (b: Placed, x: number, y: number): Point => { const a = rad(b.angle || 0), dx = x - b.x, dy = y - b.y; return [dx * Math.cos(a) + dy * Math.sin(a), dy * Math.cos(a) - dx * Math.sin(a)] }
+export const toLocal = (b: Placed, x: number, y: number): Point => { const a = rad(b.angle || 0), dx = x - b.x, dy = y - b.y; return [dx * cos(a) + dy * sin(a), dy * cos(a) - dx * sin(a)] }
 /** The four corners, clockwise on screen starting at the corner of -length, -depth. `grow` pushes every side out by that many feet. */
 export const corners = (b: Sized, grow = 0): Point[] => { const l = b.length / 2 + grow, d = b.depth / 2 + grow; return [[-l, -d], [l, -d], [l, d], [-l, d]].map(([u, v]) => toWorld(b, u, v)) }
 /** Is the point inside the rect grown by `grow` feet? */
@@ -148,7 +149,7 @@ export function rectsOverlap(a: Sized, b: Sized, gap = 0) {
   const A = corners(a, gap / 2), B = corners(b, gap / 2)
   for (const R of [a, b]) {
     const t = rad(R.angle || 0)
-    for (const [ax, ay] of [[Math.cos(t), Math.sin(t)], [-Math.sin(t), Math.cos(t)]]) {
+    for (const [ax, ay] of [[cos(t), sin(t)], [-sin(t), cos(t)]]) {
       const pa = A.map(([x, y]) => x * ax + y * ay), pb = B.map(([x, y]) => x * ax + y * ay)
       if (Math.max(...pa) <= Math.min(...pb) + 1e-9 || Math.max(...pb) <= Math.min(...pa) + 1e-9) return false
     }
@@ -162,7 +163,7 @@ export function rectHitsLine(b: Sized, line: Point[], halfWidth: number, grow = 
     const [ax, ay] = line[i - 1], [bx, by] = line[i]
     // a segment is within halfWidth of the rect if an end or the centre-line point nearest any corner is, or it crosses the rect
     for (const [x, y] of C) if (segDist(x, y, ax, ay, bx, by) < halfWidth) return true
-    const n = Math.ceil(Math.hypot(bx - ax, by - ay) / 3)
+    const n = Math.ceil(hypot(bx - ax, by - ay) / 3)
     for (let k = 0; k <= n; k++) if (inRect(b, ax + (bx - ax) * k / n, ay + (by - ay) * k / n, grow + halfWidth)) return true
   }
   return false
@@ -204,7 +205,7 @@ export function evenly(line: Point[], spacing: number): Point[] {
   const n = Math.max(1, Math.round(total / spacing)), step = total / n, out = [line[0].slice() as Point]
   let run = 0, next = step
   for (let i = 1; i < line.length && out.length < n; i++) {
-    const [ax, ay] = line[i - 1], [bx, by] = line[i], len = Math.hypot(bx - ax, by - ay); if (!len) continue
+    const [ax, ay] = line[i - 1], [bx, by] = line[i], len = hypot(bx - ax, by - ay); if (!len) continue
     while (next <= run + len + 1e-9 && out.length < n) { const t = (next - run) / len; out.push([ax + (bx - ax) * t, ay + (by - ay) * t]); next += step }
     run += len
   }
@@ -225,15 +226,15 @@ export function simplify(line: Point[], tol: number): Point[] {
 /** What a hand drew, made into a line worth keeping: shakes removed, few points, tenths of a foot. */
 export function tidyLine(points: Point[], tol = 1.2, gap = 5): Point[] {
   const thin = [points[0]]
-  for (const p of points) if (Math.hypot(p[0] - thin.at(-1)![0], p[1] - thin.at(-1)![1]) >= gap) thin.push(p)
-  const last = points.at(-1)!; if (Math.hypot(last[0] - thin.at(-1)![0], last[1] - thin.at(-1)![1]) > .5) thin.push(last)
+  for (const p of points) if (hypot(p[0] - thin.at(-1)![0], p[1] - thin.at(-1)![1]) >= gap) thin.push(p)
+  const last = points.at(-1)!; if (hypot(last[0] - thin.at(-1)![0], last[1] - thin.at(-1)![1]) > .5) thin.push(last)
   let q = thin
   for (let k = 0; k < 2 && q.length > 2; k++) q = q.map((p, i): Point => i && i < q.length - 1 ? [(q[i - 1][0] + p[0] * 2 + q[i + 1][0]) / 4, (q[i - 1][1] + p[1] * 2 + q[i + 1][1]) / 4] : p)
   return simplify(q, tol).map(tidyPoint)
 }
 /** Points that were clicked one by one, made into a line: every one stays exactly where it was clicked, because each was put there on purpose. Only a second
  *  click on the same spot goes. */
-export const clickedLine = (points: Point[]) => points.map(tidyPoint).filter((p, i, l) => !i || Math.hypot(p[0] - l[i - 1][0], p[1] - l[i - 1][1]) > .5)
+export const clickedLine = (points: Point[]) => points.map(tidyPoint).filter((p, i, l) => !i || hypot(p[0] - l[i - 1][0], p[1] - l[i - 1][1]) > .5)
 /** The parts of a ring (a closed list of points) that lie in a box, as one ring with straight edges along the box. Fill it, do not stroke it. */
 export function clipRing(ring: Point[], box: Box): Point[] {
   const [x0, y0, x1, y1] = box; let src = ring
@@ -282,7 +283,7 @@ export function hashNumbers(list: Numbers, h = 2166136261): number { for (const 
 /** A smooth line that passes through every point it is given (centripetal Catmull-Rom, which never loops back on itself), in points about `spacing` feet apart.
  *  This is how a kept road or river line becomes the line on the map, so a point that was snapped to something stays exactly there. */
 export function roundLine(line: Point[], spacing = 4): Point[] {
-  const p = line.filter((q, i) => !i || Math.hypot(q[0] - line[i - 1][0], q[1] - line[i - 1][1]) > .05)
+  const p = line.filter((q, i) => !i || hypot(q[0] - line[i - 1][0], q[1] - line[i - 1][1]) > .05)
   if (p.length < 3) return p.length < 2 ? [line[0], line.at(-1)!] : evenly(p, spacing)
   const out: Point[] = [], P = (i: number): Point => i < 0 ? [2 * p[0][0] - p[1][0], 2 * p[0][1] - p[1][1]] : i >= p.length ? [2 * p.at(-1)![0] - p.at(-2)![0], 2 * p.at(-1)![1] - p.at(-2)![1]] : p[i]
   for (let i = 0; i < p.length - 1; i++) {
