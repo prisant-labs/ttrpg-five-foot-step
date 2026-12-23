@@ -12,7 +12,7 @@ const settle = async () => { for (let i = 0; i < 60; i++) await null; };
 /** One browser: a slot, its mark and a store that outlive a tab. tab() opens the editor in it. */
 function browser() {
   const { platform } = memoryRig();
-  const s = { refuse: null as null | string, held: [] as (() => void)[], hold: false, slotFull: false, markFull: false, silent: false, now: 1_000_000, puts: 0, later: null as null | { fn: () => void; ms: number }[] };
+  const s = { refuse: null as null | string, held: [] as (() => void)[], hold: false, slotFull: false, markFull: false, silent: false, fullFor: [] as string[], now: 1_000_000, puts: 0, later: null as null | { fn: () => void; ms: number }[] };
   const gate = async () => {
     if (s.hold) await new Promise<void>((r) => { s.held.push(r); });
     if (s.refuse) throw Object.assign(new Error("no"), { name: s.refuse });
@@ -36,7 +36,7 @@ function browser() {
     const never = new Promise<never>(() => {});
     /** A closed page asks nothing more, and hears no answer. s.silent: the save is done, and the page closes before it hears so. */
     const mine = <A extends unknown[], R>(call: (...a: A) => Promise<R>) => async (...a: A): Promise<R> => { if (gone) return never; const r = await call(...a); return gone || s.silent ? never : r; };
-    const own: KeptMaps = { list: mine(store.list), get: mine(store.get), put: mine(async (d, r) => { s.puts++; await gate(); return gone ? never : k.put(d, r); }), remove: mine(store.remove) };
+    const own: KeptMaps = { list: mine(store.list), get: mine(store.get), put: mine(async (d, r) => { s.puts++; await gate(); if (s.fullFor.includes(d.doc)) throw Object.assign(new Error("no"), { name: "QuotaExceededError" }); return gone ? never : k.put(d, r); }), remove: mine(store.remove) };
     const keeper = createKeeper({ store: own, slot: autosave, mark, now: () => s.now, later: (fn, ms) => { if (s.later) s.later.push({ fn, ms }); else void Promise.resolve().then(fn); } });
     keeper.begin();
     /** What io.ts does at an autosave. True when the slot was written. */
@@ -479,6 +479,97 @@ describe("an Undo puts the slot's earlier text back: A, B, A", () => {
     await b.release(); other.save(text("Z", 1)); await settle();
     expect(b.slot()).toBe(text("Z", 1).doc);
     expect((await b.docs()).sort()).toEqual([A.doc, text("Z", 1).doc]);
+  });
+});
+
+describe("the store refuses, and two tabs have the same map open", () => {
+  const M0 = text("M"), M1 = text("M", 1), M2 = text("M", 2), M3 = text("M", 3), Z1 = text("Z", 1);
+  /** M1 is stored. Then the store refuses, and M2 is only in the slot. */
+  async function refused(b: ReturnType<typeof browser>, how = "QuotaExceededError") {
+    const t = b.tab();
+    t.show("starter", M0); await settle(); t.edit(M1); await settle();
+    b.s.refuse = how; t.edit(M2); await settle();
+    expect([b.slot(), await b.docs()]).toEqual([M2.doc, [M1.doc]]);
+    return t;
+  }
+  /** Another tab continues the map in the slot and closes. Its page saves as it goes, so the same text is written once more. */
+  async function visit(b: ReturnType<typeof browser>) { const u = b.tab(); await settle(); u.goOn(); expect(u.save({ ...M0, doc: b.slot()! })).toBe(true); await settle(); u.close(); }
+  /** What the next start opens and keeps, once the store works again. */
+  async function next(b: ReturnType<typeof browser>) { b.s.refuse = null; const v = b.tab(); await settle(); const opens = v.goOn(); await settle(); return { opens, docs: (await b.docs()).sort() }; }
+
+  for (const how of ["QuotaExceededError", "SecurityError"]) it("the second tab continues the map and closes: the first tab still has the slot, for an edit and for an Undo (" + how + ")", async () => {
+    for (const then of [M3, M1]) {
+      const b = browser(), t = await refused(b, how);
+      await visit(b);
+      expect(t.edit(then)).toBe(true); await settle();
+      expect(b.slot()).toBe(then.doc);
+      expect(t.keeper.inSlot(then.doc)).toBe(true);
+      t.close();
+      expect(await next(b)).toEqual({ opens: then.doc, docs: [then.doc] });
+    }
+  });
+  it("the same while the store does not answer", async () => {
+    const b = browser(), t = b.tab();
+    t.show("starter", M0); await settle(); t.edit(M1); await settle();
+    b.s.hold = true; t.edit(M2); await settle();
+    await visit(b);
+    expect(t.edit(M3)).toBe(true); t.close(); await b.release();
+    const got = await next(b);
+    expect(got.opens).toBe(M3.doc);
+    expect(got.docs).toContain(M3.doc);
+  });
+  it("the first tab went on to another map: it may still not take the slot, and going back to the first map gives the slot back", async () => {
+    const b = browser(), t = await refused(b), id = t.keeper.openId()!;
+    t.show("starter", text("Z")); await visit(b);
+    expect(t.edit(Z1)).toBe(false);
+    const from = (await t.keeper.read(id))!; t.keeper.replaced(); t.keeper.opened(from, M2);
+    expect(t.edit(M3)).toBe(true);
+    expect(b.slot()).toBe(M3.doc);
+  });
+  it("the second tab saved an edit and took it back, and the store has not heard of that: the first tab may go on, and the text put back is kept too", async () => {
+    for (const works of [true, false]) {
+      const b = browser(), t = b.tab();
+      t.show("starter", M0); await settle(); t.edit(M1); await settle();
+      const u = b.tab(); await settle(); u.goOn(); u.edit(M2); await settle();
+      b.s.hold = true; u.edit(M1); await settle(); u.close(); await b.release();
+      expect([b.slot(), await b.docs()]).toEqual([M1.doc, [M2.doc]]);
+      if (!works) b.s.refuse = "QuotaExceededError";
+      expect(t.edit(M3)).toBe(true); await settle(); // it had M1 on screen itself, and went on from it
+      expect(b.slot()).toBe(M3.doc);
+      if (works) expect(await b.docs()).toEqual(expect.arrayContaining([M1.doc, M3.doc]));
+      t.close();
+      expect(await next(b)).toMatchObject({ opens: M3.doc, docs: expect.arrayContaining([M3.doc]) });
+    }
+  });
+  /** The first tab takes M2 back with Undo. The store needs no write for that, because it has M1 already, so it confirms it. */
+  async function undone(b: ReturnType<typeof browser>, t: { save: (m: typeof M1) => boolean; edit: (m: typeof M1) => boolean }) { b.s.refuse = null; b.s.fullFor = [M2.doc]; expect(t.edit(M1)).toBe(true); await settle(); expect(JSON.parse(b.platform.autosaveMark.read()!)).toMatchObject({ kept: true }); b.s.fullFor = []; }
+  it("the second tab found a text in the slot that the first tab then took back: it does not save that text over the map", async () => {
+    for (const then of ["closes", "starts another map"]) {
+      const b = browser(), t = await refused(b), u = b.tab(); await settle();
+      await undone(b, t);
+      if (then === "starts another map") { t.show("starter", text("Y")); await settle(); expect(t.edit(text("Y", 1))).toBe(true); await settle(); }
+      t.close();
+      u.show("starter", text("Z")); await settle(); expect(u.edit(Z1)).toBe(true); await settle();
+      const docs = await b.docs();
+      expect([then, docs.includes(M1.doc), docs.includes(Z1.doc)]).toEqual([then, true, true]);
+      if (then === "closes") expect(docs.length).toBe(2); // the note says that the first tab went on, so M2 is not kept
+    }
+  });
+  it("the second tab has that text on screen: it becomes a map of its own, edited or not", async () => {
+    for (const edited of [true, false]) {
+      const b = browser(), t = await refused(b), u = b.tab(); await settle(); u.goOn();
+      await undone(b, t); t.close();
+      if (edited) u.edit(M3); else u.save(M2);
+      await settle(); u.close();
+      expect(await next(b)).toMatchObject({ docs: [M1.doc, edited ? M3.doc : M2.doc] });
+    }
+  });
+  it("a text found in the slot is kept when a 0.7.1 tab writes over it, and the record it belongs to stays as it is", async () => {
+    const b = browser(), t = await refused(b); t.close();
+    const u = b.tab(); await settle();
+    b.platform.autosave.write(text("Old").doc); b.s.refuse = null;
+    u.show("starter", text("Z")); await settle(); u.edit(Z1); await settle(); u.edit(Z1); await settle();
+    expect(await b.docs()).toEqual(expect.arrayContaining([M2.doc, text("Old").doc, Z1.doc]));
   });
 });
 

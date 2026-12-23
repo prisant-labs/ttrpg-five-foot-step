@@ -1,6 +1,6 @@
 // No edit is lost: steady work is saved while it goes on, a page that is closed, reloaded or hidden saves first, a name or a note that is still being typed
 // counts, work taken back with Undo or Escape stays back after a reload, and a browser whose storage is full opens the newest text and adds no copies at
-// each visit. Then the keyboard: Enter in a field gives it back to the map, and
+// each visit. Two tabs with the same map do not lose the later work while the kept maps are full or blocked. Then the keyboard: Enter in a field gives it back to the map, and
 // Undo and Redo work by key in Walk. Real clicks and keys, the real localStorage (really filled to its limit) and the real IndexedDB.
 // The rules about which maps are kept are in tests/earlier-maps.test.ts and e2e/editor-earlier-maps.cjs.
 // Run `npm run build` first. Prints PASS/FAIL lines and exits non-zero on any failure. E2E_BROWSER picks chromium (default), firefox or webkit.
@@ -365,6 +365,47 @@ function watchSlot(key) {
       report('10. All three texts are kept', await until(async () => (await docsOf(next)) === three, 15000), await brief(next));
       for (let i = 0; i < 2; i++) { await E2E.reloadEditor(next); await goOn(next); }
       report('10. Two more visits add nothing', (await docsOf(next)) === three && (await now(next)) === m1, await brief(next));
+    });
+
+    /** The kept maps refuse in every tab for as long as localStorage has this key: 'full' refuses each write, 'blocked' each read as well. */
+    const REFUSE = 'e2e.refuse';
+    const refusable = async (ctx) => { await ctx.addInitScript((key) => {
+      for (const name of ['put', 'get', 'getAll']) { const real = IDBObjectStore.prototype[name]; IDBObjectStore.prototype[name] = function (...a) { const how = localStorage.getItem(key); if (how === 'blocked' || (how === 'full' && name === 'put')) throw new DOMException('refused', how === 'full' ? 'QuotaExceededError' : 'SecurityError'); return real.apply(this, a); }; }
+    }, REFUSE); return ctx; };
+    const refuse = (page, how) => ev(page, ([k, how]) => { if (how) localStorage.setItem(k, how); else localStorage.removeItem(k); }, [REFUSE, how]);
+    const undo = async (page) => { await ev(page, () => Gridwalk.UI.focusMap()); await page.keyboard.press('Control+z'); };
+    const autosaved = (page) => until(async () => (await slot(page)) === (await now(page)));
+    /** A saved map, and then all of it deleted while the kept maps refuse: only the autosave has that. */
+    async function onlyInSlot(ctx, how) {
+      const page = await tab(ctx);
+      await create(page, 'Keep'); await place(page, 1); const ready = await settled(page), text = await now(page), all = await things(page);
+      await refuse(page, how);
+      await ev(page, () => Gridwalk.UI.focusMap()); await page.keyboard.press('v'); await page.keyboard.press('Control+a'); await page.keyboard.press('Delete');
+      return { page, text, all, ready: ready && (await things(page)) === 0 && await autosaved(page) };
+    }
+    for (const how of ['full', 'blocked']) for (const act of ['Undo', 'an edit']) add('11. The kept maps are ' + how + ', and a second tab continues the map and closes, then ' + act, async () => {
+      const name = '(' + how + ', ' + act + ')', ctx = await refusable(await context()), { page, text, ready } = await onlyInSlot(ctx, how);
+      const other = await tab(ctx); await goOn(other); const same = (await now(other)) === (await now(page)); await pause(300); await other.close();
+      if (act === 'Undo') await undo(page); else await place(page, 2);
+      report('11. The first tab still has the autosave ' + name, ready && same && await autosaved(page) && (act !== 'Undo' || (await slot(page)) === text), [ready, same, await status(page)]);
+      await drawRoom(page, 2); await autosaved(page); const last = await now(page);
+      report('11. The status bar does not say that autosave stopped ' + name, !/not working/.test(await status(page)), await status(page));
+      await E2E.reloadEditor(page); await goOn(page);
+      report('11. Continue opens the last work after a reload ' + name, (await now(page)) === last, await things(page));
+      await refuse(page, null); await E2E.reloadEditor(page); await goOn(page);
+      report('11. Once the kept maps work again, it is one map with that work ' + name, (await now(page)) === last && await until(async () => (await docsOf(page)) === JSON.stringify([last])), await brief(page));
+    });
+
+    for (const then of ['only on the start window', 'on the map']) add('12. A text that a second tab saw is taken back in the first tab, with the second tab ' + then, async () => {
+      const ctx = await refusable(await context()), { page, text, ready } = await onlyInSlot(ctx, 'full');
+      const other = await tab(ctx); if (then === 'on the map') await goOn(other); await pause(500);
+      const emptied = await slot(page);
+      await undo(page); const back = await autosaved(page) && (await slot(page)) === text;
+      await pause(300); await refuse(page, null); await page.close();
+      if (then === 'on the map') await drawRoom(other, 2); else { await create(other, 'Next'); await drawRoom(other, 2); }
+      const last = await now(other), kept = await until(async () => { const docs = (await stored(other)).map((m) => m.doc); return docs.includes(text) && docs.includes(last); });
+      report('12. What the first tab had on screen is kept beside the work of the second (' + then + ')', ready && back && emptied !== text && kept, await brief(other));
+      report('12. The text that was taken back adds no map (' + then + ')', (await stored(other)).length === 2, await brief(other));
     });
 
     add('6. Enter in a field', async () => {

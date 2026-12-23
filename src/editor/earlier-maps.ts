@@ -226,14 +226,16 @@ function createKeeper(host: KeeperHost) {
       const w: Want = t.want;
       try {
         if (t.unplaced !== null) {
-          const { doc, write } = t.unplaced, r = await findText(t, doc, write);
+          const from = t.unplaced, { doc, write } = from, r = await findText(t, doc, write);
+          if (t.unplaced !== from) continue; // the slot was written again meanwhile
           t.unplaced = null; t.asking = false;
           if (r) { failing = null; settle(t, r, doc); }
           continue;
         }
         await null; // io.ts writes the slot right after keep(), and textsOf() has to know whether it took the text
+        if (onlyFound(t)) { look(); if (t.want !== w || t.unplaced !== null) continue; }
         const r = await host.store.put({ id: t.id, name: w.name, settingId: w.settingId, doc: w.doc, changedAt: w.changedAt, untouched: w.untouched, texts: textsOf(t, w) }, t.rev);
-        t.id = r.id; t.rev = r.rev; if (t.kept !== w.doc) t.alias = null;
+        t.id = r.id; t.rev = r.rev; t.unplaced = null; t.asking = false; if (t.kept !== w.doc) t.alias = null;
         t.kept = w.doc; t.keptUntouched = w.untouched; t.keptAt = w.changedAt; t.refused = null;
         failing = null; stored = Math.max(1, stored); arrived = arrived || w.untouched;
         if (t.want === w) { t.want = null; loose.delete(t); } else if (t.want) t.want.asked = host.now();
@@ -268,15 +270,26 @@ function createKeeper(host: KeeperHost) {
   const readSlot = () => { try { return host.slot.read(); } catch (e) { return null; } };
   const rawMark = () => { try { return host.mark.read(); } catch (e) { return null; } };
   /** The slot still holds this track's text (another tab may have written it since, also with the same text again). */
-  const hasSlot = (t: Track) => slot.track === t && slot.text !== null && readSlot() === slot.text && !writtenAgain();
+  const hasSlot = (t: Track) => slot.track === t && slot.text !== null && readSlot() === slot.text && !takenOver();
   function readMark(text: string, not?: string): Mark | null {
     try {
       const m = JSON.parse(rawMark() || "null");
       return m && typeof m.id === "string" && (!not || (m.write && m.write !== not)) && m.check === sum(text) ? m : null;
     } catch (e) { return null; }
   }
-  /** Another tab put the text back that this tab saw in the slot before: an Undo there. What this tab knows about that text is out of date. */
-  const writtenAgain = () => !!slot.track && !!readMark(slot.text!, slot.write);
+  /** Another tab wrote the text again that this tab saw in the slot before. It may have been an Undo there, and then what this tab knows about that text is
+      out of date: true, and the text is looked at anew. Not when the open map grew from that text, or when this tab still has the text (or a later one)
+      to save and the store has not moved on. Then the slot stays with its track. Otherwise the open map could not be autosaved until the store has a
+      text that its own later work replaces. */
+  function takenOver(): boolean {
+    const t = slot.track, m = t && readMark(slot.text!, slot.write);
+    if (!t || !m) return false;
+    if (t !== open.track && !(t.want && m.id === t.id && m.rev === t.rev)) return true;
+    slot.write = m.write!;
+    if (t.unplaced && t.unplaced.doc === slot.text) t.unplaced = { doc: slot.text, write: slot.write };
+    if (!m.kept && (m.id !== t.id || (m.rev || 0) > (t.rev || 0))) adopt(readMapText(slot.text!)!, m); // the other tab stored more and took it back: this text is kept as well
+    return false;
+  }
   /** Without its mark, the slot's text is looked up in the store at the next start (findText). A mark left from an earlier write of the same text would say
       that the slot is older than it is, so it goes when the new one has no room. */
   function writeMark(m: Mark | null) {
@@ -318,11 +331,21 @@ function createKeeper(host: KeeperHost) {
   }
   function look() {
     const text = readSlot();
-    if (text !== slot.text || writtenAgain()) {
-      const m = text ? readMapText(text) : null, mark = m && readMark(m.doc);
+    if (text !== slot.text || takenOver()) {
+      const m = text ? readMapText(text) : null, mark = m && readMark(m.doc), was = slot;
       slot = { text, track: m && adopt(m, mark), write: (mark && mark.write) || uid("w") };
+      if (was.track && onlyFound(was.track)) part(was.track, was, mark);
     }
     return slot;
+  }
+  /** This tab knows the track's text from the slot alone, as the text after a revision it has not seen. */
+  const onlyFound = (t: Track) => t.kept === null && t.rev !== null;
+  /** Another tab wrote the slot over a text that was only found there. That tab may have taken the text back, so it is not saved over the record any more.
+      When the note says that the same map went on, the text is left out, because it is on no screen. Otherwise it is looked up in the store, and is a map
+      of its own when it is not there (two tabs give it the same id). */
+  function part(t: Track, was: Slot, now: Mark | null) {
+    if (now && now.id === t.id && t !== open.track && !t.replaced) { t.want = null; loose.delete(t); return; }
+    t.id = "kept_" + sum(was.text!); t.rev = null; t.unplaced = { doc: was.text!, write: was.write }; t.asking = true;
   }
   /** May the open map's text go into the slot now? Not while the slot holds the only copy of another map. It only looks: keep() is what tries a refused
       save again. (Trying here would loop, because every answer of the store asks this question.) */

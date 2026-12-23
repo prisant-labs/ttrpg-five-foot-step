@@ -41,12 +41,12 @@ All notable changes to this project are recorded here. The format follows [Keep 
 - The brush sizes now read 5 ft, 10 ft and 15 ft. Before, they read as areas, which was wrong: a 5-foot square is 25 square feet.
 - The coloured stripes down the left of the setting groups and pop-up messages are gone. A small coloured dot shows the group or the kind of message.
 - A double click in Home does one thing. If the first click brings up a question about losing a map, the second cannot answer it by accident. If the first opens a map, the second does not draw on it.
-- Closing or reloading the page right after an edit no longer loses it. The editor saves at once when you close the page or go to another tab.
+- Closing or reloading the page right after an edit no longer loses it. The editor saves at once when you close the page or go to another tab. When the browser's storage is completely full, your very last change can still be lost that way.
 - Long stretches of quick edits are now saved while you work, about every two seconds. Before, the editor waited for a pause, so steady work could go unsaved for a long time.
 - Ctrl+S now saves a name or a note that you are still typing. Before, the file did not have it, although the editor said that the save was checked. Closing the page or opening another map keeps it too.
 - When the browser's storage is almost full, **Continue** now opens your newest version of the map. Before, it could open an older one, and the list called the newest one "Open now", so a click on it did nothing.
 - Opening the editor no longer adds one more copy of the same map each time when the storage is full. In a browser that was already full before this version, Home may show one older version beside your newest one.
-- Work you bring back with Undo stays back when you close or reload the page right after it. The same holds for a drag you cancel with Escape. If the browser cannot tell which of two versions is newer, it keeps both.
+- Work you bring back with Undo stays back when you close or reload the page right after it. The same holds for a drag you cancel with Escape. If the browser cannot tell which of two versions is newer, it keeps both, and **Continue** may open the one you had undone. The other is in Home.
 - If you changed a map in another tab, Home no longer says "Open now" for that newer version. A click opens it.
 - Enter in a name or number field now finishes the typing and gives the keyboard back to the map. Before, the next shortcut key was typed into the name.
 - Starting a second map no longer loses the first. Before, the browser had room for one map: after you started a new map and made one change to it, the earlier map was gone.
