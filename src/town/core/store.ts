@@ -7,8 +7,8 @@
 // A document is never changed in place: store.doc is a new object after every step, and lists and entries that did not change are the same objects
 // as before. The drawing code relies on this to know what it can keep.
 import { LISTS } from './kinds'
-import { entryProblem, newTown } from './document'
-import type { ListName, TownDocument, TownEntry, TownLists, TownSettings } from './types'
+import { entryProblem, nameFits, newTown, sizeFits } from './document'
+import type { ListName, TownDocument, TownEntry, TownLists, TownName, TownSettings } from './types'
 
 /** One change of a step. before null = added at index `at`; after null = removed from it. With `key` it is the town's name, style or size. */
 export type Change =
@@ -63,7 +63,8 @@ export function createStore(start: TownDocument = newTown(), { limit = 300 }: { 
     return Object.freeze(out)
   }
 
-  /** An id that no entry has ever had in this town, undone and removed ones included. */
+  /** An id that no entry has now, nor in any step that can still be undone or redone. The same id is never given twice, but the id of an entry
+   *  that came from the file or was added by hand can be given once it is gone and no kept step holds it. */
   function newId(word: string): string {
     const used = new Set<string>(); for (const l of LISTS) for (const o of doc[l]) used.add(o.id)
     for (const st of [...past, ...future]) for (const ch of st.changes) { if ((ch.before as TownEntry | null)?.id) used.add((ch.before as TownEntry).id); if ((ch.after as TownEntry | null)?.id) used.add((ch.after as TownEntry).id) }
@@ -72,22 +73,37 @@ export function createStore(start: TownDocument = newTown(), { limit = 300 }: { 
   }
 
   /** One edit. `fn` gets { doc, add, put, remove, set, get, newId } and may call them any number of times; they all become one step.
-   *  When fn throws, nothing changes. When nothing changed in the end, no step is made. Returns the new document. */
+   *  The store refuses what the file would be refused for, so that a town it made can always be opened again.
+   *  When fn throws or the step is refused, nothing changes. When nothing changed in the end, no step is made. Returns the new document. */
   function edit(label: string, fn: (e: TownEdit) => void): TownDocument {
     const changes: Change[] = [], fresh: string[] = []
     let cur = doc
     const run = (ch: Change) => { cur = apply(cur, [ch], false); changes.push(ch) }
     const check = (list: ListName, o: TownEntry) => { const bad = entryProblem(list, o); if (bad) throw new Error(`${label}: ${list} entry ${o?.id} ${bad}`) }
     const at = (list: ListName, id: string) => (cur[list] as TownEntry[]).findIndex((o) => o.id === id)
+    // removing a thing removes its names, and a name removes the names that a file may have given to it
+    const drop = (list: ListName, id: string): boolean => { const i = at(list, id); if (i < 0) return false; run({ list, at: i, before: cur[list][i], after: null }); for (const n of cur.names.filter((q) => q.of === id)) drop('names', n.id); return true }
     fn({
       get doc() { return cur },
       get: <L extends ListName>(list: L, id: string) => (cur[list] as TownLists[L][]).find((o) => o.id === id),
       newId: (word: string) => { let id: string; do id = newId(word); while (fresh.includes(id)); fresh.push(id); return id },
-      add<L extends ListName>(list: L, o: TownLists[L], index?: number) { check(list, o); if (LISTS.some((l) => at(l, o.id) >= 0)) throw new Error(`${label}: the id ${o.id} is taken`); run({ list, at: index ?? cur[list].length, before: null, after: freeze(o) }); return o },
+      add<L extends ListName>(list: L, o: TownLists[L], index?: number) {
+        if (typeof o?.id !== 'string' || !o.id) throw new Error(`${label}: an entry of ${list} needs an id`)
+        check(list, o); if (LISTS.some((l) => at(l, o.id) >= 0)) throw new Error(`${label}: the id ${o.id} is taken`)
+        // the place where Array.splice would put it. The step records that place, so that undo takes out this entry and no other.
+        const n = cur[list].length, i = index === undefined ? n : Math.trunc(index) || 0
+        run({ list, at: i < 0 ? Math.max(n + i, 0) : Math.min(i, n), before: null, after: freeze(o) }); return o
+      },
       put<L extends ListName>(list: L, o: TownLists[L]) { const i = at(list, o.id); if (i < 0) throw new Error(`${label}: there is no ${o.id} in ${list}`); check(list, o); const before = cur[list][i] as TownLists[L]; if (before === o || JSON.stringify(before) === JSON.stringify(o)) return before; run({ list, at: i, before, after: freeze(o) }); return o },
-      remove(list, id) { const i = at(list, id); if (i < 0) return false; run({ list, at: i, before: cur[list][i], after: null }); for (const n of cur.names.filter((q) => q.of === id)) run({ list: 'names', at: at('names', n.id), before: n, after: null }); return true },
-      set(key: keyof TownSettings, value: unknown) { if (!['name', 'style', 'size'].includes(key)) throw new Error('A town has no ' + key); if (JSON.stringify(cur[key]) !== JSON.stringify(value)) run({ key, before: cur[key], after: freeze(value) }) },
+      remove: drop,
+      set(key: keyof TownSettings, value: unknown) { if (!['name', 'style', 'size'].includes(key)) throw new Error('A town has no ' + key); if ((key === 'name' && !nameFits(value)) || (key === 'size' && !sizeFits(value))) throw new Error(`${label}: the town's ${key} is not usable`); if (JSON.stringify(cur[key]) !== JSON.stringify(value)) run({ key, before: cur[key], after: freeze(value) }) },
     })
+    // a name that this step adds, or gives to another thing, must belong to a thing that is there. A name does not count as a thing.
+    for (const ch of changes) {
+      if (ch.list !== 'names' || !ch.after || (ch.before as TownName | null)?.of === (ch.after as TownName).of) continue
+      const name = cur.names.find((q) => q.id === ch.after!.id)
+      if (name?.of !== undefined && !LISTS.some((l) => l !== 'names' && at(l, name.of!) >= 0)) throw new Error(`${label}: the name "${name.text.slice(0, 40)}" has nothing to belong to`)
+    }
     if (!changes.length) return doc
     const step = { label, changes }
     past.push(step); if (past.length > limit) past.shift()

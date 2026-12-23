@@ -54,7 +54,7 @@ export function randomEdit(core: typeof Core, store: Store, r: () => number): st
     move: () => core.moveItems(store, ids(), int(-40, 40) + r(), int(-40, 40)),
     remove: () => core.removeItems(store, ids(), { force: chance(0.3) }),
     copy: () => core.copyItems(store, ids(), int(-30, 30), int(-30, 30)),
-    // Only a thing is named, never a name: the interface cannot do that, and the core does not yet cope with it (file-safety.test.ts, "known gaps").
+    // Only a thing is named, never a name: the interface cannot do that, and the store refuses it (openable.test.ts).
     name: () => core.nameItem(store, someOf(pick(filled(["names"]))).id, chance(0.8) ? "Name " + int(0, 999) : ""),
     lock: () => {
       const { list, item } = some();

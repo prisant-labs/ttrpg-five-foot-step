@@ -209,19 +209,9 @@ describe("a store", () => {
   });
 });
 
-// Two things the prototype's core gets wrong, kept as they are because this is a port that changes no behaviour. Each test states what should be true
-// and is marked as failing. When one is fixed, Vitest reports it, and the mark comes off. The proposal in docs/plans/ says how to fix them.
+// One thing the prototype's core gets wrong, kept as it is here. The test states what should be true and is marked as failing. When it is fixed,
+// Vitest reports it, and the mark comes off. The proposal in docs/plans/ says how to fix it. openable.test.ts holds the faults that are fixed.
 describe("known gaps", () => {
-  it.fails("a town that the store made can always be opened again, also after a name was given to a name", () => {
-    const s = createStore(newTown());
-    s.edit("a", (e) => e.add("walls", { id: "w", kind: "town", line: [[1, 1], [90, 90]] }));
-    core.nameItem(s, "w", "North wall");
-    core.nameItem(s, s.doc.names[0].id, "A name of the name");
-    core.nameItem(s, s.doc.names[1].id, "And one more");
-    core.removeItems(s, ["w"]);
-    expect(() => loadTown(saveTown(s.doc))).not.toThrow();
-  });
-
   it.fails("a file that opens can always be drawn, also with a field painted as a brush stroke", () => {
     const d = whole();
     d.fields[0].shape = { type: "brush", line: [[100, 100], [300, 100]], width: 40 };

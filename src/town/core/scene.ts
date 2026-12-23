@@ -209,7 +209,7 @@ function footpath(b: BuiltBuilding, coarse: CoarseRoad[], water: WaterModel): Fo
 function wallRuns(id: string, kind: WallKind, line: Point[], closed: boolean, roadDist: Measure, depth: Measure): Omit<WallPart, 'roads' | 'water'> {
   const k = WALLS[kind], ring = closed ? line.concat([line[0]]) : line, pts: Point[] = []
   // the corners stay corners: each side is cut up on its own
-  for (let i = 1; i < ring.length; i++) { const side = evenly([ring[i - 1], ring[i]], 3); pts.push(...(i > 1 ? side.slice(1) : side)) }
+  for (let i = 1; i < ring.length; i++) { const side = evenly([ring[i - 1], ring[i]], 3); for (let j = i > 1 ? 1 : 0; j < side.length; j++) pts.push(side[j]) }   // one by one: a very long side is too many points to spread
   const open = pts.map(([x, y]) => roadDist(x, y) < k.width / 2 + (kind === 'town' ? 2 : .8) || depth(x, y) > 1), runs: Point[][] = []; let cur: Point[] = []
   pts.forEach((p, i) => { if (open[i]) { if (cur.length > 1) runs.push(cur); cur = [] } else cur.push(p) }); if (cur.length > 1) runs.push(cur)
   const whole = closed && runs.length === 1 && runs[0].length === pts.length

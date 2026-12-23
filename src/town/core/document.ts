@@ -32,6 +32,10 @@ const line = (l: unknown, min: number): l is Point[] => Array.isArray(l) && l.le
 const has = (table: object, key: unknown): boolean => typeof key === 'string' && Object.hasOwn(table, key)
 const within = (v: unknown, lo: number, hi: number): boolean => num(v) && v >= lo && v <= hi
 
+// What the town's own name and size must be. store.set() asks the same, so the store takes no setting that a file would be refused for.
+export const nameFits = (v: unknown): v is string => typeof v === 'string'
+export const sizeFits = (v: unknown): v is Point => Array.isArray(v) && v.length === 2 && within(v[0], MIN_SIZE, MAX_SIZE) && within(v[1], MIN_SIZE, MAX_SIZE)
+
 export function shapeProblem(s: Unchecked | null | undefined): string | null {
   if (!s || typeof s !== 'object') return 'has no shape'
   if (s.type === 'rect') return num(s.x) && num(s.y) && within(s.length, 1, 1e4) && within(s.depth, 1, 1e4) && num(s.angle) ? null : 'has a damaged rectangle'
@@ -59,8 +63,8 @@ export function loadTown(text: string): TownDocument {
   if (!d || typeof d !== 'object' || Array.isArray(d) || d.format !== FORMAT) fail('This is not a town file from Five Foot Step. Nothing was changed.')
   if (!Number.isInteger(d.version) || (d.version as number) < 1) fail('This town file does not say which version it is, so it cannot be read safely. Nothing was changed.')
   if ((d.version as number) > VERSION) fail('This town was saved by a newer version of Five Foot Step. Update the app and open it again. Nothing was changed.')
-  if (typeof d.name !== 'string') fail('This town file has no name in it, so part of it is missing. Nothing was changed.')
-  if (!Array.isArray(d.size) || d.size.length !== 2 || !d.size.every((v) => within(v, MIN_SIZE, MAX_SIZE))) fail('This town file does not give a usable size for the map. Nothing was changed.')
+  if (!nameFits(d.name)) fail('This town file has no name in it, so part of it is missing. Nothing was changed.')
+  if (!sizeFits(d.size)) fail('This town file does not give a usable size for the map. Nothing was changed.')
   const out = { format: FORMAT, version: VERSION, name: d.name, style: STYLES.some((s) => s.id === d.style) ? d.style : 'painted', size: [...d.size] } as TownDocument
   const seen = new Set<string>()
   for (const l of LISTS) {
