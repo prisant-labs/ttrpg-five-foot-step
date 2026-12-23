@@ -96,15 +96,16 @@ const IO: IOSelf = (() => {
   function flushAutosave(force?: boolean): boolean { clearTimeout(timer!); timer = null; return dirty || force ? autosave() : true; }
   let waiter: ((last: boolean) => void) | null = null, waitTimer: ReturnType<typeof setTimeout> | null = null;
   /** Go on with something that replaces the open map once the browser has a copy of it, and ask first when it cannot. A save on its way gets a moment
-      to land, because until then the map is only on screen. In a healthy browser that is a few milliseconds. force: see flushAutosave. */
-  function whenSafe(go: () => void, ask: () => void, force?: boolean) {
+      to land, because until then the map is only on screen. In a healthy browser that is a few milliseconds. force: see flushAutosave. wanted: false once the DM
+      has left the dialog the choice was made in, and then neither happens. */
+  function whenSafe(go: () => void, ask: () => void, force?: boolean, wanted?: () => boolean) {
     const map = Editor.state.map;
     clearTimeout(waitTimer!); waiter = null;
     const attempt = (last: boolean) => {
       const safe = Editor.state.map === map && flushAutosave(force);
       if (Editor.state.map === map && !safe && !last && lastText !== null && Keeper.standing(lastText) === "pending" && !autosaveFailing) { waiter = attempt; return; }
       clearTimeout(waitTimer!); waiter = null;
-      if (Editor.state.map === map) { if (safe) go(); else ask(); }
+      if (Editor.state.map === map && (!wanted || wanted())) { if (safe) go(); else ask(); }
     };
     waitTimer = setTimeout(() => { if (waiter) waiter(true); }, PATIENCE_MS);
     attempt(false);
@@ -237,15 +238,16 @@ const IO: IOSelf = (() => {
   }
   /** Say how the map now on screen came here, right after Editor.setMap. A starter layout, a linked and a pasted map exist nowhere else, so they are kept at once. */
   function mapArrived(how: Parameters<typeof Keeper.arrived>[0], raw?: string) { Keeper.arrived(how, () => textOf(Editor.state.map), raw); }
-  /** Open one of the earlier maps. The open map is kept first, by the same rules as for a file; the list stays on screen when the map will not open. */
-  async function openEarlier(id: string, replaceAnyway?: boolean): Promise<void> {
+  /** Open one of the earlier maps. The open map is kept first, by the same rules as for a file; the list stays on screen when the map will not open. wanted: see whenSafe. */
+  async function openEarlier(id: string, replaceAnyway?: boolean, wanted?: () => boolean): Promise<void> {
     let kept: KeptMap | null;
     try { kept = await Keeper.read(id); } catch (e) { UI.toast("This browser could not read that map just now. Try again, or reload the page.", "error"); return; }
+    if (wanted && !wanted()) return;
     if (!kept) { UI.toast("That map is no longer in this browser. It may have been removed in another tab.", "error"); return; }
     const from = kept, name = "“" + from.name + "”";
     try { migrate(JSON.parse(from.doc)); } catch (e) { UI.toast("Could not open " + name + ". " + (e instanceof SyntaxError ? "It is damaged." : (e as Error).message) + " It stays in the list.", "error"); return; }
     const go = () => { UI.closeModal(); loadText(from.doc, name, from); };
-    if (replaceAnyway) go(); else whenSafe(go, () => UI.askToReplace("The map " + name, "Open anyway", go));
+    if (replaceAnyway) go(); else whenSafe(go, () => UI.askToReplace("The map " + name, "Open anyway", go), false, wanted);
   }
   /** Open a file the platform gave: a picked, dropped or held file. A file that cannot be read gets the notice the editor always showed. */
   function openFile(file: OpenedFile): boolean {

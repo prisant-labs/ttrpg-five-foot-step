@@ -113,7 +113,7 @@ function switches(start) {
     const status = (page) => ev(page, () => document.getElementById('stSave').textContent);
     async function cards(page) {
       await page.waitForFunction(() => document.querySelector('.kept-card') || document.querySelector('.modal.home.empty'));
-      return ev(page, () => [...document.querySelectorAll('.kept-card')].map((c) => ({ name: c.querySelector('strong').textContent, text: c.innerText.replace(/\s+/g, ' '), on: c.classList.contains('on') })));
+      return ev(page, () => [...document.querySelectorAll('.kept-card')].map((c) => ({ name: c.querySelector('strong').textContent.replace(/\u00a0/g, ' '), text: c.innerText.replace(/\s+/g, ' '), on: c.classList.contains('on') })));
     }
     const fromMenu = async (page) => { await page.click('#btnFile'); await page.click('#btnHome'); return cards(page); };
     const card = (name) => '.kept-card:has(strong:text-is("' + name + '"))';
@@ -353,7 +353,7 @@ function switches(start) {
       report('10. Remove asks, with the keyboard on Cancel', q.title === 'Remove “Go away”?' && q.focus === 'Cancel', q);
       await page.keyboard.press('Enter'); await listed(page);
       const back = await cards(page);
-      const place = () => ev(page, () => { const a = document.activeElement, c = a.closest('.kept-card'); return (c ? c.querySelector('strong').textContent : '') + ' ' + a.className; });
+      const place = () => ev(page, () => { const a = document.activeElement, c = a.closest('.kept-card'); return (c ? c.querySelector('strong').textContent.replace(/\u00a0/g, ' ') : '') + ' ' + a.className; });
       report('10. Enter keeps the map, and the list comes back with the keyboard on the same Remove', back.length === 3 && /^Go away .*kept-remove/.test(await place()), await place());
       await page.keyboard.press('Enter'); await page.keyboard.press('Escape');
       report('10. Esc keeps it too, and goes back to the same place', await listed(page) && (await cards(page)).length === 3 && /^Go away .*kept-remove/.test(await place()), await place());

@@ -33,8 +33,9 @@ interface HomeKit {
 interface HomeOptions { back?: () => void; focus?: { at: number; remove: boolean } }
 
 const PICTURE = { w: 440, h: 248 };
-/** Keep the last two words of a text on one line, so that no line ends up with one word. Firefox has no text-wrap: pretty. */
-const tie = (text: string) => text.replace(/ (\S+)$/, "\u00a0$1");
+/** Keep the last two words of a text on one line, so that no line ends up with one word. Firefox has no text-wrap: pretty.
+    most: the letters that fit on a line of a narrow card. Two longer words may part. */
+const tie = (text: string, most = 99) => text.replace(/(\S+) (\S+)$/, (both, a, b) => (both.length > most ? both : a + "\u00a0" + b));
 
 /** The level a picture shows: the first one with any floor. */
 const shownLevel = (map: GridMap): Level => map.levels.find((L) => L.cells.some((row) => row.some(Boolean))) || map.levels[0];
@@ -68,6 +69,13 @@ function openHome(kit: HomeKit, styleId: string, o: HomeOptions = {}): void {
     try { await next.draw(); } finally { drawing = false; }
     setTimeout(() => void drawNext(), 0); // let a click or a scroll in between two pictures
   }
+  /** A card that was clicked says so in its last line when its map cannot open at once. The next click, or Home closing, ends that. */
+  let waits = () => {};
+  function wait(line: HTMLElement, text: string) {
+    waits();
+    const was = line.textContent, timer = setTimeout(() => { line.textContent = text; }, 250);
+    waits = () => { clearTimeout(timer); line.textContent = was; };
+  }
   /** One picture card: a button with the picture, the name and a line or two of small text. */
   function pictureCard(name: string, title: string, small: HTMLElement[], onclick: () => void) {
     const cv = h("canvas", { width: 1, height: 1, "aria-hidden": "true" });
@@ -77,19 +85,20 @@ function openHome(kit: HomeKit, styleId: string, o: HomeOptions = {}): void {
 
   const count = h("small"), about = h("p"), grid = h("div", { class: "kept-grid" });
   const samples = h("div", { class: "home-samples" }, Generators.SAMPLES.map((s) => {
-    const { cv, pick } = pictureCard(tie(s.name), "Open " + s.name, [h("small", { text: tie(s.blurb) })], () => kit.openSample(s));
+    const small = h("small", { text: tie(s.blurb) });
+    const { cv, pick } = pictureCard(tie(s.name), "Open " + s.name, [small], () => { wait(small, "Keeping your map\u00a0first…"); kit.openSample(s); });
     const card = h("div", { class: "sample-card", "data-sample": s.id }, pick);
     waiting.push({ card, draw: () => drawPicture(cv, Generators.sample(s.id), styleId) });
     return card;
   }));
   const start = h("button", { class: "btn primary", type: "button", id: "home-new", text: "New map", title: "Pick a setting and start a new map", "data-autofocus": true, onclick: () => kit.newMap() });
-  /** The line under Your maps. It may only promise what is true, and with no maps it says where they will be. */
-  function tell(some: boolean) {
+  /** The line under Your maps. It may only promise what is true, and with no maps it says where they will be. known: the browser has said which maps it has. */
+  function tell(some: boolean, known: boolean) {
     const trouble = Keeper.failing(), full = trouble === "full";
-    about.textContent = tie(!trouble ? (some ? "This browser keeps the maps you work on, newest first. Click one to open it. To use a map on another computer, save it to a file." : "The maps you work on will appear here as pictures, newest first.")
+    about.textContent = tie(!known ? "Looking for your maps…" : !trouble ? (some ? "This browser keeps the maps you work on, newest first. Click one to open it. To use a map on another computer, save it to a file." : "The maps you work on will appear here as pictures, newest first.")
       : (full ? "This browser's storage is full, so it cannot keep any more maps. " : "This browser is blocking storage, so it is not keeping your maps. ")
         + (!some ? "Save each map you make to a file." : full ? "Remove the ones you no longer need. To keep one, open it and save it to a file first." : "Open each map you need and save it to a file."));
-    about.classList.toggle("warn", !!trouble);
+    about.classList.toggle("warn", known && !!trouble);
     grid.closest(".modal")?.classList.toggle("empty", !some);
   }
   kit.openModal([
@@ -104,7 +113,7 @@ function openHome(kit: HomeKit, styleId: string, o: HomeOptions = {}): void {
   ], () => { if (back) setTimeout(back, 0); }, "home");
   const box = grid.closest(".modal");
   if (!box) return; // a dialog that is still drawing stays open, and this one did not open
-  tell(Keeper.any());
+  tell(Keeper.any(), false);
   box.addEventListener("scroll", () => void drawNext(), { passive: true, capture: true }); // capture: the lists inside it scroll, not the dialog
   if (typeof ResizeObserver !== "undefined") new ResizeObserver(() => void drawNext()).observe(box);
   void drawNext();
@@ -112,18 +121,18 @@ function openHome(kit: HomeKit, styleId: string, o: HomeOptions = {}): void {
   let opening = false;
   void Keeper.list().then((maps) => {
     if (!grid.isConnected) return;
-    tell(maps.length > 0);
+    tell(maps.length > 0, true);
     count.textContent = maps.length ? maps.length + (maps.length === 1 ? " map" : " maps") : "";
     const openId = Keeper.openId(), now = Date.now(), pictures: typeof waiting = [];
     grid.replaceChildren(...maps.map((m, at) => {
       const isOpen = m.id === openId, name = m.name || "Untitled map", setting = SETTING_BY_ID[m.settingId] ? SETTING_BY_ID[m.settingId].name : "Unknown setting";
       const when = m.unsaved && !isOpen ? (m.inSlot ? "Only in the autosave" : "Only until you close this page") : (m.untouched ? "Not edited, made " : "Changed ") + changedWords(m.changedAt, now);
       const small = h("small", { text: tie(when) });
-      const { cv, pick } = pictureCard(name, isOpen ? "This is the map you have open" : "Open " + name, [h("span", { class: "kept-setting", text: tie(setting) }), small], async () => {
+      const { cv, pick } = pictureCard(tie(name, 16), isOpen ? "This is the map you have open" : "Open " + name, [h("span", { class: "kept-setting", text: tie(setting) }), small], async () => {
         if (isOpen) { leave(); return; }
         if (opening) return;
-        opening = true;
-        try { await kit.openMap(m.id); } finally { opening = false; }
+        opening = true; wait(small, "Opening…");
+        try { await kit.openMap(m.id); } finally { opening = false; waits(); }
       });
       const last = isOpen ? h("span", { class: "kept-now", text: "Open now" }) : h("button", { type: "button", class: "btn small kept-remove", text: "Remove…", "aria-label": "Remove " + name, onclick: () => {
         const again = (remove: boolean) => openHome(kit, styleId, { back: o.back, focus: { at, remove } });
@@ -142,7 +151,7 @@ function openHome(kit: HomeKit, styleId: string, o: HomeOptions = {}): void {
     }));
     waiting = pictures.concat(waiting); // the DM's own maps come before the samples
     const cards = [...grid.querySelectorAll<HTMLElement>(".kept-card")], at = cards[Math.min(o.focus ? o.focus.at : 0, cards.length - 1)]; // after a removal, the next card has its place
-    if (at && (o.focus || document.activeElement === start || document.activeElement === document.body)) { (o.focus && o.focus.remove && at.querySelector<HTMLElement>(".kept-remove") || at.querySelector<HTMLElement>(".kept-open")!).focus({ preventScroll: true }); at.scrollIntoView({ block: "nearest" }); }
+    if (at && (o.focus || document.activeElement === start || document.activeElement === document.body)) { (o.focus && o.focus.remove && at.querySelector<HTMLElement>(".kept-remove") || at.querySelector<HTMLElement>(".kept-open")!).focus({ preventScroll: true }); if (o.focus) at.scrollIntoView({ block: "nearest" }); } // Home itself opens at the top
     void drawNext();
   });
 }

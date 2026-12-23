@@ -39,6 +39,7 @@ All notable changes to this project are recorded here. The format follows [Keep 
 - A few notes in the shortcut list and the Style list no longer end in a line of one word.
 - The brush sizes now read 5 ft, 10 ft and 15 ft. Before, they read as areas, which was wrong: a 5-foot square is 25 square feet.
 - The coloured stripes down the left of the setting groups and pop-up messages are gone. A small coloured dot shows the group or the kind of message.
+- A double click in Home does one thing. If the first click brings up a question about losing a map, the second cannot answer it by accident. If the first opens a map, the second does not draw on it.
 - Starting a second map no longer loses the first. Before, the browser had room for one map: after you started a new map and made one change to it, the earlier map was gone.
 - If the browser cannot keep your map, because its storage is full or blocked, a banner says so and what to do. The editor then asks before it opens another map, as it already did when autosave stopped. When storage works, no new question appears.
 - The questions about a pasted map and a share link, and the note where you pick a setting, now say that your open map stays in the browser only when it does.

@@ -1192,11 +1192,27 @@ const UI: UISelf = (() => {
   }
 
   /* ---------------- modals ---------------- */
+  /* The second press of a double click belongs to what the first one hit, not to the question, the window or the map that has just come up under the
+     pointer: it may not answer, close or draw anything. So for a moment after Home, or a question that protects a map, opens or closes, a press at the
+     place of the last one does nothing. A key in between ends it: that is somebody who answered by keyboard and clicks again. */
+  const TWICE_MS = 700, TWICE_PX = 24;
+  let press = { x: -99, y: -99 }, swappedAt = -TWICE_MS, ignored = false;
+  window.addEventListener("keydown", () => { press.x = -99; }, true);
+  for (const type of ["pointerdown", "click", "dblclick"] as const) window.addEventListener(type, (ev) => {
+    if (type === "pointerdown") {
+      ignored = performance.now() - swappedAt < TWICE_MS && Math.hypot(ev.clientX - press.x, ev.clientY - press.y) < TWICE_PX;
+      press = { x: ev.clientX, y: ev.clientY };
+    }
+    if (ignored && (type === "pointerdown" || ev.detail)) { ev.preventDefault(); ev.stopImmediatePropagation(); } // detail 0: a click by the keyboard
+  }, true);
+  const guardTwice = () => { if ($("modalRoot").querySelector(".home, .loses")) swappedAt = performance.now(); };
+  /** Whether the dialog that is on screen now still is, for an action that has to wait: leaving the dialog calls it off. Undefined with no dialog. */
+  function whileOpen() { const box = $("modalRoot").firstElementChild; return box ? () => box.isConnected : undefined; }
   function openModal(content: unknown[], onClose?: (() => void) | null, extraClass?: string) {
     if (modalOpen() && !closeModal()) return;
     closeMenu(); hoverCard.hide(true);
     const root = $("modalRoot"), box = h("div", { class: "modal" + (extraClass ? " " + extraClass : ""), role: "dialog", "aria-modal": "true" }, content);
-    root.replaceChildren(box); root.hidden = false;
+    root.replaceChildren(box); root.hidden = false; guardTwice();
     root.onpointerdown = (ev) => { if (ev.target === root) closeModal(); };
     modalCleanup = onClose || (() => {});
     const first = box.querySelector<HTMLElement>("[data-autofocus]") || box.querySelector<HTMLElement>("button, input");
@@ -1206,7 +1222,7 @@ const UI: UISelf = (() => {
   function closeModal() {
     const root = $("modalRoot");
     if (root.hidden || root.querySelector(".mat-dialog[data-drawing]")) return false;
-    root.hidden = true; root.replaceChildren(); closePopup = null;
+    guardTwice(); root.hidden = true; root.replaceChildren(); closePopup = null;
     const fn = modalCleanup; modalCleanup = null; if (fn) fn();
     if (!document.activeElement || document.activeElement === document.body) focusMap(); // a closed dialog would leave the keyboard on the page body
     return true;
@@ -1307,8 +1323,8 @@ const UI: UISelf = (() => {
   /** Home (home-dialog.ts). back: the picker it was opened from, which its Back and New map buttons reopen. replaceAnyway: the DM has already agreed to go on without the open map. */
   function openHomeScreen(back?: () => void, replaceAnyway?: boolean) {
     const map = S().map, again = back && (() => { if (!modalOpen() && S().map === map) back(); }); // not over another dialog, or over a map just opened from Home
-    openHome({ h, openModal, closeModal, confirmBox, toast, openMap: (id) => IO.openEarlier(id, replaceAnyway), newMap: back || (() => openNewMap(false)), pickFile: () => IO.pickFile(replaceAnyway),
-      openSample: (sm) => { if (replaceAnyway) openSample(sm); else IO.whenSafe(() => openSample(sm), () => askToReplace("The sample map “" + sm.name + "”", "Open anyway", () => openSample(sm))); } }, S().styleId, { back: again });
+    openHome({ h, openModal, closeModal, confirmBox, toast, openMap: (id) => IO.openEarlier(id, replaceAnyway, whileOpen()), newMap: back || (() => openNewMap(false)), pickFile: () => IO.pickFile(replaceAnyway),
+      openSample: (sm) => { if (replaceAnyway) openSample(sm); else IO.whenSafe(() => openSample(sm), () => askToReplace("The sample map “" + sm.name + "”", "Open anyway", () => openSample(sm)), false, whileOpen()); } }, S().styleId, { back: again });
   }
   /** Put a sample map on screen. It replaces the open map, so the caller has made sure of that one (IO.whenSafe). */
   function openSample(sm: SampleMap) {
@@ -1328,7 +1344,7 @@ const UI: UISelf = (() => {
   }
   function openNewMap(firstRun?: boolean, replaceAnyway?: boolean, safe?: boolean) {
     // Everything in this dialog replaces the open map. Ask before it opens, not on Create, so an answer never throws away what was typed in it.
-    if (!firstRun && !replaceAnyway && !safe) { IO.whenSafe(() => openNewMap(false, false, true), () => askToReplace("A new map", "New map anyway", () => openNewMap(false, true))); return; }
+    if (!firstRun && !replaceAnyway && !safe) { IO.whenSafe(() => openNewMap(false, false, true), () => askToReplace("A new map", "New map anyway", () => openNewMap(false, true)), false, whileOpen()); return; }
     let chosen = firstRun ? "dungeon" : getSetting(S().map.settingId).settingId; // the picker offers known settings only
     const name = h("input", { id: "new-name", type: "text", value: "", placeholder: "Untitled map", autocomplete: "off" });
     const width = h("input", { id: "new-width", type: "number", min: 5, max: 100, value: DEFAULT_SIZE }), height = h("input", { id: "new-height", type: "number", min: 5, max: 100, value: DEFAULT_SIZE });
@@ -1767,7 +1783,7 @@ const UI: UISelf = (() => {
     let said = false;
     const go = btn(yes, () => { said = true; closeModal(); onYes(); }, loses ? null : "primary"), cancel = btn("Cancel", closeModal, loses ? "primary" : null);
     (loses ? cancel : go).setAttribute("data-autofocus", "true");
-    openModal([h("h1", { text: title }), h("p", { text: message }), h("div", { class: "foot" }, cancel, go)], onNo && (() => { if (!said) setTimeout(() => { if (!modalOpen()) onNo(); }, 0); }));
+    openModal([h("h1", { text: title }), h("p", { text: message }), h("div", { class: "foot" }, cancel, go)], onNo && (() => { if (!said) setTimeout(() => { if (!modalOpen()) onNo(); }, 0); }), loses ? "loses" : "");
   }
   /** Ask before something replaces a map the browser could not keep. The editor cannot know what is in the DM's files, so the text says what is lost if it is not in one. */
   function askToReplace(what: string, yes: string, onYes: () => void) {

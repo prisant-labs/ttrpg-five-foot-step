@@ -1,6 +1,7 @@
 // Home: the DM's maps as pictures, with New map, Open a file and the sample maps beside them. Drives the page with real clicks and keys against the real
 // localStorage and IndexedDB: opening each kind of thing, the question when the open map is not safely kept (storage full, blocked or slow), Home opened from
-// the picker, Remove, no maps, 60 maps, the keyboard, and a sweep of every width for one-word last lines and for anything that sticks out.
+// the picker, Remove, no maps, 60 maps, the keyboard, a sweep of every width for one-word last lines and for anything that sticks out, a double click (its second click must answer no question and touch
+// no map), a store that is busy, and leaving Home while a map is still being kept.
 // The rules about which maps are kept, and the kept maps' own cards, are in e2e/editor-earlier-maps.cjs.
 // Run `npm run build` first. Prints PASS/FAIL lines and exits non-zero on any failure. E2E_BROWSER picks chromium (default), firefox or webkit.
 // HOME_SHOTS names a folder for the screenshots (default e2e/out). HOME_ONLY runs the checks whose name matches this pattern. HOME_STEP is the sweep's step in pixels (10).
@@ -84,7 +85,7 @@ const faults = () => {
     async function home(page) {
       await page.click('#btnFile'); await page.click('#btnHome');
       await page.waitForSelector('.modal.home');
-      await until(() => ev(page, () => document.querySelector('.kept-card') || document.querySelector('.modal.home.empty')));
+      await until(() => ev(page, () => (document.querySelector('.kept-card') || document.querySelector('.modal.home.empty')) && !/Looking for/.test(document.getElementById('modalRoot').innerText)));
     }
     const asked = async (page, what) => {
       await titled(page, 'Go on without keeping your map?');
@@ -123,6 +124,20 @@ const faults = () => {
         tx.oncomplete = () => { db.close(); done(); };
       };
     }), [DB, n]);
+    /** Keep the store busy, as another tab does while it saves, until free(). */
+    const hold = (page) => ev(page, (name) => new Promise((done) => {
+      const rq = indexedDB.open(name);
+      rq.onsuccess = () => { const db = rq.result, s = db.transaction(['info', 'docs'], 'readwrite').objectStore('info'), spin = () => { if (window.__hold) s.count().onsuccess = spin; else db.close(); }; window.__hold = true; spin(); done(); };
+    }), DB);
+    const free = (page) => ev(page, () => { window.__hold = false; });
+    /** Double-click the middle of an element. under: first put the last button of the question that will open exactly there. Where it falls by itself depends on the window and the letters. */
+    async function twice(page, sel, under) {
+      await page.locator(sel).scrollIntoViewIfNeeded();
+      const b = await page.locator(sel).boundingBox(), x = b.x + b.width / 2, y = b.y + b.height / 2;
+      if (under) await page.addStyleTag({ content: '#modalRoot .modal:not(.home) .foot button:last-child { position: fixed; left: ' + (x - 40) + 'px; top: ' + (y - 15) + 'px; width: 80px; height: 30px; }' });
+      await page.mouse.dblclick(x, y, { delay: 40 });
+      return [x, y];
+    }
     const drawn = (page, sel) => ev(page, (s) => [...document.querySelectorAll(s + ' canvas')].map((c) => c.width > 1), sel);
     const bankOf = async (page) => ev(page, () => { const g = document.querySelector('.kept-grid').getBoundingClientRect(), s = document.querySelector('.home-samples').getBoundingClientRect(); return { left: g.right <= s.left, samplesTop: Math.round(s.top), h: window.innerHeight }; });
 
@@ -338,6 +353,90 @@ const faults = () => {
         for (const [w, h] of [[1440, 900], [1100, 750], [390, 844]]) { await page.setViewportSize({ width: w, height: h }); await home(page); await pause(1800); await page.screenshot({ path: SHOTS + '/home-' + n + '-' + w + '.png' }); await page.keyboard.press('Escape'); }
       }
       report('10. The pictures for a person to look at were written', fs.existsSync(SHOTS + '/home-60-390.png'));
+    });
+
+    add('11. A double click on a card does not answer the question it opens', async () => {
+      const page = await fresh();
+      await create(page, 'Kept before'); await recorded(page); await page.click('#btnFile'); await page.click('#btnNew'); await sw(page, { db: 'full' });
+      await create(page, 'Mine'); await drawRoom(page); await until(() => ev(page, () => !!document.querySelector('.toast'))); await page.click('.toast');
+      const mine = await now(page), ASK = 'Go on without keeping your map?';
+      await home(page); await twice(page, sample('ship')); await pause(300);
+      report('11. The question about a sample stays open, also when the second click is beside it', (await title(page)) === ASK && (await now(page)) === mine, [await title(page), await openName(page)]);
+      if (await title(page)) await page.keyboard.press('Escape');
+      await home(page); const [x, y] = await twice(page, sample('ship'), true); await pause(300);
+      report('11. With Open anyway right under the pointer, the map is still there and the question waits', (await title(page)) === ASK && (await now(page)) === mine, [await title(page), await openName(page)]);
+      await pause(700); await page.mouse.click(x, y);
+      report('11. A click after that is an answer', await until(async () => (await openName(page)) === 'The Gilded Gull', 2000), await openName(page));
+    });
+
+    add('12. A double click on Remove… does not remove the map', async () => {
+      const page = await fresh();
+      await plant(page, 3); await E2E.reloadEditor(page); await page.keyboard.press('Escape');
+      await home(page); const [x, y] = await twice(page, card('Harbour district') + ' .kept-remove', true); await pause(500);
+      report('12. The question waits, and the map is still in the browser', (await title(page)) === 'Remove “Harbour district”?' && (await stored(page)).length === 3, [await title(page), (await stored(page)).map((m) => m.name)]);
+      await pause(500); if (await title(page) !== 'Home') await page.mouse.click(x, y);
+      report('12. A click after that removes it', await until(async () => (await stored(page)).length === 2, 2000), (await stored(page)).length);
+    });
+
+    add('13. A double click on a card does not draw on the map it opens', async () => {
+      for (const [what, sel, name] of [['kept map', card('Mine') + ' .kept-open', 'Mine'], ['sample', sample('ship'), 'The Gilded Gull']]) {
+        const page = await fresh();
+        await create(page, 'Mine'); await recorded(page); await page.click('#btnFile'); await page.click('#btnNew'); await create(page, 'Two', 'tavern'); await recorded(page);
+        const was = (await stored(page)).map((m) => m.name + m.doc).sort().join();
+        await ev(page, () => Gridwalk.UI.focusMap()); await page.keyboard.press('m'); await home(page); await twice(page, sel); await closed(page); await pause(1300);
+        report('13. A ' + what + ' opens without a stray edit, and nothing new is kept', (await openName(page)) === name && (await ev(page, () => Gridwalk.History.sizes().undo)) === 0 && (await stored(page)).map((m) => m.name + m.doc).sort().join() === was, [await openName(page), await ev(page, () => Gridwalk.History.sizes().undo), (await stored(page)).map((m) => m.name)]);
+        await drawRoom(page); report('13. After that the mouse draws on the ' + what, true);
+      }
+    });
+
+    add('14. The store is busy when Home opens', async () => {
+      const page = await fresh();
+      await plant(page, 60); await E2E.reloadEditor(page); await page.keyboard.press('Escape'); await until(() => ev(page, () => Gridwalk.IO && true)); await pause(200);
+      for (const w of [1440, 390]) {
+        await page.setViewportSize({ width: w, height: 844 }); await hold(page);
+        await page.click('#btnFile'); await page.click('#btnHome'); await pause(700);
+        const t = await text(page); await page.screenshot({ path: SHOTS + '/home-busy-' + w + '.png' });
+        report('14. Home says that it is looking, and does not ask for a click on a map that is not there, ' + w + ' px', /Looking for your maps…/.test(t) && !/Click one|will appear here/.test(t), t.slice(0, 200));
+        if (w === 390) { const s = await bankOf(page); report('14. On a phone the samples wait below the window, so they do not jump away under a finger', s.samplesTop >= s.h, s); }
+        await free(page);
+        report('14. Then the maps are there, ' + w + ' px', await until(async () => (await page.locator('.kept-card').count()) === 60 && !/Looking for/.test(await text(page))), (await text(page)).slice(0, 200));
+        await page.keyboard.press('Escape');
+      }
+    });
+
+    add('15. Leaving Home while a map is on its way', async () => {
+      for (const [what, sel] of [['a sample', sample('ship')], ['New map', '#home-new']]) for (const lands of [true, false]) {
+        const page = await fresh(), say = ', ' + what + (lands ? ', and the save lands' : ', and the save never lands');
+        await create(page, 'One'); await recorded(page); await sw(page, { db: 'slow' }); await drawRoom(page); await ev(page, () => Gridwalk.IO.flushAutosave());
+        await page.click('#btnFile'); await page.click('#btnNew'); await create(page, 'Two'); await drawRoom(page); const two = await now(page);
+        await page.click('#btnFile'); await page.click('#btnHome'); await page.click(sel);
+        if (what === 'a sample' && !lands) { await pause(500); const t = await page.locator(sel).innerText(); report('15. While it waits, the card says why', /Keeping your map\sfirst…/.test(t), t); await page.screenshot({ path: SHOTS + '/home-waits.png' }); }
+        await page.keyboard.press('Escape'); await closed(page); if (lands) await sw(page, { db: '' }); await pause(2300);
+        report('15. Esc cancels the choice' + say, (await title(page)) === '' && (await now(page)) === two, [await title(page), await openName(page)]);
+      }
+      const page = await fresh();
+      await plant(page, 3); await E2E.reloadEditor(page); await create(page, 'Two'); await recorded(page); await home(page); await hold(page);
+      await page.click(card('Harbour district') + ' .kept-open'); await pause(500);
+      const t = await page.locator(card('Harbour district')).innerText(); report('15. A kept map that the store is slow to give says that it is opening', /Opening…/.test(t), t);
+      await page.keyboard.press('Escape'); await closed(page); await free(page); await pause(800);
+      report('15. Esc cancels the choice, a kept map', (await title(page)) === '' && (await openName(page)) === 'Two', [await title(page), await openName(page)]);
+    });
+
+    add('16. Short and narrow windows', async () => {
+      const page = await fresh();
+      await plant(page, 7); await E2E.reloadEditor(page); await page.keyboard.press('Escape');
+      for (const [w, h] of [[844, 390], [330, 500], [390, 844], [900, 500], [1280, 600]]) {
+        await page.setViewportSize({ width: w, height: h }); await home(page); await pause(200);
+        const at = await ev(page, () => { const b = document.querySelector('.home-body'), r = document.querySelector('.home-body h2').getBoundingClientRect(); return { by: b.scrollTop, seen: r.top >= b.getBoundingClientRect().top }; });
+        report('16. Home opens at the top, ' + w + 'x' + h, at.by === 0 && at.seen, at);
+        const cut = await ev(page, () => [...document.querySelectorAll('.kept-card strong')].slice(0, 3).filter((s) => s.scrollWidth > s.clientWidth + 1 || s.scrollHeight > s.clientHeight + 2).map((s) => s.textContent));
+        report('16. Ordinary names are whole, ' + w + 'x' + h, cut.length === 0, cut);
+        if (h < 844) await page.screenshot({ path: SHOTS + '/home-opens-' + w + 'x' + h + '.png' });
+        await page.keyboard.press('Escape');
+      }
+      await page.setViewportSize({ width: 844, height: 390 }); await home(page); const last = page.locator('.kept-remove').last(), name = await last.getAttribute('aria-label');
+      await last.click(); await page.keyboard.press('Escape'); await titled(page, 'Home');
+      report('16. Back from the question, the same Remove button has the keyboard and is in view', await until(() => ev(page, (n) => { const a = document.activeElement, r = a.getBoundingClientRect(), b = document.querySelector('.home-body').getBoundingClientRect(); return a.getAttribute('aria-label') === n && r.top >= b.top - 1 && r.bottom <= b.bottom + 1; }, name)), await focus(page));
     });
 
     const only = process.env.HOME_ONLY ? new RegExp(process.env.HOME_ONLY) : null;

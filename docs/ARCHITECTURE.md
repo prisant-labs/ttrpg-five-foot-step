@@ -203,7 +203,7 @@ The page shell is `index.html` at the repository root. The sections run in the o
 | `src/editor/print-map.ts` (issue #33) | 194 | 13,675 | `planPages`, `drawPrintPage` and others | True-scale print: splits a level into Letter or A4 pages at one inch a square and draws one page at 300 dots per inch. |
 | `src/editor/print-dialog.ts` (issue #33) | 280 | 20,761 | `openPrintDialog` | The Print dialog: options, page preview, Print and Save pages as PNG. It imports no module that owns a dialog or a file, so its caller hands it those. |
 | `src/editor/earlier-maps.ts` | 346 | 20,295 | `Keeper`, `createKeeper` | Which maps the browser keeps, and when the autosave slot may be given to another map. It touches no `document` or `window`, so Vitest runs it. |
-| `src/editor/home-dialog.ts` | 150 | 11,055 | `openHome` | Home: the kept maps as picture cards with Remove, New map, Open a file and the sample maps. It replaces no map itself: `ui.ts` hands it every way to open one. |
+| `src/editor/home-dialog.ts` | 159 | 11,890 | `openHome` | Home: the kept maps as picture cards with Remove, New map, Open a file and the sample maps. It replaces no map itself: `ui.ts` hands it every way to open one. |
 | `src/editor/main.ts` | 21 | 1,764 | `window.Gridwalk` | The last lines of the old `08-io.js`: the `window.Gridwalk` assignment and the call to `start()`. The `})();` that closed the old wrapper function was dropped. |
 | `src/editor/types.ts` | 388 | 24,721 | Types | One interface per editor object, and the page's globals. |
 | `src/platform/` | 775 in 8 files | - | `platform` | See [The platform layer](#the-platform-layer-stage-r17). |
@@ -619,7 +619,9 @@ The browser keeps every map the DM works on (`src/editor/earlier-maps.ts`). Befo
 - **When the store refuses.** `Keeper` lists the map from memory and tries again at the next autosave. `flushAutosave()` returns false, so the questions of issue #296 appear. A map nobody agreed to lose keeps the slot, even across a reload, and the next map is then not autosaved. The banner names the map in the slot and both ways out: save to a file, or remove that map. This also holds for a map the store confirmed before it stopped opening, because nobody can tell whether the store still has it. Remove then clears the slot only. A refused map opened from the list counts as unsaved.
 - **Opening writes nothing.** A kept map opens through `migrate()`. A map from a newer version is not rewritten until the DM edits it.
 
-**Home** (`src/editor/home-dialog.ts`) is where the DM sees these maps, with New map, Open a file and the sample maps. It draws one picture at a time, only for cards in view, and stops when it closes. The kept maps come first in that queue. A sample is generated only when its picture is drawn. `pictureCard()` makes both kinds of card, so another kind can join them.
+**Home** (`src/editor/home-dialog.ts`) is where the DM sees these maps, with New map, Open a file and the sample maps. It draws one picture at a time, only for cards in view, and stops when it closes. The kept maps come first in that queue. A sample is generated only when its picture is drawn. `pictureCard()` makes both kinds of card, so another kind can join them. A choice made in Home that has to wait for a save is called off when Home closes: `ui.ts` hands `whenSafe()` and `openEarlier()` a `wanted` test for that.
+
+**Double clicks.** For 0.7 seconds after Home opens or closes, or a question that protects a map (`confirmBox()` with `loses`), `ui.ts` ignores a press within 24 pixels of the last one. So the second click of a double click cannot answer the question, close the window or draw on the map that the first one brought up. A press anywhere else works at once, and so does the keyboard. A browser script that clicks the same spot again within that time, with no key in between, has to wait.
 
 Stage R2.1 of the accounts plan (proposed) would take this store over.
 
