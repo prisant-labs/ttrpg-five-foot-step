@@ -433,8 +433,8 @@ function watchSlot(key) {
       await create(first, 'Gone'); await place(first, 1); const ready = await settled(first); await first.close();
       const page = await tab(ctx), other = await tab(ctx), shown = await page.locator('#new-continue').textContent();
       await create(other, 'Other'); await home(other);
-      await other.locator('.kept-card', { hasText: 'Gone' }).locator('button', { hasText: 'Remove' }).click();
-      await other.locator('#modalRoot .foot button', { hasText: 'Remove' }).click();
+      await other.click('.kept-card:has-text("Gone") .kept-remove');
+      await other.click('#modalRoot .foot button:has-text("Remove")');
       const removed = await until(async () => !(await slot(other)) && !(await stored(other)).some((m) => m.name === 'Gone'));
       return { page, other, ok: ready && removed && shown === 'Continue “Gone”' };
     }
@@ -445,6 +445,7 @@ function watchSlot(key) {
       await page.click('#new-continue'); const said = await banner(page);
       report('13. Continue says that the map is gone', ok && said === GONE, [ok, said]);
       report('13. The button is gone, and the window is still there', await until(async () => (await page.locator('#new-continue').count()) === 0) && await page.locator('#new-create').isVisible());
+      await page.waitForFunction(() => document.querySelector('.toast').getAnimations().every((a) => a.playState === 'finished'));
       await page.screenshot({ path: 'e2e/out/keep-continue-gone.png' });
       await create(page, 'Next');
       report('13. A new map can be started from there, and the removed one does not come back', await until(async () => (await stored(page)).some((m) => m.name === 'Next')) && !(await stored(page)).some((m) => m.name === 'Gone'), await brief(page));
