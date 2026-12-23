@@ -1,5 +1,5 @@
 // The small things that make a town look lived in: stalls, wells, boats, hay, carts, gravestones and single trees. Each is an ordinary object of the catalogue.
-import { stream, noise2, nearest, rad, deg, round1, tidyAngle, tidyPoint, polyCentroid, polyBounds, inPoly, pointAt, lineLength, toWorld, clamp } from '../core/geometry'
+import { stream, noise2, nearest, rad, deg, round1, tidyAngle, tidyPoint, polyCentroid, polyBounds, inPoly, inRect, pointAt, lineLength, toWorld, clamp } from '../core/geometry'
 import type { Sized } from '../core/geometry'
 import { sample } from '../core/grid'
 import { OBJECTS } from '../core/catalog'
@@ -77,7 +77,7 @@ export function layYards(seed: string, c: TownChoices, land: Land, ground: Groun
 }
 
 /** Does any of a building lie in an area? */
-const touches = (b: Sized, area: Point[]) => { for (let i = 0; i <= 8; i++) for (let j = 0; j <= 6; j++) if (inPoly(area, ...toWorld(b, (i / 8 - .5) * (b.length + 1), (j / 6 - .5) * (b.depth + 1)))) return true; return false }
+const touches = (b: Sized, area: Point[]) => { if (area.some(([x, y]) => inRect(b, x, y, 1))) return true; for (let i = 0; i <= 8; i++) for (let j = 0; j <= 6; j++) if (inPoly(area, ...toWorld(b, (i / 8 - .5) * (b.length + 1), (j / 6 - .5) * (b.depth + 1)))) return true; return false }
 
 /** The middle of the town, the roadside, and the single trees. */
 export function dress(seed: string, c: TownChoices, land: Land, ground: Ground, streets: Streets, net: RoadNet, plots: Plots, farmland: Farmland, wall: TownWall | null, out: Dressing) {
@@ -91,13 +91,12 @@ export function dress(seed: string, c: TownChoices, land: Land, ground: Ground, 
     const way = nearest(main.line, mx, my), clearWay = streets.ways[0].hw + 1, centre = q.pick(c.size === 'town' ? ['fountain', 'market-cross', 'statue'] : ['market-cross', 'well'])
     for (const d of [0, 20, -20, 26, -26, 32, -32]) { const x = way.x + u[0] * d + a[0] * 4, y = way.y + u[1] * d + a[1] * 4; if (Math.abs(d) >= clearWay + half(centre) - 2 && well(x, y, half(centre))) { put(centre, x, y, n.angle); break } }
     // stalls stand in rows on both sides of the way through
-    const colours = [q.int(0, 4), q.int(0, 4), q.int(0, 4)]; for (const row of [-1, 1, -2, 2, -3, 3]) for (let s = -120; s <= 120; s += 15.5) { const d = (clearWay + 9 + (Math.abs(row) - 1) * 17) * Math.sign(row), x = mx + a[0] * (s + (row % 2) * 3) + u[0] * d, y = my + a[1] * (s + (row % 2) * 3) + u[1] * d; const p = nearest(main.line, x, y); if (p.d < clearWay + 6 || !well(x, y, 6) || q() > big * (Math.abs(row) > 1 ? .75 : 1)) continue; put(q() < .12 ? q.pick(['crates', 'barrels', 'sacks', 'handcart']) : 'stall', x + q.range(-1, 1), y + q.range(-1, 1), n.angle + (row > 0 ? 180 : 0) + q.range(-5, 5), 1, q.pick(colours)) }
-    out.objects.forEach((o) => { if (o.colour !== undefined && o.kind !== 'stall') delete o.colour })
+    const colours = [q.int(0, 4), q.int(0, 4), q.int(0, 4)]; for (const row of [-1, 1, -2, 2, -3, 3]) for (let s = -120; s <= 120; s += 15.5) { const d = (clearWay + 9 + (Math.abs(row) - 1) * 17) * Math.sign(row), x = mx + a[0] * (s + (row % 2) * 3) + u[0] * d, y = my + a[1] * (s + (row % 2) * 3) + u[1] * d; const p = nearest(main.line, x, y); if (p.d < clearWay + 6 || !well(x, y, 6) || q() > big * (Math.abs(row) > 1 ? .75 : 1)) continue; const goods = q() < .12; put(goods ? q.pick(['crates', 'barrels', 'sacks', 'handcart']) : 'stall', x + q.range(-1, 1), y + q.range(-1, 1), n.angle + (row > 0 ? 180 : 0) + q.range(-5, 5), 1, goods ? undefined : q.pick(colours)) }
     if (q() < .5) for (let i = 0; i < 20; i++) { const [x, y] = q.pick(m.ring), px = x + (mx - x) * .14, py = y + (my - y) * .14; if (well(px, py, 4) && roadAt(px, py) > 5) { put(q.pick(['notice-board', 'stocks', 'well']), px, py, n.angle); break } }
   } else if (m) {
     const [mx, my] = polyCentroid(m.ring), box = polyBounds(m.ring), spot = (r: number): Point | null => { for (let i = 0; i < 40; i++) { const x = q.range(box[0], box[2]), y = q.range(box[1], box[3]); if (inPoly(m.ring, x, y) && land.dry(x, y, r + 2) && ground.free(x, y, r, KEPT | ROAD | BUILT)) return [x, y] } return null }
     for (const [kind, r, chance] of [['well', 4, land.pond ? .4 : 1], ['bench', 4, .7], ['notice-board', 4, .5], ['stocks', 4, .25], ['bench', 4, .4]] as [string, number, number][]) if (q() < chance) { const p = spot(r); if (p) put(kind, ...p, q.range(-90, 90)) }
-    for (let i = 0, n = pick(2, 4, 5); i < n; i++) { const p = spot(8); if (p) put(land.pond && land.pond.r < 90 && Math.hypot(p[0] - land.pond.x, p[1] - land.pond.y) < land.pond.r * 1.5 ? 'willow' : 'oak', ...p, 0, round1(q.range(.7, 1.15))) } void mx; void my
+    for (let i = 0, n = pick(2, 4, 5); i < n; i++) { const p = spot(8); if (p) put(land.pond && land.pond.r < 90 && Math.hypot(p[0] - land.pond.x, p[1] - land.pond.y) < land.pond.r * 1.5 ? 'willow' : 'oak', ...p, 0, round1(q.range(.7, 1.15))) }
   } else for (let i = 0; i < 60; i++) { const x = C[0] + q.range(-60, 60), y = C[1] + q.range(-60, 60); if (free(x, y, 5)) { put('well', x, y); break } }
 
   // beside the roads: lamps where the houses stand close, a signpost where a road leaves, a stone to count the miles by
@@ -113,7 +112,11 @@ export function dress(seed: string, c: TownChoices, land: Land, ground: Ground, 
     for (const t of wall.towers) if (wall.kind === 'town' && ground.free(t[0], t[1], 7, BUILT) && !wall.gates.some((g) => Math.hypot(g.x - t[0], g.y - t[1]) < g.half + 38)) put('wall-tower', t[0], t[1], 0, .85, undefined, true)
     for (const g of wall.gates) { const a = rad(g.angle), by = g.half + (wall.kind === 'town' ? 11 : 8); if (g.half > 14) continue; for (const s of [1, -1]) { const x = g.x + Math.cos(a) * by * s, y = g.y + Math.sin(a) * by * s; if (roadAt(x, y) < (wall.kind === 'town' ? 5 : 3) || !land.dry(x, y, 6) || !ground.free(x, y, wall.kind === 'town' ? 8 : 3, BUILT)) continue; if (wall.kind === 'town') put('wall-tower', x, y, 0, .8); else if (s === 1) { const n: Point = [x - C[0], y - C[1]], l = Math.hypot(...n); put('sentry-box', x - n[0] / l * 6, y - n[1] / l * 6, g.angle) } } }
   }
-  for (const r of farmland.pastures) if (q() < .55) { const [x, y] = polyCentroid(r); put(q.pick(['trough', 'sheepfold', 'haystack']), x, y, q.range(-30, 30)) }
+  for (const r of farmland.pastures) if (q() < .55) {
+    // near a hedge or a corner, where it is out of the way of the plough and out of the wind
+    const kind = q.pick(['trough', 'sheepfold', 'haystack', 'trough']), by = Math.max(OBJECTS[kind].length, OBJECTS[kind].depth) / 2 + 5, ring = r.concat([r[0]]), box = polyBounds(r)
+    for (let i = 0; i < 40; i++) { const x = q.range(box[0], box[2]), y = q.range(box[1], box[3]), d = inPoly(r, x, y) ? nearest(ring, x, y).d : 0; if (d > by && d < by + 9) { put(kind, x, y, nearest(ring, x, y).angle); break } }
+  }
 
   // trees: fruit trees in the gardens, willows along the water, a row beside a road, thick hedges with a tree here and there, and small groves.
   // Few stand quite alone, because a tree seeds others beside it and people leave trees where they cannot plough.

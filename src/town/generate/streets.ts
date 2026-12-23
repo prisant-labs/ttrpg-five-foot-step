@@ -34,7 +34,8 @@ const turnBy = ([x, y]: Point, a: number): Point => [x * Math.cos(rad(a)) - y * 
 const go = (p: Point, d: Point, s: number): Point => [p[0] + d[0] * s, p[1] + d[1] * s]
 const gapTo = (a: Point, b: Point) => Math.sqrt((a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2)
 
-export function layStreets(seed: string, c: TownChoices, land: Land, ground: Ground): Streets {
+/** Nothing is given when the lie of the land leaves no room for the roads that the town cannot do without. The caller then tries other land. */
+export function layStreets(seed: string, c: TownChoices, land: Land, ground: Ground): Streets | null {
   const { size, centre: C } = land, [W, H] = size, q = stream(seed + '/roads'), planned = c.layout === 'planned', router = makeRouter(land, seed, planned ? .25 : 1.15), radius = RADIUS[c.size]
   const ways: Way[] = [], gates: Point[] = [], pick = <T>(byHamlet: T, byVillage: T, byTown: T) => c.size === 'hamlet' ? byHamlet : c.size === 'village' ? byVillage : byTown
   const lay = (role: Role, kind: RoadKind, width: number, by: Point[], crossing?: CrossingChoice): Way | null => {
@@ -49,8 +50,9 @@ export function layStreets(seed: string, c: TownChoices, land: Land, ground: Gro
   }
   const onWays = (p: Point, not?: Way) => { let best = null as { w: Way; d: number; x: number; y: number; s: number } | null; for (const w of ways) if (w !== not) { const n = nearestIn(w.index, p[0], p[1], best ? best.d : Infinity); if (n) best = { w, d: n.d, x: n.x, y: n.y, s: n.s } } return best! }
   /** The edge of the map in a direction from a place, on dry ground, turning a little at a time until there is some. */
+  const dryBeyond = (e: Point, v: Point) => { for (const w of [land.river, land.brook]) if (w) for (let k = 0; k <= 100; k += 10) if (nearest(w.line, ...go(e, v, k)).d < w.hw + 14) return false; return true }
   const gateFrom = (from: Point, d: Point, spread: number): { at: Point; out: Point } | null => {
-    for (let i = 0; i < 24; i++) { const v = turnBy(d, q.range(-1, 1) * Math.min(80, spread + i * 4)), e = toEdge(size, from, ...v); if (land.dry(clamp(e[0], 4, W - 4), clamp(e[1], 4, H - 4), 21) && !land.barred(...e)) return { at: e, out: v } }
+    for (let i = 0; i < 24; i++) { const v = turnBy(d, q.range(-1, 1) * Math.min(80, spread + i * 4)), e = toEdge(size, from, ...v); if (land.dry(clamp(e[0], 4, W - 4), clamp(e[1], 4, H - 4), 21) && !land.barred(...e) && dryBeyond(e, v)) return { at: e, out: v } }
     return null
   }
   const beyond = (g: { at: Point; out: Point }) => go(g.at, g.out, 95)
@@ -88,6 +90,8 @@ export function layStreets(seed: string, c: TownChoices, land: Land, ground: Gro
     lay('main', 'street', inner, part(Math.max(0, s0), Math.min(long, s1)), bridged ? 'bridge' : undefined)
     if (s0 > 60) lay('main', 'highway', mainWidth, part(0, s0), 'bridge'); if (long - s1 > 60) lay('main', 'highway', mainWidth, part(s1, long), 'bridge')
   }
+
+  if (!ways.length || ways[0].role !== 'main' || (c.size !== 'hamlet' && ways[0].road.kind !== 'street')) return null
 
   // ---- the green or the square ----------------------------------------------------------------------------------------
   let middle: OpenSpace | null = null
@@ -147,10 +151,11 @@ export function layStreets(seed: string, c: TownChoices, land: Land, ground: Gro
     const line = ease([...lead, ...path], planned ? 5 : 6), end = onWays(line[line.length - 1]); if (end.d > 40) return null
     return lay(role, kind, width, joinTo(line, end.w.line), more.crossing)
   }
-  const mill = millSite(q, c, land, radius); let hill: Point | null = null, mine: Point | null = null
-  if (mill) { const front: Point = [mill.x + mill.nx * 27, mill.y + mill.ny * 27], end = onWays(front); if (end.d > 20) reach('mill', 'lane', 8, front, [go(front, [mill.nx, mill.ny], 0)]) }
+  let mill = millSite(q, c, land, radius); let hill: Point | null = null, mine: Point | null = null
+  if (mill) { const front: Point = [mill.x + mill.nx * 27, mill.y + mill.ny * 27], end = onWays(front); if (end.d > 20 && !reach('mill', 'lane', 8, front, [go(front, [mill.nx, mill.ny], 0)])) mill = null }
+  if (c.reason === 'mill' && !mill) return null
   const high = (lo: number, hi: number, avoid: Point[]) => { let best = null as Point | null, bv = -1; for (let k = 0; k < 160; k++) { const x = q.range(90, W - 90), y = q.range(90, H - 90), d = gapTo([x, y], C); if (d < lo || d > hi || !land.dry(x, y, 21) || land.barred(x, y) || avoid.some((p) => gapTo(p, [x, y]) < 190) || onWays([x, y]).d < 60) continue; const v = land.height(x, y); if (v > bv) { bv = v; best = [x, y] } } return best }
-  if (c.reason === 'mine') { mine = high(radius + 70, radius + 330, []); if (mine) reach('mine', 'lane', 11, mine) }
+  if (c.reason === 'mine') { mine = high(radius + 70, radius + 330, []); if (!mine || !reach('mine', 'lane', 11, mine)) return null }
   if (q() < pick(.35, .55, .75)) { hill = high(radius + 60, radius + 420, mine ? [mine] : []); if (hill && !reach('hill', 'path', 5, hill)) hill = null }
 
   // a second way over the river, for the fields on the other bank
@@ -176,6 +181,14 @@ export function layStreets(seed: string, c: TownChoices, land: Land, ground: Gro
   // ---- blocks near the middle ---------------------------------------------------------------------------------------------
   if (planned) grid()
   blocks()
+  // a lane that came later may have taken a corner of the green, so its grass is drawn in to the verge again
+  if (middle && !middle.paved) {
+    const mid = polyCentroid(middle.ring), was = middle.ring, free = (p: Point) => { const n = onWays(p); return n.d > n.w.hw + 2.5 && !(quay && inPoly(quay.ring, ...p)) }
+    if (!evenly(was.concat([was[0]]), 3).every(free)) {
+      let pull = was; for (let k = 0; k < 24 && !evenly(pull.concat([pull[0]]), 3).every(free); k++) pull = pull.map((p, i): Point => { const a = pull[(i + pull.length - 1) % pull.length], z = pull[(i + 1) % pull.length], clear = evenly([a, p, z], 3).every(free); return clear ? p : go(mid, [p[0] - mid[0], p[1] - mid[1]], .93) })
+      pull = pull.map(tidyPoint); middle = evenly(pull.concat([pull[0]]), 3).every(free) && areaOf(pull) > 500 ? { shape: { type: 'poly', points: pull }, ring: pull, paved: false } : null
+    }
+  }
   return { ways, middle, quay, radius, mill, mine, hill, gates }
 
   /** Straight streets beside and across the main road. */

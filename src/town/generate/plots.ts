@@ -57,7 +57,9 @@ export function buildPlots(seed: string, c: TownChoices, land: Land, ground: Gro
     for (const o of built) if (Math.hypot(o.b.x - b.x, o.b.y - b.y) < r + Math.hypot(o.b.length, o.b.depth) / 2 + 8 && (inRect(b, ...step(o.b), 1.2) || inRect(o.b, ...door, 1.2))) return false
     for (const o of built) if (Math.hypot(o.b.x - b.x, o.b.y - b.y) < r + Math.hypot(o.b.length, o.b.depth) / 2 + gap && rectsOverlap(b, o.b, gap)) return false
     const a = rad(b.angle), cs = Math.cos(a), sn = Math.sin(a), nu = Math.max(2, Math.ceil(b.length / 5)), nv = Math.max(2, Math.ceil(b.depth / 5))
-    for (let i = 0; i <= nu; i++) for (let j = 0; j <= nv; j++) { const u = (i / nu - .5) * (b.length + 1), v = (j / nv - .5) * (b.depth + 1), x = b.x + u * cs - v * sn, y = b.y + u * sn + v * cs; if (roadAt(x, y) < road || water.depth(x, y) > -1.5) return false; for (const s of spaces) if (x > s.box[0] && x < s.box[2] && y > s.box[1] && y < s.box[3] && inPoly(s.ring, x, y)) return false }
+    for (let i = 0; i <= nu; i++) for (let j = 0; j <= nv; j++) { const u = (i / nu - .5) * (b.length + 1), v = (j / nv - .5) * (b.depth + 1), x = b.x + u * cs - v * sn, y = b.y + u * sn + v * cs; if (roadAt(x, y) < road || water.depth(x, y) > -1.5) return false; for (const s of spaces) if (x > s.box[0] && x < s.box[2] && y > s.box[1] && y < s.box[3] && (inPoly(s.ring, x, y) || nearest(s.ring, x, y).d < 1)) return false }
+    // the sharp corner of a square can reach in between those spots
+    for (const { ring: open, box } of spaces) if (b.x > box[0] - r && b.x < box[2] + r && b.y > box[1] - r && b.y < box[3] + r && open.some((p) => inRect(b, ...p, 1))) return false
     return !ground.hits(ring, OPEN | WALL | KEPT)
   }
   const put = (b: Building, purpose: Purpose, back: Point, out: number) => { const o = { b, purpose, back, out }; built.push(o); ground.markArea(corners(b, 2.5), BUILT); return o }
@@ -103,17 +105,38 @@ export function buildPlots(seed: string, c: TownChoices, land: Land, ground: Gro
     const long = q.int(28, 34), h = settle('farmhouse', 'house', long, q.int(18, 21), { roof: roofFor(.8), storeys: q() < .6 ? 2 : 1 }, q.int(14, 26), (x, y, f) => {
       const o = outOf(x, y); if (!f.way || f.way.role === 'hill' || o < pick(.75, 1.08, 1.12) || (wall && inside(x, y)) || x < 60 || y < 60 || x > W - 60 || y > H - 60) return null
       if (farms.some((z) => from([z.x, z.y], x, y) < 190)) return null
-      return (f.way.role === 'main' ? 60 : 0) + o * 30 + crowd(x, y) * 80
+      // a farm lane was made for a farm, so one stands near the far end of it
+      const end = f.way.role === 'farm' ? Math.min(from(f.way.line[0], x, y), 260) * .5 - 60 : f.way.role === 'main' ? 60 : 20
+      return end + o * 24 + crowd(x, y) * 60
     }, 24)
     if (!h) break
-    // the barn stands across the yard and the shed closes it
-    const { b, back } = h, a: Point = [-back[1], back[0]], side = q() < .5 ? 1 : -1, base = tidyAngle(b.angle), at = (s: number, d: number): Point => [round1(b.x + a[0] * s * side + back[0] * d), round1(b.y + a[1] * s * side + back[1] * d)], extra: Building[] = []
-    const L = q.int(38, 48), D = q.int(21, 25), [bx, by] = at(b.length / 2 + D / 2 + 9, 14 + q() * 8), barn: Building = { id: '', kind: 'barn', x: bx, y: by, length: L, depth: D, angle: tidyAngle(base + 90), roof: q() < .5 ? 'thatch' : 'shingle', storeys: 1, door: side > 0 === (a[0] * Math.cos(rad(base)) + a[1] * Math.sin(rad(base)) > 0) ? 's' : 'n' }
-    if (fits(barn, 4)) extra.push(barn)
-    const [sx, sy] = at(-2, b.depth / 2 + 26 + q() * 8), shed: Building = { id: '', kind: 'shed', x: sx, y: sy, length: q.int(18, 26), depth: 12, angle: base, roof: 'shingle', storeys: 1, door: 'n' }
-    if (fits(shed, 4) && !extra.some((e) => rectsOverlap(e, shed, 4))) extra.push(shed)
-    for (const e of extra) { e.id = id(); put(e, e.kind === 'barn' ? 'barn' : 'shed', back, h.out) }
-    farms.push({ x: b.x, y: b.y, angle: base, yard: [at(-b.length / 2, b.depth / 2 + 3), at(b.length / 2 + 6, b.depth / 2 + 3), at(b.length / 2 + 6, b.depth / 2 + 17), at(-b.length / 2, b.depth / 2 + 17)] }); i++
+    // no two farms are laid out the same: each takes one of six plans. A piece stands `s` along the house and `d` behind its middle, turned or not
+    const { b, back } = h, a: Point = [-back[1], back[0]], side = q() < .5 ? 1 : -1, base = tidyAngle(b.angle), at = (s: number, d: number): Point => [round1(b.x + a[0] * s * side + back[0] * d), round1(b.y + a[1] * s * side + back[1] * d)], w = b.length / 2, e = b.depth / 2
+    const same = side > 0 === (a[0] * Math.cos(rad(base)) + a[1] * Math.sin(rad(base)) > 0), wood: Roof = q() < .5 ? 'thatch' : 'shingle', L = q.range(38, 50), D = q.range(21, 25), l = q.range(18, 26), d = q.range(11, 14)
+    type Piece = [kind: 'barn' | 'shed' | 'granary', s: number, d: number, long: number, deep: number, door: 'in' | 'out' | 'front' | 'back']
+    const plan = q.int(0, 5) , pieces: Piece[] = [
+      // a barn down one side, a shed across the back
+      [['barn', w + D / 2 + 9, 12 + q() * 12, L, D, 'in'], ['shed', q.range(-w, w * .4), e + 26 + q() * 9, l, d, 'front']],
+      // four sides of a court
+      [['barn', q.range(-5, 5), e + 36 + D / 2, L, D, 'front'], ['shed', w + 8 + d / 2, e + 16, l + 4, d, 'in'], ['shed', -w - 8 - d / 2, e + 18, l, d, 'out']],
+      // a long house with the barn at the end of it, in one line
+      [['barn', w + L / 2 + 1.5, (D - b.depth) / 2, L, D, 'back'], ['shed', -w * .3, e + 24 + q() * 8, l, d, 'front']],
+      // two barns that face one another
+      [['barn', w + D / 2 + 7, e + 14, L, D, 'in'], ['barn', -w - D / 2 - 7, e + 20, L * .72, D * .85, 'out']],
+      // a smallholding
+      [['shed', w + 6 + d / 2, e + 4 + q() * 6, l, d, 'in']],
+      // the barn stands well back, with a corn store beside it
+      [['barn', w * q.range(-.4, .8), e + 40 + D / 2, L, D, 'front'], ['granary', w + 14, e + 22, 20, 16, 'in']],
+    ][plan] as Piece[]
+    const kept: Building[] = []
+    for (const [kind, s, back2, long2, deep2, door] of pieces) {
+      const turned = door === 'in' || door === 'out', [x, y] = at(s, back2), one: Building = { id: '', kind, x, y, length: round1(long2), depth: round1(deep2), angle: tidyAngle(base + (turned ? 90 : 0) + (kind === 'shed' ? q.range(-6, 6) : 0)), roof: kind === 'barn' ? wood : 'shingle', storeys: 1, door: turned ? ((door === 'in') === same ? 's' : 'n') : door === 'front' ? 's' : 'n' }
+      if (Math.hypot(s, back2) < 68 && fits(one, 1) && !kept.some((k) => rectsOverlap(k, one, 3))) kept.push(one)
+    }
+    for (const k of kept) { k.id = id(); put(k, k.kind === 'barn' ? 'barn' : 'shed', back, h.out) }
+    // the trodden ground between them
+    const [s0, s1, d0, d1] = [[-w, w + 6, e + 3, e + 18], [-w - 4, w + 4, e + 3, e + 33], [w * .2, w + L - 4, D - e + 3, D - e + 20], [-w - 4, w + 4, e + 3, e + 26], [-w * .5, w + 3, e + 3, e + 14], [-w, w + 3, e + 3, e + 36]][plan], j = () => q.range(-2.5, 2.5)
+    farms.push({ x: b.x, y: b.y, angle: base, yard: ([[s0, d0], [(s0 + s1) / 2, d0], [s1, d0], [s1, (d0 + d1) / 2], [s1, d1], [(s0 + s1) / 2, d1], [s0, d1], [s0, (d0 + d1) / 2]] as Point[]).map(([u, v], k) => k === 1 || k === 0 || k === 2 ? at(u, v) : at(u + j(), v + j())) }); i++
   }
 
   // ---- houses, from the middle outwards ----------------------------------------------------------------------------------
@@ -168,4 +191,3 @@ function backs(q: Stream, built: Built[], fits: (b: Building, gap: number, road?
     if (q() < .2) set('shed', q.range(10, 15), q.range(8, 10), side * q.range(0, wide * .4), into / 2 + q.range(12, 26), 0, roofFor(.5), 1, 2.5, 'shed')
   }
 }
-void ANY; void ROAD

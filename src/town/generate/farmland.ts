@@ -75,16 +75,20 @@ export function layFields(seed: string, c: TownChoices, land: Land, ground: Grou
         const to = i === n - 1 ? pts.length - 1 : Math.round((pts.length - 1) * (i + 1) / n); if (to <= from) continue
         const f = pts.slice(from, to + 1), uneven = q.range(-7, 0), l = Math.hypot(f[f.length - 1][0] - f[0][0], f[f.length - 1][1] - f[0][1]) || 1, t: Point = [(f[f.length - 1][0] - f[0][0]) / l * .8, (f[f.length - 1][1] - f[0][1]) / l * .8]
         const inner = f.map((p, j): Point => j === 0 ? [p[0] + t[0], p[1] + t[1]] : j === f.length - 1 ? [p[0] - t[0], p[1] - t[1]] : p), poly = simplify(inner, 1).concat(simplify(inner, 1).reverse().map((p) => back(p, deep + uneven))).map(tidyPoint)
+        if (!clearOfRoads(poly)) { from = to; continue }
         out.fields.push({ shape: { type: 'poly', points: poly }, crop: q() < .82 ? theme : q() < .6 ? second : q.pick(ODD), edge: 'none', rows }); from = to
       }
     } else {
-      const poly = simplify(pts, 2).concat(simplify(pts, 2).reverse().map((p) => back(p, deep))).map(tidyPoint); out.fields.push({ shape: { type: 'poly', points: poly }, crop: use, edge: use === 'meadow' && q() < .5 ? 'none' : hedge, rows }); if (use === 'orchard') out.orchards.push(poly); else if (use === 'pasture') out.pastures.push(poly)
+      const poly = simplify(pts, 2).concat(simplify(pts, 2).reverse().map((p) => back(p, deep))).map(tidyPoint); if (!clearOfRoads(poly)) continue
+      out.fields.push({ shape: { type: 'poly', points: poly }, crop: use, edge: use === 'meadow' && q() < .5 ? 'none' : hedge, rows }); if (use === 'orchard') out.orchards.push(poly); else if (use === 'pasture') out.pastures.push(poly)
     }
     ground.markArea(ringOf(deep), FIELD); laid += area
     // the next furlong begins where this one ends, past a strip of grass for turning the plough
     if (s.depth < 5) { const f = pts.map((p) => back(p, deep + 9)); sides.push({ pts: f, n: f.map(() => v), v: s.v + .16 + q() * .22, depth: s.depth + 1 }) }
   }
   }
+  /** The smoothed outline can cut the inside of a bend, so it is measured again against the edge of the road itself. */
+  function clearOfRoads(poly: Point[]) { return evenly(poly.concat([poly[0]]), 3).every((p) => net.grid === null || sample(net.grid, ...p) > .5) }
   function clearAt(p: Point, v: Point, by: number) { for (let s = 0; s <= by; s += 8) if (ground.at(p[0] + v[0] * s, p[1] + v[1] * s) & blocked) return false; return true }
 }
 
