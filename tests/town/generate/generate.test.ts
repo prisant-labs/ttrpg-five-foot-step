@@ -165,6 +165,16 @@ describe("the names", { timeout: 120_000 }, () => {
     expect(generateTown("old mill 3", { size: "hamlet" }).town.name).toBe(makeNamer("old mill 3", settleChoices("old mill 3", { size: "hamlet" }).reason, settleChoices("old mill 3", { size: "hamlet" }).water).town);
   });
 
+  it("does not begin two lanes, or two roads, of a town with one word, nor a road like the town itself", () => {
+    const first = (n: string) => TOWN_FIRST.filter((w) => n.startsWith(w)).sort((a, b) => b.length - a.length)[0];
+    for (let i = 0; i < 200; i++) {
+      const n = makeNamer(i % 2 ? `lanes ${i}` : `lanes-${i}-`, REASONS[i % 5].id, "river"), some = (count: number, say: () => string) => Array.from({ length: count }, say);
+      const lanes = [...some(14, n.street), ...some(8, n.farmLane)].map((t) => t.replace(/ \S+$/, "")), roads = [n.town, ...some(7, n.awayRoad)].map(first);
+      expect(new Set(lanes).size, lanes.join(", ")).toBe(lanes.length);
+      expect(new Set(roads).size, roads.join(", ")).toBe(roads.length);
+    }
+  });
+
   it("does not give one word to two inns, or one trade to two shops, of a town", () => {
     for (let i = 0; i < 60; i++) {
       const n = makeNamer(`names-${i}`, "market", "dry"), inns = [n.inn(), n.inn(), n.inn()].flatMap((t) => t.replace(/^The /, "").split(/ & | /)), trades = [n.shop(), n.shop(), n.shop(), n.shop()].map((t) => t.replace(/^\S+ /, ""));
