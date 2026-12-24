@@ -483,6 +483,34 @@ function switches(start) {
       report('20. A new press of Enter opens the map the keyboard is on', await until(async () => (await title(page)) === '' && (await openName(page)) !== was, 3000), [await title(page), await openName(page)]);
     });
 
+    add('21. Earlier maps… and Back keep what the picker held', async () => {
+      const page = await fresh();
+      await create(page, 'Before'); await recorded(page);
+      const held = () => ev(page, () => ({ ...Object.fromEntries(['name', 'width', 'height', 'seed', 'density', 'hazards', 'setting'].map((k) => [k, document.getElementById('new-' + k).value])), style: document.querySelector('#new-style span').firstChild.textContent, chosen: [...document.querySelectorAll('.setting-card.on')].map((c) => c.dataset.setting || c.id).join() }));
+      const fill = async (blank) => {
+        await page.click('.picker-settings .setting-card[data-setting="tavern"]');
+        await page.fill('#new-name', 'Sunken Keep'); await page.fill('#new-width', '44'); await page.fill('#new-height', '21');
+        await page.fill('#new-seed', 'tide'); await page.selectOption('#new-density', 'busy'); await page.selectOption('#new-hazards', 'many');
+        await page.click('#new-style'); await page.click('.sdd-list .style-row[data-style="parchment"]');
+        if (blank) { await page.click('#new-blank'); await page.selectOption('#new-setting', 'ship'); }
+        return held();
+      };
+      const through = async (leave) => { await page.click('#new-earlier'); await page.waitForSelector('.kept-card'); await leave(); await titled(page, 'Pick a setting'); };
+      await page.click('#btnFile'); await page.click('#btnNew'); await titled(page, 'Pick a setting');
+      let was = await fill(false);
+      await through(() => answer(page, 'Back'));
+      report('21. From File, New map: Back keeps the name, size, seed, setting, style, objects and hazards', JSON.stringify(await held()) === JSON.stringify(was), await held());
+      await E2E.reloadEditor(page);
+      was = await fill(true);
+      await through(() => page.keyboard.press('Escape'));
+      report('21. From the start window: Esc keeps them, with Blank canvas chosen', JSON.stringify(await held()) === JSON.stringify(was), await held());
+      await through(() => page.click('#home-new'));
+      report('21. New map in that Home goes back to the same choices', JSON.stringify(await held()) === JSON.stringify(was), await held());
+      await page.click('#new-create'); await closed(page);
+      const made = await ev(page, () => { const { map, styleId } = Gridwalk.Editor.state; return [map.name, map.settingId, map.levels[0].width, map.levels[0].height, styleId].join(); });
+      report('21. The map is made with them', made === 'Sunken Keep,ship,44,21,parchment', made);
+    });
+
     const only = process.env.HOME_ONLY ? new RegExp(process.env.HOME_ONLY) : null;
     for (const c of checks.filter((x) => !only || only.test(x.name))) {
       try { await c.fn(); } catch (e) { report(c.name, false, 'threw: ' + String((e && e.message) || e).split('\n').slice(0, 3).join(' ')); }

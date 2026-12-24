@@ -1365,7 +1365,7 @@ const UI: UISelf = (() => {
     const n = names.slice(0, 4).map((x) => { x = x.toLowerCase(); return /(water|gas|ice|fire|lava|quicksand|brambles|rocks)$/.test(x) ? x : x + "s"; });
     return n.length < 2 ? n.join("") : n.slice(0, -1).join(", ") + " and " + n[n.length - 1];
   }
-  /** Home (home-dialog.ts). back: the picker it was opened from, which its Back and New map buttons reopen. replaceAnyway: the DM has already agreed to go on without the open map. */
+  /** Home (home-dialog.ts). back: the picker it was opened from, which its Back and New map buttons reopen, filled as it was. replaceAnyway: the DM has already agreed to go on without the open map. */
   function openHomeScreen(back?: () => void, replaceAnyway?: boolean) {
     IO.flushAutosave(); // an edit may still wait for its autosave, and a map with no save yet would be missing from the list. A refused save says so itself, and Home opens all the same
     const map = S().map, again = back && (() => { if (!modalOpen() && S().map === map) back(); }); // not over another dialog, or over a map just opened from Home
@@ -1392,18 +1392,21 @@ const UI: UISelf = (() => {
     const fate = IO.openMapFate();
     return "This replaces the map you have open" + (fate === "kept" ? ". Yours stays in this browser: to go back to it, choose File, then\u00a0Home." : fate === "unchanged" ? ", which you have not\u00a0changed." : ". Save it first if you want to keep\u00a0it.");
   }
-  function openNewMap(firstRun?: boolean, replaceAnyway?: boolean, safe?: boolean) {
+  /** What the New map window holds, so that coming back from Home finds it as it was left. */
+  interface Picked { chosen: string; blank: boolean; name: string; width: string; height: string; seed: string; density: string; hazards: string; previewStyle: string; styleTouched: boolean }
+  function openNewMap(firstRun?: boolean, replaceAnyway?: boolean, safe?: boolean, kept?: Picked) {
     // Everything in this dialog replaces the open map. Ask before it opens, not on Create, so an answer never throws away what was typed in it.
-    if (!firstRun && !replaceAnyway && !safe) { IO.whenSafe(() => openNewMap(false, false, true), () => askToReplace("A new map", "New map anyway", () => openNewMap(false, true)), false, whileOpen()); return; }
-    let chosen = firstRun ? "dungeon" : getSetting(S().map.settingId).settingId; // the picker offers known settings only
+    if (!firstRun && !replaceAnyway && !safe) { IO.whenSafe(() => openNewMap(false, false, true, kept), () => askToReplace("A new map", "New map anyway", () => openNewMap(false, true, false, kept)), false, whileOpen()); return; }
+    let chosen = kept ? kept.chosen : firstRun ? "dungeon" : getSetting(S().map.settingId).settingId; // the picker offers known settings only
     const name = h("input", { id: "new-name", type: "text", value: "", placeholder: "Untitled map", autocomplete: "off" });
     const width = h("input", { id: "new-width", type: "number", min: 5, max: 100, value: DEFAULT_SIZE }), height = h("input", { id: "new-height", type: "number", min: 5, max: 100, value: DEFAULT_SIZE });
     const seed = h("input", { id: "new-seed", type: "text", placeholder: "Seed (optional)", autocomplete: "off" });
     const density = h("select", { id: "new-density" }, [["sparse", "Sparse"], ["normal", "Normal objects"], ["busy", "Busy"]].map(([v, t]) => h("option", { value: v, text: t }))), hazards = h("select", { id: "new-hazards" }, [["none", "No hazards"], ["normal", "Some hazards"], ["many", "Many hazards"]].map(([v, t]) => h("option", { value: v, text: t })));
-    density.value = "normal"; hazards.value = "normal";
+    density.value = kept ? kept.density : "normal"; hazards.value = kept ? kept.hazards : "normal";
+    if (kept) [name.value, width.value, height.value, seed.value] = [kept.name, kept.width, kept.height, kept.seed];
     // A setting card makes a starter layout; the Blank canvas card makes an empty grid. The last choice is remembered
     // (gridwalk.newMapStarter: false means blank), so a DM who starts blank finds the Blank canvas card chosen.
-    let blank = store.get("newMapStarter") === false;
+    let blank = kept ? kept.blank : store.get("newMapStarter") === false;
     const settingSel = h("select", { id: "new-setting" }, SETTING_GROUPS.map((g) => h("optgroup", { label: g }, SETTINGS.filter((s) => s.group === g).map((s) => h("option", { value: s.settingId, text: s.name })))));
     settingSel.value = chosen;
     settingSel.onchange = () => { chosen = settingSel.value; syncSide(); };
@@ -1447,7 +1450,7 @@ const UI: UISelf = (() => {
     [density, hazards].forEach((el) => el.addEventListener("change", syncSide));
     // The previews start in Tactical. The Style dropdown on the category row redraws them in another style, and the
     // new map then opens in that style; a map made without touching it keeps the current style.
-    let previewStyle = "tactical", styleTouched = false, styleDd: { el: HTMLElement; paint: () => void } | null = null;
+    let previewStyle = kept ? kept.previewStyle : "tactical", styleTouched = !!kept && kept.styleTouched, styleDd: { el: HTMLElement; paint: () => void } | null = null;
     const choose = (id: string | null) => { if (id === null) blank = true; else { blank = false; chosen = id; } store.set("newMapStarter", !blank); syncSide(); };
     const cards = SETTINGS.map((s) => {
       const b = settingCard(s, previewStyle, { w: 560, h: 280, title: "Double-click to create a starter layout", onclick: () => choose(s.settingId) });
@@ -1544,7 +1547,7 @@ const UI: UISelf = (() => {
           h("div", { class: "picker-other" },
             h("span", { class: "set-group", text: "Or open" }),
             h("div", { class: "picker-pair" }, auto ? h("button", { class: "btn", type: "button", id: "new-continue", title: "Continue “" + auto.name + "”", onclick: () => { void IO.restoreAutosave(whileOpen()); showEarlier(); } }, h("span", { text: "Continue “" + auto.name + "”" })) : null,
-              h("button", { class: "btn", type: "button", id: "new-earlier", text: "Earlier maps…", title: "The maps you worked on before, as pictures", onclick: () => openHomeScreen(() => openNewMap(firstRun, replaceAnyway), replaceAnyway) })),
+              h("button", { class: "btn", type: "button", id: "new-earlier", text: "Earlier maps…", title: "The maps you worked on before, as pictures", onclick: () => { const left: Picked = { chosen, blank, name: name.value, width: width.value, height: height.value, seed: seed.value, density: density.value, hazards: hazards.value, previewStyle, styleTouched }; openHomeScreen(() => openNewMap(firstRun, replaceAnyway, false, left), replaceAnyway); } })),
             sample,
             h("button", { class: "btn", type: "button", id: "new-load", text: "Load a file", onclick: () => { closeModal(); IO.pickFile(replaceAnyway); } })))),
     ], null, "picker");
