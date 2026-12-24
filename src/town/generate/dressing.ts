@@ -100,7 +100,8 @@ function laneEnds(seed: string, land: Land, ground: Ground, streets: Streets, ne
   const [W, H] = land.size, lines = streets.ways.map((w) => ({ w, line: net.byId.get(w.road.id)!.line })), fields = farmland.fields.flatMap((f) => f.shape.type === 'poly' ? [f.shape.points.concat([f.shape.points[0]])] : []), squares = [streets.middle, streets.quay].filter((o) => o !== null)
   for (const { w, line } of lines) if (w.role === 'farm' || w.role === 'street' || w.role === 'mill') for (const run of [line, line.slice().reverse()]) {
     const [x, y] = run[0], back = pointAt(run, 12); if (x < 14 || y < 14 || x > W - 14 || y > H - 14) continue
-    if (lines.some((o) => o.w !== w && nearest(o.line, x, y).d < o.w.hw + 4) || squares.some((s) => inPoly(s.ring, x, y) || nearest(s.ring, x, y).d < 12) || plots.built.some((o) => hypot(o.b.x - x, o.b.y - y) < 45 + o.b.length / 2) || fields.some((f) => inPoly(f, x, y) || nearest(f, x, y).d < 25)) continue
+    // most ends lie at a house, and that is the quickest to tell
+    if (plots.built.some((o) => hypot(o.b.x - x, o.b.y - y) < 45 + o.b.length / 2) || lines.some((o) => o.w !== w && nearest(o.line, x, y).d < o.w.hw + 4) || squares.some((s) => inPoly(s.ring, x, y) || nearest(s.ring, x, y).d < 12) || fields.some((f) => inPoly(f, x, y) || nearest(f, x, y).d < 25)) continue
     const q = stream(`${seed}/lane end/${w.road.id}`), l = hypot(x - back.x, y - back.y) || 1, a: Point = [(x - back.x) / l, (y - back.y) / l], angle = deg(atan2(a[1], a[0])), at = (s: number, t: number): Point => [x + a[0] * s - a[1] * t, y + a[1] * s + a[0] * t]
     const wooded = [[24, 0], [38, 0], [20, 22], [20, -22], [0, 30], [0, -30]].some(([s, t]) => (ground.at(...at(s, t)) & WOOD) !== 0)
     const things: string[] = wooded ? ['woodpile', 'log', 'chopping-block', 'stump', 'stump'] : q.pick([['haystack', 'haystack', 'handcart'], ['beehives', 'beehives', 'bench'], ['sheepfold', 'trough'], ['shrine', 'bench']])

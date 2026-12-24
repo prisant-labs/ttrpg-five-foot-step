@@ -7,7 +7,7 @@ import type { Stream } from '../core/geometry'
 import type { RoadNet } from '../core/roads'
 import type { Building, BuildingKind, DoorSide, Point, Roof } from '../core/types'
 import type { Land } from './land'
-import { ANY, BUILT, FIELD, KEPT, OPEN, ROAD, WALL } from './ground'
+import { ANY, BUILT, FIELD, KEPT, OPEN, ROAD, WALL, WATER } from './ground'
 import type { Ground } from './ground'
 import type { Streets, Way } from './streets'
 import type { TownChoices } from './options'
@@ -222,7 +222,8 @@ export function buildPlots(seed: string, c: TownChoices, land: Land, ground: Gro
   function reached(all: Built[]): Built[] {
     const S = 2, w = Math.ceil(W / S), h = Math.ceil(H / S), shut = new Uint8Array(w * h), start = net.roads[0].line.find(([x, y]) => x > 8 && y > 8 && x < W - 8 && y < H - 8)!
     for (const { b } of all) { const r = hypot(b.length, b.depth) / 2 + 2; for (let j = Math.max(0, Math.floor((b.y - r) / S)); j <= Math.min(h - 1, Math.floor((b.y + r) / S)); j++) for (let i = Math.max(0, Math.floor((b.x - r) / S)); i <= Math.min(w - 1, Math.floor((b.x + r) / S)); i++) if (inRect(b, (i + .5) * S, (j + .5) * S, 1.5)) shut[j * w + i] = 1 }
-    const seen = flood(w, h, [Math.floor(start[1] / S) * w + Math.floor(start[0] / S)], (k, i, j) => { if (shut[k]) return true; const x = (i + .5) * S, y = (j + .5) * S; return !((water.depth(x, y) < 0 && (ground.at(x, y) & WALL) === 0) || roadAt(x, y) < 0) })
+    const seen = flood(w, h, [Math.floor(start[1] / S) * w + Math.floor(start[0] / S)], (k, i, j) => { if (shut[k]) return true; const x = (i + .5) * S, y = (j + .5) * S, use = ground.at(x, y); if ((use & (WATER | WALL)) === 0) return false      // WATER is marked up to 7 feet from the bank, so most of the ground needs no closer look
+      return !((water.depth(x, y) < 0 && (use & WALL) === 0) || roadAt(x, y) < 0) })
     return all.filter(({ b }) => { const [x, y] = step(b), i = Math.floor(x / S), j = Math.floor(y / S); return [0, -1, 1].some((v) => [0, -1, 1].some((u) => i + u >= 0 && i + u < w && seen[(j + v) * w + i + u] === 1)) })
   }
   /** The share of the homes that nobody gets to from the edge of the map without a gate, a bridge or a boat. */
