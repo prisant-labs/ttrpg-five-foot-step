@@ -544,6 +544,20 @@ function switches(start) {
       report('22. Anywhere else it is held back from the browser', !wrong.length, wrong);
     });
 
+    add('23. Esc held down closes one thing', async () => {
+      const page = await fresh();
+      await plant(page, 3); await E2E.reloadEditor(page);
+      const holdEsc = async () => { await page.keyboard.down('Escape'); await pause(150); for (let i = 0; i < 4; i++) { await page.keyboard.down('Escape'); await pause(60); } await page.keyboard.up('Escape'); await pause(200); };
+      const typed = () => ev(page, () => document.getElementById('new-name')?.value);
+      await page.fill('#new-name', 'Typed'); await page.click('#new-earlier'); await page.waitForSelector('.kept-card'); await holdEsc();
+      report('23. From Home opened in Pick a setting, it goes back to the filled window and no further', (await title(page)) === 'Pick a setting' && (await typed()) === 'Typed', [await title(page), await typed()]);
+      if (!(await title(page))) { await page.click('#btnFile'); await page.click('#btnNew'); }
+      await page.click('#new-style'); await page.waitForSelector('.sdd-list .style-row.on'); await holdEsc();
+      report('23. On the Style list there, it closes the list and keeps the window', (await title(page)) === 'Pick a setting' && (await ev(page, () => document.querySelector('.sdd-list')?.hidden)) === true, await title(page));
+      await page.keyboard.press('Escape');
+      report('23. The next press of Esc closes the window', (await title(page)) === '', await title(page));
+    });
+
     const only = process.env.HOME_ONLY ? new RegExp(process.env.HOME_ONLY) : null;
     for (const c of checks.filter((x) => !only || only.test(x.name))) {
       try { await c.fn(); } catch (e) { report(c.name, false, 'threw: ' + String((e && e.message) || e).split('\n').slice(0, 3).join(' ')); }

@@ -2201,6 +2201,8 @@ const UI: UISelf = (() => {
       if (ev.key === "Backspace" && !takesText(ev.target as HTMLInputElement)) ev.preventDefault();
       if (tvKeys && tvKeys(ev)) { ev.stopImmediatePropagation(); return; }
       if (fileKey(ev)) return;
+      // A held Esc has done its one thing. Its repeats would close the window that came back, or the window behind a list.
+      if (ev.key === "Escape" && ev.repeat && (closePopup || menuEl || modalOpen())) { ev.preventDefault(); ev.stopImmediatePropagation(); return; }
       // A held Enter would also press the button that the first press brought up: after Remove, the next map in Home. One press, one button.
       if (ev.key === "Enter" && ev.repeat && modalOpen() && (ev.target as Element).tagName === "BUTTON") ev.preventDefault();
       if (ev.key === "Escape" && closePopup) { closePopup(); ev.preventDefault(); ev.stopImmediatePropagation(); return; }
