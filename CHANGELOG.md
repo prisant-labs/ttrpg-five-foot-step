@@ -88,7 +88,7 @@ All notable changes to this project are recorded here. The format follows [Keep 
 - If a creature's drawing fails once, the creature now comes back whole as soon as you move the map or change something on it. Before, it stayed blank at that zoom (#183).
 - When you change a wall or a door and choose Undo, the corner where it meets another one looks as it did before. Before, a few dots there could change (#182).
 - In Walk, letting go of W, or another walking key, while Ctrl is down now stops you. Before, you kept walking until you pressed the key again. You also stop when the window loses the keyboard.
-- On a large map shown whole, dragging a small creature with the Select tool moves it every time. Before, a second drag could stretch it over several squares. To resize it, drag the handle just outside its lower right corner, or zoom in first.
+- On a large map shown whole, a second drag of a small creature with the Select tool moves it. Before, it could stretch the creature over several squares. Dragging a small creature right beside the selected one now moves that creature too, instead of stretching or turning the selected one. To resize a small creature, drag the handle just outside its lower right corner. Zoom in first when another creature stands there.
 - A tool that changes nothing no longer counts as a change. Painting stone over stone, drawing a wall or a door where the same one is, or calling off a room with Escape does not say "Unsaved changes" any more.
 
 ### For developers
