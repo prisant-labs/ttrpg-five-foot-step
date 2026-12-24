@@ -6,6 +6,7 @@ import { FAMILY, INN_FIRST, INN_LAST, RIVERS, TOWN_FIRST, TOWN_LAST, makeNamer }
 import { loadTown, saveTown, buildScene, BUILDINGS, OBJECTS } from "../../../src/town/core";
 import { nearest, polyBounds, roundLine } from "../../../src/town/core/geometry";
 import published from "./published-names.json";
+import { checkTown } from "./rules";
 import { EVERY, missing, wishesOf } from "./wishes";
 
 const make = (seed: string | number, wishes: TownWishes = {}) => saveTown(generateTown(seed, wishes).town);
@@ -140,6 +141,12 @@ describe("what a town is made of", { timeout: 120_000 }, () => {
     }
     expect(ends).toBeGreaterThan(40);
     expect(bare).toEqual([]);
+  });
+
+  it("has a main road that leaves the map at both ends, also where the shore or a brook lies across its way", () => {
+    // three towns by the sea whose road once stopped among the houses. The sweep holds every town to the same rule
+    for (const [seed, wishes] of [["far 4340", { size: "village", reason: "harbour", water: "coast", walls: "none", layout: "winding" }], ["gable 151", { size: "village", reason: "mill", water: "coast", walls: "walls", layout: "winding", farmland: 0 }], ["salt 135", { size: "village", reason: "market", water: "coast", walls: "walls", layout: "winding", farmland: 35 }]] as [string, TownWishes][])
+      expect(checkTown(make(seed, wishes)).problems, seed).toEqual([]);
   });
 
   it("opens without a notice, and holds only kinds that the editor has", () => {

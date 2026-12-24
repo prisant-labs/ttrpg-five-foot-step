@@ -128,6 +128,8 @@ export function layStreets(seed: string, c: TownChoices, land: Land, ground: Gro
   }
 
   if (!ways.length || ways[0].role !== 'main' || (c.size !== 'hamlet' && ways[0].road.kind !== 'street')) return null
+  // nor is land any good where a brook or the shore stops the main road before the edge of the map
+  if (ways.flatMap((w) => [w.line[0], w.line[w.line.length - 1]]).filter(([x, y]) => x <= 0 || y <= 0 || x >= W || y >= H).length < 2) return null
 
   // ---- the green or the square ----------------------------------------------------------------------------------------
   let middle: OpenSpace | null = null
