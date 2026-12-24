@@ -550,11 +550,21 @@ function wallAtEnd(L: Level, e: Edge, end: 0 | 1, counts?: (wall: Edge) => boole
   }
   return false;
 }
+/** Whether the outline of a floor is drawn at one end of an edge of it: a wall, a door or a window of an outline touches that end, also round the corner. A secret door says nothing itself,
+    because the copy may leave it out too, so the outline is followed past it. */
+function outlineAtEnd(L: Level, e: Edge, end: 0 | 1, seen: Edge[] = []): boolean {
+  const x = e.x + (e.side === "n" ? end : 0), y = e.y + (e.side === "n" ? 0 : end); seen.push(e);
+  return ([[x - 1, y, "n"], [x, y, "n"], [x, y - 1, "w"], [x, y, "w"]] as [number, number, EdgeSide][]).some(([ex, ey, side]) => {
+    const o = getEdge(L, ex, ey, side); if (!o || o === e || floorSides(L, ex, ey, side) !== 1) return false;
+    return o.type !== "secret" || seen.includes(o) || outlineAtEnd(L, o, ex === x && ey === y ? 1 : 0, seen);
+  });
+}
 /** Whether a secret door on the outline of a floor stands in a drawn wall. From the door the outline is followed both ways, past doors, windows and other secret doors,
     to the first edge that says so: a wall, or an edge with nothing drawn. A way also ends, with no answer, where the outline turns into another part of the floor (a corridor
     meets a room there, and may be drawn in another way) or meets a wall across the floor. One edge with nothing drawn is a no. With no answer from either way, there must be an edge
-    on the other side of the floor, and one of two things: a wall of an outline touches an end of the door, or drawn walls touch both ends and one of them runs on in the door's
-    own line, where leaving the door out would show a gap. A wall across the floor alone is not enough, or the door could be the only wall drawn on its outline. */
+    on the other side of the floor, and one of three things. The outline is drawn at both ends of the door, by doors or windows too: this holds for every door of a fully drawn outline, so
+    that none leaves a gap there. Or a wall of an outline touches one end. Or drawn walls touch both ends and one of them runs on in the door's own line, where leaving the door out would
+    show a gap; this one can still make the door the only wall of its outline. A wall across the floor alone is not enough, or that would happen beside every such wall. */
 function inDrawnWall(L: Level, e: Edge): boolean {
   type V = [number, number];
   const plus = (a: V, b: V): V => [a[0] + b[0], a[1] + b[1]], minus = (a: V): V => [-a[0], -a[1]], floor = (c: V) => !!getCell(L, c[0], c[1]);
@@ -577,6 +587,7 @@ function inDrawnWall(L: Level, e: Edge): boolean {
   if (wall) return true;
   let c = home; while (!entry(c, minus(inward)) && floor(plus(c, inward))) c = plus(c, inward);
   if (!entry(c, minus(inward))) return false;
+  if (outlineAtEnd(L, e, 0) && outlineAtEnd(L, e, 1)) return true;
   const outline = (w: Edge) => floorSides(L, w.x, w.y, w.side) === 1, inLine = (w: Edge) => w.side === e.side;
   return ([0, 1] as const).some((end) => wallAtEnd(L, e, end, outline) || (wallAtEnd(L, e, end, inLine) && wallAtEnd(L, e, end ? 0 : 1)));
 }
