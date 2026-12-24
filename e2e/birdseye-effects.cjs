@@ -248,7 +248,8 @@ let failed = 0; const check = (name, ok) => { console.log((ok ? 'PASS ' : 'FAIL 
         return { blocked, leaf: hit / 400 };
       }));
     };
-    const grille = await doorMap('door', 'barred', 'closed'), cloth = await doorMap('door', 'curtain', 'closed'), wood = await doorMap('door', 'wood', 'closed'), hush = await doorMap('secret', 'barred', 'closed');
+    const grille = await doorMap('door', 'barred', 'closed'), cloth = await doorMap('door', 'curtain', 'closed'), wood = await doorMap('door', 'wood', 'closed'), hush = await doorMap('secret', 'barred', 'closed'), arch = await doorMap('door', 'archway', 'closed');
+    check('an archway that a hand-edited file marks closed lets the light and the walker through (' + JSON.stringify(arch) + ')', arch.leaf === null && arch.behind > 0 && arch.near > 40 && arch.blocked === 0);
     check('a closed barred door is mostly gaps, lets the light through and stops walking (' + JSON.stringify(grille) + ')', grille.leaf > 0.1 && grille.leaf < 0.5 && grille.behind > 0 && grille.near > 40 && grille.blocked === 1);
     check('a closed curtain covers its opening and stops light and walking (' + JSON.stringify(cloth) + '; a wooden door ' + JSON.stringify(wood) + ')', cloth.leaf === 1 && wood.leaf === 1 && cloth.behind === 0 && wood.behind === 0 && cloth.near > 40 && cloth.blocked === 1);
     check('a secret door is a wall and nothing more: no leaf, and no light past it (' + JSON.stringify(hush) + ')', hush.leaf === null && hush.behind === 0 && hush.near > 40 && hush.blocked === 1);
@@ -354,7 +355,7 @@ let failed = 0; const check = (name, ok) => { console.log((ok ? 'PASS ' : 'FAIL 
     await L.pg.evaluate((v) => Spike.lift.leave({ ox: v[0], oy: v[1], zoom: v[2] }), VIEW); st = await lstate(L.pg);
     check('in Walk, Map hides the page at once with no reverse', !st.on && st.op === '0' && st.cls === 'lift'); await L.ctx.close();
     // g. without &lift=, or with bad values, nothing plays
-    for (const q of ['/?from=editor&embed=1', '/?from=editor&embed=1&lift=NaN,78,23.9', '/?from=editor&embed=1&lift=322,78,0', '/?from=editor&embed=1&lift=322,78,-3', '/?from=editor&lift=322,78,23.9']) {
+    for (const q of ['/?from=editor&embed=1', '/?from=editor&embed=1&lift=NaN,78,23.9', '/?from=editor&embed=1&lift=322,78,0', '/?from=editor&embed=1&lift=322,78,-3', '/?from=editor&embed=1&lift=322,78,1e-307', '/?from=editor&lift=322,78,23.9']) {
       L = await openLift(q); await L.step(2); st = await lstate(L.pg); check('no lift for ' + q.slice(1), !st.on && st.cls === ''); await L.ctx.close();
     }
   }

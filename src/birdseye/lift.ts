@@ -5,6 +5,7 @@ import { embedded } from "./page.js";
 import { camera, canvas, scene } from "./renderer.js";
 import { FX } from "./materials.js";
 import { INK } from "./ink.js";
+import { usableView } from "./view.js";
 import { state } from "./walk.js";
 
 /* ---------------- the plan-to-3D lift (#100) ---------------- */
@@ -14,7 +15,7 @@ import { state } from "./walk.js";
    children (lv.rise) and places the camera, and when it ends every scale goes back to exactly 1 and the camera to main's own code, so every later frame
    is main's. Any press, wheel or key skips to the end. Under Reduce motion it never starts, and switching Reduce motion on ends it. */
 export const LIFT_S = 1.2, BACK_S = 0.45, FLAT = 0.05, SINK = 0.25, FADE = 0.25; // FLAT: the height walls and objects start at, as a share of their own (never 0: a matrix with no height breaks the lighting). BACK_S: the way back, the same motion played backwards. SINK: in the plan, each other level lies this far under the one before it, deeper than anything pressed flat stands. FADE: seconds of the lift in which the 3D view fades in
-S.liftView = (() => { const m = /[?&]lift=([^&,]+),([^&,]+),([^&,]+)(&|$)/.exec(location.search), v = m ? [+m[1], +m[2], +m[3]] : null; return embedded && v && v.every(Number.isFinite) && v[2] > 0 ? { ox: v[0], oy: v[1], zoom: v[2] } : null; })(); // the editor's view: where its map's top left corner is (CSS px) and px per cell
+S.liftView = (() => { const m = /[?&]lift=([^&,]+),([^&,]+),([^&,]+)(&|$)/.exec(location.search), v = m ? [+m[1], +m[2], +m[3]] : null; return embedded && v ? usableView({ ox: v[0], oy: v[1], zoom: v[2] }) : null; })(); // the editor's view: where its map's top left corner is (CSS px) and px per cell
 export let lifting: Loose = null;
 Object.defineProperty(S, "lifting", { get: () => lifting, configurable: true, enumerable: true }); // live: the old page's one variable, read by other modules as S.lifting. { t: seconds into the lift (null before its first frame is drawn), prev: the last frame's time, from: the plan pose, hold: the clock is pinned (tests), back: playing backwards to the plan }
 const ramp = (a?: Loose, b?: Loose, t?: Loose) => Math.min(1, Math.max(0, (t - a) / (b - a)));
@@ -43,12 +44,12 @@ export function startLift() { if (S.liftView && !FX.reduced && S.world && state.
     (the wheel turned meanwhile): the way back then ends there. The browser itself runs the fade, so it finishes in time even when few frames are drawn (#178). On a slow machine it starts earlier, to last
     two and a half frames (0.3 s at most), because a fade shorter than a frame looks like a cut. */
 export function leaveLift(v?: Loose) {
-  const ok = v && [v.ox, v.oy, v.zoom].every(Number.isFinite) && v.zoom > 0, play = S.world && ok && !FX.reduced && state.mode !== "walk", again = lifting && lifting.back, t = lifting ? lifting.t || 0 : LIFT_S, st = canvas.style;
+  const view = usableView(v), play = S.world && view && !FX.reduced && state.mode !== "walk", again = lifting && lifting.back, t = lifting ? lifting.t || 0 : LIFT_S, st = canvas.style;
   window.early.left = true;
   if (!play) { fade?.cancel(); st.opacity = "0"; }
   document.documentElement.classList.add("lift");
   if (!play) { lifting = null; return; }
-  S.liftView = { ox: v.ox, oy: v.oy, zoom: v.zoom };
+  S.liftView = view;
   if (again) { lifting.from = null; return; }
   const now = performance.now(), slow = Math.max(0, gap - 20), full = t * BACK_S / LIFT_S * 1000 + Math.min(50, slow), last = Math.max(Math.min(full, FADE * BACK_S / LIFT_S * 1000), Math.min(300, 2.5 * gap));
   lifting = { t, prev: drawn - 1.5 * slow, from: null, hold: false, back: true }; // from the last frame's time, because the message has waited for that frame. A slow machine also shows each frame late, so there the motion runs ahead of the fade
