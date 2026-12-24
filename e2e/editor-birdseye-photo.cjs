@@ -383,6 +383,13 @@ async function main() {
         view = await refresh(); await sees(tab);
         assert.match(await fromTab(tab), /has changed/, 'the older tab still saves no photo after the editor has handed the new map over');
         assert.equal(await fromEditor(view), 'saved', 'after Refresh the view in the editor saves its photo');
+        // A second editor tab's edit also takes the Player copy out of the hand-over. The photo stays refused, and the sentence must not blame an edit of this map.
+        const other = await ctx.newPage(), mine = await ep.evaluate(() => JSON.stringify(Gridwalk.Model.serialize(Gridwalk.Editor.state.map)));
+        await E2E.openEditor(other); await other.evaluate(() => Gridwalk.Editor.addLevel()); // any edit, on the second tab's own map
+        await sees(view);
+        assert.equal(await ep.evaluate(() => JSON.stringify(Gridwalk.Model.serialize(Gridwalk.Editor.state.map))), mine, 'the map of the first tab did not change');
+        assert.match(await fromEditor(view), /has changed since this view opened, or another editor tab was used\. Refresh Bird’s-eye/, 'a second editor tab is named as a cause');
+        await other.close();
         // The door is a door again and handed over again, so the slot reads as it did when the tab opened. The tab was told of a change, and stays careful.
         await ep.evaluate(() => Gridwalk.Editor.undo()); assert.equal(await door(), 'door'); view = await refresh(); await sees(tab);
         assert.match(await fromTab(tab), /has changed/, 'a tab that has seen a change stays careful until it is opened again');
@@ -396,14 +403,6 @@ async function main() {
         assert.equal(copy, 'wall', 'and that photo is made from a copy with a wall where the secret door is');
         await ep.evaluate(() => Gridwalk.Editor.setMap(Gridwalk.Generators.sample('dungeon'))); await sees(tab);
         assert.match(await fromTab(tab), /has changed/, 'another map in the editor counts as a change');
-        // A second editor tab's edit also takes the Player copy out of the hand-over. The photo stays refused, and the sentence must not blame an edit of this map.
-        if (!(await ep.$('#btnTab3d'))) { await ep.click('#btnView3d'); await inner(); }
-        await tab.evaluate(() => { window.__old = true; }); await ep.click('#btnTab3d'); await tab.waitForFunction(() => !window.__old && window.Spike?.world, null, { timeout: 60000, polling: 100 });
-        const other = await ctx.newPage(), mine = await ep.evaluate(() => JSON.stringify(Gridwalk.Model.serialize(Gridwalk.Editor.state.map)));
-        await E2E.openEditor(other); await other.evaluate(() => Gridwalk.Editor.addLevel()); // any edit, on the second tab's own map
-        await sees(tab);
-        assert.equal(await ep.evaluate(() => JSON.stringify(Gridwalk.Model.serialize(Gridwalk.Editor.state.map))), mine, 'the map of the first tab did not change');
-        assert.match(await fromTab(tab), /has changed since this view opened, or another editor tab was used\. Press New tab/, 'a second editor tab is named as a cause');
         console.log('PASS a Bird’s-eye view that is older than the map saves no photo, and says how to bring it up to date');
       } finally { await ctx.close().catch(() => {}); }
     }
