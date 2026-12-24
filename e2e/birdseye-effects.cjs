@@ -77,12 +77,21 @@ let failed = 0; const check = (name, ok) => { console.log((ok ? 'PASS ' : 'FAIL 
   // Those 40 objects add 109 calls (515 to 624, both on r128). An archway that lost its door leaf takes 2 away. The three.js upgrade adds 3: current three draws a see-through two-sided material twice, r128 drew it once, and each level's soft shadows are up to three such meshes. With forceSinglePass on, the same map draws 624.
   // The post-processing seam (off by default) and the new way of counting (sceneCalls) add none: a separate count of the WebGL draws that reach the canvas gives the same number on every page.
   // On 2026-12-24 (commit 0f34ca8) the map holds 193 objects and draws 667 calls: the sign where the party begins (#179) adds 3 and the seven crypt pieces of #46 add 37. The limit is not raised.
-  // The limit is floor(measured x 1.25), as BE4 asks: floor(627 x 1.25) = 783. BATCHED_CALLS is the Tactical measurement, as before.
-  const BATCHED_CALLS = 627, LIMIT = Math.floor(BATCHED_CALLS * 1.25);
+  // With forceSinglePass set on the soft shadows (#341, 2026-12-24) the map of 193 objects draws 664 calls with Tactical and 665 with Parchment.
+  // The limit is floor(measured x 1.25), as BE4 asks, and was set as floor(627 x 1.25) = 783. A later measurement does not raise it: floor(664 x 1.25) would be 830. BATCHED_CALLS is the Tactical measurement, as before.
+  const BATCHED_CALLS = 664, LIMIT = Math.min(783, Math.floor(BATCHED_CALLS * 1.25));
   page = await open('/?embed=1', { reducedMotion: 'no-preference' });
   await page.setInputFiles('#file', path.join(root, 'test', 'out', 'every-object.json')); await page.waitForTimeout(2500);
   const calls = await page.evaluate(() => Spike.info().calls);
   check('the every-object map draws in at most ' + LIMIT + ' calls (now ' + calls + ')', calls > 0 && calls <= LIMIT);
+  { // a soft shadow is see-through and two-sided, which three.js 0.187 draws twice (back faces, then front) unless the material sets forceSinglePass (#341): each shadow mesh must cost one call
+    const n = await page.evaluate(async () => {
+      const drawn = async () => { for (let i = 0; i < 3; i++) await new Promise(requestAnimationFrame); return Spike.info().calls; };
+      const on = await drawn(); Spike.fx.setShadows(false); const off = await drawn(); Spike.fx.setShadows(true); await drawn();
+      return { cost: on - off, meshes: Spike.world.levels.filter((lv) => lv.group.visible).reduce((sum, lv) => sum + lv.ao.children.length, 0) };
+    });
+    check('each soft-shadow mesh costs one draw call (' + n.meshes + ' meshes, ' + n.cost + ' calls)', n.meshes > 0 && n.cost === n.meshes);
+  }
   const flick = await page.evaluate(async () => {
     const flames = Spike.world.levels[0].flames;
     if (!flames.length) return null;
@@ -638,7 +647,7 @@ let failed = 0; const check = (name, ok) => { console.log((ok ? 'PASS ' : 'FAIL 
       check('in Walk with Parchment, ink is off and the frame equals the Tactical page\'s, byte for byte', off && x.equals(y));
       check('the offscreen picture is released while ink is off', (await A.pg.evaluate(() => Spike.ink.target)) === null);
       await A.pg.evaluate(() => Spike.setMode('over')); await step(A.pg, 4); check('back in the overview, ink is on again', await A.pg.evaluate(() => Spike.ink.on)); await A.ctx.close(); await B.ctx.close(); }
-    // 4. The draw-call guard with ink on: the every-object map draws at most LIMIT calls with Parchment, and exactly one more than with Tactical (the full-screen pass). BATCHED_CALLS is 627 (R1.8 BE4).
+    // 4. The draw-call guard with ink on: the every-object map draws at most LIMIT calls with Parchment, and exactly one more than with Tactical (the full-screen pass). LIMIT is the one of section 4.
     { const out = {}; for (const [name, raw] of [['parchment', '"parchment"'], ['tactical', '"tactical"']]) { const I = await inkOpen({ raw, motion: 'no-preference', json: false }); await I.pg.setInputFiles('#file', path.join(root, 'test', 'out', 'every-object.json')); await I.pg.waitForTimeout(2500); out[name] = await I.pg.evaluate(() => ({ calls: Spike.info().calls, on: Spike.ink.on })); await I.ctx.close(); }
       check('the every-object map with Parchment draws in at most ' + LIMIT + ' calls (now ' + out.parchment.calls + ', ' + out.tactical.calls + ' with Tactical)', out.parchment.on && !out.tactical.on && out.parchment.calls <= LIMIT);
       check('ink adds exactly one draw call (' + out.parchment.calls + ' against ' + out.tactical.calls + ')', out.parchment.calls === out.tactical.calls + 1); }
