@@ -446,6 +446,24 @@ describe("check:deps (P7) town core guard", { timeout: 30_000 }, () => {
       expect(r.out).toContain("src/town/generate/plant.ts");
     });
   }
+  // the battle maps of buildings (src/town/interiors/) may read the battle map core's model and types as well, and nothing else of it
+  function withInteriors(body: string) {
+    const dir = copyFixture();
+    for (const f of ["src/editor/thing.ts", "src/town/core/thing.ts", "src/core/model.ts", "src/core/generators.ts"]) put(dir, f, "export const thing = 1;\n");
+    put(dir, "src/town/interiors/plant.ts", body + "\n");
+    return check(dir);
+  }
+  it("lets src/town/interiors/ import the town core and src/core/model.ts", () => {
+    const r = withInteriors('import { thing } from "../core/thing";\nimport { thing as other } from "../../core/model";\nexport const x = thing + other;');
+    expect(r.out).toContain("check:deps passed");
+    expect(r.code).toBe(0);
+  });
+  it.each([["the generators", 'import * as thing from "../../core/generators";\nexport const x = thing;', "error town-interiors-is-headless: src/town/interiors/plant.ts"], ["src/editor/", 'import * as thing from "../../editor/thing";\nexport const x = thing;', "error town-interiors-is-headless: src/town/interiors/plant.ts"],
+    ["Math.random", "export const x = Math.random();", "src/town/interiors/plant.ts"], ["document", "export const x = document.title;", "src/town/interiors/plant.ts"]])("refuses %s in src/town/interiors/", (_what, body, says) => {
+    const r = withInteriors(body);
+    expect(r.code).toBe(1);
+    expect(r.out).toContain(says);
+  });
   it("fails when the town core imports the generator", () => {
     const dir = copyFixture();
     put(dir, "src/town/generate/thing.ts", "export const thing = 1;\n");

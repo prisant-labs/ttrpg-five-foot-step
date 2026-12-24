@@ -4,7 +4,8 @@
 //   2. Keeping a town without asking: over a reload, over a tab that is closed at once, in two tabs, with storage that is full, slow or blocked, and with a
 //      trace picture that is gone. Then the list of your towns. The rules themselves are tested without a browser in tests/town/keeper.test.ts.
 //      Then what a tester found on 2026-12-22: closing with pictures or a road half done, towns that cannot be read, odd names, long lists, a held key.
-//   3. "Open a battle map" on a building opens the real battle map editor in a new tab, and the same building always opens the same map.
+//   3. "Make a battle map" on a building hands a map of that building to the real battle map editor. The map that is open there, its autosave and every map
+//      that the editor keeps stay as they are, and the same map can be saved as a file.
 //   4. The New town window: pictures to choose from, towns made in a worker while the page answers, a click that opens one, and the ten that stay.
 //      Then what a second tester found on 2026-12-23: double clicks, a road half drawn, pictures that stayed blank, the ten that stay, the keyboard's place.
 //   5. No line of text on the screen ends in a single leftover word, in every panel, card and dialog, at three window sizes.
@@ -168,7 +169,7 @@ async function tools(size) {
   // ---- the sample: selecting the inn, turning it
   await shot('first-open'); await page.click('#showInn'); await F(() => FiveFootTown.town.centreOn(546, 344, 5))
   ok('the inn is selected', (await state()).sel[0]?.id === 'heron-and-hook')
-  ok('common actions come first and details are folded', (await card('Open a battle map').isVisible()) && !(await field('Roof').isVisible()))
+  ok('common actions come first and details are folded', (await card('Make a battle map').isVisible()) && !(await field('Roof').isVisible()))
   await edit('turn the inn with the round handle', async () => { const h = await handle('turn'); await dragXY(h, [h[0] + 70, h[1] + 30]) }, (d, b) => d.buildings.find((q) => q.id === 'heron-and-hook').angle !== b.buildings.find((q) => q.id === 'heron-and-hook').angle)
   { const h = await handle('turn'); await dragXY(h, [h[0] + 110, h[1] + 70], { key: 'Shift' }); const a = (await selItem()).angle; ok('Shift snaps a turn to 15 degrees', Math.abs(a % 15) < .01, a) }
   await shot('inn'); await tool('v'); await page.keyboard.press('Escape')
@@ -548,16 +549,55 @@ async function mishaps() {
 async function until(fn, ms = 8000) { const end = Date.now() + ms; let so = false; while (!(so = await fn()) && Date.now() < end) await new Promise((r) => setTimeout(r, 40)); return !!so }
 
 async function battle() {
-  const ctx = await context(), page = await tab(ctx); await page.click('#showInn')
-  const opens = async (button) => {
-    const [map] = await Promise.all([ctx.waitForEvent('page'), page.click(button)]); await map.waitForFunction(() => !!(window.Gridwalk && Gridwalk.Editor)); await map.waitForFunction(() => Gridwalk.Editor.state.map.settingId === 'tavern', null, { timeout: 8000 }).catch(() => {})
-    const got = await map.evaluate(() => { const m = Gridwalk.Editor.state.map; return { setting: m.settingId, seed: m.seed, size: [m.levels[0].width, m.levels[0].height], text: JSON.stringify(m.levels.map((l) => [l.cells, l.objects?.map((o) => ({ ...o, id: 0 })), l.edges])), path: location.pathname } }); return { map, got }
-  }
-  const first = await opens('#btnInside'); ok('the button under an inn opens the battle map editor with an inn', first.got.setting === 'tavern' && first.got.seed === 'inn-heron-and-hook' && first.got.path.endsWith('/index.html') && !first.got.path.includes('town'), { ...first.got, text: '' })
-  await first.map.waitForTimeout(500); await first.map.screenshot({ path: `${SHOTS}/town-battle-map.png` }); await first.map.close()
-  await page.keyboard.press('ArrowRight'); const again = await opens('#cardInside'); ok('the button on its card opens the same map, also after the inn was moved', again.got.text === first.got.text && again.got.text.length > 1000); await again.map.close()
-  await page.evaluate(() => { window.open = () => null }); await page.click('#cardInside'); ok('a browser that refuses the new tab gets a word about it', /did not open a new tab/.test(await page.locator('#toast').innerText())); await tidy(page, 'the notice of a refused tab')
-  ok('the card says that the map is an example and does not follow the town', /as an example\. Its size, floors and name do not follow your town yet\./.test((await page.locator('#card').innerText()).replace(/\u00a0/g, ' ')))
+  const DB = 'gridwalk-kept-maps', SLOT = 'gridwalk.autosave.v1', MARK = 'gridwalk.autosave.kept.v1', card = (name) => '.kept-card:has(strong:text-is("' + name + '"))'
+  const ctx = await context(), page = await tab(ctx), box = page.locator('#modalRoot')
+  /** Everything in the store of the battle map editor, read past both pages. */
+  const stored = (p) => p.evaluate((name) => new Promise((done) => {
+    const rq = indexedDB.open(name); rq.onupgradeneeded = () => rq.transaction.abort(); rq.onerror = (e) => { e.preventDefault(); done([]) }
+    rq.onsuccess = () => { const db = rq.result, tx = db.transaction(['info', 'docs']), out = []; tx.objectStore('info').getAll().onsuccess = (e) => { for (const i of e.target.result) tx.objectStore('docs').get(i.id).onsuccess = (d) => out.push({ ...i, doc: d.target.result }) }; tx.oncomplete = () => { db.close(); done(out) } }
+  }), DB)
+  const slots = (p) => p.evaluate(([a, b]) => [localStorage.getItem(a), localStorage.getItem(b)], [SLOT, MARK]), now = (p) => p.evaluate(() => Gridwalk.IO.toJSON(Gridwalk.Editor.state.map)), named = (p, n) => p.waitForFunction((n) => document.getElementById('modalRoot').hidden && Gridwalk.Editor.state.map.name === n, n)
+  const make = async (button) => { await page.click(button); await page.waitForSelector('#battleGo') }, said = async () => (await box.innerText()).replace(/\u00a0/g, ' ')
+  const editor = async () => { const p = await ctx.newPage(); p.setDefaultTimeout(15000); p.on('pageerror', (e) => errors.push('editor: ' + e.message)); await E2E.openEditor(p); return p }
+
+  // somebody has a map open in the battle map editor, drawn on by hand
+  const own = await editor(); await own.fill('#new-name', 'My own map'); await own.click('#new-create'); await named(own, 'My own map')
+  const draw = async (p, shift) => { const b = await p.locator('#cv').boundingBox(), x = b.x + b.width / 2 + shift, y = b.y + b.height / 2, was = await p.evaluate(() => { Gridwalk.UI.focusMap(); return Gridwalk.History.sizes().undo }); await p.keyboard.press('m'); await p.mouse.move(x - 40, y - 40); await p.mouse.down(); await p.mouse.move(x + 20, y + 20, { steps: 3 }); await p.mouse.move(x + 60, y + 60, { steps: 3 }); await p.mouse.up(); await p.waitForFunction((n) => Gridwalk.History.sizes().undo > n, was) }
+  await draw(own, 0); const mine = await now(own); ok('a map drawn by hand is in the autosave of the battle map editor before the check begins', await until(async () => (await slots(own))[0] === mine)); await until(async () => (await stored(own)).some((m) => m.doc === mine))
+  const before = await slots(own), others = await stored(own)
+
+  // the inn of the town becomes a battle map
+  await page.bringToFront(); await page.click('#showInn'); await make('#btnInside'); const inn = await page.evaluate(() => { const b = FiveFootTown.store.doc.buildings.find((b) => b.id === 'heron-and-hook'); return { squares: [b.length, b.depth].map((n) => Math.round(n / 5)), floors: b.storeys } })
+  const after = await stored(page), fresh = after.filter((m) => !others.some((o) => o.id === m.id)), map = JSON.parse(fresh[0]?.doc ?? '{"levels":[]}'), name = fresh[0]?.name
+  ok('the button under an inn adds one map to the maps of the battle map editor, as one that nobody has edited', fresh.length === 1 && fresh[0].untouched === true && fresh[0].rev === 1 && after.length === others.length + 1, after.map((m) => m.name))
+  ok('every map that was there is there still, unchanged', JSON.stringify(after.filter((m) => m !== fresh[0]).sort((a, b) => (a.id < b.id ? -1 : 1))) === JSON.stringify([...others].sort((a, b) => (a.id < b.id ? -1 : 1))))
+  ok('the autosave of the open map is not touched', JSON.stringify(await slots(page)) === JSON.stringify(before))
+  const outer = map.levels[1] && (() => { const xs = [], ys = []; map.levels[1].cells.forEach((r, y) => r.forEach((c, x) => { if (c) { xs.push(x); ys.push(y) } })); return [Math.max(...xs) - Math.min(...xs) + 1, Math.max(...ys) - Math.min(...ys) + 1] })()
+  ok('the map has the name, the floors and the size of the inn in the town', name === 'The Heron & Hook' && map.levels.length === inn.floors && JSON.stringify([...(outer || [])].sort()) === JSON.stringify([...inn.squares].sort()), { name, floors: map.levels.length, outer, inn })
+  ok('the window names the map and says where to find it', /The battle map is ready/.test(await said()) && (await said()).includes(`“${name}”`) && /click Earlier maps, and pick it by its name/.test(await said()), await said()); await tidy(page, 'the battle map window'); await page.screenshot({ path: `${SHOTS}/town-battle-ready.png` })
+  ok('the way to the editor has the keyboard', await focus(page) === 'battleGo', await focus(page))
+
+  // from the window to the open map
+  const [there] = await Promise.all([ctx.waitForEvent('page'), page.click('#battleGo')]); there.setDefaultTimeout(15000); await E2E.ready(there); ok('the window closes when the editor opens', await box.isHidden())
+  await there.click('#new-earlier'); await there.click(card(name) + ' button'); await named(there, name); ok('the editor opens the map of the inn, letter for letter', await now(there) === JSON.stringify(map), there.url()); await there.waitForTimeout(500); await there.screenshot({ path: `${SHOTS}/town-battle-map.png` })
+  ok('the map drawn by hand is still open in its own tab', await now(own) === mine); await there.click('#btnFile'); await there.click('#btnHome'); await there.waitForSelector('.kept-card')
+  ok('the map drawn by hand is still in the list', await there.locator(card('My own map')).count() === 1); await there.click(card('My own map') + ' button'); await named(there, 'My own map'); ok('and it opens as it was', await now(there) === mine)
+
+  // the same building again, and one that was changed in the meantime
+  await page.bringToFront(); await page.keyboard.press('ArrowRight'); await make('#cardInside'); ok('the button on the card gives the same map, also after the inn was moved, and keeps no second copy', (await stored(page)).filter((m) => m.name === name).length === 1 && await page.locator('#battleChanged').count() === 0); await page.click('text=Close')
+  await there.bringToFront(); await there.click('#btnFile'); await there.click('#btnHome'); await there.click(card(name) + ' button'); await named(there, name); await draw(there, 0); const changed = await now(there); ok('a change to the map of the inn is kept by the editor', await until(async () => (await stored(there)).some((m) => m.name === name && m.doc === changed)))
+  await page.bringToFront(); await make('#cardInside'); const two = (await stored(page)).filter((m) => m.name === name)
+  ok('a map of the inn that somebody changed stays as it is, and a fresh one lies beside it', two.length === 2 && two.some((m) => m.doc === changed && !m.untouched) && two.some((m) => m.doc === JSON.stringify(map)), two.map((m) => [m.id, m.rev, m.untouched])); ok('the window says so', /That one is still there, as you left it/.test(await said()), await said()); await tidy(page, 'the window after a change')
+
+  // the file
+  const saves = async () => { const [d] = await Promise.all([page.waitForEvent('download'), page.click('#battleFile')]); return { name: d.suggestedFilename(), text: fs.readFileSync(await d.path(), 'utf8') } }, file = await saves()
+  ok('the same map can be saved as a battle map file', file.name === 'the-heron-hook.battlemap.json' && file.text === JSON.stringify(map), file.name)
+  const reader = await editor(), [chooser] = await Promise.all([reader.waitForEvent('filechooser'), reader.click('button:has-text("Load a file")')]); await chooser.setFiles({ name: file.name, mimeType: 'application/json', buffer: Buffer.from(file.text) }); await named(reader, name); ok('the battle map editor opens that file unchanged', await now(reader) === file.text)
+  await page.evaluate(() => { window.open = () => null }); await page.click('#battleGo'); ok('a browser that refuses the new tab gets a word about it, and the window stays', /did not open a new tab/.test(await page.locator('#toast').innerText()) && await box.isVisible()); await tidy(page, 'the notice of a refused tab'); await page.keyboard.press('Escape')
+
+  // a browser that cannot keep the map
+  await page.click('[data-tool="places"]'); await page.evaluate(() => { __set({ db: 'full' }); const S = FiveFootTown.S; S.sel = [{ list: 'buildings', id: FiveFootTown.store.doc.buildings.find((b) => b.kind === 'smithy' || b.kind === 'shop' || b.kind === 'house').id }] }); await page.click('[data-tool="select"]'); await make('#cardInside')
+  ok('a full browser says that it cannot keep the map, and offers the file first', /cannot keep it for the battle map editor\. Save it as a file, and choose Load a file in the editor/.test(await said()) && await focus(page) === 'battleFile', await said()); await tidy(page, 'the window of a full browser'); ok('and the file is there', JSON.parse((await saves()).text).levels.length > 0)
   await ctx.close()
 }
 

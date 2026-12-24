@@ -2,7 +2,7 @@
 import * as T from '../core'
 import { $, toast } from './dom'
 import { S, store, A, select, selectHit, itemsOf, one, remove } from './app'
-import { openBattleMap } from './battle-map'
+import { makeBattleMap } from './battle-map'
 import { picked } from './trace'
 import { fingers } from './fingers'
 import type { Item, Pick } from './app'
@@ -381,7 +381,7 @@ function hoverCursor(p: Spot) {
 function placeInside() {
   const btn = $('btnInside'), q = !D && selects() ? one() : null
   if (q?.list !== 'buildings') { btn.hidden = true; return }
-  btn.onclick = () => openBattleMap(q.item)
+  btn.onclick = () => void makeBattleMap(q.item)
   // below the building's name, and below the turn handle when that one had to go underneath
   const f = T.frameOf(q.list, q.item)!, pts = frameCorners(f), turn = handles().find((h) => h.role === 'turn'), v = view()
   const x = px(f.x, f.y)[0], y = Math.max(...pts.map((p) => p[1]), (turn?.y ?? 0) - 8) + 28

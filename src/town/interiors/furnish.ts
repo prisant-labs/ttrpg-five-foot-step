@@ -9,6 +9,7 @@
 //   min:20                only in a room of 20 squares or more
 //   odds:0.5              only in some rooms
 //   seat:stool:3          with three stools round it
+//   front                 on the side of the front door (for the yard)
 //   loose                 anywhere that is free, away from the walls of the house (for the yard)
 //   floor                 lies flat in the middle, under everything else
 //   label:Two_words, locked
@@ -60,7 +61,7 @@ const SPARE = ['bench', 'cupboard', 'urn', 'stool', 'portrait', 'crate', 'candle
 const FULL = .5      // the part of a room that things may block
 
 const apart = (a: { x: number; y: number; w: number; h: number }, b: { x: number; y: number; w: number; h: number }) => { const dx = Math.max(0, b.x - (a.x + a.w - 1), a.x - (b.x + b.w - 1)), dy = Math.max(0, b.y - (a.y + a.h - 1), a.y - (b.y + b.h - 1)); return hypot(dx, dy) }
-export interface Against { corner?: boolean; far?: boolean; near?: boolean; by?: string; side?: Side }
+export interface Against { corner?: boolean; far?: boolean; near?: boolean; by?: string; side?: Side; /** Outside: on the side of the front door. */ front?: boolean }
 
 /** The squares beside doors and stairs, which stay clear: what "far" and "near" are measured from. */
 const clearOf = (p: Plan, room: Room) => room.squares.filter(([x, y]) => p.kept[p.at(x, y)])
@@ -71,7 +72,7 @@ export function against(p: Plan, room: Room, typeId: string, q: Stream, how: Aga
   for (const side of how.side ? [how.side] : SIDES) {
     const rot = BACK_TO[side], [w, h] = sizeOf(typeId, rot), [dx, dy] = STEP[side]
     for (const [x, y] of room.squares) {
-      if (!p.fits(room, x, y, w, h)) continue
+      if (how.front && y <= p.house.y1 || !p.fits(room, x, y, w, h)) continue
       const wall = (i: number, j: number) => { const o = p.roomAt(i, j); return room.id === OUTSIDE ? o > OUTSIDE : o !== room.id }      // outside, only the walls of the house count
       let back = true; for (let k = 0; k < (dx ? h : w) && back; k++) back = dx ? wall(side === 'e' ? x + w : x - 1, y + k) : wall(x + k, side === 's' ? y + h : y - 1)
       if (!back) continue
@@ -87,13 +88,13 @@ export function against(p: Plan, room: Room, typeId: string, q: Stream, how: Aga
   return null
 }
 /** Puts a thing free of the walls, as far as it can be from others of its kind, with a clear square all round it for people and seats. */
-function amid(p: Plan, room: Room, typeId: string, q: Stream, how: Putting): Piece | null {
+function amid(p: Plan, room: Room, typeId: string, q: Stream, how: Putting, tight = false): Piece | null {
   const mates = p.pieces.filter((o) => o.typeId === typeId && p.roomAt(o.x, o.y) === room.id), { x0, y0, x1, y1 } = room.box, found: { x: number; y: number; rot: number; score: number }[] = []
   for (const rot of sizeOf(typeId, 0)[0] === sizeOf(typeId, 0)[1] ? [0] : [0, 90]) {
     const [w, h] = sizeOf(typeId, rot)
     for (const [x, y] of room.squares) {
       if (!p.fits(room, x, y, w, h)) continue
-      let clear = true; for (let j = y - 1; j <= y + h && clear; j++) for (let i = x - 1; i <= x + w && clear; i++) if (p.roomAt(i, j) !== room.id || p.blocked[p.at(i, j)]) clear = false
+      let clear = true; if (!tight) for (let j = y - 1; j <= y + h && clear; j++) for (let i = x - 1; i <= x + w && clear; i++) if (p.roomAt(i, j) !== room.id || p.blocked[p.at(i, j)]) clear = false
       if (!clear) continue
       const cx = x + (w - 1) / 2 - (x0 + x1) / 2, cy = y + (h - 1) / 2 - (y0 + y1) / 2
       found.push({ x, y, rot, score: q() * .8 - (mates.length ? .05 : .5) * hypot(cx, cy) + (mates.length ? Math.min(4, Math.min(...mates.map((o) => apart({ x, y, w, h }, o)))) : 0) })
@@ -104,8 +105,8 @@ function amid(p: Plan, room: Room, typeId: string, q: Stream, how: Putting): Pie
   return null
 }
 /** Puts a thing anywhere outside where it is not against the house: trees, bushes, a cart. */
-function loose(p: Plan, room: Room, typeId: string, q: Stream, how: Putting): Piece | null {
-  const found = room.squares.map(([x, y]) => ({ x, y, score: q() + (SIDES.some((s) => p.roomAt(x + STEP[s][0], y + STEP[s][1]) > OUTSIDE) ? 1 : 0) })).sort((a, b) => a.score - b.score)
+function loose(p: Plan, room: Room, typeId: string, q: Stream, how: Against & Putting): Piece | null {
+  const found = room.squares.filter(([, y]) => !how.front || y > p.house.y1).map(([x, y]) => ({ x, y, score: q() + (SIDES.some((s) => p.roomAt(x + STEP[s][0], y + STEP[s][1]) > OUTSIDE) ? 1 : 0) })).sort((a, b) => a.score - b.score)
   for (const f of found.slice(0, 40)) { const o = p.put(room, typeId, f.x, f.y, 90 * q.int(0, 3), how); if (o) return o }
   return null
 }
@@ -214,10 +215,10 @@ export function fill(p: Plan, room: Room, recipe: string, q: Stream) {
     if (typeId === 'stalls') { stalls(p, room); continue }
     if (typeId === 'spare') { for (let k = Math.min(10, Math.floor((area - 18) / 9)); k > 0; k--) if (blocked() < area * FULL) against(p, room, q.pick(SPARE), q); continue }
     if (o.floor) { onFloor(p, room, typeId); continue }
-    const n = Math.min(+(o.max ?? 99), o.per ? Math.max(1, Math.round(area / +o.per)) : +(o.n ?? 1)), how: Against & Putting = { label: (o.label ?? '').replace(/_/g, ' '), locked: !!o.locked, corner: !!o.corner, far: !!o.far, near: !!o.near, by: o.by }
+    const n = Math.min(+(o.max ?? 99), o.per ? Math.max(1, Math.round(area / +o.per)) : +(o.n ?? 1)), how: Against & Putting = { label: (o.label ?? '').replace(/_/g, ' '), locked: !!o.locked, corner: !!o.corner, far: !!o.far, near: !!o.near, front: !!o.front, by: o.by }
     for (let k = 0; k < n; k++) {
       const [w, h] = sizeOf(typeId, 0); if (solid(typeId) && area > 6 && blocked() + w * h > area * FULL) break
-      const piece = o.loose ? loose(p, room, typeId, q, how) : o.mid ? amid(p, room, typeId, q, how) ?? (k ? null : against(p, room, typeId, q, how)) : against(p, room, typeId, q, how) ?? (o.by ? against(p, room, typeId, q, { ...how, by: undefined }) : null)
+      const piece = o.loose ? loose(p, room, typeId, q, how) : o.mid ? amid(p, room, typeId, q, how) ?? (k ? null : against(p, room, typeId, q, how) ?? amid(p, room, typeId, q, how, true)) : against(p, room, typeId, q, how) ?? (o.by ? against(p, room, typeId, q, { ...how, by: undefined }) : null)
       if (!piece) break
       if (o.seat) { const [seat, count] = o.seat.split(':'); seats(p, room, piece, seat, +count, q) }
     }

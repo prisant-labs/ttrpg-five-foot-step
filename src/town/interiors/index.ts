@@ -132,7 +132,7 @@ export function buildingMap(b: Inside, name = ''): GridMap {
     p.walls(); const many = p.rooms.filter((r) => r.role === 'guest').length > 1; let n = 0
     for (const r of p.rooms.slice(1)) { const at = r.squares.find(([x, y]) => p.free(x, y)) ?? r.squares[0]; p.notes.set(p.at(...at), r.role === 'guest' && many ? `${ROOM_NAMES.guest} ${++n}` : ROOM_NAMES[r.role]) }
   })
-  return canonical(turned(plans.map((p, i) => ({ p, name: floorName(b, i, top, p.rooms[1].role), i, sky: p.rooms[1].role === 'lookout' || b.kind === 'ruin' })), turns, hash(seed).toString(36), name || BUILDINGS[b.kind].name, spec.setting))
+  return canonical(turned(plans.map((p, i) => ({ p, name: floorName(b, i, top, p.rooms[1].role), i, sky: !i || p.rooms[1].role === 'lookout' })), turns, hash(seed).toString(36), name || BUILDINGS[b.kind].name, spec.setting))
 }
 /** Writes the floors down as a map, turned clockwise by quarter turns. */
 function turned(floors: { p: Plan; name: string; i: number; sky: boolean }[], turns: number, tag: string, name: string, settingId: string): GridMap {
@@ -147,7 +147,7 @@ function turned(floors: { p: Plan; name: string; i: number; sky: boolean }[], tu
       edges = edges.map((e) => e.side === 'n' ? { ...e, x: H - e.y, y: e.x, side: 'w' } : { ...e, x: H - e.y - 1, y: e.x, side: 'n' })
       objects = objects.map((o) => ({ o: o.o, x: H - o.y - o.h, y: o.x, w: o.h, h: o.w, rot: (o.rot + 90) % 360 })); [w, h] = [h, w]
     }
-    return { id: levelId(p), name: called, elevation: i, width: w, height: h, cells, edges: edges.map((e) => makeEdge(e.x, e.y, e.side, e.l.type, e.l.state, e.l.variant)), lighting: { ambient: null, fogColor: null, fogDensity: null, openSky: sky ? true : null },
+    return { id: levelId(p), name: called, elevation: i, width: w, height: h, cells, edges: edges.map((e) => makeEdge(e.x, e.y, e.side, e.l.type, e.l.state, e.l.variant)), lighting: { ambient: null, fogColor: null, fogDensity: null, openSky: sky },
       objects: objects.map(({ o, x, y, rot }) => { const [fw, fh] = CATALOG_BY_ID[o.typeId].footprint; return { id: ids.get(o)!, typeId: o.typeId, x, y, rotation: rot, w: fw, h: fh, props: { locked: o.locked, trapDC: null, label: o.label, linkedLevelId: o.to ? levelId(o.to.floor) : null, linkedObjectId: o.to ? ids.get(o.to)! : null } } }) }
   })
   return { schemaVersion: SCHEMA_VERSION, id: `map_${tag}`, name, settingId, gridFeetPerCell: 5, seed: null, levels }

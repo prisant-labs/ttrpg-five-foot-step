@@ -2,6 +2,7 @@
 // (vite.config.ts): nothing here is in the battle map editor's build. Files and links are the ones the battle map editor uses.
 import { createWebFiles } from "./web-files";
 import { webLinks } from "./web-links";
+import { createWebKeptMaps } from "./web-kept-maps";
 import { createWebKeptTowns, onLeaving, webLeftovers, webOpenTown, webTownPictures } from "./web-towns";
 import type { TownPlatform } from "./types";
 
@@ -13,6 +14,7 @@ export const townPlatform: TownPlatform = {
   openTown: webOpenTown,
   files: { open, save, ...webTownPictures },
   // The town page is at town/index.html, one folder below the battle map editor.
-  openBattleMap: (link) => webLinks.openExternal(new URL("../index.html#" + link, window.location.href).href),
+  openBattleMapEditor: () => webLinks.openExternal(new URL("../index.html", window.location.href).href),
+  battleMaps: createWebKeptMaps(),
   onLeaving,
 };

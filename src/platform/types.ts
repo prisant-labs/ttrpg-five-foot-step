@@ -247,8 +247,10 @@ export interface TownPlatform {
   /** Which town this tab has open, for a reload. Each tab has its own, and it is gone when the tab closes. The other tabs can see it as well (everywhere). */
   readonly openTown: OpenTown;
   readonly files: TownFiles;
-  /** Open the battle map editor in a new tab with a share link (the text after the "#"). Returns false when the browser refused the tab. */
-  openBattleMap(link: string): boolean;
+  /** Open the battle map editor in a new tab. Returns false when the browser refused the tab. */
+  openBattleMapEditor(): boolean;
+  /** The maps that the battle map editor keeps besides the open one (Platform.keptMaps, the same store). The town editor may look one up and add one, and no more. */
+  readonly battleMaps: Pick<KeptMaps, "get" | "put">;
   /** Call handler when this page may be about to close or be hidden, the last moment a text can be left behind. */
   onLeaving(handler: () => void): Unsubscribe;
 }

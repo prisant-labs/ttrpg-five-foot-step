@@ -1,24 +1,36 @@
-// The way from a building of the town to the battle map editor: the kind of building chooses a setting there, and the building's own id chooses the map.
-// The link is the one that "Copy link" makes in the battle map editor. It is written here in a few lines, because the editor's own maker of links
-// (Generators.encodeLink in src/core/generators.ts) would bring every map generator into this page. tests/town/battle-map.test.ts holds the two together.
+// The way from a building of the town to a battle map of that building. The maker of those maps (../interiors) comes with the first click, because it brings
+// the battle map editor's tables of floors and objects with it. The map goes to the maps that the battle map editor keeps, where nothing is replaced, and can
+// be saved as a file as well.
 import { townPlatform } from '../../platform/town'
-import { toast } from './dom'
-import type { Building, BuildingKind } from '../core'
+import { nameOf } from './app'
+import { button } from './card'
+import { $, closeModal, h, openModal, toast } from './dom'
+import { download, slug } from './save'
+import { handOver } from '../keep/battle-maps'
+import type { Handed } from '../keep/battle-maps'
+import type { Building } from '../core'
 
-interface Place { /** What opens, in the words of the building's card. */ what: string; setting: string; size: [width: number, height: number]; levels?: number }
-const STREET: Place = { what: 'a street with a few houses', setting: 'town', size: [22, 16] }, FARM: Place = { what: 'a farm with its land', setting: 'farmland', size: [26, 20] }
-/** The settings of the battle map editor that come nearest to each kind of building. The sizes are in squares of 5 feet. They were chosen by looking at the maps. */
-const PLACES: Record<BuildingKind, Place> = {
-  inn: { what: 'an inn', setting: 'tavern', size: [21, 14] }, tavern: { what: 'a tavern', setting: 'tavern', size: [18, 12] },
-  temple: { what: 'a temple', setting: 'temple', size: [24, 14] }, hall: { what: 'a great hall', setting: 'castle', size: [20, 14] },
-  tower: { what: 'a tower with three floors', setting: 'tower', size: [16, 16], levels: 3 }, ruin: { what: 'a ruin', setting: 'ruins', size: [18, 14] },
-  shop: { what: 'a small market', setting: 'village', size: [24, 18] }, cottage: FARM, barn: FARM, granary: FARM, mill: FARM, house: STREET, smithy: STREET, shed: STREET,
+let busy = false
+export async function makeBattleMap(b: Building): Promise<void> {
+  if (busy) return
+  busy = true
+  try {
+    const late = setTimeout(() => toast('Making the battle map…'), 400)
+    const made = await import('../interiors').then(({ buildingMap }) => buildingMap(b, nameOf(b.id))).catch(() => null).finally(() => clearTimeout(late))
+    if (!made) return toast('The battle map could not be made. Check your connection, load this page again and\u00a0try\u00a0again.')
+    const handed = await handOver(townPlatform.battleMaps, made, Date.now()).catch(() => null)
+    tell(made, handed)
+  } finally { busy = false }
 }
-export const mapFor = (b: Pick<Building, 'kind'>): Place => PLACES[b.kind]
-
-/** The text after the "#" of a share link. Most ids begin with the kind already (inn-2), and then it is not said twice. The same building gives the same text every time, wherever it stands and whatever it is called. */
-export function linkFor(b: Pick<Building, 'kind' | 'id'>): string {
-  const p = mapFor(b), seed = (b.id.startsWith(b.kind + '-') ? b.id : `${b.kind}-${b.id}`).replace(/[^\w-]/g, '_').slice(0, 64)
-  return `v=3&s=${p.setting}&seed=${seed}&w=${p.size[0]}&h=${p.size[1]}&l=${p.levels ?? 1}&d=normal&z=none`
+function tell(map: { name: string; levels: { name: string }[] }, handed: Handed | null): void {
+  const file = () => download({ suggestedName: slug(map.name) + '.battlemap.json', mime: 'application/json', data: JSON.stringify(map) })
+  const go = () => { if (townPlatform.openBattleMapEditor()) closeModal(); else toast('The browser did not open a new tab. Allow pop-ups for this page and try\u00a0again.') }
+  const floors = map.levels.length === 1 ? 'one floor' : `${map.levels.length} floors`
+  openModal('The battle map is ready',
+    h('p', { text: `“${map.name}” has ${floors}, and the party starts outside the front door.` }),
+    handed ? h('p', { id: 'battleWhere', text: 'It is with your maps in the battle map editor. Open the editor, click Earlier maps, and pick it by its\u00a0name.' })
+      : h('p', { id: 'battleWhere', class: 'warn', text: 'This browser cannot keep it for the battle map editor. Save it as a file, and choose Load a file in the\u00a0editor.' }),
+    !!handed?.changed && h('p', { id: 'battleChanged', text: 'You changed a battle map of this building before. That one is still there, as you left\u00a0it.' }),
+    h('div', { class: 'foot' }, button('Close', closeModal), button('Save as a file', () => void file(), { id: 'battleFile', class: handed ? '' : 'primary' }), button('Open the battle map editor', go, { id: 'battleGo', class: handed ? 'primary' : '' })))
+  $(handed ? 'battleGo' : 'battleFile').focus({ preventScroll: true })
 }
-export function openBattleMap(b: Pick<Building, 'kind' | 'id'>): void { if (!townPlatform.openBattleMap(linkFor(b))) toast('The browser did not open a new tab. Allow pop-ups for this page and try\u00a0again.') }
