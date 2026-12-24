@@ -457,7 +457,7 @@ At Normal, the Objects and Hazards options change nothing. That is why an old se
 
 Every generated map gets exactly one player start. Small maps that used to break a rule are repaired after generation **(new in v0.6.0)**. That repair changed some seeds, which the changelog lists under "Seeds changed".
 
-A generated map with two or more levels is also repaired when a party could not walk from the start to every level. A secret door counts as a way through. The repair removes ordinary furniture from the way, or adds a pair of stairs or ladders. A floor of solid rock gets a small chamber. A floor with no dry square can get one more, and so can a player start that is walled in. When the party would arrive with only a square or two to stand on, the repair also clears furniture from the way to more room. It never removes hazards, markers, creatures, loot or set pieces. A map that already worked is not touched. A few very small or crowded maps cannot be repaired this way, and the party still cannot reach every level.
+A generated map with two or more levels is also repaired when a party could not walk from the start to every level. A secret door counts as a way through. The repair removes ordinary furniture from the way, or adds a pair of stairs or ladders. A floor of solid rock gets a small chamber. A floor with no dry square can get one more, also when a ladder took its only one, and so can a player start that is walled in. When the party would arrive with only a square or two to stand on, the repair also clears furniture from the way to more room. It never removes hazards, markers, creatures, loot or set pieces. A map that already worked is not touched. A few very small or crowded maps cannot be repaired this way, and the party still cannot reach every level.
 
 ### Sample maps
 
@@ -494,6 +494,8 @@ Walk picks its starting square in this order of preference:
 3. The level's player start.
 4. The last square clicked.
 5. The first free floor square.
+
+Some of these squares can hold an object that blocks movement, such as a table. Walk then puts you on the nearest open square of the same room, or of the nearest other room if that one is full.
 
 ### Keys and mouse
 
@@ -596,7 +598,7 @@ You can press L, O, P or Tab once the view has begun to load, and Esc at any tim
 
 **Photo** saves a miniature PNG of the current level, sharp across the middle with softer foreground and background. Open the map from the editor and choose Stacked. The handout uses the editor’s Player copy with creatures off. Secret doors look like walls. An enclosed room behind a secret door still shows from above, with its floor, furniture and lights, as it does in the editor's Player copy. If the browser has too little room for a photo, use Export with the Player copy. The filename contains only the level number, for example `handout-birdseye-level-1.png`.
 
-A photo never shows an older map. Once you change the map in the editor, or open another one, Photo saves nothing and says that the map has changed. Press **Refresh** in the editor, or **New tab** again for a view in its own tab. This matters when a door has become secret since the view opened. Any change counts, also one that you undo.
+A photo never shows an older map. Once you change the map in the editor, or open another one, Photo saves nothing and says that the map has changed. An edit in another editor tab stops the photo too. Press **Refresh** in the editor, or **New tab** again for a view in its own tab. This matters when a door has become secret since the view opened. Any change counts, also one that you undo.
 
 The bar along the bottom also holds **Refresh** and **New tab**. Bird's-eye shows the map as it was at the last Refresh, so edits made since do not appear until you refresh. New tab opens the same view in its own browser tab.
 
@@ -610,7 +612,7 @@ If the browser cannot download, the editor shows the map as text to copy.
 
 ### Autosave
 
-The editor writes the map to the browser's storage a moment after each edit, and about every two seconds while you keep working. It also saves at once when you close the page or go to another tab, with a name or a note that you are still typing. A field you have emptied counts when you leave it, so until then the old text is kept. In Firefox and Safari, a click on another object does not count as leaving an emptied field, or a level's width or height: the old value stays. It does not restore that copy by itself. You bring it back with "Continue" in the Pick a setting dialog. Continue opens the newest version this browser has.
+The editor writes the map to the browser's storage right after the first edit you make after a short pause (on a very large map, about a second later). While you keep working, it does so about every two seconds, and a moment after the last edit. It also saves at once when you close the page or go to another tab, with a name or a note that you are still typing. Firefox may give a closing tab no time for that. When you made several edits in a row, the last second or two of them can then be missing. To be sure, wait about two seconds before you close the tab, or press Ctrl+S. A field you have emptied counts when you leave it, so until then the old text is kept. In Firefox and Safari, a click on another object does not count as leaving an emptied field, or a level's width or height: the old value stays. It does not restore that copy by itself. You bring it back with "Continue" in the Pick a setting dialog. Continue opens the newest version this browser has.
 
 A map that was just created or opened is not autosaved until you edit it.
 
@@ -631,7 +633,7 @@ Choose File, "Home…". Home fills the window. "Earlier maps…" in the Pick a s
 - **Two tabs.** Each tab's map is kept. If you change the same map in two tabs, you get both versions. If you changed it only in the other tab, this tab still shows its own version, and Home here calls it the open one. That version is kept too, as a map of its own, when you open another map here. Home then lists both.
 - **When storage is full or blocked,** a banner says so. A map that could not be stored says "Only until you close this page" or "Only in the autosave". Open it and save it to a file. The browser then has room for one map only, the first one you worked on, so a second map is lost when you close the page. Home may also show one older version of a map beside the newest one, because the editor keeps both when it cannot tell which is newer.
 - **One map in two tabs, and storage that is completely full or blocked.** The version in one of the tabs can be lost. After you close both tabs and open the editor again, Continue opens the newer version, and your next edit replaces the older one. If the editor says that this browser's storage is full, save the map to a file from each tab before you close it.
-- **When the browser is slow,** Home says "Looking for your maps…" until it has the list. A card you clicked says "Keeping your map first…" or "Opening…" while it waits. Esc or Close calls it off.
+- **When the browser is slow,** Home says "Looking for your maps…" until it has the list. After a moment it says that the browser is slow to answer and what you can do. The maps still appear when the answer comes. A card you clicked says "Keeping your map first…" or "Opening…" while it waits. Esc or Close calls it off.
 
 The maps stay in this browser, on this computer. Clearing the browser's data deletes them. To keep a map for good, save it to a file.
 
@@ -669,7 +671,7 @@ A line beside the Export PNG button says which copy the picture is: the DM copy,
 
 ### The Player copy
 
-A Player copy hides secret doors. It draws one as plain wall, or leaves it out on the outer edge of a floor that has no walls drawn there. A wall drawn there would be the only one, and would show where the door is. The same holds for a secret door in empty space.
+A Player copy hides secret doors. It draws one as plain wall, or leaves it out on the outer edge of a floor that has no walls drawn there. A wall drawn there would be the only one, and would show where the door is. The same holds for a secret door in empty space. Doors and windows count as drawn walls when they go all round the floor, so the secret door then stays a wall. One on each side of it, with nothing drawn past them, is not enough.
 
 One kind of secret door still shows: a door between two pieces of floor with no wall drawn at either end. Leaving it out would open the way, so the Player copy draws it as a lone wall. The line beside the button then says so. Draw walls beside the door to hide it.
 

@@ -1,7 +1,7 @@
 import { SETTING_BY_ID, migrate } from "../core/model";
 import { Generators } from "../core/generators";
 import { Render2D } from "./render2d";
-import { Keeper, changedWords } from "./earlier-maps";
+import { Keeper, PATIENCE_MS, changedWords } from "./earlier-maps";
 import type { GridMap, Level, SampleMap } from "../core/types";
 
 /* ======================================================================
@@ -119,7 +119,14 @@ function openHome(kit: HomeKit, styleId: string, o: HomeOptions = {}): void {
   void drawNext();
 
   let opening = false;
+  // A store that never answers would leave "Looking for your maps…" up for good. The answer is still waited for, and a late one takes over the line.
+  const slow = setTimeout(() => {
+    if (!grid.isConnected) return; // closed or drawn again: this line is not on the page
+    about.textContent = tie("This browser is slow to answer, so no maps are listed yet: wait a little, or save your work to a file and reload the page.");
+    about.classList.add("warn");
+  }, PATIENCE_MS);
   void Keeper.list().then((maps) => {
+    clearTimeout(slow);
     if (!grid.isConnected) return;
     tell(maps.length > 0, true);
     count.textContent = maps.length ? maps.length + (maps.length === 1 ? " map" : " maps") : "";

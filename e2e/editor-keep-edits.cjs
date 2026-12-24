@@ -22,6 +22,16 @@ function watchSlot(key) {
   Storage.prototype.setItem = function (k, v) { const r = set.call(this, k, v); if (k === key) window.__saves.push({ at: performance.now(), doc: v }); return r; };
 }
 
+// Runs in the page before the editor's code. Once window.__writes is set, only that many writes happen, to localStorage and to the kept maps, and every later
+// one does nothing. That is what a page leaves behind when the browser stops it after a write.
+function stopWrites() {
+  window.__writes = null;
+  const goes = (what) => { const w = window.__writes; if (!w) return true; if (w.left < 1) { w.stopped = true; return false; } w.left--; w.done.push(what); return true; };
+  const set = Storage.prototype.setItem, saves = new WeakMap(); // one save of a map is one transaction, and the browser keeps all of it or nothing
+  Storage.prototype.setItem = function (k, v) { if (goes(k.endsWith('.kept.v1') ? 'note' : k.endsWith('.autosave.v1') ? 'text' : k)) set.call(this, k, v); };
+  for (const name of ['put', 'delete']) { const real = IDBObjectStore.prototype[name]; IDBObjectStore.prototype[name] = function (...a) { const tx = this.transaction; if (!saves.has(tx)) saves.set(tx, goes('store')); return saves.get(tx) ? real.apply(this, a) : undefined; }; }
+}
+
 (async () => {
   const browser = await E2E.launch();
   const errors = [], open = [];
@@ -126,19 +136,48 @@ function watchSlot(key) {
       report('1. The last edit is saved a moment after the work stops', (await slot(page)) === (await now(page)) && await recorded(page) && (await stored(page)).length === 1, await brief(page));
     });
 
-    /** Closes the tab and opens a new one. On a busy CI computer, a Firefox tab opened in the same instant twice did not see all that the closing tab had just written (1b: the text without its note, 8: neither),
-        and the editor cannot save any earlier. Half a second is quicker than a person, so an edit that is missing after it was not saved by the editor. */
-    const reopen = async (ctx, page) => { await page.close(); if (E2E.name === 'firefox') await new Promise((r) => setTimeout(r, 500)); return tab(ctx); };
+    add('1a. The first edit after a pause', async () => {
+      const page = await tab(await context());
+      await create(page, 'Rested'); await place(page, 1); await recorded(page);
+      await ev(page, () => { for (const e of ['pointerdown', 'pointerup', 'input']) document.addEventListener(e, () => { window['__' + e] = performance.now(); }, true); });
+      /** After a pause: do something, and tell how long after that event the first save came. */
+      const saved = async (event, act) => { await pause(1200); await ev(page, () => { window.__saves.length = 0; }); await act(); await until(() => ev(page, () => window.__saves.length)); return ev(page, (e) => Math.round(window.__saves[0].at - window['__' + e]), event); };
+      const placed = await saved('pointerdown', () => place(page, 1, 0, 14));
+      report('1a. An object that is placed is saved at once', placed < 600 && (await slot(page)) === (await now(page)), placed);
+      const p = await at(page, 4, 14), q = await at(page, 7, 15);
+      const dragged = await saved('pointerup', async () => { await ev(page, () => { Gridwalk.Editor.setTool('select'); Gridwalk.UI.focusMap(); }); await page.mouse.move(p[0], p[1]); await page.mouse.down(); await page.mouse.move(q[0], q[1], { steps: 5 }); await page.mouse.up(); });
+      report('1a. A creature that is dragged is saved as the drag ends', dragged < 600 && (await slot(page)) === (await now(page)), dragged);
+      await pause(1200);
+      const t = await ev(page, async () => {
+        const s = window.__saves, wait = (ms) => new Promise((ok) => setTimeout(ok, ms)), t0 = performance.now(); s.length = 0;
+        Gridwalk.Editor.undo(); const inside = s.length; while (!s.length) await wait(5);
+        const t1 = performance.now(); Gridwalk.Editor.redo(); while (s.length < 2) await wait(5);
+        const t2 = performance.now(); let n = 0; await wait(1200); s.length = 0; const t3 = performance.now();
+        for (; n < 40; n++) { if (n % 2) Gridwalk.Editor.redo(); else Gridwalk.Editor.undo(); await wait(30); }
+        return { inside, first: Math.round(t1 - t0), second: Math.round(t2 - t1), held: s.length, took: Math.round(performance.now() - t3) };
+      });
+      report('1a. An Undo is saved at once, but not inside the event', t.inside === 0 && t.first < 600, t);
+      report('1a. The next step waits for a pause, and a held key saves once and then about every two seconds', t.second > 800 && t.held <= 1 + Math.floor(t.took / 1900), t);
+      await ev(page, () => { const o = Gridwalk.Editor.level().objects.filter((x) => x.typeId === 'goblin').at(-1); Gridwalk.Editor.select({ kind: 'object', ids: [o.id] }); });
+      await page.click('#prop-label'); await page.keyboard.press('Control+a'); await page.keyboard.type('Zor'); await hide(page);
+      const typed = await saved('input', () => page.keyboard.type('b'));
+      report('1a. A name that a save took in the middle of typing waits as before at the next letter', typed > 800 && /"Zorb"/.test(await slot(page)), typed);
+      await pause(1200);
+      const opened = await ev(page, async () => { const E = Gridwalk.Editor, s = window.__saves; E.setMap(structuredClone(E.state.map)); s.length = 0; const t0 = performance.now(); E.addLevel(); while (!s.length && performance.now() - t0 < 6000) await new Promise((ok) => setTimeout(ok, 5)); return Math.round(performance.now() - t0); });
+      report('1a. An edit right after a map is opened waits as before, because the kept maps may still be looking for that map', opened > 800 && opened < 6000, opened);
+    });
+
+    /** Closes the tab and opens a new one at once. Firefox may stop the script of a closing tab at any function call, and on a busy computer it does. An edit that is missing in the new tab was never
+        written: in more than 500 runs on two busy processor cores, storage held the same in the first moment after the close as a second later. So there is nothing to wait for (8c has the stops one by one). */
+    const reopen = async (ctx, page) => { await page.close(); return tab(ctx); };
     for (const how of ['closed', 'reloaded', 'left for another page']) add('1b. The page is ' + how + ' right after an edit', async () => {
       const ctx = await context(); let page = await tab(ctx);
       await create(page, 'Quick'); await recorded(page);
       await place(page, 3); const text = await now(page);
-      // Firefox can show the next tab the closing page's text without its note. The editor then keeps both versions, and Continue below still has to open the newer one. Seen once in six CI runs, before reopen() waited.
-      const bothKept = how === 'closed' && E2E.name === 'firefox';
       report('1b. The edit was not saved yet when the page was ' + how, (await slot(page)) !== text);
       if (how === 'closed') { page = await reopen(ctx, page); } else if (how === 'reloaded') await E2E.reloadEditor(page);
       else { await page.goto('about:blank'); await E2E.openEditor(page); }
-      report('1b. The next start files it under the same map: ' + how, await until(async () => { const s = await stored(page); return (s.length === 1 || (bothKept && s.length === 2)) && s.some((m) => m.doc === text); }, 3000), await brief(page));
+      report('1b. The next start files it under the same map: ' + how, await until(async () => { const s = await stored(page); return s.length === 1 && s[0].doc === text; }, 3000), await brief(page));
       if (!(await page.locator('#modalRoot .picker-pair button:has-text("Continue")').count())) { report('1b. Continue brings it back: ' + how, false, 'no Continue'); return; }
       await goOn(page);
       report('1b. Continue brings it back: ' + how, (await now(page)) === text && (await goblins(page)) >= 3, await goblins(page));
@@ -328,7 +367,8 @@ function watchSlot(key) {
     });
 
     /** The autosave holds the text on screen, the store has it, and the note says so. */
-    const settled = (page) => until(async () => { const doc = await now(page); return (await slot(page)) === doc && (await stored(page)).some((m) => m.doc === doc) && /"kept":true/.test(await ev(page, (k) => localStorage.getItem(k), NOTE)); }, 15000);
+    const isSettled = async (page) => { const doc = await now(page); return (await slot(page)) === doc && (await stored(page)).some((m) => m.doc === doc) && /"kept":true/.test(await ev(page, (k) => localStorage.getItem(k), NOTE)); };
+    const settled = (page) => until(() => isSettled(page), 15000);
     const things = (page) => ev(page, () => Gridwalk.Editor.level().objects.length);
     /** A saved map, all of it deleted, and that saved too. Gives the text and the number of objects from before. */
     async function emptied(page) {
@@ -354,6 +394,26 @@ function watchSlot(key) {
       if (how === 'closed') { page = await reopen(ctx, page); } else if (how === 'reloaded') await E2E.reloadEditor(page);
       else { await page.goto('about:blank'); await E2E.openEditor(page); }
       await back(page, '8.', how, text);
+    });
+
+    // Firefox stops the script of a tab that closes, at any point. Here each point has its turn: no luck, and no closing tab to race with.
+    add('8c. Undo, and the browser stops the closing page after any of its writes', async () => {
+      const ALL = ['note', 'text', 'note', 'store', 'note'];
+      const runs = await Promise.all([...ALL, 'and one that is not stopped'].map(async (_, k) => {
+        const ctx = await context(); await ctx.addInitScript(stopWrites);
+        let page = await tab(ctx); await create(page, 'Stopped'); await place(page, 1); await ev(page, () => Gridwalk.IO.flushAutosave());
+        const ready = await settled(page), was = await now(page);
+        // One task, so that no timer of the editor comes in between.
+        const text = await ev(page, (k) => { window.__writes = { left: k, done: [], stopped: false }; Gridwalk.Editor.undo(); window.dispatchEvent(new Event('pagehide')); return Gridwalk.IO.toJSON(Gridwalk.Editor.state.map); }, k);
+        await until(async () => (await ev(page, () => window.__writes.stopped)) || isSettled(page), 5000);
+        const { done, stopped } = await ev(page, () => window.__writes);
+        await page.close(); page = await tab(ctx);
+        const left = await slot(page); await goOn(page);
+        const opens = await now(page), one = await until(async () => (await docsOf(page)) === JSON.stringify([left]), 3000), list = await home(page), saved = done.includes('text');
+        return { done, stopped, saved, ok: ready && text !== was && left === (saved ? text : was) && opens === left && one && list.length === 1 && list[0].on, detail: [ready, left === was, left === text, opens === left, await brief(page), list.length] };
+      }));
+      runs.forEach((r, k) => report('8c. ' + (k < ALL.length ? 'Stopped after ' + k + ' writes' : 'Not stopped') + ': one map, as it was ' + (r.saved ? 'on screen' : 'before the Undo'), r.ok && r.stopped === k < ALL.length, [r.done, ...r.detail]));
+      report('8c. The note says what the autosave gets before it gets it', runs.every((r, k) => String(r.done) === String(ALL.slice(0, k))), runs.map((r) => r.done));
     });
 
     for (const how of ['refuses', 'does not answer']) add('8b. Undo while the store ' + how, async () => {
