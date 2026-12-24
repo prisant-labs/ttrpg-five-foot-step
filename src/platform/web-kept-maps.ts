@@ -8,11 +8,11 @@
 //   QuotaExceededError).
 // Two object stores: "info" holds what the list shows and "docs" holds the map texts, so listing a hundred maps does not read a hundred maps.
 import { copyId, keptPut, newestFirst } from "./kept-rule";
-import type { KeptMap, KeptMapInfo, KeptMaps, KeptPutResult } from "./types";
+import type { KeptMap, KeptMapInfo, KeptMaps, KeptPutResult, TownBattleMaps } from "./types";
 
 const NAME = "gridwalk-kept-maps";
 
-export function createWebKeptMaps(name = NAME): KeptMaps {
+export function createWebKeptMaps(name = NAME): KeptMaps & TownBattleMaps {
   let opening: Promise<IDBDatabase> | null = null;
   function open(): Promise<IDBDatabase> {
     if (opening) return opening;
@@ -69,6 +69,10 @@ export function createWebKeptMaps(name = NAME): KeptMaps {
       const go = !!was && (expectRev === undefined || was.rev === expectRev);
       if (go) { info.delete(id); docs.delete(id); }
       done(go);
+    })),
+    renew: (id, at) => run<boolean>("readwrite", (info, docs, ask, done) => ask(info.get(id) as IDBRequest<KeptMapInfo | undefined>, (was) => {
+      if (was?.untouched) info.put({ ...was, changedAt: Math.max(was.changedAt, at) });
+      done(!!was?.untouched);
     })),
   };
 }

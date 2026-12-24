@@ -18,6 +18,7 @@ import type { Area, Box, Piece, Plan, Room, Side } from './plan'
 
 /** Squares of ground round the house: in front, where the way past the door is, and on the other sides. */
 export const FRONT = 4, AROUND = 2
+export { mapName } from './name'
 export type Inside = Pick<Building, 'kind' | 'id' | 'length' | 'depth' | 'storeys' | 'door'> & Partial<Pick<Building, 'angle' | 'roof'>>
 const squares = (feet: number) => clamp(Math.round(feet / 5), 2, 48)
 /** Quarter turns clockwise that bring the front from the bottom of the map to where the town has it. */

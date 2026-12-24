@@ -100,6 +100,13 @@ export interface KeptMaps {
   remove(id: string, expectRev?: number): Promise<boolean>;
 }
 
+/** What the town editor may do with the kept battle maps: look, add, and put one that nobody has edited back at the top. It cannot delete one. */
+export interface TownBattleMaps extends Pick<KeptMaps, "get" | "put"> {
+  /** Somebody asked for this map again: it counts as made at `at`, so it is not the next one to go. Only for a map that is still untouched, and nothing
+   *  else about it changes, its revision included. Looking and writing is one step. Resolves false when the map is gone or somebody has edited it. */
+  renew(id: string, at: number): Promise<boolean>;
+}
+
 /* ---------------------------------------------------------------- files: Open, Save, PNG export, drag and drop */
 
 /**
@@ -250,7 +257,7 @@ export interface TownPlatform {
   /** Open the battle map editor in a new tab. Returns false when the browser refused the tab. */
   openBattleMapEditor(): boolean;
   /** The maps that the battle map editor keeps besides the open one (Platform.keptMaps, the same store). The town editor may look one up and add one, and no more. */
-  readonly battleMaps: Pick<KeptMaps, "get" | "put">;
+  readonly battleMaps: TownBattleMaps;
   /** Call handler when this page may be about to close or be hidden, the last moment a text can be left behind. */
   onLeaving(handler: () => void): Unsubscribe;
 }
