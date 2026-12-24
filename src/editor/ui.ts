@@ -1251,7 +1251,8 @@ const UI: UISelf = (() => {
     if (ignored && (type === "pointerdown" || ev.detail)) { ev.preventDefault(); ev.stopImmediatePropagation(); } // detail 0: a click by the keyboard
   }, true);
   const guardTwice = () => { swappedAt = performance.now(); };
-  /** On opening, only the windows where a stray press loses work: in the others a second click at once is meant. */
+  /** On opening, only the windows where a stray press loses work: in the others a second click at once is meant. A window opened from another window is
+      guarded too, whatever it is, because the first one closes (closeModal). */
   const guardOpened = () => { if ($("modalRoot").querySelector(".home, .loses")) guardTwice(); };
   /** Whether the dialog that is on screen now still is, for an action that has to wait: leaving the dialog calls it off. Undefined with no dialog. */
   function whileOpen() { const box = $("modalRoot").firstElementChild; return box ? () => box.isConnected : undefined; }
