@@ -400,6 +400,65 @@ const SPRITES: Record<string, TexFn> = {
     orb(c, 40, 40, 13.5, "#251c19"); orb(c, 43, 43, 8, "#0d0908");
     c.beginPath(); c.arc(40, 40, 14, 0.9 * Math.PI, 1.55 * Math.PI); c.strokeStyle = KIT.ramp(K.clay)[0]; c.lineWidth = 2; c.stroke(); kGround(c);
   },
+  burial_niches(c) {
+    kBox(c, 0, 0, 64, 64, K.stone);
+    [[4, 8], [34, 8], [4, 27], [34, 27], [4, 46], [34, 46]].forEach(([x, y], i) => {
+      c.fillStyle = "#17151a"; c.fillRect(x, y, 26, 14);
+      if (i === 3) return;
+      kPg(c, K.cloth, [x + 7, y + 7, x + 13, y + 5, x + 24, y + 9, x + 24, y + 14, x + 7, y + 14], 2); kOrb(c, x + 5, y + 10, 3.6, "#ddd5bf"); ln(c, "#a8936a", 1, [x + 12, y + 6, x + 12, y + 14]); ln(c, "#a8936a", 1, [x + 17, y + 7, x + 17, y + 14]);
+    });
+    kBox(c, 0, 0, 64, 5, K.stoneD); kGround(c);
+  },
+  ossuary_wall(c) {
+    kBox(c, 0, 0, 64, 64, K.stone); c.fillStyle = "#2a221c"; c.fillRect(3, 6, 58, 51);
+    c.save(); c.scale(0.75, 1);
+    for (const y of [11, 34]) for (let i = 0; i < 11; i++) kOrb(c, 9.5 + i * 6.7, y, 3.4, "#cbbf9f");
+    for (const y of [22, 46]) for (let i = 0; i < 5; i++) {
+      const x = 12.5 + i * 15.1; kBox(c, x - 3.5, y + 4, 7, 5, "#cbbf9f"); kOrb(c, x, y, 7, "#ddd5bf");
+      for (const s of [-1, 1]) orb(c, x + s * 2.8, y + 1, 1.9, "#241c18");
+    }
+    c.restore(); kBox(c, 0, 0, 64, 5, K.stoneD); kBox(c, 0, 57, 64, 7, K.stoneD); kGround(c);
+  },
+  open_sarcophagus(c) {
+    c.save(); c.translate(T / 2, 0); c.scale(0.54, 1);
+    kBox(c, -54, 18, 108, 4, K.stoneD); c.fillStyle = "#17141a"; c.fillRect(-52, 22, 104, 6);
+    kOrb(c, -28, 19, 8, "#ddd5bf"); for (const s of [-1, 1]) orb(c, -28 + s * 3.2, 20, 2, "#241c18");
+    kBox(c, -52, 32, 104, 32, K.stone); kBox(c, -42, 40, 84, 16, K.stoneD); kBox(c, -56, 27, 112, 6, K.stone);
+    ln(c, "#ddd5bf", 3, [-13, 21, -8, 27]); for (const [x, y] of [[-12, 34], [-8, 37], [-4, 36], [0, 32]]) ln(c, "#ddd5bf", 2, [x / 2 - 4, 26, x, 30, x, y]);
+    kPg(c, K.sand, [4, 14, 14, 7, 59, 52, 59, 64, 47, 64], 0); ln(c, "#8f8878", 2, [16, 16, 50, 56]);
+    c.restore(); kGround(c);
+  },
+  bier(c) {
+    c.save(); c.translate(T / 2, 0); c.scale(0.49, 1);
+    for (const x of [-42, 42]) { ln(c, K.woodD, 5, [x - 12, 64, x + 10, 34]); ln(c, K.wood, 5, [x + 12, 64, x - 10, 34]); }
+    kBox(c, -64, 33, 128, 5, K.wood);
+    kPg(c, "#7a3d62", [-50, 28, 50, 28, 52, 50, -52, 50]); kBox(c, -52, 47, 104, 3, K.gold);
+    kPg(c, K.cloth, [-34, 29, -30, 17, -14, 12, 12, 15, 34, 19, 44, 16, 49, 20, 49, 29], 2); kOrb(c, -38, 20, 10, K.cloth);
+    for (const [x, y] of [[-14, 12], [8, 15], [28, 18]]) kBox(c, x, y, 4, 29 - y, K.gold);
+    c.restore(); kGround(c);
+  },
+  censer(c) {
+    c.lineCap = "round";
+    for (const [w, a] of [[8, 0.2], [4, 0.45]]) { c.strokeStyle = "rgba(228,230,236," + a + ")"; c.lineWidth = w; c.beginPath(); c.moveTo(45, 34); c.bezierCurveTo(64, 26, 44, 16, 57, 5); c.stroke(); }
+    c.lineCap = "butt"; kCyl(c, 8, 8, 5, 54, K.iron); kBox(c, 2, 60, 18, 4, K.iron);
+    c.strokeStyle = K.ironL; c.lineWidth = 4; c.beginPath(); c.moveTo(10.5, 10); c.quadraticCurveTo(12, 1, 26, 3); c.quadraticCurveTo(38, 4, 40, 11); c.stroke();
+    for (const x of [30, 40, 50]) ln(c, K.gold, 1.5, [40, 11, x, 38]);
+    kPg(c, K.gold, [36, 52, 44, 52, 48, 59, 32, 59]); kOrb(c, 40, 43, 12, K.gold); kBox(c, 27, 42, 26, 4, "#a97a16");
+    for (const x of [34, 40, 46]) orb(c, x, 37, 1.8, "#ff8a2a"); kGround(c);
+  },
+  sealed_slab(c) {
+    kBox(c, 0, 0, 64, 64, K.stone); kBox(c, 0, 0, 64, 9, K.stoneD); kBox(c, 9, 10, 46, 54, "#b4b3ad");
+    ln(c, "#85857f", 2, [15, 16, 49, 16, 49, 60, 15, 60, 15, 16]);
+    for (const s of [-1, 1]) { ln(c, "#25282e", 5, [32 - s * 28, 12, 32 + s * 28, 62]); ln(c, K.ironL, 2, [32 - s * 28, 12, 32 + s * 28, 62]); for (let i = 0; i < 12; i++) { const u = (i + 0.5) / 12; orb(c, 32 - s * 28 + s * 56 * u, 12 + 50 * u, 1.6, "#25282e"); } }
+    c.save(); c.translate(32, 37); c.scale(1.2, 0.93); kOrb(c, 0, 0, 10, "#c8323a", 0); ln(c, "#7d1820", 2.5, [0, -6, 0, 7]); ln(c, "#7d1820", 2.5, [-5, -2, 5, -2]); c.restore(); kGround(c);
+  },
+  grave_goods(c) {
+    c.save(); c.translate(T / 2, 0); c.scale(0.49, 1);
+    kPg(c, K.ironL, [0, 12, 5, 8, 62, 58, 57, 62], 2); ln(c, K.gold, 5, [-2, 26, 20, 8]); ln(c, K.woodD, 5, [-6, 4, 6, 14]);
+    kOrb(c, -30, 42, 22, K.clay, 3); kCyl(c, -40, 10, 20, 14, K.clay); kBox(c, -45, 5, 30, 6, "#7a4020"); ln(c, "#7a4020", 3, [-51, 40, -40, 45, -30, 40, -20, 45, -9, 40]);
+    kPg(c, K.gold, [2, 40, 50, 40, 42, 58, 34, 64, 18, 64, 10, 58], 2); for (const x of [14, 26, 38]) kOrb(c, x, 39, 6, "#ffe07a");
+    c.restore(); kGround(c);
+  },
   // ---- end #46
 };
 /* Creatures (#37): the body shape's drawing from Render2D.kit.FIGS, drawn on the 64-unit grid T like every sprite, so it is correct at 64 and 128 px.

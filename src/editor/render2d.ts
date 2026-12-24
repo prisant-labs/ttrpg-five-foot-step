@@ -992,6 +992,58 @@ const Render2D: Render2DSelf = (() => {
       }
       c.restore();
     },
+    burial_niches(c, w, h) { // four openings in a wall, three of them filled
+      kBlock(c, 0.04, 0.07, w - 0.08, h - 0.14, MAT.stone, 0.03);
+      for (const [x, y, full] of [[0.13, 0.15, 1], [1.05, 0.15, 1], [0.13, 0.53, 0], [1.05, 0.53, 1]]) {
+        rect(c, x, y, 0.82, 0.31, "#1f1c20", INK, 0.05);
+        if (!full) continue;
+        thin(c, 0.7, () => { kPoly(c, [x + 0.25, y + 0.07, x + 0.45, y + 0.05, x + 0.75, y + 0.11, x + 0.75, y + 0.22, x + 0.45, y + 0.27, x + 0.25, y + 0.25], MAT.cloth, 2); kDisc(c, x + 0.16, y + 0.16, 0.1, MAT.bone); line(c, [x + 0.48, y + 0.06, x + 0.48, y + 0.26], "#a8936a"); });
+      }
+    },
+    ossuary_wall(c, w, h) { // skulls over a course of long bones, seen end on
+      kBlock(c, 0.04, 0.08, w - 0.08, h - 0.16, MAT.stone, 0.03);
+      rect(c, 0.11, 0.15, w - 0.22, h - 0.3, "#3a2f27", INK);
+      thin(c, 0.7, () => {
+        for (let i = 0; i < 8; i++) kDisc(c, 0.21 + i * 0.226, 0.74, 0.085, MAT.bone);
+        for (let i = 0; i < 5; i++) { const x = 0.29 + i * 0.355; kDisc(c, x, 0.39, 0.175, MAT.bone); for (const s of [-1, 1]) circ(c, x + s * 0.07, 0.42, 0.047, "#241c18"); }
+      });
+    },
+    open_sarcophagus(c, w, h) {
+      kBlock(c, 0.1, 0.05, w - 0.2, h - 0.1, MAT.stone); rect(c, 0.21, 0.16, w - 0.42, h - 0.32, "#1c191d", INK, 0.05);
+      thin(c, 0.7, () => { kDisc(c, 0.45, 0.38, 0.16, MAT.bone); for (const s of [-1, 1]) circ(c, 0.45 + s * 0.065, 0.41, 0.045, "#241c18"); });
+      const lw = c.lineWidth; c.lineWidth = 0.055; line(c, [0.45, 0.54, 0.43, 1.1], MAT.bone[1]); for (const y of [0.65, 0.78]) line(c, [0.29, y, 0.6, y], MAT.bone[1]); c.lineWidth = lw;
+      const turn = (p: number[]) => p.map((v, i) => i % 2 ? 1.38 + p[i - 1] * 0.47 + v * 0.883 : 0.54 + v * 0.883 - p[i + 1] * 0.47); // the lid, pushed round and half off
+      kPoly(c, turn([-0.28, -0.5, 0.28, -0.5, 0.28, 0.5, -0.28, 0.5]), MAT.sand, 2 | 8);
+      thin(c, 0.7, () => { line(c, turn([0, -0.36, 0, 0.36]), MAT.sand[2]); line(c, turn([-0.15, -0.18, 0.15, -0.18]), MAT.sand[2]); });
+    },
+    bier(c, w, h) { // a shrouded body on a pall, with the carrying poles showing at both ends
+      for (const x of [0.2, w - 0.2]) kBar(c, x, 0.06, x, h - 0.06, 0.075, MAT.wood);
+      kBlock(c, 0.12, 0.25, w - 0.24, h - 0.5, [0, "#7a3d62"], 0.03);
+      kPoly(c, [0.36, 0.5, 0.64, 0.5, 0.74, 0.74, 0.67, 1.2, 0.6, 1.6, 0.4, 1.6, 0.33, 1.2, 0.26, 0.74], MAT.cloth, 2 | 8);
+      kDisc(c, 0.5, 0.47, 0.145, MAT.cloth, 1);
+      thin(c, 0.6, () => { for (const [y, r] of [[0.84, 0.23], [1.12, 0.19], [1.4, 0.15]]) kBlock(c, 0.5 - r, y, r * 2, 0.07, MAT.gold, 0, 16); });
+    },
+    censer(c) { // a gold bowl on three chains, smoking
+      const smoke = (p: number[], k: string, wd: number) => { c.beginPath(); c.moveTo(p[0], p[1]); c.bezierCurveTo(p[2], p[3], p[4], p[5], p[6], p[7]); c.strokeStyle = k; c.lineWidth = wd; c.stroke(); };
+      const lw = c.lineWidth; c.lineCap = "round";
+      for (const [p, wd] of [[[0.66, 0.5, 1.02, 0.42, 0.62, 0.24, 0.92, 0.08], 0.11], [[0.7, 0.36, 0.72, 0.26, 0.6, 0.2, 0.7, 0.06], 0.06]] as [number[], number][]) { if (SKETCH || PRINT) smoke(p, INK, wd + lw); smoke(p, col("#eceef2"), wd); }
+      for (const x of [0.22, 0.68]) kBar(c, 0.45, 0.13, x, 0.6, 0.03, MAT.gold);
+      kPoly(c, [0.37, 0.82, 0.53, 0.82, 0.64, 0.95, 0.26, 0.95], MAT.gold);
+      kDisc(c, 0.45, 0.65, 0.25, MAT.gold); thin(c, 0.7, () => kBlock(c, 0.2, 0.66, 0.5, 0.075, [0, "#a97a16"], 0.02, 16));
+      c.lineWidth = 0.045; for (const x of [0.33, 0.45, 0.57]) line(c, [x, 0.5, x, 0.59], "#5a2a08"); c.lineWidth = lw;
+      kDisc(c, 0.45, 0.12, 0.075, MAT.gold);
+    },
+    sealed_slab(c) { // a stone door in its frame, chained across and closed with red wax
+      kBlock(c, 0.03, 0.06, 0.94, 0.88, [0, "#5d616c"], 0.03); kPoly(c, [0.15, 0.93, 0.15, 0.3, 0.3, 0.16, 0.7, 0.16, 0.85, 0.3, 0.85, 0.93], [0, "#b4b3ad"]);
+      for (const s of [-1, 1]) kBar(c, 0.5 - 0.4 * s, 0.26, 0.5 + 0.4 * s, 0.86, 0.07, MAT.iron);
+      kDisc(c, 0.5, 0.55, 0.19, [0, "#c8323a"], 8); { const lw = c.lineWidth; c.lineWidth = 0.05; line(c, [0.5, 0.46, 0.5, 0.65], "#7d1820"); line(c, [0.42, 0.52, 0.58, 0.52], "#7d1820"); c.lineWidth = lw; }
+    },
+    grave_goods(c) { // a clay jar, a gold bowl and a blade
+      kBar(c, 0.5, 0.17, 0.92, 0.38, 0.075, MAT.metal); kBar(c, 0.65, 0.12, 0.56, 0.31, 0.06, MAT.gold);
+      kDisc(c, 0.7, 0.7, 0.22, MAT.gold, 0); kDisc(c, 0.7, 0.7, 0.14, [0, "#c08a1c"], 1 | 4);
+      kDisc(c, 0.31, 0.64, 0.23, MAT.clay); kBlock(c, 0.22, 0.31, 0.18, 0.16, MAT.clay, 0.02); kBlock(c, 0.17, 0.26, 0.28, 0.08, MAT.clay, 0.02);
+      if (DETAIL) thin(c, 0.8, () => line(c, [0.1, 0.62, 0.2, 0.67, 0.31, 0.62, 0.42, 0.67, 0.52, 0.62], MAT.clay[2]));
+    },
     // ---- end #46
   };
 
@@ -1841,7 +1893,7 @@ const Render2D: Render2DSelf = (() => {
   // #96 lane C (nine new settings)
   ["dragon_eggs", "great_skull", "portrait", "dust_sheet", "grand_stair", "tall_clock", "harpsichord", "candelabra", "beached_hull", "contraband", "figurehead", "wind_bent_tree", "floating_rock", "mooring_post", "giant_table", "giant_chair", "giant_bed", "giant_tankard", "giant_hearth", "moonbloom", "wisp_light", "living_arch", "briar_throne", "plank_cot", "bucket", "key_rack", "stocks", "great_lamp", "signal_bell", "lobster_pots", "telescope", "coral", "kelp", "giant_clam", "fallen_column"].forEach((id) => KIT_ICONS.add(id));
   // #46 lane B (objects for existing settings)
-  ["sluice_wheel", "pump_cylinder", "outfall_pipe"].forEach((id) => KIT_ICONS.add(id));
+  ["sluice_wheel", "pump_cylinder", "outfall_pipe", "burial_niches", "ossuary_wall", "open_sarcophagus", "bier", "censer", "sealed_slab", "grave_goods"].forEach((id) => KIT_ICONS.add(id));
   let kitCache = new Map<string, KitEntry>(), kitPx = 0, kitPass = 0, kitKeep = 0, kitSig = "", kitFull = -1, kitBuilt = 0, kitOff = false, kitDirect = false, kitSharp = false, kitProbe = false, kitEdge = 0;
   const KIT_PAD = 0.2; // cells of margin (and 2 more pixels) around the object's box in its copy. Measured for every kit icon, style, quarter turn and Parchment pen setting at 5 to 320 px a cell, at its own size and at 3x3: none draws more than 0.05 cell plus 2 pixels past its box (17 px at 320 px a cell; up to 18 px a cell, at most 2 px)
   const KIT_CAP = 12e6, KIT_MAX = 600, KIT_BIG = 160000; // pixels of copies kept (at most about 48 MB), looks kept, and the largest copy (so at least 75 of the largest fit). Measured with 88 kit objects (before the reeds, ladder and stairs_up left the set, which can only lower it), a 2880 x 1800 screen at 256 device px a cell over the forest sample in Parchment holds 8.4 million pixels of looks; at 128 px a cell and below, under 4 million
