@@ -10,7 +10,7 @@ import { effSize } from "./worldstate.js";
 
 /* A marker is small and stands on the floor, so from the usual overview the wall in front of it often hides it. Such a marker gets a pin: a coloured head above the wall tops, on a thin stem that
    goes down to the marker. A marker in plain view normally gets none, so a pin means "look behind this". The test is a rough one: it takes every tall prop but the THIN ones for a block, so beside a pillar, a tree or some
-   stairs a pin can stand over a marker of which more than half still shows.
+   stairs a pin can stand over a marker of which more than half still shows, and a prop one square off on the diagonal can hide most of a marker that gets none.
    Secrets: loadMap adds the pins to the DM's world, and buildLevel does not know them. The player photo (photo.ts) builds its own world with buildLevel alone, so a photo can never hold a pin, not even for the
    npc and objective markers that a Player copy keeps. Walking, the lift and the fly-through show none either (pinFrame's "off").
    Cost: two draw calls while any pin shows and none otherwise, and the sight test runs only when the camera has moved. */

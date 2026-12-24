@@ -261,6 +261,14 @@ let failed = 0; const check = (name, ok) => { console.log((ok ? 'PASS ' : 'FAIL 
         return { over: over / 900, top }; });
       check('a chandelier over a table shows from above what it hangs by (' + JSON.stringify(hang) + ')', hang.over > 0.08 && Math.abs(hang.top - 1.8) < 0.01);
     }
+    { // the pin test (#179): a pillar in front of a marker raises a pin, a lamp post and a ladder do not. Each prop stands one square toward the camera from its marker
+      fs.writeFileSync(path.join(root, 'test', 'out', 'pin-props.json'), JSON.stringify(mk([ob('byLamp', 'npc', 7, 1), ob('q1', 'street_lamp', 8, 1), ob('byLadder', 'treasure', 11, 1), ob('q2', 'ladder', 12, 1), ob('byPillar', 'npc', 15, 1), ob('q3', 'pillar', 16, 1)], [], 24)));
+      await page.setInputFiles('#file', path.join(root, 'test', 'out', 'pin-props.json')); await page.waitForFunction(() => Spike.world.map.levels[0].objects.some((o) => o.id === 'byLamp'));
+      const shown = await page.evaluate(async () => { const out = []; Object.assign(Spike.state, { yaw: 0, pitch: 0.75, dist: 20 });
+        for (const o of Spike.world.levels[0].L.objects.filter((q) => q.id.startsWith('by'))) { Spike.state.target.set(o.x + 0.5, 0, o.y + 0.5); await new Promise((r) => { let i = 0; const f = () => (++i >= 3 ? r() : requestAnimationFrame(f)); requestAnimationFrame(f); }); if (Spike.pins()[0].shown.includes(o.id)) out.push(o.id); }
+        return out; });
+      check('a marker behind a pillar has a pin, and one behind a lamp post or a ladder has none (' + shown.join() + ')', shown.join() === 'byPillar');
+    }
     await doorMap('door', 'curtain', 'open'); await page.evaluate(() => Spike.fx.setReduced(true)); await page.waitForTimeout(300);
     const drawn = await page.evaluate(() => { const d = [...Spike.world.levels[0].doors.values()][0]; return { width: d.pivot.scale.x, turn: d.pivot.rotation.y }; }), past = await px(4, 1);
     check('an open curtain is drawn to one side, does not swing and lets the light through (' + JSON.stringify(drawn) + ', ' + past + ')', Math.abs(drawn.width - 0.22) < 1e-6 && drawn.turn === 0 && past > 0);
