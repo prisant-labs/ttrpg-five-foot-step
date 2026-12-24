@@ -888,6 +888,20 @@ function watchSlot(key) {
       report('27. After the button is let go the keys work again', (await state(page)) === '280 floor [] undo 3 redo 0', await state(page));
     });
 
+    add('28. A new level and the selected square', async () => {
+      const page = await dragTab();
+      await bare(page); const chosenSquare = () => ev(page, () => JSON.stringify(Gridwalk.Editor.state.selection));
+      await page.click('#rail-levels'); await pressAt(page, 6, 6); const picked = await chosenSquare();
+      await page.click('#btnAddLevel'); const added = await chosenSquare();
+      report('28. Add level leaves no square selected on the new level', /"cell"/.test(picked) && added === 'null', [picked, added]);
+      await pressAt(page, 6, 6); await page.click('#btnUndo'); const undone = await chosenSquare(); await page.click('#btnRedo');
+      report('28. Undo and Redo of it change level with nothing selected', undone === 'null' && (await chosenSquare()) === 'null', [undone, await chosenSquare()]);
+      await page.click('#btnUndo'); await pressAt(page, 6, 6);
+      await page.click('#lvRows .lv.on', { button: 'right' }); await page.click('#levelMenu .mi[data-act="dup"]'); const copied = await chosenSquare(), copy = await state(page);
+      await ev(page, () => Gridwalk.UI.focusMap()); await page.keyboard.press('Delete');
+      report('28. Duplicate level too: Delete right after it takes nothing off the copy', copied === 'null' && (await state(page)) === copy, [copied, copy, await state(page)]);
+    });
+
     const only = process.env.KEEP_ONLY ? new RegExp(process.env.KEEP_ONLY) : null;
     for (const c of checks.filter((x) => !only || only.test(x.name))) {
       try { await c.fn(); } catch (e) { report(c.name, false, 'threw: ' + String((e && e.message) || e).split('\n').slice(0, 3).join(' ')); }

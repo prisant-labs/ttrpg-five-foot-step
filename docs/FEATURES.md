@@ -373,6 +373,8 @@ A map holds one or more levels. Each level has its own size, floor, walls and ob
 | Overhead | Setting default, Open sky or Ceiling. It decides whether first person draws a ceiling. |
 | Fill empty cells | Fills every empty square with the setting's default floor. |
 
+Add level and Duplicate open the new level with nothing selected.
+
 ### Connectors
 
 A connector is an object that leads to another level. The connectors are stairs up, stairs down, spiral stairs, ladder, rope, trapdoor, hatch and portal.

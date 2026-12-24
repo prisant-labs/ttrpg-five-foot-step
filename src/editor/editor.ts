@@ -486,13 +486,13 @@ const Editor: EditorSelf = (() => {
     const L = level(), lowest = Math.min(...state.map.levels.map((l) => l.elevation));
     const n = makeLevel({ name: "Level " + (state.map.levels.length + 1), elevation: lowest - 10, width: L.width, height: L.height });
     History.exec(state.map, { t: "level", id: n.id, idx: state.map.levels.length, a: null, b: n });
-    state.levelId = n.id; changed(); Bus.emit("map"); // while walking, syncWalk keeps the current level on the walker's instead
+    state.levelId = n.id; state.selection = null; changed(); Bus.emit("map"); // a square picked before would stay picked on the new level. While walking, syncWalk keeps the current level on the walker's instead
     return n.name;
   }
   function duplicateLevel() {
     const L = level(), copy = freshLevelCopy(L, L.name + " copy");
     History.exec(state.map, { t: "level", id: copy.id, idx: state.levelIndex + 1, a: null, b: copy });
-    state.levelId = copy.id; changed(); Bus.emit("map");
+    state.levelId = copy.id; state.selection = null; changed(); Bus.emit("map"); // as in addLevel: Delete would erase the picked square from the copy
     return copy.name;
   }
   function deleteLevel() {
