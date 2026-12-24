@@ -141,7 +141,7 @@ const check = (name, ok, detail) => {
       const kept = await f.evaluate(() => window.__kept.join()).catch(() => 'the page is gone');
       check('Backspace there is held back from the browser', kept === 'Backspace:true' && (await views()) === 1, kept);
       const inPicture = await held();
-      check('a held Ctrl+S there saves, and no more often than on the map', inPicture >= 1 && inPicture <= onMap, { inPicture, onMap });
+      check('a held Ctrl+S there saves once, which is no more often than on the map', inPicture === 1 && onMap >= 1, { inPicture, onMap });
       const at = () => f.evaluate(() => { const i = window.Spike.info(); return i.x.toFixed(2) + ',' + i.z.toFixed(2); });
       await f.evaluate(() => window.Spike.setMode('walk')); await page.waitForTimeout(300);
       await f.evaluate(() => { const s = window.Spike.state, p = s.P; for (let a = 0; a < 6.3; a += Math.PI / 2) if (window.Spike.canStand(p.x + Math.sin(a), p.z - Math.cos(a))) { p.a = a + Math.PI; break; } }); // open floor behind the walker
@@ -155,7 +155,7 @@ const check = (name, ok, detail) => {
 
     // The same keys while the 3D code is still on its way, with the keyboard already in the frame.
     let arrive; const gate = new Promise((r) => { arrive = r; });
-    await ctx.route('**/assets/birdseye-*.js', async (route) => { await gate; await route.continue(); });
+    await ctx.route('**/assets/birdseye-*.js', async (route) => { await gate; await route.continue().catch(() => {}); }); // the browser may be closing by then
     await page.click('#btnView3d'); await page.waitForFunction(() => document.activeElement && document.activeElement.tagName === 'IFRAME');
     check('while the 3D code loads, Ctrl+S in the frame saves the map', !!(await asks('download', 'Control+s')));
     const early = await asks('filechooser', 'Control+o');

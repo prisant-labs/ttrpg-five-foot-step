@@ -2223,8 +2223,11 @@ const UI: UISelf = (() => {
     document.addEventListener("input", noteTyping, true); document.addEventListener("change", noteTyping, true);
     window.addEventListener("pointerdown", pressDropped, true); document.addEventListener("pointerup", pressDropped);
     window.addEventListener("keydown", onKeyDown); window.addEventListener("keyup", onKeyUp); window.addEventListener("paste", onPaste);
-    // A copy or cut that the editor leaves to the browser, as in a field, makes the system clipboard newer than the objects.
-    for (const type of ["copy", "cut"]) window.addEventListener(type, () => { copyRefused = false; });
+    // A copy or cut that the editor leaves to the browser, as in a field, makes the system clipboard newer than the objects. With nothing selected it copies nothing.
+    for (const type of ["copy", "cut"]) window.addEventListener(type, () => {
+      const a = document.activeElement as HTMLInputElement | null; // a field keeps its selection to itself in Firefox
+      if (String(window.getSelection()) || (a && a.selectionStart !== a.selectionEnd)) copyRefused = false;
+    });
     // Blur also covers a click into the Bird's-eye frame, which the page's own pointerdown listener never sees.
     window.addEventListener("blur", () => { const st = S(); st.spaceDown = false; st.altDown = false; closeMenu(); });
     // A click on a button leaves focus there (so Tab and Shift+Tab move on from it, issue 75); single-key shortcuts still work, and Space pans (see mouseBtn).
