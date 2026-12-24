@@ -737,7 +737,9 @@ function watchSlot(key) {
       let text = await now(page);
       for (let week = 1; week <= 2; week++) {
         await E2E.reloadEditor(page); await page.keyboard.press('Escape'); await closed(page);
-        await openFile(page, text); await place(page, 1, 0, 14 + week);
+        await openFile(page, text);
+        await page.waitForFunction(() => Gridwalk.IO.openMapFate() === 'kept'); // the store said which map this file is, about 0.1 s in WebKit. A script that edits and saves sooner gets a map of its own
+        await place(page, 1, 0, 14 + week);
         const file = await download(page, () => page.keyboard.press('Control+s')); await recorded(page);
         counts.push((await stored(page)).length); text = file.text;
       }
