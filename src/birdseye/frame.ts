@@ -7,7 +7,7 @@ import { EYE } from "./data.js";
 import { camera, canvas, renderer, sceneCalls } from "./renderer.js";
 import { setDepthScale } from "./geometry.js";
 import { FX } from "./materials.js";
-import { updateFX } from "./effects.js";
+import { stepBakes, updateFX } from "./effects.js";
 import { releaseOutgoing } from "./build.js";
 import { inkDraw } from "./ink.js";
 import { standFrame } from "./standees.js";
@@ -65,7 +65,7 @@ export function frame(now?: Loose) {
   pinFrame(lifting || flight);
   fitNear();
   if (state.mode !== "walk") aimSun();
-  updateLights(now / 1000); updateFX(now / 1000); hud(now);
+  updateLights(now / 1000); updateFX(now / 1000); stepBakes(); hud(now);
   inkDraw(); releaseOutgoing();
   unsettle(now); if (lifting && lifting.t === null) lifting.t = 0; // the lift's clock starts after its first frame is drawn (hidden), so the shader compile there costs it nothing
   if (frames % 12 === 0) { const lv = S.world.levels[state.level], i = renderer.info.render; $("info").textContent = S.world.map.name + "\n" + lv.L.name + " (" + (lv.L.elevation >= 0 ? "+" : "") + lv.L.elevation + " ft)" + (readings ? "  ·  " + Math.round(fps) + " fps  ·  " + sceneCalls() + " draws  ·  " + Math.round(i.triangles / 1000) + "k tris" : ""); }

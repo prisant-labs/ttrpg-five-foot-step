@@ -91,6 +91,7 @@ function preparePhoto() {
   const cover = $("photoCover");
   cover.style.transition = "none"; cover.style.background = FX.reduced ? "#0d1114" : "white"; cover.style.opacity = "1"; coverPending = true;
   dmWorld = S.world; swapRoot(photoWorld);
+  if (FX.light) S.world.levels[state.level].bake?.finish();
   for (const [i, lv] of S.world.levels.entries()) lv.group.visible = i === state.level;
   if (S.failCapture) { S.failCapture = false; throw new Error("Photo capture interrupted"); }
 }

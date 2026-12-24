@@ -213,8 +213,8 @@ let failed = 0; const check = (name, ok) => { console.log((ok ? 'PASS ' : 'FAIL 
     check('walking, the floors carry no light map, so the six pooled lights are the only torchlight', (await lit(page))[0] === false);
     await page.evaluate(() => Spike.setMode('over')); await page.waitForTimeout(400); check('back in the overview the light returns', (await lit(page))[0] === true);
     check('the help line names L', /L light/.test(await page.textContent('#help')));
-    const hash = () => page.evaluate(() => Spike.world.levels[0].bake.cv.toDataURL().length + ':' + Spike.world.levels[0].bake.cv.toDataURL().slice(-80));
-    const h1 = await hash(); await page.waitForTimeout(1000); check('the baked canvas is the same after a second of frames, so it is static', h1 === await hash());
+    const hash = () => page.evaluate(() => Spike.photo.bake(0));
+    const h1 = await hash(); await page.waitForTimeout(1000); check('the baked light is the same after a second of frames, so it is static', h1 === await hash());
     await page.evaluate(() => Spike.fx.setReduced(true)); await page.waitForTimeout(300); check('and under Reduce motion', h1 === await hash());
     check('the viewer\'s LIGHTS table equals the catalog\'s light fields', await page.evaluate((cat) => { const T = Spike.fx.table(); return cat.every((c) => T[c.typeId] && T[c.typeId][0] === c.radius && T[c.typeId][1] === parseInt(c.color.slice(1), 16)) && Object.keys(T).length === cat.length; }, M.CATALOG.filter((c) => c.light).map((c) => ({ typeId: c.typeId, radius: c.light.radius, color: c.light.color }))));
     await page.context().close();
@@ -227,7 +227,7 @@ let failed = 0; const check = (name, ok) => { console.log((ok ? 'PASS ' : 'FAIL 
     fs.writeFileSync(path.join(root, 'test', 'out', 'baked.json'), JSON.stringify(mk([ob('t1', 'torch', 1, 1), ob('lv', 'lava', 10, 1)], [{ x: 4, y: 1, side: 'w', type: 'door', state: 'closed', variant: 'wood' }], 12)));
     fs.writeFileSync(path.join(root, 'test', 'out', 'unlit.json'), JSON.stringify(mk([], [], 12)));
     page = await open('/?embed=1'); await page.setInputFiles('#file', path.join(root, 'test', 'out', 'baked.json')); await page.waitForTimeout(1500);
-    const px = (cx, cy) => page.evaluate(([x, y]) => { const b = Spike.world.levels[0].bake, d = b.cv.getContext('2d').getImageData(x * 8 + 4, y * 8 + 4, 1, 1).data; return d[0] + d[1] + d[2]; }, [cx, cy]);
+    const px = (cx, cy) => page.evaluate(([x, y]) => { const b = Spike.world.levels[0].bake, d = b.tex.image.data, i = ((y * 8 + 4) * b.w + x * 8 + 4) * 4; return d[i] + d[i + 1] + d[i + 2]; }, [cx, cy]);
     const behind = await px(4, 1), near = await px(2, 1); check('a closed door stops the pool (beyond the door ' + behind + ', beside the torch ' + near + ')', near > 40 && behind === 0);
     check('the texels under a lava object are black', (await px(10, 1)) === 0 && (await px(9, 1)) > 0);
     await page.evaluate(() => { const P = Spike.state.P; Spike.setMode('walk'); P.x = 4.55; P.z = 1.5; P.a = Math.PI; Spike.interact(); }); await page.waitForTimeout(300);
