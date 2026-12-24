@@ -48,7 +48,7 @@ type CreatureEntry = CatalogEntry & { creature: CreatureLook };
 type EdgeAt = Pick<Edge, "x" | "y" | "side">;
 // What an object is drawn from: a placed object, or the ghost the Object tool shows (no id or props).
 type ObjectBox = Pick<MapObject, "typeId" | "x" | "y" | "w" | "h" | "rotation"> & Partial<Pick<MapObject, "props">>;
-interface LabelBox { id?: string; x: number; y: number; w: number; h: number }
+interface LabelBox { x: number; y: number; w: number; h: number }
 // What the level cache last drew: the whole level (with the order its floor types were filled in), or only the view.
 type CacheInfo = { mode: "level"; base: string; z: number; order: string } | { mode: "view"; key: string; base: string; z: number };
 interface Clip { x: number; y: number; w: number; h: number; pad?: number }
@@ -2448,29 +2448,39 @@ const Render2D: Render2DSelf = (() => {
       c.lineWidth = 1.5 * dpr; c.strokeStyle = sig; c.stroke();
       c.fillStyle = sk ? pal.ink : "#fff8e6"; c.fillText(text, bx + tw / 2, by + th / 2 + dpr * 0.5);
     }
-    // labels: try below, above, right, left; take the first spot that covers no other label or object
+    // labels: try the spots in the order of cands and take the first with nothing in it. When none is free, take the one that harms least: a name must not lie on another creature, because it would then name the wrong one.
     if (z >= 16 * dpr) {
-      const fs = clamp(z * 0.26, 10 * dpr, 15 * dpr), pad = 3 * dpr, placed = [];
+      const fs = clamp(z * 0.26, 10 * dpr, 15 * dpr), pad = 3 * dpr, th = fs + pad * 1.4, g = 2 * dpr, placed: LabelBox[] = [];
       c.font = (sk ? "italic 600 " : "600 ") + fs + "px " + (sk ? "'Iowan Old Style', Palatino, Georgia, serif" : "system-ui, -apple-system, 'Segoe UI', sans-serif");
       c.textAlign = "center"; c.textBaseline = "middle";
-      const boxes = level.objects.map((o) => { const [ew, eh] = effSize(o); return { id: o.id, x: ox + o.x * z, y: oy + o.y * z, w: ew * z, h: eh * z }; });
-      const hits = (b: LabelBox, list: LabelBox[], skip?: string) => { let n = 0; for (const q of list) if ((skip === undefined || q.id !== skip) && b.x < q.x + q.w && b.x + b.w > q.x && b.y < q.y + q.h && b.y + b.h > q.y) n++; return n; };
+      // Every label is placed, also one off the screen, and in pixels from the level's corner. So a label keeps its place while the map is panned.
+      const boxes = level.objects.map((o) => { const [ew, eh] = effSize(o), e = CATALOG_BY_ID[o.typeId]; return { o, x: o.x * z, y: o.y * z, w: ew * z, h: eh * z, cr: !!(e && e.creature) }; });
+      const meet = (b: LabelBox, q: LabelBox) => b.x < q.x + q.w && b.x + b.w > q.x && b.y < q.y + q.h && b.y + b.h > q.y;
       const air = sk || PRINT ? fs * 0.3 : 0; // Parchment and Print draw a label with no box behind it, so two labels side by side need a clear space between them
-      const bx = (scene.bandX || 0) * z, by = (scene.bandY || 0) * z, area = scene.whole ? { x0: ox - bx, y0: oy - by, x1: ox + level.width * z + bx, y1: oy + level.height * z + by } : null;
-      const labelled = level.objects.filter((o) => o.props && o.props.label).sort((a, b) => a.y - b.y || a.x - b.x);
-      const file = scene.wholeTokens ? { x0: 0, y0: 0, x1: W, y1: H } : null; // a picture file: a label on an outer square stays inside it
-      for (const o of labelled) {
-        const inFile = file && onOuterSquares(level, o) ? file : null, within = area || inFile;
-        const me = boxes.find((b) => b.id === o.id)!, tw = c.measureText(o.props.label).width + pad * 2, th = fs + pad * 1.4, g = 2 * dpr;
-        if (!scene.whole && (me.x + me.w < 0 || me.y + me.h < 0 || me.x > W || me.y > H)) continue;
-        const cands = [{ x: me.x + me.w / 2 - tw / 2, y: me.y + me.h + g }, { x: me.x + me.w / 2 - tw / 2, y: me.y - th - g }, { x: me.x + me.w + g, y: me.y + me.h / 2 - th / 2 }, { x: me.x - tw - g, y: me.y + me.h / 2 - th / 2 }];
-        if (within) for (const cd of cands.slice(0, 2)) cd.x = clamp(cd.x, within.x0, Math.max(within.x0, within.x1 - tw)); // above or below, a label slides along the edge
-        if (within) for (const cd of cands.slice(2)) cd.y = clamp(cd.y, within.y0, Math.max(within.y0, within.y1 - th));
-        const cut = (b: LabelBox) => !!within && (b.x < within.x0 || b.y < within.y0 || b.x + b.w > within.x1 || b.y + b.h > within.y1);
+      const bx = (scene.bandX || 0) * z, by = (scene.bandY || 0) * z, area = scene.whole ? { x0: -bx, y0: -by, x1: level.width * z + bx, y1: level.height * z + by } : null;
+      const labelled = boxes.filter((q) => q.o.props && q.o.props.label).sort((a, b) => a.o.y - b.o.y || a.o.x - b.o.x);
+      const file = scene.wholeTokens ? { x0: -ox, y0: -oy, x1: W - ox, y1: H - oy } : null; // a picture file: a label on an outer square stays inside it
+      for (const me of labelled) {
+        const o = me.o, inFile = file && onOuterSquares(level, o) ? file : null, within = area || inFile;
+        const tw = c.measureText(o.props.label).width + pad * 2, mx = me.x + me.w / 2 - tw / 2, my = me.y + me.h / 2 - th / 2, up = me.y - th - g, dn = me.y + me.h + g;
+        // below, above, one line further below and above, right, left, and last on the creature or object itself
+        const cands = [{ x: mx, y: dn }, { x: mx, y: up }, { x: mx, y: dn + th + g }, { x: mx, y: up - th - g }, { x: me.x + me.w + g, y: my }, { x: me.x - tw - g, y: my }, { x: mx, y: me.y + me.h - th }, { x: mx, y: me.y }];
+        if (within) for (const cd of cands) if (cd.x === mx) cd.x = clamp(cd.x, within.x0, Math.max(within.x0, within.x1 - tw)); else cd.y = clamp(cd.y, within.y0, Math.max(within.y0, within.y1 - th)); // a label slides along the edge
+        const reach = { x: me.x - tw - g - air, y: me.y - 2 * (th + g), w: me.w + 2 * (tw + g + air), h: me.h + 4 * (th + g) }, things = boxes.filter((q) => q !== me && meet(reach, q)), names = placed.filter((q) => meet(reach, q));
         let best: LabelBox = null!, bestScore = 1e9;
-        for (const cd of cands) { const b = { x: cd.x, y: cd.y, w: tw, h: th }, score = hits({ x: b.x - air, y: b.y, w: b.w + air * 2, h: b.h }, placed) * 10 + hits(b, boxes, o.id) + (cut(b) ? (inFile ? 1000 : 5) : 0); if (score < bestScore) { best = b; bestScore = score; } if (!score) break; }
-        if (inFile) best = { x: clamp(best.x, 0, Math.max(0, W - tw)), y: clamp(best.y, 0, Math.max(0, H - th)), w: tw, h: th }; // for a level so small that no spot fits
+        cands.forEach((cd, i) => {
+          if (!bestScore) return;
+          const b = { x: cd.x, y: cd.y, w: tw, h: th }, wide = { x: b.x - air, y: b.y, w: b.w + air * 2, h: b.h }, px = b.x + tw / 2, py = b.y + th / 2;
+          let score = i > 5 ? 3 : 0; // on the creature itself the name hides part of it
+          for (const q of names) if (meet(wide, q)) score += 10;
+          for (const q of things) if (meet(b, q)) score += !q.cr ? 1 : px > q.x && px < q.x + q.w && py > q.y && py < q.y + q.h ? 100 : 10;
+          if (within && (b.x < within.x0 || b.y < within.y0 || b.x + b.w > within.x1 || b.y + b.h > within.y1)) score += 1000;
+          if (score < bestScore) { best = b; bestScore = score; }
+        });
+        if (inFile) best = { x: clamp(best.x, inFile.x0, Math.max(inFile.x0, inFile.x1 - tw)), y: clamp(best.y, inFile.y0, Math.max(inFile.y0, inFile.y1 - th)), w: tw, h: th }; // for a level so small that no spot fits
         placed.push(best);
+        if (!scene.whole && (ox + me.x + me.w < 0 || oy + me.y + me.h < 0 || ox + me.x > W || oy + me.y > H)) continue;
+        best = { ...best, x: ox + best.x, y: oy + best.y };
         if (PRINT) { c.lineWidth = 4 * dpr; c.lineJoin = "round"; c.strokeStyle = "#ffffff"; c.strokeText(o.props.label, best.x + tw / 2, best.y + th / 2 + dpr * 0.5); c.fillStyle = "#0a0a0a"; }
         else if (sk) { c.lineWidth = 3 * dpr; c.lineJoin = "round"; c.strokeStyle = rgba(pal.paper, 0.85); c.strokeText(o.props.label, best.x + tw / 2, best.y + th / 2); c.fillStyle = pal.ink; }
         else { c.fillStyle = "rgba(10,13,16,.78)"; roundPath(c, best.x, best.y, tw, th, 4 * dpr); c.fill(); c.fillStyle = "#fff8e6"; }
