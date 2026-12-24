@@ -54,7 +54,6 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ### Fixed
 
-- If the drawing of one object on the map ever fails, the map no longer goes blank. That object shows as the "unknown" square with a question mark, and you can still select it and delete it. The rest of the map is drawn as usual, also in Print, TV mode and exported pictures. No drawing is known to fail today (#347).
 - The names of creatures that stand close together no longer run into each other when there is room for them. A name goes below its creature, above it, or one line further away. Before, long names two squares apart, such as "Hobgoblin 1" and "Hobgoblin 2", ran into each other in every map style. In a tight block of creatures, a name with no free spot is now written across its own creature instead of a neighbour. In such a block the names can still overlap each other, most of all when you are zoomed out. A few names on the sample maps moved because of this (#177).
 - In Walk at High detail, many walls and floors in the distance sparkle less as you move. In our measurements a far stone floor changed about a third less. Some walls, such as sewer brick and cave rock, changed hardly at all. So did timber walls when Walk draws a sharp picture. The change is largest when Walk draws a coarser picture, and small when it draws a very sharp one. Normal detail looks exactly as before (#180).
 - In Walk at High detail, the crack in the plaster of a timber wall no longer repeats on every square (#180).
@@ -118,6 +117,7 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ### For developers
 
+- An object whose drawing throws no longer blanks the 2D map: it shows as the "unknown" square, the rest of the map is drawn, and the error is logged once for each kind. No drawing is known to throw today. The in-app self-check still does not draw ordinary objects (`src/editor/render2d.ts`, `e2e/editor-drawing-guard.cjs`, #347).
 - The publish workflow builds the editor from the latest GitHub release instead of `main`, and adds `/labs/` from the `labs` branch: earlier versions, prototypes and work in progress, each with browser storage of its own.
 - In Bird's-eye, `buildLevel` and its helpers mark the geometries and materials that they make for one level with `levelOwn()`, and `releaseLevels()` lets go of those alone (`src/birdseye/release.ts`). A new geometry or material made for each level needs the mark, or it stays in graphics memory; a shared one must not have it. The player photo uses the same function (#184).
 - The light map of a level keeps its pixel array and no canvas. `lightGrid()` and `castLight()` are in `src/birdseye/light.ts`, and a level with more than 4,000 light sources is painted 4,000 a frame by `stepBakes()`. The photo finishes the light first (#184).
