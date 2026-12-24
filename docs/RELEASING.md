@@ -142,11 +142,11 @@ flowchart TB
    ```
 
 7. **Publish the site.**
-   - Check that `git describe --tags --exact-match origin/main` prints `vX.Y.Z`. If it prints anything else, something merged after the tag: see "If a step fails".
+   - Check that `git describe --tags --exact-match origin/main` prints `vX.Y.Z`. If it prints anything else, something merged after the tag, and it will not be on the site: see "If a step fails".
    - Run `gh workflow run pages.yml --ref main`.
    - Follow the run with `gh run list --workflow pages.yml -L 1`, then `gh run watch <run id>`, and confirm that it succeeded.
 
-The GitHub Pages environment accepts deploys from `main` only, so the workflow cannot run from the tag itself. Publishing right after the tag, before anything else merges, makes the live site match the release.
+The GitHub Pages environment accepts deploys from `main` only, so the workflow cannot run from the tag itself. The workflow finds the latest GitHub release and builds the editor from its tag, so step 6 has to come first.
 
 ## What a finished release looks like
 
@@ -163,11 +163,13 @@ The GitHub Pages environment accepts deploys from `main` only, so the workflow c
 | The tag was pushed to the wrong commit | If no GitHub release exists yet, delete the tag on GitHub and locally, with the owner's yes, then tag again. If a release already exists, leave the tag and cut a patch release instead. |
 | `gh release create` | The tag is unaffected. Fix the cause and run the command again. An empty notes file means the `## [X.Y.Z]` heading does not match the command exactly. |
 | The Publish site run | The site stays on its previous version, because the deploy is the last step of the run. Read the failure with `gh run view <run id> --log-failed`, fix it, and run step 7 again while `main` is still at the tag. |
-| Something merged after the tag, before step 7 | Do not publish `main`, because it no longer matches the release. Cut a patch release that includes the new merge, and publish that. |
+| Something merged after the tag, before step 7 | Publish as usual. The workflow builds the editor from the release tag, so the new merge stays off the site until the next release. |
 
 ## When the site is republished
 
-The public site should show a released version, so that "the live site runs vX.Y.Z" is always a true sentence. Republish only from a commit that carries a release tag.
+The public site should show a released version, so that "the live site runs vX.Y.Z" is always a true sentence. The publish workflow builds the editor from the latest GitHub release, whatever `main` holds.
+
+The Labs pages at `/labs/` are the exception to "released versions only". They hold earlier versions, prototypes and unreleased work, come from the `labs` branch, and may be republished between releases with the owner's yes. The README of that branch says how to add an entry, such as a new release.
 
 A fix that cannot wait gets a patch release. A patch release takes the same seven steps and only a few minutes.
 
