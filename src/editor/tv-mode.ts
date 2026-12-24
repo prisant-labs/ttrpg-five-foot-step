@@ -104,7 +104,7 @@ function openTvMode(kit: TvModeKit): void {
   const levels = kit.map.levels, counts = levels.map(loneSecrets), lone = counts.reduce((a, b) => a + b, 0);
   if (!lone) { showTv(kit); return; }
   const where = levels.length > 1 ? " Look on: " + levels.filter((_, i) => counts[i]).map((L) => L.name).join(", ") + "." : "";
-  kit.confirmBox("Players would see a secret\u00a0door", "TV mode shows the Player copy, but " + loneText(lone) + where.replace(/ (\S+)$/, "\u00a0$1"), "Open anyway", () => showTv(kit), true);
+  kit.confirmBox("Players would see " + (lone === 1 ? "a secret\u00a0door" : lone + " secret\u00a0doors"), "TV mode shows the Player copy, but " + loneText(lone) + where.replace(/ (\S+)$/, "\u00a0$1"), "Open anyway", () => showTv(kit), true);
 }
 function showTv(kit: TvModeKit): void {
   const { h, map } = kit;
