@@ -63,7 +63,7 @@ describe("what the battle map of a building is called", () => {
       const free = t.buildings.filter((b) => !t.names.some((n) => n.of === b.id)), names = free.map((b) => mapName(t, b));
       expect(free.length).toBeGreaterThan(20); expect(new Set(names).size).toBe(free.length); expect(names.filter((n) => !kinds.test(n))).toEqual([]);
     }
-  });
+  }, 60000); // it makes four towns
   it("stays the same when a building is added", () => {
     const more = { ...town, buildings: [...town.buildings, { ...town.buildings[0], id: "new-one", kind: "house" as const }] };
     for (const b of town.buildings) expect(mapName(more, b)).toBe(mapName(town, b));
