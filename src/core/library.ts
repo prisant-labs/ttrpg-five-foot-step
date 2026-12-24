@@ -108,6 +108,9 @@ const Library: LibraryApi = (() => {
     // ---- end #96
     // ---- #46 objects for existing settings: append above the end marker
     P("pump_house", "Sluice pump house", "Dungeon", 7, 6, "F 0 0 6 5 brick; F 2 0 3 5 water; F 2 3 3 3 brick; W 0 0 6 5; D 0 3 w iron; X 2 0 n; X 3 0 n; X 2 5 s; X 3 5 s; outfall_pipe 0 1; silt_fan 2 1; sluice_wheel 5 3; pump_cylinder 5 1; lantern 6 2"),
+    P("robbed_crypt", "Robbed crypt", "Dungeon", 7, 5, "F 0 0 6 4 stone; W 0 0 6 4; D 3 4 s iron open; sarcophagus 1 0; open_sarcophagus 3 0; sarcophagus 5 0; grave_goods 2 2; monster_spawn 4 2 0 The robbed dead; bloodstain 3 3; bones 5 3; sacks 6 3 0 Dropped loot; grave_goods 5 4; lantern 1 3; cobweb 0 0"),
+    P("crypt_chapel", "Crypt chapel", "Dungeon", 7, 7, "F 0 0 6 6 stone; F 3 1 3 6 carpet; W 0 0 6 6; D 3 6 s double; burial_niches 0 0; statue 3 0; burial_niches 5 0; censer 2 1; bier 3 2; censer 4 1; candles 2 3; candles 4 3; grave_goods 3 4; bench 0 4; npc 5 4 0 The last mourner; bench 0 5; bench 5 5"),
+    P("sealed_crypt", "Sealed crypt", "Dungeon", 9, 5, "F 0 0 8 4 stone; W 0 0 8 4; D 0 2 w iron; L 6 0 w 5; X 6 2 w; ossuary_wall 0 0; ossuary_wall 2 0; ossuary_wall 4 0; candles 5 1; note_pin 4 1 0 The wax is fresh; sealed_slab 5 2 90; censer 5 3; burial_niches 0 4 180; burial_niches 2 4 180; burial_niches 4 4 180; bones 6 1; open_sarcophagus 8 1; monster_spawn 7 2 0 What was shut in; tracks 7 3 90; urn 8 0"),
     // ---- end #46
   ];
   const BY_ID: Record<string, PrebuiltDef> = Object.fromEntries(PREFABS.map((p) => [p.id, p]));
