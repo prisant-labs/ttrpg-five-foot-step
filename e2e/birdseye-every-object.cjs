@@ -63,12 +63,8 @@ const OFF_FLOOR_ON_PURPOSE = {
   objective: 'its flat ring lies on the marker layer (LAYER.marker, 0.072), above the decals',
 };
 // Not on purpose: small gaps found when this check was added, left for an art pass. Remove an id once its model reaches the floor.
-const KNOWN_GAPS = {
-  anchor: '#130; the shank starts 0.04 up, lowest point 0.024',
-  bush: '#128; the leaf clumps stop 0.03 short of the floor',
-  great_skull: '#149; lowest point 0.033',
-  dust_sheet: '#158; the sheet starts 0.04 up',
-};
+// Empty since #179, which stood the anchor, the bush, the great skull and the dust sheet on the floor.
+const KNOWN_GAPS = {};
 const LISTED = Object.assign({}, OFF_FLOOR_ON_PURPOSE, KNOWN_GAPS);
 const standing = catalog.filter((e) => e.sprite3d && e.sprite3d.kind === 'billboard' && e.category !== 'creature').map((e) => [e.typeId, e.footprint[0], e.footprint[1]]);
 const allSlots = JSON.parse(fs.readFileSync(path.join(root, 'test', 'out', 'every-object.slots.json'), 'utf8'));
