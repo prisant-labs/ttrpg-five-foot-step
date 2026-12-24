@@ -61,12 +61,12 @@ const SPARE = ['bench', 'cupboard', 'urn', 'stool', 'portrait', 'crate', 'candle
 const FULL = .5      // the part of a room that things may block
 
 const apart = (a: { x: number; y: number; w: number; h: number }, b: { x: number; y: number; w: number; h: number }) => { const dx = Math.max(0, b.x - (a.x + a.w - 1), a.x - (b.x + b.w - 1)), dy = Math.max(0, b.y - (a.y + a.h - 1), a.y - (b.y + b.h - 1)); return hypot(dx, dy) }
-export interface Against { corner?: boolean; far?: boolean; near?: boolean; by?: string; side?: Side; /** Outside: on the side of the front door. */ front?: boolean }
+interface Against { corner?: boolean; far?: boolean; near?: boolean; by?: string; side?: Side; /** Outside: on the side of the front door. */ front?: boolean }
 
 /** The squares beside doors and stairs, which stay clear: what "far" and "near" are measured from. */
 const clearOf = (p: Plan, room: Room) => room.squares.filter(([x, y]) => p.kept[p.at(x, y)])
 /** Puts a thing with its back to a wall of the room, at the place that suits it best. */
-export function against(p: Plan, room: Room, typeId: string, q: Stream, how: Against & Putting = {}): Piece | null {
+function against(p: Plan, room: Room, typeId: string, q: Stream, how: Against & Putting = {}): Piece | null {
   const doors = clearOf(p, room), mates = how.by ? p.pieces.filter((o) => o.typeId === how.by && p.roomAt(o.x, o.y) === room.id) : [], found: { x: number; y: number; rot: number; score: number }[] = []
   if (how.by && !mates.length) return null
   for (const side of how.side ? [how.side] : SIDES) {

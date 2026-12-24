@@ -12,6 +12,7 @@ import { addFile, picturesWeigh, picked, LARGE } from './ui/trace'
 import { sliderHeld, cancelSlider } from './ui/card'
 import { crop } from './ui/thumbs'
 import { save } from './ui/save'
+import { makeBattleMap } from './ui/battle-map'
 import { openKeys, savePicture, openSample, pickFile, openFile } from './ui/files'
 import { openNewTown } from './ui/new-town'
 import { keeper, openTowns, sayUnread, showDot } from './ui/towns'
@@ -196,6 +197,7 @@ async function boot() {
   addEventListener('blur', () => { S.space = false })
   // a page that closes first takes over what is half done, as it does when another town is opened (leave in ui/towns.ts).
   // (Not when it is only hidden: a road that is being laid must still be there when the game master comes back from another tab.)
+  A.battleMap = (b) => void makeBattleMap(b)
   A.finish = () => { finishStroke(); const at = document.activeElement; if (at instanceof HTMLElement && at.matches('input, select, textarea')) at.blur(); takeName() }
   for (const n of ['beforeunload', 'pagehide']) addEventListener(n, () => A.finish())
   // then it leaves its town behind for the next one. It asks only when something would then be kept nowhere

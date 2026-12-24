@@ -449,12 +449,12 @@ describe("check:deps (P7) town core guard", { timeout: 30_000 }, () => {
   // the battle maps of buildings (src/town/interiors/) may read the battle map core's model and types as well, and nothing else of it
   function withInteriors(body: string) {
     const dir = copyFixture();
-    for (const f of ["src/editor/thing.ts", "src/town/core/thing.ts", "src/core/model.ts", "src/core/generators.ts"]) put(dir, f, "export const thing = 1;\n");
+    for (const f of ["src/editor/thing.ts", "src/town/core/thing.ts", "src/core/types.ts", "src/core/generators.ts"]) put(dir, f, "export const thing = 1;\n");
     put(dir, "src/town/interiors/plant.ts", body + "\n");
     return check(dir);
   }
-  it("lets src/town/interiors/ import the town core and src/core/model.ts", () => {
-    const r = withInteriors('import { thing } from "../core/thing";\nimport { thing as other } from "../../core/model";\nexport const x = thing + other;');
+  it("lets src/town/interiors/ import the town core and the types of src/core/", () => {
+    const r = withInteriors('import { thing } from "../core/thing";\nimport { thing as other } from "../../core/types";\nexport const x = thing + other;');
     expect(r.out).toContain("check:deps passed");
     expect(r.code).toBe(0);
   });

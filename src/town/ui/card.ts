@@ -3,7 +3,6 @@ import * as T from '../core'
 import { h, toast, tie } from './dom'
 import { S, store, A, itemsOf, titleOf, kindOf, nameOf, remove, duplicate, setLocked, allLocked, change, rename, isWaterBody, mixOf } from './app'
 import { thumb } from './thumbs'
-import { makeBattleMap } from './battle-map'
 import type { Attrs, Kid } from './dom'
 import type { Item } from './app'
 
@@ -114,7 +113,7 @@ export function card(): HTMLElement | null {
   }
   body.append(nameRow(id))
   if (list === 'buildings') {
-    const inside = button('Make a battle map', () => void makeBattleMap(o), { class: 'primary block', id: 'cardInside' })
+    const inside = button('Make a battle map', () => A.battleMap(o), { class: 'primary block', id: 'cardInside' })
     body.append(common(inside, unlock, !o.locked && button('Turn to the road', () => { const now = store.find(id)?.item as T.Building | undefined; if (!now) return
       const next = T.faceRoad(store.doc, now, { clear: false }); if (next === now) return toast('There is no road near enough to face.'); store.edit('Turn to the road', (e) => e.put('buildings', next)) }, { 'data-do': 'face' }), !o.locked && dup(), !o.locked && del()))
     body.append(h('p', { class: 'hint', text: `The map has the size, the ${o.kind === 'ruin' ? '' : 'floors, the '}door and the name of this building, with rooms that suit its\u00a0kind.` }))
