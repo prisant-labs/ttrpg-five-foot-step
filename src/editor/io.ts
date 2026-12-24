@@ -63,8 +63,13 @@ const IO: IOSelf = (() => {
   let dirty = false, timer: ReturnType<typeof setTimeout> | null = null;
   /** An edit is saved this long after the last one, and at the latest this long after the first one that is not saved yet. */
   const REST_MS = 900, LATEST_MS = 2000;
+  /** The first edit after a pause (REST_MS) is saved at once, unless a save takes longer than this. People close a tab right after one last edit, and
+      Firefox may give the closing page no time to save. */
+  const QUICK_MS = 10;
   /** When the first unsaved edit was made (null: none waits), and how long the last save by the timer took. */
   let unsavedSince: number | null = null, saveCost = 0;
+  /** When the map last changed or was opened, whether the drag that is under way began after a pause, and whether the save that waits now is one at once. */
+  let lastChange = 0, dragRested = false, atOnce = false;
   /** Where the open map came from or was last saved, as the platform names it (OpenedFile.handle, SaveOutcome.handle). The web gives none, so this stays null there.
       The handle belongs to one map: it is dropped when New map, a link, a sample, an autosave or a file replaces the map (the "map" event, below), and save() uses it only while the map it was kept for is still open. A PNG never carries it. */
   let mapHandle: { map: GridMap; handle: string } | null = null;
@@ -98,16 +103,22 @@ const IO: IOSelf = (() => {
   }
   /** Write any edit still waiting on the autosave timer now, so the next map to arrive cannot take its place. Writes nothing when there are no unsaved edits, unless force is true: a clean map (just created, loaded or opened) was never written, so a caller about to replace it forces the write to keep it. False when a write was tried and failed. */
   function flushAutosave(force?: boolean): boolean { stopTimer(); return dirty || force || halfTyped() ? autosave() : true; }
-  function stopTimer() { clearTimeout(timer!); timer = null; unsavedSince = null; }
+  function stopTimer() { clearTimeout(timer!); timer = null; unsavedSince = null; atOnce = false; }
   /** Save soon. More edits put it off, but not for ever. */
   function saveSoon() {
-    const t = performance.now();
+    const t = performance.now(), drag = !!Editor.state.drag, rested = dragRested || t - lastChange > REST_MS;
+    lastChange = t; dragRested = drag && rested; // a drag is one edit, and its end is the time to save it
     if (unsavedSince === null) unsavedSince = t;
-    clearTimeout(timer!); timer = setTimeout(timedSave, Math.min(REST_MS, Math.max(0, unsavedSince + LATEST_MS - t)));
+    if (atOnce) return; // that save takes this edit as well
+    // Not on a hidden page: in a tab that closes, Chromium still lets the field report that was being typed in, also when it was only emptied for a new text.
+    atOnce = rested && !drag && saveCost < QUICK_MS && !document.hidden;
+    clearTimeout(timer!); timer = setTimeout(timedSave, atOnce ? 0 : Math.min(REST_MS, Math.max(0, unsavedSince + LATEST_MS - t)));
   }
   /** On a map so large that a save would show as a stutter, wait for the end of a brush stroke or a drag, for at most as long again. */
   function timedSave() {
-    const t = performance.now();
+    const t = performance.now(), quick = atOnce;
+    atOnce = false;
+    if (quick && (Editor.state.drag || UI.typing())) { saveSoon(); return; } // something new has begun, and its end will be saved
     if (saveCost > 25 && Editor.state.drag && unsavedSince !== null && t - unsavedSince < 2 * LATEST_MS) { timer = setTimeout(timedSave, 100); return; }
     autosave(); saveCost = performance.now() - t;
   }
@@ -450,7 +461,7 @@ const IO: IOSelf = (() => {
       if (shown === Editor.state.map) return;
       shown = Editor.state.map; Keeper.replaced();
       // What was waiting belonged to the map before this one, which Keeper still has.
-      stopTimer(); clearTimeout(slotTimer!); slotTimer = null; waitingForSlot = false; lastText = null; took = null;
+      stopTimer(); lastChange = performance.now(); dragRested = false; clearTimeout(slotTimer!); slotTimer = null; waitingForSlot = false; lastText = null; took = null;
       if (heldUp) autosaveFailing = heldUp = false;
       setTimeout(tellRefusals, PATIENCE_MS + 200); // a save of the map before this one may be taking too long
     });
