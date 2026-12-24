@@ -71,8 +71,15 @@ export function createPlan(w: number, h: number, house: Box) {
     const both = (list: Uint8Array) => ([x, y, s]: [number, number, Side]) => !list[at(x, y)] && !list[at(x + STEP[s][0], y + STEP[s][1])], open = spots.filter(both(blocked)), good = open.filter(both(kept)).filter(both(used)), from = good.length ? good : open; if (!from.length) return false
     door(...from[Math.min(from.length - 1, Math.floor(from.length * (.3 + q() * .4)))], l); return true
   }
-  /** A door on one side of a square. The squares on both sides of it stay clear. */
-  function door(x: number, y: number, side: Side, l: Line) { setLine(x, y, side, l); for (const [dx, dy] of [[0, 0], STEP[side]]) { const i = at(x + dx, y + dy); if (i >= 0) kept[i] = 1 } }
+  /** A door on one side of a square. The squares on both sides of it stay clear: a chair of the high table that stood there already is taken away. */
+  function door(x: number, y: number, side: Side, l: Line) {
+    setLine(x, y, side, l)
+    for (const [dx, dy] of [[0, 0], STEP[side]]) {
+      const i = at(x + dx, y + dy); if (i < 0) continue
+      kept[i] = 1; const n = pieces.findIndex((o) => !stairs.has(i) && x + dx >= o.x && x + dx < o.x + o.w && y + dy >= o.y && y + dy < o.y + o.h)
+      if (n >= 0) pieces.splice(n, 1)
+    }
+  }
   const shares = (a: Room, b: Room) => b.squares.some(([x, y]) => SIDES.some((s) => roomAt(x + STEP[s][0], y + STEP[s][1]) === a.id))
   /** A wall on every line between two rooms, and between a room and the outside, where there is nothing yet. A gallery has no wall at the drop: the map draws that edge itself. */
   function walls() {

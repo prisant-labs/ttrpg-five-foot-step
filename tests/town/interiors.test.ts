@@ -89,6 +89,10 @@ describe("the battle map of a building", () => {
     expect(list.flatMap((b) => faults(b)).slice(0, 8)).toEqual([]);
   }, 120000);
 
+  // The high table goes in before the doors are made. In these halls a room behind it has its only door there, and a chair used to stand in it.
+  it.each([["s", 61, 106], ["e", 88, 61], ["e", 97, 61]] as [DoorSide, number, number][])("keeps the doors behind the high table clear, with the front on side %s and %i by %i feet", (door, length, depth) => {
+    expect(faults(plain("hall", { id: `dr${length}-${depth}`, length, depth, door }))).toEqual([]);
+  });
   it("the check above finds a fault that is put in", () => {
     const b = plain("inn"), L = (m: GridMap) => m.levels[0], spoiled = (fn: (m: GridMap) => void) => faults(b, fn).join("\n");
     expect(faults(b)).toEqual([]);
