@@ -735,6 +735,16 @@ function watchSlot(key) {
       for (const key of ['Control+z', 'Control+z', 'Control+y', 'Control+Shift+Z']) { await page.keyboard.press(key); seen.push(await goblins(page)); }
       report('7. Ctrl+Z, Ctrl+Y and Ctrl+Shift+Z undo and redo while walking', seen.join() === [all - 1, all - 2, all - 1, all].join(), seen);
       report('7. Walk goes on', await ev(page, () => Gridwalk.Raycaster.isActive()));
+      const place3 = () => ev(page, () => { const d = Gridwalk.Raycaster.debug(); return [d.x, d.y]; });
+      /** How far the walker goes in the next moment, once a step that was let go has run out. */
+      const goes = async (rest) => { await pause(rest); const a = await place3(); await pause(250); const b = await place3(); return Math.hypot(b[0] - a[0], b[1] - a[1]); };
+      await page.keyboard.press('g'); // through walls, so that none stops the walker
+      await page.keyboard.down('w'); const held = await goes(50);
+      await page.keyboard.down('Control'); await page.keyboard.up('w'); await page.keyboard.up('Control'); const after = await goes(350);
+      report('7. Letting go of W while Ctrl is down stops the walker', held > 0.1 && after < 0.02, [held, after]);
+      await page.keyboard.up('w'); await page.keyboard.down('w'); await ev(page, () => window.dispatchEvent(new Event('blur'))); const away = await goes(350); await page.keyboard.up('w');
+      report('7. The walker stops when the window loses the keyboard', away < 0.02, away);
+      await page.keyboard.press('g');
       await page.keyboard.press('?'); await page.waitForSelector('#modalRoot .modal'); await page.keyboard.press('Control+z');
       report('7. With a window open over Walk, Ctrl+Z changes nothing', (await goblins(page)) === all);
     });
