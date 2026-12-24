@@ -447,6 +447,11 @@ const creatureWords = (words) => [...new Set(words.filter((w) => /^\d+$|^(Goblin
     if (screen.w >= 20 * anyway.square && screen.h >= 12 * anyway.square) check('real full screen is larger than the window was (' + screen.w + ' by ' + screen.h + '), and the level is in its middle', Math.abs(middle(anyway, screen.w) - 10) < 0.05 && Math.abs((screen.h / 2 - anyway.y) / anyway.square - 6) < 0.05, [anyway, screen]);
     else E2E.skip('a window that full screen makes larger', 'this headless browser kept it at ' + screen.w + ' by ' + screen.h);
     await G(() => (document.fullscreenElement ? document.exitFullscreen() : Gridwalk.UI.closeModal())); await tvClosed(); await page.setViewportSize({ width: 1280, height: 800 });
+    // after a yes, the same doors are not asked about again; another one is
+    await page.click('#btnFile'); await page.click('#btnTvMode'); await mapShows(); check('after Open anyway, the next opening does not ask about the same door', !!(await tv()));
+    await G(() => (document.fullscreenElement ? document.exitFullscreen() : Gridwalk.UI.closeModal())); await tvClosed();
+    await G(() => Gridwalk.Editor.state.map.levels[1].edges.push({ x: 9, y: 9, side: 'n', type: 'secret' })); await page.click('#btnFile'); await page.click('#btnTvMode');
+    check('one more secret door brings the question back', await G(() => !document.getElementById('tvMode') && /2 secret.doors/.test(document.querySelector('#modalRoot .modal').innerText))); await press('Enter');
     if (E2E.isChromium) { // a change of zoom while the map shows, and a picture as sharp as the screen at an uneven ratio
       const sharp = await (await browser.newContext({ viewport: { width: 1000, height: 700 }, deviceScaleFactor: 1.25 })).newPage(); await sharp.addInitScript(() => { Element.prototype.requestFullscreen = () => Promise.reject(new TypeError('no')); if (!localStorage.getItem('gridwalk.tvScale')) localStorage.setItem('gridwalk.tvScale', JSON.stringify({ card: 200, dpr: 1.25 })); });
       await E2E.openEditor(sharp); await sharp.keyboard.press('Escape'); await sharp.click('#btnFile'); await sharp.click('#btnTvMode'); await sharp.waitForFunction(() => document.getElementById('tvMode').dataset.square);

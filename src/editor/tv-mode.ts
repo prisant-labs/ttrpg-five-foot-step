@@ -97,14 +97,17 @@ const ESCAPE_MS = 500;
 const CTRL_KEYS = "sopdvxzya";
 /** The last match on this page, for a browser that keeps nothing: the card is then asked for once, and not at every opening. */
 let lastScale: TvScale | null = null;
+/** The secret doors the DM has agreed to show, for each map opened on this page. The question comes back when they change, and not at every opening. */
+const agreed = new WeakMap<GridMap, string>();
 
 /** File > TV mode. A secret door that the Player copy cannot hide is named first, on any level, because Page Down reaches them all. The editor says it, where the players do not
-    read it, and the keyboard starts on Cancel, so a held Enter does not show the door. */
+    read it, and the keyboard starts on Cancel, so a held Enter does not show the door. After a yes it is not asked again for the same doors. */
 function openTvMode(kit: TvModeKit): void {
   const levels = kit.map.levels, counts = levels.map(loneSecrets), lone = counts.reduce((a, b) => a + b, 0);
-  if (!lone) { showTv(kit); return; }
+  const doors = JSON.stringify([counts, levels.map((L) => L.edges.filter((e) => e.type === "secret").map((e) => [e.x, e.y, e.side]))]);
+  if (!lone || agreed.get(kit.map) === doors) { showTv(kit); return; }
   const where = levels.length > 1 ? " Look on: " + levels.filter((_, i) => counts[i]).map((L) => L.name).join(", ") + "." : "";
-  kit.confirmBox("Players would see " + (lone === 1 ? "a secret\u00a0door" : lone + " secret\u00a0doors"), "TV mode shows the Player copy, but " + loneText(lone) + where.replace(/ (\S+)$/, "\u00a0$1"), "Open anyway", () => showTv(kit), true);
+  kit.confirmBox("Players would see " + (lone === 1 ? "a secret\u00a0door" : lone + " secret\u00a0doors"), "TV mode shows the Player copy, but " + loneText(lone) + where.replace(/ (\S+)$/, "\u00a0$1"), "Open anyway", () => { agreed.set(kit.map, doors); showTv(kit); }, true);
 }
 function showTv(kit: TvModeKit): void {
   const { h, map } = kit;
