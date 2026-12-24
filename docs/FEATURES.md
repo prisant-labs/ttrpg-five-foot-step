@@ -239,6 +239,8 @@ Every edit is an undo step: Ctrl+Z undoes, and Ctrl+Y or Ctrl+Shift+Z redoes. Th
 
 Opening a door while walking is also an edit, so Undo closes it again.
 
+Undo and Redo show the level their step belongs to. When the step changed another level than the one on screen, or the list of levels, Undo goes to the level that was on screen before the step, and Redo to the level after it. A note at the bottom then names the level, such as "Undo took you to Level 1." A step that only changed the level on screen moves nothing. In Walk you stay on the level you are walking.
+
 ## 6. The library
 
 ### Floors

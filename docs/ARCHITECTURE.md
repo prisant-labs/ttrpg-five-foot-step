@@ -296,6 +296,7 @@ There are seven op types. Each carries a before value `a` and an after value `b`
 - **Transactions group ops.** `begin(label)` opens one, `exec` and `record` add to it, and `commit()` pushes it as one undo step. `cancel()` rolls it back.
 - **The listener.** After each op, the history calls `onApply(op)`. The editor uses it to know what to redraw.
 - **The limit** is 400 undo steps. Older steps are dropped.
+- **A step remembers the level on screen.** `onScreen()` gives the level before the step, and the editor's `changed()` reports the level after it with `shown(levelId)`. After an undo or redo, `leadsTo(map, current)` names the level to show, or null to stay. A step without these ids leads to the level it changed. The ids live in memory only and never reach the map.
 - **A step can be tentative.** `tentative(map, change, read)` runs `change`, gives back what `read` says while the change counts, and then takes the change back. The map, Undo and Redo are what they were before. It gives null when the change makes no step, and in the middle of a transaction. A save in the middle of typing uses it (section 8).
 
 Ops are plain JSON. That is why the same log can drive a second renderer, and could later be sent over a network.
