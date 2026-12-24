@@ -66,9 +66,9 @@ process.stderr.write(run.stderr || "");
 if (run.error || run.status === null) { console.error("check:deps: dependency-cruiser did not run: " + (run.error && run.error.message)); process.exit(2); }
 // The last match is the summary line: "(N modules, M dependencies cruised)" with no violation, "N modules, M dependencies cruised." with some.
 const summary = [...(run.stdout || "").matchAll(/(\d+) modules, \d+ dependencies cruised/g)].pop();
-const didNotRun = (why) => { console.error("check:deps: dependency-cruiser " + why + ". Nothing was checked: run it again."); process.exit(2); };
-if (!summary) didNotRun("did not say how many modules it read (it failed, or the wording of its summary line changed)");
-if (summary[1] === "0" && dirs.some((d) => expand(path.resolve(cwd, d), true).length)) didNotRun("read 0 modules, although " + dirs.join(", ") + " holds module files");
+const didNotRun = (why) => { console.error("check:deps: dependency-cruiser " + why); process.exit(2); };
+if (!summary) didNotRun(run.status ? "failed, see its message above. Nothing was checked." : "did not say how many modules it read. The wording of its summary line may have changed. Nothing was checked.");
+if (summary[1] === "0" && dirs.some((d) => expand(path.resolve(cwd, d), true).length)) didNotRun("read 0 modules, although " + dirs.join(", ") + " holds module files. Nothing was checked: run it again.");
 
 // The platform guard. Runs after dependency-cruiser and does not depend on its result, so one run shows every kind of violation.
 const files = [...new Set(dirs.flatMap((d) => expand(path.resolve(cwd, d))))].sort();

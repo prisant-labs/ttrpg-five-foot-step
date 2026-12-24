@@ -85,5 +85,6 @@ describe("e2e.yml Chromium shards", () => {
     expect(matrix).toEqual([1, 2, 3]);
     const counts = [...job.matchAll(/\$\{\{ matrix\.shard \}\}\/(\d+)/g)].map((m) => Number(m[1]));
     expect(counts).toEqual([3, 3, 3]);
+    expect(job).toContain("name: e2e-out-chromium-${{ matrix.shard }}\n"); // one name for all shards would keep only the last one's pictures
   });
 });

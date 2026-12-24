@@ -385,7 +385,7 @@ describe("check:deps (P7) when dependency-cruiser reads nothing", { timeout: 30_
 
   function expectDidNotRun(r: { code: number | null; out: string }) {
     expect(r.out).not.toContain("check:deps passed");
-    expect(r.out).toContain("run it again");
+    expect(r.out).toContain("Nothing was checked");
     expect(r.code).toBe(2);
   }
 
@@ -393,6 +393,7 @@ describe("check:deps (P7) when dependency-cruiser reads nothing", { timeout: 30_
     const r = checkWith(TYPED, HIDE_TYPESCRIPT);
     expect(r.out).toContain("0 modules");
     expect(r.out).toContain("missing-tsc-transpiler");
+    expect(r.out).toContain("run it again"); // the one case where that can help
     expectDidNotRun(r);
   });
 
