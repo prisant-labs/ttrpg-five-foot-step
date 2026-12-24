@@ -216,7 +216,7 @@ describe("dressRoom", () => {
     for (const w of [9, 10, 12, 13]) {
       const { map, L } = hall(w, 11);
       setEdge(L, 4, 11, "n", { type: "door" });
-      const benches = dressRoom(map, L.id, 1, 1, "temple", 1).objects.filter((o) => o.typeId === "bench");
+      const benches = dressRoom(map, L.id, 1, 1, "temple", 1, { density: w % 2 ? "normal" : "sparse" }).objects.filter((o) => o.typeId === "bench");
       expect(benches.length, "width " + w).toBeGreaterThan(1);
       const at = new Set(benches.map((o) => o.x + "," + o.y));
       for (const o of benches) expect(at.has((w - o.x - 2) + "," + o.y), "width " + w + " bench at " + o.x + "," + o.y).toBe(true);
@@ -319,6 +319,6 @@ describe("over generated maps", () => {
       expectSound(map, L, decor);
       pieces += got.objects.length;
     }), { seed: 40, numRuns: 250 });
-    expect(pieces, "the runs placed something").toBeGreaterThan(2000);
+    expect(pieces, "the runs placed something").toBeGreaterThan(3000);
   }, 120000);
 });

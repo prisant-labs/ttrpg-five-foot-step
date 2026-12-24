@@ -465,7 +465,7 @@ export function dressRoom(map: GridMap, levelId: string, x: number, y: number, t
     if (rule.place === "rows") {
       // Rows facing the focal wall, two abreast with an aisle between them.
       const id = g.pick(rule.ids), len = far % 2 ? tall : wide, deep = far % 2 ? wide : tall, size = CATALOG_BY_ID[id].footprint[0];
-      let left = n;
+      let left = n - (n % 2); // in pairs, so no bench sits alone across the aisle
       for (let back = 2; back < deep - 1 && left > 0; back += 2) for (let off = 0; off * (size + 1) < len / 2 && left > 0; off++) for (const dir of [-1, 1]) {
         // The aisle is one square wide in an odd width and two in an even one, so the two sides stay mirrored.
         const lead = dir < 0 ? Math.floor(len / 2) - (1 - (len % 2)) - size - off * (size + 1) : Math.floor(len / 2) + 1 + off * (size + 1);
