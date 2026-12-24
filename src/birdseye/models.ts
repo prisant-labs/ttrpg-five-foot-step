@@ -911,7 +911,11 @@ export const PROPS: Dict = {
     k.box(0.04, 0, 0.08, 1.92, 1.42, 0.2, C.shelfBack);
     for (const x of [0.04, 0.95, 1.86]) k.box(x, 0, 0.1, 0.1, 1.42, 0.78, S[2]);
     for (const [y, t] of [[0, 0.1], [0.46, 0.08], [0.9, 0.08]]) k.box(0.05, y, 0.11, 1.9, t, 0.75, S[3]);
-    k.box(0.01, 1.36, 0.05, 1.98, 0.1, 0.87, S[1]);
+    k.box(0.01, 1.36, 0.05, 1.98, 0.1, 0.87, S[3]);
+    for (const x of [0.12, 1.06]) { // a shrouded figure carved on the top over each column, which is all the overview sees from behind
+      k.box(x, 1.46, 0.2, 0.82, 0.012, 0.56, S[4], { flat: true });
+      k.box(x + 0.4, 1.47, 0.39, 0.35, 0.05, 0.18, S[1], { small: true }); k.box(x + 0.24, 1.47, 0.33, 0.2, 0.06, 0.3, S[1], { small: true }); k.ball(x + 0.14, 1.48, 0.48, 0.1, S[1], { low: true, small: true });
+    }
     for (const [x, y] of [[0.14, 0.1], [1.05, 0.1], [0.14, 0.54], [0.14, 0.98], [1.05, 0.98]]) {
       k.mesh(GEO.lowball, C.cloth, x + 0.47, y + 0.1, 0.58, 0.3, 0.12, 0.17, { small: true }); k.ball(x + 0.13, y + 0.1, 0.58, 0.1, 0xddd5bf, { low: true, small: true });
     }
