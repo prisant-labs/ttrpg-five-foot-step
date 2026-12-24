@@ -1236,8 +1236,8 @@ const UI: UISelf = (() => {
 
   /* ---------------- modals ---------------- */
   /* The second press of a double click belongs to what the first one hit, not to the question, the window or the map that has just come up under the
-     pointer: it may not answer, close or draw anything. So for a moment after Home, or a question that protects a map, opens or closes, a press at the
-     place of the last one does nothing. A key in between ends it: that is somebody who answered by keyboard and clicks again. */
+     pointer: it may not answer, close or draw anything. So for a moment after any window closes, or Home or a question that protects a map opens, a press
+     at the place of the last one does nothing. A key in between ends it: that is somebody who answered by keyboard and clicks again. */
   const TWICE_MS = 700, TWICE_PX = 24;
   let press = { x: -99, y: -99 }, swappedAt = -TWICE_MS, ignored = false;
   window.addEventListener("keydown", () => { press.x = -99; }, true);
@@ -1248,14 +1248,16 @@ const UI: UISelf = (() => {
     }
     if (ignored && (type === "pointerdown" || ev.detail)) { ev.preventDefault(); ev.stopImmediatePropagation(); } // detail 0: a click by the keyboard
   }, true);
-  const guardTwice = () => { if ($("modalRoot").querySelector(".home, .loses")) swappedAt = performance.now(); };
+  const guardTwice = () => { swappedAt = performance.now(); };
+  /** On opening, only the windows where a stray press loses work: in the others a second click at once is meant. */
+  const guardOpened = () => { if ($("modalRoot").querySelector(".home, .loses")) guardTwice(); };
   /** Whether the dialog that is on screen now still is, for an action that has to wait: leaving the dialog calls it off. Undefined with no dialog. */
   function whileOpen() { const box = $("modalRoot").firstElementChild; return box ? () => box.isConnected : undefined; }
   function openModal(content: unknown[], onClose?: (() => void) | null, extraClass?: string) {
     if (modalOpen() && !closeModal()) return;
     closeMenu(); hoverCard.hide(true);
     const root = $("modalRoot"), box = h("div", { class: "modal" + (extraClass ? " " + extraClass : ""), role: "dialog", "aria-modal": "true" }, content);
-    root.replaceChildren(box); root.hidden = false; $("app").inert = true; guardTwice(); // inert: Tab stays out of the page behind the window
+    root.replaceChildren(box); root.hidden = false; $("app").inert = true; guardOpened(); // inert: Tab stays out of the page behind the window
     root.onpointerdown = (ev) => { if (ev.target === root) closeModal(); };
     modalCleanup = onClose || (() => {});
     const first = box.querySelector<HTMLElement>("[data-autofocus]") || box.querySelector<HTMLElement>("button, input");

@@ -642,7 +642,7 @@ The browser keeps every map the DM works on (`src/editor/earlier-maps.ts`). Befo
 
 **Home** (`src/editor/home-dialog.ts`) is where the DM sees these maps, with New map, Open a file and the sample maps. It draws one picture at a time, only for cards in view, and stops when it closes. The kept maps come first in that queue. A sample is generated only when its picture is drawn. `pictureCard()` makes both kinds of card, so another kind can join them. A choice made in Home that has to wait for a save is called off when Home closes: `ui.ts` hands `whenSafe()` and `openEarlier()` a `wanted` test for that.
 
-**Double clicks.** For 0.7 seconds after Home opens or closes, or a question that protects a map (`confirmBox()` with `loses`), `ui.ts` ignores a press within 24 pixels of the last one. So the second click of a double click cannot answer the question, close the window or draw on the map that the first one brought up. A press anywhere else works at once, and so does the keyboard. A browser script that clicks the same spot again within that time, with no key in between, has to wait.
+**Double clicks.** For 0.7 seconds after any dialog closes, or after Home or a question that protects a map (`confirmBox()` with `loses`) opens, `ui.ts` ignores a press within 24 pixels of the last one. So the second click of a double click cannot answer the question, close the window or draw on the map that the first one brought up. A press anywhere else works at once, and so does the keyboard. A browser script that clicks the same spot again within that time, with no key in between, has to wait.
 
 Stage R2.1 of the accounts plan (proposed) would take this store over.
 

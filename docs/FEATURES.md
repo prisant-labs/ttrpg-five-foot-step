@@ -614,7 +614,7 @@ A map that was just created or opened is not autosaved until you edit it.
 
 If the browser's storage is full or blocked, autosave cannot work. The editor shows a banner once, and the status bar says "Unsaved changes, autosave is not working" until it works again. Save the map to a file to keep your changes.
 
-When the browser cannot keep your map, the editor asks before anything replaces unsaved changes: New map, Open, an earlier map, a dropped file, a pasted map or a shared link. Cancel keeps your map. When storage works, New map, Open, an earlier map and a dropped file go ahead without asking, because the old map is in Home. A sample map opened from Home follows the same rule. A pasted map and a shared link always ask. A double click never answers a question that it brought up.
+When the browser cannot keep your map, the editor asks before anything replaces unsaved changes: New map, Open, an earlier map, a dropped file, a pasted map or a shared link. Cancel keeps your map. When storage works, New map, Open, an earlier map and a dropped file go ahead without asking, because the old map is in Home. A sample map opened from Home follows the same rule. A pasted map and a shared link always ask. A double click never answers a question that it brought up. A double click on a button that closes a window does not draw on the map under it.
 
 ### Home
 

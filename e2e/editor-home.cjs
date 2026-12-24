@@ -454,6 +454,15 @@ function switches(start) {
       report('18. With storage refused, Home still opens and asks nothing', (await title(shut)) === 'Home' && /Nowhere .*Open now/.test(await text(shut)), (await text(shut)).slice(0, 250));
     });
 
+    add('19. A double click on a dialog button does not draw on the map under it', async () => {
+      const page = await fresh();
+      const drawnOn = () => ev(page, () => [Gridwalk.History.sizes().undo, Gridwalk.Editor.level().cells.flat().filter(Boolean).length].join());
+      await page.click('#new-blank'); const [x, y] = await twice(page, '#new-create'); await closed(page); await pause(300);
+      report('19. A double click on Create blank map leaves the new map empty', (await drawnOn()) === '0,0', await drawnOn());
+      await pause(600); await page.mouse.click(x, y);
+      report('19. A click at that place a moment later draws', await until(async () => (await drawnOn()) === '1,1', 2000), await drawnOn());
+    });
+
     const only = process.env.HOME_ONLY ? new RegExp(process.env.HOME_ONLY) : null;
     for (const c of checks.filter((x) => !only || only.test(x.name))) {
       try { await c.fn(); } catch (e) { report(c.name, false, 'threw: ' + String((e && e.message) || e).split('\n').slice(0, 3).join(' ')); }
