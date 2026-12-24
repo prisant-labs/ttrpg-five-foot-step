@@ -279,6 +279,8 @@ Floor next to empty space counts as a wall, whether or not a wall was drawn ther
 
 **Crypt pieces (unreleased).** Seven objects for crypts: burial niches, a wall of skulls, an open sarcophagus, a bier, a censer, a sealed slab and grave goods. The niches, the skulls, the sarcophagus, the bier and the slab stop the party, in Walk and in Bird's-eye. The censer and the grave goods do not.
 
+**Castle keep pieces (unreleased).** Eight objects for a keep: a battlement, a battlement corner, a banquet table, a gate winch, a murder hole, a barrel of arrows, a catapult and a signal fire. All of them stop the party except the murder hole, in Walk and in Bird's-eye. The signal fire gives light. At its first turn a battlement guards the north side of its square, and a corner guards north and west.
+
 ### Prebuilt rooms and scenes
 
 The Prebuilt tool's panel lists rooms and scenes in five folding groups: Rooms, Dungeon, Buildings, Outdoors and Nature. It has its own search.
@@ -286,6 +288,8 @@ The Prebuilt tool's panel lists rooms and scenes in five folding groups: Rooms, 
 A stamped prebuilt becomes ordinary floor, walls and objects. Nothing in the save records that it was a prebuilt, so every part stays editable.
 
 **Crypt rooms (unreleased).** The Dungeon group has three rooms that use the crypt pieces: Robbed crypt, Crypt chapel and Sealed crypt. The inner room of Sealed crypt has a whole wall behind its slab, so nobody can walk in until you erase that piece of wall.
+
+**Castle keep rooms (unreleased).** The Buildings group has three rooms that use the castle keep pieces: Keep great hall, Keep gatehouse and Keep tower top. In Walk the tower top still has full walls and a ceiling behind its battlements, because floor next to empty space counts as a wall.
 
 ### Settings
 

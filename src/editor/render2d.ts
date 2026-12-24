@@ -1044,6 +1044,67 @@ const Render2D: Render2DSelf = (() => {
       kDisc(c, 0.31, 0.64, 0.23, MAT.clay); kBlock(c, 0.22, 0.31, 0.18, 0.16, MAT.clay, 0.02); kBlock(c, 0.17, 0.26, 0.28, 0.08, MAT.clay, 0.02);
       if (DETAIL) thin(c, 0.8, () => line(c, [0.1, 0.62, 0.2, 0.67, 0.31, 0.62, 0.42, 0.67, 0.52, 0.62], MAT.clay[2]));
     },
+    battlement(c) { // a parapet along the north side, with two merlons; the spacing carries on from piece to piece
+      kBlock(c, 0, 0.14, 1, 0.34, [0, "#7b808a"], 0);
+      for (const x of [0.07, 0.59]) { kBlock(c, x, 0.05, 0.34, 0.54, MAT.stone, 0.03, 8); rect(c, x + 0.14, 0.2, 0.06, 0.28, "#2a2c33"); }
+    },
+    battlement_corner(c) { // the same parapet turned round a corner, on the north and west sides
+      kPoly(c, [0.14, 0.14, 1, 0.14, 1, 0.48, 0.48, 0.48, 0.48, 1, 0.14, 1], [0, "#7b808a"]);
+      kBlock(c, 0.67, 0.05, 0.26, 0.54, MAT.stone, 0.03, 8); kBlock(c, 0.05, 0.67, 0.54, 0.26, MAT.stone, 0.03, 8);
+      kBlock(c, 0.04, 0.04, 0.55, 0.55, MAT.stone, 0.05, 8); rect(c, 0.2, 0.2, 0.23, 0.23, "#7b808a", INK, 0.03);
+    },
+    banquet_table(c, w) { // a long board laid for a feast: a red runner, trenchers, a roast and two candlesticks
+      kBlock(c, 0.05, 0.1, w - 0.1, 0.8, MAT.wood, 0.05);
+      kBlock(c, 0.1, 0.36, w - 0.2, 0.28, MAT.red, 0.01, 16);
+      for (let i = 0; i < 5; i++) { const x = 0.45 + i * (w - 0.9) / 4; for (const y of [0.23, 0.77]) { circ(c, x, y, 0.1, "#dfe3e8", INK); circ(c, x, y, 0.045, i % 2 ? "#d9a55a" : "#9a4a22"); } }
+      kDisc(c, w / 2, 0.5, 0.24, MAT.metal, 0); kDisc(c, w / 2, 0.5, 0.16, [0, "#a9522a"]);
+      for (const x of [0.62, w - 0.62]) { kDisc(c, x, 0.5, 0.11, MAT.gold, 0); fireDisc(c, x, 0.5, 0.07); }
+      for (const x of [1.25, w - 1.25]) { kDisc(c, x, 0.46, 0.09, MAT.clay); kDisc(c, x + 0.19, 0.55, 0.055, MAT.gold, 0); }
+    },
+    gate_winch(c, w) { // a windlass wound with chain between two timber frames, a spoked handle at each end
+      kBlock(c, 0.3, 0.29, w - 0.6, 0.42, MAT.wood, 0.08, 2);
+      for (let x = 0.62; x < w - 0.62; x += 0.15) kBar(c, x, 0.29, x + 0.07, 0.71, 0.065, MAT.iron);
+      for (const y of [0.2, 0.08]) kRing(c, w / 2, y, 0.055, 0.035, MAT.metal);
+      for (const x of [0.22, w - 0.22]) {
+        kBlock(c, x - 0.1, 0.13, 0.2, 0.74, MAT.woodDk, 0.03);
+        for (const a of [0.55, -0.55]) kBar(c, x - Math.sin(a) * 0.34, 0.5 - Math.cos(a) * 0.4, x + Math.sin(a) * 0.34, 0.5 + Math.cos(a) * 0.4, 0.06, MAT.wood);
+        kDisc(c, x, 0.5, 0.09, MAT.iron);
+      }
+    },
+    murder_hole(c) { // a flagstone with a round drop through it and its wooden lid pushed aside
+      rect(c, 0.09, 0.09, 0.82, 0.82, "#777c86", INK, 0.06); rect(c, 0.16, 0.16, 0.68, 0.68, "#a9adb4", INK, 0.04);
+      circ(c, 0.47, 0.47, 0.27, "#5c606a", INK); circ(c, 0.47, 0.47, 0.21, "#08080b");
+      if (PRINT) circ(c, 0.51, 0.51, 0.14, null, INK); // print pales the dark, so a second rim shows the depth
+      for (const [x, y] of [[0.24, 0.24], [0.76, 0.24], [0.24, 0.76]]) circ(c, x, y, 0.035, "#3a3d45");
+      circ(c, 0.72, 0.72, 0.19, "#8f6233", INK); if (DETAIL) thin(c, 0.7, () => { line(c, [0.59, 0.85, 0.85, 0.59], "#4f3416"); line(c, [0.65, 0.65, 0.79, 0.79], "#4f3416"); });
+    },
+    arrow_barrel(c) { // an open barrel of arrows seen from above: the fletchings are what shows
+      kDisc(c, 0.5, 0.5, 0.41, MAT.wood, 0); kRing(c, 0.5, 0.5, 0.38, 0.04, MAT.iron); kDisc(c, 0.5, 0.5, 0.3, [0, "#4a3420"], 1 | 4);
+      const lw = c.lineWidth; c.lineCap = "round";
+      for (const [x, y, red] of [[0.38, 0.33, 1], [0.62, 0.36, 0], [0.49, 0.53, 1], [0.29, 0.56, 0], [0.7, 0.57, 1], [0.44, 0.73, 0], [0.63, 0.74, 1]]) {
+        // print strokes everything in ink, so it gets one thin cross in place of an outlined coloured one
+        for (const [col2, wd] of (PRINT ? [[INK, lw]] : [[INK, 0.1], [red ? "#d8404a" : "#f4efe2", 0.062]]) as [string, number][]) { c.lineWidth = wd; line(c, [x - 0.065, y - 0.065, x + 0.065, y + 0.065], col2); line(c, [x - 0.065, y + 0.065, x + 0.065, y - 0.065], col2); }
+        circ(c, x, y, 0.028, "#6b4622");
+      }
+      c.lineWidth = lw;
+    },
+    catapult(c, w, h) { // four wheels, two beams, a twisted rope skein and an arm laid back with a stone in its cup
+      for (const x of [0.18, w - 0.18]) for (const y of [0.45, h - 0.45]) { kBlock(c, x - 0.11, y - 0.27, 0.22, 0.54, MAT.woodDk, 0.08); circ(c, x, y, 0.055, "#868d97", INK); }
+      for (const x of [0.34, w - 0.6]) kBlock(c, x, 0.1, 0.26, h - 0.2, MAT.wood, 0.04);
+      for (const y of [0.17, h - 0.36]) kBlock(c, 0.34, y, w - 0.68, 0.19, MAT.wood, 0.03);
+      kBar(c, 0.4, 0.92, w - 0.4, 0.92, 0.2, MAT.hay);
+      if (DETAIL) thin(c, 0.7, () => { for (let x = 0.66; x < w - 0.6; x += 0.12) line(c, [x, 0.83, x + 0.06, 1.01], "#7d621c"); });
+      kBlock(c, 0.3, 0.52, w - 0.6, 0.17, MAT.woodDk, 0.03); kBlock(c, 0.72, 0.5, 0.56, 0.21, MAT.red, 0.04);
+      kBar(c, w / 2, 0.9, w / 2, 1.45, 0.19, MAT.woodDk);
+      kDisc(c, w / 2, 1.5, 0.27, MAT.wood, 4 | 1); kDisc(c, w / 2, 1.49, 0.18, MAT.stone);
+      for (const x of [0.47, w - 0.47]) kDisc(c, x, 0.92, 0.09, MAT.iron);
+    },
+    signal_fire(c) { // a square stone stand with an iron fire basket, heaped high
+      kBlock(c, 0.07, 0.07, 0.86, 0.86, MAT.stone, 0.06); rect(c, 0.16, 0.16, 0.68, 0.68, "#6d727a", INK, 0.04);
+      for (const [x, y] of [[0.22, 0.22], [0.78, 0.22]]) { kBar(c, x, y, 1 - x, 1 - y, 0.07, MAT.iron); }
+      kRing(c, 0.5, 0.5, 0.27, 0.07, MAT.iron);
+      fireDisc(c, 0.5, 0.5, 0.21); flame(c, 0.5, 0.53, 0.15);
+    },
     // ---- end #46
   };
 
@@ -1681,6 +1742,8 @@ const Render2D: Render2DSelf = (() => {
   const SHADOWS: Record<string, number | [number, number]> = { table: [0.07, 0.09], chair: [0.2, 0.14], bench: [0.05, -0.34], bed: [0.09, 0.05], chest: [0.13, 0.2], barrel: 0.14, crate: [0.13, 0.13], bookshelf: [0.05, 0.19],
     altar: [0.07, 0.13], throne: [0.1, 0.09], counter: [0.04, -0.48], market_stall: [0.08, 0.08], anvil: [0.2, 0.33], forge: [0.07, 0.07], tree: 0.04, rocks: [0.15, 0.25],
     brazier: 0.19, lantern: [0.34, 0.32], mast: 0.2, wheel: 0.16, cannon: [0.2, 0.1], stairs_up: [0.1, 0.06] };
+  // #46 lane B: square stonework needs a square shadow, not the round one a standing piece gets by default
+  Object.assign(SHADOWS, { battlement: [0.02, 0.2], battlement_corner: [0.06, 0.06], signal_fire: [0.09, 0.09] });
 
   /** Shadow footprint for an object: the table above, or a sensible default for anything that stands up and blocks the way. */
   function shadowOf(o: ObjectBox): number | [number, number] | null {
@@ -1909,7 +1972,7 @@ const Render2D: Render2DSelf = (() => {
   // #96 lane C (nine new settings)
   ["dragon_eggs", "great_skull", "portrait", "dust_sheet", "grand_stair", "tall_clock", "harpsichord", "candelabra", "beached_hull", "contraband", "figurehead", "wind_bent_tree", "floating_rock", "mooring_post", "giant_table", "giant_chair", "giant_bed", "giant_tankard", "giant_hearth", "moonbloom", "wisp_light", "living_arch", "briar_throne", "plank_cot", "bucket", "key_rack", "stocks", "great_lamp", "signal_bell", "lobster_pots", "telescope", "coral", "kelp", "giant_clam", "fallen_column"].forEach((id) => KIT_ICONS.add(id));
   // #46 lane B (objects for existing settings)
-  ["sluice_wheel", "pump_cylinder", "outfall_pipe", "burial_niches", "ossuary_wall", "open_sarcophagus", "bier", "censer", "sealed_slab", "grave_goods"].forEach((id) => KIT_ICONS.add(id));
+  ["sluice_wheel", "pump_cylinder", "outfall_pipe", "burial_niches", "ossuary_wall", "open_sarcophagus", "bier", "censer", "sealed_slab", "grave_goods", "battlement", "battlement_corner", "banquet_table", "gate_winch", "arrow_barrel", "catapult", "signal_fire"].forEach((id) => KIT_ICONS.add(id));
   let kitCache = new Map<string, KitEntry>(), kitPx = 0, kitPass = 0, kitKeep = 0, kitSig = "", kitFull = -1, kitBuilt = 0, kitOff = false, kitDirect = false, kitSharp = false, kitProbe = false, kitEdge = 0;
   const KIT_PAD = 0.2; // cells of margin (and 2 more pixels) around the object's box in its copy. Measured for every kit icon, style, quarter turn and Parchment pen setting at 5 to 320 px a cell, at its own size and at 3x3: none draws more than 0.05 cell plus 2 pixels past its box (17 px at 320 px a cell; up to 18 px a cell, at most 2 px)
   const KIT_CAP = 12e6, KIT_MAX = 600, KIT_BIG = 160000; // pixels of copies kept (at most about 48 MB), looks kept, and the largest copy (so at least 75 of the largest fit). Measured with 88 kit objects (before the reeds, ladder and stairs_up left the set, which can only lower it), a 2880 x 1800 screen at 256 device px a cell over the forest sample in Parchment holds 8.4 million pixels of looks; at 128 px a cell and below, under 4 million
