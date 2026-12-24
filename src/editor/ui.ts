@@ -2022,6 +2022,8 @@ const UI: UISelf = (() => {
     Raycaster.releaseMouse(); // the browser may show a window of its own. If that took a captured mouse away, Walk would close, as after Esc
     if (key === "s") void IO.save(); else IO.pickFile();
   }
+  /** Whether typing changes what this holds. A tick box or a button does not, and neither does a box that can only be read. */
+  const takesText = (t: HTMLInputElement) => t.isContentEditable || (/^(INPUT|TEXTAREA)$/.test(t.tagName) && !t.readOnly && !/^(checkbox|radio|range|button|color|file)$/.test(t.type));
   /** A drag that changes the map is under way. It records its step when the button goes up, or has an open one, so a key that records a step now would save the half-done state.
       These keys, and Ctrl with D, X or V, wait until then. Undo, Redo and Esc call the drag off, and so does a tool key. */
   const DRAG_HELD = new Set(["r", "Delete", "Backspace", "ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"]);
@@ -2195,6 +2197,8 @@ const UI: UISelf = (() => {
     // raycaster's own (which it adds on entering first person), so it runs first: Esc closes the menu or dialog instead of
     // leaving Walk, and while a dialog is open its fields get the keys instead of the walker.
     window.addEventListener("keydown", (ev) => {
+      // Outside a text field, Backspace has nothing for the browser to do, and in WebKit on Windows it leaves the page. The editor still reads the key.
+      if (ev.key === "Backspace" && !takesText(ev.target as HTMLInputElement)) ev.preventDefault();
       if (tvKeys && tvKeys(ev)) { ev.stopImmediatePropagation(); return; }
       if (fileKey(ev)) return;
       // A held Enter would also press the button that the first press brought up: after Remove, the next map in Home. One press, one button.

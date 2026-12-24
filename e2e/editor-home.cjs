@@ -516,6 +516,34 @@ function switches(start) {
       report('21. The map is made with them', made === 'Sunken Keep,ship,44,21,parchment', made);
     });
 
+    add('22. Backspace never reaches the browser, and still edits', async () => {
+      const page = await fresh();
+      await page.addInitScript(() => { window.__back = []; window.addEventListener('keydown', (e) => { if (e.key === 'Backspace') window.__back.push(e); }, true); }); // the events: what the editor did with each is read afterwards
+      await plant(page, 1); await E2E.reloadEditor(page);
+      const at = page.url(), wrong = [];
+      /** Press Backspace where the keyboard is. held: whether the editor should hold it back from the browser. */
+      const press = async (where, held) => { await page.keyboard.press('Backspace'); await pause(80); const got = await ev(page, () => window.__back && window.__back.pop()?.defaultPrevented); if (got !== held || page.url() !== at) wrong.push([where, got, page.url()]); };
+      await page.focus('#new-create'); await press('the start window', true);
+      await page.fill('#new-name', 'Abc'); await press('a name field', false);
+      await page.fill('#new-width', '44'); await press('a number field', false);
+      const typed = await ev(page, () => [document.getElementById('new-name').value, document.getElementById('new-width').value].join());
+      await ev(page, () => { const d = document.createElement('div'); d.id = 'e2e-editable'; d.contentEditable = 'true'; d.textContent = 'xy'; document.querySelector('#modalRoot .modal').prepend(d); });
+      await page.click('#e2e-editable'); await page.keyboard.press('End'); await press('an editable element', false);
+      report('22. In a text field, a number field and an editable element Backspace still deletes a letter', typed === 'Ab,4' && (await ev(page, () => document.getElementById('e2e-editable').textContent)) === 'x', typed);
+      await page.click('#new-earlier'); await page.waitForSelector('.kept-card'); await press('Home', true);
+      await page.keyboard.press('Escape'); await titled(page, 'Pick a setting'); await page.keyboard.press('Escape'); await closed(page);
+      await ev(page, () => { const E = Gridwalk.Editor; E.setMap(Gridwalk.Generators.sample('dungeon')); E.setTool('select'); E.select({ kind: 'object', ids: [E.level().objects[0].id] }); Gridwalk.UI.focusMap(); });
+      const count = () => ev(page, () => Gridwalk.Editor.level().objects.length), n = await count();
+      await press('the map', true);
+      report('22. On the map Backspace still deletes the selected object', (await count()) === n - 1, [n, await count()]);
+      await page.focus('#btnHelp'); await press('a button in the top bar', true);
+      await page.click('#btnHelp'); await page.waitForSelector('#modalRoot .modal'); await press('the shortcut list', true); await page.keyboard.press('Escape'); await closed(page);
+      await ev(page, () => Gridwalk.UI.openShare()); await page.focus('#share-link'); await press('a box that can only be read', true); await page.keyboard.press('Escape'); await closed(page);
+      await ev(page, () => Gridwalk.Raycaster.setDetail('normal', { adapt: false, rows: 380 }));
+      await ev(page, () => Gridwalk.UI.goFirstPerson()); await press('Walk', true);
+      report('22. Anywhere else it is held back from the browser', !wrong.length, wrong);
+    });
+
     const only = process.env.HOME_ONLY ? new RegExp(process.env.HOME_ONLY) : null;
     for (const c of checks.filter((x) => !only || only.test(x.name))) {
       try { await c.fn(); } catch (e) { report(c.name, false, 'threw: ' + String((e && e.message) || e).split('\n').slice(0, 3).join(' ')); }
