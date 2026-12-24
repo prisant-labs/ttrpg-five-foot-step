@@ -126,14 +126,17 @@ function watchSlot(key) {
       report('1. The last edit is saved a moment after the work stops', (await slot(page)) === (await now(page)) && await recorded(page) && (await stored(page)).length === 1, await brief(page));
     });
 
+    /** Closes the tab and opens a new one. On a busy CI computer, a Firefox tab opened in the same instant twice did not see all that the closing tab had just written (1b: the text without its note, 8: neither),
+        and the editor cannot save any earlier. Half a second is quicker than a person, so an edit that is missing after it was not saved by the editor. */
+    const reopen = async (ctx, page) => { await page.close(); if (E2E.name === 'firefox') await new Promise((r) => setTimeout(r, 500)); return tab(ctx); };
     for (const how of ['closed', 'reloaded', 'left for another page']) add('1b. The page is ' + how + ' right after an edit', async () => {
       const ctx = await context(); let page = await tab(ctx);
       await create(page, 'Quick'); await recorded(page);
       await place(page, 3); const text = await now(page);
-      // Firefox can show the next tab the closing page's text without its note. The editor then keeps both versions, and Continue below still has to open the newer one. Seen once in six CI runs.
+      // Firefox can show the next tab the closing page's text without its note. The editor then keeps both versions, and Continue below still has to open the newer one. Seen once in six CI runs, before reopen() waited.
       const bothKept = how === 'closed' && E2E.name === 'firefox';
       report('1b. The edit was not saved yet when the page was ' + how, (await slot(page)) !== text);
-      if (how === 'closed') { await page.close(); page = await tab(ctx); } else if (how === 'reloaded') await E2E.reloadEditor(page);
+      if (how === 'closed') { page = await reopen(ctx, page); } else if (how === 'reloaded') await E2E.reloadEditor(page);
       else { await page.goto('about:blank'); await E2E.openEditor(page); }
       report('1b. The next start files it under the same map: ' + how, await until(async () => { const s = await stored(page); return (s.length === 1 || (bothKept && s.length === 2)) && s.some((m) => m.doc === text); }, 3000), await brief(page));
       if (!(await page.locator('#modalRoot .picker-pair button:has-text("Continue")').count())) { report('1b. Continue brings it back: ' + how, false, 'no Continue'); return; }
@@ -348,7 +351,7 @@ function watchSlot(key) {
       const { text } = await emptied(page);
       await page.keyboard.press('Control+z');
       report('8. Undo brings it back on screen: ' + how, (await now(page)) === text);
-      if (how === 'closed') { await page.close(); page = await tab(ctx); } else if (how === 'reloaded') await E2E.reloadEditor(page);
+      if (how === 'closed') { page = await reopen(ctx, page); } else if (how === 'reloaded') await E2E.reloadEditor(page);
       else { await page.goto('about:blank'); await E2E.openEditor(page); }
       await back(page, '8.', how, text);
     });
@@ -505,7 +508,7 @@ function watchSlot(key) {
       for (const [id, show] of [['#prop-label', null], ['#prop-map-name', nameField]]) {
         if (show) await show(page);
         await page.click(id); await retype(page, ''); const empty = (await page.inputValue(id)) === '';
-        await page.close(); page = await tab(ctx); await goOn(page);
+        page = await reopen(ctx, page); await goOn(page);
         report('14c. The old text is still there (' + id + ')', empty && (await now(page)) === text);
         if (!show) await ev(page, () => { const o = Gridwalk.Editor.level().objects.at(-1); Gridwalk.Editor.setTool('select'); Gridwalk.Editor.select({ kind: 'object', ids: [o.id] }); });
       }

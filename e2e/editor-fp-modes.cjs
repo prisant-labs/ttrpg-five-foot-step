@@ -90,6 +90,25 @@ const E2E = require('./browser.cjs');
   console.log('fp-modes pointer locked after a click: ' + on.locked);
   if (on.locked) check('clicking the view hides the mouse prompt', await until(() => document.getElementById('fpMouse').hidden), null);
   else E2E.skip('clicking the view hides the mouse prompt', 'this browser refused the pointer lock after a click');
+
+  // ---- Ctrl+S and Ctrl+O work while walking. They free the mouse for a browser window that may come up, and Walk stays open.
+  await G(() => { window.__held = []; window.addEventListener('keydown', (e) => { if (e.ctrlKey && e.key.length === 1) window.__held.push(e.key + e.defaultPrevented); }); });
+  const at = async () => { const d = await dbg(); return [d.x, d.y, d.a]; }, start = await at();
+  const got = page.waitForEvent('download', { timeout: 5000 }).catch(() => null);
+  await page.keyboard.down('w'); await page.keyboard.down('Control'); await page.keyboard.press('s'); await page.keyboard.up('Control'); await page.keyboard.up('w');
+  const file = await got;
+  check('Ctrl+S while walking saves the map, and Walk stays open', !!file && /\.battlemap\.json$/.test(file.suggestedFilename()) && (await G(() => Gridwalk.Raycaster.isActive())), file && file.suggestedFilename());
+  check('the message about the saved file shows over Walk', await until(() => { const s = document.getElementById('status'), r = s.getBoundingClientRect(); return /Saved \S+\.battlemap\.json/.test(s.textContent) && r.height > 0 && s.contains(document.elementFromPoint(r.left + 20, r.top + r.height / 2)); }), await G(() => document.getElementById('status').textContent));
+  await page.waitForTimeout(400); const rest = await at(); await page.waitForTimeout(300); const later = await at();
+  check('after the save the walker stands still', Math.hypot(later[0] - rest[0], later[1] - rest[1]) < 0.05, { rest, later }); // it slows down over a few frames; a held W walks about a square in this time
+  check('the mouse is free after the save', !(await dbg()).locked, null);
+  await page.keyboard.down('ArrowRight'); const turned = await until((a) => Math.abs(Gridwalk.Raycaster.debug().a - a) > 0.2, rest[2]); await page.keyboard.up('ArrowRight');
+  check('the walker still answers the keys after the save', turned, { start, rest });
+  if (on.locked) { await page.mouse.click(720, 400); check('a click takes the mouse again', await until(() => Gridwalk.Raycaster.debug().locked, null, 3000), null); }
+  const asks = page.waitForEvent('filechooser', { timeout: 5000 }).catch(() => null); await page.keyboard.press('Control+o'); const chooser = await asks;
+  check('Ctrl+O while walking asks for a file, frees the mouse, and Walk stays open', !!chooser && (await until(() => !Gridwalk.Raycaster.debug().locked)) && (await G(() => Gridwalk.Raycaster.isActive())), !!chooser);
+  if (chooser) await chooser.setFiles([]);
+  check('the browser gets neither key', (await G(() => window.__held.join())) === 'strue,otrue', await G(() => window.__held.join()));
   await page.keyboard.press('Escape');
   check('Esc goes back to the editor', await until(() => !Gridwalk.Raycaster.isActive()), null);
 

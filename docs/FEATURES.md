@@ -235,7 +235,7 @@ An archway has no state, because it is always open.
 
 ### Undo and redo
 
-Every edit is an undo step: Ctrl+Z undoes, and Ctrl+Y or Ctrl+Shift+Z redoes. The keys work in the Map view and in Walk. A whole brush stroke, a stamped prebuilt or a generated layout is one step. The editor keeps the last 400 steps.
+Every edit is an undo step: Ctrl+Z undoes, and Ctrl+Y or Ctrl+Shift+Z redoes. The keys work in the Map view and in Walk, but not in Bird's-eye. A whole brush stroke, a stamped prebuilt or a generated layout is one step. The editor keeps the last 400 steps.
 
 Opening a door while walking is also an edit, so Undo closes it again.
 
@@ -329,6 +329,23 @@ Each standee is one strip that folds into a tent. The base is as wide as the cre
 File, "Print at one inch a square…" prints the level you are looking at, true to size for miniatures. A large level splits over Letter or A4 pages, labelled A1, A2, B1 and so on. Neighbouring pages overlap, so you can tape them into one battle map.
 
 The window shows how the level splits before you print. You choose the look, the paper, the orientation, the margin and the overlap. Empty pages are left out unless you untick that box. So are pages that only repeat the strip they share with a page beside them. Every square, wall and label is still on a page that prints. On a DM copy, a note on a square prints as a small mark, without its text. The window opens on the DM copy, and you can make a Player copy with the same rules as the picture export. A line beside the buttons always says which of the two will print, and whether a secret door still shows on the Player copy. **Print** takes up to 80 pages at once, and **Save pages as PNG** has no limit. Nobody has measured a page from a real printer yet.
+
+### TV mode: a level on a screen that lies on the table
+
+File, "TV mode…" shows the level you are looking at on the whole screen, for a TV or monitor that lies flat on the table with miniatures on it. There is nothing else on the screen, and it is black around the level.
+
+**The card.** A browser does not know how big a screen is. So the first time, TV mode shows an outline and asks for a real bank card, because every bank card is 85.60 mm wide. Hold the card to the screen, and make the outline the same size with the buttons, the + and - keys (Shift takes bigger steps) or a drag. One square is then drawn as 25.4 of those 85.60 millimetres. The browser remembers the size, and the map does not. Browser zoom and the display scaling of the computer change the size of a pixel, so TV mode asks for the card again when one of them has changed, and says why. It cannot notice a second screen with the same scaling and other pixels: press C there. A window that is narrower than the outline says so, and "It matches" then waits until the window is wider. In a browser that stores nothing, the size holds until you close the page. **Nobody has held a card or a ruler to a real screen yet.**
+
+**What the players see.** TV mode always draws the Player copy, by the same rules as the picture export: no secret doors, hidden traps, DM markers, labels or notes. The Creatures switch is off each time TV mode opens. When it is on, a creature you named shows its kind and a number, or nothing, as you chose in the picture export. The buttons say "Level 2" and never a name. As on every Player copy, a secret door with no wall drawn beside it shows as a wall on its own. If the map has such a door on any level, the editor asks before TV mode opens and names the level, so the players do not read it. Cancel goes back to the map, and "Open anyway" shows it. After that the editor does not ask again until the secret doors change, or you open the map again.
+
+| Key or mouse | What happens |
+|---|---|
+| Drag, or the arrow keys | Moves the map. An arrow key moves it by one square. The middle of the screen always stays on the level. |
+| Page Up, Page Down | Goes to the level above or below in the list. The place stays the same, so stairs stay where they were. A level too small for that place is moved until it is on the screen, and the larger level then comes back where it was. If you move the smaller level, the larger one opens at the new place. |
+| C | Asks for the card again. |
+| Escape | Goes back to the editor, with its view, selection, tool and level as they were. |
+
+The buttons go away after about 3 seconds without movement, and moving the mouse brings them back. A line marks the four edges of the screen for about 6 seconds at the start, because some TVs cut the edge of the picture off. No shortcut of the editor works in TV mode, so no key can change the map. If the browser refuses full screen, TV mode fills the window instead.
 
 ## 8. Levels and connectors
 
@@ -452,7 +469,7 @@ The first three samples are built to use every connector type.
 
 ## 11. Walk: the first-person view
 
-Walk draws the current level at eye level. It runs on the processor, so it needs no graphics card. [FIRST-PERSON.md](FIRST-PERSON.md) explains how it chooses its sharpness.
+Walk shows the DM's own view, with traps and creatures. It draws the current level at eye level. It runs on the processor, so it needs no graphics card. [FIRST-PERSON.md](FIRST-PERSON.md) explains how it chooses its sharpness.
 
 ### Where you start
 
@@ -478,10 +495,12 @@ Walk picks its starting square in this order of preference:
 | M | In Mouse lock, free the mouse and take it back. |
 | Ctrl+Z | Undo. |
 | Ctrl+Y, Ctrl+Shift+Z | Redo. |
+| Ctrl+S | Save. You stay in Walk. |
+| Ctrl+O | Open a file. The map you choose opens in the Map view. |
 | `?` | The shortcut list. |
 | Esc or Tab | Back to the Map view. |
 
-The bar along the bottom picks the mouse mode. **Hold and drag** is the default: hold the mouse button on the view and drag to look. **Mouse lock** captures the pointer, so moving the mouse looks around.
+The bar along the bottom picks the mouse mode. **Hold and drag** is the default: hold the mouse button on the view and drag to look. **Mouse lock** captures the pointer, so moving the mouse looks around. Ctrl+S and Ctrl+O free the mouse, because the browser may show a window of its own. Click the view to capture it again.
 
 ### What you see
 
@@ -530,10 +549,13 @@ The 3D picture has the keyboard when the view opens, and after you click it.
 - An orbit overview of the map, with a cutaway of the chosen level.
 - Every level at once, **Stacked** or **Side by side**.
 - A walk mode with hinged doors, and travel between levels on stairs and ladders.
+- Each kind of door in its own shape. A barred door is a grille that light passes through. A curtain is cloth that stops light and slides aside. A secret door looks like plain wall.
 - Its own model for most object types. Most of these models are new in v0.6.0. A creature shows as a standee, its own picture on an upright card **(new in v0.6.0)**, and the four Sewers pump house objects show as plain blocks or a flat plate.
 - Soft contact shadows, drifting embers and rising smoke **(new in v0.6.0)**.
 - Water, shallows, swamp and lava that move **(new in v0.6.0)**.
 - Pools of light on the floor around light sources **(new in v0.6.0)**.
+- A green sign with an arrow where the party begins. It is not in Walk or in a Photo.
+- A pin above the wall for a marker that a wall, or something tall such as a pillar, hides from the overview. Stacked, only the chosen level shows pins. Walk, Fly through and Photo show none.
 - A rise out of the 2D map when the view opens, and the reverse when it closes **(new in v0.6.0)**.
 - With the Parchment style chosen, the overview draws as an inked map: the same stained paper as the map, pale floors, ink wall tops, paper-toned walls, and a dark outline around every wall, prop, tree and creature **(new in v0.6.0)**. Walk and the other styles keep the lit view. A Style change made in another editor tab reaches the open 3D view at once.
 
@@ -552,6 +574,8 @@ The 3D picture has the keyboard when the view opens, and after you click it.
 | Esc, or the Map button | Back to the Map view. While you walk with the keyboard in the 3D picture, Esc does not go back: press Tab first. |
 | The level button | Picks the level the cutaway shows. |
 
+No shortcut key changes the map while Bird's-eye covers it. Delete, R, the arrow keys, Undo, Redo, Cut, Paste, Duplicate and Select all do nothing until you go back to the map. The keys for zoom, brush size, Grid and Below do nothing either. A tool key, such as B for Brush, goes back to the map first. Ctrl+S and Ctrl+O still work, except while the 3D picture has the keyboard: click outside the picture first. The buttons in the top bar still work, and so do the buttons, lists and boxes in the panel, with the mouse and with the keyboard. For example, an arrow key moves the selected object while the keyboard is in the X box. The panel shows the change at once, and Refresh shows it in the 3D picture. Ctrl+C still copies objects, and Ctrl+V then says that nothing was pasted. In a narrow window, such as 1000 pixels wide, there is no room for that message. If you have copied no objects and paste the text of a whole map, the editor asks first, as it does on the map.
+
 You can press L, O, P or Tab once the view has begun to load, and Esc at any time. If the browser cannot draw 3D, a card says so and takes you back to the map.
 
 **Fly through** takes the DM’s camera over the current level. Use Stacked and switch off Reduce motion to fly. A single hall or open landscape gets a slow lap around the area with floor. The tour keeps up to 16 rooms and skips rooms at the end if the route would take more than 60 seconds. The tour shows the DM's own view, with traps, DM markers and creatures. For players, use Photo. Any key or click stops at the current view. Let the flight finish to glide back to the starting view.
@@ -566,7 +590,7 @@ The bar along the bottom also holds **Refresh** and **New tab**. Bird's-eye show
 
 ### Save
 
-Save, or Ctrl+S, downloads the map as `<map name>.battlemap.json`. Each save checks that the file reloads to the same map, and says so.
+Save, or Ctrl+S on the map or in Walk, downloads the map as `<map name>.battlemap.json`. Each save checks that the file reloads to the same map, and says so.
 
 If the browser cannot download, the editor shows the map as text to copy.
 
@@ -602,8 +626,8 @@ The maps stay in this browser, on this computer. Clearing the browser's data del
 A map opens in five ways:
 
 - File, Open.
-- Ctrl+O.
-- "Load a file" in the Pick a setting dialog.
+- Ctrl+O, on the map or in Walk.
+- "Load a file" in the Pick a setting dialog, or Ctrl+O there.
 - A file dropped on the map.
 - Pasted map text.
 
@@ -708,6 +732,7 @@ The browser also remembers these without a dialog.
 | Sound in Walk and its volume | `gridwalk.ambience`, `gridwalk.ambienceVolume` | Off, 50 |
 | Reduce motion | `gridwalk.reduceMotion` | Follows the system |
 | Show speed readings | `gridwalk.readings` | Off |
+| TV mode: how wide a bank card is on this screen, and the pixel ratio it was matched at | `gridwalk.tvScale` | None: TV mode asks for a card |
 | Bird's-eye levels layout | `gridwalk.levels3d` | Stacked |
 | Bird's-eye light, shadows and particles | `gridwalk.b3d.light`, `gridwalk.b3d.shadows`, `gridwalk.b3d.particles` | On |
 | The map handed to Bird's-eye | `gridwalk.handoff3d` | None |
@@ -742,7 +767,7 @@ Zoom, the Grid, Light and Below switches, and the Measure line are not remembere
 | Esc | Close a menu or dialog. Otherwise clear the measurement, cancel a drag, or clear the selection. |
 | `?` | Open the shortcut list. |
 
-On a Mac, Cmd works in place of Ctrl. While you type in a field, only Ctrl+S, Ctrl+O and Esc act. Ctrl+S saves what you have typed so far, except a level's width or height and a field you have emptied. Those count when you leave the field.
+On a Mac, Cmd works in place of Ctrl. While you type in a field, only Ctrl+S, Ctrl+O and Esc act. Ctrl+S saves what you have typed so far, except a level's width or height and a field you have emptied. Those count when you leave the field. While a window such as Pick a setting is open, Ctrl+S does nothing. Ctrl+O works in Pick a setting only.
 
 Walk's keys are in section 11, and Bird's-eye's keys are in section 12.
 
@@ -793,7 +818,6 @@ The backlog in [BACKLOG.md](BACKLOG.md) holds the order. These are the rows clos
 | Feature | Issue |
 |---|---|
 | Improvements to the Print look, which shipped as a beta | [#34 (printer-friendly map look)](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/34) |
-| A calibrated full-screen TV mode | [#39 (calibrated TV mode)](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/39) |
 | One-click room dressing and a scatter brush | [#40 (dress this room)](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/40) |
 | Your own prebuilts | [#43 (region select and your own prebuilts)](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/43) |
 | Colour and material choices per object | [#47 (object variants)](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/47) |

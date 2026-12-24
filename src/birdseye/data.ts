@@ -87,6 +87,7 @@ export const LAYER = {
   hatchPlanks: 0.065, // hatch: the planks on its board
   scorch: 0.031,      // #96 scorch mark: the soot patch, just above a ritual circle
   coins: 0.05,        // #96 coin scatter: where the lowest coins rest, above every decal
+  start: 0.068,       // the sign where the party begins (#179): just under the rings, so a marker on the same square shows on it
   marker: 0.072,      // M5 npc, boss and objective: the flat ring each stands in. Above every decal and a hatch's planks, so a marker on a bloodstain or a hatch still shows
   creatureShadow: 0.052, // creature standee (#37): the soft contact shadow under it, above every decal up to the bones (0.048) and below the planks (0.065) and the markers
   creatureBase: 0.058,   // creature standee: the bottom of its base disc in the side colour (the disc is 0.03 thick, so its top, BASE_TOP, is 0.088 and the picture stands on that)

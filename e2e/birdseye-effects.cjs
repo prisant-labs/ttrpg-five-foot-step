@@ -167,6 +167,36 @@ let failed = 0; const check = (name, ok) => { console.log((ok ? 'PASS ' : 'FAIL 
   }
   page = await open('/'); await load(page, 'greywatch-keep');
   const levelsNow = () => page.evaluate(() => ({ vis: Spike.world.levels.map((l) => l.group.visible), at: Spike.state.level, inst: Spike.world.levels.map((l) => l.group.children.filter((c) => c.isInstancedMesh).length) }));
+  { // the pins over markers that a wall hides (#179): all five NPCs of Greywatch Keep can be found from its default view, and pins stay out of every other view
+    const settled = () => page.evaluate(() => new Promise((r) => { let i = 0; const f = () => (++i >= 3 ? r() : requestAnimationFrame(f)); requestAnimationFrame(f); }));
+    await settled();
+    // Each pin's head is measured on the picture itself: the view is drawn with and without the pins, and the 9 by 9 pixels at the head's middle have to differ.
+    const five = await page.evaluate(() => {
+      const r = Spike.renderer, lv = Spike.world.levels[0], W = 1280, H = 760, rt = new THREE.WebGLRenderTarget(W, H); let sc, cam;
+      const draw = r.render; r.render = function (s, c) { sc = s; cam = c; return draw.call(this, s, c); }; Spike.ink.draw(); r.render = draw;
+      const shot = () => { r.setRenderTarget(rt); draw.call(r, sc, cam); const px = new Uint8Array(W * H * 4); r.readRenderTargetPixels(rt, 0, 0, W, H, px); r.setRenderTarget(null); return px; };
+      const withPins = shot(); lv.pins.heads.visible = lv.pins.stems.visible = false; const without = shot(); lv.pins.heads.visible = lv.pins.stems.visible = true; rt.dispose();
+      const m = new THREE.Matrix4(), v = new THREE.Vector3(), shown = lv.pins.shown;
+      return lv.L.objects.filter((o) => o.typeId === 'npc').map((o) => {
+        const i = shown.indexOf(o.id); if (i < 0) return { at: o.x + ',' + o.y, pin: false, changed: 0 };
+        lv.pins.heads.getMatrixAt(i, m); v.set(0, 0.8, 0).applyMatrix4(m).project(cam); const px = Math.round((v.x + 1) * W / 2), py = Math.round((v.y + 1) * H / 2); let changed = 0;
+        for (let y = py - 4; y <= py + 4; y++) for (let x = px - 4; x <= px + 4; x++) { const k = (y * W + x) * 4; if (Math.abs(withPins[k] - without[k]) + Math.abs(withPins[k + 1] - without[k + 1]) + Math.abs(withPins[k + 2] - without[k + 2]) > 24) changed++; }
+        return { at: o.x + ',' + o.y, pin: true, changed };
+      });
+    });
+    check('all five NPCs of Greywatch Keep have a pin that shows at the default view (' + JSON.stringify(five) + ')', five.length === 5 && five.every((p) => p.pin && p.changed >= 60));
+    // The party's start: a sign on its square, its arrow turned the way the walk begins. Shown here and never while walking.
+    const sign = await page.evaluate(() => { const o = Spike.world.levels[0].L.objects.find((q) => q.typeId === 'player_start'), s = Spike.starts(); Spike.setMode('walk'); const a = Spike.state.P.a; Spike.setMode('over'); return { s, x: o.x + 0.5, z: o.y + 0.5, arrow: [-Math.sin(s[0].at[0][2]), -Math.cos(s[0].at[0][2])], face: [Math.cos(a), Math.sin(a)] }; });
+    check('the overview shows where the party begins, facing the way it faces (' + JSON.stringify(sign) + ')', sign.s[0].visible && sign.s[0].at.length === 1 && sign.s[1] === null && sign.s[0].at[0][0] === sign.x && sign.s[0].at[0][1] === sign.z && Math.hypot(sign.arrow[0] - sign.face[0], sign.arrow[1] - sign.face[1]) < 1e-6);
+    await settled();
+    let pins = await page.evaluate(() => Spike.pins()); check('stacked, the level below shows no pins, which would stick up through the floor (' + JSON.stringify(pins.map((p) => p.drawn)) + ')', pins[0].drawn >= 5 && pins[1].markers > 0 && pins[1].drawn === 0);
+    await page.evaluate(() => { Spike.state.pitch = 1.5; }); await settled(); pins = await page.evaluate(() => Spike.pins()); check('from straight above every marker is in sight and no pin shows (' + pins[0].drawn + ')', pins[0].drawn === 0);
+    await page.evaluate(() => { Spike.state.pitch = 0.9; Spike.setMode('walk'); }); await settled(); check('walking shows no pin and no start sign', await page.evaluate(() => Spike.pins().every((p) => p.drawn === 0) && Spike.starts()[0].visible === false));
+    await page.evaluate(() => { Spike.setMode('over'); Spike.fx.setReduced(false); }); await settled(); const back = await page.evaluate(() => Spike.pins()[0].drawn);
+    await page.evaluate(() => Spike.fly.start()); await settled(); const flying = await page.evaluate(() => ({ on: Spike.fly.on, drawn: Spike.pins()[0].drawn })); await page.evaluate(() => Spike.fly.stop());
+    check('the overview shows them again (' + back + ') and the fly-through shows none', back >= 5 && flying.on && flying.drawn === 0);
+    await page.evaluate(() => { Spike.world.levels[0].group.visible = true; Object.assign(Spike.state, { yaw: -0.7, pitch: 0.9 }); Spike.setMode('over'); }); await settled();
+  }
   let lv = await levelsNow(); check('a multi-level map starts on its first level, every level instanced', lv.at === 0 && lv.vis.every(Boolean) && lv.inst.every((n) => n > 0));
   await page.click('#levels button:nth-child(2)'); await page.waitForTimeout(400); lv = await levelsNow();
   check('picking the upper level hides the one below it', lv.at === 1 && !lv.vis[0] && lv.vis[1]);
@@ -204,10 +234,53 @@ let failed = 0; const check = (name, ok) => { console.log((ok ? 'PASS ' : 'FAIL 
     await page.evaluate(() => Spike.setMode('over')); await page.waitForTimeout(500);
     const opened = await px(4, 1); check('a door opened in Walk redraws the pool when the overview returns (beyond the door now ' + opened + ')', opened > 0);
     await page.context().close();
-    // a closed barred door is drawn as a solid panel here, so it stops the pool as a wood door does (the editor's own light passes it)
-    fs.writeFileSync(path.join(root, 'test', 'out', 'barred.json'), JSON.stringify(mk([ob('t1', 'torch', 1, 1)], [{ x: 4, y: 1, side: 'w', type: 'door', state: 'closed', variant: 'barred' }], 12)));
-    page = await open('/?embed=1'); await page.setInputFiles('#file', path.join(root, 'test', 'out', 'barred.json')); await page.waitForTimeout(1500);
-    const bBehind = await px(4, 1), bNear = await px(2, 1); check('a closed barred door stops the pool (beyond the door ' + bBehind + ', beside the torch ' + bNear + ')', bNear > 40 && bBehind === 0);
+    // A barred door lets the pool through while closed and a curtain stops it, as in the editor (#179), and each looks its part: rays through the leaf's own shape pass between the bars and never through the cloth.
+    // A secret door stays a plain stretch of wall, whatever else its record says: no leaf, no light and no prompt.
+    page = await open('/?embed=1');
+    const doorMap = async (type, variant, state) => {
+      const file = ['leaf', type, variant, state].join('-') + '.json'; // a new name each time: choosing the same file again is no change to the page
+      fs.writeFileSync(path.join(root, 'test', 'out', file), JSON.stringify(mk([ob('t1', 'torch', 1, 1)], [{ x: 4, y: 1, side: 'w', type, state, variant }], 12)));
+      await page.setInputFiles('#file', path.join(root, 'test', 'out', file)); await page.waitForFunction((v) => { const e = Spike.world.map.levels[0].edges[0]; return !!e && Spike.world.map.id === 'baked' && [e.type, e.variant, e.state].join() === v; }, [type, variant, state].join()); await page.waitForTimeout(300);
+      return Object.assign({ behind: await px(4, 1), near: await px(2, 1) }, await page.evaluate(() => {
+        const lv = Spike.world.levels[0], d = [...lv.doors.values()][0], blocked = lv.nav.bw[1 * 13 + 4]; if (!d) return { blocked, leaf: null };
+        lv.group.updateMatrixWorld(true); const rc = new THREE.Raycaster(); let hit = 0;
+        for (let i = 0; i < 20; i++) for (let j = 0; j < 20; j++) { rc.set(new THREE.Vector3(3, 0.2 + j * 0.055, 1.17 + i * 0.034), new THREE.Vector3(1, 0, 0)); if (rc.intersectObject(d.pivot, true).length) hit++; }
+        return { blocked, leaf: hit / 400 };
+      }));
+    };
+    const grille = await doorMap('door', 'barred', 'closed'), cloth = await doorMap('door', 'curtain', 'closed'), wood = await doorMap('door', 'wood', 'closed'), hush = await doorMap('secret', 'barred', 'closed');
+    check('a closed barred door is mostly gaps, lets the light through and stops walking (' + JSON.stringify(grille) + ')', grille.leaf > 0.1 && grille.leaf < 0.5 && grille.behind > 0 && grille.near > 40 && grille.blocked === 1);
+    check('a closed curtain covers its opening and stops light and walking (' + JSON.stringify(cloth) + '; a wooden door ' + JSON.stringify(wood) + ')', cloth.leaf === 1 && wood.leaf === 1 && cloth.behind === 0 && wood.behind === 0 && cloth.near > 40 && cloth.blocked === 1);
+    check('a secret door is a wall and nothing more: no leaf, and no light past it (' + JSON.stringify(hush) + ')', hush.leaf === null && hush.behind === 0 && hush.near > 40 && hush.blocked === 1);
+    { // a chandelier over a table hides its shadow ring on the floor, so the chains it hangs by have to show from above (#179): straight down, some rays meet it well over its hoop (1.45), up to the ceiling's height and no higher
+      const two = (o) => Object.assign(o, { w: 2, h: 2 });
+      fs.writeFileSync(path.join(root, 'test', 'out', 'hanging.json'), JSON.stringify(mk([two(ob('rt', 'round_table', 6, 0)), two(ob('ch', 'chandelier', 6, 0))], [], 12)));
+      await page.setInputFiles('#file', path.join(root, 'test', 'out', 'hanging.json')); await page.waitForFunction(() => Spike.world.map.levels[0].objects.some((o) => o.id === 'ch')); await page.waitForTimeout(300);
+      const hang = await page.evaluate(() => { const lv = Spike.world.levels[0], rc = new THREE.Raycaster(); lv.group.updateMatrixWorld(true); let over = 0, top = 0;
+        for (let i = 0; i < 30; i++) for (let j = 0; j < 30; j++) { rc.set(new THREE.Vector3(6.5 + (i + 0.5) / 30, 5, 0.5 + (j + 0.5) / 30), new THREE.Vector3(0, -1, 0)); const h = rc.intersectObject(lv.group, true).filter((x) => !x.object.isPoints && !x.object.material.transparent)[0]; if (h && h.point.y > 1.52) over++; if (h) top = Math.max(top, h.point.y); }
+        return { over: over / 900, top }; });
+      check('a chandelier over a table shows from above what it hangs by (' + JSON.stringify(hang) + ')', hang.over > 0.08 && Math.abs(hang.top - 1.8) < 0.01);
+    }
+    { // the pin test (#179): a pillar in front of a marker raises a pin, a lamp post and a ladder do not. Each prop stands one square toward the camera from its marker
+      fs.writeFileSync(path.join(root, 'test', 'out', 'pin-props.json'), JSON.stringify(mk([ob('byLamp', 'npc', 7, 1), ob('q1', 'street_lamp', 8, 1), ob('byLadder', 'treasure', 11, 1), ob('q2', 'ladder', 12, 1), ob('byPillar', 'npc', 15, 1), ob('q3', 'pillar', 16, 1)], [], 24)));
+      await page.setInputFiles('#file', path.join(root, 'test', 'out', 'pin-props.json')); await page.waitForFunction(() => Spike.world.map.levels[0].objects.some((o) => o.id === 'byLamp'));
+      const shown = await page.evaluate(async () => { const out = []; Object.assign(Spike.state, { yaw: 0, pitch: 0.75, dist: 20 });
+        for (const o of Spike.world.levels[0].L.objects.filter((q) => q.id.startsWith('by'))) { Spike.state.target.set(o.x + 0.5, 0, o.y + 0.5); await new Promise((r) => { let i = 0; const f = () => (++i >= 3 ? r() : requestAnimationFrame(f)); requestAnimationFrame(f); }); if (Spike.pins()[0].shown.includes(o.id)) out.push(o.id); }
+        return out; });
+      check('a marker behind a pillar has a pin, and one behind a lamp post or a ladder has none (' + shown.join() + ')', shown.join() === 'byPillar');
+    }
+    await doorMap('door', 'curtain', 'open'); await page.evaluate(() => Spike.fx.setReduced(true)); await page.waitForTimeout(300);
+    const drawn = await page.evaluate(() => { const d = [...Spike.world.levels[0].doors.values()][0]; return { width: d.pivot.scale.x, turn: d.pivot.rotation.y }; }), past = await px(4, 1);
+    check('an open curtain is drawn to one side, does not swing and lets the light through (' + JSON.stringify(drawn) + ', ' + past + ')', Math.abs(drawn.width - 0.22) < 1e-6 && drawn.turn === 0 && past > 0);
+    { // the player photo builds its own doors; a curtain the DM opened while walking has to stand open there too
+      const json = JSON.stringify(mk([], [{ x: 4, y: 1, side: 'w', type: 'door', state: 'closed', variant: 'curtain' }], 12));
+      await page.evaluate((json) => localStorage.setItem('gridwalk.handoff3d', JSON.stringify({ at: 1, level: 0, json, player: json })), json); await page.goto('http://localhost:' + PORT + '/?from=editor&embed=1'); await page.waitForFunction(() => window.Spike && Spike.world);
+      await page.evaluate(() => { Spike.fx.setReduced(true); Spike.setMode('walk'); const P = Spike.state.P; P.x = 4.55; P.z = 1.5; P.a = Math.PI; }); await page.waitForTimeout(300);
+      const prompt = await page.textContent('#prompt'); await page.evaluate(() => { Spike.interact(); Spike.setMode('over'); }); await page.waitForTimeout(300);
+      const inPhoto = await page.evaluate(() => new Promise((res) => { const r = Spike.renderer, draw = r.render, dm = Spike.world; setTimeout(() => res(null), 15000);
+        r.render = function (s, c) { if (Spike.world !== dm) { const d = [...Spike.world.levels[0].doors.values()][0]; res({ width: d.pivot.scale.x }); } return draw.call(this, s, c); }; Spike.photo.take(); }));
+      check('a curtain is called a curtain (' + prompt + '), and one opened while walking is open in the player photo (' + JSON.stringify(inPhoto) + ')', prompt === 'E  Open curtain' && !!inPhoto && Math.abs(inPhoto.width - 0.22) < 1e-6);
+    }
     await page.context().close();
     page = await open('/?embed=1'); await page.setInputFiles('#file', path.join(root, 'test', 'out', 'unlit.json')); await page.waitForTimeout(1500);
     check('a level with no light source has no bake, no uv2 and no light map', await page.evaluate(() => { const lv = Spike.world.levels[0]; return lv.bake == null && lv.floorMats.every((m) => !m.lightMap) && lv.group.children.filter((c) => c.userData.terrain).every((c) => !c.geometry.attributes.uv2); }));
@@ -215,7 +288,7 @@ let failed = 0; const check = (name, ok) => { console.log((ok ? 'PASS ' : 'FAIL 
     // the port of castRay gives the editor's own ray lengths, on every light of two maps
     for (const [name, file] of [['sunken-keep', path.join(mapsDir, 'sunken-keep.json')], ['every-object', path.join(root, 'test', 'out', 'every-object.json')]]) {
       page = await open('/?embed=1'); await page.setInputFiles('#file', file); await page.waitForTimeout(2000);
-      const map = M.migrate(JSON.parse(fs.readFileSync(file, 'utf8'))); for (const lv of map.levels) for (const e of lv.edges) if (e.variant === 'barred') e.variant = 'wood'; /* the viewer draws a barred door as a solid panel, so a closed one stops light here; as a wood door the editor's cast agrees with it, open or closed */ let n = 0, bad = 0; const dirs = await page.evaluate(() => Array.from({ length: 180 }, (_, j) => { const a = j / 180 * (Math.PI * 2) + 0.0123; return [Math.cos(a), Math.sin(a)]; })); // the page's own cos and sin, so only the ray cast is compared
+      const map = M.migrate(JSON.parse(fs.readFileSync(file, 'utf8'))); let n = 0, bad = 0; const dirs = await page.evaluate(() => Array.from({ length: 180 }, (_, j) => { const a = j / 180 * (Math.PI * 2) + 0.0123; return [Math.cos(a), Math.sin(a)]; })); // the page's own cos and sin, so only the ray cast is compared
       for (let i = 0; i < map.levels.length; i++) for (const src of (await page.evaluate((k) => Spike.fx.rays(k), i)) || []) for (let j = 0; j < 180; j++) { n++; if (M.castRay(map.levels[i], src.x, src.y, dirs[j][0], dirs[j][1], src.r) !== src.d[j]) bad++; }
       check('the light ray cast matches Model.castRay on ' + name + ' (' + n + ' rays, ' + bad + ' differ)', n > 0 && bad === 0);
       await page.context().close();

@@ -426,7 +426,8 @@ export const PROPS: Dict = {
   },
   bush(k: Loose) {
     const F = { facet: true, small: true };
-    k.mesh(GEO.rock, C.greenD, 0.36, 0.2, 0.46, 0.27, 0.2, 0.25, F); k.mesh(GEO.rock, C.greenD, 0.63, 0.22, 0.56, 0.25, 0.22, 0.24, F); k.mesh(GEO.rock, C.greenL, 0.48, 0.34, 0.38, 0.2, 0.17, 0.2, F);
+    // a faceted rock reaches down only 0.85 of its height scale, so each lower clump sits at 0.85 of its own to touch the floor (#179)
+    k.mesh(GEO.rock, C.greenD, 0.36, 0.168, 0.46, 0.27, 0.2, 0.25, F); k.mesh(GEO.rock, C.greenD, 0.63, 0.185, 0.56, 0.25, 0.22, 0.24, F); k.mesh(GEO.rock, C.greenL, 0.48, 0.306, 0.38, 0.2, 0.17, 0.2, F);
   },
   stump(k: Loose) {
     k.cyl(0.5, 0, 0.5, 0.31, 0.12, C.woodD, { low: true }); k.cyl(0.5, 0.12, 0.5, 0.25, 0.22, C.woodD, { low: true });
@@ -493,7 +494,7 @@ export const PROPS: Dict = {
   },
   chandelier(k: Loose, w: Loose, h: Loose) { // hangs from the wall height on a chain; the ring is level with the light
     const cx = w / 2, cz = h / 2, Y = 1.45, SM = { low: true, small: true };
-    k.rod(cx, Y, cz, cx, WALL_H, cz, 0.012, C.iron, SM);
+    k.mesh(GEO.hanger, C.iron, cx, Y, cz, 1, (WALL_H - Y) / 0.35, 1, { small: true }); // four chains to a plate at the ceiling: the cue that shows from above when furniture covers the shadow ring on the floor (#179)
     k.mesh(GEO.lowhoop, C.gold, cx, Y, cz, 0.5, 0.8, 0.5, { small: true }); // small: no shadow, because a hoop of radius 0.5 around the light sits on the point-light shadow camera's near plane (0.5) and clips dark patches onto the walls
     for (const a of [0.785, -0.785]) k.rod(cx + Math.cos(a) * 0.5, Y, cz + Math.sin(a) * 0.5, cx - Math.cos(a) * 0.5, Y, cz - Math.sin(a) * 0.5, 0.014, C.gold, SM);
     k.mesh(GEO.wicks, 0xffc24a, cx, Y + 0.03, cz, 0.5, 1, 0.5, { emissive: 1.4, small: true });
@@ -507,9 +508,9 @@ export const PROPS: Dict = {
     const b = k.box(0.54, 0.235, 2.25, 0.12, 0.025, 0.3, C.woodL, { small: true }); b.rotation.y = -0.1;
   },
   anchor(k: Loose) { // stands upright, as in the sprite: ring, shank, stock, curved arms with a fluke at each tip
-    k.mesh(GEO.link, C.metal, 0.5, 0.82, 0.5, 0.09, 0.09, 0.09, { small: true }); k.cyl(0.5, 0.04, 0.5, 0.035, 0.7, C.metal, { low: true });
-    k.rod(0.28, 0.62, 0.5, 0.72, 0.62, 0.5, 0.03, C.metal, { low: true }); k.mesh(GEO.arc, C.metal, 0.5, 0.36, 0.5, 0.3, 0.3, 0.3, { small: true });
-    for (const s of [-1, 1]) k.spike(0.5 + s * 0.3, 0.34, 0.5, 0.5 + s * 0.36, 0.52, 0.5, 0.06, C.metal, { thin: true, small: true });
+    k.mesh(GEO.link, C.metal, 0.5, 0.794, 0.5, 0.09, 0.09, 0.09, { small: true }); k.cyl(0.5, 0.014, 0.5, 0.035, 0.7, C.metal, { low: true });
+    k.rod(0.28, 0.594, 0.5, 0.72, 0.594, 0.5, 0.03, C.metal, { low: true }); k.mesh(GEO.arc, C.metal, 0.5, 0.334, 0.5, 0.3, 0.3, 0.3, { small: true });
+    for (const s of [-1, 1]) k.spike(0.5 + s * 0.3, 0.314, 0.5, 0.5 + s * 0.36, 0.494, 0.5, 0.06, C.metal, { thin: true, small: true });
   },
   capstan(k: Loose) { // a wooden drum on a plate with three bars through it (six spokes from above)
     k.cyl(0.5, 0, 0.5, 0.3, 0.06, C.woodD, { low: true }); k.cyl(0.5, 0.06, 0.5, 0.17, 0.4, C.wood); k.cyl(0.5, 0.46, 0.5, 0.21, 0.06, C.woodD, { low: true });
@@ -644,7 +645,7 @@ export const PROPS: Dict = {
   note_pin(k: Loose) { k.gem(0.5, 1.0, 0.5, 0.13, 0xf2c94c); },
   monster_spawn(k: Loose) { k.gem(0.5, 1.0, 0.5, 0.16, 0xc0392b); },
   treasure(k: Loose) { k.gem(0.5, 0.7, 0.5, 0.15, 0xffd75e); },
-  player_start() {},
+  player_start() {}, // drawn by buildStarts in pins.ts, for the DM's world only
   // ---- #96 new settings: append above the end marker
   dragon_eggs(k: Loose) {
     k.cyl(0.5, 0, 0.5, 0.42, 0.09, 0x76512f, { low: true });
@@ -652,11 +653,12 @@ export const PROPS: Dict = {
     k.mesh(GEO.lowball, 0x77a99c, 0.66, 0.18, 0.41, 0.15, 0.18, 0.15);
   },
   great_skull(k: Loose) {
-    k.mesh(GEO.rock, 0xece5d3, 0.99, 0.37, 0.88, 0.58, 0.37, 0.49);
-    k.mesh(GEO.rock, 0xd8cfbb, 1, 0.22, 1.34, 0.26, 0.22, 0.43);
+    // a faceted rock reaches down only 0.85 of its height scale: the skull and the jaw each sit at 0.85 of their own (#179)
+    k.mesh(GEO.rock, 0xece5d3, 0.99, 0.313, 0.88, 0.58, 0.37, 0.49);
+    k.mesh(GEO.rock, 0xd8cfbb, 1, 0.185, 1.34, 0.26, 0.22, 0.43);
     for (const side of [-1, 1]) {
-      k.spike(1 + side * 0.42, 0.37, 0.78, 1 + side * 0.87, 0.75, 0.36, 0.17, 0xbca784, { thin: true });
-      k.mesh(GEO.lowball, 0x46392d, 1 + side * 0.38, 0.47, 1.15, 0.14, 0.12, 0.08, { small: true });
+      k.spike(1 + side * 0.42, 0.313, 0.78, 1 + side * 0.87, 0.693, 0.36, 0.17, 0xbca784, { thin: true });
+      k.mesh(GEO.lowball, 0x46392d, 1 + side * 0.38, 0.413, 1.15, 0.14, 0.12, 0.08, { small: true });
     }
   },
   coin_scatter(k: Loose) { // five low gold coins at the icon's places, each a flat disc, the two nearest the middle stacked on a second coin
@@ -674,7 +676,7 @@ export const PROPS: Dict = {
     k.rod(0.5, 0.5, 0.43, 0.5, 0, 0.16, 0.025, C.woodD, { low: true, small: true });
   },
   dust_sheet(k: Loose) {
-    k.box(0.22, 0.04, 0.17, 1.56, 0.34, 0.66, C.cloth);
+    k.box(0.22, 0, 0.17, 1.56, 0.38, 0.66, C.cloth); // the sheet hangs to the floor
     k.mesh(GEO.lowball, C.cloth, 0.98, 0.38, 0.33, 0.78, 0.22, 0.2);
     k.mesh(GEO.box, C.sand, 0.63, 0.22, 0.82, 0.065, 0.31, 0.045, { small: true }).rotation.z = -0.23;
   },
