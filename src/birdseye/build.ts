@@ -10,12 +10,12 @@ import { FLOOR_KIND, RIPPLE_IDS, mat, mix, moving, tex } from "./materials.js";
 import { PROPS, kit } from "./models.js";
 import { cellOf, effSize } from "./worldstate.js";
 import { BAKE_GAIN, BAKE_GAINS, EMBERS, FLOATING, SMOKE, bakeLight, buildAO, buildParticles } from "./effects.js";
-import { buildPins, buildStarts } from "./pins.js";
+import { HIDES, THIN, buildPins, buildStarts } from "./pins.js";
 import { LEAN_TALL, WALL_CELLS, batchProps, buildStand, creatureInfo, creatureProp, setCreatures } from "./standees.js";
 
 export function buildLevel(map?: Loose, L?: Loose, set?: Loose) {
   const flames: Loose = []; S.flameSink = flames;
-  const g = new THREE.Group(), w = L.width, h = L.height, nav = { w, h, floor: new Uint8Array(w * h), solid: new Uint8Array(w * h), tall: new Float32Array(w * h), bn: new Uint8Array(w * (h + 1)), bw: new Uint8Array((w + 1) * h), conn: new Map(), hazard: new Map() };
+  const g = new THREE.Group(), w = L.width, h = L.height, nav = { w, h, floor: new Uint8Array(w * h), solid: new Uint8Array(w * h), tall: new Float32Array(w * h), hides: new Float32Array(w * h) /* tall, but only for the props that hide a marker (pins.ts) */, bn: new Uint8Array(w * (h + 1)), bw: new Uint8Array((w + 1) * h), conn: new Map(), hazard: new Map() };
   const open = L.lighting && L.lighting.openSky != null ? L.lighting.openSky : !!set.sky;
   // floors: one merged mesh per terrain, uv from world position so textures tile across cells
   const byT: Dict = {}, ceilP = [];
@@ -61,7 +61,7 @@ export function buildLevel(map?: Loose, L?: Loose, set?: Loose) {
     const cInfo = creatureInfo && creatureInfo.get(o.typeId); if (cInfo) crList.push(o);
     (cInfo ? (k?: Loose) => creatureProp(k, o, cInfo) : PROPS[o.typeId] || ((k?: Loose, w?: Loose, h?: Loose) => { const t = TALL[o.typeId]; if (t) k.box(0.14, 0, 0.14, w - 0.28, Math.max(0.15, t * 1.5), h - 0.28, HAZARDS.has(o.typeId) ? (HAZ_TINT[o.typeId] || 0xc4503c) : 0xb09c80); else k.box(0.08, 0, 0.08, w - 0.16, 0.03, h - 0.16, HAZARDS.has(o.typeId) ? (HAZ_TINT[o.typeId] || 0xc4503c) : 0xa89f8c); }))(kit(inner), o.w, o.h);
     const tallH = cInfo ? 0 : LEAN_TALL[o.typeId] || (HAZARDS.has(o.typeId) || CONNECTORS.has(o.typeId) || FLOATING.has(o.typeId) ? 0 : (TALL[o.typeId] || 0) * WALL_CELLS); // how high a prop stands, for the creature standees' lean (a standee never leans into a tall prop behind it)
-    for (let y = o.y; y < o.y + eh; y++) for (let x = o.x; x < o.x + ew; x++) { if (!cellOf(L, x, y)) continue; const i = y * w + x; if (tallH >= 0.5 && tallH > nav.tall[i]) nav.tall[i] = tallH; if (BLOCKS.has(o.typeId)) nav.solid[i] = 1; if (CONNECTORS.has(o.typeId)) nav.conn.set(i, o); if (HAZARDS.has(o.typeId)) nav.hazard.set(i, o); }
+    for (let y = o.y; y < o.y + eh; y++) for (let x = o.x; x < o.x + ew; x++) { if (!cellOf(L, x, y)) continue; const i = y * w + x; if (tallH >= 0.5 && tallH > nav.tall[i]) nav.tall[i] = tallH; if (tallH >= HIDES && tallH > nav.hides[i] && !THIN.has(o.typeId)) nav.hides[i] = tallH; if (BLOCKS.has(o.typeId)) nav.solid[i] = 1; if (CONNECTORS.has(o.typeId)) nav.conn.set(i, o); if (HAZARDS.has(o.typeId)) nav.hazard.set(i, o); }
     const li = LIGHTS[o.typeId]; if (li) lights.push({ x: o.x + ew / 2, y: li[2], z: o.y + eh / 2, r: li[0], color: li[1], seed: lights.length * 1.7 });
     const em = EMBERS[o.typeId]; if (em) emit.push({ x: o.x + ew / 2, y: em[0], z: o.y + eh / 2, n: em[1], smoke: SMOKE[o.typeId] || 0 });
   }
