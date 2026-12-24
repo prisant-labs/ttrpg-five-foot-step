@@ -16,7 +16,7 @@ const report = (name, ok, detail) => {
   if (!ok) failed++;
 };
 
-const DM_LINE = 'This is the DM copy, with secret doors, traps, labels and notes.', PLAYER_LINE = 'This is the Player copy, without secrets.';
+const DM_LINE = 'This is the DM copy, with secret doors, traps and labels. A note on a square shows as a mark, without its text.', PLAYER_LINE = 'This is the Player copy, without secrets.';
 const plain = (s) => (s || '').replace(/\s+/g, ' ').trim();
 
 (async () => {
@@ -243,7 +243,7 @@ const plain = (s) => (s || '').replace(/\s+/g, ' ').trim();
         report('7. At ' + w + ' px the picture window opens on the DM copy and says so', !(await page.isChecked('#exp-player')) && (await line()) === DM_LINE, await line());
         report('7. No sentence claims that this picture hides secrets', !/(^|[.!?] )Hides secret/.test(await modal()) && /Player copy hides secret doors/.test(await modal()), await modal());
         const v = await inView(page, ['#exp-copy', '#exp-player']); report('7. The line and the box are in view', all(v), v);
-        await page.uncheck('#exp-labels'); report('7. With Labels off the line names no labels', (await line()) === 'This is the DM copy, with secret doors, traps and notes.', await line());
+        await page.uncheck('#exp-labels'); report('7. With Labels off the line names no labels', (await line()) === 'This is the DM copy, with secret doors and traps. A note on a square shows as a mark, without its text.', await line());
         await shot(page, 'export-' + w);
         await page.check('#exp-player'); report('7. With Player copy ticked the line says that', (await line()) === PLAYER_LINE, await line());
         await page.keyboard.press('Escape'); await closed(page);

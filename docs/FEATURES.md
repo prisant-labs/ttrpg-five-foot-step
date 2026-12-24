@@ -210,7 +210,7 @@ The Select tool can select objects, one wall or door, or one square.
 
 - **Select several:** Shift+click, a selection box, or Ctrl+A for every object on the level.
 - **Move:** drag. A group keeps its shape at the edge of the map.
-- **Resize:** drag the handle at the bottom-right corner. An object is 1 to 20 squares on a side.
+- **Resize:** drag the handle at the bottom-right corner. An object is 1 to 20 squares on a side. When the map is shown small, a press on a creature that is only a few pixels wide moves that creature, also where the handle of the selected one lies over it. Zoom in to reach the handle there.
 - **Rotate:** drag the handle above the object, or press R. Rotation snaps to quarter turns.
 - **Nudge:** the arrow keys move the selection one square.
 - **Copy, cut, paste and duplicate:** Ctrl+C, Ctrl+X, Ctrl+V and Ctrl+D. Paste lands at the pointer.
@@ -328,7 +328,7 @@ Each standee is one strip that folds into a tent. The base is as wide as the cre
 
 File, "Print at one inch a square…" prints the level you are looking at, true to size for miniatures. A large level splits over Letter or A4 pages, labelled A1, A2, B1 and so on. Neighbouring pages overlap, so you can tape them into one battle map.
 
-The window shows how the level splits before you print. You choose the look, the paper, the orientation, the margin and the overlap. Empty pages are left out unless you untick that box. The window opens on the DM copy, and you can make a Player copy with the same rules as the picture export. A line beside the buttons always says which of the two will print, and whether a secret door still shows on the Player copy. **Print** takes up to 80 pages at once, and **Save pages as PNG** has no limit. Nobody has measured a page from a real printer yet.
+The window shows how the level splits before you print. You choose the look, the paper, the orientation, the margin and the overlap. Empty pages are left out unless you untick that box. So are pages that only repeat the strip they share with a page beside them. Every square, wall and label is still on a page that prints. On a DM copy, a note on a square prints as a small mark, without its text. The window opens on the DM copy, and you can make a Player copy with the same rules as the picture export. A line beside the buttons always says which of the two will print, and whether a secret door still shows on the Player copy. **Print** takes up to 80 pages at once, and **Save pages as PNG** has no limit. Nobody has measured a page from a real printer yet.
 
 ### TV mode: a level on a screen that lies on the table
 
@@ -612,6 +612,7 @@ Choose File, "Home…". Home fills the window. "Earlier maps…" in the Pick a s
 - **Your maps.** The browser keeps the maps you work on, not only the last one. Each has a picture, its name, its setting and when you last changed it, newest first. A click opens the map. The map you had open is kept too. With no maps yet, one sentence says that they will appear here.
 - **Sample maps.** Each sample has a picture. A click opens it. On a wide window the samples are beside your maps. On a narrow one they are below, and a "Sample maps" button goes to them. With the keyboard, that button is the stop before your first map at any width.
 - **What is kept.** Every map from your first edit. A starter layout, a map from a shared link and a pasted map are kept at once and say "Not edited". Of those, only the newest 10 stay. A blank canvas, a sample map and an opened file are not kept until you edit them.
+- **A file of a map that is in Home.** When the file holds the same version as the map in Home, you go on with that map. When they differ, for example because you changed the map after you saved the file, the file becomes a map of its own at your first edit, and Home keeps both. The same happens when the browser is slow and has not found the map yet by the time your first edit is saved.
 - **Remove** deletes a map from the browser, after a question. The open map has no Remove. The editor never removes a map you have edited unless you ask.
 - **Two tabs.** Each tab's map is kept. If you change the same map in two tabs, you get both versions. If you changed it only in the other tab, this tab still shows its own version, and Home here calls it the open one. That version is kept too, as a map of its own, when you open another map here. Home then lists both.
 - **When storage is full or blocked,** a banner says so. A map that could not be stored says "Only until you close this page" or "Only in the autosave". Open it and save it to a file. The browser then has room for one map only, the first one you worked on, so a second map is lost when you close the page. Home may also show one older version of a map beside the newest one, because the editor keeps both when it cannot tell which is newer.

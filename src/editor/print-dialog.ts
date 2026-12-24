@@ -1,8 +1,8 @@
-import { effSize, getEdge, loneSecrets, playerView } from "../core/model";
+import { loneSecrets, playerView } from "../core/model";
 import type { NamedCreatures } from "../core/model";
 import { Render2D } from "./render2d";
-import { PRINT_MAX_MARGIN, PRINT_MAX_OVERLAP, PRINT_MIN_MARGIN, drawPrintPage, fewerPagesOrientation, planPages, printExtra } from "./print-map";
-import type { PrintOrientation, PrintPage, PrintPageOptions, PrintPaper, PrintPlan, PrintRect } from "./print-map";
+import { PRINT_MAX_MARGIN, PRINT_MAX_OVERLAP, PRINT_MIN_MARGIN, drawPrintPage, fewerPagesOrientation, labelBoxes, pagesToPrint, planPages, printExtra } from "./print-map";
+import type { PrintOrientation, PrintPage, PrintPageOptions, PrintPaper, PrintPlan } from "./print-map";
 import type { GridMap, Level } from "../core/types";
 import type { IOApi, RenderMap } from "./types";
 
@@ -34,7 +34,7 @@ const loneText = (lone: number): string => (lone === 1 ? "a secret door shows as
 /** The line beside the buttons that says which copy a picture or a print is. It is brass when the picture gives a secret away.
     labels: the DM copy shows labels, which Export PNG can leave out. lone: the secret doors that a Player copy shows as a wall on its own (loneSecrets). */
 function showCopy(line: HTMLElement, player: boolean, labels: boolean, lone: number): void {
-  line.textContent = !player ? "This is the DM copy, with secret doors, traps" + (labels ? ", labels" : "") + " and\u00a0notes."
+  line.textContent = !player ? "This is the DM copy, with secret doors" + (labels ? ", traps and labels" : " and traps") + ". A note on a square shows as a mark, without its\u00a0text."
     : !lone ? "This is the Player copy, without\u00a0secrets."
     : "This is the Player copy, but " + loneText(lone);
   line.classList.toggle("dm", !player || lone > 0);
@@ -47,25 +47,6 @@ const PRINT_LIMIT = 80;
 const PAPER_NAMES: [PrintPaper, string][] = [["letter", "Letter (8.5 × 11 in)"], ["a4", "A4"]];
 const sheetWord = (n: number) => n + (n === 1 ? " page" : " pages");
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
-
-/** Whether a page's part of the map area holds any floor, object or free-standing wall of the level.
-    A wall or door beside a floor square is not counted on its own: it prints with that square. With almost no overlap, an outer wall's outer half can be all that reaches a
-    sheet, and no other sheet has it, so the sheet then counts a little beyond its own edges. */
-function pageHasContent(level: Level, page: PrintPage, p: PrintPlan): boolean {
-  const part: PrintRect = page.map, pad = p.overlap < 0.15 ? 0.15 : 0;
-  const x0 = part.x0 - p.extraX - pad, y0 = part.y0 - p.extraY - pad, x1 = part.x1 - p.extraX + pad, y1 = part.y1 - p.extraY + pad;
-  const meets = (ax0: number, ay0: number, ax1: number, ay1: number) => ax0 < x1 && ax1 > x0 && ay0 < y1 && ay1 > y0;
-  for (let y = Math.max(0, Math.floor(y0)); y < Math.min(level.height, Math.ceil(y1)); y++) {
-    for (let x = Math.max(0, Math.floor(x0)); x < Math.min(level.width, Math.ceil(x1)); x++) if (level.cells[y][x]) return true;
-  }
-  const floor = (x: number, y: number) => x >= 0 && y >= 0 && x < level.width && y < level.height && !!level.cells[y][x];
-  return level.objects.some((o) => { const [w, h] = effSize(o); return meets(o.x, o.y, o.x + w, o.y + h); })
-    || level.edges.some((e) => {
-      const north = e.side === "n";
-      if (!getEdge(level, e.x, e.y, e.side) || floor(e.x, e.y) || floor(north ? e.x : e.x - 1, north ? e.y - 1 : e.y)) return false;
-      return north ? meets(e.x, e.y - 0.1, e.x + 1, e.y + 0.1) : meets(e.x - 0.1, e.y, e.x + 0.1, e.y + 1);
-    });
-}
 
 /** A landscape page laid on its side on a portrait sheet. printPages asks the browser for portrait paper, and a sheet printed this way comes out the same, at the same size. */
 function onItsSide(cv: HTMLCanvasElement): HTMLCanvasElement {
@@ -149,13 +130,19 @@ function openPrintDialog(kit: PrintDialogKit): void {
     preview.width = w; preview.height = ht; preview.style.width = w / dpr + "px";
     const c = preview.getContext("2d")!; c.drawImage(base, 0, 0);
     const line = Math.max(1, dpr);
+    if (out.size) { // grey over the sheets left out, but not over what a printed sheet shows of them
+      c.fillStyle = "rgba(92,100,106,.86)";
+      for (const { map: m } of out) c.fillRect(m.x0 * z, m.y0 * z, (m.x1 - m.x0) * z, (m.y1 - m.y0) * z);
+      c.save(); c.beginPath();
+      for (const page of p.pages) if (!out.has(page)) c.rect(page.map.x0 * z, page.map.y0 * z, (page.map.x1 - page.map.x0) * z, (page.map.y1 - page.map.y0) * z);
+      c.clip(); c.drawImage(base, 0, 0); c.restore();
+    }
     for (const page of p.pages) {
       const x = page.map.x0 * z, y = page.map.y0 * z, pw = (page.map.x1 - page.map.x0) * z, ph = (page.map.y1 - page.map.y0) * z, left = out.has(page);
-      if (left) { c.fillStyle = "rgba(92,100,106,.86)"; c.fillRect(x, y, pw, ph); }
-      else { // the strips this sheet shares with the one before it
+      if (!left) { // the strips this sheet shares with the one before it, when that one prints too
         c.fillStyle = "rgba(217,168,74,.28)";
-        if (page.col > 0) c.fillRect(x, y, p.overlap * z, ph);
-        if (page.row > 0) c.fillRect(x, y, pw, p.overlap * z);
+        if (page.col > 0 && !out.has(p.pages[page.index - 1])) c.fillRect(x, y, p.overlap * z, ph);
+        if (page.row > 0 && !out.has(p.pages[page.index - p.cols])) c.fillRect(x, y, pw, p.overlap * z);
       }
       c.lineWidth = 2 * line; c.strokeStyle = "rgba(10,14,16,.8)"; c.strokeRect(x + line, y + line, pw - 2 * line, ph - 2 * line);
       c.lineWidth = line; c.strokeStyle = left ? "#aab3b8" : "#f0c265"; c.strokeRect(x + line, y + line, pw - 2 * line, ph - 2 * line);
@@ -176,7 +163,7 @@ function openPrintDialog(kit: PrintDialogKit): void {
 
   /** The plan, the pages that will print and the ones left out, as the options stand. */
   function choose() {
-    const p = plan(), drawn = shown(), empty = p.pages.filter((page) => !pageHasContent(drawn, page, p));
+    const p = plan(), drawn = shown(), needed = new Set(pagesToPrint(drawn, p, labels() ? labelBoxes(renderMap(drawn), drawn, p, style) : [])), empty = p.pages.filter((page) => !needed.has(page));
     const out = new Set(skipEmpty ? empty : []);
     return { p, drawn, empty, out, list: p.pages.filter((page) => !out.has(page)) };
   }

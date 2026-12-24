@@ -48,7 +48,7 @@ export type Op =
   | { t: "order"; a: string[]; b: string[] }
   | { t: "levels"; a: Level[]; b: Level[] };
 /** The object createHistory() returns; `History` (the editor's one instance) has this type too. */
-export interface HistoryApi { onApply: ((op: Op) => void) | null; begin(label?: string): void; exec(map: GridMap, op: Op): void; record(op: Op, label?: string): void; commit(): void; cancel(map: GridMap): void;
+export interface HistoryApi { onApply: ((op: Op) => void) | null; begin(label?: string): void; exec(map: GridMap, op: Op): void; record(op: Op, label?: string): void; commit(): boolean; cancel(map: GridMap): void;
   undo(map: GridMap): string | null; redo(map: GridMap): string | null; tentative<T>(map: GridMap, change: () => void, read: () => T): T | null; clear(): void; canUndo(): boolean; canRedo(): boolean; sizes(): { undo: number; redo: number }; inTransaction(): boolean }
 
 /* ---- generators (src/core/generators.js) ---- */

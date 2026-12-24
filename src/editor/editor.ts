@@ -106,7 +106,9 @@ const Editor: EditorSelf = (() => {
   }
   const dirtyObj = (o: MapObject) => { const [w, h] = effSize(o); dirtyRect(o.x - 1, o.y - 1, o.x + w, o.y + h); };
   const dirtyAll = () => { dirty = "all"; };
+  let applied = 0; // how many ops were applied so far, for edit()
   History.onApply = (op) => {
+    applied++;
     if (!state.map) return;
     if (state.mode === "fp") Raycaster.noteOp(op); // the walker reloads its level if this touched it (syncWalk)
     const cur = state.map.levels[state.levelIndex];
@@ -155,6 +157,8 @@ const Editor: EditorSelf = (() => {
     UI.toast(i === -1 ? was!.name + ", the level you were walking, is no longer on the map, so Walk went back to the Map view. " + back + " brings it back."
       : was!.name + " has no floor left to stand on, so Walk went back to the Map view. " + back + " brings the floor back.", "warn");
   }
+  /** Run something that may turn out to change nothing, such as a stroke over floor that is already there. Only a real change counts as one: the others would mark the map as unsaved, and keep it. */
+  function edit(fn: () => void) { const n = applied; fn(); if (applied !== n) changed(); else invalidate(); }
   /** Call after any map mutation. */
   function changed() { fixLevelIndex(); validateSelection(); invalidate(); Bus.emit("change"); }
 
@@ -424,7 +428,7 @@ const Editor: EditorSelf = (() => {
     const cur = getEdge(level(), x, y, side);
     if (!cur) return;
     const b = Object.assign({}, cur); mutate(b);
-    putEdge(x, y, side, b); changed();
+    edit(() => putEdge(x, y, side, b));
   }
   /** Set a property on the map (levelId = null) or on a level. */
   function setProp(levelId: string | null, key: string, value: unknown) {
@@ -457,9 +461,11 @@ const Editor: EditorSelf = (() => {
   const eraseDragTargets = (L: Level, d: EraseDrag): EraseTargets => (d.moved ? eraseTargets(L, eraseRect(d), state.eraseMode) : eraseTargetAt(L, d.hit));
   function fillEmptyCells() {
     const L = level(), terrainId = getSetting(state.map.settingId).defaultTerrain;
-    History.begin("Fill empty cells");
-    for (let y = 0; y < L.height; y++) for (let x = 0; x < L.width; x++) if (!L.cells[y][x]) History.exec(state.map, { t: "cell", L: L.id, x, y, a: null, b: makeCell(terrainId) });
-    History.commit(); changed();
+    edit(() => {
+      History.begin("Fill empty cells");
+      for (let y = 0; y < L.height; y++) for (let x = 0; x < L.width; x++) if (!L.cells[y][x]) History.exec(state.map, { t: "cell", L: L.id, x, y, a: null, b: makeCell(terrainId) });
+      History.commit();
+    });
   }
 
   /* ---- levels ---- */
@@ -592,10 +598,11 @@ const Editor: EditorSelf = (() => {
   function deleteSelection() {
     const s = state.selection;
     if (!s) return;
-    if (s.kind === "object") inTx("Delete", () => s.ids.slice().forEach(removeObject));
-    else if (s.kind === "edge") putEdge(s.x, s.y, s.side, null);
-    else if (s.kind === "cell") { const L = level(), cur = getCell(L, s.x, s.y); if (cur) History.exec(state.map, { t: "cell", L: L.id, x: s.x, y: s.y, a: Object.assign({}, cur), b: null }); }
-    changed();
+    edit(() => {
+      if (s.kind === "object") inTx("Delete", () => s.ids.slice().forEach(removeObject));
+      else if (s.kind === "edge") putEdge(s.x, s.y, s.side, null);
+      else if (s.kind === "cell") { const L = level(), cur = getCell(L, s.x, s.y); if (cur) History.exec(state.map, { t: "cell", L: L.id, x: s.x, y: s.y, a: Object.assign({}, cur), b: null }); }
+    });
   }
   function copySelection() {
     const L = level(), objs = selIds().map((id) => findObject(L, id)).filter(Boolean) as MapObject[];
@@ -631,7 +638,7 @@ const Editor: EditorSelf = (() => {
   }
   function nudge(dx: number, dy: number) {
     const ids = selIds();
-    if (ids.length) { inTx("Nudge", () => ids.forEach((id) => execObjOn(level(), id, (o) => { o.x += dx; o.y += dy; }))); changed(); }
+    if (ids.length) edit(() => inTx("Nudge", () => ids.forEach((id) => execObjOn(level(), id, (o) => { o.x += dx; o.y += dy; }))));
     else { state.view.ox -= dx * state.view.zoom * 2; state.view.oy -= dy * state.view.zoom * 2; invalidate(); }
   }
   function undo() { cancelDrag(); clearJustPlaced(); historyStep = "undo"; try { if (History.undo(state.map) !== null) syncAfterHistory(); } finally { historyStep = null; } }
@@ -644,9 +651,11 @@ const Editor: EditorSelf = (() => {
   function cancelDrag() {
     const d: DragWithBefore | null = state.drag;
     if (!d) return false;
-    if (d.before) { const L = level(); for (const b of d.before) { const o = findObject(L, b.id); if (o) { dirtyObj(o); Object.assign(o, clone(b)); dirtyObj(o); } } }
-    if (History.inTransaction()) History.cancel(state.map);
-    state.drag = null; updateCursor(); changed();
+    let back = false; // something is put back, and the text of the map with it
+    if (d.before) { const L = level(); for (const b of d.before) { const o = findObject(L, b.id); if (o && JSON.stringify(o) !== JSON.stringify(b)) { back = true; dirtyObj(o); Object.assign(o, clone(b)); dirtyObj(o); } } }
+    state.drag = null; updateCursor();
+    edit(() => { if (History.inTransaction()) History.cancel(state.map); });
+    if (back) changed();
     return true;
   }
   /** Esc: cancel a drag first, then clear a measurement, then clear the selection. Returns true if it did something. */
@@ -707,8 +716,7 @@ const Editor: EditorSelf = (() => {
       if (q.x + x0 < 0 || q.y + y0 < 0 || q.x + x0 + ew > L.width || q.y + y0 + eh > L.height) continue;
       const o = makeObject(q.typeId, q.x + x0, q.y + y0, q.rotation); Object.assign(o.props, clone(q.props)); addObject(o);
     }
-    History.commit();
-    dirtyRect(x0 - 2, y0 - 2, x0 + pf.w + 2, y0 + pf.h + 2); changed();
+    if (History.commit()) { dirtyRect(x0 - 2, y0 - 2, x0 + pf.w + 2, y0 + pf.h + 2); changed(); }
     return true;
   }
 
@@ -750,16 +758,20 @@ const Editor: EditorSelf = (() => {
     state.hover = { cx, cy, wx: w.wx, wy: w.wy, px: p.x, py: p.y, inside: inBounds(L, cx, cy), edge: nearestEdge(L, w.wx, w.wy) };
     return state.hover;
   }
+  /** An object this small on the screen is one that a press inside moves: the selected one, whose resize handle reaches 4 pixels into it, and another one, whose middle the handles of the selected one can cover. */
+  const SMALL_PX = 16, SMALL_BESIDE_PX = 24;
   /** What the Select tool would act on at the pointer: a handle, an edge, an object or a cell. */
   function hitTest(h: Hover): HitTarget | null {
-    const L = level(), hd = handles();
+    const L = level(), hd = handles(), o = objectAt(L, h.cx, h.cy);
     if (hd) {
-      if (Math.hypot(h.px - hd.rotate.x, h.py - hd.rotate.y) <= 9) return { kind: "handle", which: "rotate", id: hd.o.id };
-      if (Math.abs(h.px - hd.resize.x) <= 8 && Math.abs(h.py - hd.resize.y) <= 8) return { kind: "handle", which: "resize", id: hd.o.id };
+      const small = (x: MapObject, px: number) => { const [w, d] = effSize(x); return Math.min(w, d) * state.view.zoom < px && h.cx >= x.x && h.cx < x.x + w && h.cy >= x.y && h.cy < x.y + d; };
+      if (!small(hd.o, SMALL_PX) && !(o && o !== hd.o && small(o, SMALL_BESIDE_PX))) {
+        if (Math.hypot(h.px - hd.rotate.x, h.py - hd.rotate.y) <= 9) return { kind: "handle", which: "rotate", id: hd.o.id };
+        if (Math.abs(h.px - hd.resize.x) <= 8 && Math.abs(h.py - hd.resize.y) <= 8) return { kind: "handle", which: "resize", id: hd.o.id };
+      }
     }
     const e = h.edge && h.edge.dist < 0.17 ? getEdge(L, h.edge.x, h.edge.y, h.edge.side) : null;
     if (e) return { kind: "edge", x: e.x, y: e.y, side: e.side };
-    const o = objectAt(L, h.cx, h.cy);
     if (o) return { kind: "object", id: o.id };
     return h.inside ? { kind: "cell", x: h.cx, y: h.cy } : null;
   }
@@ -823,7 +835,7 @@ const Editor: EditorSelf = (() => {
       case "brush":
         History.begin(erase ? "Erase floor" : "Paint floor");
         if (ev.shiftKey) { const x = clamp(h.cx, 0, L.width - 1), y = clamp(h.cy, 0, L.height - 1); state.drag = { type: "rect", mode: "paint", x0: x, y0: y, x1: x, y1: y, erase }; }
-        else { state.drag = { type: "paint", lastX: h.cx, lastY: h.cy, erase }; stamp(h.cx, h.cy, erase); changed(); }
+        else { state.drag = { type: "paint", lastX: h.cx, lastY: h.cy, erase }; edit(() => stamp(h.cx, h.cy, erase)); }
         break;
       case "room": {
         const x = clamp(h.cx, 0, L.width - 1), y = clamp(h.cy, 0, L.height - 1);
@@ -838,7 +850,7 @@ const Editor: EditorSelf = (() => {
           const def = (CATALOG_BY_ID[state.doorTypeId] || CATALOG_BY_ID.door_wood).edge;
           History.begin(erase ? "Remove door" : "Place door");
           putEdge(h.edge.x, h.edge.y, h.edge.side, erase ? null : def);
-          History.commit(); changed();
+          if (History.commit()) changed();
         }
         break;
       case "object":
@@ -907,7 +919,7 @@ const Editor: EditorSelf = (() => {
     const h = updateHover(p);
     if (d) {
       if (d.type === "paint") {
-        if (h.cx !== d.lastX || h.cy !== d.lastY) { stampLine(d.lastX, d.lastY, h.cx, h.cy, d.erase); d.lastX = h.cx; d.lastY = h.cy; changed(); }
+        if (h.cx !== d.lastX || h.cy !== d.lastY) { edit(() => stampLine(d.lastX, d.lastY, h.cx, h.cy, d.erase)); d.lastX = h.cx; d.lastY = h.cy; }
       } else if (d.type === "rect") { d.x1 = clamp(h.cx, 0, L.width - 1); d.y1 = clamp(h.cy, 0, L.height - 1); }
       else if (d.type === "erase") { // a wobble of a few pixels is still a click, even across a wall line; past that it is a drag
         d.x1 = clamp(h.cx, 0, L.width - 1); d.y1 = clamp(h.cy, 0, L.height - 1);
@@ -950,15 +962,15 @@ const Editor: EditorSelf = (() => {
     state.drag = null;
     if (d.type === "measure") { const m = state.measure; if (m && m.x0 === m.x1 && m.y0 === m.y1) state.measure = null; } // a plain click measures nothing: clear it
     else if (d.type === "erase") { if (applyErase(eraseDragTargets(L, d))) changed(); }
-    else if (d.type === "paint") { History.commit(); changed(); } else if (d.type === "rect") {
+    else if (d.type === "paint") { if (History.commit()) changed(); } else if (d.type === "rect") {
       const x0 = Math.min(d.x0, d.x1), y0 = Math.min(d.y0, d.y1), x1 = Math.max(d.x0, d.x1), y1 = Math.max(d.y0, d.y1);
       if (d.mode === "room") { History.begin("Build room"); buildRoom(x0, y0, x1, y1); } else fillRect(x0, y0, x1, y1, d.erase);
-      History.commit(); changed();
+      if (History.commit()) changed();
     } else if (d.type === "wall") {
       History.begin(d.erase ? "Erase walls" : "Draw walls");
       const def = d.erase ? null : { type: state.wallType as EdgeType, variant: state.windowVariant };
       for (const e of d.edges) putEdge(e.x, e.y, e.side, def);
-      History.commit(); changed();
+      if (History.commit()) changed();
     } else if (d.type === "move" || d.type === "rotate" || d.type === "resize") {
       const ops: Op[] = [];
       for (const b of d.before) { const o = findObject(L, b.id); if (o && JSON.stringify(o) !== JSON.stringify(b)) ops.push({ t: "obj", L: L.id, id: o.id, idx: null, a: b, b: clone(o) }); }

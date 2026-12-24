@@ -59,6 +59,22 @@ const only = process.argv[2] || 'all';
   log('rotated', (await objs())[0]);
   await page.keyboard.press('Control+z'); await page.keyboard.press('Control+z');
   log('after-2-undo', (await objs())[0]);
+  // a large map shown whole: a creature is a few pixels wide there, and its resize handle lies over its middle. A press on the creature moves it, and the handle outside its corner still resizes
+  const small = await G(() => { const { Editor, Model } = Gridwalk, st = Editor.state, was = { ...st.view }, id = Editor.addObject(Model.makeObject('goblin', 14, 8)); Object.assign(st.view, { ox: 40, oy: 40, zoom: 7.2 }); Editor.select({ kind: 'object', ids: [id] }); return { id, was }; });
+  const goblin = () => G((id) => { const o = Gridwalk.Model.findObject(Gridwalk.Editor.level(), id); return [o.x, o.y, o.w, o.h].join(); }, small.id), sizes = [];
+  for (const x of [14.5, 18.5]) { await drag([x, 8.5], [x + 4, 8.5]); sizes.push(await goblin()); }
+  { const p = await cell(23, 9), q = await cell(24.5, 10.5); await page.mouse.move(p.x + 6, p.y + 6); await page.mouse.down(); await page.mouse.move(q.x, q.y, { steps: 6 }); await page.mouse.up(); sizes.push(await goblin()); }
+  verdict('small-creature', sizes.join(' | '), sizes.join(' | ') === '18,8,1,1 | 22,8,1,1 | 22,8,3,3');
+  // the same for a creature beside the selected one, where the handles of the selected one lie over it: past its corner, and above it
+  const beside = [];
+  for (const [x, y] of [[25, 11], [23, 5]]) {
+    const other = await G(([id, x, y]) => { const E = Gridwalk.Editor, b = E.addObject(Gridwalk.Model.makeObject('goblin', x, y)); E.select({ kind: 'object', ids: [id] }); return b; }, [small.id, x, y]);
+    await drag([x + 0.5, y + 0.5], [x + 3.5, y + 0.5]);
+    beside.push(await goblin(), await G((id) => { const o = Gridwalk.Model.findObject(Gridwalk.Editor.level(), id); return [o.x, o.y, o.w, o.h].join(); }, other));
+  }
+  verdict('small-creature-beside', beside.join(' | '), beside.join(' | ') === '22,8,3,3 | 28,11,1,1 | 22,8,3,3 | 26,5,1,1');
+  for (let i = 0; i < 8; i++) await page.keyboard.press('Control+z');
+  await G((v) => { Object.assign(Gridwalk.Editor.state.view, v); Gridwalk.Editor.dirtyAll(); }, small.was); await click(3.5, 3.5);
   await page.keyboard.press('Escape');
   await page.mouse.move((await cell(9.03, 4.5)).x - 30, (await cell(9.03, 4.5)).y);
   await page.keyboard.press('d'); await page.mouse.move((await cell(11.5, 5.02)).x, (await cell(11.5, 5.02)).y); await page.waitForTimeout(100);
