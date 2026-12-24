@@ -32,7 +32,7 @@ type InterfaceShape = [
     list(): Promise<KeptMapInfo[]>; get(id: string): Promise<KeptMap | null>;
     put(draft: KeptMapDraft, expectRev: number | null): Promise<KeptPutResult>; remove(id: string, expectRev?: number): Promise<boolean>;
   }>>,
-  Holds<Same<KeptMap, { id: string; name: string; settingId: string; rev: number; changedAt: number; untouched: boolean; doc: string }>>,
+  Holds<Same<KeptMap, { id: string; name: string; settingId: string; rev: number; changedAt: number; untouched: boolean; texts?: string[]; doc: string }>>,
   Holds<Same<KeptPutResult, { id: string; rev: number; copied: boolean }>>,
   Holds<Same<Platform["files"], {
     open(): Promise<OpenedFile | null>; save(request: SaveRequest): Promise<SaveOutcome>;
@@ -236,12 +236,13 @@ export const CHECKS: ContractCheck[] = [
       expect(await k.get("a") === null, "an unknown id must give null");
       const one = await k.put(keptDraft(), null), two = await k.put(keptDraft({ id: "b", name: "Newer", changedAt: 2000, untouched: true, doc: "{\"levels\":[2]}" }), null);
       expect(one.id === "a" && one.rev === 1 && !one.copied && two.id === "b", "the first saves gave " + json([one, two]));
-      const again = await k.put(keptDraft({ doc: "{\"levels\":[3]}", changedAt: 1500 }), one.rev);
+      const again = await k.put(keptDraft({ doc: "{\"levels\":[3]}", changedAt: 1500, texts: ["c3", "c1"] }), one.rev);
       expect(again.id === "a" && again.rev === 2 && !again.copied, "a save from the stored revision gave " + json(again));
       const got = await k.get("a");
       expect(!!got && got.doc === "{\"levels\":[3]}" && got.rev === 2 && got.name === "Keep" && got.settingId === "castle" && got.changedAt === 1500 && got.untouched === false, "get gave " + json(got));
       const list = await k.list();
       expect(json(list.map((m) => m.id)) === "[\"b\",\"a\"]", "the list must be newest first, got " + json(list.map((m) => m.id)));
+      expect(json(got?.texts) === "[\"c3\",\"c1\"]" && json(list[1].texts) === "[\"c3\",\"c1\"]" && list[0].texts === undefined, "the checksums must come back from get and from the list, got " + json([got, list]));
       expect(list.every((m) => !("doc" in m)) && list[0].untouched === true, "the list must carry no map text, got " + json(list));
       expect(await k.remove("a", 1) === false && !!(await k.get("a")), "a removal that names an old revision must remove nothing");
       expect(await k.remove("a") === true && await k.get("a") === null && await k.remove("a") === false, "remove must delete the map, once");

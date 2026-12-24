@@ -13,7 +13,8 @@ async function main() {
     // The editor, /prototypes/spike3d/ (a redirect to the built /birdseye/) and every repository file come from the shared server (e2e/serve.cjs), which replaced the routed stand-in host five.test.
     await page.addInitScript(() => {
       if (parent === window) { window.__posted = []; return; }
-      addEventListener('message', e => { if(e.origin === location.origin && e.source === parent) parent.__posted.push(e.data.type); });
+      // The browser can keep the window of the empty first page for the real one, and then this script has run in it twice. Each message still counts once.
+      addEventListener('message', e => { if(e.__counted) { parent.__twice = true; return; } e.__counted = true; if(e.origin === location.origin && e.source === parent) parent.__posted.push(e.data.type); });
     });
     await E2E.openEditor(page); await page.click('#new-create');
     await page.evaluate(() => Gridwalk.Editor.setMap(Gridwalk.Generators.sample('dungeon')));
@@ -138,6 +139,7 @@ async function main() {
       await fly(frame,false);
       console.log('PASS editor bar fits at',width,'px',JSON.stringify(size));
     }
+    if (await page.evaluate(() => !!window.__twice)) console.log('NOTE: the message counter ran twice in the frame; each message was counted once');
     async function keyStops(key, label, message) {
       await page.evaluate(() => { __posted.length = 0; });
       await page.keyboard.press(key);
@@ -322,6 +324,81 @@ async function main() {
       } finally { Storage.prototype.setItem = write; }
     });
     assert.deepEqual(tooFull,{opened:false,stored:null},'When the ordinary hand-over cannot fit, leave space for autosave');
+    // A photo is for the players, so it never shows an older map. A view that holds the map as it was refuses once the map in the editor has changed: a door that
+    // has since become secret would still be a door on that photo. Checked for a tab of its own (New tab) and for the view in the editor.
+    {
+      const ctx = await browser.newContext({ viewport: { width: 1280, height: 760 }, reducedMotion: 'no-preference', acceptDownloads: true });
+      try {
+        const ep = await ctx.newPage(); ep.setDefaultTimeout(30000);
+        await E2E.openEditor(ep); await ep.click('#new-create');
+        await ep.evaluate(() => {
+          const { Model, Editor } = Gridwalk, m = Model.makeMap({ settingId: 'dungeon', width: 10, height: 8 }), L = m.levels[0];
+          for (let y = 2; y < 6; y++) for (let x = 1; x < 9; x++) L.cells[y][x] = Model.makeCell('stone');
+          for (let y = 2; y < 6; y++) Model.setEdge(L, 5, y, 'w', { type: 'wall' });
+          Model.setEdge(L, 5, 3, 'w', { type: 'door', state: 'closed', variant: 'wood' });
+          m.levels.push(Model.makeLevel({ name: 'Cellar', elevation: -15, width: 10, height: 8 })); m.levels[1].cells[3][3] = Model.makeCell('stone');
+          Editor.setMap(m);
+        });
+        const ready = (f) => f.waitForFunction(() => window.Spike?.world, null, { timeout: 60000, polling: 100 });
+        const inner = async () => { const f = await (await ep.waitForSelector('.view3d iframe')).contentFrame(); await ready(f); return f; };
+        const newTab = async () => { const [tab] = await Promise.all([ctx.waitForEvent('page'), ep.click('#btnTab3d')]); await ready(tab); return tab; };
+        /** Presses Photo and gives 'saved', or what the view said instead. It reads only messages written after the press, so an earlier refusal cannot answer for this one,
+            and a refusal counts only while no file has come from any page. */
+        let files = 0; ep.on('download', () => files++); ctx.on('page', (p) => p.on('download', () => files++));
+        const photo = async (from, view, press) => {
+          await view.waitForFunction(() => !Spike.lift.on, null, { polling: 100 });
+          await view.evaluate(() => { const s = document.getElementById('dioramaStatus'); window.__said = []; if (!window.__listens) { window.__listens = true; new MutationObserver(() => { if (s.textContent) window.__said.push(s.textContent); }).observe(s, { childList: true, characterData: true, subtree: true }); } });
+          const before = files, file = from.waitForEvent('download', { timeout: 60000 }).then(() => 'saved', () => 'no file came');
+          await press();
+          const said = await (await view.waitForFunction(() => window.__said[0], null, { timeout: 60000, polling: 100 })).jsonValue();
+          if (said === 'Saving photo…') return file;
+          assert.equal(files, before, 'no file came with the refusal: ' + said);
+          return said;
+        };
+        const fromTab = (tab) => photo(tab, tab, () => tab.click('#bPhoto'));
+        const fromEditor = (f) => photo(ep, f, () => ep.click('#btnPhoto3d'));
+        const slot = () => ep.evaluate(() => { const h = JSON.parse(localStorage.getItem('gridwalk.handoff3d')); return { json: h.json, player: typeof h.player }; });
+        /** Waits until the view's own window reads the slot the editor wrote. Another tab may see it a moment later. */
+        const sees = async (view) => { const now = await slot(); await view.waitForFunction((n) => { const h = JSON.parse(localStorage.getItem('gridwalk.handoff3d')); return h.json === n.json && typeof h.player === n.player; }, now, { polling: 100 }); };
+        const refresh = async () => { const old = await inner(); await old.evaluate(() => { window.__old = true; }); await ep.click('#btnRefresh3d'); await ep.waitForFunction(() => { const w = document.querySelector('.view3d iframe')?.contentWindow; return w?.Spike?.world && !w.__old; }, null, { polling: 100 }); return inner(); };
+        const secret = () => ep.evaluate(() => Gridwalk.Editor.updateEdge(5, 3, 'w', (e) => { e.type = 'secret'; }));
+        const door = () => ep.evaluate(() => Gridwalk.Model.getEdge(Gridwalk.Editor.state.map.levels[0], 5, 3, 'w').type);
+
+        await ep.click('#btnView3d'); let view = await inner();
+        const tab = await newTab();
+        view = await refresh(); await sees(tab);
+        assert.equal(await fromTab(tab), 'saved', 'with no edit since, a tab of its own saves its photo, also after a Refresh in the editor');
+        assert.equal(await fromEditor(view), 'saved', 'with no edit since, the view in the editor saves its photo');
+        // Another level, another layout and back: choices about the view, not changes of the map.
+        const pick = async (i) => { await ep.click('#btnLevel'); await ep.click('#levelPick [data-i="' + i + '"]'); await view.waitForFunction((n) => Spike.state.level === n, i, { polling: 100 }); };
+        await pick(1); await ep.click('#mbLevels3d [data-levels="side"]'); await view.waitForFunction(() => Spike.state.explode > 1, null, { polling: 100 });
+        await ep.click('#mbLevels3d [data-levels="stacked"]'); await view.waitForFunction(() => Spike.state.explode === 1, null, { polling: 100 });
+        assert.equal(await fromEditor(view), 'saved', 'a choice of level or layout is no change of the map'); await pick(0);
+        assert.equal(files, 3, 'three photos, three files');
+        await secret(); assert.equal(await door(), 'secret'); await sees(tab); await sees(view);
+        const late = { tab: await fromTab(tab), editor: await fromEditor(view) };
+        console.log('Photo after the door became secret:', JSON.stringify(late));
+        assert.match(late.tab, /has changed.*Press New tab in the editor again/, 'the older tab saves no photo once the door is secret');
+        assert.match(late.editor, /has changed.*Refresh Bird’s-eye in the editor/, 'the older view in the editor saves no photo once the door is secret');
+        view = await refresh(); await sees(tab);
+        assert.match(await fromTab(tab), /has changed/, 'the older tab still saves no photo after the editor has handed the new map over');
+        assert.equal(await fromEditor(view), 'saved', 'after Refresh the view in the editor saves its photo');
+        // The door is a door again and handed over again, so the slot reads as it did when the tab opened. The tab was told of a change, and stays careful.
+        await ep.evaluate(() => Gridwalk.Editor.undo()); assert.equal(await door(), 'door'); view = await refresh(); await sees(tab);
+        assert.match(await fromTab(tab), /has changed/, 'a tab that has seen a change stays careful until it is opened again');
+        await ep.evaluate(() => Gridwalk.Editor.redo()); assert.equal(await door(), 'secret'); await sees(view);
+        assert.match(await fromEditor(view), /has changed/, 'Redo with Bird’s-eye open counts as a change');
+        view = await refresh();
+        // New tab again uses the same tab, with the map as it is now.
+        await tab.evaluate(() => { window.__old = true; }); await ep.click('#btnTab3d'); await tab.waitForFunction(() => !window.__old && window.Spike?.world, null, { timeout: 60000, polling: 100 });
+        assert.equal(await fromTab(tab), 'saved', 'New tab again brings the photo back');
+        const copy = await ep.evaluate(() => { const L = JSON.parse(JSON.parse(localStorage.getItem('gridwalk.handoff3d')).player).levels[0]; return L.edges.find((e) => e.x === 5 && e.y === 3 && e.side === 'w').type; });
+        assert.equal(copy, 'wall', 'and that photo is made from a copy with a wall where the secret door is');
+        await ep.evaluate(() => Gridwalk.Editor.setMap(Gridwalk.Generators.sample('dungeon'))); await sees(tab);
+        assert.match(await fromTab(tab), /has changed/, 'another map in the editor counts as a change');
+        console.log('PASS a Bird’s-eye view that is older than the map saves no photo, and says how to bring it up to date');
+      } finally { await ctx.close().catch(() => {}); }
+    }
     // R1.7 L1: a Style or Reduce motion change made in the editor's own controls reaches an open Bird's-eye tab through the real storage event
     // (two pages of one fresh context: the editor, and the viewer in its own tab). The Bird's-eye page hears it through platform.prefs.onChangedElsewhere.
     {

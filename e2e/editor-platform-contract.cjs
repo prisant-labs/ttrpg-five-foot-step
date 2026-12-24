@@ -394,11 +394,15 @@ async function act(page, spec) {
         const answer = async () => { await ways['New map'].go(page); await page.click('#modalRoot .foot button:has-text("New map anyway")'); await page.waitForTimeout(200); };
         await answer(); await page.click('#modalRoot button:has-text("Continue")'); await page.waitForTimeout(300); const back = await look(page);
         await ev(page, () => Gridwalk.Editor.setProp(null, 'name', 'Changed again')); await answer(); await page.selectOption('#new-sample', 'ship'); await page.waitForTimeout(300); const sample = await look(page);
-        report('10n. Continue and a sample map in that dialog do not ask again, and Continue brings back the last autosave that worked', back.text === '' && back.name === 'Edited, not saved' && sample.text === '' && sample.name !== 'Changed again', { back: brief(back), sample: brief(sample) });
+        report('10n. Continue and a sample map in that dialog do not ask again, and Continue brings back the newest text, which the kept maps took', back.text === '' && back.name === 'Newer, not kept' && sample.text === '' && sample.name !== 'Changed again', { back: brief(back), sample: brief(sample) });
       }
       { // A file that will not open must not ask the DM to give up a map for nothing.
-        const page = await edited('Broken'); await setFull(page, true); const before = await look(page); await pick(page, 'broken.json', '{ not json');
-        const r = await look(page), note = await ev(page, () => [...document.querySelectorAll('.toast.error')].map((e) => e.textContent).join(' '));
+        const page = await edited('Broken'); await setFull(page, true); const before = await look(page);
+        // One message replaces another, and the one about full storage can come at any moment. So this keeps every message that was shown.
+        await ev(page, () => { window.__notes = []; new MutationObserver((list) => { for (const m of list) for (const n of m.addedNodes) if (n.nodeType === 1) for (const e of [n, ...n.querySelectorAll('*')]) if (e.matches('.toast.error')) window.__notes.push(e.textContent); }).observe(document.body, { childList: true, subtree: true }); });
+        await pick(page, 'broken.json', '{ not json');
+        await page.waitForFunction(() => window.__notes.some((t) => /broken/.test(t)), null, { timeout: 5000 }).catch(() => {});
+        const r = await look(page), note = await ev(page, () => window.__notes.join(' | '));
         report('10o. A file that is not a map says so, asks nothing and keeps the map', r.text === '' && same(before, r) && /Could not load broken\.json/.test(note), { r: brief(r), note });
       }
       for (const [state, full, clean] of [['when autosave works', false, false], ['when the map has no unsaved changes', true, true]]) {

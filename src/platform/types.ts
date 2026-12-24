@@ -78,6 +78,9 @@ export interface KeptMapInfo {
   changedAt: number;
   /** True for a generated, linked or pasted map nobody has edited yet. Only these are ever removed without the DM asking. */
   untouched: boolean;
+  /** Checksums, as the editor makes them: of the text in this record and, only when the autosave slot did not take that text, of the older text of this map
+      still in the slot, with the id of that writing. They say which record an autosave belongs to, and whether it is older. */
+  texts?: string[];
 }
 /** A kept map with its text: the JSON the editor saves. The store never looks inside it. */
 export interface KeptMap extends KeptMapInfo { doc: string }
