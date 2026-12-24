@@ -75,7 +75,8 @@ src/editor/io.ts         save, load, export, autosave, the in-app self-check, st
 src/editor/print-map.ts  true-scale print: the page planner and the drawing of one page (issue #33)
 src/editor/print-dialog.ts  the Print at one inch a square dialog; its caller hands it the dialog and print helpers
 src/editor/earlier-maps.ts  the rules for keeping earlier maps: which maps get a record, and when the autosave slot may be given to another map
-src/editor/earlier-dialog.ts  the Earlier maps list with its picture cards
+src/editor/home-dialog.ts  Home: the kept maps as picture cards, New map, Open a file and the samples; ui.ts hands it every way to open a map
+src/editor/tv-mode.ts    TV mode: the bank-card step, and one level full screen at one square to one inch, always the Player copy (issue #39)
 src/editor/types.ts      the shared types of the editor modules
 src/editor/main.ts       the page's entry: window.Gridwalk and the call to start(), runs last
 src/platform/            the one door to the browser: index.ts picks the adapter, types.ts is the interface, web-*.ts is the web adapter, desktop.ts is a stub for a desktop app that is not approved
