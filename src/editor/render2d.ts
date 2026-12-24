@@ -1179,11 +1179,11 @@ const Render2D: Render2DSelf = (() => {
         for (const [x, y, r] of [[-22, 30, 4.4], [11, 15, 4.6], [14, 31, 3], [-25, 49, 3], [-7, 52, 4], [18, 50, 4.8]]) P.orb(x, y, r, d.g);
       }
     },
-    puddle(P, d, front) { // the gray ooze: a wide, flat pool with one low swell in it and drops beside it
+    puddle(P, d, front) { // the gray ooze: a wide, low pool with one swell in it
       if (front === -1) d.skip = 1;
       if (front === 1) {
-        jelly(P, d.k, [-39, 0, -38, 6, -33, 9, -26, 11, -21, 17, -16, 23, -10, 25, -4, 23, 1, 16, 6, 11, 12, 11, 17, 14, 22, 15, 27, 12, 32, 8, 38, 6, 39, 0]);
-        for (const [x, y, r] of [[-10, 48, 4.4], [-27, 57, 2.4], [3, 56, 3.2], [21, 55, 2.8]]) P.orb(x, y, r, d.g);
+        jelly(P, d.k, [-39, 0, -38, 8, -33, 13, -27, 16, -22, 24, -17, 31, -10, 34, -3, 31, 2, 23, 7, 17, 12, 16, 17, 20, 22, 21, 27, 18, 32, 12, 38, 8, 39, 0]);
+        for (const [x, y, r] of [[-11, 41, 5], [-27, 54, 3], [1, 53, 4], [20, 52, 3.4]]) P.orb(x, y, r, d.g);
       }
     },
     cube(P, d, front) { // a tall rounded block of jelly with a skull and a bone inside (lighter tones stand for see-through, since a sprite cannot be)
@@ -1518,7 +1518,8 @@ const Render2D: Render2DSelf = (() => {
   FIGS.flyer.crop = [2.3, 0, 28];
   FIGS.dragon.crop = [1.85, -17, 24];
   // Three Tiny flyers show another part than their shape does, because a Tiny token is only about 20 px wide at 40 px a square: the stirge and the bat whole, the imp's face close up. Their ink is thinner too, or it would fill the picture.
-  const FEAT_CROP: Record<string, [number, number, number]> = { nose: [1.8, 3, 27], flit: [1.65, 0, 25], imp: [3, 0, 19] };
+  // The gray ooze's pool is raised to the middle of the disc, clear of the number badge.
+  const FEAT_CROP: Record<string, [number, number, number]> = { nose: [1.8, 3, 27], flit: [1.65, 0, 25], imp: [3, 0, 19], puddle: [1.7, 0, 50] };
   // A token's ring colour by side, with a line pattern that says it again in Parchment and in a grey print: foe solid, ally doubled, neutral dashed.
   const SIDES = { foe: "#c8372d", ally: "#2f7fd0", neutral: "#d9a521" };
   // Print draws the token's outline, side ring and badge in near black and darker colours, so they read on paper: foe a solid dark red, ally a mid blue with a white line down it, neutral light amber dashes on black.
@@ -1544,7 +1545,7 @@ const Render2D: Render2DSelf = (() => {
   function figure(c: Ctx, cr: CreatureLook, w: number, h: number) {
     const R = creatureR(cr, w, h), fig = FIGS[cr.shape], own = FEAT_CROP[cr.feat], [k, cx, cy] = own || fig.crop;
     c.save(); c.translate(w / 2, h / 2); c.beginPath(); c.arc(0, 0, R, 0, TAU); c.clip();
-    try { thin(c, own ? 0.25 : 0.45, () => fig(mapPainter(c, R * k / 64, cx, cy), cr)); } finally { c.restore(); }
+    try { thin(c, own && cr.size === "T" ? 0.25 : 0.45, () => fig(mapPainter(c, R * k / 64, cx, cy), cr)); } finally { c.restore(); }
   }
   let figFails = 0; const figLogged = new Set<string>();
   /** The same, in a guard: a figure that throws would stop the whole map repaint, not one token, so it draws nothing, is counted, and is logged once. */
