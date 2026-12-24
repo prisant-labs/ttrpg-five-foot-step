@@ -68,7 +68,7 @@ let viewer3d = STUB_3D;
   const freeMouse = async () => {
     if (await G(() => !!document.pointerLockElement)) { await page.keyboard.press('m'); await page.waitForFunction(() => !document.pointerLockElement, null, { timeout: 15000 }); }
   };
-  // Bird's-eye waits: focus moves into the 3D frame on a 50 ms timer, and Esc in the frame closes the view by postMessage.
+  // Bird's-eye waits: focus moves into the 3D frame once its page is there, and Esc in the frame closes the view by postMessage.
   const frameFocused = () => page.waitForFunction(() => { const f = document.querySelector('.view3d iframe'); return !!f && document.activeElement === f; }, null, { timeout: 5000 }).catch(() => {});
   const birdClosed = () => page.waitForFunction(() => !document.querySelector('.view3d'), null, { timeout: 5000 }).catch(() => {});
   // The bar's ResizeObserver runs in the rendering step after a resize, so two frames pass before its layout can be read.
@@ -1818,6 +1818,43 @@ let viewer3d = STUB_3D;
     const before = await lt(); await page.keyboard.press('l'); await page.waitForTimeout(300); const after = await lt();
     check('after Refresh, L toggles the 3D light pools and leaves the Tactical light overlay alone', after.e === before.e && (before.v === null || after.v === !before.v), { before, after }); // v is null where this test's server has no three.js, so the page cannot answer; the overlay check still holds
     await page.keyboard.press('l'); await page.waitForTimeout(300);
+    // The keys the editor passes on, read at the frame's own message event, so this holds where the page draws no 3D (#178). Messages arrive in order, so once the last key is
+    // there, nothing that an earlier key sent is still on its way.
+    await G(() => { window.__sent = []; document.querySelector('.view3d iframe').contentWindow.addEventListener('message', (e) => { if (e.data && e.data.type === 'gridwalk:key') window.__sent.push(e.data.key); }); });
+    const tool = await G(() => Gridwalk.Editor.state.tool);
+    const press = async (keys, n) => { await G(() => { window.__sent.length = 0; }); for (const k of keys) await page.keyboard.press(k); await page.waitForFunction((m) => window.__sent.length >= m, n, { timeout: 5000 }).catch(() => {}); return G(() => window.__sent.join()); };
+    const plain = await press(['Alt+l', 'Shift+L', 'l', 'l', 'l', 'l'], 4); // four times L leaves the light as it was; Alt+L or Shift+L passed on would make it five or six
+    await G(() => new Promise((r) => { const w = document.querySelector('.view3d iframe').contentWindow; w.addEventListener('message', (e) => { if (e.data === 'last') r(); }); w.postMessage('last', location.origin); }));
+    check('after Refresh, Alt+L and Shift+L send the 3D page nothing', (await G(() => window.__sent.join())) === 'l,l,l,l', plain);
+    await press(['o', 'p'], 2);
+    const kept = await G(() => ({ sent: window.__sent.join(), open: !!document.querySelector('.view3d'), tool: Gridwalk.Editor.state.tool }));
+    check('after Refresh, O and P go to the 3D page and pick no tool', kept.sent === 'o,p' && kept.open && kept.tool === tool, kept);
+    if (kept.open) { await page.keyboard.press('o'); await page.keyboard.press('p'); } // both switches back as they were
+    else { await page.click('#btnView3d'); await until3d('levels', 'side'); }
+  }
+  { // The way back to the map follows the wheel, and Esc works before the 3D page has arrived (#178). This part ends with Bird's-eye open again, side by side, on the same level.
+    // The editor removes the leaving frame after 550 ms. That timer is held here, so a slow computer has the frame for as long as the check needs it.
+    await G(() => {
+      window.__left = []; document.querySelector('.view3d iframe').contentWindow.addEventListener('message', (e) => { if (e.data && e.data.type === 'gridwalk:leave') window.__left.push(e.data.view.zoom); });
+      const later = window.setTimeout; window.setTimeout = (fn, ms, ...a) => { if (ms !== 550) return later(fn, ms, ...a); window.__gone = fn; return 0; };
+      document.getElementById('btnView2d').click(); window.setTimeout = later;
+    });
+    const box = await page.locator('#cv').boundingBox(); await page.mouse.move(box.x + 300, box.y + 300); await page.mouse.wheel(0, -200);
+    // The zoom eases over several frames and each message arrives a little after its step. So this waits until the zoom has held still for ten looks, and reads both in that same look.
+    const wayNow = () => ({ told: window.__left, now: Gridwalk.Editor.state.view.zoom, held: !!window.__gone, frame: document.querySelectorAll('.view3d-out').length });
+    await G(`window.__wayNow = ${wayNow}`);
+    const way = await page.waitForFunction(() => { const v = window.__wayNow(); window.__still = v.now === window.__was ? (window.__still || 0) + 1 : 0; window.__was = v.now; return window.__still >= 10 && v.told.length > 1 && v.told.at(-1) !== v.told[0] && v.told.at(-1) === v.now && v; }, null, { timeout: 5000 }).then((h) => h.jsonValue()).catch(() => G(wayNow));
+    check('a wheel turn on the way back tells the leaving 3D page where the map is now', way.held && way.frame === 1 && way.told.length > 1 && way.told.at(-1) === way.now && way.now !== way.told[0], way);
+    await G(() => window.__gone()); check('and the leaving frame is gone once its time is up', (await page.locator('.view3d-out').count()) === 0);
+    let go; const wait = new Promise((r) => { go = r; }), hold = async (route) => { await wait; await route.continue().catch(() => {}); };
+    await page.route('**/birdseye/index.html*', hold); await page.click('#btnView3d'); await page.waitForSelector('.view3d iframe');
+    await G(() => new Promise((r) => setTimeout(r, 300))); // the page's own clock: before #178 the keyboard went to the empty frame after 50 ms, so the check has to come after that
+    await page.keyboard.press('Escape'); await birdClosed();
+    check('Esc goes back to the map while the 3D page has not arrived yet', (await page.locator('.view3d').count()) === 0);
+    go(); if (await page.locator('.view3d').count()) await page.click('#btnView2d');
+    await page.waitForFunction(() => !document.querySelector('.view3d-out'), null, { timeout: 5000 }).catch(() => {}); await page.unroute('**/birdseye/index.html*', hold);
+    await page.click('#btnView3d'); const got = await page.waitForFunction(() => document.activeElement.tagName === 'IFRAME', null, { timeout: 15000 }).then(() => true, () => false);
+    check('the 3D page still gets the keyboard once it has arrived', got); await until3d('levels', 'side'); await refresh3d();
   }
 
   // ---- 7e. New tab opens the page in its own tab, in the same layout, with its own bar.

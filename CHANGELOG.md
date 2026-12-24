@@ -76,7 +76,10 @@ All notable changes to this project are recorded here. The format follows [Keep 
 - A generated map with two or more levels now gives the party a way from the start to every level. Before, some maps had a floor nobody could walk to, mostly small maps. The generator now moves ordinary furniture out of the way, or adds stairs or a ladder, and on a very small map it may carve a little more floor. It never removes traps, markers, creatures, loot or set pieces, and it leaves a map whose stairs are behind a secret door as it was. A few very small or crowded maps still have a level the party cannot reach (#174).
 - Going back to the map while Bird's-eye is still opening no longer makes the 3D view appear over your map (#178).
 - On a slow computer, the way back from Bird's-eye now fades into the map instead of cutting to it (#178).
-- Keys you press while the 3D view is loading or refreshing now work: L, O, P, Tab and Esc. In the very first moment, before the view has begun to load, they can still be missed (#178).
+- **A Bird's-eye photo never shows an older map.** Bird's-eye keeps the map as it was when you opened it. If a door had become secret since then, a photo for your players still showed the door, both from a tab of its own and inside the editor. Now, once the map has changed or you have opened another one, Photo saves nothing. It asks you to press Refresh, or New tab for a view in its own tab.
+- Keys you press while the 3D view is loading or refreshing now work: L, O, P, Tab and Esc. Esc works from the very first moment. The others can still be missed before the view has begun to load (#178).
+- In Bird's-eye, O and P now always switch the soft shadows and the particles. Before, after a click on Refresh or on the level list, they closed the view and picked the Objects or Prebuilts tool. Shift+L and Alt+L do nothing there (#178).
+- If you turn the wheel while Bird's-eye is closing, the 3D picture now moves along with the map under it (#178).
 - A level you choose while Bird's-eye is loading is now the level it opens on (#178).
 - Switching on Reduce motion while Bird's-eye is rising settles it at once. In Walk inside Bird's-eye, doors and stairs now respect Reduce motion too (#178).
 - When you zoom in close and open Bird's-eye, the level below now lines up with your map (#178).

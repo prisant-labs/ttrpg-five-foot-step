@@ -32,7 +32,7 @@ const check = (name, ok, detail) => {
     check('the address is relative, so the site under a folder works', !/^([a-z]+:)?\/\//i.test(src) && !src.startsWith('/'), src);
 
     const frame = () => page.frames().find((f) => /\/birdseye\/index\.html/.test(f.url()));
-    await page.waitForFunction(() => { const f = document.querySelector('.view3d iframe'); return !!(f && f.contentDocument && f.contentDocument.readyState === 'complete'); });
+    await page.waitForFunction(() => { const f = document.querySelector('.view3d iframe'); return !!(f && f.contentDocument && /\/birdseye\/index\.html/.test(f.contentDocument.URL) && f.contentDocument.readyState === 'complete'); }); // the page itself: the empty frame that is there first is complete too
     if (!webgl) {
       E2E.skip("the map reaches the Bird's-eye page, and Esc closes the view", 'the browser has no WebGL context');
     } else {

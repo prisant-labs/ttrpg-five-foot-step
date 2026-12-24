@@ -680,7 +680,7 @@ The page has an add-on seam, `src/birdseye/postfx.ts`, for three.js's post-proce
 
 ### Handing over the map
 
-1. The editor writes the map to `localStorage["gridwalk.handoff3d"]` as `{ at?, level, json, creatures?, player? }`. The optional `player` string is the map serialized with each level passed through `playerView` with creatures off. The editor checks the write with space for the next autosave and 512 Ki spare characters. If it will not fit, `player: null` tells the viewer to suggest Export. The editor first checks the ordinary hand-over fits, then writes the marker without a timestamp to leave room for a pending autosave. Editing or replacing the map retires the stored copy before autosave. An open viewer retains its snapshot.
+1. The editor writes the map to `localStorage["gridwalk.handoff3d"]` as `{ at?, level, json, creatures?, player? }`. The optional `player` string is the map serialized with each level passed through `playerView` with creatures off. The editor checks the write with space for the next autosave and 512 Ki spare characters. If it will not fit, `player: null` tells the viewer to suggest Export. The editor first checks the ordinary hand-over fits, then writes the marker without a timestamp to leave room for a pending autosave. Editing or replacing the map retires the stored copy before autosave. An open viewer keeps its snapshot, but it takes no more photos from it (see "Photos and an older map" below).
 2. It adds a frame over the map area, pointed at `birdseye/index.html?from=editor&embed=1` (R1.9 X8 changed it from the old `prototypes/spike3d/` address, which now only redirects).
 3. The viewer takes one snapshot, validates the Player copy’s level IDs in order, and builds the DM scene. On the first photo it builds the Player copy through the same level builder. It swaps in the player world for one drawing frame, copies the canvas and restores the DM world. A later map load disposes of the photo world’s instance buffers, private geometry, materials and baked light textures while preserving the shared scene resources.
 
@@ -696,8 +696,8 @@ Both sides accept a message only from their own origin.
 |---|---|---|
 | Editor to viewer | `gridwalk:levels` | Stacked or side by side. |
 | Editor to viewer | `gridwalk:level` | Which level the cutaway shows. |
-| Editor to viewer | `gridwalk:key` | The L key, when the editor holds the keyboard. |
-| Editor to viewer | `gridwalk:leave` | Play the closing motion. Sent again with a new view, it re-aims the motion. The editor sends it once today. |
+| Editor to viewer | `gridwalk:key` | The L, O or P key, when the editor holds the keyboard. |
+| Editor to viewer | `gridwalk:leave` | Play the closing motion. Sent again with a new view, it re-aims the motion. The editor sends it again each time its own view moves while the leaving frame is still there. |
 | Editor to viewer | `gridwalk:fly` | Toggle the flight over the current level. |
 | Editor to viewer | `gridwalk:photo` | Request a PNG of this level’s Player copy. |
 | Editor to viewer | `gridwalk:stop` | Stop the flight at its current pose. The lift keeps its usual behaviour. |
@@ -705,7 +705,11 @@ Both sides accept a message only from their own origin.
 
 An inline script in `birdseye/index.html` keeps the keys and messages that arrive before the 3D code (`window.early`). `page.ts` takes the messages and `input.ts` takes the keys once there is a map.
 
+The editor gives the frame the keyboard once the page's own document is there. Until then the keyboard stays in the editor, so Esc closes the view.
+
 The viewer does not see edits. It shows the map as it was at the last Refresh.
+
+**Photos and an older map.** A photo is for the players, so it must never show a door that has since become secret. `src/birdseye/photo.ts` therefore compares the hand-over slot with the snapshot the page loaded, through `platform.birdseye.handoff`. It looks when it hears that another window wrote the slot, and before each photo. If the map text or the Player copy differs, or the slot cannot be read, Photo refuses until the page is loaded again. The rule rests on two writes in `ui.ts`: `retirePlayerCopy` takes the Player copy out of the slot at the first edit or change of map, and `handoff3d` writes the new map. A change to either must keep them. The rule holds for the frame in the editor and for a tab of its own. It can refuse too often, for example after an edit that was undone, or when a second editor tab hands over another map.
 
 The viewer shares the editor's Reduce motion preference by reading the same storage key. It keeps its own three preferences under `gridwalk.b3d.`.
 
